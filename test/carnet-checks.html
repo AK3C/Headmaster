@@ -77,6 +77,37 @@ setTimeout(async()=>{
   await dors(400);
   dit('le carnet est dans la bibliotheque', document.querySelectorAll('.cv:not(.neuf)').length===1,
     document.querySelectorAll('.cv:not(.neuf)').length+' carnet(s)');
+  // L'IMPORT D'UN PDF : un vrai fichier, lu par pdf.js dans la page, envoye au serveur,
+  // puis rendu en fond de page. C'est la seule facon de savoir que la chaine tient.
+  const blob = await (await fetch('/fixture.pdf')).blob();
+  const dataUrl = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  await importePdf('theorie-des-langages.pdf', dataUrl);
+  await dors(2500);
+  dit('le PDF devient un carnet', !!CARNET && !!CARNET.pdf && CARNET.pages.length > 100,
+    CARNET ? CARNET.titre + ' — ' + CARNET.pages.length + ' pages' : 'aucun carnet');
+  dit('chaque page garde la proportion du PDF',
+    !!CARNET && Math.abs(CARNET.ratios[0] - PAGES[0].el.clientHeight / PAGES[0].el.clientWidth) < 0.02,
+    CARNET ? 'ratio=' + CARNET.ratios[0] + ' affiche=' + (PAGES[0].el.clientHeight / PAGES[0].el.clientWidth).toFixed(3) : '—');
+  let essais = 0;
+  while (essais++ < 40 && !(PAGES[0].fond && PAGES[0].fond.width > 100)) await dors(200);
+  dit('la premiere page du PDF est rendue en fond',
+    !!PAGES[0].fond && PAGES[0].fond.width > 100,
+    PAGES[0].fond ? PAGES[0].fond.width + 'x' + PAGES[0].fond.height : 'aucun fond');
+  // et on ecrit PAR-DESSUS sans toucher au document
+  const rp = PAGES[0].el.getBoundingClientRect();
+  const cvp = PAGES[0].cv;
+  const evp = (t, x, y) => cvp.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true, pointerId: 3, width: 2, height: 2 }));
+  evp('pointerdown', rp.left + 40, rp.top + 60);
+  evp('pointermove', rp.left + 140, rp.top + 70);
+  evp('pointerup', rp.left + 140, rp.top + 70);
+  await dors(1300);
+  const relu2 = await fetch('/api/notes/' + CARNET.id + '/p/p001').then((x) => x.json());
+  dit('l encre s enregistre a cote du PDF, pas dedans', (relu2.traits || []).length === 1,
+    (relu2.traits || []).length + ' trait dans p001.json');
+  await ouvreBiblio();
+  await dors(400);
+
   // Un appel qui echoue doit se VOIR : c'est ce qui manquait quand le bouton
   // « NOUVEAU » ne faisait rien du tout parce que la route n'existait pas encore.
   const vrai = window.fetch;

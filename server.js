@@ -3142,6 +3142,22 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/notes') {
     return send(res, 200, { notes: listeCarnets() });
   }
+  // Le PDF de fond d'un carnet importe. Route a part plutot que `/api/raw` : le
+  // navigateur n'a pas a connaitre le chemin absolu des carnets sur le serveur.
+  {
+    const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})\/pdf$/.exec(p);
+    if (m && req.method === 'GET') {
+      const f = path.join(NOTES_DIR, m[1], 'source.pdf');
+      let st = null;
+      try { st = fs.statSync(f); } catch {}
+      if (!st) return send(res, 404, { error: 'ce carnet n a pas de PDF' });
+      res.writeHead(200, {
+        'content-type': 'application/pdf', 'content-length': st.size,
+        'content-disposition': 'inline', 'cache-control': 'no-store',
+      });
+      return fs.createReadStream(f).pipe(res);
+    }
+  }
   {
     const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})(?:\/p\/(p\d{3}))?$/.exec(p);
     if (m && req.method === 'GET') {
@@ -3679,15 +3695,32 @@ async function handle(req, res, url) {
     if (p === '/api/notes') {
       const titre = String(body.titre || '').trim() || 'Carnet';
       const id = idLibre(titre);
+      // Un PDF importe devient un carnet comme un autre : ses pages sont le FOND, et
+      // l'encre vit a cote, page par page. Le document reste celui du prof — on peut le
+      // remplacer sans rien perdre de ce qu'on a ecrit dessus.
+      const pdf = body.pdf && /^data:application\/pdf;base64,/.test(String(body.pdf.dataUrl || ''));
+      const ratios = Array.isArray(body.ratios) ? body.ratios.map(Number).filter((x) => x > 0.1 && x < 10) : [];
+      const n = pdf ? Math.max(1, Math.min(ratios.length || 1, 2000)) : 1;
       try {
         fs.mkdirSync(path.join(NOTES_DIR, id), { recursive: true });
-        ecrit(path.join(NOTES_DIR, id, 'p001.json'), { v: 1, papier: null, traits: [] });
+        const pages = [];
+        for (let i = 1; i <= n; i++) {
+          const nom = 'p' + String(i).padStart(3, '0');
+          ecrit(path.join(NOTES_DIR, id, nom + '.json'), { v: 1, papier: null, traits: [] });
+          pages.push(nom);
+        }
+        if (pdf) {
+          const b64 = String(body.pdf.dataUrl).split(',')[1] || '';
+          fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), Buffer.from(b64, 'base64'));
+        }
         ecrit(path.join(NOTES_DIR, id, 'carnet.json'), {
-          v: 1, titre, papier: body.papier || 'quadrille5', tranche: body.tranche || '#4f8be3',
-          pages: ['p001'], cree: Date.now(), modifie: Date.now(),
+          v: 1, titre, papier: pdf ? 'blanc' : (body.papier || 'quadrille5'),
+          tranche: body.tranche || '#4f8be3',
+          pdf: pdf ? 'source.pdf' : null, ratios: pdf ? ratios : null,
+          pages, cree: Date.now(), modifie: Date.now(),
         });
       } catch (e) { return send(res, 500, { error: String(e) }); }
-      log(`carnet cree : ${id}`);
+      log(`carnet cree : ${id}${pdf ? ` (PDF, ${n} pages)` : ''}`);
       return send(res, 200, lireCarnet(id));
     }
     {
@@ -3700,6 +3733,9 @@ async function handle(req, res, url) {
           const n = 'p' + String(c.pages.length + 1).padStart(3, '0');
           ecrit(path.join(NOTES_DIR, m[1], n + '.json'), { v: 1, papier: null, traits: [] });
           c.pages.push(n);
+          // une page ajoutee au bout d'un PDF n'a pas de fond : c'est du papier, et il
+          // a la proportion d'une feuille
+          if (Array.isArray(c.ratios)) c.ratios.push(297 / 210);
         }
         if (body.retire && c.pages.length > 1) {
           const i = c.pages.indexOf(body.retire);

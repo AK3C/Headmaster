@@ -98,6 +98,8 @@
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
     border-radius:2px}
   .pg canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:pan-y}
+  /* le fond du PDF est SOUS l'encre, et ne recoit aucun geste */
+  .pg canvas.fond{z-index:0;pointer-events:none;touch-action:auto}
   .pg .n{position:absolute;right:4px;bottom:-13px;font:600 8px var(--mono);color:#3d4a5c}
   /* Le papier est un fond CSS, en POURCENTAGE : il suit donc la largeur de la page,
      donc le zoom, sans qu'on ait a le redessiner. 5 mm sur 210 = 2.381 %. */
@@ -177,6 +179,7 @@
         <span class="tri" id="tri">les plus recents d'abord</span>
       </div>
       <div class="carnets" id="grille"></div>
+      <input type="file" id="pdf" accept="application/pdf,.pdf" hidden>
     </div>
 
     <div id="carnet">
@@ -349,6 +352,11 @@ function rendBiblio(notes) {
   neuf.innerHTML = '<em>+</em><b>NOUVEAU</b>';
   neuf.onclick = creeCarnet;
   g.appendChild(neuf);
+  const imp = document.createElement('div');
+  imp.className = 'cv neuf';
+  imp.innerHTML = '<em>&#8681;</em><b>IMPORTER<br>UN PDF</b>';
+  imp.onclick = () => $('#pdf').click();
+  g.appendChild(imp);
 }
 let BIBLIO = [];
 
@@ -377,7 +385,76 @@ async function creeCarnet() {
 
 /* ---------- un carnet ouvert ---------- */
 
+/**
+ * Importer un PDF. Le comptage des pages se fait ICI, dans le navigateur : le serveur ne
+ * sait pas lire un PDF, et il n'a pas a l'apprendre — pdf.js est deja la pour l'afficher.
+ * On lui envoie donc le fichier ET ce qu'on en sait (le nombre de pages, la proportion de
+ * chacune), et il ecrit un carnet ordinaire dont les pages ont un fond.
+ */
+async function importePdf(nom, dataUrl) {
+  dis('lecture du PDF…');
+  const ratios = [];
+  try {
+    const lib = await chargePdfjs();
+    const doc = await lib.getDocument({ data: atob(String(dataUrl).split(',')[1] || '') }).promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const v = (await doc.getPage(i)).getViewport({ scale: 1 });
+      ratios.push(Math.round((v.height / v.width) * 1000) / 1000);
+    }
+  } catch (e) { return dis('PDF illisible — ' + ((e && e.message) || e)); }
+  const titre = String(nom).replace(/\.pdf$/i, '').slice(0, 60) || 'PDF';
+  dis(`${ratios.length} pages — creation…`);
+  const c = await api('/api/notes', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ titre, tranche: '#4f8be3', pdf: { nom, dataUrl }, ratios }),
+  }).catch((e) => { dis('import impossible — ' + e.message); return null; });
+  if (c && c.id) ouvreCarnet(c.id);
+}
+
+/** pdf.js, vendorise par l'app et charge a la demande : 1,4 Mo qu'on ne paie qu'ici. */
+let PDFLIB = null;
+function chargePdfjs() {
+  if (PDFLIB) return PDFLIB;
+  PDFLIB = new Promise((ok, ko) => {
+    const sc = document.createElement('script');
+    sc.src = '/vendor/pdf.js';
+    sc.onload = () => {
+      const lib = window.pdfjsLib;
+      if (!lib) return ko(new Error('pdf.js absent'));
+      lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.js';
+      ok(lib);
+    };
+    sc.onerror = () => { PDFLIB = null; ko(new Error('pdf.js injoignable')); };
+    document.head.appendChild(sc);
+  });
+  return PDFLIB;
+}
+
+/**
+ * Le fond d'une page : la page du PDF, rendue a la taille ou on la regarde. Le document
+ * n'est JAMAIS modifie — l'encre vit dans son propre fichier, a cote.
+ */
+async function rendFond(i) {
+  const p = PAGES[i];
+  if (!p || !p.fond || p.fondFait || !CARNET.pdf) return;
+  p.fondFait = true;
+  try {
+    const lib = await chargePdfjs();
+    if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
+    const doc = await DOCPDF;
+    if (!PAGES[i] || PAGES[i] !== p) return;
+    const page = await doc.getPage(i + 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const v1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * dpr });
+    p.fond.width = Math.round(vp.width); p.fond.height = Math.round(vp.height);
+    await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
+  } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
+}
+let DOCPDF = null;
+
 async function ouvreCarnet(id) {
+  DOCPDF = null;
   const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
   if (!c || !c.id) return;
   CARNET = c;
@@ -445,18 +522,26 @@ function rendPages() {
   CARNET.pages.forEach((id, i) => {
     const el = document.createElement('div');
     el.className = 'pg ' + (CARNET.papier || 'quadrille5');
+    // chaque page garde SA proportion : celle du PDF importe, sinon celle d'une feuille
+    const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
     el.style.width = W + 'px';
-    el.style.height = Math.round(W * A4) + 'px';
+    el.style.height = Math.round(W * ratio) + 'px';
+    if (CARNET.pdf) {
+      const fond = document.createElement('canvas');
+      fond.className = 'fond';
+      el.appendChild(fond);
+    }
     const cv = document.createElement('canvas');
     el.appendChild(cv);
     const n = document.createElement('span');
     n.className = 'n'; n.textContent = String(i + 1);
     el.appendChild(n);
     box.appendChild(el);
-    const p = { id, el, cv, traits: [], charge: false, undo: [] };
+    const p = { id, el, cv, fond: el.querySelector('.fond'), traits: [], charge: false, undo: [] };
     PAGES.push(p);
     bindInk(i);
     chargePage(i);
+    if (CARNET.pdf) rendFond(i);
   });
   // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
   const add = document.createElement('div');
@@ -745,6 +830,16 @@ function vaPage(i) {
 /* ---------- entrees ---------- */
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
+
+$('#pdf').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';                      // le meme fichier deux fois de suite doit remarcher
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => importePdf(f.name, r.result);
+  r.onerror = () => dis('lecture du fichier impossible');
+  r.readAsDataURL(f);
+});
 
 // deux doigts vers le bas : le sommaire. Le geste vaut ce que vaut sa decouverte —
 // la pastille « 3/12 » fait la meme chose, et elle, elle se voit.

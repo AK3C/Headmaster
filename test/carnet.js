@@ -73,6 +73,19 @@ const srvPage = http.createServer((req, res) => {
     });
     return;
   }
+  // pdf.js et un vrai polycopie : l'import ne se verifie qu'avec un vrai PDF
+  if (req.url.startsWith('/vendor/')) {
+    const lib = path.join(RACINE, 'public', 'vendor', path.basename(req.url));
+    if (fs.existsSync(lib)) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      return res.end(fs.readFileSync(lib));
+    }
+  }
+  if (req.url.startsWith('/fixture.pdf')) {
+    const f = path.join(RACINE, 'test', 'fixtures', 'theorie-des-langages-rationnels.pdf');
+    res.writeHead(200, { 'content-type': 'application/pdf' });
+    return res.end(fs.readFileSync(f));
+  }
   if (req.url.startsWith('/api/')) {
     const r = http.request({ host: '127.0.0.1', port: PORT_API, path: req.url,
       method: req.method, headers: req.headers }, (x) => { res.writeHead(x.statusCode, x.headers); x.pipe(res); });
