@@ -82,10 +82,37 @@ setTimeout(async()=>{
   await dors(120);
   dit('taper la pastille revient a la page entiere', Math.abs(PAGES[0].el.clientWidth - L0) < 12,
     PAGES[0].el.clientWidth + 'px');
-  // et le navigateur ne doit PAS zoomer le site : sur iOS le pincement passe par la
+  // Le pincement d'un trackpad (Chrome, Firefox) : molette + ctrl. Il doit zoomer LA
+  // FEUILLE, et le navigateur ne doit pas zoomer le site par-dessus.
+  const L1 = PAGES[0].el.clientWidth;
+  const roue = (ctrl, dy) => {
+    const e = new WheelEvent('wheel', { deltaY: dy, ctrlKey: ctrl, cancelable: true, bubbles: true,
+      clientX: 400, clientY: 400 });
+    PAGES[0].el.dispatchEvent(e);
+    return e;
+  };
+  const e1 = roue(true, -240);
+  await dors(120);
+  dit('le pincement du trackpad agrandit la feuille', PAGES[0].el.clientWidth > L1 * 1.2,
+    L1 + 'px → ' + PAGES[0].el.clientWidth + 'px');
+  dit('et le navigateur ne zoome pas par-dessus', e1.defaultPrevented, e1.defaultPrevented ? 'refuse' : 'LAISSE PASSER');
+  const L2 = PAGES[0].el.clientWidth;
+  roue(true, 240);
+  await dors(120);
+  dit('et il dezoome', PAGES[0].el.clientWidth < L2 * 0.9, L2 + 'px → ' + PAGES[0].el.clientWidth + 'px');
+  const L3 = PAGES[0].el.clientWidth;
+  const e2 = roue(false, -240);
+  await dors(120);
+  dit('une molette ordinaire fait defiler, elle ne zoome pas',
+    PAGES[0].el.clientWidth === L3 && !e2.defaultPrevented,
+    L3 + 'px → ' + PAGES[0].el.clientWidth + 'px');
+  // Safari : le meme geste passe par « gesture* », et il faut s'en servir — les refuser
+  // en bloc supprimait le zoom au trackpad au lieu de le rediriger.
   const g = new Event('gesturestart', { cancelable: true, bubbles: true });
-  document.dispatchEvent(g);
-  dit('le zoom du navigateur est refuse', g.defaultPrevented, g.defaultPrevented ? 'refuse' : 'LAISSE PASSER');
+  PAGES[0].el.dispatchEvent(g);
+  dit('le pincement de Safari est pris en charge', g.defaultPrevented, g.defaultPrevented ? 'pris' : 'LAISSE PASSER');
+  applyZoom(1);
+  await dors(120);
 
   // le retour VISIBLE : une tablette n'a pas d'echap
   dit('un bouton ramene a la bibliotheque', !!document.querySelector('#cback'),

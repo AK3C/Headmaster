@@ -945,10 +945,46 @@ $('#pdf').addEventListener('change', (e) => {
   box.addEventListener('touchcancel', finPince, { passive: true });
 }
 
-// iOS : le pincement passe AUSSI par ces evenements-la, et sans ce refus c'est toute la
-// page qui grossit — barre d'outils comprise, et la feuille pas davantage lisible.
-for (const nom of ['gesturestart', 'gesturechange', 'gestureend']) {
-  document.addEventListener(nom, (e) => { e.preventDefault(); }, { passive: false });
+/**
+ * Le pincement AILLEURS que sur un ecran tactile.
+ *
+ * Safari (iOS comme macOS) l'envoie en `gesturestart/change/end`, avec `e.scale` pour
+ * facteur. La premiere version se contentait de les REFUSER, pour empecher le site de
+ * grossir : sur un Mac, ou il n'y a pas de `touchmove` a deux doigts, ca supprimait le
+ * zoom au lieu de le rediriger — plus moyen d'agrandir une feuille au trackpad. On s'en
+ * sert donc, au lieu de les jeter.
+ *
+ * Chrome et Firefox, eux, envoient le pincement du trackpad en `wheel` + `ctrlKey` :
+ * c'est la convention, aussi vieille que les trackpads.
+ *
+ * Dans les deux cas on ne prend la main que SUR UN CARNET OUVERT : dans la bibliotheque,
+ * le zoom du navigateur reste celui du navigateur.
+ */
+{
+  const zone = $('#carnet');
+  const surLeCarnet = (e) => !!CARNET && !!zone && !!e.target && zone.contains(e.target);
+  let z0 = 1;
+  document.addEventListener('gesturestart', (e) => {
+    if (!surLeCarnet(e)) return;
+    e.preventDefault();
+    z0 = ZOOM;
+    annuleTraceEnCours();
+  }, { passive: false });
+  document.addEventListener('gesturechange', (e) => {
+    if (!surLeCarnet(e)) return;
+    e.preventDefault();
+    applyZoom(z0 * (e.scale || 1), e.clientX, e.clientY);
+  }, { passive: false });
+  document.addEventListener('gestureend', (e) => { if (surLeCarnet(e)) e.preventDefault(); }, { passive: false });
+
+  zone.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;                   // molette ordinaire : on defile, comme partout
+    e.preventDefault();
+    // exponentielle : deux crans donnent le meme facteur en haut comme en bas. Le
+    // diviseur est regle sur le TRACKPAD (des increments de 1 a 10), qui envoie beaucoup
+    // de petits pas ; une molette de souris (±120) fait alors un demi-cran de zoom.
+    applyZoom(ZOOM * Math.exp(-e.deltaY / 300), e.clientX, e.clientY);
+  }, { passive: false });
 }
 
 /** Un pincement ne doit pas laisser le debut de trait pose par le premier doigt. */
