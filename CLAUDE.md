@@ -21,3 +21,28 @@ Points a ne jamais perdre de vue :
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
   (200 controles attendus).
+
+## Versionnage — chaque modification part sur GitHub
+
+Ce dossier est un depot git relie a **`AK3C/Headmaster`** (prive). La regle, posee par
+Antoine le 9 septembre 2026 : **une modification = un commit = un push**, pour que chaque
+version soit stockee et qu'on puisse revenir en arriere sur n'importe quel etat.
+
+Termine donc chaque intervention par :
+
+```bash
+cd ~/pd-cloud && git add -A && git commit -m "<ce que ca change>" && git push headmaster main
+```
+
+Trois choses a savoir :
+
+- le remote s'appelle **`headmaster`**, pas `origin`, et ce n'est pas cosmetique :
+  `~/.claude/phone_director/ask-rules.json` exempte `git push headmaster` de la demande
+  d'autorisation sur le telephone (sinon chaque enregistrement en reclamerait une). **Tout
+  autre push demande toujours l'accord** — n'ajoute pas de remote `origin` vers ce depot,
+  et ne pousse jamais ailleurs sans passer par la demande ;
+- le depot est **prive** et doit le rester : le RUNBOOK decrit l'infrastructure, et
+  `/api/shell` est un terminal. Ne commite jamais `~/.pd-env`, `~/.git-credentials`, ni un
+  certificat ;
+- commite ce qui a change, rien d'autre : `git add -A` depuis `~/pd-cloud` n'attrape que
+  le code de l'interface (les donnees vivent dans `~/.claude/phone_director/`).
