@@ -1,0 +1,29 @@
+<!-- Le bouchon du banc de mise en page : la page croit parler a un serveur.
+     Insere AVANT le script de l'app, il remplace fetch et EventSource. -->
+<script>
+const LIGNES = ['function bonjour(nom) {',
+  '  // une ligne avec un commentaire',
+  '  const message = "salut " + nom;',
+  '  return message.toUpperCase();',
+  '}', '',
+  'const tres_longue = "' + 'x'.repeat(300) + '";']
+  .concat(Array.from({ length: 200 }, (_, i) => 'const ligne_' + i + ' = ' + i + ';'));
+const CODE = LIGNES.join('\n');
+const NOTE = ['# Second principe', '',
+  'Une phrase assez longue pour devoir revenir a la ligne dans une colonne etroite, '
+  + 'parce que c est exactement ce qu on attend d une prise de notes : le texte suit la '
+  + 'colonne, il ne part pas en largeur comme du code.', '', '- une puce', '- une autre'].join('\n');
+window.fetch = async (u) => {
+  const s = String(u);
+  const j = (o) => ({ ok: true, json: async () => o, text: async () => JSON.stringify(o) });
+  if (s.includes('/api/file')) {
+    const t = s.includes('.md') ? NOTE : CODE;
+    return j({ path: '/p/x', size: t.length, mtime: 1, text: t });
+  }
+  if (s.includes('/api/tree')) return j({ dir: '/p', exists: true, entries: [{ name: 'essai.js', dir: false }] });
+  if (s.includes('/api/projects')) return j({ projects: [{ cwd: '/p', skills: [], color: 'bleu' }] });
+  if (s.includes('/api/state')) return j({ agents: [], defaults: { cwd: '/p' } });
+  return j({});
+};
+window.EventSource = class { constructor() { this.readyState = 1; } addEventListener() {} close() {} };
+</script>

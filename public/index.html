@@ -356,15 +356,28 @@
   /* Le code colore et le champ de saisie sont superposes au pixel pres : meme police,
      meme interligne, meme retrait. C'est ce qui permet de cliquer dans le code et
      d'ecrire sans que rien ne bouge — pas de bascule, pas de « mode edition ». */
-  #edCode{position:relative;min-height:100%;padding:8px 0}
+  /* `width:max-content` : sur un fichier a longues lignes, le cadre doit etre aussi
+     LARGE que le texte, pas que la colonne. Sinon, des qu'on defile vers la droite, le
+     champ de saisie (qui ne fait que 100 % du cadre) laisse la partie droite de l'ecran
+     sans rien dessous, et le clic n'y pose plus de curseur. */
+  #edCode{position:relative;min-height:100%;padding:8px 0;width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
     color:#3d4753;user-select:none;pointer-events:none}
   #edPre{margin:0;padding:0 14px 0 54px;font:inherit;pointer-events:none;color:var(--txt);
     position:relative;z-index:1}
   #edPre .l{min-height:1.7em}
   /* z-index : le champ doit rester AU-DESSUS du code colore, sinon le clic tombe sur le
-     `pre` (qui l'ignore) et le curseur ne se pose jamais. */
-  #edText{position:absolute;left:0;right:0;top:8px;bottom:0;width:100%;z-index:2;
+     `pre` (qui l'ignore) et le curseur ne se pose jamais.
+     Sa HAUTEUR est posee par `paintCode`, en pixels : ni `bottom:0` ni un pourcentage
+     ne l'etirent (un textarea garde la hauteur intrinseque de son attribut `rows`), et
+     il mesurait donc 130 px quel que soit le fichier. Sur 200 lignes, seules les sept
+     premieres recevaient le clic — c'est LE bug qui rendait l'editeur inutilisable. */
+  /* `max-height:none` : la regle generale `textarea{}` (ecrite pour le champ de
+     consigne, tout en bas) plafonne A 130 px — et un selecteur d'id ne l'annule que
+     pour ce qu'il declare. Le champ de l'editeur mesurait donc 130 px quel que soit le
+     fichier, et tout clic passe la septieme ligne tombait a cote. C'est la cause de
+     « je n'arrive pas a cliquer pour editer ». */
+  #edText{position:absolute;left:0;top:8px;width:100%;max-height:none;z-index:2;
     padding:0 14px 0 54px;margin:0;border:0;outline:0;resize:none;overflow:hidden;
     background:transparent;color:transparent;caret-color:var(--accent);
     font:inherit;white-space:pre;tab-size:2;pointer-events:auto;cursor:text}
@@ -389,6 +402,9 @@
   #edTools{display:flex;gap:5px;padding:6px 8px;background:var(--panel);flex:0 0 auto;
     border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
   #edTools::-webkit-scrollbar{display:none}
+  /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la barre
+     vide laissait un bandeau gris au-dessus du fichier */
+  #edTools[hidden]{display:none}
   #edTools b{font:600 8.5px/1 var(--mono);letter-spacing:.5px;color:var(--dim);cursor:pointer;
     background:#131b27;border:1px solid #243040;border-radius:9px;padding:9px 11px;
     white-space:nowrap;user-select:none;-webkit-user-select:none}
@@ -403,7 +419,9 @@
      larges, retour a la ligne — et le `pre` et le champ partagent EXACTEMENT les memes
      regles, sinon le curseur se pose a cote de la lettre qu'on vise. */
   #edBody.kind-notes{font:15px/1.75 ui-serif,Georgia,'Times New Roman',serif;white-space:pre-wrap}
-  #edBody.kind-notes #edCode{padding:14px 0 40px}
+  /* en notes, le texte va a la ligne : le cadre suit la colonne, pas la plus longue
+     phrase — `max-content` empecherait tout retour a la ligne */
+  #edBody.kind-notes #edCode{padding:14px 0 40px;width:auto;min-width:0}
   #edBody.kind-notes #edGut{display:none}
   #edBody.kind-notes #edPre,#edBody.kind-notes #edText{padding:0 26px;white-space:pre-wrap;
     word-break:normal;overflow-wrap:anywhere;tab-size:4}
@@ -1001,11 +1019,13 @@
   #drop span{border:2px dashed var(--accent);border-radius:18px;padding:26px 32px;background:#090d16cc}
   body.dragging #drop{display:flex}
   .row{display:flex;gap:9px;align-items:flex-end}
-  textarea{flex:1;background:#0c131d;border:1px solid #1a2436;border-radius:17px;
+  /* Le champ de consigne. Ecrite sans selecteur, cette regle atteignait aussi le champ
+     de l'editeur : c'est son `max-height` qui le bridait a 130 px. */
+  #composer textarea,#txt{flex:1;background:#0c131d;border:1px solid #1a2436;border-radius:17px;
     color:var(--txt);padding:15px 16px;font:15.5px/1.4 inherit;resize:none;max-height:130px;
     min-height:52px;transition:border-color .15s,background .15s}
-  textarea::placeholder{color:#5b6774}
-  textarea:focus{outline:none;border-color:var(--accent);background:#1c242d}
+  #composer textarea::placeholder,#txt::placeholder{color:#5b6774}
+  #composer textarea:focus,#txt:focus{outline:none;border-color:var(--accent);background:#1c242d}
   /* carres arrondis plutot que ronds : ils s'alignent avec le champ et paraissent
      plus larges a toucher pour la meme place occupee */
   .rnd{width:52px;height:52px;flex:0 0 auto;border-radius:17px;border:1px solid #1a2436;
@@ -5887,6 +5907,29 @@ function paintCode() {
   const peint = FILE_KIND === 'notes' ? colorNote : color;
   pre.innerHTML = lines.map((l) => `<div class="l">${peint(l) || ' '}</div>`).join('');
   if (gut) gut.innerHTML = FILE_KIND === 'notes' ? '' : lines.map((_, i) => `<div>${i + 1}</div>`).join('');
+  majHauteur();
+}
+
+/**
+ * La hauteur du champ, en pixels, posee a la main a chaque frappe.
+ *
+ * Un `textarea` ne s'etire pas : en hauteur `auto` il garde celle de son attribut
+ * `rows`, et poser `top:0;bottom:0` ne l'etire pas davantage. Il mesurait donc 130 px
+ * qu'il y ait huit lignes ou deux cents — au-dela de la septieme, le clic tombait sur
+ * le cadre et AUCUN curseur ne se posait. C'etait la panne : « je n'arrive pas a
+ * cliquer pour editer ».
+ *
+ * Deux hauteurs, et on garde la plus grande : celle du texte (pour couvrir tout le
+ * fichier) et celle de la zone visible (pour qu'un fichier de trois lignes reste
+ * cliquable jusqu'en bas — cliquer sous la derniere ligne doit poser le curseur a la
+ * fin, pas dans le vide).
+ */
+function majHauteur() {
+  const ta = $('#edText'), pre = $('#edPre'), body = $('#edBody');
+  if (!ta || !pre || !ta.style) return;
+  const texte = pre.scrollHeight || 0;
+  const vue = (body && body.clientHeight) || 0;
+  ta.style.height = Math.max(texte + 8, vue - 8) + 'px';
 }
 
 /* ---------- enregistrer ---------- */

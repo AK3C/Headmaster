@@ -200,6 +200,27 @@ ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | ta
 
 Les tests d'interface (229 controles) passent sous Linux et doivent le rester.
 
+**Le banc de mise en page** (`node test/layout.js`) rend la page dans un vrai navigateur
+et verifie ce qu'un faux DOM ne peut pas voir : ou tombe un clic, si le champ de saisie
+couvre le fichier, si une note revient a la ligne. Il a ete ecrit apres une panne qui a
+coute une matinee — `textarea{max-height:130px}`, une regle du champ de consigne, bridait
+aussi le champ de l'editeur, et tout clic passe la septieme ligne tombait a cote. Le
+navigateur est optionnel : absent, le banc le dit et sort en 0. Pour l'installer sur une
+machine neuve :
+
+```bash
+sudo apt-get install -y unzip libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 \
+  libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
+  libpango-1.0-0 libcairo2 libasound2t64 fonts-liberation
+# chrome-headless-shell : la version courante est annoncee par
+# https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+curl -sSL -o /tmp/chs.zip https://storage.googleapis.com/chrome-for-testing-public/<version>/linux64/chrome-headless-shell-linux64.zip
+sudo unzip -q -o /tmp/chs.zip -d /opt/chs
+sudo ln -sf /opt/chs/chrome-headless-shell-linux64/chrome-headless-shell /usr/local/bin/chs
+```
+
+`PD_CHROME=<chemin>` designe un autre binaire (Chrome, Chromium) si besoin.
+
 **Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
 l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.
 

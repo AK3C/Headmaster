@@ -24,6 +24,13 @@ echo "2. logique de l'interface"
 node "$SKILL_DIR/test/ui.js" > "$TMP/ui.log" 2>&1
 check "229 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "229"
 
+# La mise en page, dans un vrai navigateur : `ui.js` ne peut pas la voir. Le controle
+# passe si aucun navigateur n'est installe (le banc le dit et sort en 0) — voir
+# test/layout.js.
+echo "2 bis. mise en page (navigateur)"
+node "$SKILL_DIR/test/layout.js" > "$TMP/layout.log" 2>&1
+check "aucun KO"        "$(grep -c ' KO$' "$TMP/layout.log")" "0"
+
 echo "3. garde-fou des autorisations"
 node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1
 check "14 controles"    "$(grep -c ' OK$' "$TMP/hook.log")" "14"

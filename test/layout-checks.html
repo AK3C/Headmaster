@@ -1,0 +1,84 @@
+<!-- Les controles de mise en page, joues DANS la page une fois l'app chargee.
+     Ils sortent par un <div id="RESULTS"> que `layout.js` relit dans le DOM crache. -->
+<script>
+const RES = [];
+const R = (nom, ok, info) => RES.push((ok ? 'OK' : 'KO') + ' ~ ' + nom + ' ~ ' + info);
+const rect = (el) => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), b: Math.round(r.bottom), r: Math.round(r.right) }; };
+const qui = (el) => (!el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + (el.className || '')));
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+
+setTimeout(async () => {
+  try {
+    TREE_ROOT = '/p';
+    // RESTORING coupe l'animation d'ouverture : sous temps virtuel, une transition sur
+    // grid-template-columns reste figee sur sa valeur de depart et tout parait a zero
+    RESTORING = true;
+    await openFile('/p/essai.js');
+    RESTORING = false;
+    await dors(300);
+
+    const body = document.querySelector('#edBody');
+    const pre = document.querySelector('#edPre');
+    const ta = document.querySelector('#edText');
+    R('l editeur a une largeur quand un fichier est ouvert', rect(body).w > 200, 'colonne=' + rect(body).w + 'px');
+    R('le champ de saisie existe', !!ta, ta ? 'oui' : 'NON');
+    if (!ta) throw new Error('pas de champ');
+
+    // LE controle qui manquait : le champ couvre-t-il tout le fichier ?
+    R('le champ couvre tout le texte', rect(ta).h >= rect(pre).h,
+      'champ=' + rect(ta).h + 'px texte=' + rect(pre).h + 'px sur ' + pre.children.length + ' lignes');
+    R('rien ne plafonne le champ', getComputedStyle(ta).maxHeight === 'none',
+      'max-height=' + getComputedStyle(ta).maxHeight);
+
+    for (const n of [1, 6, 20, 100]) {
+      pre.children[n].scrollIntoView({ block: 'center' });
+      await dors(30);
+      const rr = pre.children[n].getBoundingClientRect();
+      const el = document.elementFromPoint(rr.left + 80, (rr.top + rr.bottom) / 2);
+      R('le clic sur la ligne ' + (n + 1) + ' tombe dans le champ', el === ta, qui(el));
+    }
+    body.scrollTop = 0; await dors(30);
+    const l2 = pre.children[2].getBoundingClientRect();
+    const y2 = (l2.top + l2.bottom) / 2;
+    const gout = document.elementFromPoint(rect(body).l + 20, y2);
+    R('le clic dans la gouttiere tombe dans le champ', gout === ta, qui(gout));
+    const sous = document.elementFromPoint(rect(body).l + 200, rect(body).b - 30);
+    R('le clic sous la derniere ligne tombe dans le champ', sous === ta, qui(sous));
+
+    body.scrollLeft = 400; await dors(40);
+    const xd = Math.min(rect(body).r - 40, window.innerWidth - 20);
+    const apres = document.elementFromPoint(xd, y2);
+    R('le clic tombe dans le champ apres defilement horizontal', apres === ta, qui(apres));
+    body.scrollLeft = 0; await dors(30);
+
+    // le texte affiche et le texte saisi doivent etre au MEME endroit, sinon le curseur
+    // se pose a cote de la lettre visee
+    const lh = parseFloat(getComputedStyle(pre).lineHeight);
+    const l3 = pre.children[2].getBoundingClientRect();
+    R('les lignes affichees et saisies sont alignees', Math.abs(l3.top - (rect(ta).t + 2 * lh)) < 3,
+      'ecart=' + Math.round(l3.top - (rect(ta).t + 2 * lh)) + 'px');
+
+    // la peau NOTES : le texte revient a la ligne, il ne part pas en largeur
+    RESTORING = true;
+    await openFile('/p/cours.md');
+    RESTORING = false;
+    await dors(300);
+    const pre2 = document.querySelector('#edPre');
+    const ta2 = document.querySelector('#edText');
+    const body2 = document.querySelector('#edBody');
+    R('une note revient a la ligne', rect(pre2).w <= rect(body2).w + 2,
+      'texte=' + rect(pre2).w + ' colonne=' + rect(body2).w);
+    const p2 = pre2.children[2].getBoundingClientRect();
+    const dedans = document.elementFromPoint(p2.left + 40, (p2.top + p2.bottom) / 2);
+    R('le clic dans une note tombe dans le champ', dedans === ta2, qui(dedans));
+    R('la note couvre tout son texte', rect(ta2).h >= rect(pre2).h,
+      'champ=' + rect(ta2).h + ' texte=' + rect(pre2).h);
+  } catch (e) {
+    R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
+  }
+  const out = document.createElement('div');
+  out.id = 'RESULTS';
+  out.textContent = RES.join(' @@ ');
+  document.body.appendChild(out);
+}, 700);
+</script>
