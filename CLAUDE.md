@@ -20,7 +20,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (200 controles attendus).
+  (222 controles attendus).
 
 ## Versionnage — chaque modification part sur GitHub
 

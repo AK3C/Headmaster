@@ -384,6 +384,40 @@
     letter-spacing:.6px;white-space:normal}
   .k{color:#ff7b72}.s{color:#a5d6ff}.f{color:#d2a8ff}.c{color:#6e7781}.nu{color:#79c0ff}
 
+  /* La barre tactile de l'editeur : elle ne sert qu'au doigt, mais elle ne coute rien
+     a la souris — les memes gestes, sans raccourci a connaitre. */
+  #edTools{display:flex;gap:5px;padding:6px 8px;background:var(--panel);flex:0 0 auto;
+    border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  #edTools::-webkit-scrollbar{display:none}
+  #edTools b{font:600 8.5px/1 var(--mono);letter-spacing:.5px;color:var(--dim);cursor:pointer;
+    background:#131b27;border:1px solid #243040;border-radius:9px;padding:9px 11px;
+    white-space:nowrap;user-select:none;-webkit-user-select:none}
+  #edTools b:active{background:#1b2534;color:var(--txt)}
+
+  /* L'etat d'enregistrement a la place des anciens boutons : rien a taper, on lit. */
+  .edact .ok{color:var(--ok);border-color:#1d3d28;background:#12261a}
+  .edact .wip{color:var(--busy);border-color:#3d3a1d;background:#20200f}
+  .edact .ko{color:var(--err);border-color:#4a2020;background:#2a1416}
+
+  /* La peau NOTES : on ecrit du francais, pas du code. Police de lecture, marges
+     larges, retour a la ligne — et le `pre` et le champ partagent EXACTEMENT les memes
+     regles, sinon le curseur se pose a cote de la lettre qu'on vise. */
+  #edBody.kind-notes{font:15px/1.75 ui-serif,Georgia,'Times New Roman',serif;white-space:pre-wrap}
+  #edBody.kind-notes #edCode{padding:14px 0 40px}
+  #edBody.kind-notes #edGut{display:none}
+  #edBody.kind-notes #edPre,#edBody.kind-notes #edText{padding:0 26px;white-space:pre-wrap;
+    word-break:normal;overflow-wrap:anywhere;tab-size:4}
+  #edBody.kind-notes #edPre .l{min-height:1.75em}
+  #edBody.kind-notes .h1,#edBody.kind-notes .h2,#edBody.kind-notes .h3{font-weight:700;color:#fff}
+  #edBody.kind-notes .h1{font-size:1.5em}
+  #edBody.kind-notes .h2{font-size:1.25em}
+  #edBody.kind-notes .h3{font-size:1.1em}
+  #edBody.kind-notes .h4,#edBody.kind-notes .h5,#edBody.kind-notes .h6{font-weight:700;color:#c8d2df}
+  #edBody.kind-notes .b{font-weight:700;color:#fff}
+  #edBody.kind-notes .co{font-family:var(--mono);font-size:.85em;color:#a5d6ff}
+  #edBody.kind-notes .lk{color:var(--accent)}
+  #edBody.kind-notes .pu{color:var(--accent)}
+
   /* --- colonne conversation --- */
   #right{display:flex;flex-direction:column;
     background:var(--panel);border-left:1px solid var(--line);min-width:0;position:relative;
@@ -1174,6 +1208,9 @@
 
   <main id="editor">
     <div id="edTabs"></div>
+    <!-- La barre tactile : annuler, refaire, titre, gras… Une tablette n'a ni ⌘Z ni
+         tabulation commode, et ce sont les gestes qu'on fait cent fois par heure. -->
+    <div id="edTools" hidden></div>
     <div id="edBody"><div class="none">TAPE UN FICHIER DANS L'ARBRE</div></div>
   </main>
 
@@ -2216,11 +2253,13 @@ const overNew = () => ['dlgFolder', 'dlgFolderSkills', 'dlgProject', 'dlgProject
 
 document.addEventListener('keydown', (e) => {
   const t = e.target;
-  // On edite un fichier : cmd/ctrl+S enregistre, echap abandonne. Rien d'autre ne doit
-  // partir — les lettres sont du texte, pas des raccourcis.
+  // On edite un fichier : cmd/ctrl+S enregistre tout de suite, echap sort du champ.
+  // Echap ne « defait » plus rien : depuis que l'enregistrement est automatique, il n'y
+  // a plus de brouillon a jeter — annuler, c'est ⌘Z, et le bouton ANNULER de la barre.
+  // Rien d'autre ne doit partir : les lettres sont du texte, pas des raccourcis.
   if (t && t.id === 'edText') {
-    if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); saveFile(); }
-    else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+    if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); saveFile(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); saveFile(false); t.blur(); }
     return;
   }
   // La modale « nouvel agent » se pilote aussi au clavier : les fleches parcourent les
@@ -5379,13 +5418,48 @@ function attachHtml(p) {
   return `<a class="att" href="${esc(url)}" target="_blank">${docIcon(nom)}<span>${esc(nom)}</span></a>`;
 }
 
-/* ---------- l'editeur ---------- */
+/* ---------- l'editeur : une coquille, trois peaux ---------- */
+
+/**
+ * Un seul cadre — onglets, enregistrement, barre d'outils — et trois peaux selon ce
+ * qu'on ouvre :
+ *
+ *   `code`   gouttiere, police a chasse fixe, coloration ;
+ *   `notes`  police de lecture, marges larges, retour a la ligne — prendre des notes
+ *            de cours n'est pas lire du code, et une gouttiere de numeros n'y sert a
+ *            rien ;
+ *   `page`   un PDF ou une image : on defile, on zoome, on ecrit au stylo (voir la
+ *            section « la peau page » plus bas).
+ *
+ * Deux choses ont change par rapport a la version d'avant, et ce sont les deux qui
+ * rendaient l'editeur penible sur tablette : le curseur se pose **la ou l'on tape**
+ * (`caretAt`), et l'enregistrement est **automatique** — un iPad n'a pas de ⌘S, et
+ * l'ancienne barre « ENREGISTRER ⌘S » demandait un geste de plus a chaque phrase.
+ */
 
 let FILE_PATH = null;
 let FILE_MTIME = 0;       // la date du fichier a l'ouverture : garde contre l'ecrasement
 let FILE_TEXT = '';       // ce qu'on a lu, pour savoir si l'on a change quelque chose
+let FILE_KIND = 'code';   // code | notes | page
 let DIRTY = false;        // le champ differe-t-il du disque ?
+let SAVED_AT = 0;         // heure du dernier enregistrement reussi
+let SAVE_ERR = '';        // ce qui a empeche le dernier enregistrement
 const TABS = [];          // chemins ouverts, dans l'ordre
+
+const EXT_PAGE = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic'];
+const EXT_NOTES = ['md', 'markdown', 'txt', 'text', 'rst', 'org'];
+
+/**
+ * La peau a prendre pour ce fichier. C'est l'extension qui decide, rien d'autre —
+ * d'ou la regle « tout fichier cree porte une extension » imposee aux agents : sans
+ * elle, l'editeur ne sait pas quoi ouvrir.
+ */
+function peauDe(p) {
+  const e = extOf(p);
+  if (EXT_PAGE.indexOf(e) >= 0) return 'page';
+  if (EXT_NOTES.indexOf(e) >= 0) return 'notes';
+  return 'code';
+}
 
 const KEYWORDS = /\b(function|const|let|var|return|if|else|for|while|class|new|import|from|export|async|await|try|catch|def|elif|with|as|in|not|and|or|None|True|False|null|true|false|this|self)\b/;
 
@@ -5417,6 +5491,122 @@ function color(line) {
   return out + esc(src.slice(last));
 }
 
+/**
+ * Les notes ne sont pas du code : ce qu'on veut y voir, ce sont les titres et ce qui
+ * est en gras, pas des mots-cles de langage. On garde la meme mecanique — decouper
+ * puis echapper — parce qu'elle est la seule qui ne recolorie pas ses propres balises.
+ */
+function colorNote(line) {
+  const src = String(line);
+  const titre = /^(#{1,6})\s+(.*)$/.exec(src);
+  if (titre) return `<span class="h${titre[1].length}">${esc(titre[2])}</span>`;
+  const puce = /^(\s*)([-*+]|\d+\.)\s/.exec(src);
+  let out = '', last = 0, m;
+  const re = /(\*\*[^*]+\*\*|__[^_]+__)|(`[^`]+`)|(\[[^\]]+\]\([^)]+\))/g;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const cls = m[1] ? 'b' : m[2] ? 'co' : 'lk';
+    out += `<span class="${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  out += esc(src.slice(last));
+  return puce ? `<span class="pu">${esc(puce[0])}</span>` + out.slice(esc(puce[0]).length) : out;
+}
+
+/* ---------- le curseur se pose la ou l'on tape ---------- */
+
+/**
+ * L'index dans le texte, a partir d'une ligne et d'une colonne. Fonction pure, declaree
+ * au premier niveau : c'est ce qui la rend verifiable par `test/ui.js`, ou il n'y a pas
+ * de vraie mise en page.
+ */
+function indexOfLineCol(lignes, li, col) {
+  const l = Math.max(0, Math.min(li, lignes.length - 1));
+  let n = 0;
+  for (let i = 0; i < l; i++) n += String(lignes[i]).length + 1;   // +1 : le saut de ligne
+  return n + Math.max(0, Math.min(col, String(lignes[l] || '').length));
+}
+
+/**
+ * Combien de caracteres avant ce point, dans cette ligne affichee ?
+ *
+ * On passe par le navigateur (`caretRangeFromPoint`) plutot que par un calcul de
+ * largeur : il connait la police, les ligatures et les espaces, et la peau `notes` est
+ * en police proportionnelle — ou deviner la largeur d'un caractere n'a aucun sens.
+ * Quand le point tombe **a cote** du texte (a droite de la ligne, dans la marge), le
+ * navigateur ne rend rien d'utile : c'est nous qui decidons, et la reponse est « fin de
+ * ligne ». C'est le comportement qu'on attend d'un editeur.
+ */
+function colAt(div, texte, x) {
+  if (!div || !div.getBoundingClientRect) return String(texte).length;
+  const r = div.getBoundingClientRect();
+  if (x <= r.left) return 0;
+  const yc = (r.top + r.bottom) / 2;
+  let noeud = null, offset = 0;
+  if (document.caretRangeFromPoint) {
+    const rg = document.caretRangeFromPoint(x, yc);
+    if (rg) { noeud = rg.startContainer; offset = rg.startOffset; }
+  } else if (document.caretPositionFromPoint) {
+    const c = document.caretPositionFromPoint(x, yc);
+    if (c) { noeud = c.offsetNode; offset = c.offset; }
+  }
+  if (!noeud || !div.contains || !div.contains(noeud)) return String(texte).length;
+  // Le point peut tomber sur la ligne elle-meme (entre deux `span`) : l'offset est
+  // alors un rang d'enfant, pas un rang de caractere.
+  if (noeud === div) {
+    let n = 0;
+    for (let i = 0; i < offset && i < div.childNodes.length; i++) {
+      n += String(div.childNodes[i].textContent || '').length;
+    }
+    return Math.min(n, String(texte).length);
+  }
+  let n = 0, fini = false;
+  const marche = (nd) => {
+    if (fini) return;
+    if (nd === noeud) { n += Math.min(offset, String(nd.textContent || '').length); fini = true; return; }
+    if (nd.nodeType === 3) { n += String(nd.textContent || '').length; return; }
+    const kids = nd.childNodes || [];
+    for (let i = 0; i < kids.length && !fini; i++) marche(kids[i]);
+  };
+  marche(div);
+  return Math.min(n, String(texte).length);
+}
+
+/**
+ * L'index du caractere le plus proche d'un point de l'ecran. Sert aux clics qui
+ * n'atterrissent PAS dans le champ — la gouttiere, les marges, la zone sous la
+ * derniere ligne. C'est exactement ce qui manquait : l'ancien code se contentait de
+ * `focus()`, qui remet le curseur la ou il etait avant, et on avait l'impression que
+ * l'editeur ignorait le clic.
+ */
+function caretAt(x, y) {
+  const pre = $('#edPre'), ta = $('#edText');
+  if (!pre || !ta) return null;
+  const lignes = String(ta.value).split('\n');
+  const kids = (pre.children || []);
+  if (!kids.length) return 0;
+  let li = -1;
+  for (let i = 0; i < kids.length; i++) {
+    const r = kids[i].getBoundingClientRect ? kids[i].getBoundingClientRect() : null;
+    if (!r) continue;
+    if (y <= r.bottom) { li = i; break; }
+  }
+  // sous la derniere ligne : la fin du fichier, pas la ligne du haut
+  if (li < 0) return String(ta.value).length;
+  return indexOfLineCol(lignes, li, colAt(kids[li], lignes[li] || '', x));
+}
+
+/* ---------- les onglets et l'etat d'enregistrement ---------- */
+
+/** Ce que dit le bandeau a droite des onglets : c'est le seul retour sur la sauvegarde. */
+function saveLabel() {
+  if (SAVE_ERR) return { cls: 'ko', txt: SAVE_ERR };
+  if (DIRTY) return { cls: 'wip', txt: 'enregistrement…' };
+  if (!SAVED_AT) return { cls: 'hint', txt: FILE_KIND === 'page' ? '' : 'clique dans le texte pour ecrire' };
+  const s = Math.round((Date.now() - SAVED_AT) / 1000);
+  return { cls: 'ok', txt: s < 5 ? 'enregistre' : 'enregistre il y a ' + (s < 60 ? s + ' s' : Math.round(s / 60) + ' min') };
+}
+
 function renderTabs() {
   const box = $('#edTabs');
   if (!box) return;
@@ -5434,24 +5624,102 @@ function renderTabs() {
   // les actions viennent APRES les onglets, collees a droite : posees avant, elles
   // repoussaient l'onglet du fichier au milieu de la barre
   if (FILE_PATH) {
+    const st = saveLabel();
     const act = document.createElement('div');
     act.className = 'edact';
-    act.innerHTML = DIRTY
-      ? '<span class="save">ENREGISTRER ⌘S</span><span class="undo">ANNULER</span>'
-      : '<span class="hint">clique dans le code pour ecrire</span>';
-    act.onclick = (ev) => {
-      const c = ev.target.classList;
-      if (c.contains('save')) return saveFile();
-      if (c.contains('undo')) return cancelEdit();
-    };
+    act.innerHTML = `<span class="${st.cls}">${esc(st.txt)}</span>`;
     box.appendChild(act);
   }
+  renderEdTools();
 }
 
 /** Le chemin, ramene a ce qui se lit : les deux derniers segments suffisent. */
 function short(p) {
   const bits = String(p).split('/').filter(Boolean);
   return bits.slice(-2).join('/');
+}
+
+/**
+ * La barre tactile, sous les onglets. Elle n'existe que parce qu'une tablette n'a ni
+ * ⌘Z ni ⌘S ni tabulation commode : ce sont les gestes qu'on fait cent fois par heure et
+ * qui, au doigt, n'ont aucun equivalent.
+ */
+const ED_TOOLS = {
+  code: [
+    ['undo', 'annuler'], ['redo', 'refaire'], ['tab', 'tab'],
+    ['find', 'chercher'], ['save', 'enregistrer'],
+  ],
+  notes: [
+    ['undo', 'annuler'], ['redo', 'refaire'], ['h', 'titre'], ['b', 'gras'],
+    ['li', 'liste'], ['todo', 'a faire'], ['find', 'chercher'], ['save', 'enregistrer'],
+  ],
+};
+
+function renderEdTools() {
+  const box = $('#edTools');
+  if (!box) return;
+  const list = ED_TOOLS[FILE_KIND];
+  box.hidden = !FILE_PATH || !list;
+  if (box.hidden) { box.innerHTML = ''; return; }
+  box.innerHTML = list.map(([a, l]) => `<b data-a="${a}">${esc(l)}</b>`).join('');
+  box.onclick = (ev) => {
+    const a = ev.target && ev.target.dataset ? ev.target.dataset.a : '';
+    if (a) edTool(a);
+  };
+}
+
+/** Ce que fait chaque bouton de la barre tactile. */
+function edTool(a) {
+  const ta = $('#edText');
+  if (!ta) return;
+  if (a === 'save') return saveFile(true);
+  if (a === 'undo' || a === 'redo') {
+    ta.focus();
+    // `execCommand` reste le seul moyen d'annuler DANS la pile du navigateur : refaire
+    // la nôtre a la main perdrait celle du clavier physique, qui marche deja.
+    try { document.execCommand(a === 'undo' ? 'undo' : 'redo'); } catch {}
+    return onEdInput();
+  }
+  if (a === 'find') return edFind();
+  const ins = { tab: '  ', h: '## ', b: '****', li: '- ', todo: '- [ ] ' }[a];
+  if (ins == null) return;
+  const i = ta.selectionStart || 0, j = ta.selectionEnd || 0;
+  const v = String(ta.value);
+  if (a === 'b' && j > i) {
+    // du texte selectionne : on l'entoure au lieu de l'ecraser
+    ta.value = v.slice(0, i) + '**' + v.slice(i, j) + '**' + v.slice(j);
+    ta.setSelectionRange(i + 2, j + 2);
+  } else if (a === 'h' || a === 'li' || a === 'todo') {
+    // ces trois-la valent pour la LIGNE : on les pose au debut, pas sous le curseur
+    const deb = v.lastIndexOf('\n', Math.max(0, i - 1)) + 1;
+    ta.value = v.slice(0, deb) + ins + v.slice(deb);
+    ta.setSelectionRange(i + ins.length, j + ins.length);
+  } else {
+    ta.value = v.slice(0, i) + ins + v.slice(j);
+    const c = i + (a === 'b' ? 2 : ins.length);
+    ta.setSelectionRange(c, c);
+  }
+  ta.focus();
+  onEdInput();
+}
+
+/** Chercher dans le fichier ouvert : on saute a la premiere occurrence et on la selectionne. */
+function edFind() {
+  const ta = $('#edText');
+  if (!ta) return;
+  const q = prompt('chercher dans ' + short(FILE_PATH || ''));
+  if (!q) return;
+  const v = String(ta.value);
+  const from = (ta.selectionEnd || 0);
+  let i = v.indexOf(q, from);
+  if (i < 0) i = v.indexOf(q);          // on repart du haut plutot que de ne rien faire
+  if (i < 0) return toast('rien trouve');
+  ta.focus();
+  ta.setSelectionRange(i, i + q.length);
+  const pre = $('#edPre');
+  const li = v.slice(0, i).split('\n').length - 1;
+  const el = pre && pre.children ? pre.children[li] : null;
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
 }
 
 function closeTab(p) {
@@ -5461,12 +5729,23 @@ function closeTab(p) {
   if (FILE_PATH === p) {
     FILE_PATH = TABS[Math.max(0, i - 1)] || null;
     if (FILE_PATH) openFile(FILE_PATH);
-    else { $('#edBody').innerHTML = '<div class="none">TAPE UN FICHIER DANS L\'ARBRE</div>'; renderTabs(); editIf(true, true); }
+    else {
+      closeDoc();
+      $('#edBody').innerHTML = '<div class="none">TAPE UN FICHIER DANS L\'ARBRE</div>';
+      $('#edBody').className = '';
+      renderTabs(); editIf(true, true);
+    }
   } else renderTabs();
 }
 
+/* ---------- ouvrir ---------- */
+
 async function openFile(p, line) {
+  if (FILE_PATH && FILE_PATH !== p && DIRTY) await saveFile(false);  // rien ne se perd en changeant d'onglet
+  closeDoc();
   FILE_PATH = p;
+  FILE_KIND = peauDe(p);
+  DIRTY = false; SAVED_AT = 0; SAVE_ERR = '';
   soloIf(false, false);
   // on n'anime que l'ouverture DEMANDEE : une restauration doit arriver deja en place
   editIf(false, !RESTORING);
@@ -5474,30 +5753,38 @@ async function openFile(p, line) {
   if (TABS.length > 8) TABS.shift();
   renderTabs(); renderTree();
   const body = $('#edBody');
+  body.className = 'kind-' + FILE_KIND;
+  if (FILE_KIND === 'page') { rememberFiles(); return openPage(p); }
   body.innerHTML = '<div class="none">…</div>';
   let r;
-  try { r = await fetch('/api/file?path=' + encodeURIComponent(p)).then((x) => x.json()); }
+  try { r = await fetch(withToken('/api/file?path=' + encodeURIComponent(p))).then((x) => x.json()); }
   catch { body.innerHTML = '<div class="none">LECTURE IMPOSSIBLE</div>'; return; }
+  if (FILE_PATH !== p) return;                 // on a change de fichier entre-temps
   if (r.error) { body.innerHTML = '<div class="none">' + esc(r.error).toUpperCase() + '</div>'; return; }
   if (r.big) { body.innerHTML = '<div class="none">FICHIER TROP GROS (' + Math.round(r.size / 1024) + ' KO)</div>'; return; }
   if (r.binary) { body.innerHTML = '<div class="none">FICHIER BINAIRE</div>'; return; }
   FILE_MTIME = r.mtime || 0;
   FILE_TEXT = String(r.text);
-  DIRTY = false;
-  // Le code affiche ET le champ de saisie sont superposes : meme police, meme
+  // Le texte affiche ET le champ de saisie sont superposes : meme police, meme
   // interligne, meme retrait. On voit la coloration, on tape dedans — il n'y a pas de
   // « mode edition » a activer, et rien ne bouge quand on clique.
   body.innerHTML = '<div id="edCode"><div id="edGut"></div><pre id="edPre"></pre>'
-    + '<textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea></div>';
+    + '<textarea id="edText" spellcheck="' + (FILE_KIND === 'notes') + '" autocapitalize="'
+    + (FILE_KIND === 'notes' ? 'sentences' : 'off') + '" autocorrect="off"></textarea></div>';
   const ta = $('#edText');
   ta.value = FILE_TEXT;
   paintCode();
-  ta.addEventListener('input', () => { DIRTY = ta.value !== FILE_TEXT; paintCode(); renderTabs(); });
-  // Filet : si un clic atterrit ailleurs que dans le champ (une marge, la gouttiere),
-  // on lui rend quand meme la main — sans ca, cliquer a cote donnait l'impression que
-  // l'editeur etait mort.
-  body.onmousedown = (ev) => { if (ev.target !== ta) setTimeout(() => ta.focus(), 0); };
-  body.ontouchstart = body.onmousedown;
+  ta.addEventListener('input', onEdInput);
+  // Un clic qui tombe A COTE du champ — gouttiere, marge, zone vide sous la derniere
+  // ligne — doit quand meme poser le curseur. `focus()` seul le remettrait ou il etait.
+  body.onpointerdown = (ev) => {
+    if (ev.target === ta) return;                 // dans le champ : le navigateur fait mieux
+    const i = caretAt(ev.clientX, ev.clientY);
+    if (i == null) return;
+    ev.preventDefault();
+    ta.focus();
+    try { ta.setSelectionRange(i, i); } catch {}
+  };
   // le defilement est note au fil de la lecture, sinon un rechargement de page le perd
   body.onscroll = () => { clearTimeout(body._sc); body._sc = setTimeout(rememberFiles, 250); };
   rememberFiles();
@@ -5508,13 +5795,81 @@ async function openFile(p, line) {
   renderTabs();
 }
 
-/** Redessine le code colore sous le champ, et la gouttiere des numeros. */
+/** A chaque frappe : on redessine, on note que ca a change, on programme l'ecriture. */
+function onEdInput() {
+  const ta = $('#edText');
+  if (!ta) return;
+  DIRTY = ta.value !== FILE_TEXT;
+  SAVE_ERR = '';
+  paintCode();
+  renderTabs();
+  if (DIRTY) scheduleSave();
+}
+
+/** Redessine le texte colore sous le champ, et la gouttiere des numeros. */
 function paintCode() {
   const ta = $('#edText'), pre = $('#edPre'), gut = $('#edGut');
   if (!ta || !pre) return;
   const lines = String(ta.value).split('\n');
-  pre.innerHTML = lines.map((l) => `<div class="l">${color(l) || ' '}</div>`).join('');
-  if (gut) gut.innerHTML = lines.map((_, i) => `<div>${i + 1}</div>`).join('');
+  const peint = FILE_KIND === 'notes' ? colorNote : color;
+  pre.innerHTML = lines.map((l) => `<div class="l">${peint(l) || ' '}</div>`).join('');
+  if (gut) gut.innerHTML = FILE_KIND === 'notes' ? '' : lines.map((_, i) => `<div>${i + 1}</div>`).join('');
+}
+
+/* ---------- enregistrer ---------- */
+
+let SAVE_T = null;
+const SAVE_DELAY = 900;
+
+/**
+ * L'enregistrement automatique. 900 ms apres la derniere frappe : assez pour ne pas
+ * ecrire a chaque lettre, assez peu pour qu'on n'ait jamais a y penser. C'est la
+ * difference la plus visible avec l'ancien editeur, ou tout tenait sur un ⌘S que la
+ * tablette n'a pas.
+ */
+function scheduleSave() {
+  clearTimeout(SAVE_T);
+  SAVE_T = setTimeout(() => saveFile(false), SAVE_DELAY);
+}
+
+async function saveFile(dire) {
+  clearTimeout(SAVE_T);
+  const ta = $('#edText');
+  if (!ta || !FILE_PATH) return;
+  const text = ta.value;
+  if (text === FILE_TEXT) { DIRTY = false; renderTabs(); return; }
+  const cible = FILE_PATH;
+  const r = await post('/api/file', { path: cible, text, mtime: FILE_MTIME })
+    .catch((e) => ({ error: String(e && e.message || e) }));
+  if (FILE_PATH !== cible) return;              // on a change de fichier pendant l'ecriture
+  if (r.error) {
+    // 409 : un agent a ecrit dans le meme fichier pendant qu'on l'avait ouvert. On ne
+    // remplace pas son travail en silence — c'est a nous de trancher, en rouvrant.
+    SAVE_ERR = r.mtime ? 'un agent a modifie ce fichier — rouvre-le' : 'echec : ' + r.error;
+    renderTabs();
+    if (dire) toast(SAVE_ERR);
+    return;
+  }
+  FILE_TEXT = text;
+  FILE_MTIME = r.mtime || 0;
+  DIRTY = false;
+  SAVED_AT = Date.now();
+  SAVE_ERR = '';
+  renderTabs();
+  if (dire) toast('enregistre');
+  // l'etiquette vieillit toute seule : « enregistre » puis « il y a 1 min »
+  clearTimeout(saveFile._t);
+  saveFile._t = setTimeout(() => { if (!DIRTY) renderTabs(); }, 6000);
+}
+
+/* ---------- la peau page (PDF, image) ---------- */
+/* Remplie a l'etape suivante : visionneuse, stylo, lasso. */
+
+function closeDoc() {}
+
+async function openPage(p) {
+  $('#edBody').innerHTML = '<div class="none">' + esc(short(p)) + ' — visionneuse en cours d\'installation</div>';
+  renderTabs();
 }
 
 /* ---------- les etapes du flux ---------- */
@@ -5587,30 +5942,6 @@ function renderHead() {
     + `</div>`
     + `<span class="rt">tour ${a.turns}${e.t ? ' · ' + esc(e.t) : ''}`
     + (isOffline(a) ? ' · hors ligne' : ` · $${(a.costUsd || 0).toFixed(2)}`) + '</span>';
-}
-
-async function saveFile() {
-  const ta = $('#edText');
-  if (!ta || !FILE_PATH) return;
-  const text = ta.value;
-  const r = await post('/api/file', { path: FILE_PATH, text, mtime: FILE_MTIME });
-  if (r.error) {
-    // 409 : un agent a ecrit dans le meme fichier pendant qu'on l'avait ouvert
-    toast(r.mtime ? 'le fichier a change sur le disque — recharge-le' : 'echec : ' + r.error);
-    return;
-  }
-  FILE_TEXT = text;
-  FILE_MTIME = r.mtime || 0;
-  DIRTY = false;
-  renderTabs();
-  toast('enregistre');
-}
-
-/** Revenir a ce qui est sur le disque, sans rien ecrire. */
-function cancelEdit() {
-  const p = FILE_PATH;
-  FILE_PATH = null;
-  if (p) openFile(p);
 }
 
 /* ---------- le pied : les autres agents du workspace ---------- */

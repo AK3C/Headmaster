@@ -198,7 +198,7 @@ cd ~/Desktop/Projects && tar czf - --exclude='__pycache__' pd-cloud \
 ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | tail -1'
 ```
 
-Les tests d'interface (200 controles) passent sous Linux et doivent le rester.
+Les tests d'interface (222 controles) passent sous Linux et doivent le rester.
 
 **Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
 l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.

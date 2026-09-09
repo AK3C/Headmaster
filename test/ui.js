@@ -63,6 +63,10 @@ class El {
   click() {}
   focus() { this._focused = true; }
   blur() { this._focused = false; }
+  // l'editeur pose le curseur lui-meme (barre tactile, recherche, clic dans la marge) :
+  // sans ces deux-la, rien de ce qui touche a la selection n'est verifiable ici
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+  getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }; }
 }
 
 const byId = {};
@@ -78,7 +82,10 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'v2', 'wsrail', 'wsitems', 'wschip', 'wsscrim', 'wsaway', 'wtools', 'treeFoot', 'botbar', 'toolsDrawer', 'toolsTab', 'toolsRow', 'wtTerm', 'tree', 'treeHead', 'treeName', 'treeMeta', 'treeBody',
   'editor', 'edTabs', 'edBody', 'right', 'others', 'wtTerm', 'wtSearch',
   'web', 'webHead', 'webHost', 'webUrl', 'webTabs', 'webBody', 'webFrame', 'webCard',
-  'webRel', 'webOut', 'webClose', 'wtWeb', 'webGrid', 'webBack']) byId[id] = new El();
+  'webRel', 'webOut', 'webClose', 'wtWeb', 'webGrid', 'webBack',
+  // l'editeur : ces noeuds-la doivent etre STABLES d'un querySelector a l'autre,
+  // sinon le code ecrit dans une copie et le test relit une autre
+  'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText']) byId[id] = new El();
 
 const docListeners = {};
 const document = {
@@ -1576,3 +1583,44 @@ setTimeout(() => {
     }, 120);
   }, 120);
 }, 5600);
+
+
+// ---------------------------------------------------------------------------
+// 67. L'editeur refait : la peau selon l'extension, le curseur pose a la main,
+//     et la barre tactile. Ce sont les regles qui n'ont pas de mise en page —
+//     donc les seules que ce harnais peut trancher.
+setTimeout(() => {
+  console.log('67a. la peau se lit dans l extension :',
+    [ctx.peauDe('/a/cours.pdf'), ctx.peauDe('/a/notes.md'), ctx.peauDe('/a/server.js'), ctx.peauDe('/a/Makefile')].join(' '),
+    ctx.peauDe('/a/cours.pdf') === 'page' && ctx.peauDe('/a/notes.md') === 'notes'
+      && ctx.peauDe('/a/server.js') === 'code' && ctx.peauDe('/a/Makefile') === 'code' ? 'OK' : 'KO');
+
+  // « ab\ncdef\ngh » : le debut de la 2e ligne est a l'index 3, sa colonne 2 a l'index 5
+  const L = ['ab', 'cdef', 'gh'];
+  console.log('67b. index depuis ligne/colonne :', ctx.indexOfLineCol(L, 1, 2),
+    ctx.indexOfLineCol(L, 1, 2) === 5 ? 'OK' : 'KO');
+  console.log('67c. une colonne au-dela de la ligne s arrete a sa fin :', ctx.indexOfLineCol(L, 1, 99),
+    ctx.indexOfLineCol(L, 1, 99) === 7 ? 'OK' : 'KO');
+  console.log('67d. sous la derniere ligne : la fin du texte :', ctx.indexOfLineCol(L, 9, 0),
+    ctx.indexOfLineCol(L, 9, 0) === 8 ? 'OK' : 'KO');
+
+  // un titre markdown perd ses dieses et devient un titre ; le texte reste echappe
+  const h = ctx.colorNote('## Second <principe>');
+  console.log('67e. un titre de note est un titre, pas des dieses :', h,
+    /class="h2"/.test(h) && h.includes('&lt;principe&gt;') && !h.includes('##') ? 'OK' : 'KO');
+
+  // la barre tactile : « gras » ENTOURE la selection au lieu de l'ecraser
+  const ta = ctx.document.querySelector('#edText');
+  ta.value = 'un mot ici';
+  ta.selectionStart = 3; ta.selectionEnd = 6;
+  ctx.edTool('b');
+  console.log('67f. gras entoure la selection :', ta.value,
+    ta.value === 'un **mot** ici' ? 'OK' : 'KO');
+
+  // « liste » vaut pour la LIGNE : la puce se pose au debut, pas sous le curseur
+  ta.value = 'premiere\nseconde';
+  ta.selectionStart = 12; ta.selectionEnd = 12;
+  ctx.edTool('li');
+  console.log('67g. la puce se pose en debut de ligne :', JSON.stringify(ta.value),
+    ta.value === 'premiere\n- seconde' ? 'OK' : 'KO');
+}, 6400);
