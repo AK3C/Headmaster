@@ -5726,9 +5726,11 @@ const ED_TOOLS = {
 function renderEdTools() {
   const box = $('#edTools');
   if (!box) return;
-  const list = ED_TOOLS[FILE_KIND];
-  box.hidden = !FILE_PATH || !list;
+  const base = ED_TOOLS[FILE_KIND];
+  box.hidden = !FILE_PATH || !base;
   if (box.hidden) { box.innerHTML = ''; return; }
+  // en portrait, le fichier occupe tout l'ecran : il faut de quoi revenir a l'agent
+  const list = petitEcran() ? [['back', '\u2039 agent']].concat(base) : base;
   box.innerHTML = list.map(([a, l]) => `<b data-a="${a}">${esc(l)}</b>`).join('');
   box.onclick = (ev) => {
     const a = ev.target && ev.target.dataset ? ev.target.dataset.a : '';
@@ -5738,6 +5740,7 @@ function renderEdTools() {
 
 /** Ce que fait chaque bouton de la barre tactile. */
 function edTool(a) {
+  if (a === 'back') return docModeIf(false);
   const ta = $('#edText');
   if (!ta) return;
   if (a === 'save') return saveFile(true);
@@ -5799,6 +5802,7 @@ function closeTab(p) {
     if (FILE_PATH) openFile(FILE_PATH);
     else {
       closeDoc();
+      docModeIf(false);
       $('#edBody').innerHTML = '<div class="none">TAPE UN FICHIER DANS L\'ARBRE</div>';
       $('#edBody').className = '';
       renderTabs(); editIf(true, true);
@@ -5856,6 +5860,7 @@ async function openFile(p, line) {
   // le defilement est note au fil de la lecture, sinon un rechargement de page le perd
   body.onscroll = () => { clearTimeout(body._sc); body._sc = setTimeout(rememberFiles, 250); };
   rememberFiles();
+  docModeIf(true);
   if (line) {
     const el = $('#edPre').children[Math.max(0, line - 1)];
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -6658,8 +6663,13 @@ function revoirNote(nt) {
 function docModeIf(on) {
   const v = $('#v2');
   if (!v || !v.classList) return;
-  v.classList.toggle('doc', !!on && FILE_KIND === 'page');
+  // vaut pour un PDF comme pour une note : en portrait, une tablette n'a pas la place
+  // d'afficher le document ET la conversation, quel que soit le fichier
+  v.classList.toggle('doc', !!on && !!FILE_PATH);
 }
+
+/** Sous 900 px seulement : au-dessus, la conversation est deja a cote. */
+function petitEcran() { return ((window && window.innerWidth) || 0) < 900; }
 
 /* ---------- les etapes du flux ---------- */
 
