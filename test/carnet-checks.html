@@ -200,6 +200,27 @@ setTimeout(async()=>{
   const relu2 = await fetch('/api/notes/' + CARNET.id + '/p/p001').then((x) => x.json());
   dit('l encre s enregistre a cote du PDF, pas dedans', (relu2.traits || []).length === 1,
     (relu2.traits || []).length + ' trait dans p001.json');
+  // LA MEMOIRE : sur 147 pages, on ne doit allouer que ce qu'on regarde. Les allouer
+  // toutes demandait presque trois gigaoctets, et chaque zoom les redessinait TOUTES.
+  // « alloue » = un canvas a la taille de la page. Un canvas neuf mesure 300x150 par
+  // defaut, ce qui n'est pas rien non plus : d'ou les 0x0 poses a la creation.
+  const alloues = () => PAGES.filter((p) => p.cv.width > 400 || (p.fond && p.fond.width > 400)).length;
+  await dors(600);
+  const n1 = alloues();
+  dit('seules les pages regardees ont un canvas', n1 > 0 && n1 < 12,
+    n1 + ' page(s) allouee(s) sur ' + PAGES.length);
+  const octets = () => PAGES.reduce((t, p) => t + p.cv.width * p.cv.height * 4
+    + (p.fond ? p.fond.width * p.fond.height * 4 : 0), 0);
+  dit('la memoire des canvas reste raisonnable', octets() < 40e6,
+    Math.round(octets() / 1e6) + ' Mo pour ' + PAGES.length + ' pages');
+  // ... et un zoom ne doit pas les reveiller toutes
+  applyZoom(2);
+  await dors(700);
+  const n2 = alloues();
+  dit('un zoom ne reveille pas les 147 pages', n2 < 12, n2 + ' page(s) allouee(s) apres zoom');
+  applyZoom(1);
+  await dors(400);
+
   // LE SURLIGNEUR SUR UN PDF : il doit se recaler sur les lignes de texte. On ne devine
   // pas ou est le texte — on demande a l'app ou il est, et on surligne DESSUS.
   const mots = await motsDePage(0);

@@ -655,9 +655,12 @@ function applyZoom(z, cx, cy) {
 }
 
 function rendNet() {
+  // les pages qu'on ne regarde pas n'ont pas de canvas : les redessiner, c'est les
+  // reallouer toutes — c'est ce qui faisait ramer un PDF de 147 pages a chaque zoom
   for (let i = 0; i < PAGES.length; i++) {
-    dessine(i);
     const p = PAGES[i];
+    if (!p.visible) continue;
+    dessine(i);
     if (CARNET.pdf && p.fond) { p.fondFait = false; rendFond(i); }
   }
 }
@@ -685,22 +688,25 @@ function rendPages() {
     const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
     el.style.width = W + 'px';
     el.style.height = Math.round(W * ratio) + 'px';
+    // 0x0 a la naissance : un <canvas> mesure 300x150 par DEFAUT, soit 180 ko de pixels
+    // par page qu'on ne regarde meme pas — cinquante megaoctets pour un polycopie.
     if (CARNET.pdf) {
       const fond = document.createElement('canvas');
       fond.className = 'fond';
+      fond.width = 0; fond.height = 0;
       el.appendChild(fond);
     }
     const cv = document.createElement('canvas');
+    cv.width = 0; cv.height = 0;
     el.appendChild(cv);
     const n = document.createElement('span');
     n.className = 'n'; n.textContent = String(i + 1);
     el.appendChild(n);
     box.appendChild(el);
-    const p = { id, el, cv, fond: el.querySelector('.fond'), traits: [], charge: false, undo: [] };
+    const p = { id, el, cv, fond: el.querySelector('.fond'), traits: [], charge: false,
+      undo: [], visible: false };
     PAGES.push(p);
     bindInk(i);
-    chargePage(i);
-    if (CARNET.pdf) rendFond(i);
   });
   // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
   const add = document.createElement('div');
@@ -711,7 +717,55 @@ function rendPages() {
   add.onclick = () => patch({ ajoute: true });
   box.appendChild(add);
   box.onscroll = () => { clearTimeout(box._t); box._t = setTimeout(majNumero, 120); };
+  observePages();
   majNumero();
+}
+
+/**
+ * **On ne rend que les pages qu'on regarde.**
+ *
+ * Un polycopie de 147 pages, c'est 147 fonds et 147 couches d'encre : a la taille d'un
+ * ecran, chaque canvas pese une dizaine de megaoctets, et les allouer tous d'un coup
+ * demandait presque trois gigaoctets. L'app tenait a l'ouverture, puis chaque zoom les
+ * redessinait TOUS et la tablette s'effondrait.
+ *
+ * L'observateur rend celles qui approchent (800 px de marge, donc la suivante est prete
+ * avant qu'on y arrive) et **rend leur memoire** a celles qui s'eloignent. L'encre, elle,
+ * reste en memoire : quelques kilo-octets par page, et on ne la relit pas au serveur a
+ * chaque aller-retour.
+ */
+let OBS = null;
+function observePages() {
+  if (OBS && OBS.disconnect) OBS.disconnect();
+  if (typeof IntersectionObserver === 'undefined') {
+    for (let i = 0; i < PAGES.length; i++) montrePage(i);
+    return;
+  }
+  OBS = new IntersectionObserver((entrees) => {
+    for (const e of entrees) {
+      const i = PAGES.findIndex((p) => p.el === e.target);
+      if (i < 0) continue;
+      if (e.isIntersecting) montrePage(i); else liberePage(i);
+    }
+  }, { root: $('#pages'), rootMargin: '800px 0px' });
+  for (const p of PAGES) OBS.observe(p.el);
+}
+
+function montrePage(i) {
+  const p = PAGES[i];
+  if (!p || p.visible) return;
+  p.visible = true;
+  if (CARNET.pdf) rendFond(i);
+  if (p.charge) return dessine(i);
+  chargePage(i).then(() => { if (PAGES[i] === p && p.visible) dessine(i); });
+}
+
+function liberePage(i) {
+  const p = PAGES[i];
+  if (!p || !p.visible) return;
+  p.visible = false;
+  p.cv.width = 0; p.cv.height = 0;
+  if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
 }
 
 async function chargePage(i) {
@@ -1058,7 +1112,10 @@ async function ouvreSommaire() {
   const vue = pageVue();
   for (let i = 0; i < PAGES.length; i++) {
     const p = PAGES[i];
-    if (!p.charge) await chargePage(i);
+    // on ne va PAS chercher les 147 pages pour dessiner des vignettes : celles qu'on a
+    // deja lues se dessinent, les autres s'affichent vides et se remplissent quand on y
+    // va. Le sommaire doit s'ouvrir tout de suite.
+    if (!p.charge && i < 12) await chargePage(i);
     const v = document.createElement('div');
     v.className = 'v' + (i === vue ? ' on' : '');
     const cv = document.createElement('canvas');
