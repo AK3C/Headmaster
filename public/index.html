@@ -5119,6 +5119,7 @@ function treeMenu(x, y, chemin, estDossier) {
   const m = document.createElement('div');
   m.id = 'treeMenu';
   m.innerHTML = (estDossier ? '' : `<div class="mi" data-a="dl">Telecharger</div>`)
+    + `<div class="mi" data-a="neuf">Nouvelle note ici</div>`
     + `<div class="mi" data-a="reveal">Afficher dans le Finder</div>`;
   m.style.left = Math.min(x, window.innerWidth - 190) + 'px';
   m.style.top = Math.min(y, window.innerHeight - 60) + 'px';
@@ -5126,6 +5127,7 @@ function treeMenu(x, y, chemin, estDossier) {
     const a = ev.target && ev.target.dataset ? ev.target.dataset.a : '';
     closeTreeMenu();
     if (a === 'dl') return telecharger(chemin);
+    if (a === 'neuf') return nouvelleNote(estDossier ? chemin : chemin.replace(/\/[^/]+$/, ''));
     if (a === 'reveal') {
       const r = await post('/api/reveal', { path: chemin });
       if (r.error) toast('echec : ' + r.error);
@@ -5134,6 +5136,26 @@ function treeMenu(x, y, chemin, estDossier) {
   document.body.appendChild(m);
   setTimeout(() => document.addEventListener('click', closeTreeMenu, { once: true }), 0);
 }
+/**
+ * Creer une note dans un dossier. Il manquait la porte d'entree : on pouvait ecrire
+ * dans un fichier existant, pas en commencer un — et une prise de notes commence
+ * toujours par un fichier vide. L'extension est ajoutee s'il n'y en a pas : sans elle,
+ * l'arbre et l'editeur ne savent pas quoi ouvrir.
+ */
+async function nouvelleNote(dossier) {
+  const nom = prompt('nom de la note', 'cours-' + new Date().toISOString().slice(0, 10) + '.md');
+  if (!nom) return;
+  const propre = String(nom).replace(/[/\\]/g, '-').trim();
+  const chemin = String(dossier).replace(/\/+$/, '') + '/' + (/\.[A-Za-z0-9]+$/.test(propre) ? propre : propre + '.md');
+  const r = await post('/api/file', { path: chemin, text: '', create: true })
+    .catch((e) => ({ error: String(e && e.message || e) }));
+  if (r.error) return toast('echec : ' + r.error);
+  TREE_OPEN.add(dossier);
+  await treeLoad(dossier);
+  renderTree();
+  openFile(chemin);
+}
+
 function closeTreeMenu() {
   const m = $('#treeMenu');
   if (m && m.remove) m.remove();
