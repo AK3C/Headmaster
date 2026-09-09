@@ -77,6 +77,18 @@ setTimeout(async()=>{
   await dors(400);
   dit('le carnet est dans la bibliotheque', document.querySelectorAll('.cv:not(.neuf)').length===1,
     document.querySelectorAll('.cv:not(.neuf)').length+' carnet(s)');
+  // Un appel qui echoue doit se VOIR : c'est ce qui manquait quand le bouton
+  // « NOUVEAU » ne faisait rien du tout parce que la route n'existait pas encore.
+  const vrai = window.fetch;
+  window.fetch = async (u, o) => (String(u).includes('/api/notes') && o && o.method === 'POST'
+    ? new Response('{"error":"route absente"}', { status: 404 })
+    : vrai(u, o));
+  document.querySelector('.cv.neuf').click();
+  await dors(300);
+  const t = document.querySelector('#toast');
+  dit('un echec de creation se voit', !!t && t.className === 'on' && /creation impossible/.test(t.textContent),
+    t ? t.textContent : 'aucun message');
+  window.fetch = vrai;
  }catch(e){ dit('EXCEPTION',false,String(e&&e.stack||e).slice(0,200)); }
  try{ await fetch('/resultats',{method:'POST',body:R.join(' @@ ')}); }catch(e){}
 },300);

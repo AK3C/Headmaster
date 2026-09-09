@@ -6546,7 +6546,10 @@ function showNotes(on) {
   if (!box) return;
   if (on && !NOTES_CHARGE) {
     const f = $('#notesFrame');
-    if (f) f.src = '/notes.html';
+    // `?v=` : l'app est servie sans cache, mais un iframe garde volontiers sa page en
+    // memoire. Sans ce marqueur, une version ancienne du carnet pouvait tourner derriere
+    // un serveur neuf — et ses boutons appelaient des routes qui n'existaient pas encore.
+    if (f) f.src = '/notes.html?v=' + Date.now();
     NOTES_CHARGE = true;
   }
   box.hidden = !on;

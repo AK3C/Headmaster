@@ -58,6 +58,13 @@
   .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
   .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
   .vide code{font-family:var(--mono);font-size:11px;color:var(--accent)}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);
+    background:#1a1013;border:1px solid #4a2020;color:#ffd9d4;border-radius:11px;
+    padding:11px 15px;font:600 11px/1.3 var(--mono);letter-spacing:.3px;z-index:40;
+    opacity:0;pointer-events:none;transition:opacity .16s ease-out,transform .16s ease-out;
+    max-width:80vw;text-align:center}
+  #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
   /* ---------- la bibliotheque ---------- */
   #biblio{padding:18px 16px 40px;overflow:auto;flex:1;min-height:0}
   #biblio .barre{display:flex;align-items:center;gap:10px;margin-bottom:16px}
@@ -252,7 +259,37 @@ document.addEventListener('keydown', (e) => {
  * ====================================================================== */
 
 const $ = (s) => document.querySelector(s);
-const api = (p, opt) => fetch(p, opt).then((r) => r.json());
+
+/**
+ * Un appel au serveur qui echoue doit se VOIR. La premiere version rendait
+ * `fetch(...).then(r => r.json())` : un 404 (serveur pas encore recharge, route
+ * absente) donnait un objet sans `id`, et le bouton « NOUVEAU » ne faisait
+ * simplement... rien. Un bouton qui echoue en silence est pire qu'un bouton casse :
+ * on ne sait meme pas qu'il a essaye.
+ */
+async function api(p, opt) {
+  const r = await fetch(p, opt);
+  let corps = null;
+  try { corps = await r.json(); } catch {}
+  if (!r.ok) throw new Error((corps && corps.error) || `le serveur a repondu ${r.status}`);
+  if (!corps) throw new Error('reponse illisible du serveur');
+  return corps;
+}
+
+/** Un mot en bas de l'ecran, deux secondes et demie : c'est tout ce qu'il faut. */
+let TOAST_T = null;
+function dis(msg) {
+  let el = $('#toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.className = 'on';
+  clearTimeout(TOAST_T);
+  TOAST_T = setTimeout(() => { el.className = ''; }, 2500);
+}
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -285,7 +322,7 @@ async function ouvreBiblio() {
   $('#biblio').style.display = '';
   $('#cbar').hidden = true;
   $('#titre').hidden = false;
-  const r = await api('/api/notes').catch(() => ({ notes: [] }));
+  const r = await api('/api/notes').catch((e) => { dis('bibliotheque : ' + e.message); return { notes: [] }; });
   rendBiblio(r.notes || []);
 }
 
@@ -334,14 +371,14 @@ async function creeCarnet() {
   const c = await api('/api/notes', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ titre: 'Carnet ' + n, tranche }),
-  }).catch(() => null);
+  }).catch((e) => { dis('creation impossible — ' + e.message); return null; });
   if (c && c.id) ouvreCarnet(c.id);
 }
 
 /* ---------- un carnet ouvert ---------- */
 
 async function ouvreCarnet(id) {
-  const c = await api('/api/notes/' + id).catch(() => null);
+  const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
   if (!c || !c.id) return;
   CARNET = c;
   try { localStorage.setItem('nt_dernier', id); } catch {}
@@ -382,7 +419,7 @@ async function patch(champs) {
   const c = await api('/api/notes/' + CARNET.id, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(champs),
-  }).catch(() => null);
+  }).catch((e) => { dis('echec — ' + e.message); return null; });
   if (!c || !c.id) return;
   const memePages = c.pages.length === CARNET.pages.length;
   CARNET = c;
@@ -437,7 +474,7 @@ async function chargePage(i) {
   const p = PAGES[i];
   if (!p || p.charge) return;
   p.charge = true;
-  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`).catch(() => null);
+  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`).catch((e) => { dis('page illisible — ' + e.message); return null; });
   if (!r || !PAGES[i] || PAGES[i] !== p) return;
   p.traits = Array.isArray(r.traits) ? r.traits : [];
   dessine(i);
@@ -614,8 +651,9 @@ async function sauve(i) {
   const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`, {
     method: 'PUT', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ traits: p.traits }),
-  }).catch(() => ({ error: 'reseau' }));
+  }).catch((e) => ({ error: e.message }));
   etat(r && r.ok ? 'ok' : 'ko');
+  if (r && r.error) dis('page non enregistree — ' + r.error);
 }
 
 function etat(quoi) {
