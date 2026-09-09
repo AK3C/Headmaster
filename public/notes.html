@@ -115,13 +115,10 @@
 
   /* ---------- la barre, sous le pouce ---------- */
   /* A GAUCHE et a mi-hauteur : la main qui TIENT la tablette change d'outil, celle qui
-     ecrit ne bouge jamais. Basculable a droite — un gaucher tient de l'autre cote. */
+     ecrit ne bouge jamais, et rien ne recouvre le bas de la page. */
   #barre{position:absolute;top:50%;transform:translateY(-50%);left:10px;z-index:6;
     display:flex;flex-direction:column;gap:7px;padding:8px 7px;border-radius:22px;
     background:#0d1522ee;border:1px solid #223044;box-shadow:0 6px 22px #0007}
-  #barre.droite{left:auto;right:10px}
-  #barre.replie{gap:0;padding:6px}
-  #barre.replie .cache{display:none}
   #barre b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
     background:#131b27;border:1px solid #243040;color:var(--dim);cursor:pointer;
     font:700 8px/1 var(--mono);letter-spacing:.3px;user-select:none;-webkit-user-select:none}
@@ -308,7 +305,6 @@ let OUTIL = 'stylo';               // stylo | surl | gomme | main
 let DERNIER_STYLO = 'stylo';       // ce que le stylet reprend quand l'outil est « main »
 let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
-let COTE = 'gauche';
 let TRACE = null;                  // le trait en cours
 let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
 let PINCE = null;                  // le pincement en cours
@@ -316,7 +312,6 @@ try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
   EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
-  COTE = localStorage.getItem('nt_cote') || 'gauche';
 } catch {}
 
 /* ---------- la bibliotheque ---------- */
@@ -824,20 +819,27 @@ function etat(quoi) {
 
 /* ---------- la barre, sous le pouce ---------- */
 
+/**
+ * La barre : quatre outils, cinq couleurs, trois epaisseurs, et annuler. Rien d'autre.
+ *
+ * Elle a porte deux fleches de plus — replier la barre, la passer a droite — et elles
+ * sont parties : dans une barre de six ronds, deux qui ne servent qu'a la barre
+ * elle-meme font du bruit a chaque coup d'oeil, pour un reglage qu'on change une fois
+ * dans sa vie. Si le besoin revient (un gaucher, un petit ecran), ce sera un reglage,
+ * pas un bouton sous la main.
+ */
 function rendBarre() {
   const b = $('#barre');
-  b.className = (COTE === 'droite' ? 'droite' : '') + (BARRE_REPLIEE ? ' replie' : '');
-  const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}${n === 'main' ? '' : ' cache'}">${t}</b>`;
+  b.className = '';
+  const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}">${t}</b>`;
   b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM') + o('main', 'MAIN')
-    + '<div class="sep cache"></div>'
-    + '<div class="co cache">' + COULEURS.map((c) =>
+    + '<div class="sep"></div>'
+    + '<div class="co">' + COULEURS.map((c) =>
       `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
-    + '<div class="ep cache">' + EPAISSEURS.map((e, k) =>
+    + '<div class="ep">' + EPAISSEURS.map((e, k) =>
       `<i data-e="${k}" class="${EPAISSEUR === k ? 'on' : ''}" style="width:${4 + k * 3}px;height:${4 + k * 3}px"></i>`).join('') + '</div>'
-    + '<div class="sep cache"></div>'
-    + '<b data-a="undo" class="cache">↺</b>'
-    + `<b data-a="cote" class="cache">${COTE === 'gauche' ? '→' : '←'}</b>`
-    + `<b data-a="plie">${BARRE_REPLIEE ? '▸' : '▾'}</b>`;
+    + '<div class="sep"></div>'
+    + '<b data-a="undo">↺</b>';
   b.onclick = (ev) => {
     const el = ev.target.closest ? ev.target.closest('[data-o],[data-c],[data-e],[data-a]') : null;
     if (!el) return;
@@ -846,14 +848,11 @@ function rendBarre() {
     if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
     if (d.e) { EPAISSEUR = Number(d.e); garde('nt_ep', String(EPAISSEUR)); }
     if (d.a === 'undo') return annule();
-    if (d.a === 'cote') { COTE = COTE === 'gauche' ? 'droite' : 'gauche'; garde('nt_cote', COTE); }
-    if (d.a === 'plie') BARRE_REPLIEE = !BARRE_REPLIEE;
     rendBarre();
     majDessine();
   };
   majDessine();
 }
-let BARRE_REPLIEE = false;
 const garde = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
 /**
