@@ -39,9 +39,9 @@ check "aucun KO"        "$(grep -c ' KO$' "$TMP/carnet.log")" "0"
 
 echo "3. garde-fou des autorisations"
 node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1
-# on ne compte que les controles NUMEROTES : la derniere ligne du banc ('20 controles
+# on ne compte que les controles NUMEROTES : la derniere ligne du banc ('31 controles
 # OK') finit elle aussi par OK, et elle faussait le total d'une unite depuis toujours
-check "20 controles"    "$(grep -cE '^[0-9]+\. .* OK$' "$TMP/hook.log")" "20"
+check "31 controles"    "$(grep -cE '^[0-9]+\. .* OK$' "$TMP/hook.log")" "31"
 
 echo "4. helper graphique"
 PY=$(python3 -c "import json;print(json.load(open('$SRV'))['cwd'])")/.venv/bin/python

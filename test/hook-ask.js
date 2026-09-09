@@ -58,5 +58,28 @@ chkCwd('un dossier qui COMMENCE pareil n est pas dedans', 'git push', '/home/ubu
 chkCwd('sans dossier connu', 'git push', '', 'git push');
 chkCwd('l exemption ne vaut que pour SA regle', 'rm -rf /tmp/x', '/home/ubuntu/pd-cloud', 'rm -rf');
 
+// --- `rm -rf` : ce qui reste dans le projet ne demande plus rien ---
+// Effacer node_modules chez soi est un geste ordinaire ; ce qui merite une question,
+// c'est ce qui SORT du projet. Dans le doute (variable, joker, sudo), on demande.
+const WS = '/home/ubuntu/projets/moto';
+const chkRm = (titre, cmd, attendu) => {
+  const hit = hitOf(cmd, R, WS);
+  const eu = hit ? hit.label : null;
+  const ok = eu === attendu;
+  n++; if (!ok) ko++;
+  console.log(`${n}. ${titre} : ${JSON.stringify(eu)}`, ok ? 'OK' : `KO (attendu ${JSON.stringify(attendu)})`);
+};
+chkRm('un dossier du projet', 'rm -rf node_modules', null);
+chkRm('deux dossiers du projet', 'rm -rf build/ dist/', null);
+chkRm('apres un cd qui reste dedans', 'cd src && rm -rf cache', null);
+chkRm('le projet LUI-MEME se confirme', 'rm -rf .', 'rm -rf');
+chkRm('un chemin qui sort', 'rm -rf ../autre', 'rm -rf');
+chkRm('un chemin absolu ailleurs', 'rm -rf /tmp/x', 'rm -rf');
+chkRm('apres un cd qui sort', 'cd /tmp && rm -rf node_modules', 'rm -rf');
+chkRm('une variable, on ne peut pas savoir', 'rm -rf "$DIR"', 'rm -rf');
+chkRm('un joker non plus', 'rm -rf *', 'rm -rf');
+chkRm('en root, meme chez soi', 'sudo rm -rf node_modules', 'rm -rf');
+chkRm('un seul segment qui sort suffit', 'rm -rf build && rm -rf /etc', 'rm -rf');
+
 console.log(ko ? `\n${ko} controle(s) en echec` : `\n${n} controles OK`);
 process.exit(ko ? 1 : 0);

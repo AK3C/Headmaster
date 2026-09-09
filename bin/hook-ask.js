@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const http = require('http');
 
 const STATE_DIR = path.join(os.homedir(), '.claude', 'phone_director');
+const SKILL_DIR = path.dirname(__dirname);          // le hook vit dans <skill>/bin/
 const RULES_FILE = path.join(STATE_DIR, 'ask-rules.json');
 const SERVER_FILE = path.join(STATE_DIR, 'server.json');
 
@@ -35,7 +36,7 @@ const DEFAULT_RULES = [
   { re: '\\bgh\\s+pr\\s+(merge|create)\\b', label: 'pull request' },
   { re: '\\bgh\\s+release\\b', label: 'release GitHub' },
   { re: '\\bnpm\\s+publish\\b', label: 'npm publish' },
-  { re: '\\brm\\s+-[a-z]*r[a-z]*f|\\brm\\s+-[a-z]*f[a-z]*r', label: 'rm -rf' },
+  { re: '\\brm\\s+-[a-z]*r[a-z]*f|\\brm\\s+-[a-z]*f[a-z]*r', label: 'rm -rf', ok: 'rm-chez-soi' },
   { re: '\\brender\\b.*\\bdeploy\\b|\\btrigger_deploy\\b', label: 'deploiement' },
 ];
 
@@ -123,6 +124,90 @@ function gitFiche(cwd, commande) {
 }
 
 /** La premiere regle qui touche une VRAIE commande, ou rien. */
+/* ------------------------------------------------------------ le rm -rf ---
+ *
+ * `rm -rf` ne demandait rien de plus que sa presence, et c'etait trop bete : effacer
+ * `node_modules` ou un dossier de build dans SON projet est un geste ordinaire, qu'on
+ * fait dix fois par jour, et qui reclamait un accord a chaque fois. Ce qui merite une
+ * question, c'est ce qui sort du projet.
+ *
+ * La regle : on autorise si TOUTES les cibles tombent **dans le workspace de l'agent**
+ * ou **dans le dossier du skill**, sans etre l'un de ces dossiers eux-memes — effacer
+ * son propre projet en entier reste une chose qu'on confirme. Tout le reste demande :
+ * une adresse absolue ailleurs, un `..` qui sort, un `sudo`, une variable ou une etoile
+ * qu'on ne peut pas resoudre sans executer la commande. **Dans le doute, on demande** :
+ * c'est la seule facon d'ecrire un garde-fou qui ne se retourne pas contre celui qu'il
+ * protege.
+ */
+
+/** Les separateurs qui terminent une commande : chaque morceau est une commande a part. */
+function segments(texte) {
+  return String(texte).split(/\n|;|&&|\|\||\||\(|\)/g).map((x) => x.trim()).filter(Boolean);
+}
+
+/** Les mots d'un segment, guillemets retires — sans jamais rien executer. */
+function motsDe(seg) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(seg))) out.push(m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[3]));
+  return out;
+}
+
+/** Ce qu'un `rm` va effacer, ou `null` si on ne peut pas le savoir sans l'executer. */
+function ciblesRm(seg) {
+  const mots = motsDe(seg);
+  if (mots[0] === 'sudo') return null;              // en root, meme chez soi, on demande
+  if (mots[0] !== 'rm') return [];                  // ce segment n'efface rien
+  const cibles = [];
+  for (const w of mots.slice(1)) {
+    if (w === '--') continue;
+    if (w.startsWith('-')) continue;                // une option, pas un chemin
+    if (/[$`*?[\]{}~]/.test(w)) return null;         // variable, joker, tilde : indecidable
+    cibles.push(w);
+  }
+  return cibles;
+}
+
+/**
+ * Le `rm -rf` de cette commande reste-t-il chez lui ? Fonction pure : `cwd` est le
+ * workspace de l'agent, `skill` le dossier de phone_director.
+ */
+function rmChezSoi(commande, cwd, skill) {
+  if (!cwd) return false;                           // sans workspace, on ne sait rien
+  let vu = 0;
+  // Le dossier courant SUIT les `cd` : « cd /tmp && rm -rf node_modules » n'efface pas
+  // dans le projet, et resoudre la cible sur le cwd de l'agent l'aurait laisse passer.
+  let courant = cwd;
+  for (const seg of segments(stripHeredocs(commande))) {
+    const mots = motsDe(seg);
+    if (mots[0] === 'cd') {
+      const cible = mots[1];
+      // `cd` tout court ramene a la maison, une variable ou un joker est indecidable
+      if (!cible || /[$`*?[\]{}~]/.test(cible)) return false;
+      courant = path.resolve(courant, cible);
+      continue;
+    }
+    const cibles = ciblesRm(seg);
+    if (cibles === null) return false;              // un seul segment indecidable suffit
+    for (const c of cibles) {
+      vu += 1;
+      const abs = path.resolve(courant, c).replace(/\/+$/, '');
+      const dedans = [cwd, skill].filter(Boolean).some((d) => {
+        const b = String(d).replace(/\/+$/, '');
+        return abs !== b && abs.startsWith(b + '/');   // DANS, et pas le dossier lui-meme
+      });
+      if (!dedans) return false;
+    }
+  }
+  return vu > 0;
+}
+
+/** Les gardes qu'une regle peut nommer par son champ `ok` : elles ANNULENT la demande. */
+const GARDES = {
+  'rm-chez-soi': (commande, cwd) => rmChezSoi(commande, cwd, SKILL_DIR),
+};
+
 /**
  * Un dossier est-il DANS un autre ? Comparaison de chemins, pas de chaines : sans le
  * `/` final, « /home/ubuntu/pd » passerait pour un parent de « /home/ubuntu/pd-cloud ».
@@ -150,7 +235,12 @@ function hitOf(text, list, cwd) {
     try { re = new RegExp(r.re, 'gi'); } catch { continue; }
     let m;
     while ((m = re.exec(net))) {
-      if (estCommande(net, m.index)) return r;
+      if (estCommande(net, m.index)) {
+        // la regle a touche une vraie commande — sauf si son garde dit que celle-ci
+        // reste inoffensive (un `rm -rf` qui ne sort pas du projet, par exemple)
+        if (r.ok && GARDES[r.ok] && GARDES[r.ok](text, cwd)) break;
+        return r;
+      }
       if (m.index === re.lastIndex) re.lastIndex++;   // une regle qui peut matcher a vide
     }
   }
@@ -158,7 +248,7 @@ function hitOf(text, list, cwd) {
 }
 
 // lu comme module par le test : on n'attend stdin que lance en direct par le hook
-if (require.main !== module) { module.exports = { hitOf, stripHeredocs, estCommande, dansDossier, DEFAULT_RULES }; return; }
+if (require.main !== module) { module.exports = { hitOf, stripHeredocs, estCommande, dansDossier, ciblesRm, rmChezSoi, DEFAULT_RULES }; return; }
 
 let raw = '';
 process.stdin.setEncoding('utf8');
