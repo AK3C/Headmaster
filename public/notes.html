@@ -406,11 +406,17 @@ async function importePdf(nom, dataUrl) {
   } catch (e) { return dis('PDF illisible — ' + ((e && e.message) || e)); }
   const titre = String(nom).replace(/\.pdf$/i, '').slice(0, 60) || 'PDF';
   dis(`${ratios.length} pages — creation…`);
+  // on envoie la CHARGE seule, sans le prefixe : le type qu'iOS y met (ou n'y met pas)
+  // n'a aucune importance, c'est le serveur qui regarde les octets
+  const b64 = String(dataUrl).slice(String(dataUrl).indexOf(',') + 1);
   const c = await api('/api/notes', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ titre, tranche: '#4f8be3', pdf: { nom, dataUrl }, ratios }),
+    body: JSON.stringify({ titre, tranche: '#4f8be3', pdf: { nom, b64 }, ratios }),
   }).catch((e) => { dis('import impossible — ' + e.message); return null; });
-  if (c && c.id) ouvreCarnet(c.id);
+  if (!c || !c.id) return;
+  // le carnet est ne, mais sans le document : on ne laisse pas croire que c'est fait
+  if (!c.pdf) return dis('le fichier n a pas ete reconnu comme un PDF — carnet vide cree');
+  ouvreCarnet(c.id);
 }
 
 /** pdf.js, vendorise par l'app et charge a la demande : 1,4 Mo qu'on ne paie qu'ici. */

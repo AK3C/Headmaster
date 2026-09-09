@@ -103,7 +103,10 @@ setTimeout(async()=>{
   // puis rendu en fond de page. C'est la seule facon de savoir que la chaine tient.
   const blob = await (await fetch('/fixture.pdf')).blob();
   const dataUrl = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
-  await importePdf('theorie-des-langages.pdf', dataUrl);
+  // iOS livre volontiers ses fichiers SANS TYPE : on reproduit ce cas-la, c'est celui
+  // qui a fait echouer un import parfaitement valide en production.
+  const sansType = 'data:;base64,' + String(dataUrl).slice(String(dataUrl).indexOf(',') + 1);
+  await importePdf('theorie-des-langages.pdf', sansType);
   await dors(2500);
   dit('le PDF devient un carnet', !!CARNET && !!CARNET.pdf && CARNET.pages.length > 100,
     CARNET ? CARNET.titre + ' — ' + CARNET.pages.length + ' pages' : 'aucun carnet');

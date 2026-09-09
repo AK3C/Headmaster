@@ -3698,7 +3698,16 @@ async function handle(req, res, url) {
       // Un PDF importe devient un carnet comme un autre : ses pages sont le FOND, et
       // l'encre vit a cote, page par page. Le document reste celui du prof — on peut le
       // remplacer sans rien perdre de ce qu'on a ecrit dessus.
-      const pdf = body.pdf && /^data:application\/pdf;base64,/.test(String(body.pdf.dataUrl || ''));
+      //
+      // C'est le CONTENU qui decide, pas le type annonce : iOS livre volontiers un
+      // fichier pris dans Fichiers **sans type du tout** (`data:;base64,…`), et se fier
+      // a l'etiquette rejetait un PDF parfaitement valide — le carnet naissait alors
+      // vide, avec le bon titre et aucune page. Les cinq premiers octets, eux, ne
+      // mentent pas.
+      const brut = String((body.pdf && (body.pdf.b64 || body.pdf.dataUrl)) || '');
+      let octets = null;
+      try { octets = Buffer.from(brut.includes(',') ? brut.slice(brut.indexOf(',') + 1) : brut, 'base64'); } catch {}
+      const pdf = !!octets && octets.length > 5 && octets.slice(0, 5).toString('latin1') === '%PDF-';
       const ratios = Array.isArray(body.ratios) ? body.ratios.map(Number).filter((x) => x > 0.1 && x < 10) : [];
       const n = pdf ? Math.max(1, Math.min(ratios.length || 1, 2000)) : 1;
       try {
@@ -3709,10 +3718,7 @@ async function handle(req, res, url) {
           ecrit(path.join(NOTES_DIR, id, nom + '.json'), { v: 1, papier: null, traits: [] });
           pages.push(nom);
         }
-        if (pdf) {
-          const b64 = String(body.pdf.dataUrl).split(',')[1] || '';
-          fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), Buffer.from(b64, 'base64'));
-        }
+        if (pdf) fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), octets);
         ecrit(path.join(NOTES_DIR, id, 'carnet.json'), {
           v: 1, titre, papier: pdf ? 'blanc' : (body.papier || 'quadrille5'),
           tranche: body.tranche || '#4f8be3',
