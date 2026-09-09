@@ -88,12 +88,29 @@ document.getElementById('retour').onclick = () => pont('back');
 
 // Le clavier appartient a la fenetre qui a le curseur : sans ce renvoi, `tab` et `n`
 // ne feraient plus rien des qu'on a touche le carnet, et on y serait enferme.
+/**
+ * Le bandeau des espaces est-il ouvert par-dessus nous ? La mere nous le dit, et ca
+ * change a qui appartiennent les fleches : au bandeau tant qu'il est la, au carnet
+ * ensuite (il s'en servira pour tourner ses pages).
+ */
+let BANDEAU = false;
+window.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.pd === 'wsbar') BANDEAU = !!m.open;
+});
+
+// Les touches qui ne nous appartiennent pas remontent a la mere. Sans ce renvoi, on
+// entrait dans le carnet aux fleches sans plus pouvoir en repartir : le curseur etait
+// ici, et la page mere ne recevait plus rien.
+const A_LA_MERE = ['Tab', 'n', 'N', 'Escape'];
+const AU_BANDEAU = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
   if (saisie) return;                       // on ecrit : les lettres sont du texte
-  if (e.key === 'Tab' || e.key === 'n' || e.key === 'N' || e.key === 'Escape') {
+  if (A_LA_MERE.includes(e.key) || (BANDEAU && AU_BANDEAU.includes(e.key))) {
     e.preventDefault();
     pont('key', { key: e.key });
   }

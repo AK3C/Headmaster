@@ -4882,10 +4882,17 @@ function wsBarMove(dir) {
   const list = wsList();
   if (!list.length) return;
   const peuple = (cwd) => AGENTS.some((a) => wsKey(a) === cwd);
+  // Sauter les espaces vides est un CONFORT quand on circule entre agents : on tient la
+  // fleche pour retrouver une conversation, un dossier vide coute une pression pour
+  // rien. Mais ca ne doit jamais devenir un piege — depuis un espace sans agent (le
+  // carnet, ou un projet qu'on vient de creer), on parcourt TOUT, sinon il n'y a nulle
+  // part ou aller et la fleche ne repond plus. C'est exactement ce qui enfermait dans
+  // le carnet.
+  const saute = peuple(WS) && list.some(peuple);
   let i = WSPICK;
   for (let n = 0; n < list.length; n++) {
     i = ((i + dir) % list.length + list.length) % list.length;
-    if (!peuple(list[i]) && !estNotes(list[i])) continue;   // le carnet n'a pas d'agents, et se vise quand meme
+    if (saute && !peuple(list[i]) && !estNotes(list[i])) continue;   // le carnet se vise toujours
     WSPICK = i;
     // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
     // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on
@@ -6546,11 +6553,24 @@ function showNotes(on) {
     NOTES_CHARGE = true;
   }
   box.hidden = !on;
+  majFocusNotes();
+}
+
+/**
+ * A qui appartient le clavier.
+ *
+ * Le carnet a besoin du curseur — sinon ses touches a lui n'arriveraient jamais. Mais
+ * **pas tant que le bandeau des espaces est ouvert** : en le prenant trop tot, les
+ * fleches partaient dans l'iframe, qui ne les connait pas, et l'on ne pouvait plus
+ * sortir du carnet une fois arrive dessus. Le bandeau garde donc le clavier tant qu'il
+ * est la ; le carnet le recupere quand il se referme.
+ */
+function majFocusNotes() {
   const f = $('#notesFrame');
-  if (on && f && f.contentWindow) {
-    // le curseur va au carnet, sinon les touches continueraient d'aller a la page mere
-    try { f.contentWindow.focus(); } catch {}
-  }
+  const dedans = estNotes(WS) && !$('#notes').hidden && !WSBAR;
+  if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
+  // en sortant du carnet, le clavier revient a la page mere
+  if (!dedans && f && document.activeElement === f) { try { f.blur(); } catch {} }
 }
 
 /** `n` : aller au carnet, ou revenir a l'espace d'ou l'on venait. */
@@ -6597,6 +6617,23 @@ renderWs = function () {
 };
 
 // le nom affiche par la pastille : `base('carnets:')` ne dirait rien de lisible
+/**
+ * Le bandeau dit au carnet quand il est ouvert. Deux raisons : le carnet ne doit pas
+ * garder le clavier pendant ce temps-la, et il doit lui repasser les fleches — qui lui
+ * appartiendront plus tard, quand il aura des pages a parcourir.
+ */
+function ditBandeau() {
+  const f = $('#notesFrame');
+  if (f && f.contentWindow && f.contentWindow.postMessage) {
+    try { f.contentWindow.postMessage({ pd: 'wsbar', open: !!WSBAR }, '*'); } catch {}
+  }
+  majFocusNotes();
+}
+const _openWsBarV1 = openWsBar;
+openWsBar = function () { const r = _openWsBarV1(); ditBandeau(); return r; };
+const _closeWsBarV1 = closeWsBar;
+closeWsBar = function () { const r = _closeWsBarV1(); ditBandeau(); return r; };
+
 const _renderWsChipV1 = renderWsChip;
 renderWsChip = function () {
   _renderWsChipV1();
@@ -6685,6 +6722,13 @@ window.addEventListener('message', (ev) => {
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
   if (m.key === 'n' || m.key === 'N') return toggleNotes();
   if (m.key === 'Escape') return closeWsBar();
+  // les fleches et entree ne valent QUE bandeau ouvert : autrement elles appartiennent
+  // au carnet, qui s'en servira pour tourner ses pages
+  if (!WSBAR) return;
+  if (m.key === 'ArrowRight') return wsBarMove(1);
+  if (m.key === 'ArrowLeft') return wsBarMove(-1);
+  if (m.key === 'Enter') return wsBarEnter();
+  if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
 });
 
 /* le terminal, en bas du rail — branche une fois, l'element ne bouge plus */

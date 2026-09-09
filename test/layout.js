@@ -78,6 +78,12 @@ const srv = http.createServer((req, res) => {
       return res.end(fs.readFileSync(lib));
     }
   }
+  // la page du carnet, vraie elle aussi : c'est le seul moyen de verifier ce qui se
+  // passe DE PART ET D'AUTRE d'un iframe — a qui appartient le clavier, par exemple
+  if (req.url.startsWith('/notes.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'notes.html')));
+  }
   if (req.url.startsWith('/api/raw') && fs.existsSync(PDF)) {
     res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': fs.statSync(PDF).size });
     return res.end(fs.readFileSync(PDF));

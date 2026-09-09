@@ -90,6 +90,28 @@ setTimeout(async () => {
     R('la barre annonce la page courante', /^1 \/ \d+$/.test(document.querySelector('#docPage').textContent),
       document.querySelector('#docPage').textContent);
     R('le stylo n est plus la', !document.querySelector('#docTools'), 'aucune barre d outils');
+
+    // L'UNIVERS CARNET : la seule chose qu'un faux DOM ne peut pas voir, c'est a qui
+    // appartient le clavier de part et d'autre d'un iframe — et c'est exactement ce
+    // qui empechait de repartir du carnet aux fleches.
+    const touche = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    applyWs('/p');
+    await dors(60);
+    touche('n');
+    await dors(500);                       // le temps que l'iframe se charge
+    const cadre = document.querySelector('#notesFrame');
+    R('« n » ouvre le carnet', !document.querySelector('#notes').hidden && WS === 'carnets:',
+      'ws=' + WS + ' couche=' + (document.querySelector('#notes').hidden ? 'cachee' : 'affichee'));
+    R('le carnet prend le clavier', document.activeElement === cadre, qui(document.activeElement));
+    touche('Tab');
+    await dors(120);
+    R('bandeau ouvert : le clavier revient a la page mere', document.activeElement !== cadre,
+      qui(document.activeElement));
+    touche('ArrowRight');
+    await dors(120);
+    R('et la fleche fait sortir du carnet', WS === '/p', 'ws=' + WS);
+    touche('Escape');
+    await dors(60);
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }

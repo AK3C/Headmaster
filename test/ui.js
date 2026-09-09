@@ -1724,4 +1724,12 @@ setTimeout(() => {
   console.log('70f. l interrupteur coupe le stylet :', 'ws=' + ws() + ' etiquette=' + byId.wspen.textContent,
     ws() === '/p/alpha' && /^· /.test(byId.wspen.textContent) ? 'OK' : 'KO');
   byId.wspen.onclick({ stopPropagation() {} });   // on le remet comme on l'a trouve
+
+  // Depuis un espace SANS agent, la fleche ne doit rien sauter : c'est ce qui
+  // enfermait dans le carnet, ou il n'y a par nature aucun agent.
+  key('n');
+  key('Tab'); key('ArrowRight');
+  console.log('70g. la fleche fait sortir du carnet :', 'ws=' + ws(),
+    ws() !== 'carnets:' ? 'OK' : 'KO');
+  key('Escape');
 }, 8600);
