@@ -28,8 +28,13 @@
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
     font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,system-ui,sans-serif;
     overscroll-behavior:none}
-  #top{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--panel);
-    border-bottom:1px solid var(--line)}
+  body{display:flex;flex-direction:column}
+  /* `env(safe-area-inset-top)` : sur un telephone en plein ecran, l'en-tete se glissait
+     SOUS la barre d'etat et la pastille devenait intouchable — plus aucun moyen de
+     revenir aux agents au doigt. C'est la meme marge que la rangee du haut de l'app. */
+  #top{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:var(--panel);
+    border-bottom:1px solid var(--line);
+    padding:max(9px,env(safe-area-inset-top)) 12px 9px}
   #top .id{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
     letter-spacing:.8px;color:var(--accent);background:#0b1421;border:1px solid #22304a;
     border-radius:11px;padding:8px 10px;cursor:pointer}
@@ -38,7 +43,12 @@
   #top h1{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
   #top .grow{flex:1}
   #top .hint{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#2f3b4c}
-  #body{height:calc(100% - 41px);display:grid;place-items:center;padding:24px}
+  @media (max-width:900px){
+    #top .id{padding:11px 12px}
+    #top .hint{display:none}        /* pas de clavier : l'aide ne sert a rien */
+  }
+  /* en flux, pas en hauteur calculee : l'en-tete grandit avec l'encoche du telephone */
+  #body{flex:1;min-height:0;display:grid;place-items:center;padding:24px}
   .vide{text-align:center;max-width:440px}
   .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
   .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
@@ -48,13 +58,13 @@
 <body>
   <header id="top">
     <!-- la meme pastille qu'en face : elle dit ou l'on est, et elle ramene -->
-    <div class="id" id="retour" title="revenir aux agents (n)">
+    <div class="id" id="retour" title="les espaces de travail">
       <span class="q"><i style="background:#4f8be3"></i><i style="background:#c0433a"></i><i style="background:#91cd6b"></i></span>
       CARNETS
     </div>
     <h1 id="titre">BIBLIOTHEQUE</h1>
     <span class="grow"></span>
-    <span class="hint">n : revenir · tab : les espaces</span>
+    <span class="hint">n : revenir aux agents · tab : les espaces</span>
   </header>
   <div id="body">
     <div class="vide">
@@ -64,6 +74,8 @@
       interrompus.</p>
       <p>Viennent ensuite, dans cet ordre : la bibliotheque de carnets, une page vierge
       et le stylo, l'import d'un PDF, l'ecriture hors ligne, puis le tuteur.</p>
+      <p>La pastille <b>CARNETS</b>, en haut a gauche, ouvre les espaces de travail —
+      c'est par la qu'on repart, au doigt comme au clavier.</p>
       <p><code>n</code> revient aux agents · <code>tab</code> ouvre les espaces</p>
     </div>
   </div>
@@ -84,7 +96,27 @@ const pont = (pd, plus) => {
   try { parent.postMessage(Object.assign({ pd }, plus || {}), '*'); } catch (e) {}
 };
 
-document.getElementById('retour').onclick = () => pont('back');
+/**
+ * La pastille fait ce que fait celle d'en face : elle ouvre le bandeau des espaces.
+ * C'est le seul chemin qui marche au doigt — `n` demande un clavier, et le bandeau,
+ * lui, mene partout : aux projets comme au retour ici. Elle disait « reviens aux
+ * agents » ; sur un telephone, ca ne laissait aucun moyen d'aller ailleurs.
+ */
+document.getElementById('retour').onclick = () => pont('espaces');
+
+// Le meme glissement depuis le bord haut que dans l'app : le geste doit marcher des
+// deux cotes de l'iframe, sinon il s'arrete a la frontiere sans que rien ne le dise.
+let y0 = null;
+addEventListener('touchstart', (e) => {
+  const t = (e.touches || [])[0];
+  y0 = (t && t.clientY < 26) ? t.clientY : null;
+}, { passive: true });
+addEventListener('touchmove', (e) => {
+  if (y0 === null) return;
+  const t = (e.touches || [])[0];
+  if (t && t.clientY - y0 > 24) { y0 = null; pont('espaces'); }
+}, { passive: true });
+addEventListener('touchend', () => { y0 = null; }, { passive: true });
 
 // Le clavier appartient a la fenetre qui a le curseur : sans ce renvoi, `tab` et `n`
 // ne feraient plus rien des qu'on a touche le carnet, et on y serait enferme.

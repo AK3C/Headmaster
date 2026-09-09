@@ -3,6 +3,10 @@
 <script>
 const RES = [];
 const R = (nom, ok, info) => RES.push((ok ? 'OK' : 'KO') + ' ~ ' + nom + ' ~ ' + info);
+const rendre = () => { try { VRAI_FETCH('/resultats', { method: 'POST', body: RES.join(' @@ ') }); } catch (e) {} };
+// Filet : si un controle reste suspendu (une promesse qui ne se resout jamais), on rend
+// quand meme ce qu'on a — sans quoi le banc mourrait sur un delai sans dire ou.
+setTimeout(() => { R('CONTROLES SUSPENDUS apres le dernier ci-dessus', false, 'le banc a rendu la main'); rendre(); }, 30000);
 const rect = (el) => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), b: Math.round(r.bottom), r: Math.round(r.right) }; };
 const qui = (el) => (!el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + (el.className || '')));
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,10 +127,29 @@ setTimeout(async () => {
     touche('ArrowRight'); await dors(120);
     R('la fleche saute le projet sans agent', WS === 'carnets:', 'ws=' + WS + ' (vide ignore)');
     touche('Escape'); await dors(60);
+
+    // AU DOIGT, depuis le carnet : c'est le seul chemin sur un telephone, et il
+    // traverse l'iframe — la pastille est dans la page fille, le bandeau dans la mere.
+    touche('n'); await dors(300);
+    const docFille = cadre.contentDocument;
+    const pastille = docFille && docFille.getElementById('retour');
+    R('le carnet a sa pastille, sous la barre d etat',
+      !!pastille && pastille.getBoundingClientRect().top >= 8,
+      pastille ? 'haut=' + Math.round(pastille.getBoundingClientRect().top) + 'px' : 'absente');
+    if (pastille) pastille.click();
+    await dors(200);
+    const ouvert = document.querySelector('#v2').classList.contains('wsopen');
+    R('la pastille du carnet ouvre les espaces', ouvert, ouvert ? 'bandeau ouvert' : 'rien');
+    // et le bandeau doit etre AU-DESSUS du carnet, sinon il serait invisible et intouchable
+    const tuile = document.querySelector('#wsitems .wi');
+    const tr = tuile.getBoundingClientRect();
+    const dessus = document.elementFromPoint(tr.left + tr.width / 2, tr.top + tr.height / 2);
+    R('le bandeau passe par-dessus le carnet', !!dessus && dessus.closest('#wsrail') !== null,
+      qui(dessus));
+    touche('Escape'); await dors(60);
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }
-  // on rend la main au banc : VRAI_FETCH, parce que `window.fetch` est bouchonne
-  try { await VRAI_FETCH('/resultats', { method: 'POST', body: RES.join(' @@ ') }); } catch (e) {}
+  rendre();   // on rend la main au banc
 }, 700);
 </script>

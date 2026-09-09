@@ -48,6 +48,26 @@ function harnais() {
   return src.slice(0, i) + lire('layout-stub.html') + src.slice(i) + lire('layout-checks.html');
 }
 
+/**
+ * Les controles sont du JavaScript pose dans une page : une virgule de travers et le
+ * navigateur ne joue RIEN — pas de resultat, pas d'erreur visible, et le banc meurt
+ * quatre-vingt-dix secondes plus tard sans dire pourquoi. On les parse donc ici, avant
+ * de lancer quoi que ce soit. (Vecu : une variable redeclaree dans le meme bloc.)
+ */
+function verifieControles() {
+  const html = lire('layout-checks.html');
+  const m = /<script>([\s\S]*)<\/script>/.exec(html);
+  if (!m) return 'aucun script dans layout-checks.html';
+  try { new Function(m[1]); } catch (e) { return String(e.message); }
+  return null;
+}
+
+const faute = verifieControles();
+if (faute) {
+  console.log('  ECHEC  les controles ne se parsent pas : ' + faute);
+  process.exit(1);
+}
+
 const nav = trouveNavigateur();
 if (!nav) {
   console.log('  (navigateur absent : controles de mise en page ignores — voir test/layout.js)');

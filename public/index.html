@@ -6714,6 +6714,9 @@ window.addEventListener('message', (ev) => {
   if (!f || !ev.source || ev.source !== f.contentWindow) return;
   const m = ev.data || {};
   if (m.pd === 'back') return toggleNotes();
+  // la pastille du carnet, ou un glissement depuis son bord haut : le bandeau des
+  // espaces est le seul chemin qui marche au doigt, et il mene partout
+  if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
   if (m.pd !== 'key') return;
   // le clavier du carnet : seules les touches qui ne lui appartiennent pas remontent
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
