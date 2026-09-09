@@ -20,7 +20,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (229 controles attendus) **et `node test/layout.js`**, qui rend la page dans un vrai
+  (232 controles attendus) **et `node test/layout.js`**, qui rend la page dans un vrai
   navigateur : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est la que se
   cachait la panne du clic dans l'editeur.
 
@@ -42,7 +42,10 @@ Trois choses a savoir :
   `~/.claude/phone_director/ask-rules.json` exempte `git push headmaster` de la demande
   d'autorisation sur le telephone (sinon chaque enregistrement en reclamerait une). **Tout
   autre push demande toujours l'accord** — n'ajoute pas de remote `origin` vers ce depot,
-  et ne pousse jamais ailleurs sans passer par la demande ;
+  et ne pousse jamais ailleurs sans passer par la demande. La regle tolere les options
+  (`git push -q headmaster`), mais **le hook bloque la commande ENTIERE** : un
+  `add && commit && push` refuse ne commite meme pas. Fais donc le commit et le push en
+  deux commandes ;
 - le depot est **prive** et doit le rester : le RUNBOOK decrit l'infrastructure, et
   `/api/shell` est un terminal. Ne commite jamais `~/.pd-env`, `~/.git-credentials`, ni un
   certificat ;

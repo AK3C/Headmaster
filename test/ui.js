@@ -1656,3 +1656,33 @@ setTimeout(() => {
   console.log('68g. l encre a son fichier, a cote du PDF :', ctx.inkPathOf('/p/cours.pdf'),
     ctx.inkPathOf('/p/cours.pdf') === '/p/cours.pdf.ink.json' ? 'OK' : 'KO');
 }, 6600);
+
+// ---------------------------------------------------------------------------
+// 69. Rien ne s'enregistre tout seul : taper ne doit RIEN ecrire sur le disque,
+//     c'est le bouton (ou ⌘S) qui declenche l'ecriture.
+setTimeout(() => {
+  const vraiFetch = ctx.fetch;
+  let ecrits = 0;
+  ctx.fetch = async (u, o) => {
+    if (o && o.method === 'POST' && String(u).includes('/api/file')) ecrits += 1;
+    return vraiFetch(u, o);
+  };
+  ctx.openFile('/p/essai.js').then(() => {
+    const ta = ctx.document.querySelector('#edText');
+    ta.value = 'une ligne tapee a la main';
+    ctx.onEdInput();
+    // largement plus que l'ancien delai d'ecriture automatique (900 ms)
+    setTimeout(() => {
+      console.log('69a. taper n ecrit rien sur le disque :', ecrits + ' ecriture(s)',
+        ecrits === 0 ? 'OK' : 'KO');
+      const et = ctx.saveLabel();
+      console.log('69b. le bandeau propose d enregistrer :', et.cls + ' « ' + et.txt + ' »',
+        et.cls === 'save' && /ENREGISTRER/.test(et.txt) ? 'OK' : 'KO');
+      ctx.saveFile(false).then(() => setTimeout(() => {
+        console.log('69c. le bouton, lui, ecrit :', ecrits + ' ecriture(s)',
+          ecrits === 1 ? 'OK' : 'KO');
+        ctx.fetch = vraiFetch;
+      }, 40));
+    }, 1400);
+  });
+}, 6800);

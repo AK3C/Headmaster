@@ -389,7 +389,10 @@
   .edact{margin-left:auto;display:flex;gap:5px;align-items:center;padding:0 8px}
   .edact span{font:600 8.5px/1 var(--mono);letter-spacing:.5px;padding:6px 8px;border-radius:7px;
     border:1px solid var(--line);color:var(--dim);cursor:pointer;background:var(--panel2)}
-  .edact .save{color:var(--ok);border-color:#1d3d28;background:#12261a}
+  /* le seul bouton du bandeau : il n'apparait que s'il y a quelque chose a enregistrer */
+  .edact .save{color:var(--ok);border-color:#1d3d28;background:#12261a;cursor:pointer;
+    padding:7px 11px;letter-spacing:.7px}
+  .edact .save:active{background:#1a3a26;color:#fff}
   .edact .undo{color:var(--err);border-color:#4a2020;background:#2a1416}
   .edact .hint{border:none;background:none;color:#3d4753;letter-spacing:.4px}
 
@@ -2324,7 +2327,7 @@ document.addEventListener('keydown', (e) => {
   // Rien d'autre ne doit partir : les lettres sont du texte, pas des raccourcis.
   if (t && t.id === 'edText') {
     if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); saveFile(true); }
-    else if (e.key === 'Escape') { e.preventDefault(); saveFile(false); t.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); t.blur(); }
     return;
   }
   // La modale « nouvel agent » se pilote aussi au clavier : les fleches parcourent les
@@ -5521,8 +5524,9 @@ function attachHtml(p) {
  *
  * Deux choses ont change par rapport a la version d'avant, et ce sont les deux qui
  * rendaient l'editeur penible sur tablette : le curseur se pose **la ou l'on tape**
- * (`caretAt`), et l'enregistrement est **automatique** — un iPad n'a pas de ⌘S, et
- * l'ancienne barre « ENREGISTRER ⌘S » demandait un geste de plus a chaque phrase.
+ * (`caretAt`), et l'enregistrement se **demande** — bouton du bandeau, bouton de la barre
+ * tactile, ou ⌘S. Il a ete automatique un temps : ecrire au fil de la frappe dans un
+ * fichier qu'un agent lit peut-etre, c'est lui livrer des lignes a moitie tapees.
  */
 
 let FILE_PATH = null;
@@ -5689,7 +5693,10 @@ function caretAt(x, y) {
 /** Ce que dit le bandeau a droite des onglets : c'est le seul retour sur la sauvegarde. */
 function saveLabel() {
   if (SAVE_ERR) return { cls: 'ko', txt: SAVE_ERR };
-  if (DIRTY) return { cls: 'wip', txt: 'enregistrement…' };
+  // Rien ne part tout seul : tant que ca n'est pas enregistre, on le dit et on offre le
+  // bouton. Une sauvegarde automatique ecrit dans un fichier qu'un agent est peut-etre
+  // en train de lire — c'est a nous de decider quand.
+  if (DIRTY) return { cls: 'save', txt: 'ENREGISTRER ⌘S' };
   if (!SAVED_AT) return { cls: 'hint', txt: FILE_KIND === 'page' ? '' : 'clique dans le texte pour ecrire' };
   const s = Math.round((Date.now() - SAVED_AT) / 1000);
   return { cls: 'ok', txt: s < 5 ? 'enregistre' : 'enregistre il y a ' + (s < 60 ? s + ' s' : Math.round(s / 60) + ' min') };
@@ -5716,6 +5723,7 @@ function renderTabs() {
     const act = document.createElement('div');
     act.className = 'edact';
     act.innerHTML = `<span class="${st.cls}">${esc(st.txt)}</span>`;
+    if (st.cls === 'save') act.onclick = () => saveFile(true);
     box.appendChild(act);
   }
   renderEdTools();
@@ -5813,7 +5821,9 @@ function edFind() {
   if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
 }
 
-function closeTab(p) {
+async function closeTab(p) {
+  // meme garde qu'en changeant d'onglet : fermer, c'est aussi jeter
+  if (p === FILE_PATH && DIRTY && !(await confirmeAbandon())) return;
   const i = TABS.indexOf(p);
   if (i >= 0) TABS.splice(i, 1);
   setTimeout(rememberFiles, 0);
@@ -5833,7 +5843,9 @@ function closeTab(p) {
 /* ---------- ouvrir ---------- */
 
 async function openFile(p, line) {
-  if (FILE_PATH && FILE_PATH !== p && DIRTY) await saveFile(false);  // rien ne se perd en changeant d'onglet
+  // Un fichier modifie et non enregistre ne part pas en silence : c'est le seul endroit
+  // ou l'on peut perdre du travail depuis que plus rien ne s'ecrit tout seul.
+  if (FILE_PATH && FILE_PATH !== p && DIRTY && !(await confirmeAbandon())) return;
   closeDoc();
   FILE_PATH = p;
   FILE_KIND = peauDe(p);
@@ -5888,7 +5900,17 @@ async function openFile(p, line) {
   renderTabs();
 }
 
-/** A chaque frappe : on redessine, on note que ca a change, on programme l'ecriture. */
+/**
+ * Quitter un fichier modifie : on demande. `ask` est la modale rouge de l'app — celle
+ * des suppressions —, parce que c'est bien du travail qu'on jette.
+ */
+async function confirmeAbandon() {
+  if (typeof ask !== 'function') return true;
+  return ask('ABANDONNER LES MODIFICATIONS ?',
+    esc(short(FILE_PATH || '')) + ' a ete modifie et n\'est pas enregistre.', 'ABANDONNER');
+}
+
+/** A chaque frappe : on redessine et on note que ca a change. Rien ne part au disque. */
 function onEdInput() {
   const ta = $('#edText');
   if (!ta) return;
@@ -5896,7 +5918,6 @@ function onEdInput() {
   SAVE_ERR = '';
   paintCode();
   renderTabs();
-  if (DIRTY) scheduleSave();
 }
 
 /** Redessine le texte colore sous le champ, et la gouttiere des numeros. */
@@ -5934,22 +5955,16 @@ function majHauteur() {
 
 /* ---------- enregistrer ---------- */
 
-let SAVE_T = null;
-const SAVE_DELAY = 900;
-
 /**
- * L'enregistrement automatique. 900 ms apres la derniere frappe : assez pour ne pas
- * ecrire a chaque lettre, assez peu pour qu'on n'ait jamais a y penser. C'est la
- * difference la plus visible avec l'ancien editeur, ou tout tenait sur un ⌘S que la
- * tablette n'a pas.
+ * **Rien ne s'enregistre tout seul dans un fichier texte.** L'ecriture part quand on la
+ * demande : le bouton ENREGISTRER du bandeau, celui de la barre tactile, ou ⌘S. Un
+ * enregistrement automatique ecrirait au fil de la frappe dans un fichier qu'un agent
+ * est peut-etre en train de lire, et laisserait passer des etats a moitie tapes.
+ *
+ * Seule l'ENCRE d'un PDF s'enregistre seule (`inkSoon`) : un trait de stylo n'a pas
+ * d'etat intermediaire, et personne ne veut valider chaque trait.
  */
-function scheduleSave() {
-  clearTimeout(SAVE_T);
-  SAVE_T = setTimeout(() => saveFile(false), SAVE_DELAY);
-}
-
 async function saveFile(dire) {
-  clearTimeout(SAVE_T);
   const ta = $('#edText');
   if (!ta || !FILE_PATH) return;
   const text = ta.value;
