@@ -310,6 +310,8 @@ let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
 let COTE = 'gauche';
 let TRACE = null;                  // le trait en cours
+let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
+let PINCE = null;                  // le pincement en cours
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
@@ -455,6 +457,7 @@ let DOCPDF = null;
 
 async function ouvreCarnet(id) {
   DOCPDF = null;
+  ZOOM = 1;
   const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
   if (!c || !c.id) return;
   CARNET = c;
@@ -477,6 +480,7 @@ function rendCbar() {
     + `<input class="t" id="ctitre" value="${esc(CARNET.titre)}">`
     + `<span class="p" id="cpage">1 / ${CARNET.pages.length}</span>`
     + `<span class="p" id="cpapier">${esc(nomPapier(CARNET.papier))}</span>`
+    + `<span class="p" id="czoom">${Math.round(ZOOM * 100)} %</span>`
     + '<span class="etat" id="cetat"></span>';
   // le titre s'edite sur place : c'est le seul endroit ou l'on nomme un carnet
   const t = $('#ctitre');
@@ -484,6 +488,9 @@ function rendCbar() {
   t.onkeydown = (e) => { if (e.key === 'Enter') t.blur(); };
   $('#cback').onclick = () => ouvreBiblio();
   $('#cpage').onclick = () => ouvreSommaire();
+  // taper le zoom revient a la page entiere : c'est le geste de sortie quand on s'est
+  // perdu en gros plan
+  $('#czoom').onclick = () => applyZoom(1);
   $('#cpapier').onclick = () => {
     const i = (PAPIERS.indexOf(CARNET.papier) + 1) % PAPIERS.length;
     patch({ papier: PAPIERS[i] });
@@ -508,10 +515,71 @@ function majPapier() {
   for (const p of PAGES) p.el.className = 'pg ' + (CARNET.papier || 'quadrille5');
 }
 
-/** Largeur d'une page : celle de la colonne, plafonnee — au-dela on ecrit trop large. */
-function largeurPage() {
+/** Largeur d'une page a l'echelle 1 : celle de la colonne, plafonnee — au-dela on ecrit trop large. */
+function largeurAjustee() {
   const box = $('#pages');
   return Math.min((box.clientWidth || 700) - 34, 920);
+}
+
+/** ... et celle a laquelle on la dessine vraiment. */
+function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM)); }
+
+/**
+ * Le zoom du CARNET, pas celui du site.
+ *
+ * Sans lui, un pincement partait au navigateur : c'est toute l'interface qui grossissait,
+ * barre d'outils comprise, et la page restait aussi petite qu'avant. Ici on redimensionne
+ * les pages, on garde sous les doigts le point qu'on pince, et on redessine NET une fois
+ * le geste fini — pendant le pincement les canvas sont simplement etires, ce qui suit le
+ * doigt sans bloquer le fil.
+ */
+let ZOOM_T = null;
+function applyZoom(z, cx, cy) {
+  const box = $('#pages');
+  if (!box || !PAGES.length) return;
+  const avant = ZOOM;
+  ZOOM = Math.max(0.4, Math.min(5, z));
+  if (Math.abs(ZOOM - avant) < 0.001) return;
+  const r = box.getBoundingClientRect();
+  const ax = cx == null ? r.width / 2 : cx - r.left;
+  const ay = cy == null ? r.height / 2 : cy - r.top;
+  // ou l'on regarde, en fraction du contenu : c'est ce point qui ne doit pas bouger
+  const fx = box.scrollWidth ? (box.scrollLeft + ax) / box.scrollWidth : 0;
+  const fy = box.scrollHeight ? (box.scrollTop + ay) / box.scrollHeight : 0;
+  const W = largeurPage();
+  for (let i = 0; i < PAGES.length; i++) {
+    const p = PAGES[i];
+    const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
+    p.el.style.width = W + 'px';
+    p.el.style.height = Math.round(W * ratio) + 'px';
+  }
+  const plus = box.querySelector('.pg.ajout');
+  if (plus) plus.style.width = W + 'px';
+  box.scrollLeft = fx * box.scrollWidth - ax;
+  box.scrollTop = fy * box.scrollHeight - ay;
+  majZoom();
+  // net une fois le geste fini : re-rendre a chaque cran de pincement bloquerait le fil
+  clearTimeout(ZOOM_T);
+  ZOOM_T = setTimeout(rendNet, 260);
+}
+
+function rendNet() {
+  for (let i = 0; i < PAGES.length; i++) {
+    dessine(i);
+    const p = PAGES[i];
+    if (CARNET.pdf && p.fond) { p.fondFait = false; rendFond(i); }
+  }
+}
+
+function majZoom() {
+  const el = $('#czoom');
+  if (el) el.textContent = Math.round(ZOOM * 100) + ' %';
+}
+
+/** L'ecart entre deux doigts : c'est lui qui donne le facteur du pincement. */
+function ecartDoigts(t) {
+  const dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.hypot(dx, dy) || 1;
 }
 
 function rendPages() {
@@ -545,7 +613,7 @@ function rendPages() {
   });
   // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
   const add = document.createElement('div');
-  add.className = 'pg';
+  add.className = 'pg ajout';
   add.style.cssText = `width:${W}px;height:${Math.round(W * A4 * 0.16)}px;background:#0a0f18;`
     + 'border:1px dashed #2a3a52;box-shadow:none';
   add.innerHTML = '<span class="plus">+ PAGE</span>';
@@ -840,6 +908,55 @@ $('#pdf').addEventListener('change', (e) => {
   r.onerror = () => dis('lecture du fichier impossible');
   r.readAsDataURL(f);
 });
+
+/**
+ * Le pincement. Trois choses a faire, et aucune n'est facultative :
+ *
+ * 1. **empecher le navigateur de zoomer LE SITE** — sur iOS c'est `gesturestart` qu'il
+ *    faut refuser, et `maximum-scale` du viewport n'y suffit pas (iOS l'ignore depuis
+ *    des annees, pour de bonnes raisons d'accessibilite) ;
+ * 2. **annuler le trait en cours** : le premier doigt a peut-etre commence a ecrire, et
+ *    un pincement ne doit pas laisser un gribouillis derriere lui ;
+ * 3. garder sous les doigts le point qu'on pince.
+ */
+{
+  const box = $('#pages');
+  box.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 2) return;
+    annuleTraceEnCours();
+    const t = e.touches;
+    PINCE = { d0: ecartDoigts(t), z0: ZOOM };
+  }, { passive: false });
+  box.addEventListener('touchmove', (e) => {
+    if (!PINCE || !e.touches || e.touches.length !== 2) return;
+    e.preventDefault();                       // sinon le navigateur zoome par-dessus nous
+    const t = e.touches;
+    applyZoom(PINCE.z0 * (ecartDoigts(t) / PINCE.d0),
+      (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+  }, { passive: false });
+  const finPince = (e) => { if (!e.touches || e.touches.length < 2) PINCE = null; };
+  box.addEventListener('touchend', finPince, { passive: true });
+  box.addEventListener('touchcancel', finPince, { passive: true });
+}
+
+// iOS : le pincement passe AUSSI par ces evenements-la, et sans ce refus c'est toute la
+// page qui grossit — barre d'outils comprise, et la feuille pas davantage lisible.
+for (const nom of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(nom, (e) => { e.preventDefault(); }, { passive: false });
+}
+
+/** Un pincement ne doit pas laisser le debut de trait pose par le premier doigt. */
+function annuleTraceEnCours() {
+  if (!TRACE) return;
+  const p = PAGES[TRACE.i];
+  if (p) {
+    const k = p.traits.indexOf(TRACE);
+    if (k >= 0) p.traits.splice(k, 1);
+    p.undo.pop();                             // l'instantane pris au debut du trait
+    dessine(TRACE.i);
+  }
+  TRACE = null;
+}
 
 // deux doigts vers le bas : le sommaire. Le geste vaut ce que vaut sa decouverte —
 // la pastille « 3/12 » fait la meme chose, et elle, elle se voit.

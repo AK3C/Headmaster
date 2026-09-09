@@ -65,6 +65,28 @@ setTimeout(async()=>{
   await patch({papier:'ligne8'});
   await dors(200);
   dit('le papier se change', PAGES[0].el.className.includes('ligne8'), PAGES[0].el.className);
+  // LE ZOOM : il doit agrandir le CARNET, pas le site.
+  const L0 = PAGES[0].el.clientWidth;
+  applyZoom(2);
+  await dors(120);
+  dit('le zoom agrandit la page', Math.abs(PAGES[0].el.clientWidth - L0 * 2) < 12,
+    L0 + 'px → ' + PAGES[0].el.clientWidth + 'px');
+  dit('la barre du haut ne bouge pas', document.querySelector('#cbar').getBoundingClientRect().height < 60,
+    'hauteur=' + Math.round(document.querySelector('#cbar').getBoundingClientRect().height));
+  dit('la pastille dit le facteur', /200 %/.test(document.querySelector('#czoom').textContent),
+    document.querySelector('#czoom').textContent);
+  await dors(400);
+  dit('l encre est redessinee a la nouvelle taille', PAGES[0].cv.width >= PAGES[0].el.clientWidth,
+    'canvas=' + PAGES[0].cv.width + ' page=' + PAGES[0].el.clientWidth);
+  document.querySelector('#czoom').click();
+  await dors(120);
+  dit('taper la pastille revient a la page entiere', Math.abs(PAGES[0].el.clientWidth - L0) < 12,
+    PAGES[0].el.clientWidth + 'px');
+  // et le navigateur ne doit PAS zoomer le site : sur iOS le pincement passe par la
+  const g = new Event('gesturestart', { cancelable: true, bubbles: true });
+  document.dispatchEvent(g);
+  dit('le zoom du navigateur est refuse', g.defaultPrevented, g.defaultPrevented ? 'refuse' : 'LAISSE PASSER');
+
   // le retour VISIBLE : une tablette n'a pas d'echap
   dit('un bouton ramene a la bibliotheque', !!document.querySelector('#cback'),
     document.querySelector('#cback')?'presente':'ABSENT');
