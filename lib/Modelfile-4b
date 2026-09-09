@@ -1,0 +1,46 @@
+# pd-thinker — le moteur local qui RAISONNE, sur `qwen3:4b`.
+#
+# Les deux autres tuiles locales sont des qwen2.5-coder : ils repondent d'un trait.
+# Celui-ci pense avant de repondre (le gabarit qwen3 emet un bloc de reflexion que le
+# serveur recupere a part et affiche comme une reflexion d'agent claude). Il coute
+# 2,6 Go servi — entre le 3B et le 7B — et il choisit nettement mieux ses appels
+# d'outils, ce qui est exactement ce qui manquait au 3B.
+#
+#   ollama create pd-thinker -f lib/Modelfile-4b
+#
+# A la difference de `Modelfile` / `Modelfile-3b`, ce fichier n'a PAS a leur rester
+# identique : ce n'est ni la meme famille ni le meme gabarit, et les reglages de qwen3
+# ne se transposent pas.
+
+FROM qwen3:4b
+
+# qwen3 se degrade en boucle a temperature 0 (c'est documente pour le mode
+# raisonnement) : on ne peut pas reprendre le `temperature 0` du 3b. 0.3 laisse la
+# chaine de pensee respirer sans inventer des noms de fichiers.
+PARAMETER temperature 0.3
+PARAMETER top_p 0.9
+PARAMETER top_k 20
+# Le meme garde-fou que sur le 3b, un cran plus bas : une liste fabriquee est une
+# repetition, mais une reflexion revient legitimement sur ses propres termes.
+PARAMETER repeat_penalty 1.1
+# Meme fenetre que celle demandee par le serveur. Elle compte double ici : la
+# reflexion consomme des jetons avant meme la reponse.
+PARAMETER num_ctx 16384
+
+# Pas de `stop "<tool_response>"` comme sur le 3b : c'est un garde-fou contre la
+# fabrication de fausses sorties d'outil, travers que ce modele n'a pas montre. A
+# rajouter sans hesiter s'il s'y met.
+
+# Jamais lu par le serveur (il envoie `ollamaSystemPrompt` a chaque tour, avec les
+# skills du projet) : ce SYSTEM ne sert qu'a `ollama run pd-thinker` a la main.
+SYSTEM """Tu es un agent de developpement local, hors ligne. Tu reponds en francais,
+en quelques lignes. Tu appelles tes outils au lieu de deviner : list_files, read_file,
+write_file, search, run_command. Un chemin cite hors du projet se donne en absolu.
+Tu n'ecris jamais toi-meme une sortie d'outil : elle t'est rendue, ou elle n'existe pas.
+Un nom, un chemin, un nombre que tu n'as pas lu dans une sortie ne se donne pas —
+tu relances l'outil, ou tu dis que tu ne l'as pas trouve."""
+
+# Pas d'exemples d'ouverture, pour la meme raison que dans les deux autres Modelfile :
+# un `MESSAGE` ne peut pas avoir le role `tool`, donc tout exemple d'appel d'outil
+# ouvre un echange auquel rien ne repond jamais — et le modele passe son tour a
+# vouloir le finir.

@@ -1,0 +1,265 @@
+# pd-cloud — la machine, et comment la refaire
+
+Ce fichier existe pour un cas precis : **le Mac d'Antoine ne repond plus, et il faut
+comprendre ou reconstruire ce serveur sans lui.** Il est ecrit pour etre lu par un
+agent autant que par un humain. Tout ce qui suit a ete etabli en installant la
+machine pour de vrai le 8-9 septembre 2026 ; les pieges cites ont tous ete
+rencontres, aucun n'est theorique.
+
+---
+
+## 1. Ce que c'est
+
+Un VPS qui heberge **phone_director** — l'interface web depuis laquelle Antoine
+pilote plusieurs agents Claude Code depuis son telephone ou son iPad. La version
+d'origine tourne sur son Mac ; celle-ci est la **meme interface, hebergee en ligne**,
+pour qu'aucun ordinateur n'ait besoin d'etre allume.
+
+| | |
+|---|---|
+| Hebergeur | OVHcloud, VPS-1, Gravelines |
+| Prix | 4,49 € HT / mois, sans engagement, sauvegarde quotidienne incluse |
+| Machine | 2 vCPU, 4 Go, 40 Go NVMe, Ubuntu 24.04 LTS |
+| Adresses | `213.32.71.93` · `vps-c4b96519.vps.ovh.net` |
+| Nom Tailscale | `pd-cloud.tail39a2cc.ts.net` (100.124.81.30) |
+| URL de l'app | **https://pd-cloud.tail39a2cc.ts.net:8787/** |
+| Utilisateur | `ubuntu` (sudo), connexion **par cle SSH uniquement** |
+| Code | `~/pd-cloud` — copie de `~/.claude/skills/phone_director` portee sous Linux |
+| Projets | `~/projects` |
+| Etat, journaux | `~/.claude/phone_director/` (state.json, runs/, charts/, uploads/) |
+| Service | `pd.service` (systemd), `Restart=always` |
+
+**Le dimensionnement n'est pas arbitraire** : un agent claude au repos prend ~200 Mo,
+le serveur Node ~30 Mo. Six agents plus Ubuntu tiennent dans 4 Go avec de la marge.
+Ne pas y installer ollama : pas de GPU, un 7B en CPU pur y serait inutilisable.
+
+---
+
+## 2. Les trois decisions qui expliquent tout le reste
+
+**a) Le jeton d'abonnement, pas une cle API.** C'est le point capital. L'usage reel
+d'Antoine — mesure sur 2 973 tours en 42 jours — vaudrait **~3 030 $/mois** au tarif
+API. Avec `claude setup-token`, Claude Code s'authentifie sur son abonnement Max et
+ce cout tombe a zero. Le jeton vit dans `~/.pd-env`, charge par systemd via
+`EnvironmentFile`. **Si un jour les agents echouent en « Not logged in », c'est ce
+jeton qui a expire — le regenerer, ne surtout pas basculer sur `ANTHROPIC_API_KEY`.**
+
+**b) Tailscale n'est pas un confort, c'est la condition de securite.** Le serveur
+expose `/api/shell` (un terminal) et des agents en `bypassPermissions`, sur une URL
+**sans jeton**. Sur une IP publique nue, ce serait un shell offert a Internet. Le
+tailnet le rend prive, et donne en prime un nom stable et un vrai certificat.
+Ne jamais publier le port 8787 sur l'IP publique.
+
+**c) systemd remplace `bin/run.sh`.** Le rechargement a chaud du serveur sort en
+**code 75** ; `Restart=always` le relance. Il n'y a pas de superviseur a part.
+
+---
+
+## 3. Refaire la machine de zero
+
+### 3.1 Commander
+
+OVHcloud → **VPS** (pas « Serveurs dedies », c'est une autre gamme a 50 €) → VPS-1,
+Gravelines, **Ubuntu 24.04**, distribution seule (aucun panneau de controle),
+engagement **Aucun**. Refuser toutes les options payantes.
+
+### 3.2 Premiere connexion — le mot de passe est expire d'avance
+
+OVH envoie un mot de passe **deja marque comme expire** : la premiere connexion
+impose de le changer, et ca ne peut pas se faire en commande non interactive
+(`Password change required but no TTY available`). Il faut un `ssh -tt` interactif.
+
+> **Piege deja paye** : en automatisant avec `expect`, un motif `assword:` attrape
+> aussi le champ **New password** et renvoie l'ancien mot de passe — `passwd` refuse
+> alors un mot de passe inchange. Mettre les motifs **du plus specifique au plus
+> general** : `Retype new password`, puis `New password`, puis `Current password`,
+> et le motif de connexion **en dernier**.
+
+Le nouveau mot de passe ne sert ensuite qu'a la **console KVM d'OVH** (l'ecran de
+secours de l'espace client, le jour ou SSH ou le reseau sont casses). Sur le Mac
+d'Antoine il est dans `~/.ssh/vps-ovh.txt`.
+
+### 3.3 Poser la cle SSH puis lancer l'installation
+
+```bash
+ssh-copy-id ubuntu@<ip>          # ou coller la cle dans ~/.ssh/authorized_keys
+./install.sh ubuntu@<ip>         # dans ce dossier ; idempotent, relançable
+```
+
+`install.sh` fait tout le reste : durcissement SSH, mises a jour automatiques,
+paquets, Node 22, Claude Code, Tailscale, envoi du code, venv matplotlib, unite
+systemd. Il ne pose **aucun secret**.
+
+### 3.4 Les deux secrets, a poser a la main
+
+Aucun des deux ne doit s'afficher a l'ecran ni entrer dans un historique.
+
+**Le jeton Claude** — sur le Mac : `claude setup-token`, copier la chaine qui
+commence par `sk-ant-oat`, puis :
+
+```bash
+pbpaste | tr -d '\r\n' | ssh ubuntu@<ip> \
+  "umask 077; { printf 'CLAUDE_CODE_OAUTH_TOKEN='; cat; echo; } > ~/.pd-env"
+```
+
+Verifier sans afficher le jeton :
+
+```bash
+ssh ubuntu@<ip> 'v=$(cut -d= -f2- ~/.pd-env); echo "${#v} caracteres, ${v:0:10}"'
+# attendu : ~108 caracteres, sk-ant-oat
+```
+
+**L'acces git** — pour que les agents clonent et poussent au nom d'Antoine (il est
+collaborateur `WRITE` sur `hu-vi/ASSET_01`, ce qui suffit : aucune GitHub App n'est
+necessaire des lors qu'on s'authentifie comme lui) :
+
+```bash
+gh auth token | ssh ubuntu@<ip> "umask 077; \
+  { printf 'https://AK3C:'; cat | tr -d '\r\n'; printf '@github.com\n'; } > ~/.git-credentials"
+ssh ubuntu@<ip> "git config --global credential.helper store; \
+  git config --global user.name 'AK3C'; \
+  git config --global user.email '183116589+AK3C@users.noreply.github.com'"
+```
+
+### 3.5 Tailscale
+
+```bash
+ssh ubuntu@<ip> 'sudo tailscale up --hostname=pd-cloud'
+```
+
+Ouvrir l'URL affichee dans un navigateur connecte au tailnet, autoriser.
+
+> **Piege deja paye** : `tailscale cert` **refuse de repondre a un non-root**
+> (« Access denied: cert access denied »). Le serveur retombe alors sur un
+> certificat auto-signe, Safari alerte — et **une alerte de certificat coupe le
+> micro sur iOS**, donc la dictee vocale. Le correctif est une seule commande,
+> deja dans `install.sh` :
+> ```bash
+> sudo tailscale set --operator=ubuntu
+> ```
+> Verifier : `openssl s_client -connect 127.0.0.1:8787 ... | openssl x509 -noout -issuer`
+> doit dire **Let's Encrypt**, pas `CN=phone-director`.
+
+### 3.6 Demarrer et verifier
+
+```bash
+ssh ubuntu@<ip> 'sudo systemctl start pd && sleep 5 && journalctl -u pd -n 20 --no-pager -o cat'
+```
+
+Le journal doit annoncer l'URL, les projets, et **ne pas** parler de certificat
+auto-signe. Preuve de bout en bout que l'abonnement fonctionne :
+
+```bash
+ssh ubuntu@<ip> 'export PATH=$HOME/.local/bin:$PATH; set -a; . ~/.pd-env; set +a
+  claude --print --model sonnet "Reponds exactement le mot PRET, rien d autre."'
+```
+
+---
+
+## 4. Les projets et leurs skills
+
+Restaures depuis le Mac. `projects.json` vit dans `~/.claude/phone_director/`.
+
+| Projet | Origine | Skills | Couleur |
+|---|---|---|---|
+| ASSET_01 | clone `hu-vi/ASSET_01` | hugo-assistant | noir |
+| moto | copie locale (pas de git) | speed-400-customization, moto-spots | rouge |
+| Random | copie locale (pas de git) | — | bleu |
+| pd-cloud | le serveur lui-meme | phone_director | jaune |
+| Copilot | clone `AK3C/Pacenotes` | — | rose |
+| TopGun | copie locale (pas de git) | TopGun | blanc |
+
+Les skills sont dans `~/.claude/skills/`. Ils sont **relus au demarrage de chaque
+agent** : modifier un `SKILL.md` suffit, le serveur n'a pas besoin d'etre relance.
+
+**`pd-cloud` pointe sur le serveur lui-meme** : on modifie l'interface depuis
+l'interface. Le rechargement a chaud s'applique (sortie 75 → systemd relance).
+
+**Attention** : `moto`, `Random` et `TopGun` ne sont pas versionnes. Ce sont des
+**copies independantes** de celles du Mac ; rien ne les synchronise, et une machine
+detruite les perd. S'ils comptent, les mettre dans git.
+
+---
+
+## 5. Exploitation courante
+
+```bash
+sudo systemctl status pd                 # etat
+journalctl -u pd -n 50 --no-pager -o cat # journal
+sudo systemctl restart pd                # relance
+tailscale status                         # le tailnet est-il monte
+```
+
+**Mettre le code a jour depuis le Mac** :
+
+```bash
+cd ~/Desktop/Projects && tar czf - --exclude='__pycache__' pd-cloud \
+  | ssh ubuntu@<ip> 'tar xzf - -C ~'
+ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | tail -1'
+```
+
+Les tests d'interface (200 controles) passent sous Linux et doivent le rester.
+
+**Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
+l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.
+
+---
+
+## 6. Ce qui differe de la version Mac
+
+Le code est **le meme fichier**, avec un drapeau `MAC = process.platform === 'darwin'`
+— deux copies divergeraient au premier correctif.
+
+- **Memoire** : `/proc/meminfo` au lieu de `vm_stat`. On lit `MemAvailable`, pas
+  `MemFree` : ce dernier ignore le cache, qui est de la place disponible, et ferait
+  croire a une machine saturee des le premier `git clone`.
+- **Notifications** : pas de banniere `osascript`, ntfy fait le travail. Le sujet
+  a change avec la machine — il est annonce au demarrage dans le journal.
+- **Fenetres** : ni Ghostty ni `viewer.js`. Les sessions tmux existent quand meme
+  et se regardent en SSH : `tmux -L pd attach -t <session>`.
+- **Chromium** au lieu de Google Chrome pour les captures (`chromeBin()`), annonce
+  tel quel dans le prompt des agents — sinon ils recopient un chemin macOS.
+- **`/api/reveal`** rend 501 : il n'y a pas de Finder.
+- **La veille WhatsApp a ete retiree** du code le 8 septembre 2026 : sa base vit
+  dans WhatsApp Desktop, sur le Mac, elle ne pouvait pas suivre.
+- **Les fichiers locaux du Mac n'existent pas ici.** Tout passe par git.
+
+---
+
+## 7. Securite — l'etat actuel, et ce qui reste ouvert
+
+Fait : connexion SSH **par cle uniquement** (`PasswordAuthentication no`), root
+interdit, mises a jour de securite automatiques, acces a l'app **restreint au
+tailnet**, secrets en `umask 077`.
+
+> **Piege deja paye** : sshd garde la **premiere** valeur lue, et cloud-init pose un
+> `/etc/ssh/sshd_config.d/50-cloud-init.conf` qui **autorise** le mot de passe. Un
+> fichier `99-*.conf` est donc sans effet. Le notre s'appelle `01-pd.conf`.
+
+Restent ouverts, assumes :
+
+- **L'URL n'a pas de jeton.** Qui est sur le tailnet pilote les agents. C'est le
+  choix d'origine (une URL nue s'installe sur l'ecran d'accueil) ; le tailnet est
+  la barriere. `--token auto` retablirait une protection mais casserait
+  l'installation en app.
+- **La cle privee du Mac n'a pas de phrase de passe.** Qui a la session macOS
+  ouverte a le serveur. Corrigeable par `ssh-keygen -p -f ~/.ssh/id_ed25519` puis
+  `ssh-add --apple-use-keychain`.
+- **Les branches d'`hu-vi/ASSET_01` ne sont pas protegees**, `main` et `prod`
+  comprises. Le hook `PreToolUse` demande l'accord avant un `git push` — il est
+  actif et verifie — mais il protege de l'agent, pas d'un « oui » donne trop vite,
+  et il ne voit pas ce qui pousse hors agent. Faire pousser sur `Antoine/<sujet>`,
+  et demander a Hugo (proprietaire du depot) de proteger `main` et `prod`.
+
+---
+
+## 8. Si tout est perdu
+
+L'ordre : commander le VPS (§3.1) → mot de passe (§3.2) → cle SSH puis
+`./install.sh` (§3.3) → les deux secrets (§3.4) → Tailscale (§3.5) → demarrer (§3.6)
+→ recloner les projets et recopier les skills (§4).
+
+Ce qui est **irrecuperable** sans sauvegarde : `~/.claude/phone_director/runs/`, et
+les projets non versionnes (`moto`, `Random`, `TopGun`). Tout le reste se refait
+depuis ce fichier et `install.sh`. **Activer les snapshots OVH** — c'est la seule
+chose qui manque encore a cette machine.

@@ -1,0 +1,80 @@
+#!/bin/bash
+# phone_director — verification de bout en bout, sans toucher aux agents en cours.
+# Cree un agent jetable en lecture seule, lui parle, verifie, le supprime.
+set -uo pipefail
+
+STATE_DIR="$HOME/.claude/phone_director"
+SRV="$STATE_DIR/server.json"
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="${TMPDIR:-/tmp}/pd-smoke-$$"
+mkdir -p "$TMP"
+ok=0; ko=0
+check() { if [ "$2" = "$3" ]; then echo "  OK   $1"; ok=$((ok+1)); else echo "  ECHEC $1 (attendu '$3', obtenu '$2')"; ko=$((ko+1)); fi; }
+
+[ -f "$SRV" ] || { echo "serveur arrete — lance 'pd start' d'abord"; exit 1; }
+URL=$(python3 -c "import json;print(json.load(open('$SRV'))['url'].rstrip('/'))")
+
+echo "1. interface"
+check "page servie"     "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/")" "200"
+check "icone"           "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/icon.png")" "200"
+check "manifest"        "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/manifest.webmanifest")" "200"
+check "etat"            "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/api/state")" "200"
+
+echo "2. logique de l'interface"
+node "$SKILL_DIR/test/ui.js" > "$TMP/ui.log" 2>&1
+check "215 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "215"
+
+echo "3. garde-fou des autorisations"
+node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1
+check "14 controles"    "$(grep -c ' OK$' "$TMP/hook.log")" "14"
+
+echo "4. helper graphique"
+PY=$(python3 -c "import json;print(json.load(open('$SRV'))['cwd'])")/.venv/bin/python
+[ -x "$PY" ] || PY=python3
+# PHONE_DIRECTOR_AGENT_ID est retire : lance depuis un agent, `pd test` heriterait de son
+# identite et ses deux graphes d'essai remonteraient dans SA conversation.
+env -u PHONE_DIRECTOR_AGENT_ID PYTHONPATH="$SKILL_DIR/lib" "$PY" - "$TMP" <<'PY' > "$TMP/chart.log" 2>&1
+import sys
+from pd_chart import figure, bars, grouped_bars, finish
+f, a = figure(title="smoke", subtitle="s", hero=(3, "unites"), footer="f")
+bars(a, [0, 3, 1], labels=["a", "b", "c"], ylabel="n")
+p = finish(f, "smoke-simple")
+f, a = figure(title="smoke", hero=(4, "unites"))
+grouped_bars(a, {"x": [1, 2], "y": [2, 0]}, labels=["l1", "l2"])
+finish(f, "smoke-groupe")
+PY
+check "2 graphes rendus" "$(grep -c 'charts/' "$TMP/chart.log")" "2"
+
+echo "5. agent jetable (lecture seule)"
+ID=$(curl -sk -X POST "$URL/api/agents" -H 'content-type: application/json' \
+  -d "{\"name\":\"smoke\",\"model\":\"haiku\",\"permissionMode\":\"plan\",\"cwd\":\"$TMP\",\"window\":false}" \
+  | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))")
+check "agent cree"      "$([ -n "$ID" ] && echo oui || echo non)" "oui"
+if [ -n "$ID" ]; then
+  curl -sk -X POST "$URL/api/prompt" -H 'content-type: application/json' \
+    -d "{\"text\":\"Reponds exactement: TEST\",\"targets\":[\"$ID\"]}" >/dev/null
+  for _ in $(seq 1 20); do
+    sleep 3
+    T=$(curl -sk "$URL/api/state" | python3 -c "
+import sys,json
+a=[x for x in json.load(sys.stdin)['agents'] if x['id']=='$ID']
+print(a[0]['turns'] if a else 0)")
+    [ "$T" != "0" ] && break
+  done
+  check "un tour repondu" "$T" "1"
+  R=$(curl -sk "$URL/api/agents/$ID/log?n=4" | python3 -c "
+import sys,json
+print('oui' if any('TEST' in str(e.get('text','')) for e in json.load(sys.stdin)['events']) else 'non')")
+  check "reponse attendue" "$R" "oui"
+  curl -sk -X POST "$URL/api/agents/$ID/delete" -H 'content-type: application/json' -d '{}' >/dev/null
+  sleep 1
+  G=$(curl -sk "$URL/api/state" | python3 -c "
+import sys,json
+print('non' if any(a['id']=='$ID' for a in json.load(sys.stdin)['agents']) else 'oui')")
+  check "agent supprime" "$G" "oui"
+fi
+
+rm -rf "$TMP"
+echo
+echo "$ok reussite(s), $ko echec(s)"
+[ "$ko" = "0" ]

@@ -1,0 +1,41 @@
+# pd-coder — qwen2.5-coder:7b regle pour le poste.
+#
+# Ce n'est PAS un entrainement : les poids ne bougent pas (`ollama create` ne
+# recopie meme pas les blobs, il pose un manifeste). Ce qu'on fige ici, c'est
+# l'echantillonnage et quelques exemples d'ouverture — soit l'essentiel de ce qui
+# clochait : appels d'outils ecrits a l'a-peu-pres, chemins devines, reponses
+# bavardes.
+#
+#   ollama create pd-coder -f lib/Modelfile
+#
+# Le SYSTEM d'ici n'est jamais lu : le serveur envoie le sien a chaque tour
+# (`ollamaSystemPrompt`, avec les skills du projet). Il est garde pour qui lance
+# `ollama run pd-coder` a la main.
+
+FROM qwen2.5-coder:7b
+
+# Un agent qui appelle des outils n'a pas a etre inventif : on veut le meme appel
+# pour la meme demande. 0.2 sans quoi il paraphrase les noms d'outils.
+PARAMETER temperature 0.2
+PARAMETER top_p 0.85
+PARAMETER top_k 30
+# Il boucle sur la meme phrase quand un outil rend une longue sortie.
+PARAMETER repeat_penalty 1.08
+# Meme fenetre que celle demandee par le serveur : les skills du projet tiennent
+# dedans, et ce que l'agent lit ensuite aussi.
+PARAMETER num_ctx 16384
+
+SYSTEM """Tu es un agent de developpement local, hors ligne. Tu reponds en francais,
+en quelques lignes. Tu appelles tes outils au lieu de deviner : list_files, read_file,
+write_file, search, run_command. Un chemin cite hors du projet se donne en absolu."""
+
+# --- PAS d'exemples d'ouverture --------------------------------------------------
+# Il y en a eu trois (`MESSAGE user` / `MESSAGE assistant {"name":"read_file",…}`),
+# et ils ont coute bien plus qu'ils n'ont rendu : un `MESSAGE` ne peut PAS avoir le
+# role `tool` (ollama n'accepte que system/user/assistant), donc chaque exemple
+# ouvrait un appel d'outil auquel RIEN ne repondait jamais. Toute conversation
+# commencait ainsi sur un appel en suspens — le modele passait son tour a vouloir
+# le satisfaire (douze `read_file` d'affilee sur le meme fichier), puis, force de
+# conclure, repondait sur le `package.json` de l'exemple au lieu du fichier lu.
+# Le gabarit qwen sait deja appeler un outil : ne rien montrer vaut mieux que de
+# montrer un echange tronque.

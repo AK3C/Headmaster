@@ -1,0 +1,3670 @@
+#!/usr/bin/env node
+// phone_director — serveur local pilotant plusieurs agents Claude Code
+// depuis une interface web accessible au telephone (Wi-Fi local, HTTPS auto-signe).
+// Zero dependance npm : uniquement les modules natifs de Node.
+
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const https = require('https');
+const http = require('http');
+const crypto = require('crypto');
+const { spawn, spawnSync, execFileSync } = require('child_process');
+
+// Le serveur tourne sur le Mac d'Antoine ET sur le VPS. Tout ce qui n'existe que
+// sur l'un des deux passe par ce drapeau plutot que par un fichier separe : deux
+// copies du serveur divergeraient au premier correctif.
+const MAC = process.platform === 'darwin';
+
+// ---------------------------------------------------------------- config ----
+
+const SKILL_DIR = __dirname;
+const STATE_DIR = path.join(os.homedir(), '.claude', 'phone_director');
+const RUNS_DIR = path.join(STATE_DIR, 'runs');
+const UPLOADS_DIR = path.join(STATE_DIR, 'uploads');
+const CERTS_DIR = path.join(STATE_DIR, 'certs');
+const CHARTS_DIR = path.join(STATE_DIR, 'charts');
+const LIB_DIR = path.join(SKILL_DIR, 'lib');
+const STATE_FILE = path.join(STATE_DIR, 'state.json');
+const SERVER_FILE = path.join(STATE_DIR, 'server.json');
+const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
+
+const argv = process.argv.slice(2);
+function flag(name, fallback) {
+  const i = argv.indexOf('--' + name);
+  if (i === -1) return fallback;
+  const v = argv[i + 1];
+  return v && !v.startsWith('--') ? v : true;
+}
+
+const PORT = Number(flag('port', 8787));
+const DEFAULT_CWD = String(flag('cwd', process.env.PHONE_DIRECTOR_CWD || process.cwd()));
+const PLAIN_HTTP = argv.includes('--http');
+const GROUP_SIZE = Number(flag('group', 4));         // agents regroupes par fenetre
+const LOAD_SKILL = String(flag('skill', 'hugo-assistant')); // "none" pour desactiver
+const MAX_BODY = 32 * 1024 * 1024; // 32 Mo : large de quoi passer des photos
+const EVENT_RING = 1200;           // evenements gardes en RAM par agent
+const HOSTNAME = os.hostname();
+
+// Le serveur peut etre relance DEPUIS un agent (`pd restart` tape au telephone) : il
+// heriterait alors de son `PHONE_DIRECTOR_AGENT_ID`, le passerait a tous les agents
+// qu'il lance, et chaque graphe produit serait signe — donc affiche — au nom de
+// l'agent qui a fait le redemarrage. On efface l'identite des le demarrage.
+delete process.env.PHONE_DIRECTOR_AGENT_ID;
+delete process.env.PHONE_DIRECTOR_AGENT;
+
+for (const d of [STATE_DIR, RUNS_DIR, UPLOADS_DIR, CERTS_DIR, CHARTS_DIR]) fs.mkdirSync(d, { recursive: true });
+
+// ------------------------------------------------------------- utilitaires --
+
+function lanIp() {
+  const ifaces = os.networkInterfaces();
+  const order = ['en0', 'en1', 'en2'];
+  const names = [...order.filter((n) => ifaces[n]), ...Object.keys(ifaces).filter((n) => !order.includes(n))];
+  for (const name of names) {
+    for (const a of ifaces[name] || []) {
+      if (a.family === 'IPv4' && !a.internal) return a.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
+/**
+ * L'identite Tailscale du Mac, quand le VPN est monte : un nom qui ne bouge
+ * jamais et qui repond depuis n'importe ou (4G comprise), la ou `lanIp` change
+ * de Wi-Fi en Wi-Fi. Rend `null` si Tailscale n'est pas la ou pas connecte.
+ */
+function tailscaleId() {
+  const bins = ['/Applications/Tailscale.app/Contents/MacOS/Tailscale',
+                '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale',
+                '/usr/bin/tailscale', '/usr/sbin/tailscale'];
+  for (const bin of bins) {
+    if (!fs.existsSync(bin)) continue;
+    try {
+      const st = JSON.parse(execFileSync(bin, ['status', '--json'], {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
+      }));
+      if (st.BackendState !== 'Running') return null;
+      const dns = String(st.Self?.DNSName || '').replace(/\.$/, '');
+      const ips = (st.Self?.TailscaleIPs || []).filter((a) => a.includes('.'));
+      if (dns) return { dns, ips, bin };
+    } catch {}
+  }
+  return null;
+}
+
+function nowIso() { return new Date().toISOString(); }
+function shortId() { return crypto.randomBytes(4).toString('hex'); }
+/** `~/Desktop/x` saisi au telephone doit marcher comme dans un terminal. */
+function expandHome(p) {
+  const s = String(p || '').trim();
+  return s.startsWith('~') ? path.join(os.homedir(), s.slice(1)) : s;
+}
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+// -------------------------------------------------------------- certificat --
+
+/**
+ * Le vrai certificat, quand le tailnet a l'option « HTTPS Certificates » : un
+ * Let's Encrypt valide pour le nom `.ts.net`, donc plus d'avertissement Safari —
+ * et c'est cet avertissement qui empechait iOS de tirer l'icone de l'ecran
+ * d'accueil et menacait le micro. `tailscale cert` est idempotent : il rend le
+ * certificat en cours et ne le renouvelle qu'a l'approche de l'echeance.
+ * Rend `null` des que quelque chose manque — on retombe alors sur l'auto-signe.
+ */
+function tailscaleCert(ts) {
+  if (!ts || !ts.bin) return null;
+  const cert = path.join(CERTS_DIR, 'ts-cert.pem');
+  const key = path.join(CERTS_DIR, 'ts-key.pem');
+  try {
+    execFileSync(ts.bin, ['cert', '--cert-file', cert, '--key-file', key, ts.dns],
+      { stdio: 'ignore', timeout: 60000 });
+    return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+  } catch { return null; }
+}
+
+/**
+ * Le certificat couvre TOUTES les facons d'atteindre le serveur — IP du Wi-Fi,
+ * nom et IP Tailscale — sinon Safari alerte a nouveau des qu'on change de porte
+ * d'entree, et une alerte de certificat coupe le micro.
+ */
+function ensureCert(ip, ts) {
+  const key = path.join(CERTS_DIR, 'key.pem');
+  const cert = path.join(CERTS_DIR, 'cert.pem');
+  const meta = path.join(CERTS_DIR, 'meta.json');
+  const san = [`IP:${ip}`, 'IP:127.0.0.1', 'DNS:localhost',
+               ...(ts ? [`DNS:${ts.dns}`, ...ts.ips.map((a) => `IP:${a}`)] : [])].join(',');
+  const prev = readJson(meta, {});
+  if (fs.existsSync(key) && fs.existsSync(cert) && prev.san === san) {
+    return { key: fs.readFileSync(key), cert: fs.readFileSync(cert), regenerated: false };
+  }
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256',
+    '-days', '825',
+    '-keyout', key, '-out', cert,
+    '-subj', '/CN=phone-director',
+    '-addext', `subjectAltName=${san}`,
+  ], { stdio: 'ignore' });
+  fs.writeFileSync(meta, JSON.stringify({ ip, san, created: nowIso() }, null, 2));
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(cert), regenerated: true };
+}
+
+// ------------------------------------------------ demandes d'autorisation ---
+
+const HOOK_TIMEOUT_S = 540;                  // le hook attend 9 min, puis on refuse
+/** @type {Map<string, {id,agent,agentName,tool,command,label,cwd,createdAt,res,timer}>} */
+const pending = new Map();
+
+/** Reglages passes a chaque agent : hook d'autorisation + remontee des graphes. */
+const HOOK_SETTINGS = (() => {
+  const file = path.join(STATE_DIR, 'hook-settings.json');
+  const node = JSON.stringify(process.execPath);
+  const ask = JSON.stringify(path.join(SKILL_DIR, 'bin', 'hook-ask.js'));
+  const charts = JSON.stringify(path.join(SKILL_DIR, 'bin', 'hook-charts.js'));
+  fs.writeFileSync(file, JSON.stringify({
+    hooks: {
+      PreToolUse: [{
+        matcher: 'Bash',
+        hooks: [{ type: 'command', command: `${node} ${ask}`, timeout: HOOK_TIMEOUT_S + 30 }],
+      }],
+      PostToolUse: [{
+        matcher: 'Bash|Write',
+        hooks: [{ type: 'command', command: `${node} ${charts}`, timeout: 15 }],
+      }],
+    },
+  }, null, 2));
+  return file;
+})();
+
+function pendingList() {
+  return [...pending.values()].map((p) => ({
+    id: p.id, agent: p.agent, agentName: p.agentName, tool: p.tool,
+    command: p.command, label: p.label, cwd: p.cwd, createdAt: p.createdAt,
+    fiche: p.fiche || null,
+  }));
+}
+
+function decide(id, allow, reason) {
+  const p = pending.get(id);
+  if (!p) return false;
+  clearTimeout(p.timer);
+  pending.delete(id);
+  // Deux sortes de demandeurs : le hook (une requete HTTP tenue ouverte) et le moteur
+  // ollama, qui tourne dans ce process et attend une promesse. Meme file, meme
+  // bandeau sur le telephone, deux facons de rendre la reponse.
+  if (p.resolve) { try { p.resolve({ allow: !!allow, reason: reason || '' }); } catch {} }
+  else { try { p.res.end(JSON.stringify({ allow: !!allow, reason: reason || '' })); } catch {} }
+  const a = agents.get(p.agent);
+  if (a) {
+    // plus rien en attente pour cet agent ? il repasse "au travail"
+    a.awaiting = [...pending.values()].some((q) => q.agent === a.id);
+    a.emit('permission', { label: p.label, command: p.command, allowed: !!allow, answered: true });
+    pushAgents();
+  }
+  broadcast('permissions', pendingList());
+  return true;
+}
+
+/**
+ * Les memes regles que `bin/hook-ask.js`, mais lues ici : un agent ollama tourne
+ * dans ce process, il n'a pas de hook PreToolUse pour l'arreter. Le fichier
+ * `ask-rules.json` reste la seule source si Antoine l'a ecrit a la main.
+ */
+const DEFAULT_ASK_RULES = [
+  { re: '\\bgit\\s+push\\b', label: 'git push' },
+  { re: '\\bgit\\s+reset\\s+--hard\\b', label: 'git reset --hard' },
+  { re: '\\bgit\\s+clean\\s+-[a-z]*f', label: 'git clean -f' },
+  { re: '\\bgh\\s+pr\\s+(merge|create)\\b', label: 'pull request' },
+  { re: '\\bgh\\s+release\\b', label: 'release GitHub' },
+  { re: '\\bnpm\\s+publish\\b', label: 'npm publish' },
+  { re: '\\brm\\s+-[a-z]*r[a-z]*f|\\brm\\s+-[a-z]*f[a-z]*r', label: 'rm -rf' },
+  { re: '\\brender\\b.*\\bdeploy\\b|\\btrigger_deploy\\b', label: 'deploiement' },
+];
+
+/** Le libelle de la regle declenchee par une commande, ou '' si elle est anodine. */
+function askRuleFor(command) {
+  let list;
+  try { list = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'ask-rules.json'), 'utf8')).rules; }
+  catch { list = DEFAULT_ASK_RULES; }
+  const hit = (list || []).find((r) => {
+    try { return new RegExp(r.re, 'i').test(command); } catch { return false; }
+  });
+  return hit ? hit.label : '';
+}
+
+/** Demande l'accord au telephone depuis le serveur lui-meme. Rend une promesse. */
+function askPermission({ agent, tool, command, label, cwd }) {
+  return new Promise((resolve) => {
+    const id = shortId();
+    const entry = {
+      id,
+      agent: agent ? agent.id : '',
+      agentName: agent ? agent.name : 'agent inconnu',
+      tool: tool || 'Bash',
+      command: String(command || '').slice(0, 2000),
+      label: label || 'commande sensible',
+      cwd: cwd || '',
+      createdAt: nowIso(),
+      resolve,
+    };
+    entry.timer = setTimeout(() => decide(id, false, 'pas de reponse en 9 minutes'), HOOK_TIMEOUT_S * 1000);
+    pending.set(id, entry);
+    if (agent) {
+      agent.awaiting = true;
+      agent.awaitingSince = Date.now();
+      agent.activity = `attend ton accord : ${entry.label}`;
+      agent.emit('permission', { label: entry.label, command: entry.command, pendingId: id });
+      pushAgents();
+    }
+    broadcast('permissions', pendingList());
+    notify(`${entry.agentName} demande : ${entry.label}`, entry.command.slice(0, 120), 'ask');
+  });
+}
+
+// -------------------------------------------------- consignes graphiques ----
+
+/**
+ * Les graphes sont regardes sur un telephone : ils doivent etre lisibles du
+ * premier coup. On impose un helper plutot que d'esperer une bonne mise en page.
+ */
+/**
+ * Le python qui sait dessiner. Le `python3` du systeme (3.9) a recu numpy 2 sans que
+ * matplotlib suive : `import matplotlib` y meurt sur `numpy.core.multiarray failed to
+ * import`. Un agent a qui l'on dit « n'importe quel Python 3 » tombe dessus, croit que
+ * les graphes sont impossibles, et bricole autre chose (une page HTML, qui ne remonte
+ * pas). On sonde donc les interpreteurs connus AU DEMARRAGE et on nomme le bon dans le
+ * prompt. `PD_PYTHON` force le choix.
+ */
+function chartPython() {
+  const cands = [process.env.PD_PYTHON,
+    path.join(DEFAULT_CWD, '.venv/bin/python'),
+    path.join(os.homedir(), '.venv/bin/python'),          // celui que pose install.sh
+    path.join(os.homedir(), 'Desktop/Projects/ASSET_01/.venv/bin/python'),
+    '/opt/homebrew/bin/python3', 'python3'].filter(Boolean);
+  for (const py of cands) {
+    try {
+      const r = spawnSync(py, ['-c', 'import matplotlib'], { timeout: 15000, stdio: 'ignore' });
+      if (r.status === 0) return py;
+    } catch {}
+  }
+  return 'python3';
+}
+const CHART_PY = chartPython();
+
+/** Le navigateur qui sait faire une capture, s'il y en a un. */
+function chromeBin() {
+  const cands = [process.env.PD_CHROME,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'];
+  for (const c of cands) { if (c && fs.existsSync(c)) return c; }
+  return MAC ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium';
+}
+const CHROME_BIN = chromeBin();
+
+const CHART_PROMPT = `# Graphiques — obligatoire
+
+Tu es sur la machine **${HOSTNAME}**. Tes graphes s'affichent sur le telephone et sur l'ordi.
+Un graphe mal cadre est un graphe rate. Quand on te demande un graphe, une courbe, un
+diagramme :
+
+1. Utilise **toujours** le helper \`pd_chart\` deja disponible via PYTHONPATH :
+
+   ~~~python
+   from pd_chart import figure, bars, label_bars, finish
+   valeurs = [0, 3, 1, 0]
+   fig, ax = figure(title="Commits par jour", subtitle="toutes branches",
+                    hero=(sum(valeurs), "commits"), footer="derniers 4 jours")
+   bars(ax, valeurs, labels=["Ven", "Sam", "Dim", "Lun"], ylabel="commits")
+   label_bars(ax, valeurs)
+   finish(fig, "commits-par-jour")   # enregistre + affiche
+   ~~~
+
+   **Ne cherche pas a installer pd_chart** : il est deja accessible. Lance ton script
+   avec \`${CHART_PY}\` — c'est le seul interpreteur de cette machine dont matplotlib
+   fonctionne. Le \`python3\` du systeme echoue sur \`numpy.core.multiarray failed to
+   import\` : ce n'est pas ton script qui est faux, c'est l'interpreteur. N'essaie pas
+   de le reparer, ne bascule pas sur autre chose, prends celui-la.
+   \`figure()\` gere surface sombre, marges, grille, et \`bars()\` cadre les axes tout seul.
+   **N'appelle jamais** \`tight_layout()\` ni \`set_ylim\` : c'est ce qui fait deborder les
+   barres ou chevaucher pied de page et etiquettes. Pour une courbe :
+   \`ax.plot(x, y, color=pd_chart.SERIES[0], lw=2)\` puis \`finish()\`.
+
+2. \`finish()\` ecrit dans ~/.claude/phone_director/charts/ : c'est le **seul**
+   endroit d'ou une image remonte automatiquement. Un PNG pose
+   ailleurs (\`/Bureau\`, \`/tmp\`, ou dans le projet) **restera invisible**.
+
+   **Seules les images PNG remontent.** Une page HTML, un SVG, un fichier interactif
+   (carte folium, dashboard) posee dans \`charts/\` ne s'affiche PAS : Antoine ne verra
+   rien. S'il te faut montrer une page, rends-la en PNG puis pose la marque :
+
+   ~~~bash
+   ${JSON.stringify(CHROME_BIN)} --headless \\
+     --screenshot=~/.claude/phone_director/charts/ma-carte.png \\
+     --window-size=900,1400 file:///tmp/ma-page.html
+   python3 -c "import os;open(os.path.expanduser('~/.claude/phone_director/charts/ma-carte.png.by'),'w').write(os.environ['PHONE_DIRECTOR_AGENT_ID'])"
+   ~~~
+
+3. Regles que le helper ne peut pas deviner :
+   - le texte reste en encre \`INK\` ou \`INK2\`, jamais dans la couleur d'une serie ;
+   - une seule serie => pas de legende, on etiquette directement le point utile ;
+   - jamais d'etiquette sur chaque point, jamais deux axes Y, jamais d'arc-en-ciel ;
+   - couleurs categorielles dans l'ordre de \`pd_chart.SERIES\`, jamais recyclees ;
+   - si la donnee tient en un chiffre, mets-le en \`hero=\` : c'est lui qu'on lit.
+
+4. Termine ta reponse par une phrase disant ce que le graphe montre — le chemin
+   du fichier ne suffit pas.
+
+**Rappel : sur ${HOSTNAME}, les graphes doivent etre dans ~/.claude/phone_director/charts/ pour remonter.**`;
+
+// ------------------------------------------------ consignes de reponse -----
+
+/**
+ * Les reponses sont lues sur un ecran de telephone, dans un fil etroit : le texte
+ * long est saute, et toute mise en forme faite de caracteres (tableaux ASCII,
+ * barres en blocs, arbres) se casse au retour a la ligne. On impose donc la
+ * brievete, et l'image partout ou une representation texte serait tentante.
+ */
+const REPLY_PROMPT = `# Reponses — obligatoire
+
+Tu es sur la machine **${HOSTNAME}**. Tes reponses sont lues par Antoine (telephone ou ordi).
+Deux regles au-dessus de tes habitudes :
+
+1. **Le moins de texte possible.** Reponds en quelques lignes : le resultat, et
+   ce qu'il faut en retenir. Pas de preambule, pas de recapitulatif de ce que tu
+   viens de faire, pas de liste d'etapes, pas de "voici ce que j'ai trouve".
+   Le detail n'arrive que si Antoine le demande.
+
+2. **Une image plutot qu'une representation texte — toujours.** Des qu'une donnee
+   se compare, se repartit ou evolue (chiffres par jour, par branche, par
+   personne, avant/apres, parts d'un total, chronologie), tu fais un graphe avec
+   le helper \`pd_chart\` decrit plus haut, et **tu ne redonnes pas les chiffres en
+   texte a cote** : le graphe les porte deja. Sur **${HOSTNAME}**, le graphe doit
+   etre dans \`~/.claude/phone_director/charts/\` pour remonter.
+
+   Sont **interdits** dans une reponse : tableaux ASCII ou markdown de chiffres,
+   barres dessinees en caracteres (\`####\`, \`▇▇▇\`, \`===\`), camemberts en
+   emoji, arbres ou diagrammes en art ASCII, longues listes de valeurs. Tout cela
+   est illisible a l'ecran — c'est un graphe qu'il faut, pas une mise en
+   page bricolee.
+
+   Restent en texte : une valeur unique, un oui/non, un extrait de code ou de log
+   court, un chemin de fichier.`;;
+
+// ------------------------------------------------ nommage des fichiers -----
+
+/**
+ * L'interface telephone ouvre les fichiers depuis l'arbre, et c'est l'EXTENSION qui
+ * dit comment les afficher (coloration, apercu, type). Un fichier sans extension —
+ * `rapport`, `notes`, `plan` — arrive sans rien qui le distingue et passe inapercu :
+ * Antoine ne le voit pas. La regle vaut pour tous les moteurs (claude, vibe, ollama).
+ */
+const FILE_PROMPT = `# Nom des fichiers — obligatoire
+
+**Chaque fichier que tu crees porte une extension**, toujours, sans exception :
+\`.md\` pour du texte ou un rapport, puis \`.py\`, \`.js\`, \`.sh\`, \`.json\`, \`.csv\`,
+\`.txt\`, \`.html\`... celle qui correspond a son contenu.
+
+Un fichier sans extension (\`rapport\`, \`notes\`, \`plan\`) est **invisible** dans
+l'interface d'Antoine : c'est l'extension qui lui sert a l'ouvrir et a l'afficher.
+
+Si tu viens de creer un fichier sans extension, renomme-le tout de suite. En
+revanche ne renomme jamais un fichier deja present qui n'en a pas (\`Makefile\`,
+\`LICENSE\`, un script du systeme) : la regle ne vaut que pour ce que tu crees.`;
+
+/**
+ * Faut-il remplacer le titre courant ? Oui s'il n'y en a pas, ou si l'agent a change
+ * DEUX mots sur trois : une nuance de formulation ne doit pas renommer la carte.
+ */
+function titreChange(avant, apres) {
+  if (!avant) return true;
+  const fold = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/\s+/).filter(Boolean);
+  const vieux = new Set(fold(avant));
+  const neufs = fold(apres);
+  const changes = neufs.filter((w) => !vieux.has(w)).length;
+  return changes >= 2 || neufs.length === 1;
+}
+
+const TITLE_PROMPT = `# Ton titre — obligatoire
+
+**Termine chaque reponse par une derniere ligne** de cette forme exacte, seule sur sa
+ligne, apres ta reponse :
+
+\u27E6titre\u27E7 deux ou trois mots
+
+Ces deux ou trois mots disent **sur quoi tu travailles en ce moment** — pas ce que tu es,
+pas une politesse : la matiere de la conversation (\u00ab bandeau workspaces \u00bb,
+\u00ab alertes SWAP \u00bb, \u00ab selle Speed 400 \u00bb). Ils remplacent ton nom dans
+l'interface d'Antoine, qui pilote plusieurs agents a la fois et doit reconnaitre le tien
+d'un coup d'oeil.
+
+Pas d'article inutile, pas de verbe, pas de ponctuation finale. Garde les memes mots tant
+que le sujet ne change pas. Cette ligne n'est jamais affichee : elle est retiree de ta
+reponse.`;
+
+// ------------------------------------------------- skill charge d'office ----
+
+const SKILLS_DIR = path.join(os.homedir(), '.claude', 'skills');
+
+/** Les skills installes, par nom, avec leur description (frontmatter) pour l'interface. */
+function listSkills() {
+  let names = [];
+  try {
+    names = fs.readdirSync(SKILLS_DIR, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && fs.existsSync(path.join(SKILLS_DIR, d.name, 'SKILL.md')))
+      .map((d) => d.name).sort();
+  } catch { return []; }
+  return names.map((name) => {
+    let desc = '';
+    try {
+      const head = fs.readFileSync(path.join(SKILLS_DIR, name, 'SKILL.md'), 'utf8').slice(0, 4000);
+      const m = /^---\n([\s\S]*?)\n---/.exec(head);
+      if (m) {
+        // `description:` peut etre sur une ligne, ou en bloc YAML (`|` / `>`) sur
+        // plusieurs lignes indentees : on prend tout jusqu'a la cle suivante.
+        // pas de flag `m` : `$` doit valoir "fin du frontmatter", pas "fin de ligne",
+        // sinon un bloc `description: |` sur plusieurs lignes ressort vide.
+        const d = /(?:^|\n)description:[ \t]*([\s\S]*?)(?=\n[A-Za-z_-][\w-]*:|$)/.exec(m[1]);
+        if (d) desc = d[1].replace(/^[|>][-+\d]*/, '').replace(/\s+/g, ' ').trim();
+      }
+    } catch {}
+    return { name, description: desc.slice(0, 160) };
+  });
+}
+
+/**
+ * L'index d'un skill, mis tel quel dans le prompt systeme : pas besoin que l'agent
+ * pense a l'invoquer, le contexte est la des le premier mot. Lu au demarrage de
+ * l'agent (pas au lancement du serveur) pour que modifier un SKILL.md suffise.
+ */
+function skillPrompt(name) {
+  if (!name || name === 'none') return '';
+  const dir = path.join(SKILLS_DIR, name);
+  let body;
+  try { body = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'); } catch { return ''; }
+  body = body.replace(/^---\n[\s\S]*?\n---\n/, '').trim();  // on retire le frontmatter
+  let refs = '';
+  try {
+    const files = fs.readdirSync(path.join(dir, 'references')).filter((f) => f.endsWith('.md'));
+    if (files.length) {
+      refs = `\n\nFiches detaillees disponibles (lis celle qui correspond au besoin AVANT d'agir) :\n`
+        + files.map((f) => `- ${path.join(dir, 'references', f)}`).join('\n');
+    }
+  } catch {}
+  return `# Contexte impose — skill "${name}" (deja charge)\n\n`
+    + `Tu es lance par phone_director. Le skill ci-dessous est actif d'office : applique ses `
+    + `regles sans avoir a l'invoquer.\n\n${body}${refs}`;
+}
+
+/**
+ * Le prompt systeme d'un agent : les skills choisis pour SON projet, puis les deux
+ * blocs imposes a tout le monde (graphes, style de reponse) — eux valent meme sans
+ * skill, c'est le telephone qui les impose, pas le projet.
+ */
+function systemPromptFor(skills) {
+  return [...(skills || []).map(skillPrompt), CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT]
+    .filter(Boolean).join('\n\n');
+}
+
+// ---------------------------------------------------------------- projets ---
+
+/**
+ * Un projet = un dossier de travail + les skills que ses agents recoivent d'office.
+ * La liste vit dans projects.json : elle survit au redemarrage et vaut pour tous les
+ * appareils, contrairement a un reglage garde dans le navigateur du telephone.
+ */
+/** Les 6 couleurs de reperage d'un projet — c'est elles qu'on lit sur les cartes. */
+const PROJECT_COLORS = ['rouge', 'jaune', 'bleu', 'rose', 'blanc', 'noir'];
+
+/** Une couleur au hasard, en evitant celles deja prises tant qu'il en reste. */
+function pickColor(taken) {
+  const free = PROJECT_COLORS.filter((c) => !taken.includes(c));
+  const pool = free.length ? free : PROJECT_COLORS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function loadProjects() {
+  const raw = readJson(PROJECTS_FILE, null);
+  let list = Array.isArray(raw && raw.projects) ? raw.projects : null;
+  if (!list) {
+    // premier demarrage : le dossier passe en ligne de commande, avec --skill
+    list = [{ cwd: DEFAULT_CWD, skills: LOAD_SKILL && LOAD_SKILL !== 'none' ? [String(LOAD_SKILL)] : [] }];
+  }
+  const out = [];
+  let dirty = false;
+  for (const p of list) {
+    if (!p || typeof p.cwd !== 'string' || !p.cwd) continue;
+    let color = PROJECT_COLORS.includes(p.color) ? p.color : null;
+    // projet d'avant les couleurs : on lui en tire une et on la fige, sinon elle
+    // changerait a chaque lecture du fichier et le reperage ne servirait a rien.
+    if (!color) { color = pickColor(out.map((x) => x.color)); dirty = true; }
+    out.push({ cwd: p.cwd, skills: Array.isArray(p.skills) ? p.skills.map(String) : [], color });
+  }
+  if (dirty || !raw) saveProjects(out);
+  return out;
+}
+
+function saveProjects(list) {
+  fs.writeFileSync(PROJECTS_FILE, JSON.stringify({ projects: list }, null, 2));
+}
+
+/** Les skills d'un dossier — dossier inconnu (agent ancien) = aucun skill impose. */
+function skillsForCwd(cwd) {
+  const p = loadProjects().find((x) => x.cwd === cwd);
+  return p ? p.skills : [];
+}
+
+// ------------------------------------------------------------------ agents --
+
+/**
+ * Un agent = un process `claude --print --input-format stream-json` maintenu en vie.
+ * On lui pousse des messages utilisateur (JSON par ligne) sur stdin, il repond en
+ * flux JSON sur stdout. Le session-id est fixe par nos soins : on peut donc
+ * toujours reprendre la main a la main avec `claude --resume <id>`.
+ */
+class Agent {
+  constructor(cfg) {
+    this.id = cfg.id || shortId();
+    this.name = cfg.name || `agent-${this.id}`;
+    // le titre que l'agent se donne en fin de reponse — c'est lui que le telephone
+    // affiche des qu'il existe, le nom Pokemon n'est que le point de depart
+    this.title = cfg.title || '';
+    this.cwd = cfg.cwd || DEFAULT_CWD;
+    this.engine = 'claude';         // le moteur : `claude`, ou `ollama` (voir OllamaAgent)
+    this.model = cfg.model || 'opus';
+    // Un agent headless ne peut pas repondre a une demande d'autorisation du CLI :
+    // en mode "prudent" les commandes composees (git commit && git push) sont
+    // refusees en bloc, meme quand notre hook a dit oui. Le hook est donc le seul
+    // garde-fou : tout le reste tourne en bypass.
+    this.permissionMode = cfg.permissionMode === 'plan' ? 'plan' : 'bypassPermissions';
+    this.sessionId = cfg.sessionId || crypto.randomUUID();
+    this.createdAt = cfg.createdAt || nowIso();
+
+    this.status = 'stopped';        // starting | idle | busy | stopped | error
+    this.activity = '';             // derniere action visible (outil en cours) — Mac seulement
+    this.awaiting = false;          // bloque sur une demande d'autorisation
+    this.queue = [];                // prompts en attente
+    this.turns = 0;
+    this.costUsd = 0;
+    this.turnStartedAt = null;
+    // Ce qu'il faut pour les trois crans du telephone : tant qu'aucun outil n'a ete
+    // appele, l'agent REFLECHIT ; des le premier, il travaille. Un tour qui ne fait
+    // aucun appel passe donc du premier cran au dernier, sans etape du milieu.
+    this.toolAt = null;             // premier outil du tour en cours
+    this.lastMs = 0;                // duree du dernier tour termine
+    this.awaitingSince = null;      // depuis quand il attend un accord
+    this.lastError = null;
+    this.proc = null;
+    this.stdoutBuf = '';
+    this.seq = 0;
+    this.qseq = 0;                  // numerote les consignes en file (evenements queued/prompt)
+    this.events = [];               // ring memoire pour le snapshot
+    this.logFile = path.join(RUNS_DIR, this.id, 'events.jsonl');
+    fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
+    this.loadHistory();
+    this.stopping = false;
+    this.resumeNext = false;        // relancer avec --resume (process deja demarre une fois)
+  }
+
+  /**
+   * Relit la fin du journal sur disque : l'historique affiche au telephone
+   * survit a un redemarrage du serveur.
+   */
+  loadHistory() {
+    let stat;
+    try { stat = fs.statSync(this.logFile); } catch { return; }
+    const MAX = 4 * 1024 * 1024;    // de quoi remplir le ring depuis le journal
+    const start = Math.max(0, stat.size - MAX);
+    let text;
+    try {
+      const fd = fs.openSync(this.logFile, 'r');
+      const buf = Buffer.alloc(stat.size - start);
+      fs.readSync(fd, buf, 0, buf.length, start);
+      fs.closeSync(fd);
+      text = buf.toString('utf8');
+    } catch { return; }
+    if (start > 0) text = text.slice(text.indexOf('\n') + 1); // ligne coupee
+    const lines = text.split('\n').filter(Boolean).slice(-EVENT_RING);
+    for (const l of lines) {
+      try {
+        const ev = JSON.parse(l);
+        this.events.push(ev);
+        if (ev.seq > this.seq) this.seq = ev.seq;
+      } catch {}
+    }
+    // Une reprise de plus ne s'ecrit que s'il s'est passe quelque chose depuis la
+    // derniere : dix relances de suite posaient dix lignes identiques dans le flux.
+    const dernier = this.events[this.events.length - 1];
+    const dejaRepris = dernier && dernier.kind === 'status'
+      && dernier.note === 'reprise apres redemarrage';
+    if (this.events.length && !dejaRepris) {
+      this.emit('status', { status: 'stopped', note: 'reprise apres redemarrage' });
+    }
+  }
+
+  toJSON() {
+    return {
+      id: this.id, name: this.name, title: this.title || '', cwd: this.cwd,
+      model: this.model, engine: this.engine,
+      permissionMode: this.permissionMode, sessionId: this.sessionId,
+      createdAt: this.createdAt, status: this.status, activity: this.activity,
+      awaiting: this.awaiting,
+      queued: this.queue.length, turns: this.turns, costUsd: this.costUsd,
+      turnStartedAt: this.turnStartedAt, lastError: this.lastError,
+      toolAt: this.toolAt, lastMs: this.lastMs, awaitingSince: this.awaitingSince,
+      running: !!this.proc,
+    };
+  }
+
+  emit(kind, data) {
+    // L'agent se nomme lui-meme en fin de reponse : on lit sa ligne de titre, puis on
+    // la RETIRE avant d'ecrire l'evenement — sans quoi elle reapparaitrait a chaque
+    // relecture de l'historique, et le telephone l'afficherait telle quelle.
+    if (data && typeof data.text === 'string' && (kind === 'text' || kind === 'result')) {
+      data = { ...data, text: this.noteTitre(data.text) };
+    }
+    const ev = { seq: ++this.seq, ts: nowIso(), agent: this.id, agentName: this.name, kind, ...data };
+    this.events.push(ev);
+    if (this.events.length > EVENT_RING) this.events.shift();
+    fs.appendFile(this.logFile, JSON.stringify(ev) + '\n', () => {});
+    broadcast('event', ev);
+    return ev;
+  }
+
+  /**
+   * La ligne de titre d'une reponse : on la lit, on la retire du texte, et on renomme
+   * l'agent si le sujet a VRAIMENT change — deux mots sur trois. Sans ce seuil, la carte
+   * se renommerait a chaque tour sous les yeux, pour une nuance de formulation.
+   */
+  noteTitre(text) {
+    const m = /^[ \t]*\u27E6titre\u27E7[ \t]*(.+?)[ \t]*$/m.exec(text);
+    if (!m) return text;
+    const mots = m[1].replace(/[*_`.,;:!?]+/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 3);
+    const titre = mots.join(' ').slice(0, 34);
+    if (titre && titreChange(this.title, titre)) {
+      this.title = titre;
+      saveState();
+      pushAgents();
+    }
+    return text.replace(/^[ \t]*\u27E6titre\u27E7[ \t]*.*$/m, '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  setStatus(status, note) {
+    if (this.status === status && !note) return;
+    this.status = status;
+    this.emit('status', { status, note: note || '' });
+    pushAgents();
+  }
+
+  start() {
+    if (this.proc) return;
+    this.stopping = false;
+    const args = [
+      '--print',
+      '--input-format', 'stream-json',
+      '--output-format', 'stream-json',
+      '--verbose',
+      '--model', this.model,
+      '--permission-mode', this.permissionMode,
+      '--name', this.name,
+      // Les photos envoyees du telephone vivent hors du depot : sans ceci
+      // l'agent n'a pas le droit de les lire (frontiere du workspace).
+      '--add-dir', UPLOADS_DIR,
+      '--settings', HOOK_SETTINGS,   // hook qui demande l'accord avant un push
+      // On ignore .claude/settings.local.json : ses regles "ask" (ex. Bash(git *))
+      // reclament une reponse interactive que personne ne peut donner ici, et
+      // bloquent l'agent meme en mode autonome. Notre hook joue ce role.
+      '--setting-sources', 'user,project',
+    ];
+    // relu a chaque demarrage : changer les skills d'un projet suffit a les appliquer
+    // au prochain agent, sans redemarrer le serveur.
+    const sys = systemPromptFor(skillsForCwd(this.cwd));
+    if (sys) args.push('--append-system-prompt', sys);
+    // Premier demarrage : on impose notre session-id. Redemarrages : on reprend.
+    if (this.resumeNext) args.push('--resume', this.sessionId);
+    else args.push('--session-id', this.sessionId);
+
+    this.setStatus('starting');
+    let proc;
+    try {
+      proc = spawn(CLAUDE_BIN, args, {
+        cwd: this.cwd,
+        env: {
+          ...process.env,
+          PHONE_DIRECTOR_AGENT: this.name,
+          PHONE_DIRECTOR_AGENT_ID: this.id,
+          // pour que `import pd_chart` marche depuis n'importe quel script python
+          PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':'),
+        },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      this.lastError = String(err.message || err);
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error');
+      return;
+    }
+    this.proc = proc;
+    this.resumeNext = true;
+    this.sawInit = false;
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk) => this.onStdout(chunk));
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data', (chunk) => {
+      const t = chunk.trim();
+      if (t) this.emit('stderr', { text: t.slice(0, 2000) });
+    });
+    proc.on('exit', (code, signal) => {
+      this.proc = null;
+      this.turnStartedAt = null;
+      if (this.stopping) {
+        this.setStatus('stopped', 'arrete');
+      } else if (code === 0) {
+        // Fin normale (stdin ferme) : on redemarre si du travail attend.
+        this.setStatus('stopped', 'process termine');
+        if (this.queue.length) this.start();
+      } else if (this.resumeNext && !this.sawInit && !this.resumeFallbackDone) {
+        // `--resume` sur une session qui n'a jamais eu de tour : on repart a neuf
+        // avec le meme identifiant, sans perdre les prompts en file.
+        this.resumeFallbackDone = true;
+        this.resumeNext = false;
+        if (this.lastSent) this.queue.unshift(this.lastSent); // le prompt perdu repart
+        this.emit('status', { status: 'starting', note: 'session vide, nouveau depart' });
+        this.start();
+      } else {
+        this.lastError = `process termine (code ${code}${signal ? ' ' + signal : ''})`;
+        this.emit('error', { message: this.lastError });
+        this.setStatus('error', this.lastError);
+      }
+      pushAgents();
+    });
+    this.setStatus('idle');
+    this.pump();
+  }
+
+  stop(hard) {
+    this.stopping = true;
+    if (!this.proc) { this.setStatus('stopped'); return; }
+    if (hard) this.proc.kill('SIGKILL');
+    else { try { this.proc.stdin.end(); } catch {} this.proc.kill('SIGTERM'); }
+  }
+
+  /** Ajoute un prompt (texte + chemins d'images) a la file. */
+  enqueue({ text, images }) {
+    const item = { text: String(text || '').trim(), images: images || [], at: nowIso() };
+    if (!item.text && !item.images.length) return null;
+    item.qid = `${this.id}-${++this.qseq}`;
+    this.queue.push(item);
+    // Une consigne en file n'entre PAS dans la conversation : l'agent ne l'a pas encore
+    // vue. Elle est annoncee a part (`queued`), le telephone la garde en pied de flux,
+    // et c'est `pump` qui l'ecrit vraiment (`prompt`) quand elle part dans le process.
+    this.emit('queued', { qid: item.qid, text: item.text, images: item.images });
+    pushAgents();
+    if (!this.proc) this.start();
+    else this.pump();
+    return item;
+  }
+
+  /** Vide la file : les consignes en attente disparaissent du pied de flux. */
+  dropQueue() {
+    if (!this.queue.length) return;
+    const qids = this.queue.map((it) => it.qid);
+    this.queue.length = 0;
+    this.emit('unqueue', { qids });
+    pushAgents();
+  }
+
+  /** Envoie le prochain prompt si l'agent est disponible. */
+  pump() {
+    if (!this.proc || this.status === 'busy' || this.status === 'starting') return;
+    const item = this.queue.shift();
+    if (!item) return;
+    let text = item.text;
+    if (item.images.length) {
+      const lines = item.images.map((p) => `- ${p}`).join('\n');
+      text += `\n\nFichiers joints (lis-les avec l'outil Read) :\n${lines}`;
+    }
+    const msg = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } };
+    try {
+      this.proc.stdin.write(JSON.stringify(msg) + '\n');
+    } catch (err) {
+      this.queue.unshift(item);
+      this.emit('error', { message: `ecriture stdin impossible: ${err.message}` });
+      this.setStatus('error');
+      return;
+    }
+    // La consigne est partie : elle quitte le pied de flux et s'ecrit dans la
+    // conversation. Une seule fois — un tour rejoue apres la mort du process ne la
+    // reecrit pas, elle y est deja.
+    if (!item.sent) {
+      item.sent = true;
+      this.emit('prompt', { qid: item.qid, text: item.text, images: item.images, queued: this.queue.length });
+    }
+    this.lastSent = item;   // garde de quoi rejouer le tour si le process meurt
+    this.turnStartedAt = Date.now();
+    this.toolAt = null;
+    this.activity = 'reflexion...';
+    this.setStatus('busy');
+  }
+
+  onStdout(chunk) {
+    this.stdoutBuf += chunk;
+    let nl;
+    while ((nl = this.stdoutBuf.indexOf('\n')) !== -1) {
+      const line = this.stdoutBuf.slice(0, nl).trim();
+      this.stdoutBuf = this.stdoutBuf.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      this.onMessage(msg);
+    }
+  }
+
+  onMessage(msg) {
+    switch (msg.type) {
+      case 'system':
+        if (msg.subtype === 'init' && msg.session_id) { this.sessionId = msg.session_id; this.sawInit = true; }
+        return;
+      case 'assistant': {
+        for (const c of (msg.message && msg.message.content) || []) {
+          if (c.type === 'text' && c.text && c.text.trim()) {
+            this.activity = 'redaction';
+            this.emit('text', { text: c.text });
+          } else if (c.type === 'thinking' && c.thinking) {
+            this.activity = 'reflexion...';
+            this.emit('thinking', { text: c.thinking });
+          } else if (c.type === 'tool_use') {
+            const summary = toolSummary(c.name, c.input);
+            if (!this.toolAt) this.toolAt = Date.now();
+            this.activity = summary ? `${c.name}: ${summary}` : c.name;
+            this.emit('tool', { name: c.name, summary, toolId: c.id });
+          }
+        }
+        pushAgents();
+        return;
+      }
+      case 'user': {
+        for (const c of (msg.message && msg.message.content) || []) {
+          if (c.type === 'tool_result') {
+            this.emit('tool_result', {
+              toolId: c.tool_use_id,
+              ok: !c.is_error,
+              preview: previewToolResult(c.content),
+            });
+          }
+        }
+        return;
+      }
+      case 'result': {
+        if (!msg.is_error) { this.turns += 1; this.lastSent = null; }
+        if (typeof msg.total_cost_usd === 'number') this.costUsd = msg.total_cost_usd;
+        this.emit('result', {
+          ok: !msg.is_error,
+          subtype: msg.subtype,
+          durationMs: msg.duration_ms,
+          costUsd: msg.total_cost_usd,
+          text: typeof msg.result === 'string' ? msg.result : '',
+        });
+        this.lastMs = msg.duration_ms
+          || (this.turnStartedAt ? Date.now() - this.turnStartedAt : this.lastMs);
+        this.turnStartedAt = null;
+        this.toolAt = null;
+        this.activity = '';
+        this.awaiting = false;
+        this.awaitingSince = null;
+        this.setStatus('idle');
+        // Rien d'autre en file : le travail demande est termine, on previent.
+        if (!this.queue.length) {
+          const txt = typeof msg.result === 'string' ? msg.result : '';
+          notify(msg.is_error ? `${this.name} a echoue` : `${this.name} a fini`,
+            txt || (msg.is_error ? 'tour interrompu' : 'tour termine'),
+            msg.is_error ? 'error' : 'done');
+        }
+        this.pump();
+        reloadCheck();      // rechargement en attente ? c'est le bon moment
+        return;
+      }
+      default:
+        return;
+    }
+  }
+}
+
+// -------------------------------------------------------- moteur ollama -----
+
+const OLLAMA_HOST = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+// `pd-coder` = qwen2.5-coder:7b + `lib/Modelfile` (echantillonnage serre, exemples
+// d'appels d'outils). Il ne pese rien de plus : meme blobs, autre manifeste. S'il
+// n'a pas ete cree (`ollama create pd-coder -f lib/Modelfile`), on retombe sur le
+// modele nu plutot que de faire naitre tous les agents en erreur.
+const OLLAMA_BASE_MODEL = 'qwen2.5-coder:7b';
+const OLLAMA_MODEL = process.env.PD_OLLAMA_MODEL || 'pd-coder';
+// Le meme reglage sur un 3B (`lib/Modelfile-3b`) : 1,9 Go au lieu de 5,4, donc il
+// tient dans les 8 Go du Mac sans pousser le reste au swap et se recharge en
+// quelques secondes. Deuxieme tuile locale de la modale « + ».
+// Mistral, par son CLI `vibe` (mode programmatique, flux NDJSON).
+const VIBE_BIN = process.env.PD_VIBE_BIN || path.join(os.homedir(), '.local', 'bin', 'vibe');
+const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-3.5';
+// mistral n'est pas serre a 16 k comme un modele local : les skills passent en entier
+const VIBE_SKILL_BUDGET = 120000;
+
+const OLLAMA_LIGHT_MODEL = process.env.PD_OLLAMA_LIGHT || 'pd-coder-3b';
+const OLLAMA_LIGHT_BASE = 'qwen2.5-coder:3b';
+// Troisieme tuile locale : `qwen3:4b` + `lib/Modelfile-4b`. Ce n'est pas un
+// qwen2.5-coder de plus — celui-la RAISONNE avant de repondre (le gabarit qwen3 rend
+// sa reflexion a part, cf. `thinking` dans chatOnce) et choisit nettement mieux ses
+// appels d'outils. 2,6 Go servi : entre le 3B et le 7B.
+const OLLAMA_THINK_MODEL = process.env.PD_OLLAMA_THINK || 'pd-thinker';
+const OLLAMA_THINK_BASE = 'qwen3:4b';
+// tuned -> nu : de quoi retomber sur ses pieds si `ollama create` n'a pas ete fait
+const OLLAMA_FALLBACK = { [OLLAMA_MODEL]: OLLAMA_BASE_MODEL, [OLLAMA_LIGHT_MODEL]: OLLAMA_LIGHT_BASE,
+  [OLLAMA_THINK_MODEL]: OLLAMA_THINK_BASE };
+// Voir le commentaire de `chatOnce` : au-dela, le cache de contexte pousse le Mac
+// au swap et un tour passe de deux a dix minutes. `PD_OLLAMA_CTX` pour un poste
+// qui a la memoire de le supporter.
+const OLLAMA_CTX = Number(process.env.PD_OLLAMA_CTX) || 8192;
+const OLLAMA_MAX_STEPS = 12;      // garde-fou : un 7B peut tourner en rond sur ses outils
+const OLLAMA_KEEP = 40;           // messages gardes d'un tour a l'autre
+
+/**
+ * Les skills du projet, tailles pour un 7B. Un agent claude recoit tous ses
+ * `SKILL.md` entiers ; ici la fenetre est comptee, et un seul gros skill
+ * (`phone_director` fait 56 ko) la remplirait sans rien laisser au travail.
+ *
+ * D'ou un budget : ce qui tient est donne tel quel, le reste est **annonce avec son
+ * chemin** — l'agent a `read_file`, il ira le lire lui-meme si la tache le demande.
+ * Mieux vaut un skill tronque et localisable qu'un skill absent sans le dire.
+ */
+const OLLAMA_SKILL_BUDGET = 12000;   // caracteres, soit ~3 500 jetons sur 16 384
+
+function ollamaSkillPrompt(skills, budget) {
+  const out = [];
+  // Le budget par defaut vise les 16 k de contexte d'un modele local. Un moteur en
+  // ligne (mistral) en a bien plus : on lui passe les skills en entier.
+  let left = budget || OLLAMA_SKILL_BUDGET;
+  for (const name of skills || []) {
+    const dir = path.join(SKILLS_DIR, name);
+    const file = path.join(dir, 'SKILL.md');
+    let body;
+    try { body = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    body = body.replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+    // Le corps du skill cite ses fiches en `references/x.md`. Une phrase en fin de bloc
+    // ne suffit pas : le modele recopie le chemin tel qu'il l'a lu et annonce des fiches
+    // qui vivraient dans le projet. On les reecrit en absolu a la source.
+    body = body.replace(/(^|[^\w/.-])references\/([\w.-]+\.md)/g,
+      (_m, pre, f) => pre + path.join(dir, 'references', f));
+    let refs = [];
+    try {
+      refs = fs.readdirSync(path.join(dir, 'references'))
+        .filter((f) => f.endsWith('.md')).map((f) => path.join(dir, 'references', f));
+    } catch {}
+    // Un skill cite ses fiches en relatif (`references/x.md`) — relatif A LUI, pas au
+    // projet. Sans cette phrase, l'agent les cherche dans le depot et ne trouve rien.
+    const ou = `\n\nCe skill vit dans ${dir} : les chemins qu'il cite en relatif partent`
+      + ` de LA, pas du dossier de travail.`;
+    const fiches = ou + (refs.length
+      ? `\nFiches detaillees, a lire avec read_file (chemins complets) :\n${refs.map((r) => `- ${r}`).join('\n')}`
+      : '');
+    // plus de place : on ne garde que l'adresse, ce qui vaut mieux qu'un silence
+    if (left < 600) {
+      out.push(`# Skill "${name}" — pas charge faute de place.\nLis ${file} avec read_file si la tache le demande.`);
+      continue;
+    }
+    if (body.length <= left) {
+      left -= body.length;
+      out.push(`# Contexte impose — skill "${name}" (deja charge)\n\n${body}${fiches}`);
+    } else {
+      out.push(`# Contexte impose — skill "${name}" (DEBUT seulement)\n\n${body.slice(0, left).trim()}\n\n`
+        + `[coupe ici] La suite est dans ${file} : lis-le avec read_file avant d'agir sur ce projet.${fiches}`);
+      left = 0;
+    }
+  }
+  return out.join('\n\n');
+}
+
+/**
+ * Le prompt systeme d'un agent ollama : les skills de son projet (rognes au budget
+ * ci-dessus), puis les regles du poste. Relu a chaque tour — modifier un `SKILL.md`
+ * suffit, sans redemarrer l'agent.
+ */
+function ollamaSystemPrompt(cwd) {
+  const skills = skillsForCwd(cwd);
+  // Dire l'inventaire noir sur blanc : sans cette ligne le modele repond "je n'ai pas de
+  // skill" alors qu'il en a le texte entier sous les yeux, et melange le dossier du
+  // projet avec celui du skill.
+  const inv = skills.length
+    ? `Skills charges (leur texte est ci-dessus, tu les AS) : `
+      + skills.map((n) => `${n} → ${path.join(SKILLS_DIR, n)}`).join(', ') + `.`
+    : `Aucun skill charge pour ce projet.`;
+  const role = [
+    `# Ton role`,
+    ``,
+    `Tu es un agent de developpement local, sans acces internet. Tu reponds en francais.`,
+    `Dossier de travail : ${cwd}. Les chemins relatifs partent de la.`,
+    inv,
+    `Les fiches d'un skill vivent dans SON dossier, pas dans le projet : cite-les en absolu.`,
+    `Tu disposes d'outils (list_files, read_file, write_file, search, run_command) :`,
+    `appelle-les au lieu de deviner le contenu d'un fichier ou le resultat d'une commande.`,
+    // Les trois defauts vus sur pd-coder-3b, dans l'ordre de gravite. Le premier est
+    // le seul indetectable : une sortie d'outil ecrite par le modele lui-meme a
+    // exactement l'air d'une vraie. Cote moteur, `PARAMETER stop "<tool_response>"`
+    // (lib/Modelfile-3b) coupe la generation ; ces lignes-ci sont ce que le serveur
+    // peut en dire aux deux moteurs.
+    `Tu n'ecris jamais toi-meme une sortie d'outil : elle t'est rendue, ou elle n'existe pas.`,
+    `Un nom, un chemin, un nombre que tu n'as pas lu dans une sortie ne se donne pas :`,
+    `relance l'outil, ou dis que tu ne l'as pas trouve. Une liste se recopie, ne s'invente pas.`,
+    `Un chemin devine qui n'existe pas ne prouve rien : cherche-le avant de conclure a une absence.`,
+    // Compter de tete est le defaut qui survit a tous les autres : le modele lit une
+    // liste, ne la compte pas, et rend un nombre plausible (14 la ou la fiche en
+    // portait 21). Lui ordonner de compter avec `run_command` est PIRE — essaye : il
+    // grep au hasard (`grep -r 'cron render' | wc -l` → 0) au lieu de lire la source.
+    // Ce qui marche sur un petit modele, c'est de lui faire poser la liste : enumerer
+    // est un travail de recopie, compter de tete est une impression.
+    `COMPTER : ne donne jamais un total seul. Enumere d'abord les elements un par un,`,
+    `puis compte ta propre liste. Si la source se dit partielle (« notables »,`,
+    `« entre autres »), dis-le au lieu d'avancer un total.`,
+    // Sans cette ligne, une relance (« continue », « et ? ») repart sur la question
+    // d'avant : le modele voit tout l'historique et choisit la question qu'il preferait.
+    `Reponds a la DERNIERE consigne, pas a une precedente de la conversation.`,
+    // Ecrire du code est le seul travail ou le modele peut se relire lui-meme : la
+    // syntaxe se verifie en une commande. Ne pas le lui demander, c'est accepter de
+    // recevoir des fichiers qui ne se chargent meme pas.
+    // Deux erreurs vues coup sur coup sur des questions « ou est X ? » dans ASSET_01 :
+    // un chemin de fiche recopie en le raccourcissant (`utils/…` pour
+    // `src/backend/utils/…`), et `instr5_old/email.py` rendu pour `instr5/email.py`
+    // parce que c'est ce que `search` a sorti en premier. Aucune des deux n'est une
+    // invention : ce sont des reponses non verifiees. Or un chemin se verifie.
+    // Le dossier d'un projet peut ne rien contenir : `moto` est vide, tout son
+    // contenu (les paniers, le comparatif) vit dans son skill. Sans cette ligne,
+    // l'agent liste le vide et propose de CREER ce qu'on lui demandait de lire.
+    'Ta matiere n\'est pas toute dans le dossier de travail : le dossier d\'un skill',
+    'charge en fait partie. Un projet vide ne veut pas dire « ca n\'existe pas » —',
+    'liste et cherche AUSSI dans le dossier du skill avant de conclure.',
+    'CHEMIN : ne donne jamais un chemin sans l\'avoir vu exister — "ls <chemin>" ou',
+    'read_file. Un chemin lu dans une fiche se recopie ENTIER, sans raccourci.',
+    'Si deux fichiers se disputent le meme role (x/ et x_old/, v1 et v2), prends le',
+    'COURANT — pas le premier rendu par search — et dis lequel tu ecartes.',
+    'CODE : write_file remplace le fichier ENTIER — relis-le d\'abord (read_file) et',
+    'recopie ce que tu gardes, sinon tu effaces le reste.',
+    'Apres avoir ecrit du Python, lance "python3 -m py_compile <fichier>". Du JavaScript,',
+    '"node --check <fichier>". Si la commande echoue, corrige et refais-la : un fichier',
+    'qui ne compile pas n\'est pas livre.',
+    'Puis EXECUTE ce que tu viens d\'ecrire (ou son test) et montre la sortie obtenue —',
+    '« ca devrait marcher » n\'est pas un resultat.',
+    'N\'invente pas une fonction ni un import : cherche-le (search) dans le projet avant',
+    'de t\'en servir. Suis le style du fichier que tu modifies.',
+    `Ne raconte pas ce que tu vas faire : fais-le, puis donne le resultat.`,
+    `Tes reponses sont lues sur un telephone : quelques lignes, pas de preambule,`,
+    `pas de tableau ASCII ni de barres en caracteres.`,
+  ].join('\n');
+  return [ollamaSkillPrompt(skillsForCwd(cwd)), role, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
+}
+
+const OLLAMA_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'list_files',
+      description: 'Liste les fichiers et dossiers d\'un repertoire du projet.',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string', description: 'chemin du dossier, relatif au projet' } },
+        required: [],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_file',
+      description: 'Lit le contenu d\'un fichier texte.',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string', description: 'chemin du fichier' } },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'write_file',
+      description: 'Ecrit (ou remplace) un fichier texte.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'chemin du fichier' },
+          content: { type: 'string', description: 'contenu complet du fichier' },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'search',
+      description: 'Cherche un motif dans les fichiers du projet (grep recursif).',
+      parameters: {
+        type: 'object',
+        properties: {
+          pattern: { type: 'string', description: 'motif recherche' },
+          path: { type: 'string', description: 'sous-dossier ou chercher' },
+        },
+        required: ['pattern'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_command',
+      description: 'Execute une commande shell dans le dossier du projet.',
+      parameters: {
+        type: 'object',
+        properties: { command: { type: 'string', description: 'la commande' } },
+        required: ['command'],
+      },
+    },
+  },
+];
+
+/**
+ * Un 7B n'appelle pas toujours ses outils par le canal prevu : selon le gabarit du
+ * modele, l'appel ressort en TEXTE, soit entre balises `<tool_call>`, soit comme un
+ * objet JSON nu (`{"name": "read_file", "arguments": {…}}`). Verifie avec
+ * qwen2.5-coder:7b, qui ne remplit pas `tool_calls`. Sans cette relecture, l'agent
+ * afficherait son intention au lieu de l'executer.
+ *
+ * Rend les appels reconnus et ce qui reste vraiment a lire.
+ */
+function ollamaToolCalls(content) {
+  const known = new Set(OLLAMA_TOOLS.map((t) => t.function.name));
+  const calls = [];
+  const take = (raw) => {
+    let j;
+    try { j = JSON.parse(raw); } catch { return false; }
+    if (!j || !known.has(j.name)) return false;
+    calls.push({ function: { name: j.name, arguments: j.arguments || j.parameters || {} } });
+    return true;
+  };
+
+  // qwen3 rend d'ordinaire sa reflexion a part (`message.thinking`), mais selon le
+  // gabarit elle ressort parfois dans le texte : elle n'est pas la reponse.
+  let rest = String(content || '').replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/<tool_call>([\s\S]*?)<\/tool_call>/g, (m, j) => (take(j.trim()) ? '' : m));
+  const whole = rest.trim();
+  if (whole.startsWith('{') && whole.endsWith('}') && take(whole)) return { calls, text: '' };
+  // sinon : une ligne = un appel, le reste du message est du texte
+  if (whole.includes('\n')) {
+    const keep = whole.split('\n').filter((l) => {
+      const t = l.trim();
+      return !(t.startsWith('{') && t.endsWith('}') && take(t));
+    });
+    if (calls.length) return { calls, text: keep.join('\n').trim() };
+  }
+  return { calls, text: rest.trim() };
+}
+
+/** Les fiches lisibles des skills d'un projet, pour reorienter un read_file rate. */
+function skillFilesHint(cwd) {
+  const files = [];
+  for (const name of skillsForCwd(cwd)) {
+    const dir = path.join(SKILLS_DIR, name);
+    try {
+      for (const f of fs.readdirSync(path.join(dir, 'references')))
+        if (f.endsWith('.md')) files.push(path.join(dir, 'references', f));
+    } catch {}
+  }
+  return files.length ? `\nFichiers que tu peux lire :\n${files.slice(0, 20).join('\n')}` : '';
+}
+
+/**
+ * L'empreinte d'un appel d'outil : nom + arguments normalises. Sert a reconnaitre
+ * un appel deja fait a ce tour — un petit modele redemande volontiers le meme
+ * fichier douze fois de suite, et douze lectures identiques ne lui apprennent rien.
+ */
+function callSignature(call) {
+  const fn = call.function || {};
+  let args = fn.arguments || {};
+  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = { raw: args }; } }
+  const keys = Object.keys(args).sort();
+  return `${fn.name}(${keys.map((k) => `${k}=${String(args[k])}`).join(',')})`;
+}
+
+/**
+ * Un agent qui tourne sur un modele local servi par ollama — hors ligne, sans
+ * compte ni reseau. Il n'y a pas de process a maintenir en vie ici : c'est le
+ * serveur qui tient la conversation et fait tourner la boucle d'outils, ollama
+ * ne rendant qu'une reponse par appel HTTP. Le reste (file d'attente, evenements,
+ * historique, statuts) est celui d'`Agent`, pour que le telephone n'ait rien a
+ * savoir du moteur.
+ */
+class OllamaAgent extends Agent {
+  constructor(cfg) {
+    super(cfg);
+    this.engine = 'ollama';
+    this.model = cfg.model && cfg.model !== 'opus' ? cfg.model : OLLAMA_MODEL;
+    this.chatFile = path.join(RUNS_DIR, this.id, 'ollama.json');
+    this.chat = readJson(this.chatFile, { messages: [] }).messages || [];
+    this.abort = null;
+  }
+
+  saveChat() {
+    this.chat = this.chat.slice(-OLLAMA_KEEP);
+    try { fs.writeFileSync(this.chatFile, JSON.stringify({ messages: this.chat }, null, 2)); } catch {}
+  }
+
+  /**
+   * Pas de process : « demarrer » se resume a verifier qu'ollama repond et que le
+   * modele est bien la. Mieux vaut le dire tout de suite que laisser la premiere
+   * consigne echouer sans qu'on sache pourquoi.
+   */
+  async start() {
+    if (this.proc) return;
+    this.stopping = false;
+    this.setStatus('starting');
+    let tags;
+    try {
+      const r = await fetch(`${OLLAMA_HOST}/api/tags`, { signal: AbortSignal.timeout(4000) });
+      tags = await r.json();
+    } catch (err) {
+      this.lastError = `ollama injoignable sur ${OLLAMA_HOST} — lance "ollama serve"`;
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    // ollama nomme ses modeles avec une etiquette (`pd-coder:latest`) et l'accepte
+    // sans (`pd-coder`) : comparer les deux, sinon un modele present passe pour absent.
+    const tag = (n) => (String(n).includes(':') ? String(n) : `${n}:latest`);
+    const have = (tags.models || []).map((m) => tag(m.name));
+    if (have.length && !have.includes(tag(this.model))) {
+      // pd-coder pas encore cree : le modele nu fait le travail, en moins regle.
+      const nu = OLLAMA_FALLBACK[this.model];
+      if (nu && have.includes(tag(nu))) {
+        this.model = nu;
+      } else {
+        this.lastError = `modele absent : ${this.model} — fais "ollama pull ${this.model}"`;
+        this.emit('error', { message: this.lastError });
+        this.setStatus('error', this.lastError);
+        return;
+      }
+    }
+    if (this.stopping) return;
+    this.proc = { ollama: true };   // sentinelle : « l'agent est en marche »
+    this.lastError = null;
+    this.setStatus('idle', `moteur local ${this.model}`);
+    this.pump();
+  }
+
+  stop() {
+    this.stopping = true;
+    if (this.abort) { try { this.abort.abort(); } catch {} this.abort = null; }
+    this.proc = null;
+    this.turnStartedAt = null;
+    this.activity = '';
+    this.setStatus('stopped', 'arrete');
+    pushAgents();
+  }
+
+  pump() {
+    if (!this.proc || this.status === 'busy' || this.status === 'starting') return;
+    const item = this.queue.shift();
+    if (!item) return;
+    if (!item.sent) {
+      item.sent = true;
+      this.emit('prompt', { qid: item.qid, text: item.text, images: item.images, queued: this.queue.length });
+    }
+    this.lastSent = item;
+    this.turnStartedAt = Date.now();
+    this.toolAt = null;
+    this.activity = 'reflexion...';
+    this.setStatus('busy');
+    this.run(item).catch((err) => this.finishTurn(false, String(err && err.message || err)));
+  }
+
+  /** Un tour : on parle au modele, on execute ce qu'il demande, on recommence. */
+  async run(item) {
+    let text = item.text;
+    if (item.images.length) {
+      text += `\n\nFichiers joints (lis-les avec read_file) :\n`
+        + item.images.map((p) => `- ${p}`).join('\n');
+    }
+    this.chat.push({ role: 'user', content: text });
+    // relu une fois par tour, pas a chaque appel d'outil : un SKILL.md modifie est
+    // pris au tour suivant, sans relire le disque douze fois pour rien.
+    this.sys = ollamaSystemPrompt(this.cwd);
+    const started = Date.now();
+    let reply = '';
+    // Ce qu'on a deja lu ce tour-ci : un petit modele redemande le meme fichier
+    // indefiniment si rien ne l'en empeche (voir `done` plus bas).
+    const done = new Map();
+    let looped = false;
+    // L'etape precedente n'a produit QUE des echecs, et le modele n'a donc rien lu.
+    // `rescued` : on ne le relance qu'une fois — au-dela il repete la meme commande
+    // fausse jusqu'a OLLAMA_MAX_STEPS et le tour coute douze appels pour rien.
+    let lastFailed = false;
+    let rescued = false;
+    let lastFailWhat = 'ton outil';
+    let lastFailWhy = 'rien';
+
+    for (let step = 0; step < OLLAMA_MAX_STEPS; step++) {
+      if (this.stopping || !this.proc) return;
+      const msg = await this.chatOnce();
+      if (!msg) return;                       // arret demande pendant l'appel
+      if (msg.thinking) this.emit('thinking', { text: msg.thinking.trim() });
+      // les appels d'outils arrivent par le canal prevu, ou en texte selon le modele
+      const loose = ollamaToolCalls(msg.content || '');
+      const calls = (msg.tool_calls || []).concat(loose.calls);
+      // le texte NETTOYE, jamais `msg.content` brut : laisser l'appel JSON dans
+      // l'historique donne au modele l'exemple de sa propre boucle, et il le recopie.
+      this.chat.push({ role: 'assistant', content: loose.calls.length ? loose.text : (msg.content || ''), tool_calls: calls });
+      if (loose.text) {
+        reply = loose.text;
+        this.activity = 'redaction';
+        this.emit('text', { text: reply });
+      }
+      // Plus d'outil demande : le tour est fini — SAUF si tout ce qu'il a lance a
+      // echoue. Dans ce cas son texte n'est pas une reponse, c'est le commentaire
+      // de l'echec (« grep -P n'existe pas sur ce systeme ») ou, pire, le chemin
+      // qu'il avait devine, redonne tel quel. Le laisser sortir la, c'est rendre a
+      // Antoine une reponse batie sur rien. On efface ce texte et on le renvoie
+      // corriger sa commande.
+      if (!calls.length) {
+        if (!lastFailed || rescued) break;
+        rescued = true;
+        reply = '';
+        // La consigne cite l'echec. A temperature 0 une relance vague ne sert a
+        // rien : le modele regenere mot pour mot ce qu'il venait d'ecrire. Il faut
+        // que le contexte ait CHANGE — d'ou le rappel de la commande fautive et de
+        // ce qu'elle a rendu.
+        this.chat.push({ role: 'user', content:
+          `Tu n'as lu AUCUNE donnee : ${lastFailWhat} a rendu « ${lastFailWhy} ». `
+          + `Ne commente pas cet echec et ne reponds pas de memoire. Change de `
+          + `methode — autre commande, autre chemin, ou \`find\` sur le nom cherche `
+          + `— et relance maintenant.` });
+        continue;
+      }
+      let okCount = 0;
+      let failCount = 0;
+      for (const c of calls) {
+        if (this.stopping || !this.proc) return;
+        const sig = callSignature(c);
+        // Deja fait, a l'identique : on ne relit pas le disque et on le lui dit.
+        // Sans ca, un 3B enchaine douze fois le meme `read_file` et finit le tour
+        // sans jamais repondre.
+        //
+        // Mais SEULEMENT pour ce qui ne change rien : relire deux fois un fichier
+        // qu'on n'a pas touche n'apprend rien, tandis que relancer `node test.js`
+        // APRES avoir corrige le bug est tout le travail. Le garde-fou a bloque
+        // exactement ce geste-la sur le banc d'essai : l'agent a annonce « le test
+        // passe » sans jamais l'avoir vu passer. Une commande, et un fichier ecrit,
+        // changent le monde — leur resultat n'est pas celui d'il y a trois etapes.
+        if (done.has(sig) && !/^(run_command|write_file)\b/.test(sig)) {
+          looped = true;
+          this.chat.push({ role: 'tool', content:
+            `Tu as DEJA fait cet appel a ce tour, et son resultat est plus haut. `
+            + `Ne le refais pas : reponds maintenant avec ce que tu as lu.` });
+          continue;
+        }
+        const out = await this.runTool(c);
+        done.set(sig, true);
+        // `run_command` rend `ok: true` meme quand la commande sort en erreur : le
+        // process a bien tourne, c'est son code de sortie qui dit non. Sans le test
+        // sur `code N`, un `grep -oP` refuse par le grep de macOS (code 2) passait
+        // pour un succes et le sauvetage ne se declenchait jamais. Et une sortie
+        // vide n'est pas davantage une donnee : le `search` lance sur le dossier du
+        // projet au lieu d'un motif rendait « (aucun resultat) » — en apparence un
+        // succes, en pratique de quoi conclure « ce fichier n'existe pas ».
+        const empty = /^\(?(aucun resultat|vide|dossier vide)\)?$/i.test(out.text.trim());
+        if (out.ok && !empty && !/^code [1-9]/.test(out.text)) okCount += 1;
+        else {
+          failCount += 1;
+          lastFailWhat = this.activity || 'ton outil';
+          lastFailWhy = out.text.trim().split('\n')[0].slice(0, 160);
+        }
+        this.chat.push({ role: 'tool', content: out.text.slice(0, 8000) });
+      }
+      // Un seul outil reussi suffit a considerer l'etape utile : il a de la matiere.
+      lastFailed = failCount > 0 && okCount === 0;
+      // deux tours de roue dans le vide : le modele ne s'en sortira pas seul
+      if (looped && done.size) break;
+    }
+
+    // Sortie de boucle sans un mot : plutot qu'un « arret sans conclusion » qui ne
+    // dit rien a Antoine, on redemande une reponse en coupant les outils — le
+    // modele a tout ce qu'il faut dans son historique.
+    if (!reply && !this.stopping && this.proc) {
+      this.activity = 'redaction';
+      // Le coup de semonce ne vaut QUE pour ce tour : pousse dans `this.chat`, il y
+      // reste, et l'agent obeit encore trois consignes plus tard — il repond alors
+      // de memoire sans jamais relire un fichier. On l'ajoute donc a part.
+      const nudge = { role: 'user', content:
+        `Assez d'outils. Reponds maintenant, en quelques lignes, avec ce que tu as lu.` };
+      const last = await this.chatOnce({ tools: false, extra: [nudge] });
+      if (last) {
+        reply = ollamaToolCalls(last.content || '').text || (last.content || '').trim();
+        this.chat.push({ role: 'assistant', content: reply });
+        if (reply) this.emit('text', { text: reply });
+      }
+    }
+    if (!reply) this.emit('stderr', { text: `le modele n'a rien repondu apres ses appels d'outils` });
+
+    this.saveChat();
+    this.finishTurn(true, reply, Date.now() - started);
+  }
+
+  /**
+   * Un aller-retour avec ollama, en flux (NDJSON) pour ne pas bloquer sur un long
+   * tour. `opts.tools === false` retire les outils : c'est ainsi qu'on force une
+   * conclusion en texte quand le modele s'est perdu dans ses appels. `opts.extra`
+   * ajoute des messages **pour ce seul appel**, sans les garder dans l'historique.
+   *
+   * En `http.request` et non en `fetch` : le `fetch` de Node coupe au bout de
+   * **300 s sans en-tetes** (`UND_ERR_HEADERS_TIMEOUT`, undici), et un tour de
+   * `pd-thinker` sur 16 k de contexte met plus que ca avant son premier jeton —
+   * ollama n'envoie ses en-tetes qu'a ce moment-la. Le tour mourait donc en
+   * « ollama : fetch failed » a chaque fois qu'il reflechissait longtemps. Le
+   * client HTTP de Node, lui, n'a pas de delai par defaut.
+   */
+  async chatOnce(opts = {}) {
+    this.abort = new AbortController();
+    const payload = JSON.stringify({
+      model: this.model,
+      stream: true,
+      ...(opts.tools === false ? {} : { tools: OLLAMA_TOOLS }),
+      // 8 k, et non 16 k. Mesure sur ce Mac : a 16384, `ollama ps` annonce 5,4 Go
+      // pour un modele qui en pese 2,5 — le cache de contexte double l'empreinte,
+      // le modele ne tient plus en memoire graphique (« 15%/85% CPU/GPU »), et la
+      // machine part au swap (4,7 Go, 10 % de RAM libre). Les 10 minutes par tour
+      // venaient de la, pas de la reflexion. Le budget des skills est de 12 000
+      // caracteres (~3 500 jetons) : 8192 laisse encore le double pour travailler.
+      options: { num_ctx: OLLAMA_CTX },
+      messages: [{ role: 'system', content: this.sys || ollamaSystemPrompt(this.cwd) },
+        ...this.chat, ...(opts.extra || [])],
+    });
+    const url = new URL(`${OLLAMA_HOST}/api/chat`);
+    const out = { content: '', thinking: '', tool_calls: [] };
+
+    try {
+      await new Promise((resolve, reject) => {
+        const req = (url.protocol === 'https:' ? https : http).request({
+          hostname: url.hostname,
+          port: url.port || (url.protocol === 'https:' ? 443 : 80),
+          path: url.pathname,
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+        }, (res) => {
+          if (res.statusCode !== 200) {
+            let err = '';
+            res.on('data', (c) => { err += c; });
+            res.on('end', () => reject(new Error(`ollama a repondu ${res.statusCode} : ${err.slice(0, 300)}`)));
+            return;
+          }
+          res.setEncoding('utf8');
+          let buf = '';
+          res.on('data', (chunk) => {
+            buf += chunk;
+            let nl;
+            while ((nl = buf.indexOf('\n')) !== -1) {
+              const line = buf.slice(0, nl).trim();
+              buf = buf.slice(nl + 1);
+              if (!line) continue;
+              let j;
+              try { j = JSON.parse(line); } catch { continue; }
+              if (j.error) { req.destroy(); reject(new Error(`ollama : ${j.error}`)); return; }
+              const m = j.message || {};
+              if (m.content) out.content += m.content;
+              // qwen3 pense avant de repondre et ollama rend cette reflexion a part.
+              // Sans ce branchement elle serait perdue : le telephone verrait un agent
+              // muet pendant vingt secondes, puis une reponse surgie de nulle part.
+              if (m.thinking) { out.thinking += m.thinking; this.activity = 'reflexion...'; }
+              if (m.tool_calls) out.tool_calls.push(...m.tool_calls);
+            }
+          });
+          res.on('end', resolve);
+          res.on('error', reject);
+        });
+        req.setTimeout(0);
+        req.on('error', reject);
+        this.abort.signal.addEventListener('abort', () => req.destroy(new Error('interrompu')), { once: true });
+        req.end(payload);
+      });
+    } catch (err) {
+      if (this.stopping) return null;
+      throw new Error(`ollama : ${err.message || err}`);
+    }
+    this.abort = null;
+    return this.stopping ? null : out;
+  }
+
+  /** Execute un outil demande par le modele et remonte l'appel au telephone. */
+  async runTool(call) {
+    const fn = (call.function || {});
+    const name = fn.name || '';
+    let args = fn.arguments || {};
+    if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = {}; } }
+    const summary = toolSummary(name === 'run_command' ? 'Bash' : name, {
+      command: args.command, pattern: args.pattern, file_path: args.path, path: args.path,
+    });
+    if (!this.toolAt) this.toolAt = Date.now();
+    this.activity = summary ? `${name}: ${summary}` : name;
+    const ev = this.emit('tool', { name, summary, toolId: `${this.id}-t${this.seq + 1}` });
+    pushAgents();
+    let text = '';
+    let ok = true;
+    try {
+      text = await this.execTool(name, args);
+    } catch (err) {
+      ok = false;
+      text = `erreur : ${err.message || err}`;
+    }
+    this.emit('tool_result', { toolId: ev.toolId, ok, preview: previewToolResult(text) });
+    return { text: text || (ok ? '(vide)' : 'erreur'), ok };
+  }
+
+  /**
+   * Le chemin d'un argument d'outil. Un chemin relatif part du projet — sauf s'il
+   * n'y existe pas et qu'il designe une fiche d'un skill charge : le skill cite ses
+   * fiches en `references/x.md`, relatif a LUI, et le modele rejoue ce chemin tel
+   * quel. Plutot que de lui rendre ENOENT sur un fichier qui existe a dix
+   * centimetres, on va le chercher la ou le skill l'a range.
+   */
+  resolvePath(p) {
+    const raw = expandHome(String(p || '.'));
+    const here = path.isAbsolute(raw) ? raw : path.join(this.cwd, raw);
+    if (fs.existsSync(here)) return here;
+    // Meme rattrapage pour un chemin ABSOLU qui n'existe pas : un petit modele lit
+    // le chemin absolu de la fiche dans son prompt et le ranchre quand meme sur le
+    // projet (`<projet>/references/instruments.md`). Le nom, lui, est bon.
+    for (const name of skillsForCwd(this.cwd)) {
+      const dir = path.join(SKILLS_DIR, name);
+      const rel = path.isAbsolute(raw) ? path.basename(raw) : raw;
+      for (const cand of [path.join(dir, rel), path.join(dir, 'references', path.basename(raw))]) {
+        if (fs.existsSync(cand)) return cand;
+      }
+    }
+    return here;   // introuvable : l'erreur nomme le chemin attendu, dans le projet
+  }
+
+  async execTool(name, args) {
+    if (name === 'list_files') {
+      const dir = this.resolvePath(args.path || '.');
+      const items = fs.readdirSync(dir, { withFileTypes: true })
+        .filter((d) => !d.name.startsWith('.'))
+        .slice(0, 200)
+        .map((d) => (d.isDirectory() ? d.name + '/' : d.name));
+      // Un dossier de projet vide n'est pas une reponse : la matiere du projet
+      // « moto » vit ENTIEREMENT dans son skill, et le modele, voyant du vide, a
+      // propose de creer les paniers qu'on lui demandait de lire. Puisqu'il ne
+      // pense pas au dossier du skill, on le lui met sous le nez.
+      if (!items.length) {
+        const dirs = skillsForCwd(this.cwd).map((n) => path.join(SKILLS_DIR, n));
+        return dirs.length
+          ? `(dossier vide)\nLa reponse n'est donc pas la. Les skills de ce projet sont dans :\n`
+            + dirs.map((d) => `- ${d}`).join('\n')
+            + `\nListe-les ou cherche dedans avant de conclure a une absence.`
+          : '(dossier vide)';
+      }
+      return items.join('\n');
+    }
+    if (name === 'read_file') {
+      const file = this.resolvePath(args.path);
+      // Un ENOENT nu laisse le modele conclure « ce fichier n'existe pas » alors que
+      // la fiche est a dix centimetres : on lui rend la liste de ce qu'il PEUT lire.
+      // ...et on lui dit quoi faire ensuite. Sans cette phrase, le 3b listait la
+      // racine, n'y trouvait rien de mieux, et REDONNAIT le chemin invente comme
+      // reponse finale : l'erreur seule ne lui apprend pas qu'un chemin faux ne
+      // devient pas vrai en etant repete.
+      if (!fs.existsSync(file)) throw new Error(
+        `${file} n'existe pas. Ne redonne pas ce chemin dans ta reponse : c'est une`
+        + ` invention. Cherche le vrai (`
+        + `run_command \`find . -name "${path.basename(file)}"\`, ou search sur son nom)`
+        + ` avant de repondre quoi que ce soit.${skillFilesHint(this.cwd)}`);
+      const body = fs.readFileSync(file, 'utf8').slice(0, 20000);
+      // Rattrape : le dire, sinon le modele continue de citer le chemin qu'il avait
+      // invente — il ne voit dans son historique que l'appel qu'il a ecrit.
+      return file === expandHome(String(args.path)) ? body
+        : `(lu depuis ${file}, pas ${args.path})\n${body}`;
+    }
+    if (name === 'write_file') {
+      const file = this.resolvePath(args.path);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, String(args.content == null ? '' : args.content));
+      return `ecrit : ${file}`;
+    }
+    if (name === 'search') {
+      // Le 3b intervertit les deux arguments : il passe le dossier du projet en
+      // `pattern` et rien en `path`. Le grep cherche alors le texte
+      // « /Users/…/ASSET_01 » DANS ce dossier, ne le trouve nulle part, et rend
+      // « (aucun resultat) » — que le modele lit comme « le fichier n'existe pas ».
+      // Un motif qui est un chemin existant n'est jamais une recherche voulue.
+      const pat = String(args.pattern || '');
+      if (!pat.trim()) throw new Error('search attend un motif de texte dans `pattern`.');
+      if (pat.startsWith('/') && fs.existsSync(pat)) {
+        throw new Error(
+          `\`${pat}\` est un chemin, pas un motif. \`search\` cherche du TEXTE : mets le`
+          + ` mot cherche dans \`pattern\`, et le dossier dans \`path\`. Pour retrouver un`
+          + ` fichier par son nom, utilise plutot run_command \`find . -name "*motif*"\`.`);
+      }
+      const dir = this.resolvePath(args.path || '.');
+      const r = spawnSync('grep', ['-rn', '--exclude-dir=.git', '--exclude-dir=node_modules',
+        '-m', '40', String(args.pattern || ''), dir], { encoding: 'utf8', timeout: 20000 });
+      // Un grep muet ne dit PAS que le fichier cherche n'existe pas — il dit que ce
+      // texte-la n'est pas dans ces fichiers-la. Le 3b faisait le raccourci et
+      // repondait « ce module a ete supprime ». On lui rend donc la conclusion
+      // exacte, et la commande a lancer ensuite.
+      return (r.stdout || r.stderr || `aucune occurrence de « ${pat} » dans ${dir}.`
+        + ` Ce n'est pas la preuve qu'un fichier manque : \`search\` lit le CONTENU.`
+        + ` Pour retrouver un fichier par son nom, lance run_command`
+        + ` \`find . -name "*${pat.replace(/[^\w.-]/g, '')}*"\`.`).slice(0, 8000);
+    }
+    if (name === 'run_command') {
+      const command = String(args.command || '').trim();
+      if (!command) return 'commande vide';
+      // Meme garde-fou que pour un agent claude : ce qui sort du poste ou detruit
+      // des choses passe par le telephone. Sans hook ici, c'est le serveur qui demande.
+      const label = askRuleFor(command);
+      if (label) {
+        const verdict = await askPermission({ agent: this, tool: 'Bash', command, label, cwd: this.cwd });
+        this.awaiting = [...pending.values()].some((q) => q.agent === this.id);
+        if (!verdict.allow) return `refuse par Antoine : ${verdict.reason || 'non autorise'}. Fais autrement.`;
+      }
+      const r = spawnSync('/bin/bash', ['-lc', command], {
+        cwd: this.cwd, encoding: 'utf8', timeout: 120000, maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, PHONE_DIRECTOR_AGENT: this.name, PHONE_DIRECTOR_AGENT_ID: this.id },
+      });
+      const body = `${r.stdout || ''}${r.stderr || ''}`.slice(0, 8000);
+      return `code ${r.status == null ? '?' : r.status}\n${body || '(aucune sortie)'}`;
+    }
+    throw new Error(`outil inconnu : ${name}`);
+  }
+
+  /** Fin de tour : meme evenement `result` qu'un agent claude, sans cout (c'est local). */
+  finishTurn(ok, text, durationMs) {
+    if (ok) { this.turns += 1; this.lastSent = null; }
+    else { this.lastError = text; }
+    this.emit('result', {
+      ok, subtype: ok ? 'success' : 'error',
+      durationMs: durationMs || 0, costUsd: 0,
+      text: ok ? (text || '') : `echec : ${text}`,
+    });
+    this.lastMs = durationMs
+      || (this.turnStartedAt ? Date.now() - this.turnStartedAt : this.lastMs);
+    this.turnStartedAt = null;
+    this.toolAt = null;
+    this.activity = '';
+    this.awaiting = false;
+    this.awaitingSince = null;
+    this.setStatus(this.proc ? 'idle' : 'stopped');
+    if (!this.queue.length) {
+      notify(ok ? `${this.name} a fini` : `${this.name} a echoue`,
+        text || (ok ? 'tour termine' : 'tour interrompu'), ok ? 'done' : 'error');
+    }
+    this.pump();
+    reloadCheck();
+  }
+}
+
+/** Cree l'agent du moteur demande — c'est le seul endroit qui connait les deux. */
+/**
+ * Mistral, par le CLI `vibe`.
+ *
+ * Il n'a pas de mode « flux d'entree » comme claude : on ne peut pas maintenir un
+ * process vivant et lui pousser des consignes. Chaque tour relance donc
+ * `vibe -p … --output streaming`, avec `--resume <sessionId>` pour reprendre la
+ * conversation la ou elle en etait — la session est gardee par vibe lui-meme.
+ *
+ * Ce qu'il faut savoir : le hook d'autorisation est un hook CLAUDE. Il ne s'applique
+ * pas ici, et le mode programmatique exige `--auto-approve` sous peine de rester
+ * bloque sur la premiere demande. Un agent Mistral n'est donc PAS soumis au garde-fou
+ * du telephone : il pousse sans demander. C'est le prix de ce moteur, et c'est ecrit
+ * sur sa tuile.
+ */
+class VibeAgent extends Agent {
+  constructor(cfg) {
+    super(cfg);
+    this.engine = 'vibe';
+    this.model = cfg.model && cfg.model !== 'opus' ? cfg.model : VIBE_MODEL;
+    this.vibeSession = cfg.vibeSession || null;   // rendu par vibe, sert au --resume
+  }
+
+  toJSON() {
+    return { ...super.toJSON(), vibeSession: this.vibeSession };
+  }
+
+  /** Pas de process a maintenir : on verifie que la commande existe, et c'est tout. */
+  async start() {
+    if (this.proc) return;
+    this.stopping = false;
+    this.setStatus('starting');
+    if (!fs.existsSync(VIBE_BIN)) {
+      this.lastError = `vibe introuvable (${VIBE_BIN})`;
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    this.proc = { vibe: true };     // sentinelle : « l'agent est en marche »
+    this.lastError = null;
+    this.setStatus('idle', `mistral ${this.model}`);
+    this.pump();
+  }
+
+  stop() {
+    this.stopping = true;
+    if (this.child) { try { this.child.kill('SIGTERM'); } catch {} this.child = null; }
+    this.proc = null;
+    this.turnStartedAt = null;
+    this.activity = '';
+    this.setStatus('stopped', 'arrete');
+    pushAgents();
+  }
+
+  interrupt() {
+    if (this.child) { try { this.child.kill('SIGTERM'); } catch {} }
+    this.queue = [];
+  }
+
+  pump() {
+    if (!this.proc || this.status === 'busy' || this.status === 'starting') return;
+    const item = this.queue.shift();
+    if (!item) return;
+    if (!item.sent) {
+      item.sent = true;
+      this.emit('prompt', { qid: item.qid, text: item.text, images: item.images, queued: this.queue.length });
+    }
+    this.lastSent = item;
+    this.turnStartedAt = Date.now();
+    this.toolAt = null;
+    this.activity = 'reflexion...';
+    this.setStatus('busy');
+    this.run(item).catch((err) => this.finishTurn(false, String(err && err.message || err)));
+  }
+
+  run(item) {
+    return new Promise((resolve) => {
+      let text = item.text;
+      if (item.images.length) {
+        text += `\n\nFichiers joints :\n` + item.images.map((p) => `- ${p}`).join('\n');
+      }
+      // Les skills du projet : vibe n'a pas d'option « prompt systeme », on les met donc
+      // en tete du PREMIER message de la session — ensuite le contexte les porte. Les
+      // deux blocs imposes a tous les agents (graphes, reponses lisibles au telephone)
+      // suivent le meme chemin.
+      if (!this.vibeSession) {
+        // `ollamaSkillPrompt` prend la LISTE des skills, pas un dossier : lui passer le
+        // cwd lui faisait parcourir la chaine caractere par caractere, et Mistral
+        // demarrait sans aucun skill.
+        const sk = ollamaSkillPrompt(skillsForCwd(this.cwd), VIBE_SKILL_BUDGET);
+        const entete = [sk, CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
+        if (entete) text = `${entete}\n\n---\n\n${text}`;
+      }
+      const args = ['-p', text, '--output', 'streaming', '--auto-approve',
+        '--workdir', this.cwd, '--add-dir', UPLOADS_DIR, '--trust'];
+      if (this.vibeSession) args.push('--resume', this.vibeSession);
+      this.turnId = null;     // le tour d'avant ne doit pas servir de repere
+      // stdin FERME (`ignore`), et ce n'est pas un detail : vibe -p reste bloque
+      // indefiniment tant que son entree standard est un tuyau ouvert — aucune ligne
+      // de flux, aucune sortie, le tour ne finit jamais. C'est ce qui faisait tourner
+      // un agent mistral « au travail » pendant une heure sans un mot.
+      const child = spawn(VIBE_BIN, args, {
+        cwd: this.cwd,
+        // Son propre nom, sinon `pd_chart.finish()` signe ses graphes au nom de qui a
+        // lance le serveur (ou de personne) et l'image ne remonte jamais dans SA
+        // conversation. Et `PYTHONPATH`, sans quoi `import pd_chart` echoue.
+        env: {
+          ...process.env,
+          PHONE_DIRECTOR_AGENT: this.name,
+          PHONE_DIRECTOR_AGENT_ID: this.id,
+          PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':'),
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      this.child = child;
+      child.on('error', (e) => {
+        this.child = null;
+        if (this.stopping) return resolve();
+        this.finishTurn(false, `vibe : ${e.message}`, Date.now() - started);
+        resolve();
+      });
+      let buf = '', reply = '', err = '';
+      const started = Date.now();
+      child.stdout.on('data', (c) => {
+        buf += c.toString();
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith('{')) continue;
+          let m;
+          try { m = JSON.parse(line); } catch { continue; }
+          reply = this.onVibe(m) || reply;
+        }
+      });
+      child.stderr.on('data', (c) => { err += c.toString().slice(0, 2000); });
+      child.on('close', (code) => {
+        this.child = null;
+        if (this.stopping) return resolve();
+        const ok = code === 0;
+        this.finishTurn(ok, ok ? reply : (err.trim() || `vibe a quitte (code ${code})`), Date.now() - started);
+        resolve();
+      });
+    });
+  }
+
+  /**
+   * Une ligne du flux vibe -> un evenement du telephone.
+   *
+   * `--resume` REJOUE toute la conversation avant de traiter la nouvelle consigne :
+   * reflexions, appels d'outils et reponses des tours precedents repassent dans le
+   * flux. Sans filtre, le telephone reaffichait a chaque consigne toutes les vieilles
+   * reponses — et `finishTurn` concluait sur celle de l'avant-veille.
+   *
+   * Ce rejeu est **re-horodate** a l'instant du `--resume` (meme `createdAt` a la
+   * seconde pres que le vrai tour) : la date ne le distingue pas. Ce qui le distingue,
+   * c'est qu'il arrive **sans `turnId`** — vibe ne rattache une entree a un tour que
+   * pour le tour vivant. On jette donc tout ce qui n'en a pas, puis on se cale sur le
+   * `turnId` de la consigne qu'on vient d'envoyer.
+   */
+  onVibe(m) {
+    if (m.sessionId && m.sessionId !== this.vibeSession) {
+      this.vibeSession = m.sessionId;      // de quoi reprendre au tour suivant
+      saveState();
+    }
+    if (!m.turnId) return null;            // rejeu du --resume
+    if (m.type === 'message' && m.role === 'user') {
+      this.turnId = m.turnId;              // c'est notre consigne : le tour commence ici
+      return null;
+    }
+    if (this.turnId && m.turnId !== this.turnId) return null;
+    if (m.type === 'reasoning' && m.text) {
+      this.activity = 'reflexion...';
+      this.emit('thinking', { text: String(m.text).trim() });
+      return null;
+    }
+    if (m.type === 'effect') {
+      const d = m.detail || {};
+      const name = d.toolName || m.title || 'outil';
+      const disp = d.display || {};
+      const summary = String(disp.settledMessage || disp.message || disp.summary || '').slice(0, 160);
+      if (!this.toolAt) this.toolAt = Date.now();
+      this.activity = summary ? `${name}: ${summary}` : name;
+      this.emit('tool', { name, summary, toolId: `${this.id}-t${this.seq + 1}` });
+      pushAgents();
+      return null;
+    }
+    if (m.type === 'message' && m.role === 'assistant') {
+      const txt = (m.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+      if (txt) { this.activity = 'redaction'; this.emit('text', { text: txt }); return txt; }
+    }
+    return null;
+  }
+
+  /** Meme fin de tour qu'ailleurs : le telephone ne voit pas la difference. */
+  finishTurn(ok, text, durationMs) {
+    if (ok) { this.turns += 1; this.lastSent = null; }
+    else { this.lastError = text; }
+    const finalText = ok ? (text || '') : text;
+    this.emit('result', {
+      ok, subtype: ok ? 'success' : 'error',
+      durationMs: durationMs || 0, costUsd: 0,
+      text: ok ? finalText : `echec : ${text}`,
+    });
+    this.lastMs = durationMs || (this.turnStartedAt ? Date.now() - this.turnStartedAt : this.lastMs);
+    this.turnStartedAt = null;
+    this.toolAt = null;
+    this.activity = '';
+    this.awaiting = false;
+    this.awaitingSince = null;
+    this.setStatus(this.proc ? 'idle' : 'stopped');
+    if (!this.queue.length) {
+      notify(ok ? `${this.name} a fini` : `${this.name} a echoue`,
+        (ok ? finalText : text) || (ok ? 'tour termine' : 'tour interrompu'), ok ? 'done' : 'error');
+    }
+    this.pump();
+    reloadCheck();
+  }
+}
+
+function makeAgent(cfg) {
+  if (cfg && cfg.engine === 'ollama') return new OllamaAgent(cfg);
+  if (cfg && cfg.engine === 'vibe') return new VibeAgent(cfg);
+  return new Agent(cfg);
+}
+
+function toolSummary(name, input) {
+  if (!input || typeof input !== 'object') return '';
+  const s = (v) => String(v).replace(/\s+/g, ' ').slice(0, 160);
+  if (name === 'Bash') return s(input.command || '');
+  if (name === 'Task') return s(input.description || '');
+  if (name === 'Grep') return s(input.pattern || '');
+  // `search` a les deux : sans cette ligne, `input.path` gagnait plus bas et le
+  // suivi n'affichait que le dossier — on ne voyait pas CE qui etait cherche, donc
+  // pas pourquoi la recherche ne rendait rien.
+  if (name === 'search') return s([input.pattern, input.path].filter(Boolean).join(' dans '));
+  if (name === 'Glob') return s(input.pattern || '');
+  if (name === 'WebFetch' || name === 'WebSearch') return s(input.url || input.query || '');
+  if (input.file_path) return s(input.file_path);
+  if (input.path) return s(input.path);
+  const keys = Object.keys(input);
+  return keys.length ? s(`${keys[0]}=${JSON.stringify(input[keys[0]])}`) : '';
+}
+
+function previewToolResult(content) {
+  let text = '';
+  if (typeof content === 'string') text = content;
+  else if (Array.isArray(content)) text = content.map((c) => (c && c.type === 'text' ? c.text : '')).join('\n');
+  text = String(text).replace(/\s+/g, ' ').trim();
+  return text.slice(0, 300);
+}
+
+// ------------------------------------------------------------ etat serveur --
+
+const CLAUDE_BIN = (() => {
+  const r = spawnSync('/bin/sh', ['-lc', 'command -v claude'], { encoding: 'utf8' });
+  const p = (r.stdout || '').trim();
+  return p || 'claude';
+})();
+
+/** @type {Map<string, Agent>} */
+const agents = new Map();
+const seenCharts = new Set();   // graphes deja pousses au telephone
+
+/**
+ * Les graphes des agents NON claude. Le hook `PostToolUse` est un hook claude : un
+ * agent vibe ou ollama a beau poser son image et sa marque `.by` dans `charts/`, rien
+ * ne la remonte — elle reste sur le disque et Antoine ne voit rien. Le serveur relit
+ * donc le dossier lui-meme : toute marque nommant un agent connu devient une image
+ * dans SA conversation, puis la marque tombe (un envoi, une fois). Un agent claude
+ * n'est pas concerne : son hook a deja efface la marque.
+ */
+const CHART_IMG = /\.(png|jpe?g|webp|gif)$/i;
+function chartSweep() {
+  let names = [];
+  try { names = fs.readdirSync(CHARTS_DIR); } catch { return; }
+  for (const n of names) {
+    if (!n.endsWith('.by')) continue;
+    const mark = path.join(CHARTS_DIR, n);
+    const img = mark.slice(0, -3);
+    if (!CHART_IMG.test(img)) continue;
+    let who = '';
+    try { who = fs.readFileSync(mark, 'utf8').trim(); } catch { continue; }
+    const agent = agents.get(who);
+    if (!agent) continue;                       // marque d'un agent disparu : on la laisse
+    if (agent.engine === 'claude') continue;    // son hook s'en charge
+    try { if (!fs.existsSync(img)) { fs.unlinkSync(mark); continue; } } catch { continue; }
+    if (!seenCharts.has(img)) {
+      seenCharts.add(img);
+      agent.emit('image', { file: img, name: path.basename(img) });
+    }
+    try { fs.unlinkSync(mark); } catch {}
+  }
+}
+setInterval(chartSweep, 2000).unref();
+// Le terminal de l'interface : une seule commande a la fois, un dossier courant qui
+// survit d'une commande a l'autre (sans quoi `cd` ne voudrait rien dire), et le
+// deroule des commandes passees — fermer la fenetre ne doit rien effacer, et une page
+// rechargee doit retrouver ce qui s'est dit.
+const shell = { proc: null, cwd: DEFAULT_CWD, log: [] };
+const SHELL_LOG_MAX = 400;      // messages gardes : de quoi relire, pas de quoi enfler
+
+/**
+ * Un `ls` nu ne dit pas ce qui est un dossier : la page ne peut donc ni les remonter en
+ * tete, ni les distinguer. On ajoute `-F` — le `/` final marque le dossier, et c'est lui
+ * que `termDossier` lit cote page. Seulement pour un `ls` SIMPLE : des qu'il y a un tube,
+ * une redirection ou un enchainement, la sortie est relue par autre chose et un suffixe
+ * ajoute dans son dos casserait ce qui suit. `-l` et `-F` sont laisses tranquilles, ils
+ * disent deja ce qu'ils veulent. La commande annoncee au telephone reste celle qui a ete
+ * TAPEE : on ne reecrit pas ce qu'Antoine lit.
+ */
+function shellLs(cmd) {
+  const c = String(cmd || '').trim();
+  if (/[|;&><`$(){}\n]/.test(c)) return cmd;
+  const mots = c.split(/\s+/);
+  if (mots[0] !== 'ls') return cmd;
+  if (mots.slice(1).some((m) => /^-[^-]*[lFd]/.test(m) || m === '--classify')) return cmd;
+  return 'ls -F ' + mots.slice(1).join(' ');
+}
+
+// Les options d'une commande, lues dans son aide. Garde en memoire : `--help` coute
+// quelques dizaines de millisecondes qu'on ne paie qu'une fois par commande.
+const shellOptCache = new Map();
+
+/**
+ * Extrait `-l`, `--long` et leur resume des premieres lignes de `<cmd> --help`.
+ * Deux precautions : le nom de commande est verifie (rien qui ressemble a du shell —
+ * on ne veut pas executer `rm -rf /` en croyant demander une aide), l'entree standard
+ * est fermee et un delai borne l'attente (`cat --help` sans cela attendrait indefiniment).
+ */
+function shellOptions(cmd, dir) {
+  const nom = String(cmd || '').trim();
+  if (!/^[A-Za-z0-9_.+-]{1,40}$/.test(nom)) return [];
+  if (shellOptCache.has(nom)) return shellOptCache.get(nom);
+
+  // Deux sources, et il en faut deux : les outils GNU listent leurs options une par
+  // ligne dans `--help`, les outils BSD de macOS n'ont qu'une ligne d'usage compacte
+  // (`ls [-@ABCFGH…]`) et ne decrivent leurs options que dans la page de manuel.
+  // `col -b` retire le surlignage par retour arriere, sinon `-l` s'y lit `--ll`.
+  const lire = (src) => {
+    try {
+      return execFileSync('/bin/bash', ['-lc', src], {
+        cwd: dir, encoding: 'utf8', timeout: 2500, stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, MANPAGER: 'cat', PAGER: 'cat', COLUMNS: '110' },
+      });
+    } catch (e) { return (e && e.stdout) || ''; }
+  };
+  const textes = [
+    lire(`man ${nom} 2>/dev/null | col -b | head -400`),
+    lire(`${nom} --help 2>&1 | head -200`),
+  ].filter(Boolean);
+
+  const vus = new Map();
+  const pose = (v, desc) => {
+    if (!/^--?[A-Za-z0-9][-A-Za-z0-9_]*$/.test(v)) return;
+    const dejala = vus.get(v);
+    if (dejala && (dejala.desc || !desc)) return;
+    vus.set(v, { v, desc: (desc || '').slice(0, 70) });
+  };
+
+  for (const aide of textes) {
+    for (const brut of aide.split('\n')) {
+      const ligne = brut.replace(/\x1b\[[0-9;]*m/g, '');
+      // 1. la ligne DECRIT une option : "  -n, --line-number   numerote les lignes"
+      const m = /^\s{0,10}(-[A-Za-z0-9?]|--[A-Za-z0-9][-A-Za-z0-9_]*)(?=[,=\s[]|$)(.*)$/.exec(ligne);
+      if (m) {
+        // le resume commence apres deux espaces : avant, ce sont les autres formes de
+        // l'option et son argument (`-n, --line-number[=QUAND]`)
+        const desc = (m[2].split(/\s{2,}/).slice(1).join(' ') || '').trim();
+        for (const o of ligne.match(/(?:^|[\s,(])(--?[A-Za-z0-9][-A-Za-z0-9_]*)/g) || []) {
+          pose(o.trim().replace(/^[,(]/, '').trim(), desc);
+        }
+        continue;
+      }
+      // 2. la ligne d'usage BSD : les lettres empilees dans `[-abcXYZ]` sont autant
+      //    d'options, et `[--color=when]` en est une aussi.
+      for (const pack of ligne.match(/\[-[A-Za-z0-9@%,]{2,}\]/g) || []) {
+        for (const lettre of pack.slice(2, -1)) {
+          if (/[A-Za-z0-9]/.test(lettre)) pose('-' + lettre, '');
+        }
+      }
+      for (const lg of ligne.match(/--[A-Za-z0-9][-A-Za-z0-9_]*/g) || []) pose(lg, '');
+    }
+    if (vus.size >= 200) break;
+  }
+
+  const items = [...vus.values()].sort((a, b) => a.v.localeCompare(b.v)).slice(0, 200);
+  shellOptCache.set(nom, items);
+  return items;
+}
+
+/** Un message du terminal : garde pour qui rouvrira, et pousse a qui regarde. */
+function shellSay(msg) {
+  shell.log.push(msg);
+  if (shell.log.length > SHELL_LOG_MAX) shell.log.splice(0, shell.log.length - SHELL_LOG_MAX);
+  broadcast('shell', msg);
+}
+const sseClients = new Set();
+// Pas de token par defaut : l'URL est nue, l'app s'installe sur l'ecran d'accueil.
+// `--token <valeur>` (ou `--token auto`) reactive une protection si besoin.
+const TOKEN = (() => {
+  const t = flag('token', '');
+  if (!t) return '';
+  return t === true || t === 'auto' ? crypto.randomBytes(8).toString('hex') : String(t);
+})();
+
+function saveState() {
+  const data = {
+    agents: [...agents.values()].map((a) => ({
+      id: a.id, name: a.name, title: a.title || undefined, cwd: a.cwd, model: a.model, engine: a.engine,
+      permissionMode: a.permissionMode, sessionId: a.sessionId, createdAt: a.createdAt,
+      // la session vibe : sans elle, un agent mistral repart de zero apres un redemarrage
+      vibeSession: a.vibeSession || undefined,
+    })),
+  };
+  fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+}
+
+function broadcast(type, payload) {
+  const frame = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(frame); } catch {}
+  }
+}
+
+// ------------------------------------------------------------- memoire Mac --
+
+/**
+ * Ce que le Moniteur d'activite appelle « memoire utilisee » n'est pas
+ * `totalmem - freemem` : sous macOS la memoire libre est toujours quasi nulle (tout
+ * ce qui n'est pas pris sert de cache disque). La bonne lecture vient de `vm_stat` :
+ *   utilisee = applications (pages anonymes non purgeables) + wired + compressee
+ * Le reste — cache de fichiers, pages purgeables, libre — est de la place disponible.
+ * `sysctl vm.swapusage` donne le swap, le seul chiffre qui dise vraiment « ca serre ».
+ */
+function ramStats() {
+  const total = os.totalmem();
+  const out = { total, used: 0, app: 0, wired: 0, comp: 0, cache: 0, swap: 0, swapTotal: 0 };
+
+  // Linux : meme lecture, autre source. `MemAvailable` est le seul chiffre honnete
+  // — `MemFree` ignore le cache, qui est de la place disponible, et ferait croire a
+  // une machine saturee des le premier `git clone`. Les valeurs de /proc sont en kio.
+  if (!MAC) {
+    let mi = '';
+    try { mi = fs.readFileSync('/proc/meminfo', 'utf8'); } catch {}
+    const ko = (k) => {
+      const m = mi.match(new RegExp('^' + k + ':\\s+(\\d+)', 'm'));
+      return m ? Number(m[1]) * 1024 : 0;
+    };
+    const dispo = ko('MemAvailable');
+    out.used = dispo ? Math.max(0, total - dispo) : total - os.freemem();
+    out.app = out.used;                       // pas d'equivalent wired/compressee ici
+    out.cache = ko('Buffers') + ko('Cached') + ko('SReclaimable');
+    out.swapTotal = ko('SwapTotal');
+    out.swap = Math.max(0, out.swapTotal - ko('SwapFree'));
+    out.pct = total ? out.used / total : 0;
+    out.load = os.loadavg()[0];
+    out.cpus = os.cpus().length;
+    return out;
+  }
+
+  let raw = '';
+  try {
+    raw = execFileSync('/bin/sh', ['-c', 'vm_stat; sysctl -n vm.swapusage'],
+      { encoding: 'utf8', timeout: 3000 });
+  } catch { raw = ''; }
+  const page = Number((raw.match(/page size of (\d+) bytes/) || [])[1]) || 4096;
+  const pages = (label) => {
+    const m = raw.match(new RegExp(label + ':\\s+(\\d+)'));
+    return m ? Number(m[1]) * page : 0;
+  };
+  const anon = pages('Anonymous pages');
+  const purge = pages('Pages purgeable');
+  out.app = Math.max(0, anon - purge);
+  out.wired = pages('Pages wired down');
+  out.comp = pages('Pages occupied by compressor');
+  out.used = out.app + out.wired + out.comp;
+  out.cache = pages('File-backed pages') + purge;
+  // "total = 3072.00M  used = 1024.00M  free = 2048.00M"
+  const go = (s) => {
+    const m = raw.match(new RegExp('\\b' + s + ' = ([\\d.]+)([KMG])'));
+    if (!m) return 0;
+    const mult = { K: 1024, M: 1024 ** 2, G: 1024 ** 3 }[m[2]];
+    return Number(m[1]) * mult;
+  };
+  out.swapTotal = go('total');
+  out.swap = go('used');
+  // Faute de vm_stat (autre systeme), on retombe sur la lecture grossiere de Node.
+  if (!out.used) { out.used = total - os.freemem(); out.app = out.used; }
+  out.pct = total ? out.used / total : 0;
+  out.load = os.loadavg()[0];
+  out.cpus = os.cpus().length;
+  return out;
+}
+
+// --- push externe (ntfy.sh) : seul moyen d'etre prevenu app fermee sur iPhone ---
+
+const NTFY_FILE = path.join(STATE_DIR, 'ntfy.json');
+const ntfy = (() => {
+  const off = String(flag('ntfy', '')) === 'off';
+  let cfg = readJson(NTFY_FILE, null);
+  if (!cfg || !cfg.topic) {
+    cfg = { server: 'https://ntfy.sh', topic: 'pd-' + crypto.randomBytes(8).toString('hex'), enabled: true };
+    fs.writeFileSync(NTFY_FILE, JSON.stringify(cfg, null, 2));
+  }
+  const t = flag('ntfy-topic', '');
+  if (t && t !== true) { cfg.topic = String(t); fs.writeFileSync(NTFY_FILE, JSON.stringify(cfg, null, 2)); }
+  if (off) cfg.enabled = false;
+  return cfg;
+})();
+let PUBLIC_URL = '';
+
+/**
+ * N'envoie que le strict necessaire hors du poste : nom de l'agent, nature de
+ * l'alerte, et un extrait court. Jamais le contenu des fichiers.
+ */
+function ntfyPush(title, message, kind) {
+  if (!ntfy.enabled) return;
+  const ask = kind === 'ask';
+  const body = {
+    topic: ntfy.topic,
+    title: String(title || 'phone_director').slice(0, 120),
+    message: String(message || '').slice(0, 180),
+    priority: ask ? 5 : kind === 'error' ? 4 : 3,
+    tags: [ask ? 'warning' : kind === 'error' ? 'x' : 'white_check_mark'],
+  };
+  if (PUBLIC_URL) body.click = PUBLIC_URL;
+  fetch(ntfy.server, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => {});
+}
+
+/**
+ * Alerte : banniere macOS + evenement pousse au telephone (son + vibration +
+ * notification systeme si l'app y a droit) + push ntfy pour l'app fermee.
+ */
+function notify(title, message, kind) {
+  broadcast('notify', { title, message: String(message || '').slice(0, 300), kind: kind || 'info', ts: nowIso() });
+  ntfyPush(title, message, kind);
+  if (!MAC) return;   // pas de banniere sur un serveur : ntfy fait le travail
+  const clean = (s) => JSON.stringify(String(s || '').replace(/[\r\n]+/g, ' ').slice(0, 200));
+  try {
+    spawn('osascript', ['-e',
+      `display notification ${clean(message)} with title ${clean(title)} sound name "Ping"`],
+      { detached: true, stdio: 'ignore' }).unref();
+  } catch {}
+}
+
+let agentsPushTimer = null;
+/**
+ * Les 46 Pokemon capables de mega-evolution (generations VI et VII), en anglais :
+ * ces noms partent dans `--name`, les titres de panneaux tmux et le journal, ou
+ * l'ASCII evite toute mauvaise surprise d'encodage.
+ */
+const MEGA_NAMES = [
+  'Venusaur', 'Charizard', 'Blastoise', 'Beedrill', 'Pidgeot', 'Alakazam', 'Slowbro',
+  'Gengar', 'Kangaskhan', 'Pinsir', 'Gyarados', 'Aerodactyl', 'Mewtwo', 'Ampharos',
+  'Steelix', 'Scizor', 'Heracross', 'Houndoom', 'Tyranitar', 'Sceptile', 'Blaziken',
+  'Swampert', 'Gardevoir', 'Sableye', 'Mawile', 'Aggron', 'Medicham', 'Manectric',
+  'Sharpedo', 'Camerupt', 'Altaria', 'Banette', 'Absol', 'Glalie', 'Salamence',
+  'Metagross', 'Latias', 'Latios', 'Rayquaza', 'Lopunny', 'Garchomp', 'Lucario',
+  'Abomasnow', 'Gallade', 'Audino', 'Diancie',
+];
+
+/**
+ * Nom d'office d'un nouvel agent : un Pokemon mega-evolutif tire au sort parmi ceux
+ * qui ne sont pas deja pris — deux "Gengar" dans le bandeau seraient indistinguables.
+ * Au-dela de 46 agents simultanes, on suffixe.
+ */
+function nextAgentName() {
+  const used = new Set([...agents.values()].map((a) => a.name));
+  const free = MEGA_NAMES.filter((n) => !used.has(n));
+  if (free.length) return free[Math.floor(Math.random() * free.length)];
+  for (let i = 2; ; i++) {
+    const pool = MEGA_NAMES.map((n) => `${n} ${i}`).filter((n) => !used.has(n));
+    if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+  }
+}
+
+function pushAgents() {
+  if (agentsPushTimer) return;
+  agentsPushTimer = setTimeout(() => {
+    agentsPushTimer = null;
+    broadcast('agents', [...agents.values()].map((a) => a.toJSON()));
+    saveState(); // l'etat sur disque suit toujours la liste reelle des agents
+  }, 120);
+}
+
+// ----------------------------------------------------- fenetres viewer Mac --
+
+const SLOTS_DIR = path.join(STATE_DIR, 'slots');
+fs.mkdirSync(SLOTS_DIR, { recursive: true });
+
+/**
+ * Un "slot" = un split Ghostty deja ouvert ou tourne `pd-slot`, en attente d'un
+ * agent. On remplit ces splits libres en priorite ; on n'ouvre une nouvelle
+ * fenetre que quand il n'en reste aucun.
+ */
+function claimFreeSlot(agentId) {
+  let files;
+  try { files = fs.readdirSync(SLOTS_DIR).filter((f) => f.endsWith('.json')).sort(); } catch { return false; }
+  for (const f of files) {
+    const file = path.join(SLOTS_DIR, f);
+    const j = readJson(file, null);
+    if (!j || !j.pid) { try { fs.unlinkSync(file); } catch {} continue; }
+    try { process.kill(j.pid, 0); } catch { try { fs.unlinkSync(file); } catch {} continue; }
+    if (j.agent) continue;                       // slot deja occupe
+    fs.writeFileSync(file, JSON.stringify({ pid: j.pid, agent: agentId }));
+    return true;
+  }
+  return false;
+}
+
+/** Libere le slot occupe par un agent (sa fenetre vient de se fermer). */
+function releaseSlot(agentId) {
+  let files;
+  try { files = fs.readdirSync(SLOTS_DIR).filter((f) => f.endsWith('.json')); } catch { return; }
+  for (const f of files) {
+    const file = path.join(SLOTS_DIR, f);
+    const j = readJson(file, null);
+    if (j && j.agent === agentId) fs.writeFileSync(file, JSON.stringify({ pid: j.pid, agent: null }));
+  }
+}
+
+// --- regroupement par 4 dans une meme fenetre, via tmux (socket dedie) ------
+
+const TMUX_BIN = (() => {
+  const r = spawnSync('/bin/sh', ['-lc', 'command -v tmux'], { encoding: 'utf8' });
+  return (r.stdout || '').trim();
+})();
+const TMUX_CONF = path.join(SKILL_DIR, 'bin', 'tmux.conf');
+const TMUX_ARGS = ['-L', 'pd', '-f', TMUX_CONF];
+
+function tmux(args) {
+  return spawnSync(TMUX_BIN, [...TMUX_ARGS, ...args], { encoding: 'utf8' });
+}
+
+function tmuxList(args) {
+  const r = tmux(args);
+  if (r.status !== 0) return [];
+  return (r.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
+}
+
+/** Sessions existantes, triees par numero : w1, w2, ... = une fenetre Ghostty chacune. */
+function tmuxSessions() {
+  return tmuxList(['list-sessions', '-F', '#{session_name}\t#{session_attached}'])
+    .map((l) => { const [name, att] = l.split('\t'); return { name, attached: att !== '0' }; })
+    .filter((s) => /^w\d+$/.test(s.name))
+    .sort((a, b) => Number(a.name.slice(1)) - Number(b.name.slice(1)));
+}
+
+function tmuxPanes(session) {
+  return tmuxList(['list-panes', '-t', session, '-F', '#{pane_id}']);
+}
+
+/** Retrouve le panneau d'un agent (sa commande contient son id). */
+function tmuxFindAgent(agentId) {
+  for (const l of tmuxList(['list-panes', '-a', '-F', '#{session_name}\t#{pane_id}\t#{pane_start_command}'])) {
+    const [session, pane, cmd] = l.split('\t');
+    if (cmd && cmd.includes(agentId)) return { session, pane };
+  }
+  return null;
+}
+
+/**
+ * Ghostty met quelques secondes a demarrer : entre le `open` et l'attache reelle,
+ * tmux annonce encore la session comme non regardee. Sans cette memoire, ouvrir
+ * plusieurs agents d'affilee empilerait deux fenetres sur la meme session.
+ */
+const attachedRecently = new Map();   // session -> horodatage du dernier `open`
+const ATTACH_GRACE_MS = 20000;
+
+function needsAttach(session, attached) {
+  if (attached) return false;
+  const t = attachedRecently.get(session);
+  return !(t && Date.now() - t < ATTACH_GRACE_MS);
+}
+
+/** Ouvre une fenetre Ghostty attachee a la session si personne ne la regarde. */
+function tmuxAttach(session) {
+  // Sur le VPS il n'y a pas de bureau : la session tmux existe quand meme et se
+  // regarde en SSH (`tmux -L pd attach -t <session>`), on ne cherche pas a ouvrir
+  // une fenetre qui n'a nulle part ou s'afficher.
+  if (!MAC) return;
+  attachedRecently.set(session, Date.now());
+  const cmd = `${JSON.stringify(TMUX_BIN)} -L pd -f ${JSON.stringify(TMUX_CONF)} attach -t ${JSON.stringify(session)}`;
+  spawn('open', ['-na', 'Ghostty', '--args', '-e', '/bin/sh', '-c', cmd],
+    { detached: true, stdio: 'ignore' }).unref();
+}
+
+function viewerCommand(agent) {
+  const viewer = path.join(SKILL_DIR, 'bin', 'viewer.js');
+  return `${JSON.stringify(process.execPath)} ${JSON.stringify(viewer)} ${JSON.stringify(agent.id)}`;
+}
+
+/**
+ * Place un agent a l'ecran. Priorite :
+ *   1. un split declare a la main avec `pd-slot`
+ *   2. une fenetre tmux existante ayant moins de GROUP_SIZE panneaux
+ *   3. une nouvelle fenetre Ghostty (nouvelle session tmux)
+ */
+function openViewerWindow(agent) {
+  if (claimFreeSlot(agent.id)) {
+    log(`${agent.name} → split declare a la main`);
+    return 'slot';
+  }
+
+  if (TMUX_BIN) {
+    // deja affiche quelque part : on se contente de ramener la fenetre
+    const found = tmuxFindAgent(agent.id);
+    if (found) {
+      const s = tmuxSessions().find((x) => x.name === found.session);
+      if (s && needsAttach(s.name, s.attached)) tmuxAttach(found.session);
+      return 'tmux';
+    }
+    const cmd = viewerCommand(agent);
+    for (const s of tmuxSessions()) {
+      if (tmuxPanes(s.name).length >= GROUP_SIZE) continue;
+      const r = tmux(['split-window', '-d', '-t', s.name, '-c', agent.cwd, '-P', '-F', '#{pane_id}', cmd]);
+      if (r.status !== 0) continue;
+      const pane = (r.stdout || '').trim();
+      // 2 panneaux : cote a cote (le nouveau va a droite, pas en bas) ;
+      // au-dela, la grille tiled reprend la main (3 = 2 en haut + 1 en bas, 4 = carre).
+      const layout = tmuxPanes(s.name).length <= 2 ? 'even-horizontal' : 'tiled';
+      tmux(['select-layout', '-t', s.name, layout]);
+      if (pane) tmux(['select-pane', '-t', pane, '-T', agent.name]);
+      if (needsAttach(s.name, s.attached)) tmuxAttach(s.name);
+      log(`${agent.name} → fenetre ${s.name} (${tmuxPanes(s.name).length}/${GROUP_SIZE})`);
+      return 'tmux';
+    }
+    // toutes les fenetres sont pleines : on en ouvre une nouvelle
+    const used = tmuxSessions().map((s) => Number(s.name.slice(1)));
+    const name = 'w' + (used.length ? Math.max(...used) + 1 : 1);
+    const r = tmux(['new-session', '-d', '-s', name, '-c', agent.cwd, cmd]);
+    if (r.status === 0) {
+      tmux(['select-pane', '-t', name + '.1', '-T', agent.name]);
+      tmuxAttach(name);
+      log(`${agent.name} → nouvelle fenetre ${name}`);
+      return 'tmux';
+    }
+    log(`tmux indisponible (${(r.stderr || '').trim()}), repli sur une fenetre simple`);
+  }
+
+  // repli : une fenetre Ghostty par agent — sans bureau, il n'y a pas de repli
+  if (!MAC) return false;
+  try {
+    spawn('open', ['-na', 'Ghostty', '--args', '-e', '/bin/sh', '-c', viewerCommand(agent)],
+      { detached: true, stdio: 'ignore' }).unref();
+    return 'window';
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- requetes --
+
+/**
+ * Le type d'un fichier servi. Tout etait annonce en `image/<extension>` : un tableur
+ * devenait `image/xlsx`, une video `image/mov` — le navigateur ne pouvait qu'echouer.
+ */
+const MIMES = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', svg: 'image/svg+xml', heic: 'image/heic', bmp: 'image/bmp',
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac',
+  pdf: 'application/pdf', zip: 'application/zip',
+  txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8',
+  csv: 'text/csv; charset=utf-8', json: 'application/json',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+function mimeOf(file) {
+  return MIMES[path.extname(file).slice(1).toLowerCase()] || 'application/octet-stream';
+}
+
+function send(res, code, body, headers) {
+  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  res.writeHead(code, {
+    'content-type': typeof body === 'object' && !Buffer.isBuffer(body) ? 'application/json' : 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+    ...headers,
+  });
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error('corps trop volumineux')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error('JSON invalide')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+const EXT_BY_MIME = {
+  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png',
+  'image/gif': 'gif', 'image/webp': 'webp', 'image/heic': 'heic',
+};
+
+/**
+ * Ecrit les pieces jointes dans uploads/ et rend leurs chemins. Le nom d'origine est
+ * conserve (prefixe d'un horodatage pour eviter les collisions) : un agent qui lit
+ * `contrat-2026.pdf` sait de quoi il s'agit, `a3f1.bin` ne lui apprend rien.
+ * Le nom est nettoye — un `/` ou un `..` venu du telephone ecrirait hors du dossier.
+ */
+function saveImages(images) {
+  const out = [];
+  for (const img of images || []) {
+    const m = /^data:([^;]*);base64,(.*)$/s.exec(img.dataUrl || '');
+    if (!m) continue;
+    const raw = String(img.name || '').replace(/[/\\]/g, '_').replace(/^\.+/, '').slice(-90).trim();
+    const ext = EXT_BY_MIME[m[1].toLowerCase()] || (raw.includes('.') ? raw.split('.').pop() : 'bin');
+    const name = raw || `${shortId()}.${ext}`;
+    const file = path.join(UPLOADS_DIR, `${Date.now()}-${shortId()}-${name}`);
+    fs.writeFileSync(file, Buffer.from(m[2], 'base64'));
+    out.push(file);
+  }
+  return out;
+}
+
+/**
+ * Fichiers deja sur le disque, joints par leur chemin plutot que televerses. C'est la
+ * sortie pour les gros fichiers : au-dela de quelques megaoctets, les faire transiter
+ * en base64 depuis le navigateur n'a aucun sens quand ils sont deja la.
+ */
+function keepPaths(paths) {
+  const out = [];
+  for (const p of paths || []) {
+    const full = path.resolve(expandHome(p));
+    try { if (fs.statSync(full).isFile()) out.push(full); } catch {}
+  }
+  return out;
+}
+
+function targetsOf(body) {
+  const ids = body.targets === 'all' || !body.targets
+    ? [...agents.keys()]
+    : (Array.isArray(body.targets) ? body.targets : [body.targets]);
+  return ids.map((id) => agents.get(id)).filter(Boolean);
+}
+
+// ---------- l'onglet navigateur : ce dont l'agent parle, montre a cote ----------
+// Un lien cite dans une reponse ne s'ouvre pas au pouce sans quitter l'app. Le serveur
+// va donc chercher la page ICI, et le telephone en tire soit un cadre (si le site
+// accepte d'etre encadre), soit une fiche — titre, image, resume. Ce qui decide, ce
+// sont les en-tetes : Amazon et consorts refusent l'iframe, et un cadre blanc n'aurait
+// rien dit de pourquoi.
+const LINK_CACHE = new Map();            // url demandee -> { at, meta }
+const LINK_TTL = 30 * 60 * 1000;
+const LINK_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
+  + '(KHTML, like Gecko) Version/17.4 Safari/605.1.15';
+
+/**
+ * Une adresse qui pointe sur le poste ou le reseau local. Elle n'est PAS refusee :
+ * elle est relayee (`/api/local`). Le telephone ne peut pas l'atteindre lui-meme —
+ * son « localhost » est le sien, pas celui du Mac — et une page `http` dans une page
+ * `https` est de toute facon bloquee par le navigateur (contenu mixte). C'est donc le
+ * serveur qui va la chercher et la ressert sous SA propre origine.
+ */
+function linkPrive(host) {
+  const h = String(host || '').toLowerCase();
+  return h === 'localhost' || h === '::1' || h.endsWith('.local') || h.endsWith('.ts.net')
+    || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h);
+}
+
+/**
+ * Le corps de la reponse en texte. On coupe la page a 400 ko : un flux gzip tronque
+ * fait echouer `gunzipSync`, d'ou `Z_SYNC_FLUSH` — on garde ce qui a ete decode.
+ */
+function linkTexte(buf, encodage) {
+  const enc = String(encodage || '').toLowerCase();
+  const zlib = require('zlib');
+  const doux = { finishFlush: zlib.constants.Z_SYNC_FLUSH };
+  try {
+    if (enc.includes('br')) {
+      return zlib.brotliDecompressSync(buf, { finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH }).toString('utf8');
+    }
+    if (enc.includes('gzip')) return zlib.gunzipSync(buf, doux).toString('utf8');
+    if (enc.includes('deflate')) return zlib.inflateSync(buf, doux).toString('utf8');
+  } catch { return ''; }
+  return buf.toString('utf8');
+}
+
+/**
+ * Va chercher la page. `http.request` et pas `fetch` : undici coupe a 300 s sur les
+ * en-tetes (voir les pieges du skill), et ici on veut au contraire un delai COURT —
+ * une page qui ne repond pas en 9 s ne s'affichera pas.
+ */
+function linkGet(target, depth) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(target); } catch { return resolve({ error: 'adresse invalide' }); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return resolve({ error: 'protocole refuse' });
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, {
+      method: 'GET',
+      headers: {
+        'user-agent': LINK_UA,
+        accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
+      },
+      timeout: 9000,
+    }, (res) => {
+      const code = res.statusCode || 0;
+      const loc = res.headers.location;
+      if (code >= 300 && code < 400 && loc && depth < 4) {
+        res.resume();
+        let next;
+        try { next = new URL(loc, u).toString(); } catch { next = ''; }
+        if (next) return resolve(linkGet(next, depth + 1));
+      }
+      const type = String(res.headers['content-type'] || '');
+      // un PDF, une image : il n'y a pas d'entete a lire, le lien seul fera l'affaire
+      if (!/html|xml|text/i.test(type)) {
+        res.resume();
+        return resolve({ url: u.toString(), status: code, headers: res.headers, body: '', type });
+      }
+      // Les octets, pas du texte : la plupart des gros sites repondent en gzip meme
+      // sans qu'on le demande (Amazon le fait), et decoder en utf8 au fil de l'eau
+      // rendait une bouillie ou l'on ne trouvait ni titre ni image.
+      const morceaux = [];
+      let taille = 0;
+      res.on('data', (c) => {
+        taille += c.length;
+        if (taille < 400 * 1024) morceaux.push(c);
+        else res.destroy();          // l'entete d'une page tient dans ses premiers ko
+      });
+      let rendu = false;
+      const fin = () => {
+        if (rendu) return;
+        rendu = true;
+        resolve({
+          url: u.toString(), status: code, headers: res.headers, type,
+          body: linkTexte(Buffer.concat(morceaux), res.headers['content-encoding']),
+        });
+      };
+      res.on('end', fin);
+      res.on('close', fin);
+      res.on('error', fin);
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ error: 'delai depasse' }); });
+    req.on('error', (e) => resolve({ error: String((e && e.message) || e) }));
+    req.end();
+  });
+}
+
+const HTML_ENTS = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", '#x27': "'" };
+function unent(s) {
+  return String(s || '').replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name) => {
+    const k = name.toLowerCase();
+    if (HTML_ENTS[k]) return HTML_ENTS[k];
+    if (k[0] === '#') {
+      const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCharCode(n) : whole;
+    }
+    return whole;
+  });
+}
+
+/** La valeur d'une balise `<meta property=… content=…>`, dans l'ordre ou on la prefere. */
+function metaTag(html, noms) {
+  for (const nom of noms) {
+    const re = new RegExp('<meta[^>]+(?:property|name|itemprop)=["\']' + nom + '["\'][^>]*>', 'i');
+    const tag = (re.exec(html) || [])[0];
+    if (!tag) continue;
+    const m = /content=["']([^"']*)["']/i.exec(tag);
+    if (m && m[1].trim()) return unent(m[1]).trim();
+  }
+  return '';
+}
+
+/**
+ * Le site accepte-t-il d'etre encadre ? `x-frame-options` present = non, sans nuance
+ * (SAMEORIGIN vaut non depuis ici). `frame-ancestors` ne dit oui que s'il porte `*`.
+ */
+function linkFrameable(headers) {
+  if (headers['x-frame-options']) return false;
+  const csp = String(headers['content-security-policy'] || '');
+  const m = /frame-ancestors([^;]*)/i.exec(csp);
+  if (m) return /(^|\s)\*(\s|$)/.test(m[1]);
+  return true;
+}
+
+/**
+ * La photo principale d'une fiche produit. Sur Amazon — qui n'a **pas** d'`og:image` —
+ * c'est la balise `id="landingImage"` : elle porte la grande version dans
+ * `data-old-hires`, et sinon toutes les tailles dans `data-a-dynamic-image`, dont on
+ * prend la plus large. C'est le seul moyen sur de tomber sur le produit : `image_src`
+ * et la premiere `<img>` de la page rendent souvent une vignette d'a cote.
+ */
+function linkImageProduit(html) {
+  let i = html.indexOf('id="landingImage"');
+  if (i < 0) i = html.indexOf('data-a-image-name="landingImage"');
+  if (i < 0) return '';
+  const deb = html.lastIndexOf('<img', i);
+  if (deb < 0) return '';
+  // les attributs d'Amazon echappent leurs `>` (`&gt;` dans `onload`) : le premier `>`
+  // apres la balise est donc bien sa fin
+  const tag = html.slice(deb, html.indexOf('>', i) + 1);
+  const hires = /data-old-hires=["']([^"']+)["']/i.exec(tag);
+  if (hires && hires[1].trim()) return unent(hires[1]);
+  const dyn = /data-a-dynamic-image=["']([^"']+)["']/i.exec(tag);
+  if (dyn) {
+    try {
+      const tailles = JSON.parse(unent(dyn[1]));
+      let mieux = '';
+      let large = 0;
+      for (const [u, wh] of Object.entries(tailles)) {
+        const w = Array.isArray(wh) ? Number(wh[0]) || 0 : 0;
+        if (w > large) { large = w; mieux = u; }
+      }
+      if (mieux) return mieux;
+    } catch {}
+  }
+  const src = /\ssrc=["'](https?:[^"']+)["']/i.exec(tag);
+  return src ? unent(src[1]) : '';
+}
+
+/**
+ * L'image quand la page n'a pas d'`og:image` — c'est le cas des fiches produit Amazon,
+ * ou la photo est justement la seule chose qu'on veuille voir au telephone. On ecarte
+ * les logos, sprites et pixels de suivi : une icone de 1 px en pleine largeur serait
+ * pire que pas d'image du tout.
+ */
+function linkImage(html) {
+  const produit = linkImageProduit(html);
+  if (produit) return produit;
+  const hires = /data-(?:old-hires|a-hires)=["']([^"']+)["']/i.exec(html);
+  if (hires) return unent(hires[1]);
+  const src = /<link[^>]+rel=["']image_src["'][^>]*href=["']([^"']+)["']/i.exec(html);
+  if (src) return unent(src[1]);
+  const re = /<img[^>]+src=["'](https?:\/\/[^"']+\.(?:jpe?g|png|webp)(?:\?[^"']*)?)["'][^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const u = unent(m[1]);
+    if (/sprite|logo|icon|pixel|avatar|1x1|blank|transparent/i.test(u)) continue;
+    return u;
+  }
+  return '';
+}
+
+/**
+ * Le prix affiche sur la page. Amazon le coupe en deux balises voisines (partie entiere
+ * et centimes) ; `a-offscreen` — la version lue par les lecteurs d'ecran — sert de
+ * secours, et les fiches balisees proprement portent une meta.
+ */
+function linkPrix(html) {
+  const w = /a-price-whole["']>([\d\s.,\u00a0]{1,12})</i.exec(html);
+  if (w) {
+    const f = /a-price-fraction["']>(\d{1,2})</i.exec(html);
+    const ent = w[1].replace(/[.,\s\u00a0]+$/, '').trim();
+    if (ent) return ent + (f ? ',' + f[1] : '') + ' \u20ac';
+  }
+  const off = /class=["']a-offscreen["']>([^<]{2,24})</i.exec(html);
+  if (off && /\d/.test(off[1])) return unent(off[1]).trim();
+  const meta = metaTag(html, ['product:price:amount', 'og:price:amount', 'price']);
+  if (meta && /\d/.test(meta)) {
+    const dev = metaTag(html, ['product:price:currency', 'og:price:currency']).toUpperCase();
+    return meta + (dev === 'EUR' ? ' \u20ac' : dev === 'USD' ? ' $' : dev ? ' ' + dev : '');
+  }
+  return '';
+}
+
+/** « livre mercredi 26 aout » : c'est ce qu'on regarde juste apres le prix. */
+function linkLivraison(html) {
+  const m = /data-csa-c-delivery-time=["']([^"']{3,60})["']/i.exec(html);
+  return m ? unent(m[1]).trim() : '';
+}
+
+/**
+ * Une page qui ne repond pas ce qu'on croit. Deux cas a distinguer, parce qu'ils ne se
+ * corrigent pas pareil : **bloquee** (Cloudflare et consorts — la page existe, c'est
+ * nous qu'on ecarte : 403, 202, « Just a moment… ») et **morte** (404). Dans les deux
+ * cas le titre lu ne vaut rien — « Just a moment... », « Page Not Found » — et le
+ * telephone affichera plutot le bout d'adresse, qui dit au moins de quoi parlait le lien.
+ */
+const BOT_TITRES = /^(just a moment|un instant|attention required|checking your browser|verify(ing)? you are human|access denied|are you a robot|error 10\d\d)/i;
+const MORT_TITRES = /^(404|410|page not found|page introuvable|not found|oups|oops)\b|\b40[34] (page )?(not found|introuvable)/i;
+
+function linkEtat(status, titre) {
+  const t = String(titre || '').trim();
+  const bloque = status === 202 || status === 403 || status === 429 || status === 503
+    || BOT_TITRES.test(t);
+  const mort = !bloque && (status === 404 || status === 410 || status >= 500
+    || MORT_TITRES.test(t));
+  return { bloque, mort };
+}
+
+/**
+ * Le chemin du relais pour une adresse locale. On garde le schema en premier segment :
+ * un serveur de dev repond en `http`, mais pas tous (certificat auto-signe compris).
+ * Le CHEMIN est recopie tel quel — c'est ce qui fait que les liens relatifs de la page
+ * ("assets/app.js") retombent tout seuls au bon endroit dans le relais.
+ */
+function localPath(u) {
+  return '/api/local/' + u.protocol.replace(':', '') + '/' + u.host + u.pathname + u.search;
+}
+
+/**
+ * Le token, s'il y en a un. Les adresses reecrites dans la page relayee sont demandees
+ * par le navigateur lui-meme (feuille de style, image, script) : sans le token elles se
+ * feraient toutes refuser en 401, et la page arriverait nue.
+ */
+function localTok(chemin) {
+  return TOKEN ? chemin + (chemin.includes('?') ? '&' : '?') + 'token=' + TOKEN : chemin;
+}
+
+/**
+ * Une page relayee est reservee dans NOTRE page : les adresses absolues du meme site
+ * et surtout les adresses **a la racine** (`/style.css`) doivent repasser par le relais,
+ * sinon le telephone irait les chercher chez lui. Les adresses relatives, elles, n'ont
+ * besoin de rien : le chemin du relais recopie celui de la page.
+ */
+function localReecrit(html, u) {
+  const base = '/api/local/' + u.protocol.replace(':', '') + '/' + u.host;
+  const origine = new RegExp(u.protocol + '//' + u.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  // L'ordre compte : les adresses A LA RACINE d'abord, l'origine absolue ENSUITE.
+  // L'inverse prefixait deux fois — `http://localhost:8123/x` devenait
+  // `/api/local/http/localhost:8123/x`, que la regle suivante reprefixait aussitot.
+  return String(html)
+    // href="/x"  src='/x'  action="/x" — le `//` d'une adresse sans schema est exclu
+    .replace(/\b(href|src|action|poster|data-src)=(["'])\/(?!\/)/gi, (m, a, q) => a + '=' + q + base + '/')
+    .replace(origine, base)
+    // srcset="/a 1x, /b 2x" : plusieurs adresses dans un seul attribut
+    .replace(/\bsrcset=(["'])([^"']*)\1/gi, (m, q, v) => 'srcset=' + q
+      + v.split(',').map((x) => x.replace(/^(\s*)\/(?!\/)/, '$1' + base + '/')).join(',') + q)
+    // le token EN DERNIER : pose plus tot, il manquerait a tout ce que les regles
+    // suivantes reecrivent (c'etait le cas de `srcset`, dont les images arrivaient nues)
+    .replace(new RegExp(base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^"\'\\s>]*', 'g'), (x) => localTok(x));
+}
+
+/** Ce que le telephone affichera du lien : titre, image, resume, et encadrable ou non. */
+function linkFiche(r, demande) {
+  const html = r.body || '';
+  // 600 caracteres, pas 300 : un titre de fiche Amazon les depasse, et une borne trop
+  // courte ne rendait AUCUN titre (la balise n'etait plus reconnue du tout).
+  const titre = metaTag(html, ['og:title', 'twitter:title'])
+    || unent(((/<title[^>]*>([\s\S]{0,600}?)<\/title>/i.exec(html) || [])[1] || '')).trim();
+  let image = metaTag(html, ['og:image:secure_url', 'og:image', 'twitter:image', 'image'])
+    || linkImage(html);
+  if (image) { try { image = new URL(image, r.url).toString(); } catch { image = ''; } }
+  let host = '';
+  try { host = new URL(r.url).host.replace(/^www\./, ''); } catch {}
+  const etat = linkEtat(r.status || 0, titre);
+  const fiche = {
+    asked: demande,
+    url: r.url,
+    host,
+    status: r.status || 0,
+    blocked: etat.bloque,
+    dead: etat.mort,
+    // un titre de page d'erreur ou de mur anti-robot ne dit rien du lien : on le laisse
+    // vide, le telephone montrera le bout d'adresse a la place
+    title: (etat.bloque || etat.mort ? '' : titre || host).slice(0, 200),
+    desc: metaTag(html, ['og:description', 'description', 'twitter:description']).slice(0, 400),
+    image,
+    site: metaTag(html, ['og:site_name']),
+    price: linkPrix(html),
+    delivery: linkLivraison(html),
+    frameable: linkFrameable(r.headers || {}),
+  };
+  // Une page locale est toujours encadrable : c'est NOUS qui la resservons, sous notre
+  // propre origine et en https — ni refus d'iframe, ni contenu mixte a craindre.
+  try {
+    const u = new URL(r.url);
+    if (linkPrive(u.hostname)) { fiche.local = true; fiche.proxy = localPath(u); fiche.frameable = true; }
+  } catch {}
+  return fiche;
+}
+
+async function handle(req, res, url) {
+  const p = url.pathname;
+
+  // --- statique ---
+  if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'index.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
+  // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
+  // `application/json`, iOS le lit sans en tirer les icones et pose a la place la
+  // premiere lettre du nom sur `background_color` — le fameux « H sur fond noir ».
+  // Meme raison pour `purpose: maskable`, que Safari ne sait pas rendre : une seule
+  // entree par taille, la taille annoncee etant la VRAIE taille du fichier.
+  if (req.method === 'GET' && p === '/manifest.webmanifest') {
+    const manifest = JSON.stringify({
+      name: 'Headmaster', short_name: 'Headmaster', display: 'standalone',
+      background_color: '#0b0d10', theme_color: '#0b0d10',
+      start_url: '/', scope: '/', orientation: 'portrait',
+      icons: [
+        { src: '/icon-180.png', sizes: '180x180', type: 'image/png' },
+        { src: '/icon.png', sizes: '512x512', type: 'image/png' },
+      ],
+    });
+    return send(res, 200, manifest, { 'content-type': 'application/manifest+json; charset=utf-8' });
+  }
+  // icon.png : l'icone de l'ecran d'accueil (fond compris) ; logo.png : le meme renard
+  // sur fond transparent, pour l'ecran de demarrage.
+  if (req.method === 'GET' && (p === '/icon.png' || p === '/logo.png' || p === '/icon-180.png')) {
+    const img = path.join(SKILL_DIR, 'public', p.slice(1));
+    if (fs.existsSync(img)) return send(res, 200, fs.readFileSync(img), { 'content-type': 'image/png' });
+    return send(res, 404, { error: 'pas d icone' });
+  }
+
+  // --- auth (seulement si un token a ete demande au demarrage) ---
+  if (TOKEN) {
+    const token = url.searchParams.get('token') || (req.headers.authorization || '').replace(/^Bearer /, '');
+    if (token !== TOKEN) return send(res, 401, { error: 'token invalide' });
+  }
+
+  if (req.method === 'GET' && p === '/api/state') {
+    return send(res, 200, {
+      agents: [...agents.values()].map((a) => a.toJSON()),
+      permissions: pendingList(),
+      defaults: { cwd: DEFAULT_CWD },
+      projects: loadProjects(),
+      claudeBin: CLAUDE_BIN,
+      ollama: { model: OLLAMA_MODEL, light: OLLAMA_LIGHT_MODEL, think: OLLAMA_THINK_MODEL, host: OLLAMA_HOST },
+      vibe: { model: VIBE_MODEL, bin: VIBE_BIN, available: fs.existsSync(VIBE_BIN) },
+      ntfy: { enabled: ntfy.enabled, topic: ntfy.topic },
+    });
+  }
+
+  if (req.method === 'GET' && p === '/api/skills') return send(res, 200, { skills: listSkills() });
+
+  if (req.method === 'GET' && p === '/api/projects') return send(res, 200, { projects: loadProjects() });
+
+  // Aide au choix d'un dossier : on ne peut pas ouvrir un Finder depuis un telephone,
+  // alors on liste les sous-dossiers pour qu'ils soient tapables.
+  if (req.method === 'GET' && p === '/api/folders') {
+    let dir = expandHome(url.searchParams.get('dir') || os.homedir());
+    let st = null;
+    try { st = fs.statSync(dir); } catch {}
+    if (!st || !st.isDirectory()) return send(res, 200, { dir, exists: false, folders: [] });
+    let folders = [];
+    try {
+      folders = fs.readdirSync(dir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+        .map((d) => d.name).sort().slice(0, 200);
+    } catch {}
+    return send(res, 200, { dir, exists: true, parent: path.dirname(dir), folders });
+  }
+
+  // L'arbre de fichiers de la V2. Un seul niveau par appel : le telephone deplie a la
+  // demande, et un `readdirSync` recursif sur un depot de 3 000 fichiers bloquerait la
+  // boucle d'evenements pendant que des agents ecrivent dedans.
+  const TREE_SKIP = new Set(['.git', 'node_modules', '.venv', '__pycache__', '.next', 'dist', '.DS_Store']);
+  if (req.method === 'GET' && p === '/api/tree') {
+    const dir = expandHome(url.searchParams.get('dir') || '');
+    let st = null;
+    try { st = fs.statSync(dir); } catch {}
+    if (!st || !st.isDirectory()) return send(res, 200, { dir, exists: false, entries: [] });
+    // `?stat=1` : on paie en plus la date de chaque entree et le nombre de fichiers des
+    // dossiers. C'est ce qui permet au telephone de deplier tout seul les dossiers ou
+    // le travail a lieu — demande une seule fois, a l'ouverture d'un projet.
+    const withStat = url.searchParams.get('stat') === '1';
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+        .filter((d) => !d.name.startsWith('.') && !TREE_SKIP.has(d.name))
+        .map((d) => {
+          const e = { name: d.name, dir: d.isDirectory() };
+          if (!withStat) return e;
+          const full = path.join(dir, d.name);
+          try { e.mtime = fs.statSync(full).mtimeMs; } catch {}
+          if (e.dir) {
+            try {
+              const kids = fs.readdirSync(full, { withFileTypes: true })
+                .filter((k) => !k.name.startsWith('.') && !TREE_SKIP.has(k.name));
+              e.count = kids.length;
+              // la date la plus recente DANS le dossier : un dossier dont on vient de
+              // modifier un fichier compte comme recent, meme si lui n'a pas bouge
+              for (const k of kids.slice(0, 60)) {
+                try {
+                  const m = fs.statSync(path.join(full, k.name)).mtimeMs;
+                  if (m > (e.mtime || 0)) e.mtime = m;
+                } catch {}
+              }
+            } catch { e.count = 0; }
+          }
+          return e;
+        })
+        // dossiers d'abord : un arbre melange se lit deux fois moins vite
+        .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1))
+        .slice(0, 400);
+    } catch {}
+    return send(res, 200, { dir, exists: true, entries });
+  }
+
+  // Le contenu d'un fichier, pour l'editeur. Borne a 400 ko : au-dela ce n'est plus du
+  // code, et le telephone n'en afficherait rien d'utile.
+  if (req.method === 'GET' && p === '/api/file') {
+    const f = expandHome(url.searchParams.get('path') || '');
+    let st = null;
+    try { st = fs.statSync(f); } catch {}
+    if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable', path: f });
+    if (st.size > 400 * 1024) return send(res, 200, { path: f, size: st.size, big: true, text: '' });
+    let buf;
+    try { buf = fs.readFileSync(f); } catch (e) { return send(res, 500, { error: String(e) }); }
+    // un octet nul suffit a dire que ce n'est pas du texte ; inutile d'envoyer une image
+    if (buf.includes(0)) return send(res, 200, { path: f, size: st.size, binary: true, text: '' });
+    // `mtime` sert de garde a l'ecriture : un agent peut modifier le meme fichier
+    // pendant qu'on le lit, et la derniere sauvegarde ne doit pas ecraser la sienne.
+    return send(res, 200, { path: f, size: st.size, mtime: st.mtimeMs, text: buf.toString('utf8') });
+  }
+
+  /**
+   * Recuperer un fichier tel quel, quel qu'il soit. L'editeur ne sait afficher que du
+   * texte sous 400 ko : tout le reste — un PDF, un tableur, une archive, un gros log —
+   * etait invisible depuis la tablette. Ici on ne lit rien, on **transmet** : d'ou le
+   * flux plutot qu'un `readFileSync`, sinon un fichier de 300 Mo passerait par la
+   * memoire du serveur avant d'atteindre le telephone.
+   *
+   * `Content-Disposition: attachment` est ce qui change tout sur iOS : Safari propose
+   * « Enregistrer dans Fichiers » au lieu d'essayer d'afficher, et un nom de fichier
+   * correct arrive de l'autre cote.
+   *
+   * Portee : comme `/api/file`, la route sert n'importe quel chemin lisible. Ce n'est
+   * pas une ouverture nouvelle — le terminal de l'app fait deja `cat` — et la barriere
+   * reste la meme : l'app n'est joignable que sur le tailnet.
+   */
+  if (req.method === 'GET' && p === '/api/download') {
+    const f = expandHome(url.searchParams.get('path') || '');
+    let st = null;
+    try { st = fs.statSync(f); } catch {}
+    if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable', path: f });
+    const nom = path.basename(f);
+    // RFC 5987 : le nom passe deux fois, en ASCII degrade puis en UTF-8 encode, sinon
+    // un accent ou un espace tronque le nom cote telephone.
+    const ascii = nom.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    res.writeHead(200, {
+      'content-type': mimeOf(f),
+      'content-length': st.size,
+      'content-disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nom)}`,
+      'cache-control': 'no-store',
+    });
+    const flux = fs.createReadStream(f);
+    flux.on('error', () => res.end());
+    req.on('close', () => flux.destroy());
+    return flux.pipe(res);
+  }
+
+  // La fiche d'un lien : titre, image, resume, et surtout si le site accepte le cadre.
+  // C'est ce qui nourrit la colonne navigateur — voir `openWeb` dans l'interface.
+  if (req.method === 'GET' && p === '/api/link') {
+    const target = url.searchParams.get('url') || '';
+    const hit = LINK_CACHE.get(target);
+    if (hit && Date.now() - hit.at < LINK_TTL) return send(res, 200, hit.meta);
+    const r = await linkGet(target, 0);
+    if (r.error) return send(res, 200, { asked: target, url: target, error: r.error, frameable: false });
+    const meta = linkFiche(r, target);
+    LINK_CACHE.set(target, { at: Date.now(), meta });
+    if (LINK_CACHE.size > 300) LINK_CACHE.delete(LINK_CACHE.keys().next().value);
+    return send(res, 200, meta);
+  }
+
+  // Le relais des pages locales. Le telephone ne peut pas atteindre le `localhost` du
+  // Mac — chez lui, ce nom designe le telephone — et une page `http` encadree dans une
+  // page `https` est bloquee par le navigateur. On va donc la chercher ici et on la
+  // ressert sous notre origine, en retirant au passage les en-tetes qui refusent le
+  // cadre. Reserve aux adresses locales : ce n'est pas un relais vers Internet.
+  if (req.method === 'GET' && p.startsWith('/api/local/')) {
+    const reste = p.slice('/api/local/'.length);
+    const coupe = reste.indexOf('/');
+    const scheme = coupe === -1 ? reste : reste.slice(0, coupe);
+    const suite = coupe === -1 ? '' : reste.slice(coupe + 1);
+    const hote = suite.split('/')[0] || '';
+    const chemin = suite.slice(hote.length) || '/';
+    if (scheme !== 'http' && scheme !== 'https') return send(res, 400, { error: 'schema refuse' });
+    let cible;
+    try { cible = new URL(scheme + '://' + hote + chemin + (url.search || '')); }
+    catch { return send(res, 400, { error: 'adresse invalide' }); }
+    if (!linkPrive(cible.hostname)) return send(res, 403, { error: 'le relais ne sert que le local' });
+    const mod = scheme === 'https' ? https : http;
+    const amont = mod.request(cible, {
+      method: 'GET',
+      rejectUnauthorized: false,          // un serveur de dev signe lui-meme son certificat
+      headers: { 'user-agent': req.headers['user-agent'] || LINK_UA, accept: req.headers.accept || '*/*' },
+      timeout: 15000,
+    }, (r) => {
+      const type = String(r.headers['content-type'] || '');
+      const tetes = { 'content-type': type || 'application/octet-stream', 'cache-control': 'no-store' };
+      // Une redirection doit rester DANS le relais, sinon le telephone repart chez lui.
+      const loc = r.headers.location;
+      if (r.statusCode >= 300 && r.statusCode < 400 && loc) {
+        r.resume();
+        let vers;
+        try { vers = new URL(loc, cible); } catch { vers = null; }
+        if (vers && linkPrive(vers.hostname)) {
+          res.writeHead(r.statusCode, { location: localPath(vers) });
+          return res.end();
+        }
+      }
+      if (!/text\/html/i.test(type)) {                    // image, script, feuille de style
+        res.writeHead(r.statusCode || 200, tetes);
+        return r.pipe(res);
+      }
+      const bouts = [];
+      let taille = 0;
+      r.on('data', (c) => { taille += c.length; if (taille <= 4e6) bouts.push(c); });
+      r.on('end', () => {
+        const html = linkTexte(Buffer.concat(bouts), r.headers['content-encoding']);
+        const sortie = localReecrit(html, cible);
+        res.writeHead(r.statusCode || 200, { ...tetes, 'content-type': 'text/html; charset=utf-8' });
+        res.end(sortie);
+      });
+      r.on('error', () => { try { res.end(); } catch {} });
+    });
+    amont.on('timeout', () => amont.destroy());
+    amont.on('error', (e) => send(res, 502, { error: String(e.code || e.message) }));
+    amont.end();
+    return;
+  }
+
+  if (req.method === 'GET' && p === '/api/stream') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+    });
+    res.write('retry: 2000\n\n');
+    const list = [...agents.values()];
+    res.write(`event: agents\ndata: ${JSON.stringify(list.map((a) => a.toJSON()))}\n\n`);
+    // Snapshot : tous les agents melanges et remis dans l'ordre chronologique.
+    // Le telephone reconstruit exactement la meme vue a chaque reouverture.
+    // La profondeur est PAR AGENT, pas sur le tas melange : couper les 400 dernieres
+    // lignes tous agents confondus donnait a chacun 400/n lignes — a six agents, on
+    // remontait a peine un tour en arriere dans chaque conversation.
+    const asked = Math.min(Number(url.searchParams.get('history') || 500), 2000);
+    // garde-fou : un instantane part en un seul morceau, il ne doit pas peser une page
+    const per = Math.min(asked, Math.max(150, Math.floor(4000 / Math.max(1, list.length))));
+    const history = list
+      .flatMap((a) => a.events.slice(-per))
+      .sort((x, y) => (x.ts < y.ts ? -1 : x.ts > y.ts ? 1 : x.seq - y.seq));
+    res.write(`event: snapshot\ndata: ${JSON.stringify(history)}\n\n`);
+    res.write(`event: permissions\ndata: ${JSON.stringify(pendingList())}\n\n`);
+    sseClients.add(res);
+    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
+    req.on('close', () => { clearInterval(ping); sseClients.delete(res); });
+    return;
+  }
+
+  if (req.method === 'GET' && (p.startsWith('/uploads/') || p.startsWith('/charts/'))) {
+    const dir = p.startsWith('/charts/') ? CHARTS_DIR : UPLOADS_DIR;
+    // Les noms viennent du telephone : « Screenshot 2026-08-14 at 20.36.29.png » a des
+    // espaces, donc l'URL est encodee. Sans ce decodage, le fichier n'etait jamais
+    // trouve et le flux affichait une image cassee.
+    let nom;
+    try { nom = decodeURIComponent(path.basename(p)); } catch { nom = path.basename(p); }
+    const file = path.join(dir, nom);
+    if (!fs.existsSync(file)) return send(res, 404, { error: 'introuvable' });
+    return send(res, 200, fs.readFileSync(file), { 'content-type': mimeOf(file) });
+  }
+
+  // La memoire du Mac, telle que la lit le Moniteur d'activite (touche `y`).
+  if (req.method === 'GET' && p === '/api/ram') {
+    return send(res, 200, ramStats());
+  }
+
+  // Le deroule du terminal : ce qu'il faut pour rouvrir la fenetre — ou recharger la
+  // page — et retrouver les commandes passees, plus l'etat de celle qui tourne encore.
+  if (req.method === 'GET' && p === '/api/shell') {
+    return send(res, 200, { running: !!shell.proc, cwd: shell.cwd, log: shell.log });
+  }
+
+  if (req.method === 'GET' && p.startsWith('/api/agents/') && p.endsWith('/log')) {
+    const id = p.split('/')[3];
+    const a = agents.get(id);
+    if (!a) return send(res, 404, { error: 'agent inconnu' });
+    const n = Number(url.searchParams.get('n') || 200);
+    return send(res, 200, { events: a.events.slice(-n) });
+  }
+
+  if (req.method === 'POST') {
+    const body = await readBody(req);
+
+    // --- le hook demande l'accord : on garde la reponse ouverte jusqu'a la decision ---
+    if (p === '/api/permission') {
+      const agent = agents.get(body.agentId)
+        || [...agents.values()].find((a) => a.sessionId === body.sessionId);
+      const id = shortId();
+      const entry = {
+        id,
+        agent: agent ? agent.id : '',
+        agentName: agent ? agent.name : (body.agentName || 'agent inconnu'),
+        tool: body.tool || 'Bash',
+        command: String(body.command || '').slice(0, 2000),
+        label: body.label || 'commande sensible',
+        cwd: body.cwd || '',
+        // le contexte git calcule par le hook. Il ne sert QU'a l'interface : `notify`
+        // ne le lit pas, la notification garde le nom de l'agent et le label.
+        fiche: body.fiche || null,
+        createdAt: nowIso(),
+        res,
+      };
+      entry.timer = setTimeout(() => decide(id, false, 'pas de reponse en 9 minutes'), HOOK_TIMEOUT_S * 1000);
+      pending.set(id, entry);
+      req.on('close', () => {
+        if (!pending.has(id)) return;
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        if (agent) { agent.awaiting = [...pending.values()].some((q) => q.agent === agent.id); pushAgents(); }
+        broadcast('permissions', pendingList());
+      });
+      if (agent) {
+        agent.awaiting = true;
+        agent.awaitingSince = Date.now();
+        agent.activity = `attend ton accord : ${entry.label}`;
+        agent.emit('permission', { label: entry.label, command: entry.command, pendingId: id });
+        pushAgents();
+      }
+      broadcast('permissions', pendingList());
+      notify(`${entry.agentName} demande : ${entry.label}`, entry.command.slice(0, 120));
+      return; // reponse envoyee par decide()
+    }
+
+    // --- la cloche du telephone coupe/retablit aussi le push ntfy ---
+    if (p === '/api/ntfy') {
+      ntfy.enabled = !!body.enabled;
+      try { fs.writeFileSync(NTFY_FILE, JSON.stringify({ ...ntfy }, null, 2)); } catch {}
+      log(`push ntfy ${ntfy.enabled ? 'active' : 'coupe'} depuis le telephone`);
+      return send(res, 200, { enabled: ntfy.enabled, topic: ntfy.topic });
+    }
+
+    // --- le hook signale des graphes fraichement produits ---
+    if (p === '/api/chart') {
+      const agent = agents.get(body.agentId)
+        || [...agents.values()].find((a) => a.sessionId === body.sessionId);
+      const fresh = [];
+      for (const f of body.files || []) {
+        if (!String(f).startsWith(CHARTS_DIR) || seenCharts.has(f)) continue;
+        if (!fs.existsSync(f)) continue;
+        seenCharts.add(f);
+        fresh.push(f);
+      }
+      if (agent) for (const f of fresh) agent.emit('image', { file: f, name: path.basename(f) });
+      return send(res, 200, { added: fresh.length });
+    }
+
+    // --- le petit terminal de l'interface (touche `t`) ---
+    // Une seule commande a la fois : c'est un depannage a une main, pas un multiplexeur.
+    // La sortie part en direct par le flux SSE (`shell`), sans quoi une commande longue
+    // n'afficherait rien avant sa derniere ligne. `cd` fonctionne parce qu'on repart du
+    // dossier courant et qu'on renvoie le `pwd` d'arrivee.
+    if (p === '/api/shell') {
+      if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
+      const cmd = String(body.cmd || '').trim();
+      if (!cmd) return send(res, 400, { error: 'commande vide' });
+      shell.cwd = fs.existsSync(shell.cwd) ? shell.cwd : DEFAULT_CWD;
+      const wrapped = `cd ${JSON.stringify(shell.cwd)} 2>/dev/null\n${shellLs(cmd)}\n`
+        + '__pd=$?\nprintf "\\n\\001%s\\002%s\\003" "$(pwd)" "$__pd"\n';
+      // `detached` : la commande a son propre groupe de process, donc l'arret (echap)
+      // emporte aussi ce qu'elle a lance — un `npm run dev` ne survit pas a son bash.
+      const proc = spawn('/bin/bash', ['-lc', wrapped], { cwd: shell.cwd, env: process.env, detached: true });
+      shell.proc = proc;
+      shellSay({ kind: 'start', cmd, cwd: shell.cwd });
+      const onData = (err) => (buf) => {
+        let s = buf.toString();
+        // la queue \001<pwd>\002<code>\003 n'est pas de la sortie : c'est l'etat d'apres
+        const m = /\001([^\002]*)\002([^\003]*)\003/.exec(s);
+        // le saut de ligne qui precede la queue lui appartient : sans ca, chaque
+        // commande laissait une ligne vide derriere elle
+        if (m) { shell.cwd = m[1] || shell.cwd; s = s.replace(m[0], '').replace(/\n$/, ''); }
+        // `err` distingue les deux flux : ce qui sort de stderr s'affiche en rouge, et
+        // c'est souvent la seule ligne qu'on cherche dans une page de sortie.
+        if (s) shellSay({ kind: 'out', text: s.slice(0, 20000), err });
+      };
+      proc.stdout.on('data', onData(false));
+      proc.stderr.on('data', onData(true));
+      const t0 = Date.now();
+      proc.on('close', (code, sig) => {
+        shell.proc = null;
+        shellSay({ kind: 'end', code, signal: sig, cwd: shell.cwd, ms: Date.now() - t0 });
+      });
+      return send(res, 200, { started: true, cwd: shell.cwd });
+    }
+
+    // --- completion (tabulation) ---
+    // On ne reecrit pas les regles de bash : `compgen` EST la completion de bash. Le
+    // mot a completer passe par l'environnement, jamais par la ligne de commande — un
+    // mot contenant `;` ou `$(…)` s'executerait sinon.
+    if (p === '/api/shell/complete') {
+      const word = String(body.word || '');
+      const dir = fs.existsSync(shell.cwd) ? shell.cwd : DEFAULT_CWD;
+
+      // Un mot qui commence par `-` n'est ni un fichier ni une commande : c'est une
+      // option, et personne ne les retient. On les lit dans l'aide de la commande —
+      // ce que font zsh et fish — avec un resume tire de la meme ligne.
+      if (word.startsWith('-')) {
+        const items = shellOptions(String(body.cmd || ''), dir)
+          .filter((o) => o.v.startsWith(word));
+        return send(res, 200, { items });
+      }
+
+      // premier mot de la ligne : on propose aussi les commandes, pas seulement les
+      // fichiers (`compgen -c` : tout ce que bash saurait lancer).
+      const src = body.first ? 'compgen -c -- "$PD_W"; compgen -f -- "$PD_W"' : 'compgen -f -- "$PD_W"';
+      let out = '';
+      try {
+        out = execFileSync('/bin/bash', ['-lc', src], {
+          cwd: dir, encoding: 'utf8', timeout: 3000,
+          env: { ...process.env, PD_W: word },
+        });
+      } catch (e) { out = (e && e.stdout) || ''; }   // compgen sort en 1 quand il ne trouve rien
+      const seen = new Set();
+      const items = [];
+      for (const raw of out.split('\n')) {
+        const v = raw.trim();
+        if (!v || seen.has(v)) continue;
+        seen.add(v);
+        // un dossier se termine par `/` : on enchaine la completion sans retaper
+        let dossier = false;
+        try { dossier = fs.statSync(path.resolve(dir, v.replace(/^~/, os.homedir()))).isDirectory(); } catch {}
+        items.push({ v, dir: dossier });
+        if (items.length >= 200) break;
+      }
+      items.sort((a, b) => a.v.localeCompare(b.v));
+      return send(res, 200, { items });
+    }
+
+    if (p === '/api/shell/kill') {
+      if (!shell.proc) return send(res, 200, { killed: false });
+      try { process.kill(-shell.proc.pid, 'SIGKILL'); } catch { try { shell.proc.kill('SIGKILL'); } catch {} }
+      return send(res, 200, { killed: true });
+    }
+
+    const dec = /^\/api\/permission\/([^/]+)\/(allow|deny)$/.exec(p);
+    if (dec) {
+      const ok = decide(dec[1], dec[2] === 'allow', dec[2] === 'deny' ? 'refuse depuis le telephone' : '');
+      return send(res, ok ? 200 : 404, ok ? { done: true } : { error: 'demande expiree' });
+    }
+
+    if (p === '/api/agents') {
+      const engine = ['ollama', 'vibe'].includes(body.engine) ? body.engine : 'claude';
+      const agent = makeAgent({
+        name: (body.name || '').trim() || nextAgentName(),
+        cwd: body.cwd || (loadProjects()[0] || {}).cwd || DEFAULT_CWD,
+        engine,
+        model: body.model
+          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' ? VIBE_MODEL : 'opus'),
+        permissionMode: body.permissionMode || 'acceptEdits',
+      });
+      agents.set(agent.id, agent);
+      saveState();
+      agent.start();
+      // Pas de fenetre a la creation : on pilote depuis le telephone, et ouvrir
+      // un terminal a chaque agent vole le premier plan du Mac. Les vues se
+      // demandent en bloc (bouton "ecrans" / POST /api/windows) ou une par une.
+      if (body.window === true) openViewerWindow(agent);
+      log(`+ agent ${agent.name} (${agent.id}) — session ${agent.sessionId}`);
+      pushAgents();
+      return send(res, 200, agent.toJSON());
+    }
+
+    // Ajoute un projet, ou remplace les skills d'un projet deja connu.
+    if (p === '/api/projects') {
+      const cwd = path.resolve(expandHome(body.cwd));
+      let st = null;
+      try { st = fs.statSync(cwd); } catch {}
+      let createdDir = false;
+      // `create` autorise a creer le dossier manquant — mais seulement si son PARENT
+      // existe : un mkdir recursif sur un chemin tape au doigt reviendrait a ouvrir
+      // un ecrire-ou-tu-veux sur tout le disque, depuis une URL sans token.
+      if (!st && body.create) {
+        const parent = path.dirname(cwd);
+        let ps = null;
+        try { ps = fs.statSync(parent); } catch {}
+        if (!ps || !ps.isDirectory()) return send(res, 400, { error: 'dossier parent introuvable : ' + parent });
+        try { fs.mkdirSync(cwd); createdDir = true; log(`dossier cree : ${cwd}`); }
+        catch (e) { return send(res, 400, { error: String(e.message || e) }); }
+        try { st = fs.statSync(cwd); } catch {}
+      }
+      if (!st || !st.isDirectory()) return send(res, 400, { error: 'dossier introuvable : ' + cwd });
+      const known = new Set(listSkills().map((s) => s.name));
+      const skills = (Array.isArray(body.skills) ? body.skills : []).map(String).filter((s) => known.has(s));
+      const list = loadProjects();
+      const i = list.findIndex((x) => x.cwd === cwd);
+      const color = PROJECT_COLORS.includes(body.color) ? body.color : null;
+      if (i === -1) list.push({ cwd, skills, color: color || pickColor(list.map((x) => x.color)) });
+      else { list[i].skills = skills; if (color) list[i].color = color; }
+      saveProjects(list);
+      log(`projet ${i === -1 ? 'ajoute' : 'mis a jour'} : ${cwd} — skills : ${skills.join(', ') || 'aucun'}`);
+      return send(res, 200, { projects: list, createdDir });
+    }
+
+    // Retire un projet de la liste. Le dossier n'est pas touche, et les agents qui
+    // y travaillent continuent : c'est le raccourci qui disparait, pas le travail.
+    if (p === '/api/projects/remove') {
+      const cwd = path.resolve(expandHome(body.cwd));
+      const list = loadProjects().filter((x) => x.cwd !== cwd);
+      if (!list.length) return send(res, 400, { error: 'il faut garder au moins un projet' });
+      saveProjects(list);
+      return send(res, 200, { projects: list });
+    }
+
+    // Ouvre les vues de tous les agents d'un coup. Le regroupement habituel
+    // s'applique : GROUP_SIZE (4) panneaux par fenetre Ghostty. Les agents deja
+    // affiches ne sont pas dupliques, leur fenetre est juste ramenee au premier plan.
+    if (p === '/api/windows') {
+      const opened = [];
+      for (const a of agents.values()) opened.push({ id: a.id, name: a.name, how: openViewerWindow(a) });
+      log(`ecrans ouverts pour ${opened.length} agent(s)`);
+      return send(res, 200, { opened });
+    }
+
+    // Rend le premier chemin qui existe vraiment, resolu (`~`, `..`, liens). Le
+    // navigateur propose plusieurs endroits plausibles, le serveur tranche.
+    if (p === '/api/locate') {
+      const tries = body.paths || [body.path];
+      const kept = keepPaths(tries);
+      let size = 0;
+      try { size = kept.length ? fs.statSync(kept[0]).size : 0; } catch {}
+      return send(res, 200, { path: kept[0] || '', exists: !!kept.length, size });
+    }
+
+    // --- montrer un fichier dans le Finder ---
+    // `open -R` ouvre le dossier parent ET selectionne le fichier : c'est exactement le
+    // « reveler dans le Finder » du Mac.
+    if (p === '/api/reveal') {
+      if (!MAC) return send(res, 501, { error: 'pas de Finder sur ce serveur' });
+      const f = expandHome(String(body.path || ''));
+      if (!fs.existsSync(f)) return send(res, 404, { error: 'introuvable' });
+      try { spawn('open', ['-R', f], { detached: true, stdio: 'ignore' }).unref(); }
+      catch (e) { return send(res, 500, { error: String(e) }); }
+      return send(res, 200, { ok: true });
+    }
+
+    // --- ecrire un fichier depuis l'editeur ---
+    // Deux garde-fous : le fichier doit deja exister (on ne cree rien depuis le
+    // telephone), et le `mtime` lu a l'ouverture doit etre inchange — sinon un agent a
+    // ecrit entre-temps et on refuse plutot que d'ecraser son travail.
+    if (p === '/api/file') {
+      const f = expandHome(String(body.path || ''));
+      let st = null;
+      try { st = fs.statSync(f); } catch {}
+      if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable' });
+      if (typeof body.text !== 'string') return send(res, 400, { error: 'texte manquant' });
+      if (body.text.length > 2 * 1024 * 1024) return send(res, 413, { error: 'trop gros' });
+      if (body.mtime && Math.abs(st.mtimeMs - Number(body.mtime)) > 1) {
+        return send(res, 409, { error: 'le fichier a change sur le disque', mtime: st.mtimeMs });
+      }
+      try { fs.writeFileSync(f, body.text, 'utf8'); } catch (e) { return send(res, 500, { error: String(e) }); }
+      let after = st.mtimeMs;
+      try { after = fs.statSync(f).mtimeMs; } catch {}
+      log(`fichier ecrit depuis l'editeur : ${f}`);
+      return send(res, 200, { ok: true, mtime: after });
+    }
+
+    if (p === '/api/prompt') {
+      const images = saveImages(body.images).concat(keepPaths(body.paths));
+      const list = targetsOf(body);
+      if (!list.length) return send(res, 400, { error: 'aucun agent cible' });
+      for (const a of list) a.enqueue({ text: body.text, images });
+      return send(res, 200, { sent: list.map((a) => a.id), images });
+    }
+
+    const m = /^\/api\/agents\/([^/]+)\/(prompt|stop|start|restart|window|delete|interrupt)$/.exec(p);
+    if (m) {
+      const a = agents.get(m[1]);
+      if (!a) return send(res, 404, { error: 'agent inconnu' });
+      switch (m[2]) {
+        case 'prompt':
+          a.enqueue({ text: body.text, images: saveImages(body.images).concat(keepPaths(body.paths)) });
+          return send(res, 200, a.toJSON());
+        case 'stop':
+          a.stop(false);
+          a.emit('close', { reason: 'agent arrete' }); // ferme sa fenetre de suivi
+          releaseSlot(a.id);
+          return send(res, 200, a.toJSON());
+        case 'interrupt':
+          a.dropQueue();
+          a.stop(true);
+          a.emit('status', { status: 'stopped', note: 'interrompu depuis le telephone' });
+          setTimeout(() => { a.stopping = false; a.start(); }, 800);
+          return send(res, 200, a.toJSON());
+        case 'start':
+        case 'restart':
+          a.stopping = false;
+          if (a.proc) a.stop(true);
+          setTimeout(() => { a.stopping = false; a.start(); }, 500);
+          return send(res, 200, a.toJSON());
+        case 'window':
+          return send(res, 200, { opened: openViewerWindow(a) });
+        case 'delete':
+          a.stop(true);
+          a.emit('close', { reason: 'agent supprime' });
+          releaseSlot(a.id);
+          agents.delete(a.id);
+          saveState();
+          pushAgents();
+          return send(res, 200, { deleted: a.id });
+      }
+    }
+  }
+
+  return send(res, 404, { error: 'route inconnue' });
+}
+
+// ------------------------------------------------------------------ boot ----
+
+function log(msg) { process.stdout.write(`[phone_director] ${msg}\n`); }
+
+// --------------------------------------------- rechargement a chaud du code -
+
+/**
+ * Quand le code du skill change, le serveur se relance tout seul (le
+ * superviseur de start.sh le rattrape). On attend qu'aucun agent ne travaille :
+ * un rechargement au milieu d'un tour couperait la reponse en cours.
+ */
+function watchSources() {
+  if (argv.includes('--no-watch')) return;
+  let pending = false;
+  let timer = null;
+
+  const tryReload = () => {
+    const busy = [...agents.values()].some((a) => a.status === 'busy' || a.queue.length);
+    if (busy) return;                       // on repassera a la fin du tour
+    log('code modifie — rechargement');
+    saveState();
+    for (const a of agents.values()) a.stop(true);
+    setTimeout(() => process.exit(75), 400); // 75 = « relance-moi »
+  };
+  reloadCheck = () => { if (pending) tryReload(); };
+
+  const onChange = () => {
+    pending = true;
+    clearTimeout(timer);
+    timer = setTimeout(tryReload, 600);
+  };
+
+  for (const d of [SKILL_DIR, path.join(SKILL_DIR, 'public'), path.join(SKILL_DIR, 'lib'), path.join(SKILL_DIR, 'bin')]) {
+    try {
+      fs.watch(d, { persistent: false }, (_e, f) => {
+        if (f && /\.(js|html|py|json|sh)$/.test(f)) onChange();
+      });
+    } catch {}
+  }
+}
+let reloadCheck = () => {};
+
+function main() {
+  const ip = lanIp();
+  // L'hote annonce : le nom Tailscale s'il existe (stable, joignable de partout,
+  // et resolu aussi bien a la maison qu'en 4G), l'IP du Wi-Fi sinon.
+  const ts = tailscaleId();
+  const host = ts ? ts.dns : ip;
+  const listener = (req, res) => {
+    let url;
+    try { url = new URL(req.url, `http://x`); } catch { return send(res, 400, { error: 'url invalide' }); }
+    handle(req, res, url).catch((err) => {
+      try { send(res, 500, { error: String(err.message || err) }); } catch {}
+    });
+  };
+
+  let server;
+  let scheme;
+  if (PLAIN_HTTP) {
+    server = http.createServer(listener);
+    scheme = 'http';
+  } else {
+    let real = tailscaleCert(ts);
+    let key, cert;
+    if (real) {
+      ({ key, cert } = real);
+      log(`certificat Let's Encrypt (tailscale) pour ${ts.dns} — plus d'alerte Safari`);
+    } else {
+      const self = ensureCert(ip, ts);
+      ({ key, cert } = self);
+      if (self.regenerated) log(`certificat auto-signe genere pour ${[ip, ts && ts.dns].filter(Boolean).join(', ')}`);
+    }
+    server = https.createServer({ key, cert }, listener);
+    // Un Let's Encrypt vit 90 jours et le serveur peut tourner plus longtemps :
+    // on redemande le certificat chaque jour et on le remplace a chaud, sans
+    // couper les connexions en cours.
+    if (real) setInterval(() => {
+      const next = tailscaleCert(ts);
+      if (next && !next.cert.equals(real.cert)) {
+        try {
+          server.setSecureContext({ key: next.key, cert: next.cert });
+          real = next;
+          log('certificat renouvele');
+        } catch (e) { log(`renouvellement du certificat impossible : ${e.message}`); }
+      }
+    }, 24 * 3600 * 1000).unref();
+    scheme = 'https';
+  }
+
+  // restauration des agents connus (process non relance : ils repartent au premier prompt)
+  for (const cfg of (readJson(STATE_FILE, {}).agents || [])) {
+    const a = makeAgent(cfg);
+    a.resumeNext = true;
+    agents.set(a.id, a);
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    const url = `${scheme}://${host}:${PORT}/` + (TOKEN ? `?token=${TOKEN}` : '');
+    PUBLIC_URL = url;
+    fs.writeFileSync(SERVER_FILE, JSON.stringify({
+      url, token: TOKEN, port: PORT, scheme, ip, host, pid: process.pid, cwd: DEFAULT_CWD, startedAt: nowIso(),
+    }, null, 2));
+    if (ts) log(`tailscale : joignable de partout sur ${ts.dns}`);
+    else log(`tailscale absent ou deconnecte — acces limite au Wi-Fi local`);
+    log(`claude : ${CLAUDE_BIN}`);
+    for (const p of loadProjects()) {
+      log(`projet ${path.basename(p.cwd)} [${p.color}] — skills : ${p.skills.join(', ') || 'aucun'}`);
+    }
+    if (!TOKEN) log(`acces libre (pas de token) pour qui est sur le Wi-Fi${ts ? ' ou sur ton tailnet' : ''} — utilise --token auto pour proteger`);
+    log(ntfy.enabled
+      ? `push telephone (app fermee) : abonne-toi au sujet ntfy « ${ntfy.topic} »`
+      : 'push ntfy desactive');
+    watchSources();
+    if (agents.size) log(`${agents.size} agent(s) restaure(s) depuis l'etat precedent`);
+    // L'URL ne bouge plus (pas de token) : inutile de reafficher un QR a chaque
+    // demarrage. On ne le signale que si l'adresse a reellement change.
+    const netFile = path.join(STATE_DIR, 'network.json');
+    const prev = readJson(netFile, {}).url;
+    process.stdout.write(`\n    ${url}\n\n`);
+    if (prev && prev !== url) {
+      log(`ATTENTION : l'adresse a change (avant : ${prev}).`);
+      log(`Le telephone ne trouvera plus l'ancienne — refais "pd qr" et racceptes le certificat.`);
+    } else if (!prev && scheme === 'https') {
+      log(`Premier acces : Safari alerte sur le certificat — "Afficher les details" > "Visiter ce site".`);
+    }
+    fs.writeFileSync(netFile, JSON.stringify({ url, ip, port: PORT, at: nowIso() }, null, 2));
+  });
+
+  const bye = () => {
+    log('arret des agents...');
+    saveState();
+    for (const a of agents.values()) a.stop(true);
+    if (TMUX_BIN) tmux(['kill-server']); // ferme les fenetres de suivi
+    setTimeout(() => process.exit(0), 300);
+  };
+  process.on('SIGINT', bye);
+  process.on('SIGTERM', bye);
+}
+
+// `require` depuis un script d'essai ne doit pas ouvrir le port ni restaurer les
+// agents : seul un lancement direct demarre le serveur.
+if (require.main === module) main();
+
+module.exports = {
+  Agent, OllamaAgent, makeAgent, agents, ntfy, OLLAMA_MODEL,
+  ollamaToolCalls, ollamaSystemPrompt, ollamaSkillPrompt, skillsForCwd, VibeAgent,
+};

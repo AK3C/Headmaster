@@ -1,0 +1,1578 @@
+// Harnais minimal : execute le script de l'interface avec un faux DOM pour
+// verifier qu'il se charge sans erreur et que le filtrage "un seul agent" tient.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
+
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag; this.children = []; this.dataset = {}; this.style = {};
+    this._cls = new Set(); this.hidden = false; this.value = ''; this.textContent = '';
+    this.classList = {
+      add: (c) => this._cls.add(c), remove: (c) => this._cls.delete(c),
+      contains: (c) => this._cls.has(c), toggle: (c) => this._cls.has(c) ? this._cls.delete(c) : this._cls.add(c),
+    };
+  }
+  set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get className() { return [...this._cls].join(' '); }
+  set innerHTML(v) { this._html = v; if (v === '') this.children = []; }
+  get innerHTML() { return this._html || ''; }
+  // un noeud n'est qu'a un seul endroit : l'ajouter ailleurs le retire de son parent,
+  // c'est ce dont depend le va-et-vient des flux entre la grille et la reserve
+  appendChild(c) {
+    if (c.parentNode) c.parentNode.children = c.parentNode.children.filter((x) => x !== c);
+    c.parentNode = this;
+    this.children.push(c);
+    return c;
+  }
+  removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; }
+  insertBefore(node, ref) {
+    if (node.parentNode) node.parentNode.children = node.parentNode.children.filter((x) => x !== node);
+    node.parentNode = this;
+    const i = this.children.indexOf(ref);
+    if (i < 0) this.children.push(node); else this.children.splice(i, 0, node);
+    return node;
+  }
+  // les depouilles d'agents supprimes sont des copies : le harnais doit savoir cloner
+  cloneNode() {
+    const c = new El(this.tagName);
+    c._cls = new Set(this._cls); c.dataset = { ...this.dataset };
+    c.textContent = this.textContent; c._html = this._html;
+    return c;
+  }
+  get firstChild() { return this.children[0]; }
+  // un meme selecteur rend toujours le meme noeud : les tests peuvent relire ce que le
+  // code a ecrit dedans (la barre de progression d'une consigne, par exemple)
+  querySelector(sel) {
+    this._q = this._q || {};
+    return this._q[sel] || (this._q[sel] = new El());
+  }
+  // pose du HTML sans le parser (comme innerHTML) : ce qui compte pour les tests, c'est
+  // que le code puisse ecrire dedans sans planter
+  insertAdjacentHTML(where, html) { this._html = (where === 'afterbegin' ? html + (this._html || '') : (this._html || '') + html); }
+  scrollIntoView() {}
+  getBoundingClientRect() { return { top: this._top || 0 }; }
+  addEventListener(type, fn) { (this._on || (this._on = {}))[type] = [...(this._on[type] || []), fn]; }
+  removeEventListener(type, fn) { if (this._on && this._on[type]) this._on[type] = this._on[type].filter((f) => f !== fn); }
+  dispatch(type, ev) { for (const fn of ((this._on || {})[type] || [])) fn(ev); }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  click() {}
+  focus() { this._focused = true; }
+  blur() { this._focused = false; }
+}
+
+const byId = {};
+for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumbs', 'txt',
+  'btnSend', 'btnPhoto', 'btnMic', 'btnRelance', 'file', 'toast', 'dlgNew', 'dlgAgent', 'aTitle',
+  'nSub', 'nProjects', 'nSkills', 'nCancel', 'nCreate', 'btnBell', 'btnScreens',
+  'dlgProject', 'pTitle', 'pPath', 'pSkills', 'pSave', 'pRemove',
+  'dlgFolder', 'fPath', 'fCrumbs', 'fList', 'fCancel', 'fAdd', 'fNext', 'fBack',
+  'dlgFolderSkills', 'fsPath', 'stash', 'dlgConfirm', 'cTitle', 'cSub', 'cYes', 'cNo',
+  'btnProjects', 'dlgProjects', 'allProjects', 'allClose', 'pSearch', 'fSearch', 'fSkills', 'pColors',
+  'drop', 'dlgTerm', 'tOut', 'tCmd', 'tCwd', 'tHint', 'tSug', 'nEngines',
+  'dlgRam', 'rPct', 'rGo', 'rSeg', 'rKeys', 'rGraph', 'rHint',
+  'v2', 'wsrail', 'wsitems', 'wschip', 'wsscrim', 'wsaway', 'wtools', 'treeFoot', 'botbar', 'toolsDrawer', 'toolsTab', 'toolsRow', 'wtTerm', 'tree', 'treeHead', 'treeName', 'treeMeta', 'treeBody',
+  'editor', 'edTabs', 'edBody', 'right', 'others', 'wtTerm', 'wtSearch',
+  'web', 'webHead', 'webHost', 'webUrl', 'webTabs', 'webBody', 'webFrame', 'webCard',
+  'webRel', 'webOut', 'webClose', 'wtWeb', 'webGrid', 'webBack']) byId[id] = new El();
+
+const docListeners = {};
+const document = {
+  // `dialog[open]` doit repondre null quand aucune modale n'est ouverte, sinon la
+  // navigation clavier se croit toujours bloquee par une modale
+  querySelector: (s) => (s.startsWith('#') ? (byId[s.slice(1)] || new El()) : null),
+  // `#id .classe` seulement : c'est tout ce que le code demande, et ca suffit a relire
+  // ce qu'un rendu a pose (les pastilles du rail d'agents, par exemple)
+  querySelectorAll: (sel) => {
+    const m = /^#([\w-]+)\s+\.([\w-]+)$/.exec(String(sel));
+    if (!m) return [];
+    const root = byId[m[1]];
+    if (!root) return [];
+    const out = [];
+    (function walk(n) { for (const c of n.children) { if (c._cls.has(m[2])) out.push(c); walk(c); } })(root);
+    return out;
+  },
+  createElement: (t) => new El(t),
+  addEventListener: (t, fn) => { docListeners[t] = [...(docListeners[t] || []), fn]; },
+};
+
+const listeners = {};
+class FakeES {
+  constructor(url) { this.url = url; this.readyState = 1; FakeES.last = this; }
+  addEventListener(t, fn) { listeners[t] = fn; }
+  close() {}
+}
+
+const ctx = {
+  document, console,
+  location: { search: '', pathname: '/' },
+  history: { replaceState() {} },
+  localStorage: { _d: {}, getItem(k) { return this._d[k] ?? null; }, setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } },
+  navigator: { userAgent: 'iPhone', clipboard: { writeText: async () => {} } },
+  window: { SpeechRecognition: null, webkitSpeechRecognition: null, addEventListener() {} },
+  EventSource: FakeES,
+  // deux projets pour la modale « nouvel agent » ; tout le reste repond comme avant
+  fetch: async (u) => ({ json: async () => {
+    const s = String(u);
+    // la fiche d'un lien : une fiche produit pour Amazon, une page ordinaire sinon
+    if (s.includes('/api/link')) {
+      const url = decodeURIComponent(s.split('url=')[1] || '');
+      // une page morte, un mur anti-robot, une fiche produit, une page ordinaire
+      // une page locale : le serveur la relaie, elle est donc toujours encadrable
+      if (/localhost|127\.0\.0\.1/.test(url)) return { url, host: 'localhost:3000', title: 'dev',
+        frameable: true, local: true, proxy: '/api/local/http/localhost:3000/' };
+      if (url.includes('/mort')) return { url, host: 'omegaracer.com', status: 404, dead: true, title: '', frameable: false };
+      if (url.includes('/cloud')) return { url, host: 'saharaseats.com', status: 403, blocked: true, title: '', frameable: false };
+      return url.includes('amazon')
+        ? { url, host: 'amazon.fr', title: 'Embouts de guidon Puig', frameable: false,
+            image: 'https://m.media-amazon.com/images/I/41d.jpg', price: '20,99 €',
+            delivery: 'mardi 25 aout' }
+        : { url, host: 'fr.wikipedia.org', title: 'Triumph', frameable: true };
+    }
+    if (s.includes('/api/projects')) {
+      return { projects: [{ cwd: '/p/alpha', skills: [], color: 'bleu' }, { cwd: '/p/beta', skills: ['x'], color: 'rose' }] };
+    }
+    return { agents: [], defaults: { cwd: '/x' } };
+  } }),
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  requestAnimationFrame: () => 0,
+  URLSearchParams, Image: class { set src(_) {} },
+  URL: { createObjectURL: () => 'blob:', revokeObjectURL() {} },
+  prompt: () => '', confirm: () => true, alert: () => {},
+};
+ctx.window = Object.assign(ctx.window, ctx);
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
+console.log('1. script charge sans erreur                      OK');
+
+// --- deux agents arrivent ---
+listeners.agents({ data: JSON.stringify([
+  { id: 'a1', name: 'agent-1', status: 'idle', activity: '', queued: 0, turns: 1, costUsd: 0.1, model: 'opus' },
+  { id: 'a2', name: 'agent-2', status: 'busy', activity: 'Bash: pytest', queued: 2, turns: 0, costUsd: 0, model: 'opus' },
+])});
+// Le bandeau est fait d'une liste par cote ; les cartes sont dedans.
+const rails = () => byId.agents.children;
+// une depouille (`ghost`) n'est plus une carte : elle ne repond a rien
+const cards = () => rails().flatMap((r) => r.children)
+  .filter((c) => !c._cls.has('add') && !c._cls.has('ghost'));
+const ghosts = () => rails().flatMap((r) => r.children).filter((c) => c._cls.has('ghost'));
+const adds = () => rails().flatMap((r) => r.children).filter((c) => c._cls.has('add'));
+const cardOf = (id) => cards().find((c) => c.dataset.agent === id);
+const railOf = (id) => rails().findIndex((r) => r.children.some((c) => c.dataset.agent === id));
+console.log('2. cartes rendues :', cards().length, cards().length === 2 ? 'OK' : 'KO');
+console.log('3. aucune selection au depart, vue vide          ',
+  byId.empty.hidden === false && byId.btnFilter.textContent === 'AUCUN' ? 'OK' : 'KO');
+
+// --- snapshot d'historique melange ---
+listeners.snapshot({ data: JSON.stringify([
+  { agent: 'a1', agentName: 'agent-1', seq: 1, ts: '2026-07-28T10:00:00Z', kind: 'prompt', text: 'salut', images: [] },
+  { agent: 'a2', agentName: 'agent-2', seq: 1, ts: '2026-07-28T10:00:05Z', kind: 'text', text: 'reponse 2' },
+  { agent: 'a1', agentName: 'agent-1', seq: 2, ts: '2026-07-28T10:00:09Z', kind: 'text', text: 'reponse 1' },
+])});
+// La grille : #feed contient des colonnes, chaque colonne des panneaux, chaque
+// panneau [entete, flux]. Les lignes visibles sont celles des flux poses dans la grille.
+const panes = () => byId.feed.children.flatMap((col) => col.children.filter((p) => p.dataset.agent));
+const paneOf = (id) => panes().find((p) => p.dataset.agent === id);
+const flux = (p) => (p.children[1] ? p.children[1].children.length : 0);
+const shown = () => panes().reduce((n, p) => n + flux(p), 0);
+console.log('4. rien affiche tant qu aucun agent choisi :', shown(), shown() === 0 ? 'OK' : 'KO');
+
+// --- on ouvre agent-1 ---
+cards()[0].onclick();
+console.log('5. agent-1 ouvert -> ses 2 lignes seulement :', shown(), shown() === 2 ? 'OK' : 'KO');
+console.log('6. bandeau =', byId.btnFilter.textContent, byId.btnFilter.textContent === 'agent-1' ? 'OK' : 'KO');
+console.log('7. zone vide masquee, champ actif               ',
+  byId.empty.hidden === true && byId.txt.disabled === false ? 'OK' : 'KO');
+
+// --- on tape agent-2 : il PREND LA PLACE d'agent-1, l'ecran ne se scinde pas ---
+cards()[1].onclick();
+console.log('8. agent-2 remplace agent-1 -> 1 panneau, sa seule ligne :',
+  panes().length + ' panneau / ' + shown() + ' ligne',
+  panes().length === 1 && shown() === 1 ? 'OK' : 'KO');
+console.log('9. un seul actif, un seul ouvert, un seul bandeau :',
+  cards().filter((c) => c._cls.has('sel')).length + ' actif / '
+  + cards().filter((c) => c._cls.has('open')).length + ' ouvert / ' + rails().length + ' liste',
+  cards().filter((c) => c._cls.has('sel')).length === 1
+  && cards().filter((c) => c._cls.has('open')).length === 1
+  && rails().length === 1 ? 'OK' : 'KO');
+
+// --- retaper l'agent actif vide son cote ---
+cards()[1].onclick();
+console.log('10a. reclic sur l actif vide son cote :', panes().length + ' panneau / ' + shown(),
+  panes().length === 0 && shown() === 0 && byId.empty.hidden === false ? 'OK' : 'KO');
+
+// --- le bouton du haut referme tout ---
+cards()[0].onclick();
+byId.btnFilter.onclick();
+console.log('10. tout referme -> vue vide :', shown(),
+  shown() === 0 && byId.empty.hidden === false ? 'OK' : 'KO');
+
+// --- evenement live pour un agent non selectionne ---
+listeners.event({ data: JSON.stringify({ agent: 'a1', agentName: 'agent-1', seq: 3, ts: '2026-07-28T10:01:00Z', kind: 'text', text: 'plus tard' }) });
+console.log('11. evenement live masque hors selection :', shown(), shown() === 0 ? 'OK' : 'KO');
+cards()[0].onclick();
+console.log('12. il reapparait quand on rouvre agent-1 :', shown(), shown() === 3 ? 'OK' : 'KO');
+
+// --- suppression de l agent courant ---
+listeners.agents({ data: JSON.stringify([{ id: 'a2', name: 'agent-2', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' }]) });
+console.log('13. agent supprime -> carte retiree, vue vide :', cards().length,
+  cards().length === 1 && byId.empty.hidden === false ? 'OK' : 'KO');
+console.log('13b. il laisse une depouille le temps de s effacer :', ghosts().length,
+  ghosts().length === 1 && ghosts()[0].dataset.agent === '' ? 'OK' : 'KO');
+
+// --- historique des consignes : fleche haut / bas, facon terminal ---
+(async () => {
+  cards()[0].onclick();                       // il faut un agent ouvert pour envoyer
+  const send = async (t) => { byId.txt.value = t; await byId.btnSend.onclick(); };
+  const up = () => byId.txt.dispatch('keydown', { key: 'ArrowUp', preventDefault() {} });
+  const down = () => byId.txt.dispatch('keydown', { key: 'ArrowDown', preventDefault() {} });
+
+  await send('premiere consigne');
+  await send('deuxieme consigne');
+  console.log('14. champ vide apres envoi                       ', byId.txt.value === '' ? 'OK' : 'KO');
+
+  byId.txt.value = 'brouillon';               // ce qu'on ecrivait avant de remonter
+  up();
+  const a = byId.txt.value;
+  up();
+  const b = byId.txt.value;
+  console.log('15. fleche haut remonte du plus recent au plus ancien :',
+    JSON.stringify([a, b]),
+    a === 'deuxieme consigne' && b === 'premiere consigne' ? 'OK' : 'KO');
+
+  down(); down();
+  console.log('16. fleche bas redescend et rend le brouillon :', JSON.stringify(byId.txt.value),
+    byId.txt.value === 'brouillon' ? 'OK' : 'KO');
+
+  await send('deuxieme consigne');            // deja presente : elle remonte, pas de doublon
+  up();
+  const c = byId.txt.value;
+  up();
+  const d = byId.txt.value;
+  console.log('17. pas de doublon dans l historique :', JSON.stringify([c, d]),
+    c === 'deuxieme consigne' && d === 'premiere consigne' ? 'OK' : 'KO');
+
+  // --- fleches hors du champ : d'une consigne a l'autre, calee en haut de l'ecran ---
+  // trois consignes a 0, 500 et 1200 px, separees par de la sortie d'outils
+  // de quoi remplir le flux de l'agent ouvert : trois consignes et leurs reponses
+  for (const s of [10, 11, 12, 13]) {
+    listeners.event({ data: JSON.stringify({ agent: 'a2', agentName: 'agent-2', seq: s, ts: '2026-07-28T10:02:00Z', kind: 'text', text: 'ligne ' + s }) });
+  }
+  const feed = paneOf('a2').children[1];        // le flux du panneau actif
+  feed._top = 0; feed.scrollTop = 0; feed.scrollHeight = 2000;
+  feed.children.forEach((c) => { c.hidden = false; c._cls.delete('prompt'); });
+  const at = [0, 500, 1200];
+  // une consigne a la position `at[i]` dans le flux : a l'ecran elle remonte quand on defile
+  feed.children.slice(0, 3).forEach((c, i) => {
+    c._cls.add('prompt');
+    c.getBoundingClientRect = () => ({ top: at[i] - feed.scrollTop });
+  });
+  const key = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, target: { tagName: 'BODY' }, preventDefault() {} }));
+  const keyShift = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, shiftKey: true, target: { tagName: 'BODY' }, preventDefault() {} }));
+
+  feed.scrollTop = 1900;                      // on est en bas du flux
+  key('ArrowUp');
+  const p1 = feed.scrollTop;
+  key('ArrowUp');
+  const p2 = feed.scrollTop;
+  console.log('18. fleche haut cale la consigne precedente en haut :', JSON.stringify([p1, p2]),
+    p1 === 1200 && p2 === 500 ? 'OK' : 'KO');
+
+  key('ArrowDown');
+  console.log('19. fleche bas repart vers la consigne suivante :', feed.scrollTop,
+    feed.scrollTop === 1200 ? 'OK' : 'KO');
+
+  // --- redimensionner la fenetre ne doit pas faire deriver la lecture ---
+  // Agrandir la fenetre raccourcit le flux (moins de retours a la ligne) : la hauteur
+  // totale change, `scrollTop` non, et la conversation « remonte » toute seule.
+  feed.clientHeight = 100;
+  feed.scrollHeight = 2000; feed.scrollTop = 1900;   // cale en bas
+  ctx.onScroll('a2', feed);
+  feed.scrollHeight = 3000;                          // le flux a change de hauteur
+  ctx.recalerFlux();
+  // --- double-clic sur une carte : la meme boite que `suppr` au clavier ---
+  {
+    // la carte vit dans le bandeau des agents ; `#agents` (l'ancien rail) est toujours
+    // rendu, c'est le plus simple a atteindre depuis un test
+    const cartes = byId.agents.children.concat(byId.others ? byId.others.children : []);
+    const carte = cartes.find((c) => c && typeof c.ondblclick === 'function');
+    byId.cTitle.textContent = '';
+    if (carte) carte.ondblclick({ preventDefault() {} });
+    console.log('19l. double-clic sur une carte : la confirmation s ouvre :',
+      JSON.stringify(byId.cTitle.textContent),
+      byId.cTitle.textContent === 'SUPPRIMER L AGENT' ? 'OK' : 'KO');
+    byId.dlgConfirm.open = false;
+  }
+
+  // --- la relance : visible seulement quand l'agent affiche ne travaille pas ---
+  ctx.majRelance({ id: 'a2', status: 'idle', awaiting: false });
+  console.log('19h. agent a l arret : la relance s affiche :', byId.btnRelance.hidden === false ? 'OK' : 'KO');
+  ctx.majRelance({ id: 'a2', status: 'busy', awaiting: false });
+  console.log('19i. agent au travail : elle disparait :', byId.btnRelance.hidden === true ? 'OK' : 'KO');
+  ctx.majRelance({ id: 'a2', status: 'idle', awaiting: true });
+  console.log('19j. agent qui attend un accord : elle reste cachee :', byId.btnRelance.hidden === true ? 'OK' : 'KO');
+  ctx.majRelance(null);
+  console.log('19k. aucun agent actif : elle reste cachee :', byId.btnRelance.hidden === true ? 'OK' : 'KO');
+
+  // --- la fiche d'une demande de push : ce qu'on lit avant de dire oui ---
+  console.log('19d. le diff est resume lisiblement :',
+    JSON.stringify(ctx.diffCourt(' 7 files changed, 212 insertions(+), 48 deletions(-)')),
+    ctx.diffCourt(' 7 files changed, 212 insertions(+), 48 deletions(-)') === '7 fichiers, +212, \u221248' ? 'OK' : 'KO');
+  {
+    const partagee = ctx.ficheHtml({ depot: 'hu-vi/ASSET_01', branche: 'main', force: true, commits: ['fix: x'] });
+    const mienne = ctx.ficheHtml({ depot: 'hu-vi/ASSET_01', branche: 'Antoine/selle', commits: ['fix: x'] });
+    console.log('19e. une branche partagee et un --force sont signales en rouge :',
+      partagee.includes('class="part">partagee') && partagee.includes('reecrit l historique') ? 'OK' : 'KO');
+    console.log('19f. une branche a soi ne crie pas :',
+      mienne.includes('class="moi">a toi') && !mienne.includes('class="part"') ? 'OK' : 'KO');
+    console.log('19g. pas de fiche = pas de bloc :', JSON.stringify(ctx.ficheHtml(null)),
+      ctx.ficheHtml(null) === '' ? 'OK' : 'KO');
+  }
+
+  console.log('19b. cale en bas, on y reste apres redimensionnement :', feed.scrollTop,
+    feed.scrollTop === 3000 ? 'OK' : 'KO');
+
+  // au milieu : c'est l'evenement qu'on avait sous les yeux qu'on remet en tete,
+  // pas une hauteur en pixels — elle ne veut plus rien dire apres reflux.
+  feed._top = 0;
+  feed.children.forEach((c, i) => {
+    c.getBoundingClientRect = () => ({ top: 400 * i - feed.scrollTop, bottom: 400 * i + 380 - feed.scrollTop });
+  });
+  feed.scrollTop = 800; feed.scrollHeight = 2000;
+  ctx.onScroll('a2', feed);        // 2000-800-100 = 1100 > 120 : pas en bas
+  ctx.saveScroll('a2');            // capture l'ancre : l'evenement d'indice 2
+  feed.scrollHeight = 3000;
+  ctx.recalerFlux();
+  console.log('19c. au milieu, l evenement lu revient en tete :', feed.scrollTop,
+    feed.scrollTop === 800 ? 'OK' : 'KO');
+
+  // --- un seul ecran : Shift + fleche reordonne la file, elle ne scinde plus rien ---
+  listeners.agents({ data: JSON.stringify([
+    { id: 'a2', name: 'agent-2', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+    { id: 'a3', name: 'agent-3', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+  ])});
+  const cols = () => byId.feed.children;
+  const idIn = (c) => {
+    const p = cols()[c] && cols()[c].children.find((x) => x.dataset.agent);
+    return p ? p.dataset.agent : null;
+  };
+  const order = () => cards().map((c) => c.dataset.agent).join(',');
+
+  console.log('20. un seul panneau, un seul bandeau :', cols().length + '/' + rails().length,
+    cols().length === 1 && rails().length === 1 && idIn(0) === 'a2' ? 'OK' : 'KO');
+
+  keyShift('ArrowRight');
+  console.log('20b. shift+droite decale la carte dans la file :', order(),
+    order() === 'a3,a2' && cols().length === 1 ? 'OK' : 'KO');
+
+  // au bord : plus de traversee, l'ecran ne se scinde jamais
+  keyShift('ArrowRight');
+  console.log('21. au bord de la file, shift+droite ne scinde rien :',
+    order() + ' cotes=' + cols().length,
+    order() === 'a3,a2' && cols().length === 1 && idIn(0) === 'a2' ? 'OK' : 'KO');
+
+  keyShift('ArrowLeft');
+  console.log('21b. et shift+gauche le remonte :', order(),
+    order() === 'a2,a3' ? 'OK' : 'KO');
+
+  console.log('21c. un seul « + » : il n y a qu un bandeau :', adds().length,
+    adds().length === 1 ? 'OK' : 'KO');
+
+  // fleche nue : on passe d'un onglet a l'autre, puis on deselectionne au bout.
+  // (a2 est deja l'agent affiche ici — le retaper le refermerait.)
+  key('ArrowRight');
+  console.log('22. fleche droite ouvre l onglet suivant :',
+    'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
+    byId.btnFilter.textContent === 'agent-3' && idIn(0) === 'a3' ? 'OK' : 'KO');
+
+  key('ArrowRight');
+  console.log('23. au bout de la file, le cote se vide :',
+    'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
+    byId.btnFilter.textContent === 'AUCUN' && idIn(0) === null ? 'OK' : 'KO');
+
+  // vue vide : la fleche gauche entre par la droite — a3 actif pour la suite des tests
+  key('ArrowLeft');
+  console.log('24. vue vide : fleche gauche prend la derniere carte :',
+    'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
+    byId.btnFilter.textContent === 'agent-3' && idIn(0) === 'a3' ? 'OK' : 'KO');
+
+  // --- suppression de l agent affiche : carte ET panneau s effacent ---
+  await new Promise((r) => setTimeout(r, 340));   // les depouilles d'avant sont parties
+  listeners.agents({ data: JSON.stringify([
+    { id: 'a2', name: 'agent-2', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+  ])});
+  const ghostPanes = () => cols().flatMap((c) => c.children).filter((p) => p._cls.has('ghost'));
+  console.log('30. l agent affiche laisse sa carte ET son panneau :',
+    ghosts().length + ' carte / ' + ghostPanes().length + ' panneau',
+    ghosts().length === 1 && ghostPanes().length === 1 && idIn(0) === null ? 'OK' : 'KO');
+
+  await new Promise((r) => setTimeout(r, 340));
+  console.log('31. les depouilles sont retirees apres l animation :',
+    ghosts().length + '/' + ghostPanes().length,
+    ghosts().length === 0 && ghostPanes().length === 0 && cards().length === 1 ? 'OK' : 'KO');
+
+  // --- une carte du MILIEU s efface : elle doit garder sa place, et un rendu qui
+  //     tombe pendant l animation ne doit pas la relancer depuis le debut ---
+  const three = [
+    { id: 'a2', name: 'agent-2', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+    { id: 'a4', name: 'agent-4', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+    { id: 'a5', name: 'agent-5', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+  ];
+  listeners.agents({ data: JSON.stringify(three) });
+  listeners.agents({ data: JSON.stringify([three[0], three[2]]) });   // a4, celle du milieu, s en va
+  const railKids = () => rails()[0].children;
+  const posGhost = () => railKids().findIndex((c) => c._cls.has('ghost'));
+  console.log('32. la depouille du milieu reste entre ses deux voisines :',
+    railKids().map((c) => c.dataset.agent || (c._cls.has('ghost') ? 'ghost' : '+')).join(','),
+    posGhost() === 1 && cards().length === 2 ? 'OK' : 'KO');
+
+  const delai = () => parseFloat(ghosts()[0].style.animationDelay);
+  const avant = delai();
+  await new Promise((r) => setTimeout(r, 60));
+  listeners.agents({ data: JSON.stringify([three[0], three[2]]) });   // un rendu de plus
+  console.log('33. un rendu pendant l effacement le reprend au lieu de le relancer :',
+    avant + ' -> ' + delai() + ' ms',
+    posGhost() === 1 && delai() < avant && delai() < 0 ? 'OK' : 'KO');
+
+  // --- raccourcis d une touche, hors du champ : `a` pour ecrire, `z` pour dicter ---
+  const letter = (k, mods) => docListeners.keydown.forEach((fn) =>
+    fn(Object.assign({ key: k, target: { tagName: 'BODY' }, preventDefault() { fn._d = true; } }, mods)));
+  cardOf('a2').onclick();          // un agent actif : le champ est utilisable
+  byId.txt._focused = false;
+  letter('a');
+  console.log('34a. « a » hors du champ ouvre le champ du bas :', byId.txt._focused === true ? 'OK' : 'KO');
+
+  byId.txt._focused = false;
+  letter('a', { metaKey: true });   // Cmd+A reste au navigateur (tout selectionner)
+  console.log('34b. avec une touche de commande, la lettre rend la main :',
+    byId.txt._focused === false ? 'OK' : 'KO');
+
+  byId.toast.textContent = '';
+  letter('z');                      // la dictee part (ici sans moteur : elle le dit)
+  console.log('34c. « z » lance la dictee :', JSON.stringify(byId.toast.textContent),
+    /dictee/.test(byId.toast.textContent) ? 'OK' : 'KO');
+
+  byId.txt._focused = false;
+  docListeners.keydown.forEach((fn) => fn({ key: 'a', target: { tagName: 'TEXTAREA' }, preventDefault() {} }));
+  console.log('34d. dans le champ, « a » reste une lettre :', byId.txt._focused === false ? 'OK' : 'KO');
+
+  byId.txt._focused = true; byId.txt.value = 'consigne en cours';
+  byId.txt.dispatch('keydown', { key: 'Escape', preventDefault() {} });
+  console.log('34e. echap ressort du champ sans perdre le texte :',
+    JSON.stringify(byId.txt.value),
+    byId.txt._focused === false && byId.txt.value === 'consigne en cours' ? 'OK' : 'KO');
+  byId.txt.value = '';
+
+  // « q » coupe le tour en cours de l agent actif — et rien d autre : ni suppression,
+  // ni changement de disposition. Le faux serveur rend la meme liste d agents.
+  const vus = [];
+  const vrai = ctx.fetch;
+  ctx.fetch = async (u, o) => {
+    vus.push(String(u).split('?')[0] + ':' + ((o && o.method) || 'GET'));
+    return { json: async () => ({ agents: [three[0], three[2]] }) };
+  };
+  letter('q');                      // a2 est actif depuis le test 34a
+  await new Promise((r) => setTimeout(r, 10));
+  console.log('34f. « q » interrompt l agent actif :', JSON.stringify(vus),
+    vus.includes('/api/agents/a2/interrupt:POST') && cards().length === 2 ? 'OK' : 'KO');
+
+  vus.length = 0;
+  cardOf('a2').onclick();           // retape : plus d agent actif, rien a interrompre
+  letter('q');
+  await new Promise((r) => setTimeout(r, 10));
+  console.log('34g. sans agent actif, « q » ne fait rien :', JSON.stringify(vus),
+    vus.length === 0 ? 'OK' : 'KO');
+  ctx.fetch = vrai;
+  cardOf('a2').onclick();
+
+  await new Promise((r) => setTimeout(r, 340));
+  console.log('34. et la depouille du milieu part comme les autres :',
+    ghosts().length + ' depouille, ' + cards().length + ' cartes',
+    ghosts().length === 0 && cards().length === 2 ? 'OK' : 'KO');
+
+  // --- « e » ouvre la modale nouvel agent, qui se pilote aux fleches et a entree ---
+  letter('e');
+  await new Promise((r) => setTimeout(r, 0));   // les projets se chargent
+  const tiles = () => byId.nProjects.children;
+  const selTile = () => tiles().findIndex((c) => c._cls.has('sel'));
+  console.log('35a. « e » ouvre la modale nouvel agent :',
+    byId.dlgNew.open === true && tiles().length === 3 ? 'OK' : 'KO');
+
+  console.log('35b. le premier projet est selectionne d entree :', selTile(),
+    selTile() === 0 ? 'OK' : 'KO');
+
+  key('ArrowRight');
+  console.log('35c. fleche droite passe au projet suivant :', selTile(),
+    selTile() === 1 && !tiles()[1]._cls.has('add') ? 'OK' : 'KO');
+
+  key('ArrowRight');
+  console.log('35d. encore a droite : la selection arrive sur le carre « + » :',
+    selTile() + '/' + (tiles().length - 1),
+    selTile() === 2 && tiles()[2]._cls.has('add') ? 'OK' : 'KO');
+
+  key('ArrowRight');
+  console.log('35e. au bout de la grille, la fleche ne fait plus rien :', selTile(),
+    selTile() === 2 ? 'OK' : 'KO');
+
+  docListeners.keydown.forEach((fn) => fn({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} }));
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('35f. entree sur le « + » ouvre l explorateur de dossiers :',
+    byId.dlgFolder.open === true ? 'OK' : 'KO');
+
+  key('ArrowLeft');   // la modale de dossier est ouverte : plus rien ne bouge derriere
+  console.log('35g. l explorateur ouvert, la grille ne bouge plus :', selTile(),
+    selTile() === 2 ? 'OK' : 'KO');
+
+  byId.dlgFolder.close(); byId.dlgNew.close();
+  letter('e');
+  await new Promise((r) => setTimeout(r, 0));
+  byId.toast.textContent = '';
+  docListeners.keydown.forEach((fn) => fn({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} }));
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('35h. entree sur un projet cree l agent et referme la modale :',
+    JSON.stringify(byId.toast.textContent) + ' ouverte=' + byId.dlgNew.open,
+    byId.dlgNew.open === false && /beta/.test(byId.toast.textContent) ? 'OK' : 'KO');
+
+  // --- retour arriere : supprimer l agent actif, apres confirmation ---
+  listeners.agents({ data: JSON.stringify([
+    { id: 'a9', name: 'agent-9', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+  ])});
+  byId.toast.textContent = '';
+  letter('Backspace');            // aucun agent actif : rien ne part
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('36a. sans agent actif, retour arriere ne supprime rien :',
+    JSON.stringify(byId.toast.textContent),
+    byId.toast.textContent === '' ? 'OK' : 'KO');
+
+  cardOf('a9').onclick();
+  letter('Backspace');
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('36b. retour arriere ouvre la confirmation maison, pas celle du navigateur :',
+    JSON.stringify(byId.cSub.innerHTML) + ' focus=' + byId.cYes._focused,
+    byId.dlgConfirm.open === true && /agent-9/.test(byId.cSub.innerHTML)
+    && byId.cYes._focused === true ? 'OK' : 'KO');
+
+  byId.cNo.onclick();             // annuler : l'agent reste
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('36c. annuler ne supprime rien :',
+    JSON.stringify(byId.toast.textContent) + ' cartes=' + cards().length,
+    byId.dlgConfirm.open === false && byId.toast.textContent === ''
+    && cards().length === 1 ? 'OK' : 'KO');
+
+  letter('Backspace');
+  await new Promise((r) => setTimeout(r, 0));
+  byId.cYes.onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('36d. confirmer supprime l agent actif :',
+    JSON.stringify(byId.toast.textContent),
+    byId.dlgConfirm.open === false && /delete ok/.test(byId.toast.textContent) ? 'OK' : 'KO');
+
+  // --- barre de progression d une consigne ---
+  listeners.agents({ data: JSON.stringify([
+    { id: 'p1', name: 'agent-p', status: 'busy', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
+  ])});
+  cards()[0].onclick();
+  listeners.event({ data: JSON.stringify({
+    agent: 'p1', agentName: 'agent-p', seq: 1, ts: '2026-07-29T10:00:00Z', kind: 'prompt', text: 'fais un truc', images: [] })});
+  const consigne = () => paneOf('p1').children[1].children.find((c) => c._cls.has('prompt'));
+  const barre = () => consigne().querySelector('.prog i');
+  console.log('37. la consigne porte une barre de progression :',
+    JSON.stringify(consigne().innerHTML.match(/class="prog"/) ? 'prog' : 'absente'),
+    /class="prog"/.test(consigne().innerHTML) ? 'OK' : 'KO');
+
+  listeners.event({ data: JSON.stringify({
+    agent: 'p1', agentName: 'agent-p', seq: 2, ts: '2026-07-29T10:00:30Z', kind: 'result',
+    ok: true, durationMs: 30000, costUsd: 0.02 })});
+  console.log('38. le resultat la remplit :', JSON.stringify(barre().style.width),
+    barre().style.width === '100%' ? 'OK' : 'KO');
+
+  // Le serveur annonce la consigne AVANT de la pousser dans le process : au premier
+  // instant l'agent est encore `idle`. La barre ne doit pas se croire finie pour autant.
+  listeners.agents({ data: JSON.stringify([
+    { id: 'p1', name: 'agent-p', status: 'idle', activity: '', queued: 1, turns: 1, costUsd: 0, model: 'opus' },
+  ])});
+  listeners.event({ data: JSON.stringify({
+    agent: 'p1', agentName: 'agent-p', seq: 3, ts: new Date().toISOString(), kind: 'prompt', text: 'et un autre', images: [] })});
+  const barre2 = () => paneOf('p1').children[1].children.filter((c) => c._cls.has('prompt')).pop().querySelector('.prog i');
+  console.log('39. une consigne a peine envoyee ne s affiche pas deja finie :',
+    JSON.stringify(barre2().style.width),
+    barre2().style.width !== '100%' ? 'OK' : 'KO');
+
+  // --- la loi de la barre : la part des tours passes plus courts que le temps ecoule ---
+  const pct = (t, d) => ctx.progPct(t, d);
+  const dix = [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000];
+  console.log('40. a la mediane des tours passes, la barre est a la moitie :',
+    pct(50000, dix).toFixed(1) + '%',
+    Math.abs(pct(50000, dix) - 46) < 6 ? 'OK' : 'KO');
+  console.log('41. elle croit avec le temps ecoule :',
+    [1, 25, 50, 75, 99].map((s) => Math.round(pct(s * 1000, dix))).join(' < '),
+    [1, 25, 50, 75, 99].every((s, i, a) => !i || pct(s * 1000, dix) > pct(a[i - 1] * 1000, dix)) ? 'OK' : 'KO');
+  console.log('42. un tour deja plus long que tous les precedents n atteint pas le bout :',
+    pct(600000, dix).toFixed(1) + '%',
+    pct(600000, dix) > 92 && pct(600000, dix) < 100 ? 'OK' : 'KO');
+  console.log('43. sans historique, elle part de zero et s essouffle :',
+    [0, 22500, 45000, 180000].map((t) => Math.round(pct(t, []))).join(' -> '),
+    pct(0, []) === 0 && Math.round(pct(45000, [])) === 58 && pct(180000, []) < 92 ? 'OK' : 'KO');
+  console.log('44. deux mesures ne font pas une loi : 58 % a leur moyenne, pas 100 :',
+    Math.round(pct(20000, [10000, 30000])) + '%',
+    Math.round(pct(20000, [10000, 30000])) === 58 ? 'OK' : 'KO');
+
+  // --- les durees sont gardees, sans recompter un tour deja vu ---
+  const durs = () => JSON.parse(ctx.localStorage.getItem('pd_durs') || '{}');
+  console.log('45. le tour fini est retenu pour la prochaine fois :',
+    JSON.stringify(durs().p1),
+    (durs().p1 || []).length === 1 && durs().p1[0][1] === 30000 ? 'OK' : 'KO');
+
+  ctx.noteTurn('p1', 2, 30000);   // comme apres un rechargement : l historique est relu
+  ctx.noteTurn('p1', 2, 30000);
+  console.log('46. l historique relu ne recompte pas le meme tour :',
+    JSON.stringify(durs().p1),
+    (durs().p1 || []).length === 1 ? 'OK' : 'KO');
+
+  console.log('47. le fonds commun sert les agents sans historique a eux :',
+    JSON.stringify(durs()['*']),
+    (durs()['*'] || []).length === 1 && durs()['*'][0][0] === 'p1#2' ? 'OK' : 'KO');
+
+  // --- c'est le debut du tour cote serveur qui compte, pas l'heure de la consigne ---
+  const ilYA = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const poser = (id, tour, consigneIlYA) => {
+    listeners.agents({ data: JSON.stringify([{ id, name: id, status: 'busy', activity: '',
+      queued: 0, turns: 1, costUsd: 0, model: 'opus', turnStartedAt: tour }]) });
+    cards()[0].onclick();
+    listeners.event({ data: JSON.stringify({ agent: id, agentName: id, seq: 1,
+      ts: ilYA(consigneIlYA), kind: 'prompt', text: 'x', images: [] }) });
+    return parseFloat(paneOf(id).children[1].children
+      .find((c) => c._cls.has('prompt')).querySelector('.prog i').style.width);
+  };
+  const enFile = poser('p2', Date.now() - 120000, 60);   // le tour en cours n est pas le sien
+  console.log('48. une consigne encore en file ne court pas :', enFile + '%',
+    enFile <= 6 ? 'OK' : 'KO');
+
+  const demarre = poser('p3', Date.now() - 1000, 60);    // son tour vient de commencer
+  console.log('49. le depart vient du serveur, pas de l heure de la consigne :', demarre + '%',
+    demarre < 20 ? 'OK' : 'KO');
+
+  // Entree envoie et rend la main au clavier de la page : on enchaine sur un autre agent.
+  byId.txt._focused = true; byId.txt.value = 'une consigne';
+  byId.txt.dispatch('keydown', { key: 'Enter', preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('50. entree envoie puis ressort du champ :',
+    'focus=' + byId.txt._focused + ' texte=' + JSON.stringify(byId.txt.value),
+    byId.txt._focused === false && byId.txt.value === '' ? 'OK' : 'KO');
+
+  // --- le terminal : `t` l'ouvre, echap arrete puis ferme ---
+  letter('t');
+  console.log('51. « t » ouvre le terminal :', 'open=' + byId.dlgTerm.open,
+    byId.dlgTerm.open === true && byId.tCmd._focused === true ? 'OK' : 'KO');
+
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'out', text: 'un-fichier\n' }) });
+  // la sortie d'une commande vit dans son propre bloc (celui qu'on peut mettre en
+  // colonnes) : le texte affiche est donc celui des enfants ET de leurs enfants
+  const txtDe = (n) => (n.children.length ? n.children.map(txtDe).join('') : (n.textContent || ''));
+  const sortie = () => byId.tOut.children.map(txtDe).join('');
+  console.log('52. la sortie arrive en direct :', JSON.stringify(sortie()),
+    /\$ ls/.test(sortie()) && /un-fichier/.test(sortie()) ? 'OK' : 'KO');
+
+  // echap ferme, et la commande continue de tourner : on rouvre, elle est toujours la
+  byId.tCmd.dispatch('keydown', { key: 'Escape', preventDefault() {}, target: byId.tCmd });
+  console.log('53. echap ferme sans tuer la commande :',
+    'open=' + byId.dlgTerm.open + ' hint=' + JSON.stringify(byId.tHint.textContent),
+    byId.dlgTerm.open === false && /continue/.test(byId.tHint.textContent) ? 'OK' : 'KO');
+
+  listeners.shell({ data: JSON.stringify({ kind: 'out', text: 'toujours vivant\n' }) });
+  letter('t');
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('54. on rouvre et on retrouve tout, la commande comprise :',
+    JSON.stringify(sortie().slice(-40)),
+    byId.dlgTerm.open === true && /toujours vivant/.test(sortie()) ? 'OK' : 'KO');
+
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: null, signal: 'SIGKILL', cwd: '/tmp' }) });
+  console.log('55. la fin remet le terminal au repos :',
+    'cwd=' + byId.tCwd.textContent + ' hint=' + JSON.stringify(byId.tHint.textContent),
+    byId.tCwd.textContent === '/tmp' && !/continue/.test(byId.tHint.textContent) ? 'OK' : 'KO');
+
+  // --- une liste de noms courts se remet en colonnes a la fin de la commande ---
+  const bloc = () => byId.tOut.children.filter((c) => c._cls.has('tblk')).pop();
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({
+    kind: 'out', text: Array.from({ length: 12 }, (_, i) => 'fichier-' + i).join('\n') + '\n' }) });
+  console.log('55i. pendant la commande, la sortie reste telle quelle :',
+    'cols=' + bloc()._cls.has('cols'),
+    bloc()._cls.has('cols') === false ? 'OK' : 'KO');
+
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  const colonnes = bloc();
+  console.log('55j. finie, une liste de 12 noms courts passe en colonnes :',
+    'lignes=' + colonnes.children.length + ' largeur=' + colonnes.style.columnWidth,
+    colonnes._cls.has('cols') && colonnes.children.length === 12
+    && colonnes.style.columnWidth === '12ch' ? 'OK' : 'KO');
+
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'cat long', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({
+    kind: 'out', text: Array.from({ length: 12 }, () => 'une ligne de prose bien trop longue pour une colonne').join('\n') }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  console.log('55k. du texte long reste en pleine largeur :', 'cols=' + bloc()._cls.has('cols'),
+    bloc()._cls.has('cols') === false ? 'OK' : 'KO');
+
+  // --- ce qui depasse la case, et ce qui depasse l'ecran ---
+  console.log('55k1. un nom trop long est coupe, un nom court intact :',
+    JSON.stringify([ctx.termCoupe('abcdef', 30), ctx.termCoupe('x'.repeat(40), 30)]),
+    ctx.termCoupe('abcdef', 30) === 'abcdef'
+    && ctx.termCoupe('x'.repeat(40), 30) === 'x'.repeat(29) + '…' ? 'OK' : 'KO');
+  console.log('55k2. la mediane ignore les quelques lignes interminables :',
+    ctx.termMediane([3, 4, 5, 6, 900]) + ' / ' + ctx.termMediane([]),
+    ctx.termMediane([3, 4, 5, 6, 900]) === 5 && ctx.termMediane([]) === 0 ? 'OK' : 'KO');
+  console.log('55k3. largeur inconnue = aucune coupe, sinon colonnes x 14 lignes :',
+    ctx.termCapacite(0, 12) + ' / ' + ctx.termCapacite(600, 12),
+    ctx.termCapacite(0, 12) === 0 && ctx.termCapacite(600, 12) === 70 ? 'OK' : 'KO');
+
+  // deux chemins interminables au milieu de noms courts : la liste reste en colonnes
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'out',
+    text: Array.from({ length: 10 }, (_, i) => 'court-' + i).join('\n')
+      + '\n' + '/un/chemin/vraiment/interminable/comme-en-rend-un-ls-de-bureau.png\n' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  const coupe = bloc();
+  const derniere = coupe.children[coupe.children.length - 1].children[0].textContent;
+  console.log('55k4. quelques noms longs ne cassent plus les colonnes, ils sont coupes :',
+    'cols=' + coupe._cls.has('cols') + ' ' + JSON.stringify(derniere),
+    coupe._cls.has('cols') && coupe.style.columnWidth === '32ch'
+    && derniere.length === 30 && derniere.endsWith('…') ? 'OK' : 'KO');
+
+  // trop de noms pour l'ecran : on remplit, et la derniere case dit qu'il y en a d'autres
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  bloc().clientWidth = 600;   // 6 colonnes de 12ch => 84 cases
+  listeners.shell({ data: JSON.stringify({ kind: 'out',
+    text: Array.from({ length: 200 }, (_, i) => 'n' + i).join('\n') + '\n' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  const plein = bloc();
+  console.log('55k5. trop long pour l ecran : on remplit et la derniere case porte le … :',
+    'cases=' + plein.children.length,
+    plein.children.length === ctx.termCapacite(600, 6)
+    && plein.children[plein.children.length - 1].children[0].textContent === '…' ? 'OK' : 'KO');
+
+  console.log('55k6. la commande dit quand sa sortie est une liste de noms :',
+    JSON.stringify([ctx.termListeCmd('ls -a | head'), ctx.termListeCmd('git branch -a'),
+      ctx.termListeCmd('cat long.txt'), ctx.termListeCmd('git log')]),
+    ctx.termListeCmd('ls -a | head') && ctx.termListeCmd('git branch -a')
+    && !ctx.termListeCmd('cat long.txt') && !ctx.termListeCmd('git log') ? 'OK' : 'KO');
+
+  // un Bureau de noms a rallonge : mediane de 37 caracteres, et pourtant c'est un `ls`
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'out',
+    text: Array.from({ length: 12 }, (_, i) => 'un-nom-de-fichier-bien-long-' + i + '.png').join('\n') + '\n' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  console.log('55k7. un `ls` de noms longs passe en colonnes coupees, pas en pile :',
+    'cols=' + bloc()._cls.has('cols') + ' largeur=' + bloc().style.columnWidth,
+    bloc()._cls.has('cols') && bloc().style.columnWidth === '32ch' ? 'OK' : 'KO');
+
+  // les dossiers (le `/` de `ls -F`) remontent en tete, l'ordre alphabetique garde
+  listeners.shell({ data: JSON.stringify({ kind: 'start', cmd: 'ls', cwd: '/tmp' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'out',
+    text: ['a.py', 'bin/', 'c.txt', 'docs/', 'e.md', 'f.md', 'g.md', 'h.md', 'i.md'].join('\n') + '\n' }) });
+  listeners.shell({ data: JSON.stringify({ kind: 'end', code: 0, signal: null, cwd: '/tmp', ms: 5 }) });
+  const tri = bloc().children.map((d) => d.children.map((s) => s.textContent).join(''));
+  console.log('55k8. les dossiers sont remontes en tete, le reste dans l ordre :',
+    JSON.stringify(tri.slice(0, 4)),
+    tri.join(',') === 'bin/,docs/,a.py,c.txt,e.md,f.md,g.md,h.md,i.md' ? 'OK' : 'KO');
+  console.log('55k9. un dossier coupe garde son / :',
+    JSON.stringify(ctx.termDossier('bin/') + '' + ctx.termDossier('bin')),
+    ctx.termDossier('bin/') === true && ctx.termDossier('bin') === false ? 'OK' : 'KO');
+
+  // --- tabulation : quel mot completer, et jusqu ou ---
+  const mot = (ligne) => ctx.termWord(ligne, ligne.length);
+  console.log('55a. le premier mot est une commande, les suivants des fichiers :',
+    JSON.stringify([mot('gre').first, mot('grep alp').first, mot('ls | gre').first]),
+    mot('gre').first === true && mot('grep alp').first === false
+    && mot('ls | gre').first === true ? 'OK' : 'KO');
+  console.log('55b. on ne complete que le mot sous le curseur :',
+    JSON.stringify(mot('grep -n alp')),
+    mot('grep -n alp').mot === 'alp' && mot('grep -n alp').debut === 8 ? 'OK' : 'KO');
+  console.log('55c. plusieurs candidats : on avance jusqu au debut commun :',
+    JSON.stringify(ctx.termCommun(['alpha.txt', 'alphabet.txt'])),
+    ctx.termCommun(['alpha.txt', 'alphabet.txt']) === 'alpha' ? 'OK' : 'KO');
+
+  // --- la liste des propositions : lisible, tapable, et pilotable au clavier ---
+  byId.dlgTerm.showModal();
+  const vraiFetch = ctx.fetch;
+  let demande = null;
+  ctx.fetch = async (u, o) => {
+    demande = JSON.parse((o && o.body) || '{}');
+    return { json: async () => ({ items: [
+      { v: '--color', desc: 'quand colorer' }, { v: '--count', desc: 'compter' }] }) };
+  };
+  byId.tCmd.value = 'grep --c';
+  await ctx.termTab();
+  ctx.fetch = vraiFetch;
+  console.log('55e2. la tabulation demande les options de la commande tapee :',
+    JSON.stringify(demande),
+    demande.cmd === 'grep' && demande.word === '--c' && demande.first === false ? 'OK' : 'KO');
+  console.log('55e3. elle avance jusqu au debut commun :', JSON.stringify(byId.tCmd.value),
+    byId.tCmd.value === 'grep --co' ? 'OK' : 'KO');
+  console.log('55f. les propositions s affichent avec leur resume :',
+    'n=' + byId.tSug.children.length + ' hidden=' + byId.tSug.hidden,
+    byId.tSug.children.length === 2 && byId.tSug.hidden === false
+    && /quand colorer/.test(byId.tSug.children[0].innerHTML) ? 'OK' : 'KO');
+
+  byId.tCmd.dispatch('keydown', { key: 'ArrowDown', preventDefault() {}, target: byId.tCmd });
+  console.log('55g. les fleches descendent dans la liste :',
+    byId.tSug.children.map((c) => (c._cls.has('on') ? '>' : ' ')).join(''),
+    byId.tSug.children[0]._cls.has('on') ? 'OK' : 'KO');
+
+  byId.tCmd.dispatch('keydown', { key: 'Enter', preventDefault() {}, target: byId.tCmd });
+  console.log('55h. entree prend la proposition au lieu de lancer :',
+    JSON.stringify(byId.tCmd.value),
+    byId.tCmd.value === 'grep --color ' && byId.tSug.hidden === true ? 'OK' : 'KO');
+  byId.tCmd.value = '';
+
+  // --- les couleurs demandees par la commande elle-meme ---
+  const av = byId.tOut.children.length;
+  ctx.termWriteAnsi('\x1b[32mvert\x1b[0m nu');
+  const neufs = byId.tOut.children.slice(av);
+  console.log('55d. une sequence ANSI devient une couleur, pas du texte :',
+    JSON.stringify(neufs.map((c) => c.textContent + '/' + (c.style.color || '-'))),
+    neufs.some((c) => c.textContent === 'vert' && c.style.color === '#91cd6b')
+    && !neufs.some((c) => /\x1b/.test(c.textContent)) ? 'OK' : 'KO');
+
+  const av2 = byId.tOut.children.length;
+  ctx.termWriteAnsi('erreur\n', '#ff7b72');
+  console.log('55e. ce qui sort de stderr est rouge :',
+    JSON.stringify(byId.tOut.children.slice(av2).map((c) => c.style.color)),
+    byId.tOut.children.slice(av2).every((c) => c.style.color === '#ff7b72') ? 'OK' : 'KO');
+
+  byId.tCmd.dispatch('keydown', { key: 'Escape', preventDefault() {}, target: byId.tCmd });
+
+  // --- la file d attente vit en pied de flux, pas dans la conversation ---
+  listeners.agents({ data: JSON.stringify([
+    { id: 'q1', name: 'agent-q', status: 'busy', activity: '', queued: 1, turns: 0, costUsd: 0, model: 'opus' },
+  ])});
+  cards()[0].onclick();
+  const fluxQ = () => paneOf('q1').children[1].children;
+  const enAttente = () => fluxQ().filter((c) => c._cls.has('pend'));
+  const consignes = () => fluxQ().filter((c) => c._cls.has('prompt'));
+  listeners.event({ data: JSON.stringify({ agent: 'q1', agentName: 'agent-q', seq: 1,
+    ts: '2026-07-30T10:00:00Z', kind: 'queued', qid: 'q1-1', text: 'plus tard', images: [] }) });
+  console.log('56a. une consigne en file n entre pas dans la conversation :',
+    'pend=' + enAttente().length + ' prompt=' + consignes().length,
+    enAttente().length === 1 && consignes().length === 0 ? 'OK' : 'KO');
+
+  listeners.event({ data: JSON.stringify({ agent: 'q1', agentName: 'agent-q', seq: 2,
+    ts: '2026-07-30T10:00:01Z', kind: 'tool', name: 'Bash', summary: 'ls' }) });
+  console.log('56b. elle reste sous la derniere ligne :',
+    'dernier=' + (fluxQ()[fluxQ().length - 1]._cls.has('pend') ? 'pend' : 'autre'),
+    fluxQ()[fluxQ().length - 1]._cls.has('pend') ? 'OK' : 'KO');
+
+  listeners.event({ data: JSON.stringify({ agent: 'q1', agentName: 'agent-q', seq: 3,
+    ts: '2026-07-30T10:00:02Z', kind: 'prompt', qid: 'q1-1', text: 'plus tard', images: [] }) });
+  console.log('56c. poussee dans le process, elle s ecrit dans la conversation :',
+    'pend=' + enAttente().length + ' prompt=' + consignes().length,
+    enAttente().length === 0 && consignes().length === 1 ? 'OK' : 'KO');
+
+  listeners.event({ data: JSON.stringify({ agent: 'q1', agentName: 'agent-q', seq: 4,
+    ts: '2026-07-30T10:00:03Z', kind: 'queued', qid: 'q1-2', text: 'annulee', images: [] }) });
+  listeners.event({ data: JSON.stringify({ agent: 'q1', agentName: 'agent-q', seq: 5,
+    ts: '2026-07-30T10:00:04Z', kind: 'unqueue', qids: ['q1-2'] }) });
+  console.log('56d. interrompre vide le pied de flux :', 'pend=' + enAttente().length,
+    enAttente().length === 0 && consignes().length === 1 ? 'OK' : 'KO');
+})();
+
+// --- moteur d'un agent : claude (en ligne) ou modele local par ollama ---
+// Le moteur n'est pas un detail d'implementation : il change ce que l'agent sait
+// faire et ce qu'il coute. Une carte doit le dire, et le choix doit tenir.
+// Ce bloc arrive apres tous les autres (il repeuple la liste des agents) : d'ou le
+// timer, les tests qui precedent finissant sur des `await`.
+setTimeout(() => {
+  console.log('57a. le modele local est raccourci sur la carte :',
+    ctx.modelLabel({ engine: 'ollama', model: 'qwen2.5-coder:7b' }),
+    ctx.modelLabel({ engine: 'ollama', model: 'qwen2.5-coder:7b' }) === 'qwen2.5-coder' ? 'OK' : 'KO');
+
+  const off = ctx.costCell({ engine: 'ollama', model: 'qwen2.5-coder:7b', costUsd: 0 });
+  const on = ctx.costCell({ engine: 'claude', model: 'opus', costUsd: 0.1 });
+  console.log('57b. en local, le cout laisse la place a « hors ligne » :',
+    off.includes('HORS LIGNE') && on.includes('$0.100') ? 'OK' : 'KO');
+
+  ctx.renderEngines();
+  const tiles = () => byId.nEngines.children;
+  const marked = () => tiles().filter((t) => t._cls.has('on'));
+  console.log('57c. quatre moteurs proposes, claude par defaut :',
+    tiles().length + ' tuiles, ' + marked().length + ' marquee',
+    tiles().length === 4 && marked().length === 1 && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
+
+  tiles()[1].onclick();
+  console.log('57d. taper le moteur local le marque, et lui seul :',
+    marked().length === 1 && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
+  console.log('57e. le choix est garde pour le prochain agent :',
+    ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+
+  listeners.agents({ data: JSON.stringify([
+    { id: 'o1', name: 'agent-local', status: 'idle', activity: '', queued: 0, turns: 0,
+      costUsd: 0, model: 'qwen2.5-coder:7b', engine: 'ollama' },
+  ])});
+  const card = cards().find((c) => c.dataset.agent === 'o1');
+  console.log('57f. la carte d un agent local porte le repere :',
+    card && card.innerHTML.includes('HORS LIGNE') ? 'OK' : 'KO');
+}, 1500);
+
+// --- le moteur se choisit aussi au clavier, dans la modale « nouvel agent » ---
+setTimeout(async () => {
+  const tiles = () => byId.nEngines.children;
+  ctx.pickEngine('claude');
+  byId.dlgNew.open = true;                    // la modale a le clavier
+  const key = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, target: {} }));
+  key('2');
+  // 2 = mistral depuis que l'ordre est claude, mistral, 3B, 4B
+  console.log('58a. la touche 2 prend mistral :', ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'vibe' && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
+  key('1');
+  console.log('58b. la touche 1 revient a claude :', ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'claude' && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
+  console.log('58c. le chiffre est ecrit sur la tuile :',
+    tiles()[0].innerHTML.includes('>1<') && tiles()[1].innerHTML.includes('>2<') ? 'OK' : 'KO');
+
+  // AZERTY : la meme touche physique donne `&` et `é`. Demander shift pour choisir
+  // entre deux tuiles serait un geste de trop.
+  const azerty = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, target: {} }));
+  azerty('é');
+  console.log('58d. sur AZERTY, é prend le deuxieme moteur sans shift :',
+    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+  azerty('&');
+  console.log('58e. et & revient a claude :',
+    ctx.localStorage.getItem('pd_engine') === 'claude' ? 'OK' : 'KO');
+
+  // un clavier qui renseigne `code` est lu la, quelle que soit sa disposition
+  docListeners.keydown.forEach((fn) => fn({ key: 'Dead', code: 'Digit2', preventDefault() {}, target: {} }));
+  console.log('58f. le code physique suffit, quelle que soit la disposition :',
+    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+  console.log('58g. une touche modifiee ne change rien :',
+    ctx.engineKey({ key: '1', metaKey: true }) === '' && ctx.engineKey({ key: 'x' }) === '' ? 'OK' : 'KO');
+
+  // Le 3B est une troisieme tuile, pas un reglage cache : meme geste, chiffre suivant.
+  key('3');
+  console.log('58h. la touche 3 prend le moteur local leger :', ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'ollama-light' && tiles()[2]._cls.has('on') ? 'OK' : 'KO');
+  console.log('58i. sur AZERTY, " le prend aussi sans shift :',
+    ctx.engineKey({ key: '"' }) === 'ollama-light' ? 'OK' : 'KO');
+  // les deux gabarits locaux naissent avec le meme moteur cote serveur : seul le
+  // modele change, sinon le serveur creerait un agent claude nomme « pd-coder-3b »
+  // Le 4B qui raisonne est la quatrieme tuile : meme geste encore, chiffre suivant.
+  key('4');
+  console.log('58h2. la touche 4 prend le moteur local qui raisonne :',
+    ctx.localStorage.getItem('pd_engine') === 'ollama-think' && tiles()[3]._cls.has('on') ? 'OK' : 'KO');
+  console.log('58i2. sur AZERTY, \' le prend aussi sans shift :',
+    ctx.engineKey({ key: "'" }) === 'ollama-think' ? 'OK' : 'KO');
+  console.log('58j. les trois tuiles locales sont bien locales :',
+    ctx.isLocalEngine('ollama') && ctx.isLocalEngine('ollama-light')
+      && ctx.isLocalEngine('ollama-think') && !ctx.isLocalEngine('claude') ? 'OK' : 'KO');
+  console.log('58k. chaque tuile porte son modele :',
+    new Set(['ollama', 'ollama-light', 'ollama-think'].map((i) => ctx.engineModel(i))).size === 3
+      && ctx.engineModel('claude') === 'opus' ? 'OK' : 'KO');
+
+  // A l'ouverture, `showModal()` donne le clavier a la premiere tuile : elle se
+  // retrouvait cerclee a cote de celle qui etait vraiment choisie — deux moteurs
+  // selectionnes a l'oeil. Le dialogue garde le focus pour lui.
+  ctx.pickEngine('ollama-light');
+  byId.dlgNew._focused = false;
+  await ctx.openNew(0);
+  console.log('58l. a l ouverture, le focus reste au dialogue :',
+    byId.dlgNew._focused === true ? 'OK' : 'KO');
+  console.log('58m. et une seule tuile moteur est marquee :',
+    tiles().filter((t) => t._cls.has('on')).length === 1 ? 'OK' : 'KO');
+  ctx.pickEngine('claude');
+  byId.dlgNew.open = false;
+
+  // --- la memoire du Mac : `y` l'ouvre, elle ne sonde que fenetre ouverte ---
+  const Go = 1024 ** 3;
+  let sondes = 0;
+  const vraiF = ctx.fetch;
+  ctx.fetch = async (u, o) => {
+    if (String(u).includes('/api/ram')) {
+      sondes++;
+      return { json: async () => ({
+        total: 8 * Go, used: 6 * Go, app: 2 * Go, wired: 3 * Go, comp: 1 * Go,
+        cache: 0.5 * Go, swap: 1.5 * Go, swapTotal: 3 * Go, pct: 0.75, load: 2.5, cpus: 8 }) };
+    }
+    return vraiF(u, o);
+  };
+  azerty('y');
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('59a. « y » ouvre la fenetre memoire :', 'open=' + byId.dlgRam.open,
+    byId.dlgRam.open === true && sondes === 1 ? 'OK' : 'KO');
+  console.log('59b. le chiffre de tete est le pourcentage pris :',
+    JSON.stringify(byId.rPct.textContent),
+    byId.rPct.textContent === '75 %' ? 'OK' : 'KO');
+  console.log('59c. les gigaoctets sont dits en francais :',
+    JSON.stringify(byId.rGo.innerHTML),
+    /<b>6,0<\/b> \/ 8,0 Go/.test(byId.rGo.innerHTML)
+      && /swap <b>1,5 Go<\/b>/.test(byId.rGo.innerHTML) ? 'OK' : 'KO');
+  console.log('59d. chaque part est nommee avec sa taille :',
+    /apps <b>2,0 Go<\/b>/.test(byId.rKeys.innerHTML)
+      && /compressee <b>1,0 Go<\/b>/.test(byId.rKeys.innerHTML) ? 'OK' : 'KO');
+  // trois paliers, pas un degrade : 75 % previent, 90 % alerte
+  console.log('59e. le chiffre change de couleur quand ca serre :',
+    'cls=' + byId.rPct.className, byId.rPct.className === 'warn' ? 'OK' : 'KO');
+  ctx.ramRender({ total: 8 * Go, used: 7.5 * Go, app: 7.5 * Go, wired: 0, comp: 0,
+    cache: 0, swap: 0, swapTotal: 0, pct: 0.94, load: 1 });
+  console.log('59f. au-dela de 90 % il passe au rouge, et le swap nul se tait :',
+    'cls=' + byId.rPct.className,
+    byId.rPct.className === 'hot' && !/swap/.test(byId.rGo.innerHTML) ? 'OK' : 'KO');
+  // fermer arrete le sondage : un telephone pose sur la table ne reveille pas le Mac
+  byId.dlgRam.dispatch('keydown', { key: 'Escape', preventDefault() {} });
+  const avant = sondes;
+  await new Promise((r) => setTimeout(r, 1100));
+  console.log('59g. echap ferme et coupe le sondage :',
+    'open=' + byId.dlgRam.open + ' sondes=' + sondes,
+    byId.dlgRam.open === false && sondes === avant ? 'OK' : 'KO');
+  // --- `r` relance l'agent actif, sans toucher au brouillon en cours ---
+  let envoi = null;
+  ctx.fetch = async (u, o) => {
+    if (String(u).includes('/api/prompt')) {
+      envoi = JSON.parse(o.body);
+      return { json: async () => ({ ok: true }) };
+    }
+    return vraiF(u, o);
+  };
+  cards()[0].onclick();                       // il faut un agent actif pour relancer
+  byId.txt.value = 'un brouillon a moitie ecrit';
+  azerty('r');
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('60a. « r » envoie la relance a l agent actif :', JSON.stringify(envoi && envoi.text),
+    envoi && envoi.text === 'continue, refait' && envoi.targets.length === 1 ? 'OK' : 'KO');
+  console.log('60b. le brouillon en cours n est pas touche :', JSON.stringify(byId.txt.value),
+    byId.txt.value === 'un brouillon a moitie ecrit' ? 'OK' : 'KO');
+  console.log('60c. la relance entre dans l historique des consignes :',
+    (ctx.localStorage.getItem('pd_history') || '').includes('continue, refait') ? 'OK' : 'KO');
+  envoi = null;
+  // dans le champ, `r` reste une lettre : c'est le tagName de la cible qui le dit
+  docListeners.keydown.forEach((fn) => fn({ key: 'r', preventDefault() {}, target: { tagName: 'TEXTAREA' } }));
+  await new Promise((r) => setTimeout(r, 0));
+  console.log('60d. dans le champ, r s ecrit au lieu de relancer :',
+    envoi === null ? 'OK' : 'KO');
+  byId.txt._focused = false;
+  byId.txt.value = '';
+  ctx.fetch = vraiF;
+
+}, 1600);
+
+// --- l'agent se nomme lui-meme : le titre remplace le nom Pokemon ---
+setTimeout(() => {
+  // le nom affiche se lit dans la rangee des agents (`<b>` de chaque pastille)
+  const noms = () => byId.others.children
+    .map((c) => (String(c.innerHTML).match(/<b>([^<]*)<\/b>/) || [])[1])
+    .filter(Boolean).join(',');
+  listeners.agents({ data: JSON.stringify([
+    { id: 't1', name: 'Absol', title: 'bandeau workspaces', status: 'idle', queued: 0,
+      turns: 1, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 't2', name: 'Gengar', status: 'idle', queued: 0, turns: 0, costUsd: 0,
+      model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.applyWs('/p/alpha');
+  console.log('62x. le titre remplace le nom Pokemon :', noms(),
+    noms().includes('bandeau workspaces') ? 'OK' : 'KO');
+  console.log('62x2. sans titre, le nom Pokemon reste :', noms(),
+    noms().includes('Gengar') ? 'OK' : 'KO');
+}, 3400);
+
+// --- les commandes de l'app : au pied de l'arbre, sinon sous le champ de saisie ---
+// Elles vivent tout en bas a gauche de l'ecran. Mais l'arbre s'efface sur un telephone
+// et sur un workspace sans le moindre fichier : une colonne masquee ne peut pas porter
+// des boutons qu'on doit pouvoir taper.
+setTimeout(() => {
+  byId.v2._cls.delete('solo');
+  ctx.placeTools();
+  console.log('62y. arbre visible : les outils sont a son pied :',
+    byId.treeFoot.children.includes(byId.wtools) ? 'treeFoot' : 'ailleurs',
+    byId.treeFoot.children.includes(byId.wtools) ? 'OK' : 'KO');
+  console.log('62y1. arbre visible : pas de languette, elle ne servirait a rien :',
+    byId.toolsTab.hidden === true ? 'OK' : 'KO');
+  byId.v2._cls.add('solo');
+  ctx.placeTools();
+  console.log('62y2. workspace sans fichier : ils passent dans le tiroir :',
+    byId.toolsRow.children.includes(byId.wtools) ? 'toolsRow' : 'ailleurs',
+    byId.toolsRow.children.includes(byId.wtools) && !byId.treeFoot.children.includes(byId.wtools)
+    ? 'OK' : 'KO');
+  console.log('62y3. la languette apparait, le tiroir est replie :',
+    byId.toolsTab.hidden === false && byId.toolsRow.style.height === '0px' ? 'OK' : 'KO');
+  ctx.bascOutils();
+  console.log('62y4. on l ouvre : il prend enfin de la place :',
+    byId.toolsRow.style.height !== '0px' && byId.toolsDrawer._cls.has('on') ? 'OK' : 'KO');
+  ctx.bascOutils();
+  console.log('62y5. on le referme : il ne coute plus rien :',
+    byId.toolsRow.style.height === '0px' && !byId.toolsDrawer._cls.has('on') ? 'OK' : 'KO');
+  byId.v2._cls.delete('solo');
+  ctx.placeTools();
+}, 3450);
+
+// --- une ligne d'etat identique ne se repete pas ---
+// Chaque redemarrage du serveur pose un « reprise apres redemarrage » : dix relances
+// d'affilee et le flux s'ouvrait sur dix lignes jumelles. Une seule reste ; il faut
+// qu'il se soit passe autre chose entre-temps pour la revoir.
+setTimeout(() => {
+  const flux = () => ctx.feedOf('s1');
+  const etats = () => (flux().children || [])
+    .filter((c) => String(c.textContent || '').includes('reprise apres redemarrage')).length;
+  listeners.agents({ data: JSON.stringify([
+    { id: 's1', name: 'Absol', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.select('s1');
+  const st = (seq) => listeners.event({ data: JSON.stringify({
+    agent: 's1', agentName: 'Absol', seq, ts: Date.now(), kind: 'status',
+    status: 'stopped', note: 'reprise apres redemarrage' }) });
+  st(1); st(2); st(3);
+  console.log('62z. trois reprises identiques ne font qu une ligne :', etats(),
+    etats() === 1 ? 'OK' : 'KO');
+  // une autre ligne au milieu, et la suivante s'affiche de nouveau
+  listeners.event({ data: JSON.stringify({
+    agent: 's1', agentName: 'Absol', seq: 4, ts: Date.now(), kind: 'status', status: 'idle' }) });
+  st(5);
+  console.log('62z2. avec une ligne au milieu, elle revient :', etats(),
+    etats() === 2 ? 'OK' : 'KO');
+}, 3500);
+
+// --- tab : le bandeau des workspaces ---
+// Tab OUVRE le bandeau et ne change rien d'autre : on vise avec les fleches (ou tab),
+// on valide avec entree, un chiffre saute droit au projet, esc referme. Le projet
+// affiche derriere ne bouge pas tant qu'on n'a pas valide.
+// Rien ne DEPLACE personne : les cotes et l'ordre des cartes doivent survivre au filtre.
+setTimeout(async () => {
+  const rails = () => byId.agents.children;
+  const cards = () => rails().flatMap((r) => r.children)
+    .filter((c) => !c._cls.has('add') && !c._cls.has('ghost'));
+  const railOf = (id) => rails().findIndex((r) => r.children.some((c) => c.dataset.agent === id));
+  const cols = () => byId.feed.children;
+  const idIn = (c) => {
+    const p = cols()[c] && cols()[c].children.find((x) => x.dataset.agent);
+    return p ? p.dataset.agent : null;
+  };
+  const noms = () => cards().map((c) => c.dataset.agent).join(',');
+  const key = (k, shift) => docListeners.keydown.forEach((fn) => fn(
+    { key: k, shiftKey: !!shift, target: { tagName: 'BODY' }, preventDefault() {} }));
+
+  ctx.applyWs(null);
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
+    { id: 'g3', name: 'alpha-2', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
+  ])});
+  console.log('62a. les espaces suivent l ordre des projets, l intrus a la fin :',
+    ctx.workspaces().join(' '),
+    ctx.workspaces().join(' ') === '/p/alpha /p/beta /p/gamma' ? 'OK' : 'KO');
+  console.log('62b. sans groupement, tous les agents sont la :', noms(),
+    cards().length === 4 ? 'OK' : 'KO');
+
+  // g3 affiche : c'est cette place que le filtre ne doit pas defaire
+  cards().find((c) => c.dataset.agent === 'g3').onclick();
+  console.log('62c. depart : g3 affiche :', 'ecran=' + idIn(0),
+    idIn(0) === 'g3' && cols().length === 1 ? 'OK' : 'KO');
+
+  // tab ouvre le bandeau — et rien de plus : les quatre agents sont encore la
+  key('Tab');
+  console.log('62c2. tab ouvre le bandeau sans changer d espace :',
+    'ouvert=' + byId.v2._cls.has('wsopen') + ' ' + noms(),
+    byId.v2._cls.has('wsopen') && noms() === 'g1,g2,g3,g4' ? 'OK' : 'KO');
+  const vise = () => byId.wsitems.children.findIndex((w) => w._cls.has('pick'));
+  console.log('62c3. et il vise l espace de l agent actif (g3 est dans alpha) :',
+    vise(), vise() === 0 ? 'OK' : 'KO');
+  // re-taper tab referme : la meme touche fait descendre et remonter le bandeau
+  key('Tab');
+  console.log('62c3b. re-taper tab referme le bandeau :', !byId.v2._cls.has('wsopen'),
+    !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+  // esc referme aussi, sans rien avoir change
+  key('Tab'); key('Escape');
+  console.log('62c4. esc referme et ne change rien :',
+    'ouvert=' + byId.v2._cls.has('wsopen') + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    !byId.v2._cls.has('wsopen') && !ctx.localStorage.getItem('pd_ws') ? 'OK' : 'KO');
+
+  // la fleche change d'espace TOUT DE SUITE, comme un bureau de macOS : entree ne fait
+  // que valider, echap ramene d'ou l'on vient
+  ctx.applyWs('/p/alpha');
+  key('Tab'); key('ArrowRight');
+  console.log('62c5. la fleche change d espace sans attendre entree :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/beta' && noms() === 'g2' ? 'OK' : 'KO');
+  console.log('62c6. et le nouvel espace entre par la droite :',
+    byId.feed.className,
+    byId.feed._cls.has('wsin') && !byId.feed._cls.has('wsback') ? 'OK' : 'KO');
+  key('ArrowLeft');
+  console.log('62c7. en arriere, il entre par la gauche :', byId.feed.className,
+    byId.feed._cls.has('wsback') ? 'OK' : 'KO');
+  key('ArrowRight'); key('ArrowRight');
+  key('Escape');
+  console.log('62c8. echap annule le tour de piste et ramene d ou l on vient :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/alpha'
+    ? 'OK' : 'KO');
+  key('Tab'); key('ArrowRight'); key('Enter');
+  console.log('62c9. entree valide la ou l on est arrive :',
+    ctx.localStorage.getItem('pd_ws'),
+    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/beta'
+    ? 'OK' : 'KO');
+  ctx.applyWs(null);
+  cards().find((c) => c.dataset.agent === 'g3').onclick();
+
+  // tab entre par l'espace de l'agent actif : g3 est dans alpha
+  key('Tab'); key('Enter');
+  console.log('62d. entree valide : seul alpha reste :',
+    noms() + ' ecran=' + idIn(0),
+    !byId.v2._cls.has('wsopen') && noms() === 'g1,g3' && idIn(0) === 'g3'
+    && cols().length === 1 ? 'OK' : 'KO');
+  console.log('62e. le titre dit l espace regarde :', JSON.stringify(byId.hint.textContent),
+    byId.hint.textContent === 'alpha · 2 agents / 4' && byId.hint._cls.has('ws') ? 'OK' : 'KO');
+  console.log('62f. et le changement s anime :',
+    byId.agents._cls.has('wsin') && byId.feed._cls.has('wsin') ? 'OK' : 'KO');
+
+  // espace suivant : beta n'a personne a droite, l'ecran redevient d'un seul tenant
+  key('Tab'); key('ArrowRight'); key('Enter');
+  console.log('62g. la fleche vise le suivant : beta seul, ecran entier :',
+    noms() + ' cotes=' + cols().length,
+    noms() === 'g2' && cols().length === 1 && idIn(0) === 'g2'
+    && byId.btnFilter.textContent === 'beta-1' ? 'OK' : 'KO');
+
+  // dans beta, on ouvre autre chose que ce que l'espace proposait : c'est cette place
+  // qu'on doit retrouver en revenant, pas la premiere carte du bandeau
+  key('Tab'); key('ArrowRight'); key('Enter');
+  console.log('62h. un cran plus loin : gamma :', noms(),
+    noms() === 'g4' ? 'OK' : 'KO');
+  key('Tab'); key('ArrowRight'); key('Enter');
+  console.log('62i. et la file boucle sur alpha :', noms(),
+    noms() === 'g1,g3' ? 'OK' : 'KO');
+  console.log('62i2. on y retrouve l agent qu on y avait sous la main :',
+    'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
+    byId.btnFilter.textContent === 'alpha-2' && idIn(0) === 'g3' ? 'OK' : 'KO');
+
+  // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
+  cards().find((c) => c.dataset.agent === 'g1').onclick();
+  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
+  console.log('62i3. et le nouveau choix survit au tour de piste :',
+    'actif=' + byId.btnFilter.textContent,
+    byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
+
+  // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
+  // il n'y a plus de vue « tous les agents » a laquelle revenir)
+  key('Tab'); key('ArrowLeft'); key('Enter');
+  console.log('62j. la fleche gauche vise l espace precedent :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/gamma' && noms() === 'g4' ? 'OK' : 'KO');
+  // le chiffre ecrit sur la vignette saute droit au projet, sans passer par les voisines
+  key('Tab'); key('2');
+  console.log('62j2. le chiffre saute droit au projet :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/beta'
+    && noms() === 'g2' ? 'OK' : 'KO');
+  // AZERTY : la premiere rangee donne `&` et `é` sans shift, et reclamer shift pour
+  // viser une vignette serait un geste de trop
+  key('Tab'); key('&');
+  console.log('62j2b. le chiffre AZERTY sans shift marche aussi :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/alpha' && noms() === 'g1,g3' ? 'OK' : 'KO');
+  key('Tab'); key('é');
+  console.log('62j2c. et le deuxieme aussi :', ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
+  // la pastille du bandeau des agents dit ou l'on est, et l'ouvre au doigt
+  console.log('62j3. la pastille porte le nom du projet :',
+    JSON.stringify(byId.wschip.querySelector('.wn').textContent),
+    byId.wschip.querySelector('.wn').textContent === 'beta' ? 'OK' : 'KO');
+  byId.wschip.onclick();
+  console.log('62j4. et elle ouvre le bandeau :', byId.v2._cls.has('wsopen'),
+    byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+  byId.wsscrim.onclick();
+  console.log('62j5. le voile le referme :', !byId.v2._cls.has('wsopen'),
+    !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+
+  // la fleche saute les projets ou personne ne travaille : on la tient pour retrouver
+  // une conversation, s'arreter sur un dossier vide coute une pression pour rien
+  const vise2 = () => byId.wsitems.children.findIndex((w) => w._cls.has('pick'));
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
+  ])});
+  ctx.applyWs('/p/alpha');
+  key('Tab'); key('ArrowRight');
+  console.log('62j6. la fleche saute beta, vide, et vise gamma :', vise2(),
+    vise2() === 2 ? 'OK' : 'KO');
+  // et un chiffre y va quand meme : c'est la qu'on ouvre un projet neuf
+  key('é');
+  console.log('62j7. le chiffre atteint quand meme un projet vide :',
+    ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
+  // seul peuple : la fleche ne tourne pas dans le vide
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.applyWs('/p/alpha');
+  key('Tab'); key('ArrowRight'); key('ArrowRight');
+  console.log('62j8. seul espace peuple : la fleche ne bouge pas :', vise2(),
+    vise2() === 0 ? 'OK' : 'KO');
+  key('Escape');
+  // on remet les quatre agents pour la suite
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
+    { id: 'g3', name: 'alpha-2', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
+  ])});
+
+  // le filtre est garde d'une session a l'autre, et ouvrir un agent d'ailleurs emmene
+  // dans son espace plutot que de l'ouvrir sur un bandeau qui l'ignore
+  ctx.applyWs('/p/beta');
+  console.log('62k. l espace regarde est memorise :', ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
+  ctx.select('g4');
+  console.log('62l. ouvrir un agent d ailleurs emmene dans son espace :',
+    noms() + ' actif=' + byId.btnFilter.textContent,
+    noms() === 'g4' && byId.btnFilter.textContent === 'gamma-1' ? 'OK' : 'KO');
+
+  // dernier agent d'un espace supprime : on RESTE dans l'espace (il garde son arbre et
+  // son code) ; le bandeau est simplement vide, et plus aucun agent n'est actif
+  ctx.localStorage.setItem('pd_ws', '/p/gamma');
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
+  ])});
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
+  ])});
+  console.log('62m. l espace vide reste l espace regarde :',
+    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws') + ' actif=' + byId.btnFilter.textContent,
+    cards().length === 0 && ctx.localStorage.getItem('pd_ws') === '/p/gamma'
+    && byId.btnFilter.textContent === 'AUCUN' ? 'OK' : 'KO');
+  // et on ressort par le rail (ou par tab) vers un espace peuple
+  ctx.localStorage.setItem('pd_ws', '/p/alpha');
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
+  ])});
+
+  // creer un agent depuis un espace : c'est CET espace qu'on veut peupler, pas un autre
+  const tuiles = () => byId.nProjects.children.filter((t) => t._cls.has('proj'));
+  const choisi = () => String((tuiles().find((t) => t._cls.has('sel')) || {}).innerHTML || '');
+  ctx.applyWs('/p/beta');
+  await ctx.openNew(0);
+  console.log('62n. la modale « nouvel agent » s ouvre sur l espace regarde :',
+    tuiles().filter((t) => t._cls.has('sel')).length + ' tuile',
+    choisi().includes('>beta<') ? 'OK' : 'KO');
+  byId.dlgNew.close();
+  ctx.applyWs(null);
+}, 3600);
+
+// ---- 63. les rails parlent : nom du projet a gauche, trois mots par agent a droite ----
+setTimeout(() => {
+  const cards = () => byId.agents.children.flatMap((r) => r.children)
+    .filter((c) => !c._cls.has('add') && !c._cls.has('ghost'));
+  const sumOf = (id) => {
+    const c = cards().find((x) => x.dataset.agent === id);
+    return ((String(c && c.innerHTML).match(/<div class="sum">([^<]*)<\/div>/) || [])[1] || '');
+  };
+
+  const trois = ctx.sumWords(['regarde le fichier server.js', 'corrige le hook server.js',
+    'le hook des autorisations refuse tout']);
+  console.log('63a. trois mots tires des dernieres consignes :', trois.join(' · '),
+    trois.length === 3 && trois.includes('hook') && trois.includes('server.js') ? 'OK' : 'KO');
+
+  console.log('63b. les mots vides et les nombres ne comptent pas :',
+    JSON.stringify(ctx.sumWords(['il faut que tu fasses 12 fois la meme chose avec ollama'])),
+    ctx.sumWords(['il faut que tu fasses 12 fois la meme chose avec ollama'])
+      .join(' ') === 'faut fasses fois' ? 'OK' : 'KO');
+
+  // la plus recente pese le plus : deux mots vus une fois ne se valent pas
+  const recent = ctx.sumWords(['tailscale', 'matplotlib'], 1);
+  console.log('63c. la consigne la plus recente pese le plus :', recent.join(' · '),
+    recent.join('') === 'matplotlib' ? 'OK' : 'KO');
+
+  // un accent ne fabrique pas un deuxieme mot
+  console.log('63d. accents replies :', JSON.stringify(ctx.sumWords(['réseau du reseau'], 1)),
+    ctx.sumWords(['réseau du reseau'], 1).join('') === 'réseau' ? 'OK' : 'KO');
+
+  ctx.notePrompt('s1', 'refais le graphe des couts');
+  console.log('63e. une consigne relue de l historique ne compte pas deux fois :',
+    ctx.notePrompt('s1', 'refais le graphe des couts') === false ? 'OK' : 'KO');
+
+  listeners.agents({ data: JSON.stringify([
+    { id: 's1', name: 'Gengar', status: 'busy', queued: 0, turns: 1, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+  ])});
+  console.log('63f. la carte du rail porte les trois mots :', sumOf('s1'),
+    sumOf('s1') === 'graphe · couts' ? 'OK' : 'KO');
+
+  // les icones de workspace vivent dans `#wsitems` : le rail lui-meme porte en plus les
+  // boutons de l'app (projets, ecrans, cloche), qui ne sont pas redessines
+  const noms = byId.wsitems.children.map((w) => (String(w.innerHTML).match(/class="wn">([^<]*)</) || [])[1])
+    .filter(Boolean);
+  // (le faux DOM ne vide pas les enfants quand on lui pose du HTML : on ne lit que la tete)
+  console.log('63g. et le rail des workspaces porte le nom du dossier :', noms.slice(0, 3).join(' '),
+    noms.includes('alpha') ? 'OK' : 'KO');
+}, 3900);
+
+// --- la colonne navigateur : ce dont l'agent parle s'ouvre a droite ---
+setTimeout(() => {
+  console.log('64a. la ponctuation ne fait pas partie du lien :',
+    ctx.trimUrl('https://a.fr/x.'), ctx.trimUrl('https://a.fr/x.') === 'https://a.fr/x'
+    && ctx.trimUrl('https://fr.wikipedia.org/wiki/Moto_(film)') === 'https://fr.wikipedia.org/wiki/Moto_(film)'
+      ? 'OK' : 'KO');
+
+  // le cas qui cassait tout : un lien markdown EN GRAS, `)**` colle a l'adresse
+  console.log('64a2. le gras markdown ne fait pas partie du lien :',
+    ctx.trimUrl('https://triumph-avenue.com/product/selle-confort-speed-400/)**'),
+    ctx.trimUrl('https://triumph-avenue.com/product/selle-confort-speed-400/)**')
+      === 'https://triumph-avenue.com/product/selle-confort-speed-400/' ? 'OK' : 'KO');
+
+  const l = ctx.linksIn('vois [B0BQ7G957M](https://www.amazon.fr/dp/B0BQ7G957M) et https://puig.tv/a?b=1&c=2, voila');
+  console.log('64b. les liens d une reponse, markdown compris :', l.join(' '),
+    l.length === 2 && l[0] === 'https://www.amazon.fr/dp/B0BQ7G957M'
+    && l[1] === 'https://puig.tv/a?b=1&c=2' ? 'OK' : 'KO');
+
+  const gras = ctx.linksIn('la **[Selle Confort](https://triumph-avenue.com/product/selle-confort-speed-400/)** a 249 €');
+  console.log('64b2. un lien en gras rend une adresse propre :', gras.join(' '),
+    gras.length === 1 && gras[0] === 'https://triumph-avenue.com/product/selle-confort-speed-400/'
+      ? 'OK' : 'KO');
+
+  console.log('64c. le nom du site, sans le www :', ctx.hostOf('https://www.amazon.fr/dp/X'),
+    ctx.hostOf('https://www.amazon.fr/dp/X') === 'amazon.fr' ? 'OK' : 'KO');
+
+  // l'adresse est echappee dans le flux (`&` devient `&amp;`) : c'est cette forme-la
+  // qu'il faut retrouver, sinon le lien n'est jamais rendu tapable
+  const t = 'va voir https://a.fr/x?b=1&c=2 tiens';
+  const h = ctx.withLinks(ctx.esc(t), t);
+  console.log('64d. les adresses du flux deviennent tapables :',
+    /<a class="lk" data-u="https:\/\/a\.fr\/x\?b=1&amp;c=2">/.test(h) ? 'OK' : 'KO');
+
+  listeners.agents({ data: JSON.stringify([
+    { id: 'w1', name: 'Heracross', status: 'idle', queued: 0, turns: 1, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.select('w1');
+  const dit = (seq, texte) => listeners.event({ data: JSON.stringify({ agent: 'w1',
+    agentName: 'Heracross', seq, ts: '2026-08-23T10:00:00Z', kind: 'text', text: texte }) });
+
+  // une seule page citee : une grille d'une carte ne compare rien, on l'ouvre
+  dit(90, 'regarde https://www.amazon.fr/dp/B0BQ7G957M');
+  console.log('64e. une seule page citee : elle s ouvre en grand :',
+    byId.v2._cls.has('web') && byId.web._cls.has('detail')
+    && byId.webHost.textContent === 'amazon.fr' ? 'OK' : 'KO');
+
+  // une deuxieme : on repasse sur la grille, c'est la comparaison qui compte
+  dit(91, 'ou alors https://www.amazon.fr/dp/B07LG3H9DG');
+  console.log('64f. une deuxieme : retour a la grille des pages :',
+    byId.web._cls.has('detail') === false && byId.webHost.textContent === '2 pages citees'
+      ? 'OK' : 'KO');
+
+  setTimeout(() => {
+    const cartes = () => byId.webGrid.children.filter((c) => c._cls.has('pcard'));
+    const prix = cartes().map((c) => (String(c.innerHTML).match(/class="p">([^<]*)/) || [])[1]);
+    console.log('64g. les deux fiches produit, prix compris :', prix.join(' · '),
+      cartes().length === 2 && prix.every((p) => p === '20,99 €') ? 'OK' : 'KO');
+
+    // une page sans prix n'est pas un produit : les deux familles se separent
+    dit(92, 'le principe est la https://fr.wikipedia.org/wiki/Guidon');
+    setTimeout(() => {
+      const onglets = byId.webTabs.children.map((o) => o.textContent);
+      console.log('64h. produits et pages se separent en deux onglets :', onglets.join(' | '),
+        onglets.join('|') === 'produits 2|pages 1' ? 'OK' : 'KO');
+      console.log('64i. la grille montre les produits, pas la page :',
+        byId.webGrid.children.filter((c) => c._cls.has('pcard')).length === 2 ? 'OK' : 'KO');
+
+      // taper une carte ouvre la page en grand ; la fleche revient a la grille
+      byId.webGrid.children.filter((c) => c._cls.has('pcard'))[0].onclick();
+      const ouvert = byId.web._cls.has('detail');
+      byId.webBack.onclick();
+      console.log('64j. taper une carte ouvre la page, la fleche revient :',
+        ouvert && byId.web._cls.has('detail') === false ? 'OK' : 'KO');
+
+      // relire l'historique ne doit RIEN ouvrir : le rejeu passe par les memes evenements
+      byId.webClose.onclick();
+      listeners.snapshot({ data: JSON.stringify([
+        { agent: 'w1', agentName: 'Heracross', seq: 93, ts: '2026-08-23T10:01:00Z',
+          kind: 'text', text: 'et aussi https://puig.tv/21013N' },
+      ])});
+      console.log('64k. l historique rejoue n ouvre aucune page :',
+        byId.v2._cls.has('web') === false ? 'OK' : 'KO');
+    }, 200);
+  }, 200);
+}, 4000);
+
+// --- les pages qui ne repondent pas ce qu'on croit ---
+setTimeout(() => {
+  console.log('65a. une adresse dit de quoi elle parle quand la page se tait :',
+    ctx.slugTitle('https://saharaseats.com/triumph-speed-400-low-rider-complete-seat/'),
+    ctx.slugTitle('https://saharaseats.com/triumph-speed-400-low-rider-complete-seat/')
+      === 'Triumph speed 400 low rider complete seat' ? 'OK' : 'KO');
+  console.log('65b. le numero d un fil de forum n apprend rien :',
+    ctx.slugTitle('https://www.triumph400forum.com/threads/sahara-seat.376/'),
+    ctx.slugTitle('https://www.triumph400forum.com/threads/sahara-seat.376/') === 'Sahara seat' ? 'OK' : 'KO');
+
+  listeners.agents({ data: JSON.stringify([
+    { id: 'w2', name: 'Pidgeot', status: 'idle', queued: 0, turns: 1, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.select('w2');
+  listeners.event({ data: JSON.stringify({ agent: 'w2', agentName: 'Pidgeot', seq: 80,
+    ts: '2026-08-23T22:00:00Z', kind: 'text',
+    text: 'trois selles : https://omegaracer.com/mort/selle-brat400 '
+      + 'https://saharaseats.com/cloud/triumph-speed-400-low-rider-seat '
+      + 'https://fr.wikipedia.org/wiki/Selle' }) });
+  setTimeout(() => {
+    const cartes = () => byId.webGrid.children.filter((c) => c._cls.has('pcard'));
+    console.log('65c. ce qui repond passe devant, le bancal suit :',
+      cartes().map((c) => (c._cls.has('bancal') ? 'bancal' : 'ok')).join(' '),
+      cartes().length === 3 && !cartes()[0]._cls.has('bancal')
+      && cartes()[1]._cls.has('bancal') && cartes()[2]._cls.has('bancal') ? 'OK' : 'KO');
+    const html = cartes().map((c) => String(c.innerHTML)).join('');
+    console.log('65d. la page morte et le mur anti-robot sont nommes :',
+      /bg mort">404</.test(html) && /bg bloq">ACCES BLOQUE</.test(html) ? 'OK' : 'KO');
+    console.log('65e. et la carte sans image se replie sur son titre :',
+      cartes().every((c) => c._cls.has('plain'))
+      && /Triumph speed 400 low rider seat/.test(html) ? 'OK' : 'KO');
+  }, 200);
+}, 5200);
+
+// --- 66. le navigateur appartient a son espace de travail -------------------
+// On peut laisser une page ouverte dans un projet, passer dans un autre pour en
+// ouvrir une autre, et retrouver chacune a sa place. La colonne d'un projet ne
+// doit jamais s'afficher par-dessus celui qu'on regarde.
+setTimeout(() => {
+  const mem = () => { try { return JSON.parse(ctx.localStorage.getItem('pd_webmem')) || {}; } catch { return {}; } };
+  const ouvert = () => byId.v2._cls.has('web');
+  listeners.agents({ data: JSON.stringify([
+    { id: 'x1', name: 'Alpha', status: 'idle', queued: 0, turns: 1, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
+    { id: 'x2', name: 'Beta', status: 'idle', queued: 0, turns: 1, costUsd: 0, model: 'opus', cwd: '/p/beta' },
+  ])});
+  ctx.applyWs('/p/alpha');
+  ctx.select('x1');
+  ctx.openWeb('https://fr.wikipedia.org/wiki/Selle');
+  setTimeout(() => {
+    console.log('66a. la page ouverte est notee dans SON espace :',
+      (mem()['/p/alpha'] || {}).url,
+      ouvert() && (mem()['/p/alpha'] || {}).url === 'https://fr.wikipedia.org/wiki/Selle' ? 'OK' : 'KO');
+
+    ctx.applyWs('/p/beta');
+    console.log('66b. changer d espace replie la colonne du precedent :',
+      'ouvert=' + ouvert(), !ouvert() ? 'OK' : 'KO');
+
+    ctx.select('x2');
+    ctx.openWeb('https://fr.wikipedia.org/wiki/Guidon');
+    setTimeout(() => {
+      console.log('66c. et chaque espace garde SA page :',
+        (mem()['/p/alpha'] || {}).url + ' | ' + (mem()['/p/beta'] || {}).url,
+        (mem()['/p/alpha'] || {}).url === 'https://fr.wikipedia.org/wiki/Selle'
+        && (mem()['/p/beta'] || {}).url === 'https://fr.wikipedia.org/wiki/Guidon' ? 'OK' : 'KO');
+
+      ctx.applyWs('/p/alpha');
+      setTimeout(() => {
+        console.log('66d. revenir rouvre celle qu on y lisait :',
+          'ouvert=' + ouvert() + ' ' + byId.webFrame.src,
+          ouvert() && /wiki\/Selle/.test(String(byId.webFrame.src || '')) ? 'OK' : 'KO');
+        // Une page locale ne s'encadre pas telle quelle : le « localhost » du telephone
+        // est le sien, pas celui du Mac. Le cadre doit pointer sur le RELAIS.
+        ctx.openWeb('http://localhost:3000/');
+        setTimeout(() => {
+          console.log('66e. une page locale passe par le relais du serveur :',
+            String(byId.webFrame.src),
+            /^\/api\/local\/http\/localhost:3000\//.test(String(byId.webFrame.src || '')) ? 'OK' : 'KO');
+        }, 120);
+      }, 120);
+    }, 120);
+  }, 120);
+}, 5600);

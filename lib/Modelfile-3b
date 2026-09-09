@@ -1,0 +1,143 @@
+# pd-coder-3b — la version legere du moteur local.
+#
+# Meme reglage que `lib/Modelfile` (voir ses commentaires), sur `qwen2.5-coder:3b` :
+# 1,9 Go au lieu de 5,4, donc il tient entierement dans la memoire unifiee d'un Mac
+# a 8 Go et se recharge en quelques secondes au lieu d'une minute. Il appelle ses
+# outils aussi bien ; il raisonne moins bien des que la tache demande de croiser
+# deux fichiers.
+#
+#   ollama create pd-coder-3b -f lib/Modelfile-3b
+#
+# Les deux moteurs se comportent pareil sur le fond : reporter ici toute
+# modification de `lib/Modelfile`. L'echantillonnage, lui, a DIVERGE — voir les
+# commentaires plus bas : le 3b invente la ou le 7b se tait, il lui faut des
+# garde-fous que le 7b n'a pas besoin de payer.
+
+FROM qwen2.5-coder:3b
+
+# A 3 milliards de parametres, 0.2 laisse encore la place a l'invention : sur une
+# question factuelle (« combien de crons ? »), il tirait 49 noms `cron_1…cron_49`
+# jamais lus. Ce qu'on veut d'un agent qui va chercher la reponse dans un fichier,
+# c'est le token le plus probable, pas un echantillon — donc greedy.
+PARAMETER temperature 0
+PARAMETER top_p 0.85
+PARAMETER top_k 30
+# Une liste inventee est une repetition : `cron_1`, `cron_2`, … Le 7b s'arretait a
+# 1.08 ; le 3b, non. 1.15 lui coute assez cher pour qu'enumerer sans source cesse
+# d'etre le chemin facile, sans abimer le code (ou les repetitions sont courtes).
+PARAMETER repeat_penalty 1.15
+PARAMETER num_ctx 16384
+
+# --- Le garde-fou principal ------------------------------------------------------
+# Le defaut le plus grave observe n'est pas l'erreur, c'est la fabrication : le 3b
+# ecrit lui-meme un bloc `<tool_response>` avec une sortie de commande imaginaire,
+# puis raisonne dessus comme si le systeme la lui avait rendue (une arborescence
+# complete de projet, entierement fausse). Rien en aval ne peut rattraper ca : le
+# tour a l'air d'un tour normal, sources comprises.
+# `stop` tranche a la racine — la generation s'arrete au premier caractere de la
+# fausse sortie, le tour rend une reponse tronquee (visiblement incomplete) au lieu
+# d'une reponse fausse (indetectable). Ne PAS ajouter `<tool_call>` ici : celui-la
+# est le vrai mecanisme du gabarit qwen, l'arreter couperait tous les outils.
+PARAMETER stop "<tool_response>"
+PARAMETER stop "</tool_response>"
+
+# --- Les regles qui doivent survivre au serveur ----------------------------------
+# Le `SYSTEM` ci-dessous n'est JAMAIS lu en usage reel : phone_director envoie le
+# sien a chaque tour (`ollamaSystemPrompt`). Tout garde-fou pose la disparait donc
+# des qu'un agent tourne. Le gabarit, lui, enveloppe toutes les conversations quel
+# que soit l'appelant — c'est le seul endroit du Modelfile ou une consigne tient.
+#
+# On repart du gabarit d'origine de qwen2.5-coder:3b, inchange, avec un seul ajout :
+# un bloc de regles glisse a la fin du message system, apres la declaration des
+# outils. Les trois defauts qu'il vise ont tous ete observes :
+#   - `grep -oP` (le 3b ecrit du PCRE ; BSD grep n'en a pas, la commande sort en
+#     code 2 et il enchaine sur une variante tout aussi fausse) ;
+#   - l'appel d'outil emis en bloc ```json — le gabarit le disait deja, une ligne
+#     noyee dans le paragraphe des outils ; ici c'est une regle a part ;
+#   - le chemin devine redonne en reponse apres l'erreur.
+# Rien d'autre ne bouge : toucher aux balises <|im_start|>/<tool_call> couperait
+# l'appel d'outil. Apres toute modification : `ollama create pd-coder-3b -f
+# lib/Modelfile-3b`, puis un vrai agent local (le gabarit ne se teste pas a vide).
+TEMPLATE """{{- if .Suffix }}<|fim_prefix|>{{ .Prompt }}<|fim_suffix|>{{ .Suffix }}<|fim_middle|>
+{{- else if .Messages }}
+{{- if or .System .Tools }}<|im_start|>system
+{{- if .System }}
+{{ .System }}
+{{- end }}
+{{- if .Tools }}
+
+# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools>:
+<tools>
+{{- range .Tools }}
+{"type": "function", "function": {{ .Function }}}
+{{- end }}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> with NO other text. Do not include any backticks or ```json.
+<tool_call>
+{"name": <function-name>, "arguments": <args-json-object>}
+</tool_call>
+{{- end }}
+
+# Regles du poste (elles priment sur tout le reste)
+
+- macOS/BSD : `grep -P` et `grep -oP` N'EXISTENT PAS. Utilise `grep -E`, ou `grep -A2 motif` suivi d'un second `grep`.
+- Un appel d'outil s'ecrit dans <tool_call></tool_call>. Un bloc ```json n'est PAS un appel d'outil : rien ne l'execute.
+- Un <tool_response> t'est RENDU par le systeme. Tu n'en ecris jamais un toi-meme.
+- Un nom, un chemin, un nombre que tu n'as pas lu dans une sortie d'outil ne se donne pas : cherche-le (`find`, `search`), ou dis que tu ne l'as pas trouve.
+- Une commande qui echoue se corrige et se relance. Tu ne reponds pas a partir d'une sortie que tu n'as pas obtenue.
+<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ if .Content }}{{ .Content }}
+{{- else if .ToolCalls }}<tool_call>
+{{ range .ToolCalls }}{"name": "{{ .Function.Name }}", "arguments": {{ .Function.Arguments }}}
+{{ end }}</tool_call>
+{{- end }}{{ if not $last }}<|im_end|>
+{{ end }}
+{{- else if eq .Role "tool" }}<|im_start|>user
+<tool_response>
+{{ .Content }}
+</tool_response><|im_end|>
+{{ end }}
+{{- if and (ne .Role "assistant") $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}
+{{- else }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}"""
+
+# Jamais lu par le serveur (il envoie `ollamaSystemPrompt` a chaque tour, avec les
+# skills du projet) : ce SYSTEM ne sert qu'a `ollama run pd-coder-3b` a la main.
+# Les deux regles ajoutees ici valent surtout pour ce cas ; leur equivalent cote
+# serveur vit dans `role` (server.js).
+SYSTEM """Tu es un agent de developpement local, hors ligne. Tu reponds en francais,
+en quelques lignes. Tu appelles tes outils au lieu de deviner : list_files, read_file,
+write_file, search, run_command. Un chemin cite hors du projet se donne en absolu.
+Tu n'ecris jamais toi-meme une sortie d'outil : elle t'est rendue, ou elle n'existe pas.
+Un nom, un chemin, un nombre que tu n'as pas lu dans une sortie ne se donne pas —
+tu relances l'outil, ou tu dis que tu ne l'as pas trouve. Un chemin devine qui
+n'existe pas ne prouve rien : il se cherche (`search`, `find`) avant de conclure."""
+
+# --- PAS d'exemples d'ouverture --------------------------------------------------
+# Il y en a eu trois (`MESSAGE user` / `MESSAGE assistant {"name":"read_file",…}`),
+# et ils ont coute bien plus qu'ils n'ont rendu : un `MESSAGE` ne peut PAS avoir le
+# role `tool` (ollama n'accepte que system/user/assistant), donc chaque exemple
+# ouvrait un appel d'outil auquel RIEN ne repondait jamais. Toute conversation
+# commencait ainsi sur un appel en suspens — le modele passait son tour a vouloir
+# le satisfaire (douze `read_file` d'affilee sur le meme fichier), puis, force de
+# conclure, repondait sur le `package.json` de l'exemple au lieu du fichier lu.
+# Le gabarit qwen sait deja appeler un outil : ne rien montrer vaut mieux que de
+# montrer un echange tronque.
