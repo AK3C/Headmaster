@@ -1,0 +1,83 @@
+<!-- Les controles du CARNET, joues dans la vraie page, dans un vrai navigateur.
+     Ils sortent par un POST /resultats que `test/carnet.js` attend — voir la-bas
+     pourquoi ce banc existe. -->
+<script>
+const R=[]; const dors=(ms)=>new Promise(r=>setTimeout(r,ms));
+const dit=(n,ok,i)=>R.push((ok?'OK':'KO')+' ~ '+n+' ~ '+i);
+setTimeout(async()=>{
+ try{
+  await dors(400);
+  dit('la bibliotheque est vide et propose de creer', !!document.querySelector('.cv.neuf'),
+    document.querySelectorAll('.cv').length+' tuile(s)');
+  document.querySelector('.cv.neuf').click();
+  await dors(600);
+  dit('creer ouvre le carnet tout de suite', !!CARNET && document.querySelector('#carnet').classList.contains('on'),
+    CARNET?CARNET.titre+' / '+CARNET.id:'aucun');
+  dit('une page, du papier quadrille', PAGES.length===1 && PAGES[0].el.className.includes('quadrille5'),
+    PAGES.length+' page, classe='+PAGES[0].el.className);
+  const r=PAGES[0].el.getBoundingClientRect();
+  dit('la page a la proportion d une feuille', Math.abs(r.height/r.width-297/210)<0.02,
+    Math.round(r.width)+'x'+Math.round(r.height));
+  // la barre est a GAUCHE, a mi-hauteur, et ne mange pas la page
+  const b=document.querySelector('#barre').getBoundingClientRect();
+  dit('la barre est au bord gauche, a mi-hauteur', b.left<40 && Math.abs((b.top+b.bottom)/2-innerHeight/2)<120,
+    'x='+Math.round(b.left)+' centre='+Math.round((b.top+b.bottom)/2)+' ecran='+innerHeight);
+  dit('elle ne recouvre pas la page', b.right < r.left+2, 'barre finit a '+Math.round(b.right)+', page commence a '+Math.round(r.left));
+  // on ecrit au stylet
+  const cv=PAGES[0].cv;
+  const ev=(t,x,y,type)=>cv.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerType:type,
+    pressure:0.6,isPrimary:true,bubbles:true,pointerId:1,width:2,height:2}));
+  ev('pointerdown',r.left+60,r.top+80,'pen');
+  for(let k=0;k<20;k++) ev('pointermove',r.left+60+k*8,r.top+80+Math.sin(k)*10,'pen');
+  ev('pointerup',r.left+220,r.top+80,'pen');
+  dit('le stylet laisse un trait', PAGES[0].traits.length===1 && PAGES[0].traits[0].p.length>10,
+    PAGES[0].traits.length+' trait, '+(PAGES[0].traits[0]||{p:[]}).p.length+' points');
+  // le doigt, outil « main », ne doit rien laisser
+  OUTIL='main'; majDessine();
+  ev('pointerdown',r.left+60,r.top+200,'touch');
+  ev('pointermove',r.left+160,r.top+200,'touch');
+  ev('pointerup',r.left+160,r.top+200,'touch');
+  dit('le doigt ne laisse rien quand l outil est « main »', PAGES[0].traits.length===1,
+    PAGES[0].traits.length+' trait');
+  // ... mais le stylet ecrit quand meme
+  ev('pointerdown',r.left+60,r.top+240,'pen');
+  ev('pointermove',r.left+160,r.top+240,'pen');
+  ev('pointerup',r.left+160,r.top+240,'pen');
+  dit('le stylet ecrit meme en mode « main »', PAGES[0].traits.length===2, PAGES[0].traits.length+' traits');
+  OUTIL='stylo'; majDessine();
+  await dors(1400);   // l'enregistrement part 800 ms apres le trait
+  const relu=await fetch('/api/notes/'+CARNET.id+'/p/p001').then(x=>x.json());
+  dit('la page est enregistree toute seule', (relu.traits||[]).length===2, (relu.traits||[]).length+' traits sur le disque');
+  // annuler
+  annule();
+  dit('annuler retire le dernier trait', PAGES[0].traits.length===1, PAGES[0].traits.length+' trait');
+  // + page
+  await patch({ajoute:true});
+  await dors(300);
+  dit('+ page ajoute une feuille', PAGES.length===2 && CARNET.pages.length===2, PAGES.length+' pages');
+  // le sommaire
+  await ouvreSommaire();
+  await dors(200);
+  dit('le sommaire montre toutes les pages', document.querySelectorAll('#somm .v').length===2,
+    document.querySelectorAll('#somm .v').length+' vignettes');
+  document.querySelector('#somm').classList.remove('on');
+  // le papier tourne
+  await patch({papier:'ligne8'});
+  await dors(200);
+  dit('le papier se change', PAGES[0].el.className.includes('ligne8'), PAGES[0].el.className);
+  // le retour VISIBLE : une tablette n'a pas d'echap
+  dit('un bouton ramene a la bibliotheque', !!document.querySelector('#cback'),
+    document.querySelector('#cback')?'presente':'ABSENT');
+  document.querySelector('#cback').click();
+  await dors(400);
+  dit('et il ramene vraiment', !CARNET && !document.querySelector('#carnet').classList.contains('on'),
+    CARNET?'toujours dans le carnet':'bibliotheque');
+  // retour a la bibliotheque : le carnet est la
+  await ouvreBiblio();
+  await dors(400);
+  dit('le carnet est dans la bibliotheque', document.querySelectorAll('.cv:not(.neuf)').length===1,
+    document.querySelectorAll('.cv:not(.neuf)').length+' carnet(s)');
+ }catch(e){ dit('EXCEPTION',false,String(e&&e.stack||e).slice(0,200)); }
+ try{ await fetch('/resultats',{method:'POST',body:R.join(' @@ ')}); }catch(e){}
+},300);
+</script>

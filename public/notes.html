@@ -48,11 +48,107 @@
     #top .hint{display:none}        /* pas de clavier : l'aide ne sert a rien */
   }
   /* en flux, pas en hauteur calculee : l'en-tete grandit avec l'encoche du telephone */
-  #body{flex:1;min-height:0;display:grid;place-items:center;padding:24px}
+  #body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la barre
+     du carnet resterait affichee dans la bibliotheque */
+  #cbar[hidden]{display:none}
+  /* un outil pris : le doigt dessine, on lui retire donc le defilement */
+  #carnet.dessine .pg canvas{touch-action:none}
   .vide{text-align:center;max-width:440px}
   .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
   .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
   .vide code{font-family:var(--mono);font-size:11px;color:var(--accent)}
+  /* ---------- la bibliotheque ---------- */
+  #biblio{padding:18px 16px 40px;overflow:auto;flex:1;min-height:0}
+  #biblio .barre{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  #biblio input{flex:1;max-width:340px;background:var(--panel2);border:1px solid #22304a;
+    border-radius:11px;padding:10px 12px;color:var(--txt);font:12px/1 inherit;outline:none}
+  #biblio input:focus{border-color:var(--accent)}
+  #biblio .tri{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#3d4a5c}
+  .carnets{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:14px}
+  /* Une tuile = une couverture. La TRANCHE de couleur se retrouve dans le carnet
+     ouvert : on sait ou l'on est sans lire le titre. */
+  .cv{position:relative;aspect-ratio:3/4;background:#f2efe9;border:1px solid #d7d2c8;
+    border-radius:7px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;
+    padding:12px 12px 10px 20px;transition:transform .12s ease-out}
+  .cv:active{transform:scale(.97)}
+  .cv i{position:absolute;left:5px;top:5px;bottom:5px;width:7px;border-radius:3px}
+  .cv b{font:700 12px/1.25 inherit;color:#1b1f26;display:-webkit-box;-webkit-line-clamp:3;
+    -webkit-box-orient:vertical;overflow:hidden}
+  .cv s{margin-top:auto;text-decoration:none;font:600 8.5px/1 var(--mono);color:#7a746a}
+  .cv .traits{position:absolute;left:20px;right:12px;top:52px;height:40%;opacity:.55}
+  .cv .traits u{display:block;height:1.5px;background:#b9b3a8;border-radius:1px;margin-bottom:7px}
+  .cv.neuf{background:#0a0f18;border:1px dashed #2a3a52;align-items:center;justify-content:center;
+    padding:12px;color:var(--dim)}
+  .cv.neuf b{color:var(--dim);font:700 10px/1 var(--mono);letter-spacing:.6px;text-align:center}
+  .cv.neuf em{font-style:normal;font-size:26px;line-height:1;margin-bottom:8px;color:#2f3b4c}
+
+  /* ---------- un carnet ouvert ---------- */
+  #carnet{flex:1;min-height:0;display:none;position:relative}
+  #carnet.on{display:block}
+  #pages{position:absolute;inset:0;overflow:auto;padding:18px 0 90px;
+    -webkit-overflow-scrolling:touch;background:#05080d}
+  .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
+    border-radius:2px}
+  .pg canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:pan-y}
+  .pg .n{position:absolute;right:4px;bottom:-13px;font:600 8px var(--mono);color:#3d4a5c}
+  /* Le papier est un fond CSS, en POURCENTAGE : il suit donc la largeur de la page,
+     donc le zoom, sans qu'on ait a le redessiner. 5 mm sur 210 = 2.381 %. */
+  .pg.quadrille5{background-image:
+    linear-gradient(#dcd7cb 1px,transparent 1px),linear-gradient(90deg,#dcd7cb 1px,transparent 1px);
+    background-size:2.381% 1.684%}
+  .pg.ligne8{background-image:linear-gradient(#dcd7cb 1px,transparent 1px);
+    background-size:100% 2.694%}
+  .pg.points5{background-image:radial-gradient(#cfc9bc 1.1px,transparent 1.1px);
+    background-size:2.381% 1.684%}
+  .pg .plus{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font:700 11px/1 var(--mono);letter-spacing:1px;color:#9aa7b5}
+
+  /* ---------- la barre, sous le pouce ---------- */
+  /* A GAUCHE et a mi-hauteur : la main qui TIENT la tablette change d'outil, celle qui
+     ecrit ne bouge jamais. Basculable a droite — un gaucher tient de l'autre cote. */
+  #barre{position:absolute;top:50%;transform:translateY(-50%);left:10px;z-index:6;
+    display:flex;flex-direction:column;gap:7px;padding:8px 7px;border-radius:22px;
+    background:#0d1522ee;border:1px solid #223044;box-shadow:0 6px 22px #0007}
+  #barre.droite{left:auto;right:10px}
+  #barre.replie{gap:0;padding:6px}
+  #barre.replie .cache{display:none}
+  #barre b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+    background:#131b27;border:1px solid #243040;color:var(--dim);cursor:pointer;
+    font:700 8px/1 var(--mono);letter-spacing:.3px;user-select:none;-webkit-user-select:none}
+  #barre b.on{background:var(--accent);border-color:var(--accent);color:#08111c}
+  #barre .sep{height:1px;background:#223044;margin:2px 4px}
+  #barre .co{width:38px;display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+  #barre .co i{width:14px;height:14px;border-radius:50%;border:1.5px solid #243040;cursor:pointer}
+  #barre .co i.on{border-color:#fff;transform:scale(1.15)}
+  #barre .ep{display:flex;gap:6px;align-items:center;justify-content:center;height:20px}
+  #barre .ep i{border-radius:50%;background:#6f7e95;cursor:pointer}
+  #barre .ep i.on{background:#fff}
+
+  /* ---------- la barre du haut du carnet ---------- */
+  #cbar{display:flex;align-items:center;gap:10px;padding:0 12px 9px 12px;flex:0 0 auto}
+  #cbar .t{font:700 12px/1 inherit;color:var(--txt);background:none;border:none;outline:none;
+    padding:4px 6px;border-radius:6px;min-width:60px;max-width:38vw}
+  #cbar .t:focus{background:#0c131d;box-shadow:0 0 0 1px #22304a}
+  #cbar .tr{width:5px;height:18px;border-radius:3px;flex:0 0 auto}
+  #cbar .p{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#3d4a5c;background:#0c131d;
+    border:1px solid #22304a;border-radius:11px;padding:8px 10px;cursor:pointer}
+  #cbar .etat{font:600 9px/1 var(--mono);letter-spacing:.4px;color:#2f5d3f}
+  #cbar .etat.wip{color:var(--busy)}
+
+  /* ---------- le sommaire, plein ecran ---------- */
+  #somm{position:absolute;inset:0;z-index:9;background:#05080df2;padding:16px;overflow:auto;
+    display:none}
+  #somm.on{display:block}
+  #somm .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px}
+  #somm .v{position:relative;aspect-ratio:210/297;background:#f2efe9;border:1.5px solid #d7d2c8;
+    border-radius:3px;cursor:pointer;overflow:hidden}
+  #somm .v.on{border-color:var(--accent)}
+  #somm .v canvas{position:absolute;inset:0;width:100%;height:100%}
+  #somm .v s{position:absolute;left:0;right:0;bottom:-15px;text-align:center;text-decoration:none;
+    font:600 8px var(--mono);color:var(--dim)}
+  #somm .g div.add{display:grid;place-items:center;aspect-ratio:210/297;border:1px dashed #2a3a52;
+    border-radius:3px;color:var(--dim);font:700 9px var(--mono);cursor:pointer}
 </style>
 </head>
 <body>
@@ -63,20 +159,23 @@
       CARNETS
     </div>
     <h1 id="titre">BIBLIOTHEQUE</h1>
+    <div id="cbar" hidden></div>
     <span class="grow"></span>
     <span class="hint">n : revenir aux agents · tab : les espaces</span>
   </header>
   <div id="body">
-    <div class="vide">
-      <b>LE CARNET N'EST PAS ENCORE MEUBLE</b>
-      <p>La bascule, elle, fonctionne : cet ecran est un univers a part, charge une
-      seule fois, et l'autre continue de tourner derriere — les agents n'ont pas ete
-      interrompus.</p>
-      <p>Viennent ensuite, dans cet ordre : la bibliotheque de carnets, une page vierge
-      et le stylo, l'import d'un PDF, l'ecriture hors ligne, puis le tuteur.</p>
-      <p>La pastille <b>CARNETS</b>, en haut a gauche, ouvre les espaces de travail —
-      c'est par la qu'on repart, au doigt comme au clavier.</p>
-      <p><code>n</code> revient aux agents · <code>tab</code> ouvre les espaces</p>
+    <div id="biblio">
+      <div class="barre">
+        <input id="q" placeholder="chercher un carnet…" autocapitalize="off" autocorrect="off">
+        <span class="tri" id="tri">les plus recents d'abord</span>
+      </div>
+      <div class="carnets" id="grille"></div>
+    </div>
+
+    <div id="carnet">
+      <div id="pages"></div>
+      <div id="barre"></div>
+      <div id="somm"><div class="g" id="sommG"></div></div>
     </div>
   </div>
 <script>
@@ -147,6 +246,495 @@ document.addEventListener('keydown', (e) => {
     pont('key', { key: e.key });
   }
 });
+
+/* ======================================================================
+ * L'APP CARNET
+ * ====================================================================== */
+
+const $ = (s) => document.querySelector(s);
+const api = (p, opt) => fetch(p, opt).then((r) => r.json());
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const A4 = 297 / 210;              // une page a la proportion d'une feuille
+const COULEURS = ['#1a53d0', '#1b1f26', '#c0433a', '#2f7d4f', '#ffe14d'];
+const EPAISSEURS = [0.0016, 0.0026, 0.0042];   // en fraction de LARGEUR de page
+const W_SURL = 0.020;
+const PAPIERS = ['quadrille5', 'ligne8', 'points5', 'blanc'];
+
+let CARNET = null;                 // le carnet ouvert : { id, titre, papier, tranche, pages }
+let PAGES = [];                    // une entree par page : { id, el, cv, traits, charge, undo }
+let OUTIL = 'stylo';               // stylo | surl | gomme | main
+let DERNIER_STYLO = 'stylo';       // ce que le stylet reprend quand l'outil est « main »
+let COULEUR = COULEURS[0];
+let EPAISSEUR = 1;
+let COTE = 'gauche';
+let TRACE = null;                  // le trait en cours
+try {
+  OUTIL = localStorage.getItem('nt_outil') || 'stylo';
+  COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
+  EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
+  COTE = localStorage.getItem('nt_cote') || 'gauche';
+} catch {}
+
+/* ---------- la bibliotheque ---------- */
+
+async function ouvreBiblio() {
+  CARNET = null; PAGES = [];
+  $('#carnet').classList.remove('on');
+  $('#biblio').style.display = '';
+  $('#cbar').hidden = true;
+  $('#titre').hidden = false;
+  const r = await api('/api/notes').catch(() => ({ notes: [] }));
+  rendBiblio(r.notes || []);
+}
+
+function rendBiblio(notes) {
+  BIBLIO = notes;
+  const q = ($('#q').value || '').toLowerCase().trim();
+  const list = q ? notes.filter((c) => (c.titre || '').toLowerCase().includes(q)) : notes;
+  const g = $('#grille');
+  g.innerHTML = '';
+  for (const c of list) {
+    const el = document.createElement('div');
+    el.className = 'cv';
+    el.innerHTML = `<i style="background:${esc(c.tranche || '#4f8be3')}"></i>`
+      + `<b>${esc(c.titre)}</b>`
+      + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
+      + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
+    el.onclick = () => ouvreCarnet(c.id);
+    g.appendChild(el);
+  }
+  // La tuile de creation FERME la grille : c'est le geste qu'on cherche quand on n'a
+  // rien trouve, et au premier lancement c'est la seule chose a l'ecran.
+  const neuf = document.createElement('div');
+  neuf.className = 'cv neuf';
+  neuf.innerHTML = '<em>+</em><b>NOUVEAU</b>';
+  neuf.onclick = creeCarnet;
+  g.appendChild(neuf);
+}
+let BIBLIO = [];
+
+function quand(t) {
+  if (!t) return '—';
+  const j = Math.floor((Date.now() - t) / 86400000);
+  if (j <= 0) return 'aujourd hui';
+  if (j === 1) return 'hier';
+  if (j < 7) return `il y a ${j} j`;
+  return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+}
+
+/**
+ * Creer ne pose AUCUNE question : un carnet coute 300 octets, une boite de dialogue
+ * coute trois gestes. Le nom se change ensuite, en tapant dessus dans la barre du haut.
+ */
+async function creeCarnet() {
+  const n = BIBLIO.length + 1;
+  const tranche = COULEURS[(n - 1) % COULEURS.length];
+  const c = await api('/api/notes', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ titre: 'Carnet ' + n, tranche }),
+  }).catch(() => null);
+  if (c && c.id) ouvreCarnet(c.id);
+}
+
+/* ---------- un carnet ouvert ---------- */
+
+async function ouvreCarnet(id) {
+  const c = await api('/api/notes/' + id).catch(() => null);
+  if (!c || !c.id) return;
+  CARNET = c;
+  try { localStorage.setItem('nt_dernier', id); } catch {}
+  $('#biblio').style.display = 'none';
+  $('#carnet').classList.add('on');
+  $('#titre').hidden = true;
+  rendCbar();
+  rendBarre();
+  rendPages();
+}
+
+function rendCbar() {
+  const b = $('#cbar');
+  b.hidden = false;
+  // Le « ‹ » d'abord : sans lui, on entre dans un carnet et plus rien de VISIBLE n'en
+  // sort — echap demande un clavier, et une tablette n'en a pas.
+  b.innerHTML = '<span class="p" id="cback">‹</span>'
+    + `<span class="tr" style="background:${esc(CARNET.tranche || '#4f8be3')}"></span>`
+    + `<input class="t" id="ctitre" value="${esc(CARNET.titre)}">`
+    + `<span class="p" id="cpage">1 / ${CARNET.pages.length}</span>`
+    + `<span class="p" id="cpapier">${esc(nomPapier(CARNET.papier))}</span>`
+    + '<span class="etat" id="cetat"></span>';
+  // le titre s'edite sur place : c'est le seul endroit ou l'on nomme un carnet
+  const t = $('#ctitre');
+  t.onchange = () => patch({ titre: t.value });
+  t.onkeydown = (e) => { if (e.key === 'Enter') t.blur(); };
+  $('#cback').onclick = () => ouvreBiblio();
+  $('#cpage').onclick = () => ouvreSommaire();
+  $('#cpapier').onclick = () => {
+    const i = (PAPIERS.indexOf(CARNET.papier) + 1) % PAPIERS.length;
+    patch({ papier: PAPIERS[i] });
+  };
+}
+
+const nomPapier = (p) => ({ quadrille5: 'quadrille', ligne8: 'ligne', points5: 'points', blanc: 'blanc' }[p] || 'quadrille');
+
+async function patch(champs) {
+  const c = await api('/api/notes/' + CARNET.id, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(champs),
+  }).catch(() => null);
+  if (!c || !c.id) return;
+  const memePages = c.pages.length === CARNET.pages.length;
+  CARNET = c;
+  rendCbar();
+  if (!memePages) rendPages(); else majPapier();
+}
+
+function majPapier() {
+  for (const p of PAGES) p.el.className = 'pg ' + (CARNET.papier || 'quadrille5');
+}
+
+/** Largeur d'une page : celle de la colonne, plafonnee — au-dela on ecrit trop large. */
+function largeurPage() {
+  const box = $('#pages');
+  return Math.min((box.clientWidth || 700) - 34, 920);
+}
+
+function rendPages() {
+  const box = $('#pages');
+  box.innerHTML = '';
+  PAGES = [];
+  const W = largeurPage();
+  CARNET.pages.forEach((id, i) => {
+    const el = document.createElement('div');
+    el.className = 'pg ' + (CARNET.papier || 'quadrille5');
+    el.style.width = W + 'px';
+    el.style.height = Math.round(W * A4) + 'px';
+    const cv = document.createElement('canvas');
+    el.appendChild(cv);
+    const n = document.createElement('span');
+    n.className = 'n'; n.textContent = String(i + 1);
+    el.appendChild(n);
+    box.appendChild(el);
+    const p = { id, el, cv, traits: [], charge: false, undo: [] };
+    PAGES.push(p);
+    bindInk(i);
+    chargePage(i);
+  });
+  // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
+  const add = document.createElement('div');
+  add.className = 'pg';
+  add.style.cssText = `width:${W}px;height:${Math.round(W * A4 * 0.16)}px;background:#0a0f18;`
+    + 'border:1px dashed #2a3a52;box-shadow:none';
+  add.innerHTML = '<span class="plus">+ PAGE</span>';
+  add.onclick = () => patch({ ajoute: true });
+  box.appendChild(add);
+  box.onscroll = () => { clearTimeout(box._t); box._t = setTimeout(majNumero, 120); };
+  majNumero();
+}
+
+async function chargePage(i) {
+  const p = PAGES[i];
+  if (!p || p.charge) return;
+  p.charge = true;
+  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`).catch(() => null);
+  if (!r || !PAGES[i] || PAGES[i] !== p) return;
+  p.traits = Array.isArray(r.traits) ? r.traits : [];
+  dessine(i);
+}
+
+function majNumero() {
+  const box = $('#pages');
+  const y = box.scrollTop || 0;
+  let i = 0, h = 0;
+  for (; i < PAGES.length - 1; i++) {
+    h += PAGES[i].el.offsetHeight + 16;
+    if (h > y + 40) break;
+  }
+  const el = $('#cpage');
+  if (el) el.textContent = `${i + 1} / ${PAGES.length}`;
+}
+
+/* ---------- l'encre ---------- */
+
+/**
+ * Qui ecrit ? **Le stylet toujours**, quel que soit l'outil choisi — poser la mine,
+ * c'est vouloir ecrire, et personne ne veut choisir un mode avant. Le doigt, lui,
+ * n'ecrit que si un outil est pris : autrement il fait defiler, et la paume avec lui.
+ */
+function outilPour(ev) {
+  if (ev.pointerType === 'pen') return OUTIL === 'main' ? DERNIER_STYLO : OUTIL;
+  return OUTIL === 'main' ? null : OUTIL;
+}
+
+function pos(ev, p) {
+  const r = p.cv.getBoundingClientRect();
+  return {
+    x: (ev.clientX - r.left) / (r.width || 1),
+    y: (ev.clientY - r.top) / (r.height || 1),
+    p: typeof ev.pressure === 'number' && ev.pressure > 0 ? ev.pressure : 0.5,
+  };
+}
+
+function bindInk(i) {
+  const p = PAGES[i];
+  const c = p.cv;
+  c.addEventListener('pointerdown', (ev) => {
+    const o = outilPour(ev);
+    if (!o) return;                       // le doigt, outil « main » : on defile
+    ev.preventDefault();
+    if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
+    const pt = pos(ev, p);
+    if (o === 'gomme') { pousseUndo(i); return efface(i, pt); }
+    pousseUndo(i);
+    TRACE = {
+      i, o, c: o === 'surl' ? '#ffe14d' : COULEUR,
+      e: o === 'surl' ? W_SURL : EPAISSEURS[EPAISSEUR],
+      p: [[r3(pt.x), r3(pt.y), r2(pt.p)]],
+    };
+    p.traits.push(TRACE);
+  });
+  c.addEventListener('pointermove', (ev) => {
+    if (TRACE && TRACE.i === i) {
+      ev.preventDefault();
+      // le stylet envoie plus de points que d'evenements : les prendre tous, c'est la
+      // difference entre un trait lisse et un trait a facettes
+      // ... mais la liste peut etre VIDE (evenement synthetique, navigateur avare) :
+      // sans ce repli, le point sous la mine serait purement et simplement perdu, et le
+      // trait resterait au premier point pose.
+      const bruts = (ev.getCoalescedEvents ? ev.getCoalescedEvents() : []) || [];
+      for (const b of (bruts.length ? bruts : [ev])) {
+        const q = pos(b, p); TRACE.p.push([r3(q.x), r3(q.y), r2(q.p)]);
+      }
+      dessine(i);
+      return;
+    }
+    if (OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
+  });
+  const fin = () => { if (TRACE) { TRACE = null; sauveSoon(i); } };
+  c.addEventListener('pointerup', fin);
+  c.addEventListener('pointercancel', fin);
+  c.addEventListener('pointerleave', fin);
+}
+
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/** La gomme efface le TRAIT touche, pas des pixels : c'est la seule qui s'annule. */
+function efface(i, pt) {
+  const p = PAGES[i];
+  const r = 0.014;
+  const reste = p.traits.filter((t) => !t.p.some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r));
+  if (reste.length !== p.traits.length) { p.traits = reste; dessine(i); sauveSoon(i); }
+}
+
+function pousseUndo(i) {
+  const p = PAGES[i];
+  p.undo.push(JSON.stringify(p.traits));
+  if (p.undo.length > 40) p.undo.shift();
+}
+
+function annule() {
+  // on annule la page qu'on REGARDE : c'est celle sur laquelle on vient d'ecrire
+  const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
+  const p = PAGES[i];
+  if (!p || !p.undo.length) return;
+  p.traits = JSON.parse(p.undo.pop());
+  dessine(i); sauveSoon(i);
+}
+
+function pageVue() {
+  const box = $('#pages');
+  const y = (box.scrollTop || 0) + 40;
+  let h = 0;
+  for (let i = 0; i < PAGES.length; i++) {
+    h += PAGES[i].el.offsetHeight + 16;
+    if (h > y) return i;
+  }
+  return PAGES.length - 1;
+}
+
+function dessine(i) {
+  const p = PAGES[i];
+  if (!p) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = p.el.clientWidth, H = p.el.clientHeight;
+  if (p.cv.width !== Math.round(W * dpr)) {
+    p.cv.width = Math.round(W * dpr);
+    p.cv.height = Math.round(H * dpr);
+  }
+  const x = p.cv.getContext('2d');
+  x.clearRect(0, 0, p.cv.width, p.cv.height);
+  for (const t of p.traits) traceUn(x, t, p.cv.width, p.cv.height);
+}
+
+function traceUn(x, t, W, H) {
+  const pts = t.p || [];
+  if (!pts.length) return;
+  x.save();
+  x.strokeStyle = t.c;
+  x.lineCap = t.o === 'surl' ? 'butt' : 'round';
+  x.lineJoin = 'round';
+  x.globalAlpha = t.o === 'surl' ? 0.34 : 1;
+  if (pts.length === 1) {
+    x.fillStyle = t.c;
+    x.beginPath(); x.arc(pts[0][0] * W, pts[0][1] * H, (t.e * W) / 2, 0, 6.2832); x.fill();
+    x.restore(); return;
+  }
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k];
+    // la pression donne l'epaisseur : c'est elle qui fait qu'une note manuscrite ne
+    // ressemble pas a du fil de fer
+    const pr = t.o === 'surl' ? 1 : (0.55 + 0.9 * ((a[2] + b[2]) / 2));
+    x.lineWidth = Math.max(1, t.e * W * pr);
+    x.beginPath(); x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H); x.stroke();
+  }
+  x.restore();
+}
+
+/* ---------- enregistrer ---------- */
+
+/**
+ * 800 ms apres la fin du trait, la page part. Pas de bouton : un trait n'a pas d'etat
+ * intermediaire, il est fini ou il n'existe pas — rien a valider a la main, contrairement
+ * a un fichier texte ou une ligne a moitie tapee ne veut rien dire.
+ */
+const MINUTEURS = new Map();
+function sauveSoon(i) {
+  const p = PAGES[i];
+  if (!p) return;
+  etat('wip');
+  clearTimeout(MINUTEURS.get(p.id));
+  MINUTEURS.set(p.id, setTimeout(() => sauve(i), 800));
+}
+
+async function sauve(i) {
+  const p = PAGES[i];
+  if (!p || !CARNET) return;
+  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ traits: p.traits }),
+  }).catch(() => ({ error: 'reseau' }));
+  etat(r && r.ok ? 'ok' : 'ko');
+}
+
+function etat(quoi) {
+  const el = $('#cetat');
+  if (!el) return;
+  el.className = 'etat' + (quoi === 'wip' ? ' wip' : '');
+  el.textContent = quoi === 'wip' ? '…' : (quoi === 'ok' ? 'enregistre' : 'non enregistre');
+}
+
+/* ---------- la barre, sous le pouce ---------- */
+
+function rendBarre() {
+  const b = $('#barre');
+  b.className = (COTE === 'droite' ? 'droite' : '') + (BARRE_REPLIEE ? ' replie' : '');
+  const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}${n === 'main' ? '' : ' cache'}">${t}</b>`;
+  b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM') + o('main', 'MAIN')
+    + '<div class="sep cache"></div>'
+    + '<div class="co cache">' + COULEURS.map((c) =>
+      `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
+    + '<div class="ep cache">' + EPAISSEURS.map((e, k) =>
+      `<i data-e="${k}" class="${EPAISSEUR === k ? 'on' : ''}" style="width:${4 + k * 3}px;height:${4 + k * 3}px"></i>`).join('') + '</div>'
+    + '<div class="sep cache"></div>'
+    + '<b data-a="undo" class="cache">↺</b>'
+    + `<b data-a="cote" class="cache">${COTE === 'gauche' ? '→' : '←'}</b>`
+    + `<b data-a="plie">${BARRE_REPLIEE ? '▸' : '▾'}</b>`;
+  b.onclick = (ev) => {
+    const el = ev.target.closest ? ev.target.closest('[data-o],[data-c],[data-e],[data-a]') : null;
+    if (!el) return;
+    const d = el.dataset;
+    if (d.o) { OUTIL = d.o; if (d.o !== 'main') DERNIER_STYLO = d.o; garde('nt_outil', OUTIL); }
+    if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
+    if (d.e) { EPAISSEUR = Number(d.e); garde('nt_ep', String(EPAISSEUR)); }
+    if (d.a === 'undo') return annule();
+    if (d.a === 'cote') { COTE = COTE === 'gauche' ? 'droite' : 'gauche'; garde('nt_cote', COTE); }
+    if (d.a === 'plie') BARRE_REPLIEE = !BARRE_REPLIEE;
+    rendBarre();
+    majDessine();
+  };
+  majDessine();
+}
+let BARRE_REPLIEE = false;
+const garde = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+/**
+ * Un outil pris, le doigt DESSINE : il faut donc lui retirer le defilement, sinon le
+ * navigateur emporte le geste et le trait s'arrete au premier millimetre.
+ */
+function majDessine() {
+  $('#carnet').classList.toggle('dessine', OUTIL !== 'main');
+}
+
+/* ---------- le sommaire ---------- */
+
+async function ouvreSommaire() {
+  const s = $('#somm');
+  s.classList.add('on');
+  const g = $('#sommG');
+  g.innerHTML = '';
+  const vue = pageVue();
+  for (let i = 0; i < PAGES.length; i++) {
+    const p = PAGES[i];
+    if (!p.charge) await chargePage(i);
+    const v = document.createElement('div');
+    v.className = 'v' + (i === vue ? ' on' : '');
+    const cv = document.createElement('canvas');
+    cv.width = 210; cv.height = 297;
+    v.appendChild(cv);
+    const s2 = document.createElement('s'); s2.textContent = String(i + 1);
+    v.appendChild(s2);
+    g.appendChild(v);
+    const x = cv.getContext('2d');
+    x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
+    for (const t of p.traits) traceUn(x, t, 210, 297);
+    v.onclick = () => { vaPage(i); s.classList.remove('on'); };
+  }
+  const add = document.createElement('div');
+  add.className = 'add'; add.textContent = '+ PAGE';
+  add.onclick = () => { s.classList.remove('on'); patch({ ajoute: true }); };
+  g.appendChild(add);
+  s.onclick = (ev) => { if (ev.target === s) s.classList.remove('on'); };
+}
+
+function vaPage(i) {
+  const p = PAGES[i];
+  if (p) $('#pages').scrollTop = p.el.offsetTop - 18;
+  majNumero();
+}
+
+/* ---------- entrees ---------- */
+
+$('#q').addEventListener('input', () => rendBiblio(BIBLIO));
+
+// deux doigts vers le bas : le sommaire. Le geste vaut ce que vaut sa decouverte —
+// la pastille « 3/12 » fait la meme chose, et elle, elle se voit.
+{
+  let y0 = null;
+  const box = $('#carnet');
+  box.addEventListener('touchstart', (e) => {
+    y0 = (e.touches && e.touches.length === 2) ? e.touches[0].clientY : null;
+  }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    if (y0 === null || !e.touches || e.touches.length !== 2) return;
+    if (e.touches[0].clientY - y0 > 60) { y0 = null; ouvreSommaire(); }
+  }, { passive: true });
+  box.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+}
+
+document.getElementById('retour').oncontextmenu = (e) => { e.preventDefault(); ouvreBiblio(); };
+$('#titre').onclick = () => ouvreBiblio();
+
+// la barre du haut du carnet porte le retour a la bibliotheque
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#somm').classList.contains('on')) { $('#somm').classList.remove('on'); return; }
+  if (e.key === 'Escape' && CARNET) ouvreBiblio();
+});
+
+window.addEventListener('resize', () => { if (CARNET) rendPages(); });
+
+ouvreBiblio();
 
 pont('ready');
 </script>

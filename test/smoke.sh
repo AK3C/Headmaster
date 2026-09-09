@@ -31,6 +31,12 @@ echo "2 bis. mise en page (navigateur)"
 node "$SKILL_DIR/test/layout.js" > "$TMP/layout.log" 2>&1
 check "aucun KO"        "$(grep -c ' KO$' "$TMP/layout.log")" "0"
 
+# Le carnet : la vraie page, un vrai navigateur, un serveur jetable. Passe aussi si
+# aucun navigateur n'est installe — voir test/carnet.js.
+echo "2 ter. le carnet (navigateur)"
+node "$SKILL_DIR/test/carnet.js" > "$TMP/carnet.log" 2>&1
+check "aucun KO"        "$(grep -c ' KO$' "$TMP/carnet.log")" "0"
+
 echo "3. garde-fou des autorisations"
 node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1
 # on ne compte que les controles NUMEROTES : la derniere ligne du banc ('20 controles

@@ -2521,6 +2521,62 @@ function rangeOf(entete, taille) {
   return { debut, fin: Math.min(fin, taille - 1) };
 }
 
+/* ---------------------------------------------------------------- carnets ---
+ * `~/notes/<carnet>/` : un dossier par carnet, `carnet.json` + une page par fichier.
+ * Hors du dossier de l'app exprès — ce sont les donnees d'Antoine, pas du code, et un
+ * agent doit pouvoir les lire comme n'importe quel fichier.
+ */
+const NOTES_DIR = process.env.PD_NOTES_DIR || path.join(os.homedir(), 'notes');
+
+const ecrit = (f, o) => fs.writeFileSync(f, JSON.stringify(o));
+
+/** Un identifiant de carnet est un nom de DOSSIER : il ne contient que ce qu'on choisit. */
+function idDepuis(titre) {
+  const base = String(titre || '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')     // les accents ne font pas un dossier
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return base || 'carnet';
+}
+
+/** Le meme titre deux fois ne doit pas ecraser le premier carnet. */
+function idLibre(titre) {
+  const base = idDepuis(titre);
+  let id = base;
+  for (let n = 2; fs.existsSync(path.join(NOTES_DIR, id)); n++) id = `${base}-${n}`;
+  return id;
+}
+
+function lireCarnet(id) {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(NOTES_DIR, id, 'carnet.json'), 'utf8'));
+    c.id = id;
+    c.pages = Array.isArray(c.pages) && c.pages.length ? c.pages : ['p001'];
+    return c;
+  } catch { return null; }
+}
+
+function lirePage(id, page) {
+  try { return JSON.parse(fs.readFileSync(path.join(NOTES_DIR, id, page + '.json'), 'utf8')); }
+  catch { return { v: 1, papier: null, traits: [] }; }   // page neuve : une page blanche
+}
+
+/** Une ecriture de page rend le carnet plus recent : c'est ce qui trie la bibliotheque. */
+function touche(id) {
+  const c = lireCarnet(id);
+  if (!c) return;
+  c.modifie = Date.now();
+  try { ecrit(path.join(NOTES_DIR, id, 'carnet.json'), c); } catch {}
+}
+
+function listeCarnets() {
+  let noms = [];
+  try { noms = fs.readdirSync(NOTES_DIR); } catch { return []; }
+  return noms
+    .map((n) => lireCarnet(n))
+    .filter(Boolean)
+    .sort((a, b) => (b.modifie || 0) - (a.modifie || 0));
+}
+
 function send(res, code, body, headers) {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   res.writeHead(code, {
@@ -3074,6 +3130,40 @@ async function handle(req, res, url) {
     return send(res, 200, { dir, exists: true, entries });
   }
 
+  /* ------------------------------------------------------------- carnets ---
+   * L'univers CARNET range ses donnees comme le reste de l'app : des FICHIERS, que les
+   * agents savent deja lire. Un dossier par carnet, un `carnet.json` pour ce qui le
+   * decrit, et **un fichier par page**.
+   *
+   * Un fichier par page, et c'est le point qui decide de tout : un carnet de 150 pages
+   * en un seul JSON, c'est reecrire des megaoctets a chaque trait. Une page pese
+   * quelques ko, on l'ecrit a la fin de chaque trait sans y penser.
+   */
+  if (req.method === 'GET' && p === '/api/notes') {
+    return send(res, 200, { notes: listeCarnets() });
+  }
+  {
+    const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})(?:\/p\/(p\d{3}))?$/.exec(p);
+    if (m && req.method === 'GET') {
+      const c = lireCarnet(m[1]);
+      if (!c) return send(res, 404, { error: 'carnet inconnu' });
+      if (!m[2]) return send(res, 200, c);
+      return send(res, 200, lirePage(m[1], m[2]));
+    }
+    if (m && m[2] && req.method === 'PUT') {
+      const corps = await readBody(req);
+      const c = lireCarnet(m[1]);
+      if (!c) return send(res, 404, { error: 'carnet inconnu' });
+      try {
+        ecrit(path.join(NOTES_DIR, m[1], m[2] + '.json'), {
+          v: 1, papier: corps.papier || null, traits: Array.isArray(corps.traits) ? corps.traits : [],
+        });
+        touche(m[1]);
+      } catch (e) { return send(res, 500, { error: String(e) }); }
+      return send(res, 200, { ok: true });
+    }
+  }
+
   // Le contenu d'un fichier, pour l'editeur. Borne a 400 ko : au-dela ce n'est plus du
   // code, et le telephone n'en afficherait rien d'utile.
   if (req.method === 'GET' && p === '/api/file') {
@@ -3583,6 +3673,46 @@ async function handle(req, res, url) {
       try { after = fs.statSync(f).mtimeMs; } catch {}
       log(`fichier ecrit depuis l'editeur : ${f}`);
       return send(res, 200, { ok: true, mtime: after });
+    }
+
+    // --- carnets : creer, renommer, ajouter ou retirer une page ---
+    if (p === '/api/notes') {
+      const titre = String(body.titre || '').trim() || 'Carnet';
+      const id = idLibre(titre);
+      try {
+        fs.mkdirSync(path.join(NOTES_DIR, id), { recursive: true });
+        ecrit(path.join(NOTES_DIR, id, 'p001.json'), { v: 1, papier: null, traits: [] });
+        ecrit(path.join(NOTES_DIR, id, 'carnet.json'), {
+          v: 1, titre, papier: body.papier || 'quadrille5', tranche: body.tranche || '#4f8be3',
+          pages: ['p001'], cree: Date.now(), modifie: Date.now(),
+        });
+      } catch (e) { return send(res, 500, { error: String(e) }); }
+      log(`carnet cree : ${id}`);
+      return send(res, 200, lireCarnet(id));
+    }
+    {
+      const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})$/.exec(p);
+      if (m) {
+        const c = lireCarnet(m[1]);
+        if (!c) return send(res, 404, { error: 'carnet inconnu' });
+        // une page de plus : le fichier ET la liste, sinon la page existe sans exister
+        if (body.ajoute) {
+          const n = 'p' + String(c.pages.length + 1).padStart(3, '0');
+          ecrit(path.join(NOTES_DIR, m[1], n + '.json'), { v: 1, papier: null, traits: [] });
+          c.pages.push(n);
+        }
+        if (body.retire && c.pages.length > 1) {
+          const i = c.pages.indexOf(body.retire);
+          if (i >= 0) c.pages.splice(i, 1);       // le fichier reste : rien ne se perd
+        }
+        if (typeof body.titre === 'string' && body.titre.trim()) c.titre = body.titre.trim().slice(0, 80);
+        if (typeof body.papier === 'string') c.papier = body.papier;
+        if (typeof body.tranche === 'string') c.tranche = body.tranche;
+        c.modifie = Date.now();
+        try { ecrit(path.join(NOTES_DIR, m[1], 'carnet.json'), c); }
+        catch (e) { return send(res, 500, { error: String(e) }); }
+        return send(res, 200, c);
+      }
     }
 
     if (p === '/api/prompt') {
