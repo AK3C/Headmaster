@@ -4882,17 +4882,14 @@ function wsBarMove(dir) {
   const list = wsList();
   if (!list.length) return;
   const peuple = (cwd) => AGENTS.some((a) => wsKey(a) === cwd);
-  // Sauter les espaces vides est un CONFORT quand on circule entre agents : on tient la
-  // fleche pour retrouver une conversation, un dossier vide coute une pression pour
-  // rien. Mais ca ne doit jamais devenir un piege — depuis un espace sans agent (le
-  // carnet, ou un projet qu'on vient de creer), on parcourt TOUT, sinon il n'y a nulle
-  // part ou aller et la fleche ne repond plus. C'est exactement ce qui enfermait dans
-  // le carnet.
-  const saute = peuple(WS) && list.some(peuple);
   let i = WSPICK;
   for (let n = 0; n < list.length; n++) {
     i = ((i + dir) % list.length + list.length) % list.length;
-    if (saute && !peuple(list[i]) && !estNotes(list[i])) continue;   // le carnet se vise toujours
+    // Les projets sans agent sont sautes — on tient la fleche pour retrouver une
+    // conversation, un dossier vide coute une pression pour rien ; le doigt et le
+    // chiffre y vont toujours. Le CARNET, lui, se vise a la fleche bien qu'il n'ait
+    // aucun agent : il n'est pas un projet vide, c'est l'autre moitie de l'app.
+    if (!peuple(list[i]) && !estNotes(list[i])) continue;
     WSPICK = i;
     // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
     // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on

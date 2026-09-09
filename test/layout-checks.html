@@ -95,6 +95,10 @@ setTimeout(async () => {
     // appartient le clavier de part et d'autre d'un iframe — et c'est exactement ce
     // qui empechait de repartir du carnet aux fleches.
     const touche = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    // un projet PEUPLE et un projet VIDE : c'est la seule facon de verifier que la
+    // fleche saute le second et s'arrete quand meme sur le carnet
+    AGENTS = [{ id: 'g1', name: 'Pidgeot', cwd: '/p', status: 'idle', turns: 1, costUsd: 0 }];
+    PROJECTS = [{ cwd: '/p', skills: [], color: 'bleu' }, { cwd: '/vide', skills: [], color: 'rose' }];
     applyWs('/p');
     await dors(60);
     touche('n');
@@ -112,6 +116,13 @@ setTimeout(async () => {
     R('et la fleche fait sortir du carnet', WS === '/p', 'ws=' + WS);
     touche('Escape');
     await dors(60);
+    // la regle qui vaut depuis toujours : un projet sans agent ne coute pas une
+    // pression de fleche — mais le carnet, lui, s'atteint
+    applyWs('/p');
+    touche('Tab'); await dors(60);
+    touche('ArrowRight'); await dors(120);
+    R('la fleche saute le projet sans agent', WS === 'carnets:', 'ws=' + WS + ' (vide ignore)');
+    touche('Escape'); await dors(60);
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }
