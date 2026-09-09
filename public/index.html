@@ -6640,9 +6640,13 @@ async function askAbout(mode, i, pts, box) {
   const texte = await textIn(i, pts);
   const nom = short(FILE_PATH || '');
   const ref = `${nom} · p.${i + 1}`;
+  // le nom du fichier joint, pas la reference lisible : sans extension, l'agent qui
+  // l'ouvre recoit du JPEG en clair au lieu d'une image
+  const fichier = (nom.split('/').pop() || 'page').replace(/\.[^.]+$/, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60) + '-p' + (i + 1) + '.jpg';
   if (mode === 'libre') {
     // on joint l'image et on rend la main : la question, c'est lui qui l'ecrit
-    IMAGES.push({ name: ref, dataUrl: crop });
+    IMAGES.push({ name: fichier, dataUrl: crop });
     renderThumbs();
     const t = $('#txt');
     if (t) { t.value = t.value || `A propos de ${ref} : `; t.focus(); }
@@ -6654,7 +6658,7 @@ async function askAbout(mode, i, pts, box) {
     + (texte ? `« ${texte} »\n\n` : 'Le passage n\'a pas de texte selectionnable : lis l\'image jointe.\n\n')
     + 'Reponds court, en francais.';
   const r = await post('/api/prompt', {
-    text: corps, images: [{ name: ref, dataUrl: crop }], paths: [], targets: [CURRENT],
+    text: corps, images: [{ name: fichier, dataUrl: crop }], paths: [], targets: [CURRENT],
   }).catch((e) => ({ error: String(e && e.message || e) }));
   if (r.error) return toast('echec : ' + r.error);
   pushHistory(corps);

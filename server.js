@@ -2561,7 +2561,13 @@ function saveImages(images) {
     if (!m) continue;
     const raw = String(img.name || '').replace(/[/\\]/g, '_').replace(/^\.+/, '').slice(-90).trim();
     const ext = EXT_BY_MIME[m[1].toLowerCase()] || (raw.includes('.') ? raw.split('.').pop() : 'bin');
-    const name = raw || `${shortId()}.${ext}`;
+    // Un nom SANS extension rend l'image illisible a l'agent : `Read` la prend pour du
+    // texte et lui deverse le JPEG en clair (vecu avec les recadrages du lasso, nommes
+    // « cours.pdf · p.12 »). On la lui pose donc, quand le nom n'en porte pas deja une.
+    // l'extension doit commencer par une LETTRE : « cours.pdf · p.12 » finit par « .12 »,
+    // ce qui ressemble a une extension sans en etre une — le premier essai passait a cote
+    const nomme = raw && /\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(raw);
+    const name = raw ? (nomme ? raw : `${raw}.${ext}`) : `${shortId()}.${ext}`;
     const file = path.join(UPLOADS_DIR, `${Date.now()}-${shortId()}-${name}`);
     fs.writeFileSync(file, Buffer.from(m[2], 'base64'));
     out.push(file);
