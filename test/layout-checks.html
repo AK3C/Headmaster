@@ -10,8 +10,8 @@ const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(async () => {
   try {
     TREE_ROOT = '/p';
-    // RESTORING coupe l'animation d'ouverture : sous temps virtuel, une transition sur
-    // grid-template-columns reste figee sur sa valeur de depart et tout parait a zero
+    // RESTORING coupe l'animation d'ouverture : mesurer pendant la transition de la
+    // grille rend une colonne a mi-chemin — donc une largeur qui ne veut rien dire
     RESTORING = true;
     await openFile('/p/essai.js');
     RESTORING = false;
@@ -73,12 +73,27 @@ setTimeout(async () => {
     R('le clic dans une note tombe dans le champ', dedans === ta2, qui(dedans));
     R('la note couvre tout son texte', rect(ta2).h >= rect(pre2).h,
       'champ=' + rect(ta2).h + ' texte=' + rect(pre2).h);
+
+    // la peau PAGE : un vrai PDF, rendu par pdf.js — c'est tout ce que la visionneuse
+    // doit savoir faire, et rien ne le verifie ailleurs
+    const t0 = Date.now();
+    RESTORING = true;
+    await openFile('/p/cours.pdf');
+    RESTORING = false;
+    for (let i = 0; i < 60 && !(DOC && DOC.pages.length && DOC.pages[0].done); i++) await dors(200);
+    const pages = document.querySelectorAll('#docPages .pg');
+    R('un PDF s ouvre et se compte', pages.length > 1,
+      pages.length + ' pages en ' + Math.round((Date.now() - t0) / 1000) + ' s');
+    const c0 = document.querySelector('#docPages .pg canvas');
+    R('la premiere page est rendue', !!c0 && c0.width > 100 && rect(c0).w > 100,
+      c0 ? 'canvas ' + c0.width + 'x' + c0.height + ' affiche ' + rect(c0).w + 'px' : 'aucun canvas');
+    R('la barre annonce la page courante', /^1 \/ \d+$/.test(document.querySelector('#docPage').textContent),
+      document.querySelector('#docPage').textContent);
+    R('le stylo n est plus la', !document.querySelector('#docTools'), 'aucune barre d outils');
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }
-  const out = document.createElement('div');
-  out.id = 'RESULTS';
-  out.textContent = RES.join(' @@ ');
-  document.body.appendChild(out);
+  // on rend la main au banc : VRAI_FETCH, parce que `window.fetch` est bouchonne
+  try { await VRAI_FETCH('/resultats', { method: 'POST', body: RES.join(' @@ ') }); } catch (e) {}
 }, 700);
 </script>

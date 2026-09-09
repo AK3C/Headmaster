@@ -13,8 +13,11 @@ const NOTE = ['# Second principe', '',
   'Une phrase assez longue pour devoir revenir a la ligne dans une colonne etroite, '
   + 'parce que c est exactement ce qu on attend d une prise de notes : le texte suit la '
   + 'colonne, il ne part pas en largeur comme du code.', '', '- une puce', '- une autre'].join('\n');
-window.fetch = async (u) => {
+const VRAI_FETCH = window.fetch;
+window.fetch = async (u, o) => {
   const s = String(u);
+  // pdf.js va chercher le document lui-meme : ces deux-la ne sont pas bouchonnes
+  if (s.includes('/api/raw') || s.includes('/vendor/')) return VRAI_FETCH(u, o);
   const j = (o) => ({ ok: true, json: async () => o, text: async () => JSON.stringify(o) });
   if (s.includes('/api/file')) {
     const t = s.includes('.md') ? NOTE : CODE;

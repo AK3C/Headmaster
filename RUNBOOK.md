@@ -198,7 +198,7 @@ cd ~/Desktop/Projects && tar czf - --exclude='__pycache__' pd-cloud \
 ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | tail -1'
 ```
 
-Les tests d'interface (232 controles) passent sous Linux et doivent le rester.
+Les tests d'interface (228 controles) passent sous Linux et doivent le rester.
 
 **Le banc de mise en page** (`node test/layout.js`) rend la page dans un vrai navigateur
 et verifie ce qu'un faux DOM ne peut pas voir : ou tombe un clic, si le champ de saisie

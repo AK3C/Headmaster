@@ -454,26 +454,8 @@
   #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#05080d;
     -webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .pg{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 20px #000a}
-  /* les deux canvas sont superposes : la page dessous, l'encre dessus, meme taille */
-  .pg canvas{display:block;position:absolute;left:0;top:0}
+  .pg canvas{display:block}
   .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
-  .pastille{position:absolute;transform:translate(-40%,-50%);width:22px;height:22px;
-    border-radius:50%;background:var(--busy);color:#20200a;font:700 10px/22px var(--mono);
-    text-align:center;cursor:pointer;box-shadow:0 1px 7px #0009;z-index:5}
-  /* A GAUCHE, et flottante : la main droite tient le stylet, le pouce gauche change
-     d'outil sans lacher la page. En haut, elle obligerait a traverser l'ecran. */
-  #docTools{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:6;
-    display:flex;flex-direction:column;gap:6px;padding:7px 6px;border-radius:19px;
-    background:#0d1522ee;border:1px solid #223044}
-  #docTools i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
-    background:#131b27;border:1px solid #243040;color:var(--dim);cursor:pointer;
-    font:600 7.5px/1 var(--mono);font-style:normal;user-select:none;-webkit-user-select:none}
-  #docTools i.on{background:var(--accent);border-color:var(--accent);color:#08111c}
-  #lassoMenu{position:fixed;z-index:60;display:flex;gap:4px;padding:5px;border-radius:13px;
-    background:#0d1522f2;border:1px solid #2a3a52;box-shadow:0 8px 26px #000a}
-  #lassoMenu b{font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--accent);cursor:pointer;
-    background:#131b27;border:1px solid #243040;border-radius:9px;padding:10px 11px}
-  #lassoMenu b.x{color:var(--dim)}
 
   /* --- colonne conversation --- */
   #right{display:flex;flex-direction:column;
@@ -746,8 +728,6 @@
     #v2.doc,#v2.doc.solo,#v2.doc.noedit{grid-template-columns:0px minmax(0,1fr) minmax(0,0fr) minmax(0,0fr)}
     #v2.doc #right{opacity:0;pointer-events:none;width:0;border:none}
     #docBack{display:block}
-    #docTools{left:6px;gap:8px;padding:8px 6px}
-    #docTools i{width:40px;height:40px}
     /* 380 px ne se partagent pas : la page prend la place de la conversation, et la
        croix la rend. */
     #v2.web,#v2.web.solo,#v2.web.noedit{
@@ -5960,9 +5940,6 @@ function majHauteur() {
  * demande : le bouton ENREGISTRER du bandeau, celui de la barre tactile, ou ⌘S. Un
  * enregistrement automatique ecrirait au fil de la frappe dans un fichier qu'un agent
  * est peut-etre en train de lire, et laisserait passer des etats a moitie tapes.
- *
- * Seule l'ENCRE d'un PDF s'enregistre seule (`inkSoon`) : un trait de stylo n'a pas
- * d'etat intermediaire, et personne ne veut valider chaque trait.
  */
 async function saveFile(dire) {
   const ta = $('#edText');
@@ -5993,38 +5970,23 @@ async function saveFile(dire) {
   saveFile._t = setTimeout(() => { if (!DIRTY) renderTabs(); }, 6000);
 }
 
-/* ---------- la peau page : un PDF, une image, un stylo ---------- */
+/* ---------- la peau page : lire un PDF, une image ---------- */
 
 /**
  * Ce que l'editeur ne savait pas faire : ouvrir autre chose que du texte. Un polycopie
  * de cours restait « FICHIER BINAIRE ».
  *
+ * C'est une **visionneuse**, rien de plus : on ouvre, on defile, on zoome. Le stylo, le
+ * surligneur et le lasso ont existe ici, ils ont ete retires — voir le commit « la peau
+ * page » dans l'historique si l'envie revient, tout y est.
+ *
  * Le rendu passe par **pdf.js**, vendorise dans `public/vendor/` — c'est la seule
  * dependance de l'interface, et elle est chargee **a la demande** : personne ne paie
- * 1,4 Mo pour ouvrir un `.js`. Deux raisons de le faire cote page plutot que de
- * rasteriser cote serveur : le zoom est vrai (on re-rend a l'echelle demandee au lieu
- * de tirer une image plus grande), et surtout la **couche texte** est la — sans elle,
- * un lasso n'entoure qu'une image, et l'agent en est reduit a deviner.
- *
- * L'encre ne touche JAMAIS le PDF : elle vit a cote, dans `<fichier>.ink.json`. Le
- * document reste celui du prof, on peut le remplacer sans rien perdre, et un agent
- * peut lire ses annotations — « fais-moi une fiche de mes surlignages » a un sens.
+ * 1,4 Mo pour ouvrir un `.js`. Cote page plutot que cote serveur, parce que le zoom y
+ * est vrai : on re-rend a l'echelle demandee au lieu d'etirer une image.
  */
 
-let DOC = null;          // { path, type, pdf, n, zoom, pages:[…] }
-let TOOL = 'main';       // main | stylo | surl | gomme | lasso
-let INK = null;          // { v, doc, pages:{}, notes:[] }
-let INK_PATH = '';
-let INK_MTIME = 0;
-let INK_T = null;
-let UNDO = [];           // instantanes des traces, pour annuler
-let PEN = null;          // le trace en cours
-let LASSO = null;        // le trace du lasso, quand c'est lui qu'on tire
-
-const ENCRE = '#1a53d0';       // sur une page blanche, le bleu se lit mieux que le noir
-const SURLIGNE = '#ffe14d';
-const W_STYLO = 0.0026;        // en fraction de la largeur de page : le zoom n'y change rien
-const W_SURL = 0.020;
+let DOC = null;          // { path, type, pdf, n, zoom, base:[…], pages:[…] }
 
 /** pdf.js, charge une seule fois, et seulement si l'on ouvre vraiment un PDF. */
 let PDFLIB = null;
@@ -6046,31 +6008,23 @@ function loadPdfjs() {
   return PDFLIB;
 }
 
-/** Le fichier d'encre d'un document : a cote de lui, jamais dedans. */
-function inkPathOf(p) { return String(p) + '.ink.json'; }
-
 function closeDoc() {
-  if (INK_T) { clearTimeout(INK_T); saveInk(); }
   if (DOC && DOC.obs && DOC.obs.disconnect) DOC.obs.disconnect();
   if (DOC && DOC.pdf && DOC.pdf.destroy) { try { DOC.pdf.destroy(); } catch {} }
-  DOC = null; PEN = null; LASSO = null; UNDO = [];
-  closeLassoMenu();
+  DOC = null;
 }
 
 async function openPage(p) {
   const body = $('#edBody');
   body.innerHTML = '<div class="none">…</div>';
   DOC = { path: p, type: extOf(p) === 'pdf' ? 'pdf' : 'img', zoom: 1, pages: [], n: 0 };
-  await loadInk(p);
-  if (FILE_PATH !== p) return;
   body.innerHTML = docShell();
   bindDocBar();
-  setTool(TOOL === 'main' ? 'main' : TOOL);
   try {
     if (DOC.type === 'pdf') await openPdfDoc(p);
     else await openImgDoc(p);
   } catch (e) {
-    body.innerHTML = '<div class="none">' + esc(String(e && e.message || e)).toUpperCase() + '</div>';
+    body.innerHTML = '<div class="none">' + esc(String((e && e.message) || e)).toUpperCase() + '</div>';
     return;
   }
   if (FILE_PATH !== p) return;
@@ -6083,7 +6037,7 @@ async function openPage(p) {
   renderTabs();
 }
 
-/** Le cadre : la barre du haut, les pages, et la barre stylo qui flotte a gauche. */
+/** Le cadre : la barre du haut, puis les pages. */
 function docShell() {
   return '<div id="edDoc">'
     + '<div id="docBar">'
@@ -6095,57 +6049,29 @@ function docShell() {
     +   '<button data-z="+">+</button><button data-z="fit">ajuster</button>'
     + '</div>'
     + '<div id="docPages"></div>'
-    // la barre d'outils est a GAUCHE et flotte : la main droite tient le stylet, c'est
-    // le pouce gauche qui change d'outil sans lacher la page
-    + '<div id="docTools">'
-    +   ['main', 'stylo', 'surl', 'gomme', 'lasso', 'annul'].map((t) =>
-          `<i data-t="${t}">${DOC_ICON[t]}</i>`).join('')
-    + '</div>'
     + '</div>';
 }
 
-const DOC_ICON = { main: 'main', stylo: '&#9998;', surl: '&#9646;', gomme: 'gom', lasso: '&#9711;', annul: '&#8630;' };
-
 function bindDocBar() {
   const bar = $('#docBar');
-  if (bar) bar.onclick = (ev) => {
-    const z = ev.target && ev.target.dataset ? ev.target.dataset.z : '';
-    if (z === '+') return applyZoom(DOC.zoom * 1.25);
-    if (z === '-') return applyZoom(DOC.zoom / 1.25);
-    if (z === 'fit') return applyZoom(1);
-    if (ev.target && ev.target.id === 'docBack') return docModeIf(false);
-  };
-  const tools = $('#docTools');
-  if (tools) tools.onclick = (ev) => {
-    const el = ev.target && ev.target.dataset && ev.target.dataset.t ? ev.target
-      : (ev.target && ev.target.parentNode && ev.target.parentNode.dataset ? ev.target.parentNode : null);
-    const t = el && el.dataset ? el.dataset.t : '';
-    if (!t) return;
-    if (t === 'annul') return undoInk();
-    setTool(t);
-  };
+  if (bar) {
+    bar.onclick = (ev) => {
+      const z = ev.target && ev.target.dataset ? ev.target.dataset.z : '';
+      if (z === '+') return applyZoom(DOC.zoom * 1.25);
+      if (z === '-') return applyZoom(DOC.zoom / 1.25);
+      if (z === 'fit') return applyZoom(1);
+      if (ev.target && ev.target.id === 'docBack') return docModeIf(false);
+    };
+  }
   const nom = $('#docName');
   if (nom) nom.textContent = short(FILE_PATH || '');
-}
-
-function setTool(t) {
-  TOOL = t;
-  const box = $('#docTools');
-  if (box && box.children) for (const el of box.children) {
-    if (el.classList) el.classList.toggle('on', el.dataset && el.dataset.t === t);
-  }
-  // Le doigt defile tant qu'aucun outil n'est pris. Des qu'on en prend un, il dessine :
-  // c'est la seule facon d'annoter sans stylet. Le stylet, lui, ecrit toujours.
-  const pages = $('#docPages');
-  if (pages && pages.style) pages.style.touchAction = t === 'main' ? 'pan-x pan-y pinch-zoom' : 'none';
 }
 
 /* ---------- ouvrir le document ---------- */
 
 async function openPdfDoc(p) {
   const lib = await loadPdfjs();
-  const tache = lib.getDocument({ url: withToken('/api/raw?path=' + encodeURIComponent(p)) });
-  const pdf = await tache.promise;
+  const pdf = await lib.getDocument({ url: withToken('/api/raw?path=' + encodeURIComponent(p)) }).promise;
   if (FILE_PATH !== p) { try { pdf.destroy(); } catch {} return; }
   DOC.pdf = pdf; DOC.n = pdf.numPages; DOC.lib = lib;
   // la taille de chaque page AVANT de rendre quoi que ce soit : sans elle, la barre de
@@ -6197,16 +6123,12 @@ function layoutPages() {
     el.style.height = Math.round(b.h * s) + 'px';
     const c = document.createElement('canvas');
     c.className = 'sheet';
-    const ink = document.createElement('canvas');
-    ink.className = 'ink';
-    el.appendChild(c); el.appendChild(ink);
+    el.appendChild(c);
     const num = document.createElement('span');
     num.className = 'num'; num.textContent = String(i + 1);
     el.appendChild(num);
     box.appendChild(el);
-    DOC.pages.push({ el, canvas: c, ink, w: b.w * s, h: b.h * s, done: false, busy: false });
-    bindInk(i);
-    renderPastilles(i);
+    DOC.pages.push({ el, canvas: c, w: b.w * s, h: b.h * s, done: false, busy: false });
   }
   observePages();
   majPageNum();
@@ -6254,11 +6176,9 @@ async function renderPage(i) {
     }
     pg.done = true;
   } catch (e) {
-    // une page qui refuse de se rendre ne doit pas emporter les autres
-    pg.done = false;
+    pg.done = false;   // une page qui refuse de se rendre ne doit pas emporter les autres
   }
   pg.busy = false;
-  drawInk(i);
 }
 
 /** Rendre sa memoire a une page qu'on ne regarde plus : le canvas est ce qui pese. */
@@ -6300,7 +6220,6 @@ function applyZoom(z) {
     pg.el.style.width = Math.round(pg.w) + 'px';
     pg.el.style.height = Math.round(pg.h) + 'px';
     pg.canvas.style.width = pg.w + 'px'; pg.canvas.style.height = pg.h + 'px';
-    pg.ink.style.width = pg.w + 'px'; pg.ink.style.height = pg.h + 'px';
   }
   const el = $('#docZoom');
   if (el) el.textContent = Math.round(DOC.zoom * 100) + '%';
@@ -6310,7 +6229,6 @@ function applyZoom(z) {
     for (const pg of DOC.pages) pg.done = false;
     const v = DOC.vu || 0;
     renderPage(v); renderPage(v + 1); renderPage(Math.max(0, v - 1));
-    for (let i = 0; i < DOC.pages.length; i++) drawInk(i);
   }, 250);
 }
 
@@ -6333,394 +6251,9 @@ function ecart(t) {
   return Math.hypot(dx, dy) || 1;
 }
 
-/* ---------- l'encre ---------- */
-
-async function loadInk(p) {
-  INK_PATH = inkPathOf(p);
-  INK = { v: 1, doc: p.split('/').pop(), pages: {}, notes: [] };
-  INK_MTIME = 0;
-  try {
-    const r = await fetch(withToken('/api/file?path=' + encodeURIComponent(INK_PATH))).then((x) => x.json());
-    if (r && r.text) {
-      const j = JSON.parse(r.text);
-      if (j && j.pages) INK = { v: 1, doc: j.doc || '', pages: j.pages || {}, notes: j.notes || [] };
-      INK_MTIME = r.mtime || 0;
-    }
-  } catch {}   // pas d'encre : c'est le cas normal a la premiere ouverture
-}
-
-function strokesOf(i) {
-  const k = String(i + 1);
-  if (!INK.pages[k]) INK.pages[k] = [];
-  return INK.pages[k];
-}
-
-/** Programme l'ecriture du fichier d'encre. Debounce : on ecrit une fois le trait fini. */
-function inkSoon() {
-  clearTimeout(INK_T);
-  INK_T = setTimeout(saveInk, 1200);
-}
-
-async function saveInk() {
-  INK_T = null;
-  if (!INK || !INK_PATH) return;
-  const vide = !Object.keys(INK.pages).some((k) => INK.pages[k].length) && !INK.notes.length;
-  if (vide && !INK_MTIME) return;    // ne pas semer des .ink.json vides a chaque ouverture
-  const r = await post('/api/file', {
-    path: INK_PATH, text: JSON.stringify(INK), create: true, mtime: INK_MTIME,
-  }).catch((e) => ({ error: String(e && e.message || e) }));
-  if (r.error) return toast('encre non enregistree : ' + r.error);
-  INK_MTIME = r.mtime || 0;
-}
-
-/** Un instantane avant chaque geste destructeur : annuler doit toujours etre possible. */
-function pushUndo() {
-  UNDO.push(JSON.stringify({ pages: INK.pages, notes: INK.notes }));
-  if (UNDO.length > 40) UNDO.shift();
-}
-
-function undoInk() {
-  const s = UNDO.pop();
-  if (!s) return toast('rien a annuler');
-  const j = JSON.parse(s);
-  INK.pages = j.pages; INK.notes = j.notes;
-  for (let i = 0; i < (DOC ? DOC.pages.length : 0); i++) { drawInk(i); renderPastilles(i); }
-  inkSoon();
-}
-
-/** Le point touche, en coordonnees de PAGE (0..1) : le zoom n'a alors plus d'effet. */
-function posOf(ev, pg) {
-  const r = pg.ink.getBoundingClientRect();
-  return {
-    x: (ev.clientX - r.left) / (r.width || 1),
-    y: (ev.clientY - r.top) / (r.height || 1),
-    p: typeof ev.pressure === 'number' && ev.pressure > 0 ? ev.pressure : 0.5,
-  };
-}
-
-/**
- * La regle qui rend tout le reste utilisable : **le doigt fait defiler, le stylet
- * ecrit**. Un stylet qui touche l'ecran dessine meme si aucun outil n'est pris — on ne
- * choisit pas un mode avant d'ecrire, on pose la mine. La paume, elle, arrive en
- * `touch` : elle defile, donc elle ne laisse rien.
- */
-function dessine(ev) {
-  if (ev.pointerType === 'pen') return true;
-  return TOOL !== 'main';
-}
-
-function bindInk(i) {
-  const pg = DOC.pages[i];
-  const c = pg.ink;
-  c.addEventListener('pointerdown', (ev) => {
-    if (!dessine(ev)) return;
-    ev.preventDefault();
-    if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
-    const pt = posOf(ev, pg);
-    // un stylet pose alors qu'aucun outil n'est choisi ecrit : c'est ce qu'on attend
-    const outil = (ev.pointerType === 'pen' && TOOL === 'main') ? 'stylo' : TOOL;
-    if (outil === 'gomme') { pushUndo(); return effaceA(i, pt); }
-    if (outil === 'lasso') { LASSO = { i, pts: [pt] }; return; }
-    pushUndo();
-    PEN = {
-      i,
-      t: outil === 'surl' ? 'h' : 'p',
-      c: outil === 'surl' ? SURLIGNE : ENCRE,
-      w: outil === 'surl' ? W_SURL : W_STYLO,
-      pts: [pt],
-    };
-    strokesOf(i).push(PEN);
-  });
-  c.addEventListener('pointermove', (ev) => {
-    if (!PEN && !LASSO && !(TOOL === 'gomme' && ev.buttons)) return;
-    if (!dessine(ev)) return;
-    ev.preventDefault();
-    const pt = posOf(ev, pg);
-    // le stylet envoie plus de points que d'evenements : les prendre tous, c'est la
-    // difference entre un trait lisse et un trait a facettes
-    const bruts = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
-    if (PEN && PEN.i === i) {
-      for (const b of bruts) PEN.pts.push(posOf(b, pg));
-      drawInk(i);
-    } else if (LASSO && LASSO.i === i) {
-      LASSO.pts.push(pt); drawInk(i);
-    } else if (TOOL === 'gomme') {
-      effaceA(i, pt);
-    }
-  });
-  const fin = (ev) => {
-    if (PEN) { PEN = null; inkSoon(); }
-    if (LASSO && LASSO.pts.length > 6) lassoFini(ev);
-    else if (LASSO) { LASSO = null; drawInk(i); }
-  };
-  c.addEventListener('pointerup', fin);
-  c.addEventListener('pointercancel', fin);
-  c.addEventListener('pointerleave', (ev) => { if (PEN) { PEN = null; inkSoon(); } });
-}
-
-/** Efface le TRACE touche, pas les pixels : c'est la seule gomme qui s'annule. */
-function effaceA(i, pt) {
-  const list = strokesOf(i);
-  const r = 0.012;
-  const reste = list.filter((s) => !s.pts.some((q) => Math.hypot(q.x - pt.x, q.y - pt.y) < r));
-  if (reste.length !== list.length) {
-    INK.pages[String(i + 1)] = reste;
-    drawInk(i);
-    inkSoon();
-  }
-}
-
-function drawInk(i) {
-  const pg = DOC && DOC.pages[i];
-  if (!pg) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const c = pg.ink;
-  if (c.width !== Math.round(pg.w * dpr)) {
-    c.width = Math.round(pg.w * dpr); c.height = Math.round(pg.h * dpr);
-    c.style.width = pg.w + 'px'; c.style.height = pg.h + 'px';
-  }
-  const x = c.getContext('2d');
-  if (!x) return;
-  x.clearRect(0, 0, c.width, c.height);
-  const W = c.width;
-  for (const s of (INK.pages[String(i + 1)] || [])) trace(x, s, c.width, c.height);
-  if (LASSO && LASSO.i === i) {
-    x.save();
-    x.strokeStyle = '#fdf799'; x.lineWidth = Math.max(2, W * 0.003);
-    x.setLineDash([W * 0.012, W * 0.008]);
-    x.beginPath();
-    LASSO.pts.forEach((p, k) => (k ? x.lineTo(p.x * c.width, p.y * c.height) : x.moveTo(p.x * c.width, p.y * c.height)));
-    x.closePath(); x.stroke();
-    x.restore();
-  }
-}
-
-function trace(x, s, W, H) {
-  if (!s.pts.length) return;
-  x.save();
-  x.lineCap = s.t === 'h' ? 'butt' : 'round';
-  x.lineJoin = 'round';
-  x.strokeStyle = s.c;
-  x.globalAlpha = s.t === 'h' ? 0.34 : 1;
-  if (s.pts.length === 1) {
-    const p = s.pts[0];
-    x.fillStyle = s.c;
-    x.beginPath(); x.arc(p.x * W, p.y * H, (s.w * W) / 2, 0, 6.2832); x.fill();
-    x.restore(); return;
-  }
-  for (let k = 1; k < s.pts.length; k++) {
-    const a = s.pts[k - 1], b = s.pts[k];
-    // la pression donne l'epaisseur : c'est ce qui fait qu'une note manuscrite ne
-    // ressemble pas a du fil de fer
-    const pr = s.t === 'h' ? 1 : (0.55 + 0.9 * ((a.p + b.p) / 2));
-    x.lineWidth = Math.max(1, s.w * W * pr);
-    x.beginPath(); x.moveTo(a.x * W, a.y * H); x.lineTo(b.x * W, b.y * H); x.stroke();
-  }
-  x.restore();
-}
-
-/* ---------- entourer, puis comprendre ---------- */
-
-/** Un point est-il dans le polygone ? Fonction pure : c'est elle qui trie le texte. */
-function pointInPoly(pt, poly) {
-  let dedans = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
-    if ((yi > pt.y) !== (yj > pt.y) && pt.x < ((xj - xi) * (pt.y - yi)) / ((yj - yi) || 1e-9) + xi) {
-      dedans = !dedans;
-    }
-  }
-  return dedans;
-}
-
-/** Le rectangle qui contient un trace, elargi d'un cheveu pour ne pas couper les jambages. */
-function bboxOf(pts, marge) {
-  const m = marge == null ? 0.012 : marge;
-  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-  for (const p of pts) {
-    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
-    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
-  }
-  return {
-    x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m),
-    x1: Math.min(1, x1 + m), y1: Math.min(1, y1 + m),
-  };
-}
-
-function lassoFini(ev) {
-  const l = LASSO;
-  if (!l) return;
-  const box = bboxOf(l.pts);
-  if (box.x1 - box.x0 < 0.02 || box.y1 - box.y0 < 0.012) { LASSO = null; return drawInk(l.i); }
-  openLassoMenu(ev ? ev.clientX : 0, ev ? ev.clientY : 0, l.i, l.pts, box);
-}
-
-let LASSO_MENU = null;
-function closeLassoMenu() {
-  if (LASSO_MENU && LASSO_MENU.remove) LASSO_MENU.remove();
-  LASSO_MENU = null;
-}
-
-/**
- * La bulle : trois choix, sous le doigt, au moment ou l'on releve le stylet. Taper une
- * question au clavier a ce moment-la casserait le geste — c'est tout l'interet.
- */
-function openLassoMenu(x, y, i, pts, box) {
-  closeLassoMenu();
-  const m = document.createElement('div');
-  m.id = 'lassoMenu';
-  m.innerHTML = '<b data-q="explique">EXPLIQUE</b><b data-q="resume">RESUME</b>'
-    + '<b data-q="libre">&#8230;</b><b data-q="non" class="x">&#10005;</b>';
-  m.style.left = Math.max(8, Math.min(x - 70, (window.innerWidth || 900) - 210)) + 'px';
-  m.style.top = Math.max(8, y + 14) + 'px';
-  m.onclick = (ev) => {
-    const q = ev.target && ev.target.dataset ? ev.target.dataset.q : '';
-    if (!q) return;
-    closeLassoMenu();
-    LASSO = null;
-    if (q === 'non') return drawInk(i);
-    askAbout(q, i, pts, box).catch((e) => toast('echec : ' + (e && e.message || e)));
-    drawInk(i);
-  };
-  document.body.appendChild(m);
-  LASSO_MENU = m;
-}
-
-/** L'image de la region entouree : la page ET l'encre, recadrees, en deux fois la taille. */
-function cropRegion(i, box) {
-  const pg = DOC.pages[i];
-  const c = document.createElement('canvas');
-  const sw = pg.canvas.width, sh = pg.canvas.height;
-  const sx = Math.round(box.x0 * sw), sy = Math.round(box.y0 * sh);
-  const sW = Math.max(8, Math.round((box.x1 - box.x0) * sw));
-  const sH = Math.max(8, Math.round((box.y1 - box.y0) * sh));
-  c.width = sW; c.height = sH;
-  const x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, sW, sH);
-  x.drawImage(pg.canvas, sx, sy, sW, sH, 0, 0, sW, sH);
-  // l'encre a sa propre echelle : on la recadre dans SES pixels a elle
-  const ix = Math.round(box.x0 * pg.ink.width), iy = Math.round(box.y0 * pg.ink.height);
-  const iW = Math.max(8, Math.round((box.x1 - box.x0) * pg.ink.width));
-  const iH = Math.max(8, Math.round((box.y1 - box.y0) * pg.ink.height));
-  x.drawImage(pg.ink, ix, iy, iW, iH, 0, 0, sW, sH);
-  return c.toDataURL('image/jpeg', 0.85);
-}
-
-/**
- * Le texte reellement sous le trace. C'est lui qui fait la difference entre une reponse
- * juste et une reponse devinee : l'image seule oblige l'agent a relire les caracteres,
- * et il se trompe sur les indices et les formules.
- */
-async function textIn(i, pts) {
-  if (!DOC || DOC.type !== 'pdf') return '';
-  try {
-    const page = await DOC.pdf.getPage(i + 1);
-    const vp = page.getViewport({ scale: 1 });
-    const tc = await page.getTextContent();
-    const out = [];
-    for (const it of (tc.items || [])) {
-      if (!it.str || !it.transform) continue;
-      const tr = DOC.lib.Util.transform(vp.transform, it.transform);
-      const h = Math.hypot(tr[2], tr[3]) || 10;
-      const cx = (tr[4] + (it.width || 0) / 2) / vp.width;
-      const cy = (tr[5] - h / 2) / vp.height;
-      if (pointInPoly({ x: cx, y: cy }, pts)) out.push(it.str);
-    }
-    return out.join(' ').replace(/\s+/g, ' ').trim();
-  } catch { return ''; }
-}
-
-/** Ce qui part a l'agent : l'image recadree, le texte, et de quelle page ca vient. */
-async function askAbout(mode, i, pts, box) {
-  if (!CURRENT && mode !== 'libre') return toast('choisis un agent en haut');
-  // une page qu'on ne regardait plus a rendu sa memoire : son canvas est vide, et le
-  // recadrage n'enverrait qu'un rectangle blanc
-  if (DOC.pages[i] && !DOC.pages[i].done) await renderPage(i);
-  const crop = cropRegion(i, box);
-  const texte = await textIn(i, pts);
-  const nom = short(FILE_PATH || '');
-  const ref = `${nom} · p.${i + 1}`;
-  // le nom du fichier joint, pas la reference lisible : sans extension, l'agent qui
-  // l'ouvre recoit du JPEG en clair au lieu d'une image
-  const fichier = (nom.split('/').pop() || 'page').replace(/\.[^.]+$/, '')
-    .replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60) + '-p' + (i + 1) + '.jpg';
-  if (mode === 'libre') {
-    // on joint l'image et on rend la main : la question, c'est lui qui l'ecrit
-    IMAGES.push({ name: fichier, dataUrl: crop });
-    renderThumbs();
-    const t = $('#txt');
-    if (t) { t.value = t.value || `A propos de ${ref} : `; t.focus(); }
-    docModeIf(false);
-    return;
-  }
-  const quoi = mode === 'resume' ? 'Resume ce passage' : 'Explique-moi ce passage';
-  const corps = `${quoi} de ${ref}.\n\n`
-    + (texte ? `« ${texte} »\n\n` : 'Le passage n\'a pas de texte selectionnable : lis l\'image jointe.\n\n')
-    + 'Reponds court, en francais.';
-  const r = await post('/api/prompt', {
-    text: corps, images: [{ name: fichier, dataUrl: crop }], paths: [], targets: [CURRENT],
-  }).catch((e) => ({ error: String(e && e.message || e) }));
-  if (r.error) return toast('echec : ' + r.error);
-  pushHistory(corps);
-  // la pastille : c'est elle qui relie la page a la reponse, dans les deux sens
-  pushUndo();
-  const n = (INK.notes.length ? Math.max(...INK.notes.map((x) => x.n || 0)) : 0) + 1;
-  INK.notes.push({ n, page: i + 1, x: box.x1, y: box.y0, q: corps, ref, at: Date.now() });
-  renderPastilles(i);
-  inkSoon();
-  docModeIf(false);
-  toast('envoye a ' + (nomDe(CURRENT) || 'l\'agent'));
-}
-
-function nomDe(id) {
-  const a = AGENTS.find((x) => x.id === id);
-  return a ? a.name : '';
-}
-
-/** Les pastilles d'une page : posees sur la page, elles suivent le zoom toutes seules. */
-function renderPastilles(i) {
-  const pg = DOC && DOC.pages[i];
-  if (!pg || !pg.el) return;
-  for (const el of [...(pg.el.children || [])]) {
-    if (el.classList && el.classList.contains('pastille')) pg.el.removeChild(el);
-  }
-  for (const nt of (INK.notes || [])) {
-    if (nt.page !== i + 1) continue;
-    const el = document.createElement('div');
-    el.className = 'pastille';
-    el.textContent = String(nt.n);
-    el.style.left = (nt.x * 100) + '%';
-    el.style.top = (nt.y * 100) + '%';
-    el.title = nt.ref || '';
-    el.onclick = (ev) => { ev.stopPropagation(); revoirNote(nt); };
-    pg.el.appendChild(el);
-  }
-}
-
-/**
- * Taper une pastille ramene a la reponse : on retrouve la conversation a l'endroit ou
- * l'on a pose la question. Sans ce lien, une page annotee dix fois oblige a remonter
- * tout le fil pour savoir ce qu'on avait demande.
- */
-function revoirNote(nt) {
-  docModeIf(false);
-  const feed = $('#feed');
-  const cible = String(nt.q || '').slice(0, 40);
-  const lignes = (feed && feed.children) || [];
-  for (let i = lignes.length - 1; i >= 0; i--) {
-    const el = lignes[i];
-    if (String(el.textContent || '').includes(cible)) {
-      if (el.scrollIntoView) el.scrollIntoView({ block: 'center' });
-      return;
-    }
-  }
-  toast('question ' + nt.n + ' — ' + (nt.ref || ''));
-}
-
 /**
  * Sous 900 px il n'y a pas la place pour le document ET la conversation : le document
- * prend l'ecran, et la conversation revient quand on la demande — ou toute seule quand
- * une reponse arrive, puisque c'est elle qu'on attend.
+ * prend l'ecran, et la conversation revient quand on la demande.
  */
 function docModeIf(on) {
   const v = $('#v2');

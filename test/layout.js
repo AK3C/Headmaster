@@ -10,9 +10,14 @@
  *
  * Fonctionnement : on prend `public/index.html` TEL QUEL, on lui prepend un bouchon qui
  * remplace `fetch` et `EventSource` (le banc n'a pas de serveur), on lui append les
- * controles, on sert le tout sur un port libre, et on demande a Chrome de rendre la page
- * puis d'en cracher le DOM final (`--dump-dom`). Les resultats voyagent dans un `<div>` :
- * pas de protocole a parler, pas de dependance npm.
+ * controles, et on sert le tout sur un port libre. La page joue ses controles puis les
+ * **renvoie au serveur** (`POST /resultats`) : pas de protocole a parler, pas de
+ * dependance npm. Le premier essai passait par `--dump-dom` et un budget de temps
+ * virtuel — le navigateur crachait le DOM avant que pdf.js ait fini de lire un vrai
+ * document, et la visionneuse n'etait jamais verifiee.
+ *
+ * Deux choses viennent du VRAI disque, servies par le banc : pdf.js et le polycopie de
+ * `test/fixtures/`. Une visionneuse ne se verifie qu'avec un vrai PDF.
  *
  * Le navigateur est OPTIONNEL : absent, le banc le dit et sort en 0 — un Mac sans
  * chrome-headless-shell doit pouvoir lancer `pd test` comme avant. Pour l'installer :
@@ -50,7 +55,33 @@ if (!nav) {
 }
 
 const page = harnais();
+const PDF = path.join(RACINE, 'test', 'fixtures', 'theorie-des-langages-rationnels.pdf');
+
+let fini = () => {};
+
 const srv = http.createServer((req, res) => {
+  // Les resultats reviennent par le RESEAU, pas par `--dump-dom` : sous temps virtuel,
+  // le navigateur crache le DOM avant que pdf.js ait fini de lire un vrai document, et
+  // le banc ne voyait jamais la visionneuse. Ici c'est la page qui dit « j'ai fini ».
+  if (req.method === 'POST' && req.url === '/resultats') {
+    let corps = '';
+    req.on('data', (d) => { corps += d; });
+    req.on('end', () => { res.writeHead(200); res.end('ok'); fini(corps); });
+    return;
+  }
+  // pdf.js et le PDF d'essai passent par le vrai disque : la visionneuse ne se verifie
+  // qu'avec un vrai document — un bouchon rendrait un banc qui ne prouve rien.
+  if (req.url.startsWith('/vendor/')) {
+    const lib = path.join(RACINE, 'public', 'vendor', path.basename(req.url));
+    if (fs.existsSync(lib)) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      return res.end(fs.readFileSync(lib));
+    }
+  }
+  if (req.url.startsWith('/api/raw') && fs.existsSync(PDF)) {
+    res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': fs.statSync(PDF).size });
+    return res.end(fs.readFileSync(PDF));
+  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(page);
 });
@@ -59,30 +90,22 @@ srv.listen(0, '127.0.0.1', () => {
   // `spawn` et non `execFileSync` : le serveur qui sert la page vit dans CE processus.
   // Un appel bloquant tiendrait la boucle d'evenements, la requete du navigateur ne
   // serait jamais servie, et le banc mourrait sur un delai d'attente.
-  // `--virtual-time-budget` : le navigateur avance ses horloges au plus vite et rend la
-  // main des que la page est calme — sans lui, il faudrait attendre en vrai temps.
   const p = spawn(nav, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-    '--window-size=1280,900', '--virtual-time-budget=6000', '--dump-dom', url],
-  { stdio: ['ignore', 'pipe', 'ignore'] });
-  let dom = '';
-  p.stdout.on('data', (d) => { dom += d; });
-  const minuteur = setTimeout(() => p.kill('SIGKILL'), 90000);
-  p.on('close', () => {
+    '--window-size=1280,900', url], { stdio: 'ignore' });
+  const minuteur = setTimeout(() => {
+    console.log('  ECHEC  aucun resultat en 90 s : la page n a pas fini ses controles');
+    p.kill('SIGKILL'); srv.close(); process.exit(1);
+  }, 90000);
+  fini = (texte) => {
     clearTimeout(minuteur);
+    p.kill('SIGKILL');
     srv.close();
-    const m = /<div id="RESULTS">([\s\S]*?)<\/div>/.exec(dom);
-    if (!m) {
-      console.log('  ECHEC  aucun resultat : la page n a pas fini de se charger');
-      process.exit(1);
-    }
-    const dec = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-      .replace(/&#039;/g, "'").replace(/&amp;/g, '&');
     let ko = 0;
-    dec(m[1]).split(' @@ ').forEach((l, i) => {
+    texte.split(' @@ ').forEach((l, i) => {
       const b = l.split(' ~ ');
       if (b[0] !== 'OK') ko += 1;
       console.log(String(i + 1).padStart(2, '0') + '. ' + b[1] + ' : ' + b[2] + ' ' + b[0]);
     });
     process.exit(ko ? 1 : 0);
-  });
+  };
 });
