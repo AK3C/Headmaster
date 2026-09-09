@@ -196,6 +196,36 @@ setTimeout(async()=>{
   const relu2 = await fetch('/api/notes/' + CARNET.id + '/p/p001').then((x) => x.json());
   dit('l encre s enregistre a cote du PDF, pas dedans', (relu2.traits || []).length === 1,
     (relu2.traits || []).length + ' trait dans p001.json');
+  // LE SURLIGNEUR SUR UN PDF : il doit se recaler sur les lignes de texte. On ne devine
+  // pas ou est le texte — on demande a l'app ou il est, et on surligne DESSUS.
+  const mots = await motsDePage(0);
+  dit('le texte de la page est connu', mots.length > 3, mots.length + ' mots reperes');
+  const cible = mots.slice().sort((a, b) => b.w - a.w)[0];
+  const rp2 = PAGES[0].el.getBoundingClientRect();
+  const px = (fx) => rp2.left + fx * rp2.width;
+  const py = (fy) => rp2.top + fy * rp2.height;
+  const avant = PAGES[0].traits.length;
+  OUTIL = 'surl'; majDessine();
+  const cvs = PAGES[0].cv;
+  const es = (t, x, y) => cvs.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 7, width: 2, height: 2 }));
+  const yl = cible.y - cible.h * 0.4;
+  es('pointerdown', px(cible.x + 0.005), py(yl) + 3);
+  for (let k = 1; k <= 10; k++) es('pointermove', px(cible.x + (cible.w * k) / 10), py(yl) - 2 + (k % 3));
+  es('pointerup', px(cible.x + cible.w), py(yl));
+  await dors(600);
+  const neufs = PAGES[0].traits.slice(avant);
+  dit('le surlignage devient une barre par ligne', neufs.length >= 1 && neufs.length <= 2,
+    neufs.length + ' barre(s) pour ' + (10) + ' points tires');
+  const b0 = neufs[0] || { p: [[0, 0], [0, 1]] };
+  dit('la barre est DROITE', Math.abs(b0.p[0][1] - b0.p[1][1]) < 0.0015,
+    'y1=' + b0.p[0][1] + ' y2=' + b0.p[1][1]);
+  dit('elle est a la hauteur du texte', Math.abs(b0.p[0][1] - (cible.y - cible.h * 0.32)) < 0.004,
+    'barre=' + b0.p[0][1].toFixed(4) + ' texte=' + (cible.y - cible.h * 0.32).toFixed(4));
+  dit('elle a l epaisseur du texte', b0.e > 0 && Math.abs(b0.e - cible.h * 0.95 * CARNET.ratios[0]) < 0.002,
+    'e=' + b0.e);
+  OUTIL = 'stylo'; majDessine();
+
   await ouvreBiblio();
   await dors(400);
 

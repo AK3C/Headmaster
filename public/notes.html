@@ -788,7 +788,14 @@ function bindInk(i) {
     }
     if (OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
   });
-  const fin = () => { if (TRACE) { TRACE = null; sauveSoon(i); } };
+  const fin = () => {
+    if (!TRACE) return;
+    const t = TRACE;
+    TRACE = null;
+    // sur un PDF, un surlignage se recale sur les lignes de texte qu'il a traversees
+    if (t.o === 'surl' && CARNET && CARNET.pdf) alignSurl(t.i, t);
+    else sauveSoon(t.i);
+  };
   c.addEventListener('pointerup', fin);
   c.addEventListener('pointercancel', fin);
   c.addEventListener('pointerleave', fin);
@@ -867,6 +874,94 @@ function traceUn(x, t, W, H) {
     x.beginPath(); x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H); x.stroke();
   }
   x.restore();
+}
+
+/* ---------- le surligneur s'aligne sur le texte ---------- */
+
+/**
+ * Sur un PDF, un surlignage tire a main levee est penible : il ondule, il deborde, il
+ * mange la ligne du dessous. Or on sait exactement ou sont les mots — pdf.js les donne
+ * avec leur position. On remplace donc le trait libre par des BARRES DROITES, une par
+ * ligne touchee, a la hauteur du texte et bornees aux mots effectivement traverses.
+ *
+ * Si la page n'a pas de texte (un scan, une image), on ne touche a rien : le trait libre
+ * reste. Mieux vaut un surlignage tremble qu'un surlignage disparu.
+ */
+async function motsDePage(i) {
+  const p = PAGES[i];
+  if (!p) return [];
+  if (p.mots) return p.mots;
+  p.mots = [];
+  try {
+    const lib = await chargePdfjs();
+    if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
+    const page = await (await DOCPDF).getPage(i + 1);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    for (const it of (tc.items || [])) {
+      if (!it.str || !it.str.trim() || !it.transform) continue;
+      const tr = lib.Util.transform(vp.transform, it.transform);
+      const h = Math.hypot(tr[2], tr[3]) || 10;
+      // en fraction de page : le zoom et la taille de l'ecran n'y changent rien
+      p.mots.push({
+        x: tr[4] / vp.width, y: tr[5] / vp.height,
+        w: (it.width || 0) / vp.width, h: h / vp.height,
+      });
+    }
+  } catch { p.mots = []; }
+  return p.mots;
+}
+
+/** Les mots que le trait a traverses. Fonction pure : c'est elle qui decide de tout. */
+function motsSousTrace(mots, pts) {
+  const pris = [];
+  for (const m of mots) {
+    const haut = m.y - m.h * 1.15, bas = m.y + m.h * 0.25;
+    const gauche = m.x - m.w * 0.05, droite = m.x + m.w * 1.05;
+    if (pts.some((q) => q[0] >= gauche && q[0] <= droite && q[1] >= haut && q[1] <= bas)) pris.push(m);
+  }
+  return pris;
+}
+
+/**
+ * Les barres a poser : une par LIGNE de texte touchee, du premier au dernier mot
+ * traverse. `ratio` convertit une hauteur (fraction de hauteur de page) en epaisseur
+ * de trait (fraction de LARGEUR), parce que c'est ainsi que le rendu les mesure.
+ */
+function barresSurl(mots, pts, ratio, couleur) {
+  const pris = motsSousTrace(mots, pts);
+  if (!pris.length) return null;
+  pris.sort((a, b) => a.y - b.y || a.x - b.x);
+  const lignes = [];
+  for (const m of pris) {
+    const l = lignes[lignes.length - 1];
+    // meme ligne si les bases sont a moins d'une demi-hauteur l'une de l'autre
+    if (l && Math.abs(m.y - l.y) < Math.max(m.h, l.h) * 0.5) {
+      l.x0 = Math.min(l.x0, m.x); l.x1 = Math.max(l.x1, m.x + m.w);
+      l.h = Math.max(l.h, m.h);
+    } else lignes.push({ y: m.y, h: m.h, x0: m.x, x1: m.x + m.w });
+  }
+  return lignes.map((l) => ({
+    o: 'surl', c: couleur,
+    e: Math.round(l.h * 0.95 * ratio * 10000) / 10000,
+    // la barre se pose sur la hauteur d'x, un peu au-dessus de la ligne de base
+    p: [[Math.round(l.x0 * 1000) / 1000, Math.round((l.y - l.h * 0.32) * 1000) / 1000, 1],
+      [Math.round(l.x1 * 1000) / 1000, Math.round((l.y - l.h * 0.32) * 1000) / 1000, 1]],
+  }));
+}
+
+async function alignSurl(i, trace) {
+  const p = PAGES[i];
+  if (!p) return;
+  const mots = await motsDePage(i);
+  const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
+  const barres = mots.length ? barresSurl(mots, trace.p, ratio, trace.c) : null;
+  const k = p.traits.indexOf(trace);
+  if (barres && k >= 0) {
+    p.traits.splice(k, 1, ...barres);
+    dessine(i);
+  }
+  sauveSoon(i);
 }
 
 /* ---------- enregistrer ---------- */
