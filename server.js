@@ -2489,6 +2489,32 @@ function mimeOf(file) {
   return MIMES[path.extname(file).slice(1).toLowerCase()] || 'application/octet-stream';
 }
 
+/**
+ * `Range: bytes=<a>-<b>` -> `{debut, fin}`, ou `null` si l'en-tete est absent ou
+ * illisible (on sert alors le fichier entier, ce qui reste correct), ou `'invalide'`
+ * si la plage tombe hors du fichier — ce cas-la doit rendre un 416, pas un fichier
+ * tronque : un lecteur PDF qui recoit autre chose que ce qu'il a demande abandonne.
+ *
+ * Une seule plage est traitee. Les listes (`bytes=0-9,20-29`) sont rares et aucun
+ * lecteur n'en depend ; les ignorer vaut mieux que d'y repondre a moitie.
+ */
+function rangeOf(entete, taille) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(entete || '').trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let debut;
+  let fin;
+  if (m[1]) {
+    debut = Number(m[1]);
+    fin = m[2] ? Number(m[2]) : taille - 1;
+  } else {
+    // `bytes=-500` : les 500 DERNIERS octets, pas les 500 premiers
+    debut = Math.max(0, taille - Number(m[2]));
+    fin = taille - 1;
+  }
+  if (!(debut >= 0) || !(fin >= debut) || debut >= taille) return 'invalide';
+  return { debut, fin: Math.min(fin, taille - 1) };
+}
+
 function send(res, code, body, headers) {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   res.writeHead(code, {
@@ -2927,6 +2953,22 @@ async function handle(req, res, url) {
     return send(res, 404, { error: 'pas d icone' });
   }
 
+  /**
+   * pdf.js, pose dans `public/vendor/` : c'est la seule dependance de l'interface, et
+   * elle est **vendorisee** — aucun CDN, l'app doit s'ouvrir sur un reseau ferme comme
+   * elle s'ouvre a la maison. Servie AVANT le controle du token, comme les icones :
+   * c'est une bibliotheque publique, et un `<script>` injecte n'a pas le token sous la
+   * main. Le cache est long : ce fichier ne change qu'a une mise a jour de pdf.js.
+   */
+  if (req.method === 'GET' && /^\/vendor\/[a-z.]+\.js$/.test(p)) {
+    const lib = path.join(SKILL_DIR, 'public', 'vendor', path.basename(p));
+    if (!fs.existsSync(lib)) return send(res, 404, { error: 'bibliotheque absente' });
+    return send(res, 200, fs.readFileSync(lib), {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'public, max-age=604800',
+    });
+  }
+
   // --- auth (seulement si un token a ete demande au demarrage) ---
   if (TOKEN) {
     const token = url.searchParams.get('token') || (req.headers.authorization || '').replace(/^Bearer /, '');
@@ -3060,6 +3102,47 @@ async function handle(req, res, url) {
       'cache-control': 'no-store',
     });
     const flux = fs.createReadStream(f);
+    flux.on('error', () => res.end());
+    req.on('close', () => flux.destroy());
+    return flux.pipe(res);
+  }
+
+  /**
+   * Le meme fichier, mais AFFICHE au lieu d'etre telecharge : c'est ce que lit la
+   * visionneuse PDF de l'editeur. Deux differences avec `/api/download`, et elles
+   * comptent toutes les deux :
+   *
+   * - `content-disposition: inline` — avec `attachment`, iOS ouvre la feuille
+   *   « Enregistrer dans Fichiers » au lieu de laisser pdf.js lire les octets ;
+   * - **les requetes partielles** (`Range`). pdf.js ne demande le document entier que
+   *   si le serveur ne sait pas faire autrement ; avec `accept-ranges` il ne tire que
+   *   les pages regardees, ce qui change tout sur un polycopie de 200 pages.
+   */
+  if (req.method === 'GET' && p === '/api/raw') {
+    const f = expandHome(url.searchParams.get('path') || '');
+    let st = null;
+    try { st = fs.statSync(f); } catch {}
+    if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable', path: f });
+    const type = mimeOf(f);
+    const base = {
+      'content-type': type,
+      'content-disposition': 'inline',
+      'accept-ranges': 'bytes',
+      // le fichier peut changer sous nous (un agent qui reecrit) : pas de cache
+      'cache-control': 'no-store',
+    };
+    const plage = rangeOf(req.headers.range, st.size);
+    if (plage === 'invalide') {
+      return send(res, 416, { error: 'plage hors du fichier' }, { 'content-range': `bytes */${st.size}` });
+    }
+    const opts = plage ? { start: plage.debut, end: plage.fin } : {};
+    res.writeHead(plage ? 206 : 200, plage ? {
+      ...base,
+      'content-length': plage.fin - plage.debut + 1,
+      'content-range': `bytes ${plage.debut}-${plage.fin}/${st.size}`,
+    } : { ...base, 'content-length': st.size });
+    if (req.method === 'HEAD') return res.end();
+    const flux = fs.createReadStream(f, opts);
     flux.on('error', () => res.end());
     req.on('close', () => flux.destroy());
     return flux.pipe(res);
@@ -3458,6 +3541,17 @@ async function handle(req, res, url) {
       const f = expandHome(String(body.path || ''));
       let st = null;
       try { st = fs.statSync(f); } catch {}
+      // `create` : ecrire un fichier qui n'existe pas encore — une note de cours, une
+      // couche d'encre a cote d'un PDF. Le DOSSIER PARENT doit exister : l'URL est sans
+      // token, un `mkdir -p` sur un chemin tape au doigt serait un ecrire-ou-tu-veux sur
+      // tout le disque pour qui est sur le tailnet. Meme regle que l'ajout de projet.
+      if (!st && body.create) {
+        const parent = path.dirname(f);
+        if (!fs.existsSync(parent)) return send(res, 400, { error: 'le dossier parent n existe pas' });
+        try { fs.writeFileSync(f, ''); } catch (e) { return send(res, 500, { error: String(e) }); }
+        try { st = fs.statSync(f); } catch {}
+        log(`fichier cree depuis l'editeur : ${f}`);
+      }
       if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable' });
       if (typeof body.text !== 'string') return send(res, 400, { error: 'texte manquant' });
       if (body.text.length > 2 * 1024 * 1024) return send(res, 413, { error: 'trop gros' });
