@@ -152,13 +152,17 @@ setTimeout(async()=>{
   document.querySelector('.cv:not(.neuf)').click();
   await dors(600);
 
-  // le retour VISIBLE : une tablette n'a pas d'echap
-  dit('un bouton ramene a la bibliotheque', !!document.querySelector('#cback'),
-    document.querySelector('#cback')?'presente':'ABSENT');
-  document.querySelector('#cback').click();
+  // le retour VISIBLE : une tablette n'a pas d'echap. C'est le « + » des onglets.
+  dit('le « + » des onglets mene a la bibliotheque', !!document.querySelector('#onglets .plus'),
+    document.querySelector('#onglets .plus') ? 'present' : 'ABSENT');
+  document.querySelector('#onglets .plus').click();
   await dors(400);
-  dit('et il ramene vraiment', !CARNET && !document.querySelector('#carnet').classList.contains('on'),
-    CARNET?'toujours dans le carnet':'bibliotheque');
+  dit('et il y mene vraiment', !CARNET && !document.querySelector('#carnet').classList.contains('on'),
+    CARNET ? 'toujours dans le carnet' : 'bibliotheque');
+  // les onglets vivent DANS la barre du haut : une rangee de plus coutait de la hauteur
+  dit('les onglets sont dans la barre du haut',
+    document.querySelector('#top').contains(document.querySelector('#onglets')),
+    'hauteur de la barre : ' + Math.round(document.querySelector('#top').getBoundingClientRect().height) + 'px');
   // retour a la bibliotheque : le carnet est la
   await ouvreBiblio();
   await dors(400);

@@ -42,10 +42,8 @@
   #top .id .q i{display:block;border-radius:.5px}
   #top h1{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
   #top .grow{flex:1}
-  #top .hint{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#2f3b4c}
   @media (max-width:900px){
     #top .id{padding:11px 12px}
-    #top .hint{display:none}        /* pas de clavier : l'aide ne sert a rien */
   }
   /* en flux, pas en hauteur calculee : l'en-tete grandit avec l'encoche du telephone */
   #body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
@@ -66,19 +64,21 @@
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
   /* ---------- les onglets des carnets ouverts ---------- */
-  #onglets{display:flex;gap:0;flex:0 0 auto;background:var(--panel);overflow-x:auto;
-    border-bottom:1px solid var(--line);scrollbar-width:none}
+  /* dans la barre du haut, et non sous elle : des pastilles qui defilent a l'horizontale */
+  #onglets{display:flex;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;
+    scrollbar-width:none;align-items:center}
   #onglets[hidden]{display:none}
   #onglets::-webkit-scrollbar{display:none}
-  #onglets .ong{display:flex;align-items:center;gap:7px;padding:9px 10px;cursor:pointer;
-    border-right:1px solid var(--line);white-space:nowrap;flex:0 0 auto;
-    font:600 10px/1 inherit;color:#6f7e95;max-width:44vw}
-  #onglets .ong.on{color:var(--txt);background:#080b10;box-shadow:inset 0 -2px 0 currentColor}
-  #onglets .ong i{width:4px;height:13px;border-radius:2px;flex:0 0 auto}
+  #onglets .ong{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:pointer;
+    white-space:nowrap;flex:0 0 auto;border-radius:10px;background:#0b1018;
+    border:1px solid #1c2836;font:600 10px/1 inherit;color:#6f7e95;max-width:40vw}
+  #onglets .ong.on{color:var(--txt);background:#0c131d;border-color:#2f4a6d}
+  #onglets .ong i{width:4px;height:12px;border-radius:2px;flex:0 0 auto}
   #onglets .ong em{font-style:normal;overflow:hidden;text-overflow:ellipsis}
-  #onglets .ong s{text-decoration:none;color:#3d4753;padding:0 2px;font-size:12px}
-  #onglets .plus{display:flex;align-items:center;padding:9px 13px;cursor:pointer;
-    color:#3d4753;font:700 13px/1 var(--mono);flex:0 0 auto}
+  #onglets .ong s{text-decoration:none;color:#3d4753;padding:0 1px;font-size:11px}
+  #onglets .plus{display:flex;align-items:center;padding:7px 11px;cursor:pointer;
+    color:#3d4753;font:700 13px/1 var(--mono);flex:0 0 auto;border-radius:10px;
+    border:1px dashed #22304a}
 
   /* ---------- la bibliotheque ---------- */
   #biblio{padding:18px 16px 40px;overflow:auto;flex:1;min-height:0}
@@ -147,11 +147,7 @@
   #barre .ep i.on{background:#fff}
 
   /* ---------- la barre du haut du carnet ---------- */
-  #cbar{display:flex;align-items:center;gap:10px;padding:0 12px 9px 12px;flex:0 0 auto}
-  #cbar .t{font:700 12px/1 inherit;color:var(--txt);background:none;border:none;outline:none;
-    padding:4px 6px;border-radius:6px;min-width:60px;max-width:38vw}
-  #cbar .t:focus{background:#0c131d;box-shadow:0 0 0 1px #22304a}
-  #cbar .tr{width:5px;height:18px;border-radius:3px;flex:0 0 auto}
+  #cbar{display:flex;align-items:center;gap:8px;flex:0 0 auto}
   #cbar .p{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#3d4a5c;background:#0c131d;
     border:1px solid #22304a;border-radius:11px;padding:8px 10px;cursor:pointer}
   #cbar .etat{font:600 9px/1 var(--mono);letter-spacing:.4px;color:#2f5d3f}
@@ -180,13 +176,13 @@
       CARNETS
     </div>
     <h1 id="titre">BIBLIOTHEQUE</h1>
-    <div id="cbar" hidden></div>
+    <!-- Les onglets vivent DANS la barre du haut : une rangee a eux coutait 30 px de
+         hauteur en permanence, sur l'ecran ou la hauteur est justement ce qu'on veut
+         donner au papier. -->
+    <div id="onglets" hidden></div>
     <span class="grow"></span>
-    <span class="hint">n : revenir aux agents · tab : les espaces</span>
+    <div id="cbar" hidden></div>
   </header>
-  <!-- Les carnets ouverts restent ouverts : on passe de l'un a l'autre sans repasser
-       par la bibliotheque, exactement comme les onglets de fichiers de l'app. -->
-  <div id="onglets" hidden></div>
   <div id="body">
     <div id="biblio">
       <div class="barre">
@@ -357,6 +353,14 @@ function rendOnglets() {
       if (ev.target.tagName === 'S') { ev.stopPropagation(); return fermeOnglet(o.id); }
       if (!CARNET || CARNET.id !== o.id) ouvreCarnet(o.id);
     };
+    // renommer : sur l'onglet, la ou le nom se lit. Double-clic a la souris, appui long
+    // au doigt — le titre n'a plus de champ a lui depuis qu'il vit ici.
+    el.ondblclick = () => renomme(o.id);
+    let tenu = null;
+    el.addEventListener('touchstart', () => { tenu = setTimeout(() => renomme(o.id), 600); }, { passive: true });
+    for (const fin of ['touchend', 'touchmove', 'touchcancel']) {
+      el.addEventListener(fin, () => clearTimeout(tenu), { passive: true });
+    }
     box.appendChild(el);
   }
   // le « + » ouvre la bibliotheque : c'est de la qu'on prend un carnet de plus
@@ -366,6 +370,14 @@ function rendOnglets() {
   plus.title = 'la bibliotheque';
   plus.onclick = () => ouvreBiblio();
   box.appendChild(plus);
+}
+
+/** Renommer un carnet depuis son onglet. Il faut l'ouvrir : on ne renomme pas a l'aveugle. */
+async function renomme(id) {
+  if (!CARNET || CARNET.id !== id) await ouvreCarnet(id);
+  if (!CARNET || CARNET.id !== id) return;
+  const nom = prompt('nom du carnet', CARNET.titre);
+  if (nom && nom.trim() && nom.trim() !== CARNET.titre) patch({ titre: nom.trim() });
 }
 
 function noteOnglet(c) {
@@ -558,20 +570,12 @@ async function ouvreCarnet(id) {
 function rendCbar() {
   const b = $('#cbar');
   b.hidden = false;
-  // Le « ‹ » d'abord : sans lui, on entre dans un carnet et plus rien de VISIBLE n'en
-  // sort — echap demande un clavier, et une tablette n'en a pas.
-  b.innerHTML = '<span class="p" id="cback">‹</span>'
-    + `<span class="tr" style="background:${esc(CARNET.tranche || '#4f8be3')}"></span>`
-    + `<input class="t" id="ctitre" value="${esc(CARNET.titre)}">`
-    + `<span class="p" id="cpage">1 / ${CARNET.pages.length}</span>`
+  // Ni retour ni titre ici : l'onglet actif porte le nom du carnet, et le « + » des
+  // onglets mene a la bibliotheque. Ne restent que les reglages de la page regardee.
+  b.innerHTML = `<span class="p" id="cpage">1 / ${CARNET.pages.length}</span>`
     + `<span class="p" id="cpapier">${esc(nomPapier(CARNET.papier))}</span>`
     + `<span class="p" id="czoom">${Math.round(ZOOM * 100)} %</span>`
     + '<span class="etat" id="cetat"></span>';
-  // le titre s'edite sur place : c'est le seul endroit ou l'on nomme un carnet
-  const t = $('#ctitre');
-  t.onchange = () => patch({ titre: t.value });
-  t.onkeydown = (e) => { if (e.key === 'Enter') t.blur(); };
-  $('#cback').onclick = () => ouvreBiblio();
   $('#cpage').onclick = () => ouvreSommaire();
   // taper le zoom revient a la page entiere : c'est le geste de sortie quand on s'est
   // perdu en gros plan
