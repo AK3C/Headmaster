@@ -114,6 +114,44 @@ setTimeout(async()=>{
   applyZoom(1);
   await dors(120);
 
+  // LES ONGLETS : les carnets ouverts restent ouverts, on ne repasse pas par la
+  // bibliotheque pour sauter de l'un a l'autre.
+  const premier = CARNET.id;
+  dit('le carnet ouvert a son onglet', document.querySelectorAll('#onglets .ong').length === 1,
+    document.querySelectorAll('#onglets .ong').length + ' onglet');
+  await ouvreBiblio();
+  await dors(300);
+  document.querySelector('.cv.neuf').click();
+  await dors(600);
+  const second = CARNET.id;
+  dit('un deuxieme carnet ouvre un deuxieme onglet',
+    document.querySelectorAll('#onglets .ong').length === 2 && second !== premier,
+    document.querySelectorAll('#onglets .ong').length + ' onglets');
+  dit('l onglet actif est celui qu on regarde',
+    document.querySelector('#onglets .ong.on').dataset.id === second,
+    document.querySelector('#onglets .ong.on').dataset.id);
+  // on saute a l'autre en tapant son onglet — sans passer par la bibliotheque
+  document.querySelector(`#onglets .ong[data-id="${premier}"]`).click();
+  await dors(600);
+  dit('taper un onglet ouvre son carnet', CARNET.id === premier && !!PAGES.length,
+    CARNET.id + ' — ' + PAGES.length + ' page(s)');
+  // fermer l'onglet actif ramene au voisin, pas a la bibliotheque
+  document.querySelector(`#onglets .ong[data-id="${premier}"] s`).click();
+  await dors(600);
+  dit('fermer l onglet actif passe au voisin', CARNET && CARNET.id === second,
+    CARNET ? CARNET.id : 'bibliotheque');
+  dit('et l onglet ferme a disparu', document.querySelectorAll('#onglets .ong').length === 1,
+    document.querySelectorAll('#onglets .ong').length + ' onglet');
+  // fermer le dernier ramene a la bibliotheque
+  document.querySelector(`#onglets .ong[data-id="${second}"] s`).click();
+  await dors(500);
+  dit('fermer le dernier ramene a la bibliotheque',
+    !CARNET && !document.querySelector('#carnet').classList.contains('on'),
+    CARNET ? 'toujours dans un carnet' : 'bibliotheque');
+  // on rouvre pour la suite des controles
+  document.querySelector('.cv:not(.neuf)').click();
+  await dors(600);
+
   // le retour VISIBLE : une tablette n'a pas d'echap
   dit('un bouton ramene a la bibliotheque', !!document.querySelector('#cback'),
     document.querySelector('#cback')?'presente':'ABSENT');
@@ -124,7 +162,8 @@ setTimeout(async()=>{
   // retour a la bibliotheque : le carnet est la
   await ouvreBiblio();
   await dors(400);
-  dit('le carnet est dans la bibliotheque', document.querySelectorAll('.cv:not(.neuf)').length===1,
+  // deux carnets, maintenant : celui du depart et celui ouvert pour les onglets
+  dit('les carnets sont dans la bibliotheque', document.querySelectorAll('.cv:not(.neuf)').length===2,
     document.querySelectorAll('.cv:not(.neuf)').length+' carnet(s)');
   // L'IMPORT D'UN PDF : un vrai fichier, lu par pdf.js dans la page, envoye au serveur,
   // puis rendu en fond de page. C'est la seule facon de savoir que la chaine tient.

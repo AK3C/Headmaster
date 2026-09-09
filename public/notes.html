@@ -65,6 +65,21 @@
     max-width:80vw;text-align:center}
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
+  /* ---------- les onglets des carnets ouverts ---------- */
+  #onglets{display:flex;gap:0;flex:0 0 auto;background:var(--panel);overflow-x:auto;
+    border-bottom:1px solid var(--line);scrollbar-width:none}
+  #onglets[hidden]{display:none}
+  #onglets::-webkit-scrollbar{display:none}
+  #onglets .ong{display:flex;align-items:center;gap:7px;padding:9px 10px;cursor:pointer;
+    border-right:1px solid var(--line);white-space:nowrap;flex:0 0 auto;
+    font:600 10px/1 inherit;color:#6f7e95;max-width:44vw}
+  #onglets .ong.on{color:var(--txt);background:#080b10;box-shadow:inset 0 -2px 0 currentColor}
+  #onglets .ong i{width:4px;height:13px;border-radius:2px;flex:0 0 auto}
+  #onglets .ong em{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+  #onglets .ong s{text-decoration:none;color:#3d4753;padding:0 2px;font-size:12px}
+  #onglets .plus{display:flex;align-items:center;padding:9px 13px;cursor:pointer;
+    color:#3d4753;font:700 13px/1 var(--mono);flex:0 0 auto}
+
   /* ---------- la bibliotheque ---------- */
   #biblio{padding:18px 16px 40px;overflow:auto;flex:1;min-height:0}
   #biblio .barre{display:flex;align-items:center;gap:10px;margin-bottom:16px}
@@ -169,6 +184,9 @@
     <span class="grow"></span>
     <span class="hint">n : revenir aux agents · tab : les espaces</span>
   </header>
+  <!-- Les carnets ouverts restent ouverts : on passe de l'un a l'autre sans repasser
+       par la bibliotheque, exactement comme les onglets de fichiers de l'app. -->
+  <div id="onglets" hidden></div>
   <div id="body">
     <div id="biblio">
       <div class="barre">
@@ -307,6 +325,8 @@ let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
 let TRACE = null;                  // le trait en cours
 let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
+let ONGLETS = [];                  // les carnets ouverts : { id, titre, tranche }
+try { ONGLETS = JSON.parse(localStorage.getItem('nt_onglets') || '[]') || []; } catch {}
 let PINCE = null;                  // le pincement en cours
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
@@ -316,8 +336,65 @@ try {
 
 /* ---------- la bibliotheque ---------- */
 
+/**
+ * Les carnets ouverts restent ouverts. Repasser par la bibliotheque pour changer de
+ * carnet, c'est deux ecrans et un coup d'oeil a une grille pour un geste qu'on fait
+ * toutes les cinq minutes en revisant — on saute d'un cours a l'autre, pas d'une
+ * bibliotheque a l'autre.
+ */
+function rendOnglets() {
+  const box = $('#onglets');
+  if (!box) return;
+  box.hidden = !ONGLETS.length;
+  box.innerHTML = '';
+  for (const o of ONGLETS) {
+    const el = document.createElement('div');
+    el.className = 'ong' + (CARNET && CARNET.id === o.id ? ' on' : '');
+    el.dataset.id = o.id;
+    el.innerHTML = `<i style="background:${esc(o.tranche || '#4f8be3')}"></i>`
+      + `<em>${esc(o.titre)}</em><s>&#10005;</s>`;
+    el.onclick = (ev) => {
+      if (ev.target.tagName === 'S') { ev.stopPropagation(); return fermeOnglet(o.id); }
+      if (!CARNET || CARNET.id !== o.id) ouvreCarnet(o.id);
+    };
+    box.appendChild(el);
+  }
+  // le « + » ouvre la bibliotheque : c'est de la qu'on prend un carnet de plus
+  const plus = document.createElement('div');
+  plus.className = 'plus';
+  plus.textContent = '+';
+  plus.title = 'la bibliotheque';
+  plus.onclick = () => ouvreBiblio();
+  box.appendChild(plus);
+}
+
+function noteOnglet(c) {
+  const i = ONGLETS.findIndex((o) => o.id === c.id);
+  const o = { id: c.id, titre: c.titre, tranche: c.tranche };
+  if (i >= 0) ONGLETS[i] = o; else ONGLETS.push(o);
+  if (ONGLETS.length > 10) ONGLETS.shift();     // dix carnets ouverts, c'est deja beaucoup
+  gardeOnglets();
+}
+
+const gardeOnglets = () => { try { localStorage.setItem('nt_onglets', JSON.stringify(ONGLETS)); } catch {} };
+
+/** Fermer : on va au voisin, et a la bibliotheque quand il ne reste plus rien. */
+function fermeOnglet(id) {
+  const i = ONGLETS.findIndex((o) => o.id === id);
+  if (i < 0) return;
+  ONGLETS.splice(i, 1);
+  gardeOnglets();
+  if (CARNET && CARNET.id === id) {
+    const suivant = ONGLETS[Math.max(0, i - 1)];
+    if (suivant) return ouvreCarnet(suivant.id);
+    return ouvreBiblio();
+  }
+  rendOnglets();
+}
+
 async function ouvreBiblio() {
   CARNET = null; PAGES = [];
+  rendOnglets();
   $('#carnet').classList.remove('on');
   $('#biblio').style.display = '';
   $('#cbar').hidden = true;
@@ -460,8 +537,15 @@ async function ouvreCarnet(id) {
   DOCPDF = null;
   ZOOM = 1;
   const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
-  if (!c || !c.id) return;
+  if (!c || !c.id) {
+    // le carnet a disparu du disque : son onglet n'a plus rien a designer
+    const i = ONGLETS.findIndex((o) => o.id === id);
+    if (i >= 0) { ONGLETS.splice(i, 1); gardeOnglets(); rendOnglets(); }
+    return;
+  }
   CARNET = c;
+  noteOnglet(c);
+  rendOnglets();
   try { localStorage.setItem('nt_dernier', id); } catch {}
   $('#biblio').style.display = 'none';
   $('#carnet').classList.add('on');
@@ -508,6 +592,8 @@ async function patch(champs) {
   if (!c || !c.id) return;
   const memePages = c.pages.length === CARNET.pages.length;
   CARNET = c;
+  noteOnglet(c);
+  rendOnglets();
   rendCbar();
   if (!memePages) rendPages(); else majPapier();
 }
@@ -1025,7 +1111,17 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('resize', () => { if (CARNET) rendPages(); });
 
-ouvreBiblio();
+/**
+ * On rouvre le carnet qu'on lisait, pas la bibliotheque : un rechargement de page ne
+ * doit pas couter la place ou l'on en etait — c'est la regle partout ailleurs dans l'app.
+ */
+(function reprends() {
+  rendOnglets();
+  let dernier = null;
+  try { dernier = localStorage.getItem('nt_dernier'); } catch {}
+  if (dernier && ONGLETS.some((o) => o.id === dernier)) return ouvreCarnet(dernier);
+  ouvreBiblio();
+})();
 
 pont('ready');
 </script>
