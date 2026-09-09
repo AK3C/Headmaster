@@ -22,7 +22,7 @@ check "etat"            "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/api/sta
 
 echo "2. logique de l'interface"
 node "$SKILL_DIR/test/ui.js" > "$TMP/ui.log" 2>&1
-check "222 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "222"
+check "229 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "229"
 
 echo "3. garde-fou des autorisations"
 node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1

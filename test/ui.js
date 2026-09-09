@@ -1624,3 +1624,35 @@ setTimeout(() => {
   console.log('67g. la puce se pose en debut de ligne :', JSON.stringify(ta.value),
     ta.value === 'premiere\n- seconde' ? 'OK' : 'KO');
 }, 6400);
+
+// ---------------------------------------------------------------------------
+// 68. La peau page : ce qui se decide sans mise en page — le tri du texte sous
+//     le lasso, le cadre de la region, et la regle doigt/stylet.
+setTimeout(() => {
+  // un carre au milieu de la page, en coordonnees de page (0..1)
+  const carre = [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.2 }, { x: 0.6, y: 0.5 }, { x: 0.2, y: 0.5 }];
+  console.log('68a. un mot dans le trace est pris :', ctx.pointInPoly({ x: 0.4, y: 0.3 }, carre),
+    ctx.pointInPoly({ x: 0.4, y: 0.3 }, carre) === true ? 'OK' : 'KO');
+  console.log('68b. un mot a cote ne l est pas :', ctx.pointInPoly({ x: 0.9, y: 0.3 }, carre),
+    ctx.pointInPoly({ x: 0.9, y: 0.3 }, carre) === false ? 'OK' : 'KO');
+
+  // le cadre deborde d'un cheveu : un lasso serre coupe sinon les jambages
+  const b = ctx.bboxOf(carre);
+  console.log('68c. le cadre entoure le trace avec une marge :',
+    [b.x0.toFixed(3), b.y0.toFixed(3), b.x1.toFixed(3), b.y1.toFixed(3)].join(' '),
+    b.x0 < 0.2 && b.x1 > 0.6 && b.y0 < 0.2 && b.y1 > 0.5 ? 'OK' : 'KO');
+  // et il ne sort jamais de la page, meme si le trace en frole le bord
+  const bord = ctx.bboxOf([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+  console.log('68d. le cadre ne sort pas de la page :', bord.x0 + ' ' + bord.x1,
+    bord.x0 === 0 && bord.x1 === 1 ? 'OK' : 'KO');
+
+  // la regle qui rend le reste utilisable : le doigt defile, le stylet ecrit
+  console.log('68e. le stylet ecrit sans qu on choisisse d outil :', ctx.dessine({ pointerType: 'pen' }),
+    ctx.dessine({ pointerType: 'pen' }) === true ? 'OK' : 'KO');
+  console.log('68f. le doigt, lui, fait defiler :', ctx.dessine({ pointerType: 'touch' }),
+    ctx.dessine({ pointerType: 'touch' }) === false ? 'OK' : 'KO');
+
+  // l'encre vit A COTE du document, jamais dedans
+  console.log('68g. l encre a son fichier, a cote du PDF :', ctx.inkPathOf('/p/cours.pdf'),
+    ctx.inkPathOf('/p/cours.pdf') === '/p/cours.pdf.ink.json' ? 'OK' : 'KO');
+}, 6600);
