@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Carnets</title>
+<!--
+  L'univers CARNET, servi a part et charge dans un <iframe> par `index.html`.
+
+  Pourquoi un fichier separe plutot qu'un bloc de plus dans l'app : `index.html` fait
+  deja 6 700 lignes, son harnais de test en extrait le `<script>` UNIQUE, et une app de
+  prise de notes n'a rien a partager avec le pilotage d'agents. Pourquoi un iframe
+  plutot qu'une page : la bascule ne recharge rien, l'etat de chacun des deux univers
+  survit, et le flux SSE reste ouvert dans la page mere — une seule connexion.
+
+  Le pont est `postMessage`, et il est volontairement minuscule (voir `pont` plus bas).
+  Le clavier en fait partie : quand le curseur est ICI, la page mere ne recoit plus
+  rien — c'est donc a nous de lui repasser `tab` et `n`, sans quoi on entrerait dans le
+  carnet sans pouvoir en sortir.
+-->
+<style>
+  :root{
+    --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
+    --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,system-ui,sans-serif;
+    overscroll-behavior:none}
+  #top{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--panel);
+    border-bottom:1px solid var(--line)}
+  #top .id{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
+    letter-spacing:.8px;color:var(--accent);background:#0b1421;border:1px solid #22304a;
+    border-radius:11px;padding:8px 10px;cursor:pointer}
+  #top .id .q{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px}
+  #top .id .q i{display:block;border-radius:.5px}
+  #top h1{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
+  #top .grow{flex:1}
+  #top .hint{font:600 9px/1 var(--mono);letter-spacing:.5px;color:#2f3b4c}
+  #body{height:calc(100% - 41px);display:grid;place-items:center;padding:24px}
+  .vide{text-align:center;max-width:440px}
+  .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
+  .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
+  .vide code{font-family:var(--mono);font-size:11px;color:var(--accent)}
+</style>
+</head>
+<body>
+  <header id="top">
+    <!-- la meme pastille qu'en face : elle dit ou l'on est, et elle ramene -->
+    <div class="id" id="retour" title="revenir aux agents (n)">
+      <span class="q"><i style="background:#4f8be3"></i><i style="background:#c0433a"></i><i style="background:#91cd6b"></i></span>
+      CARNETS
+    </div>
+    <h1 id="titre">BIBLIOTHEQUE</h1>
+    <span class="grow"></span>
+    <span class="hint">n : revenir · tab : les espaces</span>
+  </header>
+  <div id="body">
+    <div class="vide">
+      <b>LE CARNET N'EST PAS ENCORE MEUBLE</b>
+      <p>La bascule, elle, fonctionne : cet ecran est un univers a part, charge une
+      seule fois, et l'autre continue de tourner derriere — les agents n'ont pas ete
+      interrompus.</p>
+      <p>Viennent ensuite, dans cet ordre : la bibliotheque de carnets, une page vierge
+      et le stylo, l'import d'un PDF, l'ecriture hors ligne, puis le tuteur.</p>
+      <p><code>n</code> revient aux agents · <code>tab</code> ouvre les espaces</p>
+    </div>
+  </div>
+<script>
+/**
+ * Le pont vers la page mere. Trois messages sortants suffisent pour l'instant :
+ *
+ *   ready  — « je suis charge », la mere peut cesser d'afficher un vide ;
+ *   key    — une touche qui ne m'appartient pas (tab, n, echap) ;
+ *   back   — « ramene-moi aux agents » (la pastille).
+ *
+ * `parent.postMessage` avec `'*'` pour cible : la page mere est servie par le meme
+ * serveur et le meme protocole, mais l'origine exacte change avec l'adresse par
+ * laquelle on entre (nom Tailscale, IP du Wi-Fi, localhost). La verifier ici casserait
+ * l'app selon la porte d'entree ; c'est la MERE qui filtre ce qu'elle recoit.
+ */
+const pont = (pd, plus) => {
+  try { parent.postMessage(Object.assign({ pd }, plus || {}), '*'); } catch (e) {}
+};
+
+document.getElementById('retour').onclick = () => pont('back');
+
+// Le clavier appartient a la fenetre qui a le curseur : sans ce renvoi, `tab` et `n`
+// ne feraient plus rien des qu'on a touche le carnet, et on y serait enferme.
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  if (saisie) return;                       // on ecrit : les lettres sont du texte
+  if (e.key === 'Tab' || e.key === 'n' || e.key === 'N' || e.key === 'Escape') {
+    e.preventDefault();
+    pont('key', { key: e.key });
+  }
+});
+
+pont('ready');
+</script>
+</body>
+</html>

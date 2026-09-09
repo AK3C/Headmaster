@@ -221,6 +221,29 @@
   #v2.wsopen #wsrail{transform:none;opacity:1;pointer-events:auto}
   /* le voile : il dit que le bandeau attend une reponse, et le fermer d'un tap ailleurs
      doit marcher au doigt comme au clavier */
+  /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
+     on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord. */
+  #notes{position:absolute;inset:0;z-index:20;background:var(--bg);display:flex}
+  /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
+     couche resterait posee sur l'app en permanence — le meme piege que #edTools */
+  #notes[hidden]{display:none}
+  #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
+     agents — on la reconnait sans lire son nom */
+  .wi.notes{border-color:#2b4a2f}
+  .wi.notes .th{gap:3px;padding:6px 5px}
+  .wi.notes .th u{border-radius:1.5px}
+  .wi.notes .cap{background:#0b140f}
+  .wi.notes .wn{color:var(--ok)}
+  /* L'ecart avant le carnet : il est TOUJOURS le dernier, et il ne se confond pas avec
+     les projets. Sur grand ecran un vide de 26 px suffit ; sous 900 px le meme element
+     prend toute la largeur et force le retour a la ligne — la vignette s'affiche alors
+     seule, sous les projets. */
+  .wsgap{flex:0 0 26px;align-self:stretch}
+  /* l'interrupteur du « le stylet ouvre le carnet », en pied de bandeau */
+  .wspen{display:inline-block;margin-top:6px;font:600 9px/1 var(--mono);letter-spacing:.4px;
+    color:#3d4a5c;cursor:pointer;border:1px solid transparent;border-radius:7px;padding:5px 7px}
+  .wspen.on{color:var(--ok);border-color:#1d3d28;background:#101e16}
   #wsscrim{position:absolute;inset:0;z-index:25;background:rgba(3,5,8,.5);
     opacity:0;pointer-events:none;transition:opacity .18s ease-out}
   #v2.wsopen #wsscrim{opacity:1;pointer-events:auto}
@@ -720,6 +743,9 @@
     /* `#v2.noedit` (236px) est plus specifique que `#v2` : sans le nommer ici, un
        workspace qui a des fichiers mais aucun d'ouvert gardait la colonne de l'arbre
        sur le telephone — une bande noire vide sur la moitie gauche de l'ecran. */
+    /* le carnet passe a la ligne : sur un telephone, une vignette de plus au bout de la
+       rangee se serait perdue au milieu des projets */
+    .wsgap{flex:0 0 100%;height:0;margin:-4px 0}
     #v2,#v2.solo,#v2.noedit{grid-template-columns:0px minmax(0,0fr) minmax(0,1fr) minmax(0,0fr)}
     /* Un document ouvert prend l'ecran : sur une tablette en portrait, le PDF et la
        conversation ne se partagent pas 800 px. Le « ‹ » de la barre ramene l'agent, et
@@ -1241,7 +1267,11 @@
   <div id="wsrail">
     <div id="wsitems"></div>
     <div class="wsk"><s>tab</s> ouvre &nbsp; <s>&#8592;</s><s>&#8594;</s> vise<br>
-      <s>1</s>&#8230;<s>9</s> direct &nbsp; <s>&#8629;</s> ouvre &nbsp; <s>esc</s> ferme</div>
+      <s>1</s>&#8230;<s>9</s> direct &nbsp; <s>&#8629;</s> ouvre &nbsp; <s>esc</s> ferme
+      &nbsp; <s>n</s> carnet
+      <!-- l'interrupteur du mecanisme « le stylet decide » : il vit ici parce que c'est
+           le seul ecran ou l'on parle des espaces, et qu'il ne doit pas encombrer -->
+      <br><b class="wspen" id="wspen"></b></div>
   </div>
 
   <aside id="tree">
@@ -1349,6 +1379,12 @@
   </section>
 
   <div id="agents"></div>
+
+  <!-- L'univers CARNET. Il vit DANS `#v2` mais par-dessus la grille (position absolue) :
+       aucune colonne n'est demontee quand on bascule, et l'app derriere garde son etat
+       — les agents continuent de tourner, le flux SSE n'est jamais coupe. La page est
+       chargee A LA PREMIERE BASCULE, pas au demarrage. -->
+  <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
 </div>
 
 <input type="file" id="file" multiple hidden>
@@ -2384,6 +2420,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'y') { e.preventDefault(); openRam(); return; }
     if (k === 'b') { e.preventDefault(); toggleWeb(); return; }
     if (k === 'r') { e.preventDefault(); sendRelance(); return; }
+    if (k === 'n') { e.preventDefault(); toggleNotes(); return; }
     if (k === 'q') {
       const a = AGENTS.find((x) => x.id === CURRENT);
       if (!a) return;             // aucun agent actif : rien a interrompre
@@ -4848,7 +4885,7 @@ function wsBarMove(dir) {
   let i = WSPICK;
   for (let n = 0; n < list.length; n++) {
     i = ((i + dir) % list.length + list.length) % list.length;
-    if (!peuple(list[i])) continue;
+    if (!peuple(list[i]) && !estNotes(list[i])) continue;   // le carnet n'a pas d'agents, et se vise quand meme
     WSPICK = i;
     // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
     // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on
@@ -6472,6 +6509,184 @@ applyWs = function (cwd, want, dir) {
 };
 
 
+/* ---------- l'univers carnet ---------- */
+
+/**
+ * Le carnet n'est pas un bouton : c'est un **espace de travail de plus**.
+ *
+ * Tout le mecanisme existait deja — le bandeau qui descend du haut, `tab`, le glisser
+ * depuis le bord haut, les fleches, les chiffres, et la pastille en tete de barre qui
+ * dit ou l'on est et porte le point ambre quand un agent attend AILLEURS. Il n'y avait
+ * donc rien a inventer : une vignette de plus, et l'affaire est reglee. Un bouton en
+ * permanence a l'ecran aurait coute des pixels pour un geste qu'on fait trois fois par
+ * heure, et il aurait fallu l'apprendre.
+ *
+ * Deux regles de place, demandees et tenues par un seul element (`.wsgap`) :
+ * le carnet est TOUJOURS le dernier, precede d'un vide sur grand ecran ; sous 900 px le
+ * meme vide prend toute la largeur et le fait passer a la ligne, seul sous les projets.
+ */
+const WS_NOTES = 'carnets:';
+const estNotes = (w) => w === WS_NOTES;
+
+let NOTES_CHARGE = false;    // la page du carnet est-elle deja chargee ?
+let NOTES_DEPUIS = null;     // l'espace d'ou l'on vient, pour que `n` y ramene
+
+/**
+ * Montrer ou cacher la couche. Elle est POSEE PAR-DESSUS la grille, jamais demontee :
+ * les agents continuent de tourner derriere, le flux SSE n'est pas coupe, et revenir
+ * ne recharge rien. La page du carnet, elle, n'est chargee qu'a la premiere bascule —
+ * personne ne doit payer un iframe pour ouvrir un fichier.
+ */
+function showNotes(on) {
+  const box = $('#notes');
+  if (!box) return;
+  if (on && !NOTES_CHARGE) {
+    const f = $('#notesFrame');
+    if (f) f.src = '/notes.html';
+    NOTES_CHARGE = true;
+  }
+  box.hidden = !on;
+  const f = $('#notesFrame');
+  if (on && f && f.contentWindow) {
+    // le curseur va au carnet, sinon les touches continueraient d'aller a la page mere
+    try { f.contentWindow.focus(); } catch {}
+  }
+}
+
+/** `n` : aller au carnet, ou revenir a l'espace d'ou l'on venait. */
+function toggleNotes() {
+  if (estNotes(WS)) {
+    const retour = NOTES_DEPUIS && !estNotes(NOTES_DEPUIS) ? NOTES_DEPUIS : (wsList()[0] || null);
+    applyWs(retour === WS_NOTES ? null : retour);
+    return;
+  }
+  NOTES_DEPUIS = WS;
+  applyWs(WS_NOTES);
+}
+
+// la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
+// le dernier chiffre
+const _wsListV1 = wsList;
+wsList = function () { return _wsListV1().concat([WS_NOTES]); };
+
+/**
+ * La vignette, redessinee apres coup : elle montre des COUVERTURES la ou les autres
+ * montrent des agents, et elle passe DERRIERE le « + » (qui appartient aux projets),
+ * separee par le vide qui la met a part.
+ */
+const _renderWsV1 = renderWs;
+renderWs = function () {
+  _renderWsV1();
+  const box = $('#wsitems');
+  if (!box || !box.querySelectorAll) return;
+  const tuile = [...box.querySelectorAll('.wi')].find((el) => el.dataset && el.dataset.ws === WS_NOTES);
+  if (!tuile) return;
+  const i = wsList().indexOf(WS_NOTES);
+  tuile.className = 'wi notes' + (WS === WS_NOTES ? ' on' : '')
+    + (WSBAR && WSPICK === i ? ' pick' : '');
+  tuile.title = 'carnets de notes';
+  tuile.innerHTML = '<div class="th">'
+    + ['#4f8be3', '#c0433a', '#91cd6b'].map((c) => `<u style="background:${c}"></u>`).join('')
+    + '</div>'
+    + (i < 9 ? `<span class="kn">${i + 1}</span>` : '')
+    + '<div class="cap"><em class="wn">CARNETS</em></div>';
+  const vide = document.createElement('div');
+  vide.className = 'wsgap';
+  box.appendChild(vide);
+  box.appendChild(tuile);      // appendChild DEPLACE : la vignette ferme la rangee
+};
+
+// le nom affiche par la pastille : `base('carnets:')` ne dirait rien de lisible
+const _renderWsChipV1 = renderWsChip;
+renderWsChip = function () {
+  _renderWsChipV1();
+  const chip = $('#wschip');
+  if (!chip || !estNotes(WS)) return;
+  const n = chip.querySelector('.wn');
+  if (n) n.textContent = 'CARNETS';
+  const g = chip.querySelector('.cg');
+  if (g) g.innerHTML = '<span class="q">' + ['#4f8be3', '#c0433a', '#91cd6b', '#fdf799']
+    .map((c) => `<i style="background:${c}"></i>`).join('') + '</span>';
+};
+
+/**
+ * Entrer dans le carnet, ou en sortir. Le carnet n'est pas un dossier : il ne faut
+ * surtout pas lui ouvrir un arbre — `openTree('carnets:')` demanderait au serveur un
+ * dossier qui n'existe pas et viderait l'arbre du projet qu'on quitte.
+ */
+const _applyWsV2 = applyWs;
+applyWs = function (cwd, want, dir) {
+  if (estNotes(cwd)) {
+    if (!estNotes(WS)) NOTES_DEPUIS = WS;
+    _applyWsV1(cwd, want, dir);   // l'etat de l'espace, sans toucher a l'arbre
+    renderWs();
+    showNotes(true);
+    return;
+  }
+  showNotes(false);
+  _applyWsV2(cwd, want, dir);
+};
+
+/**
+ * Le stylet decide (mecanisme D). Poser la mine sur la conversation, c'est vouloir
+ * ecrire : le carnet s'ouvre a la page ou l'on etait. Deux garde-fous, sans quoi ce
+ * serait insupportable — seul le STYLET declenche (le doigt et la souris ne font
+ * jamais rien), et seulement sur le vide de la conversation : ni un bouton, ni une
+ * carte, ni un champ, ni l'editeur, ou une mine posee sert deja a autre chose.
+ */
+let PEN_OPENS = true;
+try { PEN_OPENS = localStorage.getItem('pd_penopens') !== 'off'; } catch {}
+
+function penOuvre(ev) {
+  if (!PEN_OPENS || ev.pointerType !== 'pen' || estNotes(WS)) return;
+  const t = ev.target;
+  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return;
+  ev.preventDefault();
+  NOTES_DEPUIS = WS;
+  applyWs(WS_NOTES);
+}
+for (const id of ['#feed', '#empty']) {
+  const el = $(id);
+  if (el && el.addEventListener) el.addEventListener('pointerdown', penOuvre);
+}
+
+/** L'interrupteur de ce mecanisme, en pied du bandeau des espaces. */
+function renderPenOpt() {
+  const el = $('#wspen');
+  if (!el) return;
+  el.textContent = (PEN_OPENS ? '✓ ' : '· ') + 'poser le stylet ouvre le carnet';
+  el.className = 'wspen' + (PEN_OPENS ? ' on' : '');
+}
+{
+  const el = $('#wspen');
+  if (el) {
+    el.onclick = (ev) => {
+      ev.stopPropagation();
+      PEN_OPENS = !PEN_OPENS;
+      try { localStorage.setItem('pd_penopens', PEN_OPENS ? 'on' : 'off'); } catch {}
+      renderPenOpt();
+    };
+    renderPenOpt();
+  }
+}
+
+/**
+ * Le pont avec la page du carnet. On ne fait confiance qu'a ce qui vient de NOTRE
+ * iframe — l'origine n'est pas verifiable ici (l'app se joint par trois adresses : le
+ * nom Tailscale, l'IP du Wi-Fi, localhost), mais la source, elle, l'est.
+ */
+window.addEventListener('message', (ev) => {
+  const f = $('#notesFrame');
+  if (!f || !ev.source || ev.source !== f.contentWindow) return;
+  const m = ev.data || {};
+  if (m.pd === 'back') return toggleNotes();
+  if (m.pd !== 'key') return;
+  // le clavier du carnet : seules les touches qui ne lui appartiennent pas remontent
+  if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.key === 'n' || m.key === 'N') return toggleNotes();
+  if (m.key === 'Escape') return closeWsBar();
+});
+
 /* le terminal, en bas du rail — branche une fois, l'element ne bouge plus */
 {
   const t = $('#wtTerm');
@@ -6538,7 +6753,8 @@ window.addEventListener('load', async () => {
   let asked = null;
   try { asked = new URLSearchParams(location.search).get('ws'); } catch {}
   const cwd = asked || (CURRENT && wsOf(CURRENT)) || WS || first;
-  if (cwd) { if (WS !== cwd) applyWs(cwd); await openTree(cwd); }
+  if (estNotes(cwd)) { if (WS !== cwd) applyWs(cwd); else showNotes(true); }
+  else if (cwd) { if (WS !== cwd) applyWs(cwd); await openTree(cwd); }
   renderWs();
   // `?file=<chemin>` ouvre un fichier tout de suite — pratique pour un lien, et c'est
   // ainsi qu'on verifie l'editeur sans passer par le telephone

@@ -85,7 +85,9 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'webRel', 'webOut', 'webClose', 'wtWeb', 'webGrid', 'webBack',
   // l'editeur : ces noeuds-la doivent etre STABLES d'un querySelector a l'autre,
   // sinon le code ecrit dans une copie et le test relit une autre
-  'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText']) byId[id] = new El();
+  'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText',
+  // l'univers carnet : la couche, son cadre, et l'interrupteur du stylet
+  'notes', 'notesFrame', 'wspen']) byId[id] = new El();
 
 const docListeners = {};
 const document = {
@@ -1246,23 +1248,37 @@ setTimeout(async () => {
   key('Tab'); key('ArrowRight'); key('Enter');
   console.log('62h. un cran plus loin : gamma :', noms(),
     noms() === 'g4' ? 'OK' : 'KO');
-  key('Tab'); key('ArrowRight'); key('Enter');
+  // le carnet ferme la file : il n'a pas d'agents et se vise quand meme, sinon on ne
+  // pourrait y aller qu'au doigt ou au chiffre
+  key('Tab'); key('ArrowRight');
+  console.log('62i0. un cran de plus : le carnet :',
+    'couche=' + (byId.notes.hidden ? 'cachee' : 'affichee') + ' agents=' + noms(),
+    byId.notes.hidden === false && noms() === '' ? 'OK' : 'KO');
+  key('ArrowRight'); key('Enter');
   console.log('62i. et la file boucle sur alpha :', noms(),
     noms() === 'g1,g3' ? 'OK' : 'KO');
+  console.log('62i1. la couche du carnet est refermee en sortant :',
+    byId.notes.hidden ? 'cachee' : 'affichee', byId.notes.hidden === true ? 'OK' : 'KO');
   console.log('62i2. on y retrouve l agent qu on y avait sous la main :',
     'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
     byId.btnFilter.textContent === 'alpha-2' && idIn(0) === 'g3' ? 'OK' : 'KO');
 
   // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
   cards().find((c) => c.dataset.agent === 'g1').onclick();
-  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
+  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
   console.log('62i3. et le nouveau choix survit au tour de piste :',
     'actif=' + byId.btnFilter.textContent,
     byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
 
   // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
   // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  key('Tab'); key('ArrowLeft'); key('Enter');
+  // en reculant depuis le premier projet, on tombe d'abord sur le carnet : il ferme la
+  // file, donc il la precede aussi
+  key('Tab'); key('ArrowLeft');
+  console.log('62j0. la fleche gauche passe par le carnet :',
+    'ws=' + ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === 'carnets:' ? 'OK' : 'KO');
+  key('ArrowLeft'); key('Enter');
   console.log('62j. la fleche gauche vise l espace precedent :',
     noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
     ctx.localStorage.getItem('pd_ws') === '/p/gamma' && noms() === 'g4' ? 'OK' : 'KO');
@@ -1669,3 +1685,43 @@ setTimeout(() => {
     }, 1400);
   });
 }, 6800);
+
+// ---------------------------------------------------------------------------
+// 70. L'univers carnet : un espace de travail de plus. Ce qui se verifie sans
+//     mise en page — sa place dans la file, la touche, et le stylet.
+setTimeout(() => {
+  // `key` est local a chaque bloc de controles : on refait le notre
+  const key = (k) => docListeners.keydown.forEach((fn) => fn(
+    { key: k, target: { tagName: 'BODY' }, preventDefault() {}, shiftKey: false }));
+  const ws = () => ctx.localStorage.getItem('pd_ws');
+  const affiche = () => byId.notes.hidden === false;
+  const liste = ctx.wsList();
+  console.log('70a. le carnet ferme toujours la file :', liste[liste.length - 1],
+    liste[liste.length - 1] === 'carnets:' && liste.filter((x) => x === 'carnets:').length === 1
+      ? 'OK' : 'KO');
+
+  ctx.applyWs('/p/alpha');
+  key('n');
+  console.log('70b. « n » ouvre le carnet :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
+    ws() === 'carnets:' && affiche() ? 'OK' : 'KO');
+  key('n');
+  console.log('70c. « n » ramene d ou l on venait :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
+    ws() === '/p/alpha' && !affiche() ? 'OK' : 'KO');
+
+  // le stylet pose sur la conversation ouvre le carnet ; le doigt, jamais
+  const pointe = (type) => byId.feed.dispatch('pointerdown',
+    { pointerType: type, target: byId.feed, preventDefault() {} });
+  pointe('touch');
+  console.log('70d. le doigt ne bascule rien :', 'ws=' + ws(), ws() === '/p/alpha' ? 'OK' : 'KO');
+  pointe('pen');
+  console.log('70e. le stylet ouvre le carnet :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
+    ws() === 'carnets:' && affiche() ? 'OK' : 'KO');
+
+  // et l'interrupteur du bandeau coupe ce mecanisme-la, sans toucher au reste
+  key('n');
+  byId.wspen.onclick({ stopPropagation() {} });
+  pointe('pen');
+  console.log('70f. l interrupteur coupe le stylet :', 'ws=' + ws() + ' etiquette=' + byId.wspen.textContent,
+    ws() === '/p/alpha' && /^· /.test(byId.wspen.textContent) ? 'OK' : 'KO');
+  byId.wspen.onclick({ stopPropagation() {} });   // on le remet comme on l'a trouve
+}, 8600);

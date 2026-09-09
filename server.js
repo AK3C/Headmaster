@@ -2934,6 +2934,14 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'index.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  // L'univers CARNET, charge dans un <iframe> par la page principale. Servi avant le
+  // controle du token, comme les icones : un iframe n'a pas le token sous la main, et
+  // la page qu'il contient ne fait rien d'autre que dessiner — tout ce qui touche au
+  // disque passe par les routes /api, qui restent protegees.
+  if (req.method === 'GET' && p === '/notes.html') {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'notes.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
   // `application/json`, iOS le lit sans en tirer les icones et pose a la place la
   // premiere lettre du nom sur `background_color` — le fameux « H sur fond noir ».
