@@ -36,16 +36,23 @@ Termine donc chaque intervention par :
 cd ~/pd-cloud && git add -A && git commit -m "<ce que ca change>" && git push headmaster main
 ```
 
+**Un tour qui touche au moins un fichier finit par un commit.** Ce n'est pas une
+consigne de bonne volonte : le hook `Stop` (`bin/hook-commit.js`) le fait tout seul a la
+fin de chaque tour, avec la derniere consigne pour sujet. Commite donc toi-meme, avec un
+vrai message qui dit *pourquoi* — sinon le hook ramassera ton travail sous un message
+automatique, ce qui marche mais se lit mal dans six mois.
+
 Trois choses a savoir :
 
-- le remote s'appelle **`headmaster`**, pas `origin`, et ce n'est pas cosmetique :
-  `~/.claude/phone_director/ask-rules.json` exempte `git push headmaster` de la demande
-  d'autorisation sur le telephone (sinon chaque enregistrement en reclamerait une). **Tout
-  autre push demande toujours l'accord** — n'ajoute pas de remote `origin` vers ce depot,
-  et ne pousse jamais ailleurs sans passer par la demande. La regle tolere les options
-  (`git push -q headmaster`), mais **le hook bloque la commande ENTIERE** : un
-  `add && commit && push` refuse ne commite meme pas. Fais donc le commit et le push en
-  deux commandes ;
+- **ce dossier pousse sans rien demander** : `~/.claude/phone_director/ask-rules.json`
+  exempte `~/pd-cloud` de la demande d'autorisation sur `git push` (`sauf`), et
+  `git config pd.autocommit true` autorise le hook de fin de tour. L'exemption porte sur
+  le **dossier**, pas sur la forme de la commande — une premiere version exemptait
+  `git push headmaster` par une regex, et un simple `-q` glisse entre les deux mots la
+  faisait retomber dans la demande. Depuis un autre projet, tout push passe toujours au
+  controle, et **tout le reste** (`reset --hard`, `clean -f`, `rm -rf`…) le fait aussi,
+  y compris ici. Le remote s'appelle `headmaster` : n'ajoute pas d'`origin` vers ce
+  depot ;
 - le depot est **prive** et doit le rester : le RUNBOOK decrit l'infrastructure, et
   `/api/shell` est un terminal. Ne commite jamais `~/.pd-env`, `~/.git-credentials`, ni un
   certificat ;

@@ -123,9 +123,29 @@ function gitFiche(cwd, commande) {
 }
 
 /** La premiere regle qui touche une VRAIE commande, ou rien. */
-function hitOf(text, list) {
+/**
+ * Un dossier est-il DANS un autre ? Comparaison de chemins, pas de chaines : sans le
+ * `/` final, « /home/ubuntu/pd » passerait pour un parent de « /home/ubuntu/pd-cloud ».
+ */
+function dansDossier(cwd, dir) {
+  const a = String(cwd || '').replace(/\/+$/, '');
+  const b = String(dir || '').replace(/\/+$/, '');
+  return !!b && (a === b || a.startsWith(b + '/'));
+}
+
+/**
+ * La premiere regle qui touche une VRAIE commande, ou rien.
+ *
+ * Une regle peut porter `sauf: ["<dossier>"]` : elle ne s'applique pas aux agents qui
+ * travaillent la. C'est ainsi qu'un workspace est autorise a pousser sans rien demander
+ * — par le DOSSIER, pas par la forme de la commande. La premiere version exemptait
+ * `git push headmaster` par une regex : un simple `-q` glisse entre les deux mots la
+ * faisait retomber dans la demande, et l'agent attendait neuf minutes pour rien.
+ */
+function hitOf(text, list, cwd) {
   const net = stripHeredocs(text);
   for (const r of (list || rules())) {
+    if ((r.sauf || []).some((d) => dansDossier(cwd, d))) continue;
     let re;
     try { re = new RegExp(r.re, 'gi'); } catch { continue; }
     let m;
@@ -138,7 +158,7 @@ function hitOf(text, list) {
 }
 
 // lu comme module par le test : on n'attend stdin que lance en direct par le hook
-if (require.main !== module) { module.exports = { hitOf, stripHeredocs, estCommande, DEFAULT_RULES }; return; }
+if (require.main !== module) { module.exports = { hitOf, stripHeredocs, estCommande, dansDossier, DEFAULT_RULES }; return; }
 
 let raw = '';
 process.stdin.setEncoding('utf8');
@@ -152,7 +172,7 @@ process.stdin.on('end', () => {
   const text = tool === 'Bash' ? String(ti.command || '') : '';
   if (!text) return ALLOW('');
 
-  const hit = hitOf(text);
+  const hit = hitOf(text, null, input.cwd || '');
   if (!hit) return ALLOW('');
 
   // Commande sensible : on demande au telephone et on attend.

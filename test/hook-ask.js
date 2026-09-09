@@ -38,5 +38,25 @@ chk('un texte dans un echo', 'echo "penser a rm -rf le cache"', null);
 // --- et la commande qui SUIT un heredoc compte toujours ---
 chk('apres la fin du heredoc', "cat > /tmp/x <<'EOF'\ndu texte\nEOF\ngit push", 'git push');
 
+// --- un workspace autorise : l'exemption porte sur le DOSSIER ---
+// C'est ce qui permet a ~/pd-cloud de pousser sans demander, alors que la meme commande
+// depuis un autre projet passe au controle. Par dossier et non par forme de commande :
+// une exemption ecrite en regex sautait des qu'une option se glissait dans la ligne.
+const LIBRE = [{ re: '\\bgit\\s+push\\b', label: 'git push', sauf: ['/home/ubuntu/pd-cloud'] },
+  { re: '\\brm\\s+-[a-z]*r[a-z]*f', label: 'rm -rf' }];
+const chkCwd = (titre, cmd, cwd, attendu) => {
+  const hit = hitOf(cmd, LIBRE, cwd);
+  const eu = hit ? hit.label : null;
+  const ok = eu === attendu;
+  n++; if (!ok) ko++;
+  console.log(`${n}. ${titre} : ${JSON.stringify(eu)}`, ok ? 'OK' : `KO (attendu ${JSON.stringify(attendu)})`);
+};
+chkCwd('depuis le dossier autorise', 'git push', '/home/ubuntu/pd-cloud', null);
+chkCwd('depuis un sous-dossier', 'git push -q headmaster main', '/home/ubuntu/pd-cloud/test', null);
+chkCwd('depuis ailleurs', 'git push origin main', '/home/ubuntu/projects/moto', 'git push');
+chkCwd('un dossier qui COMMENCE pareil n est pas dedans', 'git push', '/home/ubuntu/pd-cloudX', 'git push');
+chkCwd('sans dossier connu', 'git push', '', 'git push');
+chkCwd('l exemption ne vaut que pour SA regle', 'rm -rf /tmp/x', '/home/ubuntu/pd-cloud', 'rm -rf');
+
 console.log(ko ? `\n${ko} controle(s) en echec` : `\n${n} controles OK`);
 process.exit(ko ? 1 : 0);

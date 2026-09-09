@@ -166,6 +166,7 @@ const HOOK_SETTINGS = (() => {
   const node = JSON.stringify(process.execPath);
   const ask = JSON.stringify(path.join(SKILL_DIR, 'bin', 'hook-ask.js'));
   const charts = JSON.stringify(path.join(SKILL_DIR, 'bin', 'hook-charts.js'));
+  const commit = JSON.stringify(path.join(SKILL_DIR, 'bin', 'hook-commit.js'));
   fs.writeFileSync(file, JSON.stringify({
     hooks: {
       PreToolUse: [{
@@ -175,6 +176,11 @@ const HOOK_SETTINGS = (() => {
       PostToolUse: [{
         matcher: 'Bash|Write',
         hooks: [{ type: 'command', command: `${node} ${charts}`, timeout: 15 }],
+      }],
+      // Fin de tour : si un fichier a change, il part en commit. Le hook ne fait rien
+      // hors des depots marques `pd.autocommit=true` — voir bin/hook-commit.js.
+      Stop: [{
+        hooks: [{ type: 'command', command: `${node} ${commit}`, timeout: 60 }],
       }],
     },
   }, null, 2));
