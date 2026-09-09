@@ -6663,18 +6663,50 @@ applyWs = function (cwd, want, dir) {
 
 /**
  * Le stylet decide (mecanisme D). Poser la mine sur la conversation, c'est vouloir
- * ecrire : le carnet s'ouvre a la page ou l'on etait. Deux garde-fous, sans quoi ce
- * serait insupportable — seul le STYLET declenche (le doigt et la souris ne font
- * jamais rien), et seulement sur le vide de la conversation : ni un bouton, ni une
- * carte, ni un champ, ni l'editeur, ou une mine posee sert deja a autre chose.
+ * ecrire : le carnet s'ouvre a la page ou l'on etait.
+ *
+ * **Le doigt ne doit JAMAIS declencher ca**, et c'est tout le probleme : le navigateur
+ * annonce bien `pointerType`, mais s'y fier seul, c'est parier sur un seul champ. On en
+ * demande donc deux, et le second est physique : **la taille du contact**. Un stylet
+ * touche l'ecran sur un point (`width`/`height` de 1 a 2 px) ; un doigt l'ecrase sur
+ * trois a quatre centimetres carres, soit 20 a 50 px. Un doigt qui se ferait passer
+ * pour un stylet est donc ecarte par sa propre surface.
+ *
+ * S'ajoutent : le contact PRINCIPAL seulement (une paume posee a cote ne compte pas),
+ * et le vide de la conversation seulement — ni un bouton, ni une carte, ni un champ.
  */
 let PEN_OPENS = true;
 try { PEN_OPENS = localStorage.getItem('pd_penopens') !== 'off'; } catch {}
 
+/** Ce que le dernier contact a annonce : c'est ce que montre le bandeau. */
+let DERNIER_CONTACT = null;
+
+/**
+ * Est-ce une VRAIE pointe de stylet ? Fonction pure, pour qu'elle soit verifiable :
+ * c'est la seule chose qui separe « il ecrit » de « il a touche l'ecran ».
+ */
+function pointeFine(ev) {
+  if (!ev || ev.pointerType !== 'pen') return false;
+  if (ev.isPrimary === false) return false;          // une paume posee a cote
+  const w = Number(ev.width), h = Number(ev.height);
+  // `width`/`height` peuvent manquer (0 ou NaN) : on ne refuse pas pour autant, mais
+  // des qu'ils sont la et qu'ils sont GROS, c'est une pulpe de doigt, pas une mine.
+  if (w > 8 || h > 8) return false;
+  return true;
+}
+
 function penOuvre(ev) {
-  if (!PEN_OPENS || ev.pointerType !== 'pen' || estNotes(WS)) return;
+  DERNIER_CONTACT = {
+    type: ev.pointerType || '?',
+    w: Math.round(Number(ev.width) || 0),
+    h: Math.round(Number(ev.height) || 0),
+    ouvre: false,
+  };
+  if (!PEN_OPENS || estNotes(WS) || !pointeFine(ev)) return renderPenOpt();
   const t = ev.target;
-  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return;
+  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return renderPenOpt();
+  DERNIER_CONTACT.ouvre = true;
+  renderPenOpt();
   ev.preventDefault();
   NOTES_DEPUIS = WS;
   applyWs(WS_NOTES);
@@ -6684,11 +6716,18 @@ for (const id of ['#feed', '#empty']) {
   if (el && el.addEventListener) el.addEventListener('pointerdown', penOuvre);
 }
 
-/** L'interrupteur de ce mecanisme, en pied du bandeau des espaces. */
+/**
+ * L'interrupteur, en pied du bandeau des espaces — et, sous lui, ce que le dernier
+ * contact a annonce. Cette ligne-la n'est pas du decor : c'est la seule facon de
+ * repondre « le doigt ouvre le carnet » autrement qu'a l'aveugle, sur l'appareil qui
+ * pose probleme et pas sur celui du developpeur.
+ */
 function renderPenOpt() {
   const el = $('#wspen');
   if (!el) return;
-  el.textContent = (PEN_OPENS ? '✓ ' : '· ') + 'poser le stylet ouvre le carnet';
+  const d = DERNIER_CONTACT;
+  el.textContent = (PEN_OPENS ? '✓ ' : '· ') + 'poser le stylet ouvre le carnet'
+    + (d ? `   ·   dernier contact : ${d.type} ${d.w}×${d.h} px → ${d.ouvre ? 'carnet' : 'rien'}` : '');
   el.className = 'wspen' + (PEN_OPENS ? ' on' : '');
 }
 {

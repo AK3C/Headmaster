@@ -1709,18 +1709,31 @@ setTimeout(() => {
     ws() === '/p/alpha' && !affiche() ? 'OK' : 'KO');
 
   // le stylet pose sur la conversation ouvre le carnet ; le doigt, jamais
-  const pointe = (type) => byId.feed.dispatch('pointerdown',
-    { pointerType: type, target: byId.feed, preventDefault() {} });
-  pointe('touch');
+  const pointe = (type, w, h) => byId.feed.dispatch('pointerdown',
+    { pointerType: type, width: w == null ? 1 : w, height: h == null ? 1 : h,
+      isPrimary: true, target: byId.feed, preventDefault() {} });
+  pointe('touch', 34, 30);
   console.log('70d. le doigt ne bascule rien :', 'ws=' + ws(), ws() === '/p/alpha' ? 'OK' : 'KO');
-  pointe('pen');
+  // et un contact LARGE annonce comme un stylet n'en est pas un : une mine touche
+  // l'ecran sur un point, une pulpe de doigt sur trois centimetres carres
+  pointe('pen', 32, 28);
+  console.log('70d2. un contact large ne passe pas, meme annonce « pen » :', 'ws=' + ws(),
+    ws() === '/p/alpha' ? 'OK' : 'KO');
+  // une paume posee a cote de la mine n'est pas le contact principal
+  byId.feed.dispatch('pointerdown', { pointerType: 'pen', width: 2, height: 2,
+    isPrimary: false, target: byId.feed, preventDefault() {} });
+  console.log('70d3. un contact secondaire non plus :', 'ws=' + ws(),
+    ws() === '/p/alpha' ? 'OK' : 'KO');
+  pointe('pen', 2, 2);
   console.log('70e. le stylet ouvre le carnet :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
     ws() === 'carnets:' && affiche() ? 'OK' : 'KO');
+  console.log('70e2. le bandeau montre ce que l appareil a annonce :', byId.wspen.textContent,
+    /dernier contact : pen 2×2 px → carnet/.test(byId.wspen.textContent) ? 'OK' : 'KO');
 
   // et l'interrupteur du bandeau coupe ce mecanisme-la, sans toucher au reste
   key('n');
   byId.wspen.onclick({ stopPropagation() {} });
-  pointe('pen');
+  pointe('pen', 2, 2);
   console.log('70f. l interrupteur coupe le stylet :', 'ws=' + ws() + ' etiquette=' + byId.wspen.textContent,
     ws() === '/p/alpha' && /^· /.test(byId.wspen.textContent) ? 'OK' : 'KO');
   byId.wspen.onclick({ stopPropagation() {} });   // on le remet comme on l'a trouve
