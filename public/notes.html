@@ -166,8 +166,13 @@
   #cbar .etat.wip{color:var(--busy)}
 
   /* ---------- la selection ---------- */
+  /* `pointer-events:none` sur le CADRE : pose au-dessus de la page, il attrapait tout —
+     on ne pouvait plus ni ecrire dedans, ni le deplacer, puisque le canvas ne recevait
+     plus rien. Seuls ses deux boutons repondent. */
   #selcadre{position:absolute;border:1.5px dashed #4f8be3;border-radius:3px;z-index:5;
-    background:rgba(79,139,227,.07);cursor:move}
+    background:rgba(79,139,227,.07);pointer-events:none}
+  #selcadre .ia,#selcadre .sup{pointer-events:auto}
+  #selcadre.vide .sup{display:none}
   #selcadre .ia{position:absolute;right:-13px;top:-13px;width:28px;height:28px;
     border-radius:50%;background:var(--accent);color:#08111c;display:grid;place-items:center;
     font:700 9px/1 var(--mono);cursor:pointer;box-shadow:0 2px 8px #0008}
@@ -947,7 +952,7 @@ function bindInk(i) {
     if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
     const pt = pos(ev, p);
     // une selection posee : on la DEPLACE si l'on part de dedans, on la lache sinon
-    if (SEL && SEL.i === i && dansBoite(pt, SEL.boite)) {
+    if (SEL && SEL.i === i && SEL.traits.length && dansBoite(pt, SEL.boite)) {
       GLISSE = { x: pt.x, y: pt.y };
       pousseUndo(i);
       return;
@@ -1155,10 +1160,15 @@ const dansBoite = (pt, b) => !!b && pt.x >= b.x0 && pt.x <= b.x1 && pt.y >= b.y0
 function poseSel(l) {
   const p = PAGES[l.i];
   if (!p || l.pts.length < 4) { dessine(l.i); return; }
+  // Ce qu'on entoure, c'est une ZONE — pas seulement de l'encre. Sur un PDF, le plus
+  // souvent il n'y a rien de manuscrit dedans : c'est le cours lui-meme qu'on veut
+  // donner au tuteur. Le cadre est donc celui du LASSO (ce qu'on a reellement entoure),
+  // et les traits touches ne servent qu'a deplacer ou effacer.
   const pris = p.traits.filter((t) => traceTouche(t, l.pts));
+  const boite = boiteDe([{ p: l.pts.map((q) => [q[0], q[1], 1]) }], 0.006);
   dessine(l.i);
-  if (!pris.length) return;
-  SEL = { i: l.i, traits: pris, boite: boiteDe(pris) };
+  if (!boite || (boite.x1 - boite.x0) < 0.02 || (boite.y1 - boite.y0) < 0.012) return;
+  SEL = { i: l.i, traits: pris, boite };
   majSel();
 }
 
@@ -1214,6 +1224,8 @@ function majSel() {
     el.querySelector('.ia').onclick = (ev) => { ev.stopPropagation(); donneAClaude(); };
     el.querySelector('.sup').onclick = (ev) => { ev.stopPropagation(); effaceSel(); };
   }
+  // rien d'ecrit dedans : rien a effacer ni a deplacer, la croix n'aurait aucun sens
+  el.classList.toggle('vide', !SEL.traits.length);
   const b = SEL.boite;
   el.style.left = (b.x0 * 100) + '%';
   el.style.top = (b.y0 * 100) + '%';

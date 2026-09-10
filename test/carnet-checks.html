@@ -404,6 +404,49 @@ setTimeout(async()=>{
     getComputedStyle(couche).pointerEvents !== 'none', 'pointer-events=' + getComputedStyle(couche).pointerEvents);
   OUTIL = 'stylo'; majDessine();
 
+  // ENTOURER UN BOUT DE PDF, SANS AUCUNE ENCRE DEDANS : c'est le cas courant — le cours
+  // est imprime, on veut le donner au tuteur tel quel.
+  const motsZone = await motsDePage(0);
+  // un mot du BAS de la page : le haut porte deja l'encre et le surlignage des controles
+  // precedents, et le lasso les prendrait — a juste titre.
+  const cibleZ = motsZone.filter((m) => m.y > 0.35 && m.w > 0.05)
+    .sort((a, b) => b.w - a.w)[0] || motsZone[0];
+  const rz = PAGES[0].el.getBoundingClientRect();
+  const pxz = (fx) => rz.left + fx * rz.width;
+  const pyz = (fy) => rz.top + fy * rz.height;
+  OUTIL = 'sel'; majDessine();
+  const cvz = PAGES[0].cv;
+  const ez = (t, x, y) => cvz.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 21, width: 2, height: 2 }));
+  // une boucle autour du mot le plus large, la ou il n'y a QUE du PDF
+  const bz = { x0: cibleZ.x - 0.01, y0: cibleZ.y - cibleZ.h * 1.6,
+    x1: cibleZ.x + cibleZ.w + 0.01, y1: cibleZ.y + cibleZ.h * 0.6 };
+  ez('pointerdown', pxz(bz.x0), pyz(bz.y0));
+  for (const [fx, fy] of [[bz.x1, bz.y0], [bz.x1, bz.y1], [bz.x0, bz.y1], [bz.x0, bz.y0]]) {
+    for (let k = 1; k <= 6; k++) ez('pointermove', pxz(fx), pyz(fy));
+  }
+  ez('pointerup', pxz(bz.x0), pyz(bz.y0));
+  await dors(300);
+  dit('on peut entourer une zone sans encre dedans', !!SEL && SEL.traits.length === 0,
+    SEL ? 'zone posee, ' + SEL.traits.length + ' trait dedans' : 'AUCUNE selection');
+  dit('le cadre est celui qu on a trace', !!SEL && Math.abs(SEL.boite.x0 - bz.x0) < 0.03,
+    SEL ? 'x0=' + SEL.boite.x0.toFixed(3) + ' trace=' + bz.x0.toFixed(3) : '—');
+  dit('et la croix disparait : il n y a rien a effacer',
+    document.querySelector('#selcadre').classList.contains('vide'), 'cadre « vide »');
+  // ce qui part au tuteur : l'image ET le texte du PDF qui est dedans
+  let envoi = null;
+  const vraiParent2 = window.parent;
+  Object.defineProperty(window, 'parent', { configurable: true,
+    value: { postMessage: (o) => { if (o && o.pd === 'demande') envoi = o; } } });
+  document.querySelector('#selcadre .ia').click();
+  await dors(600);
+  Object.defineProperty(window, 'parent', { configurable: true, value: vraiParent2 });
+  dit('la zone part au tuteur en image', !!envoi && /^data:image\/jpeg/.test(envoi.image || ''),
+    envoi ? Math.round((envoi.image || '').length / 1024) + ' ko' : 'rien');
+  dit('avec le texte du PDF qui s y trouve', !!envoi && (envoi.texte || '').length > 3,
+    envoi ? '« ' + String(envoi.texte).slice(0, 45) + ' »' : '—');
+  OUTIL = 'stylo'; majDessine();
+
   // LES COMMANDES DU TUTEUR : il donne un TEXTE, la page trouve ou il tombe.
   const motsP0 = await motsDePage(0);
   const mot = (motsP0.find((m) => (m.s || '').trim().length > 5) || { s: '' }).s.trim();
