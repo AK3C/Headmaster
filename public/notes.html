@@ -447,6 +447,10 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
 
 const A4 = 297 / 210;              // une page a la proportion d'une feuille
 const COULEURS = ['#1a53d0', '#1b1f26', '#c0433a', '#2f7d4f', '#ffe14d'];
+// Le surligneur a SA palette. Les couleurs du stylo ne valent rien a 34 % d'opacite —
+// le noir grise le texte au lieu de l'eclairer — et surtout on ne veut pas perdre
+// l'encre bleue parce qu'on vient de surligner un theoreme en vert.
+const COULEURS_SURL = ['#ffe14d', '#7ef0a8', '#7ec8ff', '#ff9ad5', '#ffab5e'];
 const EPAISSEURS = [0.0016, 0.0026, 0.0042];   // en fraction de LARGEUR de page
 const W_SURL = 0.020;
 const PAPIERS = ['quadrille5', 'ligne8', 'points5', 'blanc'];
@@ -456,6 +460,7 @@ let PAGES = [];                    // une entree par page : { id, el, cv, traits
 let OUTIL = 'stylo';               // stylo | surl | gomme | main
 let DERNIER_STYLO = 'stylo';       // ce que le stylet reprend quand l'outil est « main »
 let COULEUR = COULEURS[0];
+let COULEUR_SURL = COULEURS_SURL[0];
 let EPAISSEUR = 1;
 let TRACE = null;                  // le trait en cours
 let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
@@ -468,6 +473,7 @@ let GLISSE = null;                 // le deplacement en cours d'une selection
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
+  COULEUR_SURL = localStorage.getItem('nt_surl') || COULEURS_SURL[0];
   EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
 } catch {}
 
@@ -1166,7 +1172,7 @@ function bindInk(i) {
     if (o === 'gomme') { pousseUndo(i); return efface(i, pt); }
     pousseUndo(i);
     TRACE = {
-      i, o, c: o === 'surl' ? '#ffe14d' : COULEUR,
+      i, o, c: o === 'surl' ? COULEUR_SURL : COULEUR,
       e: o === 'surl' ? W_SURL : EPAISSEURS[EPAISSEUR],
       p: [[r3(pt.x), r3(pt.y), r2(pt.p)]],
     };
@@ -2038,6 +2044,12 @@ function etat(quoi) {
  * dans sa vie. Si le besoin revient (un gaucher, un petit ecran), ce sera un reglage,
  * pas un bouton sous la main.
  */
+/** L'outil qui va vraiment ecrire : « main » veut dire que le stylet reprend le dernier. */
+const outilVif = () => (OUTIL === 'main' ? DERNIER_STYLO : OUTIL);
+const surlActif = () => outilVif() === 'surl';
+const palette = () => (surlActif() ? COULEURS_SURL : COULEURS);
+const teinte = () => (surlActif() ? COULEUR_SURL : COULEUR);
+
 function rendBarre() {
   const b = $('#barre');
   b.className = '';
@@ -2045,8 +2057,8 @@ function rendBarre() {
   b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM')
     + o('sel', 'SEL') + o('main', 'MAIN')
     + '<div class="sep"></div>'
-    + '<div class="co">' + COULEURS.map((c) =>
-      `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
+    + '<div class="co">' + palette().map((c) =>
+      `<i data-c="${c}" style="background:${c}" class="${teinte() === c ? 'on' : ''}"></i>`).join('') + '</div>'
     + '<div class="ep">' + EPAISSEURS.map((e, k) =>
       `<i data-e="${k}" class="${EPAISSEUR === k ? 'on' : ''}" style="width:${4 + k * 3}px;height:${4 + k * 3}px"></i>`).join('') + '</div>'
     + '<div class="sep"></div>'
@@ -2056,7 +2068,10 @@ function rendBarre() {
     if (!el) return;
     const d = el.dataset;
     if (d.o) { OUTIL = d.o; if (d.o !== 'main') DERNIER_STYLO = d.o; garde('nt_outil', OUTIL); }
-    if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
+    if (d.c) {
+      if (surlActif()) { COULEUR_SURL = d.c; garde('nt_surl', COULEUR_SURL); }
+      else { COULEUR = d.c; garde('nt_couleur', COULEUR); }
+    }
     if (d.e) { EPAISSEUR = Number(d.e); garde('nt_ep', String(EPAISSEUR)); }
     if (d.a === 'undo') return annule();
     rendBarre();

@@ -625,6 +625,17 @@ setTimeout(async()=>{
   const py = (fy) => rp2.top + fy * rp2.height;
   const avant = PAGES[0].traits.length;
   OUTIL = 'surl'; majDessine();
+  // Le surligneur a SA palette : on prend le vert, et l'encre du stylo ne doit pas
+  // bouger. Il ecrivait en jaune quoi qu'on choisisse.
+  rendBarre();
+  const encreAvant = COULEUR;
+  const pastilles = [...document.querySelectorAll('#barre .co i')];
+  dit('le surligneur a sa propre palette',
+    pastilles.length && pastilles[0].dataset.c === COULEURS_SURL[0]
+      && pastilles[0].dataset.c !== COULEURS[0],
+    pastilles.map((i2) => i2.dataset.c).join(' '));
+  pastilles[1].click();
+  const teinteVoulue = COULEURS_SURL[1];
   const cvs = PAGES[0].cv;
   const es = (t, x, y) => cvs.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
     pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 7, width: 2, height: 2 }));
@@ -634,6 +645,10 @@ setTimeout(async()=>{
   es('pointerup', px(cible.x + cible.w), py(yl));
   await dors(600);
   const neufs = PAGES[0].traits.slice(avant);
+  dit('il surligne dans la couleur choisie', neufs.length && neufs[0].c === teinteVoulue,
+    (neufs[0] || {}).c + ' pour ' + teinteVoulue);
+  dit('et l encre du stylo n a pas bouge', COULEUR === encreAvant,
+    COULEUR + ' (etait ' + encreAvant + ')');
   dit('le surlignage devient une barre par ligne', neufs.length >= 1 && neufs.length <= 2,
     neufs.length + ' barre(s) pour ' + (10) + ' points tires');
   const b0 = neufs[0] || { p: [[0, 0], [0, 1]] };
