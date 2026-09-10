@@ -619,7 +619,10 @@ setTimeout(async()=>{
   const rS = PAGES[kSomm].el.getBoundingClientRect();
   const fx3 = (parseFloat(cible3.style.left) + parseFloat(cible3.style.width) / 2) / 100;
   const fy3 = (parseFloat(cible3.style.top) + parseFloat(cible3.style.height) / 2) / 100;
-  const traitsAv = PAGES[kSomm].traits.length;
+  // le texte du document est remis a l'ecran par nous : ce n'est pas de l'encre, on ne
+  // le compte pas
+  const nEncre = (k2) => PAGES[k2].traits.filter((t) => !t.auto).length;
+  const traitsAv = nEncre(kSomm);
   const eS = (t) => PAGES[kSomm].cv.dispatchEvent(new PointerEvent(t, {
     clientX: rS.left + fx3 * rS.width, clientY: rS.top + fy3 * rS.height,
     pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 47,
@@ -629,7 +632,7 @@ setTimeout(async()=>{
   dit('taper un titre au stylet y emmene', Math.abs(pageVue() - viseeK) <= 1,
     'page vue ' + (pageVue() + 1) + ', visee ' + (viseeK + 1));
   dit('et ne laisse pas un point sur le sommaire',
-    PAGES[kSomm].traits.length === traitsAv, PAGES[kSomm].traits.length + ' trait(s)');
+    nEncre(kSomm) === traitsAv, nEncre(kSomm) + ' trait(s)');
 
   // LA CROIX : retirer la feuille qu'on regarde, sans passer par le sommaire.
   const avantSup = CARNET.pages.length;
@@ -789,14 +792,16 @@ setTimeout(async()=>{
     ajoute[0] ? 'trait=' + ajoute[0].p[0][1].toFixed(4) + ' mot=' + (cibleMot.y + cibleMot.h * 0.12).toFixed(4) : '—');
   dit('il est DROIT, comme un soulignement',
     !!ajoute[0] && Math.abs(ajoute[0].p[0][1] - ajoute[0].p[1][1]) < 0.0015, 'oui');
-  const avantRien = PAGES[0].traits.length;
+  const avantRien = PAGES[0].traits.filter((t) => !t.auto).length;
   await faitCommande({ carnet: CARNET.id, action: 'surligne', texte: 'zzzz-inexistant-zzzz', page: 1 });
   await dors(200);
-  dit('un texte introuvable ne pose rien', PAGES[0].traits.length === avantRien,
+  dit('un texte introuvable ne pose rien',
+    PAGES[0].traits.filter((t) => !t.auto).length === avantRien,
     document.querySelector('#toast') ? document.querySelector('#toast').textContent : '');
   await faitCommande({ carnet: CARNET.id, action: 'va', page: 3 });
   await dors(300);
-  dit('« va » fait defiler sans rien ecrire', PAGES[0].traits.length === avantRien,
+  dit('« va » fait defiler sans rien ecrire',
+    PAGES[0].traits.filter((t) => !t.auto).length === avantRien,
     'page vue : ' + (pageVue() + 1));
   vaPage(0);
   await dors(200);
@@ -830,7 +835,7 @@ setTimeout(async()=>{
     for (let z = 0; z < 4; z++) tape('ArrowLeft');
     await dors(150);
     tape('Enter'); await dors(250);
-    const l = lignesDe(0);
+    const l = lignesDe(0).filter((t) => !t.auto);
     dit('entree au milieu descend la suite de la ligne',
       l.length === 2 && l[0].s === 'The' && l[1].s === 'orem',
       l.map((t) => '« ' + t.s + ' »').join(' + '));
@@ -850,12 +855,13 @@ setTimeout(async()=>{
       document.querySelectorAll('.pg .selt').length + ' bande(s)');
     tape('X'); await dors(250);
     dit('taper remplace ce qui etait pris',
-      lignesDe(0)[1].s === 'Xm', '« ' + lignesDe(0)[1].s + ' »');
+      lignesDe(0).filter((t) => !t.auto)[1].s === 'Xm',
+      '« ' + lignesDe(0).filter((t) => !t.auto)[1].s + ' »');
 
     // LES FLECHES SE DEPLACENT DANS LE TEXTE, elles ne font pas defiler
     tape('ArrowUp'); await dors(150);
-    dit('la fleche haut remonte d une ligne', CLAVIER.t === lignesDe(0)[0],
-      'ligne « ' + CLAVIER.t.s + ' »');
+    dit('la fleche haut remonte d une ligne',
+      !!CLAVIER.t && CLAVIER.t.s === 'The', 'ligne « ' + CLAVIER.t.s + ' »');
 
     // LES OUTILS DU DESSIN NE FONT PLUS RIEN : a la souris, on ne barbouille pas la page
     // pendant qu'on tape au clavier.
@@ -924,9 +930,18 @@ setTimeout(async()=>{
         x2.drawImage(p2.cv, 0, 0, cv.width, cv.height);
         return x2.getImageData(0, 0, cv.width, cv.height).data;
       };
-      const avant = photo();
-      const leve = await leverPdf(k);
-      await dors(900);
+      // 1. la page est DEJA passee par notre rendu quand on arrive dessus
+      dit('le texte du PDF est leve des l affichage',
+        lignesDe(k).length > 20 && lignesDe(k).every((t) => t.auto || !t.r),
+        lignesDe(k).filter((t) => t.r).length + ' ligne(s) du document, remises par nous');
+      const notre = photo();
+      // ... et l'image reste la meme a l'oeil : seuls les bords des glyphes changent
+      const autos = PAGES[k].traits.filter((t) => t.auto);
+      PAGES[k].traits = PAGES[k].traits.filter((t) => !t.auto);
+      dessine(k); await dors(400);
+      const brut = photo();
+      PAGES[k].traits = autos.concat(PAGES[k].traits);
+      dessine(k); await dors(400);
       const larg = PAGES[k].fond.width;
       const ecart = (a, b) => {
         const lig = new Set();
@@ -937,30 +952,35 @@ setTimeout(async()=>{
         }
         return { n, lig };
       };
-      const e1 = ecart(avant, photo());
-      dit('lever le texte d une page ne change RIEN a l image', leve && e1.n === 0,
-        e1.n + ' pixel(s) different(s) sur ' + lignesDe(k).filter((t) => t.r).length
-          + ' ligne(s) levees');
-      // ... et retoucher UNE ligne ne touche qu'elle
+      const e0 = ecart(brut, notre);
+      dit('et l image reste la meme a l oeil',
+        e0.n / (brut.length / 4) < 0.05,
+        (100 * e0.n / (brut.length / 4)).toFixed(2) + ' % des pixels changent (bords de glyphes)');
+
+      // 2. LA PROMESSE : une retouche puis son annulation redonnent EXACTEMENT la meme
+      // image. C'est ce qui n'allait pas — la premiere frappe faisait basculer la ligne
+      // du rendu de pdf.js au notre, et l'ecart restait apres avoir efface la frappe.
       const cible2 = lignesDe(k).filter((t) => t.r && t.s.length > 20)[12];
       await ouvreClavier(k, cible2.y, cible2.x, cible2, 4);
       const W2 = PAGES[k].el.clientWidth, H2 = PAGES[k].el.clientHeight;
+      const avant = photo();
       remplace(cible2, 4, 4, 'ZZZ', W2, H2);
-      dessine(k);
-      await dors(500);
+      dessine(k); await dors(400);
       const e2 = ecart(avant, photo());
       const bande = [...e2.lig];
       const haut = Math.min(...bande) / PAGES[k].fond.height;
       const bas = Math.max(...bande) / PAGES[k].fond.height;
-      // sa bande a elle, et rien de plus : un cache qui deborde efface la moitie de la
-      // ligne d'en dessous, a laquelle on n'a pas touche
-      dit('retoucher une ligne ne touche QU ELLE, pas ses voisines',
+      dit('une retouche ne touche QUE sa ligne',
         e2.n > 0 && haut > cible2.y - cible2.h * 1.25 && bas < cible2.y + cible2.h * 0.6,
         'pixels modifies entre y=' + haut.toFixed(4) + ' et ' + bas.toFixed(4)
-          + ' ; la ligne est a ' + cible2.y.toFixed(4) + ' (corps ' + cible2.h.toFixed(4) + ')');
-      // ... et une coupure n'est possible que si la ligne d'en dessous est LIBRE : le
-      // document est une image, il ne peut pas se decaler. On refuse plutot que de
-      // faire tomber notre texte sur le sien.
+          + ' ; la ligne est a ' + cible2.y.toFixed(4));
+      remplace(cible2, 4, 7, '', W2, H2);
+      dessine(k); await dors(400);
+      const e3 = ecart(avant, photo());
+      dit('et l annuler redonne EXACTEMENT la meme image', e3.n === 0,
+        e3.n + ' pixel(s) different(s) apres avoir efface la retouche');
+
+      // 3. une coupure n'est possible que si la ligne d'en dessous est libre
       const posAvant = lignesDe(k).map((t) => t.y.toFixed(5)).join(',');
       const nAvant = lignesDe(k).length;
       document.dispatchEvent(new KeyboardEvent('keydown',
@@ -979,10 +999,11 @@ setTimeout(async()=>{
     tape('a'); await dors(200);
     const mots = await motsDePage(0);
     const gros = mots.slice().sort((a, b) => b.w - a.w)[0];
-    dit('le PDF n est pas encore leve', !pageLevee(0), 'aucun cache');
+    dit('le PDF est leve des l affichage, sans qu on ait rien demande',
+      pageLevee(0), lignesDe(0).filter((t) => t.auto).length + ' ligne(s) du document');
     await poseCurseurEn(0, { x: gros.x + gros.w / 2, y: gros.y - gros.h * 0.4 });
     await dors(600);
-    dit('cliquer une ligne du PDF leve tout son texte', pageLevee(0),
+    dit('cliquer une ligne du PDF y pose le curseur', pageLevee(0),
       lignesDe(0).filter((t) => t.m).length + ' ligne(s) du document, editables');
     dit('et le curseur est DANS la ligne qu on a visee',
       !!CLAVIER.t && CLAVIER.t.s.includes(gros.s.trim().split(/\s+/)[0]),
@@ -1047,10 +1068,14 @@ setTimeout(async()=>{
     await sauve(0);
     const relu = await fetch(`/api/notes/${CARNET.id}/p/${PAGES[0].id}`).then((x) => x.json());
     const txts = (relu.traits || []).filter((t) => t.o === 'txt');
-    dit('le serveur garde les lignes et leurs caches',
-      txts.length === lignesDe(0).length && txts.some((t) => t.m)
+    // seules NOS lignes partent : le texte du document se refait a chaque affichage,
+    // l'enregistrer serait 128 ko par page qu'on n'a fait que regarder
+    dit('le serveur garde nos lignes, pas le texte du document',
+      txts.length === lignesDe(0).filter((t) => !t.auto).length
+        && txts.every((t) => !t.auto)
         && txts.some((t) => t.s === 'ici') && txts.some((t) => t.s === 'note'),
-      txts.length + ' ligne(s), ' + txts.filter((t) => t.m).length + ' cache(s)');
+      txts.length + ' ligne(s) enregistrees pour '
+        + lignesDe(0).filter((t) => t.auto).length + ' ligne(s) du document a l ecran');
     PAGES[0].traits = []; dessine(0); await sauve(0);
   }
 

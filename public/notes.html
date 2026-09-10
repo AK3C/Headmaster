@@ -748,9 +748,20 @@ async function rendFond(i) {
     await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
     await rendTexte(i, page, lib);
     await rendLiens(i, page, doc);
-    // les `@font-face` du document ne sont posees qu'une fois la page rendue : une
-    // ligne levee dessinee avant tomberait sur une fonte de repli
-    if (p.traits.some((t) => t.r)) dessine(i);
+    /**
+     * TOUT le texte de la page passe par notre rendu, des qu'on la regarde.
+     *
+     * Sans ca, la premiere frappe sur une ligne la faisait basculer d'un coup du rendu
+     * de pdf.js au notre : memes fontes, memes places, mais un cheveu d'ecart sur
+     * chaque caractere — et l'ecart restait meme apres avoir efface la frappe. Le tout
+     * ou rien vaut mieux : la page est deja dans notre rendu quand on arrive, et une
+     * retouche ne change plus que les caracteres retouches.
+     *
+     * Ces lignes-la ne sont pas enregistrees (128 ko par page seulement regardee) :
+     * elles sont refaites a chaque affichage. Voir `auto` dans `leverPdf`.
+     */
+    await chargePage(i);                  // les lignes deja retouchees, avant de lever
+    if (PAGES[i] === p) await leverPdf(i, true);
   } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
 }
 
@@ -1145,26 +1156,42 @@ function liberePage(i) {
   if (!p || !p.visible) return;
   p.visible = false;
   p.cv.width = 0; p.cv.height = 0;
+  // 128 ko de JSON par page : on rend aussi le texte leve, il se refera au retour
+  p.traits = p.traits.filter((t) => !t.auto);
   if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
   if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
   if (p.liens) p.liens.innerHTML = '';
 }
 
-async function chargePage(i) {
+/**
+ * Le contenu d'une page, lu une seule fois.
+ *
+ * Elle rend sa PROMESSE : deux appels en meme temps — le rendu du fond en demande un,
+ * l'affichage un autre — attendaient chacun de leur cote, et le second ecrasait les
+ * lignes que le premier venait de poser. Le texte leve du document est conserve au
+ * passage : il ne vient pas du serveur, il ne doit pas disparaitre avec sa reponse.
+ */
+function chargePage(i) {
   const p = PAGES[i];
-  if (!p || p.charge) return;
+  if (!p) return Promise.resolve();
+  if (p.chargement) return p.chargement;
+  if (p.charge) return Promise.resolve();
   p.charge = true;
   const carnet = CARNET.id;
-  const r = await api(`/api/notes/${carnet}/p/${p.id}`).catch(() => null);
-  if (!PAGES[i] || PAGES[i] !== p) return;
-  p.traits = (r && Array.isArray(r.traits)) ? r.traits : [];
-  // ce qui n'est pas encore parti est plus recent que ce que le serveur a : c'est le
-  // travail d'un moment ou le reseau etait coupe, il ne doit pas etre efface par une
-  // version d'avant
-  const local = await litLocal(carnet, p.id);
-  if (local && !local.envoye && Array.isArray(local.traits)) p.traits = local.traits;
-  if (!PAGES[i] || PAGES[i] !== p) return;
-  dessine(i);
+  p.chargement = (async () => {
+    const r = await api(`/api/notes/${carnet}/p/${p.id}`).catch(() => null);
+    if (!PAGES[i] || PAGES[i] !== p) return;
+    let venus = (r && Array.isArray(r.traits)) ? r.traits : [];
+    // ce qui n'est pas encore parti est plus recent que ce que le serveur a : c'est le
+    // travail d'un moment ou le reseau etait coupe, il ne doit pas etre efface par une
+    // version d'avant
+    const local = await litLocal(carnet, p.id);
+    if (local && !local.envoye && Array.isArray(local.traits)) venus = local.traits;
+    if (!PAGES[i] || PAGES[i] !== p) return;
+    p.traits = p.traits.filter((t) => t.auto).concat(venus);
+    dessine(i);
+  })();
+  return p.chargement;
 }
 
 function majNumero() {
@@ -1346,7 +1373,10 @@ const r2 = (n) => Math.round(n * 100) / 100;
 function efface(i, pt) {
   const p = PAGES[i];
   const r = 0.014;
-  const reste = p.traits.filter((t) => !t.p.some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r));
+  // le texte du document n'est pas de l'encre : la gomme ne l'emporte pas (il
+  // reviendrait au prochain affichage, ce qui serait pire que de ne rien faire)
+  const reste = p.traits.filter((t) => t.auto
+    || !t.p.some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r));
   if (reste.length !== p.traits.length) { p.traits = reste; dessine(i); sauveSoon(i); }
 }
 
@@ -1392,9 +1422,9 @@ function dessine(i) {
   // effacerait la ligne qu'on vient d'ecrire au-dessus de lui.
   masquesDe(x, p.traits, p.cv.width, p.cv.height);
   for (const t of p.traits) traceUn(x, t, p.cv.width, p.cv.height);
-  // la couche de texte du PDF n'a plus lieu d'etre une fois son texte leve : elle
-  // laisserait selectionner l'original, invisible, sous ce qu'on vient d'ecrire
-  if (p.txt) p.txt.style.display = p.traits.some((t) => t.o === 'txt' && t.m) ? 'none' : '';
+  // La couche de texte reste en place : le texte leve est pose exactement la ou elle
+  // l'annonce, donc selectionner au doigt donne toujours le bon mot. La cacher, comme
+  // on l'a fait un temps, revenait a rendre le PDF insetectionnable des qu'on l'ouvrait.
   // le lasso se voit pendant qu'on le tire : un trait pointille, jamais enregistre
   if (LASSO && LASSO.i === i && LASSO.pts.length > 1) {
     x.save();
@@ -1572,7 +1602,7 @@ function poseSel(l) {
   // souvent il n'y a rien de manuscrit dedans : c'est le cours lui-meme qu'on veut
   // donner au tuteur. Le cadre est donc celui du LASSO (ce qu'on a reellement entoure),
   // et les traits touches ne servent qu'a deplacer ou effacer.
-  const pris = p.traits.filter((t) => traceTouche(t, l.pts));
+  const pris = p.traits.filter((t) => !t.auto && traceTouche(t, l.pts));
   const boite = boiteDe([{ p: l.pts.map((q) => [q[0], q[1], 1]) }], 0.006);
   dessine(l.i);
   if (!boite || (boite.x1 - boite.x0) < 0.02 || (boite.y1 - boite.y0) < 0.012) return;
@@ -2260,17 +2290,21 @@ function recaleRuns(t, depuis, W, H) {
 function remplace(t, c0, c1, ins, W, H) {
   if (!t.r) { t.s = t.s.slice(0, c0) + ins + t.s.slice(c1); return; }
   t.mod = true;                        // des la premiere retouche, c'est nous qui la posons
+  t.auto = false;                      // ... et elle devient une ligne A NOUS, enregistree
   const a = runA(t, c0), b = runA(t, c1);
+  // un morceau revenu a son texte d'origine retrouve sa largeur d'origine, donc sa place
+  // exacte : effacer ce qu'on vient de taper redonne l'image d'avant, au pixel pres
+  const cale = (r) => { r.w = (r.s0 != null && r.s === r.s0) ? r.w0 : null; };
   if (a.z === b.z) {
     const r = t.r[a.z];
     r.s = r.s.slice(0, a.off) + ins + r.s.slice(b.off);
-    r.w = null;
+    cale(r);
   } else {
     t.r[a.z].s = t.r[a.z].s.slice(0, a.off) + ins;
-    t.r[a.z].w = null;
-    for (let z = a.z + 1; z < b.z; z++) { t.r[z].s = ''; t.r[z].w = null; }
+    cale(t.r[a.z]);
+    for (let z = a.z + 1; z < b.z; z++) { t.r[z].s = ''; cale(t.r[z]); }
     t.r[b.z].s = t.r[b.z].s.slice(b.off);
-    t.r[b.z].w = null;
+    cale(t.r[b.z]);
   }
   recaleRuns(t, a.z, W, H);
   majTexte(t);
@@ -2491,10 +2525,13 @@ async function poseCurseurEn(i, pt) {
  *
  * Le PDF n'est pas modifie : il reste dessous, intact. On ecrit par-dessus.
  */
-async function leverPdf(i) {
+async function leverPdf(i, auto) {
   const mots = await motsDePage(i);
   const p = PAGES[i];
   if (!p || !mots.length) return false;
+  // les lignes DEJA la : celles qu'on a retouchees un autre jour, relues du serveur. On
+  // ne les leve pas une seconde fois, sinon le texte s'afficherait en double.
+  const deja = lignesDe(i).filter((t) => t.yOrig != null);
   const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
   // la couleur reelle de l'encre : `getTextContent` ne la donne pas, on la LIT sur la
   // page rendue — un titre bleu redessine en noir, c'est deja une page abimee
@@ -2518,6 +2555,7 @@ async function leverPdf(i) {
     // fontes doivent etre celles du document, lisibles par le canvas. Sinon on n'y
     // touche pas — une zone qu'on ne peut pas rendre parfaite reste le PDF lui-meme.
     if (!l.mots.every((m) => m.sur && m.s)) { laisse++; continue; }
+    if (deja.some((t) => Math.abs(t.yOrig - l.y) < l.h * 0.4)) continue;
     const runs = [];
     let prec = null;
     for (const m of l.mots) {
@@ -2528,11 +2566,15 @@ async function leverPdf(i) {
       // faisait rentrer le mot ET l'espace dans la largeur du seul mot, et chaque mot
       // de la page se decalait de quelques pixels sur son original.
       if (prec && g > prec.h * 0.09) {
-        runs.push({ s: ' ', f: m.f, h: m.h, x: prec.x + prec.w, y: m.y, w: g, g: 0,
-          c: encre(m), asc: m.asc, desc: m.desc, vide: true });
+        runs.push({ s: ' ', s0: ' ', f: m.f, h: m.h, x: prec.x + prec.w, y: m.y,
+          w: g, w0: g, g: 0, c: encre(m), asc: m.asc, desc: m.desc, vide: true });
       }
-      runs.push({ s: m.s, f: m.f, h: m.h, x: m.x, y: m.y,
-        w: m.w, g: prec && g > 0 && g <= prec.h * 0.09 ? g : 0,
+      // `s0` et `w0` : le texte et la largeur d'ORIGINE. Retaper puis effacer redonnait
+      // une ligne « presque » comme avant — le morceau touche restait mesure par nous au
+      // lieu d'etre pose a sa largeur d'origine, et il ne revenait jamais en place. Des
+      // qu'un morceau retrouve son texte, il retrouve sa largeur.
+      runs.push({ s: m.s, s0: m.s, f: m.f, h: m.h, x: m.x, y: m.y,
+        w: m.w, w0: m.w, g: prec && g > 0 && g <= prec.h * 0.09 ? g : 0,
         c: encre(m), asc: m.asc, desc: m.desc });
       prec = m;
     }
@@ -2546,17 +2588,24 @@ async function leverPdf(i) {
       x1: Math.min(1, r.x + Math.max(r.w || 0, r.h * 0.28) + r.h * 0.05),
     }, r.y, r.h));
     const t = { o: 'txt', k: ligneAu(i, l.y), s: '', c: runs[0].c || '#1b1f26',
-      f: 'Texte', h: l.h, x: runs[0].x, y: l.y, yOrig: l.y, r: runs, m, p: [] };
+      f: 'Texte', h: l.h, x: runs[0].x, y: l.y, yOrig: l.y, r: runs, m, p: [],
+      // `auto` : cette ligne n'est que le texte du document remis a l'ecran par nous.
+      // Elle ne part PAS au serveur — 128 ko de JSON par page qu'on n'a fait que
+      // regarder —, et elle est refaite a chaque affichage. Des qu'on y touche, elle
+      // cesse d'etre `auto` et devient une ligne a nous, enregistree comme les autres.
+      auto: !!auto, mod: !!auto };
     majTexte(t);
     t.p = pointsBase(t, W, H);
     p.traits.push(t);
     leve++;
   }
-  if (!leve) { dis('cette zone ne peut pas etre reecrite a l identique — elle reste telle quelle'); return false; }
-  pousseUndo(i);
+  if (!leve) {
+    if (!auto) dis('cette zone ne peut pas etre reecrite a l identique — elle reste telle quelle');
+    return false;
+  }
+  if (!auto) { pousseUndo(i); sauveSoon(i); }
   dessine(i);
-  sauveSoon(i);
-  if (laisse) dis(leve + ' ligne(s) ouvertes, ' + laisse + ' laissee(s) intactes');
+  if (!auto && laisse) dis(leve + ' ligne(s) ouvertes, ' + laisse + ' laissee(s) intactes');
   return true;
 }
 
@@ -2708,6 +2757,7 @@ function toucheClavier(e) {
       for (let z = a.z + 1; z < source.r.length; z++) queue.push(Object.assign({}, source.r[z], { w: null }));
       source.r.length = a.z + 1;
       source.mod = true;
+      source.auto = false;
       majTexte(source);
       if (queue.length) { queue[0].g = 0; }
     } else if (source) {
@@ -2950,7 +3000,9 @@ function sauveSoon(i) {
 async function sauve(i) {
   const p = PAGES[i];
   if (!p || !CARNET) return;
-  const carnet = CARNET.id, page = p.id, traits = p.traits.slice();
+  // le texte du document remis a l'ecran par nous n'est pas de l'encre : il se refait
+  // a chaque affichage, il n'a rien a faire dans le fichier de la page
+  const carnet = CARNET.id, page = p.id, traits = p.traits.filter((t) => !t.auto);
   // EN LOCAL D'ABORD : si le reseau lache entre ces deux lignes, le trait est deja chez
   // nous, et il repartira tout seul.
   await ecritLocal(carnet, page, traits, false);
