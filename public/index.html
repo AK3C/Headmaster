@@ -1532,8 +1532,17 @@ const withToken = (p) => auth(p);
 
 // ---------- etat ----------
 let AGENTS = [];
-/** Le dossier des carnets, dit par le serveur : l'espace CARNETS en tient lieu. */
+/**
+ * Le dossier des carnets, dit par le serveur : l'espace CARNETS en tient lieu.
+ *
+ * Il est GARDE d'une visite a l'autre. Sans cela, pendant les deux secondes ou
+ * `/api/state` n'a pas encore repondu, l'agent du carnet n'etait rattache a rien : son
+ * dossier faisait une vignette de plus, a cote de CARNETS, et le bandeau se
+ * reorganisait sous les yeux quand la reponse arrivait. Ce chemin ne change jamais —
+ * autant s'en souvenir.
+ */
 let NOTES_DIR = '';
+try { NOTES_DIR = localStorage.getItem('pd_notesdir') || ''; } catch {}
 // Plusieurs agents peuvent etre affiches cote a cote, mais UN SEUL est actif : c'est
 // lui qui porte le liseré bleu et le seul destinataire du champ du bas. Aucun panneau
 // ouvert = vue vide.
@@ -3063,7 +3072,11 @@ async function refreshAgents() {
     if (st.ollama && st.ollama.light) OLLAMA_LIGHT = st.ollama.light;
     if (st.ollama && st.ollama.think) OLLAMA_THINK = st.ollama.think;
     // ou vivent les carnets : c'est le dossier du projet ou nait le tuteur
-    if (st.defaults && st.defaults.notes) NOTES_DIR = st.defaults.notes;
+    if (st.defaults && st.defaults.notes && st.defaults.notes !== NOTES_DIR) {
+      NOTES_DIR = st.defaults.notes;
+      try { localStorage.setItem('pd_notesdir', NOTES_DIR); } catch {}
+      renderWs();                 // la vignette en double, s'il y en avait une, disparait
+    }
     // le serveur fait foi sur l'etat du push : la cloche le reflete
     if (st.ntfy && st.ntfy.enabled !== BELL) {
       BELL = st.ntfy.enabled;

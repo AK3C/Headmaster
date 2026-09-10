@@ -1701,6 +1701,11 @@ setTimeout(() => {
   // represente deja, et son agent lui appartient. Sans cela, le tuteur faisait naitre
   // un projet « notes » a cote d'elle, pour le meme dossier.
   ctx.refreshAgents();
+  // le chemin est garde : au prochain chargement, la vignette est juste des la premiere
+  // image, sans attendre la reponse du serveur
+  console.log('70a00. le dossier des carnets est retenu :',
+    ctx.localStorage.getItem('pd_notesdir'),
+    ctx.localStorage.getItem('pd_notesdir') === '/x/notes' ? 'OK' : 'KO');
   console.log('70a0. l agent des carnets appartient a l espace CARNETS :',
     ctx.wsKeyDe('/x/notes'), ctx.wsKeyDe('/x/notes') === 'carnets:' ? 'OK' : 'KO');
   console.log('70a1. et le dossier ne fait pas une vignette de plus :',

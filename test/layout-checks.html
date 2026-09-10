@@ -127,6 +127,19 @@ setTimeout(async () => {
       { cwd: '/vide', skills: [], color: 'rose' },
       { cwd: '/p/notes', skills: ['tuteur'], color: 'bleu', cache: true }];
     NOTES_DIR = '';                       // meme sans l'etat du serveur, il doit disparaitre
+    // Le cas du RECHARGEMENT : le chemin des carnets retenu, un agent qui y travaille, et
+    // aucune reponse du serveur — la vignette doit deja etre unique, sans les deux
+    // secondes de flottement pendant lesquelles le bandeau se reorganisait.
+    NOTES_DIR = '/p/notes';
+    AGENTS = [{ id: 'tut', name: 'Tuteur', cwd: '/p/notes', status: 'idle', turns: 0, costUsd: 0 }];
+    PROJECTS = [{ cwd: '/p', skills: [], color: 'bleu' }];      // les projets pas encore charges
+    touche('Tab'); await dors(120);
+    const tot = [...document.querySelectorAll('#wsitems .wi')].map((e) => e.dataset.ws || '+');
+    R('des le premier rendu, une seule vignette CARNETS',
+      tot.filter((t) => t === 'carnets:').length === 1 && tot.every((t) => t !== '/p/notes'),
+      tot.join(' '));
+    touche('Escape'); await dors(60);
+
     // ... et un agent qui travaille DANS les carnets ne doit pas en ajouter une seconde
     AGENTS = AGENTS.concat([{ id: 'tut', name: 'Tuteur', cwd: '/p/notes', status: 'idle', turns: 0, costUsd: 0 }]);
     touche('Tab'); await dors(120);
