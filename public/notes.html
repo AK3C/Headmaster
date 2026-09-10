@@ -205,6 +205,21 @@
   #tuteur .m.moi{background:#12101a;border:1px solid #3a2a52;color:#cbb8e8}
   #tuteur .m.lui{background:#150e0e;border:1px solid #4a2020;color:#f0dcda}
   #tuteur .m img{max-width:100%;border-radius:5px;margin-bottom:6px;display:block}
+  /* une formule se lit en serif penche, comme dans un livre ; les fonctions et les mots
+     restent droits */
+  #tuteur .mth{font-family:ui-serif,Georgia,'Times New Roman',serif;font-style:italic;
+    font-size:1.06em;white-space:normal}
+  #tuteur .mth .dr{font-style:normal}
+  #tuteur div.mth{display:block;text-align:center;margin:6px 0}
+  #tuteur .mth sup,#tuteur .mth sub{font-size:.7em;font-style:normal}
+  /* une fraction : deux etages et une barre — pas besoin de plus pour du cours */
+  #tuteur .fr{display:inline-flex;flex-direction:column;vertical-align:middle;
+    text-align:center;line-height:1.15;margin:0 .15em}
+  #tuteur .fr i:first-child{border-bottom:1px solid currentColor;padding:0 .2em}
+  #tuteur .fr i{font-style:inherit}
+  #tuteur .m code{font-family:var(--mono);font-size:.9em;background:#0c131d;
+    border-radius:4px;padding:1px 4px}
+  #tuteur .m b{color:#fff}
   #tuteur input{flex:0 0 auto;margin:10px;background:var(--panel2);border:1px solid #22304a;
     border-radius:11px;padding:11px 12px;color:var(--txt);font:12px/1 inherit;outline:none}
 
@@ -1308,12 +1323,79 @@ function ouvreTuteur(on) {
   t.classList.toggle('ouvert', on === undefined ? !t.classList.contains('ouvert') : !!on);
 }
 
+/**
+ * Les symboles mathematiques les plus courants d'un cours. Pas une bibliotheque : un
+ * tuteur de maths ecrit `$\Sigma^{*}$`, pas de la composition de these — et vendoriser
+ * KaTeX, c'est un megaoctet de polices pour afficher un sigma.
+ */
+const SYMBOLES = {
+  Sigma: 'Σ', sigma: 'σ', alpha: 'α', beta: 'β', gamma: 'γ', Gamma: 'Γ', delta: 'δ',
+  Delta: 'Δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
+  Theta: 'Θ', kappa: 'κ', lambda: 'λ', Lambda: 'Λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π',
+  Pi: 'Π', rho: 'ρ', tau: 'τ', phi: 'φ', Phi: 'Φ', chi: 'χ', psi: 'ψ', Psi: 'Ψ',
+  omega: 'ω', Omega: 'Ω',
+  in: '∈', notin: '∉', ni: '∋', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇',
+  cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅', setminus: '∖',
+  forall: '∀', exists: '∃', nexists: '∄', neg: '¬', land: '∧', lor: '∨',
+  to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', Leftrightarrow: '⇔',
+  mapsto: '↦', implies: '⇒', iff: '⇔',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', sim: '∼',
+  equiv: '≡', propto: '∝', times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
+  infty: '∞', sum: '∑', prod: '∏', int: '∫', partial: '∂', nabla: '∇', sqrt: '√',
+  ldots: '…', dots: '…', cdots: '⋯', circ: '∘', star: '⋆', bullet: '•', oplus: '⊕',
+  otimes: '⊗', perp: '⊥', angle: '∠', triangleq: '≜', models: '⊨', vdash: '⊢',
+  mid: '|', parallel: '∥', quad: ' ', qquad: '  ', ell: 'ℓ', hbar: 'ℏ', deg: '°',
+};
+const AJOURE = { R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', P: 'ℙ', F: '𝔽', E: '𝔼' };
+
+/** Une formule LaTeX -> du HTML lisible. Le texte arrive DEJA echappe. */
+function formule(tex) {
+  let t = String(tex);
+  // les accolades d'abord : elles portent la structure
+  t = t.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,
+    (m, a, b) => `<span class="fr"><i>${formule(a)}</i><i>${formule(b)}</i></span>`);
+  t = t.replace(/\\(?:mathbb|Bbb)\s*\{(\w)\}/g, (m, c) => AJOURE[c] || c);
+  t = t.replace(/\\(?:text|mathrm|operatorname|mathsf)\s*\{([^{}]*)\}/g,
+    (m, a) => `<span class="dr">${a}</span>`);
+  t = t.replace(/\^\s*\{([^{}]*)\}/g, (m, a) => `<sup>${formule(a)}</sup>`);
+  t = t.replace(/_\s*\{([^{}]*)\}/g, (m, a) => `<sub>${formule(a)}</sub>`);
+  t = t.replace(/\^([A-Za-z0-9*+'-])/g, '<sup>$1</sup>');
+  t = t.replace(/_([A-Za-z0-9])/g, '<sub>$1</sub>');
+  // les fonctions s'ecrivent droit, comme dans un livre
+  t = t.replace(/\\(ln|log|exp|sin|cos|tan|max|min|lim|sup|inf|det|dim|gcd|mod|arg)\b/g,
+    (m, f) => `<span class="dr">${f}</span>`);
+  t = t.replace(/\\([A-Za-z]+)/g, (m, nom) => (SYMBOLES[nom] !== undefined ? SYMBOLES[nom] : m));
+  t = t.replace(/\\(left|right|!|,|;|:| )/g, (m, c) => (c === ',' || c === ';' || c === ' ' ? ' ' : ''));
+  t = t.replace(/\\([{}|])/g, '$1');
+  return t.replace(/[{}]/g, '');
+}
+
+/**
+ * Ce que le tuteur ecrit : un peu de markdown et des formules. Le texte est ECHAPPE
+ * d'abord, transforme ensuite — l'inverse reviendrait a laisser une reponse d'agent
+ * poser du HTML dans la page.
+ */
+function enRiche(texte) {
+  let t = esc(texte);
+  const gardes = [];
+  const garde = (html) => `\u0000${gardes.push(html) - 1}\u0000`;
+  // les formules d'abord : leur contenu ne doit pas subir le markdown ($x^*$ n'est pas
+  // une emphase)
+  t = t.replace(/\$\$([\s\S]+?)\$\$/g, (m, f) => garde(`<div class="mth">${formule(f)}</div>`));
+  t = t.replace(/\$([^$\n]+?)\$/g, (m, f) => garde(`<span class="mth">${formule(f)}</span>`));
+  t = t.replace(/`([^`]+)`/g, (m, c) => garde(`<code>${c}</code>`));
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  t = t.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  t = t.replace(/^\s*[-*]\s+/gm, '• ');
+  return t.replace(/\u0000(\d+)\u0000/g, (m, i) => gardes[Number(i)]);
+}
+
 function ajouteMsg(qui, texte, image) {
   const fil = $('#tfil');
   if (!fil) return;
   const el = document.createElement('div');
   el.className = 'm ' + qui;
-  el.innerHTML = (image ? `<img src="${image}" alt="">` : '') + esc(texte);
+  el.innerHTML = (image ? `<img src="${image}" alt="">` : '') + enRiche(texte);
   fil.appendChild(el);
   fil.scrollTop = fil.scrollHeight;
 }

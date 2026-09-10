@@ -191,6 +191,26 @@ setTimeout(async()=>{
   await dors(120);
   dit('la reponse s affiche dans le tuteur', /k ln W/.test(document.querySelector('#tfil').textContent),
     document.querySelector('#tfil').textContent.slice(-30));
+  // LE GRAS ET LES MATHS : une reponse de tuteur, telle qu'il l'ecrit vraiment
+  window.dispatchEvent(new MessageEvent('message', { data: { pd: 'reponse',
+    texte: 'Un **langage** sur $\\Sigma$ est un sous-ensemble de $\\Sigma^{*}$.\n'
+      + 'On a $|u| = \\sum_{a \\in \\Sigma} |u|_a$ et $\\frac{n}{2} \\le \\log_2 n$ dans $\\mathbb{R}$.' } }));
+  await dors(150);
+  const dernier = document.querySelector('#tfil .m:last-child');
+  const html = dernier.innerHTML;
+  dit('le gras est du gras', /<b>langage<\/b>/.test(html) && !/\*\*/.test(dernier.textContent),
+    dernier.textContent.slice(0, 30));
+  dit('les lettres grecques sont des lettres', /Σ/.test(dernier.textContent) && !/Sigma/.test(dernier.textContent),
+    dernier.textContent.match(/.{0,18}Σ.{0,10}/) ? dernier.textContent.match(/.{0,18}Σ.{0,10}/)[0] : '—');
+  dit('les exposants sont en exposant', /<sup>\*<\/sup>/.test(html), 'Σ*');
+  dit('les indices aussi', /<sub>/.test(html), 'u_a');
+  dit('la somme et l appartenance sont des signes', /∑/.test(dernier.textContent) && /∈/.test(dernier.textContent),
+    '∑ ∈');
+  dit('une fraction a une barre', /class="fr"/.test(html), 'n/2');
+  dit('les ensembles ajoures sont ajoures', /ℝ/.test(dernier.textContent), 'ℝ');
+  dit('et il ne reste plus un seul dollar', !/\$/.test(dernier.textContent),
+    dernier.textContent.slice(-40));
+
   // et la poignee replie sans rien deplacer
   const largeurPageAvant = PAGES[0].el.clientWidth;
   document.querySelector('#tpoign').click();
