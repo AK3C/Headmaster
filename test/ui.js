@@ -1755,4 +1755,13 @@ setTimeout(() => {
   console.log('70g. la fleche fait sortir du carnet :', 'ws=' + ws(),
     ws() !== 'carnets:' ? 'OK' : 'KO');
   key('Escape');
+
+  // Un agent QUI TRAVAILLE dans les carnets ne doit pas ajouter une seconde vignette :
+  // la liste d'origine ajoute l'espace de chaque agent, et le sien EST deja le
+  // sentinelle des carnets. En dernier, parce que ce controle remplace la liste des
+  // agents et que les precedents en ont besoin.
+  ctx.setAgents([{ id: 'tut', name: 'Tuteur', cwd: '/x/notes', status: 'idle', turns: 0, costUsd: 0 }]);
+  const combien = ctx.wsList().filter((c) => c === 'carnets:').length;
+  console.log('70h. l agent des carnets n ajoute pas une seconde vignette :',
+    combien + ' fois « carnets: »', combien === 1 ? 'OK' : 'KO');
 }, 8600);

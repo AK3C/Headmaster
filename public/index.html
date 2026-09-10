@@ -6620,7 +6620,13 @@ wsList = function () {
   const nu = (c) => String(c || '').replace(/\/+$/, '');
   const caches = new Set(PROJECTS.filter((p) => p.cache).map((p) => nu(p.cwd)));
   if (NOTES_DIR) caches.add(nu(NOTES_DIR));
-  return _wsListV1().filter((c) => !caches.has(nu(c))).concat([WS_NOTES]);
+  // `!== WS_NOTES` : la liste d'origine ajoute l'espace de CHAQUE agent, et depuis que
+  // le tuteur appartient a l'espace CARNETS, elle contient deja le sentinelle — on en
+  // posait donc un second, et la vignette apparaissait deux fois : « carnets: » d'un
+  // cote (le nom brut, faute de dossier), CARNETS de l'autre.
+  return _wsListV1()
+    .filter((c) => !caches.has(nu(c)) && c !== WS_NOTES)
+    .concat([WS_NOTES]);
 };
 
 /**

@@ -127,11 +127,14 @@ setTimeout(async () => {
       { cwd: '/vide', skills: [], color: 'rose' },
       { cwd: '/p/notes', skills: ['tuteur'], color: 'bleu', cache: true }];
     NOTES_DIR = '';                       // meme sans l'etat du serveur, il doit disparaitre
+    // ... et un agent qui travaille DANS les carnets ne doit pas en ajouter une seconde
+    AGENTS = AGENTS.concat([{ id: 'tut', name: 'Tuteur', cwd: '/p/notes', status: 'idle', turns: 0, costUsd: 0 }]);
     touche('Tab'); await dors(120);
     const tuiles = [...document.querySelectorAll('#wsitems .wi')].map((e) => e.dataset.ws || '+');
     R('un projet cache n a pas de vignette', tuiles.every((t) => t !== '/p/notes'),
       tuiles.join(' '));
-    R('mais la vignette CARNETS est bien la', tuiles.includes('carnets:'), tuiles.join(' '));
+    R('la vignette CARNETS est la, une seule fois',
+      tuiles.filter((t) => t === 'carnets:').length === 1, tuiles.join(' '));
     touche('Escape'); await dors(60);
 
     // la regle qui vaut depuis toujours : un projet sans agent ne coute pas une
