@@ -1523,16 +1523,7 @@ function traceUn(x, t, W, H) {
         if (!r.s) continue;
         x.fillStyle = r.c || t.c;
         x.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
-        if (r.w != null) {
-          const mes = x.measureText(r.s).width;
-          x.save();
-          x.translate(r.x * W, r.y * H);
-          if (mes > 0.5) x.scale((r.w * W) / mes, 1);
-          x.fillText(r.s, 0, 0);
-          x.restore();
-        } else {
-          x.fillText(r.s, r.x * W, r.y * H);
-        }
+        x.fillText(r.s, r.x * W, r.y * H);
       }
       x.restore();
       return;
@@ -2261,11 +2252,19 @@ function largeurTexte(t, jusque, W, H) {
 /** Le texte d'une ligne, recolle depuis ses morceaux. */
 const majTexte = (t) => { t.s = t.r.map((r) => r.s).join(''); return t.s; };
 
-/** La largeur d'un morceau : celle d'origine tant qu'on n'y a pas touche. */
+/**
+ * De combien un morceau fait avancer la ligne.
+ *
+ * Un mot : la largeur que NOUS lui donnons, toujours — c'est ce qui fait qu'une frappe
+ * ne change rien d'autre que ce qu'on tape. Un blanc : la largeur qu'il faut pour que
+ * le mot suivant retombe la ou le document le pose (`we`, calcule a la levee), sans
+ * jamais descendre sous un vrai blanc. Le blanc n'a pas d'encre : l'etirer ne se voit
+ * pas, et c'est lui qui rattrape le cheveu d'ecart entre nos largeurs et celles du PDF.
+ */
 function largeurRun(r, W, H) {
-  if (r.w != null) return r.w;
   MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
-  return MESURE.measureText(r.s).width / W;
+  const nue = MESURE.measureText(r.s).width / W;
+  return (r.vide && r.we != null) ? Math.max(nue, r.we) : nue;
 }
 
 /** Dans quel morceau tombe le rang `c` — et a quelle position dedans. */
@@ -2290,11 +2289,7 @@ function xCurseur(t, c, W, H) {
   for (const r of t.r) {
     if (c <= n + r.s.length) {
       MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
-      const part = MESURE.measureText(r.s.slice(0, c - n)).width / W;
-      const tout = MESURE.measureText(r.s).width / W;
-      // un morceau intact est pose a sa largeur d'origine : le curseur suit le meme etirement
-      const k = (r.w != null && tout > 0) ? r.w / tout : 1;
-      return r.x + part * k;
+      return r.x + MESURE.measureText(r.s.slice(0, c - n)).width / W;
     }
     n += r.s.length;
   }
@@ -2310,7 +2305,7 @@ function xCurseur(t, c, W, H) {
 function recaleRuns(t, depuis, W, H) {
   for (let z = Math.max(1, depuis + 1); z < t.r.length; z++) {
     const p = t.r[z - 1];
-    t.r[z].x = p.x + largeurRun(p, W, H) + (t.r[z].g || 0);
+    t.r[z].x = p.x + largeurRun(p, W, H);
   }
 }
 
@@ -2320,19 +2315,13 @@ function remplace(t, c0, c1, ins, W, H) {
   t.mod = true;                        // des la premiere retouche, c'est nous qui la posons
   t.auto = false;                      // ... et elle devient une ligne A NOUS, enregistree
   const a = runA(t, c0), b = runA(t, c1);
-  // un morceau revenu a son texte d'origine retrouve sa largeur d'origine, donc sa place
-  // exacte : effacer ce qu'on vient de taper redonne l'image d'avant, au pixel pres
-  const cale = (r) => { r.w = (r.s0 != null && r.s === r.s0) ? r.w0 : null; };
   if (a.z === b.z) {
     const r = t.r[a.z];
     r.s = r.s.slice(0, a.off) + ins + r.s.slice(b.off);
-    cale(r);
   } else {
     t.r[a.z].s = t.r[a.z].s.slice(0, a.off) + ins;
-    cale(t.r[a.z]);
-    for (let z = a.z + 1; z < b.z; z++) { t.r[z].s = ''; cale(t.r[z]); }
+    for (let z = a.z + 1; z < b.z; z++) t.r[z].s = '';
     t.r[b.z].s = t.r[b.z].s.slice(b.off);
-    cale(t.r[b.z]);
   }
   recaleRuns(t, a.z, W, H);
   majTexte(t);
@@ -2594,17 +2583,35 @@ async function leverPdf(i, auto) {
       // faisait rentrer le mot ET l'espace dans la largeur du seul mot, et chaque mot
       // de la page se decalait de quelques pixels sur son original.
       if (prec && g > prec.h * 0.09) {
-        runs.push({ s: ' ', s0: ' ', f: m.f, h: m.h, x: prec.x + prec.w, y: m.y,
-          w: g, w0: g, g: 0, c: encre(m), asc: m.asc, desc: m.desc, vide: true });
+        runs.push({ s: ' ', f: m.f, h: m.h, x: prec.x + prec.w, y: m.y,
+          wo: g, c: encre(m), asc: m.asc, desc: m.desc, vide: true });
       }
-      // `s0` et `w0` : le texte et la largeur d'ORIGINE. Retaper puis effacer redonnait
-      // une ligne « presque » comme avant — le morceau touche restait mesure par nous au
-      // lieu d'etre pose a sa largeur d'origine, et il ne revenait jamais en place. Des
-      // qu'un morceau retrouve son texte, il retrouve sa largeur.
-      runs.push({ s: m.s, s0: m.s, f: m.f, h: m.h, x: m.x, y: m.y,
-        w: m.w, w0: m.w, g: prec && g > 0 && g <= prec.h * 0.09 ? g : 0,
-        c: encre(m), asc: m.asc, desc: m.desc });
+      // `wo` : la largeur qu'avait le morceau DANS LE DOCUMENT. Elle ne sert qu'a poser
+      // le cache sur l'encre imprimee — jamais a placer notre texte. On a essaye
+      // d'etirer chaque morceau pour qu'il tienne exactement dedans : le rendu collait
+      // mieux au PDF, mais la premiere frappe lui rendait sa largeur naturelle et
+      // decalait la ligne. Une seule mesure, la notre, du debut a la fin.
+      runs.push({ s: m.s, f: m.f, h: m.h, x: m.x, y: m.y,
+        wo: m.w, c: encre(m), asc: m.asc, desc: m.desc });
       prec = m;
+    }
+    /**
+     * La ligne est ensuite POSEE PAR NOUS, de gauche a droite, avec nos largeurs.
+     *
+     * Chaque blanc s'etire ou se resserre pour que le mot suivant retombe la ou le
+     * document l'imprime — jamais sous la largeur d'un vrai blanc, sinon deux mots se
+     * touchent. Un blanc n'a pas d'encre : l'etirer ne se voit pas.
+     *
+     * Epingler chaque mot a l'abscisse du PDF, comme on l'a fait d'abord, laissait nos
+     * mots deborder de leur case (nos largeurs ne sont pas au point pres celles du
+     * document) et manger le blanc suivant : « des ordrestotaux ».
+     */
+    const voulu = runs.map((r) => r.x);
+    let curseurX = runs[0].x;
+    for (let z = 0; z < runs.length; z++) {
+      runs[z].x = curseurX;
+      if (runs[z].vide && z + 1 < runs.length) runs[z].we = voulu[z + 1] - curseurX;
+      curseurX += largeurRun(runs[z], W, H);
     }
     // le cache : un par morceau, aux mesures de SA fonte — un indice bas ou un accent
     // haut depasse toujours d'une boite calculee a la louche, et c'est ce qui laissait
@@ -2613,7 +2620,7 @@ async function leverPdf(i, auto) {
     // son cache est vide et le signe reste a l'ecran comme une poussiere
     const m = runs.filter((r) => !r.vide).map((r) => sonde.boite({
       x0: Math.max(0, r.x - r.h * 0.05),
-      x1: Math.min(1, r.x + Math.max(r.w || 0, r.h * 0.28) + r.h * 0.05),
+      x1: Math.min(1, r.x + Math.max(r.wo || 0, r.h * 0.28) + r.h * 0.05),
     }, r.y, r.h));
     const t = { o: 'txt', k: ligneAu(i, l.y), s: '', c: runs[0].c || '#1b1f26',
       f: 'Texte', h: l.h, x: runs[0].x, y: l.y, yOrig: l.y, r: runs, m, p: [],

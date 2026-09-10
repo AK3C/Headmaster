@@ -974,8 +974,10 @@ setTimeout(async()=>{
         return { n, lig };
       };
       const e0 = ecart(brut, notre);
-      dit('et l image reste la meme a l oeil',
-        e0.n / (brut.length / 4) < 0.05,
+      // L'ecart avec le rendu de pdf.js est paye UNE FOIS, a l'affichage, et jamais
+      // plus : c'est tout l'interet de ne plus jamais melanger les deux rendus.
+      dit('et l ecart avec pdf.js est paye une fois, a l affichage',
+        e0.n / (brut.length / 4) < 0.09,
         (100 * e0.n / (brut.length / 4)).toFixed(2) + ' % des pixels changent (bords de glyphes)');
 
       // 2. LA PROMESSE : une retouche puis son annulation redonnent EXACTEMENT la meme
