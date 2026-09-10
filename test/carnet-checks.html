@@ -371,6 +371,39 @@ setTimeout(async()=>{
     'e=' + b0.e);
   OUTIL = 'stylo'; majDessine();
 
+  // LE TEXTE DU PDF SE SELECTIONNE : un canvas n'est qu'une image, il fallait une
+  // couche de texte par-dessus pour qu'on puisse attraper, copier, faire lire.
+  let essaisT = 0;
+  while (essaisT++ < 30 && !(PAGES[0].txt && PAGES[0].txt.children.length)) await dors(200);
+  const couche = PAGES[0].txt;
+  dit('la page porte une couche de texte', !!couche && couche.children.length > 3,
+    couche ? couche.children.length + ' bouts de texte poses' : 'aucune couche');
+  // on selectionne vraiment, comme le ferait un doigt — outil « main », donc : un outil
+  // de dessin pris, la couche est volontairement inerte
+  OUTIL = 'main'; majDessine();
+  const span = couche.querySelector('span');
+  const rg = document.createRange();
+  rg.selectNodeContents(span);
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(rg);
+  dit('et ce texte se selectionne', sel.toString().trim().length > 0,
+    '« ' + sel.toString().trim().slice(0, 40) + ' »');
+  sel.removeAllRanges();
+  // les mots sont poses AU BON ENDROIT, sinon la selection attrape le mot d'a cote
+  const rSpan = span.getBoundingClientRect(), rPage = PAGES[0].el.getBoundingClientRect();
+  const xRel = (rSpan.left - rPage.left) / rPage.width;
+  const mot0 = (await motsDePage(0))[0];
+  dit('ils sont a la place des vrais mots', Math.abs(xRel - mot0.x) < 0.03,
+    'couche=' + xRel.toFixed(3) + ' pdf=' + mot0.x.toFixed(3));
+  // et des qu'on prend un outil, la couche laisse passer le stylet
+  OUTIL = 'stylo'; majDessine();
+  dit('un outil pris, la couche ne gene plus le stylet',
+    getComputedStyle(couche).pointerEvents === 'none', 'pointer-events=' + getComputedStyle(couche).pointerEvents);
+  OUTIL = 'main'; majDessine();
+  dit('outil « main », elle redevient attrapable',
+    getComputedStyle(couche).pointerEvents !== 'none', 'pointer-events=' + getComputedStyle(couche).pointerEvents);
+  OUTIL = 'stylo'; majDessine();
+
   // LES COMMANDES DU TUTEUR : il donne un TEXTE, la page trouve ou il tombe.
   const motsP0 = await motsDePage(0);
   const mot = (motsP0.find((m) => (m.s || '').trim().length > 5) || { s: '' }).s.trim();

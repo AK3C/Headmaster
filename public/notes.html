@@ -118,6 +118,15 @@
   .pg canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:pan-y}
   /* le fond du PDF est SOUS l'encre, et ne recoit aucun geste */
   .pg canvas.fond{z-index:0;pointer-events:none;touch-action:auto}
+  /* La couche de texte, par-dessus tout : transparente, mais c'est elle qu'on attrape
+     quand on veut selectionner. Des qu'un outil de dessin est pris, elle s'efface des
+     gestes — sinon elle mangerait les traits. */
+  .pg .txt{position:absolute;left:0;top:0;overflow:hidden;line-height:1;z-index:3;
+    opacity:1;user-select:text;-webkit-user-select:text;cursor:text}
+  .pg .txt span,.pg .txt br{position:absolute;white-space:pre;color:transparent;
+    transform-origin:0% 0%;cursor:text}
+  .pg .txt ::selection{background:rgba(79,139,227,.35)}
+  #carnet.dessine .pg .txt{pointer-events:none;user-select:none;-webkit-user-select:none}
   .pg .n{position:absolute;right:4px;bottom:-13px;font:600 8px var(--mono);color:#3d4a5c}
   /* Le papier est un fond CSS, en POURCENTAGE : il suit donc la largeur de la page,
      donc le zoom, sans qu'on ait a le redessiner. 5 mm sur 210 = 2.381 %. */
@@ -615,7 +624,34 @@ async function rendFond(i) {
     const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * dpr });
     p.fond.width = Math.round(vp.width); p.fond.height = Math.round(vp.height);
     await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
+    await rendTexte(i, page, lib);
   } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
+}
+
+/**
+ * La couche de texte : pdf.js pose un `<span>` transparent par bout de texte, a sa
+ * place exacte. Le navigateur fait le reste — selection, copie, recherche, « prononcer
+ * la selection ». Elle est refaite a chaque zoom, parce que la position des mots est
+ * calculee en pixels, pas en pourcentage.
+ */
+async function rendTexte(i, page, lib) {
+  const p = PAGES[i];
+  if (!p || !p.txt || !lib.renderTextLayer) return;
+  const echelle = p.el.clientWidth / page.getViewport({ scale: 1 }).width;
+  const vp = page.getViewport({ scale: echelle });
+  p.txt.innerHTML = '';
+  p.txt.style.width = Math.round(vp.width) + 'px';
+  p.txt.style.height = Math.round(vp.height) + 'px';
+  // pdf.js pose ses mots en POURCENTAGE et calcule leur corps avec `--scale-factor` :
+  // sans cette variable, la taille des caracteres est invalide et la couche ne recouvre
+  // plus rien — on selectionne alors du vide.
+  p.txt.style.setProperty('--scale-factor', String(echelle));
+  try {
+    await lib.renderTextLayer({
+      textContent: await page.getTextContent(),
+      container: p.txt, viewport: vp, textDivs: [],
+    }).promise;
+  } catch {}
 }
 let DOCPDF = null;
 
@@ -773,12 +809,20 @@ function rendPages() {
     const cv = document.createElement('canvas');
     cv.width = 0; cv.height = 0;
     el.appendChild(cv);
+    // la couche de texte : des mots transparents, poses exactement sur ceux du PDF.
+    // C'est elle qui rend le texte SELECTIONNABLE — un canvas n'est qu'une image, on
+    // n'y attrape rien, et on ne peut donc rien copier ni faire lire a haute voix.
+    if (CARNET.pdf) {
+      const txt = document.createElement('div');
+      txt.className = 'txt';
+      el.appendChild(txt);
+    }
     const n = document.createElement('span');
     n.className = 'n'; n.textContent = String(i + 1);
     el.appendChild(n);
     box.appendChild(el);
-    const p = { id, el, cv, fond: el.querySelector('.fond'), traits: [], charge: false,
-      undo: [], visible: false };
+    const p = { id, el, cv, fond: el.querySelector('.fond'), txt: el.querySelector('.txt'),
+      traits: [], charge: false, undo: [], visible: false };
     PAGES.push(p);
     bindInk(i);
   });
@@ -840,6 +884,7 @@ function liberePage(i) {
   p.visible = false;
   p.cv.width = 0; p.cv.height = 0;
   if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
+  if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
 }
 
 async function chargePage(i) {
