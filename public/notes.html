@@ -1238,6 +1238,34 @@ function plumeActive() {
 }
 const paume = () => !!($('#carnet') && $('#carnet').classList.contains('plume'));
 
+/**
+ * **La paume qui se pose AVANT le stylet.**
+ *
+ * Couper le tactile pendant que le stylet ecrit ne suffit pas : si la main touche la
+ * tablette la premiere, le defilement est deja parti quand la mine arrive. Et
+ * `touch-action` ne se decide qu'au debut du geste — le changer apres coup ne rattrape
+ * rien.
+ *
+ * Ce qui rattrape : un `touchstart` NON passif, ou l'on peut refuser le geste avant
+ * qu'il commence. Reste a reconnaitre une paume — le navigateur donne le RAYON du
+ * contact (`radiusX`/`radiusY`). Un bout de doigt fait une dizaine de pixels, une paume
+ * ou un avant-bras beaucoup plus. Au-dela de 30 px de rayon, on refuse le geste : ce
+ * n'est pas quelqu'un qui veut faire defiler sa page.
+ *
+ * Un appareil qui ne donne pas de rayon (il repond 0) ne change pas de comportement :
+ * on ne refuse jamais un contact dont on ne sait rien.
+ */
+const RAYON_PAUME = 30;
+function refusePaume(e) {
+  if (!e.changedTouches) return;
+  for (const t of e.changedTouches) {
+    const r = Math.max(t.radiusX || 0, t.radiusY || 0);
+    if (r > RAYON_PAUME) { e.preventDefault(); plumeActive(); return; }
+  }
+  // ... et pendant que le stylet ecrit, plus aucun doigt n'a voix au chapitre
+  if (paume()) e.preventDefault();
+}
+
 /** Un bouton pose sur la page (la croix, le cadre de selection, un lien) : pas la page. */
 const surCommande = (ev) => !!(ev.target && ev.target.closest
   && ev.target.closest('.sup, .liens, #selcadre, .curseur'));
@@ -3133,6 +3161,11 @@ function vaPage(i) {
 }
 
 /* ---------- entrees ---------- */
+
+// non passif : c'est la seule facon de refuser un defilement AVANT qu'il commence
+for (const ev of ['touchstart', 'touchmove']) {
+  $('#pages').addEventListener(ev, refusePaume, { passive: false });
+}
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
 

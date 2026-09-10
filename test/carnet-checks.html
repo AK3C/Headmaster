@@ -58,6 +58,27 @@ setTimeout(async()=>{
   ev('pointerup',r.left+220,r.top+80,'pen');
   dit('le stylet laisse un trait', PAGES[0].traits.length===1 && PAGES[0].traits[0].p.length>10,
     PAGES[0].traits.length+' trait, '+(PAGES[0].traits[0]||{p:[]}).p.length+' points');
+  // LA PAUME QUI SE POSE AVANT LE STYLET : un contact large est refuse avant meme que
+  // le defilement commence. Un bout de doigt, lui, passe.
+  {
+    const cible = document.querySelector('#pages');
+    const touche = (rayon) => {
+      const t = new Touch({ identifier: 1, target: cible, clientX: 200, clientY: 300,
+        radiusX: rayon, radiusY: rayon, force: 1 });
+      const e = new TouchEvent('touchstart', { bubbles: true, cancelable: true,
+        touches: [t], targetTouches: [t], changedTouches: [t] });
+      cible.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    dit('une paume posee est refusee avant de faire defiler', touche(48) === true,
+      'contact de 48 px de rayon : geste refuse');
+    document.querySelector('#carnet').classList.remove('plume');
+    dit('un doigt, lui, fait toujours defiler', touche(9) === false,
+      'contact de 9 px de rayon : geste laisse passer');
+    dit('et un appareil qui ne dit rien du contact n est pas gene', touche(0) === false,
+      'rayon inconnu : geste laisse passer');
+  }
+
   // LE DOIGT NE DESSINE JAMAIS — c'est ce qui permet de poser son poignet sur la
   // tablette. Le stylo est pris, et pourtant un glisse au doigt ne laisse rien.
   ev('pointerdown',r.left+60,r.top+200,'touch');
