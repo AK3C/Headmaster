@@ -76,6 +76,8 @@
   #cbar[hidden]{display:none}
   /* un outil pris : le doigt dessine, on lui retire donc le defilement */
   #carnet.dessine .pg canvas{touch-action:none}
+  /* en mode texte, rien ne se dessine au doigt : il retrouve le defilement */
+  #carnet.clavier .pg canvas{touch-action:pan-y}
   .vide{text-align:center;max-width:440px}
   .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
   .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
@@ -1207,6 +1209,16 @@ function bindInk(i) {
     // Poser le STYLET sur la page, c'est vouloir dessiner : on sort du mode texte et la
     // barre rend ses outils. Le geste dit ce qu'on veut, on n'a pas a le declarer.
     if (CLAVIER && ev.pointerType === 'pen') fermeClavier();
+    // ... et le reste du temps, en mode texte, les outils du dessin ne font RIEN. Le
+    // stylo, le surligneur, la gomme et le lasso restent choisis — on les retrouve en
+    // sortant — mais un clic ou un glisse de souris ne pose plus d'encre : il pose le
+    // curseur. Sans ca, on ecrivait au clavier et on barbouillait a la souris en meme
+    // temps, avec un panneau d'outils qui n'etait meme plus a l'ecran pour le dire.
+    else if (CLAVIER) {
+      ev.preventDefault();
+      poseCurseurEn(i, pos(ev, p));
+      return;
+    }
     ev.preventDefault();
     if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
     const pt = pos(ev, p);
@@ -1256,7 +1268,7 @@ function bindInk(i) {
       dessine(i);
       return;
     }
-    if (OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
+    if (!CLAVIER && OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
   });
   const fin = () => {
     if (GLISSE) { GLISSE = null; sauveSoon(i); majSel(); return; }
@@ -1271,17 +1283,15 @@ function bindInk(i) {
     TRACE = null;
     // Poser la mine sur un titre du sommaire, c'est vouloir y aller — pas laisser un
     // point. On rend l'annulation qu'on avait empilee et on suit le renvoi.
+    // (le mode texte, lui, n'arrive jamais ici : il n'ouvre aucun trait — voir plus haut)
     if (estTap(t.p)) {
-      const p2 = PAGES[t.i];
       const lien = lienSous(t.i, t.p[0][0], t.p[0][1]);
-      // ... et en mode clavier, un tap pose le CURSEUR : c'est le geste qu'on attend
-      // d'un editeur, et un point d'encre n'est pas ce qu'on voulait ecrire.
-      if (lien || CLAVIER) {
+      if (lien) {
+        const p2 = PAGES[t.i];
         p2.traits = p2.traits.filter((x) => x !== t);
         if (p2.undo.length) p2.undo.pop();
         dessine(t.i);
-        if (lien) return suisLien(t.i, t.p[0]);
-        return poseCurseurEn(t.i, { x: t.p[0][0], y: t.p[0][1] });
+        return suisLien(t.i, t.p[0]);
       }
     }
     // sur un PDF, un surlignage se recale sur les lignes de texte qu'il a traversees
@@ -2379,6 +2389,7 @@ async function ouvreClavier(i, y, x, t, c) {
   if (!p) return;
   CLAVIER = { i, y, x0: x, t: t || null, c: c || 0, a: null };
   $('#barre').classList.add('clavier');
+  majDessine();
   rendBarre();
   rendCbar();
   majCurseur();
@@ -2403,6 +2414,7 @@ function fermeClavier() {
   if (p) p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s || t.m);
   CLAVIER = null;
   $('#barre').classList.remove('clavier');
+  majDessine();
   majCurseur();
   rendBarre();
   rendCbar();
@@ -2965,7 +2977,11 @@ const garde = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
  * navigateur emporte le geste et le trait s'arrete au premier millimetre.
  */
 function majDessine() {
-  $('#carnet').classList.toggle('dessine', OUTIL !== 'main');
+  const c = $('#carnet');
+  c.classList.toggle('dessine', OUTIL !== 'main');
+  // `clavier` en plus, pas a la place : la couche de texte et les liens du PDF doivent
+  // rester en retrait pour qu'un clic arrive jusqu'au canvas et pose le curseur
+  c.classList.toggle('clavier', !!CLAVIER);
 }
 
 /* ---------- le sommaire ---------- */

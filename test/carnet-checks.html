@@ -843,6 +843,39 @@ setTimeout(async()=>{
     dit('la fleche haut remonte d une ligne', CLAVIER.t === lignesDe(0)[0],
       'ligne « ' + CLAVIER.t.s + ' »');
 
+    // LES OUTILS DU DESSIN NE FONT PLUS RIEN : a la souris, on ne barbouille pas la page
+    // pendant qu'on tape au clavier.
+    {
+      const rd = PAGES[0].el.getBoundingClientRect();
+      const nAvant = PAGES[0].traits.length;
+      const stylosAv = PAGES[0].traits.filter((t) => t.o === 'stylo').length;
+      const sourisAv = OUTIL;
+      OUTIL = 'stylo';
+      const em = (ty, fx, fy) => PAGES[0].cv.dispatchEvent(new PointerEvent(ty, {
+        clientX: rd.left + fx * rd.width, clientY: rd.top + fy * rd.height,
+        pointerType: 'mouse', pressure: 0.5, isPrimary: true, bubbles: true,
+        pointerId: 71, width: 1, height: 1 }));
+      em('pointerdown', 0.30, 0.60);
+      for (let z = 1; z <= 8; z++) em('pointermove', 0.30 + z * 0.03, 0.60 + z * 0.004);
+      em('pointerup', 0.54, 0.63);
+      await dors(300);
+      dit('le stylo ne dessine plus a la souris en mode texte',
+        PAGES[0].traits.filter((t) => t.o === 'stylo').length === stylosAv,
+        'toujours ' + stylosAv + ' trait(s) de stylo apres un glisse de 24 % de page');
+      dit('mais le glisse a bien pose le curseur la ou l on a clique',
+        !!CLAVIER && Math.abs(CLAVIER.x0 - 0.30) < 0.02,
+        CLAVIER ? 'curseur a x=' + CLAVIER.x0.toFixed(3) : 'aucun curseur');
+      // la gomme non plus : elle effacerait ce qu'on vient d'ecrire
+      OUTIL = 'gomme';
+      em('pointerdown', 0.30, 0.60);
+      em('pointerup', 0.30, 0.60);
+      await dors(250);
+      dit('la gomme n efface plus rien en mode texte',
+        PAGES[0].traits.length >= nAvant,
+        PAGES[0].traits.length + ' trait(s), il y en avait ' + nAvant);
+      OUTIL = sourisAv;
+    }
+
     // LE STYLET REND SES OUTILS
     const rr = PAGES[0].el.getBoundingClientRect();
     PAGES[0].cv.dispatchEvent(new PointerEvent('pointerdown', {
