@@ -1532,6 +1532,8 @@ const withToken = (p) => auth(p);
 
 // ---------- etat ----------
 let AGENTS = [];
+/** Le dossier des carnets, dit par le serveur : l'espace CARNETS en tient lieu. */
+let NOTES_DIR = '';
 // Plusieurs agents peuvent etre affiches cote a cote, mais UN SEUL est actif : c'est
 // lui qui porte le liseré bleu et le seul destinataire du champ du bas. Aucun panneau
 // ouvert = vue vide.
@@ -1608,9 +1610,12 @@ function orderedIds() {
  * cote de la vignette des carnets, pour le meme dossier.
  */
 function wsKeyDe(cwd) {
-  const c = String(cwd || '');
-  const n = String(NOTES_DIR || '');
-  return (c && n && c.replace(/\/+$/, '') === n.replace(/\/+$/, '')) ? WS_NOTES : c;
+  const nu = (x) => String(x || '').replace(/\/+$/, '');
+  const c = nu(cwd);
+  if (!c) return '';
+  if (NOTES_DIR && c === nu(NOTES_DIR)) return WS_NOTES;
+  // meme raison que ci-dessus : le drapeau du projet suffit, sans attendre l'etat
+  return PROJECTS.some((p) => p.cache && nu(p.cwd) === c) ? WS_NOTES : c;
 }
 const wsKey = (a) => wsKeyDe((a || {}).cwd);
 const wsOf = (id) => wsKey(AGENTS.find((x) => x.id === id));
@@ -6607,11 +6612,15 @@ function toggleNotes() {
 // le dernier chiffre
 const _wsListV1 = wsList;
 wsList = function () {
-  // le dossier des carnets est deja represente par la vignette CARNETS : le lister deux
-  // fois donnerait deux espaces pour le meme endroit
-  const sansNotes = _wsListV1().filter((c) => !NOTES_DIR
-    || String(c).replace(/\/+$/, '') !== NOTES_DIR.replace(/\/+$/, ''));
-  return sansNotes.concat([WS_NOTES]);
+  // Le dossier des carnets est deja represente par la vignette CARNETS : le lister deux
+  // fois donnerait deux espaces pour le meme endroit. Deux sources pour le reconnaitre,
+  // et il suffit d'une : le chemin annonce par le serveur, ou le drapeau `cache` du
+  // projet. Se fier a la premiere seule laissait la vignette en double tant que
+  // `/api/state` n'avait pas repondu.
+  const nu = (c) => String(c || '').replace(/\/+$/, '');
+  const caches = new Set(PROJECTS.filter((p) => p.cache).map((p) => nu(p.cwd)));
+  if (NOTES_DIR) caches.add(nu(NOTES_DIR));
+  return _wsListV1().filter((c) => !caches.has(nu(c))).concat([WS_NOTES]);
 };
 
 /**
@@ -6811,7 +6820,6 @@ async function agentDuCarnet() {
   if (!AGENTS.some((x) => x.id === a.id)) AGENTS.push(a);
   return a.id;
 }
-let NOTES_DIR = '';
 
 async function demandeDuCarnet(m) {
   const cible = await agentDuCarnet();
