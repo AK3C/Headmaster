@@ -33,8 +33,18 @@
      SOUS la barre d'etat et la pastille devenait intouchable — plus aucun moyen de
      revenir aux agents au doigt. C'est la meme marge que la rangee du haut de l'app. */
   #top{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:var(--panel);
-    border-bottom:1px solid var(--line);
-    padding:max(9px,env(safe-area-inset-top)) 12px 9px}
+    border-bottom:1px solid var(--line);overflow:hidden;
+    padding:max(9px,env(safe-area-inset-top)) 12px 9px;
+    transition:height .18s cubic-bezier(.2,.7,.3,1),padding .18s,opacity .12s}
+  /* effacee : la hauteur tombe a zero, et la feuille recupere la place */
+  body.sansbarre #top{height:0;padding-top:0;padding-bottom:0;opacity:0;border-bottom:none}
+  #haut{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:12;
+    width:52px;height:15px;display:none;place-items:center;cursor:pointer;
+    background:#0d1522;border:1px solid #223044;border-top:none;border-radius:0 0 9px 9px;
+    color:var(--dim);font:700 11px/1 var(--mono)}
+  /* elle n'existe que dans un carnet : dans la bibliotheque, la barre ne s'efface pas */
+  body.encarnet #haut{display:grid}
+  body.sansbarre #haut{top:max(0px,env(safe-area-inset-top))}
   #top .id{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
     letter-spacing:.8px;color:var(--accent);background:#0b1421;border:1px solid #22304a;
     border-radius:11px;padding:8px 10px;cursor:pointer}
@@ -262,6 +272,10 @@
     <span class="grow"></span>
     <div id="cbar" hidden></div>
   </header>
+  <!-- La jumelle de la poignee du tuteur, en haut : la barre s'efface d'elle-meme une
+       seconde apres qu'on est arrive sur un carnet, et cette languette la rappelle. Sur
+       une feuille, chaque bande de chrome est du papier en moins. -->
+  <b id="haut" title="la barre du haut">&#8963;</b>
   <div id="body">
     <div id="biblio">
       <div class="barre">
@@ -497,6 +511,9 @@ function fermeOnglet(id) {
 
 async function ouvreBiblio() {
   CARNET = null; PAGES = [];
+  clearTimeout(BARRE_T);
+  document.body.classList.remove('encarnet');
+  montreBarre(true);              // dans la bibliotheque, la barre reste
   rendOnglets();
   $('#carnet').classList.remove('on');
   $('#biblio').style.display = '';
@@ -697,6 +714,9 @@ async function ouvreCarnet(id) {
   $('#biblio').style.display = 'none';
   $('#carnet').classList.add('on');
   $('#titre').hidden = true;
+  document.body.classList.add('encarnet');
+  montreBarre(true);
+  armeBarre();
   rendCbar();
   rendBarre();
   rendPages();
@@ -1388,6 +1408,31 @@ async function texteSous(i, b) {
   return pris.map((m) => m.s || '').join(' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * La barre du haut s'efface toute seule.
+ *
+ * Une seconde apres qu'on est arrive sur un carnet, elle disparait et ne laisse qu'une
+ * languette — exactement comme le tuteur a droite. Sur l'ecran ou l'on ecrit, chaque
+ * bande de chrome est du papier en moins.
+ *
+ * Rappelee par la languette, elle RESTE : on vient de la demander, la faire disparaitre
+ * sous les doigts serait insupportable. Elle ne se rearme qu'apres une action dans la
+ * barre elle-meme (changer d'onglet, de papier, de zoom) — le geste est fini, l'ecran
+ * peut se rendre a la page.
+ */
+let BARRE_T = null;
+function montreBarre(on) {
+  document.body.classList.toggle('sansbarre', !on);
+  const h = $('#haut');
+  if (h) h.innerHTML = on ? '&#8963;' : '&#8964;';
+}
+
+function armeBarre() {
+  clearTimeout(BARRE_T);
+  if (!CARNET) return;
+  BARRE_T = setTimeout(() => montreBarre(false), 1000);
+}
+
 function ouvreTuteur(on) {
   const t = $('#tuteur');
   if (!t) return;
@@ -1883,6 +1928,14 @@ function vaPage(i) {
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
 
 $('#tpoign').onclick = () => ouvreTuteur();
+
+$('#haut').onclick = () => {
+  const cachee = document.body.classList.contains('sansbarre');
+  clearTimeout(BARRE_T);          // rappelee a la main, elle reste
+  montreBarre(cachee);
+};
+// une action DANS la barre : le geste est fini, l'ecran peut se rendre a la page
+$('#top').addEventListener('click', () => { if (CARNET) armeBarre(); });
 $('#tq').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || !e.target.value.trim()) return;
   const q = e.target.value.trim();

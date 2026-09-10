@@ -292,6 +292,35 @@ setTimeout(async()=>{
   dit('la barre redit « enregistre »', /enregistre/.test(document.querySelector('#cetat').textContent),
     document.querySelector('#cetat').textContent);
 
+  // LA BARRE DU HAUT S'EFFACE : une seconde apres qu'on est sur un carnet, elle laisse
+  // la place a la feuille et ne garde qu'une languette — comme le tuteur a droite.
+  const barre = document.querySelector('#top');
+  // on la fait revenir, puis on tape DEDANS : le compte a rebours se rearme
+  document.querySelector('#haut').click();
+  await dors(300);
+  const hautAvantBarre = barre.getBoundingClientRect().height;
+  barre.click();
+  await dors(1400);
+  dit('la barre du haut s efface une seconde apres',
+    hautAvantBarre > 20 && barre.getBoundingClientRect().height < 3
+      && document.body.classList.contains('sansbarre'),
+    Math.round(hautAvantBarre) + 'px → ' + Math.round(barre.getBoundingClientRect().height) + 'px');
+  dit('la feuille recupere la place',
+    document.querySelector('#pages').getBoundingClientRect().height > 700,
+    Math.round(document.querySelector('#pages').getBoundingClientRect().height) + 'px de page');
+  const languette = document.querySelector('#haut');
+  dit('la languette est la, et ne prend presque rien',
+    !!languette && languette.getBoundingClientRect().height <= 16
+      && getComputedStyle(languette).display !== 'none',
+    Math.round(languette.getBoundingClientRect().height) + 'px de haut');
+  languette.click();
+  await dors(300);
+  dit('elle rappelle la barre', barre.getBoundingClientRect().height > 20,
+    Math.round(barre.getBoundingClientRect().height) + 'px');
+  await dors(1400);
+  dit('et rappelee a la main, la barre RESTE', barre.getBoundingClientRect().height > 20,
+    Math.round(barre.getBoundingClientRect().height) + 'px apres 1,4 s');
+
   // LES ONGLETS : les carnets ouverts restent ouverts, on ne repasse pas par la
   // bibliotheque pour sauter de l'un a l'autre.
   const premier = CARNET.id;
