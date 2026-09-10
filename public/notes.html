@@ -746,6 +746,9 @@ async function rendFond(i) {
     await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
     await rendTexte(i, page, lib);
     await rendLiens(i, page, doc);
+    // les `@font-face` du document ne sont posees qu'une fois la page rendue : une
+    // ligne levee dessinee avant tomberait sur une fonte de repli
+    if (p.traits.some((t) => t.r)) dessine(i);
   } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
 }
 
@@ -1368,8 +1371,10 @@ function masquesDe(x, traits, W, H) {
   x.save();
   x.fillStyle = '#fff';
   for (const t of traits) {
-    if (t.o !== 'txt' || !t.m) continue;
-    x.fillRect(t.m.x0 * W, t.m.y0 * H, (t.m.x1 - t.m.x0) * W, (t.m.y1 - t.m.y0) * H);
+    if (t.o !== 'txt' || !t.m || (t.r && !t.mod)) continue;
+    for (const b of (Array.isArray(t.m) ? t.m : [t.m])) {
+      x.fillRect(b.x0 * W, b.y0 * H, (b.x1 - b.x0) * W, (b.y1 - b.y0) * H);
+    }
   }
   x.restore();
 }
@@ -1396,11 +1401,41 @@ function traceUn(x, t, W, H) {
   }
   // une ligne tapee au clavier : elle vit comme un trait, avec sa couleur et sa place
   if (t.o === 'txt') {
-    if (!t.s) return;
     x.save();
+    x.textBaseline = 'alphabetic';
+    if (t.r) {
+      // Une ligne LEVEE d'un PDF : une suite de MORCEAUX, chacun avec la fonte, la
+      // taille, la couleur et la ligne de base qu'il avait dans le document.
+      //
+      // Tant qu'on n'y a RIEN change, on ne la redessine pas du tout : ce sont les
+      // pixels du PDF qu'on regarde, donc l'image est identique au pixel pres — pas
+      // « presque identique ». Aucune fonte reinstallee, aucune largeur recalculee ne
+      // tombe juste a tous les coups ; la seule facon de ne rien abimer est de ne rien
+      // toucher tant qu'on ne touche a rien. Des la premiere frappe, la ligne passe en
+      // `mod` : son original est couvert et elle est refaite avec les fontes du
+      // document.
+      if (!t.mod) { x.restore(); return; }
+      for (const r of t.r) {
+        if (!r.s) continue;
+        x.fillStyle = r.c || t.c;
+        x.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+        if (r.w != null) {
+          const mes = x.measureText(r.s).width;
+          x.save();
+          x.translate(r.x * W, r.y * H);
+          if (mes > 0.5) x.scale((r.w * W) / mes, 1);
+          x.fillText(r.s, 0, 0);
+          x.restore();
+        } else {
+          x.fillText(r.s, r.x * W, r.y * H);
+        }
+      }
+      x.restore();
+      return;
+    }
+    if (!t.s) { x.restore(); return; }
     x.fillStyle = t.c;
     x.font = police(t, H);
-    x.textBaseline = 'alphabetic';
     x.fillText(t.s, t.x * W, t.y * H);
     x.restore();
     return;
@@ -1866,11 +1901,22 @@ async function motsDePage(i) {
       if (!it.str || !it.str.trim() || !it.transform) continue;
       const tr = lib.Util.transform(vp.transform, it.transform);
       const h = Math.hypot(tr[2], tr[3]) || 10;
-      // en fraction de page : le zoom et la taille de l'ecran n'y changent rien
+      // La fonte du document elle-meme : pdf.js pose une regle `@font-face` par fonte
+      // embarquee, sous le nom `it.fontName`. Un canvas peut donc dessiner AVEC LES
+      // GLYPHES DU PDF — c'est la seule facon de reecrire une ligne sans la deformer.
+      let fo = null;
+      try { fo = page.commonObjs.get(it.fontName); } catch {}
+      const droit = Math.abs(tr[1]) < 0.01 && Math.abs(tr[2]) < 0.01;
       mots.push({
         s: it.str,
         x: tr[4] / vp.width, y: tr[5] / vp.height,
         w: (it.width || 0) / vp.width, h: h / vp.height,
+        f: it.fontName,
+        // une fonte absente du fichier, une Type 3, un texte penche : on ne saurait pas
+        // le refaire a l'identique, donc on n'y touchera pas
+        sur: !!(droit && fo && fo.loadedName && !fo.missingFile && !fo.isType3Font),
+        asc: fo && fo.ascent ? Math.min(1.15, Math.abs(fo.ascent)) : 0.9,
+        desc: fo && fo.descent ? Math.min(0.4, Math.abs(fo.descent)) : 0.24,
       });
     }
   } catch {}
@@ -2034,6 +2080,22 @@ const lignesDe = (i) => (PAGES[i]
 const pageLevee = (i) => lignesDe(i).some((t) => t.m);
 
 /**
+ * Reste-t-il, sous cette hauteur, du texte imprime qu'on n'a PAS su lever ?
+ *
+ * Une ligne qu'on n'a pas levee — une formule, une fonte qu'on ne sait pas rejouer —
+ * ne bougera jamais : elle appartient a l'image du PDF. Faire descendre la page d'un
+ * cran ferait donc tomber nos lignes DESSUS. On aime mieux refuser la coupure et le
+ * dire que rendre une page illisible.
+ */
+function placePrise(i, y0, y1) {
+  const p = PAGES[i];
+  if (!p) return false;
+  // le texte imprime du document, leve ou non — il ne bougera pas d'un pixel
+  if (p.mots && p.mots.some((m) => m.y > y0 && m.y < y1)) return true;
+  return lignesDe(i).some((t) => t.y > y0 && t.y < y1);
+}
+
+/**
  * Le pas de la page : l'interligne du papier, sauf sur un PDF leve, ou c'est l'ecart
  * MEDIAN entre ses lignes — un polycopie n'a aucune raison d'etre regle a 8 mm.
  */
@@ -2085,8 +2147,87 @@ function tailleFonte(i, f) {
 
 /** La largeur d'un bout de texte, en fraction de la LARGEUR de page. */
 function largeurTexte(t, jusque, W, H) {
+  if (t.r) return xCurseur(t, jusque == null ? 1e9 : jusque, W, H) - t.x;
   MESURE.font = police(t, H);
   return MESURE.measureText(String(t.s || '').slice(0, jusque == null ? undefined : jusque)).width / W;
+}
+
+/* ---------- les lignes faites de MORCEAUX (celles levees d'un PDF) ---------- */
+
+/** Le texte d'une ligne, recolle depuis ses morceaux. */
+const majTexte = (t) => { t.s = t.r.map((r) => r.s).join(''); return t.s; };
+
+/** La largeur d'un morceau : celle d'origine tant qu'on n'y a pas touche. */
+function largeurRun(r, W, H) {
+  if (r.w != null) return r.w;
+  MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+  return MESURE.measureText(r.s).width / W;
+}
+
+/** Dans quel morceau tombe le rang `c` — et a quelle position dedans. */
+function runA(t, c) {
+  let n = 0;
+  for (let z = 0; z < t.r.length; z++) {
+    const l = t.r[z].s.length;
+    if (c <= n + l) return { z, off: c - n };
+    n += l;
+  }
+  const z = Math.max(0, t.r.length - 1);
+  return { z, off: t.r[z] ? t.r[z].s.length : 0 };
+}
+
+/** L'abscisse du curseur au rang `c`. */
+function xCurseur(t, c, W, H) {
+  if (!t.r) {
+    MESURE.font = police(t, H);
+    return t.x + MESURE.measureText(String(t.s || '').slice(0, c)).width / W;
+  }
+  let n = 0;
+  for (const r of t.r) {
+    if (c <= n + r.s.length) {
+      MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+      const part = MESURE.measureText(r.s.slice(0, c - n)).width / W;
+      const tout = MESURE.measureText(r.s).width / W;
+      // un morceau intact est pose a sa largeur d'origine : le curseur suit le meme etirement
+      const k = (r.w != null && tout > 0) ? r.w / tout : 1;
+      return r.x + part * k;
+    }
+    n += r.s.length;
+  }
+  const d = t.r[t.r.length - 1];
+  return d ? d.x + largeurRun(d, W, H) : t.x;
+}
+
+/**
+ * Apres une retouche, les morceaux qui SUIVENT se decalent — et gardent le blanc qui les
+ * separait dans le document (`g`), sans quoi les mots se recolleraient les uns aux autres.
+ * Ceux d'avant ne bougent pas d'un pixel : c'est ce qui rend la ligne intacte a gauche.
+ */
+function recaleRuns(t, depuis, W, H) {
+  for (let z = Math.max(1, depuis + 1); z < t.r.length; z++) {
+    const p = t.r[z - 1];
+    t.r[z].x = p.x + largeurRun(p, W, H) + (t.r[z].g || 0);
+  }
+}
+
+/** Remplacer `[c0, c1[` par `ins` — que la ligne soit d'un bloc ou faite de morceaux. */
+function remplace(t, c0, c1, ins, W, H) {
+  if (!t.r) { t.s = t.s.slice(0, c0) + ins + t.s.slice(c1); return; }
+  t.mod = true;                        // des la premiere retouche, c'est nous qui la posons
+  const a = runA(t, c0), b = runA(t, c1);
+  if (a.z === b.z) {
+    const r = t.r[a.z];
+    r.s = r.s.slice(0, a.off) + ins + r.s.slice(b.off);
+    r.w = null;
+  } else {
+    t.r[a.z].s = t.r[a.z].s.slice(0, a.off) + ins;
+    t.r[a.z].w = null;
+    for (let z = a.z + 1; z < b.z; z++) { t.r[z].s = ''; t.r[z].w = null; }
+    t.r[b.z].s = t.r[b.z].s.slice(b.off);
+    t.r[b.z].w = null;
+  }
+  recaleRuns(t, a.z, W, H);
+  majTexte(t);
 }
 
 /**
@@ -2095,7 +2236,7 @@ function largeurTexte(t, jusque, W, H) {
  * a la selection — elle ne ferait pas partie de la page.
  */
 function pointsBase(t, W, H) {
-  const l = largeurTexte(t, null, W, H);
+  const l = Math.max(0, largeurTexte(t, null, W, H));
   const n = Math.max(1, Math.round(l / 0.02));
   const p = [];
   for (let z = 0; z <= n; z++) p.push([t.x + (l * z) / n, t.y - t.h * 0.3, 1]);
@@ -2159,9 +2300,14 @@ function supprimeSel() {
   const e = etendueSel();
   if (!e.length) return false;
   const i = CLAVIER.i, p = PAGES[i];
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
   const prem = e[0], dern = e[e.length - 1];
   pousseUndo(i);
-  prem.t.s = prem.t.s.slice(0, prem.c0) + (prem === dern ? dern.t.s.slice(dern.c1) : dern.t.s.slice(dern.c1));
+  if (prem === dern) remplace(prem.t, prem.c0, prem.c1, '', W, H);
+  else {
+    const queue = dern.t.s.slice(dern.c1);
+    remplace(prem.t, prem.c0, prem.t.s.length, queue, W, H);
+  }
   if (prem !== dern) {
     const ote = new Set(e.slice(1).map((z) => z.t));
     p.traits = p.traits.filter((t) => !ote.has(t));
@@ -2182,7 +2328,9 @@ function majLigne() {
   const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
   // une ligne vide qu'on a quittee ne reste pas dans le fichier : ce serait un trait
   // invisible de plus a chaque passage
-  p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s || t === CLAVIER.t);
+  // une ligne vide qu'on a quittee s'en va — SAUF si elle porte un cache : le jeter
+  // ferait reapparaitre le texte imprime qu'elle recouvre
+  p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s || t.m || t === CLAVIER.t);
   for (const t of p.traits) if (t.o === 'txt' && t.s) t.p = pointsBase(t, W, H);
   dessine(i);
   majCurseur();
@@ -2200,8 +2348,8 @@ function majCurseur() {
 
   // ce qui est selectionne, une bande par ligne
   for (const z of etendueSel()) {
-    const g = z.t.x + largeurTexte(z.t, z.c0, W, H);
-    const d = z.t.x + largeurTexte(z.t, z.c1, W, H);
+    const g = xCurseur(z.t, z.c0, W, H);
+    const d = xCurseur(z.t, z.c1, W, H);
     const el = document.createElement('div');
     el.className = 'selt';
     el.style.left = (g * 100) + '%';
@@ -2215,7 +2363,7 @@ function majCurseur() {
     || { o: 'txt', s: '', f: FONTE, h: tailleFonte(i, FONTE), x: CLAVIER.x0, y: CLAVIER.y };
   const el = document.createElement('div');
   el.className = 'curseur';
-  el.style.left = ((t.x + largeurTexte(t, c, W, H)) * 100) + '%';
+  el.style.left = (xCurseur(t, c, W, H) * 100) + '%';
   // il tient dans le carreau, comme la lettre : cale sur la reglure et non sur le
   // cadratin de la fonte, qui n'est pas le meme d'une ecriture a l'autre
   el.style.top = ((t.y - Math.min(pas, t.h) * 0.86) * 100) + '%';
@@ -2252,7 +2400,7 @@ async function ouvreClavier(i, y, x, t, c) {
 function fermeClavier() {
   if (!CLAVIER) return;
   const i = CLAVIER.i, p = PAGES[i];
-  if (p) p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s);
+  if (p) p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s || t.m);
   CLAVIER = null;
   $('#barre').classList.remove('clavier');
   majCurseur();
@@ -2279,7 +2427,7 @@ async function poseCurseurEn(i, pt) {
   if (t) {
     let c = t.s.length;
     for (let z = 0; z <= t.s.length; z++) {
-      if (t.x + largeurTexte(t, z, W, H) >= pt.x - 0.002) { c = z; break; }
+      if (xCurseur(t, z, W, H) >= pt.x - 0.002) { c = z; break; }
     }
     return ouvreClavier(i, t.y, t.x, t, c);
   }
@@ -2299,39 +2447,143 @@ async function leverPdf(i) {
   const mots = await motsDePage(i);
   const p = PAGES[i];
   if (!p || !mots.length) return false;
-  pousseUndo(i);
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  // la couleur reelle de l'encre : `getTextContent` ne la donne pas, on la LIT sur la
+  // page rendue — un titre bleu redessine en noir, c'est deja une page abimee
+  const sonde = sondeFond(i);
+  const encre = (m) => sonde.teinte(m);
   const tri = mots.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
   const lignes = [];
   for (const m of tri) {
     const l = lignes[lignes.length - 1];
-    if (l && Math.abs(m.y - l.y) < Math.max(l.h, m.h) * 0.5) { l.mots.push(m); l.h = Math.max(l.h, m.h); }
+    // meme ligne : meme ligne de base a un tiers de corps pres. Un indice ou un
+    // exposant a la SIENNE, et il la garde — c'est ce qui les remettait a plat.
+    if (l && Math.abs(m.y - l.y) < Math.max(l.h, m.h) * 0.34) { l.mots.push(m); l.h = Math.max(l.h, m.h); }
     else lignes.push({ y: m.y, h: m.h, mots: [m] });
   }
-  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
-  for (const l of lignes) {
+  let leve = 0, laisse = 0;
+  for (let j = 0; j < lignes.length; j++) {
+    const l = lignes[j];
+
     l.mots.sort((a, b) => a.x - b.x);
-    let s = '', prec = null;
+    // Une ligne n'est LEVEE que si l'on sait la refaire au pixel pres : toutes ses
+    // fontes doivent etre celles du document, lisibles par le canvas. Sinon on n'y
+    // touche pas — une zone qu'on ne peut pas rendre parfaite reste le PDF lui-meme.
+    if (!l.mots.every((m) => m.sur && m.s)) { laisse++; continue; }
+    const runs = [];
+    let prec = null;
     for (const m of l.mots) {
-      // pdf.js coupe une ligne en morceaux sans espace : on le remet quand il y a un
-      // vrai blanc entre deux bouts, sinon « automatefini »
-      if (prec && m.x - (prec.x + prec.w) > prec.h * 0.09 && !/\s$/.test(s)) s += ' ';
-      s += m.s; prec = m;
+      const g = prec ? m.x - (prec.x + prec.w) : 0;
+      // pdf.js coupe une ligne en morceaux sans espace : on le remet la ou il y a un
+      // vrai blanc, sinon « automatefini » des qu'on retouche la ligne. L'espace est un
+      // morceau A PART, large du blanc qu'il remplace — le coller devant le mot suivant
+      // faisait rentrer le mot ET l'espace dans la largeur du seul mot, et chaque mot
+      // de la page se decalait de quelques pixels sur son original.
+      if (prec && g > prec.h * 0.09) {
+        runs.push({ s: ' ', f: m.f, h: m.h, x: prec.x + prec.w, y: m.y, w: g, g: 0,
+          c: encre(m), asc: m.asc, desc: m.desc, vide: true });
+      }
+      runs.push({ s: m.s, f: m.f, h: m.h, x: m.x, y: m.y,
+        w: m.w, g: prec && g > 0 && g <= prec.h * 0.09 ? g : 0,
+        c: encre(m), asc: m.asc, desc: m.desc });
+      prec = m;
     }
-    s = s.replace(/\s+/g, ' ').trim();
-    if (!s) continue;
-    const x0 = Math.min(...l.mots.map((m) => m.x));
-    const x1 = Math.max(...l.mots.map((m) => m.x + m.w));
-    const t = { o: 'txt', k: ligneAu(i, l.y), s, c: '#1b1f26', f: 'Texte',
-      h: l.h * 1.02, x: x0, y: l.y,
-      m: { x0: Math.max(0, x0 - 0.005), y0: Math.max(0, l.y - l.h * 1.08),
-        x1: Math.min(1, x1 + 0.006), y1: Math.min(1, l.y + l.h * 0.36) },
-      p: [] };
+    // le cache : un par morceau, aux mesures de SA fonte — un indice bas ou un accent
+    // haut depasse toujours d'une boite calculee a la louche, et c'est ce qui laissait
+    // trainer des bouts de l'ancien texte sous le nouveau
+    // une apostrophe ou un prime arrive parfois avec une largeur nulle : sans plancher,
+    // son cache est vide et le signe reste a l'ecran comme une poussiere
+    const m = runs.filter((r) => !r.vide).map((r) => sonde.boite({
+      x0: Math.max(0, r.x - r.h * 0.05),
+      x1: Math.min(1, r.x + Math.max(r.w || 0, r.h * 0.28) + r.h * 0.05),
+    }, r.y, r.h));
+    const t = { o: 'txt', k: ligneAu(i, l.y), s: '', c: runs[0].c || '#1b1f26',
+      f: 'Texte', h: l.h, x: runs[0].x, y: l.y, yOrig: l.y, r: runs, m, p: [] };
+    majTexte(t);
     t.p = pointsBase(t, W, H);
     p.traits.push(t);
+    leve++;
   }
+  if (!leve) { dis('cette zone ne peut pas etre reecrite a l identique — elle reste telle quelle'); return false; }
+  pousseUndo(i);
   dessine(i);
   sauveSoon(i);
+  if (laisse) dis(leve + ' ligne(s) ouvertes, ' + laisse + ' laissee(s) intactes');
   return true;
+}
+
+/**
+ * La couleur de l'encre, LUE sur la page rendue : le plus sombre des pixels sous le mot.
+ * `getTextContent` ne dit rien des couleurs, et redessiner un titre bleu en noir suffit
+ * a faire dire « ce n'est plus le meme document ».
+ */
+function sondeFond(i) {
+  const p = PAGES[i];
+  let d = null;
+  try {
+    if (p.fond && p.fond.width) {
+      d = p.fond.getContext('2d').getImageData(0, 0, p.fond.width, p.fond.height);
+    }
+  } catch {}
+  const lum = (k) => 0.299 * d.data[k] + 0.587 * d.data[k + 1] + 0.114 * d.data[k + 2];
+  return {
+    /** La couleur de l'encre : le plus sombre des pixels sous le mot. */
+    teinte(m) {
+      if (!d) return '#1b1f26';
+      const x0 = Math.max(0, Math.floor(m.x * d.width));
+      const x1 = Math.min(d.width - 1, Math.ceil((m.x + m.w) * d.width));
+      const y0 = Math.max(0, Math.floor((m.y - m.h * 0.75) * d.height));
+      const y1 = Math.min(d.height - 1, Math.ceil((m.y + m.h * 0.1) * d.height));
+      let br = 255, cr = 27, cg = 31, cb = 38;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const k = (y * d.width + x) * 4;
+          const v = lum(k);
+          if (v < br) { br = v; cr = d.data[k]; cg = d.data[k + 1]; cb = d.data[k + 2]; }
+        }
+      }
+      const hex = (v) => v.toString(16).padStart(2, '0');
+      return br > 220 ? '#1b1f26' : '#' + hex(cr) + hex(cg) + hex(cb);
+    },
+    /**
+     * La boite EXACTE de l'encre d'un morceau, lue sur la page rendue.
+     *
+     * Une boite calculee a partir des mesures de la fonte laisse toujours quelque chose
+     * dehors — un accent, un jambage, le debordement d'une italique — et ce quelque
+     * chose reste a l'ecran sous le texte refait : c'est le fantome qu'on voyait. On
+     * regarde donc les pixels : on part de la boite annoncee, on l'etend tant qu'on
+     * trouve de l'encre, et on s'arrete au blanc — donc jamais sur la ligne d'a cote.
+     */
+    boite(b, y, h) {
+      if (!d) return b;
+      const px = (fx) => Math.max(0, Math.min(d.width - 1, Math.round(fx * d.width)));
+      const py = (fy) => Math.max(0, Math.min(d.height - 1, Math.round(fy * d.height)));
+      const sombre = (x, z) => lum((z * d.width + x) * 4) < 205;
+      const rangee = (z, a, w) => { for (let x = a; x <= w; x++) if (sombre(x, z)) return true; return false; };
+      const colonne = (x, a, w) => { for (let z = a; z <= w; z++) if (sombre(x, z)) return true; return false; };
+      // On part d'une bande SUREMENT dans l'encre du mot — entre le milieu des minuscules
+      // et juste au-dessus de la ligne de base — puis on s'etend tant qu'on trouve de
+      // l'encre et on s'arrete au premier blanc. Partir de la boite theorique de la
+      // fonte ne marche pas : elle mord deja sur la ligne d'a cote, et la recherche
+      // s'accrochait alors a ses jambages. Borner par les lignes voisines ne marche pas
+      // non plus : un indice ou un exposant est une « ligne voisine » a un cheveu de la
+      // sienne, et le cache se reduisait a un trait.
+      let x0 = px(b.x0), x1 = px(b.x1);
+      let y0 = py(y - h * 0.45), y1 = py(y - h * 0.06);
+      if (y1 <= y0) { y0 = py(y - h * 0.3); y1 = Math.min(d.height - 1, y0 + 1); }
+      const hp = Math.max(2, h * d.height);
+      let n = 0;
+      while (y0 > 0 && n++ < hp * 1.25 && rangee(y0 - 1, x0, x1)) y0--;
+      n = 0;
+      while (y1 < d.height - 1 && n++ < hp * 0.55 && rangee(y1 + 1, x0, x1)) y1++;
+      n = 0;
+      while (x0 > 0 && n++ < hp * 0.4 && colonne(x0 - 1, y0, y1)) x0--;
+      n = 0;
+      while (x1 < d.width - 1 && n++ < hp * 0.4 && colonne(x1 + 1, y0, y1)) x1++;
+      return { x0: (x0 - 1) / d.width, y0: (y0 - 1) / d.height,
+        x1: (x1 + 2) / d.width, y1: (y1 + 2) / d.height };
+    },
+  };
 }
 
 /* ---------- les touches ---------- */
@@ -2379,19 +2631,62 @@ function toucheClavier(e) {
     e.preventDefault();
     supprimeSel();
     // ce qui suit le curseur descend d'une ligne, et tout ce qui etait dessous avec
-    const reste = CLAVIER.t ? CLAVIER.t.s.slice(CLAVIER.c) : '';
     const source = CLAVIER.t;
-    if (source) source.s = source.s.slice(0, CLAVIER.c);
-    for (const z of lignesDe(i)) {
-      if (z !== source && z.y > CLAVIER.y + 1e-6) { z.y += pas; z.k = ligneAu(i, z.y); }
+    const p = PAGES[i];
+    const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+    // Sur une page de PDF, RIEN d'autre ne bouge : le document est une image, une ligne
+    // qu'on n'a pas su lever ne descendra jamais, et faire glisser la page d'un cran y
+    // ferait tomber notre texte sur le sien. La coupure n'est donc possible que si la
+    // ligne d'en dessous est LIBRE — sinon on refuse et on le dit, plutot que de rendre
+    // la page illisible.
+    const surPdf = !!(CARNET.pdf && fondDe(i) > 0);
+    if (surPdf && source && source.r
+      && placePrise(i, CLAVIER.y + pas * 0.45, CLAVIER.y + pas * 1.45)) {
+      dis('pas de place pour une ligne ici — le document ne peut pas se decaler');
+      return true;
+    }
+    // ce qui suit le curseur part a la ligne — morceaux compris, chacun gardant sa
+    // fonte et sa taille : couper une phrase de polycopie en deux ne doit pas la
+    // retomber en Times
+    let queue = null;
+    const reste = source ? source.s.slice(CLAVIER.c) : '';
+    if (source && source.r) {
+      const a = runA(source, CLAVIER.c);
+      queue = [];
+      const r0 = source.r[a.z];
+      const bout = r0.s.slice(a.off);
+      r0.s = r0.s.slice(0, a.off); r0.w = null;
+      if (bout) queue.push(Object.assign({}, r0, { s: bout, w: null, g: 0 }));
+      for (let z = a.z + 1; z < source.r.length; z++) queue.push(Object.assign({}, source.r[z], { w: null }));
+      source.r.length = a.z + 1;
+      source.mod = true;
+      majTexte(source);
+      if (queue.length) { queue[0].g = 0; }
+    } else if (source) {
+      source.s = source.s.slice(0, CLAVIER.c);
+    }
+    // sur du papier, la suite descend d'un cran ; sur un PDF, rien ne bouge (voir plus haut)
+    if (!surPdf) {
+      for (const z of lignesDe(i)) {
+        if (z !== source && z.y > CLAVIER.y + 1e-6) { z.y += pas; z.k = ligneAu(i, z.y); }
+      }
     }
     CLAVIER.y += pas;
     CLAVIER.t = null;
     CLAVIER.c = 0;
-    if (reste) {
+    if (queue && queue.length) {
+      const n = { o: 'txt', k: ligneAu(i, CLAVIER.y), s: '', c: source.c, f: source.f,
+        h: source.h, x: CLAVIER.x0, y: CLAVIER.y, r: queue, mod: true, p: [] };
+      for (const r of n.r) r.y = CLAVIER.y;
+      n.r[0].x = CLAVIER.x0;
+      recaleRuns(n, 0, W, H);
+      majTexte(n);
+      p.traits.push(n);
+      CLAVIER.t = n;
+    } else if (reste && !source.r) {
       const n = creeLigne(i, CLAVIER.y, CLAVIER.x0);
       n.s = reste;
-      if (source) { n.f = source.f; n.h = source.h; n.c = source.c; }
+      n.f = source.f; n.h = source.h; n.c = source.c;
       CLAVIER.t = n;
     }
     majLigne();
@@ -2402,7 +2697,8 @@ function toucheClavier(e) {
     e.preventDefault();
     if (supprimeSel()) { majLigne(); return true; }
     if (t && CLAVIER.c > 0) {
-      t.s = t.s.slice(0, CLAVIER.c - 1) + t.s.slice(CLAVIER.c);
+      const p2 = PAGES[i];
+      remplace(t, CLAVIER.c - 1, CLAVIER.c, '', p2.el.clientWidth || 1, p2.el.clientHeight || 1);
       CLAVIER.c--;
       majLigne();
       return true;
@@ -2421,7 +2717,11 @@ function toucheClavier(e) {
   if (e.key === 'Delete') {
     e.preventDefault();
     if (supprimeSel()) { majLigne(); return true; }
-    if (t && CLAVIER.c < t.s.length) { t.s = t.s.slice(0, CLAVIER.c) + t.s.slice(CLAVIER.c + 1); majLigne(); }
+    if (t && CLAVIER.c < t.s.length) {
+      const p2 = PAGES[i];
+      remplace(t, CLAVIER.c, CLAVIER.c + 1, '', p2.el.clientWidth || 1, p2.el.clientHeight || 1);
+      majLigne();
+    }
     return true;
   }
 
@@ -2470,11 +2770,12 @@ function toucheClavier(e) {
   // on suit la couleur et la fonte du moment — et la taille qui va avec cette fonte.
   // Une ligne LEVEE d'un PDF garde les siennes : elle doit rester a sa place et a sa
   // taille, sinon corriger un mot deforme le paragraphe.
-  if (!cible.m) {
+  if (!cible.r) {
     cible.c = COULEUR;
     if (cible.f !== FONTE) { cible.f = FONTE; cible.h = tailleFonte(i, FONTE); }
   }
-  cible.s = cible.s.slice(0, CLAVIER.c) + e.key + cible.s.slice(CLAVIER.c);
+  const p3 = PAGES[i];
+  remplace(cible, CLAVIER.c, CLAVIER.c, e.key, p3.el.clientWidth || 1, p3.el.clientHeight || 1);
   CLAVIER.c++;
   majLigne();
   return true;

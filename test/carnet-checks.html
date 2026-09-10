@@ -858,6 +858,76 @@ setTimeout(async()=>{
       && !document.querySelector('#barre').classList.contains('clavier'),
       CLAVIER ? 'toujours en mode texte' : 'barre complete');
 
+    // LA PREUVE : lever le texte d'une page dense (prose, maths, notes de bas de page)
+    // ne doit RIEN changer a l'image. On photographie la page, on la leve, on la
+    // rephotographie, et on compte les pixels qui ont bouge.
+    {
+      const k = 14;
+      vaPage(k); montrePage(k);
+      let att = 0;
+      while (att++ < 60 && !(PAGES[k].fond && PAGES[k].fond.width)) await dors(200);
+      await dors(1200);
+      const photo = () => {
+        const p2 = PAGES[k];
+        const cv = document.createElement('canvas');
+        cv.width = p2.fond.width; cv.height = p2.fond.height;
+        const x2 = cv.getContext('2d');
+        x2.fillStyle = '#fff'; x2.fillRect(0, 0, cv.width, cv.height);
+        x2.drawImage(p2.fond, 0, 0);
+        x2.drawImage(p2.cv, 0, 0, cv.width, cv.height);
+        return x2.getImageData(0, 0, cv.width, cv.height).data;
+      };
+      const avant = photo();
+      const leve = await leverPdf(k);
+      await dors(900);
+      const larg = PAGES[k].fond.width;
+      const ecart = (a, b) => {
+        const lig = new Set();
+        let n = 0;
+        for (let z = 0; z < a.length; z += 4) {
+          if (Math.abs(a[z] - b[z]) > 40 || Math.abs(a[z + 1] - b[z + 1]) > 40
+            || Math.abs(a[z + 2] - b[z + 2]) > 40) { n++; lig.add(Math.floor((z / 4) / larg)); }
+        }
+        return { n, lig };
+      };
+      const e1 = ecart(avant, photo());
+      dit('lever le texte d une page ne change RIEN a l image', leve && e1.n === 0,
+        e1.n + ' pixel(s) different(s) sur ' + lignesDe(k).filter((t) => t.r).length
+          + ' ligne(s) levees');
+      // ... et retoucher UNE ligne ne touche qu'elle
+      const cible2 = lignesDe(k).filter((t) => t.r && t.s.length > 20)[12];
+      await ouvreClavier(k, cible2.y, cible2.x, cible2, 4);
+      const W2 = PAGES[k].el.clientWidth, H2 = PAGES[k].el.clientHeight;
+      remplace(cible2, 4, 4, 'ZZZ', W2, H2);
+      dessine(k);
+      await dors(500);
+      const e2 = ecart(avant, photo());
+      const bande = [...e2.lig];
+      const haut = Math.min(...bande) / PAGES[k].fond.height;
+      const bas = Math.max(...bande) / PAGES[k].fond.height;
+      // sa bande a elle, et rien de plus : un cache qui deborde efface la moitie de la
+      // ligne d'en dessous, a laquelle on n'a pas touche
+      dit('retoucher une ligne ne touche QU ELLE, pas ses voisines',
+        e2.n > 0 && haut > cible2.y - cible2.h * 1.25 && bas < cible2.y + cible2.h * 0.6,
+        'pixels modifies entre y=' + haut.toFixed(4) + ' et ' + bas.toFixed(4)
+          + ' ; la ligne est a ' + cible2.y.toFixed(4) + ' (corps ' + cible2.h.toFixed(4) + ')');
+      // ... et une coupure n'est possible que si la ligne d'en dessous est LIBRE : le
+      // document est une image, il ne peut pas se decaler. On refuse plutot que de
+      // faire tomber notre texte sur le sien.
+      const posAvant = lignesDe(k).map((t) => t.y.toFixed(5)).join(',');
+      const nAvant = lignesDe(k).length;
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Enter', bubbles: true, cancelable: true }));
+      await dors(300);
+      dit('une coupure sans place est refusee, pas bricolee',
+        lignesDe(k).length === nAvant
+          && lignesDe(k).map((t) => t.y.toFixed(5)).join(',') === posAvant,
+        'rien n a bouge sur la page');
+      fermeClavier();
+      PAGES[k].traits = []; dessine(k); await sauve(k);
+      vaPage(0); montrePage(0); await dors(600);
+    }
+
     // ECRIRE DANS LE PDF : cliquer une ligne du document LEVE tout le texte de la page.
     tape('a'); await dors(200);
     const mots = await motsDePage(0);
@@ -870,18 +940,31 @@ setTimeout(async()=>{
     dit('et le curseur est DANS la ligne qu on a visee',
       !!CLAVIER.t && CLAVIER.t.s.includes(gros.s.trim().split(/\s+/)[0]),
       CLAVIER.t ? '« ' + CLAVIER.t.s.slice(0, 34) + ' »' : 'aucune ligne');
-    dit('chaque ligne levee couvre ce qu elle remplace',
-      lignesDe(0).filter((t) => t.m).every((t) => t.m.x1 > t.m.x0 && t.m.y1 > t.m.y0),
-      'caches poses sur le texte imprime');
-    // ... et couper une ligne en deux fait descendre tout ce qui suit
+    // un cache par MORCEAU, aux mesures de sa fonte : c'est ce qui empeche un indice ou
+    // un accent de depasser du blanc et de laisser trainer l'ancien texte
+    const caches = lignesDe(0).filter((t) => t.m).flatMap((t) => t.m);
+    dit('chaque morceau couvre ce qu il remplace',
+      caches.length >= lignesDe(0).filter((t) => t.m).length
+        && caches.every((b) => b.x1 > b.x0 && b.y1 > b.y0),
+      caches.length + ' cache(s) pour ' + lignesDe(0).filter((t) => t.m).length + ' ligne(s)');
+    // ... et chaque morceau garde la fonte du DOCUMENT : c'est la seule facon de
+    // reecrire une ligne sans la deformer
+    const runs = lignesDe(0).filter((t) => t.r).flatMap((t) => t.r);
+    dit('chaque morceau garde la fonte du document',
+      runs.length > 0 && runs.every((r) => /^g_d\d+_f\d+$/.test(r.f)),
+      runs.length + ' morceau(x), fontes ' + [...new Set(runs.map((r) => r.f))].join(' '));
+    // ... et couper une ligne en deux, quand la place existe sous elle
+    const pas2 = pasDe(0);
     const sous = lignesDe(0).filter((t) => t.y > CLAVIER.y + 1e-6);
     const avantY = sous.map((t) => t.y);
-    const pas2 = pasDe(0);
+    const nAv = lignesDe(0).length;
     CLAVIER.c = 3;
     tape('Enter'); await dors(300);
-    dit('mettre a la ligne fait descendre la suite du PDF',
-      sous.every((t, z) => Math.abs(t.y - avantY[z] - pas2) < 1e-6),
-      sous.length + ' ligne(s) descendues de ' + pas2.toFixed(4));
+    const coupee = lignesDe(0).length > nAv;
+    dit('couper une ligne du PDF ne deplace rien d autre',
+      sous.every((t, z) => Math.abs(t.y - avantY[z]) < 1e-9),
+      coupee ? 'coupure faite, ' + sous.length + ' ligne(s) intactes'
+        : 'coupure refusee (pas de place), page intacte');
     dit('et le pas suit le PDF, pas la reglure du papier',
       Math.abs(pas2 - interligne(0)) > 1e-4,
       'pas du document ' + pas2.toFixed(4) + ' vs papier ' + interligne(0).toFixed(4));
