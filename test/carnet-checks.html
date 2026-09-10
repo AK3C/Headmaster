@@ -463,6 +463,18 @@ setTimeout(async()=>{
   eF('pointerup', rF.left + zone[0][0] * rF.width, rF.top + zone[0][1] * rF.height);
   await dors(300);
   dit('on entoure un bout du PDF', !!SEL, SEL ? 'zone posee' : 'rien');
+  // Le CADRE doit couvrir ce qu'on a entoure : il etait tronque a 440 px de large par
+  // la classe `.vide` des ecrans vides de l'app, alors que la zone donnee au tuteur,
+  // elle, etait la bonne — d'ou un cadre qui « ne prend pas tout ».
+  {
+    const sc = document.querySelector('#selcadre');
+    const rc = sc.getBoundingClientRect(), rp = PAGES[0].el.getBoundingClientRect();
+    const g = (rc.left - rp.left) / rp.width, d = (rc.right - rp.left) / rp.width;
+    dit('le cadre couvre vraiment la zone entouree',
+      Math.abs(g - SEL.boite.x0) < 0.01 && Math.abs(d - SEL.boite.x1) < 0.01,
+      'cadre ' + g.toFixed(3) + '→' + d.toFixed(3)
+        + ', entoure ' + SEL.boite.x0.toFixed(3) + '→' + SEL.boite.x1.toFixed(3));
+  }
   const pagesAv = CARNET.pages.length;
   const idCourante = PAGES[0].id;
   const suivanteAv = CARNET.pages[1];
@@ -540,7 +552,9 @@ setTimeout(async()=>{
 
   // LES LIENS DU PDF : la table des matieres se clique. Le sommaire du polycopie est en
   // page 3 du document — pas forcement la 3e feuille du carnet, deux ont ete inserees.
-  OUTIL = 'main'; majDessine();
+  // ... et avec le STYLO en main, l'outil par defaut : c'est dans cet etat-la que les
+  // titres n'etaient cliquables nulle part, la couche des liens etant masquee.
+  OUTIL = 'stylo'; majDessine();
   const kSomm = CARNET.fonds.indexOf(3);
   vaPage(kSomm);
   montrePage(kSomm);
@@ -572,10 +586,21 @@ setTimeout(async()=>{
     && Math.abs(parseFloat(a.style.left) - (gx / v3.width) * 100) < 0.6
     && Math.abs(parseFloat(a.style.top) - (gy / v3.height) * 100) < 0.6);
   dit('le lien du titre vise est bien pose', !!cible3, cible3 ? 'trouve' : 'introuvable');
-  (cible3 || [...liens].find((a) => !a.target)).click();
-  await dors(600);
-  dit('et cliquer dessus y emmene', Math.abs(pageVue() - viseeK) <= 1,
+  // on TAPE le titre au stylet, comme sur la tablette — pas de `click()` de complaisance
+  const rS = PAGES[kSomm].el.getBoundingClientRect();
+  const fx3 = (parseFloat(cible3.style.left) + parseFloat(cible3.style.width) / 2) / 100;
+  const fy3 = (parseFloat(cible3.style.top) + parseFloat(cible3.style.height) / 2) / 100;
+  const traitsAv = PAGES[kSomm].traits.length;
+  const eS = (t) => PAGES[kSomm].cv.dispatchEvent(new PointerEvent(t, {
+    clientX: rS.left + fx3 * rS.width, clientY: rS.top + fy3 * rS.height,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 47,
+    width: 2, height: 2 }));
+  eS('pointerdown'); eS('pointerup');
+  await dors(700);
+  dit('taper un titre au stylet y emmene', Math.abs(pageVue() - viseeK) <= 1,
     'page vue ' + (pageVue() + 1) + ', visee ' + (viseeK + 1));
+  dit('et ne laisse pas un point sur le sommaire',
+    PAGES[kSomm].traits.length === traitsAv, PAGES[kSomm].traits.length + ' trait(s)');
 
   // LA CROIX : retirer la feuille qu'on regarde, sans passer par le sommaire.
   const avantSup = CARNET.pages.length;
@@ -681,7 +706,7 @@ setTimeout(async()=>{
   dit('le cadre est celui qu on a trace', !!SEL && Math.abs(SEL.boite.x0 - bz.x0) < 0.03,
     SEL ? 'x0=' + SEL.boite.x0.toFixed(3) + ' trace=' + bz.x0.toFixed(3) : '—');
   dit('et la croix disparait : il n y a rien a effacer',
-    document.querySelector('#selcadre').classList.contains('vide'), 'cadre « vide »');
+    document.querySelector('#selcadre').classList.contains('sansencre'), 'cadre « vide »');
   // ce qui part au tuteur : l'image ET le texte du PDF qui est dedans
   let envoi = null;
   const vraiParent2 = window.parent;

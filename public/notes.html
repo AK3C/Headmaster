@@ -211,7 +211,11 @@
   #selcadre{position:absolute;border:1.5px dashed #4f8be3;border-radius:3px;z-index:5;
     background:rgba(79,139,227,.07);pointer-events:none}
   #selcadre .ia,#selcadre .sup,#selcadre .neuve{pointer-events:auto}
-  #selcadre.vide .sup{display:none}
+  /* `sansencre` et pas `vide` : `.vide` est la classe des ecrans vides de l'app, et elle
+     porte un `max-width:440px`. Pose sur le cadre, elle le tronquait a 440 px de large —
+     on entourait un passage sur toute la largeur d'un A4, et le cadre s'arretait aux
+     deux tiers, alors que la zone donnee au tuteur, elle, etait la bonne. */
+  #selcadre.sansencre .sup{display:none}
   #selcadre .neuve{position:absolute;right:-12px;top:20px;width:26px;height:26px;
     border-radius:50%;background:#12261a;border:1px solid #1d3d28;color:#91cd6b;
     display:grid;place-items:center;font:700 12px/1 var(--mono);cursor:pointer;
@@ -762,6 +766,42 @@ async function rendLiens(i, page, doc) {
   }
 }
 
+/** Suivre le lien pose sous ce point, s'il y en a un. */
+function suisLien(i, q) {
+  const a = lienSous(i, q[0], q[1]);
+  if (!a) return;
+  if (a.target) window.open(a.href, '_blank', 'noopener');
+  else a.click();
+}
+
+/**
+ * Le lien du PDF sous ce point, s'il y en a un.
+ *
+ * La couche des liens s'efface des qu'un outil est pris — sinon elle mangerait les
+ * traits —, et l'outil par defaut est le stylo : les titres du sommaire n'etaient donc
+ * cliquables dans aucun des cas ou l'on s'en sert. C'est ici qu'on la consulte a la
+ * main, au moment ou l'on sait que le geste etait un TAP et pas un trait.
+ */
+function lienSous(i, x, y) {
+  const p = PAGES[i];
+  if (!p || !p.liens) return null;
+  for (const a of p.liens.children) {
+    const l = parseFloat(a.style.left) / 100, t = parseFloat(a.style.top) / 100;
+    const w = parseFloat(a.style.width) / 100, h = parseFloat(a.style.height) / 100;
+    // une marge d'un demi-pour-cent : un lien de sommaire fait 2 mm de haut
+    if (x >= l - 0.004 && x <= l + w + 0.004 && y >= t - 0.004 && y <= t + h + 0.004) return a;
+  }
+  return null;
+}
+
+/** Le geste n'a pas bouge : c'est un tap, pas un trait. */
+function estTap(pts) {
+  if (!pts || pts.length < 1) return false;
+  const a = pts[0], b = pts[pts.length - 1];
+  for (const q of pts) if (Math.hypot(q[0] - a[0], q[1] - a[1]) > 0.008) return false;
+  return Math.hypot(b[0] - a[0], b[1] - a[1]) <= 0.008;
+}
+
 /** La feuille du carnet visee par une destination de PDF, `-1` si on ne sait pas. */
 async function feuillePourDest(doc, dest) {
   try {
@@ -1165,10 +1205,24 @@ function bindInk(i) {
   });
   const fin = () => {
     if (GLISSE) { GLISSE = null; sauveSoon(i); majSel(); return; }
-    if (LASSO) { const l = LASSO; LASSO = null; return poseSel(l); }
+    if (LASSO) {
+      const l = LASSO; LASSO = null;
+      // un tap avec le lasso : personne n'entoure un point, c'est un lien qu'on vise
+      if (estTap(l.pts)) { dessine(l.i); return suisLien(l.i, l.pts[0]); }
+      return poseSel(l);
+    }
     if (!TRACE) return;
     const t = TRACE;
     TRACE = null;
+    // Poser la mine sur un titre du sommaire, c'est vouloir y aller — pas laisser un
+    // point. On rend l'annulation qu'on avait empilee et on suit le renvoi.
+    if (estTap(t.p) && lienSous(t.i, t.p[0][0], t.p[0][1])) {
+      const p2 = PAGES[t.i];
+      p2.traits = p2.traits.filter((x) => x !== t);
+      if (p2.undo.length) p2.undo.pop();
+      dessine(t.i);
+      return suisLien(t.i, t.p[0]);
+    }
     // sur un PDF, un surlignage se recale sur les lignes de texte qu'il a traversees
     if (t.o === 'surl' && CARNET && CARNET.pdf) alignSurl(t.i, t);
     else sauveSoon(t.i);
@@ -1480,7 +1534,7 @@ function majSel() {
     el.querySelector('.sup').onclick = (ev) => { ev.stopPropagation(); effaceSel(); };
   }
   // rien d'ecrit dedans : rien a effacer ni a deplacer, la croix n'aurait aucun sens
-  el.classList.toggle('vide', !SEL.traits.length);
+  el.classList.toggle('sansencre', !SEL.traits.length);
   const b = SEL.boite;
   el.style.left = (b.x0 * 100) + '%';
   el.style.top = (b.y0 * 100) + '%';
