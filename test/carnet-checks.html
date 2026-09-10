@@ -494,6 +494,98 @@ setTimeout(async()=>{
   const bImg = pN.traits[0].b;
   dit('pose en haut, et sans etre ecrase', bImg.y0 < 0.1 && bImg.y1 > bImg.y0 + 0.02,
     'y ' + bImg.y0.toFixed(3) + ' → ' + bImg.y1.toFixed(3));
+  // ... et sa PROPORTION est celle du morceau decoupe : une zone longue tenait dans la
+  // feuille en s'ecrasant, ce qui rendait le texte illisible.
+  const imN = new Image(); imN.src = pN.traits[0].src;
+  await new Promise((ok) => { imN.onload = ok; imN.onerror = ok; });
+  const attendu = ((bImg.x1 - bImg.x0) * imN.naturalHeight) / (imN.naturalWidth * (297 / 210));
+  dit('a sa proportion, pas etiree', Math.abs((bImg.y1 - bImg.y0) - attendu) < 0.02,
+    'haut ' + (bImg.y1 - bImg.y0).toFixed(3) + ' attendu ' + attendu.toFixed(3));
+
+  // UNE ZONE LONGUE : elle ne tient pas sous la marge. Elle doit RETRECIR, pas s'ecraser.
+  vaPage(0); montrePage(0); await dors(400);
+  OUTIL = 'sel'; majDessine();
+  // le rouleau a defile depuis : on remesure la page, sinon le lasso tombe a cote
+  const rL = PAGES[0].el.getBoundingClientRect();
+  const eL = (t, x, y) => PAGES[0].cv.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 43, width: 2, height: 2 }));
+  // presque toute la page : le morceau est alors PLUS HAUT que la feuille neuve, donc
+  // il doit retrecir en largeur — c'est ce cas-la qui s'ecrasait
+  const zoneL = [[0.03, 0.03], [0.97, 0.03], [0.97, 0.97], [0.03, 0.97], [0.03, 0.03]];
+  eL('pointerdown', rL.left + zoneL[0][0] * rL.width, rL.top + zoneL[0][1] * rL.height);
+  for (const [fx, fy] of zoneL.slice(1)) {
+    for (let k = 1; k <= 6; k++) eL('pointermove', rL.left + fx * rL.width, rL.top + fy * rL.height);
+  }
+  eL('pointerup', rL.left + zoneL[0][0] * rL.width, rL.top + zoneL[0][1] * rL.height);
+  await dors(300);
+  dit('on entoure une zone longue', !!SEL && SEL.boite.y1 - SEL.boite.y0 > 0.7,
+    SEL ? 'haut ' + (SEL.boite.y1 - SEL.boite.y0).toFixed(3) : 'rien');
+  const SELLARGE = SEL ? SEL.boite.x1 - SEL.boite.x0 : 0;
+  document.querySelector('#selcadre .neuve').click();
+  await dors(2000);
+  const kL = CARNET.pages.indexOf(CARNET.neuve);
+  await chargePage(kL);
+  await dors(200);
+  const bL = (PAGES[kL].traits[0] || {}).b || { x0: 0, y0: 0, x1: 0, y1: 0 };
+  const imL = new Image(); imL.src = (PAGES[kL].traits[0] || {}).src || '';
+  await new Promise((ok) => { imL.onload = ok; imL.onerror = ok; });
+  const attL = ((bL.x1 - bL.x0) * imL.naturalHeight) / (imL.naturalWidth * (297 / 210));
+  dit('une zone longue tient dans la feuille', bL.y1 <= 0.971 && bL.y1 > bL.y0 + 0.5,
+    'y ' + bL.y0.toFixed(3) + ' → ' + bL.y1.toFixed(3));
+  const largeEntoure = SELLARGE;
+  dit('et elle a retreci sans s ecraser', Math.abs((bL.y1 - bL.y0) - attL) < 0.02
+    && (bL.x1 - bL.x0) < largeEntoure - 0.01,
+    'large ' + (bL.x1 - bL.x0).toFixed(3) + ' (entoure ' + largeEntoure.toFixed(3)
+      + '), haut ' + (bL.y1 - bL.y0).toFixed(3) + ' attendu ' + attL.toFixed(3));
+
+  // LES LIENS DU PDF : la table des matieres se clique. Le sommaire du polycopie est en
+  // page 3 du document — pas forcement la 3e feuille du carnet, deux ont ete inserees.
+  OUTIL = 'main'; majDessine();
+  const kSomm = CARNET.fonds.indexOf(3);
+  vaPage(kSomm);
+  montrePage(kSomm);
+  let essaisL = 0;
+  while (essaisL++ < 60 && !PAGES[kSomm].liens.children.length) await dors(150);
+  const liens = PAGES[kSomm].liens.querySelectorAll('a');
+  dit('les liens du PDF sont poses sur la page', liens.length > 5, liens.length + ' lien(s)');
+  const dedans = [...liens].every((a) => parseFloat(a.style.left) >= 0
+    && parseFloat(a.style.left) + parseFloat(a.style.width) <= 100.5);
+  dit('et ils sont dans la page', dedans, 'aucun lien hors cadre');
+  const doc3 = await DOCPDF;
+  const ann3 = (await (await doc3.getPage(3)).getAnnotations()).filter((a) => a.dest);
+  // on vise un titre qui mene AILLEURS : le tout premier de ce sommaire pointe sur la
+  // page du sommaire elle-meme, et on ne verrait rien bouger
+  let viseeK = -1, quel = 0;
+  for (let z = 0; z < ann3.length; z++) {
+    const k2 = await feuillePourDest(doc3, ann3[z].dest);
+    if (k2 > kSomm) { viseeK = k2; quel = z; break; }
+  }
+  const numVise = CARNET.fonds[viseeK];
+  dit('un titre mene a la page du PDF qu il annonce', numVise > 3,
+    'destination « ' + ann3[quel].dest + ' » → feuille ' + (viseeK + 1) + ', page PDF ' + numVise);
+  // le lien du sommaire pose au meme endroit que cette destination-la
+  const r3 = ann3[quel].rect;
+  const v3 = (await doc3.getPage(3)).getViewport({ scale: 1 });
+  const q3 = v3.convertToViewportRectangle(r3);
+  const gx = Math.min(q3[0], q3[2]), gy = Math.min(q3[1], q3[3]);
+  const cible3 = [...liens].find((a) => !a.target
+    && Math.abs(parseFloat(a.style.left) - (gx / v3.width) * 100) < 0.6
+    && Math.abs(parseFloat(a.style.top) - (gy / v3.height) * 100) < 0.6);
+  dit('le lien du titre vise est bien pose', !!cible3, cible3 ? 'trouve' : 'introuvable');
+  (cible3 || [...liens].find((a) => !a.target)).click();
+  await dors(600);
+  dit('et cliquer dessus y emmene', Math.abs(pageVue() - viseeK) <= 1,
+    'page vue ' + (pageVue() + 1) + ', visee ' + (viseeK + 1));
+
+  // LA CROIX : retirer la feuille qu'on regarde, sans passer par le sommaire.
+  const avantSup = CARNET.pages.length;
+  const vraiC = window.confirm; window.confirm = () => true;
+  PAGES[kL].el.querySelector('.sup').click();
+  await dors(900);
+  window.confirm = vraiC;
+  dit('la croix retire la feuille qu on regarde', CARNET.pages.length === avantSup - 1,
+    avantSup + ' → ' + CARNET.pages.length + ' feuilles');
+
   OUTIL = 'stylo'; majDessine();
   vaPage(0);
   await dors(200);

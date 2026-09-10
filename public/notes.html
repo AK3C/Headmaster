@@ -149,6 +149,24 @@
   .pg .txt ::selection{background:rgba(79,139,227,.35)}
   #carnet.dessine .pg .txt{pointer-events:none;user-select:none;-webkit-user-select:none}
   .pg .n{position:absolute;right:4px;bottom:-13px;font:600 8px var(--mono);color:#3d4a5c}
+  /* Retirer LA feuille qu'on regarde, sans passer par le sommaire. Discrete au repos —
+     une croix franche sur chaque page d'un polycopie serait une invitation permanente —
+     et franche des qu'on la vise. Elle demande confirmation, donc un trait de stylet
+     parti de ce coin-la ne detruit rien. */
+  .pg .sup{position:absolute;right:5px;top:5px;z-index:7;width:24px;height:24px;
+    border-radius:8px;display:grid;place-items:center;cursor:pointer;
+    background:#0d1522;color:#8b98a8;font:700 13px/1 var(--mono);opacity:.22;
+    border:1px solid #2a3a52;transition:opacity .12s,background .12s,color .12s}
+  .pg .sup:hover{opacity:1;background:var(--err,#c0433a);color:#fff;border-color:transparent}
+  /* Les liens du PDF — la table des matieres, les renvois de chapitre. pdf.js les donne
+     avec la page qu'ils visent : on pose un rectangle transparent dessus, et un clic y
+     va. Sans eux, un sommaire de 147 pages n'est qu'une image. */
+  .pg .liens{position:absolute;left:0;top:0;right:0;bottom:0;z-index:4;pointer-events:none}
+  .pg .liens a{position:absolute;display:block;pointer-events:auto;border-radius:2px;
+    background:transparent;transition:background .12s}
+  .pg .liens a:hover{background:rgba(79,139,227,.22);box-shadow:0 0 0 1px rgba(79,139,227,.5)}
+  /* un outil pris : le doigt dessine, les liens ne doivent pas manger le trait */
+  #carnet.dessine .pg .liens{display:none}
   /* Le papier est un fond CSS, en POURCENTAGE : il suit donc la largeur de la page,
      donc le zoom, sans qu'on ait a le redessiner. 5 mm sur 210 = 2.381 %. */
   .pg.quadrille5{background-image:
@@ -691,7 +709,69 @@ async function rendFond(i) {
     p.fond.width = Math.round(vp.width); p.fond.height = Math.round(vp.height);
     await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
     await rendTexte(i, page, lib);
+    await rendLiens(i, page, doc);
   } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
+}
+
+/**
+ * **La table des matieres se clique.**
+ *
+ * Un sommaire de polycopie n'est, dans un canvas, qu'une image de titres : on lisait
+ * « 2.4.3 Automates asynchrones … 41 », et il fallait aller chercher la page 41 a la
+ * main dans un rouleau de 147. Le PDF, lui, SAIT ou va chaque titre — LaTeX y met un
+ * lien par entree. `getAnnotations()` les rend avec leur rectangle et leur destination ;
+ * on pose un `<a>` transparent dessus, et un clic fait defiler jusqu'a la feuille.
+ *
+ * Deux traductions a faire, et aucune n'est evidente :
+ *  - la destination est le plus souvent un NOM (`subsection.2.4.3`), pas un numero :
+ *    `getDestination` le resout en reference d'objet, `getPageIndex` en rang ;
+ *  - le rang dans le PDF n'est pas le rang dans le carnet des qu'on a insere une
+ *    feuille : c'est `CARNET.fonds` qui fait le pont (voir `fondDe`).
+ */
+async function rendLiens(i, page, doc) {
+  const p = PAGES[i];
+  if (!p || !p.liens || !page.getAnnotations) return;
+  let ann = [];
+  try { ann = (await page.getAnnotations({ intent: 'display' })) || []; } catch { return; }
+  if (!PAGES[i] || PAGES[i] !== p) return;
+  p.liens.innerHTML = '';
+  const v1 = page.getViewport({ scale: 1 });
+  for (const a of ann) {
+    if (a.subtype !== 'Link' || !a.rect) continue;
+    if (!a.url && !a.dest) continue;
+    const [x0, y0, x1, y1] = v1.convertToViewportRectangle(a.rect);
+    const el = document.createElement('a');
+    el.style.left = (Math.min(x0, x1) / v1.width * 100) + '%';
+    el.style.top = (Math.min(y0, y1) / v1.height * 100) + '%';
+    el.style.width = (Math.abs(x1 - x0) / v1.width * 100) + '%';
+    el.style.height = (Math.abs(y1 - y0) / v1.height * 100) + '%';
+    if (a.url) {
+      el.href = a.url; el.target = '_blank'; el.rel = 'noopener';
+      el.title = a.url;
+    } else {
+      el.href = '#';
+      el.title = 'aller a la page visee';
+      el.onclick = async (ev) => {
+        ev.preventDefault();
+        const k = await feuillePourDest(doc, a.dest);
+        if (k >= 0) { vaPage(k); dis('feuille ' + (k + 1)); }
+        else dis('ce lien ne mene nulle part');
+      };
+    }
+    p.liens.appendChild(el);
+  }
+}
+
+/** La feuille du carnet visee par une destination de PDF, `-1` si on ne sait pas. */
+async function feuillePourDest(doc, dest) {
+  try {
+    const d = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+    if (!Array.isArray(d) || !d.length) return -1;
+    const num = (await doc.getPageIndex(d[0])) + 1;   // getPageIndex compte a partir de 0
+    if (!Array.isArray(CARNET.fonds)) return num - 1;
+    const k = CARNET.fonds.indexOf(num);
+    return k >= 0 ? k : -1;
+  } catch { return -1; }
 }
 
 /**
@@ -889,12 +969,28 @@ function rendPages() {
       txt.className = 'txt';
       el.appendChild(txt);
     }
+    if (CARNET.pdf) {
+      const li = document.createElement('div');
+      li.className = 'liens';
+      el.appendChild(li);
+    }
     const n = document.createElement('span');
     n.className = 'n'; n.textContent = String(i + 1);
     el.appendChild(n);
+    // la croix : on ne retire une feuille que s'il en reste une autre
+    if (CARNET.pages.length > 1) {
+      const sup = document.createElement('b');
+      sup.className = 'sup'; sup.title = 'retirer cette feuille';
+      sup.innerHTML = '&#215;';
+      sup.onclick = (ev) => {
+        ev.stopPropagation();
+        if (PAGES.length > 1 && confirm(`Retirer la feuille ${i + 1} ?`)) patch({ retire: id });
+      };
+      el.appendChild(sup);
+    }
     box.appendChild(el);
     const p = { id, el, cv, fond: el.querySelector('.fond'), txt: el.querySelector('.txt'),
-      traits: [], charge: false, undo: [], visible: false };
+      liens: el.querySelector('.liens'), traits: [], charge: false, undo: [], visible: false };
     PAGES.push(p);
     bindInk(i);
   });
@@ -957,6 +1053,7 @@ function liberePage(i) {
   p.cv.width = 0; p.cv.height = 0;
   if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
   if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
+  if (p.liens) p.liens.innerHTML = '';
 }
 
 async function chargePage(i) {
@@ -1313,13 +1410,19 @@ async function versFeuilleNeuve() {
     const im = new Image();
     im.src = image;
     await new Promise((ok) => { im.onload = ok; im.onerror = ok; });
-    const large = b.x1 - b.x0;
     const rNeuve = A4;
-    const haut = im.naturalWidth
+    let large = b.x1 - b.x0;
+    let haut = im.naturalWidth
       ? (large * im.naturalHeight) / (im.naturalWidth * rNeuve)
       : (b.y1 - b.y0);
+    // Un passage LONG (une demonstration, une page de definitions) ne tient pas sous la
+    // marge : on borne la hauteur, mais en reduisant la largeur d'autant. Rogner la
+    // seule hauteur — ce que faisait un `Math.min` pose la — ecrasait le morceau
+    // verticalement : le texte devenait illisible, et on croyait la selection fausse.
+    const dispo = 0.97 - marge;
+    if (haut > dispo && haut > 0) { large *= dispo / haut; haut = dispo; }
     contenu = [{ o: 'img', src: image,
-      b: { x0: b.x0, y0: marge, x1: b.x1, y1: Math.min(0.97, marge + haut) } }];
+      b: { x0: b.x0, y0: marge, x1: b.x0 + large, y1: marge + haut } }];
   }
   await api(`/api/notes/${CARNET.id}/p/${c.neuve}`, {
     method: 'PUT', headers: { 'content-type': 'application/json' },
