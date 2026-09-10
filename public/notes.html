@@ -57,6 +57,11 @@
   #top .id .q{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px}
   #top .id .q i{display:block;border-radius:.5px}
   #top h1{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
+  #cback{display:none;align-items:center;gap:4px;flex:0 0 auto;cursor:pointer;
+    font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim);
+    background:#0b1018;border:1px solid #1c2836;border-radius:10px;padding:8px 10px}
+  #cback:active{color:var(--txt);background:#0c131d}
+  body.encarnet #cback{display:flex}
   #top .grow{flex:1}
   @media (max-width:900px){
     #top .id{padding:11px 12px}
@@ -271,6 +276,9 @@
       CARNETS
     </div>
     <h1 id="titre">BIBLIOTHEQUE</h1>
+    <!-- Le retour a la bibliotheque, en toutes lettres. Il n'y avait plus que le « + »
+         des onglets, qui se lit « un de plus », pas « reviens ». -->
+    <b id="cback" title="la bibliotheque">&#8249; carnets</b>
     <!-- Les onglets vivent DANS la barre du haut : une rangee a eux coutait 30 px de
          hauteur en permanence, sur l'ecran ou la hauteur est justement ce qu'on veut
          donner au papier. -->
@@ -1937,6 +1945,7 @@ function vaPage(i) {
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
 
+$('#cback').onclick = () => ouvreBiblio();
 $('#tpoign').onclick = () => ouvreTuteur();
 
 $('#haut').onclick = () => {

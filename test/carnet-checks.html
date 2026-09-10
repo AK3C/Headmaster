@@ -375,13 +375,17 @@ setTimeout(async()=>{
   document.querySelector('.cv:not(.neuf)').click();
   await dors(600);
 
-  // le retour VISIBLE : une tablette n'a pas d'echap. C'est le « + » des onglets.
-  dit('le « + » des onglets mene a la bibliotheque', !!document.querySelector('#onglets .plus'),
-    document.querySelector('#onglets .plus') ? 'present' : 'ABSENT');
-  document.querySelector('#onglets .plus').click();
+  // le retour VISIBLE : une tablette n'a pas d'echap, et le « + » des onglets se lit
+  // « un de plus », pas « reviens »
+  const retour = document.querySelector('#cback');
+  dit('un bouton dit « carnets » dans la barre', !!retour && getComputedStyle(retour).display !== 'none',
+    retour ? '« ' + retour.textContent.trim() + ' »' : 'ABSENT');
+  retour.click();
   await dors(400);
-  dit('et il y mene vraiment', !CARNET && !document.querySelector('#carnet').classList.contains('on'),
+  dit('et il ramene a la bibliotheque', !CARNET && !document.querySelector('#carnet').classList.contains('on'),
     CARNET ? 'toujours dans le carnet' : 'bibliotheque');
+  dit('dans la bibliotheque, il s efface', getComputedStyle(retour).display === 'none',
+    getComputedStyle(retour).display);
   // les onglets vivent DANS la barre du haut : une rangee de plus coutait de la hauteur
   dit('les onglets sont dans la barre du haut',
     document.querySelector('#top').contains(document.querySelector('#onglets')),
