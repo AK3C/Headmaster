@@ -153,6 +153,40 @@
   #cbar .etat{font:600 9px/1 var(--mono);letter-spacing:.4px;color:#2f5d3f}
   #cbar .etat.wip{color:var(--busy)}
 
+  /* ---------- la selection ---------- */
+  #selcadre{position:absolute;border:1.5px dashed #4f8be3;border-radius:3px;z-index:5;
+    background:rgba(79,139,227,.07);cursor:move}
+  #selcadre .ia{position:absolute;right:-13px;top:-13px;width:28px;height:28px;
+    border-radius:50%;background:var(--accent);color:#08111c;display:grid;place-items:center;
+    font:700 9px/1 var(--mono);cursor:pointer;box-shadow:0 2px 8px #0008}
+  #selcadre .ia:active{transform:scale(.94)}
+
+  /* ---------- le tuteur ---------- */
+  /* Replie, il ne prend RIEN : une languette de 15 px collee au bord. Deplie, il se pose
+     PAR-DESSUS la page — deplacer les pages voudrait dire les redessiner toutes. */
+  #tuteur{position:absolute;right:0;top:0;bottom:0;width:min(340px,86vw);z-index:8;
+    transform:translateX(100%);transition:transform .18s cubic-bezier(.2,.7,.3,1)}
+  #tuteur.ouvert{transform:none}
+  #tuteur .poignee{position:absolute;left:-15px;top:50%;transform:translateY(-50%);
+    width:15px;height:54px;display:grid;place-items:center;cursor:pointer;
+    background:#0d1522;border:1px solid #223044;border-right:none;border-radius:8px 0 0 8px;
+    color:var(--dim);font:700 12px/1 var(--mono)}
+  #tuteur.ouvert .poignee{transform:translateY(-50%) rotate(180deg);border-radius:8px 0 0 8px}
+  #tuteur .dedans{height:100%;display:flex;flex-direction:column;background:#090d16;
+    border-left:1px solid #223044;box-shadow:-8px 0 24px #0007}
+  #tuteur .tete{flex:0 0 auto;padding:10px 12px;border-bottom:1px solid var(--line);
+    font:700 10px/1 var(--mono);letter-spacing:.8px;color:var(--accent)}
+  #tuteur .tete s{text-decoration:none;color:#3d4a5c;font-weight:600;margin-left:6px}
+  #tuteur .fil{flex:1;min-height:0;overflow:auto;padding:10px 12px;display:flex;
+    flex-direction:column;gap:9px}
+  #tuteur .m{border-radius:9px;padding:9px 10px;font-size:12px;line-height:1.5;
+    white-space:pre-wrap;word-break:break-word}
+  #tuteur .m.moi{background:#12101a;border:1px solid #3a2a52;color:#cbb8e8}
+  #tuteur .m.lui{background:#150e0e;border:1px solid #4a2020;color:#f0dcda}
+  #tuteur .m img{max-width:100%;border-radius:5px;margin-bottom:6px;display:block}
+  #tuteur input{flex:0 0 auto;margin:10px;background:var(--panel2);border:1px solid #22304a;
+    border-radius:11px;padding:11px 12px;color:var(--txt);font:12px/1 inherit;outline:none}
+
   /* ---------- le sommaire, plein ecran ---------- */
   #somm{position:absolute;inset:0;z-index:9;background:#05080df2;padding:16px;overflow:auto;
     display:none}
@@ -197,6 +231,15 @@
       <div id="pages"></div>
       <div id="barre"></div>
       <div id="somm"><div class="g" id="sommG"></div></div>
+      <!-- Le tuteur : replie, il ne coute qu'une languette de 15 px au bord droit. -->
+      <div id="tuteur">
+        <b class="poignee" id="tpoign">&#8249;</b>
+        <div class="dedans">
+          <div class="tete">CLAUDE <s id="tetat"></s></div>
+          <div class="fil" id="tfil"></div>
+          <input id="tq" placeholder="demande autre chose…" autocapitalize="sentences">
+        </div>
+      </div>
     </div>
   </div>
 <script>
@@ -324,6 +367,9 @@ let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
 let ONGLETS = [];                  // les carnets ouverts : { id, titre, tranche }
 try { ONGLETS = JSON.parse(localStorage.getItem('nt_onglets') || '[]') || []; } catch {}
 let PINCE = null;                  // le pincement en cours
+let LASSO = null;                  // le trace du lasso, pendant qu'on entoure
+let SEL = null;                    // la selection posee : { i, traits, boite }
+let GLISSE = null;                 // le deplacement en cours d'une selection
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
@@ -827,6 +873,14 @@ function bindInk(i) {
     ev.preventDefault();
     if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
     const pt = pos(ev, p);
+    // une selection posee : on la DEPLACE si l'on part de dedans, on la lache sinon
+    if (SEL && SEL.i === i && dansBoite(pt, SEL.boite)) {
+      GLISSE = { x: pt.x, y: pt.y };
+      pousseUndo(i);
+      return;
+    }
+    if (SEL) laisseSel();
+    if (o === 'sel') { LASSO = { i, pts: [[pt.x, pt.y]] }; return; }
     if (o === 'gomme') { pousseUndo(i); return efface(i, pt); }
     pousseUndo(i);
     TRACE = {
@@ -837,6 +891,20 @@ function bindInk(i) {
     p.traits.push(TRACE);
   });
   c.addEventListener('pointermove', (ev) => {
+    if (GLISSE && SEL && SEL.i === i) {
+      ev.preventDefault();
+      const pt = pos(ev, p);
+      bougeSel(pt.x - GLISSE.x, pt.y - GLISSE.y);
+      GLISSE = { x: pt.x, y: pt.y };
+      return;
+    }
+    if (LASSO && LASSO.i === i) {
+      ev.preventDefault();
+      const pt = pos(ev, p);
+      LASSO.pts.push([pt.x, pt.y]);
+      dessine(i);
+      return;
+    }
     if (TRACE && TRACE.i === i) {
       ev.preventDefault();
       // le stylet envoie plus de points que d'evenements : les prendre tous, c'est la
@@ -854,6 +922,8 @@ function bindInk(i) {
     if (OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
   });
   const fin = () => {
+    if (GLISSE) { GLISSE = null; sauveSoon(i); majSel(); return; }
+    if (LASSO) { const l = LASSO; LASSO = null; return poseSel(l); }
     if (!TRACE) return;
     const t = TRACE;
     TRACE = null;
@@ -915,6 +985,18 @@ function dessine(i) {
   const x = p.cv.getContext('2d');
   x.clearRect(0, 0, p.cv.width, p.cv.height);
   for (const t of p.traits) traceUn(x, t, p.cv.width, p.cv.height);
+  // le lasso se voit pendant qu'on le tire : un trait pointille, jamais enregistre
+  if (LASSO && LASSO.i === i && LASSO.pts.length > 1) {
+    x.save();
+    x.strokeStyle = '#4f8be3';
+    x.lineWidth = Math.max(1.5, p.cv.width * 0.0022);
+    x.setLineDash([p.cv.width * 0.012, p.cv.width * 0.008]);
+    x.beginPath();
+    LASSO.pts.forEach((q, k) => (k ? x.lineTo(q[0] * p.cv.width, q[1] * p.cv.height)
+      : x.moveTo(q[0] * p.cv.width, q[1] * p.cv.height)));
+    x.stroke();
+    x.restore();
+  }
 }
 
 function traceUn(x, t, W, H) {
@@ -939,6 +1021,185 @@ function traceUn(x, t, W, H) {
     x.beginPath(); x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H); x.stroke();
   }
   x.restore();
+}
+
+/* ---------- la selection ---------- */
+
+/** Un point est-il dans le trace ferme ? (lancer de rayon, la methode la plus courte) */
+function dansPoly(x, y, poly) {
+  let dedans = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-9) + xi) dedans = !dedans;
+  }
+  return dedans;
+}
+
+/** Deux segments se croisent-ils ? Sert au trait qui TRAVERSE la boucle sans y finir. */
+function croisent(a, b, c, d) {
+  const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return s(a, b, c) !== s(a, b, d) && s(c, d, a) !== s(c, d, b);
+}
+
+/**
+ * Un trait est-il pris par la boucle ?
+ *
+ * **Des qu'on est passe dessus**, il compte en entier : un point dedans suffit, et un
+ * trait qui traverse la boucle de part en part sans qu'aucun de ses points ne tombe a
+ * l'interieur compte aussi. Demander qu'un trait soit ENTIEREMENT dans le lasso serait
+ * inutilisable — on entoure a la va-vite, et une queue de lettre qui depasse ne doit pas
+ * faire perdre le mot.
+ */
+function traceTouche(trace, poly) {
+  const pts = trace.p || [];
+  for (const q of pts) if (dansPoly(q[0], q[1], poly)) return true;
+  for (let k = 1; k < pts.length; k++) {
+    for (let j = 0, i = poly.length - 1; j < poly.length; i = j++) {
+      if (croisent(pts[k - 1], pts[k], poly[i], poly[j])) return true;
+    }
+  }
+  return false;
+}
+
+/** Le rectangle qui contient des traits, avec une marge pour ne pas raser l'encre. */
+function boiteDe(traces, marge) {
+  const m = marge == null ? 0.012 : marge;
+  let x0 = 2, y0 = 2, x1 = -1, y1 = -1;
+  for (const t of traces) {
+    for (const q of (t.p || [])) {
+      if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0];
+      if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
+    }
+  }
+  if (x1 < x0) return null;
+  return { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m),
+    x1: Math.min(1, x1 + m), y1: Math.min(1, y1 + m) };
+}
+
+const dansBoite = (pt, b) => !!b && pt.x >= b.x0 && pt.x <= b.x1 && pt.y >= b.y0 && pt.y <= b.y1;
+
+/** Le lasso se referme : on garde les traits touches, et on montre le cadre. */
+function poseSel(l) {
+  const p = PAGES[l.i];
+  if (!p || l.pts.length < 4) { dessine(l.i); return; }
+  const pris = p.traits.filter((t) => traceTouche(t, l.pts));
+  dessine(l.i);
+  if (!pris.length) return;
+  SEL = { i: l.i, traits: pris, boite: boiteDe(pris) };
+  majSel();
+}
+
+/** Deplacer la selection : les traits suivent, et le cadre avec eux. */
+function bougeSel(dx, dy) {
+  if (!SEL) return;
+  for (const t of SEL.traits) {
+    for (const q of t.p) {
+      q[0] = Math.round((q[0] + dx) * 1000) / 1000;
+      q[1] = Math.round((q[1] + dy) * 1000) / 1000;
+    }
+  }
+  SEL.boite = boiteDe(SEL.traits);
+  dessine(SEL.i);
+  majSel();
+}
+
+function laisseSel() {
+  SEL = null;
+  const c = $('#selcadre');
+  if (c) c.remove();
+}
+
+/**
+ * Le cadre de la selection, et le bouton IA a son coin haut-droit. En DOM plutot qu'en
+ * canvas : un bouton se tape, et un bouton dessine ne se tape pas — il faudrait
+ * retrouver a la main quel pixel a ete touche.
+ */
+function majSel() {
+  const c = $('#selcadre');
+  if (!SEL || !SEL.boite) { if (c) c.remove(); return; }
+  const p = PAGES[SEL.i];
+  const el = c || document.createElement('div');
+  if (!c) {
+    el.id = 'selcadre';
+    el.innerHTML = '<b class="ia" title="donner a Claude">IA</b>';
+    el.querySelector('.ia').onclick = (ev) => { ev.stopPropagation(); donneAClaude(); };
+  }
+  const b = SEL.boite;
+  el.style.left = (b.x0 * 100) + '%';
+  el.style.top = (b.y0 * 100) + '%';
+  el.style.width = ((b.x1 - b.x0) * 100) + '%';
+  el.style.height = ((b.y1 - b.y0) * 100) + '%';
+  if (el.parentNode !== p.el) p.el.appendChild(el);
+}
+
+/* ---------- le tuteur ---------- */
+
+/** L'image de la selection : le fond ET l'encre, recadres, a deux fois la taille. */
+function recadre(i, b) {
+  const p = PAGES[i];
+  const W = p.el.clientWidth, H = p.el.clientHeight;
+  const c = document.createElement('canvas');
+  c.width = Math.max(16, Math.round((b.x1 - b.x0) * W * 2));
+  c.height = Math.max(16, Math.round((b.y1 - b.y0) * H * 2));
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, c.width, c.height);
+  // chaque canvas a SA taille de pixels : on recadre chacun dans la sienne
+  for (const src of [p.fond, p.cv]) {
+    if (!src || !src.width) continue;
+    x.drawImage(src, b.x0 * src.width, b.y0 * src.height,
+      (b.x1 - b.x0) * src.width, (b.y1 - b.y0) * src.height, 0, 0, c.width, c.height);
+  }
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
+/** Le texte du PDF sous la selection : c'est lui qui fait repondre juste. */
+async function texteSous(i, b) {
+  if (!CARNET || !CARNET.pdf) return '';
+  const mots = await motsDePage(i);
+  const pris = mots.filter((m) => {
+    const cx = m.x + m.w / 2, cy = m.y - m.h / 2;
+    return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1;
+  });
+  return pris.map((m) => m.s || '').join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function ouvreTuteur(on) {
+  const t = $('#tuteur');
+  if (!t) return;
+  t.classList.toggle('ouvert', on === undefined ? !t.classList.contains('ouvert') : !!on);
+}
+
+function ajouteMsg(qui, texte, image) {
+  const fil = $('#tfil');
+  if (!fil) return;
+  const el = document.createElement('div');
+  el.className = 'm ' + qui;
+  el.innerHTML = (image ? `<img src="${image}" alt="">` : '') + esc(texte);
+  fil.appendChild(el);
+  fil.scrollTop = fil.scrollHeight;
+}
+
+/**
+ * Donner la selection a Claude. Ce qui part : l'image recadree ET le texte du PDF qui
+ * se trouve dessous — l'image seule fait deviner les indices et les formules, le texte
+ * fait repondre juste.
+ */
+async function donneAClaude() {
+  if (!SEL) return;
+  const i = SEL.i, b = SEL.boite;
+  const image = recadre(i, b);
+  const texte = await texteSous(i, b);
+  ouvreTuteur(true);
+  ajouteMsg('moi', 'Explique-moi ce passage.', image);
+  etatTuteur('envoi…');
+  pont('demande', { image, texte, ref: `${CARNET.titre} · page ${i + 1}` });
+  laisseSel();
+}
+
+function etatTuteur(txt) {
+  const el = $('#tetat');
+  if (el) el.textContent = txt || '';
 }
 
 /* ---------- le surligneur s'aligne sur le texte ---------- */
@@ -969,6 +1230,7 @@ async function motsDePage(i) {
       const h = Math.hypot(tr[2], tr[3]) || 10;
       // en fraction de page : le zoom et la taille de l'ecran n'y changent rien
       p.mots.push({
+        s: it.str,
         x: tr[4] / vp.width, y: tr[5] / vp.height,
         w: (it.width || 0) / vp.width, h: h / vp.height,
       });
@@ -1184,7 +1446,8 @@ function rendBarre() {
   const b = $('#barre');
   b.className = '';
   const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}">${t}</b>`;
-  b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM') + o('main', 'MAIN')
+  b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM')
+    + o('sel', 'SEL') + o('main', 'MAIN')
     + '<div class="sep"></div>'
     + '<div class="co">' + COULEURS.map((c) =>
       `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
@@ -1258,6 +1521,24 @@ function vaPage(i) {
 /* ---------- entrees ---------- */
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
+
+$('#tpoign').onclick = () => ouvreTuteur();
+$('#tq').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  const q = e.target.value.trim();
+  e.target.value = '';
+  ajouteMsg('moi', q);
+  etatTuteur('envoi…');
+  pont('demande', { texte: '', question: q, ref: CARNET ? CARNET.titre : '' });
+});
+
+// ce que la page mere renvoie de l'agent : son etat, et ses reponses
+window.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.pd === 'reponse') { etatTuteur(''); ajouteMsg('lui', m.texte || ''); ouvreTuteur(true); }
+  if (m.pd === 'etat') etatTuteur(m.etat || '');
+  if (m.pd === 'erreur') { etatTuteur(''); ajouteMsg('lui', m.message || 'echec'); }
+});
 
 $('#pdf').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];

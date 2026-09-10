@@ -114,6 +114,74 @@ setTimeout(async()=>{
   applyZoom(1);
   await dors(120);
 
+  // LA SELECTION : entourer, deplacer, donner a Claude.
+  OUTIL = 'stylo'; majDessine();
+  const rs = PAGES[0].el.getBoundingClientRect();
+  const cvs2 = PAGES[0].cv;
+  const ep = (t, x, y, id) => cvs2.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: id || 11,
+    width: 2, height: 2 }));
+  // un trait bien a l'interieur, un autre qui DEPASSE largement de la boucle
+  ep('pointerdown', rs.left + 200, rs.top + 200); ep('pointermove', rs.left + 260, rs.top + 210);
+  ep('pointerup', rs.left + 260, rs.top + 210);
+  ep('pointerdown', rs.left + 120, rs.top + 240); ep('pointermove', rs.left + 600, rs.top + 240);
+  ep('pointerup', rs.left + 600, rs.top + 240);
+  await dors(1200);
+  const nAvant = PAGES[0].traits.length;
+  // on entoure une petite zone : le premier trait est dedans, le second ne fait que la traverser
+  OUTIL = 'sel'; majDessine();
+  const boucle = [[180, 180], [300, 180], [300, 260], [180, 260], [180, 180]];
+  ep('pointerdown', rs.left + boucle[0][0], rs.top + boucle[0][1], 12);
+  for (const [x, y] of boucle.slice(1)) {
+    for (let k = 1; k <= 6; k++) ep('pointermove', rs.left + x, rs.top + y, 12);
+  }
+  ep('pointerup', rs.left + 180, rs.top + 180, 12);
+  await dors(300);
+  dit('la selection prend les traits touches', !!SEL && SEL.traits.length === 2,
+    SEL ? SEL.traits.length + ' trait(s) pris' : 'aucune selection');
+  dit('un trait qui DEPASSE est pris en entier', !!SEL && SEL.traits.some((t) => t.p.length && t.p[t.p.length - 1][0] > 0.5),
+    SEL ? 'oui' : 'non');
+  dit('le cadre et son bouton IA sont poses', !!document.querySelector('#selcadre .ia'),
+    document.querySelector('#selcadre') ? 'cadre pose' : 'ABSENT');
+  // on la deplace : les traits suivent
+  const xAvant = SEL.traits[0].p[0][0];
+  ep('pointerdown', rs.left + 240, rs.top + 220, 13);
+  ep('pointermove', rs.left + 340, rs.top + 220, 13);
+  ep('pointerup', rs.left + 340, rs.top + 220, 13);
+  await dors(300);
+  dit('on deplace la selection', SEL && SEL.traits[0].p[0][0] > xAvant + 0.05,
+    'x ' + xAvant.toFixed(3) + ' → ' + SEL.traits[0].p[0][0].toFixed(3));
+  dit('rien ne s est perdu en chemin', PAGES[0].traits.length === nAvant,
+    PAGES[0].traits.length + ' traits');
+  // le bouton IA : il envoie et deplie le tuteur
+  let demande = null;
+  const vraiParent = window.parent;
+  Object.defineProperty(window, 'parent', { configurable: true,
+    value: { postMessage: (o) => { if (o && o.pd === 'demande') demande = o; } } });
+  document.querySelector('#selcadre .ia').click();
+  await dors(500);
+  dit('le bouton IA envoie l image de la selection', !!demande && /^data:image\/jpeg/.test(demande.image || ''),
+    demande ? Math.round((demande.image || '').length / 1024) + ' ko d image' : 'rien envoye');
+  dit('et le texte du PDF qui est dessous', !!demande && typeof demande.texte === 'string',
+    demande ? '« ' + String(demande.texte).slice(0, 40) + ' »' : '—');
+  dit('le tuteur se deplie tout seul', document.querySelector('#tuteur').classList.contains('ouvert'),
+    document.querySelector('#tuteur').className);
+  // une reponse arrive de la page mere
+  window.dispatchEvent(new MessageEvent('message', { data: { pd: 'reponse', texte: 'Parce que S = k ln W.' } }));
+  await dors(120);
+  dit('la reponse s affiche dans le tuteur', /k ln W/.test(document.querySelector('#tfil').textContent),
+    document.querySelector('#tfil').textContent.slice(-30));
+  // et la poignee replie sans rien deplacer
+  const largeurPageAvant = PAGES[0].el.clientWidth;
+  document.querySelector('#tpoign').click();
+  await dors(250);
+  dit('la poignee replie le tuteur', !document.querySelector('#tuteur').classList.contains('ouvert'),
+    document.querySelector('#tuteur').className || '(replie)');
+  dit('et la page n a pas bouge', PAGES[0].el.clientWidth === largeurPageAvant,
+    largeurPageAvant + 'px');
+  Object.defineProperty(window, 'parent', { configurable: true, value: vraiParent });
+  OUTIL = 'stylo'; majDessine();
+
   // HORS LIGNE : le reseau lache, on continue d'ecrire, et tout repart au retour.
   const vraiFetch0 = window.fetch;
   window.fetch = async (u, o) => ((o && o.method === 'PUT')

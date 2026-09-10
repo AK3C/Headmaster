@@ -6746,6 +6746,53 @@ function renderPenOpt() {
   }
 }
 
+/** Parler au carnet : il n'entend que ce qui vient de la page mere. */
+function versCarnet(o) {
+  const f = $('#notesFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(o, '*'); } catch {}
+}
+
+/**
+ * Le carnet demande quelque chose a Claude : une selection entouree au stylet, ou une
+ * question tapee dans le tuteur. On la donne a l'agent ACTIF — celui de l'autre univers,
+ * avec son projet, ses skills et son historique : le carnet n'a pas d'agent a lui, il
+ * emprunte celui qu'on pilote deja.
+ */
+async function demandeDuCarnet(m) {
+  if (!CURRENT) {
+    return versCarnet({ pd: 'erreur', message: 'choisis d\'abord un agent (touche n, puis une carte)' });
+  }
+  const ref = m.ref ? ` (${m.ref})` : '';
+  const corps = m.question ? String(m.question)
+    : `Explique-moi ce passage${ref}.\n\n`
+      + (m.texte ? `« ${m.texte} »\n\n`
+        : 'Le passage est manuscrit, ou sans texte selectionnable : lis l\'image jointe.\n\n')
+      + 'Reponds court, en francais.';
+  // le nom porte une EXTENSION : sans elle, l'agent qui ouvre la piece jointe recoit du
+  // JPEG en clair au lieu d'une image
+  const nom = String(m.ref || 'carnet').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 50) + '.jpg';
+  const images = m.image ? [{ name: nom, dataUrl: m.image }] : [];
+  const r = await post('/api/prompt', { text: corps, images, paths: [], targets: [CURRENT] })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return versCarnet({ pd: 'erreur', message: r.error });
+  pushHistory(corps);
+  const a = AGENTS.find((x) => x.id === CURRENT);
+  versCarnet({ pd: 'etat', etat: (a ? a.name : 'l agent') + ' reflechit…' });
+}
+
+/**
+ * Les reponses de l'agent affiche remontent au carnet. Seulement en DIRECT : rejouer
+ * l'historique au chargement collerait dans le tuteur des reponses d'avant-hier.
+ */
+const _addEventCarnet = addEvent;
+addEvent = function (ev) {
+  _addEventCarnet(ev);
+  if (!ev || !LIVE || !NOTES_CHARGE || ev.agent !== CURRENT) return;
+  if (ev.kind === 'text') versCarnet({ pd: 'reponse', texte: ev.text });
+  else if (ev.kind === 'error') versCarnet({ pd: 'erreur', message: ev.text || 'echec' });
+};
+
 /**
  * Le pont avec la page du carnet. On ne fait confiance qu'a ce qui vient de NOTRE
  * iframe — l'origine n'est pas verifiable ici (l'app se joint par trois adresses : le
@@ -6756,6 +6803,7 @@ window.addEventListener('message', (ev) => {
   if (!f || !ev.source || ev.source !== f.contentWindow) return;
   const m = ev.data || {};
   if (m.pd === 'back') return toggleNotes();
+  if (m.pd === 'demande') return demandeDuCarnet(m);
   // la pastille du carnet, ou un glissement depuis son bord haut : le bandeau des
   // espaces est le seul chemin qui marche au doigt, et il mene partout
   if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
