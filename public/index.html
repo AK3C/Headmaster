@@ -3046,6 +3046,8 @@ async function refreshAgents() {
     if (st.ollama && st.ollama.model) OLLAMA_MODEL = st.ollama.model;
     if (st.ollama && st.ollama.light) OLLAMA_LIGHT = st.ollama.light;
     if (st.ollama && st.ollama.think) OLLAMA_THINK = st.ollama.think;
+    // ou vivent les carnets : c'est le dossier du projet ou nait le tuteur
+    if (st.defaults && st.defaults.notes) NOTES_DIR = st.defaults.notes;
     // le serveur fait foi sur l'etat du push : la cloche le reflete
     if (st.ntfy && st.ntfy.enabled !== BELL) {
       BELL = st.ntfy.enabled;
@@ -3076,6 +3078,10 @@ function connect() {
   });
   es.addEventListener('event', (e) => addEvent(JSON.parse(e.data)));
   es.addEventListener('shell', (e) => termEvent(JSON.parse(e.data)));
+  // ce que le tuteur demande a la fiche ouverte : aller a une page, souligner un mot
+  es.addEventListener('carnet', (e) => {
+    try { versCarnet(Object.assign({ pd: 'carnet' }, JSON.parse(e.data))); } catch {}
+  });
   es.addEventListener('permissions', (e) => setAsks(JSON.parse(e.data)));
   es.addEventListener('notify', (e) => {
     const n = JSON.parse(e.data);
@@ -6759,9 +6765,36 @@ function versCarnet(o) {
  * avec son projet, ses skills et son historique : le carnet n'a pas d'agent a lui, il
  * emprunte celui qu'on pilote deja.
  */
+/**
+ * L'agent du carnet.
+ *
+ * Le tuteur ne pioche pas dans les agents ouverts : il a **le sien**, un seul, dont le
+ * dossier de travail est celui des carnets et qui porte le skill `tuteur` (maths, info,
+ * physique, electronique ; formules en LaTeX ou Typst ; et les commandes qui agissent
+ * sur la fiche ouverte). Emprunter l'agent affiche voulait dire poser une question de
+ * cours a un agent lance dans un depot de code, avec les skills de ce depot.
+ *
+ * Il nait a la premiere question et vit ensuite comme les autres — on le retrouve dans
+ * son espace, avec son historique.
+ */
+async function agentDuCarnet() {
+  const chez = (a) => String(a.cwd || '').replace(/\/+$/, '') === String(NOTES_DIR || '').replace(/\/+$/, '');
+  const deja = AGENTS.find(chez);
+  if (deja) return deja.id;
+  if (!NOTES_DIR) return null;
+  const a = await post('/api/agents', { name: 'Tuteur', cwd: NOTES_DIR }).catch(() => null);
+  if (!a || !a.id) return null;
+  // il vient de naitre : on l'ajoute tout de suite pour ne pas en creer un second si
+  // une deuxieme question part avant que le flux ne l'annonce
+  if (!AGENTS.some((x) => x.id === a.id)) AGENTS.push(a);
+  return a.id;
+}
+let NOTES_DIR = '';
+
 async function demandeDuCarnet(m) {
-  if (!CURRENT) {
-    return versCarnet({ pd: 'erreur', message: 'choisis d\'abord un agent (touche n, puis une carte)' });
+  const cible = await agentDuCarnet();
+  if (!cible) {
+    return versCarnet({ pd: 'erreur', message: 'le tuteur n a pas pu demarrer — regarde le journal du serveur' });
   }
   const ref = m.ref ? ` (${m.ref})` : '';
   const corps = m.question ? String(m.question)
@@ -6773,12 +6806,11 @@ async function demandeDuCarnet(m) {
   // JPEG en clair au lieu d'une image
   const nom = String(m.ref || 'carnet').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 50) + '.jpg';
   const images = m.image ? [{ name: nom, dataUrl: m.image }] : [];
-  const r = await post('/api/prompt', { text: corps, images, paths: [], targets: [CURRENT] })
+  const r = await post('/api/prompt', { text: corps, images, paths: [], targets: [cible] })
     .catch((e) => ({ error: String((e && e.message) || e) }));
   if (r.error) return versCarnet({ pd: 'erreur', message: r.error });
   pushHistory(corps);
-  const a = AGENTS.find((x) => x.id === CURRENT);
-  versCarnet({ pd: 'etat', etat: (a ? a.name : 'l agent') + ' reflechit…' });
+  versCarnet({ pd: 'etat', etat: 'le tuteur reflechit…' });
 }
 
 /**
@@ -6788,7 +6820,12 @@ async function demandeDuCarnet(m) {
 const _addEventCarnet = addEvent;
 addEvent = function (ev) {
   _addEventCarnet(ev);
-  if (!ev || !LIVE || !NOTES_CHARGE || ev.agent !== CURRENT) return;
+  if (!ev || !LIVE || !NOTES_CHARGE) return;
+  // seules les reponses de SON agent remontent au carnet : celles des autres agents
+  // n'ont rien a faire dans le tuteur
+  const a = AGENTS.find((x) => x.id === ev.agent);
+  const sien = a && String(a.cwd || '').replace(/\/+$/, '') === String(NOTES_DIR || '').replace(/\/+$/, '');
+  if (!sien) return;
   if (ev.kind === 'text') versCarnet({ pd: 'reponse', texte: ev.text });
   else if (ev.kind === 'error') versCarnet({ pd: 'erreur', message: ev.text || 'echec' });
 };

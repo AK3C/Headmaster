@@ -98,6 +98,9 @@
   .cv b{font:700 12px/1.25 inherit;color:#1b1f26;display:-webkit-box;-webkit-line-clamp:3;
     -webkit-box-orient:vertical;overflow:hidden}
   .cv s{margin-top:auto;text-decoration:none;font:600 8.5px/1 var(--mono);color:#7a746a}
+  .cv s.x{position:absolute;right:6px;top:4px;margin:0;font:600 15px/1 var(--mono);color:#bdb6aa;
+    padding:2px 5px;border-radius:6px}
+  .cv s.x:hover{color:#fff;background:#c0433a}
   .cv .traits{position:absolute;left:20px;right:12px;top:52px;height:40%;opacity:.55}
   .cv .traits u{display:block;height:1.5px;background:#b9b3a8;border-radius:1px;margin-bottom:7px}
   .cv.neuf{background:#0a0f18;border:1px dashed #2a3a52;align-items:center;justify-content:center;
@@ -198,6 +201,10 @@
   #somm .v canvas{position:absolute;inset:0;width:100%;height:100%}
   #somm .v s{position:absolute;left:0;right:0;bottom:-15px;text-align:center;text-decoration:none;
     font:600 8px var(--mono);color:var(--dim)}
+  #somm .vo{position:absolute;right:3px;top:3px;display:flex;gap:3px}
+  #somm .vo b{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;
+    background:#0d1522cc;color:#c8d2df;font:700 11px/1 var(--mono);cursor:pointer}
+  #somm .vo b:hover{background:var(--accent);color:#08111c}
   #somm .g div.add{display:grid;place-items:center;aspect-ratio:210/297;border:1px dashed #2a3a52;
     border-radius:3px;color:var(--dim);font:700 9px var(--mono);cursor:pointer}
 </style>
@@ -474,7 +481,24 @@ function rendBiblio(notes) {
       + `<b>${esc(c.titre)}</b>`
       + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
       + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
-    el.onclick = () => ouvreCarnet(c.id);
+    el.onclick = (ev) => {
+      if (ev.target.classList.contains('x')) {
+        ev.stopPropagation();
+        if (!confirm(`Mettre « ${c.titre} » a la corbeille ?`)) return;
+        return api('/api/notes/' + c.id, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ supprime: true }),
+        }).then(() => { fermeOnglet(c.id); ouvreBiblio(); })
+          .catch((e) => dis('echec — ' + e.message));
+      }
+      ouvreCarnet(c.id);
+    };
+    // a la CORBEILLE, pas efface : un carnet, c'est des heures de cours, et un dossier
+    // deplace se recupere a la main
+    const x = document.createElement('s');
+    x.className = 'x'; x.textContent = '×';
+    x.title = 'mettre a la corbeille';
+    el.appendChild(x);
     g.appendChild(el);
   }
   // La tuile de creation FERME la grille : c'est le geste qu'on cherche quand on n'a
@@ -1134,6 +1158,42 @@ function majSel() {
 
 /* ---------- le tuteur ---------- */
 
+/**
+ * Ce que le tuteur demande a la page.
+ *
+ * Il ne connait ni la mise en page ni le zoom : il dit « souligne "automate fini" », et
+ * c'est ICI qu'on trouve ou tombent ces mots — la couche texte du PDF est dans le
+ * navigateur, pas dans l'agent. Quatre actions : aller, souligner, surligner, entourer.
+ */
+async function faitCommande(c) {
+  if (!CARNET || c.carnet !== CARNET.id) return;      // une commande pour un autre carnet
+  const cible = Number(c.page) > 0 ? Number(c.page) - 1 : -1;
+  if (c.action === 'va' && !c.texte) {                // sans texte : juste le numero
+    if (cible >= 0 && PAGES[cible]) { vaPage(cible); dis('page ' + (cible + 1)); }
+    return;
+  }
+  if (!CARNET.pdf) return dis('le tuteur ne sait agir que sur un PDF');
+  // sur la page dite, sinon a partir de celle qu'on regarde
+  const ordre = cible >= 0 ? [cible]
+    : [pageVue()].concat(PAGES.map((_, i) => i)).filter((i, k, l) => l.indexOf(i) === k);
+  for (const i of ordre.slice(0, 40)) {
+    const pris = trouveMots(await motsDePage(i), c.texte);
+    if (!pris) continue;
+    vaPage(i);
+    if (c.action === 'va') { dis('« ' + c.texte + ' » — page ' + (i + 1)); return; }
+    const traits = traitsPourMots(pris, (CARNET.ratios && CARNET.ratios[i]) || A4, c.action, c.couleur);
+    if (!traits) return;
+    if (!PAGES[i].charge) await chargePage(i);
+    pousseUndo(i);
+    PAGES[i].traits.push(...traits);
+    dessine(i);
+    sauveSoon(i);
+    dis(c.action + ' : « ' + c.texte + ' » page ' + (i + 1));
+    return;
+  }
+  dis('« ' + c.texte + ' » : introuvable');
+}
+
 /** L'image de la selection : le fond ET l'encre, recadres, a deux fois la taille. */
 function recadre(i, b) {
   const p = PAGES[i];
@@ -1240,6 +1300,75 @@ async function motsDePage(i) {
 }
 
 /** Les mots que le trait a traverses. Fonction pure : c'est elle qui decide de tout. */
+/** Accents et casse en moins : c'est ainsi qu'on compare deux bouts de texte. */
+const aplati = (x) => String(x || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+
+/**
+ * Retrouver un passage dans les mots d'une page. On recolle les mots en une seule
+ * chaine — en gardant pour chaque caractere le mot d'ou il vient — et on y cherche la
+ * phrase. C'est ce qui permet au tuteur de dire « souligne "automate fini" » sans rien
+ * connaitre de la mise en page : il donne le TEXTE, on trouve ou il tombe.
+ */
+function trouveMots(mots, texte) {
+  const cible = aplati(texte).trim();
+  if (!cible) return null;
+  let s = '';
+  const venant = [];
+  mots.forEach((m, k) => {
+    const t = aplati(m.s).trim();
+    if (!t) return;
+    if (s) { s += ' '; venant.push(-1); }
+    for (let i = 0; i < t.length; i++) venant.push(k);
+    s += t;
+  });
+  const i = s.indexOf(cible);
+  if (i < 0) return null;
+  const pris = new Set();
+  for (let k = i; k < i + cible.length; k++) if (venant[k] >= 0) pris.add(venant[k]);
+  return [...pris].map((k) => mots[k]);
+}
+
+/**
+ * Des mots -> des traits, groupes par ligne. Sert au surligneur libre comme aux
+ * commandes du tuteur : souligner, surligner ou entourer, c'est la meme geometrie a
+ * trois hauteurs pres.
+ */
+function traitsPourMots(pris, ratio, type, couleur) {
+  if (!pris || !pris.length) return null;
+  const lignes = [];
+  for (const m of pris.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const d = lignes[lignes.length - 1];
+    // meme ligne si les bases sont a moins d'une demi-hauteur l'une de l'autre
+    if (d && Math.abs(m.y - d.y) < Math.max(m.h, d.h) * 0.5) {
+      d.x0 = Math.min(d.x0, m.x); d.x1 = Math.max(d.x1, m.x + m.w); d.h = Math.max(d.h, m.h);
+    } else lignes.push({ y: m.y, h: m.h, x0: m.x, x1: m.x + m.w });
+  }
+  const r3b = (n) => Math.round(n * 1000) / 1000;
+  return lignes.map((d) => {
+    if (type === 'entoure') {
+      // un ovale : seize points suffisent a en donner l'air, et il suit la meme mecanique
+      // de rendu que n'importe quel trait
+      const cx = (d.x0 + d.x1) / 2, cy = d.y - d.h * 0.35;
+      const rx = (d.x1 - d.x0) / 2 + d.h * 0.4, ry = d.h * 0.95;
+      const p = [];
+      for (let k = 0; k <= 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        p.push([r3b(cx + rx * Math.cos(a)), r3b(cy + ry * Math.sin(a)), 1]);
+      }
+      return { o: 'stylo', c: couleur || '#c0433a', e: 0.0024, p };
+    }
+    const souligne = type === 'souligne';
+    const y = d.y + (souligne ? d.h * 0.12 : -d.h * 0.32);
+    return {
+      o: souligne ? 'stylo' : 'surl',
+      c: couleur || (souligne ? '#c0433a' : '#ffe14d'),
+      e: souligne ? 0.0022 : Math.round(d.h * 0.95 * ratio * 10000) / 10000,
+      p: [[r3b(d.x0), r3b(y), 1], [r3b(d.x1), r3b(y), 1]],
+    };
+  });
+}
+
 function motsSousTrace(mots, pts) {
   const pris = [];
   for (const m of mots) {
@@ -1256,25 +1385,7 @@ function motsSousTrace(mots, pts) {
  * de trait (fraction de LARGEUR), parce que c'est ainsi que le rendu les mesure.
  */
 function barresSurl(mots, pts, ratio, couleur) {
-  const pris = motsSousTrace(mots, pts);
-  if (!pris.length) return null;
-  pris.sort((a, b) => a.y - b.y || a.x - b.x);
-  const lignes = [];
-  for (const m of pris) {
-    const l = lignes[lignes.length - 1];
-    // meme ligne si les bases sont a moins d'une demi-hauteur l'une de l'autre
-    if (l && Math.abs(m.y - l.y) < Math.max(m.h, l.h) * 0.5) {
-      l.x0 = Math.min(l.x0, m.x); l.x1 = Math.max(l.x1, m.x + m.w);
-      l.h = Math.max(l.h, m.h);
-    } else lignes.push({ y: m.y, h: m.h, x0: m.x, x1: m.x + m.w });
-  }
-  return lignes.map((l) => ({
-    o: 'surl', c: couleur,
-    e: Math.round(l.h * 0.95 * ratio * 10000) / 10000,
-    // la barre se pose sur la hauteur d'x, un peu au-dessus de la ligne de base
-    p: [[Math.round(l.x0 * 1000) / 1000, Math.round((l.y - l.h * 0.32) * 1000) / 1000, 1],
-      [Math.round(l.x1 * 1000) / 1000, Math.round((l.y - l.h * 0.32) * 1000) / 1000, 1]],
-  }));
+  return traitsPourMots(motsSousTrace(mots, pts), ratio, 'surligne', couleur);
 }
 
 async function alignSurl(i, trace) {
@@ -1503,7 +1614,25 @@ async function ouvreSommaire() {
     const x = cv.getContext('2d');
     x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
     for (const t of p.traits) traceUn(x, t, 210, 297);
-    v.onclick = () => { vaPage(i); s.classList.remove('on'); };
+    v.onclick = (ev) => {
+      const a = ev.target.dataset ? ev.target.dataset.a : '';
+      if (a) {
+        ev.stopPropagation();
+        s.classList.remove('on');
+        if (a === 'sup' && PAGES.length > 1 && confirm(`Retirer la page ${i + 1} ?`)) {
+          return patch({ retire: p.id });        // le fichier reste : rien ne se perd
+        }
+        if (a === 'dup') return patch({ duplique: p.id });
+        return;
+      }
+      vaPage(i);
+      s.classList.remove('on');
+    };
+    const outils = document.createElement('div');
+    outils.className = 'vo';
+    outils.innerHTML = '<b data-a="dup" title="dupliquer">&#10697;</b>'
+      + (PAGES.length > 1 ? '<b data-a="sup" title="retirer">&#215;</b>' : '');
+    v.appendChild(outils);
   }
   const add = document.createElement('div');
   add.className = 'add'; add.textContent = '+ PAGE';
@@ -1538,6 +1667,7 @@ window.addEventListener('message', (e) => {
   if (m.pd === 'reponse') { etatTuteur(''); ajouteMsg('lui', m.texte || ''); ouvreTuteur(true); }
   if (m.pd === 'etat') etatTuteur(m.etat || '');
   if (m.pd === 'erreur') { etatTuteur(''); ajouteMsg('lui', m.message || 'echec'); }
+  if (m.pd === 'carnet') faitCommande(m);
 });
 
 $('#pdf').addEventListener('change', (e) => {

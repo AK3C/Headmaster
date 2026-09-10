@@ -200,6 +200,11 @@ ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | ta
 
 Les tests d'interface (241 controles) passent sous Linux et doivent le rester.
 
+**Le skill du tuteur** (`skills/tuteur/SKILL.md`) est versionne ici mais doit etre
+**installe** pour servir : `cp -r ~/pd-cloud/skills/tuteur ~/.claude/skills/`. Le serveur
+declare `~/notes` comme projet portant ce skill au demarrage ; l'agent « Tuteur » y nait
+a la premiere question posee depuis un carnet.
+
 **Le banc de mise en page** (`node test/layout.js`) rend la page dans un vrai navigateur
 et verifie ce qu'un faux DOM ne peut pas voir : ou tombe un clic, si le champ de saisie
 couvre le fichier, si une note revient a la ligne. Il a ete ecrit apres une panne qui a

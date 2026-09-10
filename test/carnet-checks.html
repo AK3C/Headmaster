@@ -351,8 +351,49 @@ setTimeout(async()=>{
     'e=' + b0.e);
   OUTIL = 'stylo'; majDessine();
 
+  // LES COMMANDES DU TUTEUR : il donne un TEXTE, la page trouve ou il tombe.
+  const motsP0 = await motsDePage(0);
+  const mot = (motsP0.find((m) => (m.s || '').trim().length > 5) || { s: '' }).s.trim();
+  const avantCmd = PAGES[0].traits.length;
+  await faitCommande({ carnet: CARNET.id, action: 'souligne', texte: mot, page: 1 });
+  await dors(300);
+  const ajoute = PAGES[0].traits.slice(avantCmd);
+  dit('« souligne » pose un trait sous le mot', ajoute.length === 1 && ajoute[0].o === 'stylo',
+    '« ' + mot + ' » → ' + ajoute.length + ' trait');
+  const cibleMot = motsP0.find((m) => (m.s || '').trim() === mot) || { y: 0, h: 0 };
+  dit('et il est a la bonne hauteur',
+    !!ajoute[0] && Math.abs(ajoute[0].p[0][1] - (cibleMot.y + cibleMot.h * 0.12)) < 0.004,
+    ajoute[0] ? 'trait=' + ajoute[0].p[0][1].toFixed(4) + ' mot=' + (cibleMot.y + cibleMot.h * 0.12).toFixed(4) : '—');
+  dit('il est DROIT, comme un soulignement',
+    !!ajoute[0] && Math.abs(ajoute[0].p[0][1] - ajoute[0].p[1][1]) < 0.0015, 'oui');
+  const avantRien = PAGES[0].traits.length;
+  await faitCommande({ carnet: CARNET.id, action: 'surligne', texte: 'zzzz-inexistant-zzzz', page: 1 });
+  await dors(200);
+  dit('un texte introuvable ne pose rien', PAGES[0].traits.length === avantRien,
+    document.querySelector('#toast') ? document.querySelector('#toast').textContent : '');
+  await faitCommande({ carnet: CARNET.id, action: 'va', page: 3 });
+  await dors(300);
+  dit('« va » fait defiler sans rien ecrire', PAGES[0].traits.length === avantRien,
+    'page vue : ' + (pageVue() + 1));
+  vaPage(0);
+  await dors(200);
+
   await ouvreBiblio();
   await dors(400);
+
+  // SUPPRIMER : une page se retire, un carnet part a la corbeille (jamais efface).
+  const carnetsAvant = document.querySelectorAll('.cv:not(.neuf)').length;
+  // un navigateur sans utilisateur repond NON a confirm() : on repond oui a sa place
+  const vraiConfirm = window.confirm;
+  window.confirm = () => true;
+  document.querySelector('.cv:not(.neuf) s.x').click();
+  await dors(700);
+  dit('un carnet part a la corbeille', document.querySelectorAll('.cv:not(.neuf)').length === carnetsAvant - 1,
+    carnetsAvant + ' → ' + document.querySelectorAll('.cv:not(.neuf)').length + ' carnet(s)');
+  const restes = await fetch('/api/notes').then((x) => x.json());
+  dit('et il ne revient pas du serveur', (restes.notes || []).length === carnetsAvant - 1,
+    (restes.notes || []).length + ' carnet(s) cote serveur');
+  window.confirm = vraiConfirm;
 
   // Un appel qui echoue doit se VOIR : c'est ce qui manquait quand le bouton
   // « NOUVEAU » ne faisait rien du tout parce que la route n'existait pas encore.

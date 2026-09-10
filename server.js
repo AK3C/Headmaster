@@ -2568,10 +2568,27 @@ function touche(id) {
   try { ecrit(path.join(NOTES_DIR, id, 'carnet.json'), c); } catch {}
 }
 
+/**
+ * Le dossier des carnets est un PROJET comme les autres : c'est ainsi qu'un agent y
+ * nait avec le bon dossier de travail ET le bon skill. Sans cette ligne, le tuteur
+ * serait un agent quelconque lance quelque part, sans rien savoir des carnets.
+ */
+function assureProjetNotes() {
+  try {
+    fs.mkdirSync(NOTES_DIR, { recursive: true });
+    const l = loadProjects();
+    if (l.some((p) => p.cwd === NOTES_DIR)) return;
+    l.push({ cwd: NOTES_DIR, skills: ['tuteur'], color: 'bleu' });
+    saveProjects(l);
+    log(`projet des carnets ajoute : ${NOTES_DIR} — skill tuteur`);
+  } catch {}
+}
+
 function listeCarnets() {
   let noms = [];
   try { noms = fs.readdirSync(NOTES_DIR); } catch { return []; }
   return noms
+    .filter((n) => !n.startsWith('.'))            // la corbeille n'est pas un carnet
     .map((n) => lireCarnet(n))
     .filter(Boolean)
     .sort((a, b) => (b.modifie || 0) - (a.modifie || 0));
@@ -3055,7 +3072,7 @@ async function handle(req, res, url) {
     return send(res, 200, {
       agents: [...agents.values()].map((a) => a.toJSON()),
       permissions: pendingList(),
-      defaults: { cwd: DEFAULT_CWD },
+      defaults: { cwd: DEFAULT_CWD, notes: NOTES_DIR },
       projects: loadProjects(),
       claudeBin: CLAUDE_BIN,
       ollama: { model: OLLAMA_MODEL, light: OLLAMA_LIGHT_MODEL, think: OLLAMA_THINK_MODEL, host: OLLAMA_HOST },
@@ -3142,6 +3159,12 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/notes') {
     return send(res, 200, { notes: listeCarnets() });
   }
+  /**
+   * Ce que le TUTEUR demande a la page ouverte : « va a la page 12 », « souligne
+   * "automate fini" ». L'agent ne calcule aucune geometrie — il ne sait pas ou tombent
+   * les mots a l'ecran ; c'est le navigateur qui a la couche texte du PDF et qui
+   * execute. Le message passe par le flux SSE, comme tout le reste.
+   */
   // Le PDF de fond d'un carnet importe. Route a part plutot que `/api/raw` : le
   // navigateur n'a pas a connaitre le chemin absolu des carnets sur le serveur.
   {
@@ -3691,6 +3714,27 @@ async function handle(req, res, url) {
       return send(res, 200, { ok: true, mtime: after });
     }
 
+    // --- le tuteur agit sur la page ouverte ---
+    {
+      const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})\/commande$/.exec(p);
+      if (m) {
+        if (!lireCarnet(m[1])) return send(res, 404, { error: 'carnet inconnu' });
+        const cmd = {
+          carnet: m[1],
+          action: String(body.action || ''),
+          page: Number(body.page) || 0,
+          texte: String(body.texte || '').slice(0, 300),
+          couleur: String(body.couleur || ''),
+        };
+        if (!['va', 'souligne', 'surligne', 'entoure'].includes(cmd.action)) {
+          return send(res, 400, { error: 'action inconnue : va | souligne | surligne | entoure' });
+        }
+        broadcast('carnet', cmd);
+        log(`carnet ${m[1]} : ${cmd.action} ${cmd.texte || cmd.page}`);
+        return send(res, 200, { ok: true, envoye: cmd });
+      }
+    }
+
     // --- carnets : creer, renommer, ajouter ou retirer une page ---
     if (p === '/api/notes') {
       const titre = String(body.titre || '').trim() || 'Carnet';
@@ -3743,9 +3787,38 @@ async function handle(req, res, url) {
           // a la proportion d'une feuille
           if (Array.isArray(c.ratios)) c.ratios.push(297 / 210);
         }
+        // supprimer un carnet : on le DEPLACE dans une corbeille, on ne l'efface pas.
+        // Un carnet, c'est des heures de cours ; un dossier qui change de nom se
+        // recupere a la main, un dossier efface ne se recupere pas.
+        if (body.supprime) {
+          const corbeille = path.join(NOTES_DIR, '.corbeille');
+          try {
+            fs.mkdirSync(corbeille, { recursive: true });
+            fs.renameSync(path.join(NOTES_DIR, m[1]), path.join(corbeille, `${m[1]}-${Date.now()}`));
+          } catch (e) { return send(res, 500, { error: String(e) }); }
+          log(`carnet mis a la corbeille : ${m[1]}`);
+          return send(res, 200, { ok: true, supprime: m[1] });
+        }
+        // dupliquer une page : le fichier est copie, et la copie se pose JUSTE APRES
+        // l'originale — c'est la ou l'on veut la retrouver
+        if (body.duplique && c.pages.includes(body.duplique)) {
+          const n = 'p' + String(c.pages.length + 1).padStart(3, '0');
+          try {
+            fs.copyFileSync(path.join(NOTES_DIR, m[1], body.duplique + '.json'),
+              path.join(NOTES_DIR, m[1], n + '.json'));
+          } catch (e) { return send(res, 500, { error: String(e) }); }
+          const i = c.pages.indexOf(body.duplique);
+          c.pages.splice(i + 1, 0, n);
+          if (Array.isArray(c.ratios)) c.ratios.splice(i + 1, 0, c.ratios[i] || (297 / 210));
+        }
         if (body.retire && c.pages.length > 1) {
           const i = c.pages.indexOf(body.retire);
-          if (i >= 0) c.pages.splice(i, 1);       // le fichier reste : rien ne se perd
+          if (i >= 0) {
+            c.pages.splice(i, 1);                 // le fichier reste : rien ne se perd
+            // et sa proportion avec elle, sinon toutes les pages suivantes d'un PDF
+            // prendraient la hauteur de leur voisine
+            if (Array.isArray(c.ratios)) c.ratios.splice(i, 1);
+          }
         }
         if (typeof body.titre === 'string' && body.titre.trim()) c.titre = body.titre.trim().slice(0, 80);
         if (typeof body.papier === 'string') c.papier = body.papier;
@@ -3912,6 +3985,7 @@ function main() {
     if (ts) log(`tailscale : joignable de partout sur ${ts.dns}`);
     else log(`tailscale absent ou deconnecte — acces limite au Wi-Fi local`);
     log(`claude : ${CLAUDE_BIN}`);
+    assureProjetNotes();          // les carnets sont un projet : leur agent en depend
     for (const p of loadProjects()) {
       log(`projet ${path.basename(p.cwd)} [${p.color}] — skills : ${p.skills.join(', ') || 'aucun'}`);
     }
