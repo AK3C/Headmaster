@@ -15,6 +15,32 @@ setTimeout(async()=>{
     CARNET?CARNET.titre+' / '+CARNET.id:'aucun');
   dit('une page, du papier quadrille', PAGES.length===1 && PAGES[0].el.className.includes('quadrille5'),
     PAGES.length+' page, classe='+PAGES[0].el.className);
+  // LA REGLURE : ce qu'on tape doit tomber SUR les carreaux, pas flotter entre eux.
+  // Le carreau du CSS fait 1,684 % de la hauteur ; une ligne vaut deux carreaux, et la
+  // ligne de base tombe pile sur une reglure — a 4,5 px pres, rien n'etait aligne.
+  {
+    const el = PAGES[0].el;
+    const H = el.clientHeight;
+    const tape = (k) => document.dispatchEvent(new KeyboardEvent('keydown',
+      { key: k, bubbles: true, cancelable: true }));
+    tape('H'); await dors(350); tape('Enter'); tape('H'); await dors(350);
+    const ls = PAGES[0].traits.filter((t) => t.o === 'txt');
+    const carreau = 0.01684;
+    dit('une ligne tapee vaut deux carreaux',
+      Math.abs(interligne(0) - carreau * 2) < 1e-9,
+      (interligne(0) / carreau).toFixed(3) + ' carreau(x), soit ' + (interligne(0) * H).toFixed(1) + ' px');
+    const restes = ls.map((t) => Math.min(t.y % carreau, carreau - (t.y % carreau)));
+    dit('les lignes de base tombent SUR une reglure', Math.max(...restes) * H < 0.5,
+      'ecart max ' + (Math.max(...restes) * H).toFixed(2) + ' px sur un carreau de '
+        + (carreau * H).toFixed(1) + ' px');
+    // ... et la capitale fait un carreau, quelle que soit l'ecriture : les cinq fontes
+    // n'occupent pas la meme part de leur cadratin
+    const cap = ls[0].h * hautCapitale(ls[0].f);
+    dit('une capitale fait un carreau', Math.abs(cap - carreau) / carreau < 0.06,
+      (cap / carreau).toFixed(3) + ' carreau (' + (cap * H).toFixed(1) + ' px)');
+    tape('Escape');
+    PAGES[0].traits = []; dessine(0); await dors(250);
+  }
   const r=PAGES[0].el.getBoundingClientRect();
   dit('la page a la proportion d une feuille', Math.abs(r.height/r.width-297/210)<0.02,
     Math.round(r.width)+'x'+Math.round(r.height));
@@ -801,10 +827,18 @@ setTimeout(async()=>{
         + ' pour un interligne de ' + pas.toFixed(5));
     // la fonte doit VRAIMENT etre la : chargee, un canvas dessine dans la fonte de repli
     // sans le dire, et on croit avoir choisi une ecriture manuscrite
-    const chargee = await fetch('/vendor/fonts/ecriture.css').then((x) => x.ok);
-    dit('les fontes d ecriture sont servies par nous', chargee
-      && document.fonts.check("40px '" + FONTE + "'"),
-      FONTE + (chargee ? ' — css servi' : ' — CSS INTROUVABLE'));
+    // `document.fonts.check` dit OUI quand aucune @font-face ne porte ce nom : il ne
+    // prouve rien. Ce qui prouve, c'est que deux ecritures differentes MESURENT
+    // differemment — sinon les deux tombent sur la meme fonte de repli.
+    const rep = await fetch('/vendor/fonts/ecriture.css');
+    const css = rep.ok && /font-face/.test(await rep.text());
+    await document.fonts.load("60px 'Caveat'");
+    await document.fonts.load("60px 'Patrick Hand'");
+    CAPS.clear();
+    const c1 = hautCapitale('Caveat'), c2 = hautCapitale('Patrick Hand');
+    dit('les fontes d ecriture sont servies par nous', css && Math.abs(c1 - c2) > 0.01,
+      css ? 'capitale Caveat ' + c1.toFixed(3) + ' vs Patrick Hand ' + c2.toFixed(3)
+          : 'CSS INTROUVABLE');
     dit('le curseur est pose sur la page', !!document.querySelector('.pg .curseur'),
       document.querySelector('.pg .curseur') ? 'visible' : 'absent');
     // ... et une ligne tapee est un trait comme les autres : elle a des points, donc la

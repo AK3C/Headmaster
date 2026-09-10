@@ -913,7 +913,7 @@ function rendCbar() {
       FONTE = FONTES[(FONTES.indexOf(FONTE) + 1) % FONTES.length];
       garde('nt_fonte', FONTE);
       const t = traitLigne(CLAVIER.i, CLAVIER.k);
-      if (t) { t.f = FONTE; majLigne(); }
+      if (t) { t.f = FONTE; t.h = tailleFonte(CLAVIER.i, FONTE); majLigne(); }
       rendCbar();
       ouvreClavier(CLAVIER.i, CLAVIER.k, CLAVIER.c);   // charge la fonte, puis redessine
     };
@@ -1981,8 +1981,44 @@ function interligne(i) {
 }
 
 const MARGE_G = 0.075;                       // le blanc a gauche, comme sur un cahier
-const ligneBase = (i, k) => (k + 1) * interligne(i) - 0.0035;
+// La ligne de base tombe EXACTEMENT sur une reglure — comme sur un cahier, ou l'on
+// ecrit sur la ligne et non au-dessus. Un decalage de quelques pixels, invisible sur le
+// papier, se voit immediatement sur un quadrillage : rien n'etait aligne.
+const ligneBase = (i, k) => (k + 1) * interligne(i);
 const ligneAu = (i, y) => Math.max(0, Math.round(y / interligne(i)) - 1);
+
+/**
+ * La taille a donner a une fonte pour que ses CAPITALES fassent un carreau.
+ *
+ * Les cinq ecritures n'occupent pas du tout la meme part de leur cadratin — Patrick Hand
+ * remplit, Shadows Into Light flotte au milieu. Une taille en fraction d'interligne
+ * donnait donc cinq tailles apparentes differentes, et aucune ne se posait sur la
+ * reglure. On mesure la hauteur reelle d'une capitale et on en deduit la taille.
+ *
+ * La mesure ne vaut que fonte CHARGEE : avant, le navigateur repond pour la fonte de
+ * repli. On ne retient donc rien tant que `document.fonts.check` dit non.
+ */
+const CAPS = new Map();
+function hautCapitale(f) {
+  const cle = f || FONTE;
+  if (CAPS.has(cle)) return CAPS.get(cle);
+  MESURE.font = `100px ${cssFonte(cle)}`;
+  const m = MESURE.measureText('H');
+  const r = (m.actualBoundingBoxAscent || 70) / 100;
+  let sur = false;
+  try { sur = document.fonts && document.fonts.check(`100px '${cle}'`); } catch {}
+  if (sur) CAPS.set(cle, r);
+  return r;
+}
+
+/** L'em a poser sur la page pour que la capitale tienne dans un carreau. */
+function tailleFonte(i, f) {
+  const pap = (CARNET.pdf && fondDe(i) > 0) ? 'blanc' : (CARNET.papier || 'quadrille5');
+  // sur du quadrille, une capitale = UN carreau ; sur des lignes, un peu moins qu'un
+  // interligne, pour laisser respirer les jambages
+  const cap = interligne(i) * (pap === 'quadrille5' || pap === 'points5' ? 0.5 : 0.62);
+  return cap / Math.max(0.3, hautCapitale(f));
+}
 
 /** La ligne tapee de rang `k` sur cette page, si elle existe deja. */
 const traitLigne = (i, k) => (PAGES[i] ? PAGES[i].traits.find((t) => t.o === 'txt' && t.k === k) : null);
@@ -2009,7 +2045,7 @@ function pointsBase(t, W, H) {
 function creeLigne(i, k) {
   const p = PAGES[i];
   const t = { o: 'txt', k, s: '', c: COULEUR, f: FONTE,
-    h: interligne(i) * 0.86, x: MARGE_G, y: ligneBase(i, k), p: [[MARGE_G, ligneBase(i, k), 1]] };
+    h: tailleFonte(i, FONTE), x: MARGE_G, y: ligneBase(i, k), p: [[MARGE_G, ligneBase(i, k), 1]] };
   p.traits.push(t);
   return t;
 }
@@ -2038,12 +2074,15 @@ function majCurseur() {
   if (!p) return;
   const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
   const t = traitLigne(i, k)
-    || { o: 'txt', s: '', f: FONTE, h: interligne(i) * 0.86, x: MARGE_G, y: ligneBase(i, k) };
+    || { o: 'txt', s: '', f: FONTE, h: tailleFonte(i, FONTE), x: MARGE_G, y: ligneBase(i, k) };
+  const pas = interligne(i);
   const el = vieux || document.createElement('div');
   el.className = 'curseur';
   el.style.left = ((t.x + largeurTexte(t, c, W, H)) * 100) + '%';
-  el.style.top = ((t.y - t.h * 0.82) * 100) + '%';
-  el.style.height = (t.h * 0.98 * 100) + '%';
+  // il tient dans le carreau, comme la lettre : cale sur la reglure et non sur le
+  // cadratin de la fonte, qui n'est pas le meme d'une ecriture a l'autre
+  el.style.top = ((t.y - pas * 0.56) * 100) + '%';
+  el.style.height = (pas * 0.68 * 100) + '%';
   el.style.background = COULEUR;
   if (el.parentNode !== p.el) p.el.appendChild(el);
 }
@@ -2060,7 +2099,12 @@ async function ouvreClavier(i, k, c) {
   // on la demande, et on redessine quand elle est la
   try {
     if (document.fonts && document.fonts.load) {
-      await document.fonts.load(`${Math.round(interligne(i) * 0.86 * (p.el.clientHeight || 900))}px ${cssFonte(FONTE)}`);
+      await document.fonts.load(`${Math.round(0.03 * (p.el.clientHeight || 900))}px ${cssFonte(FONTE)}`);
+      // la hauteur de capitale mesuree avant le chargement etait celle de la fonte de
+      // repli : on la reprend, et on recale les lignes deja tapees dans cette fonte
+      CAPS.delete(FONTE);
+      const h = tailleFonte(i, FONTE);
+      for (const t of p.traits) if (t.o === 'txt' && t.f === FONTE) t.h = h;
       dessine(i); majCurseur();
     }
   } catch {}
@@ -2172,7 +2216,9 @@ function toucheClavier(e) {
   if (e.key.length !== 1) return true;
   e.preventDefault();
   const cible = t || creeLigne(i, k);
-  cible.c = COULEUR; cible.f = FONTE;       // on suit la couleur et la fonte du moment
+  // on suit la couleur et la fonte du moment — et la taille qui va avec cette fonte
+  cible.c = COULEUR;
+  if (cible.f !== FONTE) { cible.f = FONTE; cible.h = tailleFonte(i, FONTE); }
   cible.s = cible.s.slice(0, CLAVIER.c) + e.key + cible.s.slice(CLAVIER.c);
   CLAVIER.c++;
   majLigne();

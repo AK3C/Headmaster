@@ -73,11 +73,16 @@ const srvPage = http.createServer((req, res) => {
     });
     return;
   }
-  // pdf.js et un vrai polycopie : l'import ne se verifie qu'avec un vrai PDF
-  if (req.url.startsWith('/vendor/')) {
-    const lib = path.join(RACINE, 'public', 'vendor', path.basename(req.url));
-    if (fs.existsSync(lib)) {
-      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+  // pdf.js, les fontes d'ecriture, et un vrai polycopie : ni l'import ni le rendu du
+  // texte ne se verifient sans les vrais fichiers. Le chemin est garde ENTIER (les
+  // fontes vivent dans `vendor/fonts/`) : le reduire a son basename servait la page
+  // HTML a la place du CSS, et `document.fonts.check` disait oui sur une fonte de repli.
+  if (/^\/vendor\/[a-z0-9/.-]+$/.test(req.url)) {
+    const lib = path.join(RACINE, 'public', req.url.replace(/^\//, ''));
+    if (lib.startsWith(path.join(RACINE, 'public', 'vendor')) && fs.existsSync(lib)) {
+      const ext = path.extname(lib);
+      res.writeHead(200, { 'content-type': ext === '.css' ? 'text/css; charset=utf-8'
+        : ext === '.woff2' ? 'font/woff2' : 'text/javascript; charset=utf-8' });
       return res.end(fs.readFileSync(lib));
     }
   }
