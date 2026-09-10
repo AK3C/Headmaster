@@ -74,10 +74,10 @@
   /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la barre
      du carnet resterait affichee dans la bibliotheque */
   #cbar[hidden]{display:none}
-  /* un outil pris : le doigt dessine, on lui retire donc le defilement */
-  #carnet.dessine .pg canvas{touch-action:none}
-  /* en mode texte, rien ne se dessine au doigt : il retrouve le defilement */
-  #carnet.clavier .pg canvas{touch-action:pan-y}
+  /* Le stylet ecrit : la main est posee a cote. On coupe le tactile le temps qu'il
+     ecrit — ni defilement, ni selection, ni lien suivi du bout de la paume. */
+  #carnet.plume .pg,#carnet.plume .pg canvas{touch-action:none}
+  #carnet.plume .pg .txt,#carnet.plume .pg .liens{pointer-events:none}
   .vide{text-align:center;max-width:440px}
   .vide b{display:block;font:700 12px/1 var(--mono);letter-spacing:1px;color:var(--dim);margin-bottom:14px}
   .vide p{margin:0 0 10px;color:#5b6a7d;font-size:12.5px;line-height:1.7}
@@ -152,7 +152,8 @@
   .pg .txt span,.pg .txt br{position:absolute;white-space:pre;color:transparent;
     transform-origin:0% 0%;cursor:text}
   .pg .txt ::selection{background:rgba(79,139,227,.35)}
-  #carnet.dessine .pg .txt{pointer-events:none;user-select:none;-webkit-user-select:none}
+  /* en mode texte, un clic pose le curseur : la couche de texte ne doit pas l'attraper */
+  #carnet.clavier .pg .txt{pointer-events:none;user-select:none;-webkit-user-select:none}
   .pg .n{position:absolute;right:4px;bottom:-13px;font:600 8px var(--mono);color:#3d4a5c}
   /* Retirer LA feuille qu'on regarde, sans passer par le sommaire. Discrete au repos —
      une croix franche sur chaque page d'un polycopie serait une invitation permanente —
@@ -170,8 +171,7 @@
   .pg .liens a{position:absolute;display:block;pointer-events:auto;border-radius:2px;
     background:transparent;transition:background .12s}
   .pg .liens a:hover{background:rgba(79,139,227,.22);box-shadow:0 0 0 1px rgba(79,139,227,.5)}
-  /* un outil pris : le doigt dessine, les liens ne doivent pas manger le trait */
-  #carnet.dessine .pg .liens{display:none}
+  #carnet.clavier .pg .liens{pointer-events:none}
   /* Le papier est un fond CSS, en POURCENTAGE : il suit donc la largeur de la page,
      donc le zoom, sans qu'on ait a le redessiner. 5 mm sur 210 = 2.381 %. */
   .pg.quadrille5{background-image:
@@ -479,8 +479,7 @@ const PAPIERS = ['quadrille5', 'ligne8', 'points5', 'blanc'];
 
 let CARNET = null;                 // le carnet ouvert : { id, titre, papier, tranche, pages }
 let PAGES = [];                    // une entree par page : { id, el, cv, traits, charge, undo }
-let OUTIL = 'stylo';               // stylo | surl | gomme | main
-let DERNIER_STYLO = 'stylo';       // ce que le stylet reprend quand l'outil est « main »
+let OUTIL = 'stylo';               // stylo | surl | gomme | sel — et seul le stylet s'en sert
 let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
 // Les cinq fontes d'ecriture, dans l'ordre ou la barre les propose. Caveat d'abord :
@@ -500,6 +499,7 @@ let SEL = null;                    // la selection posee : { i, traits, boite }
 let GLISSE = null;                 // le deplacement en cours d'une selection
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
+  if (OUTIL === 'main') OUTIL = 'stylo';       // l'outil « main » n'existe plus
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
   FONTE = FONTES.includes(localStorage.getItem('nt_fonte')) ? localStorage.getItem('nt_fonte') : FONTES[0];
   EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
@@ -1182,14 +1182,38 @@ function majNumero() {
 /* ---------- l'encre ---------- */
 
 /**
- * Qui ecrit ? **Le stylet toujours**, quel que soit l'outil choisi — poser la mine,
- * c'est vouloir ecrire, et personne ne veut choisir un mode avant. Le doigt, lui,
- * n'ecrit que si un outil est pris : autrement il fait defiler, et la paume avec lui.
+ * Qui ecrit ? **Le stylet, et lui seul.**
+ *
+ * Le doigt ecrivait aussi, des qu'un outil etait pris — ce qui voulait dire qu'un
+ * poignet pose sur la tablette laissait une trace. Aucun reglage ne rattrape ca : tant
+ * que le doigt peut dessiner, la paume le peut aussi. Elle ne dessine donc plus du
+ * tout, et l'outil « main » n'a plus de raison d'etre : le doigt fait defiler,
+ * selectionne le texte du PDF et suit ses liens — toujours, sans qu'on ait rien a
+ * choisir.
  */
 function outilPour(ev) {
-  if (ev.pointerType === 'pen') return OUTIL === 'main' ? DERNIER_STYLO : OUTIL;
-  return OUTIL === 'main' ? null : OUTIL;
+  return ev.pointerType === 'pen' ? OUTIL : null;
 }
+
+/**
+ * **La paume, pendant qu'on ecrit.**
+ *
+ * Le stylet pose, la main se pose avec lui. On coupe donc le tactile pendant qu'il
+ * ecrit et une demi-seconde apres : ni defilement, ni selection de texte, ni lien
+ * suivi par megarde. Des qu'il est leve depuis assez longtemps, le doigt reprend tout.
+ */
+let PLUME_T = null;
+function plumeActive() {
+  const c = $('#carnet');
+  if (c) c.classList.add('plume');
+  clearTimeout(PLUME_T);
+  PLUME_T = setTimeout(() => { if (c) c.classList.remove('plume'); }, 600);
+}
+const paume = () => !!($('#carnet') && $('#carnet').classList.contains('plume'));
+
+/** Un bouton pose sur la page (la croix, le cadre de selection, un lien) : pas la page. */
+const surCommande = (ev) => !!(ev.target && ev.target.closest
+  && ev.target.closest('.sup, .liens, #selcadre, .curseur'));
 
 function pos(ev, p) {
   const r = p.cv.getBoundingClientRect();
@@ -1200,25 +1224,36 @@ function pos(ev, p) {
   };
 }
 
+/**
+ * Les gestes sont ecoutes sur la PAGE, pas sur le canvas.
+ *
+ * La couche de texte du PDF est posee PAR-DESSUS le canvas (c'est elle qu'on attrape
+ * pour selectionner du texte) : un stylet pose sur un mot n'atteignait donc jamais le
+ * canvas, et la seule facon de lui laisser le passage etait de rendre le texte inerte —
+ * donc insetectionnable des qu'un outil etait pris. Ecoute sur la page, l'evenement
+ * remonte quel que soit ce qu'on a touche, et les deux cohabitent.
+ */
 function bindInk(i) {
   const p = PAGES[i];
-  const c = p.cv;
+  const c = p.el;
   c.addEventListener('pointerdown', (ev) => {
-    const o = outilPour(ev);
-    if (!o) return;                       // le doigt, outil « main » : on defile
-    // Poser le STYLET sur la page, c'est vouloir dessiner : on sort du mode texte et la
-    // barre rend ses outils. Le geste dit ce qu'on veut, on n'a pas a le declarer.
-    if (CLAVIER && ev.pointerType === 'pen') fermeClavier();
-    // ... et le reste du temps, en mode texte, les outils du dessin ne font RIEN. Le
-    // stylo, le surligneur, la gomme et le lasso restent choisis — on les retrouve en
-    // sortant — mais un clic ou un glisse de souris ne pose plus d'encre : il pose le
-    // curseur. Sans ca, on ecrivait au clavier et on barbouillait a la souris en meme
-    // temps, avec un panneau d'outils qui n'etait meme plus a l'ecran pour le dire.
-    else if (CLAVIER) {
+    if (surCommande(ev)) return;          // une croix, un lien, un bouton de selection
+    if (ev.pointerType === 'pen') {
+      // Poser le STYLET sur la page, c'est vouloir dessiner : on sort du mode texte et
+      // la barre rend ses outils. Le geste dit ce qu'on veut, on n'a pas a le declarer.
+      if (CLAVIER) fermeClavier();
+      plumeActive();
+    } else if (paume()) {
+      return;                             // la main posee pendant que le stylet ecrit
+    } else if (CLAVIER) {
+      // En mode texte, un clic pose le CURSEUR — jamais de l'encre. Les outils restent
+      // choisis, on les retrouve en sortant ; ils sont simplement sans effet.
       ev.preventDefault();
       poseCurseurEn(i, pos(ev, p));
       return;
     }
+    const o = outilPour(ev);
+    if (!o) return;                       // le doigt : il defile, il selectionne, il suit les liens
     ev.preventDefault();
     if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
     const pt = pos(ev, p);
@@ -1240,6 +1275,7 @@ function bindInk(i) {
     p.traits.push(TRACE);
   });
   c.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType === 'pen') plumeActive();
     if (GLISSE && SEL && SEL.i === i) {
       ev.preventDefault();
       const pt = pos(ev, p);
@@ -2948,8 +2984,7 @@ function rendBarre() {
   const b = $('#barre');
   b.className = CLAVIER ? 'clavier' : '';
   const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}">${t}</b>`;
-  b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM')
-    + o('sel', 'SEL') + o('main', 'MAIN')
+  b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM') + o('sel', 'SEL')
     + '<div class="sep"></div>'
     + '<div class="co">' + COULEURS.map((c) =>
       `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
@@ -2961,7 +2996,7 @@ function rendBarre() {
     const el = ev.target.closest ? ev.target.closest('[data-o],[data-c],[data-e],[data-a]') : null;
     if (!el) return;
     const d = el.dataset;
-    if (d.o) { OUTIL = d.o; if (d.o !== 'main') DERNIER_STYLO = d.o; garde('nt_outil', OUTIL); }
+    if (d.o) { OUTIL = d.o; garde('nt_outil', OUTIL); }
     if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
     if (d.e) { EPAISSEUR = Number(d.e); garde('nt_ep', String(EPAISSEUR)); }
     if (d.a === 'undo') return annule();
@@ -2976,11 +3011,13 @@ const garde = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
  * Un outil pris, le doigt DESSINE : il faut donc lui retirer le defilement, sinon le
  * navigateur emporte le geste et le trait s'arrete au premier millimetre.
  */
+/**
+ * Il n'y a plus de « mode dessin » a annoncer a la page : seul le stylet dessine, donc
+ * la couche de texte du PDF et ses liens restent attrapables en permanence. Ne reste
+ * que le mode TEXTE, ou un clic pose le curseur au lieu de selectionner.
+ */
 function majDessine() {
   const c = $('#carnet');
-  c.classList.toggle('dessine', OUTIL !== 'main');
-  // `clavier` en plus, pas a la place : la couche de texte et les liens du PDF doivent
-  // rester en retrait pour qu'un clic arrive jusqu'au canvas et pose le curseur
   c.classList.toggle('clavier', !!CLAVIER);
 }
 

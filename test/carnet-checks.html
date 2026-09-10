@@ -58,19 +58,22 @@ setTimeout(async()=>{
   ev('pointerup',r.left+220,r.top+80,'pen');
   dit('le stylet laisse un trait', PAGES[0].traits.length===1 && PAGES[0].traits[0].p.length>10,
     PAGES[0].traits.length+' trait, '+(PAGES[0].traits[0]||{p:[]}).p.length+' points');
-  // le doigt, outil « main », ne doit rien laisser
-  OUTIL='main'; majDessine();
+  // LE DOIGT NE DESSINE JAMAIS — c'est ce qui permet de poser son poignet sur la
+  // tablette. Le stylo est pris, et pourtant un glisse au doigt ne laisse rien.
   ev('pointerdown',r.left+60,r.top+200,'touch');
   ev('pointermove',r.left+160,r.top+200,'touch');
   ev('pointerup',r.left+160,r.top+200,'touch');
-  dit('le doigt ne laisse rien quand l outil est « main »', PAGES[0].traits.length===1,
+  dit('le doigt ne laisse rien, meme avec le stylo en main', PAGES[0].traits.length===1,
     PAGES[0].traits.length+' trait');
-  // ... mais le stylet ecrit quand meme
+  // ... et la paume non plus pendant que le stylet ecrit (le tactile est coupe)
   ev('pointerdown',r.left+60,r.top+240,'pen');
   ev('pointermove',r.left+160,r.top+240,'pen');
   ev('pointerup',r.left+160,r.top+240,'pen');
-  dit('le stylet ecrit meme en mode « main »', PAGES[0].traits.length===2, PAGES[0].traits.length+' traits');
-  OUTIL='stylo'; majDessine();
+  dit('le stylet, lui, ecrit', PAGES[0].traits.length===2, PAGES[0].traits.length+' traits');
+  dit('et pendant qu il ecrit le tactile est coupe',
+    document.querySelector('#carnet').classList.contains('plume')
+      && getComputedStyle(PAGES[0].el).touchAction === 'none',
+    'touch-action=' + getComputedStyle(PAGES[0].el).touchAction);
   await dors(1400);   // l'enregistrement part 800 ms apres le trait
   const relu=await fetch('/api/notes/'+CARNET.id+'/p/p001').then(x=>x.json());
   dit('la page est enregistree toute seule', (relu.traits||[]).length===2, (relu.traits||[]).length+' traits sur le disque');
@@ -691,9 +694,8 @@ setTimeout(async()=>{
   const couche = PAGES[0].txt;
   dit('la page porte une couche de texte', !!couche && couche.children.length > 3,
     couche ? couche.children.length + ' bouts de texte poses' : 'aucune couche');
-  // on selectionne vraiment, comme le ferait un doigt — outil « main », donc : un outil
-  // de dessin pris, la couche est volontairement inerte
-  OUTIL = 'main'; majDessine();
+  // on selectionne vraiment, comme le ferait un doigt — et le stylo reste en main : la
+  // couche de texte n'a plus besoin d'etre rendue inerte, puisque le doigt ne dessine pas
   const span = couche.querySelector('span');
   const rg = document.createRange();
   rg.selectNodeContents(span);
@@ -708,14 +710,26 @@ setTimeout(async()=>{
   const mot0 = (await motsDePage(0))[0];
   dit('ils sont a la place des vrais mots', Math.abs(xRel - mot0.x) < 0.03,
     'couche=' + xRel.toFixed(3) + ' pdf=' + mot0.x.toFixed(3));
-  // et des qu'on prend un outil, la couche laisse passer le stylet
+  // ... et elle reste attrapable meme le stylo en main : les gestes sont ecoutes sur la
+  // PAGE, l'evenement du stylet remonte donc a travers elle sans qu'on ait a l'effacer
   OUTIL = 'stylo'; majDessine();
-  dit('un outil pris, la couche ne gene plus le stylet',
-    getComputedStyle(couche).pointerEvents === 'none', 'pointer-events=' + getComputedStyle(couche).pointerEvents);
-  OUTIL = 'main'; majDessine();
-  dit('outil « main », elle redevient attrapable',
-    getComputedStyle(couche).pointerEvents !== 'none', 'pointer-events=' + getComputedStyle(couche).pointerEvents);
-  OUTIL = 'stylo'; majDessine();
+  dit('la couche de texte reste attrapable, stylo en main',
+    getComputedStyle(couche).pointerEvents !== 'none',
+    'pointer-events=' + getComputedStyle(couche).pointerEvents);
+  const avantStylet = PAGES[0].traits.length;
+  const rSp = span.getBoundingClientRect();
+  for (const ty of ['pointerdown', 'pointermove', 'pointerup']) {
+    span.dispatchEvent(new PointerEvent(ty, {
+      clientX: rSp.left + 4 + (ty === 'pointerdown' ? 0 : 30), clientY: rSp.top + 4,
+      pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 88,
+      width: 2, height: 2 }));
+  }
+  await dors(200);
+  dit('et le stylet ecrit quand meme PAR-DESSUS le texte du PDF',
+    PAGES[0].traits.length === avantStylet + 1,
+    (PAGES[0].traits.length - avantStylet) + ' trait(s) pose(s) sur un mot');
+  PAGES[0].traits.length = avantStylet;
+  dessine(0);
 
   // ENTOURER UN BOUT DE PDF, SANS AUCUNE ENCRE DEDANS : c'est le cas courant — le cours
   // est imprime, on veut le donner au tuteur tel quel.
