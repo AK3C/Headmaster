@@ -761,6 +761,69 @@ setTimeout(async()=>{
   vaPage(0);
   await dors(200);
 
+  // L'EDITEUR CLAVIER : une touche qui ecrit fait basculer le carnet. Le panneau se
+  // replie sur ses couleurs, le texte se cale sur la reglure, entree passe a la ligne.
+  {
+    const avantTxt = PAGES[0].traits.length;
+    const tape = (k) => document.dispatchEvent(new KeyboardEvent('keydown',
+      { key: k, bubbles: true, cancelable: true }));
+    tape('T');
+    await dors(250);
+    dit('une touche ouvre l editeur clavier', !!CLAVIER,
+      CLAVIER ? 'ligne ' + CLAVIER.k : 'rien');
+    dit('le panneau ne garde que les couleurs',
+      document.querySelector('#barre').classList.contains('clavier')
+        && getComputedStyle(document.querySelector('#barre b')).display === 'none'
+        && getComputedStyle(document.querySelector('#barre .co')).display !== 'none',
+      'barre repliee');
+    for (const c of 'héorème') tape(c);
+    await dors(250);
+    const l1 = PAGES[0].traits.find((t) => t.o === 'txt' && t.k === CLAVIER.k);
+    dit('les lettres arrivent sur la ligne', !!l1 && l1.s === 'Théorème',
+      l1 ? '« ' + l1.s + ' »' : 'aucune ligne');
+    dit('et elle porte la couleur et la fonte du moment',
+      !!l1 && l1.c === COULEUR && l1.f === FONTE, (l1 || {}).c + ' / ' + (l1 || {}).f);
+    tape('Backspace'); await dors(200);
+    dit('retour arriere efface une lettre',
+      (PAGES[0].traits.find((t) => t.o === 'txt' && t.k === CLAVIER.k) || {}).s === 'Théorèm',
+      '« ' + (PAGES[0].traits.find((t) => t.o === 'txt' && t.k === CLAVIER.k) || {}).s + ' »');
+    const k1 = CLAVIER.k;
+    tape('Enter');
+    for (const c of 'suite') tape(c);
+    await dors(250);
+    const l2 = PAGES[0].traits.find((t) => t.o === 'txt' && t.k === k1 + 1);
+    dit('entree passe a la ligne suivante', !!l2 && l2.s === 'suite' && CLAVIER.k === k1 + 1,
+      l2 ? 'ligne ' + CLAVIER.k + ' : « ' + l2.s + ' »' : 'aucune deuxieme ligne');
+    const pas = interligne(0);
+    dit('les deux lignes suivent la reglure du papier',
+      !!l2 && Math.abs((l2.y - PAGES[0].traits.find((t) => t.o === 'txt' && t.k === k1).y) - pas) < 1e-6,
+      'ecart ' + (l2.y - PAGES[0].traits.find((t) => t.o === 'txt' && t.k === k1).y).toFixed(5)
+        + ' pour un interligne de ' + pas.toFixed(5));
+    // la fonte doit VRAIMENT etre la : chargee, un canvas dessine dans la fonte de repli
+    // sans le dire, et on croit avoir choisi une ecriture manuscrite
+    const chargee = await fetch('/vendor/fonts/ecriture.css').then((x) => x.ok);
+    dit('les fontes d ecriture sont servies par nous', chargee
+      && document.fonts.check("40px '" + FONTE + "'"),
+      FONTE + (chargee ? ' — css servi' : ' — CSS INTROUVABLE'));
+    dit('le curseur est pose sur la page', !!document.querySelector('.pg .curseur'),
+      document.querySelector('.pg .curseur') ? 'visible' : 'absent');
+    // ... et une ligne tapee est un trait comme les autres : elle a des points, donc la
+    // gomme et le lasso la voient
+    dit('une ligne tapee vit comme un trait', !!l2 && l2.p.length > 1,
+      (l2 ? l2.p.length : 0) + ' points le long de la ligne');
+    tape('Escape'); await dors(200);
+    dit('echap sort du mode sans fermer le carnet', !CLAVIER && !!CARNET,
+      CARNET ? 'carnet toujours ouvert' : 'carnet ferme');
+    dit('les lignes tapees restent sur la page', PAGES[0].traits.length === avantTxt + 2,
+      (PAGES[0].traits.length - avantTxt) + ' ligne(s) ajoutee(s)');
+    // ... et elles reviennent du serveur telles quelles
+    await sauve(0);
+    const relu = await fetch(`/api/notes/${CARNET.id}/p/${PAGES[0].id}`).then((x) => x.json());
+    const txts = (relu.traits || []).filter((t) => t.o === 'txt');
+    dit('le serveur les garde', txts.length === 2 && txts[0].s === 'Théorèm',
+      txts.length + ' ligne(s), « ' + (txts[0] || {}).s + ' »');
+  }
+
   await ouvreBiblio();
   await dors(400);
 

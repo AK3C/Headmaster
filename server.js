@@ -3073,6 +3073,19 @@ async function handle(req, res, url) {
     });
   }
 
+  /**
+   * Les fontes d'ecriture, vendorisees pour la meme raison : une salle de cours en 4G
+   * coupe ne telecharge rien, et `fonts.googleapis.com` n'a pas a savoir ce qu'on lit.
+   */
+  if (req.method === 'GET' && /^\/vendor\/fonts\/[a-z0-9-]+\.(woff2|css)$/.test(p)) {
+    const fo = path.join(SKILL_DIR, 'public', 'vendor', 'fonts', path.basename(p));
+    if (!fs.existsSync(fo)) return send(res, 404, { error: 'fonte absente' });
+    return send(res, 200, fs.readFileSync(fo), {
+      'content-type': p.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2',
+      'cache-control': 'public, max-age=31536000',
+    });
+  }
+
   // --- auth (seulement si un token a ete demande au demarrage) ---
   if (TOKEN) {
     const token = url.searchParams.get('token') || (req.headers.authorization || '').replace(/^Bearer /, '');

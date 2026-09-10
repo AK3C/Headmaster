@@ -18,6 +18,9 @@
   rien — c'est donc a nous de lui repasser `tab` et `n`, sans quoi on entrerait dans le
   carnet sans pouvoir en sortir.
 -->
+<!-- les fontes d'ecriture, servies par nous : une salle de cours en 4G coupe ne
+     telecharge rien, et fonts.googleapis.com n'a pas a savoir ce qu'on lit -->
+<link rel="stylesheet" href="/vendor/fonts/ecriture.css">
 <style>
   :root{
     --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
@@ -203,6 +206,17 @@
     border:1px solid #22304a;border-radius:11px;padding:8px 10px;cursor:pointer}
   #cbar .etat{font:600 9px/1 var(--mono);letter-spacing:.4px;color:#2f5d3f}
   #cbar .etat.wip{color:var(--busy)}
+
+  /* ---------- l'editeur clavier ---------- */
+  /* Une touche du clavier et le panneau se replie sur ses couleurs : on n'ecrit plus a
+     la main, les outils du stylet n'ont plus rien a dire. La couleur, si — c'est la
+     meme encre. */
+  #barre.clavier > b,#barre.clavier .ep,#barre.clavier .sep{display:none}
+  #barre.clavier{padding:10px 7px}
+  .pg .curseur{position:absolute;z-index:6;width:2px;pointer-events:none;
+    animation:bat 1.05s steps(1) infinite}
+  @keyframes bat{0%,55%{opacity:1}56%,100%{opacity:0}}
+  #cbar .p.ecrit{color:var(--accent);border-color:#2c4a76}
 
   /* ---------- la selection ---------- */
   /* `pointer-events:none` sur le CADRE : pose au-dessus de la page, il attrapait tout —
@@ -400,6 +414,10 @@ document.addEventListener('keydown', (e) => {
   const t = e.target;
   const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
   if (saisie) return;                       // on ecrit : les lettres sont du texte
+  // L'editeur clavier passe avant : une fois dedans, `n` est un `n` et echap sort du
+  // mode, pas du carnet. `stopImmediatePropagation` parce que l'autre ecouteur d'echap
+  // est pose sur le meme document et fermerait le carnet dans notre dos.
+  if (toucheClavier(e)) { e.stopImmediatePropagation(); return; }
   if (A_LA_MERE.includes(e.key) || (BANDEAU && AU_BANDEAU.includes(e.key))) {
     e.preventDefault();
     pont('key', { key: e.key });
@@ -460,6 +478,11 @@ let OUTIL = 'stylo';               // stylo | surl | gomme | main
 let DERNIER_STYLO = 'stylo';       // ce que le stylet reprend quand l'outil est « main »
 let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
+// Les cinq fontes d'ecriture, dans l'ordre ou la barre les propose. Caveat d'abord :
+// c'est la seule qui reste lisible a la taille d'une reglure de 8 mm.
+const FONTES = ['Caveat', 'Patrick Hand', 'Architects Daughter', 'Kalam', 'Shadows Into Light'];
+let FONTE = FONTES[0];
+let CLAVIER = null;                // { i, k, c } : la page, la ligne, le rang du curseur
 let TRACE = null;                  // le trait en cours
 let ZOOM = 1;                      // le zoom du CARNET — pas celui du site
 let ONGLETS = [];                  // les carnets ouverts : { id, titre, tranche }
@@ -471,6 +494,7 @@ let GLISSE = null;                 // le deplacement en cours d'une selection
 try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
+  FONTE = FONTES.includes(localStorage.getItem('nt_fonte')) ? localStorage.getItem('nt_fonte') : FONTES[0];
   EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
 } catch {}
 
@@ -875,10 +899,27 @@ function rendCbar() {
   // Ni retour ni titre ici : l'onglet actif porte le nom du carnet, et le « + » des
   // onglets mene a la bibliotheque. Ne restent que les reglages de la page regardee.
   b.innerHTML = `<span class="p" id="cpage">1 / ${CARNET.pages.length}</span>`
-    + `<span class="p" id="cpapier">${esc(nomPapier(CARNET.papier))}</span>`
-    + `<span class="p" id="czoom">${Math.round(ZOOM * 100)} %</span>`
+    + (CLAVIER
+      // en mode clavier, le papier et le zoom ne servent a rien : ce qu'on veut sous la
+      // main, c'est la fonte, et de quoi ressortir sans chercher la touche echap
+      ? `<span class="p ecrit" id="cfonte">${esc(FONTE.toUpperCase())}</span>`
+        + '<span class="p ecrit" id="csors">&#215; ECRITURE</span>'
+      : `<span class="p" id="cpapier">${esc(nomPapier(CARNET.papier))}</span>`
+        + `<span class="p" id="czoom">${Math.round(ZOOM * 100)} %</span>`)
     + '<span class="etat" id="cetat"></span>';
   $('#cpage').onclick = () => ouvreSommaire();
+  if (CLAVIER) {
+    $('#cfonte').onclick = () => {
+      FONTE = FONTES[(FONTES.indexOf(FONTE) + 1) % FONTES.length];
+      garde('nt_fonte', FONTE);
+      const t = traitLigne(CLAVIER.i, CLAVIER.k);
+      if (t) { t.f = FONTE; majLigne(); }
+      rendCbar();
+      ouvreClavier(CLAVIER.i, CLAVIER.k, CLAVIER.c);   // charge la fonte, puis redessine
+    };
+    $('#csors').onclick = () => fermeClavier();
+    return;
+  }
   // taper le zoom revient a la page entiere : c'est le geste de sortie quand on s'est
   // perdu en gros plan
   $('#czoom').onclick = () => applyZoom(1);
@@ -1219,12 +1260,18 @@ function bindInk(i) {
     TRACE = null;
     // Poser la mine sur un titre du sommaire, c'est vouloir y aller — pas laisser un
     // point. On rend l'annulation qu'on avait empilee et on suit le renvoi.
-    if (estTap(t.p) && lienSous(t.i, t.p[0][0], t.p[0][1])) {
+    if (estTap(t.p)) {
       const p2 = PAGES[t.i];
-      p2.traits = p2.traits.filter((x) => x !== t);
-      if (p2.undo.length) p2.undo.pop();
-      dessine(t.i);
-      return suisLien(t.i, t.p[0]);
+      const lien = lienSous(t.i, t.p[0][0], t.p[0][1]);
+      // ... et en mode clavier, un tap pose le CURSEUR : c'est le geste qu'on attend
+      // d'un editeur, et un point d'encre n'est pas ce qu'on voulait ecrire.
+      if (lien || CLAVIER) {
+        p2.traits = p2.traits.filter((x) => x !== t);
+        if (p2.undo.length) p2.undo.pop();
+        dessine(t.i);
+        if (lien) return suisLien(t.i, t.p[0]);
+        return poseCurseurEn(t.i, { x: t.p[0][0], y: t.p[0][1] });
+      }
     }
     // sur un PDF, un surlignage se recale sur les lignes de texte qu'il a traversees
     if (t.o === 'surl' && CARNET && CARNET.pdf) alignSurl(t.i, t);
@@ -1319,6 +1366,17 @@ function traceUn(x, t, W, H) {
     if (im.complete && im.naturalWidth) {
       x.drawImage(im, b.x0 * W, b.y0 * H, (b.x1 - b.x0) * W, (b.y1 - b.y0) * H);
     }
+    return;
+  }
+  // une ligne tapee au clavier : elle vit comme un trait, avec sa couleur et sa place
+  if (t.o === 'txt') {
+    if (!t.s) return;
+    x.save();
+    x.fillStyle = t.c;
+    x.font = police(t, H);
+    x.textBaseline = 'alphabetic';
+    x.fillText(t.s, t.x * W, t.y * H);
+    x.restore();
     return;
   }
   const pts = t.p || [];
@@ -1423,6 +1481,9 @@ function bougeSel(dx, dy) {
       q[0] = Math.round((q[0] + dx) * 1000) / 1000;
       q[1] = Math.round((q[1] + dy) * 1000) / 1000;
     }
+    // une ligne tapee porte sa place a part de ses points : sans ca, elle restait sur
+    // place pendant que sa boite s'en allait
+    if (t.o === 'txt') { t.x += dx; t.y += dy; t.k = ligneAu(SEL.i, t.y); }
   }
   SEL.boite = boiteDe(SEL.traits);
   dessine(SEL.i);
@@ -1459,7 +1520,7 @@ async function versFeuilleNeuve() {
     // on la remonte EN HAUT sans la deplacer lateralement : une formule centree le reste
     contenu = traits.map((t) => Object.assign({}, t, {
       p: t.p.map((q) => [q[0], Math.round((q[1] - b.y0 + marge) * 1000) / 1000, q[2]]),
-    }));
+    }, t.o === 'txt' ? { y: t.y - b.y0 + marge } : null));
   } else {
     // La feuille neuve n'a pas la proportion de la page d'ou vient le morceau (un PDF
     // paysage, une page A4…). Reprendre telle quelle la hauteur en fraction l'ecraserait
@@ -1890,6 +1951,234 @@ async function alignSurl(i, trace) {
   sauveSoon(i);
 }
 
+/* ======================================================================
+ * L'EDITEUR CLAVIER
+ *
+ * Une touche du clavier — n'importe laquelle, hors fleches et tabulation — et le carnet
+ * bascule : le panneau de gauche se replie sur ses couleurs, un curseur se pose sur la
+ * premiere reglure libre, et on tape. Entree passe a la ligne suivante, echap sort.
+ *
+ * Pourquoi pas un `<textarea>` pose sur la page : parce qu'une ligne tapee doit vivre
+ * comme un trait — meme fichier, meme annulation, meme gomme, meme selection, meme
+ * copie vers une feuille neuve. C'est un trait de type `txt` ; tout le reste de l'app
+ * le traite comme les autres sans rien savoir de lui.
+ *
+ * Le texte se cale sur la REGLURE du papier (5 mm quadrille, 8 mm ligne), pas sur une
+ * hauteur inventee : sinon on ecrit entre les lignes, et une page mi-tapee mi-manuscrite
+ * ne tient plus ensemble.
+ * ====================================================================== */
+
+const MESURE = document.createElement('canvas').getContext('2d');
+const cssFonte = (f) => `'${(f || FONTE).replace(/'/g, '')}', 'Comic Sans MS', cursive`;
+const police = (t, H) => `${Math.max(6, t.h * H)}px ${cssFonte(t.f)}`;
+
+/** L'interligne du papier, en fraction de la HAUTEUR de page — le CSS des papiers. */
+function interligne(i) {
+  const pap = (CARNET.pdf && fondDe(i) > 0) ? 'blanc' : (CARNET.papier || 'quadrille5');
+  if (pap === 'ligne8') return 0.02694;
+  if (pap === 'quadrille5' || pap === 'points5') return 0.01684 * 2;   // une ligne = deux carreaux
+  return 0.02694;
+}
+
+const MARGE_G = 0.075;                       // le blanc a gauche, comme sur un cahier
+const ligneBase = (i, k) => (k + 1) * interligne(i) - 0.0035;
+const ligneAu = (i, y) => Math.max(0, Math.round(y / interligne(i)) - 1);
+
+/** La ligne tapee de rang `k` sur cette page, si elle existe deja. */
+const traitLigne = (i, k) => (PAGES[i] ? PAGES[i].traits.find((t) => t.o === 'txt' && t.k === k) : null);
+
+/** La largeur d'un bout de texte, en fraction de la LARGEUR de page. */
+function largeurTexte(t, jusque, W, H) {
+  MESURE.font = police(t, H);
+  return MESURE.measureText(String(t.s || '').slice(0, jusque == null ? undefined : jusque)).width / W;
+}
+
+/**
+ * Des points le long de la ligne de base : la gomme, le lasso et la boite de selection
+ * ne connaissent que `t.p`. Sans eux, une ligne tapee serait ineffacable et invisible
+ * a la selection — elle ne ferait pas partie de la page.
+ */
+function pointsBase(t, W, H) {
+  const l = largeurTexte(t, null, W, H);
+  const n = Math.max(1, Math.round(l / 0.02));
+  const p = [];
+  for (let z = 0; z <= n; z++) p.push([t.x + (l * z) / n, t.y - t.h * 0.3, 1]);
+  return p;
+}
+
+function creeLigne(i, k) {
+  const p = PAGES[i];
+  const t = { o: 'txt', k, s: '', c: COULEUR, f: FONTE,
+    h: interligne(i) * 0.86, x: MARGE_G, y: ligneBase(i, k), p: [[MARGE_G, ligneBase(i, k), 1]] };
+  p.traits.push(t);
+  return t;
+}
+
+/** Le texte a change : on recale ses points, on redessine, on replace le curseur. */
+function majLigne() {
+  if (!CLAVIER) return;
+  const { i, k } = CLAVIER;
+  const p = PAGES[i];
+  const t = traitLigne(i, k);
+  if (!t) return;
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  // une ligne vide ne reste pas dans le fichier : ce serait un trait invisible de plus
+  if (!t.s) p.traits = p.traits.filter((z) => z !== t);
+  else t.p = pointsBase(t, W, H);
+  dessine(i);
+  majCurseur();
+  sauveSoon(i);
+}
+
+function majCurseur() {
+  const vieux = document.querySelector('.pg .curseur');
+  if (!CLAVIER) { if (vieux) vieux.remove(); return; }
+  const { i, k, c } = CLAVIER;
+  const p = PAGES[i];
+  if (!p) return;
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  const t = traitLigne(i, k)
+    || { o: 'txt', s: '', f: FONTE, h: interligne(i) * 0.86, x: MARGE_G, y: ligneBase(i, k) };
+  const el = vieux || document.createElement('div');
+  el.className = 'curseur';
+  el.style.left = ((t.x + largeurTexte(t, c, W, H)) * 100) + '%';
+  el.style.top = ((t.y - t.h * 0.82) * 100) + '%';
+  el.style.height = (t.h * 0.98 * 100) + '%';
+  el.style.background = COULEUR;
+  if (el.parentNode !== p.el) p.el.appendChild(el);
+}
+
+async function ouvreClavier(i, k, c) {
+  const p = PAGES[i];
+  if (!p) return;
+  CLAVIER = { i, k, c: c == null ? (traitLigne(i, k) || { s: '' }).s.length : c };
+  $('#barre').classList.add('clavier');
+  rendBarre();
+  rendCbar();
+  majCurseur();
+  // une fonte pas encore chargee se dessine dans la fonte de repli, sans rien dire :
+  // on la demande, et on redessine quand elle est la
+  try {
+    if (document.fonts && document.fonts.load) {
+      await document.fonts.load(`${Math.round(interligne(i) * 0.86 * (p.el.clientHeight || 900))}px ${cssFonte(FONTE)}`);
+      dessine(i); majCurseur();
+    }
+  } catch {}
+}
+
+function fermeClavier() {
+  if (!CLAVIER) return;
+  const i = CLAVIER.i;
+  CLAVIER = null;
+  $('#barre').classList.remove('clavier');
+  majCurseur();
+  rendBarre();
+  rendCbar();
+  dessine(i);
+}
+
+/** Poser le curseur la ou l'on tape : la reglure la plus proche, le caractere le plus proche. */
+function poseCurseurEn(i, pt) {
+  const k = ligneAu(i, pt.y);
+  const t = traitLigne(i, k);
+  let c = 0;
+  if (t) {
+    const p = PAGES[i], W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+    c = t.s.length;
+    for (let z = 0; z <= t.s.length; z++) {
+      if (t.x + largeurTexte(t, z, W, H) >= pt.x) { c = z; break; }
+    }
+  }
+  ouvreClavier(i, k, c);
+}
+
+/**
+ * Les touches, en mode clavier. Tout ce qui produit un caractere l'ecrit ; le reste
+ * navigue. `Tab` n'est pas a nous — c'est le bandeau des espaces — et les fleches
+ * n'ouvrent pas le mode, mais une fois dedans elles deplacent le curseur.
+ */
+function toucheClavier(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  const ci = e.target;
+  if (ci && (ci.tagName === 'INPUT' || ci.tagName === 'TEXTAREA' || ci.isContentEditable)) return false;
+  if (!CARNET || $('#somm').classList.contains('on') || BANDEAU) return false;
+
+  // pas encore en mode clavier : une touche qui ECRIT nous y fait entrer
+  if (!CLAVIER) {
+    if (e.key.length !== 1 || e.key === ' ') return false;
+    if (['Tab', 'Escape'].includes(e.key)) return false;
+    const i = pageVue();
+    // la premiere reglure libre : on ne recouvre pas ce qui est deja tape
+    let k = 0;
+    const pris = (PAGES[i] || { traits: [] }).traits.filter((t) => t.o === 'txt');
+    if (pris.length) k = Math.max(...pris.map((t) => t.k)) + 1;
+    e.preventDefault();
+    ouvreClavier(i, k, 0);
+  }
+
+  const { i, k } = CLAVIER;
+  const t = traitLigne(i, k);
+  if (e.key === 'Escape') { e.preventDefault(); fermeClavier(); return true; }
+  if (e.key === 'Tab') return false;                       // au bandeau des espaces
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const suivant = k + 1;
+    if (ligneBase(i, suivant) > 0.985) return true;        // le bas de la feuille
+    CLAVIER.k = suivant;
+    CLAVIER.c = (traitLigne(i, suivant) || { s: '' }).s.length;
+    majCurseur();
+    return true;
+  }
+  if (e.key === 'Backspace') {
+    e.preventDefault();
+    if (t && CLAVIER.c > 0) {
+      t.s = t.s.slice(0, CLAVIER.c - 1) + t.s.slice(CLAVIER.c);
+      CLAVIER.c--;
+      majLigne();
+    } else if (k > 0) {                                    // remonter a la ligne d'avant
+      CLAVIER.k = k - 1;
+      CLAVIER.c = (traitLigne(i, k - 1) || { s: '' }).s.length;
+      majLigne();
+    }
+    return true;
+  }
+  if (e.key === 'Delete') {
+    e.preventDefault();
+    if (t && CLAVIER.c < t.s.length) { t.s = t.s.slice(0, CLAVIER.c) + t.s.slice(CLAVIER.c + 1); majLigne(); }
+    return true;
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    const n = t ? t.s.length : 0;
+    CLAVIER.c = Math.max(0, Math.min(n, CLAVIER.c + (e.key === 'ArrowRight' ? 1 : -1)));
+    majCurseur();
+    return true;
+  }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    const n = Math.max(0, k + (e.key === 'ArrowDown' ? 1 : -1));
+    if (ligneBase(i, n) > 0.985) return true;
+    CLAVIER.k = n;
+    CLAVIER.c = Math.min(CLAVIER.c, (traitLigne(i, n) || { s: '' }).s.length);
+    majCurseur();
+    return true;
+  }
+  if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    CLAVIER.c = e.key === 'Home' ? 0 : (t ? t.s.length : 0);
+    majCurseur();
+    return true;
+  }
+  if (e.key.length !== 1) return true;
+  e.preventDefault();
+  const cible = t || creeLigne(i, k);
+  cible.c = COULEUR; cible.f = FONTE;       // on suit la couleur et la fonte du moment
+  cible.s = cible.s.slice(0, CLAVIER.c) + e.key + cible.s.slice(CLAVIER.c);
+  CLAVIER.c++;
+  majLigne();
+  return true;
+}
+
 /* ---------- hors ligne ---------- */
 
 /**
@@ -2043,7 +2332,7 @@ function etat(quoi) {
  */
 function rendBarre() {
   const b = $('#barre');
-  b.className = '';
+  b.className = CLAVIER ? 'clavier' : '';
   const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}">${t}</b>`;
   b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM')
     + o('sel', 'SEL') + o('main', 'MAIN')
