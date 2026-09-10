@@ -114,6 +114,38 @@ setTimeout(async()=>{
   applyZoom(1);
   await dors(120);
 
+  // HORS LIGNE : le reseau lache, on continue d'ecrire, et tout repart au retour.
+  const vraiFetch0 = window.fetch;
+  window.fetch = async (u, o) => ((o && o.method === 'PUT')
+    ? Promise.reject(new Error('reseau coupe'))
+    : vraiFetch0(u, o));
+  const avantHL = PAGES[0].traits.length;
+  const rHL = PAGES[0].el.getBoundingClientRect();
+  const cvHL = PAGES[0].cv;
+  const eHL = (t, x, y) => cvHL.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 9, width: 2, height: 2 }));
+  eHL('pointerdown', rHL.left + 50, rHL.top + 300);
+  eHL('pointermove', rHL.left + 150, rHL.top + 320);
+  eHL('pointerup', rHL.left + 150, rHL.top + 320);
+  await dors(1400);
+  dit('on continue d ecrire reseau coupe', PAGES[0].traits.length === avantHL + 1,
+    PAGES[0].traits.length + ' traits en memoire');
+  const att = await enAttente();
+  dit('le trait attend dans la file', att.length >= 1, att.length + ' page(s) en attente');
+  dit('la barre du haut le dit', /hors ligne/.test(document.querySelector('#cetat').textContent),
+    document.querySelector('#cetat').textContent);
+  // le reseau revient : la file part toute seule
+  window.fetch = vraiFetch0;
+  await videFile();
+  await dors(400);
+  const att2 = await enAttente();
+  dit('au retour du reseau la file se vide', att2.length === 0, att2.length + ' page(s) en attente');
+  const surDisque = await fetch('/api/notes/' + CARNET.id + '/p/' + PAGES[0].id).then((x) => x.json());
+  dit('et le serveur a bien le trait', (surDisque.traits || []).length === PAGES[0].traits.length,
+    (surDisque.traits || []).length + ' traits sur le disque');
+  dit('la barre redit « enregistre »', /enregistre/.test(document.querySelector('#cetat').textContent),
+    document.querySelector('#cetat').textContent);
+
   // LES ONGLETS : les carnets ouverts restent ouverts, on ne repasse pas par la
   // bibliotheque pour sauter de l'un a l'autre.
   const premier = CARNET.id;

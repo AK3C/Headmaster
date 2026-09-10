@@ -772,9 +772,16 @@ async function chargePage(i) {
   const p = PAGES[i];
   if (!p || p.charge) return;
   p.charge = true;
-  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`).catch((e) => { dis('page illisible — ' + e.message); return null; });
-  if (!r || !PAGES[i] || PAGES[i] !== p) return;
-  p.traits = Array.isArray(r.traits) ? r.traits : [];
+  const carnet = CARNET.id;
+  const r = await api(`/api/notes/${carnet}/p/${p.id}`).catch(() => null);
+  if (!PAGES[i] || PAGES[i] !== p) return;
+  p.traits = (r && Array.isArray(r.traits)) ? r.traits : [];
+  // ce qui n'est pas encore parti est plus recent que ce que le serveur a : c'est le
+  // travail d'un moment ou le reseau etait coupe, il ne doit pas etre efface par une
+  // version d'avant
+  const local = await litLocal(carnet, p.id);
+  if (local && !local.envoye && Array.isArray(local.traits)) p.traits = local.traits;
+  if (!PAGES[i] || PAGES[i] !== p) return;
   dessine(i);
 }
 
@@ -1022,6 +1029,108 @@ async function alignSurl(i, trace) {
   sauveSoon(i);
 }
 
+/* ---------- hors ligne ---------- */
+
+/**
+ * Une salle de cours en 4G coupe. L'encre est donc ecrite **en local d'abord**, puis
+ * poussee au serveur ; ce qui n'est pas parti attend dans une file et repart des que le
+ * reseau revient. C'est la difference entre un jouet et quelque chose a qui l'on confie
+ * un amphi.
+ *
+ * IndexedDB parce qu'il faut que ca survive a la fermeture de l'onglet : `localStorage`
+ * plafonne a quelques megaoctets et bloque le fil pendant qu'il ecrit. Si le navigateur
+ * n'en veut pas (mode prive, quota), on retombe sur une file EN MEMOIRE : elle ne
+ * survivra pas a un rechargement, mais elle continue de renvoyer tant que l'onglet vit,
+ * ce qui vaut infiniment mieux que de perdre le trait tout de suite.
+ */
+let BASE = null;
+const FILE_MEM = new Map();        // le repli, quand IndexedDB n'est pas disponible
+
+function ouvreBase() {
+  if (BASE) return BASE;
+  BASE = new Promise((ok) => {
+    let rq;
+    try { rq = indexedDB.open('carnets', 1); } catch { return ok(null); }
+    rq.onupgradeneeded = () => {
+      try { rq.result.createObjectStore('pages', { keyPath: 'id' }); } catch {}
+    };
+    rq.onsuccess = () => ok(rq.result);
+    rq.onerror = () => ok(null);
+    setTimeout(() => ok(null), 3000);   // une base qui ne repond pas ne doit pas bloquer
+  });
+  return BASE;
+}
+
+/** Une transaction, ramenee a ce qu'on en fait ici : une seule requete, son resultat. */
+async function tx(mode, fn) {
+  const db = await ouvreBase();
+  if (!db) return null;
+  return new Promise((ok) => {
+    let rq;
+    try {
+      const t = db.transaction('pages', mode);
+      rq = fn(t.objectStore('pages'));
+      t.oncomplete = () => ok(rq && rq.result !== undefined ? rq.result : true);
+      t.onerror = () => ok(null);
+      t.onabort = () => ok(null);
+    } catch { ok(null); }
+  });
+}
+
+const cle = (carnet, page) => carnet + '/' + page;
+
+async function ecritLocal(carnet, page, traits, envoye) {
+  const enr = { id: cle(carnet, page), carnet, page, traits, envoye: !!envoye, at: Date.now() };
+  const r = await tx('readwrite', (st) => st.put(enr));
+  if (r === null) { if (envoye) FILE_MEM.delete(enr.id); else FILE_MEM.set(enr.id, enr); }
+  return enr;
+}
+
+async function litLocal(carnet, page) {
+  const r = await tx('readonly', (st) => st.get(cle(carnet, page)));
+  return r && r.id ? r : (FILE_MEM.get(cle(carnet, page)) || null);
+}
+
+async function enAttente() {
+  const r = await tx('readonly', (st) => st.getAll());
+  const list = Array.isArray(r) ? r : [...FILE_MEM.values()];
+  return list.filter((x) => x && !x.envoye);
+}
+
+/**
+ * Vider la file : on renvoie ce qui n'est pas parti. Appelee au retour du reseau, au
+ * chargement, et toutes les 20 s tant qu'il reste quelque chose — un serveur qui redemarre
+ * ne fait pas d'evenement `online`, et l'attente ne doit pas durer jusqu'au prochain trait.
+ */
+let ENVOI = false;
+async function videFile() {
+  if (ENVOI) return;
+  ENVOI = true;
+  try {
+    for (const e of await enAttente()) {
+      const r = await api(`/api/notes/${e.carnet}/p/${e.page}`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ traits: e.traits }),
+      }).catch(() => null);
+      if (!r || !r.ok) break;                 // toujours coupe : on reessaiera
+      await ecritLocal(e.carnet, e.page, e.traits, true);
+    }
+  } finally { ENVOI = false; }
+  majEtat();
+}
+
+/** L'etat d'enregistrement : ce qui reste en attente se lit dans la barre du haut. */
+async function majEtat() {
+  const n = (await enAttente()).length;
+  const el = $('#cetat');
+  if (!el) return;
+  el.className = 'etat' + (n ? ' wip' : '');
+  el.textContent = n ? `hors ligne (${n})` : 'enregistre';
+}
+
+window.addEventListener('online', videFile);
+setInterval(() => { enAttente().then((l) => { if (l.length) videFile(); }); }, 20000);
+
 /* ---------- enregistrer ---------- */
 
 /**
@@ -1041,19 +1150,23 @@ function sauveSoon(i) {
 async function sauve(i) {
   const p = PAGES[i];
   if (!p || !CARNET) return;
-  const r = await api(`/api/notes/${CARNET.id}/p/${p.id}`, {
+  const carnet = CARNET.id, page = p.id, traits = p.traits.slice();
+  // EN LOCAL D'ABORD : si le reseau lache entre ces deux lignes, le trait est deja chez
+  // nous, et il repartira tout seul.
+  await ecritLocal(carnet, page, traits, false);
+  const r = await api(`/api/notes/${carnet}/p/${page}`, {
     method: 'PUT', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ traits: p.traits }),
+    body: JSON.stringify({ traits }),
   }).catch((e) => ({ error: e.message }));
-  etat(r && r.ok ? 'ok' : 'ko');
-  if (r && r.error) dis('page non enregistree — ' + r.error);
+  if (r && r.ok) await ecritLocal(carnet, page, traits, true);
+  majEtat();
 }
 
 function etat(quoi) {
   const el = $('#cetat');
   if (!el) return;
   el.className = 'etat' + (quoi === 'wip' ? ' wip' : '');
-  el.textContent = quoi === 'wip' ? '…' : (quoi === 'ok' ? 'enregistre' : 'non enregistre');
+  el.textContent = quoi === 'wip' ? '…' : 'enregistre';
 }
 
 /* ---------- la barre, sous le pouce ---------- */
@@ -1273,6 +1386,7 @@ window.addEventListener('resize', () => { if (CARNET) rendPages(); });
  */
 (function reprends() {
   rendOnglets();
+  videFile();                       // ce qui n'est pas parti la derniere fois repart maintenant
   let dernier = null;
   try { dernier = localStorage.getItem('nt_dernier'); } catch {}
   if (dernier && ONGLETS.some((o) => o.id === dernier)) return ouvreCarnet(dernier);
