@@ -241,12 +241,6 @@
      seule, sous les projets. */
   .wsgap{flex:0 0 26px;align-self:stretch}
   /* l'interrupteur du « le stylet ouvre le carnet », en pied de bandeau */
-  /* `flex:1 0 100%` : sa propre ligne, sous les vignettes. Il ne prend jamais de la
-     largeur a la rangee, quelle que soit la longueur de son etiquette. */
-  .wspen{flex:1 0 100%;order:9;display:block;margin-top:4px;font:600 9px/1.6 var(--mono);
-    letter-spacing:.4px;color:#3d4a5c;cursor:pointer;border:1px solid transparent;
-    border-radius:7px;padding:4px 7px}
-  .wspen.on{color:var(--ok);border-color:#1d3d28;background:#101e16}
   #wsscrim{position:absolute;inset:0;z-index:25;background:rgba(3,5,8,.5);
     opacity:0;pointer-events:none;transition:opacity .18s ease-out}
   #v2.wsopen #wsscrim{opacity:1;pointer-events:auto}
@@ -1272,11 +1266,6 @@
     <div class="wsk"><s>tab</s> ouvre &nbsp; <s>&#8592;</s><s>&#8594;</s> vise<br>
       <s>1</s>&#8230;<s>9</s> direct &nbsp; <s>&#8629;</s> ouvre &nbsp; <s>esc</s> ferme
       &nbsp; <s>n</s> carnet</div>
-    <!-- L'interrupteur du « le stylet decide », sur SA PROPRE LIGNE. Il vivait a cote des
-         vignettes, et son etiquette s'allonge quand un contact est enregistre : elle
-         volait alors la largeur du bandeau, et la derniere vignette passait a la ligne
-         toute seule au bout d'un moment. -->
-    <b class="wspen" id="wspen"></b>
   </div>
 
   <aside id="tree">
@@ -6742,9 +6731,6 @@ applyWs = function (cwd, want, dir) {
 let PEN_OPENS = true;
 try { PEN_OPENS = localStorage.getItem('pd_penopens') !== 'off'; } catch {}
 
-/** Ce que le dernier contact a annonce : c'est ce que montre le bandeau. */
-let DERNIER_CONTACT = null;
-
 /**
  * Est-ce une VRAIE pointe de stylet ? Fonction pure, pour qu'elle soit verifiable :
  * c'est la seule chose qui separe « il ecrit » de « il a touche l'ecran ».
@@ -6760,17 +6746,9 @@ function pointeFine(ev) {
 }
 
 function penOuvre(ev) {
-  DERNIER_CONTACT = {
-    type: ev.pointerType || '?',
-    w: Math.round(Number(ev.width) || 0),
-    h: Math.round(Number(ev.height) || 0),
-    ouvre: false,
-  };
-  if (!PEN_OPENS || estNotes(WS) || !pointeFine(ev)) return renderPenOpt();
+  if (!PEN_OPENS || estNotes(WS) || !pointeFine(ev)) return;
   const t = ev.target;
-  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return renderPenOpt();
-  DERNIER_CONTACT.ouvre = true;
-  renderPenOpt();
+  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return;
   ev.preventDefault();
   NOTES_DEPUIS = WS;
   applyWs(WS_NOTES);
@@ -6780,32 +6758,13 @@ for (const id of ['#feed', '#empty']) {
   if (el && el.addEventListener) el.addEventListener('pointerdown', penOuvre);
 }
 
-/**
- * L'interrupteur, en pied du bandeau des espaces — et, sous lui, ce que le dernier
- * contact a annonce. Cette ligne-la n'est pas du decor : c'est la seule facon de
- * repondre « le doigt ouvre le carnet » autrement qu'a l'aveugle, sur l'appareil qui
- * pose probleme et pas sur celui du developpeur.
+/*
+ * Cet endroit portait l'interrupteur du mecanisme, et sous lui un temoin disant ce que
+ * le dernier contact avait annonce. Le temoin a servi a prouver que le doigt ne
+ * declenchait rien ; ensuite il n'a plus servi qu'a encombrer le bandeau — et son
+ * etiquette, en s'allongeant, volait la largeur d'une vignette. Le mecanisme reste,
+ * toujours actif ; `localStorage.setItem('pd_penopens', 'off')` le coupe si besoin.
  */
-function renderPenOpt() {
-  const el = $('#wspen');
-  if (!el) return;
-  const d = DERNIER_CONTACT;
-  el.textContent = (PEN_OPENS ? '✓ ' : '· ') + 'poser le stylet ouvre le carnet'
-    + (d ? `   ·   dernier contact : ${d.type} ${d.w}×${d.h} px → ${d.ouvre ? 'carnet' : 'rien'}` : '');
-  el.className = 'wspen' + (PEN_OPENS ? ' on' : '');
-}
-{
-  const el = $('#wspen');
-  if (el) {
-    el.onclick = (ev) => {
-      ev.stopPropagation();
-      PEN_OPENS = !PEN_OPENS;
-      try { localStorage.setItem('pd_penopens', PEN_OPENS ? 'on' : 'off'); } catch {}
-      renderPenOpt();
-    };
-    renderPenOpt();
-  }
-}
 
 /** Parler au carnet : il n'entend que ce qui vient de la page mere. */
 function versCarnet(o) {

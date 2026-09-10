@@ -87,7 +87,7 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // sinon le code ecrit dans une copie et le test relit une autre
   'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText',
   // l'univers carnet : la couche, son cadre, et l'interrupteur du stylet
-  'notes', 'notesFrame', 'wspen']) byId[id] = new El();
+  'notes', 'notesFrame']) byId[id] = new El();
 
 const docListeners = {};
 const document = {
@@ -1742,16 +1742,8 @@ setTimeout(() => {
   pointe('pen', 2, 2);
   console.log('70e. le stylet ouvre le carnet :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
     ws() === 'carnets:' && affiche() ? 'OK' : 'KO');
-  console.log('70e2. le bandeau montre ce que l appareil a annonce :', byId.wspen.textContent,
-    /dernier contact : pen 2×2 px → carnet/.test(byId.wspen.textContent) ? 'OK' : 'KO');
 
-  // et l'interrupteur du bandeau coupe ce mecanisme-la, sans toucher au reste
-  key('n');
-  byId.wspen.onclick({ stopPropagation() {} });
-  pointe('pen', 2, 2);
-  console.log('70f. l interrupteur coupe le stylet :', 'ws=' + ws() + ' etiquette=' + byId.wspen.textContent,
-    ws() === '/p/alpha' && /^· /.test(byId.wspen.textContent) ? 'OK' : 'KO');
-  byId.wspen.onclick({ stopPropagation() {} });   // on le remet comme on l'a trouve
+  key('n');       // on ressort du carnet pour la suite
 
   // Depuis un espace SANS agent, la fleche ne doit rien sauter : c'est ce qui
   // enfermait dans le carnet, ou il n'y a par nature aucun agent.
