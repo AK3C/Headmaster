@@ -171,13 +171,18 @@
      plus rien. Seuls ses deux boutons repondent. */
   #selcadre{position:absolute;border:1.5px dashed #4f8be3;border-radius:3px;z-index:5;
     background:rgba(79,139,227,.07);pointer-events:none}
-  #selcadre .ia,#selcadre .sup{pointer-events:auto}
+  #selcadre .ia,#selcadre .sup,#selcadre .neuve{pointer-events:auto}
   #selcadre.vide .sup{display:none}
+  #selcadre .neuve{position:absolute;right:-12px;top:20px;width:26px;height:26px;
+    border-radius:50%;background:#12261a;border:1px solid #1d3d28;color:#91cd6b;
+    display:grid;place-items:center;font:700 12px/1 var(--mono);cursor:pointer;
+    box-shadow:0 2px 8px #0008}
+  /* les trois boutons s'empilent au coin haut-droit, dans l'ordre ou l'on s'en sert */
   #selcadre .ia{position:absolute;right:-13px;top:-13px;width:28px;height:28px;
     border-radius:50%;background:var(--accent);color:#08111c;display:grid;place-items:center;
     font:700 9px/1 var(--mono);cursor:pointer;box-shadow:0 2px 8px #0008}
   #selcadre .ia:active,#selcadre .sup:active{transform:scale(.94)}
-  #selcadre .sup{position:absolute;right:-13px;top:22px;width:26px;height:26px;
+  #selcadre .sup{position:absolute;right:-12px;top:52px;width:26px;height:26px;
     border-radius:50%;background:#2a1416;border:1px solid #4a2020;color:#f0a9a3;
     display:grid;place-items:center;font:700 13px/1 var(--mono);cursor:pointer;
     box-shadow:0 2px 8px #0008}
@@ -1092,7 +1097,25 @@ function dessine(i) {
   }
 }
 
+/** Les images posees dans une page, gardees chargees : redessiner ne doit rien attendre. */
+const IMAGES_TRAITS = new Map();
+
 function traceUn(x, t, W, H) {
+  // un morceau copie d'ailleurs : le PDF et l'encre d'un coup, dans son cadre
+  if (t.o === 'img') {
+    const b = t.b || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    let im = IMAGES_TRAITS.get(t.src);
+    if (!im) {
+      im = new Image();
+      im.onload = () => { const i = PAGES.findIndex((p) => p.traits.includes(t)); if (i >= 0) dessine(i); };
+      im.src = t.src;
+      IMAGES_TRAITS.set(t.src, im);
+    }
+    if (im.complete && im.naturalWidth) {
+      x.drawImage(im, b.x0 * W, b.y0 * H, (b.x1 - b.x0) * W, (b.y1 - b.y0) * H);
+    }
+    return;
+  }
   const pts = t.p || [];
   if (!pts.length) return;
   x.save();
@@ -1202,6 +1225,52 @@ function bougeSel(dx, dy) {
 }
 
 /**
+ * Continuer sur une feuille neuve, avec ce qu'on a entoure en haut.
+ *
+ * Le geste du cours : on recopie l'enonce (ou le bout de PDF) en tete d'une page vierge,
+ * et on deroule dessous. La feuille est INSEREE juste apres celle qu'on regarde — a la
+ * fin, elle serait a la page 147 d'un polycopie.
+ *
+ * Ce qui est copie depend de ce qu'il y a : de l'encre seule se recopie en TRAITS (elle
+ * reste modifiable, effacable, deplacable) ; des qu'un PDF est dessous, c'est l'image
+ * recadree qui part, parce qu'elle porte le cours et l'encre ensemble.
+ */
+async function versFeuilleNeuve() {
+  if (!SEL || !CARNET) return;
+  const i = SEL.i, b = SEL.boite;
+  const p = PAGES[i];
+  const vecteur = !CARNET.pdf && SEL.traits.length;
+  const image = vecteur ? null : recadre(i, b);
+  const traits = vecteur ? JSON.parse(JSON.stringify(SEL.traits)) : null;
+  laisseSel();
+  const c = await api('/api/notes/' + CARNET.id, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ insere: p.id }),
+  }).catch((e) => { dis('feuille non creee — ' + e.message); return null; });
+  if (!c || !c.neuve) return;
+  const marge = 0.06;
+  const contenu = vecteur
+    // on la remonte EN HAUT sans la deplacer lateralement : une formule centree le reste
+    ? traits.map((t) => Object.assign({}, t, {
+      p: t.p.map((q) => [q[0], Math.round((q[1] - b.y0 + marge) * 1000) / 1000, q[2]]),
+    }))
+    : [{ o: 'img', src: image, b: { x0: b.x0, y0: marge, x1: b.x1, y1: marge + (b.y1 - b.y0) } }];
+  await api(`/api/notes/${CARNET.id}/p/${c.neuve}`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ traits: contenu }),
+  }).catch((e) => dis('feuille vide — ' + e.message));
+  CARNET = c;
+  rendCbar();
+  rendPages();
+  await attends(60);
+  const k = CARNET.pages.indexOf(c.neuve);
+  if (k >= 0) { await chargePage(k); vaPage(k); }
+  dis('feuille ' + (k + 1) + ' — la selection est en haut');
+}
+
+const attends = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
  * Effacer ce qu'on a entoure. La gomme efface trait par trait, ce qui est parfait pour
  * une rature et penible pour un paragraphe entier : entourer puis taper la croix, c'est
  * le meme geste que deplacer, a une touche pres. Annulable, comme tout le reste.
@@ -1235,8 +1304,10 @@ function majSel() {
   if (!c) {
     el.id = 'selcadre';
     el.innerHTML = '<b class="ia" title="donner a Claude">IA</b>'
+      + '<b class="neuve" title="continuer sur une feuille neuve">&#10133;</b>'
       + '<b class="sup" title="effacer la selection">&#215;</b>';
     el.querySelector('.ia').onclick = (ev) => { ev.stopPropagation(); donneAClaude(); };
+    el.querySelector('.neuve').onclick = (ev) => { ev.stopPropagation(); versFeuilleNeuve(); };
     el.querySelector('.sup').onclick = (ev) => { ev.stopPropagation(); effaceSel(); };
   }
   // rien d'ecrit dedans : rien a effacer ni a deplacer, la croix n'aurait aucun sens

@@ -3809,6 +3809,17 @@ async function handle(req, res, url) {
         }
         // dupliquer une page : le fichier est copie, et la copie se pose JUSTE APRES
         // l'originale — c'est la ou l'on veut la retrouver
+        // inserer une page VIERGE juste apres une autre : c'est ce que demande le
+        // « continuer sur une feuille neuve » du carnet. `ajoute` met a la fin, ce qui
+        // renverrait a la page 147 d'un polycopie.
+        if (body.insere && c.pages.includes(body.insere)) {
+          const n = 'p' + String(c.pages.length + 1).padStart(3, '0');
+          ecrit(path.join(NOTES_DIR, m[1], n + '.json'), { v: 1, papier: null, traits: [] });
+          const i = c.pages.indexOf(body.insere);
+          c.pages.splice(i + 1, 0, n);
+          if (Array.isArray(c.ratios)) c.ratios.splice(i + 1, 0, 297 / 210);
+          c.neuve = n;                      // le navigateur a besoin de savoir laquelle
+        }
         if (body.duplique && c.pages.includes(body.duplique)) {
           const n = 'p' + String(c.pages.length + 1).padStart(3, '0');
           try {
@@ -3832,9 +3843,11 @@ async function handle(req, res, url) {
         if (typeof body.papier === 'string') c.papier = body.papier;
         if (typeof body.tranche === 'string') c.tranche = body.tranche;
         c.modifie = Date.now();
+        const neuve = c.neuve;
+        delete c.neuve;                     // une reponse, pas un etat a garder sur disque
         try { ecrit(path.join(NOTES_DIR, m[1], 'carnet.json'), c); }
         catch (e) { return send(res, 500, { error: String(e) }); }
-        return send(res, 200, c);
+        return send(res, 200, Object.assign({}, c, neuve ? { neuve } : {}));
       }
     }
 

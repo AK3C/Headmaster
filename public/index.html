@@ -241,8 +241,11 @@
      seule, sous les projets. */
   .wsgap{flex:0 0 26px;align-self:stretch}
   /* l'interrupteur du « le stylet ouvre le carnet », en pied de bandeau */
-  .wspen{display:inline-block;margin-top:6px;font:600 9px/1 var(--mono);letter-spacing:.4px;
-    color:#3d4a5c;cursor:pointer;border:1px solid transparent;border-radius:7px;padding:5px 7px}
+  /* `flex:1 0 100%` : sa propre ligne, sous les vignettes. Il ne prend jamais de la
+     largeur a la rangee, quelle que soit la longueur de son etiquette. */
+  .wspen{flex:1 0 100%;order:9;display:block;margin-top:4px;font:600 9px/1.6 var(--mono);
+    letter-spacing:.4px;color:#3d4a5c;cursor:pointer;border:1px solid transparent;
+    border-radius:7px;padding:4px 7px}
   .wspen.on{color:var(--ok);border-color:#1d3d28;background:#101e16}
   #wsscrim{position:absolute;inset:0;z-index:25;background:rgba(3,5,8,.5);
     opacity:0;pointer-events:none;transition:opacity .18s ease-out}
@@ -1268,10 +1271,12 @@
     <div id="wsitems"></div>
     <div class="wsk"><s>tab</s> ouvre &nbsp; <s>&#8592;</s><s>&#8594;</s> vise<br>
       <s>1</s>&#8230;<s>9</s> direct &nbsp; <s>&#8629;</s> ouvre &nbsp; <s>esc</s> ferme
-      &nbsp; <s>n</s> carnet
-      <!-- l'interrupteur du mecanisme « le stylet decide » : il vit ici parce que c'est
-           le seul ecran ou l'on parle des espaces, et qu'il ne doit pas encombrer -->
-      <br><b class="wspen" id="wspen"></b></div>
+      &nbsp; <s>n</s> carnet</div>
+    <!-- L'interrupteur du « le stylet decide », sur SA PROPRE LIGNE. Il vivait a cote des
+         vignettes, et son etiquette s'allonge quand un contact est enregistre : elle
+         volait alors la largeur du bandeau, et la derniere vignette passait a la ligne
+         toute seule au bout d'un moment. -->
+    <b class="wspen" id="wspen"></b>
   </div>
 
   <aside id="tree">

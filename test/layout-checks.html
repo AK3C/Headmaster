@@ -140,6 +140,20 @@ setTimeout(async () => {
       tot.join(' '));
     touche('Escape'); await dors(60);
 
+    // L'etiquette du stylet ne doit RIEN prendre a la rangee : elle s'allonge des qu'un
+    // contact est enregistre, et la derniere vignette passait alors a la ligne.
+    touche('Tab'); await dors(120);
+    const rangee = document.querySelector('#wsitems').getBoundingClientRect();
+    const stylo = document.querySelector('#wspen');
+    stylo.textContent = '✓ poser le stylet ouvre le carnet   ·   dernier contact : pen 2×2 px → carnet';
+    await dors(120);
+    const rangee2 = document.querySelector('#wsitems').getBoundingClientRect();
+    R('l etiquette du stylet ne vole pas la largeur', Math.abs(rangee2.width - rangee.width) < 2,
+      Math.round(rangee.width) + 'px → ' + Math.round(rangee2.width) + 'px');
+    R('elle est sur sa propre ligne', stylo.getBoundingClientRect().top > rangee.top + 20,
+      'etiquette a ' + Math.round(stylo.getBoundingClientRect().top) + ', rangee a ' + Math.round(rangee.top));
+    touche('Escape'); await dors(60);
+
     // ... et un agent qui travaille DANS les carnets ne doit pas en ajouter une seconde
     AGENTS = AGENTS.concat([{ id: 'tut', name: 'Tuteur', cwd: '/p/notes', status: 'idle', turns: 0, costUsd: 0 }]);
     touche('Tab'); await dors(120);

@@ -173,6 +173,44 @@ setTimeout(async()=>{
   await dors(300);
   dit('on peut re-entourer apres avoir efface', !!SEL, SEL ? SEL.traits.length + ' trait(s)' : 'rien');
 
+  // CONTINUER SUR UNE FEUILLE NEUVE : la selection recopiee en haut d'une page inseree
+  // JUSTE APRES celle qu'on regarde.
+  const pagesAvant = CARNET.pages.length;
+  const idAvant = PAGES[0].id;
+  const hautAvant = Math.min(...SEL.traits[0].p.map((q) => q[1]));
+  document.querySelector('#selcadre .neuve').click();
+  await dors(1200);
+  dit('une feuille est inseree juste apres', CARNET.pages.length === pagesAvant + 1
+    && CARNET.pages[CARNET.pages.indexOf(idAvant) + 1] === CARNET.neuve,
+    CARNET.pages.join(' '));
+  const k = CARNET.pages.indexOf(CARNET.neuve);
+  await chargePage(k);
+  await dors(300);
+  const neuve = PAGES[k];
+  dit('la selection y est recopiee', neuve.traits.length > 0,
+    neuve.traits.length + ' trait(s) sur la feuille neuve');
+  const hautApres = Math.min(...(neuve.traits[0].p || [[0, 9]]).map((q) => q[1]));
+  dit('et posee EN HAUT de la feuille', hautApres < hautAvant && hautApres < 0.09,
+    'y ' + hautAvant.toFixed(3) + ' → ' + hautApres.toFixed(3));
+  dit('la page d origine n a pas bouge', PAGES[0].id === idAvant, PAGES[0].id);
+
+  // la feuille neuve a lache la selection (et refait les pages) : on en repose une, avec
+  // des references fraiches
+  vaPage(0);
+  await dors(200);
+  OUTIL = 'sel'; majDessine();
+  const cvN = PAGES[0].cv;
+  const rN = PAGES[0].el.getBoundingClientRect();
+  const eN = (t, x, y) => cvN.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 31, width: 2, height: 2 }));
+  eN('pointerdown', rN.left + 100, rN.top + 150);
+  for (const [x, y] of [[700, 150], [700, 320], [100, 320], [100, 150]]) {
+    for (let k = 1; k <= 6; k++) eN('pointermove', rN.left + x, rN.top + y);
+  }
+  eN('pointerup', rN.left + 100, rN.top + 150);
+  await dors(300);
+  dit('on peut re-entourer apres la feuille neuve', !!SEL, SEL ? SEL.traits.length + ' trait(s)' : 'rien');
+
   // le bouton IA : il envoie et deplie le tuteur
   let demande = null;
   const vraiParent = window.parent;
