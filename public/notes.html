@@ -215,6 +215,9 @@
   #barre.clavier{padding:10px 7px}
   .pg .curseur{position:absolute;z-index:6;width:2px;pointer-events:none;
     animation:bat 1.05s steps(1) infinite}
+  /* shift + fleche : ce qui est pris se voit, comme dans n'importe quel editeur */
+  .pg .selt{position:absolute;z-index:5;pointer-events:none;border-radius:2px;
+    background:rgba(79,139,227,.28)}
   @keyframes bat{0%,55%{opacity:1}56%,100%{opacity:0}}
   #cbar .p.ecrit{color:var(--accent);border-color:#2c4a76}
 
@@ -480,7 +483,9 @@ let COULEUR = COULEURS[0];
 let EPAISSEUR = 1;
 // Les cinq fontes d'ecriture, dans l'ordre ou la barre les propose. Caveat d'abord :
 // c'est la seule qui reste lisible a la taille d'une reglure de 8 mm.
-const FONTES = ['Caveat', 'Patrick Hand', 'Architects Daughter', 'Kalam', 'Shadows Into Light'];
+// ... plus « Texte » : un serif neutre, celui dans lequel on releve le texte d'un PDF —
+// une demonstration corrigee au milieu d'un polycopie ne s'ecrit pas au feutre.
+const FONTES = ['Caveat', 'Patrick Hand', 'Architects Daughter', 'Kalam', 'Shadows Into Light', 'Texte'];
 let FONTE = FONTES[0];
 let CLAVIER = null;                // { i, k, c } : la page, la ligne, le rang du curseur
 let TRACE = null;                  // le trait en cours
@@ -1196,6 +1201,9 @@ function bindInk(i) {
   c.addEventListener('pointerdown', (ev) => {
     const o = outilPour(ev);
     if (!o) return;                       // le doigt, outil « main » : on defile
+    // Poser le STYLET sur la page, c'est vouloir dessiner : on sort du mode texte et la
+    // barre rend ses outils. Le geste dit ce qu'on veut, on n'a pas a le declarer.
+    if (CLAVIER && ev.pointerType === 'pen') fermeClavier();
     ev.preventDefault();
     if (c.setPointerCapture) { try { c.setPointerCapture(ev.pointerId); } catch {} }
     const pt = pos(ev, p);
@@ -1330,7 +1338,14 @@ function dessine(i) {
   }
   const x = p.cv.getContext('2d');
   x.clearRect(0, 0, p.cv.width, p.cv.height);
+  // Les caches d'abord, TOUS : une ligne levee d'un PDF couvre le texte imprime qu'elle
+  // remplace, et si on peignait chaque cache juste avant sa ligne, celui d'en dessous
+  // effacerait la ligne qu'on vient d'ecrire au-dessus de lui.
+  masquesDe(x, p.traits, p.cv.width, p.cv.height);
   for (const t of p.traits) traceUn(x, t, p.cv.width, p.cv.height);
+  // la couche de texte du PDF n'a plus lieu d'etre une fois son texte leve : elle
+  // laisserait selectionner l'original, invisible, sous ce qu'on vient d'ecrire
+  if (p.txt) p.txt.style.display = p.traits.some((t) => t.o === 'txt' && t.m) ? 'none' : '';
   // le lasso se voit pendant qu'on le tire : un trait pointille, jamais enregistre
   if (LASSO && LASSO.i === i && LASSO.pts.length > 1) {
     x.save();
@@ -1347,6 +1362,17 @@ function dessine(i) {
 
 /** Les images posees dans une page, gardees chargees : redessiner ne doit rien attendre. */
 const IMAGES_TRAITS = new Map();
+
+/** Les caches des lignes levees d'un PDF : du blanc, la ou le document imprimait. */
+function masquesDe(x, traits, W, H) {
+  x.save();
+  x.fillStyle = '#fff';
+  for (const t of traits) {
+    if (t.o !== 'txt' || !t.m) continue;
+    x.fillRect(t.m.x0 * W, t.m.y0 * H, (t.m.x1 - t.m.x0) * W, (t.m.y1 - t.m.y0) * H);
+  }
+  x.restore();
+}
 
 function traceUn(x, t, W, H) {
   // un morceau copie d'ailleurs : le PDF et l'encre d'un coup, dans son cadre
@@ -1824,12 +1850,15 @@ async function motsDePage(i) {
   const p = PAGES[i];
   if (!p) return [];
   if (p.mots) return p.mots;
-  p.mots = [];
+  // On ne RETIENT pas une liste vide : un echec (pdf.js pas encore la, page pas encore
+  // rendue) la gravait pour de bon, et la page n'avait plus jamais de texte — ni
+  // surlignage cale, ni texte donne au tuteur, ni edition du PDF.
+  const mots = [];
   try {
     const lib = await chargePdfjs();
     if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
     const num = fondDe(i);
-    if (!num) { p.mots = []; return p.mots; }   // une feuille vierge n'a pas de texte
+    if (!num) { p.mots = []; return p.mots; }   // une feuille vierge n'a pas de texte, et ca ne changera pas
     const page = await (await DOCPDF).getPage(num);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
@@ -1838,14 +1867,15 @@ async function motsDePage(i) {
       const tr = lib.Util.transform(vp.transform, it.transform);
       const h = Math.hypot(tr[2], tr[3]) || 10;
       // en fraction de page : le zoom et la taille de l'ecran n'y changent rien
-      p.mots.push({
+      mots.push({
         s: it.str,
         x: tr[4] / vp.width, y: tr[5] / vp.height,
         w: (it.width || 0) / vp.width, h: h / vp.height,
       });
     }
-  } catch { p.mots = []; }
-  return p.mots;
+  } catch {}
+  if (mots.length) p.mots = mots;
+  return mots;
 }
 
 /** Les mots que le trait a traverses. Fonction pure : c'est elle qui decide de tout. */
@@ -1952,24 +1982,32 @@ async function alignSurl(i, trace) {
 }
 
 /* ======================================================================
- * L'EDITEUR CLAVIER
+ * L'EDITEUR TEXTE
  *
- * Une touche du clavier — n'importe laquelle, hors fleches et tabulation — et le carnet
- * bascule : le panneau de gauche se replie sur ses couleurs, un curseur se pose sur la
- * premiere reglure libre, et on tape. Entree passe a la ligne suivante, echap sort.
+ * Un MODE a part, a cote du dessin. N'importe quelle touche du clavier y fait entrer —
+ * et cette touche-la n'ecrit rien : elle change de mode, comme on repose le stylet pour
+ * prendre le clavier. Le panneau de gauche se replie alors sur ses couleurs, un curseur
+ * se pose, et on tape. Poser le STYLET sur la page en ressort et rend ses outils : le
+ * geste dit lui-meme ce qu'on veut faire.
  *
  * Pourquoi pas un `<textarea>` pose sur la page : parce qu'une ligne tapee doit vivre
- * comme un trait — meme fichier, meme annulation, meme gomme, meme selection, meme
- * copie vers une feuille neuve. C'est un trait de type `txt` ; tout le reste de l'app
- * le traite comme les autres sans rien savoir de lui.
+ * comme un trait — meme fichier, meme annulation, meme gomme, meme selection, meme copie
+ * vers une feuille neuve. C'est un trait de type `txt` ; le reste de l'app le traite
+ * comme les autres sans rien savoir de lui.
  *
- * Le texte se cale sur la REGLURE du papier (5 mm quadrille, 8 mm ligne), pas sur une
- * hauteur inventee : sinon on ecrit entre les lignes, et une page mi-tapee mi-manuscrite
- * ne tient plus ensemble.
+ * Sur du papier, le texte se cale sur la REGLURE (5 mm quadrille, 8 mm ligne). Sur un
+ * PDF, cliquer une ligne du document la LEVE : tout le texte de la page devient des
+ * lignes editables, posees a l'endroit exact ou il etait imprime, et l'original est
+ * couvert (chaque ligne porte son cache, `m`). On peut alors couper une phrase en deux,
+ * corriger un mot, inserer une ligne — ce qui suit descend. La fonte ne sera pas celle
+ * du polycopie et les largeurs ne tomberont pas au caractere pres : on reecrit le texte,
+ * on ne modifie pas le PDF, qui n'est jamais touche.
  * ====================================================================== */
 
 const MESURE = document.createElement('canvas').getContext('2d');
-const cssFonte = (f) => `'${(f || FONTE).replace(/'/g, '')}', 'Comic Sans MS', cursive`;
+const cssFonte = (f) => ((f || FONTE) === 'Texte'
+  ? "Georgia,'Times New Roman',serif"
+  : `'${String(f || FONTE).replace(/'/g, '')}', 'Comic Sans MS', cursive`);
 const police = (t, H) => `${Math.max(6, t.h * H)}px ${cssFonte(t.f)}`;
 
 /** L'interligne du papier, en fraction de la HAUTEUR de page — le CSS des papiers. */
@@ -1986,6 +2024,31 @@ const MARGE_G = 0.075;                       // le blanc a gauche, comme sur un 
 // papier, se voit immediatement sur un quadrillage : rien n'etait aligne.
 const ligneBase = (i, k) => (k + 1) * interligne(i);
 const ligneAu = (i, y) => Math.max(0, Math.round(y / interligne(i)) - 1);
+
+/** Les lignes tapees d'une page, dans l'ordre ou on les lit. */
+const lignesDe = (i) => (PAGES[i]
+  ? PAGES[i].traits.filter((t) => t.o === 'txt').sort((a, b) => (a.y - b.y) || (a.x - b.x))
+  : []);
+
+/** La page porte-t-elle le texte LEVE d'un PDF ? (une ligne levee porte son cache) */
+const pageLevee = (i) => lignesDe(i).some((t) => t.m);
+
+/**
+ * Le pas de la page : l'interligne du papier, sauf sur un PDF leve, ou c'est l'ecart
+ * MEDIAN entre ses lignes — un polycopie n'a aucune raison d'etre regle a 8 mm.
+ */
+function pasDe(i) {
+  const l = lignesDe(i);
+  if (!l.some((t) => t.m)) return interligne(i);
+  const ecarts = [];
+  for (let z = 1; z < l.length; z++) {
+    const d = l[z].y - l[z - 1].y;
+    if (d > 0.002 && d < 0.12) ecarts.push(d);
+  }
+  if (!ecarts.length) return interligne(i);
+  ecarts.sort((a, b) => a - b);
+  return ecarts[Math.floor(ecarts.length / 2)];
+}
 
 /**
  * La taille a donner a une fonte pour que ses CAPITALES fassent un carreau.
@@ -2005,8 +2068,8 @@ function hautCapitale(f) {
   MESURE.font = `100px ${cssFonte(cle)}`;
   const m = MESURE.measureText('H');
   const r = (m.actualBoundingBoxAscent || 70) / 100;
-  let sur = false;
-  try { sur = document.fonts && document.fonts.check(`100px '${cle}'`); } catch {}
+  let sur = cle === 'Texte';
+  try { sur = sur || (document.fonts && document.fonts.check(`100px '${cle}'`)); } catch {}
   if (sur) CAPS.set(cle, r);
   return r;
 }
@@ -2019,9 +2082,6 @@ function tailleFonte(i, f) {
   const cap = interligne(i) * (pap === 'quadrille5' || pap === 'points5' ? 0.5 : 0.62);
   return cap / Math.max(0.3, hautCapitale(f));
 }
-
-/** La ligne tapee de rang `k` sur cette page, si elle existe deja. */
-const traitLigne = (i, k) => (PAGES[i] ? PAGES[i].traits.find((t) => t.o === 'txt' && t.k === k) : null);
 
 /** La largeur d'un bout de texte, en fraction de la LARGEUR de page. */
 function largeurTexte(t, jusque, W, H) {
@@ -2042,55 +2102,134 @@ function pointsBase(t, W, H) {
   return p;
 }
 
-function creeLigne(i, k) {
+function creeLigne(i, y, x) {
   const p = PAGES[i];
-  const t = { o: 'txt', k, s: '', c: COULEUR, f: FONTE,
-    h: tailleFonte(i, FONTE), x: MARGE_G, y: ligneBase(i, k), p: [[MARGE_G, ligneBase(i, k), 1]] };
+  const t = { o: 'txt', k: ligneAu(i, y), s: '', c: COULEUR, f: FONTE,
+    h: tailleFonte(i, FONTE), x, y, p: [[x, y, 1]] };
   p.traits.push(t);
   return t;
 }
 
+/** La ligne posee a cette hauteur dont le texte passe par `x` — la plus proche sinon. */
+function ligneEn(i, y, x) {
+  const pas = pasDe(i);
+  const p = PAGES[i];
+  if (!p) return null;
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  let best = null, d = 1e9;
+  for (const t of lignesDe(i)) {
+    if (Math.abs(t.y - y) > pas * 0.5) continue;
+    const g = t.x, dr = t.x + largeurTexte(t, null, W, H);
+    const ecart = x < g ? g - x : (x > dr ? x - dr : 0);
+    // ... et pas trop LOIN a droite : cliquer dans la marge d'une table des matieres
+    // rattachait le mot a la ligne du titre, a l'autre bout de la page. Juste apres la
+    // fin d'une ligne, oui ; a cinq centimetres, non — c'est une ligne neuve qu'on veut.
+    if (ecart > 0.04) continue;
+    if (ecart < d) { d = ecart; best = t; }
+  }
+  return best;
+}
+
+/* ---------- ce qui est selectionne ---------- */
+
+/**
+ * La selection, ligne par ligne : `[{ t, c0, c1 }]` dans l'ordre du texte. L'ancre est
+ * posee par la premiere fleche tenue avec shift ; le curseur, lui, continue de bouger.
+ */
+function etendueSel() {
+  if (!CLAVIER || !CLAVIER.a || !CLAVIER.t) return [];
+  const l = lignesDe(CLAVIER.i);
+  const iA = l.indexOf(CLAVIER.a.t), iB = l.indexOf(CLAVIER.t);
+  if (iA < 0 || iB < 0) return [];
+  if (iA === iB) {
+    const c0 = Math.min(CLAVIER.a.c, CLAVIER.c), c1 = Math.max(CLAVIER.a.c, CLAVIER.c);
+    return c0 === c1 ? [] : [{ t: l[iA], c0, c1 }];
+  }
+  const [d, f] = iA < iB ? [iA, iB] : [iB, iA];
+  const cd = iA < iB ? CLAVIER.a.c : CLAVIER.c;
+  const cf = iA < iB ? CLAVIER.c : CLAVIER.a.c;
+  const out = [{ t: l[d], c0: cd, c1: l[d].s.length }];
+  for (let z = d + 1; z < f; z++) out.push({ t: l[z], c0: 0, c1: l[z].s.length });
+  out.push({ t: l[f], c0: 0, c1: cf });
+  return out;
+}
+
+/** Effacer ce qui est selectionne, et rendre le curseur au point de jonction. */
+function supprimeSel() {
+  const e = etendueSel();
+  if (!e.length) return false;
+  const i = CLAVIER.i, p = PAGES[i];
+  const prem = e[0], dern = e[e.length - 1];
+  pousseUndo(i);
+  prem.t.s = prem.t.s.slice(0, prem.c0) + (prem === dern ? dern.t.s.slice(dern.c1) : dern.t.s.slice(dern.c1));
+  if (prem !== dern) {
+    const ote = new Set(e.slice(1).map((z) => z.t));
+    p.traits = p.traits.filter((t) => !ote.has(t));
+  }
+  CLAVIER.t = prem.t; CLAVIER.c = prem.c0; CLAVIER.a = null;
+  CLAVIER.y = prem.t.y; CLAVIER.x0 = prem.t.x;
+  return true;
+}
+
+/* ---------- le rendu ---------- */
+
 /** Le texte a change : on recale ses points, on redessine, on replace le curseur. */
 function majLigne() {
   if (!CLAVIER) return;
-  const { i, k } = CLAVIER;
+  const { i } = CLAVIER;
   const p = PAGES[i];
-  const t = traitLigne(i, k);
-  if (!t) return;
+  if (!p) return;
   const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
-  // une ligne vide ne reste pas dans le fichier : ce serait un trait invisible de plus
-  if (!t.s) p.traits = p.traits.filter((z) => z !== t);
-  else t.p = pointsBase(t, W, H);
+  // une ligne vide qu'on a quittee ne reste pas dans le fichier : ce serait un trait
+  // invisible de plus a chaque passage
+  p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s || t === CLAVIER.t);
+  for (const t of p.traits) if (t.o === 'txt' && t.s) t.p = pointsBase(t, W, H);
   dessine(i);
   majCurseur();
   sauveSoon(i);
 }
 
 function majCurseur() {
-  const vieux = document.querySelector('.pg .curseur');
-  if (!CLAVIER) { if (vieux) vieux.remove(); return; }
-  const { i, k, c } = CLAVIER;
+  for (const v of document.querySelectorAll('.pg .curseur,.pg .selt')) v.remove();
+  if (!CLAVIER) return;
+  const { i, c } = CLAVIER;
   const p = PAGES[i];
   if (!p) return;
   const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
-  const t = traitLigne(i, k)
-    || { o: 'txt', s: '', f: FONTE, h: tailleFonte(i, FONTE), x: MARGE_G, y: ligneBase(i, k) };
-  const pas = interligne(i);
-  const el = vieux || document.createElement('div');
+  const pas = pasDe(i);
+
+  // ce qui est selectionne, une bande par ligne
+  for (const z of etendueSel()) {
+    const g = z.t.x + largeurTexte(z.t, z.c0, W, H);
+    const d = z.t.x + largeurTexte(z.t, z.c1, W, H);
+    const el = document.createElement('div');
+    el.className = 'selt';
+    el.style.left = (g * 100) + '%';
+    el.style.width = (Math.max(0.004, d - g) * 100) + '%';
+    el.style.top = ((z.t.y - z.t.h * 0.86) * 100) + '%';
+    el.style.height = (z.t.h * 1.12 * 100) + '%';
+    p.el.appendChild(el);
+  }
+
+  const t = CLAVIER.t
+    || { o: 'txt', s: '', f: FONTE, h: tailleFonte(i, FONTE), x: CLAVIER.x0, y: CLAVIER.y };
+  const el = document.createElement('div');
   el.className = 'curseur';
   el.style.left = ((t.x + largeurTexte(t, c, W, H)) * 100) + '%';
   // il tient dans le carreau, comme la lettre : cale sur la reglure et non sur le
   // cadratin de la fonte, qui n'est pas le meme d'une ecriture a l'autre
-  el.style.top = ((t.y - pas * 0.56) * 100) + '%';
-  el.style.height = (pas * 0.68 * 100) + '%';
+  el.style.top = ((t.y - Math.min(pas, t.h) * 0.86) * 100) + '%';
+  el.style.height = (Math.min(pas, t.h) * 1.08 * 100) + '%';
   el.style.background = COULEUR;
-  if (el.parentNode !== p.el) p.el.appendChild(el);
+  p.el.appendChild(el);
 }
 
-async function ouvreClavier(i, k, c) {
+/* ---------- entrer, sortir ---------- */
+
+async function ouvreClavier(i, y, x, t, c) {
   const p = PAGES[i];
   if (!p) return;
-  CLAVIER = { i, k, c: c == null ? (traitLigne(i, k) || { s: '' }).s.length : c };
+  CLAVIER = { i, y, x0: x, t: t || null, c: c || 0, a: null };
   $('#barre').classList.add('clavier');
   rendBarre();
   rendCbar();
@@ -2104,7 +2243,7 @@ async function ouvreClavier(i, k, c) {
       // repli : on la reprend, et on recale les lignes deja tapees dans cette fonte
       CAPS.delete(FONTE);
       const h = tailleFonte(i, FONTE);
-      for (const t of p.traits) if (t.o === 'txt' && t.f === FONTE) t.h = h;
+      for (const z of p.traits) if (z.o === 'txt' && z.f === FONTE && !z.m) z.h = h;
       dessine(i); majCurseur();
     }
   } catch {}
@@ -2112,34 +2251,95 @@ async function ouvreClavier(i, k, c) {
 
 function fermeClavier() {
   if (!CLAVIER) return;
-  const i = CLAVIER.i;
+  const i = CLAVIER.i, p = PAGES[i];
+  if (p) p.traits = p.traits.filter((t) => t.o !== 'txt' || t.s);
   CLAVIER = null;
   $('#barre').classList.remove('clavier');
   majCurseur();
   rendBarre();
   rendCbar();
-  dessine(i);
+  if (p) { dessine(i); sauveSoon(i); }
 }
 
-/** Poser le curseur la ou l'on tape : la reglure la plus proche, le caractere le plus proche. */
-function poseCurseurEn(i, pt) {
-  const k = ligneAu(i, pt.y);
-  const t = traitLigne(i, k);
-  let c = 0;
-  if (t) {
-    const p = PAGES[i], W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
-    c = t.s.length;
-    for (let z = 0; z <= t.s.length; z++) {
-      if (t.x + largeurTexte(t, z, W, H) >= pt.x) { c = z; break; }
-    }
+/** Ouvrir l'editeur la ou l'on vient de taper : sur une ligne, ou sur du vide. */
+async function poseCurseurEn(i, pt) {
+  const p = PAGES[i];
+  if (!p) return;
+  // sur un PDF, cliquer une ligne du document la LEVE : tout le texte de la page devient
+  // editable, et c'est ce que veut dire « ecrire dans le PDF »
+  if (CARNET.pdf && fondDe(i) > 0 && !pageLevee(i)) {
+    const mots = await motsDePage(i);
+    const sur = mots.find((m) => pt.x >= m.x - 0.01 && pt.x <= m.x + m.w + 0.01
+      && pt.y <= m.y + m.h * 0.35 && pt.y >= m.y - m.h * 1.05);
+    if (sur) { await leverPdf(i); dis('texte du PDF ouvert a l edition'); }
   }
-  ouvreClavier(i, k, c);
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  const pas = pasDe(i);
+  const t = ligneEn(i, pt.y + Math.min(pas, 0.02) * 0.35, pt.x);
+  if (t) {
+    let c = t.s.length;
+    for (let z = 0; z <= t.s.length; z++) {
+      if (t.x + largeurTexte(t, z, W, H) >= pt.x - 0.002) { c = z; break; }
+    }
+    return ouvreClavier(i, t.y, t.x, t, c);
+  }
+  // rien ici : on ecrit exactement ou l'on a clique, cale sur la reglure du papier
+  const y = pageLevee(i) ? pt.y : ligneBase(i, ligneAu(i, pt.y));
+  return ouvreClavier(i, y, Math.max(0.01, Math.min(0.96, pt.x)), null, 0);
 }
 
 /**
- * Les touches, en mode clavier. Tout ce qui produit un caractere l'ecrit ; le reste
- * navigue. `Tab` n'est pas a nous — c'est le bandeau des espaces — et les fleches
- * n'ouvrent pas le mode, mais une fois dedans elles deplacent le curseur.
+ * LEVER le texte d'une page de PDF : chaque ligne imprimee devient une ligne editable,
+ * a sa place exacte, et son original est couvert par un cache (`m`) que le trait porte
+ * avec lui — il survit donc a l'enregistrement et disparait avec l'annulation.
+ *
+ * Le PDF n'est pas modifie : il reste dessous, intact. On ecrit par-dessus.
+ */
+async function leverPdf(i) {
+  const mots = await motsDePage(i);
+  const p = PAGES[i];
+  if (!p || !mots.length) return false;
+  pousseUndo(i);
+  const tri = mots.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const lignes = [];
+  for (const m of tri) {
+    const l = lignes[lignes.length - 1];
+    if (l && Math.abs(m.y - l.y) < Math.max(l.h, m.h) * 0.5) { l.mots.push(m); l.h = Math.max(l.h, m.h); }
+    else lignes.push({ y: m.y, h: m.h, mots: [m] });
+  }
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  for (const l of lignes) {
+    l.mots.sort((a, b) => a.x - b.x);
+    let s = '', prec = null;
+    for (const m of l.mots) {
+      // pdf.js coupe une ligne en morceaux sans espace : on le remet quand il y a un
+      // vrai blanc entre deux bouts, sinon « automatefini »
+      if (prec && m.x - (prec.x + prec.w) > prec.h * 0.09 && !/\s$/.test(s)) s += ' ';
+      s += m.s; prec = m;
+    }
+    s = s.replace(/\s+/g, ' ').trim();
+    if (!s) continue;
+    const x0 = Math.min(...l.mots.map((m) => m.x));
+    const x1 = Math.max(...l.mots.map((m) => m.x + m.w));
+    const t = { o: 'txt', k: ligneAu(i, l.y), s, c: '#1b1f26', f: 'Texte',
+      h: l.h * 1.02, x: x0, y: l.y,
+      m: { x0: Math.max(0, x0 - 0.005), y0: Math.max(0, l.y - l.h * 1.08),
+        x1: Math.min(1, x1 + 0.006), y1: Math.min(1, l.y + l.h * 0.36) },
+      p: [] };
+    t.p = pointsBase(t, W, H);
+    p.traits.push(t);
+  }
+  dessine(i);
+  sauveSoon(i);
+  return true;
+}
+
+/* ---------- les touches ---------- */
+
+/**
+ * Les touches, en mode texte. Tout ce qui produit un caractere l'ecrit ; le reste
+ * navigue. `Tab` n'est pas a nous — c'est le bandeau des espaces — et la touche qui
+ * FAIT ENTRER dans le mode n'ecrit rien : elle change de mode, un point c'est tout.
  */
 function toucheClavier(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -2147,78 +2347,133 @@ function toucheClavier(e) {
   if (ci && (ci.tagName === 'INPUT' || ci.tagName === 'TEXTAREA' || ci.isContentEditable)) return false;
   if (!CARNET || $('#somm').classList.contains('on') || BANDEAU) return false;
 
-  // pas encore en mode clavier : une touche qui ECRIT nous y fait entrer
+  // pas encore en mode texte : une touche qui ecrirait nous y fait entrer, sans ecrire
   if (!CLAVIER) {
     if (e.key.length !== 1 || e.key === ' ') return false;
-    if (['Tab', 'Escape'].includes(e.key)) return false;
     const i = pageVue();
-    // la premiere reglure libre : on ne recouvre pas ce qui est deja tape
-    let k = 0;
-    const pris = (PAGES[i] || { traits: [] }).traits.filter((t) => t.o === 'txt');
-    if (pris.length) k = Math.max(...pris.map((t) => t.k)) + 1;
+    // la derniere ligne QU'ON A TAPEE — pas la derniere du polycopie leve, qui est en
+    // bas de page et n'est pas la ou l'on veut reprendre
+    const l = lignesDe(i).filter((z) => !z.m);
+    const d = l[l.length - 1];
     e.preventDefault();
-    ouvreClavier(i, k, 0);
-  }
-
-  const { i, k } = CLAVIER;
-  const t = traitLigne(i, k);
-  if (e.key === 'Escape') { e.preventDefault(); fermeClavier(); return true; }
-  if (e.key === 'Tab') return false;                       // au bandeau des espaces
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    const suivant = k + 1;
-    if (ligneBase(i, suivant) > 0.985) return true;        // le bas de la feuille
-    CLAVIER.k = suivant;
-    CLAVIER.c = (traitLigne(i, suivant) || { s: '' }).s.length;
-    majCurseur();
+    if (d) ouvreClavier(i, d.y, d.x, d, d.s.length);
+    else ouvreClavier(i, ligneBase(i, 0), MARGE_G, null, 0);
+    dis('mode texte — echap pour revenir au stylet');
     return true;
   }
+
+  const i = CLAVIER.i;
+  const pas = pasDe(i);
+  const t = CLAVIER.t;
+  // shift + fleche pose l'ancre au premier appui et la garde tant qu'on etend. Elle
+  // n'est LACHEE qu'a la fin du geste : la relacher des la premiere touche qui n'a pas
+  // shift, c'etait la perdre pile au moment ou l'on tape le caractere de remplacement.
+  const avec = e.shiftKey && /^Arrow|^Home$|^End$/.test(e.key);
+  if (avec && !CLAVIER.a && t) CLAVIER.a = { t, c: CLAVIER.c };
+  const lache = () => { CLAVIER.a = null; };
+
+  if (e.key === 'Escape') { e.preventDefault(); fermeClavier(); return true; }
+  if (e.key === 'Tab') return false;                       // au bandeau des espaces
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    supprimeSel();
+    // ce qui suit le curseur descend d'une ligne, et tout ce qui etait dessous avec
+    const reste = CLAVIER.t ? CLAVIER.t.s.slice(CLAVIER.c) : '';
+    const source = CLAVIER.t;
+    if (source) source.s = source.s.slice(0, CLAVIER.c);
+    for (const z of lignesDe(i)) {
+      if (z !== source && z.y > CLAVIER.y + 1e-6) { z.y += pas; z.k = ligneAu(i, z.y); }
+    }
+    CLAVIER.y += pas;
+    CLAVIER.t = null;
+    CLAVIER.c = 0;
+    if (reste) {
+      const n = creeLigne(i, CLAVIER.y, CLAVIER.x0);
+      n.s = reste;
+      if (source) { n.f = source.f; n.h = source.h; n.c = source.c; }
+      CLAVIER.t = n;
+    }
+    majLigne();
+    return true;
+  }
+
   if (e.key === 'Backspace') {
     e.preventDefault();
+    if (supprimeSel()) { majLigne(); return true; }
     if (t && CLAVIER.c > 0) {
       t.s = t.s.slice(0, CLAVIER.c - 1) + t.s.slice(CLAVIER.c);
       CLAVIER.c--;
       majLigne();
-    } else if (k > 0) {                                    // remonter a la ligne d'avant
-      CLAVIER.k = k - 1;
-      CLAVIER.c = (traitLigne(i, k - 1) || { s: '' }).s.length;
-      majLigne();
+      return true;
     }
+    // debut de ligne : on recolle a celle du dessus
+    const l = lignesDe(i);
+    const prec = l.filter((z) => z.y < CLAVIER.y - 1e-6).pop();
+    if (!prec) return true;
+    const n = prec.s.length;
+    if (t) { prec.s += t.s; PAGES[i].traits = PAGES[i].traits.filter((z) => z !== t); }
+    CLAVIER.t = prec; CLAVIER.c = n; CLAVIER.y = prec.y; CLAVIER.x0 = prec.x;
+    majLigne();
     return true;
   }
+
   if (e.key === 'Delete') {
     e.preventDefault();
+    if (supprimeSel()) { majLigne(); return true; }
     if (t && CLAVIER.c < t.s.length) { t.s = t.s.slice(0, CLAVIER.c) + t.s.slice(CLAVIER.c + 1); majLigne(); }
     return true;
   }
+
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
+    if (!avec) lache();
     const n = t ? t.s.length : 0;
     CLAVIER.c = Math.max(0, Math.min(n, CLAVIER.c + (e.key === 'ArrowRight' ? 1 : -1)));
     majCurseur();
     return true;
   }
+
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
-    const n = Math.max(0, k + (e.key === 'ArrowDown' ? 1 : -1));
-    if (ligneBase(i, n) > 0.985) return true;
-    CLAVIER.k = n;
-    CLAVIER.c = Math.min(CLAVIER.c, (traitLigne(i, n) || { s: '' }).s.length);
+    if (!avec) lache();
+    const bas = e.key === 'ArrowDown';
+    const l = lignesDe(i);
+    const suiv = bas
+      ? l.find((z) => z.y > CLAVIER.y + 1e-6)
+      : l.filter((z) => z.y < CLAVIER.y - 1e-6).pop();
+    if (suiv) {
+      CLAVIER.t = suiv; CLAVIER.y = suiv.y; CLAVIER.x0 = suiv.x;
+      CLAVIER.c = Math.min(CLAVIER.c, suiv.s.length);
+    } else {
+      const y = CLAVIER.y + (bas ? pas : -pas);
+      if (y < 0.005 || y > 0.99) return true;
+      CLAVIER.y = y; CLAVIER.t = null; CLAVIER.c = 0;
+    }
     majCurseur();
     return true;
   }
+
   if (e.key === 'Home' || e.key === 'End') {
     e.preventDefault();
+    if (!avec) lache();
     CLAVIER.c = e.key === 'Home' ? 0 : (t ? t.s.length : 0);
     majCurseur();
     return true;
   }
+
   if (e.key.length !== 1) return true;
   e.preventDefault();
-  const cible = t || creeLigne(i, k);
-  // on suit la couleur et la fonte du moment — et la taille qui va avec cette fonte
-  cible.c = COULEUR;
-  if (cible.f !== FONTE) { cible.f = FONTE; cible.h = tailleFonte(i, FONTE); }
+  supprimeSel();
+  const cible = CLAVIER.t || creeLigne(i, CLAVIER.y, CLAVIER.x0);
+  CLAVIER.t = cible;
+  // on suit la couleur et la fonte du moment — et la taille qui va avec cette fonte.
+  // Une ligne LEVEE d'un PDF garde les siennes : elle doit rester a sa place et a sa
+  // taille, sinon corriger un mot deforme le paragraphe.
+  if (!cible.m) {
+    cible.c = COULEUR;
+    if (cible.f !== FONTE) { cible.f = FONTE; cible.h = tailleFonte(i, FONTE); }
+  }
   cible.s = cible.s.slice(0, CLAVIER.c) + e.key + cible.s.slice(CLAVIER.c);
   CLAVIER.c++;
   majLigne();
@@ -2436,6 +2691,7 @@ async function ouvreSommaire() {
     g.appendChild(v);
     const x = cv.getContext('2d');
     x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
+    masquesDe(x, p.traits, 210, 297);
     for (const t of p.traits) traceUn(x, t, 210, 297);
     v.onclick = (ev) => {
       const a = ev.target.dataset ? ev.target.dataset.a : '';
