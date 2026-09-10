@@ -145,7 +145,8 @@ const ctx = {
     if (s.includes('/api/projects')) {
       return { projects: [{ cwd: '/p/alpha', skills: [], color: 'bleu' }, { cwd: '/p/beta', skills: ['x'], color: 'rose' }] };
     }
-    return { agents: [], defaults: { cwd: '/x' } };
+    // `notes` : le dossier des carnets, celui dont l'espace CARNETS tient lieu
+    return { agents: [], defaults: { cwd: '/x', notes: '/x/notes' } };
   } }),
   setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
   requestAnimationFrame: () => 0,
@@ -1696,6 +1697,15 @@ setTimeout(() => {
   const ws = () => ctx.localStorage.getItem('pd_ws');
   const affiche = () => byId.notes.hidden === false;
   const liste = ctx.wsList();
+  // Le dossier des carnets n'est pas un espace de plus : la vignette CARNETS le
+  // represente deja, et son agent lui appartient. Sans cela, le tuteur faisait naitre
+  // un projet « notes » a cote d'elle, pour le meme dossier.
+  ctx.refreshAgents();
+  console.log('70a0. l agent des carnets appartient a l espace CARNETS :',
+    ctx.wsKeyDe('/x/notes'), ctx.wsKeyDe('/x/notes') === 'carnets:' ? 'OK' : 'KO');
+  console.log('70a1. et le dossier ne fait pas une vignette de plus :',
+    ctx.wsList().filter((c) => c === '/x/notes').length + ' fois dans la liste',
+    ctx.wsList().every((c) => c !== '/x/notes') ? 'OK' : 'KO');
   console.log('70a. le carnet ferme toujours la file :', liste[liste.length - 1],
     liste[liste.length - 1] === 'carnets:' && liste.filter((x) => x === 'carnets:').length === 1
       ? 'OK' : 'KO');

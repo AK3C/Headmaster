@@ -1601,7 +1601,18 @@ function orderedIds() {
   return known.concat(ids.filter((id) => !known.includes(id)));
 }
 /** Le dossier d'un agent, normalise : c'est la cle d'un espace. */
-const wsKey = (a) => ((a || {}).cwd || '');
+/**
+ * A quel espace appartient un agent ? Son dossier — sauf s'il travaille dans les
+ * carnets : celui-la appartient a l'espace CARNETS, qui EST le dossier des notes. Sans
+ * cette equivalence, le tuteur faisait apparaitre un seizieme projet nomme « notes » a
+ * cote de la vignette des carnets, pour le meme dossier.
+ */
+function wsKeyDe(cwd) {
+  const c = String(cwd || '');
+  const n = String(NOTES_DIR || '');
+  return (c && n && c.replace(/\/+$/, '') === n.replace(/\/+$/, '')) ? WS_NOTES : c;
+}
+const wsKey = (a) => wsKeyDe((a || {}).cwd);
 const wsOf = (id) => wsKey(AGENTS.find((x) => x.id === id));
 /** Un agent est-il dans l'espace regarde ? Hors groupement, tout le monde l'est. */
 const inWs = (id) => WS === null || wsOf(id) === WS;
@@ -4401,7 +4412,9 @@ async function loadProjects() {
  */
 function renderProjectGrid(box, mode) {
   box.innerHTML = '';
-  for (const p of PROJECTS) {
+  // le dossier des carnets n'est pas un projet qu'on choisit : son agent nait tout seul,
+  // et l'espace CARNETS le represente deja
+  for (const p of PROJECTS.filter((x) => !x.cache)) {
     const el = document.createElement('div');
     el.className = 'proj' + (mode === 'pick' && !PICK_ADD && p.cwd === PICKED ? ' sel' : '');
     const c = COLORS[p.color] || '#5a6672';
@@ -6593,7 +6606,13 @@ function toggleNotes() {
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
 // le dernier chiffre
 const _wsListV1 = wsList;
-wsList = function () { return _wsListV1().concat([WS_NOTES]); };
+wsList = function () {
+  // le dossier des carnets est deja represente par la vignette CARNETS : le lister deux
+  // fois donnerait deux espaces pour le meme endroit
+  const sansNotes = _wsListV1().filter((c) => !NOTES_DIR
+    || String(c).replace(/\/+$/, '') !== NOTES_DIR.replace(/\/+$/, ''));
+  return sansNotes.concat([WS_NOTES]);
+};
 
 /**
  * La vignette, redessinee apres coup : elle montre des COUVERTURES la ou les autres
@@ -6611,11 +6630,14 @@ renderWs = function () {
   tuile.className = 'wi notes' + (WS === WS_NOTES ? ' on' : '')
     + (WSBAR && WSPICK === i ? ' pick' : '');
   tuile.title = 'carnets de notes';
+  const siens = AGENTS.filter((a) => wsKey(a) === WS_NOTES);
+  const attend = siens.some((a) => a.awaiting);
   tuile.innerHTML = '<div class="th">'
     + ['#4f8be3', '#c0433a', '#91cd6b'].map((c) => `<u style="background:${c}"></u>`).join('')
     + '</div>'
     + (i < 9 ? `<span class="kn">${i + 1}</span>` : '')
-    + '<div class="cap"><em class="wn">CARNETS</em></div>';
+    + '<div class="cap"><em class="wn">CARNETS</em>'
+    + (siens.length ? `<b class="${attend ? 'wait' : ''}">${siens.length}</b>` : '') + '</div>';
   const vide = document.createElement('div');
   vide.className = 'wsgap';
   box.appendChild(vide);

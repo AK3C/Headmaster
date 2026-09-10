@@ -2577,10 +2577,18 @@ function assureProjetNotes() {
   try {
     fs.mkdirSync(NOTES_DIR, { recursive: true });
     const l = loadProjects();
-    if (l.some((p) => p.cwd === NOTES_DIR)) return;
-    l.push({ cwd: NOTES_DIR, skills: ['tuteur'], color: 'bleu' });
+    const i = l.findIndex((p) => p.cwd === NOTES_DIR);
+    // Le dossier des carnets est un projet POUR LES SKILLS (le tuteur en a besoin), mais
+    // il n'est pas une vignette de plus dans le bandeau : l'espace CARNETS le represente
+    // deja. `cache` le dit a l'interface — sans ca, deux espaces pointaient le meme
+    // dossier, l'un nomme « notes », l'autre « CARNETS ».
+    const p = { cwd: NOTES_DIR, skills: ['tuteur'], color: 'bleu', cache: true };
+    if (i >= 0) {
+      if (l[i].cache && (l[i].skills || []).includes('tuteur')) return;
+      l[i] = Object.assign({}, l[i], p);
+    } else l.push(p);
     saveProjects(l);
-    log(`projet des carnets ajoute : ${NOTES_DIR} — skill tuteur`);
+    log(`carnets : ${NOTES_DIR} — skill tuteur (hors bandeau)`);
   } catch {}
 }
 

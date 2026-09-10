@@ -198,7 +198,7 @@ cd ~/Desktop/Projects && tar czf - --exclude='__pycache__' pd-cloud \
 ssh ubuntu@<ip> 'cd ~/pd-cloud && node --check server.js && node test/ui.js | tail -1'
 ```
 
-Les tests d'interface (241 controles) passent sous Linux et doivent le rester.
+Les tests d'interface (243 controles) passent sous Linux et doivent le rester.
 
 **Le skill du tuteur** (`skills/tuteur/SKILL.md`) est versionne ici mais doit etre
 **installe** pour servir : `cp -r ~/pd-cloud/skills/tuteur ~/.claude/skills/`. Le serveur
