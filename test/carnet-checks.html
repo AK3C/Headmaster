@@ -298,16 +298,33 @@ setTimeout(async()=>{
   // on la fait revenir, puis on tape DEDANS : le compte a rebours se rearme
   document.querySelector('#haut').click();
   await dors(300);
-  const hautAvantBarre = barre.getBoundingClientRect().height;
+  // « effacee » ne veut plus dire « hauteur nulle » : la barre GLISSE hors de l'ecran,
+  // sans jamais changer de taille — c'est ce qui evite de decoller la feuille
+  const basDeLaBarre = () => Math.round(barre.getBoundingClientRect().bottom);
+  const basAvant = basDeLaBarre();
   barre.click();
   await dors(1400);
   dit('la barre du haut s efface une seconde apres',
-    hautAvantBarre > 20 && barre.getBoundingClientRect().height < 3
-      && document.body.classList.contains('sansbarre'),
-    Math.round(hautAvantBarre) + 'px → ' + Math.round(barre.getBoundingClientRect().height) + 'px');
+    basAvant > 20 && basDeLaBarre() <= 1 && document.body.classList.contains('sansbarre'),
+    'bas de la barre : ' + basAvant + 'px → ' + basDeLaBarre() + 'px');
   dit('la feuille recupere la place',
     document.querySelector('#pages').getBoundingClientRect().height > 700,
     Math.round(document.querySelector('#pages').getBoundingClientRect().height) + 'px de page');
+  // ... et surtout ELLE NE BOUGE PAS : la barre passe par-dessus, elle ne pousse rien
+  const zoneCachee = document.querySelector('#pages').getBoundingClientRect();
+  const yFeuille = PAGES[0].el.getBoundingClientRect().top;
+  document.querySelector('#haut').click();
+  await dors(320);
+  const zoneVisible = document.querySelector('#pages').getBoundingClientRect();
+  dit('la barre ne decolle pas la feuille',
+    Math.abs(zoneVisible.height - zoneCachee.height) < 2
+      && Math.abs(PAGES[0].el.getBoundingClientRect().top - yFeuille) < 2,
+    'zone ' + Math.round(zoneCachee.height) + '→' + Math.round(zoneVisible.height)
+      + ' px, feuille a ' + Math.round(yFeuille) + '→' + Math.round(PAGES[0].el.getBoundingClientRect().top));
+  dit('et elle passe PAR-DESSUS', getComputedStyle(document.querySelector('#top')).position === 'absolute',
+    getComputedStyle(document.querySelector('#top')).position);
+  document.querySelector('#haut').click();
+  await dors(320);
   const languette = document.querySelector('#haut');
   dit('la languette est la, et ne prend presque rien',
     !!languette && languette.getBoundingClientRect().height <= 16
@@ -315,11 +332,10 @@ setTimeout(async()=>{
     Math.round(languette.getBoundingClientRect().height) + 'px de haut');
   languette.click();
   await dors(300);
-  dit('elle rappelle la barre', barre.getBoundingClientRect().height > 20,
-    Math.round(barre.getBoundingClientRect().height) + 'px');
+  dit('elle rappelle la barre', basDeLaBarre() > 20, 'bas a ' + basDeLaBarre() + 'px');
   await dors(1400);
-  dit('et rappelee a la main, la barre RESTE', barre.getBoundingClientRect().height > 20,
-    Math.round(barre.getBoundingClientRect().height) + 'px apres 1,4 s');
+  dit('et rappelee a la main, la barre RESTE', basDeLaBarre() > 20,
+    'bas a ' + basDeLaBarre() + 'px apres 1,4 s');
 
   // LES ONGLETS : les carnets ouverts restent ouverts, on ne repasse pas par la
   // bibliotheque pour sauter de l'un a l'autre.

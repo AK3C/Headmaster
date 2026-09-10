@@ -33,18 +33,24 @@
      SOUS la barre d'etat et la pastille devenait intouchable — plus aucun moyen de
      revenir aux agents au doigt. C'est la meme marge que la rangee du haut de l'app. */
   #top{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:var(--panel);
-    border-bottom:1px solid var(--line);overflow:hidden;
-    padding:max(9px,env(safe-area-inset-top)) 12px 9px;
-    transition:height .18s cubic-bezier(.2,.7,.3,1),padding .18s,opacity .12s}
-  /* effacee : la hauteur tombe a zero, et la feuille recupere la place */
-  body.sansbarre #top{height:0;padding-top:0;padding-bottom:0;opacity:0;border-bottom:none}
-  #haut{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:12;
+    border-bottom:1px solid var(--line);
+    padding:max(9px,env(safe-area-inset-top)) 12px 9px}
+  /* Dans un carnet, la barre est POSEE PAR-DESSUS la feuille, jamais dans le flux : elle
+     va et vient sans decoller la page. La faire entrer et sortir en poussant le papier,
+     c'est deplacer sous les yeux la ligne qu'on est en train d'ecrire. */
+  body.encarnet #top{position:absolute;left:0;right:0;top:0;z-index:11;
+    background:rgba(9,13,22,.93);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+    transition:transform .18s cubic-bezier(.2,.7,.3,1),opacity .14s}
+  body.encarnet.sansbarre #top{transform:translateY(-101%);opacity:0}
+  #haut{position:absolute;left:50%;top:0;z-index:12;transform:translateX(-50%);
     width:52px;height:15px;display:none;place-items:center;cursor:pointer;
     background:#0d1522;border:1px solid #223044;border-top:none;border-radius:0 0 9px 9px;
-    color:var(--dim);font:700 11px/1 var(--mono)}
+    color:var(--dim);font:700 11px/1 var(--mono);
+    transition:transform .18s cubic-bezier(.2,.7,.3,1)}
   /* elle n'existe que dans un carnet : dans la bibliotheque, la barre ne s'efface pas */
   body.encarnet #haut{display:grid}
-  body.sansbarre #haut{top:max(0px,env(safe-area-inset-top))}
+  /* barre visible : la languette descend se poser sous elle */
+  body.encarnet:not(.sansbarre) #haut{transform:translateX(-50%) translateY(var(--hbarre,55px))}
   #top .id{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
     letter-spacing:.8px;color:var(--accent);background:#0b1421;border:1px solid #22304a;
     border-radius:11px;padding:8px 10px;cursor:pointer}
@@ -1422,6 +1428,10 @@ async function texteSous(i, b) {
  */
 let BARRE_T = null;
 function montreBarre(on) {
+  // la hauteur reelle de la barre : c'est de combien la languette descend quand elle est
+  // la, et elle change avec l'encoche du telephone
+  const t = $('#top');
+  if (t && t.offsetHeight) document.body.style.setProperty('--hbarre', t.offsetHeight + 'px');
   document.body.classList.toggle('sansbarre', !on);
   const h = $('#haut');
   if (h) h.innerHTML = on ? '&#8963;' : '&#8964;';
