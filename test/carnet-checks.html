@@ -1003,16 +1003,27 @@ setTimeout(async()=>{
       dit('et l annuler redonne EXACTEMENT la meme image', e3.n === 0,
         e3.n + ' pixel(s) different(s) apres avoir efface la retouche');
 
-      // 3. une coupure n'est possible que si la ligne d'en dessous est libre
-      const posAvant = lignesDe(k).map((t) => t.y.toFixed(5)).join(',');
+      // 3. COUPER AU MILIEU D'UN PARAGRAPHE : la suite du paragraphe descend d'un
+      // cran, et elle SEULE — le reste de la page appartient au document (une figure,
+      // une formule qu'on n'a pas su lever ne bougeront jamais).
+      const pas3 = pasDe(k);
+      const bloc = paragrapheSous(k, cible2.y, pas3);
+      const dehors = lignesDe(k).filter((t) => t.y > cible2.y + 1e-6 && !bloc.includes(t));
+      const yBloc = bloc.map((t) => t.y);
+      const yDehors = dehors.map((t) => t.y);
       const nAvant = lignesDe(k).length;
+      CLAVIER.c = 8;
       document.dispatchEvent(new KeyboardEvent('keydown',
         { key: 'Enter', bubbles: true, cancelable: true }));
-      await dors(300);
-      dit('une coupure sans place est refusee, pas bricolee',
-        lignesDe(k).length === nAvant
-          && lignesDe(k).map((t) => t.y.toFixed(5)).join(',') === posAvant,
-        'rien n a bouge sur la page');
+      await dors(400);
+      dit('couper au milieu d un paragraphe marche', lignesDe(k).length === nAvant + 1,
+        bloc.length + ' ligne(s) de paragraphe sous le curseur');
+      dit('le paragraphe descend d un cran',
+        bloc.length > 0 && bloc.every((t, z) => Math.abs(t.y - yBloc[z] - pas3) < 1e-9),
+        bloc.length + ' ligne(s) descendues de ' + pas3.toFixed(4));
+      dit('et le reste de la page ne bouge pas',
+        dehors.every((t, z) => Math.abs(t.y - yDehors[z]) < 1e-9),
+        dehors.length + ' ligne(s) hors du paragraphe, intactes');
       fermeClavier();
       PAGES[k].traits = []; dessine(k); await sauve(k);
       vaPage(0); montrePage(0); await dors(600);
@@ -1044,6 +1055,29 @@ setTimeout(async()=>{
     dit('chaque morceau garde la fonte du document',
       runs.length > 0 && runs.every((r) => /^g_d\d+_f\d+$/.test(r.f)),
       runs.length + ' morceau(x), fontes ' + [...new Set(runs.map((r) => r.f))].join(' '));
+    // COUPER PUIS RECOLLER : le retour arriere en debut de ligne doit REMONTER la ligne,
+    // pas l'effacer. Une ligne faite de morceaux ne se recolle pas en additionnant deux
+    // textes — son texte vient de ses morceaux — et la ligne du dessous disparaissait
+    // avec tout ce qu'elle portait.
+    {
+      const cible3 = lignesDe(0).filter((t) => t.r && t.s.length > 18)[0];
+      const entier = cible3.s;
+      await ouvreClavier(0, cible3.y, cible3.x, cible3, 6);
+      tape('Enter'); await dors(350);
+      const coupee = lignesDe(0).find((t) => t.s === entier.slice(6));
+      dit('couper une ligne du PDF en deux', !!coupee && cible3.s === entier.slice(0, 6),
+        coupee ? '« ' + cible3.s + ' » + « ' + coupee.s.slice(0, 22) + ' »' : 'pas coupee');
+      CLAVIER.c = 0;
+      tape('Backspace'); await dors(350);
+      dit('et le retour arriere la REMONTE, il ne l efface pas',
+        cible3.s === entier && !lignesDe(0).includes(coupee),
+        '« ' + cible3.s.slice(0, 34) + ' »');
+      dit('les morceaux ont retrouve leur fonte et leur taille',
+        cible3.r.every((r) => r.f && r.h > 0) && cible3.r.length > 1,
+        cible3.r.length + ' morceau(x), fontes ' + [...new Set(cible3.r.map((r) => r.f))].join(' '));
+      await ouvreClavier(0, cible3.y, cible3.x, cible3, 3);
+    }
+
     // ... et couper une ligne en deux, quand la place existe sous elle
     const pas2 = pasDe(0);
     const sous = lignesDe(0).filter((t) => t.y > CLAVIER.y + 1e-6);

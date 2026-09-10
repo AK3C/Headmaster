@@ -1522,7 +1522,7 @@ function traceUn(x, t, W, H) {
       for (const r of t.r) {
         if (!r.s) continue;
         x.fillStyle = r.c || t.c;
-        x.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+        x.font = policeRun(r, H);
         x.fillText(r.s, r.x * W, r.y * H);
       }
       x.restore();
@@ -2150,6 +2150,10 @@ const cssFonte = (f) => ((f || FONTE) === 'Texte'
   ? "Georgia,'Times New Roman',serif"
   : `'${String(f || FONTE).replace(/'/g, '')}', 'Comic Sans MS', cursive`);
 const police = (t, H) => `${Math.max(6, t.h * H)}px ${cssFonte(t.f)}`;
+// un morceau porte soit une fonte du document (`g_d1_f2`, un identifiant pose par
+// pdf.js), soit l'une des notres (« Patrick Hand », qui a besoin de ses guillemets)
+const familleRun = (f) => (/^g_d\d+_f\d+$/.test(String(f)) ? `${f}, serif` : cssFonte(f));
+const policeRun = (r, H) => `${Math.max(3, r.h * H)}px ${familleRun(r.f)}`;
 
 /** L'interligne du papier, en fraction de la HAUTEUR de page — le CSS des papiers. */
 function interligne(i) {
@@ -2182,12 +2186,53 @@ const pageLevee = (i) => lignesDe(i).some((t) => t.m);
  * cran ferait donc tomber nos lignes DESSUS. On aime mieux refuser la coupure et le
  * dire que rendre une page illisible.
  */
-function placePrise(i, y0, y1) {
+/**
+ * Le PARAGRAPHE sous le curseur : les lignes qui se suivent sans trou.
+ *
+ * Couper une ligne au milieu d'un paragraphe demande de pousser la suite d'un cran. On
+ * ne pousse pas toute la page — une figure, une formule qu'on n'a pas su lever, une
+ * note de bas de page ne bougeront jamais —, seulement le bloc de lignes qui se
+ * touchent, et seulement s'il y a la place en dessous.
+ */
+function paragrapheSous(i, y, pas) {
+  const bloc = [];
+  let ref = y;
+  for (const z of lignesDe(i)) {
+    if (z.y <= y + 1e-6) continue;
+    if (z.y - ref > pas * 1.45) break;    // un trou : le paragraphe s'arrete la
+    bloc.push(z);
+    ref = z.y;
+  }
+  return bloc;
+}
+
+/**
+ * La place ou tombera la derniere ligne poussee est-elle libre ?
+ *
+ * On regarde les PIXELS de la page, en ne comptant pas ce que les lignes deplacees
+ * couvrent deja : c'est la seule facon de voir une figure ou un filet, que le texte du
+ * document ne mentionne pas.
+ */
+function placeLibre(i, y0, y1, deplacees) {
   const p = PAGES[i];
-  if (!p) return false;
-  // le texte imprime du document, leve ou non — il ne bougera pas d'un pixel
-  if (p.mots && p.mots.some((m) => m.y > y0 && m.y < y1)) return true;
-  return lignesDe(i).some((t) => t.y > y0 && t.y < y1);
+  if (!p || !p.fond || !p.fond.width) return true;
+  let d = null;
+  try { d = p.fond.getContext('2d').getImageData(0, 0, p.fond.width, p.fond.height); } catch { return true; }
+  const caches = deplacees.flatMap((t) => (Array.isArray(t.m) ? t.m : (t.m ? [t.m] : [])));
+  const l0 = Math.max(0, Math.round(y0 * d.height));
+  const l1 = Math.min(d.height - 1, Math.round(y1 * d.height));
+  let sales = 0;
+  for (let y = l0; y <= l1; y++) {
+    const fy = y / d.height;
+    for (let x = 0; x < d.width; x += 2) {
+      const k = (y * d.width + x) * 4;
+      if (0.299 * d.data[k] + 0.587 * d.data[k + 1] + 0.114 * d.data[k + 2] > 190) continue;
+      const fx = x / d.width;
+      if (caches.some((b) => fx >= b.x0 && fx <= b.x1 && fy >= b.y0 && fy <= b.y1)) continue;
+      if (++sales > 40) return false;    // 40 pixels : au-dela ce n'est plus une bavure
+    }
+  }
+  return true;
 }
 
 /**
@@ -2262,7 +2307,7 @@ const majTexte = (t) => { t.s = t.r.map((r) => r.s).join(''); return t.s; };
  * pas, et c'est lui qui rattrape le cheveu d'ecart entre nos largeurs et celles du PDF.
  */
 function largeurRun(r, W, H) {
-  MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+  MESURE.font = policeRun(r, H);
   const nue = MESURE.measureText(r.s).width / W;
   return (r.vide && r.we != null) ? Math.max(nue, r.we) : nue;
 }
@@ -2288,7 +2333,7 @@ function xCurseur(t, c, W, H) {
   let n = 0;
   for (const r of t.r) {
     if (c <= n + r.s.length) {
-      MESURE.font = `${Math.max(3, r.h * H)}px ${r.f}, serif`;
+      MESURE.font = policeRun(r, H);
       return r.x + MESURE.measureText(r.s.slice(0, c - n)).width / W;
     }
     n += r.s.length;
@@ -2307,6 +2352,34 @@ function recaleRuns(t, depuis, W, H) {
     const p = t.r[z - 1];
     t.r[z].x = p.x + largeurRun(p, W, H);
   }
+}
+
+/**
+ * Recoller deux lignes : `bas` disparait a la fin de `haut`.
+ *
+ * Une ligne faite de MORCEAUX ne se recolle pas en additionnant deux textes : son texte
+ * est calcule a partir de ses morceaux, donc l'affectation etait perdue au rendu
+ * suivant — et comme la ligne du dessous, elle, avait bien ete retiree, le retour
+ * arriere ne remontait pas la ligne : il l'effacait. Ce sont les MORCEAUX qui passent,
+ * avec leur fonte, leur taille et leur couleur ; et les caches avec eux, sinon le texte
+ * imprime que la ligne du dessous recouvrait reapparaitrait.
+ */
+function fusionne(i, haut, bas) {
+  const p = PAGES[i];
+  const W = p.el.clientWidth || 1, H = p.el.clientHeight || 1;
+  const enRuns = (t) => (t.r ? t.r : [{ s: t.s, f: t.f, h: t.h, y: t.y, x: t.x, c: t.c }]);
+  if (haut.r || bas.r) {
+    haut.r = enRuns(haut).concat(enRuns(bas));
+    for (const r of haut.r) r.y = haut.y;
+    haut.mod = true;
+    majTexte(haut);
+    recaleRuns(haut, 0, W, H);
+  } else {
+    haut.s += bas.s;
+  }
+  if (bas.m) haut.m = (haut.m || []).concat(bas.m);
+  haut.auto = false;                    // recollee a la main : c'est une ligne a nous
+  p.traits = p.traits.filter((z) => z !== bas);
 }
 
 /** Remplacer `[c0, c1[` par `ins` — que la ligne soit d'un bloc ou faite de morceaux. */
@@ -2772,10 +2845,17 @@ function toucheClavier(e) {
     // ligne d'en dessous est LIBRE — sinon on refuse et on le dit, plutot que de rendre
     // la page illisible.
     const surPdf = !!(CARNET.pdf && fondDe(i) > 0);
-    if (surPdf && source && source.r
-      && placePrise(i, CLAVIER.y + pas * 0.45, CLAVIER.y + pas * 1.45)) {
-      dis('pas de place pour une ligne ici — le document ne peut pas se decaler');
-      return true;
+    let bloc = [];
+    if (surPdf && source && source.r) {
+      bloc = paragrapheSous(i, CLAVIER.y, pas);
+      const dernier = bloc.length ? bloc[bloc.length - 1] : source;
+      const arrivee = dernier.y + pas;
+      const h = dernier.h || pas * 0.7;
+      if (arrivee > 0.97
+        || !placeLibre(i, arrivee - h * 1.0, arrivee + h * 0.32, bloc.concat([source]))) {
+        dis('pas de place pour une ligne ici — le document ne peut pas se decaler');
+        return true;
+      }
     }
     // ce qui suit le curseur part a la ligne — morceaux compris, chacun gardant sa
     // fonte et sa taille : couper une phrase de polycopie en deux ne doit pas la
@@ -2798,11 +2878,13 @@ function toucheClavier(e) {
     } else if (source) {
       source.s = source.s.slice(0, CLAVIER.c);
     }
-    // sur du papier, la suite descend d'un cran ; sur un PDF, rien ne bouge (voir plus haut)
-    if (!surPdf) {
-      for (const z of lignesDe(i)) {
-        if (z !== source && z.y > CLAVIER.y + 1e-6) { z.y += pas; z.k = ligneAu(i, z.y); }
-      }
+    // sur du papier, toute la suite descend d'un cran ; sur un PDF, seulement le
+    // paragraphe — le reste de la page appartient au document
+    const bouge = surPdf ? bloc
+      : lignesDe(i).filter((z) => z !== source && z.y > CLAVIER.y + 1e-6);
+    for (const z of bouge) {
+      z.y += pas; z.k = ligneAu(i, z.y);
+      if (z.r) { for (const r of z.r) r.y += pas; z.mod = true; z.auto = false; }
     }
     CLAVIER.y += pas;
     CLAVIER.t = null;
@@ -2841,7 +2923,7 @@ function toucheClavier(e) {
     const prec = l.filter((z) => z.y < CLAVIER.y - 1e-6).pop();
     if (!prec) return true;
     const n = prec.s.length;
-    if (t) { prec.s += t.s; PAGES[i].traits = PAGES[i].traits.filter((z) => z !== t); }
+    if (t) fusionne(i, prec, t);
     CLAVIER.t = prec; CLAVIER.c = n; CLAVIER.y = prec.y; CLAVIER.x0 = prec.x;
     majLigne();
     return true;
@@ -2854,6 +2936,12 @@ function toucheClavier(e) {
       const p2 = PAGES[i];
       remplace(t, CLAVIER.c, CLAVIER.c + 1, '', p2.el.clientWidth || 1, p2.el.clientHeight || 1);
       majLigne();
+      return true;
+    }
+    // en bout de ligne, c'est la SUIVANTE qui remonte — le pendant du retour arriere
+    if (t) {
+      const suiv = lignesDe(i).find((z) => z.y > CLAVIER.y + 1e-6);
+      if (suiv) { fusionne(i, t, suiv); majLigne(); }
     }
     return true;
   }
