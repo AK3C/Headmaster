@@ -153,6 +153,26 @@ setTimeout(async()=>{
     'x ' + xAvant.toFixed(3) + ' → ' + SEL.traits[0].p[0][0].toFixed(3));
   dit('rien ne s est perdu en chemin', PAGES[0].traits.length === nAvant,
     PAGES[0].traits.length + ' traits');
+  // la croix efface ce qu'on a entoure — en un geste, et ca s'annule
+  const nSel = SEL.traits.length, nTot = PAGES[0].traits.length;
+  document.querySelector('#selcadre .sup').click();
+  await dors(300);
+  dit('la croix efface la selection', PAGES[0].traits.length === nTot - nSel && !SEL,
+    nTot + ' → ' + PAGES[0].traits.length + ' traits');
+  annule();
+  await dors(200);
+  dit('et « annuler » la ramene', PAGES[0].traits.length === nTot,
+    PAGES[0].traits.length + ' traits');
+  // on refait une selection pour la suite
+  OUTIL = 'sel'; majDessine();
+  ep('pointerdown', rs.left + 300, rs.top + 180, 14);
+  for (const [x, y] of [[420, 180], [420, 300], [300, 300], [300, 180]]) {
+    for (let k = 1; k <= 6; k++) ep('pointermove', rs.left + x, rs.top + y, 14);
+  }
+  ep('pointerup', rs.left + 300, rs.top + 180, 14);
+  await dors(300);
+  dit('on peut re-entourer apres avoir efface', !!SEL, SEL ? SEL.traits.length + ' trait(s)' : 'rien');
+
   // le bouton IA : il envoie et deplie le tuteur
   let demande = null;
   const vraiParent = window.parent;

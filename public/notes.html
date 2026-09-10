@@ -162,7 +162,11 @@
   #selcadre .ia{position:absolute;right:-13px;top:-13px;width:28px;height:28px;
     border-radius:50%;background:var(--accent);color:#08111c;display:grid;place-items:center;
     font:700 9px/1 var(--mono);cursor:pointer;box-shadow:0 2px 8px #0008}
-  #selcadre .ia:active{transform:scale(.94)}
+  #selcadre .ia:active,#selcadre .sup:active{transform:scale(.94)}
+  #selcadre .sup{position:absolute;right:-13px;top:22px;width:26px;height:26px;
+    border-radius:50%;background:#2a1416;border:1px solid #4a2020;color:#f0a9a3;
+    display:grid;place-items:center;font:700 13px/1 var(--mono);cursor:pointer;
+    box-shadow:0 2px 8px #0008}
 
   /* ---------- le tuteur ---------- */
   /* Replie, il ne prend RIEN : une languette de 15 px collee au bord. Deplie, il se pose
@@ -1127,6 +1131,21 @@ function bougeSel(dx, dy) {
   majSel();
 }
 
+/**
+ * Effacer ce qu'on a entoure. La gomme efface trait par trait, ce qui est parfait pour
+ * une rature et penible pour un paragraphe entier : entourer puis taper la croix, c'est
+ * le meme geste que deplacer, a une touche pres. Annulable, comme tout le reste.
+ */
+function effaceSel() {
+  if (!SEL) return;
+  const i = SEL.i, p = PAGES[i];
+  pousseUndo(i);
+  p.traits = p.traits.filter((t) => !SEL.traits.includes(t));
+  laisseSel();
+  dessine(i);
+  sauveSoon(i);
+}
+
 function laisseSel() {
   SEL = null;
   const c = $('#selcadre');
@@ -1145,8 +1164,10 @@ function majSel() {
   const el = c || document.createElement('div');
   if (!c) {
     el.id = 'selcadre';
-    el.innerHTML = '<b class="ia" title="donner a Claude">IA</b>';
+    el.innerHTML = '<b class="ia" title="donner a Claude">IA</b>'
+      + '<b class="sup" title="effacer la selection">&#215;</b>';
     el.querySelector('.ia').onclick = (ev) => { ev.stopPropagation(); donneAClaude(); };
+    el.querySelector('.sup').onclick = (ev) => { ev.stopPropagation(); effaceSel(); };
   }
   const b = SEL.boite;
   el.style.left = (b.x0 * 100) + '%';
