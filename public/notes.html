@@ -665,16 +665,26 @@ function chargePdfjs() {
  * Le fond d'une page : la page du PDF, rendue a la taille ou on la regarde. Le document
  * n'est JAMAIS modifie — l'encre vit dans son propre fichier, a cote.
  */
+/** Quelle page du PDF cette feuille montre — `0` si c'est une feuille vierge. */
+function fondDe(i) {
+  if (!CARNET || !CARNET.pdf) return 0;
+  const f = CARNET.fonds;
+  if (!Array.isArray(f)) return i + 1;          // carnet importe avant la liste
+  return Number(f[i]) > 0 ? Number(f[i]) : 0;
+}
+
 async function rendFond(i) {
   const p = PAGES[i];
   if (!p || !p.fond || p.fondFait || !CARNET.pdf) return;
+  const num = fondDe(i);
+  if (!num) return;                             // feuille inseree : rien a poser dessous
   p.fondFait = true;
   try {
     const lib = await chargePdfjs();
     if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
     const doc = await DOCPDF;
     if (!PAGES[i] || PAGES[i] !== p) return;
-    const page = await doc.getPage(i + 1);
+    const page = await doc.getPage(num);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const v1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * dpr });
@@ -852,14 +862,17 @@ function rendPages() {
   const W = largeurPage();
   CARNET.pages.forEach((id, i) => {
     const el = document.createElement('div');
-    el.className = 'pg ' + (CARNET.papier || 'quadrille5');
+    // une feuille inseree dans un PDF est du PAPIER : elle prend le quadrillage plutot
+    // que le blanc du document
+    const vierge = CARNET.pdf && CARNET.fonds && !(Number(CARNET.fonds[i]) > 0);
+    el.className = 'pg ' + (vierge ? 'quadrille5' : (CARNET.papier || 'quadrille5'));
     // chaque page garde SA proportion : celle du PDF importe, sinon celle d'une feuille
     const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
     el.style.width = W + 'px';
     el.style.height = Math.round(W * ratio) + 'px';
     // 0x0 a la naissance : un <canvas> mesure 300x150 par DEFAUT, soit 180 ko de pixels
     // par page qu'on ne regarde meme pas — cinquante megaoctets pour un polycopie.
-    if (CARNET.pdf) {
+    if (CARNET.pdf && ((CARNET.fonds && Number(CARNET.fonds[i]) > 0) || !CARNET.fonds)) {
       const fond = document.createElement('canvas');
       fond.className = 'fond';
       fond.width = 0; fond.height = 0;
@@ -1141,7 +1154,11 @@ function traceUn(x, t, W, H) {
     let im = IMAGES_TRAITS.get(t.src);
     if (!im) {
       im = new Image();
-      im.onload = () => { const i = PAGES.findIndex((p) => p.traits.includes(t)); if (i >= 0) dessine(i); };
+      // On redessine TOUTES les pages a l'ecran, pas « celle qui contient ce trait » :
+      // apres un `rendPages` (une page inseree, par exemple), les traits sont relus du
+      // serveur et ce sont d'autres objets — la recherche echouait, et l'image ne
+      // s'affichait jamais. C'est ce qui faisait « ca ne marche pas du tout ».
+      im.onload = () => { for (let k = 0; k < PAGES.length; k++) if (PAGES[k].visible) dessine(k); };
       im.src = t.src;
       IMAGES_TRAITS.set(t.src, im);
     }
@@ -1283,12 +1300,27 @@ async function versFeuilleNeuve() {
   }).catch((e) => { dis('feuille non creee — ' + e.message); return null; });
   if (!c || !c.neuve) return;
   const marge = 0.06;
-  const contenu = vecteur
+  let contenu;
+  if (vecteur) {
     // on la remonte EN HAUT sans la deplacer lateralement : une formule centree le reste
-    ? traits.map((t) => Object.assign({}, t, {
+    contenu = traits.map((t) => Object.assign({}, t, {
       p: t.p.map((q) => [q[0], Math.round((q[1] - b.y0 + marge) * 1000) / 1000, q[2]]),
-    }))
-    : [{ o: 'img', src: image, b: { x0: b.x0, y0: marge, x1: b.x1, y1: marge + (b.y1 - b.y0) } }];
+    }));
+  } else {
+    // La feuille neuve n'a pas la proportion de la page d'ou vient le morceau (un PDF
+    // paysage, une page A4…). Reprendre telle quelle la hauteur en fraction l'ecraserait
+    // ou l'etirerait : on la recalcule a partir des pixels de l'image.
+    const im = new Image();
+    im.src = image;
+    await new Promise((ok) => { im.onload = ok; im.onerror = ok; });
+    const large = b.x1 - b.x0;
+    const rNeuve = A4;
+    const haut = im.naturalWidth
+      ? (large * im.naturalHeight) / (im.naturalWidth * rNeuve)
+      : (b.y1 - b.y0);
+    contenu = [{ o: 'img', src: image,
+      b: { x0: b.x0, y0: marge, x1: b.x1, y1: Math.min(0.97, marge + haut) } }];
+  }
   await api(`/api/notes/${CARNET.id}/p/${c.neuve}`, {
     method: 'PUT', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ traits: contenu }),
@@ -1575,7 +1607,9 @@ async function motsDePage(i) {
   try {
     const lib = await chargePdfjs();
     if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
-    const page = await (await DOCPDF).getPage(i + 1);
+    const num = fondDe(i);
+    if (!num) { p.mots = []; return p.mots; }   // une feuille vierge n'a pas de texte
+    const page = await (await DOCPDF).getPage(num);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
     for (const it of (tc.items || [])) {

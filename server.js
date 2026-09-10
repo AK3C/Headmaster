@@ -2551,6 +2551,9 @@ function lireCarnet(id) {
     const c = JSON.parse(fs.readFileSync(path.join(NOTES_DIR, id, 'carnet.json'), 'utf8'));
     c.id = id;
     c.pages = Array.isArray(c.pages) && c.pages.length ? c.pages : ['p001'];
+    // les carnets importes avant que les fonds soient nommes : chaque feuille montrait
+    // alors la page du PDF de son rang, ce qui etait vrai tant qu'on n'inserait rien
+    if (c.pdf && !Array.isArray(c.fonds)) c.fonds = c.pages.map((_, k) => k + 1);
     return c;
   } catch { return null; }
 }
@@ -3775,6 +3778,10 @@ async function handle(req, res, url) {
           v: 1, titre, papier: pdf ? 'blanc' : (body.papier || 'quadrille5'),
           tranche: body.tranche || '#4f8be3',
           pdf: pdf ? 'source.pdf' : null, ratios: pdf ? ratios : null,
+          // QUELLE page du PDF chaque feuille montre. Sans cette liste, inserer une
+          // feuille decalait tous les fonds suivants d'un rang : la page 12 du carnet
+          // affichait la 11 du polycopie.
+          fonds: pdf ? pages.map((_, k) => k + 1) : null,
           pages, cree: Date.now(), modifie: Date.now(),
         });
       } catch (e) { return send(res, 500, { error: String(e) }); }
@@ -3794,6 +3801,7 @@ async function handle(req, res, url) {
           // une page ajoutee au bout d'un PDF n'a pas de fond : c'est du papier, et il
           // a la proportion d'une feuille
           if (Array.isArray(c.ratios)) c.ratios.push(297 / 210);
+          if (Array.isArray(c.fonds)) c.fonds.push(null);
         }
         // supprimer un carnet : on le DEPLACE dans une corbeille, on ne l'efface pas.
         // Un carnet, c'est des heures de cours ; un dossier qui change de nom se
@@ -3818,6 +3826,7 @@ async function handle(req, res, url) {
           const i = c.pages.indexOf(body.insere);
           c.pages.splice(i + 1, 0, n);
           if (Array.isArray(c.ratios)) c.ratios.splice(i + 1, 0, 297 / 210);
+          if (Array.isArray(c.fonds)) c.fonds.splice(i + 1, 0, null);   // vierge : aucun fond
           c.neuve = n;                      // le navigateur a besoin de savoir laquelle
         }
         if (body.duplique && c.pages.includes(body.duplique)) {
@@ -3829,14 +3838,17 @@ async function handle(req, res, url) {
           const i = c.pages.indexOf(body.duplique);
           c.pages.splice(i + 1, 0, n);
           if (Array.isArray(c.ratios)) c.ratios.splice(i + 1, 0, c.ratios[i] || (297 / 210));
+          // la copie montre le MEME fond que l'originale
+          if (Array.isArray(c.fonds)) c.fonds.splice(i + 1, 0, c.fonds[i] === undefined ? null : c.fonds[i]);
         }
         if (body.retire && c.pages.length > 1) {
           const i = c.pages.indexOf(body.retire);
           if (i >= 0) {
             c.pages.splice(i, 1);                 // le fichier reste : rien ne se perd
             // et sa proportion avec elle, sinon toutes les pages suivantes d'un PDF
-            // prendraient la hauteur de leur voisine
+            // prendraient la hauteur de leur voisine — de meme pour son fond
             if (Array.isArray(c.ratios)) c.ratios.splice(i, 1);
+            if (Array.isArray(c.fonds)) c.fonds.splice(i, 1);
           }
         }
         if (typeof body.titre === 'string' && body.titre.trim()) c.titre = body.titre.trim().slice(0, 80);

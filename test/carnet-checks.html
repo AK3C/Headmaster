@@ -448,6 +448,56 @@ setTimeout(async()=>{
   applyZoom(1);
   await dors(400);
 
+  // LA FEUILLE NEUVE DEPUIS UN PDF : c'est le cas qui ne marchait pas — l'image copiee
+  // n'apparaissait jamais. On verifie donc qu'elle est VRAIMENT dessinee.
+  OUTIL = 'sel'; majDessine();
+  const rF = PAGES[0].el.getBoundingClientRect();
+  const cvF = PAGES[0].cv;
+  const eF = (t, x, y) => cvF.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+    pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 41, width: 2, height: 2 }));
+  const zone = [[0.2, 0.12], [0.8, 0.12], [0.8, 0.3], [0.2, 0.3], [0.2, 0.12]];
+  eF('pointerdown', rF.left + zone[0][0] * rF.width, rF.top + zone[0][1] * rF.height);
+  for (const [fx, fy] of zone.slice(1)) {
+    for (let k = 1; k <= 6; k++) eF('pointermove', rF.left + fx * rF.width, rF.top + fy * rF.height);
+  }
+  eF('pointerup', rF.left + zone[0][0] * rF.width, rF.top + zone[0][1] * rF.height);
+  await dors(300);
+  dit('on entoure un bout du PDF', !!SEL, SEL ? 'zone posee' : 'rien');
+  const pagesAv = CARNET.pages.length;
+  const idCourante = PAGES[0].id;
+  const suivanteAv = CARNET.pages[1];
+  document.querySelector('#selcadre .neuve').click();
+  await dors(2000);
+  const kN = CARNET.pages.indexOf(CARNET.neuve);
+  dit('la feuille neuve est ENTRE la courante et la suivante',
+    CARNET.pages.length === pagesAv + 1 && CARNET.pages[kN - 1] === idCourante
+      && CARNET.pages[kN + 1] === suivanteAv,
+    CARNET.pages.slice(0, 4).join(' '));
+  const pN = PAGES[kN];
+  dit('elle est vierge de PDF', !pN.fond || !pN.fond.width, 'pas de fond');
+  await chargePage(kN);
+  await dors(200);
+  dit('le passage entoure y est copie', pN.traits.length === 1 && pN.traits[0].o === 'img',
+    pN.traits.length + ' trait, type ' + (pN.traits[0] || {}).o);
+  // ... et il est VRAIMENT dessine : on regarde les pixels
+  montrePage(kN);
+  let essaisI = 0;
+  const encre = () => {
+    if (!pN.cv.width) return 0;
+    const d = pN.cv.getContext('2d').getImageData(0, 0, pN.cv.width, Math.round(pN.cv.height * 0.4)).data;
+    let n = 0;
+    for (let k = 3; k < d.length; k += 4 * 97) if (d[k] > 10) n++;
+    return n;
+  };
+  while (essaisI++ < 40 && !encre()) await dors(150);
+  dit('et il est vraiment DESSINE sur la feuille', encre() > 10, encre() + ' points d image');
+  const bImg = pN.traits[0].b;
+  dit('pose en haut, et sans etre ecrase', bImg.y0 < 0.1 && bImg.y1 > bImg.y0 + 0.02,
+    'y ' + bImg.y0.toFixed(3) + ' → ' + bImg.y1.toFixed(3));
+  OUTIL = 'stylo'; majDessine();
+  vaPage(0);
+  await dors(200);
+
   // LE SURLIGNEUR SUR UN PDF : il doit se recaler sur les lignes de texte. On ne devine
   // pas ou est le texte — on demande a l'app ou il est, et on surligne DESSUS.
   const mots = await motsDePage(0);
