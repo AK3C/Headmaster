@@ -1396,6 +1396,7 @@ let PLUME_T = null;
 function plumeActive() {
   const c = $('#carnet');
   if (c) c.classList.add('plume');
+  ancreOublie();                // on ecrit : la main posee n'est pas une commande
   clearTimeout(PLUME_T);
   PLUME_T = setTimeout(() => { if (c) c.classList.remove('plume'); }, 600);
 }
@@ -3597,7 +3598,7 @@ for (const ev of ['touchstart', 'touchmove']) {
  * garantit que `NAV` est deja decide quand le pincement s'interroge.
  */
 const ANCRE_BANDE = 96;     // le bord gauche, en pixels — large comme une main posee
-const ANCRE_TENUE = 400;    // le temps qu'il faut tenir avant que la navigation s'arme
+const ANCRE_TENUE = 300;    // le temps qu'il faut tenir avant que la navigation s'arme
 const NAV_SEUIL = 60;       // le balayage qui compte
 let ANCRE = null;           // le doigt qui tient : { id, x, y, pret, rate }
 let NAV = null;             // celui qui balaie : { id, x, y, fait }
@@ -3656,10 +3657,18 @@ function navVers(dir) {
   };
   box.addEventListener('touchstart', (e) => {
     if (!e.touches) return;
+    // le doigt qui tenait n'est plus dans la liste : son `touchend` s'est perdu (il
+    // arrive quand le systeme reprend le geste). Sans ce filet, le liseré restait
+    // allume sur une main qui n'est plus posee.
+    if (ANCRE && !doigt(e, ANCRE.id)) ancreOublie();
     if (!ANCRE) {
       // le tout PREMIER doigt, et lui seul : deux doigts poses ensemble sont un pincement
       if (e.touches.length !== 1 || !dansBandeGauche(e.touches[0])) return;
       const t = e.touches[0];
+      // NI LA PAUME, NI LE STYLET. Ecrire, c'est poser la main sur la tablette : le
+      // liseré s'allumait tout seul au bout d'une demi-seconde, sans qu'aucun doigt
+      // n'ait ete pose volontairement — et il bloquait alors le defilement.
+      if (paume() || paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0))) return;
       ANCRE = { id: t.identifier, x: t.clientX, y: t.clientY };
       clearTimeout(ANCRE_T);
       ANCRE_T = setTimeout(() => {
@@ -3680,8 +3689,9 @@ function navVers(dir) {
   box.addEventListener('touchmove', (e) => {
     if (!ANCRE) return;
     const a = doigt(e, ANCRE.id);
+    if (!a) return ancreOublie();             // le doigt qui tenait a disparu
     // le doigt qui tient doit TENIR : s'il part, c'est un defilement, pas une commande
-    if (a && Math.hypot(a.clientX - ANCRE.x, a.clientY - ANCRE.y) > 30) return ancreOublie();
+    if (Math.hypot(a.clientX - ANCRE.x, a.clientY - ANCRE.y) > 30) return ancreOublie();
     // ARME, PLUS RIEN NE BOUGE LA PAGE — pas seulement le doigt qui balaie, et pas
     // seulement une fois le balayage reconnu : les 59 premiers pixels d'un geste de 60
     // faisaient glisser la feuille, qui sautait ensuite a la page suivante.
@@ -3804,7 +3814,12 @@ $('#pdf').addEventListener('change', (e) => {
   }, { passive: false });
   document.addEventListener('gesturechange', (e) => {
     if (!surLeCarnet(e)) return;
-    e.preventDefault();
+    e.preventDefault();      // le site ne grossit jamais, arme ou pas
+    // LE LISERÉ BLEU L'EMPORTE. Safari envoie AUSSI ces evenements pour un geste a deux
+    // doigts sur l'ecran : la main qui balaie s'eloigne de celle qui tient, l'ecart
+    // change, et la feuille grossissait pendant qu'on tournait les pages. Les
+    // `touchmove` etaient deja refuses, mais ceux-la arrivent par une autre porte.
+    if (NAV || (ANCRE && ANCRE.pret)) return;
     applyZoom(z0 * (e.scale || 1), e.clientX, e.clientY);
   }, { passive: false });
   document.addEventListener('gestureend', (e) => { if (surLeCarnet(e)) e.preventDefault(); }, { passive: false });

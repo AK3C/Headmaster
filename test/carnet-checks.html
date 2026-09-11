@@ -623,9 +623,86 @@ setTimeout(async()=>{
     await dors(700);
     dit('et vers la gauche on revient', CARNET.id === premier,
       CARNET.id === premier ? 'premier carnet' : 'toujours le deuxieme');
+    // LE PINCEMENT DE SAFARI passe par une AUTRE PORTE que les `touchmove` : sur iOS,
+    // un geste a deux doigts envoie aussi `gesturestart/change`. La main qui balaie
+    // s'eloignant de celle qui tient, la feuille grossissait pendant qu'on tournait les
+    // pages. Arme, le liseré l'emporte.
+    {
+      const zAvant = ZOOM;
+      const g1 = new Event('gesturestart', { cancelable: true, bubbles: true });
+      box.dispatchEvent(g1);
+      const g2 = new Event('gesturechange', { cancelable: true, bubbles: true });
+      g2.scale = 1.6;
+      box.dispatchEvent(g2);
+      dit('arme, le pincement de Safari ne zoome pas', Math.abs(ZOOM - zAvant) < 0.001,
+        'zoom ' + Math.round(ZOOM * 100) + ' %');
+      dit('... mais le site ne grossit pas non plus', g2.defaultPrevented,
+        g2.defaultPrevented ? 'refuse' : 'LAISSE PASSER');
+    }
     env('touchend', [], [ancre]);
     dit('la main gauche levee desarme',
       !document.querySelector('#carnet').classList.contains('ancre'), 'liseré eteint');
+    // ... et sans liseré, ce meme pincement zoome comme avant
+    {
+      const zAvant = ZOOM;
+      box.dispatchEvent(new Event('gesturestart', { cancelable: true, bubbles: true }));
+      const g3 = new Event('gesturechange', { cancelable: true, bubbles: true });
+      g3.scale = 1.6;
+      box.dispatchEvent(g3);
+      await dors(60);
+      dit('... alors que sans liseré, il zoome toujours', ZOOM > zAvant * 1.3,
+        'zoom ' + Math.round(ZOOM * 100) + ' %');
+      applyZoom(1);
+      await dors(150);
+    }
+
+    // UN DOIGT DISPARU SANS `touchend` ne doit pas laisser le liseré allume : le
+    // systeme reprend parfois le geste sans nous prevenir.
+    {
+      const seul = T(8, r.left + 30, r.top + 300);
+      env('touchstart', [seul]);
+      await dors(ANCRE_TENUE + 120);
+      dit('tenir de nouveau rallume le liseré',
+        document.querySelector('#carnet').classList.contains('ancre'), 'allume');
+      const autre = T(9, r.left + 600, r.top + 300);
+      env('touchstart', [autre], [autre]);     // l'ancre n'est plus dans la liste
+      dit('un doigt disparu sans touchend est oublie',
+        !document.querySelector('#carnet').classList.contains('ancre'), 'liseré eteint');
+      env('touchend', [], [autre]);
+    }
+
+    // NI LA PAUME NI LE STYLET n'allument le liseré : ecrire, c'est poser la main sur
+    // la tablette, et le liseré s'allumait tout seul — bloquant alors le defilement.
+    {
+      const carn = document.querySelector('#carnet');
+      const gros = new Touch({ identifier: 7, target: box, clientX: r.left + 30,
+        clientY: r.top + 400, radiusX: 90, radiusY: 90, force: 1 });
+      box.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true,
+        touches: [gros], targetTouches: [gros], changedTouches: [gros] }));
+      await dors(ANCRE_TENUE + 120);
+      dit('une paume posee au bord n allume rien', !carn.classList.contains('ancre'),
+        'rien d arme');
+      box.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true,
+        touches: [], targetTouches: [], changedTouches: [gros] }));
+      // ... et le stylet qui se pose eteint un liseré deja allume
+      const doigtSeul = T(10, r.left + 30, r.top + 300);
+      carn.classList.remove('plume');
+      env('touchstart', [doigtSeul]);
+      await dors(ANCRE_TENUE + 120);
+      const avantStylo = carn.classList.contains('ancre');
+      PAGES[0].el.dispatchEvent(new PointerEvent('pointerdown', {
+        clientX: r.left + 300, clientY: r.top + 300, pointerType: 'pen', pressure: 0.6,
+        isPrimary: true, bubbles: true, pointerId: 61, width: 2, height: 2 }));
+      dit('le stylet qui se pose eteint le liseré',
+        avantStylo && !carn.classList.contains('ancre'),
+        avantStylo ? 'eteint' : 'il n etait meme pas allume');
+      PAGES[0].el.dispatchEvent(new PointerEvent('pointerup', {
+        clientX: r.left + 300, clientY: r.top + 300, pointerType: 'pen', pressure: 0,
+        isPrimary: true, bubbles: true, pointerId: 61, width: 2, height: 2 }));
+      env('touchend', [], [doigtSeul]);
+      carn.classList.remove('plume');
+      await dors(120);
+    }
 
     // LE PINCEMENT parti du meme bord reste un pincement : ses deux doigts arrivent
     // ensemble, sans le temps d'attente qui arme la navigation
