@@ -204,6 +204,41 @@ setTimeout(async()=>{
   applyZoom(1);
   await dors(120);
 
+  // DEUX DOIGTS VERS LE BAS ouvrent le sommaire — mais un PINCEMENT, non. Les deux
+  // gestes ont deux doigts : ne regarder que le premier, c'est ouvrir le sommaire en
+  // plein zoom des que la main du bas descend en s'ecartant.
+  {
+    const box = document.querySelector('#pages');
+    const somm = document.querySelector('#somm');
+    const deux = (type, a, b) => {
+      const t = [a, b].map((c, i) => new Touch({ identifier: i + 1, target: box,
+        clientX: c[0], clientY: c[1], radiusX: 18, radiusY: 18, force: 1 }));
+      box.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true,
+        touches: t, targetTouches: t, changedTouches: t }));
+    };
+    // pincer vite : l'ecart triple, et la main du bas descend de 240 px au passage
+    deux('touchstart', [500, 300], [600, 340]);
+    deux('touchmove', [460, 330], [700, 460]);
+    deux('touchmove', [420, 360], [800, 580]);
+    deux('touchend', [420, 360], [800, 580]);
+    await dors(250);
+    dit('un pincement rapide n ouvre pas le sommaire', !somm.classList.contains('on'),
+      somm.classList.contains('on') ? 'OUVERT PAR MEGARDE' : 'reste ferme, c est un zoom');
+    dit('... parce que c etait bien un zoom', ZOOM > 1.5, 'zoom ' + Math.round(ZOOM * 100) + ' %');
+    applyZoom(1);
+    await dors(120);
+    somm.classList.remove('on');
+    // ... et deux doigts qui descendent ENSEMBLE, ecart inchange : c'est le geste
+    deux('touchstart', [500, 300], [600, 300]);
+    deux('touchmove', [502, 380], [602, 382]);
+    await dors(350);
+    dit('deux doigts descendus ensemble ouvrent le sommaire', somm.classList.contains('on'),
+      somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
+    deux('touchend', [502, 380], [602, 382]);
+    somm.classList.remove('on');
+    await dors(120);
+  }
+
   // LA SELECTION : entourer, deplacer, donner a Claude.
   OUTIL = 'stylo'; majDessine();
   const rs = PAGES[0].el.getBoundingClientRect();

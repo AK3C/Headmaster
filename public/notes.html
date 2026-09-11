@@ -1057,8 +1057,11 @@ function applyZoom(z, cx, cy) {
   const box = $('#pages');
   if (!box || !PAGES.length) return;
   const avant = ZOOM;
-  ZOOM = Math.max(0.4, Math.min(5, z));
-  if (Math.abs(ZOOM - avant) < 0.001) return;
+  const vise = Math.max(0.4, Math.min(5, z));
+  // un cran trop petit pour redessiner ne doit pas non plus BOUGER le zoom : pose avant
+  // le test, il derivait a chaque frisson de deux doigts poses sur l'ecran
+  if (Math.abs(vise - avant) < 0.001) return;
+  ZOOM = vise;
   const r = box.getBoundingClientRect();
   const ax = cx == null ? r.width / 2 : cx - r.left;
   const ay = cy == null ? r.height / 2 : cy - r.top;
@@ -3477,19 +3480,35 @@ function annuleTraceEnCours() {
   TRACE = null;
 }
 
-// deux doigts vers le bas : le sommaire. Le geste vaut ce que vaut sa decouverte —
-// la pastille « 3/12 » fait la meme chose, et elle, elle se voit.
+/**
+ * Deux doigts vers le bas : le sommaire. Le geste vaut ce que vaut sa decouverte —
+ * la pastille « 3/12 » fait la meme chose, et elle, elle se voit.
+ *
+ * Il est a deux doigts, comme le pincement, et c'est tout le probleme : la premiere
+ * version ne regardait QUE le premier doigt. Pincer vite, c'est descendre une main de
+ * plus de 60 px pendant que l'autre s'ecarte — le sommaire s'ouvrait donc en plein
+ * zoom, sans qu'on ait rien demande.
+ *
+ * Ce qui separe les deux : pousser, c'est deplacer le MILIEU des deux doigts sans
+ * changer leur ecart ; pincer, c'est changer l'ecart. Des que l'ecart s'ecarte de plus
+ * d'un huitieme, ce n'est plus notre geste — et il ne le redevient qu'au contact suivant,
+ * sans quoi la fin d'un pincement rouvrirait la porte.
+ */
 {
-  let y0 = null;
+  let g = null;
   const box = $('#carnet');
+  const milieu = (t) => (t[0].clientY + t[1].clientY) / 2;
   box.addEventListener('touchstart', (e) => {
-    y0 = (e.touches && e.touches.length === 2) ? e.touches[0].clientY : null;
+    g = (e.touches && e.touches.length === 2)
+      ? { y: milieu(e.touches), d: ecartDoigts(e.touches) } : null;
   }, { passive: true });
   box.addEventListener('touchmove', (e) => {
-    if (y0 === null || !e.touches || e.touches.length !== 2) return;
-    if (e.touches[0].clientY - y0 > 60) { y0 = null; ouvreSommaire(); }
+    if (!g || !e.touches || e.touches.length !== 2) return;
+    // un pincement, meme leger : on se retire, c'est le zoom qui parle
+    if (Math.abs(ecartDoigts(e.touches) - g.d) > g.d * 0.12) { g = null; return; }
+    if (milieu(e.touches) - g.y > 60) { g = null; ouvreSommaire(); }
   }, { passive: true });
-  box.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+  box.addEventListener('touchend', () => { g = null; }, { passive: true });
 }
 
 document.getElementById('retour').oncontextmenu = (e) => { e.preventDefault(); ouvreBiblio(); };
