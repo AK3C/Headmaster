@@ -1772,6 +1772,7 @@ function bindInk(i) {
       return poseSel(l);
     }
     if (!TRACE) return;
+    peintBout(TRACE.i);         // le bout du trait, que le lissage gardait en attente
     const t = TRACE;
     TRACE = null;
     // Poser la mine sur un titre du sommaire, c'est vouloir y aller — pas laisser un
@@ -1796,7 +1797,16 @@ function bindInk(i) {
   c.addEventListener('pointerleave', fin);
 }
 
-const r3 = (n) => Math.round(n * 1000) / 1000;
+/**
+ * Un point de trait, arrondi.
+ *
+ * C'etait le MILLIEME de la largeur de page — imperceptible a 100 % (0,9 px), mais a
+ * 400 % chaque point se colle a une grille de 3,7 px : le trait monte l'escalier, et
+ * c'est ce qu'on prenait pour de l'encre « pixelisee ». Au dix-millieme, la marche fait
+ * 0,37 px a 400 % : sous le pixel, donc invisible. Ce que ca coute : un caractere de
+ * plus par coordonnee dans le fichier de la page.
+ */
+const r3 = (n) => Math.round(n * 10000) / 10000;
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /** La gomme efface le TRAIT touche, pas des pixels : c'est la seule qui s'annule. */
@@ -1972,7 +1982,7 @@ function dessine(i) {
  * epaisseur, et pour le surligneur sa propre transparence), donc l'ajouter revient
  * exactement a repeindre toute la suite depuis le debut.
  */
-function peintSuite(i, k0) {
+function peintSuite(i, k0, fini) {
   const p = PAGES[i];
   if (!p || !TRACE || TRACE.i !== i) return;
   // la fenetre a bouge sous nous (zoom, defilement) : peindre par-dessus poserait
@@ -1980,7 +1990,19 @@ function peintSuite(i, k0) {
   if (!p.cv.width || !fenetreOk(p, fenetreDe(i))) return dessine(i);
   const x = p.cv.getContext('2d');
   repereVue(x, p);
-  traceUn(x, TRACE, p.vue.W, p.vue.H, Math.max(1, k0));
+  traceUn(x, TRACE, p.vue.W, p.vue.H, Math.max(1, k0), fini);
+}
+
+/**
+ * Le BOUT du trait, pose quand la mine se leve : le lissage le gardait en attente, le
+ * temps de savoir ou il irait. Un simple point, lui, n'a pas de morceau du tout — il
+ * n'etait donc jamais peint avant le redessin suivant.
+ */
+function peintBout(i) {
+  const p = PAGES[i];
+  if (!p || !TRACE || TRACE.i !== i || !p.cv.width || !p.vue) return;
+  if ((TRACE.p || []).length < 2) return dessine(i);
+  peintSuite(i, TRACE.p.length - 1, true);
 }
 
 /** Les images posees dans une page, gardees chargees : redessiner ne doit rien attendre. */
@@ -2005,7 +2027,7 @@ function masquesDe(x, traits, W, H) {
  * `depuis` : ne peindre que les segments a partir de ce point-la. C'est ce qui permet
  * d'ajouter la SUITE du trait en cours sans repeindre la page — voir `peintSuite`.
  */
-function traceUn(x, t, W, H, depuis) {
+function traceUn(x, t, W, H, depuis, fini) {
   // un morceau copie d'ailleurs : le PDF et l'encre d'un coup, dans son cadre
   if (t.o === 'img') {
     const b = t.b || { x0: 0, y0: 0, x1: 1, y1: 1 };
@@ -2070,13 +2092,53 @@ function traceUn(x, t, W, H, depuis) {
     x.beginPath(); x.arc(pts[0][0] * W, pts[0][1] * H, (t.e * W) / 2, 0, 6.2832); x.fill();
     x.restore(); return;
   }
-  for (let k = suite ? Math.max(1, depuis) : 1; k < pts.length; k++) {
-    const a = pts[k - 1], b = pts[k];
+  /**
+   * LE TRAIT EST LISSE, il n'est plus une ligne brisee.
+   *
+   * Le stylet envoie des points ; les relier au cordeau donne des angles a chaque point.
+   * A 100 % ils sont a un pixel l'un de l'autre et cela ne se voit pas — a 400 % chaque
+   * segment mesure quatre fois plus, et l'ecriture devient un polygone.
+   *
+   * Chaque morceau va donc du MILIEU du segment precedent au milieu du suivant, en
+   * passant par le point comme controle : deux morceaux voisins partagent alors leur
+   * tangente, et la courbe est continue partout. C'est le lissage des signatures, et il
+   * ne coute rien — un `quadraticCurveTo` au lieu d'un `lineTo`.
+   *
+   * Le SURLIGNEUR garde ses segments droits : sa transparence rend visible le moindre
+   * recouvrement, et une bande large comme le pouce n'a pas d'angles a arrondir.
+   */
+  const lisse = t.o !== 'surl';
+  const n = pts.length;
+  /**
+   * Quels morceaux peindre — et chacun UNE SEULE FOIS.
+   *
+   * Un morceau n'est fixe que lorsque le point d'apres est arrive : il se termine au
+   * milieu du segment suivant. Au fil du trait on s'arrete donc un morceau avant le
+   * bout (`n - 2`), et le dernier est pose a la levee de la mine (`fini`). Repasser
+   * dessus serait plus simple, mais deux traits identiques ne donnent PAS deux fois le
+   * meme pixel : les bords sont lisses, et les repeindre les fonce. Le banc compare
+   * justement l'image peinte au fil du geste a celle d'un redessin complet.
+   */
+  const k0 = suite ? (fini ? n - 1 : Math.max(1, depuis - 1)) : 1;
+  const k1 = suite && !fini ? n - 2 : n - 1;
+  for (let k = k0; k <= k1; k++) {
+    const a = pts[k - 1], b = pts[k], c = pts[k + 1];
     // la pression donne l'epaisseur : c'est elle qui fait qu'une note manuscrite ne
     // ressemble pas a du fil de fer
     const pr = t.o === 'surl' ? 1 : (0.55 + 0.9 * ((a[2] + b[2]) / 2));
     x.lineWidth = Math.max(1, t.e * W * pr);
-    x.beginPath(); x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H); x.stroke();
+    x.beginPath();
+    if (!lisse) {
+      x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H);
+    } else {
+      const dx = k === 1 ? a[0] : (a[0] + b[0]) / 2;
+      const dy = k === 1 ? a[1] : (a[1] + b[1]) / 2;
+      const fx = c ? (b[0] + c[0]) / 2 : b[0];
+      const fy = c ? (b[1] + c[1]) / 2 : b[1];
+      x.moveTo(dx * W, dy * H);
+      x.quadraticCurveTo(b[0] * W, b[1] * H, fx * W, fy * H);
+    }
+    x.stroke();
   }
   x.restore();
 }

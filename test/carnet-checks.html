@@ -110,6 +110,16 @@ setTimeout(async()=>{
   ev('pointerup',r.left+160,r.top+200,'touch');
   dit('le doigt ne laisse rien, meme avec le stylo en main', PAGES[0].traits.length===1,
     PAGES[0].traits.length+' trait');
+  // LA FINESSE DES POINTS : au millieme de la page, un point se colle a une grille de
+  // 3,7 px a 400 % et le trait monte l'escalier. Au dix-milieme, la marche passe sous
+  // le pixel.
+  {
+    const q = (PAGES[0].traits[0] || { p: [] }).p;
+    const fin = q.some((c) => Math.abs(c[0] * 10000 - Math.round(c[0] * 1000) * 10) > 0.5
+      || Math.abs(c[1] * 10000 - Math.round(c[1] * 1000) * 10) > 0.5);
+    dit('les points sont gardes au dix-millieme de page', fin,
+      q.length + ' points, p. ex. ' + (q[1] || []).slice(0, 2).join(' / '));
+  }
   // ... et la paume non plus pendant que le stylet ecrit (le tactile est coupe)
   ev('pointerdown',r.left+60,r.top+240,'pen');
   ev('pointermove',r.left+160,r.top+240,'pen');
@@ -1278,6 +1288,45 @@ setTimeout(async()=>{
     dit('et l image est la meme qu un redessin complet, au pixel pres',
       peintAuFil === p0.cv.toDataURL(),
       peintAuFil.length + ' octets de PNG');
+
+    // LE TRAIT EST LISSE, PLUS UNE LIGNE BRISEE. Relier les points du stylet au cordeau
+    // donne un angle a chaque point : invisible a 100 %, franchement anguleux a 400 %,
+    // ou chaque segment mesure quatre fois plus. Chaque morceau va donc du milieu d'un
+    // segment au milieu du suivant, en passant par le point comme controle — la courbe
+    // reste DANS l'angle au lieu d'aller le toucher, et c'est mesurable.
+    {
+      const droite = () => {                  // le point le plus a droite reellement peint
+        const v = p0.vue;
+        const d = p0.cv.getContext('2d').getImageData(0, 0, p0.cv.width, p0.cv.height).data;
+        let x1 = -1;
+        for (let yy = 0; yy < p0.cv.height; yy++) {
+          for (let xx = p0.cv.width - 1; xx > x1; xx--) {
+            if (d[(yy * p0.cv.width + xx) * 4 + 3] > 60) { x1 = xx; break; }
+          }
+        }
+        return x1 < 0 ? null : (v.x + (x1 * v.w) / p0.cv.width) / v.W;
+      };
+      const epingle = [[0.30, 0.30, 0.5], [0.70, 0.30, 0.5], [0.30, 0.34, 0.5]];
+      p0.traits = [{ o: 'stylo', c: '#1b1f26', e: 0.004, p: epingle }];
+      dessine(0);
+      const pointe = droite();
+      // la courbe part du premier point, passe PRES du deuxieme sans l'atteindre et
+      // rejoint le milieu du dernier segment : son maximum tombe a 0,567. Une ligne
+      // brisee, elle, irait toucher les 0,700.
+      dit('le trait arrondit les angles au lieu de les pointer',
+        pointe !== null && pointe > 0.54 && pointe < 0.62,
+        'le trait s arrete a ' + (pointe === null ? '?' : pointe.toFixed(3))
+          + ' pour un point vise a 0.700');
+      // ... et il part bien du premier point, pas du milieu du premier segment
+      p0.traits = [{ o: 'stylo', c: '#1b1f26', e: 0.004,
+        p: [[0.30, 0.50, 0.5], [0.62, 0.50, 0.5], [0.66, 0.52, 0.5]] }];
+      dessine(0);
+      const bout = droite();
+      dit('... et il va jusqu au dernier point', bout !== null && bout > 0.655,
+        'jusqu a ' + (bout === null ? '?' : bout.toFixed(3)) + ' pour un dernier point a 0.660');
+      p0.traits = [];
+      dessine(0);
+    }
 
     // ... ZOOMEE, une page n'est pas plus chere : le canvas ne couvre que ce qu'on
     // regarde. Avant, il grandissait avec le zoom — des dizaines de millions de pixels
