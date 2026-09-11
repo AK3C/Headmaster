@@ -137,6 +137,20 @@
   /* ---------- un carnet ouvert ---------- */
   #carnet{flex:1;min-height:0;display:none;position:relative}
   #carnet.on{display:block}
+  /* La main gauche tenue au bord arme la navigation au balayage (voir « LA MAIN GAUCHE
+     TIENT » plus bas). Sans ce liseré, rien ne dirait que le geste est pret : on
+     balaierait dans le vide sans savoir si l'on a tenu assez longtemps. */
+  #carnet.ancre::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;z-index:8;
+    pointer-events:none;border-radius:0 3px 3px 0;
+    background:linear-gradient(180deg,#4f8be300,var(--accent) 22%,var(--accent) 78%,#4f8be300);
+    animation:tient 1.4s ease-in-out infinite}
+  @keyframes tient{0%,100%{opacity:.5}50%{opacity:1}}
+  /* Arme, la page ne se selectionne plus : un doigt tenu une demi-seconde sur la couche
+     de texte d'un PDF, c'est la loupe de selection d'iOS qui s'ouvre par-dessus le geste. */
+  #carnet.ancre .pg,#carnet.ancre .pg .txt{-webkit-touch-callout:none;
+    user-select:none;-webkit-user-select:none}
+  #carnet.ancre .pg .txt{pointer-events:none}
+  @media (prefers-reduced-motion:reduce){#carnet.ancre::after{animation:none;opacity:.9}}
   #pages{position:absolute;inset:0;overflow:auto;padding:18px 0 90px;
     -webkit-overflow-scrolling:touch;background:#05080d}
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
@@ -3355,6 +3369,132 @@ for (const ev of ['touchstart', 'touchmove']) {
   $('#pages').addEventListener(ev, refusePaume, { passive: false });
 }
 
+/**
+ * LA MAIN GAUCHE TIENT, LA MAIN DROITE COMMANDE.
+ *
+ * Un doigt pose au bord GAUCHE — hors de la barre d'outils, on y prend un stylo, on n'y
+ * navigue pas — et tenu une demi-seconde arme la navigation ; le liseré du bord le dit.
+ * L'autre main balaie alors ou elle veut : vers le HAUT la page du dessus, vers le BAS
+ * celle du dessous, a GAUCHE et a DROITE le carnet d'a cote dans les onglets. Le
+ * balayage DESIGNE ce qu'on veut, comme une fleche du clavier — il ne traine pas la page.
+ *
+ * Le probleme a resoudre : deux doigts poses, c'est deja le pincement. Ce qui separe les
+ * deux gestes, c'est l'ATTENTE — un pincement pose ses deux doigts d'un coup, ici le
+ * premier tient d'abord, seul et immobile. Et si le second arrive trop tot, le geste
+ * reste un pincement JUSQU'AU BOUT (`rate`) : sans ce verrou, le delai finirait par
+ * passer au milieu du zoom et la main se mettrait a tourner les pages.
+ *
+ * Ces ecouteurs sont poses AVANT ceux du pincement, sur le meme element : c'est ce qui
+ * garantit que `NAV` est deja decide quand le pincement s'interroge.
+ */
+const ANCRE_BANDE = 96;     // le bord gauche, en pixels — large comme une main posee
+const ANCRE_TENUE = 400;    // le temps qu'il faut tenir avant que la navigation s'arme
+const NAV_SEUIL = 60;       // le balayage qui compte
+let ANCRE = null;           // le doigt qui tient : { id, x, y, pret, rate }
+let NAV = null;             // celui qui balaie : { id, x, y, fait }
+let ANCRE_T = null;
+
+function ancreOublie() {
+  clearTimeout(ANCRE_T);
+  ANCRE = null;
+  NAV = null;
+  const c = $('#carnet');
+  if (c) c.classList.remove('ancre');
+}
+
+/** Le bord gauche, mais pas ce qui s'y trouve deja : la barre d'outils, le tuteur. */
+function dansBandeGauche(t) {
+  const box = $('#pages');
+  if (!box || !t) return false;
+  const r = box.getBoundingClientRect();
+  if (t.clientX - r.left > ANCRE_BANDE) return false;
+  const el = t.target;
+  return !(el && el.closest && el.closest('#barre,#tuteur,#somm,#cbar,#dem'));
+}
+
+/** Le sens d'un balayage : le grand cote gagne, et il faut qu'il soit franc. */
+function navSens(dx, dy) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < NAV_SEUIL) return null;
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'gauche' : 'droite';
+  return dy < 0 ? 'haut' : 'bas';
+}
+
+/** Ce que fait un balayage arme. Haut/bas : les pages. Gauche/droite : les carnets. */
+function navVers(dir) {
+  if (!CARNET) return;
+  if (dir === 'haut' || dir === 'bas') {
+    const i = pageVue() + (dir === 'haut' ? -1 : 1);
+    // on ne boucle PAS sur les pages : la premiere et la derniere sont des murs, et
+    // retomber a la page 147 en voulant remonter d'une feuille serait une punition
+    if (i < 0 || i >= PAGES.length) return dis(dir === 'haut' ? 'premiere page' : 'derniere page');
+    vaPage(i);
+    return dis('page ' + (i + 1) + ' / ' + PAGES.length);
+  }
+  // les carnets, eux, tournent en rond : ils sont deux ou trois, pas cent cinquante
+  if (ONGLETS.length < 2) return dis('un seul carnet ouvert');
+  const k = Math.max(0, ONGLETS.findIndex((o) => o.id === (CARNET && CARNET.id)));
+  const o = ONGLETS[(k + (dir === 'gauche' ? -1 : 1) + ONGLETS.length) % ONGLETS.length];
+  if (!o || (CARNET && o.id === CARNET.id)) return;
+  dis(o.titre);
+  ouvreCarnet(o.id);
+}
+
+{
+  const box = $('#pages');
+  const doigt = (e, id) => {
+    for (const t of (e.touches || [])) if (t.identifier === id) return t;
+    return null;
+  };
+  box.addEventListener('touchstart', (e) => {
+    if (!e.touches) return;
+    if (!ANCRE) {
+      // le tout PREMIER doigt, et lui seul : deux doigts poses ensemble sont un pincement
+      if (e.touches.length !== 1 || !dansBandeGauche(e.touches[0])) return;
+      const t = e.touches[0];
+      ANCRE = { id: t.identifier, x: t.clientX, y: t.clientY };
+      clearTimeout(ANCRE_T);
+      ANCRE_T = setTimeout(() => {
+        if (!ANCRE || ANCRE.rate) return;
+        ANCRE.pret = true;
+        $('#carnet').classList.add('ancre');
+      }, ANCRE_TENUE);
+      return;
+    }
+    if (NAV) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t || t.identifier === ANCRE.id) return;
+    if (!ANCRE.pret) { ANCRE.rate = true; return; }   // arrive trop tot : c'est un pincement
+    NAV = { id: t.identifier, x: t.clientX, y: t.clientY };
+    e.preventDefault();
+  }, { passive: false });
+
+  box.addEventListener('touchmove', (e) => {
+    if (!ANCRE) return;
+    const a = doigt(e, ANCRE.id);
+    // le doigt qui tient doit TENIR : s'il part, c'est un defilement, pas une commande
+    if (a && Math.hypot(a.clientX - ANCRE.x, a.clientY - ANCRE.y) > 30) return ancreOublie();
+    if (!NAV) return;
+    const t = doigt(e, NAV.id);
+    if (!t) return;
+    e.preventDefault();                       // ni defilement ni zoom : la main droite parle
+    if (NAV.fait) return;
+    const dir = navSens(t.clientX - NAV.x, t.clientY - NAV.y);
+    if (!dir) return;
+    NAV.fait = true;                          // une action par balayage : on releve pour recommencer
+    navVers(dir);
+  }, { passive: false });
+
+  const leve = (e) => {
+    if (!ANCRE || !e.changedTouches) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === ANCRE.id) return ancreOublie();   // la main gauche lache : tout tombe
+      if (NAV && t.identifier === NAV.id) NAV = null;        // l'autre repart pour un tour
+    }
+  };
+  box.addEventListener('touchend', leve, { passive: true });
+  box.addEventListener('touchcancel', leve, { passive: true });
+}
+
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
 
 $('#cback').onclick = () => ouvreBiblio();
@@ -3408,7 +3548,7 @@ $('#pdf').addEventListener('change', (e) => {
 {
   const box = $('#pages');
   box.addEventListener('touchstart', (e) => {
-    if (!e.touches || e.touches.length !== 2) return;
+    if (!e.touches || e.touches.length !== 2 || NAV) return;   // NAV : la main gauche tient
     annuleTraceEnCours();
     const t = e.touches;
     PINCE = { d0: ecartDoigts(t), z0: ZOOM };
@@ -3499,7 +3639,7 @@ function annuleTraceEnCours() {
   const box = $('#carnet');
   const milieu = (t) => (t[0].clientY + t[1].clientY) / 2;
   box.addEventListener('touchstart', (e) => {
-    g = (e.touches && e.touches.length === 2)
+    g = (e.touches && e.touches.length === 2 && !NAV)
       ? { y: milieu(e.touches), d: ecartDoigts(e.touches) } : null;
   }, { passive: true });
   box.addEventListener('touchmove', (e) => {

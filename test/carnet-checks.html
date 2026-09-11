@@ -483,6 +483,84 @@ setTimeout(async()=>{
   await dors(600);
   dit('taper un onglet ouvre son carnet', CARNET.id === premier && !!PAGES.length,
     CARNET.id + ' — ' + PAGES.length + ' page(s)');
+
+  // LA MAIN GAUCHE TIENT, LA MAIN DROITE COMMANDE : un doigt tenu au bord gauche arme
+  // la navigation, l'autre balaie. Haut/bas les pages, gauche/droite les carnets — et
+  // un pincement parti du meme bord doit rester un pincement.
+  {
+    const box = document.querySelector('#pages');
+    const r = box.getBoundingClientRect();
+    const T = (id, x, y) => new Touch({ identifier: id, target: box, clientX: x, clientY: y,
+      radiusX: 18, radiusY: 18, force: 1 });
+    const env = (type, liste, change) => box.dispatchEvent(new TouchEvent(type,
+      { bubbles: true, cancelable: true, touches: liste, targetTouches: liste,
+        changedTouches: change || liste }));
+    // un doigt sur la BARRE D'OUTILS n'arme rien : on y prend un stylo
+    const outil = document.querySelector('#barre b');
+    const ro = outil.getBoundingClientRect();
+    const surOutil = new Touch({ identifier: 90, target: outil, clientX: ro.left + 5,
+      clientY: ro.top + 5, radiusX: 18, radiusY: 18, force: 1 });
+    box.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true,
+      touches: [surOutil], targetTouches: [surOutil], changedTouches: [surOutil] }));
+    await dors(ANCRE_TENUE + 120);
+    dit('un doigt pose sur la barre d outils n arme rien',
+      !document.querySelector('#carnet').classList.contains('ancre'), 'rien d arme');
+    box.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true,
+      touches: [], targetTouches: [], changedTouches: [surOutil] }));
+
+    const ancre = T(1, r.left + 30, r.top + 300);
+    env('touchstart', [ancre]);
+    await dors(ANCRE_TENUE + 120);
+    dit('tenir le bord gauche arme la navigation',
+      document.querySelector('#carnet').classList.contains('ancre'), 'liseré allume');
+    // ... et l'autre main balaie : vers le bas, la page du dessous
+    const balaie = (x0, y0, x1, y1) => {
+      let d = T(2, x0, y0);
+      env('touchstart', [ancre, d], [d]);
+      d = T(2, x1, y1);
+      env('touchmove', [ancre, d], [d]);
+      env('touchend', [ancre], [d]);
+    };
+    vaPage(0);
+    await dors(120);
+    balaie(r.left + 500, r.top + 200, r.left + 500, r.top + 330);
+    await dors(250);
+    dit('un balayage vers le bas va a la page du dessous', pageVue() === 1,
+      'page ' + (pageVue() + 1) + ' / ' + PAGES.length);
+    balaie(r.left + 500, r.top + 330, r.left + 500, r.top + 200);
+    await dors(250);
+    dit('et vers le haut a celle du dessus', pageVue() === 0,
+      'page ' + (pageVue() + 1) + ' / ' + PAGES.length);
+    // gauche/droite : on change de CARNET, sans lever la main gauche
+    balaie(r.left + 500, r.top + 300, r.left + 640, r.top + 300);
+    await dors(700);
+    dit('un balayage vers la droite passe au carnet suivant', CARNET.id === second,
+      CARNET.id === second ? 'deuxieme carnet' : 'toujours le premier');
+    balaie(r.left + 500, r.top + 300, r.left + 360, r.top + 300);
+    await dors(700);
+    dit('et vers la gauche on revient', CARNET.id === premier,
+      CARNET.id === premier ? 'premier carnet' : 'toujours le deuxieme');
+    env('touchend', [], [ancre]);
+    dit('la main gauche levee desarme',
+      !document.querySelector('#carnet').classList.contains('ancre'), 'liseré eteint');
+
+    // LE PINCEMENT parti du meme bord reste un pincement : ses deux doigts arrivent
+    // ensemble, sans le temps d'attente qui arme la navigation
+    const p1 = T(3, r.left + 30, r.top + 300);
+    env('touchstart', [p1]);
+    let p2 = T(4, r.left + 200, r.top + 300);
+    env('touchstart', [p1, p2], [p2]);
+    p2 = T(4, r.left + 600, r.top + 300);
+    env('touchmove', [p1, p2], [p2]);
+    await dors(120);
+    dit('un pincement parti du bord gauche zoome encore', ZOOM > 1.5,
+      'zoom ' + Math.round(ZOOM * 100) + ' %');
+    dit('... et n arme pas la navigation en cours de route',
+      !document.querySelector('#carnet').classList.contains('ancre'), 'rien d arme');
+    env('touchend', [], [p1, p2]);
+    applyZoom(1);
+    await dors(150);
+  }
   // fermer l'onglet actif ramene au voisin, pas a la bibliotheque
   document.querySelector(`#onglets .ong[data-id="${premier}"] s`).click();
   await dors(600);
