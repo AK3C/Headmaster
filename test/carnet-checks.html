@@ -589,6 +589,14 @@ setTimeout(async()=>{
     CARNET ? 'toujours dans le carnet' : 'bibliotheque');
   dit('dans la bibliotheque, il s efface', getComputedStyle(retour).display === 'none',
     getComputedStyle(retour).display);
+  // La pastille des espaces ne doit pas toucher le haut de l'ecran : cette page vit dans
+  // un iframe, ou `env(safe-area-inset-top)` vaut zero — sans une marge a nous, elle
+  // retombe sous la barre d'etat de l'iPad et le doigt ne l'atteint plus.
+  {
+    const r0 = document.querySelector('#retour').getBoundingClientRect();
+    dit('la pastille des espaces reste sous la barre d etat', r0.top >= 10,
+      'son haut est a ' + Math.round(r0.top) + 'px du bord');
+  }
   // les onglets vivent DANS la barre du haut : une rangee de plus coutait de la hauteur
   dit('les onglets sont dans la barre du haut',
     document.querySelector('#top').contains(document.querySelector('#onglets')),

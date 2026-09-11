@@ -34,10 +34,15 @@
   body{display:flex;flex-direction:column}
   /* `env(safe-area-inset-top)` : sur un telephone en plein ecran, l'en-tete se glissait
      SOUS la barre d'etat et la pastille devenait intouchable — plus aucun moyen de
-     revenir aux agents au doigt. C'est la meme marge que la rangee du haut de l'app. */
+     revenir aux agents au doigt. C'est la meme marge que la rangee du haut de l'app.
+     Sauf que cette page vit dans un IFRAME, et qu'un iframe ne recoit AUCUNE marge de
+     securite : `env(safe-area-inset-top)` y vaut zero, quelle que soit l'encoche. La
+     pastille des espaces retombait donc sous la barre d'etat de l'iPad, ou le doigt ne
+     l'atteint pas. D'ou ces 10 px, qui ne se devinent pas : ils s'ajoutent a une marge
+     que le navigateur, ici, ne nous donnera jamais. */
   #top{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:var(--panel);
     border-bottom:1px solid var(--line);
-    padding:max(9px,env(safe-area-inset-top)) 12px 9px}
+    padding:calc(10px + max(9px,env(safe-area-inset-top))) 12px 9px}
   /* Dans un carnet, la barre est POSEE PAR-DESSUS la feuille, jamais dans le flux : elle
      va et vient sans decoller la page. La faire entrer et sortir en poussant le papier,
      c'est deplacer sous les yeux la ligne qu'on est en train d'ecrire. */
