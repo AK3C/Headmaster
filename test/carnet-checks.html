@@ -1546,6 +1546,7 @@ setTimeout(async()=>{
     }
 
     // LE STYLET REND SES OUTILS
+    const avantStylet = PAGES[0].traits.length;
     const rr = PAGES[0].el.getBoundingClientRect();
     PAGES[0].cv.dispatchEvent(new PointerEvent('pointerdown', {
       clientX: rr.left + rr.width * 0.5, clientY: rr.top + rr.height * 0.6,
@@ -1559,6 +1560,48 @@ setTimeout(async()=>{
     dit('poser le stylet rend les outils du dessin', !CLAVIER
       && !document.querySelector('#barre').classList.contains('clavier'),
       CLAVIER ? 'toujours en mode texte' : 'barre complete');
+    // ... et CE contact-la ne trace rien : il change de mode, un point c'est tout. Il
+    // laissait un point d'encre a l'endroit exact ou l'on visait le mot qu'on venait de
+    // taper. On ecrit au contact suivant.
+    dit('... et ce contact ne laisse pas de trait', PAGES[0].traits.length === avantStylet,
+      (PAGES[0].traits.length - avantStylet) + ' trait(s) de plus');
+
+    // DEUX DOIGTS POSES ET LEVES : on annule. Le geste d'iPadOS, celui que la main
+    // connait deja — et sur une feuille, annuler est ce qu'on demande dix fois par heure.
+    {
+      OUTIL = 'stylo'; majDessine();
+      const mine = (t, x, y) => PAGES[0].el.dispatchEvent(new PointerEvent(t, { clientX: x,
+        clientY: y, pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true,
+        pointerId: 72, width: 2, height: 2 }));
+      mine('pointerdown', rr.left + 200, rr.top + 500);
+      mine('pointermove', rr.left + 280, rr.top + 520);
+      mine('pointerup', rr.left + 280, rr.top + 520);
+      // le stylet vient d'ecrire : le tactile lui appartient encore une demi-seconde
+      await dors(800);
+      const avec = PAGES[0].traits.length;
+      const carn = document.querySelector('#carnet');
+      const T3 = (id, x, y) => new Touch({ identifier: id, target: carn, clientX: x,
+        clientY: y, radiusX: 16, radiusY: 16, force: 1 });
+      const ev3 = (type, ts) => carn.dispatchEvent(new TouchEvent(type, { bubbles: true,
+        cancelable: true, touches: ts, targetTouches: ts, changedTouches: ts }));
+      // deux doigts qui GLISSENT ne sont pas un tapotement : c'est un pincement, ou le
+      // geste du sommaire
+      ev3('touchstart', [T3(1, 400, 400)]);
+      ev3('touchstart', [T3(1, 400, 400), T3(2, 460, 404)]);
+      ev3('touchmove', [T3(1, 400, 460), T3(2, 460, 464)]);
+      ev3('touchend', []);
+      await dors(150);
+      dit('deux doigts qui glissent n annulent rien', PAGES[0].traits.length === avec,
+        PAGES[0].traits.length + ' trait(s), il y en avait ' + avec);
+      // ... poses et leves sur place, si
+      ev3('touchstart', [T3(1, 400, 400)]);
+      ev3('touchstart', [T3(1, 400, 400), T3(2, 460, 404)]);
+      ev3('touchend', []);
+      await dors(200);
+      dit('deux doigts poses et leves annulent le dernier trait',
+        PAGES[0].traits.length === avec - 1,
+        PAGES[0].traits.length + ' trait(s), il y en avait ' + avec);
+    }
 
     // LA PREUVE : lever le texte d'une page dense (prose, maths, notes de bas de page)
     // ne doit RIEN changer a l'image. On photographie la page, on la leve, on la

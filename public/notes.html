@@ -1691,7 +1691,15 @@ function bindInk(i) {
     if (ev.pointerType === 'pen') {
       // Poser le STYLET sur la page, c'est vouloir dessiner : on sort du mode texte et
       // la barre rend ses outils. Le geste dit ce qu'on veut, on n'a pas a le declarer.
-      if (CLAVIER) fermeClavier();
+      //
+      // Ce contact-la NE TRACE RIEN : il change de mode, un point c'est tout. Il laissait
+      // un trait — souvent un point, parfois une virgule — a l'endroit exact ou l'on
+      // visait le mot qu'on venait de taper. On ecrit au contact suivant.
+      if (CLAVIER) {
+        fermeClavier();
+        plumeActive();
+        return;
+      }
       plumeActive();
     } else if (paume()) {
       return;                             // la main posee pendant que le stylet ecrit
@@ -4243,6 +4251,61 @@ function annuleTraceEnCours() {
     if (milieu(e.touches) - g.y > 60) { g = null; ouvreSommaire(); }
   }, { passive: true });
   box.addEventListener('touchend', () => { g = null; }, { passive: true });
+}
+
+/**
+ * DEUX DOIGTS POSES ET LEVES : on annule. C'est le geste d'iPadOS, celui que la main
+ * connait deja — et sur une feuille, annuler est ce qu'on demande dix fois par heure.
+ *
+ * Ce qui le distingue des trois autres gestes a deux doigts (pincer, pousser vers le
+ * sommaire, tenir a gauche et balayer), c'est qu'il ne BOUGE PAS et qu'il ne DURE PAS :
+ * douze pixels de trajet ou un tiers de seconde de trop, et ce n'est plus lui. Les deux
+ * doigts doivent aussi arriver ENSEMBLE : le second posé une seconde apres le premier,
+ * c'est une main qui s'installe, pas un tapotement.
+ *
+ * Ni pendant que le stylet ecrit (la paume est posee a cote), ni sur une paume franche :
+ * ecrire, c'est poser la main, et une annulation par megarde efface une phrase.
+ */
+{
+  const box = $('#carnet');
+  const DEUX_MS = 320, DEUX_PX = 12;
+  let un = 0;                                 // l'instant du premier doigt
+  let tap = null;
+  const large = (t) => paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0));
+  box.addEventListener('touchstart', (e) => {
+    const n = e.touches ? e.touches.length : 0;
+    if (n === 1) { un = Date.now(); tap = null; return; }
+    if (n !== 2) { tap = null; return; }
+    const t = e.touches;
+    // les deux doigts arrivent ensemble, personne d'autre ne tient l'ecran, et aucun
+    // des deux n'est une paume
+    if (Date.now() - un > DEUX_MS || NAV || (ANCRE && ANCRE.pret) || paume()
+      || large(t[0]) || large(t[1])) { tap = null; return; }
+    tap = { t: Date.now(), x: [t[0].clientX, t[1].clientX], y: [t[0].clientY, t[1].clientY] };
+  }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    if (!tap || !e.touches) return;
+    // un doigt qui n'est plus a portee d'AUCUNE des deux empreintes posees : le geste
+    // a commence a glisser, ce n'est plus un tapotement
+    for (const t of e.touches) {
+      const parti = Math.hypot(t.clientX - tap.x[0], t.clientY - tap.y[0]) > DEUX_PX
+        && Math.hypot(t.clientX - tap.x[1], t.clientY - tap.y[1]) > DEUX_PX;
+      if (parti) { tap = null; return; }
+    }
+  }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (!tap) return;
+    const reste = e.touches ? e.touches.length : 0;
+    if (reste > 0) return;                    // on attend que les deux soient leves
+    const vite = Date.now() - tap.t < DEUX_MS;
+    tap = null;
+    if (!vite || !CARNET) return;
+    const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
+    if (!PAGES[i] || !PAGES[i].undo.length) return dis('rien a annuler');
+    annule();
+    dis('annule');
+  }, { passive: true });
+  box.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 }
 
 document.getElementById('retour').oncontextmenu = (e) => { e.preventDefault(); ouvreBiblio(); };
