@@ -6742,12 +6742,15 @@ applyWs = function (cwd, want, dir) {
  * S'ajoutent : le contact PRINCIPAL seulement (une paume posee a cote ne compte pas),
  * et le vide de la conversation seulement — ni un bouton, ni une carte, ni un champ.
  */
-let PEN_OPENS = true;
-try { PEN_OPENS = localStorage.getItem('pd_penopens') !== 'off'; } catch {}
-
 /**
  * Est-ce une VRAIE pointe de stylet ? Fonction pure, pour qu'elle soit verifiable :
  * c'est la seule chose qui separe « il ecrit » de « il a touche l'ecran ».
+ *
+ * Le seuil de taille etait a 8 px, et c'etait trop serre : un iPad n'annonce `pen` que
+ * pour un vrai stylet (un doigt est toujours `touch`), mais rien ne garantit la taille
+ * qu'il rapporte pour une mine — un Pencil Pro peut annoncer davantage, et tout le
+ * mecanisme mourait en silence. On garde le garde-fou la ou il separe vraiment les
+ * deux : une pulpe de doigt ecrase 20 a 60 px, une mine 1 a 2. Entre les deux, personne.
  */
 function pointeFine(ev) {
   if (!ev || ev.pointerType !== 'pen') return false;
@@ -6755,12 +6758,21 @@ function pointeFine(ev) {
   const w = Number(ev.width), h = Number(ev.height);
   // `width`/`height` peuvent manquer (0 ou NaN) : on ne refuse pas pour autant, mais
   // des qu'ils sont la et qu'ils sont GROS, c'est une pulpe de doigt, pas une mine.
-  if (w > 8 || h > 8) return false;
+  if (w >= 20 || h >= 20) return false;
   return true;
 }
 
 function penOuvre(ev) {
-  if (!PEN_OPENS || estNotes(WS) || !pointeFine(ev)) return;
+  if (estNotes(WS)) return;
+  if (!pointeFine(ev)) {
+    // Un contact annonce « stylet » et refuse quand meme : il ne doit pas l'etre EN
+    // SILENCE. C'est ce qui a fait passer le mecanisme pour mort — rien ne se passait,
+    // et rien ne disait pourquoi. Le doigt, lui, n'arrive jamais ici.
+    if (ev && ev.pointerType === 'pen' && ev.isPrimary !== false) {
+      toast('stylet ignore — contact de ' + Math.round(Number(ev.width) || 0) + ' px');
+    }
+    return;
+  }
   const t = ev.target;
   // Ce qui REPOND deja a une mine posee dessus : un bouton, un lien, un champ, une
   // carte d'agent, une image a ouvrir. Les LIGNES de la conversation, elles, ne
@@ -6780,9 +6792,12 @@ for (const id of ['#feed', '#empty']) {
 /*
  * Cet endroit portait l'interrupteur du mecanisme, et sous lui un temoin disant ce que
  * le dernier contact avait annonce. Le temoin a servi a prouver que le doigt ne
- * declenchait rien ; ensuite il n'a plus servi qu'a encombrer le bandeau — et son
- * etiquette, en s'allongeant, volait la largeur d'une vignette. Le mecanisme reste,
- * toujours actif ; `localStorage.setItem('pd_penopens', 'off')` le coupe si besoin.
+ * declenchait rien ; ensuite il n'a plus servi qu'a encombrer le bandeau.
+ *
+ * L'interrupteur a suivi, et son reglage avec lui : il ne vivait plus que dans
+ * `localStorage`, ou seule une console pouvait le remettre — et il n'y a pas de console
+ * sur une tablette. Un mecanisme coupe pour de bon, sans moyen de le rallumer, se lit
+ * exactement comme un mecanisme casse. Il est donc toujours actif, point.
  */
 
 /** Parler au carnet : il n'entend que ce qui vient de la page mere. */

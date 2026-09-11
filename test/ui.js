@@ -1753,8 +1753,23 @@ setTimeout(() => {
     isPrimary: true, target: ligne, preventDefault() {} });
   console.log('70e2. le stylet pose sur une ligne du flux ouvre aussi le carnet :',
     'ws=' + ws(), ws() === 'carnets:' ? 'OK' : 'KO');
-  // ... mais une piece jointe ou un bouton gardent leur geste
+  // UNE MINE QUI ANNONCE PLUS DE 2 px RESTE UNE MINE. Le seuil etait a 8 : un iPad
+  // n'annonce `pen` que pour un vrai stylet, mais rien ne garantit la taille qu'il
+  // rapporte — un Pencil Pro peut en annoncer davantage, et tout mourait en silence.
   key('n');
+  pointe('pen', 12, 12);
+  console.log('70e4. une mine qui annonce 12 px passe encore :', 'ws=' + ws(),
+    ws() === 'carnets:' ? 'OK' : 'KO');
+  // ... et un contact refuse ne l'est plus EN SILENCE : c'est ce qui a fait passer le
+  // mecanisme pour mort
+  key('n');
+  byId.toast.textContent = '';
+  pointe('pen', 34, 30);
+  console.log('70e5. un contact refuse dit pourquoi :', '« ' + byId.toast.textContent + ' »',
+    /stylet ignore/.test(byId.toast.textContent) && ws() === '/p/alpha' ? 'OK' : 'KO');
+
+  // ... mais une piece jointe ou un bouton gardent leur geste
+  ctx.applyWs('/p/alpha');
   const vignette = { className: 'thumb',
     closest(sel) { return /\.thumb/.test(sel) ? this : null } };
   byId.feed.dispatch('pointerdown', { pointerType: 'pen', width: 2, height: 2,
