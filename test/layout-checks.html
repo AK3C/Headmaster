@@ -209,6 +209,36 @@ setTimeout(async () => {
       qui(dessus));
     touche('Escape'); await dors(60);
 
+    // LA VISIONNEUSE D'IMAGE : sa croix doit etre DANS le cadre, et rien ne doit la
+    // couvrir. Elle debordait du coin, et ce rattrapage ne vivait que dans la requete
+    // « au plus 900 px » — un iPad a l'horizontale fait 1 194 px, elle repassait donc
+    // dehors, au ras du bord, et l'on se retrouvait enferme dans l'image.
+    {
+      ouvrirImage('/logo.png', 'essai');
+      await dors(300);
+      const d = document.querySelector('#dlgShot');
+      const x = document.querySelector('#shotClose');
+      const rd = d.getBoundingClientRect(), rx = x.getBoundingClientRect();
+      R('la croix de la visionneuse est dans le cadre',
+        rx.top >= rd.top && rx.right <= rd.right && rx.left >= rd.left && rx.bottom <= rd.bottom,
+        'croix ' + JSON.stringify(rect(x)) + ' dans ' + JSON.stringify(rect(d)));
+      R('... et loin des bords de l ecran',
+        rx.top > 24 && rx.right < window.innerWidth - 8 && rx.left > 8,
+        'a ' + Math.round(rx.top) + 'px du haut, '
+          + Math.round(window.innerWidth - rx.right) + 'px du bord droit');
+      const sur = document.elementFromPoint(rx.left + rx.width / 2, rx.top + rx.height / 2);
+      R('... et rien ne la couvre', !!sur && sur.id === 'shotClose', qui(sur));
+      R('... et elle se tape au doigt', rx.width >= 44 && rx.height >= 44,
+        Math.round(rx.width) + 'x' + Math.round(rx.height) + 'px');
+      // ON NE RESTE JAMAIS ENFERME : taper l'image ferme aussi. Elle occupe tout le
+      // cadre, il ne reste que cinq pour cent d'ecran autour pour « taper a cote ».
+      document.querySelector('#shotImg').click();
+      await dors(150);
+      R('taper l image referme la visionneuse', !d.open, d.open ? 'toujours ouverte' : 'fermee');
+      if (d.open && d.close) d.close();
+      await dors(150);
+    }
+
     // L'ECRAN DE DEMARRAGE doit avoir QUITTE le document : c'est un noir plein ecran,
     // et tant qu'il existe il peut revenir — iOS rejoue les animations quand on tourne
     // la tablette, et l'app devenait noire en pivotant.

@@ -741,13 +741,9 @@
        `max()` et non une valeur seche : 10 px partout, davantage la ou le materiel
        l'exige. */
     #v2 #toprow{padding-top:max(10px,env(safe-area-inset-top))}
-    /* La croix de la visionneuse debordait au-DESSUS du cadre (top:-6px) : sur un
-       telephone le pouce l'atteint mal et elle frole le bord de l'ecran. Elle rentre
-       dans l'image, en haut a droite. */
-    /* `#dlgShot #shotClose` et non `#shotClose` seul : la regle de base est ecrite
-       PLUS BAS dans la feuille, et a specificite egale c'est la derniere qui gagne —
-       une media query n'y change rien. Le premier essai n'avait donc aucun effet. */
-    #dlgShot #shotClose{top:20px;right:10px;width:42px;height:42px}
+    /* la croix est deja dans le cadre a toute largeur (voir `#shotClose`) ; sur un
+       telephone on la decolle un peu plus du bord, le pouce y arrive mal */
+    #dlgShot #shotClose{top:16px;right:14px}
     /* le telephone paie le texte des rails sur la conversation : on le serre au plus
        juste — le nom du projet tient, celui de l'agent aussi, les trois mots passent a
        la ligne */
@@ -942,11 +938,18 @@
     background:transparent;overflow:visible}
   #dlgShot::backdrop{background:#000c;backdrop-filter:blur(3px)}
   #shotImg{width:100%;height:100%;object-fit:contain;border-radius:10px;display:block}
-  /* la croix flotte au-dessus du coin de l'image : posee DANS le flux elle serait
-     poussee hors cadre par une image large */
-  #shotClose{position:absolute;top:-6px;right:-6px;z-index:2;width:38px;height:38px;
-    border-radius:50%;border:1px solid var(--line);background:var(--panel);
-    color:var(--txt);font-size:15px;line-height:1;cursor:pointer;padding:0}
+  /* LA CROIX EST DANS LE CADRE, A TOUTE LARGEUR.
+     Elle debordait du coin (`top:-6px;right:-6px`), et ce rattrapage ne vivait que dans
+     la requete « au plus 900 px » : un iPad tenu a l'horizontale fait 1 194 px, elle
+     repassait donc dehors — au ras du bord, parfois sous la barre d'etat, et l'on se
+     retrouvait enferme dans l'image. Le meme piege que la pastille des workspaces : un
+     correctif de telephone n'est pas un correctif de petit ecran.
+     Fond sombre et opaque : elle est posee SUR l'image, elle doit se lire sur un ciel
+     blanc comme sur une courbe noire. */
+  #shotClose{position:absolute;top:12px;right:12px;z-index:2;width:44px;height:44px;
+    border-radius:50%;border:1px solid #ffffff30;background:#0b1018e0;
+    box-shadow:0 2px 10px #0008;
+    color:#fff;font-size:17px;line-height:1;cursor:pointer;padding:0}
   #shotClose:hover{background:var(--err);border-color:var(--err);color:#07090c}
   #shotClose:active{transform:scale(.9)}
   /* Un graphe pleine largeur est illisible sur un ecran d'ordinateur : les barres
@@ -3929,8 +3932,15 @@ function ramGo(n) {
   const x = $('#shotClose');
   if (x) x.onclick = fermer;
   // taper le fond ferme aussi : c'est le geste attendu, et la croix reste pour ceux
-  // qui visent. On ne ferme que si le clic n'a pas touche l'image elle-meme.
+  // qui visent.
   dlg.onclick = (ev) => { if (ev.target === dlg) fermer(); };
+  // ... ET L'IMAGE ELLE-MEME. Elle occupe tout le cadre : il ne reste que cinq pour
+  // cent d'ecran autour pour « taper a cote », et sur une tablette on ne les trouve
+  // pas. C'est le geste de la photothegue d'iOS, et il garantit qu'on ne reste jamais
+  // enferme dans une image. Un pincement ou un glissement ne produisent pas de clic :
+  // regarder de pres reste possible.
+  const im = $('#shotImg');
+  if (im) im.onclick = fermer;
   dlg.addEventListener('close', () => { const i = $('#shotImg'); if (i) i.src = ''; });
 })();
 
