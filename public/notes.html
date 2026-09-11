@@ -291,6 +291,24 @@
     border-radius:11px;padding:11px 12px;color:var(--txt);font:12px/1 inherit;outline:none}
 
   /* ---------- le sommaire, plein ecran ---------- */
+  /* ---------- une question a laquelle il faut repondre ---------- */
+  /* `confirm()` du navigateur ne s'ouvre pas partout — un iframe sur iPad, entre
+     autres —, et quand il ne s'ouvre pas il repond NON sans rien dire : le bouton
+     semblait casse. Celle-ci est a nous, donc elle s'ouvre toujours. */
+  #dem{position:fixed;inset:0;z-index:60;background:#05080de6;display:none;
+    align-items:center;justify-content:center;padding:18px}
+  #dem.on{display:flex}
+  #dem .bo{background:var(--panel2);border:1px solid #4a2020;border-radius:14px;
+    box-shadow:0 14px 50px #000a,0 0 0 1px #c0433a22;padding:18px 18px 14px;
+    max-width:min(420px,92vw);width:100%}
+  #dem b{display:block;font:700 11px/1.3 var(--mono);letter-spacing:.6px;color:#e8a59c;
+    margin-bottom:8px}
+  #dem p{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--txt)}
+  #dem .r{display:flex;gap:8px;justify-content:flex-end}
+  #dem button{font:700 10px/1 var(--mono);letter-spacing:.6px;border-radius:10px;
+    padding:12px 15px;cursor:pointer;border:1px solid #22304a;background:#0c131d;color:var(--dim)}
+  #dem button.go{background:#c0433a;border-color:transparent;color:#fff}
+
   #somm{position:absolute;inset:0;z-index:9;background:#05080df2;padding:16px;overflow:auto;
     display:none}
   #somm.on{display:block}
@@ -353,6 +371,16 @@
           <div class="fil" id="tfil"></div>
           <input id="tq" placeholder="demande autre chose…" autocapitalize="sentences">
         </div>
+      </div>
+    </div>
+  </div>
+  <div id="dem" hidden>
+    <div class="bo">
+      <b id="demT">CONFIRMER</b>
+      <p id="demQ"></p>
+      <div class="r">
+        <button id="demN">ANNULER</button>
+        <button id="demO" class="go">SUPPRIMER</button>
       </div>
     </div>
   </div>
@@ -450,6 +478,36 @@ async function api(p, opt) {
   if (!corps) throw new Error('reponse illisible du serveur');
   return corps;
 }
+
+/**
+ * Une question a laquelle il faut repondre, posee par NOUS.
+ *
+ * `confirm()` ne s'ouvre pas partout : dans un iframe sur iPad il est purement et
+ * simplement ignore — et quand il est ignore il vaut « non », sans rien dire. Le bouton
+ * de suppression paraissait donc casse : rien ne s'ouvrait, rien ne se passait.
+ *
+ * Entree confirme, echap annule, taper a cote annule.
+ */
+let DEM = null;
+function demande(titre, texte, libelle) {
+  const d = $('#dem');
+  d.hidden = false;
+  d.classList.add('on');
+  $('#demT').textContent = titre;
+  $('#demQ').textContent = texte;
+  $('#demO').textContent = libelle || 'SUPPRIMER';
+  $('#demO').focus();
+  return new Promise((ok) => { DEM = ok; });
+}
+function repond(v) {
+  const d = $('#dem');
+  d.classList.remove('on');
+  d.hidden = true;
+  const f = DEM;
+  DEM = null;
+  if (f) f(v);
+}
+const demandeOuverte = () => !!DEM;
 
 /** Un mot en bas de l'ecran, deux secondes et demie : c'est tout ce qu'il faut. */
 let TOAST_T = null;
@@ -606,10 +664,12 @@ function rendBiblio(notes) {
       + `<b>${esc(c.titre)}</b>`
       + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
       + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
-    el.onclick = (ev) => {
+    el.onclick = async (ev) => {
       if (ev.target.classList.contains('x')) {
         ev.stopPropagation();
-        if (!confirm(`Mettre « ${c.titre} » a la corbeille ?`)) return;
+        if (!await demande('METTRE A LA CORBEILLE',
+          `« ${c.titre} » ira dans la corbeille. Rien n'est efface du disque.`,
+          'A LA CORBEILLE')) return;
         return api('/api/notes/' + c.id, {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ supprime: true }),
@@ -1087,9 +1147,11 @@ function rendPages() {
       const sup = document.createElement('b');
       sup.className = 'sup'; sup.title = 'retirer cette feuille';
       sup.innerHTML = '&#215;';
-      sup.onclick = (ev) => {
+      sup.onclick = async (ev) => {
         ev.stopPropagation();
-        if (PAGES.length > 1 && confirm(`Retirer la feuille ${i + 1} ?`)) patch({ retire: id });
+        if (PAGES.length > 1
+          && await demande('RETIRER LA FEUILLE', `La feuille ${i + 1} quitte le carnet. `
+            + 'Son fichier reste sur le disque.', 'RETIRER')) patch({ retire: id });
       };
       el.appendChild(sup);
     }
@@ -2824,7 +2886,7 @@ function toucheClavier(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   const ci = e.target;
   if (ci && (ci.tagName === 'INPUT' || ci.tagName === 'TEXTAREA' || ci.isContentEditable)) return false;
-  if (!CARNET || $('#somm').classList.contains('on') || BANDEAU) return false;
+  if (!CARNET || $('#somm').classList.contains('on') || BANDEAU || demandeOuverte()) return false;
 
   // pas encore en mode texte : une touche qui ecrirait nous y fait entrer, sans ecrire
   if (!CLAVIER) {
@@ -3244,12 +3306,14 @@ async function ouvreSommaire() {
     x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
     masquesDe(x, p.traits, 210, 297);
     for (const t of p.traits) traceUn(x, t, 210, 297);
-    v.onclick = (ev) => {
+    v.onclick = async (ev) => {
       const a = ev.target.dataset ? ev.target.dataset.a : '';
       if (a) {
         ev.stopPropagation();
         s.classList.remove('on');
-        if (a === 'sup' && PAGES.length > 1 && confirm(`Retirer la page ${i + 1} ?`)) {
+        if (a === 'sup' && PAGES.length > 1
+          && await demande('RETIRER LA PAGE', `La page ${i + 1} quitte le carnet. `
+            + 'Son fichier reste sur le disque.', 'RETIRER')) {
           return patch({ retire: p.id });        // le fichier reste : rien ne se perd
         }
         if (a === 'dup') return patch({ duplique: p.id });
@@ -3433,6 +3497,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && CARNET) ouvreBiblio();
 });
 
+// une question ouverte prend le clavier : entree repond oui, echap repond non
+document.addEventListener('keydown', (e) => {
+  if (!demandeOuverte()) return;
+  if (e.key !== 'Enter' && e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  repond(e.key === 'Enter');
+}, true);
+
 window.addEventListener('resize', () => { if (CARNET) rendPages(); });
 
 /**
@@ -3447,6 +3520,10 @@ window.addEventListener('resize', () => { if (CARNET) rendPages(); });
   if (dernier && ONGLETS.some((o) => o.id === dernier)) return ouvreCarnet(dernier);
   ouvreBiblio();
 })();
+
+$('#demO').onclick = () => repond(true);
+$('#demN').onclick = () => repond(false);
+$('#dem').onclick = (e) => { if (e.target === $('#dem')) repond(false); };
 
 pont('ready');
 </script>

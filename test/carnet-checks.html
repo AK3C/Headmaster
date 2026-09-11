@@ -4,6 +4,14 @@
 <script>
 const R=[]; const dors=(ms)=>new Promise(r=>setTimeout(r,ms));
 const dit=(n,ok,i)=>R.push((ok?'OK':'KO')+' ~ '+n+' ~ '+i);
+// La question de suppression est la NOTRE, plus celle du navigateur : `confirm()` ne
+// s'ouvre pas dans un iframe sur iPad. On y repond donc en tapant son bouton.
+async function repondOui() {
+  for (let i = 0; i < 20 && !document.querySelector('#dem').classList.contains('on'); i++) await dors(30);
+  if (!document.querySelector('#dem').classList.contains('on')) return false;
+  document.querySelector('#demO').click();
+  return true;
+}
 setTimeout(async()=>{
  try{
   await dors(400);
@@ -673,10 +681,10 @@ setTimeout(async()=>{
 
   // LA CROIX : retirer la feuille qu'on regarde, sans passer par le sommaire.
   const avantSup = CARNET.pages.length;
-  const vraiC = window.confirm; window.confirm = () => true;
   PAGES[kL].el.querySelector('.sup').click();
+  dit('la croix pose la question, elle ne supprime pas seule', await repondOui(),
+    'la question s ouvre et attend une reponse');
   await dors(900);
-  window.confirm = vraiC;
   dit('la croix retire la feuille qu on regarde', CARNET.pages.length === avantSup - 1,
     avantSup + ' → ' + CARNET.pages.length + ' feuilles');
 
@@ -1157,17 +1165,15 @@ setTimeout(async()=>{
 
   // SUPPRIMER : une page se retire, un carnet part a la corbeille (jamais efface).
   const carnetsAvant = document.querySelectorAll('.cv:not(.neuf)').length;
-  // un navigateur sans utilisateur repond NON a confirm() : on repond oui a sa place
-  const vraiConfirm = window.confirm;
-  window.confirm = () => true;
   document.querySelector('.cv:not(.neuf) s.x').click();
+  dit('la corbeille se demande avant de se faire', await repondOui(),
+    'la question s ouvre et attend une reponse');
   await dors(700);
   dit('un carnet part a la corbeille', document.querySelectorAll('.cv:not(.neuf)').length === carnetsAvant - 1,
     carnetsAvant + ' → ' + document.querySelectorAll('.cv:not(.neuf)').length + ' carnet(s)');
   const restes = await fetch('/api/notes').then((x) => x.json());
   dit('et il ne revient pas du serveur', (restes.notes || []).length === carnetsAvant - 1,
     (restes.notes || []).length + ' carnet(s) cote serveur');
-  window.confirm = vraiConfirm;
 
   // Un appel qui echoue doit se VOIR : c'est ce qui manquait quand le bouton
   // « NOUVEAU » ne faisait rien du tout parce que la route n'existait pas encore.
