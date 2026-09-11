@@ -978,6 +978,10 @@
   .relance[hidden]{display:none}
   .relance svg{width:17px;height:17px;stroke:currentColor;fill:none}
   .relance:active{transform:scale(.9)}
+  /* L'arret occupe la MEME case que la relance — l'une ou l'autre, jamais les deux :
+     tant que l'agent tourne on ne peut que le couper, une fois a l'arret on ne peut
+     que le relancer. Rouge, parce qu'elle detruit le tour en cours. */
+  .relance.stop{color:var(--err);border-color:#4a2523;background:#241618}
 
   /* Le tiroir des commandes de l'app. Replie il ne prend RIEN : le conteneur n'a pas
      de hauteur propre, la rangee est a `height:0`, et la languette est posee en absolu
@@ -1347,7 +1351,8 @@
         <textarea id="txt" rows="1" placeholder="Consigne aux agents…" enterkeyhint="send"></textarea>
         <button class="rnd" id="btnMic" data-svg title="dictee"></button>
         <span class="sendwrap"><button class="relance" id="btnRelance" hidden
-          title="continue, refait (r)"></button><button class="rnd send" id="btnSend" data-svg
+          title="continue, refait (r)"></button><button class="relance stop" id="btnStop" hidden
+          title="interrompre le tour (q)"></button><button class="rnd send" id="btnSend" data-svg
           title="envoyer"></button></span>
       </div>
     </div>
@@ -4236,6 +4241,10 @@ async function sendPrompt() {
 }
 $('#btnSend').onclick = sendPrompt;
 if ($('#btnRelance')) $('#btnRelance').onclick = () => sendRelance();
+if ($('#btnStop')) $('#btnStop').onclick = () => {
+  const a = AGENTS.find((x) => x.id === CURRENT);
+  if (a) interruptAgent(a);
+};
 
 // La relance (touche `r`) : la consigne qu'on redonne dix fois par jour, et qu'il
 // serait absurde de retaper. Elle part telle quelle, SANS toucher au brouillon en
@@ -4244,15 +4253,21 @@ if ($('#btnRelance')) $('#btnRelance').onclick = () => sendRelance();
 const RELANCE = 'continue, refait';
 
 /**
+ * Une seule pastille au-dessus de la fleche, et elle dit ce qu'on peut faire MAINTENANT.
+ *
  * La relance ne s'affiche que si l'agent affiche est A L'ARRET — ni au travail, ni en
- * attente d'un accord, ni en train de demarrer. Relancer un agent qui travaille deja
- * ne ferait qu'empiler une consigne dans sa file.
+ * attente d'un accord, ni en train de demarrer : relancer un agent qui travaille deja
+ * ne ferait qu'empiler une consigne dans sa file. Le reste du temps, c'est l'arret qui
+ * prend sa place (l'equivalent de `q`) — couper un tour est justement ce qu'on cherche
+ * a faire en le regardant partir de travers, et le chercher dans la fiche de l'agent
+ * coute un appui long de trop. Les deux ne sont jamais visibles ensemble : sans agent
+ * actif, aucune des deux.
  */
 function majRelance(a) {
-  const b = $('#btnRelance');
-  if (!b) return;
+  const b = $('#btnRelance'); const s = $('#btnStop');
   const arrete = !!a && a.status !== 'busy' && a.status !== 'starting' && !a.awaiting;
-  b.hidden = !arrete;
+  if (b) b.hidden = !arrete;
+  if (s) s.hidden = !a || arrete;
 }
 
 async function sendRelance() {

@@ -71,7 +71,7 @@ class El {
 
 const byId = {};
 for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumbs', 'txt',
-  'btnSend', 'btnPhoto', 'btnMic', 'btnRelance', 'file', 'toast', 'dlgNew', 'dlgAgent', 'aTitle',
+  'btnSend', 'btnPhoto', 'btnMic', 'btnRelance', 'btnStop', 'file', 'toast', 'dlgNew', 'dlgAgent', 'aTitle',
   'nSub', 'nProjects', 'nSkills', 'nCancel', 'nCreate', 'btnBell', 'btnScreens',
   'dlgProject', 'pTitle', 'pPath', 'pSkills', 'pSave', 'pRemove',
   'dlgFolder', 'fPath', 'fCrumbs', 'fList', 'fCancel', 'fAdd', 'fNext', 'fBack',
@@ -327,6 +327,18 @@ console.log('13b. il laisse une depouille le temps de s effacer :', ghosts().len
   console.log('19j. agent qui attend un accord : elle reste cachee :', byId.btnRelance.hidden === true ? 'OK' : 'KO');
   ctx.majRelance(null);
   console.log('19k. aucun agent actif : elle reste cachee :', byId.btnRelance.hidden === true ? 'OK' : 'KO');
+
+  // --- l'arret : l'inverse exact, la meme case. Jamais les deux a la fois ---
+  ctx.majRelance({ id: 'a2', status: 'busy', awaiting: false });
+  console.log('19m. agent au travail : l arret s affiche :',
+    byId.btnStop.hidden === false && byId.btnRelance.hidden === true ? 'OK' : 'KO');
+  ctx.majRelance({ id: 'a2', status: 'idle', awaiting: true });
+  console.log('19n. agent qui attend un accord : l arret reste la :', byId.btnStop.hidden === false ? 'OK' : 'KO');
+  ctx.majRelance({ id: 'a2', status: 'idle', awaiting: false });
+  console.log('19o. agent a l arret : l arret disparait :', byId.btnStop.hidden === true ? 'OK' : 'KO');
+  ctx.majRelance(null);
+  console.log('19p. aucun agent actif : aucune des deux :',
+    byId.btnStop.hidden === true && byId.btnRelance.hidden === true ? 'OK' : 'KO');
 
   // --- la fiche d'une demande de push : ce qu'on lit avant de dire oui ---
   console.log('19d. le diff est resume lisiblement :',
