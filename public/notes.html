@@ -885,6 +885,13 @@ async function rendFond(i) {
     await p.fondTask.promise;
     p.fondTask = null;
     if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
+    // LE FOND SE REPEINT A CHAQUE FENETRE ; TOUT LE RESTE, UNE SEULE FOIS PAR
+    // AFFICHAGE. Lever le texte d'une feuille, c'est lire tous ses mots et sonder les
+    // pixels sous chacun d'eux — une bonne fraction de seconde. Depuis que la fenetre
+    // suit le zoom et le defilement, on repassait ici a chaque cran de pincement : le
+    // fil restait bloque, et le document partait a la derive sous les doigts.
+    if (p.montee) return;
+    p.montee = true;
     await rendTexte(i, page, lib);
     await rendLiens(i, page, doc);
     /**
@@ -901,7 +908,7 @@ async function rendFond(i) {
      */
     await chargePage(i);                  // les lignes deja retouchees, avant de lever
     if (PAGES[i] === p) await leverPdf(i, true);
-  } catch (e) { p.fondFait = false; }   // une page qui refuse ne doit pas emporter les autres
+  } catch (e) { p.fondFait = false; p.montee = false; }   // une page qui refuse ne doit pas emporter les autres
 }
 
 /**
@@ -1167,9 +1174,25 @@ function applyZoom(z, cx, cy) {
   const r = box.getBoundingClientRect();
   const ax = cx == null ? r.width / 2 : cx - r.left;
   const ay = cy == null ? r.height / 2 : cy - r.top;
-  // ou l'on regarde, en fraction du contenu : c'est ce point qui ne doit pas bouger
-  const fx = box.scrollWidth ? (box.scrollLeft + ax) / box.scrollWidth : 0;
-  const fy = box.scrollHeight ? (box.scrollTop + ay) / box.scrollHeight : 0;
+  /**
+   * Le point qu'on garde sous les doigts appartient a une FEUILLE, pas au rouleau.
+   *
+   * On le reperait en fraction de la hauteur totale — et cette hauteur-la ne grandit
+   * pas toute avec le zoom : les 16 px entre deux feuilles, les marges du haut et du
+   * bas, restent ou ils sont. Sur un polycopie de 147 pages cela fait deux mille pixels
+   * qui ne suivent pas, soit, d'un cran de zoom a l'autre, un saut de PLUSIEURS PAGES.
+   * D'ou un zoom qui « descend ou remonte dans le PDF » au lieu de grossir sur place.
+   *
+   * On repere donc la feuille sous le doigt et la fraction de CETTE feuille, puis on la
+   * remet exactement la ou elle etait.
+   */
+  const yDoc = box.scrollTop + ay, xDoc = box.scrollLeft + ax;
+  let k = 0;
+  while (k < PAGES.length - 1
+    && yDoc >= PAGES[k].el.offsetTop + PAGES[k].el.offsetHeight) k++;
+  const vise2 = PAGES[k] && PAGES[k].el;
+  const fy = vise2 && vise2.offsetHeight ? (yDoc - vise2.offsetTop) / vise2.offsetHeight : 0;
+  const fx = vise2 && vise2.offsetWidth ? (xDoc - vise2.offsetLeft) / vise2.offsetWidth : 0;
   const W = largeurPage();
   for (let i = 0; i < PAGES.length; i++) {
     const p = PAGES[i];
@@ -1180,8 +1203,11 @@ function applyZoom(z, cx, cy) {
   }
   const plus = box.querySelector('.pg.ajout');
   if (plus) plus.style.width = W + 'px';
-  box.scrollLeft = fx * box.scrollWidth - ax;
-  box.scrollTop = fy * box.scrollHeight - ay;
+  if (vise2) {
+    // relu APRES le redimensionnement : c'est la nouvelle place de la feuille
+    box.scrollTop = vise2.offsetTop + fy * vise2.offsetHeight - ay;
+    box.scrollLeft = vise2.offsetLeft + fx * vise2.offsetWidth - ax;
+  }
   majZoom();
   // net une fois le geste fini : re-rendre a chaque cran de pincement bloquerait le fil
   clearTimeout(ZOOM_T);
@@ -1375,6 +1401,7 @@ function liberePage(i) {
     p.fond.style.width = '0'; p.fond.style.height = '0';
     p.fondVue = null;
   }
+  p.montee = false;                       // le texte leve repartira au retour
   if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
   if (p.liens) p.liens.innerHTML = '';
 }
@@ -3897,6 +3924,11 @@ $('#pdf').addEventListener('change', (e) => {
     // change, et la feuille grossissait pendant qu'on tournait les pages. Les
     // `touchmove` etaient deja refuses, mais ceux-la arrivent par une autre porte.
     if (NAV || (ANCRE && ANCRE.pret)) return;
+    // UN SEUL MAITRE. Sur iOS, un pincement envoie CES evenements *et* des `touchmove`
+    // a deux doigts : les deux zooms s'appliquaient l'un apres l'autre, chacun avec son
+    // propre point d'ancrage, et la page glissait entre les doigts. Quand les doigts
+    // sont la, ce sont eux qui commandent ; `gesture*` ne sert qu'au trackpad.
+    if (PINCE) return;
     applyZoom(z0 * (e.scale || 1), e.clientX, e.clientY);
   }, { passive: false });
   document.addEventListener('gestureend', (e) => { if (surLeCarnet(e)) e.preventDefault(); }, { passive: false });

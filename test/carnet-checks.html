@@ -1576,6 +1576,50 @@ setTimeout(async()=>{
     PAGES[0].traits = []; dessine(0); await sauve(0);
   }
 
+  // ZOOMER NE DOIT PAS DEPLACER DANS LE DOCUMENT. Le point garde sous les doigts etait
+  // repere en fraction de la hauteur TOTALE — or les 16 px entre deux feuilles et les
+  // marges ne grandissent pas avec le zoom : sur 147 pages, deux mille pixels qui ne
+  // suivent pas, donc un saut de plusieurs feuilles a chaque cran.
+  {
+    vaPage(40);
+    await dors(300);
+    const dep = pageVue();
+    applyZoom(2);
+    await dors(200);
+    const a2 = pageVue();
+    applyZoom(3.5);
+    await dors(200);
+    const a35 = pageVue();
+    applyZoom(1);
+    await dors(200);
+    const retour = pageVue();
+    dit('zoomer garde la feuille qu on regarde',
+      Math.abs(a2 - dep) <= 1 && Math.abs(a35 - dep) <= 1,
+      'page ' + (dep + 1) + ' → ' + (a2 + 1) + ' a 200 % → ' + (a35 + 1) + ' a 350 %');
+    dit('... et dezoomer la rend', Math.abs(retour - dep) <= 1,
+      'page ' + (retour + 1) + ', on etait a la ' + (dep + 1));
+    await dors(350);
+    // LE FOND SE REPEINT A CHAQUE FENETRE, LE TEXTE NE SE RELEVE QU UNE FOIS. Lever le
+    // texte d'une feuille, c'est lire tous ses mots et sonder les pixels sous chacun :
+    // depuis que la fenetre suit le zoom, on repassait par la a chaque cran de
+    // pincement — le fil restait bloque et le document derivait sous les doigts.
+    {
+      const k2 = pageVue();
+      const autosAv = PAGES[k2].traits.filter((t) => t.auto).length;
+      const vueAv = PAGES[k2].fondVue;
+      applyZoom(2.4);
+      await dors(800);
+      dit('zoomer repeint le fond du PDF', !memeFenetre(vueAv, PAGES[k2].fondVue),
+        'fenetre refaite');
+      dit('... sans relever le texte une seconde fois',
+        PAGES[k2].montee === true
+          && PAGES[k2].traits.filter((t) => t.auto).length === autosAv,
+        autosAv + ' ligne(s) du document, inchangees');
+      applyZoom(1);
+      await dors(500);
+    }
+  }
+
   // TOURNER LA TABLETTE. iOS envoie plusieurs `resize` pendant une rotation, et le
   // dernier arrive apres coup : refaire le rouleau a chacun, c'est le reconstruire
   // trois fois, parfois sur des dimensions intermediaires. Et `rendPages` repart du
