@@ -908,6 +908,58 @@ setTimeout(async()=>{
   PAGES[0].traits.length = avantStylet;
   dessine(0);
 
+  // ECRIRE SUR UNE PAGE CHARGEE DOIT COUTER LE MEME PRIX QUE SUR UNE PAGE VIDE.
+  // Chaque point redessinait TOUTE la page : sur une feuille de 150 traits, 13 ms par
+  // point quand le stylet en envoie un toutes les 8 ms — les evenements s'empilaient et
+  // l'encre arrivait une seconde apres la mine. Seule la SUITE du trait est peinte.
+  {
+    const p0 = PAGES[0];
+    const garde = p0.traits.slice();
+    const rP = p0.el.getBoundingClientRect();
+    const pen = (ty, x, y) => p0.el.dispatchEvent(new PointerEvent(ty, { clientX: x, clientY: y,
+      pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true, pointerId: 77,
+      width: 2, height: 2 }));
+    // une feuille bien remplie : 150 traits de 50 points
+    const charge = [];
+    for (let k = 0; k < 150; k++) {
+      const pts = [];
+      for (let j = 0; j < 50; j++) pts.push([0.1 + j * 0.015, 0.2 + k * 0.004 + j * 0.001, 0.5]);
+      charge.push({ o: 'stylo', c: '#1a53d0', e: 0.003, p: pts });
+    }
+    const coutDUnTrait = () => {
+      pen('pointerdown', rP.left + 120, rP.top + 500);
+      const t0 = performance.now();
+      for (let k = 0; k < 20; k++) pen('pointermove', rP.left + 120 + k * 3, rP.top + 500 + k);
+      const ms = (performance.now() - t0) / 20;
+      pen('pointerup', rP.left + 180, rP.top + 520);
+      return ms;
+    };
+    p0.traits = []; dessine(0);
+    const vide = coutDUnTrait();
+    p0.traits = charge.slice(); dessine(0);
+    const plein = coutDUnTrait();
+    dit('un point coute le meme prix sur une page pleine et sur une page vide',
+      plein < 2, 'page vide ' + vide.toFixed(2) + ' ms/point, 150 traits '
+        + plein.toFixed(2) + ' ms/point');
+
+    // ... et le raccourci doit donner LA MEME IMAGE que le redessin complet, au pixel pres
+    p0.traits = charge.slice();
+    dessine(0);
+    pen('pointerdown', rP.left + 150, rP.top + 300);
+    for (let k = 0; k < 25; k++) pen('pointermove', rP.left + 150 + k * 7, rP.top + 300 + k * 4);
+    pen('pointerup', rP.left + 325, rP.top + 400);
+    const peintAuFil = p0.cv.toDataURL();
+    dessine(0);                                   // tout repeindre, depuis rien
+    dit('et l image est la meme qu un redessin complet, au pixel pres',
+      peintAuFil === p0.cv.toDataURL(),
+      peintAuFil.length + ' octets de PNG');
+
+    p0.traits = garde;
+    p0.undo.length = 0;
+    dessine(0);
+    await dors(100);
+  }
+
   // ENTOURER UN BOUT DE PDF, SANS AUCUNE ENCRE DEDANS : c'est le cas courant — le cours
   // est imprime, on veut le donner au tuteur tel quel.
   const motsZone = await motsDePage(0);

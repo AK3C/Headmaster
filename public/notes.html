@@ -1372,8 +1372,8 @@ function refusePaume(e) {
 const surCommande = (ev) => !!(ev.target && ev.target.closest
   && ev.target.closest('.sup, .liens, #selcadre, .curseur'));
 
-function pos(ev, p) {
-  const r = p.cv.getBoundingClientRect();
+function pos(ev, p, cadre) {
+  const r = cadre || p.cv.getBoundingClientRect();
   return {
     x: (ev.clientX - r.left) / (r.width || 1),
     y: (ev.clientY - r.top) / (r.height || 1),
@@ -1458,10 +1458,14 @@ function bindInk(i) {
       // sans ce repli, le point sous la mine serait purement et simplement perdu, et le
       // trait resterait au premier point pose.
       const bruts = (ev.getCoalescedEvents ? ev.getCoalescedEvents() : []) || [];
+      const avant = TRACE.p.length;
+      // le cadre de la page est mesure UNE fois par evenement : le stylet en envoie
+      // vingt points d'un coup, et vingt mesures de plus ne disent rien de nouveau
+      const cadre = p.cv.getBoundingClientRect();
       for (const b of (bruts.length ? bruts : [ev])) {
-        const q = pos(b, p); TRACE.p.push([r3(q.x), r3(q.y), r2(q.p)]);
+        const q = pos(b, p, cadre); TRACE.p.push([r3(q.x), r3(q.y), r2(q.p)]);
       }
-      dessine(i);
+      peintSuite(i, avant);         // la suite du trait, pas toute la page
       return;
     }
     if (!CLAVIER && OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
@@ -1572,6 +1576,29 @@ function dessine(i) {
   }
 }
 
+/**
+ * Peindre la SUITE du trait en cours, et rien d'autre.
+ *
+ * Redessiner toute la page a chaque point, c'est repeindre tout ce qui est deja ecrit :
+ * le cout d'un point grandit alors avec ce que la feuille porte deja — mesure sur une
+ * page de 150 traits : 13 ms de redessin par point, quand le stylet en envoie un toutes
+ * les 8 ms. Les evenements s'empilent, et l'encre arrive une seconde apres la mine.
+ *
+ * Les segments nouveaux se posent donc PAR-DESSUS, sans rien effacer. L'image est la
+ * meme au pixel pres : chaque segment est deja peint un par un (avec sa propre
+ * epaisseur, et pour le surligneur sa propre transparence), donc l'ajouter revient
+ * exactement a repeindre toute la suite depuis le debut.
+ */
+function peintSuite(i, k0) {
+  const p = PAGES[i];
+  if (!p || !TRACE || TRACE.i !== i) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // le canvas n'est plus a la taille de la page (un zoom pendant le trait) : peindre
+  // par-dessus poserait l'encre a la mauvaise echelle, on refait tout
+  if (p.cv.width !== Math.round(p.el.clientWidth * dpr)) return dessine(i);
+  traceUn(p.cv.getContext('2d'), TRACE, p.cv.width, p.cv.height, Math.max(1, k0));
+}
+
 /** Les images posees dans une page, gardees chargees : redessiner ne doit rien attendre. */
 const IMAGES_TRAITS = new Map();
 
@@ -1588,7 +1615,13 @@ function masquesDe(x, traits, W, H) {
   x.restore();
 }
 
-function traceUn(x, t, W, H) {
+/**
+ * Un trait, peint sur le canvas.
+ *
+ * `depuis` : ne peindre que les segments a partir de ce point-la. C'est ce qui permet
+ * d'ajouter la SUITE du trait en cours sans repeindre la page — voir `peintSuite`.
+ */
+function traceUn(x, t, W, H, depuis) {
   // un morceau copie d'ailleurs : le PDF et l'encre d'un coup, dans son cadre
   if (t.o === 'img') {
     const b = t.b || { x0: 0, y0: 0, x1: 1, y1: 1 };
@@ -1642,17 +1675,18 @@ function traceUn(x, t, W, H) {
   }
   const pts = t.p || [];
   if (!pts.length) return;
+  const suite = depuis != null;
   x.save();
   x.strokeStyle = t.c;
   x.lineCap = t.o === 'surl' ? 'butt' : 'round';
   x.lineJoin = 'round';
   x.globalAlpha = t.o === 'surl' ? 0.34 : 1;
-  if (pts.length === 1) {
+  if (!suite && pts.length === 1) {
     x.fillStyle = t.c;
     x.beginPath(); x.arc(pts[0][0] * W, pts[0][1] * H, (t.e * W) / 2, 0, 6.2832); x.fill();
     x.restore(); return;
   }
-  for (let k = 1; k < pts.length; k++) {
+  for (let k = suite ? Math.max(1, depuis) : 1; k < pts.length; k++) {
     const a = pts[k - 1], b = pts[k];
     // la pression donne l'epaisseur : c'est elle qui fait qu'une note manuscrite ne
     // ressemble pas a du fil de fer
