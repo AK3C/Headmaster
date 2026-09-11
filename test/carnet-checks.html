@@ -180,10 +180,51 @@ setTimeout(async()=>{
     dit('le doigt pose sur la feuille peut aller dans les deux sens',
       /pan-x/.test(ta) && /pan-y/.test(ta), 'touch-action=' + ta);
   }
+  // LE VIDE AUTOUR DU DOCUMENT. Zoome, le defilement s'arretait au bord du papier : il
+  // aurait fallu montrer du vide pour aller plus loin, donc le bord de la feuille
+  // restait colle au bord de l'ecran — la ou la main n'ecrit pas. Quatre dixiemes de
+  // feuille de vide dans chaque sens, et le coin vient au centre.
+  {
+    const bx = document.querySelector('#pages');
+    const el = PAGES[0].el;
+    const cw = bx.clientWidth, ch = bx.clientHeight;
+    bx.scrollLeft = el.offsetLeft - cw / 2;
+    bx.scrollTop = el.offsetTop - ch / 2;
+    await dors(150);
+    const rp = el.getBoundingClientRect(), rb = bx.getBoundingClientRect();
+    const dx = (rp.left - rb.left) - cw / 2, dy = (rp.top - rb.top) - ch / 2;
+    dit('zoome, le coin de la feuille vient au centre de l ecran',
+      Math.abs(dx) < cw * 0.1 && Math.abs(dy) < ch * 0.1,
+      'coin a ' + Math.round(rp.left - rb.left) + ',' + Math.round(rp.top - rb.top)
+        + ' px pour un centre a ' + Math.round(cw / 2) + ',' + Math.round(ch / 2));
+    // le vide est celui de la colonne : le noir du fond, pas du papier blanc
+    const fond = getComputedStyle(bx).backgroundColor;
+    dit('... et ce vide est noir, pas blanc', fond === 'rgb(5, 8, 13)', 'fond ' + fond);
+    vaPage(0);
+    bx.scrollLeft = 0;
+    await dors(150);
+  }
   document.querySelector('#czoom').click();
   await dors(120);
   dit('taper la pastille revient a la page entiere', Math.abs(PAGES[0].el.clientWidth - L0) < 12,
     PAGES[0].el.clientWidth + 'px');
+  // ... et a 100 %, aucun vide : le carnet ne doit pas s'ouvrir sur du noir avec la
+  // feuille poussee de cote.
+  {
+    const roll = document.querySelector('#roll');
+    const cote = getComputedStyle(roll).paddingLeft;
+    dit('a 100 %, pas de vide sur les cotes', cote === '0px',
+      'rembourrage lateral ' + cote);
+    const rp = PAGES[0].el.getBoundingClientRect();
+    const rb = document.querySelector('#pages').getBoundingClientRect();
+    // la colonne se mesure par son `clientWidth` : sa bordure droite porte la barre de
+    // defilement, et la feuille serait dite « decentree » de la largeur de celle-ci
+    const bx2 = document.querySelector('#pages');
+    const g = rp.left - rb.left, dte = bx2.clientWidth - g - rp.width;
+    dit('... et la feuille est centree', Math.abs(g - dte) < 3,
+      Math.round(g) + 'px a gauche, ' + Math.round(dte) + 'px a droite');
+  }
+
   // Le pincement d'un trackpad (Chrome, Firefox) : molette + ctrl. Il doit zoomer LA
   // FEUILLE, et le navigateur ne doit pas zoomer le site par-dessus.
   const L1 = PAGES[0].el.clientWidth;

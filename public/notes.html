@@ -167,8 +167,13 @@
      JavaScript ne suffit pas : iOS peut commencer a faire defiler avant de nous
      livrer le premier `touchmove`. */
   #carnet.ancre #pages,#carnet.ancre .pg,#carnet.ancre .pg canvas{touch-action:none}
-  #pages{position:absolute;inset:0;overflow:auto;padding:18px 0 90px;
+  #pages{position:absolute;inset:0;overflow:auto;
     -webkit-overflow-scrolling:touch;background:#05080d}
+  /* Le rouleau porte les feuilles ET le vide autour d'elles. `max-content` : sans lui,
+     le rouleau ferait la largeur de la colonne et la marge de DROITE serait perdue —
+     ce qui deborde d'un bloc ne se defile qu'a droite, jamais son rembourrage. */
+  #roll{width:max-content;min-width:100%;padding:18px 0 90px;
+    display:flex;flex-direction:column;align-items:center}
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
     border-radius:2px}
   /* `pan-y` seul : une page zoomee etait plus large que l'ecran et le doigt ne pouvait
@@ -1132,6 +1137,31 @@ function largeurAjustee() {
 function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM)); }
 
 /**
+ * DU VIDE AUTOUR DU DOCUMENT — une demi-feuille dans chaque direction.
+ *
+ * Sans lui, on ne peut pas amener le bord d'une page au milieu de l'ecran : le
+ * defilement s'arrete des qu'il faudrait montrer autre chose que du papier. Ecrire dans
+ * la marge de gauche d'une feuille zoomee devenait un exercice de poignet — le bord
+ * reste colle au bord de l'ecran, la ou la main ne va pas.
+ *
+ * Quatre dixiemes de feuille amenent n'importe quel coin PRESQUE au centre : la page
+ * etant, une fois zoomee, plus grande que l'ecran, 40 % de la page couvrent au moins
+ * 40 % de l'ecran. Ce vide n'existe QUE zoome — a 100 % la feuille tient dans la
+ * colonne, il n'y a rien a aller chercher, et un vide au repos ferait s'ouvrir le
+ * carnet sur du noir.
+ */
+function margesVide() {
+  const box = $('#pages');
+  const roll = $('#roll');
+  if (!box || !roll || !PAGES.length) return;
+  const W = largeurPage();
+  const H = Math.round(W * ((CARNET && CARNET.ratios && CARNET.ratios[0]) || A4));
+  const mx = W > box.clientWidth ? Math.round(W * 0.4) : 0;
+  const my = ZOOM > 1.01 ? Math.round(H * 0.4) : 18;
+  roll.style.padding = `${my}px ${mx}px ${Math.max(90, my)}px`;
+}
+
+/**
  * La couche de texte d'un PDF suit le zoom, tout de suite.
  *
  * Elle n'etait refaite qu'au redessin net, une demi-seconde apres le zoom. Entre les
@@ -1203,6 +1233,7 @@ function applyZoom(z, cx, cy) {
   }
   const plus = box.querySelector('.pg.ajout');
   if (plus) plus.style.width = W + 'px';
+  margesVide();                 // avant de relire `offsetTop` : la marge le decale
   if (vise2) {
     // relu APRES le redimensionnement : c'est la nouvelle place de la feuille
     box.scrollTop = vise2.offsetTop + fy * vise2.offsetHeight - ay;
@@ -1239,6 +1270,13 @@ function ecartDoigts(t) {
 function rendPages() {
   const box = $('#pages');
   box.innerHTML = '';
+  // Le ROULEAU : toutes les feuilles dans un seul bloc, et c'est lui qui porte le vide
+  // autour du document. Pas le conteneur qui defile : avec `box-sizing:border-box`, une
+  // marge plus large que lui le fait GRANDIR (le rembourrage ne peut pas se replier), et
+  // c'est toute la colonne qui debordait de l'ecran.
+  const roll = document.createElement('div');
+  roll.id = 'roll';
+  box.appendChild(roll);
   PAGES = [];
   const W = largeurPage();
   CARNET.pages.forEach((id, i) => {
@@ -1291,7 +1329,7 @@ function rendPages() {
       };
       el.appendChild(sup);
     }
-    box.appendChild(el);
+    roll.appendChild(el);
     const p = { id, el, cv, fond: el.querySelector('.fond'), txt: el.querySelector('.txt'),
       liens: el.querySelector('.liens'), traits: [], charge: false, undo: [], visible: false };
     PAGES.push(p);
@@ -1304,12 +1342,13 @@ function rendPages() {
     + 'border:1px dashed #2a3a52;box-shadow:none';
   add.innerHTML = '<span class="plus">+ PAGE</span>';
   add.onclick = () => patch({ ajoute: true });
-  box.appendChild(add);
+  roll.appendChild(add);
   box.onscroll = () => {
     clearTimeout(box._t);
     box._t = setTimeout(majNumero, 120);
     suitLaVue();
   };
+  margesVide();
   observePages();
   majNumero();
 }
@@ -1438,15 +1477,8 @@ function chargePage(i) {
 }
 
 function majNumero() {
-  const box = $('#pages');
-  const y = box.scrollTop || 0;
-  let i = 0, h = 0;
-  for (; i < PAGES.length - 1; i++) {
-    h += PAGES[i].el.offsetHeight + 16;
-    if (h > y + 40) break;
-  }
   const el = $('#cpage');
-  if (el) el.textContent = `${i + 1} / ${PAGES.length}`;
+  if (el) el.textContent = `${pageVue() + 1} / ${PAGES.length}`;
 }
 
 /* ---------- l'encre ---------- */
@@ -1694,15 +1726,21 @@ function annule() {
   dessine(i); sauveSoon(i);
 }
 
+/**
+ * La feuille qu'on regarde, par la place REELLE des feuilles.
+ *
+ * On additionnait les hauteurs depuis zero — ce qui suppose que la premiere feuille
+ * commence en haut du rouleau. Depuis qu'il y a du vide autour du document (voir
+ * `margesVide`), elle commence une demi-page plus bas, et le compte etait faux de tout
+ * ce vide. `offsetTop` porte deja la marge, lui.
+ */
 function pageVue() {
   const box = $('#pages');
   const y = (box.scrollTop || 0) + 40;
-  let h = 0;
-  for (let i = 0; i < PAGES.length; i++) {
-    h += PAGES[i].el.offsetHeight + 16;
-    if (h > y) return i;
+  for (let i = PAGES.length - 1; i > 0; i--) {
+    if (y >= PAGES[i].el.offsetTop) return i;
   }
-  return PAGES.length - 1;
+  return 0;
 }
 
 /**
