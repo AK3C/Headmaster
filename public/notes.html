@@ -362,7 +362,10 @@
     padding:12px 15px;cursor:pointer;border:1px solid #22304a;background:#0c131d;color:var(--dim)}
   #dem button.go{background:#c0433a;border-color:transparent;color:#fff}
 
-  #somm{position:absolute;inset:0;z-index:9;background:#05080df2;padding:16px;overflow:auto;
+  /* OPAQUE, et non presque : a 95 % les feuilles transparaissaient derriere en grands
+     rectangles sombres, et l'on croyait a un defaut d'affichage. Le sommaire remplace
+     la vue, il ne la voile pas. */
+  #somm{position:absolute;inset:0;z-index:9;background:#05080d;padding:16px;overflow:auto;
     display:none}
   #somm.on{display:block}
   #somm .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px}
@@ -4179,7 +4182,10 @@ $('#pdf').addEventListener('change', (e) => {
  */
 {
   const zone = $('#carnet');
-  const surLeCarnet = (e) => !!CARNET && !!zone && !!e.target && zone.contains(e.target);
+  // Le sommaire est PAR-DESSUS : tant qu'il est la, le pincement ne doit pas aller
+  // zoomer les feuilles cachees derriere lui — on les voyait bouger a travers.
+  const surLeCarnet = (e) => !!CARNET && !!zone && !!e.target && zone.contains(e.target)
+    && !sommaireOuvert();
   let z0 = 1, pt0 = null;
   document.addEventListener('gesturestart', (e) => {
     if (!surLeCarnet(e)) return;
@@ -4206,7 +4212,7 @@ $('#pdf').addEventListener('change', (e) => {
   document.addEventListener('gestureend', (e) => { if (surLeCarnet(e)) e.preventDefault(); }, { passive: false });
 
   zone.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;                   // molette ordinaire : on defile, comme partout
+    if (!e.ctrlKey || sommaireOuvert()) return;   // molette ordinaire : on defile, comme partout
     e.preventDefault();
     // exponentielle : deux crans donnent le meme facteur en haut comme en bas. Le
     // diviseur est regle sur le TRACKPAD (des increments de 1 a 10), qui envoie beaucoup
@@ -4216,6 +4222,10 @@ $('#pdf').addEventListener('change', (e) => {
 }
 
 /** Un pincement ne doit pas laisser le debut de trait pose par le premier doigt. */
+/** Le sommaire est-il pose par-dessus la vue ? Il prend alors tous les gestes. */
+const sommaireOuvert = () => !!($('#somm') && $('#somm').classList
+  && $('#somm').classList.contains('on'));
+
 function annuleTraceEnCours() {
   if (!TRACE) return;
   const p = PAGES[TRACE.i];
@@ -4247,7 +4257,7 @@ function annuleTraceEnCours() {
   const box = $('#carnet');
   const milieu = (t) => (t[0].clientY + t[1].clientY) / 2;
   box.addEventListener('touchstart', (e) => {
-    g = (e.touches && e.touches.length === 2 && !NAV)
+    g = (e.touches && e.touches.length === 2 && !NAV && !sommaireOuvert())
       ? { y: milieu(e.touches), d: ecartDoigts(e.touches) } : null;
   }, { passive: true });
   box.addEventListener('touchmove', (e) => {
@@ -4286,7 +4296,7 @@ function annuleTraceEnCours() {
     // les deux doigts arrivent ensemble, personne d'autre ne tient l'ecran, et aucun
     // des deux n'est une paume
     if (Date.now() - un > DEUX_MS || NAV || (ANCRE && ANCRE.pret) || paume()
-      || large(t[0]) || large(t[1])) { tap = null; return; }
+      || sommaireOuvert() || large(t[0]) || large(t[1])) { tap = null; return; }
     tap = { t: Date.now(), x: [t[0].clientX, t[1].clientX], y: [t[0].clientY, t[1].clientY] };
   }, { passive: true });
   box.addEventListener('touchmove', (e) => {

@@ -144,6 +144,23 @@ setTimeout(async()=>{
   await dors(200);
   dit('le sommaire montre toutes les pages', document.querySelectorAll('#somm .v').length===2,
     document.querySelectorAll('#somm .v').length+' vignettes');
+  // LE SOMMAIRE REMPLACE LA VUE, IL NE LA VOILE PAS. A 95 % d'opacite, les feuilles
+  // transparaissaient derriere en grands rectangles sombres — et le pincement les
+  // atteignait : on les voyait bouger a travers.
+  {
+    const so = document.querySelector('#somm');
+    dit('le sommaire est opaque', getComputedStyle(so).backgroundColor === 'rgb(5, 8, 13)',
+      'fond ' + getComputedStyle(so).backgroundColor);
+    const zAvant = ZOOM;
+    const g = new Event('gesturestart', { cancelable: true, bubbles: true });
+    so.dispatchEvent(g);
+    const g2 = new Event('gesturechange', { cancelable: true, bubbles: true });
+    g2.scale = 1.8;
+    so.dispatchEvent(g2);
+    await dors(80);
+    dit('... et le pincement ne traverse pas jusqu aux feuilles', ZOOM === zAvant,
+      'zoom ' + Math.round(ZOOM * 100) + ' %');
+  }
   document.querySelector('#somm').classList.remove('on');
   // le papier tourne
   await patch({papier:'ligne8'});
