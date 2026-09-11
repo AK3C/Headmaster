@@ -182,21 +182,26 @@ setTimeout(async()=>{
   }
   // LE VIDE AUTOUR DU DOCUMENT. Zoome, le defilement s'arretait au bord du papier : il
   // aurait fallu montrer du vide pour aller plus loin, donc le bord de la feuille
-  // restait colle au bord de l'ecran — la ou la main n'ecrit pas. Quatre dixiemes de
-  // feuille de vide dans chaque sens, et le coin vient au centre.
+  // restait colle au bord de l'ecran — la ou la main n'ecrit pas. Le vide se mesure sur
+  // la COLONNE et non sur la feuille : 30 % d'un cote, donc le papier en garde toujours
+  // 70 %, a n'importe quel zoom. Une part de la feuille grandissait avec le zoom — a
+  // 400 %, presque deux ecrans de noir de chaque cote.
   {
     const bx = document.querySelector('#pages');
     const el = PAGES[0].el;
     const cw = bx.clientWidth, ch = bx.clientHeight;
-    bx.scrollLeft = el.offsetLeft - cw / 2;
-    bx.scrollTop = el.offsetTop - ch / 2;
+    bx.scrollLeft = 0;
+    bx.scrollTop = 0;                         // pousse a fond dans le vide du debut
     await dors(150);
     const rp = el.getBoundingClientRect(), rb = bx.getBoundingClientRect();
-    const dx = (rp.left - rb.left) - cw / 2, dy = (rp.top - rb.top) - ch / 2;
-    dit('zoome, le coin de la feuille vient au centre de l ecran',
-      Math.abs(dx) < cw * 0.1 && Math.abs(dy) < ch * 0.1,
-      'coin a ' + Math.round(rp.left - rb.left) + ',' + Math.round(rp.top - rb.top)
-        + ' px pour un centre a ' + Math.round(cw / 2) + ',' + Math.round(ch / 2));
+    const videG = rp.left - rb.left, videH = rp.top - rb.top;
+    dit('le papier garde au moins 70 % de la colonne, meme pousse a fond',
+      videG <= cw / 3 && videH <= ch / 3,
+      'vide de ' + Math.round((100 * videG) / cw) + ' % en largeur, '
+        + Math.round((100 * videH) / ch) + ' % en hauteur');
+    dit('... et il en offre bien 30 %, de quoi ecrire dans une marge',
+      videG > cw * 0.25 && videH > ch * 0.25,
+      Math.round(videG) + 'px a gauche, ' + Math.round(videH) + 'px en haut');
     // le vide est celui de la colonne : le noir du fond, pas du papier blanc
     const fond = getComputedStyle(bx).backgroundColor;
     dit('... et ce vide est noir, pas blanc', fond === 'rgb(5, 8, 13)', 'fond ' + fond);
@@ -204,10 +209,12 @@ setTimeout(async()=>{
     bx.scrollLeft = 0;
     await dors(150);
   }
+  // la pastille du facteur ramene la feuille entiere
   document.querySelector('#czoom').click();
-  await dors(120);
+  await dors(160);
   dit('taper la pastille revient a la page entiere', Math.abs(PAGES[0].el.clientWidth - L0) < 12,
     PAGES[0].el.clientWidth + 'px');
+
   // ... et a 100 %, aucun vide : le carnet ne doit pas s'ouvrir sur du noir avec la
   // feuille poussee de cote.
   {

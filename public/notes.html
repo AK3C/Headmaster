@@ -1166,18 +1166,21 @@ function largeurAjustee() {
 function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM)); }
 
 /**
- * DU VIDE AUTOUR DU DOCUMENT — une demi-feuille dans chaque direction.
+ * DU VIDE AUTOUR DU DOCUMENT — juste ce qu'il faut pour ecrire dans une marge.
  *
- * Sans lui, on ne peut pas amener le bord d'une page au milieu de l'ecran : le
- * defilement s'arrete des qu'il faudrait montrer autre chose que du papier. Ecrire dans
- * la marge de gauche d'une feuille zoomee devenait un exercice de poignet — le bord
- * reste colle au bord de l'ecran, la ou la main ne va pas.
+ * Sans lui, on ne peut pas decoller le bord d'une page du bord de l'ecran : le
+ * defilement s'arrete des qu'il faudrait montrer autre chose que du papier, et ecrire
+ * dans la marge de gauche d'une feuille zoomee devient un exercice de poignet — le bord
+ * reste la ou la main ne va pas.
  *
- * Quatre dixiemes de feuille amenent n'importe quel coin PRESQUE au centre : la page
- * etant, une fois zoomee, plus grande que l'ecran, 40 % de la page couvrent au moins
- * 40 % de l'ecran. Ce vide n'existe QUE zoome — a 100 % la feuille tient dans la
- * colonne, il n'y a rien a aller chercher, et un vide au repos ferait s'ouvrir le
- * carnet sur du noir.
+ * Il se mesure sur l'ECRAN, pas sur la feuille : **30 % de la colonne**, donc le papier
+ * en occupe toujours au moins 70 %, en hauteur comme en largeur, quel que soit le zoom.
+ * Une part de la FEUILLE (40 % de sa largeur, ce qu'on avait pose d'abord) grandit avec
+ * le zoom : a 400 %, elle laissait presque deux ecrans de noir de chaque cote, et l'on
+ * perdait le document en poussant un peu trop fort.
+ *
+ * Ce vide n'existe QUE zoome — a 100 % la feuille tient dans la colonne, il n'y a rien
+ * a aller chercher, et un vide au repos ferait s'ouvrir le carnet sur du noir.
  */
 /**
  * LA PLACE D'UNE FEUILLE, CALCULEE plutot que demandee au navigateur.
@@ -1189,7 +1192,7 @@ function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM
  * qui precedent (`ROLL_CUM`) et la marge posee (`MARGE`), et l'on n'interroge plus rien.
  */
 let ROLL_CUM = [];
-let MARGE = { mx: 0, my: 18, cw: 0 };
+let MARGE = { mx: 0, my: 18, cw: 0, ch: 0 };
 
 function placeFeuille(k) {
   const W = largeurPage();
@@ -1202,18 +1205,19 @@ function placeFeuille(k) {
   };
 }
 
-function margesVide(cw) {
+function margesVide(cw, ch) {
   const box = $('#pages');
   const roll = $('#roll');
   if (!box || !roll || !PAGES.length) return;
   const W = largeurPage();
-  const H = Math.round(W * ((CARNET && CARNET.ratios && CARNET.ratios[0]) || A4));
-  // `cw` mesure a l'avance : lire `clientWidth` apres avoir change la taille des
+  // `cw`/`ch` mesures a l'avance : lire `clientWidth` apres avoir change la taille des
   // feuilles force le navigateur a tout recalculer une fois de plus
   const large = cw == null ? box.clientWidth : cw;
-  const mx = W > large ? Math.round(W * 0.4) : 0;
-  const my = ZOOM > 1.01 ? Math.round(H * 0.4) : 18;
-  MARGE = { mx, my, cw: large };
+  const haut = ch == null ? box.clientHeight : ch;
+  // 30 % de la COLONNE : le papier en garde 70 %, a n'importe quel zoom
+  const mx = W > large ? Math.round(large * 0.3) : 0;
+  const my = ZOOM > 1.01 ? Math.round(haut * 0.3) : 18;
+  MARGE = { mx, my, cw: large, ch: haut };
   roll.style.padding = `${my}px ${mx}px ${Math.max(90, my)}px`;
 }
 
@@ -1313,7 +1317,7 @@ function applyZoom(z, cx, cy, pt) {
   if (!bouge && !pt) return;
   // mesures prises AVANT toute ecriture : apres, chacune forcerait une mise en page
   const cadre = box.getBoundingClientRect();
-  const cw = MARGE.cw || box.clientWidth;
+  const cw = box.clientWidth, ch = box.clientHeight;
   const ancre = pt || pointDoc(cx, cy);
   if (bouge) {
     ZOOM = vise;
@@ -1324,7 +1328,7 @@ function applyZoom(z, cx, cy, pt) {
     // vides (`liberePage` les rend), et les parcourir toutes remettait 149 sous-arbres
     // a recalculer a chaque cran.
     for (const p of PAGES) if (p.txt && p.txt.firstChild) echelleTexte(p, W);
-    margesVide(cw);             // avant de relire `offsetTop` : la marge le decale
+    margesVide(cw, ch);         // avant de relire `offsetTop` : la marge le decale
   }
   poseDoc(ancre, cx, cy, cadre);
   majZoom();
