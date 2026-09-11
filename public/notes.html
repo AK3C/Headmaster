@@ -1248,19 +1248,38 @@ const paume = () => !!($('#carnet') && $('#carnet').classList.contains('plume'))
  *
  * Ce qui rattrape : un `touchstart` NON passif, ou l'on peut refuser le geste avant
  * qu'il commence. Reste a reconnaitre une paume — le navigateur donne le RAYON du
- * contact (`radiusX`/`radiusY`). Un bout de doigt fait une dizaine de pixels, une paume
- * ou un avant-bras beaucoup plus. Au-dela de 30 px de rayon, on refuse le geste : ce
- * n'est pas quelqu'un qui veut faire defiler sa page.
+ * contact (`radiusX`/`radiusY`), mais pas a une echelle qu'on puisse deviner.
  *
  * Un appareil qui ne donne pas de rayon (il repond 0) ne change pas de comportement :
  * on ne refuse jamais un contact dont on ne sait rien.
  */
-const RAYON_PAUME = 30;
+/**
+ * Le seuil ne peut pas etre un chiffre ecrit d'avance : chaque appareil rapporte le
+ * rayon d'un contact a sa facon, et un pouce d'iPad depasse largement ce qu'on croit.
+ * Un seuil fixe a 30 px a purement et simplement supprime le defilement au doigt.
+ *
+ * On se cale donc sur l'appareil : on retient le rayon des contacts qu'on a LAISSES
+ * passer, et on ne refuse que ce qui est trois fois plus gros que leur mediane. Une
+ * paume fait plusieurs fois un doigt, quelle que soit l'echelle choisie par le
+ * constructeur. Tant qu'on n'a pas cinq mesures, on ne refuse rien.
+ */
+const RAYONS = [];
+function paumeTrop(r) {
+  if (!(r > 0) || RAYONS.length < 5) return false;
+  const t = RAYONS.slice().sort((a, b) => a - b);
+  const med = t[Math.floor(t.length / 2)];
+  return r > med * 3 && r > 25;
+}
+
 function refusePaume(e) {
   if (!e.changedTouches) return;
   for (const t of e.changedTouches) {
     const r = Math.max(t.radiusX || 0, t.radiusY || 0);
-    if (r > RAYON_PAUME) { e.preventDefault(); plumeActive(); return; }
+    if (paumeTrop(r)) { e.preventDefault(); plumeActive(); return; }
+    if (r > 0 && e.type === 'touchstart') {
+      RAYONS.push(r);
+      if (RAYONS.length > 24) RAYONS.shift();
+    }
   }
   // ... et pendant que le stylet ecrit, plus aucun doigt n'a voix au chapitre
   if (paume()) e.preventDefault();
@@ -1330,7 +1349,10 @@ function bindInk(i) {
     p.traits.push(TRACE);
   });
   c.addEventListener('pointermove', (ev) => {
-    if (ev.pointerType === 'pen') plumeActive();
+    // le stylet qui SURVOLE n'ecrit pas : sur un iPad qui detecte le crayon a distance,
+    // le tenir au-dessus de l'ecran suffisait a couper le tactile — donc a supprimer le
+    // defilement au doigt tant qu'on avait le crayon en main
+    if (ev.pointerType === 'pen' && (ev.buttons || ev.pressure > 0)) plumeActive();
     if (GLISSE && SEL && SEL.i === i) {
       ev.preventDefault();
       const pt = pos(ev, p);

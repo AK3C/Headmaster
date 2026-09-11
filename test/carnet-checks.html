@@ -70,13 +70,29 @@ setTimeout(async()=>{
       cible.dispatchEvent(e);
       return e.defaultPrevented;
     };
-    dit('une paume posee est refusee avant de faire defiler', touche(48) === true,
-      'contact de 48 px de rayon : geste refuse');
+    // le stylet vient d'ecrire plus haut : on le laisse lacher prise, sinon c'est la
+    // suppression du tactile pendant l'ecriture qu'on mesurerait
     document.querySelector('#carnet').classList.remove('plume');
-    dit('un doigt, lui, fait toujours defiler', touche(9) === false,
-      'contact de 9 px de rayon : geste laisse passer');
+    // d'abord des doigts : c'est eux qui donnent l'echelle de l'appareil
+    for (let z = 0; z < 6; z++) touche(18);
+    dit('un doigt fait toujours defiler', touche(18) === false,
+      'contact de 18 px de rayon : geste laisse passer');
+    dit('un gros pouce aussi', touche(38) === false,
+      'contact de 38 px : trois fois moins qu une paume, il passe');
+    dit('une paume posee est refusee avant de faire defiler', touche(90) === true,
+      'contact de 90 px de rayon : geste refuse');
+    document.querySelector('#carnet').classList.remove('plume');
     dit('et un appareil qui ne dit rien du contact n est pas gene', touche(0) === false,
       'rayon inconnu : geste laisse passer');
+    // le crayon TENU AU-DESSUS de l'ecran ne doit pas couper le tactile
+    document.querySelector('#carnet').classList.remove('plume');
+    PAGES[0].el.dispatchEvent(new PointerEvent('pointermove', {
+      clientX: 300, clientY: 300, pointerType: 'pen', pressure: 0, buttons: 0,
+      isPrimary: true, bubbles: true, pointerId: 95, width: 2, height: 2 }));
+    dit('le crayon qui survole ne coupe pas le tactile',
+      !document.querySelector('#carnet').classList.contains('plume')
+        && touche(18) === false,
+      'survol sans contact : le doigt defile toujours');
   }
 
   // LE DOIGT NE DESSINE JAMAIS — c'est ce qui permet de poser son poignet sur la
