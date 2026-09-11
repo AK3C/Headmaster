@@ -150,9 +150,14 @@
     background:linear-gradient(180deg,#4f8be300,var(--accent) 22%,var(--accent) 78%,#4f8be300);
     animation:tient 1.4s ease-in-out infinite}
   @keyframes tient{0%,100%{opacity:.5}50%{opacity:1}}
-  /* Arme, la page ne se selectionne plus : un doigt tenu une demi-seconde sur la couche
-     de texte d'un PDF, c'est la loupe de selection d'iOS qui s'ouvre par-dessus le geste. */
-  #carnet.ancre .pg,#carnet.ancre .pg .txt{-webkit-touch-callout:none;
+  /* LA SELECTION D'APPLE reste entiere dans le document — c'est elle qui donne
+     « Copier / Rechercher / Traduire » sur un mot du cours. Elle est seulement coupee
+     sous le doigt qui TIENT : autrement, une main posee au bord ouvre la loupe et son
+     menu par-dessus le geste.
+     Coupee des le contact (`nosel`), et non a l'allumage du liseré : WebKit decide ce
+     qu'un appui long fera AU MOMENT OU LE DOIGT SE POSE — le lui interdire 300 ms plus
+     tard ne rattrape rien, c'est la meme regle que `touch-action`. */
+  #carnet.nosel .pg,#carnet.nosel .pg .txt{-webkit-touch-callout:none;
     user-select:none;-webkit-user-select:none}
   #carnet.ancre .pg .txt{pointer-events:none}
   @media (prefers-reduced-motion:reduce){#carnet.ancre::after{animation:none;opacity:.9}}
@@ -821,30 +826,65 @@ function fondDe(i) {
 /** Ce qu'un canvas peut peser sans que le navigateur renonce (Safari : ~16,7 M px). */
 const AIRE_MAX = 12e6;
 
+/**
+ * LE FOND DU PDF SUIT LA MEME FENETRE QUE L'ENCRE.
+ *
+ * Il couvrait la feuille entiere, et c'est ce qui restait de lourd : a 400 %, une page
+ * bornee a 12 millions de pixels pese 48 Mo — trois pages affichees et l'on depasse ce
+ * qu'iOS accorde a une page web. Quand le compte y est, WebKit LACHE les fonds qu'il a
+ * deja peints : ils reviennent en GRANDS CARRES NOIRS, souvent en changeant de feuille,
+ * c'est-a-dire au moment ou l'on en alloue une de plus.
+ *
+ * La fenetre les borne a un ecran (16 Mo), quel que soit le zoom, et rend au passage la
+ * nettete qu'on avait perdue : le document est peint a la resolution de l'ecran a 400 %
+ * comme a 100 %, puisqu'on ne peint plus que ce qu'on regarde.
+ *
+ * pdf.js sait peindre un morceau : le `transform` decale son rendu avant sa propre
+ * matrice — ici de l'origine de la fenetre, en pixels d'ecran.
+ *
+ * Deux precautions : une page qui n'est plus a l'ecran rend sa memoire tout de suite, et
+ * un rendu depasse est ANNULE (`p.fondTask.cancel()`). Sans cela, celui d'avant finit
+ * apres le nouveau et repeint la page decalee d'une fenetre.
+ */
+const memeFenetre = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y
+  && a.w === b.w && a.h === b.h && a.W === b.W && a.H === b.H;
+
 async function rendFond(i) {
   const p = PAGES[i];
-  if (!p || !p.fond || p.fondFait || !CARNET.pdf) return;
+  if (!p || !p.fond || !CARNET.pdf) return;
   const num = fondDe(i);
   if (!num) return;                             // feuille inseree : rien a poser dessous
+  const f = fenetreDe(i);
+  f.e = f.w && f.h ? finesseVue(f) : 1;
+  if (!f.w || !f.h) {                           // plus rien a l'ecran : on rend la memoire
+    if (p.fondTask) { try { p.fondTask.cancel(); } catch {} p.fondTask = null; }
+    p.fond.width = 0; p.fond.height = 0;
+    p.fond.style.width = '0'; p.fond.style.height = '0';
+    p.fondVue = null; p.fondFait = false;
+    return;
+  }
+  if (p.fondFait && memeFenetre(p.fondVue, f)) return;
   p.fondFait = true;
+  p.fondVue = f;
+  const jeton = (p.fondJeton = (p.fondJeton || 0) + 1);
+  if (p.fondTask) { try { p.fondTask.cancel(); } catch {} p.fondTask = null; }
   try {
     const lib = await chargePdfjs();
     if (!DOCPDF) DOCPDF = lib.getDocument({ url: `/api/notes/${CARNET.id}/pdf` }).promise;
     const doc = await DOCPDF;
-    if (!PAGES[i] || PAGES[i] !== p) return;
+    if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
     const page = await doc.getPage(num);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
     const v1 = page.getViewport({ scale: 1 });
-    // Le fond couvre toute la feuille, lui : au-dela d'une certaine surface Safari
-    // refuse d'allouer et rend un canvas BLANC — le PDF disparaissait en zoomant. On
-    // borne donc ce qu'on demande ; passe ce point le document est un peu moins fin,
-    // mais il est la.
-    let s = (p.el.clientWidth / v1.width) * dpr;
-    const aire = v1.width * v1.height * s * s;
-    if (aire > AIRE_MAX) s *= Math.sqrt(AIRE_MAX / aire);
-    const vp = page.getViewport({ scale: s });
-    p.fond.width = Math.round(vp.width); p.fond.height = Math.round(vp.height);
-    await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
+    // l'echelle est celle de la page entiere ; c'est le CADRE qui est petit
+    const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * f.e });
+    p.fond.width = Math.round(f.w * f.e); p.fond.height = Math.round(f.h * f.e);
+    placeVue(p.fond, f);
+    p.fondTask = page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp,
+      transform: [1, 0, 0, 1, -f.x * f.e, -f.y * f.e] });
+    await p.fondTask.promise;
+    p.fondTask = null;
+    if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
     await rendTexte(i, page, lib);
     await rendLiens(i, page, doc);
     /**
@@ -1307,7 +1347,14 @@ function suitLaVue() {
     if (PINCE || TRACE) return;
     for (let i = 0; i < PAGES.length; i++) {
       const p = PAGES[i];
-      if (p.visible && !fenetreOk(p, fenetreDe(i))) dessine(i);
+      if (!p.visible || fenetreOk(p, fenetreDe(i))) continue;
+      dessine(i);
+      // le fond du PDF suit, mais pose : un rendu pdf.js par image de defilement
+      // couterait plus cher que tout le reste
+      if (CARNET && CARNET.pdf) {
+        clearTimeout(p.fondT);
+        p.fondT = setTimeout(() => rendFond(i), 150);
+      }
     }
   });
 }
@@ -1321,7 +1368,13 @@ function liberePage(i) {
   p.cv.style.width = '0'; p.cv.style.height = '0';
   // 128 ko de JSON par page : on rend aussi le texte leve, il se refera au retour
   p.traits = p.traits.filter((t) => !t.auto);
-  if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
+  clearTimeout(p.fondT);
+  if (p.fondTask) { try { p.fondTask.cancel(); } catch {} p.fondTask = null; }
+  if (p.fond) {
+    p.fond.width = 0; p.fond.height = 0; p.fondFait = false;
+    p.fond.style.width = '0'; p.fond.style.height = '0';
+    p.fondVue = null;
+  }
   if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
   if (p.liens) p.liens.innerHTML = '';
 }
@@ -1679,8 +1732,8 @@ function fenetreOk(p, f) {
 }
 
 /** La fenetre, posee sur la page en pourcentages (voir plus haut : le pincement). */
-function placeVue(p, f) {
-  const s = p.cv.style;
+function placeVue(cv, f) {
+  const s = cv.style;
   if (!f.w || !f.h) { s.width = '0'; s.height = '0'; return; }
   s.left = (f.x / f.W) * 100 + '%';
   s.top = (f.y / f.H) * 100 + '%';
@@ -1713,7 +1766,7 @@ function dessine(i) {
   const bw = Math.round(f.w * f.e), bh = Math.round(f.h * f.e);
   if (p.cv.width !== bw || p.cv.height !== bh) { p.cv.width = bw; p.cv.height = bh; }
   p.vue = f;
-  placeVue(p, f);
+  placeVue(p.cv, f);
   if (!bw || !bh) return;
   const W = f.W, H = f.H;
   const x = p.cv.getContext('2d');
@@ -2117,10 +2170,15 @@ function recadre(i, b) {
   const x = c.getContext('2d');
   x.fillStyle = '#fff';
   x.fillRect(0, 0, c.width, c.height);
-  // le fond du PDF est une image : on le recadre dans ses propres pixels
-  if (p.fond && p.fond.width) {
-    x.drawImage(p.fond, b.x0 * p.fond.width, b.y0 * p.fond.height,
-      (b.x1 - b.x0) * p.fond.width, (b.y1 - b.y0) * p.fond.height, 0, 0, c.width, c.height);
+  // Le fond du PDF est une image, mais il ne couvre plus que la fenetre regardee : on
+  // ramene la zone demandee dans SES pixels a lui. Ce qui deborde de la fenetre n'a pas
+  // ete peint — on entoure ce qu'on voit, donc cela n'arrive pas.
+  const vf = p.fondVue;
+  if (p.fond && p.fond.width && vf && vf.w) {
+    const px = p.fond.width / vf.w, py = p.fond.height / vf.h;
+    const sx = (b.x0 * W - vf.x) * px, sy = (b.y0 * H - vf.y) * py;
+    x.drawImage(p.fond, sx, sy, (b.x1 - b.x0) * W * px, (b.y1 - b.y0) * H * py,
+      0, 0, c.width, c.height);
   }
   // l'encre, elle, est REDESSINEE dans le cadre plutot que recopiee : le canvas de la
   // page ne couvre que ce qu'on regarde, et a 400 % ce n'est pas toute la feuille — on
@@ -2529,19 +2587,22 @@ function paragrapheSous(i, y, pas) {
  */
 function placeLibre(i, y0, y1, deplacees) {
   const p = PAGES[i];
-  if (!p || !p.fond || !p.fond.width) return true;
+  const v = p && p.fondVue;
+  if (!p || !p.fond || !p.fond.width || !v || !v.w) return true;
   let d = null;
   try { d = p.fond.getContext('2d').getImageData(0, 0, p.fond.width, p.fond.height); } catch { return true; }
   const caches = deplacees.flatMap((t) => (Array.isArray(t.m) ? t.m : (t.m ? [t.m] : [])));
-  const l0 = Math.max(0, Math.round(y0 * d.height));
-  const l1 = Math.min(d.height - 1, Math.round(y1 * d.height));
+  // le fond ne couvre que la fenetre regardee : une fraction de page s'y ramene par
+  // elle, et ce qui tombe dehors n'a pas ete peint — on ne peut rien en dire
+  const l0 = Math.max(0, Math.round((y0 * v.H - v.y) * v.e));
+  const l1 = Math.min(d.height - 1, Math.round((y1 * v.H - v.y) * v.e));
   let sales = 0;
   for (let y = l0; y <= l1; y++) {
-    const fy = y / d.height;
+    const fy = (y / v.e + v.y) / v.H;
     for (let x = 0; x < d.width; x += 2) {
       const k = (y * d.width + x) * 4;
       if (0.299 * d.data[k] + 0.587 * d.data[k + 1] + 0.114 * d.data[k + 2] > 190) continue;
-      const fx = x / d.width;
+      const fx = (x / v.e + v.x) / v.W;
       if (caches.some((b) => fx >= b.x0 && fx <= b.x1 && fy >= b.y0 && fy <= b.y1)) continue;
       if (++sales > 40) return false;    // 40 pixels : au-dela ce n'est plus une bavure
     }
@@ -3038,21 +3099,31 @@ async function leverPdf(i, auto) {
  */
 function sondeFond(i) {
   const p = PAGES[i];
+  const v = p && p.fondVue;
   let d = null;
   try {
-    if (p.fond && p.fond.width) {
+    if (p.fond && p.fond.width && v && v.w) {
       d = p.fond.getContext('2d').getImageData(0, 0, p.fond.width, p.fond.height);
     }
   } catch {}
   const lum = (k) => 0.299 * d.data[k] + 0.587 * d.data[k + 1] + 0.114 * d.data[k + 2];
+  // Le fond ne couvre plus que la FENETRE regardee : une fraction de page ne se lit
+  // donc plus « fois la largeur du canvas », elle passe par la fenetre. Ce qui tombe
+  // dehors n'a jamais ete peint — on rend alors ce qu'on savait sans regarder.
+  const PX = (fx) => (fx * v.W - v.x) * v.e;
+  const PY = (fy) => (fy * v.H - v.y) * v.e;
+  const FX = (xp) => (xp / v.e + v.x) / v.W;
+  const FY = (yp) => (yp / v.e + v.y) / v.H;
+  const dedans = (fx0, fy0, fx1, fy1) => !!d && PX(fx0) >= 0 && PY(fy0) >= 0
+    && PX(fx1) <= d.width - 1 && PY(fy1) <= d.height - 1;
   return {
     /** La couleur de l'encre : le plus sombre des pixels sous le mot. */
     teinte(m) {
-      if (!d) return '#1b1f26';
-      const x0 = Math.max(0, Math.floor(m.x * d.width));
-      const x1 = Math.min(d.width - 1, Math.ceil((m.x + m.w) * d.width));
-      const y0 = Math.max(0, Math.floor((m.y - m.h * 0.75) * d.height));
-      const y1 = Math.min(d.height - 1, Math.ceil((m.y + m.h * 0.1) * d.height));
+      if (!dedans(m.x, m.y - m.h * 0.75, m.x + m.w, m.y + m.h * 0.1)) return '#1b1f26';
+      const x0 = Math.max(0, Math.floor(PX(m.x)));
+      const x1 = Math.min(d.width - 1, Math.ceil(PX(m.x + m.w)));
+      const y0 = Math.max(0, Math.floor(PY(m.y - m.h * 0.75)));
+      const y1 = Math.min(d.height - 1, Math.ceil(PY(m.y + m.h * 0.1)));
       let br = 255, cr = 27, cg = 31, cb = 38;
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
@@ -3074,9 +3145,9 @@ function sondeFond(i) {
      * trouve de l'encre, et on s'arrete au blanc — donc jamais sur la ligne d'a cote.
      */
     boite(b, y, h) {
-      if (!d) return b;
-      const px = (fx) => Math.max(0, Math.min(d.width - 1, Math.round(fx * d.width)));
-      const py = (fy) => Math.max(0, Math.min(d.height - 1, Math.round(fy * d.height)));
+      if (!dedans(b.x0, y - h, b.x1, y + h * 0.25)) return b;
+      const px = (fx) => Math.max(0, Math.min(d.width - 1, Math.round(PX(fx))));
+      const py = (fy) => Math.max(0, Math.min(d.height - 1, Math.round(PY(fy))));
       const sombre = (x, z) => lum((z * d.width + x) * 4) < 205;
       const rangee = (z, a, w) => { for (let x = a; x <= w; x++) if (sombre(x, z)) return true; return false; };
       const colonne = (x, a, w) => { for (let z = a; z <= w; z++) if (sombre(x, z)) return true; return false; };
@@ -3090,7 +3161,7 @@ function sondeFond(i) {
       let x0 = px(b.x0), x1 = px(b.x1);
       let y0 = py(y - h * 0.45), y1 = py(y - h * 0.06);
       if (y1 <= y0) { y0 = py(y - h * 0.3); y1 = Math.min(d.height - 1, y0 + 1); }
-      const hp = Math.max(2, h * d.height);
+      const hp = Math.max(2, h * v.H * v.e);
       let n = 0;
       while (y0 > 0 && n++ < hp * 1.25 && rangee(y0 - 1, x0, x1)) y0--;
       n = 0;
@@ -3099,8 +3170,7 @@ function sondeFond(i) {
       while (x0 > 0 && n++ < hp * 0.4 && colonne(x0 - 1, y0, y1)) x0--;
       n = 0;
       while (x1 < d.width - 1 && n++ < hp * 0.4 && colonne(x1 + 1, y0, y1)) x1++;
-      return { x0: (x0 - 1) / d.width, y0: (y0 - 1) / d.height,
-        x1: (x1 + 2) / d.width, y1: (y1 + 2) / d.height };
+      return { x0: FX(x0 - 1), y0: FY(y0 - 1), x1: FX(x1 + 2), y1: FY(y1 + 2) };
     },
   };
 }
@@ -3609,7 +3679,7 @@ function ancreOublie() {
   ANCRE = null;
   NAV = null;
   const c = $('#carnet');
-  if (c) c.classList.remove('ancre');
+  if (c) c.classList.remove('ancre', 'nosel');
 }
 
 /** Le bord gauche, mais pas ce qui s'y trouve deja : la barre d'outils, le tuteur. */
@@ -3670,11 +3740,18 @@ function navVers(dir) {
       // n'ait ete pose volontairement — et il bloquait alors le defilement.
       if (paume() || paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0))) return;
       ANCRE = { id: t.identifier, x: t.clientX, y: t.clientY };
+      // des maintenant : voir `nosel` dans la feuille de style
+      $('#carnet').classList.add('nosel');
       clearTimeout(ANCRE_T);
       ANCRE_T = setTimeout(() => {
         if (!ANCRE || ANCRE.rate) return;
         ANCRE.pret = true;
         $('#carnet').classList.add('ancre');
+        // si la loupe a quand meme eu le temps de prendre un mot, on la lache
+        try {
+          const sel = window.getSelection();
+          if (sel && !sel.isCollapsed) sel.removeAllRanges();
+        } catch {}
       }, ANCRE_TENUE);
       return;
     }

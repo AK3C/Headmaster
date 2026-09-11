@@ -574,7 +574,16 @@ setTimeout(async()=>{
       touches: [], targetTouches: [], changedTouches: [surOutil] }));
 
     const ancre = T(1, r.left + 30, r.top + 300);
+    const selDe = () => getComputedStyle(PAGES[0].el).webkitUserSelect
+      || getComputedStyle(PAGES[0].el).userSelect;
+    const selAvant = selDe();
     env('touchstart', [ancre]);
+    // LA SELECTION D'APPLE — « Copier / Rechercher / Traduire » — est coupee sous le
+    // doigt qui tient DES LE CONTACT, pas a l'allumage du liseré : WebKit decide ce
+    // qu'un appui long fera au moment ou le doigt se pose, comme pour `touch-action`.
+    dit('le doigt pose au bord coupe tout de suite la selection d Apple',
+      document.querySelector('#carnet').classList.contains('nosel') && selDe() === 'none',
+      'user-select=' + selDe() + ' (etait ' + selAvant + ')');
     await dors(ANCRE_TENUE + 120);
     dit('tenir le bord gauche arme la navigation',
       document.querySelector('#carnet').classList.contains('ancre'), 'liseré allume');
@@ -642,6 +651,8 @@ setTimeout(async()=>{
     env('touchend', [], [ancre]);
     dit('la main gauche levee desarme',
       !document.querySelector('#carnet').classList.contains('ancre'), 'liseré eteint');
+    dit('... et rend au document la selection d Apple', selDe() === selAvant,
+      'user-select=' + selDe());
     // ... et sans liseré, ce meme pincement zoome comme avant
     {
       const zAvant = ZOOM;
@@ -1139,6 +1150,23 @@ setTimeout(async()=>{
       aire4 > 0 && aire4 <= 12e6,
       (aire4 / 1e6).toFixed(1) + ' M pixels (la feuille entiere en ferait '
         + ((p0.el.clientWidth * p0.el.clientHeight) / 1e6).toFixed(1) + ' M)');
+    // LE FOND DU PDF EST BORNE LUI AUSSI. Il couvrait la feuille entiere : a 400 %,
+    // 48 Mo par page, trois pages affichees et iOS LACHE les fonds deja peints — ils
+    // reviennent en grands carres noirs, justement en changeant de feuille.
+    {
+      const vf = p0.fondVue;
+      dit('le fond du PDF ne couvre que la fenetre regardee',
+        !!vf && vf.w < p0.el.clientWidth && p0.fond.width > 0,
+        vf ? 'fenetre ' + vf.w + 'px sur une feuille de ' + p0.el.clientWidth + 'px' : 'aucune');
+      dit('... et il est peint a la resolution de l ecran',
+        !!vf && p0.fond.width >= vf.w && p0.fond.height >= vf.h,
+        p0.fond.width + '×' + p0.fond.height + ' pixels pour ' + (vf ? vf.w + '×' + vf.h : '?'));
+      let total = 0;
+      for (const q of PAGES) total += q.cv.width * q.cv.height + (q.fond ? q.fond.width * q.fond.height : 0);
+      dit('a 400 %, TOUS les canvas du carnet tiennent dans un budget d ecran',
+        total > 0 && total <= 30e6, (total / 1e6).toFixed(1) + ' M pixels sur '
+          + PAGES.filter((q) => q.visible).length + ' page(s) affichee(s)');
+    }
     applyZoom(1);
     await dors(450);
     // ... et en revenant, la couche de texte du PDF revient avec. Elle est dimensionnee
