@@ -1576,8 +1576,8 @@ setTimeout(async()=>{
       mine('pointerdown', rr.left + 200, rr.top + 500);
       mine('pointermove', rr.left + 280, rr.top + 520);
       mine('pointerup', rr.left + 280, rr.top + 520);
-      // le stylet vient d'ecrire : le tactile lui appartient encore une demi-seconde
-      await dors(800);
+      // le stylet vient d'ecrire : le tactile lui appartient encore un quart de seconde
+      await dors(400);
       const avec = PAGES[0].traits.length;
       const carn = document.querySelector('#carnet');
       const T3 = (id, x, y) => new Touch({ identifier: id, target: carn, clientX: x,

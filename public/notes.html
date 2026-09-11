@@ -1600,8 +1600,14 @@ function outilPour(ev) {
  * **La paume, pendant qu'on ecrit.**
  *
  * Le stylet pose, la main se pose avec lui. On coupe donc le tactile pendant qu'il
- * ecrit et une demi-seconde apres : ni defilement, ni selection de texte, ni lien
+ * ecrit et UN QUART DE SECONDE apres : ni defilement, ni selection de texte, ni lien
  * suivi par megarde. Des qu'il est leve depuis assez longtemps, le doigt reprend tout.
+ *
+ * C'etait six dixiemes, et cela se payait de l'autre cote : les gestes a deux doigts —
+ * annuler, surtout — restaient sourds une demi-seconde apres chaque trait, juste au
+ * moment ou l'on veut annuler celui qu'on vient de faire. 250 ms suffisent a couvrir
+ * la levee de la mine entre deux lettres, et la paume reste ecartee par sa TAILLE
+ * (`paumeTrop`), qui ne depend d'aucun delai.
  */
 let PLUME_T = null;
 function plumeActive() {
@@ -1609,7 +1615,7 @@ function plumeActive() {
   if (c) c.classList.add('plume');
   ancreOublie();                // on ecrit : la main posee n'est pas une commande
   clearTimeout(PLUME_T);
-  PLUME_T = setTimeout(() => { if (c) c.classList.remove('plume'); }, 600);
+  PLUME_T = setTimeout(() => { if (c) c.classList.remove('plume'); }, 250);
 }
 const paume = () => !!($('#carnet') && $('#carnet').classList.contains('plume'));
 
