@@ -141,7 +141,11 @@
     -webkit-overflow-scrolling:touch;background:#05080d}
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
     border-radius:2px}
-  .pg canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:pan-y}
+  /* `pan-y` seul : une page zoomee etait plus large que l'ecran et le doigt ne pouvait
+     pas aller la chercher a droite — le navigateur refusait le geste horizontal avant
+     meme qu'il commence. Les deux axes, donc ; `pinch-zoom` reste exclu, le pincement
+     est le notre. */
+  .pg canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:pan-x pan-y}
   /* le fond du PDF est SOUS l'encre, et ne recoit aucun geste */
   .pg canvas.fond{z-index:0;pointer-events:none;touch-action:auto}
   /* La couche de texte, par-dessus tout : transparente, mais c'est elle qu'on attrape

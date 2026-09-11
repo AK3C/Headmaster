@@ -152,6 +152,22 @@ setTimeout(async()=>{
   await dors(400);
   dit('l encre est redessinee a la nouvelle taille', PAGES[0].cv.width >= PAGES[0].el.clientWidth,
     'canvas=' + PAGES[0].cv.width + ' page=' + PAGES[0].el.clientWidth);
+  // UNE PAGE ZOOMEE SE PARCOURT DES DEUX COTES. `touch-action:pan-y` sur le canvas
+  // refusait le geste horizontal avant qu'il commence : sur iPad, la moitie droite
+  // d'une feuille agrandie etait hors d'atteinte au doigt.
+  {
+    const box = document.querySelector('#pages');
+    dit('une page zoomee deborde et se fait defiler de cote',
+      box.scrollWidth > box.clientWidth + 8,
+      'contenu ' + box.scrollWidth + 'px pour ' + box.clientWidth + 'px de colonne');
+    box.scrollLeft = 400;
+    dit('... et le defilement horizontal arrive vraiment a droite', box.scrollLeft > 100,
+      'scrollLeft=' + Math.round(box.scrollLeft));
+    box.scrollLeft = 0;
+    const ta = getComputedStyle(PAGES[0].cv).touchAction;
+    dit('le doigt pose sur la feuille peut aller dans les deux sens',
+      /pan-x/.test(ta) && /pan-y/.test(ta), 'touch-action=' + ta);
+  }
   document.querySelector('#czoom').click();
   await dors(120);
   dit('taper la pastille revient a la page entiere', Math.abs(PAGES[0].el.clientWidth - L0) < 12,
