@@ -150,8 +150,20 @@ setTimeout(async()=>{
   dit('la pastille dit le facteur', /200 %/.test(document.querySelector('#czoom').textContent),
     document.querySelector('#czoom').textContent);
   await dors(400);
-  dit('l encre est redessinee a la nouvelle taille', PAGES[0].cv.width >= PAGES[0].el.clientWidth,
-    'canvas=' + PAGES[0].cv.width + ' page=' + PAGES[0].el.clientWidth);
+  // ZOOMEE, LA PAGE RESTE NETTE — ET LE CANVAS RAISONNABLE. Il ne couvre plus la feuille
+  // entiere mais la FENETRE qu'on regarde : au moins un pixel d'ecran par pixel CSS
+  // (sinon l'encre est pixelisee), et jamais plus que ce que Safari accepte d'allouer
+  // (au-dela, il rend un canvas blanc — tout le dessin disparait).
+  {
+    const v = PAGES[0].vue;
+    const aire = PAGES[0].cv.width * PAGES[0].cv.height;
+    dit('l encre zoomee est peinte a la resolution de l ecran',
+      !!v && v.w > 0 && PAGES[0].cv.width >= v.w && PAGES[0].cv.height >= v.h,
+      'fenetre ' + v.w + '×' + v.h + ' px pour ' + PAGES[0].cv.width + '×'
+        + PAGES[0].cv.height + ' pixels');
+    dit('... sans depasser ce qu un canvas peut peser', aire > 0 && aire <= 12e6,
+      (aire / 1e6).toFixed(1) + ' M pixels, page de ' + PAGES[0].el.clientWidth + 'px');
+  }
   // UNE PAGE ZOOMEE SE PARCOURT DES DEUX COTES. `touch-action:pan-y` sur le canvas
   // refusait le geste horizontal avant qu'il commence : sur iPad, la moitie droite
   // d'une feuille agrandie etait hors d'atteinte au doigt.
@@ -211,8 +223,8 @@ setTimeout(async()=>{
     const box = document.querySelector('#pages');
     const somm = document.querySelector('#somm');
     const deux = (type, a, b) => {
-      const t = [a, b].map((c, i) => new Touch({ identifier: i + 1, target: box,
-        clientX: c[0], clientY: c[1], radiusX: 18, radiusY: 18, force: 1 }));
+      const t = [a, b].filter((c) => c.length).map((c, i) => new Touch({ identifier: i + 1,
+        target: box, clientX: c[0], clientY: c[1], radiusX: 18, radiusY: 18, force: 1 }));
       box.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true,
         touches: t, targetTouches: t, changedTouches: t }));
     };
@@ -220,7 +232,7 @@ setTimeout(async()=>{
     deux('touchstart', [500, 300], [600, 340]);
     deux('touchmove', [460, 330], [700, 460]);
     deux('touchmove', [420, 360], [800, 580]);
-    deux('touchend', [420, 360], [800, 580]);
+    deux('touchend', [], []);          // les deux doigts se levent : le pincement finit
     await dors(250);
     dit('un pincement rapide n ouvre pas le sommaire', !somm.classList.contains('on'),
       somm.classList.contains('on') ? 'OUVERT PAR MEGARDE' : 'reste ferme, c est un zoom');
@@ -234,9 +246,62 @@ setTimeout(async()=>{
     await dors(350);
     dit('deux doigts descendus ensemble ouvrent le sommaire', somm.classList.contains('on'),
       somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
-    deux('touchend', [502, 380], [602, 382]);
+    deux('touchend', [], []);          // ... et ceux-la aussi
     somm.classList.remove('on');
     await dors(120);
+  }
+
+  // LA FENETRE SUIT LE DEFILEMENT, ET L'ENCRE NE BOUGE PAS AVEC ELLE. C'est tout le
+  // risque de ne peindre qu'un morceau de la feuille : peint au mauvais endroit, le
+  // trait se decale sous les yeux a chaque coup de pouce.
+  {
+    const p0 = PAGES[0];
+    const garde = p0.traits.slice();
+    p0.traits = [{ o: 'stylo', c: '#1a53d0', e: 0.004,
+      p: [[0.30, 0.30, 0.5], [0.60, 0.30, 0.5], [0.60, 0.34, 0.5]] }];
+    // la boite des pixels reellement peints, ramenee en coordonnees de PAGE
+    const boiteEncre = () => {
+      const v = p0.vue;
+      if (!v || !p0.cv.width) return null;
+      const d = p0.cv.getContext('2d').getImageData(0, 0, p0.cv.width, p0.cv.height).data;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let yy = 0; yy < p0.cv.height; yy++) {
+        for (let xx = 0; xx < p0.cv.width; xx++) {
+          if (d[(yy * p0.cv.width + xx) * 4 + 3] > 40) {
+            if (xx < x0) x0 = xx; if (xx > x1) x1 = xx;
+            if (yy < y0) y0 = yy; if (yy > y1) y1 = yy;
+          }
+        }
+      }
+      if (x1 < 0) return null;
+      const sx = v.w / p0.cv.width, sy = v.h / p0.cv.height;
+      return { x0: (v.x + x0 * sx) / v.W, y0: (v.y + y0 * sy) / v.H,
+        x1: (v.x + x1 * sx) / v.W, y1: (v.y + y1 * sy) / v.H };
+    };
+    const box0 = document.querySelector('#pages');
+    vaPage(0); box0.scrollTop = 0;
+    dessine(0);
+    await dors(150);
+    const b1 = boiteEncre();
+    dit('l encre est peinte la ou elle a ete tracee',
+      !!b1 && Math.abs(b1.x0 - 0.30) < 0.01 && Math.abs(b1.y0 - 0.30) < 0.01
+        && Math.abs(b1.x1 - 0.60) < 0.01,
+      b1 ? 'x ' + b1.x0.toFixed(3) + '→' + b1.x1.toFixed(3) + ', y ' + b1.y0.toFixed(3) : 'RIEN');
+    const vue1 = p0.vue;
+    box0.scrollTop = box0.scrollTop + 420;
+    box0.dispatchEvent(new Event('scroll'));
+    await dors(250);
+    dit('le defilement deplace la fenetre peinte', p0.vue.y !== vue1.y,
+      'fenetre y ' + vue1.y + 'px → ' + p0.vue.y + 'px (page de ' + p0.vue.H + 'px)');
+    const b2 = boiteEncre();
+    dit('... et le trait ne bouge pas avec elle',
+      !!b2 && Math.abs(b2.x0 - b1.x0) < 0.004 && Math.abs(b2.y0 - b1.y0) < 0.004,
+      b2 ? 'x0 ' + b2.x0.toFixed(3) + ' y0 ' + b2.y0.toFixed(3) : 'RIEN');
+    box0.scrollTop = 0;
+    box0.dispatchEvent(new Event('scroll'));
+    p0.traits = garde;
+    await dors(200);
+    dessine(0);
   }
 
   // LA SELECTION : entourer, deplacer, donner a Claude.
@@ -935,11 +1000,13 @@ setTimeout(async()=>{
       charge.push({ o: 'stylo', c: '#1a53d0', e: 0.003, p: pts });
     }
     const coutDUnTrait = () => {
-      pen('pointerdown', rP.left + 120, rP.top + 500);
+      const r = p0.el.getBoundingClientRect();
+      const x0 = Math.max(r.left, 0) + 60, y0 = Math.max(r.top, 0) + 200;
+      pen('pointerdown', x0, y0);
       const t0 = performance.now();
-      for (let k = 0; k < 20; k++) pen('pointermove', rP.left + 120 + k * 3, rP.top + 500 + k);
+      for (let k = 0; k < 20; k++) pen('pointermove', x0 + k * 3, y0 + k);
       const ms = (performance.now() - t0) / 20;
-      pen('pointerup', rP.left + 180, rP.top + 520);
+      pen('pointerup', x0 + 60, y0 + 20);
       return ms;
     };
     p0.traits = []; dessine(0);
@@ -961,6 +1028,38 @@ setTimeout(async()=>{
     dit('et l image est la meme qu un redessin complet, au pixel pres',
       peintAuFil === p0.cv.toDataURL(),
       peintAuFil.length + ' octets de PNG');
+
+    // ... ZOOMEE, une page n'est pas plus chere : le canvas ne couvre que ce qu'on
+    // regarde. Avant, il grandissait avec le zoom — des dizaines de millions de pixels
+    // effaces et repeints a chaque point, quand ils n'etaient pas simplement refuses.
+    applyZoom(4);
+    await dors(450);
+    p0.traits = charge.slice();
+    dessine(0);
+    const zoome = coutDUnTrait();
+    const aire4 = p0.cv.width * p0.cv.height;
+    dit('un point coute le meme prix a 400 % qu a 100 %', zoome < 2,
+      zoome.toFixed(2) + ' ms/point sur une page de ' + p0.el.clientWidth + 'px');
+    dit('... et le canvas zoome tient toujours dans ce qu on peut allouer',
+      aire4 > 0 && aire4 <= 12e6,
+      (aire4 / 1e6).toFixed(1) + ' M pixels (la feuille entiere en ferait '
+        + ((p0.el.clientWidth * p0.el.clientHeight) / 1e6).toFixed(1) + ' M)');
+    applyZoom(1);
+    await dors(450);
+    // ... et en revenant, la couche de texte du PDF revient avec. Elle est dimensionnee
+    // par `--scale-factor` : restee a 400 %, elle mesurait 3 680 px sur une page de 920
+    // et donnait a la colonne 2 760 px a defiler a cote de la feuille — la page partait
+    // hors de l'ecran, et l'on croyait tout avoir perdu.
+    {
+      const bx = document.querySelector('#pages');
+      dit('la couche de texte du PDF revient a la taille de la page',
+        !!p0.txt && Math.abs(p0.txt.getBoundingClientRect().width - p0.el.clientWidth) < 2,
+        p0.txt ? Math.round(p0.txt.getBoundingClientRect().width) + 'px pour une page de '
+          + p0.el.clientWidth + 'px' : 'pas de couche');
+      dit('... et la colonne ne garde aucune largeur fantome',
+        bx.scrollWidth <= bx.clientWidth + 2,
+        'contenu ' + bx.scrollWidth + 'px pour ' + bx.clientWidth + 'px de colonne');
+    }
 
     p0.traits = garde;
     p0.undo.length = 0;
@@ -1161,7 +1260,12 @@ setTimeout(async()=>{
         const x2 = cv.getContext('2d');
         x2.fillStyle = '#fff'; x2.fillRect(0, 0, cv.width, cv.height);
         x2.drawImage(p2.fond, 0, 0);
-        x2.drawImage(p2.cv, 0, 0, cv.width, cv.height);
+        // l'encre ne couvre que la fenetre regardee : on la repose a SA place
+        const v2 = p2.vue;
+        if (v2 && v2.w && p2.cv.width) {
+          x2.drawImage(p2.cv, (v2.x / v2.W) * cv.width, (v2.y / v2.H) * cv.height,
+            (v2.w / v2.W) * cv.width, (v2.h / v2.H) * cv.height);
+        }
         return x2.getImageData(0, 0, cv.width, cv.height).data;
       };
       // 1. la page est DEJA passee par notre rendu quand on arrive dessus

@@ -812,6 +812,9 @@ function fondDe(i) {
   return Number(f[i]) > 0 ? Number(f[i]) : 0;
 }
 
+/** Ce qu'un canvas peut peser sans que le navigateur renonce (Safari : ~16,7 M px). */
+const AIRE_MAX = 12e6;
+
 async function rendFond(i) {
   const p = PAGES[i];
   if (!p || !p.fond || p.fondFait || !CARNET.pdf) return;
@@ -826,7 +829,14 @@ async function rendFond(i) {
     const page = await doc.getPage(num);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const v1 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * dpr });
+    // Le fond couvre toute la feuille, lui : au-dela d'une certaine surface Safari
+    // refuse d'allouer et rend un canvas BLANC — le PDF disparaissait en zoomant. On
+    // borne donc ce qu'on demande ; passe ce point le document est un peu moins fin,
+    // mais il est la.
+    let s = (p.el.clientWidth / v1.width) * dpr;
+    const aire = v1.width * v1.height * s * s;
+    if (aire > AIRE_MAX) s *= Math.sqrt(AIRE_MAX / aire);
+    const vp = page.getViewport({ scale: s });
     p.fond.width = Math.round(vp.width); p.fond.height = Math.round(vp.height);
     await page.render({ canvasContext: p.fond.getContext('2d'), viewport: vp }).promise;
     await rendTexte(i, page, lib);
@@ -954,8 +964,10 @@ async function feuillePourDest(doc, dest) {
 async function rendTexte(i, page, lib) {
   const p = PAGES[i];
   if (!p || !p.txt || !lib.renderTextLayer) return;
-  const echelle = p.el.clientWidth / page.getViewport({ scale: 1 }).width;
+  const base = page.getViewport({ scale: 1 }).width;
+  const echelle = p.el.clientWidth / base;
   const vp = page.getViewport({ scale: echelle });
+  p.txtBase = base;                     // la page en unites PDF : voir `echelleTexte`
   p.txt.innerHTML = '';
   p.txt.style.width = Math.round(vp.width) + 'px';
   p.txt.style.height = Math.round(vp.height) + 'px';
@@ -969,6 +981,10 @@ async function rendTexte(i, page, lib) {
       container: p.txt, viewport: vp, textDivs: [],
     }).promise;
   } catch {}
+  // le zoom a pu changer PENDANT qu'on posait les mots (pdf.js met du temps) : la couche
+  // serait restee a l'ancienne taille, et une couche trop large donne a la colonne de
+  // quoi defiler a cote de la feuille
+  echelleTexte(p, p.el.clientWidth);
 }
 let DOCPDF = null;
 
@@ -1063,6 +1079,27 @@ function largeurAjustee() {
 function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM)); }
 
 /**
+ * La couche de texte d'un PDF suit le zoom, tout de suite.
+ *
+ * Elle n'etait refaite qu'au redessin net, une demi-seconde apres le zoom. Entre les
+ * deux elle gardait la taille de l'ANCIEN zoom : les mots invisibles ne tombaient plus
+ * sur ceux du document (on selectionnait a cote), et en dezoomant elle debordait tres
+ * largement de la feuille — une couche de 3 680 px sur une page de 920 donne a la
+ * colonne 2 760 px a defiler qui n'existent pas, et la page s'en va hors de l'ecran. On
+ * croit alors avoir tout perdu.
+ *
+ * Ce qu'il faut bouger, c'est `--scale-factor` et RIEN D'AUTRE : pdf.js ecrit la largeur
+ * et la hauteur de la couche en fonction de cette variable (`round(var(--scale-factor) *
+ * 595.276px, 1px)`), donc relire `style.width` rend un texte, pas un nombre — la
+ * premiere version lisait `NaN` et ne corrigeait rien. `txtBase` est la largeur de la
+ * page en unites PDF, la seule mesure qui ne bouge pas avec le zoom.
+ */
+function echelleTexte(p, W) {
+  if (!p || !p.txt || !p.txtBase || !W) return;
+  p.txt.style.setProperty('--scale-factor', String(W / p.txtBase));
+}
+
+/**
  * Le zoom du CARNET, pas celui du site.
  *
  * Sans lui, un pincement partait au navigateur : c'est toute l'interface qui grossissait,
@@ -1093,6 +1130,7 @@ function applyZoom(z, cx, cy) {
     const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
     p.el.style.width = W + 'px';
     p.el.style.height = Math.round(W * ratio) + 'px';
+    echelleTexte(p, W);
   }
   const plus = box.querySelector('.pg.ajout');
   if (plus) plus.style.width = W + 'px';
@@ -1195,7 +1233,11 @@ function rendPages() {
   add.innerHTML = '<span class="plus">+ PAGE</span>';
   add.onclick = () => patch({ ajoute: true });
   box.appendChild(add);
-  box.onscroll = () => { clearTimeout(box._t); box._t = setTimeout(majNumero, 120); };
+  box.onscroll = () => {
+    clearTimeout(box._t);
+    box._t = setTimeout(majNumero, 120);
+    suitLaVue();
+  };
   observePages();
   majNumero();
 }
@@ -1232,11 +1274,36 @@ function observePages() {
 
 function montrePage(i) {
   const p = PAGES[i];
-  if (!p || p.visible) return;
+  if (!p) return;
+  // deja affichee : il reste a verifier que la fenetre peinte couvre bien ce qu'on
+  // regarde — on arrive souvent ici en ayant saute a une page qui etait « visible »
+  // pour l'observateur (il voit 800 px plus loin) mais pas a l'ecran
+  if (p.visible) { if (!fenetreOk(p, fenetreDe(i))) dessine(i); return; }
   p.visible = true;
   if (CARNET.pdf) rendFond(i);
   if (p.charge) return dessine(i);
   chargePage(i).then(() => { if (PAGES[i] === p && p.visible) dessine(i); });
+}
+
+/**
+ * Le defilement promene la fenetre de chaque page visible.
+ *
+ * Elle porte une marge, donc on ne redessine pas a chaque pixel : seulement quand ce
+ * qu'on regarde sort de ce qui est deja peint. Jamais pendant un pincement (les canvas
+ * sont volontairement etires le temps du geste, `rendNet` les refait nets ensuite) ni
+ * pendant un trait (la fenetre ne doit pas bouger sous la mine).
+ */
+let VUE_RAF = 0;
+function suitLaVue() {
+  if (VUE_RAF || PINCE || TRACE) return;
+  VUE_RAF = requestAnimationFrame(() => {
+    VUE_RAF = 0;
+    if (PINCE || TRACE) return;
+    for (let i = 0; i < PAGES.length; i++) {
+      const p = PAGES[i];
+      if (p.visible && !fenetreOk(p, fenetreDe(i))) dessine(i);
+    }
+  });
 }
 
 function liberePage(i) {
@@ -1244,6 +1311,8 @@ function liberePage(i) {
   if (!p || !p.visible) return;
   p.visible = false;
   p.cv.width = 0; p.cv.height = 0;
+  p.vue = null;
+  p.cv.style.width = '0'; p.cv.style.height = '0';
   // 128 ko de JSON par page : on rend aussi le texte leve, il se refera au retour
   p.traits = p.traits.filter((t) => !t.auto);
   if (p.fond) { p.fond.width = 0; p.fond.height = 0; p.fondFait = false; }
@@ -1378,7 +1447,8 @@ const surCommande = (ev) => !!(ev.target && ev.target.closest
   && ev.target.closest('.sup, .liens, #selcadre, .curseur'));
 
 function pos(ev, p, cadre) {
-  const r = cadre || p.cv.getBoundingClientRect();
+  // la PAGE, pas le canvas : celui-ci ne couvre plus que ce qu'on regarde
+  const r = cadre || p.el.getBoundingClientRect();
   return {
     x: (ev.clientX - r.left) / (r.width || 1),
     y: (ev.clientY - r.top) / (r.height || 1),
@@ -1466,7 +1536,7 @@ function bindInk(i) {
       const avant = TRACE.p.length;
       // le cadre de la page est mesure UNE fois par evenement : le stylet en envoie
       // vingt points d'un coup, et vingt mesures de plus ne disent rien de nouveau
-      const cadre = p.cv.getBoundingClientRect();
+      const cadre = p.el.getBoundingClientRect();
       for (const b of (bruts.length ? bruts : [ev])) {
         const q = pos(b, p, cadre); TRACE.p.push([r3(q.x), r3(q.y), r2(q.p)]);
       }
@@ -1548,22 +1618,106 @@ function pageVue() {
   return PAGES.length - 1;
 }
 
+/**
+ * LA FENETRE D'UNE PAGE : le morceau de feuille qu'on peint vraiment.
+ *
+ * Un canvas qui couvre la page ENTIERE grandit avec le zoom, et c'est un mur : une A4 de
+ * 780 px de large a deux pixels par point pese deja 3,4 millions de pixels ; a 2,2x elle
+ * passe les ~16,7 millions que Safari accepte d'allouer, et le canvas devient BLANC —
+ * tout ce qu'on avait dessine disparait d'un coup. Juste avant ce mur il est simplement
+ * trop lourd : chaque point du stylet efface et repeint des dizaines de millions de
+ * pixels, d'ou la latence des qu'on zoome. Et quand l'allocation echoue a moitie, le
+ * navigateur garde l'ancienne taille et ETIRE : l'encre devient pixelisee.
+ *
+ * On ne peint donc que ce qu'on regarde, plus une marge, a la resolution de l'ecran : le
+ * canvas ne depasse jamais la taille d'une vitre, quel que soit le zoom, et l'encre est
+ * aussi nette a 400 % qu'a 100 %.
+ *
+ * Deux choses qui ne se devinent pas :
+ *
+ * - la geometrie est posee en POURCENTAGES de la page. Pendant un pincement, la feuille
+ *   change de taille avant qu'on ait redessine (c'est voulu : on suit le doigt), et le
+ *   canvas doit s'etirer avec elle. En pixels, il resterait sur place pendant qu'elle
+ *   grandit dessous ;
+ * - la TAILLE de la fenetre ne depend que du zoom, jamais du defilement. Sans cela, le
+ *   canvas se reallouerait a chaque pixel de scroll — une allocation de plusieurs
+ *   megaoctets par image.
+ */
+const MARGE_VUE = 160;
+
+function fenetreDe(i) {
+  const p = PAGES[i];
+  const box = $('#pages');
+  const W = p.el.clientWidth, H = p.el.clientHeight;
+  const rien = { x: 0, y: 0, w: 0, h: 0, W, H, vx0: 0, vy0: 0, vx1: 0, vy1: 0 };
+  if (!box || !W || !H) return rien;
+  const rb = box.getBoundingClientRect(), rp = p.el.getBoundingClientRect();
+  // ce qu'on voit de cette page, dans ses propres coordonnees
+  const vx0 = Math.max(0, rb.left - rp.left), vx1 = Math.min(W, rb.right - rp.left);
+  const vy0 = Math.max(0, rb.top - rp.top), vy1 = Math.min(H, rb.bottom - rp.top);
+  if (vx1 <= vx0 || vy1 <= vy0) return rien;
+  const w = Math.min(W, Math.round(rb.width + 2 * MARGE_VUE));
+  const h = Math.min(H, Math.round(rb.height + 2 * MARGE_VUE));
+  const x = Math.max(0, Math.min(W - w, Math.round((vx0 + vx1) / 2 - w / 2)));
+  const y = Math.max(0, Math.min(H - h, Math.round((vy0 + vy1) / 2 - h / 2)));
+  return { x, y, w, h, W, H, vx0, vy0, vx1, vy1 };
+}
+
+/** La fenetre deja peinte couvre-t-elle encore ce qu'on regarde, a la meme echelle ? */
+function fenetreOk(p, f) {
+  const v = p.vue;
+  return !!v && v.w === f.w && v.h === f.h && v.W === f.W && v.H === f.H
+    && f.vx1 > f.vx0 && f.vy1 > f.vy0
+    && f.vx0 >= v.x && f.vy0 >= v.y && f.vx1 <= v.x + v.w && f.vy1 <= v.y + v.h;
+}
+
+/** La fenetre, posee sur la page en pourcentages (voir plus haut : le pincement). */
+function placeVue(p, f) {
+  const s = p.cv.style;
+  if (!f.w || !f.h) { s.width = '0'; s.height = '0'; return; }
+  s.left = (f.x / f.W) * 100 + '%';
+  s.top = (f.y / f.H) * 100 + '%';
+  s.width = (f.w / f.W) * 100 + '%';
+  s.height = (f.h / f.H) * 100 + '%';
+}
+
+/** Le repere de la page (en pixels CSS) pose sur la fenetre du canvas. */
+function repereVue(x, p) {
+  const e = p.vue.e;
+  x.setTransform(e, 0, 0, e, -p.vue.x * e, -p.vue.y * e);
+}
+
+/**
+ * Combien de pixels d'ecran par pixel CSS. Celui de l'appareil (2 sur un iPad), sauf sur
+ * un tres grand ecran ou la fenetre elle-meme finirait par peser trop lourd : mieux vaut
+ * un peu moins fin que blanc.
+ */
+function finesseVue(f) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const aire = f.w * f.h * dpr * dpr;
+  return aire > AIRE_MAX ? Math.sqrt(AIRE_MAX / (f.w * f.h)) : dpr;
+}
+
 function dessine(i) {
   const p = PAGES[i];
   if (!p) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const W = p.el.clientWidth, H = p.el.clientHeight;
-  if (p.cv.width !== Math.round(W * dpr)) {
-    p.cv.width = Math.round(W * dpr);
-    p.cv.height = Math.round(H * dpr);
-  }
+  const f = fenetreDe(i);
+  f.e = f.w && f.h ? finesseVue(f) : 1;
+  const bw = Math.round(f.w * f.e), bh = Math.round(f.h * f.e);
+  if (p.cv.width !== bw || p.cv.height !== bh) { p.cv.width = bw; p.cv.height = bh; }
+  p.vue = f;
+  placeVue(p, f);
+  if (!bw || !bh) return;
+  const W = f.W, H = f.H;
   const x = p.cv.getContext('2d');
-  x.clearRect(0, 0, p.cv.width, p.cv.height);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, bw, bh);
+  repereVue(x, p);
   // Les caches d'abord, TOUS : une ligne levee d'un PDF couvre le texte imprime qu'elle
   // remplace, et si on peignait chaque cache juste avant sa ligne, celui d'en dessous
   // effacerait la ligne qu'on vient d'ecrire au-dessus de lui.
-  masquesDe(x, p.traits, p.cv.width, p.cv.height);
-  for (const t of p.traits) traceUn(x, t, p.cv.width, p.cv.height);
+  masquesDe(x, p.traits, W, H);
+  for (const t of p.traits) traceUn(x, t, W, H);
   // La couche de texte reste en place : le texte leve est pose exactement la ou elle
   // l'annonce, donc selectionner au doigt donne toujours le bon mot. La cacher, comme
   // on l'a fait un temps, revenait a rendre le PDF insetectionnable des qu'on l'ouvrait.
@@ -1571,11 +1725,11 @@ function dessine(i) {
   if (LASSO && LASSO.i === i && LASSO.pts.length > 1) {
     x.save();
     x.strokeStyle = '#4f8be3';
-    x.lineWidth = Math.max(1.5, p.cv.width * 0.0022);
-    x.setLineDash([p.cv.width * 0.012, p.cv.width * 0.008]);
+    x.lineWidth = Math.max(1.5 / f.e, W * 0.0022);
+    x.setLineDash([W * 0.012, W * 0.008]);
     x.beginPath();
-    LASSO.pts.forEach((q, k) => (k ? x.lineTo(q[0] * p.cv.width, q[1] * p.cv.height)
-      : x.moveTo(q[0] * p.cv.width, q[1] * p.cv.height)));
+    LASSO.pts.forEach((q, k) => (k ? x.lineTo(q[0] * W, q[1] * H)
+      : x.moveTo(q[0] * W, q[1] * H)));
     x.stroke();
     x.restore();
   }
@@ -1597,11 +1751,12 @@ function dessine(i) {
 function peintSuite(i, k0) {
   const p = PAGES[i];
   if (!p || !TRACE || TRACE.i !== i) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  // le canvas n'est plus a la taille de la page (un zoom pendant le trait) : peindre
-  // par-dessus poserait l'encre a la mauvaise echelle, on refait tout
-  if (p.cv.width !== Math.round(p.el.clientWidth * dpr)) return dessine(i);
-  traceUn(p.cv.getContext('2d'), TRACE, p.cv.width, p.cv.height, Math.max(1, k0));
+  // la fenetre a bouge sous nous (zoom, defilement) : peindre par-dessus poserait
+  // l'encre a cote, on refait tout
+  if (!p.cv.width || !fenetreOk(p, fenetreDe(i))) return dessine(i);
+  const x = p.cv.getContext('2d');
+  repereVue(x, p);
+  traceUn(x, TRACE, p.vue.W, p.vue.H, Math.max(1, k0));
 }
 
 /** Les images posees dans une page, gardees chargees : redessiner ne doit rien attendre. */
@@ -1955,12 +2110,20 @@ function recadre(i, b) {
   const x = c.getContext('2d');
   x.fillStyle = '#fff';
   x.fillRect(0, 0, c.width, c.height);
-  // chaque canvas a SA taille de pixels : on recadre chacun dans la sienne
-  for (const src of [p.fond, p.cv]) {
-    if (!src || !src.width) continue;
-    x.drawImage(src, b.x0 * src.width, b.y0 * src.height,
-      (b.x1 - b.x0) * src.width, (b.y1 - b.y0) * src.height, 0, 0, c.width, c.height);
+  // le fond du PDF est une image : on le recadre dans ses propres pixels
+  if (p.fond && p.fond.width) {
+    x.drawImage(p.fond, b.x0 * p.fond.width, b.y0 * p.fond.height,
+      (b.x1 - b.x0) * p.fond.width, (b.y1 - b.y0) * p.fond.height, 0, 0, c.width, c.height);
   }
+  // l'encre, elle, est REDESSINEE dans le cadre plutot que recopiee : le canvas de la
+  // page ne couvre que ce qu'on regarde, et a 400 % ce n'est pas toute la feuille — on
+  // y gagne au passage la nettete, on repart des traits et non de pixels agrandis
+  x.save();
+  const sx = c.width / ((b.x1 - b.x0) * W), sy = c.height / ((b.y1 - b.y0) * H);
+  x.setTransform(sx, 0, 0, sy, -b.x0 * W * sx, -b.y0 * H * sy);
+  masquesDe(x, p.traits, W, H);
+  for (const t of p.traits) traceUn(x, t, W, H);
+  x.restore();
   return c.toDataURL('image/jpeg', 0.86);
 }
 
@@ -3399,6 +3562,7 @@ function vaPage(i) {
   const p = PAGES[i];
   if (p) $('#pages').scrollTop = p.el.offsetTop - 18;
   majNumero();
+  suitLaVue();          // on vient d'arriver ailleurs : la fenetre peinte doit suivre
 }
 
 /* ---------- entrees ---------- */
