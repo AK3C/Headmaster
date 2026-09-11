@@ -3973,7 +3973,31 @@ document.addEventListener('keydown', (e) => {
   repond(e.key === 'Enter');
 }, true);
 
-window.addEventListener('resize', () => { if (CARNET) rendPages(); });
+/**
+ * TOURNER LA TABLETTE : refaire les pages a la nouvelle largeur, sans perdre sa place.
+ *
+ * iOS envoie plusieurs `resize` pendant une rotation — et le dernier arrive APRES que
+ * l'ecran a fini de tourner. Refaire les pages a chacun, c'est reconstruire trois fois
+ * la meme chose, parfois sur des dimensions intermediaires. On attend donc que ca se
+ * calme. `orientationchange` est annonce AVANT que la rotation soit finie : il sert de
+ * second filet, plus tard, au cas ou le dernier `resize` manquerait a l'appel.
+ *
+ * Et l'on revient a la feuille qu'on regardait : `rendPages` refait le rouleau depuis
+ * zero, donc sans cela on se retrouve a la page 1 d'un polycopie de 147 pages.
+ */
+let TOURNE_T = null;
+function refaitApresRotation() {
+  if (!CARNET) return;
+  const k = pageVue();
+  rendPages();
+  vaPage(k);
+}
+function surRotation(delai) {
+  clearTimeout(TOURNE_T);
+  TOURNE_T = setTimeout(refaitApresRotation, delai);
+}
+window.addEventListener('resize', () => surRotation(160));
+window.addEventListener('orientationchange', () => surRotation(400));
 
 /**
  * On rouvre le carnet qu'on lisait, pas la bibliotheque : un rechargement de page ne

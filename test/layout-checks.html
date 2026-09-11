@@ -208,6 +208,13 @@ setTimeout(async () => {
     R('le bandeau passe par-dessus le carnet', !!dessus && dessus.closest('#wsrail') !== null,
       qui(dessus));
     touche('Escape'); await dors(60);
+
+    // L'ECRAN DE DEMARRAGE doit avoir QUITTE le document : c'est un noir plein ecran,
+    // et tant qu'il existe il peut revenir — iOS rejoue les animations quand on tourne
+    // la tablette, et l'app devenait noire en pivotant.
+    for (let z = 0; z < 30 && document.getElementById('boot'); z++) await dors(120);
+    R('l ecran de demarrage a quitte le document', !document.getElementById('boot'),
+      document.getElementById('boot') ? 'toujours la' : 'retire');
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }

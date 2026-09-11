@@ -6917,6 +6917,17 @@ setInterval(() => {
   if (v && v.classList && v.classList.contains('solo')) treeRefresh();
 }, 8000);
 
+/**
+ * L'ECRAN DE DEMARRAGE QUITTE LE DOCUMENT une fois joue.
+ *
+ * C'est un noir PLEIN ECRAN (`#boot`, z-index 99) dont la seule facon de disparaitre
+ * etait une animation — `opacity:0` tenu par `animation-fill-mode: forwards`. Or iOS
+ * REJOUE les animations quand on tourne la tablette : l'app devenait noire en pivotant,
+ * sans autre issue que de recharger la page. Un voile qui cache tout ne doit pas
+ * dependre d'une animation pour s'en aller ; on le retire, et il ne peut plus revenir.
+ */
+setTimeout(() => { const b = $('#boot'); if (b && b.remove) b.remove(); }, 1800);
+
 /* les commandes de l'app se posent au pied de l'arbre — ou sous le champ de saisie
    quand il n'y a pas d'arbre. La largeur de la fenetre en decide, elle peut changer. */
 placeTools();

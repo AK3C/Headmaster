@@ -1576,6 +1576,25 @@ setTimeout(async()=>{
     PAGES[0].traits = []; dessine(0); await sauve(0);
   }
 
+  // TOURNER LA TABLETTE. iOS envoie plusieurs `resize` pendant une rotation, et le
+  // dernier arrive apres coup : refaire le rouleau a chacun, c'est le reconstruire
+  // trois fois, parfois sur des dimensions intermediaires. Et `rendPages` repart du
+  // haut — sans rien, on se retrouvait a la page 1 d'un polycopie de 147 pages.
+  {
+    vaPage(3);
+    await dors(250);
+    const vue = pageVue();
+    const av = PAGES[0];
+    for (let z = 0; z < 3; z++) window.dispatchEvent(new Event('resize'));
+    dit('trois resize d affilee ne refont pas trois fois les pages', PAGES[0] === av,
+      'rien n a encore bouge');
+    await dors(600);
+    dit('... le rouleau est refait une fois, la rotation finie', PAGES[0] !== av,
+      'rouleau refait');
+    dit('et l on retrouve la feuille qu on regardait', Math.abs(pageVue() - vue) <= 1,
+      'page ' + (pageVue() + 1) + ', on etait a la ' + (vue + 1));
+  }
+
   await ouvreBiblio();
   await dors(400);
 
