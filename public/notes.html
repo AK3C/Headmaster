@@ -4274,28 +4274,42 @@ function annuleTraceEnCours() {
  * connait deja — et sur une feuille, annuler est ce qu'on demande dix fois par heure.
  *
  * Ce qui le distingue des trois autres gestes a deux doigts (pincer, pousser vers le
- * sommaire, tenir a gauche et balayer), c'est qu'il ne BOUGE PAS et qu'il ne DURE PAS :
- * douze pixels de trajet ou un tiers de seconde de trop, et ce n'est plus lui. Les deux
- * doigts doivent aussi arriver ENSEMBLE : le second posé une seconde apres le premier,
- * c'est une main qui s'installe, pas un tapotement.
+ * sommaire, tenir a gauche et balayer), c'est qu'il ne BOUGE PAS. Les deux doigts
+ * doivent aussi arriver ENSEMBLE : le second pose une seconde apres le premier, c'est
+ * une main qui s'installe, pas un tapotement.
+ *
+ * Trois reglages, et chacun a coute une fois sur deux :
+ *
+ * - **les deux doigts arrivent souvent dans le MEME evenement.** iOS les groupe quand
+ *   ils se posent a quelques millisecondes d'ecart — et l'on comparait alors a l'heure
+ *   du dernier contact SEUL, qui datait d'une minute. Un tapotement sur deux etait donc
+ *   jete d'entree. On regarde maintenant combien de doigts etaient la AVANT l'evenement :
+ *   aucun, et ils sont arrives ensemble par definition ;
+ * - **un tapotement dure plus qu'un tiers de seconde.** Poser deux doigts et les
+ *   relever prend volontiers une demi-seconde ; on laisse jusqu'a 600 ms. Ce qui
+ *   compte n'est pas la duree, c'est que rien n'ait bouge ;
+ * - **un doigt pose n'est jamais parfaitement immobile.** Douze pixels de tolerance, et
+ *   le moindre roulis annulait le geste. Vingt : un pincement, lui, en parcourt cent.
  *
  * Ni pendant que le stylet ecrit (la paume est posee a cote), ni sur une paume franche :
  * ecrire, c'est poser la main, et une annulation par megarde efface une phrase.
  */
 {
   const box = $('#carnet');
-  const DEUX_MS = 320, DEUX_PX = 12;
+  const DEUX_ENSEMBLE = 320, DEUX_TENU = 600, DEUX_PX = 20;
   let un = 0;                                 // l'instant du premier doigt
   let tap = null;
   const large = (t) => paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0));
   box.addEventListener('touchstart', (e) => {
     const n = e.touches ? e.touches.length : 0;
+    const venus = e.changedTouches ? e.changedTouches.length : 0;
     if (n === 1) { un = Date.now(); tap = null; return; }
     if (n !== 2) { tap = null; return; }
     const t = e.touches;
-    // les deux doigts arrivent ensemble, personne d'autre ne tient l'ecran, et aucun
-    // des deux n'est une paume
-    if (Date.now() - un > DEUX_MS || NAV || (ANCRE && ANCRE.pret) || paume()
+    // arrives ensemble : soit dans le meme evenement (n - venus === 0), soit a moins
+    // d'un tiers de seconde l'un de l'autre
+    const ensemble = n - venus === 0 || Date.now() - un <= DEUX_ENSEMBLE;
+    if (!ensemble || NAV || (ANCRE && ANCRE.pret) || paume()
       || sommaireOuvert() || large(t[0]) || large(t[1])) { tap = null; return; }
     tap = { t: Date.now(), x: [t[0].clientX, t[1].clientX], y: [t[0].clientY, t[1].clientY] };
   }, { passive: true });
@@ -4313,7 +4327,7 @@ function annuleTraceEnCours() {
     if (!tap) return;
     const reste = e.touches ? e.touches.length : 0;
     if (reste > 0) return;                    // on attend que les deux soient leves
-    const vite = Date.now() - tap.t < DEUX_MS;
+    const vite = Date.now() - tap.t < DEUX_TENU;
     tap = null;
     if (!vite || !CARNET) return;
     const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));

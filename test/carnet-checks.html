@@ -1618,6 +1618,24 @@ setTimeout(async()=>{
       dit('deux doigts poses et leves annulent le dernier trait',
         PAGES[0].traits.length === avec - 1,
         PAGES[0].traits.length + ' trait(s), il y en avait ' + avec);
+
+      // LES DEUX DOIGTS ARRIVENT SOUVENT DANS LE MEME EVENEMENT : iOS les groupe quand
+      // ils se posent a quelques millisecondes d'ecart. On comparait alors a l'heure du
+      // dernier contact SEUL, qui datait d'une minute — un tapotement sur deux etait
+      // jete d'entree.
+      mine('pointerdown', rr.left + 220, rr.top + 560);
+      mine('pointermove', rr.left + 300, rr.top + 580);
+      mine('pointerup', rr.left + 300, rr.top + 580);
+      await dors(400);                        // le tactile revient un quart de seconde apres la mine
+      const avec2 = PAGES[0].traits.length;
+      ev3('touchstart', [T3(3, 500, 300), T3(4, 560, 304)]);
+      await dors(420);                        // un tapotement dure plus qu'un tiers de seconde
+      ev3('touchmove', [T3(3, 504, 303), T3(4, 566, 309)]);   // et un doigt roule un peu
+      ev3('touchend', []);
+      await dors(200);
+      dit('... meme quand les deux doigts arrivent d un coup, et s attardent',
+        PAGES[0].traits.length === avec2 - 1,
+        PAGES[0].traits.length + ' trait(s), il y en avait ' + avec2);
     }
 
     // LA PREUVE : lever le texte d'une page dense (prose, maths, notes de bas de page)
