@@ -223,7 +223,12 @@
      doit marcher au doigt comme au clavier */
   /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
      on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord. */
-  #notes{position:absolute;inset:0;z-index:20;background:var(--bg);display:flex}
+  /* `top` et non `inset:0` seul : la couche couvrait la barre d'etat, et un iframe ne
+     recoit AUCUNE marge de securite — `env()` y vaut zero quelle que soit l'encoche.
+     La pastille du carnet se retrouvait donc sous l'heure de l'iPad. C'est la page mere
+     qui connait l'encoche : c'est donc elle qui descend le cadre. */
+  #notes{position:absolute;inset:0;top:env(safe-area-inset-top);z-index:20;
+    background:var(--bg);display:flex}
   /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
   #notes[hidden]{display:none}
@@ -311,6 +316,15 @@
   /* la rangee du haut : pastille du projet, agents */
   #toprow{display:flex;align-items:stretch;flex:0 0 auto;min-width:0;
     border-bottom:1px solid var(--line);background:#090d16}
+  /* En V2 le `header` est masque A TOUTE LARGEUR (`#v2 header{display:none}`) : c'est
+     `#toprow` qui touche le bord haut de l'ecran, et donc la pastille des workspaces.
+     La marge de securite ne vivait que dans la requete « au plus 900 px » — un iPad
+     TENU A L'HORIZONTALE fait 1 194 px, il n'y avait donc plus rien pour la proteger et
+     elle passait sous la barre d'etat, ou le doigt ne l'atteint pas. Elle n'y arrivait
+     jamais en portrait (834 px), d'ou un bouton qui marche ou ne marche pas selon le
+     sens dans lequel on tient la tablette. Ici : zero sur un ecran d'ordinateur (`env`
+     y vaut 0), ce que le materiel demande partout ailleurs. */
+  #v2 #toprow{padding-top:env(safe-area-inset-top)}
   #toprow #others{flex:1 1 auto;border-bottom:none}
   #toprow #others:empty{display:block}
   /* Les boutons de l'app (projets, ecrans, cloche) : ils ne pilotent pas

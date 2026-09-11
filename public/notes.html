@@ -156,6 +156,12 @@
     user-select:none;-webkit-user-select:none}
   #carnet.ancre .pg .txt{pointer-events:none}
   @media (prefers-reduced-motion:reduce){#carnet.ancre::after{animation:none;opacity:.9}}
+  /* Arme, la feuille ne bouge plus : le balayage COMMANDE, il ne traine pas la page.
+     Sans cette ligne le defilement partait au doigt avant meme que le geste soit
+     reconnu — on voyait la page glisser, puis sauter a la suivante. Un refus en
+     JavaScript ne suffit pas : iOS peut commencer a faire defiler avant de nous
+     livrer le premier `touchmove`. */
+  #carnet.ancre #pages,#carnet.ancre .pg,#carnet.ancre .pg canvas{touch-action:none}
   #pages{position:absolute;inset:0;overflow:auto;padding:18px 0 90px;
     -webkit-overflow-scrolling:touch;background:#05080d}
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
@@ -3676,10 +3682,13 @@ function navVers(dir) {
     const a = doigt(e, ANCRE.id);
     // le doigt qui tient doit TENIR : s'il part, c'est un defilement, pas une commande
     if (a && Math.hypot(a.clientX - ANCRE.x, a.clientY - ANCRE.y) > 30) return ancreOublie();
+    // ARME, PLUS RIEN NE BOUGE LA PAGE — pas seulement le doigt qui balaie, et pas
+    // seulement une fois le balayage reconnu : les 59 premiers pixels d'un geste de 60
+    // faisaient glisser la feuille, qui sautait ensuite a la page suivante.
+    if (ANCRE.pret) e.preventDefault();
     if (!NAV) return;
     const t = doigt(e, NAV.id);
     if (!t) return;
-    e.preventDefault();                       // ni defilement ni zoom : la main droite parle
     if (NAV.fait) return;
     const dir = navSens(t.clientX - NAV.x, t.clientY - NAV.y);
     if (!dir) return;

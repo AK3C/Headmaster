@@ -578,6 +578,24 @@ setTimeout(async()=>{
     await dors(ANCRE_TENUE + 120);
     dit('tenir le bord gauche arme la navigation',
       document.querySelector('#carnet').classList.contains('ancre'), 'liseré allume');
+    // ARME, LA FEUILLE NE BOUGE PLUS : le balayage commande, il ne traine pas la page.
+    // Les 59 premiers pixels d'un geste de 60 la faisaient glisser, et elle sautait
+    // ensuite a la page suivante — deux mouvements pour une seule intention.
+    dit('arme, la page ne defile plus au doigt',
+      getComputedStyle(box).touchAction === 'none',
+      'touch-action=' + getComputedStyle(box).touchAction);
+    {
+      let d = T(2, r.left + 500, r.top + 300);
+      env('touchstart', [ancre, d], [d]);
+      d = T(2, r.left + 500, r.top + 320);        // 20 px : trop court pour commander
+      const passe = env('touchmove', [ancre, d], [d]);
+      dit('... meme pour un mouvement trop court pour commander', passe === false,
+        passe ? 'LAISSE PASSER' : 'refuse avant d avoir bouge');
+      env('touchend', [ancre], [d]);
+      const bougeAncre = env('touchmove', [ancre], [ancre]);
+      dit('... et le doigt qui tient ne fait pas defiler non plus', bougeAncre === false,
+        bougeAncre ? 'LAISSE PASSER' : 'refuse');
+    }
     // ... et l'autre main balaie : vers le bas, la page du dessous
     const balaie = (x0, y0, x1, y1) => {
       let d = T(2, x0, y0);

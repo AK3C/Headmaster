@@ -158,6 +158,37 @@ setTimeout(async () => {
     R('la fleche saute le projet sans agent', WS === 'carnets:', 'ws=' + WS + ' (vide ignore)');
     touche('Escape'); await dors(60);
 
+    // LA PASTILLE DES WORKSPACES, dans l'app elle-meme. En V2 le `header` est masque a
+    // toute largeur : c'est `#toprow` qui touche le bord haut de l'ecran. Sa marge de
+    // securite ne vivait que dans la requete « au plus 900 px » — un iPad tenu a
+    // l'horizontale fait 1 194 px, la pastille passait donc sous la barre d'etat et le
+    // doigt ne l'atteignait plus. Le banc mesure justement 1 180 px de large.
+    {
+      const chip = document.querySelector('#wschip');
+      const rc = chip.getBoundingClientRect();
+      const sur = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
+      R('rien ne recouvre la pastille des workspaces',
+        !!sur && !!sur.closest('#wschip'), qui(sur));
+      // Chrome expose `cssRules` sur TOUTE regle depuis le CSS imbrique (une liste
+      // vide pour une regle ordinaire) : s'en servir pour reconnaitre un `@media`
+      // faisait sauter toutes les regles simples — la recherche ne trouvait rien.
+      let regle = '', horsMedia = false;
+      const voir = (liste, dansMedia) => {
+        for (const r of liste) {
+          if (r.selectorText === '#v2 #toprow' && /safe-area-inset-top/.test(r.cssText)) {
+            if (!dansMedia) { horsMedia = true; regle = r.cssText; }
+            else if (!regle) regle = r.cssText;
+          }
+          if (r.cssRules && r.cssRules.length) voir([...r.cssRules], dansMedia || !r.selectorText);
+        }
+      };
+      for (const f of document.styleSheets) {
+        try { voir([...f.cssRules], false); } catch (e) { /* feuille d'une autre origine */ }
+      }
+      R('sa marge de securite vaut a TOUTE largeur, pas seulement sur un telephone',
+        horsMedia, regle ? (horsMedia ? regle : 'seulement sous 900px : ' + regle) : 'aucune regle');
+    }
+
     // AU DOIGT, depuis le carnet : c'est le seul chemin sur un telephone, et il
     // traverse l'iframe — la pastille est dans la page fille, le bandeau dans la mere.
     touche('n'); await dors(300);
