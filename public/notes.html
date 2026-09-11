@@ -230,20 +230,30 @@
   /* ---------- la barre, sous le pouce ---------- */
   /* A GAUCHE et a mi-hauteur : la main qui TIENT la tablette change d'outil, celle qui
      ecrit ne bouge jamais, et rien ne recouvre le bas de la page. */
+  /* Des ronds de 46 px : c'est une barre qu'on vise au STYLET, mine posee, la main en
+     l'air — pas au pouce, ou l'on s'appuie. Deux millimetres de plus valent mieux que
+     deux essais. */
   #barre{position:absolute;top:50%;transform:translateY(-50%);left:10px;z-index:6;
-    display:flex;flex-direction:column;gap:7px;padding:8px 7px;border-radius:22px;
+    display:flex;flex-direction:column;gap:8px;padding:10px 8px;border-radius:26px;
     background:#0d1522ee;border:1px solid #223044;box-shadow:0 6px 22px #0007}
-  #barre b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+  #barre b{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
     background:#131b27;border:1px solid #243040;color:var(--dim);cursor:pointer;
-    font:700 8px/1 var(--mono);letter-spacing:.3px;user-select:none;-webkit-user-select:none}
+    font:700 9px/1 var(--mono);letter-spacing:.3px;user-select:none;-webkit-user-select:none}
   #barre b.on{background:var(--accent);border-color:var(--accent);color:#08111c}
   #barre .sep{height:1px;background:#223044;margin:2px 4px}
-  #barre .co{width:38px;display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
-  #barre .co i{width:14px;height:14px;border-radius:50%;border:1.5px solid #243040;cursor:pointer}
-  #barre .co i.on{border-color:#fff;transform:scale(1.15)}
-  #barre .ep{display:flex;gap:6px;align-items:center;justify-content:center;height:20px}
-  #barre .ep i{border-radius:50%;background:#6f7e95;cursor:pointer}
-  #barre .ep i.on{background:#fff}
+  /* Trois encres : bleu, noir, jaune. Elles tiennent donc en COLONNE, chacune large
+     comme un bouton — une pastille de 14 px se rate a la mine. */
+  #barre .co{width:46px;display:flex;flex-direction:column;gap:7px;align-items:center}
+  #barre .co i{width:26px;height:26px;border-radius:50%;border:2px solid #243040;cursor:pointer}
+  #barre .co i.on{border-color:#fff;transform:scale(1.12)}
+  /* LE CURSEUR DU PINCEAU. Vertical (la barre l'est), haut = gros, et son bouton EST le
+     trait : meme diametre, meme encre. On sait ce qu'on va poser avant de l'avoir pose.
+     `touch-action:none` : le geste lui appartient, il ne doit rien faire defiler. */
+  #barre .ep{position:relative;width:46px;height:104px;cursor:pointer;touch-action:none}
+  #barre .ep .pist{position:absolute;left:50%;top:6px;bottom:6px;width:4px;margin-left:-2px;
+    border-radius:2px;background:linear-gradient(180deg,#2f4a6d,#1b2534)}
+  #barre .ep .bout{position:absolute;left:50%;border-radius:50%;
+    box-shadow:0 0 0 2px #0d1522,0 0 0 3px #3d4f68;pointer-events:none}
 
   /* ---------- la barre du haut du carnet ---------- */
   #cbar{display:flex;align-items:center;gap:8px;flex:0 0 auto}
@@ -573,8 +583,17 @@ const A4 = 297 / 210;              // une page a la proportion d'une feuille
 // UNE seule palette, stylo et surligneur confondus : changer la couleur de l'un change
 // celle de l'autre. Deux palettes separees avaient ete essayees — on ne savait plus,
 // devant la barre, de quelle encre on parlait.
-const COULEURS = ['#1a53d0', '#1b1f26', '#c0433a', '#2f7d4f', '#ffe14d'];
-const EPAISSEURS = [0.0016, 0.0026, 0.0042];   // en fraction de LARGEUR de page
+/**
+ * TROIS ENCRES, et pas une de plus : le bleu de l'ecriture, le noir du trait, le jaune
+ * qui souligne. Une palette de cinq demandait de choisir a chaque fois ; a trois, la
+ * main y va sans regarder.
+ */
+const COULEURS = ['#1a53d0', '#1b1f26', '#ffe14d'];
+/** Les tranches des couvertures, elles, restent variees : c'est a ca qu'on reconnait
+ *  un carnet dans la bibliotheque sans lire son titre. */
+const TRANCHES = ['#1a53d0', '#c0433a', '#2f7d4f', '#ffe14d', '#8b5cf6', '#1b1f26'];
+/** Le pinceau : une valeur CONTINUE, en fraction de la largeur de page. */
+const EP_MIN = 0.0010, EP_MAX = 0.0090, EP_DEF = 0.0026;
 const W_SURL = 0.020;
 const PAPIERS = ['quadrille5', 'ligne8', 'points5', 'blanc'];
 
@@ -582,7 +601,7 @@ let CARNET = null;                 // le carnet ouvert : { id, titre, papier, tr
 let PAGES = [];                    // une entree par page : { id, el, cv, traits, charge, undo }
 let OUTIL = 'stylo';               // stylo | surl | gomme | sel — et seul le stylet s'en sert
 let COULEUR = COULEURS[0];
-let EPAISSEUR = 1;
+let EPAIS = EP_DEF;
 // Les cinq fontes d'ecriture, dans l'ordre ou la barre les propose. Caveat d'abord :
 // c'est la seule qui reste lisible a la taille d'une reglure de 8 mm.
 // ... plus « Texte » : un serif neutre, celui dans lequel on releve le texte d'un PDF —
@@ -602,8 +621,14 @@ try {
   OUTIL = localStorage.getItem('nt_outil') || 'stylo';
   if (OUTIL === 'main') OUTIL = 'stylo';       // l'outil « main » n'existe plus
   COULEUR = localStorage.getItem('nt_couleur') || COULEURS[0];
+  // une couleur retiree de la palette ne doit pas rester en main
+  if (!COULEURS.includes(COULEUR)) COULEUR = COULEURS[0];
   FONTE = FONTES.includes(localStorage.getItem('nt_fonte')) ? localStorage.getItem('nt_fonte') : FONTES[0];
-  EPAISSEUR = Number(localStorage.getItem('nt_ep') || 1);
+  // `nt_epais` et non `nt_ep` : l'ancien gardait un RANG (0, 1, 2), le nouveau une
+  // epaisseur. Relire « 1 » comme une fraction de page donnerait un trait large comme
+  // la feuille.
+  EPAIS = Number(localStorage.getItem('nt_epais'));
+  if (!(EPAIS >= EP_MIN && EPAIS <= EP_MAX)) EPAIS = EP_DEF;
 } catch {}
 
 /* ---------- la bibliotheque ---------- */
@@ -759,7 +784,7 @@ function quand(t) {
  */
 async function creeCarnet() {
   const n = BIBLIO.length + 1;
-  const tranche = COULEURS[(n - 1) % COULEURS.length];
+  const tranche = TRANCHES[(n - 1) % TRANCHES.length];
   const c = await api('/api/notes', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ titre: 'Carnet ' + n, tranche }),
@@ -1690,7 +1715,7 @@ function bindInk(i) {
     pousseUndo(i);
     TRACE = {
       i, o, c: COULEUR,
-      e: o === 'surl' ? W_SURL : EPAISSEURS[EPAISSEUR],
+      e: o === 'surl' ? W_SURL : EPAIS,
       p: [[r3(pt.x), r3(pt.y), r2(pt.p)]],
     };
     p.traits.push(TRACE);
@@ -3666,7 +3691,7 @@ function etat(quoi) {
 /* ---------- la barre, sous le pouce ---------- */
 
 /**
- * La barre : quatre outils, cinq couleurs, trois epaisseurs, et annuler. Rien d'autre.
+ * La barre : quatre outils, trois encres, le curseur du pinceau, et annuler. Rien d'autre.
  *
  * Elle a porte deux fleches de plus — replier la barre, la passer a droite — et elles
  * sont parties : dans une barre de six ronds, deux qui ne servent qu'a la barre
@@ -3682,22 +3707,76 @@ function rendBarre() {
     + '<div class="sep"></div>'
     + '<div class="co">' + COULEURS.map((c) =>
       `<i data-c="${c}" style="background:${c}" class="${COULEUR === c ? 'on' : ''}"></i>`).join('') + '</div>'
-    + '<div class="ep">' + EPAISSEURS.map((e, k) =>
-      `<i data-e="${k}" class="${EPAISSEUR === k ? 'on' : ''}" style="width:${4 + k * 3}px;height:${4 + k * 3}px"></i>`).join('') + '</div>'
+    + '<div class="ep" id="epais"><i class="pist"></i><i class="bout"></i></div>'
     + '<div class="sep"></div>'
     + '<b data-a="undo">↺</b>';
   b.onclick = (ev) => {
-    const el = ev.target.closest ? ev.target.closest('[data-o],[data-c],[data-e],[data-a]') : null;
+    const el = ev.target.closest ? ev.target.closest('[data-o],[data-c],[data-a]') : null;
     if (!el) return;
     const d = el.dataset;
     if (d.o) { OUTIL = d.o; garde('nt_outil', OUTIL); }
     if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
-    if (d.e) { EPAISSEUR = Number(d.e); garde('nt_ep', String(EPAISSEUR)); }
     if (d.a === 'undo') return annule();
     rendBarre();
     majDessine();
   };
+  poseEpaisseur();
+  tireEpaisseur();
   majDessine();
+}
+
+/**
+ * LE CURSEUR DU PINCEAU — trois pastilles de tailles fixes ne suffisaient pas : on
+ * ecrit petit dans une marge et gros sur un schema, et l'ecart va de un a neuf.
+ *
+ * Son bouton EST le trait : meme diametre a l'ecran (a peu pres), meme encre. On sait
+ * ce qu'on va poser avant de l'avoir pose, sans avoir a l'essayer sur la feuille.
+ */
+function poseEpaisseur() {
+  const el = $('#epais');
+  if (!el) return;
+  const bout = el.querySelector ? el.querySelector('.bout') : null;
+  if (!bout || !bout.style) return;
+  const f = (EPAIS - EP_MIN) / (EP_MAX - EP_MIN);
+  const d = Math.round(8 + f * 18);
+  bout.style.width = d + 'px';
+  bout.style.height = d + 'px';
+  bout.style.marginLeft = -d / 2 + 'px';
+  // haut = gros : le curseur monte comme le trait grossit
+  bout.style.top = `calc(${Math.round((1 - f) * 100)}% - ${Math.round(d / 2)}px)`;
+  bout.style.background = COULEUR;
+}
+
+/**
+ * On le pousse du stylet comme du doigt : `pointer*` ne fait pas la difference, et la
+ * capture garde le geste meme si la mine sort de la barre — sans elle, un curseur
+ * qu'on tire trop loin lache au premier millimetre de trop.
+ */
+function tireEpaisseur() {
+  const el = $('#epais');
+  if (!el || !el.addEventListener) return;
+  const pose = (ev) => {
+    const r = el.getBoundingClientRect();
+    if (!r || !r.height) return;
+    const f = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+    EPAIS = EP_MIN + f * (EP_MAX - EP_MIN);
+    poseEpaisseur();
+  };
+  el.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    if (el.setPointerCapture) { try { el.setPointerCapture(ev.pointerId); } catch {} }
+    el.dataset.tire = '1';
+    pose(ev);
+  });
+  el.addEventListener('pointermove', (ev) => { if (el.dataset.tire) { ev.preventDefault(); pose(ev); } });
+  const fin = () => {
+    if (!el.dataset.tire) return;
+    delete el.dataset.tire;
+    garde('nt_epais', String(EPAIS));
+  };
+  el.addEventListener('pointerup', fin);
+  el.addEventListener('pointercancel', fin);
+  el.addEventListener('pointerleave', fin);
 }
 const garde = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 

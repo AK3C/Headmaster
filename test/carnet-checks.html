@@ -1092,6 +1092,68 @@ setTimeout(async()=>{
   dit('la barre montre la palette du stylo',
     pastilles.map((i2) => i2.dataset.c).join(' ') === COULEURS.join(' '),
     pastilles.map((i2) => i2.dataset.c).join(' '));
+  // TROIS ENCRES, et des boutons qu'on vise a la mine, main en l'air : une pastille de
+  // 14 px se rate, un rond de 46 non.
+  dit('trois encres : bleu, noir, jaune', pastilles.length === 3
+    && COULEURS.join(' ') === '#1a53d0 #1b1f26 #ffe14d', pastilles.length + ' encres');
+  {
+    const rond = getComputedStyle(document.querySelector('#barre b'));
+    dit('les boutons se visent au stylet', parseFloat(rond.width) >= 44,
+      rond.width + ' de cote');
+  }
+
+  // LE CURSEUR DU PINCEAU : on le pousse a la mine, et le trait suivant en sort.
+  {
+    const ep = document.querySelector('#epais');
+    const r = ep.getBoundingClientRect();
+    const mine = (t, y) => ep.dispatchEvent(new PointerEvent(t, {
+      clientX: r.left + r.width / 2, clientY: y, pointerType: 'pen', pressure: 0.5,
+      isPrimary: true, bubbles: true, cancelable: true, pointerId: 41, width: 2, height: 2 }));
+    dit('la barre porte un curseur d epaisseur', r.height > 40, Math.round(r.height) + 'px de haut');
+    mine('pointerdown', r.bottom - 3);
+    const fin = EPAIS;
+    mine('pointermove', r.top + 3);
+    const gros = EPAIS;
+    mine('pointerup', r.top + 3);
+    dit('on le pousse au stylet, du plus fin au plus gros',
+      fin < gros && gros - fin > (EP_MAX - EP_MIN) * 0.9,
+      fin.toFixed(4) + ' → ' + gros.toFixed(4) + ' (de ' + EP_MIN + ' a ' + EP_MAX + ')');
+    // le bouton EST le trait : l'encre en cours, et un diametre qui suit le reglage
+    const rvb = (h) => 'rgb(' + [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)).join(', ') + ')';
+    const bout = getComputedStyle(ep.querySelector('.bout'));
+    const large = parseFloat(bout.width);
+    dit('... et son bouton EST le trait : meme encre, meme grosseur',
+      large > 20 && bout.backgroundColor === rvb(COULEUR),
+      bout.width + ' en ' + bout.backgroundColor + ' pour une encre ' + COULEUR);
+    mine('pointerdown', r.bottom - 1);
+    mine('pointerup', r.bottom - 1);
+    // `getComputedStyle` rend un objet VIVANT : relire `bout.width` apres coup donne la
+    // nouvelle valeur, pas l'ancienne — d'ou le nombre garde de cote
+    const maigre = parseFloat(getComputedStyle(ep.querySelector('.bout')).width);
+    dit('... et il maigrit avec lui', maigre < large - 8,
+      maigre + 'px au plus fin, ' + large + 'px au plus gros');
+    // ce qu'on pose ensuite sort bien de ce reglage
+    EPAIS = EP_MIN + (EP_MAX - EP_MIN) * 0.75;
+    poseEpaisseur();
+    OUTIL = 'stylo'; majDessine();
+    const avantEp = PAGES[0].traits.length;
+    const rc = PAGES[0].el.getBoundingClientRect();
+    const ep2 = (t, x, y) => PAGES[0].el.dispatchEvent(new PointerEvent(t, { clientX: x,
+      clientY: y, pointerType: 'pen', pressure: 0.5, isPrimary: true, bubbles: true,
+      pointerId: 42, width: 2, height: 2 }));
+    ep2('pointerdown', rc.left + 80, rc.top + 700);
+    ep2('pointermove', rc.left + 160, rc.top + 710);
+    ep2('pointerup', rc.left + 160, rc.top + 710);
+    const dernier = PAGES[0].traits[PAGES[0].traits.length - 1];
+    dit('le trait suivant sort du reglage', PAGES[0].traits.length === avantEp + 1
+      && Math.abs(dernier.e - EPAIS) < 1e-9, 'epaisseur ' + (dernier.e || 0).toFixed(4));
+    PAGES[0].traits.length = avantEp;
+    EPAIS = EP_DEF;
+    poseEpaisseur();
+    dessine(0);
+    OUTIL = 'surl'; majDessine();
+    await dors(150);
+  }
   pastilles[2].click();
   const teinteVoulue = COULEURS[2];
   dit('choisir une couleur la donne AUSSI au stylo', COULEUR === teinteVoulue,
