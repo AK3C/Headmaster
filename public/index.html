@@ -5018,6 +5018,7 @@ const SVG = {
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>',
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="currentColor"/></svg>',
   again: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
 };
 const EXT_COLOR = {
@@ -6913,7 +6914,7 @@ window.addEventListener('message', (ev) => {
   // HTML, c'est ici que les icones arrivent.
   for (const [id, nom] of [['btnProjects', 'grid'], ['btnBell', 'bell'], ['wtWeb', 'globe'],
                            ['btnPhoto', 'cam'], ['btnMic', 'mic'], ['btnSend', 'send'],
-                           ['btnRelance', 'again']]) {
+                           ['btnRelance', 'again'], ['btnStop', 'stop']]) {
     const b = $('#' + id);
     if (b && !b.innerHTML.trim()) b.innerHTML = SVG[nom];
   }
