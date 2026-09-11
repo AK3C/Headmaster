@@ -6762,7 +6762,12 @@ function pointeFine(ev) {
 function penOuvre(ev) {
   if (!PEN_OPENS || estNotes(WS) || !pointeFine(ev)) return;
   const t = ev.target;
-  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.ev,.att,.thumb,.chip')) return;
+  // Ce qui REPOND deja a une mine posee dessus : un bouton, un lien, un champ, une
+  // carte d'agent, une image a ouvrir. Les LIGNES de la conversation, elles, ne
+  // repondent rien — et c'etait le piege : passe quelques tours, elles couvrent tout
+  // l'ecran, il n'y a plus un pixel de vide ou poser la mine, et le mecanisme semblait
+  // mort alors qu'il attendait un endroit qui n'existait plus.
+  if (t && t.closest && t.closest('button,a,input,textarea,dialog,.card,.att,.thumb,.chip')) return;
   ev.preventDefault();
   NOTES_DEPUIS = WS;
   applyWs(WS_NOTES);

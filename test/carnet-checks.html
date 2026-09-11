@@ -225,6 +225,40 @@ setTimeout(async()=>{
       Math.round(g) + 'px a gauche, ' + Math.round(dte) + 'px a droite');
   }
 
+  // LE PINCEMENT PORTE LA FEUILLE. Le point du document sous le milieu des doigts AU
+  // DEPART doit rester sous ce milieu pendant tout le geste. On reprenait a chaque
+  // image le point qui s'y trouvait A CET INSTANT pour le remettre au meme endroit :
+  // rien ne suivait la main, et deux doigts qui pincent se deplacent toujours un peu —
+  // la feuille glissait sous eux a chaque image, le document « decollait ».
+  {
+    const bx = document.querySelector('#pages');
+    const T2 = (id, x, y) => new Touch({ identifier: id, target: bx, clientX: x, clientY: y,
+      radiusX: 18, radiusY: 18, force: 1 });
+    const ev2 = (type, ts) => bx.dispatchEvent(new TouchEvent(type, { bubbles: true,
+      cancelable: true, touches: ts, targetTouches: ts, changedTouches: ts }));
+    const rb = bx.getBoundingClientRect();
+    const c0x = rb.left + rb.width / 2, c0y = rb.top + rb.height / 2;
+    const avant = pointDoc(c0x, c0y);
+    ev2('touchstart', [T2(1, c0x - 60, c0y), T2(2, c0x + 60, c0y)]);
+    // les doigts s'ecartent (x2) ET la main descend de 120 px en glissant a droite
+    ev2('touchmove', [T2(1, c0x + 20, c0y + 120), T2(2, c0x + 260, c0y + 120)]);
+    await dors(120);
+    const apres = pointDoc(c0x + 140, c0y + 120);
+    dit('le pincement garde sous les doigts le point du depart',
+      !!avant && !!apres && apres.k === avant.k
+        && Math.abs(apres.fx - avant.fx) < 0.015 && Math.abs(apres.fy - avant.fy) < 0.015,
+      avant && apres
+        ? 'feuille ' + avant.k + ' (' + avant.fx.toFixed(3) + ',' + avant.fy.toFixed(3)
+          + ') → ' + apres.k + ' (' + apres.fx.toFixed(3) + ',' + apres.fy.toFixed(3) + ')'
+        : 'hors feuille');
+    dit('... et le geste a bien zoome', Math.abs(ZOOM - 2) < 0.05,
+      'zoom ' + Math.round(ZOOM * 100) + ' %');
+    ev2('touchend', []);
+    applyZoom(1);
+    await dors(200);
+  }
+
+
   // Le pincement d'un trackpad (Chrome, Firefox) : molette + ctrl. Il doit zoomer LA
   // FEUILLE, et le navigateur ne doit pas zoomer le site par-dessus.
   const L1 = PAGES[0].el.clientWidth;

@@ -1743,6 +1743,26 @@ setTimeout(() => {
   console.log('70e. le stylet ouvre le carnet :', 'ws=' + ws() + ' couche=' + (affiche() ? 'affichee' : 'cachee'),
     ws() === 'carnets:' && affiche() ? 'OK' : 'KO');
 
+  // ... y compris pose SUR UNE LIGNE de la conversation. Passe quelques tours elles
+  // couvrent tout l'ecran : exiger un pixel de vide, c'est un mecanisme qui a l'air
+  // mort. Une ligne ne repond rien d'autre a une mine posee dessus.
+  key('n');
+  const ligne = { className: 'ev prompt',
+    closest(sel) { return /\.ev/.test(sel) ? this : null } };
+  byId.feed.dispatch('pointerdown', { pointerType: 'pen', width: 2, height: 2,
+    isPrimary: true, target: ligne, preventDefault() {} });
+  console.log('70e2. le stylet pose sur une ligne du flux ouvre aussi le carnet :',
+    'ws=' + ws(), ws() === 'carnets:' ? 'OK' : 'KO');
+  // ... mais une piece jointe ou un bouton gardent leur geste
+  key('n');
+  const vignette = { className: 'thumb',
+    closest(sel) { return /\.thumb/.test(sel) ? this : null } };
+  byId.feed.dispatch('pointerdown', { pointerType: 'pen', width: 2, height: 2,
+    isPrimary: true, target: vignette, preventDefault() {} });
+  console.log('70e3. une vignette garde son geste :', 'ws=' + ws(),
+    ws() === '/p/alpha' ? 'OK' : 'KO');
+  ctx.applyWs('carnets:');
+
   key('n');       // on ressort du carnet pour la suite
 
   // Depuis un espace SANS agent, la fleche ne doit rien sauter : c'est ce qui

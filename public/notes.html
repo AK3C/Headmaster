@@ -174,8 +174,12 @@
      ce qui deborde d'un bloc ne se defile qu'a droite, jamais son rembourrage. */
   #roll{width:max-content;min-width:100%;padding:18px 0 90px;
     display:flex;flex-direction:column;align-items:center}
+  /* La taille des feuilles vient du ROULEAU : `--pw` est ecrit UNE fois, et les 149
+     feuilles suivent. Les poser une a une coutait 50 ms par cran de pincement — trois
+     fois le temps d'une image, donc un zoom qui ne suit plus le doigt. Chaque feuille
+     garde sa proportion dans `--r` : un polycopie melange les formats. */
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
-    border-radius:2px}
+    border-radius:2px;width:var(--pw,920px);height:calc(var(--pw,920px) * var(--r,1.414))}
   /* `pan-y` seul : une page zoomee etait plus large que l'ecran et le doigt ne pouvait
      pas aller la chercher a droite — le navigateur refusait le geste horizontal avant
      meme qu'il commence. Les deux axes, donc ; `pinch-zoom` reste exclu, le pincement
@@ -1150,14 +1154,41 @@ function largeurPage() { return Math.max(120, Math.round(largeurAjustee() * ZOOM
  * colonne, il n'y a rien a aller chercher, et un vide au repos ferait s'ouvrir le
  * carnet sur du noir.
  */
-function margesVide() {
+/**
+ * LA PLACE D'UNE FEUILLE, CALCULEE plutot que demandee au navigateur.
+ *
+ * Lire `offsetTop` juste apres avoir change la taille des feuilles oblige le navigateur
+ * a remesurer les 149 d'un coup, sur-le-champ : 30 ms, a chaque cran de pincement. Or
+ * cette place se calcule — les feuilles sont empilees, chacune haute de sa proportion,
+ * separees de 16 px, sous la marge du rouleau. On garde donc la somme des proportions
+ * qui precedent (`ROLL_CUM`) et la marge posee (`MARGE`), et l'on n'interroge plus rien.
+ */
+let ROLL_CUM = [];
+let MARGE = { mx: 0, my: 18, cw: 0 };
+
+function placeFeuille(k) {
+  const W = largeurPage();
+  const contenu = Math.max(W, MARGE.cw - 2 * MARGE.mx);
+  return {
+    x: MARGE.mx + Math.max(0, (contenu - W) / 2),
+    y: MARGE.my + W * (ROLL_CUM[k] || 0) + 16 * k,
+    w: W,
+    h: W * ((CARNET && CARNET.ratios && CARNET.ratios[k]) || A4),
+  };
+}
+
+function margesVide(cw) {
   const box = $('#pages');
   const roll = $('#roll');
   if (!box || !roll || !PAGES.length) return;
   const W = largeurPage();
   const H = Math.round(W * ((CARNET && CARNET.ratios && CARNET.ratios[0]) || A4));
-  const mx = W > box.clientWidth ? Math.round(W * 0.4) : 0;
+  // `cw` mesure a l'avance : lire `clientWidth` apres avoir change la taille des
+  // feuilles force le navigateur a tout recalculer une fois de plus
+  const large = cw == null ? box.clientWidth : cw;
+  const mx = W > large ? Math.round(W * 0.4) : 0;
   const my = ZOOM > 1.01 ? Math.round(H * 0.4) : 18;
+  MARGE = { mx, my, cw: large };
   roll.style.padding = `${my}px ${mx}px ${Math.max(90, my)}px`;
 }
 
@@ -1192,53 +1223,85 @@ function echelleTexte(p, W) {
  * doigt sans bloquer le fil.
  */
 let ZOOM_T = null;
-function applyZoom(z, cx, cy) {
+/**
+ * Le point du DOCUMENT sous un point de l'ecran : la feuille, et ou l'on en est dessus.
+ *
+ * On le repere par une FEUILLE et une fraction de cette feuille, jamais en fraction du
+ * rouleau : les 16 px entre deux feuilles et les marges ne grandissent pas avec le
+ * zoom, et sur un polycopie de 147 pages cela fait deux mille pixels qui ne suivent
+ * pas — soit un saut de plusieurs pages d'un cran de zoom a l'autre.
+ */
+function pointDoc(cx, cy) {
+  const box = $('#pages');
+  if (!box || !PAGES.length) return null;
+  const r = box.getBoundingClientRect();
+  const ax = cx == null ? r.width / 2 : cx - r.left;
+  const ay = cy == null ? r.height / 2 : cy - r.top;
+  const yDoc = box.scrollTop + ay, xDoc = box.scrollLeft + ax;
+  let k = 0;
+  while (k < PAGES.length - 1) {
+    const f = placeFeuille(k);
+    if (yDoc < f.y + f.h) break;
+    k++;
+  }
+  const f = placeFeuille(k);
+  if (!f.w || !f.h) return null;
+  return { k, fx: (xDoc - f.x) / f.w, fy: (yDoc - f.y) / f.h };
+}
+
+/** ... et l'inverse : amener ce point du document sous ce point de l'ecran. */
+function poseDoc(pt, cx, cy, cadre) {
+  const box = $('#pages');
+  if (!box || !pt || !PAGES[pt.k]) return;
+  // `cadre` mesure AVANT les ecritures : le demander maintenant obligerait le
+  // navigateur a remesurer les 149 feuilles sur-le-champ
+  const r = cadre || box.getBoundingClientRect();
+  const ax = cx == null ? r.width / 2 : cx - r.left;
+  const ay = cy == null ? r.height / 2 : cy - r.top;
+  // la NOUVELLE place de la feuille, calculee : la demander obligerait le navigateur a
+  // remesurer les 149 feuilles sur-le-champ
+  const f = placeFeuille(pt.k);
+  box.scrollTop = f.y + pt.fy * f.h - ay;
+  box.scrollLeft = f.x + pt.fx * f.w - ax;
+}
+
+/**
+ * `pt` : LE point du document a garder sous les doigts, celui d'avant le geste.
+ *
+ * Sans lui, on reprenait a chaque image le point qui se trouvait sous les doigts A CET
+ * INSTANT pour le remettre au meme endroit — donc rien ne suivait la main. Deux doigts
+ * qui pincent se deplacent toujours un peu : la feuille glissait sous eux a chaque
+ * image, et l'on voyait le document « decoller ». Le pincement fixe donc son point une
+ * fois pour toutes, au depart, et chaque image le repose sous le milieu des doigts :
+ * le zoom et le deplacement sortent du meme geste, comme partout ailleurs.
+ */
+function applyZoom(z, cx, cy, pt) {
   const box = $('#pages');
   if (!box || !PAGES.length) return;
   const avant = ZOOM;
   const vise = Math.max(0.4, Math.min(5, z));
   // un cran trop petit pour redessiner ne doit pas non plus BOUGER le zoom : pose avant
   // le test, il derivait a chaque frisson de deux doigts poses sur l'ecran
-  if (Math.abs(vise - avant) < 0.001) return;
-  ZOOM = vise;
-  const r = box.getBoundingClientRect();
-  const ax = cx == null ? r.width / 2 : cx - r.left;
-  const ay = cy == null ? r.height / 2 : cy - r.top;
-  /**
-   * Le point qu'on garde sous les doigts appartient a une FEUILLE, pas au rouleau.
-   *
-   * On le reperait en fraction de la hauteur totale — et cette hauteur-la ne grandit
-   * pas toute avec le zoom : les 16 px entre deux feuilles, les marges du haut et du
-   * bas, restent ou ils sont. Sur un polycopie de 147 pages cela fait deux mille pixels
-   * qui ne suivent pas, soit, d'un cran de zoom a l'autre, un saut de PLUSIEURS PAGES.
-   * D'ou un zoom qui « descend ou remonte dans le PDF » au lieu de grossir sur place.
-   *
-   * On repere donc la feuille sous le doigt et la fraction de CETTE feuille, puis on la
-   * remet exactement la ou elle etait.
-   */
-  const yDoc = box.scrollTop + ay, xDoc = box.scrollLeft + ax;
-  let k = 0;
-  while (k < PAGES.length - 1
-    && yDoc >= PAGES[k].el.offsetTop + PAGES[k].el.offsetHeight) k++;
-  const vise2 = PAGES[k] && PAGES[k].el;
-  const fy = vise2 && vise2.offsetHeight ? (yDoc - vise2.offsetTop) / vise2.offsetHeight : 0;
-  const fx = vise2 && vise2.offsetWidth ? (xDoc - vise2.offsetLeft) / vise2.offsetWidth : 0;
-  const W = largeurPage();
-  for (let i = 0; i < PAGES.length; i++) {
-    const p = PAGES[i];
-    const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
-    p.el.style.width = W + 'px';
-    p.el.style.height = Math.round(W * ratio) + 'px';
-    echelleTexte(p, W);
+  const bouge = Math.abs(vise - avant) >= 0.001;
+  // ... mais la main, elle, a pu se deplacer : un pincement qui ne grossit plus
+  // continue de porter la feuille
+  if (!bouge && !pt) return;
+  // mesures prises AVANT toute ecriture : apres, chacune forcerait une mise en page
+  const cadre = box.getBoundingClientRect();
+  const cw = MARGE.cw || box.clientWidth;
+  const ancre = pt || pointDoc(cx, cy);
+  if (bouge) {
+    ZOOM = vise;
+    const W = largeurPage();
+    const roll = $('#roll');
+    if (roll) roll.style.setProperty('--pw', W + 'px');
+    // Les couches de texte des feuilles AFFICHEES, et elles seules : les autres sont
+    // vides (`liberePage` les rend), et les parcourir toutes remettait 149 sous-arbres
+    // a recalculer a chaque cran.
+    for (const p of PAGES) if (p.txt && p.txt.firstChild) echelleTexte(p, W);
+    margesVide(cw);             // avant de relire `offsetTop` : la marge le decale
   }
-  const plus = box.querySelector('.pg.ajout');
-  if (plus) plus.style.width = W + 'px';
-  margesVide();                 // avant de relire `offsetTop` : la marge le decale
-  if (vise2) {
-    // relu APRES le redimensionnement : c'est la nouvelle place de la feuille
-    box.scrollTop = vise2.offsetTop + fy * vise2.offsetHeight - ay;
-    box.scrollLeft = vise2.offsetLeft + fx * vise2.offsetWidth - ax;
-  }
+  poseDoc(ancre, cx, cy, cadre);
   majZoom();
   // net une fois le geste fini : re-rendre a chaque cran de pincement bloquerait le fil
   clearTimeout(ZOOM_T);
@@ -1279,6 +1342,14 @@ function rendPages() {
   box.appendChild(roll);
   PAGES = [];
   const W = largeurPage();
+  roll.style.setProperty('--pw', W + 'px');   // apres `W` : sa declaration est plus bas
+  // la somme des proportions qui precedent chaque feuille : voir `placeFeuille`
+  ROLL_CUM = [];
+  let cum = 0;
+  for (let i = 0; i < CARNET.pages.length; i++) {
+    ROLL_CUM.push(cum);
+    cum += (CARNET.ratios && CARNET.ratios[i]) || A4;
+  }
   CARNET.pages.forEach((id, i) => {
     const el = document.createElement('div');
     // une feuille inseree dans un PDF est du PAPIER : elle prend le quadrillage plutot
@@ -1287,8 +1358,7 @@ function rendPages() {
     el.className = 'pg ' + (vierge ? 'quadrille5' : (CARNET.papier || 'quadrille5'));
     // chaque page garde SA proportion : celle du PDF importe, sinon celle d'une feuille
     const ratio = (CARNET.ratios && CARNET.ratios[i]) || A4;
-    el.style.width = W + 'px';
-    el.style.height = Math.round(W * ratio) + 'px';
+    el.style.setProperty('--r', ratio);
     // 0x0 a la naissance : un <canvas> mesure 300x150 par DEFAUT, soit 180 ko de pixels
     // par page qu'on ne regarde meme pas — cinquante megaoctets pour un polycopie.
     if (CARNET.pdf && ((CARNET.fonds && Number(CARNET.fonds[i]) > 0) || !CARNET.fonds)) {
@@ -1338,8 +1408,8 @@ function rendPages() {
   // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
   const add = document.createElement('div');
   add.className = 'pg ajout';
-  add.style.cssText = `width:${W}px;height:${Math.round(W * A4 * 0.16)}px;background:#0a0f18;`
-    + 'border:1px dashed #2a3a52;box-shadow:none';
+  add.style.cssText = 'background:#0a0f18;border:1px dashed #2a3a52;box-shadow:none';
+  add.style.setProperty('--r', A4 * 0.16);
   add.innerHTML = '<span class="plus">+ PAGE</span>';
   add.onclick = () => patch({ ajoute: true });
   roll.appendChild(add);
@@ -3911,18 +3981,22 @@ $('#pdf').addEventListener('change', (e) => {
  */
 {
   const box = $('#pages');
+  const milieuX = (t) => (t[0].clientX + t[1].clientX) / 2;
+  const milieuY = (t) => (t[0].clientY + t[1].clientY) / 2;
   box.addEventListener('touchstart', (e) => {
     if (!e.touches || e.touches.length !== 2 || NAV) return;   // NAV : la main gauche tient
     annuleTraceEnCours();
     const t = e.touches;
-    PINCE = { d0: ecartDoigts(t), z0: ZOOM };
+    // le point du document sous le milieu des doigts, AU DEPART : c'est lui qu'on
+    // gardera dessous pendant tout le geste
+    PINCE = { d0: ecartDoigts(t), z0: ZOOM, pt: pointDoc(milieuX(t), milieuY(t)) };
   }, { passive: false });
   box.addEventListener('touchmove', (e) => {
     if (!PINCE || !e.touches || e.touches.length !== 2) return;
     e.preventDefault();                       // sinon le navigateur zoome par-dessus nous
     const t = e.touches;
     applyZoom(PINCE.z0 * (ecartDoigts(t) / PINCE.d0),
-      (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+      milieuX(t), milieuY(t), PINCE.pt);
   }, { passive: false });
   const finPince = (e) => { if (!e.touches || e.touches.length < 2) PINCE = null; };
   box.addEventListener('touchend', finPince, { passive: true });
@@ -3947,11 +4021,12 @@ $('#pdf').addEventListener('change', (e) => {
 {
   const zone = $('#carnet');
   const surLeCarnet = (e) => !!CARNET && !!zone && !!e.target && zone.contains(e.target);
-  let z0 = 1;
+  let z0 = 1, pt0 = null;
   document.addEventListener('gesturestart', (e) => {
     if (!surLeCarnet(e)) return;
     e.preventDefault();
     z0 = ZOOM;
+    pt0 = pointDoc(e.clientX, e.clientY);     // le point a garder sous les doigts
     annuleTraceEnCours();
   }, { passive: false });
   document.addEventListener('gesturechange', (e) => {
@@ -3967,7 +4042,7 @@ $('#pdf').addEventListener('change', (e) => {
     // propre point d'ancrage, et la page glissait entre les doigts. Quand les doigts
     // sont la, ce sont eux qui commandent ; `gesture*` ne sert qu'au trackpad.
     if (PINCE) return;
-    applyZoom(z0 * (e.scale || 1), e.clientX, e.clientY);
+    applyZoom(z0 * (e.scale || 1), e.clientX, e.clientY, pt0);
   }, { passive: false });
   document.addEventListener('gestureend', (e) => { if (surLeCarnet(e)) e.preventDefault(); }, { passive: false });
 
