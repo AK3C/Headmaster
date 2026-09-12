@@ -349,13 +349,32 @@ setTimeout(async()=>{
     applyZoom(1);
     await dors(120);
     somm.classList.remove('on');
-    // ... et deux doigts qui descendent ENSEMBLE, ecart inchange : c'est le geste
-    deux('touchstart', [500, 300], [600, 300]);
-    deux('touchmove', [502, 380], [602, 382]);
+    // DEUX DOIGTS COLLES, DROIT VERS LE BAS : c'est le geste, et lui seul. Il partait
+    // tout seul plusieurs fois par page — deux mains posees, un pouce et un index
+    // ecartes pour zoomer, un defilement en diagonale suffisaient.
+    deux('touchstart', [500, 300], [548, 302]);
+    deux('touchmove', [502, 400], [550, 404]);
     await dors(350);
-    dit('deux doigts descendus ensemble ouvrent le sommaire', somm.classList.contains('on'),
-      somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
-    deux('touchend', [], []);          // ... et ceux-la aussi
+    dit('deux doigts colles, descendus droit, ouvrent le sommaire',
+      somm.classList.contains('on'), somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
+    deux('touchend', [], []);
+    somm.classList.remove('on');
+    await dors(120);
+    // ... ECARTES, non : c'est une main de chaque cote, ou un zoom qui commence
+    deux('touchstart', [420, 300], [700, 304]);
+    deux('touchmove', [422, 400], [702, 406]);
+    await dors(250);
+    dit('deux doigts ecartes ne l ouvrent pas', !somm.classList.contains('on'),
+      somm.classList.contains('on') ? 'OUVERT PAR MEGARDE' : 'reste ferme');
+    deux('touchend', [], []);
+    somm.classList.remove('on');
+    // ... ni EN DIAGONALE : un defilement de biais n'est pas une poussee
+    deux('touchstart', [500, 300], [548, 302]);
+    deux('touchmove', [640, 400], [688, 404]);
+    await dors(250);
+    dit('une poussee en diagonale ne l ouvre pas', !somm.classList.contains('on'),
+      somm.classList.contains('on') ? 'OUVERT PAR MEGARDE' : 'reste ferme');
+    deux('touchend', [], []);
     somm.classList.remove('on');
     await dors(120);
   }

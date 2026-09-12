@@ -4276,20 +4276,40 @@ function annuleTraceEnCours() {
  * changer leur ecart ; pincer, c'est changer l'ecart. Des que l'ecart s'ecarte de plus
  * d'un huitieme, ce n'est plus notre geste — et il ne le redevient qu'au contact suivant,
  * sans quoi la fin d'un pincement rouvrirait la porte.
+ *
+ * Cela ne suffisait pas : il partait tout seul, plusieurs fois par page. Trois
+ * conditions de plus, chacune contre un geste qu'on fait pour autre chose :
+ *
+ * - **DEUX DOIGTS COLLES** (80 px au plus). C'est le geste qu'on decrit : index et
+ *   majeur ensemble. Deux mains, ou un pouce et un index ecartes pour zoomer, sont a
+ *   deux ou trois cents pixels l'un de l'autre — et c'est ainsi qu'on ouvrait le
+ *   sommaire en voulant faire autre chose ;
+ * - **DROIT VERS LE BAS** : la descente doit valoir le double du deplacement lateral.
+ *   Un defilement en diagonale n'est pas une poussee ;
+ * - **90 px et non 60** : le geste se veut deliberé.
+ *
+ * Et jamais pendant que le stylet ecrit, ni sur des contacts larges : une main qui se
+ * pose en ecrivant descend, elle aussi.
  */
 {
   let g = null;
   const box = $('#carnet');
+  const SOMM_PRES = 80, SOMM_BAS = 90;
   const milieu = (t) => (t[0].clientY + t[1].clientY) / 2;
+  const milieuX = (t) => (t[0].clientX + t[1].clientX) / 2;
+  const gros = (t) => paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0));
   box.addEventListener('touchstart', (e) => {
-    g = (e.touches && e.touches.length === 2 && !NAV && !sommaireOuvert())
-      ? { y: milieu(e.touches), d: ecartDoigts(e.touches) } : null;
+    const t = e.touches;
+    g = (t && t.length === 2 && !NAV && !sommaireOuvert() && !paume()
+      && ecartDoigts(t) <= SOMM_PRES && !gros(t[0]) && !gros(t[1]))
+      ? { y: milieu(t), x: milieuX(t), d: ecartDoigts(t) } : null;
   }, { passive: true });
   box.addEventListener('touchmove', (e) => {
     if (!g || !e.touches || e.touches.length !== 2) return;
     // un pincement, meme leger : on se retire, c'est le zoom qui parle
     if (Math.abs(ecartDoigts(e.touches) - g.d) > g.d * 0.12) { g = null; return; }
-    if (milieu(e.touches) - g.y > 60) { g = null; ouvreSommaire(); }
+    const bas = milieu(e.touches) - g.y, cote = Math.abs(milieuX(e.touches) - g.x);
+    if (bas > SOMM_BAS && bas > cote * 2) { g = null; ouvreSommaire(); }
   }, { passive: true });
   box.addEventListener('touchend', () => { g = null; }, { passive: true });
 }
