@@ -15,6 +15,11 @@ async function repondOui() {
 setTimeout(async()=>{
  try{
   await dors(400);
+  // La barre d'outils s'efface apres cinq secondes sans crayon, et le premier contact
+  // qui la rappelle ne trace rien : jouer les autres controles avec ce compte a rebours
+  // armé, c'est perdre un trait a chaque pause du banc. On le desarme ici, et le bloc
+  // qui teste ce mecanisme le reglera lui-meme.
+  CRAYON_MS = 36e5;
   dit('la bibliotheque est vide et propose de creer', !!document.querySelector('.cv.neuf'),
     document.querySelectorAll('.cv').length+' tuile(s)');
   document.querySelector('.cv.neuf').click();
@@ -1649,7 +1654,47 @@ setTimeout(async()=>{
     dit('... et ce contact ne laisse pas de trait', PAGES[0].traits.length === avantStylet,
       (PAGES[0].traits.length - avantStylet) + ' trait(s) de plus');
 
-    // DEUX DOIGTS POSES ET LEVES : on annule. Le geste d'iPadOS, celui que la main
+    // LA BARRE D'OUTILS DORT AVEC LE CRAYON : cinq secondes sans mine posee et elle part
+  // sur le cote — sur une feuille, chaque bande de chrome est du papier en moins, et
+  // c'est justement a gauche qu'on ecrit dans une marge. Le banc abrege l'attente.
+  {
+    const bar = document.querySelector('#barre');
+    const vrai = CRAYON_MS;
+    CRAYON_MS = 300;
+    crayonVu();
+    await dors(500);
+    dit('le crayon au repos, la barre s en va',
+      bar.classList.contains('parti') && getComputedStyle(bar).pointerEvents === 'none',
+      'classe « ' + bar.className + ' », opacite ' + getComputedStyle(bar).opacity);
+    // ... et le premier contact du crayon la rappelle SANS RIEN TRACER
+    const avantB = PAGES[0].traits.length;
+    const rb2 = PAGES[0].el.getBoundingClientRect();
+    const mine2 = (t, x, y) => PAGES[0].el.dispatchEvent(new PointerEvent(t, { clientX: x,
+      clientY: y, pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true,
+      pointerId: 84, width: 2, height: 2 }));
+    mine2('pointerdown', rb2.left + 240, rb2.top + 620);
+    mine2('pointermove', rb2.left + 320, rb2.top + 640);
+    mine2('pointerup', rb2.left + 320, rb2.top + 640);
+    await dors(120);
+    dit('le premier contact du crayon la rappelle', !bar.classList.contains('parti'),
+      'classe « ' + bar.className + ' »');
+    dit('... et ce contact-la ne trace rien', PAGES[0].traits.length === avantB,
+      (PAGES[0].traits.length - avantB) + ' trait(s) de plus');
+    // ... le suivant, si
+    mine2('pointerdown', rb2.left + 240, rb2.top + 660);
+    mine2('pointermove', rb2.left + 320, rb2.top + 680);
+    mine2('pointerup', rb2.left + 320, rb2.top + 680);
+    await dors(120);
+    dit('... mais le suivant ecrit', PAGES[0].traits.length === avantB + 1,
+      (PAGES[0].traits.length - avantB) + ' trait(s) de plus');
+    PAGES[0].traits.length = avantB;
+    dessine(0);
+    CRAYON_MS = vrai;           // 36e5 : desarme pour la suite du banc
+    crayonVu();
+    await dors(150);
+  }
+
+  // DEUX DOIGTS POSES ET LEVES : on annule. Le geste d'iPadOS, celui que la main
     // connait deja — et sur une feuille, annuler est ce qu'on demande dix fois par heure.
     {
       OUTIL = 'stylo'; majDessine();

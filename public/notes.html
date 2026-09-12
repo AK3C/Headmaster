@@ -240,6 +240,13 @@
     background:#131b27;border:1px solid #243040;color:var(--dim);cursor:pointer;
     font:700 9px/1 var(--mono);letter-spacing:.3px;user-select:none;-webkit-user-select:none}
   #barre b.on{background:var(--accent);border-color:var(--accent);color:#08111c}
+  /* LA BARRE S'EFFACE quand le crayon dort. Cinq secondes sans mine posee et elle part
+     sur le cote : sur une feuille, chaque bande de chrome est du papier en moins — et
+     c'est justement a gauche qu'on ecrit dans une marge. Le premier contact du crayon la
+     rappelle, et ne fait que ca. */
+  #barre{transition:opacity .18s ease-out,transform .22s cubic-bezier(.2,.7,.3,1)}
+  #barre.parti{opacity:0;transform:translateX(-130%) translateY(-50%);pointer-events:none}
+  @media (prefers-reduced-motion:reduce){#barre{transition:none}}
   #barre .sep{height:1px;background:#223044;margin:2px 4px}
   /* Trois encres : bleu, noir, jaune. Elles tiennent donc en COLONNE, chacune large
      comme un bouton — une pastille de 14 px se rate a la mine. */
@@ -1632,6 +1639,7 @@ let PLUME_T = null;
 function plumeActive() {
   const c = $('#carnet');
   if (c) c.classList.add('plume');
+  crayonVu();                   // le crayon sert : la barre reste, et le compte repart
   ancreOublie();                // on ecrit : la main posee n'est pas une commande
   clearTimeout(PLUME_T);
   PLUME_T = setTimeout(() => { if (c) c.classList.remove('plume'); }, 250);
@@ -1720,14 +1728,18 @@ function bindInk(i) {
       // Ce contact-la NE TRACE RIEN : il change de mode, un point c'est tout. Il laissait
       // un trait — souvent un point, parfois une virgule — a l'endroit exact ou l'on
       // visait le mot qu'on venait de taper. On ecrit au contact suivant.
-      if (CLAVIER) {
-        fermeClavier();
+      if (CLAVIER || BARRE_PARTIE) {
+        // ce contact-la RAPPELLE : il sort du mode texte, ou ramene la barre. Rien de
+        // plus — on ecrit au suivant.
+        if (CLAVIER) fermeClavier();
         plumeActive();
         return;
       }
       plumeActive();
     } else if (paume()) {
       return;                             // la main posee pendant que le stylet ecrit
+    } else if (BARRE_PARTIE) {
+      crayonVu();                         // au doigt aussi : sinon elle ne revient jamais
     } else if (CLAVIER) {
       // En mode texte, un clic pose le CURSEUR — jamais de l'encre. Les outils restent
       // choisis, on les retrouve en sortant ; ils sont simplement sans effet.
@@ -3819,6 +3831,38 @@ function etat(quoi) {
 /* ---------- la barre, sous le pouce ---------- */
 
 /**
+ * LA BARRE D'OUTILS DORT AVEC LE CRAYON.
+ *
+ * Cinq secondes sans mine posee et elle s'en va sur le cote gauche. Deux raisons : sur
+ * une feuille, chaque bande de chrome est du papier en moins ; et c'est justement a
+ * gauche qu'on va ecrire dans une marge, la ou elle etait plantee.
+ *
+ * Le premier contact du crayon la rappelle — et ne fait QUE ca : il ne trace rien. Sans
+ * cette regle, le geste qui rend la barre laisserait un point d'encre a l'endroit ou l'on
+ * visait le bouton qu'on voulait prendre. C'est la meme decision que pour le contact qui
+ * sort du mode texte.
+ *
+ * Un doigt pose sur la feuille la rappelle aussi : sans cela, qui travaille au doigt
+ * (un PDF qu'on lit, une page qu'on tourne) ne la reverrait jamais.
+ */
+let CRAYON_MS = 5000;       // `let` : le banc l'abrege pour ne pas attendre cinq secondes
+let CRAYON_T = null;
+let BARRE_PARTIE = false;
+
+function barreParte(on) {
+  BARRE_PARTIE = !!on;
+  const b = $('#barre');
+  if (b && b.classList) b.classList[on ? 'add' : 'remove']('parti');
+}
+
+/** Le crayon vient de servir : la barre revient, et le compte a rebours repart. */
+function crayonVu() {
+  if (BARRE_PARTIE) barreParte(false);
+  clearTimeout(CRAYON_T);
+  CRAYON_T = setTimeout(() => { if (CARNET) barreParte(true); }, CRAYON_MS);
+}
+
+/**
  * La barre : quatre outils, trois encres, le curseur du pinceau, et annuler. Rien d'autre.
  *
  * Elle a porte deux fleches de plus — replier la barre, la passer a droite — et elles
@@ -3829,7 +3873,9 @@ function etat(quoi) {
  */
 function rendBarre() {
   const b = $('#barre');
-  b.className = CLAVIER ? 'clavier' : '';
+  // `parti` survit au rendu : la barre est reconstruite a chaque outil pris, et elle
+  // reapparaitrait d'elle-meme au premier changement de couleur
+  b.className = (CLAVIER ? 'clavier' : '') + (BARRE_PARTIE ? ' parti' : '');
   const o = (n, t) => `<b data-o="${n}" class="${OUTIL === n ? 'on' : ''}">${t}</b>`;
   b.innerHTML = o('stylo', 'STY') + o('surl', 'SUR') + o('gomme', 'GOM') + o('sel', 'SEL')
     + '<div class="sep"></div>'
@@ -3851,6 +3897,9 @@ function rendBarre() {
   poseEpaisseur();
   tireEpaisseur();
   majDessine();
+  // toucher la barre, c'est s'en servir : elle reste cinq secondes de plus. C'est aussi
+  // par ici qu'on ouvre un carnet, donc le compte a rebours part avec lui.
+  crayonVu();
 }
 
 /**
@@ -3889,6 +3938,7 @@ function tireEpaisseur() {
     const f = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
     EPAIS = EP_MIN + f * (EP_MAX - EP_MIN);
     poseEpaisseur();
+    crayonVu();                 // on tire le curseur : la barre ne doit pas s'en aller
   };
   el.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
