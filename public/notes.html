@@ -1739,7 +1739,8 @@ function bindInk(i) {
     } else if (paume()) {
       return;                             // la main posee pendant que le stylet ecrit
     } else if (BARRE_PARTIE) {
-      crayonVu();                         // au doigt aussi : sinon elle ne revient jamais
+      return;                             // barre partie : le doigt ne dessine ni ne rappelle
+                                          // (le rappel se fait sur SA place, voir plus bas)
     } else if (CLAVIER) {
       // En mode texte, un clic pose le CURSEUR — jamais de l'encre. Les outils restent
       // choisis, on les retrouve en sortant ; ils sont simplement sans effet.
@@ -3842,8 +3843,11 @@ function etat(quoi) {
  * visait le bouton qu'on voulait prendre. C'est la meme decision que pour le contact qui
  * sort du mode texte.
  *
- * Un doigt pose sur la feuille la rappelle aussi : sans cela, qui travaille au doigt
- * (un PDF qu'on lit, une page qu'on tourne) ne la reverrait jamais.
+ * Un doigt la rappelle aussi — sans cela, qui travaille au doigt (un PDF qu'on lit, une
+ * page qu'on tourne) ne la reverrait jamais. Mais LA OU ELLE ETAIT, et nulle part
+ * ailleurs : un doigt pose n'importe ou sur la feuille, c'est tout ce qu'on fait en
+ * lisant — la barre revenait donc au premier contact, et le mecanisme ne servait a rien.
+ * On tend la main vers l'endroit d'ou elle est partie, comme vers un objet qu'on a pose.
  */
 let CRAYON_MS = 5000;       // `let` : le banc l'abrege pour ne pas attendre cinq secondes
 let CRAYON_T = null;
@@ -3853,6 +3857,32 @@ function barreParte(on) {
   BARRE_PARTIE = !!on;
   const b = $('#barre');
   if (b && b.classList) b.classList[on ? 'add' : 'remove']('parti');
+}
+
+/**
+ * La place que la barre occupe quand elle est la — calculee, car cachee elle est
+ * translatee hors de l'ecran et son rectangle ne dit plus rien. La feuille de style
+ * porte `left` et `top:50%` ; on les relit plutot que de recopier des chiffres ici, et
+ * `translateY(-50%)` explique le demi-hauteur.
+ */
+function zoneBarre() {
+  const b = $('#barre'), c = $('#carnet');
+  if (!b || !c || !b.offsetHeight || !c.getBoundingClientRect) return null;
+  const rc = c.getBoundingClientRect();
+  const st = window.getComputedStyle ? getComputedStyle(b) : null;
+  if (!st) return null;
+  const x0 = rc.left + (parseFloat(st.left) || 0);
+  const y0 = rc.top + (parseFloat(st.top) || 0) - b.offsetHeight / 2;
+  return { x0, y0, x1: x0 + b.offsetWidth, y1: y0 + b.offsetHeight };
+}
+
+/** Le doigt est-il pose LA OU ELLE ETAIT ? Ailleurs, on ne la rappelle pas. */
+function surZoneBarre(ev) {
+  const z = zoneBarre();
+  if (!z || !ev) return false;
+  const m = 18;                 // une marge de pouce : la barre est fine
+  return ev.clientX >= z.x0 - m && ev.clientX <= z.x1 + m
+    && ev.clientY >= z.y0 - m && ev.clientY <= z.y1 + m;
 }
 
 /** Le crayon vient de servir : la barre revient, et le compte a rebours repart. */
@@ -4040,6 +4070,18 @@ function vaPage(i) {
 for (const ev of ['touchstart', 'touchmove']) {
   $('#pages').addEventListener(ev, refusePaume, { passive: false });
 }
+
+/**
+ * Le doigt qui RAPPELLE la barre : pose la ou elle etait, et nulle part ailleurs.
+ *
+ * L'ecouteur est sur la colonne et non sur les feuilles : a 100 %, la feuille est
+ * centree et la barre se trouve a cote d'elle, sur le fond — un contact a cet endroit
+ * n'atteint jamais une page.
+ */
+$('#pages').addEventListener('pointerdown', (ev) => {
+  if (!BARRE_PARTIE || !ev || ev.pointerType === 'pen') return;
+  if (surZoneBarre(ev)) crayonVu();
+}, { passive: true });
 
 /**
  * LA MAIN GAUCHE TIENT, LA MAIN DROITE COMMANDE.

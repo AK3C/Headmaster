@@ -1680,6 +1680,31 @@ setTimeout(async()=>{
       'classe « ' + bar.className + ' »');
     dit('... et ce contact-la ne trace rien', PAGES[0].traits.length === avantB,
       (PAGES[0].traits.length - avantB) + ' trait(s) de plus');
+    // LE DOIGT NE LA RAPPELLE QUE SUR SA PLACE. Pose n'importe ou sur la feuille, c'est
+    // tout ce qu'on fait en lisant : la barre revenait au premier contact et le
+    // mecanisme ne servait a rien.
+    {
+      CRAYON_MS = 300;
+      crayonVu();
+      await dors(500);
+      const bx3 = document.querySelector('#pages');
+      const doigt = (x, y) => bx3.dispatchEvent(new PointerEvent('pointerdown', {
+        clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, bubbles: true,
+        pointerId: 85, width: 30, height: 28 }));
+      const z = zoneBarre();
+      // au milieu de la feuille : elle reste partie
+      doigt(rb2.left + rb2.width / 2, rb2.top + 400);
+      await dors(120);
+      dit('un doigt pose ailleurs ne la rappelle pas', bar.classList.contains('parti'),
+        'classe « ' + bar.className + ' »');
+      // sur sa place : elle revient
+      doigt((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2);
+      await dors(120);
+      dit('... pose la ou elle etait, si', !bar.classList.contains('parti'),
+        'zone ' + Math.round(z.x0) + ',' + Math.round(z.y0) + ' → '
+          + Math.round(z.x1) + ',' + Math.round(z.y1));
+    }
+
     // ... le suivant, si
     mine2('pointerdown', rb2.left + 240, rb2.top + 660);
     mine2('pointermove', rb2.left + 320, rb2.top + 680);
