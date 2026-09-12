@@ -451,16 +451,26 @@ setTimeout(async () => {
       R('le bandeau de mise a jour est cache au repos',
         !!b && !b.classList.contains('on') && getComputedStyle(b).display === 'none',
         b ? 'display=' + getComputedStyle(b).display : 'absent');
-      MA_VERSION = 'une-version-d-avant';
+      MA_VERSION = 'index.html:1:1700000000000';
       await guetteVersion();
       await dors(120);
       R('... et il se propose quand le serveur en sert une autre',
         b.classList.contains('on') && getComputedStyle(b).display !== 'none',
         'display=' + getComputedStyle(b).display);
       const rb = b.getBoundingClientRect();
-      R('... a un endroit qu on peut taper', rb.top >= 0 && rb.height >= 28
+      // il tombait derriere l'heure et la batterie de l'iPad : visible, intouchable.
+      // Dix pixels du bord au minimum, et 44 px de haut — c'est un bouton.
+      R('... a un endroit qu on peut taper', rb.top >= 10 && rb.height >= 44
         && document.elementFromPoint(rb.left + rb.width / 2, rb.top + rb.height / 2) === b,
-        Math.round(rb.width) + 'x' + Math.round(rb.height) + 'px en haut');
+        Math.round(rb.width) + 'x' + Math.round(rb.height) + 'px, a '
+          + Math.round(rb.top) + 'px du bord haut');
+      // ... et la fenetre memoire dit laquelle on regarde : sur une tablette, rien
+      // d'autre ne le dit, et l'on corrige alors du code que personne ne charge.
+      await ramTick();
+      const lv = document.querySelector('#rVers');
+      R('la fenetre memoire dit quelle interface on regarde',
+        /interface chargee a \d\d:\d\d/.test(lv.textContent || ''),
+        '« ' + (lv.textContent || '') + ' »');
       b.classList.remove('on');
     }
 

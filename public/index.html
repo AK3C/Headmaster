@@ -1155,6 +1155,9 @@
   #rKeys s{width:9px;height:9px;border-radius:2px;text-decoration:none}
   #rKeys b{color:var(--txt);font-weight:700}
   #rHint{margin:10px 0 0}
+  /* Quelle interface regarde-t-on ? Sur une tablette, rien ne le dit — et l'on corrige
+     alors du code que personne ne charge. Cette ligne repond a la question. */
+  #rVers{margin:10px 0 0;color:#4a5561}
 
   /* Sans appearance:none, iOS et macOS imposent leur <select> gris a degrade :
      il jure avec le reste et n'est pas lisible sur fond sombre. */
@@ -1273,10 +1276,16 @@
   #dessous i{margin-top:10px;font:700 15px/1 var(--mono);color:#4a5561;
     background:#0b1018cc;border:1px solid #22304a;border-radius:0 0 12px 12px;
     padding:6px 22px;font-style:normal}
-  #maj{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:98;
-    display:none;align-items:center;gap:8px;cursor:pointer;
-    background:var(--accent);color:#06101c;border-radius:0 0 12px 12px;
-    padding:9px 14px;font:700 11px/1 var(--mono);letter-spacing:.4px;
+  /* SOUS LA BARRE D'ETAT, ET ASSEZ HAUT POUR LE POUCE. Colle a `top:0`, il tombait
+     derriere l'heure et la batterie de l'iPad : on le voyait sans pouvoir le toucher —
+     le meme piege que la pastille des workspaces et la croix de la visionneuse. La
+     marge de securite quand le materiel en demande une, dix pixels sinon, et 48 px de
+     haut : c'est un bouton, pas une etiquette. */
+  #maj{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));
+    transform:translateX(-50%);z-index:98;
+    display:none;align-items:center;gap:8px;cursor:pointer;min-height:48px;
+    background:var(--accent);color:#06101c;border-radius:14px;
+    padding:0 18px;font:700 12px/1 var(--mono);letter-spacing:.4px;
     box-shadow:0 6px 20px #0009}
   #maj.on{display:flex}
   #toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;
@@ -1559,7 +1568,8 @@
     <i data-k="app"></i><i data-k="wired"></i><i data-k="comp"></i><i data-k="cache"></i>
   </div>
   <p id="rKeys"></p>
-  <p class="sub" id="rHint">echap ferme</p>
+  <p class="sub" id="rVers">interface —</p>
+  <p class="sub" id="rHint">echap (ou a cote) ferme</p>
 </dialog>
 
 <dialog id="dlgAgent">
@@ -4036,6 +4046,16 @@ function closeRam() {
 }
 
 async function ramTick() {
+  // la fenetre memoire sert aussi de fiche d'identite : quelle interface regarde-t-on,
+  // et laquelle le serveur sert-il ? Sans cette ligne, rien sur une tablette ne permet
+  // de le savoir — et l'on corrige du code que personne ne charge.
+  const lv = $('#rVers');
+  if (lv) {
+    const a = heureInterface(MA_VERSION), b = heureInterface(VERSION_SERVIE);
+    lv.textContent = 'interface chargee a ' + a
+      + (VERSION_SERVIE && VERSION_SERVIE !== MA_VERSION ? ' · le serveur en a une de ' + b
+        : ' · a jour');
+  }
   const r = await api('/api/ram').then((x) => x.json()).catch(() => null);
   if (!r) return;
   RAM_HIST.push(r.pct);
@@ -7361,19 +7381,31 @@ if (window.visualViewport) {
  * parce qu'un agent a pousse du code serait pire que la version perimee.
  */
 let MA_VERSION = null;
+let VERSION_SERVIE = null;
 async function guetteVersion() {
   const r = await api('/api/version').then((x) => x.json()).catch(() => null);
   if (!r || !r.v) return;
+  VERSION_SERVIE = r.v;
   if (!MA_VERSION) { MA_VERSION = r.v; return; }
   if (r.v === MA_VERSION) return;
   const b = $('#maj');
   if (b && b.classList) b.classList.add('on');
+}
+
+/** L'heure de l'interface qu'on a chargee, lue dans sa signature. */
+function heureInterface(v) {
+  const m = /index\.html:\d+:(\d+)/.exec(String(v || ''));
+  if (!m) return '—';
+  return new Date(Number(m[1])).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 {
   const b = $('#maj');
   if (b) b.onclick = () => { try { location.reload(); } catch { /* rien a faire */ } };
 }
 guetteVersion();
+// un premier controle rapproche : c'est lui qui confirme, quelques secondes apres un
+// rechargement, que la page est bien celle que le serveur sert
+setTimeout(guetteVersion, 6000);
 setInterval(() => { if (document.visibilityState === 'visible') guetteVersion(); }, 45000);
 
 /* le chrono du pied avance tout seul : le serveur n'envoie un evenement qu'aux etapes */
