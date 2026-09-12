@@ -3438,6 +3438,30 @@ async function handle(req, res, url) {
     return send(res, 200, ramStats());
   }
 
+  /**
+   * LA VERSION DE L'INTERFACE SERVIE.
+   *
+   * Installee sur l'ecran d'accueil, l'app n'a AUCUN bouton de rechargement : iOS la
+   * garde en memoire d'un jour a l'autre, et il faut la tuer depuis le multitache pour
+   * qu'elle relise le disque. On a corrige cinq fois de suite un defaut du clavier sans
+   * qu'aucune correction n'arrive jamais sur la tablette — c'est le genre d'heure perdue
+   * qu'on ne recommence pas.
+   *
+   * La page demande donc « quelle version sers-tu ? », le compare a celle qu'elle a
+   * chargee, et propose de se recharger quand elles diffement. La signature est la taille
+   * et la date des deux fichiers de l'interface : aucune lecture de contenu.
+   */
+  if (req.method === 'GET' && p === '/api/version') {
+    const bouts = [];
+    for (const f of ['index.html', 'notes.html']) {
+      try {
+        const st = fs.statSync(path.join(SKILL_DIR, 'public', f));
+        bouts.push(f + ':' + st.size + ':' + Math.round(st.mtimeMs));
+      } catch { bouts.push(f + ':absent'); }
+    }
+    return send(res, 200, { v: bouts.join('|') });
+  }
+
   // Le deroule du terminal : ce qu'il faut pour rouvrir la fenetre — ou recharger la
   // page — et retrouver les commandes passees, plus l'etat de celle qui tourne encore.
   if (req.method === 'GET' && p === '/api/shell') {

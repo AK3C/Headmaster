@@ -26,6 +26,9 @@ window.fetch = async (u, o) => {
   if (s.includes('/api/tree')) return j({ dir: '/p', exists: true, entries: [{ name: 'essai.js', dir: false }] });
   if (s.includes('/api/projects')) return j({ projects: [{ cwd: '/p', skills: [], color: 'bleu' }] });
   if (s.includes('/api/state')) return j({ agents: [], defaults: { cwd: '/p' } });
+  // le guetteur de version : le banc sert toujours la meme, c'est la page qui se dira
+  // perimee en changeant la sienne
+  if (s.includes('/api/version')) return j({ v: 'banc' });
   return j({});
 };
 window.EventSource = class { constructor() { this.readyState = 1; } addEventListener() {} close() {} };

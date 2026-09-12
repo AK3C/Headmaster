@@ -420,6 +420,27 @@ setTimeout(async () => {
       await dors(300);
     }
 
+    // LE GUETTEUR DE VERSION : installee sur l'ecran d'accueil, l'app n'a aucun bouton
+    // de rechargement. Sans ce bandeau, rien ne dit qu'on regarde une version perimee —
+    // on corrige alors cinq fois de suite un defaut qui n'arrive jamais sur la tablette.
+    {
+      const b = document.querySelector('#maj');
+      R('le bandeau de mise a jour est cache au repos',
+        !!b && !b.classList.contains('on') && getComputedStyle(b).display === 'none',
+        b ? 'display=' + getComputedStyle(b).display : 'absent');
+      MA_VERSION = 'une-version-d-avant';
+      await guetteVersion();
+      await dors(120);
+      R('... et il se propose quand le serveur en sert une autre',
+        b.classList.contains('on') && getComputedStyle(b).display !== 'none',
+        'display=' + getComputedStyle(b).display);
+      const rb = b.getBoundingClientRect();
+      R('... a un endroit qu on peut taper', rb.top >= 0 && rb.height >= 28
+        && document.elementFromPoint(rb.left + rb.width / 2, rb.top + rb.height / 2) === b,
+        Math.round(rb.width) + 'x' + Math.round(rb.height) + 'px en haut');
+      b.classList.remove('on');
+    }
+
     // LE VEILLEUR : une app qui n'affiche plus rien se rattrape toute seule. On force
     // ici l'etat qu'on ne sait pas reproduire — un corps sans hauteur, un mode document
     // garde — et l'on verifie qu'il en sort et qu'il le dit.
