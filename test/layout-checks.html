@@ -239,6 +239,35 @@ setTimeout(async () => {
       await dors(150);
     }
 
+    // LES GRAPHES DE L'AGENT DU CARNET arrivent dans le tuteur. Il n'entendait que le
+    // texte : l'agent disait « le graphe montre que… » et il n'y avait pas de graphe —
+    // il etait reste dans la conversation de l'autre univers.
+    {
+      const f2 = document.querySelector('#notesFrame');
+      const doc = f2 && f2.contentDocument;
+      const fil = doc && doc.getElementById('tfil');
+      if (!fil) {
+        R('le tuteur recoit les graphes', false, 'pas de carnet charge');
+      } else {
+        const avant = fil.querySelectorAll('img').length;
+        f2.contentWindow.postMessage({ pd: 'image', url: '/logo.png', nom: 'essai.png' }, '*');
+        await dors(200);
+        const im = fil.querySelectorAll('img');
+        R('le tuteur affiche les graphes de son agent', im.length === avant + 1,
+          im.length + ' image(s) dans le fil, il y en avait ' + avant);
+        // ... et on peut l'ouvrir en grand : c'est la visionneuse de l'app qui repond
+        if (im.length) {
+          im[im.length - 1].click();
+          await dors(200);
+          const dlg = document.querySelector('#dlgShot');
+          R('... et la taper l ouvre en grand', !!dlg && dlg.open,
+            dlg && dlg.open ? 'visionneuse ouverte' : 'rien');
+          if (dlg && dlg.open && dlg.close) dlg.close();
+          await dors(120);
+        }
+      }
+    }
+
     // LE CLAVIER VIRTUEL. Sur iOS il ne change pas la hauteur de la fenetre, il reduit
     // la partie VISIBLE : l'app gardait donc sa barre de saisie sous le clavier, iOS
     // poussait la page vers le haut pour montrer le champ, et ce decalage se defaisait
@@ -258,6 +287,14 @@ setTimeout(async () => {
         const pose = getComputedStyle(document.documentElement).getPropertyValue('--clavier');
         R('le clavier virtuel serre l app par le bas', parseFloat(pose) === clavier,
           'rembourrage ' + pose.trim() + ' pour un clavier de ' + clavier + 'px');
+        // ... et le document n'offre RIEN a pousser : c'est ce qui faisait monter puis
+        // redescendre la page en boucle quand iOS voulait devoiler le champ
+        R('... et le corps est hors du flux, donc rien ne peut le pousser',
+          getComputedStyle(document.body).position === 'fixed'
+            && document.documentElement.scrollHeight <= window.innerHeight + 2,
+          'body ' + getComputedStyle(document.body).position + ', document de '
+            + document.documentElement.scrollHeight + 'px pour une fenetre de '
+            + window.innerHeight + 'px');
         const rc = comp.getBoundingClientRect();
         R('... et la barre de saisie reste au-dessus de lui',
           rc.bottom <= window.innerHeight - clavier + 2,

@@ -324,7 +324,9 @@
     white-space:pre-wrap;word-break:break-word}
   #tuteur .m.moi{background:#12101a;border:1px solid #3a2a52;color:#cbb8e8}
   #tuteur .m.lui{background:#150e0e;border:1px solid #4a2020;color:#f0dcda}
-  #tuteur .m img{max-width:100%;border-radius:5px;margin-bottom:6px;display:block}
+  #tuteur .m img{max-width:100%;border-radius:5px;margin-bottom:6px;display:block;
+    cursor:zoom-in}
+  #tuteur .m img:only-child{margin-bottom:0}
   /* une formule se lit en serif penche, comme dans un livre ; les fonctions et les mots
      restent droits */
   #tuteur .mth{font-family:ui-serif,Georgia,'Times New Roman',serif;font-style:italic;
@@ -2579,6 +2581,10 @@ function ajouteMsg(qui, texte, image) {
   const el = document.createElement('div');
   el.className = 'm ' + qui;
   el.innerHTML = (image ? `<img src="${image}" alt="">` : '') + enRiche(texte);
+  // un graphe se regarde de pres : on le confie a la visionneuse de l'app, qui vit dans
+  // la page mere — le carnet n'a pas la sienne
+  const im = el.querySelector && el.querySelector('img');
+  if (im && image) im.onclick = () => pont('image', { url: image });
   fil.appendChild(el);
   fil.scrollTop = fil.scrollHeight;
 }
@@ -4141,6 +4147,8 @@ $('#tq').addEventListener('keydown', (e) => {
 window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.pd === 'reponse') { etatTuteur(''); ajouteMsg('lui', m.texte || ''); ouvreTuteur(true); }
+  // un graphe que l'agent vient de poser : il arrive a part du texte qui le commente
+  if (m.pd === 'image' && m.url) { etatTuteur(''); ajouteMsg('lui', '', m.url); ouvreTuteur(true); }
   if (m.pd === 'etat') etatTuteur(m.etat || '');
   if (m.pd === 'erreur') { etatTuteur(''); ajouteMsg('lui', m.message || 'echec'); }
   if (m.pd === 'carnet') faitCommande(m);

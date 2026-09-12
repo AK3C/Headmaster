@@ -31,9 +31,17 @@
   #wschip,.wi,.card,.chip,.tn,.thumb,.att,.ic,.iconbtn,.rnd,.relance{touch-action:manipulation}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
     font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
-  /* `--clavier` : la hauteur que le clavier virtuel prend a l'ecran (voir « LE CLAVIER
+  html{overflow:hidden}
+  /* `position:fixed` ET NON `relative` : c'est la seule facon d'empecher iOS de faire
+     DEFILER la page. Quand le clavier s'ouvre et qu'il juge le champ cache, il pousse le
+     document vers le haut ; le document n'ayant rien a defiler ici, ce decalage se
+     defaisait au premier redessin — la page montait, redescendait, en boucle. Un corps
+     hors du flux n'offre plus rien a pousser : le clavier se contente alors du
+     rembourrage ci-dessous.
+     `--clavier` : la hauteur que le clavier virtuel prend a l'ecran (voir « LE CLAVIER
      VIRTUEL » plus bas). A zero partout ailleurs, donc sans effet. */
-  body{display:flex;flex-direction:column;overflow:hidden;position:relative;
+  body{display:flex;flex-direction:column;overflow:hidden;
+    position:fixed;left:0;right:0;top:0;
     padding-bottom:var(--clavier,0px)}
 
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
@@ -6904,6 +6912,13 @@ addEvent = function (ev) {
   if (!sien) return;
   if (ev.kind === 'text') versCarnet({ pd: 'reponse', texte: ev.text });
   else if (ev.kind === 'error') versCarnet({ pd: 'erreur', message: ev.text || 'echec' });
+  // LES GRAPHES AUSSI. Le tuteur n'entendait que le texte : l'agent disait « le graphe
+  // montre que… » et il n'y avait pas de graphe — il etait reste dans la conversation
+  // de l'autre univers, celle qu'on ne regarde pas quand on lit un carnet.
+  else if (ev.kind === 'image') {
+    versCarnet({ pd: 'image', url: withToken('/charts/' + encodeURIComponent(ev.name)),
+      nom: ev.name });
+  }
 };
 
 /**
@@ -6920,6 +6935,8 @@ window.addEventListener('message', (ev) => {
   // la pastille du carnet, ou un glissement depuis son bord haut : le bandeau des
   // espaces est le seul chemin qui marche au doigt, et il mene partout
   if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
+  // un graphe tape dans le tuteur : c'est la visionneuse de l'app qui l'ouvre en grand
+  if (m.pd === 'image') return ouvrirImage(m.url, m.nom);
   if (m.pd !== 'key') return;
   // le clavier du carnet : seules les touches qui ne lui appartiennent pas remontent
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
