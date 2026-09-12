@@ -365,6 +365,16 @@ setTimeout(async () => {
           + 'px pour un corps de ' + Math.round(h1) + 'px');
       R('... et il le dit', /clavier estime/.test(document.querySelector('#toast').textContent || ''),
         '« ' + document.querySelector('#toast').textContent + ' »');
+      // ... ET L'ESTIMATION SURVIT aux evenements du viewport visuel. iOS en emet un
+      // quand il decale la vue pour devoiler le champ : on repassait alors par la mesure
+      // qui, n'ayant rien a dire, EFFACAIT le repli. L'app ne remontait pas d'un pixel.
+      window.visualViewport.dispatchEvent(new Event('scroll'));
+      window.visualViewport.dispatchEvent(new Event('resize'));
+      await dors(150);
+      R('... et l estimation survit aux evenements du viewport',
+        Math.abs(document.body.getBoundingClientRect().height - h1) <= 2,
+        'corps de ' + Math.round(document.body.getBoundingClientRect().height)
+          + 'px, il faisait ' + Math.round(h1) + 'px');
       ta.blur();
       ta.dispatchEvent(new Event('blur'));
       await dors(300);

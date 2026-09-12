@@ -7075,6 +7075,8 @@ window.addEventListener('resize', recalerFlux);
 if (window.visualViewport) {
   const vv = window.visualViewport;
   let dit = false;
+  // qui a pose la hauteur du corps : la mesure du navigateur, ou notre estimation ?
+  let SOURCE = null;
   const caleClavier = () => {
     const h = Math.round(vv.height), y = Math.round(vv.offsetTop);
     /**
@@ -7090,7 +7092,17 @@ if (window.visualViewport) {
      */
     const ouvert = h > 200 && window.innerHeight - h > 80;
     if (!ouvert) {
-      if (document.body.style.height || document.body.style.transform) {
+      /**
+       * ON N'EFFACE QUE CE QU'ON A POSE SOI-MEME.
+       *
+       * iOS emet un `scroll` du viewport visuel quand il decale la vue pour devoiler le
+       * champ. On repassait donc ici juste apres que le repli avait estime le clavier —
+       * et, faute de mesure, on effacait son travail. L'app ne remontait pas d'un pixel,
+       * et le repli avait l'air mort alors qu'il avait fait son office une demi-seconde
+       * plus tot. La mesure ne reprend la main que lorsqu'elle a quelque chose a dire.
+       */
+      if (SOURCE === 'mesure') {
+        SOURCE = null;
         document.body.style.height = '';
         document.body.style.bottom = '';
         document.body.style.transform = '';
@@ -7100,6 +7112,7 @@ if (window.visualViewport) {
       if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
       return;
     }
+    SOURCE = 'mesure';
     const pose = parseFloat(document.body.style.height) || 0;
     // deux pixels de jeu : le viewport visuel oscille d'un demi-pixel pendant
     // l'animation du clavier, et repeindre a chaque fois ferait vibrer la barre
@@ -7147,6 +7160,7 @@ if (window.visualViewport) {
     if (window.innerHeight - vv.height > 80) return;
     const h = Math.max(240, Math.round(window.innerHeight - clavierEstime()));
     estime = true;
+    SOURCE = 'estime';
     document.body.style.height = h + 'px';
     document.body.style.bottom = 'auto';
     document.body.dataset.vy = '0';
@@ -7159,6 +7173,7 @@ if (window.visualViewport) {
   const rend = () => {
     if (!estime) return;
     estime = false;
+    SOURCE = null;
     document.body.style.height = '';
     document.body.style.bottom = '';
     document.body.style.transform = '';
