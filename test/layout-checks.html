@@ -457,6 +457,11 @@ setTimeout(async () => {
       R('... et il se propose quand le serveur en sert une autre',
         b.classList.contains('on') && getComputedStyle(b).display !== 'none',
         'display=' + getComputedStyle(b).display);
+      // ... en disant l'heure de CELLE qu'on regarde : « une nouvelle version existe »
+      // ne dit pas si l'on a deux minutes ou deux jours de retard
+      R('... et il dit l heure de celle qu on regarde',
+        /la tienne : \d\d:\d\d/.test(b.textContent || ''),
+        '« ' + (b.textContent || '').slice(0, 70) + ' »');
       const rb = b.getBoundingClientRect();
       // il tombait derriere l'heure et la batterie de l'iPad : visible, intouchable.
       // Dix pixels du bord au minimum, et 44 px de haut — c'est un bouton.

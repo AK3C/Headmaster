@@ -7389,7 +7389,13 @@ async function guetteVersion() {
   if (!MA_VERSION) { MA_VERSION = r.v; return; }
   if (r.v === MA_VERSION) return;
   const b = $('#maj');
-  if (b && b.classList) b.classList.add('on');
+  if (!b || !b.classList) return;
+  // l'heure de CE qu'on regarde : « une nouvelle version existe » ne dit pas si l'on a
+  // deux minutes ou deux jours de retard, et c'est la seule chose qu'on veut savoir
+  // avant de recharger au milieu d'une consigne a moitie tapee
+  b.textContent = '\u21BB nouvelle version — toucher pour recharger (la tienne : '
+    + heureInterface(MA_VERSION) + ')';
+  b.classList.add('on');
 }
 
 /** L'heure de l'interface qu'on a chargee, lue dans sa signature. */
