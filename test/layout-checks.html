@@ -263,6 +263,19 @@ setTimeout(async () => {
           rc.bottom <= window.innerHeight - clavier + 2,
           'bas de la barre a ' + Math.round(rc.bottom) + 'px, le clavier commence a '
             + (window.innerHeight - clavier) + 'px');
+        // ... ET MEME QUAND iOS A DEJA POUSSE LA PAGE pour montrer le champ. Ce
+        // decalage (`offsetTop`) n'est pas le clavier : c'est la consequence de ne pas
+        // s'en etre serre. En le retirant du calcul on trouvait zero — donc aucun
+        // rembourrage, et il fallait pousser la page a la main pour que ca se cale.
+        Object.defineProperty(vv, 'offsetTop', { value: 200, configurable: true });
+        Object.defineProperty(vv, 'height', { value: vraie - clavier - 1, configurable: true });
+        vv.dispatchEvent(new Event('resize'));
+        await dors(120);
+        const pose2 = getComputedStyle(document.documentElement).getPropertyValue('--clavier');
+        R('... meme si iOS a deja pousse la page pour montrer le champ',
+          parseFloat(pose2) >= clavier, 'rembourrage ' + pose2.trim()
+            + ' avec un decalage de 200px deja pose');
+        Object.defineProperty(vv, 'offsetTop', { value: 0, configurable: true });
         Object.defineProperty(vv, 'height', { value: vraie, configurable: true });
         vv.dispatchEvent(new Event('resize'));
         await dors(120);

@@ -7012,7 +7012,12 @@ window.addEventListener('resize', recalerFlux);
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const caleClavier = () => {
-    const bas = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    // La hauteur du clavier, c'est la fenetre moins la partie visible. RIEN D'AUTRE :
+    // en retirant aussi `offsetTop` — le decalage qu'iOS a pose pour montrer le champ —
+    // on obtenait zero, donc aucun rembourrage. L'app ne se serrait pas, l'app ne
+    // remontait pas, et il fallait pousser la page a la main pour que ca se cale. Ce
+    // decalage n'est pas le clavier : c'est la CONSEQUENCE de ne pas s'en etre serre.
+    const bas = Math.max(0, Math.round(window.innerHeight - vv.height));
     // deux pixels de jeu : le viewport visuel oscille d'un demi-pixel pendant
     // l'animation du clavier, et repeindre a chaque fois ferait vibrer la barre
     const pose = parseFloat(document.documentElement.style.getPropertyValue('--clavier')) || 0;
