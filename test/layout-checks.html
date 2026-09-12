@@ -386,6 +386,40 @@ setTimeout(async () => {
         'corps de ' + Math.round(document.body.getBoundingClientRect().height) + 'px');
     }
 
+    // ON SORT D'UNE FENETRE MODALE AU DOIGT : elles ne se fermaient qu'a `echap`, une
+    // touche qu'une tablette n'a pas. Le terminal, en particulier, n'avait plus aucune
+    // issue — on y restait enferme.
+    {
+      const d = document.querySelector('#dlgTerm');
+      openTerm();
+      await dors(300);
+      R('le terminal s ouvre', d.open, d.open ? 'ouvert' : 'ferme');
+      const x = document.querySelector('#tClose');
+      const rx = x ? x.getBoundingClientRect() : null;
+      R('il porte une croix qu on peut taper',
+        !!rx && rx.width >= 44 && rx.height >= 44
+          && document.elementFromPoint(rx.left + rx.width / 2, rx.top + rx.height / 2) === x,
+        rx ? Math.round(rx.width) + 'x' + Math.round(rx.height) + 'px' : 'absente');
+      // un clic AU RAS DU BORD, dedans, ne doit rien fermer
+      const rd = d.getBoundingClientRect();
+      d.dispatchEvent(new MouseEvent('click', { bubbles: true,
+        clientX: rd.left + 3, clientY: rd.top + 3 }));
+      await dors(120);
+      R('... et un doigt pose au ras du bord ne le referme pas', d.open,
+        d.open ? 'toujours ouvert' : 'FERME');
+      // ... en dehors du cadre, si
+      d.dispatchEvent(new MouseEvent('click', { bubbles: true,
+        clientX: Math.max(2, rd.left - 40), clientY: rd.top + 20 }));
+      await dors(150);
+      R('taper en dehors referme le terminal', !d.open, d.open ? 'toujours ouvert' : 'ferme');
+      if (d.open && d.close) d.close();
+      // le champ du terminal avait le curseur : l'app s'est serree pour le clavier. On
+      // rend la main comme le navigateur le ferait en le fermant.
+      const tc = document.querySelector('#tCmd');
+      if (tc) { tc.blur(); tc.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); }
+      await dors(300);
+    }
+
     // LE VEILLEUR : une app qui n'affiche plus rien se rattrape toute seule. On force
     // ici l'etat qu'on ne sait pas reproduire — un corps sans hauteur, un mode document
     // garde — et l'on verifie qu'il en sort et qu'il le dit.

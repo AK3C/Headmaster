@@ -1245,6 +1245,12 @@
   /* `absolute` et non `fixed` : le corps est notre fenetre (il se serre au-dessus du
      clavier), `fixed` visait celle du navigateur — le message se posait donc DERRIERE le
      clavier, et le seul temoin qui pouvait expliquer un champ cache etait invisible. */
+  /* La croix d'une fenetre : sur une tablette, « echap ferme » ne veut rien dire. 44 px,
+     la cible que le doigt trouve, et dans le cadre — pas a cheval sur son coin. */
+  .xdlg{position:absolute;top:10px;right:10px;z-index:3;width:44px;height:44px;
+    border-radius:50%;border:1px solid #ffffff26;background:#0b1018d9;color:#fff;
+    font-size:16px;line-height:1;cursor:pointer;padding:0}
+  .xdlg:active{transform:scale(.92)}
   #toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;
     border:1px solid var(--line);border-radius:10px;padding:9px 15px;font:12px/1 var(--mono);
     opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:90vw;text-align:center}
@@ -1495,6 +1501,7 @@
 </dialog>
 
 <dialog id="dlgTerm">
+  <button class="xdlg" id="tClose" title="fermer">&#10005;</button>
   <h2>TERMINAL</h2>
   <p class="sub" id="tCwd">—</p>
   <pre id="tOut"></pre>
@@ -1503,7 +1510,7 @@
     <span id="tPrompt">$</span>
     <input id="tCmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="commande…">
   </div>
-  <p class="sub" id="tHint">entree lance · tab complete · ctrl-C arrete · echap ferme</p>
+  <p class="sub" id="tHint">entree lance · tab complete · ctrl-C arrete · echap (ou a cote) ferme</p>
 </dialog>
 
 <dialog id="dlgShot">
@@ -3761,8 +3768,8 @@ async function openTerm() {
 /** Le pied de la modale dit ce que fait echap ici et maintenant. */
 function termHint() {
   $('#tHint').textContent = TERM_BUSY
-    ? 'une commande tourne — ctrl-C l\'arrete · echap ferme, elle continue'
-    : 'entree lance · tab complete · ctrl-C arrete · echap ferme';
+    ? 'une commande tourne — ctrl-C l\'arrete · taper a cote ferme, elle continue'
+    : 'entree lance · tab complete · ctrl-C arrete · taper a cote ferme';
 }
 
 async function termRun() {
@@ -6992,6 +6999,35 @@ window.addEventListener('message', (ev) => {
   if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
 });
 
+/**
+ * ON SORT D'UNE FENETRE MODALE AU DOIGT.
+ *
+ * Elles ne se fermaient qu'a `echap` — une touche qu'une tablette n'a pas. Le terminal,
+ * en particulier, n'avait plus aucune issue : on y restait enferme.
+ *
+ * Deux sorties, donc, pour toutes : une croix visible (44 px, dans le cadre), et le clic
+ * EN DEHORS du cadre. Le test est geometrique et non « la cible est la fenetre » : avec
+ * un rembourrage, la bordure interieure appartient encore a l'element, et un doigt pose
+ * au ras du bord fermait ce qu'on venait d'ouvrir.
+ *
+ * La fenetre qui DEMANDE quelque chose (`dlgConfirm`) garde son propre refus : taper a
+ * cote y vaut « non », ce que sa fonction fait deja proprement.
+ */
+for (const dlg of document.querySelectorAll('dialog')) {
+  if (dlg.id === 'dlgConfirm') continue;
+  dlg.addEventListener('click', (ev) => {
+    if (ev.target !== dlg) return;              // un clic sur un enfant ne compte pas
+    const r = dlg.getBoundingClientRect();
+    const dehors = ev.clientX < r.left || ev.clientX > r.right
+      || ev.clientY < r.top || ev.clientY > r.bottom;
+    if (dehors && dlg.close) dlg.close();
+  });
+}
+{
+  const x = $('#tClose');
+  if (x) x.onclick = () => { const d = $('#dlgTerm'); if (d && d.close) d.close(); };
+}
+
 /* le terminal, en bas du rail — branche une fois, l'element ne bouge plus */
 {
   const t = $('#wtTerm');
@@ -7161,6 +7197,12 @@ if (window.visualViewport) {
    * l'autre.
    */
   const replie = () => {
+    // Le curseur est-il TOUJOURS dans un champ ? Le second rendez-vous arrive une demi-
+    // seconde plus tard, et il repliait l'app alors qu'on venait de refermer la fenetre
+    // d'ou l'on ecrivait. On ne se fie pas a `document.activeElement` (c'est lui qu'on
+    // soupconnait de ne rien valoir sur cette tablette) : on retient le champ qui a pris
+    // le curseur, et on l'oublie quand il le rend.
+    if (!CURSEUR) return;
     const mesure = Math.round(window.innerHeight - vv.height);
     const kb = mesure > 80 ? mesure : clavierEstime();
     const h = Math.max(240, Math.round(window.innerHeight - kb));
@@ -7197,14 +7239,19 @@ if (window.visualViewport) {
    */
   const surChamp = (t) => !!t && (t.id === 'txt'
     || (t.closest && t.closest('#composer, #tCmd, #dlgTerm')));
+  let CURSEUR = null;
   document.addEventListener('focusin', (e) => {
     if (!surChamp(e.target)) return;
+    CURSEUR = e.target;
     setTimeout(replie, 400);
     setTimeout(replie, 900);
   });
   document.addEventListener('focusout', (e) => {
-    if (!surChamp(e.target)) return;
-    setTimeout(() => { if (!surChamp(document.activeElement)) rend(); }, 120);
+    if (!surChamp(e.target) || e.target !== CURSEUR) return;
+    CURSEUR = null;
+    // un champ qui passe la main a un autre du meme groupe : le suivant vient de poser
+    // son `focusin`, on ne replie donc pas l'app pour rien
+    setTimeout(() => { if (!CURSEUR) rend(); }, 120);
   });
 }
 
