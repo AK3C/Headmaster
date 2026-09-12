@@ -106,8 +106,14 @@ let chrome = null;
 srvPage.listen(PORT_PAGE, '127.0.0.1', () => {
   // le serveur d'API met une seconde a se lever : on lui laisse le temps
   setTimeout(() => {
-    chrome = spawn(nav, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-      '--window-size=1180,860', `http://127.0.0.1:${PORT_PAGE}/`], { stdio: 'ignore' });
+    // `PD_DPR=2` : deux pixels d'ecran par pixel CSS, comme une tablette. Le banc tourne
+    // a 1 par defaut, et c'est exactement la ou se cachaient les defauts d'alignement
+    // entre le rendu de pdf.js et le notre.
+    const args = ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+      '--window-size=' + (process.env.PD_WIN || '1180,860')];
+    if (process.env.PD_DPR) args.push('--force-device-scale-factor=' + process.env.PD_DPR);
+    args.push(`http://127.0.0.1:${PORT_PAGE}/`);
+    chrome = spawn(nav, args, { stdio: 'ignore' });
   }, 2500);
   setTimeout(() => { console.log('  ECHEC  aucun resultat en 90 s'); bilan(1); }, 90000);
 });

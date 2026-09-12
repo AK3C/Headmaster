@@ -3330,6 +3330,24 @@ async function leverPdf(i, auto) {
   // la couleur reelle de l'encre : `getTextContent` ne la donne pas, on la LIT sur la
   // page rendue — un titre bleu redessine en noir, c'est deja une page abimee
   const sonde = sondeFond(i);
+  /**
+   * PAS DE PIXELS, PAS DE LEVE — et c'est la cause du texte en DOUBLE.
+   *
+   * Lever une ligne, c'est poser un cache blanc sur le texte imprime et le reecrire nous-
+   * memes. Ce cache n'est pas calcule d'apres la fonte (elle laisse toujours dehors un
+   * accent, un jambage) : il est LU sur les pixels de la page rendue. Sans ces pixels —
+   * le fond pas encore peint, ou un rendu annule par un zoom — la sonde rend la boite
+   * theorique, plus petite : le texte du document depasse du cache, et l'on voit les deux
+   * l'un sur l'autre, flous.
+   *
+   * On ne leve donc rien tant que le fond n'est pas la. Ce n'est pas une perte : le leve
+   * automatique repart apres chaque rendu de fond (`rendFond`), et d'ici la ce sont les
+   * pixels du PDF qu'on lit — c'est-a-dire le document lui-meme.
+   */
+  if (!sonde.pixels) {
+    if (!auto) dis('la page n est pas encore affichee — reessaie dans un instant');
+    return false;
+  }
   const encre = (m) => sonde.teinte(m);
   const tri = mots.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
   const lignes = [];
@@ -3446,6 +3464,8 @@ function sondeFond(i) {
   const dedans = (fx0, fy0, fx1, fy1) => !!d && PX(fx0) >= 0 && PY(fy0) >= 0
     && PX(fx1) <= d.width - 1 && PY(fy1) <= d.height - 1;
   return {
+    /** A-t-on vraiment des pixels a regarder ? Voir le veto dans `leverPdf`. */
+    pixels: !!d,
     /** La couleur de l'encre : le plus sombre des pixels sous le mot. */
     teinte(m) {
       if (!dedans(m.x, m.y - m.h * 0.75, m.x + m.w, m.y + m.h * 0.1)) return '#1b1f26';

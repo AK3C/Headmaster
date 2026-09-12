@@ -1546,14 +1546,18 @@ setTimeout(async()=>{
   // L'EDITEUR TEXTE : un mode a part. Une touche y fait entrer — et cette touche-la
   // n'ecrit rien, elle change de mode. Le panneau se replie sur ses couleurs.
   {
-    const avantTxt = PAGES[0].traits.length;
+    // on compte l'ENCRE, pas le texte du document : le leve automatique de la page peut
+    // tomber pendant ce bloc (il est plus lent a deux pixels par point), et ses lignes
+    // ne sont pas ce que la touche a ecrit
+    const encreDe = (k) => PAGES[k].traits.filter((t) => !t.auto).length;
+    const avantTxt = encreDe(0);
     const tape = (k, opt) => document.dispatchEvent(new KeyboardEvent('keydown',
       Object.assign({ key: k, bubbles: true, cancelable: true }, opt || {})));
     tape('T');
     await dors(300);
     dit('une touche ouvre le mode texte', !!CLAVIER, CLAVIER ? 'mode ouvert' : 'rien');
-    dit('et cette touche n ecrit PAS', PAGES[0].traits.length === avantTxt,
-      (PAGES[0].traits.length - avantTxt) + ' trait(s) de plus');
+    dit('et cette touche n ecrit PAS', encreDe(0) === avantTxt,
+      (encreDe(0) - avantTxt) + ' trait(s) d encre de plus');
     dit('le panneau ne garde que les couleurs',
       document.querySelector('#barre').classList.contains('clavier')
         && getComputedStyle(document.querySelector('#barre b')).display === 'none'
@@ -1634,7 +1638,7 @@ setTimeout(async()=>{
     }
 
     // LE STYLET REND SES OUTILS
-    const avantStylet = PAGES[0].traits.length;
+    const avantStylet = encreDe(0);
     const rr = PAGES[0].el.getBoundingClientRect();
     PAGES[0].cv.dispatchEvent(new PointerEvent('pointerdown', {
       clientX: rr.left + rr.width * 0.5, clientY: rr.top + rr.height * 0.6,
@@ -1651,8 +1655,8 @@ setTimeout(async()=>{
     // ... et CE contact-la ne trace rien : il change de mode, un point c'est tout. Il
     // laissait un point d'encre a l'endroit exact ou l'on visait le mot qu'on venait de
     // taper. On ecrit au contact suivant.
-    dit('... et ce contact ne laisse pas de trait', PAGES[0].traits.length === avantStylet,
-      (PAGES[0].traits.length - avantStylet) + ' trait(s) de plus');
+    dit('... et ce contact ne laisse pas de trait', encreDe(0) === avantStylet,
+      (encreDe(0) - avantStylet) + ' trait(s) de plus');
 
     // LA BARRE D'OUTILS DORT AVEC LE CRAYON : cinq secondes sans mine posee et elle part
   // sur le cote — sur une feuille, chaque bande de chrome est du papier en moins, et
@@ -1876,7 +1880,33 @@ setTimeout(async()=>{
       vaPage(0); montrePage(0); await dors(600);
     }
 
-    // ECRIRE DANS LE PDF : cliquer une ligne du document LEVE tout le texte de la page.
+    // PAS DE PIXELS, PAS DE LEVE — c'est la cause du texte en DOUBLE. Le cache blanc qui
+  // couvre le texte imprime est LU sur les pixels de la page rendue ; sans eux la sonde
+  // rend la boite theorique de la fonte, plus petite, et le document depasse du cache :
+  // on voit les deux l'un sur l'autre, flous.
+  {
+    const p0 = PAGES[0];
+    const vf = p0.fondVue, fw = p0.fond.width;
+    p0.fond.width = 0;                        // le fond n'est pas peint
+    p0.fondVue = null;
+    const garde = p0.traits.slice();          // l'ordre compte pour la suite du banc
+    p0.traits = p0.traits.filter((t) => !t.auto);
+    const avant = p0.traits.length;
+    const leve = await leverPdf(0, true);
+    dit('sans le fond peint, on ne leve RIEN', leve === false
+      && p0.traits.length === avant, 'leve=' + leve + ', ' + p0.traits.length
+      + ' trait(s), il y en avait ' + avant);
+    // remettre la largeur ne rend pas les pixels : ecrire `width` VIDE un canvas. Il
+    // faut donc repeindre le fond, sinon tout ce qui lit ses pixels ensuite est aveugle.
+    p0.fondVue = vf;
+    p0.traits = garde;
+    p0.fondFait = false;
+    await rendFond(0);
+    await dors(600);
+    dessine(0);
+  }
+
+  // ECRIRE DANS LE PDF : cliquer une ligne du document LEVE tout le texte de la page.
     tape('a'); await dors(200);
     const mots = await motsDePage(0);
     const gros = mots.slice().sort((a, b) => b.w - a.w)[0];
