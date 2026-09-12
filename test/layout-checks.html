@@ -288,6 +288,20 @@ setTimeout(async () => {
           Math.abs(parseFloat(document.body.style.height) - (vraie - clavier)) <= 2,
           'corps de ' + document.body.style.height + ' pour une partie visible de '
             + (vraie - clavier) + 'px');
+        // ... ET RIEN TANT QU'IL N'Y A PAS DE CLAVIER. iOS annonce parfois une partie
+        // visible de zero avant d'avoir fini sa mise en page : le corps prenait zero
+        // pixel de haut, et l'app etait un ecran noir dont on ne sortait pas.
+        Object.defineProperty(vv, 'height', { value: 0, configurable: true });
+        vv.dispatchEvent(new Event('resize'));
+        await dors(120);
+        R('une mesure absurde ne vide pas l ecran',
+          !document.body.style.height
+            && document.body.getBoundingClientRect().height > 200,
+          'corps de ' + Math.round(document.body.getBoundingClientRect().height)
+            + 'px, hauteur posee « ' + document.body.style.height + ' »');
+        Object.defineProperty(vv, 'height', { value: vraie - clavier, configurable: true });
+        vv.dispatchEvent(new Event('resize'));
+        await dors(120);
         // ... et le document n'offre RIEN a pousser : c'est ce qui faisait monter puis
         // redescendre la page en boucle quand iOS voulait devoiler le champ
         R('... et le corps est hors du flux, donc rien ne peut le pousser',
@@ -318,10 +332,12 @@ setTimeout(async () => {
         Object.defineProperty(vv, 'height', { value: vraie, configurable: true });
         vv.dispatchEvent(new Event('resize'));
         await dors(120);
+        // a la fermeture, on EFFACE nos reglages : la feuille de style reprend la main
         R('... et tout revient en place quand il se referme',
-          Math.abs(parseFloat(document.body.style.height) - vraie) <= 2
-            && !/translateY\([1-9]/.test(document.body.style.transform || ''),
-          'corps de ' + document.body.style.height + ' pour une fenetre de ' + vraie + 'px');
+          !document.body.style.height && !document.body.style.transform
+            && Math.abs(document.body.getBoundingClientRect().height - vraie) <= 2,
+          'corps de ' + Math.round(document.body.getBoundingClientRect().height)
+            + 'px pour une fenetre de ' + vraie + 'px, rien de pose');
       }
     }
 

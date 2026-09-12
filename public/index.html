@@ -38,10 +38,11 @@
      defaisait au premier redessin — la page montait, redescendait, en boucle. Un corps
      hors du flux n'offre plus rien a pousser : le clavier se contente alors du
      rembourrage ci-dessous.
-     Sa HAUTEUR est posee en pixels par le script des qu'il y a un clavier a l'ecran
-     (voir « LE CLAVIER VIRTUEL » plus bas) ; `100%` sert partout ailleurs. */
+     `bottom:0` ET NON une hauteur en pixels : le script ne pose une hauteur que si un
+     clavier est vraiment la (voir « LE CLAVIER VIRTUEL » plus bas). Posee au chargement
+     a partir d'une mesure qu'iOS n'a pas encore faite, elle valait zero — ecran noir. */
   body{display:flex;flex-direction:column;overflow:hidden;
-    position:fixed;left:0;right:0;top:0}
+    position:fixed;left:0;right:0;top:0;bottom:0}
 
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:6px;pointer-events:none;text-align:center;letter-spacing:.6px;
@@ -7035,11 +7036,35 @@ if (window.visualViewport) {
   let dit = false;
   const caleClavier = () => {
     const h = Math.round(vv.height), y = Math.round(vv.offsetTop);
+    /**
+     * ON NE TOUCHE A RIEN TANT QU'IL N'Y A PAS DE CLAVIER.
+     *
+     * La premiere version posait la hauteur des le chargement. Or iOS annonce parfois
+     * une partie visible de zero avant d'avoir fini sa mise en page : le corps prenait
+     * zero pixel de haut, et l'app etait un ECRAN NOIR — sans moyen d'en sortir, le
+     * chargement suivant refaisant la meme mesure. Deux verrous : une hauteur plausible
+     * (plus de 200 px), et un clavier qui prend vraiment de la place (plus de 80 px).
+     * En dehors de ces deux conditions, on efface nos reglages et la feuille de style
+     * reprend la main (`bottom:0`).
+     */
+    const ouvert = h > 200 && window.innerHeight - h > 80;
+    if (!ouvert) {
+      if (document.body.style.height || document.body.style.transform) {
+        document.body.style.height = '';
+        document.body.style.bottom = '';
+        document.body.style.transform = '';
+        document.body.dataset.vy = '0';
+        recalerFlux();
+      }
+      if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+      return;
+    }
     const pose = parseFloat(document.body.style.height) || 0;
     // deux pixels de jeu : le viewport visuel oscille d'un demi-pixel pendant
     // l'animation du clavier, et repeindre a chaque fois ferait vibrer la barre
     if (Math.abs(h - pose) > 2 || Math.abs(y - (parseFloat(document.body.dataset.vy) || 0)) > 2) {
       document.body.style.height = h + 'px';
+      document.body.style.bottom = 'auto';
       document.body.style.transform = y ? 'translateY(' + y + 'px)' : '';
       document.body.dataset.vy = String(y);
       recalerFlux();
