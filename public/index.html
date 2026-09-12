@@ -7147,27 +7147,33 @@ if (window.visualViewport) {
    * Des qu'une VRAIE mesure arrive (le viewport visuel se reduit), elle reprend la main :
    * `caleClavier` ecrit la meme propriete, et il passe en dernier.
    */
-  const champ = $('#txt');
   let estime = false;
   const clavierEstime = () => {
     const w = window.innerWidth, h = window.innerHeight;
     const part = w > h ? 0.42 : 0.34;             // paysage : le clavier prend plus de place
     return Math.max(240, Math.min(460, Math.round(h * part)));
   };
+  /**
+   * Le champ a le curseur : on serre l'app de la hauteur du clavier — MESUREE si le
+   * navigateur veut bien la dire, ESTIMEE sinon. Plus de condition prealable : la
+   * version d'avant renoncait des qu'une mesure existait, en comptant sur `caleClavier`
+   * pour faire le travail, et l'on se retrouvait a deux codes qui s'attendaient l'un
+   * l'autre.
+   */
   const replie = () => {
-    if (!champ || document.activeElement !== champ) return;
-    // le navigateur a-t-il fini par nous dire quelque chose ? alors on ne touche a rien
-    if (window.innerHeight - vv.height > 80) return;
-    const h = Math.max(240, Math.round(window.innerHeight - clavierEstime()));
+    const mesure = Math.round(window.innerHeight - vv.height);
+    const kb = mesure > 80 ? mesure : clavierEstime();
+    const h = Math.max(240, Math.round(window.innerHeight - kb));
+    if (Math.abs((parseFloat(document.body.style.height) || 0) - h) <= 2) return;
     estime = true;
     SOURCE = 'estime';
     document.body.style.height = h + 'px';
     document.body.style.bottom = 'auto';
     document.body.dataset.vy = '0';
     recalerFlux();
-    if (!dit) {
+    if (!dit && mesure <= 80) {
       dit = true;
-      toast('clavier estime a ' + clavierEstime() + ' px : ta tablette ne l annonce pas');
+      toast('clavier estime a ' + kb + ' px : ta tablette ne l annonce pas');
     }
   };
   const rend = () => {
@@ -7179,10 +7185,27 @@ if (window.visualViewport) {
     document.body.style.transform = '';
     recalerFlux();
   };
-  if (champ) {
-    champ.addEventListener('focus', () => setTimeout(replie, 450));
-    champ.addEventListener('blur', () => setTimeout(rend, 60));
-  }
+  /**
+   * PAR DELEGATION, et non par un ecouteur pose sur le champ.
+   *
+   * Un ecouteur attache au chargement disparait avec son element : il suffit que la
+   * barre de saisie soit reconstruite une fois pour que le mecanisme cesse d'exister,
+   * sans rien dire. `focusin` remonte jusqu'au document, qui ne bouge jamais.
+   *
+   * Deux rendez-vous (400 et 900 ms) : iOS ouvre son clavier quand il veut, et la
+   * premiere mesure est parfois prise avant qu'il soit la.
+   */
+  const surChamp = (t) => !!t && (t.id === 'txt'
+    || (t.closest && t.closest('#composer, #tCmd, #dlgTerm')));
+  document.addEventListener('focusin', (e) => {
+    if (!surChamp(e.target)) return;
+    setTimeout(replie, 400);
+    setTimeout(replie, 900);
+  });
+  document.addEventListener('focusout', (e) => {
+    if (!surChamp(e.target)) return;
+    setTimeout(() => { if (!surChamp(document.activeElement)) rend(); }, 120);
+  });
 }
 
 /* le chrono du pied avance tout seul : le serveur n'envoie un evenement qu'aux etapes */
