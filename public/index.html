@@ -2677,7 +2677,7 @@ function pendEl(it) {
   const n = (it.images || []).length;
   const joint = n ? ` <span class="sum">+${n} fichier${n > 1 ? 's' : ''}</span>` : '';
   el.innerHTML = `<div class="who"><b>Moi</b><span>en file</span></div>`
-    + esc(it.text).replace(/\n/g, '<br>') + joint;
+    + riche(esc(it.text).replace(/\n/g, '<br>')) + joint;
   return el;
 }
 
