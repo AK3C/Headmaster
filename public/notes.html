@@ -4390,15 +4390,24 @@ document.addEventListener('keydown', (e) => {
  * calme. `orientationchange` est annonce AVANT que la rotation soit finie : il sert de
  * second filet, plus tard, au cas ou le dernier `resize` manquerait a l'appel.
  *
- * Et l'on revient a la feuille qu'on regardait : `rendPages` refait le rouleau depuis
- * zero, donc sans cela on se retrouve a la page 1 d'un polycopie de 147 pages.
+ * Et l'on revient EXACTEMENT ou l'on etait : `rendPages` refait le rouleau depuis zero,
+ * donc sans cela on se retrouve a la page 1 d'un polycopie de 147 pages. On note le
+ * point du document qui etait au centre de l'ecran, et on l'y remet — revenir « en haut
+ * de la bonne feuille » ne suffit pas, la page a alors bouge sous les yeux.
+ *
+ * QUITTER LE CARNET en declenche un aussi : la couche est masquee, donc le cadre tombe
+ * a zero de large et le navigateur annonce un redimensionnement. On refaisait alors les
+ * pages sur une largeur inventee (le repli de `largeurAjustee`), et en revenant on
+ * retrouvait un rouleau a une autre echelle, ailleurs. Une colonne sans largeur n'a
+ * rien a recalculer : on attend qu'elle en ait une.
  */
 let TOURNE_T = null;
 function refaitApresRotation() {
-  if (!CARNET) return;
-  const k = pageVue();
+  const box = $('#pages');
+  if (!CARNET || !box || !box.clientWidth) return;
+  const pt = pointDoc(null, null);      // le point qui est au centre de l'ecran
   rendPages();
-  vaPage(k);
+  poseDoc(pt, null, null);              // ... et qui doit y rester
 }
 function surRotation(delai) {
   clearTimeout(TOURNE_T);

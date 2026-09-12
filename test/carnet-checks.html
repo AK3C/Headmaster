@@ -1920,6 +1920,7 @@ setTimeout(async()=>{
     vaPage(3);
     await dors(250);
     const vue = pageVue();
+    const pAv = pointDoc(null, null);
     const av = PAGES[0];
     for (let z = 0; z < 3; z++) window.dispatchEvent(new Event('resize'));
     dit('trois resize d affilee ne refont pas trois fois les pages', PAGES[0] === av,
@@ -1929,6 +1930,27 @@ setTimeout(async()=>{
       'rouleau refait');
     dit('et l on retrouve la feuille qu on regardait', Math.abs(pageVue() - vue) <= 1,
       'page ' + (pageVue() + 1) + ', on etait a la ' + (vue + 1));
+    // ... au point pres : revenir « en haut de la bonne feuille » ne suffit pas, la
+    // page a alors bouge sous les yeux.
+    const pAp = pointDoc(null, null);
+    dit('... au point pres, pas seulement a la bonne page',
+      !!pAp && !!pAv && pAp.k === pAv.k && Math.abs(pAp.fy - pAv.fy) < 0.005,
+      pAv && pAp ? 'feuille ' + pAv.k + ' a ' + pAv.fy.toFixed(3) + ' → ' + pAp.k
+        + ' a ' + pAp.fy.toFixed(3) : 'hors feuille');
+
+    // QUITTER LE CARNET declenche un redimensionnement aussi : la couche est masquee,
+    // le cadre tombe a zero de large. On refaisait alors les pages sur une largeur
+    // inventee, et en revenant on retrouvait un rouleau a une autre echelle, ailleurs.
+    const larg = PAGES[0].el.clientWidth;
+    const carn = document.querySelector('#carnet');
+    carn.style.display = 'none';
+    window.dispatchEvent(new Event('resize'));
+    await dors(400);
+    carn.style.display = '';
+    await dors(200);
+    dit('quitter le carnet ne refait pas les pages sur une largeur inventee',
+      PAGES[0].el.clientWidth === larg,
+      PAGES[0].el.clientWidth + 'px, elles faisaient ' + larg + 'px');
   }
 
   await ouvreBiblio();
