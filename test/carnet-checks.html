@@ -232,6 +232,23 @@ setTimeout(async()=>{
     // le vide est celui de la colonne : le noir du fond, pas du papier blanc
     const fond = getComputedStyle(bx).backgroundColor;
     dit('... et ce vide est noir, pas blanc', fond === 'rgb(5, 8, 13)', 'fond ' + fond);
+    // ... ET JAMAIS PLUS QUE CE QUE LE PAPIER DEPASSE. A 30 % secs, une page qui ne
+    // depasse que de vingt pixels — on vient de dezoomer, on est presque a 100 % —
+    // ouvrait un tiers d'ecran de noir a sa droite : la feuille semblait decalee, et on
+    // pouvait la tirer loin dans le vide pour rien.
+    {
+      applyZoom((cw + 30) / largeurAjustee());
+      await dors(250);
+      dit('un papier qui depasse a peine n ouvre qu a peine de vide',
+        MARGE.mx <= 40 && PAGES[0].el.clientWidth > cw,
+        'vide de ' + MARGE.mx + 'px pour un papier de ' + PAGES[0].el.clientWidth
+          + 'px dans une colonne de ' + cw + 'px');
+      applyZoom(2);
+      await dors(250);
+      dit('... et le vide revient a 30 % quand la page les depasse largement',
+        Math.abs(MARGE.mx - Math.round(cw * 0.3)) <= 2,
+        'vide de ' + MARGE.mx + 'px, soit ' + Math.round((100 * MARGE.mx) / cw) + ' %');
+    }
     vaPage(0);
     bx.scrollLeft = 0;
     await dors(150);

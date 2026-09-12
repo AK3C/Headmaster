@@ -1219,9 +1219,23 @@ function margesVide(cw, ch) {
   // feuilles force le navigateur a tout recalculer une fois de plus
   const large = cw == null ? box.clientWidth : cw;
   const haut = ch == null ? box.clientHeight : ch;
-  // 30 % de la COLONNE : le papier en garde 70 %, a n'importe quel zoom
-  const mx = W > large ? Math.round(large * 0.3) : 0;
-  const my = ZOOM > 1.01 ? Math.round(haut * 0.3) : 18;
+  /**
+   * Le vide vaut au plus 30 % de la colonne — le papier en garde donc 70 % — mais JAMAIS
+   * plus que ce que le papier depasse de l'ecran.
+   *
+   * A 30 % secs, une page qui ne depassait que de vingt pixels (on venait de dezoomer,
+   * on etait presque a 100 %) ouvrait un tiers d'ecran de noir a sa droite : la feuille
+   * semblait decalee, et on pouvait la tirer loin dans le vide pour rien. Le vide est
+   * fait pour aller chercher une marge hors d'atteinte ; il n'a pas de raison d'etre
+   * plus grand que ce qui manque.
+   *
+   * En hauteur, un papier depasse TOUJOURS l'ecran, meme a 100 % : la mesure ne dirait
+   * rien. C'est donc le zoom qui fait grandir le vide, jusqu'a son maximum vers 150 %.
+   */
+  const mx = Math.min(Math.round(large * 0.3), Math.max(0, W - large));
+  const my = ZOOM > 1.01
+    ? Math.max(18, Math.min(Math.round(haut * 0.3), Math.round((ZOOM - 1) * haut * 0.6)))
+    : 18;
   MARGE = { mx, my, cw: large, ch: haut };
   roll.style.padding = `${my}px ${mx}px ${Math.max(90, my)}px`;
 }
