@@ -2256,9 +2256,23 @@ function ntfyPush(title, message, kind) {
  * Alerte : banniere macOS + evenement pousse au telephone (son + vibration +
  * notification systeme si l'app y a droit) + push ntfy pour l'app fermee.
  */
+/**
+ * Depuis quand personne ne REGARDE l'app ? La page le dit (`POST /api/ici`) au
+ * chargement, a chaque changement de visibilite et toutes les quinze secondes.
+ *
+ * Une connexion SSE ouverte ne prouve rien : iOS gele la page en arriere-plan sans
+ * fermer la connexion. C'est donc la page qui parle, et seulement quand elle est visible.
+ */
+let VU_A = 0;
+const REGARDE_MS = 25000;
+
 function notify(title, message, kind) {
   broadcast('notify', { title, message: String(message || '').slice(0, 300), kind: kind || 'info', ts: nowIso() });
-  ntfyPush(title, message, kind);
+  // TROIS NOTIFICATIONS POUR UN TOUR : la bulle de l'app, la notification systeme du
+  // navigateur, le push ntfy. Chacune a sa raison d'etre, mais pas en meme temps : si
+  // quelqu'un regarde l'app, elle a deja prevenu, et ntfy ferait doublon sur le meme
+  // ecran. On ne pousse donc que si personne n'est devant.
+  if (Date.now() - VU_A > REGARDE_MS) ntfyPush(title, message, kind);
   if (!MAC) return;   // pas de banniere sur un serveur : ntfy fait le travail
   const clean = (s) => JSON.stringify(String(s || '').replace(/[\r\n]+/g, ' ').slice(0, 200));
   try {
@@ -3436,6 +3450,13 @@ async function handle(req, res, url) {
   // La memoire du Mac, telle que la lit le Moniteur d'activite (touche `y`).
   if (req.method === 'GET' && p === '/api/ram') {
     return send(res, 200, ramStats());
+  }
+
+  // « je suis la, et je regarde » : voir `notify`. Sans cela, l'app prevenait ET ntfy
+  // poussait, sur le meme ecran, pour le meme tour.
+  if (req.method === 'POST' && p === '/api/ici') {
+    VU_A = Date.now();
+    return send(res, 200, { ok: true });
   }
 
   /**

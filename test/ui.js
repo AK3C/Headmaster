@@ -91,6 +91,8 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
 
 const docListeners = {};
 const document = {
+  // ce qu'on regarde : l'app choisit sa facon de prevenir selon cette valeur
+  visibilityState: 'visible',
   // `dialog[open]` doit repondre null quand aucune modale n'est ouverte, sinon la
   // navigation clavier se croit toujours bloquee par une modale
   querySelector: (s) => (s.startsWith('#') ? (byId[s.slice(1)] || new El()) : null),
@@ -122,6 +124,9 @@ const ctx = {
   history: { replaceState() {} },
   localStorage: { _d: {}, getItem(k) { return this._d[k] ?? null; }, setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } },
   navigator: { userAgent: 'iPhone', clipboard: { writeText: async () => {} } },
+  // la notification systeme du navigateur : on compte les fois ou elle est construite
+  Notification: function (t, o) { ctx.NOTIFS.push(String(t)); },
+  NOTIFS: [],
   window: { SpeechRecognition: null, webkitSpeechRecognition: null, addEventListener() {} },
   EventSource: FakeES,
   // deux projets pour la modale « nouvel agent » ; tout le reste repond comme avant
@@ -155,6 +160,7 @@ const ctx = {
   prompt: () => '', confirm: () => true, alert: () => {},
 };
 ctx.window = Object.assign(ctx.window, ctx);
+ctx.Notification.permission = 'granted';
 vm.createContext(ctx);
 vm.runInContext(code, ctx);
 console.log('1. script charge sans erreur                      OK');
@@ -1742,6 +1748,22 @@ setTimeout(() => {
         ? 'OK' : 'KO');
     console.log('69l. une etoile seule ne fait rien :', r('3 * 4 = 12'),
       r('3 * 4 = 12') === '3 * 4 = 12' ? 'OK' : 'KO');
+  }
+
+  // UNE ALERTE, UNE SEULE NOTIFICATION. Il y en avait trois pour un meme tour fini : la
+  // bulle de l'app, la notification systeme du navigateur, le push ntfy. Chacune a sa
+  // raison d'etre, mais pas en meme temps.
+  {
+    ctx.NOTIFS.length = 0;
+    document.visibilityState = 'visible';
+    listeners.notify({ data: JSON.stringify({ title: 'Gengar a fini', message: 'tour termine', kind: 'done' }) });
+    console.log('69m. app sous les yeux : la bulle suffit :', ctx.NOTIFS.length + ' notification(s) systeme',
+      ctx.NOTIFS.length === 0 ? 'OK' : 'KO');
+    document.visibilityState = 'hidden';
+    listeners.notify({ data: JSON.stringify({ title: 'Gengar a fini', message: 'tour termine', kind: 'done' }) });
+    console.log('69n. app en arriere-plan : le systeme prend le relais :',
+      ctx.NOTIFS.join(' / ') || 'aucune', ctx.NOTIFS.length === 1 ? 'OK' : 'KO');
+    document.visibilityState = 'visible';
   }
 
   console.log('70a. le carnet ferme toujours la file :', liste[liste.length - 1],

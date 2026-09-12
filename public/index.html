@@ -2989,17 +2989,46 @@ function beep(kind) {
   } catch {}
 }
 
+/**
+ * UNE ALERTE, UNE SEULE NOTIFICATION.
+ *
+ * Il y en avait trois pour un meme tour fini : la bulle dans l'app, la notification
+ * systeme du navigateur, et le push ntfy. Trois fois la meme phrase sur le meme ecran.
+ *
+ * Chacune a pourtant sa raison d'etre — mais pas en meme temps : la bulle suffit quand
+ * on regarde l'app, la notification systeme sert quand la page vit en arriere-plan, et
+ * ntfy quand l'app est fermee. On choisit donc selon ce qu'on regarde ; le push, lui,
+ * est arbitre cote serveur (voir `notify`), qui sait si un client est la.
+ */
 function alertUser(title, message, kind) {
   if (!BELL) return;
+  const vu = document.visibilityState === 'visible';
   beep(kind);
   if (navigator.vibrate) navigator.vibrate(kind === 'ask' ? [80, 60, 80, 60, 120] : [60, 40, 60]);
   toast(title);
+  if (vu) return;                   // la bulle est sous les yeux : rien de plus
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(title, { body: String(message || '').slice(0, 160), icon: '/icon.png', tag: kind });
     }
   } catch {}
 }
+
+/**
+ * « JE SUIS LA, ET JE REGARDE. » Le serveur ne peut pas le deviner : une connexion SSE
+ * reste ouverte quand iOS met l'app en veille, donc sa presence ne prouve rien. On le
+ * dit donc, au chargement, a chaque changement de visibilite, et toutes les quinze
+ * secondes tant qu'on regarde. Passe vingt-cinq secondes sans nouvelle, le serveur
+ * considere que personne ne regarde et pousse sur ntfy.
+ */
+function jeRegarde() {
+  if (document.visibilityState !== 'visible') return;
+  api('/api/ici', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: '{}' }).catch(() => {});
+}
+document.addEventListener('visibilitychange', jeRegarde);
+jeRegarde();
+setInterval(jeRegarde, 15000);
 
 // ---------- disparition d'un agent ----------
 /**
