@@ -140,8 +140,17 @@
   .cv.neuf em{font-style:normal;font-size:26px;line-height:1;margin-bottom:8px;color:#2f3b4c}
 
   /* ---------- un carnet ouvert ---------- */
-  #carnet{flex:1;min-height:0;display:none;position:relative}
+  /* LA SELECTION D'APPLE N'EXISTE QUE SUR LE TEXTE DU DOCUMENT.
+     Partout ailleurs dans le carnet, un appui long ouvrait son menu — « Copier,
+     Rechercher, Traduire » — sur les etiquettes de la barre d'outils (STY, SUR, GOM…)
+     ou sur le vide a cote de la feuille. Un menu qui s'ouvre la n'a rien a copier et
+     mange le geste. On coupe donc a la racine, et on la rend a ce qui se lit : la couche
+     de texte du PDF, et les reponses du tuteur. */
+  #carnet{flex:1;min-height:0;display:none;position:relative;
+    -webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
   #carnet.on{display:block}
+  #carnet .pg .txt,#carnet #tuteur .m,#carnet #tuteur input{-webkit-touch-callout:default;
+    user-select:text;-webkit-user-select:text}
   /* La main gauche tenue au bord arme la navigation au balayage (voir « LA MAIN GAUCHE
      TIENT » plus bas). Sans ce liseré, rien ne dirait que le geste est pret : on
      balaierait dans le vide sans savoir si l'on a tenu assez longtemps. */
@@ -954,7 +963,26 @@ async function rendFond(i) {
      */
     await chargePage(i);                  // les lignes deja retouchees, avant de lever
     if (PAGES[i] === p) await leverPdf(i, true);
-  } catch (e) { p.fondFait = false; p.montee = false; }   // une page qui refuse ne doit pas emporter les autres
+  } catch (e) {
+    // une page qui refuse ne doit pas emporter les autres
+    p.fondFait = false;
+    p.montee = false;
+    /**
+     * UN RENDU ANNULE LAISSE LE FOND A MOITIE PEINT, et a l'ancienne echelle.
+     *
+     * On annule des que la fenetre change (un zoom, un doigt qui tient et fait defiler) :
+     * pdf.js rejette alors sa promesse, et le canvas garde ce qu'il avait commence a
+     * poser pour la fenetre PRECEDENTE. Le document apparait donc decale d'un cheveu
+     * sous notre propre rendu du texte, dont les caches ne couvrent plus rien : chaque
+     * ligne se lit EN DOUBLE, floue. Personne ne redemandait ce rendu — rien n'avait
+     * change depuis.
+     *
+     * On le redemande donc nous-memes, le temps que la fenetre se stabilise.
+     */
+    p.fondVue = null;
+    clearTimeout(p.fondT);
+    p.fondT = setTimeout(() => rendFond(i), 120);
+  }
 }
 
 /**

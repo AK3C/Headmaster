@@ -10,6 +10,7 @@ setTimeout(() => { R('CONTROLES SUSPENDUS apres le dernier ci-dessus', false, 'l
 const rect = (el) => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), b: Math.round(r.bottom), r: Math.round(r.right) }; };
 const qui = (el) => (!el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + (el.className || '')));
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+const byId_toast_reset = () => { const t = document.querySelector('#toast'); if (t) t.textContent = ''; };
 
 setTimeout(async () => {
   try {
@@ -339,6 +340,59 @@ setTimeout(async () => {
           'corps de ' + Math.round(document.body.getBoundingClientRect().height)
             + 'px pour une fenetre de ' + vraie + 'px, rien de pose');
       }
+    }
+
+    // LE REPLI : un clavier qu'on ne peut pas mesurer, on l'estime. Sur certaines
+    // tablettes ni `innerHeight` ni la partie visible ne bougent quand il s'ouvre : le
+    // navigateur ne dit rien, et aucun calcul ne rattrape cela — la barre de saisie
+    // reste sous les touches. Ici, rien ne bouge non plus (pas de vrai clavier) : c'est
+    // exactement le cas a couvrir.
+    {
+      const ta = document.querySelector('#txt');
+      const comp = document.querySelector('#composer');
+      const h0 = document.body.getBoundingClientRect().height;
+      byId_toast_reset();
+      ta.disabled = false;          // sans agent actif le champ est inerte, et `focus()`
+      ta.focus();                   // ne poserait rien : le repli attend le curseur
+      ta.dispatchEvent(new Event('focus'));
+      await dors(700);
+      const h1 = document.body.getBoundingClientRect().height;
+      R('faute de mesure, le clavier est estime', h1 < h0 - 200 && h1 > 200,
+        'corps de ' + Math.round(h0) + 'px → ' + Math.round(h1) + 'px');
+      R('... et la barre de saisie remonte avec',
+        comp.getBoundingClientRect().bottom <= h1 + 2,
+        'bas de la barre a ' + Math.round(comp.getBoundingClientRect().bottom)
+          + 'px pour un corps de ' + Math.round(h1) + 'px');
+      R('... et il le dit', /clavier estime/.test(document.querySelector('#toast').textContent || ''),
+        '« ' + document.querySelector('#toast').textContent + ' »');
+      ta.blur();
+      ta.dispatchEvent(new Event('blur'));
+      await dors(300);
+      R('... et tout revient au premier blur',
+        Math.abs(document.body.getBoundingClientRect().height - h0) <= 2
+          && !document.body.style.height,
+        'corps de ' + Math.round(document.body.getBoundingClientRect().height) + 'px');
+    }
+
+    // LE VEILLEUR : une app qui n'affiche plus rien se rattrape toute seule. On force
+    // ici l'etat qu'on ne sait pas reproduire — un corps sans hauteur, un mode document
+    // garde — et l'on verifie qu'il en sort et qu'il le dit.
+    {
+      const v = document.querySelector('#v2');
+      document.body.style.height = '0px';
+      document.body.style.bottom = 'auto';
+      v.classList.add('doc');
+      byId_toast_reset();
+      window.dispatchEvent(new Event('resize'));
+      await dors(250);
+      R('le veilleur rattrape un ecran noir',
+        !document.body.style.height && !v.classList.contains('doc')
+          && document.body.getBoundingClientRect().height > 200,
+        'corps de ' + Math.round(document.body.getBoundingClientRect().height)
+          + 'px, classes « ' + v.className + ' »');
+      const t = document.querySelector('#toast');
+      R('... et il le dit', /rattrapee/.test(t.textContent || ''),
+        '« ' + (t.textContent || '') + ' »');
     }
 
     // L'ECRAN DE DEMARRAGE doit avoir QUITTE le document : c'est un noir plein ecran,

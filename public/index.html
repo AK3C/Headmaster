@@ -1242,7 +1242,10 @@
   .sheet{display:flex;flex-direction:column;gap:8px}
   .sheet button{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);
     background:var(--panel2);color:var(--txt);font:600 13px/1 var(--mono);text-align:left;cursor:pointer}
-  #toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;
+  /* `absolute` et non `fixed` : le corps est notre fenetre (il se serre au-dessus du
+     clavier), `fixed` visait celle du navigateur — le message se posait donc DERRIERE le
+     clavier, et le seul temoin qui pouvait expliquer un champ cache etait invisible. */
+  #toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;
     border:1px solid var(--line);border-radius:10px;padding:9px 15px;font:12px/1 var(--mono);
     opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:90vw;text-align:center}
   #toast.on{opacity:1}
@@ -6389,6 +6392,44 @@ function docModeIf(on) {
 /** Sous 900 px seulement : au-dessus, la conversation est deja a cote. */
 function petitEcran() { return ((window && window.innerWidth) || 0) < 900; }
 
+/**
+ * LE VEILLEUR : une app qui n'affiche plus rien se rattrape toute seule.
+ *
+ * On ne sait pas toujours POURQUOI une mise en page s'effondre — une mesure qu'iOS
+ * annonce a zero pendant une rotation, un mode « document » garde alors qu'il n'y a plus
+ * de document. Mais on sait la RECONNAITRE : ni conversation, ni editeur, ni document,
+ * ni carnet a l'ecran, c'est un ecran noir. Et un ecran noir ne laisse d'autre issue que
+ * le rechargement — encore faut-il deviner qu'il faut recharger.
+ *
+ * On defait donc nos propres reglages (la hauteur posee pour le clavier), on sort du mode
+ * document — le seul qui puisse tout masquer d'un coup — et on le DIT, avec les trois
+ * mesures qui ont declenche le rattrapage. Un ecran noir doit au moins savoir dire son
+ * nom.
+ */
+function veilleVue() {
+  const v = $('#v2');
+  const corps = document.body;
+  // le faux DOM des controles n'a ni corps ni geometrie : rien a veiller
+  if (!v || !v.getBoundingClientRect || !corps || !corps.getBoundingClientRect) return;
+  const large = (id) => {
+    const el = $(id);
+    if (!el || el.hidden || !el.getBoundingClientRect) return 0;
+    return el.getBoundingClientRect().width;
+  };
+  const montre = Math.max(large('#right'), large('#editor'), large('#web'), large('#notes'));
+  const haut = corps.getBoundingClientRect().height;
+  if (montre >= 60 && haut >= 200) return;
+  corps.style.height = '';
+  corps.style.bottom = '';
+  corps.style.transform = '';
+  if (v.classList) v.classList.remove('doc');
+  toast('mise en page rattrapee (' + Math.round(montre) + ' × ' + Math.round(haut)
+    + ') — dis-le moi');
+}
+window.addEventListener('resize', () => setTimeout(veilleVue, 60));
+window.addEventListener('orientationchange', () => setTimeout(veilleVue, 400));
+setTimeout(veilleVue, 2500);
+
 /* ---------- les etapes du flux ---------- */
 
 /** Le dernier fichier qu'un agent a touche : c'est ce que dit son bandeau. */
@@ -7077,21 +7118,55 @@ if (window.visualViewport) {
   caleClavier();
 
   /**
-   * Le temoin : si le champ prend le clavier et que la partie visible n'a pas bouge,
-   * c'est que le navigateur ne nous dit rien du clavier. Sans ce message, on croit a une
-   * app cassee — barre de saisie invisible, conversation a faire defiler a la main.
+   * LE REPLI : UN CLAVIER QU'ON NE PEUT PAS MESURER, ON L'ESTIME.
+   *
+   * Sur certaines tablettes — et c'est le cas de celle d'Antoine — ni `innerHeight` ni
+   * `visualViewport.height` ne bougent quand le clavier s'ouvre. Le navigateur ne nous
+   * dit donc RIEN, et aucun calcul ne peut rattraper cela : la barre de saisie reste
+   * sous le clavier, la conversation continue dessous.
+   *
+   * Faute de mesure, on estime : un clavier d'iPad prend un peu plus de quatre dixiemes
+   * de l'ecran a l'horizontale, un tiers a la verticale. On serre l'app d'autant le temps
+   * que le champ a le curseur, et l'on rend tout au premier `blur`. Une estimation un peu
+   * large laisse une bande sombre au-dessus des touches ; une estimation absente laisse
+   * un champ qu'on ne voit pas.
+   *
+   * Des qu'une VRAIE mesure arrive (le viewport visuel se reduit), elle reprend la main :
+   * `caleClavier` ecrit la meme propriete, et il passe en dernier.
    */
   const champ = $('#txt');
+  let estime = false;
+  const clavierEstime = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    const part = w > h ? 0.42 : 0.34;             // paysage : le clavier prend plus de place
+    return Math.max(240, Math.min(460, Math.round(h * part)));
+  };
+  const replie = () => {
+    if (!champ || document.activeElement !== champ) return;
+    // le navigateur a-t-il fini par nous dire quelque chose ? alors on ne touche a rien
+    if (window.innerHeight - vv.height > 80) return;
+    const h = Math.max(240, Math.round(window.innerHeight - clavierEstime()));
+    estime = true;
+    document.body.style.height = h + 'px';
+    document.body.style.bottom = 'auto';
+    document.body.dataset.vy = '0';
+    recalerFlux();
+    if (!dit) {
+      dit = true;
+      toast('clavier estime a ' + clavierEstime() + ' px : ta tablette ne l annonce pas');
+    }
+  };
+  const rend = () => {
+    if (!estime) return;
+    estime = false;
+    document.body.style.height = '';
+    document.body.style.bottom = '';
+    document.body.style.transform = '';
+    recalerFlux();
+  };
   if (champ) {
-    champ.addEventListener('focus', () => {
-      const h0 = Math.round(vv.height);
-      setTimeout(() => {
-        if (Math.round(vv.height) < h0 - 40 || dit) return;
-        dit = true;
-        toast('clavier invisible pour l app (' + Math.round(window.innerHeight) + '/'
-          + Math.round(vv.height) + ') — dis-le moi');
-      }, 700);
-    });
+    champ.addEventListener('focus', () => setTimeout(replie, 450));
+    champ.addEventListener('blur', () => setTimeout(rend, 60));
   }
 }
 

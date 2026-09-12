@@ -117,7 +117,7 @@ srv.listen(0, '127.0.0.1', () => {
   // Un appel bloquant tiendrait la boucle d'evenements, la requete du navigateur ne
   // serait jamais servie, et le banc mourrait sur un delai d'attente.
   const p = spawn(nav, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-    '--window-size=1280,900', url], { stdio: 'ignore' });
+    '--window-size=' + (process.env.PD_WIN || '1280,900'), url], { stdio: 'ignore' });
   const minuteur = setTimeout(() => {
     console.log('  ECHEC  aucun resultat en 90 s : la page n a pas fini ses controles');
     p.kill('SIGKILL'); srv.close(); process.exit(1);
