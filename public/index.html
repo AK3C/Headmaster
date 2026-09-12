@@ -38,11 +38,10 @@
      defaisait au premier redessin — la page montait, redescendait, en boucle. Un corps
      hors du flux n'offre plus rien a pousser : le clavier se contente alors du
      rembourrage ci-dessous.
-     `--clavier` : la hauteur que le clavier virtuel prend a l'ecran (voir « LE CLAVIER
-     VIRTUEL » plus bas). A zero partout ailleurs, donc sans effet. */
+     Sa HAUTEUR est posee en pixels par le script des qu'il y a un clavier a l'ecran
+     (voir « LE CLAVIER VIRTUEL » plus bas) ; `100%` sert partout ailleurs. */
   body{display:flex;flex-direction:column;overflow:hidden;
-    position:fixed;left:0;right:0;top:0;
-    padding-bottom:var(--clavier,0px)}
+    position:fixed;left:0;right:0;top:0}
 
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:6px;pointer-events:none;text-align:center;letter-spacing:.6px;
@@ -7009,45 +7008,66 @@ window.addEventListener('resize', placeTools);
 window.addEventListener('resize', recalerFlux);
 
 /**
- * LE CLAVIER VIRTUEL : l'app se serre au-dessus de lui, elle ne se fait pas pousser.
+ * LE CLAVIER VIRTUEL : l'app fait la taille de ce qui est VISIBLE.
  *
  * Sur iOS, le clavier ne change pas la hauteur de la FENETRE — il reduit la partie
- * VISIBLE. Notre app, qui fait toute la hauteur de la fenetre, gardait donc sa barre de
- * saisie sous le clavier. iOS fait alors ce qu'il sait faire : il pousse la page vers le
- * haut pour montrer le champ. Et comme rien ici ne defile (le corps est en
- * `overflow:hidden`), ce decalage se defaisait des que quelque chose se redessinait —
- * la page remontait, redescendait, remontait, en boucle, tant que le clavier etait la.
+ * visible. Une app haute de `100%` garde donc sa barre de saisie dessous, et iOS fait
+ * ce qu'il sait faire : il pousse le document pour montrer le champ. Le document n'ayant
+ * rien a defiler ici, ce decalage se defaisait au premier redessin — la page montait,
+ * redescendait, en boucle.
  *
- * On rend donc au navigateur une app qui TIENT dans la partie visible : un rembourrage
- * en bas, egal a ce que le clavier prend. La barre de saisie se pose juste au-dessus de
- * lui, iOS n'a plus rien a decouvrir, et l'on remet le decalage qu'il avait deja pose a
- * zero (`scrollTo`) — sans quoi la page reste haute d'un cran.
+ * Deux versions n'ont pas suffi. La premiere retirait `offsetTop` du calcul et trouvait
+ * zero. La seconde posait un rembourrage egal a `innerHeight - vv.height` : juste, mais
+ * elle repose sur `innerHeight`, et rien ne garantit qu'il ne bouge pas lui aussi selon
+ * le modele et la version.
  *
- * `visualViewport` est la seule source qui sache tout cela ; `resize` de la fenetre ne
- * dit rien du clavier.
+ * On ne calcule donc plus rien : le corps prend EXACTEMENT la hauteur de la partie
+ * visible (`vv.height`), et on le decale de ce qu'iOS a deja pousse (`vv.offsetTop`) pour
+ * qu'il reste colle a cette partie. Une seule source, aucune soustraction. Le corps
+ * etant `position:fixed`, il n'y a rien a defiler et rien a pousser.
+ *
+ * Si `vv.height` ne bougeait pas — clavier flottant, ou une version qui ne l'annonce
+ * pas — le mecanisme ne PEUT pas voir le clavier. Il le dit alors, une fois par
+ * ouverture : mieux vaut un message qu'une barre de saisie invisible.
  */
 if (window.visualViewport) {
   const vv = window.visualViewport;
+  let dit = false;
   const caleClavier = () => {
-    // La hauteur du clavier, c'est la fenetre moins la partie visible. RIEN D'AUTRE :
-    // en retirant aussi `offsetTop` — le decalage qu'iOS a pose pour montrer le champ —
-    // on obtenait zero, donc aucun rembourrage. L'app ne se serrait pas, l'app ne
-    // remontait pas, et il fallait pousser la page a la main pour que ca se cale. Ce
-    // decalage n'est pas le clavier : c'est la CONSEQUENCE de ne pas s'en etre serre.
-    const bas = Math.max(0, Math.round(window.innerHeight - vv.height));
+    const h = Math.round(vv.height), y = Math.round(vv.offsetTop);
+    const pose = parseFloat(document.body.style.height) || 0;
     // deux pixels de jeu : le viewport visuel oscille d'un demi-pixel pendant
     // l'animation du clavier, et repeindre a chaque fois ferait vibrer la barre
-    const pose = parseFloat(document.documentElement.style.getPropertyValue('--clavier')) || 0;
-    if (Math.abs(bas - pose) > 2) {
-      document.documentElement.style.setProperty('--clavier', bas + 'px');
+    if (Math.abs(h - pose) > 2 || Math.abs(y - (parseFloat(document.body.dataset.vy) || 0)) > 2) {
+      document.body.style.height = h + 'px';
+      document.body.style.transform = y ? 'translateY(' + y + 'px)' : '';
+      document.body.dataset.vy = String(y);
       recalerFlux();
     }
-    // iOS a peut-etre deja pousse la page pour montrer le champ : on la repose
+    // iOS a peut-etre pousse le DOCUMENT pour montrer le champ : on le repose
     if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   };
   vv.addEventListener('resize', caleClavier);
   vv.addEventListener('scroll', caleClavier);
   caleClavier();
+
+  /**
+   * Le temoin : si le champ prend le clavier et que la partie visible n'a pas bouge,
+   * c'est que le navigateur ne nous dit rien du clavier. Sans ce message, on croit a une
+   * app cassee — barre de saisie invisible, conversation a faire defiler a la main.
+   */
+  const champ = $('#txt');
+  if (champ) {
+    champ.addEventListener('focus', () => {
+      const h0 = Math.round(vv.height);
+      setTimeout(() => {
+        if (Math.round(vv.height) < h0 - 40 || dit) return;
+        dit = true;
+        toast('clavier invisible pour l app (' + Math.round(window.innerHeight) + '/'
+          + Math.round(vv.height) + ') — dis-le moi');
+      }, 700);
+    });
+  }
 }
 
 /* le chrono du pied avance tout seul : le serveur n'envoie un evenement qu'aux etapes */

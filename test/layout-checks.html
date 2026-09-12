@@ -284,9 +284,10 @@ setTimeout(async () => {
         Object.defineProperty(vv, 'height', { value: vraie - clavier, configurable: true });
         vv.dispatchEvent(new Event('resize'));
         await dors(120);
-        const pose = getComputedStyle(document.documentElement).getPropertyValue('--clavier');
-        R('le clavier virtuel serre l app par le bas', parseFloat(pose) === clavier,
-          'rembourrage ' + pose.trim() + ' pour un clavier de ' + clavier + 'px');
+        R('le clavier virtuel serre l app par le bas',
+          Math.abs(parseFloat(document.body.style.height) - (vraie - clavier)) <= 2,
+          'corps de ' + document.body.style.height + ' pour une partie visible de '
+            + (vraie - clavier) + 'px');
         // ... et le document n'offre RIEN a pousser : c'est ce qui faisait monter puis
         // redescendre la page en boucle quand iOS voulait devoiler le champ
         R('... et le corps est hors du flux, donc rien ne peut le pousser',
@@ -308,17 +309,19 @@ setTimeout(async () => {
         Object.defineProperty(vv, 'height', { value: vraie - clavier - 1, configurable: true });
         vv.dispatchEvent(new Event('resize'));
         await dors(120);
-        const pose2 = getComputedStyle(document.documentElement).getPropertyValue('--clavier');
-        R('... meme si iOS a deja pousse la page pour montrer le champ',
-          parseFloat(pose2) >= clavier, 'rembourrage ' + pose2.trim()
-            + ' avec un decalage de 200px deja pose');
+        R('... et il suit le decalage qu iOS a pose pour montrer le champ',
+          /translateY\(200/.test(document.body.style.transform || '')
+            && Math.abs(parseFloat(document.body.style.height) - (vraie - clavier - 1)) <= 2,
+          'corps de ' + document.body.style.height + ', decale de « '
+            + (document.body.style.transform || 'rien') + ' »');
         Object.defineProperty(vv, 'offsetTop', { value: 0, configurable: true });
         Object.defineProperty(vv, 'height', { value: vraie, configurable: true });
         vv.dispatchEvent(new Event('resize'));
         await dors(120);
         R('... et tout revient en place quand il se referme',
-          parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--clavier')) === 0,
-          'rembourrage ' + getComputedStyle(document.documentElement).getPropertyValue('--clavier').trim());
+          Math.abs(parseFloat(document.body.style.height) - vraie) <= 2
+            && !/translateY\([1-9]/.test(document.body.style.transform || ''),
+          'corps de ' + document.body.style.height + ' pour une fenetre de ' + vraie + 'px');
       }
     }
 
