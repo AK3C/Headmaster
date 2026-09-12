@@ -377,6 +377,29 @@ setTimeout(async () => {
         Math.abs(document.body.getBoundingClientRect().height - h1) <= 2,
         'corps de ' + Math.round(document.body.getBoundingClientRect().height)
           + 'px, il faisait ' + Math.round(h1) + 'px');
+      // LA TOUCHE « MASQUER LE CLAVIER » D'APPLE ne rend pas le curseur au champ :
+      // aucun evenement n'arrive, et l'app resterait serree au-dessus d'un clavier
+      // absent. La bande sous l'app est la seule sortie — et elle occupe exactement la
+      // place du clavier, donc on ne l'atteint que lorsqu'il est parti.
+      {
+        const sous = document.querySelector('#dessous');
+        const rs = sous.getBoundingClientRect();
+        R('une bande occupe la place du clavier',
+          sous.classList.contains('on')
+            && Math.abs(rs.height - (window.innerHeight - h1)) <= 2
+            && Math.abs(rs.top - h1) <= 2,
+          'bande de ' + Math.round(rs.height) + 'px a ' + Math.round(rs.top)
+            + 'px, sous un corps de ' + Math.round(h1) + 'px');
+        sous.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true,
+          clientX: rs.left + rs.width / 2, clientY: rs.top + 20 }));
+        await dors(250);
+        R('... et la toucher rend la main', !document.body.style.height
+          && !sous.classList.contains('on'),
+          'corps de ' + Math.round(document.body.getBoundingClientRect().height) + 'px');
+      }
+      ta.focus();
+      ta.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await dors(1100);
       ta.blur();
       ta.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
       await dors(400);

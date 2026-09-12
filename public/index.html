@@ -1254,6 +1254,18 @@
   /* LA NOUVELLE VERSION SE PROPOSE. Installee sur l'ecran d'accueil, l'app n'a aucun
      bouton de rechargement : iOS la garde d'un jour a l'autre. Ce bandeau est le seul
      moyen de savoir qu'on regarde une version perimee — et d'en sortir d'un doigt. */
+  /* LA BANDE SOUS L'APP — la seule sortie quand le clavier se ferme par sa propre
+     touche. Celle-la ne rend PAS le curseur au champ : aucun evenement n'arrive, et l'app
+     reste serree au-dessus d'un clavier qui n'est plus la. Cette bande occupe exactement
+     la place que le clavier prenait : tant qu'il est ouvert elle est DERRIERE lui, donc
+     intouchable — un doigt qui l'atteint prouve donc a lui seul que le clavier est parti.
+     Le chevron ne se montre que la, et il ne peut pas se tromper. */
+  #dessous{position:fixed;left:0;right:0;bottom:0;z-index:97;display:none;
+    align-items:flex-start;justify-content:center;background:transparent;cursor:pointer}
+  #dessous.on{display:flex}
+  #dessous i{margin-top:10px;font:700 15px/1 var(--mono);color:#4a5561;
+    background:#0b1018cc;border:1px solid #22304a;border-radius:0 0 12px 12px;
+    padding:6px 22px;font-style:normal}
   #maj{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:98;
     display:none;align-items:center;gap:8px;cursor:pointer;
     background:var(--accent);color:#06101c;border-radius:0 0 12px 12px;
@@ -1434,6 +1446,7 @@
 
 <input type="file" id="file" multiple hidden>
 <div id="drop"><span>DEPOSE TES FICHIERS</span></div>
+<div id="dessous"><i>&#8964;</i></div>
 <div id="maj">&#8635; nouvelle version — toucher pour recharger</div>
 <div id="toast"></div>
 
@@ -7222,6 +7235,13 @@ if (window.visualViewport) {
     document.body.style.height = h + 'px';
     document.body.style.bottom = 'auto';
     document.body.dataset.vy = '0';
+    // la bande qui rend la main : elle occupe la place du clavier, donc on ne l'atteint
+    // que lorsqu'il est parti (voir `#dessous` dans la feuille de style)
+    const sous = $('#dessous');
+    if (sous) {
+      sous.style.height = Math.max(0, window.innerHeight - h) + 'px';
+      if (sous.classList) sous.classList.add('on');
+    }
     recalerFlux();
     if (!dit && mesure <= 80) {
       dit = true;
@@ -7235,8 +7255,20 @@ if (window.visualViewport) {
     document.body.style.height = '';
     document.body.style.bottom = '';
     document.body.style.transform = '';
+    const sous = $('#dessous');
+    if (sous && sous.classList) sous.classList.remove('on');
     recalerFlux();
   };
+  {
+    const sous = $('#dessous');
+    if (sous) {
+      sous.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();                  // ne pas rendre le curseur : c'est inutile
+        CURSEUR = null;
+        rend();
+      });
+    }
+  }
   /**
    * PAR DELEGATION, et non par un ecouteur pose sur le champ.
    *
@@ -7256,12 +7288,27 @@ if (window.visualViewport) {
     setTimeout(replie, 400);
     setTimeout(replie, 900);
   });
+  /**
+   * LE RETOUR, ET POURQUOI IL MANQUAIT.
+   *
+   * On exigeait que le champ qui rend le curseur soit CELUI qu'on avait retenu. Or il
+   * suffit qu'un bouton de la barre de saisie prenne le focus une fraction de seconde —
+   * l'envoi, le micro, la photo — pour que le champ retenu ne soit plus le meme : le
+   * `focusout` du texte etait alors ignore, et l'app restait serree au-dessus d'un
+   * clavier referme. Elle ne redescendait plus.
+   *
+   * On ne compare donc plus rien : tout `focusout` du groupe ouvre un delai de grace de
+   * 150 ms, et si personne n'a repris le curseur d'ici la, l'app se deplie. Un champ qui
+   * passe la main a son voisin repose son `focusin` bien avant.
+   */
   document.addEventListener('focusout', (e) => {
-    if (!surChamp(e.target) || e.target !== CURSEUR) return;
-    CURSEUR = null;
-    // un champ qui passe la main a un autre du meme groupe : le suivant vient de poser
-    // son `focusin`, on ne replie donc pas l'app pour rien
-    setTimeout(() => { if (!CURSEUR) rend(); }, 120);
+    if (!surChamp(e.target)) return;
+    const parti = CURSEUR;
+    setTimeout(() => {
+      if (CURSEUR !== parti) return;          // quelqu'un a repris le curseur entre-temps
+      CURSEUR = null;
+      rend();
+    }, 150);
   });
 }
 
