@@ -20,7 +20,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (251 controles attendus) **et les deux bancs navigateur** — `node test/layout.js`
+  (257 controles attendus) **et les deux bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur) et `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs).

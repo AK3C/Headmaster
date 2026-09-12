@@ -742,6 +742,13 @@
     text-decoration:none;display:block}
   #webCard .why{font:9px/1.5 var(--mono);color:#3d4753;padding:0 14px}
   /* une adresse dans le flux se tape : elle s'ouvre dans la colonne, pas dans Safari */
+  /* Le gras, l'italique et le code des reponses. Le gras est plus CLAIR et non plus
+     epais : sur un fond sombre, une graisse de plus se voit a peine, une teinte plus
+     franche saute aux yeux. */
+  #feed .ev b{color:#fff;font-weight:600}
+  #feed .ev i{font-style:italic;color:#cfd8e6}
+  #feed .ev code{font-family:var(--mono);font-size:.92em;background:#0c131d;
+    border:1px solid #1c2836;border-radius:5px;padding:1px 5px}
   #feed .ev a.lk{color:var(--accent);text-decoration:none;border-bottom:1px dotted #2f6d8a;
     word-break:break-all;cursor:pointer}
 
@@ -2748,7 +2755,7 @@ function addEvent(ev) {
       // rien : c'est l'agent qui ouvre, pas la frappe
       if (noteLinks(ev.agent, ev.text) && ev.agent === CURRENT) renderWeb();
       const joints = (ev.images || []).map(attachHtml).join('');
-      el.innerHTML = who + withLinks(esc(ev.text).replace(/\n/g, '<br>'), ev.text)
+      el.innerHTML = who + riche(withLinks(esc(ev.text).replace(/\n/g, '<br>'), ev.text))
         + (joints ? `<div class="atts">${joints}</div>` : '');
       // La consigne precedente de cet agent est forcement finie : une seule barre court
       // par agent. Le depart est l'heure de la consigne, pas l'instant du rendu — sinon
@@ -2767,7 +2774,7 @@ function addEvent(ev) {
       // a cote. Seulement en direct (`LIVE`) et seulement pour l'agent affiche —
       // relire l'historique au chargement rouvrirait la page d'avant-hier.
       const neuf = noteLinks(ev.agent, ev.text);
-      el.innerHTML = who + withLinks(esc(ev.text), ev.text);
+      el.innerHTML = who + riche(withLinks(esc(ev.text), ev.text));
       if (neuf && ev.agent === CURRENT) { if (LIVE) citeWeb(neuf); else renderWeb(); }
       break;
     }
@@ -3266,6 +3273,33 @@ function noteLinks(agent, text) {
 }
 
 /** Le texte d'une reponse, ses adresses rendues tapables. */
+/**
+ * LE GRAS, L'ITALIQUE ET LE CODE — sur du HTML DEJA echappe et deja lie.
+ *
+ * Les agents ecrivent en markdown : on voyait donc les etoiles a l'ecran, `**mot**` au
+ * lieu de **mot**. Le carnet le faisait depuis toujours (`enRiche`), la conversation
+ * non.
+ *
+ * Trois precautions, et c'est tout le sujet :
+ *
+ * - on passe APRES `withLinks`, donc sur un texte qui contient deja des balises. Chaque
+ *   motif refuse donc `<` et `>` dans son contenu : une etoile perdue dans une adresse
+ *   ne peut pas couper une balise en deux ;
+ * - le CODE est mis a l'abri d'abord (`*` y est un caractere, pas une emphase), puis
+ *   remis en place a la fin — c'est la meme mecanique que dans le carnet ;
+ * - l'italique demande une frontiere a gauche (debut de ligne, espace, parenthese) :
+ *   sans elle, un `a*b` ou un motif de fichiers plein d'etoiles devient n'importe quoi.
+ */
+function riche(html) {
+  let t = String(html);
+  const gardes = [];
+  const garde = (h) => `\u0000${gardes.push(h) - 1}\u0000`;
+  t = t.replace(/`([^`<>]+)`/g, (m, c) => garde('<code>' + c + '</code>'));
+  t = t.replace(/\*\*([^*<>]+)\*\*/g, '<b>$1</b>');
+  t = t.replace(/(^|[\s(>])\*([^*<>\n]+)\*/g, '$1<i>$2</i>');
+  return t.replace(/\u0000(\d+)\u0000/g, (m, i) => gardes[Number(i)]);
+}
+
 function withLinks(html, text) {
   let out = String(html);
   for (const u of linksIn(text)) {

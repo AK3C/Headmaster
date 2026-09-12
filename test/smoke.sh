@@ -22,7 +22,7 @@ check "etat"            "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/api/sta
 
 echo "2. logique de l'interface"
 node "$SKILL_DIR/test/ui.js" > "$TMP/ui.log" 2>&1
-check "251 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "251"
+check "257 controles"   "$(grep -c ' OK$' "$TMP/ui.log")" "257"
 
 # La mise en page, dans un vrai navigateur : `ui.js` ne peut pas la voir. Le controle
 # passe si aucun navigateur n'est installe (le banc le dit et sort en 0) — voir

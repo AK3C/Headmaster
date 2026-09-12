@@ -1723,6 +1723,27 @@ setTimeout(() => {
   console.log('70a1. et le dossier ne fait pas une vignette de plus :',
     ctx.wsList().filter((c) => c === '/x/notes').length + ' fois dans la liste',
     ctx.wsList().every((c) => c !== '/x/notes') ? 'OK' : 'KO');
+  // LE GRAS DES REPONSES : les agents ecrivent en markdown, on voyait les etoiles.
+  // La fonction travaille sur du HTML deja echappe et deja lie : chaque motif doit donc
+  // refuser `<` et `>`, sinon une etoile perdue dans une adresse coupe une balise.
+  {
+    const r = ctx.riche;
+    console.log('69g. deux etoiles font du gras :', r('un **mot** gras'),
+      r('un **mot** gras') === 'un <b>mot</b> gras' ? 'OK' : 'KO');
+    console.log('69h. une etoile fait de l italique :', r('un *mot* penche'),
+      r('un *mot* penche') === 'un <i>mot</i> penche' ? 'OK' : 'KO');
+    console.log('69i. les accents graves font du code :', r('tape `ls -l` ici'),
+      r('tape `ls -l` ici') === 'tape <code>ls -l</code> ici' ? 'OK' : 'KO');
+    console.log('69j. une etoile DANS du code reste un caractere :', r('`a*b*c`'),
+      r('`a*b*c`') === '<code>a*b*c</code>' ? 'OK' : 'KO');
+    const lie = 'voir <a class="lk" data-u="http://x/a*b">http://x/a*b</a> **ici**';
+    console.log('69k. une balise deja posee n est pas coupee :', r(lie),
+      r(lie) === 'voir <a class="lk" data-u="http://x/a*b">http://x/a*b</a> <b>ici</b>'
+        ? 'OK' : 'KO');
+    console.log('69l. une etoile seule ne fait rien :', r('3 * 4 = 12'),
+      r('3 * 4 = 12') === '3 * 4 = 12' ? 'OK' : 'KO');
+  }
+
   console.log('70a. le carnet ferme toujours la file :', liste[liste.length - 1],
     liste[liste.length - 1] === 'carnets:' && liste.filter((x) => x === 'carnets:').length === 1
       ? 'OK' : 'KO');
