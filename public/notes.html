@@ -2002,6 +2002,9 @@ function dessine(i) {
 function peintSuite(i, k0, fini) {
   const p = PAGES[i];
   if (!p || !TRACE || TRACE.i !== i) return;
+  // le surligneur est un trait d'un seul tenant (voir `traceUn`) : on ne peut pas lui
+  // ajouter un bout sans foncer la jointure, donc on refait la page
+  if (TRACE.o === 'surl') return dessine(i);
   // la fenetre a bouge sous nous (zoom, defilement) : peindre par-dessus poserait
   // l'encre a cote, on refait tout
   if (!p.cv.width || !fenetreOk(p, fenetreDe(i))) return dessine(i);
@@ -2124,8 +2127,35 @@ function traceUn(x, t, W, H, depuis, fini) {
    * Le SURLIGNEUR garde ses segments droits : sa transparence rend visible le moindre
    * recouvrement, et une bande large comme le pouce n'a pas d'angles a arrondir.
    */
-  const lisse = t.o !== 'surl';
   const n = pts.length;
+  /**
+   * LE SURLIGNEUR EST UN SEUL TRAIT, d'un bout a l'autre.
+   *
+   * Il etait peint morceau par morceau, comme le stylo — et transparent. Chaque
+   * jointure se superposait donc a la suivante : des traits sombres en eventail a
+   * chaque virage, des coins blancs a l'exterieur des courbes, et des bouts carres qui
+   * se croisent. Un balai, pas un surligneur.
+   *
+   * Un chemin unique, une seule `stroke()` : la transparence s'applique alors a la
+   * REUNION du chemin, pas a chacun de ses morceaux. Les jointures disparaissent, la
+   * bande est d'une seule teinte. (C'est pour cela que `peintSuite` refait toute la
+   * page pour lui : on ne peut pas ajouter un bout a un trait transparent sans le
+   * foncer la ou les deux se touchent.)
+   */
+  if (t.o === 'surl') {
+    x.lineJoin = 'round';
+    x.lineWidth = Math.max(1, t.e * W);
+    x.beginPath();
+    x.moveTo(pts[0][0] * W, pts[0][1] * H);
+    for (let k = 1; k < n; k++) {
+      const b = pts[k], c = pts[k + 1];
+      if (!c) { x.lineTo(b[0] * W, b[1] * H); break; }
+      x.quadraticCurveTo(b[0] * W, b[1] * H, ((b[0] + c[0]) / 2) * W, ((b[1] + c[1]) / 2) * H);
+    }
+    x.stroke();
+    x.restore();
+    return;
+  }
   /**
    * Quels morceaux peindre — et chacun UNE SEULE FOIS.
    *
@@ -2142,19 +2172,14 @@ function traceUn(x, t, W, H, depuis, fini) {
     const a = pts[k - 1], b = pts[k], c = pts[k + 1];
     // la pression donne l'epaisseur : c'est elle qui fait qu'une note manuscrite ne
     // ressemble pas a du fil de fer
-    const pr = t.o === 'surl' ? 1 : (0.55 + 0.9 * ((a[2] + b[2]) / 2));
-    x.lineWidth = Math.max(1, t.e * W * pr);
+    x.lineWidth = Math.max(1, t.e * W * (0.55 + 0.9 * ((a[2] + b[2]) / 2)));
+    const dx = k === 1 ? a[0] : (a[0] + b[0]) / 2;
+    const dy = k === 1 ? a[1] : (a[1] + b[1]) / 2;
+    const fx = c ? (b[0] + c[0]) / 2 : b[0];
+    const fy = c ? (b[1] + c[1]) / 2 : b[1];
     x.beginPath();
-    if (!lisse) {
-      x.moveTo(a[0] * W, a[1] * H); x.lineTo(b[0] * W, b[1] * H);
-    } else {
-      const dx = k === 1 ? a[0] : (a[0] + b[0]) / 2;
-      const dy = k === 1 ? a[1] : (a[1] + b[1]) / 2;
-      const fx = c ? (b[0] + c[0]) / 2 : b[0];
-      const fy = c ? (b[1] + c[1]) / 2 : b[1];
-      x.moveTo(dx * W, dy * H);
-      x.quadraticCurveTo(b[0] * W, b[1] * H, fx * W, fy * H);
-    }
+    x.moveTo(dx * W, dy * H);
+    x.quadraticCurveTo(b[0] * W, b[1] * H, fx * W, fy * H);
     x.stroke();
   }
   x.restore();

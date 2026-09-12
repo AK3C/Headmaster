@@ -1341,6 +1341,27 @@ setTimeout(async()=>{
       const bout = droite();
       dit('... et il va jusqu au dernier point', bout !== null && bout > 0.655,
         'jusqu a ' + (bout === null ? '?' : bout.toFixed(3)) + ' pour un dernier point a 0.660');
+      // LE SURLIGNEUR EST D'UNE SEULE TEINTE. Peint morceau par morceau — et
+      // transparent —, chaque jointure se superposait a la suivante : la bande foncait
+      // dans les virages, en eventail, avec des coins blancs a l'exterieur des courbes.
+      // Un seul chemin, une seule `stroke()`, et la transparence s'applique a la
+      // REUNION du chemin. La preuve tient en une mesure : nulle part l'encre ne doit
+      // etre plus opaque qu'un seul passage.
+      {
+        p0.traits = [{ o: 'surl', c: '#ffe14d', e: 0.02,
+          p: [[0.20, 0.40, 1], [0.40, 0.55, 1], [0.55, 0.38, 1], [0.72, 0.56, 1],
+            [0.85, 0.40, 1]] }];
+        dessine(0);
+        const d = p0.cv.getContext('2d').getImageData(0, 0, p0.cv.width, p0.cv.height).data;
+        let seul = 0, fort = 0, n = 0;
+        for (let z = 3; z < d.length; z += 4) {
+          if (d[z] > 40) { n++; if (d[z] > fort) fort = d[z]; }
+        }
+        seul = Math.round(255 * 0.34);
+        dit('le surligneur ne se superpose jamais a lui-meme',
+          n > 500 && fort <= seul + 8,
+          'opacite maximale ' + fort + ' pour un passage a ' + seul + ' (' + n + ' pixels)');
+      }
       p0.traits = [];
       dessine(0);
     }
