@@ -239,6 +239,39 @@ setTimeout(async () => {
       await dors(150);
     }
 
+    // LE CLAVIER VIRTUEL. Sur iOS il ne change pas la hauteur de la fenetre, il reduit
+    // la partie VISIBLE : l'app gardait donc sa barre de saisie sous le clavier, iOS
+    // poussait la page vers le haut pour montrer le champ, et ce decalage se defaisait
+    // au premier redessin — la page montait, redescendait, en boucle. On simule ici ce
+    // que `visualViewport` annonce quand le clavier est la.
+    {
+      const vv = window.visualViewport;
+      const comp = document.querySelector('#composer');
+      if (!vv || !comp) {
+        R('le clavier virtuel serre l app', false, 'pas de visualViewport dans ce banc');
+      } else {
+        const vraie = vv.height;
+        const clavier = 320;
+        Object.defineProperty(vv, 'height', { value: vraie - clavier, configurable: true });
+        vv.dispatchEvent(new Event('resize'));
+        await dors(120);
+        const pose = getComputedStyle(document.documentElement).getPropertyValue('--clavier');
+        R('le clavier virtuel serre l app par le bas', parseFloat(pose) === clavier,
+          'rembourrage ' + pose.trim() + ' pour un clavier de ' + clavier + 'px');
+        const rc = comp.getBoundingClientRect();
+        R('... et la barre de saisie reste au-dessus de lui',
+          rc.bottom <= window.innerHeight - clavier + 2,
+          'bas de la barre a ' + Math.round(rc.bottom) + 'px, le clavier commence a '
+            + (window.innerHeight - clavier) + 'px');
+        Object.defineProperty(vv, 'height', { value: vraie, configurable: true });
+        vv.dispatchEvent(new Event('resize'));
+        await dors(120);
+        R('... et tout revient en place quand il se referme',
+          parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--clavier')) === 0,
+          'rembourrage ' + getComputedStyle(document.documentElement).getPropertyValue('--clavier').trim());
+      }
+    }
+
     // L'ECRAN DE DEMARRAGE doit avoir QUITTE le document : c'est un noir plein ecran,
     // et tant qu'il existe il peut revenir — iOS rejoue les animations quand on tourne
     // la tablette, et l'app devenait noire en pivotant.

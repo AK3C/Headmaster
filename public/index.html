@@ -31,7 +31,10 @@
   #wschip,.wi,.card,.chip,.tn,.thumb,.att,.ic,.iconbtn,.rnd,.relance{touch-action:manipulation}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
     font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
-  body{display:flex;flex-direction:column;overflow:hidden;position:relative}
+  /* `--clavier` : la hauteur que le clavier virtuel prend a l'ecran (voir « LE CLAVIER
+     VIRTUEL » plus bas). A zero partout ailleurs, donc sans effet. */
+  body{display:flex;flex-direction:column;overflow:hidden;position:relative;
+    padding-bottom:var(--clavier,0px)}
 
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:6px;pointer-events:none;text-align:center;letter-spacing:.6px;
@@ -6987,8 +6990,43 @@ window.addEventListener('resize', placeTools);
 // temporisation : un recalage differe se voit, c'est exactement le saut qu'on
 // cherche a supprimer. Le cout est de deux mesures par panneau, il y en a deux.
 window.addEventListener('resize', recalerFlux);
-// iOS : le clavier ne declenche pas `resize` mais reduit le viewport visuel.
-if (window.visualViewport) window.visualViewport.addEventListener('resize', recalerFlux);
+
+/**
+ * LE CLAVIER VIRTUEL : l'app se serre au-dessus de lui, elle ne se fait pas pousser.
+ *
+ * Sur iOS, le clavier ne change pas la hauteur de la FENETRE — il reduit la partie
+ * VISIBLE. Notre app, qui fait toute la hauteur de la fenetre, gardait donc sa barre de
+ * saisie sous le clavier. iOS fait alors ce qu'il sait faire : il pousse la page vers le
+ * haut pour montrer le champ. Et comme rien ici ne defile (le corps est en
+ * `overflow:hidden`), ce decalage se defaisait des que quelque chose se redessinait —
+ * la page remontait, redescendait, remontait, en boucle, tant que le clavier etait la.
+ *
+ * On rend donc au navigateur une app qui TIENT dans la partie visible : un rembourrage
+ * en bas, egal a ce que le clavier prend. La barre de saisie se pose juste au-dessus de
+ * lui, iOS n'a plus rien a decouvrir, et l'on remet le decalage qu'il avait deja pose a
+ * zero (`scrollTo`) — sans quoi la page reste haute d'un cran.
+ *
+ * `visualViewport` est la seule source qui sache tout cela ; `resize` de la fenetre ne
+ * dit rien du clavier.
+ */
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const caleClavier = () => {
+    const bas = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    // deux pixels de jeu : le viewport visuel oscille d'un demi-pixel pendant
+    // l'animation du clavier, et repeindre a chaque fois ferait vibrer la barre
+    const pose = parseFloat(document.documentElement.style.getPropertyValue('--clavier')) || 0;
+    if (Math.abs(bas - pose) > 2) {
+      document.documentElement.style.setProperty('--clavier', bas + 'px');
+      recalerFlux();
+    }
+    // iOS a peut-etre deja pousse la page pour montrer le champ : on la repose
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+  };
+  vv.addEventListener('resize', caleClavier);
+  vv.addEventListener('scroll', caleClavier);
+  caleClavier();
+}
 
 /* le chrono du pied avance tout seul : le serveur n'envoie un evenement qu'aux etapes */
 setInterval(() => {
