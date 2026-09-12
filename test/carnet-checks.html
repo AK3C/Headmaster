@@ -349,13 +349,22 @@ setTimeout(async()=>{
     applyZoom(1);
     await dors(120);
     somm.classList.remove('on');
-    // DEUX DOIGTS COLLES, DROIT VERS LE BAS : c'est le geste, et lui seul. Il partait
-    // tout seul plusieurs fois par page — deux mains posees, un pouce et un index
-    // ecartes pour zoomer, un defilement en diagonale suffisaient.
+    // DEUX DOIGTS D'UNE MEME MAIN, DROIT VERS LE BAS : c'est le geste, et lui seul. Il
+    // partait tout seul plusieurs fois par page — deux mains posees, un pouce et un
+    // index ecartes pour zoomer, un defilement en diagonale suffisaient.
     deux('touchstart', [500, 300], [548, 302]);
-    deux('touchmove', [502, 400], [550, 404]);
+    deux('touchmove', [502, 380], [550, 384]);
     await dors(350);
-    dit('deux doigts colles, descendus droit, ouvrent le sommaire',
+    dit('deux doigts descendus droit ouvrent le sommaire',
+      somm.classList.contains('on'), somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
+    deux('touchend', [], []);
+    somm.classList.remove('on');
+    await dors(120);
+    // ... et ils n'ont pas besoin d'etre colles : 140 px d'ecart, 75 px de descente
+    deux('touchstart', [460, 300], [600, 306]);
+    deux('touchmove', [462, 375], [602, 383]);
+    await dors(350);
+    dit('... doigts decolles et courte descente comprises',
       somm.classList.contains('on'), somm.classList.contains('on') ? 'ouvert' : 'RESTE FERME');
     deux('touchend', [], []);
     somm.classList.remove('on');

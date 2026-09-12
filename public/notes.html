@@ -4280,13 +4280,14 @@ function annuleTraceEnCours() {
  * Cela ne suffisait pas : il partait tout seul, plusieurs fois par page. Trois
  * conditions de plus, chacune contre un geste qu'on fait pour autre chose :
  *
- * - **DEUX DOIGTS COLLES** (80 px au plus). C'est le geste qu'on decrit : index et
- *   majeur ensemble. Deux mains, ou un pouce et un index ecartes pour zoomer, sont a
- *   deux ou trois cents pixels l'un de l'autre — et c'est ainsi qu'on ouvrait le
- *   sommaire en voulant faire autre chose ;
+ * - **DEUX DOIGTS DE LA MEME MAIN** (160 px au plus). Index et majeur, meme decolles :
+ *   on ne demande pas de les coller, 80 px rendaient le geste penible. Un pouce et un
+ *   index ecartes pour zoomer, ou deux mains, sont a deux ou trois cents pixels l'un de
+ *   l'autre — et c'est ainsi qu'on ouvrait le sommaire en voulant faire autre chose ;
  * - **DROIT VERS LE BAS** : la descente doit valoir le double du deplacement lateral.
- *   Un defilement en diagonale n'est pas une poussee ;
- * - **90 px et non 60** : le geste se veut deliberé.
+ *   Un defilement en diagonale n'est pas une poussee. C'est cette condition-la, avec
+ *   l'ecart, qui fait le tri — pas la longueur du trajet ;
+ * - **70 px de descente** : de quoi etre deliberé sans avoir a traverser l'ecran.
  *
  * Et jamais pendant que le stylet ecrit, ni sur des contacts larges : une main qui se
  * pose en ecrivant descend, elle aussi.
@@ -4294,7 +4295,7 @@ function annuleTraceEnCours() {
 {
   let g = null;
   const box = $('#carnet');
-  const SOMM_PRES = 80, SOMM_BAS = 90;
+  const SOMM_PRES = 160, SOMM_BAS = 70;
   const milieu = (t) => (t[0].clientY + t[1].clientY) / 2;
   const milieuX = (t) => (t[0].clientX + t[1].clientX) / 2;
   const gros = (t) => paumeTrop(Math.max(t.radiusX || 0, t.radiusY || 0));
