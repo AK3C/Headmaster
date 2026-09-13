@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="commun.css">
+<style>
+  /* l ecran de l app, pas une page de bureau : on serre la hauteur */
+  body{height:620px}
+  .wrap{flex:1;min-height:0;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+  h2.ttl{font:700 13px/1 var(--mono);letter-spacing:1.6px}
+  .sub{font:12.5px/1.55 var(--sans);color:var(--dim);max-width:820px}
+  /* la rangee des chantiers deja ouverts, au repos */
+  .gr{display:flex;gap:11px}
+  .ch{width:176px;height:76px;border:1px solid var(--line);border-radius:9px;background:var(--panel);
+    padding:9px 10px;display:flex;flex-direction:column;justify-content:space-between}
+  .ch .nm{font:700 11px/1.2 var(--mono);letter-spacing:.4px}
+  .ch .pa{font:9px/1.3 var(--mono);color:#3f4c60;word-break:break-all}
+  .ch .tg{font:700 8px/1 var(--mono);letter-spacing:.8px;color:var(--accent);
+    display:inline-flex;align-items:center;gap:4px}
+  .ch.add{border-style:dashed;align-items:center;justify-content:center;color:var(--accent);
+    gap:7px;flex-direction:row;font:700 10px/1 var(--mono);letter-spacing:1px}
+  /* les trois portes */
+  .portes{display:grid;align-items:start;grid-template-columns:1fr 1fr 1fr;gap:13px;margin-top:2px}
+  .p{border:1px solid var(--line);border-radius:11px;background:var(--panel);padding:15px 15px 14px;
+    display:flex;flex-direction:column;gap:10px;opacity:.55}
+  .p.on{border-color:#2b4568;background:#0a1220;box-shadow:0 0 0 1px #17293f inset}
+  .p .hd{display:flex;align-items:center;gap:9px}
+  .p .ico{width:30px;height:30px;border-radius:8px;border:1px solid #223148;background:#0b1421;
+    display:flex;align-items:center;justify-content:center;color:var(--accent);flex:0 0 auto}
+  .p h3{font:700 11.5px/1.2 var(--mono);letter-spacing:.7px}
+  .p .d{font:11.5px/1.55 var(--sans);color:var(--dim)}
+  .p .sp{flex:1}
+  .fld{border:1px solid #223148;border-radius:8px;background:#060a12;padding:10px 11px;
+    font:12px/1.3 var(--mono);color:#41506a}
+  .p.on .fld{border-color:var(--accent);color:var(--txt);background:#05090f}
+  .p.on .fld b{font-weight:400;border-left:1.5px solid var(--accent);margin-left:1px;animation:none}
+  .note{font:10.5px/1.45 var(--mono);color:#4e5e76;display:flex;align-items:center;gap:6px}
+  .note.ok{color:var(--ok)}
+  .note.warn{color:#d29922}
+  /* le pied : le chemin resolu, toujours le meme prefixe */
+  .foot{margin-top:auto;border-top:1px solid var(--line);padding:14px 24px;display:flex;
+    align-items:center;gap:14px;background:#070b12}
+  .path{flex:1;font:13px/1 var(--mono);color:var(--dim)}
+  .path b{color:var(--txt)}
+  .path i{color:#39465a;font-style:normal}
+  .big{font:700 11px/1 var(--mono);letter-spacing:1.1px;color:#08140a;background:var(--ok);
+    border-radius:9px;padding:12px 17px}
+  .ghost{font:700 11px/1 var(--mono);letter-spacing:1.1px;color:var(--dim);background:#0b1018;
+    border:1px solid #1c2836;border-radius:9px;padding:12px 15px}
+</style>
+<div id="mq"><span class="tag">MAQUETTE A</span>
+  <div class="k">ATELIER &middot; NOUVEAU PROJET</div>
+  <h1>Les trois portes</h1>
+  <p>Tout tient sur un ecran : les trois facons de commencer un projet sont posees cote a cote,
+     on tape dans celle qu'on veut. Le chemin final est ecrit en pied, et il ne bouge jamais de
+     <b>/home/ubuntu/code/</b> &mdash; seul le dernier segment se remplit sous les doigts.</p></div>
+<div id="app">
+  <div id="top">
+    <div class="chip"><div class="q"><i style="background:#4f8be3"></i><i style="background:#c0433a"></i><i style="background:#91cd6b"></i><i style="background:#4f8be3"></i><i style="background:#91cd6b"></i><i style="background:#c0433a"></i></div>ATELIER</div>
+    <h2 class="t">CHANTIERS</h2><div class="grow"></div>
+    <span class="pill">__GEAR_S__ REGLAGES</span>
+  </div>
+  <div class="wrap">
+    <div class="gr">
+      <div class="ch"><span class="tg">__GIT_S__ DEPOT GIT</span>
+        <div><div class="nm">Headmaster</div><div class="pa">/home/ubuntu/code/Headmaster</div></div></div>
+      <div class="ch"><span class="tg">__GIT_S__ DEPOT GIT</span>
+        <div><div class="nm">asset-01</div><div class="pa">/home/ubuntu/code/asset-01</div></div></div>
+      <div class="ch"><span class="tg" style="color:#4e5e76">__FILES_S__ DOSSIER</span>
+        <div><div class="nm">bidouilles</div><div class="pa">/home/ubuntu/code/bidouilles</div></div></div>
+      <div class="ch add neuf" data-n="OUVERT">__PLUS_S__ NOUVEAU</div>
+    </div>
+    <div class="portes neuf" data-n="NOUVEAU PROJET">
+      <div class="p">
+        <div class="hd"><div class="ico">__GIT__</div><h3>CLONER</h3></div>
+        <div class="d">Colle l'adresse d'un depot. Le nom du projet est celui du depot, on ne le
+          demande pas &mdash; <i>AK3C/Headmaster</i> devient <i>Headmaster</i>.</div>
+        <div class="fld">https://github.com/&hellip;</div>
+        <div class="note">__ARROW_S__ clone dans /home/ubuntu/code/&lt;depot&gt;</div>
+      </div>
+      <div class="p on">
+        <div class="hd"><div class="ico">__PLUS__</div><h3>NOUVEAU DEPOT</h3></div>
+        <div class="d">Un nom, rien d'autre. S'il existe chez toi sur GitHub on le clone ;
+          sinon on le <b>cree</b>, prive, et le dossier part avec.</div>
+        <div class="fld">moteur-audio<b>&nbsp;</b></div>
+        <div class="note warn">__SEARCH_S__ AK3C/moteur-audio n'existe pas &mdash; il sera cree (prive)</div>
+      </div>
+      <div class="p">
+        <div class="hd"><div class="ico">__FILES__</div><h3>SANS GITHUB</h3></div>
+        <div class="d">Juste un dossier a soi, pour essayer trois choses. Aucun depot, aucun
+          reseau &mdash; <i>git init</i> reste possible plus tard.</div>
+        <div class="fld">nom du dossier&hellip;</div>
+        <div class="note">__ARROW_S__ cree /home/ubuntu/code/&lt;nom&gt;</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot neuf" data-n="LE CHEMIN EST IMPOSE">
+    <div class="path"><i>/home/ubuntu/code/</i><b>moteur-audio</b></div>
+    <span class="ghost">ANNULER</span>
+    <span class="big">CREER LE DEPOT ET OUVRIR</span>
+  </div>
+</div>

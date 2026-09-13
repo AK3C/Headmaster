@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="commun.css">
+<style>
+  /* l ecran de l app, pas une page de bureau : on serre la hauteur */
+  body{height:700px}
+  .wrap{flex:1;min-height:0;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+  h2.ttl{font:700 13px/1 var(--mono);letter-spacing:1.6px}
+  .sub{font:12.5px/1.55 var(--sans);color:var(--dim);max-width:900px}
+  /* LA barre : une seule, et elle devine */
+  .bar{display:flex;align-items:center;gap:12px;border:1.5px solid var(--accent);border-radius:11px;
+    background:#05090f;padding:14px 15px}
+  .bar .ico{color:var(--accent);display:flex}
+  .bar .txt{flex:1;font:15px/1.2 var(--mono);color:var(--txt)}
+  .bar .txt i{font-style:normal;color:#39465a}
+  .bar .cur{display:inline-block;width:1.5px;height:15px;background:var(--accent);
+    vertical-align:-2px;margin-left:1px}
+  .bar .sw{display:flex;align-items:center;gap:8px;font:700 9px/1 var(--mono);letter-spacing:.9px;
+    color:#4e5e76;border:1px solid #1c2836;border-radius:20px;padding:7px 10px 7px 7px}
+  .bar .sw u{width:26px;height:14px;border-radius:8px;background:#141d2b;border:1px solid #22304a;
+    position:relative;text-decoration:none}
+  .bar .sw u::after{content:'';position:absolute;left:2px;top:1.5px;width:9px;height:9px;
+    border-radius:50%;background:#3b4a60}
+  /* ce que la barre comprend : trois cas, sous elle */
+  .cas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:13px}
+  .c{border:1px solid var(--line);border-radius:11px;background:var(--panel);overflow:hidden;opacity:.6}
+  .c.on{opacity:1;border-color:#2b4568;background:#0a1220}
+  .c .hd{display:flex;align-items:center;gap:8px;padding:11px 12px;border-bottom:1px solid var(--line);
+    background:#070b12}
+  .c .hd b{font:700 10px/1 var(--mono);letter-spacing:.9px;color:var(--accent)}
+  .c.on .hd{background:#0b1523}
+  .c .bd{padding:12px;display:flex;flex-direction:column;gap:9px}
+  .tapped{font:12px/1.3 var(--mono);color:#5d6d85;background:#060a12;border:1px solid #182131;
+    border-radius:7px;padding:9px 10px;word-break:break-all}
+  .c.on .tapped{color:var(--txt);border-color:#22304a}
+  .arw{display:flex;align-items:center;gap:7px;font:10px/1 var(--mono);letter-spacing:.7px;color:#3f4c60}
+  .res{font:11px/1.5 var(--mono);color:var(--dim)}
+  .res b{color:var(--txt);font-weight:400}
+  .res .ok{color:var(--ok)}.res .wn{color:#d29922}
+  /* le pied : ce qui sera fait, en une ligne, et le bouton qui change de mot */
+  .foot{margin-top:auto;border-top:1px solid var(--line);padding:14px 24px;display:flex;
+    align-items:center;gap:14px;background:#070b12}
+  .path{flex:1;font:13px/1 var(--mono);color:var(--dim)}
+  .path i{color:#39465a;font-style:normal}.path b{color:var(--txt)}
+  .big{font:700 11px/1 var(--mono);letter-spacing:1.1px;color:#08140a;background:var(--ok);
+    border-radius:9px;padding:12px 17px}
+  .ghost{font:700 11px/1 var(--mono);letter-spacing:1.1px;color:var(--dim);background:#0b1018;
+    border:1px solid #1c2836;border-radius:9px;padding:12px 15px}
+</style>
+<div id="mq"><span class="tag">MAQUETTE C</span>
+  <div class="k">ATELIER &middot; NOUVEAU PROJET</div>
+  <h1>La barre qui devine</h1>
+  <p>Un seul champ, et il reconnait ce qu'on lui donne : une adresse se clone, un nom se cherche
+     sur GitHub &mdash; trouve on clone, absent on cree. L'interrupteur <b>SANS GITHUB</b> coupe le
+     reseau et n'en fait qu'un dossier. Trois cas, zero ecran de plus.</p></div>
+<div id="app">
+  <div id="top">
+    <div class="chip"><div class="q" style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px"><i style="background:#4f8be3"></i><i style="background:#c0433a"></i><i style="background:#91cd6b"></i><i style="background:#4f8be3"></i><i style="background:#91cd6b"></i><i style="background:#c0433a"></i></div>ATELIER</div>
+    <h2 class="t">CHANTIERS</h2><div class="grow"></div>
+    <span class="pill">__GEAR_S__ REGLAGES</span>
+  </div>
+  <div class="wrap">
+    <div>
+      <h2 class="ttl">NOUVEAU PROJET</h2>
+      <div class="sub" style="margin-top:6px">Colle une adresse, ou tape un nom.</div>
+    </div>
+    <div class="bar neuf" data-n="LE SEUL CHAMP">
+      <span class="ico">__SEARCH__</span>
+      <span class="txt">moteur-audio<span class="cur"></span></span>
+      <span class="sw"><u></u>SANS GITHUB</span>
+    </div>
+    <div class="cas">
+      <div class="c">
+        <div class="hd">__GIT_S__ <b>UNE ADRESSE</b></div>
+        <div class="bd">
+          <div class="tapped">https://github.com/AK3C/Headmaster.git</div>
+          <div class="arw">__ARROW_S__ RECONNU : ON CLONE</div>
+          <div class="res">nom = <b>Headmaster</b>, celui du depot &mdash; on ne le demande pas.<br>
+            <span class="ok">&rarr; /home/ubuntu/code/Headmaster</span></div>
+        </div>
+      </div>
+      <div class="c on">
+        <div class="hd">__PLUS_S__ <b>UN NOM INCONNU</b></div>
+        <div class="bd">
+          <div class="tapped">moteur-audio</div>
+          <div class="arw">__ARROW_S__ CHERCHE CHEZ AK3C&hellip; ABSENT</div>
+          <div class="res"><span class="wn">le depot sera cree</span>, prive, puis clone ici.<br>
+            <span class="ok">&rarr; /home/ubuntu/code/moteur-audio</span></div>
+        </div>
+      </div>
+      <div class="c">
+        <div class="hd">__FILES_S__ <b>SANS GITHUB</b></div>
+        <div class="bd">
+          <div class="tapped">bidouilles</div>
+          <div class="arw">__ARROW_S__ INTERRUPTEUR ACTIF : DOSSIER SEUL</div>
+          <div class="res">aucun depot, aucun reseau &mdash; on demande juste le nom du dossier.<br>
+            <span class="ok">&rarr; /home/ubuntu/code/bidouilles</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot neuf" data-n="TOUJOURS LE MEME PREFIXE">
+    <div class="path"><i>/home/ubuntu/code/</i><b>moteur-audio</b> &nbsp;<i>&mdash; depot a creer, prive</i></div>
+    <span class="ghost">ANNULER</span>
+    <span class="big">CREER ET OUVRIR</span>
+  </div>
+</div>

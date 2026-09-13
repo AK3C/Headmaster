@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="commun.css">
+<style>
+  /* l ecran de l app, pas une page de bureau : on serre la hauteur */
+  body{height:760px}
+  .wrap{flex:1;min-height:0;padding:18px 20px 20px;display:flex;gap:14px}
+  /* trois ecrans successifs, montres cote a cote : c'est le FILM du geste */
+  .sc{flex:1;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--panel);
+    display:flex;flex-direction:column;overflow:hidden}
+  .sc.now{border-color:#2b4568;box-shadow:0 0 0 1px #17293f inset}
+  .rail{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:11px 13px;
+    border-bottom:1px solid var(--line);background:#070b12}
+  .st{display:flex;align-items:center;gap:6px;font:700 9px/1 var(--mono);letter-spacing:.9px;color:#3c4a5e}
+  .st u{width:17px;height:17px;border-radius:50%;border:1px solid #22304a;display:flex;
+    align-items:center;justify-content:center;font:700 9px/1 var(--mono);text-decoration:none}
+  .st.on{color:var(--accent)}
+  .st.on u{border-color:var(--accent);background:#0d1b2c;color:var(--accent)}
+  .st.done{color:var(--ok)}.st.done u{border-color:#2b4a2f;background:#0b140f;color:var(--ok)}
+  .rail .bar{flex:1;height:1px;background:#182131}
+  .bd{flex:1;min-height:0;padding:15px 15px 13px;display:flex;flex-direction:column;gap:11px}
+  .q{font:700 12.5px/1.35 var(--sans);letter-spacing:-.1px}
+  .qs{font:11.5px/1.5 var(--sans);color:var(--dim)}
+  .opt{border:1px solid var(--line);border-radius:9px;background:#070b12;padding:11px 12px;
+    display:flex;align-items:center;gap:11px}
+  .opt.on{border-color:var(--accent);background:#0a1220}
+  .opt .ico{width:26px;height:26px;border-radius:7px;border:1px solid #223148;background:#0b1421;
+    display:flex;align-items:center;justify-content:center;color:var(--accent);flex:0 0 auto}
+  .opt b{display:block;font:700 10.5px/1.3 var(--mono);letter-spacing:.6px}
+  .opt s{display:block;text-decoration:none;font:11px/1.4 var(--sans);color:var(--dim);margin-top:2px}
+  .fld{border:1px solid var(--accent);border-radius:8px;background:#05090f;padding:12px 12px;
+    font:13px/1.3 var(--mono);color:var(--txt)}
+  .fld i{font-style:normal;color:#39465a}
+  .note{font:10.5px/1.45 var(--mono);display:flex;align-items:flex-start;gap:6px;color:#4e5e76}
+  .note.ok{color:var(--ok)}.note.warn{color:#d29922}
+  .rec{border:1px solid var(--line);border-radius:9px;background:#070b12;overflow:hidden}
+  .rec div{display:flex;gap:10px;padding:9px 11px;border-bottom:1px solid #121a26;
+    font:11px/1.4 var(--mono)}
+  .rec div:last-child{border:0}
+  .rec em{flex:0 0 74px;font-style:normal;color:#3f4c60;letter-spacing:.5px}
+  .rec b{font-weight:400;color:var(--txt);word-break:break-all}
+  .ft{flex:0 0 auto;display:flex;gap:8px;padding:11px 13px;border-top:1px solid var(--line);background:#070b12}
+  .ft .grow{flex:1}
+  .big{font:700 10px/1 var(--mono);letter-spacing:1px;color:#08140a;background:var(--ok);
+    border-radius:8px;padding:11px 14px}
+  .ghost{font:700 10px/1 var(--mono);letter-spacing:1px;color:var(--dim);background:#0b1018;
+    border:1px solid #1c2836;border-radius:8px;padding:11px 13px}
+  .lbl{position:absolute;font:700 9px/1 var(--mono);letter-spacing:1px;color:#2f3a49}
+</style>
+<div id="mq"><span class="tag">MAQUETTE B</span>
+  <div class="k">ATELIER &middot; NOUVEAU PROJET</div>
+  <h1>L'assistant en trois temps</h1>
+  <p>Une question par ecran, jamais deux. On choisit la source, on donne le nom, on relit ce qui
+     va etre fait &mdash; et rien n'est cree avant le troisieme ecran. Les trois vignettes ci-dessous
+     sont le <b>meme ecran</b> a trois instants, pas trois colonnes.</p></div>
+<div id="app">
+  <div id="top">
+    <div class="chip"><div class="q" style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px"><i style="background:#4f8be3"></i><i style="background:#c0433a"></i><i style="background:#91cd6b"></i><i style="background:#4f8be3"></i><i style="background:#91cd6b"></i><i style="background:#c0433a"></i></div>ATELIER</div>
+    <h2 class="t">NOUVEAU PROJET</h2><div class="grow"></div>
+    <span class="pill">__BACK_S__ CHANTIERS</span>
+  </div>
+  <div class="wrap">
+
+    <div class="sc">
+      <div class="rail"><span class="st on"><u>1</u>SOURCE</span><span class="bar"></span>
+        <span class="st"><u>2</u>NOM</span><span class="bar"></span><span class="st"><u>3</u>CREER</span></div>
+      <div class="bd">
+        <div><div class="q">D'ou part ce projet ?</div>
+          <div class="qs">Trois chemins, et un seul a prendre.</div></div>
+        <div class="opt"><div class="ico">__GIT_M__</div>
+          <div><b>UN DEPOT EXISTANT</b><s>Colle l'adresse &mdash; le nom sera celui du depot</s></div></div>
+        <div class="opt on"><div class="ico">__PLUS_M__</div>
+          <div><b>UN NOUVEAU DEPOT</b><s>Un nom ; s'il n'existe pas, on le cree sur GitHub</s></div></div>
+        <div class="opt"><div class="ico">__FILES_M__</div>
+          <div><b>SANS GITHUB</b><s>Un dossier seul, sans depot ni reseau</s></div></div>
+      </div>
+      <div class="ft"><span class="ghost">ANNULER</span><span class="grow"></span><span class="big">SUITE</span></div>
+    </div>
+
+    <div class="sc now neuf" data-n="ECRAN COURANT">
+      <div class="rail"><span class="st done"><u>&#10003;</u>SOURCE</span><span class="bar"></span>
+        <span class="st on"><u>2</u>NOM</span><span class="bar"></span><span class="st"><u>3</u>CREER</span></div>
+      <div class="bd">
+        <div><div class="q">Comment s'appelle-t-il ?</div>
+          <div class="qs">Ce nom sert au depot <b>et</b> au dossier : les deux ne se separent jamais.</div></div>
+        <div class="fld">moteur-audio</div>
+        <div class="note warn">__SEARCH_S__ <span>AK3C/moteur-audio n'existe pas encore.<br>Il sera cree prive, puis clone ici.</span></div>
+        <div class="note">__FILES_S__ <span>/home/ubuntu/code/<b style="color:#e8edf5;font-weight:400">moteur-audio</b> est libre</span></div>
+      </div>
+      <div class="ft"><span class="ghost">__BACK_S__ RETOUR</span><span class="grow"></span><span class="big">SUITE</span></div>
+    </div>
+
+    <div class="sc">
+      <div class="rail"><span class="st done"><u>&#10003;</u>SOURCE</span><span class="bar"></span>
+        <span class="st done"><u>&#10003;</u>NOM</span><span class="bar"></span><span class="st on"><u>3</u>CREER</span></div>
+      <div class="bd">
+        <div><div class="q">Voila ce qui va se passer.</div>
+          <div class="qs">Rien n'a encore ete cree.</div></div>
+        <div class="rec">
+          <div><em>DEPOT</em><b>AK3C/moteur-audio &mdash; a creer, prive</b></div>
+          <div><em>DOSSIER</em><b>/home/ubuntu/code/moteur-audio</b></div>
+          <div><em>GIT</em><b>init + remote origin + premier push</b></div>
+          <div><em>ENSUITE</em><b>le chantier s'ouvre dans l'atelier</b></div>
+        </div>
+        <div class="note ok">__ARROW_S__ un seul geste, et l'editeur est devant toi</div>
+      </div>
+      <div class="ft"><span class="ghost">__BACK_S__ RETOUR</span><span class="grow"></span><span class="big">CREER</span></div>
+    </div>
+
+  </div>
+</div>
