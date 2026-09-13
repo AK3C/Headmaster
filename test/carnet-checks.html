@@ -830,6 +830,26 @@ setTimeout(async()=>{
   dit('ouvrir un document ramene la barre',
     fermee && !document.body.classList.contains('sansbarre'),
     'fermee avant : ' + fermee + ', apres : ' + document.body.classList.contains('sansbarre'));
+  // ... la barre d'OUTILS, elle, reste fermee : ouvrir un livre n'est pas prendre un
+  // crayon. Elle se rouvrait a chaque carnet ouvert, parce que la redessiner valait
+  // s'en servir.
+  {
+    const outils = document.querySelector('#barre');
+    const vrai2 = CRAYON_MS;
+    CRAYON_MS = 200;
+    crayonVu();
+    await dors(400);
+    const partieAvant = outils.classList.contains('parti');
+    CRAYON_MS = 36e5;
+    document.querySelector(`#onglets .ong[data-id="${premier}"]`).click();
+    await dors(700);
+    dit('ouvrir un livre ne rouvre pas la barre d outils',
+      partieAvant && outils.classList.contains('parti'),
+      'fermee avant : ' + partieAvant + ', classe apres : « ' + outils.className + ' »');
+    crayonVu();                 // on la remet en place pour la suite du banc
+    CRAYON_MS = vrai2;
+    await dors(150);
+  }
   document.querySelector(`#onglets .ong[data-id="${premier}"]`).click();
   await dors(600);
 
