@@ -1879,13 +1879,25 @@ setTimeout(() => {
   console.log('71b. ... et il dit quel projet regarder :', dernierProjet(),
     dernierProjet() === '/p/alpha' ? 'OK' : 'KO');
 
-  // Le point qui distingue l'atelier du carnet : changer d'espace ne le ferme pas, il
-  // SUIT. Sans ce message, on croyait editer alpha en regardant l'arbre de beta.
+  // CHOISIR UN ESPACE, C'EST PARTIR AILLEURS : la couche se retire. Elle restait posee,
+  // et depuis l'atelier taper la vignette du projet ou l'on etait DEJA ne changeait rien
+  // (`cwd === WS`) — sans clavier, on n'en sortait plus.
   ctx.applyWs('/p/beta');
-  console.log('71c. changer d espace emmene l atelier :', dernierProjet() + ' couche='
-    + (codeAffiche() ? 'affichee' : 'cachee'),
-    dernierProjet() === '/p/beta' && codeAffiche() ? 'OK' : 'KO');
+  console.log('71c. changer d espace fait sortir de l atelier :',
+    'ws=' + ws() + ' couche=' + (codeAffiche() ? 'affichee' : 'cachee'),
+    ws() === '/p/beta' && !codeAffiche() ? 'OK' : 'KO');
 
+  key('c');
+  console.log('71c1. ... et il sait toujours quel projet regarder :', dernierProjet(),
+    dernierProjet() === '/p/beta' ? 'OK' : 'KO');
+
+  // le cas qui enfermait : la vignette de l'espace COURANT, tapee depuis l'atelier
+  ctx.pickWs('/p/beta');
+  console.log('71c2. la vignette de l espace courant en fait sortir aussi :',
+    'ws=' + ws() + ' couche=' + (codeAffiche() ? 'affichee' : 'cachee'),
+    ws() === '/p/beta' && !codeAffiche() ? 'OK' : 'KO');
+
+  key('c');
   key('c');
   console.log('71d. « c » referme l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
     + ' ws=' + ws(), !codeAffiche() && ws() === '/p/beta' ? 'OK' : 'KO');
@@ -1918,6 +1930,12 @@ setTimeout(() => {
     console.log('71e3. la vignette s allume quand l atelier est ouvert :',
       rallumee ? rallumee.className : 'absente',
       rallumee && rallumee._cls.has('on') ? 'OK' : 'KO');
+    // ... et le PROJET, lui, s eteint : le laisser allume faisait croire qu on etait
+    // encore dans son espace, donc que le taper ne servait a rien.
+    const projets = byId.wsitems.children.filter((el) => !el._cls.has('atelier'));
+    console.log('71e4. ... et aucun projet ne reste selectionne :',
+      projets.filter((el) => el._cls.has('on')).length + ' allume(s)',
+      projets.every((el) => !el._cls.has('on')) ? 'OK' : 'KO');
     key('c');   // et l'on en ressort
   }
 

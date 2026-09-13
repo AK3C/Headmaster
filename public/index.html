@@ -7213,6 +7213,12 @@ renderWs = function () {
   _renderWsV2();
   const box = $('#wsitems');
   if (!box || !document.createElement) return;
+  // L'atelier a l'ecran, c'est LUI qu'on regarde : laisser la vignette du projet allumee
+  // a cote faisait croire qu'on etait encore dans l'espace — et donc que le taper ne
+  // servait a rien.
+  if (CODE_ON) {
+    for (const t of document.querySelectorAll('#wsitems .wi')) t.classList.remove('on');
+  }
   const el = document.createElement('div');
   el.className = 'wi atelier' + (CODE_ON ? ' on' : '');
   el.title = "atelier de code (c)";
@@ -7352,13 +7358,40 @@ ditBandeau = function () {
   majFocusCode();
   return r;
 };
+/**
+ * ON SORT DE L'ATELIER EN CHOISISSANT UN ESPACE.
+ *
+ * L'atelier ne SUIT plus le projet regarde — c'est un univers a part —, mais il reste une
+ * COUCHE posee sur l'app (z-index 20). Sans cette regle, on y restait enferme : ouvrir le
+ * bandeau depuis l'atelier et taper la vignette du projet ou l'on etait DEJA ne changeait
+ * rien du tout (`cwd === WS`), la couche restait, et `c` — la seule autre sortie — demande
+ * un clavier qu'une tablette n'a pas.
+ *
+ * Choisir un espace, c'est le geste de partir ailleurs : on ferme. `echap` dans le
+ * bandeau, lui, ne passe pas par la — annuler un tour de piste ne doit pas faire sortir
+ * de l'atelier d'ou l'on venait.
+ */
 const _applyWsCode = applyWs;
 applyWs = function (cwd, want, dir) {
+  const bouge = cwd !== WS;
   const r = _applyWsCode(cwd, want, dir);
+  if (bouge && CODE_ON) showCode(false);
   if (CODE_CHARGE) ditProjetAuCode(false);
-  // on ne reste pas dans l'atelier d'un espace qui n'en a pas
-  // l'atelier ne dépend plus de l'espace regarde : changer de projet ne le ferme pas
   return r;
+};
+
+// la vignette tapee au doigt : elle ferme l'atelier MEME si c'est l'espace ou l'on est
+const _pickWsCode = pickWs;
+pickWs = function (cwd) {
+  if (CODE_ON) showCode(false);
+  return _pickWsCode(cwd);
+};
+
+// entree, ou le chiffre d'une vignette : meme geste, meme regle
+const _wsBarEnterCode = wsBarEnter;
+wsBarEnter = function (i) {
+  if (CODE_ON) showCode(false);
+  return _wsBarEnterCode(i);
 };
 
 /**
