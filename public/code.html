@@ -178,6 +178,10 @@
   .tn:hover{background:#141a21}
   .tn.on{background:#101a28;color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
   .tn.on .nm{color:var(--accent)}
+  /* LA SELECTION — propre a l'atelier. Le fichier OUVERT (`.on`) et le fichier VISE
+     (`.sel`) ne sont pas la meme chose : on copie un fichier sans l'ouvrir. */
+  .tn.sel{outline:1px solid var(--accent);outline-offset:-1px;background:#0d1724}
+  .tn.coupe .nm{opacity:.45;font-style:italic}
   .tn .ic{width:13px;height:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
   .tn .ic svg,.tn .chev{width:13px;height:13px}
   .tn .chev{width:9px;height:9px;flex:0 0 auto;opacity:.6}
@@ -1049,6 +1053,94 @@ function closeTreeMenu() {
   if (m) m.remove();
 }
 
+/* ---------- SELECTIONNER, COPIER, COLLER, SUPPRIMER ----------
+ * Taper une ligne de l'arbre la VISE. Trois consequences, et les trois sont demandees :
+ * la selection de texte du systeme disparait (sur iPad elle s'accroche au moindre appui
+ * et avale le geste suivant), le clavier revient a l'atelier — sans quoi `tab` irait
+ * indenter dans l'editeur au lieu d'ouvrir les espaces —, et `c x v suppr` agissent
+ * desormais sur CE fichier.
+ *
+ * `.sel` n'est pas `.on` : `.on` est le fichier ouvert dans l'editeur, `.sel` celui
+ * qu'on vise. On copie un fichier sans avoir a l'ouvrir.
+ */
+let SEL = null;          // { chemin, dossier }
+let PRESSE = null;       // { chemin, couper }
+
+function selArbre(chemin, dossier) {
+  SEL = { chemin, dossier: !!dossier };
+  // la selection du systeme : elle survivrait au tap et volerait le c/x/v suivant
+  try { const g = window.getSelection(); if (g && g.removeAllRanges) g.removeAllRanges(); } catch {}
+  const a = document.activeElement;
+  if (a && a !== document.body && a.blur) a.blur();
+  marqueSel();
+}
+
+/** Les classes seules : redessiner tout l'arbre a chaque tap serait un clignotement. */
+function marqueSel() {
+  for (const el of document.querySelectorAll('#treeBody .tn')) {
+    const c = el.dataset ? el.dataset.chemin : '';
+    el.classList.toggle('sel', !!SEL && c === SEL.chemin);
+    el.classList.toggle('coupe', !!PRESSE && PRESSE.couper && c === PRESSE.chemin);
+  }
+}
+
+/** Le dossier ou l'on colle : celui qu'on vise, ou celui qui CONTIENT ce qu'on vise. */
+function dossierVise() {
+  if (!SEL) return ROOT;
+  return SEL.dossier ? SEL.chemin : SEL.chemin.replace(/\/[^/]+$/, '');
+}
+
+function copieSel(couper) {
+  if (!SEL) return;
+  PRESSE = { chemin: SEL.chemin, couper: !!couper };
+  marqueSel();
+  toast((couper ? 'coupe : ' : 'copie : ') + base(SEL.chemin));
+}
+
+async function colleSel() {
+  if (!PRESSE) return toast('rien dans le presse-papier');
+  const vers = dossierVise();
+  if (!vers) return;
+  const r = await post('/api/fs',
+    { action: PRESSE.couper ? 'deplace' : 'copie', from: PRESSE.chemin, vers })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return toast('echec : ' + r.error);
+  const source = PRESSE.chemin.replace(/\/[^/]+$/, '');
+  if (PRESSE.couper) PRESSE = null;         // un couper ne se colle qu'une fois
+  await rafraichitDossier(source);
+  if (vers !== source) await rafraichitDossier(vers);
+  if (r.chemin) selArbre(r.chemin, SEL && SEL.dossier);
+  toast(r.nom + ' colle');
+}
+
+async function supprimeSel() {
+  if (!SEL) return;
+  const quoi = base(SEL.chemin);
+  const ok = await ask('SUPPRIMER', (SEL.dossier ? 'Le dossier « ' : 'Le fichier « ') + quoi
+    + ' » part a la corbeille. Rien n est efface pour de bon : on peut le reprendre sur '
+    + 'le serveur.', 'SUPPRIMER');
+  if (!ok) return;
+  const r = await post('/api/fs', { action: 'supprime', from: SEL.chemin })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return toast('echec : ' + r.error);
+  const parent = SEL.chemin.replace(/\/[^/]+$/, '');
+  // l'onglet d'un fichier supprime n'a plus rien a montrer
+  if (!SEL.dossier && TABS.includes(SEL.chemin)) fermeOnglet(SEL.chemin);
+  SEL = null;
+  if (PRESSE && PRESSE.chemin === quoi) PRESSE = null;
+  await rafraichitDossier(parent);
+  toast(quoi + ' a la corbeille');
+}
+
+/** Relire un dossier de l'arbre apres l'avoir change sous les pieds du rendu. */
+async function rafraichitDossier(dir) {
+  if (!dir) return;
+  TREE.delete(dir);
+  TREE_LIMIT.delete(dir);
+  await treeLoad(dir);
+  renderTree();
+}
+
 function treeMenu(x, y, chemin, estDossier) {
   closeTreeMenu();
   const m = document.createElement('div');
@@ -1134,6 +1226,9 @@ function renderTree() {
         + '<span class="ic">' + (e.dir ? foldIcon(open) : docIcon(e.name)) + '</span>'
         + '<span class="nm">' + esc(e.name) + (e.dir ? '/' : '') + '</span>'
         + (e.dir ? '' : '<button class="dl" title="telecharger">' + SVG.down + '</button>');
+      el.dataset.chemin = full;
+      if (SEL && SEL.chemin === full) el.classList.add('sel');
+      if (PRESSE && PRESSE.couper && PRESSE.chemin === full) el.classList.add('coupe');
       el.onclick = (ev) => {
         // le bouton vit DANS la ligne : sans cette sortie, telecharger ouvrirait aussi
         // le fichier dans l'editeur — et sur un binaire ca affiche « binaire »
@@ -1141,6 +1236,7 @@ function renderTree() {
           ev.stopPropagation();
           return telecharger(full);
         }
+        selArbre(full, e.dir);
         return e.dir ? treeToggle(full) : openFile(full);
       };
       el.oncontextmenu = (ev) => { ev.preventDefault(); treeMenu(ev.clientX, ev.clientY, full, e.dir); };
@@ -1671,6 +1767,16 @@ document.addEventListener('keydown', (e) => {
     // echap rend le clavier a l'atelier sans rien perdre de ce qui est tape
     if (e.key === 'Escape') { e.preventDefault(); t.blur(); }
     return;
+  }
+  // UNE LIGNE DE L'ARBRE EST VISEE : les touches lui appartiennent. `c` ne fait donc
+  // plus sortir de l'atelier tant qu'un fichier est selectionne — c'est « copier ».
+  // Echap rend la selection, et avec elle le sens d'origine des touches.
+  if (SEL) {
+    if (e.key === 'c' || e.key === 'C') { e.preventDefault(); return copieSel(false); }
+    if (e.key === 'x' || e.key === 'X') { e.preventDefault(); return copieSel(true); }
+    if (e.key === 'v' || e.key === 'V') { e.preventDefault(); return colleSel(); }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return supprimeSel(); }
+    if (e.key === 'Escape') { e.preventDefault(); SEL = null; PRESSE = null; return marqueSel(); }
   }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); return montreArbre(document.body.classList.contains('sansarbre')); }
   if (e.key === 't' || e.key === 'T') { e.preventDefault(); return montreTerm(document.body.classList.contains('sansterm')); }

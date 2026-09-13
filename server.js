@@ -679,6 +679,39 @@ function gitFait(args, cwd, ms) {
 
 const gitDit = (r) => (r.err || 'git a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300);
 
+/**
+ * COPIER, DEPLACER, SUPPRIMER depuis l'arbre : ou a-t-on le droit de toucher ?
+ *
+ * Les racines connues, et elles seules : les chantiers de l'atelier, les projets des
+ * agents, les carnets, `CODE_DIR`. Et STRICTEMENT dedans — on ne supprime pas la racine
+ * d'un projet d'un appui long. L'URL de l'app n'a pas de jeton : sans cette borne, qui
+ * est sur le tailnet effacerait n'importe quoi sur la machine.
+ */
+function racinesFs() {
+  const r = [CODE_DIR, NOTES_DIR];
+  try { for (const c of loadChantiers()) r.push(c.dir); } catch {}
+  try { for (const x of loadProjects()) r.push(x.cwd); } catch {}
+  return r.filter(Boolean).map((x) => path.resolve(x));
+}
+
+function dansUneRacine(f) {
+  const abs = path.resolve(f);
+  return racinesFs().some((r) => abs !== r && abs.startsWith(r + path.sep));
+}
+
+/** `rapport.md` pris ? `rapport-2.md`. On ne remplace jamais ce qui est deja la. */
+function nomLibre(dossier, nom) {
+  if (!fs.existsSync(path.join(dossier, nom))) return nom;
+  const pt = nom.lastIndexOf('.');
+  const base = pt > 0 ? nom.slice(0, pt) : nom;
+  const ext = pt > 0 ? nom.slice(pt) : '';
+  for (let i = 2; i < 999; i++) {
+    const essai = `${base}-${i}${ext}`;
+    if (!fs.existsSync(path.join(dossier, essai))) return essai;
+  }
+  return `${base}-${Date.now()}${ext}`;
+}
+
 /** Les skills d'un dossier — dossier inconnu (agent ancien) = aucun skill impose. */
 function skillsForCwd(cwd) {
   const p = loadProjects().find((x) => x.cwd === cwd);
@@ -4295,6 +4328,52 @@ async function handle(req, res, url) {
       try { after = fs.statSync(f).mtimeMs; } catch {}
       log(`fichier ecrit depuis l'editeur : ${f}`);
       return send(res, 200, { ok: true, mtime: after });
+    }
+
+    // --- copier, deplacer, supprimer depuis l'arbre ---
+    // SUPPRIMER, C'EST METTRE A LA CORBEILLE. Un `rm -rf` declenche d'un appui long sur
+    // un telephone ne se rattrape pas ; un deplacement dans `corbeille/` se defait a la
+    // main, et sur le meme disque il ne coute ni temps ni place.
+    if (p === '/api/fs') {
+      const action = String(body.action || '');
+      const from = expandHome(String(body.from || ''));
+      if (!from || !path.isAbsolute(from)) return send(res, 400, { error: 'chemin absolu attendu' });
+      if (!dansUneRacine(from)) return send(res, 403, { error: 'hors des projets ouverts' });
+      let st = null;
+      try { st = fs.lstatSync(from); } catch {}
+      if (!st) return send(res, 404, { error: 'introuvable' });
+
+      if (action === 'supprime') {
+        const bac = path.join(STATE_DIR, 'corbeille',
+          new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
+        try {
+          fs.mkdirSync(bac, { recursive: true });
+          fs.renameSync(from, path.join(bac, path.basename(from)));
+        } catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+        log(`corbeille : ${from} → ${bac}`);
+        return send(res, 200, { ok: true, corbeille: path.join(bac, path.basename(from)) });
+      }
+
+      if (action !== 'copie' && action !== 'deplace') {
+        return send(res, 400, { error: 'action inconnue : copie | deplace | supprime' });
+      }
+      const vers = expandHome(String(body.vers || ''));
+      if (!vers || !path.isAbsolute(vers)) return send(res, 400, { error: 'destination attendue' });
+      let dst = null;
+      try { dst = fs.statSync(vers); } catch {}
+      if (!dst || !dst.isDirectory()) return send(res, 400, { error: 'la destination n est pas un dossier' });
+      // coller un dossier DANS lui-meme copierait a l'infini
+      if (st.isDirectory() && (path.resolve(vers) + path.sep).startsWith(path.resolve(from) + path.sep)) {
+        return send(res, 400, { error: 'on ne colle pas un dossier dans lui-meme' });
+      }
+      const nom = nomLibre(vers, path.basename(from));
+      const cible = path.join(vers, nom);
+      try {
+        if (action === 'copie') fs.cpSync(from, cible, { recursive: true });
+        else fs.renameSync(from, cible);
+      } catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+      log(`${action} : ${from} → ${cible}`);
+      return send(res, 200, { ok: true, chemin: cible, nom });
     }
 
     // --- le tuteur agit sur la page ouverte ---

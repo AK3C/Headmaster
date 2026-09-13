@@ -241,6 +241,74 @@ async function jeuEtroit(PROJET) {
       window.prompt = vrai;
     }
 
+    /* ---------- VISER UNE LIGNE, PUIS c / x / v / suppr ----------
+       Sur iPad, la selection de texte du systeme s'accroche au moindre appui et avale
+       le geste suivant : taper une ligne doit la balayer. Et tant qu'une ligne est
+       visee, `c` copie — il ne fait plus sortir de l'atelier. */
+    {
+      const tape = (k) => document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      const lignes = () => [...document.querySelectorAll('#treeBody .tn')];
+      const nomsDe = async (d) => {
+        const t = await (await fetch('/api/tree?dir=' + encodeURIComponent(d))).json();
+        return (t.entries || []).map((x) => x.name);
+      };
+
+      const cible = lignes().find((el) => (el.dataset.chemin || '').endsWith('/note.md'));
+      cible.click();
+      dis('taper une ligne la vise', cible.className,
+        cible.classList.contains('sel') && SEL && SEL.chemin.endsWith('/note.md'));
+      dis('... et la selection de texte du systeme est balayee',
+        (window.getSelection() || { rangeCount: 0 }).rangeCount + ' plage(s)',
+        (window.getSelection() || { rangeCount: 0 }).rangeCount === 0);
+
+      // `c` : copier, et non « sortir de l'atelier »
+      tape('c');
+      dis('« c » copie la ligne visee au lieu de sortir',
+        PRESSE ? (PRESSE.couper ? 'coupe' : 'copie') : 'rien',
+        !!PRESSE && !PRESSE.couper && PRESSE.chemin.endsWith('/note.md'));
+      await colleSel();
+      await jusqua(async () => (await nomsDe(PROJET)).includes('note-2.md'), 4000);
+      dis('« v » colle a cote, sans ecraser', (await nomsDe(PROJET)).filter((n) => /^note/.test(n)).join(' '),
+        (await nomsDe(PROJET)).includes('note.md') && (await nomsDe(PROJET)).includes('note-2.md'));
+
+      // `x` puis `v` dans un dossier : la copie DEMENAGE
+      const copie = lignes().find((el) => (el.dataset.chemin || '').endsWith('/note-2.md'));
+      copie.click();
+      tape('x');
+      dis('« x » marque la ligne comme coupee',
+        copie.classList.contains('coupe') ? 'coupee' : 'inchangee',
+        !!PRESSE && PRESSE.couper);
+      SEL = { chemin: PROJET + '/brouillons', dossier: true };
+      await colleSel();
+      await jusqua(async () => (await nomsDe(PROJET + '/brouillons')).includes('note-2.md'), 4000);
+      dis('... et « v » la deplace, elle ne se duplique pas',
+        'source: ' + (await nomsDe(PROJET)).includes('note-2.md'),
+        !(await nomsDe(PROJET)).includes('note-2.md'));
+
+      // suppr : la popup, puis la corbeille — rien n'est efface pour de bon
+      SEL = { chemin: PROJET + '/brouillons/note-2.md', dossier: false };
+      const fini = supprimeSel();
+      await jusqua(() => !document.getElementById('dem').hidden);
+      dis('« suppr » demande avant de supprimer',
+        document.getElementById('demT').textContent, !document.getElementById('dem').hidden);
+      document.getElementById('demO').click();
+      await fini;
+      dis('... et la ligne part a la corbeille',
+        (await nomsDe(PROJET + '/brouillons')).join(' ') || 'dossier vide',
+        !(await nomsDe(PROJET + '/brouillons')).includes('note-2.md'));
+      // `tab` appartient a la MERE : il ouvre les espaces. Il se perdait des que le
+      // clavier etait reste dans l'editeur — ou il indente, et c'est voulu.
+      {
+        lignes()[0].click();
+        const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        document.dispatchEvent(ev);
+        dis('« tab » part a l app pour ouvrir les espaces',
+          ev.defaultPrevented ? 'transmis' : 'perdu', ev.defaultPrevented);
+      }
+      SEL = null; PRESSE = null; marqueSel();
+    }
+
     /* ---------- l'editeur ---------- */
     await openFile(PROJET + '/src/fft.c');
     await jusqua(() => !!document.getElementById('edText'));
