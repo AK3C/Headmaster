@@ -371,7 +371,13 @@
   .wtools .iconbtn svg{width:19px;height:19px}
 
   /* --- arbre --- */
+  /* LE BORD HAUT EST A TOUTE LA GRILLE, PAS AU SEUL `#toprow`. La marge de securite
+     n'etait posee que sur la colonne de la conversation : l'arbre, la barre des fichiers
+     ouverts et le navigateur touchaient donc le bord de l'ecran et passaient sous la
+     barre d'etat de l'iPad, ou le doigt ne les atteint pas. Zero sur un ecran
+     d'ordinateur (`env` y vaut 0). */
   #tree{background:var(--panel);border-right:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
     display:flex;flex-direction:column;overflow:hidden}
   #treeHead{display:flex;align-items:baseline;gap:7px;padding:9px 10px 8px;
     border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -407,7 +413,8 @@
   .tn.skill .tag{color:var(--you);border-color:#4a3a5c;background:#1b1526}
 
   /* --- editeur --- */
-  #editor{display:flex;flex-direction:column;min-width:0;background:#080b10}
+  #editor{display:flex;flex-direction:column;min-width:0;background:#080b10;
+    padding-top:env(safe-area-inset-top)}
   #edTabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line);
     flex:0 0 auto;overflow-x:auto;scrollbar-width:none}
   #edTabs::-webkit-scrollbar{display:none}
@@ -694,6 +701,7 @@
   #v2.web.noedit{grid-template-columns:236px minmax(0,0fr) minmax(330px,1fr) minmax(340px,1.05fr)}
   #v2.web.solo{grid-template-columns:0px minmax(0,0fr) minmax(330px,1fr) minmax(340px,1.05fr)}
   #web{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
     min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
   #v2.web #web{opacity:1;pointer-events:auto;width:auto}
   #v2.tw #web{transition:opacity .2s ease-out}
@@ -782,7 +790,7 @@
        d'etat, sous l'encoche, ou sous le bord de l'app installee sur l'ecran d'accueil.
        `max()` et non une valeur seche : 10 px partout, davantage la ou le materiel
        l'exige. */
-    #v2 #toprow{padding-top:max(10px,env(safe-area-inset-top))}
+    #v2 #toprow,#v2 #tree,#v2 #editor,#v2 #web{padding-top:max(10px,env(safe-area-inset-top))}
     /* la croix est deja dans le cadre a toute largeur (voir `#shotClose`) ; sur un
        telephone on la decolle un peu plus du bord, le pouce y arrive mal */
     #dlgShot #shotClose{top:16px;right:14px}

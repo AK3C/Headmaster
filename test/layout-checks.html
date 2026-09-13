@@ -188,6 +188,29 @@ setTimeout(async () => {
       }
       R('sa marge de securite vaut a TOUTE largeur, pas seulement sur un telephone',
         horsMedia, regle ? (horsMedia ? regle : 'seulement sous 900px : ' + regle) : 'aucune regle');
+
+      // ... ET LES TROIS AUTRES COLONNES. La marge ne vivait que sur `#toprow` : l'arbre,
+      // la barre des fichiers ouverts et le navigateur touchaient le bord de l'ecran et
+      // passaient sous la barre d'etat, ou le doigt ne les atteint pas. `env()` vaut 0
+      // sur un ecran d'ordinateur : la REGLE se verifie, pas la valeur rendue.
+      const protege = (sel) => {
+        let vu = false;
+        const voir2 = (liste) => {
+          for (const r of liste) {
+            if (r.selectorText && r.selectorText.split(',').some((x) => x.trim() === sel)
+                && /padding-top:\s*(max\()?env\(safe-area-inset-top/.test(r.cssText.replace(/\s+/g, ''))) vu = true;
+            if (r.cssRules && r.cssRules.length) voir2([...r.cssRules]);
+          }
+        };
+        for (const f of document.styleSheets) {
+          try { voir2([...f.cssRules]); } catch (e) { /* autre origine */ }
+        }
+        return vu;
+      };
+      for (const sel of ['#tree', '#editor', '#web']) {
+        R('la colonne ' + sel + ' aussi est tenue sous la barre d etat',
+          protege(sel), protege(sel) ? 'padding-top: env(safe-area-inset-top)' : 'rien ne la protege');
+      }
     }
 
     // AU DOIGT, depuis le carnet : c'est le seul chemin sur un telephone, et il
