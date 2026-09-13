@@ -1784,13 +1784,19 @@ function etroit() {
   return !!(window.matchMedia && window.matchMedia('(max-width:900px)').matches);
 }
 
-function montreIa(on) {
+/**
+ * `auto` : l'assistant s'ouvre TOUT SEUL au demarrage, et dans ce cas il ne doit pas
+ * prendre le curseur. Il vole alors le clavier a l'app entiere — l'atelier vit dans un
+ * iframe, et un champ qui prend le focus dedans fait du CADRE l'element actif de la page
+ * mere. On refermait l'atelier et plus aucune touche de l'app ne repondait.
+ */
+function montreIa(on, auto) {
   if (on && etroit()) montreArbre(false);
   document.body.classList.toggle('sansia', !on);
   $('#rIa').classList.toggle('on', !!on);
   const p = $('#iaPoign');
   if (p) p.title = on ? 'cacher l\'assistant' : 'montrer l\'assistant';
-  if (on) setTimeout(() => { const i = $('#iaQ'); if (i) i.focus(); }, 60);
+  if (on && !auto) setTimeout(() => { const i = $('#iaQ'); if (i) i.focus(); }, 60);
 }
 
 function montreArbre(on) {
@@ -2100,14 +2106,16 @@ window.addEventListener('message', (e) => {
   // L'app peut proposer un projet (on entre dans l'atelier depuis un espace), mais elle
   // ne COMMANDE plus : l'atelier a ses chantiers, et c'est lui qui decide. On n'accepte
   // donc que si rien n'est ouvert, et le dossier rejoint la liste.
-  if (m.pd === 'projet') {
-    if (ROOT || !m.cwd) return;
-    return void (async () => {
-      await post('/api/code/projets', { dir: m.cwd }).catch(() => {});
-      await chargeChantiers(false);
-      ouvreChantier(m.cwd);
-    })();
-  }
+  /* LES DEUX INTERFACES SONT SEPAREES. L'app annonce encore le projet qu'elle regarde ;
+   * l'atelier n'en fait plus rien.
+   *
+   * Il l'ouvrait quand il n'avait pas encore de chantier — et c'etait une COURSE : la
+   * liste des chantiers arrive du serveur, le dernier ouvert se rouvre ensuite, tandis
+   * que ce message-la part des le `ready`. Selon lequel gagnait, on tombait « des fois »
+   * sur le projet de l'app, ajoute au passage aux chantiers de l'atelier. Un univers a
+   * part n'herite de rien : il rouvre le sien, ou il montre sa bibliotheque.
+   */
+  if (m.pd === 'projet') return;
   // Ces quatre messages venaient de la page mere, du temps ou elle pretait un de ses
   // agents a l'atelier. Ils ne servent plus a rien depuis que le robot est a lui, mais
   // une page mere restee ouverte depuis hier peut encore en envoyer : on les honore.
@@ -2554,7 +2562,7 @@ async function gitCreerRepo() {
 // fleche le rappelle d'un geste.
 montreTerm(false);
 montreArbre(!etroit());
-montreIa(!etroit());
+montreIa(!etroit(), true);      // `true` : ouvert d'office, donc sans prendre le clavier
 renderTabs();
 termTire();
 

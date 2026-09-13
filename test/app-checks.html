@@ -47,13 +47,35 @@ const touche = (k) => document.body.dispatchEvent(
       ok ? 'arbre+editeur+assistant presents' : 'cadre vide',
       ok && !!d.getElementById('tree') && !!d.getElementById('edBox') && !!d.getElementById('ia'));
 
-    // la mere lui dit quel projet regarder : sans ce message, il ouvrirait un arbre vide
+    // LES DEUX INTERFACES SONT SEPAREES. L app regarde un projet ; l atelier, lui, ouvre
+    // sur SA bibliotheque — ici il n a aucun chantier en memoire (la memoire est par
+    // origine, et cette page-ci en est une autre), donc c est la liste qu il montre.
     const nom = PROJET.split('/').pop();
-    const vu = await jusqua(() => d.getElementById('titre').textContent === nom, 8000);
-    dis('la mere lui dit quel projet regarder',
-      d.getElementById('titre').textContent + ' (attendu ' + nom + ')', vu);
+    const surListe = await jusqua(() => d.body.classList.contains('chantiers'), 8000);
+    dis('l atelier ouvre sur SA bibliotheque, pas sur le projet de l app',
+      'titre=' + d.getElementById('titre').textContent
+      + ' liste=' + (d.body.classList.contains('chantiers') ? 'affichee' : 'cachee'),
+      surListe && d.getElementById('titre').textContent !== nom);
+
+    // ... et le projet que la mere annonce ne l en fait pas bouger. Il l ouvrait quand il
+    // n avait pas de chantier, ce qui etait une COURSE : selon que la liste des chantiers
+    // arrivait avant ou apres ce message, on tombait « des fois » sur le projet de l app,
+    // ajoute au passage a ses propres chantiers.
+    cadre.contentWindow.postMessage({ pd: 'projet', cwd: PROJET, skills: [] }, '*');
+    await dors(400);
+    dis('le projet annonce par l app ne l ouvre pas',
+      'titre=' + d.getElementById('titre').textContent
+      + ' liste=' + (d.body.classList.contains('chantiers') ? 'affichee' : 'cachee'),
+      d.body.classList.contains('chantiers') && d.getElementById('titre').textContent !== nom);
+
+    // c est SA liste qui l ouvre, et elle vient du serveur : le chantier ajoute au premier
+    // passage y est toujours
+    const tuile = d.querySelector('#chList .ch:not(.neuf)');
+    dis('... alors que sa propre liste, elle, le contient',
+      tuile ? tuile.dataset.dir : 'aucune tuile', !!tuile && tuile.dataset.dir === PROJET);
+    if (tuile) tuile.click();
     const rempli = await jusqua(() => d.querySelectorAll('#treeBody .tn').length > 0, 8000);
-    dis('... et son arbre se remplit tout seul',
+    dis('... et le taper ouvre son arbre',
       d.querySelectorAll('#treeBody .tn').length + ' lignes', rempli);
 
     // la fleche demandee, actionnee depuis la page mere : c'est bien le meme geste
@@ -80,6 +102,40 @@ const touche = (k) => document.body.dispatchEvent(
     const ferme = await jusqua(() => document.getElementById('code').hidden, 4000);
     dis('« c » tape dans l atelier en fait sortir',
       document.getElementById('code').hidden ? 'couche fermee' : 'couche toujours la', ferme);
+    /* ---------- le bandeau : l atelier est un cran comme les autres ---------- */
+    // C est la demande : les fleches ne s arretaient que sur les espaces PEUPLES, donc
+    // ni sur le carnet ni sur l atelier, qui n ont pas d agent par nature.
+    touche('Tab');
+    await dors(120);
+    dis('tab ouvre le bandeau', document.getElementById('v2').className,
+      document.getElementById('v2').classList.contains('wsopen'));
+
+    const vise = () => {
+      const el = document.querySelector('#wsitems .wi.pick');
+      return el ? (el.dataset.ws || '?') : 'aucune';
+    };
+    touche('ArrowRight');
+    await dors(120);
+    dis('la fleche atteint le carnet, qui n a aucun agent', vise(), vise() === 'carnets:');
+    touche('ArrowRight');
+    await dors(160);
+    dis('... et l atelier, qui n en a pas non plus',
+      vise() + ' (file : '
+      + [...document.querySelectorAll('#wsitems .wi')].map((e) => e.dataset.ws || '+').join(' ') + ')',
+      vise() === 'atelier:');
+    dis('... et y aller pose vraiment sa couche',
+      document.getElementById('code').hidden ? 'cachee' : 'affichee',
+      !document.getElementById('code').hidden);
+    touche('Enter');
+    await dors(120);
+    dis('entree garde l atelier et referme le bandeau',
+      (document.getElementById('v2').classList.contains('wsopen') ? 'bandeau ouvert' : 'bandeau ferme')
+      + ', atelier ' + (document.getElementById('code').hidden ? 'cache' : 'affiche'),
+      !document.getElementById('v2').classList.contains('wsopen')
+        && !document.getElementById('code').hidden);
+    touche('c');
+    await dors(120);
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }
