@@ -104,6 +104,17 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(fs.readFileSync(path.join(RACINE, 'public', 'notes.html')));
   }
+  // L'ATELIER, pour la meme raison — et il lui manquait cette route.
+  //
+  // Sans elle, l'iframe de l'atelier tombait sur le repli du bas, qui rend l'APP
+  // ENTIERE : le banc chargeait donc une seconde copie de lui-meme dans le cadre,
+  // contoles compris. Cette copie prenait le curseur, et les deux derniers controles —
+  // ceux du clavier virtuel — echouaient parce que la barre de saisie de la vraie page
+  // n'avait plus le focus. Le defaut etait ici, pas dans l'app.
+  if (req.url.startsWith('/code.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'code.html')));
+  }
   if (req.url.startsWith('/api/raw') && fs.existsSync(PDF)) {
     res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': fs.statSync(PDF).size });
     return res.end(fs.readFileSync(PDF));
