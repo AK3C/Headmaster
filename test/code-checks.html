@@ -231,6 +231,21 @@ async function jeuEtroit(PROJET) {
     dis('le code est colore', document.getElementById('edPre').innerHTML.includes('class="k"') ? 'mots-cles' : 'rien',
       document.getElementById('edPre').innerHTML.includes('class="k"'));
 
+    // LA CROIX SE TAPE AU DOIGT. `line-height:0` la reduisait a son glyphe : quelques
+    // pixels de haut, coinces entre deux onglets — et la rater ouvre l'onglet au lieu
+    // de le fermer. 28 px, c'est le minimum qu'un pouce vise sans y penser.
+    {
+      const x = document.querySelector('#tabs .tab s');
+      const r = x ? x.getBoundingClientRect() : { width: 0, height: 0 };
+      dis('la croix des onglets se tape au doigt',
+        Math.round(r.width) + '×' + Math.round(r.height) + ' px',
+        r.width >= 28 && r.height >= 28);
+      // ... sans faire grandir la barre : les marges negatives la rentrent dans l'onglet
+      const bar = document.getElementById('tabs').getBoundingClientRect();
+      dis('... sans epaissir la barre d onglets', Math.round(bar.height) + ' px de haut',
+        bar.height <= 44);
+    }
+
     // enregistrer : on ecrit, on sauve, le serveur doit avoir le nouveau texte
     ta.value = ta.value + '\n/* touche par le banc */\n';
     ta.dispatchEvent(new Event('input'));

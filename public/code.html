@@ -214,9 +214,15 @@
   #tabs .tab{display:flex;align-items:center;gap:7px;flex:0 0 auto;cursor:pointer;
     font:12px/1 var(--mono);color:#7d8b99;padding:11px 12px;border-right:1px solid var(--line)}
   #tabs .tab.on{color:var(--txt);background:var(--bg);box-shadow:inset 0 2px 0 var(--accent)}
-  #tabs .tab s{text-decoration:none;color:#3f4c5e;font-size:14px;line-height:0}
+  /* LA CROIX SE TAPE AU DOIGT. `line-height:0` la reduisait au glyphe : quelques pixels
+     de haut, a viser entre deux onglets. 30 px, centres, et une marge negative pour que
+     l'onglet ne grandisse pas autour. */
+  #tabs .tab s{display:grid;place-items:center;width:30px;height:30px;flex:0 0 auto;
+    margin:-9px -5px -9px -2px;border-radius:8px;
+    text-decoration:none;color:#3f4c5e;font-size:16px;line-height:1}
   #tabs .tab.sale s{color:var(--accent)}
   #tabs .tab s:hover{color:var(--err)}
+  #tabs .tab s:active{color:var(--err);background:#16202e}
   #tabs .grow{flex:1}
   #tabs .pill{margin-right:7px}
   #edBox{flex:1;min-height:0;position:relative;overflow:auto;

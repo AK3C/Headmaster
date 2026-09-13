@@ -238,7 +238,8 @@
      recoit AUCUNE marge de securite — `env()` y vaut zero quelle que soit l'encoche.
      La pastille du carnet se retrouvait donc sous l'heure de l'iPad. C'est la page mere
      qui connait l'encoche : c'est donc elle qui descend le cadre. */
-  #notes{position:absolute;inset:0;top:env(safe-area-inset-top);z-index:20;
+  #notes{position:absolute;inset:0;z-index:20;
+    padding-top:env(safe-area-inset-top);
     background:var(--bg);display:flex}
   /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
@@ -247,7 +248,8 @@
   /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
      posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
      derriere et revenir ne recharge rien. */
-  #code{position:absolute;inset:0;top:env(safe-area-inset-top);z-index:20;
+  #code{position:absolute;inset:0;z-index:20;
+    padding-top:env(safe-area-inset-top);
     background:var(--bg);display:flex}
   #code[hidden]{display:none}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
@@ -412,7 +414,12 @@
   #edTabs .tab{padding:7px 11px;font:600 9.5px/1 var(--mono);color:#5d6b79;
     border-right:1px solid var(--line);white-space:nowrap;cursor:pointer}
   #edTabs .tab.on{color:var(--accent);background:#080b10;box-shadow:inset 0 -2px 0 var(--accent)}
-  #edTabs .tab .x{margin-left:7px;color:#3d4753}
+  /* la croix se tape au doigt : un glyphe de 9 px se vise mal, et le rater ouvre
+     l'onglet au lieu de le fermer */
+  #edTabs .tab{display:flex;align-items:center;gap:6px}
+  #edTabs .tab .x{display:grid;place-items:center;width:28px;height:28px;flex:0 0 auto;
+    margin:-8px -6px -8px 0;border-radius:8px;color:#3d4753;font-size:14px;line-height:1}
+  #edTabs .tab .x:active{color:var(--err);background:#16202e}
   #edBody{flex:1;overflow:auto;padding:0;font:11px/1.7 var(--mono);
     white-space:pre;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   /* Le code colore et le champ de saisie sont superposes au pixel pres : meme police,

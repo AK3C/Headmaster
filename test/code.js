@@ -99,6 +99,19 @@ dis('... et la signature de version la couvre',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv) ? 'les trois pages' : 'l atelier manque',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv));
 
+// 5. LA COUCHE COUVRE TOUT L ECRAN. `top:env(safe-area-inset-top)` la faisait
+// commencer SOUS l'encoche : il restait une bande de l'app visible au-dessus — le haut
+// de l'espace qu'on venait de quitter, onglets de fichiers compris. C'est un PADDING
+// qui doit descendre le cadre, l'iframe ne connaissant pas l'encoche (env() y vaut 0).
+for (const quoi of ['#notes', '#code']) {
+  const r = new RegExp('\\' + quoi + '\\{([^}]*)\\}').exec(index);
+  const regle = r ? r[1] : '';
+  dis('la couche ' + quoi + ' couvre tout l ecran',
+    /[;{\s]top:env\(safe-area-inset-top\)/.test(regle) ? 'commence sous l encoche' : 'inset:0 + padding',
+    /inset:0/.test(regle) && !/[;{\s]top:env\(safe-area-inset-top\)/.test(regle)
+      && /padding-top:env\(safe-area-inset-top\)/.test(regle));
+}
+
 /* ------------------------------------------------------------ la page vivante ---*/
 
 function trouveNavigateur() {
