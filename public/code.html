@@ -631,7 +631,11 @@ async function api(p, opt) {
   const r = await fetch(p, opt);
   let corps = null;
   try { corps = await r.json(); } catch {}
-  if (!r.ok) throw new Error((corps && corps.error) || ('le serveur a repondu ' + r.status));
+  if (!r.ok) {
+    const e = new Error((corps && corps.error) || ('le serveur a repondu ' + r.status));
+    e.corps = corps || {};
+    throw e;
+  }
   if (!corps) throw new Error('reponse illisible du serveur');
   return corps;
 }
@@ -2189,9 +2193,12 @@ function gitDit(mot, mauvais) {
 }
 
 /** Une action du depot. Le resultat EST le nouvel etat : on le garde, on redessine. */
+let GIT_ERR = null;      // le dernier refus, tel que le serveur l'a decrit
+
 async function gitFait(action, plus) {
   const r = await post('/api/git', Object.assign({ dir: ROOT, action }, plus || {}))
-    .catch((e) => ({ error: String((e && e.message) || e) }));
+    .catch((e) => Object.assign({ error: String((e && e.message) || e) }, (e && e.corps) || {}));
+  GIT_ERR = r.error ? r : null;
   if (r.error) { renderGit(); gitDit(r.error, true); return null; }
   GIT = r;
   renderGit();
@@ -2229,15 +2236,43 @@ async function brancheNeuve() {
  * Ce qui vient d'arriver est SUR LE DISQUE : on relit l'arbre, et le fichier ouvert
  * avec lui — sinon l'editeur montre encore la version d'avant sans rien en dire.
  */
-async function gitPull() {
-  gitDit('recuperation…');
-  const r = await gitFait('pull');
-  if (!r) return;
-  gitDit(r.dit || 'a jour');
+async function gitPull(force) {
+  gitDit(force ? 'mise de cote, puis recuperation…' : 'recuperation…');
+  const r = await gitFait('pull', force ? { force: true } : null);
+  if (!r) {
+    // Refuse PARCE QU'on a des modifications : c'est le seul refus qu'on puisse lever
+    // d'ici, et il y a deux facons honnetes d'en sortir. On les propose plutot que de
+    // laisser le message en rouge sans suite.
+    if (!force && GIT_ERR && GIT_ERR.sale) return proposeQuandMeme();
+    return;
+  }
+  gitDit((r.dit || 'a jour')
+    + (r.remise ? ' — tes modifications sont mises de cote : « ' + r.remise
+      + ' ». `git stash pop` les reprend.' : ''));
+  if (r.remise) toast('modifications mises de cote (git stash)');
   TREE.delete(ROOT);
   await treeLoad(ROOT);
   renderTree();
   if (FILE_PATH && !DIRTY) await openFile(FILE_PATH);
+}
+
+/**
+ * « Tu as des modifications, je ne peux pas recuperer par-dessus. » Deux sorties :
+ * abandonner, ou passer outre. Passer outre ne DETRUIT pas : le serveur met le travail
+ * de cote (`git stash`) avant de recuperer — la meme regle que la corbeille de l'arbre,
+ * ce qui se perd d'un tap sur un telephone ne se rattrape jamais. La modale le dit,
+ * sinon « quand meme » se lit comme « efface ».
+ */
+async function proposeQuandMeme() {
+  const noms = (GIT && GIT.files ? GIT.files : []).map((f) => f.path);
+  const liste = noms.slice(0, 5).join(', ') + (noms.length > 5 ? ` et ${noms.length - 5} autre(s)` : '');
+  const ok = await ask('RECUPERER QUAND MEME',
+    (noms.length ? noms.length + ' fichier(s) modifie(s) — ' + liste + '. ' : '')
+    + 'Ils seront MIS DE COTE (git stash) et remplaces par la version distante. '
+    + 'Rien n est perdu : « git stash pop » les reprend.',
+    'RECUPERER QUAND MEME');
+  if (!ok) return void gitDit('abandonne — rien n a bouge');
+  return gitPull(true);
 }
 
 async function gitCommit() {

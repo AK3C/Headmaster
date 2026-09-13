@@ -436,25 +436,54 @@ async function jeuEtroit(PROJET) {
         && /1\s*en retard/.test(document.getElementById('treeSync').textContent)
         && /RECUPERER/.test(document.getElementById('treeSync').textContent));
 
-    // le refus qu'on rencontre vraiment : le fichier qui arrive est celui qu'on est en
-    // train de modifier. Il doit se lire comme une marche a suivre, pas comme une panne.
-    await gitPull();
-    dis('recuperer par-dessus un fichier modifie est refuse, et il dit quoi faire',
-      ([...document.querySelectorAll('#gitBox .dit.err')].pop() || {}).textContent || 'rien',
-      /ENREGISTRER/.test((([...document.querySelectorAll('#gitBox .dit.err')].pop() || {}).textContent) || ''));
+    // Le refus qu'on rencontre vraiment : le fichier qui arrive est celui qu'on est en
+    // train de modifier. Il ne doit pas rester en rouge sans suite — deux sorties sont
+    // proposees, abandonner ou passer outre.
+    const refus = gitPull();
+    await jusqua(() => !document.getElementById('dem').hidden, 6000);
+    dis('recuperer par-dessus un fichier modifie propose de passer outre',
+      document.getElementById('demT').textContent + ' — ' + document.getElementById('demQ').textContent.slice(0, 60),
+      /QUAND MEME/.test(document.getElementById('demT').textContent)
+        && /README\.md/.test(document.getElementById('demQ').textContent));
+    dis('... et la modale dit que rien ne sera perdu',
+      /stash/.test(document.getElementById('demQ').textContent) ? 'git stash annonce' : 'rien n est dit',
+      /MIS DE COTE/.test(document.getElementById('demQ').textContent)
+        && /stash pop/.test(document.getElementById('demQ').textContent));
+    // ABANDONNER : rien ne bouge
+    document.getElementById('demN').click();
+    await refus;
+    dis('abandonner ne touche a rien',
+      GIT.behind + ' en retard, ' + GIT.files.length + ' fichier(s) modifie(s)',
+      GIT.behind === 1 && GIT.files.some((f) => f.path === 'README.md'));
 
-    // on rend au fichier son contenu d'origine : plus rien ne s'oppose a l'avance rapide
-    await fetch('/api/file', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: PROJET + '/README.md', text: '# projet du banc\n' }),
-    });
-    await gitPull();
-    await jusqua(() => GIT && GIT.behind === 0, 6000);
-    dis('... et une fois le passage libre, l avance rapide se fait',
+    // PASSER OUTRE : le travail est mis de cote, puis l'avance rapide se fait
+    const outre = gitPull();
+    await jusqua(() => !document.getElementById('dem').hidden, 6000);
+    document.getElementById('demO').click();
+    await outre;
+    await jusqua(() => GIT && GIT.behind === 0, 8000);
+    dis('passer outre recupere vraiment',
       GIT.behind + ' en retard, dernier « ' + (GIT.last || {}).msg + ' »',
       GIT.behind === 0 && GIT.last && /ailleurs/.test(GIT.last.msg));
-    dis('... et ce qui est arrive sur le disque est dans le fichier',
-      'README.md', true);
+    dis('... et le travail est MIS DE COTE, pas jete',
+      ([...document.querySelectorAll('#gitBox .dit')].pop() || {}).textContent || 'rien',
+      /stash pop/.test((([...document.querySelectorAll('#gitBox .dit')].pop() || {}).textContent) || ''));
+    {
+      const f = await (await fetch('/api/file?path=' + encodeURIComponent(PROJET + '/README.md'))).json();
+      dis('... le fichier porte bien la version distante',
+        JSON.stringify((f.text || '').trim().split('\n').pop()),
+        /venu d ailleurs/.test(f.text || '') && !/une ligne de plus/.test(f.text || ''));
+    }
+
+    // La mise de cote a rendu l'arbre PROPRE : sans cela les controles de commit qui
+    // suivent n'auraient plus rien a enregistrer, et passeraient pour de mauvaises
+    // raisons. On resalit exprès.
+    await fetch('/api/file', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: PROJET + '/README.md', text: '# projet du banc\n\nune ligne apres la remise\n' }),
+    });
+    await gitTire();
+    await jusqua(() => GIT && GIT.files.length > 0, 6000);
 
     // un commit sans message ne part pas : c'est ce message qu'on relira dans six mois
     await gitCommit();

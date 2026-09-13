@@ -4123,14 +4123,39 @@ async function handle(req, res, url) {
         const et0 = gitEtat(racine);
         const args = ['pull', '--ff-only'];
         if (et0.remoteNom && et0.branch) args.push(et0.remoteNom, et0.branch);
+
+        // `force` : RECUPERER QUAND MEME. Ce qui n'est pas enregistre est MIS DE COTE
+        // (`git stash`), pas jete — la meme regle que la corbeille de l'arbre : ce qui
+        // se perd d'un tap sur un telephone ne se rattrape jamais. Le nom de la remise
+        // remonte a l'ecran pour qu'on sache ou la reprendre.
+        let remise = '';
+        if (body.force) {
+          const quand = new Date().toISOString().slice(0, 19).replace('T', ' ');
+          const st = git(racine, ['stash', 'push', '-u', '-m', 'avant RECUPERER ' + quand], 60000);
+          if (!st.ok) return send(res, 500, { error: (st.err || 'git stash a echoue').slice(0, 300) });
+          // « No local changes to save » : rien a mettre de cote, le pull suffira
+          if (!/no local changes/i.test(st.out + st.err)) remise = 'avant RECUPERER ' + quand;
+        }
+
         const r = git(racine, args, 90000);
+        // Le pull a echoue APRES la mise de cote : on rend son travail plutot que de le
+        // laisser dans une remise dont il ne sait rien.
+        if (!r.ok && remise) {
+          git(racine, ['stash', 'pop'], 60000);
+          return send(res, 500, {
+            error: ((r.err || r.out || '').split('\n').filter(Boolean).slice(-2).join(' ')
+              + ' — tes modifications ont ete remises en place.').slice(0, 400),
+          });
+        }
         if (!r.ok) {
           // Les deux refus qu'on rencontre vraiment, et ce qu'il faut faire de chacun.
           // Les rendre tels quels laissait lire « error: Your local changes… » sans dire
           // qu'un ENREGISTRER debloque tout.
           const dit = (r.err || '') + (r.out || '');
           let aide = '';
+          let sale = false;
           if (/local changes|would be overwritten|unstaged/i.test(dit)) {
+            sale = true;   // l'ecran propose alors de passer outre : c'est a lui de decider
             aide = ' — enregistre d abord tes modifications (ENREGISTRER), puis reessaie.';
           } else if (/diverged|not possible to fast-forward|non-fast-forward/i.test(dit)) {
             aide = ' — les deux cotes ont avance separement : il faut fusionner a la main,'
@@ -4138,10 +4163,12 @@ async function handle(req, res, url) {
           }
           return send(res, 500, {
             error: (dit || 'git pull a echoue').split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 400) + aide,
+            sale,
           });
         }
-        log(`git pull : ${racine}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: (r.out || '').trim() || 'a jour' }));
+        log(`git pull : ${racine}${remise ? ' (apres mise de cote)' : ''}`);
+        return send(res, 200, Object.assign(gitEtat(racine),
+          { dit: (r.out || '').trim() || 'a jour', remise }));
       }
 
       // CHANGER DE BRANCHE. Les modifications non enregistrees SUIVENT, c'est le
