@@ -87,7 +87,20 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // sinon le code ecrit dans une copie et le test relit une autre
   'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText',
   // l'univers carnet : la couche, son cadre, et l'interrupteur du stylet
-  'notes', 'notesFrame']) byId[id] = new El();
+  'notes', 'notesFrame',
+  // l'univers code : la couche de l'atelier et son cadre
+  'code', 'codeFrame']) byId[id] = new El();
+
+// Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
+// c'est la seule facon de verifier que la mere dit bien a l'atelier quel projet
+// regarder — rien de ce message n'est visible autrement.
+const ENVOYE = { notes: [], code: [] };
+for (const [id, boite] of [['notesFrame', 'notes'], ['codeFrame', 'code']]) {
+  byId[id].contentWindow = {
+    postMessage: (m) => ENVOYE[boite].push(m),
+    focus() {}, blur() {},
+  };
+}
 
 const docListeners = {};
 const document = {
@@ -1842,6 +1855,86 @@ setTimeout(() => {
   console.log('70g. la fleche fait sortir du carnet :', 'ws=' + ws(),
     ws() !== 'carnets:' ? 'OK' : 'KO');
   key('Escape');
+
+  /* ------------------------------------------------- l'univers code : l'atelier ---
+   * L'atelier n'est PAS un espace de plus : c'est une VUE du projet qu'on regarde. Ces
+   * controles tiennent a cette difference — `c` ne doit jamais changer de workspace, et
+   * l'atelier doit suivre celui qu'on choisit ailleurs.
+   */
+  const codeAffiche = () => byId.code.hidden === false;
+  const dernierProjet = () => {
+    const m = ENVOYE.code.filter((x) => x && x.pd === 'projet');
+    return m.length ? m[m.length - 1].cwd : null;
+  };
+
+  ctx.setAgents([
+    { id: 'a1', name: 'Lucario', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+    { id: 'a2', name: 'Gengar', cwd: '/p/beta', status: 'idle', turns: 0, costUsd: 0 },
+  ]);
+  ctx.applyWs('/p/alpha');
+  ENVOYE.code.length = 0;
+  key('c');
+  console.log('71a. « c » ouvre l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
+    + ' ws=' + ws(), codeAffiche() && ws() === '/p/alpha' ? 'OK' : 'KO');
+  console.log('71b. ... et il dit quel projet regarder :', dernierProjet(),
+    dernierProjet() === '/p/alpha' ? 'OK' : 'KO');
+
+  // Le point qui distingue l'atelier du carnet : changer d'espace ne le ferme pas, il
+  // SUIT. Sans ce message, on croyait editer alpha en regardant l'arbre de beta.
+  ctx.applyWs('/p/beta');
+  console.log('71c. changer d espace emmene l atelier :', dernierProjet() + ' couche='
+    + (codeAffiche() ? 'affichee' : 'cachee'),
+    dernierProjet() === '/p/beta' && codeAffiche() ? 'OK' : 'KO');
+
+  key('c');
+  console.log('71d. « c » referme l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
+    + ' ws=' + ws(), !codeAffiche() && ws() === '/p/beta' ? 'OK' : 'KO');
+
+  // Un carnet n'est pas un projet : il n'y a rien a compiler dedans, et l'atelier y
+  // ouvrirait un arbre vide sur un dossier de pages.
+  ctx.applyWs('carnets:');
+  key('c');
+  console.log('71e. l atelier ne s ouvre pas dans les carnets :',
+    'couche=' + (codeAffiche() ? 'affichee' : 'cachee'), !codeAffiche() ? 'OK' : 'KO');
+
+  // Les deux univers sont des couches posees sur la meme app. Elles ne peuvent pas etre
+  // a l'ecran ensemble : l'une cacherait l'autre sans qu'on sache laquelle on pilote.
+  // Le carnet est un ESPACE, donc y aller emmene ailleurs — et l'atelier, qui suit le
+  // projet regarde, doit se retirer de lui-meme.
+  ctx.applyWs('/p/alpha');
+  key('c');
+  key('n');
+  console.log('71f. aller au carnet retire l atelier :',
+    'carnet=' + (affiche() ? 'affiche' : 'cache') + ' atelier=' + (codeAffiche() ? 'affiche' : 'cache'),
+    affiche() && !codeAffiche() ? 'OK' : 'KO');
+  key('n');       // retour au projet
+
+  // Ce que l'agent du PROJET repond arrive dans l'atelier ; ce qu'un agent d'un autre
+  // projet dit n'y a rien a faire. C'est le projet qui decide, et non l'identifiant
+  // retenu au moment de la question : un agent recree changeait d'id et l'atelier
+  // devenait sourd.
+  key('c');
+  console.log('71g. l atelier ecoute l agent du projet, pas celui d a cote :',
+    'a1=' + ctx.agentDeLAtelier('a1') + ' a2=' + ctx.agentDeLAtelier('a2'),
+    ctx.agentDeLAtelier('a1') === true && ctx.agentDeLAtelier('a2') === false ? 'OK' : 'KO');
+
+  ENVOYE.code.length = 0;
+  ctx.addEvent({ agent: 'a1', kind: 'text', text: 'voila pourquoi' });
+  ctx.addEvent({ agent: 'a2', kind: 'text', text: 'moi je parle d autre chose' });
+  const recu = ENVOYE.code.filter((m) => m.pd === 'reponse').map((m) => m.texte);
+  console.log('71h. ... et une seule reponse remonte :', recu.join(' / ') || 'aucune',
+    recu.length === 1 && recu[0] === 'voila pourquoi' ? 'OK' : 'KO');
+
+  // Un appel d'outil devient une etape en verbe, et sa cible est du TEXTE : `stepOf`
+  // rend du HTML deja echappe, le renvoyer tel quel affichait « &quot; » dans un nom.
+  ENVOYE.code.length = 0;
+  ctx.addEvent({ agent: 'a1', kind: 'tool', name: 'Read', summary: '/p/alpha/src/"fft".c' });
+  const et = ENVOYE.code.find((m) => m.pd === 'etape');
+  console.log('71i. un outil devient une etape en clair :',
+    et ? et.verbe + ' ' + et.cible : 'aucune',
+    !!et && et.verbe === 'lit' && !/&(quot|amp);/.test(et.cible) ? 'OK' : 'KO');
+
+  key('c');       // on referme : les controles suivants regardent l'app
 
   // Un agent QUI TRAVAILLE dans les carnets ne doit pas ajouter une seconde vignette :
   // la liste d'origine ajoute l'espace de chaque agent, et le sien EST deja le

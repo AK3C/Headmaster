@@ -7218,7 +7218,6 @@ async function demandeDuCode(m) {
   if (!cible) {
     return versCode({ pd: 'erreur', message: 'l agent n a pas pu demarrer — regarde le journal du serveur' });
   }
-  CODE_AGENT = cible;
   // Le fichier ouvert part avec la question : sans lui, « corrige cette ligne » ne veut
   // rien dire pour un agent qui ne voit pas ce qu'on regarde.
   const corps = String(m.texte || '')
@@ -7230,12 +7229,28 @@ async function demandeDuCode(m) {
   versCode({ pd: 'etat', etat: 'il reflechit…', pense: true });
 }
 
+/**
+ * L'agent dont l'atelier ecoute les reponses : celui qui travaille DANS le projet
+ * affiche, quel qu'il soit.
+ *
+ * La premiere version retenait l'identifiant de l'agent au moment ou l'on posait une
+ * question. Deux defauts, et le second est le vrai : un agent recree changeait d'id et
+ * l'atelier devenait sourd ; surtout, une reponse a une question posee depuis l'APP —
+ * meme projet, meme agent — n'arrivait pas dans l'atelier alors qu'elle y avait toute sa
+ * place. C'est le projet qui decide, pas le souvenir d'une demande.
+ *
+ * Fonction declaree au premier niveau, donc lisible depuis le banc : un `let` ne l'est
+ * pas, et cette regle-la merite d'etre verifiee.
+ */
+function agentDeLAtelier(id) {
+  const nu = (c) => String(c || '').replace(/\/+$/, '');
+  const a = AGENTS.find((x) => x.id === id);
+  return !!a && !!CODE_CWD && nu(a.cwd) === nu(CODE_CWD);
+}
+
 /** L'inverse d'`esc` : `stepOf` rend du HTML, l'atelier veut du texte. */
 const deEsc = (h) => String(h).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-
-/** L'agent dont l'atelier ecoute les reponses. */
-let CODE_AGENT = null;
 
 /**
  * Les reponses de SON agent remontent a l'atelier. Seulement en DIRECT : rejouer
@@ -7244,7 +7259,7 @@ let CODE_AGENT = null;
 const _addEventCode = addEvent;
 addEvent = function (ev) {
   _addEventCode(ev);
-  if (!ev || !LIVE || !CODE_CHARGE || !CODE_AGENT || ev.agent !== CODE_AGENT) return;
+  if (!ev || !LIVE || !CODE_CHARGE || !agentDeLAtelier(ev.agent)) return;
   if (ev.kind === 'text') return versCode({ pd: 'reponse', texte: ev.text });
   if (ev.kind === 'error') return versCode({ pd: 'erreur', message: ev.text || 'echec' });
   if (ev.kind === 'image') {
