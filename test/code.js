@@ -150,6 +150,11 @@ fs.writeFileSync(path.join(projet, 'src', 'boot.asm'), 'section .text\nglobal _s
 fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
 fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
 fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
+// Une VRAIE image : l'editeur ne savait ouvrir que du texte, et l'on ne verifie pas une
+// visionneuse avec un fichier qui n'en est pas une. 8x8 rouge, 74 octets.
+fs.writeFileSync(path.join(projet, 'logo.png'), Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4YWODFTEMLQkAZZlQAVIPr1MAAAAASUVORK5CYII=',
+  'base64'));
 
 // Un vrai depot, avec un commit et un fichier modifie par-dessus : le panneau git n'a
 // rien a dire d'un dossier nu. L'identite est posee LOCALEMENT — le banc ne doit pas

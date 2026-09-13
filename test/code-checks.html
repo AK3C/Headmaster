@@ -216,6 +216,40 @@ async function jeuEtroit(PROJET) {
       !document.body.classList.contains('sansarbre') && !document.body.classList.contains('sansia'));
     ETROIT_TEST = null;
 
+    /* ---------- UNE IMAGE S'AFFICHE ----------
+       L'editeur ne savait ouvrir que du texte : une capture, un rendu, un `dragon.jpg`
+       dans un depot s'ouvraient sur « binaire ». On ne passe pas par `/api/file`, qui
+       refuse le binaire a juste titre — `/api/raw` sert les octets avec leur type. */
+    {
+      await openFile(PROJET + '/logo.png');
+      await jusqua(() => !!document.getElementById('edImg'), 4000);
+      const img = document.querySelector('#edImg img');
+      dis('une image s ouvre dans l editeur, pas en « binaire »',
+        img ? img.getAttribute('src').slice(0, 9) : 'pas d image',
+        !!img && /^\/api\/raw/.test(img.getAttribute('src')));
+      await jusqua(() => img.complete && img.naturalWidth > 0, 4000);
+      dis('... et les octets arrivent vraiment',
+        img.naturalWidth + '×' + img.naturalHeight + ' px',
+        img.naturalWidth === 8 && img.naturalHeight === 8);
+      await jusqua(() => /px/.test(document.querySelector('#edImg .info').textContent), 4000);
+      dis('... avec sa taille et son poids',
+        document.querySelector('#edImg .info').textContent,
+        /8 × 8/.test(document.querySelector('#edImg .info').textContent)
+          && /74 o/.test(document.querySelector('#edImg .info').textContent));
+      // ajustee, une capture d'ecran devient illisible : le tap rend la taille vraie
+      document.getElementById('edImg').click();
+      dis('taper l image rend sa taille vraie',
+        document.getElementById('edImg').className || '(ajustee)',
+        document.getElementById('edImg').classList.contains('vrai'));
+      document.getElementById('edImg').click();
+      // et l'on repart sur du texte sans rien casser
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'), 4000);
+      dis('... et l editeur de texte revient apres',
+        document.getElementById('edImg') ? 'l image est restee' : 'texte',
+        !document.getElementById('edImg') && !!document.getElementById('edText'));
+    }
+
     /* ---------- CREER : le point tranche ----------
        `moteur.py` est un fichier, `moteur` est un rangement. On ajoutait `.txt` a la
        place de l'extension manquante : on obtenait un fichier la ou l'on voulait un

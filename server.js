@@ -3639,7 +3639,7 @@ async function handle(req, res, url) {
    *   si le serveur ne sait pas faire autrement ; avec `accept-ranges` il ne tire que
    *   les pages regardees, ce qui change tout sur un polycopie de 200 pages.
    */
-  if (req.method === 'GET' && p === '/api/raw') {
+  if ((req.method === 'GET' || req.method === 'HEAD') && p === '/api/raw') {
     const f = expandHome(url.searchParams.get('path') || '');
     let st = null;
     try { st = fs.statSync(f); } catch {}
