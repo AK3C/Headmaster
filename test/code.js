@@ -185,6 +185,18 @@ fs.appendFileSync(path.join(autre, 'README.md'), '\nvenu d ailleurs\n');
 ga('add', '-A');
 ga('commit', '-m', 'une avance faite ailleurs');
 ga('push', 'origin', 'main');
+// ... et une branche qui n'existe QUE sur le distant : c'est le cas de tout depot qu'on
+// vient de cloner, et le choix de branche n'en proposait jamais rien.
+ga('checkout', '-b', 'venue-d-ailleurs');
+fs.appendFileSync(path.join(autre, 'README.md'), '\nsur une branche\n');
+ga('add', '-A');
+ga('commit', '-m', 'un travail sur une branche');
+ga('push', 'origin', 'venue-d-ailleurs');
+
+// LE REFSPEC RESTREINT, celui que pose `git clone --depth` (qui implique
+// `--single-branch`) : le depot n'apprend jamais l'existence des autres branches. C'est
+// ce qui rendait le depot OCR d'Antoine muet sur ses 4 autres branches.
+g('remote', 'set-branches', 'headmaster', 'main');
 
 fs.appendFileSync(path.join(projet, 'README.md'), '\nune ligne de plus\n');
 fs.writeFileSync(path.join(projet, 'tools', 'neuf.py'), 'print(1)\n');

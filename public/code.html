@@ -182,6 +182,10 @@
   #treeBranch b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #treeBranch .chev{margin-left:auto;color:#3d4753;font-size:9px}
   #treeBranch .sale{color:var(--busy)}
+  /* une branche qui n'est encore que sur le distant : la prendre la fera venir ici */
+  #treeMenu .mi.loin{display:flex;align-items:center;gap:8px}
+  #treeMenu .mi.loin i{margin-left:auto;font-style:normal;font:700 8px/1 var(--mono);
+    letter-spacing:.8px;color:#3d4753}
   /* SOUS LES FICHIERS : a jour, en retard, a publier. Le tap fait la chose evidente —
      c'est ecrit dessus, sinon on ne tape pas. */
   #treeSync{flex:0 0 auto;display:flex;align-items:center;gap:6px;cursor:pointer;
@@ -2055,9 +2059,15 @@ function brancheMenu(x, y) {
   if (!GIT || !GIT.repo) return;
   const m = document.createElement('div');
   m.id = 'treeMenu';
+  // Les branches d'ICI, puis celles qui n'existent que sur le DISTANT — un depot qu'on
+  // vient de cloner n'en a qu'une a lui, et le travail des autres n'apparaissait pas.
+  // Taper une distante en fait une branche d'ici qui la suit ; c'est marque.
   m.innerHTML = (GIT.branches || []).map((n) =>
     '<div class="mi" data-b="' + esc(n) + '">' + (n === GIT.branch ? '&bull; ' : '&nbsp;&nbsp; ')
     + esc(n) + '</div>').join('')
+    + (GIT.distantes || []).map((n) =>
+      '<div class="mi loin" data-b="' + esc(n) + '">&nbsp;&nbsp; ' + esc(n)
+      + '<i>distante</i></div>').join('')
     + '<div class="mi" data-b="" data-neuve="1">+ NOUVELLE BRANCHE</div>';
   m.style.left = Math.min(x, window.innerWidth - 190) + 'px';
   m.style.top = Math.min(y, window.innerHeight - 60) + 'px';
@@ -2123,12 +2133,16 @@ function renderGit() {
   // (`push -u`), donc elle se choisit AVANT — et il fallait un terminal pour ca.
   {
     const b = ligne('<em>BRANCHE</em>', 'br');
-    if ((GIT.branches || []).length > 1) {
+    const toutes = (GIT.branches || []).concat(GIT.distantes || []);
+    if (toutes.length > 1) {
       const sel = document.createElement('select');
       sel.id = 'gBr';
-      for (const n of GIT.branches) {
+      for (const n of toutes) {
         const o = document.createElement('option');
-        o.value = n; o.textContent = n; o.selected = n === GIT.branch;
+        o.value = n;
+        // le suffixe dit que la branche n'est pas encore ici : la prendre la fera venir
+        o.textContent = n + ((GIT.branches || []).includes(n) ? '' : '  (distante)');
+        o.selected = n === GIT.branch;
         sel.appendChild(o);
       }
       sel.onchange = () => changeBranche(sel.value);

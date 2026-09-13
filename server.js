@@ -2851,6 +2851,18 @@ function gitEtat(dir) {
   const br = git(racine, ['branch', '--format=%(refname:short)']);
   const branches = br.ok ? br.out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 200) : [];
   const rem = gitDistant(racine);
+  // ... et celles qui n'existent que SUR LE DISTANT. Un depot qu'on vient de cloner n'a
+  // qu'une branche locale : sans celles-ci, le choix de branche ne proposait jamais le
+  // travail des autres, alors qu'il est deja sur le disque.
+  let distantes = [];
+  if (rem) {
+    const rb = git(racine, ['branch', '-r', '--format=%(refname:short)']);
+    distantes = (rb.ok ? rb.out.split('\n') : []).map((x) => x.trim()).filter(Boolean)
+      .filter((x) => x.startsWith(rem.nom + '/') && !x.includes('/HEAD'))
+      .map((x) => x.slice(rem.nom.length + 1))
+      .filter((x) => x && !branches.includes(x))
+      .slice(0, 200);
+  }
   // SANS BRANCHE DE SUIVI, `status -b` ne dit NI l'avance NI le retard : il n'a rien a
   // quoi se comparer. Un depot cree ici puis pousse a la main n'a pas de suivi, et le
   // panneau annoncait donc « a jour » quoi qu'il arrive. On compte alors a la main,
@@ -2879,10 +2891,28 @@ function gitEtat(dir) {
     remote: rem ? rem.url.replace(/\/\/[^@/]*@/, '//') : '',
     remoteNom: rem ? rem.nom : '',
     branches,
+    distantes,
     vierge: !!neuf,
     files: fichiers,
     last: bouts.length === 3 ? { sha: bouts[0], msg: bouts[1], when: bouts[2] } : null,
   };
+}
+
+/**
+ * UN DEPOT QUI N'A QU'UNE BRANCHE EN VUE. `git clone --depth`, ou `--single-branch`,
+ * pose un refspec restreint (`+refs/heads/main:refs/remotes/origin/main`) : les autres
+ * branches du distant ne sont JAMAIS rapatriees, et le choix de branche n'en propose
+ * qu'une pour toujours. On elargit le refspec avant d'aller chercher — c'est la
+ * reparation documentee (`git remote set-branches <nom> '*'`), et elle est sans effet
+ * sur un depot deja complet.
+ */
+function elargitRefspec(racine) {
+  const r = gitDistant(racine);
+  if (!r) return;
+  const fs0 = git(racine, ['config', '--get-all', `remote.${r.nom}.fetch`]);
+  const lignes = (fs0.out || '').split('\n').filter(Boolean);
+  if (lignes.some((l) => l.includes('refs/heads/*'))) return;   // deja large
+  git(racine, ['remote', 'set-branches', r.nom, '*']);
 }
 
 /**
@@ -3893,7 +3923,7 @@ async function handle(req, res, url) {
       if (fs.existsSync(dest)) return ajoute(dest, url);   // deja clone : on l'ouvre
       try { fs.mkdirSync(CODE_DIR, { recursive: true }); } catch {}
       const r = await new Promise((ok) => {
-        const g = spawn('git', ['clone', '--depth', '50', url, dest],
+        const g = spawn('git', ['clone', url, dest],
           { stdio: ['ignore', 'pipe', 'pipe'] });
         let err = '';
         g.stderr.on('data', (d) => { err += String(d); });
@@ -3967,6 +3997,7 @@ async function handle(req, res, url) {
     // qu'a l'ouverture du panneau : c'est un appel reseau, pas une lecture de disque.
     const racine = gitRacine(dir);
     if (racine && url.searchParams.get('fetch') === '1') {
+      elargitRefspec(racine);
       const f = git(racine, ['fetch', '--all', '--prune'], 45000);
       if (!f.ok) return send(res, 200, Object.assign(gitEtat(racine),
         { fetchErr: (f.err || 'git fetch a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) }));
@@ -4116,6 +4147,7 @@ async function handle(req, res, url) {
         // On va CHERCHER avant de fusionner : sans fetch prealable, un depot dont la
         // copie locale du distant est vieille repondait « deja a jour » alors que
         // GitHub avait avance.
+        elargitRefspec(racine);
         git(racine, ['fetch', '--all', '--prune'], 45000);
         // On NOMME le distant et la branche : `git pull` tout court exige une branche de
         // suivi, et repond sinon « There is no tracking information » — un refus qui n'a
@@ -4177,7 +4209,13 @@ async function handle(req, res, url) {
       if (action === 'branche') {
         const nom = String(body.branch || '').trim();
         if (!brancheOk(racine, nom)) return send(res, 400, { error: 'nom de branche invalide' });
-        const r = git(racine, ['checkout', nom], 30000);
+        // Elle n'existe peut-etre que sur le distant : on en fait alors une branche
+        // d'ici qui la SUIT, sinon `checkout` echoue sur un nom qu'on vient d'afficher.
+        const et = gitEtat(racine);
+        const args = (et.branches || []).includes(nom)
+          ? ['checkout', nom]
+          : ['checkout', '-b', nom, '--track', `${et.remoteNom || 'origin'}/${nom}`];
+        const r = git(racine, args, 30000);
         if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git checkout a echoue').slice(0, 400) });
         log(`git checkout : ${racine} -> ${nom}`);
         return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out }));

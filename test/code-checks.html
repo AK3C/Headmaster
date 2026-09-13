@@ -511,9 +511,12 @@ async function jeuEtroit(PROJET) {
     /* ---------- LA BRANCHE : en changer, en ouvrir une ----------
        C'est sur elle que PUBLIER pousse (`push -u`), donc elle se choisit AVANT. Il
        fallait un terminal pour ca. */
-    dis('une branche seule s affiche sans liste deroulante',
-      document.querySelector('#gitBox .br') ? document.querySelector('#gitBox .br').textContent : 'pas de rangee',
-      !!document.querySelector('#gitBox .br') && !document.getElementById('gBr'));
+    dis('la liste des branches porte aussi celles du distant',
+      document.getElementById('gBr')
+        ? [...document.getElementById('gBr').options].map((o) => o.textContent.trim()).join(' | ')
+        : 'pas de liste',
+      !!document.getElementById('gBr')
+        && [...document.getElementById('gBr').options].some((o) => /venue-d-ailleurs.*distante/.test(o.textContent)));
 
     await gitFait('brancheNeuve', { branch: 'essai-du-banc' });
     dis('une branche neuve devient la branche courante',
@@ -525,13 +528,34 @@ async function jeuEtroit(PROJET) {
       document.getElementById('gBr') ? document.getElementById('gBr').options.length + ' options' : 'absente',
       !!document.getElementById('gBr') && document.getElementById('gBr').value === 'essai-du-banc');
 
+    /* ---------- LES BRANCHES DU DISTANT ----------
+       Un depot qu'on vient de cloner n'a qu'une branche a lui. Pire, `git clone --depth`
+       implique `--single-branch` : le refspec est restreint et les autres branches ne
+       sont JAMAIS rapatriees. Le choix de branche n'en proposait donc qu'une, pour
+       toujours. On elargit le refspec avant d'aller chercher. */
+    dis('une branche qui n existe que sur le distant est proposee',
+      (GIT.distantes || []).join(' ') || 'aucune',
+      (GIT.distantes || []).includes('venue-d-ailleurs'));
+    dis('... et elle est marquee comme telle dans la liste',
+      (() => { document.getElementById('treeBranch').click(); const m = document.getElementById('treeMenu');
+        const l = m && m.querySelector('.mi.loin'); closeTreeMenu(); return l ? l.textContent.trim() : 'aucune'; })(),
+      /distante/.test((() => { document.getElementById('treeBranch').click();
+        const m = document.getElementById('treeMenu'); const t = m ? m.textContent : ''; closeTreeMenu(); return t; })()));
+    await changeBranche('venue-d-ailleurs');
+    await jusqua(() => GIT && GIT.branch === 'venue-d-ailleurs', 6000);
+    dis('... et la prendre en fait une branche d ici, qui suit la sienne',
+      GIT.branch + ' — locales [' + (GIT.branches || []).join(' ') + ']',
+      GIT.branch === 'venue-d-ailleurs' && (GIT.branches || []).includes('venue-d-ailleurs')
+        && !(GIT.distantes || []).includes('venue-d-ailleurs'));
+    await changeBranche('main');
+
     // le meme choix au DOIGT, depuis la colonne de l'arbre
     document.getElementById('treeBranch').click();
     await dors(60);
     const menu = document.getElementById('treeMenu');
     dis('taper la branche ouvre la liste des branches',
       menu ? [...menu.querySelectorAll('.mi')].map((e) => e.textContent.trim()).join(' | ') : 'pas de menu',
-      !!menu && menu.querySelectorAll('.mi').length === 3
+      !!menu && menu.querySelectorAll('.mi').length === 4
         && /NOUVELLE/.test(menu.textContent));
     [...menu.querySelectorAll('.mi')].find((e) => e.dataset.b === 'main').click();
     await jusqua(() => GIT && GIT.branch === 'main', 6000);
