@@ -548,6 +548,11 @@
       <div id="treeSync" hidden></div>
       <div id="treeFoot">
         <span class="pill" id="bNew" title="un fichier neuf">+ FICHIER</span>
+        <!-- IMPORTER : un seul champ, sans `accept`. C'est ce qui fait proposer a iOS la
+             photothèque ET l'app Fichiers dans la meme feuille ; le restreindre a
+             `image/*` fermerait la porte des Fichiers. -->
+        <span class="pill" id="bImport" title="importer un fichier dans ce dossier">&#8681; IMPORTER</span>
+        <input id="fImport" type="file" multiple hidden>
         <span class="pill" id="bReload" title="relire l'arbre">&#8635;</span>
       </div>
     </aside>
@@ -1983,6 +1988,50 @@ $('#bRun').onclick = lance;
 $('#bSave').onclick = () => saveFile(true);
 $('#bNew').onclick = () => (ROOT ? nouveauFichier(ROOT) : toast('aucun projet ouvert'));
 $('#bReload').onclick = treeRefresh;
+
+/**
+ * IMPORTER DANS LE PROJET. Les pieces jointes d'une consigne vont dans `uploads/` —
+ * une boite aux lettres. Ici le fichier atterrit DANS le code : image de test, jeu de
+ * donnees, police… il doit partir dans le depot avec le reste.
+ *
+ * Il se pose dans le dossier VISE (celui qu'on a tape dans l'arbre), sinon a la racine
+ * du projet : c'est la ou l'on regarde qu'on veut deposer.
+ */
+$('#bImport').onclick = () => {
+  if (!ROOT) return toast('aucun projet ouvert');
+  const f = $('#fImport');
+  f.value = '';          // sans quoi reprendre LE MEME fichier ne declenche rien
+  f.click();
+};
+
+$('#fImport').addEventListener('change', async (e) => {
+  const fichiers = [...(e.target.files || [])];
+  if (!fichiers.length) return;
+  const vers = SEL ? dossierVise() : ROOT;
+  let pose = 0;
+  for (const f of fichiers) {
+    if (f.size > 12 * 1024 * 1024) { toast(f.name + ' : plus de 12 Mo'); continue; }
+    const dataUrl = await new Promise((ok, ko) => {
+      const l = new FileReader();
+      l.onload = () => ok(String(l.result || ''));
+      l.onerror = () => ko(new Error('lecture impossible'));
+      l.readAsDataURL(f);
+    }).catch(() => null);
+    if (!dataUrl) { toast(f.name + ' : lecture impossible'); continue; }
+    const r = await post('/api/code/import', { dir: vers, nom: f.name, dataUrl })
+      .catch((x) => ({ error: String((x && x.message) || x) }));
+    if (r.error) { toast(f.name + ' : ' + r.error); continue; }
+    pose++;
+    if (fichiers.length === 1) {
+      // un seul fichier : on l'ouvre, c'est ce qu'on vient de chercher
+      TREE_OPEN.add(vers);
+      await treeRefresh();
+      if (estImage(r.chemin) || /\.(txt|md|c|h|py|js|json|csv|sh)$/i.test(r.chemin)) openFile(r.chemin);
+    }
+  }
+  if (pose && fichiers.length > 1) { TREE_OPEN.add(vers); await treeRefresh(); }
+  if (pose) toast(pose + ' fichier(s) dans ' + base(vers));
+});
 $('#retour').onclick = () => pont('espaces');
 
 /* ================================================================== le clavier ===

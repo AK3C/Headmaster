@@ -4514,6 +4514,34 @@ async function handle(req, res, url) {
       return send(res, 200, { ok: true, mtime: after });
     }
 
+    // --- importer un fichier DANS le projet ---
+    // Les pieces jointes d'une consigne vont dans `uploads/` : c'est une boite aux
+    // lettres, pas un projet. Ici le fichier atterrit dans le dossier qu'on regarde,
+    // sous son nom, parce qu'il fait partie du code (une image de test, un jeu de
+    // donnees) et qu'il doit partir dans le depot avec le reste.
+    if (p === '/api/code/import') {
+      const dir = path.resolve(expandHome(String(body.dir || '')));
+      let st = null;
+      try { st = fs.statSync(dir); } catch {}
+      if (!st || !st.isDirectory()) return send(res, 400, { error: 'dossier introuvable' });
+      if (!dansUneRacine(dir) && !racinesFs().includes(dir)) {
+        return send(res, 403, { error: 'hors des projets ouverts' });
+      }
+      const m = /^data:([^;]*);base64,(.*)$/s.exec(String(body.dataUrl || ''));
+      if (!m) return send(res, 400, { error: 'fichier illisible' });
+      const octets = Buffer.from(m[2], 'base64');
+      if (octets.length > 12 * 1024 * 1024) return send(res, 413, { error: 'plus de 12 Mo' });
+      // le nom vient du telephone : un `/` ou un `..` ecrirait hors du dossier
+      const brut = String(body.nom || '').replace(/[/\\]/g, '_').replace(/^\.+/, '').slice(-90).trim();
+      const ext = EXT_BY_MIME[(m[1] || '').toLowerCase()] || 'bin';
+      const nomme = brut && /\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(brut);
+      const nom = nomLibre(dir, brut ? (nomme ? brut : `${brut}.${ext}`) : `${shortId()}.${ext}`);
+      try { fs.writeFileSync(path.join(dir, nom), octets); }
+      catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+      log(`import dans le projet : ${path.join(dir, nom)} (${octets.length} o)`);
+      return send(res, 200, { ok: true, nom, chemin: path.join(dir, nom), octets: octets.length });
+    }
+
     // --- copier, deplacer, supprimer depuis l'arbre ---
     // SUPPRIMER, C'EST METTRE A LA CORBEILLE. Un `rm -rf` declenche d'un appui long sur
     // un telephone ne se rattrape pas ; un deplacement dans `corbeille/` se defait a la

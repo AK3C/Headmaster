@@ -149,6 +149,43 @@ async function jeuEtroit(PROJET) {
       document.querySelector('#chCancel').click();
     }
 
+    /* ---------- IMPORTER UN FICHIER DANS LE PROJET ----------
+       Les pieces jointes d une consigne vont dans `uploads/`, une boite aux lettres.
+       Ici le fichier atterrit DANS le code — image de test, jeu de donnees — et doit
+       partir dans le depot avec le reste. Le champ n a PAS d `accept` : c est ce qui
+       fait proposer a iOS la photothèque ET l app Fichiers dans la meme feuille. */
+    {
+      const inp = document.getElementById('fImport');
+      dis('le bouton importer est sous l arbre, avec son champ',
+        document.getElementById('bImport') ? document.getElementById('bImport').textContent.trim() : 'absent',
+        !!document.getElementById('bImport') && !!inp && !inp.getAttribute('accept'));
+
+      // 8x8 rouge, le meme PNG que la visionneuse : on passe par la route, le champ
+      // « files » d un input ne se remplit pas depuis un script.
+      const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4YWODFTEMLQkAZZlQAVIPr1MAAAAASUVORK5CYII=';
+      const r = await (await fetch('/api/code/import', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dir: PROJET, nom: 'importe.png', dataUrl: 'data:image/png;base64,' + b64 }),
+      })).json();
+      dis('un fichier importe atterrit dans le projet', r.nom + ' — ' + r.octets + ' o',
+        r.ok === true && r.nom === 'importe.png' && r.octets === 74);
+
+      // deux fois le meme nom : on ne remplace jamais ce qui est deja la
+      const r2 = await (await fetch('/api/code/import', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dir: PROJET, nom: 'importe.png', dataUrl: 'data:image/png;base64,' + b64 }),
+      })).json();
+      dis('... et le meme nom ne remplace rien', r2.nom, r2.nom === 'importe-2.png');
+
+      // un dossier hors des projets ouverts est refuse : l URL de l app n a pas de jeton
+      const r3 = await (await fetch('/api/code/import', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dir: '/etc', nom: 'x.png', dataUrl: 'data:image/png;base64,' + b64 }),
+      })).json();
+      dis('... et l on n ecrit pas hors des projets ouverts', r3.error || 'ACCEPTE',
+        /hors des projets/.test(r3.error || ''));
+    }
+
     /* ---------- LE ROBOT DU PROJET ----------
        Un par projet de code, et il n appartient pas a l app : `atelier: true` le retire
        de ses cartes et de ses espaces (verifie dans test/ui.js). Ici on verifie qu il
