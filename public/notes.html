@@ -1116,6 +1116,7 @@ async function rendTexte(i, page, lib) {
 let DOCPDF = null;
 
 async function ouvreCarnet(id) {
+  noteCarnet();          // la place du carnet QU'ON QUITTE, avant que tout soit refait
   DOCPDF = null;
   ZOOM = 1;
   const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
@@ -1138,6 +1139,7 @@ async function ouvreCarnet(id) {
   rendCbar();
   rendBarre();
   rendPages();
+  rendCarnetSaPlace();   // ... et celle du carnet ou l'on arrive, s'il en a une
 }
 
 function rendCbar() {
@@ -4116,6 +4118,44 @@ async function ouvreSommaire() {
  */
 const PLACES = new Map();
 const clePlace = (i) => ((CARNET && CARNET.id) || '?') + '#' + i;
+
+/**
+ * ... ET LA PLACE DU CARNET. Le raccourci change de carnet (balayage gauche/droite) —
+ * les pages, elles, sont le haut/bas. `ouvreCarnet` remet le zoom a 1 et reconstruit le
+ * rouleau : on revenait donc en haut de la premiere feuille, a 100 %, quel que soit
+ * l'endroit ou l'on travaillait. On garde le rang de la page, la place dedans et le
+ * ZOOM, et on repose les trois une fois les feuilles rendues.
+ */
+const CARNETS_PLACE = new Map();
+
+function noteCarnet() {
+  if (!CARNET || !PAGES.length) return;
+  notePlace();
+  const i = pageVue();
+  const m = PLACES.get(clePlace(i)) || { dans: -18, x: 0 };
+  CARNETS_PLACE.set(CARNET.id, { page: i, dans: m.dans, x: m.x, zoom: ZOOM || 1 });
+}
+
+/** On y revient : le zoom d'abord (il change toute la geometrie), la place ensuite. */
+function rendCarnetSaPlace() {
+  if (!CARNET) return;
+  const m = CARNETS_PLACE.get(CARNET.id);
+  if (!m) return;
+  if (m.zoom && Math.abs(m.zoom - 1) > 0.01) applyZoom(m.zoom);
+  // apres le zoom : `applyZoom` refait la mise en page, et c'est elle qui donne aux
+  // feuilles leur hauteur definitive — poser le defilement avant, c'est le poser sur
+  // des mesures qui n'existent plus une image plus tard
+  requestAnimationFrame(() => {
+    const box = $('#pages');
+    const p = PAGES[m.page];
+    if (!box || !p || !p.el) return;
+    PLACES.set(clePlace(m.page), { dans: m.dans, x: m.x });
+    box.scrollTop = p.el.offsetTop + m.dans;
+    box.scrollLeft = m.x;
+    majNumero();
+    suitLaVue();
+  });
+}
 
 /** La place qu'on quitte, notee avant de bouger. */
 function notePlace() {

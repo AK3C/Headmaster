@@ -733,6 +733,36 @@ setTimeout(async()=>{
   dit('l onglet actif est celui qu on regarde',
     document.querySelector('#onglets .ong.on').dataset.id === second,
     document.querySelector('#onglets .ong.on').dataset.id);
+  /* ---------- ON REVIENT OU L ON ETAIT DANS LE CARNET ----------
+     Le raccourci de la main gauche change de CARNET en balayant a droite. `ouvreCarnet`
+     remet le zoom a 1 et reconstruit le rouleau : on revenait donc en haut de la
+     premiere feuille, a 100 %, quel que soit l endroit ou l on travaillait. */
+  {
+    const bx = document.querySelector('#pages');
+    applyZoom(2);
+    await dors(300);
+    bx.scrollTop = PAGES[0].el.offsetTop + 180;
+    bx.scrollLeft = 40;
+    await dors(80);
+    const ou = { y: bx.scrollTop, x: bx.scrollLeft, z: ZOOM };
+    // on part sur l autre carnet, comme le fait le balayage
+    await ouvreCarnet(premier);
+    await dors(700);
+    dit('changer de carnet emmene bien ailleurs', CARNET.id === premier, CARNET.id);
+    // ... et l on revient
+    await ouvreCarnet(second);
+    await dors(800);
+    dit('revenir a un carnet y rend le zoom qu on avait',
+      Math.abs((ZOOM || 1) - ou.z) < 0.01, 'zoom ' + (ZOOM || 1) + ' (attendu ' + ou.z + ')');
+    dit('... et la place qu on y avait',
+      Math.abs(bx.scrollTop - ou.y) <= 3 && Math.abs(bx.scrollLeft - ou.x) <= 3,
+      'y=' + Math.round(bx.scrollTop) + ' (attendu ' + Math.round(ou.y) + ')'
+      + ', x=' + Math.round(bx.scrollLeft) + ' (attendu ' + Math.round(ou.x) + ')');
+    applyZoom(1);
+    await dors(250);
+    bx.scrollLeft = 0;
+  }
+
   // on saute a l'autre en tapant son onglet — sans passer par la bibliotheque
   document.querySelector(`#onglets .ong[data-id="${premier}"]`).click();
   await dors(600);
