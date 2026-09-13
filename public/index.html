@@ -258,6 +258,16 @@
   .wi.notes .th u{border-radius:1.5px}
   .wi.notes .cap{background:#0b140f}
   .wi.notes .wn{color:var(--ok)}
+  /* La vignette de l'atelier : meme forme que CARNETS, autre couleur. Les deux
+     univers ferment la rangee, apres l'ecart qui les separe des projets. */
+  .wi.atelier{border-color:#24405e}
+  .wi.atelier .th{gap:3px;padding:8px 7px;flex-direction:column;justify-content:center}
+  .wi.atelier .th u{width:100%;height:3px;border-radius:1.5px;background:#24405e}
+  .wi.atelier .th u.a{width:62%}
+  .wi.atelier .th u.b{width:86%;background:var(--accent)}
+  .wi.atelier .th u.c{width:44%;margin-left:18%}
+  .wi.atelier .cap{background:#0a1018}
+  .wi.atelier .wn{color:var(--accent)}
   /* L'ecart avant le carnet : il est TOUJOURS le dernier, et il ne se confond pas avec
      les projets. Sur grand ecran un vide de 26 px suffit ; sous 900 px le meme element
      prend toute la largeur et force le retour a la ligne — la vignette s'affiche alors
@@ -7174,6 +7184,7 @@ function showCode(on) {
   box.hidden = !on;
   if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
   majFocusCode();
+  renderWs();                       // la vignette ATELIER s'allume, ou s'eteint
 }
 
 /**
@@ -7187,6 +7198,29 @@ function majFocusCode() {
   if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
   if (!dedans && f && document.activeElement === f) { try { f.blur(); } catch {} }
 }
+
+/**
+ * La vignette ATELIER, en bout de rangee, apres CARNETS. C'est la seule porte d'entree
+ * au doigt : `c` demande un clavier, et un iPad n'en a pas toujours un.
+ *
+ * Elle N'EST PAS un espace de travail — elle ne change ni `WS`, ni les agents affiches,
+ * ni le chiffre des autres vignettes. L'atelier a ses propres chantiers depuis qu'il est
+ * un univers a part ; cette tuile ne fait que l'ouvrir. D'ou l'ajout APRES coup, hors de
+ * `wsList()` : les fleches et les chiffres appartiennent aux projets.
+ */
+const _renderWsV2 = renderWs;
+renderWs = function () {
+  _renderWsV2();
+  const box = $('#wsitems');
+  if (!box || !document.createElement) return;
+  const el = document.createElement('div');
+  el.className = 'wi atelier' + (CODE_ON ? ' on' : '');
+  el.title = "atelier de code (c)";
+  el.innerHTML = '<div class="th"><u class="a"></u><u class="b"></u><u class="c"></u></div>'
+    + '<div class="cap"><em class="wn">ATELIER</em></div>';
+  el.onclick = () => { closeWsBar(); if (!CODE_ON) toggleCode(); };
+  box.appendChild(el);
+};
 
 /** `c` : entrer dans l'atelier, ou en sortir. */
 function toggleCode() {

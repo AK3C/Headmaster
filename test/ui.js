@@ -1899,6 +1899,28 @@ setTimeout(() => {
     'couche=' + (codeAffiche() ? 'affichee' : 'cachee'), codeAffiche() ? 'OK' : 'KO');
   key('c');   // et l'on en ressort
 
+  // AU DOIGT : `c` demande un clavier, et l'iPad n'en a pas toujours un. Le bandeau des
+  // espaces porte donc une vignette ATELIER, en bout de rangee comme CARNETS. Elle
+  // n'est PAS un espace : elle ne doit changer ni `WS`, ni les agents affiches.
+  {
+    const avant = ws();
+    ctx.renderWs();
+    const tuile = byId.wsitems.children.find((el) => el._cls.has('atelier'));
+    console.log('71e1. le bandeau porte une vignette ATELIER :',
+      tuile ? tuile.innerHTML.replace(/<[^>]*>/g, ' ').trim() : 'absente',
+      tuile && /ATELIER/.test(tuile.innerHTML) ? 'OK' : 'KO');
+    if (tuile && tuile.onclick) tuile.onclick();
+    console.log('71e2. et la taper ouvre l atelier sans changer d espace :',
+      'couche=' + (codeAffiche() ? 'affichee' : 'cachee') + ' ws=' + ws(),
+      codeAffiche() && ws() === avant ? 'OK' : 'KO');
+    ctx.renderWs();
+    const rallumee = byId.wsitems.children.find((el) => el._cls.has('atelier'));
+    console.log('71e3. la vignette s allume quand l atelier est ouvert :',
+      rallumee ? rallumee.className : 'absente',
+      rallumee && rallumee._cls.has('on') ? 'OK' : 'KO');
+    key('c');   // et l'on en ressort
+  }
+
   // Les deux univers sont des couches posees sur la meme app. Elles ne peuvent pas etre
   // a l'ecran ensemble : l'une cacherait l'autre sans qu'on sache laquelle on pilote.
   // Le carnet est un ESPACE, donc y aller emmene ailleurs — et l'atelier, qui suit le
