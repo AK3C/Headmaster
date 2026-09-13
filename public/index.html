@@ -2421,6 +2421,19 @@ function applyWs(cwd, want, dir) {
  * Les vignettes du bandeau : tous les projets connus, plus les dossiers ou vit un agent
  * lance ailleurs. Un projet sans agent en fait partie — il a son arbre a montrer.
  */
+/**
+ * L'atelier n'est pas un espace de travail — `WS` ne prend jamais cette valeur. C'est un
+ * CRAN DE PLUS dans la file du bandeau, et rien d'autre : de quoi le viser a la fleche,
+ * au chiffre et au doigt, comme les carnets.
+ *
+ * DECLARE ICI, et pas dans le bloc de l'atelier ou vit tout le reste : `renderWs()`
+ * tourne des le chargement et passe par `wsBarList()`. Un `const` pose 700 lignes plus
+ * bas est en ZONE MORTE a cet instant — le script s'arretait net en pleine
+ * initialisation, et plus rien de ce qui suivait n'etait installe. L'app se chargeait,
+ * les fleches ne repondaient plus, et aucune erreur n'etait visible a l'ecran.
+ */
+const WS_CODE = 'atelier:';
+
 function wsList() {
   const out = PROJECTS.map((p) => p.cwd);
   for (const c of AGENTS.map(wsKey)) if (c && !out.includes(c)) out.push(c);
@@ -7213,13 +7226,6 @@ window.addEventListener('message', (ev) => {
  * tourner derriere, le flux SSE n'est pas coupe, et revenir ne recharge rien.
  */
 /**
- * L'atelier n'est pas un espace de travail — `WS` ne prend jamais cette valeur. C'est un
- * CRAN DE PLUS dans la file du bandeau, et rien d'autre : de quoi le viser a la fleche,
- * au chiffre et au doigt, comme les carnets.
- */
-const WS_CODE = 'atelier:';
-
-/**
  * La file que parcourt le bandeau : les espaces, puis l'atelier qui la ferme.
  *
  * Separee de `wsList()` a dessein — celle-la dit les espaces de travail, et l'atelier
@@ -7269,6 +7275,18 @@ function showCode(on) {
   }
   CODE_ON = !!on;
   box.hidden = !on;
+  // INERTE quand il est ferme. Sans cela, un `focus()` tardif pose DANS l'atelier — son
+  // editeur, son terminal, son assistant en posent tous a 60 ms — revenait apres coup
+  // faire du cadre l'element actif de l'app, alors qu'il n'etait plus a l'ecran. Plus
+  // une touche de l'app ne repondait, et le clavier du telephone ne se posait plus sur
+  // la barre de saisie. `hidden` ne suffit pas : le focus arrive APRES.
+  const cadre = $('#codeFrame');
+  if (cadre) {
+    try { cadre.inert = !on; } catch {}
+    if (cadre.setAttribute && cadre.removeAttribute) {
+      if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
+    }
+  }
   if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
   majFocusCode();
   renderWs();                       // la vignette ATELIER s'allume, ou s'eteint
@@ -7292,9 +7310,11 @@ function majFocusCode() {
   if (!dedans && f) {
     try { f.blur(); } catch {}
     try { window.focus(); } catch {}
-    // rendre le clavier a l'app, pas au vide : c'est le champ qu'on cherche en sortant
-    const t = $('#txt');
-    if (t && t.focus && !t.disabled) { try { t.focus({ preventScroll: true }); } catch {} }
+    // On ne pose le curseur NULLE PART. Le rendre au champ de saisie paraissait
+    // serviable — c'est la qu'on ecrit — mais sur un telephone donner le focus a un
+    // champ fait MONTER LE CLAVIER : `tab` ouvrait le bandeau des espaces et les
+    // touches surgissaient par-dessus. Reprendre le focus au cadre suffit ; l'app le
+    // remet ou il faut quand on tape vraiment quelque part.
   }
 }
 
