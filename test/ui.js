@@ -1956,25 +1956,42 @@ setTimeout(() => {
   // retenu au moment de la question : un agent recree changeait d'id et l'atelier
   // devenait sourd.
   key('c');
-  console.log('71g. l atelier ecoute l agent du projet, pas celui d a cote :',
-    'a1=' + ctx.agentDeLAtelier('a1') + ' a2=' + ctx.agentDeLAtelier('a2'),
-    ctx.agentDeLAtelier('a1') === true && ctx.agentDeLAtelier('a2') === false ? 'OK' : 'KO');
+  // UN ROBOT PAR PROJET DE CODE, ET IL N'EST PAS D'ICI. Il porte `atelier: true` : pas
+  // de carte, pas d'espace de travail en plus. C'est la demande — utiliser l'assistant
+  // de l'atelier ne doit rien faire apparaitre dans l'app.
+  {
+    const avant = ctx.wsList().length;
+    ctx.setAgents([
+      { id: 'a1', name: 'Lucario', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+      { id: 'a2', name: 'Gengar', cwd: '/p/beta', status: 'idle', turns: 0, costUsd: 0 },
+      { id: 'rb', name: 'Scizor', cwd: '/p/gamma', status: 'idle', turns: 0, costUsd: 0, atelier: true },
+    ]);
+    const vues = cards().map((c) => c.dataset.agent);
+    console.log('71f1. le robot de l atelier n a pas de carte dans l app :',
+      vues.join(' ') || 'aucune', !vues.includes('rb') ? 'OK' : 'KO');
+    console.log('71f2. ... et il n ajoute pas d espace de travail :',
+      ctx.wsList().length + ' espace(s), avant ' + avant,
+      ctx.wsList().length === avant && !ctx.wsList().includes('/p/gamma') ? 'OK' : 'KO');
+  }
 
+  // UNE SEULE SOURCE. L'app renvoyait les reponses de ses agents vers l'atelier ; c'est
+  // fini, l'atelier a SON robot (un par projet) et ecoute le flux lui-meme. Deux sources
+  // pour une meme colonne, c'etait la cause de « je ne vois pas toujours les reponses » :
+  // ce qui arrivait avant que le pont soit pret n'existait nulle part.
   ENVOYE.code.length = 0;
   ctx.addEvent({ agent: 'a1', kind: 'text', text: 'voila pourquoi' });
   ctx.addEvent({ agent: 'a2', kind: 'text', text: 'moi je parle d autre chose' });
-  const recu = ENVOYE.code.filter((m) => m.pd === 'reponse').map((m) => m.texte);
-  console.log('71h. ... et une seule reponse remonte :', recu.join(' / ') || 'aucune',
-    recu.length === 1 && recu[0] === 'voila pourquoi' ? 'OK' : 'KO');
+  const recu = ENVOYE.code.filter((m) => m.pd === 'reponse' || m.pd === 'etape');
+  console.log('71g. l app ne renvoie plus de reponse a l atelier :',
+    recu.length + ' message(s)', recu.length === 0 ? 'OK' : 'KO');
 
-  // Un appel d'outil devient une etape en verbe, et sa cible est du TEXTE : `stepOf`
-  // rend du HTML deja echappe, le renvoyer tel quel affichait « &quot; » dans un nom.
+  // Une chose continue de passer, et elle ne concerne pas la conversation : un fichier
+  // vient d'etre ecrit, l'arbre de l'atelier doit se relire.
   ENVOYE.code.length = 0;
-  ctx.addEvent({ agent: 'a1', kind: 'tool', name: 'Read', summary: '/p/alpha/src/"fft".c' });
-  const et = ENVOYE.code.find((m) => m.pd === 'etape');
-  console.log('71i. un outil devient une etape en clair :',
-    et ? et.verbe + ' ' + et.cible : 'aucune',
-    !!et && et.verbe === 'lit' && !/&(quot|amp);/.test(et.cible) ? 'OK' : 'KO');
+  ctx.addEvent({ agent: 'a1', kind: 'tool', name: 'Write', summary: '/p/alpha/src/neuf.c' });
+  const ecrit = ENVOYE.code.filter((m) => m.pd === 'ecrit');
+  console.log('71h. ... mais une ecriture rouvre son arbre :', ecrit.length + ' signal(s)',
+    ecrit.length === 1 ? 'OK' : 'KO');
 
   key('c');       // on referme : les controles suivants regardent l'app
 

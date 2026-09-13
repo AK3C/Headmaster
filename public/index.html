@@ -3147,6 +3147,11 @@ function sweepGhostsSoon(delay) {
 
 // ---------- SSE ----------
 function setAgents(list) {
+  // LE ROBOT D'UN PROJET DE CODE N'APPARTIENT PAS A L'APP. Il porte `atelier: true` :
+  // pas de carte, pas d'espace de travail en plus, pas de notification ici — c'est
+  // l'atelier qui lui parle et qui montre ses reponses. Le filtre est pose A L'ENTREE,
+  // une seule fois : tout ce qui lit `AGENTS` en herite sans le savoir.
+  list = (list || []).filter((a) => !a.atelier);
   const alive = new Set(list.map((a) => a.id));
   // ce qui vient de disparaitre : on en garde une image le temps de l'effacer
   const gone = AGENTS.filter((a) => !alive.has(a.id)).map((a) => a.id);
@@ -7320,28 +7325,20 @@ const deEsc = (h) => String(h).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 /**
- * Les reponses de SON agent remontent a l'atelier. Seulement en DIRECT : rejouer
- * l'historique au chargement y collerait des reponses d'avant-hier.
+ * UNE SEULE SOURCE. L'app renvoyait ici les reponses de ses agents vers l'atelier, par
+ * le pont. C'est fini : l'atelier a SON robot (un par projet, `atelier: true`), il ecoute
+ * le flux lui-meme et relit son historique. Deux sources pour une meme colonne, c'etait
+ * la cause de « je ne vois pas toujours les reponses » : ce qui arrivait avant que le
+ * pont soit pret n'existait nulle part.
+ *
+ * Reste UNE chose a passer : qu'un fichier vient d'etre ecrit, pour que l'arbre de
+ * l'atelier se relise. Elle ne concerne pas la conversation.
  */
 const _addEventCode = addEvent;
 addEvent = function (ev) {
   _addEventCode(ev);
-  if (!ev || !LIVE || !CODE_CHARGE || !agentDeLAtelier(ev.agent)) return;
-  if (ev.kind === 'text') return versCode({ pd: 'reponse', texte: ev.text });
-  if (ev.kind === 'error') return versCode({ pd: 'erreur', message: ev.text || 'echec' });
-  if (ev.kind === 'image') {
-    return versCode({ pd: 'image', url: withToken('/charts/' + encodeURIComponent(ev.name)) });
-  }
-  // les appels d'outils deviennent des etapes, comme dans la conversation de l'app —
-  // et une ecriture rouvre l'arbre : un fichier a pu naitre sous nos yeux
-  if (ev.kind === 'tool') {
-    // `stepOf(nom, resume)`, pas `stepOf(ev)` — et sa `cible` est DEJA echappee : la
-    // renvoyer telle quelle a l'atelier, qui l'echappe a son tour, afficherait
-    // « &amp;quot; » au milieu d'un nom de fichier. On rend donc le texte brut.
-    const e = stepOf(ev.name, ev.summary || '');
-    if (e) versCode({ pd: 'etape', verbe: e.verbe, cible: deEsc(e.cible) });
-    if (/write|edit|create/i.test(String(ev.name || ''))) versCode({ pd: 'ecrit' });
-  }
+  if (!ev || !LIVE || !CODE_CHARGE || ev.kind !== 'tool') return;
+  if (/write|edit|create/i.test(String(ev.name || ''))) versCode({ pd: 'ecrit' });
 };
 
 /**
@@ -7354,7 +7351,11 @@ window.addEventListener('message', (ev) => {
   if (!f || !ev.source || ev.source !== f.contentWindow) return;
   const m = ev.data || {};
   if (m.pd === 'ready') return ditProjetAuCode(true);
-  if (m.pd === 'demande') return void demandeDuCode(m);
+  // L'ATELIER A SON PROPRE ROBOT depuis qu'il est un univers a part : il parle au
+  // serveur directement. Une page d'atelier restee ouverte depuis hier peut encore
+  // demander ici — on lui dit de se recharger plutot que de lui preter un agent, qui
+  // reapparaitrait en carte et en espace de travail.
+  if (m.pd === 'demande') return versCode({ pd: 'erreur', message: 'recharge la page : l atelier a son propre robot maintenant' });
   if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
   if (m.pd !== 'key') return;
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();

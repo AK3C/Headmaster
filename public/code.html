@@ -940,6 +940,7 @@ async function ouvreProjet(cwd, skills) {
   for (const [d, t] of p.first) TREE_FIRST.set(d, t);
   renderTree();
   gitTire(true);
+  robotTire();          // un robot par projet : on retrouve le sien, ou il nait
 }
 
 /* ===================== ARBRE-COPIE debut =====================
@@ -1815,18 +1816,123 @@ function iaEtape(verbe, cible) {
   fil.scrollTop = fil.scrollHeight;
 }
 
-function iaEnvoie() {
+/* ---------- LE ROBOT DE CE PROJET ----------
+ * UN PAR PROJET DE CODE, et il n'appartient pas a l'app : elle ne l'affiche ni en carte
+ * ni en espace de travail (`atelier: true` cote serveur).
+ *
+ * Il ne passe plus par la page mere non plus. Avant, la question partait en
+ * `postMessage`, l'app la donnait a un de SES agents, et les reponses revenaient par le
+ * meme pont — seulement EN DIRECT, et seulement si le pont etait pret : une reponse
+ * arrivee trop tot, ou pendant une coupure du flux, etait perdue pour de bon, et rouvrir
+ * l'atelier ne montrait rien. Ici l'atelier ouvre SON flux et relit SON historique.
+ */
+let ROBOT = null;        // { id, name, status }
+let ROBOT_ES = null;     // sa connexion au flux
+let ROBOT_SEQ = -1;      // le dernier evenement deja affiche (l'historique en donne le rang)
+
+/** Le robot du projet ouvert : on le retrouve, ou le serveur le fait naitre. */
+async function robotTire() {
+  if (!ROOT) { ROBOT = null; return null; }
+  const r = await api('/api/code/agent?dir=' + encodeURIComponent(ROOT)).catch(() => null);
+  ROBOT = r && r.id ? r : null;
+  if (!ROBOT) { iaEtat('robot indisponible', false); return null; }
+  await robotHistoire();
+  robotEcoute();
+  return ROBOT;
+}
+
+/**
+ * Ce qu'il a deja dit. C'est ce qui manquait le plus : le fil etait vide a chaque
+ * ouverture, et une reponse arrivee pendant qu'on regardait ailleurs n'existait nulle
+ * part. On ne rejoue que les TEXTES et les erreurs — rejouer les appels d'outils d'hier
+ * remplirait la colonne sans rien apprendre.
+ */
+async function robotHistoire() {
+  const fil = $('#iaFil');
+  if (fil) fil.innerHTML = '<div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div>';
+  ROBOT_SEQ = -1;
+  const r = await api('/api/agents/' + ROBOT.id + '/log?n=120').catch(() => null);
+  for (const ev of (r && r.events) || []) {
+    if (typeof ev.seq === 'number') ROBOT_SEQ = Math.max(ROBOT_SEQ, ev.seq);
+    if (ev.kind === 'prompt') iaMsg('moi', ev.text || '');
+    else if (ev.kind === 'text') iaMsg('lui', ev.text || '');
+    else if (ev.kind === 'error') iaMsg('err', ev.text || 'echec');
+  }
+  iaEtat(ROBOT.status === 'busy' ? 'il reflechit…' : '', ROBOT.status === 'busy');
+}
+
+/** Son flux, en direct. Une seule connexion : on ferme la precedente en changeant de projet. */
+function robotEcoute() {
+  if (ROBOT_ES) { try { ROBOT_ES.close(); } catch {} ROBOT_ES = null; }
+  const es = new EventSource('/api/stream');
+  ROBOT_ES = es;
+  es.addEventListener('event', (e) => {
+    let ev = null;
+    try { ev = JSON.parse(e.data); } catch { return; }
+    if (!ROBOT || !ev || ev.agent !== ROBOT.id) return;
+    // l'historique a deja pose ce qui precede : sans ce garde-fou, la reconnexion du
+    // flux réaffichait les memes reponses a la suite
+    if (typeof ev.seq === 'number' && ev.seq <= ROBOT_SEQ) return;
+    if (typeof ev.seq === 'number') ROBOT_SEQ = ev.seq;
+    robotEvenement(ev);
+  });
+  es.addEventListener('agents', (e) => {
+    let list = null;
+    try { list = JSON.parse(e.data); } catch { return; }
+    const a = (list || []).find((x) => ROBOT && x.id === ROBOT.id);
+    if (!a) return;
+    ROBOT.status = a.status;
+    if (a.status !== 'busy') iaEtat(a.awaiting ? 'il attend ton accord' : '', false);
+    else iaEtat('il reflechit…', true);
+  });
+}
+
+function robotEvenement(ev) {
+  if (ev.kind === 'text') { iaEtat('', false); return iaMsg('lui', ev.text || ''); }
+  if (ev.kind === 'error') { iaEtat('', false); return iaMsg('err', ev.text || 'echec'); }
+  if (ev.kind === 'image' && ev.name) {
+    iaEtat('', false);
+    return iaMsg('lui', '', '/charts/' + encodeURIComponent(ev.name));
+  }
+  if (ev.kind === 'tool') {
+    const e = etapeDe(ev.name, ev.summary || '');
+    if (e) iaEtape(e.verbe, e.cible);
+    // une ecriture a pu faire naitre un fichier sous nos yeux
+    if (/write|edit|create/i.test(String(ev.name || ''))) treeRefresh();
+    return;
+  }
+  if (ev.kind === 'status' && ev.text) iaEtat(ev.text, false);
+}
+
+/** L'appel d'outil, ecrit en verbe. Meme lecture que la conversation de l'app. */
+function etapeDe(nom, resume) {
+  const n = String(nom || '');
+  const court = (v) => String(v || '').split('/').filter(Boolean).slice(-2).join('/');
+  if (/^(Read|read_file)$/i.test(n)) return { verbe: 'lit', cible: court(resume) };
+  if (/^(Write|write_file|Edit|MultiEdit)$/i.test(n)) return { verbe: 'ecrit', cible: court(resume) };
+  if (/^(Grep|search)$/i.test(n)) return { verbe: 'cherche', cible: resume };
+  if (/^(Glob|list_files|LS)$/i.test(n)) return { verbe: 'liste', cible: court(resume) };
+  if (/^(Bash|run_command)$/i.test(n)) return { verbe: 'lance', cible: String(resume).slice(0, 60) };
+  if (!n) return null;
+  return { verbe: n.toLowerCase(), cible: String(resume).slice(0, 60) };
+}
+
+async function iaEnvoie() {
   const inp = $('#iaQ');
   const q = (inp.value || '').trim();
   if (!q) return;
   if (!ROOT) return toast('aucun projet ouvert');
+  if (!ROBOT && !(await robotTire())) return toast('le robot de ce projet n a pas pu demarrer');
   inp.value = '';
   iaMsg('moi', q);
   iaEtat('il reflechit…', true);
   montreIa(true);
   // Le fichier ouvert part avec la question : sans lui, « corrige cette ligne » ne veut
   // rien dire pour un agent qui ne voit pas ce qu'on regarde.
-  pont('demande', { texte: q, cwd: ROOT, fichier: FILE_PATH || '' });
+  const corps = q + (FILE_PATH ? '\n\n(le fichier ouvert dans l\'editeur : ' + FILE_PATH + ')' : '');
+  const r = await post('/api/agents/' + ROBOT.id + '/prompt', { text: corps })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r && r.error) { iaEtat('', false); iaMsg('err', r.error); }
 }
 
 $('#iaGo').onclick = iaEnvoie;
@@ -1931,6 +2037,9 @@ window.addEventListener('message', (e) => {
       ouvreChantier(m.cwd);
     })();
   }
+  // Ces quatre messages venaient de la page mere, du temps ou elle pretait un de ses
+  // agents a l'atelier. Ils ne servent plus a rien depuis que le robot est a lui, mais
+  // une page mere restee ouverte depuis hier peut encore en envoyer : on les honore.
   if (m.pd === 'reponse') { iaEtat('', false); return iaMsg('lui', m.texte || ''); }
   if (m.pd === 'image' && m.url) { iaEtat('', false); return iaMsg('lui', '', m.url); }
   if (m.pd === 'etape') return iaEtape(m.verbe, m.cible);

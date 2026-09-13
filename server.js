@@ -734,6 +734,9 @@ class Agent {
     // affiche des qu'il existe, le nom Pokemon n'est que le point de depart
     this.title = cfg.title || '';
     this.cwd = cfg.cwd || DEFAULT_CWD;
+    // UN ROBOT PAR PROJET DE CODE, et il n'appartient pas a l'app : elle ne l'affiche
+    // ni en carte, ni en espace de travail. C'est l'atelier qui lui parle, directement.
+    this.atelier = !!cfg.atelier;
     this.engine = 'claude';         // le moteur : `claude`, ou `ollama` (voir OllamaAgent)
     this.model = cfg.model || 'opus';
     // Un agent headless ne peut pas repondre a une demande d'autorisation du CLI :
@@ -809,6 +812,7 @@ class Agent {
   toJSON() {
     return {
       id: this.id, name: this.name, title: this.title || '', cwd: this.cwd,
+      atelier: this.atelier || false,
       model: this.model, engine: this.engine,
       permissionMode: this.permissionMode, sessionId: this.sessionId,
       createdAt: this.createdAt, status: this.status, activity: this.activity,
@@ -2280,6 +2284,7 @@ function saveState() {
   const data = {
     agents: [...agents.values()].map((a) => ({
       id: a.id, name: a.name, title: a.title || undefined, cwd: a.cwd, model: a.model, engine: a.engine,
+      atelier: a.atelier || undefined,
       permissionMode: a.permissionMode, sessionId: a.sessionId, createdAt: a.createdAt,
       // la session vibe : sans elle, un agent mistral repart de zero apres un redemarrage
       vibeSession: a.vibeSession || undefined,
@@ -3826,6 +3831,29 @@ async function handle(req, res, url) {
   // ---------------------------------------------------------- l'atelier --
   // Ses chantiers n'ont RIEN a voir avec les espaces de travail des agents : c'est un
   // univers a part, avec sa propre liste de depots ouverts.
+  /**
+   * LE ROBOT DE CE PROJET DE CODE. Un par dossier, et un seul : on le retrouve, ou on
+   * le fait naitre. Il porte `atelier: true`, ce qui le retire de l'app — pas de carte,
+   * pas d'espace de travail en plus. L'atelier lui parle par les routes d'agent
+   * ordinaires et ecoute le flux lui-meme : plus rien ne transite par la page mere, ou
+   * une reponse se perdait des que le pont n'etait pas pret.
+   */
+  if (req.method === 'GET' && p === '/api/code/agent') {
+    const dir = path.resolve(expandHome(url.searchParams.get('dir') || ''));
+    if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
+    const nu = (c) => String(c || '').replace(/\/+$/, '');
+    let a = [...agents.values()].find((x) => x.atelier && nu(x.cwd) === nu(dir));
+    if (!a) {
+      a = makeAgent({ name: nextAgentName(), cwd: dir, engine: 'claude', model: 'opus', atelier: true });
+      agents.set(a.id, a);
+      saveState();
+      a.start();
+      log(`+ robot d'atelier ${a.name} (${a.id}) pour ${dir}`);
+      pushAgents();
+    }
+    return send(res, 200, a.toJSON());
+  }
+
   if (req.method === 'GET' && p === '/api/code/projets') {
     const list = loadChantiers().map((c) => {
       let existe = false, depot = false;

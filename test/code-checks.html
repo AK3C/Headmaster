@@ -149,6 +149,29 @@ async function jeuEtroit(PROJET) {
       document.querySelector('#chCancel').click();
     }
 
+    /* ---------- LE ROBOT DU PROJET ----------
+       Un par projet de code, et il n appartient pas a l app : `atelier: true` le retire
+       de ses cartes et de ses espaces (verifie dans test/ui.js). Ici on verifie qu il
+       est UNIQUE et que l atelier parle bien au sien — plus par la page mere, ou une
+       reponse arrivee trop tot etait perdue pour de bon. */
+    {
+      const dem = async () => (await fetch('/api/code/agent?dir=' + encodeURIComponent(PROJET))).json();
+      const r1 = await dem();
+      const r2 = await dem();
+      dis('le projet a UN robot, et le redemander rend le meme',
+        (r1.id || '?') + ' / ' + (r2.id || '?'),
+        !!r1.id && r1.id === r2.id);
+      dis('... et il est marque comme appartenant a l atelier',
+        'atelier=' + r1.atelier + ' cwd=' + (r1.cwd || '').split('/').pop(),
+        r1.atelier === true && r1.cwd === PROJET);
+      await jusqua(() => ROBOT && ROBOT.id, 6000);
+      dis('... c est celui a qui l atelier parle', ROBOT ? ROBOT.id : 'aucun',
+        !!ROBOT && ROBOT.id === r1.id);
+      dis('... et son fil est pret a recevoir',
+        (document.getElementById('iaFil').textContent || '').trim().slice(0, 24),
+        !!document.getElementById('iaFil'));
+    }
+
     /* ---------- l'arbre ---------- */
     await ouvreProjet(PROJET, ['tuteur']);
     await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
