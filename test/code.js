@@ -189,6 +189,7 @@ ga('push', 'origin', 'main');
 // vient de cloner, et le choix de branche n'en proposait jamais rien.
 ga('checkout', '-b', 'venue-d-ailleurs');
 fs.appendFileSync(path.join(autre, 'README.md'), '\nsur une branche\n');
+fs.writeFileSync(path.join(autre, 'sur-la-branche.txt'), 'ce fichier n existe que la\n');
 ga('add', '-A');
 ga('commit', '-m', 'un travail sur une branche');
 ga('push', 'origin', 'venue-d-ailleurs');

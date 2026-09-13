@@ -547,7 +547,28 @@ async function jeuEtroit(PROJET) {
       GIT.branch + ' — locales [' + (GIT.branches || []).join(' ') + ']',
       GIT.branch === 'venue-d-ailleurs' && (GIT.branches || []).includes('venue-d-ailleurs')
         && !(GIT.distantes || []).includes('venue-d-ailleurs'));
+    // LES FICHIERS DE LA BRANCHE. Le panneau changeait de nom et l'arbre restait celui
+    // d'avant : on lisait le code d'une branche en croyant etre sur l'autre.
+    const dansArbre = (n) => [...document.querySelectorAll('#treeBody .tn')]
+      .some((e) => (e.dataset.chemin || '').endsWith('/' + n));
+    await jusqua(() => dansArbre('sur-la-branche.txt'), 6000);
+    dis('l arbre montre les fichiers de la branche ou l on est',
+      dansArbre('sur-la-branche.txt') ? 'sur-la-branche.txt est la' : 'absent',
+      dansArbre('sur-la-branche.txt'));
+
+    // ... et le fichier ouvert qui n'existe pas de l'autre cote ne ment pas
+    await openFile(PROJET + '/sur-la-branche.txt');
+    await jusqua(() => FILE_PATH && FILE_PATH.endsWith('sur-la-branche.txt'), 4000);
     await changeBranche('main');
+    await jusqua(() => !dansArbre('sur-la-branche.txt'), 6000);
+    dis('... et en changer les remplace par ceux d en face',
+      dansArbre('sur-la-branche.txt') ? 'encore la' : 'parti',
+      !dansArbre('sur-la-branche.txt'));
+    dis('... l onglet d un fichier absent de cette branche se ferme',
+      document.getElementById('edBox').textContent.trim().slice(0, 40),
+      /PAS SUR CETTE BRANCHE/.test(document.getElementById('edBox').textContent)
+        && !TABS.some((t) => t.endsWith('sur-la-branche.txt')));
+    await openFile(PROJET + '/src/fft.c');
 
     // le meme choix au DOIGT, depuis la colonne de l'arbre
     document.getElementById('treeBranch').click();

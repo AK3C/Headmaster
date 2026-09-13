@@ -2224,7 +2224,11 @@ async function gitFait(action, plus) {
 async function changeBranche(nom) {
   if (!nom || (GIT && nom === GIT.branch)) return;
   const r = await gitFait('branche', { branch: nom });
-  if (r) gitDit('sur ' + nom);
+  if (!r) return;
+  gitDit('sur ' + nom);
+  // LES FICHIERS DE LA BRANCHE. Le panneau changeait de nom et l'arbre restait celui
+  // d'avant : on lisait le code d'une branche en croyant etre sur l'autre.
+  await relisLeDisque();
 }
 
 /**
@@ -2239,7 +2243,9 @@ async function brancheNeuve() {
     'CREER', { mot: 'ma-branche' });
   if (!nom) return;
   const r = await gitFait('brancheNeuve', { branch: String(nom).trim() });
-  if (r) gitDit('branche ' + r.branch + ' ouverte — PUBLIER la posera sur le distant');
+  if (!r) return;
+  gitDit('branche ' + r.branch + ' ouverte — PUBLIER la posera sur le distant');
+  await relisLeDisque();
 }
 
 /**
@@ -2250,6 +2256,50 @@ async function brancheNeuve() {
  * Ce qui vient d'arriver est SUR LE DISQUE : on relit l'arbre, et le fichier ouvert
  * avec lui — sinon l'editeur montre encore la version d'avant sans rien en dire.
  */
+/**
+ * LE DISQUE A CHANGE SOUS NOS PIEDS — changement de branche, recuperation, mise de cote.
+ *
+ * Trois choses a refaire, et il en manquait deux :
+ *
+ * - l'arbre ENTIER, pas seulement la racine : chaque branche a ses dossiers, et les
+ *   sous-dossiers gardes en memoire montraient ceux de la branche d'avant ;
+ * - le fichier ouvert. `openFile` sort tout de suite quand on lui redonne le chemin
+ *   courant (c'est ce qui evite de rouvrir un onglet deja la) : il faut donc oublier le
+ *   chemin AVANT, sinon l'editeur garde le texte de l'autre branche ;
+ * - l'onglet d'un fichier qui n'existe pas sur cette branche-ci se ferme, plutot que
+ *   d'attendre qu'on tape dessus pour afficher une erreur.
+ */
+async function relisLeDisque() {
+  if (!ROOT) return;
+  const ouverts = [...TREE_OPEN];
+  TREE.clear();
+  TREE_LIMIT.clear();
+  const n = (await treeLoad(ROOT, true)).length;
+  $('#treeMeta').textContent = n + ' ENTREES'
+    + (SKILLS.length ? ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '') : '');
+  // on redeplie ce qui l'etait, quand le dossier existe encore de ce cote-la
+  for (const d of ouverts) {
+    if (d === ROOT) continue;
+    const dedans = await treeLoad(d).catch(() => null);
+    if (!dedans) TREE_OPEN.delete(d);
+  }
+  renderTree();
+  if (!FILE_PATH || DIRTY) return;
+  const p = FILE_PATH;
+  FILE_PATH = null;                 // sans quoi `openFile` se croit deja au bon endroit
+  const vu = await api('/api/file?path=' + encodeURIComponent(p)).catch(() => null);
+  if (!vu && !estImage(p)) {
+    // le fichier n'est pas sur cette branche : on ferme son onglet au lieu de mentir
+    const i = TABS.indexOf(p);
+    if (i >= 0) TABS.splice(i, 1);
+    const box = $('#edBox');
+    if (box) box.innerHTML = '<div class="none">CE FICHIER N EST PAS SUR CETTE BRANCHE</div>';
+    renderTabs();
+    return;
+  }
+  await openFile(p);
+}
+
 async function gitPull(force) {
   gitDit(force ? 'mise de cote, puis recuperation…' : 'recuperation…');
   const r = await gitFait('pull', force ? { force: true } : null);
@@ -2264,10 +2314,7 @@ async function gitPull(force) {
     + (r.remise ? ' — tes modifications sont mises de cote : « ' + r.remise
       + ' ». `git stash pop` les reprend.' : ''));
   if (r.remise) toast('modifications mises de cote (git stash)');
-  TREE.delete(ROOT);
-  await treeLoad(ROOT);
-  renderTree();
-  if (FILE_PATH && !DIRTY) await openFile(FILE_PATH);
+  await relisLeDisque();
 }
 
 /**
