@@ -170,6 +170,29 @@
     border-bottom:1px solid var(--line);flex:0 0 auto}
   #treeHead b{font:600 10px/1 var(--mono);letter-spacing:.3px;color:var(--txt)}
   #treeHead s{margin-left:auto;text-decoration:none;font:8px/1 var(--mono);color:#3d4753}
+  /* LA BRANCHE, AU-DESSUS DE L'ARBRE. Elle n'est pas un detail du panneau git : c'est
+     elle qui decide de ce qu'on lit en dessous, et il fallait ouvrir un panneau pour la
+     connaitre. Hors du bloc ARBRE-COPIE — l'arbre de l'app n'a pas de depot. */
+  #treeBranch{flex:0 0 auto;display:flex;align-items:center;gap:7px;cursor:pointer;
+    padding:8px 10px;border-bottom:1px solid var(--line);background:#0a0e15;
+    font:700 10px/1 var(--mono);letter-spacing:.5px;color:var(--accent)}
+  #treeBranch:active{background:#0d1522}
+  #treeBranch svg{width:12px;height:12px;flex:0 0 auto;fill:none;stroke:currentColor;
+    stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #treeBranch b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #treeBranch .chev{margin-left:auto;color:#3d4753;font-size:9px}
+  #treeBranch .sale{color:var(--busy)}
+  /* SOUS LES FICHIERS : a jour, en retard, a publier. Le tap fait la chose evidente —
+     c'est ecrit dessus, sinon on ne tape pas. */
+  #treeSync{flex:0 0 auto;display:flex;align-items:center;gap:6px;cursor:pointer;
+    padding:8px 10px;border-top:1px solid var(--line);background:#0a0e15;
+    font:10px/1.4 var(--mono);letter-spacing:.4px;color:#56657a}
+  #treeSync:active{background:#0d1522}
+  #treeSync u{text-decoration:none;font-weight:700}
+  #treeSync .ret{color:var(--busy)}
+  #treeSync .av{color:var(--accent)}
+  #treeSync .ok{color:var(--ok)}
+  #treeSync .quoi{margin-left:auto;color:#3d4753;font-weight:700}
   #treeBody{flex:1;overflow:auto;padding:4px 0 10px;position:relative;
     scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
@@ -509,7 +532,12 @@
 
     <aside id="tree">
       <div id="treeHead"><b id="treeName">—</b><s id="treeMeta"></s></div>
+      <!-- La branche courante, AU-DESSUS de l'arborescence : c'est elle qui decide de ce
+           qu'on lit en dessous. Elle se tape pour en changer. -->
+      <div id="treeBranch" hidden></div>
       <div id="treeBody"></div>
+      <!-- ... et sous les fichiers, ou l'on en est vis-a-vis du distant. -->
+      <div id="treeSync" hidden></div>
       <div id="treeFoot">
         <span class="pill" id="bNew" title="un fichier neuf">+ FICHIER</span>
         <span class="pill" id="bReload" title="relire l'arbre">&#8635;</span>
@@ -903,7 +931,7 @@ async function ouvreProjet(cwd, skills) {
   for (const [d, n] of p.limits) TREE_LIMIT.set(d, n);
   for (const [d, t] of p.first) TREE_FIRST.set(d, t);
   renderTree();
-  gitTire();
+  gitTire(true);
 }
 
 /* ===================== ARBRE-COPIE debut =====================
@@ -1969,7 +1997,78 @@ async function gitTire(cherche) {
   return GIT;
 }
 
+/**
+ * LA BRANCHE AU-DESSUS DE L'ARBRE, ET L'ETAT SOUS LES FICHIERS.
+ *
+ * Les deux repondent a la meme question — « ou est-ce que j'ecris, et est-ce que c'est
+ * a jour ? » — qu'il fallait jusqu'ici ouvrir le panneau git pour poser. Elles sont
+ * DANS la colonne de l'arbre parce que c'est la qu'on regarde en ouvrant un projet.
+ */
+function majArbreGit() {
+  const b = $('#treeBranch'), y = $('#treeSync');
+  if (!b || !y) return;
+  if (!GIT || !GIT.repo) { b.hidden = true; y.hidden = true; return; }
+  b.hidden = false;
+  const sale = GIT.files && GIT.files.length;
+  b.innerHTML = SVG.git + '<b>' + esc(GIT.branch || '?') + '</b>'
+    + (sale ? '<span class="sale" title="des fichiers ne sont pas enregistres">&bull;</span>' : '')
+    + '<span class="chev">&#9662;</span>';
+  b.title = 'changer de branche';
+  b.onclick = (ev) => {
+    const r = b.getBoundingClientRect();
+    brancheMenu(r.left + 8, r.bottom + 2);
+    ev.stopPropagation();
+  };
+
+  // Ce que le tap va faire est ECRIT a droite : personne ne tape une ligne d'etat pour
+  // voir ce qui se passe.
+  y.hidden = false;
+  if (!GIT.remote) {
+    y.innerHTML = '<span>aucun depot distant</span><span class="quoi">GIT</span>';
+    y.onclick = () => montreGit(true);
+    return;
+  }
+  const bouts = [];
+  if (GIT.behind) bouts.push('<span class="ret"><u>' + GIT.behind + '</u> en retard</span>');
+  if (GIT.ahead) bouts.push('<span class="av"><u>' + GIT.ahead + '</u> a publier</span>');
+  if (!bouts.length) bouts.push('<span class="ok">a jour</span>');
+  const quoi = GIT.behind ? 'RECUPERER' : (GIT.ahead ? 'PUBLIER' : 'VERIFIER');
+  y.innerHTML = bouts.join('<span style="color:#2b3442">&middot;</span>')
+    + '<span class="quoi">' + quoi + '</span>';
+  y.title = GIT.behind ? 'recuperer ce qui a ete publie ailleurs'
+    : (GIT.ahead ? 'publier ce qui est enregistre ici' : 'aller voir le distant');
+  y.onclick = async () => {
+    if (GIT.behind) { montreGit(true); return gitPull(); }
+    if (GIT.ahead) { montreGit(true); return gitPush(); }
+    y.innerHTML = '<span>on va voir…</span><span class="quoi">VERIFIER</span>';
+    await gitTire(true);
+  };
+}
+
+/** La liste des branches, la ou l'on vient de taper. Meme menu que celui de l'arbre. */
+function brancheMenu(x, y) {
+  closeTreeMenu();
+  if (!GIT || !GIT.repo) return;
+  const m = document.createElement('div');
+  m.id = 'treeMenu';
+  m.innerHTML = (GIT.branches || []).map((n) =>
+    '<div class="mi" data-b="' + esc(n) + '">' + (n === GIT.branch ? '&bull; ' : '&nbsp;&nbsp; ')
+    + esc(n) + '</div>').join('')
+    + '<div class="mi" data-b="" data-neuve="1">+ NOUVELLE BRANCHE</div>';
+  m.style.left = Math.min(x, window.innerWidth - 190) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - 60) + 'px';
+  m.onclick = (ev) => {
+    const d = ev.target && ev.target.dataset ? ev.target.dataset : {};
+    closeTreeMenu();
+    if (d.neuve) return brancheNeuve();
+    if (d.b) return changeBranche(d.b);
+  };
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('click', closeTreeMenu, { once: true }), 0);
+}
+
 function majBranche() {
+  majArbreGit();
   const el = $('#stBranch');
   if (!el) return;
   if (!GIT || !GIT.repo) { el.innerHTML = SVG.git + ' <em style="font-style:normal">hors depot</em>'; return; }

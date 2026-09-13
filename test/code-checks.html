@@ -422,6 +422,20 @@ async function jeuEtroit(PROJET) {
       (document.getElementById('gPull') || {}).textContent || 'pas de bouton',
       /RECUPERER \(1\)/.test((document.getElementById('gPull') || {}).textContent || ''));
 
+    /* ---------- LA COLONNE DE L'ARBRE DIT OU L'ON EST ----------
+       « Ou est-ce que j'ecris, et est-ce que c'est a jour ? » — il fallait ouvrir le
+       panneau git pour le savoir. La branche est au-dessus de l'arborescence (c'est
+       elle qui decide de ce qu'on lit dessous), l'etat sous les fichiers. */
+    dis('la branche s affiche au-dessus de l arbre',
+      document.getElementById('treeBranch').textContent.trim(),
+      !document.getElementById('treeBranch').hidden
+        && /main/.test(document.getElementById('treeBranch').textContent));
+    dis('... et sous les fichiers, le retard, avec ce que le tap fera',
+      document.getElementById('treeSync').textContent.trim(),
+      !document.getElementById('treeSync').hidden
+        && /1\s*en retard/.test(document.getElementById('treeSync').textContent)
+        && /RECUPERER/.test(document.getElementById('treeSync').textContent));
+
     // le refus qu'on rencontre vraiment : le fichier qui arrive est celui qu'on est en
     // train de modifier. Il doit se lire comme une marche a suivre, pas comme une panne.
     await gitPull();
@@ -454,6 +468,11 @@ async function jeuEtroit(PROJET) {
     dis('un commit avec message vide la liste',
       GIT.files.length + ' fichier(s) restant(s), dernier « ' + (GIT.last || {}).msg + ' »',
       GIT.files.length === 0 && GIT.last && GIT.last.msg === 'le banc est passe par la');
+    dis('l etat sous les fichiers passe a « a publier »',
+      document.getElementById('treeSync').textContent.trim(),
+      /a publier/.test(document.getElementById('treeSync').textContent)
+        && /PUBLIER/.test(document.getElementById('treeSync').textContent));
+
     dis('un distant qui ne s appelle pas origin est vu quand meme',
       GIT.remoteNom + ' -> ' + GIT.remote, GIT.remoteNom === 'headmaster' && !!GIT.remote);
     dis('... donc on propose de PUBLIER, pas de creer un second depot',
@@ -476,6 +495,18 @@ async function jeuEtroit(PROJET) {
     dis('... et la liste deroulante apparait a deux branches',
       document.getElementById('gBr') ? document.getElementById('gBr').options.length + ' options' : 'absente',
       !!document.getElementById('gBr') && document.getElementById('gBr').value === 'essai-du-banc');
+
+    // le meme choix au DOIGT, depuis la colonne de l'arbre
+    document.getElementById('treeBranch').click();
+    await dors(60);
+    const menu = document.getElementById('treeMenu');
+    dis('taper la branche ouvre la liste des branches',
+      menu ? [...menu.querySelectorAll('.mi')].map((e) => e.textContent.trim()).join(' | ') : 'pas de menu',
+      !!menu && menu.querySelectorAll('.mi').length === 3
+        && /NOUVELLE/.test(menu.textContent));
+    [...menu.querySelectorAll('.mi')].find((e) => e.dataset.b === 'main').click();
+    await jusqua(() => GIT && GIT.branch === 'main', 6000);
+    dis('... et en choisir une y emmene', GIT.branch, GIT.branch === 'main');
 
     await changeBranche('main');
     dis('on revient sur une branche existante', GIT.branch, GIT.branch === 'main');
