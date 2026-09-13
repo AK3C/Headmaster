@@ -574,6 +574,49 @@ setTimeout(async()=>{
     'y ' + hautAvant.toFixed(3) + ' → ' + hautApres.toFixed(3));
   dit('la page d origine n a pas bouge', PAGES[0].id === idAvant, PAGES[0].id);
 
+  /* ANNULER VISE LA PAGE OU L'ON A ECRIT, pas celle qu'on regarde.
+     Sur un polycopie, le bord haut de l'ecran tombe une fois sur deux sur le PIED de la
+     page precedente : on venait d'ecrire sur la page 2, qui remplissait l'ecran, et
+     « annuler » allait chercher la page 1 — vide — pour repondre « rien a annuler ».
+     Vu le 13 septembre 2026 sur les 236 pages du polycopie de THLR. */
+  {
+    const k2 = CARNET.pages.length - 1;
+    await chargePage(k2);
+    vaPage(k2);
+    await dors(400);
+    const p2 = PAGES[k2];
+    const r2 = p2.el.getBoundingClientRect();
+    const avant = p2.traits.length;
+    const m2 = (ty, x, y) => p2.cv.dispatchEvent(new PointerEvent(ty, { clientX: x, clientY: y,
+      pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true, pointerId: 91,
+      width: 2, height: 2 }));
+    const outilAvant = OUTIL;
+    OUTIL = 'stylo'; majDessine();
+    m2('pointerdown', r2.left + 120, r2.top + 200);
+    m2('pointermove', r2.left + 320, r2.top + 260);
+    m2('pointerup', r2.left + 320, r2.top + 260);
+    await dors(250);
+    dit('on ecrit sur la derniere page', p2.traits.length === avant + 1,
+      avant + ' → ' + p2.traits.length + ' trait(s)');
+    // on remonte : c'est la page PRECEDENTE qu'on regarde maintenant
+    const bx2 = document.querySelector('#pages');
+    bx2.scrollTop = PAGES[k2 - 1].el.offsetTop + 10;
+    await dors(250);
+    const vue = pageVue();
+    const fait = annule();
+    await dors(250);
+    dit('« annuler » vise la page ou l on a ecrit, pas celle qu on regarde',
+      fait && vue !== k2 && p2.traits.length === avant,
+      'page regardee ' + vue + ', page ecrite ' + k2 + ', '
+        + p2.traits.length + ' trait(s) apres annulation');
+    dit('... et sans rien a annuler, elle le dit au lieu de faire semblant',
+      PAGES[k2].undo.length === 0 && !annule(),
+      PAGES[k2].undo.length + ' instantane(s) en reserve');
+    OUTIL = outilAvant; majDessine();
+    vaPage(0);
+    await dors(250);
+  }
+
   // la feuille neuve a lache la selection (et refait les pages) : on en repose une, avec
   // des references fraiches
   vaPage(0);

@@ -2206,19 +2206,45 @@ function efface(i, pt) {
   if (reste.length !== p.traits.length) { p.traits = reste; dessine(i); sauveSoon(i); }
 }
 
+// La page ou la main a travaille en dernier. C'est elle qu'« annuler » vise — pas celle
+// qui se trouve sous les yeux au moment ou l'on demande.
+let DERNIERE_ENCRE = -1;
+
 function pousseUndo(i) {
   const p = PAGES[i];
   p.undo.push(JSON.stringify(p.traits));
   if (p.undo.length > 40) p.undo.shift();
+  DERNIERE_ENCRE = i;
 }
 
+/**
+ * QUELLE page annuler.
+ *
+ * C'etait « celle qu'on regarde », et « regarder » voulait dire « celle dont le haut
+ * est passe sous le bord haut de l'ecran ». Sur un polycopie de 236 pages, la moitie du
+ * temps le bord haut tombe sur le PIED de la page precedente : on venait d'ecrire sur la
+ * page 2, qui remplissait l'ecran, et l'annulation allait chercher la page 1 — vide —
+ * pour repondre « rien a annuler ». C'est le bug vu le 13 septembre 2026.
+ *
+ * On vise donc la page ou l'on a ECRIT en dernier, et la page regardee seulement a
+ * defaut : « annuler » designe ce qu'on vient de faire, pas ce qu'on a sous les yeux.
+ */
+function pageAnnulable() {
+  if (DERNIERE_ENCRE >= 0 && PAGES[DERNIERE_ENCRE] && PAGES[DERNIERE_ENCRE].undo.length) {
+    return DERNIERE_ENCRE;
+  }
+  const v = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
+  return PAGES[v] && PAGES[v].undo.length ? v : -1;
+}
+
+/** Annule, et DIT si elle a pu : l'appelant a un mot a afficher dans les deux cas. */
 function annule() {
-  // on annule la page qu'on REGARDE : c'est celle sur laquelle on vient d'ecrire
-  const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
+  const i = pageAnnulable();
+  if (i < 0) return false;
   const p = PAGES[i];
-  if (!p || !p.undo.length) return;
   p.traits = JSON.parse(p.undo.pop());
   dessine(i); sauveSoon(i);
+  return true;
 }
 
 /**
@@ -2228,10 +2254,15 @@ function annule() {
  * commence en haut du rouleau. Depuis qu'il y a du vide autour du document (voir
  * `margesVide`), elle commence une demi-page plus bas, et le compte etait faux de tout
  * ce vide. `offsetTop` porte deja la marge, lui.
+ *
+ * Et c'est le MILIEU de l'ecran qui designe la page, pas son bord haut : a 40 px du
+ * bord, on tombe une fois sur deux sur le pied de la page precedente — la barre
+ * annoncait « 1 / 236 » avec la page 2 plein cadre. Le milieu, lui, est toujours dans
+ * la feuille qu'on est en train de lire, meme zoomee plus haut que l'ecran.
  */
 function pageVue() {
   const box = $('#pages');
-  const y = (box.scrollTop || 0) + 40;
+  const y = (box.scrollTop || 0) + (box.clientHeight || 80) / 2;
   for (let i = PAGES.length - 1; i > 0; i--) {
     if (y >= PAGES[i].el.offsetTop) return i;
   }
@@ -4246,7 +4277,7 @@ function rendBarre() {
     const d = el.dataset;
     if (d.o) { OUTIL = d.o; garde('nt_outil', OUTIL); }
     if (d.c) { COULEUR = d.c; garde('nt_couleur', COULEUR); }
-    if (d.a === 'undo') return annule();
+    if (d.a === 'undo') { if (!annule()) dis('rien a annuler'); return; }
     rendBarre();
     majDessine();
   };
@@ -4879,10 +4910,7 @@ function annuleTraceEnCours() {
     const vite = Date.now() - tap.t < DEUX_TENU;
     tap = null;
     if (!vite || !CARNET) return;
-    const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
-    if (!PAGES[i] || !PAGES[i].undo.length) return dis('rien a annuler');
-    annule();
-    dis('annule');
+    dis(annule() ? 'annule' : 'rien a annuler');
   }, { passive: true });
   box.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 }
