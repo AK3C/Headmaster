@@ -2851,6 +2851,20 @@ function gitEtat(dir) {
   const br = git(racine, ['branch', '--format=%(refname:short)']);
   const branches = br.ok ? br.out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 200) : [];
   const rem = gitDistant(racine);
+  // SANS BRANCHE DE SUIVI, `status -b` ne dit NI l'avance NI le retard : il n'a rien a
+  // quoi se comparer. Un depot cree ici puis pousse a la main n'a pas de suivi, et le
+  // panneau annoncait donc « a jour » quoi qu'il arrive. On compte alors a la main,
+  // contre `<distant>/<branche>` — la meme reponse, sans rien exiger de la config.
+  let avance = av ? Number(av[1]) : 0;
+  let retard = ar ? Number(ar[1]) : 0;
+  if (!tete.includes('...') && rem && branche) {
+    const face = `${rem.nom}/${branche}`;
+    if (git(racine, ['rev-parse', '--verify', '--quiet', face]).ok) {
+      const c = git(racine, ['rev-list', '--left-right', '--count', `${branche}...${face}`]);
+      const n = c.ok ? c.out.trim().split(/\s+/).map(Number) : [];
+      if (n.length === 2 && !n.some(isNaN)) { avance = n[0]; retard = n[1]; }
+    }
+  }
   const dernier = git(racine, ['log', '-1', '--format=%h' + GIT_SEP + '%s' + GIT_SEP + '%cr']);
   const bouts = dernier.ok ? dernier.out.split(GIT_SEP) : [];
   return {
@@ -2858,8 +2872,8 @@ function gitEtat(dir) {
     dir: racine,
     branch: branche,
     suivi: tete.includes('...'),
-    ahead: av ? Number(av[1]) : 0,
-    behind: ar ? Number(ar[1]) : 0,
+    ahead: avance,
+    behind: retard,
     // L'URL porte le jeton (`https://user:jeton@github.com/...`) : la renvoyer telle
     // quelle mettrait le jeton d'Antoine dans le HTML d'une page servie sans token.
     remote: rem ? rem.url.replace(/\/\/[^@/]*@/, '//') : '',
@@ -3947,6 +3961,16 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/git') {
     const dir = expandHome(url.searchParams.get('dir') || DEFAULT_CWD);
     if (!fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
+    // `?fetch=1` : SANS LUI, « en retard » vaut toujours 0. `git status` compare a la
+    // copie LOCALE du distant, qui ne bouge que quand on va la chercher — le panneau
+    // annoncait donc un depot a jour pendant que GitHub avait avance. On ne le fait
+    // qu'a l'ouverture du panneau : c'est un appel reseau, pas une lecture de disque.
+    const racine = gitRacine(dir);
+    if (racine && url.searchParams.get('fetch') === '1') {
+      const f = git(racine, ['fetch', '--all', '--prune'], 45000);
+      if (!f.ok) return send(res, 200, Object.assign(gitEtat(racine),
+        { fetchErr: (f.err || 'git fetch a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) }));
+    }
     return send(res, 200, gitEtat(dir));
   }
 
@@ -4089,9 +4113,35 @@ async function handle(req, res, url) {
       }
 
       if (action === 'pull') {
-        const r = git(racine, ['pull', '--ff-only'], 90000);
-        if (!r.ok) return send(res, 500, { error: r.err || 'git pull a echoue' });
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.out }));
+        // On va CHERCHER avant de fusionner : sans fetch prealable, un depot dont la
+        // copie locale du distant est vieille repondait « deja a jour » alors que
+        // GitHub avait avance.
+        git(racine, ['fetch', '--all', '--prune'], 45000);
+        // On NOMME le distant et la branche : `git pull` tout court exige une branche de
+        // suivi, et repond sinon « There is no tracking information » — un refus qui n'a
+        // rien a voir avec ce qu'on demande, et qu'on ne peut pas corriger d'ici.
+        const et0 = gitEtat(racine);
+        const args = ['pull', '--ff-only'];
+        if (et0.remoteNom && et0.branch) args.push(et0.remoteNom, et0.branch);
+        const r = git(racine, args, 90000);
+        if (!r.ok) {
+          // Les deux refus qu'on rencontre vraiment, et ce qu'il faut faire de chacun.
+          // Les rendre tels quels laissait lire « error: Your local changes… » sans dire
+          // qu'un ENREGISTRER debloque tout.
+          const dit = (r.err || '') + (r.out || '');
+          let aide = '';
+          if (/local changes|would be overwritten|unstaged/i.test(dit)) {
+            aide = ' — enregistre d abord tes modifications (ENREGISTRER), puis reessaie.';
+          } else if (/diverged|not possible to fast-forward|non-fast-forward/i.test(dit)) {
+            aide = ' — les deux cotes ont avance separement : il faut fusionner a la main,'
+              + ' depuis le terminal (« t »).';
+          }
+          return send(res, 500, {
+            error: (dit || 'git pull a echoue').split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 400) + aide,
+          });
+        }
+        log(`git pull : ${racine}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: (r.out || '').trim() || 'a jour' }));
       }
 
       // CHANGER DE BRANCHE. Les modifications non enregistrees SUIVENT, c'est le

@@ -1880,15 +1880,22 @@ function montreGit(on) {
   document.body.classList.toggle('ongit', !!on);
   $('#ongGit').classList.toggle('on', !!on);
   $('#ongTerm').classList.toggle('on', !on);
-  if (on) { montreTerm(true); gitTire(); }
+  if (on) { montreTerm(true); gitTire(true); }
 }
 
-/** L'etat du depot, relu depuis le serveur. */
-async function gitTire() {
+/**
+ * L'etat du depot. `cherche` demande au serveur d'aller VOIR le distant d'abord : sans
+ * cela « en retard » vaut toujours 0 — `git status` compare a la copie locale du
+ * distant, qui ne bouge que quand on va la chercher. On ne le demande qu'a l'ouverture
+ * du panneau et apres une action : c'est un appel reseau.
+ */
+async function gitTire(cherche) {
   if (!ROOT) return null;
-  GIT = await api('/api/git?dir=' + encodeURIComponent(ROOT)).catch(() => null);
+  GIT = await api('/api/git?dir=' + encodeURIComponent(ROOT) + (cherche ? '&fetch=1' : ''))
+    .catch(() => null);
   renderGit();
   majBranche();
+  if (GIT && GIT.fetchErr) gitDit(GIT.fetchErr, true);
   return GIT;
 }
 
@@ -1987,11 +1994,18 @@ function renderGit() {
 
   const r = ligne('<input id="gMsg" placeholder="ce que ca change…">'
     + '<span class="pill on" id="gCommit">ENREGISTRER</span>'
+    // RECUPERER manquait : l'action existait cote serveur, aucun bouton ne l'appelait.
+    // Il porte le nombre de commits en retard — c'est la seule facon de savoir qu'il y
+    // a quelque chose a prendre sans lire la ligne d'etat.
+    + (GIT.remote ? '<span class="pill' + (GIT.behind ? ' on' : '') + '" id="gPull">RECUPERER'
+      + (GIT.behind ? ' (' + GIT.behind + ')' : '') + '</span>' : '')
     + (GIT.remote ? '<span class="pill" id="gPush">PUBLIER</span>'
       : '<span class="pill" id="gRepo">CREER LE DEPOT GITHUB</span>'), 'r');
   const msg = r.querySelector('#gMsg');
   msg.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); gitCommit(); } };
   r.querySelector('#gCommit').onclick = gitCommit;
+  const pull = r.querySelector('#gPull');
+  if (pull) pull.onclick = gitPull;
   const push = r.querySelector('#gPush');
   if (push) push.onclick = gitPush;
   const repo = r.querySelector('#gRepo');
@@ -2036,6 +2050,25 @@ async function brancheNeuve() {
   if (!nom) return;
   const r = await gitFait('brancheNeuve', { branch: String(nom).trim() });
   if (r) gitDit('branche ' + r.branch + ' ouverte — PUBLIER la posera sur le distant');
+}
+
+/**
+ * Reprendre ce qui a ete publie ailleurs. Le serveur va chercher puis fusionne en
+ * avance rapide seulement : si les deux cotes ont avance separement, il le dit et
+ * renvoie au terminal — fusionner a l'aveugle depuis un telephone se paie plus tard.
+ *
+ * Ce qui vient d'arriver est SUR LE DISQUE : on relit l'arbre, et le fichier ouvert
+ * avec lui — sinon l'editeur montre encore la version d'avant sans rien en dire.
+ */
+async function gitPull() {
+  gitDit('recuperation…');
+  const r = await gitFait('pull');
+  if (!r) return;
+  gitDit(r.dit || 'a jour');
+  TREE.delete(ROOT);
+  await treeLoad(ROOT);
+  renderTree();
+  if (FILE_PATH && !DIRTY) await openFile(FILE_PATH);
 }
 
 async function gitCommit() {

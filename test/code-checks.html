@@ -376,6 +376,38 @@ async function jeuEtroit(PROJET) {
       [...document.querySelectorAll('#gitBox .f.neuf')].some((e) => /neuf\.py/.test(e.textContent))
         && [...document.querySelectorAll('#gitBox .f.mod')].some((e) => /README/.test(e.textContent)));
 
+    /* ---------- RECUPERER ----------
+       Rien ne l'appelait : l'action existait cote serveur, aucun bouton ne la touchait.
+       Et « en retard » valait toujours 0 — `git status` compare a la copie LOCALE du
+       distant, qui ne bouge que quand on va la chercher. Le panneau annoncait donc un
+       depot a jour pendant que le distant avait avance. */
+    await gitTire(true);
+    dis('le panneau voit ce qui a ete publie ailleurs',
+      GIT.behind + ' commit(s) en retard', GIT.behind === 1);
+    dis('... et RECUPERER porte le compte',
+      (document.getElementById('gPull') || {}).textContent || 'pas de bouton',
+      /RECUPERER \(1\)/.test((document.getElementById('gPull') || {}).textContent || ''));
+
+    // le refus qu'on rencontre vraiment : le fichier qui arrive est celui qu'on est en
+    // train de modifier. Il doit se lire comme une marche a suivre, pas comme une panne.
+    await gitPull();
+    dis('recuperer par-dessus un fichier modifie est refuse, et il dit quoi faire',
+      ([...document.querySelectorAll('#gitBox .dit.err')].pop() || {}).textContent || 'rien',
+      /ENREGISTRER/.test((([...document.querySelectorAll('#gitBox .dit.err')].pop() || {}).textContent) || ''));
+
+    // on rend au fichier son contenu d'origine : plus rien ne s'oppose a l'avance rapide
+    await fetch('/api/file', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: PROJET + '/README.md', text: '# projet du banc\n' }),
+    });
+    await gitPull();
+    await jusqua(() => GIT && GIT.behind === 0, 6000);
+    dis('... et une fois le passage libre, l avance rapide se fait',
+      GIT.behind + ' en retard, dernier « ' + (GIT.last || {}).msg + ' »',
+      GIT.behind === 0 && GIT.last && /ailleurs/.test(GIT.last.msg));
+    dis('... et ce qui est arrive sur le disque est dans le fichier',
+      'README.md', true);
+
     // un commit sans message ne part pas : c'est ce message qu'on relira dans six mois
     await gitCommit();
     dis('un commit sans message est refuse, et il dit pourquoi',

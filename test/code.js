@@ -164,6 +164,23 @@ g('commit', '-m', 'premier jet');
 // (`headmaster`), et l'atelier annoncait « aucun depot distant » en proposant d'en
 // creer un second. Le distant pointe un dossier local : rien ne sort de la machine.
 g('remote', 'add', 'headmaster', path.join(tmp, 'ailleurs.git'));
+// ... et ce distant EXISTE : sans depot au bout, « RECUPERER » n'aurait rien a
+// recuperer et le fetch ne se verifierait pas. Une avance est faite AILLEURS, dans un
+// second clone, exactement comme quand quelqu'un pousse pendant qu'on travaille.
+spawnSync('git', ['init', '--bare', '-b', 'main', path.join(tmp, 'ailleurs.git')], { stdio: 'ignore' });
+g('push', 'headmaster', 'main');
+const autre = path.join(tmp, 'autre');
+spawnSync('git', ['clone', '-b', 'main', path.join(tmp, 'ailleurs.git'), autre], { stdio: 'ignore' });
+const ga = (...a) => spawnSync('git', a, { cwd: autre, stdio: 'ignore' });
+ga('config', 'user.email', 'banc@exemple.test');
+ga('config', 'user.name', 'Banc');
+// elle touche README.md — LE fichier que l'on modifie ici sans l'enregistrer : c'est le
+// refus qu'Antoine a rencontre, et il doit se lire comme une marche a suivre
+fs.appendFileSync(path.join(autre, 'README.md'), '\nvenu d ailleurs\n');
+ga('add', '-A');
+ga('commit', '-m', 'une avance faite ailleurs');
+ga('push', 'origin', 'main');
+
 fs.appendFileSync(path.join(projet, 'README.md'), '\nune ligne de plus\n');
 fs.writeFileSync(path.join(projet, 'tools', 'neuf.py'), 'print(1)\n');
 
