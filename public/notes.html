@@ -948,8 +948,11 @@ function rendClasseurs(notes) {
     const n = Math.min(5, m.docs.length);
     let ong = '';
     for (let i = 0; i < n; i++) ong += `<u style="background:${esc(m.couleur)};top:${18 + i * 17}%"></u>`;
+    // le nom COMPLET sur la couverture : c'est le CSS qui decide ou couper (trois
+    // lignes), pas une troncature a trente caracteres qui rendait « Programmation
+    // système avancée… » sur une tuile ou le nom entier tenait
     el.innerHTML = `<i style="background:${esc(m.couleur)}"></i>${ong}`
-      + `<b>${esc(m.court)}</b>`
+      + `<b>${esc(m.nom || m.court)}</b>`
       + `<em>${m.docs.length} document${m.docs.length > 1 ? 's' : ''} · ${m.pages} pages</em>`
       + `<s>${esc(quand(Math.max.apply(null, m.docs.map((c) => c.modifie || 0))))}</s>`;
     el.onclick = () => { VUEMAT = m.id; rendClasseur(m.id); };
@@ -979,7 +982,7 @@ function rendClasseur(id) {
   const tete = document.createElement('div');
   tete.className = 'tete';
   tete.innerHTML = '<b>&#8249; CARNETS</b>'
-    + `<h2>${esc(m.court)}</h2>`;
+    + `<h2>${esc(m.nom || m.court)}</h2>`;
   tete.querySelector('b').onclick = () => { VUEMAT = null; rendBiblio(BIBLIO); };
   el.appendChild(tete);
   let section = null;

@@ -3017,9 +3017,65 @@ function ratiosPdf(fichier) {
   });
 }
 
+/**
+ * Le nom COMPLET d'une matiere : celui qu'on ecrit en tete de son sommaire, et sur la
+ * couverture de son classeur.
+ *
+ * On lui retire ce que l'ecole colle devant et qui ne dit rien a personne : le code de
+ * promo (« 2030_Theorie des langages ») et le module entre crochets (« [algo] », mais
+ * aussi « [2526_I_INF_FISE_S02_CN_FIL] »). Ce qui reste est le nom qu'un humain a
+ * ecrit — et il n'est PAS coupe : c'est la mise en page qui decide ou, pas nous.
+ */
+function moodleNom(c) {
+  return moodleTexte(c.fullname || c.shortname)
+    .replace(/^\[[^\]]*\]\s*/, '')
+    .replace(/^\d{3,}[_\s-]+/, '')
+    .trim()
+    .slice(0, 120) || 'matiere';
+}
+
 /** Le nom affiche d'un document : son nom de fichier, sans l'extension ni le bruit. */
 function moodleTitre(nom) {
-  return String(nom).replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'document';
+  return moodleTexte(String(nom).replace(/\.pdf$/i, '').replace(/[_]+/g, ' ')).slice(0, 80) || 'document';
+}
+
+/**
+ * Le texte d'un cours, d'une section ou d'un fichier, lisible par un humain.
+ *
+ * Le service web rend le texte BRUT : les filtres de Moodle ne sont pas appliques, et
+ * une ecole bilingue ecrit ses titres avec le filtre multilangue —
+ * `[algo] {mlang FR}Arbres et Recherches 2{mlang}{mlang EN}Trees and Searches 2{mlang}`.
+ * Affiche tel quel, c'est illisible, et ca deborde de partout (vu en septembre 2026 sur
+ * la couverture d'un classeur : « {mlang FR}Arbres et… »). On garde le francais, ou a
+ * defaut la premiere langue proposee — jamais rien qui ressemble a du balisage.
+ */
+function moodleTexte(brut) {
+  let t = String(brut || '');
+  const bloc = /\{\s*mlang\s+([a-z_-]+)\s*\}([\s\S]*?)\{\s*mlang\s*\}/gi;
+  if (bloc.test(t)) {
+    bloc.lastIndex = 0;
+    const langues = [];
+    let m;
+    while ((m = bloc.exec(t))) langues.push(m[1].toLowerCase());
+    // le francais s'il est la, sinon la premiere langue : mieux vaut un titre anglais
+    // qu'un titre vide
+    const choisie = langues.find((l) => l.startsWith('fr')) || langues[0] || '';
+    bloc.lastIndex = 0;
+    t = t.replace(bloc, (tout, lang, dedans) => (lang.toLowerCase() === choisie ? dedans : ''));
+  }
+  // l'ancienne forme du meme filtre : <span lang="fr" class="multilang">…</span>
+  if (/class\s*=\s*["'][^"']*multilang/i.test(t)) {
+    const spans = [];
+    const re = /<span[^>]*lang\s*=\s*["']([a-z_-]+)["'][^>]*>([\s\S]*?)<\/span>/gi;
+    let m;
+    while ((m = re.exec(t))) spans.push({ lang: m[1].toLowerCase(), texte: m[2] });
+    const fr = spans.find((x) => x.lang.startsWith('fr'));
+    if (spans.length) t = (fr || spans[0]).texte;
+  }
+  return t.replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -3031,16 +3087,11 @@ function moodleTitre(nom) {
  * l'ecole colle devant, et de le couper sur un mot entier.
  */
 function moodleCourt(c) {
-  let t = String(c.fullname || c.shortname || '').trim()
-    .replace(/^\[[^\]]*\]\s*/, '')            // « [2526_I_INF…] ELEC2 » : le code entre crochets
-    .replace(/^\d{3,}[_\s-]+/, '')              // « 2030_Theorie des langages »
-    .replace(/\s+/g, ' ').trim();
-  if (t.length > 30) {
-    const coupe = t.slice(0, 30);
-    const esp = coupe.lastIndexOf(' ');
-    t = (esp > 14 ? coupe.slice(0, esp) : coupe) + '…';
-  }
-  return t.slice(0, 32);
+  const t = moodleNom(c);
+  if (t.length <= 30) return t;
+  const coupe = t.slice(0, 30);
+  const esp = coupe.lastIndexOf(' ');
+  return (esp > 14 ? coupe.slice(0, esp) : coupe) + '…';
 }
 
 /** Une seule synchro a la fois : deux en parallele telechargeraient les memes fichiers. */
@@ -3079,11 +3130,7 @@ async function moodleSync() {
   // 1) la liste des matieres. C'est elle qui fait apparaitre un cours qui vient d'ouvrir.
   for (const c of liste) {
     const id = String(c.id);
-    etat.vus[id] = {
-      nom: String(c.fullname || '').trim().slice(0, 80),
-      court: moodleCourt(c),
-      debut: (c.startdate || 0) * 1000,
-    };
+    etat.vus[id] = { nom: moodleNom(c), court: moodleCourt(c), debut: (c.startdate || 0) * 1000 };
   }
   // premier passage : on suit d'office les matieres du semestre en cours
   if (!Object.keys(etat.suivis).length) {
@@ -3095,7 +3142,7 @@ async function moodleSync() {
   // vaut faux quand on l'a ecartee — elle ne revient pas frapper a chaque synchro.
   const neuves = liste.filter((c) => etat.suivis[String(c.id)] === undefined
     && (c.startdate || 0) * 1000 > Date.now() - MOODLE_FRAIS)
-    .map((c) => ({ id: String(c.id), nom: String(c.fullname || '').trim().slice(0, 80), court: moodleCourt(c) }));
+    .map((c) => ({ id: String(c.id), nom: moodleNom(c), court: moodleCourt(c) }));
 
   const aVoir = liste.filter((c) => etat.suivis[String(c.id)]);
   const trouves = [];
@@ -3110,7 +3157,7 @@ async function moodleSync() {
           for (const f of (m.contents || [])) {
             if (f.type !== 'file' || !/\.pdf$/i.test(f.filename || '')) continue;
             trouves.push({
-              cours: c, section: String(s.name || '').slice(0, 60),
+              cours: c, section: moodleTexte(s.name).slice(0, 120),
               nom: f.filename, url: f.fileurl, taille: f.filesize || 0,
               quand: f.timemodified || 0,
             });
@@ -3140,9 +3187,21 @@ async function moodleSync() {
     if (vu && vu.quand >= d.quand) {
       // rien de neuf dans le document, mais le prof a pu le DEPLACER : le sommaire doit
       // suivre, sinon un poly range en tete de page reste au milieu du classeur
+      // … et son ETIQUETTE a pu changer sans que le fichier bouge : un titre en
+      // multilangue nettoye depuis, un cours renomme. Sans cette comparaison, un
+      // carnet garderait « {mlang FR}Arbres et… » jusqu'a ce que le prof remplace
+      // son PDF.
       const c = lireCarnet(vu.carnet);
-      if (c && c.matiere && (c.matiere.rang !== d.rang || c.matiere.section !== d.section)) {
-        c.matiere = Object.assign({}, c.matiere, { rang: d.rang, section: d.section });
+      const cc0 = etat.cours[d.cours.id] || {};
+      const veut = {
+        id: String(d.cours.id), nom: moodleNom(d.cours), court: moodleCourt(d.cours),
+        couleur: cc0.couleur || (c && c.matiere && c.matiere.couleur) || MOODLE_COULEURS[0],
+        section: d.section, rang: d.rang,
+      };
+      if (c && c.matiere && Object.keys(veut).some((k) => c.matiere[k] !== veut[k])) {
+        // le TITRE, lui, n'est pas retouche : il a pu etre renomme a la main, et un
+        // carnet qui reprend son nom de fichier a chaque synchro serait insupportable
+        c.matiere = veut;
         try { ecrit(path.join(NOTES_DIR, vu.carnet, 'carnet.json'), c); } catch {}
       }
       continue;
@@ -3158,7 +3217,7 @@ async function moodleSync() {
     // la couleur de la matiere est choisie une fois, et ne bouge plus
     const cc = etat.cours[d.cours.id] || {};
     if (!cc.couleur) cc.couleur = MOODLE_COULEURS[Object.keys(etat.cours).length % MOODLE_COULEURS.length];
-    cc.nom = String(d.cours.fullname || '').trim().slice(0, 80);
+    cc.nom = moodleNom(d.cours);
     cc.court = moodleCourt(d.cours);
     etat.cours[d.cours.id] = cc;
     const source = {
