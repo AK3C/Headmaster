@@ -1740,9 +1740,9 @@ setTimeout(async()=>{
     dit('... et ce contact ne laisse pas de trait', encreDe(0) === avantStylet,
       (encreDe(0) - avantStylet) + ' trait(s) de plus');
 
-    // LA BARRE D'OUTILS DORT AVEC LE CRAYON : cinq secondes sans mine posee et elle part
-  // sur le cote — sur une feuille, chaque bande de chrome est du papier en moins, et
-  // c'est justement a gauche qu'on ecrit dans une marge. Le banc abrege l'attente.
+    // LA BARRE D'OUTILS APPARTIENT AU CRAYON : quinze secondes sans mine posee et elle
+  // part sur le cote — sur une feuille, chaque bande de chrome est du papier en moins,
+  // et c'est justement a gauche qu'on ecrit dans une marge. Le banc abrege l'attente.
   {
     const bar = document.querySelector('#barre');
     const vrai = CRAYON_MS;
@@ -1766,9 +1766,9 @@ setTimeout(async()=>{
       'classe « ' + bar.className + ' »');
     dit('... et ce contact-la ne trace rien', PAGES[0].traits.length === avantB,
       (PAGES[0].traits.length - avantB) + ' trait(s) de plus');
-    // LE DOIGT NE LA RAPPELLE QUE SUR SA PLACE. Pose n'importe ou sur la feuille, c'est
-    // tout ce qu'on fait en lisant : la barre revenait au premier contact et le
-    // mecanisme ne servait a rien.
+    // LE DOIGT NE LA RAPPELLE PLUS, NULLE PART — pas meme a l'endroit exact ou elle
+    // etait. Un iPad se tient a deux mains, et ce bord-la est justement celui ou l'on
+    // pose le pouce : la barre resurgissait en pleine lecture. Le crayon decide seul.
     {
       CRAYON_MS = 300;
       crayonVu();
@@ -1777,18 +1777,24 @@ setTimeout(async()=>{
       const doigt = (x, y) => bx3.dispatchEvent(new PointerEvent('pointerdown', {
         clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, bubbles: true,
         pointerId: 85, width: 30, height: 28 }));
-      const z = zoneBarre();
       // au milieu de la feuille : elle reste partie
       doigt(rb2.left + rb2.width / 2, rb2.top + 400);
       await dors(120);
-      dit('un doigt pose ailleurs ne la rappelle pas', bar.classList.contains('parti'),
+      dit('un doigt pose sur la feuille ne la rappelle pas', bar.classList.contains('parti'),
         'classe « ' + bar.className + ' »');
-      // sur sa place : elle revient
-      doigt((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2);
+      // a sa place a elle non plus : le bord gauche de la colonne, a mi-hauteur
+      const zc = document.querySelector('#carnet').getBoundingClientRect();
+      doigt(zc.left + 40, zc.top + zc.height / 2);
       await dors(120);
-      dit('... pose la ou elle etait, si', !bar.classList.contains('parti'),
-        'zone ' + Math.round(z.x0) + ',' + Math.round(z.y0) + ' → '
-          + Math.round(z.x1) + ',' + Math.round(z.y1));
+      dit('... ni meme pose la ou elle etait', bar.classList.contains('parti'),
+        'classe « ' + bar.className + ' »');
+      // seul le crayon la ramene
+      mine2('pointerdown', rb2.left + 240, rb2.top + 600);
+      mine2('pointerup', rb2.left + 240, rb2.top + 600);
+      await dors(120);
+      dit('... le crayon, lui, la ramene', !bar.classList.contains('parti'),
+        'classe « ' + bar.className + ' »');
+      CRAYON_MS = 36e5;         // desarme : la suite verifie que le contact SUIVANT ecrit
     }
 
     // ... le suivant, si
