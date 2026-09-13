@@ -394,6 +394,33 @@ async function jeuEtroit(PROJET) {
       (document.getElementById('gPush') ? 'PUBLIER' : '') + (document.getElementById('gRepo') ? ' CREER' : ''),
       !!document.getElementById('gPush') && !document.getElementById('gRepo'));
 
+    /* ---------- LA BRANCHE : en changer, en ouvrir une ----------
+       C'est sur elle que PUBLIER pousse (`push -u`), donc elle se choisit AVANT. Il
+       fallait un terminal pour ca. */
+    dis('une branche seule s affiche sans liste deroulante',
+      document.querySelector('#gitBox .br') ? document.querySelector('#gitBox .br').textContent : 'pas de rangee',
+      !!document.querySelector('#gitBox .br') && !document.getElementById('gBr'));
+
+    await gitFait('brancheNeuve', { branch: 'essai-du-banc' });
+    dis('une branche neuve devient la branche courante',
+      GIT.branch + ' parmi [' + (GIT.branches || []).join(' ') + ']',
+      GIT.branch === 'essai-du-banc' && (GIT.branches || []).includes('main'));
+    dis('... et la barre d etat suit', document.getElementById('stBranch').textContent.trim(),
+      /essai-du-banc/.test(document.getElementById('stBranch').textContent));
+    dis('... et la liste deroulante apparait a deux branches',
+      document.getElementById('gBr') ? document.getElementById('gBr').options.length + ' options' : 'absente',
+      !!document.getElementById('gBr') && document.getElementById('gBr').value === 'essai-du-banc');
+
+    await changeBranche('main');
+    dis('on revient sur une branche existante', GIT.branch, GIT.branch === 'main');
+
+    // un nom que git refuse doit se lire comme un refus, pas comme une panne
+    await gitFait('brancheNeuve', { branch: 'a..b' });
+    dis('un nom de branche impossible est refuse',
+      (document.querySelector('#gitBox .dit.err') || {}).textContent || 'rien',
+      /invalide/.test(((document.querySelector('#gitBox .dit.err') || {}).textContent) || '')
+        && GIT.branch === 'main');
+
     /* ---------- la modale : confirm() ne s ouvre pas dans un iframe sur iPad ---------- */
     const p1 = ask('PUBLIER', 'question du banc', 'PUBLIER');
     await dors(80);

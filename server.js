@@ -2847,6 +2847,9 @@ function gitEtat(dir) {
     etat: l.slice(0, 2),
     path: l.slice(3).replace(/^"(.*)"$/, '$1'),
   }));
+  // les branches LOCALES : de quoi en changer sans passer par le terminal
+  const br = git(racine, ['branch', '--format=%(refname:short)']);
+  const branches = br.ok ? br.out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 200) : [];
   const rem = gitDistant(racine);
   const dernier = git(racine, ['log', '-1', '--format=%h' + GIT_SEP + '%s' + GIT_SEP + '%cr']);
   const bouts = dernier.ok ? dernier.out.split(GIT_SEP) : [];
@@ -2861,10 +2864,22 @@ function gitEtat(dir) {
     // quelle mettrait le jeton d'Antoine dans le HTML d'une page servie sans token.
     remote: rem ? rem.url.replace(/\/\/[^@/]*@/, '//') : '',
     remoteNom: rem ? rem.nom : '',
+    branches,
     vierge: !!neuf,
     files: fichiers,
     last: bouts.length === 3 ? { sha: bouts[0], msg: bouts[1], when: bouts[2] } : null,
   };
+}
+
+/**
+ * Un nom de branche acceptable. Le premier filtre est a nous — c'est lui qui rend un
+ * message lisible —, le second est celui de git (`check-ref-format`), qui connait les
+ * regles qu'on oublie : pas de `..`, pas de fin en `.lock`, pas de `@{`.
+ */
+function brancheOk(racine, nom) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/.test(nom)) return false;
+  if (/\.\.|\/\/|\.lock$|\/$/.test(nom)) return false;
+  return git(racine, ['check-ref-format', '--branch', nom]).ok;
 }
 
 /**
@@ -4077,6 +4092,32 @@ async function handle(req, res, url) {
         const r = git(racine, ['pull', '--ff-only'], 90000);
         if (!r.ok) return send(res, 500, { error: r.err || 'git pull a echoue' });
         return send(res, 200, Object.assign(gitEtat(racine), { dit: r.out }));
+      }
+
+      // CHANGER DE BRANCHE. Les modifications non enregistrees SUIVENT, c'est le
+      // comportement de git ; il refuse quand elles seraient ecrasees, et son refus se
+      // lit tel quel plutot que d'etre traduit en « echec ».
+      if (action === 'branche') {
+        const nom = String(body.branch || '').trim();
+        if (!brancheOk(racine, nom)) return send(res, 400, { error: 'nom de branche invalide' });
+        const r = git(racine, ['checkout', nom], 30000);
+        if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git checkout a echoue').slice(0, 400) });
+        log(`git checkout : ${racine} -> ${nom}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out }));
+      }
+
+      // UNE BRANCHE NEUVE, tiree de la ou l'on est. Elle n'existe que sur cette machine
+      // tant qu'on n'a pas publie : c'est `push -u` qui la posera sur le distant.
+      if (action === 'brancheNeuve') {
+        const nom = String(body.branch || '').trim();
+        if (!brancheOk(racine, nom)) return send(res, 400, { error: 'nom de branche invalide' });
+        if ((gitEtat(racine).branches || []).includes(nom)) {
+          return send(res, 409, { error: 'cette branche existe deja' });
+        }
+        const r = git(racine, ['checkout', '-b', nom], 30000);
+        if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git checkout -b a echoue').slice(0, 400) });
+        log(`git branche neuve : ${racine} -> ${nom}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out, neuve: nom }));
       }
 
       if (action === 'creerRepo') {

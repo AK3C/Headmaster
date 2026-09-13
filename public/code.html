@@ -357,6 +357,13 @@
   #gitBox .f.neuf i{color:var(--ok)}
   #gitBox .f.mort i{color:var(--err)}
   #gitBox .r{display:flex;gap:6px;flex-wrap:wrap}
+  /* la branche : un vrai <select>, parce que sur iPad il ouvre la roue du systeme —
+     une liste maison s'y tape mal et ne defile pas */
+  #gitBox .br{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  #gitBox .br em{font-style:normal;font:700 9px/1 var(--mono);letter-spacing:.9px;color:#3d4753}
+  #gitBox select{flex:0 1 auto;max-width:220px;background:var(--panel2);border:1px solid #22304a;
+    border-radius:9px;color:var(--txt);font:12px/1 var(--mono);padding:10px 11px;outline:none}
+  #gitBox select:focus{border-color:#2f4468}
   #gitBox input{flex:1;min-width:140px;background:var(--panel2);border:1px solid #22304a;
     border-radius:9px;padding:9px 10px;color:var(--txt);font:12px -apple-system,system-ui;outline:none}
   #gitBox input:focus{border-color:#2f4468}
@@ -1932,6 +1939,34 @@ function renderGit() {
     + '<s>' + (GIT.files.length ? GIT.files.length + ' fichier'
       + (GIT.files.length > 1 ? 's' : '') : 'rien a enregistrer') + av + ar + '</s>', 'tete');
 
+  // LA BRANCHE : en changer, ou en ouvrir une neuve. C'est sur elle que PUBLIER pousse
+  // (`push -u`), donc elle se choisit AVANT — et il fallait un terminal pour ca.
+  {
+    const b = ligne('<em>BRANCHE</em>', 'br');
+    if ((GIT.branches || []).length > 1) {
+      const sel = document.createElement('select');
+      sel.id = 'gBr';
+      for (const n of GIT.branches) {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = n; o.selected = n === GIT.branch;
+        sel.appendChild(o);
+      }
+      sel.onchange = () => changeBranche(sel.value);
+      b.appendChild(sel);
+    } else {
+      const seule = document.createElement('span');
+      seule.className = 'pill on';
+      seule.textContent = GIT.branch || '?';
+      b.appendChild(seule);
+    }
+    const neuve = document.createElement('span');
+    neuve.className = 'pill';
+    neuve.id = 'gBrNew';
+    neuve.textContent = '+ NOUVELLE';
+    neuve.onclick = brancheNeuve;
+    b.appendChild(neuve);
+  }
+
   if (GIT.last) {
     ligne('dernier : ' + esc(GIT.last.sha) + ' &middot; ' + esc(GIT.last.msg)
       + ' &middot; ' + esc(GIT.last.when), 'dit');
@@ -1979,6 +2014,28 @@ async function gitFait(action, plus) {
   renderGit();
   majBranche();
   return r;
+}
+
+/** Aller sur une branche existante. Ce qui n'est pas enregistre SUIT — c'est git. */
+async function changeBranche(nom) {
+  if (!nom || (GIT && nom === GIT.branch)) return;
+  const r = await gitFait('branche', { branch: nom });
+  if (r) gitDit('sur ' + nom);
+}
+
+/**
+ * Ouvrir une branche a partir de celle ou l'on est. Elle ne vit que sur cette machine
+ * jusqu'au premier PUBLIER : c'est `push -u` qui la pose sur le distant, et c'est
+ * pourquoi on le dit ici plutot que de laisser croire qu'elle est deja partie.
+ */
+async function brancheNeuve() {
+  const nom = await ask('NOUVELLE BRANCHE',
+    'Elle part de ' + ((GIT && GIT.branch) || 'la branche courante')
+    + ' et devient la branche courante. PUBLIER la posera sur le distant.',
+    'CREER', { mot: 'ma-branche' });
+  if (!nom) return;
+  const r = await gitFait('brancheNeuve', { branch: String(nom).trim() });
+  if (r) gitDit('branche ' + r.branch + ' ouverte — PUBLIER la posera sur le distant');
 }
 
 async function gitCommit() {
