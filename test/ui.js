@@ -1286,6 +1286,14 @@ setTimeout(async () => {
   console.log('62i0. un cran de plus : le carnet :',
     'couche=' + (byId.notes.hidden ? 'cachee' : 'affichee') + ' agents=' + noms(),
     byId.notes.hidden === false && noms() === '' ? 'OK' : 'KO');
+  // et un cran de plus : l'ATELIER ferme la file. Il n'a pas d'agent non plus, et la
+  // fleche doit s'y arreter quand meme — c'est l'autre moitie de l'app, pas un dossier
+  // vide. Elle le sautait, et on ne pouvait y entrer qu'a la lettre ou au doigt.
+  key('ArrowRight');
+  console.log('62i0b. un cran de plus : l atelier :',
+    'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee')
+    + ' carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
+    byId.code.hidden === false && byId.notes.hidden === true ? 'OK' : 'KO');
   key('ArrowRight'); key('Enter');
   console.log('62i. et la file boucle sur alpha :', noms(),
     noms() === 'g1,g3' ? 'OK' : 'KO');
@@ -1297,19 +1305,25 @@ setTimeout(async () => {
 
   // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
   cards().find((c) => c.dataset.agent === 'g1').onclick();
-  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
+  // cinq crans pour revenir : alpha, beta, gamma, le carnet, l'atelier — ce dernier
+  // ferme la file depuis qu'il se vise a la fleche comme les autres
+  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight');
+  key('ArrowRight'); key('Enter');
   console.log('62i3. et le nouveau choix survit au tour de piste :',
     'actif=' + byId.btnFilter.textContent,
     byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
 
   // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
   // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  // en reculant depuis le premier projet, on tombe d'abord sur le carnet : il ferme la
-  // file, donc il la precede aussi
+  // en reculant depuis le premier projet, on rencontre d'abord l'ATELIER puis le
+  // CARNET : ils ferment la file, donc ils la precedent aussi
   key('Tab'); key('ArrowLeft');
-  console.log('62j0. la fleche gauche passe par le carnet :',
-    'ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === 'carnets:' ? 'OK' : 'KO');
+  console.log('62j0. la fleche gauche passe par l atelier :',
+    'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
+    byId.code.hidden === false ? 'OK' : 'KO');
+  key('ArrowLeft');
+  console.log('62j0b. ... puis par le carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
+    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
   key('ArrowLeft'); key('Enter');
   console.log('62j. la fleche gauche vise l espace precedent :',
     noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
@@ -1356,13 +1370,27 @@ setTimeout(async () => {
   console.log('62j7. le chiffre atteint quand meme un projet vide :',
     ctx.localStorage.getItem('pd_ws'),
     ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
-  // seul peuple : la fleche ne tourne pas dans le vide
+  // Un seul projet peuple : la file se reduit a trois crans — ce projet, le carnet,
+  // l'atelier. Les deux derniers n'ont pas d'agent et ne sont pas des dossiers vides :
+  // les sauter revenait a ne jamais pouvoir y entrer a la fleche.
   listeners.agents({ data: JSON.stringify([
     { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
   ])});
   ctx.applyWs('/p/alpha');
-  key('Tab'); key('ArrowRight'); key('ArrowRight');
-  console.log('62j8. seul espace peuple : la fleche ne bouge pas :', vise2(),
+  const vise2Nom = () => {
+    const el = byId.wsitems.children.find((w) => w._cls.has('pick'));
+    if (!el) return 'aucune';
+    const w = el.dataset.ws;
+    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet' : (w || '?');
+  };
+  key('Tab'); key('ArrowRight');
+  console.log('62j8. seul projet peuple : la fleche passe au carnet :', vise2Nom(),
+    vise2Nom() === 'carnet' ? 'OK' : 'KO');
+  key('ArrowRight');
+  console.log('62j8b. ... puis a l atelier :', vise2Nom(),
+    vise2Nom() === 'atelier' ? 'OK' : 'KO');
+  key('ArrowRight');
+  console.log('62j8c. ... et la file boucle sur le projet :', vise2Nom(),
     vise2() === 0 ? 'OK' : 'KO');
   key('Escape');
   // on remet les quatre agents pour la suite
@@ -1852,8 +1880,15 @@ setTimeout(() => {
   // enfermait dans le carnet, ou il n'y a par nature aucun agent.
   key('n');
   key('Tab'); key('ArrowRight');
-  console.log('70g. la fleche fait sortir du carnet :', 'ws=' + ws(),
-    ws() !== 'carnets:' ? 'OK' : 'KO');
+  // Le cran suivant est l'ATELIER : on n'est pas enferme, et la couche du carnet se
+  // referme derriere nous — un seul univers a l'ecran.
+  console.log('70g. la fleche fait sortir du carnet :',
+    'carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee')
+    + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
+    byId.notes.hidden === true && byId.code.hidden === false ? 'OK' : 'KO');
+  key('ArrowRight');
+  console.log('70g2. ... et un cran de plus rend un vrai projet :', 'ws=' + ws(),
+    ws() !== 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
   key('Escape');
 
   /* ------------------------------------------------- l'univers code : l'atelier ---
@@ -1876,6 +1911,9 @@ setTimeout(() => {
   key('c');
   console.log('71a. « c » ouvre l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
     + ' ws=' + ws(), codeAffiche() && ws() === '/p/alpha' ? 'OK' : 'KO');
+  // `ditProjetAuCode` ne repete pas un projet deja annonce — c'est voulu. On force donc
+  // l'envoi pour le lire, plutot que de dependre de ce qu'un controle precedent a laisse.
+  ctx.ditProjetAuCode(true);
   console.log('71b. ... et il dit quel projet regarder :', dernierProjet(),
     dernierProjet() === '/p/alpha' ? 'OK' : 'KO');
 

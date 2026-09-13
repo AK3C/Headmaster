@@ -5034,8 +5034,10 @@ function renderWs() {
   const box = $('#wsitems');
   if (!box) return;
   const cwds = wsList();
-  // la vignette VISEE au clavier : elle reste dans les bornes quand la liste bouge
-  if (WSPICK >= cwds.length) WSPICK = cwds.length - 1;
+  // la vignette VISEE au clavier : elle reste dans les bornes quand la liste bouge.
+  // `wsBarList()` et non `cwds` : l'ATELIER ferme la file et se vise comme les autres,
+  // borner ici sur les seuls projets le rendait inatteignable a la fleche.
+  if (WSPICK >= wsBarList().length) WSPICK = wsBarList().length - 1;
   box.innerHTML = '';
   cwds.forEach((cwd, i) => {
     const mine = AGENTS.filter((a) => wsKey(a) === cwd);
@@ -5087,13 +5089,15 @@ let WSFROM = null;
 
 /** Ouvrir : la vignette visee est celle du projet courant, on ne change rien encore. */
 function openWsBar() {
-  const list = wsList();
+  const list = wsBarList();
   if (!list.length) return false;
   WSBAR = true;
-  WSFROM = WS;
+  // d'ou l'on vient, pour qu'echap y ramene : l'atelier en fait partie, sans quoi
+  // annuler un tour de piste commence depuis l'atelier retombait dans un projet
+  WSFROM = CODE_ON ? WS_CODE : WS;
   // jamais entre dans un espace : on vise celui de l'agent actif, pas le premier de la
   // liste — la premiere pression ne doit pas viser un projet qu'on ne regarde pas
-  const i = list.indexOf(WS === null ? wsOf(CURRENT) : WS);
+  const i = list.indexOf(CODE_ON ? WS_CODE : (WS === null ? wsOf(CURRENT) : WS));
   WSPICK = i < 0 ? 0 : i;
   const v = $('#v2'); if (v) v.classList.add('wsopen');
   renderWs();
@@ -5119,25 +5123,53 @@ function closeWsBar() {
  * projet neuf.
  */
 function wsBarMove(dir) {
-  const list = wsList();
+  const list = wsBarList();
   if (!list.length) return;
-  const peuple = (cwd) => AGENTS.some((a) => wsKey(a) === cwd);
   let i = WSPICK;
   for (let n = 0; n < list.length; n++) {
     i = ((i + dir) % list.length + list.length) % list.length;
-    // Les projets sans agent sont sautes — on tient la fleche pour retrouver une
-    // conversation, un dossier vide coute une pression pour rien ; le doigt et le
-    // chiffre y vont toujours. Le CARNET, lui, se vise a la fleche bien qu'il n'ait
-    // aucun agent : il n'est pas un projet vide, c'est l'autre moitie de l'app.
-    if (!peuple(list[i]) && !estNotes(list[i])) continue;
+    if (!wsVisable(list[i])) continue;
     WSPICK = i;
     // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
     // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on
     // vient — sans quoi il faudrait valider pour seulement REGARDER a cote.
-    applyWs(list[i], undefined, dir);
+    wsBarVa(list[i], dir);
     return;
   }
-  // aucun autre espace peuple : on ne bouge pas plutot que de tourner dans le vide
+  // aucun autre espace visable : on ne bouge pas plutot que de tourner dans le vide
+}
+
+/**
+ * Peut-on s'arreter la a la fleche ?
+ *
+ * Les PROJETS sans agent sont sautes : on tient la fleche pour retrouver une
+ * conversation, et s'arreter sur un dossier ou personne ne travaille coute une pression
+ * pour rien. Ils restent atteignables au doigt et au chiffre — c'est la qu'on ouvre un
+ * projet neuf.
+ *
+ * Le CARNET et l'ATELIER, eux, se visent toujours : ce ne sont pas des projets vides,
+ * ce sont les deux autres moities de l'app, et elles n'ont pas d'agent par nature. Les
+ * sauter revenait a ne jamais pouvoir y entrer autrement qu'au doigt ou a la lettre.
+ */
+function wsVisable(cwd) {
+  if (estNotes(cwd) || cwd === WS_CODE) return true;
+  return AGENTS.some((a) => wsKey(a) === cwd);
+}
+
+/**
+ * Aller sur la vignette visee. L'ATELIER n'est pas un espace de travail : y aller, c'est
+ * poser sa couche, pas changer `WS` — d'ou cet aiguillage, le seul endroit du bandeau
+ * qui distingue les deux.
+ */
+function wsBarVa(cwd, dir) {
+  if (cwd === WS_CODE) {
+    // un seul univers a l'ecran : venir du carnet a la fleche doit le refermer, sinon
+    // ses pages restent posees SOUS l'atelier et reapparaissent en le quittant
+    if (!$('#notes').hidden) showNotes(false);
+    return void showCode(true);
+  }
+  if (CODE_ON) showCode(false);
+  applyWs(cwd, undefined, dir);
 }
 
 /**
@@ -5146,19 +5178,26 @@ function wsBarMove(dir) {
  * projet ou personne ne travaille, que la fleche saute.
  */
 function wsBarEnter(i) {
-  const list = wsList();
+  const list = wsBarList();
   const cwd = list[i === undefined ? WSPICK : i];
   const sens = i === undefined ? 1 : (i >= WSPICK ? 1 : -1);
   if (i !== undefined && cwd) WSPICK = i;
   closeWsBar();
-  if (cwd && cwd !== WS) applyWs(cwd, undefined, sens);
+  if (!cwd) return;
+  // l'atelier est deja la si l'on vient de le viser a la fleche : `showCode` est sans
+  // effet, mais le chiffre, lui, y saute depuis n'importe ou
+  if (cwd === WS_CODE) return void showCode(true);
+  if (CODE_ON) showCode(false);
+  if (cwd !== WS) applyWs(cwd, undefined, sens);
 }
 
 /** Echap : on annule le tour de piste et on revient d'ou l'on venait. */
 function wsBarCancel() {
   const from = WSFROM;
-  const sens = wsList().indexOf(from) <= WSPICK ? -1 : 1;
+  const sens = wsBarList().indexOf(from) <= WSPICK ? -1 : 1;
   closeWsBar();
+  if (from === WS_CODE) return void showCode(true);
+  if (CODE_ON) showCode(false);
   if (from !== null && from !== WS) applyWs(from, undefined, sens);
 }
 
@@ -7173,6 +7212,24 @@ window.addEventListener('message', (ev) => {
  * La couche est posee par-dessus la grille, jamais demontee : les agents continuent de
  * tourner derriere, le flux SSE n'est pas coupe, et revenir ne recharge rien.
  */
+/**
+ * L'atelier n'est pas un espace de travail — `WS` ne prend jamais cette valeur. C'est un
+ * CRAN DE PLUS dans la file du bandeau, et rien d'autre : de quoi le viser a la fleche,
+ * au chiffre et au doigt, comme les carnets.
+ */
+const WS_CODE = 'atelier:';
+
+/**
+ * La file que parcourt le bandeau : les espaces, puis l'atelier qui la ferme.
+ *
+ * Separee de `wsList()` a dessein — celle-la dit les espaces de travail, et l'atelier
+ * n'en est pas un. Tout ce qui filtre des agents (`visibleIds`, les bandeaux, les
+ * fleches d'agent) continue donc de lire `wsList()` sans rien savoir de l'atelier.
+ */
+function wsBarList() {
+  return wsList().concat([WS_CODE]);
+}
+
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?
 let CODE_CHARGE = false;     // sa page est-elle deja chargee ?
 let CODE_CWD = null;         // le projet qu'il affiche, pour ne pas le lui redire
@@ -7226,7 +7283,19 @@ function majFocusCode() {
   const f = $('#codeFrame');
   const dedans = CODE_ON && !WSBAR;
   if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
-  if (!dedans && f && document.activeElement === f) { try { f.blur(); } catch {} }
+  // On REPREND le clavier, sans condition. Tester `document.activeElement === f` ne
+  // suffisait pas : l'atelier pose lui-meme le curseur dans son champ peu apres son
+  // ouverture (60 ms), donc apres notre blur — et le clavier restait dans le cadre une
+  // fois l'atelier referme. Plus aucune touche de l'app ne repondait : ni `tab`, ni
+  // `n`, ni `c` pour y revenir. Le banc de mise en page l'a vu par l'autre bout : le
+  // champ de saisie n'avait plus le curseur, donc le clavier virtuel ne se posait plus.
+  if (!dedans && f) {
+    try { f.blur(); } catch {}
+    try { window.focus(); } catch {}
+    // rendre le clavier a l'app, pas au vide : c'est le champ qu'on cherche en sortant
+    const t = $('#txt');
+    if (t && t.focus && !t.disabled) { try { t.focus({ preventScroll: true }); } catch {} }
+  }
 }
 
 /**
@@ -7249,10 +7318,15 @@ renderWs = function () {
   if (CODE_ON) {
     for (const t of document.querySelectorAll('#wsitems .wi')) t.classList.remove('on');
   }
+  const i = wsBarList().indexOf(WS_CODE);
   const el = document.createElement('div');
-  el.className = 'wi atelier' + (CODE_ON ? ' on' : '');
+  // `pick` et `data-ws` comme les autres : sans eux, la fleche pouvait s'arreter ici
+  // sans que rien ne le montre — on visait une vignette invisiblement.
+  el.className = 'wi atelier' + (CODE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
   el.title = "atelier de code (c)";
+  el.dataset.ws = WS_CODE;
   el.innerHTML = '<div class="th"><u class="a"></u><u class="b"></u><u class="c"></u></div>'
+    + (i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '')
     + '<div class="cap"><em class="wn">ATELIER</em></div>';
   el.onclick = () => { closeWsBar(); if (!CODE_ON) toggleCode(); };
   box.appendChild(el);
@@ -7411,13 +7485,6 @@ const _pickWsCode = pickWs;
 pickWs = function (cwd) {
   if (CODE_ON) showCode(false);
   return _pickWsCode(cwd);
-};
-
-// entree, ou le chiffre d'une vignette : meme geste, meme regle
-const _wsBarEnterCode = wsBarEnter;
-wsBarEnter = function (i) {
-  if (CODE_ON) showCode(false);
-  return _wsBarEnterCode(i);
 };
 
 /**
