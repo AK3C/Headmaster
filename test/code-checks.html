@@ -660,6 +660,26 @@ async function jeuEtroit(PROJET) {
     dis('... sans la repeter a chaque sondage',
       (document.getElementById('termOut').textContent.match(/banc-ok/g) || []).length + ' fois',
       (document.getElementById('termOut').textContent.match(/banc-ok/g) || []).length === 1);
+
+    // UNE COMMANDE ECRIT SUR LE DISQUE. `make` pose un binaire dans le dossier ou on l a
+    // lance — presque toujours un sous-dossier deplie. L arbre ne se relisait que sur une
+    // ecriture d AGENT, et seulement a la racine : ce qu on fabriquait soi-meme
+    // n apparaissait jamais.
+    {
+      const dansArbre = (n) => [...document.querySelectorAll('#treeBody .tn')]
+        .some((e) => (e.dataset.chemin || '').endsWith('/' + n));
+      // un sous-dossier deplie, et un fichier qui y nait par la commande
+      TREE_OPEN.add(PROJET + '/tools');
+      await treeLoad(PROJET + '/tools');
+      renderTree();
+      dis('le fichier fabrique n est pas encore la', dansArbre('fabrique.o') ? 'deja la' : 'pas encore',
+        !dansArbre('fabrique.o'));
+      await termLance('touch ' + JSON.stringify(PROJET + '/tools/fabrique.o'));
+      await jusqua(() => dansArbre('fabrique.o'), 8000);
+      dis('une commande qui finit fait relire l arbre, sous-dossiers compris',
+        dansArbre('fabrique.o') ? 'fabrique.o est la' : 'toujours absent',
+        dansArbre('fabrique.o'));
+    }
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

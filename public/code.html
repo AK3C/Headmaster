@@ -1358,12 +1358,23 @@ function renderTree() {
 }
 
 /** Relire la racine : un agent cree des fichiers sous nos yeux, le serveur ne surveille pas le disque. */
+/**
+ * Relire l'arbre. TOUT l'arbre, pas la seule racine : `make` ecrit dans le dossier ou
+ * on l'a lance, qui est presque toujours un sous-dossier deplie — ses fichiers neufs
+ * n'apparaissaient donc jamais, la racine seule etant relue.
+ */
 async function treeRefresh() {
   if (!ROOT) return;
+  const ouverts = [...TREE_OPEN].filter((d) => d !== ROOT);
   TREE.delete(ROOT);
   const n = (await treeLoad(ROOT, true)).length;
   $('#treeMeta').textContent = n + ' ENTREES'
     + (SKILLS.length ? ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '') : '');
+  for (const d of ouverts) {
+    TREE.delete(d);
+    const dedans = await treeLoad(d).catch(() => null);
+    if (!dedans) TREE_OPEN.delete(d);
+  }
   renderTree();
 }
 
@@ -1670,7 +1681,14 @@ function termMessage(m) {
   if (m.kind === 'end') {
     const ok = !m.code;
     const duree = m.ms ? ' · ' + (m.ms / 1000).toFixed(2) + ' s' : '';
-    return termEcrit('\n' + (ok ? '✓' : '✗ code ' + m.code) + duree + '\n\n', 'end');
+    termEcrit('\n' + (ok ? '✓' : '✗ code ' + m.code) + duree + '\n\n', 'end');
+    // UNE COMMANDE ECRIT SUR LE DISQUE. `make` pose un binaire et ses sorties, `rm` les
+    // enleve : l'arbre ne se relisait que sur une ecriture d'agent, donc ce qu'on
+    // fabriquait soi-meme n'apparaissait jamais. On relit a la fin, pas pendant : une
+    // compilation ecrit vingt fichiers en trois secondes.
+    treeRefresh();
+    if (document.body.classList.contains('ongit')) gitTire();
+    return;
   }
 }
 
