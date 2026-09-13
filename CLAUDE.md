@@ -24,10 +24,12 @@ Points a ne jamais perdre de vue :
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
-  `node test/code.js` (l'univers code : 47 controles, dont un **second passage en fenetre
-  de telephone** — l'arbre y sort du flux de la grille et decale tout ce qui suit, ce qui
-  ne se voit sur aucun ecran d'ordinateur ; il compare aussi l'arbre de `code.html` a
-  celui d'`index.html`, caractere pour caractere).
+  `node test/code.js` (l'univers code : 55 controles en **trois passages** — l'atelier en
+  grand, l'atelier en fenetre de telephone, puis **l'app entiere avec l'atelier dans son
+  cadre**. Le deuxieme passage existe parce que l'arbre y sort du flux de la grille et
+  decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
+  parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
+  l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere).
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

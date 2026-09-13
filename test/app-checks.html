@@ -1,0 +1,88 @@
+<script>
+/**
+ * Les controles BOUT EN BOUT : la vraie app, avec l'atelier dans son iframe.
+ *
+ * `test/ui.js` verifie la mere avec un faux cadre, `test/code.js` verifie la page de
+ * l'atelier toute seule. Entre les deux il restait le pont — l'iframe qui charge, le
+ * projet que la mere annonce, la touche qui remonte. C'est precisement ce qui casse
+ * sans bruit : un cadre vide ne dit rien, il reste noir.
+ */
+const R = [];
+const dis = (nom, detail, ok) => R.push((ok ? 'OK' : 'ECHEC') + ' ~ ' + nom + ' ~ ' + detail);
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+async function jusqua(test, ms) {
+  const fin = Date.now() + (ms || 6000);
+  while (Date.now() < fin) { try { if (test()) return true; } catch (e) {} await dors(80); }
+  return false;
+}
+// On tape sur le CORPS et on laisse remonter : `target` est en lecture seule sur un
+// Event, et c'est justement `target` que l'app regarde pour savoir si le curseur est
+// dans un champ de saisie.
+const touche = (k) => document.body.dispatchEvent(
+  new KeyboardEvent('keydown', { key: k, bubbles: true }));
+
+(async () => {
+  try {
+    const PROJET = document.body.dataset.projet;
+    // on attend que l'app ait recu l'etat du serveur : sans projet, `c` ne fait rien
+    await jusqua(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 0, 8000);
+    applyWs(PROJET);
+    await dors(150);
+
+    touche('c');
+    dis('la touche « c » pose la couche de l atelier',
+      document.getElementById('code').hidden ? 'cachee' : 'affichee',
+      !document.getElementById('code').hidden);
+
+    const cadre = document.getElementById('codeFrame');
+    dis('... et le cadre recoit une adresse', String(cadre.getAttribute('src') || 'aucune'),
+      /^\/code\.html\?v=\d+/.test(cadre.getAttribute('src') || ''));
+
+    // l'iframe est servi par la meme origine : on peut regarder DEDANS, et c'est la
+    // seule facon de savoir qu'il a vraiment charge plutot que d'etre reste noir
+    const ok = await jusqua(() => cadre.contentDocument
+      && cadre.contentDocument.getElementById('iaPoign'), 15000);
+    const d = cadre.contentDocument;
+    dis('l atelier a vraiment charge dans le cadre',
+      ok ? 'arbre+editeur+assistant presents' : 'cadre vide',
+      ok && !!d.getElementById('tree') && !!d.getElementById('edBox') && !!d.getElementById('ia'));
+
+    // la mere lui dit quel projet regarder : sans ce message, il ouvrirait un arbre vide
+    const nom = PROJET.split('/').pop();
+    const vu = await jusqua(() => d.getElementById('titre').textContent === nom, 8000);
+    dis('la mere lui dit quel projet regarder',
+      d.getElementById('titre').textContent + ' (attendu ' + nom + ')', vu);
+    const rempli = await jusqua(() => d.querySelectorAll('#treeBody .tn').length > 0, 8000);
+    dis('... et son arbre se remplit tout seul',
+      d.querySelectorAll('#treeBody .tn').length + ' lignes', rempli);
+
+    // la fleche demandee, actionnee depuis la page mere : c'est bien le meme geste
+    const large = d.defaultView.getComputedStyle(d.getElementById('grid')).gridTemplateColumns.split(' ')[3];
+    d.getElementById('iaPoign').click();
+    await dors(340);
+    const replie = d.defaultView.getComputedStyle(d.getElementById('grid')).gridTemplateColumns.split(' ')[3];
+    dis('la fleche cache l assistant, vue depuis l app', large + ' -> ' + replie,
+      parseFloat(large) > 200 && parseFloat(replie) === 0);
+
+    // une touche tapee DANS l'atelier doit ressortir : sans ce renvoi, on y est enferme
+    window.postMessage({ pd: 'key', key: 'c' }, '*');
+    // le pont n'accepte que ce qui vient du cadre : un message de la page elle-meme est
+    // ignore, c'est voulu. On refait donc le geste par le vrai chemin.
+    await dors(80);
+    dis('un message qui ne vient pas du cadre est ignore',
+      document.getElementById('code').hidden ? 'couche fermee' : 'couche toujours la',
+      !document.getElementById('code').hidden);
+
+    // Une VRAIE touche, tapee dans l'atelier. `contentWindow.postMessage` enverrait le
+    // message A l'iframe, pas depuis lui — on ne verifierait que son propre echo. Ici on
+    // emprunte le chemin entier : le clavier de l'atelier, son pont, celui de la mere.
+    d.body.dispatchEvent(new cadre.contentWindow.KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    const ferme = await jusqua(() => document.getElementById('code').hidden, 4000);
+    dis('« c » tape dans l atelier en fait sortir',
+      document.getElementById('code').hidden ? 'couche fermee' : 'couche toujours la', ferme);
+  } catch (e) {
+    R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
+  }
+  fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
+})();
+</script>

@@ -117,8 +117,12 @@ if (!nav) {
 }
 
 const checks = fs.readFileSync(path.join(__dirname, 'code-checks.html'), 'utf8');
-try { new Function(/<script>([\s\S]*)<\/script>/.exec(checks)[1]); }
-catch (e) { console.log('  ECHEC  les controles ne se parsent pas : ' + e.message); process.exit(1); }
+const appPage = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
+const appChecks = fs.readFileSync(path.join(__dirname, 'app-checks.html'), 'utf8');
+for (const [nom, src] of [['code-checks.html', checks], ['app-checks.html', appChecks]]) {
+  try { new Function(/<script>([\s\S]*)<\/script>/.exec(src)[1]); }
+  catch (e) { console.log('  ECHEC  ' + nom + ' ne se parse pas : ' + e.message); process.exit(1); }
+}
 
 // un projet jetable, avec de quoi remplir un arbre et trois langages a lancer
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-code-'));
@@ -183,6 +187,9 @@ const srvPage = http.createServer((req, res) => {
       // variante cosmetique : l'arbre y sort du flux de la grille, et tout ce qui suit
       // se decale d'une colonne. Ca ne se voit sur aucun ecran d'ordinateur.
       if (passage === 1) return void relance('430,860', '/?etroit=1');
+      // Troisieme passage : l'APP, avec l'atelier dans son cadre. Les deux moities sont
+      // verifiees separement plus haut ; ici on verifie ce qui les relie.
+      if (passage === 2) return void relance('1400,900', '/?app=1');
       bilan(ko ? 1 : 0);
     });
     return;
@@ -195,6 +202,22 @@ const srvPage = http.createServer((req, res) => {
     r.on('error', () => { res.writeHead(500); res.end('{}'); });
     return;
   }
+  // L'ATELIER NU, celui que l'app charge dans son cadre. Sans controles injectes : ils
+  // renverraient leurs resultats une seconde fois et fausseraient le compte.
+  if (req.url.startsWith('/code.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(page.replace('<body class="sansterm">',
+      '<body class="sansterm" data-projet="' + projet + '">'));
+  }
+
+  // LA VRAIE APP, avec l'atelier dans son cadre : c'est le seul endroit ou le pont est
+  // verifie de bout en bout.
+  if (/app=1/.test(req.url)) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(appPage.replace('<body>', '<body data-projet="' + projet + '">')
+      .replace('</body>', appChecks + '</body>'));
+  }
+
   // le chemin du projet voyage par le corps : la page ne peut pas le deviner. `etroit`
   // dit quel jeu de controles jouer — la mise en page du telephone n'est pas celle de
   // l'ordinateur, et c'est justement la que les colonnes se decalaient.
