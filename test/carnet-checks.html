@@ -672,21 +672,31 @@ setTimeout(async()=>{
   dit('la barre redit « enregistre »', /enregistre/.test(document.querySelector('#cetat').textContent),
     document.querySelector('#cetat').textContent);
 
-  // LA BARRE DU HAUT S'EFFACE : une seconde apres qu'on est sur un carnet, elle laisse
-  // la place a la feuille et ne garde qu'une languette — comme le tuteur a droite.
+  // LA BARRE DU HAUT NE S'EFFACE QUE SI ON LA FERME. Elle partait d'elle-meme une
+  // seconde apres l'arrivee sur un carnet ; on ouvrait un document et le temps de
+  // chercher l'onglet d'a cote, elle n'etait plus la.
   const barre = document.querySelector('#top');
-  // on la fait revenir, puis on tape DEDANS : le compte a rebours se rearme
-  document.querySelector('#haut').click();
-  await dors(300);
   // « effacee » ne veut plus dire « hauteur nulle » : la barre GLISSE hors de l'ecran,
   // sans jamais changer de taille — c'est ce qui evite de decoller la feuille
   const basDeLaBarre = () => Math.round(barre.getBoundingClientRect().bottom);
   const basAvant = basDeLaBarre();
-  barre.click();
+  barre.click();                 // on tape DEDANS : rien ne doit s'armer
   await dors(1400);
-  dit('la barre du haut s efface une seconde apres',
-    basAvant > 20 && basDeLaBarre() <= 1 && document.body.classList.contains('sansbarre'),
-    'bas de la barre : ' + basAvant + 'px → ' + basDeLaBarre() + 'px');
+  dit('la barre du haut reste tant qu on ne la ferme pas',
+    basAvant > 20 && basDeLaBarre() === basAvant && !document.body.classList.contains('sansbarre'),
+    'bas de la barre : ' + basAvant + 'px → ' + basDeLaBarre() + 'px apres 1,4 s');
+  // 58 px avant, 53 avec les onglets dedans : c'est la hauteur qu'on a rendue au papier
+  dit('... et elle ne mange pas l ecran', barre.offsetHeight <= 50,
+    barre.offsetHeight + 'px de haut');
+  dit('... sans rendre ses pastilles intouchables',
+    document.querySelector('#top .id').offsetHeight >= 30,
+    document.querySelector('#top .id').offsetHeight + 'px pour la pastille');
+  // on la ferme a la main : la languette est le seul interrupteur
+  document.querySelector('#haut').click();
+  await dors(320);
+  dit('la languette la referme',
+    basDeLaBarre() <= 1 && document.body.classList.contains('sansbarre'),
+    'bas de la barre : ' + basDeLaBarre() + 'px');
   dit('la feuille recupere la place',
     document.querySelector('#pages').getBoundingClientRect().height > 700,
     Math.round(document.querySelector('#pages').getBoundingClientRect().height) + 'px de page');
@@ -768,6 +778,17 @@ setTimeout(async()=>{
   await dors(600);
   dit('taper un onglet ouvre son carnet', CARNET.id === premier && !!PAGES.length,
     CARNET.id + ' — ' + PAGES.length + ' page(s)');
+  // ... et un document qu'on ouvre RAMENE la barre, meme si on l'avait fermee
+  document.querySelector('#haut').click();
+  await dors(300);
+  const fermee = document.body.classList.contains('sansbarre');
+  document.querySelector(`#onglets .ong[data-id="${second}"]`).click();
+  await dors(700);
+  dit('ouvrir un document ramene la barre',
+    fermee && !document.body.classList.contains('sansbarre'),
+    'fermee avant : ' + fermee + ', apres : ' + document.body.classList.contains('sansbarre'));
+  document.querySelector(`#onglets .ong[data-id="${premier}"]`).click();
+  await dors(600);
 
   // LA MAIN GAUCHE TIENT, LA MAIN DROITE COMMANDE : un doigt tenu au bord gauche arme
   // la navigation, l'autre balaie. Haut/bas les pages, gauche/droite les carnets — et
