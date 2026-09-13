@@ -93,14 +93,41 @@
   #biblio .ch .x:hover{color:#fff;background:var(--err)}
   #biblio .ch.neuf{align-items:center;justify-content:center;border-style:dashed;
     color:var(--dim);font:700 11px/1 var(--mono);letter-spacing:.6px}
-  #biblio .form{margin-top:18px;display:none;flex-direction:column;gap:9px;max-width:520px}
-  body.ajoute #biblio .form{display:flex}
-  #biblio .form input{background:var(--panel2,#0c131d);border:1px solid var(--line);
-    border-radius:10px;padding:12px 13px;color:var(--txt);font:12px/1 var(--mono);outline:none}
-  #biblio .form input:focus{border-color:var(--accent)}
-  #biblio .form .r{display:flex;gap:8px;flex-wrap:wrap}
-  #biblio .form .pill{padding:11px 14px}
-  #biblio .etat{font:11px/1.5 var(--mono);color:var(--dim);min-height:16px}
+  /* ---------- LES TROIS PORTES ----------
+     Les trois facons de commencer un projet, cote a cote : on tape dans celle qu'on
+     veut. Le chemin est IMPOSE — toujours <base>/<nom> —, seul le dernier segment se
+     remplit sous les doigts, et le pied le montre en clair avant qu'on valide. */
+  #biblio .portes{margin-top:18px;display:none;
+    grid-template-columns:repeat(auto-fit,minmax(258px,1fr));gap:12px}
+  body.ajoute #biblio .portes{display:grid}
+  #biblio .p{border:1px solid var(--line);border-radius:12px;background:var(--panel);
+    padding:14px 14px 13px;display:flex;flex-direction:column;gap:10px;cursor:pointer;
+    opacity:.62;transition:opacity .15s ease-out,border-color .15s ease-out}
+  #biblio .p.on{opacity:1;border-color:#2b4568;background:#0a1220}
+  #biblio .p .hd{display:flex;align-items:center;gap:9px}
+  #biblio .p .ico{width:30px;height:30px;border-radius:8px;border:1px solid #223148;
+    background:#0b1421;display:grid;place-items:center;color:var(--accent);flex:0 0 auto}
+  #biblio .p .ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round}
+  #biblio .p h3{margin:0;font:700 11.5px/1.2 var(--mono);letter-spacing:.7px;color:var(--txt)}
+  #biblio .p .d{font:11px/1.55 var(--mono);color:var(--dim)}
+  #biblio .p input{width:100%;background:#060a12;border:1px solid #223148;border-radius:9px;
+    padding:12px 12px;color:var(--txt);font:12.5px/1.2 var(--mono);outline:none}
+  #biblio .p.on input{border-color:var(--accent);background:#05090f}
+  #biblio .p .note{font:10px/1.45 var(--mono);color:#4e5e76;min-height:28px}
+  #biblio .p .note.ok{color:var(--ok,#91cd6b)}
+  #biblio .p .note.warn{color:#d29922}
+  #biblio .p .note.no{color:var(--err)}
+  /* le pied : le chemin resolu et le bouton, dont le MOT change avec la porte choisie */
+  #biblio .pied{margin-top:14px;display:none;align-items:center;gap:12px;flex-wrap:wrap;
+    border-top:1px solid var(--line);padding-top:14px}
+  body.ajoute #biblio .pied{display:flex}
+  #biblio .path{flex:1 1 260px;font:12.5px/1.35 var(--mono);color:var(--dim);word-break:break-all}
+  #biblio .path b{color:var(--txt);font-weight:700}
+  #biblio .pied .pill{padding:12px 15px}
+  #biblio .pied .pill.go{color:#08140a;background:var(--ok,#91cd6b);border-color:var(--ok,#91cd6b)}
+  #biblio .pied .pill.go.off{opacity:.4}
+  #biblio .etat{margin-top:10px;font:11px/1.5 var(--mono);color:var(--dim);min-height:16px}
 
   #grid{flex:1 1 auto;display:grid;min-height:0;overflow:hidden;position:relative;
     grid-template-columns:46px 236px minmax(0,1fr) 330px;
@@ -399,18 +426,38 @@
     <p class="sub">Les depots de l'atelier — ils n'ont rien a voir avec les espaces de
       travail des agents. Fermer un chantier le retire d'ici, jamais du disque.</p>
     <div class="gr" id="chList"></div>
-    <div class="form">
-      <input id="chGit" placeholder="https://github.com/… ou git@…  (cloner un depot)"
-        autocapitalize="off" autocorrect="off" spellcheck="false">
-      <input id="chDir" placeholder="/home/ubuntu/mon-projet  (un dossier deja la)"
-        autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="r">
-        <span class="pill" id="chGo">OUVRIR</span>
-        <span class="pill" id="chNew">CREER LE DOSSIER</span>
-        <span class="pill" id="chCancel">ANNULER</span>
+    <div class="portes" id="chPortes">
+      <div class="p" data-porte="clone">
+        <div class="hd"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.4"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="9" r="2.4"/><path d="M7 8.4v7.2M17 11.4c0 3-3 3.6-10 4.2"/></svg></span><h3>CLONER</h3></div>
+        <div class="d">Colle l'adresse d'un depot. Le nom du projet est celui du depot &mdash;
+          on ne le demande pas.</div>
+        <input id="chGit" placeholder="https://github.com/…" inputmode="url"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="note" id="chNoteGit"></div>
       </div>
-      <div class="etat" id="chEtat"></div>
+      <div class="p" data-porte="github">
+        <div class="hd"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><h3>NOUVEAU DEPOT</h3></div>
+        <div class="d">Un nom, rien d'autre. S'il existe chez toi sur GitHub on le clone ;
+          sinon on le <b>cree</b>, prive, et le dossier part avec.</div>
+        <input id="chNom" placeholder="nom du projet"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="note" id="chNoteNom"></div>
+      </div>
+      <div class="p" data-porte="dossier">
+        <div class="hd"><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg></span><h3>SANS GITHUB</h3></div>
+        <div class="d">Juste un dossier a soi, pour essayer trois choses. Aucun depot,
+          aucun reseau.</div>
+        <input id="chDir" placeholder="nom du dossier"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="note" id="chNoteDir"></div>
+      </div>
     </div>
+    <div class="pied">
+      <div class="path" id="chPath"></div>
+      <span class="pill" id="chCancel">ANNULER</span>
+      <span class="pill go" id="chGo">CREER ET OUVRIR</span>
+    </div>
+    <div class="etat" id="chEtat"></div>
   </section>
 
   <div id="grid">
@@ -586,6 +633,8 @@ let CHANTIERS = [];
 async function chargeChantiers(ouvrir) {
   const r = await api('/api/code/projets').catch(() => null);
   CHANTIERS = (r && r.projets) || [];
+  // le prefixe impose : c'est le serveur qui le dit (`PD_CODE_DIR`), pas la page
+  if (r && r.base) { BASE = r.base; majPied(); }
   rendChantiers();
   // au demarrage, on rouvre le dernier chantier regarde — mais on ne force rien si
   // l'on vient d'en fermer un
@@ -619,11 +668,12 @@ function rendChantiers() {
   }
   const plus = document.createElement('div');
   plus.className = 'ch neuf';
-  plus.textContent = '+ OUVRIR UN DEPOT';
+  plus.textContent = '+ NOUVEAU PROJET';
   plus.onclick = () => {
     document.body.classList.add('ajoute');
     $('#chEtat').textContent = '';
-    $('#chGit').focus();
+    choisitPorte('github');
+    $('#chNom').focus();
   };
   box.appendChild(plus);
 }
@@ -650,16 +700,130 @@ async function fermeChantier(dir) {
   chargeChantiers(false);
 }
 
-/** Ajouter : une adresse de depot a cloner, ou un dossier deja sur la machine. */
-async function ajouteChantier(creer) {
-  const git = $('#chGit').value.trim();
-  const dir = $('#chDir').value.trim();
-  if (!git && !dir) return void ($('#chEtat').textContent = 'une adresse ou un dossier, au choix');
-  $('#chEtat').textContent = git ? 'clonage en cours… (cela peut prendre une minute)' : 'ouverture…';
-  const r = await post('/api/code/projets', git ? { git } : { dir, creer: !!creer })
-    .catch((e) => ({ error: e.message }));
+/* ---------- LES TROIS PORTES ----------
+ * Trois facons de commencer, un seul chemin d'arrivee : `BASE/<nom>`. Le nom vient du
+ * DEPOT quand il y en a un — le dossier et le depot ne se separent jamais —, et le pied
+ * l'ecrit en clair avant qu'on valide : creer un depot chez quelqu'un ne doit pas etre
+ * une surprise.
+ */
+let PORTE = 'github';     // la porte choisie
+let BASE = '';            // le dossier ou tout atterrit, dit par le serveur
+let GH = null;            // la derniere reponse de GitHub pour le nom tape
+let GH_POUR = '';         // ... et le nom auquel elle repond
+let GH_T = null;          // le minuteur : on ne demande pas a chaque lettre
+
+/** Le nom que le serveur acceptera. Meme regle des deux cotes : un `/` ecrirait ailleurs. */
+const nomOk = (v) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(String(v || '').trim());
+
+/** `…/AK3C/Headmaster.git` → `Headmaster`. Le meme calcul que `nomDeDepot` cote serveur. */
+function nomDuDepot(url) {
+  const t = String(url || '').trim().replace(/\/+$/, '').replace(/\.git$/i, '');
+  const n = t.split(/[/:]/).pop() || '';
+  return n.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60);
+}
+
+function choisitPorte(nom) {
+  PORTE = nom;
+  for (const el of document.querySelectorAll('#chPortes .p')) {
+    el.classList.toggle('on', el.dataset.porte === nom);
+  }
+  majPied();
+}
+
+/** Ce que la porte choisie donnera : le nom, et le mot du bouton. */
+function projetVise() {
+  if (PORTE === 'clone') {
+    const u = $('#chGit').value.trim();
+    return { nom: u ? nomDuDepot(u) : '', mot: 'CLONER ET OUVRIR', pret: /^(https?:\/\/|git@|ssh:\/\/)/.test(u) };
+  }
+  if (PORTE === 'dossier') {
+    const n = $('#chDir').value.trim();
+    return { nom: n, mot: 'CREER LE DOSSIER', pret: nomOk(n) };
+  }
+  const n = $('#chNom').value.trim();
+  const su = GH && GH_POUR === n ? GH : null;
+  return {
+    nom: n, pret: nomOk(n),
+    mot: su && su.existe ? 'CLONER ET OUVRIR' : 'CREER LE DEPOT ET OUVRIR',
+    suite: su && !su.existe ? ' — le depot sera cree, prive' : (su && su.existe ? ' — depot existant' : ''),
+  };
+}
+
+function majPied() {
+  const v = projetVise();
+  const pied = $('#chPath');
+  const prefixe = (BASE || '') + '/';
+  if (pied) {
+    pied.innerHTML = v.nom
+      ? esc(prefixe) + '<b>' + esc(v.nom) + '</b>' + esc(v.suite || '')
+      : esc(prefixe) + '<b>…</b>';
+  }
+  const go = $('#chGo');
+  if (go) { go.textContent = v.mot; go.classList.toggle('off', !v.pret); }
+}
+
+/**
+ * « Ce nom existe-t-il ? » — la question de la porte du milieu, posee au serveur (le
+ * jeton GitHub ne descend jamais jusqu'ici). On attend 450 ms : une requete par lettre
+ * tapee ferait cent appels pour un nom de dix caracteres.
+ */
+function chercheNom() {
+  clearTimeout(GH_T);
+  const n = $('#chNom').value.trim();
+  const note = $('#chNoteNom');
+  GH = null; GH_POUR = '';
+  if (!n) { note.className = 'note'; note.textContent = ''; return majPied(); }
+  if (!nomOk(n)) {
+    note.className = 'note no';
+    note.textContent = 'lettres, chiffres, . _ - seulement';
+    return majPied();
+  }
+  note.className = 'note';
+  note.textContent = 'recherche sur GitHub…';
+  majPied();
+  GH_T = setTimeout(async () => {
+    const r = await api('/api/code/github?nom=' + encodeURIComponent(n)).catch(() => null);
+    if ($('#chNom').value.trim() !== n) return;    // on a continue a taper
+    GH = r; GH_POUR = n;
+    if (!r) { note.className = 'note no'; note.textContent = 'GitHub injoignable'; }
+    else if (r.pris) { note.className = 'note ok'; note.textContent = 'deja sur le disque — on l ouvre'; }
+    else if (!r.jeton) { note.className = 'note warn'; note.textContent = 'aucun jeton GitHub ici — passe par SANS GITHUB'; }
+    else if (r.existe) { note.className = 'note ok'; note.textContent = r.login + '/' + n + ' existe' + (r.prive ? ' (prive)' : '') + ' — on le clone'; }
+    else { note.className = 'note warn'; note.textContent = r.login + '/' + n + ' n existe pas — il sera cree (prive)'; }
+    majPied();
+  }, 450);
+}
+
+/**
+ * Ajouter un chantier. Les trois portes passent par ici, et le banc y entre par
+ * `{mode:'dir'}` — un dossier absolu deja sur la machine, que l'ecran n'offre plus
+ * puisque le chemin est impose.
+ */
+async function ajouteChantier(opts) {
+  let corps = null, patiente = 'ouverture…';
+  if (opts && opts.mode === 'dir') {
+    corps = { dir: opts.dir, creer: !!opts.creer };
+  } else if (PORTE === 'clone') {
+    const git = $('#chGit').value.trim();
+    if (!git) return void ($('#chEtat').textContent = 'colle une adresse de depot');
+    corps = { git };
+    patiente = 'clonage en cours… (cela peut prendre une minute)';
+  } else if (PORTE === 'dossier') {
+    const nom = $('#chDir').value.trim();
+    if (!nomOk(nom)) return void ($('#chEtat').textContent = 'nom de dossier invalide');
+    corps = { mode: 'dossier', nom };
+  } else {
+    const nom = $('#chNom').value.trim();
+    if (!nomOk(nom)) return void ($('#chEtat').textContent = 'nom de projet invalide');
+    corps = { mode: 'github', nom };
+    patiente = GH && GH_POUR === nom && !GH.existe
+      ? 'creation du depot puis clonage…' : 'clonage en cours…';
+  }
+  $('#chEtat').textContent = patiente;
+  const r = await post('/api/code/projets', corps).catch((e) => ({ error: e.message }));
   if (r.error) { $('#chEtat').textContent = r.error; return; }
-  $('#chGit').value = ''; $('#chDir').value = '';
+  for (const id of ['#chGit', '#chNom', '#chDir']) { const el = $(id); if (el) el.value = ''; }
+  GH = null; GH_POUR = '';
   $('#chEtat').textContent = '';
   document.body.classList.remove('ajoute');
   await chargeChantiers(false);
@@ -1741,16 +1905,23 @@ termTire();
 
 /* ---------- la bibliotheque, et les boutons qui la servent ---------- */
 $('#titre').onclick = () => montreChantiers();
-$('#chGo').onclick = () => ajouteChantier(false);
-$('#chNew').onclick = () => ajouteChantier(true);
+$('#chGo').onclick = () => ajouteChantier();
 $('#chCancel').onclick = () => {
   document.body.classList.remove('ajoute');
   $('#chEtat').textContent = '';
 };
-for (const id of ['#chGit', '#chDir']) {
-  const el = $(id);
-  if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') ajouteChantier(false); });
+// Taper DANS une carte la choisit : sur un telephone, on vise le champ, pas un bouton
+// radio. Le clic sur la carte pose le curseur ; le focus suffit a changer de porte.
+for (const carte of document.querySelectorAll('#chPortes .p')) {
+  const quoi = carte.dataset.porte;
+  carte.onclick = () => { choisitPorte(quoi); const i = carte.querySelector('input'); if (i) i.focus(); };
+  const inp = carte.querySelector('input');
+  if (!inp) continue;
+  inp.addEventListener('focus', () => choisitPorte(quoi));
+  inp.addEventListener('input', () => { if (quoi === 'github') chercheNom(); else majPied(); });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ajouteChantier(); });
 }
+choisitPorte('github');
 // On ouvre SUR la liste : l'atelier ne suit plus le projet regarde dans l'app, il a ses
 // propres depots. Le dernier chantier regarde se rouvre tout seul.
 document.body.classList.add('chantiers');

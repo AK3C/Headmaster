@@ -24,7 +24,7 @@ Points a ne jamais perdre de vue :
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
-  `node test/code.js` (l'univers code : 61 controles en **trois passages** — l'atelier en
+  `node test/code.js` (l'univers code : 66 controles en **trois passages** — l'atelier en
   grand, l'atelier en fenetre de telephone, puis **l'app entiere avec l'atelier dans son
   cadre**. Le deuxieme passage existe parce que l'arbre y sort du flux de la grille et
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
@@ -33,6 +33,13 @@ Points a ne jamais perdre de vue :
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
+- **Ne lance jamais un deuxieme `server.js` a la main pour essayer une route.** Le
+  `STATE_DIR` est code en dur (`~/.claude/phone_director`) : l'instance d'essai ecrase
+  `network.json` et `server.json`, et le hook d'autorisation, qui lit ce dernier pour
+  joindre le serveur, repond « phone_director injoignable — je ne peux pas valider
+  rm -rf ». Passe par `HOME=/tmp/<essai> node server.js --port 8899 --http --no-watch`,
+  qui deplace tout l'etat avec lui. Et `pkill -f "server.js --port 8899"` tue le shell
+  qui le tape, la commande contenant elle-meme le motif : ecrire `[s]erver.js`.
 - Aucun navigateur n'est installe : les bancs qui en veulent un sortent en 0 sans rien
   verifier quand il manque. Pour en avoir un, sans root :
   `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis

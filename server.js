@@ -595,6 +595,90 @@ function nomDeDepot(url) {
   return n.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60) || 'depot';
 }
 
+/**
+ * Le nom d'un projet, tel qu'il servira de DOSSIER et de DEPOT — les deux ne se separent
+ * jamais. Rend '' si le nom ne peut pas servir : un `/` ou un `..` ecrirait hors de
+ * `CODE_DIR`, et l'URL de l'app n'a pas de jeton.
+ */
+function nomProjet(v) {
+  const n = String(v || '').trim().replace(/\.git$/i, '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(n)) return '';
+  if (n === '.' || n === '..') return '';
+  return n;
+}
+
+/** Le chemin impose : TOUT projet de l'atelier vit dans `CODE_DIR/<nom>`. */
+const cheminProjet = (nom) => path.join(CODE_DIR, nom);
+
+/**
+ * Le jeton GitHub, lu dans `~/.git-credentials` — celui-la meme dont git se sert deja
+ * (`credential.helper = store`). On ne le copie nulle part et il ne sort jamais d'ici :
+ * le telephone demande « ce nom existe-t-il ? », le serveur repond oui ou non.
+ */
+function ghToken() {
+  try {
+    const raw = fs.readFileSync(path.join(os.homedir(), '.git-credentials'), 'utf8');
+    for (const l of raw.split('\n')) {
+      const m = /^https:\/\/([^:]+):([^@]+)@github\.com/.exec(l.trim());
+      if (m) return { user: decodeURIComponent(m[1]), token: decodeURIComponent(m[2]) };
+    }
+  } catch {}
+  return null;
+}
+
+/** Un appel a l'API GitHub. Rend `{code, json}` — jamais d'exception a rattraper ailleurs. */
+function ghApi(methode, chemin, corps) {
+  const id = ghToken();
+  if (!id) return Promise.resolve({ code: 0, json: null, err: 'aucun jeton GitHub sur cette machine' });
+  const data = corps ? JSON.stringify(corps) : null;
+  return new Promise((ok) => {
+    const r = https.request({
+      host: 'api.github.com', path: chemin, method: methode,
+      headers: {
+        'authorization': 'token ' + id.token,
+        'accept': 'application/vnd.github+json',
+        'user-agent': 'phone-director',
+        ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}),
+      },
+    }, (rep) => {
+      let b = '';
+      rep.on('data', (d) => { b += d; });
+      rep.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(b); } catch {}
+        ok({ code: rep.statusCode, json });
+      });
+    });
+    r.on('error', (e) => ok({ code: 0, json: null, err: String(e.message || e) }));
+    r.setTimeout(15000, () => { try { r.destroy(); } catch {} ok({ code: 0, json: null, err: 'GitHub ne repond pas' }); });
+    if (data) r.write(data);
+    r.end();
+  });
+}
+
+/** Le compte GitHub du jeton. Garde en memoire : c'est la meme reponse toute la journee. */
+let GH_LOGIN = null;
+async function ghLogin() {
+  if (GH_LOGIN) return GH_LOGIN;
+  const r = await ghApi('GET', '/user');
+  GH_LOGIN = r.code === 200 && r.json && r.json.login ? r.json.login : '';
+  return GH_LOGIN;
+}
+
+/** `git <args>` dans un dossier, borne dans le temps. Rend `{code, err}`. */
+function gitFait(args, cwd, ms) {
+  return new Promise((ok) => {
+    const g = spawn('git', args, { cwd: cwd || undefined, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    g.stderr.on('data', (d) => { err += String(d); });
+    const mort = setTimeout(() => { try { g.kill('SIGKILL'); } catch {} }, ms || 180000);
+    g.on('close', (code) => { clearTimeout(mort); ok({ code, err }); });
+    g.on('error', (e) => { clearTimeout(mort); ok({ code: 1, err: String(e.message || e) }); });
+  });
+}
+
+const gitDit = (r) => (r.err || 'git a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300);
+
 /** Les skills d'un dossier — dossier inconnu (agent ancien) = aucun skill impose. */
 function skillsForCwd(cwd) {
   const p = loadProjects().find((x) => x.cwd === cwd);
@@ -3660,16 +3744,84 @@ async function handle(req, res, url) {
     return send(res, 200, { projets: list, base: CODE_DIR });
   }
 
+  /**
+   * « Ce nom existe-t-il chez moi sur GitHub ? » — la question de la porte du milieu.
+   * Elle se pose AVANT de creer quoi que ce soit : trouve on clone, absent on cree.
+   * Le jeton ne sort pas d'ici ; la reponse est un oui/non et un nom de compte.
+   */
+  if (req.method === 'GET' && p === '/api/code/github') {
+    const nom = nomProjet(url.searchParams.get('nom') || '');
+    if (!nom) return send(res, 400, { error: 'nom de projet invalide' });
+    const login = await ghLogin();
+    if (!login) return send(res, 200, { nom, login: '', jeton: false, existe: false });
+    const r = await ghApi('GET', `/repos/${login}/${encodeURIComponent(nom)}`);
+    const existe = r.code === 200 && !!r.json;
+    return send(res, 200, {
+      nom, login, jeton: true, existe,
+      prive: existe ? !!r.json.private : null,
+      url: existe ? r.json.clone_url : '',
+      pris: fs.existsSync(cheminProjet(nom)),
+      dir: cheminProjet(nom),
+    });
+  }
+
   if (req.method === 'POST' && p === '/api/code/projets') {
     const body = await readBody(req).catch(() => ({}));
     const list = loadChantiers();
-    const ajoute = (dir, git) => {
+    const ajoute = (dir, git, plus) => {
       const d = String(dir).replace(/\/+$/, '');
       if (!list.some((x) => x.dir === d)) list.push({ dir: d, git: git || '' });
       saveChantiers(list);
-      return send(res, 200, { ok: true, dir: d });
+      return send(res, 200, { ok: true, dir: d, git: git || '', ...(plus || {}) });
     };
-    // 1. un depot a CLONER : il atterrit dans `~/code`, sous le nom du depot
+    // LES TROIS PORTES. Le chemin est IMPOSE dans les trois : `CODE_DIR/<nom>`, et le
+    // nom vient du depot quand il y en a un — le dossier et le depot ne se separent pas.
+    const mode = String((body && body.mode) || '').trim();
+
+    // --- porte 2 : UN NOM. Present chez toi sur GitHub ? on clone. Absent ? on le cree.
+    if (mode === 'github') {
+      const nom = nomProjet(body && body.nom);
+      if (!nom) return send(res, 400, { error: 'nom de projet invalide' });
+      const dest = cheminProjet(nom);
+      if (fs.existsSync(dest)) return ajoute(dest, '');   // deja la : on l'ouvre
+      const login = await ghLogin();
+      if (!login) return send(res, 400, { error: 'aucun jeton GitHub sur cette machine' });
+      let r = await ghApi('GET', `/repos/${login}/${encodeURIComponent(nom)}`);
+      let cree = false;
+      if (r.code === 404) {
+        // `auto_init` : GitHub pose le premier commit lui-meme. Un depot vide se clone
+        // sans branche ni HEAD, et le chantier s'ouvrirait sur un git a moitie ne.
+        const c = await ghApi('POST', '/user/repos',
+          { name: nom, private: true, auto_init: true, description: "cree depuis l'atelier" });
+        if (c.code !== 201) {
+          const m = (c.json && c.json.message) || c.err || ('GitHub a repondu ' + c.code);
+          return send(res, 500, { error: 'creation du depot : ' + String(m).slice(0, 200) });
+        }
+        cree = true;
+        r = { code: 200, json: c.json };
+      } else if (r.code !== 200) {
+        return send(res, 500, { error: 'GitHub a repondu ' + r.code });
+      }
+      const url = (r.json && r.json.clone_url) || `https://github.com/${login}/${nom}.git`;
+      try { fs.mkdirSync(CODE_DIR, { recursive: true }); } catch {}
+      const g = await gitFait(['clone', url, dest]);
+      if (g.code !== 0) return send(res, 500, { error: gitDit(g) });
+      return ajoute(dest, url, { cree });
+    }
+
+    // --- porte 3 : SANS GITHUB. Un dossier a soi, aucun reseau.
+    if (mode === 'dossier') {
+      const nom = nomProjet(body && body.nom);
+      if (!nom) return send(res, 400, { error: 'nom de dossier invalide' });
+      const dest = cheminProjet(nom);
+      if (!fs.existsSync(dest)) {
+        try { fs.mkdirSync(dest, { recursive: true }); }
+        catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+      }
+      return ajoute(dest, '');
+    }
+
+    // --- porte 1 : UNE ADRESSE a cloner. Le nom du projet est celui du depot.
     if (body && body.git) {
       const url = String(body.git).trim();
       if (!/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) {

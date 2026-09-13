@@ -79,8 +79,9 @@ async function jeuEtroit(PROJET) {
       document.body.classList.contains('chantiers'));
     {
       // ajouter un dossier deja sur la machine
-      document.querySelector('#chDir').value = PROJET;
-      await ajouteChantier(false);
+      // `{mode:'dir'}` : l'ecran n'offre plus de chemin absolu — les trois portes
+      // imposent <base>/<nom> — mais le banc travaille dans un dossier temporaire.
+      await ajouteChantier({ mode: 'dir', dir: PROJET });
       await jusqua(() => !document.body.classList.contains('chantiers'));
       dis('ajouter un dossier l ouvre', 'ROOT=' + (ROOT || 'rien'), ROOT === PROJET);
       await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
@@ -104,10 +105,48 @@ async function jeuEtroit(PROJET) {
         (encore.entries || []).length + ' entrees toujours la',
         (encore.entries || []).length > 0);
       // et on le rouvre pour la suite du banc
-      document.querySelector('#chDir').value = PROJET;
-      await ajouteChantier(false);
+      await ajouteChantier({ mode: 'dir', dir: PROJET });
       await jusqua(() => ROOT === PROJET
         && document.querySelectorAll('#treeBody .tn').length > 3);
+    }
+
+    /* ---------- LES TROIS PORTES ----------
+       Le chemin est impose : <base>/<nom>, et le nom vient du DEPOT quand il y en a un.
+       Rien ici ne touche a GitHub — la recherche du nom est un appel reseau, elle se
+       verifie a la main ; ce qui se verifie ici, c'est ce que l'ecran promet AVANT. */
+    {
+      document.querySelector('#chList .ch.neuf').click();
+      dis('le « + » ouvre sur la porte du milieu',
+        'porte=' + PORTE + ' ajoute=' + document.body.classList.contains('ajoute'),
+        PORTE === 'github' && document.body.classList.contains('ajoute'));
+
+      // porte 1 : une adresse. Le nom du projet est celui du depot, on ne le demande pas.
+      choisitPorte('clone');
+      document.querySelector('#chGit').value = 'https://github.com/AK3C/Headmaster.git';
+      majPied();
+      const p1 = projetVise();
+      dis('une adresse donne le nom du depot', p1.nom + ' / ' + p1.mot,
+        p1.nom === 'Headmaster' && p1.pret && p1.mot === 'CLONER ET OUVRIR');
+      dis('... et le pied montre le chemin impose',
+        document.querySelector('#chPath').textContent,
+        document.querySelector('#chPath').textContent.endsWith('/Headmaster'));
+
+      // les etoiles du markdown emportent tout : un nom qui sort de <base> est refuse
+      choisitPorte('dossier');
+      document.querySelector('#chDir').value = '../evade';
+      majPied();
+      dis('un nom qui sortirait du dossier est refuse', '../evade',
+        !projetVise().pret && document.querySelector('#chGo').classList.contains('off'));
+      document.querySelector('#chDir').value = 'bidouilles';
+      majPied();
+      const p3 = projetVise();
+      dis('... et un nom simple cree le dossier', p3.mot + ' → ' + document.querySelector('#chPath').textContent,
+        p3.pret && p3.mot === 'CREER LE DOSSIER'
+        && document.querySelector('#chPath').textContent.endsWith('/bidouilles'));
+
+      document.querySelector('#chGit').value = '';
+      document.querySelector('#chDir').value = '';
+      document.querySelector('#chCancel').click();
     }
 
     /* ---------- l'arbre ---------- */
