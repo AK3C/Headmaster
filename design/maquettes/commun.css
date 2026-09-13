@@ -1,0 +1,50 @@
+:root{
+  --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
+  --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b;
+  --mono:'DejaVu Sans Mono',ui-monospace,Menlo,monospace;
+  --sans:'DejaVu Sans','Liberation Sans',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#04060a;color:var(--txt);font:13px/1.5 var(--sans);
+  width:1500px;height:1000px;overflow:hidden;display:flex;flex-direction:column}
+/* --- la bande de titre de la maquette (elle n'est pas dans l'app) --- */
+#mq{flex:0 0 auto;padding:16px 22px 14px;border-bottom:1px solid #10161f;background:#06090e}
+#mq .k{font:700 10px/1 var(--mono);letter-spacing:2px;color:var(--accent)}
+#mq h1{font:700 21px/1.2 var(--sans);letter-spacing:-.2px;margin:7px 0 5px}
+#mq p{font:12.5px/1.5 var(--sans);color:var(--dim);max-width:1080px}
+#mq .tag{float:right;font:700 10px/1 var(--mono);letter-spacing:1px;color:var(--dim);
+  border:1px solid #1c2836;border-radius:9px;padding:7px 11px;margin-top:-2px}
+/* --- le cadre de l'app --- */
+#app{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);
+  margin:14px 22px 20px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#top{flex:0 0 auto;display:flex;align-items:center;gap:10px;background:var(--panel);
+  border-bottom:1px solid var(--line);padding:9px 12px}
+.chip{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);letter-spacing:.8px;
+  color:var(--accent);background:#0b1421;border:1px solid #22304a;border-radius:11px;padding:8px 10px}
+.chip .q{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px}
+.chip .q i{display:block;border-radius:.5px}
+.grow{flex:1}
+h2.t{font:700 11px/1 var(--mono);letter-spacing:1.2px}
+.pill{font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim);background:#0b1018;
+  border:1px solid #1c2836;border-radius:9px;padding:7px 9px}
+.pill.on{color:var(--txt);background:#0f1826;border-color:#2a3a52}
+.pill.go{color:#0a1408;background:var(--ok);border-color:var(--ok)}
+/* le liseré qui montre ce qui est NOUVEAU */
+.neuf{position:relative;outline:1.5px solid var(--accent);outline-offset:-1px}
+.neuf::after{content:attr(data-n);position:absolute;right:6px;top:-1px;z-index:9;
+  font:700 8px/1 var(--mono);letter-spacing:.8px;color:#08111c;background:var(--accent);
+  border-radius:0 0 5px 5px;padding:4px 7px}
+/* code */
+pre{font:12px/1.62 var(--mono);white-space:pre}
+.k{color:#bc8cff}.s{color:#91cd6b}.c{color:#4d5b6e;font-style:italic}
+.nu{color:#d29922}.f{color:#4cc2ff}.ty{color:#39c5cf}
+.gut{color:#2f3a49;user-select:none}
+.ic{width:17px;height:17px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round}
+.ic.s{width:11px;height:11px;stroke-width:2.1}
+.ic.m{width:15px;height:15px;stroke-width:1.9}
+/* un SVG est un bloc : sans flex, la pastille passait a la ligne sous son icone */
+.pill{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#st span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* sur un petit bouton, l'etiquette couvrirait le mot : le lisere seul suffit */
+.neuf:not([data-n])::after{display:none}

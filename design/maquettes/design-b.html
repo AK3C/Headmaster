@@ -1,0 +1,200 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<link rel="stylesheet" href="commun.css">
+<style>
+  /* la rangee d'agents, telle qu'elle est aujourd'hui */
+  #top{padding:8px 10px;gap:8px}
+  .wschip{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);letter-spacing:.8px;
+    color:var(--txt);background:#0b1421;border:1px solid #22304a;border-radius:11px;padding:9px 11px}
+  .wschip .q{display:grid;grid-template-columns:repeat(2,1fr);gap:1.5px;width:11px;height:11px}
+  .wschip .q i{display:block;border-radius:.5px}
+  .card{display:flex;flex-direction:column;gap:3px;background:#0b1018;border:1px solid #1c2836;
+    border-radius:10px;padding:8px 11px;min-width:132px}
+  .card.on{background:#0f1826;border-color:var(--accent)}
+  .card em{font:700 10px/1 var(--mono);letter-spacing:.5px;font-style:normal;display:flex;
+    align-items:center;gap:6px}
+  .card em u{width:5px;height:5px;border-radius:50%;text-decoration:none}
+  .card s{text-decoration:none;font:9.5px/1.3 var(--sans);color:#56657a}
+  /* la grille V2 */
+  #grid{flex:1;min-height:0;display:grid;grid-template-columns:212px minmax(0,1fr) 372px}
+  #tree{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  #tree .h{padding:9px 11px;font:700 9px/1 var(--mono);letter-spacing:1px;color:var(--dim);
+    border-bottom:1px solid var(--line)}
+  #tree .t{flex:1;padding:6px 0;font:12px/1 var(--mono)}
+  #tree .t div{padding:5px 10px;color:#9fb0c4;display:flex;gap:6px;align-items:center}
+  #tree .t div.d{color:#cbd6e4}
+  #tree .t div.sel{background:#0f1826;color:var(--txt);box-shadow:inset 2px 0 0 var(--accent)}
+  #tree .t i{font-style:normal;width:9px;text-align:center;color:#3f4c5e}
+  #tree .t u{text-decoration:none;font:700 7.5px/1 var(--mono);padding:2px 3px;border-radius:3px;
+    color:#08111c;margin-left:auto}
+  #git{border-top:1px solid var(--line);padding:9px 10px;display:flex;flex-direction:column;gap:7px}
+  #git .l{font:700 8.5px/1 var(--mono);letter-spacing:.8px;color:var(--dim);display:flex;
+    align-items:center;gap:6px}
+  #git .f{font:11px/1.5 var(--mono);color:#9fb0c4}
+  #git .f b{color:var(--ok);font-weight:400}
+  #git .f s{text-decoration:none;color:#d29922}
+  #git .r{display:flex;gap:5px}
+  #foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px}
+  #foot b{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;
+    background:#0b1018;border:1px solid #1c2836;color:#56657a}
+  /* colonne code */
+  #mid{display:flex;flex-direction:column;min-width:0}
+  #tabs{flex:0 0 auto;display:flex;align-items:center;background:var(--panel);
+    border-bottom:1px solid var(--line)}
+  #tabs b{font:12px/1 var(--mono);color:#7d8b99;padding:11px 13px;border-right:1px solid var(--line);
+    display:flex;gap:7px;align-items:center}
+  #tabs b.on{color:var(--txt);background:var(--bg);box-shadow:inset 0 2px 0 var(--accent)}
+  #tabs b s{text-decoration:none;color:var(--accent);font-size:15px;line-height:0}
+  #tabs .grow{flex:1;border-right:none}
+  #tabs .pill{margin-right:8px}
+  #ed{flex:1;min-height:0;display:flex;padding:9px 0 0;overflow:hidden}
+  #ed .g{padding:0 12px 0 14px;text-align:right}
+  #ed .co{flex:1;min-width:0}
+  #ed .cur{background:#101a28;display:block;margin:0 -14px;padding:0 14px}
+  #bot{flex:0 0 206px;background:var(--panel2);border-top:1px solid var(--line);display:flex;
+    flex-direction:column}
+  #bot .h{display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:1px solid var(--line)}
+  #bot .h b{font:700 9px/1 var(--mono);letter-spacing:.9px;color:#56657a;padding:10px 9px}
+  #bot .h b.on{color:var(--txt);box-shadow:inset 0 -2px 0 var(--accent)}
+  #bot .h .x{margin-left:auto;display:flex;gap:9px;color:#56657a;padding-right:92px}
+  #bot pre{padding:9px 13px;font-size:11.5px;line-height:1.6}
+  .pr{color:var(--ok)}.er{color:#ff7b72}.wa{color:#d29922}.di{color:#56657a}
+  /* conversation */
+  #conv{background:#090d16;border-left:1px solid var(--line);display:flex;flex-direction:column}
+  #conv .h{padding:9px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;
+    gap:8px;font:700 10px/1 var(--mono);letter-spacing:.8px}
+  #conv .h u{width:6px;height:6px;border-radius:50%;background:var(--ok);text-decoration:none}
+  #conv .h s{margin-left:auto;text-decoration:none;color:#3d4a5c;font-weight:600;font-size:9px}
+  #conv .fil{flex:1;padding:10px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+  #conv .ev{font:11.5px/1.5 var(--mono);color:#7d8b99;display:flex;gap:7px;align-items:baseline}
+  #conv .ev em{font-style:normal;color:#4cc2ff;font-weight:700;font-size:10px;letter-spacing:.4px}
+  #conv .ev s{text-decoration:none;color:#9fb0c4}
+  #conv .ev b{margin-left:auto;color:var(--ok);font-weight:400}
+  #conv .m{border-radius:9px;padding:9px 10px;font:12px/1.5 var(--sans)}
+  #conv .m.moi{background:#12101a;border-left:2px solid #7b5cc4;color:#cbb8e8}
+  #conv .m.lui{background:#150e0e;border-left:2px solid #c0433a;color:#f0dcda}
+  #conv .m code{font-family:var(--mono);font-size:11px;background:#0c131d;padding:1px 4px;border-radius:4px}
+  /* barre du bas */
+  #botbar{flex:0 0 auto;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;background:#0a1018;
+    border-top:1px solid var(--line);padding:9px 11px}
+  #botbar .in{flex:1;background:var(--panel2);border:1px solid #22304a;border-radius:11px;
+    padding:12px;color:#43526a;font:12px var(--sans)}
+  #botbar .b{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;
+    background:#0b1018;border:1px solid #1c2836;color:#56657a}
+  #botbar .b.go{background:var(--accent);border-color:var(--accent);color:#08111c}
+  /* l'avertissement */
+  #warn{flex:0 0 auto;margin:0 22px 18px;display:flex;align-items:center;gap:12px;
+    background:#150e0e;border:1px solid #4a2020;border-radius:9px;padding:11px 14px}
+  #warn b{font:700 9px/1 var(--mono);letter-spacing:1px;color:#ff7b72;flex:0 0 auto}
+  #warn p{font:12px/1.45 var(--sans);color:#d8b4b0}
+  #app{margin-bottom:10px}
+</style></head><body>
+<div id="mq">
+  <span class="tag">1500 &times; 1000 &middot; grand ecran</span>
+  <div class="k">DESIGN B</div>
+  <h1>LA STATION &mdash; on muscle la V2 en place</h1>
+  <p>Aucune page nouvelle : l&rsquo;arbre et l&rsquo;editeur existent deja dans <b>index.html</b>. On
+  y ajoute trois choses, cerclees de bleu ci-dessous &mdash; le <b>panneau bas</b> (terminal et build),
+  la <b>barre git</b> au pied de l&rsquo;arbre, et le bouton <b>RUN</b> dans le bandeau du fichier.
+  L&rsquo;agent est deja la : c&rsquo;est la colonne de droite.</p>
+</div>
+<div id="app">
+  <div id="top">
+    <div class="wschip"><span class="q"><i style="background:#4cc2ff"></i><i style="background:#d29922"></i><i style="background:#3fb950"></i><i style="background:#bc8cff"></i></span>speed400-tools</div>
+    <div class="card on"><em><u style="background:#4cc2ff"></u>Lucario</em><s>fft radix2 warning</s></div>
+    <div class="card"><em><u style="background:#3fb950"></u>Gengar</em><s>banc python bench</s></div>
+    <div class="card"><em><u style="background:#d29922"></u>Rayquaza</em><s>boot.asm secteur</s></div>
+    <span class="grow"></span>
+    <span class="pill on">&#43;</span>
+  </div>
+  <div id="grid">
+    <div id="tree">
+      <div class="h">SPEED400-TOOLS</div>
+      <div class="t">
+        <div class="d"><i>&#9662;</i>src</div>
+        <div class="sel"><i></i>&nbsp;&nbsp;fft.c<u style="background:#4cc2ff">C</u></div>
+        <div><i></i>&nbsp;&nbsp;main.c<u style="background:#4cc2ff">C</u></div>
+        <div><i></i>&nbsp;&nbsp;boot.asm<u style="background:#ff7b72">ASM</u></div>
+        <div class="d"><i>&#9662;</i>tools</div>
+        <div><i></i>&nbsp;&nbsp;plot.py<u style="background:#d29922">PY</u></div>
+        <div><i></i>Makefile</div>
+      </div>
+      <div id="git" class="neuf" data-n="NOUVEAU">
+        <div class="l"><svg class="ic s" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.4"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="9" r="2.4"/><path d="M7 8.4v7.2M17 11.4c0 3-3 3.6-10 4.2"/></svg> main &middot; 2 &#8593;</div>
+        <div class="f"><b>M</b> src/fft.c<br><s>?</s> build/fft.o</div>
+        <div class="r"><span class="pill">COMMIT</span><span class="pill">PUSH</span><span class="pill">DIFF</span></div>
+      </div>
+      <div id="foot">
+        <b><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.4"/><rect x="13" y="4" width="7" height="7" rx="1.4"/><rect x="4" y="13" width="7" height="7" rx="1.4"/><rect x="13" y="13" width="7" height="7" rx="1.4"/></svg></b><b><svg class="ic" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 004 0"/></svg></b><b><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.6"/><path d="M9 20h6"/></svg></b><b><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.6 2.5 12.4 0 16M12 4c-2.5 2.6-2.5 12.4 0 16"/></svg></b>
+      </div>
+    </div>
+    <div id="mid">
+      <div id="tabs">
+        <b class="on">fft.c <s>&#9679;</s></b><b>boot.asm</b><b>plot.py</b>
+        <b class="grow"></b>
+        <span class="pill on neuf"><svg class="ic s" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg> RUN</span>
+        <span class="pill">ENREGISTRER</span>
+      </div>
+      <div id="ed">
+        <pre class="g gut">18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28</pre>
+        <pre class="co"><span class="ty">void</span> <span class="f">fft_radix2</span>(<span class="ty">cplx</span> *v, <span class="ty">size_t</span> n) {
+    <span class="k">if</span> (n &lt; <span class="nu">2</span>) <span class="k">return</span>;
+    <span class="ty">cplx</span> *pair = <span class="f">malloc</span>(n / <span class="nu">2</span> * <span class="k">sizeof</span> *pair);
+    <span class="k">for</span> (<span class="ty">size_t</span> i = <span class="nu">0</span>; i &lt; n / <span class="nu">2</span>; i++)
+        pair[i] = v[<span class="nu">2</span> * i];
+<span class="cur">    <span class="f">fft_radix2</span>(pair, n / <span class="nu">2</span>);
+</span>    <span class="f">fft_radix2</span>(v + n / <span class="nu">2</span>, n / <span class="nu">2</span>);
+
+    <span class="k">for</span> (<span class="ty">size_t</span> k = <span class="nu">0</span>; k &lt; n / <span class="nu">2</span>; k++) {
+        <span class="ty">cplx</span> t = <span class="f">cexp</span>(-I * <span class="nu">2</span> * M_PI * k / n) * v[k + n / <span class="nu">2</span>];
+        v[k] = pair[k] + t;</pre>
+      </div>
+      <div id="bot" class="neuf" data-n="NOUVEAU">
+        <div class="h">
+          <b class="on">TERMINAL</b><b>BUILD</b><b>PROBLEMES</b>
+          <span class="x"><svg class="ic m" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><svg class="ic m" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><svg class="ic m" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></span>
+        </div>
+        <pre><span class="pr">~/speed400-tools</span> <span class="di">$</span> make &amp;&amp; ./build/fft 4096
+gcc -O2 -Wall -c src/fft.c -o build/fft.o
+<span class="wa">src/fft.c:23:18: warning: implicit conversion from 'double' to 'float'</span>
+gcc -O2 build/*.o -lm -o build/fft
+1024 points &middot; 0.412 ms &middot; erreur max 3.1e-14
+<span class="pr">~/speed400-tools</span> <span class="di">$</span> <span class="di">&#9608;</span></pre>
+      </div>
+    </div>
+    <div id="conv">
+      <div class="h"><u></u>LUCARIO<s>fft.c &middot; tour 7 &middot; 1 min 12 &middot; 0,21 $</s></div>
+      <div class="fil">
+        <div class="m moi">le warning ligne 23, c&rsquo;est grave ?</div>
+        <div class="ev"><em>lit</em><s>src/fft.c</s><b>&#10003;</b></div>
+        <div class="ev"><em>lance</em><s>gcc -O2 -Wall -c src/fft.c</s><b>&#10003;</b></div>
+        <div class="ev"><em>modifie</em><s>src/fft.c</s><b>&#10003;</b></div>
+        <div class="m lui">Non &mdash; <code>cexp</code> rend un <code>double complex</code> et tu le
+          ranges dans un <code>float complex</code>. Ton erreur max (3.1e-14) devrait etre a 1e-16.
+          Corrige ligne 23.</div>
+        <div class="m moi">relance le banc</div>
+        <div class="ev"><em>lance</em><s>tools/bench.py</s><b>&#10003;</b></div>
+      </div>
+</div>
+    </div>
+  </div>
+      <div id="botbar">
+        <span class="in">ecris a Lucario&hellip;</span>
+        <span class="b"><svg class="ic m" viewBox="0 0 24 24"><path d="M3 8.5h4l1.6-2.5h6.8L17 8.5h4v10H3z"/><circle cx="12" cy="13" r="3.4"/></svg></span><span class="b go"><svg class="ic m" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+</div>
+<div id="warn">
+  <b>LA LIMITE</b>
+  <p>Sous 900 px &mdash; le telephone &mdash; l&rsquo;arbre et l&rsquo;editeur s&rsquo;effacent, il ne reste que la conversation :
+  ce design condamne l&rsquo;espace code a n&rsquo;exister que sur un ordinateur. Et <b>index.html</b> passerait
+  de 7 491 a environ 8 600 lignes, avec le banc <b>ui.js</b> qui suit.</p>
+</div>
+</body></html>
