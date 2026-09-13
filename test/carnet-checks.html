@@ -144,6 +144,37 @@ setTimeout(async()=>{
   await patch({ajoute:true});
   await dors(300);
   dit('+ page ajoute une feuille', PAGES.length===2 && CARNET.pages.length===2, PAGES.length+' pages');
+  /* ---------- ON REVIENT OU L ON ETAIT DANS LA PAGE ----------
+     Zoomee, une feuille est plus haute et plus large que l ecran : revenir par le haut,
+     c est perdre l endroit qu on lisait. La place est gardee PAR PAGE et par carnet. */
+  {
+    const bx = document.querySelector('#pages');
+    applyZoom(2);                      // sans zoom, une page tient a l ecran : rien a garder
+    await dors(250);
+    vaPage(0);
+    await dors(120);
+    // on descend DANS la premiere page, comme on lirait
+    bx.scrollTop = PAGES[0].el.offsetTop + 220;
+    bx.scrollLeft = 60;
+    await dors(80);
+    const ou = { y: bx.scrollTop, x: bx.scrollLeft };
+    vaPage(1);                         // l aller
+    await dors(150);
+    dit('changer de page emmene bien ailleurs', bx.scrollTop !== ou.y,
+      Math.round(bx.scrollTop) + 'px, on venait de ' + Math.round(ou.y) + 'px');
+    vaPage(0);                         // ... et le retour
+    await dors(150);
+    dit('revenir a une page y rend la place qu on avait',
+      Math.abs(bx.scrollTop - ou.y) <= 2 && Math.abs(bx.scrollLeft - ou.x) <= 2,
+      'y=' + Math.round(bx.scrollTop) + ' (attendu ' + Math.round(ou.y) + ')'
+      + ', x=' + Math.round(bx.scrollLeft) + ' (attendu ' + Math.round(ou.x) + ')');
+    applyZoom(1);
+    await dors(150);
+    vaPage(0);
+    bx.scrollLeft = 0;
+    await dors(120);
+  }
+
   // le sommaire
   await ouvreSommaire();
   await dors(200);

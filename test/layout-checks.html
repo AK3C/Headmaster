@@ -118,7 +118,14 @@ setTimeout(async () => {
       qui(document.activeElement));
     touche('ArrowRight');
     await dors(120);
-    R('et la fleche fait sortir du carnet', WS === '/p', 'ws=' + WS);
+    R('un cran a droite du carnet : l atelier', !document.querySelector('#code').hidden
+      && document.querySelector('#notes').hidden,
+      'atelier=' + (document.querySelector('#code').hidden ? 'cache' : 'affiche')
+      + ' carnet=' + (document.querySelector('#notes').hidden ? 'cache' : 'affiche'));
+    touche('ArrowRight');
+    await dors(120);
+    R('et le cran suivant fait sortir des deux', WS === '/p'
+      && document.querySelector('#code').hidden, 'ws=' + WS);
     touche('Escape');
     await dors(60);
     // un projet marque « cache » (le dossier des carnets) n'a pas de vignette : la

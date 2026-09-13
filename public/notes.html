@@ -4105,9 +4105,41 @@ async function ouvreSommaire() {
   s.onclick = (ev) => { if (ev.target === s) s.classList.remove('on'); };
 }
 
-function vaPage(i) {
+/**
+ * OU L'ON ETAIT DANS CHAQUE PAGE. Zoomee, une feuille est plus haute et plus large que
+ * l'ecran : y revenir par le haut, c'est perdre l'endroit qu'on lisait. On garde donc,
+ * PAR PAGE, la position DANS la page — l'ecart au bord haut de la feuille, et le
+ * decalage lateral — et on la repose en y retournant.
+ *
+ * Garde par carnet et par page (`PLACES`), pas par rang : changer de carnet ne doit pas
+ * rendre la place d'un autre.
+ */
+const PLACES = new Map();
+const clePlace = (i) => ((CARNET && CARNET.id) || '?') + '#' + i;
+
+/** La place qu'on quitte, notee avant de bouger. */
+function notePlace() {
+  const box = $('#pages');
+  if (!box || !PAGES.length) return;
+  const i = pageVue();
   const p = PAGES[i];
-  if (p) $('#pages').scrollTop = p.el.offsetTop - 18;
+  if (!p || !p.el) return;
+  PLACES.set(clePlace(i), {
+    dans: (box.scrollTop || 0) - p.el.offsetTop,   // l'ecart au bord haut de la feuille
+    x: box.scrollLeft || 0,
+  });
+}
+
+function vaPage(i) {
+  notePlace();          // la place qu'on QUITTE, avant que le defilement l'efface
+  const box = $('#pages');
+  const p = PAGES[i];
+  if (p && box) {
+    const memo = PLACES.get(clePlace(i));
+    // sans souvenir, on arrive en haut de la feuille — c'est ce qu'on veut la premiere fois
+    box.scrollTop = p.el.offsetTop + (memo ? memo.dans : -18);
+    if (memo) box.scrollLeft = memo.x;
+  }
   majNumero();
   suitLaVue();          // on vient d'arriver ailleurs : la fenetre peinte doit suivre
 }
