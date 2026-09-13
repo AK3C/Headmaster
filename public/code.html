@@ -950,6 +950,7 @@ async function ouvreProjet(cwd, skills) {
   renderTree();
   gitTire(true);
   robotTire();          // un robot par projet : on retrouve le sien, ou il nait
+  termVaAuProjet();     // ... et son terminal part de son dossier
 }
 
 /* ===================== ARBRE-COPIE debut =====================
@@ -1665,7 +1666,33 @@ let TERM_VU = 0;          // combien de messages du journal sont deja affiches
 function montreTerm(on) {
   document.body.classList.toggle('sansterm', !on);
   $('#rTerm').classList.toggle('on', !!on);
-  if (on) setTimeout(() => { const i = $('#termCmd'); if (i) i.focus(); }, 60);
+  if (on) {
+    termVaAuProjet(true);   // sorti du projet ? on y revient. Sinon on ne touche a rien.
+    setTimeout(() => { const i = $('#termCmd'); if (i) i.focus(); }, 60);
+  }
+}
+
+/**
+ * LE TERMINAL PART DU PROJET. Il est unique cote serveur (une commande a la fois pour
+ * tout le monde) et gardait le dossier par defaut : on ouvrait l'atelier sur un projet
+ * et le terminal se trouvait ailleurs, il fallait taper `cd` a la main a chaque fois.
+ *
+ * On ne tape PAS `cd` pour ca : cela poserait une ligne de plus dans le deroule a chaque
+ * ouverture, et il faudrait attendre que le terminal soit libre. Une route qui deplace
+ * sans rien lancer suffit, et elle se tait quand une commande tourne (409) — on ne
+ * change pas le dossier sous les pieds d'un `make` en cours.
+ */
+async function termVaAuProjet(siDehors) {
+  if (!ROOT) return;
+  // `siDehors` : on ne ramene au projet que si l'on en etait SORTI. Ouvrir le terminal
+  // ne doit pas defaire un `cd` qu'on vient de taper dans un sous-dossier.
+  if (siDehors) {
+    const e = await api('/api/shell').catch(() => null);
+    const ou = (e && e.cwd) || '';
+    if (ou === ROOT || ou.startsWith(ROOT.replace(/\/+$/, '') + '/')) return;
+  }
+  const r = await post('/api/shell/cd', { dir: ROOT }).catch(() => null);
+  if (r && r.cwd) { const i = $('#termIn'); if (i) i.title = r.cwd; }
 }
 
 function termEcrit(html, cls) {

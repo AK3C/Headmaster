@@ -688,6 +688,34 @@ async function jeuEtroit(PROJET) {
     dis('un champ rend ce qu on a tape', String(await p2), (await p2) === 'essai-banc');
     montreGit(false);
 
+    /* ---------- LE TERMINAL PART DU PROJET ----------
+       Il est unique cote serveur et gardait le dossier par defaut : on ouvrait l atelier
+       sur un projet et le terminal se trouvait ailleurs, il fallait taper `cd` a chaque
+       fois. On ne tape PAS `cd` pour ca — une ligne de plus dans le deroule a chaque
+       ouverture, et il faudrait que le terminal soit libre. */
+    {
+      const ou = async () => ((await (await fetch('/api/shell')).json()).cwd || '');
+      await termVaAuProjet();
+      dis('le terminal de l atelier part du dossier du projet', await ou(),
+        (await ou()) === PROJET);
+
+      // ... mais ouvrir le terminal ne defait pas un `cd` tape a la main DANS le projet
+      await termLance('cd ' + JSON.stringify(PROJET + '/src'));
+      await jusqua(async () => (await ou()).endsWith('/src'), 8000);
+      montreTerm(true);
+      await dors(300);
+      dis('... et l ouvrir ne defait pas un cd tape dans le projet', await ou(),
+        (await ou()).endsWith('/src'));
+
+      // sorti du projet, en revanche, il y revient
+      await termLance('cd /tmp');
+      await jusqua(async () => (await ou()) === '/tmp', 8000);
+      montreTerm(true);
+      await jusqua(async () => (await ou()) === PROJET, 8000);
+      dis('... sorti du projet, il y revient en s ouvrant', await ou(),
+        (await ou()) === PROJET);
+    }
+
     /* ---------- le terminal ---------- */
     await termLance('echo b""anc-ok');
     await jusqua(() => /banc-ok/.test(document.getElementById('termOut').textContent), 8000);

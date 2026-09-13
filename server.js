@@ -4285,6 +4285,20 @@ async function handle(req, res, url) {
       return send(res, 400, { error: 'action inconnue : ' + action });
     }
 
+    // Se placer dans un dossier SANS rien lancer. L'atelier s'en sert a l'ouverture d'un
+    // chantier : son terminal doit partir du projet qu'on regarde, pas du dossier par
+    // defaut du serveur. Le faire en tapant `cd` polluerait le deroule d'une ligne a
+    // chaque fois, et exigerait que le terminal soit libre.
+    if (p === '/api/shell/cd') {
+      if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
+      const d = path.resolve(expandHome(String(body.dir || '')));
+      let st = null;
+      try { st = fs.statSync(d); } catch {}
+      if (!st || !st.isDirectory()) return send(res, 400, { error: 'dossier introuvable' });
+      shell.cwd = d;
+      return send(res, 200, { ok: true, cwd: shell.cwd });
+    }
+
     if (p === '/api/shell') {
       if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
       const cmd = String(body.cmd || '').trim();
