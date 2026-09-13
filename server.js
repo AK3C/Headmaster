@@ -3046,6 +3046,12 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'notes.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  // L'univers CODE — « l'atelier ». Meme regime que le carnet, et pour les memes
+  // raisons : un iframe n'a pas le token sous la main, et la page ne fait que dessiner.
+  if (req.method === 'GET' && p === '/code.html') {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'code.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
   // `application/json`, iOS le lit sans en tirer les icones et pose a la place la
   // premiere lettre du nom sur `background_color` — le fameux « H sur fond noir ».
@@ -3474,7 +3480,7 @@ async function handle(req, res, url) {
    */
   if (req.method === 'GET' && p === '/api/version') {
     const bouts = [];
-    for (const f of ['index.html', 'notes.html']) {
+    for (const f of ['index.html', 'notes.html', 'code.html']) {
       try {
         const st = fs.statSync(path.join(SKILL_DIR, 'public', f));
         bouts.push(f + ':' + st.size + ':' + Math.round(st.mtimeMs));

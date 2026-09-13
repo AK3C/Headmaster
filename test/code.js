@@ -1,0 +1,202 @@
+/**
+ * Le banc de l'ATELIER : la vraie page, un vrai navigateur, un vrai serveur.
+ *
+ * Deux familles de controles, et la premiere ne demande rien :
+ *
+ *  1. L'ARBRE EST UNE COPIE. `public/code.html` reprend le bloc d'icones et la feuille
+ *     de style de l'arbre d'`index.html`, parce qu'il doit s'y ressembler au pixel. Une
+ *     copie diverge toujours ; celle-ci est donc comparee caractere pour caractere a sa
+ *     source, et le banc echoue des que l'une des deux bouge sans l'autre. Sans ce
+ *     controle, une teinte corrigee d'un cote resterait fausse de l'autre pendant des
+ *     mois, sans que rien ne le signale.
+ *
+ *  2. LA PAGE VIVANTE. Le faux DOM de `test/ui.js` n'a ni largeur ni hauteur : la
+ *     fleche qui replie l'IA, la hauteur d'une ligne d'arbre et le clic dans l'editeur
+ *     ne s'y verifient pas. Comme pour le carnet, on monte un serveur jetable (HOME
+ *     dans un dossier temporaire : rien ne touche aux vraies donnees), on sert la page,
+ *     on relaie `/api`, et la page renvoie ses resultats.
+ *
+ * Le navigateur est optionnel : absent, la seconde famille est ignoree et le banc sort
+ * en 0 — les controles de copie, eux, tournent toujours.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn, spawnSync } = require('child_process');
+
+const RACINE = path.join(__dirname, '..');
+const index = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
+const page = fs.readFileSync(path.join(RACINE, 'public', 'code.html'), 'utf8');
+
+let n = 0;
+let ko = 0;
+function dis(nom, detail, ok) {
+  n += 1;
+  if (!ok) ko += 1;
+  console.log(String(n).padStart(2, '0') + '. ' + nom + ' : ' + detail + (ok ? ' OK' : '  ECHEC'));
+}
+
+/* ---------------------------------------------------------------- la copie ---*/
+
+/** Le bloc entre deux marqueurs, espaces de bout normalises. */
+function entre(src, debut, fin) {
+  const i = src.indexOf(debut);
+  const j = src.indexOf(fin, i + 1);
+  if (i < 0 || j < 0) return null;
+  return src.slice(i + debut.length, j).replace(/^\s+|\s+$/g, '');
+}
+
+// 1. le bloc d'icones : EXT_COLOR, FILE_ICONS, EXT_FAMILY, docIcon, foldIcon, chevIcon
+const iconesSource = entre(index, 'const EXT_COLOR = {', '/** dossier -> [{name, dir}] deja lus');
+const iconesCopie = entre(page, 'const EXT_COLOR = {', '/* ===================== ARBRE-COPIE fin');
+dis('le bloc d icones est present des deux cotes',
+  (iconesSource ? iconesSource.length : 0) + ' vs ' + (iconesCopie ? iconesCopie.length : 0) + ' octets',
+  !!iconesSource && !!iconesCopie);
+dis('... et il est identique au caractere pres',
+  iconesSource === iconesCopie ? 'identique'
+    : 'ils ont diverge — recopie le bloc d index.html dans code.html',
+  iconesSource === iconesCopie);
+
+// 2. la feuille de style de l'arbre : chaque regle d'index.html doit se retrouver telle
+//    quelle dans la copie. On compare regle a regle et non le bloc entier : `index.html`
+//    intercale les siennes au fil de sa feuille, l'ordre n'a pas a etre le meme.
+const REGLES = [
+  '#tree{', '#treeHead{', '#treeHead b{', '#treeHead s{', '#treeBody{',
+  '.tn{', '.tn.d{', '.tn.d .nm{', '.tn:hover{', '.tn.on{', '.tn.on .nm{',
+  '.tn .ic{', '.tn .ic svg,.tn .chev{', '.tn .chev{', '.tn.f .chev{', '.tn .tag{',
+  '.tsep{', '#treeMenu{', '#treeMenu .mi{', '#treeMenu .mi:hover{',
+  '.tn.more{', '.tn.more:hover{', '.tn.skill .nm{', '.tn.skill .tag{',
+  '#tree .tn .dl{', '#tree .tn .dl svg{', '#tree .tn .dl:hover{', '#tree .tn .dl:active{',
+  '#tree .tn.on .dl{',
+];
+const corpsDe = (src, sel) => {
+  const i = src.indexOf('\n  ' + sel);
+  if (i < 0) return null;
+  const j = src.indexOf('}', i);
+  return src.slice(i + 3 + sel.length, j).replace(/\s+/g, ' ').trim();
+};
+const divergentes = REGLES.filter((sel) => {
+  const a = corpsDe(index, sel);
+  const b = corpsDe(page, sel);
+  return a === null || b === null || a !== b;
+});
+dis('les ' + REGLES.length + ' regles de style de l arbre sont identiques',
+  divergentes.length ? 'divergent : ' + divergentes.join(' ') : 'toutes identiques',
+  divergentes.length === 0);
+
+// 3. la page doit se parser — une erreur de syntaxe donne un ecran noir muet
+let parse = 'ok';
+try { new Function(/<script>([\s\S]*)<\/script>/.exec(page)[1]); }
+catch (e) { parse = e.message; }
+dis('le script de l atelier se parse', parse, parse === 'ok');
+
+// 4. et la page doit etre SERVIE : une route oubliee, et l'iframe affiche un 404
+const srv = fs.readFileSync(path.join(RACINE, 'server.js'), 'utf8');
+dis('le serveur sert /code.html', srv.includes("p === '/code.html'") ? 'route presente' : 'route absente',
+  srv.includes("p === '/code.html'"));
+dis('... et la signature de version la couvre',
+  /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv) ? 'les trois pages' : 'l atelier manque',
+  /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv));
+
+/* ------------------------------------------------------------ la page vivante ---*/
+
+function trouveNavigateur() {
+  if (process.env.PD_CHROME && fs.existsSync(process.env.PD_CHROME)) return process.env.PD_CHROME;
+  for (const nom of ['chs', 'chrome-headless-shell', 'chromium', 'google-chrome']) {
+    const r = spawnSync('which', [nom], { encoding: 'utf8' });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
+  return null;
+}
+
+const nav = trouveNavigateur();
+if (!nav) {
+  console.log('  (navigateur absent : controles de la page ignores — voir test/code.js)');
+  process.exit(ko ? 1 : 0);
+}
+
+const checks = fs.readFileSync(path.join(__dirname, 'code-checks.html'), 'utf8');
+try { new Function(/<script>([\s\S]*)<\/script>/.exec(checks)[1]); }
+catch (e) { console.log('  ECHEC  les controles ne se parsent pas : ' + e.message); process.exit(1); }
+
+// un projet jetable, avec de quoi remplir un arbre et trois langages a lancer
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-code-'));
+const projet = path.join(tmp, 'projet');
+fs.mkdirSync(path.join(projet, 'src'), { recursive: true });
+fs.mkdirSync(path.join(projet, 'tools'), { recursive: true });
+fs.mkdirSync(path.join(tmp, '.claude', 'skills', 'tuteur'), { recursive: true });
+fs.writeFileSync(path.join(tmp, '.claude', 'skills', 'tuteur', 'SKILL.md'), '# tuteur\n');
+fs.writeFileSync(path.join(projet, 'src', 'fft.c'),
+  '#include <math.h>\nvoid fft_radix2(cplx *v, size_t n) {\n  if (n < 2) return;\n}\n');
+fs.writeFileSync(path.join(projet, 'src', 'boot.asm'), 'section .text\nglobal _start\n_start:\n');
+fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
+fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
+fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
+
+const PORT_API = 8960 + Math.floor(Math.random() * 30);
+const PORT_PAGE = PORT_API + 1;
+const srvApi = spawn(process.execPath, [path.join(RACINE, 'server.js'),
+  '--port', String(PORT_API), '--http', '--cwd', projet, '--no-watch'],
+{ env: { ...process.env, HOME: tmp, PD_NOTES_DIR: path.join(tmp, 'notes') }, stdio: 'ignore' });
+
+let fini = false;
+const bilan = (code) => {
+  if (fini) return;
+  fini = true;
+  try { srvApi.kill('SIGKILL'); } catch {}
+  try { srvPage.close(); } catch {}
+  try { if (chrome) chrome.kill('SIGKILL'); } catch {}
+  process.exit(code);
+};
+
+let passage = 0;
+
+const srvPage = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/resultats') {
+    let corps = '';
+    req.on('data', (d) => { corps += d; });
+    req.on('end', () => {
+      res.writeHead(200); res.end('ok');
+      corps.split(' @@ ').forEach((l) => {
+        const b = l.split(' ~ ');
+        dis(b[1], b[2], b[0] === 'OK');
+      });
+      passage += 1;
+      // Second passage, en fenetre de telephone. La mise en page etroite n'est pas une
+      // variante cosmetique : l'arbre y sort du flux de la grille, et tout ce qui suit
+      // se decale d'une colonne. Ca ne se voit sur aucun ecran d'ordinateur.
+      if (passage === 1) return void relance('430,860', '/?etroit=1');
+      bilan(ko ? 1 : 0);
+    });
+    return;
+  }
+  if (req.url.startsWith('/api/')) {
+    const r = http.request({ host: '127.0.0.1', port: PORT_API, path: req.url,
+      method: req.method, headers: req.headers },
+    (x) => { res.writeHead(x.statusCode, x.headers); x.pipe(res); });
+    req.pipe(r);
+    r.on('error', () => { res.writeHead(500); res.end('{}'); });
+    return;
+  }
+  // le chemin du projet voyage par le corps : la page ne peut pas le deviner. `etroit`
+  // dit quel jeu de controles jouer — la mise en page du telephone n'est pas celle de
+  // l'ordinateur, et c'est justement la que les colonnes se decalaient.
+  const etroit = /etroit=1/.test(req.url) ? '1' : '';
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(page.replace('<body class="sansterm">',
+    '<body class="sansterm" data-projet="' + projet + '" data-etroit="' + etroit + '">')
+    .replace('</body>', checks + '</body>'));
+});
+
+let chrome = null;
+function relance(taille, chemin) {
+  try { if (chrome) chrome.kill('SIGKILL'); } catch {}
+  chrome = spawn(nav, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+    '--window-size=' + taille, `http://127.0.0.1:${PORT_PAGE}${chemin}`], { stdio: 'ignore' });
+}
+
+srvPage.listen(PORT_PAGE, '127.0.0.1', () => {
+  setTimeout(() => relance(process.env.PD_WIN || '1400,900', '/'), 2500);
+  setTimeout(() => { console.log('  ECHEC  aucun resultat en 120 s'); bilan(1); }, 120000);
+});

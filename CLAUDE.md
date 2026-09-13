@@ -20,10 +20,21 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (259 controles attendus) **et les deux bancs navigateur** — `node test/layout.js`
+  (259 controles attendus) **et les trois bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
-  la que se cachait la panne du clic dans l'editeur) et `node test/carnet.js` (l'univers
-  carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs).
+  la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
+  carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
+  `node test/code.js` (l'univers code : 36 controles, dont un **second passage en fenetre
+  de telephone** — l'arbre y sort du flux de la grille et decale tout ce qui suit, ce qui
+  ne se voit sur aucun ecran d'ordinateur ; il compare aussi l'arbre de `code.html` a
+  celui d'`index.html`, caractere pour caractere).
+- **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
+  ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
+  recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
+- Aucun navigateur n'est installe : les bancs qui en veulent un sortent en 0 sans rien
+  verifier quand il manque. Pour en avoir un, sans root :
+  `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
+  `PD_CHROME=<chemin> node test/code.js`.
 
 ## Versionnage — chaque modification part sur GitHub
 

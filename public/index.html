@@ -244,6 +244,13 @@
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
   #notes[hidden]{display:none}
   #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
+     posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
+     derriere et revenir ne recharge rien. */
+  #code{position:absolute;inset:0;top:env(safe-area-inset-top);z-index:20;
+    background:var(--bg);display:flex}
+  #code[hidden]{display:none}
+  #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
      agents — on la reconnait sans lire son nom */
   .wi.notes{border-color:#2b4a2f}
@@ -1458,6 +1465,7 @@
        — les agents continuent de tourner, le flux SSE n'est jamais coupe. La page est
        chargee A LA PREMIERE BASCULE, pas au demarrage. -->
   <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
+  <section id="code" hidden><iframe id="codeFrame" title="atelier de code"></iframe></section>
 </div>
 
 <input type="file" id="file" multiple hidden>
@@ -2523,6 +2531,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'b') { e.preventDefault(); toggleWeb(); return; }
     if (k === 'r') { e.preventDefault(); sendRelance(); return; }
     if (k === 'n') { e.preventDefault(); toggleNotes(); return; }
+    if (k === 'c') { e.preventDefault(); toggleCode(); return; }
     if (k === 'q') {
       const a = AGENTS.find((x) => x.id === CURRENT);
       if (!a) return;             // aucun agent actif : rien a interrompre
@@ -7104,6 +7113,198 @@ window.addEventListener('message', (ev) => {
   if (m.key === 'Enter') return wsBarEnter();
   if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
 });
+
+/* ---------- l'univers code : l'atelier ---------- */
+
+/**
+ * L'atelier n'est PAS un espace de travail de plus — c'est une **vue** de celui qu'on
+ * regarde deja.
+ *
+ * Le carnet, lui, est un espace a part : ses donnees vivent dans un seul dossier, il n'y
+ * a rien a choisir. Un atelier de code, au contraire, travaille forcement DANS un
+ * projet — celui qu'on a sous les yeux. En faire un espace obligerait a y remettre un
+ * selecteur de projet, c'est-a-dire deux endroits pour dire la meme chose : `tab` change
+ * de projet, et `c` bascule entre les agents et l'atelier de CE projet.
+ *
+ * La couche est posee par-dessus la grille, jamais demontee : les agents continuent de
+ * tourner derriere, le flux SSE n'est pas coupe, et revenir ne recharge rien.
+ */
+let CODE_ON = false;         // l'atelier est-il a l'ecran ?
+let CODE_CHARGE = false;     // sa page est-elle deja chargee ?
+let CODE_CWD = null;         // le projet qu'il affiche, pour ne pas le lui redire
+
+/** Le projet de l'atelier : celui qu'on regarde, ou celui de l'agent actif. */
+function codeCwd() {
+  if (WS && !estNotes(WS)) return WS;
+  const a = CURRENT && AGENTS.find((x) => x.id === CURRENT);
+  const c = a && a.cwd;
+  return c && c !== NOTES_DIR ? c : null;
+}
+
+function versCode(o) {
+  const f = $('#codeFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(o, '*'); } catch {}
+}
+
+/** Dire a l'atelier quel projet regarder — et ses skills, pour les fiches de l'arbre. */
+function ditProjetAuCode(force) {
+  const cwd = codeCwd();
+  if (!cwd || (!force && cwd === CODE_CWD)) return;
+  CODE_CWD = cwd;
+  const p = PROJECTS.find((x) => x.cwd === cwd);
+  versCode({ pd: 'projet', cwd, skills: (p && p.skills) || [] });
+}
+
+function showCode(on) {
+  const box = $('#code');
+  if (!box) return;
+  if (on && !CODE_CHARGE) {
+    const f = $('#codeFrame');
+    // `?v=` : l'app est servie sans cache, mais un iframe garde volontiers sa page en
+    // memoire — et ses boutons appelleraient alors des routes qui n'existent plus
+    if (f) f.src = '/code.html?v=' + Date.now();
+    CODE_CHARGE = true;
+  }
+  CODE_ON = !!on;
+  box.hidden = !on;
+  if (on) ditProjetAuCode(false);
+  majFocusCode();
+}
+
+/**
+ * A qui appartient le clavier. Meme regle que pour le carnet : l'atelier le prend quand
+ * il est a l'ecran, SAUF tant que le bandeau des espaces est ouvert — sans quoi les
+ * fleches partiraient dans l'iframe, qui ne saurait qu'en faire.
+ */
+function majFocusCode() {
+  const f = $('#codeFrame');
+  const dedans = CODE_ON && !WSBAR;
+  if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
+  if (!dedans && f && document.activeElement === f) { try { f.blur(); } catch {} }
+}
+
+/** `c` : entrer dans l'atelier, ou en sortir. */
+function toggleCode() {
+  if (CODE_ON) return showCode(false);
+  if (estNotes(WS)) return toast('l\'atelier travaille dans un projet, pas dans les carnets');
+  if (!codeCwd()) return toast('ouvre un projet d\'abord');
+  if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
+  showCode(true);
+}
+
+/**
+ * L'agent de l'atelier : celui du projet, comme le tuteur est celui des carnets. Il nait
+ * a la premiere question et vit ensuite comme les autres — on le retrouve dans son
+ * espace, avec son historique. Emprunter l'agent affiche voulait dire poser une question
+ * sur du C a un agent lance ailleurs, avec les skills d'un autre projet.
+ */
+async function agentDuCode(cwd) {
+  const nu = (c) => String(c || '').replace(/\/+$/, '');
+  const deja = AGENTS.find((a) => nu(a.cwd) === nu(cwd));
+  if (deja) return deja.id;
+  const a = await post('/api/agents', { cwd }).catch(() => null);
+  if (!a || !a.id) return null;
+  // il vient de naitre : on l'ajoute tout de suite pour ne pas en creer un second si une
+  // deuxieme question part avant que le flux ne l'annonce
+  if (!AGENTS.some((x) => x.id === a.id)) AGENTS.push(a);
+  return a.id;
+}
+
+async function demandeDuCode(m) {
+  const cwd = m.cwd || codeCwd();
+  if (!cwd) return versCode({ pd: 'erreur', message: 'aucun projet ouvert' });
+  const cible = await agentDuCode(cwd);
+  if (!cible) {
+    return versCode({ pd: 'erreur', message: 'l agent n a pas pu demarrer — regarde le journal du serveur' });
+  }
+  CODE_AGENT = cible;
+  // Le fichier ouvert part avec la question : sans lui, « corrige cette ligne » ne veut
+  // rien dire pour un agent qui ne voit pas ce qu'on regarde.
+  const corps = String(m.texte || '')
+    + (m.fichier ? '\n\n(le fichier ouvert dans l\'editeur : ' + m.fichier + ')' : '');
+  const r = await post('/api/prompt', { text: corps, images: [], paths: [], targets: [cible] })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return versCode({ pd: 'erreur', message: r.error });
+  pushHistory(String(m.texte || ''));
+  versCode({ pd: 'etat', etat: 'il reflechit…', pense: true });
+}
+
+/** L'inverse d'`esc` : `stepOf` rend du HTML, l'atelier veut du texte. */
+const deEsc = (h) => String(h).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+/** L'agent dont l'atelier ecoute les reponses. */
+let CODE_AGENT = null;
+
+/**
+ * Les reponses de SON agent remontent a l'atelier. Seulement en DIRECT : rejouer
+ * l'historique au chargement y collerait des reponses d'avant-hier.
+ */
+const _addEventCode = addEvent;
+addEvent = function (ev) {
+  _addEventCode(ev);
+  if (!ev || !LIVE || !CODE_CHARGE || !CODE_AGENT || ev.agent !== CODE_AGENT) return;
+  if (ev.kind === 'text') return versCode({ pd: 'reponse', texte: ev.text });
+  if (ev.kind === 'error') return versCode({ pd: 'erreur', message: ev.text || 'echec' });
+  if (ev.kind === 'image') {
+    return versCode({ pd: 'image', url: withToken('/charts/' + encodeURIComponent(ev.name)) });
+  }
+  // les appels d'outils deviennent des etapes, comme dans la conversation de l'app —
+  // et une ecriture rouvre l'arbre : un fichier a pu naitre sous nos yeux
+  if (ev.kind === 'tool') {
+    // `stepOf(nom, resume)`, pas `stepOf(ev)` — et sa `cible` est DEJA echappee : la
+    // renvoyer telle quelle a l'atelier, qui l'echappe a son tour, afficherait
+    // « &amp;quot; » au milieu d'un nom de fichier. On rend donc le texte brut.
+    const e = stepOf(ev.name, ev.summary || '');
+    if (e) versCode({ pd: 'etape', verbe: e.verbe, cible: deEsc(e.cible) });
+    if (/write|edit|create/i.test(String(ev.name || ''))) versCode({ pd: 'ecrit' });
+  }
+};
+
+/**
+ * Le pont avec la page de l'atelier. On ne fait confiance qu'a ce qui vient de NOTRE
+ * iframe — l'origine n'est pas verifiable ici (l'app se joint par trois adresses), mais
+ * la source, elle, l'est.
+ */
+window.addEventListener('message', (ev) => {
+  const f = $('#codeFrame');
+  if (!f || !ev.source || ev.source !== f.contentWindow) return;
+  const m = ev.data || {};
+  if (m.pd === 'ready') return ditProjetAuCode(true);
+  if (m.pd === 'demande') return void demandeDuCode(m);
+  if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.pd !== 'key') return;
+  if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.key === 'c' || m.key === 'C') return toggleCode();
+  if (m.key === 'Escape') return WSBAR ? closeWsBar() : showCode(false);
+  if (!WSBAR) return;
+  if (m.key === 'ArrowRight') return wsBarMove(1);
+  if (m.key === 'ArrowLeft') return wsBarMove(-1);
+  if (m.key === 'Enter') return wsBarEnter();
+  if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
+});
+
+// Le bandeau des espaces parle aussi a l'atelier : il ne doit pas garder le clavier
+// pendant ce temps-la. Et changer de projet change ce que l'atelier affiche.
+const _ditBandeauCode = ditBandeau;
+ditBandeau = function () {
+  const r = _ditBandeauCode();
+  const f = $('#codeFrame');
+  if (f && f.contentWindow) {
+    try { f.contentWindow.postMessage({ pd: 'wsbar', open: !!WSBAR }, '*'); } catch {}
+  }
+  majFocusCode();
+  return r;
+};
+const _applyWsCode = applyWs;
+applyWs = function (cwd, want, dir) {
+  const r = _applyWsCode(cwd, want, dir);
+  if (CODE_CHARGE) ditProjetAuCode(false);
+  // on ne reste pas dans l'atelier d'un espace qui n'en a pas
+  if (CODE_ON && estNotes(WS)) showCode(false);
+  return r;
+};
 
 /**
  * ON SORT D'UNE FENETRE MODALE AU DOIGT.

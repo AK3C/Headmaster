@@ -1,0 +1,1312 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Code</title>
+<!--
+  L'univers CODE — « l'atelier ». Servi a part et charge dans un <iframe> par
+  `index.html`, exactement comme `notes.html`.
+
+  Pourquoi un fichier separe : `index.html` fait deja 7 500 lignes et son harnais de
+  test en extrait sa balise de script UNIQUE ; un atelier de code n'a rien a partager avec le
+  pilotage d'agents. Pourquoi un iframe : la bascule ne recharge rien, l'etat des trois
+  univers survit, et le flux SSE reste ouvert dans la page mere — une seule connexion.
+
+  Le pont est `postMessage`, calque sur celui du carnet (voir `pont` plus bas).
+
+  L'ARBRE EST UNE COPIE FIDELE de celui d'`index.html` — CSS et rendu. C'est demande :
+  « reprends exactement le style de celle de l'interface generale ». Le bloc est
+  delimite par les marqueurs ARBRE-COPIE ci-dessous, et `test/code.js` verifie que les
+  deux n'ont pas diverge : sans ce controle, une correction faite d'un cote resterait
+  invisible de l'autre pendant des mois.
+-->
+<style>
+  /* la palette de l'app, au caractere pres — voir `:root` dans index.html */
+  :root{
+    --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
+    --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b; --busy:#fdf799;
+    --err:#f85149; --you:#c77dff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    --mine:#c0433a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  button,input,textarea,.tn,.chip,.pill{touch-action:manipulation}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,system-ui,sans-serif;
+    overscroll-behavior:none}
+  body{display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---------------------------------------------------------------- bandeau ---
+     Meme marge de securite que le carnet : un iframe ne recoit AUCUN
+     `env(safe-area-inset-top)`, il y vaut zero quelle que soit l'encoche. D'ou les
+     10 px en dur, sans quoi la pastille passe sous la barre d'etat de l'iPad. */
+  #top{flex:0 0 auto;display:flex;align-items:center;gap:9px;background:var(--panel);
+    border-bottom:1px solid var(--line);
+    padding:calc(9px + max(9px,env(safe-area-inset-top))) 11px 9px}
+  #top .chip{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
+    letter-spacing:.8px;color:var(--accent);background:#0b1421;border:1px solid #22304a;
+    border-radius:11px;padding:8px 10px;cursor:pointer;flex:0 0 auto}
+  #top .chip .q{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;width:13px;height:11px}
+  #top .chip .q i{display:block;border-radius:.5px}
+  #top h1{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.2px;color:var(--txt);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #top .grow{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;
+    font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim);background:#0b1018;
+    border:1px solid #1c2836;border-radius:10px;padding:8px 10px}
+  .pill:hover{color:var(--txt);background:#0f1826}
+  .pill.on{color:var(--txt);background:#0f1826;border-color:#2a3a52}
+  .pill.go{color:#0a1408;background:var(--ok);border-color:var(--ok)}
+  .pill.go:hover{color:#0a1408;background:#a3da7e}
+  .pill[disabled]{opacity:.4;pointer-events:none}
+  .pill svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .pill.go svg{fill:currentColor;stroke:none}
+
+  /* ------------------------------------------------------------------ grille ---
+     Les memes types de piste dans les deux etats (px, px, minmax, px) : c'est la
+     condition pour que le navigateur interpole `grid-template-columns` au lieu de
+     sauter quand l'IA se replie. */
+  #grid{flex:1 1 auto;display:grid;min-height:0;overflow:hidden;position:relative;
+    grid-template-columns:46px 236px minmax(0,1fr) 330px;
+    transition:grid-template-columns .26s cubic-bezier(.2,.7,.3,1)}
+  body.sansia #grid{grid-template-columns:46px 236px minmax(0,1fr) 0px}
+  body.sansarbre #grid{grid-template-columns:46px 0px minmax(0,1fr) 330px}
+  body.sansarbre.sansia #grid{grid-template-columns:46px 0px minmax(0,1fr) 0px}
+  @media (prefers-reduced-motion:reduce){#grid{transition:none}}
+  #grid > *{min-height:0;min-width:0}
+  /* L'arbre, LUI, n'a pas de piste declaree, et c'est voulu : un element absolu dont le
+     conteneur est une grille se positionne DANS SA ZONE de grille des qu'on lui en donne
+     une — son `left:46px` s'ajoutait alors aux 46 px du rail, et l'arbre s'ouvrait
+     decale d'une largeur de rail. Sans piste, il reste cale sur la grille entiere ;
+     l'auto-placement lui donne la deuxieme colonne quand il est dans le flux. */
+  #rail{grid-column:1}
+  #mid{grid-column:3}
+  #ia{grid-column:4}
+
+  /* --------------------------------------------------------- rail d'activite ---
+     Il ne porte QUE des interrupteurs qui marchent : l'arbre, le terminal, l'IA.
+     Une icone qui ne fait rien est pire qu'une icone absente — on la tape, et on
+     conclut que l'app est cassee. */
+  #rail{background:#070a0f;border-right:1px solid var(--line);display:flex;
+    flex-direction:column;align-items:center;padding:9px 0;gap:3px}
+  #rail b{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;
+    color:#3f4c5e;cursor:pointer}
+  #rail b:hover{color:#8fa0b5;background:#0c131d}
+  #rail b.on{color:var(--accent);background:#0d1727}
+  #rail b svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round}
+  #rail .sp{flex:1}
+
+  /* ===================== ARBRE-COPIE debut =====================
+     Copie conforme d'`index.html`. Ne pas retoucher ici seulement : `test/code.js`
+     compare les deux blocs et echoue si l'un bouge sans l'autre. */
+  #tree{background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;overflow:hidden}
+  #treeHead{display:flex;align-items:baseline;gap:7px;padding:9px 10px 8px;
+    border-bottom:1px solid var(--line);flex:0 0 auto}
+  #treeHead b{font:600 10px/1 var(--mono);letter-spacing:.3px;color:var(--txt)}
+  #treeHead s{margin-left:auto;text-decoration:none;font:8px/1 var(--mono);color:#3d4753}
+  #treeBody{flex:1;overflow:auto;padding:4px 0 10px;position:relative;
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
+    font:10.5px/1 var(--mono);color:#6f7e95;white-space:nowrap;cursor:pointer;position:relative}
+  .tn.d{color:#c3ccd6}
+  .tn.d .nm{font-weight:600}
+  .tn:hover{background:#141a21}
+  .tn.on{background:#101a28;color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
+  .tn.on .nm{color:var(--accent)}
+  .tn .ic{width:13px;height:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+  .tn .ic svg,.tn .chev{width:13px;height:13px}
+  .tn .chev{width:9px;height:9px;flex:0 0 auto;opacity:.6}
+  .tn.f .chev{visibility:hidden}
+  .tn .tag{margin-left:auto;font:700 7px/1 var(--mono);letter-spacing:.3px;padding:3px 4px;
+    border-radius:4px;border:1px solid var(--line);background:var(--panel2);color:var(--dim)}
+  .tsep{height:1px;background:#2b3541;margin:8px 9px 7px}
+  #treeMenu{position:fixed;z-index:60;min-width:180px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:5px;
+    box-shadow:0 12px 30px #0009}
+  #treeMenu .mi{padding:8px 10px;border-radius:7px;font:11px/1 -apple-system,system-ui;
+    color:var(--txt);cursor:pointer;white-space:nowrap}
+  #treeMenu .mi:hover{background:#101a28;color:var(--accent)}
+  .tn.more{color:#5d6b79;font-size:9.5px;letter-spacing:.3px}
+  .tn.more:hover{color:var(--accent)}
+  .tn.skill .nm{color:#a9b4c0}
+  .tn.skill .tag{color:var(--you);border-color:#4a3a5c;background:#1b1526}
+  #tree .tn .dl{margin-left:auto;flex:0 0 auto;width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;
+    border:none;background:none;color:var(--dim);font-size:13px;line-height:1;
+    cursor:pointer;border-radius:5px;opacity:.45}
+  #tree .tn .dl svg{width:13px;height:13px;stroke:currentColor;fill:none}
+  #tree .tn .dl:hover{opacity:1;color:var(--accent);background:#141d2b}
+  #tree .tn .dl:active{transform:scale(.88)}
+  #tree .tn.on .dl{opacity:.8}
+  /* ===================== ARBRE-COPIE fin ===================== */
+  #treeFoot{flex:0 0 auto;padding:6px 8px max(8px,env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);background:#090d16;display:flex;gap:5px}
+
+  /* ---------------------------------------------------------------- editeur ---*/
+  #mid{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+  #tabs{flex:0 0 auto;display:flex;align-items:center;background:var(--panel);
+    border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  #tabs::-webkit-scrollbar{display:none}
+  #tabs .tab{display:flex;align-items:center;gap:7px;flex:0 0 auto;cursor:pointer;
+    font:12px/1 var(--mono);color:#7d8b99;padding:11px 12px;border-right:1px solid var(--line)}
+  #tabs .tab.on{color:var(--txt);background:var(--bg);box-shadow:inset 0 2px 0 var(--accent)}
+  #tabs .tab s{text-decoration:none;color:#3f4c5e;font-size:14px;line-height:0}
+  #tabs .tab.sale s{color:var(--accent)}
+  #tabs .tab s:hover{color:var(--err)}
+  #tabs .grow{flex:1}
+  #tabs .pill{margin-right:7px}
+  #edBox{flex:1;min-height:0;position:relative;overflow:auto;
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  #edBox .none{padding:20px 16px;font:10px/1.6 var(--mono);letter-spacing:.6px;color:#3d4753}
+  /* Le code colore et le champ de saisie sont SUPERPOSES : on clique dans le code et on
+     ecrit. Meme police, meme retrait, meme interligne — au pixel, sinon le curseur
+     derive d'une ligne a l'autre. */
+  #edCode{position:relative;min-height:100%;font:12px/1.62 var(--mono);padding:8px 0}
+  #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
+    color:#2f3a49;user-select:none;pointer-events:none;white-space:pre}
+  #edPre{margin:0;padding:0 14px 0 54px;pointer-events:none;color:var(--txt);white-space:pre}
+  #edPre .l{display:block;min-height:1.62em}
+  #edPre .l.cur{background:#101a28}
+  #edText{position:absolute;left:0;top:8px;width:100%;height:calc(100% - 8px);z-index:2;
+    margin:0;padding:0 14px 0 54px;border:none;outline:none;resize:none;overflow:hidden;
+    background:transparent;color:transparent;caret-color:var(--accent);
+    font:inherit;white-space:pre;tab-size:4}
+  #edText::selection{background:#2a4a63;color:transparent}
+  .k{color:#bc8cff}.s{color:#91cd6b}.c{color:#4d5b6e;font-style:italic}
+  .nu{color:#d29922}.fn{color:#4cc2ff}.ty{color:#39c5cf}
+
+  /* ------------------------------------------------------------ panneau bas ---*/
+  #bot{flex:0 0 auto;height:236px;background:var(--panel2);border-top:1px solid var(--line);
+    display:flex;flex-direction:column;transition:height .22s cubic-bezier(.2,.7,.3,1)}
+  body.sansterm #bot{height:33px}
+  @media (prefers-reduced-motion:reduce){#bot{transition:none}}
+  #bot .h{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:0 7px;
+    border-bottom:1px solid var(--line)}
+  #bot .h b{font:700 9px/1 var(--mono);letter-spacing:.9px;color:#56657a;padding:10px 9px;
+    cursor:pointer}
+  #bot .h b.on{color:var(--txt);box-shadow:inset 0 -2px 0 var(--accent)}
+  #bot .h .x{margin-left:auto;display:flex;gap:7px;align-items:center}
+  #bot .h .x i{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;
+    color:#56657a;cursor:pointer}
+  #bot .h .x i:hover{color:var(--txt);background:#101a28}
+  #bot .h .x svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.9;
+    stroke-linecap:round;stroke-linejoin:round}
+  body.sansterm #bot .h .x .chev{transform:rotate(180deg)}
+  #termOut{flex:1;min-height:0;overflow:auto;padding:8px 12px;margin:0;
+    font:11.5px/1.6 var(--mono);white-space:pre-wrap;word-break:break-word;
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  #termOut .cmd{color:var(--ok)}
+  #termOut .err{color:#ff7b72}
+  #termOut .end{color:#56657a}
+  #termIn{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 10px;
+    border-top:1px solid var(--line)}
+  #termIn .ps{font:700 11px/1 var(--mono);color:var(--ok);flex:0 0 auto}
+  #termIn input{flex:1;background:transparent;border:none;outline:none;color:var(--txt);
+    font:11.5px/1 var(--mono);padding:6px 0}
+
+  /* ------------------------------------------------------------------- l'IA ---
+     Elle se cache et se montre par une FLECHE, comme le tuteur du carnet : repliee,
+     elle ne coute que la languette de 15 px au bord droit. La poignee vit hors de
+     `.dedans` — celui-ci fait 0 px de large une fois la colonne repliee, et tout ce
+     qu'il contient disparait avec lui. */
+  #ia{position:relative}
+  #ia .dedans{position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;
+    background:#090d16;border-left:1px solid var(--line)}
+  #ia .poignee{position:absolute;left:-15px;top:50%;transform:translateY(-50%);z-index:9;
+    width:15px;height:58px;display:grid;place-items:center;cursor:pointer;
+    background:#0d1522;border:1px solid #223044;border-right:none;border-radius:8px 0 0 8px;
+    color:var(--dim);font:700 12px/1 var(--mono);
+    transition:transform .22s cubic-bezier(.2,.7,.3,1)}
+  #ia .poignee:hover{color:var(--txt);background:#101a28}
+  body.sansia #ia .poignee{transform:translateY(-50%) rotate(180deg)}
+  #ia .tete{flex:0 0 auto;padding:10px 12px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);letter-spacing:1px}
+  #ia .tete u{width:6px;height:6px;border-radius:50%;background:#3d4a5c;text-decoration:none;
+    flex:0 0 auto}
+  #ia .tete.vit u{background:var(--ok)}
+  #ia .tete.pense u{background:var(--busy);animation:bat 1.1s infinite}
+  @keyframes bat{50%{opacity:.25}}
+  #ia .tete s{margin-left:auto;text-decoration:none;color:#3d4a5c;font-weight:600;font-size:9px;
+    letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  #ia .fil{flex:1;min-height:0;overflow:auto;padding:11px;display:flex;flex-direction:column;
+    gap:8px;scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  #ia .m{border-radius:9px;padding:9px 10px;font:12px/1.5 -apple-system,system-ui;
+    white-space:pre-wrap;word-break:break-word}
+  #ia .m.moi{background:#12101a;border:1px solid #3a2a52;color:#cbb8e8}
+  #ia .m.lui{background:#150e0e;border:1px solid #4a2020;color:#f0dcda}
+  #ia .m.err{background:#1a0f0f;border:1px solid #5a2020;color:#ffb4ae}
+  #ia .m code{font-family:var(--mono);font-size:11px;background:#0c131d;padding:1px 4px;
+    border-radius:4px}
+  #ia .m img{max-width:100%;border-radius:6px;display:block;margin-bottom:6px}
+  #ia .ev{font:11px/1.5 var(--mono);color:#7d8b99;display:flex;gap:7px;align-items:baseline}
+  #ia .ev em{font-style:normal;color:#4cc2ff;font-weight:700;font-size:10px;flex:0 0 auto}
+  #ia .ev s{text-decoration:none;color:#9fb0c4;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap}
+  #ia .vide{padding:14px 12px;font:10px/1.7 var(--mono);letter-spacing:.5px;color:#3d4753}
+  #ia .bas{flex:0 0 auto;display:flex;gap:7px;padding:9px;border-top:1px solid var(--line)}
+  #ia .bas input{flex:1;background:var(--panel2);border:1px solid #22304a;border-radius:10px;
+    padding:11px;color:var(--txt);font:12px -apple-system,system-ui;outline:none}
+  #ia .bas input:focus{border-color:#2f4468}
+  #ia .bas button{flex:0 0 auto;width:38px;border:none;border-radius:10px;cursor:pointer;
+    background:var(--accent);color:#08111c;display:grid;place-items:center}
+  #ia .bas button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;
+    stroke-linecap:round;stroke-linejoin:round}
+
+  /* ------------------------------------------------------------ barre d'etat ---*/
+  #st{flex:0 0 auto;display:flex;align-items:center;gap:15px;background:#0a1018;
+    border-top:1px solid var(--line);
+    padding:7px 11px calc(7px + max(0px,env(safe-area-inset-bottom)));
+    font:700 9.5px/1 var(--mono);color:#56657a;overflow:hidden;white-space:nowrap}
+  #st .a{color:var(--accent)}
+  #st .r{margin-left:auto}
+  #st span{display:inline-flex;align-items:center;gap:6px}
+  #st svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+
+  /* le mot qui passe : meme toast que l'app */
+  #toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:80;
+    background:#0c131d;border:1px solid #22304a;border-radius:10px;padding:10px 14px;
+    font:11px/1 var(--mono);color:var(--txt);box-shadow:0 10px 30px #0009;
+    opacity:0;pointer-events:none;transition:opacity .18s}
+  #toast.on{opacity:1}
+
+  /* ------------------------------------------------------------- telephone ---
+     Sous 900 px, l'arbre et l'IA ne sont plus des colonnes : ils se posent PAR-DESSUS
+     l'editeur. Une colonne de 236 px sur un ecran de 390 ne laisse pas de quoi lire une
+     ligne de code, et une colonne masquee ne peut pas porter des boutons. */
+  @media (max-width:900px){
+    #grid,body.sansia #grid,body.sansarbre #grid{grid-template-columns:46px 0px minmax(0,1fr) 0px}
+    #tree{position:absolute;left:46px;top:0;bottom:0;width:min(280px,78vw);z-index:14;
+      box-shadow:0 0 40px #000b;transform:translateX(calc(-100% - 46px));
+      /* `visibility` en plus du deplacement : l'arbre commence a 46 px du bord (apres le
+         rail), donc sortir de sa propre largeur le laisse a cheval sur le rail — et il
+         passe DEVANT, z-index oblige. On ne calcule pas une geometrie juste, on retire
+         l'element de l'ecran. Le delai garde l'animation de sortie visible. */
+      visibility:hidden;
+      transition:transform .22s cubic-bezier(.2,.7,.3,1),visibility 0s .22s}
+    body:not(.sansarbre) #tree{transform:none;visibility:visible;transition-delay:0s,0s}
+    #ia .dedans{position:fixed;right:0;top:0;bottom:0;left:auto;width:min(340px,86vw);
+      z-index:15;box-shadow:0 0 40px #000b;transform:translateX(102%);
+      transition:transform .22s cubic-bezier(.2,.7,.3,1)}
+    body:not(.sansia) #ia .dedans{transform:none}
+    #ia .poignee{position:fixed;right:0;left:auto;top:50%}
+    body.sansia #ia .poignee{transform:translateY(-50%)}
+    body:not(.sansia) #ia .poignee{right:min(340px,86vw);transform:translateY(-50%) rotate(180deg)}
+    #st{gap:10px;font-size:9px}
+    #st .opt{display:none}
+  }
+</style>
+</head>
+<body class="sansterm">
+  <header id="top">
+    <!-- la meme pastille qu'en face : elle dit ou l'on est, et elle ouvre les espaces -->
+    <div class="chip" id="retour" title="les espaces de travail">
+      <span class="q"><i style="background:#4cc2ff"></i><i style="background:#d29922"></i><i style="background:#3fb950"></i></span>
+      CODE
+    </div>
+    <h1 id="titre">—</h1>
+    <span class="grow"></span>
+    <span class="pill" id="bRun" title="lancer le fichier ouvert">&#9654; RUN</span>
+    <span class="pill" id="bSave" title="enregistrer (Cmd+S)">ENREGISTRER</span>
+  </header>
+
+  <div id="grid">
+    <nav id="rail">
+      <b id="rFiles" class="on" title="l'arborescence (f)"></b>
+      <b id="rTerm" title="le terminal (t)"></b>
+      <b id="rIa" class="on" title="l'assistant (i)"></b>
+      <span class="sp"></span>
+    </nav>
+
+    <aside id="tree">
+      <div id="treeHead"><b id="treeName">—</b><s id="treeMeta"></s></div>
+      <div id="treeBody"></div>
+      <div id="treeFoot">
+        <span class="pill" id="bNew" title="un fichier neuf">+ FICHIER</span>
+        <span class="pill" id="bReload" title="relire l'arbre">&#8635;</span>
+      </div>
+    </aside>
+
+    <main id="mid">
+      <div id="tabs"><span class="grow"></span></div>
+      <div id="edBox"><div class="none">TAPE UN FICHIER DANS L'ARBRE</div></div>
+      <section id="bot">
+        <div class="h">
+          <b class="on">TERMINAL</b>
+          <span class="x">
+            <i id="tKill" title="arreter la commande"></i>
+            <i id="tClear" title="vider"></i>
+            <i id="tFold" class="chev" title="replier"></i>
+          </span>
+        </div>
+        <pre id="termOut"></pre>
+        <div id="termIn">
+          <span class="ps">$</span>
+          <input id="termCmd" placeholder="une commande…" autocapitalize="off"
+                 autocorrect="off" autocomplete="off" spellcheck="false">
+        </div>
+      </section>
+    </main>
+
+    <aside id="ia">
+      <!-- LA FLECHE : elle cache ou montre l'assistant, et c'est tout ce qui reste de
+           lui quand il est replie. -->
+      <b class="poignee" id="iaPoign" title="cacher ou montrer l'assistant">&#8250;</b>
+      <div class="dedans">
+        <div class="tete" id="iaTete"><u></u>CLAUDE<s id="iaEtat"></s></div>
+        <div class="fil" id="iaFil"><div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div></div>
+        <div class="bas">
+          <input id="iaQ" placeholder="demande a Claude…" autocapitalize="sentences">
+          <button id="iaGo" title="envoyer"></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer id="st">
+    <span class="a" id="stBranch"></span>
+    <span id="stPos">Ln 1, Col 1</span>
+    <span class="opt" id="stLang">—</span>
+    <span class="r" id="stMsg"></span>
+  </footer>
+  <div id="toast"></div>
+<script>
+/**
+ * Le pont vers la page mere, calque sur celui du carnet. Messages sortants :
+ *
+ *   ready    — « je suis charge », avec le projet que je regarde ;
+ *   key      — une touche qui ne m'appartient pas (tab, c, echap) ;
+ *   espaces  — « ouvre le bandeau des espaces » (la pastille) ;
+ *   demande  — une question pour l'agent de CE projet.
+ *
+ * `'*'` pour cible : la mere est servie par le meme serveur, mais l'origine exacte
+ * change avec l'adresse par laquelle on entre (nom Tailscale, IP du Wi-Fi, localhost).
+ * La verifier ici casserait l'app selon la porte d'entree ; c'est la MERE qui filtre.
+ */
+const pont = (pd, plus) => {
+  try { parent.postMessage(Object.assign({ pd }, plus || {}), '*'); } catch (e) {}
+};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const base = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || '/';
+
+/**
+ * Un appel au serveur qui echoue doit se VOIR. `fetch().then(r => r.json())` rendait
+ * un objet vide sur un 404 — route absente, serveur pas encore recharge — et le bouton
+ * ne faisait alors simplement... rien. Un bouton qui echoue en silence est pire qu'un
+ * bouton casse : on ne sait meme pas qu'il a essaye.
+ */
+async function api(p, opt) {
+  const r = await fetch(p, opt);
+  let corps = null;
+  try { corps = await r.json(); } catch {}
+  if (!r.ok) throw new Error((corps && corps.error) || ('le serveur a repondu ' + r.status));
+  if (!corps) throw new Error('reponse illisible du serveur');
+  return corps;
+}
+const post = (p, body) => api(p, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+let TOAST_T = null;
+function toast(msg) {
+  const t = $('#toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(TOAST_T);
+  TOAST_T = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+/* ---------- les icones : des SVG, jamais d'emoji ----------
+   Un emoji se rend autrement sur chaque appareil, ne s'aligne pas sur la ligne de base
+   de ses voisins, et surtout ne peut pas prendre la couleur d'un etat. `currentColor`
+   le permet — c'est ce qui fait passer l'icone en accent quand son panneau est ouvert. */
+const SVG = {
+  files: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg>',
+  term: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.6"/></svg>',
+  broom: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  git: '<svg viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.4"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="9" r="2.4"/><path d="M7 8.4v7.2M17 11.4c0 3-3 3.6-10 4.2"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>',
+};
+$('#rFiles').innerHTML = SVG.files;
+$('#rTerm').innerHTML = SVG.term;
+$('#rIa').innerHTML = SVG.spark;
+$('#tKill').innerHTML = SVG.stop;
+$('#tClear').innerHTML = SVG.broom;
+$('#tFold').innerHTML = SVG.chev;
+$('#iaGo').innerHTML = SVG.up;
+$('#stBranch').innerHTML = SVG.git + ' <em style="font-style:normal">—</em>';
+
+/* ================================================================= le projet ===
+ * Le projet regarde est dit par la MERE : c'est elle qui tient les espaces de travail,
+ * et l'atelier suit celui qu'on a sous les yeux. Sans ce message, il faudrait un
+ * second selecteur de projet ici — deux endroits pour dire la meme chose.
+ */
+let ROOT = null;        // le dossier du projet
+let SKILLS = [];        // ses skills, pour les fiches en pied d'arbre
+
+async function ouvreProjet(cwd, skills) {
+  const nu = (c) => String(c || '').replace(/\/+$/, '');
+  if (nu(cwd) === nu(ROOT)) return;          // deja ouvert : on ne rejoue rien
+  ROOT = cwd || null;
+  SKILLS = Array.isArray(skills) ? skills : [];
+  TREE.clear(); TREE_OPEN = new Set(); TREE_LIMIT.clear(); TREE_FIRST.clear();
+  TABS.length = 0; FILE_PATH = null;
+  renderTabs();
+  videEditeur('TAPE UN FICHIER DANS L\'ARBRE');
+  $('#titre').textContent = ROOT ? base(ROOT) : '—';
+  $('#treeName').textContent = ROOT ? base(ROOT) : '—';
+  if (!ROOT) { $('#treeMeta').textContent = ''; renderTree(); return; }
+  const entries = await treeLoad(ROOT, true);
+  $('#treeMeta').textContent = entries.length + ' ENTREES'
+    + (SKILLS.length ? ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '') : '');
+  // premiere visite : on ouvre nous-memes les dossiers ou le travail a lieu
+  const p = autoOpen(ROOT, entries);
+  for (const d of p.open) { TREE_OPEN.add(d); await treeLoad(d); }
+  for (const [d, n] of p.limits) TREE_LIMIT.set(d, n);
+  for (const [d, t] of p.first) TREE_FIRST.set(d, t);
+  renderTree();
+}
+
+/* ===================== ARBRE-COPIE debut =====================
+ * Copie CONFORME du bloc d icones d index.html : memes couleurs, memes formes, meme
+ * repli par defaut. `test/code.js` compare les deux caractere pour caractere — une
+ * teinte changee d un seul cote ferait deux arbres qui ne se ressemblent plus. */
+const EXT_COLOR = {
+  py: '#4f8be3', js: '#d9b53f', mjs: '#d9b53f', cjs: '#d9b53f',
+  ts: '#4c8fd9', tsx: '#4c8fd9', jsx: '#d9b53f',
+  html: '#c0433a', htm: '#c0433a', vue: '#91cd6b', xml: '#c0433a', svg: '#c77dff',
+  css: '#c77dff', scss: '#c77dff', less: '#c77dff',
+  json: '#d9b53f', yml: '#a1b1c2', yaml: '#a1b1c2', toml: '#a1b1c2', csv: '#91cd6b',
+  env: '#fdf799', ini: '#a1b1c2',
+  md: '#6f7e95', txt: '#7d8b99', rst: '#7d8b99', log: '#5d6b79',
+  sh: '#91cd6b', bash: '#91cd6b', zsh: '#91cd6b', sql: '#4f8be3',
+  png: '#c77dff', jpg: '#c77dff', jpeg: '#c77dff', gif: '#c77dff', webp: '#c77dff', ico: '#c77dff',
+  pdf: '#c0433a', zip: '#6f7e95', gz: '#6f7e95', db: '#4f8be3', sqlite: '#4f8be3',
+  heic: '#c77dff', avif: '#c77dff', bmp: '#c77dff', tiff: '#c77dff',
+  mp4: '#4f8be3', mov: '#4f8be3', webm: '#4f8be3', avi: '#4f8be3', mkv: '#4f8be3', m4v: '#4f8be3',
+  mp3: '#91cd6b', wav: '#91cd6b', m4a: '#91cd6b', aac: '#91cd6b', flac: '#91cd6b', ogg: '#91cd6b',
+  rb: '#c0433a', go: '#4f8be3', rs: '#fdf799', java: '#c0433a', swift: '#fdf799',
+};
+const extOf = (n) => (String(n).includes('.') ? String(n).split('.').pop().toLowerCase() : '');
+
+/**
+ * Les familles de fichiers, chacune avec sa forme ET sa couleur : dans un arbre, la
+ * forme se lit avant le nom. Une seule icone teintee ne se distinguait qu'en couleur,
+ * ce qui ne suffit pas quand les lignes font 21 px.
+ */
+const FILE_ICONS = {
+  // chevrons : du code qu'on execute
+  code: '<path d="M6 3.5L2 8l4 4.5"/><path d="M10 3.5L14 8l-4 4.5"/>',
+  // balise : du balisage
+  markup: '<path d="M5.5 3.5L2 8l3.5 4.5"/><path d="M10.5 3.5L14 8l-3.5 4.5"/><path d="M9.6 2.6l-3.2 10.8"/>',
+  // diese : une feuille de style
+  style: '<path d="M6 2.5L4.5 13.5M11.5 2.5L10 13.5M2.5 5.8h11M2.5 10.2h11"/>',
+  // accolades : de la donnee structuree
+  data: '<path d="M6.5 2.5C5 2.5 5.2 7 3.5 8c1.7 1 1.5 5.5 3 5.5"/><path d="M9.5 2.5c1.5 0 1.3 4.5 3 5.5-1.7 1-1.5 5.5-3 5.5"/>',
+  // un document ecrit
+  doc: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3.5h3"/><path d="M6 8.5h4M6 11h2.5"/>',
+  // un cadre, une montagne, un soleil
+  image: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M2.8 10.5l3-3 2.7 2.6 2-1.8 2.7 2.4"/><circle cx="10.6" cy="6.3" r="1"/>',
+  // un ecran avec sa fleche de lecture
+  video: '<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6.8 6.4l3.4 2.1-3.4 2.1z"/>',
+  // une onde : du son
+  audio: '<path d="M4 6.5v3M7 4.5v7M10 6v4M13 7.5v1"/>',
+  // un paquet : ce qui ne s'ouvre pas dans l'editeur
+  bin: '<path d="M8 2.5l5 2.6v5.8L8 13.5 3 10.9V5.1z"/><path d="M3 5.1l5 2.6 5-2.6M8 7.7v5.8"/>',
+  // par defaut : une page
+  file: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3.5h3"/>',
+};
+const EXT_FAMILY = {
+  py: 'code', js: 'code', mjs: 'code', cjs: 'code', ts: 'code', tsx: 'code', jsx: 'code',
+  sh: 'code', bash: 'code', zsh: 'code', rb: 'code', go: 'code', rs: 'code', java: 'code',
+  c: 'code', h: 'code', cpp: 'code', swift: 'code', sql: 'code',
+  html: 'markup', htm: 'markup', xml: 'markup', vue: 'markup', svg: 'markup',
+  css: 'style', scss: 'style', less: 'style',
+  json: 'data', yml: 'data', yaml: 'data', toml: 'data', csv: 'data', env: 'data', ini: 'data',
+  md: 'doc', txt: 'doc', rst: 'doc', log: 'doc',
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', ico: 'image',
+  heic: 'image', avif: 'image', bmp: 'image', tiff: 'image',
+  mp4: 'video', mov: 'video', webm: 'video', avi: 'video', mkv: 'video', m4v: 'video',
+  mp3: 'audio', wav: 'audio', m4a: 'audio', aac: 'audio', flac: 'audio', ogg: 'audio',
+  pdf: 'bin', zip: 'bin', gz: 'bin', tgz: 'bin', db: 'bin', sqlite: 'bin', woff: 'bin', woff2: 'bin',
+};
+const docIcon = (name) => {
+  const e = extOf(name);
+  const fam = EXT_FAMILY[e] || 'file';
+  const c = EXT_COLOR[e] || (fam === 'file' ? '#7d8b99' : '#6f7e95');
+  return `<svg viewBox="0 0 16 16" fill="none" stroke="${c}" stroke-width="1.3" `
+    + `stroke-linecap="round" stroke-linejoin="round">${FILE_ICONS[fam]}</svg>`;
+};
+const foldIcon = (open) => {
+  const c = open ? '#6f7e95' : '#6b7885';
+  return `<svg viewBox="0 0 16 16" fill="${open ? 'none' : c + '22'}" stroke="${c}" stroke-width="1.3"><path d="M2 12.5V4h4l1.5 2H14v6.5z"/></svg>`;
+};
+const chevIcon = (open) =>
+  `<svg class="chev" viewBox="0 0 14 14" fill="none" stroke="#5d6b79" stroke-width="1.6"><path d="${open ? 'M4 6l3 3 3-3' : 'M6 4l3 3-3 3'}"/></svg>`;
+/* ===================== ARBRE-COPIE fin ===================== */
+
+/** dossier -> [{name, dir}] deja lus ; les dossiers deplies, par chemin absolu. */
+const TREE = new Map();
+let TREE_OPEN = new Set();
+const TREE_LIMIT = new Map();
+/** Par dossier : les noms a remonter en tete (les dossiers ouverts automatiquement). */
+const TREE_FIRST = new Map();
+
+async function treeLoad(dir, stat) {
+  if (TREE.has(dir)) return TREE.get(dir);
+  try {
+    const r = await fetch('/api/tree?dir=' + encodeURIComponent(dir) + (stat ? '&stat=1' : ''))
+      .then((x) => x.json());
+    TREE.set(dir, r.entries || []);
+  } catch { TREE.set(dir, []); }
+  return TREE.get(dir);
+}
+
+/**
+ * Ce qu'on ouvre en arrivant dans un projet — meme regle qu'en face : une racine prend
+ * ~30 % de la hauteur s'il y en a trois ou moins, ~20 % au-dela, et dans sa part on
+ * deplie les sous-dossiers les plus RECEMMENT modifies. C'est le seul signal qui dise
+ * sur quoi on travaille ; un nom ou une taille n'en disent rien.
+ */
+function autoOpen(root, entries) {
+  const box = $('#treeBody');
+  const h = (box && box.clientHeight) || 620;
+  const lignes = Math.max(10, Math.floor(h / 21));
+  const skills = skillRoots();
+  const racines = 1 + skills.length;
+  const budget = Math.max(5, Math.floor(lignes * (racines <= 3 ? 0.30 : 0.20)));
+  const open = [];
+  const limits = [];
+  const first = new Map();
+  plan(root, entries, budget, open, limits, first);
+  for (const sk of skills) { open.push(sk.dir); limits.push([sk.dir, budget]); }
+  return { open, limits, first };
+}
+
+/**
+ * Remplit la part d'une racine. La moitie va aux dossiers RECENTS qu'on deplie, l'autre
+ * a la liste du dessus. Les dossiers ainsi ouverts sont remontes en TETE de leur racine :
+ * borner la liste a cinq lignes tout en depliant un dossier qui arrive en onzieme
+ * position alphabetique revenait a ne rien montrer du tout.
+ */
+function plan(dir, entries, budget, open, limits, first) {
+  const dirs = (entries || []).filter((e) => e.dir && e.count)
+    .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  const tete = [];
+  let deplie = 0;
+  for (const e of dirs) {
+    if (tete.length >= 2) break;
+    const place = Math.floor(budget / 2) - deplie;
+    if (place < 2) break;
+    const full = dir.replace(/\/+$/, '') + '/' + e.name;
+    const montre = Math.min(e.count, place);
+    open.push(full);
+    tete.push(e.name);
+    if (montre < e.count) limits.push([full, montre]);
+    deplie += montre;
+  }
+  if (tete.length) first.set(dir, tete);
+  limits.push([dir, Math.max(3, budget - deplie)]);
+}
+
+/**
+ * Les dossiers de skills du projet. Le chemin part de `~` : c'est le serveur qui le
+ * resout (`expandHome`), la page n'a pas a connaitre le dossier personnel.
+ */
+function skillRoots() {
+  return (SKILLS || []).map((n) => ({ name: n, dir: '~/.claude/skills/' + n }));
+}
+
+async function treeToggle(dir) {
+  if (TREE_OPEN.has(dir)) { TREE_OPEN.delete(dir); TREE_LIMIT.delete(dir); }
+  else { TREE_OPEN.add(dir); await treeLoad(dir); }   // ouvert a la main : rien n'est borne
+  renderTree();
+}
+
+/**
+ * Un vrai telechargement : on pose un lien et on le clique. `fetch` + Blob marcherait
+ * aussi mais ferait transiter le fichier par la memoire de la page — inutile, et fatal
+ * sur un gros fichier depuis une tablette.
+ */
+function telecharger(chemin) {
+  const a = document.createElement('a');
+  a.href = '/api/download?path=' + encodeURIComponent(chemin);
+  a.download = chemin.split('/').pop();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('telechargement : ' + a.download);
+}
+
+function closeTreeMenu() {
+  const m = $('#treeMenu');
+  if (m) m.remove();
+}
+
+function treeMenu(x, y, chemin, estDossier) {
+  closeTreeMenu();
+  const m = document.createElement('div');
+  m.id = 'treeMenu';
+  m.innerHTML = (estDossier ? '' : '<div class="mi" data-a="dl">Telecharger</div>')
+    + '<div class="mi" data-a="neuf">Nouveau fichier ici</div>'
+    + '<div class="mi" data-a="term">Ouvrir le terminal ici</div>';
+  m.style.left = Math.min(x, window.innerWidth - 190) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - 60) + 'px';
+  m.onclick = (ev) => {
+    const a = ev.target && ev.target.dataset ? ev.target.dataset.a : '';
+    closeTreeMenu();
+    const dossier = estDossier ? chemin : chemin.replace(/\/[^/]+$/, '');
+    if (a === 'dl') return telecharger(chemin);
+    if (a === 'neuf') return nouveauFichier(dossier);
+    if (a === 'term') { montreTerm(true); return termLance('cd ' + JSON.stringify(dossier)); }
+  };
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('click', closeTreeMenu, { once: true }), 0);
+}
+
+/**
+ * Creer un fichier. L'extension est ajoutee s'il n'y en a pas : sans elle, l'arbre et
+ * l'editeur ne savent pas quoi ouvrir — c'est la regle que suivent aussi les agents.
+ */
+async function nouveauFichier(dossier) {
+  const nom = prompt('nom du fichier', 'nouveau.py');
+  if (!nom) return;
+  const propre = String(nom).replace(/[/\\]/g, '-').trim();
+  if (!propre) return;
+  const chemin = String(dossier).replace(/\/+$/, '') + '/'
+    + (/\.[A-Za-z0-9]+$/.test(propre) ? propre : propre + '.txt');
+  const r = await post('/api/file', { path: chemin, text: '', create: true })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return toast('echec : ' + r.error);
+  TREE.delete(dossier);
+  TREE_OPEN.add(dossier);
+  TREE_LIMIT.delete(dossier);
+  await treeLoad(dossier);
+  renderTree();
+  openFile(chemin);
+}
+
+/**
+ * Le rendu de l'arbre, calque sur celui de l'app : meme ordre (les dossiers ouverts
+ * d'office en tete), meme bornage « + N autres », meme trait avant les skills, meme
+ * bouton de telechargement sur chaque fichier.
+ */
+function renderTree() {
+  const box = $('#treeBody');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!ROOT) { box.innerHTML = '<div class="tn more" style="padding-left:12px">AUCUN PROJET</div>'; return; }
+  const walk = (dir, lvl) => {
+    let all = TREE.get(dir) || [];
+    const tete = TREE_FIRST.get(dir);
+    if (tete && tete.length) {
+      const dans = (e) => tete.indexOf(e.name);
+      all = all.slice().sort((a, b) => {
+        const ia = dans(a), ib = dans(b);
+        if (ia < 0 && ib < 0) return 0;
+        if (ia < 0) return 1;
+        if (ib < 0) return -1;
+        return ia - ib;
+      });
+    }
+    const lim = TREE_LIMIT.get(dir);
+    const list = lim && all.length > lim ? all.slice(0, lim) : all;
+    for (const e of list) {
+      const full = dir.replace(/\/+$/, '') + '/' + e.name;
+      const open = TREE_OPEN.has(full);
+      const el = document.createElement('div');
+      el.className = 'tn ' + (e.dir ? 'd' : 'f') + (FILE_PATH === full ? ' on' : '');
+      el.style.paddingLeft = (9 + lvl * 13) + 'px';
+      el.innerHTML = (e.dir ? chevIcon(open) : chevIcon(false))
+        + '<span class="ic">' + (e.dir ? foldIcon(open) : docIcon(e.name)) + '</span>'
+        + '<span class="nm">' + esc(e.name) + (e.dir ? '/' : '') + '</span>'
+        + (e.dir ? '' : '<button class="dl" title="telecharger">' + SVG.down + '</button>');
+      el.onclick = (ev) => {
+        // le bouton vit DANS la ligne : sans cette sortie, telecharger ouvrirait aussi
+        // le fichier dans l'editeur — et sur un binaire ca affiche « binaire »
+        if (ev.target && ev.target.closest && ev.target.closest('.dl')) {
+          ev.stopPropagation();
+          return telecharger(full);
+        }
+        return e.dir ? treeToggle(full) : openFile(full);
+      };
+      el.oncontextmenu = (ev) => { ev.preventDefault(); treeMenu(ev.clientX, ev.clientY, full, e.dir); };
+      // au doigt : appui long, comme sur une carte d'agent
+      let hold;
+      el.addEventListener('touchstart', (ev) => {
+        const t = ev.touches && ev.touches[0];
+        hold = setTimeout(() => treeMenu(t ? t.clientX : 40, t ? t.clientY : 80, full, e.dir), 500);
+      }, { passive: true });
+      el.addEventListener('touchend', () => clearTimeout(hold));
+      el.addEventListener('touchmove', () => clearTimeout(hold), { passive: true });
+      box.appendChild(el);
+      if (e.dir && open) walk(full, lvl + 1);
+    }
+    if (list.length < all.length) {
+      const more = document.createElement('div');
+      more.className = 'tn more';
+      more.style.paddingLeft = (9 + lvl * 13 + 19) + 'px';
+      more.textContent = '+ ' + (all.length - list.length) + ' autres';
+      more.onclick = () => { TREE_LIMIT.delete(dir); renderTree(); };
+      box.appendChild(more);
+    }
+  };
+  walk(ROOT, 0);
+
+  // Les skills du projet : des fiches qu'on veut pouvoir ouvrir sans changer de
+  // workspace. Elles vivent hors du depot, d'ou le trait qui les separe — et elles
+  // sont repliees : on vient les consulter, on ne travaille pas dedans.
+  const vide = !(TREE.get(ROOT) || []).length;
+  for (const [i, sk] of skillRoots().entries()) {
+    if (i || !vide) {
+      const sep = document.createElement('div');
+      sep.className = 'tsep';
+      box.appendChild(sep);
+    }
+    const open = TREE_OPEN.has(sk.dir);
+    const el = document.createElement('div');
+    el.className = 'tn d skill';
+    el.style.paddingLeft = '9px';
+    el.title = sk.dir;
+    el.innerHTML = chevIcon(open)
+      + '<span class="ic">' + foldIcon(open) + '</span>'
+      + '<span class="nm">' + esc(sk.name) + '/</span>'
+      + '<span class="tag">SKILL</span>';
+    el.onclick = () => treeToggle(sk.dir);
+    box.appendChild(el);
+    if (open) walk(sk.dir, 1);
+  }
+}
+
+/** Relire la racine : un agent cree des fichiers sous nos yeux, le serveur ne surveille pas le disque. */
+async function treeRefresh() {
+  if (!ROOT) return;
+  TREE.delete(ROOT);
+  const n = (await treeLoad(ROOT, true)).length;
+  $('#treeMeta').textContent = n + ' ENTREES'
+    + (SKILLS.length ? ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '') : '');
+  renderTree();
+}
+
+/* ================================================================= l'editeur ===
+ * Pas de « mode » : le code colore (`#edPre`) et le champ de saisie (`#edText`,
+ * transparent, meme police et meme retrait) sont SUPERPOSES. On clique dans le code et
+ * on ecrit. `Cmd/Ctrl+S` enregistre.
+ */
+const TABS = [];              // les fichiers ouverts, dans l'ordre des onglets
+let FILE_PATH = null;         // celui qu'on regarde
+let FILE_TEXT = '';           // ce qu'on a lu, pour savoir si l'on a change quelque chose
+let FILE_MTIME = 0;           // l'heure du fichier a l'ouverture : le garde-fou du 409
+let DIRTY = false;
+let SAVE_ERR = '';
+
+const KEYWORDS = /\b(function|const|let|var|return|if|else|for|while|class|new|import|from|export|async|await|try|catch|def|elif|with|as|in|not|and|or|None|True|False|null|true|false|this|self|int|char|void|float|double|struct|typedef|sizeof|static|unsigned|include|define|global|section|mov|push|pop|call|ret|jmp)\b/;
+
+/**
+ * Coloration minimale, ligne par ligne. Une seule passe : on DECOUPE d'abord, on echappe
+ * ensuite. Enchainer des `replace` sur du HTML deja injecte finissait par recolorier les
+ * balises elles-memes — c'est ainsi qu'un `class="c">#` s'affichait en clair au milieu
+ * du code.
+ *
+ * Le `;` est un commentaire en assembleur, le `#` en Python et en shell, `//` en C : les
+ * trois cohabitent, on ne cherche pas a deviner le langage pour si peu.
+ */
+const COLOR_RE = new RegExp([
+  '("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')',       // chaines
+  '(#.*$|//.*$|;.*$)',                                      // commentaires
+  // les \b sont indispensables : sans eux, le « in » d'« admin » se colorait tout seul
+  '(\\b' + KEYWORDS.source.slice(2, -2) + '\\b)',           // mots-cles
+  '(\\b\\d+(?:\\.\\d+)?\\b|\\b0x[0-9a-fA-F]+\\b)',          // nombres
+].join('|'), 'g');
+
+function color(line) {
+  const src = String(line);
+  let out = '', last = 0, m;
+  COLOR_RE.lastIndex = 0;
+  while ((m = COLOR_RE.exec(src))) {
+    if (m.index === COLOR_RE.lastIndex) { COLOR_RE.lastIndex++; continue; }
+    out += esc(src.slice(last, m.index));
+    const cls = m[1] ? 's' : m[2] ? 'c' : m[3] ? 'k' : 'nu';
+    out += '<span class="' + cls + '">' + esc(m[0]) + '</span>';
+    last = m.index + m[0].length;
+  }
+  return out + esc(src.slice(last));
+}
+
+const LANGS = {
+  py: 'Python', c: 'C', h: 'C', cpp: 'C++', cc: 'C++', hpp: 'C++',
+  asm: 'assembleur', s: 'assembleur', S: 'assembleur', nasm: 'assembleur',
+  js: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', sh: 'shell', bash: 'shell',
+  json: 'JSON', md: 'Markdown', html: 'HTML', css: 'CSS', rs: 'Rust', go: 'Go',
+  make: 'Make', mk: 'Make', yml: 'YAML', yaml: 'YAML', txt: 'texte', sql: 'SQL',
+};
+const langDe = (p) => {
+  const n = base(p);
+  if (/^makefile$/i.test(n)) return 'Make';
+  return LANGS[extOf(n)] || (extOf(n) ? extOf(n).toUpperCase() : 'texte');
+};
+
+function videEditeur(mot) {
+  const box = $('#edBox');
+  if (box) box.innerHTML = '<div class="none">' + esc(mot) + '</div>';
+  majEtat();
+}
+
+function renderTabs() {
+  const bar = $('#tabs');
+  if (!bar) return;
+  bar.innerHTML = '';
+  for (const p of TABS) {
+    const el = document.createElement('span');
+    const sale = p === FILE_PATH && DIRTY;
+    el.className = 'tab' + (p === FILE_PATH ? ' on' : '') + (sale ? ' sale' : '');
+    el.innerHTML = esc(base(p)) + '<s title="fermer">' + (sale ? '&#9679;' : '&times;') + '</s>';
+    el.onclick = (ev) => {
+      if (ev.target && ev.target.tagName === 'S') { ev.stopPropagation(); return fermeOnglet(p); }
+      openFile(p);
+    };
+    bar.appendChild(el);
+  }
+  const grow = document.createElement('span');
+  grow.className = 'grow';
+  bar.appendChild(grow);
+  const b = $('#bSave');
+  if (b) {
+    b.textContent = SAVE_ERR ? SAVE_ERR : (DIRTY ? 'ENREGISTRER' : 'ENREGISTRE');
+    b.className = 'pill' + (DIRTY ? ' on' : '');
+  }
+}
+
+function fermeOnglet(p) {
+  // On ne perd pas ce qui n'est pas enregistre sans le dire : c'est le seul endroit ou
+  // une frappe peut disparaitre pour de bon.
+  if (p === FILE_PATH && DIRTY && !confirm(base(p) + ' n\'est pas enregistre. Fermer quand meme ?')) return;
+  const i = TABS.indexOf(p);
+  if (i >= 0) TABS.splice(i, 1);
+  if (p === FILE_PATH) {
+    FILE_PATH = null; DIRTY = false; SAVE_ERR = '';
+    const suivant = TABS[Math.min(i, TABS.length - 1)];
+    if (suivant) return openFile(suivant);
+    videEditeur('TAPE UN FICHIER DANS L\'ARBRE');
+  }
+  renderTabs();
+  renderTree();
+}
+
+async function openFile(chemin) {
+  if (chemin === FILE_PATH) return;
+  if (FILE_PATH && DIRTY) await saveFile(false);    // on ne perd pas une frappe en changeant d'onglet
+  const r = await api('/api/file?path=' + encodeURIComponent(chemin))
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) { toast('echec : ' + r.error); return; }
+  FILE_PATH = chemin;
+  FILE_TEXT = String(r.text == null ? '' : r.text);
+  FILE_MTIME = r.mtime || 0;
+  DIRTY = false;
+  SAVE_ERR = '';
+  if (!TABS.includes(chemin)) TABS.push(chemin);
+  const box = $('#edBox');
+  box.innerHTML = '<div id="edCode"><div id="edGut"></div><pre id="edPre"></pre>'
+    + '<textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea></div>';
+  const ta = $('#edText');
+  ta.value = FILE_TEXT;
+  ta.addEventListener('input', () => {
+    DIRTY = ta.value !== FILE_TEXT;
+    SAVE_ERR = '';
+    peins();
+    renderTabs();
+  });
+  ta.addEventListener('keyup', majPos);
+  ta.addEventListener('click', majPos);
+  // la tabulation est un RETRAIT, pas un changement de champ : dans un editeur, sortir
+  // du texte est exactement ce qu'on ne veut pas
+  ta.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    ta.value = ta.value.slice(0, a) + '    ' + ta.value.slice(b);
+    ta.setSelectionRange(a + 4, a + 4);
+    DIRTY = ta.value !== FILE_TEXT;
+    peins();
+    renderTabs();
+  });
+  peins();
+  renderTabs();
+  renderTree();
+  majEtat();
+  // Un fichier s'ouvre a sa PREMIERE ligne. `focus()` sur un champ plus haut que sa
+  // fenetre fait defiler le conteneur pour montrer le champ entier : on arrivait donc
+  // a la fin du fichier, et il fallait remonter 200 lignes pour lire le debut.
+  ta.setSelectionRange(0, 0);
+  ta.focus({ preventScroll: true });
+  if (box) box.scrollTop = 0;
+  majPos();
+}
+
+/** Le code colore sous le champ, et la gouttiere a sa gauche. */
+function peins() {
+  const ta = $('#edText'), pre = $('#edPre'), gut = $('#edGut');
+  if (!ta || !pre) return;
+  const lignes = ta.value.split('\n');
+  pre.innerHTML = lignes.map((l) => '<span class="l">' + (color(l) || '&nbsp;') + '</span>').join('');
+  if (gut) gut.textContent = lignes.map((_, i) => i + 1).join('\n');
+  // le champ doit couvrir tout le texte, sinon on ne peut pas cliquer sous la
+  // derniere ligne visible
+  ta.style.height = Math.max(pre.scrollHeight + 16, 120) + 'px';
+}
+
+function majPos() {
+  const ta = $('#edText');
+  if (!ta) return;
+  const avant = ta.value.slice(0, ta.selectionStart).split('\n');
+  const el = $('#stPos');
+  if (el) el.textContent = 'Ln ' + avant.length + ', Col ' + (avant[avant.length - 1].length + 1);
+}
+
+function majEtat() {
+  const l = $('#stLang');
+  if (l) l.textContent = FILE_PATH ? langDe(FILE_PATH) : '—';
+  const r = $('#bRun');
+  if (r) r.className = 'pill' + (courseDe(FILE_PATH) ? '' : ' ');
+}
+
+async function saveFile(dire) {
+  const ta = $('#edText');
+  if (!ta || !FILE_PATH) return;
+  const text = ta.value;
+  if (text === FILE_TEXT) { DIRTY = false; renderTabs(); return; }
+  const cible = FILE_PATH;
+  const r = await post('/api/file', { path: cible, text, mtime: FILE_MTIME })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (FILE_PATH !== cible) return;               // on a change de fichier pendant l'ecriture
+  if (r.error) {
+    // 409 : un agent a ecrit dans le meme fichier pendant qu'on l'avait ouvert. On ne
+    // remplace pas son travail en silence — c'est a nous de trancher, en rouvrant.
+    SAVE_ERR = /modifi/i.test(r.error) ? 'un agent a modifie ce fichier — rouvre-le' : 'echec';
+    renderTabs();
+    if (dire) toast(SAVE_ERR);
+    return;
+  }
+  FILE_TEXT = text;
+  FILE_MTIME = r.mtime || 0;
+  DIRTY = false;
+  SAVE_ERR = '';
+  renderTabs();
+  if (dire) toast('enregistre');
+}
+
+/* ================================================================= le terminal ===
+ * Il s'appuie sur `/api/shell`, qui existe deja — et qui ne tient qu'UNE commande a la
+ * fois pour tout le serveur : celle de l'atelier et celle du terminal de l'app sont la
+ * meme. Un 409 le dit en clair plutot que de rester muet.
+ *
+ * Pas de second flux SSE : la page mere en tient un, et en ouvrir un deuxieme depuis un
+ * iframe couterait une connexion permanente pour une sortie qu'on ne regarde que
+ * pendant qu'elle defile. On interroge donc `GET /api/shell` tant qu'une commande
+ * tourne, et une fois de plus a la fin.
+ */
+let TERM_T = null;
+let TERM_VU = 0;          // combien de messages du journal sont deja affiches
+
+function montreTerm(on) {
+  document.body.classList.toggle('sansterm', !on);
+  $('#rTerm').classList.toggle('on', !!on);
+  if (on) setTimeout(() => { const i = $('#termCmd'); if (i) i.focus(); }, 60);
+}
+
+function termEcrit(html, cls) {
+  const out = $('#termOut');
+  if (!out) return;
+  const el = document.createElement('span');
+  if (cls) el.className = cls;
+  el.innerHTML = html;
+  out.appendChild(el);
+  out.scrollTop = out.scrollHeight;
+}
+
+/** Un message du journal du serveur -> une ligne a l'ecran. */
+function termMessage(m) {
+  if (!m) return;
+  if (m.kind === 'start') return termEcrit(esc(m.cwd || '') + ' $ ' + esc(m.cmd) + '\n', 'cmd');
+  if (m.kind === 'out') return termEcrit(esc(m.text || ''), m.err ? 'err' : '');
+  if (m.kind === 'end') {
+    const ok = !m.code;
+    const duree = m.ms ? ' · ' + (m.ms / 1000).toFixed(2) + ' s' : '';
+    return termEcrit('\n' + (ok ? '✓' : '✗ code ' + m.code) + duree + '\n\n', 'end');
+  }
+}
+
+async function termTire() {
+  let r;
+  try { r = await api('/api/shell'); } catch { return; }
+  const log = r.log || [];
+  // Le journal est garde par le SERVEUR (400 derniers messages) : on n'affiche que ce
+  // qu'on n'a pas encore vu. Le relire en entier a chaque tour ferait clignoter la
+  // sortie et perdre la position de lecture.
+  if (log.length < TERM_VU) TERM_VU = 0;           // le journal a ete vide entre-temps
+  for (const m of log.slice(TERM_VU)) termMessage(m);
+  TERM_VU = log.length;
+  const ps = $('#termIn .ps');
+  if (ps) ps.textContent = r.running ? '●' : '$';
+  if (r.cwd) $('#termIn').title = r.cwd;
+  if (!r.running) { clearInterval(TERM_T); TERM_T = null; }
+  return r;
+}
+
+function termSuit() {
+  clearInterval(TERM_T);
+  TERM_T = setInterval(termTire, 600);
+}
+
+async function termLance(cmd) {
+  if (!cmd) return;
+  montreTerm(true);
+  const r = await post('/api/shell', { cmd }).catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) {
+    // 409 : une commande tourne deja, ici ou dans le terminal de l'app
+    termEcrit('✗ ' + esc(r.error) + '\n\n', 'err');
+    return;
+  }
+  await termTire();
+  termSuit();
+}
+
+/**
+ * Ce que RUN lance, selon le fichier ouvert. Un atelier qui sait ecrire du C mais pas
+ * le compiler ne sert a rien — et compiler a la main au telephone n'arrivera jamais.
+ *
+ * Le binaire va dans `/tmp` : le projet est un depot, on n'y seme pas des a.out.
+ */
+function courseDe(chemin) {
+  if (!chemin) return null;
+  const nom = base(chemin);
+  const e = extOf(nom);
+  const f = JSON.stringify(chemin);
+  const sortie = JSON.stringify('/tmp/pd-' + nom.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9._-]/g, '_'));
+  if (/^makefile$/i.test(nom)) return 'make';
+  if (e === 'py') return 'python3 ' + f;
+  if (e === 'js' || e === 'mjs') return 'node ' + f;
+  if (e === 'sh' || e === 'bash') return 'bash ' + f;
+  if (e === 'c') return 'gcc -O2 -Wall ' + f + ' -o ' + sortie + ' -lm && ' + sortie;
+  if (e === 'cpp' || e === 'cc') return 'g++ -O2 -Wall ' + f + ' -o ' + sortie + ' && ' + sortie;
+  // `.s` c'est l'assembleur de GNU as (ce que rend `gcc -S`), `.asm` celui de NASM :
+  // deux syntaxes, deux assembleurs, et confondre les deux donne des erreurs illisibles
+  if (e === 's') return 'gcc ' + f + ' -o ' + sortie + ' && ' + sortie;
+  if (e === 'asm') return 'nasm -f elf64 ' + f + ' -o ' + sortie + '.o && ld ' + sortie + '.o -o ' + sortie + ' && ' + sortie;
+  return null;
+}
+
+async function lance() {
+  if (!FILE_PATH) return toast('aucun fichier ouvert');
+  const cmd = courseDe(FILE_PATH);
+  if (!cmd) return toast('rien a lancer pour un ' + langDe(FILE_PATH));
+  if (DIRTY) await saveFile(false);          // on lance ce qu'on voit, pas ce qui est sur le disque
+  termLance('cd ' + JSON.stringify(ROOT || '.') + ' && ' + cmd);
+}
+
+/* ====================================================================== l'IA ===
+ * Elle se cache et se montre par une FLECHE — c'est la seule chose qui reste d'elle
+ * une fois repliee. Sur un ecran de code, chaque bande de chrome est du code en moins ;
+ * mais un assistant qu'on ne peut pas rappeler d'un geste ne sert plus a rien.
+ */
+/**
+ * Sous 900 px, l'arbre et l'IA ne sont plus des colonnes : ils se posent PAR-DESSUS
+ * l'editeur. Les ouvrir tous les deux empilait donc deux panneaux sur le meme ecran —
+ * on ne voyait plus ni l'arbre, ni le code. Sur un telephone, l'un chasse l'autre.
+ *
+ * `ETROIT_TEST` n'existe que pour le banc : `matchMedia` ne se simule pas, et cette
+ * regle-la est justement celle qu'on ne voit pas sur un ecran d'ordinateur.
+ */
+let ETROIT_TEST = null;
+function etroit() {
+  if (ETROIT_TEST !== null) return ETROIT_TEST;
+  return !!(window.matchMedia && window.matchMedia('(max-width:900px)').matches);
+}
+
+function montreIa(on) {
+  if (on && etroit()) montreArbre(false);
+  document.body.classList.toggle('sansia', !on);
+  $('#rIa').classList.toggle('on', !!on);
+  const p = $('#iaPoign');
+  if (p) p.title = on ? 'cacher l\'assistant' : 'montrer l\'assistant';
+  if (on) setTimeout(() => { const i = $('#iaQ'); if (i) i.focus(); }, 60);
+}
+
+function montreArbre(on) {
+  if (on && etroit()) montreIa(false);
+  document.body.classList.toggle('sansarbre', !on);
+  $('#rFiles').classList.toggle('on', !!on);
+}
+
+function iaEtat(mot, pense) {
+  const t = $('#iaTete'), s = $('#iaEtat');
+  if (s) s.textContent = mot || '';
+  if (t) {
+    t.classList.toggle('pense', !!pense);
+    t.classList.toggle('vit', !pense && !!mot);
+  }
+}
+
+function iaVide() {
+  const f = $('#iaFil');
+  return f && f.querySelector('.vide');
+}
+
+function iaMsg(qui, texte, image) {
+  const fil = $('#iaFil');
+  if (!fil) return;
+  const v = iaVide();
+  if (v) v.remove();
+  const el = document.createElement('div');
+  el.className = 'm ' + qui;
+  // le texte est ECHAPPE puis on rend le peu de markdown qui compte : un agent qui
+  // repond du code doit pouvoir le montrer comme du code
+  let html = esc(texte || '');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  el.innerHTML = (image ? '<img src="' + esc(image) + '" alt="">' : '') + html;
+  fil.appendChild(el);
+  fil.scrollTop = fil.scrollHeight;
+}
+
+/** Une etape d'outil, ecrite en verbe — comme dans la conversation de l'app. */
+function iaEtape(verbe, cible) {
+  const fil = $('#iaFil');
+  if (!fil) return;
+  const v = iaVide();
+  if (v) v.remove();
+  const el = document.createElement('div');
+  el.className = 'ev';
+  el.innerHTML = '<em>' + esc(verbe) + '</em><s>' + esc(cible || '') + '</s>';
+  fil.appendChild(el);
+  fil.scrollTop = fil.scrollHeight;
+}
+
+function iaEnvoie() {
+  const inp = $('#iaQ');
+  const q = (inp.value || '').trim();
+  if (!q) return;
+  if (!ROOT) return toast('aucun projet ouvert');
+  inp.value = '';
+  iaMsg('moi', q);
+  iaEtat('il reflechit…', true);
+  montreIa(true);
+  // Le fichier ouvert part avec la question : sans lui, « corrige cette ligne » ne veut
+  // rien dire pour un agent qui ne voit pas ce qu'on regarde.
+  pont('demande', { texte: q, cwd: ROOT, fichier: FILE_PATH || '' });
+}
+
+$('#iaGo').onclick = iaEnvoie;
+$('#iaQ').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); iaEnvoie(); }
+});
+$('#iaPoign').onclick = () => montreIa(document.body.classList.contains('sansia'));
+$('#rIa').onclick = () => montreIa(document.body.classList.contains('sansia'));
+$('#rFiles').onclick = () => montreArbre(document.body.classList.contains('sansarbre'));
+$('#rTerm').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
+$('#tFold').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
+$('#tClear').onclick = () => { $('#termOut').textContent = ''; };
+$('#tKill').onclick = async () => {
+  await post('/api/shell/kill', {}).catch(() => null);
+  termTire();
+};
+$('#termCmd').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const c = (e.target.value || '').trim();
+  e.target.value = '';
+  if (c) termLance(c);
+});
+$('#bRun').onclick = lance;
+$('#bSave').onclick = () => saveFile(true);
+$('#bNew').onclick = () => (ROOT ? nouveauFichier(ROOT) : toast('aucun projet ouvert'));
+$('#bReload').onclick = treeRefresh;
+$('#retour').onclick = () => pont('espaces');
+
+/* ================================================================== le clavier ===
+ * Le clavier appartient a la fenetre qui a le curseur : sans ce renvoi, `tab` et `c` ne
+ * feraient plus rien des qu'on a touche l'atelier, et on y serait enferme.
+ */
+let BANDEAU = false;
+const A_LA_MERE = ['Tab', 'c', 'C', 'Escape'];
+const AU_BANDEAU = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+document.addEventListener('keydown', (e) => {
+  // enregistrer marche PARTOUT, y compris le curseur dans le texte : c'est le seul
+  // raccourci qu'on tape sans quitter ce qu'on ecrit
+  if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    return saveFile(true);
+  }
+  if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter')) { e.preventDefault(); return lance(); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  if (saisie) {
+    // echap rend le clavier a l'atelier sans rien perdre de ce qui est tape
+    if (e.key === 'Escape') { e.preventDefault(); t.blur(); }
+    return;
+  }
+  if (e.key === 'f' || e.key === 'F') { e.preventDefault(); return montreArbre(document.body.classList.contains('sansarbre')); }
+  if (e.key === 't' || e.key === 'T') { e.preventDefault(); return montreTerm(document.body.classList.contains('sansterm')); }
+  if (e.key === 'i' || e.key === 'I') { e.preventDefault(); return montreIa(document.body.classList.contains('sansia')); }
+  if (A_LA_MERE.includes(e.key) || (BANDEAU && AU_BANDEAU.includes(e.key))) {
+    e.preventDefault();
+    pont('key', { key: e.key });
+  }
+});
+
+// Le meme glissement depuis le bord haut que dans l'app : le geste doit marcher des deux
+// cotes de l'iframe, sinon il s'arrete a la frontiere sans que rien ne le dise.
+let y0 = null;
+addEventListener('touchstart', (e) => {
+  const t = (e.touches || [])[0];
+  y0 = (t && t.clientY < 26) ? t.clientY : null;
+}, { passive: true });
+addEventListener('touchmove', (e) => {
+  if (y0 === null) return;
+  const t = (e.touches || [])[0];
+  if (t && t.clientY - y0 > 24) { y0 = null; pont('espaces'); }
+}, { passive: true });
+addEventListener('touchend', () => { y0 = null; }, { passive: true });
+
+/* ============================================================ ce que dit la mere ===*/
+window.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.pd === 'wsbar') { BANDEAU = !!m.open; return; }
+  // le projet regarde : c'est la mere qui tient les espaces de travail
+  if (m.pd === 'projet') return void ouvreProjet(m.cwd, m.skills);
+  if (m.pd === 'reponse') { iaEtat('', false); return iaMsg('lui', m.texte || ''); }
+  if (m.pd === 'image' && m.url) { iaEtat('', false); return iaMsg('lui', '', m.url); }
+  if (m.pd === 'etape') return iaEtape(m.verbe, m.cible);
+  if (m.pd === 'etat') return iaEtat(m.etat || '', !!m.pense);
+  if (m.pd === 'erreur') { iaEtat('', false); return iaMsg('err', m.message || 'echec'); }
+  // un agent vient d'ecrire : l'arbre a peut-etre un fichier de plus
+  if (m.pd === 'ecrit') return void treeRefresh();
+});
+
+/* ================================================================= au depart ===*/
+// L'atelier s'ouvre avec l'IA visible et le terminal replie : on arrive pour lire du
+// code, pas pour regarder un prompt vide — mais l'assistant, lui, est la raison d'etre
+// de cette app, il ne se demande pas.
+// Sur un grand ecran, l'assistant est la raison d'etre de cette app : il ne se demande
+// pas. Sur un telephone, il couvrirait le code — on arrive donc sur le code, et la
+// fleche le rappelle d'un geste.
+montreTerm(false);
+montreArbre(!etroit());
+montreIa(!etroit());
+renderTabs();
+termTire();
+pont('ready');
+</script>
+</body>
+</html>

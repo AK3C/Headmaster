@@ -1,0 +1,189 @@
+<script>
+/**
+ * Les controles de l'ATELIER, joues dans la vraie page. Ils sont injectes avant
+ * `</body>` par `test/code.js`, partagent donc la portee du script de `code.html` et
+ * peuvent appeler ses fonctions par leur nom.
+ */
+const R = [];
+const dis = (nom, detail, ok) => R.push((ok ? 'OK' : 'ECHEC') + ' ~ ' + nom + ' ~ ' + detail);
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Attendre qu'une condition devienne vraie : l'arbre et les fichiers arrivent par le reseau. */
+async function jusqua(test, ms) {
+  const fin = Date.now() + (ms || 4000);
+  while (Date.now() < fin) { if (test()) return true; await dors(60); }
+  return false;
+}
+const col = (i) => getComputedStyle(document.getElementById('grid'))
+  .gridTemplateColumns.split(' ')[i];
+
+/**
+ * Le jeu du TELEPHONE. Sous 900 px, l'arbre et l'assistant se posent par-dessus
+ * l'editeur au lieu d'etre des colonnes — et un element qui sort du flux d'une grille
+ * decale tous ses voisins d'un cran. C'est arrive : l'editeur heritait d'une piste de
+ * 0 px, le terminal etait large d'un caractere, l'ecran paraissait noir. Aucun de ces
+ * controles ne peut echouer sur un ecran d'ordinateur.
+ */
+async function jeuEtroit(PROJET) {
+  await ouvreProjet(PROJET, []);
+  await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
+  await openFile(PROJET + '/src/fft.c');
+  await jusqua(() => !!document.getElementById('edText'));
+  montreTerm(true);
+  await dors(300);
+
+  const boite = (sel) => document.querySelector(sel).getBoundingClientRect();
+  dis('sur telephone, l editeur prend la largeur qui reste',
+    'ecran ' + innerWidth + 'px, editeur ' + Math.round(boite('#mid').width) + 'px',
+    boite('#mid').width > innerWidth - 80);
+  dis('... et le terminal aussi',
+    Math.round(boite('#termOut').width) + 'px',
+    boite('#termOut').width > innerWidth - 80);
+  dis('l arbre replie a entierement quitte l ecran',
+    'bord droit a ' + Math.round(boite('#tree').right) + 'px, ' + getComputedStyle(document.querySelector('#tree')).visibility,
+    boite('#tree').right <= 0 || getComputedStyle(document.querySelector('#tree')).visibility === 'hidden');
+  dis('l assistant replie ne prend aucune place',
+    Math.round(boite('#ia').width) + 'px',
+    boite('#ia').width === 0);
+  dis('... mais sa fleche reste tapable',
+    Math.round(boite('#iaPoign').width) + 'x' + Math.round(boite('#iaPoign').height) + 'px',
+    boite('#iaPoign').width > 0 && boite('#iaPoign').height >= 40
+      && boite('#iaPoign').right <= innerWidth + 1);
+  dis('le rail garde ses interrupteurs',
+    Math.round(boite('#rail').width) + 'px',
+    boite('#rail').width >= 40);
+
+  // et l'arbre revient quand on le demande
+  montreArbre(true);
+  await dors(300);
+  dis('l arbre rappele se pose par-dessus le code',
+    'x=' + Math.round(boite('#tree').x) + ' w=' + Math.round(boite('#tree').width)
+    + ', editeur toujours ' + Math.round(boite('#mid').width) + 'px',
+    boite('#tree').x >= 0 && boite('#tree').width > 100
+      && boite('#mid').width > innerWidth - 80);
+}
+
+(async () => {
+  try {
+    const PROJET = document.body.dataset.projet;
+    if (document.body.dataset.etroit) {
+      await jeuEtroit(PROJET);
+      return void fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
+    }
+
+    /* ---------- l'arbre ---------- */
+    await ouvreProjet(PROJET, ['tuteur']);
+    await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
+    const lignes = [...document.querySelectorAll('#treeBody .tn')];
+    dis('l arbre se remplit', lignes.length + ' lignes', lignes.length >= 4);
+
+    // le style de l'app : meme hauteur de ligne, meme police, meme classes
+    const l0 = lignes.find((e) => e.classList.contains('f'));
+    const cs = l0 && getComputedStyle(l0);
+    dis('une ligne a la hauteur de celle de l app',
+      cs ? cs.height + ' / ' + cs.fontSize : 'aucune ligne',
+      !!cs && cs.height === '21px' && cs.fontSize === '10.5px');
+
+    const dossier = lignes.find((e) => e.classList.contains('d') && !e.classList.contains('skill'));
+    dis('un dossier porte sa classe et son chevron',
+      dossier ? dossier.className + ' + ' + (dossier.querySelector('.chev') ? 'chevron' : 'rien') : 'aucun dossier',
+      !!dossier && !!dossier.querySelector('.chev') && !!dossier.querySelector('.ic svg'));
+
+    dis('un fichier porte son icone de famille et son bouton',
+      l0 ? (l0.querySelector('.ic svg') ? 'icone' : 'rien') + ' + ' + (l0.querySelector('.dl') ? 'telecharger' : 'rien') : 'aucun',
+      !!l0 && !!l0.querySelector('.ic svg') && !!l0.querySelector('.dl'));
+
+    // la couleur vient d'EXT_COLOR : un .py est bleu, un .c aussi, un .md gris
+    const py = lignes.find((e) => /plot\.py/.test(e.textContent));
+    const trait = py && py.querySelector('.ic svg').getAttribute('stroke');
+    dis('la couleur du fichier vient d EXT_COLOR', 'plot.py -> ' + trait, trait === '#4f8be3');
+
+    const skill = document.querySelector('#treeBody .tn.skill');
+    dis('les skills sont en pied d arbre, derriere un trait',
+      skill ? skill.textContent.trim() : 'aucun',
+      !!skill && !!document.querySelector('#treeBody .tsep'));
+
+    /* ---------- la fleche de l'IA ---------- */
+    const large = col(3);
+    document.getElementById('iaPoign').click();
+    await dors(340);
+    const replie = col(3);
+    dis('la fleche cache l IA', large + ' -> ' + replie,
+      parseFloat(large) > 200 && parseFloat(replie) === 0);
+    dis('... et la poignee reste a l ecran',
+      getComputedStyle(document.getElementById('iaPoign')).display,
+      getComputedStyle(document.getElementById('iaPoign')).display !== 'none'
+        && document.getElementById('iaPoign').getBoundingClientRect().width > 0);
+    document.getElementById('iaPoign').click();
+    await dors(340);
+    dis('... et elle la ramene', col(3), parseFloat(col(3)) > 200);
+
+    /* ---------- sur un telephone, l un chasse l autre ---------- */
+    ETROIT_TEST = true;
+    montreArbre(true);
+    montreIa(true);
+    dis('sur un telephone, ouvrir l IA replie l arbre',
+      'arbre ' + (document.body.classList.contains('sansarbre') ? 'replie' : 'ouvert'),
+      document.body.classList.contains('sansarbre'));
+    montreArbre(true);
+    dis('... et ouvrir l arbre replie l IA',
+      'IA ' + (document.body.classList.contains('sansia') ? 'repliee' : 'ouverte'),
+      document.body.classList.contains('sansia'));
+    ETROIT_TEST = false;
+    montreArbre(true);
+    montreIa(true);
+    dis('sur un grand ecran, les deux tiennent ensemble',
+      'arbre ' + (document.body.classList.contains('sansarbre') ? 'replie' : 'ouvert')
+      + ', IA ' + (document.body.classList.contains('sansia') ? 'repliee' : 'ouverte'),
+      !document.body.classList.contains('sansarbre') && !document.body.classList.contains('sansia'));
+    ETROIT_TEST = null;
+
+    /* ---------- l'editeur ---------- */
+    await openFile(PROJET + '/src/fft.c');
+    await jusqua(() => !!document.getElementById('edText'));
+    const ta = document.getElementById('edText');
+    dis('le fichier s ouvre dans l editeur',
+      (ta.value || '').slice(0, 14).replace(/\n/g, ' '), /fft_radix2/.test(ta.value));
+    dis('la gouttiere numerote les lignes',
+      (document.getElementById('edGut').textContent || '').split('\n').length + ' lignes',
+      document.getElementById('edGut').textContent.split('\n').length === ta.value.split('\n').length);
+    dis('le fichier s ouvre a sa premiere ligne',
+      'scroll ' + document.getElementById('edBox').scrollTop + 'px, curseur ' + ta.selectionStart,
+      document.getElementById('edBox').scrollTop === 0 && ta.selectionStart === 0);
+    dis('le code est colore', document.getElementById('edPre').innerHTML.includes('class="k"') ? 'mots-cles' : 'rien',
+      document.getElementById('edPre').innerHTML.includes('class="k"'));
+
+    // enregistrer : on ecrit, on sauve, le serveur doit avoir le nouveau texte
+    ta.value = ta.value + '\n/* touche par le banc */\n';
+    ta.dispatchEvent(new Event('input'));
+    await saveFile(false);
+    const relu = await (await fetch('/api/file?path=' + encodeURIComponent(PROJET + '/src/fft.c'))).json();
+    dis('Cmd+S ecrit sur le disque', /touche par le banc/.test(relu.text || '') ? 'ecrit' : 'rien',
+      /touche par le banc/.test(relu.text || ''));
+
+    /* ---------- ce que RUN lance ---------- */
+    const c = (p) => courseDe(PROJET + '/' + p);
+    dis('RUN sait lancer du Python', c('tools/plot.py'), /^python3 /.test(c('tools/plot.py')));
+    dis('RUN compile le C avant de le lancer', c('src/fft.c').replace(PROJET, '…'),
+      /^gcc -O2 -Wall .* -o .* -lm && /.test(c('src/fft.c')));
+    dis('RUN passe .asm par nasm et .s par gcc',
+      (/nasm -f elf64/.test(c('src/boot.asm')) ? 'nasm' : '?') + ' / '
+      + (/^gcc [^&]*-o/.test(c('src/gen.s')) ? 'gcc' : '?'),
+      /nasm -f elf64/.test(c('src/boot.asm')) && /^gcc /.test(c('src/gen.s')));
+    dis('RUN ne propose rien pour un fichier qui ne s execute pas',
+      String(c('README.md')), c('README.md') === null);
+
+    /* ---------- le terminal ---------- */
+    await termLance('echo b""anc-ok');
+    await jusqua(() => /banc-ok/.test(document.getElementById('termOut').textContent), 8000);
+    dis('le terminal rend la sortie de la commande',
+      (document.getElementById('termOut').textContent.match(/banc-ok/g) || []).length + ' fois',
+      /banc-ok/.test(document.getElementById('termOut').textContent));
+    dis('... sans la repeter a chaque sondage',
+      (document.getElementById('termOut').textContent.match(/banc-ok/g) || []).length + ' fois',
+      (document.getElementById('termOut').textContent.match(/banc-ok/g) || []).length === 1);
+  } catch (e) {
+    R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
+  }
+  fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
+})();
+</script>
