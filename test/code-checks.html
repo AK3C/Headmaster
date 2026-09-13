@@ -70,6 +70,46 @@ async function jeuEtroit(PROJET) {
       return void fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
     }
 
+    /* ---------- LES CHANTIERS : l'atelier a ses propres depots ---------- */
+    // Il suivait le projet regarde dans l'app : on ne pouvait donc y entrer que depuis un
+    // espace de travail, et l'on y codait forcement ce sur quoi un agent travaillait.
+    // Ici, c'est lui qui tient la liste — on y ajoute, on ouvre, on ferme.
+    dis('l atelier ouvre sur ses chantiers',
+      document.body.classList.contains('chantiers') ? 'liste affichee' : 'pas la liste',
+      document.body.classList.contains('chantiers'));
+    {
+      // ajouter un dossier deja sur la machine
+      document.querySelector('#chDir').value = PROJET;
+      await ajouteChantier(false);
+      await jusqua(() => !document.body.classList.contains('chantiers'));
+      dis('ajouter un dossier l ouvre', 'ROOT=' + (ROOT || 'rien'), ROOT === PROJET);
+      await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
+      dis('... et son arbre se remplit',
+        document.querySelectorAll('#treeBody .tn').length + ' lignes',
+        document.querySelectorAll('#treeBody .tn').length >= 4);
+      // le titre ramene a la liste, sans rien fermer
+      document.querySelector('#titre').click();
+      await jusqua(() => document.body.classList.contains('chantiers'));
+      const tuiles = [...document.querySelectorAll('#chList .ch:not(.neuf)')];
+      dis('le titre ramene aux chantiers', tuiles.length + ' chantier(s)',
+        tuiles.length === 1 && tuiles[0].dataset.dir === PROJET);
+      dis('... et il porte la marque du depot git',
+        (tuiles[0] || { textContent: '' }).textContent.includes('DEPOT GIT'),
+        (tuiles[0] || { textContent: '' }).textContent.includes('DEPOT GIT'));
+      // fermer : le chantier quitte la liste, le dossier reste sur le disque
+      await fermeChantier(PROJET);
+      await jusqua(() => document.querySelectorAll('#chList .ch:not(.neuf)').length === 0);
+      const encore = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
+      dis('fermer un chantier ne touche pas au disque',
+        (encore.entries || []).length + ' entrees toujours la',
+        (encore.entries || []).length > 0);
+      // et on le rouvre pour la suite du banc
+      document.querySelector('#chDir').value = PROJET;
+      await ajouteChantier(false);
+      await jusqua(() => ROOT === PROJET
+        && document.querySelectorAll('#treeBody .tn').length > 3);
+    }
+
     /* ---------- l'arbre ---------- */
     await ouvreProjet(PROJET, ['tuteur']);
     await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);

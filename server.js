@@ -30,6 +30,18 @@ const LIB_DIR = path.join(SKILL_DIR, 'lib');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const SERVER_FILE = path.join(STATE_DIR, 'server.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
+/**
+ * L'ATELIER A SES PROPRES CHANTIERS.
+ *
+ * Il ne suit plus le projet regarde dans l'app : c'est un univers a part, comme les
+ * carnets. On y ouvre et on y ferme des depots sans toucher aux espaces de travail des
+ * agents — et l'on peut y CLONER un depot qui n'est pas encore sur la machine.
+ *
+ * `chantiers.json` ne garde que des chemins : fermer un chantier le retire de la liste,
+ * jamais du disque. Les clones, eux, atterrissent dans `~/code` (ou `PD_CODE_DIR`).
+ */
+const CHANTIERS_FILE = path.join(STATE_DIR, 'chantiers.json');
+const CODE_DIR = process.env.PD_CODE_DIR || path.join(os.homedir(), 'code');
 
 const argv = process.argv.slice(2);
 function flag(name, fallback) {
@@ -557,6 +569,30 @@ function loadProjects() {
 
 function saveProjects(list) {
   fs.writeFileSync(PROJECTS_FILE, JSON.stringify({ projects: list }, null, 2));
+}
+
+/** Les chantiers de l'atelier : une liste de dossiers, et rien d'autre. */
+function loadChantiers() {
+  const raw = readJson(CHANTIERS_FILE, null);
+  const list = Array.isArray(raw && raw.chantiers) ? raw.chantiers : [];
+  const out = [];
+  for (const c of list) {
+    const dir = c && typeof c.dir === 'string' ? c.dir.replace(/\/+$/, '') : '';
+    if (!dir || out.some((x) => x.dir === dir)) continue;
+    out.push({ dir, git: typeof c.git === 'string' ? c.git : '' });
+  }
+  return out;
+}
+
+function saveChantiers(list) {
+  fs.writeFileSync(CHANTIERS_FILE, JSON.stringify({ chantiers: list }, null, 2));
+}
+
+/** Le nom d'un depot tire de son adresse : `…/AK3C/Headmaster.git` → `Headmaster`. */
+function nomDeDepot(url) {
+  const t = String(url || '').replace(/\/+$/, '').replace(/\.git$/i, '');
+  const n = t.split(/[/:]/).pop() || '';
+  return n.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60) || 'depot';
 }
 
 /** Les skills d'un dossier — dossier inconnu (agent ancien) = aucun skill impose. */
@@ -3608,6 +3644,73 @@ async function handle(req, res, url) {
   // poussait, sur le meme ecran, pour le meme tour.
   if (req.method === 'POST' && p === '/api/ici') {
     VU_A = Date.now();
+    return send(res, 200, { ok: true });
+  }
+
+  // ---------------------------------------------------------- l'atelier --
+  // Ses chantiers n'ont RIEN a voir avec les espaces de travail des agents : c'est un
+  // univers a part, avec sa propre liste de depots ouverts.
+  if (req.method === 'GET' && p === '/api/code/projets') {
+    const list = loadChantiers().map((c) => {
+      let existe = false, depot = false;
+      try { existe = fs.statSync(c.dir).isDirectory(); } catch {}
+      try { depot = existe && fs.existsSync(path.join(c.dir, '.git')); } catch {}
+      return { dir: c.dir, git: c.git, nom: path.basename(c.dir), existe, depot };
+    });
+    return send(res, 200, { projets: list, base: CODE_DIR });
+  }
+
+  if (req.method === 'POST' && p === '/api/code/projets') {
+    const body = await readBody(req).catch(() => ({}));
+    const list = loadChantiers();
+    const ajoute = (dir, git) => {
+      const d = String(dir).replace(/\/+$/, '');
+      if (!list.some((x) => x.dir === d)) list.push({ dir: d, git: git || '' });
+      saveChantiers(list);
+      return send(res, 200, { ok: true, dir: d });
+    };
+    // 1. un depot a CLONER : il atterrit dans `~/code`, sous le nom du depot
+    if (body && body.git) {
+      const url = String(body.git).trim();
+      if (!/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) {
+        return send(res, 400, { error: 'adresse de depot non reconnue' });
+      }
+      const dest = path.join(CODE_DIR, nomDeDepot(url));
+      if (fs.existsSync(dest)) return ajoute(dest, url);   // deja clone : on l'ouvre
+      try { fs.mkdirSync(CODE_DIR, { recursive: true }); } catch {}
+      const r = await new Promise((ok) => {
+        const g = spawn('git', ['clone', '--depth', '50', url, dest],
+          { stdio: ['ignore', 'pipe', 'pipe'] });
+        let err = '';
+        g.stderr.on('data', (d) => { err += String(d); });
+        const mort = setTimeout(() => { try { g.kill('SIGKILL'); } catch {} }, 180000);
+        g.on('close', (code) => { clearTimeout(mort); ok({ code, err }); });
+        g.on('error', (e) => { clearTimeout(mort); ok({ code: 1, err: String(e.message || e) }); });
+      });
+      if (r.code !== 0) {
+        return send(res, 500, { error: (r.err || 'git clone a echoue').split('\n').slice(-3).join(' ').slice(0, 300) });
+      }
+      return ajoute(dest, url);
+    }
+    // 2. un dossier DEJA sur la machine
+    const dir = String((body && body.dir) || '').replace(/^~(?=\/|$)/, os.homedir());
+    if (!dir) return send(res, 400, { error: 'aucun dossier' });
+    let st = null;
+    try { st = fs.statSync(dir); } catch {}
+    if (!st || !st.isDirectory()) {
+      // il n'existe pas : on le cree si son parent est la — pas de `mkdir -p` a l'aveugle
+      const parent = path.dirname(dir);
+      if (!body.creer || !fs.existsSync(parent)) return send(res, 400, { error: 'dossier introuvable' });
+      try { fs.mkdirSync(dir); } catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+    }
+    return ajoute(dir, '');
+  }
+
+  if (req.method === 'POST' && p === '/api/code/projets/remove') {
+    const body = await readBody(req).catch(() => ({}));
+    const d = String((body && body.dir) || '').replace(/\/+$/, '');
+    // fermer un chantier, c'est le retirer de la LISTE : rien n'est efface du disque
+    saveChantiers(loadChantiers().filter((c) => c.dir !== d));
     return send(res, 200, { ok: true });
   }
 

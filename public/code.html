@@ -67,6 +67,41 @@
      Les memes types de piste dans les deux etats (px, px, minmax, px) : c'est la
      condition pour que le navigateur interpole `grid-template-columns` au lieu de
      sauter quand l'IA se replie. */
+  /* ---------- LA BIBLIOTHEQUE DES CHANTIERS ----------
+     L'atelier est un univers a part : il a ses propres depots, qui n'ont rien a voir
+     avec les espaces de travail des agents. Tant qu'aucun n'est ouvert, c'est cet ecran
+     qu'on voit — et l'on y revient par le titre. */
+  #biblio{position:absolute;inset:0;z-index:30;background:var(--bg);overflow:auto;
+    padding:18px 16px 40px;display:none}
+  body.chantiers #biblio{display:block}
+  #biblio h2{margin:0 0 4px;font:700 12px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
+  #biblio .sub{margin:0 0 16px;font:11px/1.5 var(--mono);color:var(--dim)}
+  #biblio .gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+  #biblio .ch{position:relative;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:13px 14px;cursor:pointer;min-height:96px;
+    display:flex;flex-direction:column;gap:5px}
+  #biblio .ch:active{transform:scale(.985)}
+  #biblio .ch b{font:700 12px/1.2 var(--mono);letter-spacing:.4px;color:var(--txt);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:30px}
+  #biblio .ch s{text-decoration:none;font:10px/1.4 var(--mono);color:var(--dim);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #biblio .ch .tag{margin-top:auto;font:700 9px/1 var(--mono);letter-spacing:.5px;
+    color:#3fb950}
+  #biblio .ch .tag.no{color:var(--err)}
+  #biblio .ch .x{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:9px;
+    display:grid;place-items:center;color:#4a5561;font:700 14px/1 var(--mono)}
+  #biblio .ch .x:hover{color:#fff;background:var(--err)}
+  #biblio .ch.neuf{align-items:center;justify-content:center;border-style:dashed;
+    color:var(--dim);font:700 11px/1 var(--mono);letter-spacing:.6px}
+  #biblio .form{margin-top:18px;display:none;flex-direction:column;gap:9px;max-width:520px}
+  body.ajoute #biblio .form{display:flex}
+  #biblio .form input{background:var(--panel2,#0c131d);border:1px solid var(--line);
+    border-radius:10px;padding:12px 13px;color:var(--txt);font:12px/1 var(--mono);outline:none}
+  #biblio .form input:focus{border-color:var(--accent)}
+  #biblio .form .r{display:flex;gap:8px;flex-wrap:wrap}
+  #biblio .form .pill{padding:11px 14px}
+  #biblio .etat{font:11px/1.5 var(--mono);color:var(--dim);min-height:16px}
+
   #grid{flex:1 1 auto;display:grid;min-height:0;overflow:hidden;position:relative;
     grid-template-columns:46px 236px minmax(0,1fr) 330px;
     transition:grid-template-columns .26s cubic-bezier(.2,.7,.3,1)}
@@ -353,11 +388,30 @@
       <span class="q"><i style="background:#4cc2ff"></i><i style="background:#d29922"></i><i style="background:#3fb950"></i></span>
       CODE
     </div>
-    <h1 id="titre">—</h1>
+    <h1 id="titre" title="les chantiers">—</h1>
     <span class="grow"></span>
     <span class="pill" id="bRun" title="lancer le fichier ouvert">&#9654; RUN</span>
     <span class="pill" id="bSave" title="enregistrer (Cmd+S)">ENREGISTRER</span>
   </header>
+
+  <section id="biblio">
+    <h2>CHANTIERS</h2>
+    <p class="sub">Les depots de l'atelier — ils n'ont rien a voir avec les espaces de
+      travail des agents. Fermer un chantier le retire d'ici, jamais du disque.</p>
+    <div class="gr" id="chList"></div>
+    <div class="form">
+      <input id="chGit" placeholder="https://github.com/… ou git@…  (cloner un depot)"
+        autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="chDir" placeholder="/home/ubuntu/mon-projet  (un dossier deja la)"
+        autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="r">
+        <span class="pill" id="chGo">OUVRIR</span>
+        <span class="pill" id="chNew">CREER LE DOSSIER</span>
+        <span class="pill" id="chCancel">ANNULER</span>
+      </div>
+      <div class="etat" id="chEtat"></div>
+    </div>
+  </section>
 
   <div id="grid">
     <nav id="rail">
@@ -513,9 +567,121 @@ $('#stBranch').innerHTML = SVG.git + ' <em style="font-style:normal">—</em>';
 let ROOT = null;        // le dossier du projet
 let SKILLS = [];        // ses skills, pour les fiches en pied d'arbre
 
+/* ---------- les chantiers : l'atelier a ses propres depots ---------- */
+
+/**
+ * L'ATELIER EST UN UNIVERS A PART.
+ *
+ * Il suivait le projet regarde dans l'app : on ne pouvait donc y entrer que depuis un
+ * espace de travail, et l'on y codait forcement ce sur quoi un agent travaillait. Ce
+ * n'est pas ce qu'on veut d'un atelier — on veut y ouvrir SES depots, en fermer,
+ * en cloner un nouveau, et coder.
+ *
+ * La liste vit sur le serveur (`chantiers.json`), comme celle des carnets : elle survit
+ * au rechargement et vaut pour tous les appareils. Fermer un chantier le retire de la
+ * liste, JAMAIS du disque — c'est la meme regle que la corbeille des carnets.
+ */
+let CHANTIERS = [];
+
+async function chargeChantiers(ouvrir) {
+  const r = await api('/api/code/projets').catch(() => null);
+  CHANTIERS = (r && r.projets) || [];
+  rendChantiers();
+  // au demarrage, on rouvre le dernier chantier regarde — mais on ne force rien si
+  // l'on vient d'en fermer un
+  if (!ouvrir || ROOT) return;
+  let dernier = null;
+  try { dernier = localStorage.getItem('cd_chantier'); } catch {}
+  if (dernier && CHANTIERS.some((c) => c.dir === dernier && c.existe)) ouvreChantier(dernier);
+}
+
+function rendChantiers() {
+  const box = $('#chList');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const c of CHANTIERS) {
+    const el = document.createElement('div');
+    el.className = 'ch';
+    el.dataset.dir = c.dir;
+    el.innerHTML = `<b>${esc(c.nom || base(c.dir))}</b><s>${esc(c.dir)}</s>`
+      + `<span class="tag${c.existe ? (c.depot ? '' : ' no') : ' no'}">`
+      + (c.existe ? (c.depot ? 'DEPOT GIT' : 'DOSSIER') : 'INTROUVABLE') + '</span>'
+      + '<b class="x" data-x="1">&#10005;</b>';
+    el.onclick = (ev) => {
+      if (ev.target && ev.target.dataset && ev.target.dataset.x) {
+        ev.stopPropagation();
+        return fermeChantier(c.dir);
+      }
+      if (!c.existe) return toast('ce dossier n existe plus');
+      ouvreChantier(c.dir);
+    };
+    box.appendChild(el);
+  }
+  const plus = document.createElement('div');
+  plus.className = 'ch neuf';
+  plus.textContent = '+ OUVRIR UN DEPOT';
+  plus.onclick = () => {
+    document.body.classList.add('ajoute');
+    $('#chEtat').textContent = '';
+    $('#chGit').focus();
+  };
+  box.appendChild(plus);
+}
+
+async function ouvreChantier(dir) {
+  try { localStorage.setItem('cd_chantier', dir); } catch {}
+  document.body.classList.remove('chantiers', 'ajoute');
+  await ouvreProjet(dir, []);
+}
+
+/** Revenir a la liste : le chantier reste ouvert dans la liste, on le laisse de cote. */
+function montreChantiers() {
+  document.body.classList.add('chantiers');
+  chargeChantiers(false);
+}
+
+async function fermeChantier(dir) {
+  await post('/api/code/projets/remove', { dir }).catch((e) => toast(e.message));
+  if (ROOT === dir) {
+    try { localStorage.removeItem('cd_chantier'); } catch {}
+    await ouvreProjet(null, []);
+    document.body.classList.add('chantiers');
+  }
+  chargeChantiers(false);
+}
+
+/** Ajouter : une adresse de depot a cloner, ou un dossier deja sur la machine. */
+async function ajouteChantier(creer) {
+  const git = $('#chGit').value.trim();
+  const dir = $('#chDir').value.trim();
+  if (!git && !dir) return void ($('#chEtat').textContent = 'une adresse ou un dossier, au choix');
+  $('#chEtat').textContent = git ? 'clonage en cours… (cela peut prendre une minute)' : 'ouverture…';
+  const r = await post('/api/code/projets', git ? { git } : { dir, creer: !!creer })
+    .catch((e) => ({ error: e.message }));
+  if (r.error) { $('#chEtat').textContent = r.error; return; }
+  $('#chGit').value = ''; $('#chDir').value = '';
+  $('#chEtat').textContent = '';
+  document.body.classList.remove('ajoute');
+  await chargeChantiers(false);
+  if (r.dir) await ouvreChantier(r.dir);
+}
+
 async function ouvreProjet(cwd, skills) {
   const nu = (c) => String(c || '').replace(/\/+$/, '');
-  if (nu(cwd) === nu(ROOT)) return;          // deja ouvert : on ne rejoue rien
+  if (nu(cwd) === nu(ROOT)) {
+    // Deja ouvert : on ne rejoue ni l'arbre ni les onglets. Mais les SKILLS, eux,
+    // peuvent arriver apres coup — l'atelier ouvre son chantier tout seul, et l'app ne
+    // dit qu'ensuite ceux du dossier. Sans cette ligne, leurs fiches n'apparaissaient
+    // jamais en pied d'arbre.
+    const neufs = Array.isArray(skills) ? skills : [];
+    if (neufs.length && neufs.join('|') !== SKILLS.join('|')) {
+      SKILLS = neufs;
+      $('#treeMeta').textContent = (TREE.get(ROOT) || []).length + ' ENTREES'
+        + ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '');
+      renderTree();
+    }
+    return;
+  }
   ROOT = cwd || null;
   SKILLS = Array.isArray(skills) ? skills : [];
   TREE.clear(); TREE_OPEN = new Set(); TREE_LIMIT.clear(); TREE_FIRST.clear();
@@ -1357,7 +1523,17 @@ window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.pd === 'wsbar') { BANDEAU = !!m.open; return; }
   // le projet regarde : c'est la mere qui tient les espaces de travail
-  if (m.pd === 'projet') return void ouvreProjet(m.cwd, m.skills);
+  // L'app peut proposer un projet (on entre dans l'atelier depuis un espace), mais elle
+  // ne COMMANDE plus : l'atelier a ses chantiers, et c'est lui qui decide. On n'accepte
+  // donc que si rien n'est ouvert, et le dossier rejoint la liste.
+  if (m.pd === 'projet') {
+    if (ROOT || !m.cwd) return;
+    return void (async () => {
+      await post('/api/code/projets', { dir: m.cwd }).catch(() => {});
+      await chargeChantiers(false);
+      ouvreChantier(m.cwd);
+    })();
+  }
   if (m.pd === 'reponse') { iaEtat('', false); return iaMsg('lui', m.texte || ''); }
   if (m.pd === 'image' && m.url) { iaEtat('', false); return iaMsg('lui', '', m.url); }
   if (m.pd === 'etape') return iaEtape(m.verbe, m.cible);
@@ -1562,6 +1738,24 @@ montreArbre(!etroit());
 montreIa(!etroit());
 renderTabs();
 termTire();
+
+/* ---------- la bibliotheque, et les boutons qui la servent ---------- */
+$('#titre').onclick = () => montreChantiers();
+$('#chGo').onclick = () => ajouteChantier(false);
+$('#chNew').onclick = () => ajouteChantier(true);
+$('#chCancel').onclick = () => {
+  document.body.classList.remove('ajoute');
+  $('#chEtat').textContent = '';
+};
+for (const id of ['#chGit', '#chDir']) {
+  const el = $(id);
+  if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') ajouteChantier(false); });
+}
+// On ouvre SUR la liste : l'atelier ne suit plus le projet regarde dans l'app, il a ses
+// propres depots. Le dernier chantier regarde se rouvre tout seul.
+document.body.classList.add('chantiers');
+chargeChantiers(true);
+
 pont('ready');
 </script>
 </body>

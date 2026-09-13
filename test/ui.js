@@ -1890,12 +1890,14 @@ setTimeout(() => {
   console.log('71d. « c » referme l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
     + ' ws=' + ws(), !codeAffiche() && ws() === '/p/beta' ? 'OK' : 'KO');
 
-  // Un carnet n'est pas un projet : il n'y a rien a compiler dedans, et l'atelier y
-  // ouvrirait un arbre vide sur un dossier de pages.
+  // L'ATELIER EST UN UNIVERS A PART : il a ses propres chantiers, et l'on y entre de
+  // n'importe ou — depuis un carnet comme depuis un espace vide. Il ouvrait autrefois le
+  // projet regarde, et refusait donc de s'ouvrir la ou il n'y en avait pas.
   ctx.applyWs('carnets:');
   key('c');
-  console.log('71e. l atelier ne s ouvre pas dans les carnets :',
-    'couche=' + (codeAffiche() ? 'affichee' : 'cachee'), !codeAffiche() ? 'OK' : 'KO');
+  console.log('71e. l atelier s ouvre meme depuis les carnets :',
+    'couche=' + (codeAffiche() ? 'affichee' : 'cachee'), codeAffiche() ? 'OK' : 'KO');
+  key('c');   // et l'on en ressort
 
   // Les deux univers sont des couches posees sur la meme app. Elles ne peuvent pas etre
   // a l'ecran ensemble : l'une cacherait l'autre sans qu'on sache laquelle on pilote.

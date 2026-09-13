@@ -6798,6 +6798,10 @@ function showNotes(on) {
     NOTES_CHARGE = true;
   }
   box.hidden = !on;
+  // UN SEUL UNIVERS A L'ECRAN. L'atelier se retirait parce qu'il suivait le projet
+  // regarde ; il ne le suit plus, c'est donc au carnet de lui laisser la place — sinon
+  // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
+  if (on && CODE_ON) showCode(false);
   majFocusNotes();
 }
 
@@ -7168,7 +7172,7 @@ function showCode(on) {
   }
   CODE_ON = !!on;
   box.hidden = !on;
-  if (on) ditProjetAuCode(false);
+  if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
   majFocusCode();
 }
 
@@ -7187,8 +7191,10 @@ function majFocusCode() {
 /** `c` : entrer dans l'atelier, ou en sortir. */
 function toggleCode() {
   if (CODE_ON) return showCode(false);
-  if (estNotes(WS)) return toast('l\'atelier travaille dans un projet, pas dans les carnets');
-  if (!codeCwd()) return toast('ouvre un projet d\'abord');
+  // L'ATELIER EST UN UNIVERS A PART : il a ses propres chantiers, et l'on y entre de
+  // n'importe ou — depuis un carnet comme depuis un espace vide. L'app ne lui impose
+  // plus le projet qu'elle regarde ; elle le PROPOSE seulement, et seulement s'il
+  // n'a encore rien d'ouvert (voir `pd === 'projet'` dans l'atelier).
   if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
   showCode(true);
 }
@@ -7317,7 +7323,7 @@ applyWs = function (cwd, want, dir) {
   const r = _applyWsCode(cwd, want, dir);
   if (CODE_CHARGE) ditProjetAuCode(false);
   // on ne reste pas dans l'atelier d'un espace qui n'en a pas
-  if (CODE_ON && estNotes(WS)) showCode(false);
+  // l'atelier ne dépend plus de l'espace regarde : changer de projet ne le ferme pas
   return r;
 };
 
