@@ -176,6 +176,29 @@ async function jeuEtroit(PROJET) {
     await ouvreProjet(PROJET, ['tuteur']);
     await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0);
     const lignes = [...document.querySelectorAll('#treeBody .tn')];
+    /* ---------- LA COLONNE NE DEFILE PAS SUR LE COTE ----------
+       Un nom plus large que la colonne elargissait la ligne (`white-space:nowrap`), et
+       l arbre se decalait lateralement : les noms sortaient par la gauche, il ne restait
+       que les boutons de telechargement alignes a droite. On coupe le nom. */
+    {
+      const b = document.getElementById('treeBody');
+      // un nom volontairement interminable, pose comme le serveur les pose
+      const faux = document.createElement('div');
+      faux.className = 'tn f';
+      faux.innerHTML = '<span class="ic"></span><span class="nm">'
+        + 'un-nom-de-fichier-vraiment-tres-tres-long-comme-on-en-trouve-parfois.tar.gz</span>'
+        + '<button class="dl">v</button>';
+      b.appendChild(faux);
+      dis('un nom interminable ne fait pas defiler la colonne',
+        b.scrollWidth + ' px de contenu pour ' + b.clientWidth + ' px de large',
+        b.scrollWidth <= b.clientWidth + 1);
+      dis('... il est coupe, et son bouton reste a portee',
+        Math.round(faux.querySelector('.nm').getBoundingClientRect().right) + ' <= '
+        + Math.round(b.getBoundingClientRect().right),
+        faux.querySelector('.nm').getBoundingClientRect().right <= b.getBoundingClientRect().right + 1);
+      b.removeChild(faux);
+    }
+
     dis('l arbre se remplit', lignes.length + ' lignes', lignes.length >= 4);
 
     // le style de l'app : meme hauteur de ligne, meme police, meme classes

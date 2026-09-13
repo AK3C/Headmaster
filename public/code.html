@@ -197,11 +197,15 @@
   #treeSync .av{color:var(--accent)}
   #treeSync .ok{color:var(--ok)}
   #treeSync .quoi{margin-left:auto;color:#3d4753;font-weight:700}
-  #treeBody{flex:1;overflow:auto;padding:4px 0 10px;position:relative;
+  #treeBody{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 10px;position:relative;
     scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
     font:10.5px/1 var(--mono);color:#6f7e95;white-space:nowrap;cursor:pointer;position:relative}
   .tn.d{color:#c3ccd6}
+  /* le nom PLIE plutot que d'elargir la ligne : `min-width:0` parce qu'un enfant de
+     flex refuse de retrecir sous son contenu sans lui, et c'est ce refus qui poussait
+     la colonne a defiler */
+  .tn .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .tn.d .nm{font-weight:600}
   .tn:hover{background:#141a21}
   .tn.on{background:#101a28;color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
