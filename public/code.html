@@ -265,7 +265,54 @@
   #st svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;
     stroke-linecap:round;stroke-linejoin:round}
 
-  /* le mot qui passe : meme toast que l'app */
+  /* ------------------------------------------------------------------ git ---*/
+  #gitBox{flex:1;min-height:0;overflow:auto;padding:9px 11px;display:none;
+    flex-direction:column;gap:9px;scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  body.ongit #gitBox{display:flex}
+  body.ongit #termOut,body.ongit #termIn{display:none}
+  #gitBox .rien{font:10px/1.7 var(--mono);letter-spacing:.5px;color:#3d4753}
+  #gitBox .tete{display:flex;align-items:center;gap:9px;font:700 10px/1 var(--mono);
+    letter-spacing:.6px;color:var(--dim);flex-wrap:wrap}
+  #gitBox .tete b{color:var(--accent);font-weight:700}
+  #gitBox .tete s{text-decoration:none;color:#56657a;font-weight:600}
+  #gitBox .liste{display:flex;flex-direction:column;gap:1px}
+  #gitBox .f{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px;
+    font:11px/1 var(--mono);color:#9fb0c4;cursor:pointer}
+  #gitBox .f:hover{background:#141a21;color:var(--txt)}
+  #gitBox .f i{font-style:normal;font-weight:700;width:17px;flex:0 0 auto;text-align:center}
+  #gitBox .f.mod i{color:var(--busy)}
+  #gitBox .f.neuf i{color:var(--ok)}
+  #gitBox .f.mort i{color:var(--err)}
+  #gitBox .r{display:flex;gap:6px;flex-wrap:wrap}
+  #gitBox input{flex:1;min-width:140px;background:var(--panel2);border:1px solid #22304a;
+    border-radius:9px;padding:9px 10px;color:var(--txt);font:12px -apple-system,system-ui;outline:none}
+  #gitBox input:focus{border-color:#2f4468}
+  #gitBox .dit{font:11px/1.5 var(--mono);color:#56657a;white-space:pre-wrap;word-break:break-word}
+  #gitBox .dit.err{color:#ff7b72}
+
+  /* --------------------------------------------------------------- modale ---
+     Pas de `confirm()` : dans un iframe sur iPad il est purement et simplement ignore,
+     et quand il est ignore il vaut « non », sans rien dire. Un bouton qui echoue en
+     silence est pire qu'un bouton casse. */
+  #dem{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#040609cc;
+    backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #dem[hidden]{display:none}
+  #dem .bo{width:min(360px,88vw);background:var(--panel2);border:1px solid #4a2020;
+    border-radius:14px;padding:16px;box-shadow:0 20px 60px #000c}
+  #dem.sur .bo{border-color:#22304a}
+  #dem b{display:block;font:700 10px/1 var(--mono);letter-spacing:1.2px;color:var(--err)}
+  #dem.sur b{color:var(--accent)}
+  #dem p{margin:9px 0 14px;font:12.5px/1.5 -apple-system,system-ui;color:var(--txt)}
+  #dem .r{display:flex;gap:8px;justify-content:flex-end}
+  #dem button{border:1px solid #1c2836;background:#0b1018;color:var(--dim);border-radius:9px;
+    padding:10px 13px;font:700 9.5px/1 var(--mono);letter-spacing:.6px;cursor:pointer}
+  #dem button.go{background:var(--err);border-color:var(--err);color:#160607}
+  #dem.sur button.go{background:var(--accent);border-color:var(--accent);color:#08111c}
+  #dem input{width:100%;margin-bottom:14px;background:var(--bg);border:1px solid #22304a;
+    border-radius:9px;padding:10px;color:var(--txt);font:12px var(--mono);outline:none}
+  #dem input[hidden]{display:none}
+
+  /* le mot qui passe : meme toast que l app */
   #toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:80;
     background:#0c131d;border:1px solid #22304a;border-radius:10px;padding:10px 14px;
     font:11px/1 var(--mono);color:var(--txt);box-shadow:0 10px 30px #0009;
@@ -334,7 +381,8 @@
       <div id="edBox"><div class="none">TAPE UN FICHIER DANS L'ARBRE</div></div>
       <section id="bot">
         <div class="h">
-          <b class="on">TERMINAL</b>
+          <b class="on" id="ongTerm">TERMINAL</b>
+          <b id="ongGit">GIT</b>
           <span class="x">
             <i id="tKill" title="arreter la commande"></i>
             <i id="tClear" title="vider"></i>
@@ -342,6 +390,7 @@
           </span>
         </div>
         <pre id="termOut"></pre>
+        <div id="gitBox"></div>
         <div id="termIn">
           <span class="ps">$</span>
           <input id="termCmd" placeholder="une commande…" autocapitalize="off"
@@ -371,6 +420,17 @@
     <span class="opt" id="stLang">—</span>
     <span class="r" id="stMsg"></span>
   </footer>
+  <div id="dem" hidden>
+    <div class="bo">
+      <b id="demT">CONFIRMER</b>
+      <p id="demQ"></p>
+      <input id="demI" hidden>
+      <div class="r">
+        <button id="demN">ANNULER</button>
+        <button id="demO" class="go">CONTINUER</button>
+      </div>
+    </div>
+  </div>
   <div id="toast"></div>
 <script>
 /**
@@ -474,6 +534,7 @@ async function ouvreProjet(cwd, skills) {
   for (const [d, n] of p.limits) TREE_LIMIT.set(d, n);
   for (const [d, t] of p.first) TREE_FIRST.set(d, t);
   renderTree();
+  gitTire();
 }
 
 /* ===================== ARBRE-COPIE debut =====================
@@ -886,10 +947,11 @@ function renderTabs() {
   }
 }
 
-function fermeOnglet(p) {
+async function fermeOnglet(p) {
   // On ne perd pas ce qui n'est pas enregistre sans le dire : c'est le seul endroit ou
-  // une frappe peut disparaitre pour de bon.
-  if (p === FILE_PATH && DIRTY && !confirm(base(p) + ' n\'est pas enregistre. Fermer quand meme ?')) return;
+  // une frappe peut disparaitre pour de bon. `ask` et non `confirm` — voir la modale.
+  if (p === FILE_PATH && DIRTY
+    && !await ask('FERMER', base(p) + ' n\'est pas enregistre. Fermer quand meme ?', 'FERMER')) return;
   const i = TABS.indexOf(p);
   if (i >= 0) TABS.splice(i, 1);
   if (p === FILE_PATH) {
@@ -1002,6 +1064,15 @@ async function saveFile(dire) {
   SAVE_ERR = '';
   renderTabs();
   if (dire) toast('enregistre');
+  // le depot a bouge : la branche porte une etoile des qu'un fichier est modifie
+  if (document.body.classList.contains('ongit')) gitTire(); else majBrancheSoon();
+}
+
+/** La barre d'etat n'a pas besoin d'etre juste a la milliseconde : on groupe. */
+let BRANCHE_T = null;
+function majBrancheSoon() {
+  clearTimeout(BRANCHE_T);
+  BRANCHE_T = setTimeout(gitTire, 900);
 }
 
 /* ================================================================= le terminal ===
@@ -1214,6 +1285,8 @@ $('#rIa').onclick = () => montreIa(document.body.classList.contains('sansia'));
 $('#rFiles').onclick = () => montreArbre(document.body.classList.contains('sansarbre'));
 $('#rTerm').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
 $('#tFold').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
+$('#ongTerm').onclick = () => montreGit(false);
+$('#ongGit').onclick = () => montreGit(true);
 $('#tClear').onclick = () => { $('#termOut').textContent = ''; };
 $('#tKill').onclick = async () => {
   await post('/api/shell/kill', {}).catch(() => null);
@@ -1293,6 +1366,189 @@ window.addEventListener('message', (e) => {
   // un agent vient d'ecrire : l'arbre a peut-etre un fichier de plus
   if (m.pd === 'ecrit') return void treeRefresh();
 });
+
+/* =================================================================== demander ===
+ * Une question a laquelle il faut repondre, posee par NOUS. `confirm()` ne s'ouvre pas
+ * partout : dans un iframe sur iPad il est ignore, et quand il est ignore il vaut
+ * « non » sans rien dire. Celle-ci est a nous, donc elle s'ouvre toujours.
+ *
+ * Rend `false` si l'on annule ; sinon `true`, ou le texte saisi quand on demande un mot.
+ */
+function ask(titre, question, libelle, champ) {
+  return new Promise((resolve) => {
+    const d = $('#dem'), t = $('#demT'), q = $('#demQ'), i = $('#demI');
+    const oui = $('#demO'), non = $('#demN');
+    t.textContent = titre;
+    q.textContent = question;
+    oui.textContent = libelle || 'CONTINUER';
+    // bleu quand on propose, rouge quand on detruit : une modale qui detruit ne doit
+    // pas ressembler aux autres
+    d.classList.toggle('sur', !!champ || /cree|publi/i.test(libelle || ''));
+    i.hidden = !champ;
+    i.value = champ && champ.valeur ? champ.valeur : '';
+    if (champ) i.placeholder = champ.mot || '';
+    d.hidden = false;
+    const fin = (v) => {
+      d.hidden = true;
+      oui.onclick = null; non.onclick = null; d.onclick = null; i.onkeydown = null;
+      resolve(v);
+    };
+    const valide = () => (champ ? fin(i.value.trim() || false) : fin(true));
+    oui.onclick = valide;
+    non.onclick = () => fin(false);
+    // taper a cote vaut « non » : sur un telephone, c'est la sortie qu'on cherche
+    d.onclick = (e) => { if (e.target === d) fin(false); };
+    if (champ) i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); valide(); } };
+    setTimeout(() => (champ ? i : oui).focus(), 40);
+  });
+}
+
+/* ======================================================================== git ===
+ * Le depot du projet : ou il en est, ce qui a change, et les trois gestes qu'on fait
+ * vraiment depuis un telephone — enregistrer, publier, et creer le depot qui manque.
+ */
+let GIT = null;
+
+function montreGit(on) {
+  document.body.classList.toggle('ongit', !!on);
+  $('#ongGit').classList.toggle('on', !!on);
+  $('#ongTerm').classList.toggle('on', !on);
+  if (on) { montreTerm(true); gitTire(); }
+}
+
+/** L'etat du depot, relu depuis le serveur. */
+async function gitTire() {
+  if (!ROOT) return null;
+  GIT = await api('/api/git?dir=' + encodeURIComponent(ROOT)).catch(() => null);
+  renderGit();
+  majBranche();
+  return GIT;
+}
+
+function majBranche() {
+  const el = $('#stBranch');
+  if (!el) return;
+  if (!GIT || !GIT.repo) { el.innerHTML = SVG.git + ' <em style="font-style:normal">hors depot</em>'; return; }
+  const av = GIT.ahead ? ' ' + GIT.ahead + '↑' : '';
+  const ar = GIT.behind ? ' ' + GIT.behind + '↓' : '';
+  const sale = GIT.files && GIT.files.length ? '*' : '';
+  el.innerHTML = SVG.git + ' <em style="font-style:normal">' + esc(GIT.branch || '?') + sale + esc(av + ar) + '</em>';
+}
+
+/** `??` = neuf, ` M` = modifie, ` D` = disparu. La lettre se lit, pas le code. */
+function gitClasse(etat) {
+  if (/\?/.test(etat)) return { cls: 'neuf', lettre: 'N' };
+  if (/D/.test(etat)) return { cls: 'mort', lettre: 'D' };
+  if (/A/.test(etat)) return { cls: 'neuf', lettre: 'A' };
+  return { cls: 'mod', lettre: 'M' };
+}
+
+function renderGit() {
+  const box = $('#gitBox');
+  if (!box) return;
+  box.innerHTML = '';
+  const ligne = (html, cls) => {
+    const d = document.createElement('div');
+    d.className = cls || '';
+    d.innerHTML = html;
+    box.appendChild(d);
+    return d;
+  };
+  if (!ROOT) return void ligne('AUCUN PROJET OUVERT', 'rien');
+  if (!GIT) return void ligne('ETAT DU DEPOT ILLISIBLE', 'rien');
+
+  if (!GIT.repo) {
+    ligne('CE DOSSIER N EST PAS UN DEPOT', 'rien');
+    const r = ligne('<span class="pill on" id="gInit">FAIRE UN DEPOT ICI</span>', 'r');
+    r.querySelector('#gInit').onclick = () => gitFait('init');
+    return;
+  }
+
+  const av = GIT.ahead ? ' &middot; ' + GIT.ahead + ' a publier' : '';
+  const ar = GIT.behind ? ' &middot; ' + GIT.behind + ' en retard' : '';
+  ligne('<b>' + esc(GIT.branch || '?') + '</b>'
+    + (GIT.remote ? '<s>' + esc(GIT.remote.replace(/^https:\/\/github\.com\//, '')) + '</s>'
+      : '<s>aucun depot distant</s>')
+    + '<s>' + (GIT.files.length ? GIT.files.length + ' fichier'
+      + (GIT.files.length > 1 ? 's' : '') : 'rien a enregistrer') + av + ar + '</s>', 'tete');
+
+  if (GIT.last) {
+    ligne('dernier : ' + esc(GIT.last.sha) + ' &middot; ' + esc(GIT.last.msg)
+      + ' &middot; ' + esc(GIT.last.when), 'dit');
+  }
+
+  if (GIT.files.length) {
+    const l = ligne('', 'liste');
+    for (const f of GIT.files) {
+      const k = gitClasse(f.etat);
+      const e = document.createElement('div');
+      e.className = 'f ' + k.cls;
+      e.innerHTML = '<i>' + k.lettre + '</i>' + esc(f.path);
+      // taper un fichier l'ouvre : c'est la question qu'on se pose en lisant la liste
+      e.onclick = () => openFile(GIT.dir.replace(/\/+$/, '') + '/' + f.path);
+      l.appendChild(e);
+    }
+  }
+
+  const r = ligne('<input id="gMsg" placeholder="ce que ca change…">'
+    + '<span class="pill on" id="gCommit">ENREGISTRER</span>'
+    + (GIT.remote ? '<span class="pill" id="gPush">PUBLIER</span>'
+      : '<span class="pill" id="gRepo">CREER LE DEPOT GITHUB</span>'), 'r');
+  const msg = r.querySelector('#gMsg');
+  msg.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); gitCommit(); } };
+  r.querySelector('#gCommit').onclick = gitCommit;
+  const push = r.querySelector('#gPush');
+  if (push) push.onclick = gitPush;
+  const repo = r.querySelector('#gRepo');
+  if (repo) repo.onclick = gitCreerRepo;
+}
+
+function gitDit(mot, mauvais) {
+  const d = document.createElement('div');
+  d.className = 'dit' + (mauvais ? ' err' : '');
+  d.textContent = mot;
+  $('#gitBox').appendChild(d);
+}
+
+/** Une action du depot. Le resultat EST le nouvel etat : on le garde, on redessine. */
+async function gitFait(action, plus) {
+  const r = await post('/api/git', Object.assign({ dir: ROOT, action }, plus || {}))
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) { renderGit(); gitDit(r.error, true); return null; }
+  GIT = r;
+  renderGit();
+  majBranche();
+  return r;
+}
+
+async function gitCommit() {
+  const el = $('#gMsg');
+  const msg = el ? el.value.trim() : '';
+  if (!msg) return void gitDit('il faut un message : c est ce qu on lira dans six mois', true);
+  const r = await gitFait('commit', { message: msg });
+  if (r) gitDit(r.rien ? 'rien a enregistrer' : 'enregistre : ' + msg);
+}
+
+async function gitPush() {
+  // Publier sort de la machine. Le clic est la confirmation, mais on la demande quand
+  // meme : c'est le seul geste de l'atelier que personne ne peut defaire.
+  const ok = await ask('PUBLIER', 'Envoyer ' + (GIT.ahead || 0) + ' commit'
+    + ((GIT.ahead || 0) > 1 ? 's' : '') + ' sur ' + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
+  if (!ok) return;
+  gitDit('publication…');
+  const r = await gitFait('push');
+  if (r) gitDit(r.dit || 'publie');
+}
+
+async function gitCreerRepo() {
+  const nom = await ask('CREER LE DEPOT', 'Un depot GitHub PRIVE sera cree sous ton compte, '
+    + 'et ce dossier y sera rattache.', 'CREER', { mot: 'nom du depot', valeur: base(ROOT) });
+  if (!nom) return;
+  gitDit('creation sur GitHub…');
+  const r = await gitFait('creerRepo', { name: nom, prive: true });
+  if (!r) return;
+  gitDit('cree : ' + r.cree + (r.prive ? ' (prive)' : ' (public)') + ' — il reste a publier');
+}
 
 /* ================================================================= au depart ===*/
 // L'atelier s'ouvre avec l'IA visible et le terminal replie : on arrive pour lire du

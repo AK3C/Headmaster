@@ -2619,6 +2619,152 @@ function listeCarnets() {
     .sort((a, b) => (b.modifie || 0) - (a.modifie || 0));
 }
 
+/* ------------------------------------------------------------------- git ---
+ * Ce que l'atelier sait faire d'un depot : dire ou il en est, enregistrer, publier, et
+ * creer le depot GitHub qui manque.
+ *
+ * Pourquoi des routes plutot que le terminal, qui existe deja : `git status` se lit a
+ * l'oeil, pas au pouce. Une liste de fichiers modifies qu'on tape pour ajouter, un champ
+ * de message, un bouton — c'est cela qu'on peut faire d'une main. Et surtout, la porte
+ * de sortie (`push`, la creation d'un depot) doit passer par un endroit unique et
+ * lisible, pas par une commande composee tapee de travers sur un clavier de telephone.
+ */
+
+/** Lancer git dans un dossier. Jamais de shell : les arguments partent en tableau. */
+function git(dir, args, delai) {
+  const r = spawnSync('git', args, {
+    cwd: dir, encoding: 'utf8', timeout: delai || 15000,
+    // `GIT_TERMINAL_PROMPT=0` : sans lui, un depot prive sans identifiants fait ATTENDRE
+    // git sur une invite que personne ne verra jamais — la requete pend jusqu'au delai.
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' },
+  });
+  return {
+    ok: r.status === 0,
+    code: r.status,
+    out: String(r.stdout || '').trim(),
+    err: String(r.stderr || '').trim(),
+  };
+}
+
+/** Le depot d'un dossier : sa racine, ou null si le dossier n'en est pas un. */
+function gitRacine(dir) {
+  const r = git(dir, ['rev-parse', '--show-toplevel']);
+  return r.ok ? r.out : null;
+}
+
+/**
+ * Le depot distant, quel que soit son nom.
+ *
+ * Chercher `origin` et rien d'autre etait faux des le premier essai : `~/pd-cloud`
+ * pousse vers un distant nomme `headmaster`, et l'atelier annoncait « aucun depot
+ * distant » en proposant d'en creer un second. On prend `origin` s'il existe — c'est la
+ * convention — et sinon le premier venu.
+ */
+function gitDistant(racine) {
+  const l = git(racine, ['remote']);
+  const noms = l.ok && l.out ? l.out.split('\n').map((x) => x.trim()).filter(Boolean) : [];
+  if (!noms.length) return null;
+  const nom = noms.includes('origin') ? 'origin' : noms[0];
+  const u = git(racine, ['remote', 'get-url', nom]);
+  return u.ok ? { nom, url: u.out } : null;
+}
+
+/** Le jeton de sortie du journal : un caractere qu'un message de commit ne contient pas. */
+const GIT_SEP = '\x01';
+
+/**
+ * L'etat d'un depot, en une seule lecture.
+ *
+ * `--porcelain=v1 -b` donne la branche, le suivi et les fichiers dans le meme souffle :
+ * trois appels de moins, et surtout un etat COHERENT — trois `git` separes peuvent
+ * tomber de part et d'autre d'une ecriture d'agent.
+ */
+function gitEtat(dir) {
+  const racine = gitRacine(dir);
+  if (!racine) return { repo: false, dir };
+  const st = git(racine, ['status', '--porcelain=v1', '-b', '--untracked-files=all']);
+  const lignes = st.out ? st.out.split('\n') : [];
+  const tete = lignes.length && lignes[0].startsWith('##') ? lignes.shift().slice(3) : '';
+  // `## main...origin/main [ahead 2, behind 1]`, ou `## No commits yet on main`
+  const neuf = /No commits yet on (.+)/.exec(tete);
+  const branche = neuf ? neuf[1].trim() : ((/^([^.\s]+)/.exec(tete) || [])[1] || '');
+  const av = /ahead (\d+)/.exec(tete);
+  const ar = /behind (\d+)/.exec(tete);
+  const fichiers = lignes.filter(Boolean).slice(0, 300).map((l) => ({
+    etat: l.slice(0, 2),
+    path: l.slice(3).replace(/^"(.*)"$/, '$1'),
+  }));
+  const rem = gitDistant(racine);
+  const dernier = git(racine, ['log', '-1', '--format=%h' + GIT_SEP + '%s' + GIT_SEP + '%cr']);
+  const bouts = dernier.ok ? dernier.out.split(GIT_SEP) : [];
+  return {
+    repo: true,
+    dir: racine,
+    branch: branche,
+    suivi: tete.includes('...'),
+    ahead: av ? Number(av[1]) : 0,
+    behind: ar ? Number(ar[1]) : 0,
+    // L'URL porte le jeton (`https://user:jeton@github.com/...`) : la renvoyer telle
+    // quelle mettrait le jeton d'Antoine dans le HTML d'une page servie sans token.
+    remote: rem ? rem.url.replace(/\/\/[^@/]*@/, '//') : '',
+    remoteNom: rem ? rem.nom : '',
+    vierge: !!neuf,
+    files: fichiers,
+    last: bouts.length === 3 ? { sha: bouts[0], msg: bouts[1], when: bouts[2] } : null,
+  };
+}
+
+/**
+ * Creer le depot sur GitHub. Le jeton vit dans `~/.git-credentials` (helper `store`) et
+ * ne sort JAMAIS d'ici : la page demande un nom, le serveur fait l'appel.
+ */
+function githubJeton() {
+  try {
+    const l = fs.readFileSync(path.join(os.homedir(), '.git-credentials'), 'utf8');
+    const m = /https:\/\/([^:]+):([^@]+)@github\.com/.exec(l);
+    return m ? { user: decodeURIComponent(m[1]), token: decodeURIComponent(m[2]) } : null;
+  } catch { return null; }
+}
+
+function githubCreer(nom, prive) {
+  const id = githubJeton();
+  if (!id) return Promise.resolve({ error: 'aucun jeton GitHub dans ~/.git-credentials' });
+  const corps = JSON.stringify({
+    name: nom,
+    private: prive !== false,
+    description: 'cree depuis l atelier',
+  });
+  return new Promise((resolve) => {
+    const req = https.request({
+      host: 'api.github.com', path: '/user/repos', method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + id.token,
+        accept: 'application/vnd.github+json',
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(corps),
+        'user-agent': 'phone-director',
+      },
+    }, (r) => {
+      let t = '';
+      r.on('data', (c) => { t += c; });
+      r.on('end', () => {
+        let j = null;
+        try { j = JSON.parse(t); } catch {}
+        if (r.statusCode === 201 && j && j.clone_url) {
+          return resolve({ url: j.clone_url, nom: j.full_name, prive: !!j.private, user: id.user });
+        }
+        // 422 : le nom est deja pris. 401/403 : le jeton n'a pas la portee `repo`.
+        resolve({ error: (j && (j.message
+          || (j.errors && j.errors[0] && j.errors[0].message)))
+          || ('GitHub a repondu ' + r.statusCode) });
+      });
+    });
+    req.on('error', (e) => resolve({ error: String(e.message || e) }));
+    req.setTimeout(20000, () => { req.destroy(); resolve({ error: 'GitHub ne repond pas' }); });
+    req.end(corps);
+  });
+}
+
 function send(res, code, body, headers) {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   res.writeHead(code, {
@@ -3491,6 +3637,16 @@ async function handle(req, res, url) {
 
   // Le deroule du terminal : ce qu'il faut pour rouvrir la fenetre — ou recharger la
   // page — et retrouver les commandes passees, plus l'etat de celle qui tourne encore.
+  /**
+   * L'etat d'un depot. `dir` est un dossier quelconque : on remonte a sa racine, donc
+   * ouvrir un fichier au fond de `src/` rend bien l'etat du depot entier.
+   */
+  if (req.method === 'GET' && p === '/api/git') {
+    const dir = expandHome(url.searchParams.get('dir') || DEFAULT_CWD);
+    if (!fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
+    return send(res, 200, gitEtat(dir));
+  }
+
   if (req.method === 'GET' && p === '/api/shell') {
     return send(res, 200, { running: !!shell.proc, cwd: shell.cwd, log: shell.log });
   }
@@ -3574,6 +3730,89 @@ async function handle(req, res, url) {
     // La sortie part en direct par le flux SSE (`shell`), sans quoi une commande longue
     // n'afficherait rien avant sa derniere ligne. `cd` fonctionne parce qu'on repart du
     // dossier courant et qu'on renvoie le `pwd` d'arrivee.
+    /**
+     * Ce que l'atelier fait d'un depot. Une action par nom, toutes explicites : rien
+     * ici ne part tout seul, chaque appel vient d'un bouton qu'on a tape.
+     *
+     * `push` et `creerRepo` sortent de la machine. Ils ne sont pas passes par le
+     * garde-fou de `ask-rules.json` — celui-la intercepte les agents, pas l'interface —
+     * mais l'interface, elle, demande confirmation avant de les appeler, et le terminal
+     * de l'app peut deja tout faire. On n'ouvre donc aucune porte nouvelle.
+     */
+    if (p === '/api/git') {
+      const dir = expandHome(body.dir || DEFAULT_CWD);
+      if (!fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
+      const action = String(body.action || '');
+
+      if (action === 'init') {
+        if (gitRacine(dir)) return send(res, 409, { error: 'c est deja un depot' });
+        // `-b main` : sans lui, git nomme la branche selon sa configuration locale, et
+        // GitHub attend `main`. Un depot ne doit pas naitre sur une branche orpheline.
+        const r = git(dir, ['init', '-b', 'main']);
+        if (!r.ok) return send(res, 500, { error: r.err || 'git init a echoue' });
+        log(`git init : ${dir}`);
+        return send(res, 200, gitEtat(dir));
+      }
+
+      const racine = gitRacine(dir);
+      if (!racine) return send(res, 400, { error: 'ce dossier n est pas un depot' });
+
+      if (action === 'commit') {
+        const msg = String(body.message || '').trim();
+        if (!msg) return send(res, 400, { error: 'il faut un message' });
+        const add = git(racine, ['add', '-A']);
+        if (!add.ok) return send(res, 500, { error: add.err || 'git add a echoue' });
+        const r = git(racine, ['commit', '-m', msg]);
+        // « rien a valider » n'est pas une panne : c'est une reponse, et elle doit se
+        // lire comme telle plutot que comme un echec rouge
+        if (!r.ok && /nothing to commit|rien a valider/i.test(r.out + r.err)) {
+          return send(res, 200, Object.assign(gitEtat(racine), { rien: true }));
+        }
+        if (!r.ok) return send(res, 500, { error: r.err || r.out || 'git commit a echoue' });
+        log(`git commit : ${racine} — ${msg.slice(0, 60)}`);
+        return send(res, 200, gitEtat(racine));
+      }
+
+      if (action === 'push') {
+        const et = gitEtat(racine);
+        if (!et.remote) return send(res, 400, { error: 'aucun depot distant — cree-le d abord' });
+        if (!et.branch) return send(res, 400, { error: 'aucune branche' });
+        // `-u` a chaque fois : si le suivi existe deja, git ne fait que le confirmer, et
+        // s'il manque (branche neuve) c'est exactement ce qu'il faut poser.
+        const r = git(racine, ['push', '-u', et.remoteNom || 'origin', et.branch], 90000);
+        if (!r.ok) return send(res, 500, { error: r.err || 'git push a echoue' });
+        log(`git push : ${racine} -> ${et.branch}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out }));
+      }
+
+      if (action === 'pull') {
+        const r = git(racine, ['pull', '--ff-only'], 90000);
+        if (!r.ok) return send(res, 500, { error: r.err || 'git pull a echoue' });
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.out }));
+      }
+
+      if (action === 'creerRepo') {
+        const nom = String(body.name || '').trim();
+        // Le nom voyage jusqu'a GitHub : on le borne ici plutot que de lui laisser
+        // refuser une requete qu'on aurait pu ne pas faire.
+        if (!/^[A-Za-z0-9._-]{1,90}$/.test(nom)) {
+          return send(res, 400, { error: 'nom invalide (lettres, chiffres, . _ -)' });
+        }
+        if (gitEtat(racine).remote) return send(res, 409, { error: 'ce depot a deja un distant' });
+        const gh = await githubCreer(nom, body.prive !== false);
+        if (gh.error) return send(res, 502, { error: gh.error });
+        // L'URL est posee NUE : le jeton reste dans `~/.git-credentials`, ou le helper
+        // `store` ira le chercher. L'ecrire dans `.git/config` le sortirait du seul
+        // fichier ou il est cense vivre, et il finirait dans une copie du depot.
+        const add = git(racine, ['remote', 'add', 'origin', gh.url]);
+        if (!add.ok) return send(res, 500, { error: add.err || 'remote add a echoue' });
+        log(`depot GitHub cree : ${gh.nom} (${gh.prive ? 'prive' : 'public'})`);
+        return send(res, 200, Object.assign(gitEtat(racine), { cree: gh.nom, prive: gh.prive }));
+      }
+
+      return send(res, 400, { error: 'action inconnue : ' + action });
+    }
+
     if (p === '/api/shell') {
       if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
       const cmd = String(body.cmd || '').trim();

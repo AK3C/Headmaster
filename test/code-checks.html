@@ -172,6 +172,54 @@ async function jeuEtroit(PROJET) {
     dis('RUN ne propose rien pour un fichier qui ne s execute pas',
       String(c('README.md')), c('README.md') === null);
 
+    /* ---------- le depot ---------- */
+    montreGit(true);
+    await jusqua(() => GIT && GIT.repo, 6000);
+    dis('le panneau git lit le depot',
+      GIT ? 'branche ' + GIT.branch + ', ' + GIT.files.length + ' fichier(s)' : 'rien',
+      !!GIT && GIT.repo && GIT.branch === 'main');
+    dis('la barre d etat porte la branche',
+      document.getElementById('stBranch').textContent.trim(),
+      /main/.test(document.getElementById('stBranch').textContent));
+    dis('... et l etoile qui dit qu il reste des choses a enregistrer',
+      document.getElementById('stBranch').textContent.trim(),
+      /main\*/.test(document.getElementById('stBranch').textContent));
+    dis('les fichiers changes sont listes, le neuf marque N',
+      [...document.querySelectorAll('#gitBox .f')].map((e) => e.textContent).join(' '),
+      [...document.querySelectorAll('#gitBox .f.neuf')].some((e) => /neuf\.py/.test(e.textContent))
+        && [...document.querySelectorAll('#gitBox .f.mod')].some((e) => /README/.test(e.textContent)));
+
+    // un commit sans message ne part pas : c'est ce message qu'on relira dans six mois
+    await gitCommit();
+    dis('un commit sans message est refuse, et il dit pourquoi',
+      (document.querySelector('#gitBox .dit.err') || {}).textContent || 'rien',
+      /message/.test(((document.querySelector('#gitBox .dit.err') || {}).textContent) || ''));
+
+    document.getElementById('gMsg').value = 'le banc est passe par la';
+    await gitCommit();
+    await jusqua(() => GIT && !GIT.files.length, 6000);
+    dis('un commit avec message vide la liste',
+      GIT.files.length + ' fichier(s) restant(s), dernier « ' + (GIT.last || {}).msg + ' »',
+      GIT.files.length === 0 && GIT.last && GIT.last.msg === 'le banc est passe par la');
+    dis('un distant qui ne s appelle pas origin est vu quand meme',
+      GIT.remoteNom + ' -> ' + GIT.remote, GIT.remoteNom === 'headmaster' && !!GIT.remote);
+    dis('... donc on propose de PUBLIER, pas de creer un second depot',
+      (document.getElementById('gPush') ? 'PUBLIER' : '') + (document.getElementById('gRepo') ? ' CREER' : ''),
+      !!document.getElementById('gPush') && !document.getElementById('gRepo'));
+
+    /* ---------- la modale : confirm() ne s ouvre pas dans un iframe sur iPad ---------- */
+    const p1 = ask('PUBLIER', 'question du banc', 'PUBLIER');
+    await dors(80);
+    dis('la modale s ouvre vraiment', document.getElementById('dem').hidden ? 'cachee' : 'ouverte',
+      !document.getElementById('dem').hidden);
+    document.getElementById('demN').click();
+    dis('annuler rend « non »', String(await p1), (await p1) === false);
+    const p2 = ask('CREER', 'nom ?', 'CREER', { mot: 'nom', valeur: 'essai-banc' });
+    await dors(80);
+    document.getElementById('demO').click();
+    dis('un champ rend ce qu on a tape', String(await p2), (await p2) === 'essai-banc');
+    montreGit(false);
+
     /* ---------- le terminal ---------- */
     await termLance('echo b""anc-ok');
     await jusqua(() => /banc-ok/.test(document.getElementById('termOut').textContent), 8000);

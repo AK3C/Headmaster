@@ -24,7 +24,7 @@ Points a ne jamais perdre de vue :
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
-  `node test/code.js` (l'univers code : 36 controles, dont un **second passage en fenetre
+  `node test/code.js` (l'univers code : 47 controles, dont un **second passage en fenetre
   de telephone** — l'arbre y sort du flux de la grille et decale tout ce qui suit, ce qui
   ne se voit sur aucun ecran d'ordinateur ; il compare aussi l'arbre de `code.html` a
   celui d'`index.html`, caractere pour caractere).

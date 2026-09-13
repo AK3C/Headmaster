@@ -134,6 +134,22 @@ fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
 fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
 fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
 
+// Un vrai depot, avec un commit et un fichier modifie par-dessus : le panneau git n'a
+// rien a dire d'un dossier nu. L'identite est posee LOCALEMENT — le banc ne doit pas
+// dependre de la configuration git de la machine, ni la modifier.
+const g = (...a) => spawnSync('git', a, { cwd: projet, stdio: 'ignore' });
+g('init', '-b', 'main');
+g('config', 'user.email', 'banc@exemple.test');
+g('config', 'user.name', 'Banc');
+g('add', '-A');
+g('commit', '-m', 'premier jet');
+// Un distant qui ne s'appelle PAS `origin` : c'est le cas de `~/pd-cloud` lui-meme
+// (`headmaster`), et l'atelier annoncait « aucun depot distant » en proposant d'en
+// creer un second. Le distant pointe un dossier local : rien ne sort de la machine.
+g('remote', 'add', 'headmaster', path.join(tmp, 'ailleurs.git'));
+fs.appendFileSync(path.join(projet, 'README.md'), '\nune ligne de plus\n');
+fs.writeFileSync(path.join(projet, 'tools', 'neuf.py'), 'print(1)\n');
+
 const PORT_API = 8960 + Math.floor(Math.random() * 30);
 const PORT_PAGE = PORT_API + 1;
 const srvApi = spawn(process.execPath, [path.join(RACINE, 'server.js'),
