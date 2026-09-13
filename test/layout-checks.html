@@ -352,6 +352,23 @@ setTimeout(async () => {
       const comp = document.querySelector('#composer');
       const h0 = document.body.getBoundingClientRect().height;
       byId_toast_reset();
+      // UN CLAVIER EXTERNE N'OCCUPE PAS L'ECRAN : avec un clavier branche, on met le
+      // curseur dans le champ en TAPANT une touche, et l'app se serrait de quatre cents
+      // pixels pour degager la place d'un clavier qui n'apparaitra jamais.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      ta.disabled = false;
+      ta.focus();
+      ta.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await dors(1100);
+      R('le curseur donne AU CLAVIER ne serre pas l app',
+        Math.abs(document.body.getBoundingClientRect().height - h0) <= 2,
+        'corps de ' + Math.round(document.body.getBoundingClientRect().height)
+          + 'px, il faisait ' + Math.round(h0) + 'px');
+      ta.blur();
+      ta.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await dors(300);
+      // ... alors qu'un doigt pose sur le champ, si
+      document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       // `focusin` REMONTE jusqu'au document : c'est ce qui rend le mecanisme insensible
       // a une barre de saisie reconstruite. On l'envoie donc comme le navigateur le fait.
       ta.disabled = false;

@@ -7310,6 +7310,9 @@ if (window.visualViewport) {
     // le curseur, et on l'oublie quand il le rend.
     if (!CURSEUR) return;
     const mesure = Math.round(window.innerHeight - vv.height);
+    // le curseur vient d'une TOUCHE et non d'un doigt : clavier externe, rien a degager.
+    // Une vraie mesure, elle, l'emporte toujours — s'il occupe l'ecran, on le sait.
+    if (mesure <= 80 && VU_TOUCHE > VU_DOIGT) return;
     const kb = mesure > 80 ? mesure : clavierEstime();
     const h = Math.max(240, Math.round(window.innerHeight - kb));
     if (Math.abs((parseFloat(document.body.style.height) || 0) - h) <= 2) return;
@@ -7365,6 +7368,18 @@ if (window.visualViewport) {
   const surChamp = (t) => !!t && (t.id === 'txt'
     || (t.closest && t.closest('#composer, #tCmd, #dlgTerm')));
   let CURSEUR = null;
+  /**
+   * UN CLAVIER EXTERNE N'OCCUPE PAS L'ECRAN.
+   *
+   * Avec un clavier branche, on met le curseur dans le champ en tapant une touche (`a`)
+   * — et l'app se serrait de quatre cents pixels pour degager la place d'un clavier qui
+   * n'apparaitra jamais. Rien dans le navigateur ne dit s'il y en a un ; ce qu'on sait,
+   * en revanche, c'est CE QUI a donne le curseur au champ. Un doigt : le clavier
+   * d'iOS va monter. Une touche : il y a deja un clavier, et il est sur la table.
+   */
+  let VU_DOIGT = 0, VU_TOUCHE = 0;
+  document.addEventListener('pointerdown', () => { VU_DOIGT = Date.now(); }, true);
+  document.addEventListener('keydown', () => { VU_TOUCHE = Date.now(); }, true);
   document.addEventListener('focusin', (e) => {
     if (!surChamp(e.target)) return;
     CURSEUR = e.target;
