@@ -4263,6 +4263,20 @@ async function handle(req, res, url) {
       // couche d'encre a cote d'un PDF. Le DOSSIER PARENT doit exister : l'URL est sans
       // token, un `mkdir -p` sur un chemin tape au doigt serait un ecrire-ou-tu-veux sur
       // tout le disque pour qui est sur le tailnet. Meme regle que l'ajout de projet.
+      // `dossier` : un nom SANS EXTENSION n'est pas un fichier, c'est un rangement. On
+      // n'inventait plus une extension a sa place (`.txt`, `.md`) — ce qui donnait des
+      // fichiers dont personne ne voulait la ou l'on demandait un dossier.
+      if (body.dossier) {
+        const parent = path.dirname(f);
+        if (!fs.existsSync(parent)) return send(res, 400, { error: 'le dossier parent n existe pas' });
+        if (st) {
+          if (st.isDirectory()) return send(res, 200, { ok: true, dir: f, deja: true });
+          return send(res, 409, { error: 'un fichier porte deja ce nom' });
+        }
+        try { fs.mkdirSync(f); } catch (e) { return send(res, 500, { error: String(e) }); }
+        log(`dossier cree depuis l'editeur : ${f}`);
+        return send(res, 200, { ok: true, dir: f });
+      }
       if (!st && body.create) {
         const parent = path.dirname(f);
         if (!fs.existsSync(parent)) return send(res, 400, { error: 'le dossier parent n existe pas' });

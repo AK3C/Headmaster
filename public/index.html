@@ -5411,16 +5411,22 @@ function treeMenu(x, y, chemin, estDossier) {
  * l'arbre et l'editeur ne savent pas quoi ouvrir.
  */
 async function nouvelleNote(dossier) {
-  const nom = prompt('nom de la note', 'cours-' + new Date().toISOString().slice(0, 10) + '.md');
+  const nom = prompt('nom de la note — sans extension, c est un dossier',
+    'cours-' + new Date().toISOString().slice(0, 10) + '.md');
   if (!nom) return;
   const propre = String(nom).replace(/[/\\]/g, '-').trim();
-  const chemin = String(dossier).replace(/\/+$/, '') + '/' + (/\.[A-Za-z0-9]+$/.test(propre) ? propre : propre + '.md');
-  const r = await post('/api/file', { path: chemin, text: '', create: true })
+  if (!propre) return;
+  const chemin = String(dossier).replace(/\/+$/, '') + '/' + propre;
+  const estDossier = !/\.[A-Za-z0-9]+$/.test(propre);
+  const r = await post('/api/file',
+    estDossier ? { path: chemin, dossier: true } : { path: chemin, text: '', create: true })
     .catch((e) => ({ error: String(e && e.message || e) }));
   if (r.error) return toast('echec : ' + r.error);
   TREE_OPEN.add(dossier);
   await treeLoad(dossier);
+  if (estDossier) { TREE_OPEN.add(chemin); await treeLoad(chemin); }
   renderTree();
+  if (estDossier) return toast('dossier cree : ' + propre);
   openFile(chemin);
 }
 

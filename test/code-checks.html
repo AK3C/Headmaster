@@ -216,6 +216,31 @@ async function jeuEtroit(PROJET) {
       !document.body.classList.contains('sansarbre') && !document.body.classList.contains('sansia'));
     ETROIT_TEST = null;
 
+    /* ---------- CREER : le point tranche ----------
+       `moteur.py` est un fichier, `moteur` est un rangement. On ajoutait `.txt` a la
+       place de l'extension manquante : on obtenait un fichier la ou l'on voulait un
+       dossier, et il fallait un terminal pour le defaire. */
+    {
+      const vrai = window.prompt;
+      window.prompt = () => 'brouillons';
+      await nouveauFichier(PROJET);
+      const t = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
+      const e = (t.entries || []).find((x) => x.name === 'brouillons');
+      dis('un nom sans extension fait un DOSSIER', e ? (e.dir ? 'dossier' : 'fichier') : 'rien',
+        !!e && e.dir === true);
+      dis('... et aucun fichier « brouillons.txt » n a ete invente',
+        (t.entries || []).some((x) => x.name === 'brouillons.txt') ? 'invente' : 'aucun',
+        !(t.entries || []).some((x) => x.name === 'brouillons.txt'));
+
+      window.prompt = () => 'note.md';
+      await nouveauFichier(PROJET);
+      const t2 = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
+      const f = (t2.entries || []).find((x) => x.name === 'note.md');
+      dis('... un nom avec extension reste un fichier', f ? (f.dir ? 'dossier' : 'fichier') : 'rien',
+        !!f && !f.dir);
+      window.prompt = vrai;
+    }
+
     /* ---------- l'editeur ---------- */
     await openFile(PROJET + '/src/fft.c');
     await jusqua(() => !!document.getElementById('edText'));

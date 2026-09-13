@@ -1071,24 +1071,31 @@ function treeMenu(x, y, chemin, estDossier) {
 }
 
 /**
- * Creer un fichier. L'extension est ajoutee s'il n'y en a pas : sans elle, l'arbre et
- * l'editeur ne savent pas quoi ouvrir — c'est la regle que suivent aussi les agents.
+ * Creer un fichier — ou un DOSSIER. Le point tranche : `moteur.py` est un fichier,
+ * `moteur` est un rangement. On ajoutait une extension a la place de celle qui manquait
+ * (`.txt`), ce qui donnait un fichier dont personne ne voulait la ou l'on voulait un
+ * dossier ; et l'extension reste obligatoire pour un fichier, l'arbre et l'editeur s'en
+ * servant pour savoir quoi ouvrir.
  */
 async function nouveauFichier(dossier) {
-  const nom = prompt('nom du fichier', 'nouveau.py');
+  const nom = prompt('nom du fichier — sans extension, c est un dossier', 'nouveau.py');
   if (!nom) return;
   const propre = String(nom).replace(/[/\\]/g, '-').trim();
   if (!propre) return;
-  const chemin = String(dossier).replace(/\/+$/, '') + '/'
-    + (/\.[A-Za-z0-9]+$/.test(propre) ? propre : propre + '.txt');
-  const r = await post('/api/file', { path: chemin, text: '', create: true })
+  const chemin = String(dossier).replace(/\/+$/, '') + '/' + propre;
+  const estDossier = !/\.[A-Za-z0-9]+$/.test(propre);
+  const r = await post('/api/file',
+    estDossier ? { path: chemin, dossier: true } : { path: chemin, text: '', create: true })
     .catch((e) => ({ error: String((e && e.message) || e) }));
   if (r.error) return toast('echec : ' + r.error);
   TREE.delete(dossier);
   TREE_OPEN.add(dossier);
   TREE_LIMIT.delete(dossier);
   await treeLoad(dossier);
+  // le dossier neuf s'ouvre : sinon rien ne bouge a l'ecran et l'on croit que ca a rate
+  if (estDossier) { TREE_OPEN.add(chemin); await treeLoad(chemin); }
   renderTree();
+  if (estDossier) return toast('dossier cree : ' + propre);
   openFile(chemin);
 }
 
