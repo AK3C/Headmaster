@@ -139,6 +139,78 @@
   .cv.neuf b{color:var(--dim);font:700 10px/1 var(--mono);letter-spacing:.6px;text-align:center}
   .cv.neuf em{font-style:normal;font-size:26px;line-height:1;margin-bottom:8px;color:#2f3b4c}
 
+  /* ---------- les matieres : ce qui vient de l'ecole ---------- */
+  /* Sous une separation franche, et JAMAIS melange aux carnets qu'on ecrit soi-meme :
+     un poly de 200 pages et une page de brouillon ne se rangent pas ensemble, et la
+     bibliotheque du haut doit rester celle qu'on a faite a la main. */
+  /* `[hidden]` du navigateur perd contre un selecteur de CLASSE. Sans ces deux lignes,
+     la grille des carnets et la barre de recherche restaient a l'ecran au-dessus du
+     sommaire d'un classeur : on ouvrait une matiere et la bibliotheque restait dessous.
+     Meme piege que `#cbar[hidden]` plus haut. */
+  #grille[hidden],#biblio .barre[hidden]{display:none}
+  #matieres{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+  #matieres[hidden]{display:none}
+  .sepm{display:flex;align-items:center;gap:9px;margin-bottom:14px}
+  .sepm h2{margin:0;font:700 10px/1 var(--mono);letter-spacing:1.2px;color:var(--txt)}
+  .sepm em{font:600 9px/1 var(--mono);font-style:normal;color:#3d4a5c;letter-spacing:.4px}
+  .sepm .grow{flex:1}
+  .sepm b{display:grid;place-items:center;width:32px;height:32px;cursor:pointer;
+    border-radius:10px;background:#0b1018;border:1px solid #1c2836;
+    font:700 13px/1 var(--mono);color:var(--dim)}
+  .sepm b:active{color:var(--txt);background:#0c131d}
+  /* Le temoin de recherche tourne : sans lui, un bouton qui met quinze secondes a
+     repondre passe pour un bouton mort, et on le tape trois fois. */
+  .sepm b.tourne{color:var(--accent);border-color:#2f4a6d;animation:vire 1s linear infinite}
+  @keyframes vire{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.sepm b.tourne{animation:none}}
+  /* une pastille sur l'engrenage quand une matiere vient d'ouvrir et n'est pas suivie */
+  .sepm b.neuf::after{content:'';position:absolute;margin:-22px 0 0 18px;width:7px;height:7px;
+    border-radius:50%;background:var(--ok)}
+  .cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:13px}
+  /* Un CLASSEUR, pas une couverture : plus large, des intercalaires sur la tranche
+     droite, et ce qu'il contient ecrit dessus. On le reconnait a sa silhouette. */
+  .cl{position:relative;aspect-ratio:3/4;background:#f2efe9;border:1px solid #d7d2c8;
+    border-radius:7px;padding:14px 22px 11px 20px;display:flex;flex-direction:column;
+    overflow:hidden;cursor:pointer;transition:transform .12s ease-out}
+  .cl:active{transform:scale(.97)}
+  .cl i{position:absolute;left:5px;top:5px;bottom:5px;width:8px;border-radius:3px}
+  .cl u{position:absolute;right:-1px;width:11px;height:13%;border-radius:3px 0 0 3px;
+    opacity:.85;border:1px solid #00000022;border-right:none}
+  .cl b{font:800 13px/1.3 inherit;color:#1b1f26;letter-spacing:-.2px;overflow-wrap:anywhere;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .cl em{margin-top:7px;font:600 9px/1.4 var(--mono);font-style:normal;color:#7a746a}
+  .cl s{margin-top:auto;text-decoration:none;font:700 8px/1 var(--mono);letter-spacing:.4px;color:#a39c8f}
+  /* ---------- le sommaire d'un classeur ---------- */
+  #classeur[hidden]{display:none}
+  #classeur .tete{display:flex;align-items:center;gap:9px;margin-bottom:16px}
+  #classeur .tete b{font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim);
+    background:#0b1018;border:1px solid #1c2836;border-radius:10px;padding:9px 11px;cursor:pointer}
+  #classeur .tete h2{margin:0;font:700 11px/1.3 inherit;color:var(--txt)}
+  #classeur h3{margin:18px 0 8px;font:700 9px/1.3 var(--mono);letter-spacing:1px;color:#46536a}
+  #classeur h3:first-of-type{margin-top:0}
+  .li{display:flex;align-items:center;gap:9px;padding:12px;margin-bottom:7px;cursor:pointer;
+    background:var(--panel2);border:1px solid var(--line);border-radius:11px}
+  .li:active{border-color:#2f4a6d}
+  .li span{flex:1;min-width:0;font:600 12.5px/1.25 inherit;color:var(--txt);overflow-wrap:anywhere}
+  .li s{text-decoration:none;font:600 9px/1 var(--mono);color:#46536a;flex:0 0 auto}
+  /* le point ambre dit « tu as ecrit dessus » — c'est ce qu'on risque de perdre au
+     retour a la version de base, donc ce qu'il faut voir avant d'appuyer */
+  .li em{font-style:normal;font-size:9px;color:#e0a33a;flex:0 0 auto}
+  .li u{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;
+    text-decoration:none;background:#0b1018;border:1px solid #1c2836;
+    font:700 12px/1 var(--mono);color:#46536a}
+  .li u:active{color:#ffd9d4;border-color:#4a2020;background:#1a1013}
+  /* ---------- quelles matieres suivre ---------- */
+  #suivis{margin-bottom:14px}
+  #suivis[hidden]{display:none}
+  #suivis .ln{display:flex;align-items:center;gap:9px;padding:10px 12px;margin-bottom:6px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:11px;cursor:pointer}
+  #suivis .ln i{width:16px;height:16px;border-radius:5px;border:1px solid #2a3a52;flex:0 0 auto;
+    display:grid;place-items:center;font:700 10px/1 var(--mono);color:#050810}
+  #suivis .ln.on i{background:var(--accent);border-color:var(--accent)}
+  #suivis .ln span{flex:1;min-width:0;font:600 12px/1.25 inherit;color:var(--txt);overflow-wrap:anywhere}
+  #suivis .ln s{text-decoration:none;font:600 9px/1 var(--mono);color:#46536a}
+
   /* ---------- un carnet ouvert ---------- */
   /* LA SELECTION D'APPLE N'EXISTE QUE SUR LE TEXTE DU DOCUMENT.
      Partout ailleurs dans le carnet, un appui long ouvrait son menu — « Copier,
@@ -430,6 +502,20 @@
         <span class="tri" id="tri">les plus recents d'abord</span>
       </div>
       <div class="carnets" id="grille"></div>
+      <!-- Les matieres de l'ecole, SOUS une separation : elles arrivent toutes seules
+           de Moodle, on ne les a pas ecrites, et elles ne doivent pas noyer les carnets
+           du dessus. -->
+      <div id="matieres" hidden>
+        <div class="sepm">
+          <h2>MATIERES</h2><em id="matmaj"></em><span class="grow"></span>
+          <b id="matsync" title="chercher du nouveau sur Moodle">&#8635;</b>
+          <b id="matcfg" title="quelles matieres suivre">&#9881;</b>
+        </div>
+        <div id="suivis" hidden></div>
+        <div class="cls" id="classeurs"></div>
+      </div>
+      <!-- le sommaire d'un classeur : il prend la place de la bibliotheque -->
+      <div id="classeur" hidden></div>
       <input type="file" id="pdf" accept="application/pdf,.pdf" hidden>
     </div>
 
@@ -736,58 +822,270 @@ async function ouvreBiblio() {
   $('#biblio').style.display = '';
   $('#cbar').hidden = true;
   $('#titre').hidden = false;
-  const r = await api('/api/notes').catch((e) => { dis('bibliotheque : ' + e.message); return { notes: [] }; });
+  // les deux en meme temps : l'etat de Moodle est un fichier sur le disque du serveur,
+  // il ne doit pas faire attendre l'affichage des carnets
+  const [r] = await Promise.all([
+    api('/api/notes').catch((e) => { dis('bibliotheque : ' + e.message); return { notes: [] }; }),
+    litMoodle(),
+  ]);
   rendBiblio(r.notes || []);
 }
 
+/**
+ * La bibliotheque a deux etages, et la separation entre eux est tout l'interet : EN
+ * HAUT ce qu'on a ecrit soi-meme — un carnet vierge, un PDF qu'on a pose la —, EN BAS
+ * ce qui vient de l'ecole, range par matiere. Melanges, les trois carnets de brouillon
+ * disparaissent derriere les vingt-six polycopies rapatries le matin meme.
+ *
+ * La recherche, elle, ignore la separation : on cherche un titre, pas un rangement.
+ */
 function rendBiblio(notes) {
   BIBLIO = notes;
   const q = ($('#q').value || '').toLowerCase().trim();
-  const list = q ? notes.filter((c) => (c.titre || '').toLowerCase().includes(q)) : notes;
+  // dans un classeur ouvert, c'est son sommaire qu'on redessine — sauf si l'on cherche
+  if (VUEMAT && !q && notes.some((c) => c.matiere && c.matiere.id === VUEMAT)) return rendClasseur(VUEMAT);
+  VUEMAT = null;
+  $('#classeur').hidden = true;
+  $('#biblio .barre').hidden = false;
+  $('#grille').hidden = false;
+  const perso = notes.filter((c) => !c.matiere);
+  const list = q
+    ? notes.filter((c) => (c.titre || '').toLowerCase().includes(q)
+      || (c.matiere && (c.matiere.court || '').toLowerCase().includes(q)))
+    : perso;
   const g = $('#grille');
   g.innerHTML = '';
-  for (const c of list) {
-    const el = document.createElement('div');
-    el.className = 'cv';
-    el.innerHTML = `<i style="background:${esc(c.tranche || '#4f8be3')}"></i>`
-      + `<b>${esc(c.titre)}</b>`
-      + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
-      + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
-    el.onclick = async (ev) => {
-      if (ev.target.classList.contains('x')) {
-        ev.stopPropagation();
-        if (!await demande('METTRE A LA CORBEILLE',
-          `« ${c.titre} » ira dans la corbeille. Rien n'est efface du disque.`,
-          'A LA CORBEILLE')) return;
-        return api('/api/notes/' + c.id, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ supprime: true }),
-        }).then(() => { fermeOnglet(c.id); ouvreBiblio(); })
-          .catch((e) => dis('echec — ' + e.message));
-      }
-      ouvreCarnet(c.id);
+  for (const c of list) g.appendChild(tuileCarnet(c));
+  // La tuile de creation FERME la grille : c'est le geste qu'on cherche quand on n'a
+  // rien trouve, et au premier lancement c'est la seule chose a l'ecran. Pendant une
+  // recherche elle n'a rien a y faire — on cherche, on ne cree pas.
+  if (!q) {
+    const neuf = document.createElement('div');
+    neuf.className = 'cv neuf';
+    neuf.innerHTML = '<em>+</em><b>NOUVEAU</b>';
+    neuf.onclick = creeCarnet;
+    g.appendChild(neuf);
+    const imp = document.createElement('div');
+    imp.className = 'cv neuf';
+    imp.innerHTML = '<em>&#8681;</em><b>IMPORTER<br>UN PDF</b>';
+    imp.onclick = () => $('#pdf').click();
+    g.appendChild(imp);
+  }
+  const mat = $('#matieres');
+  mat.hidden = !!q || !(MOODLE.actif || notes.some((c) => c.matiere));
+  if (!mat.hidden) rendClasseurs(notes);
+}
+
+/** Une couverture. Le « × » va a la corbeille, le reste du carton ouvre le carnet. */
+function tuileCarnet(c) {
+  const el = document.createElement('div');
+  el.className = 'cv';
+  el.innerHTML = `<i style="background:${esc(c.tranche || '#4f8be3')}"></i>`
+    + `<b>${esc(c.titre)}</b>`
+    + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
+    + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
+  el.onclick = async (ev) => {
+    if (ev.target.classList.contains('x')) {
+      ev.stopPropagation();
+      if (!await demande('METTRE A LA CORBEILLE',
+        `« ${c.titre} » ira dans la corbeille. Rien n'est efface du disque.`,
+        'A LA CORBEILLE')) return;
+      return api('/api/notes/' + c.id, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ supprime: true }),
+      }).then(() => { fermeOnglet(c.id); ouvreBiblio(); })
+        .catch((e) => dis('echec — ' + e.message));
+    }
+    ouvreCarnet(c.id);
+  };
+  // a la CORBEILLE, pas efface : un carnet, c'est des heures de cours, et un dossier
+  // deplace se recupere a la main
+  const x = document.createElement('s');
+  x.className = 'x'; x.textContent = '×';
+  x.title = 'mettre a la corbeille';
+  el.appendChild(x);
+  return el;
+}
+
+/* ---------- les matieres ---------- */
+
+let MOODLE = { actif: false, maj: 0, cours: [] };
+let VUEMAT = null;
+
+/** Les carnets ranges par matiere, dans l'ordre ou Moodle presente les cours. */
+function parMatiere(notes) {
+  const par = new Map();
+  for (const c of notes) {
+    if (!c.matiere || !c.matiere.id) continue;
+    const m = par.get(c.matiere.id) || {
+      id: c.matiere.id, nom: c.matiere.nom || '', court: c.matiere.court || c.matiere.nom || '',
+      couleur: c.matiere.couleur || '#4f8be3', docs: [], pages: 0,
     };
-    // a la CORBEILLE, pas efface : un carnet, c'est des heures de cours, et un dossier
-    // deplace se recupere a la main
-    const x = document.createElement('s');
-    x.className = 'x'; x.textContent = '×';
-    x.title = 'mettre a la corbeille';
-    el.appendChild(x);
+    m.docs.push(c);
+    m.pages += c.pages.length;
+    par.set(m.id, m);
+  }
+  const ordre = new Map((MOODLE.cours || []).map((c, i) => [String(c.id), i]));
+  const rang = (m) => (ordre.has(m.id) ? ordre.get(m.id) : 999);
+  // dans un classeur, l'ordre est celui du PROF (le rang Moodle), pas celui de la
+  // derniere retouche : le cours, ses TD et leurs corriges se suivent
+  for (const m of par.values()) {
+    m.docs.sort((a, b) => ((a.matiere.rang || 0) - (b.matiere.rang || 0))
+      || String(a.titre).localeCompare(String(b.titre)));
+  }
+  return [...par.values()].sort((a, b) => rang(a) - rang(b) || a.court.localeCompare(b.court));
+}
+
+function rendClasseurs(notes) {
+  const g = $('#classeurs');
+  g.innerHTML = '';
+  const mats = parMatiere(notes);
+  for (const m of mats) {
+    const el = document.createElement('div');
+    el.className = 'cl';
+    // les intercalaires : un par document, cinq au plus — au-dela ils ne se comptent
+    // plus, ils ne font que dire « il y en a beaucoup »
+    const n = Math.min(5, m.docs.length);
+    let ong = '';
+    for (let i = 0; i < n; i++) ong += `<u style="background:${esc(m.couleur)};top:${18 + i * 17}%"></u>`;
+    el.innerHTML = `<i style="background:${esc(m.couleur)}"></i>${ong}`
+      + `<b>${esc(m.court)}</b>`
+      + `<em>${m.docs.length} document${m.docs.length > 1 ? 's' : ''} · ${m.pages} pages</em>`
+      + `<s>${esc(quand(Math.max.apply(null, m.docs.map((c) => c.modifie || 0))))}</s>`;
+    el.onclick = () => { VUEMAT = m.id; rendClasseur(m.id); };
     g.appendChild(el);
   }
-  // La tuile de creation FERME la grille : c'est le geste qu'on cherche quand on n'a
-  // rien trouve, et au premier lancement c'est la seule chose a l'ecran.
-  const neuf = document.createElement('div');
-  neuf.className = 'cv neuf';
-  neuf.innerHTML = '<em>+</em><b>NOUVEAU</b>';
-  neuf.onclick = creeCarnet;
-  g.appendChild(neuf);
-  const imp = document.createElement('div');
-  imp.className = 'cv neuf';
-  imp.innerHTML = '<em>&#8681;</em><b>IMPORTER<br>UN PDF</b>';
-  imp.onclick = () => $('#pdf').click();
-  g.appendChild(imp);
+  $('#matmaj').textContent = MOODLE.maj ? 'vu ' + quand(MOODLE.maj) : (MOODLE.actif ? 'jamais cherche' : 'aucun jeton');
+  // une pastille sur l'engrenage quand une matiere fraiche n'est pas encore suivie
+  const neuves = (MOODLE.cours || []).filter((c) => !c.suivi && !c.ecarte && c.debut
+    && Date.now() - c.debut < 100 * 86400000).length;
+  $('#matcfg').classList.toggle('neuf', !!neuves);
 }
+
+/**
+ * Le sommaire d'un classeur : les sections de Moodle, dans l'ordre du prof, et chaque
+ * document avec ce qu'on en a fait. Il prend la place de la bibliotheque — un classeur
+ * ouvert, on ne regarde que lui.
+ */
+function rendClasseur(id) {
+  const m = parMatiere(BIBLIO).find((x) => x.id === id);
+  if (!m) { VUEMAT = null; return rendBiblio(BIBLIO); }
+  $('#biblio .barre').hidden = true;
+  $('#grille').hidden = true;
+  $('#matieres').hidden = true;
+  const el = $('#classeur');
+  el.hidden = false;
+  el.innerHTML = '';
+  const tete = document.createElement('div');
+  tete.className = 'tete';
+  tete.innerHTML = '<b>&#8249; CARNETS</b>'
+    + `<h2>${esc(m.court)}</h2>`;
+  tete.querySelector('b').onclick = () => { VUEMAT = null; rendBiblio(BIBLIO); };
+  el.appendChild(tete);
+  let section = null;
+  for (const c of m.docs) {
+    const s = (c.matiere && c.matiere.section) || '';
+    if (s !== section) {
+      section = s;
+      const h = document.createElement('h3');
+      h.textContent = s || 'DOCUMENTS';
+      el.appendChild(h);
+    }
+    const li = document.createElement('div');
+    li.className = 'li';
+    // « tu as ecrit dessus » : le carnet a ete touche apres sa creation. C'est ce qu'on
+    // risque de perdre en rechargeant, donc ce qu'il faut voir AVANT d'appuyer.
+    const ecrit = (c.modifie || 0) > (c.cree || 0) + 2000;
+    li.innerHTML = `<span>${esc(c.titre)}</span>`
+      + (ecrit ? '<em>&#9679;</em>' : '')
+      + `<s>${c.pages.length} p.</s>`
+      + '<u title="reprendre la version de Moodle et effacer mes traits">&#8635;</u>';
+    li.onclick = (ev) => {
+      if (ev.target.tagName === 'U') { ev.stopPropagation(); return versionBase(c); }
+      ouvreCarnet(c.id);
+    };
+    el.appendChild(li);
+  }
+  return undefined;
+}
+
+/**
+ * Reprendre le document du prof et jeter ses propres traits. Une seule question, mais
+ * elle est franche : ce qui disparait, ce sont des heures de cours annotees.
+ */
+async function versionBase(c) {
+  if (!await demande('VERSION DE BASE',
+    `« ${c.titre} » reprendra le document de Moodle. Tout ce que tu as ecrit dessus sera efface.`,
+    'RECHARGER')) return;
+  dis('rechargement du document…');
+  try {
+    await api('/api/notes/' + c.id + '/base', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    dis('version de base rechargee');
+    ouvreBiblio();
+  } catch (e) { dis('echec — ' + e.message); }
+}
+
+/**
+ * Aller voir Moodle. Ce bouton ne reveille AUCUN agent : c'est le serveur qui interroge
+ * l'ecole, ce qui le rend gratuit et utilisable quand il n'y a pas un agent en vie.
+ */
+async function chercheMoodle() {
+  const b = $('#matsync');
+  if (b.classList.contains('tourne')) return;
+  b.classList.add('tourne');
+  dis('Moodle : recherche…');
+  try {
+    const r = await api('/api/moodle/sync', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    const bouts = [];
+    if (r.nouveaux && r.nouveaux.length) bouts.push(r.nouveaux.length + ' nouveau' + (r.nouveaux.length > 1 ? 'x' : ''));
+    if (r.majs && r.majs.length) bouts.push(r.majs.length + ' mis a jour');
+    if (r.neuves && r.neuves.length) bouts.push(r.neuves.length + ' matiere' + (r.neuves.length > 1 ? 's' : '') + ' a suivre');
+    if (r.erreurs && r.erreurs.length) bouts.push(r.erreurs.length + ' en echec');
+    dis(bouts.length ? 'Moodle : ' + bouts.join(', ') : 'Moodle : rien de neuf');
+    await litMoodle();
+    ouvreBiblio();
+  } catch (e) { dis('Moodle : ' + e.message); }
+  finally { b.classList.remove('tourne'); }
+}
+
+/** L'etat de Moodle, lu sur le disque du serveur : il ne va pas voir l'ecole pour ca. */
+async function litMoodle() {
+  try { MOODLE = await api('/api/moodle'); } catch { MOODLE = { actif: false, maj: 0, cours: [] }; }
+  if (!Array.isArray(MOODLE.cours)) MOODLE.cours = [];
+}
+
+/**
+ * Quelles matieres suivre. La liste complete des cours ou l'on est inscrit, la plus
+ * recente en tete : une scolarite en compte trente-sept et un demi-millier de PDF —
+ * tout rapatrier, c'est 315 Mo et une bibliotheque illisible.
+ */
+function rendSuivis() {
+  const el = $('#suivis');
+  el.innerHTML = '';
+  for (const c of (MOODLE.cours || [])) {
+    const ln = document.createElement('div');
+    ln.className = 'ln' + (c.suivi ? ' on' : '');
+    ln.innerHTML = `<i>${c.suivi ? '&#10003;' : ''}</i><span>${esc(c.nom || c.court)}</span>`
+      + `<s>${c.docs ? c.docs + ' doc' : ''}</s>`;
+    ln.onclick = async () => {
+      ln.classList.toggle('on');
+      try {
+        MOODLE = await api('/api/moodle/cours', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: c.id, suivi: !c.suivi }),
+        });
+        rendSuivis();
+        rendClasseurs(BIBLIO);
+      } catch (e) { dis('echec — ' + e.message); }
+    };
+    el.appendChild(ln);
+  }
+}
+
 let BIBLIO = [];
 
 function quand(t) {
@@ -4349,6 +4647,14 @@ function navVers(dir) {
 }
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
+$('#matsync').addEventListener('click', chercheMoodle);
+// L'engrenage est un interrupteur : la liste des matieres se deplie sous le titre,
+// pas dans une fenetre de plus — on y va pour cocher deux cases et on repart.
+$('#matcfg').addEventListener('click', () => {
+  const el = $('#suivis');
+  el.hidden = !el.hidden;
+  if (!el.hidden) rendSuivis();
+});
 
 $('#cback').onclick = () => ouvreBiblio();
 $('#tpoign').onclick = () => ouvreTuteur();

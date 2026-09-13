@@ -2777,6 +2777,481 @@ function listeCarnets() {
     .sort((a, b) => (b.modifie || 0) - (a.modifie || 0));
 }
 
+/**
+ * Ecrire un carnet-PDF sur le disque : une feuille par page du document, le document
+ * lui-meme a cote, et la fiche qui les relie. C'est le geste commun a l'import depuis le
+ * telephone et au rapatriement depuis Moodle — il ne doit exister qu'a un seul endroit.
+ * `extra` porte ce que le carnet sait de son origine ; le reste du code le recopie sans
+ * jamais le lire.
+ */
+function ecritCarnetPdf(id, o) {
+  const ratios = (o.ratios || []).map(Number).filter((x) => x > 0.1 && x < 10);
+  const n = Math.max(1, Math.min(ratios.length || 1, 2000));
+  fs.mkdirSync(path.join(NOTES_DIR, id), { recursive: true });
+  const pages = [];
+  for (let i = 1; i <= n; i++) {
+    const nom = 'p' + String(i).padStart(3, '0');
+    ecrit(path.join(NOTES_DIR, id, nom + '.json'), { v: 1, papier: null, traits: [] });
+    pages.push(nom);
+  }
+  fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), o.octets);
+  const c = Object.assign({
+    v: 1, titre: o.titre, papier: 'blanc', tranche: o.tranche || '#4f8be3',
+    pdf: 'source.pdf', ratios: ratios.slice(0, n),
+    // QUELLE page du PDF chaque feuille montre. Sans cette liste, inserer une feuille
+    // decalait tous les fonds suivants d'un rang.
+    fonds: pages.map((_, k) => k + 1),
+    pages, cree: Date.now(), modifie: Date.now(),
+  }, o.extra || {});
+  ecrit(path.join(NOTES_DIR, id, 'carnet.json'), c);
+  return Object.assign({}, c, { id });
+}
+
+/**
+ * Remplacer le DOCUMENT d'un carnet sans toucher a l'encre (`vide` faux), ou en la
+ * jetant (`vide` vrai, le bouton « version de base »).
+ *
+ * Le point delicat est la liste des FONDS : dans un carnet ou l'on a insere des feuilles
+ * blanches, elle ne suit plus le rang des pages, et la reconstruire d'office decalerait
+ * tout le polycopie d'un cran. On ne la refait donc que si elle etait restee droite —
+ * sinon on se contente d'ajouter les pages qui manquent au bout.
+ */
+function remplaceFond(id, octets, ratios, vide) {
+  const c = lireCarnet(id);
+  if (!c) return null;
+  const prop = (ratios || []).map(Number).filter((x) => x > 0.1 && x < 10);
+  const n = Math.max(1, Math.min(prop.length || 1, 2000));
+  fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), octets);
+  const droite = Array.isArray(c.fonds) && c.fonds.every((f, k) => f === k + 1);
+  if (vide || droite) {
+    const pages = [];
+    for (let i = 1; i <= n; i++) {
+      const nom = 'p' + String(i).padStart(3, '0');
+      const f = path.join(NOTES_DIR, id, nom + '.json');
+      // `vide` : la feuille repart blanche. Sinon on ne cree que ce qui manque —
+      // l'encre des pages deja la n'a aucune raison de disparaitre.
+      if (vide || !fs.existsSync(f)) ecrit(f, { v: 1, papier: null, traits: [] });
+      pages.push(nom);
+    }
+    c.pages = pages;
+    c.fonds = pages.map((_, k) => k + 1);
+    c.ratios = prop.slice(0, n);
+  } else {
+    // carnet remanie a la main : on ajoute au bout les pages nouvelles du document
+    for (let i = c.fonds.filter((x) => x !== null).length; i < n; i++) {
+      const nom = 'p' + String(c.pages.length + 1).padStart(3, '0');
+      ecrit(path.join(NOTES_DIR, id, nom + '.json'), { v: 1, papier: null, traits: [] });
+      c.pages.push(nom);
+      c.fonds.push(i + 1);
+      c.ratios.push(prop[i] || (297 / 210));
+    }
+  }
+  c.pdf = 'source.pdf';
+  c.papier = 'blanc';
+  c.modifie = Date.now();
+  ecrit(path.join(NOTES_DIR, id, 'carnet.json'), c);
+  return Object.assign({}, c, { id });
+}
+
+/* ---------------------------------------------------------------- moodle ---
+ * Les polycopies du semestre, rapatries en carnets.
+ *
+ * Moodle sait tout dire de ses cours par son service web (`/webservice/rest/server.php`)
+ * — a condition d'avoir un JETON. Celui-ci ne s'obtient pas par mot de passe : l'ecole
+ * est en SSO Microsoft, `login/token.php` refuse toujours. Il vient du parcours de l'app
+ * mobile (`admin/tool/mobile/launch.php`), se recolte UNE fois dans un navigateur, et
+ * vit ensuite dans `~/.moodle-env` — hors du depot, comme `~/.pd-env`.
+ *
+ * Ce qui est rapatrie devient un carnet ORDINAIRE : le PDF est le fond, l'encre vit a
+ * cote, page par page. Un poly remplace par le prof ne coute donc pas les annotations
+ * qu'on a mises dessus — et le bouton « version de base » fait l'inverse a la demande.
+ */
+const MOODLE_ENV = path.join(os.homedir(), '.moodle-env');
+const MOODLE_JSON = path.join(STATE_DIR, 'moodle.json');
+// Une couleur par matiere, prise dans l'ordre : c'est la tranche du classeur, et celle
+// de chacun de ses carnets. On ne la tire pas au hasard — deux matieres voisines dans la
+// liste doivent se distinguer au premier coup d'oeil.
+const MOODLE_COULEURS = ['#4f8be3', '#91cd6b', '#c0433a', '#e0a33a', '#a97bd6', '#3fb6a8', '#d9789a', '#6f8fb0'];
+
+/** Le jeton et l'adresse, s'ils existent. Sans eux, tout l'univers Moodle est absent. */
+function moodleConf() {
+  const env = {};
+  try {
+    for (const l of String(fs.readFileSync(MOODLE_ENV, 'utf8')).split('\n')) {
+      const m = /^\s*([A-Z_]+)\s*=\s*(.*)$/.exec(l);
+      if (m) env[m[1]] = m[2].trim();
+    }
+  } catch {}
+  const url = process.env.PD_MOODLE_URL || env.MOODLE_URL || '';
+  const token = process.env.PD_MOODLE_TOKEN || env.MOODLE_TOKEN || '';
+  const userid = Number(process.env.PD_MOODLE_USERID || env.MOODLE_USERID || 0) || 0;
+  if (!url || !token) return null;
+  return { url: url.replace(/\/+$/, ''), token, userid };
+}
+
+function moodleEtat() {
+  try {
+    const e = JSON.parse(fs.readFileSync(MOODLE_JSON, 'utf8'));
+    return {
+      cours: e.cours || {}, docs: e.docs || {}, maj: e.maj || 0,
+      // les matieres qu'on SUIT (celles qu'on rapatrie) et celles qu'on a seulement
+      // vues passer : sans les secondes, on ne pourrait pas proposer les nouvelles
+      suivis: e.suivis || {}, vus: e.vus || {},
+    };
+  } catch { return { cours: {}, docs: {}, maj: 0, suivis: {}, vus: {} }; }
+}
+
+function moodleEcrit(e) {
+  try { fs.mkdirSync(STATE_DIR, { recursive: true }); ecrit(MOODLE_JSON, e); } catch {}
+}
+
+/**
+ * Une requete vers Moodle. `http.request` et pas `fetch` : undici coupe a 300 s sur les
+ * en-tetes (voir les pieges du skill), et un polycopie de 10 Mo sur une 4G de salle de
+ * cours met plus de temps que ca a arriver. Les redirections sont suivies : un fichier
+ * servi par `pluginfile.php` repond souvent par un 303 vers lui-meme.
+ */
+function moodleReq(cible, opts) {
+  const o = opts || {};
+  const profondeur = o.depth || 0;
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(cible); } catch { return resolve({ error: 'adresse invalide' }); }
+    const mod = u.protocol === 'https:' ? https : http;
+    const entetes = { 'user-agent': 'phone_director', accept: '*/*' };
+    if (o.corps) {
+      entetes['content-type'] = 'application/x-www-form-urlencoded';
+      entetes['content-length'] = Buffer.byteLength(o.corps);
+    }
+    const req = mod.request(u, { method: o.corps ? 'POST' : 'GET', headers: entetes, timeout: o.timeout || 120000 }, (res) => {
+      const code = res.statusCode || 0;
+      const loc = res.headers.location;
+      if (code >= 300 && code < 400 && loc && profondeur < 4) {
+        res.resume();
+        let suite = '';
+        try { suite = new URL(loc, u).toString(); } catch {}
+        if (suite) return resolve(moodleReq(suite, Object.assign({}, o, { depth: profondeur + 1 })));
+      }
+      const bouts = [];
+      let taille = 0;
+      let coupe = false;
+      res.on('data', (c) => {
+        taille += c.length;
+        // 40 Mo : un polycopie d'amphi avec ses images tient largement dedans, et une
+        // page d'erreur HTML infinie ne remplira pas la memoire du serveur.
+        if (taille > 40 * 1024 * 1024) { coupe = true; res.destroy(); return; }
+        bouts.push(c);
+      });
+      let rendu = false;
+      const fin = () => {
+        if (rendu) return;
+        rendu = true;
+        if (coupe) return resolve({ error: 'fichier trop gros (plus de 40 Mo)' });
+        resolve({ status: code, headers: res.headers, buf: Buffer.concat(bouts) });
+      };
+      res.on('end', fin);
+      res.on('close', fin);
+      res.on('error', fin);
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ error: 'Moodle ne repond pas' }); });
+    req.on('error', (e) => resolve({ error: String((e && e.message) || e) }));
+    if (o.corps) req.write(o.corps);
+    req.end();
+  });
+}
+
+/**
+ * Un appel de service web. Moodle ne rend JAMAIS un code HTTP d'erreur : un jeton
+ * refuse, une fonction interdite, un cours qu'on ne suit pas arrivent en 200 avec un
+ * champ `exception`. Le lire ici evite de croire qu'on a des donnees.
+ */
+async function moodleWs(conf, fonction, params) {
+  const corps = new URLSearchParams(Object.assign({
+    wstoken: conf.token, moodlewsrestformat: 'json', wsfunction: fonction,
+  }, params || {})).toString();
+  const r = await moodleReq(conf.url + '/webservice/rest/server.php', { corps, timeout: 60000 });
+  if (r.error) throw new Error(r.error);
+  let j;
+  try { j = JSON.parse(r.buf.toString('utf8')); } catch { throw new Error('reponse illisible de Moodle'); }
+  if (j && j.exception) {
+    const quoi = j.errorcode === 'invalidtoken'
+      ? 'jeton Moodle perime — il faut en refaire un' : (j.message || j.errorcode);
+    throw new Error(String(quoi));
+  }
+  return j;
+}
+
+/** Le fichier lui-meme. Le jeton passe en parametre : `pluginfile.php` le reclame. */
+async function moodleFichier(conf, fileurl) {
+  const sep = fileurl.includes('?') ? '&' : '?';
+  const r = await moodleReq(fileurl + sep + 'token=' + encodeURIComponent(conf.token));
+  if (r.error) throw new Error(r.error);
+  if (r.status !== 200) throw new Error('Moodle a repondu ' + r.status);
+  if (r.buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error('ce n est pas un PDF');
+  return r.buf;
+}
+
+/**
+ * Les proportions des pages, calculees dans un PROCESS A PART (`bin/pdf-ratios.js`) :
+ * pdf.js tient la boucle d'evenements plusieurs secondes sur un gros document, et le
+ * serveur ne repondrait plus a personne pendant ce temps — ni au flux des agents, ni au
+ * hook d'autorisation.
+ */
+function ratiosPdf(fichier) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(__dirname, 'bin', 'pdf-ratios.js'), fichier],
+      { stdio: ['ignore', 'pipe', 'ignore'] });
+    let out = '';
+    p.stdout.on('data', (d) => { out += String(d); });
+    const mort = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, 180000);
+    p.on('close', () => {
+      clearTimeout(mort);
+      let j = null;
+      try { j = JSON.parse(out); } catch {}
+      if (!j || j.error || !Array.isArray(j.ratios) || !j.ratios.length) {
+        return resolve({ error: (j && j.error) || 'PDF illisible' });
+      }
+      resolve(j);
+    });
+    p.on('error', (e) => { clearTimeout(mort); resolve({ error: String((e && e.message) || e) }); });
+  });
+}
+
+/** Le nom affiche d'un document : son nom de fichier, sans l'extension ni le bruit. */
+function moodleTitre(nom) {
+  return String(nom).replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'document';
+}
+
+/**
+ * Le nom court d'une matiere : de quoi titrer un classeur.
+ *
+ * C'est le nom COMPLET qu'on prend, pas l'abrege : « 2627_I_INF_FISE_S03_PR_PSAC » ne
+ * dit rien a personne, et en decouper la fin donne « PR PSAC », guere mieux. Le nom
+ * complet, lui, est ecrit par un humain — il suffit de lui retirer le code de promo que
+ * l'ecole colle devant, et de le couper sur un mot entier.
+ */
+function moodleCourt(c) {
+  let t = String(c.fullname || c.shortname || '').trim()
+    .replace(/^\[[^\]]*\]\s*/, '')            // « [2526_I_INF…] ELEC2 » : le code entre crochets
+    .replace(/^\d{3,}[_\s-]+/, '')              // « 2030_Theorie des langages »
+    .replace(/\s+/g, ' ').trim();
+  if (t.length > 30) {
+    const coupe = t.slice(0, 30);
+    const esp = coupe.lastIndexOf(' ');
+    t = (esp > 14 ? coupe.slice(0, esp) : coupe) + '…';
+  }
+  return t.slice(0, 32);
+}
+
+/** Une seule synchro a la fois : deux en parallele telechargeraient les memes fichiers. */
+let MOODLE_SYNC = null;
+
+/**
+ * Ce qui fait qu'une matiere est « du semestre en cours » tant qu'on n'a rien choisi.
+ *
+ * Ce reglage n'est pas cosmetique : une scolarite entiere compte 37 cours et un demi-
+ * millier de PDF — 315 Mo, quatre minutes de telechargement, et une bibliotheque ou les
+ * TD de l'an dernier noient ceux de la semaine (essaye en septembre 2026 : 488 carnets).
+ * On ne rapatrie donc QUE les matieres suivies, et au premier passage ce sont celles qui
+ * viennent d'ouvrir. Les quatre cours de S3 ont moins de trois mois, le suivant — un
+ * stage de l'an dernier — en a quatre : la coupure tombe juste, et se rectifie ensuite
+ * d'un doigt dans la bibliotheque.
+ */
+const MOODLE_FRAIS = 100 * 86400 * 1000;
+
+/**
+ * Aller voir ce qui est nouveau. Deux questions en une, et c'est voulu : « quels
+ * documents ont bouge dans mes matieres » ET « une matiere a-t-elle ouvert depuis la
+ * derniere fois » — la seconde ne coute qu'un appel, et sans elle un cours qui commence
+ * n'apparaitrait jamais.
+ */
+async function moodleSync() {
+  const conf = moodleConf();
+  if (!conf) throw new Error('aucun jeton Moodle sur cette machine (~/.moodle-env)');
+  const etat = moodleEtat();
+  const depart = Date.now();
+  let uid = conf.userid;
+  if (!uid) uid = Number((await moodleWs(conf, 'core_webservice_get_site_info', {})).userid || 0);
+  if (!uid) throw new Error('Moodle ne dit pas qui je suis');
+  const brut = await moodleWs(conf, 'core_enrol_get_users_courses', { userid: uid });
+  const liste = Array.isArray(brut) ? brut : [];
+
+  // 1) la liste des matieres. C'est elle qui fait apparaitre un cours qui vient d'ouvrir.
+  for (const c of liste) {
+    const id = String(c.id);
+    etat.vus[id] = {
+      nom: String(c.fullname || '').trim().slice(0, 80),
+      court: moodleCourt(c),
+      debut: (c.startdate || 0) * 1000,
+    };
+  }
+  // premier passage : on suit d'office les matieres du semestre en cours
+  if (!Object.keys(etat.suivis).length) {
+    for (const c of liste) {
+      if ((c.startdate || 0) * 1000 > Date.now() - MOODLE_FRAIS) etat.suivis[String(c.id)] = true;
+    }
+  }
+  // Proposees, pas rapatriees : une matiere fraiche dont on n'a rien dit. `suivis[id]`
+  // vaut faux quand on l'a ecartee — elle ne revient pas frapper a chaque synchro.
+  const neuves = liste.filter((c) => etat.suivis[String(c.id)] === undefined
+    && (c.startdate || 0) * 1000 > Date.now() - MOODLE_FRAIS)
+    .map((c) => ({ id: String(c.id), nom: String(c.fullname || '').trim().slice(0, 80), court: moodleCourt(c) }));
+
+  const aVoir = liste.filter((c) => etat.suivis[String(c.id)]);
+  const trouves = [];
+  let file = 0;
+  const prends = async () => {
+    while (file < aVoir.length) {
+      const c = aVoir[file++];
+      let secs = [];
+      try { secs = await moodleWs(conf, 'core_course_get_contents', { courseid: c.id }); } catch { continue; }
+      for (const s of (Array.isArray(secs) ? secs : [])) {
+        for (const m of (s.modules || [])) {
+          for (const f of (m.contents || [])) {
+            if (f.type !== 'file' || !/\.pdf$/i.test(f.filename || '')) continue;
+            trouves.push({
+              cours: c, section: String(s.name || '').slice(0, 60),
+              nom: f.filename, url: f.fileurl, taille: f.filesize || 0,
+              quand: f.timemodified || 0,
+            });
+          }
+        }
+      }
+    }
+  };
+  // quatre a la fois : un a un, une poignee de cours prend deja une demi-minute
+  await Promise.all([prends(), prends(), prends(), prends()]);
+
+  // Le RANG dans la matiere, c'est-a-dire l'ordre du prof : sections dans l'ordre de la
+  // page Moodle, fichiers dans l'ordre de leur section. C'est celui du sommaire — trier
+  // un classeur par date de modification melangerait le cours, ses TD et leurs corriges.
+  const rangs = {};
+  for (const d of trouves) d.rang = (rangs[d.cours.id] = (rangs[d.cours.id] || 0) + 1);
+
+  const nouveaux = [];
+  const majs = [];
+  const erreurs = [];
+  for (const d of trouves) {
+    const cle = d.cours.id + ':' + d.nom;
+    const vu = etat.docs[cle];
+    // Un carnet mis a la corbeille ne revient pas a la synchro suivante : on l'a retire
+    // expres, le reproposer chaque fois serait se battre avec l'outil.
+    if (vu && !lireCarnet(vu.carnet)) { vu.absent = true; continue; }
+    if (vu && vu.quand >= d.quand) {
+      // rien de neuf dans le document, mais le prof a pu le DEPLACER : le sommaire doit
+      // suivre, sinon un poly range en tete de page reste au milieu du classeur
+      const c = lireCarnet(vu.carnet);
+      if (c && c.matiere && (c.matiere.rang !== d.rang || c.matiere.section !== d.section)) {
+        c.matiere = Object.assign({}, c.matiere, { rang: d.rang, section: d.section });
+        try { ecrit(path.join(NOTES_DIR, vu.carnet, 'carnet.json'), c); } catch {}
+      }
+      continue;
+    }
+    let octets;
+    try { octets = await moodleFichier(conf, d.url); }
+    catch (e) { erreurs.push(d.nom + ' — ' + e.message); continue; }
+    const tmp = path.join(os.tmpdir(), 'pd-moodle-' + Date.now() + '.pdf');
+    try { fs.writeFileSync(tmp, octets); } catch {}
+    const r = await ratiosPdf(tmp);
+    try { fs.unlinkSync(tmp); } catch {}
+    if (r.error) { erreurs.push(d.nom + ' — ' + r.error); continue; }
+    // la couleur de la matiere est choisie une fois, et ne bouge plus
+    const cc = etat.cours[d.cours.id] || {};
+    if (!cc.couleur) cc.couleur = MOODLE_COULEURS[Object.keys(etat.cours).length % MOODLE_COULEURS.length];
+    cc.nom = String(d.cours.fullname || '').trim().slice(0, 80);
+    cc.court = moodleCourt(d.cours);
+    etat.cours[d.cours.id] = cc;
+    const source = {
+      moodle: { cours: d.cours.id, nom: d.nom, url: d.url, section: d.section, quand: d.quand },
+    };
+    const matiere = {
+      id: String(d.cours.id), nom: cc.nom, court: cc.court, couleur: cc.couleur,
+      section: d.section, rang: d.rang,
+    };
+    if (vu) {
+      const c = remplaceFond(vu.carnet, octets, r.ratios, false);
+      if (!c) { erreurs.push(d.nom + ' — carnet introuvable'); continue; }
+      c.source = source; c.matiere = matiere;
+      ecrit(path.join(NOTES_DIR, vu.carnet, 'carnet.json'), c);
+      vu.quand = d.quand; vu.pages = r.pages;
+      majs.push({ carnet: vu.carnet, titre: c.titre, matiere: cc.court });
+    } else {
+      const id = idLibre(moodleTitre(d.nom));
+      const c = ecritCarnetPdf(id, {
+        titre: moodleTitre(d.nom), octets, ratios: r.ratios, tranche: cc.couleur,
+        extra: { source, matiere },
+      });
+      etat.docs[cle] = { carnet: id, quand: d.quand, pages: r.pages };
+      nouveaux.push({ carnet: id, titre: c.titre, matiere: cc.court });
+    }
+  }
+  etat.maj = Date.now();
+  moodleEcrit(etat);
+  log(`moodle : ${aVoir.length} matieres, ${trouves.length} PDF vus, ${nouveaux.length} nouveaux, ${majs.length} mis a jour`);
+  return {
+    matieres: aVoir.length, vus: trouves.length, neuves,
+    nouveaux, majs, erreurs, duree: Date.now() - depart, maj: etat.maj,
+  };
+}
+
+/**
+ * Reprendre le document du prof et jeter ce qu'on a ecrit dessus. Deux choses en une,
+ * volontairement : on ne remet pas a zero un carnet pour le plaisir, on le fait quand la
+ * page est devenue illisible a force de ratures, et on veut alors le poly PROPRE — donc
+ * a jour, tel qu'il est sur Moodle aujourd'hui.
+ */
+async function moodleBase(id) {
+  const c = lireCarnet(id);
+  if (!c) throw new Error('carnet inconnu');
+  const src = c.source && c.source.moodle;
+  if (!src || !src.url) throw new Error('ce carnet ne vient pas de Moodle');
+  const conf = moodleConf();
+  if (!conf) throw new Error('aucun jeton Moodle sur cette machine');
+  const octets = await moodleFichier(conf, src.url);
+  const tmp = path.join(os.tmpdir(), 'pd-moodle-' + Date.now() + '.pdf');
+  fs.writeFileSync(tmp, octets);
+  const r = await ratiosPdf(tmp);
+  try { fs.unlinkSync(tmp); } catch {}
+  if (r.error) throw new Error(r.error);
+  const neuf = remplaceFond(id, octets, r.ratios, true);
+  const etat = moodleEtat();
+  const cle = src.cours + ':' + src.nom;
+  if (etat.docs[cle]) { etat.docs[cle].pages = r.pages; moodleEcrit(etat); }
+  log(`moodle : ${id} remis a la version de base (${r.pages} pages)`);
+  return neuf;
+}
+
+/** Suivre une matiere, ou cesser de la suivre. Rien n'est efface : les carnets restent. */
+function moodleSuit(id, suivi) {
+  const etat = moodleEtat();
+  etat.suivis[String(id)] = !!suivi;
+  moodleEcrit(etat);
+  return moodleResume();
+}
+
+/**
+ * Ce que la bibliotheque affiche en tete de ses classeurs : les matieres connues, celles
+ * qu'on suit, et ce qu'on en a deja rapatrie. Lu sur le disque, donc instantane — la
+ * bibliotheque ne doit pas attendre Moodle pour s'afficher.
+ */
+function moodleResume() {
+  const etat = moodleEtat();
+  const conf = moodleConf();
+  const compte = {};
+  for (const d of Object.values(etat.docs)) {
+    const c = d.absent ? null : lireCarnet(d.carnet);
+    if (!c || !c.matiere) continue;
+    compte[c.matiere.id] = (compte[c.matiere.id] || 0) + 1;
+  }
+  const cours = Object.entries(etat.vus).map(([id, v]) => ({
+    id, nom: v.nom || '', court: v.court || '', debut: v.debut || 0,
+    couleur: (etat.cours[id] && etat.cours[id].couleur) || '',
+    suivi: etat.suivis[id] === true, ecarte: etat.suivis[id] === false,
+    docs: compte[id] || 0,
+  })).sort((a, b) => (b.debut || 0) - (a.debut || 0));
+  return { actif: !!conf, maj: etat.maj || 0, encours: !!MOODLE_SYNC, cours };
+}
+
 /* ------------------------------------------------------------------- git ---
  * Ce que l'atelier sait faire d'un depot : dire ou il en est, enregistrer, publier, et
  * creer le depot GitHub qui manque.
@@ -3565,6 +4040,14 @@ async function handle(req, res, url) {
    */
   if (req.method === 'GET' && p === '/api/notes') {
     return send(res, 200, { notes: listeCarnets() });
+  }
+  /**
+   * L'etat de Moodle : y a-t-il un jeton, quand a-t-on regarde, et quelles matieres
+   * sont connues. La bibliotheque s'en sert pour titrer ses classeurs meme quand la
+   * derniere synchro date d'hier.
+   */
+  if (req.method === 'GET' && p === '/api/moodle') {
+    return send(res, 200, moodleResume());
   }
   /**
    * Ce que le TUTEUR demande a la page ouverte : « va a la page 12 », « souligne
@@ -4624,6 +5107,29 @@ async function handle(req, res, url) {
     }
 
     // --- carnets : creer, renommer, ajouter ou retirer une page ---
+    /**
+     * Le bouton « chercher du nouveau ». Il ne passe par AUCUN agent : c'est le serveur
+     * qui parle a Moodle, ce qui le rend gratuit, previsible, et utilisable quand il n'y
+     * a pas un seul agent en vie.
+     */
+    /** Suivre une matiere, ou l'ecarter : c'est ce qui decide de ce qu'on rapatrie. */
+    if (p === '/api/moodle/cours') {
+      if (!body || !body.id) return send(res, 400, { error: 'quelle matiere ?' });
+      return send(res, 200, moodleSuit(body.id, body.suivi !== false));
+    }
+    if (p === '/api/moodle/sync') {
+      if (MOODLE_SYNC) return send(res, 409, { error: 'une recherche est deja en cours' });
+      MOODLE_SYNC = moodleSync().finally(() => { MOODLE_SYNC = null; });
+      try { return send(res, 200, await MOODLE_SYNC); }
+      catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
+    }
+    {
+      const m = /^\/api\/notes\/([a-z0-9][a-z0-9-]{0,63})\/base$/.exec(p);
+      if (m) {
+        try { return send(res, 200, await moodleBase(m[1])); }
+        catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
+      }
+    }
     if (p === '/api/notes') {
       const titre = String(body.titre || '').trim() || 'Carnet';
       const id = idLibre(titre);
@@ -4640,29 +5146,24 @@ async function handle(req, res, url) {
       let octets = null;
       try { octets = Buffer.from(brut.includes(',') ? brut.slice(brut.indexOf(',') + 1) : brut, 'base64'); } catch {}
       const pdf = !!octets && octets.length > 5 && octets.slice(0, 5).toString('latin1') === '%PDF-';
-      const ratios = Array.isArray(body.ratios) ? body.ratios.map(Number).filter((x) => x > 0.1 && x < 10) : [];
-      const n = pdf ? Math.max(1, Math.min(ratios.length || 1, 2000)) : 1;
+      const ratios = Array.isArray(body.ratios) ? body.ratios : [];
       try {
-        fs.mkdirSync(path.join(NOTES_DIR, id), { recursive: true });
-        const pages = [];
-        for (let i = 1; i <= n; i++) {
-          const nom = 'p' + String(i).padStart(3, '0');
-          ecrit(path.join(NOTES_DIR, id, nom + '.json'), { v: 1, papier: null, traits: [] });
-          pages.push(nom);
+        // le carnet-PDF s'ecrit au meme endroit que celui de Moodle : `ecritCarnetPdf`
+        if (pdf) {
+          const c = ecritCarnetPdf(id, { titre, octets, ratios, tranche: body.tranche });
+          log(`carnet cree : ${id} (PDF, ${c.pages.length} pages)`);
+          return send(res, 200, c);
         }
-        if (pdf) fs.writeFileSync(path.join(NOTES_DIR, id, 'source.pdf'), octets);
+        fs.mkdirSync(path.join(NOTES_DIR, id), { recursive: true });
+        ecrit(path.join(NOTES_DIR, id, 'p001.json'), { v: 1, papier: null, traits: [] });
         ecrit(path.join(NOTES_DIR, id, 'carnet.json'), {
-          v: 1, titre, papier: pdf ? 'blanc' : (body.papier || 'quadrille5'),
+          v: 1, titre, papier: body.papier || 'quadrille5',
           tranche: body.tranche || '#4f8be3',
-          pdf: pdf ? 'source.pdf' : null, ratios: pdf ? ratios : null,
-          // QUELLE page du PDF chaque feuille montre. Sans cette liste, inserer une
-          // feuille decalait tous les fonds suivants d'un rang : la page 12 du carnet
-          // affichait la 11 du polycopie.
-          fonds: pdf ? pages.map((_, k) => k + 1) : null,
-          pages, cree: Date.now(), modifie: Date.now(),
+          pdf: null, ratios: null, fonds: null,
+          pages: ['p001'], cree: Date.now(), modifie: Date.now(),
         });
       } catch (e) { return send(res, 500, { error: String(e) }); }
-      log(`carnet cree : ${id}${pdf ? ` (PDF, ${n} pages)` : ''}`);
+      log(`carnet cree : ${id}`);
       return send(res, 200, lireCarnet(id));
     }
     {
