@@ -2828,8 +2828,10 @@ function renderGit() {
   }
 
   if (GIT.last) {
-    ligne('dernier : ' + esc(GIT.last.sha) + ' &middot; ' + esc(GIT.last.msg)
-      + ' &middot; ' + esc(GIT.last.when), 'dit');
+    // le sha manque quand l'affichage vient d'etre mis a jour sans relire le depot :
+    // on ne laisse pas un separateur pendre devant le message
+    ligne('dernier : ' + (GIT.last.sha ? esc(GIT.last.sha) + ' &middot; ' : '')
+      + esc(GIT.last.msg) + ' &middot; ' + esc(GIT.last.when), 'dit');
   }
 
   if (GIT.files.length) {
@@ -2881,7 +2883,13 @@ function gitDit(mot, mauvais) {
 let GIT_ERR = null;      // le dernier refus, tel que le serveur l'a decrit
 
 async function gitFait(action, plus) {
-  const r = await post('/api/git', Object.assign({ dir: ROOT, action }, plus || {}))
+  // LA PAGE DIT CE QU'ELLE SAIT. La racine, la branche, le distant et la liste des
+  // fichiers sont a l'ecran : les envoyer, c'est epargner au serveur un `rev-parse`,
+  // un `status` et un `config` a chaque geste. Il ne lance alors QUE la commande
+  // demandee.
+  const corps = Object.assign({ dir: ROOT, action }, plus || {});
+  if (GIT && GIT.repo && GIT.dir) corps.racine = GIT.dir;
+  const r = await post('/api/git', corps)
     .catch((e) => Object.assign({ error: String((e && e.message) || e) }, (e && e.corps) || {}));
   GIT_ERR = r.error ? r : null;
   if (r.error) {
@@ -2894,10 +2902,56 @@ async function gitFait(action, plus) {
     gitDit(r.error, true);
     return null;
   }
-  GIT = r;
+  // Une reponse COMPLETE (les gestes rares : branche, fusion, init) remplace l'etat.
+  // Les trois gestes courants, eux, ne rendent qu'un accuse : c'est la page qui met
+  // son propre affichage a jour — une reussite dit exactement ce qui a change, et le
+  // redemander a git serait la commande de trop.
+  if (r.repo) GIT = r; else majApres(action, corps, r);
   renderGit();
   majBranche();
   return r;
+}
+
+/**
+ * CE QU'UNE REUSSITE CHANGE, SANS RIEN REDEMANDER.
+ *
+ * Un commit qui passe vide la liste des fichiers et avance d'un cran. Un tag pose est
+ * sur le commit courant, et il n'est pas encore publie. Un push qui passe remet
+ * l'avance a zero et fait partir les tags qui pointaient sur ces commits.
+ *
+ * Si l'un de ces trois raisonnements etait faux, l'ecart se verrait a la prochaine
+ * ouverture du panneau, qui relit vraiment. Aucun n'engage une commande.
+ */
+function majApres(action, corps, r) {
+  if (!GIT || !GIT.repo) return;
+  if (action === 'commit' && !r.rien) {
+    GIT.files = [];
+    GIT.conflits = [];
+    GIT.marques = [];
+    GIT.ahead = (GIT.ahead || 0) + 1;
+    GIT.last = { sha: '', msg: r.commite || corps.message || '', when: 'a l instant' };
+    // UN COMMIT DEPLACE LA TETE : aucun tag pose avant lui n'est plus dessus. Sans
+    // cette ligne, la pastille continuerait d'annoncer un rendu pose sur le commit
+    // courant alors qu'il est reste un cran en arriere — exactement l'erreur qu'on
+    // ne veut pas faire sur un rendu.
+    for (const t of (GIT.tags || [])) t.tete = false;
+  }
+  if (action === 'tag' && r.tag) {
+    GIT.tags = [{ nom: r.tag, quand: 'a l instant', tete: true, la: false }]
+      .concat((GIT.tags || []).filter((t) => t.nom !== r.tag));
+  }
+  if (action === 'push') {
+    if (r.commite) {
+      GIT.files = [];
+      GIT.ahead = (GIT.ahead || 0) + 1;
+      GIT.last = { sha: '', msg: r.commite, when: 'a l instant' };
+      for (const t of (GIT.tags || [])) t.tete = false;
+    }
+    GIT.ahead = 0;
+    GIT.suivi = true;
+    for (const t of (GIT.tags || [])) t.la = true;
+    GIT.tagsLus = true;
+  }
 }
 
 /** Aller sur une branche existante. Ce qui n'est pas enregistre SUIT — c'est git. */
@@ -3048,8 +3102,7 @@ async function poseTag(force, nomDonne) {
     return;
   }
   TAG_BROUILLON = '';
-  const t = (r.tags || []).find((x) => x.nom === nom);
-  gitDit((r.dit || nom) + (t && t.la ? ' — il est deja sur le distant, PUBLIER le deplacera la-bas' : ''));
+  gitDit((r.deplace ? 'deplace ici : ' : 'pose : ') + (r.tag || nom));
   renderGit();
 }
 
@@ -3074,7 +3127,8 @@ async function gitCommit() {
   const el = $('#gMsg');
   const msg = el ? el.value.trim() : '';
   if (!msg) return void gitDit('il faut un message : c est ce qu on lira dans six mois', true);
-  const r = await gitFait('commit', { message: msg });
+  const r = await gitFait('commit',
+    { message: msg, fichiers: (GIT.files || []).map((f) => f.path) });
   if (r) gitDit(r.rien ? 'rien a enregistrer' : 'enregistre : ' + msg);
 }
 
@@ -3103,7 +3157,12 @@ async function gitPush() {
     + ' sur ' + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
   if (!ok) return;
   gitDit(n ? 'enregistrement, puis publication…' : 'publication…');
-  const r = await gitFait('push', { message: msg });
+  const r = await gitFait('push', {
+    message: msg,
+    fichiers: (GIT.files || []).map((f) => f.path),
+    branche: GIT.branch,
+    distant: GIT.remoteNom || 'origin',
+  });
   if (r) return void gitDit((r.commite ? 'enregistre « ' + r.commite +' » — ' : '') + (r.dit || 'publie'));
 
   // `return <promesse>` ET NON `return void` : ces suites-la sont des conversations —

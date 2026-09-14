@@ -3595,8 +3595,10 @@ function elargitRefspec(racine) {
  */
 function brancheOk(racine, nom) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/.test(nom)) return false;
-  if (/\.\.|\/\/|\.lock$|\/$/.test(nom)) return false;
-  return git(racine, ['check-ref-format', '--branch', nom]).ok;
+  return !/\.\.|\/\/|\.lock$|\/$/.test(nom);
+  // `git check-ref-format --branch` disait la meme chose en une commande de plus —
+  // et elle tombait en plein PUBLIER, qui ne doit lancer QUE son push. Ce jeu de
+  // caracteres exclut deja tout ce que git refuse (`@{`, `~`, `^`, `:`, l'espace).
 }
 
 /**
@@ -4871,6 +4873,116 @@ async function handle(req, res, url) {
         if (!r.ok) return send(res, 500, { error: r.err || 'git init a echoue' });
         log(`git init : ${dir}`);
         return send(res, 200, gitEtat(dir));
+      }
+
+      /* ==================================================================
+       * LES TROIS GESTES, ET RIEN D'AUTRE
+       *
+       * Enregistrer, poser un tag, publier : chacun ne lance QUE ses propres
+       * commandes. Ni `rev-parse` pour trouver la racine, ni `status` pour savoir
+       * quoi ranger, ni relecture apres coup pour redessiner.
+       *
+       * Comment c'est possible : LA PAGE SAIT DEJA. Elle affiche la racine, la
+       * branche, le distant et la liste des fichiers modifies — elle vient de les
+       * montrer a l'ecran. Elle les envoie donc avec la demande, au lieu de les
+       * faire relire. Et apres coup, elle met son propre affichage a jour : un
+       * commit qui reussit vide la liste, un push qui reussit remet l'avance a
+       * zero. Aucune de ces deux choses ne demande de redemander a git.
+       *
+       * Ce qui reste vrai malgre tout : DES QUE CA RATE, on a le droit d'en
+       * lancer davantage — c'est ce qui nourrit la popup, et elle demande avant
+       * d'agir. Le panneau, lui, relit l'etat quand on l'ouvre : c'est un geste
+       * a part, pas une suite de ceux-ci.
+       *
+       * `racineDite` : le chemin que la page affiche (`GIT.dir`). Il n'est pas plus
+       * dangereux que `dir`, qui pilotait deja le dossier de travail de git — et il
+       * est refuse s'il n'existe pas.
+       * ================================================================== */
+      const racineDite = body.racine ? path.resolve(expandHome(String(body.racine))) : '';
+      const leger = racineDite && fs.existsSync(racineDite) ? racineDite : '';
+
+      /** Les chemins viennent de la page : ils doivent rester DANS le depot. */
+      const dedans = (l) => (Array.isArray(l) ? l : []).map((x) => String(x || ''))
+        .filter((x) => x && !x.startsWith('/') && !x.split('/').includes('..')).slice(0, 200);
+
+      if (action === 'commit' && leger) {
+        const msg = String(body.message || '').trim();
+        if (!msg) return send(res, 400, { error: 'il faut un message' });
+        const add = gitRange(leger, dedans(body.fichiers));
+        if (!add.ok) return send(res, 500, { error: add.err + ' (' + add.f + ')' });
+        const r = git(leger, ['commit', '-m', msg]);
+        // « rien a valider » n'est pas une panne : c'est une reponse, et elle doit se
+        // lire comme telle plutot que comme un echec rouge
+        if (!r.ok && /nothing to commit|rien a valider/i.test(r.out + r.err)) {
+          return send(res, 200, { ok: true, rien: true });
+        }
+        if (!r.ok) return send(res, 500, { error: r.err || r.out || 'git commit a echoue' });
+        log(`git commit : ${leger} — ${msg.slice(0, 60)}`);
+        return send(res, 200, { ok: true, commite: msg });
+      }
+
+      if (action === 'tag' && leger) {
+        const nom = String(body.tag || '').trim();
+        if (!tagOk(leger, nom)) return send(res, 400, { error: 'nom de tag invalide' });
+        const mot = String(body.message || '').trim() || nom;
+        const r = git(leger, ['tag'].concat(body.force ? ['-f'] : [], ['-a', '-m', mot, nom]));
+        if (!r.ok) {
+          const dit = r.err + r.out;
+          if (/already exists/i.test(dit)) {
+            return send(res, 409, { error: 'ce tag existe deja — DEPLACER le posera sur ce commit', existe: true });
+          }
+          if (/Failed to resolve|unknown revision/i.test(dit)) {
+            return send(res, 400, { error: 'aucun commit a marquer — enregistre d abord' });
+          }
+          return send(res, 500, { error: (r.err || r.out || 'git tag a echoue').slice(0, 300) });
+        }
+        log(`git tag : ${leger} ${body.force ? 'deplace' : 'pose'} ${nom}`);
+        return send(res, 200, { ok: true, tag: nom, deplace: !!body.force });
+      }
+
+      if (action === 'push' && leger && body.branche) {
+        const nomDistant = String(body.distant || 'origin');
+        if (!/^[A-Za-z0-9._-]{1,60}$/.test(nomDistant)) return send(res, 400, { error: 'distant invalide' });
+        if (!brancheOk(leger, String(body.branche))) return send(res, 400, { error: 'branche invalide' });
+        let commite = '';
+        const aRanger = dedans(body.fichiers);
+        if (aRanger.length) {
+          const msg = String(body.message || '').trim();
+          if (!msg) {
+            return send(res, 400, {
+              error: 'il faut un message : PUBLIER enregistre aussi ce qui a change',
+              besoinMessage: true,
+            });
+          }
+          const add = gitRange(leger, aRanger);
+          if (!add.ok) return send(res, 500, { error: add.err + ' (' + add.f + ')' });
+          const c = git(leger, ['commit', '-m', msg], 60000);
+          if (!c.ok && !/nothing to commit|rien a valider/i.test(c.out + c.err)) {
+            return send(res, 500, { error: (c.err || c.out || 'git commit a echoue').slice(0, 300) });
+          }
+          if (c.ok) {
+            commite = msg;
+            log(`git commit (publier) : ${leger} — ${msg.slice(0, 60)}`);
+          }
+        }
+        const r = git(leger, ['push', '-u', '--follow-tags', nomDistant, String(body.branche)], 90000);
+        if (!r.ok) {
+          const dit = ((r.err || '') + (r.out || '')).toString();
+          const tagClash = /would clobber existing tag|tag already exists/i.test(dit);
+          return send(res, 500, {
+            error: (dit || 'git push a echoue').split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 400),
+            retard: !tagClash && /non-fast-forward|fetch first|behind its remote|rejected/i.test(dit),
+            tagClash,
+            commite,
+            // LA SEULE LECTURE QU'ON S'AUTORISE, et seulement ici : le push a ete
+            // refuse apres avoir peut-etre enregistre. Sans cet etat, l'ecran
+            // continuerait d'afficher les fichiers comme non enregistres.
+            etat: gitEtat(leger, leger),
+          });
+        }
+        log(`git push : ${leger} -> ${body.branche} (tags suivis)`);
+        TAGS_LA.delete(leger);
+        return send(res, 200, { ok: true, commite, dit: (r.err || r.out || '').slice(0, 300) });
       }
 
       const racine = gitRacine(dir);
