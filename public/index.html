@@ -32,6 +32,15 @@
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
     font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
   html{overflow:hidden}
+  /* IOS GONFLE LE TEXTE, ET PAS PARTOUT PAREIL.
+     Safari applique une « text autosizing » aux blocs de texte — un `<pre>` en fait
+     partie — mais laisse les CHAMPS de formulaire a leur taille. Dans un editeur ou le
+     code colore et le champ de saisie sont SUPERPOSES, ca suffit : le texte visible est
+     rendu un cheveu plus gros que le texte invisible qu'on tape, et le curseur se pose a
+     cote — d'autant plus loin qu'on avance dans la ligne, et plus bas encore en bas du
+     fichier. Aucun navigateur d'ordinateur ne le fait, donc aucun banc ne peut l'attraper :
+     c'est une regle qu'on pose, pas un defaut qu'on mesure. */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   /* `position:fixed` ET NON `relative` : c'est la seule facon d'empecher iOS de faire
      DEFILER la page. Quand le clavier s'ouvre et qu'il juge le champ cache, il pousse le
      document vers le haut ; le document n'ayant rien a defiler ici, ce decalage se
@@ -449,7 +458,10 @@
      exactement la place de ce qui est dessus. */
   #edPre{margin:0;padding:0 14px 0 54px;font:inherit;pointer-events:none;color:var(--txt);
     position:relative;z-index:1;tab-size:2}
-  #edPre .l{min-height:1.7em}
+  /* `height` ET NON `min-height` : une ligne qui porte un caractere rendu par une
+     police de secours fabrique une ligne plus haute, et tout ce qui suit descend
+     d'autant — alors que le champ garde ses lignes egales. */
+  #edPre .l{height:1.7em}
   /* z-index : le champ doit rester AU-DESSUS du code colore, sinon le clic tombe sur le
      `pre` (qui l'ignore) et le curseur ne se pose jamais.
      Sa HAUTEUR est posee par `paintCode`, en pixels : ni `bottom:0` ni un pourcentage
@@ -512,7 +524,10 @@
   #edBody.kind-notes #edGut{display:none}
   #edBody.kind-notes #edPre,#edBody.kind-notes #edText{padding:0 26px;white-space:pre-wrap;
     word-break:normal;overflow-wrap:anywhere;tab-size:4}
-  #edBody.kind-notes #edPre .l{min-height:1.75em}
+  /* `height:auto` REPREND LA MAIN sur la hauteur fixe du code : une note REVIENT A LA
+     LIGNE (`pre-wrap`), donc un paragraphe occupe plusieurs lignes et ne peut pas tenir
+     dans la hauteur d'une seule — il se chevaucherait. */
+  #edBody.kind-notes #edPre .l{height:auto;min-height:1.75em}
   #edBody.kind-notes .h1,#edBody.kind-notes .h2,#edBody.kind-notes .h3{font-weight:700;color:#fff}
   #edBody.kind-notes .h1{font-size:1.5em}
   #edBody.kind-notes .h2{font-size:1.25em}

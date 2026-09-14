@@ -34,6 +34,15 @@
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
     font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,system-ui,sans-serif;
     overscroll-behavior:none}
+  /* IOS GONFLE LE TEXTE, ET PAS PARTOUT PAREIL.
+     Safari applique une « text autosizing » aux blocs de texte — un `<pre>` en fait
+     partie — mais laisse les CHAMPS de formulaire a leur taille. Dans un editeur ou le
+     code colore et le champ de saisie sont SUPERPOSES, ca suffit : le texte visible est
+     rendu un cheveu plus gros que le texte invisible qu'on tape, et le curseur se pose a
+     cote — d'autant plus loin qu'on avance dans la ligne, et plus bas encore en bas du
+     fichier. Aucun navigateur d'ordinateur ne le fait, donc aucun banc ne peut l'attraper :
+     c'est une regle qu'on pose, pas un defaut qu'on mesure. */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   body{display:flex;flex-direction:column;overflow:hidden}
 
   /* ---------------------------------------------------------------- bandeau ---
@@ -328,7 +337,11 @@
      vaut 8 dans le `<pre>` et 4 dans le champ. */
   #edPre{margin:0;padding:0 14px 0 54px;pointer-events:none;color:var(--txt);white-space:pre;
     font:inherit;tab-size:4}
-  #edPre .l{display:block;min-height:1.62em}
+  /* `height` ET NON `min-height` : une ligne qui porte un caractere rendu par une
+     police de secours (un emoji, un ideogramme) fabrique une ligne plus haute, et TOUT
+     ce qui suit descend d'autant — alors que le champ, lui, garde ses lignes egales.
+     Une hauteur fixe laisse un tel glyphe deborder sans decaler ses voisines. */
+  #edPre .l{display:block;height:1.62em}
   #edPre .l.cur{background:#101a28}
   #edText{position:absolute;left:0;top:8px;width:100%;height:calc(100% - 8px);z-index:2;
     margin:0;padding:0 14px 0 54px;border:none;outline:none;resize:none;overflow:hidden;

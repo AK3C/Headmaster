@@ -351,6 +351,15 @@ async function jeuEtroit(PROJET) {
           && cpre.lineHeight === cta.lineHeight && cpre.letterSpacing === cta.letterSpacing);
       dis('... et le retrait de gauche',
         cpre.paddingLeft + ' vs ' + cta.paddingLeft, cpre.paddingLeft === cta.paddingLeft);
+      // IOS GONFLE LE TEXTE DES BLOCS ET PAS CELUI DES CHAMPS. Aucun navigateur
+      // d'ordinateur ne le fait : on ne peut pas le mesurer ici, seulement verifier que
+      // la regle qui l'interdit est bien posee. C'est le genre de defaut qui ne se voit
+      // que sur l'appareil d'Antoine, et qui revient des qu'on touche a la feuille.
+      dis('le texte ne peut pas etre gonfle par iOS',
+        getComputedStyle(document.documentElement).webkitTextSizeAdjust
+          || getComputedStyle(document.documentElement).textSizeAdjust || 'non pose',
+        /100%/.test(getComputedStyle(document.documentElement).webkitTextSizeAdjust
+          || getComputedStyle(document.documentElement).textSizeAdjust || ''));
 
       // UNE LIGNE PLUS LARGE QUE LA COLONNE. Le champ ne fait que 100 % du cadre : s'il
       // est plus etroit que le texte, il defile TOUT SEUL vers le curseur pendant que le
