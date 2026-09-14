@@ -348,7 +348,16 @@
     background:transparent;color:transparent;caret-color:var(--accent);
     font:inherit;white-space:pre;tab-size:4}
   #edText::selection{background:#2a4a63;color:transparent}
-  .k{color:#bc8cff}.s{color:#91cd6b}.c{color:#4d5b6e;font-style:italic}
+  /* AUCUN SPAN DU CODE COLORE NE CHANGE LA FONTE — QUE LA COULEUR.
+     Le commentaire etait en italique. Or une italique n'a pas les memes metriques que
+     la romaine (et quand la police n'a pas d'italique, le navigateur la FABRIQUE en
+     penchant la romaine, avec ses propres metriques) : la ligne qui porte un
+     commentaire devient un cheveu plus haute, son texte descend donc dans sa ligne —
+     pendant que le curseur, lui, suit le champ, dont toutes les lignes sont egales.
+     D'ou un curseur « legerement plus haut que la zone ou j'edite », sur les lignes
+     commentees, c'est-a-dire a peu pres partout. Regle : ici, on ne touche qu'a
+     `color`. */
+  .k{color:#bc8cff}.s{color:#91cd6b}.c{color:#4d5b6e}
   .nu{color:#d29922}.fn{color:#4cc2ff}.ty{color:#39c5cf}
 
   /* ------------------------------------------------------------ panneau bas ---*/

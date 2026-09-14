@@ -364,6 +364,23 @@ async function jeuEtroit(PROJET) {
       // UNE LIGNE PLUS LARGE QUE LA COLONNE. Le champ ne fait que 100 % du cadre : s'il
       // est plus etroit que le texte, il defile TOUT SEUL vers le curseur pendant que le
       // code colore, lui, ne bouge pas.
+      // AUCUN SPAN NE DOIT CHANGER LA FONTE. Le code colore est POSE SUR le champ :
+      // un span en italique, en gras ou d'une autre taille fabrique une ligne plus
+      // haute (ou des glyphes plus larges) que celle du champ, et le curseur se
+      // retrouve a cote. Seule la couleur a le droit de varier.
+      {
+        const bouge = [...pre.querySelectorAll('span')].filter((e) => {
+          const c = getComputedStyle(e);
+          return c.fontStyle !== cta.fontStyle || c.fontWeight !== cta.fontWeight
+            || c.fontSize !== cta.fontSize || c.fontFamily !== cta.fontFamily
+            || c.letterSpacing !== cta.letterSpacing;
+        });
+        dis('aucun morceau colore ne change la fonte du champ',
+          bouge.length ? bouge.length + ' : ' + [...new Set(bouge.map((e) => e.className
+            + ' (' + getComputedStyle(e).fontStyle + '/' + getComputedStyle(e).fontWeight + ')'))].join(' ')
+            : [...pre.querySelectorAll('span')].length + ' morceaux, tous conformes',
+          bouge.length === 0);
+      }
       dis('le champ est aussi large que la plus longue ligne',
         ta.clientWidth + ' contre ' + pre.scrollWidth + 'px',
         ta.clientWidth >= pre.scrollWidth - 2);
