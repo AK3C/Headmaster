@@ -835,7 +835,11 @@ async function jeuEtroit(PROJET) {
       await termLance('cd ' + JSON.stringify(AUTRE)
         + ' && git checkout -q main && git pull -q --ff-only origin main'
         + ' && printf "# projet du banc\\n\\nune ligne venue d ailleurs\\n" > README.md'
-        + ' && git commit -aqm "avance en conflit" && git push -q origin main && echo PRET-BANC');
+        + ' && git commit -aqm "avance en conflit" && git push -q origin main && echo PRET""-BANC');
+      // LE MARQUEUR EST COUPE EN DEUX (`PRET""-BANC`) parce que le terminal AFFICHE la
+      // commande avant de la lancer : ecrit d'un tenant, on le trouvait dans la ligne de
+      // commande elle-meme, et l'attente se terminait AVANT que le depot d'a cote ait
+      // pousse. Le banc passait alors une fois sur deux, en accusant l'app.
       const pret = await jusqua(() => /PRET-BANC/.test(document.getElementById('termOut').textContent), 25000);
       dis('le banc a bien fait avancer le depot distant',
         pret ? 'publie depuis le depot d a cote' : 'la mise en place a echoue', pret);

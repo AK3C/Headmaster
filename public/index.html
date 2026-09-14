@@ -2055,13 +2055,52 @@ function feedOf(id) {
 // ou une reconnexion qui reconstruit tout le flux — reprenne exactement au meme
 // endroit. « en bas » est memorise comme tel, pas comme une hauteur : le flux a
 // grandi entre-temps, une hauteur figee laisserait au milieu de nulle part.
-const scrollKey = (id) => 'pd_scroll_' + (id || 'none');
+// `pd_scroll2_` et non `pd_scroll_` : les anciennes valeurs sont abandonnees d'un coup.
+// Certaines valaient « 0 » — posees par un evenement de defilement qui n'etait pas un
+// geste d'Antoine (voir `nousMemes`) — et auraient renvoye en tete de conversation une
+// derniere fois, sur un defaut qu'on vient justement de corriger.
+const scrollKey = (id) => 'pd_scroll2_' + (id || 'none');
 const BOTTOM = new Map();                       // agent -> lecture calee en bas ?
 const atBottomOf = (id) => BOTTOM.get(id) !== false;
 const saveTimers = new Map();
 
+/** Calee en bas ? La marge de 120 px : on ne colle pas au pixel pres. */
+function lectureEnBas(el) {
+  return (el.scrollHeight || 0) - (el.scrollTop || 0) - (el.clientHeight || 0) < 120;
+}
+
+/**
+ * POSER LA LECTURE NOUS-MEMES, ET SAVOIR QUE C'ETAIT NOUS.
+ *
+ * Ecrire `scrollTop` declenche un evenement `scroll`, exactement comme un doigt. Le
+ * flux ne peut donc pas distinguer « Antoine est remonte lire » de « on vient de
+ * recaler la vue » — et c'est ce qui decollait la lecture du bas : changer d'espace de
+ * travail deplace le bloc du flux, ce qui remet `scrollTop` a zero et fait partir un
+ * evenement ; le flux en concluait qu'on avait remonte la conversation, le retenait, et
+ * revenir ramenait en haut.
+ *
+ * On note donc la position qu'on ECRIT. L'evenement qui ne fait que la refleter n'est
+ * pas un geste : il ne change rien. Tout autre evenement, lui, vient bien d'Antoine.
+ */
+function poseScroll(el, y) {
+  if (!el) return;
+  el.__pose = Math.round(y);
+  el.scrollTop = y;
+}
+
+function nousMemes(el) {
+  if (el.__pose === undefined) return false;
+  const pose = el.__pose;
+  el.__pose = undefined;
+  return Math.abs((el.scrollTop || 0) - pose) <= 2;
+}
+
 function onScroll(id, el) {
-  BOTTOM.set(id, el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+  if (nousMemes(el)) return;
+  // Un bloc en reserve n'a pas de hauteur : son `scrollTop` ne dit rien de ce
+  // qu'Antoine regarde, et le lire ferait croire qu'il a remonte le fil.
+  if (!el.clientHeight) return;
+  BOTTOM.set(id, lectureEnBas(el));
   clearTimeout(saveTimers.get(id));
   saveTimers.set(id, setTimeout(() => saveScroll(id), 150));
 }
@@ -2105,9 +2144,9 @@ function recalerFlux() {
   for (const id of paneIds()) {
     const el = FEEDS.get(id);
     if (!el) continue;
-    if (atBottomOf(id)) { el.scrollTop = el.scrollHeight; continue; }
+    if (atBottomOf(id)) { poseScroll(el, el.scrollHeight); continue; }
     const a = ANCRE.get(id);
-    if (a && a.parentNode === el) el.scrollTop = feedTopOf(el, a);
+    if (a && a.parentNode === el) poseScroll(el, feedTopOf(el, a));
   }
 }
 
@@ -2115,9 +2154,9 @@ function restoreScroll(id) {
   const el = FEEDS.get(id);
   if (!el) return;
   const v = localStorage.getItem(scrollKey(id));
-  if (v === null || v === 'bottom') { el.scrollTop = el.scrollHeight; BOTTOM.set(id, true); return; }
-  el.scrollTop = Number(v) || 0;
-  BOTTOM.set(id, el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+  if (v === null || v === 'bottom') { poseScroll(el, el.scrollHeight); BOTTOM.set(id, true); return; }
+  poseScroll(el, Number(v) || 0);
+  BOTTOM.set(id, lectureEnBas(el));
 }
 
 /** Les graphes du flux arrivent apres coup et decalent tout : on repose la position. */
@@ -2769,7 +2808,7 @@ function renderPending(agent) {
     if (n.classList && n.classList.contains('pend')) box.removeChild(n);
   }
   for (const it of PENDING.get(agent) || []) box.appendChild(pendEl(it));
-  if (shown(agent) && atBottomOf(agent)) box.scrollTop = box.scrollHeight;
+  if (shown(agent) && atBottomOf(agent)) poseScroll(box, box.scrollHeight);
 }
 
 // Les appels d'outils s'empilaient par dizaines : on ne retrouvait plus sa propre
@@ -2935,7 +2974,7 @@ function addEvent(ev) {
   while (box.children.length > 2000) box.removeChild(box.firstChild);
   if (ev.kind === 'tool') trimTools(box);
   renderPending(ev.agent);   // la file repasse sous la derniere ligne
-  if (shown(ev.agent) && atBottomOf(ev.agent)) box.scrollTop = box.scrollHeight;
+  if (shown(ev.agent) && atBottomOf(ev.agent)) poseScroll(box, box.scrollHeight);
 }
 
 // Bouton du haut : revenir a la vue vide.

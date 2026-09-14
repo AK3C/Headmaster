@@ -391,6 +391,51 @@ console.log('13b. il laisse une depouille le temps de s effacer :', ghosts().len
   console.log('19c. au milieu, l evenement lu revient en tete :', feed.scrollTop,
     feed.scrollTop === 800 ? 'OK' : 'KO');
 
+  /* --- CHANGER D'ESPACE DE TRAVAIL NE DOIT PAS DECOLLER LA LECTURE DU BAS ---
+     Quitter un espace deplace le bloc du flux (il part en reserve), ce qui remet son
+     `scrollTop` a zero et fait partir un evenement `scroll` — le meme qu'un doigt. Le
+     flux en concluait qu'Antoine avait remonte la conversation, le retenait, et revenir
+     le reposait en haut. Il veut l'inverse : toujours en bas, SAUF s'il est remonte
+     lui-meme. */
+  {
+    const f = paneOf('a2').children[1];
+    f.clientHeight = 100;
+    f.scrollHeight = 2000;
+    f.scrollTop = 1900;                        // un vrai geste : on descend en bas
+    ctx.onScroll('a2', f);
+    f.scrollHeight = 2600;
+    ctx.recalerFlux();
+    console.log('19d. un geste qui descend en bas y colle la lecture :', f.scrollTop,
+      f.scrollTop === 2600 ? 'OK' : 'KO');
+
+    // LE BLOC PART EN RESERVE : plus de hauteur, `scrollTop` retombe a zero, et un
+    // evenement part. Ce n'est pas Antoine qui a remonte.
+    f.clientHeight = 0; f.scrollTop = 0; f.scrollHeight = 0;
+    ctx.onScroll('a2', f);
+    ctx.saveScroll('a2');
+    f.clientHeight = 100; f.scrollHeight = 2600; f.scrollTop = 0;   // il revient
+    ctx.recalerFlux();
+    console.log('19e. un flux mis en reserve ne se croit pas remonte :', f.scrollTop,
+      f.scrollTop === 2600 ? 'OK' : 'KO');
+
+    // ... et le recalage qu'on vient d'ecrire ne compte pas non plus comme un geste
+    ctx.poseScroll(f, 2600);
+    ctx.onScroll('a2', f);
+    f.scrollHeight = 3200;
+    ctx.recalerFlux();
+    console.log('19f. une pose de l app n est pas un geste d Antoine :', f.scrollTop,
+      f.scrollTop === 3200 ? 'OK' : 'KO');
+
+    // ... alors qu'un VRAI geste, lui, decolle bien la lecture
+    f.scrollTop = 300;
+    ctx.onScroll('a2', f);
+    f.scrollHeight = 5000;
+    ctx.recalerFlux();
+    console.log('19g. remonter a la main tient contre le bas :', f.scrollTop,
+      f.scrollTop !== 5000 ? 'OK' : 'KO');
+    f.scrollTop = 4900; ctx.onScroll('a2', f);       // on repart en bas pour la suite
+  }
+
   // --- un seul ecran : Shift + fleche reordonne la file, elle ne scinde plus rien ---
   listeners.agents({ data: JSON.stringify([
     { id: 'a2', name: 'agent-2', status: 'idle', activity: '', queued: 0, turns: 0, costUsd: 0, model: 'opus' },
