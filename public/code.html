@@ -799,6 +799,11 @@ let GH_T = null;          // le minuteur : on ne demande pas a chaque lettre
 /** Le nom que le serveur acceptera. Meme regle des deux cotes : un `/` ecrirait ailleurs. */
 const nomOk = (v) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(String(v || '').trim());
 
+/** Une adresse clonable ? La meme regle que `RE_DEPOT` cote serveur — la forme courte
+ * de ssh accepte TOUT utilisateur, pas seulement `git@` : une forge d'ecole donne un
+ * compte nominatif (`antoine.kremer@git.forge.epita.fr:p/...`). */
+const RE_DEPOT = /^(https?:\/\/|ssh:\/\/|git\+ssh:\/\/|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:)/;
+
 /** `…/AK3C/Headmaster.git` → `Headmaster`. Le meme calcul que `nomDeDepot` cote serveur. */
 function nomDuDepot(url) {
   const t = String(url || '').trim().replace(/\/+$/, '').replace(/\.git$/i, '');
@@ -818,7 +823,7 @@ function choisitPorte(nom) {
 function projetVise() {
   if (PORTE === 'clone') {
     const u = $('#chGit').value.trim();
-    return { nom: u ? nomDuDepot(u) : '', mot: 'CLONER ET OUVRIR', pret: /^(https?:\/\/|git@|ssh:\/\/)/.test(u) };
+    return { nom: u ? nomDuDepot(u) : '', mot: 'CLONER ET OUVRIR', pret: RE_DEPOT.test(u) };
   }
   if (PORTE === 'dossier') {
     const n = $('#chDir').value.trim();

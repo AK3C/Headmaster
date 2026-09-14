@@ -596,6 +596,33 @@ function nomDeDepot(url) {
 }
 
 /**
+ * UNE ADRESSE DE DEPOT EST-ELLE CLONABLE ?
+ *
+ * Les trois formes longues (`https://`, `ssh://`, `git+ssh://`) et la forme COURTE de
+ * ssh : `<utilisateur>@<hote>:<chemin>`. Cette derniere n'etait acceptee qu'ecrite
+ * `git@` — c'est l'utilisateur de GitHub et de GitLab.com, mais une forge d'ecole donne
+ * un compte nominatif (`antoine.kremer@git.forge.epita.fr:p/...`), que l'atelier
+ * refusait alors sans rien cloner : « adresse de depot non reconnue », bouton eteint.
+ */
+const RE_DEPOT = /^(https?:\/\/|ssh:\/\/|git\+ssh:\/\/|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:)/;
+
+/**
+ * LE SSH D'UN CLONE NE DOIT NI ATTENDRE NI QUESTIONNER.
+ *
+ * Le process est lance sans entree (`stdio: ignore`) : un ssh qui demande « host key
+ * inconnue, on continue ? » ou un mot de passe reste pendu jusqu'au couperet des trois
+ * minutes, et l'ecran dit « clonage en cours » tout du long. `BatchMode` transforme la
+ * question en echec immediat, et `accept-new` enregistre une forge jamais vue sans la
+ * poser.
+ */
+const ENV_GIT_SSH = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_SSH_COMMAND: (process.env.GIT_SSH_COMMAND
+    || 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10'),
+};
+
+/**
  * Le nom d'un projet, tel qu'il servira de DOSSIER et de DEPOT — les deux ne se separent
  * jamais. Rend '' si le nom ne peut pas servir : un `/` ou un `..` ecrirait hors de
  * `CODE_DIR`, et l'URL de l'app n'a pas de jeton.
@@ -668,7 +695,8 @@ async function ghLogin() {
 /** `git <args>` dans un dossier, borne dans le temps. Rend `{code, err}`. */
 function gitFait(args, cwd, ms) {
   return new Promise((ok) => {
-    const g = spawn('git', args, { cwd: cwd || undefined, stdio: ['ignore', 'pipe', 'pipe'] });
+    const g = spawn('git', args,
+      { cwd: cwd || undefined, stdio: ['ignore', 'pipe', 'pipe'], env: ENV_GIT_SSH });
     let err = '';
     g.stderr.on('data', (d) => { err += String(d); });
     const mort = setTimeout(() => { try { g.kill('SIGKILL'); } catch {} }, ms || 180000);
@@ -678,6 +706,19 @@ function gitFait(args, cwd, ms) {
 }
 
 const gitDit = (r) => (r.err || 'git a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300);
+
+/**
+ * CE QUE L'ECRAN MONTRE D'UN CLONE RATE. Les trois dernieres lignes de git sont sa
+ * politesse (« make sure you have the correct access rights ») ; la CAUSE est plus haut
+ * — « Permission denied (publickey) », « Repository not found ». On remonte donc la
+ * ligne qui nomme le probleme, et la politesse seulement s'il n'y en a pas.
+ */
+function gitClonDit(err) {
+  const l = String(err || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const cause = l.find((x) => /permission denied|not found|could not resolve|authentication|timed out|refused|does not exist|acces/i.test(x));
+  return (cause ? [cause].concat(l.filter((x) => x !== cause).slice(-1)) : l.slice(-3))
+    .join(' ').slice(0, 300) || 'git clone a echoue';
+}
 
 /**
  * COPIER, DEPLACER, SUPPRIMER depuis l'arbre : ou a-t-on le droit de toucher ?
@@ -4486,7 +4527,7 @@ async function handle(req, res, url) {
     // --- porte 1 : UNE ADRESSE a cloner. Le nom du projet est celui du depot.
     if (body && body.git) {
       const url = String(body.git).trim();
-      if (!/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) {
+      if (!RE_DEPOT.test(url)) {
         return send(res, 400, { error: 'adresse de depot non reconnue' });
       }
       const dest = path.join(CODE_DIR, nomDeDepot(url));
@@ -4494,7 +4535,7 @@ async function handle(req, res, url) {
       try { fs.mkdirSync(CODE_DIR, { recursive: true }); } catch {}
       const r = await new Promise((ok) => {
         const g = spawn('git', ['clone', url, dest],
-          { stdio: ['ignore', 'pipe', 'pipe'] });
+          { stdio: ['ignore', 'pipe', 'pipe'], env: ENV_GIT_SSH });
         let err = '';
         g.stderr.on('data', (d) => { err += String(d); });
         const mort = setTimeout(() => { try { g.kill('SIGKILL'); } catch {} }, 180000);
@@ -4502,7 +4543,7 @@ async function handle(req, res, url) {
         g.on('error', (e) => { clearTimeout(mort); ok({ code: 1, err: String(e.message || e) }); });
       });
       if (r.code !== 0) {
-        return send(res, 500, { error: (r.err || 'git clone a echoue').split('\n').slice(-3).join(' ').slice(0, 300) });
+        return send(res, 500, { error: gitClonDit(r.err) });
       }
       return ajoute(dest, url);
     }
