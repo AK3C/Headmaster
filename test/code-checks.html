@@ -692,6 +692,103 @@ async function jeuEtroit(PROJET) {
       (document.getElementById('gPush') ? 'PUBLIER' : '') + (document.getElementById('gRepo') ? ' CREER' : ''),
       !!document.getElementById('gPush') && !document.getElementById('gRepo'));
 
+    /* ---------- LES TAGS : poser, deplacer, retirer, publier ----------
+       A l'EPITA un TP est ramasse SUR SON TAG : il vaut le rendu. Il doit donc pouvoir
+       se corriger — nom mal tape, pose sur le mauvais commit — AVANT de partir, et
+       partir avec les commits quand on publie. Tout se passe ici sur le depot jetable
+       du banc et son distant local. */
+    {
+      // les modales : le banc repond oui sans qu'on tape
+      const vraiAsk = window.ask;
+      let demandes = [];
+      window.ask = async (titre) => { demandes.push(titre); return true; };
+
+      document.getElementById('gTag').value = 'TP1-banc';
+      await poseTag();
+      dis('un tag se pose sur le commit courant',
+        (GIT.tags || []).map((t) => t.nom).join(' ') || 'aucun',
+        (GIT.tags || []).some((t) => t.nom === 'TP1-banc' && t.tete));
+      dis('... et la pastille dit qu il n est pas encore publie',
+        (document.querySelector('#gitBox .tg') || {}).className || 'aucune pastille',
+        !!document.querySelector('#gitBox .tg.tete')
+          && !document.querySelector('#gitBox .tg.la'));
+
+      // LE MEME NOM UNE SECONDE FOIS n'est pas une panne : c'est « ou dois-je le poser ? »
+      await fetch('/api/file', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: PROJET + '/README.md', text: '# projet du banc\n\nun commit de plus\n' }),
+      });
+      await gitTire();
+      document.getElementById('gMsg').value = 'un commit apres le tag';
+      await gitCommit();
+      const avant = (GIT.tags || []).find((t) => t.nom === 'TP1-banc') || {};
+      dis('le tag reste ou il etait quand un commit passe par-dessus',
+        avant.tete ? 'toujours sur la tete' : 'sur un commit anterieur', avant.tete === false);
+      demandes = [];
+      document.getElementById('gTag').value = 'TP1-banc';
+      await poseTag();
+      dis('reposer le meme nom propose de le DEPLACER, sans rouge',
+        demandes.join(' ') || 'aucune question', demandes.includes('DEPLACER LE TAG'));
+      dis('... et il suit le commit courant', ((GIT.tags || [])
+        .find((t) => t.nom === 'TP1-banc') || {}).tete ? 'sur la tete' : 'reste en arriere',
+      (((GIT.tags || []).find((t) => t.nom === 'TP1-banc') || {}).tete) === true);
+
+      // un nom que git refuse se lit comme un refus, pas comme une panne
+      document.getElementById('gTag').value = 'a..b';
+      await poseTag();
+      dis('un nom de tag invalide est refuse et dit pourquoi',
+        (document.querySelector('#gitBox .dit.err') || {}).textContent || 'rien',
+        /invalide/.test(((document.querySelector('#gitBox .dit.err') || {}).textContent) || ''));
+
+      // PUBLIER emporte les tags — un rendu tagge qui reste ici n'est pas un rendu
+      document.getElementById('gTag').value = 'a-publier';
+      await poseTag();
+      demandes = [];
+      await gitPush();
+      dis('publier emporte les tags avec les commits',
+        (GIT.tagDit || 'aucun') + ' — ' + (GIT.tagErr || 'sans refus'),
+        /TP1-banc/.test(GIT.tagDit || '') && /a-publier/.test(GIT.tagDit || '') && !GIT.tagErr);
+      dis('... et la pastille passe a « publie »',
+        [...document.querySelectorAll('#gitBox .tg')].map((e) => e.className).join(' | '),
+        (GIT.tags || []).filter((t) => t.la).length === 2
+          && document.querySelectorAll('#gitBox .tg.la').length === 2);
+
+      // RETIRER : d'ici toujours, du distant seulement si on le redemande
+      const t0 = (GIT.tags || []).find((x) => x.nom === 'a-publier');
+      demandes = [];
+      window.ask = async (titre) => { demandes.push(titre); return titre !== 'ET SUR LE DISTANT ?'; };
+      await retireTag(t0);
+      dis('retirer un tag publie demande DEUX fois, la seconde pour le distant',
+        demandes.join(' + '),
+        demandes.length === 2 && demandes[1] === 'ET SUR LE DISTANT ?');
+      dis('... et dire non au distant ne le retire QUE d ici',
+        (GIT.tags || []).map((t) => t.nom).join(' ') || 'aucun',
+        !(GIT.tags || []).some((t) => t.nom === 'a-publier'));
+      // LA PREUVE que le distant l'a toujours : on repose le meme nom ici, et l'on va
+      // relire le distant. S'il y est encore, la pastille le dit (`la`).
+      document.getElementById('gTag').value = 'a-publier';
+      await poseTag();
+      await gitTire(true);
+      dis('... le depot distant, lui, l a toujours',
+        JSON.stringify((GIT.tags || []).find((t) => t.nom === 'a-publier') || 'absent'),
+        (((GIT.tags || []).find((t) => t.nom === 'a-publier') || {}).la) === true);
+
+      // et cette fois on dit oui : il doit disparaitre des DEUX cotes
+      window.ask = async (titre) => { demandes.push(titre); return true; };
+      await retireTag((GIT.tags || []).find((t) => t.nom === 'a-publier'));
+      document.getElementById('gTag').value = 'a-publier';
+      await poseTag();
+      await gitTire(true);
+      dis('retirer aussi du distant l y efface vraiment',
+        JSON.stringify((GIT.tags || []).find((t) => t.nom === 'a-publier') || 'absent'),
+        (((GIT.tags || []).find((t) => t.nom === 'a-publier') || {}).la) === false);
+      await retireTag((GIT.tags || []).find((t) => t.nom === 'a-publier'));
+
+      window.ask = vraiAsk;
+      // on repart propre pour les controles de branche qui suivent
+      await gitTire();
+    }
+
     /* ---------- LA BRANCHE : en changer, en ouvrir une ----------
        C'est sur elle que PUBLIER pousse (`push -u`), donc elle se choisit AVANT. Il
        fallait un terminal pour ca. */

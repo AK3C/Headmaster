@@ -448,6 +448,21 @@
   /* la branche : un vrai <select>, parce que sur iPad il ouvre la roue du systeme —
      une liste maison s'y tape mal et ne defile pas */
   #gitBox .br{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  /* UN TAG SE LIT D'UN COUP D'OEIL : pose sur le commit courant (liseré bleu), deja
+     parti sur le distant (point plein), ou seulement ici (point creux). Le rendu d'un
+     TP tient a ces trois etats — il fallait un terminal pour les connaitre. */
+  #gitBox .tg{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+    font:700 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim);background:#0b1018;
+    border:1px solid #1c2836;border-radius:10px;padding:7px 8px}
+  #gitBox .tg:hover{color:var(--txt);background:#0f1826}
+  #gitBox .tg.tete{color:var(--txt);border-color:#2f4468}
+  #gitBox .tg u{width:6px;height:6px;border-radius:50%;flex:0 0 auto;text-decoration:none;
+    border:1px solid #3d4753}
+  #gitBox .tg.la u{background:var(--ok);border-color:var(--ok)}
+  #gitBox .tg.inconnu u{border-style:dashed}
+  #gitBox .tg s{text-decoration:none;color:#3f4c5e;font-size:13px;line-height:1;
+    margin:-4px -3px -4px 0;padding:0 3px}
+  #gitBox .tg s:hover{color:var(--err)}
   #gitBox .br em{font-style:normal;font:700 9px/1 var(--mono);letter-spacing:.9px;color:#3d4753}
   #gitBox select{flex:0 1 auto;max-width:220px;background:var(--panel2);border:1px solid #22304a;
     border-radius:9px;color:var(--txt);font:12px/1 var(--mono);padding:10px 11px;outline:none}
@@ -2690,6 +2705,44 @@ function renderGit() {
     b.appendChild(neuve);
   }
 
+  // LES TAGS. A l'EPITA un TP est ramasse SUR SON TAG : il vaut le rendu, et on veut le
+  // corriger — nom mal tape, pose sur le mauvais commit — avant qu'il parte. Les trois
+  // gestes sont donc la : poser, deplacer sur le commit courant, retirer.
+  {
+    const b = ligne('<em>TAGS</em>', 'br');
+    for (const t of (GIT.tags || [])) {
+      const e = document.createElement('span');
+      e.className = 'tg' + (t.tete ? ' tete' : '')
+        + (t.la ? ' la' : (t.la === null ? ' inconnu' : ''));
+      e.title = t.nom + (t.quand ? ' · ' + t.quand : '')
+        + (t.tete ? ' · sur le commit courant' : ' · sur un commit anterieur')
+        + (t.la === null ? ' · on ne sait pas s il est sur le distant'
+          : (t.la ? ' · deja sur le depot distant' : ' · pas encore publie'));
+      e.innerHTML = '<u></u>' + esc(t.nom) + '<s>&times;</s>';
+      // taper le nom le reprend dans le champ : c'est ainsi qu'on le renomme (on repose
+      // le bon, on retire l'ancien) sans avoir a le retaper au pouce
+      e.onclick = (ev) => {
+        if (ev.target.tagName === 'S') return void retireTag(t);
+        const c = $('#gTag');
+        if (c) { c.value = t.nom; c.focus(); }
+      };
+      b.appendChild(e);
+    }
+    const c = document.createElement('input');
+    c.id = 'gTag';
+    c.placeholder = 'nom du tag…';
+    c.value = TAG_BROUILLON;
+    c.oninput = () => { TAG_BROUILLON = c.value; };
+    c.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); poseTag(); } };
+    b.appendChild(c);
+    const p = document.createElement('span');
+    p.className = 'pill';
+    p.id = 'gTagAdd';
+    p.textContent = 'POSER';
+    p.onclick = () => poseTag();
+    b.appendChild(p);
+  }
+
   if (GIT.last) {
     ligne('dernier : ' + esc(GIT.last.sha) + ' &middot; ' + esc(GIT.last.msg)
       + ' &middot; ' + esc(GIT.last.when), 'dit');
@@ -2721,9 +2774,13 @@ function renderGit() {
   msg.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); gitCommit(); } };
   r.querySelector('#gCommit').onclick = gitCommit;
   const pull = r.querySelector('#gPull');
-  if (pull) pull.onclick = gitPull;
+  // `() =>` ET NON LA FONCTION NUE : un `onclick` passe l'evenement en PREMIER argument.
+  // `gitPull(force)` recevait donc un MouseEvent — toujours vrai —, et RECUPERER mettait
+  // systematiquement le travail de cote (`git stash`) sans jamais le demander. Meme
+  // piege pour `gitPush(forceTags)`, qui aurait ecrase les tags du distant d'un tap.
+  if (pull) pull.onclick = () => gitPull();
   const push = r.querySelector('#gPush');
-  if (push) push.onclick = gitPush;
+  if (push) push.onclick = () => gitPush();
   const repo = r.querySelector('#gRepo');
   if (repo) repo.onclick = gitCreerRepo;
 }
@@ -2865,6 +2922,57 @@ async function proposeQuandMeme() {
   return gitPull(true);
 }
 
+/* ---------- LES TAGS ----------
+ * Le champ garde ce qu'on y tape entre deux rendus du panneau : il est reconstruit a
+ * chaque reponse du serveur, et une frappe perdue au milieu d'un nom de rendu se
+ * remarque au pire moment.
+ */
+let TAG_BROUILLON = '';
+
+/**
+ * `nomDonne` : LE NOM DOIT SURVIVRE A LA QUESTION. Entre le refus (« ce tag existe
+ * deja ») et le oui d'Antoine, le panneau a ete redessine — le champ est un autre
+ * element, vide. On reprend donc le nom qu'on tenait plutot que de le relire a l'ecran.
+ */
+async function poseTag(force, nomDonne) {
+  const el = $('#gTag');
+  const nom = String(nomDonne || (el ? el.value : '')).trim();
+  if (!nom) return void gitDit('il faut un nom de tag', true);
+  const r = await gitFait('tag', { tag: nom, force: !!force });
+  if (!r) {
+    // « il existe deja » n'est pas une panne : c'est la reponse a « ou dois-je le
+    // poser ? ». On propose alors de le deplacer ICI plutot que de laisser du rouge.
+    if (GIT_ERR && GIT_ERR.existe && !force) {
+      const ok = await ask('DEPLACER LE TAG', 'Le tag « ' + nom + ' » existe deja sur un autre '
+        + 'commit. Le poser sur le commit courant ?', 'DEPLACER');
+      if (ok) return poseTag(true, nom);
+      gitDit('abandonne — le tag n a pas bouge');
+    }
+    return;
+  }
+  TAG_BROUILLON = '';
+  const t = (r.tags || []).find((x) => x.nom === nom);
+  gitDit((r.dit || nom) + (t && t.la ? ' — il est deja sur le distant, PUBLIER le deplacera la-bas' : ''));
+  renderGit();
+}
+
+/**
+ * Retirer un tag. D'ici, c'est sans consequence — il n'est jamais parti. Du DISTANT,
+ * c'est defaire quelque chose de publie : deux questions, pas une, et la seconde le dit.
+ */
+async function retireTag(t) {
+  const ok = await ask('RETIRER LE TAG', 'Retirer « ' + t.nom + ' » de ce depot ?', 'RETIRER');
+  if (!ok) return;
+  let la = false;
+  if (t.la) {
+    la = await ask('ET SUR LE DISTANT ?', 'Le tag « ' + t.nom + ' » est aussi sur '
+      + (GIT.remote || 'le depot distant') + '. L y retirer aussi ? '
+      + 'Si c est un rendu, il ne sera plus ramasse.', 'RETIRER LA-BAS');
+  }
+  const r = await gitFait('tagRetire', { tag: t.nom, ici: true, la });
+  if (r) gitDit(r.dit || 'retire');
+}
+
 async function gitCommit() {
   const el = $('#gMsg');
   const msg = el ? el.value.trim() : '';
@@ -2873,15 +2981,32 @@ async function gitCommit() {
   if (r) gitDit(r.rien ? 'rien a enregistrer' : 'enregistre : ' + msg);
 }
 
-async function gitPush() {
-  // Publier sort de la machine. Le clic est la confirmation, mais on la demande quand
-  // meme : c'est le seul geste de l'atelier que personne ne peut defaire.
+async function gitPush(forceTags) {
+  // LES TAGS PARTENT AVEC LES COMMITS. Un rendu tagge qui reste sur la machine n'est
+  // pas un rendu, et rien a l'ecran ne l'aurait dit — on les nomme donc dans la
+  // question, avant d'envoyer quoi que ce soit.
+  const tags = (GIT.tags || []).filter((t) => t.la !== true).map((t) => t.nom);
   const ok = await ask('PUBLIER', 'Envoyer ' + (GIT.ahead || 0) + ' commit'
-    + ((GIT.ahead || 0) > 1 ? 's' : '') + ' sur ' + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
+    + ((GIT.ahead || 0) > 1 ? 's' : '')
+    + (tags.length ? ' et ' + (tags.length > 1 ? 'les tags ' : 'le tag ') + tags.join(', ') : '')
+    + ' sur ' + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
   if (!ok) return;
   gitDit('publication…');
-  const r = await gitFait('push');
-  if (r) gitDit(r.dit || 'publie');
+  const r = await gitFait('push', { tags, forceTags: !!forceTags });
+  if (!r) return;
+  gitDit((r.dit || 'publie') + (r.tagDit ? ' — tags : ' + r.tagDit : ''));
+  if (r.tagErr) {
+    gitDit(r.tagErr, true);
+    // Les commits sont partis, le tag non : le refus porte sur lui seul, et il se leve
+    // en ecrasant CE tag-la — jamais la branche, qui n'a pas ete touchee.
+    const forcer = await ask('REMPLACER LE TAG', 'Les commits sont publies. Le tag '
+      + (r.tagsRefuses || []).join(', ') + ' existe deja sur le depot distant, ailleurs. '
+      + 'Le remplacer par celui d ici ?', 'REMPLACER');
+    if (forcer) {
+      const f = await gitFait('push', { tags: r.tagsRefuses || [], forceTags: true });
+      if (f) gitDit(f.tagErr ? f.tagErr : 'tags remplaces : ' + (f.tagDit || ''), !!f.tagErr);
+    }
+  }
 }
 
 async function gitCreerRepo() {

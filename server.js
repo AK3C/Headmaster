@@ -3369,7 +3369,12 @@ function git(dir, args, delai) {
     cwd: dir, encoding: 'utf8', timeout: delai || 15000,
     // `GIT_TERMINAL_PROMPT=0` : sans lui, un depot prive sans identifiants fait ATTENDRE
     // git sur une invite que personne ne verra jamais — la requete pend jusqu'au delai.
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' },
+    //
+    // Et `ENV_GIT_SSH` avec : `git()` est SYNCHRONE, donc un `fetch` qui attend une
+    // reponse ssh bloque tout le serveur — le flux des agents compris — jusqu'au
+    // couperet. Sur une forge d'ecole dont la cle n'est pas posee, `BatchMode` et
+    // `ConnectTimeout` transforment une minute d'attente en un refus immediat.
+    env: { ...ENV_GIT_SSH, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' },
   });
   return {
     ok: r.status === 0,
@@ -3459,8 +3464,21 @@ function gitEtat(dir) {
   }
   const dernier = git(racine, ['log', '-1', '--format=%h' + GIT_SEP + '%s' + GIT_SEP + '%cr']);
   const bouts = dernier.ok ? dernier.out.split(GIT_SEP) : [];
+  // LES TAGS, et pour chacun les trois choses qu'on veut savoir avant de rendre un TP :
+  // ou il est pose, s'il est sur le commit courant, et s'il est deja parti.
+  const tl = git(racine, ['for-each-ref', '--sort=-creatordate', '--count=60',
+    '--format=%(refname:short)' + GIT_SEP + '%(creatordate:relative)', 'refs/tags']);
+  const ici = git(racine, ['tag', '--points-at', 'HEAD']);
+  const surTete = ici.ok && ici.out ? ici.out.split('\n').map((x) => x.trim()) : [];
+  const la = TAGS_LA.has(racine) ? TAGS_LA.get(racine) : null;
+  const tags = (tl.ok && tl.out ? tl.out.split('\n') : []).filter(Boolean).map((l) => {
+    const b = l.split(GIT_SEP);
+    return { nom: b[0], quand: b[1] || '', tete: surTete.includes(b[0]), la: la ? la.includes(b[0]) : null };
+  });
   return {
     repo: true,
+    tags,
+    tagsLus: la !== null,
     dir: racine,
     branch: branche,
     suivi: tete.includes('...'),
@@ -3504,6 +3522,42 @@ function brancheOk(racine, nom) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/.test(nom)) return false;
   if (/\.\.|\/\/|\.lock$|\/$/.test(nom)) return false;
   return git(racine, ['check-ref-format', '--branch', nom]).ok;
+}
+
+/**
+ * UN NOM DE TAG ACCEPTABLE. Meme facon de faire que pour une branche : un premier filtre
+ * a nous, qui rend un refus lisible, puis celui de git, qui connait les regles qu'on
+ * oublie (`..`, `.lock`, `@{`).
+ */
+function tagOk(racine, nom) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/.test(nom)) return false;
+  if (/\.\.|\/\/|\.lock$|\/$/.test(nom)) return false;
+  return git(racine, ['check-ref-format', 'refs/tags/' + nom]).ok;
+}
+
+/**
+ * LES TAGS QUI SONT DEJA SUR LE DISTANT.
+ *
+ * Rien dans un depot local ne distingue un tag qu'on vient de poser d'un tag deja
+ * publie : les deux vivent dans `refs/tags`. Or c'est LA question — a l'EPITA, un TP
+ * est ramasse sur son tag, et « il est parti ? » ne se devine pas. Seul `ls-remote`
+ * repond, et c'est un appel reseau : on ne le fait qu'a l'ouverture du panneau
+ * (`?fetch=1`), en meme temps que le fetch, et on garde la reponse.
+ *
+ * `null` (jamais demande) et `[]` (demande, aucun tag la-bas) ne veulent pas dire la
+ * meme chose : l'ecran affiche « ? » dans le premier cas, et ne ment pas.
+ */
+const TAGS_LA = new Map();
+
+function relitTagsDistants(racine) {
+  const rem = gitDistant(racine);
+  if (!rem) return;
+  const r = git(racine, ['ls-remote', '--tags', rem.nom], 30000);
+  if (!r.ok) return;
+  const noms = (r.out || '').split('\n')
+    .map((l) => (l.split('refs/tags/')[1] || '').replace(/\^\{\}$/, '').trim())
+    .filter(Boolean);
+  TAGS_LA.set(racine, [...new Set(noms)]);
 }
 
 /**
@@ -4612,6 +4666,7 @@ async function handle(req, res, url) {
       const f = git(racine, ['fetch', '--all', '--prune'], 45000);
       if (!f.ok) return send(res, 200, Object.assign(gitEtat(racine),
         { fetchErr: (f.err || 'git fetch a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) }));
+      relitTagsDistants(racine);
     }
     return send(res, 200, gitEtat(dir));
   }
@@ -4742,6 +4797,60 @@ async function handle(req, res, url) {
         return send(res, 200, gitEtat(racine));
       }
 
+      /**
+       * POSER UN TAG. A l'EPITA un TP est ramasse sur son tag : il vaut le rendu, et il
+       * doit pouvoir se corriger avant d'etre publie — mal orthographie, pose sur le
+       * mauvais commit. D'ou trois gestes et pas un seul : poser, DEPLACER (`-f`, sur
+       * le commit courant), retirer.
+       */
+      if (action === 'tag') {
+        const nom = String(body.tag || '').trim();
+        if (!tagOk(racine, nom)) return send(res, 400, { error: 'nom de tag invalide' });
+        if (!git(racine, ['rev-parse', '--verify', '--quiet', 'HEAD']).ok) {
+          return send(res, 400, { error: 'aucun commit a marquer — enregistre d abord' });
+        }
+        const bouge = !!body.force;
+        const r = git(racine, bouge ? ['tag', '-f', nom] : ['tag', nom]);
+        if (!r.ok) {
+          // « already exists » n'est pas une panne : c'est la reponse a « ou dois-je le
+          // poser ? ». L'ecran propose alors de le DEPLACER ici.
+          if (/already exists/i.test(r.err + r.out)) {
+            return send(res, 409, { error: 'ce tag existe deja — DEPLACER le posera sur ce commit', existe: true });
+          }
+          return send(res, 500, { error: (r.err || r.out || 'git tag a echoue').slice(0, 300) });
+        }
+        log(`git tag : ${racine} ${bouge ? 'deplace' : 'pose'} ${nom}`);
+        return send(res, 200, Object.assign(gitEtat(racine),
+          { dit: (bouge ? 'deplace ici : ' : 'pose : ') + nom }));
+      }
+
+      /**
+       * RETIRER UN TAG. D'ici toujours ; du distant seulement si on le demande — c'est
+       * la seule action de ce panneau qui defait quelque chose de PUBLIE, et l'ecran la
+       * fait confirmer a part.
+       */
+      if (action === 'tagRetire') {
+        const nom = String(body.tag || '').trim();
+        if (!tagOk(racine, nom)) return send(res, 400, { error: 'nom de tag invalide' });
+        const dits = [];
+        if (body.la) {
+          const et0 = gitEtat(racine);
+          if (!et0.remote) return send(res, 400, { error: 'aucun depot distant' });
+          const r = git(racine, ['push', et0.remoteNom || 'origin', ':refs/tags/' + nom], 90000);
+          if (!r.ok) return send(res, 500, { error: (r.err || 'la suppression a distance a echoue').slice(0, 300) });
+          TAGS_LA.delete(racine);        // le cache vient de mentir : on le jette
+          relitTagsDistants(racine);
+          dits.push('retire du depot distant');
+          log(`git tag : ${racine} retire ${nom} du distant`);
+        }
+        if (body.ici !== false) {
+          const r = git(racine, ['tag', '-d', nom]);
+          if (r.ok) dits.push('retire d ici');
+          else if (!dits.length) return send(res, 500, { error: (r.err || r.out || 'git tag -d a echoue').slice(0, 300) });
+        }
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: nom + ' : ' + dits.join(', ') }));
+      }
+
       if (action === 'push') {
         const et = gitEtat(racine);
         if (!et.remote) return send(res, 400, { error: 'aucun depot distant — cree-le d abord' });
@@ -4751,7 +4860,41 @@ async function handle(req, res, url) {
         const r = git(racine, ['push', '-u', et.remoteNom || 'origin', et.branch], 90000);
         if (!r.ok) return send(res, 500, { error: r.err || 'git push a echoue' });
         log(`git push : ${racine} -> ${et.branch}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out }));
+
+        /**
+         * LES TAGS PARTENT AVEC LES COMMITS, ET DANS UN SECOND PUSH.
+         *
+         * `--follow-tags` ne pousse que les tags ANNOTES ; ceux qu'on pose ici sont
+         * legers, et ce sont justement eux qu'on attend. On les nomme donc un par un —
+         * le refus porte alors sur le tag, pas sur la branche.
+         *
+         * Deux pushes et non un seul pour que l'un n'emporte pas l'autre : si le tag
+         * est refuse (il existe la-bas, ailleurs), les commits, eux, sont deja partis,
+         * et l'ecran le dit au lieu de tout rejouer.
+         */
+        let tagDit = '';
+        let tagErr = '';
+        const noms = Array.isArray(body.tags)
+          ? body.tags.map((x) => String(x || '').trim()).filter((x) => tagOk(racine, x)).slice(0, 40)
+          : [];
+        if (noms.length) {
+          const args = ['push'].concat(body.forceTags ? ['--force'] : [],
+            [et.remoteNom || 'origin'], noms.map((n) => 'refs/tags/' + n));
+          const t = git(racine, args, 90000);
+          if (t.ok) {
+            tagDit = noms.join(', ');
+            log(`git push tags : ${racine} -> ${tagDit}`);
+          } else {
+            const dit = (t.err || t.out || '').toString();
+            tagErr = dit.split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300)
+              + (/already exists|non-fast-forward|rejected/i.test(dit)
+                ? ' — ce tag existe deja la-bas, sur un autre commit.' : '');
+          }
+          TAGS_LA.delete(racine);
+          relitTagsDistants(racine);
+        }
+        return send(res, 200, Object.assign(gitEtat(racine),
+          { dit: r.err || r.out, tagDit, tagErr, tagsRefuses: tagErr ? noms : [] }));
       }
 
       if (action === 'pull') {
