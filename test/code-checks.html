@@ -333,6 +333,58 @@ async function jeuEtroit(PROJET) {
         !document.getElementById('edImg') && !!document.getElementById('edText'));
     }
 
+    /* ---------- UN PDF S'AFFICHE ----------
+       Un polycopie, un sujet d'annale : dans un depot d'ecole c'est la moitie de ce
+       qu'on ouvre, et l'editeur repondait « fichier binaire ». On verifie que le canvas
+       a ete PEINT, pas seulement dimensionne — une visionneuse qui pose des cadres
+       blancs a la bonne taille se lit exactement comme une qui marche. */
+    {
+      await openFile(PROJET + '/poly.pdf');
+      await jusqua(() => !!document.getElementById('edDoc'), 4000);
+      dis('un PDF s ouvre dans la visionneuse, pas en « binaire »',
+        document.getElementById('edDoc') ? 'visionneuse' : (document.getElementById('edBox').textContent || '').slice(0, 40),
+        !!document.getElementById('edDoc'));
+      const vues = await jusqua(() => document.querySelectorAll('#docPages .pg').length === 2, 12000);
+      dis('... avec une boite par page, des le depart',
+        document.querySelectorAll('#docPages .pg').length + ' page(s)', vues);
+      dis('... et le compteur qui les annonce',
+        (document.getElementById('docPage') || {}).textContent,
+        /^1 \/ 2$/.test((document.getElementById('docPage') || {}).textContent || ''));
+      // LE CANVAS EST-IL PEINT ? Le PDF du banc porte un grand rectangle noir : un pixel
+      // sombre en son centre, et le rendu pdf.js a vraiment eu lieu.
+      const peint = await jusqua(() => DOC && DOC.pages[0] && DOC.pages[0].done, 12000);
+      let encre = -1;
+      try {
+        const c = document.querySelector('#docPages .pg canvas');
+        const d = c.getContext('2d').getImageData(Math.round(c.width / 2), Math.round(c.height / 2), 1, 1).data;
+        encre = d[0];
+      } catch (e) { encre = -1; }
+      dis('... et la page est vraiment peinte, pas un cadre blanc',
+        peint ? 'pixel central ' + encre : 'rendu jamais fini', peint && encre >= 0 && encre < 60);
+      // la page doit TENIR dans la colonne : le defaut est « ajuster »
+      const large = document.getElementById('docPages').clientWidth;
+      const pg0 = document.querySelector('#docPages .pg').getBoundingClientRect();
+      dis('... a la largeur de la colonne', Math.round(pg0.width) + ' sur ' + large + 'px',
+        pg0.width > 0 && pg0.width <= large && pg0.width > large - 60);
+      // le zoom
+      document.querySelector('#docBar button[data-z="+"]').click();
+      await dors(60);
+      dis('le zoom agrandit la page et se dit',
+        document.getElementById('docZoom').textContent + ', '
+          + Math.round(document.querySelector('#docPages .pg').getBoundingClientRect().width) + 'px',
+        document.getElementById('docZoom').textContent === '125%'
+          && document.querySelector('#docPages .pg').getBoundingClientRect().width > pg0.width + 5);
+      document.querySelector('#docBar button[data-z="fit"]').click();
+      await dors(60);
+      // et l'on repart sur du texte : le document doit etre REFERME, ses canvas sont ce
+      // qui pese dans toute la page
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'), 4000);
+      dis('... et l editeur de texte revient, document referme',
+        (document.getElementById('edDoc') ? 'la visionneuse est restee' : 'texte') + ', DOC=' + DOC,
+        !document.getElementById('edDoc') && !!document.getElementById('edText') && DOC === null);
+    }
+
     /* ---------- CREER : le point tranche ----------
        `moteur.py` est un fichier, `moteur` est un rangement. On ajoutait `.txt` a la
        place de l'extension manquante : on obtenait un fichier la ou l'on voulait un

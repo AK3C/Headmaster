@@ -156,6 +156,37 @@ fs.writeFileSync(path.join(projet, 'logo.png'), Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4YWODFTEMLQkAZZlQAVIPr1MAAAAASUVORK5CYII=',
   'base64'));
 
+// UN VRAI PDF, de deux pages. Un polycopie est la moitie de ce qu'on ouvre dans un
+// depot d'ecole, et l'editeur repondait « fichier binaire ». On l'ecrit a la main —
+// objets, flux de dessin, table de renvois — plutot que d'ajouter une dependance : un
+// grand rectangle noir sur la premiere page, un petit sur la seconde, de quoi verifier
+// que le canvas a VRAIMENT ete peint et pas seulement dimensionne.
+fs.writeFileSync(path.join(projet, 'poly.pdf'), pdfDeuxPages());
+function pdfDeuxPages() {
+  const dessin = (r) => '0 0 0 rg\n' + r + ' re\nf\n';
+  const a = dessin('20 20 160 260');
+  const b = dessin('50 50 100 100');
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R >>',
+    '<< /Length ' + a.length + ' >>\nstream\n' + a + 'endstream',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 6 0 R >>',
+    '<< /Length ' + b.length + ' >>\nstream\n' + b + 'endstream',
+  ];
+  let out = '%PDF-1.4\n';
+  const pos = [];
+  objs.forEach((o, i) => {
+    pos.push(out.length);
+    out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
+  });
+  const xref = out.length;
+  out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n'
+    + pos.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('')
+    + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return Buffer.from(out, 'latin1');
+}
+
 // Un vrai depot, avec un commit et un fichier modifie par-dessus : le panneau git n'a
 // rien a dire d'un dossier nu. L'identite est posee LOCALEMENT — le banc ne doit pas
 // dependre de la configuration git de la machine, ni la modifier.
@@ -242,7 +273,9 @@ const srvPage = http.createServer((req, res) => {
     });
     return;
   }
-  if (req.url.startsWith('/api/')) {
+  // pdf.js est vendorise et servi par le VRAI serveur : le banc le relaie, sinon la
+  // visionneuse de PDF ne se verifie pas (elle dirait « pdf.js injoignable »).
+  if (req.url.startsWith('/api/') || req.url.startsWith('/vendor/')) {
     const r = http.request({ host: '127.0.0.1', port: PORT_API, path: req.url,
       method: req.method, headers: req.headers },
     (x) => { res.writeHead(x.statusCode, x.headers); x.pipe(res); });

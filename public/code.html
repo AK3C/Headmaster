@@ -285,6 +285,29 @@
   #edImg.vrai{align-items:flex-start;justify-content:flex-start}
   #edImg .info{font:10px/1.6 var(--mono);letter-spacing:.6px;color:#3d4753;text-align:center}
   #edImg .info b{color:#56657a;font-weight:400}
+  /* ---------- UN PDF S'AFFICHE ----------
+     Un polycopie, un sujet d'annale, une doc de composant : dans un depot d'ecole c'est
+     la moitie de ce qu'on ouvre, et l'editeur repondait « fichier binaire ». La
+     visionneuse est celle de l'app (`#edDoc` dans index.html), au style pres : un
+     canvas par page, rendu a la demande.
+
+     `position:absolute` et non un bloc dans le flux : `#edBox` defile deja, et deux
+     barres de defilement imbriquees rendent la barre du haut fuyante — elle doit rester
+     sous les yeux pendant qu'on feuillette. */
+  #edDoc{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0}
+  #docBar{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:0 0 auto;
+    background:var(--panel);border-bottom:1px solid var(--line);
+    font:600 9px/1 var(--mono);letter-spacing:.6px;color:var(--dim)}
+  #docBar b{color:var(--txt);max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #docBar .grow{flex:1}
+  #docBar button{font:600 9px/1 var(--mono);color:var(--dim);background:#131b27;
+    border:1px solid var(--line);border-radius:8px;padding:7px 9px;cursor:pointer}
+  #docBar button:active{background:#1b2534;color:var(--txt)}
+  #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#05080d;
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  .pg{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 20px #000a}
+  .pg canvas{display:block}
+  .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
   /* Le code colore et le champ de saisie sont SUPERPOSES : on clique dans le code et on
      ecrit. Meme police, meme retrait, meme interligne — au pixel, sinon le curseur
      derive d'une ligne a l'autre. */
@@ -1448,6 +1471,7 @@ const langDe = (p) => {
 };
 
 function videEditeur(mot) {
+  closeDoc();
   const box = $('#edBox');
   if (box) box.innerHTML = '<div class="none">' + esc(mot) + '</div>';
   majEtat();
@@ -1498,6 +1522,9 @@ async function fermeOnglet(p) {
 /** Ce que l'editeur sait AFFICHER sans savoir l'ecrire. L'extension decide, comme partout. */
 const EXT_IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'svg'];
 const estImage = (p) => EXT_IMAGE.includes(String(p || '').split('.').pop().toLowerCase());
+const estPdf = (p) => String(p || '').split('.').pop().toLowerCase() === 'pdf';
+/** Ce qui s'AFFICHE sans passer par `/api/file` — qui refuse le binaire, et a raison. */
+const estPage = (p) => estImage(p) || estPdf(p);
 
 const poidsLisible = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' Mo'
   : n >= 1024 ? Math.round(n / 1024) + ' ko' : n + ' o');
@@ -1512,6 +1539,7 @@ const poidsLisible = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' Mo'
  * ouvrait l'image pour lire.
  */
 async function ouvreImage(chemin) {
+  closeDoc();
   FILE_PATH = chemin;
   FILE_TEXT = '';
   FILE_MTIME = 0;
@@ -1543,9 +1571,277 @@ async function ouvreImage(chemin) {
   if (box) box.scrollTop = 0;
 }
 
+/* ---------------------------------------------------------- un PDF, dans l'editeur ---
+ * La meme visionneuse que l'app, et pour la meme raison : un polycopie n'a pas a sortir
+ * de l'atelier pour se lire. On ouvre, on defile, on zoome — rien d'autre.
+ *
+ * Le rendu passe par **pdf.js**, vendorise dans `public/vendor/` et charge A LA DEMANDE :
+ * personne ne paie 1,4 Mo pour ouvrir un `.c`. Cote page plutot que cote serveur, parce
+ * que le zoom y est vrai — on re-rend a l'echelle demandee au lieu d'etirer une image.
+ */
+let DOC = null;          // { path, pdf, n, zoom, base:[{w,h}], pages:[…] }
+let PDFLIB = null;
+
+function loadPdfjs() {
+  if (PDFLIB) return PDFLIB;
+  PDFLIB = new Promise((ok, ko) => {
+    const sc = document.createElement('script');
+    sc.src = '/vendor/pdf.js';
+    sc.onload = () => {
+      const lib = window.pdfjsLib;
+      if (!lib) return ko(new Error('pdf.js absent'));
+      // le worker vit a cote : sans lui, tout le rendu se ferait dans le fil de la page
+      lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.js';
+      ok(lib);
+    };
+    sc.onerror = () => { PDFLIB = null; ko(new Error('pdf.js injoignable')); };
+    document.head.appendChild(sc);
+  });
+  return PDFLIB;
+}
+
+/**
+ * UN DOCUMENT QU'ON QUITTE SE FERME. Les canvas d'un polycopie de 200 pages pesent plus
+ * que tout le reste de l'atelier ; sans `destroy`, changer trois fois d'onglet laisse
+ * trois documents et leurs workers en memoire.
+ */
+function closeDoc() {
+  if (DOC && DOC.obs && DOC.obs.disconnect) { try { DOC.obs.disconnect(); } catch {} }
+  if (DOC && DOC.ro && DOC.ro.disconnect) { try { DOC.ro.disconnect(); } catch {} }
+  if (DOC && DOC.pdf && DOC.pdf.destroy) { try { DOC.pdf.destroy(); } catch {} }
+  DOC = null;
+}
+
+async function ouvrePdf(chemin) {
+  closeDoc();
+  FILE_PATH = chemin;
+  FILE_TEXT = '';
+  FILE_MTIME = 0;
+  DIRTY = false;
+  SAVE_ERR = '';
+  if (!TABS.includes(chemin)) TABS.push(chemin);
+  const box = $('#edBox');
+  box.innerHTML = '<div id="edDoc"><div id="docBar">'
+    + '<b id="docName">' + esc(base(chemin)) + '</b><span id="docPage">…</span>'
+    + '<span class="grow"></span>'
+    + '<button data-z="-">&#8722;</button><span id="docZoom">100%</span>'
+    + '<button data-z="+">+</button><button data-z="fit">ajuster</button>'
+    + '</div><div id="docPages"><div class="none">CHARGEMENT…</div></div></div>';
+  const bar = $('#docBar');
+  if (bar) {
+    bar.onclick = (ev) => {
+      const z = ev.target && ev.target.dataset ? ev.target.dataset.z : '';
+      if (z === '+') return applyZoom(DOC.zoom * 1.25);
+      if (z === '-') return applyZoom(DOC.zoom / 1.25);
+      if (z === 'fit') return applyZoom(1);
+    };
+  }
+  renderTabs();
+  renderTree();
+  majEtat();
+  DOC = { path: chemin, zoom: 1, pages: [], n: 0, base: [{ w: 900, h: 1200 }] };
+  try {
+    const lib = await loadPdfjs();
+    const pdf = await lib.getDocument({ url: '/api/raw?path=' + encodeURIComponent(chemin) }).promise;
+    if (FILE_PATH !== chemin) { try { pdf.destroy(); } catch {} return; }
+    DOC.pdf = pdf;
+    DOC.n = pdf.numPages;
+    // la taille de chaque page AVANT de rendre quoi que ce soit : sans elle la barre de
+    // defilement grandirait a chaque page rendue, et la lecture sauterait sous les yeux
+    const max = Math.min(DOC.n, 400);
+    const tailles = [];
+    for (let i = 1; i <= max; i++) {
+      const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
+      tailles.push({ w: v.width, h: v.height });
+    }
+    for (let i = max; i < DOC.n; i++) tailles.push(tailles[0]);   // trop long a sonder : on suppose
+    DOC.base = tailles;
+    if (FILE_PATH !== chemin) return;
+    layoutPages();
+  } catch (e) {
+    if (FILE_PATH !== chemin) return;
+    const p = $('#docPages');
+    if (p) p.innerHTML = '<div class="none">' + esc(String((e && e.message) || e)).toUpperCase() + '</div>';
+  }
+}
+
+/** L'echelle qui fait tenir la page dans la colonne, multipliee par le zoom demande. */
+function fitScale() {
+  const box = $('#docPages');
+  const large = (box && box.clientWidth) || 700;
+  const p0 = (DOC.base && DOC.base[0]) || { w: 900 };
+  return Math.max(0.1, ((large - 26) / p0.w) * DOC.zoom);
+}
+
+/** Une boite par page, a la bonne taille, et le rendu vient apres. */
+function layoutPages() {
+  const box = $('#docPages');
+  if (!box || !DOC) return;
+  const vu = DOC.pages.length ? (DOC.vu || 0) : 0;   // on relit la MEME page apres coup
+  const s = DOC.scale = fitScale();
+  DOC.larg = box.clientWidth;
+  box.innerHTML = '';
+  DOC.pages = [];
+  for (let i = 0; i < DOC.n; i++) {
+    const b = DOC.base[i] || DOC.base[0];
+    const el = document.createElement('div');
+    el.className = 'pg';
+    el.style.width = Math.round(b.w * s) + 'px';
+    el.style.height = Math.round(b.h * s) + 'px';
+    const c = document.createElement('canvas');
+    el.appendChild(c);
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = String(i + 1);
+    el.appendChild(num);
+    box.appendChild(el);
+    DOC.pages.push({ el, canvas: c, w: b.w * s, h: b.h * s, done: false, busy: false });
+  }
+  observePages();
+  majPageNum();
+  const z = $('#docZoom');
+  if (z) z.textContent = Math.round(DOC.zoom * 100) + '%';
+  box.onscroll = () => { clearTimeout(box._sc); box._sc = setTimeout(majPageNum, 200); };
+  bindPinch(box);
+  if (vu && DOC.pages[vu]) box.scrollTop = DOC.pages[vu].el.offsetTop - 14;
+  // la page qu'on regarde tout de suite : attendre l'observateur ferait un blanc d'un cran
+  renderPdfPage(vu);
+  if (typeof ResizeObserver !== 'undefined') {
+    if (DOC.ro) { try { DOC.ro.disconnect(); } catch {} }
+    DOC.ro = new ResizeObserver(docRelayout);
+    DOC.ro.observe(box);
+  }
+}
+
+/** Ne rendre que ce qu'on regarde (et la page d'a cote) : 200 pages ne tiennent pas en memoire. */
+function observePages() {
+  if (DOC.obs && DOC.obs.disconnect) DOC.obs.disconnect();
+  if (typeof IntersectionObserver === 'undefined') {
+    for (let i = 0; i < DOC.pages.length; i++) renderPdfPage(i);
+    return;
+  }
+  DOC.obs = new IntersectionObserver((entrees) => {
+    for (const e of entrees) {
+      const i = DOC.pages.findIndex((p) => p.el === e.target);
+      if (i < 0) continue;
+      if (e.isIntersecting) { renderPdfPage(i); renderPdfPage(i + 1); }
+      else if (Math.abs(i - (DOC.vu || 0)) > 3) freePage(i);
+    }
+  }, { root: $('#docPages'), rootMargin: '300px 0px' });
+  for (const p of DOC.pages) DOC.obs.observe(p.el);
+}
+
+async function renderPdfPage(i) {
+  const pg = DOC && DOC.pages[i];
+  if (!pg || pg.done || pg.busy || !DOC.pdf) return;
+  pg.busy = true;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = pg.canvas;
+  c.width = Math.round(pg.w * dpr); c.height = Math.round(pg.h * dpr);
+  c.style.width = pg.w + 'px'; c.style.height = pg.h + 'px';
+  try {
+    const page = await DOC.pdf.getPage(i + 1);
+    const vp = page.getViewport({ scale: (pg.w / (DOC.base[i] || DOC.base[0]).w) * dpr });
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    pg.done = true;
+  } catch (e) {
+    pg.done = false;   // une page qui refuse de se rendre ne doit pas emporter les autres
+  }
+  pg.busy = false;
+}
+
+/** Rendre sa memoire a une page qu'on ne regarde plus : le canvas est ce qui pese. */
+function freePage(i) {
+  const pg = DOC && DOC.pages[i];
+  if (!pg || !pg.done) return;
+  pg.canvas.width = 0; pg.canvas.height = 0;
+  pg.done = false;
+}
+
+function majPageNum() {
+  const box = $('#docPages');
+  if (!box || !DOC || !DOC.pages.length) return;
+  const y = box.scrollTop || 0;
+  let i = 0, h = 0;
+  for (; i < DOC.pages.length - 1; i++) {
+    h += DOC.pages[i].h + 14;
+    if (h > y + 40) break;
+  }
+  DOC.vu = i;
+  const el = $('#docPage');
+  if (el) el.textContent = (i + 1) + ' / ' + DOC.n;
+}
+
+/**
+ * Le zoom en deux temps : les canvas sont **etires tout de suite** (on voit le geste
+ * repondre, meme flou), le rendu net vient 250 ms plus tard. Re-rendre a chaque cran de
+ * pincement bloquerait le fil pendant tout le geste.
+ */
+let ZOOM_T = null;
+function applyZoom(z) {
+  if (!DOC) return;
+  DOC.zoom = Math.max(0.35, Math.min(6, z));
+  const s = fitScale();
+  for (let i = 0; i < DOC.pages.length; i++) {
+    const pg = DOC.pages[i];
+    const b = DOC.base[i] || DOC.base[0];
+    pg.w = b.w * s; pg.h = b.h * s;
+    pg.el.style.width = Math.round(pg.w) + 'px';
+    pg.el.style.height = Math.round(pg.h) + 'px';
+    pg.canvas.style.width = pg.w + 'px'; pg.canvas.style.height = pg.h + 'px';
+  }
+  const el = $('#docZoom');
+  if (el) el.textContent = Math.round(DOC.zoom * 100) + '%';
+  clearTimeout(ZOOM_T);
+  ZOOM_T = setTimeout(() => {
+    if (!DOC) return;
+    for (const pg of DOC.pages) pg.done = false;
+    const v = DOC.vu || 0;
+    renderPdfPage(v); renderPdfPage(v + 1); renderPdfPage(Math.max(0, v - 1));
+  }, 250);
+}
+
+/**
+ * LA COLONNE CHANGE DE LARGEUR, LA PAGE AUSSI. Replier l'IA, tourner l'iPad, ouvrir le
+ * terminal : l'echelle « ajuster » se calcule sur la largeur de `#docPages`. Sans ce
+ * rappel, le PDF gardait la largeur qu'il avait a l'ouverture — une bande blanche d'un
+ * cote, ou des pages coupees de l'autre.
+ */
+let DOCW_T = null;
+function docRelayout() {
+  const box = $('#docPages');
+  if (!DOC || !DOC.pages.length || !box) return;
+  const w = box.clientWidth;
+  if (!w || Math.abs(w - (DOC.larg || 0)) < 8) return;   // un pixel de barre n'est pas un changement
+  DOC.larg = w;
+  clearTimeout(DOCW_T);
+  DOCW_T = setTimeout(() => { if (DOC && DOC.pages.length) layoutPages(); }, 180);
+}
+// `resize` ne suffit pas : replier l'IA ou ouvrir le terminal change la largeur de la
+// colonne SANS toucher a celle de la fenetre.
+window.addEventListener('resize', docRelayout);
+
+/** Le pincement a deux doigts, qu'aucun navigateur ne nous donne tout fait. */
+function bindPinch(box) {
+  let d0 = 0, z0 = 1;
+  const ecart = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  box.addEventListener('touchstart', (ev) => {
+    if (!ev.touches || ev.touches.length !== 2) return;
+    d0 = ecart(ev.touches); z0 = DOC.zoom;
+  }, { passive: true });
+  box.addEventListener('touchmove', (ev) => {
+    if (!ev.touches || ev.touches.length !== 2 || !d0) return;
+    ev.preventDefault();
+    applyZoom(z0 * (ecart(ev.touches) / d0));
+  }, { passive: false });
+  box.addEventListener('touchend', () => { d0 = 0; }, { passive: true });
+}
+
 async function openFile(chemin) {
   if (chemin === FILE_PATH) return;
   if (FILE_PATH && DIRTY) await saveFile(false);    // on ne perd pas une frappe en changeant d'onglet
+  if (DOC) closeDoc();
+  if (estPdf(chemin)) return ouvrePdf(chemin);
   if (estImage(chemin)) return ouvreImage(chemin);
   const r = await api('/api/file?path=' + encodeURIComponent(chemin))
     .catch((e) => ({ error: String((e && e.message) || e) }));
@@ -2064,7 +2360,7 @@ $('#fImport').addEventListener('change', async (e) => {
       // un seul fichier : on l'ouvre, c'est ce qu'on vient de chercher
       TREE_OPEN.add(vers);
       await treeRefresh();
-      if (estImage(r.chemin) || /\.(txt|md|c|h|py|js|json|csv|sh)$/i.test(r.chemin)) openFile(r.chemin);
+      if (estPage(r.chemin) || /\.(txt|md|c|h|py|js|json|csv|sh)$/i.test(r.chemin)) openFile(r.chemin);
     }
   }
   if (pose && fichiers.length > 1) { TREE_OPEN.add(vers); await treeRefresh(); }
@@ -2508,7 +2804,7 @@ async function relisLeDisque() {
   const p = FILE_PATH;
   FILE_PATH = null;                 // sans quoi `openFile` se croit deja au bon endroit
   const vu = await api('/api/file?path=' + encodeURIComponent(p)).catch(() => null);
-  if (!vu && !estImage(p)) {
+  if (!vu && !estPage(p)) {
     // le fichier n'est pas sur cette branche : on ferme son onglet au lieu de mentir
     const i = TABS.indexOf(p);
     if (i >= 0) TABS.splice(i, 1);
