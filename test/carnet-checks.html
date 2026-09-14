@@ -144,6 +144,30 @@ setTimeout(async()=>{
   await patch({ajoute:true});
   await dors(300);
   dit('+ page ajoute une feuille', PAGES.length===2 && CARNET.pages.length===2, PAGES.length+' pages');
+  /* ---------- RETIRER UNE FEUILLE NE REMONTE PAS EN HAUT ----------
+     Changer le nombre de feuilles passe par `rendPages`, qui vide la colonne : le
+     defilement retombait a zero. Sur un polycopie, retirer une feuille renvoyait donc
+     page 1, et il fallait redescendre a la main jusqu'a l'endroit ou l'on travaillait. */
+  {
+    await patch({ ajoute: true });               // trois feuilles : de quoi defiler
+    await dors(300);
+    const bx0 = document.querySelector('#pages');
+    const traitsAvant = PAGES[0].traits.length;
+    vaPage(2);
+    await dors(250);
+    const yAvant = bx0.scrollTop;
+    const vueAvant = pageVue();
+    const milieu = CARNET.pages[1];
+    await patch({ retire: milieu });             // une feuille AVANT celle qu'on regarde
+    await dors(400);
+    dit('retirer une feuille ne remonte pas en haut du livret',
+      bx0.scrollTop > 40 && pageVue() === vueAvant - 1,
+      'y ' + Math.round(yAvant) + ' → ' + Math.round(bx0.scrollTop)
+        + ' px, page regardee ' + vueAvant + ' → ' + pageVue());
+    dit('... et c est bien la meme feuille qu on regarde',
+      CARNET.pages.length === 2 && PAGES[0].traits.length === traitsAvant,
+      CARNET.pages.length + ' feuille(s), ' + PAGES[0].traits.length + ' trait(s) sur la premiere');
+  }
   /* ---------- ON REVIENT OU L ON ETAIT DANS LA PAGE ----------
      Zoomee, une feuille est plus haute et plus large que l ecran : revenir par le haut,
      c est perdre l endroit qu on lisait. La place est gardee PAR PAGE et par carnet. */

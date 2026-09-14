@@ -1491,6 +1491,12 @@ function rendCbar() {
 const nomPapier = (p) => ({ quadrille5: 'quadrille', ligne8: 'ligne', points5: 'points', blanc: 'blanc' }[p] || 'quadrille');
 
 async function patch(champs) {
+  // OU L'ON EST, avant que le rouleau soit refait. Changer le nombre de feuilles passe
+  // par `rendPages`, qui vide la colonne : le defilement retombait a zero, et retirer la
+  // feuille 84 d'un polycopie renvoyait page 1. On note la place AVANT l'appel — apres,
+  // les rangs ont deja bouge.
+  const ou = placeCourante();
+  const rangs = CARNET.pages.slice();
   const c = await api('/api/notes/' + CARNET.id, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(champs),
@@ -1501,7 +1507,58 @@ async function patch(champs) {
   noteOnglet(c);
   rendOnglets();
   rendCbar();
-  if (!memePages) rendPages(); else majPapier();
+  if (memePages) return majPapier();
+  rendPages();
+  // de combien les rangs ont bouge sous nos yeux : une feuille retiree AVANT celle qu'on
+  // regarde remonte tout d'un cran, une feuille inseree avant la descend d'autant
+  let decale = 0;
+  if (ou) {
+    if (champs.retire) {
+      const k = rangs.indexOf(champs.retire);
+      // la feuille qu'on regardait vient de partir : c'est la suivante qui prend sa
+      // place, donc le meme rang — on reste exactement au meme endroit du livret
+      if (k >= 0 && ou.i > k) decale = -1;
+    } else if (champs.insere || champs.duplique) {
+      const k = rangs.indexOf(champs.insere || champs.duplique);
+      if (k >= 0 && ou.i > k) decale = 1;
+    }
+  }
+  reposePlace(ou, decale);
+  return undefined;
+}
+
+/** Le rang de la feuille regardee, l'ecart a son bord haut, et le decalage lateral. */
+function placeCourante() {
+  const box = $('#pages');
+  if (!box || !PAGES.length) return null;
+  const i = Math.max(0, Math.min(PAGES.length - 1, pageVue()));
+  const p = PAGES[i];
+  if (!p || !p.el) return null;
+  return { i, dans: (box.scrollTop || 0) - p.el.offsetTop, x: box.scrollLeft || 0 };
+}
+
+/**
+ * ... et on la repose sur le rouleau neuf.
+ *
+ * Deux fois : tout de suite, et a l'image suivante. Les feuilles tiennent leur hauteur
+ * d'un `aspect-ratio`, que le navigateur ne calcule pas toujours dans le meme tour —
+ * pose une seule fois, le defilement retombe parfois sur des mesures qui n'existent plus.
+ */
+function reposePlace(ou, decale) {
+  if (!ou) return;
+  const pose = () => {
+    const box = $('#pages');
+    if (!box || !PAGES.length) return;
+    const i = Math.max(0, Math.min(PAGES.length - 1, ou.i + (decale || 0)));
+    const p = PAGES[i];
+    if (!p || !p.el) return;
+    box.scrollTop = Math.max(0, p.el.offsetTop + ou.dans);
+    box.scrollLeft = ou.x;
+    majNumero();
+    suitLaVue();
+  };
+  pose();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(pose);
 }
 
 function majPapier() {
