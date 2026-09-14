@@ -2,6 +2,7 @@
      Insere AVANT le script de l'app, il remplace fetch et EventSource. -->
 <script>
 const LIGNES = ['function bonjour(nom) {',
+  '\tconst indente_a_la_tabulation = 1;',   // le code colore et le champ doivent la compter pareil
   '  // une ligne avec un commentaire',
   '  const message = "salut " + nom;',
   '  return message.toUpperCase();',

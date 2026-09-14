@@ -56,6 +56,20 @@ setTimeout(async () => {
     R('le clic tombe dans le champ apres defilement horizontal', apres === ta, qui(apres));
     body.scrollLeft = 0; await dors(30);
 
+    // LE CODE COLORE ET LE CHAMP SONT SUPERPOSES : tout ce qui les separe se lit comme
+    // un curseur qui n'est pas sur la lettre qu'on tape. La police d'abord — le
+    // navigateur pose la sienne sur tout `<pre>` —, puis la tabulation, qui vaut 8 par
+    // defaut dans un `<pre>` et ce qu'on a demande dans le champ.
+    {
+      const cp = getComputedStyle(pre), ct = getComputedStyle(ta);
+      R('le code colore et le champ ont la meme police',
+        cp.fontFamily === ct.fontFamily && cp.fontSize === ct.fontSize
+          && cp.lineHeight === ct.lineHeight,
+        cp.fontFamily === ct.fontFamily ? cp.fontFamily : cp.fontFamily + ' vs ' + ct.fontFamily);
+      R('... et la meme tabulation', cp.tabSize === ct.tabSize,
+        'code ' + cp.tabSize + ', champ ' + ct.tabSize);
+    }
+
     // le texte affiche et le texte saisi doivent etre au MEME endroit, sinon le curseur
     // se pose a cote de la lettre visee
     const lh = parseFloat(getComputedStyle(pre).lineHeight);

@@ -150,6 +150,20 @@ fs.writeFileSync(path.join(projet, 'src', 'boot.asm'), 'section .text\nglobal _s
 fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
 fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
 fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
+// LE FICHIER OU LE CURSEUR DERIVE. Trois pieges, tous rencontres dans un vrai depot :
+// une indentation a la TABULATION (le code colore et le champ ne comptaient pas la
+// tabulation pareil), une ligne PLUS LARGE que la colonne (le champ defilait sous le
+// code au lieu de defiler avec lui), et un commentaire accentue avec une fleche (une
+// ligne plus haute d'un cheveu decale tout ce qui suit).
+fs.writeFileSync(path.join(projet, 'src', 'derive.c'), [
+  '#include <stdio.h>',
+  '/* une ligne accentuee : entree → sortie, etape n°3 */',
+  'int main(void) {',
+  '\tint compte = 0;',
+  '\t\tcompte += 1;',
+  '  const char *longue = "' + 'x'.repeat(240) + '";',
+].concat(Array.from({ length: 50 }, (_, i) => '  compte += ' + i + ';'))
+  .concat(['  return compte;', '}', '']).join('\n'));
 // Une VRAIE image : l'editeur ne savait ouvrir que du texte, et l'on ne verifie pas une
 // visionneuse avec un fichier qui n'en est pas une. 8x8 rouge, 74 octets.
 fs.writeFileSync(path.join(projet, 'logo.png'), Buffer.from(

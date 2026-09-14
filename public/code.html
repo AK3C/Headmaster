@@ -311,10 +311,23 @@
   /* Le code colore et le champ de saisie sont SUPERPOSES : on clique dans le code et on
      ecrit. Meme police, meme retrait, meme interligne — au pixel, sinon le curseur
      derive d'une ligne a l'autre. */
-  #edCode{position:relative;min-height:100%;font:12px/1.62 var(--mono);padding:8px 0}
+  /* `width:max-content` : sur un fichier a longues lignes, le cadre doit etre aussi LARGE
+     que le texte, pas que la colonne. Sinon le champ (qui ne fait que 100 % du cadre)
+     est plus etroit que la ligne : il DEFILE TOUT SEUL vers le curseur pendant que le
+     code colore, lui, ne bouge pas — et le curseur n'est plus sur la lettre qu'on tape.
+     C'est aussi ce qui laissait la partie droite de l'ecran sans rien dessous a cliquer. */
+  #edCode{position:relative;min-height:100%;font:12px/1.62 var(--mono);padding:8px 0;
+    width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
     color:#2f3a49;user-select:none;pointer-events:none;white-space:pre}
-  #edPre{margin:0;padding:0 14px 0 54px;pointer-events:none;color:var(--txt);white-space:pre}
+  /* `font:inherit` N'EST PAS DECORATIF. Le navigateur pose `font-family:monospace` sur
+     tout `<pre>` — sa propre police, pas celle de l'app —, et cette regle-la bat
+     l'heritage. Le code colore etait donc ecrit dans une fonte, le champ transparent
+     dans une autre : deux largeurs de glyphe, et un curseur qui derive d'autant plus
+     qu'on avance dans la ligne. Meme raison pour `tab-size` : par defaut une tabulation
+     vaut 8 dans le `<pre>` et 4 dans le champ. */
+  #edPre{margin:0;padding:0 14px 0 54px;pointer-events:none;color:var(--txt);white-space:pre;
+    font:inherit;tab-size:4}
   #edPre .l{display:block;min-height:1.62em}
   #edPre .l.cur{background:#101a28}
   #edText{position:absolute;left:0;top:8px;width:100%;height:calc(100% - 8px);z-index:2;

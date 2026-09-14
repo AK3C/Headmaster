@@ -443,8 +443,12 @@
   #edCode{position:relative;min-height:100%;padding:8px 0;width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
     color:#3d4753;user-select:none;pointer-events:none}
+  /* `tab-size` : par defaut une tabulation vaut 8 dans un `<pre>` et 2 dans le champ —
+     une ligne indentee a la tabulation decalait donc le curseur de six caracteres. Meme
+     raison que `font:inherit` juste a cote : ce qui est ecrit dessous doit occuper
+     exactement la place de ce qui est dessus. */
   #edPre{margin:0;padding:0 14px 0 54px;font:inherit;pointer-events:none;color:var(--txt);
-    position:relative;z-index:1}
+    position:relative;z-index:1;tab-size:2}
   #edPre .l{min-height:1.7em}
   /* z-index : le champ doit rester AU-DESSUS du code colore, sinon le clic tombe sur le
      `pre` (qui l'ignore) et le curseur ne se pose jamais.

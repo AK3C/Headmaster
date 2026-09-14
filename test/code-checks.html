@@ -333,6 +333,55 @@ async function jeuEtroit(PROJET) {
         !document.getElementById('edImg') && !!document.getElementById('edText'));
     }
 
+    /* ---------- LE CURSEUR TOMBE LA OU L ON ECRIT ----------
+       L'editeur n'a pas de « mode » : le code colore (`#edPre`) et le champ de saisie
+       (`#edText`, transparent) sont SUPERPOSES. Tout ce qui les separe d'un pixel se
+       voit comme un curseur qui n'est pas ou l'on tape. */
+    {
+      await openFile(PROJET + '/src/derive.c');
+      await jusqua(() => !!document.getElementById('edText'), 4000);
+      const ta = document.getElementById('edText');
+      const pre = document.getElementById('edPre');
+      const cta = getComputedStyle(ta), cpre = getComputedStyle(pre);
+
+      dis('la tabulation vaut pareil des deux cotes',
+        'code ' + cpre.tabSize + ', champ ' + cta.tabSize, cpre.tabSize === cta.tabSize);
+      dis('... et la police aussi', cpre.font === cta.font ? cta.font : cpre.font + ' vs ' + cta.font,
+        cpre.fontFamily === cta.fontFamily && cpre.fontSize === cta.fontSize
+          && cpre.lineHeight === cta.lineHeight && cpre.letterSpacing === cta.letterSpacing);
+      dis('... et le retrait de gauche',
+        cpre.paddingLeft + ' vs ' + cta.paddingLeft, cpre.paddingLeft === cta.paddingLeft);
+
+      // UNE LIGNE PLUS LARGE QUE LA COLONNE. Le champ ne fait que 100 % du cadre : s'il
+      // est plus etroit que le texte, il defile TOUT SEUL vers le curseur pendant que le
+      // code colore, lui, ne bouge pas.
+      dis('le champ est aussi large que la plus longue ligne',
+        ta.clientWidth + ' contre ' + pre.scrollWidth + 'px',
+        ta.clientWidth >= pre.scrollWidth - 2);
+      const fin = ta.value.indexOf('";') + 1;
+      ta.focus();
+      ta.setSelectionRange(fin, fin);
+      await dors(120);
+      dis('... donc il ne defile pas sous le code colore',
+        'defile de ' + Math.round(ta.scrollLeft) + 'px', Math.round(ta.scrollLeft) === 0);
+
+      // LA HAUTEUR DE CHAQUE LIGNE. Une seule ligne plus haute d'un cheveu — un accent,
+      // une fleche — et tout ce qui suit est decale.
+      const lh = parseFloat(cta.lineHeight);
+      const h = [...pre.children].map((e) => e.getBoundingClientRect().height);
+      const hautes = h.filter((x) => Math.abs(x - lh) > 0.6).length;
+      dis('chaque ligne coloree fait la hauteur d une ligne du champ',
+        hautes + ' ligne(s) hors gabarit sur ' + h.length + ' (ligne = ' + lh.toFixed(2) + 'px)',
+        hautes === 0);
+      const n = Math.min(40, pre.children.length) - 1;
+      const ecart = pre.children[n].getBoundingClientRect().top
+        - (pre.getBoundingClientRect().top + n * lh);
+      dis('la ' + (n + 1) + 'e ligne coloree est a la hauteur de la ' + (n + 1) + 'e du champ',
+        'ecart ' + ecart.toFixed(2) + 'px', Math.abs(ecart) < 1);
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'), 4000);
+    }
+
     /* ---------- UN PDF S'AFFICHE ----------
        Un polycopie, un sujet d'annale : dans un depot d'ecole c'est la moitie de ce
        qu'on ouvre, et l'editeur repondait « fichier binaire ». On verifie que le canvas
