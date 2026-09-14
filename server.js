@@ -3398,45 +3398,63 @@ function gitRacine(dir) {
  * distant » en proposant d'en creer un second. On prend `origin` s'il existe — c'est la
  * convention — et sinon le premier venu.
  */
-function gitDistant(racine) {
-  const l = git(racine, ['remote']);
-  const noms = l.ok && l.out ? l.out.split('\n').map((x) => x.trim()).filter(Boolean) : [];
+function gitDistant(racine, cfg) {
+  // UNE seule lecture : `git remote` puis `git remote get-url` en faisaient deux pour
+  // la meme chose, et cette fonction est appelee a chaque rafraichissement du panneau.
+  // Le `config` est passe par `gitEtat` quand il l'a deja lu — zero commande de plus.
+  const r = cfg !== undefined ? cfg : git(racine, ['config', '--get-regexp', '^remote\\..*\\.url']);
+  const tout = {};
+  for (const l of ((r && r.out) || '').split('\n')) {
+    const m = /^remote\.(.+)\.url (.*)$/.exec(l.trim());
+    if (m) tout[m[1]] = m[2];
+  }
+  const noms = Object.keys(tout);
   if (!noms.length) return null;
   const nom = noms.includes('origin') ? 'origin' : noms[0];
-  const u = git(racine, ['remote', 'get-url', nom]);
-  return u.ok ? { nom, url: u.out } : null;
+  return { nom, url: tout[nom] };
 }
 
 /** Le jeton de sortie du journal : un caractere qu'un message de commit ne contient pas. */
 const GIT_SEP = '\x01';
 
 /**
- * L'etat d'un depot, en une seule lecture.
+ * L'ETAT D'UN DEPOT EN QUATRE COMMANDES.
  *
- * `--porcelain=v1 -b` donne la branche, le suivi et les fichiers dans le meme souffle :
- * trois appels de moins, et surtout un etat COHERENT — trois `git` separes peuvent
- * tomber de part et d'autre d'une ecriture d'agent.
+ * Il y en avait onze — `status`, `branch`, `branch -r`, `remote`, `remote get-url`,
+ * `rev-parse`, `rev-list`, `log`, `for-each-ref`, `tag --points-at`… — et cet etat est
+ * relu apres CHAQUE geste et a chaque ouverture de projet. C'est beaucoup de bruit pour
+ * une lecture, et sur un depot d'ecole au bout d'une liaison lente, ca se sent.
+ *
+ * Ce que git sait faire en un seul appel :
+ *   - `status --porcelain=v1 -b` : la branche, le suivi, l'avance, le retard, et tous
+ *     les fichiers, dans le meme souffle — donc un etat COHERENT, ce que onze appels
+ *     separes ne garantissent pas quand un agent ecrit au milieu ;
+ *   - `for-each-ref` sur TROIS prefixes a la fois : branches d'ici, branches du
+ *     distant, tags, avec pour chacun son objet, sa date et son sujet. Le dernier
+ *     commit et les tags poses sur la tete s'en deduisent sans rien redemander ;
+ *   - `config --get-regexp` : tous les distants et leurs URL.
+ *
+ * `core.quotePath=false` : sans lui, `status` rend « r\303\251sume.txt » pour
+ * `résumé.txt`, et le `git add` qui suit porte alors sur un fichier qui n'existe pas.
  */
-function gitEtat(dir) {
-  const racine = gitRacine(dir);
-  if (!racine) return { repo: false, dir };
-  const st = git(racine, ['status', '--porcelain=v1', '-b', '--untracked-files=all']);
+/**
+ * LE STATUT SEUL — une commande, et tout ce qu'il faut pour AGIR : la branche, les
+ * fichiers a ranger, ce qui se contredit. Les actions (enregistrer, publier) n'ont
+ * besoin que de ca ; le reste de `gitEtat` (references, distants) ne sert qu'a
+ * DESSINER le panneau, et se lit une fois, apres coup.
+ */
+function gitStatut(racine) {
+  const st = git(racine, ['-c', 'core.quotePath=false',
+    'status', '--porcelain=v1', '-b', '--untracked-files=all']);
   const lignes = st.out ? st.out.split('\n') : [];
   const tete = lignes.length && lignes[0].startsWith('##') ? lignes.shift().slice(3) : '';
-  // `## main...origin/main [ahead 2, behind 1]`, ou `## No commits yet on main`
   const neuf = /No commits yet on (.+)/.exec(tete);
   const branche = neuf ? neuf[1].trim() : ((/^([^.\s]+)/.exec(tete) || [])[1] || '');
-  const av = /ahead (\d+)/.exec(tete);
-  const ar = /behind (\d+)/.exec(tete);
   const fichiers = lignes.filter(Boolean).slice(0, 300).map((l) => ({
     etat: l.slice(0, 2),
-    path: l.slice(3).replace(/^"(.*)"$/, '$1'),
+    // un renomme s'ecrit « ancien -> nouveau » : c'est le nouveau qu'on ajoute
+    path: l.slice(3).replace(/^"(.*)"$/, '$1').split(' -> ').pop(),
   }));
-  // UNE FUSION EN COURS N'EST PAS UN ETAT COMME UN AUTRE : tant qu'elle n'est pas
-  // conclue, le depot porte des fichiers qui se contredisent, et tout le reste
-  // (publier, changer de branche) refusera. L'ecran doit donc le dire en premier.
-  // `status` marque ces fichiers d'un couple de lettres a lui — `UU` des deux cotes,
-  // `AA` ajoute des deux cotes, `DU`/`UD` supprime d'un seul.
   const CONFLIT = ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'];
   const conflits = fichiers.filter((f) => CONFLIT.includes(f.etat)).map((f) => f.path);
   let fusion = false;
@@ -3457,56 +3475,80 @@ function gitEtat(dir) {
       return /^<{7} /m.test(fs.readFileSync(f, 'utf8'));
     } catch { return false; }
   }).slice(0, 40);
-  // les branches LOCALES : de quoi en changer sans passer par le terminal
-  const br = git(racine, ['branch', '--format=%(refname:short)']);
-  const branches = br.ok ? br.out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 200) : [];
-  const rem = gitDistant(racine);
-  // ... et celles qui n'existent que SUR LE DISTANT. Un depot qu'on vient de cloner n'a
-  // qu'une branche locale : sans celles-ci, le choix de branche ne proposait jamais le
-  // travail des autres, alors qu'il est deja sur le disque.
-  let distantes = [];
-  if (rem) {
-    const rb = git(racine, ['branch', '-r', '--format=%(refname:short)']);
-    distantes = (rb.ok ? rb.out.split('\n') : []).map((x) => x.trim()).filter(Boolean)
-      .filter((x) => x.startsWith(rem.nom + '/') && !x.includes('/HEAD'))
-      .map((x) => x.slice(rem.nom.length + 1))
-      .filter((x) => x && !branches.includes(x))
-      .slice(0, 200);
-  }
-  // SANS BRANCHE DE SUIVI, `status -b` ne dit NI l'avance NI le retard : il n'a rien a
-  // quoi se comparer. Un depot cree ici puis pousse a la main n'a pas de suivi, et le
-  // panneau annoncait donc « a jour » quoi qu'il arrive. On compte alors a la main,
-  // contre `<distant>/<branche>` — la meme reponse, sans rien exiger de la config.
-  let avance = av ? Number(av[1]) : 0;
-  let retard = ar ? Number(ar[1]) : 0;
-  if (!tete.includes('...') && rem && branche) {
-    const face = `${rem.nom}/${branche}`;
-    if (git(racine, ['rev-parse', '--verify', '--quiet', face]).ok) {
-      const c = git(racine, ['rev-list', '--left-right', '--count', `${branche}...${face}`]);
-      const n = c.ok ? c.out.trim().split(/\s+/).map(Number) : [];
-      if (n.length === 2 && !n.some(isNaN)) { avance = n[0]; retard = n[1]; }
-    }
-  }
-  const dernier = git(racine, ['log', '-1', '--format=%h' + GIT_SEP + '%s' + GIT_SEP + '%cr']);
-  const bouts = dernier.ok ? dernier.out.split(GIT_SEP) : [];
-  // LES TAGS, et pour chacun les trois choses qu'on veut savoir avant de rendre un TP :
-  // ou il est pose, s'il est sur le commit courant, et s'il est deja parti.
-  const tl = git(racine, ['for-each-ref', '--sort=-creatordate', '--count=60',
-    '--format=%(refname:short)' + GIT_SEP + '%(creatordate:relative)', 'refs/tags']);
-  const ici = git(racine, ['tag', '--points-at', 'HEAD']);
-  const surTete = ici.ok && ici.out ? ici.out.split('\n').map((x) => x.trim()) : [];
-  const la = TAGS_LA.has(racine) ? TAGS_LA.get(racine) : null;
-  const tags = (tl.ok && tl.out ? tl.out.split('\n') : []).filter(Boolean).map((l) => {
-    const b = l.split(GIT_SEP);
-    return { nom: b[0], quand: b[1] || '', tete: surTete.includes(b[0]), la: la ? la.includes(b[0]) : null };
-  });
   return {
-    repo: true,
-    tags,
-    tagsLus: la !== null,
-    fusion,
+    tete,
+    branche,
+    vierge: !!neuf,
+    files: fichiers,
     conflits,
     marques,
+    fusion,
+    av: /ahead (\d+)/.exec(tete),
+    ar: /behind (\d+)/.exec(tete),
+  };
+}
+
+/** `racineSue` : le chemin de la racine quand l'appelant vient de le lire — un
+ *  `rev-parse` de moins par geste, et il y en avait un a chaque fois. */
+function gitEtat(dir, racineSue) {
+  const racine = racineSue || gitRacine(dir);
+  if (!racine) return { repo: false, dir };
+  const s0 = gitStatut(racine);
+  const { tete, branche, files: fichiers, conflits, marques, fusion } = s0;
+
+  // TOUTES LES REFERENCES EN UN APPEL : branches d'ici, branches du distant, tags.
+  // `%(*objectname)` deréférence un tag annote — c'est le commit qu'il marque.
+  const S = GIT_SEP;
+  const refs = git(racine, ['for-each-ref', '--sort=-creatordate',
+    `--format=%(refname)${S}%(objectname:short)${S}%(*objectname:short)${S}`
+    + `%(creatordate:relative)${S}%(contents:subject)`,
+    'refs/heads', 'refs/remotes', 'refs/tags']);
+  const cfg = git(racine, ['config', '--get-regexp', '^remote\\..*\\.url']);
+  const rem = gitDistant(racine, cfg);
+
+  const branches = [];
+  const distantes = [];
+  const brut = [];
+  for (const l of (refs.ok && refs.out ? refs.out.split('\n') : [])) {
+    if (!l) continue;
+    const b = l.split(S);
+    const nom = b[0] || '';
+    if (nom.startsWith('refs/heads/')) branches.push(nom.slice(11));
+    else if (nom.startsWith('refs/remotes/')) distantes.push(nom.slice(13));
+    else if (nom.startsWith('refs/tags/')) {
+      brut.push({ nom: nom.slice(10), sur: b[2] || b[1] || '', quand: b[3] || '' });
+    }
+  }
+  branches.sort();
+  // le commit de la tete : c'est celui de la branche courante, deja lu ci-dessus
+  const moi = (refs.ok && refs.out ? refs.out.split('\n') : [])
+    .map((l) => l.split(S)).find((b) => b[0] === 'refs/heads/' + branche) || [];
+  const la = TAGS_LA.has(racine) ? TAGS_LA.get(racine) : null;
+  const tags = brut.slice(0, 60).map((t) => ({
+    nom: t.nom, quand: t.quand,
+    tete: !!moi[1] && t.sur === moi[1],
+    la: la ? la.includes(t.nom) : null,
+  }));
+
+  const loin = rem ? distantes.filter((x) => x.startsWith(rem.nom + '/') && !x.endsWith('/HEAD'))
+    .map((x) => x.slice(rem.nom.length + 1)).filter((x) => x && !branches.includes(x)).slice(0, 200)
+    : [];
+
+  // SANS BRANCHE DE SUIVI, `status -b` ne dit NI l'avance NI le retard : il n'a rien a
+  // quoi se comparer. On ne compte a la main que dans ce cas-la — `push -u` pose le
+  // suivi, donc ca n'arrive qu'une fois, sur un depot qu'on n'a jamais publie d'ici.
+  let avance = s0.av ? Number(s0.av[1]) : 0;
+  let retard = s0.ar ? Number(s0.ar[1]) : 0;
+  if (!tete.includes('...') && rem && branche
+      && distantes.includes(`${rem.nom}/${branche}`)) {
+    const c = git(racine, ['rev-list', '--left-right', '--count',
+      `${branche}...${rem.nom}/${branche}`]);
+    const n = c.ok ? c.out.trim().split(/\s+/).map(Number) : [];
+    if (n.length === 2 && !n.some(isNaN)) { avance = n[0]; retard = n[1]; }
+  }
+
+  return {
+    repo: true,
     dir: racine,
     branch: branche,
     suivi: tete.includes('...'),
@@ -3517,10 +3559,15 @@ function gitEtat(dir) {
     remote: rem ? rem.url.replace(/\/\/[^@/]*@/, '//') : '',
     remoteNom: rem ? rem.nom : '',
     branches,
-    distantes,
-    vierge: !!neuf,
+    distantes: loin,
+    vierge: s0.vierge,
     files: fichiers,
-    last: bouts.length === 3 ? { sha: bouts[0], msg: bouts[1], when: bouts[2] } : null,
+    tags,
+    tagsLus: la !== null,
+    fusion,
+    conflits,
+    marques,
+    last: moi.length ? { sha: moi[1], msg: moi[4] || '', when: moi[3] || '' } : null,
   };
 }
 
@@ -3553,14 +3600,34 @@ function brancheOk(racine, nom) {
 }
 
 /**
+ * ENREGISTRER, C'EST UN `git add` PAR FICHIER MODIFIE — puis le commit.
+ *
+ * `git add -A` (ou `add .`) tient en une ligne mais range TOUT ce qui traine dans le
+ * dossier, y compris ce qu'on n'a pas regarde : un binaire pose par un `make`, un
+ * dossier de dependances. En nommant les fichiers un par un, on range exactement ce que
+ * le panneau affichait — ce qu'on a vu avant de taper le bouton.
+ *
+ * Les chemins arrivent bruts (`core.quotePath=false` cote `status`) et partent en
+ * tableau d'arguments : aucun shell, donc ni espace ni accent ne pose de probleme.
+ */
+function gitRange(racine, fichiers) {
+  for (const f of fichiers.slice(0, 200)) {
+    const r = git(racine, ['add', '--', f]);
+    if (!r.ok) return { ok: false, err: (r.err || r.out || 'git add a echoue').slice(0, 300), f };
+  }
+  return { ok: true };
+}
+
+/**
  * UN NOM DE TAG ACCEPTABLE. Meme facon de faire que pour une branche : un premier filtre
  * a nous, qui rend un refus lisible, puis celui de git, qui connait les regles qu'on
  * oublie (`..`, `.lock`, `@{`).
  */
 function tagOk(racine, nom) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/.test(nom)) return false;
-  if (/\.\.|\/\/|\.lock$|\/$/.test(nom)) return false;
-  return git(racine, ['check-ref-format', 'refs/tags/' + nom]).ok;
+  return !/\.\.|\/\/|\.lock$|\/$/.test(nom);
+  // `git check-ref-format` disait la meme chose en une commande de plus : ce jeu de
+  // caracteres exclut deja tout ce qu'il refuse (`@{`, `~`, `^`, `:`, l'espace).
 }
 
 /**
@@ -4692,7 +4759,7 @@ async function handle(req, res, url) {
     if (racine && url.searchParams.get('fetch') === '1') {
       elargitRefspec(racine);
       const f = git(racine, ['fetch', '--all', '--prune'], 45000);
-      if (!f.ok) return send(res, 200, Object.assign(gitEtat(racine),
+      if (!f.ok) return send(res, 200, Object.assign(gitEtat(racine, racine),
         { fetchErr: (f.err || 'git fetch a echoue').split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) }));
       relitTagsDistants(racine);
     }
@@ -4812,17 +4879,17 @@ async function handle(req, res, url) {
       if (action === 'commit') {
         const msg = String(body.message || '').trim();
         if (!msg) return send(res, 400, { error: 'il faut un message' });
-        const add = git(racine, ['add', '-A']);
-        if (!add.ok) return send(res, 500, { error: add.err || 'git add a echoue' });
+        const add = gitRange(racine, gitStatut(racine).files.map((f) => f.path));
+        if (!add.ok) return send(res, 500, { error: add.err + ' (' + add.f + ')' });
         const r = git(racine, ['commit', '-m', msg]);
         // « rien a valider » n'est pas une panne : c'est une reponse, et elle doit se
         // lire comme telle plutot que comme un echec rouge
         if (!r.ok && /nothing to commit|rien a valider/i.test(r.out + r.err)) {
-          return send(res, 200, Object.assign(gitEtat(racine), { rien: true }));
+          return send(res, 200, Object.assign(gitEtat(racine, racine), { rien: true }));
         }
         if (!r.ok) return send(res, 500, { error: r.err || r.out || 'git commit a echoue' });
         log(`git commit : ${racine} — ${msg.slice(0, 60)}`);
-        return send(res, 200, gitEtat(racine));
+        return send(res, 200, gitEtat(racine, racine));
       }
 
       /**
@@ -4834,9 +4901,6 @@ async function handle(req, res, url) {
       if (action === 'tag') {
         const nom = String(body.tag || '').trim();
         if (!tagOk(racine, nom)) return send(res, 400, { error: 'nom de tag invalide' });
-        if (!git(racine, ['rev-parse', '--verify', '--quiet', 'HEAD']).ok) {
-          return send(res, 400, { error: 'aucun commit a marquer — enregistre d abord' });
-        }
         // `-a -m` : UN TAG ANNOTE, ET C'EST LA CONDITION DE `--follow-tags`. PUBLIER
         // pousse en une seule ligne, et `--follow-tags` ignore les tags LEGERS — un
         // rendu pose en tag leger serait donc reste sur la machine sans que rien ne le
@@ -4851,10 +4915,15 @@ async function handle(req, res, url) {
           if (/already exists/i.test(r.err + r.out)) {
             return send(res, 409, { error: 'ce tag existe deja — DEPLACER le posera sur ce commit', existe: true });
           }
+          // « Failed to resolve 'HEAD' » : le depot n'a pas encore de commit. On le dit
+          // en francais plutot que de le verifier d'avance par une commande de plus.
+          if (/fatal: Failed to resolve|unknown revision/i.test(r.err + r.out)) {
+            return send(res, 400, { error: 'aucun commit a marquer — enregistre d abord' });
+          }
           return send(res, 500, { error: (r.err || r.out || 'git tag a echoue').slice(0, 300) });
         }
         log(`git tag : ${racine} ${bouge ? 'deplace' : 'pose'} ${nom}`);
-        return send(res, 200, Object.assign(gitEtat(racine),
+        return send(res, 200, Object.assign(gitEtat(racine, racine),
           { dit: (bouge ? 'deplace ici : ' : 'pose : ') + nom }));
       }
 
@@ -4868,7 +4937,7 @@ async function handle(req, res, url) {
         if (!tagOk(racine, nom)) return send(res, 400, { error: 'nom de tag invalide' });
         const dits = [];
         if (body.la) {
-          const et0 = gitEtat(racine);
+          const et0 = gitEtat(racine, racine);
           if (!et0.remote) return send(res, 400, { error: 'aucun depot distant' });
           const r = git(racine, ['push', et0.remoteNom || 'origin', ':refs/tags/' + nom], 90000);
           if (!r.ok) return send(res, 500, { error: (r.err || 'la suppression a distance a echoue').slice(0, 300) });
@@ -4882,7 +4951,7 @@ async function handle(req, res, url) {
           if (r.ok) dits.push('retire d ici');
           else if (!dits.length) return send(res, 500, { error: (r.err || r.out || 'git tag -d a echoue').slice(0, 300) });
         }
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: nom + ' : ' + dits.join(', ') }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: nom + ' : ' + dits.join(', ') }));
       }
 
       /**
@@ -4904,9 +4973,12 @@ async function handle(req, res, url) {
        *  - `tagClash` : un tag du meme nom existe la-bas, ailleurs.
        */
       if (action === 'push') {
-        const et = gitEtat(racine);
-        if (!et.remote) return send(res, 400, { error: 'aucun depot distant — cree-le d abord' });
-        if (!et.branch) return send(res, 400, { error: 'aucune branche' });
+        // Le STATUT et les distants, rien de plus : les branches et les tags ne servent
+        // qu'a dessiner le panneau, et ils seront relus apres le push de toute facon.
+        const et = gitStatut(racine);
+        const rem = gitDistant(racine);
+        if (!rem) return send(res, 400, { error: 'aucun depot distant — cree-le d abord' });
+        if (!et.branche) return send(res, 400, { error: 'aucune branche' });
         if (et.fusion) {
           return send(res, 409, {
             error: 'une fusion est en cours — termine-la avant de publier',
@@ -4935,8 +5007,8 @@ async function handle(req, res, url) {
               besoinMessage: true,
             });
           }
-          const add = git(racine, ['add', '.']);
-          if (!add.ok) return send(res, 500, { error: add.err || 'git add a echoue' });
+          const add = gitRange(racine, et.files.map((f) => f.path));
+          if (!add.ok) return send(res, 500, { error: add.err + ' (' + add.f + ')' });
           const c = git(racine, ['commit', '-m', msg], 60000);
           // « rien a valider » apres un `add .` : tout etait deja enregistre. Ce n'est
           // pas une panne, le push a toujours un sens.
@@ -4949,7 +5021,7 @@ async function handle(req, res, url) {
           }
         }
 
-        const args = ['push', '-u', '--follow-tags', et.remoteNom || 'origin', et.branch];
+        const args = ['push', '-u', '--follow-tags', rem.nom, et.branche];
         const r = git(racine, args, 90000);
         TAGS_LA.delete(racine);
         if (!r.ok) {
@@ -4964,15 +5036,26 @@ async function handle(req, res, url) {
             // PUBLIER a peut-etre deja ENREGISTRE avant que le push soit refuse : sans
             // ce nouvel etat, le panneau continuerait d'afficher les fichiers comme
             // non enregistres, et on les commiterait une seconde fois.
-            etat: gitEtat(racine),
+            etat: gitEtat(racine, racine),
             commite,
             // ce qui manque ici, et qu'on ira chercher : c'est ce chiffre que la modale annonce
             behind: et.behind || 0,
           });
         }
-        log(`git push : ${racine} -> ${et.branch} (tags suivis)`);
-        relitTagsDistants(racine);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out, commite }));
+        log(`git push : ${racine} -> ${et.branche} (tags suivis)`);
+        // PAS DE `ls-remote` ICI. Le push vient de reussir : les tags annotes qui
+        // pointaient sur les commits pousses sont la-bas, on le SAIT. Aller le
+        // redemander au serveur serait une commande reseau pour apprendre ce qu'on
+        // vient de faire.
+        const apres = gitEtat(racine, racine);
+        const avant = TAGS_LA.get(racine) || [];
+        const noms = [...new Set(avant.concat((apres.tags || []).map((t) => t.nom)))];
+        TAGS_LA.set(racine, noms);
+        // on repose la pastille verte sans relire quoi que ce soit : l'etat qu'on vient
+        // de lire est bon, seul « ce tag est-il la-bas » vient de changer, et on le sait
+        for (const t of (apres.tags || [])) t.la = true;
+        apres.tagsLus = true;
+        return send(res, 200, Object.assign(apres, { dit: r.err || r.out, commite }));
       }
 
       /**
@@ -4981,7 +5064,7 @@ async function handle(req, res, url) {
        * ecrase par celui d'ici. Action a part, donc, jamais un effet de bord de PUBLIER.
        */
       if (action === 'tagRemplace') {
-        const et = gitEtat(racine);
+        const et = gitEtat(racine, racine);
         if (!et.remote) return send(res, 400, { error: 'aucun depot distant' });
         const noms = (Array.isArray(body.tags) ? body.tags : [body.tag])
           .map((x) => String(x || '').trim()).filter((x) => tagOk(racine, x)).slice(0, 40);
@@ -4995,7 +5078,7 @@ async function handle(req, res, url) {
         }
         log(`git push --force tags : ${racine} -> ${noms.join(', ')}`);
         relitTagsDistants(racine);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'remplace : ' + noms.join(', ') }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: 'remplace : ' + noms.join(', ') }));
       }
 
       /**
@@ -5007,7 +5090,7 @@ async function handle(req, res, url) {
        * l'ecran demande quoi en faire.
        */
       if (action === 'fusionne') {
-        const et0 = gitEtat(racine);
+        const et0 = gitEtat(racine, racine);
         if (!et0.remote || !et0.branch) return send(res, 400, { error: 'aucun distant, ou aucune branche' });
         if (et0.fusion) return send(res, 409, { error: 'une fusion est deja en cours', fusion: true });
         elargitRefspec(racine);
@@ -5017,7 +5100,7 @@ async function handle(req, res, url) {
           return send(res, 400, { error: 'cette branche n existe pas sur le distant : ' + face });
         }
         const r = git(racine, ['merge', '--no-edit', face], 90000);
-        const apres = gitEtat(racine);
+        const apres = gitEtat(racine, racine);
         if (!r.ok && !apres.conflits.length) {
           // un refus SANS conflit : travail non enregistre, index sale… on le rend tel quel
           return send(res, 500, {
@@ -5036,14 +5119,14 @@ async function handle(req, res, url) {
         const r = git(racine, ['merge', '--abort'], 60000);
         if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git merge --abort a echoue').slice(0, 300) });
         log(`git merge --abort : ${racine}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'fusion abandonnee — rien n a bouge' }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: 'fusion abandonnee — rien n a bouge' }));
       }
 
       // CONCLURE LA FUSION, une fois les fichiers corriges dans l'editeur. `--no-edit`
       // garde le message que git a prepare : « Merge branch … » dit exactement ce qui
       // s'est passe, et personne ne l'ecrira mieux au pouce.
       if (action === 'fusionFinit') {
-        const et0 = gitEtat(racine);
+        const et0 = gitEtat(racine, racine);
         // On refuse sur ce qui se CONTREDIT ENCORE (les marques `<<<<<<<`), pas sur ce
         // que git n'a pas encore range : ranger, c'est justement ce qu'on fait ici.
         if (et0.marques.length) {
@@ -5058,7 +5141,7 @@ async function handle(req, res, url) {
         const r = git(racine, ['commit', '--no-edit'], 60000);
         if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git commit a echoue').slice(0, 300) });
         log(`git commit (fusion) : ${racine}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'fusion terminee' }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: 'fusion terminee' }));
       }
 
       if (action === 'pull') {
@@ -5070,7 +5153,7 @@ async function handle(req, res, url) {
         // On NOMME le distant et la branche : `git pull` tout court exige une branche de
         // suivi, et repond sinon « There is no tracking information » — un refus qui n'a
         // rien a voir avec ce qu'on demande, et qu'on ne peut pas corriger d'ici.
-        const et0 = gitEtat(racine);
+        const et0 = gitEtat(racine, racine);
         const args = ['pull', '--ff-only'];
         if (et0.remoteNom && et0.branch) args.push(et0.remoteNom, et0.branch);
 
@@ -5117,7 +5200,7 @@ async function handle(req, res, url) {
           });
         }
         log(`git pull : ${racine}${remise ? ' (apres mise de cote)' : ''}`);
-        return send(res, 200, Object.assign(gitEtat(racine),
+        return send(res, 200, Object.assign(gitEtat(racine, racine),
           { dit: (r.out || '').trim() || 'a jour', remise }));
       }
 
@@ -5129,14 +5212,14 @@ async function handle(req, res, url) {
         if (!brancheOk(racine, nom)) return send(res, 400, { error: 'nom de branche invalide' });
         // Elle n'existe peut-etre que sur le distant : on en fait alors une branche
         // d'ici qui la SUIT, sinon `checkout` echoue sur un nom qu'on vient d'afficher.
-        const et = gitEtat(racine);
+        const et = gitEtat(racine, racine);
         const args = (et.branches || []).includes(nom)
           ? ['checkout', nom]
           : ['checkout', '-b', nom, '--track', `${et.remoteNom || 'origin'}/${nom}`];
         const r = git(racine, args, 30000);
         if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git checkout a echoue').slice(0, 400) });
         log(`git checkout : ${racine} -> ${nom}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: r.err || r.out }));
       }
 
       // UNE BRANCHE NEUVE, tiree de la ou l'on est. Elle n'existe que sur cette machine
@@ -5144,13 +5227,13 @@ async function handle(req, res, url) {
       if (action === 'brancheNeuve') {
         const nom = String(body.branch || '').trim();
         if (!brancheOk(racine, nom)) return send(res, 400, { error: 'nom de branche invalide' });
-        if ((gitEtat(racine).branches || []).includes(nom)) {
+        if ((gitEtat(racine, racine).branches || []).includes(nom)) {
           return send(res, 409, { error: 'cette branche existe deja' });
         }
         const r = git(racine, ['checkout', '-b', nom], 30000);
         if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git checkout -b a echoue').slice(0, 400) });
         log(`git branche neuve : ${racine} -> ${nom}`);
-        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out, neuve: nom }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { dit: r.err || r.out, neuve: nom }));
       }
 
       if (action === 'creerRepo') {
@@ -5160,7 +5243,7 @@ async function handle(req, res, url) {
         if (!/^[A-Za-z0-9._-]{1,90}$/.test(nom)) {
           return send(res, 400, { error: 'nom invalide (lettres, chiffres, . _ -)' });
         }
-        if (gitEtat(racine).remote) return send(res, 409, { error: 'ce depot a deja un distant' });
+        if (gitEtat(racine, racine).remote) return send(res, 409, { error: 'ce depot a deja un distant' });
         const gh = await githubCreer(nom, body.prive !== false);
         if (gh.error) return send(res, 502, { error: gh.error });
         // L'URL est posee NUE : le jeton reste dans `~/.git-credentials`, ou le helper
@@ -5169,7 +5252,7 @@ async function handle(req, res, url) {
         const add = git(racine, ['remote', 'add', 'origin', gh.url]);
         if (!add.ok) return send(res, 500, { error: add.err || 'remote add a echoue' });
         log(`depot GitHub cree : ${gh.nom} (${gh.prive ? 'prive' : 'public'})`);
-        return send(res, 200, Object.assign(gitEtat(racine), { cree: gh.nom, prive: gh.prive }));
+        return send(res, 200, Object.assign(gitEtat(racine, racine), { cree: gh.nom, prive: gh.prive }));
       }
 
       return send(res, 400, { error: 'action inconnue : ' + action });
