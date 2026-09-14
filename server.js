@@ -3432,6 +3432,31 @@ function gitEtat(dir) {
     etat: l.slice(0, 2),
     path: l.slice(3).replace(/^"(.*)"$/, '$1'),
   }));
+  // UNE FUSION EN COURS N'EST PAS UN ETAT COMME UN AUTRE : tant qu'elle n'est pas
+  // conclue, le depot porte des fichiers qui se contredisent, et tout le reste
+  // (publier, changer de branche) refusera. L'ecran doit donc le dire en premier.
+  // `status` marque ces fichiers d'un couple de lettres a lui — `UU` des deux cotes,
+  // `AA` ajoute des deux cotes, `DU`/`UD` supprime d'un seul.
+  const CONFLIT = ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'];
+  const conflits = fichiers.filter((f) => CONFLIT.includes(f.etat)).map((f) => f.path);
+  let fusion = false;
+  try { fusion = fs.existsSync(path.join(racine, '.git', 'MERGE_HEAD')); } catch {}
+  /**
+   * DEUX ETATS QUE GIT CONFOND, ET QU'IL FAUT SEPARER.
+   *
+   * `status` laisse un fichier en `UU` tant qu'il n'a pas ete RANGE (`git add`), meme
+   * une fois corrige : pour git, ranger EST la facon de dire « j'ai tranche ». Mais
+   * personne ne tape `git add` depuis un telephone — on corrige le fichier dans
+   * l'editeur, et c'est tout. On regarde donc le CONTENU : un fichier qui porte encore
+   * `<<<<<<<` se contredit vraiment ; les autres sont prets, et TERMINER les rangera.
+   */
+  const marques = conflits.filter((p) => {
+    try {
+      const f = path.join(racine, p);
+      if (fs.statSync(f).size > 4000000) return true;   // trop gros pour etre lu : on suppose
+      return /^<{7} /m.test(fs.readFileSync(f, 'utf8'));
+    } catch { return false; }
+  }).slice(0, 40);
   // les branches LOCALES : de quoi en changer sans passer par le terminal
   const br = git(racine, ['branch', '--format=%(refname:short)']);
   const branches = br.ok ? br.out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 200) : [];
@@ -3479,6 +3504,9 @@ function gitEtat(dir) {
     repo: true,
     tags,
     tagsLus: la !== null,
+    fusion,
+    conflits,
+    marques,
     dir: racine,
     branch: branche,
     suivi: tete.includes('...'),
@@ -4809,8 +4837,14 @@ async function handle(req, res, url) {
         if (!git(racine, ['rev-parse', '--verify', '--quiet', 'HEAD']).ok) {
           return send(res, 400, { error: 'aucun commit a marquer — enregistre d abord' });
         }
+        // `-a -m` : UN TAG ANNOTE, ET C'EST LA CONDITION DE `--follow-tags`. PUBLIER
+        // pousse en une seule ligne, et `--follow-tags` ignore les tags LEGERS — un
+        // rendu pose en tag leger serait donc reste sur la machine sans que rien ne le
+        // dise. Le message par defaut est le nom lui-meme : un tag doit porter quelque
+        // chose, et personne ne tapera deux fois la meme chose au pouce.
         const bouge = !!body.force;
-        const r = git(racine, bouge ? ['tag', '-f', nom] : ['tag', nom]);
+        const mot = String(body.message || '').trim() || nom;
+        const r = git(racine, ['tag'].concat(bouge ? ['-f'] : [], ['-a', '-m', mot, nom]));
         if (!r.ok) {
           // « already exists » n'est pas une panne : c'est la reponse a « ou dois-je le
           // poser ? ». L'ecran propose alors de le DEPLACER ici.
@@ -4851,50 +4885,180 @@ async function handle(req, res, url) {
         return send(res, 200, Object.assign(gitEtat(racine), { dit: nom + ' : ' + dits.join(', ') }));
       }
 
+      /**
+       * PUBLIER : UNE SEULE LIGNE.
+       *
+       *     git push -u --follow-tags <distant> <branche>
+       *
+       * `--follow-tags` emporte les tags ANNOTES qui pointent sur les commits pousses —
+       * c'est pour cela que `tag` les pose annotes. Une seule ligne et non deux : la
+       * branche et son rendu partent ensemble ou ne partent pas, on ne peut pas se
+       * retrouver avec des commits publies et le tag reste ici.
+       *
+       * `-u` a chaque fois : si le suivi existe deja, git ne fait que le confirmer, et
+       * s'il manque (branche neuve) c'est exactement ce qu'il faut poser.
+       *
+       * Les deux refus qu'on rencontre vraiment sont NOMMES, parce qu'ils appellent
+       * chacun une suite differente et que l'ecran doit la proposer :
+       *  - `retard`   : le distant a avance, il faut recuperer ou fusionner ;
+       *  - `tagClash` : un tag du meme nom existe la-bas, ailleurs.
+       */
       if (action === 'push') {
         const et = gitEtat(racine);
         if (!et.remote) return send(res, 400, { error: 'aucun depot distant — cree-le d abord' });
         if (!et.branch) return send(res, 400, { error: 'aucune branche' });
-        // `-u` a chaque fois : si le suivi existe deja, git ne fait que le confirmer, et
-        // s'il manque (branche neuve) c'est exactement ce qu'il faut poser.
-        const r = git(racine, ['push', '-u', et.remoteNom || 'origin', et.branch], 90000);
-        if (!r.ok) return send(res, 500, { error: r.err || 'git push a echoue' });
-        log(`git push : ${racine} -> ${et.branch}`);
+        if (et.fusion) {
+          return send(res, 409, {
+            error: 'une fusion est en cours — termine-la avant de publier',
+            fusion: true, conflits: et.conflits,
+          });
+        }
 
         /**
-         * LES TAGS PARTENT AVEC LES COMMITS, ET DANS UN SECOND PUSH.
+         * PUBLIER ENREGISTRE AUSSI. Le geste qu'on fait vraiment, c'est « envoie ce que
+         * j'ai fait » — pas « enregistre », puis « publie », deux boutons a taper dans
+         * le bon ordre en se souvenant que le premier conditionne le second. On enchaine
+         * donc les trois commandes, dans l'ordre ou elles ont un sens :
          *
-         * `--follow-tags` ne pousse que les tags ANNOTES ; ceux qu'on pose ici sont
-         * legers, et ce sont justement eux qu'on attend. On les nomme donc un par un —
-         * le refus porte alors sur le tag, pas sur la branche.
+         *     git add .   →   git commit -m "<le message>"   →   git push --follow-tags
          *
-         * Deux pushes et non un seul pour que l'un n'emporte pas l'autre : si le tag
-         * est refuse (il existe la-bas, ailleurs), les commits, eux, sont deja partis,
-         * et l'ecran le dit au lieu de tout rejouer.
+         * Rien n'est enregistre sans message : c'est ce qu'on relira dans six mois, et
+         * un message vide est la seule chose qu'on ne peut pas reparer apres coup.
+         * ENREGISTRER reste a cote pour enregistrer SANS publier.
          */
-        let tagDit = '';
-        let tagErr = '';
-        const noms = Array.isArray(body.tags)
-          ? body.tags.map((x) => String(x || '').trim()).filter((x) => tagOk(racine, x)).slice(0, 40)
-          : [];
-        if (noms.length) {
-          const args = ['push'].concat(body.forceTags ? ['--force'] : [],
-            [et.remoteNom || 'origin'], noms.map((n) => 'refs/tags/' + n));
-          const t = git(racine, args, 90000);
-          if (t.ok) {
-            tagDit = noms.join(', ');
-            log(`git push tags : ${racine} -> ${tagDit}`);
-          } else {
-            const dit = (t.err || t.out || '').toString();
-            tagErr = dit.split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300)
-              + (/already exists|non-fast-forward|rejected/i.test(dit)
-                ? ' — ce tag existe deja la-bas, sur un autre commit.' : '');
+        let commite = '';
+        if (et.files.length) {
+          const msg = String(body.message || '').trim();
+          if (!msg) {
+            return send(res, 400, {
+              error: 'il faut un message : PUBLIER enregistre aussi ce qui a change',
+              besoinMessage: true,
+            });
           }
-          TAGS_LA.delete(racine);
-          relitTagsDistants(racine);
+          const add = git(racine, ['add', '.']);
+          if (!add.ok) return send(res, 500, { error: add.err || 'git add a echoue' });
+          const c = git(racine, ['commit', '-m', msg], 60000);
+          // « rien a valider » apres un `add .` : tout etait deja enregistre. Ce n'est
+          // pas une panne, le push a toujours un sens.
+          if (!c.ok && !/nothing to commit|rien a valider/i.test(c.out + c.err)) {
+            return send(res, 500, { error: (c.err || c.out || 'git commit a echoue').slice(0, 300) });
+          }
+          if (c.ok) {
+            commite = msg;
+            log(`git commit (publier) : ${racine} — ${msg.slice(0, 60)}`);
+          }
         }
-        return send(res, 200, Object.assign(gitEtat(racine),
-          { dit: r.err || r.out, tagDit, tagErr, tagsRefuses: tagErr ? noms : [] }));
+
+        const args = ['push', '-u', '--follow-tags', et.remoteNom || 'origin', et.branch];
+        const r = git(racine, args, 90000);
+        TAGS_LA.delete(racine);
+        if (!r.ok) {
+          const dit = ((r.err || '') + (r.out || '')).toString();
+          const retard = /non-fast-forward|fetch first|behind its remote|rejected/i.test(dit)
+            && !/would clobber existing tag|already exists/i.test(dit);
+          const tagClash = /would clobber existing tag|tag already exists/i.test(dit);
+          return send(res, 500, {
+            error: (dit || 'git push a echoue').split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 400),
+            retard,
+            tagClash,
+            // PUBLIER a peut-etre deja ENREGISTRE avant que le push soit refuse : sans
+            // ce nouvel etat, le panneau continuerait d'afficher les fichiers comme
+            // non enregistres, et on les commiterait une seconde fois.
+            etat: gitEtat(racine),
+            commite,
+            // ce qui manque ici, et qu'on ira chercher : c'est ce chiffre que la modale annonce
+            behind: et.behind || 0,
+          });
+        }
+        log(`git push : ${racine} -> ${et.branch} (tags suivis)`);
+        relitTagsDistants(racine);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: r.err || r.out, commite }));
+      }
+
+      /**
+       * REMPLACER UN TAG DEJA PUBLIE. C'est la seule facon de sortir d'un `tagClash`, et
+       * c'est destructeur : le tag de la-bas — un rendu, peut-etre deja ramasse — est
+       * ecrase par celui d'ici. Action a part, donc, jamais un effet de bord de PUBLIER.
+       */
+      if (action === 'tagRemplace') {
+        const et = gitEtat(racine);
+        if (!et.remote) return send(res, 400, { error: 'aucun depot distant' });
+        const noms = (Array.isArray(body.tags) ? body.tags : [body.tag])
+          .map((x) => String(x || '').trim()).filter((x) => tagOk(racine, x)).slice(0, 40);
+        if (!noms.length) return send(res, 400, { error: 'aucun tag a remplacer' });
+        const r = git(racine, ['push', '--force', et.remoteNom || 'origin']
+          .concat(noms.map((n) => 'refs/tags/' + n)), 90000);
+        TAGS_LA.delete(racine);
+        if (!r.ok) {
+          return send(res, 500, { error: ((r.err || r.out || 'le remplacement a echoue'))
+            .split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) });
+        }
+        log(`git push --force tags : ${racine} -> ${noms.join(', ')}`);
+        relitTagsDistants(racine);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'remplace : ' + noms.join(', ') }));
+      }
+
+      /**
+       * FUSIONNER. C'est la sortie quand les deux cotes ont avance separement : `pull
+       * --ff-only` refuse, et il faut bien joindre les deux histoires.
+       *
+       * Un conflit n'est PAS une panne : c'est une reponse, et elle a besoin d'etre
+       * lisible — quels fichiers se contredisent. On rend donc 200 avec la liste, et
+       * l'ecran demande quoi en faire.
+       */
+      if (action === 'fusionne') {
+        const et0 = gitEtat(racine);
+        if (!et0.remote || !et0.branch) return send(res, 400, { error: 'aucun distant, ou aucune branche' });
+        if (et0.fusion) return send(res, 409, { error: 'une fusion est deja en cours', fusion: true });
+        elargitRefspec(racine);
+        git(racine, ['fetch', '--all', '--prune'], 45000);
+        const face = `${et0.remoteNom || 'origin'}/${et0.branch}`;
+        if (!git(racine, ['rev-parse', '--verify', '--quiet', face]).ok) {
+          return send(res, 400, { error: 'cette branche n existe pas sur le distant : ' + face });
+        }
+        const r = git(racine, ['merge', '--no-edit', face], 90000);
+        const apres = gitEtat(racine);
+        if (!r.ok && !apres.conflits.length) {
+          // un refus SANS conflit : travail non enregistre, index sale… on le rend tel quel
+          return send(res, 500, {
+            error: ((r.err || r.out || 'git merge a echoue')).split('\n').filter(Boolean)
+              .slice(-3).join(' ').slice(0, 400),
+          });
+        }
+        log(`git merge : ${racine} <- ${face}${apres.conflits.length ? ' (conflits)' : ''}`);
+        return send(res, 200, Object.assign(apres,
+          { dit: apres.conflits.length ? 'fusion en conflit' : ((r.out || 'fusionne').trim()) }));
+      }
+
+      // ABANDONNER LA FUSION : on revient exactement a avant. C'est la sortie sure, et
+      // c'est pour l'avoir sous la main qu'on la propose dans la meme modale.
+      if (action === 'fusionAbandon') {
+        const r = git(racine, ['merge', '--abort'], 60000);
+        if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git merge --abort a echoue').slice(0, 300) });
+        log(`git merge --abort : ${racine}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'fusion abandonnee — rien n a bouge' }));
+      }
+
+      // CONCLURE LA FUSION, une fois les fichiers corriges dans l'editeur. `--no-edit`
+      // garde le message que git a prepare : « Merge branch … » dit exactement ce qui
+      // s'est passe, et personne ne l'ecrira mieux au pouce.
+      if (action === 'fusionFinit') {
+        const et0 = gitEtat(racine);
+        // On refuse sur ce qui se CONTREDIT ENCORE (les marques `<<<<<<<`), pas sur ce
+        // que git n'a pas encore range : ranger, c'est justement ce qu'on fait ici.
+        if (et0.marques.length) {
+          return send(res, 409, {
+            error: et0.marques.length + ' fichier(s) portent encore des marques <<<<<<< : '
+              + et0.marques.slice(0, 6).join(', '),
+            conflits: et0.marques,
+          });
+        }
+        const add = git(racine, ['add', '-A']);
+        if (!add.ok) return send(res, 500, { error: add.err || 'git add a echoue' });
+        const r = git(racine, ['commit', '--no-edit'], 60000);
+        if (!r.ok) return send(res, 500, { error: (r.err || r.out || 'git commit a echoue').slice(0, 300) });
+        log(`git commit (fusion) : ${racine}`);
+        return send(res, 200, Object.assign(gitEtat(racine), { dit: 'fusion terminee' }));
       }
 
       if (action === 'pull') {

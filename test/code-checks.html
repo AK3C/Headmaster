@@ -740,18 +740,20 @@ async function jeuEtroit(PROJET) {
         (document.querySelector('#gitBox .dit.err') || {}).textContent || 'rien',
         /invalide/.test(((document.querySelector('#gitBox .dit.err') || {}).textContent) || ''));
 
-      // PUBLIER emporte les tags — un rendu tagge qui reste ici n'est pas un rendu
+      // PUBLIER emporte les tags — un rendu tagge qui reste ici n'est pas un rendu.
+      // UNE SEULE LIGNE cote serveur (`push -u --follow-tags`), donc les tags doivent
+      // etre ANNOTES : `--follow-tags` ignore les tags legers, et le rendu serait reste
+      // ici sans que rien ne le dise.
       document.getElementById('gTag').value = 'a-publier';
       await poseTag();
       demandes = [];
       await gitPush();
-      dis('publier emporte les tags avec les commits',
-        (GIT.tagDit || 'aucun') + ' — ' + (GIT.tagErr || 'sans refus'),
-        /TP1-banc/.test(GIT.tagDit || '') && /a-publier/.test(GIT.tagDit || '') && !GIT.tagErr);
+      dis('publier emporte les tags avec les commits, en une seule ligne',
+        (GIT.tags || []).map((t) => t.nom + (t.la ? '(la)' : '(ici)')).join(' '),
+        (GIT.tags || []).length === 2 && (GIT.tags || []).every((t) => t.la === true));
       dis('... et la pastille passe a « publie »',
         [...document.querySelectorAll('#gitBox .tg')].map((e) => e.className).join(' | '),
-        (GIT.tags || []).filter((t) => t.la).length === 2
-          && document.querySelectorAll('#gitBox .tg.la').length === 2);
+        document.querySelectorAll('#gitBox .tg.la').length === 2);
 
       // RETIRER : d'ici toujours, du distant seulement si on le redemande
       const t0 = (GIT.tags || []).find((x) => x.nom === 'a-publier');
@@ -787,6 +789,125 @@ async function jeuEtroit(PROJET) {
       window.ask = vraiAsk;
       // on repart propre pour les controles de branche qui suivent
       await gitTire();
+    }
+
+    /* ---------- LE CONFLIT DE FUSION : une popup, pas un mur rouge ----------
+       Le cas arrive des qu'on travaille a deux endroits : le distant a avance, le push
+       est refuse, et jusqu'ici l'ecran rendait le refus de git tel quel — « Updates
+       were rejected » — sans dire quoi en faire. On provoque donc une VRAIE divergence
+       sur le meme fichier, et l'on verifie chaque sortie. */
+    {
+      const vraiAsk = window.ask;
+      const vraiChoix = window.choix;
+      let propose = [];
+      window.ask = async () => true;
+
+      // quelqu'un publie AILLEURS, sur la meme ligne du meme fichier
+      const AUTRE = PROJET + '/../autre';
+      // `git pull` D'ABORD : le depot d'a cote est en retard (on vient de publier), et
+      // son push serait refuse — le banc croirait alors avoir cree une divergence.
+      await termLance('cd ' + JSON.stringify(AUTRE)
+        + ' && git checkout -q main && git pull -q --ff-only origin main'
+        + ' && printf "# projet du banc\\n\\nune ligne venue d ailleurs\\n" > README.md'
+        + ' && git commit -aqm "avance en conflit" && git push -q origin main && echo PRET-BANC');
+      const pret = await jusqua(() => /PRET-BANC/.test(document.getElementById('termOut').textContent), 25000);
+      dis('le banc a bien fait avancer le depot distant',
+        pret ? 'publie depuis le depot d a cote' : 'la mise en place a echoue', pret);
+
+      // ... et nous, ici, sur la meme ligne
+      await fetch('/api/file', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: PROJET + '/README.md', text: '# projet du banc\n\nune ligne ecrite ici\n' }),
+      });
+      await gitTire();
+      await jusqua(() => GIT && GIT.files.length > 0, 6000);
+
+      // PUBLIER ENREGISTRE AUSSI : un seul geste, `add .` + `commit -m` + `push
+      // --follow-tags`. Le message vient du champ, et sans lui rien ne part.
+      document.getElementById('gMsg').value = '';
+      await gitPush();
+      dis('publier sans message ne fait rien, et dit pourquoi',
+        (document.querySelector('#gitBox .dit.err') || {}).textContent || 'rien',
+        /message/.test(((document.querySelector('#gitBox .dit.err') || {}).textContent) || '')
+          && GIT.files.length > 0);
+      document.getElementById('gMsg').value = 'ma version a moi';
+
+      // PUBLIER doit etre refuse, et ouvrir une modale qui PROPOSE quelque chose
+      window.choix = async (titre, texte, options) => {
+        propose.push(titre + ' → ' + options.map((o) => o.mot).join(' / '));
+        return 'fusion';
+      };
+      await gitPush();
+      // PUBLIER a enregistre AVANT de pousser : le dernier commit porte le message du
+      // champ, alors meme que le push, lui, a ete refuse. (On ne regarde pas la liste
+      // des fichiers : la fusion qui suit en remet, ceux qui se contredisent.)
+      dis('publier a bien enregistre avant de pousser',
+        ((GIT.last || {}).msg || 'aucun commit'),
+        ((GIT.last || {}).msg || '') === 'ma version a moi');
+      dis('un push refuse ouvre une modale au lieu d un mur rouge',
+        propose[0] || 'aucune modale',
+        /LE DEPOT DISTANT A AVANCE/.test(propose[0] || '')
+          && /FUSIONNER/.test(propose[0] || '') && /RECUPERER/.test(propose[0] || ''));
+      dis('... et le conflit de fusion en ouvre une seconde, qui NOMME les fichiers',
+        propose[1] || 'aucune seconde modale',
+        /CONFLIT DE FUSION/.test(propose[1] || '')
+          && /ANNULER LA FUSION/.test(propose[1] || '') && /JE CORRIGE ICI/.test(propose[1] || ''));
+      dis('le panneau annonce la fusion en cours et ce qui se contredit',
+        (GIT.fusion ? 'fusion' : 'pas de fusion') + ' — ' + (GIT.conflits || []).join(' '),
+        GIT.fusion === true && (GIT.conflits || []).includes('README.md'));
+      dis('... et le fichier en conflit se voit dans la liste',
+        [...document.querySelectorAll('#gitBox .f.choc')].map((e) => e.textContent).join(' ') || 'aucun',
+        [...document.querySelectorAll('#gitBox .f.choc')].some((e) => /README/.test(e.textContent)));
+      dis('... et le bandeau rouge le dit en premier',
+        (document.querySelector('#gitBox .fus') || {}).textContent || 'aucun bandeau',
+        /FUSION EN COURS/.test(((document.querySelector('#gitBox .fus') || {}).textContent) || ''));
+
+      // SORTIE 1 : tout annuler. On doit revenir exactement a avant.
+      window.choix = async () => 'abandon';
+      await ditConflits(GIT.conflits);
+      await jusqua(() => GIT && !GIT.fusion, 6000);
+      dis('annuler la fusion revient exactement a avant',
+        (GIT.fusion ? 'fusion encore la' : 'plus de fusion') + ', '
+          + (GIT.conflits || []).length + ' conflit(s)',
+        GIT.fusion === false && !(GIT.conflits || []).length && (GIT.ahead || 0) > 0);
+
+      // SORTIE 2 : fusionner, trancher le fichier, conclure, publier.
+      propose = [];
+      window.choix = async (titre) => (/CONFLIT/.test(titre) ? 'edit' : 'fusion');
+      await gitPush();
+      await jusqua(() => GIT && GIT.fusion, 8000);
+      dis('« je corrige ici » ouvre le fichier en conflit dans l editeur',
+        FILE_PATH || 'aucun fichier ouvert', /README\.md$/.test(FILE_PATH || ''));
+      dis('... et le texte porte bien les marques de git',
+        /<{7}/.test(FILE_TEXT || '') ? 'marques presentes' : 'aucune marque',
+        /<{7}/.test(FILE_TEXT || '') && /={7}/.test(FILE_TEXT || ''));
+
+      // on tranche, comme Antoine le ferait dans l'editeur
+      await fetch('/api/file', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: PROJET + '/README.md',
+          text: '# projet du banc\n\nune ligne ecrite ici et une venue d ailleurs\n' }),
+      });
+      await gitTire();
+      dis('un fichier tranche dans l editeur ne se contredit plus',
+        (GIT.marques || []).length + ' marque(s), ' + (GIT.conflits || []).length
+          + ' non range(s), fusion ' + (GIT.fusion ? 'en cours' : 'finie'),
+        GIT.fusion === true && !(GIT.marques || []).length);
+      window.ask = async () => false;         // « publier maintenant ? » : pas tout de suite
+      await fusionFinit();
+      await jusqua(() => GIT && !GIT.fusion, 8000);
+      dis('TERMINER LA FUSION enregistre les deux histoires',
+        (GIT.last || {}).msg || 'aucun commit',
+        GIT.fusion === false && /Merge/i.test(((GIT.last || {}).msg) || ''));
+      window.ask = async () => true;
+      await gitPush();
+      await jusqua(() => GIT && !GIT.ahead, 10000);
+      dis('... et PUBLIER passe enfin, une fois les deux cotes joints',
+        (GIT.ahead || 0) + ' a publier, ' + (GIT.behind || 0) + ' en retard',
+        (GIT.ahead || 0) === 0 && (GIT.behind || 0) === 0);
+
+      window.ask = vraiAsk;
+      window.choix = vraiChoix;
     }
 
     /* ---------- LA BRANCHE : en changer, en ouvrir une ----------

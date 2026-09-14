@@ -444,6 +444,15 @@
   #gitBox .f.mod i{color:var(--busy)}
   #gitBox .f.neuf i{color:var(--ok)}
   #gitBox .f.mort i{color:var(--err)}
+  #gitBox .f.choc i{color:var(--err)}
+  #gitBox .f.choc{color:var(--txt)}
+  /* Une fusion en cours n'est pas un etat de plus : c'est le seul moment ou le depot
+     porte des fichiers qui se contredisent, et rien ne peut partir avant qu'on tranche. */
+  #gitBox .fus{display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+    font:700 10px/1 var(--mono);letter-spacing:.8px;color:var(--err);
+    background:#1a1012;border:1px solid #4a2026;border-radius:9px;padding:9px 10px}
+  #gitBox .fus b{color:var(--err);font-weight:700}
+  #gitBox .fus s{text-decoration:none;color:#9b6a70;font-weight:600}
   #gitBox .r{display:flex;gap:6px;flex-wrap:wrap}
   /* la branche : un vrai <select>, parce que sur iPad il ouvre la roue du systeme —
      une liste maison s'y tape mal et ne defile pas */
@@ -2520,6 +2529,50 @@ function ask(titre, question, libelle, champ) {
   });
 }
 
+/**
+ * TROIS SORTIES, PAS DEUX.
+ *
+ * `ask` repond oui ou non. Un push refuse parce que le distant a avance ne se repond
+ * pas par oui : il faut CHOISIR — recuperer d'abord, fusionner, ou laisser tomber. On
+ * reutilise la meme modale plutot que d'en ecrire une seconde qui lui ressemblerait a
+ * un bouton pres : les options supplementaires sont posees avant le bouton de droite,
+ * et retirees en sortant.
+ *
+ * La derniere option de la liste est celle de droite, celle qu'on propose. « ANNULER »
+ * rend `''` — comme echap et comme un tap a cote.
+ */
+function choix(titre, question, options) {
+  return new Promise((resolve) => {
+    const d = $('#dem'), t = $('#demT'), q = $('#demQ'), i = $('#demI');
+    const oui = $('#demO'), non = $('#demN'), rang = oui.parentNode;
+    const sups = [];
+    const fin = (v) => {
+      d.hidden = true;
+      for (const b of sups) b.remove();
+      oui.onclick = null; non.onclick = null; d.onclick = null;
+      resolve(v);
+    };
+    t.textContent = titre;
+    q.textContent = question;
+    i.hidden = true;
+    const der = options[options.length - 1];
+    oui.textContent = der.mot;
+    d.classList.toggle('sur', !!der.chaud);
+    for (const o of options.slice(0, -1)) {
+      const b = document.createElement('button');
+      b.textContent = o.mot;
+      b.onclick = () => fin(o.val);
+      rang.insertBefore(b, oui);
+      sups.push(b);
+    }
+    oui.onclick = () => fin(der.val);
+    non.onclick = () => fin('');
+    d.onclick = (e) => { if (e.target === d) fin(''); };
+    d.hidden = false;
+    setTimeout(() => oui.focus(), 40);
+  });
+}
+
 /* ======================================================================== git ===
  * Le depot du projet : ou il en est, ce qui a change, et les trois gestes qu'on fait
  * vraiment depuis un telephone — enregistrer, publier, et creer le depot qui manque.
@@ -2638,6 +2691,10 @@ function majBranche() {
 
 /** `??` = neuf, ` M` = modifie, ` D` = disparu. La lettre se lit, pas le code. */
 function gitClasse(etat) {
+  // LE CONFLIT D'ABORD : `UU`, `AA`, `DU`… portent un `A` ou un `D` qui les ferait
+  // passer pour un ajout ou une suppression, alors que ce sont les seuls fichiers dont
+  // rien ne peut partir tant qu'on ne les a pas tranches.
+  if (['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'].includes(etat)) return { cls: 'choc', lettre: '!' };
   if (/\?/.test(etat)) return { cls: 'neuf', lettre: 'N' };
   if (/D/.test(etat)) return { cls: 'mort', lettre: 'D' };
   if (/A/.test(etat)) return { cls: 'neuf', lettre: 'A' };
@@ -2663,6 +2720,33 @@ function renderGit() {
     const r = ligne('<span class="pill on" id="gInit">FAIRE UN DEPOT ICI</span>', 'r');
     r.querySelector('#gInit').onclick = () => gitFait('init');
     return;
+  }
+
+  // UNE FUSION EN COURS PASSE AVANT TOUT LE RESTE : rien ne peut partir tant qu'elle
+  // n'est pas conclue, et le panneau doit le dire a la premiere ligne plutot que de
+  // laisser PUBLIER echouer trois gestes plus loin.
+  if (GIT.fusion) {
+    // ce qui reste a trancher, c'est ce qui porte ENCORE des marques — pas ce que git
+    // n'a pas range : ranger, c'est ce que fait TERMINER
+    const n = (GIT.marques || []).length;
+    const f = ligne('<b>FUSION EN COURS</b>'
+      + '<s>' + (n ? n + ' fichier' + (n > 1 ? 's' : '') + ' a trancher' : 'prete a conclure')
+      + '</s>', 'fus');
+    const fin = document.createElement('span');
+    fin.className = 'pill' + (n ? '' : ' on');
+    fin.textContent = 'TERMINER LA FUSION';
+    fin.onclick = () => (n ? ditConflits(GIT.marques) : fusionFinit());
+    f.appendChild(fin);
+    const ab = document.createElement('span');
+    ab.className = 'pill';
+    ab.textContent = 'ANNULER LA FUSION';
+    ab.onclick = async () => {
+      if (!await ask('ANNULER LA FUSION', 'Revenir exactement a avant la fusion ? '
+        + 'Ce que tu as deja corrige dans les fichiers en conflit sera perdu.', 'ANNULER LA FUSION')) return;
+      const r = await gitFait('fusionAbandon');
+      if (r) gitDit(r.dit || 'fusion abandonnee');
+    };
+    f.appendChild(ab);
   }
 
   const av = GIT.ahead ? ' &middot; ' + GIT.ahead + ' a publier' : '';
@@ -2768,7 +2852,8 @@ function renderGit() {
     // a quelque chose a prendre sans lire la ligne d'etat.
     + (GIT.remote ? '<span class="pill' + (GIT.behind ? ' on' : '') + '" id="gPull">RECUPERER'
       + (GIT.behind ? ' (' + GIT.behind + ')' : '') + '</span>' : '')
-    + (GIT.remote ? '<span class="pill" id="gPush">PUBLIER</span>'
+    + (GIT.remote ? '<span class="pill" id="gPush" title="enregistre ce qui a change, puis pousse'
+      + ' la branche et ses tags">PUBLIER</span>'
       : '<span class="pill" id="gRepo">CREER LE DEPOT GITHUB</span>'), 'r');
   const msg = r.querySelector('#gMsg');
   msg.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); gitCommit(); } };
@@ -2799,7 +2884,16 @@ async function gitFait(action, plus) {
   const r = await post('/api/git', Object.assign({ dir: ROOT, action }, plus || {}))
     .catch((e) => Object.assign({ error: String((e && e.message) || e) }, (e && e.corps) || {}));
   GIT_ERR = r.error ? r : null;
-  if (r.error) { renderGit(); gitDit(r.error, true); return null; }
+  if (r.error) {
+    // UN REFUS PEUT SUIVRE UNE REUSSITE : PUBLIER enregistre puis pousse, et le push
+    // seul peut etre refuse. Le serveur joint alors l'etat d'apres — sans lui, l'ecran
+    // montrerait encore les fichiers comme non enregistres, et on les commiterait deux
+    // fois.
+    if (r.etat && r.etat.repo) GIT = r.etat;
+    renderGit();
+    gitDit(r.error, true);
+    return null;
+  }
   GIT = r;
   renderGit();
   majBranche();
@@ -2894,13 +2988,16 @@ async function gitPull(force) {
     // d'ici, et il y a deux facons honnetes d'en sortir. On les propose plutot que de
     // laisser le message en rouge sans suite.
     if (!force && GIT_ERR && GIT_ERR.sale) return proposeQuandMeme();
-    return;
+    return null;
   }
   gitDit((r.dit || 'a jour')
     + (r.remise ? ' — tes modifications sont mises de cote : « ' + r.remise
       + ' ». `git stash pop` les reprend.' : ''));
   if (r.remise) toast('modifications mises de cote (git stash)');
   await relisLeDisque();
+  // RENDU, et pas seulement affiche : `refusEnRetard` s'en sert pour savoir si la
+  // recuperation a suffi ou s'il faut proposer la fusion.
+  return r;
 }
 
 /**
@@ -2981,31 +3078,126 @@ async function gitCommit() {
   if (r) gitDit(r.rien ? 'rien a enregistrer' : 'enregistre : ' + msg);
 }
 
-async function gitPush(forceTags) {
-  // LES TAGS PARTENT AVEC LES COMMITS. Un rendu tagge qui reste sur la machine n'est
-  // pas un rendu, et rien a l'ecran ne l'aurait dit — on les nomme donc dans la
-  // question, avant d'envoyer quoi que ce soit.
+/**
+ * PUBLIER. Une seule ligne cote serveur (`git push -u --follow-tags`), donc la branche
+ * et ses tags partent ensemble — jamais des commits publies avec le rendu reste ici.
+ *
+ * Les deux refus qu'on rencontre vraiment ne sont pas des pannes, ce sont des
+ * questions : le distant a avance (que veux-tu en faire ?), ou un tag du meme nom
+ * existe la-bas (on l'ecrase ?). Chacun ouvre sa modale.
+ */
+async function gitPush() {
   const tags = (GIT.tags || []).filter((t) => t.la !== true).map((t) => t.nom);
-  const ok = await ask('PUBLIER', 'Envoyer ' + (GIT.ahead || 0) + ' commit'
-    + ((GIT.ahead || 0) > 1 ? 's' : '')
+  const n = (GIT.files || []).length;
+  const el = $('#gMsg');
+  const msg = el ? el.value.trim() : '';
+  // Le message est demande AVANT la modale : se voir proposer « publier », dire oui,
+  // et recevoir un refus pour un champ vide qu'on avait sous les yeux, c'est un geste
+  // pour rien.
+  if (n && !msg) return void gitDit('il faut un message : PUBLIER enregistre aussi ce qui a change', true);
+  const ok = await ask('PUBLIER',
+    (n ? 'Enregistrer ' + n + ' fichier' + (n > 1 ? 's' : '') + ' sous « ' + msg + ' », puis envoyer ' : 'Envoyer ')
+    + ((GIT.ahead || 0) + (n ? 1 : 0)) + ' commit'
+    + (((GIT.ahead || 0) + (n ? 1 : 0)) > 1 ? 's' : '')
     + (tags.length ? ' et ' + (tags.length > 1 ? 'les tags ' : 'le tag ') + tags.join(', ') : '')
     + ' sur ' + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
   if (!ok) return;
-  gitDit('publication…');
-  const r = await gitFait('push', { tags, forceTags: !!forceTags });
+  gitDit(n ? 'enregistrement, puis publication…' : 'publication…');
+  const r = await gitFait('push', { message: msg });
+  if (r) return void gitDit((r.commite ? 'enregistre « ' + r.commite +' » — ' : '') + (r.dit || 'publie'));
+
+  // `return <promesse>` ET NON `return void` : ces suites-la sont des conversations —
+  // une modale, une fusion, parfois un second push. Ne pas les attendre rendrait la
+  // main pendant que la question est encore a l'ecran, et tout ce qui suivait un
+  // PUBLIER (jusqu'au banc) croirait l'affaire close.
+  const e = GIT_ERR || {};
+  if (e.retard) return refusEnRetard();
+  if (e.tagClash) return refusTagPris(tags);
+  if (e.fusion) return ditConflits(e.marques || e.conflits || []);
+}
+
+/**
+ * LE DISTANT A AVANCE. Deux sorties honnetes, et on les nomme par ce qu'elles font
+ * plutot que par le nom de la commande : « recuperer » quand les deux histoires se
+ * suivent, « fusionner » quand elles ont diverge.
+ */
+async function refusEnRetard() {
+  const v = await choix('LE DEPOT DISTANT A AVANCE',
+    'Quelqu un — ou toi, ailleurs — a publie depuis. Tes commits ne peuvent pas partir '
+    + 'par-dessus sans prendre ce qui est deja la-bas.',
+    [{ mot: 'FUSIONNER', val: 'fusion' }, { mot: 'RECUPERER PUIS PUBLIER', val: 'pull', chaud: true }]);
+  if (!v) return void gitDit('abandonne — rien n a bouge');
+  if (v === 'pull') {
+    gitDit('recuperation…');
+    const r = await gitPull();
+    // `pull --ff-only` refuse quand les deux cotes ont avance : c'est exactement le cas
+    // ou il faut fusionner, et la modale suivante le propose plutot que de s'arreter la.
+    if (!r) return fusionne();
+    return gitPush();
+  }
+  return fusionne();
+}
+
+/** Joindre les deux histoires. Un conflit n'est pas une panne : c'est une question. */
+async function fusionne() {
+  gitDit('fusion…');
+  const r = await gitFait('fusionne');
   if (!r) return;
-  gitDit((r.dit || 'publie') + (r.tagDit ? ' — tags : ' + r.tagDit : ''));
-  if (r.tagErr) {
-    gitDit(r.tagErr, true);
-    // Les commits sont partis, le tag non : le refus porte sur lui seul, et il se leve
-    // en ecrasant CE tag-la — jamais la branche, qui n'a pas ete touchee.
-    const forcer = await ask('REMPLACER LE TAG', 'Les commits sont publies. Le tag '
-      + (r.tagsRefuses || []).join(', ') + ' existe deja sur le depot distant, ailleurs. '
-      + 'Le remplacer par celui d ici ?', 'REMPLACER');
-    if (forcer) {
-      const f = await gitFait('push', { tags: r.tagsRefuses || [], forceTags: true });
-      if (f) gitDit(f.tagErr ? f.tagErr : 'tags remplaces : ' + (f.tagDit || ''), !!f.tagErr);
-    }
+  if ((r.marques || r.conflits || []).length) return ditConflits(r.marques || r.conflits);
+  gitDit(r.dit || 'fusionne');
+  const ok = await ask('PUBLIER MAINTENANT ?', 'La fusion est faite. Envoyer le tout sur '
+    + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
+  if (ok) return gitPush();
+}
+
+/**
+ * LE CONFLIT, dit en toutes lettres. Les fichiers sont NOMMES — c'est la seule chose
+ * qu'on veut savoir —, et les deux sorties sont sures : revenir a avant, ou les ouvrir
+ * ici et corriger. Rien ne se decide en silence.
+ */
+async function ditConflits(liste) {
+  const n = (liste || []).length;
+  const v = await choix('CONFLIT DE FUSION',
+    (n ? n + ' fichier' + (n > 1 ? 's se contredisent' : ' se contredit') + ' : '
+      + liste.slice(0, 6).join(', ') + (n > 6 ? '…' : '') + '. ' : '')
+    + 'Ils portent des marques <<<<<<< dans le code. Tu peux les corriger ici puis '
+    + 'TERMINER LA FUSION, ou tout annuler et revenir exactement a avant.',
+    [{ mot: 'ANNULER LA FUSION', val: 'abandon' }, { mot: 'JE CORRIGE ICI', val: 'edit', chaud: true }]);
+  if (v === 'abandon') {
+    const r = await gitFait('fusionAbandon');
+    if (r) gitDit(r.dit || 'fusion abandonnee');
+    return;
+  }
+  // on ouvre le premier fichier en conflit : sinon il faut le retrouver dans l'arbre,
+  // et c'est exactement le geste qu'un telephone rend penible
+  if (liste && liste[0]) await openFile((GIT.dir || ROOT).replace(/\/+$/, '') + '/' + liste[0]);
+  gitDit('corrige les marques <<<<<<< puis TERMINER LA FUSION');
+}
+
+/** Conclure une fusion une fois les fichiers corriges. */
+async function fusionFinit() {
+  const r = await gitFait('fusionFinit');
+  if (!r) {
+    if (GIT_ERR && (GIT_ERR.conflits || []).length) return ditConflits(GIT_ERR.conflits);
+    return;
+  }
+  gitDit(r.dit || 'fusion terminee');
+  const ok = await ask('PUBLIER MAINTENANT ?', 'La fusion est enregistree. Envoyer le tout sur '
+    + (GIT.remote || 'le depot distant') + ' ?', 'PUBLIER');
+  if (ok) return gitPush();
+}
+
+/** Un tag du meme nom est deja la-bas, ailleurs. L'ecraser est un geste a part. */
+async function refusTagPris(tags) {
+  const ok = await ask('REMPLACER LE TAG', 'Un tag du meme nom existe deja sur le depot '
+    + 'distant, sur un autre commit. Le remplacer par celui d ici ? '
+    + 'Si c est un rendu deja ramasse, il changera.', 'REMPLACER');
+  if (!ok) return void gitDit('abandonne — le tag de la-bas n a pas bouge');
+  const r = await gitFait('tagRemplace', { tags });
+  if (r) {
+    gitDit(r.dit || 'remplace');
+    // le tag est passe ; les commits, eux, attendent toujours
+    if (GIT.ahead) return gitPush();
   }
 }
 
