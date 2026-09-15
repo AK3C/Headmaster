@@ -423,6 +423,23 @@
   #ia .m code{font-family:var(--mono);font-size:11px;background:#0c131d;padding:1px 4px;
     border-radius:4px}
   #ia .m img{max-width:100%;border-radius:6px;display:block;margin-bottom:6px}
+  /* ---------- LE CODE QUE L'AGENT DONNE ----------
+     Il arrivait au fil du texte, dans la meme police que la phrase qui le precede : on
+     ne voyait pas ou il commencait, et le prendre voulait dire le selectionner au doigt
+     — sur un telephone, personne ne le fait. Il a donc son bloc, et taper ce bloc le
+     copie. La barre du haut dit la langue et sert de bouton. */
+  #ia .bloc{margin:7px 0;border:1px solid #22304a;border-radius:8px;overflow:hidden;
+    background:#0a0f17;cursor:pointer;-webkit-user-select:none;user-select:none}
+  #ia .bloc:active{border-color:#2f4468}
+  #ia .bloc .bh{display:flex;align-items:center;gap:8px;padding:6px 9px;
+    background:#0c131d;border-bottom:1px solid #16202e;
+    font:700 8.5px/1 var(--mono);letter-spacing:.7px;color:#56657a}
+  #ia .bloc .bh em{font-style:normal;color:#3d4753}
+  #ia .bloc .bh s{margin-left:auto;text-decoration:none;color:var(--accent)}
+  #ia .bloc.fait .bh s{color:var(--ok)}
+  #ia .bloc pre{margin:0;padding:8px 9px;overflow-x:auto;white-space:pre;
+    font:11px/1.55 var(--mono);color:var(--txt);
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
   #ia .ev{font:11px/1.5 var(--mono);color:#7d8b99;display:flex;gap:7px;align-items:baseline}
   #ia .ev em{font-style:normal;color:#4cc2ff;font-weight:700;font-size:10px;flex:0 0 auto}
   #ia .ev s{text-decoration:none;color:#9fb0c4;overflow:hidden;text-overflow:ellipsis;
@@ -687,7 +704,12 @@
     <div class="bo">
       <b id="demT">CONFIRMER</b>
       <p id="demQ"></p>
-      <input id="demI" hidden>
+      <!-- `autocapitalize="off"` : sur iPad, le clavier met une MAJUSCULE a la premiere
+           lettre de tout champ. Ce champ-la sert a nommer un fichier, un depot, une
+           branche — des noms ou la casse compte et ou la majuscule est fausse neuf fois
+           sur dix. Le clavier natif de `prompt()` ne se laisse pas regler : c'est aussi
+           pour ca que la creation de fichier passe par cette modale. -->
+      <input id="demI" hidden autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="r">
         <button id="demN">ANNULER</button>
         <button id="demO" class="go">CONTINUER</button>
@@ -1333,7 +1355,12 @@ function treeMenu(x, y, chemin, estDossier) {
  * servant pour savoir quoi ouvrir.
  */
 async function nouveauFichier(dossier) {
-  const nom = prompt('nom du fichier — sans extension, c est un dossier', 'nouveau.py');
+  // PAS `prompt()` : son clavier est celui du systeme, et sur iPad il impose une
+  // majuscule initiale qu'on ne peut pas lui retirer — `nouveau.py` devenait
+  // `Nouveau.py`. La modale de l'app, elle, porte `autocapitalize="off"`.
+  const nom = await ask('NOUVEAU FICHIER',
+    'Un nom avec extension fait un fichier ; sans extension, c est un dossier.',
+    'CREER', { mot: 'nom du fichier', valeur: 'nouveau.py' });
   if (!nom) return;
   const propre = String(nom).replace(/[/\\]/g, '-').trim();
   if (!propre) return;
@@ -2206,6 +2233,90 @@ function iaVide() {
   return f && f.querySelector('.vide');
 }
 
+/* ---------- LE CODE QUE L'AGENT DONNE ----------
+ * Une reponse melange des phrases et du code. Rendus de la meme facon, on ne voit pas ou
+ * l'un finit et ou l'autre commence — et prendre le code veut dire le selectionner au
+ * doigt, ce que personne ne fait sur un telephone. Les clotures ``` deviennent donc des
+ * BLOCS : police a chasse fixe, coloration de l'editeur, et un tap qui copie.
+ *
+ * Le texte brut est garde a part (`BLOCS`) plutot que dans un attribut : ce qu'on copie
+ * doit etre EXACTEMENT ce que l'agent a ecrit — un aller-retour par du HTML echappe
+ * finirait par rendre `&amp;` la ou il y avait `&`.
+ */
+const BLOCS = [];
+
+/** Le petit markdown qui compte, hors blocs : `code` et **gras**. */
+function iaPhrase(t) {
+  let html = esc(t || '');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  return html;
+}
+
+function iaCorps(texte) {
+  const src = String(texte || '');
+  const re = /```([A-Za-z0-9+#._-]*)[ \t]*\r?\n?([\s\S]*?)```/g;
+  let out = '', i = 0, m;
+  while ((m = re.exec(src))) {
+    out += iaPhrase(src.slice(i, m.index));
+    const code = m[2].replace(/\n$/, '');
+    const n = BLOCS.push(code) - 1;
+    out += '<div class="bloc" data-bloc="' + n + '">'
+      + '<div class="bh"><em>' + esc(m[1] || 'code') + '</em><s>COPIER</s></div>'
+      + '<pre>' + code.split('\n').map((l) => color(l) || '&nbsp;').join('\n') + '</pre>'
+      + '</div>';
+    i = m.index + m[0].length;
+  }
+  return out + iaPhrase(src.slice(i));
+}
+
+/**
+ * COPIER SANS Y PENSER. `navigator.clipboard` demande un geste d'utilisateur — un tap en
+ * est un — et n'existe qu'en HTTPS ; l'app y est. La reprise par `execCommand` sert aux
+ * cas ou Safari refuse quand meme : le champ doit etre POSE DANS LA PAGE et selectionne
+ * par un `Range`, un `select()` sur un champ hors ecran ne copie rien sur iOS.
+ */
+async function copiePressePapier(txt) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(ta);
+    const r = document.createRange();
+    r.selectNodeContents(ta);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    ta.setSelectionRange(0, txt.length);
+    const ok = document.execCommand('copy');
+    sel.removeAllRanges();
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+async function copieBloc(el) {
+  const code = BLOCS[Number(el.dataset.bloc)];
+  if (code == null) return;
+  const ok = await copiePressePapier(code);
+  const mot = el.querySelector('.bh s');
+  if (mot) mot.textContent = ok ? 'COPIE' : 'ECHEC';
+  el.classList.toggle('fait', ok);
+  toast(ok ? 'code copie — colle-le ou tu veux' : 'copie refusee par le navigateur');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
+    if (mot) mot.textContent = 'COPIER';
+    el.classList.remove('fait');
+  }, 2000);
+}
+
 function iaMsg(qui, texte, image) {
   const fil = $('#iaFil');
   if (!fil) return;
@@ -2213,12 +2324,8 @@ function iaMsg(qui, texte, image) {
   if (v) v.remove();
   const el = document.createElement('div');
   el.className = 'm ' + qui;
-  // le texte est ECHAPPE puis on rend le peu de markdown qui compte : un agent qui
-  // repond du code doit pouvoir le montrer comme du code
-  let html = esc(texte || '');
-  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-  html = html.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-  el.innerHTML = (image ? '<img src="' + esc(image) + '" alt="">' : '') + html;
+  el.innerHTML = (image ? '<img src="' + esc(image) + '" alt="">' : '') + iaCorps(texte);
+  for (const b of el.querySelectorAll('.bloc')) b.onclick = () => copieBloc(b);
   fil.appendChild(el);
   fil.scrollTop = fil.scrollHeight;
 }

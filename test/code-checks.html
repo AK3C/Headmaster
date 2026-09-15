@@ -465,8 +465,10 @@ async function jeuEtroit(PROJET) {
        place de l'extension manquante : on obtenait un fichier la ou l'on voulait un
        dossier, et il fallait un terminal pour le defaire. */
     {
-      const vrai = window.prompt;
-      window.prompt = () => 'brouillons';
+      // LE NOM PASSE PAR LA MODALE DE L'APP, plus par `prompt()` : le clavier du systeme
+      // met une majuscule initiale sur iPad, et on ne peut pas la lui retirer.
+      const vrai = window.ask;
+      window.ask = async (titre, texte, mot, champ) => (champ ? 'brouillons' : true);
       await nouveauFichier(PROJET);
       const t = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
       const e = (t.entries || []).find((x) => x.name === 'brouillons');
@@ -476,13 +478,53 @@ async function jeuEtroit(PROJET) {
         (t.entries || []).some((x) => x.name === 'brouillons.txt') ? 'invente' : 'aucun',
         !(t.entries || []).some((x) => x.name === 'brouillons.txt'));
 
-      window.prompt = () => 'note.md';
+      window.ask = async (titre, texte, mot, champ) => (champ ? 'note.md' : true);
       await nouveauFichier(PROJET);
       const t2 = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
       const f = (t2.entries || []).find((x) => x.name === 'note.md');
       dis('... un nom avec extension reste un fichier', f ? (f.dir ? 'dossier' : 'fichier') : 'rien',
         !!f && !f.dir);
-      window.prompt = vrai;
+      window.ask = vrai;
+      // ... et le champ qui sert a le taper ne doit pas etre corrige par l'iPad
+      dis('le champ du nom refuse la majuscule automatique',
+        'autocapitalize=' + (document.getElementById('demI').getAttribute('autocapitalize') || 'non pose'),
+        (document.getElementById('demI').getAttribute('autocapitalize') || '') === 'off');
+    }
+
+    /* ---------- LE CODE DE L'AGENT A SON BLOC, ET IL SE COPIE D'UN TAP ----------
+       Une reponse melange des phrases et du code. Rendus pareil, on ne voit pas ou l'un
+       finit — et prendre le code veut dire le selectionner au doigt, ce que personne ne
+       fait sur un telephone. */
+    {
+      const code = 'def f(x):\n    return x * 2  # deux\n';
+      iaMsg('lui', 'Voila la fonction :\n\n```python\n' + code + '```\net voila.');
+      const b = document.querySelector('#iaFil .bloc');
+      dis('le code de l agent arrive dans un bloc a lui',
+        b ? 'bloc ' + (b.querySelector('.bh em') || {}).textContent : 'aucun bloc',
+        !!b && (b.querySelector('.bh em') || {}).textContent === 'python');
+      dis('... a chasse fixe, pas dans la police du texte',
+        b ? getComputedStyle(b.querySelector('pre')).fontFamily : 'aucun',
+        !!b && /mono/i.test(getComputedStyle(b.querySelector('pre')).fontFamily));
+      dis('... et le texte autour reste du texte',
+        (document.querySelector('#iaFil .m.lui') || {}).textContent.slice(0, 20),
+        /Voila la fonction/.test((document.querySelector('#iaFil .m.lui') || {}).textContent));
+
+      // LE TAP COPIE. On remplace le presse-papier du navigateur par un temoin : le
+      // banc n'a pas le droit d'ecrire dans celui de la machine, et surtout on veut
+      // verifier ce qui est copie — le code BRUT, pas le HTML colore.
+      let copie = null;
+      const vrai = navigator.clipboard;
+      try {
+        Object.defineProperty(navigator, 'clipboard',
+          { configurable: true, value: { writeText: async (t) => { copie = t; } } });
+      } catch {}
+      await copieBloc(b);
+      dis('taper le bloc copie le code, tel que l agent l a ecrit',
+        JSON.stringify(copie), copie === code.replace(/\n$/, ''));
+      dis('... et le bloc le dit',
+        (b.querySelector('.bh s') || {}).textContent,
+        (b.querySelector('.bh s') || {}).textContent === 'COPIE');
+      try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: vrai }); } catch {}
     }
 
     /* ---------- VISER UNE LIGNE, PUIS c / x / v / suppr ----------
