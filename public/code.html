@@ -28,6 +28,12 @@
     --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b; --busy:#fdf799;
     --err:#f85149; --you:#c77dff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
     --mine:#c0433a;
+    /* L'AMBRE DE LA MACHINE. Une couleur a elle seule, parce qu'elle ne veut dire qu'une
+       chose dans toute l'app : « le 68000 est arrete ICI ». Ni le bleu de l'accent (qui
+       dit « selectionne »), ni le rouge de l'erreur — un programme en pause n'est pas en
+       faute. Sans cette variable, `var(--cpu)` ne resout rien : le numero de la ligne
+       courante devient de l'encre sombre sur un fond qui n'arrive jamais, donc invisible. */
+    --cpu:#e8a33d;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   button,input,textarea,.tn,.chip,.pill{touch-action:manipulation}
@@ -337,6 +343,18 @@
     width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
     color:#2f3a49;user-select:none;pointer-events:none;white-space:pre}
+  /* Une ligne de gouttiere est un BLOC de 20 px, pas un morceau de texte : c'est ce qui
+     permet d'y poser la fleche du compteur de programme et le point d'arret. La hauteur
+     est ecrite en dur parce qu'elle doit valoir CELLE DU CODE a cote — une gouttiere qui
+     derive d'un pixel par ligne met la fleche trois lignes plus bas au bas du fichier. */
+  #edGut b{display:block;height:20px;line-height:20px;font-weight:400;position:relative}
+  /* Les points d'arret ne se posent qu'en assembleur : ailleurs, un clic dans la
+     gouttiere doit continuer de tomber dans le texte et d'y placer le curseur. */
+  body.asm68k #edGut{pointer-events:auto;cursor:pointer}
+  body.asm68k #edGut b:hover{color:#6f7e95}
+  #edGut b.pc{color:#0a0d12;background:var(--cpu);border-radius:3px;font-weight:700}
+  #edGut b.bp::before{content:'';position:absolute;left:3px;top:6px;width:8px;height:8px;
+    border-radius:50%;background:var(--err)}
   /* `font:inherit` N'EST PAS DECORATIF. Le navigateur pose `font-family:monospace` sur
      tout `<pre>` — sa propre police, pas celle de l'app —, et cette regle-la bat
      l'heritage. Le code colore etait donc ecrit dans une fonte, le champ transparent
@@ -351,6 +369,9 @@
      Une hauteur fixe laisse un tel glyphe deborder sans decaler ses voisines. */
   #edPre .l{display:block;height:20px}
   #edPre .l.cur{background:#101a28}
+  /* La ligne ou en est la machine. Un fond seul ne suffit pas : sur un telephone tenu de
+     biais, un aplat ambre a 10 % ne se distingue pas du fond. Le liseré, lui, se voit. */
+  #edPre .l.pc{background:rgba(232,163,61,.10);box-shadow:inset 3px 0 0 var(--cpu)}
   #edText{position:absolute;left:0;top:8px;width:100%;height:calc(100% - 8px);z-index:2;
     margin:0;padding:0 14px 0 54px;border:none;outline:none;resize:none;overflow:hidden;
     background:transparent;color:transparent;caret-color:var(--accent);
@@ -461,6 +482,57 @@
     background:var(--accent);color:#08111c;display:grid;place-items:center}
   #ia .bas button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;
     stroke-linecap:round;stroke-linejoin:round}
+
+  /* ==================================================== LA COLONNE MACHINE ====
+     Elle ne s'ajoute pas a l'ecran : elle PREND LA PLACE de Claude dans la meme piste
+     de grille. Une cinquieme colonne aurait coute 330 px de plus sur un ecran qui n'en
+     a pas, et sur un telephone il n'y a de toute facon la place que pour une seule.
+     Les deux vivent donc dans `#ia`, et l'en-tete porte les deux onglets. */
+  #ia .tete b.ong{font:inherit;letter-spacing:inherit;color:#3d4a5c;cursor:pointer;
+    padding:2px 0;border-bottom:2px solid transparent;margin-bottom:-2px}
+  #ia .tete b.ong:hover{color:#8fa0b5}
+  #ia .tete b.ong.on{color:var(--accent);border-bottom-color:var(--accent)}
+  #ia .tete b.ong.asm.on{color:var(--cpu);border-bottom-color:var(--cpu)}
+  #ia .pan{flex:1;min-height:0;display:none;flex-direction:column}
+  #ia .pan.on{display:flex}
+
+  #mcBar{flex:0 0 auto;display:flex;gap:5px;padding:8px 9px;border-bottom:1px solid var(--line)}
+  #mcBar b{flex:1;display:grid;place-items:center;gap:2px;padding:7px 2px;border-radius:8px;
+    border:1px solid #22304a;background:var(--panel2);cursor:pointer;
+    font:700 8px/1 var(--mono);letter-spacing:.5px;color:#8fa0b5;text-align:center}
+  #mcBar b:hover{border-color:#2f4468;color:var(--txt)}
+  #mcBar b.go{border-color:#4a3720;background:#1a1409;color:var(--cpu)}
+  #mcBar b.off{opacity:.4;cursor:default}
+  #mcCorps{flex:1;min-height:0;overflow:auto;padding:0 0 12px;
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+  #mcCorps .sec{padding:10px 12px;border-bottom:1px solid var(--line)}
+  #mcCorps .lg{font:700 8.5px/1 var(--mono);letter-spacing:.9px;color:#3d4753;margin-bottom:8px}
+  #mcCorps .regs{display:grid;grid-template-columns:1fr 1fr;gap:1px 12px;font:11px/17px var(--mono)}
+  #mcCorps .regs span{border-radius:3px;padding:0 2px}
+  #mcCorps .regs i{font-style:normal;color:#3d4a5c;display:inline-block;width:21px}
+  #mcCorps .regs em{font-style:normal;color:#9fb0c4}
+  /* CE QUI VIENT DE CHANGER. En pas-a-pas, l'information utile n'est pas « les dix-huit
+     registres » — c'est lesquels ont bouge au dernier pas. Sans cette marque il faut
+     comparer de tete deux ecrans successifs, ce que personne ne fait. */
+  #mcCorps .regs span.chg{background:rgba(232,163,61,.10)}
+  #mcCorps .regs span.chg em{color:var(--cpu)}
+  #mcCorps .fl{display:flex;gap:4px;margin-top:9px;align-items:center}
+  #mcCorps .fl s{text-decoration:none;font:700 9px/1 var(--mono);padding:4px 5px;border-radius:4px;
+    border:1px solid #22304a;color:#33404f}
+  #mcCorps .fl s.on{color:#0a0d12;background:var(--cpu);border-color:var(--cpu)}
+  #mcCorps .fl u{margin-left:auto;text-decoration:none;font:700 9px/1 var(--mono);color:#3d4753}
+  #mcCorps .dis{font:11px/18px var(--mono);color:#56657a;white-space:pre}
+  #mcCorps .dis div{padding:0 12px;margin:0 -12px}
+  #mcCorps .dis div.ici{color:var(--txt);background:rgba(232,163,61,.10);
+    box-shadow:inset 3px 0 0 var(--cpu)}
+  #mcCorps .dis em{font-style:normal;color:#33404f}
+  #mcCorps .hex{font:10.5px/17px var(--mono);color:#7d8b99;white-space:pre}
+  #mcCorps .hex em{font-style:normal;color:#33404f}
+  #mcCorps .hex b{font-weight:400;color:var(--cpu)}
+  #mcCorps .out{font:11px/1.6 var(--mono);color:var(--ok);white-space:pre-wrap;word-break:break-word}
+  #mcCorps .err{font:11px/1.55 var(--mono);color:#ffb4ae;white-space:pre-wrap}
+  #mcCorps .err b{font-weight:700;color:var(--err)}
+  #mcCorps .vide{padding:14px 12px;font:10px/1.7 var(--mono);letter-spacing:.5px;color:#3d4753}
 
   /* ------------------------------------------------------------ barre d'etat ---*/
   #st{flex:0 0 auto;display:flex;align-items:center;gap:15px;background:#0a1018;
@@ -692,11 +764,29 @@
            lui quand il est replie. -->
       <b class="poignee" id="iaPoign" title="cacher ou montrer l'assistant">&#8250;</b>
       <div class="dedans">
-        <div class="tete" id="iaTete"><u></u>CLAUDE<s id="iaEtat"></s></div>
-        <div class="fil" id="iaFil"><div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div></div>
-        <div class="bas">
-          <input id="iaQ" placeholder="demande a Claude…" autocapitalize="sentences">
-          <button id="iaGo" title="envoyer"></button>
+        <!-- L'EN-TETE PORTE LES DEUX ONGLETS. La pastille d'etat reste a gauche : elle
+             parle de Claude, qui continue de travailler meme quand on regarde la
+             machine. -->
+        <div class="tete" id="iaTete"><u></u>
+          <b class="ong on" id="ongIa">CLAUDE</b>
+          <b class="ong asm" id="ongAsm">68K</b>
+          <s id="iaEtat"></s>
+        </div>
+        <div class="pan on" id="panIa">
+          <div class="fil" id="iaFil"><div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div></div>
+          <div class="bas">
+            <input id="iaQ" placeholder="demande a Claude…" autocapitalize="sentences">
+            <button id="iaGo" title="envoyer"></button>
+          </div>
+        </div>
+        <div class="pan" id="panAsm">
+          <div id="mcBar">
+            <b class="go" id="mcGo">LANCER</b>
+            <b id="mcPas">UN PAS</b>
+            <b id="mcSaut">SAUTER</b>
+            <b id="mcRaz">RAZ</b>
+          </div>
+          <div id="mcCorps"></div>
         </div>
       </div>
     </aside>
@@ -1975,6 +2065,7 @@ async function openFile(chemin) {
   renderTabs();
   renderTree();
   majEtat();
+  mcFichier(chemin);
   // Un fichier s'ouvre a sa PREMIERE ligne. `focus()` sur un champ plus haut que sa
   // fenetre fait defiler le conteneur pour montrer le champ entier : on arrivait donc
   // a la fin du fichier, et il fallait remonter 200 lignes pour lire le debut.
@@ -1990,7 +2081,8 @@ function peins() {
   if (!ta || !pre) return;
   const lignes = ta.value.split('\n');
   pre.innerHTML = lignes.map((l) => '<span class="l">' + (color(l) || '&nbsp;') + '</span>').join('');
-  if (gut) gut.textContent = lignes.map((_, i) => i + 1).join('\n');
+  if (gut) gut.innerHTML = lignes.map((_, i) => '<b data-l="' + (i + 1) + '">' + (i + 1) + '</b>').join('');
+  mcPeint();
   // le champ doit couvrir tout le texte, sinon on ne peut pas cliquer sous la
   // derniere ligne visible
   ta.style.height = Math.max(pre.scrollHeight + 16, 120) + 'px';
@@ -2044,6 +2136,480 @@ function majBrancheSoon() {
   clearTimeout(BRANCHE_T);
   BRANCHE_T = setTimeout(gitTire, 900);
 }
+
+/* ================================================================== le 68000 ===
+ * LA COLONNE MACHINE — executer de l'assembleur 68000, une ligne a la fois.
+ *
+ * Le partage des roles n'est pas un detail d'implementation, c'est CE QUI REND LA CHOSE
+ * UTILISABLE :
+ *   — le SERVEUR assemble (`POST /api/asm68k`, vasm en syntaxe Motorola), parce qu'il
+ *     n'existe pas d'assembleur 68000 serieux en JavaScript ;
+ *   — le NAVIGATEUR execute (Musashi compile en WebAssembly, `/vendor/`), parce qu'un
+ *     pas d'instruction qui coute un aller-retour reseau n'est pas un pas-a-pas : a
+ *     150 ms la boucle, on renonce des la troisieme iteration. Ici un pas est immediat,
+ *     y compris en 4G, et le serveur ne porte rien.
+ *
+ * Le coeur ne se charge QU'A LA PREMIERE UTILISATION : c'est 3,7 Mo de wasm, et la
+ * plupart des visites de l'atelier n'ouvrent aucun fichier assembleur.
+ */
+
+/** Les extensions qui font basculer la colonne. `.x68` est celle d'EASy68K. */
+function estAsm(chemin) { return /\.(s|asm|x68|68k|a68)$/i.test(String(chemin || '')); }
+
+const MC_TAILLE = 0x100000;     // 1 Mo de memoire vue par le 68000
+const MC_PILE   = 0x00080000;   // le sommet de pile initial, loin du code
+const MC_TRAP   = 0x00090000;   // le RTE ou aboutit TRAP #15
+const MC_EXC    = 0x00090010;   // ... et ou aboutit toute autre exception
+const REG = { D0: 0, A0: 8, A7: 15, PC: 16, SR: 17 };
+
+const MC = {
+  mod: null, ptr: 0, dis: 0, charge: null,
+  chemin: '', source: '', base: 0, entry: 0,
+  addr2l: new Map(), l2addr: new Map(), symboles: {},
+  arrets: Object.create(null),      // chemin -> Set de lignes
+  etat: 'vide',                     // vide | assemble | pause | fini | exception | erreur
+  motif: '', erreurs: [], sortie: '',
+  cycles: 0, pas: 0, pc: 0, avant: null, chgs: new Set(),
+  onglet: 'ia',
+};
+
+function mcArrets() {
+  if (!MC.arrets[MC.chemin]) MC.arrets[MC.chemin] = new Set();
+  return MC.arrets[MC.chemin];
+}
+
+/* ------------------------------------------------------------------ les onglets ---*/
+
+/** Basculer la partie droite entre Claude et la machine. */
+function mcOnglet(quel) {
+  MC.onglet = quel === 'asm' ? 'asm' : 'ia';
+  const asm = MC.onglet === 'asm';
+  const cl = (sel, on) => { const e = $(sel); if (e) e.classList.toggle('on', on); };
+  cl('#ongIa', !asm); cl('#ongAsm', asm);
+  cl('#panIa', !asm); cl('#panAsm', asm);
+  // `auto` : ouvrir la colonne ne doit PAS mettre le curseur dans le champ de Claude —
+  // on vient de demander la machine, pas de lui parler.
+  if (asm && document.body.classList.contains('sansia')) montreIa(true, true);
+  if (asm) mcRender();
+}
+
+/**
+ * Un fichier vient de s'ouvrir. Ouvrir un `.s` DOIT amener la machine sous les yeux :
+ * c'est tout l'interet d'avoir mis les deux dans la meme piste. L'inverse compte
+ * autant — revenir sur un `.js` rend la colonne a Claude, sinon on se retrouve a
+ * regarder les registres d'un programme qui n'est plus a l'ecran.
+ */
+function mcFichier(chemin) {
+  const asm = estAsm(chemin);
+  document.body.classList.toggle('asm68k', asm);
+  if (chemin !== MC.chemin) {
+    MC.chemin = chemin || '';
+    // Un autre programme : tout l'etat machine appartenait au precedent.
+    MC.etat = 'vide'; MC.motif = ''; MC.erreurs = []; MC.sortie = '';
+    MC.addr2l = new Map(); MC.l2addr = new Map(); MC.symboles = {};
+    MC.source = ''; MC.cycles = 0; MC.pas = 0; MC.avant = null; MC.chgs = new Set();
+  }
+  mcOnglet(asm ? 'asm' : 'ia');
+  if (asm) { mcPeint(); mcAssemble(); }
+}
+
+/* ------------------------------------------------------------------ assembler ---*/
+
+function mcSource() { const ta = $('#edText'); return ta ? String(ta.value || '') : ''; }
+
+/**
+ * Assemble ce qui est A L'ECRAN, pas ce qui est sur le disque : on corrige une ligne et
+ * on relance sans avoir a enregistrer. C'est aussi ce qui permet d'assembler un fichier
+ * qu'un agent est en train d'ecrire a cote.
+ */
+async function mcAssemble(force) {
+  const src = mcSource();
+  if (!force && src === MC.source && MC.etat !== 'vide' && MC.etat !== 'erreur') return;
+  MC.source = src;
+  MC.etat = 'assemble'; MC.motif = 'assemblage…'; mcRender();
+  const r = await post('/api/asm68k', { source: src })
+    .catch((e) => ({ erreurs: [{ ligne: 0, msg: String((e && e.message) || e) }] }));
+  if (src !== mcSource()) return;                 // le texte a change pendant l'appel
+  MC.erreurs = r.erreurs || [];
+  if (!r.ok) {
+    MC.etat = 'erreur';
+    MC.motif = r.absent ? 'vasm absent de ce serveur' : 'l\'assemblage a echoue';
+    mcRender(); mcPeint(); return;
+  }
+  MC.base = r.base; MC.entry = r.entry; MC.symboles = r.symboles || {};
+  MC.addr2l = new Map(); MC.l2addr = new Map();
+  for (const e of (r.lignes || [])) {
+    if (!MC.addr2l.has(e.addr)) MC.addr2l.set(e.addr, e.ligne);
+    if (!MC.l2addr.has(e.ligne)) MC.l2addr.set(e.ligne, e.addr);
+  }
+  await mcCharge(r.bytes);
+}
+
+/** Le coeur wasm, charge une seule fois et garde. */
+function mcBoot() {
+  if (MC.charge) return MC.charge;
+  MC.charge = import('/vendor/musashi.out.mjs')
+    .then((m) => (m.default || m)())
+    .then((mod) => {
+      MC.mod = mod;
+      MC.ptr = mod._malloc(MC_TAILLE);
+      MC.dis = mod._malloc(256);
+      mod._add_region(0, MC_TAILLE, MC.ptr);
+      mod._m68k_init();
+      return mod;
+    })
+    .catch((e) => { MC.charge = null; throw e; });
+  return MC.charge;
+}
+
+const mcEcr8 = (a, v) => { MC.mod.HEAPU8[MC.ptr + (a >>> 0)] = v & 255; };
+const mcLit8 = (a) => MC.mod.HEAPU8[MC.ptr + (a >>> 0)];
+const mcEcr16 = (a, v) => { mcEcr8(a, v >>> 8); mcEcr8(a + 1, v); };
+const mcEcr32 = (a, v) => { mcEcr16(a, v >>> 16); mcEcr16(a + 2, v & 0xffff); };
+const mcLit16 = (a) => (mcLit8(a) << 8) | mcLit8(a + 1);
+const mcLit32 = (a) => ((mcLit16(a) << 16) >>> 0) + mcLit16(a + 2);
+const mcReg = (n) => MC.mod._m68k_get_reg(0, n) >>> 0;
+function mcChaine(p) {
+  let s = '';
+  for (let i = p; MC.mod.HEAPU8[i] && s.length < 300; i++) s += String.fromCharCode(MC.mod.HEAPU8[i]);
+  return s;
+}
+
+/** Remet la machine a zero et y pose le programme. */
+async function mcCharge(b64) {
+  try { await mcBoot(); } catch (e) {
+    MC.etat = 'erreur'; MC.motif = 'le coeur 68000 n\'a pas pu etre charge';
+    MC.erreurs = [{ ligne: 0, msg: String((e && e.message) || e) }];
+    mcRender(); return;
+  }
+  if (b64 != null) MC.bin = b64;
+  const bin = atob(MC.bin || '');
+  MC.mod.HEAPU8.fill(0, MC.ptr, MC.ptr + MC_TAILLE);
+  for (let i = 0; i < bin.length; i++) mcEcr8(MC.base + i, bin.charCodeAt(i));
+  // Les vecteurs. TRAP #15 tombe sur un RTE a nous : on traite la tache en JS pendant
+  // que le processeur est arrete dessus, puis on le laisse revenir tout seul — c'est
+  // lui qui sait defaire sa propre pile d'exception, pas nous.
+  mcEcr16(MC_TRAP, 0x4E73);                       // RTE
+  mcEcr16(MC_EXC, 0x4E71);                        // NOP — le piege a exceptions
+  for (let v = 2; v < 64; v++) mcEcr32(v * 4, v === 47 ? MC_TRAP : MC_EXC);
+  mcEcr32(0, MC_PILE);
+  mcEcr32(4, MC.entry);
+  MC.mod._m68k_pulse_reset();
+  MC.etat = 'pause'; MC.motif = ''; MC.sortie = '';
+  MC.cycles = 0; MC.pas = 0; MC.avant = null; MC.chgs = new Set();
+  MC.pc = mcReg(REG.PC);
+  mcRender(); mcPeint();
+}
+
+/* ------------------------------------------------------------------- executer ---*/
+
+function mcEtatRegs() {
+  const r = {};
+  for (let i = 0; i < 16; i++) r[i] = mcReg(i);
+  r[REG.SR] = mcReg(REG.SR);
+  return r;
+}
+
+/**
+ * UN pas d'instruction. Rend `false` des que la machine s'est arretee — halt, exception
+ * ou point d'arret — pour que la boucle de `LANCER` sache s'interrompre.
+ */
+function mcUnPas() {
+  if (MC.etat !== 'pause') return false;
+  const M = MC.mod;
+  const pcAvant = mcReg(REG.PC);
+  const opc = mcLit16(pcAvant);
+  // Les cycles sont ACCUMULES depuis la valeur rendue par chaque pas. `m68k_get_total_
+  // _cycles` existe mais ne compte que si le traceur est arme : on affichait « 0 CYCLES »
+  // apres onze instructions. Et la valeur revient en BigInt — l'additionner telle quelle
+  // a un nombre leve un TypeError au premier pas.
+  MC.cycles += Number(M._m68k_step_one());
+  MC.pas++;
+  let pc = mcReg(REG.PC);
+  // TRAP #15 : la tache est dans D0, et le processeur nous attend sur notre RTE.
+  if (opc === 0x4E4F && pc === MC_TRAP) {
+    mcTache();
+    Number(M._m68k_step_one());                   // le RTE ramene juste apres le TRAP
+    pc = mcReg(REG.PC);
+  }
+  MC.pc = pc;
+  if (MC.etat === 'fini') return false;
+  if (pc === MC_EXC || pc === MC_EXC + 2) {
+    MC.etat = 'exception';
+    MC.motif = 'exception processeur — instruction illegale, adresse impaire ou division par zero';
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Les taches de TRAP #15, telles qu'on les apprend (EASy68K). Seules les sorties sont
+ * la : il n'y a pas de clavier derriere cette page, et une tache d'entree qui rendrait
+ * silencieusement zero serait pire qu'une tache refusee a voix haute.
+ */
+function mcTache() {
+  const t = mcReg(REG.D0) & 0xff;
+  const d1 = mcReg(1);
+  const a1 = mcReg(REG.A0 + 1);
+  const dit = (txt, saut) => { MC.sortie += txt + (saut ? '\n' : ''); };
+  if (t === 9) { MC.etat = 'fini'; MC.motif = 'programme termine (SIMHALT)'; return; }
+  if (t === 0 || t === 1) {
+    let s = '';
+    const n = d1 & 0xffff;
+    for (let i = 0; i < n && i < 300; i++) s += String.fromCharCode(mcLit8(a1 + i));
+    return dit(s, t === 0);
+  }
+  if (t === 13 || t === 14) return dit(mcChaine(MC.ptr + a1), t === 13);
+  if (t === 3) return dit(String(d1 | 0), false);
+  if (t === 6) return dit(String.fromCharCode(d1 & 0xff), false);
+  MC.motif = 'tache TRAP #15 non geree : ' + t + ' (les taches d\'entree n\'existent pas ici)';
+}
+
+/** Les adresses ou l'on s'arrete, tirees des lignes marquees dans la gouttiere. */
+function mcAdrArrets() {
+  const s = new Set();
+  for (const l of mcArrets()) { const a = MC.l2addr.get(l); if (a !== undefined) s.add(a); }
+  return s;
+}
+
+function mcPas1() {
+  if (MC.etat !== 'pause') return;
+  MC.avant = mcEtatRegs();
+  mcUnPas();
+  mcApres();
+}
+
+/**
+ * SAUTER : passer par-dessus un appel au lieu d'y entrer. Sans lui, un `JSR` embarque
+ * dans une sous-routine de trente instructions qu'on ne voulait pas lire.
+ */
+function mcSauter() {
+  if (MC.etat !== 'pause') return;
+  MC.avant = mcEtatRegs();
+  const pc = mcReg(REG.PC);
+  const op = mcLit16(pc);
+  const appel = (op & 0xffc0) === 0x4e80 || (op & 0xff00) === 0x6100;
+  if (!appel) { mcUnPas(); return mcApres(); }
+  const taille = Number(MC.mod._m68k_disassemble(MC.dis, pc, 1)) || 2;
+  const retour = (pc + taille) >>> 0;
+  mcCourt(retour);
+}
+
+/** LANCER / CONTINUER : jusqu'au prochain point d'arret, ou jusqu'a la fin. */
+function mcLancer() {
+  if (MC.etat === 'fini' || MC.etat === 'exception') return mcCharge();
+  if (MC.etat !== 'pause') return;
+  MC.avant = mcEtatRegs();
+  mcCourt(null);
+}
+
+/**
+ * La boucle. Elle est bornee DEUX FOIS : par un nombre d'instructions, et par un
+ * decoupage en tranches. Une boucle infinie dans le programme de l'eleve ne doit pas
+ * geler l'onglet — c'est le cas le plus frequent, pas un cas limite.
+ */
+function mcCourt(jusqua) {
+  const arrets = mcAdrArrets();
+  const PLAFOND = 4000000;
+  let faits = 0;
+  const tranche = () => {
+    let n = 0;
+    while (n < 60000) {
+      if (!mcUnPas()) break;
+      n++; faits++;
+      const pc = mcReg(REG.PC);
+      if (jusqua !== null && pc === jusqua) break;
+      if (arrets.has(pc)) { MC.motif = 'point d\'arret'; break; }
+      if (faits >= PLAFOND) {
+        MC.etat = 'exception';
+        MC.motif = 'arrete apres ' + PLAFOND.toLocaleString('fr') + ' instructions — boucle sans fin ?';
+        break;
+      }
+    }
+    const fini = MC.etat !== 'pause' || n < 60000;
+    if (fini) return mcApres();
+    setTimeout(tranche, 0);
+  };
+  tranche();
+}
+
+/** Ce qu'on refait apres chaque arret : les registres changes, la colonne, la ligne. */
+function mcApres() {
+  MC.chgs = new Set();
+  if (MC.avant) {
+    const ap = mcEtatRegs();
+    for (const k of Object.keys(ap)) if (ap[k] !== MC.avant[k]) MC.chgs.add(+k);
+  }
+  MC.pc = mcReg(REG.PC);
+  mcRender();
+  mcPeint();
+  mcVoirLigne();
+}
+
+/** Amener la ligne courante sous les yeux — sinon le pas-a-pas sort de l'ecran. */
+function mcVoirLigne() {
+  const l = MC.addr2l.get(MC.pc);
+  const box = $('#edBox'), pre = $('#edPre');
+  if (!l || !box || !pre || !pre.children) return;
+  const el = pre.children[l - 1];
+  if (!el || !el.getBoundingClientRect) return;
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (r.top < b.top + 30 || r.bottom > b.bottom - 30) box.scrollTop += (r.top - b.top) - b.height / 2;
+}
+
+/* --------------------------------------------------------------- la gouttiere ---*/
+
+function mcBascArret(ligne) {
+  const s = mcArrets();
+  if (s.has(ligne)) s.delete(ligne); else s.add(ligne);
+  mcPeint();
+  mcRender();
+}
+
+/** Pose la fleche et les points rouges. Appelee a chaque peinture de l'editeur. */
+function mcPeint() {
+  if (!document.body.classList.contains('asm68k')) return;
+  const gut = $('#edGut'), pre = $('#edPre');
+  const ligne = (MC.etat === 'pause' || MC.etat === 'fini' || MC.etat === 'exception')
+    ? MC.addr2l.get(MC.pc) : 0;
+  const arrets = mcArrets();
+  const faux = new Set(MC.erreurs.map((e) => e.ligne).filter(Boolean));
+  if (gut && gut.children) {
+    for (let i = 0; i < gut.children.length; i++) {
+      const b = gut.children[i], n = i + 1;
+      b.className = (n === ligne ? 'pc' : '') + (arrets.has(n) ? ' bp' : '');
+      if (faux.has(n)) b.style.color = 'var(--err)'; else b.style.color = '';
+    }
+  }
+  if (pre && pre.children) {
+    for (let i = 0; i < pre.children.length; i++) {
+      pre.children[i].classList.toggle('pc', i + 1 === ligne);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------- la vue ---*/
+
+const mcHex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n, '0');
+
+function mcRender() {
+  const corps = $('#mcCorps');
+  if (!corps) return;
+  const bar = $('#mcBar');
+  if (bar && bar.children) {
+    const vivant = MC.etat === 'pause';
+    bar.children[0].textContent = MC.etat === 'fini' || MC.etat === 'exception' ? 'RELANCER' : 'LANCER';
+    for (let i = 1; i < 3; i++) bar.children[i].classList.toggle('off', !vivant);
+  }
+  if (MC.etat === 'vide' || MC.etat === 'assemble') {
+    corps.innerHTML = '<div class="vide">' + (MC.etat === 'assemble' ? 'ASSEMBLAGE…' : 'OUVRE UN FICHIER .s') + '</div>';
+    return;
+  }
+  if (MC.etat === 'erreur') {
+    corps.innerHTML = '<div class="sec"><div class="lg">' + esc(MC.motif.toUpperCase()) + '</div>'
+      + '<div class="err">' + MC.erreurs.map((e) =>
+        (e.ligne ? '<b>ligne ' + e.ligne + '</b> — ' : '') + esc(e.msg)).join('<br>') + '</div></div>';
+    return;
+  }
+  const h = [];
+  const etat = MC.etat === 'fini' ? 'TERMINE' : MC.etat === 'exception' ? 'ARRETE' : 'EN PAUSE';
+  h.push('<div class="sec"><div class="lg">' + etat + ' &middot; ' + MC.pas.toLocaleString('fr')
+    + ' PAS &middot; ' + MC.cycles.toLocaleString('fr') + ' CYCLES</div>');
+  h.push('<div class="regs">');
+  for (let i = 0; i < 8; i++) {
+    h.push(mcCase(i, 'D' + i), mcCase(i + 8, 'A' + i));
+  }
+  h.push('</div>');
+  const sr = mcReg(REG.SR);
+  h.push('<div class="fl">');
+  ['X', 'N', 'Z', 'V', 'C'].forEach((f, i) => {
+    const bit = [4, 3, 2, 1, 0][i];
+    h.push('<s class="' + ((sr >> bit) & 1 ? 'on' : '') + '">' + f + '</s>');
+  });
+  h.push('<u>PC ' + mcHex(MC.pc, 6) + ' &middot; SR ' + mcHex(sr & 0xffff, 4) + '</u></div></div>');
+
+  // Le desassemble : ce que la MACHINE execute, qui n'est pas toujours ce qu'on a ecrit.
+  h.push('<div class="sec"><div class="lg">DESASSEMBLE</div><div class="dis">');
+  let pc = MC.pc;
+  for (let i = 0; i < 6; i++) {
+    const t = Number(MC.mod._m68k_disassemble(MC.dis, pc, 1)) || 2;
+    const txt = mcChaine(MC.dis);
+    h.push('<div class="' + (i === 0 ? 'ici' : '') + '">' + (i === 0 ? '&#9656; ' : '&nbsp; ')
+      + '<em>' + mcHex(pc, 6) + '</em>  ' + esc(txt) + '</div>');
+    pc = (pc + t) >>> 0;
+  }
+  h.push('</div></div>');
+
+  // La memoire, calee sur A0 quand il pointe quelque part de sensé — c'est le registre
+  // qu'on suit du regard dans une boucle sur une table.
+  const a0 = mcReg(REG.A0);
+  const dedans = a0 >= MC.base && a0 < MC.base + 0x4000;
+  const dep = ((dedans ? a0 : MC.base) & ~7) >>> 0;
+  h.push('<div class="sec"><div class="lg">MEMOIRE' + (dedans ? ' &mdash; AUTOUR DE A0' : '') + '</div><div class="hex">');
+  for (let r = 0; r < 4; r++) {
+    const a = dep + r * 8;
+    let l = '<em>' + mcHex(a, 6) + '</em>  ';
+    for (let w = 0; w < 4; w++) {
+      const m = a + w * 2;
+      const v = mcHex(mcLit16(m), 4);
+      l += (m === a0 ? '<b>' + v + '</b>' : v) + ' ';
+    }
+    // Le saut de ligne est EXPLICITE : `white-space:pre` ne fabrique pas de lignes, il
+    // preserve celles qu'on lui donne. Sans lui les quatre rangees se suivaient bout a
+    // bout et la memoire se lisait comme une seule phrase de chiffres.
+    h.push(l + (r < 3 ? '\n' : ''));
+  }
+  h.push('</div></div>');
+
+  if (MC.sortie) h.push('<div class="sec"><div class="lg">SORTIE &mdash; TRAP #15</div>'
+    + '<div class="out">' + esc(MC.sortie) + '</div></div>');
+  if (MC.motif) h.push('<div class="sec"><div class="lg">' + esc(MC.motif.toUpperCase()) + '</div></div>');
+  corps.innerHTML = h.join('');
+}
+
+function mcCase(n, nom) {
+  const v = mcReg(n);
+  return '<span class="' + (MC.chgs.has(n) ? 'chg' : '') + '"><i>' + nom + '</i><em>'
+    + mcHex(v, 8).replace(/^(....)/, '$1 ') + '</em></span>';
+}
+
+/* ------------------------------------------------------------------ branchements ---*/
+
+if ($('#ongIa')) $('#ongIa').onclick = () => mcOnglet('ia');
+if ($('#ongAsm')) $('#ongAsm').onclick = () => mcOnglet('asm');
+if ($('#mcGo')) $('#mcGo').onclick = () => mcLancer();
+if ($('#mcPas')) $('#mcPas').onclick = () => mcPas1();
+if ($('#mcSaut')) $('#mcSaut').onclick = () => mcSauter();
+if ($('#mcRaz')) $('#mcRaz').onclick = () => mcAssemble(true);
+
+// Le clic dans la gouttiere pose un point d'arret. Delegue au document : la gouttiere
+// est reconstruite a chaque frappe, un `onclick` pose dessus ne survivrait pas.
+addEventListener('click', (e) => {
+  if (!document.body.classList.contains('asm68k')) return;
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const b = t.closest('#edGut b');
+  if (!b) return;
+  e.preventDefault();
+  mcBascArret(+b.dataset.l);
+});
+
+// Les touches d'un debogueur, y compris LE CURSEUR DANS LE TEXTE : on corrige une ligne
+// et on relance sans quitter le clavier. C'est la seule famille de touches a passer
+// avant le garde de saisie.
+addEventListener('keydown', (e) => {
+  if (!document.body.classList.contains('asm68k')) return;
+  if (MC.onglet !== 'asm') return;
+  if (e.key === 'F5') { e.preventDefault(); return e.shiftKey ? mcAssemble(true) : mcLancer(); }
+  if (e.key === 'F10') { e.preventDefault(); return mcPas1(); }
+  if (e.key === 'F11') { e.preventDefault(); return mcSauter(); }
+  if (e.key === 'F9') {
+    e.preventDefault();
+    const ta = $('#edText');
+    if (!ta) return;
+    return mcBascArret(ta.value.slice(0, ta.selectionStart).split('\n').length);
+  }
+}, true);
 
 /* ================================================================= le terminal ===
  * Il s'appuie sur `/api/shell`, qui existe deja — et qui ne tient qu'UNE commande a la

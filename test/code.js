@@ -148,6 +148,28 @@ fs.writeFileSync(path.join(projet, 'src', 'fft.c'),
   '#include <math.h>\nvoid fft_radix2(cplx *v, size_t n) {\n  if (n < 2) return;\n}\n');
 fs.writeFileSync(path.join(projet, 'src', 'boot.asm'), 'section .text\nglobal _start\n_start:\n');
 fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
+// LE PROGRAMME 68000 DU BANC. Syntaxe Motorola — celle qu'on apprend, celle que vasm
+// lit et que `m68k-linux-gnu-as` refuse. Il fait une somme (392), affiche une chaine par
+// TRAP #15 et s'arrete : de quoi verifier la carte des lignes, le pas-a-pas, un point
+// d'arret, la sortie et l'arret propre.
+fs.writeFileSync(path.join(projet, 'src', 'somme.s'), [
+  '        ORG     $1000',
+  'START:  MOVE.W  #7,D0',
+  '        LEA     TABLE,A0',
+  '        CLR.L   D1',
+  'LOOP:   ADD.W   (A0)+,D1',
+  '        DBRA    D0,LOOP',
+  '        MOVE.L  D1,TOTAL',
+  '        LEA     FINI,A1',
+  '        MOVE.B  #14,D0',
+  '        TRAP    #15',
+  '        SIMHALT',
+  'TABLE:  DC.W    3,14,15,92,65,35,89,79',
+  'TOTAL:  DS.L    1',
+  "FINI:   DC.B    'somme faite',0",
+  '        END     START',
+  '',
+].join('\n'));
 fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
 fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
 // LE FICHIER OU LE CURSEUR DERIVE. Trois pieges, tous rencontres dans un vrai depot :
@@ -247,11 +269,20 @@ g('remote', 'set-branches', 'headmaster', 'main');
 fs.appendFileSync(path.join(projet, 'README.md'), '\nune ligne de plus\n');
 fs.writeFileSync(path.join(projet, 'tools', 'neuf.py'), 'print(1)\n');
 
+const vasmDuBanc = [process.env.PD_VASM,
+  path.join(os.homedir(), '.local', 'bin', 'vasmm68k_mot'),
+  '/usr/local/bin/vasmm68k_mot', '/opt/homebrew/bin/vasmm68k_mot',
+].find((c) => c && fs.existsSync(c)) || '';
+
 const PORT_API = 8960 + Math.floor(Math.random() * 30);
 const PORT_PAGE = PORT_API + 1;
 const srvApi = spawn(process.execPath, [path.join(RACINE, 'server.js'),
   '--port', String(PORT_API), '--http', '--cwd', projet, '--no-watch'],
-{ env: { ...process.env, HOME: tmp, PD_NOTES_DIR: path.join(tmp, 'notes') }, stdio: 'ignore' });
+{ env: { ...process.env, HOME: tmp, PD_NOTES_DIR: path.join(tmp, 'notes'),
+  // vasm vit dans le VRAI home ; le serveur du banc, lui, tourne avec un HOME jetable et
+  // ne l'y trouverait jamais. Sans ce relais, la colonne machine se verifierait toujours
+  // dans sa branche « assembleur absent » — c'est-a-dire nulle part.
+  ...(vasmDuBanc ? { PD_VASM: vasmDuBanc } : {}) }, stdio: 'ignore' });
 
 let fini = false;
 const bilan = (code) => {
@@ -265,6 +296,16 @@ const bilan = (code) => {
 
 let passage = 0;
 
+/**
+ * TOUTES LES INJECTIONS PASSENT PAR UNE FONCTION DE REMPLACEMENT, et ce n'est pas une
+ * coquetterie : dans `a.replace(x, b)`, la chaine `b` est un MOTIF. Un `$'` qui s'y
+ * trouve — et il s'en trouve des qu'un controle affiche une adresse 68000 en hexa
+ * (`'... $' + adresse`) — est remplace par tout ce qui SUIT la correspondance, ici la
+ * fin du document. Le fichier injecte devient alors du charabia, le navigateur repond
+ * « Uncaught SyntaxError » a une ligne parfaitement valide sur le disque, et rien ne
+ * remonte : le banc attend 180 s puis declare « aucun resultat ». Une fonction de
+ * remplacement n'interprete rien.
+ */
 const srvPage = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/resultats') {
     let corps = '';
@@ -302,15 +343,15 @@ const srvPage = http.createServer((req, res) => {
   if (req.url.startsWith('/code.html')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(page.replace('<body class="sansterm">',
-      '<body class="sansterm" data-projet="' + projet + '">'));
+      () => '<body class="sansterm" data-projet="' + projet + '">'));
   }
 
   // LA VRAIE APP, avec l'atelier dans son cadre : c'est le seul endroit ou le pont est
   // verifie de bout en bout.
   if (/app=1/.test(req.url)) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(appPage.replace('<body>', '<body data-projet="' + projet + '">')
-      .replace('</body>', appChecks + '</body>'));
+    return res.end(appPage.replace('<body>', () => '<body data-projet="' + projet + '">')
+      .replace('</body>', () => appChecks + '</body>'));
   }
 
   // le chemin du projet voyage par le corps : la page ne peut pas le deviner. `etroit`
@@ -319,8 +360,8 @@ const srvPage = http.createServer((req, res) => {
   const etroit = /etroit=1/.test(req.url) ? '1' : '';
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(page.replace('<body class="sansterm">',
-    '<body class="sansterm" data-projet="' + projet + '" data-etroit="' + etroit + '">')
-    .replace('</body>', checks + '</body>'));
+    () => '<body class="sansterm" data-projet="' + projet + '" data-etroit="' + etroit + '">')
+    .replace('</body>', () => checks + '</body>'));
 });
 
 let chrome = null;
@@ -332,5 +373,5 @@ function relance(taille, chemin) {
 
 srvPage.listen(PORT_PAGE, '127.0.0.1', () => {
   setTimeout(() => relance(process.env.PD_WIN || '1400,900', '/'), 2500);
-  setTimeout(() => { console.log('  ECHEC  aucun resultat en 120 s'); bilan(1); }, 120000);
+  setTimeout(() => { console.log('  ECHEC  aucun resultat en 180 s'); bilan(1); }, 180000);
 });

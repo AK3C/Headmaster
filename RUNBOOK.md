@@ -226,6 +226,30 @@ sudo ln -sf /opt/chs/chrome-headless-shell-linux64/chrome-headless-shell /usr/lo
 
 `PD_CHROME=<chemin>` designe un autre binaire (Chrome, Chromium) si besoin.
 
+**L'assembleur 68000** (la colonne MACHINE de l'atelier). Le partage : le serveur
+assemble, le navigateur execute. Deux pieces, et une seule s'installe.
+
+Le coeur d'execution, **Musashi compile en WebAssembly**, est dans le depot
+(`public/vendor/musashi.out.mjs` + `musashi-universal.out.wasm`, 3,7 Mo) : il tourne dans
+la page, pas ici. Le nom du `.wasm` n'est pas libre — le module va le chercher a cote de
+lui sous ce nom precis.
+
+L'assembleur, lui, **n'est pas dans le depot** : c'est un ELF Linux, il n'aurait aucun
+sens du cote Mac. C'est `vasm` en syntaxe Motorola, et non le `m68k-linux-gnu-as` que
+propose apt : `as` veut la syntaxe GNU (`.org`, `%d0`, `|` pour commenter), pas celle
+qu'on apprend et qu'on ecrit (`ORG $1000`, `DC.W`, `*`). Donner l'un pour l'autre, c'est
+refuser la premiere ligne de tous les programmes du cours.
+
+```bash
+curl -sSLO http://sun.hasenbraten.de/vasm/release/vasm.tar.gz
+tar xzf vasm.tar.gz && cd vasm && make CPU=m68k SYNTAX=mot
+install -m755 vasmm68k_mot ~/.local/bin/
+```
+
+Absent, la route `/api/asm68k` le dit en clair (« vasm n'est pas installe sur ce
+serveur ») au lieu de rendre un echec muet, et le banc de l'atelier saute les controles
+d'execution en le signalant. `PD_VASM=<chemin>` designe un autre binaire.
+
 **Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
 l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.
 

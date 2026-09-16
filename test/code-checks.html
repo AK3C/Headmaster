@@ -601,9 +601,17 @@ async function jeuEtroit(PROJET) {
     const ta = document.getElementById('edText');
     dis('le fichier s ouvre dans l editeur',
       (ta.value || '').slice(0, 14).replace(/\n/g, ' '), /fft_radix2/.test(ta.value));
-    dis('la gouttiere numerote les lignes',
-      (document.getElementById('edGut').textContent || '').split('\n').length + ' lignes',
-      document.getElementById('edGut').textContent.split('\n').length === ta.value.split('\n').length);
+    // La gouttiere n'est plus du texte a lignes mais UN BLOC PAR LIGNE : c'est ce qui
+    // permet d'y poser la fleche du pas-a-pas et le point d'arret. On compte donc les
+    // blocs, et on verifie au passage que le dernier porte le bon numero.
+    {
+      const gut = document.getElementById('edGut');
+      const n = gut.children.length, attendu = ta.value.split('\n').length;
+      dis('la gouttiere numerote les lignes',
+        n + ' blocs pour ' + attendu + ' lignes, le dernier dit « '
+          + (gut.children[n - 1] || {}).textContent + ' »',
+        n === attendu && (gut.children[n - 1] || {}).textContent === String(attendu));
+    }
     dis('le fichier s ouvre a sa premiere ligne',
       'scroll ' + document.getElementById('edBox').scrollTop + 'px, curseur ' + ta.selectionStart,
       document.getElementById('edBox').scrollTop === 0 && ta.selectionStart === 0);
@@ -1136,6 +1144,100 @@ async function jeuEtroit(PROJET) {
         dansArbre('fabrique.o') ? 'fabrique.o est la' : 'toujours absent',
         dansArbre('fabrique.o'));
     }
+
+    /* ==================================================== LA COLONNE MACHINE ====
+     * Elle prend la place de Claude dans la MEME piste de grille : ce qui se verifie
+     * ici, c'est d'abord qu'ouvrir un `.s` bascule la colonne et qu'un `.c` la rend —
+     * puis, si vasm est installe, que le pas-a-pas avance vraiment.
+     *
+     * L'execution est optionnelle pour la meme raison que le navigateur l'est pour ce
+     * banc : vasm n'est pas dans le depot (c'est un ELF Linux, il n'aurait aucun sens
+     * du cote Mac). Absent, on le DIT au lieu d'echouer — mais la bascule, elle, est
+     * verifiee dans tous les cas.
+     */
+    // Le jeu de la machine est BORNE DANS LE TEMPS : un coeur wasm qui ne se charge pas,
+    // ou un programme qui ne s'arrete jamais, ne doit pas emporter le banc entier avec
+    // lui — on veut savoir OU ca a cale, et le reste des controles doit rendre son
+    // verdict quand meme.
+    await Promise.race([jeu68k(PROJET), dors(50000).then(() => {
+      dis('le jeu de la colonne machine a rendu la main', 'bloque — dernier etat : ' + MC.etat, false);
+    })]);
+
+    async function jeu68k(PROJET) {
+      await openFile(PROJET + '/src/somme.s');
+      await jusqua(() => !!document.getElementById('edText'));
+      const pan = (id) => document.getElementById(id).classList.contains('on');
+      dis('ouvrir un .s donne la colonne de droite a la machine',
+        'onglet ' + MC.onglet + (pan('panAsm') ? ', panneau 68K affiche' : ', panneau 68K absent'),
+        MC.onglet === 'asm' && pan('panAsm') && !pan('panIa'));
+
+      const pret = await jusqua(() => MC.etat === 'pause' || MC.etat === 'erreur', 20000);
+      const vasm = MC.etat === 'pause';
+      if (!vasm) {
+        dis('l assemblage a repondu', MC.motif || 'pas de reponse', pret);
+        dis('vasm absent : le pas-a-pas n est pas verifie ici',
+          (MC.erreurs[0] || {}).msg || 'sans detail', true);
+      } else {
+        dis('l assemblage rend la carte ligne -> adresse',
+          'ligne 2 -> $' + (MC.l2addr.get(2) || 0).toString(16).toUpperCase()
+            + ', ' + MC.l2addr.size + ' lignes',
+          MC.l2addr.get(2) === 0x1000 && MC.l2addr.size >= 10);
+        dis('... et le programme est pose a son ORG',
+          '$' + MC.base.toString(16).toUpperCase() + ', entree $' + MC.entry.toString(16).toUpperCase(),
+          MC.base === 0x1000 && MC.entry === 0x1000);
+
+        // UN PAS, ET LA LIGNE S ALLUME. C est tout l objet de la colonne : sans le
+        // liseré sur la bonne ligne, on a un emulateur, pas un pas-a-pas.
+        mcPas1();
+        await dors(60);
+        const allumee = () => [...document.querySelectorAll('#edPre .l')]
+          .findIndex((e) => e.classList.contains('pc')) + 1;
+        dis('un pas avance le compteur de programme',
+          '$' + MC.pc.toString(16).toUpperCase() + ' — ligne ' + MC.addr2l.get(MC.pc),
+          MC.pc === 0x1004 && MC.addr2l.get(MC.pc) === 3);
+        dis('... et c est la ligne 3 qui s allume dans l editeur',
+          'ligne ' + allumee() + ' surlignee, gouttiere ' +
+            (document.querySelector('#edGut b.pc') || {}).textContent,
+          allumee() === 3 && (document.querySelector('#edGut b.pc') || {}).textContent === '3');
+        dis('... et D0 est marque comme ayant change',
+          [...MC.chgs].join(','), MC.chgs.has(0));
+
+        // UN POINT D ARRET. Pose au doigt dans la gouttiere, il doit couper la course.
+        document.querySelector('#edGut b[data-l="7"]').click();
+        dis('un clic dans la gouttiere pose un point d arret',
+          [...mcArrets()].join(',') + (document.querySelector('#edGut b.bp') ? ' (point rouge pose)' : ' (rien de visible)'),
+          mcArrets().has(7) && !!document.querySelector('#edGut b.bp'));
+        mcLancer();
+        await jusqua(() => MC.etat !== 'pause' || MC.addr2l.get(MC.pc) === 7, 10000);
+        dis('... et la course s y arrete, la boucle faite',
+          'ligne ' + MC.addr2l.get(MC.pc) + ', D1 = ' + MC.mod._m68k_get_reg(0, 1),
+          MC.addr2l.get(MC.pc) === 7 && MC.mod._m68k_get_reg(0, 1) === 392);
+
+        // JUSQU AU BOUT : la sortie de TRAP #15 et l arret propre.
+        mcLancer();
+        await jusqua(() => MC.etat === 'fini', 10000);
+        dis('le programme va jusqu a SIMHALT', MC.etat + ' — ' + MC.motif, MC.etat === 'fini');
+        dis('... et TRAP #15 a bien ecrit dans la colonne',
+          JSON.stringify(MC.sortie), /somme faite/.test(MC.sortie));
+        dis('... ce que la colonne affiche vraiment',
+          (document.querySelector('#mcCorps .out') || {}).textContent || 'rien',
+          /somme faite/.test((document.querySelector('#mcCorps .out') || {}).textContent || ''));
+        dis('les registres sont a l ecran en hexa',
+          (document.querySelector('#mcCorps .regs') || {}).textContent.slice(0, 24),
+          /D0/.test((document.querySelector('#mcCorps .regs') || {}).textContent || ''));
+      }
+
+      // ON PEUT REVENIR A CLAUDE A LA MAIN, et changer de fichier rend la colonne.
+      document.getElementById('ongIa').click();
+      dis('l onglet CLAUDE reprend la colonne',
+        'onglet ' + MC.onglet, MC.onglet === 'ia' && pan('panIa') && !pan('panAsm'));
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'));
+      dis('revenir sur un .c range la machine',
+        'onglet ' + MC.onglet + ', classe asm68k ' + document.body.classList.contains('asm68k'),
+        MC.onglet === 'ia' && !document.body.classList.contains('asm68k'));
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

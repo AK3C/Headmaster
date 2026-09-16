@@ -4119,6 +4119,130 @@ function linkFiche(r, demande) {
   return fiche;
 }
 
+/* ===========================================================================
+   ASSEMBLER DU 68000
+   ===========================================================================
+   L'atelier EXECUTE l'assembleur dans le navigateur (Musashi compile en WebAssembly,
+   `public/vendor/`) : un pas d'instruction ne coute alors aucun aller-retour, et c'est
+   la seule facon d'avoir un pas-a-pas vivant depuis un telephone en 4G. Le serveur ne
+   fait qu'une chose ici : ASSEMBLER, parce qu'aucun assembleur 68000 serieux n'existe
+   en JavaScript.
+
+   C'est `vasm` en syntaxe Motorola, et NON le `m68k-linux-gnu-as` que propose apt :
+   `as` veut la syntaxe GNU (`.org`, `%d0`, `|` pour commenter), pas celle qu'on
+   apprend et qu'on ecrit — `ORG $1000`, `DC.W`, `*` pour commenter. Donner l'un pour
+   l'autre, c'est refuser la premiere ligne de tous les programmes du cours.
+
+   Le binaire de vasm n'est PAS dans le depot : c'est un ELF Linux, il n'aurait aucun
+   sens du cote Mac. Il s'installe a part (voir RUNBOOK.md) ; absent, la route le dit
+   en clair au lieu de rendre un echec muet. */
+
+// Les mots d'EASy68K que vasm ne connait pas, en macros. Ce prelude est PREPENDE a la
+// source : il decale donc toutes les lignes, d'ou `ASM_DECAL`, retranche de tout ce qui
+// remonte au navigateur (carte des lignes ET messages d'erreur). Sans cette
+// soustraction, la fleche du pas-a-pas se poserait quatre lignes trop bas — et on
+// chercherait le bug dans l'emulateur.
+const ASM_PRELUDE = [
+  'SIMHALT MACRO',
+  '        MOVE.B  #9,D0',
+  '        TRAP    #15',
+  '        ENDM',
+];
+const ASM_DECAL = ASM_PRELUDE.length;
+
+function vasmBin() {
+  const cands = [
+    process.env.PD_VASM,
+    path.join(os.homedir(), '.local', 'bin', 'vasmm68k_mot'),
+    '/usr/local/bin/vasmm68k_mot',
+    '/opt/homebrew/bin/vasmm68k_mot',
+  ].filter(Boolean);
+  for (const c of cands) { try { if (fs.existsSync(c)) return c; } catch {} }
+  return null;
+}
+
+/**
+ * Assemble une source 68000 et rend de quoi executer ET de quoi surligner :
+ * `{ base, entry, bytes (base64), lignes:[{ligne,addr}], symboles, erreurs }`.
+ *
+ * La carte ligne <-> adresse vient du LISTING de vasm (`-L`), pas d'une relecture du
+ * binaire : c'est la seule source qui sache que huit mots de `DC.W` appartiennent a la
+ * meme ligne. Trois formes s'y croisent, et les trois comptent :
+ *   `00:00001000 303C0007  \t  6: START: MOVE.W #7,D0`  une ligne de code
+ *   `00:0000101C 000E`                                   la SUITE d'un DC.W
+ *   `00:00001014 103C0009  \t  1M    MOVE.B #9,D0`       l'INTERIEUR d'une macro
+ * Les deux dernieres n'ont pas de numero de ligne utilisable : leurs octets sont donc
+ * attribues a la derniere ligne reelle vue. C'est ce qui fait qu'un `SIMHALT` s'allume
+ * d'un bloc au lieu de laisser la fleche disparaitre dans une macro invisible.
+ */
+function assemble68k(source) {
+  const bin = vasmBin();
+  if (!bin) {
+    return { ok: false, absent: true, erreurs: [{ ligne: 0, msg: 'vasm n\'est pas installe sur ce serveur (voir RUNBOOK.md)' }] };
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asm68k-'));
+  const fSrc = path.join(dir, 'a.s');
+  const fBin = path.join(dir, 'a.bin');
+  const fLst = path.join(dir, 'a.lst');
+  const propre = String(source || '').replace(/\r\n?/g, '\n');
+  try {
+    fs.writeFileSync(fSrc, ASM_PRELUDE.join('\n') + '\n' + propre);
+    const r = spawnSync(bin, ['-Fbin', '-m68000', '-quiet', '-o', fBin, '-L', fLst, fSrc],
+      { encoding: 'utf8', timeout: 15000 });
+    const brut = (r.stderr || '') + (r.stdout || '');
+
+    const erreurs = [];
+    const avis = [];
+    for (const m of brut.matchAll(/^(error|warning)\s+\d+\s+in line (\d+)[^:]*:\s*(.*)$/gm)) {
+      (m[1] === 'error' ? erreurs : avis).push({ ligne: Math.max(0, +m[2] - ASM_DECAL), msg: m[3].trim() });
+    }
+    // Une erreur sans numero de ligne (fichier illisible, option refusee) ne doit pas
+    // disparaitre : sans ce filet, l'atelier afficherait « assemble » sur un echec.
+    if (r.status !== 0 && !erreurs.length) erreurs.push({ ligne: 0, msg: (brut.trim().split('\n')[0] || 'vasm a echoue') });
+
+    let base = 0, lignes = [], symboles = {};
+    if (fs.existsSync(fLst)) {
+      const lst = fs.readFileSync(fLst, 'utf8').split('\n');
+      const sec = lst.find((l) => /^\d\d: "/.test(l));
+      const mS = sec && /\(([0-9A-Fa-f]+)-/.exec(sec);
+      if (mS) base = parseInt(mS[1], 16);
+      let courante = 0, dansSymboles = false;
+      for (const l of lst) {
+        if (/^Symbols by name:/.test(l)) { dansSymboles = true; continue; }
+        if (/^Symbols by value:/.test(l)) { dansSymboles = false; continue; }
+        if (dansSymboles) {
+          const mY = /^(\S+)\s+\S+:([0-9A-Fa-f]{8})/.exec(l);
+          if (mY) symboles[mY[1]] = parseInt(mY[2], 16);
+          continue;
+        }
+        const mN = /\t\s*(\d+)(:|M)/.exec(l);
+        if (mN && mN[2] === ':') courante = +mN[1] - ASM_DECAL;
+        const mA = /^[0-9A-Fa-f]{2}:([0-9A-Fa-f]{8})/.exec(l);
+        if (mA && courante > 0) lignes.push({ ligne: courante, addr: parseInt(mA[1], 16) });
+      }
+    }
+
+    // `END START` dit par ou commencer. Sans lui, on demarre au debut de la section :
+    // c'est vrai de tous les programmes du cours, ou le code precede les donnees.
+    let entry = base;
+    const mEnd = /^\s*END\s+([A-Za-z_.][\w.$]*)\s*$/mi.exec(propre);
+    if (mEnd && symboles[mEnd[1]] !== undefined) entry = symboles[mEnd[1]];
+
+    const octets = fs.existsSync(fBin) ? fs.readFileSync(fBin) : null;
+    return {
+      ok: !!octets && !erreurs.length,
+      base, entry,
+      taille: octets ? octets.length : 0,
+      bytes: octets ? octets.toString('base64') : '',
+      lignes, symboles, erreurs, avis,
+    };
+  } catch (e) {
+    return { ok: false, erreurs: [{ ligne: 0, msg: String(e && e.message || e) }] };
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+}
+
 async function handle(req, res, url) {
   const p = url.pathname;
 
@@ -4178,6 +4302,25 @@ async function handle(req, res, url) {
     if (!fs.existsSync(lib)) return send(res, 404, { error: 'bibliotheque absente' });
     return send(res, 200, fs.readFileSync(lib), {
       'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'public, max-age=604800',
+    });
+  }
+
+  /**
+   * MUSASHI — le 68000 compile en WebAssembly. Meme regime que pdf.js : vendorise,
+   * servi AVANT le controle du token (un `import()` dynamique n'a pas le token sous la
+   * main), cache long — ces fichiers ne bougent qu'a une mise a jour du coeur.
+   *
+   * Le `.wasm` veut son propre type MIME : servi en `application/octet-stream`,
+   * `instantiateStreaming` le refuse et emscripten retombe en silence sur un chemin
+   * lent — quand il ne casse pas. Le nom du `.wasm` n'est pas libre non plus : le
+   * module va chercher `musashi-universal.out.wasm` a cote de lui.
+   */
+  if (req.method === 'GET' && /^\/vendor\/musashi[a-z0-9.-]*\.(mjs|wasm)$/.test(p)) {
+    const lib = path.join(SKILL_DIR, 'public', 'vendor', path.basename(p));
+    if (!fs.existsSync(lib)) return send(res, 404, { error: 'musashi absent' });
+    return send(res, 200, fs.readFileSync(lib), {
+      'content-type': p.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8',
       'cache-control': 'public, max-age=604800',
     });
   }
@@ -5565,6 +5708,17 @@ async function handle(req, res, url) {
       try { spawn('open', ['-R', f], { detached: true, stdio: 'ignore' }).unref(); }
       catch (e) { return send(res, 500, { error: String(e) }); }
       return send(res, 200, { ok: true });
+    }
+
+    // --- assembler du 68000 pour la colonne MACHINE ---
+    // Le serveur assemble, le navigateur execute : voir `assemble68k`. On rend 200 meme
+    // quand la source est fausse — les erreurs partent dans `erreurs`, avec leur ligne,
+    // et l'atelier les pose dans la gouttiere. Un 400 les ferait disparaitre dans un
+    // « echec reseau » qui ne dit rien de ce qu'il faut corriger.
+    if (p === '/api/asm68k') {
+      const src = String(body.source || '');
+      if (src.length > 400 * 1024) return send(res, 413, { error: 'source trop longue' });
+      return send(res, 200, assemble68k(src));
     }
 
     // --- ecrire un fichier depuis l'editeur ---
