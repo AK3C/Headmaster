@@ -769,7 +769,9 @@
              machine. -->
         <div class="tete" id="iaTete"><u></u>
           <b class="ong on" id="ongIa">CLAUDE</b>
-          <b class="ong asm" id="ongAsm">68K</b>
+          <!-- L'onglet 68K n'existe que si le chantier contient de l'assembleur :
+               `cherche68k()` le decide, et il nait cache. -->
+          <b class="ong asm" id="ongAsm" hidden>68K</b>
           <s id="iaEtat"></s>
         </div>
         <div class="pan on" id="panIa">
@@ -1158,6 +1160,12 @@ async function ouvreProjet(cwd, skills) {
   gitTire(true);
   robotTire();          // un robot par projet : on retrouve le sien, ou il nait
   termVaAuProjet();     // ... et son terminal part de son dossier
+  // Le chantier a change : l'onglet 68K du precedent n'a plus rien a dire ici. On le
+  // retire TOUT DE SUITE, avant meme de savoir — le garder le temps d'un aller-retour,
+  // c'est le montrer une demi-seconde sur un projet qui n'en veut pas.
+  MC.aAsm = false;
+  maj68k();
+  cherche68k();
 }
 
 /* ===================== ARBRE-COPIE debut =====================
@@ -1594,6 +1602,7 @@ async function treeRefresh() {
     if (!dedans) TREE_OPEN.delete(d);
   }
   renderTree();
+  cherche68kSoon();     // un `.s` vient peut-etre d'arriver — ou de partir
 }
 
 /* ================================================================= l'editeur ===
@@ -2170,7 +2179,7 @@ const MC = {
   etat: 'vide',                     // vide | assemble | pause | fini | exception | erreur
   motif: '', erreurs: [], sortie: '',
   cycles: 0, pas: 0, pc: 0, avant: null, chgs: new Set(),
-  onglet: 'ia',
+  onglet: 'ia', aAsm: false,
 };
 
 function mcArrets() {
@@ -2194,6 +2203,43 @@ function mcOnglet(quel) {
 }
 
 /**
+ * L'ONGLET 68K N'APPARAIT QUE S'IL Y A DE L'ASSEMBLEUR DANS LE CHANTIER. Un onglet qui
+ * ne mene a rien est pire qu'un onglet absent : on le tape, on tombe sur « ouvre un
+ * fichier .s », et on conclut que la chose est cassee. Dans un projet Python, la colonne
+ * de droite appartient donc entierement a Claude, et rien ne dit qu'il existe une
+ * machine 68000 — parce qu'ici il n'y en a pas.
+ */
+function maj68k() {
+  const b = $('#ongAsm');
+  if (b) b.hidden = !MC.aAsm;
+  // L'onglet disparait sous les doigts quand le dernier `.s` s'en va : la colonne ne
+  // doit pas rester sur un panneau qu'on ne peut plus quitter par ou l'on est venu.
+  if (!MC.aAsm && MC.onglet === 'asm') mcOnglet('ia');
+}
+
+/** Le serveur marche le chantier — borne, et une seule fois par projet (`/api/code/asm68`). */
+async function cherche68k() {
+  if (!ROOT) { MC.aAsm = false; return maj68k(); }
+  const cible = ROOT;
+  const r = await api('/api/code/asm68?dir=' + encodeURIComponent(cible)).catch(() => null);
+  if (cible !== ROOT) return;              // on a change de chantier pendant la marche
+  MC.aAsm = !!(r && r.present);
+  maj68k();
+}
+
+/**
+ * On rejoue la recherche apres CHAQUE relecture de l'arbre, et c'est ce qui fait
+ * apparaitre l'onglet a la seconde ou un agent depose un `.s` dans le chantier — sans
+ * quoi il faudrait rouvrir le projet pour le voir arriver. Groupe : trois ecritures de
+ * suite ne valent pas trois marches.
+ */
+let ASM_T = null;
+function cherche68kSoon() {
+  clearTimeout(ASM_T);
+  ASM_T = setTimeout(cherche68k, 900);
+}
+
+/**
  * Un fichier vient de s'ouvrir. Ouvrir un `.s` DOIT amener la machine sous les yeux :
  * c'est tout l'interet d'avoir mis les deux dans la meme piste. L'inverse compte
  * autant — revenir sur un `.js` rend la colonne a Claude, sinon on se retrouve a
@@ -2201,6 +2247,9 @@ function mcOnglet(quel) {
  */
 function mcFichier(chemin) {
   const asm = estAsm(chemin);
+  // Un `.s` OUVERT vaut preuve : inutile d'attendre la marche du serveur pour montrer
+  // l'onglet du fichier qu'on est en train de lire.
+  if (asm && !MC.aAsm) { MC.aAsm = true; maj68k(); }
   document.body.classList.toggle('asm68k', asm);
   if (chemin !== MC.chemin) {
     MC.chemin = chemin || '';
@@ -2209,7 +2258,7 @@ function mcFichier(chemin) {
     MC.addr2l = new Map(); MC.l2addr = new Map(); MC.symboles = {};
     MC.source = ''; MC.cycles = 0; MC.pas = 0; MC.avant = null; MC.chgs = new Set();
   }
-  mcOnglet(asm ? 'asm' : 'ia');
+  mcOnglet(asm && MC.aAsm ? 'asm' : 'ia');
   if (asm) { mcPeint(); mcAssemble(); }
 }
 
@@ -3720,6 +3769,7 @@ async function relisLeDisque() {
     const dedans = await treeLoad(d).catch(() => null);
     if (!dedans) TREE_OPEN.delete(d);
   }
+  cherche68kSoon();     // meme raison : l'arbre relu peut avoir change la donne
   renderTree();
   if (!FILE_PATH || DIRTY) return;
   const p = FILE_PATH;

@@ -1164,6 +1164,21 @@ async function jeuEtroit(PROJET) {
     })]);
 
     async function jeu68k(PROJET) {
+      // L'ONGLET N'EXISTE QUE S'IL Y A DE QUOI. Ce chantier-ci contient `gen.s` et
+      // `boot.asm` : il doit donc etre la avant meme qu'on ouvre quoi que ce soit.
+      await jusqua(() => !document.getElementById('ongAsm').hidden, 8000);
+      dis('l onglet 68K est la des l ouverture d un chantier qui contient de l assembleur',
+        document.getElementById('ongAsm').hidden ? 'cache' : 'affiche',
+        !document.getElementById('ongAsm').hidden);
+      const dedans = await api('/api/code/asm68?dir=' + encodeURIComponent(PROJET));
+      dis('... et le serveur dit lequel il a trouve',
+        (dedans.fichier || '').replace(PROJET, '') || 'aucun',
+        dedans.present === true && /\.(s|asm)$/.test(dedans.fichier || ''));
+      const sans = await api('/api/code/asm68?dir=' + encodeURIComponent(PROJET + '/tools'));
+      dis('... et ne trouve rien la ou il n y a que du Python',
+        JSON.stringify(sans.present) + (sans.fichier ? ' (' + sans.fichier + ')' : ''),
+        sans.present === false);
+
       await openFile(PROJET + '/src/somme.s');
       await jusqua(() => !!document.getElementById('edText'));
       const pan = (id) => document.getElementById(id).classList.contains('on');
@@ -1236,6 +1251,22 @@ async function jeuEtroit(PROJET) {
       dis('revenir sur un .c range la machine',
         'onglet ' + MC.onglet + ', classe asm68k ' + document.body.classList.contains('asm68k'),
         MC.onglet === 'ia' && !document.body.classList.contains('asm68k'));
+
+      // UN CHANTIER SANS UN SEUL `.s` : plus d'onglet du tout, et la colonne revient a
+      // Claude meme si on la regardait. On joue l'etat plutot que de monter un second
+      // chantier : c'est cette regle-la qu'on verifie, pas la marche du serveur, deja
+      // verifiee plus haut sur un vrai dossier.
+      mcOnglet('asm');
+      MC.aAsm = false;
+      maj68k();
+      dis('un chantier sans assembleur n a pas d onglet 68K du tout',
+        document.getElementById('ongAsm').hidden ? 'onglet retire' : 'onglet toujours la',
+        document.getElementById('ongAsm').hidden);
+      dis('... et la colonne revient a Claude toute seule',
+        'onglet ' + MC.onglet,
+        MC.onglet === 'ia' && document.getElementById('panIa').classList.contains('on'));
+      MC.aAsm = true;
+      maj68k();
     }
 
   } catch (e) {

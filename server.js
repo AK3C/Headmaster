@@ -4489,6 +4489,39 @@ async function handle(req, res, url) {
 
   // Le contenu d'un fichier, pour l'editeur. Borne a 400 ko : au-dela ce n'est plus du
   // code, et le telephone n'en afficherait rien d'utile.
+  /**
+   * Y A-T-IL DU 68000 DANS CE CHANTIER ? — l'onglet MACHINE n'apparait qu'a cette
+   * condition. Un onglet qui ne mene a rien est pire qu'un onglet absent : on le tape,
+   * on tombe sur « ouvre un fichier .s », et on conclut que la chose est cassee.
+   *
+   * La marche est BORNEE de trois facons — profondeur, nombre d'entrees vues, et arret
+   * au premier fichier trouve. `/api/tree` ne descend qu'un niveau a la fois pour ne pas
+   * bloquer la boucle d'evenements sur un depot de 3 000 fichiers ; la meme prudence
+   * s'applique ici, sauf qu'on n'a pas le choix de descendre : un `.s` vit dans `src/`,
+   * jamais a la racine. On paie donc au plus 2 000 entrees, une seule fois par projet.
+   */
+  if (req.method === 'GET' && p === '/api/code/asm68') {
+    const racine = expandHome(url.searchParams.get('dir') || '');
+    let st = null;
+    try { st = fs.statSync(racine); } catch {}
+    if (!st || !st.isDirectory()) return send(res, 200, { present: false, fichier: '' });
+    const estAsm = (n) => /\.(s|asm|x68|68k|a68)$/i.test(n);
+    let vues = 0;
+    const file = [[racine, 0]];
+    while (file.length) {
+      const [dir, prof] = file.shift();
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      for (const d of entries) {
+        if (++vues > 2000) return send(res, 200, { present: false, fichier: '', borne: true });
+        if (d.name.startsWith('.') || TREE_SKIP.has(d.name)) continue;
+        if (d.isDirectory()) { if (prof < 6) file.push([path.join(dir, d.name), prof + 1]); continue; }
+        if (estAsm(d.name)) return send(res, 200, { present: true, fichier: path.join(dir, d.name) });
+      }
+    }
+    return send(res, 200, { present: false, fichier: '' });
+  }
+
   if (req.method === 'GET' && p === '/api/file') {
     const f = expandHome(url.searchParams.get('path') || '');
     let st = null;

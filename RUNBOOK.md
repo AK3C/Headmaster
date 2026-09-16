@@ -246,6 +246,12 @@ tar xzf vasm.tar.gz && cd vasm && make CPU=m68k SYNTAX=mot
 install -m755 vasmm68k_mot ~/.local/bin/
 ```
 
+L'onglet **68K** de la colonne de droite n'apparait que si le chantier contient au moins
+un fichier assembleur — `GET /api/code/asm68` marche le dossier, borne en profondeur et
+en nombre d'entrees, et s'arrete au premier trouve. Dans un projet Python, la colonne
+appartient donc entierement a Claude et rien ne signale une machine qui n'a rien a faire
+la.
+
 Absent, la route `/api/asm68k` le dit en clair (« vasm n'est pas installe sur ce
 serveur ») au lieu de rendre un echec muet, et le banc de l'atelier saute les controles
 d'execution en le signalant. `PD_VASM=<chemin>` designe un autre binaire.
