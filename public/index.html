@@ -440,7 +440,11 @@
   #edTabs .tab .x{display:grid;place-items:center;width:28px;height:28px;flex:0 0 auto;
     margin:-8px -6px -8px 0;border-radius:8px;color:#3d4753;font-size:14px;line-height:1}
   #edTabs .tab .x:active{color:var(--err);background:#16202e}
-  #edBody{flex:1;overflow:auto;padding:0;font:11px/1.7 var(--mono);
+  /* L'interligne en PIXELS ENTIERS : `11px/1.7` fait 18,7 px, et WebKit arrondit cette
+     hauteur a l'interieur d'un champ de saisie sans l'arrondir dans les blocs poses
+     dessous. Le texte du champ derive alors d'une ligne toutes les soixante — curseur et
+     selection compris. */
+  #edBody{flex:1;overflow:auto;padding:0;font:11px/19px var(--mono);
     white-space:pre;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   /* Le code colore et le champ de saisie sont superposes au pixel pres : meme police,
      meme interligne, meme retrait. C'est ce qui permet de cliquer dans le code et
@@ -461,7 +465,7 @@
   /* `height` ET NON `min-height` : une ligne qui porte un caractere rendu par une
      police de secours fabrique une ligne plus haute, et tout ce qui suit descend
      d'autant — alors que le champ garde ses lignes egales. */
-  #edPre .l{height:1.7em}
+  #edPre .l{height:19px}
   /* z-index : le champ doit rester AU-DESSUS du code colore, sinon le clic tombe sur le
      `pre` (qui l'ignore) et le curseur ne se pose jamais.
      Sa HAUTEUR est posee par `paintCode`, en pixels : ni `bottom:0` ni un pourcentage
@@ -527,7 +531,7 @@
   /* `height:auto` REPREND LA MAIN sur la hauteur fixe du code : une note REVIENT A LA
      LIGNE (`pre-wrap`), donc un paragraphe occupe plusieurs lignes et ne peut pas tenir
      dans la hauteur d'une seule — il se chevaucherait. */
-  #edBody.kind-notes #edPre .l{height:auto;min-height:1.75em}
+  #edBody.kind-notes #edPre .l{height:auto;min-height:19px}
   #edBody.kind-notes .h1,#edBody.kind-notes .h2,#edBody.kind-notes .h3{font-weight:700;color:#fff}
   #edBody.kind-notes .h1{font-size:1.5em}
   #edBody.kind-notes .h2{font-size:1.25em}

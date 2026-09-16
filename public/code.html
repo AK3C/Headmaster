@@ -325,7 +325,15 @@
      est plus etroit que la ligne : il DEFILE TOUT SEUL vers le curseur pendant que le
      code colore, lui, ne bouge pas — et le curseur n'est plus sur la lettre qu'on tape.
      C'est aussi ce qui laissait la partie droite de l'ecran sans rien dessous a cliquer. */
-  #edCode{position:relative;min-height:100%;font:12px/1.62 var(--mono);padding:8px 0;
+  /* L'INTERLIGNE EST UN NOMBRE ENTIER DE PIXELS, ET CE N'EST PAS UN DETAIL.
+     `12px/1.62` fait 19,44 px. Un navigateur WebKit ARRONDIT la hauteur de ligne a
+     l'interieur d'un champ de saisie (19 px) mais laisse ses 19,44 aux blocs du code
+     colore, qui sont poses dessous. Chaque ligne perd alors 0,44 px : bientot une
+     ligne d'ecart a la quarantieme, deux a la quatre-vingtieme — le curseur ET la
+     selection s'affichent au-dessus du texte qu'on modifie vraiment. Aucun navigateur
+     d'ordinateur ne le fait, donc aucun banc ne peut l'attraper : la regle est qu'ici
+     l'interligne s'ecrit en PIXELS ENTIERS, jamais en multiple. */
+  #edCode{position:relative;min-height:100%;font:12px/20px var(--mono);padding:8px 0;
     width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
     color:#2f3a49;user-select:none;pointer-events:none;white-space:pre}
@@ -341,7 +349,7 @@
      police de secours (un emoji, un ideogramme) fabrique une ligne plus haute, et TOUT
      ce qui suit descend d'autant — alors que le champ, lui, garde ses lignes egales.
      Une hauteur fixe laisse un tel glyphe deborder sans decaler ses voisines. */
-  #edPre .l{display:block;height:1.62em}
+  #edPre .l{display:block;height:20px}
   #edPre .l.cur{background:#101a28}
   #edText{position:absolute;left:0;top:8px;width:100%;height:calc(100% - 8px);z-index:2;
     margin:0;padding:0 14px 0 54px;border:none;outline:none;resize:none;overflow:hidden;
