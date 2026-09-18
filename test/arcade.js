@@ -63,6 +63,9 @@ const el = (id) => byId[id] || (byId[id] = new El());
 const canvas = new El('canvas');
 canvas._rect = { left: 40, top: 60, width: 300, height: 450 };
 
+const SOURIS = [];          // ce que le canvas recoit : [type, x, y]
+canvas.dispatchEvent = (ev) => SOURIS.push([ev.type, ev.clientX, ev.clientY]);
+
 const POSTS = [];           // ce qui part vers le serveur
 const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
@@ -95,6 +98,9 @@ const ctx = {
   setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
   addEventListener() {}, removeEventListener() {},
   URLSearchParams, confirm: () => true,
+  // le seul evenement que la page fabrique elle-meme : le clic qu'elle repose sur le
+  // canvas a la place du doigt
+  MouseEvent: class { constructor(type, o) { Object.assign(this, o || {}); this.type = type; } },
   XMLHttpRequest: class { open() {} send() {} get upload() { return {}; } },
   fetch: async (u, o) => {
     const s = String(u);
@@ -308,6 +314,60 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   doigt('pointermove', 220, 100);
   ok('... et il reprend la main quand on le rearme', tenues().join(','), tenues().join(',') === String(DROITE));
   doigt('pointerup', 220, 100);
+
+  /* ======================================================================
+   *  L'ECRAN TACTILE DE LA DS.
+   *
+   *  C'est la moitie de l'interet d'une DS, et elle ne marchait pas : EmulatorJS ne
+   *  pose que `click` et `resize` sur son canvas, le stylet dependait donc de ce que
+   *  le coeur avait compile pour lui-meme — et un doigt pose dans un iframe, sur une
+   *  page qui coupe le defilement, ne lui parvenait pas. On le repose a la main.
+   * =================================================================== */
+  const tact = el('tactile');
+  ok('la couche tactile couvre la moitie BASSE du canvas',
+    'de ' + tact.style.top + ' sur ' + tact.style.height,
+    tact.style.top === '285px' && tact.style.height === '225px');
+  ok('... elle commence ou finit la manette',
+    'manette ' + pivot.style.top + '+' + pivot.style.height + ', tactile ' + tact.style.top,
+    parseFloat(pivot.style.top) + parseFloat(pivot.style.height) === parseFloat(tact.style.top));
+
+  tact._rect = { left: 40, top: 285, width: 300, height: 225 };
+  const stylet = (t, x, y) => tact.dispatch(t, { pointerId: 3, clientX: x, clientY: y });
+
+  SOURIS.length = 0;
+  stylet('pointerdown', 150, 350);
+  ok('un doigt pose devient un clic DANS le jeu',
+    SOURIS.map((m) => m.join(' ')).join(' · ') || 'rien',
+    SOURIS.length === 1 && SOURIS[0][0] === 'mousedown' && SOURIS[0][1] === 150 && SOURIS[0][2] === 350);
+
+  // Les coordonnees ne sont PAS recalculees : la couche est au pixel sur le canvas, le
+  // point sous le doigt est deja le bon. C'est ce qui rend les trois crans de taille
+  // indifferents — pas de facteur d'echelle, donc pas d'erreur d'echelle.
+  stylet('pointermove', 160, 360);
+  ok('... et il glisse comme un stylet',
+    SOURIS[SOURIS.length - 1].join(' '),
+    SOURIS[SOURIS.length - 1].join(' ') === 'mousemove 160 360');
+  ok('la marque d encre suit le doigt',
+    el('encre').style.left + ' / ' + el('encre').style.top,
+    el('encre').style.left === '120px' && el('encre').style.top === '75px');
+  stylet('pointerup', 160, 360);
+  ok('... et se leve', SOURIS[SOURIS.length - 1][0],
+    SOURIS[SOURIS.length - 1][0] === 'mouseup' && !tact._cls.has('pose'));
+
+  // En pause le jeu est arrete : un doigt qui le traverserait poserait le stylet sur une
+  // image figee, et l'action partirait a la reprise sans qu'on comprenne pourquoi.
+  ctx.ouvrePause();
+  SOURIS.length = 0;
+  stylet('pointerdown', 150, 350);
+  ok('en pause, le doigt ne traverse pas', SOURIS.length + ' clic(s)', SOURIS.length === 0);
+  ctx.fermePause();
+
+  // Et la manette ne clique pas : l'ecran du haut n'est tactile sur aucune DS, un doigt
+  // pose dessus pilote la direction — s'il cliquait aussi, chaque pas poserait le stylet.
+  SOURIS.length = 0;
+  doigt('pointerdown', 150, 100);
+  doigt('pointerup', 150, 100);
+  ok('la manette ne clique pas dans le jeu', SOURIS.length + ' clic(s)', SOURIS.length === 0);
 
   console.log(`\n${n} controles.`);
 })();

@@ -97,6 +97,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .kf.pilule{border-radius:9px;font-size:9px;letter-spacing:.06em;font-weight:600}
 #pivot.vif .kf,.kf.vue{opacity:.62}
 .kf:active,.kf.tenue{opacity:.95;background:rgba(40,70,100,.75);border-color:var(--bleu)}
+/* L'ECRAN DU BAS. Transparente, elle ne fait que RECEVOIR : chaque doigt pose ici est
+   reporte sur le canvas en evenement de souris, a la meme place. C'est la seule facon
+   d'etre sur que le coeur le voie — EmulatorJS ne branche que `click` et `resize` sur
+   son canvas, et le reste depend de ce que le coeur a compile. */
+#tactile{position:absolute;touch-action:none}
+/* la marque d'encre : sur une fenetre au plus petit cran, l'ecran du bas fait cent
+   pixels de haut, et sans elle on ne sait pas si le doigt a porte */
+#encre{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+  border:2px solid var(--bleu);background:rgba(76,194,255,.25);opacity:0;
+  pointer-events:none;transition:opacity .25s}
+#tactile.pose #encre{opacity:1;transition:none}
 #poignee{position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));
   width:104px;height:26px;margin-left:-52px;display:flex;align-items:center;
   justify-content:center;touch-action:none}
@@ -157,6 +168,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="pivot">
     <div id="verrou"></div><div id="anneau"></div><div id="pouce"></div>
   </div>
+  <div id="tactile"><i id="encre"></i></div>
   <div id="poignee"><i></i></div>
 </section>
 
@@ -376,14 +388,29 @@ function jeu() {
 function placeManette() {
   const c = document.querySelector('#jeu canvas');
   const pv = $('#pivot');
-  if (!c) { pv.style.display = 'none'; return; }
+  const cache = () => {
+    pv.style.display = 'none';
+    const t = $('#tactile');
+    if (t) t.style.display = 'none';
+  };
+  if (!c) return cache();
   const r = c.getBoundingClientRect();
-  if (!r.width || !r.height) { pv.style.display = 'none'; return; }
+  if (!r.width || !r.height) return cache();
   pv.style.display = '';
   pv.style.left = r.left + 'px';
   pv.style.top = r.top + 'px';
   pv.style.width = r.width + 'px';
   pv.style.height = (r.height / 2) + 'px';
+  // et la moitie BASSE, l'ecran tactile de la DS. Les deux couvrent le canvas entier :
+  // ce qui n'est pas la manette est le stylet, il n'y a pas de zone morte entre les deux.
+  const ta = $('#tactile');
+  if (ta) {
+    ta.style.display = '';
+    ta.style.left = r.left + 'px';
+    ta.style.top = (r.top + r.height / 2) + 'px';
+    ta.style.width = r.width + 'px';
+    ta.style.height = (r.height / 2) + 'px';
+  }
   if (!placeManette.faites) { poseTouches(); placeManette.faites = true; }
 }
 
@@ -512,6 +539,77 @@ pv.addEventListener('pointerdown', pivotBas);
 pv.addEventListener('pointermove', pivotBouge);
 pv.addEventListener('pointerup', pivotHaut);
 pv.addEventListener('pointercancel', pivotHaut);
+
+/* ==========================================================================
+ *  L'ECRAN TACTILE DE LA DS — le doigt EST le stylet.
+ *
+ *  Il a fallu le brancher a la main. EmulatorJS ne pose que deux ecouteurs sur son
+ *  canvas, `click` et `resize` : tout le reste — le stylet compris — depend de ce que
+ *  le coeur a compile pour lui-meme, et rien ne garantit qu'un doigt pose dans un
+ *  iframe, sur une page qui coupe le defilement, lui parvienne. Un tap ne faisait donc
+ *  rien, et rien ne disait pourquoi.
+ *
+ *  On ne devine pas : on RECOIT le doigt sur une couche a nous, posee exactement sur la
+ *  moitie basse du canvas, et on le repose sur le canvas en evenement de SOURIS. Les
+ *  coordonnees ne sont pas recalculees — la couche est au pixel sur le canvas, le point
+ *  sous le doigt est deja le bon —, ce qui evite toute une classe d'erreurs de mise a
+ *  l'echelle : une fenetre au tiers et une fenetre au vingt-septieme se comportent
+ *  pareil, sans facteur nulle part.
+ *
+ *  La souris plutot que le tactile : c'est le denominateur commun. Un coeur qui ecoute
+ *  le tactile ecoute aussi la souris, l'inverse n'est pas vrai.
+ * ======================================================================= */
+let stylo = null;
+
+function versCanvas(type, e) {
+  const c = document.querySelector('#jeu canvas');
+  if (!c || !c.dispatchEvent) return false;
+  const ev = new MouseEvent(type, {
+    bubbles: true, cancelable: true, view: window,
+    clientX: e.clientX, clientY: e.clientY,
+    button: 0, buttons: type === 'mouseup' ? 0 : 1,
+  });
+  c.dispatchEvent(ev);
+  return true;
+}
+
+/** La marque d'encre, la ou le doigt s'est pose. */
+function marque(e) {
+  const ta = $('#tactile'), en = $('#encre');
+  if (!ta || !en || !ta.getBoundingClientRect) return;
+  const r = ta.getBoundingClientRect();
+  en.style.left = (e.clientX - r.left) + 'px';
+  en.style.top = (e.clientY - r.top) + 'px';
+}
+
+function stylBas(e) {
+  if (stylo !== null) return;
+  if ($('#pause').classList.contains('on')) return;   // en pause, le jeu ne recoit rien
+  stylo = e.pointerId;
+  try { $('#tactile').setPointerCapture(e.pointerId); } catch (err) {}
+  $('#tactile').classList.add('pose');
+  marque(e);
+  versCanvas('mousedown', e);
+  e.preventDefault();
+}
+function stylBouge(e) {
+  if (e.pointerId !== stylo) return;
+  marque(e);
+  versCanvas('mousemove', e);
+  e.preventDefault();
+}
+function stylHaut(e) {
+  if (e.pointerId !== stylo) return;
+  stylo = null;
+  $('#tactile').classList.remove('pose');
+  versCanvas('mouseup', e);
+}
+
+const ta = $('#tactile');
+ta.addEventListener('pointerdown', stylBas);
+ta.addEventListener('pointermove', stylBouge);
+ta.addEventListener('pointerup', stylHaut);
+ta.addEventListener('pointercancel', stylHaut);
 
 /* ==========================================================================
  *  LA PAUSE
