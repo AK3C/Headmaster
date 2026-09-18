@@ -2264,14 +2264,35 @@ function bindInk(i) {
 const r3 = (n) => Math.round(n * 10000) / 10000;
 const r2 = (n) => Math.round(n * 100) / 100;
 
+/**
+ * La gomme touche-t-elle ce trait ?
+ *
+ * UN MORCEAU RECOPIE N'A PAS DE POINTS. C'est une image, posee par son CADRE (`b`), et
+ * la gomme lisait `t.p.some(...)` sur tout le monde : elle mourait sur le premier
+ * morceau colle de la feuille — donc plus RIEN ne s'effacait de cette page, pas meme un
+ * trait de stylo a l'autre bout. Et rien ne le disait : une exception dans un `filter`,
+ * et le geste n'a simplement aucun effet.
+ *
+ * Le cadre sert donc de forme a l'image. Sans cela elle serait ineffacable pour de bon :
+ * le lasso ne l'attrape pas davantage (`traceTouche` ne connait que les points), et on
+ * ne pourrait plus jamais retirer un morceau recopie par erreur.
+ */
+function toucheAuPoint(t, pt, r) {
+  if (t.o === 'img') {
+    const b = t.b;
+    return !!b && pt.x >= b.x0 - r && pt.x <= b.x1 + r
+      && pt.y >= b.y0 - r && pt.y <= b.y1 + r;
+  }
+  return (t.p || []).some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r);
+}
+
 /** La gomme efface le TRAIT touche, pas des pixels : c'est la seule qui s'annule. */
 function efface(i, pt) {
   const p = PAGES[i];
   const r = 0.014;
   // le texte du document n'est pas de l'encre : la gomme ne l'emporte pas (il
   // reviendrait au prochain affichage, ce qui serait pire que de ne rien faire)
-  const reste = p.traits.filter((t) => t.auto
-    || !t.p.some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r));
+  const reste = p.traits.filter((t) => t.auto || !toucheAuPoint(t, pt, r));
   if (reste.length !== p.traits.length) { p.traits = reste; dessine(i); sauveSoon(i); }
 }
 
@@ -2729,7 +2750,8 @@ function poseSel(l) {
 function bougeSel(dx, dy) {
   if (!SEL) return;
   for (const t of SEL.traits) {
-    for (const q of t.p) {
+    // meme prudence qu'a la gomme : tout trait n'a pas de points (voir `toucheAuPoint`)
+    for (const q of (t.p || [])) {
       q[0] = Math.round((q[0] + dx) * 1000) / 1000;
       q[1] = Math.round((q[1] + dy) * 1000) / 1000;
     }

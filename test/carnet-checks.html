@@ -1278,6 +1278,49 @@ setTimeout(async()=>{
   dit('a sa proportion, pas etiree', Math.abs((bImg.y1 - bImg.y0) - attendu) < 0.02,
     'haut ' + (bImg.y1 - bImg.y0).toFixed(3) + ' attendu ' + attendu.toFixed(3));
 
+  /**
+   * LA GOMME, SUR UNE FEUILLE QUI PORTE UN MORCEAU RECOPIE.
+   *
+   * Un morceau colle n'a pas de points — il a un CADRE. La gomme lisait `t.p.some(...)`
+   * sur tous les traits de la page : elle mourait sur le premier morceau rencontre, et
+   * plus RIEN ne s'effacait de cette feuille, pas meme un trait de stylo a l'autre bout.
+   * Une exception dans un `filter` ne se voit pas : le geste n'a simplement aucun effet.
+   * Vecu le 18 septembre 2026 — « la gomme ne marche plus ».
+   */
+  {
+    const rG = pN.el.getBoundingClientRect();
+    const eG = (t, fx, fy, id) => pN.cv.dispatchEvent(new PointerEvent(t,
+      { clientX: rG.left + fx * rG.width, clientY: rG.top + fy * rG.height,
+        pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true,
+        pointerId: id, width: 2, height: 2 }));
+    // un trait de stylo BIEN LOIN du morceau — c'est lui qui doit partir
+    const yG = Math.min(0.92, Math.max(0.6, bImg.y1 + 0.12));
+    OUTIL = 'stylo'; majDessine();
+    eG('pointerdown', 0.2, yG, 51);
+    for (let k = 1; k <= 10; k++) eG('pointermove', 0.2 + k * 0.01, yG, 51);
+    eG('pointerup', 0.3, yG, 51);
+    await dors(250);
+    const avecTrait = pN.traits.length;
+    dit('on ecrit sur la feuille qui porte le morceau', avecTrait === 2,
+      avecTrait + ' trait(s) : ' + pN.traits.map((t) => t.o).join(', '));
+    OUTIL = 'gomme'; majDessine();
+    eG('pointerdown', 0.2, yG, 52);
+    eG('pointerup', 0.2, yG, 52);
+    await dors(250);
+    dit('la gomme efface le trait malgre le morceau colle',
+      pN.traits.length === avecTrait - 1 && pN.traits.some((t) => t.o === 'img'),
+      avecTrait + ' → ' + pN.traits.length + ' trait(s) : ' + pN.traits.map((t) => t.o).join(', '));
+    // ... et le morceau lui-meme part : sinon un morceau colle par erreur reste pour
+    // toujours — le lasso ne l'attrape pas davantage
+    const bb = (pN.traits.find((t) => t.o === 'img') || {}).b || { x0: 0, y0: 0, x1: 0, y1: 0 };
+    eG('pointerdown', (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 53);
+    eG('pointerup', (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 53);
+    await dors(250);
+    dit('et le morceau recopie s efface aussi', !pN.traits.some((t) => t.o === 'img'),
+      pN.traits.length + ' trait(s) restant(s)');
+    OUTIL = 'stylo'; majDessine();
+  }
+
   // UNE ZONE LONGUE : elle ne tient pas sous la marge. Elle doit RETRECIR, pas s'ecraser.
   vaPage(0); montrePage(0); await dors(400);
   OUTIL = 'sel'; majDessine();
