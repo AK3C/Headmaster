@@ -2283,7 +2283,35 @@ function toucheAuPoint(t, pt, r) {
     return !!b && pt.x >= b.x0 - r && pt.x <= b.x1 + r
       && pt.y >= b.y0 - r && pt.y <= b.y1 + r;
   }
-  return (t.p || []).some((q) => Math.hypot(q[0] - pt.x, q[1] - pt.y) < r);
+  const pts = t.p || [];
+  if (!pts.length) return false;
+  /**
+   * ON MESURE LA DISTANCE AU SEGMENT, PAS AUX POINTS.
+   *
+   * Un surlignage recale sur le texte d'un PDF n'a plus que DEUX points — ses bouts
+   * (voir `traitsPourMots`). La gomme comparait sa position a chaque point : passer au
+   * MILIEU d'une barre n'effacait donc rien, il fallait viser une extremite. Meme chose,
+   * en moins visible, sur un trait de stylo trace vite, dont les points sont espaces.
+   *
+   * Et le surligneur est une barre LARGE : sa demi-epaisseur compte, sinon on ne
+   * l'attrape qu'en visant sa ligne mediane.
+   */
+  const d = r + (t.o === 'surl' ? (t.e || 0) / 2 : 0);
+  if (pts.length === 1) return Math.hypot(pts[0][0] - pt.x, pts[0][1] - pt.y) < d;
+  for (let k = 1; k < pts.length; k++) {
+    if (distSegment(pt.x, pt.y, pts[k - 1], pts[k]) < d) return true;
+  }
+  return false;
+}
+
+/** La distance d'un point au SEGMENT [a,b] — pas a la droite, ni a ses extremites. */
+function distSegment(x, y, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  if (!l2) return Math.hypot(x - a[0], y - a[1]);
+  let u = ((x - a[0]) * dx + (y - a[1]) * dy) / l2;
+  u = u < 0 ? 0 : (u > 1 ? 1 : u);
+  return Math.hypot(x - (a[0] + u * dx), y - (a[1] + u * dy));
 }
 
 /** La gomme efface le TRAIT touche, pas des pixels : c'est la seule qui s'annule. */
@@ -3262,12 +3290,43 @@ function traitsPourMots(pris, ratio, type, couleur) {
   });
 }
 
+/**
+ * UN « MOT » DE PDF.JS N'EN EST PAS UN.
+ *
+ * `getTextContent` rend des MORCEAUX de ligne, et le plus souvent la phrase entiere :
+ * « est un montage electrique permettant de determiner une resistance » est UN seul
+ * item, large de 55 % de la page. Surligner deux mots dedans en surlignait donc neuf —
+ * toute la ligne, quel que soit le geste.
+ *
+ * On recoupe donc le morceau aux blancs, en MESURANT le texte avec la fonte du document
+ * (celle que pdf.js vient d'installer pour peindre la page). La mesure d'un navigateur
+ * et celle du document ne tombent jamais au caractere pres : on la met a l'echelle sur
+ * la largeur REELLE du morceau, ce qui rattrape l'ecart et garde les bornes justes d'un
+ * bout de la ligne a l'autre.
+ */
+function motsDuMorceau(m) {
+  const s = String(m.s || '');
+  const bouts = [...s.matchAll(/\S+/g)];
+  if (bouts.length < 2) return [m];
+  MESURE.font = '100px ' + familleRun(m.f);
+  const total = MESURE.measureText(s).width;
+  if (!total) return [m];                       // fonte introuvable : on ne devine pas
+  const k = m.w / total;
+  return bouts.map((b) => Object.assign({}, m, {
+    s: b[0],
+    x: m.x + MESURE.measureText(s.slice(0, b.index)).width * k,
+    w: MESURE.measureText(b[0]).width * k,
+  }));
+}
+
 function motsSousTrace(mots, pts) {
   const pris = [];
-  for (const m of mots) {
-    const haut = m.y - m.h * 1.15, bas = m.y + m.h * 0.25;
-    const gauche = m.x - m.w * 0.05, droite = m.x + m.w * 1.05;
-    if (pts.some((q) => q[0] >= gauche && q[0] <= droite && q[1] >= haut && q[1] <= bas)) pris.push(m);
+  for (const gros of mots) {
+    for (const m of motsDuMorceau(gros)) {
+      const haut = m.y - m.h * 1.15, bas = m.y + m.h * 0.25;
+      const gauche = m.x - m.w * 0.05, droite = m.x + m.w * 1.05;
+      if (pts.some((q) => q[0] >= gauche && q[0] <= droite && q[1] >= haut && q[1] <= bas)) pris.push(m);
+    }
   }
   return pris;
 }

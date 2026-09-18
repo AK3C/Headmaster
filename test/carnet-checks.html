@@ -1530,6 +1530,58 @@ setTimeout(async()=>{
     'e=' + b0.e);
   OUTIL = 'stylo'; majDessine();
 
+  /**
+   * LE SURLIGNEUR NE PREND QUE LES MOTS TRAVERSES.
+   *
+   * Un morceau de `getTextContent` est le plus souvent la LIGNE entiere : surligner
+   * deux mots dedans les prenait tous les neuf, quel que soit le geste. Et la barre
+   * posee n'a que DEUX points — ses bouts —, donc la gomme passee en son MILIEU ne
+   * l'attrapait pas : il fallait viser une extremite. Les deux vus le 18 septembre 2026.
+   */
+  {
+    const gros = mots.slice()
+      .filter((m) => m !== cible && (m.s || '').trim().split(/\s+/).length >= 4)
+      .sort((a, b) => b.w - a.w)[0];
+    dit('la page porte un autre morceau de plusieurs mots', !!gros,
+      gros ? '« ' + gros.s.slice(0, 44) + ' », large de ' + gros.w.toFixed(3) : 'aucun');
+    const fins = gros ? motsDuMorceau(gros) : [];
+    dit('un morceau se recoupe en mots, bout a bout',
+      fins.length === (gros ? gros.s.trim().split(/\s+/).length : -1)
+        && Math.abs(fins[0].x - gros.x) < 0.004
+        && Math.abs((fins[fins.length - 1].x + fins[fins.length - 1].w) - (gros.x + gros.w)) < 0.006,
+      fins.length + ' mot(s), de ' + (fins[0] || {}).x + ' a '
+        + ((fins[fins.length - 1] || {}).x + (fins[fins.length - 1] || {}).w)
+        + ' pour un morceau ' + gros.x.toFixed(3) + ' → ' + (gros.x + gros.w).toFixed(3));
+    // on surligne le dernier quart du morceau, et rien d'autre
+    const nAv = PAGES[0].traits.length;
+    OUTIL = 'surl'; majDessine();
+    const xs0 = gros.x + gros.w * 0.72, xs1 = gros.x + gros.w * 0.96;
+    const ys = gros.y - gros.h * 0.4;
+    es('pointerdown', px(xs0), py(ys));
+    for (let k = 1; k <= 10; k++) es('pointermove', px(xs0 + ((xs1 - xs0) * k) / 10), py(ys));
+    es('pointerup', px(xs1), py(ys));
+    await dors(900);
+    const barre = PAGES[0].traits.slice(nAv).filter((t) => t.o === 'surl')[0];
+    dit('le surlignage ne prend QUE les mots traverses',
+      !!barre && (barre.p[1][0] - barre.p[0][0]) < gros.w * 0.6
+        && barre.p[0][0] > gros.x + gros.w * 0.25,
+      barre ? 'barre ' + barre.p[0][0].toFixed(3) + ' → ' + barre.p[1][0].toFixed(3)
+        + ' sur un morceau ' + gros.x.toFixed(3) + ' → ' + (gros.x + gros.w).toFixed(3)
+        : 'aucune barre');
+    if (barre) {
+      const nB = PAGES[0].traits.length;
+      OUTIL = 'gomme'; majDessine();
+      const mx = (barre.p[0][0] + barre.p[1][0]) / 2;
+      es('pointerdown', px(mx), py(barre.p[0][1]));
+      es('pointerup', px(mx), py(barre.p[0][1]));
+      await dors(300);
+      dit('la gomme efface un surlignage vise en son MILIEU',
+        PAGES[0].traits.length === nB - 1 && PAGES[0].traits.indexOf(barre) < 0,
+        nB + ' → ' + PAGES[0].traits.length + ' trait(s)');
+    }
+    OUTIL = 'stylo'; majDessine();
+  }
+
   // LE TEXTE DU PDF SE SELECTIONNE : un canvas n'est qu'une image, il fallait une
   // couche de texte par-dessus pour qu'on puisse attraper, copier, faire lire.
   let essaisT = 0;
