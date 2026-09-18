@@ -294,9 +294,12 @@
   #arcade.drag #arcHead{cursor:grabbing}
   #arcHead em{font-style:normal;font-size:10px;letter-spacing:.16em;color:#7f8ea3;font-weight:700}
   #arcHead .sp{flex:1}
-  #arcMin{width:24px;height:20px;border-radius:5px;color:#7f8ea3;font-size:13px;
+  #arcMin,#arcZoom{width:24px;height:20px;border-radius:5px;color:#7f8ea3;font-size:13px;
     line-height:1;background:#1a222c;border:1px solid #28323f;cursor:pointer}
-  #arcMin:hover{color:var(--ink)}
+  #arcMin:hover,#arcZoom:hover{color:var(--ink)}
+  #arcZoom{display:flex;align-items:center;justify-content:center}
+  #arcZoom i{display:block;border:1.5px solid currentColor;border-radius:2px;
+    width:var(--z,8px);height:var(--z,8px)}
   #arcade iframe{flex:1;border:0;width:100%;display:block;background:#000}
   /* Pendant un deplacement, le cadre ne doit plus rien recevoir : un iframe avale les
      `pointermove`, et la fenetre se decrochait du doigt des qu'il passait dessus. */
@@ -1554,7 +1557,7 @@
      transforme rend `position:fixed` relatif a lui : la console serait partie avec
      l'animation. Sa page est chargee AU DEMARRAGE, pas a la premiere bascule. -->
 <section id="arcade">
-  <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcMin" title="replier">&#8211;</button></header>
+  <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcZoom" title="taille (maj+J)"><i></i></button><button id="arcMin" title="replier">&#8211;</button></header>
   <iframe id="arcadeFrame" title="arcade"></iframe>
   <i id="arcGrip" title="redimensionner"></i>
 </section>
@@ -2679,6 +2682,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'r') { e.preventDefault(); sendRelance(); return; }
     if (k === 'n') { e.preventDefault(); toggleNotes(); return; }
     if (k === 'c') { e.preventDefault(); toggleCode(); return; }
+    if (k === 'j' && e.shiftKey) { e.preventDefault(); arcZoom(1); return; }
     if (k === 'j') { e.preventDefault(); toggleArcade(); return; }
     if (k === 'q') {
       const a = AGENTS.find((x) => x.id === CURRENT);
@@ -7485,19 +7489,29 @@ function toggleCode() {
  *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
  *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-const ARC_DEF = { x: null, y: null, w: null };    // tout nul = taille et place d'origine
+const ARC_DEF = { x: null, y: null, w: null, z: 1 };  // w nul = la taille du cran `z`
 const ARC_TETE = 30;                             // la poignee, en pixels
-const ARC_MIN = 150;                             // en dessous, on ne voit plus rien
+const ARC_MIN = 110;                             // en dessous, on ne voit plus rien
 
 /**
- * La taille d'origine : un NEUVIEME de l'ecran, proportions gardees.
+ * TROIS CRANS DE TAILLE, donnes par la part d'ecran qu'ils occupent : un vingt-septieme,
+ * un neuvieme, un tiers. Ce sont des tiers les uns des autres — le cran du milieu est
+ * celui d'avant, et les deux autres sont son tiers et son triple.
  *
- * On vise une SURFACE, pas une largeur : c'est ce qui se voit. Les deux ecrans DS
- * empiles font du 2:3, la fenetre mesure donc `w` sur `1,5 w` plus sa poignee, et
- * `1,5 w² + tete·w = surface/9` se resout a la main — inutile de tatonner.
+ * On raisonne en SURFACE et non en largeur, parce que c'est la surface qui se voit :
+ * diviser la largeur par trois divise la fenetre par NEUF, et le plus petit cran serait
+ * devenu un timbre. La suite est donc geometrique la ou il faut qu'elle le soit.
  */
-function arcTaille(W, H) {
-  const cible = (W * H) / 9;
+const ARC_ZOOMS = [27, 9, 3];
+
+/**
+ * La taille d'un cran, proportions gardees. Les deux ecrans DS empiles font du 2:3, la
+ * fenetre mesure donc `w` sur `1,5 w` plus sa poignee, et `1,5 w² + tete·w = surface/n`
+ * se resout a la main — inutile de tatonner.
+ */
+function arcTaille(W, H, z) {
+  const div = ARC_ZOOMS[Math.max(0, Math.min(z === undefined ? 1 : z, ARC_ZOOMS.length - 1))];
+  const cible = (W * H) / div;
   const w = (-ARC_TETE + Math.sqrt(ARC_TETE * ARC_TETE + 6 * cible)) / 3;
   return Math.max(ARC_MIN, Math.min(Math.round(w), W - 16));
 }
@@ -7508,7 +7522,7 @@ function arcLis() {
   catch (e) { return Object.assign({}, ARC_DEF); }
 }
 function arcEcris() {
-  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, min: ARCADE_MIN })); }
+  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, z: ARC.z, min: ARCADE_MIN })); }
   catch (e) {}
 }
 /**
@@ -7528,7 +7542,11 @@ function arcPose() {
   el.style.right = 'auto'; el.style.bottom = 'auto';
   // la hauteur suit la largeur : deux ecrans DS empiles font du 2:3, et une fenetre
   // libre de ses proportions n'aurait montre que des bandes noires
-  const w = Math.max(ARC_MIN, Math.min(ARC.w === null ? arcTaille(W, H) : ARC.w, W - 16));
+  const w = Math.max(ARC_MIN, Math.min(ARC.w === null ? arcTaille(W, H, ARC.z) : ARC.w, W - 16));
+  // le carre du bouton grandit avec le cran : trois niveaux nommes en toutes lettres
+  // ne tiendraient pas dans 24 px, et un chiffre ne dit pas dans quel sens il va
+  const bz = $('#arcZoom');
+  if (bz && bz.firstChild && bz.firstChild.style) bz.firstChild.style.setProperty('--z', [5, 8, 12][ARC.z] + 'px');
   const h = Math.round(w * 1.5) + ARC_TETE;
   const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
   const y = ARC.y === null ? Math.max(8, H - h - 18) : Math.max(0, Math.min(ARC.y, H - ARC_TETE));
@@ -7548,7 +7566,21 @@ function arcPlace(o) {
   if ('x' in o) ARC.x = o.x;
   if ('y' in o) ARC.y = o.y;
   if ('w' in o) ARC.w = o.w;
+  if ('z' in o) ARC.z = o.z;
   arcPose();
+}
+
+/**
+ * Passer au cran suivant, en boucle. Le cran REMET la taille calculee (`w` nul) : les
+ * deux reglages ne se disputent pas — le zoom donne les trois tailles utiles, la
+ * poignee du coin sert a s'ecarter de l'une d'elles.
+ */
+function arcZoom(d) {
+  ARC.z = (((ARC.z === undefined ? 1 : ARC.z) + (d === undefined ? 1 : d)) % ARC_ZOOMS.length
+    + ARC_ZOOMS.length) % ARC_ZOOMS.length;
+  ARC.w = null;
+  if (ARCADE_MIN) { ARCADE_MIN = false; }        // changer de taille rouvre : sinon rien ne bouge
+  arcPose(); arcEcris();
 }
 
 /** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
@@ -7589,7 +7621,7 @@ function dansArcade(n) {
   const el = $('#arcade');
   if (!el || !el.addEventListener) return;
   const sauve = arcLis();
-  ARC = { x: sauve.x, y: sauve.y, w: sauve.w };
+  ARC = { x: sauve.x, y: sauve.y, w: sauve.w, z: sauve.z };
   ARCADE_MIN = !!sauve.min;
 
   // La page est chargee TOUT DE SUITE : la console est censee etre la, pas apparaitre
@@ -7634,6 +7666,8 @@ function dansArcade(n) {
 
   const min = $('#arcMin');
   if (min) min.onclick = () => arcReplie();
+  const zoom = $('#arcZoom');
+  if (zoom) zoom.onclick = () => arcZoom(1);
 
   // Un doigt pose DANS la console lui donne le clavier ; pose ailleurs, il le rend.
   // En phase de capture : sans cela, un clic sur un bouton de l'app qui arrete la

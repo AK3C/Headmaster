@@ -2158,6 +2158,42 @@ setTimeout(() => {
   ctx.window.innerWidth = 1280;
   ctx.arcPlace({ x: null, y: null });
 
+  /* TROIS CRANS DE TAILLE, tiers les uns des autres — le cran du milieu est celui
+   * d'origine, les deux autres son tiers et son triple. On raisonne en SURFACE : diviser
+   * la LARGEUR par trois diviserait la fenetre par neuf, et le petit cran serait devenu
+   * un timbre-poste. C'est la part d'ecran qui se voit, pas la largeur. */
+  const part = () => 1280 * 900 / surface();
+  ctx.arcPlace({ z: 0, w: null });
+  console.log('72g1. le petit cran prend un vingt-septieme :',
+    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
+  ctx.arcPlace({ z: 2, w: null });
+  console.log('72g2. le grand cran prend un tiers :',
+    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 3) < 0.2 ? 'OK' : 'KO');
+
+  // le bouton fait le tour : du grand on revient au petit, sinon il faudrait un second
+  // bouton pour redescendre — trois crans se parcourent en boucle
+  ctx.arcZoom(1);
+  console.log('72g3. du grand cran, le bouton revient au petit :',
+    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
+
+  // maj+J fait la meme chose au clavier, `j` seul gardant sa prise de clavier.
+  // (`keyShift` vit dans un autre bloc : on repose le geste ici plutot que de le sortir
+  // de sa portee, ou il servirait a des controles qui n'en ont pas besoin.)
+  const majJ = () => docListeners.keydown.forEach((fn) => fn({
+    key: 'J', shiftKey: true, target: { tagName: 'BODY' }, preventDefault() {},
+  }));
+  majJ();
+  console.log('72g4. maj+J change de cran :',
+    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 9) < 0.3 ? 'OK' : 'KO');
+
+  // Changer de cran REPREND la taille calculee : le zoom donne les trois tailles utiles,
+  // la poignee du coin sert a s'en ecarter — les deux reglages ne se disputent pas.
+  ctx.arcPlace({ w: 600 });
+  ctx.arcZoom(1);
+  console.log('72g5. changer de cran efface une largeur posee a la main :',
+    byId.arcade.style.width, byId.arcade.style.width === '496px' ? 'OK' : 'KO');
+  ctx.arcPlace({ z: 1, w: null, x: null, y: null });
+
   // `j` donne le clavier : dans cette fenetre les touches JOUENT, il ne peut donc pas
   // lui etre laisse en permanence — on commanderait des agents en appuyant sur A.
   ARCFOCUS.pris = 0; ARCFOCUS.rendu = 0;
