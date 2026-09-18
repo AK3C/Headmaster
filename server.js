@@ -4243,6 +4243,110 @@ function assemble68k(source) {
   }
 }
 
+/* ------------------------------------------------------------------ arcade ---
+ * L'ARCADE — les jeux DS, joues DANS le navigateur de l'iPad.
+ *
+ * Rien n'est emule ici. Ce VPS n'a pas de GPU, et encoder du 60 fps en x264 logiciel
+ * mangerait ses deux coeurs ; surtout, un flux video ajouterait un aller-retour reseau
+ * SUR UN ECRAN TACTILE — on toucherait l'ecran du bas et l'action arriverait 80 ms plus
+ * tard, ce qui est injouable. C'est donc melonDS compile en WebAssembly (EmulatorJS,
+ * vendorise dans `public/vendor/ejs/`) qui tourne sur la puce de l'iPad, laquelle
+ * ecrase le serveur. Ici on ne fait que deux choses : servir la page, et garder les
+ * cartouches et les sauvegardes.
+ *
+ * Les cartouches vivent HORS du depot (`~/.claude/phone_director/roms/`) : ce sont les
+ * fichiers d'Antoine, ils n'ont rien a faire dans git — et `git add -A` depuis
+ * `~/pd-cloud` ne peut donc pas les attraper.
+ */
+const ROMS_DIR = process.env.PD_ROMS_DIR || path.join(STATE_DIR, 'roms');
+const ROM_MAX = 768 * 1024 * 1024;             // une cartouche DS plafonne a 512 Mo
+const ROM_EXT = /\.(nds|zip|7z|rar)$/i;
+
+/** Un nom de cartouche est un nom de FICHIER : ni chemin, ni `..`, ni extension libre. */
+function romNom(n) {
+  const base = path.basename(String(n || '')).replace(/[/\\]/g, '').replace(/^\.+/, '').slice(-120).trim();
+  return ROM_EXT.test(base) ? base : '';
+}
+
+/**
+ * Ou vit une sauvegarde. Deux natures, a ne pas confondre : `sav` est la PILE de la
+ * cartouche — ce que le jeu ecrit lui-meme quand on sauvegarde dedans —, `s1`..`s9`
+ * sont des instants pris a la volee. Perdre la premiere fait perdre la partie ; perdre
+ * les seconds ne coute qu'un bout de chemin.
+ */
+function romSave(f, quoi) {
+  if (!/^(sav|s[1-9])$/.test(String(quoi || ''))) return '';
+  return path.join(ROMS_DIR, 'saves', f + '.' + quoi);
+}
+
+function romQuand(f, quoi) {
+  try { return Math.round(fs.statSync(romSave(f, quoi)).mtimeMs); } catch { return 0; }
+}
+
+/**
+ * Les cartouches posees sur le serveur, la derniere touchee en tete. On trie sur la
+ * SAUVEGARDE et non sur le fichier : une cartouche copiee une fois ne bouge plus jamais,
+ * alors que ce qu'on cherche est « celle a laquelle je jouais hier soir ».
+ */
+function listeRoms() {
+  try { fs.mkdirSync(path.join(ROMS_DIR, 'saves'), { recursive: true }); } catch {}
+  let noms = [];
+  try { noms = fs.readdirSync(ROMS_DIR); } catch { return []; }
+  const out = [];
+  for (const n of noms) {
+    if (!ROM_EXT.test(n)) continue;
+    let st;
+    try { st = fs.statSync(path.join(ROMS_DIR, n)); } catch { continue; }
+    if (!st.isFile()) continue;
+    const etats = [];
+    for (let i = 1; i <= 3; i++) {
+      const q = romQuand(n, 's' + i);
+      if (q) etats.push({ slot: i, quand: q });
+    }
+    const pile = romQuand(n, 'sav');
+    const joue = Math.max(pile, ...etats.map((e) => e.quand), 0);
+    out.push({ f: n, taille: st.size, quand: Math.round(st.mtimeMs), pile, etats, joue });
+  }
+  out.sort((a, b) => (b.joue - a.joue) || a.f.localeCompare(b.f));
+  return out;
+}
+
+/**
+ * Recevoir un fichier en FLUX. `readBody` ne convient pas : il accumule en memoire et
+ * plafonne a 32 Mo, alors qu'une cartouche DS en pese jusqu'a 512. On ecrit donc a cote
+ * (`.part`) et on ne renomme qu'une fois le transfert fini — une coupure de Wi-Fi au
+ * milieu laisserait sinon une cartouche tronquee que le coeur refuserait sans dire
+ * pourquoi.
+ */
+function recoitFichier(req, dest, max) {
+  return new Promise((resolve) => {
+    const tmp = dest + '.part';
+    let taille = 0, fini = false;
+    const out = fs.createWriteStream(tmp);
+    const rate = (e) => {
+      if (fini) return;
+      fini = true;
+      try { out.destroy(); } catch {}
+      try { fs.unlinkSync(tmp); } catch {}
+      resolve({ error: e });
+    };
+    req.on('data', (c) => {
+      taille += c.length;
+      if (taille > max) { try { req.destroy(); } catch {} rate('fichier trop gros'); }
+    });
+    req.on('error', () => rate('transfert interrompu'));
+    out.on('error', (e) => rate(String((e && e.message) || e)));
+    out.on('close', () => {
+      if (fini) return;
+      fini = true;
+      try { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.renameSync(tmp, dest); }
+      catch (e) { return resolve({ error: String((e && e.message) || e) }); }
+      resolve({ ok: true, taille });
+    });
+    req.pipe(out);
+  });
+}
+
 async function handle(req, res, url) {
   const p = url.pathname;
 
@@ -4263,6 +4367,14 @@ async function handle(req, res, url) {
   // raisons : un iframe n'a pas le token sous la main, et la page ne fait que dessiner.
   if (req.method === 'GET' && p === '/code.html') {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'code.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
+  // L'univers ARCADE — les jeux DS. Page autonome (elle n'est pas chargee en iframe par
+  // l'app : on l'ouvre a son adresse et on la pose sur l'ecran d'accueil), servie comme
+  // les autres AVANT le controle du token : la page ne fait que dessiner, tout ce qui
+  // touche au disque passe par les routes /api, qui restent protegees.
+  if (req.method === 'GET' && (p === '/arcade.html' || p === '/arcade')) {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'arcade.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
@@ -4335,6 +4447,31 @@ async function handle(req, res, url) {
     return send(res, 200, fs.readFileSync(fo), {
       'content-type': p.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2',
       'cache-control': 'public, max-age=31536000',
+    });
+  }
+
+  /**
+   * EmulatorJS et le coeur melonDS, vendorises dans `public/vendor/ejs/`. Meme regime
+   * que pdf.js et musashi : aucun CDN, servi avant le controle du token (le chargeur
+   * pose ses propres `<script>`, qui n'ont pas le token sous la main), cache long.
+   *
+   * Le `.data` d'un coeur veut `application/octet-stream` et le `.wasm` son type propre
+   * — servi en `text/plain`, `instantiateStreaming` le refuse en silence. Le chemin est
+   * borne a ce qui existe dans le dossier : pas de `..`, pas de remontee.
+   */
+  if (req.method === 'GET' && /^\/vendor\/ejs\/[a-z0-9/._-]+$/i.test(p) && !p.includes('..')) {
+    const lib = path.join(SKILL_DIR, 'public', 'vendor', 'ejs', p.replace('/vendor/ejs/', ''));
+    if (!lib.startsWith(path.join(SKILL_DIR, 'public', 'vendor', 'ejs') + path.sep)) {
+      return send(res, 400, { error: 'chemin hors du dossier' });
+    }
+    if (!fs.existsSync(lib)) return send(res, 404, { error: 'piece absente' });
+    const type = lib.endsWith('.js') ? 'text/javascript; charset=utf-8'
+      : lib.endsWith('.css') ? 'text/css; charset=utf-8'
+      : lib.endsWith('.json') ? 'application/json; charset=utf-8'
+      : lib.endsWith('.wasm') ? 'application/wasm'
+      : 'application/octet-stream';
+    return send(res, 200, fs.readFileSync(lib), {
+      'content-type': type, 'cache-control': 'public, max-age=604800',
     });
   }
 
@@ -4909,6 +5046,72 @@ async function handle(req, res, url) {
    * chargee, et propose de se recharger quand elles diffement. La signature est la taille
    * et la date des deux fichiers de l'interface : aucune lecture de contenu.
    */
+  /* --- l'arcade : cartouches et sauvegardes ------------------------------- */
+
+  // La bibliotheque. `dir` sert a l'ecran vide : sans cartouche, la page doit pouvoir
+  // dire OU les poser, sinon on cherche le dossier a l'aveugle.
+  if (req.method === 'GET' && p === '/api/roms') {
+    return send(res, 200, { roms: listeRoms(), dir: ROMS_DIR });
+  }
+
+  // La cartouche elle-meme. Servie en FLUX : une DS pese jusqu'a 512 Mo, les lire
+  // entierement en memoire pour les recracher ferait tomber le serveur a deux joueurs.
+  if (req.method === 'GET' && p === '/api/rom') {
+    const f = romNom(url.searchParams.get('f'));
+    if (!f) return send(res, 400, { error: 'nom de cartouche invalide' });
+    let st;
+    try { st = fs.statSync(path.join(ROMS_DIR, f)); } catch { return send(res, 404, { error: 'cartouche absente' }); }
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': st.size,
+      'cache-control': 'no-store',
+    });
+    return fs.createReadStream(path.join(ROMS_DIR, f)).pipe(res);
+  }
+
+  // Poser une cartouche depuis l'iPad. Corps brut, pas de multipart : le nom passe dans
+  // l'adresse, ce qui evite d'avoir a decouper un formulaire de 128 Mo cote serveur.
+  if (req.method === 'POST' && p === '/api/rom') {
+    const f = romNom(url.searchParams.get('f'));
+    if (!f) return send(res, 400, { error: 'nom de cartouche invalide (il faut .nds, .zip, .7z ou .rar)' });
+    try { fs.mkdirSync(ROMS_DIR, { recursive: true }); } catch {}
+    const r = await recoitFichier(req, path.join(ROMS_DIR, f), ROM_MAX);
+    if (r.error) return send(res, 400, { error: r.error });
+    return send(res, 200, { ok: true, f, taille: r.taille });
+  }
+
+  // Retirer une cartouche emporte ses sauvegardes : les garder derriere elle ferait
+  // ressurgir une partie d'il y a six mois le jour ou on repose le meme fichier.
+  if (req.method === 'POST' && p === '/api/rom/remove') {
+    const b = await readBody(req).catch(() => ({}));
+    const f = romNom(b.f);
+    if (!f) return send(res, 400, { error: 'nom de cartouche invalide' });
+    try { fs.unlinkSync(path.join(ROMS_DIR, f)); } catch {}
+    for (const q of ['sav', 's1', 's2', 's3']) { try { fs.unlinkSync(romSave(f, q)); } catch {} }
+    return send(res, 200, { ok: true, roms: listeRoms() });
+  }
+
+  /**
+   * Les sauvegardes, montantes et descendantes. Elles vivent d'abord dans le navigateur
+   * (IndexedDB) — c'est la que le coeur les ecrit —, mais un Safari qu'on vide emporte
+   * une partie de quarante heures. On les depose donc AUSSI ici, ou elles survivent au
+   * telephone comme au navigateur.
+   */
+  if ((req.method === 'GET' || req.method === 'POST') && p === '/api/rom/save') {
+    const f = romNom(url.searchParams.get('f'));
+    const quoi = String(url.searchParams.get('quoi') || 'sav');
+    const dest = f && romSave(f, quoi);
+    if (!dest) return send(res, 400, { error: 'sauvegarde invalide' });
+    if (req.method === 'GET') {
+      let buf;
+      try { buf = fs.readFileSync(dest); } catch { return send(res, 404, { error: 'pas de sauvegarde' }); }
+      return send(res, 200, buf, { 'content-type': 'application/octet-stream' });
+    }
+    const r = await recoitFichier(req, dest, 64 * 1024 * 1024);
+    if (r.error) return send(res, 400, { error: r.error });
+    return send(res, 200, { ok: true, quoi, taille: r.taille, quand: romQuand(f, quoi) });
+  }
+
   if (req.method === 'GET' && p === '/api/version') {
     const bouts = [];
     for (const f of ['index.html', 'notes.html', 'code.html']) {

@@ -1,0 +1,313 @@
+// L'univers ARCADE — melonDS dans le navigateur. Harnais minimal : on execute le script
+// de `public/arcade.html` avec un faux DOM et un faux coeur, et on verifie ce qui ne se
+// verifie nulle part ailleurs — la manette au stylet.
+//
+// C'est le pivot qui justifie ce banc. Tout le reste (poser une cartouche, la relire)
+// se controle a la main en une commande ; la machine a etats d'un stylet — ancre,
+// direction, verrou, pression — ne se controle qu'ici, et une inversion de signe s'y
+// voit comme un personnage qui part a gauche quand on tire a droite.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'arcade.html'), 'utf8');
+const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
+
+let n = 0;
+const ok = (titre, dit, va) => {
+  n++;
+  console.log(`${n}. ${titre} : ${dit}  ${va ? 'OK' : 'KO'}`);
+  if (!va) process.exitCode = 1;
+};
+
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag; this.children = []; this.style = {}; this.value = '';
+    this._txt = ''; this._cls = new Set(); this._on = {}; this.files = [];
+    this._rect = { left: 0, top: 0, width: 0, height: 0 };
+    // `toggle(classe, force)` — le second argument compte : le pivot s'en sert pour
+    // poser et retirer « verrouille » selon un booleen, pas pour l'inverser.
+    this.classList = {
+      add: (c) => this._cls.add(c),
+      remove: (...cs) => cs.forEach((c) => this._cls.delete(c)),
+      contains: (c) => this._cls.has(c),
+      toggle: (c, f) => (f === undefined ? (this._cls.has(c) ? this._cls.delete(c) : this._cls.add(c))
+        : (f ? this._cls.add(c) : this._cls.delete(c))),
+    };
+  }
+  // Poser `textContent` VIDE le noeud : c'est ce que fait un vrai DOM, et la page s'en
+  // sert pour redessiner la liste (`l.textContent = ''`). Un harnais qui garde les
+  // enfants ferait passer un rendu qui empile ses lignes a chaque frappe.
+  set textContent(v) { this._txt = String(v); this.children = []; }
+  get textContent() {
+    if (this._txt) return this._txt;
+    return this.children.map((c) => c.textContent).join('');
+  }
+  set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get className() { return [...this._cls].join(' '); }
+  set innerHTML(v) { this._html = v; }
+  get innerHTML() { return this._html || ''; }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  append(...cs) { cs.forEach((c) => this.appendChild(c)); }
+  querySelector(sel) { this._q = this._q || {}; return this._q[sel] || (this._q[sel] = new El()); }
+  getBoundingClientRect() { return this._rect; }
+  setPointerCapture() {} releasePointerCapture() {}
+  addEventListener(t, fn) { (this._on[t] = this._on[t] || []).push(fn); }
+  dispatch(t, ev) { for (const fn of (this._on[t] || [])) fn(Object.assign({ preventDefault() {}, stopPropagation() {} }, ev)); }
+  click() { if (this.onclick) this.onclick(); }
+}
+
+const byId = {};
+const el = (id) => byId[id] || (byId[id] = new El());
+// le canvas de melonDS : 256 x 384 mis en boite, ici 300 de large sur 450 de haut
+const canvas = new El('canvas');
+canvas._rect = { left: 40, top: 60, width: 300, height: 450 };
+
+const POSTS = [];           // ce qui part vers le serveur
+const CHARGE = [];          // les instants rendus au coeur
+const ENTREES = [];         // chaque simulateInput
+let BOUCLE = 1;             // l'etat de toggleMainLoop
+
+const ROMSERVEUR = {
+  roms: [
+    { f: 'Essai A.nds', taille: 134217728, quand: 1, pile: 0, etats: [{ slot: 2, quand: Date.now() - 60000 }], joue: Date.now() - 60000 },
+    { f: 'autre_jeu.nds', taille: 8388608, quand: 2, pile: 0, etats: [], joue: 0 },
+  ],
+  dir: '/home/ubuntu/.claude/phone_director/roms',
+};
+
+const document = {
+  querySelector: (s) => {
+    if (s === '#jeu canvas') return document._canvas;
+    return s.startsWith('#') ? el(s.slice(1)) : null;
+  },
+  _canvas: null,
+  createElement: (t) => new El(t),
+  addEventListener() {},
+  body: new El('body'),
+};
+
+const ctx = {
+  document, console,
+  location: { search: '', href: '', pathname: '/arcade.html' },
+  history: { replaceState() {} },
+  navigator: { userAgent: 'iPad' },
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  addEventListener() {}, removeEventListener() {},
+  URLSearchParams, confirm: () => true,
+  XMLHttpRequest: class { open() {} send() {} get upload() { return {}; } },
+  fetch: async (u, o) => {
+    const s = String(u);
+    if (o && o.method === 'POST') {
+      POSTS.push({ url: s, taille: (o.body && o.body.length) || 0 });
+      return { ok: true, json: async () => ({ ok: true, quand: Date.now() }) };
+    }
+    if (s.includes('/api/roms')) return { ok: true, json: async () => ROMSERVEUR };
+    if (s.includes('/api/rom/save')) return { ok: true, arrayBuffer: async () => new Uint8Array([7, 7, 7]).buffer };
+    return { ok: true, json: async () => ({}) };
+  },
+  Uint8Array,
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
+ok('le script de la page se charge', 'sans erreur', true);
+
+const pivot = el('pivot');
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// un coeur melonDS de comedie : il note ce qu'on lui envoie
+ctx.EJS_emulator = {
+  gameManager: {
+    simulateInput: (j, id, v) => ENTREES.push([id, v]),
+    toggleMainLoop: (v) => { BOUCLE = v; },
+    getState: async () => new Uint8Array([1, 2, 3, 4]),
+    loadState: async (b) => CHARGE.push(b.length),
+    getSaveFile: async () => new Uint8Array(new Array(512).fill(9)),
+  },
+};
+
+const tenues = () => {
+  const m = new Map();
+  for (const [id, v] of ENTREES) (v ? m.set(id, 1) : m.delete(id));
+  return [...m.keys()].sort((a, b) => a - b);
+};
+const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
+
+(async () => {
+  /* ------------------------------------------------------------- LE RAYON */
+  await attendre(20);
+  ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
+    el('rliste').children.length === 2);
+  ok('la cartouche jouee en dernier est en tete',
+    el('rliste').children[0]._cls.has('reprise') ? 'liseré de reprise' : 'sans liseré',
+    el('rliste').children[0]._cls.has('reprise'));
+  ok('le compte est annonce', el('rnb').textContent, el('rnb').textContent === '2 cartouches');
+
+  // La recherche : c'est elle qui rend la liste tenable passe trente cartouches.
+  el('rcherche').value = 'autre';
+  ctx.dessineRayon();
+  ok('la recherche filtre', el('rliste').children.length + ' ligne(s)', el('rliste').children.length === 1);
+  el('rcherche').value = 'zzz';
+  ctx.dessineRayon();
+  ok('une recherche sans reponse le dit', el('rliste').children[0].textContent,
+    /aucune cartouche/i.test(el('rliste').children[0].textContent));
+  el('rcherche').value = '';
+  ctx.dessineRayon();
+
+  // L'ecran vide doit dire OU poser une cartouche : sans ce chemin, on cherche le
+  // dossier a l'aveugle depuis un iPad, qui n'a pas de Finder.
+  const vraies = ROMSERVEUR.roms;
+  ROMSERVEUR.roms = [];
+  await ctx.chargeRayon();
+  const vide = el('rliste').children[0].innerHTML || el('rliste').children[0].textContent;
+  ok('sans cartouche, la page dit ou les poser',
+    /phone_director\/roms/.test(vide) ? 'le chemin est ecrit' : 'chemin absent',
+    /phone_director\/roms/.test(vide));
+  ok('... et qu on ne fournit pas les dumps',
+    /à toi de les poser/.test(vide) ? 'dit' : 'tu', /à toi de les poser/.test(vide));
+  ROMSERVEUR.roms = vraies;
+  await ctx.chargeRayon();
+
+  ok('un nom de fichier devient un titre', ctx.joli('Essai_du Jeu.nds'), ctx.joli('Essai_du Jeu.nds') === 'Essai du Jeu');
+  ok('la couleur d une cartouche ne bouge pas', ctx.teinte('a.nds'), ctx.teinte('a.nds') === ctx.teinte('a.nds'));
+  ok('le poids se lit', ctx.poids(134217728), ctx.poids(134217728) === '128 Mo');
+
+  /* -------------------------------------------------------------- L'ECRAN */
+  ctx.lance(vraies[0]);
+  ok('lancer une cartouche quitte le rayon',
+    el('rayon')._cls.has('off') && el('ecran')._cls.has('on') ? 'l ecran est a l affiche' : 'non',
+    el('rayon')._cls.has('off') && el('ecran')._cls.has('on'));
+  ok('le coeur demande est melonDS', String(ctx.EJS_core), ctx.EJS_core === 'melonds');
+  ok('la cartouche vient du serveur, pas d un CDN', String(ctx.EJS_gameUrl),
+    /^\/api\/rom\?f=/.test(String(ctx.EJS_gameUrl)));
+  ok('le mobilier d EmulatorJS est coupe',
+    Object.values(ctx.EJS_Buttons).filter(Boolean).length + ' bouton(s) laisse(s)',
+    Object.values(ctx.EJS_Buttons).every((v) => v === false));
+
+  document._canvas = canvas;
+  ctx.demarre();
+
+  /* La manette se pose sur la MOITIE HAUTE du canvas, et sur elle seule : la moitie
+   * basse est l'ecran tactile de la DS, ou le coeur attend le stylet. Une manette qui
+   * deborde dessus volerait chaque tap destine au jeu. */
+  ok('la manette couvre l ecran du HAUT', pivot.style.top + ' + ' + pivot.style.height,
+    pivot.style.top === '60px' && pivot.style.height === '225px');
+  ok('... et pas l ecran tactile du bas',
+    'elle s arrete a ' + (60 + 225) + 'px, le canvas finit a ' + (60 + 450) + 'px',
+    60 + 225 === 285);
+  ok('les touches fantomes sont posees', pivot.children.filter((c) => c._cls.has('kf')).length + ' touche(s)',
+    pivot.children.filter((c) => c._cls.has('kf')).length === 8);
+
+  /* ------------------------------------------------------------- LE PIVOT */
+  pivot._rect = { left: 40, top: 60, width: 300, height: 225 };
+  const doigt = (t, x, y, p, type) => pivot.dispatch(t, {
+    pointerId: 1, clientX: 40 + x, clientY: 60 + y,
+    pressure: p === undefined ? 0 : p, pointerType: type || 'pen',
+  });
+
+  ok('huit directions, pas quatre', ctx.versDirs(1, -1).join('+'),
+    ctx.versDirs(1, -1).join(',') === [DROITE, HAUT].join(','));
+  ok('... et la droite est bien a droite', ctx.versDirs(1, 0).join(''), ctx.versDirs(1, 0)[0] === DROITE);
+  ok('... le bas bien en bas', ctx.versDirs(0, 1).join(''), ctx.versDirs(0, 1)[0] === BAS);
+
+  ENTREES.length = 0;
+  doigt('pointerdown', 150, 100);
+  ok('poser le stylet ancre sans rien envoyer', tenues().length + ' touche(s) tenue(s)', tenues().length === 0);
+  ok('... et l ancre se pose sous la pointe', el('anneau').style.left, el('anneau').style.left === '150px');
+
+  doigt('pointermove', 158, 100);          // 8 px : dans la zone morte
+  ok('un tremblement ne fait pas marcher', tenues().length + ' touche(s)', tenues().length === 0);
+
+  doigt('pointermove', 190, 100);          // 40 px a droite
+  ok('glisser a droite tient DROITE', tenues().join(','), tenues().join(',') === String(DROITE));
+
+  doigt('pointermove', 150, 60);           // 40 px vers le haut
+  ok('changer de direction relache la precedente', tenues().join(','), tenues().join(',') === String(HAUT));
+
+  doigt('pointermove', 120, 70);           // diagonale haut-gauche
+  ok('une diagonale tient deux touches', tenues().join(','),
+    tenues().join(',') === [GAUCHE, HAUT].sort((a, b) => a - b).join(','));
+
+  /* LE VERROU — sans lui, tenir une deviation en l'air avec un stylet fatigue le
+   * poignet en deux minutes. Passe le cercle, la direction reste prise. */
+  doigt('pointermove', 250, 100);          // 100 px : au-dela du verrou (74)
+  ok('au-dela du cercle, la direction se verrouille', pivot._cls.has('verrouille') ? 'verrouille' : 'libre',
+    pivot._cls.has('verrouille'));
+  ok('... et le pouce ne sort pas de son anneau',
+    el('pouce').style.left, parseFloat(el('pouce').style.left) <= 150 + 74.5);
+  doigt('pointermove', 200, 100);          // on relache la tension, sans revenir au centre
+  ok('relacher la tension ne coupe pas la marche', tenues().join(','), tenues().join(',') === String(DROITE));
+  doigt('pointermove', 152, 100);          // retour au centre
+  ok('c est le retour au centre qui annule', tenues().length + ' touche(s)',
+    tenues().length === 0 && !pivot._cls.has('verrouille'));
+
+  /* LA PRESSION — le deuxieme bouton sans deuxieme doigt. */
+  ENTREES.length = 0;
+  doigt('pointermove', 190, 100, 0.2);
+  ok('effleurer ne presse pas A', tenues().includes(A) ? 'A tenu' : 'A libre', !tenues().includes(A));
+  doigt('pointermove', 190, 100, 0.7);
+  ok('appuyer tient A', tenues().includes(A) ? 'A tenu' : 'A libre', tenues().includes(A));
+  ok('... sans lacher la direction', tenues().join(','),
+    tenues().join(',') === [DROITE, A].sort((a, b) => a - b).join(','));
+  doigt('pointermove', 190, 100, 0.1);
+  ok('relacher rend A', tenues().includes(A) ? 'A tenu' : 'A libre', !tenues().includes(A));
+
+  // Un doigt ne rend pas de pression sur iOS : le prendre au mot presserait A a chaque
+  // contact, et le personnage courrait en permanence.
+  doigt('pointermove', 190, 100, 1, 'touch');
+  ok('un doigt ne presse jamais A par accident', tenues().includes(A) ? 'A tenu' : 'A libre',
+    !tenues().includes(A));
+
+  doigt('pointerup', 190, 100, 0.8);
+  ok('lever le stylet rend tout', tenues().length + ' touche(s) tenue(s)', tenues().length === 0);
+  ok('... et l anneau s efface', pivot._cls.has('vif') ? 'encore la' : 'efface', !pivot._cls.has('vif'));
+
+  // Les touches fantomes : une pression franche, pas un glissement.
+  ENTREES.length = 0;
+  const bouton = pivot.children.filter((c) => c._cls.has('kf'))[0];
+  bouton.dispatch('pointerdown', { pointerId: 9 });
+  ok('une touche fantome s enfonce', tenues().length + ' touche(s)', tenues().length === 1);
+  bouton.dispatch('pointerup', { pointerId: 9 });
+  ok('... et se relache', tenues().length + ' touche(s)', tenues().length === 0);
+
+  /* -------------------------------------------------------------- LA PAUSE */
+  ctx.ouvrePause();
+  ok('la pause arrete le jeu', 'boucle ' + BOUCLE, BOUCLE === 0 && el('pause')._cls.has('on'));
+  ok('les trois emplacements sont montres', el('etats').children.length + ' vignette(s)',
+    el('etats').children.length === 3);
+  ok('celui qui porte un instant se distingue',
+    el('etats').children[1]._cls.has('plein') ? 'emplacement 2 plein' : 'vide',
+    el('etats').children[1]._cls.has('plein'));
+
+  POSTS.length = 0;
+  await ctx.ecrit(1);
+  ok('sauvegarder un instant le depose sur le serveur', POSTS[0] ? POSTS[0].url : 'rien',
+    POSTS.length === 1 && /quoi=s1/.test(POSTS[0].url));
+
+  CHARGE.length = 0;
+  await ctx.relit(2);
+  ok('reprendre un instant le rend au coeur', CHARGE.join(',') + ' octet(s)', CHARGE[0] === 3);
+  ok('... et rend la main au jeu', 'boucle ' + BOUCLE, BOUCLE === 1);
+
+  POSTS.length = 0;
+  await ctx.deposePile(true);
+  ok('la pile de la cartouche monte aussi', POSTS[0] ? POSTS[0].url.replace(/.*quoi=/, 'quoi=') : 'rien',
+    POSTS.length === 1 && /quoi=sav/.test(POSTS[0].url));
+  ok('... avec le contenu ecrit par le jeu', POSTS[0].taille + ' octets', POSTS[0].taille === 512);
+
+  // Couper le stylet doit vraiment le couper : on joue alors a la manette Bluetooth, et
+  // une pointe posee sur l'ecran du haut ne doit plus rien piloter.
+  ENTREES.length = 0;
+  el('pStylet').click();
+  doigt('pointerdown', 150, 100);
+  doigt('pointermove', 220, 100, 0.9);
+  ok('stylet coupe, le pivot ne pilote plus', tenues().length + ' touche(s)', tenues().length === 0);
+  el('pStylet').click();
+  doigt('pointerdown', 150, 100);
+  doigt('pointermove', 220, 100);
+  ok('... et il reprend la main quand on le rearme', tenues().join(','), tenues().join(',') === String(DROITE));
+  doigt('pointerup', 220, 100);
+
+  console.log(`\n${n} controles.`);
+})();

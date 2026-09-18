@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Arcade">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>L'arcade</title>
+<!--
+  L'ARCADE — melonDS en WebAssembly, dans le navigateur de l'iPad.
+
+  Trois ecrans, et trois seulement :
+
+    LE RAYON  la bibliotheque. Liste dense, pas une grille : six cartouches dans une
+              grille de jaquettes font un ecran vide, la meme liste tient debout des la
+              premiere.
+    L'ECRAN   les deux ecrans DS bord a bord, NOIR autour, aucun bandeau. Le seul
+              element est le trait du bas, qui rappelle la pause.
+    LA PAUSE  un voile sombre, trois sauvegardes en vignettes.
+
+  Les commandes vivent sur l'ECRAN DU HAUT. C'est le point qui decide de tout : sur une
+  DS, l'ecran du haut n'est tactile sur aucun modele, sa surface est donc libre — alors
+  que celui du bas est justement ce que le stylet doit pouvoir toucher. Poser la manette
+  en bas reviendrait a se disputer le seul endroit qui compte.
+-->
+<style>
+:root{
+  --ink:#e8edf5; --ink2:#8593a8; --ink3:#55627a;
+  --bleu:#4cc2ff; --vert:#3fb950; --ambre:#d29922; --rouge:#c0433a; --vio:#bc8cff;
+  --fond:#000; --carte:#101825; --bord:#1e2a3a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--fond);color:var(--ink);overflow:hidden;
+  font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+  overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+
+/* ------------------------------------------------------------------ LE RAYON */
+#rayon{position:fixed;inset:0;display:flex;flex-direction:column;background:#06090e;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#rayon.off{display:none}
+#rtete{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
+#rtete h1{margin:0;font-size:15px;letter-spacing:.14em;font-weight:700}
+#rtete .pt{width:8px;height:8px;border-radius:50%;background:var(--vert)}
+#rtete .sp{flex:1}
+#rcherche{margin:4px 16px 10px;padding:11px 13px;border-radius:11px;background:#0c131d;
+  border:1px solid var(--bord);color:var(--ink);font-size:15px;width:auto}
+#rcherche::placeholder{color:#3d4c60}
+#rliste{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 8px;touch-action:pan-y}
+.rom{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  padding:11px 12px;margin-bottom:8px;border-radius:12px;background:var(--carte);
+  border:1px solid var(--bord)}
+.rom:active{background:#16202e}
+.rom .vig{width:34px;height:40px;border-radius:5px;flex:none;opacity:.62}
+.rom .nom{flex:1;min-width:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rom .pied{display:block;font-size:11px;color:var(--ink3);margin-top:2px}
+.rom.reprise{border-color:var(--bleu)}
+.rom .go{color:var(--bleu);font-size:17px;flex:none;padding:0 4px}
+#rvide{padding:28px 20px;color:var(--ink2);font-size:14px;line-height:1.7}
+#rvide code{color:var(--bleu);font-size:12.5px;word-break:break-all}
+#rpied{display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top:1px solid #131b26}
+#rpied button{flex:1;padding:13px;border-radius:12px;background:var(--carte);
+  border:1px solid var(--bord);font-size:14px}
+#rpied button:active{background:#16202e}
+#jauge{height:2px;background:var(--bleu);width:0;transition:width .2s;margin:0 16px}
+
+/* ------------------------------------------------------------------- L'ECRAN */
+#ecran{position:fixed;inset:0;background:#000;display:none}
+#ecran.on{display:block}
+#jeu{position:absolute;inset:0}
+/* EmulatorJS apporte tout un mobilier — barre du bas, menus, manette virtuelle. On n'en
+   veut aucun : l'ecran ne doit montrer que le jeu. */
+#jeu .ejs_menu_bar,#jeu .ejs_context_menu,#jeu .ejs_volume_parent,
+#jeu .ejs_dpad_main,#jeu .ejs_dpad_bar,#jeu .ejs_settings_parent{display:none!important}
+#jeu .ejs_parent{background:#000!important}
+#jeu canvas{image-rendering:pixelated}
+
+/* la manette, posee sur l'ecran DU HAUT (celui qu'aucune DS ne rend tactile) */
+#pivot{position:absolute;touch-action:none}
+#anneau,#verrou,#pouce{position:absolute;border-radius:50%;pointer-events:none;
+  opacity:0;transition:opacity .16s}
+#anneau{width:44px;height:44px;border:1.5px solid #2c3c52;margin:-22px 0 0 -22px}
+#verrou{width:150px;height:150px;border:1.5px dashed #1f2c3e;margin:-75px 0 0 -75px}
+#pouce{width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid var(--bleu);
+  background:rgba(20,40,60,.55)}
+#pivot.vif #anneau,#pivot.vif #verrou,#pivot.vif #pouce{opacity:1}
+#pivot.verrouille #verrou{border-color:var(--ambre);border-style:solid}
+#pivot.presse #pouce{border-color:var(--vert);background:rgba(20,60,35,.6)}
+.kf{position:absolute;display:flex;align-items:center;justify-content:center;
+  border-radius:50%;border:1px solid rgba(140,160,190,.5);background:rgba(20,30,44,.4);
+  color:#b6c4d6;font-size:12px;font-weight:700;opacity:.16;transition:opacity .25s;
+  touch-action:none}
+.kf.pilule{border-radius:9px;font-size:9px;letter-spacing:.06em;font-weight:600}
+#pivot.vif .kf,.kf.vue{opacity:.62}
+.kf:active,.kf.tenue{opacity:.95;background:rgba(40,70,100,.75);border-color:var(--bleu)}
+#poignee{position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));
+  width:104px;height:26px;margin-left:-52px;display:flex;align-items:center;
+  justify-content:center;touch-action:none}
+#poignee i{display:block;width:70px;height:4px;border-radius:2px;background:#26313f}
+#mot{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  color:var(--ink2);font-size:13px;text-align:center;line-height:1.7;padding:0 30px}
+
+/* ------------------------------------------------------------------ LA PAUSE */
+#pause{position:fixed;inset:0;background:rgba(6,9,14,.88);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  display:none;flex-direction:column;justify-content:center;gap:14px;padding:24px;
+  padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+#pause.on{display:flex}
+#pause h2{margin:0 0 4px;font-size:13px;letter-spacing:.18em;color:var(--ink2);
+  text-align:center;font-weight:700}
+#etats{display:flex;gap:10px}
+.etat{flex:1;aspect-ratio:3/4;border-radius:12px;background:#0e1622;
+  border:1px solid var(--bord);display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;padding:8px;font-size:10px;
+  color:var(--ink3);overflow:hidden;position:relative}
+.etat.plein{border-color:var(--bleu)}
+.etat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
+.etat span{position:relative;z-index:1;text-shadow:0 1px 3px #000}
+#pause .ligne{padding:14px 16px;border-radius:12px;background:var(--carte);
+  border:1px solid var(--bord);text-align:left;font-size:14.5px;display:flex;
+  align-items:center;gap:10px}
+#pause .ligne:active{background:#16202e}
+#pause .ligne .d{margin-left:auto;color:var(--ink3);font-size:12px}
+#pause .ligne.rouge{color:#d8756c;border-color:#3a2426}
+#bulle{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);background:#101825;border:1px solid var(--bord);
+  color:var(--ink);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;
+  transition:opacity .2s;pointer-events:none;z-index:50;max-width:80vw;text-align:center}
+#bulle.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ------------------------------------------------------------- LE RAYON -->
+<section id="rayon">
+  <header id="rtete"><span class="pt" id="rpt"></span><h1>L'ARCADE</h1><span class="sp"></span>
+    <span id="rnb" style="color:var(--ink3);font-size:12px"></span></header>
+  <input id="rcherche" placeholder="chercher…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div id="jauge"></div>
+  <div id="rliste"></div>
+  <footer id="rpied">
+    <button id="bAjout">poser une cartouche</button>
+    <button id="bMaj">actualiser</button>
+  </footer>
+  <input id="fichier" type="file" accept=".nds,.zip,.7z,.rar" style="display:none">
+</section>
+
+<!-- -------------------------------------------------------------- L'ECRAN -->
+<section id="ecran">
+  <div id="jeu"><div id="ejs"></div></div>
+  <div id="mot"></div>
+  <div id="pivot">
+    <div id="verrou"></div><div id="anneau"></div><div id="pouce"></div>
+  </div>
+  <div id="poignee"><i></i></div>
+</section>
+
+<!-- -------------------------------------------------------------- LA PAUSE -->
+<section id="pause">
+  <h2>PAUSE</h2>
+  <div id="etats"></div>
+  <button class="ligne" id="pReprendre">reprendre<span class="d">↩</span></button>
+  <button class="ligne" id="pSauve">sauvegarder l'instant<span class="d">emplacement libre</span></button>
+  <button class="ligne" id="pPile">déposer la sauvegarde du jeu<span class="d">↑ serveur</span></button>
+  <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
+  <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
+</section>
+
+<div id="bulle"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+ * Ce fichier ne parle a personne d'autre qu'au serveur de phone_director et au
+ * coeur melonDS charge dans la page. Aucun appel sortant : EmulatorJS est
+ * vendorise dans /vendor/ejs/, et la cartouche vient de /api/rom.
+ * ====================================================================== */
+
+const $ = (s) => document.querySelector(s);
+const TOKEN = new URLSearchParams(location.search).get('token');
+const api = (chemin) => chemin + (TOKEN ? (chemin.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
+
+let ROMS = [];
+let ROM = null;            // la cartouche en cours
+let PRET = false;          // le coeur tourne
+let STYLET = true;         // la manette au stylet est-elle armee
+
+function bulle(t, ms) {
+  const b = $('#bulle');
+  b.textContent = t; b.classList.add('on');
+  clearTimeout(bulle.t); bulle.t = setTimeout(() => b.classList.remove('on'), ms || 2200);
+}
+
+/* --- une couleur par cartouche ------------------------------------------
+ * Pas de jaquette : il faudrait les telecharger, et une vignette manquante fait
+ * plus sale qu'un aplat. La couleur est tiree du NOM, donc stable d'une visite a
+ * l'autre — c'est elle qu'on reconnait dans la liste, pas le titre qu'on lit. */
+const TEINTES = ['#4cc2ff', '#3fb950', '#d29922', '#bc8cff', '#ff7b72', '#39c5cf'];
+function teinte(nom) {
+  let h = 0;
+  for (let i = 0; i < nom.length; i++) h = (h * 31 + nom.charCodeAt(i)) >>> 0;
+  return TEINTES[h % TEINTES.length];
+}
+function joli(nom) { return nom.replace(/\.(nds|zip|7z|rar)$/i, '').replace(/[._]+/g, ' ').trim(); }
+function poids(o) { return o >= 1048576 ? (o / 1048576).toFixed(0) + ' Mo' : Math.max(1, Math.round(o / 1024)) + ' ko'; }
+function depuis(ms) {
+  if (!ms) return '';
+  const s = (Date.now() - ms) / 1000;
+  if (s < 90) return 'à l’instant';
+  if (s < 5400) return 'il y a ' + Math.round(s / 60) + ' min';
+  if (s < 86400 * 1.5) return 'il y a ' + Math.round(s / 3600) + ' h';
+  return 'il y a ' + Math.round(s / 86400) + ' j';
+}
+
+/* ---------------------------------------------------------------- LE RAYON */
+async function chargeRayon() {
+  try {
+    const r = await fetch(api('/api/roms'));
+    const d = await r.json();
+    ROMS = d.roms || [];
+    chargeRayon.dir = d.dir || '';
+  } catch (e) { ROMS = []; }
+  dessineRayon();
+}
+
+function dessineRayon() {
+  const q = $('#rcherche').value.trim().toLowerCase();
+  const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
+  $('#rnb').textContent = ROMS.length ? ROMS.length + (ROMS.length > 1 ? ' cartouches' : ' cartouche') : '';
+  const l = $('#rliste');
+  l.textContent = '';
+  if (!vus.length) {
+    const v = document.createElement('div');
+    v.id = 'rvide';
+    if (ROMS.length) { v.textContent = 'aucune cartouche ne porte ce nom.'; }
+    else {
+      v.innerHTML = 'Aucune cartouche.<br><br>Le bouton <b>poser une cartouche</b> en dépose une '
+        + 'depuis l’iPad — ou, depuis le Mac :<br><br><code>scp HeartGold.nds '
+        + 'vps:' + (chargeRayon.dir || '~/.claude/phone_director/roms') + '/</code><br><br>'
+        + 'Les dumps ne sont pas fournis : ce sont tes fichiers, à toi de les poser.';
+    }
+    l.appendChild(v);
+    return;
+  }
+  vus.forEach((r, i) => {
+    const b = document.createElement('button');
+    b.className = 'rom' + (i === 0 && !q && r.joue ? ' reprise' : '');
+    const c = teinte(r.f);
+    const vig = document.createElement('span');
+    vig.className = 'vig'; vig.style.background = c;
+    const nom = document.createElement('span');
+    nom.className = 'nom'; nom.textContent = joli(r.f);
+    const pied = document.createElement('small');
+    pied.className = 'pied';
+    const bouts = [poids(r.taille)];
+    if (r.joue) bouts.push('joué ' + depuis(r.joue));
+    if (r.etats.length) bouts.push(r.etats.length + (r.etats.length > 1 ? ' instants' : ' instant'));
+    pied.textContent = bouts.join(' · ');
+    nom.appendChild(pied);
+    const go = document.createElement('span');
+    go.className = 'go'; go.textContent = '▶';
+    b.append(vig, nom, go);
+    b.onclick = () => lance(r);
+    b.oncontextmenu = (e) => { e.preventDefault(); retire(r); };
+    l.appendChild(b);
+  });
+}
+
+async function retire(r) {
+  if (!confirm('Retirer ' + joli(r.f) + ' et ses sauvegardes ?')) return;
+  await fetch(api('/api/rom/remove'), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ f: r.f }),
+  });
+  chargeRayon();
+}
+
+$('#rcherche').addEventListener('input', dessineRayon);
+$('#bMaj').onclick = chargeRayon;
+$('#bAjout').onclick = () => $('#fichier').click();
+$('#fichier').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) envoie(f); e.target.value = ''; });
+
+/* Le televersement passe par XHR et non par fetch : c'est le seul moyen d'avoir
+ * l'avancement, et une cartouche de 128 Mo sur du Wi-Fi sans barre de progression
+ * ressemble a une page qui a plante. */
+function envoie(f) {
+  if (!/\.(nds|zip|7z|rar)$/i.test(f.name)) return bulle('il faut un .nds (ou une archive)');
+  const x = new XMLHttpRequest();
+  x.open('POST', api('/api/rom?f=' + encodeURIComponent(f.name)));
+  x.upload.onprogress = (e) => { if (e.lengthComputable) $('#jauge').style.width = (100 * e.loaded / e.total) + '%'; };
+  x.onload = () => {
+    $('#jauge').style.width = '0';
+    if (x.status === 200) { bulle(joli(f.name) + ' est posée'); chargeRayon(); }
+    else { try { bulle(JSON.parse(x.responseText).error); } catch (e) { bulle('refusé (' + x.status + ')'); } }
+  };
+  x.onerror = () => { $('#jauge').style.width = '0'; bulle('transfert interrompu'); };
+  x.send(f);
+  bulle('envoi de ' + joli(f.name) + '…');
+}
+
+/* On depose aussi par glisser : sur l'iPad, Fichiers sait deposer dans Safari. */
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && $('#rayon').classList.contains('off') === false) envoie(f);
+});
+
+/* ==========================================================================
+ *  L'ECRAN — le coeur melonDS
+ * ======================================================================= */
+
+function lance(r) {
+  ROM = r;
+  $('#rayon').classList.add('off');
+  $('#ecran').classList.add('on');
+  $('#mot').textContent = 'chargement de ' + joli(r.f) + '…';
+  history.replaceState(null, '', '?f=' + encodeURIComponent(r.f) + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : ''));
+
+  window.EJS_player = '#ejs';
+  window.EJS_core = 'melonds';
+  window.EJS_pathtodata = '/vendor/ejs/';
+  window.EJS_gameUrl = api('/api/rom?f=' + encodeURIComponent(r.f));
+  window.EJS_gameName = joli(r.f);
+  window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
+  window.EJS_startOnLoaded = true;
+  window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente
+  window.EJS_backgroundColor = '#000000';
+  window.EJS_volume = 1;
+  window.EJS_noAutoFocus = false;
+  // Tout le mobilier d'EmulatorJS est coupe ici : l'ecran ne montre que le jeu.
+  window.EJS_Buttons = {
+    playPause: false, restart: false, mute: false, settings: false, fullscreen: false,
+    saveState: false, loadState: false, screenRecord: false, gamepad: false, cheat: false,
+    volume: false, saveSavFiles: false, loadSavFiles: false, netplay: false,
+    screenshot: false, quickSave: false, quickLoad: false, contextMenu: false,
+    diskButton: false, exitEmulation: false,
+  };
+  window.EJS_VirtualGamepadSettings = [];  // la manette virtuelle maison remplace la sienne
+  window.EJS_ready = () => { $('#mot').textContent = ''; };
+  window.EJS_onGameStart = demarre;
+
+  const s = document.createElement('script');
+  s.src = '/vendor/ejs/loader.js';
+  s.onerror = () => { $('#mot').textContent = 'le coeur melonDS ne se charge pas.'; };
+  document.body.appendChild(s);
+}
+
+function demarre() {
+  PRET = true;
+  $('#mot').textContent = '';
+  placeManette();
+  setInterval(placeManette, 1500);       // l'iPad change de taille en tournant
+  window.addEventListener('resize', placeManette);
+  setInterval(deposePile, 120000);       // la pile de la cartouche, toutes les 2 min
+}
+
+function jeu() {
+  const e = window.EJS_emulator;
+  return (e && e.gameManager) ? e.gameManager : null;
+}
+
+/* --------------------------------------------------------------------------
+ * OU se pose la manette.
+ *
+ * melonDS empile les deux ecrans dans un seul canvas (256 x 384), lui-meme mis en
+ * boite dans la page. La moitie HAUTE de ce rectangle est l'ecran du haut : c'est la
+ * qu'on pose la manette. La moitie basse ne recoit rien de nous — c'est l'ecran
+ * tactile de la DS, et le coeur y attend le stylet.
+ * ----------------------------------------------------------------------- */
+function placeManette() {
+  const c = document.querySelector('#jeu canvas');
+  const pv = $('#pivot');
+  if (!c) { pv.style.display = 'none'; return; }
+  const r = c.getBoundingClientRect();
+  if (!r.width || !r.height) { pv.style.display = 'none'; return; }
+  pv.style.display = '';
+  pv.style.left = r.left + 'px';
+  pv.style.top = r.top + 'px';
+  pv.style.width = r.width + 'px';
+  pv.style.height = (r.height / 2) + 'px';
+  if (!placeManette.faites) { poseTouches(); placeManette.faites = true; }
+}
+
+/* ------------------------------------------------------------------ touches
+ * Indices libretro, ceux qu'attend `simulateInput` :
+ *   0 B · 1 Y · 2 SELECT · 3 START · 4 HAUT · 5 BAS · 6 GAUCHE · 7 DROITE
+ *   8 A · 9 X · 10 L · 11 R
+ * A n'est pas dans la liste ci-dessous : il est rendu par la PRESSION du stylet. */
+const B = 0, Y = 1, SELECT = 2, START = 3, HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8, X = 9, L = 10, R = 11;
+const TOUCHES = [
+  { id: L, t: 'L', x: 5, y: 5, w: 15, h: 13, p: true },
+  { id: R, t: 'R', x: 80, y: 5, w: 15, h: 13, p: true },
+  { id: Y, t: 'Y', x: 4, y: 62, w: 15, h: 26 },
+  { id: B, t: 'B', x: 21, y: 70, w: 15, h: 26 },
+  { id: X, t: 'X', x: 64, y: 70, w: 15, h: 26 },
+  { id: A, t: 'A', x: 81, y: 62, w: 15, h: 26 },
+  { id: SELECT, t: 'SELECT', x: 36, y: 86, w: 13, h: 10, p: true },
+  { id: START, t: 'START', x: 51, y: 86, w: 13, h: 10, p: true },
+];
+
+function poseTouches() {
+  const pv = $('#pivot');
+  for (const k of TOUCHES) {
+    const b = document.createElement('div');
+    b.className = 'kf' + (k.p ? ' pilule' : '');
+    b.textContent = k.t;
+    b.style.left = k.x + '%'; b.style.top = k.y + '%';
+    b.style.width = k.w + '%'; b.style.height = k.h + '%';
+    const bas = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('tenue'); envoieTouche(k.id, 1); };
+    const haut = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('tenue'); envoieTouche(k.id, 0); };
+    b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); bas(e); });
+    b.addEventListener('pointerup', haut);
+    b.addEventListener('pointercancel', haut);
+    pv.appendChild(b);
+  }
+}
+
+function envoieTouche(id, v) {
+  const g = jeu();
+  if (!g) return;
+  try { g.simulateInput(0, id, v); } catch (e) {}
+}
+
+/* ==========================================================================
+ *  LE PIVOT — poser = ancrer, glisser = direction, maintenir = repetition
+ *
+ *  Le coeur repete la direction tout seul tant que la touche est tenue : il n'y a
+ *  donc rien a cadencer ici, on tient la touche et le jeu fait le reste.
+ *
+ *  LE VERROU est la piece qui rend la chose jouable. Tenir une deviation en l'air
+ *  avec un stylet fatigue le poignet en deux minutes — ce n'est pas un pouce pose
+ *  sur du verre. Passe le cercle pointille, la direction reste prise : on relache la
+ *  tension, elle continue, et c'est le RETOUR vers le centre qui l'annule.
+ * ======================================================================= */
+const MORT = 16, VERROU = 74, SEUIL_A = 0.42;
+
+let pivotId = null, ax = 0, ay = 0, dirs = [], verrouille = false, presse = false;
+
+function poseDirs(nouvelles) {
+  for (const d of dirs) if (!nouvelles.includes(d)) envoieTouche(d, 0);
+  for (const d of nouvelles) if (!dirs.includes(d)) envoieTouche(d, 1);
+  dirs = nouvelles;
+}
+
+/** Huit directions : un vecteur devient au plus deux touches tenues. */
+function versDirs(dx, dy) {
+  const a = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  const s = Math.round(a / 45) % 8;
+  return [[DROITE], [DROITE, BAS], [BAS], [GAUCHE, BAS], [GAUCHE], [GAUCHE, HAUT], [HAUT], [DROITE, HAUT]][s];
+}
+
+function pression(e) {
+  // Un doigt ne rend pas de pression sur iOS (toujours 0 ou 1) : la pression ne vaut
+  // que pour le stylet, sinon le moindre appui passerait pour un A tenu.
+  if (e.pointerType !== 'pen') return 0;
+  return typeof e.pressure === 'number' ? e.pressure : 0;
+}
+
+function majPresse(p) {
+  const v = p >= SEUIL_A;
+  if (v === presse) return;
+  presse = v;
+  $('#pivot').classList.toggle('presse', v);
+  envoieTouche(A, v ? 1 : 0);
+}
+
+function pivotBas(e) {
+  if (pivotId !== null || !STYLET) return;
+  pivotId = e.pointerId;
+  const pv = $('#pivot'), r = pv.getBoundingClientRect();
+  ax = e.clientX - r.left; ay = e.clientY - r.top;
+  pv.classList.add('vif');
+  for (const el of ['#anneau', '#verrou', '#pouce']) {
+    $(el).style.left = ax + 'px'; $(el).style.top = ay + 'px';
+  }
+  try { pv.setPointerCapture(e.pointerId); } catch (err) {}
+  majPresse(pression(e));
+  e.preventDefault();
+}
+
+function pivotBouge(e) {
+  if (e.pointerId !== pivotId) return;
+  const r = $('#pivot').getBoundingClientRect();
+  const dx = (e.clientX - r.left) - ax, dy = (e.clientY - r.top) - ay;
+  const d = Math.hypot(dx, dy);
+  const p = $('#pouce');
+  const k = d > VERROU ? VERROU / d : 1;         // le pouce ne sort pas de son anneau
+  p.style.left = (ax + dx * k) + 'px'; p.style.top = (ay + dy * k) + 'px';
+  if (d > VERROU) verrouille = true;
+  if (d < MORT) { if (verrouille) { verrouille = false; poseDirs([]); } else poseDirs([]); }
+  else poseDirs(versDirs(dx, dy));
+  $('#pivot').classList.toggle('verrouille', verrouille && d >= MORT);
+  majPresse(pression(e));
+  e.preventDefault();
+}
+
+function pivotHaut(e) {
+  if (e.pointerId !== pivotId) return;
+  pivotId = null; verrouille = false;
+  poseDirs([]); majPresse(0);
+  $('#pivot').classList.remove('vif', 'verrouille', 'presse');
+}
+
+const pv = $('#pivot');
+pv.addEventListener('pointerdown', pivotBas);
+pv.addEventListener('pointermove', pivotBouge);
+pv.addEventListener('pointerup', pivotHaut);
+pv.addEventListener('pointercancel', pivotHaut);
+
+/* ==========================================================================
+ *  LA PAUSE
+ * ======================================================================= */
+function ouvrePause() {
+  if (!PRET) return;
+  const g = jeu();
+  try { if (g) g.toggleMainLoop(0); } catch (e) {}
+  poseDirs([]); majPresse(0);
+  dessineEtats();
+  $('#pause').classList.add('on');
+}
+function fermePause() {
+  $('#pause').classList.remove('on');
+  const g = jeu();
+  try { if (g) g.toggleMainLoop(1); } catch (e) {}
+}
+$('#poignee').addEventListener('pointerdown', (e) => { e.preventDefault(); ouvrePause(); });
+$('#pReprendre').onclick = fermePause;
+
+function dessineEtats() {
+  const z = $('#etats');
+  z.textContent = '';
+  const etats = (ROM && ROM.etats) || [];
+  for (let i = 1; i <= 3; i++) {
+    const e = etats.find((x) => x.slot === i);
+    const d = document.createElement('button');
+    d.className = 'etat' + (e ? ' plein' : '');
+    const s = document.createElement('span');
+    s.textContent = e ? 'instant ' + i + '\n' + depuis(e.quand) : 'libre ' + i;
+    s.style.whiteSpace = 'pre-line';
+    d.appendChild(s);
+    d.onclick = () => (e ? relit(i) : ecrit(i));
+    z.appendChild(d);
+  }
+  const libre = [1, 2, 3].find((i) => !etats.some((x) => x.slot === i));
+  $('#pSauve').querySelector('.d').textContent = libre ? 'emplacement ' + libre : 'remplace le plus vieux';
+}
+
+/** Ecrire un instant : le coeur le rend, on le depose sur le serveur. */
+async function ecrit(slot) {
+  const g = jeu();
+  if (!g) return;
+  let etat;
+  try { etat = await g.getState(); } catch (e) { return bulle('le coeur refuse de rendre l’instant'); }
+  if (!etat || !etat.length) return bulle('instant vide');
+  const r = await fetch(api('/api/rom/save?f=' + encodeURIComponent(ROM.f) + '&quoi=s' + slot),
+    { method: 'POST', body: etat });
+  if (!r.ok) return bulle('le serveur refuse l’instant');
+  const d = await r.json();
+  ROM.etats = ROM.etats.filter((x) => x.slot !== slot).concat([{ slot, quand: d.quand }]);
+  dessineEtats();
+  bulle('instant ' + slot + ' gardé');
+}
+
+/** Relire un instant : on va le chercher sur le serveur et on le rend au coeur. */
+async function relit(slot) {
+  const g = jeu();
+  if (!g) return;
+  const r = await fetch(api('/api/rom/save?f=' + encodeURIComponent(ROM.f) + '&quoi=s' + slot));
+  if (!r.ok) return bulle('instant introuvable');
+  const buf = new Uint8Array(await r.arrayBuffer());
+  try { await g.loadState(buf); } catch (e) { return bulle('le coeur refuse cet instant'); }
+  fermePause();
+  bulle('instant ' + slot + ' repris');
+}
+
+$('#pSauve').onclick = () => {
+  const etats = (ROM && ROM.etats) || [];
+  const libre = [1, 2, 3].find((i) => !etats.some((x) => x.slot === i));
+  ecrit(libre || etats.slice().sort((a, b) => a.quand - b.quand)[0].slot);
+};
+
+/**
+ * La PILE de la cartouche — ce que le jeu ecrit lui-meme quand on sauvegarde dedans.
+ * Elle vit dans le navigateur ; un Safari qu'on vide emporterait quarante heures de
+ * partie. On la depose donc AUSSI sur le serveur, toutes les deux minutes et a chaque
+ * pause. C'est une copie de securite : elle se recupere a la main.
+ */
+async function deposePile(bruyant) {
+  const g = jeu();
+  if (!g || !ROM) return;
+  let sav;
+  try { sav = await g.getSaveFile(); } catch (e) { return; }
+  if (!sav || !sav.length) { if (bruyant) bulle('le jeu n’a encore rien écrit'); return; }
+  try {
+    const r = await fetch(api('/api/rom/save?f=' + encodeURIComponent(ROM.f) + '&quoi=sav'),
+      { method: 'POST', body: sav });
+    if (bruyant) bulle(r.ok ? 'sauvegarde déposée (' + poids(sav.length) + ')' : 'dépôt refusé');
+  } catch (e) { if (bruyant) bulle('serveur injoignable'); }
+}
+$('#pPile').onclick = () => deposePile(true);
+
+$('#pStylet').onclick = () => {
+  STYLET = !STYLET;
+  $('#dStylet').textContent = STYLET ? 'active' : 'coupée';
+  if (!STYLET) { poseDirs([]); majPresse(0); }
+  bulle(STYLET ? 'le stylet pilote à nouveau' : 'stylet libre — manette Bluetooth seule');
+};
+
+$('#pQuitter').onclick = async () => {
+  await deposePile(false);
+  location.href = api('/arcade.html');
+};
+
+/* -------------------------------------------------------------- au demarrage */
+chargeRayon().then(() => {
+  const f = new URLSearchParams(location.search).get('f');
+  if (!f) return;
+  const r = ROMS.find((x) => x.f === f);
+  if (r) lance(r);
+});
+</script>
+</body>
+</html>

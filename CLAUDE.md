@@ -17,10 +17,16 @@ Points a ne jamais perdre de vue :
 - Le service est `pd.service` (systemd). Le rechargement a chaud sort en code 75,
   `Restart=always` relance — il n'y a pas de `run.sh` ici.
 - Ne supprime jamais `~/.claude/phone_director/runs/` ni `charts/`.
+- **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
+  vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
+  `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :
+  melonDS en WebAssembly (EmulatorJS, vendorise dans `public/vendor/ejs/`, ~1,6 Mo).
+  Rien n'est emule sur le VPS : il n'a ni GPU, ni les coeurs pour encoder du 60 fps, et
+  un flux video ajouterait un aller-retour reseau sur un ecran TACTILE.
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (284 controles attendus) **et les trois bancs navigateur** — `node test/layout.js`
+  (284 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
@@ -29,7 +35,11 @@ Points a ne jamais perdre de vue :
   cadre**. Le deuxieme passage existe parce que l'arbre y sort du flux de la grille et
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
-  l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere).
+  l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
+  `node test/arcade.js` (l'univers arcade : la manette au stylet. C'est la seule piece
+  qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
+  un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
+  iPad pour s'en apercevoir autrement).
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
