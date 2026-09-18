@@ -401,6 +401,28 @@ async function lance(r) {
   window.EJS_pathtodata = '/vendor/ejs/';
   window.EJS_gameUrl = URL.createObjectURL(blob);
   window.EJS_CacheLimit = 0;               // la cartouche est sur le serveur, pas dans Safari
+  /**
+   * LES REGLAGES DU COEUR, poses avant qu'il demarre. Ce sont ceux de melonDS, lus dans
+   * le coeur lui-meme — ses options vivent en clair dans son `.wasm`, il n'y a pas a
+   * les deviner.
+   *
+   * `boot_directly` est celui qui compte : sans lui, melonDS demarre sur le FIRMWARE de
+   * la console, qui reclame `bios7`, `bios9` et `firmware` — trois fichiers qu'on n'a
+   * pas et qu'on n'aura pas. Il ne plante pas pour autant : il affiche un ECRAN BLANC,
+   * indefiniment, sans un mot. En demarrage direct la cartouche se lance sans eux.
+   *
+   * `touch_mode` decide de CE QUI BOUGE LE STYLET. C'est le pendant cote coeur de tout
+   * ce qu'on envoie depuis la couche tactile : regle ailleurs que sur la souris, nos
+   * clics arrivent bien au canvas et n'y pilotent rien.
+   *
+   * `screen_layout` fige les deux ecrans empiles — c'est ce que supposent la manette
+   * (moitie haute) et la couche tactile (moitie basse).
+   */
+  window.EJS_defaultOptions = {
+    melonds_boot_directly: 'enabled',
+    melonds_touch_mode: 'Mouse',
+    melonds_screen_layout: 'Top/Bottom',
+  };
   window.EJS_gameName = joli(r.f);
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;

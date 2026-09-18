@@ -202,6 +202,17 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /^blob:/.test(String(ctx.EJS_gameUrl)));
   ok('... et elle n est pas rangee dans le navigateur',
     'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
+
+  /* Les reglages du coeur. Celui du milieu explique un ecran BLANC : sans demarrage
+   * direct, melonDS boote le firmware de la console, qui reclame trois fichiers qu'on
+   * n'a pas — il ne plante pas, il affiche du blanc, indefiniment et sans un mot. */
+  const o = ctx.EJS_defaultOptions || {};
+  ok('le coeur demarre la cartouche, pas le firmware', 'boot = ' + o.melonds_boot_directly,
+    o.melonds_boot_directly === 'enabled');
+  ok('... le stylet suit la souris, celle qu on lui envoie', 'touch = ' + o.melonds_touch_mode,
+    o.melonds_touch_mode === 'Mouse');
+  ok('... et les deux ecrans restent empiles', 'ecrans = ' + o.melonds_screen_layout,
+    o.melonds_screen_layout === 'Top/Bottom');
   ok('le mobilier d EmulatorJS est coupe',
     Object.values(ctx.EJS_Buttons).filter(Boolean).length + ' bouton(s) laisse(s)',
     Object.values(ctx.EJS_Buttons).every((v) => v === false));
