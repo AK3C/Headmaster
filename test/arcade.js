@@ -71,6 +71,8 @@ const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
 let BOUCLE = 1;             // l'etat de toggleMainLoop
 
+const CARTOUCHE = { panne: false };   // pour eprouver le chemin d'echec
+
 const ROMSERVEUR = {
   roms: [
     { f: 'Essai A.nds', taille: 134217728, quand: 1, pile: 0, etats: [{ slot: 2, quand: Date.now() - 60000 }], joue: Date.now() - 60000 },
@@ -98,6 +100,8 @@ const ctx = {
   setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
   addEventListener() {}, removeEventListener() {},
   URLSearchParams, confirm: () => true,
+  URL: { createObjectURL: () => 'blob:essai-cartouche', revokeObjectURL() {} },
+  Blob: class { constructor(bouts) { this.bouts = bouts; } },
   // le seul evenement que la page fabrique elle-meme : le clic qu'elle repose sur le
   // canvas a la place du doigt
   MouseEvent: class { constructor(type, o) { Object.assign(this, o || {}); this.type = type; } },
@@ -110,6 +114,12 @@ const ctx = {
     }
     if (s.includes('/api/roms')) return { ok: true, json: async () => ROMSERVEUR };
     if (s.includes('/api/rom/save')) return { ok: true, arrayBuffer: async () => new Uint8Array([7, 7, 7]).buffer };
+    // la cartouche : rendue SANS flux, pour emprunter le chemin de repli (un navigateur
+    // sans `body.getReader` doit charger quand meme, sans progression)
+    if (s.includes('/api/rom?')) {
+      if (CARTOUCHE.panne) return { ok: false, status: 500 };
+      return { ok: true, headers: { get: () => '2000000' }, blob: async () => ({ faux: 'cartouche' }) };
+    }
     return { ok: true, json: async () => ({}) };
   },
   Uint8Array,
@@ -180,16 +190,30 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('le poids se lit', ctx.poids(134217728), ctx.poids(134217728) === '128 Mo');
 
   /* -------------------------------------------------------------- L'ECRAN */
-  ctx.lance(vraies[0]);
+  await ctx.lance(vraies[0]);
   ok('lancer une cartouche quitte le rayon',
     el('rayon')._cls.has('off') && el('ecran')._cls.has('on') ? 'l ecran est a l affiche' : 'non',
     el('rayon')._cls.has('off') && el('ecran')._cls.has('on'));
   ok('le coeur demande est melonDS', String(ctx.EJS_core), ctx.EJS_core === 'melonds');
-  ok('la cartouche vient du serveur, pas d un CDN', String(ctx.EJS_gameUrl),
-    /^\/api\/rom\?f=/.test(String(ctx.EJS_gameUrl)));
+  // La cartouche est lue PAR NOUS et passee en `blob:`. EmulatorJS la telechargeait
+  // lui-meme et se figeait sur « Download Game Data » sans rien dire — ni message, ni
+  // progression, rien qui distingue un serveur lent d'un fichier absent.
+  ok('la cartouche est lue par la page, puis passee en blob', String(ctx.EJS_gameUrl),
+    /^blob:/.test(String(ctx.EJS_gameUrl)));
+  ok('... et elle n est pas rangee dans le navigateur',
+    'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
   ok('le mobilier d EmulatorJS est coupe',
     Object.values(ctx.EJS_Buttons).filter(Boolean).length + ' bouton(s) laisse(s)',
     Object.values(ctx.EJS_Buttons).every((v) => v === false));
+
+  // Un serveur qui refuse doit se lire au milieu de l'ecran. C'est tout le defaut qu'on
+  // corrige : le chargement restait fige sans jamais dire pourquoi.
+  CARTOUCHE.panne = true;
+  await ctx.lance(vraies[1]);
+  ok('une cartouche qui ne vient pas le DIT', el('mot').textContent,
+    /illisible/.test(el('mot').textContent) && /500/.test(el('mot').textContent));
+  CARTOUCHE.panne = false;
+  await ctx.lance(vraies[0]);
 
   document._canvas = canvas;
   ctx.demarre();
