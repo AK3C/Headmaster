@@ -1273,9 +1273,6 @@ async function rendFond(i) {
     await chargePage(i);                  // les lignes deja retouchees, avant de lever
     if (PAGES[i] === p) await leverPdf(i, true);
   } catch (e) {
-    // une page qui refuse ne doit pas emporter les autres
-    p.fondFait = false;
-    p.montee = false;
     /**
      * UN RENDU ANNULE LAISSE LE FOND A MOITIE PEINT, et a l'ancienne echelle.
      *
@@ -1287,7 +1284,17 @@ async function rendFond(i) {
      * change depuis.
      *
      * On le redemande donc nous-memes, le temps que la fenetre se stabilise.
+     *
+     * MAIS SEULEMENT SI L'ECHEC EST LE NOTRE. Un rendu annule est annule PAR le suivant,
+     * qui a deja pose sa fenetre et peint par-dessus : le perdant se reveillait ici une
+     * fraction de seconde plus tard et effacait la comptabilite du gagnant
+     * (`fondFait`, `fondVue`, `montee`), d'ou un rendu de plus a chaque cran de
+     * pincement — et une page remontee une seconde fois, texte compris.
      */
+    if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
+    // une page qui refuse ne doit pas emporter les autres
+    p.fondFait = false;
+    p.montee = false;
     p.fondVue = null;
     clearTimeout(p.fondT);
     p.fondT = setTimeout(() => rendFond(i), 120);
@@ -1412,8 +1419,13 @@ async function rendTexte(i, page, lib) {
   // plus rien — on selectionne alors du vide.
   p.txt.style.setProperty('--scale-factor', String(echelle));
   try {
+    // le meme texte que celui qu'on REECRIT sur la page : sans ca, selectionner une
+    // formule d'un TD fait sous Word copie « 𝐸𝐸 » la ou l'ecran montre « 𝐸 »
+    const tc = await page.getTextContent();
+    const doublees = fontesDoublees(tc.items);
+    if (doublees.size) for (const it of (tc.items || [])) it.str = texteDe(it, doublees);
     await lib.renderTextLayer({
-      textContent: await page.getTextContent(),
+      textContent: tc,
       container: p.txt, viewport: vp, textDivs: [],
     }).promise;
   } catch {}
@@ -3070,6 +3082,50 @@ function etatTuteur(txt) {
  * Si la page n'a pas de texte (un scan, une image), on ne touche a rien : le trait libre
  * reste. Mieux vaut un surlignage tremble qu'un surlignage disparu.
  */
+/**
+ * LE MEME CARACTERE DEUX FOIS : UN DEFAUT DE WORD, PAS UNE FAUTE DE FRAPPE.
+ *
+ * Word ecrit la table `ToUnicode` de ses fontes mathematiques en DOUBLANT chaque
+ * caractere hors du plan de base : le glyphe « 𝐸 » (U+1D438, deux unites UTF-16)
+ * s'y declare `D835DC38 D835DC38`. Le document n'a rien d'abime — c'est UN glyphe,
+ * et le canvas le peint une fois. Mais tout ce qui LIT le texte en recoit deux : la
+ * selection, le tuteur, et surtout notre propre rendu des lignes levees, qui les
+ * REECRIT a l'ecran. D'ou « 𝐸𝐸 = 𝑉𝑉𝐴𝐴 − 𝑉𝑉𝐵𝐵 » sur un enonce qui dit
+ * « 𝐸 = 𝑉𝐴 − 𝑉𝐵 » : tous les TD faits sous Word passent par la, et eux seuls —
+ * c'est le « des fois » de la duplication.
+ *
+ * On ne corrige que ce qu'on est sur de reconnaitre : une fonte dont TOUS les
+ * caracteres hors plan de base arrivent colles par paires identiques. Un document qui
+ * ecrirait vraiment deux lettres identiques cote a cote en ecrirait aussi une seule
+ * ailleurs — sa fonte n'est alors pas retenue, et on n'y touche pas.
+ */
+/** Le meme caractere hors plan de base, ecrit deux fois : on n'en garde qu'un. */
+const dedouble = (s) => String(s == null ? '' : s).replace(/([\u{10000}-\u{10FFFF}])\1/gu, '$1');
+
+/** Les fontes d'une page dont CHAQUE caractere hors plan de base arrive en double. */
+function fontesDoublees(items) {
+  const compte = new Map();
+  for (const it of (items || [])) {
+    const s = it && it.str;
+    if (!s) continue;
+    const f = it.fontName || '';
+    let c = compte.get(f);
+    if (!c) compte.set(f, (c = { paires: 0, seuls: 0 }));
+    const cs = [...s];
+    for (let k = 0; k < cs.length; k++) {
+      if (cs[k].codePointAt(0) < 0x10000) continue;
+      if (cs[k + 1] === cs[k]) { c.paires++; k++; }
+      else c.seuls++;
+    }
+  }
+  const out = new Set();
+  for (const [f, c] of compte) if (c.paires && !c.seuls) out.add(f);
+  return out;
+}
+
+/** Le texte d'un bout de page, debarrasse du doublage de Word s'il y a lieu. */
+const texteDe = (it, doublees) => (doublees && doublees.has(it.fontName) ? dedouble(it.str) : it.str);
+
 async function motsDePage(i) {
   const p = PAGES[i];
   if (!p) return [];
@@ -3086,6 +3142,7 @@ async function motsDePage(i) {
     const page = await (await DOCPDF).getPage(num);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
+    const doublees = fontesDoublees(tc.items);
     for (const it of (tc.items || [])) {
       if (!it.str || !it.str.trim() || !it.transform) continue;
       const tr = lib.Util.transform(vp.transform, it.transform);
@@ -3097,7 +3154,7 @@ async function motsDePage(i) {
       try { fo = page.commonObjs.get(it.fontName); } catch {}
       const droit = Math.abs(tr[1]) < 0.01 && Math.abs(tr[2]) < 0.01;
       mots.push({
-        s: it.str,
+        s: texteDe(it, doublees),
         x: tr[4] / vp.width, y: tr[5] / vp.height,
         w: (it.width || 0) / vp.width, h: h / vp.height,
         f: it.fontName,

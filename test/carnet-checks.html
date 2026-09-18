@@ -1125,6 +1125,60 @@ setTimeout(async()=>{
   dit('la premiere page du PDF est rendue en fond',
     !!PAGES[0].fond && PAGES[0].fond.width > 100,
     PAGES[0].fond ? PAGES[0].fond.width + 'x' + PAGES[0].fond.height : 'aucun fond');
+
+  /**
+   * LE DOUBLAGE DE WORD — « 𝐸𝐸 = 𝑉𝑉𝐴𝐴 » la ou l'enonce dit « 𝐸 = 𝑉𝐴 ».
+   *
+   * Word declare chaque lettre mathematique DEUX FOIS dans la table `ToUnicode` de sa
+   * fonte. Le canvas peint le glyphe une fois — c'est le document —, mais tout ce qui
+   * LIT le texte en recoit deux, et nous le REECRIVONS a l'ecran quand la page est
+   * levee. Les deux controles qui comptent : on reconnait la fonte fautive, et on ne
+   * touche a rien d'autre.
+   */
+  {
+    const E = String.fromCodePoint(0x1D438), V = String.fromCodePoint(0x1D449);
+    dit('le doublage de Word est reconnu',
+      fontesDoublees([{ str: E + E, fontName: 'math' }, { str: '\u2212 ' + V + V, fontName: 'math' },
+        { str: '240', fontName: 'texte' }]).has('math'),
+      'fonte(s) retenue(s) : ' + [...fontesDoublees([{ str: E + E, fontName: 'math' }])].join(','));
+    dit('une fonte mathematique saine n est pas touchee',
+      fontesDoublees([{ str: E + ' = ' + V, fontName: 'math' }]).size === 0
+      && fontesDoublees([{ str: E + E, fontName: 'math' }, { str: V, fontName: 'math' }]).size === 0,
+      'une seule lettre isolee suffit a disculper la fonte');
+    dit('le caractere double n est ecrit qu une fois',
+      dedouble(E + E) === E && dedouble('\u2212 ' + V + V) === '\u2212 ' + V,
+      JSON.stringify(dedouble(E + E)) + ' (' + [...dedouble(E + E)].length + ' caractere)');
+    dit('une lettre latine doublee reste intacte',
+      dedouble('aa ll 240') === 'aa ll 240', 'dedouble("aa ll 240") = ' + dedouble('aa ll 240'));
+    // le polycopie du banc est compose en LaTeX : rien ne doit y etre retouche
+    const tcf = await (await (await DOCPDF).getPage(1)).getTextContent();
+    dit('le polycopie du banc n est pas retouche', fontesDoublees(tcf.items).size === 0,
+      tcf.items.length + ' bouts de texte, ' + fontesDoublees(tcf.items).size + ' fonte(s) doublee(s)');
+    // ... et la chaine entiere : ce que `motsDePage` rend a `leverPdf`, sur une page
+    // hors de l'ecran pour ne rien polluer de ce qui suit
+    const j = Math.min(60, PAGES.length - 1);
+    const doc = await DOCPDF;
+    const vraiePage = doc.getPage.bind(doc);
+    doc.getPage = async (n) => {
+      const pg = await vraiePage(n);
+      return new Proxy(pg, { get(o, k) {
+        if (k === 'getTextContent') return async () => {
+          const tc = await o.getTextContent();
+          const m = tc.items.find((x) => x.str && x.str.trim()) || { transform: [12, 0, 0, 12, 50, 700], width: 8 };
+          return { items: [{ ...m, str: E + E, fontName: 'math' }] };
+        };
+        const v = o[k];
+        return typeof v === 'function' ? v.bind(o) : v;
+      } });
+    };
+    PAGES[j].mots = null;
+    const faux = await motsDePage(j);
+    doc.getPage = vraiePage;
+    PAGES[j].mots = null;
+    dit('le texte rendu a la page levee est deja corrige',
+      faux.length === 1 && faux[0].s === E,
+      'motsDePage rend ' + JSON.stringify((faux[0] || {}).s) + ' pour un glyphe declare deux fois');
+  }
   // et on ecrit PAR-DESSUS sans toucher au document
   const rp = PAGES[0].el.getBoundingClientRect();
   const cvp = PAGES[0].cv;
