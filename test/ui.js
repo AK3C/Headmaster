@@ -13,7 +13,9 @@ class El {
     this._cls = new Set(); this.hidden = false; this.value = ''; this.textContent = '';
     this.classList = {
       add: (c) => this._cls.add(c), remove: (c) => this._cls.delete(c),
-      contains: (c) => this._cls.has(c), toggle: (c) => this._cls.has(c) ? this._cls.delete(c) : this._cls.add(c),
+      contains: (c) => this._cls.has(c),
+      toggle: (c, f) => (f === undefined ? (this._cls.has(c) ? this._cls.delete(c) : this._cls.add(c))
+        : (f ? this._cls.add(c) : this._cls.delete(c))),
     };
   }
   set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
@@ -89,11 +91,16 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // l'univers carnet : la couche, son cadre, et l'interrupteur du stylet
   'notes', 'notesFrame',
   // l'univers code : la couche de l'atelier et son cadre
-  'code', 'codeFrame', 'arcade', 'arcadeFrame']) byId[id] = new El();
+  'code', 'codeFrame',
+  // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
+  // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
+  'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcadeFrame']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
 // c'est la seule facon de verifier que la mere dit bien a l'atelier quel projet
 // regarder — rien de ce message n'est visible autrement.
+for (const id of Object.keys(byId)) byId[id].id = id;
+
 const ENVOYE = { notes: [], code: [] };
 for (const [id, boite] of [['notesFrame', 'notes'], ['codeFrame', 'code']]) {
   byId[id].contentWindow = {
@@ -101,6 +108,16 @@ for (const [id, boite] of [['notesFrame', 'notes'], ['codeFrame', 'code']]) {
     focus() {}, blur() {},
   };
 }
+// La console, elle, ne recoit aucun message : on ne compte que les prises de clavier.
+// Prendre et rendre ne passent pas par le meme objet — on prend le clavier en donnant le
+// focus a la FENETRE du cadre (`contentWindow.focus()`), on le rend en floutant le CADRE
+// lui-meme. Compter les deux au meme endroit ferait passer pour muet un code qui parle.
+const ARCFOCUS = { pris: 0, rendu: 0 };
+byId.arcadeFrame.contentWindow = { focus: () => ARCFOCUS.pris++ };
+byId.arcadeFrame.blur = () => ARCFOCUS.rendu++;
+// la console est un arbre, pas une liste de noeuds : c'est en remontant les parents
+// qu'elle reconnait un doigt tombe chez elle
+for (const id of ['arcHead', 'arcMin', 'arcGrip', 'arcadeFrame']) byId[id].parentNode = byId.arcade;
 
 const docListeners = {};
 const document = {
@@ -1339,14 +1356,6 @@ setTimeout(async () => {
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee')
     + ' carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false && byId.notes.hidden === true ? 'OK' : 'KO');
-  // puis l'ARCADE, qui ferme la file. Elle n'a pas d'agent non plus — il n'y a rien a
-  // faire travailler dans un jeu —, et la fleche doit s'y arreter comme sur les deux
-  // autres univers : l'atteindre autrement demanderait de lacher le clavier.
-  key('ArrowRight');
-  console.log('62i0c. un cran de plus : l arcade :',
-    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee')
-    + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
-    byId.arcade.hidden === false && byId.code.hidden === true ? 'OK' : 'KO');
   key('ArrowRight'); key('Enter');
   console.log('62i. et la file boucle sur alpha :', noms(),
     noms() === 'g1,g3' ? 'OK' : 'KO');
@@ -1358,31 +1367,25 @@ setTimeout(async () => {
 
   // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
   cards().find((c) => c.dataset.agent === 'g1').onclick();
-  // six crans pour revenir : alpha, beta, gamma, le carnet, l'atelier, l'arcade — les
-  // trois univers ferment la file, et se visent a la fleche comme les espaces
+  // cinq crans pour revenir : alpha, beta, gamma, le carnet, l'atelier — ce dernier
+  // ferme la file depuis qu'il se vise a la fleche comme les autres
   key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight');
-  key('ArrowRight'); key('ArrowRight'); key('Enter');
+  key('ArrowRight'); key('Enter');
   console.log('62i3. et le nouveau choix survit au tour de piste :',
     'actif=' + byId.btnFilter.textContent,
     byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
 
   // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
   // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  // en reculant depuis le premier projet, on rencontre les trois univers a l'envers :
-  // l'ARCADE d'abord, puis l'ATELIER, puis le CARNET — ils ferment la file, donc ils
-  // la precedent aussi
+  // en reculant depuis le premier projet, on rencontre d'abord l'ATELIER puis le
+  // CARNET : ils ferment la file, donc ils la precedent aussi
   key('Tab'); key('ArrowLeft');
-  console.log('62j00. la fleche gauche passe d abord par l arcade :',
-    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee'),
-    byId.arcade.hidden === false ? 'OK' : 'KO');
-  key('ArrowLeft');
-  console.log('62j0. ... puis par l atelier :',
+  console.log('62j0. la fleche gauche passe par l atelier :',
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false ? 'OK' : 'KO');
   key('ArrowLeft');
   console.log('62j0b. ... puis par le carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true
-    && byId.arcade.hidden === true ? 'OK' : 'KO');
+    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
   key('ArrowLeft'); key('Enter');
   console.log('62j. la fleche gauche vise l espace precedent :',
     noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
@@ -1440,8 +1443,7 @@ setTimeout(async () => {
     const el = byId.wsitems.children.find((w) => w._cls.has('pick'));
     if (!el) return 'aucune';
     const w = el.dataset.ws;
-    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet'
-      : w === 'arcade:' ? 'arcade' : (w || '?');
+    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet' : (w || '?');
   };
   key('Tab'); key('ArrowRight');
   console.log('62j8. seul projet peuple : la fleche passe au carnet :', vise2Nom(),
@@ -1450,10 +1452,7 @@ setTimeout(async () => {
   console.log('62j8b. ... puis a l atelier :', vise2Nom(),
     vise2Nom() === 'atelier' ? 'OK' : 'KO');
   key('ArrowRight');
-  console.log('62j8c. ... puis a l arcade :', vise2Nom(),
-    vise2Nom() === 'arcade' ? 'OK' : 'KO');
-  key('ArrowRight');
-  console.log('62j8d. ... et la file boucle sur le projet :', vise2Nom(),
+  console.log('62j8c. ... et la file boucle sur le projet :', vise2Nom(),
     vise2() === 0 ? 'OK' : 'KO');
   key('Escape');
   // on remet les quatre agents pour la suite
@@ -1950,14 +1949,8 @@ setTimeout(() => {
     + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.notes.hidden === true && byId.code.hidden === false ? 'OK' : 'KO');
   key('ArrowRight');
-  console.log('70g1b. ... le cran suivant est l arcade :',
-    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee')
-    + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
-    byId.arcade.hidden === false && byId.code.hidden === true ? 'OK' : 'KO');
-  key('ArrowRight');
   console.log('70g2. ... et un cran de plus rend un vrai projet :', 'ws=' + ws(),
-    ws() !== 'carnets:' && byId.code.hidden === true
-    && byId.arcade.hidden === true ? 'OK' : 'KO');
+    ws() !== 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
   key('Escape');
 
   /* ------------------------------------------------- l'univers code : l'atelier ---
@@ -2110,4 +2103,84 @@ setTimeout(() => {
   const combien = ctx.wsList().filter((c) => c === 'carnets:').length;
   console.log('70h. l agent des carnets n ajoute pas une seconde vignette :',
     combien + ' fois « carnets: »', combien === 1 ? 'OK' : 'KO');
+  /* ======================================================================
+   *  LA CONSOLE — la fenetre des jeux, posee par-dessus l'app.
+   *
+   *  Elle n'est pas un espace de travail : rien de ce qui precede ne la
+   *  concerne, elle n'entre dans aucune file et ne referme rien. Ce qu'il faut
+   *  verifier tient en deux points — elle est TOUJOURS la, et elle ne prend le
+   *  clavier que lorsqu'on le lui donne.
+   * =================================================================== */
+  console.log('72a. la console est dans la page des le chargement :',
+    String(byId.arcadeFrame.src).split('?')[0],
+    /^\/arcade\.html/.test(String(byId.arcadeFrame.src)) ? 'OK' : 'KO');
+
+  ctx.window.innerWidth = 1280; ctx.window.innerHeight = 900;
+  ctx.arcPlace({ x: null, y: null, w: 296 });
+  // en bas a droite : 1280 - 296 - 18 = 966, et 900 - (296*1.5 + 30) - 18 = 408
+  console.log('72b. sans souvenir, elle se pose en bas a droite :',
+    byId.arcade.style.left + ' / ' + byId.arcade.style.top,
+    byId.arcade.style.left === '966px' && byId.arcade.style.top === '408px' ? 'OK' : 'KO');
+  console.log('72c. sa hauteur suit sa largeur : deux ecrans DS font du 2:3 :',
+    byId.arcade.style.width + ' → ' + byId.arcade.style.height,
+    byId.arcade.style.height === (296 * 1.5 + 30) + 'px' ? 'OK' : 'KO');
+
+  // Une fenetre poussee hors de l'ecran ne se rattrape plus : on la borne a chaque pose,
+  // et pas seulement au deplacement — passer d'un grand ecran au telephone suffit.
+  ctx.arcPlace({ x: 99999, y: 99999 });
+  console.log('72d. elle ne peut pas sortir de l ecran :',
+    byId.arcade.style.left + ' / ' + byId.arcade.style.top,
+    byId.arcade.style.left === (1280 - 296) + 'px'
+    && byId.arcade.style.top === (900 - 30) + 'px' ? 'OK' : 'KO');
+
+  // Sous 900 px il n'y a pas de place pour poser une fenetre : elle s'amarre en bas.
+  ctx.window.innerWidth = 430; ctx.window.innerHeight = 900;
+  ctx.arcPose();
+  console.log('72e. sur un telephone, elle s amarre en bas :',
+    'gauche=' + byId.arcade.style.left + ' bas=' + byId.arcade.style.bottom
+    + ' largeur=' + byId.arcade.style.width,
+    byId.arcade.style.left === '8px' && byId.arcade.style.bottom === '8px'
+    && byId.arcade.style.width === 'auto' ? 'OK' : 'KO');
+  ctx.window.innerWidth = 1280;
+  ctx.arcPose();
+
+  // `j` donne le clavier : dans cette fenetre les touches JOUENT, il ne peut donc pas
+  // lui etre laisse en permanence — on commanderait des agents en appuyant sur A.
+  ARCFOCUS.pris = 0; ARCFOCUS.rendu = 0;
+  key('j');
+  console.log('72f. « j » donne le clavier a la console :',
+    'pris ' + ARCFOCUS.pris + ' fois, liseré=' + (byId.arcade._cls.has('clav') ? 'allume' : 'eteint'),
+    ARCFOCUS.pris === 1 && byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+  key('j');
+  console.log('72g. ... et « j » le rend :',
+    'rendu ' + ARCFOCUS.rendu + ' fois, liseré=' + (byId.arcade._cls.has('clav') ? 'allume' : 'eteint'),
+    ARCFOCUS.rendu === 1 && !byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+
+  // Un doigt pose DANS la fenetre le prend, pose AILLEURS le rend. Sans ce second
+  // geste, on repartait travailler avec le clavier reste dans le jeu.
+  const doigt = (cible) => docListeners.pointerdown.forEach((fn) => fn({ target: cible }));
+  doigt(byId.arcHead);
+  console.log('72h. un doigt dans la console prend le clavier :',
+    byId.arcade._cls.has('clav') ? 'pris' : 'pas pris',
+    byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+  doigt(byId.txt);
+  console.log('72i. ... et un doigt dans l app le rend :',
+    byId.arcade._cls.has('clav') ? 'toujours au jeu' : 'rendu',
+    !byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+
+  // Repliee, la console RESTE a l'ecran : c'est ce qui la distingue d'une couche qu'on
+  // ferme — on sait toujours qu'elle est la, et ou la reprendre.
+  ctx.arcReplie(true);
+  console.log('72j. repliee, elle garde sa poignee a l ecran :',
+    'classe=' + byId.arcade.className + ' hauteur=« ' + byId.arcade.style.height + ' »',
+    byId.arcade._cls.has('min') && byId.arcade.style.height === '' ? 'OK' : 'KO');
+  console.log('72k. ... et sa place est retenue :',
+    ctx.localStorage.getItem('pd_arcade'),
+    /"min":true/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
+  // lui donner le clavier la rouvre : sinon « j » ne ferait rien de visible
+  key('j');
+  console.log('72l. « j » la rouvre quand elle est repliee :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'rouverte',
+    !byId.arcade._cls.has('min') && byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+  key('j');
 }, 8600);

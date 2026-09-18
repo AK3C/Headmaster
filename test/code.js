@@ -346,6 +346,17 @@ const srvPage = http.createServer((req, res) => {
       () => '<body class="sansterm" data-projet="' + projet + '">'));
   }
 
+  // LA CONSOLE, que l'app charge au demarrage dans sa fenetre. Meme raison que
+  // l'atelier ci-dessus, et le meme piege deja paye deux fois : sans cette route, son
+  // cadre tombe sur le repli du bas qui rend l'APP ENTIERE, controles compris. Cette
+  // copie renvoyait ses propres resultats et prenait le curseur — deux controles de la
+  // bibliotheque de l'atelier echouaient alors sans aucun rapport avec ce qu'ils
+  // mesurent. Le defaut etait ici, pas dans l'app.
+  if (req.url.startsWith('/arcade.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'arcade.html')));
+  }
+
   // LA VRAIE APP, avec l'atelier dans son cadre : c'est le seul endroit ou le pont est
   // verifie de bout en bout.
   if (/app=1/.test(req.url)) {

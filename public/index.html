@@ -279,23 +279,39 @@
   .wi.atelier .th u.c{width:44%;margin-left:18%}
   .wi.atelier .cap{background:#0a1018}
   .wi.atelier .wn{color:var(--accent)}
-  /* L'univers ARCADE — les jeux DS. Meme couche que le carnet et l'atelier : posee
-     PAR-DESSUS la grille, jamais demontee. Ici la raison est plus forte qu'ailleurs :
-     demonter le cadre tuerait le coeur melonDS, donc la partie en cours. */
-  #arcade{position:absolute;inset:0;z-index:20;
-    padding-top:env(safe-area-inset-top);
-    background:#000;display:flex}
-  #arcade[hidden]{display:none}
-  #arcade iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* Sa vignette : deux ecrans empiles, la forme d'une DS tenue droite. C'est le seul
-     dessin qui la distingue d'un coup d'oeil des deux autres univers. */
-  .wi.jeux{border-color:#4a2b46}
-  .wi.jeux .th{gap:4px;padding:7px 9px;flex-direction:column;justify-content:center}
-  .wi.jeux .th u{width:100%;border-radius:2px;background:#4a2b46}
-  .wi.jeux .th u.h{height:34%}
-  .wi.jeux .th u.b{height:34%;background:#bc8cff}
-  .wi.jeux .cap{background:#120a16}
-  .wi.jeux .wn{color:#bc8cff}
+  /* LA CONSOLE — les jeux DS, en fenetre posee par-dessus l'app.
+     `z-index:30` : au-dessus des trois colonnes ET des univers (20), en dessous du
+     voile de depot (50), du menu de l'arbre (60) et des toasts (97-99) — un message
+     ne doit jamais passer derriere un jeu. Les modales, elles, sont des `<dialog>` :
+     le navigateur les pose dans sa couche du dessus, elles gagnent sans rien demander. */
+  #arcade{position:fixed;z-index:30;display:flex;flex-direction:column;
+    background:#000;border:1px solid #2a3340;border-radius:12px;overflow:hidden;
+    box-shadow:0 18px 44px rgba(0,0,0,.6);--arcTete:30px}
+  #arcade.clav{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 18px 44px rgba(0,0,0,.6)}
+  #arcHead{height:var(--arcTete);flex:none;display:flex;align-items:center;gap:8px;
+    padding:0 6px 0 10px;background:#11161d;border-bottom:1px solid #1e2630;
+    cursor:grab;touch-action:none;user-select:none}
+  #arcade.drag #arcHead{cursor:grabbing}
+  #arcHead em{font-style:normal;font-size:10px;letter-spacing:.16em;color:#7f8ea3;font-weight:700}
+  #arcHead .sp{flex:1}
+  #arcMin{width:24px;height:20px;border-radius:5px;color:#7f8ea3;font-size:13px;
+    line-height:1;background:#1a222c;border:1px solid #28323f;cursor:pointer}
+  #arcMin:hover{color:var(--ink)}
+  #arcade iframe{flex:1;border:0;width:100%;display:block;background:#000}
+  /* Pendant un deplacement, le cadre ne doit plus rien recevoir : un iframe avale les
+     `pointermove`, et la fenetre se decrochait du doigt des qu'il passait dessus. */
+  #arcade.drag iframe{pointer-events:none}
+  #arcade.min iframe,#arcade.min #arcGrip{display:none}
+  #arcade.min{height:var(--arcTete)}
+  #arcGrip{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;
+    touch-action:none;background:
+      linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
+  @media (max-width:900px){
+    /* Un telephone n'a pas de place pour poser une fenetre : la console s'amarre en bas,
+       pleine largeur, et ne se deplace plus — d'ou la poignee qui perd son curseur. */
+    #arcHead{cursor:default}
+    #arcGrip{display:none}
+  }
   /* L'ecart avant le carnet : il est TOUJOURS le dernier, et il ne se confond pas avec
      les projets. Sur grand ecran un vide de 26 px suffit ; sous 900 px le meme element
      prend toute la largeur et force le retour a la ligne — la vignette s'affiche alors
@@ -1535,10 +1551,19 @@
        chargee A LA PREMIERE BASCULE, pas au demarrage. -->
   <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
   <section id="code" hidden><iframe id="codeFrame" title="atelier de code"></iframe></section>
-  <section id="arcade" hidden><iframe id="arcadeFrame" title="arcade"></iframe></section>
 </div>
 
 <input type="file" id="file" multiple hidden>
+<!-- LA CONSOLE. Posee par-dessus l'app, en permanence : ce n'est pas un espace ou
+     l'on se rend, c'est une fenetre qu'on garde sous les yeux pendant qu'on travaille.
+     Elle vit HORS de `#v2` — le bandeau des espaces anime ce conteneur, et un ancetre
+     transforme rend `position:fixed` relatif a lui : la console serait partie avec
+     l'animation. Sa page est chargee AU DEMARRAGE, pas a la premiere bascule. -->
+<section id="arcade">
+  <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcMin" title="replier">&#8211;</button></header>
+  <iframe id="arcadeFrame" title="arcade"></iframe>
+  <i id="arcGrip" title="redimensionner"></i>
+</section>
 <div id="drop"><span>DEPOSE TES FICHIERS</span></div>
 <div id="dessous"><i>&#8964;</i></div>
 <div id="maj">&#8635; nouvelle version — toucher pour recharger</div>
@@ -2513,10 +2538,12 @@ function applyWs(cwd, want, dir) {
  * les fleches ne repondaient plus, et aucune erreur n'etait visible a l'ecran.
  */
 const WS_CODE = 'atelier:';
-/* L'ARCADE, pour la meme raison et au meme endroit : `renderWs()` tourne des le
- * chargement et passe par `wsBarList()`, qui la nomme. */
-const WS_ARCADE = 'arcade:';
-let ARCADE_ON = false;       // l'arcade est-elle a l'ecran ?
+/* La CONSOLE est posee par-dessus l'app, en permanence : elle n'est pas un espace de
+ * travail et n'entre donc dans aucune file. Son etat est declare ICI, en haut, parce
+ * que le rendu du bandeau tourne des le chargement — un `let` pose 5 000 lignes plus
+ * bas serait en ZONE MORTE a cet instant, et le script s'arreterait net. */
+let ARCADE_MIN = false;      // repliee sur sa poignee ?
+let ARCADE_CLAV = false;     // a-t-elle le clavier ?
 
 function wsList() {
   const out = PROJECTS.map((p) => p.cwd);
@@ -5192,11 +5219,10 @@ function openWsBar() {
   WSBAR = true;
   // d'ou l'on vient, pour qu'echap y ramene : l'atelier en fait partie, sans quoi
   // annuler un tour de piste commence depuis l'atelier retombait dans un projet
-  WSFROM = ARCADE_ON ? WS_ARCADE : (CODE_ON ? WS_CODE : WS);
+  WSFROM = CODE_ON ? WS_CODE : WS;
   // jamais entre dans un espace : on vise celui de l'agent actif, pas le premier de la
   // liste — la premiere pression ne doit pas viser un projet qu'on ne regarde pas
-  const i = list.indexOf(ARCADE_ON ? WS_ARCADE
-    : (CODE_ON ? WS_CODE : (WS === null ? wsOf(CURRENT) : WS)));
+  const i = list.indexOf(CODE_ON ? WS_CODE : (WS === null ? wsOf(CURRENT) : WS));
   WSPICK = i < 0 ? 0 : i;
   const v = $('#v2'); if (v) v.classList.add('wsopen');
   renderWs();
@@ -5251,7 +5277,7 @@ function wsBarMove(dir) {
  * sauter revenait a ne jamais pouvoir y entrer autrement qu'au doigt ou a la lettre.
  */
 function wsVisable(cwd) {
-  if (estNotes(cwd) || cwd === WS_CODE || cwd === WS_ARCADE) return true;
+  if (estNotes(cwd) || cwd === WS_CODE) return true;
   return AGENTS.some((a) => wsKey(a) === cwd);
 }
 
@@ -5261,11 +5287,6 @@ function wsVisable(cwd) {
  * qui distingue les deux.
  */
 function wsBarVa(cwd, dir) {
-  if (cwd === WS_ARCADE) {
-    if (!$('#notes').hidden) showNotes(false);
-    if (CODE_ON) showCode(false);
-    return void showArcade(true);
-  }
   if (cwd === WS_CODE) {
     // un seul univers a l'ecran : venir du carnet a la fleche doit le refermer, sinon
     // ses pages restent posees SOUS l'atelier et reapparaissent en le quittant
@@ -5273,7 +5294,6 @@ function wsBarVa(cwd, dir) {
     return void showCode(true);
   }
   if (CODE_ON) showCode(false);
-  if (ARCADE_ON) showArcade(false);
   applyWs(cwd, undefined, dir);
 }
 
@@ -5291,10 +5311,8 @@ function wsBarEnter(i) {
   if (!cwd) return;
   // l'atelier est deja la si l'on vient de le viser a la fleche : `showCode` est sans
   // effet, mais le chiffre, lui, y saute depuis n'importe ou
-  if (cwd === WS_ARCADE) return void showArcade(true);
   if (cwd === WS_CODE) return void showCode(true);
   if (CODE_ON) showCode(false);
-  if (ARCADE_ON) showArcade(false);
   if (cwd !== WS) applyWs(cwd, undefined, sens);
 }
 
@@ -5303,10 +5321,8 @@ function wsBarCancel() {
   const from = WSFROM;
   const sens = wsBarList().indexOf(from) <= WSPICK ? -1 : 1;
   closeWsBar();
-  if (from === WS_ARCADE) return void showArcade(true);
   if (from === WS_CODE) return void showCode(true);
   if (CODE_ON) showCode(false);
-  if (ARCADE_ON) showArcade(false);
   if (from !== null && from !== WS) applyWs(from, undefined, sens);
 }
 
@@ -6990,7 +7006,6 @@ function showNotes(on) {
   // regarde ; il ne le suit plus, c'est donc au carnet de lui laisser la place — sinon
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
   if (on && CODE_ON) showCode(false);
-  if (on && ARCADE_ON) showArcade(false);
   majFocusNotes();
 }
 
@@ -7330,7 +7345,7 @@ window.addEventListener('message', (ev) => {
  * fleches d'agent) continue donc de lire `wsList()` sans rien savoir de l'atelier.
  */
 function wsBarList() {
-  return wsList().concat([WS_CODE, WS_ARCADE]);
+  return wsList().concat([WS_CODE]);
 }
 
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?
@@ -7457,103 +7472,189 @@ function toggleCode() {
   // plus le projet qu'elle regarde ; elle le PROPOSE seulement, et seulement s'il
   // n'a encore rien d'ouvert (voir `pd === 'projet'` dans l'atelier).
   if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
-  if (ARCADE_ON) showArcade(false);
   showCode(true);
 }
 
 /* =========================================================================
- *  L'UNIVERS ARCADE — les jeux DS.
+ *  LA CONSOLE — les jeux DS, en fenetre posee par-dessus l'app.
  *
- *  Meme couche que le carnet et l'atelier, et la meme raison de ne JAMAIS la
- *  demonter — ici plus forte qu'ailleurs : le coeur melonDS vit dans ce cadre.
- *  Le retirer du document tuerait la partie en cours, sans rien demander. On le
- *  cache, on ne le detruit pas ; une partie survit donc a un aller-retour vers
- *  les agents, et le son se tait tout seul quand l'iframe est masquee.
+ *  Ce n'est PAS un univers, et c'est tout l'ecart avec le carnet et l'atelier :
+ *  on ne s'y rend pas, elle est la. Elle ne prend aucune place dans la file des
+ *  espaces, ne referme rien en s'ouvrant, et n'est jamais demontee — le coeur
+ *  melonDS vit dans ce cadre, le retirer du document tuerait la partie en cours.
+ *  Sa page est donc chargee AU DEMARRAGE et ne bouge plus ; ce qui change, c'est
+ *  ou la fenetre est posee, sa taille, et qui tient le clavier.
  *
- *  L'arcade n'est PAS un espace de travail : elle ne change ni `WS`, ni les
- *  agents affiches, ni le chiffre des autres vignettes. Elle n'a pas d'agent par
- *  nature — il n'y a rien a y faire travailler.
+ *  LE CLAVIER est le point delicat. Dans cette fenetre, les touches ne naviguent
+ *  pas : elles JOUENT. Le laisser au cadre en permanence reviendrait a commander
+ *  des agents en appuyant sur A. Il ne lui est donc donne que sur une intention
+ *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
+ *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-let ARCADE_CHARGE = false;   // sa page est-elle deja chargee ?
+const ARC_DEF = { x: null, y: null, w: 296 };     // x/y nuls = en bas a droite
+let ARC = Object.assign({}, ARC_DEF);
 
-function showArcade(on) {
-  const box = $('#arcade');
-  if (!box) return;
-  if (on && !ARCADE_CHARGE) {
-    const f = $('#arcadeFrame');
-    // `?v=` : l'app est servie sans cache, mais un iframe garde volontiers sa page en
-    // memoire — et ses boutons appelleraient alors des routes qui n'existent plus
-    if (f) f.src = '/arcade.html?v=' + Date.now();
-    ARCADE_CHARGE = true;
+function arcLis() {
+  try { return Object.assign({}, ARC_DEF, JSON.parse(localStorage.getItem('pd_arcade') || '{}')); }
+  catch (e) { return Object.assign({}, ARC_DEF); }
+}
+function arcEcris() {
+  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, min: ARCADE_MIN })); }
+  catch (e) {}
+}
+/** Sous 900 px, la fenetre s'amarre : un telephone n'a pas de place pour en poser une. */
+function arcEtroit() { return (window.innerWidth || 1024) < 900; }
+
+/**
+ * Poser la fenetre. Tout passe par ici — ouverture, deplacement, repli, rotation de
+ * l'iPad — pour qu'il n'y ait qu'UN endroit qui decide ou elle est. Les bornes sont
+ * recalculees a chaque fois : une fenetre posee a droite d'un grand ecran se retrouvait
+ * hors de vue en passant au telephone, et il n'y avait plus aucun moyen de la rattraper.
+ */
+function arcPose() {
+  const el = $('#arcade');
+  if (!el || !el.style) return;
+  if (el.classList) {
+    el.classList.toggle('min', !!ARCADE_MIN);
+    el.classList.toggle('clav', !!ARCADE_CLAV);
   }
-  ARCADE_ON = !!on;
-  box.hidden = !on;
-  // INERTE quand elle est fermee, comme l'atelier : sans cela un `focus()` tardif pose
-  // DANS le cadre revient apres coup en faire l'element actif de l'app, et plus une
-  // touche ne repond. `hidden` ne suffit pas, le focus arrive APRES.
-  const cadre = $('#arcadeFrame');
-  if (cadre) {
-    try { cadre.inert = !on; } catch {}
-    if (cadre.setAttribute && cadre.removeAttribute) {
-      if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
-    }
+  const W = window.innerWidth || 1024, H = window.innerHeight || 768, TETE = 30;
+  if (arcEtroit()) {
+    el.style.left = '8px'; el.style.right = '8px'; el.style.width = 'auto';
+    el.style.top = 'auto'; el.style.bottom = '8px';
+    el.style.height = ARCADE_MIN ? '' : Math.round(Math.min(H * 0.55, (W - 16) * 1.5 + TETE)) + 'px';
+    return;
   }
-  majFocusArcade();
-  renderWs();                  // la vignette ARCADE s'allume, ou s'eteint
+  el.style.right = 'auto'; el.style.bottom = 'auto';
+  // la hauteur suit la largeur : deux ecrans DS empiles font du 2:3, et une fenetre
+  // libre de ses proportions n'aurait montre que des bandes noires
+  const w = Math.max(190, Math.min(ARC.w, W - 20));
+  const h = Math.round(w * 1.5) + TETE;
+  const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
+  const y = ARC.y === null ? Math.max(8, H - h - 18) : Math.max(0, Math.min(ARC.y, H - TETE));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.style.width = w + 'px';
+  el.style.height = ARCADE_MIN ? '' : h + 'px';
 }
 
 /**
- * A qui appartient le clavier. Meme regle que pour les deux autres univers : l'arcade
- * le prend quand elle est a l'ecran, SAUF tant que le bandeau des espaces est ouvert.
- *
- * Il y a ici une raison de plus qu'ailleurs : dans l'arcade, les touches ne naviguent
- * pas, elles JOUENT. Une manette Bluetooth passe par le clavier du cadre ; le laisser a
- * la page mere reviendrait a commander des agents en appuyant sur A.
+ * Poser la fenetre a un endroit et a une taille. C'est le seul chemin d'ecriture vers
+ * `ARC` — un `let` n'est pas atteignable depuis le banc d'essai, alors qu'une fonction
+ * declaree au premier niveau l'est. Ce qui decide d'une mise en page doit pouvoir se
+ * verifier sans navigateur.
  */
-function majFocusArcade() {
+function arcPlace(o) {
+  if (!o) return;
+  if ('x' in o) ARC.x = o.x;
+  if ('y' in o) ARC.y = o.y;
+  if ('w' in o) ARC.w = o.w;
+  arcPose();
+}
+
+/** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
+ *  qui la distingue d'une couche qu'on ferme — on sait toujours qu'elle est la. */
+function arcReplie(on) {
+  ARCADE_MIN = on === undefined ? !ARCADE_MIN : !!on;
+  if (ARCADE_MIN && ARCADE_CLAV) arcClavier(false);
+  arcPose(); arcEcris();
+}
+
+/** Donner le clavier a la console, ou le reprendre. */
+function arcClavier(on) {
+  ARCADE_CLAV = !!on;
   const f = $('#arcadeFrame');
-  const dedans = ARCADE_ON && !WSBAR;
-  if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
-  if (!dedans && f) {
-    try { f.blur(); } catch {}
-    try { window.focus(); } catch {}
+  if (ARCADE_CLAV) {
+    if (ARCADE_MIN) { ARCADE_MIN = false; arcEcris(); }
+    if (f && f.contentWindow) { try { f.contentWindow.focus(); } catch (e) {} }
+  } else if (f) {
+    // On REPREND le clavier sans condition, comme pour l'atelier : la page de la console
+    // pose elle-meme le curseur dans son champ peu apres son ouverture, donc apres notre
+    // blur — et le clavier serait reste dans le cadre, fenetre repliee.
+    try { f.blur(); } catch (e) {}
+    try { window.focus(); } catch (e) {}
   }
+  arcPose();
 }
 
-/**
- * La vignette ARCADE, en queue de rangee. Posee APRES celle de l'atelier : l'ordre des
- * tuiles doit suivre `wsBarList()`, sinon la fleche et le chiffre ne designent plus la
- * meme chose — on viserait une vignette et l'on entrerait dans une autre.
- */
-const _renderWsArcade = renderWs;
-renderWs = function () {
-  _renderWsArcade();
-  const box = $('#wsitems');
-  if (!box || !document.createElement) return;
-  // L'arcade a l'ecran, c'est ELLE qu'on regarde : laisser une autre vignette allumee
-  // ferait croire qu'on est encore dans cet espace, et donc que la taper ne sert a rien.
-  if (ARCADE_ON) {
-    for (const t of document.querySelectorAll('#wsitems .wi')) t.classList.remove('on');
-  }
-  const i = wsBarList().indexOf(WS_ARCADE);
-  const el = document.createElement('div');
-  el.className = 'wi jeux' + (ARCADE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
-  el.title = 'arcade (j)';
-  el.dataset.ws = WS_ARCADE;
-  el.innerHTML = '<div class="th"><u class="h"></u><u class="b"></u></div>'
-    + (i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '')
-    + '<div class="cap"><em class="wn">ARCADE</em></div>';
-  el.onclick = () => { closeWsBar(); if (!ARCADE_ON) toggleArcade(); };
-  box.appendChild(el);
-};
+/** `j` : prendre le clavier, ou le rendre. */
+function toggleArcade() { arcClavier(!ARCADE_CLAV); }
 
-/** `j` : entrer dans l'arcade, ou en sortir. */
-function toggleArcade() {
-  if (ARCADE_ON) return showArcade(false);
-  if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
-  if (CODE_ON) showCode(false);
-  showArcade(true);
+/** Le pointeur est-il dans la console ? Sert a savoir s'il faut lui rendre le clavier. */
+function dansArcade(n) {
+  for (let e = n; e; e = e.parentNode) if (e.id === 'arcade') return true;
+  return false;
 }
+
+(() => {
+  const el = $('#arcade');
+  if (!el || !el.addEventListener) return;
+  const sauve = arcLis();
+  ARC = { x: sauve.x, y: sauve.y, w: sauve.w };
+  ARCADE_MIN = !!sauve.min;
+
+  // La page est chargee TOUT DE SUITE : la console est censee etre la, pas apparaitre
+  // au premier clic. Le coeur melonDS, lui, n'est telecharge qu'au lancement d'un jeu.
+  const f = $('#arcadeFrame');
+  if (f) f.src = '/arcade.html?v=' + Date.now();
+  arcPose();
+
+  let prise = null;   // { quoi: 'deplace' | 'taille', x, y, ox, oy, ow }
+  const tete = $('#arcHead'), grip = $('#arcGrip');
+
+  const debut = (quoi) => (e) => {
+    if (arcEtroit()) return;                       // amarree : rien a deplacer
+    if (e.target && e.target.id === 'arcMin') return;
+    const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: ARC.w };
+    prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width };
+    if (el.classList) el.classList.add('drag');
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.preventDefault) e.preventDefault();
+  };
+  const bouge = (e) => {
+    if (!prise) return;
+    const dx = e.clientX - prise.x, dy = e.clientY - prise.y;
+    if (prise.quoi === 'deplace') { ARC.x = prise.ox + dx; ARC.y = prise.oy + dy; }
+    else ARC.w = prise.ow + dx;
+    arcPose();
+    if (e.preventDefault) e.preventDefault();
+  };
+  const fin = () => {
+    if (!prise) return;
+    prise = null;
+    if (el.classList) el.classList.remove('drag');
+    // on range les bornes appliquees, pas les valeurs brutes : sinon une fenetre
+    // poussee hors de l'ecran revient hors de l'ecran au prochain chargement
+    const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r) { ARC.x = Math.round(r.left); ARC.y = Math.round(r.top); ARC.w = Math.round(r.width); }
+    arcEcris();
+  };
+  for (const [n, fn] of [['pointerdown', debut('deplace')], ['pointermove', bouge],
+    ['pointerup', fin], ['pointercancel', fin]]) if (tete) tete.addEventListener(n, fn);
+  for (const [n, fn] of [['pointerdown', debut('taille')], ['pointermove', bouge],
+    ['pointerup', fin], ['pointercancel', fin]]) if (grip) grip.addEventListener(n, fn);
+
+  const min = $('#arcMin');
+  if (min) min.onclick = () => arcReplie();
+
+  // Un doigt pose DANS la console lui donne le clavier ; pose ailleurs, il le rend.
+  // En phase de capture : sans cela, un clic sur un bouton de l'app qui arrete la
+  // propagation ne nous parvenait pas, et le clavier restait dans le jeu.
+  if (document.addEventListener) {
+    document.addEventListener('pointerdown', (e) => {
+      const dedans = dansArcade(e.target);
+      if (dedans && !ARCADE_CLAV) arcClavier(true);
+      else if (!dedans && ARCADE_CLAV) arcClavier(false);
+    }, true);
+  }
+  // La console rend le clavier d'elle-meme : echap, dans sa page, nous le renvoie.
+  if (window.addEventListener) {
+    window.addEventListener('message', (e) => {
+      if (e && e.data && e.data.pd === 'arcade-rend') arcClavier(false);
+    });
+    window.addEventListener('resize', arcPose);
+  }
+})();
+
 
 /**
  * L'agent de l'atelier : celui du projet, comme le tuteur est celui des carnets. Il nait
@@ -7668,7 +7769,6 @@ ditBandeau = function () {
     try { f.contentWindow.postMessage({ pd: 'wsbar', open: !!WSBAR }, '*'); } catch {}
   }
   majFocusCode();
-  majFocusArcade();
   return r;
 };
 /**
@@ -7689,7 +7789,6 @@ applyWs = function (cwd, want, dir) {
   const bouge = cwd !== WS;
   const r = _applyWsCode(cwd, want, dir);
   if (bouge && CODE_ON) showCode(false);
-  if (bouge && ARCADE_ON) showArcade(false);
   if (CODE_CHARGE) ditProjetAuCode(false);
   return r;
 };
@@ -7698,7 +7797,6 @@ applyWs = function (cwd, want, dir) {
 const _pickWsCode = pickWs;
 pickWs = function (cwd) {
   if (CODE_ON) showCode(false);
-  if (ARCADE_ON) showArcade(false);
   return _pickWsCode(cwd);
 };
 

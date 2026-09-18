@@ -17,6 +17,13 @@ Points a ne jamais perdre de vue :
 - Le service est `pd.service` (systemd). Le rechargement a chaud sort en code 75,
   `Restart=always` relance — il n'y a pas de `run.sh` ici.
 - Ne supprime jamais `~/.claude/phone_director/runs/` ni `charts/`.
+- **L'arcade est une FENETRE, pas un espace de travail.** Elle est posee par-dessus
+  l'app en permanence (`#arcade`, `z-index:30`, hors de `#v2` — un ancetre transforme
+  rendrait `position:fixed` relatif a lui), on ne s'y rend pas. Son cadre n'est JAMAIS
+  demonte : le coeur melonDS y vit, le retirer du document tuerait la partie en cours.
+  Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
+  repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
+  laisser reviendrait a commander des agents en appuyant sur A.
 - **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
   vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
   `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :
@@ -26,7 +33,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (288 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (296 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et

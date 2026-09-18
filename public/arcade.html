@@ -617,6 +617,17 @@ $('#pQuitter').onclick = async () => {
   location.href = api('/arcade.html');
 };
 
+/* La console vit dans une fenetre posee sur l'app : il faut donc pouvoir LUI RENDRE
+ * le clavier sans lacher la souris. Echap le renvoie a la page mere — sans cette
+ * sortie, une fois le curseur dans le cadre plus aucune touche de l'app ne repondait,
+ * et il fallait aller cliquer ailleurs pour s'en tirer. */
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('#pause').classList.contains('on')) return;   // echap ferme d'abord la pause
+  if (window.parent === window) return;               // page ouverte seule : rien a rendre
+  try { window.parent.postMessage({ pd: 'arcade-rend' }, '*'); } catch (err) {}
+});
+
 /* -------------------------------------------------------------- au demarrage */
 chargeRayon().then(() => {
   const f = new URLSearchParams(location.search).get('f');
