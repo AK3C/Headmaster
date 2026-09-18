@@ -306,12 +306,6 @@
   #arcGrip{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;
     touch-action:none;background:
       linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
-  @media (max-width:900px){
-    /* Un telephone n'a pas de place pour poser une fenetre : la console s'amarre en bas,
-       pleine largeur, et ne se deplace plus — d'ou la poignee qui perd son curseur. */
-    #arcHead{cursor:default}
-    #arcGrip{display:none}
-  }
   /* L'ecart avant le carnet : il est TOUJOURS le dernier, et il ne se confond pas avec
      les projets. Sur grand ecran un vide de 26 px suffit ; sous 900 px le meme element
      prend toute la largeur et force le retour a la ligne — la vignette s'affiche alors
@@ -7491,7 +7485,22 @@ function toggleCode() {
  *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
  *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-const ARC_DEF = { x: null, y: null, w: 296 };     // x/y nuls = en bas a droite
+const ARC_DEF = { x: null, y: null, w: null };    // tout nul = taille et place d'origine
+const ARC_TETE = 30;                             // la poignee, en pixels
+const ARC_MIN = 150;                             // en dessous, on ne voit plus rien
+
+/**
+ * La taille d'origine : un NEUVIEME de l'ecran, proportions gardees.
+ *
+ * On vise une SURFACE, pas une largeur : c'est ce qui se voit. Les deux ecrans DS
+ * empiles font du 2:3, la fenetre mesure donc `w` sur `1,5 w` plus sa poignee, et
+ * `1,5 w² + tete·w = surface/9` se resout a la main — inutile de tatonner.
+ */
+function arcTaille(W, H) {
+  const cible = (W * H) / 9;
+  const w = (-ARC_TETE + Math.sqrt(ARC_TETE * ARC_TETE + 6 * cible)) / 3;
+  return Math.max(ARC_MIN, Math.min(Math.round(w), W - 16));
+}
 let ARC = Object.assign({}, ARC_DEF);
 
 function arcLis() {
@@ -7502,9 +7511,6 @@ function arcEcris() {
   try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, min: ARCADE_MIN })); }
   catch (e) {}
 }
-/** Sous 900 px, la fenetre s'amarre : un telephone n'a pas de place pour en poser une. */
-function arcEtroit() { return (window.innerWidth || 1024) < 900; }
-
 /**
  * Poser la fenetre. Tout passe par ici — ouverture, deplacement, repli, rotation de
  * l'iPad — pour qu'il n'y ait qu'UN endroit qui decide ou elle est. Les bornes sont
@@ -7518,20 +7524,14 @@ function arcPose() {
     el.classList.toggle('min', !!ARCADE_MIN);
     el.classList.toggle('clav', !!ARCADE_CLAV);
   }
-  const W = window.innerWidth || 1024, H = window.innerHeight || 768, TETE = 30;
-  if (arcEtroit()) {
-    el.style.left = '8px'; el.style.right = '8px'; el.style.width = 'auto';
-    el.style.top = 'auto'; el.style.bottom = '8px';
-    el.style.height = ARCADE_MIN ? '' : Math.round(Math.min(H * 0.55, (W - 16) * 1.5 + TETE)) + 'px';
-    return;
-  }
+  const W = window.innerWidth || 1024, H = window.innerHeight || 768;
   el.style.right = 'auto'; el.style.bottom = 'auto';
   // la hauteur suit la largeur : deux ecrans DS empiles font du 2:3, et une fenetre
   // libre de ses proportions n'aurait montre que des bandes noires
-  const w = Math.max(190, Math.min(ARC.w, W - 20));
-  const h = Math.round(w * 1.5) + TETE;
+  const w = Math.max(ARC_MIN, Math.min(ARC.w === null ? arcTaille(W, H) : ARC.w, W - 16));
+  const h = Math.round(w * 1.5) + ARC_TETE;
   const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
-  const y = ARC.y === null ? Math.max(8, H - h - 18) : Math.max(0, Math.min(ARC.y, H - TETE));
+  const y = ARC.y === null ? Math.max(8, H - h - 18) : Math.max(0, Math.min(ARC.y, H - ARC_TETE));
   el.style.left = x + 'px'; el.style.top = y + 'px';
   el.style.width = w + 'px';
   el.style.height = ARCADE_MIN ? '' : h + 'px';
@@ -7602,7 +7602,6 @@ function dansArcade(n) {
   const tete = $('#arcHead'), grip = $('#arcGrip');
 
   const debut = (quoi) => (e) => {
-    if (arcEtroit()) return;                       // amarree : rien a deplacer
     if (e.target && e.target.id === 'arcMin') return;
     const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: ARC.w };
     prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width };

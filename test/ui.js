@@ -2115,44 +2115,58 @@ setTimeout(() => {
     String(byId.arcadeFrame.src).split('?')[0],
     /^\/arcade\.html/.test(String(byId.arcadeFrame.src)) ? 'OK' : 'KO');
 
+  const px = (v) => parseFloat(v) || 0;
+  const surface = () => px(byId.arcade.style.width) * px(byId.arcade.style.height);
+
   ctx.window.innerWidth = 1280; ctx.window.innerHeight = 900;
-  ctx.arcPlace({ x: null, y: null, w: 296 });
-  // en bas a droite : 1280 - 296 - 18 = 966, et 900 - (296*1.5 + 30) - 18 = 408
+  ctx.arcPlace({ x: null, y: null, w: null });
+  // en bas a droite : 1280 - 282 - 18 = 980, et 900 - (282*1,5 + 30) - 18 = 429
   console.log('72b. sans souvenir, elle se pose en bas a droite :',
     byId.arcade.style.left + ' / ' + byId.arcade.style.top,
-    byId.arcade.style.left === '966px' && byId.arcade.style.top === '408px' ? 'OK' : 'KO');
-  console.log('72c. sa hauteur suit sa largeur : deux ecrans DS font du 2:3 :',
+    byId.arcade.style.left === '980px' && byId.arcade.style.top === '429px' ? 'OK' : 'KO');
+
+  // Un NEUVIEME de l'ecran : c'est une SURFACE qu'on vise, pas une largeur — c'est elle
+  // qu'on voit. La largeur qui la rend depend donc de la forme de l'ecran.
+  console.log('72c. elle occupe un neuvieme de l ecran :',
+    'un ' + (1280 * 900 / surface()).toFixed(1) + 'eme de l ecran',
+    Math.abs(1280 * 900 / surface() - 9) < 0.3 ? 'OK' : 'KO');
+  console.log('72d. sa hauteur suit sa largeur : deux ecrans DS font du 2:3 :',
     byId.arcade.style.width + ' → ' + byId.arcade.style.height,
-    byId.arcade.style.height === (296 * 1.5 + 30) + 'px' ? 'OK' : 'KO');
+    byId.arcade.style.height === (282 * 1.5 + 30) + 'px' ? 'OK' : 'KO');
 
   // Une fenetre poussee hors de l'ecran ne se rattrape plus : on la borne a chaque pose,
   // et pas seulement au deplacement — passer d'un grand ecran au telephone suffit.
   ctx.arcPlace({ x: 99999, y: 99999 });
-  console.log('72d. elle ne peut pas sortir de l ecran :',
+  console.log('72e. elle ne peut pas sortir de l ecran :',
     byId.arcade.style.left + ' / ' + byId.arcade.style.top,
-    byId.arcade.style.left === (1280 - 296) + 'px'
+    byId.arcade.style.left === (1280 - 282) + 'px'
     && byId.arcade.style.top === (900 - 30) + 'px' ? 'OK' : 'KO');
 
-  // Sous 900 px il n'y a pas de place pour poser une fenetre : elle s'amarre en bas.
+  // SUR UN TELEPHONE AUSSI c'est une fenetre. Elle s'y amarrait en bas, pleine largeur :
+  // elle prenait la moitie de l'ecran et ne se deplacait plus, ce qui est exactement ce
+  // qu'on ne veut pas d'une console — on la pousse la ou elle ne gene pas.
   ctx.window.innerWidth = 430; ctx.window.innerHeight = 900;
-  ctx.arcPose();
-  console.log('72e. sur un telephone, elle s amarre en bas :',
-    'gauche=' + byId.arcade.style.left + ' bas=' + byId.arcade.style.bottom
-    + ' largeur=' + byId.arcade.style.width,
-    byId.arcade.style.left === '8px' && byId.arcade.style.bottom === '8px'
-    && byId.arcade.style.width === 'auto' ? 'OK' : 'KO');
+  ctx.arcPlace({ x: null, y: null, w: null });
+  console.log('72f. sur un telephone, elle reste un neuvieme :',
+    byId.arcade.style.width + ' x ' + byId.arcade.style.height
+    + ' — un ' + (430 * 900 / surface()).toFixed(1) + 'eme',
+    Math.abs(430 * 900 / surface() - 9) < 0.3 && byId.arcade.style.width !== 'auto' ? 'OK' : 'KO');
+  ctx.arcPlace({ x: 12, y: 12 });
+  console.log('72g. ... et elle s y deplace comme ailleurs :',
+    byId.arcade.style.left + ' / ' + byId.arcade.style.top,
+    byId.arcade.style.left === '12px' && byId.arcade.style.top === '12px' ? 'OK' : 'KO');
   ctx.window.innerWidth = 1280;
-  ctx.arcPose();
+  ctx.arcPlace({ x: null, y: null });
 
   // `j` donne le clavier : dans cette fenetre les touches JOUENT, il ne peut donc pas
   // lui etre laisse en permanence — on commanderait des agents en appuyant sur A.
   ARCFOCUS.pris = 0; ARCFOCUS.rendu = 0;
   key('j');
-  console.log('72f. « j » donne le clavier a la console :',
+  console.log('72h. « j » donne le clavier a la console :',
     'pris ' + ARCFOCUS.pris + ' fois, liseré=' + (byId.arcade._cls.has('clav') ? 'allume' : 'eteint'),
     ARCFOCUS.pris === 1 && byId.arcade._cls.has('clav') ? 'OK' : 'KO');
   key('j');
-  console.log('72g. ... et « j » le rend :',
+  console.log('72i. ... et « j » le rend :',
     'rendu ' + ARCFOCUS.rendu + ' fois, liseré=' + (byId.arcade._cls.has('clav') ? 'allume' : 'eteint'),
     ARCFOCUS.rendu === 1 && !byId.arcade._cls.has('clav') ? 'OK' : 'KO');
 
@@ -2160,26 +2174,26 @@ setTimeout(() => {
   // geste, on repartait travailler avec le clavier reste dans le jeu.
   const doigt = (cible) => docListeners.pointerdown.forEach((fn) => fn({ target: cible }));
   doigt(byId.arcHead);
-  console.log('72h. un doigt dans la console prend le clavier :',
+  console.log('72j. un doigt dans la console prend le clavier :',
     byId.arcade._cls.has('clav') ? 'pris' : 'pas pris',
     byId.arcade._cls.has('clav') ? 'OK' : 'KO');
   doigt(byId.txt);
-  console.log('72i. ... et un doigt dans l app le rend :',
+  console.log('72k. ... et un doigt dans l app le rend :',
     byId.arcade._cls.has('clav') ? 'toujours au jeu' : 'rendu',
     !byId.arcade._cls.has('clav') ? 'OK' : 'KO');
 
   // Repliee, la console RESTE a l'ecran : c'est ce qui la distingue d'une couche qu'on
   // ferme — on sait toujours qu'elle est la, et ou la reprendre.
   ctx.arcReplie(true);
-  console.log('72j. repliee, elle garde sa poignee a l ecran :',
+  console.log('72l. repliee, elle garde sa poignee a l ecran :',
     'classe=' + byId.arcade.className + ' hauteur=« ' + byId.arcade.style.height + ' »',
     byId.arcade._cls.has('min') && byId.arcade.style.height === '' ? 'OK' : 'KO');
-  console.log('72k. ... et sa place est retenue :',
+  console.log('72m. ... et sa place est retenue :',
     ctx.localStorage.getItem('pd_arcade'),
     /"min":true/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
   // lui donner le clavier la rouvre : sinon « j » ne ferait rien de visible
   key('j');
-  console.log('72l. « j » la rouvre quand elle est repliee :',
+  console.log('72n. « j » la rouvre quand elle est repliee :',
     byId.arcade._cls.has('min') ? 'toujours repliee' : 'rouverte',
     !byId.arcade._cls.has('min') && byId.arcade._cls.has('clav') ? 'OK' : 'KO');
   key('j');

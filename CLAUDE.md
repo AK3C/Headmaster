@@ -24,6 +24,10 @@ Points a ne jamais perdre de vue :
   Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
   repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
   laisser reviendrait a commander des agents en appuyant sur A.
+  Sa taille d'origine est un NEUVIEME de l'ecran (`arcTaille`) : c'est une SURFACE
+  qu'on vise et non une largeur, la largeur qui la rend depend donc de la forme de
+  l'ecran. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
+  pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
 - **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
   vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
   `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :
@@ -33,7 +37,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (296 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (298 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
