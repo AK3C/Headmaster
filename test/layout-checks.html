@@ -138,15 +138,24 @@ setTimeout(async () => {
       + ' carnet=' + (document.querySelector('#notes').hidden ? 'cache' : 'affiche'));
     touche('ArrowRight');
     await dors(120);
-    R('et le cran suivant fait sortir des deux', WS === '/p'
-      && document.querySelector('#code').hidden, 'ws=' + WS);
+    R('un cran de plus : l arcade', !document.querySelector('#arcade').hidden
+      && document.querySelector('#code').hidden,
+      'arcade=' + (document.querySelector('#arcade').hidden ? 'cache' : 'affiche')
+      + ' atelier=' + (document.querySelector('#code').hidden ? 'cache' : 'affiche'));
+    touche('ArrowRight');
+    await dors(120);
+    R('et le cran suivant fait sortir des trois', WS === '/p'
+      && document.querySelector('#code').hidden
+      && document.querySelector('#arcade').hidden, 'ws=' + WS);
     touche('Escape');
     await dors(60);
     // `Escape` ramene D'OU L'ON VIENT : le carnet, puisque le tour de piste est parti de
     // lui. Tout ce qui suit se mesure dans l'app — on referme sa couche.
     if (!document.querySelector('#notes').hidden) { touche('n'); await dors(200); }
+    if (!document.querySelector('#arcade').hidden) { touche('j'); await dors(200); }
     R('le carnet est bien referme avant la suite',
-      document.querySelector('#notes').hidden && document.querySelector('#code').hidden,
+      document.querySelector('#notes').hidden && document.querySelector('#code').hidden
+      && document.querySelector('#arcade').hidden,
       'carnet=' + (document.querySelector('#notes').hidden ? 'cache' : 'affiche'));
     // un projet marque « cache » (le dossier des carnets) n'a pas de vignette : la
     // vignette CARNETS le represente deja, et deux tuiles pour le meme dossier, c'est

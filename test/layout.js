@@ -115,6 +115,15 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(fs.readFileSync(path.join(RACINE, 'public', 'code.html')));
   }
+  // L'ARCADE, et exactement le meme piege que ci-dessus — il s'est repose tel quel le
+  // jour ou elle est devenue le troisieme univers. Sans cette route, la fleche qui
+  // atteint sa vignette chargeait dans le cadre une SECONDE COPIE du banc, controles
+  // compris : elle prenait le curseur, renvoyait ses propres resultats, et les deux
+  // controles du clavier virtuel echouaient sans rapport avec ce qu'ils mesurent.
+  if (req.url.startsWith('/arcade.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'arcade.html')));
+  }
   if (req.url.startsWith('/api/raw') && fs.existsSync(PDF)) {
     res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': fs.statSync(PDF).size });
     return res.end(fs.readFileSync(PDF));

@@ -89,7 +89,7 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // l'univers carnet : la couche, son cadre, et l'interrupteur du stylet
   'notes', 'notesFrame',
   // l'univers code : la couche de l'atelier et son cadre
-  'code', 'codeFrame']) byId[id] = new El();
+  'code', 'codeFrame', 'arcade', 'arcadeFrame']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
 // c'est la seule facon de verifier que la mere dit bien a l'atelier quel projet
@@ -1339,6 +1339,14 @@ setTimeout(async () => {
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee')
     + ' carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false && byId.notes.hidden === true ? 'OK' : 'KO');
+  // puis l'ARCADE, qui ferme la file. Elle n'a pas d'agent non plus — il n'y a rien a
+  // faire travailler dans un jeu —, et la fleche doit s'y arreter comme sur les deux
+  // autres univers : l'atteindre autrement demanderait de lacher le clavier.
+  key('ArrowRight');
+  console.log('62i0c. un cran de plus : l arcade :',
+    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee')
+    + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
+    byId.arcade.hidden === false && byId.code.hidden === true ? 'OK' : 'KO');
   key('ArrowRight'); key('Enter');
   console.log('62i. et la file boucle sur alpha :', noms(),
     noms() === 'g1,g3' ? 'OK' : 'KO');
@@ -1350,25 +1358,31 @@ setTimeout(async () => {
 
   // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
   cards().find((c) => c.dataset.agent === 'g1').onclick();
-  // cinq crans pour revenir : alpha, beta, gamma, le carnet, l'atelier — ce dernier
-  // ferme la file depuis qu'il se vise a la fleche comme les autres
+  // six crans pour revenir : alpha, beta, gamma, le carnet, l'atelier, l'arcade — les
+  // trois univers ferment la file, et se visent a la fleche comme les espaces
   key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight');
-  key('ArrowRight'); key('Enter');
+  key('ArrowRight'); key('ArrowRight'); key('Enter');
   console.log('62i3. et le nouveau choix survit au tour de piste :',
     'actif=' + byId.btnFilter.textContent,
     byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
 
   // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
   // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  // en reculant depuis le premier projet, on rencontre d'abord l'ATELIER puis le
-  // CARNET : ils ferment la file, donc ils la precedent aussi
+  // en reculant depuis le premier projet, on rencontre les trois univers a l'envers :
+  // l'ARCADE d'abord, puis l'ATELIER, puis le CARNET — ils ferment la file, donc ils
+  // la precedent aussi
   key('Tab'); key('ArrowLeft');
-  console.log('62j0. la fleche gauche passe par l atelier :',
+  console.log('62j00. la fleche gauche passe d abord par l arcade :',
+    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee'),
+    byId.arcade.hidden === false ? 'OK' : 'KO');
+  key('ArrowLeft');
+  console.log('62j0. ... puis par l atelier :',
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false ? 'OK' : 'KO');
   key('ArrowLeft');
   console.log('62j0b. ... puis par le carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
+    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true
+    && byId.arcade.hidden === true ? 'OK' : 'KO');
   key('ArrowLeft'); key('Enter');
   console.log('62j. la fleche gauche vise l espace precedent :',
     noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
@@ -1426,7 +1440,8 @@ setTimeout(async () => {
     const el = byId.wsitems.children.find((w) => w._cls.has('pick'));
     if (!el) return 'aucune';
     const w = el.dataset.ws;
-    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet' : (w || '?');
+    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet'
+      : w === 'arcade:' ? 'arcade' : (w || '?');
   };
   key('Tab'); key('ArrowRight');
   console.log('62j8. seul projet peuple : la fleche passe au carnet :', vise2Nom(),
@@ -1435,7 +1450,10 @@ setTimeout(async () => {
   console.log('62j8b. ... puis a l atelier :', vise2Nom(),
     vise2Nom() === 'atelier' ? 'OK' : 'KO');
   key('ArrowRight');
-  console.log('62j8c. ... et la file boucle sur le projet :', vise2Nom(),
+  console.log('62j8c. ... puis a l arcade :', vise2Nom(),
+    vise2Nom() === 'arcade' ? 'OK' : 'KO');
+  key('ArrowRight');
+  console.log('62j8d. ... et la file boucle sur le projet :', vise2Nom(),
     vise2() === 0 ? 'OK' : 'KO');
   key('Escape');
   // on remet les quatre agents pour la suite
@@ -1932,8 +1950,14 @@ setTimeout(() => {
     + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.notes.hidden === true && byId.code.hidden === false ? 'OK' : 'KO');
   key('ArrowRight');
+  console.log('70g1b. ... le cran suivant est l arcade :',
+    'arcade=' + (byId.arcade.hidden ? 'cachee' : 'affichee')
+    + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
+    byId.arcade.hidden === false && byId.code.hidden === true ? 'OK' : 'KO');
+  key('ArrowRight');
   console.log('70g2. ... et un cran de plus rend un vrai projet :', 'ws=' + ws(),
-    ws() !== 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
+    ws() !== 'carnets:' && byId.code.hidden === true
+    && byId.arcade.hidden === true ? 'OK' : 'KO');
   key('Escape');
 
   /* ------------------------------------------------- l'univers code : l'atelier ---
