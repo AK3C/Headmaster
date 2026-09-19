@@ -376,6 +376,24 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    *  le coeur avait compile pour lui-meme — et un doigt pose dans un iframe, sur une
    *  page qui coupe le defilement, ne lui parvenait pas. On le repose a la main.
    * =================================================================== */
+  /* LE CANVAS TIENT DANS SA BOITE, et c'est nous qui l'y mettons. Deux fois de suite
+   * EmulatorJS l'a dimensionne de travers — une image plus grande que la fenetre dont
+   * on ne voyait qu'un coin, la manette partie avec elle. Le plus grand rectangle 2:3
+   * qui tienne dans le cadre, centre : par construction, il ne peut plus deborder. */
+  el('jeu')._rect = { left: 0, top: 0, width: 400, height: 1000 };
+  ctx.poseCanvas(canvas);
+  ok('le canvas tient dans sa boite, au rapport des deux ecrans',
+    canvas.style.width + ' x ' + canvas.style.height,
+    canvas.style.width === '400px' && canvas.style.height === '600px');
+  ok('... et il y est centre', 'a ' + canvas.style.left + ' / ' + canvas.style.top,
+    canvas.style.left === '0px' && canvas.style.top === '200px');
+  // une boite LARGE : c'est la hauteur qui borne, et la largeur qui s'y plie
+  el('jeu')._rect = { left: 0, top: 0, width: 900, height: 300 };
+  ctx.poseCanvas(canvas);
+  ok('dans un cadre large, c est la hauteur qui commande',
+    canvas.style.width + ' x ' + canvas.style.height,
+    canvas.style.width === '200px' && canvas.style.height === '300px');
+
   const tact = el('tactile');
   ok('la couche tactile couvre la moitie BASSE du canvas',
     'de ' + tact.style.top + ' sur ' + tact.style.height,

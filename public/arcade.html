@@ -472,6 +472,12 @@ async function lance(r) {
   window.EJS_disableLocalStorage = true;
   window.EJS_defaultOptions = {
     melonds_boot_directly: 'enabled',
+    // MEME FAMILLE QUE CI-DESSUS : tout ce qui reclame des fichiers de console qu'on
+    // n'a pas donne un ecran vide, jamais une erreur. Le mode DSi veut les BIOS de la
+    // DSi ; les reglages du firmware veulent le firmware. On les nomme donc plutot que
+    // de s'en remettre aux defauts du coeur — on a deja vu ce que valent les defauts.
+    melonds_console_mode: 'DS',
+    melonds_use_fw_settings: 'disabled',
     melonds_touch_mode: 'Mouse',
     melonds_screen_layout: 'Top/Bottom',
   };
@@ -496,7 +502,10 @@ async function lance(r) {
     screenshot: false, quickSave: false, quickLoad: false, contextMenu: false,
     diskButton: false, exitEmulation: false,
   };
-  window.EJS_VirtualGamepadSettings = [];  // la manette virtuelle maison remplace la sienne
+  // SA manette virtuelle est simplement cachee (voir la feuille de style) : lui passer
+  // une liste VIDE la faisait rouspeter par-dessus le jeu — « Virtual gamepad settings
+  // is empty! Using default gamepad settings », en gris sur l'image, visible sur la
+  // photo d'Antoine. Un reglage qu'on laisse tranquille ne se plaint pas.
   window.EJS_ready = () => { $('#mot').textContent = ''; };
   window.EJS_onGameStart = demarre;
 
@@ -529,8 +538,32 @@ function jeu() {
  * qu'on pose la manette. La moitie basse ne recoit rien de nous — c'est l'ecran
  * tactile de la DS, et le coeur y attend le stylet.
  * ----------------------------------------------------------------------- */
+/**
+ * POSER LE CANVAS NOUS-MEMES, au lieu d'esperer qu'EmulatorJS le fasse bien.
+ *
+ * Deux fois de suite il l'a dimensionne de travers — une image plus grande que la
+ * fenetre, dont on ne voyait qu'un coin, et la manette partie avec elle. Le calcul
+ * n'a pourtant rien de delicat : les deux ecrans DS empiles font du 2:3, on cherche
+ * donc le plus grand rectangle de ce rapport qui tienne dans le cadre, et on le
+ * centre. Ce qui est calcule ici ne peut plus deborder, par construction.
+ */
+function poseCanvas(c) {
+  const boite = $('#jeu');
+  if (!c || !c.style || !boite || !boite.getBoundingClientRect) return;
+  const r = boite.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const h = Math.min(r.height, r.width * 1.5);
+  const w = h / 1.5;
+  c.style.width = Math.round(w) + 'px';
+  c.style.height = Math.round(h) + 'px';
+  c.style.position = 'absolute';
+  c.style.left = Math.round((r.width - w) / 2) + 'px';
+  c.style.top = Math.round((r.height - h) / 2) + 'px';
+}
+
 function placeManette() {
   const c = document.querySelector('#jeu canvas');
+  poseCanvas(c);
   const pv = $('#pivot');
   const cache = () => {
     pv.style.display = 'none';
