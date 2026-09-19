@@ -503,7 +503,28 @@ async function lance(r) {
    * Ce qui se regle a chaud (le stylet) se pose apres le demarrage, pas ici.
    */
   window.EJS_disableLocalStorage = true;
-  window.EJS_defaultOptions = { melonds_boot_directly: 'enabled' };
+  window.EJS_defaultOptions = {
+    melonds_boot_directly: 'enabled',
+    /**
+     * LE MICRO, ET C'EST LUI QUI TUAIT LE COEUR.
+     *
+     * Une DS a un microphone, et melonDS le demande par defaut. Dans un iframe sans
+     * `allow="microphone"`, Safari refuse : `getUserMedia` rend une promesse REJETEE,
+     * personne ne l'attrape, et l'instance meurt. Toujours au meme endroit — la
+     * cinquieme image — parce qu'un refus de permission est parfaitement reproductible,
+     * contrairement a un manque de memoire.
+     *
+     * C'est le message « Permission was denied », lu sur l'iPad d'Antoine une fois les
+     * exceptions captees. Il n'apparaissait dans AUCUN journal jusque-la : une promesse
+     * rejetee ne passe ni par `console`, ni par le texte d'erreur d'EmulatorJS. Huit
+     * interventions ont cherche ailleurs faute de le voir.
+     *
+     * « Blow Noise » est le souffle synthetique : le jeu recoit de quoi repondre a ses
+     * enigmes de micro, et rien n'est demande a l'appareil. Le vrai micro reste possible
+     * — il faudrait poser `allow="microphone"` sur le cadre et le vouloir.
+     */
+    melonds_mic_input: 'Blow Noise',
+  };
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;
   window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente

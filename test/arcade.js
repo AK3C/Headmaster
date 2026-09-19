@@ -219,6 +219,16 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et ce reglage est vraiment lu', 'rangement coupe : ' + ctx.EJS_disableLocalStorage,
     ctx.EJS_disableLocalStorage === true);
 
+  /* LE MICRO. Une DS en a un, et melonDS le demande par defaut : dans un iframe sans
+   * `allow="microphone"`, Safari refuse, `getUserMedia` rend une promesse REJETEE que
+   * personne n'attrape, et l'instance MEURT — toujours a la cinquieme image, parce
+   * qu'un refus de permission est parfaitement reproductible. C'est ce qui tuait le
+   * coeur, lu sur l'iPad une fois les exceptions captees : « Permission was denied ».
+   * « Blow Noise » est le souffle synthetique : rien n'est demande a l'appareil. */
+  ok('le coeur ne reclame pas le micro de l appareil',
+    'micro = ' + (ctx.EJS_defaultOptions || {}).melonds_mic_input,
+    (ctx.EJS_defaultOptions || {}).melonds_mic_input === 'Blow Noise');
+
   ok('... et elle n est pas rangee dans le navigateur',
     'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
 
