@@ -359,42 +359,6 @@ document.addEventListener('drop', (e) => {
  * ======================================================================= */
 
 /**
- * Aller chercher la cartouche NOUS-MEMES, au lieu de laisser EmulatorJS le faire.
- *
- * Trois raisons, et la premiere a coute une soiree : son telechargement se fige sur
- * « Download Game Data » sans rien dire — pas de message, pas de progression fiable,
- * rien qui distingue un serveur lent d'un fichier absent. Ensuite il range la cartouche
- * ENTIERE dans IndexedDB (128 Mo qu'un Safari peut refuser en silence), alors qu'elle
- * est deja sur le serveur et qu'on peut la redemander. Enfin on veut voir les octets
- * arriver : sur du 4G, une DS met une minute, et une minute sans retour ressemble a une
- * panne.
- *
- * On la lit donc en flux et on la lui passe en `blob:` — une adresse qu'il sait lire
- * (`getBaseFileName` la reconnait et prend `EJS_gameName` pour nom de fichier, et c'est
- * `EJS_gameID` qui sert alors de cle aux sauvegardes).
- */
-async function prendCartouche(r) {
-  const rep = await fetch(api('/api/rom?f=' + encodeURIComponent(r.f)));
-  if (!rep.ok) throw new Error('le serveur repond ' + rep.status);
-  const total = Number(rep.headers && rep.headers.get && rep.headers.get('content-length')) || r.taille || 0;
-  // sans flux (vieux navigateur), on prend le tout d'un coup : pas de progression, mais
-  // la cartouche arrive quand meme
-  if (!rep.body || !rep.body.getReader) return rep.blob();
-  const lect = rep.body.getReader();
-  const bouts = [];
-  let lu = 0;
-  for (;;) {
-    const bout = await lect.read();
-    if (bout.done) break;
-    bouts.push(bout.value);
-    lu += bout.value.length;
-    $('#mot').textContent = joli(r.f) + ' — '
-      + (total ? Math.round(100 * lu / total) + ' %' : poids(lu));
-  }
-  return new Blob(bouts, { type: 'application/octet-stream' });
-}
-
-/**
  * Un echec d'EmulatorJS s'ecrit DANS son cadre, en petit et sur fond noir : on ne le
  * voit pas. On le recopie au milieu de l'ecran, qui est l'endroit qu'on regarde — sans
  * quoi une cartouche que le coeur refuse ressemble a un chargement qui n'en finit pas.
@@ -415,6 +379,18 @@ function veilleDemarrage() {
   }, 1000);
 }
 
+/**
+ * LANCER UNE CARTOUCHE — et laisser EmulatorJS la telecharger lui-meme.
+ *
+ * On le lui a repris un temps, pour montrer une progression et un message d'echec :
+ * la cartouche etait lue ici puis passee en `blob:`. Ca marchait moins bien, pas
+ * mieux, et c'est de la que datait l'ecran blanc. Quatre correctifs ont suivi, tous
+ * a cote. Retour a ce qui fonctionnait : une adresse ordinaire.
+ *
+ * Note pour plus tard, si l'on est tente de recommencer : avec cette adresse-ci,
+ * `getBaseFileName` nomme le fichier du coeur « rom » (il coupe la chaine a `?`) —
+ * donc SANS extension, et le coeur l'acceptait. L'extension n'a jamais ete le sujet.
+ */
 async function lance(r) {
   ROM = r;
   $('#rayon').classList.add('off');
@@ -422,72 +398,11 @@ async function lance(r) {
   $('#mot').textContent = joli(r.f) + '…';
   history.replaceState(null, '', '?f=' + encodeURIComponent(r.f) + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : ''));
 
-  let blob;
-  try { blob = await prendCartouche(r); }
-  catch (e) {
-    $('#mot').textContent = 'cartouche illisible — ' + ((e && e.message) || e);
-    return;
-  }
-
   window.EJS_player = '#ejs';
   window.EJS_core = 'melonds';
   window.EJS_pathtodata = '/vendor/ejs/';
-  window.EJS_gameUrl = URL.createObjectURL(blob);
-  window.EJS_CacheLimit = 0;               // la cartouche est sur le serveur, pas dans Safari
-  /**
-   * LES REGLAGES DU COEUR, poses avant qu'il demarre. Ce sont ceux de melonDS, lus dans
-   * le coeur lui-meme — ses options vivent en clair dans son `.wasm`, il n'y a pas a
-   * les deviner.
-   *
-   * `boot_directly` est celui qui compte : sans lui, melonDS demarre sur le FIRMWARE de
-   * la console, qui reclame `bios7`, `bios9` et `firmware` — trois fichiers qu'on n'a
-   * pas et qu'on n'aura pas. Il ne plante pas pour autant : il affiche un ECRAN BLANC,
-   * indefiniment, sans un mot. En demarrage direct la cartouche se lance sans eux.
-   *
-   * `touch_mode` decide de CE QUI BOUGE LE STYLET. C'est le pendant cote coeur de tout
-   * ce qu'on envoie depuis la couche tactile : regle ailleurs que sur la souris, nos
-   * clics arrivent bien au canvas et n'y pilotent rien.
-   *
-   * `screen_layout` fige les deux ecrans empiles — c'est ce que supposent la manette
-   * (moitie haute) et la couche tactile (moitie basse).
-   */
-  /**
-   * ET IL FAUT COUPER SON localStorage POUR QU'ILS SOIENT LUS. C'est un defaut
-   * d'EmulatorJS, verifie en lisant la chaine qu'il envoie au coeur (elle etait VIDE) :
-   *
-   *   getCoreSettings() {
-   *     if (!localStorage || disableLocalStorage) { ...construit depuis defaultOptions... }
-   *     const t = localStorage.getItem(cle);
-   *     if (t) { ...fusionne les defauts avec ce qui est range... }
-   *     return "";            // <- rien de range : les defauts sont PERDUS
-   *   }
-   *
-   * Autrement dit, `EJS_defaultOptions` n'est honore que s'il y a DEJA des reglages
-   * ranges — donc jamais au premier lancement, qui est justement celui qui compte. En
-   * coupant le rangement on prend la premiere branche, la seule qui lise nos options.
-   *
-   * On ne perd rien : le menu des reglages d'EmulatorJS est ferme (`EJS_Buttons`), donc
-   * personne ne les change ; et les sauvegardes passent par IndexedDB, pas par la.
-   */
-  window.EJS_disableLocalStorage = true;
-  window.EJS_defaultOptions = {
-    melonds_boot_directly: 'enabled',
-    // MEME FAMILLE QUE CI-DESSUS : tout ce qui reclame des fichiers de console qu'on
-    // n'a pas donne un ecran vide, jamais une erreur. Le mode DSi veut les BIOS de la
-    // DSi ; les reglages du firmware veulent le firmware. On les nomme donc plutot que
-    // de s'en remettre aux defauts du coeur — on a deja vu ce que valent les defauts.
-    melonds_console_mode: 'DS',
-    melonds_use_fw_settings: 'disabled',
-    melonds_touch_mode: 'Mouse',
-    melonds_screen_layout: 'Top/Bottom',
-  };
-  // LE NOM GARDE SON EXTENSION, et ce n'est pas cosmetique : depuis que la cartouche
-  // est passee en `blob:`, c'est `EJS_gameName` qui nomme le fichier ecrit dans le
-  // systeme de fichiers du coeur (`getBaseFileName` ne tire plus rien de l'adresse,
-  // puisqu'un blob n'en porte pas). Le manifeste du coeur declare `extensions: ["nds"]`
-  // — un fichier sans extension n'est pas reconnu, et melonDS reste sur un ecran vide.
-  // Le titre lisible, lui, c'est `#mot` qui le montre ; celui-ci n'est jamais affiche.
-  window.EJS_gameName = r.f;
+  window.EJS_gameUrl = api('/api/rom?f=' + encodeURIComponent(r.f));
+  window.EJS_gameName = joli(r.f);
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;
   window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente
