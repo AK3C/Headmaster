@@ -209,6 +209,7 @@ const $ = (s) => document.querySelector(s);
 const TOKEN = new URLSearchParams(location.search).get('token');
 const api = (chemin) => chemin + (TOKEN ? (chemin.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
 
+/* eslint-disable no-unused-vars */
 /**
  * CE QUE DIT LE COEUR. Emscripten ecrit la sortie du coeur dans la console du
  * navigateur — qui n'existe pas sur un iPad. Quatre pannes d'affilee ont donc ete
@@ -229,6 +230,30 @@ for (const niveau of ['log', 'warn', 'error']) {
     vrai.apply(console, arguments);
   };
 }
+
+/**
+ * LE TROU DU JOURNAL, et il explique son silence depuis le debut.
+ *
+ * On ne captait que `console.*`. Or une exception levee DANS la boucle d'images ne
+ * passe pas par la : elle remonte a `window.onerror`. Un coeur WebAssembly qui sort de
+ * ses bornes (« memory access out of bounds », « unreachable executed ») meurt donc
+ * exactement la ou l'on ne regardait pas — ce qui colle au symptome mesure sur l'iPad :
+ * cinq images rendues, puis plus rien, et un journal vide.
+ */
+window.addEventListener('error', (e) => {
+  try {
+    const ou = e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : '';
+    JOURNAL.push('ERREUR ' + ((e.error && e.error.message) || e.message || '?') + ou);
+    if (JOURNAL.length > 60) JOURNAL.shift();
+  } catch (x) {}
+});
+window.addEventListener('unhandledrejection', (e) => {
+  try {
+    const r = e.reason;
+    JOURNAL.push('PROMESSE REJETEE ' + ((r && (r.message || r.name)) || String(r)).slice(0, 200));
+    if (JOURNAL.length > 60) JOURNAL.shift();
+  } catch (x) {}
+});
 
 let ROMS = [];
 let ROM = null;            // la cartouche en cours
@@ -828,6 +853,8 @@ async function etatImage() {
     l.push('apres relance : ' + b + ' -> ' + c2
       + (c2 > b ? '  ⇒ la boucle etait ARRETEE' : '  ⇒ le coeur est MORT'));
   }
+  const err = JOURNAL.filter((x) => /^ERREUR|^PROMESSE/.test(x)).slice(-1)[0];
+  if (err) l.push(err.slice(0, 180));
   return l.join('\n');
 }
 
