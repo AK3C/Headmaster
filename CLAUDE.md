@@ -28,7 +28,10 @@ Points a ne jamais perdre de vue :
   la part d'ecran qu'ils occupent : un vingt-septieme, un neuvieme, un tiers — des tiers
   les uns des autres. C'est une SURFACE qu'on vise et non une largeur : diviser la
   largeur par trois diviserait la fenetre par NEUF, et le petit cran serait un timbre.
-  La largeur qui rend un cran depend donc de la forme de l'ecran (`arcTaille`). Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
+  La largeur qui rend un cran depend donc de la forme de l'ecran (`arcTaille`). Le
+  REPLI, lui, n'appartient qu'a son bouton : ni le clavier, ni un doigt pose dessus, ni
+  un changement de cran ne la deplient. On prend la console par sa poignee pour la
+  DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
   pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
 - **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
   vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
@@ -39,7 +42,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (303 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (307 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et

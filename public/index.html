@@ -7579,7 +7579,9 @@ function arcZoom(d) {
   ARC.z = (((ARC.z === undefined ? 1 : ARC.z) + (d === undefined ? 1 : d)) % ARC_ZOOMS.length
     + ARC_ZOOMS.length) % ARC_ZOOMS.length;
   ARC.w = null;
-  if (ARCADE_MIN) { ARCADE_MIN = false; }        // changer de taille rouvre : sinon rien ne bouge
+  // Repliee, elle le RESTE : le bouton du repli est le seul a plier et deplier. Le cran
+  // change quand meme — le carre du bouton grandit sous les yeux, et la fenetre s'ouvre
+  // a la nouvelle taille. Un bouton qui deplierait serait un second bouton de repli.
   arcPose(); arcEcris();
 }
 
@@ -7596,7 +7598,10 @@ function arcClavier(on) {
   ARCADE_CLAV = !!on;
   const f = $('#arcadeFrame');
   if (ARCADE_CLAV) {
-    if (ARCADE_MIN) { ARCADE_MIN = false; arcEcris(); }
+    // ELLE NE SE DEPLIE PAS ICI. Un doigt pose sur la console lui donne le clavier — et
+    // c'est par la que passe le DEPLACEMENT, puisqu'on la prend par sa poignee. Deplier
+    // a cet endroit revenait donc a deplier des qu'on la deplacait, ce qu'on ne demande
+    // jamais : on la bouge justement parce qu'elle gene la ou elle est.
     if (f && f.contentWindow) { try { f.contentWindow.focus(); } catch (e) {} }
   } else if (f) {
     // On REPREND le clavier sans condition, comme pour l'atelier : la page de la console
@@ -7651,12 +7656,19 @@ function dansArcade(n) {
   };
   const fin = () => {
     if (!prise) return;
+    const quoi = prise.quoi;
     prise = null;
     if (el.classList) el.classList.remove('drag');
     // on range les bornes appliquees, pas les valeurs brutes : sinon une fenetre
     // poussee hors de l'ecran revient hors de l'ecran au prochain chargement
     const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-    if (r) { ARC.x = Math.round(r.left); ARC.y = Math.round(r.top); ARC.w = Math.round(r.width); }
+    if (r) {
+      ARC.x = Math.round(r.left); ARC.y = Math.round(r.top);
+      // DEPLACER n'est pas REDIMENSIONNER. Ranger la largeur a chaque fin de glissement
+      // figeait la largeur CALCULEE du cran : la fenetre se detachait de son zoom pour
+      // avoir ete poussee de trois pixels, et ne le suivait plus.
+      if (quoi === 'taille') ARC.w = Math.round(r.width);
+    }
     arcEcris();
   };
   for (const [n, fn] of [['pointerdown', debut('deplace')], ['pointermove', bouge],

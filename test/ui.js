@@ -2227,10 +2227,41 @@ setTimeout(() => {
   console.log('72m. ... et sa place est retenue :',
     ctx.localStorage.getItem('pd_arcade'),
     /"min":true/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
-  // lui donner le clavier la rouvre : sinon « j » ne ferait rien de visible
+
+  /* REPLIEE, ELLE LE RESTE. Un seul geste plie et deplie : le bouton du repli.
+   *
+   * Tout le reste la laissait s'ouvrir toute seule, et c'est le DEPLACEMENT qui en
+   * souffrait : on prend la console par sa poignee, donc on pose un doigt dessus, donc
+   * elle prenait le clavier, donc elle se depliait. On la bouge justement parce qu'elle
+   * gene la ou elle est — la derouler a ce moment-la est le contraire de ce qu'on veut.
+   */
   key('j');
-  console.log('72n. « j » la rouvre quand elle est repliee :',
-    byId.arcade._cls.has('min') ? 'toujours repliee' : 'rouverte',
-    !byId.arcade._cls.has('min') && byId.arcade._cls.has('clav') ? 'OK' : 'KO');
-  key('j');
+  console.log('72n. « j » ne la deplie pas :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
+    byId.arcade._cls.has('min') ? 'OK' : 'KO');
+  doigt(byId.arcHead);
+  console.log('72o. ... un doigt sur sa poignee non plus — c est par la qu on la deplace :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
+    byId.arcade._cls.has('min') ? 'OK' : 'KO');
+  ctx.arcZoom(1);
+  console.log('72p. ... et changer de cran non plus :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
+    byId.arcade._cls.has('min') ? 'OK' : 'KO');
+  byId.arcMin.onclick();
+  console.log('72q. seul le bouton du repli la deplie :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
+    !byId.arcade._cls.has('min') ? 'OK' : 'KO');
+
+  /* Et DEPLACER n'est pas REDIMENSIONNER : la largeur rangee a chaque fin de glissement
+   * figeait la largeur calculee du cran, et la fenetre se detachait de son zoom pour
+   * avoir ete poussee de trois pixels. */
+  ctx.arcPlace({ z: 1, w: null, x: null, y: null });
+  const large = byId.arcade.style.width;
+  byId.arcHead.dispatch('pointerdown', { pointerId: 5, clientX: 500, clientY: 500, target: byId.arcHead });
+  byId.arcHead.dispatch('pointerup', { pointerId: 5, clientX: 540, clientY: 520, target: byId.arcHead });
+  ctx.arcPose();
+  console.log('72r. deplacer ne fige pas la largeur du cran :',
+    'avant ' + large + ', apres ' + byId.arcade.style.width,
+    byId.arcade.style.width === large ? 'OK' : 'KO');
+  doigt(byId.txt);
 }, 8600);
