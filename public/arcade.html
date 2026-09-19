@@ -235,6 +235,7 @@ let ROM = null;            // la cartouche en cours
 let PRET = false;          // le coeur tourne
 let STYLET = true;         // la manette au stylet est-elle armee
 let MUET = false;          // le son est-il coupe
+let BLOBURL = null;        // l'adresse de la cartouche, a rendre des qu'elle a servi
 
 function bulle(t, ms) {
   const b = $('#bulle');
@@ -394,7 +395,14 @@ async function prendCartouche(r) {
     $('#mot').textContent = joli(r.f) + ' — '
       + (total ? Math.round(100 * lu / total) + ' %' : poids(lu));
   }
-  return new Blob(bouts, { type: 'application/octet-stream' });
+  const blob = new Blob(bouts, { type: 'application/octet-stream' });
+  // On LACHE les morceaux tout de suite. Sans ca, la cartouche existe DEUX fois en
+  // memoire — les morceaux et le blob — pendant tout le reste du chargement, alors
+  // qu'EmulatorJS va encore en faire un `arraybuffer` puis une copie dans le systeme
+  // de fichiers du coeur. Sur un iPad, dans un iframe, c'est ce genre d'accumulation
+  // qui tue l'instance : le coeur rend cinq images et meurt, sans un mot.
+  bouts.length = 0;
+  return blob;
 }
 
 /**
@@ -448,7 +456,8 @@ async function lance(r) {
   window.EJS_player = '#ejs';
   window.EJS_core = 'melonds';
   window.EJS_pathtodata = '/vendor/ejs/';
-  window.EJS_gameUrl = URL.createObjectURL(blob);
+  BLOBURL = URL.createObjectURL(blob);
+  window.EJS_gameUrl = BLOBURL;
   window.EJS_CacheLimit = 0;               // la cartouche est sur le serveur, pas dans Safari
   window.EJS_gameName = joli(r.f);
   /**
@@ -525,6 +534,9 @@ function armeStylet() {
 function demarre() {
   PRET = true;
   $('#mot').textContent = '';
+  // le coeur a la cartouche dans SON systeme de fichiers : l'adresse blob ne sert plus
+  // a rien, et tant qu'elle vit le navigateur garde les octets sous le coude
+  if (BLOBURL) { try { URL.revokeObjectURL(BLOBURL); } catch (e) {} BLOBURL = null; }
   placeManette();
   setInterval(placeManette, 1500);       // l'iPad change de taille en tournant
   window.addEventListener('resize', placeManette);
@@ -797,6 +809,7 @@ async function etatImage() {
   const c = document.querySelector('#jeu canvas');
   const l = [];
   l.push('canvas : ' + (c ? c.width + 'x' + c.height + ' affiche en ' + Math.round(c.getBoundingClientRect().width) + 'px' : 'AUCUN'));
+  l.push('cartouche : ' + (ROM ? joli(ROM.f) + ' · ' + poids(ROM.taille) : '?'));
   l.push('coeur parti : ' + (window.EJS_emulator && window.EJS_emulator.started ? 'oui' : 'non') + ' · PRET : ' + (PRET ? 'oui' : 'non'));
   if (!g || !g.getFrameNum) { l.push('compteur d images : indisponible'); return l.join('\n'); }
   let a = 0, b = 0;

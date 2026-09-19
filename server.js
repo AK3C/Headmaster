@@ -4262,6 +4262,42 @@ const ROMS_DIR = process.env.PD_ROMS_DIR || path.join(STATE_DIR, 'roms');
 const ROM_MAX = 768 * 1024 * 1024;             // une cartouche DS plafonne a 512 Mo
 const ROM_EXT = /\.(nds|zip|7z|rar)$/i;
 
+/**
+ * SERVIR UNE CARTOUCHE ZIPPEE DEJA OUVERTE.
+ *
+ * Une DS pese 128 Mo, zippee 58. Laisser le navigateur la decompresser lui fait tenir,
+ * au meme instant : les morceaux recus, le blob, l'`arraybuffer` qu'en relit EmulatorJS,
+ * la sortie de la decompression, puis la copie ecrite dans le systeme de fichiers du
+ * coeur. Sur un iPad, dans un iframe, ca ne passe pas — le coeur rend cinq images et
+ * meurt, sans un mot (mesure sur l'appareil d'Antoine).
+ *
+ * On ouvre donc l'archive ICI, en flux, et l'on envoie la cartouche nue. Le navigateur
+ * n'a plus qu'une seule grosse chose en main au lieu de trois, et EmulatorJS ne
+ * decompresse plus rien.
+ *
+ * Lecture du seul en-tete local (`PK\x03\x04`) : on n'a pas besoin du catalogue, la
+ * premiere entree est la bonne — ces archives ne contiennent qu'un fichier. `inflateRaw`
+ * s'arrete tout seul a la fin du flux compresse, donc le drapeau « taille inconnue »
+ * (bit 3, celui des archives ecrites en flux) ne gene pas.
+ */
+function ouvreZip(fichier, res) {
+  // `zlib` n'est requis qu'au fond d'une autre fonction dans ce fichier : on le
+  // reprend ici, sinon il est simplement absent de cette portee.
+  const zlib = require('zlib');
+  const fd = fs.openSync(fichier, 'r');
+  try {
+    const tete = Buffer.alloc(30);
+    if (fs.readSync(fd, tete, 0, 30, 0) < 30 || tete.readUInt32LE(0) !== 0x04034b50) return null;
+    const methode = tete.readUInt16LE(8);
+    const lnom = tete.readUInt16LE(26), lextra = tete.readUInt16LE(28);
+    const nom = Buffer.alloc(lnom);
+    fs.readSync(fd, nom, 0, lnom, 30);
+    const debut = 30 + lnom + lextra;
+    const flux = fs.createReadStream(fichier, { start: debut });
+    return { nom: nom.toString('utf8'), methode, flux, ouvre: () => zlib.createInflateRaw() };
+  } finally { fs.closeSync(fd); }
+}
+
 /** Un nom de cartouche est un nom de FICHIER : ni chemin, ni `..`, ni extension libre. */
 function romNom(n) {
   const base = path.basename(String(n || '')).replace(/[/\\]/g, '').replace(/^\.+/, '').slice(-120).trim();
@@ -5061,6 +5097,19 @@ async function handle(req, res, url) {
     if (!f) return send(res, 400, { error: 'nom de cartouche invalide' });
     let st;
     try { st = fs.statSync(path.join(ROMS_DIR, f)); } catch { return send(res, 404, { error: 'cartouche absente' }); }
+    // une archive est ouverte ICI : le navigateur recoit la cartouche nue (voir `ouvreZip`)
+    if (/\.zip$/i.test(f)) {
+      const z = ouvreZip(path.join(ROMS_DIR, f), res);
+      if (z) {
+        // pas de `content-length` : on ne connait la taille ouverte qu'a la fin. La
+        // page affiche alors les octets recus au lieu d'un pourcentage — c'est tout.
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+        log(`arcade : ${f} → ${z.nom} ouvert au vol (methode ${z.methode})`);
+        if (z.methode === 0) return z.flux.pipe(res);          // range tel quel
+        if (z.methode === 8) return z.flux.pipe(z.ouvre()).pipe(res);
+        // methode inconnue : on rend l'archive telle quelle, le navigateur se debrouillera
+      }
+    }
     res.writeHead(200, {
       'content-type': 'application/octet-stream',
       'content-length': st.size,
