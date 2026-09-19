@@ -418,6 +418,25 @@ async function lance(r) {
    * `screen_layout` fige les deux ecrans empiles — c'est ce que supposent la manette
    * (moitie haute) et la couche tactile (moitie basse).
    */
+  /**
+   * ET IL FAUT COUPER SON localStorage POUR QU'ILS SOIENT LUS. C'est un defaut
+   * d'EmulatorJS, verifie en lisant la chaine qu'il envoie au coeur (elle etait VIDE) :
+   *
+   *   getCoreSettings() {
+   *     if (!localStorage || disableLocalStorage) { ...construit depuis defaultOptions... }
+   *     const t = localStorage.getItem(cle);
+   *     if (t) { ...fusionne les defauts avec ce qui est range... }
+   *     return "";            // <- rien de range : les defauts sont PERDUS
+   *   }
+   *
+   * Autrement dit, `EJS_defaultOptions` n'est honore que s'il y a DEJA des reglages
+   * ranges — donc jamais au premier lancement, qui est justement celui qui compte. En
+   * coupant le rangement on prend la premiere branche, la seule qui lise nos options.
+   *
+   * On ne perd rien : le menu des reglages d'EmulatorJS est ferme (`EJS_Buttons`), donc
+   * personne ne les change ; et les sauvegardes passent par IndexedDB, pas par la.
+   */
+  window.EJS_disableLocalStorage = true;
   window.EJS_defaultOptions = {
     melonds_boot_directly: 'enabled',
     melonds_touch_mode: 'Mouse',

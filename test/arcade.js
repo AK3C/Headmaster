@@ -207,6 +207,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * direct, melonDS boote le firmware de la console, qui reclame trois fichiers qu'on
    * n'a pas — il ne plante pas, il affiche du blanc, indefiniment et sans un mot. */
   const o = ctx.EJS_defaultOptions || {};
+  /* ET ILS DOIVENT ETRE LUS. `EJS_defaultOptions` seul ne suffit pas : EmulatorJS ne
+   * l'honore que s'il y a DEJA des reglages ranges dans le navigateur — donc jamais au
+   * premier lancement, qui est justement celui qui compte. Sans rangement, sa fonction
+   * rend une chaine VIDE et le coeur prend ses propres defauts. Couper le rangement
+   * prend l'autre branche, la seule qui lise nos options. (Constate en lisant la chaine
+   * envoyee au coeur dans un vrai navigateur : elle etait vide, elle porte maintenant
+   * les trois lignes.) */
+  ok('les reglages du coeur sont vraiment lus', 'rangement coupe : ' + ctx.EJS_disableLocalStorage,
+    ctx.EJS_disableLocalStorage === true);
   ok('le coeur demarre la cartouche, pas le firmware', 'boot = ' + o.melonds_boot_directly,
     o.melonds_boot_directly === 'enabled');
   ok('... le stylet suit la souris, celle qu on lui envoie', 'touch = ' + o.melonds_touch_mode,
