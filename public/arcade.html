@@ -616,31 +616,21 @@ function jeu() {
  * tactile de la DS, et le coeur y attend le stylet.
  * ----------------------------------------------------------------------- */
 /**
- * POSER LE CANVAS NOUS-MEMES, au lieu d'esperer qu'EmulatorJS le fasse bien.
+ * OU SE POSE LA MANETTE. On ne fait que LIRE le rectangle du canvas.
  *
- * Deux fois de suite il l'a dimensionne de travers — une image plus grande que la
- * fenetre, dont on ne voyait qu'un coin, et la manette partie avec elle. Le calcul
- * n'a pourtant rien de delicat : les deux ecrans DS empiles font du 2:3, on cherche
- * donc le plus grand rectangle de ce rapport qui tienne dans le cadre, et on le
- * centre. Ce qui est calcule ici ne peut plus deborder, par construction.
+ * On l'a ecrit un temps — taille et position imposees en JavaScript, a chaque tic et
+ * des le demarrage. C'etait une COURSE perdue d'avance contre le coeur : redimensionner
+ * un canvas reinitialise son tampon de dessin, et le faire pendant que melonDS installe
+ * son contexte graphique le laisse sans image. Selon que le tic tombait avant ou apres,
+ * le jeu partait ou mourait a la cinquieme image — d'ou une panne qui marchait « une
+ * fois hier, une fois aujourd'hui », et neuf diagnostics deterministes a cote.
+ *
+ * Le cadrage est rendu a EmulatorJS, qui sait le faire depuis que son conteneur a une
+ * hauteur ; ce qui reste de notre cote est du CSS (`max-width`, `max-height`), qui ne
+ * touche jamais au tampon.
  */
-function poseCanvas(c) {
-  const boite = $('#jeu');
-  if (!c || !c.style || !boite || !boite.getBoundingClientRect) return;
-  const r = boite.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  const h = Math.min(r.height, r.width * 1.5);
-  const w = h / 1.5;
-  c.style.width = Math.round(w) + 'px';
-  c.style.height = Math.round(h) + 'px';
-  c.style.position = 'absolute';
-  c.style.left = Math.round((r.width - w) / 2) + 'px';
-  c.style.top = Math.round((r.height - h) / 2) + 'px';
-}
-
 function placeManette() {
   const c = document.querySelector('#jeu canvas');
-  poseCanvas(c);
   const pv = $('#pivot');
   const cache = () => {
     pv.style.display = 'none';
