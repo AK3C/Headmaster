@@ -469,7 +469,10 @@ function cacheOublie() {
 async function prendCartouche(r) {
   const rep = await fetch(api('/api/rom?f=' + encodeURIComponent(r.f)));
   if (!rep.ok) throw new Error('le serveur repond ' + rep.status);
-  const total = Number(rep.headers && rep.headers.get && rep.headers.get('content-length')) || r.taille || 0;
+  // La taille du FICHIER ne vaut pas celle de ce qui arrive : une archive ouverte au
+  // vol rend plus d'octets qu'elle n'en pese, et la progression montait a 221 % — vu de
+  // mes yeux dans un vrai navigateur. Sans en-tete de taille, on compte les octets.
+  const total = Number(rep.headers && rep.headers.get && rep.headers.get('content-length')) || 0;
   // sans flux (vieux navigateur), on prend le tout d'un coup : pas de progression, mais
   // la cartouche arrive quand meme
   if (!rep.body || !rep.body.getReader) return rep.blob();
@@ -597,7 +600,25 @@ async function lance(r) {
     melonds_mic_input: 'Blow Noise',
   };
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
-  window.EJS_startOnLoaded = true;
+  /**
+   * ON NE DEMARRE PAS TOUT SEUL — et c'est LA panne, lue dans la console d'un vrai
+   * navigateur lancant la vraie cartouche :
+   *
+   *   « The AudioContext was not allowed to start. It must be resumed (or created)
+   *     after a user gesture on the page. »
+   *
+   * Un navigateur refuse de faire du son tant que personne n'a touche la page. Le
+   * coeur, lui, attend son tampon audio : il rend quatre ou cinq images et se bloque.
+   * D'ou tout ce qu'on a cherche ailleurs pendant onze tours — un ecran blanc, un
+   * compteur d'images fige a 5, aucune exception, et surtout une panne INTERMITTENTE :
+   * les rares fois ou ca marchait, un doigt avait touche l'ecran au bon moment.
+   *
+   * EmulatorJS pose alors SON bouton de depart. Le taper est le geste qui manquait :
+   * il debloque l'audio et le jeu part. Une pression de plus, et une console qui
+   * s'allume au lieu d'une console qui espere.
+   */
+  window.EJS_startOnLoaded = false;
+  window.EJS_startButtonName = 'TOUCHER POUR JOUER';
   window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente
   window.EJS_backgroundColor = '#000000';
   window.EJS_volume = 1;
@@ -977,6 +998,18 @@ function stylHaut(e) {
   $('#tactile').classList.remove('pose');
   versCanvas('mouseup', e);
 }
+
+/**
+ * LE FILET AUDIO. Si un contexte audio a quand meme ete cree endormi — EmulatorJS en
+ * cree un avant le geste —, le premier doigt pose sur la page le reveille. Sans ca, un
+ * jeu demarre peut rester muet et se bloquer a la premiere musique.
+ */
+function reveilleAudio() {
+  const e = window.EJS_emulator;
+  const c = e && (e.audioContext || (e.gameManager && e.gameManager.audioContext));
+  if (c && c.state === 'suspended' && c.resume) { try { c.resume(); } catch (x) {} }
+}
+document.addEventListener('pointerdown', reveilleAudio, true);
 
 const ta = $('#tactile');
 ta.addEventListener('pointerdown', stylBas);
