@@ -190,6 +190,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pPile">déposer la sauvegarde du jeu<span class="d">↑ serveur</span></button>
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
   <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
+  <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
 </section>
 
@@ -449,6 +450,25 @@ async function lance(r) {
   window.EJS_gameUrl = URL.createObjectURL(blob);
   window.EJS_CacheLimit = 0;               // la cartouche est sur le serveur, pas dans Safari
   window.EJS_gameName = joli(r.f);
+  /**
+   * LE DEMARRAGE DIRECT, et lui seul.
+   *
+   * Sans lui, melonDS demarre sur le FIRMWARE de la console : il reclame `bios7`,
+   * `bios9` et `firmware`, ne les trouve pas, et affiche du BLANC — indefiniment, sans
+   * un mot. C'est la seule explication qui reste a l'ecran blanc une fois le chargement
+   * et le cadrage corriges.
+   *
+   * `EJS_disableLocalStorage` n'est pas une lubie : sans lui, `EJS_defaultOptions` n'est
+   * PAS lu. Verifie dans un vrai navigateur en lisant la chaine envoyee au coeur — elle
+   * etait vide, elle porte maintenant la ligne ci-dessous. La cause est dans son code :
+   * les defauts ne sont fusionnes que s'il y a DEJA des reglages ranges.
+   *
+   * UN SEUL reglage ici, volontairement. La derniere fois ils etaient quatre, poses en
+   * meme temps qu'un changement du chargement : impossible de savoir lequel agissait.
+   * Ce qui se regle a chaud (le stylet) se pose apres le demarrage, pas ici.
+   */
+  window.EJS_disableLocalStorage = true;
+  window.EJS_defaultOptions = { melonds_boot_directly: 'enabled' };
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;
   window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente
@@ -754,6 +774,34 @@ function versCanvas(type, e) {
   return true;
 }
 
+/**
+ * L'ETAT DE L'IMAGE — le seul capteur qui tranche entre les deux familles de panne.
+ *
+ * Un ecran blanc a deux causes possibles, et rien a l'oeil ne les distingue : ou le
+ * coeur ne tourne pas, ou il tourne et dessine du blanc (c'est ce que fait melonDS
+ * quand il demarre sur un firmware qu'il n'a pas). `getFrameNum` repond : si le compte
+ * d'images AVANCE, le coeur tourne et le probleme est dans ce qu'il dessine ; s'il est
+ * fige, il ne tourne pas et le probleme est avant.
+ *
+ * Lire un pixel du canvas ne servirait a rien : sur un contexte WebGL sans
+ * `preserveDrawingBuffer`, il rend des zeros une fois l'image composee, que le jeu
+ * tourne ou non.
+ */
+async function etatImage() {
+  const g = jeu();
+  const c = document.querySelector('#jeu canvas');
+  const l = [];
+  l.push('canvas : ' + (c ? c.width + 'x' + c.height + ' affiche en ' + Math.round(c.getBoundingClientRect().width) + 'px' : 'AUCUN'));
+  l.push('coeur parti : ' + (window.EJS_emulator && window.EJS_emulator.started ? 'oui' : 'non') + ' · PRET : ' + (PRET ? 'oui' : 'non'));
+  if (!g || !g.getFrameNum) { l.push('compteur d images : indisponible'); return l.join('\n'); }
+  let a = 0, b = 0;
+  try { a = g.getFrameNum(); } catch (e) { l.push('getFrameNum : ' + e.message); }
+  await new Promise((r) => setTimeout(r, 700));
+  try { b = g.getFrameNum(); } catch (e) {}
+  l.push('images : ' + a + ' -> ' + b + (b > a ? '  ⇒ LE COEUR TOURNE' : '  ⇒ FIGE'));
+  return l.join('\n');
+}
+
 /** La derniere ligne du journal qui ressemble a une explication. */
 function motDuCoeur() {
   const utile = JOURNAL.filter((l) => /err|fail|abort|exception|unsupported|invalid|rom|nds|core/i.test(l));
@@ -908,6 +956,19 @@ $('#pJournal').onclick = () => {
   m.style.textAlign = 'left';
   m.style.padding = '0 10px';
   fermePause();
+};
+
+/* Le capteur a l'ecran. Le journal etant reste muet, c'est ce qui doit dire ou l'on en
+ * est — et ca vaut mieux qu'une septieme hypothese de ma part. */
+$('#pEtat').onclick = async () => {
+  const m = $('#mot');
+  m.style.whiteSpace = 'pre-line';
+  m.style.fontSize = '10px';
+  m.style.textAlign = 'left';
+  m.style.padding = '0 10px';
+  m.textContent = 'mesure…';
+  fermePause();
+  m.textContent = await etatImage();
 };
 
 $('#pQuitter').onclick = async () => {

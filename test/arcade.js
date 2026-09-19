@@ -209,6 +209,16 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // dire — verifie deux fois, dans les deux sens : retirer ce chemin a remis la panne.
   ok('la cartouche est lue par la page, puis passee en blob', String(ctx.EJS_gameUrl),
     /^blob:/.test(String(ctx.EJS_gameUrl)));
+  /* UN SEUL reglage pose au demarrage : le demarrage direct. Sans lui melonDS boote le
+   * firmware de la console, reclame trois fichiers qu'on n'a pas, et affiche du BLANC
+   * sans un mot. Et sans couper le rangement, ce reglage n'est meme pas LU — verifie
+   * dans un vrai navigateur, la chaine envoyee au coeur etait vide. */
+  ok('le coeur demarre la cartouche, pas le firmware',
+    JSON.stringify(ctx.EJS_defaultOptions || null),
+    (ctx.EJS_defaultOptions || {}).melonds_boot_directly === 'enabled');
+  ok('... et ce reglage est vraiment lu', 'rangement coupe : ' + ctx.EJS_disableLocalStorage,
+    ctx.EJS_disableLocalStorage === true);
+
   ok('... et elle n est pas rangee dans le navigateur',
     'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
 
