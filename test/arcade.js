@@ -200,6 +200,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // progression, rien qui distingue un serveur lent d'un fichier absent.
   ok('la cartouche est lue par la page, puis passee en blob', String(ctx.EJS_gameUrl),
     /^blob:/.test(String(ctx.EJS_gameUrl)));
+  /* LE NOM GARDE SON EXTENSION. Depuis que la cartouche passe en `blob:`, c'est
+   * `EJS_gameName` qui nomme le fichier ecrit dans le systeme de fichiers du coeur —
+   * une adresse blob ne porte aucun nom dont on puisse le tirer. Le manifeste du coeur
+   * declare `extensions: ["nds"]` : un fichier sans extension n'est pas reconnu, et
+   * melonDS reste sur un ecran vide. (Constate dans un vrai navigateur : le coeur
+   * recevait « Essai », il recoit maintenant « Essai.nds ».) */
+  ok('le fichier donne au coeur garde son extension', 'nom = ' + ctx.EJS_gameName,
+    /\.nds$/.test(String(ctx.EJS_gameName)));
+
   ok('... et elle n est pas rangee dans le navigateur',
     'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
 

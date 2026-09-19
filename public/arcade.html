@@ -189,6 +189,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pSauve">sauvegarder l'instant<span class="d">emplacement libre</span></button>
   <button class="ligne" id="pPile">déposer la sauvegarde du jeu<span class="d">↑ serveur</span></button>
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
+  <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
 </section>
 
@@ -205,6 +206,27 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 const $ = (s) => document.querySelector(s);
 const TOKEN = new URLSearchParams(location.search).get('token');
 const api = (chemin) => chemin + (TOKEN ? (chemin.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
+
+/**
+ * CE QUE DIT LE COEUR. Emscripten ecrit la sortie du coeur dans la console du
+ * navigateur — qui n'existe pas sur un iPad. Quatre pannes d'affilee ont donc ete
+ * diagnostiquees par hypotheses successives, chacune coutant un rechargement a
+ * Antoine, alors que le coeur disait probablement pourquoi a chaque fois. On garde
+ * ses lignes ici, et la pause sait les montrer : c'est la seule preuve disponible
+ * quand un jeu refuse de demarrer.
+ */
+const JOURNAL = [];
+for (const niveau of ['log', 'warn', 'error']) {
+  const vrai = console[niveau] ? console[niveau].bind(console) : () => {};
+  console[niveau] = function () {
+    try {
+      const l = Array.prototype.map.call(arguments, (x) => (typeof x === 'string' ? x : String(x)));
+      JOURNAL.push(l.join(' ').slice(0, 300));
+      if (JOURNAL.length > 60) JOURNAL.shift();
+    } catch (e) {}
+    vrai.apply(console, arguments);
+  };
+}
 
 let ROMS = [];
 let ROM = null;            // la cartouche en cours
@@ -384,7 +406,9 @@ function veilleDemarrage() {
     const c = document.querySelector('#jeu canvas');
     if (c) { $('#mot').textContent = ''; return clearInterval(t); }
     if (err && err.textContent) {
-      $('#mot').textContent = err.textContent + ' — cartouche refusee par le coeur';
+      $('#mot').textContent = err.textContent + ' — cartouche refusee par le coeur'
+        + (motDuCoeur() ? '\n' + motDuCoeur() : '');
+      $('#mot').style.whiteSpace = 'pre-line';
       return clearInterval(t);
     }
     if (++n > 90) { $('#mot').textContent = 'le coeur ne demarre pas'; clearInterval(t); }
@@ -451,7 +475,13 @@ async function lance(r) {
     melonds_touch_mode: 'Mouse',
     melonds_screen_layout: 'Top/Bottom',
   };
-  window.EJS_gameName = joli(r.f);
+  // LE NOM GARDE SON EXTENSION, et ce n'est pas cosmetique : depuis que la cartouche
+  // est passee en `blob:`, c'est `EJS_gameName` qui nomme le fichier ecrit dans le
+  // systeme de fichiers du coeur (`getBaseFileName` ne tire plus rien de l'adresse,
+  // puisqu'un blob n'en porte pas). Le manifeste du coeur declare `extensions: ["nds"]`
+  // — un fichier sans extension n'est pas reconnu, et melonDS reste sur un ecran vide.
+  // Le titre lisible, lui, c'est `#mot` qui le montre ; celui-ci n'est jamais affiche.
+  window.EJS_gameName = r.f;
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;
   window.EJS_disableAutoLang = false;      // sinon il va chercher une traduction absente
@@ -701,6 +731,12 @@ function versCanvas(type, e) {
   return true;
 }
 
+/** La derniere ligne du journal qui ressemble a une explication. */
+function motDuCoeur() {
+  const utile = JOURNAL.filter((l) => /err|fail|abort|exception|unsupported|invalid|rom|nds|core/i.test(l));
+  return (utile[utile.length - 1] || '').slice(0, 160);
+}
+
 /** La marque d'encre, la ou le doigt s'est pose. */
 function marque(e) {
   const ta = $('#tactile'), en = $('#encre');
@@ -836,6 +872,19 @@ $('#pStylet').onclick = () => {
   $('#dStylet').textContent = STYLET ? 'active' : 'coupée';
   if (!STYLET) { poseDirs([]); majPresse(0); }
   bulle(STYLET ? 'le stylet pilote à nouveau' : 'stylet libre — manette Bluetooth seule');
+};
+
+/* Le journal a l'ecran. Sans console sur un iPad, c'est le seul moyen de LIRE ce que
+ * le coeur raconte — et donc de rapporter autre chose qu'« ecran blanc ». */
+$('#pJournal').onclick = () => {
+  const l = JOURNAL.slice(-9);
+  const m = $('#mot');
+  m.textContent = l.length ? l.join('\n') : 'le cœur n\u2019a rien dit';
+  m.style.whiteSpace = 'pre-line';
+  m.style.fontSize = '9.5px';
+  m.style.textAlign = 'left';
+  m.style.padding = '0 10px';
+  fermePause();
 };
 
 $('#pQuitter').onclick = async () => {
