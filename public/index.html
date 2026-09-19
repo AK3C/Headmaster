@@ -1565,7 +1565,12 @@
      l'animation. Sa page est chargee AU DEMARRAGE, pas a la premiere bascule. -->
 <section id="arcade">
   <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcSon" title="couper le son"><i>&#9834;</i></button><button id="arcZoom" title="taille (maj+J)"><i></i></button><button id="arcMin" title="replier">&#8211;</button></header>
-  <iframe id="arcadeFrame" title="arcade"></iframe>
+  <!-- `allow` : sans lui, le cadre n'a le droit de RIEN demander. Une DS a un
+       microphone, et melonDS l'ouvre au demarrage ; dans un iframe sans permission,
+       Safari refuse d'office — « Permission was denied », lu sur l'iPad d'Antoine —
+       et le coeur s'arrete a la cinquieme image. L'attribut ne donne pas la
+       permission, il donne le DROIT DE LA DEMANDER ; c'est Antoine qui repond. -->
+  <iframe id="arcadeFrame" title="arcade" allow="microphone; autoplay; fullscreen"></iframe>
   <i id="arcGrip" title="redimensionner"></i>
 </section>
 <div id="drop"><span>DEPOSE TES FICHIERS</span></div>

@@ -597,6 +597,12 @@ setTimeout(async () => {
       if (!etait) ecr.classList.remove('on');
       R('le cadre du jeu a une hauteur', h > 40 && l > 40,
         Math.round(l) + ' x ' + Math.round(h) + 'px');
+      /* Le cadre doit avoir le DROIT DE DEMANDER le micro. Sans `allow`, un iframe ne
+       * peut rien reclamer : Safari refuse d'office, `getUserMedia` rend une promesse
+       * rejetee (« Permission was denied ») et melonDS — qui ouvre le micro de la DS au
+       * demarrage — s'arrete a la cinquieme image. Neuf interventions pour le voir. */
+      const permis = arcCadre.getAttribute('allow') || '';
+      R('le cadre peut demander le micro', /microphone/.test(permis), '« ' + permis + ' »');
     } else {
       R('le cadre du jeu a une hauteur', false, 'la console ne s est pas chargee');
     }

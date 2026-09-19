@@ -250,7 +250,11 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
   try {
     const r = e.reason;
-    JOURNAL.push('PROMESSE REJETEE ' + ((r && (r.message || r.name)) || String(r)).slice(0, 200));
+    // le NOM et la premiere ligne de pile disent QUELLE demande a ete refusee — le
+    // message seul (« Permission was denied ») ne le dit pas, et on a perdu un tour dessus
+    const pile = (r && r.stack ? String(r.stack).split('\n')[1] || '' : '').trim().slice(0, 90);
+    JOURNAL.push('PROMESSE REJETEE ' + ((r && r.name) ? r.name + ' — ' : '')
+      + ((r && r.message) || String(r)).slice(0, 140) + (pile ? ' · ' + pile : ''));
     if (JOURNAL.length > 60) JOURNAL.shift();
   } catch (x) {}
 });
