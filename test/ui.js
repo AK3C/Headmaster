@@ -94,7 +94,7 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'code', 'codeFrame',
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
-  'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcadeFrame']) byId[id] = new El();
+  'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
 // c'est la seule facon de verifier que la mere dit bien a l'atelier quel projet
@@ -113,7 +113,11 @@ for (const [id, boite] of [['notesFrame', 'notes'], ['codeFrame', 'code']]) {
 // focus a la FENETRE du cadre (`contentWindow.focus()`), on le rend en floutant le CADRE
 // lui-meme. Compter les deux au meme endroit ferait passer pour muet un code qui parle.
 const ARCFOCUS = { pris: 0, rendu: 0 };
-byId.arcadeFrame.contentWindow = { focus: () => ARCFOCUS.pris++ };
+const ARCSON = [];   // ce que la poignee dit au cadre
+byId.arcadeFrame.contentWindow = {
+  focus: () => ARCFOCUS.pris++,
+  postMessage: (m) => ARCSON.push(m),
+};
 byId.arcadeFrame.blur = () => ARCFOCUS.rendu++;
 // la console est un arbre, pas une liste de noeuds : c'est en remontant les parents
 // qu'elle reconnait un doigt tombe chez elle
@@ -2264,4 +2268,21 @@ setTimeout(() => {
     'avant ' + large + ', apres ' + byId.arcade.style.width,
     byId.arcade.style.width === large ? 'OK' : 'KO');
   doigt(byId.txt);
+
+  /* LE SON. La fenetre est posee sur un ecran de travail : un jeu qui chante pendant
+   * qu'on lit un agent est la premiere chose qu'on veut taire, et on ne veut pas ouvrir
+   * la pause pour ca — d'ou un bouton dans la poignee, a cote du zoom et du repli.
+   * Le volume, lui, vit dans le CADRE : la poignee ne fait que le lui dire. */
+  ARCSON.length = 0;
+  byId.arcSon.onclick();
+  console.log('72s. le bouton coupe le son :',
+    'dit au cadre : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
+    ARCSON.length === 1 && ARCSON[0].pd === 'son' && ARCSON[0].on === false
+    && byId.arcade._cls.has('muet') ? 'OK' : 'KO');
+  console.log('72t. ... et le choix est retenu :', ctx.localStorage.getItem('pd_arcade'),
+    /"son":false/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
+  byId.arcSon.onclick();
+  console.log('72u. ... et le bouton le rend :',
+    'dit au cadre : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
+    ARCSON[ARCSON.length - 1].on === true && !byId.arcade._cls.has('muet') ? 'OK' : 'KO');
 }, 8600);

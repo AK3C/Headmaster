@@ -232,6 +232,7 @@ let ROMS = [];
 let ROM = null;            // la cartouche en cours
 let PRET = false;          // le coeur tourne
 let STYLET = true;         // la manette au stylet est-elle armee
+let MUET = false;          // le son est-il coupe
 
 function bulle(t, ms) {
   const b = $('#bulle');
@@ -476,13 +477,42 @@ async function lance(r) {
   veilleDemarrage();
 }
 
+/**
+ * ARMER LE STYLET, une fois le coeur parti.
+ *
+ * `melonds_touch_mode` decide de CE QUI BOUGE LE STYLET cote coeur. Regle ailleurs que
+ * sur la souris, les clics qu'on lui envoie arrivent bien au canvas et n'y pilotent
+ * rien — c'est exactement le symptome « l'ecran du bas n'est pas tactile ».
+ *
+ * On le pose A CHAUD (`setVariable`, qui appelle `ejs_set_variable`) et non par
+ * `EJS_defaultOptions`. Deux raisons : les defauts ne sont lus qu'a certaines
+ * conditions — verifie, la chaine envoyee au coeur etait VIDE —, et surtout ceci ne
+ * touche pas au chemin de demarrage, donc ne peut pas casser le chargement une
+ * sixieme fois.
+ */
+function armeStylet() {
+  const g = jeu();
+  if (!g || !g.setVariable) return false;
+  try { g.setVariable('melonds_touch_mode', 'Mouse'); return true; } catch (e) { return false; }
+}
+
 function demarre() {
   PRET = true;
   $('#mot').textContent = '';
+  armeStylet();
   placeManette();
   setInterval(placeManette, 1500);       // l'iPad change de taille en tournant
   window.addEventListener('resize', placeManette);
   setInterval(deposePile, 120000);       // la pile de la cartouche, toutes les 2 min
+}
+
+/** Couper le son, ou le rendre. La fenetre est posee sur un ecran de travail : un jeu
+ *  qui chante pendant qu'on lit un agent est la premiere chose qu'on veut taire. */
+function son(on) {
+  MUET = !on;
+  const g = jeu();
+  if (!g || !g.setVolume) return false;
+  try { g.setVolume(on ? 1 : 0); return true; } catch (e) { return false; }
 }
 
 function jeu() {
@@ -889,6 +919,15 @@ $('#pQuitter').onclick = async () => {
  * le clavier sans lacher la souris. Echap le renvoie a la page mere — sans cette
  * sortie, une fois le curseur dans le cadre plus aucune touche de l'app ne repondait,
  * et il fallait aller cliquer ailleurs pour s'en tirer. */
+/* La page mere porte le bouton du son — il est dans la poignee de la fenetre, avec le
+ * zoom et le repli, parce que c'est un reglage de FENETRE et non de jeu. Elle nous dit
+ * ce qu'elle veut, on l'applique ici : le volume appartient au coeur, qui vit de ce
+ * cote-ci du cadre. */
+window.addEventListener('message', (e) => {
+  if (!e || !e.data || e.data.pd !== 'son') return;
+  son(!!e.data.on);
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if ($('#pause').classList.contains('on')) return;   // echap ferme d'abord la pause

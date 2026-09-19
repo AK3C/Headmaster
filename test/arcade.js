@@ -71,6 +71,10 @@ const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
 let BOUCLE = 1;             // l'etat de toggleMainLoop
 
+const ECOUTE = {};          // les ecouteurs poses sur la fenetre
+const REGLAGES = [];        // ce qu'on pose a chaud dans le coeur
+let VOLUME = 1;
+
 const CARTOUCHE = { panne: false };   // pour eprouver le chemin d'echec
 
 const ROMSERVEUR = {
@@ -98,7 +102,10 @@ const ctx = {
   history: { replaceState() {} },
   navigator: { userAgent: 'iPad' },
   setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
-  addEventListener() {}, removeEventListener() {},
+  // la page ecoute la fenetre mere (le son) : le harnais garde ses ecouteurs pour
+  // pouvoir lui parler
+  addEventListener: (t, fn) => { (ECOUTE[t] = ECOUTE[t] || []).push(fn); },
+  removeEventListener() {},
   URLSearchParams, confirm: () => true,
   URL: { createObjectURL: () => 'blob:essai-cartouche', revokeObjectURL() {} },
   Blob: class { constructor(bouts) { this.bouts = bouts; } },
@@ -140,6 +147,8 @@ ctx.EJS_emulator = {
     getState: async () => new Uint8Array([1, 2, 3, 4]),
     loadState: async (b) => CHARGE.push(b.length),
     getSaveFile: async () => new Uint8Array(new Array(512).fill(9)),
+    setVariable: (k, v) => REGLAGES.push(k + '=' + v),
+    setVolume: (v) => { VOLUME = v; },
   },
 };
 
@@ -227,6 +236,21 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et pas l ecran tactile du bas',
     'elle s arrete a ' + (60 + 225) + 'px, le canvas finit a ' + (60 + 450) + 'px',
     60 + 225 === 285);
+  /* LE STYLET EST ARME DANS LE COEUR. `melonds_touch_mode` decide de ce qui bouge le
+   * stylet : regle ailleurs que sur la souris, les clics qu'on envoie arrivent bien au
+   * canvas et n'y pilotent rien — c'est le symptome « l'ecran du bas n'est pas
+   * tactile ». On le pose A CHAUD plutot que par les defauts d'EmulatorJS : ceux-la ne
+   * sont pas toujours lus, et surtout ceci ne touche pas au chemin de demarrage. */
+  ok('demarrer arme le stylet dans le coeur', REGLAGES.join(' · ') || 'rien',
+    REGLAGES.includes('melonds_touch_mode=Mouse'));
+
+  /* LE SON. Le bouton est dans la poignee, cote app ; le volume vit ici. */
+  const dis = (m) => (ECOUTE.message || []).forEach((fn) => fn({ data: m }));
+  dis({ pd: 'son', on: false });
+  ok('la poignee coupe le son', 'volume ' + VOLUME, VOLUME === 0);
+  dis({ pd: 'son', on: true });
+  ok('... et le rend', 'volume ' + VOLUME, VOLUME === 1);
+
   ok('les touches fantomes sont posees', pivot.children.filter((c) => c._cls.has('kf')).length + ' touche(s)',
     pivot.children.filter((c) => c._cls.has('kf')).length === 8);
 

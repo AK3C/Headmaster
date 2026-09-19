@@ -294,9 +294,16 @@
   #arcade.drag #arcHead{cursor:grabbing}
   #arcHead em{font-style:normal;font-size:10px;letter-spacing:.16em;color:#7f8ea3;font-weight:700}
   #arcHead .sp{flex:1}
-  #arcMin,#arcZoom{width:24px;height:20px;border-radius:5px;color:#7f8ea3;font-size:13px;
-    line-height:1;background:#1a222c;border:1px solid #28323f;cursor:pointer}
-  #arcMin:hover,#arcZoom:hover{color:var(--ink)}
+  #arcMin,#arcZoom,#arcSon{width:24px;height:20px;border-radius:5px;color:#7f8ea3;
+    font-size:13px;line-height:1;background:#1a222c;border:1px solid #28323f;cursor:pointer}
+  #arcMin:hover,#arcZoom:hover,#arcSon:hover{color:var(--ink)}
+  /* Le son coupe se voit d'un trait en travers de la note — pas d'emoji : toutes les
+     machines n'en ont pas les glyphes, et un carre tofu ne dit rien. */
+  #arcSon{position:relative;display:flex;align-items:center;justify-content:center}
+  #arcSon i{font-style:normal;line-height:1}
+  #arcade.muet #arcSon{color:#5b6675}
+  #arcade.muet #arcSon::after{content:'';position:absolute;left:3px;right:3px;top:50%;
+    height:1.5px;background:#c0433a;transform:rotate(-38deg);border-radius:1px}
   #arcZoom{display:flex;align-items:center;justify-content:center}
   #arcZoom i{display:block;border:1.5px solid currentColor;border-radius:2px;
     width:var(--z,8px);height:var(--z,8px)}
@@ -1557,7 +1564,7 @@
      transforme rend `position:fixed` relatif a lui : la console serait partie avec
      l'animation. Sa page est chargee AU DEMARRAGE, pas a la premiere bascule. -->
 <section id="arcade">
-  <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcZoom" title="taille (maj+J)"><i></i></button><button id="arcMin" title="replier">&#8211;</button></header>
+  <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcSon" title="couper le son"><i>&#9834;</i></button><button id="arcZoom" title="taille (maj+J)"><i></i></button><button id="arcMin" title="replier">&#8211;</button></header>
   <iframe id="arcadeFrame" title="arcade"></iframe>
   <i id="arcGrip" title="redimensionner"></i>
 </section>
@@ -7489,7 +7496,7 @@ function toggleCode() {
  *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
  *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-const ARC_DEF = { x: null, y: null, w: null, z: 1 };  // w nul = la taille du cran `z`
+const ARC_DEF = { x: null, y: null, w: null, z: 1, son: true };  // w nul = la taille du cran `z`
 const ARC_TETE = 30;                             // la poignee, en pixels
 const ARC_MIN = 110;                             // en dessous, on ne voit plus rien
 
@@ -7522,7 +7529,7 @@ function arcLis() {
   catch (e) { return Object.assign({}, ARC_DEF); }
 }
 function arcEcris() {
-  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, z: ARC.z, min: ARCADE_MIN })); }
+  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, z: ARC.z, son: ARC.son, min: ARCADE_MIN })); }
   catch (e) {}
 }
 /**
@@ -7537,6 +7544,7 @@ function arcPose() {
   if (el.classList) {
     el.classList.toggle('min', !!ARCADE_MIN);
     el.classList.toggle('clav', !!ARCADE_CLAV);
+    el.classList.toggle('muet', ARC.son === false);
   }
   const W = window.innerWidth || 1024, H = window.innerHeight || 768;
   el.style.right = 'auto'; el.style.bottom = 'auto';
@@ -7567,7 +7575,30 @@ function arcPlace(o) {
   if ('y' in o) ARC.y = o.y;
   if ('w' in o) ARC.w = o.w;
   if ('z' in o) ARC.z = o.z;
+  if ('son' in o) ARC.son = o.son;
   arcPose();
+}
+
+/**
+ * Couper le son, ou le rendre.
+ *
+ * Le volume vit dans le CADRE — c'est le coeur qui le tient — mais le bouton est ici,
+ * dans la poignee, avec le zoom et le repli : c'est un reglage de FENETRE. Une console
+ * posee sur un ecran de travail qui chante pendant qu'on lit un agent, c'est la
+ * premiere chose qu'on veut taire, et on ne veut pas ouvrir la pause pour ca.
+ */
+function arcSon(on) {
+  ARC.son = on === undefined ? !(ARC.son !== false) : !!on;
+  arcDisSon();
+  arcPose(); arcEcris();
+}
+
+/** Dire au cadre ce qu'on attend de lui. Appele aussi au chargement de sa page : elle
+ *  nait sans rien savoir de ce qu'on avait choisi la derniere fois. */
+function arcDisSon() {
+  const f = $('#arcadeFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ pd: 'son', on: ARC.son !== false }, '*'); } catch (e) {}
 }
 
 /**
@@ -7626,7 +7657,7 @@ function dansArcade(n) {
   const el = $('#arcade');
   if (!el || !el.addEventListener) return;
   const sauve = arcLis();
-  ARC = { x: sauve.x, y: sauve.y, w: sauve.w, z: sauve.z };
+  ARC = { x: sauve.x, y: sauve.y, w: sauve.w, z: sauve.z, son: sauve.son !== false };
   ARCADE_MIN = !!sauve.min;
 
   // La page est chargee TOUT DE SUITE : la console est censee etre la, pas apparaitre
@@ -7680,6 +7711,10 @@ function dansArcade(n) {
   if (min) min.onclick = () => arcReplie();
   const zoom = $('#arcZoom');
   if (zoom) zoom.onclick = () => arcZoom(1);
+  const bson = $('#arcSon');
+  if (bson) bson.onclick = () => arcSon();
+  // sa page nait sans rien savoir de ce qu'on avait choisi : on le lui redit
+  if (f) f.onload = arcDisSon;
 
   // Un doigt pose DANS la console lui donne le clavier ; pose ailleurs, il le rend.
   // En phase de capture : sans cela, un clic sur un bouton de l'app qui arrete la
