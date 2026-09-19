@@ -71,13 +71,22 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 /* ------------------------------------------------------------------- L'ECRAN */
 #ecran{position:fixed;inset:0;background:#000;display:none}
 #ecran.on{display:block}
-#jeu{position:absolute;inset:0}
+#jeu{position:absolute;inset:0;overflow:hidden}
+/* EMULATORJS SE DIMENSIONNE EN POURCENTAGE DE SON CONTENEUR — sa propre feuille dit
+   `.ejs_parent{width:100%;height:100%}`. Or `#ejs` est un div ordinaire : sa hauteur
+   propre vaut ZERO, il lui en donnait donc zero, et le calcul de taille du canvas
+   partait dans le decor. On voyait le coin d'une image geante qui debordait de la
+   fenetre, et la manette — posee sur le canvas — sortait de l'ecran avec lui. */
+#jeu #ejs{width:100%;height:100%}
+#jeu .ejs_game,#jeu .ejs_canvas_parent{background:#000}
 /* EmulatorJS apporte tout un mobilier — barre du bas, menus, manette virtuelle. On n'en
    veut aucun : l'ecran ne doit montrer que le jeu. */
 #jeu .ejs_menu_bar,#jeu .ejs_context_menu,#jeu .ejs_volume_parent,
 #jeu .ejs_dpad_main,#jeu .ejs_dpad_bar,#jeu .ejs_settings_parent{display:none!important}
 #jeu .ejs_parent{background:#000!important}
-#jeu canvas{image-rendering:pixelated}
+/* et le canvas ne depasse JAMAIS sa boite : filet de securite, pour qu'une erreur de
+   calcul de taille se voie comme une image mal cadree et non comme un ecran blanc */
+#jeu canvas{image-rendering:pixelated;max-width:100%;max-height:100%}
 
 /* la manette, posee sur l'ecran DU HAUT (celui qu'aucune DS ne rend tactile) */
 #pivot{position:absolute;touch-action:none}

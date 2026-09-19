@@ -573,6 +573,33 @@ setTimeout(async () => {
     for (let z = 0; z < 30 && document.getElementById('boot'); z++) await dors(120);
     R('l ecran de demarrage a quitte le document', !document.getElementById('boot'),
       document.getElementById('boot') ? 'toujours la' : 'retire');
+    /* LE CADRE DU JEU DOIT AVOIR UNE HAUTEUR.
+     *
+     * EmulatorJS se dimensionne en POURCENTAGE de son conteneur (`.ejs_parent` est en
+     * `height:100%`). Le div qu'on lui donne etait un div ordinaire, donc de hauteur
+     * propre NULLE : il recevait zero, calculait une taille de canvas absurde, et l'on
+     * se retrouvait devant une image geante qui debordait de la fenetre — la manette,
+     * posee sur le canvas, sortait de l'ecran avec lui. Aucun controle logique ne
+     * pouvait le voir : il faut un vrai navigateur et une vraie mise en page.
+     *
+     * On montre l'ecran de jeu le temps de la mesure, puis on le remet comme il etait :
+     * au repos c'est le RAYON qui est affiche, et `#ecran` est legitimement sans taille.
+     */
+    const arcCadre = document.querySelector('#arcadeFrame');
+    const dj = arcCadre && arcCadre.contentDocument;
+    if (dj && dj.querySelector('#ejs')) {
+      const ecr = dj.querySelector('#ecran');
+      const etait = ecr.classList.contains('on');
+      ecr.classList.add('on');
+      await dors(60);
+      const h = dj.querySelector('#ejs').getBoundingClientRect().height;
+      const l = dj.querySelector('#ejs').getBoundingClientRect().width;
+      if (!etait) ecr.classList.remove('on');
+      R('le cadre du jeu a une hauteur', h > 40 && l > 40,
+        Math.round(l) + ' x ' + Math.round(h) + 'px');
+    } else {
+      R('le cadre du jeu a une hauteur', false, 'la console ne s est pas chargee');
+    }
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));
   }
