@@ -191,6 +191,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
   <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
   <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
+  <button class="ligne" id="pArme">armer le stylet dans le cœur<span class="d">touch = souris</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
 </section>
 
@@ -505,10 +506,15 @@ async function lance(r) {
  * rien — c'est exactement le symptome « l'ecran du bas n'est pas tactile ».
  *
  * On le pose A CHAUD (`setVariable`, qui appelle `ejs_set_variable`) et non par
- * `EJS_defaultOptions`. Deux raisons : les defauts ne sont lus qu'a certaines
- * conditions — verifie, la chaine envoyee au coeur etait VIDE —, et surtout ceci ne
- * touche pas au chemin de demarrage, donc ne peut pas casser le chargement une
- * sixieme fois.
+ * `EJS_defaultOptions` : les defauts ne sont lus qu'a certaines conditions — verifie,
+ * la chaine envoyee au coeur etait VIDE.
+ *
+ * ET IL N'EST PLUS ARME AU DEMARRAGE. Poser une variable de coeur revient a lui
+ * demander de relire ses options ; le faire a l'instant meme ou il part est le suspect
+ * le plus proche du symptome mesure sur l'iPad — le coeur rend CINQ images, puis se
+ * fige. On ne melange plus : le demarrage redevient ce qu'il etait, et le stylet
+ * s'arme a la demande, depuis la pause. Si le jeu tourne enfin, on saura que c'etait
+ * ici ; s'il se fige au moment ou l'on arme, on le saura aussi.
  */
 function armeStylet() {
   const g = jeu();
@@ -519,7 +525,6 @@ function armeStylet() {
 function demarre() {
   PRET = true;
   $('#mot').textContent = '';
-  armeStylet();
   placeManette();
   setInterval(placeManette, 1500);       // l'iPad change de taille en tournant
   window.addEventListener('resize', placeManette);
@@ -799,6 +804,17 @@ async function etatImage() {
   await new Promise((r) => setTimeout(r, 700));
   try { b = g.getFrameNum(); } catch (e) {}
   l.push('images : ' + a + ' -> ' + b + (b > a ? '  ⇒ LE COEUR TOURNE' : '  ⇒ FIGE'));
+  // Fige : la boucle a-t-elle seulement ete ARRETEE, ou le coeur est-il mort ? On la
+  // relance et on recompte. Si les images repartent, quelqu'un l'avait stoppee et il
+  // faut chercher qui ; si elles ne repartent pas, c'est le coeur lui-meme.
+  if (b <= a) {
+    try { g.toggleMainLoop(1); } catch (e) {}
+    await new Promise((r) => setTimeout(r, 700));
+    let c2 = b;
+    try { c2 = g.getFrameNum(); } catch (e) {}
+    l.push('apres relance : ' + b + ' -> ' + c2
+      + (c2 > b ? '  ⇒ la boucle etait ARRETEE' : '  ⇒ le coeur est MORT'));
+  }
   return l.join('\n');
 }
 
@@ -969,6 +985,12 @@ $('#pEtat').onclick = async () => {
   m.textContent = 'mesure…';
   fermePause();
   m.textContent = await etatImage();
+};
+
+/* Le stylet, a la demande et jamais au demarrage — voir `armeStylet`. */
+$('#pArme').onclick = () => {
+  bulle(armeStylet() ? 'stylet armé dans le cœur' : 'le cœur refuse le réglage');
+  fermePause();
 };
 
 $('#pQuitter').onclick = async () => {

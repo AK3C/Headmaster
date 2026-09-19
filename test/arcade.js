@@ -246,12 +246,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et pas l ecran tactile du bas',
     'elle s arrete a ' + (60 + 225) + 'px, le canvas finit a ' + (60 + 450) + 'px',
     60 + 225 === 285);
-  /* LE STYLET EST ARME DANS LE COEUR. `melonds_touch_mode` decide de ce qui bouge le
-   * stylet : regle ailleurs que sur la souris, les clics qu'on envoie arrivent bien au
-   * canvas et n'y pilotent rien — c'est le symptome « l'ecran du bas n'est pas
-   * tactile ». On le pose A CHAUD plutot que par les defauts d'EmulatorJS : ceux-la ne
-   * sont pas toujours lus, et surtout ceci ne touche pas au chemin de demarrage. */
-  ok('demarrer arme le stylet dans le coeur', REGLAGES.join(' · ') || 'rien',
+  /* LE STYLET NE S'ARME PLUS AU DEMARRAGE. `melonds_touch_mode` decide de ce qui bouge
+   * le stylet cote coeur, mais poser une variable revient a lui demander de relire ses
+   * options — le faire a l'instant ou il part est le suspect le plus proche du symptome
+   * mesure sur l'iPad : cinq images rendues, puis plus rien. On isole donc les deux
+   * gestes au lieu de les melanger, comme on aurait du le faire six fois plus tot. */
+  ok('demarrer n arme PAS le stylet', REGLAGES.join(' · ') || 'aucun reglage pose',
+    REGLAGES.length === 0);
+  ok('... c est la pause qui l arme, a la demande',
+    (ctx.armeStylet(), REGLAGES.join(' · ') || 'rien'),
     REGLAGES.includes('melonds_touch_mode=Mouse'));
 
   /* LE SON. Le bouton est dans la poignee, cote app ; le volume vit ici. */
