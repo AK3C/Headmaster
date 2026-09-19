@@ -195,15 +195,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     el('rayon')._cls.has('off') && el('ecran')._cls.has('on') ? 'l ecran est a l affiche' : 'non',
     el('rayon')._cls.has('off') && el('ecran')._cls.has('on'));
   ok('le coeur demande est melonDS', String(ctx.EJS_core), ctx.EJS_core === 'melonds');
-  // EmulatorJS telecharge la cartouche lui-meme, depuis une adresse ordinaire. On la
-  // lui a reprise un temps pour la lui passer en `blob:` — ca marchait moins bien, pas
-  // mieux, et c'est de la que datait l'ecran blanc.
-  ok('la cartouche vient du serveur, pas d un CDN', String(ctx.EJS_gameUrl),
-    /^\/api\/rom\?f=/.test(String(ctx.EJS_gameUrl)));
+  // C'EST NOUS qui telechargeons la cartouche, puis on la passe au coeur en `blob:`.
+  // Laisse a EmulatorJS, le chargement se fige sur « Download Game Data » sans rien
+  // dire — verifie deux fois, dans les deux sens : retirer ce chemin a remis la panne.
+  ok('la cartouche est lue par la page, puis passee en blob', String(ctx.EJS_gameUrl),
+    /^blob:/.test(String(ctx.EJS_gameUrl)));
+  ok('... et elle n est pas rangee dans le navigateur',
+    'limite de cache : ' + ctx.EJS_CacheLimit, ctx.EJS_CacheLimit === 0);
 
   ok('le mobilier d EmulatorJS est coupe',
     Object.values(ctx.EJS_Buttons).filter(Boolean).length + ' bouton(s) laisse(s)',
     Object.values(ctx.EJS_Buttons).every((v) => v === false));
+
+  // Une cartouche qui ne vient pas doit se LIRE au milieu de l'ecran : c'est tout ce
+  // qui separe un diagnostic d'une devinette.
+  CARTOUCHE.panne = true;
+  await ctx.lance(vraies[1]);
+  ok('une cartouche qui ne vient pas le DIT', el('mot').textContent,
+    /illisible/.test(el('mot').textContent) && /500/.test(el('mot').textContent));
+  CARTOUCHE.panne = false;
+  await ctx.lance(vraies[0]);
 
   document._canvas = canvas;
   ctx.demarre();

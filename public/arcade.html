@@ -359,6 +359,42 @@ document.addEventListener('drop', (e) => {
  * ======================================================================= */
 
 /**
+ * Aller chercher la cartouche NOUS-MEMES, au lieu de laisser EmulatorJS le faire.
+ *
+ * Trois raisons, et la premiere a coute une soiree : son telechargement se fige sur
+ * « Download Game Data » sans rien dire — pas de message, pas de progression fiable,
+ * rien qui distingue un serveur lent d'un fichier absent. Ensuite il range la cartouche
+ * ENTIERE dans IndexedDB (128 Mo qu'un Safari peut refuser en silence), alors qu'elle
+ * est deja sur le serveur et qu'on peut la redemander. Enfin on veut voir les octets
+ * arriver : sur du 4G, une DS met une minute, et une minute sans retour ressemble a une
+ * panne.
+ *
+ * On la lit donc en flux et on la lui passe en `blob:` — une adresse qu'il sait lire
+ * (`getBaseFileName` la reconnait et prend `EJS_gameName` pour nom de fichier, et c'est
+ * `EJS_gameID` qui sert alors de cle aux sauvegardes).
+ */
+async function prendCartouche(r) {
+  const rep = await fetch(api('/api/rom?f=' + encodeURIComponent(r.f)));
+  if (!rep.ok) throw new Error('le serveur repond ' + rep.status);
+  const total = Number(rep.headers && rep.headers.get && rep.headers.get('content-length')) || r.taille || 0;
+  // sans flux (vieux navigateur), on prend le tout d'un coup : pas de progression, mais
+  // la cartouche arrive quand meme
+  if (!rep.body || !rep.body.getReader) return rep.blob();
+  const lect = rep.body.getReader();
+  const bouts = [];
+  let lu = 0;
+  for (;;) {
+    const bout = await lect.read();
+    if (bout.done) break;
+    bouts.push(bout.value);
+    lu += bout.value.length;
+    $('#mot').textContent = joli(r.f) + ' — '
+      + (total ? Math.round(100 * lu / total) + ' %' : poids(lu));
+  }
+  return new Blob(bouts, { type: 'application/octet-stream' });
+}
+
+/**
  * Un echec d'EmulatorJS s'ecrit DANS son cadre, en petit et sur fond noir : on ne le
  * voit pas. On le recopie au milieu de l'ecran, qui est l'endroit qu'on regarde — sans
  * quoi une cartouche que le coeur refuse ressemble a un chargement qui n'en finit pas.
@@ -380,16 +416,17 @@ function veilleDemarrage() {
 }
 
 /**
- * LANCER UNE CARTOUCHE — et laisser EmulatorJS la telecharger lui-meme.
+ * LANCER UNE CARTOUCHE.
  *
- * On le lui a repris un temps, pour montrer une progression et un message d'echec :
- * la cartouche etait lue ici puis passee en `blob:`. Ca marchait moins bien, pas
- * mieux, et c'est de la que datait l'ecran blanc. Quatre correctifs ont suivi, tous
- * a cote. Retour a ce qui fonctionnait : une adresse ordinaire.
+ * C'est NOUS qui la telechargeons, et il a fallu deux allers-retours pour l'etablir :
+ * laisse a EmulatorJS, le chargement se fige sur « Download Game Data » sans rien
+ * dire. Une fois la cartouche lue ici et passee en `blob:`, le jeu se lance.
  *
- * Note pour plus tard, si l'on est tente de recommencer : avec cette adresse-ci,
- * `getBaseFileName` nomme le fichier du coeur « rom » (il coupe la chaine a `?`) —
- * donc SANS extension, et le coeur l'acceptait. L'extension n'a jamais ete le sujet.
+ * L'ecran blanc qui a suivi n'avait rien a voir avec ce chemin — c'etait le canvas,
+ * dimensionne de travers depuis le debut et qu'on ne pouvait pas voir tant que le
+ * chargement echouait. Corriger le chargement a rendu visible le defaut suivant, et
+ * je l'ai pris pour une rechute : d'ou quatre correctifs a cote, puis un retour en
+ * arriere qui a remis la panne d'origine. Les deux defauts etaient independants.
  */
 async function lance(r) {
   ROM = r;
@@ -398,10 +435,18 @@ async function lance(r) {
   $('#mot').textContent = joli(r.f) + '…';
   history.replaceState(null, '', '?f=' + encodeURIComponent(r.f) + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : ''));
 
+  let blob;
+  try { blob = await prendCartouche(r); }
+  catch (e) {
+    $('#mot').textContent = 'cartouche illisible — ' + ((e && e.message) || e);
+    return;
+  }
+
   window.EJS_player = '#ejs';
   window.EJS_core = 'melonds';
   window.EJS_pathtodata = '/vendor/ejs/';
-  window.EJS_gameUrl = api('/api/rom?f=' + encodeURIComponent(r.f));
+  window.EJS_gameUrl = URL.createObjectURL(blob);
+  window.EJS_CacheLimit = 0;               // la cartouche est sur le serveur, pas dans Safari
   window.EJS_gameName = joli(r.f);
   window.EJS_gameID = r.f;                 // c'est la cle des sauvegardes du navigateur
   window.EJS_startOnLoaded = true;
