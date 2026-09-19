@@ -580,6 +580,17 @@ async function lance(r) {
   window.EJS_defaultOptions = {
     melonds_boot_directly: 'enabled',
     /**
+     * CE QUI BOUGE LE STYLET, cote coeur. Regle ailleurs que sur la souris, les clics
+     * qu'on lui envoie arrivent au canvas et n'y pilotent rien — c'est le symptome
+     * « l'ecran du bas n'est pas tactile ».
+     *
+     * Pose ICI, au demarrage, et non plus a chaud : je l'avais sorti du demarrage en
+     * soupconnant `setVariable` de tuer le coeur. C'etait faux — le coupable etait
+     * l'audio — et le stylet est reste desarme depuis. `armeStylet`, dans la pause,
+     * garde son role de rattrapage.
+     */
+    melonds_touch_mode: 'Mouse',
+    /**
      * LE MICRO, ET C'EST LUI QUI TUAIT LE COEUR.
      *
      * Une DS a un microphone, et melonDS le demande par defaut. Dans un iframe sans

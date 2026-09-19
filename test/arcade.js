@@ -225,6 +225,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * qu'un refus de permission est parfaitement reproductible. C'est ce qui tuait le
    * coeur, lu sur l'iPad une fois les exceptions captees : « Permission was denied ».
    * « Blow Noise » est le souffle synthetique : rien n'est demande a l'appareil. */
+  /* LE STYLET EST ARME DES LE DEPART. `melonds_touch_mode` decide, cote coeur, de ce
+   * qui bouge le stylet : regle ailleurs que sur la souris, les clics qu'on lui envoie
+   * arrivent au canvas et n'y pilotent rien. Je l'avais sorti du demarrage en
+   * soupconnant `setVariable` de tuer le coeur — c'etait faux, le coupable etait
+   * l'audio — et le stylet est reste desarme depuis. */
+  ok('le stylet suit la souris, celle qu on lui envoie',
+    'touch = ' + (ctx.EJS_defaultOptions || {}).melonds_touch_mode,
+    (ctx.EJS_defaultOptions || {}).melonds_touch_mode === 'Mouse');
+
   ok('le coeur ne reclame pas le micro de l appareil',
     'micro = ' + (ctx.EJS_defaultOptions || {}).melonds_mic_input,
     (ctx.EJS_defaultOptions || {}).melonds_mic_input === 'Blow Noise');
