@@ -192,6 +192,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
   <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
   <button class="ligne" id="pArme">armer le stylet dans le cœur<span class="d">touch = souris</span></button>
+  <button class="ligne" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
 </section>
 
@@ -391,6 +392,65 @@ document.addEventListener('drop', (e) => {
  *  L'ECRAN — le coeur melonDS
  * ======================================================================= */
 
+/* =========================================================================
+ *  LA CARTOUCHE, GARDEE SOUS LE COUDE.
+ *
+ *  « Des fois ca se lance, des fois ca met cinq minutes, des fois ca ne marche
+ *  pas. » Cette phrase dit que le hasard est dans le TRANSFERT, pas dans le
+ *  coeur : une cartouche de plusieurs dizaines de megaoctets sur un lien lent
+ *  met des minutes, et un onglet qu'iOS met en veille la laisse en plan.
+ *
+ *  On ne la telecharge donc qu'UNE FOIS. Elle est rangee dans IndexedDB sous son
+ *  nom et sa taille, et les lancements suivants la prennent la — instantanement,
+ *  hors ligne, sans rien demander au reseau. C'est la difference entre une console
+ *  qu'on allume et une console qu'on espere.
+ * ====================================================================== */
+const CACHE_BASE = 'pd-arcade', CACHE_BOITE = 'cartouches';
+
+function cacheOuvre() {
+  return new Promise((ok, rate) => {
+    if (!window.indexedDB) return rate(new Error('pas de rangement'));
+    const d = indexedDB.open(CACHE_BASE, 1);
+    d.onupgradeneeded = () => {
+      if (!d.result.objectStoreNames.contains(CACHE_BOITE)) d.result.createObjectStore(CACHE_BOITE);
+    };
+    d.onsuccess = () => ok(d.result);
+    d.onerror = () => rate(d.error || new Error('rangement refuse'));
+  });
+}
+
+/** La cle porte la TAILLE : une cartouche remplacee par une autre du meme nom ne
+ *  ressort pas de la memoire a la place de la nouvelle. */
+function cacheCle(r) { return r.f + '#' + r.taille; }
+
+function cacheLit(r) {
+  return cacheOuvre().then((b) => new Promise((ok) => {
+    const t = b.transaction(CACHE_BOITE, 'readonly').objectStore(CACHE_BOITE).get(cacheCle(r));
+    t.onsuccess = () => ok(t.result || null);
+    t.onerror = () => ok(null);
+  })).catch(() => null);
+}
+
+function cacheEcrit(r, blob) {
+  return cacheOuvre().then((b) => new Promise((ok) => {
+    const tr = b.transaction(CACHE_BOITE, 'readwrite');
+    tr.objectStore(CACHE_BOITE).put(blob, cacheCle(r));
+    tr.oncomplete = () => ok(true);
+    // un rangement plein n'est pas une panne : on rejouera le telechargement
+    tr.onerror = () => ok(false);
+    tr.onabort = () => ok(false);
+  })).catch(() => false);
+}
+
+function cacheOublie() {
+  return cacheOuvre().then((b) => new Promise((ok) => {
+    const tr = b.transaction(CACHE_BOITE, 'readwrite');
+    tr.objectStore(CACHE_BOITE).clear();
+    tr.oncomplete = () => ok(true);
+    tr.onerror = () => ok(false);
+  })).catch(() => false);
+}
+
 /**
  * Aller chercher la cartouche NOUS-MEMES, au lieu de laisser EmulatorJS le faire.
  *
@@ -475,11 +535,18 @@ async function lance(r) {
   $('#mot').textContent = joli(r.f) + '…';
   history.replaceState(null, '', '?f=' + encodeURIComponent(r.f) + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : ''));
 
-  let blob;
-  try { blob = await prendCartouche(r); }
-  catch (e) {
-    $('#mot').textContent = 'cartouche illisible — ' + ((e && e.message) || e);
-    return;
+  let blob = await cacheLit(r);
+  if (blob) {
+    $('#mot').textContent = joli(r.f) + ' — depuis la mémoire';
+  } else {
+    try { blob = await prendCartouche(r); }
+    catch (e) {
+      $('#mot').textContent = 'cartouche illisible — ' + ((e && e.message) || e);
+      return;
+    }
+    // rangee pour la prochaine fois ; si le rangement est plein, tant pis, on
+    // retelechargera — ce n'est pas une raison de ne pas jouer maintenant
+    cacheEcrit(r, blob);
   }
 
   window.EJS_player = '#ejs';
@@ -1045,6 +1112,13 @@ $('#pEtat').onclick = async () => {
 /* Le stylet, a la demande et jamais au demarrage — voir `armeStylet`. */
 $('#pArme').onclick = () => {
   bulle(armeStylet() ? 'stylet armé dans le cœur' : 'le cœur refuse le réglage');
+  fermePause();
+};
+
+/* Au cas ou la copie gardee serait abimee : on la jette et le prochain lancement
+ * repart du serveur. */
+$('#pOublie').onclick = async () => {
+  bulle(await cacheOublie() ? 'cartouche oubliée — elle sera reprise au serveur' : 'rien à oublier');
   fermePause();
 };
 

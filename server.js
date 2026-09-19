@@ -5099,14 +5099,29 @@ async function handle(req, res, url) {
     try { st = fs.statSync(path.join(ROMS_DIR, f)); } catch { return send(res, 404, { error: 'cartouche absente' }); }
     // une archive est ouverte ICI : le navigateur recoit la cartouche nue (voir `ouvreZip`)
     if (/\.zip$/i.test(f)) {
+      const zlib = require('zlib');
       const z = ouvreZip(path.join(ROMS_DIR, f), res);
       if (z) {
         // pas de `content-length` : on ne connait la taille ouverte qu'a la fin. La
         // page affiche alors les octets recus au lieu d'un pourcentage — c'est tout.
-        res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
-        log(`arcade : ${f} → ${z.nom} ouvert au vol (methode ${z.methode})`);
-        if (z.methode === 0) return z.flux.pipe(res);          // range tel quel
-        if (z.methode === 8) return z.flux.pipe(z.ouvre()).pipe(res);
+        /**
+         * OUVERTE ICI, MAIS RECOMPRIMEE POUR LE VOYAGE.
+         *
+         * Ouvrir l'archive epargne au navigateur une decompression couteuse en
+         * memoire — mais la cartouche passe alors de 58 Mo a 128 sur le reseau, et
+         * c'est ce qui la faisait mettre cinq minutes sur un lien lent. On la rend
+         * donc en `gzip` : le fil reste aussi leger que l'archive d'origine, et c'est
+         * le NAVIGATEUR qui decompresse — nativement, en flux, sans rien garder.
+         */
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-encoding': 'gzip',
+          'cache-control': 'no-store',
+        });
+        log(`arcade : ${f} → ${z.nom} ouvert au vol (methode ${z.methode}), rendu gzip`);
+        const gz = zlib.createGzip({ level: 1 });   // le VPS a deux coeurs : on compresse vite
+        if (z.methode === 0) return z.flux.pipe(gz).pipe(res);
+        if (z.methode === 8) return z.flux.pipe(z.ouvre()).pipe(gz).pipe(res);
         // methode inconnue : on rend l'archive telle quelle, le navigateur se debrouillera
       }
     }

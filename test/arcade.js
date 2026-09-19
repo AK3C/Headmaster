@@ -240,6 +240,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // qui separe un diagnostic d'une devinette.
   CARTOUCHE.panne = true;
   await ctx.lance(vraies[1]);
+  /* LA CLE DU RANGEMENT PORTE LA TAILLE. Sans elle, remplacer une cartouche par une
+   * autre du meme nom ressortirait l'ancienne de la memoire indefiniment — et le
+   * rangement, qui existe pour ne plus telecharger, deviendrait un piege. */
+  ok('la cartouche gardee est reperee par son nom ET sa taille',
+    ctx.cacheCle({ f: 'Jeu.nds', taille: 42 }),
+    ctx.cacheCle({ f: 'Jeu.nds', taille: 42 }) !== ctx.cacheCle({ f: 'Jeu.nds', taille: 43 }));
+
   ok('une cartouche qui ne vient pas le DIT', el('mot').textContent,
     /illisible/.test(el('mot').textContent) && /500/.test(el('mot').textContent));
   CARTOUCHE.panne = false;
