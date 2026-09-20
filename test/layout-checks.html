@@ -620,6 +620,40 @@ setTimeout(async () => {
         dj.querySelector('#pauseIn') && pz.scrollTop === 0,
         'boite interieure ' + (dj.querySelector('#pauseIn') ? 'presente' : 'ABSENTE'));
       pz.classList.remove('on');
+
+      /* SHOWDOWN GARDE LA FORME D'UNE DS : le combat en haut, les actions en bas, la
+       * coupure au milieu. C'est une mise en page, donc ca ne se verifie que dans un
+       * vrai navigateur — et c'est exactement le defaut qui avait rendu la page des
+       * reglages illisible : dans un faux DOM tout a zero pixel et tout passe.
+       *
+       * Ce qui est mesure : les deux moities sont bien des moities, les boutons
+       * d'attaque sont assez GRANDS pour un pouce, et l'equipe reste dans l'ecran. */
+      const psz = dj.querySelector('#ps');
+      psz.classList.add('on');
+      dj.querySelector('#psMoves').innerHTML =
+        '<button class="mv"><span class="n">Knock Off</span><span class="d">Dark · 65</span></button>'
+        + '<button class="mv"><span class="n">Ice Shard</span><span class="d">Ice · 40</span></button>'
+        + '<button class="mv"><span class="n">Low Kick</span><span class="d">Fighting</span></button>'
+        + '<button class="mv vide"></button>';
+      dj.querySelector('#psEquipe').innerHTML =
+        '<button class="eq"><span class="b"><i style="width:80%"></i></span></button>'.repeat(6);
+      await dors(60);
+      const haut = dj.querySelector('#psHaut').getBoundingClientRect();
+      const bas = dj.querySelector('#psBas').getBoundingClientRect();
+      R('le combat et les actions se partagent l ecran en deux',
+        haut.height > 40 && Math.abs(haut.height - bas.height) < haut.height * 0.28,
+        'haut ' + Math.round(haut.height) + 'px / bas ' + Math.round(bas.height) + 'px');
+      const cases = [...dj.querySelectorAll('#psMoves .mv')];
+      const plusPetit = Math.min(...cases.map((c) => c.getBoundingClientRect().height));
+      R('un bouton d attaque se tape au pouce', cases.length === 4 && plusPetit >= 28,
+        cases.length + ' cases, la plus basse ' + Math.round(plusPetit) + 'px');
+      const eq = dj.querySelector('#psEquipe').getBoundingClientRect();
+      R('l equipe tient dans l ecran du bas', eq.bottom <= bas.bottom + 1 && eq.width > 40,
+        'equipe finit a ' + Math.round(eq.bottom) + ', le bas a ' + Math.round(bas.bottom));
+      const bt = dj.querySelector('#psBoutons').getBoundingClientRect();
+      R('... et les boutons du bas aussi', bt.bottom <= bas.bottom + 1 && bt.height > 20,
+        'boutons finissent a ' + Math.round(bt.bottom));
+      psz.classList.remove('on');
     } else {
       R('le cadre du jeu a une hauteur', false, 'la console ne s est pas chargee');
     }

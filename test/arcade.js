@@ -23,7 +23,7 @@ const ok = (titre, dit, va) => {
 class El {
   constructor(tag = 'div') {
     this.tagName = tag; this.children = []; this.style = {}; this.value = '';
-    this._txt = ''; this._cls = new Set(); this._on = {}; this.files = [];
+    this._txt = ''; this._cls = new Set(); this._on = {}; this.files = []; this.attrs = {};
     this._rect = { left: 0, top: 0, width: 0, height: 0 };
     // `toggle(classe, force)` — le second argument compte : le pivot s'en sert pour
     // poser et retirer « verrouille » selon un booleen, pas pour l'inverser.
@@ -50,6 +50,13 @@ class El {
   appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
   append(...cs) { cs.forEach((c) => this.appendChild(c)); }
   querySelector(sel) { this._q = this._q || {}; return this._q[sel] || (this._q[sel] = new El()); }
+  /* Les attributs, pour de vrai. Le combat pose ses sprites par `setAttribute('src')`
+   * plutot que par `.src` : une image dont on change la source a chaque rendu recharge
+   * le GIF et le fait repartir de sa premiere image. Le harnais doit donc savoir relire
+   * ce qui est deja pose — sinon il ne verifie rien de ce qui compte ici. */
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'src') this.src = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; if (k === 'src') this.src = ''; }
   getBoundingClientRect() { return this._rect; }
   setPointerCapture() {} releasePointerCapture() {}
   addEventListener(t, fn) { (this._on[t] = this._on[t] || []).push(fn); }
@@ -98,9 +105,26 @@ const document = {
   body: new El('body'),
 };
 
+/* LE RESEAU DE SHOWDOWN. Un faux WebSocket : le banc garde l'adresse ouverte et tout ce
+ * qui part, et peut pousser des lignes de protocole comme le ferait le serveur. C'est la
+ * seule facon de verifier un combat sans adversaire et sans reseau — et l'adresse
+ * ouverte porte un fait qui decide de tout : en ligne, la connexion ne passe PAS par le
+ * relais du VPS, dont l'IP est verrouillee chez eux. */
+const RESEAU = { adresses: [], envoyes: [], dernier: null };
+class FauxWS {
+  constructor(url) {
+    this.url = url; this.readyState = 1;
+    RESEAU.adresses.push(url); RESEAU.dernier = this;
+  }
+  send(t) { RESEAU.envoyes.push(t); }
+  close() { this.readyState = 3; if (this.onclose) this.onclose({}); }
+  recoit(texte) { if (this.onmessage) this.onmessage({ data: texte }); }
+}
+
 const ctx = {
   document, console,
-  location: { search: '', href: '', pathname: '/arcade.html' },
+  WebSocket: FauxWS,
+  location: { search: '', href: '', pathname: '/arcade.html', protocol: 'https:', host: 'pd-cloud:8787' },
   history: { replaceState() {} },
   navigator: { userAgent: 'iPad' },
   setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
@@ -125,6 +149,13 @@ const ctx = {
       POSTS.push({ url: s, taille: (o.body && o.body.length) || 0 });
       return { ok: true, json: async () => ({ ok: true, quand: Date.now() }) };
     }
+    if (s.includes('/api/ps/moves')) {
+      return { ok: true, json: async () => ({
+        knockoff: { t: 'Dark', p: 65, c: 'P' }, tripleaxel: { t: 'Ice', p: 20, c: 'P' },
+        iceshard: { t: 'Ice', p: 40, c: 'P' }, lowkick: { t: 'Fighting', p: 0, c: 'P' },
+      }) };
+    }
+    if (s.includes('/api/ps/assertion')) return { ok: true, json: async () => ({ assertion: 'SIGNATURE' }) };
     if (s.includes('/api/roms')) return { ok: true, json: async () => ROMSERVEUR };
     if (s.includes('/api/rom/save')) return { ok: true, arrayBuffer: async () => new Uint8Array([7, 7, 7]).buffer };
     // la cartouche : rendue SANS flux, pour emprunter le chemin de repli (un navigateur
@@ -582,6 +613,193 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     (POSTS[0] || {}).url ? POSTS[0].url.replace(/.*quoi=/, 'quoi=') : 'rien',
     POSTS.some((x) => /quoi=sav/.test(x.url)));
   ctx.fermePause();
+
+  /* ===================================================================== SHOWDOWN
+   * Le client de combat. Rien ici ne se controle a la main : il faudrait un adversaire
+   * sur l'echelle, et un combat classe qu'on abandonne pour recommencer. Le protocole
+   * est du texte, donc on le rejoue.
+   * =============================================================================== */
+
+  // LE NOM D'UN SPRITE — la regle n'est pas celle qu'on devine, et s'y tromper rend un
+  // combat entier sans images (404 silencieux). Le premier tiret separe l'espece de sa
+  // forme, les suivants disparaissent.
+  const sprites = [['Necrozma-Dusk-Mane', 'necrozma-duskmane'], ['Tapu Koko', 'tapukoko'],
+    ['Mr. Mime', 'mrmime'], ['Type: Null', 'typenull'], ['Samurott-Hisui', 'samurott-hisui'],
+    ['Farfetch’d', 'farfetchd']];
+  const faux = sprites.filter(([e, v]) => ctx.psSpriteId(e) !== v);
+  ok('le nom d un sprite suit la regle du premier tiret',
+    sprites.map(([e]) => ctx.psSpriteId(e)).join(' '), !faux.length);
+  ok('... et le sprite passe par NOUS, pas par leur CDN', ctx.psSprite('Pikachu', false),
+    ctx.psSprite('Pikachu', false) === '/api/ps/sprite/gen5ani/pikachu.gif');
+  ok('... de dos pour notre cote', ctx.psSprite('Pikachu', true),
+    ctx.psSprite('Pikachu', true).includes('gen5ani-back/pikachu.gif'));
+
+  // LES POINTS DE VIE arrivent en ABSOLU de notre cote et en POURCENTAGE de l'autre,
+  // dans le meme champ. Un seul lecteur, qui rend toujours un pourcentage.
+  ok('les points de vie exacts deviennent un pourcentage',
+    JSON.stringify(ctx.psCond('187/239')), Math.round(ctx.psCond('187/239').pct) === 78);
+  ok('... un pourcentage adverse aussi', ctx.psCond('55/100').pct + ' %',
+    ctx.psCond('55/100').pct === 55);
+  ok('... et un K.O. est un K.O., pas 0 %',
+    JSON.stringify(ctx.psCond('0 fnt')), ctx.psCond('0 fnt').ko === true);
+  ok('le statut est lu a cote de la vie', ctx.psCond('120/239 par').statut,
+    ctx.psCond('120/239 par').statut === 'par');
+
+  /* CE QU'ON PEUT JOUER. Quatre cas, et les confondre bloque la partie : un tour
+   * ordinaire, un changement FORCE, la revue d'equipe, et l'attente. */
+  const requete = {
+    rqid: 7,
+    active: [{ moves: [
+      { move: 'Knock Off', id: 'knockoff', pp: 31, maxpp: 32 },
+      { move: 'Triple Axel', id: 'tripleaxel', pp: 16, maxpp: 16 },
+      { move: 'Ice Shard', id: 'iceshard', pp: 0, maxpp: 48 },
+      { move: 'Low Kick', id: 'lowkick', pp: 32, maxpp: 32, disabled: true },
+    ], canTerastallize: 'Ice' }],
+    side: { pokemon: [
+      { ident: 'p1: Weavile', details: 'Weavile, L79, F', condition: '187/239', active: true },
+      { ident: 'p1: Noctowl', details: 'Noctowl, L84, M', condition: '344/344', active: false },
+      { ident: 'p1: Golduck', details: 'Golduck, L86, F', condition: '0 fnt', active: false },
+    ] },
+  };
+  const act = ctx.psActions(requete);
+  ok('quatre attaques, avec leurs PP', act.attaques.map((m) => m.nom + ' ' + m.pp).join(' · '),
+    act.attaques.length === 4 && act.attaques[0].pp === 31);
+  ok('... une attaque sans PP est hors service', 'Ice Shard hs=' + act.attaques[2].hs,
+    act.attaques[2].hs === true);
+  ok('... une attaque bloquee aussi', 'Low Kick hs=' + act.attaques[3].hs,
+    act.attaques[3].hs === true);
+  ok('l equipe porte l actif et les tombes',
+    act.equipe.map((p) => p.espece + (p.actif ? '*' : '') + (p.ko ? '✗' : '')).join(' '),
+    act.equipe[0].actif === true && act.equipe[2].ko === true);
+  ok('... et on ne peut changer que s il reste quelqu un', 'peutChanger=' + act.peutChanger,
+    act.peutChanger === true);
+  ok('la tera-cristallisation est proposee quand elle est possible', 'tera=' + act.tera, act.tera === true);
+  ok('un changement FORCE n est pas un tour ordinaire',
+    'obligeChanger=' + ctx.psActions({ forceSwitch: [true], side: requete.side }).obligeChanger,
+    ctx.psActions({ forceSwitch: [true], side: requete.side }).obligeChanger === true);
+  ok('une attente ne se joue pas', 'attendre=' + ctx.psActions({ wait: true }).attendre,
+    ctx.psActions({ wait: true }).attendre === true);
+
+  /* LE COMBAT, REJOUE. C'est le controle qui vaut tous les autres : les vraies lignes
+   * d'un gen9randombattle, dans l'ordre, et on regarde l'ecran suivre. */
+  RESEAU.adresses.length = 0; RESEAU.envoyes.length = 0;
+  ctx.psOuvre('ligne');
+  await new Promise((r) => setTimeout(r, 5));
+  ok('l ecran de combat s ouvre et le rayon s efface',
+    'ps=' + el('ps').className + ' rayon=' + el('rayon').className,
+    el('ps')._cls.has('on') && el('rayon')._cls.has('off'));
+
+  /* LE POINT QUI DECIDE DE TOUT : en ligne, on parle DIRECTEMENT a leur serveur. Passer
+   * par le relais du VPS ferait refuser la connexion — son IP est classee proxy chez eux
+   * (« your IP is currently locked »), verifie avec une sonde. */
+  ok('en ligne, la connexion part du telephone, pas du VPS', RESEAU.adresses[0],
+    RESEAU.adresses[0] === 'wss://sim3.psim.us/showdown/websocket');
+
+  const serveur = RESEAU.dernier;
+  serveur.recoit('|challstr|4|abcdef');
+  await new Promise((r) => setTimeout(r, 5));
+  ok('... et le serveur ne fait que SIGNER l identite',
+    (RESEAU.envoyes.find((t) => t.includes('/trn')) || '(rien)').slice(0, 40),
+    RESEAU.envoyes.some((t) => /^\|\/trn Arcade\d+,0,SIGNATURE$/.test(t)));
+
+  serveur.recoit('|updateuser| Arcade' + ctx.psNom().replace(/\D/g, '') + '|1|170|{}');
+  ok('une fois nomme, on peut chercher un combat',
+    'bouton = « ' + el('psCherche').textContent + ' », actif=' + !el('psCherche').disabled,
+    el('psCherche').disabled === false);
+
+  RESEAU.envoyes.length = 0;
+  el('psCherche').onclick();
+  ok('chercher un combat demande l echelle, sans equipe',
+    RESEAU.envoyes.join(' | '),
+    RESEAU.envoyes.includes('|/search gen9randombattle') && RESEAU.envoyes.includes('|/utm null'));
+
+  // le serveur repond : une salle, les deux joueurs, et le premier tour
+  serveur.recoit('>battle-gen9randombattle-42\n|init|battle\n|player|p1|' + ctx.psNom() + '|1|\n'
+    + '|player|p2|LeRandom|2|1500');
+  ok('on sait de quel cote on est', 'moi=' + ctx.psCote(),
+    ctx.psCote() === 'p1');
+  ok('... et contre qui', el('psDit').textContent,
+    el('psDit').textContent.includes('LeRandom'));
+
+  serveur.recoit('|switch|p1a: Weavile|Weavile, L79, F|239/239\n'
+    + '|switch|p2a: Medicham|Medicham, L86, F|100/100\n|turn|1');
+  ok('les deux Pokemon sont a l ecran, le nôtre de dos',
+    'moi=' + el('psSpMoi').attrs.src + ' adv=' + el('psSpAdv').attrs.src,
+    el('psSpMoi').attrs.src.includes('gen5ani-back/weavile.gif')
+    && el('psSpAdv').attrs.src.includes('gen5ani/medicham.gif'));
+  ok('le tour est affiche', el('psTour').textContent, el('psTour').textContent === 'tour 1');
+
+  serveur.recoit('|request|' + JSON.stringify(requete));
+  await new Promise((r) => setTimeout(r, 5));
+  const cases = el('psMoves').children;
+  ok('quatre boutons d attaque, colores par type',
+    cases.map((b) => (b.children[0] || {}).textContent + ' ' + b.style.background).join(' | '),
+    cases.length === 4 && cases[0].style.background === '#5a5366');
+  ok('... et le detail dit type, puissance et PP', (cases[0].children[1] || {}).textContent,
+    (cases[0].children[1] || {}).textContent === 'Dark · 65 · 31/32');
+  ok('... une attaque hors service est eteinte, et ne repond pas',
+    'classe=' + cases[2].className + ' clic=' + typeof cases[2].onclick,
+    cases[2]._cls.has('hs') && !cases[2].onclick);
+  ok('l equipe est en bas, le tombe grise', el('psEquipe').children.map((b) => b.className).join(' | '),
+    el('psEquipe').children.length === 3 && el('psEquipe').children[2]._cls.has('ko'));
+
+  /* UN CHOIX PART AVEC LE RQID de la requete qui l'a demande. Sans lui, deux requetes
+   * qui se croisent font appliquer un choix au mauvais tour. */
+  RESEAU.envoyes.length = 0;
+  cases[0].onclick();
+  ok('choisir une attaque l envoie avec le rqid', RESEAU.envoyes.join(' '),
+    RESEAU.envoyes[0] === 'battle-gen9randombattle-42|/choose move 1|7');
+  ok('... et on n a plus rien a jouer en attendant la suite', el('psDit').textContent,
+    el('psDit').textContent.startsWith('en attente'));
+
+  serveur.recoit('|request|' + JSON.stringify(requete));
+  await new Promise((r) => setTimeout(r, 5));
+  RESEAU.envoyes.length = 0;
+  el('psTera').onclick();
+  el('psMoves').children[1].onclick();
+  ok('la tera-cristallisation s ajoute au choix, une seule fois', RESEAU.envoyes.join(' '),
+    RESEAU.envoyes[0] === 'battle-gen9randombattle-42|/choose move 2 terastallize|7');
+
+  serveur.recoit('|-damage|p2a: Medicham|48/100\n|-status|p1a: Weavile|par');
+  ok('les degats descendent la barre adverse', el('psPvAdv').querySelector('i').style.width,
+    el('psPvAdv').querySelector('i').style.width === '48%');
+  ok('... et la barre vire a l ambre sous la moitie', el('psPvAdv').className,
+    el('psPvAdv')._cls.has('moyen'));
+  ok('un statut se lit sur la fiche', el('psFicheMoi').children.map((c) => c.textContent).join(' '),
+    el('psFicheMoi').children.some((c) => c.textContent === 'PAR'));
+
+  serveur.recoit('|-damage|p2a: Medicham|12/100');
+  ok('sous un cinquieme, elle vire au rouge', el('psPvAdv').className, el('psPvAdv')._cls.has('bas'));
+
+  serveur.recoit('|faint|p2a: Medicham\n|win|' + ctx.psNom());
+  ok('la victoire se dit, et on ne joue plus', el('psDit').textContent,
+    el('psDit').textContent.startsWith('gagné'));
+  ok('... le bouton propose de rechercher un combat', el('psCherche').textContent,
+    el('psCherche').textContent === 'chercher un combat');
+
+  // LE SIMULATEUR LOCAL passe par le relais, LUI : un ws:// depuis une page https serait
+  // refuse par Safari, et le port 8000 n'est pas publie.
+  ctx.psFerme();
+  RESEAU.adresses.length = 0; RESEAU.envoyes.length = 0;
+  ctx.psOuvre('local');
+  ok('le simulateur local passe par le relais de l app', RESEAU.adresses[0],
+    RESEAU.adresses[0] === 'wss://pd-cloud:8787/api/ps');
+  RESEAU.dernier.recoit('|challstr|4|abcdef');
+  await new Promise((r) => setTimeout(r, 5));
+  ok('... et n a besoin d aucune signature', RESEAU.envoyes.join(' '),
+    RESEAU.envoyes.some((t) => /^\|\/trn Arcade\d+,0,$/.test(t)));
+  ctx.psFerme();
+  ok('quitter rend le rayon', 'ps=' + el('ps').className + ' rayon=' + (el('rayon').className || '(rien)'),
+    !el('ps')._cls.has('on') && !el('rayon')._cls.has('off'));
+
+  // LA CARTOUCHE. Elle a le design de la Gold — meme vignette, meme couleur : dans une
+  // liste, c'est la vignette qu'on reconnait avant le titre.
+  const carte = ctx.carteShowdown();
+  ok('la cartouche Showdown a la couleur de la Gold',
+    carte.children[0].style.background + ' (Gold : #d29922)',
+    carte.children[0].style.background === '#d29922' && carte.children[0]._cls.has('vig'));
+  ok('... et la meme forme de carte que les autres', carte.className,
+    carte.className === 'rom' && carte.children.length === 3);
 
   console.log(`\n${n} controles.`);
 })();

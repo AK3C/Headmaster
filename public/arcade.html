@@ -192,6 +192,87 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   color:var(--ink);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;
   transition:opacity .2s;pointer-events:none;z-index:50;max-width:80vw;text-align:center}
 #bulle.on{opacity:1}
+/* =========================================================== SHOWDOWN
+   Le troisieme ecran, et il garde la FORME D'UNE DS : le combat en haut, les actions
+   en bas, la meme coupure au milieu. Ce n'est pas un hommage — la fenetre de l'arcade
+   fait deja du 2:3, et se battre demande exactement ces deux zones : ce qu'on regarde,
+   et ce qu'on touche. Le client officiel entasse les deux dans une page qui ne se
+   coupe pas ; c'est la raison d'en ecrire un. */
+#ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#ps.on{display:flex}
+
+/* --- l'ecran du haut : le combat --- */
+#psHaut{flex:1 1 50%;min-height:0;position:relative;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 12%,#16233a 0%,#080d14 70%)}
+#psTerrain{position:absolute;inset:0}
+#ps .cote{position:absolute;display:flex;flex-direction:column;gap:3px;width:52%}
+#ps .cote.adv{top:5%;right:3%;align-items:flex-end}
+#ps .cote.moi{bottom:4%;left:3%;align-items:flex-start}
+#ps .sp{width:100%;height:auto;max-height:46%;object-fit:contain;image-rendering:auto;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
+#ps .cote.adv .sp{max-width:42%}
+#ps .cote.moi .sp{max-width:52%}
+#ps .fiche{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;
+  letter-spacing:.02em;background:rgba(8,13,20,.72);border:1px solid var(--bord);
+  border-radius:8px;padding:3px 7px;max-width:100%}
+#ps .fiche .lv{color:var(--ink3);font-weight:600}
+#ps .fiche .st{font-size:9.5px;padding:1px 4px;border-radius:4px;font-weight:800;
+  letter-spacing:.06em;background:#33415a;color:#cfd8e6}
+#ps .fiche .st.brn{background:#8b3a2a} #ps .fiche .st.psn,#ps .fiche .st.tox{background:#6b3a7a}
+#ps .fiche .st.par{background:#8a7220} #ps .fiche .st.slp{background:#3d4c60}
+#ps .fiche .st.frz{background:#2a5d7a}
+/* La barre de vie est la SEULE chose qu'on lit en combat : elle occupe toute la fiche
+   et change de couleur aux deux seuils ou l'on change d'avis (50 %, 20 %). */
+#ps .pv{width:100%;height:5px;border-radius:3px;background:#1b2636;overflow:hidden}
+#ps .pv i{display:block;height:100%;background:var(--vert);border-radius:3px;
+  transition:width .35s ease}
+#ps .pv.moyen i{background:var(--ambre)} #ps .pv.bas i{background:var(--rouge)}
+#ps .chiffre{font-size:10px;color:var(--ink2);font-variant-numeric:tabular-nums}
+#psJournal{position:absolute;left:0;right:0;bottom:0;padding:5px 8px;
+  font-size:11px;line-height:1.35;color:#c3cfe0;background:linear-gradient(transparent,#05080d 55%);
+  max-height:34%;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#psJournal b{color:#fff} #psJournal .mien{color:var(--bleu)} #psJournal .sien{color:#ff9d8a}
+
+/* --- l'ecran du bas : les actions --- */
+#psBas{flex:1 1 50%;min-height:0;display:flex;flex-direction:column;gap:6px;
+  padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#080d14;
+  border-top:1px solid #16202e}
+#psEtat{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink2);
+  letter-spacing:.04em;min-height:14px}
+#psEtat .pastille{width:6px;height:6px;border-radius:50%;background:var(--ink3);flex:none}
+#psEtat .pastille.on{background:var(--vert)} #psEtat .pastille.cherche{background:var(--ambre)}
+#psEtat .sp2{flex:1}
+#psMoves{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;
+  grid-auto-rows:1fr;gap:6px;min-height:0}
+.mv{display:flex;flex-direction:column;justify-content:center;gap:2px;border-radius:10px;
+  padding:5px 8px;border:1px solid rgba(255,255,255,.16);background:#141c28;
+  color:#fff;text-align:left;min-height:0;overflow:hidden}
+.mv .n{font-size:12.5px;font-weight:700;line-height:1.15;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv .d{font-size:9.5px;opacity:.82;letter-spacing:.03em}
+.mv:active{filter:brightness(1.35)}
+.mv.hs{opacity:.34}
+/* Une case vide n'est pas un bouton : sans elle la grille se reorganise quand un
+   Pokemon n'a que trois attaques, et les boutons changent de place en pleine partie. */
+.mv.vide{background:#0c131d;border-style:dashed;border-color:#1a2432}
+#psEquipe{flex:none;display:flex;gap:5px}
+.eq{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:4px 2px;border-radius:9px;background:#101825;border:1px solid var(--bord)}
+.eq img{width:100%;height:26px;object-fit:contain}
+.eq .b{width:100%;height:3px;border-radius:2px;background:#1b2636;overflow:hidden}
+.eq .b i{display:block;height:100%;background:var(--vert)}
+.eq.ko{opacity:.3} .eq.actif{border-color:var(--bleu)}
+.eq.ko .b i,.eq .b i.bas{background:var(--rouge)}
+#psBoutons{flex:none;display:flex;gap:6px}
+#psBoutons button{flex:1;padding:11px;border-radius:11px;background:#16202e;
+  border:1px solid var(--bord);font-size:13px;font-weight:700;letter-spacing:.04em}
+#psBoutons button.fort{background:#1c3a52;border-color:var(--bleu);color:#dff1ff}
+#psBoutons button:disabled{opacity:.4}
+#psTera{flex:none;width:76px;padding:11px 0;border-radius:11px;font-size:11px;
+  font-weight:800;letter-spacing:.06em;background:#241a33;border:1px solid #4b2f6b;color:#d6bcff}
+#psTera.on{background:#5a2ea6;border-color:#b98cff;color:#fff}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -222,6 +303,36 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="poignee"><i></i></div>
 </section>
 
+<!-- ------------------------------------------------------------- SHOWDOWN -->
+<section id="ps">
+  <div id="psHaut">
+    <div id="psTerrain">
+      <div class="cote adv">
+        <img class="sp" id="psSpAdv" alt="">
+        <div class="fiche" id="psFicheAdv"></div>
+        <div class="pv" id="psPvAdv"><i></i></div>
+      </div>
+      <div class="cote moi">
+        <img class="sp" id="psSpMoi" alt="">
+        <div class="fiche" id="psFicheMoi"></div>
+        <div class="pv" id="psPvMoi"><i></i></div>
+      </div>
+    </div>
+    <div id="psJournal"></div>
+  </div>
+  <div id="psBas">
+    <div id="psEtat"><i class="pastille" id="psPastille"></i><span id="psDit"></span>
+      <span class="sp2"></span><span id="psTour"></span></div>
+    <div id="psMoves"></div>
+    <div id="psEquipe"></div>
+    <div id="psBoutons">
+      <button id="psCherche" class="fort">chercher un combat</button>
+      <button id="psTera">TÉRA</button>
+      <button id="psQuitte">quitter</button>
+    </div>
+  </div>
+</section>
+
 <!-- -------------------------------------------------------------- LA PAUSE -->
 <section id="pause">
  <div id="pauseIn">
@@ -247,9 +358,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 <script>
 'use strict';
 /* =========================================================================
- * Ce fichier ne parle a personne d'autre qu'au serveur de phone_director et au
- * coeur melonDS charge dans la page. Aucun appel sortant : EmulatorJS est
- * vendorise dans /vendor/ejs/, et la cartouche vient de /api/rom.
+ * Pour la DS, ce fichier ne parle a personne d'autre qu'au serveur de phone_director et
+ * au coeur melonDS charge dans la page : EmulatorJS est vendorise dans /vendor/ejs/, et
+ * la cartouche vient de /api/rom.
+ *
+ * UNE SEULE EXCEPTION, et elle est assumee : Showdown en ligne ouvre un WebSocket vers
+ * leur serveur (`sim3.psim.us`). Il ne PEUT pas passer par le VPS — son IP est classee
+ * proxy chez eux et toute connexion venue de la est refusee. Le serveur ne fait que
+ * signer l'identite. Les sprites, eux, passent bien par nous.
  * ====================================================================== */
 
 const $ = (s) => document.querySelector(s);
@@ -351,6 +467,32 @@ async function chargeRayon() {
   dessineRayon();
 }
 
+/**
+ * La carte de Showdown. Elle a la MEME forme que les autres — vignette, nom, pied,
+ * fleche — et la couleur de la Gold : dans une liste, c'est la vignette qu'on reconnait
+ * avant le titre. Un tap ouvre le serveur officiel (des adversaires humains), un appui
+ * long le simulateur local (personne, mais nos regles).
+ */
+function carteShowdown() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romShowdown';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#d29922';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Pokémon Showdown';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'en ligne · contre des joueurs · appui long : simulateur local';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => psOuvre('ligne');
+  b.oncontextmenu = (e) => { e.preventDefault(); psOuvre('local'); };
+  return b;
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
@@ -358,6 +500,9 @@ function dessineRayon() {
   const l = $('#rliste');
   l.textContent = '';
   if (!vus.length) {
+    // Showdown d'abord : sans cartouche posee, c'est la seule chose jouable, et
+    // l'expliquer sous elle vaut mieux que de l'annoncer apres un ecran vide.
+    if (!q) l.appendChild(carteShowdown());
     const v = document.createElement('div');
     v.id = 'rvide';
     if (ROMS.length) { v.textContent = 'aucune cartouche ne porte ce nom.'; }
@@ -370,6 +515,12 @@ function dessineRayon() {
     l.appendChild(v);
     return;
   }
+  // LA CARTOUCHE SHOWDOWN, en tete et au meme design que la Gold — meme vignette, meme
+  // couleur (`#d29922`, celle que `teinte` donne a HeartGold). Elle n'est pas un
+  // reglage cache dans un menu : c'est une chose qu'on lance, elle a donc sa place dans
+  // le rayon, avec les cartouches. Elle ne se retire pas et ne pese rien.
+  if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
+
   vus.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'rom' + (i === 0 && !q && r.joue ? ' reprise' : '');
@@ -433,6 +584,555 @@ document.addEventListener('drop', (e) => {
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if (f && $('#rayon').classList.contains('off') === false) envoie(f);
 });
+
+/* ==========================================================================
+ *  SHOWDOWN — une CARTOUCHE qui n'est pas une cartouche
+ * =========================================================================
+ *
+ *  Elle est posee dans le rayon avec les autres, et au meme design que la Gold : c'est
+ *  une chose qu'on lance, pas un reglage. Ce qui s'ouvre derriere n'a pourtant rien de
+ *  melonDS — ni coeur, ni cartouche, ni sauvegarde : un client de combat qui parle le
+ *  protocole texte de Showdown.
+ *
+ *  DEUX SERVEURS, ET LA DIFFERENCE COMPTE :
+ *
+ *    EN LIGNE  le serveur officiel, des adversaires humains, l'echelle. La connexion
+ *              part du TELEPHONE, jamais du VPS : l'IP du VPS est classee proxy chez
+ *              eux et refusee (« your IP is currently locked »). Le serveur ne fait que
+ *              signer l'identite (`/api/ps/assertion`), parce que leur route de
+ *              connexion n'a aucun en-tete CORS et que le navigateur ne peut donc pas
+ *              la lire lui-meme. Chacun fait la moitie du chemin.
+ *    LOCAL     notre simulateur, sur la VM. Personne dedans, mais nos regles — et
+ *              aucune limite. Il passe par le relais `/api/ps` : un `ws://` depuis une
+ *              page `https` serait refuse par Safari, et le port 8000 n'est pas publie.
+ * ======================================================================= */
+
+const PS_SERVEUR_LIGNE = 'wss://sim3.psim.us/showdown/websocket';
+const PS_FORMAT = 'gen9randombattle';
+/* `gen5ani` : des GIF animes, un poids de vignette, et surtout ILS BOUGENT. Les rendus
+ * `home` (des images de modeles 3D) sont plus nets mais fixes ; le jeu de sprites se
+ * change ici, et le serveur les garde au passage — deposer un fichier du meme nom dans
+ * `~/.claude/phone_director/ps-sprites/<jeu>/` suffit a redessiner un Pokemon. */
+const PS_JEU = 'gen5ani';
+const PS_JEU_REPLI = 'home';
+const PS_TYPES = {
+  Normal: '#9098a1', Fire: '#e8603c', Water: '#4f8fe3', Electric: '#e5c531',
+  Grass: '#5fb54e', Ice: '#61cec0', Fighting: '#d3425f', Poison: '#a95cc0',
+  Ground: '#c2a04a', Flying: '#8fa8dd', Psychic: '#e56c8a', Bug: '#95bf3f',
+  Rock: '#b8a664', Ghost: '#6d5aa8', Dragon: '#4c6fd6', Dark: '#5a5366',
+  Steel: '#5a8ea2', Fairy: '#e396d8', '???': '#4b5563',
+};
+
+let PS = null;            // l'etat de la partie : null tant qu'on n'a pas ouvert l'ecran
+let PS_MOVES = {};        // id d'attaque → { t: type, p: puissance, c: categorie }
+
+/** L'etat neuf. Une fonction et non un litteral : on repart de zero a chaque combat. */
+function psNeuf(mode) {
+  return {
+    mode, ws: null, nom: '', salle: null, rqid: 0, moi: 'p1', adversaire: '',
+    format: '', tour: 0, dit: 'connexion…', pastille: '', cherche: false,
+    actif: { moi: null, adv: null }, equipe: [], advEquipe: [],
+    actions: null, tera: false, journal: [], fini: false,
+  };
+}
+
+/**
+ * LE NOM DU SPRITE, ET SA REGLE N'EST PAS CELLE QU'ON DEVINE.
+ *
+ * `Necrozma-Dusk-Mane` ne donne pas `necrozma-dusk-mane` mais `necrozma-duskmane` : le
+ * PREMIER tiret separe l'espece de sa forme, les suivants disparaissent. `Tapu Koko`
+ * donne `tapukoko`, `Mr. Mime` donne `mrmime`, `Type: Null` donne `typenull`. Verifie
+ * fichier par fichier contre leur depot — les quatre variantes fausses rendent un 404,
+ * donc un combat sans images.
+ */
+function psSpriteId(espece) {
+  const brut = String(espece || '').trim();
+  if (!brut) return '';
+  const net = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const bouts = brut.split('-');
+  const base = net(bouts.shift());
+  const forme = net(bouts.join(''));
+  return forme ? base + '-' + forme : base;
+}
+
+/** L'adresse d'un sprite. Elle passe par NOUS : c'est la que la customisation entre. */
+function psSprite(espece, dos, jeu) {
+  const id = psSpriteId(espece);
+  if (!id) return '';
+  const j = jeu || PS_JEU;
+  const ext = j.startsWith('gen5ani') || j.startsWith('ani') ? '.gif' : '.png';
+  return api('/api/ps/sprite/' + j + (dos ? '-back' : '') + '/' + id + ext);
+}
+
+/**
+ * LIRE UNE CONDITION : `187/239 par`, `55/100`, `0 fnt`.
+ *
+ * Le protocole ne donne les points de vie EXACTS que de notre cote ; de l'adversaire on
+ * ne recoit qu'un pourcentage. Les deux arrivent dans le meme champ, d'ou un seul
+ * lecteur qui rend toujours un pourcentage — c'est lui qu'on dessine.
+ */
+function psCond(c) {
+  const t = String(c || '').trim();
+  if (!t) return { pv: 0, max: 0, pct: 0, statut: '', ko: false };
+  const [vie, ...reste] = t.split(' ');
+  const statut = (reste.join(' ') || '').toLowerCase();
+  if (/fnt/.test(statut) || vie === '0') return { pv: 0, max: 0, pct: 0, statut: 'fnt', ko: true };
+  const m = /^(\d+)\s*\/\s*(\d+)/.exec(vie);
+  const pv = m ? +m[1] : 0;
+  const max = m ? +m[2] : 100;
+  return { pv, max, pct: max ? Math.max(0, Math.min(100, (100 * pv) / max)) : 0, statut, ko: false };
+}
+
+/** `p2a: Appletun` → le cote, la place, le surnom. */
+function psCible(s) {
+  const m = /^(p[12])([a-c]?):\s*(.*)$/.exec(String(s || '').trim());
+  if (!m) return { cote: '', place: '', nom: String(s || '') };
+  return { cote: m[1], place: m[2], nom: m[3] };
+}
+
+/** `Appletun, L92, F` → l'espece seule : c'est elle qui nomme le sprite. */
+function psEspece(details) {
+  return String(details || '').split(',')[0].trim();
+}
+
+/**
+ * CE QU'ON PEUT JOUER, tire de la requete du serveur.
+ *
+ * Quatre cas, et les confondre bloque la partie : un tour ordinaire (attaques +
+ * changements), un changement FORCE (le Pokemon est tombe : plus d'attaques), la revue
+ * d'equipe (on repond « comme ca vient »), et l'attente (l'adversaire choisit, nous
+ * n'avons rien a faire). `wait` n'est pas un detail d'affichage : envoyer un choix
+ * pendant une attente vaut un refus du serveur.
+ */
+function psActions(req) {
+  const r = req || {};
+  const a = (r.active || [])[0] || null;
+  const equipe = (r.side && r.side.pokemon ? r.side.pokemon : []).map((p, i) => {
+    const c = psCond(p.condition);
+    return {
+      i: i + 1, espece: psEspece(p.details), nom: (p.ident || '').split(': ').pop() || '',
+      pct: c.pct, ko: c.ko, statut: c.statut, actif: !!p.active,
+    };
+  });
+  const attaques = a && a.moves ? a.moves.map((m, i) => ({
+    i: i + 1, id: m.id || '', nom: m.move || '', pp: m.pp === undefined ? null : m.pp,
+    maxpp: m.maxpp === undefined ? null : m.maxpp,
+    hs: !!m.disabled || m.pp === 0,
+  })) : [];
+  return {
+    rqid: r.rqid || 0,
+    attaques,
+    equipe,
+    // Un Pokemon deja sur le terrain ou tombe ne se rappelle pas : le serveur refuse, et
+    // un bouton qui rend une erreur est pire qu'un bouton eteint.
+    peutChanger: equipe.some((p) => !p.ko && !p.actif),
+    obligeChanger: !!(r.forceSwitch && r.forceSwitch[0]),
+    revueEquipe: !!r.teamPreview,
+    attendre: !!r.wait,
+    tera: !!(a && a.canTerastallize),
+  };
+}
+
+/**
+ * UNE LIGNE DE PROTOCOLE EN FRANCAIS, ou rien.
+ *
+ * Rendre `''` est un choix : le protocole porte des dizaines de lignes techniques
+ * (`|upkeep|`, `|sides|`, `|t:|`) qui n'ont aucune valeur pour qui joue. Un journal qui
+ * montre tout ne se lit pas, et sur la moitie d'un ecran de DS il n'y a de place que
+ * pour ce qui change une decision.
+ */
+function psTexte(p, moi) {
+  const qui = (s) => {
+    const c = psCible(s);
+    return { texte: c.nom, mien: c.cote === moi };
+  };
+  const t = p[1];
+  if (t === 'move') {
+    const a = qui(p[2]);
+    return { html: '<b>' + a.texte + '</b> utilise ' + p[3], cls: a.mien ? 'mien' : 'sien' };
+  }
+  if (t === 'switch' || t === 'drag') {
+    const a = qui(p[2]);
+    return { html: '<b>' + a.texte + '</b> entre en jeu', cls: a.mien ? 'mien' : 'sien' };
+  }
+  if (t === 'faint') {
+    const a = qui(p[2]);
+    return { html: '<b>' + a.texte + '</b> est K.O.', cls: a.mien ? 'mien' : 'sien' };
+  }
+  if (t === '-supereffective') return { html: 'c’est super efficace !', cls: '' };
+  if (t === '-resisted') return { html: 'ce n’est pas tres efficace…', cls: '' };
+  if (t === '-immune') return { html: 'aucun effet', cls: '' };
+  if (t === '-crit') return { html: 'coup critique !', cls: '' };
+  if (t === '-status') {
+    const a = qui(p[2]);
+    return { html: '<b>' + a.texte + '</b> : ' + p[3], cls: a.mien ? 'mien' : 'sien' };
+  }
+  if (t === '-weather' && p[2] && p[2] !== 'none') return { html: p[2], cls: '' };
+  if (t === '-terastallize') {
+    const a = qui(p[2]);
+    return { html: '<b>' + a.texte + '</b> tera-cristallise en ' + p[3], cls: a.mien ? 'mien' : 'sien' };
+  }
+  if (t === 'win') return { html: '<b>' + p[2] + '</b> gagne', cls: '' };
+  if (t === 'tie') return { html: 'match nul', cls: '' };
+  if (t === 'error') return { html: p.slice(2).join('|'), cls: 'sien' };
+  return null;
+}
+
+/* ------------------------------------------------------------------ le rendu */
+
+function psRendJournal() {
+  const j = $('#psJournal');
+  if (!j) return;
+  j.textContent = '';
+  // Les six dernieres, pas plus : le haut de l'ecran appartient aux Pokemon.
+  for (const l of PS.journal.slice(-6)) {
+    const d = document.createElement('div');
+    d.className = l.cls || '';
+    d.innerHTML = l.html;
+    j.appendChild(d);
+  }
+}
+
+function psRendCote(quoi) {
+  const p = PS.actif[quoi];
+  const suff = quoi === 'moi' ? 'Moi' : 'Adv';
+  const img = $('#psSp' + suff);
+  const fiche = $('#psFiche' + suff);
+  const barre = $('#psPv' + suff);
+  if (!img || !fiche || !barre) return;
+  if (!p) {
+    img.removeAttribute('src'); img.style.display = 'none';
+    fiche.textContent = ''; barre.style.display = 'none';
+    return;
+  }
+  const url = psSprite(p.espece, quoi === 'moi');
+  if (img.getAttribute('src') !== url) {
+    img.setAttribute('src', url);
+    // Un sprite absent (une forme que ce jeu n'a pas) ne laisse pas de cadre casse :
+    // on retombe sur le rendu `home`, puis on efface.
+    img.onerror = () => {
+      const replique = psSprite(p.espece, false, PS_JEU_REPLI);
+      if (img.getAttribute('src') !== replique) { img.setAttribute('src', replique); return; }
+      img.style.display = 'none';
+    };
+  }
+  img.style.display = '';
+  barre.style.display = '';
+  fiche.textContent = '';
+  const nom = document.createElement('span');
+  nom.textContent = p.nom || p.espece;
+  fiche.appendChild(nom);
+  if (p.niveau) {
+    const lv = document.createElement('span');
+    lv.className = 'lv'; lv.textContent = 'N.' + p.niveau;
+    fiche.appendChild(lv);
+  }
+  if (p.statut && p.statut !== 'fnt') {
+    const st = document.createElement('span');
+    st.className = 'st ' + p.statut; st.textContent = p.statut.toUpperCase();
+    fiche.appendChild(st);
+  }
+  // Notre cote connait ses chiffres, l'autre non : n'afficher que ce qu'on sait.
+  if (quoi === 'moi' && p.max) {
+    const ch = document.createElement('span');
+    ch.className = 'chiffre'; ch.textContent = p.pv + '/' + p.max;
+    fiche.appendChild(ch);
+  }
+  barre.className = 'pv' + (p.pct <= 20 ? ' bas' : p.pct <= 50 ? ' moyen' : '');
+  const jauge = barre.querySelector('i');
+  if (jauge) jauge.style.width = p.pct + '%';
+}
+
+function psRendActions() {
+  const boite = $('#psMoves');
+  if (!boite) return;
+  boite.textContent = '';
+  const a = PS.actions;
+  const obligeChanger = a && a.obligeChanger;
+  // QUATRE CASES TOUJOURS, meme si le Pokemon n'a que trois attaques : une grille qui
+  // se reorganise deplace les boutons en pleine partie, et on appuie a cote.
+  for (let i = 0; i < 4; i++) {
+    const m = a && !obligeChanger ? a.attaques[i] : null;
+    const b = document.createElement('button');
+    if (!m) { b.className = 'mv vide'; boite.appendChild(b); continue; }
+    const info = PS_MOVES[m.id] || {};
+    const couleur = PS_TYPES[info.t] || PS_TYPES['???'];
+    b.className = 'mv' + (m.hs ? ' hs' : '');
+    b.style.background = couleur;
+    b.style.borderColor = 'rgba(255,255,255,.28)';
+    const n = document.createElement('span');
+    n.className = 'n'; n.textContent = m.nom;
+    const d = document.createElement('span');
+    d.className = 'd';
+    d.textContent = [info.t || '', info.p ? info.p : '', m.pp === null ? '' : m.pp + '/' + m.maxpp]
+      .filter(Boolean).join(' · ');
+    b.append(n, d);
+    if (!m.hs && !PS.fini) b.onclick = () => psChoisit('move ' + m.i);
+    boite.appendChild(b);
+  }
+  const eq = $('#psEquipe');
+  if (!eq) return;
+  eq.textContent = '';
+  for (const p of (a ? a.equipe : [])) {
+    const b = document.createElement('button');
+    b.className = 'eq' + (p.ko ? ' ko' : '') + (p.actif ? ' actif' : '');
+    const img = document.createElement('img');
+    img.src = psSprite(p.espece, false, PS_JEU_REPLI);
+    img.alt = p.espece;
+    const barre = document.createElement('span');
+    barre.className = 'b';
+    const i = document.createElement('i');
+    i.style.width = p.pct + '%';
+    if (p.pct <= 20) i.className = 'bas';
+    barre.appendChild(i);
+    b.append(img, barre);
+    if (!p.ko && !p.actif && !PS.fini) b.onclick = () => psChoisit('switch ' + p.i);
+    eq.appendChild(b);
+  }
+}
+
+function psRend() {
+  if (!PS) return;
+  psRendCote('adv'); psRendCote('moi'); psRendActions(); psRendJournal();
+  const dit = $('#psDit');
+  if (dit) {
+    dit.textContent = PS.dit
+      + (PS.adversaire ? ' — contre ' + PS.adversaire : '')
+      + (PS.mode === 'local' ? ' (local)' : '');
+  }
+  const past = $('#psPastille');
+  if (past) past.className = 'pastille' + (PS.pastille ? ' ' + PS.pastille : '');
+  const tour = $('#psTour');
+  if (tour) tour.textContent = PS.tour ? 'tour ' + PS.tour : '';
+  const ch = $('#psCherche');
+  if (ch) {
+    ch.textContent = PS.salle && !PS.fini ? 'abandonner'
+      : PS.cherche ? 'annuler la recherche' : 'chercher un combat';
+    ch.disabled = !PS.nom;
+  }
+  const tera = $('#psTera');
+  if (tera) {
+    tera.className = PS.tera ? 'on' : '';
+    tera.style.display = PS.actions && PS.actions.tera ? '' : 'none';
+  }
+}
+
+/* --------------------------------------------------------------- la connexion */
+
+function psJournalise(html, cls) {
+  PS.journal.push({ html, cls: cls || '' });
+  if (PS.journal.length > 60) PS.journal.shift();
+}
+
+function psEnvoie(texte) {
+  if (PS && PS.ws && PS.ws.readyState === 1) PS.ws.send(texte);
+}
+
+/**
+ * DE QUEL COTE ON JOUE (`p1` ou `p2`). Une fonction declaree, et non une lecture de
+ * `PS` : un `let` n'est pas atteignable depuis le banc d'essai, et ce cote decide de
+ * TOUT le rendu — quel sprite est de dos, quelle barre est la nôtre, qui attaque qui.
+ */
+function psCote() { return PS ? PS.moi : ''; }
+
+/** Un choix part avec le `rqid` de la requete qui l'a demande : sans lui, le serveur
+ *  peut appliquer un choix au mauvais tour quand deux requetes se croisent. */
+function psChoisit(quoi) {
+  if (!PS || !PS.salle || !PS.actions) return;
+  const tera = quoi.startsWith('move ') && PS.tera && PS.actions.tera ? ' terastallize' : '';
+  psEnvoie(PS.salle + '|/choose ' + quoi + tera + '|' + PS.actions.rqid);
+  PS.actions = null;            // on a repondu : plus rien a jouer jusqu'a la suite
+  PS.dit = 'en attente';
+  PS.tera = false;
+  psRend();
+}
+
+/** Le nom qu'on porte sur l'echelle. Garde, pour que ce soit toujours le meme joueur. */
+function psNom() {
+  let n = localStorage.getItem('pd_psnom');
+  if (!n) {
+    n = 'Arcade' + Math.floor(1000 + Math.random() * 9000);
+    try { localStorage.setItem('pd_psnom', n); } catch (e) {}
+  }
+  return n;
+}
+
+async function psIdentifie(challstr) {
+  PS.nom = psNom();
+  if (PS.mode === 'local') {
+    // Notre simulateur tourne en `--no-security` : un invite prend son nom sans
+    // signature. C'est voulu — il n'est joignable que par la boucle locale.
+    psEnvoie('|/trn ' + PS.nom + ',0,');
+    return;
+  }
+  try {
+    const r = await fetch(api('/api/ps/assertion?nom=' + encodeURIComponent(PS.nom)
+      + '&challstr=' + encodeURIComponent(challstr)));
+    const d = await r.json();
+    if (!d.assertion) throw new Error(d.error || 'signature refusee');
+    psEnvoie('|/trn ' + PS.nom + ',0,' + d.assertion);
+  } catch (e) {
+    PS.dit = 'connexion refusee — ' + ((e && e.message) || e);
+    PS.pastille = '';
+    psRend();
+  }
+}
+
+/** Une ligne du protocole. Tout l'etat de l'ecran se met a jour ici, et seulement ici. */
+function psLigne(ligne) {
+  // LE COMBAT COMMENCE ICI, et pas a `|title|` : le nom de la salle est la premiere
+  // chose qui arrive, et c'est la seule qui arrive toujours. Laisser la recherche en
+  // cours parce qu'on attendait une ligne facultative, c'est proposer « annuler la
+  // recherche » a quelqu'un qui est deja en train de se battre.
+  if (ligne.startsWith('>')) {
+    PS.salle = ligne.slice(1).trim();
+    if (PS.salle.startsWith('battle-')) { PS.cherche = false; PS.dit = 'en combat'; PS.pastille = 'on'; }
+    return;
+  }
+  const p = ligne.split('|');
+  const t = p[1];
+  if (t === 'challstr') { psIdentifie(p.slice(2).join('|')); return; }
+  if (t === 'updateuser') {
+    const nom = String(p[2] || '').replace(/^[\s+*!]+/, '');
+    if (nom.toLowerCase().startsWith(PS.nom.toLowerCase())) {
+      PS.dit = 'connecté'; PS.pastille = 'on';
+      psRend();
+    }
+    return;
+  }
+  if (t === 'popup') { psJournalise(String(p.slice(2).join('|')).replace(/\|+/g, ' ').slice(0, 200), 'sien'); psRend(); return; }
+  if (t === 'init') { PS.fini = false; PS.cherche = false; return; }
+  if (t === 'player') {
+    // C'est ici qu'on apprend de quel cote on est — p1 ou p2 — et tout le reste en
+    // depend : la barre du bas, les sprites de dos, le journal.
+    const nom = String(p[3] || '');
+    if (nom && nom.toLowerCase() === PS.nom.toLowerCase()) PS.moi = p[2];
+    else if (nom) PS.adversaire = nom;
+    psRend();
+    return;
+  }
+  if (t === 'title') { PS.dit = 'en combat'; PS.pastille = 'on'; PS.cherche = false; return; }
+  if (t === 'turn') { PS.tour = +p[2] || 0; psRend(); return; }
+  if (t === 'request') {
+    if (!p[2]) return;
+    let req;
+    try { req = JSON.parse(p[2]); } catch (e) { return; }
+    const a = psActions(req);
+    if (a.revueEquipe) { psEnvoie((PS.salle || '') + '|/choose default|' + a.rqid); return; }
+    if (a.attendre) { PS.dit = 'en attente'; psRend(); return; }
+    PS.actions = a;
+    PS.equipe = a.equipe;
+    PS.dit = a.obligeChanger ? 'change de Pokémon' : 'à toi';
+    // La requete porte NOS points de vie exacts : on s'en sert pour notre cote, qui ne
+    // les recoit pas autrement.
+    const mien = a.equipe.find((x) => x.actif);
+    if (mien && PS.actif.moi && PS.actif.moi.espece === mien.espece) {
+      PS.actif.moi.pct = mien.pct; PS.actif.moi.statut = mien.statut;
+    }
+    psRend();
+    return;
+  }
+  if (t === 'switch' || t === 'drag' || t === 'replace') {
+    const c = psCible(p[2]);
+    const cond = psCond(p[4]);
+    const details = String(p[3] || '');
+    const niveau = (/L(\d+)/.exec(details) || [])[1] || '';
+    const fiche = {
+      espece: psEspece(details), nom: c.nom, niveau, pct: cond.pct,
+      pv: cond.pv, max: cond.max, statut: cond.statut,
+    };
+    PS.actif[c.cote === PS.moi ? 'moi' : 'adv'] = fiche;
+  } else if (t === '-damage' || t === '-heal' || t === '-sethp') {
+    const c = psCible(p[2]);
+    const cond = psCond(p[3]);
+    const f = PS.actif[c.cote === PS.moi ? 'moi' : 'adv'];
+    if (f) { f.pct = cond.pct; f.pv = cond.pv; f.max = cond.max || f.max; f.statut = cond.statut || f.statut; }
+  } else if (t === '-status') {
+    const c = psCible(p[2]);
+    const f = PS.actif[c.cote === PS.moi ? 'moi' : 'adv'];
+    if (f) f.statut = String(p[3] || '').toLowerCase();
+  } else if (t === '-curestatus') {
+    const c = psCible(p[2]);
+    const f = PS.actif[c.cote === PS.moi ? 'moi' : 'adv'];
+    if (f) f.statut = '';
+  } else if (t === 'faint') {
+    const c = psCible(p[2]);
+    const f = PS.actif[c.cote === PS.moi ? 'moi' : 'adv'];
+    if (f) { f.pct = 0; f.statut = 'fnt'; }
+  } else if (t === 'win' || t === 'tie') {
+    PS.fini = true; PS.actions = null;
+    PS.dit = t === 'tie' ? 'match nul'
+      : String(p[2] || '').toLowerCase() === PS.nom.toLowerCase() ? 'gagné !' : 'perdu';
+  }
+  const texte = psTexte(p, PS.moi);
+  if (texte) psJournalise(texte.html, texte.cls);
+  psRend();
+}
+
+function psRecu(data) {
+  for (const l of String(data).split('\n')) { if (l) psLigne(l); }
+}
+
+/** Ouvrir l'ecran et se connecter. Le mode decide de TOUT le reste. */
+function psOuvre(mode) {
+  $('#rayon').classList.add('off');
+  $('#ps').classList.add('on');
+  PS = psNeuf(mode);
+  PS.pastille = 'cherche';
+  psRend();
+  // Le dex des attaques : sans lui les boutons sont gris et muets. On ne l'attend pas —
+  // un combat peut commencer avant, les couleurs arriveront au rendu suivant.
+  if (!Object.keys(PS_MOVES).length) {
+    fetch(api('/api/ps/moves')).then((r) => r.json()).then((d) => { PS_MOVES = d || {}; psRend(); })
+      .catch(() => {});
+  }
+  let url;
+  if (mode === 'local') {
+    url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + api('/api/ps');
+  } else {
+    url = PS_SERVEUR_LIGNE;
+  }
+  try { PS.ws = new WebSocket(url); }
+  catch (e) { PS.dit = 'connexion impossible'; psRend(); return; }
+  PS.ws.onmessage = (e) => psRecu(e.data);
+  PS.ws.onerror = () => { PS.dit = 'réseau injoignable'; PS.pastille = ''; psRend(); };
+  PS.ws.onclose = () => {
+    if (!PS) return;
+    PS.pastille = ''; PS.nom = '';
+    if (!PS.fini) PS.dit = 'déconnecté';
+    psRend();
+  };
+}
+
+function psFerme() {
+  if (PS && PS.ws) { try { PS.ws.close(); } catch (e) {} }
+  PS = null;
+  $('#ps').classList.remove('on');
+  $('#rayon').classList.remove('off');
+  history.replaceState(null, '', location.pathname + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
+}
+
+function psCherche() {
+  if (!PS || !PS.nom) return;
+  if (PS.salle && !PS.fini) {
+    // Abandonner, et le dire : un combat classe qu'on quitte sans abandonner tourne
+    // jusqu'a l'expiration du chronometre, et compte comme une defaite plus tard.
+    psEnvoie(PS.salle + '|/forfeit');
+    PS.fini = true; PS.dit = 'abandon'; psRend();
+    return;
+  }
+  if (PS.cherche) { psEnvoie('|/cancelsearch'); PS.cherche = false; PS.dit = 'connecté'; PS.pastille = 'on'; psRend(); return; }
+  PS.salle = null; PS.fini = false; PS.tour = 0; PS.adversaire = '';
+  PS.actif = { moi: null, adv: null }; PS.actions = null; PS.journal = [];
+  PS.cherche = true; PS.dit = 'recherche d’un adversaire…'; PS.pastille = 'cherche';
+  psEnvoie('|/utm null');           // pas d'equipe : les combats aleatoires en donnent une
+  psEnvoie('|/search ' + PS_FORMAT);
+  psRend();
+}
+
+$('#psCherche').onclick = psCherche;
+$('#psQuitte').onclick = psFerme;
+$('#psTera').onclick = () => { if (PS) { PS.tera = !PS.tera; psRend(); } };
 
 /* ==========================================================================
  *  L'ECRAN — le coeur melonDS

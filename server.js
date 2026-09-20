@@ -4297,6 +4297,158 @@ const PS_CHEMIN = '/api/ps';
  * a la requete HTTP, et Node les met de cote. Les oublier perd le premier message —
  * celui qui porte le `challstr`, donc la connexion entiere, une fois sur dix.
  */
+/**
+ * ALLER CHERCHER QUELQUE CHOSE CHEZ SHOWDOWN (une signature, un sprite).
+ *
+ * `http.request` et pas `fetch` : le meme piege qu'ailleurs dans ce fichier (undici
+ * coupe sur les en-tetes), et ici on veut un delai court — une signature qui tarde
+ * bloque une connexion, donc une partie.
+ */
+function psGet(cible, binaire) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(cible); } catch { return resolve({ error: 'adresse invalide' }); }
+    const req = https.request(u, {
+      method: 'GET',
+      headers: { 'user-agent': 'phone-director-arcade', accept: '*/*' },
+      timeout: 12000,
+    }, (res) => {
+      const code = res.statusCode || 0;
+      const loc = res.headers.location;
+      if (code >= 300 && code < 400 && loc) {
+        res.resume();
+        let suite = '';
+        try { suite = new URL(loc, u).toString(); } catch {}
+        if (suite) return resolve(psGet(suite, binaire));
+      }
+      const bouts = [];
+      let taille = 0;
+      res.on('data', (c) => {
+        taille += c.length;
+        if (taille > 6 * 1024 * 1024) { res.destroy(); return; }
+        bouts.push(c);
+      });
+      const fin = () => {
+        const b = Buffer.concat(bouts);
+        resolve({ status: code, headers: res.headers, body: binaire ? b : b.toString('utf8') });
+      };
+      res.on('end', fin); res.on('close', fin); res.on('error', fin);
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ error: 'delai depasse' }); });
+    req.on('error', (e) => resolve({ error: String((e && e.message) || e) }));
+    req.end();
+  });
+}
+
+/**
+ * LA SIGNATURE D'IDENTITE, ET POURQUOI C'EST LE SERVEUR QUI LA DEMANDE.
+ *
+ * Pour jouer sur le serveur OFFICIEL, il faut presenter une assertion signee par leur
+ * serveur de connexion : on lui donne le nom voulu et le `challstr` recu a l'ouverture,
+ * il rend un jeton. Deux faits decident de qui appelle quoi :
+ *
+ *   - `action.php` ne renvoie **aucun en-tete CORS** : le navigateur peut l'appeler
+ *     mais pas LIRE la reponse. Cette partie doit donc passer par ici ;
+ *   - la CONNEXION, elle, doit partir du telephone : l'IP de ce VPS est classee proxy
+ *     chez eux et toute connexion venue d'ici est refusee (« your IP is currently
+ *     locked »). C'est pour cela que le client ne relaie PAS le jeu en ligne.
+ *
+ * Et c'est possible parce que l'assertion **ne porte pas d'IP** : son contenu est
+ * `challstr, identifiant, ..., horodatage, serveur, ...` puis une signature — verifie en
+ * en lisant une. Elle vaut donc pour la connexion du telephone, signee ici.
+ *
+ * Un compte enregistre marche aussi : poser `{"nom":"...","pass":"..."}` dans
+ * `~/.claude/phone_director/ps.json` (hors depot). Sans ce fichier, on prend un nom
+ * d'invite, ce qui suffit pour jouer.
+ */
+const PS_COMPTE_FILE = path.join(STATE_DIR, 'ps.json');
+
+async function psAssertion(nom, challstr) {
+  const id = String(nom || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!id) return { error: 'nom vide' };
+  const compte = readJson(PS_COMPTE_FILE, {});
+  const base = 'https://play.pokemonshowdown.com/action.php?';
+  const url = (compte.nom && compte.pass
+    && String(compte.nom).toLowerCase().replace(/[^a-z0-9]/g, '') === id)
+    ? base + 'act=login&name=' + encodeURIComponent(compte.nom)
+      + '&pass=' + encodeURIComponent(compte.pass) + '&challstr=' + encodeURIComponent(challstr)
+    : base + 'act=getassertion&userid=' + encodeURIComponent(id)
+      + '&challstr=' + encodeURIComponent(challstr);
+  const r = await psGet(url, false);
+  if (r.error) return { error: r.error };
+  let texte = String(r.body || '').trim();
+  // `act=login` rend du JSON prefixe de `]`, `getassertion` rend l'assertion nue
+  if (texte.startsWith(']')) {
+    try { texte = String((JSON.parse(texte.slice(1)) || {}).assertion || '').trim(); }
+    catch (e) { return { error: 'reponse de connexion illisible' }; }
+  }
+  // Leurs refus commencent par `;` (nom reserve, mauvais mot de passe, cle invalide) :
+  // les rendre tels quels, en clair. Un refus mute ressemble a une panne de reseau.
+  if (!texte || texte.startsWith(';')) return { error: texte.replace(/^;+/, '') || 'refus sans motif' };
+  return { assertion: texte };
+}
+
+/**
+ * LES SPRITES PASSENT PAR NOUS, ET C'EST LE POINT D'ENTREE DE LA CUSTOMISATION.
+ *
+ * Trois raisons de ne pas pointer le telephone sur leur CDN : on peut **remplacer** un
+ * sprite en posant un fichier dans le cache (c'est tout ce qu'il faut pour redessiner un
+ * Pokemon), on ne depend pas d'eux a chaque image, et une partie locale marche meme si
+ * le telephone n'a pas d'acces direct. Le jeu de sprites est choisi par le client :
+ * `gen5ani` pour les GIF animes, `home` pour les rendus 3D.
+ */
+const PS_SPRITES_DIR = path.join(STATE_DIR, 'ps-sprites');
+const PS_JEUX = new Set(['gen5ani', 'gen5ani-back', 'ani', 'ani-back', 'home', 'home-back',
+  'dex', 'gen5', 'gen5-back', 'types', 'itemicons', 'trainers']);
+
+async function psSprite(jeu, fichier, res) {
+  if (!PS_JEUX.has(jeu) || !/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(fichier) || fichier.includes('..')) {
+    return send(res, 400, { error: 'sprite refuse' });
+  }
+  const type = fichier.endsWith('.gif') ? 'image/gif'
+    : fichier.endsWith('.png') ? 'image/png'
+      : fichier.endsWith('.svg') ? 'image/svg+xml' : 'application/octet-stream';
+  const dossier = path.join(PS_SPRITES_DIR, jeu);
+  const local = path.join(dossier, fichier);
+  const entete = { 'content-type': type, 'cache-control': 'public, max-age=604800' };
+  if (fs.existsSync(local)) return send(res, 200, fs.readFileSync(local), entete);
+  const r = await psGet('https://play.pokemonshowdown.com/sprites/' + jeu + '/' + fichier, true);
+  if (r.error) return send(res, 502, { error: r.error });
+  if (r.status !== 200 || !r.body || !r.body.length) {
+    // Un sprite manquant n'est pas une panne : beaucoup de formes n'existent pas dans
+    // tous les jeux. On le dit en 404 pour que la page se replie sur autre chose.
+    return send(res, 404, { error: 'sprite absent' });
+  }
+  try { fs.mkdirSync(dossier, { recursive: true }); fs.writeFileSync(local, r.body); } catch (e) {}
+  return send(res, 200, r.body, entete);
+}
+
+/**
+ * LE TYPE ET LA PUISSANCE D'UNE ATTAQUE — pris dans le dex du simulateur local.
+ *
+ * Le protocole ne les donne pas : une requete d'action ne porte que le nom, les PP et
+ * la cible. Sans le type, les quatre boutons du bas sont quatre rectangles gris, et
+ * choisir une attaque demande de se souvenir de tout. Or nous HEBERGEONS le simulateur :
+ * son dex est sur le disque, autant s'en servir. C'est aussi ce qui rendra visible un
+ * type inedit le jour ou l'on en inventera un.
+ */
+const PS_DEX_DIR = process.env.PD_PS_DIR || path.join(os.homedir(), 'showdown');
+let PS_MOVES = null;
+
+function psMoves() {
+  if (PS_MOVES) return PS_MOVES;
+  PS_MOVES = {};
+  try {
+    const mod = require(path.join(PS_DEX_DIR, 'dist', 'data', 'moves.js'));
+    const dex = mod.Moves || mod.default || mod;
+    for (const [id, m] of Object.entries(dex)) {
+      if (!m || !m.type) continue;
+      PS_MOVES[id] = { t: m.type, p: m.basePower || 0, c: (m.category || '')[0] || '' };
+    }
+  } catch (e) { /* pas de dex : la page se rabat sur du gris, elle ne casse pas */ }
+  return PS_MOVES;
+}
+
 function brancheShowdown(server) {
   const net = require('net');
   server.on('upgrade', (req, socket, head) => {
@@ -5247,6 +5399,48 @@ async function handle(req, res, url) {
     const r = await recoitFichier(req, dest, 64 * 1024 * 1024);
     if (r.error) return send(res, 400, { error: r.error });
     return send(res, 200, { ok: true, quoi, taille: r.taille, quand: romQuand(f, quoi) });
+  }
+
+  /* ------------------------------------------------------------------ SHOWDOWN */
+
+  // La signature d'identite pour le serveur OFFICIEL. Le telephone ne peut pas la
+  // demander lui-meme (`action.php` sans CORS) et nous ne pouvons pas jouer a sa place
+  // (notre IP est verrouillee chez eux) : chacun fait la moitie du chemin.
+  if (req.method === 'GET' && p === '/api/ps/assertion') {
+    const r = await psAssertion(url.searchParams.get('nom'), url.searchParams.get('challstr') || '');
+    if (r.error) return send(res, 502, { error: r.error });
+    return send(res, 200, { assertion: r.assertion });
+  }
+
+  // Un sprite, garde au passage. Poser un fichier du meme nom dans
+  // `~/.claude/phone_director/ps-sprites/<jeu>/` le remplace : c'est la porte d'entree
+  // pour redessiner ce qu'on veut sans toucher au code.
+  if (req.method === 'GET' && p.startsWith('/api/ps/sprite/')) {
+    const bouts = p.slice('/api/ps/sprite/'.length).split('/');
+    if (bouts.length !== 2) return send(res, 400, { error: 'sprite refuse' });
+    return psSprite(bouts[0], bouts[1], res);
+  }
+
+  // Ce que la page a besoin de savoir avant d'offrir les deux modes : le simulateur
+  // local repond-il, et avons-nous un compte enregistre ?
+  // Le type et la puissance de chaque attaque, lus dans le dex du simulateur local.
+  if (req.method === 'GET' && p === '/api/ps/moves') {
+    const m = psMoves();
+    return send(res, 200, m, { 'cache-control': 'public, max-age=3600' });
+  }
+
+  if (req.method === 'GET' && p === '/api/ps/etat') {
+    const net = require('net');
+    const local = await new Promise((ok) => {
+      const s2 = net.connect(PS_PORT, '127.0.0.1');
+      const fini = (v) => { try { s2.destroy(); } catch {} ok(v); };
+      s2.setTimeout(1200);
+      s2.on('connect', () => fini(true));
+      s2.on('timeout', () => fini(false));
+      s2.on('error', () => fini(false));
+    });
+    const compte = readJson(PS_COMPTE_FILE, {});
+    return send(res, 200, { local, relais: PS_CHEMIN, compte: compte.nom ? String(compte.nom) : '' });
   }
 
   if (req.method === 'GET' && p === '/api/version') {

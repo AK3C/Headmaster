@@ -51,6 +51,27 @@ Points a ne jamais perdre de vue :
   Le **port en argument** (`start --no-security 8000`) n'est pas cosmetique : sans lui
   `listen()` passe par `cloud-env`, qui rend `0.0.0.0` et **ecrase** le `bindaddress`
   de `config/config.js`.
+- **La cartouche Showdown, et la regle qui decide de tout.** Elle est dans le rayon avec
+  les autres, a la couleur de la Gold (`#d29922`) : c'est une chose qu'on lance, pas un
+  reglage. Un tap ouvre le serveur **officiel** (des adversaires humains, l'echelle), un
+  appui long le **simulateur local**. L'ecran garde la forme d'une DS — le combat en haut,
+  les actions en bas — et c'est la raison d'avoir ecrit ce client plutot que de forker le
+  leur : leur page ne se coupe pas en deux.
+  **En ligne, la connexion part du TELEPHONE et jamais du VPS** : l'IP du VPS est classee
+  proxy chez eux (« your IP is currently locked ») et toute connexion venue d'ici est
+  refusee. Le serveur ne fait qu'une chose, signer l'identite
+  (`/api/ps/assertion` → leur `action.php`, qui n'a aucun en-tete CORS et que le
+  navigateur ne peut donc pas lire lui-meme). Ne fais jamais passer le jeu en ligne par
+  le relais `/api/ps` : il est pour le simulateur **local**, que Safari refuserait
+  d'atteindre en `ws://` depuis une page `https`.
+  Les **sprites passent par nous** (`/api/ps/sprite/<jeu>/<fichier>`, garde dans
+  `~/.claude/phone_director/ps-sprites/`) : poser un fichier du meme nom **remplace** le
+  sprite, c'est la porte d'entree de la customisation. La regle de nommage n'est pas
+  celle qu'on devine — le **premier** tiret separe l'espece de sa forme, les suivants
+  disparaissent (`Necrozma-Dusk-Mane` → `necrozma-duskmane`, `Tapu Koko` → `tapukoko`).
+  Le **type et la puissance** des attaques viennent du dex du simulateur local
+  (`/api/ps/moves`) : le protocole ne les donne pas, et sans eux les quatre boutons sont
+  quatre rectangles gris.
 - **Le pare-feu est la deuxieme barriere, et il n'existait pas.** `server.listen` ecoute
   sur `0.0.0.0` et, jusqu'au 20 septembre 2026, aucun filtre ne protegeait l'IP
   publique : `https://213.32.71.93:8787/` **repondait 200** — l'app, ses agents et
@@ -77,7 +98,8 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (l'univers arcade : la manette au stylet. C'est la seule piece
+  `node test/arcade.js` (127 controles — l'univers arcade : la manette au stylet, et un
+  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
