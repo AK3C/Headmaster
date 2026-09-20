@@ -24,11 +24,17 @@ Points a ne jamais perdre de vue :
   Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
   repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
   laisser reviendrait a commander des agents en appuyant sur A.
-  Elle a TROIS CRANS de taille (`ARC_ZOOMS`, bouton de la poignee ou maj+J) donnes par
-  la part d'ecran qu'ils occupent : un vingt-septieme, un neuvieme, un tiers — des tiers
-  les uns des autres. C'est une SURFACE qu'on vise et non une largeur : diviser la
-  largeur par trois diviserait la fenetre par NEUF, et le petit cran serait un timbre.
-  La largeur qui rend un cran depend donc de la forme de l'ecran (`arcTaille`). Le
+  Elle a QUATRE CRANS de taille (`ARC_ZOOMS`, bouton de la poignee, maj+J ou deux
+  doigts). Les TROIS premiers sont donnes par la part d'ecran qu'ils occupent : un
+  vingt-septieme, un neuvieme, un tiers — des tiers les uns des autres. C'est une SURFACE
+  qu'on vise et non une largeur : diviser la largeur par trois diviserait la fenetre par
+  NEUF, et le petit cran serait un timbre. La largeur qui rend un cran depend donc de la
+  forme de l'ecran (`arcTaille`). Le QUATRIEME vaut UN PANNEAU D'AGENT et se **mesure**
+  (`arcAgent` lit `#feed .pane:not(.ghost)`) : une fraction en dur aurait ete fausse des
+  le deuxieme ecran — un panneau ne fait pas la meme largeur selon qu'il y en a un ou deux
+  a l'affiche, selon que l'arbre est deplie, selon la tablette. Sans agent a mesurer il
+  retombe sur la moitie de la dalle, et la depouille d'un agent supprime (`.ghost`, posee
+  en absolu, inset 0) est ecartee — elle mesure la colonne entiere. Le
   REPLI, lui, n'appartient qu'a son bouton : ni le clavier, ni un doigt pose dessus, ni
   un changement de cran ne la deplient. On prend la console par sa poignee pour la
   DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
@@ -42,7 +48,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (316 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (320 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et

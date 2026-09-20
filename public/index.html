@@ -7512,13 +7512,18 @@ const ARC_TETE = 30;                             // la poignee, en pixels
 const ARC_MIN = 110;                             // en dessous, on ne voit plus rien
 
 /**
- * TROIS CRANS DE TAILLE, donnes par la part d'ecran qu'ils occupent : un vingt-septieme,
- * un neuvieme, un tiers. Ce sont des tiers les uns des autres — le cran du milieu est
- * celui d'avant, et les deux autres sont son tiers et son triple.
+ * QUATRE CRANS DE TAILLE. Les TROIS premiers sont donnes par la part d'ecran qu'ils
+ * occupent : un vingt-septieme, un neuvieme, un tiers. Ce sont des tiers les uns des
+ * autres — le cran du milieu est celui d'avant, et les deux autres sont son tiers et son
+ * triple.
  *
  * On raisonne en SURFACE et non en largeur, parce que c'est la surface qui se voit :
  * diviser la largeur par trois divise la fenetre par NEUF, et le plus petit cran serait
  * devenu un timbre. La suite est donc geometrique la ou il faut qu'elle le soit.
+ *
+ * Le QUATRIEME est d'une autre nature : il ne vaut pas une part d'ecran mais UN PANNEAU
+ * D'AGENT, et celui-la se mesure (voir `arcAgent`). C'est pour jouer, pas pour surveiller
+ * du coin de l'oeil — a cette taille la console tient la place d'un agent, ni plus.
  */
 const ARC_ZOOMS = [27, 9, 3, 0];   // 0 : « autant qu'un agent », mesure a l'ecran
 
@@ -7651,7 +7656,7 @@ function arcDisSon() {
 /**
  * LE PINCEMENT : monter ou descendre d'UN cran, sans boucler.
  *
- * Le bouton de la poignee fait le tour des trois crans — c'est ce qu'on veut d'un
+ * Le bouton de la poignee fait le tour des quatre crans — c'est ce qu'on veut d'un
  * bouton unique. Deux doigts, non : ecarter agrandit, resserrer retrecit, et arrive
  * au bout on y reste. Un pincement qui repasserait du plus grand au plus petit serait
  * une surprise, jamais une intention.
@@ -7670,7 +7675,7 @@ function arcPince(sens) {
 
 /**
  * Passer au cran suivant, en boucle. Le cran REMET la taille calculee (`w` nul) : les
- * deux reglages ne se disputent pas — le zoom donne les trois tailles utiles, la
+ * deux reglages ne se disputent pas — le zoom donne les quatre tailles utiles, la
  * poignee du coin sert a s'ecarter de l'une d'elles.
  */
 function arcZoom(d) {
