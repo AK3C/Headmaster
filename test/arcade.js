@@ -312,7 +312,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ENTREES.length = 0;
   doigt('pointerdown', 150, 100);
   ok('poser le stylet ancre sans rien envoyer', tenues().length + ' touche(s) tenue(s)', tenues().length === 0);
-  ok('... et l ancre se pose sous la pointe', el('anneau').style.left, el('anneau').style.left === '150px');
+  /* ET IL NE DESSINE RIEN. Diriger au stylet envoie une direction, point : pas
+   * d'anneau, pas de croix, pas de pouce, et les touches fantomes ne s'allument pas.
+   * Un gamepad qui se revele a chaque pas transforme le jeu en tableau de bord. */
+  ok('... sans rien dessiner par-dessus le jeu',
+    'classes du pivot : « ' + pivot.className + ' »', pivot.className === '');
 
   doigt('pointermove', 158, 100);          // 8 px : dans la zone morte
   ok('un tremblement ne fait pas marcher', tenues().length + ' touche(s)', tenues().length === 0);
@@ -330,15 +334,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   /* LE VERROU — sans lui, tenir une deviation en l'air avec un stylet fatigue le
    * poignet en deux minutes. Passe le cercle, la direction reste prise. */
   doigt('pointermove', 250, 100);          // 100 px : au-dela du verrou (74)
-  ok('au-dela du cercle, la direction se verrouille', pivot._cls.has('verrouille') ? 'verrouille' : 'libre',
-    pivot._cls.has('verrouille'));
-  ok('... et le pouce ne sort pas de son anneau',
-    el('pouce').style.left, parseFloat(el('pouce').style.left) <= 150 + 74.5);
-  doigt('pointermove', 200, 100);          // on relache la tension, sans revenir au centre
+  // le verrou est une LOGIQUE, plus une decoration : il se constate au comportement —
+  // on relache la tension sans revenir au centre, et la direction tient
+  doigt('pointermove', 200, 100);
   ok('relacher la tension ne coupe pas la marche', tenues().join(','), tenues().join(',') === String(DROITE));
   doigt('pointermove', 152, 100);          // retour au centre
   ok('c est le retour au centre qui annule', tenues().length + ' touche(s)',
-    tenues().length === 0 && !pivot._cls.has('verrouille'));
+    tenues().length === 0);
 
   /* LA PRESSION — le deuxieme bouton sans deuxieme doigt. */
   ENTREES.length = 0;
@@ -359,7 +361,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
   doigt('pointerup', 190, 100, 0.8);
   ok('lever le stylet rend tout', tenues().length + ' touche(s) tenue(s)', tenues().length === 0);
-  ok('... et l anneau s efface', pivot._cls.has('vif') ? 'encore la' : 'efface', !pivot._cls.has('vif'));
+  ok('... et rien n a jamais ete dessine', 'classes : « ' + pivot.className + ' »',
+    pivot.className === '');
 
   // Les touches fantomes : une pression franche, pas un glissement.
   ENTREES.length = 0;

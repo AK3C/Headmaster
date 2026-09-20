@@ -90,21 +90,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 
 /* la manette, posee sur l'ecran DU HAUT (celui qu'aucune DS ne rend tactile) */
 #pivot{position:absolute;touch-action:none}
-#anneau,#verrou,#pouce{position:absolute;border-radius:50%;pointer-events:none;
-  opacity:0;transition:opacity .16s}
-#anneau{width:44px;height:44px;border:1.5px solid #2c3c52;margin:-22px 0 0 -22px}
-#verrou{width:150px;height:150px;border:1.5px dashed #1f2c3e;margin:-75px 0 0 -75px}
-#pouce{width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid var(--bleu);
-  background:rgba(20,40,60,.55)}
-#pivot.vif #anneau,#pivot.vif #verrou,#pivot.vif #pouce{opacity:1}
-#pivot.verrouille #verrou{border-color:var(--ambre);border-style:solid}
-#pivot.presse #pouce{border-color:var(--vert);background:rgba(20,60,35,.6)}
 .kf{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:50%;border:1px solid rgba(140,160,190,.5);background:rgba(20,30,44,.4);
   color:#b6c4d6;font-size:12px;font-weight:700;opacity:.16;transition:opacity .25s;
   touch-action:none}
 .kf.pilule{border-radius:9px;font-size:9px;letter-spacing:.06em;font-weight:600}
-#pivot.vif .kf,.kf.vue{opacity:.62}
+/* Les touches fantomes ne se revelent PAS quand le stylet dirige : diriger n'est
+   pas appuyer, et un gamepad qui s'allume a chaque pas transforme le jeu en
+   tableau de bord. Elles ne reagissent qu'a leur propre pression. */
+.kf.vue{opacity:.62}
 .kf:active,.kf.tenue{opacity:.95;background:rgba(40,70,100,.75);border-color:var(--bleu)}
 /* L'ECRAN DU BAS. Transparente, elle ne fait que RECEVOIR : chaque doigt pose ici est
    reporte sur le canvas en evenement de souris, a la meme place. C'est la seule facon
@@ -174,9 +168,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 <section id="ecran">
   <div id="jeu"><div id="ejs"></div></div>
   <div id="mot"></div>
-  <div id="pivot">
-    <div id="verrou"></div><div id="anneau"></div><div id="pouce"></div>
-  </div>
+  <!-- Le pivot ne montre RIEN : pas d'anneau, pas de croix, pas de pouce. Diriger au
+       stylet doit envoyer une direction, pas dessiner un instrument par-dessus le jeu. -->
+  <div id="pivot"></div>
   <div id="tactile"><i id="encre"></i></div>
   <div id="poignee"><i></i></div>
 </section>
@@ -851,7 +845,6 @@ function majPresse(p) {
   const v = p >= SEUIL_A;
   if (v === presse) return;
   presse = v;
-  $('#pivot').classList.toggle('presse', v);
   envoieTouche(A, v ? 1 : 0);
 }
 
@@ -860,10 +853,6 @@ function pivotBas(e) {
   pivotId = e.pointerId;
   const pv = $('#pivot'), r = pv.getBoundingClientRect();
   ax = e.clientX - r.left; ay = e.clientY - r.top;
-  pv.classList.add('vif');
-  for (const el of ['#anneau', '#verrou', '#pouce']) {
-    $(el).style.left = ax + 'px'; $(el).style.top = ay + 'px';
-  }
   try { pv.setPointerCapture(e.pointerId); } catch (err) {}
   majPresse(pression(e));
   e.preventDefault();
@@ -874,13 +863,9 @@ function pivotBouge(e) {
   const r = $('#pivot').getBoundingClientRect();
   const dx = (e.clientX - r.left) - ax, dy = (e.clientY - r.top) - ay;
   const d = Math.hypot(dx, dy);
-  const p = $('#pouce');
-  const k = d > VERROU ? VERROU / d : 1;         // le pouce ne sort pas de son anneau
-  p.style.left = (ax + dx * k) + 'px'; p.style.top = (ay + dy * k) + 'px';
   if (d > VERROU) verrouille = true;
   if (d < MORT) { if (verrouille) { verrouille = false; poseDirs([]); } else poseDirs([]); }
   else poseDirs(versDirs(dx, dy));
-  $('#pivot').classList.toggle('verrouille', verrouille && d >= MORT);
   majPresse(pression(e));
   e.preventDefault();
 }
@@ -889,7 +874,6 @@ function pivotHaut(e) {
   if (e.pointerId !== pivotId) return;
   pivotId = null; verrouille = false;
   poseDirs([]); majPresse(0);
-  $('#pivot').classList.remove('vif', 'verrouille', 'presse');
 }
 
 const pv = $('#pivot');
@@ -1061,8 +1045,7 @@ const PINCE_SEUIL = 1.28;               // 28 % d'ecart : un geste franc, pas un
 
 /** Lacher net ce qu'un doigt etait en train de faire. */
 function annuleDoigts() {
-  if (pivotId !== null) { pivotId = null; verrouille = false; poseDirs([]); majPresse(0);
-    $('#pivot').classList.remove('vif', 'verrouille', 'presse'); }
+  if (pivotId !== null) { pivotId = null; verrouille = false; poseDirs([]); majPresse(0); }
   if (stylo !== null) { stylo = null; $('#tactile').classList.remove('pose');
     versCanvas('mouseup', { clientX: 0, clientY: 0 }); }
 }
