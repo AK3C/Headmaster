@@ -119,27 +119,51 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   color:var(--ink2);font-size:13px;text-align:center;line-height:1.7;padding:0 30px}
 
 /* ------------------------------------------------------------------ LA PAUSE */
+/* LA PAUSE SE LIT A TOUTES LES TAILLES.
+   Elle etait en pixels fixes dans une fenetre qui va du vingt-septieme au tiers de
+   l'ecran : au petit cran, un titre de 13 px et des lignes de 14 px ne tenaient plus,
+   et il en manquait la moitie. Tout est donc donne en `clamp(plancher, part de la
+   fenetre, plafond)` — les `vw` et `vh` comptent ICI la fenetre de la console, pas
+   l'ecran, puisque la page vit dans son cadre.
+
+   ET ELLE DEFILE. Le corps de la page coupe le defilement (`touch-action:none`, pour
+   que le stylet ne fasse pas glisser le jeu sous le doigt) : sans le rendre a la pause,
+   les derniers boutons etaient inatteignables. `pan-y` le rend, et seulement sur cet
+   axe. Le centrage passe par une boite interieure : centrer un conteneur qui defile
+   rogne le HAUT du contenu des qu'il deborde — le debut devient inaccessible, et c'est
+   pire que de ne pas centrer. */
 #pause{position:fixed;inset:0;background:rgba(6,9,14,.88);
   -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  display:none;flex-direction:column;justify-content:center;gap:14px;padding:24px;
-  padding-bottom:calc(24px + env(safe-area-inset-bottom))}
-#pause.on{display:flex}
-#pause h2{margin:0 0 4px;font-size:13px;letter-spacing:.18em;color:var(--ink2);
-  text-align:center;font-weight:700}
-#etats{display:flex;gap:10px}
-.etat{flex:1;aspect-ratio:3/4;border-radius:12px;background:#0e1622;
+  display:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  -webkit-overflow-scrolling:touch}
+#pause.on{display:block}
+#pauseIn{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;
+  justify-content:center;gap:clamp(5px,1.6vh,14px);
+  padding:clamp(10px,3vh,24px) clamp(8px,3.5vw,24px);
+  padding-bottom:calc(clamp(10px,3vh,24px) + env(safe-area-inset-bottom))}
+#pause h2{margin:0 0 2px;font-size:clamp(8px,2.8vw,13px);letter-spacing:.18em;
+  color:var(--ink2);text-align:center;font-weight:700}
+#etats{display:flex;gap:clamp(4px,1.8vw,10px)}
+.etat{flex:1;aspect-ratio:3/4;border-radius:clamp(5px,2vw,12px);background:#0e1622;
   border:1px solid var(--bord);display:flex;flex-direction:column;
-  align-items:center;justify-content:flex-end;padding:8px;font-size:10px;
+  align-items:center;justify-content:flex-end;padding:clamp(3px,1.4vw,8px);
+  font-size:clamp(6px,2.1vw,10px);
   color:var(--ink3);overflow:hidden;position:relative}
 .etat.plein{border-color:var(--bleu)}
 .etat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
 .etat span{position:relative;z-index:1;text-shadow:0 1px 3px #000}
-#pause .ligne{padding:14px 16px;border-radius:12px;background:var(--carte);
-  border:1px solid var(--bord);text-align:left;font-size:14.5px;display:flex;
-  align-items:center;gap:10px}
+#pause .ligne{padding:clamp(6px,2vh,14px) clamp(7px,3vw,16px);
+  border-radius:clamp(5px,2vw,12px);background:var(--carte);
+  border:1px solid var(--bord);text-align:left;font-size:clamp(8px,3.3vw,14.5px);
+  display:flex;align-items:center;gap:clamp(4px,2vw,10px);line-height:1.25}
 #pause .ligne:active{background:#16202e}
-#pause .ligne .d{margin-left:auto;color:var(--ink3);font-size:12px}
+#pause .ligne .d{margin-left:auto;color:var(--ink3);font-size:clamp(6px,2.4vw,12px);
+  text-align:right;flex:none}
 #pause .ligne.rouge{color:#d8756c;border-color:#3a2426}
+/* Au plus petit cran, la fenetre fait moins de deux cents pixels : le rappel a droite
+   de chaque ligne mange alors la moitie de la place et rend le libelle illisible. Il
+   disparait — il explique, il ne commande pas. */
+@media (max-width:230px){ #pause .ligne .d{display:none} }
 #bulle{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));
   transform:translateX(-50%);background:#101825;border:1px solid var(--bord);
   color:var(--ink);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;
@@ -177,6 +201,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 
 <!-- -------------------------------------------------------------- LA PAUSE -->
 <section id="pause">
+ <div id="pauseIn">
   <h2>PAUSE</h2>
   <div id="etats"></div>
   <button class="ligne" id="pReprendre">reprendre<span class="d">↩</span></button>
@@ -188,6 +213,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pArme">changer le mode du stylet<span class="d">Touch</span></button>
   <button class="ligne" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
+ </div>
 </section>
 
 <div id="bulle"></div>
@@ -1191,7 +1217,7 @@ $('#pJournal').onclick = () => {
   const m = $('#mot');
   m.textContent = l.length ? l.join('\n') : 'le cœur n\u2019a rien dit';
   m.style.whiteSpace = 'pre-line';
-  m.style.fontSize = '9.5px';
+  m.style.fontSize = 'clamp(7px, 2.4vw, 10px)';
   m.style.textAlign = 'left';
   m.style.padding = '0 10px';
   fermePause();
@@ -1202,7 +1228,7 @@ $('#pJournal').onclick = () => {
 $('#pEtat').onclick = async () => {
   const m = $('#mot');
   m.style.whiteSpace = 'pre-line';
-  m.style.fontSize = '10px';
+  m.style.fontSize = 'clamp(7px, 2.5vw, 11px)';
   m.style.textAlign = 'left';
   m.style.padding = '0 10px';
   m.textContent = 'mesure…';
