@@ -71,6 +71,7 @@ const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
 let BOUCLE = 1;             // l'etat de toggleMainLoop
 
+const VITESSES = [];        // ce qu'on demande a l'avance rapide
 const PINCE = [];           // ce que le pincement dit a la page mere
 const ECOUTE = {};          // les ecouteurs poses sur la fenetre
 const REGLAGES = [];        // ce qu'on pose a chaud dans le coeur
@@ -108,6 +109,8 @@ const ctx = {
   addEventListener: (t, fn) => { (ECOUTE[t] = ECOUTE[t] || []).push(fn); },
   removeEventListener() {},
   URLSearchParams, confirm: () => true,
+  localStorage: { _d: {}, getItem(k) { return this._d[k] ?? null; },
+    setItem(k, v) { this._d[k] = String(v); }, removeItem(k) { delete this._d[k]; } },
   // la page mere : elle recoit le SENS du pincement, rien d'autre
   parent: { postMessage: (m) => PINCE.push(m) },
   URL: { createObjectURL: () => 'blob:essai-cartouche', revokeObjectURL() {} },
@@ -151,6 +154,8 @@ ctx.EJS_emulator = {
     loadState: async (b) => CHARGE.push(b.length),
     getSaveFile: async () => new Uint8Array(new Array(512).fill(9)),
     setVariable: (k, v) => REGLAGES.push(k + '=' + v),
+    setFastForwardRatio: (n) => VITESSES.push('ratio=' + n),
+    toggleFastForward: (n) => VITESSES.push('avance=' + n),
     setVolume: (v) => { VOLUME = v; },
   },
 };
@@ -511,6 +516,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     'marque=' + (tact._cls.has('pose') ? 'encore la' : 'retiree')
     + ', dernier clic=' + (SOURIS[SOURIS.length - 1] || ['rien'])[0],
     !tact._cls.has('pose') && SOURIS[SOURIS.length - 1][0] === 'mouseup');
+
+  /* LA VITESSE. C'est l'avance rapide de RetroArch, pas une horloge bricolee. A ×1 on
+   * l'ETEINT plutot que de la laisser tourner a un facteur de un : une avance rapide
+   * active, meme neutre, n'a pas les memes caprices de son qu'un jeu normal. */
+  VITESSES.length = 0;
+  ctx.vitesse(2.5);
+  ok('la glissiere accelere le jeu', VITESSES.join(' · '),
+    VITESSES.includes('ratio=2.5') && VITESSES.includes('avance=1'));
+  ok('... et l etiquette le dit', el('dVitesse').textContent, el('dVitesse').textContent === '×2.5');
+
+  VITESSES.length = 0;
+  ctx.vitesse(1);
+  ok('a vitesse normale, l avance rapide est ETEINTE', VITESSES.join(' · '),
+    VITESSES.includes('avance=0'));
+
+  ok('le choix est garde d une partie a l autre',
+    'range : ' + ctx.vitesse(9) + ' · garde : ' + ctx.vitesseGardee(),
+    ctx.vitesse(9) === 4 && ctx.vitesseGardee() === 4);
+  ctx.vitesse(1);
 
   console.log(`\n${n} controles.`);
 })();

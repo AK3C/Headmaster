@@ -164,6 +164,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
    de chaque ligne mange alors la moitie de la place et rend le libelle illisible. Il
    disparait — il explique, il ne commande pas. */
 @media (max-width:230px){ #pause .ligne .d{display:none} }
+/* La glissiere prend la place qui reste sur sa ligne. `touch-action:none` LUI est
+   rendu : la pause reclame le defilement vertical, et sans ca un doigt qui tire la
+   glissiere de travers ferait defiler la page au lieu de changer la vitesse. */
+#pause input[type=range]{flex:1;min-width:0;margin:0 clamp(4px,2vw,10px);
+  accent-color:var(--bleu);background:transparent;touch-action:none;
+  height:clamp(16px,5vw,24px)}
+#pause .ligne#pVitesse{cursor:default}
 #bulle{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));
   transform:translateX(-50%);background:#101825;border:1px solid var(--bord);
   color:var(--ink);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;
@@ -207,6 +214,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pReprendre">reprendre<span class="d">↩</span></button>
   <button class="ligne" id="pSauve">sauvegarder l'instant<span class="d">emplacement libre</span></button>
   <button class="ligne" id="pPile">déposer la sauvegarde du jeu<span class="d">↑ serveur</span></button>
+  <div class="ligne" id="pVitesse">vitesse
+    <input type="range" id="vitesse" min="1" max="4" step="0.5" value="1"
+           aria-label="vitesse du jeu"><span class="d" id="dVitesse">×1</span></div>
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
   <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
   <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
@@ -718,6 +728,7 @@ function armeStylet(tourne) {
 function demarre() {
   PRET = true;
   $('#mot').textContent = '';
+  vitesse(vitesseGardee());
   // le coeur a la cartouche dans SON systeme de fichiers : l'adresse blob ne sert plus
   // a rien, et tant qu'elle vit le navigateur garde les octets sous le coude
   if (BLOBURL) { try { URL.revokeObjectURL(BLOBURL); } catch (e) {} BLOBURL = null; }
@@ -725,6 +736,42 @@ function demarre() {
   setInterval(placeManette, 1500);       // l'iPad change de taille en tournant
   window.addEventListener('resize', placeManette);
   setInterval(deposePile, 120000);       // la pile de la cartouche, toutes les 2 min
+}
+
+/**
+ * LA VITESSE DU JEU.
+ *
+ * C'est l'avance rapide de RetroArch, pas une horloge bricolee : `setFastForwardRatio`
+ * donne le facteur, `toggleFastForward` l'allume. A ×1 on l'ETEINT plutot que de la
+ * laisser tourner a un facteur de un — une avance rapide active, meme neutre, n'a pas
+ * les memes caprices de son qu'un jeu a vitesse normale.
+ *
+ * Le choix est garde : c'est un reglage de confort qu'on pose une fois (on avance dans
+ * les dialogues a ×3, on se bat a ×1), pas quelque chose qu'on veut refaire a chaque
+ * lancement. Il est repose au demarrage du coeur, qui nait toujours a ×1.
+ */
+let VITESSE = 1;
+
+function vitesse(v) {
+  VITESSE = Math.max(1, Math.min(Number(v) || 1, 4));
+  const d = $('#dVitesse');
+  if (d) d.textContent = '×' + (VITESSE % 1 ? VITESSE.toFixed(1) : VITESSE);
+  const g = jeu();
+  if (g) {
+    try {
+      if (g.setFastForwardRatio) g.setFastForwardRatio(VITESSE);
+      if (g.toggleFastForward) g.toggleFastForward(VITESSE > 1 ? 1 : 0);
+    } catch (e) {}
+  }
+  try { localStorage.setItem('pd_vitesse', String(VITESSE)); } catch (e) {}
+  return VITESSE;
+}
+
+/** Ce qu'on avait choisi la derniere fois. */
+function vitesseGardee() {
+  let v = 1;
+  try { v = parseFloat(localStorage.getItem('pd_vitesse')) || 1; } catch (e) {}
+  return Math.max(1, Math.min(v, 4));
 }
 
 /** Couper le son, ou le rendre. La fenetre est posee sur un ecran de travail : un jeu
@@ -1202,6 +1249,14 @@ async function deposePile(bruyant) {
   } catch (e) { if (bruyant) bulle('serveur injoignable'); }
 }
 $('#pPile').onclick = () => deposePile(true);
+
+(() => {
+  const g = $('#vitesse');
+  if (!g) return;
+  g.value = String(vitesseGardee());
+  vitesse(g.value);                       // met a jour l'etiquette avant meme le coeur
+  g.addEventListener('input', () => vitesse(g.value));
+})();
 
 $('#pStylet').onclick = () => {
   STYLET = !STYLET;
