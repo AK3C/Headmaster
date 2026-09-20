@@ -282,11 +282,68 @@ Le code est **le meme fichier**, avec un drapeau `MAC = process.platform === 'da
 
 ---
 
+## 6 bis. Showdown — le simulateur local
+
+`showdown.service` fait tourner le depot **smogon/pokemon-showdown** (`~/showdown`,
+hors du depot pd-cloud) sur **127.0.0.1:8000**. L'arcade s'y connecte par le relais
+`wss://pd-cloud.tail39a2cc.ts.net:8787/api/ps`.
+
+```bash
+sudo systemctl status showdown        # etat
+tail -f ~/.claude/phone_director/showdown.log
+```
+
+Le refaire de zero :
+
+```bash
+git clone --depth 1 https://github.com/smogon/pokemon-showdown.git ~/showdown
+cd ~/showdown && npm install --no-audit --no-fund
+cp config/config-example.js config/config.js
+sed -i "s/^exports.bindaddress = .*/exports.bindaddress = '127.0.0.1';/" config/config.js
+sudo systemctl enable --now showdown
+```
+
+> **Piege deja paye** : le port doit etre donne **en argument**
+> (`start --no-security 8000`). Sans argument, `listen()` interroge `cloud-env`, qui
+> rend `0.0.0.0` et **ecrase** le `bindaddress` du fichier de config — le simulateur
+> s'ouvre alors sur toutes les interfaces.
+
+> **Piege deja paye** : le serveur **officiel** est inutilisable depuis ce VPS. Son
+> IP est classee proxy (« your IP is currently locked due to being a proxy »), et leur
+> `action.php`, qui signe les connexions, ne renvoie aucun en-tete CORS — le navigateur
+> ne peut donc pas la lire lui-meme. D'ou le simulateur local, qui n'a besoin d'aucune
+> signature (`--no-security`).
+
+Ce que le local n'a pas : ni echelle, ni adversaires humains. Pour jouer seul contre
+la machine, il faut un **bot** qui se connecte au meme serveur (`poke-env` et ses
+joueurs heuristiques, ou un bot maison) — Showdown ne contient aucune IA.
+
+---
+
 ## 7. Securite — l'etat actuel, et ce qui reste ouvert
 
 Fait : connexion SSH **par cle uniquement** (`PasswordAuthentication no`), root
 interdit, mises a jour de securite automatiques, acces a l'app **restreint au
-tailnet**, secrets en `umask 077`.
+tailnet par `ufw`**, secrets en `umask 077`.
+
+> **Piege deja paye, et le plus gros** : « restreint au tailnet » etait **faux**
+> jusqu'au 20 septembre 2026. `server.listen` ecoute sur `0.0.0.0`, il n'y avait
+> **aucun pare-feu** (`ufw` inactif, `iptables -P INPUT ACCEPT`), et
+> `https://213.32.71.93:8787/` repondait **200** depuis l'Internet : l'app entiere,
+> ses agents en `bypassPermissions` et `/api/shell` — un terminal — a qui scanne le
+> port. Le tailnet ne protege rien tout seul : c'est une interface de plus, pas une
+> barriere. Les regles posees :
+>
+> ```bash
+> sudo ufw allow 22/tcp            # ssh par cle, sur l'IP publique
+> sudo ufw allow in on tailscale0  # tout le tailnet, lui, passe
+> sudo ufw allow 41641/udp         # sans quoi tailscale retombe sur un relais
+> sudo ufw default deny incoming && sudo ufw --force enable
+> ```
+>
+> A verifier depuis la 4G du telephone, pas depuis la machine : un paquet envoye a sa
+> propre IP publique passe par `lo`, que `ufw` laisse entrer — le test local ne prouve
+> donc RIEN.
 
 > **Piege deja paye** : sshd garde la **premiere** valeur lue, et cloud-init pose un
 > `/etc/ssh/sshd_config.d/50-cloud-init.conf` qui **autorise** le mot de passe. Un

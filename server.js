@@ -4262,6 +4262,79 @@ const ROMS_DIR = process.env.PD_ROMS_DIR || path.join(STATE_DIR, 'roms');
 const ROM_MAX = 768 * 1024 * 1024;             // une cartouche DS plafonne a 512 Mo
 const ROM_EXT = /\.(nds|zip|7z|rar)$/i;
 
+/* =========================================================================
+ * SHOWDOWN — le simulateur tourne SUR LA VM, et on le relaie.
+ *
+ * Trois raisons de l'heberger plutot que de parler au serveur officiel :
+ *
+ *   1. l'IP de ce VPS est VERROUILLEE chez eux — « your IP is currently locked due to
+ *      being a proxy », verifie en connectant une sonde depuis la machine. Toute
+ *      connexion partant d'ici est refusee, et cela ne se corrige pas de notre cote ;
+ *   2. le serveur officiel exige une ASSERTION du serveur de connexion, dont la route
+ *      (`action.php`) ne porte aucun en-tete CORS : le navigateur ne peut pas la lire,
+ *      il faudrait la faire signer ici et la repasser au telephone ;
+ *   3. surtout, c'est notre simulateur : formats sur mesure, regles, Pokemon inventes,
+ *      et aucune limite de cadence. C'est ce qui rend la customisation possible.
+ *
+ * Il ecoute sur la BOUCLE LOCALE (`showdown.service`, 127.0.0.1:8000) et n'est donc
+ * joignable que par ici. Le telephone, lui, parle a `wss://<hote>:8787/api/ps` : meme
+ * origine, meme certificat, rien de nouveau a ouvrir. Un `ws://` depuis une page
+ * `https` serait de toute facon refuse par Safari (contenu mixte), et publier le port
+ * 8000 reviendrait a offrir un serveur de jeu sans authentification a Internet.
+ */
+const PS_PORT = Number(process.env.PD_PS_PORT || 8000);
+const PS_CHEMIN = '/api/ps';
+
+/**
+ * Le relais lui-meme : on ne parle pas WebSocket, on TRANSVASE des octets.
+ *
+ * Une fois la poignee de main faite, un WebSocket n'est qu'un tuyau : il suffit de
+ * rejouer la requete d'ouverture vers le simulateur et de croiser les deux sockets.
+ * Rien a decoder, donc rien qui puisse mal decoder — et les trames passent telles
+ * quelles, y compris la compression si les deux bouts la negocient.
+ *
+ * `head` compte : les premiers octets de la trame d'ouverture arrivent parfois COLLES
+ * a la requete HTTP, et Node les met de cote. Les oublier perd le premier message —
+ * celui qui porte le `challstr`, donc la connexion entiere, une fois sur dix.
+ */
+function brancheShowdown(server) {
+  const net = require('net');
+  server.on('upgrade', (req, socket, head) => {
+    let chemin = String(req.url || '');
+    const q = chemin.indexOf('?');
+    const requete = q < 0 ? '' : chemin.slice(q + 1);
+    if (q >= 0) chemin = chemin.slice(0, q);
+    if (chemin !== PS_CHEMIN) { socket.destroy(); return; }
+    // le token, s'il y en a un : une mise a niveau n'est pas une requete ordinaire,
+    // elle ne passe pas par `handle` et son controle d'acces
+    if (TOKEN) {
+      const t = new URLSearchParams(requete).get('token');
+      if (t !== TOKEN) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return; }
+    }
+    const amont = net.connect(PS_PORT, '127.0.0.1', () => {
+      let tete = 'GET /showdown/websocket HTTP/1.1\r\n';
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (k === 'host') continue;
+        tete += `${k}: ${Array.isArray(v) ? v.join(', ') : v}\r\n`;
+      }
+      tete += `host: 127.0.0.1:${PS_PORT}\r\n\r\n`;
+      amont.write(tete);
+      if (head && head.length) amont.write(head);
+      socket.pipe(amont);
+      amont.pipe(socket);
+    });
+    amont.on('error', (e) => {
+      // Le simulateur est un service a part : il peut etre arrete. Le dire en clair
+      // plutot que de laisser la page attendre une poignee de main qui ne viendra pas.
+      log(`showdown injoignable : ${e.message}`);
+      try { socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch {}
+    });
+    socket.on('error', () => amont.destroy());
+    socket.on('close', () => amont.destroy());
+    amont.on('close', () => socket.destroy());
+  });
+}
+
 /**
  * SERVIR UNE CARTOUCHE ZIPPEE DEJA OUVERTE.
  *
@@ -6442,6 +6515,8 @@ function main() {
     a.resumeNext = true;
     agents.set(a.id, a);
   }
+
+  brancheShowdown(server);       // wss://<hote>:8787/api/ps → le simulateur, en local
 
   server.listen(PORT, '0.0.0.0', () => {
     const url = `${scheme}://${host}:${PORT}/` + (TOKEN ? `?token=${TOKEN}` : '');

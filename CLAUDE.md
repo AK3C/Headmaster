@@ -39,6 +39,25 @@ Points a ne jamais perdre de vue :
   un changement de cran ne la deplient. On prend la console par sa poignee pour la
   DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
   pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
+- **SHOWDOWN TOURNE SUR LA VM** (`showdown.service`, `~/showdown`, le depot smogon).
+  Il ecoute sur **127.0.0.1:8000** et n'est joignable que par le relais WebSocket de
+  `server.js` : `wss://<hote>:8787/api/ps` (`brancheShowdown`). Trois raisons de
+  l'heberger : l'IP de ce VPS est **verrouillee** chez eux (« your IP is currently
+  locked due to being a proxy » — mesure en connectant une sonde), leur `action.php`
+  qui signe les connexions **n'a aucun en-tete CORS**, et surtout c'est notre
+  simulateur — formats, regles et Pokemon sur mesure, ce qui est tout l'interet.
+  Le port **8000 ne doit jamais etre publie** : `--no-security` fait tomber
+  l'authentification des invites, ce qui est voulu en local et inacceptable dehors.
+  Le **port en argument** (`start --no-security 8000`) n'est pas cosmetique : sans lui
+  `listen()` passe par `cloud-env`, qui rend `0.0.0.0` et **ecrase** le `bindaddress`
+  de `config/config.js`.
+- **Le pare-feu est la deuxieme barriere, et il n'existait pas.** `server.listen` ecoute
+  sur `0.0.0.0` et, jusqu'au 20 septembre 2026, aucun filtre ne protegeait l'IP
+  publique : `https://213.32.71.93:8787/` **repondait 200** — l'app, ses agents et
+  `/api/shell` (un terminal) ouverts a qui scanne. `ufw` est desormais actif
+  (`deny incoming`, `allow 22/tcp`, `allow in on tailscale0`, `allow 41641/udp`) et
+  active au demarrage. Ne le desactive jamais, et si tu ouvres un port, ouvre-le **sur
+  `tailscale0`**, pas « anywhere ».
 - **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
   vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
   `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :
