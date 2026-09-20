@@ -2273,6 +2273,26 @@ setTimeout(() => {
    * qu'on lit un agent est la premiere chose qu'on veut taire, et on ne veut pas ouvrir
    * la pause pour ca — d'ou un bouton dans la poignee, a cote du zoom et du repli.
    * Le volume, lui, vit dans le CADRE : la poignee ne fait que le lui dire. */
+  /* DEUX DOIGTS changent la taille, sans boucler. Le BOUTON fait le tour des trois
+   * crans — c'est ce qu'on attend d'un bouton unique ; un pincement, non : ecarter
+   * agrandit, resserrer retrecit, et arrive au bout on y reste. Repasser du plus grand
+   * au plus petit d'un coup serait une surprise, jamais une intention. */
+  ctx.arcPlace({ z: 1, w: null });
+  ctx.arcPince(1);
+  console.log('72v. ecarter deux doigts agrandit d un cran :', byId.arcade.style.width,
+    byId.arcade.style.width === '496px' ? 'OK' : 'KO');
+  const auBout = ctx.arcPince(1);
+  console.log('72w. ... et au plus grand cran, il ne boucle pas :',
+    'largeur ' + byId.arcade.style.width + ', deplacement ' + auBout,
+    auBout === false && byId.arcade.style.width === '496px' ? 'OK' : 'KO');
+  ctx.arcPince(-1); ctx.arcPince(-1);
+  console.log('72x. resserrer redescend jusqu au plus petit :', byId.arcade.style.width,
+    byId.arcade.style.width === '159px' ? 'OK' : 'KO');
+  const auFond = ctx.arcPince(-1);
+  console.log('72y. ... et s y arrete :', 'deplacement ' + auFond,
+    auFond === false && byId.arcade.style.width === '159px' ? 'OK' : 'KO');
+  ctx.arcPlace({ z: 1, w: null });
+
   ARCSON.length = 0;
   byId.arcSon.onclick();
   console.log('72s. le bouton coupe le son :',

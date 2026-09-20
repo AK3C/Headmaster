@@ -71,6 +71,7 @@ const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
 let BOUCLE = 1;             // l'etat de toggleMainLoop
 
+const PINCE = [];           // ce que le pincement dit a la page mere
 const ECOUTE = {};          // les ecouteurs poses sur la fenetre
 const REGLAGES = [];        // ce qu'on pose a chaud dans le coeur
 let VOLUME = 1;
@@ -107,6 +108,8 @@ const ctx = {
   addEventListener: (t, fn) => { (ECOUTE[t] = ECOUTE[t] || []).push(fn); },
   removeEventListener() {},
   URLSearchParams, confirm: () => true,
+  // la page mere : elle recoit le SENS du pincement, rien d'autre
+  parent: { postMessage: (m) => PINCE.push(m) },
   URL: { createObjectURL: () => 'blob:essai-cartouche', revokeObjectURL() {} },
   Blob: class { constructor(bouts) { this.bouts = bouts; } },
   // le seul evenement que la page fabrique elle-meme : le clic qu'elle repose sur le
@@ -464,6 +467,46 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   doigt('pointerdown', 150, 100);
   doigt('pointerup', 150, 100);
   ok('la manette ne clique pas dans le jeu', SOURIS.length + ' clic(s)', SOURIS.length === 0);
+
+  /* ======================================================================
+   *  LE PINCEMENT. Deux doigts changent la taille de la fenetre — mais la fenetre
+   *  appartient a l'app, alors on ne lui envoie que le SENS. Et un second doigt
+   *  doit ANNULER ce que le premier faisait : sans ca, pincer poserait un trait de
+   *  stylet en travers du jeu, les deux gestes partageant la meme surface.
+   * =================================================================== */
+  const dd = (t, id, x, y) => ctx[t]({ pointerId: id, clientX: x, clientY: y });
+
+  PINCE.length = 0;
+  dd('pinceBas', 1, 100, 100);
+  dd('pinceBas', 2, 200, 100);              // ecart de depart : 100
+  dd('pinceBouge', 2, 300, 100);            // ecart 200 : on a largement ecarte
+  ok('ecarter deux doigts demande un cran de PLUS',
+    JSON.stringify(PINCE[PINCE.length - 1] || null),
+    PINCE.length === 1 && PINCE[0].pd === 'zoom' && PINCE[0].sens === 1);
+
+  dd('pinceBouge', 2, 130, 100);            // on resserre bien en deca du seuil
+  ok('... et resserrer un cran de MOINS',
+    JSON.stringify(PINCE[PINCE.length - 1] || null),
+    PINCE[PINCE.length - 1].sens === -1);
+
+  dd('pinceHaut', 1, 0, 0); dd('pinceHaut', 2, 0, 0);
+  PINCE.length = 0;
+  dd('pinceBas', 3, 150, 150);
+  dd('pinceBouge', 3, 250, 150);
+  ok('un seul doigt ne zoome pas', PINCE.length + ' message(s)', PINCE.length === 0);
+  dd('pinceHaut', 3, 0, 0);
+
+  // un second doigt pose pendant que le stylet ecrit doit LACHER le stylet
+  SOURIS.length = 0;
+  tact._rect = { left: 40, top: 285, width: 300, height: 225 };
+  tact.dispatch('pointerdown', { pointerId: 7, clientX: 150, clientY: 350 });
+  ok('le stylet est pose', tact._cls.has('pose') ? 'oui' : 'non', tact._cls.has('pose'));
+  dd('pinceBas', 7, 150, 350);
+  dd('pinceBas', 8, 250, 350);
+  ok('un second doigt lache le stylet en cours',
+    'marque=' + (tact._cls.has('pose') ? 'encore la' : 'retiree')
+    + ', dernier clic=' + (SOURIS[SOURIS.length - 1] || ['rien'])[0],
+    !tact._cls.has('pose') && SOURIS[SOURIS.length - 1][0] === 'mouseup');
 
   console.log(`\n${n} controles.`);
 })();

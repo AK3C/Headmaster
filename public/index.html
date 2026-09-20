@@ -7607,6 +7607,26 @@ function arcDisSon() {
 }
 
 /**
+ * LE PINCEMENT : monter ou descendre d'UN cran, sans boucler.
+ *
+ * Le bouton de la poignee fait le tour des trois crans — c'est ce qu'on veut d'un
+ * bouton unique. Deux doigts, non : ecarter agrandit, resserrer retrecit, et arrive
+ * au bout on y reste. Un pincement qui repasserait du plus grand au plus petit serait
+ * une surprise, jamais une intention.
+ *
+ * Le geste est capte DANS la page du jeu — un doigt pose sur un iframe ne remonte
+ * jamais ici — et elle ne nous envoie que le sens : les tailles nous appartiennent.
+ */
+function arcPince(sens) {
+  const z = Math.max(0, Math.min((ARC.z === undefined ? 1 : ARC.z) + sens, ARC_ZOOMS.length - 1));
+  if (z === ARC.z) return false;        // deja au bout : on ne fait rien, et on le dit
+  ARC.z = z;
+  ARC.w = null;                         // le cran reprend la taille calculee
+  arcPose(); arcEcris();
+  return true;
+}
+
+/**
  * Passer au cran suivant, en boucle. Le cran REMET la taille calculee (`w` nul) : les
  * deux reglages ne se disputent pas — le zoom donne les trois tailles utiles, la
  * poignee du coin sert a s'ecarter de l'une d'elles.
@@ -7734,7 +7754,10 @@ function dansArcade(n) {
   // La console rend le clavier d'elle-meme : echap, dans sa page, nous le renvoie.
   if (window.addEventListener) {
     window.addEventListener('message', (e) => {
-      if (e && e.data && e.data.pd === 'arcade-rend') arcClavier(false);
+      if (!e || !e.data) return;
+      if (e.data.pd === 'arcade-rend') arcClavier(false);
+      // deux doigts dans la fenetre : elle nous dit le sens, on deplace le cran
+      if (e.data.pd === 'zoom') arcPince(e.data.sens > 0 ? 1 : -1);
     });
     window.addEventListener('resize', arcPose);
   }
