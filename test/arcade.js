@@ -302,6 +302,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('les touches fantomes sont posees', pivot.children.filter((c) => c._cls.has('kf')).length + ' touche(s)',
     pivot.children.filter((c) => c._cls.has('kf')).length === 8);
 
+  /* INVISIBLES AU REPOS. C'est l'ecran de la DS qu'on regarde : six pastilles posees en
+   * permanence par-dessus le jeu sont six trous dans l'image, et le pouce sait ou elles
+   * sont des la deuxieme minute. Elles ne s'allument que sous le doigt qui les presse.
+   *
+   * Ce sont des regles CSS, donc on lit la feuille : ce banc n'a pas de navigateur, et
+   * c'est justement ce qui rendrait la chose invisible ici si on ne la lisait pas.
+   * `opacity` et non `display`/`visibility` — une touche masquee ne recevrait plus
+   * aucun doigt, et la manette entiere serait inerte. */
+  const regleKf = (html.match(/\n\.kf\{([^}]*)\}/) || [])[1] || '';
+  const reglePresse = (html.match(/\n\.kf:active,\.kf\.tenue\{([^}]*)\}/) || [])[1] || '';
+  ok('au repos, une touche est completement transparente',
+    (regleKf.match(/opacity:[^;]*/) || ['(aucune opacite)'])[0],
+    /(^|;)opacity:0(;|$)/.test(regleKf));
+  ok('... mais toujours attrapable : c est l opacite, pas l affichage',
+    regleKf.match(/display:[^;]*|visibility:[^;]*/g) || 'ni display:none ni visibility',
+    !/display:none|visibility:hidden/.test(regleKf));
+  ok('... et pressee, elle se montre', '.kf:active{' + reglePresse + '}',
+    /opacity:\.95/.test(reglePresse));
+  // Une regle qui les revelait sans pression a deja existe (`.kf.vue`, du temps ou le
+  // stylet allumait le gamepad) : elle ne doit pas revenir par megarde.
+  ok('... rien d autre ne les allume', (html.match(/\.kf[^{]*\{[^}]*opacity[^}]*\}/g) || []).length + ' regle(s) d opacite',
+    (html.match(/\.kf[^{]*\{[^}]*opacity[^}]*\}/g) || []).length === 2);
+
   /* ------------------------------------------------------------- LE PIVOT */
   pivot._rect = { left: 40, top: 60, width: 300, height: 225 };
   const doigt = (t, x, y, p, type) => pivot.dispatch(t, {

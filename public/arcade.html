@@ -92,13 +92,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #pivot{position:absolute;touch-action:none}
 .kf{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:50%;border:1px solid rgba(140,160,190,.5);background:rgba(20,30,44,.4);
-  color:#b6c4d6;font-size:12px;font-weight:700;opacity:.16;transition:opacity .25s;
+  color:#b6c4d6;font-size:12px;font-weight:700;opacity:0;transition:opacity .25s;
   touch-action:none}
 .kf.pilule{border-radius:9px;font-size:9px;letter-spacing:.06em;font-weight:600}
-/* Les touches fantomes ne se revelent PAS quand le stylet dirige : diriger n'est
-   pas appuyer, et un gamepad qui s'allume a chaque pas transforme le jeu en
-   tableau de bord. Elles ne reagissent qu'a leur propre pression. */
-.kf.vue{opacity:.62}
+/* LES TOUCHES SONT INVISIBLES AU REPOS — opacite nulle, et non un voile a peine pose.
+   C'est l'ecran de la DS qu'on regarde, pas la manette : le pouce sait ou elle est des
+   la deuxieme minute, et six pastilles posees en permanence par-dessus le jeu sont six
+   trous dans l'image. Elles ne s'allument QUE sous le doigt qui les presse.
+
+   Elles ne se revelent pas davantage quand le stylet dirige : diriger n'est pas
+   appuyer, et un gamepad qui s'allume a chaque pas transforme le jeu en tableau de
+   bord. Elles ne reagissent qu'a leur propre pression.
+
+   `opacity:0` et non `visibility`/`display` : la touche doit rester ATTRAPABLE. Un
+   element transparent recoit les evenements, un element masque n'en recoit aucun — le
+   passer a `display:none` rendrait la manette inerte. */
 .kf:active,.kf.tenue{opacity:.95;background:rgba(40,70,100,.75);border-color:var(--bleu)}
 /* L'ECRAN DU BAS. Transparente, elle ne fait que RECEVOIR : chaque doigt pose ici est
    reporte sur le canvas en evenement de souris, a la meme place. C'est la seule facon
