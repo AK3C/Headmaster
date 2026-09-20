@@ -716,7 +716,17 @@ async function jeuEtroit(PROJET) {
       GIT.behind + ' en retard, ' + GIT.files.length + ' fichier(s) modifie(s)',
       GIT.behind === 1 && GIT.files.some((f) => f.path === 'README.md'));
 
-    // PASSER OUTRE : le travail est mis de cote, puis l'avance rapide se fait
+    // PASSER OUTRE : le travail est mis de cote, puis l'avance rapide se fait.
+    // On note tout ce qui defile dans le panneau git : ses lignes sont fugaces.
+    const VU_GIT = [];
+    const oeilGit = new MutationObserver((lots) => {
+      for (const l of lots) for (const n of l.addedNodes) {
+        const t = (n.textContent || '').trim();
+        if (t) VU_GIT.push(t);
+      }
+    });
+    const boiteGit = document.getElementById('gitBox');
+    if (boiteGit) oeilGit.observe(boiteGit, { childList: true, subtree: true });
     const outre = gitPull();
     await jusqua(() => !document.getElementById('dem').hidden, 6000);
     document.getElementById('demO').click();
@@ -725,18 +735,17 @@ async function jeuEtroit(PROJET) {
     dis('passer outre recupere vraiment',
       GIT.behind + ' en retard, dernier « ' + (GIT.last || {}).msg + ' »',
       GIT.behind === 0 && GIT.last && /ailleurs/.test(GIT.last.msg));
-    /* On cherche « stash pop » dans les DERNIERES lignes et non dans la toute
-     * derniere : le panneau se rafraichit tout seul, et il suffit qu'une ligne de
-     * journal arrive entre la mise de cote et la lecture pour que le controle echoue
-     * sans que rien ne soit casse. Il a deja lache une fois sous la charge, et une
-     * seconde fois pour un changement fait dans un AUTRE univers — c'est la marque
-     * d'un controle qui vise trop etroit, pas d'un defaut. Ce qu'on veut savoir
-     * reste le meme : le travail a ete mis de cote, pas jete. */
-    const ditesGit = [...document.querySelectorAll('#gitBox .dit')].slice(-5)
-      .map((e) => e.textContent || '');
+    /* On regarde ce qui EST PASSE dans le panneau, pas ce qu'il reste dedans.
+     *
+     * « stash pop » y apparait le temps de l'operation, puis le panneau est VIDE et
+     * reecrit par le rafraichissement suivant : lire son contenu apres coup revient a
+     * jouer contre une horloge. Le controle a lache une fois sous la charge, puis une
+     * seconde fois pour un changement fait dans un AUTRE univers — a chaque fois sans
+     * que rien ne soit casse. Ce qu'on veut savoir n'a jamais change : le travail
+     * a-t-il ete mis de cote plutot que jete. On l'observe donc au vol. */
     dis('... et le travail est MIS DE COTE, pas jete',
-      ditesGit.join(' | ').slice(-160) || 'rien',
-      ditesGit.some((t) => /stash pop/.test(t)));
+      VU_GIT.filter((t) => /stash/.test(t)).join(' | ').slice(-160) || 'rien',
+      VU_GIT.some((t) => /stash pop/.test(t)));
     {
       const f = await (await fetch('/api/file?path=' + encodeURIComponent(PROJET + '/README.md'))).json();
       dis('... le fichier porte bien la version distante',

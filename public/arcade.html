@@ -1265,8 +1265,14 @@ async function deposePile(bruyant) {
 (() => {
   const g = $('#vitesse');
   if (!g) return;
-  g.value = String(vitesseGardee());
-  vitesse(g.value);                       // met a jour l'etiquette avant meme le coeur
+  // On ne fait ici que POSER l'etat de la glissiere. Appeler `vitesse()` au chargement
+  // ecrivait dans le rangement du navigateur avant meme que le jeu existe — un travail
+  // inutile, et qui decalait assez les temps pour faire tomber des controles d'AUTRES
+  // bancs. La vitesse est appliquee au demarrage du coeur, qui est le bon moment.
+  const v = vitesseGardee();
+  g.value = String(v);
+  const d = $('#dVitesse');
+  if (d) d.textContent = '×' + (v % 1 ? v.toFixed(1) : v);
   g.addEventListener('input', () => vitesse(g.value));
 })();
 
