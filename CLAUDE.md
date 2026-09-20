@@ -79,8 +79,16 @@ Points a ne jamais perdre de vue :
   code d'ici ne leve ce verrou** : ni un autre nom, ni un compte enregistre, ni le
   relais — qui aggraverait meme les choses, l'IP du VPS etant verrouillee elle aussi.
   Les seules issues sont a eux (appel depuis leur client) ou a lui (autre reseau, VPN
-  coupe). Ce que la page fait : le NOMMER en francais et proposer le simulateur local
-  d'un tap. Ne recode pas une enieme tentative de contournement.
+  coupe).
+  **MAIS UN COMPTE VERROUILLE JOUE QUAND MEME** — leur `ladders.ts` l'accepte a la
+  recherche de combat, il lui retire seulement les surnoms et la **parole**. Le verrou
+  n'est donc pas une fin de partie et ne doit jamais eteindre les boutons. Le piege qui
+  a coute le premier vrai essai : le serveur annonce le nom **precede de son symbole de
+  groupe**, `‽` pour un compte verrouille (`user-groups.ts`). On se cherchait par
+  `startsWith`, on ne se reconnaissait pas, et « chercher un combat » restait eteint
+  alors que tout fonctionnait. Comparer les **identifiants** (`psMemeNom`), jamais les
+  noms affiches. Ne recode pas une enieme tentative de contournement du verrou :
+  il n'y en a pas, et il n'en faut pas.
 - **Le pare-feu est la deuxieme barriere, et il n'existait pas.** `server.listen` ecoute
   sur `0.0.0.0` et, jusqu'au 20 septembre 2026, aucun filtre ne protegeait l'IP
   publique : `https://213.32.71.93:8787/` **repondait 200** — l'app, ses agents et
@@ -107,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (132 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (138 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un

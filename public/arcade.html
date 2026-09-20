@@ -612,6 +612,7 @@ document.addEventListener('drop', (e) => {
  * ======================================================================= */
 
 const PS_SERVEUR_LIGNE = 'wss://sim3.psim.us/showdown/websocket';
+const PS_ESSAIS = 4;              // au-dela, on arrete : s'acharner fait bannir l'adresse
 const PS_FORMAT = 'gen9randombattle';
 /* `gen5ani` : des GIF animes, un poids de vignette, et surtout ILS BOUGENT. Les rendus
  * `home` (des images de modeles 3D) sont plus nets mais fixes ; le jeu de sprites se
@@ -637,6 +638,7 @@ function psNeuf(mode) {
     format: '', tour: 0, dit: 'connexion…', pastille: '', cherche: false,
     actif: { moi: null, adv: null }, equipe: [], advEquipe: [],
     actions: null, tera: false, journal: [], fini: false, bloque: false,
+    nomme: false, essais: 0,
   };
 }
 
@@ -927,7 +929,7 @@ function psRend() {
   if (ch) {
     ch.textContent = PS.salle && !PS.fini ? 'abandonner'
       : PS.cherche ? 'annuler la recherche' : 'chercher un combat';
-    ch.disabled = !PS.nom;
+    ch.disabled = !PS.nomme;
   }
   const tera = $('#psTera');
   if (tera) {
@@ -968,6 +970,21 @@ function psChoisit(quoi) {
   PS.dit = 'en attente';
   PS.tera = false;
   psRend();
+}
+
+/**
+ * EST-CE NOUS ? — et la reponse ne peut pas etre un `startsWith`.
+ *
+ * Le serveur annonce le nom PRECEDE DU SYMBOLE DE GROUPE, et celui d'un compte
+ * verrouille est `‽` (leur `user-groups.ts`). On recevait donc `‽Arcade1234`, on ne se
+ * reconnaissait pas, et le bouton « chercher un combat » restait eteint pour toujours :
+ * l'arcade se croyait sans nom alors qu'elle etait connectee et parfaitement capable de
+ * jouer. Comparer les IDENTIFIANTS — minuscules, sans rien d'autre que des lettres et
+ * des chiffres — est la seule regle qui tienne : c'est celle du serveur lui-meme.
+ */
+function psMemeNom(a, b) {
+  const id = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return !!id(a) && id(a) === id(b);
 }
 
 /** Le nom qu'on porte sur l'echelle. Garde, pour que ce soit toujours le meme joueur. */
@@ -1016,9 +1033,11 @@ function psLigne(ligne) {
   const t = p[1];
   if (t === 'challstr') { psIdentifie(p.slice(2).join('|')); return; }
   if (t === 'updateuser') {
-    const nom = String(p[2] || '').replace(/^[\s+*!]+/, '');
-    if (nom.toLowerCase().startsWith(PS.nom.toLowerCase())) {
-      PS.dit = 'connecté'; PS.pastille = 'on';
+    if (psMemeNom(p[2], PS.nom)) {
+      PS.nomme = true;
+      PS.essais = 0;                     // connexion aboutie : le compteur repart
+      if (!PS.salle) { PS.dit = PS.bloque ? 'verrouillé — tu peux jouer' : 'connecté'; }
+      PS.pastille = 'on';
       psRend();
     }
     return;
@@ -1031,13 +1050,22 @@ function psLigne(ligne) {
      * Rien de tout cela ne depend de nous, et aucune ligne de code d'ici ne le leve :
      * le dire en francais, avec la sortie de secours, vaut mieux qu'un pave anglais
      * suivi de « deconnecte ». */
-    if (/locked due to being a proxy|which is a proxy/i.test(brut)) {
+    /* UN VERROU N'EST PAS UNE FIN DE PARTIE, et c'est tout l'ecart avec la premiere
+     * version. Leur serveur classe l'IP comme proxy et verrouille le compte — mais un
+     * compte verrouille JOUE : leur `ladders.ts` l'accepte a la recherche de combat, il
+     * lui retire seulement les surnoms et la parole. On le dit, et on continue. */
+    if (/locked due to being a proxy|which is a proxy|you are locked/i.test(brut)) {
       PS.bloque = true;
-      PS.dit = 'ton IP est bloquée chez eux';
-      psJournalise('Leur serveur refuse cette adresse IP : il la classe comme '
-        + '<b>proxy</b>. Ce n\u2019est pas l\u2019arcade — la cause la plus frequente est un '
-        + 'VPN ou un relais prive actif sur l\u2019appareil. Essaie sans, ou sur un autre '
-        + 'reseau (la 4G a une autre adresse).', 'sien');
+      PS.dit = 'verrouillé — tu peux jouer';
+      psJournalise('Leur serveur a <b>verrouille</b> cette adresse IP (il la classe '
+        + 'proxy). Les combats classes restent ouverts — seul le <b>chat</b> est coupe. '
+        + 'Pour le lever : couper un VPN ou un relais prive, changer de reseau, ou faire '
+        + 'appel depuis leur site.', '');
+      // Leur phrase est gardee dessous : elle porte l'ADRESSE IP exacte, et c'est elle
+      // qu'il faudra citer pour faire appel.
+      psJournalise(brut.slice(0, 220), 'sien');
+      psRend();
+      return;
     }
     psJournalise(brut.slice(0, 220), 'sien');
     psRend();
@@ -1138,24 +1166,58 @@ function psOuvre(mode) {
   catch (e) { PS.dit = 'connexion impossible'; psRend(); return; }
   PS.ws.onmessage = (e) => psRecu(e.data);
   PS.ws.onerror = () => { PS.dit = 'réseau injoignable'; PS.pastille = ''; psRend(); };
-  PS.ws.onclose = () => {
-    if (!PS) return;
-    PS.pastille = ''; PS.nom = '';
-    if (!PS.fini) PS.dit = 'déconnecté';
+  /**
+   * UNE COUPURE SE RATTRAPE TOUTE SEULE.
+   *
+   * Un iPad qui passe en arriere-plan gele ses connexions, et Safari les ferme : rester
+   * sur « deconnecte » avec un bouton eteint obligerait a ressortir de l'ecran et a y
+   * revenir pour un aller-retour dans les notifications. On se rebranche, en disant
+   * pourquoi (le code de fermeture est la seule trace de ce qui s'est passe) et en
+   * comptant les essais — une reconnexion en boucle contre un serveur qui refuse vaut
+   * une adresse IP bannie pour de bon.
+   */
+  PS.ws.onclose = (e) => {
+    if (!PS) return;                       // fermeture voulue : `psFerme` a deja rendu la main
+    PS.pastille = ''; PS.nomme = false;
+    const code = (e && e.code) || 0;
+    if (PS.essais >= PS_ESSAIS) {
+      PS.dit = 'déconnecté — recharge la page';
+      psJournalise('connexion perdue (code ' + code + ') et ' + PS_ESSAIS
+        + ' tentatives sans succes.', 'sien');
+      psRend();
+      return;
+    }
+    PS.essais++;
+    PS.dit = 'reconnexion… (' + PS.essais + ')';
     psRend();
+    const mode = PS.mode, essais = PS.essais, journal = PS.journal, bloque = PS.bloque;
+    setTimeout(() => {
+      if (!PS) return;                     // l'ecran a ete ferme entre-temps
+      psOuvre(mode);
+      // On garde ce qui s'est dit et ce qu'on sait : une reconnexion n'est pas une
+      // nouvelle partie, et effacer le journal effacerait justement l'explication.
+      PS.essais = essais; PS.journal = journal; PS.bloque = bloque;
+      psRend();
+    }, 2000 * PS.essais);
   };
 }
 
 function psFerme() {
-  if (PS && PS.ws) { try { PS.ws.close(); } catch (e) {} }
+  /* ON EFFACE L'ETAT AVANT DE FERMER, et l'ordre est la seule chose qui distingue une
+   * fermeture VOULUE d'une coupure : `onclose` ne sait pas qui l'a declenchee, il lit
+   * `PS`. Fermer d'abord reviendrait a parier que le navigateur previendra plus tard —
+   * il le fait, mais s'appuyer la-dessus, c'est relancer une reconnexion vers un ecran
+   * qu'on vient de quitter le jour ou il previent tout de suite. */
+  const partie = PS;
   PS = null;
+  if (partie && partie.ws) { try { partie.ws.close(); } catch (e) {} }
   $('#ps').classList.remove('on');
   $('#rayon').classList.remove('off');
   history.replaceState(null, '', location.pathname + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
 }
 
 function psCherche() {
-  if (!PS || !PS.nom) return;
+  if (!PS || !PS.nomme) return;
   if (PS.salle && !PS.fini) {
     // Abandonner, et le dire : un combat classe qu'on quitte sans abandonner tourne
     // jusqu'a l'expiration du chronometre, et compte comme une defaite plus tard.

@@ -806,14 +806,58 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   RESEAU.dernier.recoit('|popup||html|Your IP (212.222.31.221) is currently locked due to '
     + 'being a proxy. We automatically lock these connections since they are used to spam.'
     + '\n\n<a href="view-help-request--appeal"><button class="button">Help me</button></a>');
-  ok('un verrou proxy est nomme, en francais', el('psDit').textContent,
-    el('psDit').textContent.startsWith('ton IP est bloquée chez eux'));
+  /* UN VERROU N'EST PAS UNE FIN DE PARTIE : leur `ladders.ts` accepte un compte
+   * verrouille a la recherche de combat — il lui retire les surnoms et la parole, rien
+   * d'autre. Dire « bloque » et eteindre les boutons serait fermer une porte ouverte. */
+  ok('un verrou proxy dit qu on peut quand meme jouer', el('psDit').textContent,
+    el('psDit').textContent === 'verrouillé — tu peux jouer');
   ok('... le texte du serveur est nettoye de son HTML',
     (el('psJournal').children.slice(-1)[0] || {})._html || '(rien)',
     !/[<>]|^html/.test(String((el('psJournal').children.slice(-1)[0] || {})._html || '')));
   ok('... et une sortie de secours apparait', 'bouton local : ' + el('psLocal').style.display,
     el('psLocal').style.display === '');
+  /* LE SYMBOLE DU VERROU, et c'est le defaut qui a bloque le premier vrai essai : le
+   * serveur annonce le nom PRECEDE de son symbole de groupe, `‽` pour un compte
+   * verrouille. On se cherchait par `startsWith`, on ne se reconnaissait pas, et le
+   * bouton « chercher un combat » restait eteint alors que tout marchait. */
+  RESEAU.dernier.recoit('|challstr|4|abcdef');
+  await new Promise((r) => setTimeout(r, 5));
+  RESEAU.dernier.recoit('|updateuser|\u203d' + ctx.psNom() + '|1|170|{}');
+  ok('... et on se reconnait sous le symbole du verrou',
+    'bouton actif = ' + !el('psCherche').disabled,
+    el('psCherche').disabled === false);
+
+  RESEAU.envoyes.length = 0;
+  el('psCherche').onclick();
+  ok('... on cherche donc bien un combat, verrouille ou non', RESEAU.envoyes.join(' | '),
+    RESEAU.envoyes.includes('|/search gen9randombattle'));
+
+  /* UNE COUPURE SE RATTRAPE : un iPad qui passe en arriere-plan gele ses connexions et
+   * Safari les ferme. Rester sur « deconnecte » obligerait a ressortir de l'ecran et a
+   * y revenir pour un aller-retour dans les notifications. */
+  const avant = RESEAU.adresses.length;
+  RESEAU.dernier.onclose({ code: 1006 });
+  ok('une coupure lance une reconnexion, en le disant', el('psDit').textContent,
+    /reconnexion/.test(el('psDit').textContent));
+  await new Promise((r) => setTimeout(r, 2300));
+  ok('... et la connexion est effectivement reprise',
+    (RESEAU.adresses.length - avant) + ' nouvelle(s) connexion(s)',
+    RESEAU.adresses.length === avant + 1);
+  // Une reconnexion n'est pas une nouvelle partie : ce qu'on avait appris tient encore.
+  // Le verrou en est la preuve visible — sa sortie de secours reste affichee.
+  ok('... sans oublier ce qu on savait deja', 'sortie de secours : '
+    + (el('psLocal').style.display === '' ? 'toujours la' : 'disparue'),
+    el('psLocal').style.display === '');
+
+  // Fermer l'ecran est une fermeture VOULUE : elle ne doit rien relancer.
+  const ferme = RESEAU.dernier;
   ctx.psFerme();
+  ferme.onclose({ code: 1000 });
+  await new Promise((r) => setTimeout(r, 120));
+  ok('fermer l ecran n enclenche AUCUNE reconnexion',
+    RESEAU.adresses.length + ' connexions au total',
+    RESEAU.adresses.length === avant + 1);
+
   ctx.psOuvre('ligne');
   ok('la sortie de secours reste cachee tant que tout va bien',
     'bouton local : ' + (el('psLocal').style.display || '(vide)'),
