@@ -164,10 +164,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
    de chaque ligne mange alors la moitie de la place et rend le libelle illisible. Il
    disparait — il explique, il ne commande pas. */
 @media (max-width:230px){ #pause .ligne .d{display:none} }
+/* LES OUTILS DE DEPANNAGE SONT REPLIES. Ils sont nes pendant onze tours a chercher
+   pourquoi le jeu ne demarrait pas ; maintenant qu'il tourne, ce sont quatre lignes
+   qu'on lit a chaque pause pour ne s'en servir jamais. Ils restent — le jour ou ca
+   recommence, ils valent une journee — mais derriere une porte. */
+#pauseIn .outil{display:none}
+#pauseIn.depannage .outil{display:flex}
+#pauseIn.depannage #pDepannage{color:var(--bleu);border-color:var(--bleu)}
 /* La glissiere prend la place qui reste sur sa ligne. `touch-action:none` LUI est
    rendu : la pause reclame le defilement vertical, et sans ca un doigt qui tire la
    glissiere de travers ferait defiler la page au lieu de changer la vitesse. */
-#pause input[type=range]{flex:1;min-width:0;margin:0 clamp(4px,2vw,10px);
+#pause input[type=range]{flex:0 0 clamp(52px,30%,110px);min-width:0;
+  margin-left:auto;margin-right:clamp(4px,2vw,10px);
   accent-color:var(--bleu);background:transparent;touch-action:none;
   height:clamp(16px,5vw,24px)}
 #pause .ligne#pVitesse{cursor:default}
@@ -213,15 +221,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="etats"></div>
   <button class="ligne" id="pReprendre">reprendre<span class="d">↩</span></button>
   <button class="ligne" id="pSauve">sauvegarder l'instant<span class="d">emplacement libre</span></button>
-  <button class="ligne" id="pPile">déposer la sauvegarde du jeu<span class="d">↑ serveur</span></button>
   <div class="ligne" id="pVitesse">vitesse
     <input type="range" id="vitesse" min="1" max="4" step="0.5" value="1"
            aria-label="vitesse du jeu"><span class="d" id="dVitesse">×1</span></div>
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
-  <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
-  <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
-  <button class="ligne" id="pArme">changer le mode du stylet<span class="d">Touch</span></button>
-  <button class="ligne" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
+  <button class="ligne outil" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
+  <button class="ligne outil" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
+  <button class="ligne outil" id="pArme">changer le mode du stylet<span class="d">Touch</span></button>
+  <button class="ligne outil" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
+  <button class="ligne" id="pDepannage">dépannage<span class="d">4 outils</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
  </div>
 </section>
@@ -1163,6 +1171,10 @@ for (const [n, f] of [['pointerdown', pinceBas], ['pointermove', pinceBouge],
  * ======================================================================= */
 function ouvrePause() {
   if (!PRET) return;
+  // La sauvegarde du jeu part MAINTENANT. Ouvrir la pause est precisement l'instant ou
+  // l'on s'inquiete de la perdre ; un bouton « deposer » de plus ne disait rien que ce
+  // geste ne dise deja, et c'est une ligne de moins a lire.
+  deposePile(false);
   const g = jeu();
   try { if (g) g.toggleMainLoop(0); } catch (e) {}
   poseDirs([]); majPresse(0);
@@ -1176,6 +1188,7 @@ function fermePause() {
 }
 $('#poignee').addEventListener('pointerdown', (e) => { e.preventDefault(); ouvrePause(); });
 $('#pReprendre').onclick = fermePause;
+$('#pDepannage').onclick = () => $('#pauseIn').classList.toggle('depannage');
 
 function dessineEtats() {
   const z = $('#etats');
@@ -1248,7 +1261,6 @@ async function deposePile(bruyant) {
     if (bruyant) bulle(r.ok ? 'sauvegarde déposée (' + poids(sav.length) + ')' : 'dépôt refusé');
   } catch (e) { if (bruyant) bulle('serveur injoignable'); }
 }
-$('#pPile').onclick = () => deposePile(true);
 
 (() => {
   const g = $('#vitesse');

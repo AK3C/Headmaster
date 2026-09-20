@@ -388,8 +388,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
   POSTS.length = 0;
   await ctx.ecrit(1);
-  ok('sauvegarder un instant le depose sur le serveur', POSTS[0] ? POSTS[0].url : 'rien',
-    POSTS.length === 1 && /quoi=s1/.test(POSTS[0].url));
+  ok('sauvegarder un instant le depose sur le serveur',
+    POSTS.map((x) => x.url.replace(/.*quoi=/, 'quoi=')).join(' · ') || 'rien',
+    POSTS.some((x) => /quoi=s1/.test(x.url)));
 
   CHARGE.length = 0;
   await ctx.relit(2);
@@ -535,6 +536,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     'range : ' + ctx.vitesse(9) + ' · garde : ' + ctx.vitesseGardee(),
     ctx.vitesse(9) === 4 && ctx.vitesseGardee() === 4);
   ctx.vitesse(1);
+
+  /* LA PAUSE NE MONTRE QUE CE QU'ON UTILISE. Les quatre outils de depannage sont nes
+   * pendant onze tours a chercher pourquoi le jeu ne demarrait pas ; maintenant qu'il
+   * tourne, ce sont quatre lignes qu'on lit a chaque pause pour ne s'en servir jamais.
+   * Ils restent — le jour ou ca recommence, ils valent une journee — mais replies. */
+  const dedans = el('pauseIn');
+  ok('les outils de depannage sont replies', dedans.className || '(aucune classe)',
+    !dedans._cls.has('depannage'));
+  el('pDepannage').onclick();
+  ok('... et la porte les ouvre', dedans.className, dedans._cls.has('depannage'));
+  el('pDepannage').onclick();
+  ok('... et les referme', dedans.className || '(aucune classe)',
+    !dedans._cls.has('depannage'));
+
+  // Ouvrir la pause depose la sauvegarde : c'est l'instant ou l'on s'inquiete de la
+  // perdre, et ca vaut mieux qu'un bouton de plus a lire.
+  POSTS.length = 0;
+  ctx.ouvrePause();
+  await new Promise((r) => setTimeout(r, 10));
+  ok('ouvrir la pause depose la sauvegarde du jeu',
+    (POSTS[0] || {}).url ? POSTS[0].url.replace(/.*quoi=/, 'quoi=') : 'rien',
+    POSTS.some((x) => /quoi=sav/.test(x.url)));
+  ctx.fermePause();
 
   console.log(`\n${n} controles.`);
 })();

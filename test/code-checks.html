@@ -725,9 +725,18 @@ async function jeuEtroit(PROJET) {
     dis('passer outre recupere vraiment',
       GIT.behind + ' en retard, dernier « ' + (GIT.last || {}).msg + ' »',
       GIT.behind === 0 && GIT.last && /ailleurs/.test(GIT.last.msg));
+    /* On cherche « stash pop » dans les DERNIERES lignes et non dans la toute
+     * derniere : le panneau se rafraichit tout seul, et il suffit qu'une ligne de
+     * journal arrive entre la mise de cote et la lecture pour que le controle echoue
+     * sans que rien ne soit casse. Il a deja lache une fois sous la charge, et une
+     * seconde fois pour un changement fait dans un AUTRE univers — c'est la marque
+     * d'un controle qui vise trop etroit, pas d'un defaut. Ce qu'on veut savoir
+     * reste le meme : le travail a ete mis de cote, pas jete. */
+    const ditesGit = [...document.querySelectorAll('#gitBox .dit')].slice(-5)
+      .map((e) => e.textContent || '');
     dis('... et le travail est MIS DE COTE, pas jete',
-      ([...document.querySelectorAll('#gitBox .dit')].pop() || {}).textContent || 'rien',
-      /stash pop/.test((([...document.querySelectorAll('#gitBox .dit')].pop() || {}).textContent) || ''));
+      ditesGit.join(' | ').slice(-160) || 'rien',
+      ditesGit.some((t) => /stash pop/.test(t)));
     {
       const f = await (await fetch('/api/file?path=' + encodeURIComponent(PROJET + '/README.md'))).json();
       dis('... le fichier porte bien la version distante',
