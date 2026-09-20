@@ -191,7 +191,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne" id="pStylet">manette au stylet<span class="d" id="dStylet">active</span></button>
   <button class="ligne" id="pJournal">ce que dit le cœur<span class="d">journal</span></button>
   <button class="ligne" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
-  <button class="ligne" id="pArme">armer le stylet dans le cœur<span class="d">touch = souris</span></button>
+  <button class="ligne" id="pArme">changer le mode du stylet<span class="d">Touch</span></button>
   <button class="ligne" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
 </section>
@@ -584,12 +584,14 @@ async function lance(r) {
      * qu'on lui envoie arrivent au canvas et n'y pilotent rien — c'est le symptome
      * « l'ecran du bas n'est pas tactile ».
      *
-     * Pose ICI, au demarrage, et non plus a chaud : je l'avais sorti du demarrage en
-     * soupconnant `setVariable` de tuer le coeur. C'etait faux — le coupable etait
-     * l'audio — et le stylet est reste desarme depuis. `armeStylet`, dans la pause,
-     * garde son role de rattrapage.
+     * TOUCH ET NON MOUSE, et c'est tout le defaut : en libretro, le mode « Mouse » lit
+     * un peripherique RELATIF — des deplacements, pas une position — ce qui suppose un
+     * pointeur verrouille et n'a aucun sens pour un tap. Le mode « Touch » lit le
+     * peripherique POINTEUR, en coordonnees ABSOLUES : exactement ce qu'un doigt donne.
+     * Verifie dans un vrai navigateur que le reglage arrive bien au coeur (il affichait
+     * « Mouse ») ; ce n'etait donc pas la transmission qui manquait, mais la valeur.
      */
-    melonds_touch_mode: 'Mouse',
+    melonds_touch_mode: 'Touch',
     /**
      * LE MICRO, ET C'EST LUI QUI TUAIT LE COEUR.
      *
@@ -674,10 +676,23 @@ async function lance(r) {
  * s'arme a la demande, depuis la pause. Si le jeu tourne enfin, on saura que c'etait
  * ici ; s'il se fige au moment ou l'on arme, on le saura aussi.
  */
-function armeStylet() {
+const MODES_STYLET = ['Touch', 'Mouse', 'Joystick'];
+let modeStylet = 0;
+
+/**
+ * Poser le mode du stylet a chaud, et TOURNER entre les trois a chaque appel.
+ *
+ * « Touch » devrait etre le bon — coordonnees absolues — mais je ne peux pas le
+ * verifier d'ici : rien n'expose la position du stylet d'un coeur melonDS. Plutot que
+ * de faire attendre un aller-retour a chaque hypothese, la pause fait tourner les trois
+ * modes et dit lequel est en place. Un tap vaut mieux qu'un rechargement.
+ */
+function armeStylet(tourne) {
   const g = jeu();
-  if (!g || !g.setVariable) return false;
-  try { g.setVariable('melonds_touch_mode', 'Mouse'); return true; } catch (e) { return false; }
+  if (!g || !g.setVariable) return '';
+  if (tourne) modeStylet = (modeStylet + 1) % MODES_STYLET.length;
+  const m = MODES_STYLET[modeStylet];
+  try { g.setVariable('melonds_touch_mode', m); return m; } catch (e) { return ''; }
 }
 
 function demarre() {
@@ -1214,7 +1229,9 @@ $('#pEtat').onclick = async () => {
 
 /* Le stylet, a la demande et jamais au demarrage — voir `armeStylet`. */
 $('#pArme').onclick = () => {
-  bulle(armeStylet() ? 'stylet armé dans le cœur' : 'le cœur refuse le réglage');
+  const m = armeStylet(true);
+  bulle(m ? 'stylet : mode ' + m : 'le cœur refuse le réglage');
+  $('#pArme').querySelector('.d').textContent = m || 'refusé';
   fermePause();
 };
 
