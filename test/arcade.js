@@ -201,8 +201,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 (async () => {
   /* ------------------------------------------------------------- LE RAYON */
   await attendre(20);
+  // Deux cartouches du serveur, PLUS Showdown en fin de liste : il se lance comme une
+  // cartouche, il se range comme une cartouche.
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 2);
+    el('rliste').children.length === 3);
+  ok('... et Showdown ferme la marche, sans voler la tete a la reprise',
+    (el('rliste').children[2].children[1] || {}).textContent,
+    el('rliste').children[2].id === 'romShowdown');
   ok('la cartouche jouee en dernier est en tete',
     el('rliste').children[0]._cls.has('reprise') ? 'liseré de reprise' : 'sans liseré',
     el('rliste').children[0]._cls.has('reprise'));
@@ -791,6 +796,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ctx.psFerme();
   ok('quitter rend le rayon', 'ps=' + el('ps').className + ' rayon=' + (el('rayon').className || '(rien)'),
     !el('ps')._cls.has('on') && !el('rayon')._cls.has('off'));
+
+  /* LE VERROU PROXY. Leur serveur refuse certaines IP, et aucune ligne de code d'ici ne
+   * peut le lever — verifie dans leur propre source : `hostfilter` est pose des que
+   * l'IP est classee proxy, et seul un compte du staff y echappe. Ce qui NOUS regarde,
+   * c'est que l'echec se lise : un pave anglais commencant par « html » suivi de
+   * « deconnecte » n'apprend rien a qui vient jouer. */
+  ctx.psOuvre('ligne');
+  RESEAU.dernier.recoit('|popup||html|Your IP (212.222.31.221) is currently locked due to '
+    + 'being a proxy. We automatically lock these connections since they are used to spam.'
+    + '\n\n<a href="view-help-request--appeal"><button class="button">Help me</button></a>');
+  ok('un verrou proxy est nomme, en francais', el('psDit').textContent,
+    el('psDit').textContent.startsWith('ton IP est bloquée chez eux'));
+  ok('... le texte du serveur est nettoye de son HTML',
+    (el('psJournal').children.slice(-1)[0] || {})._html || '(rien)',
+    !/[<>]|^html/.test(String((el('psJournal').children.slice(-1)[0] || {})._html || '')));
+  ok('... et une sortie de secours apparait', 'bouton local : ' + el('psLocal').style.display,
+    el('psLocal').style.display === '');
+  ctx.psFerme();
+  ctx.psOuvre('ligne');
+  ok('la sortie de secours reste cachee tant que tout va bien',
+    'bouton local : ' + (el('psLocal').style.display || '(vide)'),
+    el('psLocal').style.display === 'none');
+  ctx.psFerme();
 
   // LA CARTOUCHE. Elle a le design de la Gold — meme vignette, meme couleur : dans une
   // liste, c'est la vignette qu'on reconnait avant le titre.

@@ -72,6 +72,15 @@ Points a ne jamais perdre de vue :
   Le **type et la puissance** des attaques viennent du dex du simulateur local
   (`/api/ps/moves`) : le protocole ne les donne pas, et sans eux les quatre boutons sont
   quatre rectangles gris.
+  **Leur serveur peut refuser l'IP du telephone** (« currently locked due to being a
+  proxy ») : c'est arrive des le premier essai, sur l'IP d'Antoine. Verifie dans leur
+  source — `punishments.ts` pose `#hostfilter` des que `IPTools.getHostType` rend
+  `proxy`, et **seul un compte du staff** (`user.trusted`) y echappe. **Aucune ligne de
+  code d'ici ne leve ce verrou** : ni un autre nom, ni un compte enregistre, ni le
+  relais — qui aggraverait meme les choses, l'IP du VPS etant verrouillee elle aussi.
+  Les seules issues sont a eux (appel depuis leur client) ou a lui (autre reseau, VPN
+  coupe). Ce que la page fait : le NOMMER en francais et proposer le simulateur local
+  d'un tap. Ne recode pas une enieme tentative de contournement.
 - **Le pare-feu est la deuxieme barriere, et il n'existait pas.** `server.listen` ecoute
   sur `0.0.0.0` et, jusqu'au 20 septembre 2026, aucun filtre ne protegeait l'IP
   publique : `https://213.32.71.93:8787/` **repondait 200** — l'app, ses agents et
@@ -98,7 +107,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (127 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (132 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un

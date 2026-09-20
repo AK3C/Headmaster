@@ -327,6 +327,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <div id="psEquipe"></div>
     <div id="psBoutons">
       <button id="psCherche" class="fort">chercher un combat</button>
+      <button id="psLocal" style="display:none">jouer en local</button>
       <button id="psTera">TÉRA</button>
       <button id="psQuitte">quitter</button>
     </div>
@@ -500,9 +501,6 @@ function dessineRayon() {
   const l = $('#rliste');
   l.textContent = '';
   if (!vus.length) {
-    // Showdown d'abord : sans cartouche posee, c'est la seule chose jouable, et
-    // l'expliquer sous elle vaut mieux que de l'annoncer apres un ecran vide.
-    if (!q) l.appendChild(carteShowdown());
     const v = document.createElement('div');
     v.id = 'rvide';
     if (ROMS.length) { v.textContent = 'aucune cartouche ne porte ce nom.'; }
@@ -513,14 +511,11 @@ function dessineRayon() {
         + 'Les dumps ne sont pas fournis : ce sont tes fichiers, à toi de les poser.';
     }
     l.appendChild(v);
+    // Sans cartouche posee, Showdown est la seule chose jouable : il reste la, sous le
+    // mot qui explique ou deposer un dump.
+    if (!q) l.appendChild(carteShowdown());
     return;
   }
-  // LA CARTOUCHE SHOWDOWN, en tete et au meme design que la Gold — meme vignette, meme
-  // couleur (`#d29922`, celle que `teinte` donne a HeartGold). Elle n'est pas un
-  // reglage cache dans un menu : c'est une chose qu'on lance, elle a donc sa place dans
-  // le rayon, avec les cartouches. Elle ne se retire pas et ne pese rien.
-  if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
-
   vus.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'rom' + (i === 0 && !q && r.joue ? ' reprise' : '');
@@ -543,6 +538,15 @@ function dessineRayon() {
     b.oncontextmenu = (e) => { e.preventDefault(); retire(r); };
     l.appendChild(b);
   });
+
+  /* LA CARTOUCHE SHOWDOWN, au meme design que la Gold — meme vignette, meme couleur
+   * (`#d29922`, celle que `teinte` donne a HeartGold). Elle n'est pas un reglage cache
+   * dans un menu : c'est une chose qu'on lance, elle a donc sa place dans le rayon.
+   *
+   * EN FIN DE LISTE, et non en tete : le haut du rayon appartient a la cartouche qu'on
+   * jouait — c'est elle qui porte le liseré de reprise, et c'est elle qu'on vient
+   * relancer neuf fois sur dix. Showdown ne se retire pas et ne pese rien. */
+  if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
 }
 
 async function retire(r) {
@@ -632,7 +636,7 @@ function psNeuf(mode) {
     mode, ws: null, nom: '', salle: null, rqid: 0, moi: 'p1', adversaire: '',
     format: '', tour: 0, dit: 'connexion…', pastille: '', cherche: false,
     actif: { moi: null, adv: null }, equipe: [], advEquipe: [],
-    actions: null, tera: false, journal: [], fini: false,
+    actions: null, tera: false, journal: [], fini: false, bloque: false,
   };
 }
 
@@ -653,6 +657,21 @@ function psSpriteId(espece) {
   const base = net(bouts.shift());
   const forme = net(bouts.join(''));
   return forme ? base + '-' + forme : base;
+}
+
+/**
+ * UN POPUP LISIBLE. Il arrive en morceaux separes par des barres (`||html|…`) et porte
+ * du HTML — un bouton d'appel, des retours a la ligne. Affiche tel quel, il donnait
+ * « html Your IP (…) is currently… » : le lecteur commence par buter sur un `html` qui
+ * n'est pas une phrase.
+ */
+function psPopup(brut) {
+  return String(brut || '')
+    .replace(/^\|*html\|?/i, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\|+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** L'adresse d'un sprite. Elle passe par NOUS : c'est la que la customisation entre. */
@@ -915,6 +934,10 @@ function psRend() {
     tera.className = PS.tera ? 'on' : '';
     tera.style.display = PS.actions && PS.actions.tera ? '' : 'none';
   }
+  // La sortie de secours n'apparait QUE quand elle sert : un bouton « jouer en local »
+  // affiche en permanence serait un aveu permanent que le jeu en ligne peut tomber.
+  const local = $('#psLocal');
+  if (local) local.style.display = PS.bloque && PS.mode !== 'local' ? '' : 'none';
 }
 
 /* --------------------------------------------------------------- la connexion */
@@ -1000,7 +1023,26 @@ function psLigne(ligne) {
     }
     return;
   }
-  if (t === 'popup') { psJournalise(String(p.slice(2).join('|')).replace(/\|+/g, ' ').slice(0, 200), 'sien'); psRend(); return; }
+  if (t === 'popup') {
+    const brut = psPopup(p.slice(2).join('|'));
+    /* LE VERROU PROXY. Leur serveur classe certaines IP comme « proxy » et refuse la
+     * connexion — verifie dans leur propre code (`punishments.ts` : `hostfilter`, pose
+     * des que `getHostType` rend `proxy`, et seuls les comptes du staff y echappent).
+     * Rien de tout cela ne depend de nous, et aucune ligne de code d'ici ne le leve :
+     * le dire en francais, avec la sortie de secours, vaut mieux qu'un pave anglais
+     * suivi de « deconnecte ». */
+    if (/locked due to being a proxy|which is a proxy/i.test(brut)) {
+      PS.bloque = true;
+      PS.dit = 'ton IP est bloquée chez eux';
+      psJournalise('Leur serveur refuse cette adresse IP : il la classe comme '
+        + '<b>proxy</b>. Ce n\u2019est pas l\u2019arcade — la cause la plus frequente est un '
+        + 'VPN ou un relais prive actif sur l\u2019appareil. Essaie sans, ou sur un autre '
+        + 'reseau (la 4G a une autre adresse).', 'sien');
+    }
+    psJournalise(brut.slice(0, 220), 'sien');
+    psRend();
+    return;
+  }
   if (t === 'init') { PS.fini = false; PS.cherche = false; return; }
   if (t === 'player') {
     // C'est ici qu'on apprend de quel cote on est — p1 ou p2 — et tout le reste en
@@ -1130,6 +1172,7 @@ function psCherche() {
   psRend();
 }
 
+$('#psLocal').onclick = () => { psFerme(); psOuvre('local'); };
 $('#psCherche').onclick = psCherche;
 $('#psQuitte').onclick = psFerme;
 $('#psTera').onclick = () => { if (PS) { PS.tera = !PS.tera; psRend(); } };
