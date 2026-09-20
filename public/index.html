@@ -284,6 +284,8 @@
      voile de depot (50), du menu de l'arbre (60) et des toasts (97-99) — un message
      ne doit jamais passer derriere un jeu. Les modales, elles, sont des `<dialog>` :
      le navigateur les pose dans sa couche du dessus, elles gagnent sans rien demander. */
+  #safeTop{position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);
+    pointer-events:none;visibility:hidden}
   #arcade{position:fixed;z-index:30;display:flex;flex-direction:column;
     background:#000;border:1px solid #2a3340;border-radius:12px;overflow:hidden;
     box-shadow:0 18px 44px rgba(0,0,0,.6);--arcTete:30px}
@@ -1563,6 +1565,10 @@
      Elle vit HORS de `#v2` — le bandeau des espaces anime ce conteneur, et un ancetre
      transforme rend `position:fixed` relatif a lui : la console serait partie avec
      l'animation. Sa page est chargee AU DEMARRAGE, pas a la premiere bascule. -->
+<!-- La hauteur de l'encoche ne se lit qu'en CSS (`env()`). Cette sonde invisible la
+     porte, et le placement de la console la MESURE : sans elle, monter la fenetre tout
+     en haut glisse sa poignee sous la barre d'etat, et il n'y a plus rien a attraper. -->
+<i id="safeTop"></i>
 <section id="arcade">
   <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcSon" title="couper le son"><i>&#9834;</i></button><button id="arcZoom" title="taille (maj+J)"><i></i></button><button id="arcMin" title="replier">&#8211;</button></header>
   <!-- `allow` : sans lui, le cadre n'a le droit de RIEN demander. Une DS a un
@@ -7521,6 +7527,13 @@ const ARC_ZOOMS = [27, 9, 3];
  * fenetre mesure donc `w` sur `1,5 w` plus sa poignee, et `1,5 w² + tete·w = surface/n`
  * se resout a la main — inutile de tatonner.
  */
+/** La hauteur de l'encoche, mesuree sur la sonde — plus un cheveu pour le doigt. */
+function arcHaut() {
+  const p = $('#safeTop');
+  const n = (p && p.getBoundingClientRect) ? Math.round(p.getBoundingClientRect().height) : 0;
+  return (isFinite(n) ? n : 0) + 8;
+}
+
 function arcTaille(W, H, z) {
   const div = ARC_ZOOMS[Math.max(0, Math.min(z === undefined ? 1 : z, ARC_ZOOMS.length - 1))];
   const cible = (W * H) / div;
@@ -7560,9 +7573,14 @@ function arcPose() {
   // ne tiendraient pas dans 24 px, et un chiffre ne dit pas dans quel sens il va
   const bz = $('#arcZoom');
   if (bz && bz.firstChild && bz.firstChild.style) bz.firstChild.style.setProperty('--z', [5, 8, 12][ARC.z] + 'px');
-  const h = Math.round(w * 1.5) + ARC_TETE;
+  const h = Math.min(Math.round(w * 1.5) + ARC_TETE, H - arcHaut() - 8);
   const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
-  const y = ARC.y === null ? Math.max(8, H - h - 18) : Math.max(0, Math.min(ARC.y, H - ARC_TETE));
+  // La poignee doit rester ATTRAPABLE. Bornee a zero, elle passait sous la barre d'etat
+  // d'une tablette : la fenetre etait montee trop haut et plus rien ne permettait de la
+  // redescendre. Le plancher est donc l'encoche, et le plafond laisse toujours la
+  // poignee entiere au-dessus du bord bas.
+  const y = ARC.y === null ? Math.max(arcHaut(), H - h - 18)
+    : Math.max(arcHaut(), Math.min(ARC.y, H - ARC_TETE - 4));
   el.style.left = x + 'px'; el.style.top = y + 'px';
   el.style.width = w + 'px';
   el.style.height = ARCADE_MIN ? '' : h + 'px';
@@ -7683,6 +7701,11 @@ function dansArcade(n) {
   if (!el || !el.addEventListener) return;
   const sauve = arcLis();
   ARC = { x: sauve.x, y: sauve.y, w: sauve.w, z: sauve.z, son: sauve.son !== false };
+  // UNE FENETRE RANGEE TROP HAUT REDESCEND. Sa poignee avait pu passer sous la barre
+  // d'etat d'une tablette, et il n'y avait plus aucun geste pour la rattraper : la
+  // borner ne suffit pas, ca la collerait au plafond. On oublie la place gardee et
+  // elle reprend son coin d'origine, en bas a droite.
+  if (ARC.y !== null && ARC.y < arcHaut()) { ARC.y = null; ARC.x = null; arcEcris(); }
   ARCADE_MIN = !!sauve.min;
 
   // La page est chargee TOUT DE SUITE : la console est censee etre la, pas apparaitre

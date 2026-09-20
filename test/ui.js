@@ -56,7 +56,10 @@ class El {
   // que le code puisse ecrire dedans sans planter
   insertAdjacentHTML(where, html) { this._html = (where === 'afterbegin' ? html + (this._html || '') : (this._html || '') + html); }
   scrollIntoView() {}
-  getBoundingClientRect() { return { top: this._top || 0 }; }
+  getBoundingClientRect() {
+    return this._rect || { top: this._top || 0, left: 0, width: 0, height: 0,
+      bottom: this._top || 0, right: 0 };
+  }
   addEventListener(type, fn) { (this._on || (this._on = {}))[type] = [...(this._on[type] || []), fn]; }
   removeEventListener(type, fn) { if (this._on && this._on[type]) this._on[type] = this._on[type].filter((f) => f !== fn); }
   dispatch(type, ev) { for (const fn of ((this._on || {})[type] || [])) fn(ev); }
@@ -68,7 +71,6 @@ class El {
   // l'editeur pose le curseur lui-meme (barre tactile, recherche, clic dans la marge) :
   // sans ces deux-la, rien de ce qui touche a la selection n'est verifiable ici
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
-  getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }; }
 }
 
 const byId = {};
@@ -94,7 +96,8 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'code', 'codeFrame',
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
-  'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame']) byId[id] = new El();
+  'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
+  'safeTop']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
 // c'est la seule facon de verifier que la mere dit bien a l'atelier quel projet
@@ -2144,7 +2147,7 @@ setTimeout(() => {
   console.log('72e. elle ne peut pas sortir de l ecran :',
     byId.arcade.style.left + ' / ' + byId.arcade.style.top,
     byId.arcade.style.left === (1280 - 282) + 'px'
-    && byId.arcade.style.top === (900 - 30) + 'px' ? 'OK' : 'KO');
+    && byId.arcade.style.top === (900 - 30 - 4) + 'px' ? 'OK' : 'KO');
 
   // SUR UN TELEPHONE AUSSI c'est une fenetre. Elle s'y amarrait en bas, pleine largeur :
   // elle prenait la moitie de l'ecran et ne se deplacait plus, ce qui est exactement ce
@@ -2273,6 +2276,21 @@ setTimeout(() => {
    * qu'on lit un agent est la premiere chose qu'on veut taire, et on ne veut pas ouvrir
    * la pause pour ca — d'ou un bouton dans la poignee, a cote du zoom et du repli.
    * Le volume, lui, vit dans le CADRE : la poignee ne fait que le lui dire. */
+  /* LA POIGNEE DOIT RESTER ATTRAPABLE. Bornee a zero, elle passait sous la barre
+   * d'etat d'une tablette : la fenetre montee trop haut ne pouvait plus etre
+   * redescendue, faute de quoi que ce soit a saisir. Le plancher est desormais
+   * l'encoche (mesuree sur une sonde, `env()` n'existant qu'en CSS), et le plafond
+   * laisse toujours la poignee entiere au-dessus du bord bas. */
+  byId.safeTop._rect = { top: 0, left: 0, width: 0, height: 24 };   // une encoche de 24 px
+  ctx.arcPlace({ x: 100, y: -200 });
+  console.log('72z. une fenetre poussee vers le haut reste sous l encoche :',
+    byId.arcade.style.top, byId.arcade.style.top === '32px' ? 'OK' : 'KO');
+  ctx.arcPlace({ y: 99999 });
+  console.log('72z2. ... et sa poignee ne passe jamais sous le bord bas :',
+    byId.arcade.style.top + ' pour un ecran de 900px',
+    parseFloat(byId.arcade.style.top) <= 900 - 30 - 4 ? 'OK' : 'KO');
+  ctx.arcPlace({ x: null, y: null });
+
   /* DEUX DOIGTS changent la taille, sans boucler. Le BOUTON fait le tour des trois
    * crans — c'est ce qu'on attend d'un bouton unique ; un pincement, non : ecarter
    * agrandit, resserrer retrecit, et arrive au bout on y reste. Repasser du plus grand
