@@ -115,6 +115,9 @@ class FauxWS {
   constructor(url) {
     this.url = url; this.readyState = 1;
     RESEAU.adresses.push(url); RESEAU.dernier = this;
+    // un vrai WebSocket previent de son ouverture au tour suivant : c'est cette heure-la
+    // qui dit si la connexion a TENU (voir `psEssaisApres`)
+    setTimeout(() => { if (this.onopen && this.readyState === 1) this.onopen({}); }, 0);
   }
   send(t) { RESEAU.envoyes.push(t); }
   close() { this.readyState = 3; if (this.onclose) this.onclose({}); }
@@ -849,6 +852,43 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     + (el('psLocal').style.display === '' ? 'toujours la' : 'disparue'),
     el('psLocal').style.display === '');
 
+  /* UNE CONNEXION QUI ABOUTIT PUIS RETOMBE N'EST PAS UN SUCCES — c'est la boucle du
+   * 20 septembre 2026. Le compteur d'essais repartait a zero des que le serveur
+   * confirmait notre nom : une session qui s'identifie et meurt dans la foulee remettait
+   * le garde-fou a neuf A CHAQUE TOUR, et l'on se rebranchait toutes les deux secondes,
+   * sans fin. `PS_ESSAIS` existe justement pour qu'on ne s'acharne pas — s'acharner
+   * contre un serveur qui refuse fait bannir l'adresse pour de bon. */
+  ok('jamais ouverte : l essai compte', ctx.psEssaisApres(0, 0, 1e6) + '', ctx.psEssaisApres(0, 0, 1e6) === 1);
+  ok('ouverte une seconde : ce n est pas une session', ctx.psEssaisApres(3, 1e6 - 1000, 1e6) + '',
+    ctx.psEssaisApres(3, 1e6 - 1000, 1e6) === 4);
+  ok('ouverte une minute : le compteur repart', ctx.psEssaisApres(3, 1e6 - 60000, 1e6) + '',
+    ctx.psEssaisApres(3, 1e6 - 60000, 1e6) === 1);
+
+  /* ... et en vrai, sur deux coupures qui suivent l'identification : le compteur doit
+   * MONTER. S'il retombe a 1 a chaque fois, la reconnexion ne s'arrete jamais. */
+  {
+    ctx.psFerme();
+    ctx.psOuvre('ligne');
+    const coupe = async () => {
+      await new Promise((r) => setTimeout(r, 4));
+      const ws = RESEAU.dernier;
+      ws.recoit('|challstr|4|abcdef');
+      await new Promise((r) => setTimeout(r, 5));
+      ws.recoit('|updateuser|' + ctx.psNom() + '|1|170|{}');   // identification reussie
+      ws.onclose({ code: 1006 });                              // ... et le serveur coupe
+      return el('psDit').textContent;
+    };
+    const un = await coupe();
+    await new Promise((r) => setTimeout(r, 2100));
+    const deux = await coupe();
+    ok('une session qui meurt aussitot n efface pas le compteur', un + ' puis ' + deux,
+      /\(1\)/.test(un) && /\(2\)/.test(deux));
+    ctx.psFerme();
+    await new Promise((r) => setTimeout(r, 4100));   // le rendez-vous de reconnexion passe a vide
+  }
+
+  ctx.psOuvre('ligne');
+  const avant2 = RESEAU.adresses.length;
   // Fermer l'ecran est une fermeture VOULUE : elle ne doit rien relancer.
   const ferme = RESEAU.dernier;
   ctx.psFerme();
@@ -856,7 +896,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   await new Promise((r) => setTimeout(r, 120));
   ok('fermer l ecran n enclenche AUCUNE reconnexion',
     RESEAU.adresses.length + ' connexions au total',
-    RESEAU.adresses.length === avant + 1);
+    RESEAU.adresses.length === avant2);
 
   ctx.psOuvre('ligne');
   ok('la sortie de secours reste cachee tant que tout va bien',

@@ -613,6 +613,7 @@ document.addEventListener('drop', (e) => {
 
 const PS_SERVEUR_LIGNE = 'wss://sim3.psim.us/showdown/websocket';
 const PS_ESSAIS = 4;              // au-dela, on arrete : s'acharner fait bannir l'adresse
+const PS_STABLE = 30000;          // en deca, la connexion n'a pas « tenu » : voir `psEssaisApres`
 const PS_FORMAT = 'gen9randombattle';
 /* `gen5ani` : des GIF animes, un poids de vignette, et surtout ILS BOUGENT. Les rendus
  * `home` (des images de modeles 3D) sont plus nets mais fixes ; le jeu de sprites se
@@ -638,8 +639,26 @@ function psNeuf(mode) {
     format: '', tour: 0, dit: 'connexion…', pastille: '', cherche: false,
     actif: { moi: null, adv: null }, equipe: [], advEquipe: [],
     actions: null, tera: false, journal: [], fini: false, bloque: false,
-    nomme: false, essais: 0,
+    nomme: false, essais: 0, ouvertA: 0,
   };
+}
+
+/**
+ * UNE CONNEXION QUI ABOUTIT PUIS RETOMBE N'EST PAS UN SUCCES.
+ *
+ * Le compteur repartait a zero des que le serveur confirmait notre nom. Or une session
+ * qui s'identifie et meurt dans la foulee remettait alors le garde-fou a neuf A CHAQUE
+ * TOUR : on se rebranchait toutes les deux secondes, sans fin, et `PS_ESSAIS` — qui
+ * existe precisement pour qu'on ne s'acharne pas, parce que s'acharner fait bannir
+ * l'adresse — n'etait jamais atteint. C'est la boucle du 20 septembre 2026.
+ *
+ * Ce qui vaut succes, ce n'est donc pas de s'identifier : c'est de TENIR. Un iPad qui
+ * passe en arriere-plan une demi-heure puis revient repart bien de zero ; une connexion
+ * refusee qui retombe dans la seconde epuise ses essais et s'arrete.
+ */
+function psEssaisApres(essais, ouvertA, maintenant) {
+  const tenu = ouvertA > 0 && maintenant - ouvertA >= PS_STABLE;
+  return tenu ? 1 : essais + 1;
 }
 
 /**
@@ -1035,7 +1054,8 @@ function psLigne(ligne) {
   if (t === 'updateuser') {
     if (psMemeNom(p[2], PS.nom)) {
       PS.nomme = true;
-      PS.essais = 0;                     // connexion aboutie : le compteur repart
+      // le compteur d'essais ne repart PAS ici : s'identifier n'est pas tenir, et c'est
+      // ce raccourci qui faisait reconnecter sans fin (voir `psEssaisApres`)
       if (!PS.salle) { PS.dit = PS.bloque ? 'verrouillé — tu peux jouer' : 'connecté'; }
       PS.pastille = 'on';
       psRend();
@@ -1166,6 +1186,8 @@ function psOuvre(mode) {
   catch (e) { PS.dit = 'connexion impossible'; psRend(); return; }
   PS.ws.onmessage = (e) => psRecu(e.data);
   PS.ws.onerror = () => { PS.dit = 'réseau injoignable'; PS.pastille = ''; psRend(); };
+  // l'heure d'ouverture : c'est elle, et elle seule, qui dira si la connexion a TENU
+  PS.ws.onopen = () => { if (PS) PS.ouvertA = Date.now(); };
   /**
    * UNE COUPURE SE RATTRAPE TOUTE SEULE.
    *
@@ -1180,17 +1202,19 @@ function psOuvre(mode) {
     if (!PS) return;                       // fermeture voulue : `psFerme` a deja rendu la main
     PS.pastille = ''; PS.nomme = false;
     const code = (e && e.code) || 0;
-    if (PS.essais >= PS_ESSAIS) {
+    const tenue = PS.ouvertA ? Math.round((Date.now() - PS.ouvertA) / 1000) : 0;
+    const essais = psEssaisApres(PS.essais, PS.ouvertA, Date.now());
+    if (essais > PS_ESSAIS) {
       PS.dit = 'déconnecté — recharge la page';
       psJournalise('connexion perdue (code ' + code + ') et ' + PS_ESSAIS
-        + ' tentatives sans succes.', 'sien');
+        + ' tentatives sans succes — elle retombait au bout de ' + tenue + ' s.', 'sien');
       psRend();
       return;
     }
-    PS.essais++;
+    PS.essais = essais;
     PS.dit = 'reconnexion… (' + PS.essais + ')';
     psRend();
-    const mode = PS.mode, essais = PS.essais, journal = PS.journal, bloque = PS.bloque;
+    const mode = PS.mode, journal = PS.journal, bloque = PS.bloque;
     setTimeout(() => {
       if (!PS) return;                     // l'ecran a ete ferme entre-temps
       psOuvre(mode);
@@ -1198,7 +1222,7 @@ function psOuvre(mode) {
       // nouvelle partie, et effacer le journal effacerait justement l'explication.
       PS.essais = essais; PS.journal = journal; PS.bloque = bloque;
       psRend();
-    }, 2000 * PS.essais);
+    }, 2000 * essais);
   };
 }
 
