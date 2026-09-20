@@ -7520,7 +7520,30 @@ const ARC_MIN = 110;                             // en dessous, on ne voit plus 
  * diviser la largeur par trois divise la fenetre par NEUF, et le plus petit cran serait
  * devenu un timbre. La suite est donc geometrique la ou il faut qu'elle le soit.
  */
-const ARC_ZOOMS = [27, 9, 3];
+const ARC_ZOOMS = [27, 9, 3, 0];   // 0 : « autant qu'un agent », mesure a l'ecran
+
+/**
+ * LE PLUS GRAND CRAN VAUT UN AGENT — et on ne le devine pas, on le MESURE.
+ *
+ * Les trois premiers crans sont des parts d'ecran ; celui-ci est une comparaison. Lui
+ * donner une fraction en dur aurait ete faux des le premier ecran different : un
+ * panneau d'agent ne fait pas la meme part selon qu'il y en a un ou deux a l'affiche,
+ * selon que l'arbre est deplie, selon la tablette. On lit donc la largeur d'un vrai
+ * panneau et la console s'y cale.
+ *
+ * Sans agent a l'ecran, il n'y a rien a mesurer : on vise alors la moitie de la dalle,
+ * le cran juste au-dessus du tiers, pour que le bouton donne quand meme quelque chose.
+ */
+function arcAgent(W, H) {
+  // `.ghost` est la depouille d'un agent supprime : posee en absolu, inset 0, elle
+  // mesurerait la colonne entiere pendant les 260 ms de son effacement.
+  const p = document.querySelector('#feed .pane:not(.ghost)') || document.querySelector('#feed .col');
+  const r = (p && p.getBoundingClientRect) ? p.getBoundingClientRect() : null;
+  if (r && r.width > ARC_MIN) return Math.round(Math.min(r.width, W - 16));
+  const cible = (W * H) / 2;
+  const w = (-ARC_TETE + Math.sqrt(ARC_TETE * ARC_TETE + 6 * cible)) / 3;
+  return Math.max(ARC_MIN, Math.min(Math.round(w), W - 16));
+}
 
 /**
  * La taille d'un cran, proportions gardees. Les deux ecrans DS empiles font du 2:3, la
@@ -7536,6 +7559,7 @@ function arcHaut() {
 
 function arcTaille(W, H, z) {
   const div = ARC_ZOOMS[Math.max(0, Math.min(z === undefined ? 1 : z, ARC_ZOOMS.length - 1))];
+  if (!div) return arcAgent(W, H);          // le cran « un agent » se mesure, il ne se calcule pas
   const cible = (W * H) / div;
   const w = (-ARC_TETE + Math.sqrt(ARC_TETE * ARC_TETE + 6 * cible)) / 3;
   return Math.max(ARC_MIN, Math.min(Math.round(w), W - 16));
@@ -7572,7 +7596,7 @@ function arcPose() {
   // le carre du bouton grandit avec le cran : trois niveaux nommes en toutes lettres
   // ne tiendraient pas dans 24 px, et un chiffre ne dit pas dans quel sens il va
   const bz = $('#arcZoom');
-  if (bz && bz.firstChild && bz.firstChild.style) bz.firstChild.style.setProperty('--z', [5, 8, 12][ARC.z] + 'px');
+  if (bz && bz.firstChild && bz.firstChild.style) bz.firstChild.style.setProperty('--z', [5, 8, 12, 15][ARC.z] + 'px');
   const h = Math.min(Math.round(w * 1.5) + ARC_TETE, H - arcHaut() - 8);
   const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
   // La poignee doit rester ATTRAPABLE. Bornee a zero, elle passait sous la barre d'etat

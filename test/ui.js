@@ -132,7 +132,27 @@ const document = {
   visibilityState: 'visible',
   // `dialog[open]` doit repondre null quand aucune modale n'est ouverte, sinon la
   // navigation clavier se croit toujours bloquee par une modale
-  querySelector: (s) => (s.startsWith('#') ? (byId[s.slice(1)] || new El()) : null),
+  //
+  // `#id .classe` et `#id .classe:not(.autre)` sont resolus en DESCENDANT, pas comme un
+  // identifiant : la console mesure un vrai panneau d'agent (`#feed .pane:not(.ghost)`)
+  // pour son plus grand cran, et un noeud fictif de largeur nulle lui aurait fait croire
+  // qu'il n'y a aucun agent a l'ecran — soit exactement l'inverse de ce qu'on teste.
+  querySelector: (s) => {
+    const m = /^#([\w-]+)\s+\.([\w-]+)(?::not\(\.([\w-]+)\))?$/.exec(String(s));
+    if (m) {
+      const root = byId[m[1]];
+      if (!root) return null;
+      let vu = null;
+      (function walk(n) {
+        for (const c of n.children) {
+          if (!vu && c._cls.has(m[2]) && !(m[3] && c._cls.has(m[3]))) vu = c;
+          walk(c);
+        }
+      })(root);
+      return vu;
+    }
+    return s.startsWith('#') ? (byId[s.slice(1)] || new El()) : null;
+  },
   // `#id .classe` seulement : c'est tout ce que le code demande, et ca suffit a relire
   // ce qu'un rendu a pose (les pastilles du rail d'agents, par exemple)
   querySelectorAll: (sel) => {
@@ -2165,23 +2185,61 @@ setTimeout(() => {
   ctx.window.innerWidth = 1280;
   ctx.arcPlace({ x: null, y: null });
 
-  /* TROIS CRANS DE TAILLE, tiers les uns des autres — le cran du milieu est celui
-   * d'origine, les deux autres son tiers et son triple. On raisonne en SURFACE : diviser
-   * la LARGEUR par trois diviserait la fenetre par neuf, et le petit cran serait devenu
-   * un timbre-poste. C'est la part d'ecran qui se voit, pas la largeur. */
+  /* QUATRE CRANS DE TAILLE. Les TROIS premiers sont des tiers les uns des autres — le
+   * cran du milieu est celui d'origine, les deux autres son tiers et son triple. On
+   * raisonne en SURFACE : diviser la LARGEUR par trois diviserait la fenetre par neuf, et
+   * le petit cran serait devenu un timbre-poste. C'est la part d'ecran qui se voit, pas
+   * la largeur. Le QUATRIEME, lui, ne se calcule pas : il vaut un panneau d'agent, et un
+   * panneau d'agent se MESURE (voir 72g6). */
   const part = () => 1280 * 900 / surface();
   ctx.arcPlace({ z: 0, w: null });
   console.log('72g1. le petit cran prend un vingt-septieme :',
     'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
   ctx.arcPlace({ z: 2, w: null });
-  console.log('72g2. le grand cran prend un tiers :',
+  console.log('72g2. le troisieme cran prend un tiers :',
     'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 3) < 0.2 ? 'OK' : 'KO');
 
-  // le bouton fait le tour : du grand on revient au petit, sinon il faudrait un second
-  // bouton pour redescendre — trois crans se parcourent en boucle
+  /* LE QUATRIEME CRAN VAUT UN AGENT, et c'est une MESURE, pas une fraction.
+   *
+   * Une part d'ecran en dur aurait ete fausse des le deuxieme ecran : un panneau d'agent
+   * ne fait pas la meme largeur selon qu'il y en a un ou deux a l'affiche, selon que
+   * l'arbre est deplie, selon la tablette. On lit donc un vrai panneau. */
+  const feedAvant = byId.feed.children.slice();   // rendu par un autre bloc : on le rend
+  const faux = new El('div');
+  faux._cls.add('pane'); faux._rect = { top: 0, left: 0, width: 520, height: 700 };
+  byId.feed.children.push(faux);
+  ctx.arcPlace({ z: 3, w: null });
+  console.log('72g6. le plus grand cran vaut un panneau d agent, mesure :',
+    byId.arcade.style.width + ' pour un panneau de 520',
+    byId.arcade.style.width === '520px' ? 'OK' : 'KO');
+
+  // La depouille d'un agent supprime est posee en absolu, inset 0 : elle mesure la
+  // COLONNE entiere. La prendre pour un panneau ferait sauter la console a la largeur de
+  // l'ecran pendant les 260 ms de l'effacement.
+  const mort = new El('div');
+  mort._cls.add('pane'); mort._cls.add('ghost');
+  mort._rect = { top: 0, left: 0, width: 1264, height: 700 };
+  byId.feed.children.unshift(mort);
+  ctx.arcPlace({ z: 3, w: null });
+  console.log('72g7. la depouille d un agent supprime ne compte pas :',
+    byId.arcade.style.width, byId.arcade.style.width === '520px' ? 'OK' : 'KO');
+  byId.feed.children.length = 0;
+
+  // Sans agent a l'ecran il n'y a rien a mesurer : le bouton doit quand meme donner une
+  // taille, et ce sera la moitie de la dalle — le cran juste au-dessus du tiers.
+  ctx.arcPlace({ z: 3, w: null });
+  console.log('72g8. sans agent a mesurer, il vise la moitie de la dalle :',
+    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 2) < 0.2 ? 'OK' : 'KO');
+  byId.feed.children.push(faux);
+
+  // le bouton fait le tour : du plus grand on revient au plus petit, sinon il faudrait un
+  // second bouton pour redescendre — les crans se parcourent en boucle
+  ctx.arcPlace({ z: 3, w: null });
   ctx.arcZoom(1);
-  console.log('72g3. du grand cran, le bouton revient au petit :',
+  console.log('72g3. du plus grand cran, le bouton revient au petit :',
     'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
+  byId.feed.children.length = 0;
+  for (const c of feedAvant) byId.feed.children.push(c);
 
   // maj+J fait la meme chose au clavier, `j` seul gardant sa prise de clavier.
   // (`keyShift` vit dans un autre bloc : on repose le geste ici plutot que de le sortir
@@ -2291,19 +2349,23 @@ setTimeout(() => {
     parseFloat(byId.arcade.style.top) <= 900 - 30 - 4 ? 'OK' : 'KO');
   ctx.arcPlace({ x: null, y: null });
 
-  /* DEUX DOIGTS changent la taille, sans boucler. Le BOUTON fait le tour des trois
+  /* DEUX DOIGTS changent la taille, sans boucler. Le BOUTON fait le tour des quatre
    * crans — c'est ce qu'on attend d'un bouton unique ; un pincement, non : ecarter
    * agrandit, resserrer retrecit, et arrive au bout on y reste. Repasser du plus grand
    * au plus petit d'un coup serait une surprise, jamais une intention. */
+  byId.feed.children.push(faux);   // un panneau a mesurer : le quatrieme cran en veut un
   ctx.arcPlace({ z: 1, w: null });
   ctx.arcPince(1);
   console.log('72v. ecarter deux doigts agrandit d un cran :', byId.arcade.style.width,
     byId.arcade.style.width === '496px' ? 'OK' : 'KO');
+  ctx.arcPince(1);
+  console.log('72w1. un cran de plus, et elle vaut un agent :', byId.arcade.style.width,
+    byId.arcade.style.width === '520px' ? 'OK' : 'KO');
   const auBout = ctx.arcPince(1);
   console.log('72w. ... et au plus grand cran, il ne boucle pas :',
     'largeur ' + byId.arcade.style.width + ', deplacement ' + auBout,
-    auBout === false && byId.arcade.style.width === '496px' ? 'OK' : 'KO');
-  ctx.arcPince(-1); ctx.arcPince(-1);
+    auBout === false && byId.arcade.style.width === '520px' ? 'OK' : 'KO');
+  ctx.arcPince(-1); ctx.arcPince(-1); ctx.arcPince(-1);
   console.log('72x. resserrer redescend jusqu au plus petit :', byId.arcade.style.width,
     byId.arcade.style.width === '159px' ? 'OK' : 'KO');
   const auFond = ctx.arcPince(-1);
