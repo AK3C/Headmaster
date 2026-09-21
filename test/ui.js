@@ -2029,6 +2029,28 @@ setTimeout(() => {
   console.log('71d. « c » referme l atelier :', 'couche=' + (codeAffiche() ? 'affichee' : 'cachee')
     + ' ws=' + ws(), !codeAffiche() && ws() === '/p/beta' ? 'OK' : 'KO');
 
+  /* ON REVIENT DANS L ATELIER APRES UN RECHARGEMENT. L'univers regarde vivait en
+   * memoire seule : recharger la page depuis l'atelier retombait dans le flux des
+   * agents, alors que l'espace de travail, lui, est garde depuis toujours (`pd_ws`).
+   * C'est l'app qui retient l'univers ; l'atelier, lui, retrouve ses fichiers. */
+  key('c');
+  console.log('71d1. entrer dans l atelier laisse la trace du prochain chargement :',
+    'pd_code=' + ctx.localStorage.getItem('pd_code'),
+    ctx.localStorage.getItem('pd_code') === 'on' && codeAffiche() ? 'OK' : 'KO');
+  key('c');
+  console.log('71d2. ... et en sortir l efface :',
+    'pd_code=' + ctx.localStorage.getItem('pd_code'),
+    ctx.localStorage.getItem('pd_code') === null ? 'OK' : 'KO');
+  // Le carnet referme l'atelier — un seul univers a l'ecran. La trace doit tomber avec
+  // lui, sinon le chargement suivant reposerait l'atelier PAR-DESSUS le carnet.
+  key('c');
+  ctx.showNotes(true);
+  console.log('71d3. passer au carnet efface la trace de l atelier :',
+    'pd_code=' + ctx.localStorage.getItem('pd_code')
+      + ' atelier=' + (codeAffiche() ? 'affiche' : 'cache'),
+    ctx.localStorage.getItem('pd_code') === null && !codeAffiche() ? 'OK' : 'KO');
+  ctx.showNotes(false);
+
   // L'ATELIER EST UN UNIVERS A PART : il a ses propres chantiers, et l'on y entre de
   // n'importe ou — depuis un carnet comme depuis un espace vide. Il ouvrait autrefois le
   // projet regarde, et refusait donc de s'ouvrir la ou il n'y en avait pas.

@@ -1370,6 +1370,63 @@ async function jeuEtroit(PROJET) {
       await jusqua(() => !!document.getElementById('edText'));
     }
 
+
+    /* ---------- ON RETROUVE SON CHANTIER APRES UN RECHARGEMENT ----------
+       Le dernier chantier se rouvrait bien (`cd_chantier`), mais VIDE : ni onglets, ni
+       fichier a l'ecran, ni arbre deplie. Recharger la page — ce qu'on fait des qu'un
+       agent touche au code — coutait donc de retrouver a la main les fichiers sur
+       lesquels on travaillait, dans un arbre entierement referme. */
+    {
+      const box = document.getElementById('edBox');
+      const LONG = PROJET + '/src/long.c';
+      await openFile(PROJET + '/src/fft.c');
+      await openFile(LONG);
+      await jusqua(() => !!document.getElementById('edText'));
+      box.scrollTop = 600;
+      await dors(60);
+      const place = box.scrollTop;
+      const tabsAvant = TABS.slice();
+      const vuAvant = FILE_PATH;
+      noteOuverts();
+      let brut = null;
+      try { brut = JSON.parse(localStorage.getItem('cd_ouverts') || '{}'); } catch {}
+      const m = (brut || {})[PROJET] || null;
+      dis('le chantier garde ses onglets et le fichier regarde',
+        m ? (m.tabs || []).map((t) => t.split('/').pop()).join(' ') + ' → '
+          + String(m.file).split('/').pop() : 'rien d enregistre',
+        !!m && m.file === vuAvant && tabsAvant.every((t) => m.tabs.includes(t)));
+      dis('... les dossiers deplies de son arbre',
+        m ? (m.open || []).length + ' dossier(s)' : 'rien',
+        !!m && Array.isArray(m.open) && m.open.includes(PROJET + '/src'));
+      dis('... et la place tenue dans chaque fichier',
+        m && m.vues && m.vues[LONG] ? Math.round(m.vues[LONG].y) + 'px' : 'aucune',
+        !!(m && m.vues && m.vues[LONG] && Math.abs(m.vues[LONG].y - place) <= 2));
+
+      /* LE RECHARGEMENT, pour de vrai : on jette ce que la page tient en memoire et on
+         repart de ce qui est sur le disque — c'est exactement ce que fait le demarrage
+         suivant, `cd_chantier` en main. */
+      await ouvreProjet(null, []);
+      dis('quitter le chantier vide bien l atelier',
+        TABS.length + ' onglet(s), fichier ' + FILE_PATH,
+        TABS.length === 0 && !FILE_PATH);
+      for (const k of Object.keys(OUVERTS)) delete OUVERTS[k];
+      Object.assign(OUVERTS, brut);
+      await ouvreProjet(PROJET, []);
+      await jusqua(() => !!document.getElementById('edText'), 10000);
+      await dors(80);
+      dis('rouvrir le chantier ramene les memes onglets',
+        TABS.map((t) => t.split('/').pop()).join(' ') + ' pour '
+          + tabsAvant.map((t) => t.split('/').pop()).join(' '),
+        tabsAvant.length === TABS.length && tabsAvant.every((t) => TABS.includes(t)));
+      dis('... celui qu on regardait, a la ligne ou on l a quitte',
+        String(FILE_PATH).split('/').pop() + ' a ' + Math.round(box.scrollTop)
+          + 'px pour ' + Math.round(place) + 'px',
+        FILE_PATH === vuAvant && Math.abs(box.scrollTop - place) <= 3);
+      dis('... et son arbre tel qu on l avait laisse',
+        TREE_OPEN.has(PROJET + '/src') ? 'src deplie' : 'src referme',
+        TREE_OPEN.has(PROJET + '/src'));
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

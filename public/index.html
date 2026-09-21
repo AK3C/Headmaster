@@ -7365,6 +7365,20 @@ function wsBarList() {
 }
 
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?
+/**
+ * ... ET Y ETAIT-ON AU DERNIER CHARGEMENT ?
+ *
+ * Recharger la page depuis l'atelier retombait dans le flux des agents : l'univers
+ * regarde vivait en memoire seule, alors que l'espace de travail, lui, est garde depuis
+ * toujours (`pd_ws`). On rouvre donc l'atelier au demarrage, et c'est LUI qui retrouve
+ * ses fichiers — les deux interfaces sont separees, chacune garde sa part.
+ *
+ * Lu TOUT DE SUITE, a la declaration : `applyWs` appelle `showCode(false)` pendant la
+ * mise en place, ce qui effacerait la memoire avant qu'on ait pu la lire.
+ */
+const CODE_MEM = (() => {
+  try { return localStorage.getItem('pd_code') === 'on'; } catch { return false; }
+})();
 let CODE_CHARGE = false;     // sa page est-elle deja chargee ?
 let CODE_CWD = null;         // le projet qu'il affiche, pour ne pas le lui redire
 
@@ -7402,6 +7416,8 @@ function showCode(on) {
     CODE_CHARGE = true;
   }
   CODE_ON = !!on;
+  // un rechargement doit revenir ici : voir `CODE_MEM`
+  try { if (on) localStorage.setItem('pd_code', 'on'); else localStorage.removeItem('pd_code'); } catch {}
   box.hidden = !on;
   // INERTE quand il est ferme. Sans cela, un `focus()` tardif pose DANS l'atelier — son
   // editeur, son terminal, son assistant en posent tous a 60 ms — revenait apres coup
@@ -8333,6 +8349,12 @@ window.addEventListener('load', async () => {
   const cwd = asked || (CURRENT && wsOf(CURRENT)) || WS || first;
   if (estNotes(cwd)) { if (WS !== cwd) applyWs(cwd); else showNotes(true); }
   else if (cwd) { if (WS !== cwd) applyWs(cwd); await openTree(cwd); }
+  // ON REVIENT DANS L'UNIVERS QU'ON REGARDAIT. `?ws=` l'emporte : ce lien-la demande un
+  // espace precis, et l'ouvrir sous l'atelier reviendrait a l'ignorer.
+  if (CODE_MEM && !asked) {
+    if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
+    showCode(true);
+  }
   renderWs();
   // `?file=<chemin>` ouvre un fichier tout de suite — pratique pour un lien, et c'est
   // ainsi qu'on verifie l'editeur sans passer par le telephone

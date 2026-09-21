@@ -1139,6 +1139,9 @@ async function ouvreProjet(cwd, skills) {
     }
     return;
   }
+  // le chantier qu'on quitte garde sa place AVANT qu'on vide tout : un enregistrement
+  // groupe encore en vol ecrirait sinon le vide par-dessus ce qu'on vient de laisser
+  if (ROOT) noteOuverts();
   ROOT = cwd || null;
   SKILLS = Array.isArray(skills) ? skills : [];
   TREE.clear(); TREE_OPEN = new Set(); TREE_LIMIT.clear(); TREE_FIRST.clear();
@@ -1152,12 +1155,19 @@ async function ouvreProjet(cwd, skills) {
   const entries = await treeLoad(ROOT, true);
   $('#treeMeta').textContent = entries.length + ' ENTREES'
     + (SKILLS.length ? ' · ' + SKILLS.length + ' SKILL' + (SKILLS.length > 1 ? 'S' : '') : '');
-  // premiere visite : on ouvre nous-memes les dossiers ou le travail a lieu
-  const p = autoOpen(ROOT, entries);
-  for (const d of p.open) { TREE_OPEN.add(d); await treeLoad(d); }
-  for (const [d, n] of p.limits) TREE_LIMIT.set(d, n);
-  for (const [d, t] of p.first) TREE_FIRST.set(d, t);
+  // On retrouve l'arbre comme on l'a laisse ; l'ouverture automatique ne joue qu'a la
+  // PREMIERE visite — sinon elle redeplierait chaque fois ce qu'on vient de replier.
+  const memo = OUVERTS[ROOT] || null;
+  if (memo && Array.isArray(memo.open)) {
+    for (const d of memo.open) { TREE_OPEN.add(d); await treeLoad(d); }
+  } else {
+    const p = autoOpen(ROOT, entries);
+    for (const d of p.open) { TREE_OPEN.add(d); await treeLoad(d); }
+    for (const [d, n] of p.limits) TREE_LIMIT.set(d, n);
+    for (const [d, t] of p.first) TREE_FIRST.set(d, t);
+  }
   renderTree();
+  if (memo) await rouvreOuverts(memo);
   gitTire(true);
   robotTire();          // un robot par projet : on retrouve le sien, ou il nait
   termVaAuProjet();     // ... et son terminal part de son dossier
@@ -1323,6 +1333,7 @@ async function treeToggle(dir) {
   if (TREE_OPEN.has(dir)) { TREE_OPEN.delete(dir); TREE_LIMIT.delete(dir); }
   else { TREE_OPEN.add(dir); await treeLoad(dir); }   // ouvert a la main : rien n'est borne
   renderTree();
+  noteOuvertsSoon();
 }
 
 /**
@@ -1628,10 +1639,66 @@ let SAVE_ERR = '';
  * page et le zoom, dont le defilement en pixels ne veut rien dire (il change avec la
  * largeur de la colonne).
  *
- * Memoire de SESSION : elle vit dans la page. Un onglet qu'on ferme l'oublie — le
- * rouvrir est un geste neuf, on arrive au debut.
+ * Un onglet qu'on ferme l'oublie — le rouvrir est un geste neuf, on arrive au debut.
+ * Ce qui reste OUVERT, en revanche, survit au rechargement : voir `noteOuverts`.
  */
 const VUES = new Map();        // chemin -> { y, sel, page, zoom }
+
+/**
+ * ON RETROUVE SON CHANTIER COMME ON L'A LAISSE.
+ *
+ * Le dernier chantier se rouvrait bien (`cd_chantier`), mais VIDE : ni onglets, ni
+ * fichier a l'ecran, ni arbre deplie. Recharger la page — ce qu'on fait des qu'un agent
+ * touche au code — coutait donc de retrouver a la main les cinq fichiers sur lesquels on
+ * travaillait, dans un arbre entierement referme.
+ *
+ * On garde par CHANTIER, et pas en vrac : on passe d'un depot a l'autre, et les onglets
+ * de l'un n'ont rien a dire dans l'autre. C'est la meme memoire que celle des carnets
+ * (`pd_wsopen`), pour la meme raison.
+ */
+const OUVERTS = (() => {
+  try { const v = JSON.parse(localStorage.getItem('cd_ouverts') || '{}'); return (v && typeof v === 'object') ? v : {}; }
+  catch { return {}; }
+})();
+
+let NOTE_T = null;
+/** Ecrire la place qu'on occupe. Groupee : un defilement en declenche des dizaines. */
+function noteOuvertsSoon() {
+  clearTimeout(NOTE_T);
+  NOTE_T = setTimeout(noteOuverts, 400);
+}
+
+function noteOuverts() {
+  clearTimeout(NOTE_T);
+  if (!ROOT) return;
+  noteVue();                     // la place dans le fichier affiche, avant de l'ecrire
+  const vues = {};
+  for (const [p, v] of VUES) if (TABS.includes(p)) vues[p] = v;
+  OUVERTS[ROOT] = { tabs: TABS.slice(0, 40), file: FILE_PATH, vues, open: [...TREE_OPEN].slice(0, 300) };
+  try { localStorage.setItem('cd_ouverts', JSON.stringify(OUVERTS)); } catch {}
+}
+
+/**
+ * Rouvrir ce qu'on avait sous les yeux. Les onglets sont poses SANS etre lus — seul
+ * celui qu'on regardait est charge : rouvrir dix fichiers pour n'en montrer qu'un est
+ * un dixieme de seconde perdu a chaque demarrage.
+ */
+async function rouvreOuverts(memo) {
+  const tabs = (memo.tabs || []).filter((p) => typeof p === 'string' && p.startsWith(ROOT));
+  if (!tabs.length) return;
+  for (const [p, v] of Object.entries(memo.vues || {})) if (tabs.includes(p)) VUES.set(p, v);
+  TABS.push(...tabs);
+  renderTabs();
+  const cible = tabs.includes(memo.file) ? memo.file : tabs[0];
+  await openFile(cible);
+  // un fichier efface depuis — par un agent, le plus souvent — ne doit pas laisser un
+  // onglet qui ne mene nulle part
+  if (FILE_PATH !== cible) {
+    const i = TABS.indexOf(cible);
+    if (i >= 0) TABS.splice(i, 1);
+    renderTabs();
+  }
+}
 
 /** A appeler AVANT de quitter un fichier : apres, le DOM ne dit plus ou l'on etait. */
 function noteVue() {
@@ -1745,6 +1812,7 @@ async function fermeOnglet(p) {
   }
   renderTabs();
   renderTree();
+  noteOuverts();
 }
 
 /** Ce que l'editeur sait AFFICHER sans savoir l'ecrire. L'extension decide, comme partout. */
@@ -1797,6 +1865,7 @@ async function ouvreImage(chemin) {
   renderTree();
   majEtat();
   if (box) box.scrollTop = (VUES.get(chemin) || {}).y || 0;
+  noteOuverts();
 }
 
 /* ---------------------------------------------------------- un PDF, dans l'editeur ---
@@ -1870,6 +1939,7 @@ async function ouvrePdf(chemin) {
   const vue = VUES.get(chemin) || {};
   DOC = { path: chemin, zoom: vue.zoom || 1, vu: vue.page || 0, dans: vue.dans || 0,
     pages: [], n: 0, base: [{ w: 900, h: 1200 }] };
+  noteOuverts();
   try {
     const lib = await loadPdfjs();
     const pdf = await lib.getDocument({ url: '/api/raw?path=' + encodeURIComponent(chemin) }).promise;
@@ -2155,6 +2225,7 @@ async function openFile(chemin) {
   ta.focus({ preventScroll: true });
   if (box) box.scrollTop = vue.y || 0;
   majPos();
+  noteOuverts();                 // les onglets, et celui qu'on regarde
 }
 
 /** Le code colore sous le champ, et la gouttiere a sa gauche. */
@@ -4133,6 +4204,19 @@ choisitPorte('github');
 // propres depots. Le dernier chantier regarde se rouvre tout seul.
 document.body.classList.add('chantiers');
 chargeChantiers(true);
+
+/* OU L'ON EN EST DANS LE FICHIER, jusqu'au dernier instant. Le defilement ne passe par
+ * aucun bouton : sans cet ecouteur, recharger la page ramenait bien le bon fichier mais
+ * a la ligne ou l'on etait la derniere fois qu'on avait CHANGE d'onglet. `#edBox` est le
+ * seul element stable — son contenu est refait a chaque ouverture, lui non. */
+{
+  const box = $('#edBox');
+  if (box) box.addEventListener('scroll', noteOuvertsSoon, { passive: true });
+}
+/* `pagehide` et non `beforeunload` : c'est le seul que Safari tient sur iOS, et une page
+ * qu'on quitte n'a plus l'occasion d'ecrire quoi que ce soit apres. */
+window.addEventListener('pagehide', noteOuverts);
+document.addEventListener('visibilitychange', () => { if (document.hidden) noteOuverts(); });
 
 pont('ready');
 </script>
