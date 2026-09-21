@@ -2647,6 +2647,20 @@ document.addEventListener('keydown', (e) => {
   // texte), les modales aussi : hors du champ seulement.
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (document.querySelector('dialog[open]')) return;
+  /**
+   * `ALT+TAB` APPELLE LES ESPACES, PARTOUT ET EN TOUTES CIRCONSTANCES.
+   *
+   * Dans l'atelier, tab appartient a l'editeur — retrait, completion : l'y reprendre
+   * pour partir ailleurs est un depart qu'on ne demande jamais. Le bandeau a donc son
+   * raccourci a lui, et comme il doit marcher des DEUX cotes de l'iframe (le curseur est
+   * tantot dans l'app, tantot dans l'atelier), il est pose ici aussi — traite AVANT le
+   * bloc du bandeau ouvert, qui ecarte les touches de commande.
+   */
+  if (e.key === 'Tab' && e.altKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    if (WSBAR) closeWsBar(); else openWsBar();
+    return;
+  }
   // Le bandeau des workspaces est ouvert : il prend le clavier. Tant qu'on n'a pas
   // valide, le projet affiche derriere ne bouge pas — c'est toute la difference avec
   // l'ancien tab, qui changeait d'espace a chaque pression.
@@ -2672,7 +2686,11 @@ document.addEventListener('keydown', (e) => {
   // voulait pas.
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
-    openWsBar();
+    // ... mais JAMAIS depuis l'atelier : la-bas tab est une touche d'editeur, et le
+    // curseur passe la journee dans du code. Le bandeau s'y prend a `alt+tab`, des deux
+    // cotes de l'iframe — sans quoi la regle dependrait de l'endroit ou le curseur se
+    // trouve, c'est-a-dire de rien qu'on voie.
+    if (!CODE_ON) openWsBar();
     return;
   }
   // `e` cree un agent : la meme modale que le « + », sur le cote selectionne

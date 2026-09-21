@@ -2201,7 +2201,10 @@ async function openFile(chemin) {
   // la tabulation est un RETRAIT, pas un changement de champ : dans un editeur, sortir
   // du texte est exactement ce qu'on ne veut pas
   ta.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || e.metaKey || e.ctrlKey) return;
+    // `alt` et `ctrl` ne sont PAS un retrait : ils appellent le bandeau des espaces et
+    // l'onglet voisin, et ce handler-ci part AVANT celui du document — sans ce test, les
+    // quatre espaces seraient deja poses quand l'autre se reveille.
+    if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     const a = ta.selectionStart, b = ta.selectionEnd;
     ta.value = ta.value.slice(0, a) + '    ' + ta.value.slice(b);
@@ -3306,7 +3309,19 @@ $('#retour').onclick = () => pont('espaces');
  * feraient plus rien des qu'on a touche l'atelier, et on y serait enferme.
  */
 let BANDEAU = false;
-const A_LA_MERE = ['Tab', 'c', 'C', 'Escape'];
+const A_LA_MERE = ['c', 'C', 'Escape'];
+
+/**
+ * L'onglet voisin — `ctrl+tab`, comme partout ailleurs.
+ *
+ * C'est le geste de l'atelier : on va lire un prototype a cote et l'on revient. Le faire
+ * a la souris coute de viser un onglet de 60 px pendant qu'on ecrit.
+ */
+function ongletVoisin(pas) {
+  if (TABS.length < 2) return;
+  const i = TABS.indexOf(FILE_PATH);
+  openFile(TABS[((i < 0 ? 0 : i) + pas + TABS.length) % TABS.length]);
+}
 const AU_BANDEAU = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter',
   '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -3318,6 +3333,26 @@ document.addEventListener('keydown', (e) => {
     return saveFile(true);
   }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter')) { e.preventDefault(); return lance(); }
+  /**
+   * TAB, DANS L'ATELIER, N'APPELLE PLUS LES ESPACES.
+   *
+   * Ici tab est une touche d'EDITEUR : elle pose un retrait, elle complete. La voir
+   * partir vers le bandeau des espaces au moindre curseur hors du texte est un depart
+   * qu'on ne demande jamais — on tape tab pour ecrire, pas pour quitter.
+   *
+   * Le bandeau se prend donc a `alt+tab`, et l'onglet voisin a `ctrl+tab`. Tous deux
+   * AVANT le test de saisie et celui des touches de commande : ces deux raccourcis-la
+   * valent PARTOUT, curseur dans le code comme dans le terminal — sinon il faudrait
+   * d'abord sortir du champ, c'est-a-dire connaitre une regle de plus.
+   */
+  if (e.key === 'Tab' && e.altKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    return pont('espaces');
+  }
+  if (e.key === 'Tab' && e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    return ongletVoisin(e.shiftKey ? -1 : 1);
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
@@ -3336,6 +3371,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return supprimeSel(); }
     if (e.key === 'Escape') { e.preventDefault(); SEL = null; PRESSE = null; return marqueSel(); }
   }
+  // tab SEUL ne fait rien ici — surtout pas promener le curseur de bouton en bouton,
+  // ou la frappe suivante irait a celui qui l'a attrape au passage
+  if (e.key === 'Tab') { e.preventDefault(); return; }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); return montreArbre(document.body.classList.contains('sansarbre')); }
   if (e.key === 't' || e.key === 'T') { e.preventDefault(); return montreTerm(document.body.classList.contains('sansterm')); }
   if (e.key === 'i' || e.key === 'I') { e.preventDefault(); return montreIa(document.body.classList.contains('sansia')); }

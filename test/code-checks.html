@@ -583,14 +583,34 @@ async function jeuEtroit(PROJET) {
       dis('... et la ligne part a la corbeille',
         (await nomsDe(PROJET + '/brouillons')).join(' ') || 'dossier vide',
         !(await nomsDe(PROJET + '/brouillons')).includes('note-2.md'));
-      // `tab` appartient a la MERE : il ouvre les espaces. Il se perdait des que le
-      // clavier etait reste dans l'editeur — ou il indente, et c'est voulu.
+      /* TAB N'APPELLE PLUS LES ESPACES : ici c'est une touche d'EDITEUR — elle pose un
+         retrait, et le curseur passe la journee dans du code. Le bandeau a son raccourci
+         a lui, `alt+tab`, qui vaut meme le curseur dans le texte : sinon il faudrait
+         d'abord en sortir, c'est-a-dire connaitre une regle de plus. */
       {
+        const recus = [];
+        const oreille = (e) => { if (e.data && e.data.pd) recus.push(e.data.pd); };
+        addEventListener('message', oreille);
+        const tapeMod = (k, mods) => {
+          const ev = new KeyboardEvent('keydown',
+            Object.assign({ key: k, bubbles: true, cancelable: true }, mods || {}));
+          document.dispatchEvent(ev);
+          return ev;
+        };
         lignes()[0].click();
-        const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-        document.dispatchEvent(ev);
-        dis('« tab » part a l app pour ouvrir les espaces',
-          ev.defaultPrevented ? 'transmis' : 'perdu', ev.defaultPrevented);
+        recus.length = 0;
+        const seul = tapeMod('Tab');
+        await dors(30);
+        dis('« tab » seul n appelle plus les espaces',
+          (recus.join(' ') || 'rien envoye a l app') + ', touche '
+            + (seul.defaultPrevented ? 'avalee' : 'laissee au navigateur'),
+          !recus.includes('espaces') && seul.defaultPrevented);
+        recus.length = 0;
+        tapeMod('Tab', { altKey: true });
+        await dors(30);
+        dis('... « alt+tab » les appelle a sa place', recus.join(' ') || 'rien',
+          recus.includes('espaces'));
+        removeEventListener('message', oreille);
       }
       SEL = null; PRESSE = null; marqueSel();
     }
@@ -1425,6 +1445,46 @@ async function jeuEtroit(PROJET) {
       dis('... et son arbre tel qu on l avait laisse',
         TREE_OPEN.has(PROJET + '/src') ? 'src deplie' : 'src referme',
         TREE_OPEN.has(PROJET + '/src'));
+    }
+
+
+    /* ---------- CTRL+TAB : L ONGLET VOISIN ----------
+       Le geste de l'atelier : aller lire un prototype a cote et revenir. A la souris il
+       coute de viser un onglet de 60 px pendant qu'on ecrit — et il doit marcher le
+       CURSEUR DANS LE CODE, sans quoi il faudrait d'abord en sortir. */
+    {
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'));
+      const tapeMod = (k, mods) => document.dispatchEvent(new KeyboardEvent('keydown',
+        Object.assign({ key: k, bubbles: true, cancelable: true }, mods || {})));
+      const depart = FILE_PATH;
+      const i0 = TABS.indexOf(depart);
+      const suivant = TABS[(i0 + 1) % TABS.length];
+      document.getElementById('edText').focus();
+      tapeMod('Tab', { ctrlKey: true });
+      await jusqua(() => FILE_PATH === suivant, 6000);
+      dis('ctrl+tab passe a l onglet suivant, curseur dans le code',
+        String(depart).split('/').pop() + ' → ' + String(FILE_PATH).split('/').pop(),
+        FILE_PATH === suivant);
+      tapeMod('Tab', { ctrlKey: true, shiftKey: true });
+      await jusqua(() => FILE_PATH === depart, 6000);
+      dis('... et ctrl+maj+tab revient au precedent',
+        String(FILE_PATH).split('/').pop(), FILE_PATH === depart);
+      // un retrait reste un retrait : alt et ctrl ne doivent pas poser d'espaces
+      const ta = document.getElementById('edText');
+      const avant = ta.value;
+      ta.focus();
+      ta.setSelectionRange(0, 0);
+      ta.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Tab', altKey: true, bubbles: true, cancelable: true }));
+      await dors(30);
+      dis('alt+tab n ecrit rien dans le code',
+        ta.value === avant ? 'texte intact' : 'texte modifie', ta.value === avant);
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      await dors(30);
+      dis('... alors que tab seul y pose bien un retrait',
+        JSON.stringify(ta.value.slice(0, 6)), ta.value.slice(0, 4) === '    ');
+      ta.value = avant;
     }
 
   } catch (e) {

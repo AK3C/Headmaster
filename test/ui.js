@@ -2051,6 +2051,32 @@ setTimeout(() => {
     ctx.localStorage.getItem('pd_code') === null && !codeAffiche() ? 'OK' : 'KO');
   ctx.showNotes(false);
 
+  /* TAB N'APPELLE PLUS LES ESPACES DEPUIS L'ATELIER. La-bas c'est une touche
+   * d'EDITEUR — elle pose un retrait, elle complete — et le curseur y passe la journee
+   * dans du code : la reprendre pour partir ailleurs est un depart qu'on ne demande
+   * jamais. Le bandeau a donc son raccourci a lui, `alt+tab`, qui vaut des DEUX cotes de
+   * l'iframe : sans quoi la regle dependrait de l'endroit ou le curseur se trouve,
+   * c'est-a-dire de rien qu'on voie. */
+  const keyAlt = (k) => docListeners.keydown.forEach((fn) => fn(
+    { key: k, altKey: true, target: { tagName: 'BODY' }, preventDefault() {}, shiftKey: false }));
+  const bandeau = () => byId.v2._cls.has('wsopen');
+  key('c');
+  key('Tab');
+  console.log('71d4. tab seul n ouvre pas les espaces depuis l atelier :',
+    'atelier=' + (codeAffiche() ? 'affiche' : 'cache') + ' bandeau=' + (bandeau() ? 'ouvert' : 'ferme'),
+    codeAffiche() && !bandeau() ? 'OK' : 'KO');
+  keyAlt('Tab');
+  console.log('71d5. ... mais alt+tab les ouvre :', 'bandeau=' + (bandeau() ? 'ouvert' : 'ferme'),
+    bandeau() ? 'OK' : 'KO');
+  keyAlt('Tab');
+  console.log('71d6. ... et le referme, comme un interrupteur :',
+    'bandeau=' + (bandeau() ? 'ouvert' : 'ferme'), !bandeau() ? 'OK' : 'KO');
+  key('c');                                   // on ressort de l'atelier
+  key('Tab');
+  console.log('71d7. hors de l atelier, tab garde son role :',
+    'bandeau=' + (bandeau() ? 'ouvert' : 'ferme'), bandeau() ? 'OK' : 'KO');
+  key('Tab');
+
   // L'ATELIER EST UN UNIVERS A PART : il a ses propres chantiers, et l'on y entre de
   // n'importe ou — depuis un carnet comme depuis un espace vide. Il ouvrait autrefois le
   // projet regarde, et refusait donc de s'ouvrir la ou il n'y en avait pas.
