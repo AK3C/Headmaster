@@ -1287,6 +1287,89 @@ async function jeuEtroit(PROJET) {
       maj68k();
     }
 
+
+    /* ---------- ON REVIENT LA OU L ON ETAIT ----------
+       Aller lire un prototype dans un autre fichier et revenir rouvrait celui-ci A SA
+       PREMIERE LIGNE : dans 400 lignes, on repartait a la recherche de sa place a
+       chaque aller-retour. Le defilement ET le curseur sont donc gardes par chemin. */
+    {
+      const box = document.getElementById('edBox');
+      const LONG = PROJET + '/src/long.c';
+      await openFile(LONG);
+      await jusqua(() => !!document.getElementById('edText'));
+      dis('un fichier jamais ouvert arrive a sa premiere ligne',
+        'scroll ' + Math.round(box.scrollTop) + 'px',
+        Math.round(box.scrollTop) === 0);
+      const haut = box.scrollHeight - box.clientHeight;
+      dis('... et le banc a de quoi defiler', haut + 'px sous les yeux', haut > 400);
+
+      const ta = document.getElementById('edText');
+      ta.setSelectionRange(300, 300);
+      box.scrollTop = 600;
+      await dors(60);
+      const pose = box.scrollTop;
+
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'));
+      dis('l autre onglet s ouvre a sa place a lui',
+        'scroll ' + Math.round(box.scrollTop) + 'px', Math.round(box.scrollTop) === 0);
+
+      await openFile(LONG);
+      await jusqua(() => !!document.getElementById('edText'));
+      await dors(60);
+      dis('revenir sur un fichier le rouvre ou on l avait laisse',
+        'repose a ' + Math.round(box.scrollTop) + 'px pour ' + Math.round(pose) + 'px quittes',
+        Math.abs(box.scrollTop - pose) <= 2);
+      dis('... avec le curseur au meme endroit',
+        'curseur ' + document.getElementById('edText').selectionStart,
+        document.getElementById('edText').selectionStart === 300);
+
+      // UN ONGLET FERME OUBLIE : le rouvrir est un geste neuf, on lit depuis le debut.
+      await fermeOnglet(LONG);
+      await openFile(LONG);
+      await jusqua(() => !!document.getElementById('edText'));
+      await dors(60);
+      dis('un onglet ferme puis rouvert repart du debut',
+        'scroll ' + Math.round(box.scrollTop) + 'px', Math.round(box.scrollTop) === 0);
+      await fermeOnglet(LONG);
+
+      // LE PDF SE SOUVIENT DE L ENDROIT, pas seulement de la page : revenir au HAUT de
+      // la page 2 quand on lisait son milieu, c'est encore chercher sa place. La mesure
+      // est gardee en FRACTION de la page — la hauteur en pixels depend de la largeur de
+      // la colonne et du zoom, elle ne veut rien dire d'une ouverture a l'autre.
+      await openFile(PROJET + '/poly.pdf');
+      await jusqua(() => document.querySelectorAll('#docPages .pg').length === 2, 12000);
+      const milieu = DOC.pages[1].el.offsetTop - 14 + Math.round(DOC.pages[1].h * 0.4);
+      document.getElementById('docPages').scrollTop = milieu;
+      await jusqua(() => DOC.vu === 1, 2000);
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'));
+      await openFile(PROJET + '/poly.pdf');
+      await jusqua(() => document.querySelectorAll('#docPages .pg').length === 2, 12000);
+      await jusqua(() => DOC && DOC.vu === 1, 2000);
+      dis('un PDF rouvert retrouve sa page',
+        'page ' + ((DOC && DOC.vu) + 1) + ' / ' + (DOC && DOC.n),
+        DOC && DOC.vu === 1);
+      const pages = document.getElementById('docPages');
+      dis('... et l endroit exact ou l on lisait, pas le haut de la page',
+        'repose a ' + Math.round(pages.scrollTop) + 'px pour ' + milieu + 'px quittes'
+          + ' (haut de page : ' + Math.round(DOC.pages[1].el.offsetTop - 14) + 'px)',
+        Math.abs(pages.scrollTop - milieu) <= 3);
+      // ET LE ZOOM AUSSI : agrandir doit garder sous les yeux ce qu'on lisait.
+      const avant = fracVue();
+      document.querySelector('#docBar button[data-z="+"]').click();
+      await dors(80);
+      majPageNum();
+      dis('zoomer garde la lecture au meme endroit du texte',
+        'page ' + (DOC.vu + 1) + ', ' + Math.round(fracVue() * 100) + '% de la page'
+          + ' (contre ' + Math.round(avant * 100) + '% avant)',
+        DOC.vu === 1 && Math.abs(fracVue() - avant) < 0.03);
+      document.querySelector('#docBar button[data-z="fit"]').click();
+      await dors(80);
+      await openFile(PROJET + '/src/fft.c');
+      await jusqua(() => !!document.getElementById('edText'));
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

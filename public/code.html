@@ -1143,6 +1143,7 @@ async function ouvreProjet(cwd, skills) {
   SKILLS = Array.isArray(skills) ? skills : [];
   TREE.clear(); TREE_OPEN = new Set(); TREE_LIMIT.clear(); TREE_FIRST.clear();
   TABS.length = 0; FILE_PATH = null;
+  VUES.clear();
   renderTabs();
   videEditeur('TAPE UN FICHIER DANS L\'ARBRE');
   $('#titre').textContent = ROOT ? base(ROOT) : '—';
@@ -1617,6 +1618,39 @@ let FILE_MTIME = 0;           // l'heure du fichier a l'ouverture : le garde-fou
 let DIRTY = false;
 let SAVE_ERR = '';
 
+/**
+ * OU L'ON EN ETAIT DANS CHAQUE FICHIER.
+ *
+ * Changer d'onglet et revenir rouvrait le fichier A SA PREMIERE LIGNE : aller verifier
+ * un prototype dans un `.h` coutait de retrouver sa place a la main dans 3000 lignes,
+ * et c'est le geste le plus frequent de l'atelier. On note donc, par chemin, ce qu'il
+ * faut pour se reposer exactement la : le DEFILEMENT, le CURSEUR — et pour un PDF, la
+ * page et le zoom, dont le defilement en pixels ne veut rien dire (il change avec la
+ * largeur de la colonne).
+ *
+ * Memoire de SESSION : elle vit dans la page. Un onglet qu'on ferme l'oublie — le
+ * rouvrir est un geste neuf, on arrive au debut.
+ */
+const VUES = new Map();        // chemin -> { y, sel, page, zoom }
+
+/** A appeler AVANT de quitter un fichier : apres, le DOM ne dit plus ou l'on etait. */
+function noteVue() {
+  if (!FILE_PATH) return;
+  const v = VUES.get(FILE_PATH) || {};
+  const box = $('#edBox'), ta = $('#edText');
+  if (box) v.y = box.scrollTop || 0;
+  if (ta) v.sel = ta.selectionStart || 0;
+  if (DOC && DOC.path === FILE_PATH) {
+    // `DOC.vu` n'est rafraichi que 200 ms apres le dernier defilement : quitter juste
+    // apres avoir fait defiler aurait garde la page d'avant. On le recalcule ici.
+    majPageNum();
+    v.page = DOC.vu || 0;
+    v.dans = fracVue();          // ... et OU dans cette page : revenir a son haut n'est pas revenir
+    v.zoom = DOC.zoom || 1;
+  }
+  VUES.set(FILE_PATH, v);
+}
+
 const KEYWORDS = /\b(function|const|let|var|return|if|else|for|while|class|new|import|from|export|async|await|try|catch|def|elif|with|as|in|not|and|or|None|True|False|null|true|false|this|self|int|char|void|float|double|struct|typedef|sizeof|static|unsigned|include|define|global|section|mov|push|pop|call|ret|jmp)\b/;
 
 /**
@@ -1702,6 +1736,7 @@ async function fermeOnglet(p) {
     && !await ask('FERMER', base(p) + ' n\'est pas enregistre. Fermer quand meme ?', 'FERMER')) return;
   const i = TABS.indexOf(p);
   if (i >= 0) TABS.splice(i, 1);
+  VUES.delete(p);                  // un onglet ferme n'a plus de place a garder
   if (p === FILE_PATH) {
     FILE_PATH = null; DIRTY = false; SAVE_ERR = '';
     const suivant = TABS[Math.min(i, TABS.length - 1)];
@@ -1761,7 +1796,7 @@ async function ouvreImage(chemin) {
   renderTabs();
   renderTree();
   majEtat();
-  if (box) box.scrollTop = 0;
+  if (box) box.scrollTop = (VUES.get(chemin) || {}).y || 0;
 }
 
 /* ---------------------------------------------------------- un PDF, dans l'editeur ---
@@ -1832,7 +1867,9 @@ async function ouvrePdf(chemin) {
   renderTabs();
   renderTree();
   majEtat();
-  DOC = { path: chemin, zoom: 1, pages: [], n: 0, base: [{ w: 900, h: 1200 }] };
+  const vue = VUES.get(chemin) || {};
+  DOC = { path: chemin, zoom: vue.zoom || 1, vu: vue.page || 0, dans: vue.dans || 0,
+    pages: [], n: 0, base: [{ w: 900, h: 1200 }] };
   try {
     const lib = await loadPdfjs();
     const pdf = await lib.getDocument({ url: '/api/raw?path=' + encodeURIComponent(chemin) }).promise;
@@ -1870,7 +1907,12 @@ function fitScale() {
 function layoutPages() {
   const box = $('#docPages');
   if (!box || !DOC) return;
-  const vu = DOC.pages.length ? (DOC.vu || 0) : 0;   // on relit la MEME page apres coup
+  // On relit la meme page APRES COUP — zoom, changement de largeur, reouverture — et
+  // au meme endroit dedans. `majPageNum` d'abord : `DOC.vu` traine de 200 ms derriere le
+  // defilement, et un zoom demande juste apres avoir fait defiler partait de la page d'avant.
+  if (DOC.pages.length) majPageNum();
+  const vu = DOC.vu || 0;
+  const dans = DOC.pages.length ? fracVue() : (DOC.dans || 0);
   const s = DOC.scale = fitScale();
   DOC.larg = box.clientWidth;
   box.innerHTML = '';
@@ -1891,12 +1933,16 @@ function layoutPages() {
     DOC.pages.push({ el, canvas: c, w: b.w * s, h: b.h * s, done: false, busy: false });
   }
   observePages();
-  majPageNum();
   const z = $('#docZoom');
   if (z) z.textContent = Math.round(DOC.zoom * 100) + '%';
   box.onscroll = () => { clearTimeout(box._sc); box._sc = setTimeout(majPageNum, 200); };
   bindPinch(box);
-  if (vu && DOC.pages[vu]) box.scrollTop = DOC.pages[vu].el.offsetTop - 14;
+  const pgVue = DOC.pages[vu];
+  if (pgVue && (vu || dans)) box.scrollTop = pgVue.el.offsetTop - 14 + dans * pgVue.h;
+  DOC.dans = dans;
+  // le compteur APRES le defilement : pose avant, il annoncait la page 1 puis attendait
+  // les 200 ms du defilement pour se corriger — et la page visee valait « 1 » entre-temps
+  majPageNum();
   // la page qu'on regarde tout de suite : attendre l'observateur ferait un blanc d'un cran
   renderPdfPage(vu);
   if (typeof ResizeObserver !== 'undefined') {
@@ -1966,6 +2012,20 @@ function majPageNum() {
 }
 
 /**
+ * OU L'ON EN EST DANS LA PAGE QU'ON REGARDE, en fraction de sa hauteur.
+ *
+ * En pixels, la mesure ne vaudrait que pour cette largeur de colonne et ce zoom-la :
+ * rouvrir le document plus etroit, ou apres un zoom, reposerait la lecture ailleurs.
+ * Une fraction se repose exactement au meme endroit du texte, quelle que soit l'echelle.
+ */
+function fracVue() {
+  const box = $('#docPages');
+  const pg = DOC && DOC.pages[DOC.vu || 0];
+  if (!box || !pg || !pg.h) return 0;
+  return Math.max(0, Math.min(1, ((box.scrollTop || 0) - (pg.el.offsetTop - 14)) / pg.h));
+}
+
+/**
  * Le zoom en deux temps : les canvas sont **etires tout de suite** (on voit le geste
  * repondre, meme flou), le rendu net vient 250 ms plus tard. Re-rendre a chaque cran de
  * pincement bloquerait le fil pendant tout le geste.
@@ -1973,6 +2033,12 @@ function majPageNum() {
 let ZOOM_T = null;
 function applyZoom(z) {
   if (!DOC) return;
+  // CE QU'ON LISAIT RESTE SOUS LES YEUX. Les pages grandissent vers le bas : sans ancre,
+  // agrandir pousse celles du dessus et la lecture part ailleurs — d'autant plus loin
+  // qu'on est avance dans le document. On retient la page ET l'endroit dedans, en
+  // fraction, puis on repose le defilement dessus.
+  majPageNum();
+  const vu = DOC.vu || 0, dans = fracVue();
   DOC.zoom = Math.max(0.35, Math.min(6, z));
   const s = fitScale();
   for (let i = 0; i < DOC.pages.length; i++) {
@@ -1985,6 +2051,9 @@ function applyZoom(z) {
   }
   const el = $('#docZoom');
   if (el) el.textContent = Math.round(DOC.zoom * 100) + '%';
+  const box = $('#docPages'), pgVue = DOC.pages[vu];
+  if (box && pgVue) box.scrollTop = pgVue.el.offsetTop - 14 + dans * pgVue.h;
+  DOC.dans = dans;
   clearTimeout(ZOOM_T);
   ZOOM_T = setTimeout(() => {
     if (!DOC) return;
@@ -2032,6 +2101,7 @@ function bindPinch(box) {
 
 async function openFile(chemin) {
   if (chemin === FILE_PATH) return;
+  noteVue();                                        // ou l'on en etait dans celui qu'on quitte
   if (FILE_PATH && DIRTY) await saveFile(false);    // on ne perd pas une frappe en changeant d'onglet
   if (DOC) closeDoc();
   if (estPdf(chemin)) return ouvrePdf(chemin);
@@ -2075,12 +2145,15 @@ async function openFile(chemin) {
   renderTree();
   majEtat();
   mcFichier(chemin);
-  // Un fichier s'ouvre a sa PREMIERE ligne. `focus()` sur un champ plus haut que sa
-  // fenetre fait defiler le conteneur pour montrer le champ entier : on arrivait donc
-  // a la fin du fichier, et il fallait remonter 200 lignes pour lire le debut.
-  ta.setSelectionRange(0, 0);
+  // ON REVIENT LA OU L'ON ETAIT — premiere ligne si l'on n'y est jamais alle.
+  // `preventScroll` reste indispensable : `focus()` sur un champ plus haut que sa
+  // fenetre fait defiler le conteneur pour montrer le champ ENTIER, ce qui posait
+  // d'office a la fin du fichier.
+  const vue = VUES.get(chemin) || {};
+  const sel = Math.min(vue.sel || 0, ta.value.length);
+  ta.setSelectionRange(sel, sel);
   ta.focus({ preventScroll: true });
-  if (box) box.scrollTop = 0;
+  if (box) box.scrollTop = vue.y || 0;
   majPos();
 }
 
@@ -3773,6 +3846,7 @@ async function relisLeDisque() {
   renderTree();
   if (!FILE_PATH || DIRTY) return;
   const p = FILE_PATH;
+  noteVue();                        // le fichier est rouvert juste apres : on y revient en place
   FILE_PATH = null;                 // sans quoi `openFile` se croit deja au bon endroit
   const vu = await api('/api/file?path=' + encodeURIComponent(p)).catch(() => null);
   if (!vu && !estPage(p)) {

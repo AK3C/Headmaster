@@ -146,6 +146,14 @@ fs.mkdirSync(path.join(tmp, '.claude', 'skills', 'tuteur'), { recursive: true })
 fs.writeFileSync(path.join(tmp, '.claude', 'skills', 'tuteur', 'SKILL.md'), '# tuteur\n');
 fs.writeFileSync(path.join(projet, 'src', 'fft.c'),
   '#include <math.h>\nvoid fft_radix2(cplx *v, size_t n) {\n  if (n < 2) return;\n}\n');
+// UN FICHIER PLUS HAUT QUE L ECRAN. Il ne sert qu'a une chose, mais elle ne se verifie
+// pas autrement : changer d'onglet et revenir doit reposer la lecture LA OU ON L AVAIT
+// LAISSEE. Sur un fichier de cinq lignes, tout scroll vaut zero et le controle ne dit
+// rien.
+fs.writeFileSync(path.join(projet, 'src', 'long.c'),
+  '#include <stdio.h>\n'
+  + Array.from({ length: 400 }, (_, i) => 'int ligne_' + i + '(void) { return ' + i + '; }').join('\n')
+  + '\n');
 fs.writeFileSync(path.join(projet, 'src', 'boot.asm'), 'section .text\nglobal _start\n_start:\n');
 fs.writeFileSync(path.join(projet, 'src', 'gen.s'), '  .text\n  .globl main\n');
 // LE PROGRAMME 68000 DU BANC. Syntaxe Motorola — celle qu'on apprend, celle que vasm
