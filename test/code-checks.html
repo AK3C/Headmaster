@@ -1470,6 +1470,25 @@ async function jeuEtroit(PROJET) {
       await jusqua(() => FILE_PATH === depart, 6000);
       dis('... et ctrl+maj+tab revient au precedent',
         String(FILE_PATH).split('/').pop(), FILE_PATH === depart);
+      /* LE MEME GESTE PAR UN AUTRE CHEMIN. `ctrl+tab` appartient au NAVIGATEUR tant
+         qu'on n'est pas dans l'app installee sur l'ecran d'accueil : dans un onglet
+         Safari il change d'onglet Safari, et la page ne le voit jamais. */
+      tapeMod('ArrowRight', { ctrlKey: true, altKey: true });
+      await jusqua(() => FILE_PATH === suivant, 6000);
+      dis('ctrl+alt+fleche fait le meme travail, la ou le navigateur garde ctrl+tab',
+        String(FILE_PATH).split('/').pop(), FILE_PATH === suivant);
+      tapeMod('ArrowLeft', { ctrlKey: true, altKey: true });
+      await jusqua(() => FILE_PATH === depart, 6000);
+      dis('... dans les deux sens', String(FILE_PATH).split('/').pop(), FILE_PATH === depart);
+      /* ET QUAND LE CLAVIER EST RESTE A L'APP : elle nous renvoie le geste. C'est ce qui
+         manquait — le raccourci ne vivait que dans l'iframe, alors que le focus n'y est
+         pas toujours (au retour d'un rechargement, notamment). */
+      dispatchEvent(new MessageEvent('message', { data: { pd: 'onglet', pas: 1 } }));
+      await jusqua(() => FILE_PATH === suivant, 6000);
+      dis('... et l app peut le demander quand le clavier lui est reste',
+        String(FILE_PATH).split('/').pop(), FILE_PATH === suivant);
+      await openFile(depart);
+      await jusqua(() => FILE_PATH === depart, 6000);
       // un retrait reste un retrait : alt et ctrl ne doivent pas poser d'espaces
       const ta = document.getElementById('edText');
       const avant = ta.value;

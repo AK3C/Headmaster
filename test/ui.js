@@ -2071,7 +2071,34 @@ setTimeout(() => {
   keyAlt('Tab');
   console.log('71d6. ... et le referme, comme un interrupteur :',
     'bandeau=' + (bandeau() ? 'ouvert' : 'ferme'), !bandeau() ? 'OK' : 'KO');
+  /* CTRL+TAB : L ONGLET VOISIN. Il ne vivait que dans l'iframe, donc il ne marchait que
+   * le clavier dedans — et il n'y est pas toujours : au retour d'un rechargement, le
+   * cadre recoit sa source et le `focus()` part dans la foulee, sur une page pas encore
+   * chargee. `alt+tab` s'en sortait, etant pose des deux cotes ; celui-ci n'avait qu'une
+   * moitie. `ctrl+alt+fleche` fait le meme travail, la ou le navigateur garde `ctrl+tab`
+   * pour ses propres onglets. */
+  const keyMod = (k, mods) => docListeners.keydown.forEach((fn) => fn(
+    Object.assign({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, shiftKey: false }, mods)));
+  const versAtelier = () => {
+    const m = ENVOYE.code.filter((x) => x && x.pd === 'onglet');
+    return m.length ? m[m.length - 1].pas : null;
+  };
+  ENVOYE.code.length = 0;
+  keyMod('Tab', { ctrlKey: true });
+  console.log('71d8. ctrl+tab demande l onglet suivant a l atelier :',
+    'envoye=' + versAtelier(), versAtelier() === 1 ? 'OK' : 'KO');
+  keyMod('Tab', { ctrlKey: true, shiftKey: true });
+  console.log('71d9. ... et ctrl+maj+tab le precedent :', 'envoye=' + versAtelier(),
+    versAtelier() === -1 ? 'OK' : 'KO');
+  ENVOYE.code.length = 0;
+  keyMod('ArrowRight', { ctrlKey: true, altKey: true });
+  console.log('71d10. ctrl+alt+fleche fait le meme travail :', 'envoye=' + versAtelier(),
+    versAtelier() === 1 ? 'OK' : 'KO');
   key('c');                                   // on ressort de l'atelier
+  ENVOYE.code.length = 0;
+  keyMod('Tab', { ctrlKey: true });
+  console.log('71d11. hors de l atelier, ctrl+tab ne demande rien :',
+    'envoye=' + versAtelier(), versAtelier() === null ? 'OK' : 'KO');
   key('Tab');
   console.log('71d7. hors de l atelier, tab garde son role :',
     'bandeau=' + (bandeau() ? 'ouvert' : 'ferme'), bandeau() ? 'OK' : 'KO');

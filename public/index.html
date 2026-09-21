@@ -2661,6 +2661,27 @@ document.addEventListener('keydown', (e) => {
     if (WSBAR) closeWsBar(); else openWsBar();
     return;
   }
+  /**
+   * `CTRL+TAB` — L'ONGLET VOISIN DE L'ATELIER, VU D'ICI.
+   *
+   * Il ne vivait que dans l'iframe, et ne marchait donc que le clavier dedans. Or il n'y
+   * est pas toujours : au retour d'un rechargement, `showCode` pose la source du cadre et
+   * demande le focus dans la foulee — l'iframe n'est pas encore chargee, le `focus()` ne
+   * prend pas, et toutes les touches restent ici. `alt+tab` s'en sortait parce qu'il est
+   * pose des DEUX cotes ; celui-ci n'avait qu'une moitie.
+   */
+  if (e.key === 'Tab' && e.ctrlKey && !e.metaKey && !e.altKey && CODE_ON) {
+    e.preventDefault();
+    versCode({ pd: 'onglet', pas: e.shiftKey ? -1 : 1 });
+    return;
+  }
+  // le meme geste par un autre chemin : `ctrl+tab` appartient au navigateur tant qu'on
+  // n'est pas dans l'app installee sur l'ecran d'accueil (voir l'atelier)
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.ctrlKey && e.altKey && !e.metaKey && CODE_ON) {
+    e.preventDefault();
+    versCode({ pd: 'onglet', pas: e.key === 'ArrowLeft' ? -1 : 1 });
+    return;
+  }
   // Le bandeau des workspaces est ouvert : il prend le clavier. Tant qu'on n'a pas
   // valide, le projet affiche derriere ne bouge pas — c'est toute la difference avec
   // l'ancien tab, qui changeait d'espace a chaque pression.
@@ -7430,7 +7451,14 @@ function showCode(on) {
     const f = $('#codeFrame');
     // `?v=` : l'app est servie sans cache, mais un iframe garde volontiers sa page en
     // memoire — et ses boutons appelleraient alors des routes qui n'existent plus
-    if (f) f.src = '/code.html?v=' + Date.now();
+    if (f) {
+      // LE CLAVIER LUI REVIENT QUAND IL EST LA, pas avant. `majFocusCode` part dans la
+      // foulee de cette ligne, sur un cadre encore vide : le `focus()` ne prend pas, et
+      // toutes les touches restaient a l'app — ce qui se voyait surtout au retour d'un
+      // rechargement, l'atelier s'ouvrant alors tout seul.
+      f.onload = () => { if (CODE_ON) majFocusCode(); };
+      f.src = '/code.html?v=' + Date.now();
+    }
     CODE_CHARGE = true;
   }
   CODE_ON = !!on;

@@ -3353,6 +3353,19 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return ongletVoisin(e.shiftKey ? -1 : 1);
   }
+  /**
+   * ... ET LE MEME GESTE PAR UN AUTRE CHEMIN : `ctrl+alt+fleche`.
+   *
+   * `ctrl+tab` appartient au NAVIGATEUR tant qu'on n'est pas dans l'app installee sur
+   * l'ecran d'accueil : dans un onglet Safari il change d'onglet Safari, et la page ne
+   * le voit jamais — aucune ligne d'ici ne peut le reprendre. `ctrl+alt+fleche` n'est
+   * pris ni par le systeme (Mission Control se contente de `ctrl+fleche`) ni par un
+   * champ de texte, et fait donc le meme travail partout.
+   */
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.ctrlKey && e.altKey && !e.metaKey) {
+    e.preventDefault();
+    return ongletVoisin(e.key === 'ArrowLeft' ? -1 : 1);
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   const saisie = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
@@ -3401,6 +3414,8 @@ addEventListener('touchend', () => { y0 = null; }, { passive: true });
 window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.pd === 'wsbar') { BANDEAU = !!m.open; return; }
+  // `ctrl+tab` tape alors que le clavier etait reste a l'app : elle nous le renvoie
+  if (m.pd === 'onglet') return ongletVoisin(Number(m.pas) || 1);
   // le projet regarde : c'est la mere qui tient les espaces de travail
   // L'app peut proposer un projet (on entre dans l'atelier depuis un espace), mais elle
   // ne COMMANDE plus : l'atelier a ses chantiers, et c'est lui qui decide. On n'accepte
