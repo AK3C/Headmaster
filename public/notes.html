@@ -3935,19 +3935,41 @@ async function leverPdf(i, auto) {
     const voulu = runs.map((r) => r.x);
     let curseurX = runs[0].x;
     for (let z = 0; z < runs.length; z++) {
+      // `xo` : l'abscisse du morceau DANS LE DOCUMENT. Elle ne sert qu'au cache, et lui
+      // est indispensable — voir juste en dessous.
+      runs[z].xo = voulu[z];
       runs[z].x = curseurX;
       if (runs[z].vide && z + 1 < runs.length) runs[z].we = voulu[z + 1] - curseurX;
       curseurX += largeurRun(runs[z], W, H);
     }
-    // le cache : un par morceau, aux mesures de SA fonte — un indice bas ou un accent
-    // haut depasse toujours d'une boite calculee a la louche, et c'est ce qui laissait
-    // trainer des bouts de l'ancien texte sous le nouveau
-    // une apostrophe ou un prime arrive parfois avec une largeur nulle : sans plancher,
-    // son cache est vide et le signe reste a l'ecran comme une poussiere
-    const m = runs.filter((r) => !r.vide).map((r) => sonde.boite({
-      x0: Math.max(0, r.x - r.h * 0.05),
-      x1: Math.min(1, r.x + Math.max(r.wo || 0, r.h * 0.28) + r.h * 0.05),
-    }, r.y, r.h));
+    /**
+     * LE CACHE SE POSE SUR L'IMPRIME — PAS SUR NOTRE TEXTE.
+     *
+     * Il etait calcule APRES la reecriture des abscisses, donc a NOS positions. Or nos
+     * largeurs ne tombent jamais au point pres sur celles du document : des que notre
+     * rendu derivait, le cache derivait avec lui et laissait l'imprime a decouvert
+     * derriere. Mesure sur un TD de l'ecole : 18 px d'ecart en fin de ligne, cache
+     * termine a 837 px pour un texte imprime fini a 821 — les deux textes se lisaient
+     * l'un dans l'autre, de plus en plus ecartes vers la droite, et cela ne se voyait
+     * que sur les documents ou la derive est grande.
+     *
+     * Un cache se lit donc en `xo` (l'abscisse d'origine) et en `wo` (la largeur
+     * d'origine) : les deux mesures du DOCUMENT, les seules qui disent ou est l'encre a
+     * couvrir. Une ligne d'avant cette correction n'a pas d'`xo` — on garde alors son
+     * ancien comportement plutot que de deplacer ses caches sous elle.
+     *
+     * Le reste tient toujours : la boite est sondee aux mesures de SA fonte (un indice
+     * bas ou un accent haut depasse d'une boite calculee a la louche), et une apostrophe
+     * de largeur nulle recoit un plancher, sans quoi son cache est vide et le signe
+     * reste a l'ecran comme une poussiere.
+     */
+    const m = runs.filter((r) => !r.vide).map((r) => {
+      const xo = r.xo == null ? r.x : r.xo;
+      return sonde.boite({
+        x0: Math.max(0, xo - r.h * 0.05),
+        x1: Math.min(1, xo + Math.max(r.wo || 0, r.h * 0.28) + r.h * 0.05),
+      }, r.y, r.h);
+    });
     const t = { o: 'txt', k: ligneAu(i, l.y), s: '', c: runs[0].c || '#1b1f26',
       f: 'Texte', h: l.h, x: runs[0].x, y: l.y, yOrig: l.y, r: runs, m, p: [],
       // `auto` : cette ligne n'est que le texte du document remis a l'ecran par nous.
@@ -3997,6 +4019,15 @@ function sondeFond(i) {
   return {
     /** A-t-on vraiment des pixels a regarder ? Voir le veto dans `leverPdf`. */
     pixels: !!d,
+    /**
+     * CETTE LIGNE-LA EST-ELLE PEINTE ?
+     *
+     * Le fond ne couvre QUE la fenetre regardee : des qu'on zoome, les trois quarts de
+     * la page n'ont jamais ete peints. Lever une ligne qu'on ne peut pas sonder revient
+     * a poser un cache devine sur une encre qu'on n'a pas vue — voir le veto dans
+     * `leverPdf`.
+     */
+    voit(x0, y0, x1, y1) { return dedans(x0, y0, x1, y1); },
     /** La couleur de l'encre : le plus sombre des pixels sous le mot. */
     teinte(m) {
       if (!dedans(m.x, m.y - m.h * 0.75, m.x + m.w, m.y + m.h * 0.1)) return '#1b1f26';
@@ -4025,7 +4056,20 @@ function sondeFond(i) {
      * trouve de l'encre, et on s'arrete au blanc — donc jamais sur la ligne d'a cote.
      */
     boite(b, y, h) {
-      if (!dedans(b.x0, y - h, b.x1, y + h * 0.25)) return b;
+      /**
+       * HORS DE LA BANDE PEINTE, ON REND UNE BOITE ENTIERE — pas la moitie d'une.
+       *
+       * On rendait `b` tel quel, c'est-a-dire `{x0, x1}` SANS BORNES VERTICALES. Le
+       * cache partait alors dans `fillRect(x, NaN, w, NaN)` : rien n'etait peint, donc
+       * rien n'etait masque, et l'encre du document restait sous notre rendu du meme
+       * texte. Les deux se lisaient l'un dans l'autre, de plus en plus ecartes vers la
+       * droite — nos largeurs ne tombent jamais au point pres sur celles du document.
+       * Ca ne se voyait qu'apres un ZOOM, seul cas ou une ligne de la page echappe a la
+       * fenetre peinte.
+       */
+      if (!dedans(b.x0, y - h, b.x1, y + h * 0.25)) {
+        return { x0: b.x0, x1: b.x1, y0: y - h * 0.95, y1: y + h * 0.25 };
+      }
       const px = (fx) => Math.max(0, Math.min(d.width - 1, Math.round(PX(fx))));
       const py = (fy) => Math.max(0, Math.min(d.height - 1, Math.round(PY(fy))));
       const sombre = (x, z) => lum((z * d.width + x) * 4) < 205;

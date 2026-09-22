@@ -2250,6 +2250,42 @@ setTimeout(async()=>{
       caches.length >= lignesDe(0).filter((t) => t.m).length
         && caches.every((b) => b.x1 > b.x0 && b.y1 > b.y0),
       caches.length + ' cache(s) pour ' + lignesDe(0).filter((t) => t.m).length + ' ligne(s)');
+    /**
+     * LE CACHE SE POSE SUR L'IMPRIME, ET IL A QUATRE BORNES.
+     *
+     * Deux defauts qui ne se voyaient qu'apres un ZOOM — seul cas ou une partie de la
+     * page echappe a la fenetre peinte, le fond ne couvrant que ce qu'on regarde :
+     *
+     *  - hors de cette bande, la sonde rendait la boite THEORIQUE telle quelle, donc
+     *    `{x0, x1}` SANS bornes verticales. `fillRect(x, NaN, w, NaN)` ne peint rien :
+     *    l'encre du document restait sous notre rendu du meme texte, et les deux se
+     *    lisaient l'un dans l'autre ;
+     *  - cette boite etait calculee APRES la reecriture des abscisses, donc a NOS
+     *    positions. Nos largeurs ne tombent jamais au point pres sur celles du
+     *    document : le cache derivait avec notre texte, en s'ecartant de l'encre.
+     */
+    dit('un cache a toujours ses quatre bornes',
+      caches.every((b) => [b.x0, b.y0, b.x1, b.y1].every((v) => Number.isFinite(v))),
+      caches.filter((b) => ![b.x0, b.y0, b.x1, b.y1].every((v) => Number.isFinite(v))).length
+        + ' cache(s) sans bornes sur ' + caches.length);
+    {
+      // hors de la bande peinte : la sonde ne peut rien lire, elle doit RENDRE une
+      // boite entiere quand meme
+      const hors = sondeFond(0).boite({ x0: 3, x1: 3.2 }, 4, 0.02);
+      dit('... meme la ou le fond n a jamais ete peint',
+        Number.isFinite(hors.y0) && Number.isFinite(hors.y1) && hors.y1 > hors.y0,
+        'y ' + hors.y0 + ' → ' + hors.y1);
+    }
+    {
+      // le cache suit l'abscisse du DOCUMENT (`xo`), pas la notre (`x`)
+      const avecXo = lignesDe(0).filter((t) => t.r).flatMap((t) => t.r)
+        .filter((r) => !r.vide && r.xo != null);
+      const derives = avecXo.filter((r) => Math.abs(r.x - r.xo) > 1e-6);
+      dit('chaque morceau garde l abscisse qu il avait dans le document',
+        avecXo.length > 0,
+        avecXo.length + ' morceau(x) portent leur `xo`, dont ' + derives.length
+          + ' que notre rendu a deplaces');
+    }
     // ... et chaque morceau garde la fonte du DOCUMENT : c'est la seule facon de
     // reecrire une ligne sans la deformer
     const runs = lignesDe(0).filter((t) => t.r).flatMap((t) => t.r);
