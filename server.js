@@ -4449,6 +4449,175 @@ function psMoves() {
   return PS_MOVES;
 }
 
+/* ========================================================= DONJON MYSTERE ===
+ * De quoi un donjon a besoin, et d'ou ca vient.
+ *
+ * LES CHIFFRES viennent du simulateur qu'on heberge deja : especes, types, statistiques
+ * de base, listes d'attaques apprises, table des types. On ne reinvente donc aucune
+ * donnee, et une attaque a ici le type et la puissance qu'elle a dans le vrai jeu.
+ *
+ * LES IMAGES viennent de SpriteCollab (PMDCollab) : le projet communautaire qui a
+ * redessine chaque Pokemon dans le style « Explorateurs » — huit directions, marche
+ * animee, portraits. C'est ce qui separe un jeu qu'on montre d'un jeu de rectangles.
+ * Elles passent par NOUS, jamais en direct : la page est servie en https depuis le
+ * tailnet, et un depot d'images sur un autre domaine, c'est une dependance de plus a
+ * chaque partie. Mis en cache sur le disque, une image n'est donc tiree qu'une fois —
+ * et poser un fichier du meme nom dans `pmd-sprites/` la REMPLACE, exactement comme
+ * pour les sprites de Showdown. Licence CC BY-NC : usage prive, credits gardes.
+ *
+ * Rien n'est bloquant : sans reseau, `monde` rend quand meme ses chiffres et la page
+ * dessine des pastilles de couleur. Un donjon sans images se joue ; un donjon sans
+ * regles, non.
+ */
+const PMD_DIR = path.join(STATE_DIR, 'pmd-sprites');
+const PMD_SOURCE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
+
+// Le casting. Le numero est celui du dex NATIONAL, seule cle que SpriteCollab connait ;
+// le nom est ecrit en francais parce que le simulateur, lui, ne parle qu'anglais.
+const PMD_HEROS = [
+  { id: 'pikachu', nom: 'Pikachu', num: 25 },
+  { id: 'charmander', nom: 'Salamèche', num: 4 },
+  { id: 'squirtle', nom: 'Carapuce', num: 7 },
+  { id: 'bulbasaur', nom: 'Bulbizarre', num: 1 },
+  { id: 'eevee', nom: 'Évoli', num: 133 },
+  { id: 'riolu', nom: 'Riolu', num: 447 },
+];
+const PMD_ENNEMIS = [
+  { id: 'rattata', nom: 'Rattata', num: 19 },
+  { id: 'zubat', nom: 'Nosferapti', num: 41 },
+  { id: 'vulpix', nom: 'Goupix', num: 37 },
+  { id: 'magnemite', nom: 'Magnéti', num: 81 },
+  { id: 'machop', nom: 'Machoc', num: 66 },
+  { id: 'meowth', nom: 'Miaouss', num: 52 },
+  { id: 'geodude', nom: 'Racaillou', num: 74 },
+  { id: 'poochyena', nom: 'Medhyèna', num: 261 },
+];
+
+let PMD_MONDE = null;
+
+function pmdDex(fichier) {
+  try {
+    const mod = require(path.join(PS_DEX_DIR, 'dist', 'data', fichier + '.js'));
+    return mod[Object.keys(mod).find((k) => k !== 'default' && typeof mod[k] === 'object')]
+      || mod.default || mod;
+  } catch (e) { return null; }
+}
+
+/**
+ * La table des types, en MULTIPLICATEURS. Le simulateur la range a l'envers de l'usage :
+ * il dit ce qu'un type SUBIT (`damageTaken`), avec un code (1 = faible, 2 = resiste,
+ * 3 = immunise) qu'il faut traduire. On la retourne donc une fois pour toutes dans le
+ * sens ou l'on s'en sert — attaquant vers defenseur.
+ */
+function pmdTypes() {
+  const chart = pmdDex('typechart');
+  const t = {};
+  if (!chart) return t;
+  for (const [def, d] of Object.entries(chart)) {
+    const pris = (d && d.damageTaken) || {};
+    for (const [att, code] of Object.entries(pris)) {
+      if (!/^[A-Z]/.test(att)) continue;             // `brn`, `par`… ne sont pas des types
+      const m = code === 1 ? 2 : code === 2 ? 0.5 : code === 3 ? 0 : 1;
+      (t[att] || (t[att] = {}))[def[0].toUpperCase() + def.slice(1)] = m;
+    }
+  }
+  return t;
+}
+
+/**
+ * QUATRE ATTAQUES pour une espece, prises dans ce qu'elle apprend vraiment. On garde
+ * les attaques qui font des degats — un donjon ou l'on se lance des « Groz'Yeux » n'a
+ * pas d'interet a ce stade — et l'on privilegie le STAB puis la puissance. La liste
+ * d'apprentissage est immense (121 entrees pour Pikachu) : sans ce tri, quatre attaques
+ * tirees au hasard donneraient trois fois « Charge » et une attaque de statut.
+ */
+function pmdAttaques(id, types) {
+  const learn = pmdDex('learnsets');
+  const moves = pmdDex('moves');
+  if (!learn || !moves || !learn[id] || !learn[id].learnset) return [];
+  const mien = new Set((types || []).map((x) => String(x)));
+  const liste = [];
+  for (const [mid, codes] of Object.entries(learn[id].learnset)) {
+    const m = moves[mid];
+    if (!m || !m.basePower || m.basePower < 20 || !m.type) continue;
+    if (m.isNonstandard) continue;
+    // Une attaque a plus de 100 de puissance a toujours une contrepartie (recharge,
+    // contrecoup, precision douteuse) qu'on ne modelise pas : la prendre serait offrir
+    // un bouton qui gagne la partie.
+    if (m.basePower > 100) continue;
+    // COMMENT elle s'apprend compte plus que sa puissance. Trier sur la seule puissance
+    // donnait a Pikachu, a Salameche et a Carapuce les memes « Poing Dynamite » et
+    // « Queue de Fer » : des CT que tout le monde apprend, et trois heros identiques.
+    // Une attaque apprise AU NIVEAU est celle de l'espece — c'est elle qu'on veut.
+    const c = Array.isArray(codes) ? codes : [];
+    const rang = c.some((x) => /^[89]L/.test(x)) ? 0
+      : c.some((x) => /L/.test(x)) ? 1
+        : c.some((x) => /E/.test(x)) ? 2 : 3;
+    liste.push({
+      id: mid, nom: m.name, type: m.type, cat: m.category === 'Physical' ? 'phy' : 'spe',
+      p: m.basePower, pp: m.pp || 10,
+      zone: /allAdjacent/.test(m.target || '') ? 1 : 0,
+      stab: mien.has(m.type) ? 1 : 0, rang,
+    });
+  }
+  liste.sort((a, b) => (a.rang - b.rang) || (b.stab - a.stab) || (b.p - a.p));
+  // Une seule attaque par type : quatre boutons de la meme couleur, c'est un bouton.
+  const vus = new Set();
+  const gardees = [];
+  for (const m of liste) {
+    if (vus.has(m.type)) continue;
+    vus.add(m.type); gardees.push(m);
+    if (gardees.length === 4) break;
+  }
+  return gardees;
+}
+
+function pmdFiche(e) {
+  const dex = pmdDex('pokedex');
+  const d = (dex && dex[e.id]) || {};
+  const types = d.types || ['Normal'];
+  return {
+    id: e.id, nom: e.nom, num: e.num, types,
+    stats: d.baseStats || { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
+    moves: pmdAttaques(e.id, types),
+  };
+}
+
+function pmdMonde() {
+  if (PMD_MONDE) return PMD_MONDE;
+  PMD_MONDE = {
+    types: pmdTypes(),
+    heros: PMD_HEROS.map(pmdFiche),
+    ennemis: PMD_ENNEMIS.map(pmdFiche),
+  };
+  return PMD_MONDE;
+}
+
+/**
+ * Le relais d'images. Le chemin est ENFERME par une expression : `sprite/0025/Walk-Anim.png`
+ * ou `portrait/0133/Normal.png`, rien d'autre. Sans ce verrou, la route serait un
+ * telechargeur universel ouvert a qui est sur le tailnet — on servirait n'importe quel
+ * fichier de n'importe quel depot GitHub sous notre propre origine.
+ */
+async function pmdFichier(sous, res) {
+  if (!/^(sprite|portrait)\/[0-9]{4}(-[0-9]{4})?\/[A-Za-z][A-Za-z0-9_-]{0,40}\.(png|xml)$/.test(sous)) {
+    return send(res, 400, { error: 'chemin refuse' });
+  }
+  const type = sous.endsWith('.xml') ? 'application/xml; charset=utf-8' : 'image/png';
+  const local = path.join(PMD_DIR, sous);
+  const entete = { 'content-type': type, 'cache-control': 'public, max-age=604800' };
+  if (fs.existsSync(local)) return send(res, 200, fs.readFileSync(local), entete);
+  const r = await psGet(PMD_SOURCE + sous, true);
+  if (r.error) return send(res, 502, { error: r.error });
+  // Beaucoup de formes n'ont pas de sprite : c'est un 404, pas une panne. La page se
+  // replie alors sur une pastille de couleur au lieu d'attendre une image qui ne
+  // viendra pas.
+  if (r.status !== 200 || !r.body || !r.body.length) return send(res, 404, { error: 'absent' });
+  try { fs.mkdirSync(path.dirname(local), { recursive: true }); fs.writeFileSync(local, r.body); }
+  catch (e) {}
+  return send(res, 200, r.body, entete);
+}
+
 function brancheShowdown(server) {
   const net = require('net');
   server.on('upgrade', (req, socket, head) => {
@@ -5424,6 +5593,14 @@ async function handle(req, res, url) {
   // Ce que la page a besoin de savoir avant d'offrir les deux modes : le simulateur
   // local repond-il, et avons-nous un compte enregistre ?
   // Le type et la puissance de chaque attaque, lus dans le dex du simulateur local.
+  // --- DONJON MYSTERE ---
+  if (req.method === 'GET' && p === '/api/pmd/monde') {
+    return send(res, 200, pmdMonde(), { 'cache-control': 'public, max-age=3600' });
+  }
+  if (req.method === 'GET' && p.startsWith('/api/pmd/f/')) {
+    return pmdFichier(decodeURIComponent(p.slice('/api/pmd/f/'.length)), res);
+  }
+
   if (req.method === 'GET' && p === '/api/ps/moves') {
     const m = psMoves();
     return send(res, 200, m, { 'cache-control': 'public, max-age=3600' });

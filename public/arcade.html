@@ -273,6 +273,69 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   font-weight:800;letter-spacing:.06em;background:#241a33;border:1px solid #4b2f6b;color:#d6bcff}
 #psTera.on{background:#5a2ea6;border-color:#b98cff;color:#fff}
 
+/* ===================================================== DONJON MYSTERE
+   Meme forme de DS que Showdown, pour la meme raison : ce qu'on REGARDE en haut, ce
+   qu'on TOUCHE en bas. Mais ici le bas est coupe en deux — une moitie par joueur —
+   parce qu'on joue A DEUX SUR UN SEUL ECRAN : l'un au stylet, l'autre au clavier.
+   Chacun doit voir ses quatre attaques et ses points de vie sans lire ceux de l'autre. */
+#dj{position:fixed;inset:0;display:none;flex-direction:column;background:#05070c;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#dj.on{display:flex}
+
+#djHaut{flex:1 1 56%;min-height:0;position:relative;overflow:hidden;background:#05070c}
+#djVue{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#djInfo{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
+  padding:6px 9px;font-size:11px;font-weight:700;letter-spacing:.05em;color:#cfd8e6;
+  background:linear-gradient(#05070ccc,transparent);pointer-events:none}
+#djInfo .sp{flex:1}
+#djInfo b{color:var(--ambre)}
+#djJournal{position:absolute;left:0;right:0;bottom:0;padding:5px 9px 7px;font-size:11px;
+  line-height:1.35;color:#c3cfe0;background:linear-gradient(transparent,#05070c 60%);
+  max-height:30%;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
+  pointer-events:none}
+#djJournal .j1{color:var(--bleu)} #djJournal .j2{color:var(--vio)}
+#djJournal .mal{color:#ff9d8a} #djJournal .bien{color:var(--vert)}
+
+/* --- l'ecran du bas : une moitie par joueur --- */
+#djBas{flex:1 1 44%;min-height:0;display:flex;gap:6px;
+  padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#080d14;
+  border-top:1px solid #16202e}
+.jr{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px}
+.jr .tete{display:flex;align-items:center;gap:6px;min-height:30px}
+.jr .tete img{width:30px;height:30px;border-radius:8px;object-fit:cover;background:#101825;
+  border:1px solid var(--bord)}
+.jr .tete .qui{min-width:0;flex:1}
+.jr .tete .n{font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.jr .tete .c{font-size:9px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase}
+.jr.j1 .tete .c{color:var(--bleu)} .jr.j2 .tete .c{color:var(--vio)}
+.jr .pv{height:5px;border-radius:3px;background:#1b2636;overflow:hidden}
+.jr .pv i{display:block;height:100%;background:var(--vert);border-radius:3px;transition:width .25s}
+.jr .pv.moyen i{background:var(--ambre)} .jr .pv.bas i{background:var(--rouge)}
+.jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;
+  gap:5px;min-height:0}
+.jr .atk button{display:flex;flex-direction:column;justify-content:center;gap:1px;
+  border-radius:9px;padding:4px 7px;border:1px solid rgba(255,255,255,.14);background:#141c28;
+  color:#fff;text-align:left;min-height:0;overflow:hidden}
+.jr .atk .n{font-size:11.5px;font-weight:700;line-height:1.1;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.jr .atk .d{font-size:9px;opacity:.8;letter-spacing:.03em}
+.jr .atk button:disabled{opacity:.32}
+/* L'attaque ARMEE attend sa direction : sans ce liseré on ne sait pas que le prochain
+   geste va la lancer, et on croit avoir tape dans le vide. */
+.jr .atk button.arme{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.22) inset}
+.jr .pied{display:flex;gap:5px;align-items:center;flex-wrap:nowrap}
+.jr .pied button{flex:1;padding:8px;border-radius:9px;background:#16202e;
+  border:1px solid var(--bord);font-size:11px;font-weight:700;letter-spacing:.04em;color:#cfd8e6}
+.jr .pied .etat{flex:none;font-size:9.5px;letter-spacing:.06em;color:var(--ink3);
+  padding:0 4px;white-space:nowrap}
+.jr .pied .etat.pret{color:var(--vert)}
+.jr.ko{opacity:.45}
+
+#djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto}
+#djBoutons button{padding:5px 9px;border-radius:8px;background:#0e1724cc;
+  border:1px solid var(--bord);font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#cfd8e6}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -335,6 +398,32 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 </section>
 
 <!-- -------------------------------------------------------------- LA PAUSE -->
+<!-- --------------------------------------------------- DONJON MYSTERE -->
+<section id="dj">
+  <div id="djHaut">
+    <canvas id="djVue"></canvas>
+    <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
+    <div id="djBoutons"><button id="djQuitte">quitter</button></div>
+    <div id="djJournal"></div>
+  </div>
+  <div id="djBas">
+    <div class="jr j1" id="djP1">
+      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="n" id="djN1">—</span>
+        <span class="c">stylet</span></span></div>
+      <div class="pv" id="djPv1"><i></i></div>
+      <div class="atk" id="djA1"></div>
+      <div class="pied"><button id="djW1">attendre</button><span class="etat" id="djE1"></span></div>
+    </div>
+    <div class="jr j2" id="djP2">
+      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="n" id="djN2">—</span>
+        <span class="c">clavier · Z Q S D · 1-4</span></span></div>
+      <div class="pv" id="djPv2"><i></i></div>
+      <div class="atk" id="djA2"></div>
+      <div class="pied"><button id="djW2">attendre</button><span class="etat" id="djE2"></span></div>
+    </div>
+  </div>
+</section>
+
 <section id="pause">
  <div id="pauseIn">
   <h2>PAUSE</h2>
@@ -548,6 +637,7 @@ function dessineRayon() {
    * jouait — c'est elle qui porte le liseré de reprise, et c'est elle qu'on vient
    * relancer neuf fois sur dix. Showdown ne se retire pas et ne pese rien. */
   if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
+  if (!q || 'donjon mystere pokemon deux joueurs'.includes(q)) l.appendChild(carteDonjon());
 }
 
 async function retire(r) {
@@ -2314,6 +2404,956 @@ window.addEventListener('keydown', (e) => {
   if ($('#pause').classList.contains('on')) return;   // echap ferme d'abord la pause
   if (window.parent === window) return;               // page ouverte seule : rien a rendre
   try { window.parent.postMessage({ pd: 'arcade-rend' }, '*'); } catch (err) {}
+});
+
+
+/* ========================================================== DONJON MYSTERE ===
+ * Un roguelike au tour par tour, A DEUX SUR UN SEUL ECRAN : l'un au stylet, l'autre au
+ * clavier. Trois decisions portent tout le reste.
+ *
+ * 1. LE TOUR EST PARTAGE. Le monde n'avance que lorsque LES DEUX ont joue. Ce n'est pas
+ *    une contrainte technique, c'est ce qui rend le jeu a deux jouable : personne
+ *    n'attend les reflexes de l'autre — c'est du tour par tour, pas de l'adresse — et
+ *    surtout les deux heros restent a la MEME hauteur de temps, donc a portee d'un meme
+ *    ecran. Avec deux horloges libres, ils seraient a deux etages l'un de l'autre au
+ *    bout d'une minute.
+ *
+ * 2. L'ECRAN SE COUPE QUAND ILS S'ELOIGNENT, et se recolle tout seul quand ils se
+ *    retrouvent. C'est la reponse a « on est trop loin » : ni laisse invisible qui
+ *    interdirait d'explorer chacun de son cote, ni camera qui dezoome jusqu'a ce que les
+ *    heros fassent deux pixels. Chaque moitie suit son joueur, et une fleche au bord dit
+ *    ou est l'autre et a combien de cases. La coupure a de l'HYSTERESIS (on separe a
+ *    une distance, on recolle deux cases plus tot) : sans elle, marcher sur la limite
+ *    ferait clignoter l'ecran a chaque pas.
+ *
+ * 3. LES CHIFFRES SONT VRAIS. Especes, types, statistiques et attaques viennent du dex
+ *    du simulateur qu'on heberge (`/api/pmd/monde`) ; les images, de SpriteCollab
+ *    (`/api/pmd/f/...`). Rien n'est invente ici — et rien n'est bloquant : sans images,
+ *    on joue avec des pastilles de couleur.
+ */
+
+var DJ = null;                 // la partie en cours, ou `null`
+var DJ_MONDE = null;           // especes, attaques, table des types — tire une fois
+var DJ_IMAGES = {};            // num -> { img, l, h, n }  (planche de marche)
+var DJ_ANIM = 0;               // l'horloge du rendu
+
+var DJ_VUE = 15;               // largeur visee, en cases, pour une vue pleine
+var DJ_PORTEE = 7;             // a quelle distance on voit, en cases
+var DJ_SEUIL = 9;              // au-dela, l'ecran se coupe
+
+/* ------------------------------------------------------------------ le hasard ---
+ * Reproductible : la meme graine rend le meme etage. C'est ce qui permet au banc de
+ * verifier une carte, et a nous de rejouer un etage qui s'est mal passe. */
+function djGraine(n) {
+  var a = (n >>> 0) || 1;
+  return function () {
+    a ^= a << 13; a >>>= 0;
+    a ^= a >>> 17;
+    a ^= a << 5; a >>>= 0;
+    return a / 4294967296;
+  };
+}
+
+/* -------------------------------------------------------------------- la carte ---
+ * Des salles, puis des couloirs en L entre leurs centres. Le couloir part TOUJOURS du
+ * centre de la salle precedente vers celui de la suivante : c'est ce qui garantit que
+ * tout se tient d'un seul tenant. Une carte ou une salle est injoignable est une partie
+ * perdue d'avance — le banc verifie ce point par remplissage. */
+function djCarte(graine, w, h) {
+  var alea = djGraine(graine);
+  var mur = new Uint8Array(w * h);
+  mur.fill(1);
+  var salles = [];
+  for (var essai = 0; essai < 120 && salles.length < 7; essai++) {
+    var sw = 4 + Math.floor(alea() * 5);
+    var sh = 4 + Math.floor(alea() * 4);
+    var sx = 1 + Math.floor(alea() * (w - sw - 2));
+    var sy = 1 + Math.floor(alea() * (h - sh - 2));
+    var cogne = false;
+    for (var i = 0; i < salles.length; i++) {
+      var s = salles[i];
+      if (sx < s.x + s.w + 1 && sx + sw + 1 > s.x && sy < s.y + s.h + 1 && sy + sh + 1 > s.y) {
+        cogne = true; break;
+      }
+    }
+    if (cogne) continue;
+    salles.push({ x: sx, y: sy, w: sw, h: sh });
+  }
+  var creuse = function (x, y) {
+    if (x > 0 && y > 0 && x < w - 1 && y < h - 1) mur[y * w + x] = 0;
+  };
+  salles.forEach(function (s) {
+    for (var y = s.y; y < s.y + s.h; y++) for (var x = s.x; x < s.x + s.w; x++) creuse(x, y);
+  });
+  for (var k = 1; k < salles.length; k++) {
+    var a = djCentre(salles[k - 1]), b = djCentre(salles[k]);
+    var dabord = alea() < 0.5;
+    var x1 = a.x, y1 = a.y;
+    if (dabord) {
+      for (; x1 !== b.x; x1 += (b.x > x1 ? 1 : -1)) creuse(x1, y1);
+      for (; y1 !== b.y; y1 += (b.y > y1 ? 1 : -1)) creuse(x1, y1);
+    } else {
+      for (; y1 !== b.y; y1 += (b.y > y1 ? 1 : -1)) creuse(x1, y1);
+      for (; x1 !== b.x; x1 += (b.x > x1 ? 1 : -1)) creuse(x1, y1);
+    }
+    creuse(b.x, b.y);
+  }
+  return { w: w, h: h, mur: mur, salles: salles };
+}
+
+function djCentre(s) {
+  return { x: Math.floor(s.x + s.w / 2), y: Math.floor(s.y + s.h / 2) };
+}
+
+function djLibre(c, x, y) {
+  if (!c || x < 0 || y < 0 || x >= c.w || y >= c.h) return false;
+  return c.mur[y * c.w + x] === 0;
+}
+
+/** Les cases libres autour d'une case, diagonales comprises. */
+function djAutour(c, x, y) {
+  var out = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    if (djLibre(c, x + dx, y + dy)) out.push({ x: x + dx, y: y + dy });
+  }
+  return out;
+}
+
+/* --------------------------------------------------------------- les directions ---
+ * L'ordre des lignes d'une planche SpriteCollab : Sud, Sud-Est, Est, Nord-Est, Nord,
+ * Nord-Ouest, Ouest, Sud-Ouest. Ce n'est pas un detail d'affichage — se tromper d'ordre
+ * fait marcher le heros de dos quand il descend. */
+function djLigne(dx, dy) {
+  var t = { '0,1': 0, '1,1': 1, '1,0': 2, '1,-1': 3, '0,-1': 4, '-1,-1': 5, '-1,0': 6, '-1,1': 7 };
+  var v = t[dx + ',' + dy];
+  return v === undefined ? 0 : v;
+}
+
+/**
+ * LE CLAVIER DU JOUEUR 2 — lu en positions PHYSIQUES (`e.code`), jamais en lettres.
+ * Le bloc de neuf touches en haut a gauche donne les huit directions plus l'attente,
+ * exactement comme le pave numerique d'un roguelike. Sur un clavier francais ces
+ * touches portent A Z E / Q S D / W X C ; sur un anglais, Q W E / A S D / Z X C. Lire
+ * `e.key` aurait donne deux jeux de commandes differents selon le clavier branche.
+ */
+function djTouche(code) {
+  var t = {
+    KeyQ: [-1, -1], KeyW: [0, -1], KeyE: [1, -1],
+    KeyA: [-1, 0], KeyS: [0, 0], KeyD: [1, 0],
+    KeyZ: [-1, 1], KeyX: [0, 1], KeyC: [1, 1],
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    Space: [0, 0],
+  };
+  return t[code] || null;
+}
+
+/* ------------------------------------------------------------------ les regles ---*/
+
+function djPvMax(stats) { return Math.round((stats && stats.hp ? stats.hp : 50) * 1.4 + 20); }
+
+/** Le produit des multiplicateurs de type. Deux types se cumulent, c'est la regle. */
+function djEff(chart, typeAtt, typesDef) {
+  var l = (chart && chart[typeAtt]) || {};
+  var m = 1;
+  for (var i = 0; i < (typesDef || []).length; i++) {
+    if (l[typesDef[i]] !== undefined) m *= l[typesDef[i]];
+  }
+  return m;
+}
+
+/**
+ * Les degats. Ce n'est pas la formule du jeu principal — elle demande un niveau, des
+ * EV, une nature —, c'est la meme FORME : puissance, attaque contre defense, type,
+ * STAB, et un grain de hasard. Reglee pour qu'un echange tienne en deux ou trois coups :
+ * plus court, on meurt sans comprendre ; plus long, un couloir devient une corvee.
+ */
+function djDegats(att, def, mv, chart, r) {
+  var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
+  var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
+  var base = (mv.p * (a + 20)) / (d + 20) / 2.4 + 2;
+  var eff = djEff(chart, mv.type, def.types);
+  var stab = (att.types || []).indexOf(mv.type) >= 0 ? 1.4 : 1;
+  var pts = Math.round(base * eff * stab * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
+}
+
+/* ------------------------------------------------------- la coupure de l'ecran ---
+ * `demi` est la demi-largeur visible, en cases. On coupe quand les deux heros ne
+ * tiennent plus ensemble, on recolle DEUX CASES PLUS TOT — sans cette hysteresis,
+ * marcher sur la limite ferait clignoter l'ecran a chaque pas. */
+function djSepare(ax, ay, bx, by, demi, deja) {
+  var d = Math.max(Math.abs(ax - bx), Math.abs(ay - by));
+  return deja ? d > demi - 2 : d > demi;
+}
+
+/* ---------------------------------------------------------------- le tour partage ---*/
+
+/** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
+function djPret(e) {
+  if (!e || !e.acteurs) return false;
+  var vivants = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  if (!vivants.length) return false;
+  return vivants.every(function (a) { return !!a.choix; });
+}
+
+function djActeurEn(e, x, y) {
+  for (var i = 0; i < e.acteurs.length; i++) {
+    var a = e.acteurs[i];
+    if (a.pv > 0 && a.x === x && a.y === y) return a;
+  }
+  return null;
+}
+
+/** La ligne de vue, facon Bresenham : un mur coupe le regard. */
+function djVoit(c, x0, y0, x1, y1) {
+  var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  var sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  var err = dx - dy, x = x0, y = y0, garde = 0;
+  while (garde++ < 200) {
+    if (x === x1 && y === y1) return true;
+    var e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x += sx; }
+    if (e2 < dx) { err += dx; y += sy; }
+    if (!djLibre(c, x, y)) return (x === x1 && y === y1);
+  }
+  return false;
+}
+
+/**
+ * UN TOUR. Les joueurs agissent d'abord, dans l'ordre, puis les ennemis. Un seul point
+ * merite qu'on s'y arrete : les deux choix sont pris AVANT d'etre appliques, donc le
+ * joueur 2 ne decide pas en sachant ce que le joueur 1 vient de faire. Sur un ecran
+ * partage, c'est la seule facon d'etre a egalite.
+ */
+function djPas(e) {
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  joueurs.forEach(function (a) { djAgit(e, a, a.choix); a.choix = null; });
+  e.acteurs.filter(function (a) { return a.k === 'ennemi' && a.pv > 0; })
+    .forEach(function (a) { djAgit(e, a, djIA(e, a)); });
+  e.acteurs = e.acteurs.filter(function (a) { return a.pv > 0 || a.k === 'joueur'; });
+  e.tour++;
+  // La faim de Donjon Mystere, en plus doux : on ne meurt pas de faim, on cesse de se
+  // soigner. Sans cette usure, rester plante a se regenerer serait toujours la bonne
+  // reponse, et il n'y aurait plus de raison de descendre.
+  joueurs.forEach(function (a) {
+    if (e.tour % 12 === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
+  });
+  djFinEtage(e);
+  return e;
+}
+
+function djAgit(e, a, choix) {
+  if (!choix || a.pv <= 0) return;
+  if (choix.t === 'attend') return;
+  if (choix.t === 'pas') {
+    var nx = a.x + choix.dx, ny = a.y + choix.dy;
+    if (choix.dx || choix.dy) { a.dir = djLigne(choix.dx, choix.dy); }
+    if (!djLibre(e.carte, nx, ny)) return;
+    var la = djActeurEn(e, nx, ny);
+    if (la) {
+      // On ne traverse pas : marcher dans un ennemi, c'est le frapper de sa premiere
+      // attaque. Sans ca, il faudrait viser un bouton pour un coup de museau.
+      if (la.k !== a.k) djFrappe(e, a, la, a.moves[0]);
+      return;
+    }
+    a.ax = a.x; a.ay = a.y; a.at = Date.now();
+    a.x = nx; a.y = ny;
+    return;
+  }
+  if (choix.t === 'attaque') {
+    var mv = a.moves[choix.i];
+    if (!mv || mv.reste <= 0) return;
+    var cibles = djCibles(e, a, mv);
+    if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
+    mv.reste--;
+    a.frappeT = Date.now(); a.frappeD = a.dir;
+    cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
+  }
+}
+
+/** Qui l'attaque touche : tout ce qui est colle si elle est de zone, sinon ce qu'on vise. */
+function djCibles(e, a, mv) {
+  var colles = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    var la = djActeurEn(e, a.x + dx, a.y + dy);
+    if (la && la.k !== a.k && la.pv > 0) colles.push(la);
+  }
+  if (!colles.length) return [];
+  if (mv && mv.zone) return colles;
+  // Sans zone : celui qu'on regarde, sinon le premier venu. Viser demanderait un geste
+  // de plus a chaque coup, pour un donjon ou l'on est presque toujours au contact.
+  var d = djDelta(a.dir);
+  var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
+  if (devant && devant.k !== a.k && devant.pv > 0) return [devant];
+  return [colles[0]];
+}
+
+function djDelta(ligne) {
+  var t = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  return t[ligne] || [0, 1];
+}
+
+function djFrappe(e, a, c, mv) {
+  if (!mv) return;
+  var r = djDegats(a, c, mv, e.types, Math.random());
+  c.pv = Math.max(0, c.pv - r.pts);
+  c.touche = Date.now();
+  var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
+    : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
+  djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
+    a.k === 'joueur' ? 'j' + a.joueur : 'mal');
+  djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a');
+  if (c.pv <= 0) {
+    djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
+      c.k === 'joueur' ? 'mal' : 'bien');
+  }
+}
+
+/**
+ * L'ENNEMI. Il ne calcule pas de chemin : il voit, il vient, il frappe. Un donjon ou
+ * chaque ennemi resout un plus court chemin donne des adversaires qui ne se trompent
+ * jamais — ce n'est ni amusant ni credible a ce nombre de cases.
+ */
+function djIA(e, a) {
+  var proie = null, mieux = 1e9;
+  e.acteurs.forEach(function (j) {
+    if (j.k !== 'joueur' || j.pv <= 0) return;
+    var d = Math.max(Math.abs(j.x - a.x), Math.abs(j.y - a.y));
+    if (d < mieux && d <= DJ_PORTEE && djVoit(e.carte, a.x, a.y, j.x, j.y)) { mieux = d; proie = j; }
+  });
+  if (!proie) {
+    var libres = djAutour(e.carte, a.x, a.y).filter(function (p) { return !djActeurEn(e, p.x, p.y); });
+    if (!libres.length || Math.random() < 0.4) return { t: 'attend' };
+    var p = libres[Math.floor(Math.random() * libres.length)];
+    return { t: 'pas', dx: p.x - a.x, dy: p.y - a.y };
+  }
+  if (mieux === 1) {
+    var i = Math.floor(Math.random() * a.moves.length);
+    a.dir = djLigne(Math.sign(proie.x - a.x), Math.sign(proie.y - a.y));
+    if (a.moves[i] && a.moves[i].reste > 0) return { t: 'attaque', i: i };
+    return { t: 'pas', dx: Math.sign(proie.x - a.x), dy: Math.sign(proie.y - a.y) };
+  }
+  var dx = Math.sign(proie.x - a.x), dy = Math.sign(proie.y - a.y);
+  if (!djLibre(e.carte, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
+    if (djLibre(e.carte, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
+    else if (djLibre(e.carte, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
+    else return { t: 'attend' };
+  }
+  return { t: 'pas', dx: dx, dy: dy };
+}
+
+/** L'escalier : il faut que les DEUX y soient. On descend en equipe ou pas du tout. */
+function djFinEtage(e) {
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; return; }
+  var debout = joueurs.filter(function (a) { return a.pv > 0; });
+  var dessus = debout.filter(function (a) { return a.x === e.escalier.x && a.y === e.escalier.y; });
+  if (dessus.length && dessus.length === debout.length) e.descend = true;
+}
+
+function djDit(e, texte, classe) {
+  e.journal.push({ t: texte, c: classe || '' });
+  if (e.journal.length > 40) e.journal.shift();
+}
+
+function djFlotte(e, a, texte, couleur) {
+  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: Date.now() });
+  if (e.flottants.length > 20) e.flottants.shift();
+}
+
+/* ------------------------------------------------------------- fabriquer un etage ---*/
+
+function djActeur(fiche, k, joueur) {
+  var a = {
+    k: k, joueur: joueur || 0, id: fiche.id, nom: fiche.nom, num: fiche.num,
+    types: fiche.types || ['Normal'], stats: fiche.stats,
+    moves: (fiche.moves || []).map(function (m) {
+      return { id: m.id, nom: m.nom, type: m.type, cat: m.cat, p: m.p, zone: m.zone,
+        pp: m.pp, reste: m.pp };
+    }),
+    x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0,
+  };
+  a.pvMax = djPvMax(fiche.stats);
+  a.pv = a.pvMax;
+  return a;
+}
+
+/**
+ * Un etage. Les deux heros naissent COTE A COTE dans la premiere salle — commencer
+ * separes serait commencer par se chercher —, l'escalier est dans la derniere, et les
+ * ennemis sont semes partout sauf dans la salle de depart : se faire mordre avant
+ * d'avoir touche une touche n'apprend rien.
+ */
+function djPose(e, etage) {
+  var graine = e.graine + etage * 7919;
+  var c = djCarte(graine, 46, 34);
+  e.carte = c;
+  e.vu = new Uint8Array(c.w * c.h);
+  e.etage = etage;
+  e.descend = false;
+  e.flottants = [];
+  var alea = djGraine(graine + 13);
+  var depart = djCentre(c.salles[0]);
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  e.acteurs = joueurs;
+  joueurs.forEach(function (a, i) {
+    var places = [{ x: depart.x, y: depart.y }].concat(djAutour(c, depart.x, depart.y));
+    var p = places[Math.min(i, places.length - 1)];
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.choix = null;
+    if (a.pv <= 0) a.pv = Math.max(1, Math.round(a.pvMax * 0.3));   // on remonte K.O. a l'etage suivant
+  });
+  var derniere = c.salles[c.salles.length - 1] || c.salles[0];
+  e.escalier = djCentre(derniere);
+  var combien = Math.min(3 + etage, 9);
+  for (var i = 0; i < combien && DJ_MONDE; i++) {
+    var salle = c.salles[1 + Math.floor(alea() * Math.max(1, c.salles.length - 1))];
+    if (!salle) break;
+    var fiche = DJ_MONDE.ennemis[Math.floor(alea() * DJ_MONDE.ennemis.length)];
+    var m = djActeur(fiche, 'ennemi', 0);
+    m.x = salle.x + Math.floor(alea() * salle.w);
+    m.y = salle.y + Math.floor(alea() * salle.h);
+    m.ax = m.x; m.ay = m.y;
+    if (!djLibre(c, m.x, m.y) || djActeurEn(e, m.x, m.y)) continue;
+    // Les etages se durcissent : un ennemi du huitieme frappe plus fort que celui du
+    // premier, sinon descendre ne veut rien dire.
+    var gain = 1 + (etage - 1) * 0.12;
+    m.stats = { hp: m.stats.hp, atk: Math.round(m.stats.atk * gain), def: Math.round(m.stats.def * gain),
+      spa: Math.round(m.stats.spa * gain), spd: Math.round(m.stats.spd * gain), spe: m.stats.spe };
+    m.pvMax = Math.round(djPvMax(m.stats) * gain); m.pv = m.pvMax;
+    e.acteurs.push(m);
+  }
+  djDit(e, 'Étage ' + etage + '. Trouvez l\'escalier — il faut y être à DEUX.', 'bien');
+  return e;
+}
+
+/* ------------------------------------------------------------------- les images ---
+ * Une planche de marche : huit lignes (les directions), quelques colonnes (les images
+ * du pas). La taille d'une image N'EST PAS DEVINABLE depuis le PNG — le nombre de
+ * colonnes change d'une espece a l'autre —, elle est dans l'`AnimData.xml` a cote. On
+ * le lit donc avant la planche. Tout echoue en silence : sans image, `djPastille`
+ * dessine un jeton de couleur et la partie continue. */
+function djImage(num) {
+  var cle = String(num);
+  if (DJ_IMAGES[cle]) return DJ_IMAGES[cle];
+  var o = { pret: false, l: 32, h: 40, n: 4, img: null };
+  DJ_IMAGES[cle] = o;
+  if (typeof Image !== 'function' || typeof fetch !== 'function') return o;
+  var d4 = ('0000' + num).slice(-4);
+  fetch(api('/api/pmd/f/sprite/' + d4 + '/AnimData.xml'))
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (xml) {
+      var bloc = /<Anim>\s*<Name>Walk<\/Name>[\s\S]*?<\/Anim>/.exec(xml || '');
+      if (bloc) {
+        var l = /<FrameWidth>(\d+)</.exec(bloc[0]);
+        var h = /<FrameHeight>(\d+)</.exec(bloc[0]);
+        var d = bloc[0].match(/<Duration>/g);
+        if (l) o.l = +l[1];
+        if (h) o.h = +h[1];
+        if (d) o.n = d.length;
+      }
+      var im = new Image();
+      im.onload = function () { o.img = im; o.pret = true; };
+      im.src = api('/api/pmd/f/sprite/' + d4 + '/Walk-Anim.png');
+    })
+    .catch(function () {});
+  return o;
+}
+
+function djPortrait(num) {
+  return api('/api/pmd/f/portrait/' + ('0000' + num).slice(-4) + '/Normal.png');
+}
+
+/* ------------------------------------------------------------------- le dessin ---*/
+
+var DJ_TEINTES = { joueur1: '#4cc2ff', joueur2: '#bc8cff', ennemi: '#ff8a7a' };
+
+function djDessine() {
+  var cv = $('#djVue');
+  if (!DJ || !cv || typeof cv.getContext !== 'function') return;
+  var W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  var dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  var g = cv.getContext('2d');
+  g.save();
+  g.scale(dpr, dpr);
+  g.fillStyle = '#05070c';
+  g.fillRect(0, 0, W, H);
+  g.imageSmoothingEnabled = false;
+
+  var js = DJ.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  var j1 = js[0], j2 = js[1];
+  var tPlein = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 10)));
+  var demi = Math.max(5, Math.floor(W / tPlein / 2) - 1);
+  var vivants = js.filter(function (a) { return a.pv > 0; });
+  DJ.coupe = (vivants.length === 2)
+    ? djSepare(j1.x, j1.y, j2.x, j2.y, Math.min(demi, DJ_SEUIL), DJ.coupe) : false;
+
+  if (!DJ.coupe) {
+    var cx = (j1.pv > 0 ? j1 : j2), cy = (j2 && j2.pv > 0 ? j2 : j1);
+    djVueRend(g, 0, 0, W, H, (cx.x + cy.x) / 2, (cx.y + cy.y) / 2, tPlein, vivants.length ? vivants : js);
+  } else {
+    var lv = Math.floor(W / 2);
+    var t2 = Math.max(14, Math.floor(Math.min(lv / 10, H / 10)));
+    djVueRend(g, 0, 0, lv - 1, H, j1.x, j1.y, t2, [j1], j2);
+    djVueRend(g, lv + 1, 0, W - lv - 1, H, j2.x, j2.y, t2, [j2], j1);
+    g.fillStyle = '#1e2a3a';
+    g.fillRect(lv - 1, 0, 2, H);
+  }
+  g.restore();
+}
+
+/**
+ * UNE VUE. `sources` sont les heros qui eclairent ici — les deux quand l'ecran est
+ * entier, un seul quand il est coupe. `absent` est l'autre : c'est lui que la fleche du
+ * bord va montrer, parce qu'un ecran coupe sans boussole, c'est deux joueurs qui
+ * s'appellent a voix haute.
+ */
+function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
+  var e = DJ;
+  g.save();
+  g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  var ox = vx + vw / 2 - camx * t - t / 2;
+  var oy = vy + vh / 2 - camy * t - t / 2;
+  var x0 = Math.max(0, Math.floor((vx - ox) / t) - 1);
+  var x1 = Math.min(e.carte.w - 1, Math.ceil((vx + vw - ox) / t) + 1);
+  var y0 = Math.max(0, Math.floor((vy - oy) / t) - 1);
+  var y1 = Math.min(e.carte.h - 1, Math.ceil((vy + vh - oy) / t) + 1);
+
+  for (var y = y0; y <= y1; y++) {
+    for (var x = x0; x <= x1; x++) {
+      var vis = false;
+      for (var s = 0; s < sources.length && !vis; s++) {
+        var h = sources[s];
+        if (Math.max(Math.abs(h.x - x), Math.abs(h.y - y)) <= DJ_PORTEE
+          && djVoit(e.carte, h.x, h.y, x, y)) vis = true;
+      }
+      if (vis) e.vu[y * e.carte.w + x] = 1;
+      if (!e.vu[y * e.carte.w + x]) continue;
+      djTuile(g, e, x, y, ox + x * t, oy + y * t, t, vis);
+    }
+  }
+
+  // l'escalier, puis ce qui bouge
+  e.acteurs.forEach(function (a) {
+    if (a.pv <= 0) return;
+    var vis2 = false;
+    for (var s = 0; s < sources.length && !vis2; s++) {
+      var h = sources[s];
+      if (Math.max(Math.abs(h.x - a.x), Math.abs(h.y - a.y)) <= DJ_PORTEE
+        && djVoit(e.carte, h.x, h.y, a.x, a.y)) vis2 = true;
+    }
+    if (!vis2) return;
+    djActeurRend(g, a, ox, oy, t);
+  });
+
+  e.flottants.forEach(function (f) {
+    var age = Date.now() - f.t0;
+    if (age > 900) return;
+    g.globalAlpha = Math.max(0, 1 - age / 900);
+    g.fillStyle = f.c;
+    g.font = '700 ' + Math.round(t * 0.5) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.fillText(f.t, ox + f.x * t + t / 2, oy + f.y * t - age / 45);
+    g.globalAlpha = 1;
+  });
+
+  if (absent) djBoussole(g, vx, vy, vw, vh, sources[0], absent);
+  g.restore();
+}
+
+/**
+ * Les tuiles sont DESSINEES, pas dessinees d'apres un jeu : celles des vrais jeux sont
+ * des images de Nintendo. Un mur est un bloc arrondi avec une arete claire en haut, un
+ * sol est un aplat legerement bruite — le bruit vient du rang de la case, donc il ne
+ * bouge pas d'une image a l'autre. Ce qui a ete vu puis quitte reste affiche, en
+ * sombre : c'est la memoire de l'etage, et c'est ce qui permet de se rejoindre.
+ */
+function djTuile(g, e, x, y, px, py, t, vis) {
+  var mur = !djLibre(e.carte, x, y);
+  var n = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+  var v = (n % 9) - 4;
+  // LA ROCHE EST SOMBRE, LE SOL EST CLAIR. L'inverse avait ete essaye : la salle
+  // devenait un trou noir cerne d'un grand aplat bleu, et l'oeil lisait le mur comme
+  // l'espace ou l'on marche. Une piece eclairee dans la pierre, c'est le contraire.
+  if (mur) {
+    g.fillStyle = vis ? 'rgb(' + (20 + v) + ',' + (27 + v) + ',' + (38 + v) + ')'
+      : 'rgb(' + (9 + v) + ',' + (12 + v) + ',' + (17 + v) + ')';
+    g.fillRect(px, py, t + 1, t + 1);
+    // l'arete du haut, la ou la roche surplombe le sol : c'est elle qui donne le relief
+    if (djLibre(e.carte, x, y + 1)) {
+      g.fillStyle = vis ? 'rgba(140,180,230,.22)' : 'rgba(90,120,160,.07)';
+      g.fillRect(px, py + t - Math.max(2, t * 0.14), t + 1, Math.max(2, t * 0.14));
+    }
+    return;
+  }
+  g.fillStyle = vis ? 'rgb(' + (56 + v) + ',' + (70 + v) + ',' + (92 + v) + ')'
+    : 'rgb(' + (23 + v) + ',' + (29 + v) + ',' + (38 + v) + ')';
+  g.fillRect(px, py, t + 1, t + 1);
+  // un joint discret : sans lui, une salle est un aplat et l'on ne compte plus les cases
+  g.fillStyle = vis ? 'rgba(0,0,0,.16)' : 'rgba(0,0,0,.10)';
+  g.fillRect(px, py, t + 1, 1);
+  g.fillRect(px, py, 1, t + 1);
+  if (x === e.escalier.x && y === e.escalier.y) {
+    g.fillStyle = vis ? '#d29922' : '#5a4514';
+    g.fillRect(px + t * 0.18, py + t * 0.18, t * 0.64, t * 0.64);
+    g.fillStyle = '#05070c';
+    for (var i = 0; i < 3; i++) g.fillRect(px + t * 0.24, py + t * 0.28 + i * t * 0.16, t * 0.52, t * 0.06);
+  }
+}
+
+function djActeurRend(g, a, ox, oy, t) {
+  var px = ox + a.x * t + t / 2, py = oy + a.y * t + t / 2;
+  var age = Date.now() - (a.at || 0);
+  if (age < 130) {
+    var k = age / 130;
+    px = ox + (a.ax + (a.x - a.ax) * k) * t + t / 2;
+    py = oy + (a.ay + (a.y - a.ay) * k) * t + t / 2;
+  }
+  // le coup : un elan vers la cible, plutot qu'une planche d'attaque par espece
+  var fage = Date.now() - (a.frappeT || 0);
+  if (fage < 200) {
+    var d = djDelta(a.frappeD === undefined ? a.dir : a.frappeD);
+    var el = Math.sin((fage / 200) * Math.PI) * t * 0.35;
+    px += d[0] * el; py += d[1] * el;
+  }
+  // L'OMBRE MARQUE LA CASE, et c'est elle qui dit ou le personnage se tient vraiment :
+  // une planche PMD est bien plus haute qu'une case, le sprite deborde donc vers le
+  // haut. Sans ombre au sol, on ne sait plus sur quelle case on est.
+  g.globalAlpha = 0.5;
+  g.fillStyle = '#000';
+  g.beginPath();
+  g.ellipse(px, py + t * 0.22, t * 0.3, t * 0.13, 0, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
+  if (a.k === 'joueur') {
+    g.strokeStyle = a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+    g.lineWidth = Math.max(1.5, t * 0.05);
+    g.beginPath();
+    g.ellipse(px, py + t * 0.22, t * 0.3, t * 0.13, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  var im = djImage(a.num);
+  var clignote = Date.now() - (a.touche || 0) < 260 && Math.floor(Date.now() / 60) % 2 === 0;
+  if (clignote) g.globalAlpha = 0.45;
+  if (im.pret && im.img) {
+    /* OU SONT LES PIEDS DANS LA PLANCHE — la seule mesure qui fait qu'un personnage se
+     * tient sur sa case au lieu de flotter au-dessus. Une image de marche PMD n'est PAS
+     * remplie jusqu'en bas : le personnage occupe le haut du cadre, le reste est vide.
+     * Mesure faite sur cinq especes (alpha non nul, premiere image) : les pieds tombent
+     * a 63 % de la hauteur pour Pikachu et Riolu, 56 % pour Magneti, 68-69 % pour
+     * Bulbizarre et Salameche. On cale donc a 0,64 — aligner le BAS DU CADRE sur le sol,
+     * ce qui parait evident, remontait tout le monde d'un tiers de cadre, et l'ombre
+     * restait seule sur la case. */
+    var ech = t / 34;
+    var ll = im.l * ech, hh = im.h * ech;
+    var f = age < 260 ? Math.floor(Date.now() / 80) % im.n : 0;
+    g.drawImage(im.img, f * im.l, (a.dir || 0) * im.h, im.l, im.h,
+      px - ll / 2, py + t * 0.22 - hh * 0.64, ll, hh);
+  } else {
+    djPastille(g, a, px, py, t);
+  }
+  g.globalAlpha = 1;
+
+  // la barre de vie : seulement quand elle a quelque chose a dire
+  if (a.pv < a.pvMax) {
+    var l = t * 0.7, hh = Math.max(2, t * 0.09);
+    g.fillStyle = '#05070ccc';
+    g.fillRect(px - l / 2, py - t * 0.78, l, hh);
+    var part = a.pv / a.pvMax;
+    g.fillStyle = part > 0.5 ? '#3fb950' : part > 0.2 ? '#d29922' : '#c0433a';
+    g.fillRect(px - l / 2, py - t * 0.78, l * part, hh);
+  }
+}
+
+/** Le repli quand l'image n'est pas la : un jeton, la premiere lettre, et on joue. */
+function djPastille(g, a, px, py, t) {
+  g.fillStyle = a.k === 'joueur'
+    ? (a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2) : DJ_TEINTES.ennemi;
+  g.beginPath();
+  g.arc(px, py, t * 0.34, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#05070c';
+  g.font = '700 ' + Math.round(t * 0.4) + 'px ui-monospace,monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText((a.nom || '?')[0], px, py);
+  g.textBaseline = 'alphabetic';
+}
+
+/** La fleche du bord : ou est l'autre, et a combien de cases. */
+function djBoussole(g, vx, vy, vw, vh, moi, autre) {
+  if (!moi || !autre) return;
+  var dx = autre.x - moi.x, dy = autre.y - moi.y;
+  var d = Math.max(Math.abs(dx), Math.abs(dy));
+  var ang = Math.atan2(dy, dx);
+  var cx = vx + vw / 2 + Math.cos(ang) * (vw / 2 - 26);
+  var cy = vy + vh / 2 + Math.sin(ang) * (vh / 2 - 26);
+  g.save();
+  g.translate(cx, cy);
+  g.fillStyle = autre.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+  g.globalAlpha = 0.9;
+  g.rotate(ang);
+  g.beginPath();
+  g.moveTo(11, 0); g.lineTo(-7, 7); g.lineTo(-7, -7);
+  g.closePath();
+  g.fill();
+  g.restore();
+  g.fillStyle = '#cfd8e6';
+  g.font = '700 10px ui-monospace,monospace';
+  g.textAlign = 'center';
+  g.fillText(d + '', cx, cy + 20);
+}
+
+/* ---------------------------------------------------------------- les panneaux ---*/
+
+function djJoueur(n) {
+  if (!DJ) return null;
+  return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
+}
+
+function djRendBas() {
+  [1, 2].forEach(function (n) {
+    var a = djJoueur(n);
+    var pan = $('#djP' + n);
+    if (pan) pan.classList.toggle('ko', !a || a.pv <= 0);
+    var nom = $('#djN' + n);
+    if (nom) nom.textContent = a ? a.nom : '—';
+    var im = $('#djIm' + n);
+    if (im && a && im.getAttribute('data-num') !== String(a.num)) {
+      im.setAttribute('data-num', String(a.num));
+      im.src = djPortrait(a.num);
+    }
+    var pv = $('#djPv' + n);
+    if (pv && a) {
+      var part = a.pv / a.pvMax;
+      pv.classList.toggle('moyen', part <= 0.5 && part > 0.2);
+      pv.classList.toggle('bas', part <= 0.2);
+      if (pv.children && pv.children[0]) pv.children[0].style.width = Math.round(part * 100) + '%';
+    }
+    var etat = $('#djE' + n);
+    if (etat) {
+      var dit = !a || a.pv <= 0 ? 'K.O.' : a.choix ? 'prêt' : 'à toi';
+      etat.textContent = dit;
+      etat.classList.toggle('pret', !!(a && a.choix));
+    }
+    djAttaquesRend(n, a);
+  });
+}
+
+function djAttaquesRend(n, a) {
+  var boite = $('#djA' + n);
+  if (!boite) return;
+  boite.textContent = '';
+  if (!a) return;
+  for (var i = 0; i < 4; i++) {
+    var mv = a.moves[i];
+    var b = document.createElement('button');
+    if (!mv) { b.disabled = true; boite.appendChild(b); continue; }
+    var t = document.createElement('span');
+    t.className = 'n'; t.textContent = mv.nom;
+    var d = document.createElement('span');
+    d.className = 'd';
+    d.textContent = mv.type + ' · ' + mv.p + ' · ' + mv.reste + '/' + mv.pp + (mv.zone ? ' · zone' : '');
+    b.append(t, d);
+    b.disabled = mv.reste <= 0 || a.pv <= 0;
+    b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
+    b.style.background = djCouleurType(mv.type);
+    (function (idx) {
+      b.onclick = function () { djChoisit(a, { t: 'attaque', i: idx }); };
+    }(i));
+    boite.appendChild(b);
+  }
+}
+
+function djCouleurType(t) {
+  var c = {
+    Normal: '#3a4152', Fire: '#7a3a24', Water: '#24507a', Electric: '#7a6a1e',
+    Grass: '#2c6b35', Ice: '#2a6472', Fighting: '#7a3428', Poison: '#5b2c6b',
+    Ground: '#6b5430', Flying: '#41527a', Psychic: '#7a2f55', Bug: '#4d6b22',
+    Rock: '#5e5230', Ghost: '#3d3566', Dragon: '#3f2f7a', Dark: '#3a3340',
+    Steel: '#44526b', Fairy: '#7a3a63',
+  };
+  return c[t] || '#141c28';
+}
+
+function djRendHaut() {
+  var e = $('#djEtage');
+  if (e) e.textContent = DJ ? 'ÉTAGE ' + DJ.etage : '';
+  var et = $('#djEtat');
+  if (et) et.textContent = DJ && DJ.coupe ? 'écran séparé' : '';
+  var j = $('#djJournal');
+  if (j && DJ) {
+    j.textContent = '';
+    DJ.journal.slice(-4).forEach(function (l) {
+      var d = document.createElement('div');
+      d.className = l.c;
+      d.textContent = l.t;
+      j.appendChild(d);
+    });
+  }
+}
+
+/* ------------------------------------------------------------------- les gestes ---*/
+
+/**
+ * UN CHOIX. Il ne part pas tout de suite : il attend l'autre joueur. Tant que le tour
+ * n'est pas resolu on peut changer d'avis — c'est ce qui evite qu'un doigt trop rapide
+ * condamne le tour d'en face.
+ */
+function djChoisit(a, choix) {
+  if (!DJ || DJ.fini || !a || a.pv <= 0) return;
+  a.choix = choix;
+  if (djPret(DJ)) {
+    djPas(DJ);
+    if (DJ.descend) djPose(DJ, DJ.etage + 1);
+    if (DJ.fini === 'perdu') djDit(DJ, 'Votre équipe est tombée. L\'étage vous renvoie.', 'mal');
+  }
+  djRendBas();
+  djRendHaut();
+}
+
+/**
+ * LE STYLET. On tape une case : collee, c'est un pas (ou un coup si quelqu'un l'occupe) ;
+ * loin, c'est un pas DANS SA DIRECTION. Un doigt sur une carte veut aller la ou il
+ * pointe — lui demander de viser une croix directionnelle serait lui retirer le seul
+ * avantage qu'il a sur le clavier.
+ */
+function djVise(cx, cy) {
+  var a = djJoueur(1);
+  var cv = $('#djVue');
+  if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
+  var r = cv.getBoundingClientRect();
+  var W = r.width, H = r.height;
+  var px = cx - r.left, py = cy - r.top;
+  var t, ox, oy;
+  if (!DJ.coupe) {
+    var js = DJ.acteurs.filter(function (k) { return k.k === 'joueur'; });
+    var b = js[1] && js[1].pv > 0 ? js[1] : a;
+    t = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 10)));
+    ox = W / 2 - ((a.x + b.x) / 2) * t - t / 2;
+    oy = H / 2 - ((a.y + b.y) / 2) * t - t / 2;
+  } else {
+    var lv = Math.floor(W / 2);
+    if (px > lv) return;                       // la moitie droite appartient au joueur 2
+    t = Math.max(14, Math.floor(Math.min(lv / 10, H / 10)));
+    ox = (lv - 1) / 2 - a.x * t - t / 2;
+    oy = H / 2 - a.y * t - t / 2;
+  }
+  var tx = Math.floor((px - ox) / t), ty = Math.floor((py - oy) / t);
+  var dx = Math.sign(tx - a.x), dy = Math.sign(ty - a.y);
+  if (!dx && !dy) return djChoisit(a, { t: 'attend' });
+  djChoisit(a, { t: 'pas', dx: dx, dy: dy });
+}
+
+/* -------------------------------------------------------------- ouvrir, fermer ---*/
+
+async function djOuvre() {
+  $('#rayon').classList.add('off');
+  $('#dj').classList.add('on');
+  if (!DJ_MONDE) {
+    DJ_MONDE = await fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
+      .catch(function () { return null; });
+  }
+  if (!DJ_MONDE || !DJ_MONDE.heros || !DJ_MONDE.heros.length) {
+    DJ = null;
+    var j = $('#djJournal');
+    if (j) j.textContent = 'le donjon est injoignable — le simulateur ne répond pas';
+    return;
+  }
+  var choix = DJ_MONDE.heros.slice();
+  var un = choix.splice(Math.floor(Math.random() * choix.length), 1)[0];
+  var deux = choix.splice(Math.floor(Math.random() * choix.length), 1)[0];
+  DJ = {
+    graine: (Date.now() & 0xffff) || 7, etage: 1, tour: 0, journal: [], flottants: [],
+    types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
+    acteurs: [djActeur(un, 'joueur', 1), djActeur(deux, 'joueur', 2)],
+  };
+  djPose(DJ, 1);
+  // Les sprites sont l'oeuvre de la communaute PMDCollab, sous CC BY-NC : le credit se
+  // porte, il ne se cache pas dans un commentaire du code.
+  djDit(DJ, 'Sprites : PMDCollab / SpriteCollab — CC BY-NC.', '');
+  djRendBas();
+  djRendHaut();
+  djBoucle();
+}
+
+function djFerme() {
+  DJ = null;
+  $('#dj').classList.remove('on');
+  $('#rayon').classList.remove('off');
+}
+
+/**
+ * La boucle de dessin. Elle ne tourne QUE fenetre ouverte : un `requestAnimationFrame`
+ * qui continue derriere le rayon, c'est une batterie qui se vide pour un canvas que
+ * personne ne regarde.
+ */
+function djBoucle() {
+  if (typeof requestAnimationFrame !== 'function') return;
+  requestAnimationFrame(function () {
+    if (!DJ || !$('#dj').classList.contains('on')) return;
+    DJ_ANIM++;
+    djDessine();
+    djBoucle();
+  });
+}
+
+/** La cartouche du rayon — meme forme que les autres, sa couleur a elle. */
+function carteDonjon() {
+  var b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romDonjon';
+  var vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#2f9e6e';
+  var nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Donjon Mystère';
+  var pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'à deux sur un écran · joueur 1 au stylet · joueur 2 au clavier';
+  nom.appendChild(pied);
+  var go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = function () { djOuvre(); };
+  return b;
+}
+
+if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
+[1, 2].forEach(function (n) {
+  var w = $('#djW' + n);
+  if (w) w.onclick = function () { djChoisit(djJoueur(n), { t: 'attend' }); };
+});
+if ($('#djVue') && $('#djVue').addEventListener) {
+  $('#djVue').addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    djVise(ev.clientX, ev.clientY);
+  });
+}
+
+/**
+ * LE CLAVIER DU JOUEUR 2. Les chiffres sont lus en POSITION (`Digit1`…) autant qu'en
+ * caractere : sur un clavier francais, « 1 » demande maj, et reclamer maj pour lancer
+ * une attaque serait un geste de trop au milieu d'un combat.
+ */
+window.addEventListener('keydown', function (ev) {
+  if (!DJ || !$('#dj').classList.contains('on')) return;
+  var a = djJoueur(2);
+  if (!a) return;
+  var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
+  if (!chiffre && /^[1-4]$/.test(ev.key || '')) chiffre = [null, ev.key];
+  if (chiffre) {
+    ev.preventDefault();
+    return djChoisit(a, { t: 'attaque', i: +chiffre[1] - 1 });
+  }
+  var d = djTouche(ev.code || '');
+  if (!d) return;
+  ev.preventDefault();
+  if (!d[0] && !d[1]) return djChoisit(a, { t: 'attend' });
+  djChoisit(a, { t: 'pas', dx: d[0], dy: d[1] });
 });
 
 /* -------------------------------------------------------------- au demarrage */

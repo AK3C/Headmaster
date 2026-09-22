@@ -115,8 +115,11 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (148 controles — l'univers arcade : la manette au stylet, et un
-  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. C'est la seule piece
+  `node test/arcade.js` (170 controles — l'univers arcade : la manette au stylet, et un
+  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Depuis le
+  22 septembre 2026 il couvre aussi le DONJON MYSTERE : un etage ou une salle serait
+  injoignable ne se voit qu'apres dix minutes de jeu, et la coupure de l'ecran a deux
+  joueurs a pour defaut naturel de clignoter quand on marche sur la limite. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).

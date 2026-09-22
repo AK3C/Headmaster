@@ -975,5 +975,198 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et la meme forme de carte que les autres', carte.className,
     carte.className === 'rom' && carte.children.length === 3);
 
+
+  /* ================================================== LE DONJON MYSTERE ====
+   * Ce qui se verifie ICI et nulle part ailleurs : un etage ou une salle serait
+   * injoignable (on ne s'en apercoit qu'apres dix minutes de jeu), un tour partage qui
+   * partirait sans attendre le second joueur, et la coupure de l'ecran — dont le
+   * defaut naturel est de clignoter quand on marche sur la limite. Aucune de ces trois
+   * choses ne se voit sur une capture d'ecran. */
+
+  // 1. LA CARTE TIENT D'UN SEUL TENANT. Une salle creusee mais non reliee, c'est un
+  // escalier qu'on ne peut pas atteindre — la partie est perdue sans que rien ne le
+  // dise. On remplit donc depuis le depart et l'on compte ce qu'on atteint.
+  {
+    let pires = '';
+    let toutes = true;
+    for (let g = 1; g <= 40; g++) {
+      const c = ctx.djCarte(g * 977, 46, 34);
+      const depart = ctx.djCentre(c.salles[0]);
+      const vu = new Set();
+      const file = [depart.x + ',' + depart.y];
+      vu.add(file[0]);
+      while (file.length) {
+        const [x, y] = file.shift().split(',').map(Number);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = (x + dx) + ',' + (y + dy);
+          if (vu.has(k) || !ctx.djLibre(c, x + dx, y + dy)) continue;
+          vu.add(k); file.push(k);
+        }
+      }
+      let sol = 0;
+      for (let i = 0; i < c.mur.length; i++) if (!c.mur[i]) sol++;
+      const esc = ctx.djCentre(c.salles[c.salles.length - 1]);
+      if (vu.size !== sol || !vu.has(esc.x + ',' + esc.y)) {
+        toutes = false; pires = 'graine ' + (g * 977) + ' : ' + vu.size + '/' + sol; break;
+      }
+    }
+    ok('tout etage se parcourt en entier, escalier compris',
+      toutes ? '40 etages, aucune case isolee' : pires, toutes);
+  }
+
+  // 2. LA MEME GRAINE REND LE MEME ETAGE : c'est ce qui permet de rejouer un etage,
+  // et ce qui rend ce banc possible.
+  {
+    const a = ctx.djCarte(1234, 30, 22), b = ctx.djCarte(1234, 30, 22);
+    let pareil = a.salles.length === b.salles.length;
+    for (let i = 0; pareil && i < a.mur.length; i++) if (a.mur[i] !== b.mur[i]) pareil = false;
+    ok('la meme graine rend le meme etage', a.salles.length + ' salles, mur a mur', pareil);
+  }
+
+  // 3. LE CLAVIER EST LU EN POSITIONS. Le bloc de neuf touches en haut a gauche donne
+  // les huit directions et l'attente — quelles que soient les lettres imprimees dessus.
+  {
+    const d = (c) => (ctx.djTouche(c) || []).join(',');
+    ok('le bloc de neuf touches donne les huit directions',
+      'KeyQ=' + d('KeyQ') + ' KeyW=' + d('KeyW') + ' KeyD=' + d('KeyD') + ' KeyC=' + d('KeyC'),
+      d('KeyQ') === '-1,-1' && d('KeyW') === '0,-1' && d('KeyD') === '1,0' && d('KeyC') === '1,1');
+    ok('... la touche du milieu fait attendre, et une lettre hors du bloc ne fait rien',
+      'KeyS=' + d('KeyS') + ' KeyP=' + (ctx.djTouche('KeyP') ? 'quelque chose' : 'rien'),
+      d('KeyS') === '0,0' && ctx.djTouche('KeyP') === null);
+  }
+
+  // 4. L'ORDRE DES LIGNES D'UNE PLANCHE PMD. Se tromper ici fait descendre le heros de
+  // dos, et ca ne se voit qu'a l'oeil.
+  ok('le sud est la premiere ligne du sprite, l est la troisieme',
+    'sud=' + ctx.djLigne(0, 1) + ' est=' + ctx.djLigne(1, 0) + ' nord=' + ctx.djLigne(0, -1),
+    ctx.djLigne(0, 1) === 0 && ctx.djLigne(1, 0) === 2 && ctx.djLigne(0, -1) === 4);
+
+  // 5. L'ECRAN SE COUPE, ET NE CLIGNOTE PAS. L'hysteresis est la seule raison d'avoir
+  // ecrit `djSepare` plutot qu'une comparaison en ligne.
+  {
+    ok('l ecran se coupe quand les deux s eloignent',
+      'a 12 cases, seuil 9 : ' + ctx.djSepare(0, 0, 12, 0, 9, false),
+      ctx.djSepare(0, 0, 12, 0, 9, false) === true && ctx.djSepare(0, 0, 5, 0, 9, false) === false);
+    ok('... et il ne se recolle que DEUX CASES plus tot (sinon il clignote)',
+      'deja coupe a 8 : ' + ctx.djSepare(0, 0, 8, 0, 9, true)
+        + ' | a 7 : ' + ctx.djSepare(0, 0, 7, 0, 9, true),
+      ctx.djSepare(0, 0, 8, 0, 9, true) === true && ctx.djSepare(0, 0, 7, 0, 9, true) === false);
+  }
+
+  // 6. LES TYPES COMPTENT, et ils viennent du vrai dex.
+  {
+    const chart = { Electric: { Water: 2, Ground: 0, Flying: 2 }, Water: { Fire: 2 } };
+    ok('un type double sur deux faiblesses, et une immunite annule',
+      'Electric>Water,Flying=' + ctx.djEff(chart, 'Electric', ['Water', 'Flying'])
+        + ' Electric>Ground=' + ctx.djEff(chart, 'Electric', ['Ground']),
+      ctx.djEff(chart, 'Electric', ['Water', 'Flying']) === 4
+        && ctx.djEff(chart, 'Electric', ['Ground']) === 0);
+    const att = { stats: { atk: 60, spa: 60 }, types: ['Electric'] };
+    const def = { stats: { def: 50, spd: 50 }, types: ['Water'] };
+    const mv = { cat: 'spe', p: 80, type: 'Electric' };
+    const r = ctx.djDegats(att, def, mv, chart, 0.5);
+    ok('... et une attaque super efficace fait plus mal qu neutre',
+      r.pts + ' points, efficacite ' + r.eff,
+      r.eff === 2 && r.pts > ctx.djDegats(att, { stats: def.stats, types: ['Normal'] }, mv, chart, 0.5).pts);
+  }
+
+  // 7. UN MUR COUPE LE REGARD.
+  {
+    const c = ctx.djCarte(99, 20, 20);
+    // on fabrique un couloir droit avec un mur au milieu
+    const faux = { w: 5, h: 3, mur: new Uint8Array([1,1,1,1,1, 0,0,1,0,0, 1,1,1,1,1]) };
+    ok('un mur coupe la ligne de vue',
+      'a travers : ' + ctx.djVoit(faux, 0, 1, 4, 1) + ' | a cote : ' + ctx.djVoit(faux, 0, 1, 1, 1),
+      ctx.djVoit(faux, 0, 1, 4, 1) === false && ctx.djVoit(faux, 0, 1, 1, 1) === true);
+  }
+
+  // 8. LE TOUR EST PARTAGE — le coeur du jeu a deux.
+  {
+    const e = ctx.djCarte(7, 24, 18);
+    const monde = { types: {}, heros: [], ennemis: [] };
+    const fiche = (nom) => ({ id: nom, nom: nom, num: 25, types: ['Normal'],
+      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
+      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] });
+    const etat = { carte: e, vu: new Uint8Array(e.w * e.h), etage: 1, tour: 0, journal: [],
+      flottants: [], types: {}, escalier: { x: -9, y: -9 }, fini: '', descend: false,
+      acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+    const c0 = ctx.djCentre(e.salles[0]);
+    etat.acteurs[0].x = c0.x; etat.acteurs[0].y = c0.y;
+    etat.acteurs[1].x = c0.x; etat.acteurs[1].y = c0.y + 1;
+    ok('le monde n avance pas tant qu un seul joueur a choisi',
+      'pret : ' + ctx.djPret(etat), ctx.djPret(etat) === false);
+    etat.acteurs[0].choix = { t: 'attend' };
+    ok('... ni avec le premier seul', 'pret : ' + ctx.djPret(etat), ctx.djPret(etat) === false);
+    etat.acteurs[1].choix = { t: 'attend' };
+    ok('... et il avance des que les DEUX ont choisi',
+      'pret : ' + ctx.djPret(etat), ctx.djPret(etat) === true);
+    const tour = etat.tour;
+    ctx.djPas(etat);
+    ok('... le tour passe et les choix sont rendus',
+      'tour ' + tour + ' -> ' + etat.tour + ', choix ' + JSON.stringify(etat.acteurs[0].choix),
+      etat.tour === tour + 1 && etat.acteurs[0].choix === null);
+
+    // UN JOUEUR A TERRE NE BLOQUE PAS LE TOUR : sinon la partie s'arrete la ou elle
+    // devient interessante — quand l'un doit finir seul.
+    etat.acteurs[1].pv = 0;
+    etat.acteurs[0].choix = { t: 'attend' };
+    ok('un joueur K.O. ne bloque pas le tour de l autre',
+      'pret : ' + ctx.djPret(etat), ctx.djPret(etat) === true);
+    etat.acteurs[1].pv = etat.acteurs[1].pvMax;
+
+    // MARCHER DANS UN ENNEMI, C'EST LE FRAPPER.
+    const mechant = ctx.djActeur(fiche('Gnark'), 'ennemi', 0);
+    mechant.x = etat.acteurs[0].x + 1; mechant.y = etat.acteurs[0].y;
+    etat.acteurs.push(mechant);
+    const pvAvant = mechant.pv;
+    ctx.djAgit(etat, etat.acteurs[0], { t: 'pas', dx: 1, dy: 0 });
+    ok('marcher dans un ennemi le frappe au lieu de le traverser',
+      pvAvant + ' -> ' + mechant.pv + ' PV, le heros est reste en ' + etat.acteurs[0].x,
+      mechant.pv < pvAvant && etat.acteurs[0].x === mechant.x - 1);
+
+    // LES PP : un bouton vide ne lance rien.
+    const h = etat.acteurs[0];
+    h.moves[0].reste = 0;
+    const pv2 = mechant.pv;
+    ctx.djAgit(etat, h, { t: 'attaque', i: 0 });
+    ok('une attaque sans PP ne part pas', mechant.pv + ' PV, inchange', mechant.pv === pv2);
+    h.moves[0].reste = 5;
+    ctx.djAgit(etat, h, { t: 'attaque', i: 0 });
+    ok('... et elle part des qu il en reste',
+      pv2 + ' -> ' + mechant.pv + ' PV, ' + h.moves[0].reste + ' PP', mechant.pv < pv2);
+  }
+
+  // 9. L'ESCALIER SE PREND A DEUX. Descendre seul, c'est abandonner l'autre a l'etage
+  // du dessus — sur un ecran partage, c'est la fin de la partie a deux.
+  {
+    const e = ctx.djCarte(11, 24, 18);
+    const fiche = (nom) => ({ id: nom, nom: nom, num: 25, types: ['Normal'],
+      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, moves: [] });
+    const etat = { carte: e, journal: [], flottants: [], escalier: { x: 5, y: 5 }, fini: '',
+      descend: false, tour: 0,
+      acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+    etat.acteurs[0].x = 5; etat.acteurs[0].y = 5;
+    etat.acteurs[1].x = 9; etat.acteurs[1].y = 9;
+    ctx.djFinEtage(etat);
+    ok('un seul sur l escalier ne fait pas descendre', 'descend : ' + etat.descend, etat.descend === false);
+    etat.acteurs[1].x = 5; etat.acteurs[1].y = 5;
+    ctx.djFinEtage(etat);
+    ok('... les deux dessus, oui', 'descend : ' + etat.descend, etat.descend === true);
+    etat.descend = false;
+    etat.acteurs[0].pv = 0; etat.acteurs[1].pv = 0;
+    ctx.djFinEtage(etat);
+    ok('... et l equipe entiere a terre finit la partie', 'fini : ' + etat.fini, etat.fini === 'perdu');
+  }
+
+  // 10. LA CARTOUCHE, comme les autres.
+  {
+    const cd = ctx.carteDonjon();
+    ok('la cartouche du donjon a la forme des autres',
+      cd.className + ', ' + cd.children.length + ' morceaux, vignette '
+        + cd.children[0].style.background,
+      cd.className === 'rom' && cd.children.length === 3
+        && cd.children[0].style.background === '#2f9e6e');
+  }
+
   console.log(`\n${n} controles.`);
 })();
