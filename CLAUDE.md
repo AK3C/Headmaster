@@ -115,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (144 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (148 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un

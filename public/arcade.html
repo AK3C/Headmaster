@@ -349,7 +349,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <button class="ligne outil" id="pEtat">état de l'image<span class="d">le cœur tourne-t-il ?</span></button>
   <button class="ligne outil" id="pArme">changer le mode du stylet<span class="d">Touch</span></button>
   <button class="ligne outil" id="pOublie">oublier la cartouche gardée<span class="d">la retélécharger</span></button>
-  <button class="ligne" id="pDepannage">dépannage<span class="d">4 outils</span></button>
+  <button class="ligne outil" id="pSon">réveiller le son<span class="d">et dire ce qu'il a</span></button>
+  <button class="ligne" id="pDepannage">dépannage<span class="d">5 outils</span></button>
   <button class="ligne rouge" id="pQuitter">quitter<span class="d">→ le rayon</span></button>
  </div>
 </section>
@@ -1638,11 +1639,17 @@ function vitesseGardee() {
  * La forme de `sources` change selon la version d'Emscripten (tableau, `Map`, ou simple
  * objet indexe par identifiant) : on accepte les trois plutot que de parier.
  */
-function voixAudio() {
+function alCtx() {
   const e = window.EJS_emulator;
-  const c = e && e.Module && e.Module.AL && e.Module.AL.currentCtx;
+  return (e && e.Module && e.Module.AL && e.Module.AL.currentCtx) || null;
+}
+
+function voixAudio() {
+  const c = alCtx();
   const s = c && c.sources;
   if (!s) return [];
+  // Un tableau CREUX : le coeur y range ses voix par identifiant OpenAL (1, 2, …) et les
+  // `delete` a la fin. `filter` saute les trous — c'est ce qu'on veut.
   if (Array.isArray(s)) return s.filter(Boolean);
   if (typeof s.forEach === 'function') { const l = []; s.forEach((v) => l.push(v)); return l.filter(Boolean); }
   return Object.keys(s).map((k) => s[k]).filter(Boolean);
@@ -1671,6 +1678,17 @@ function son(on) {
   for (const voix of voixAudio()) {
     try { if (voix.gain && voix.gain.gain) { voix.gain.gain.value = v; fait = true; } } catch (x) {}
   }
+  /**
+   * LE GAIN MAITRE, que personne ne touchait.
+   *
+   * Le contexte OpenAL du coeur porte SON gain, branche sur la sortie
+   * (`gain = ac.createGain(); gain.connect(ac.destination)`), et chaque voix s'y raccorde.
+   * EmulatorJS ne regle que le gain DES VOIX : si le maitre est a zero — c'est lui que
+   * pilote le volume de RetroArch, par `alListenerf` —, tout est muet et rien dans
+   * `setVolume` n'y change quoi que ce soit.
+   */
+  const c = alCtx();
+  try { if (c && c.gain && c.gain.gain) { c.gain.gain.value = v; fait = true; } } catch (x) {}
   // ... et l'etat qu'EmulatorJS garde pour lui, sans quoi il le reposerait a sa facon
   if (e) { try { e.volume = v; e.muted = !on; } catch (x) {} }
   return fait;
@@ -1981,12 +1999,12 @@ function stylHaut(e) {
  * jeu demarre peut rester muet et se bloquer a la premiere musique.
  */
 function reveilleAudio() {
-  const e = window.EJS_emulator;
-  const c = e && e.Module && e.Module.AL && e.Module.AL.currentCtx;
+  const c = alCtx();
   // On cherchait `e.audioContext` et `e.gameManager.audioContext` : ni l'un ni l'autre
   // n'existe. Le contexte vit dans l'OpenAL du coeur, et chaque voix porte le sien.
   const ctxs = [];
   if (c && c.audioCtx) ctxs.push(c.audioCtx);
+  if (c && c.gain && c.gain.context && ctxs.indexOf(c.gain.context) < 0) ctxs.push(c.gain.context);
   for (const voix of voixAudio()) {
     const k = voix.gain && voix.gain.context;
     if (k && ctxs.indexOf(k) < 0) ctxs.push(k);
@@ -2207,6 +2225,55 @@ $('#pEtat').onclick = async () => {
   m.textContent = 'mesure…';
   fermePause();
   m.textContent = await etatImage();
+};
+
+/**
+ * LE SON, FORCE — ET SURTOUT, CE QU'ON TROUVE.
+ *
+ * Deux corrections ont deja ete faites a l'aveugle (la methode de volume n'etait pas sur
+ * `gameManager`, le contexte a reveiller n'etait pas celui qu'on cherchait) et le son
+ * manque toujours. Sans oreille ni cartouche jouable ici — un coeur melonDS ne tourne pas
+ * dans un navigateur sans GPU —, deviner une troisieme fois ne vaut rien.
+ *
+ * Cet outil fait donc les deux : il FORCE tout ce qui peut l'etre, et il DIT l'etat reel
+ * du son. La ligne qu'il affiche se lit et se recopie : c'est elle qui dira si le coeur
+ * n'a aucune voix (il ne produit pas de son), si son contexte dort (le navigateur le
+ * retient), ou si tout est en place et plein (alors le silence vient de l'appareil —
+ * mode silencieux, volume systeme).
+ */
+function etatSon() {
+  const e = window.EJS_emulator;
+  if (!e) return 'aucun cœur chargé';
+  const AL = e.Module && e.Module.AL;
+  const c = alCtx();
+  const voix = voixAudio();
+  const ctxs = [];
+  if (c && c.audioCtx) ctxs.push(c.audioCtx);
+  for (const v of voix) {
+    const k = v.gain && v.gain.context;
+    if (k && ctxs.indexOf(k) < 0) ctxs.push(k);
+  }
+  const gains = voix.map((v) => (v.gain && v.gain.gain ? v.gain.gain.value : '?'));
+  return [
+    'volume : ' + (typeof e.setVolume === 'function' ? e.volume : 'pas de réglage'),
+    'coupé : ' + (MUET ? 'oui' : 'non') + (e.muted ? ' (EJS muet)' : ''),
+    'OpenAL : ' + (AL ? (c ? 'oui' : 'sans contexte') : 'absent'),
+    'voix : ' + voix.length + (gains.length ? ' — gains ' + gains.slice(0, 6).join(', ') : ''),
+    'gain maître : ' + (c && c.gain && c.gain.gain ? c.gain.gain.value : 'aucun'),
+    'contexte : ' + (ctxs.length ? ctxs.map((k) => k.state).join(', ') : 'aucun'),
+  ].join('\n');
+}
+
+$('#pSon').onclick = () => {
+  reveilleAudio();
+  son(true);                       // on force le son, quel que soit le reglage garde
+  const m = $('#mot');
+  m.style.whiteSpace = 'pre-line';
+  m.style.fontSize = 'clamp(7px, 2.5vw, 11px)';
+  m.style.textAlign = 'left';
+  m.style.padding = '0 10px';
+  m.textContent = etatSon();
+  fermePause();
 };
 
 /* Le stylet, a la demande et jamais au demarrage — voir `armeStylet`. */

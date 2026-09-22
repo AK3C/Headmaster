@@ -188,7 +188,12 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
  * les voix de l'OpenAL du coeur (`Module.AL.currentCtx.sources`), chacune avec son gain
  * WebAudio et son contexte — celui qu'il faut reveiller. */
 const ctxAudio = (etat) => ({ state: etat, resume() { this.state = 'running'; return Promise.resolve(); } });
-const VOIX = [{ gain: { gain: { value: 1 }, context: ctxAudio('suspended') } }];
+/* Un tableau CREUX, comme le vrai : le coeur range ses voix par identifiant OpenAL
+ * (1, 2, …) et laisse le zero vide. Et le contexte porte SON gain, branche sur la
+ * sortie — celui que pilote le volume de RetroArch, et que personne ne touchait. */
+const VOIX = [];
+VOIX[1] = { gain: { gain: { value: 1 }, context: ctxAudio('suspended') } };
+const MAITRE = { gain: { value: 1 }, context: ctxAudio('suspended') };
 ctx.EJS_emulator = {
   gameManager: {
     simulateInput: (j, id, v) => ENTREES.push([id, v]),
@@ -201,7 +206,7 @@ ctx.EJS_emulator = {
     toggleFastForward: (n) => VITESSES.push('avance=' + n),
   },
   setVolume: (v) => { VOLUME = v; },
-  Module: { AL: { currentCtx: { audioCtx: ctxAudio('suspended'), sources: VOIX } } },
+  Module: { AL: { currentCtx: { audioCtx: ctxAudio('suspended'), sources: VOIX, gain: MAITRE } } },
 };
 
 const tenues = () => {
@@ -343,7 +348,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
   /* LE SON. Le bouton est dans la poignee, cote app ; le volume vit ici. */
   const dis = (m) => (ECOUTE.message || []).forEach((fn) => fn({ data: m }));
-  const gain = () => VOIX[0].gain.gain.value;
+  const gain = () => VOIX[1].gain.gain.value;
   dis({ pd: 'son', on: false });
   ok('la poignee coupe le son', 'volume ' + VOLUME + ', gain ' + gain(),
     VOLUME === 0 && gain() === 0);
@@ -363,14 +368,36 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   /* LE CONTEXTE ENDORMI. Un navigateur refuse tout son tant que personne n'a touche la
    * page ; le premier doigt doit donc le reveiller — on visait `EJS_emulator.audioContext`
    * et `gameManager.audioContext`, qui n'existent ni l'un ni l'autre. */
+  /* LE GAIN MAITRE. Le contexte du coeur porte le sien, branche sur la sortie ; chaque
+   * voix s'y raccorde. EmulatorJS ne regle que les voix : un maitre a zero rend tout
+   * muet sans que `setVolume` puisse rien y faire. */
+  dis({ pd: 'son', on: false });
+  ok('le gain maitre du contexte suit aussi', 'maitre ' + MAITRE.gain.value, MAITRE.gain.value === 0);
+  dis({ pd: 'son', on: true });
+  ok('... dans les deux sens', 'maitre ' + MAITRE.gain.value, MAITRE.gain.value === 1);
   {
     const dedans = ctx.EJS_emulator.Module.AL.currentCtx;
     dedans.audioCtx.state = 'suspended';
-    VOIX[0].gain.context.state = 'suspended';
+    VOIX[1].gain.context.state = 'suspended';
+    MAITRE.context.state = 'suspended';
     const dormait = ctx.reveilleAudio();
     ok('un contexte audio endormi est reveille',
-      'contexte ' + dedans.audioCtx.state + ', voix ' + VOIX[0].gain.context.state,
-      dormait && dedans.audioCtx.state === 'running' && VOIX[0].gain.context.state === 'running');
+      'contexte ' + dedans.audioCtx.state + ', voix ' + VOIX[1].gain.context.state
+        + ', maitre ' + MAITRE.context.state,
+      dormait && dedans.audioCtx.state === 'running' && VOIX[1].gain.context.state === 'running'
+        && MAITRE.context.state === 'running');
+  }
+  /* L'OUTIL DE DEPANNAGE. Deux corrections a l'aveugle n'ont pas suffi : celui-ci force
+   * le son ET dit ce qu'il trouve, pour qu'on cesse de deviner. */
+  {
+    MAITRE.gain.value = 0;
+    VOIX[1].gain.gain.value = 0;
+    el('pSon').click();
+    const lu = el('mot').textContent;
+    ok('l outil de depannage force le son', 'maitre ' + MAITRE.gain.value + ', voix ' + gain(),
+      MAITRE.gain.value === 1 && gain() === 1);
+    ok('... et dit ce qu il a trouve', JSON.stringify(lu.split('\n')[3] || lu.slice(0, 40)),
+      /voix : 1/.test(lu) && /gain maître/.test(lu) && /contexte/.test(lu));
   }
 
   ok('les touches fantomes sont posees', pivot.children.filter((c) => c._cls.has('kf')).length + ' touche(s)',
