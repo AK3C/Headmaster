@@ -1574,6 +1574,14 @@ function demarre() {
   PRET = true;
   $('#mot').textContent = '';
   vitesse(vitesseGardee());
+  // LE SON SE POSE ICI, et pas avant : les voix du coeur n'existent qu'une fois le jeu
+  // lance. La page mere nous a dit ce qu'elle voulait bien avant, sur un cadre qui
+  // n'avait pas encore de coeur — ce reglage-la ne s'appliquait donc a rien.
+  reveilleAudio();
+  son(!MUET);
+  // ... et encore un instant plus tard : la premiere voix nait avec le premier son du
+  // jeu, pas avec le coeur.
+  setTimeout(() => { reveilleAudio(); son(!MUET); }, 1500);
   // le coeur a la cartouche dans SON systeme de fichiers : l'adresse blob ne sert plus
   // a rien, et tant qu'elle vit le navigateur garde les octets sous le coude
   if (BLOBURL) { try { URL.revokeObjectURL(BLOBURL); } catch (e) {} BLOBURL = null; }
@@ -1619,13 +1627,53 @@ function vitesseGardee() {
   return Math.max(1, Math.min(v, 4));
 }
 
-/** Couper le son, ou le rendre. La fenetre est posee sur un ecran de travail : un jeu
- *  qui chante pendant qu'on lit un agent est la premiere chose qu'on veut taire. */
+/**
+ * LES VOIX DU COEUR.
+ *
+ * Le son d'un coeur RetroArch passe par l'OpenAL d'Emscripten :
+ * `Module.AL.currentCtx.sources`, une voix par canal, chacune avec son `gain` WebAudio.
+ * C'est la seule chose qui existe vraiment — `EJS_emulator.setVolume` ne fait rien
+ * d'autre que parcourir cette liste.
+ *
+ * La forme de `sources` change selon la version d'Emscripten (tableau, `Map`, ou simple
+ * objet indexe par identifiant) : on accepte les trois plutot que de parier.
+ */
+function voixAudio() {
+  const e = window.EJS_emulator;
+  const c = e && e.Module && e.Module.AL && e.Module.AL.currentCtx;
+  const s = c && c.sources;
+  if (!s) return [];
+  if (Array.isArray(s)) return s.filter(Boolean);
+  if (typeof s.forEach === 'function') { const l = []; s.forEach((v) => l.push(v)); return l.filter(Boolean); }
+  return Object.keys(s).map((k) => s[k]).filter(Boolean);
+}
+
+/**
+ * Couper le son, ou le rendre. La fenetre est posee sur un ecran de travail : un jeu qui
+ * chante pendant qu'on lit un agent est la premiere chose qu'on veut taire.
+ *
+ * LE VOLUME N'EST PAS SUR `gameManager` — il est sur l'EMULATEUR. On appelait
+ * `gameManager.setVolume`, qui n'existe nulle part dans EmulatorJS : la methode est
+ * posee sur `EJS_emulator` au moment ou il construit sa barre de volume. `son()`
+ * rendait donc `false` sans rien faire, en silence — le bouton de la poignee ne coupait
+ * rien et, surtout, ne RENDAIT rien. Le banc ne le voyait pas : son faux coeur avait
+ * invente la methode manquante, et validait ainsi une API qui n'existe pas.
+ *
+ * On repose aussi les gains nous-memes : `setVolume` n'agit que sur les voix qui
+ * EXISTENT a l'instant ou on l'appelle, et le coeur en cree au fil du jeu.
+ */
 function son(on) {
   MUET = !on;
-  const g = jeu();
-  if (!g || !g.setVolume) return false;
-  try { g.setVolume(on ? 1 : 0); return true; } catch (e) { return false; }
+  const e = window.EJS_emulator;
+  const v = on ? 1 : 0;
+  let fait = false;
+  if (e && typeof e.setVolume === 'function') { try { e.setVolume(v); fait = true; } catch (x) {} }
+  for (const voix of voixAudio()) {
+    try { if (voix.gain && voix.gain.gain) { voix.gain.gain.value = v; fait = true; } } catch (x) {}
+  }
+  // ... et l'etat qu'EmulatorJS garde pour lui, sans quoi il le reposerait a sa facon
+  if (e) { try { e.volume = v; e.muted = !on; } catch (x) {} }
+  return fait;
 }
 
 function jeu() {
@@ -1934,8 +1982,23 @@ function stylHaut(e) {
  */
 function reveilleAudio() {
   const e = window.EJS_emulator;
-  const c = e && (e.audioContext || (e.gameManager && e.gameManager.audioContext));
-  if (c && c.state === 'suspended' && c.resume) { try { c.resume(); } catch (x) {} }
+  const c = e && e.Module && e.Module.AL && e.Module.AL.currentCtx;
+  // On cherchait `e.audioContext` et `e.gameManager.audioContext` : ni l'un ni l'autre
+  // n'existe. Le contexte vit dans l'OpenAL du coeur, et chaque voix porte le sien.
+  const ctxs = [];
+  if (c && c.audioCtx) ctxs.push(c.audioCtx);
+  for (const voix of voixAudio()) {
+    const k = voix.gain && voix.gain.context;
+    if (k && ctxs.indexOf(k) < 0) ctxs.push(k);
+  }
+  let dormait = false;
+  for (const k of ctxs) {
+    if (k.state === 'suspended' && k.resume) { dormait = true; try { k.resume(); } catch (x) {} }
+  }
+  // Une voix nee pendant le jeu part a plein gain, et une voix nee pendant qu'on avait
+  // coupe y resterait : on repose le reglage voulu a chaque fois qu'on touche la page.
+  if (ctxs.length) son(!MUET);
+  return dormait;
 }
 document.addEventListener('pointerdown', reveilleAudio, true);
 
