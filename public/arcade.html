@@ -2912,6 +2912,16 @@ function djPose(e, etage) {
 function djFeux(e) {
   var P = djPalette(e);
   e.feux = [];
+  // EN FORET, LA LUMIERE TOMBE DU CIEL. Pas de torche accrochee a un mur — une trouee
+  // dans la canopee, au milieu de la clairiere, large et pale. Accrocher du feu a un
+  // buisson aurait ramene la grotte par la fenetre.
+  if (P.style === 'foret') {
+    (e.carte.salles || []).forEach(function (s) {
+      var c = djCentre(s);
+      e.feux.push({ x: c.x, y: c.y, r: Math.max(5, Math.min(s.w, s.h) * 1.1), col: P.torche });
+    });
+    return;
+  }
   (e.carte.salles || []).forEach(function (s) {
     for (var k = 0; k < 2; k++) {
       var tx = s.x + 1 + ((djH2(s.x + k, s.y) % Math.max(1, s.w - 2)));
@@ -3017,6 +3027,26 @@ function djDessine() {
  * posee sur un sol froid — c'est la difference entre un decor et une texture.
  */
 var DJ_BIOMES = {
+  /* LA FORET NE SE FAIT PAS AVEC UNE PALETTE VERTE. Une grotte repeinte en vert reste
+   * une grotte : des blocs de pierre, un noir d'encre perce de torches, de la poussiere.
+   * Ici TOUT change de nature — le mur est du FEUILLAGE (des masses rondes, pas des
+   * blocs), le sol est de l'HERBE (des brins, de la terre, des fleurs), et la lumiere
+   * tombe DU CIEL par les trouees de la canopee au lieu de venir de torches. D'ou le
+   * champ `style` : deux familles de tuiles, pas une teinte de plus. */
+  foret: {
+    nom: 'Forêt', style: 'foret',
+    sol: [52, 96, 56], terre: [62, 52, 36], mur: [17, 46, 28], face: [46, 96, 50],
+    eau: [46, 140, 148], eauClair: [176, 244, 238], ecume: 'rgba(226,255,250,.62)',
+    lueur: 'rgba(255,244,190,.16)', eclat: 'rgba(230,255,200,.07)',
+    // CLAIRE, et c'est le point : sous les arbres il fait jour. Le meme voile que la
+    // grotte (0,52) donnait une foret de nuit, c'est-a-dire une grotte avec des feuilles.
+    // `nuit` : ce qu'il reste d'une case DEJA VUE mais hors de portee. A 0,34 — la
+    // valeur des souterrains — la foret redevenait une grotte des qu'on s'eloignait de
+    // trois cases. Dehors, ce qu'on quitte reste au jour.
+    ambiance: 'rgba(10,22,14,.20)', nuit: 0.66, torche: 'rgba(255,244,186,.20)',
+    fond: '#0c1a12',
+    voile: [[0, 'rgba(120,160,60,.16)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(40,70,30,.20)']],
+  },
   grotte: {
     nom: 'Grotte', sol: [58, 72, 94], mur: [24, 31, 44], face: [70, 84, 110],
     eau: [40, 120, 150], eauClair: [130, 210, 232], ecume: 'rgba(190,235,250,.62)',
@@ -3040,9 +3070,14 @@ var DJ_BIOMES = {
   },
 };
 
-/** Trois etages par biome, puis on reboucle : descendre doit CHANGER quelque chose. */
+/**
+ * Trois etages par biome, puis on reboucle : descendre doit CHANGER quelque chose. On
+ * PART DE LA FORET — commencer au grand jour et s'enfoncer ensuite sous la pierre, puis
+ * sous l'eau, puis dans le feu, raconte la descente. Commencer dans le noir ne raconte
+ * rien.
+ */
 function djBiome(etage) {
-  var ordre = ['grotte', 'lac', 'volcan'];
+  var ordre = ['foret', 'grotte', 'lac', 'volcan'];
   return ordre[Math.floor(((etage || 1) - 1) / 3) % ordre.length];
 }
 function djPalette(e) { return DJ_BIOMES[(e && e.biome) || 'grotte'] || DJ_BIOMES.grotte; }
@@ -3155,7 +3190,12 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
 }
 
 /* ------------------------------------------------------------------- le sol ---*/
+/* UN HACHAGE SE DECALE EN NON SIGNE. `djH2` rend un entier sur 32 bits ; `n >> 22` est
+ * un decalage SIGNE, donc negatif des que le bit de poids fort est mis — une fois sur
+ * deux. Le `% 26` qui suit rendait alors un nombre negatif, et `arc()` recevait un rayon
+ * negatif : exception, rendu coupe net, ecran noir. Toujours `>>>` sur un hachage. */
 function djSol(g, e, P, x, y, px, py, t, vis) {
+  if (P.style === 'foret') return djHerbe(g, e, P, x, y, px, py, t, vis);
   var n = djH2(x, y), v = (n % 13) - 6 + (((x + y) & 1) ? 3 : 0);
   g.fillStyle = vis ? djRgb(P.sol, v)
     : djRgb([P.sol[0] * 0.34, P.sol[1] * 0.34, P.sol[2] * 0.34], v * 0.4);
@@ -3165,7 +3205,7 @@ function djSol(g, e, P, x, y, px, py, t, vis) {
     // irreguliere, mais elle ne scintille pas d'une image a l'autre.
     g.fillStyle = P.eclat;
     for (var i = 0; i < 3; i++) {
-      var a = ((n >> (i * 5)) % 100) / 100, b = ((n >> (i * 7 + 3)) % 100) / 100;
+      var a = ((n >>> (i * 5)) % 100) / 100, b = ((n >>> (i * 7 + 3)) % 100) / 100;
       g.fillRect(px + a * t * 0.82, py + b * t * 0.82, Math.max(1, t * 0.07), Math.max(1, t * 0.07));
     }
     // LE MOBILIER : une case sur sept. Plus, et la salle devient un depotoir ou l'on ne
@@ -3186,10 +3226,108 @@ function djSol(g, e, P, x, y, px, py, t, vis) {
   }
 }
 
+/* ------------------------------------------------------------------ l'herbe ---
+ * Trois choses font qu'un sol de foret n'est pas un aplat vert : des PLAQUES DE TERRE
+ * (une pelouse parfaite n'existe pas), des BRINS dessines un par un, et surtout la
+ * LUMIERE TACHETEE de la canopee — des taches claires qui derivent lentement, comme si
+ * les feuilles bougeaient au-dessus. C'est cette derniere qui fait « dehors ». */
+function djHerbe(g, e, P, x, y, px, py, t, vis) {
+  var n = djH2(x, y), v = (n % 15) - 7;
+  var f = vis ? 1 : (P.nuit || 0.34);
+  g.fillStyle = djRgb([P.sol[0] * f, P.sol[1] * f, P.sol[2] * f], v * (vis ? 1 : 0.4));
+  g.fillRect(px, py, t + 1, t + 1);
+  // LA TERRE EST UNE TACHE, PAS UNE CASE. Remplir la case entiere dessinait un carre
+  // brun au milieu de la pelouse — on le lisait comme un objet, pas comme un sol use.
+  var terre = (n % 11) < 3;
+  if (terre) {
+    g.save();
+    g.beginPath(); g.rect(px, py, t + 1, t + 1); g.clip();
+    g.fillStyle = djRgb([P.terre[0] * f, P.terre[1] * f, P.terre[2] * f], v * 0.5);
+    g.globalAlpha = 0.72;
+    g.beginPath();
+    g.ellipse(px + t * (0.3 + ((n >>> 3) % 40) / 100), py + t * (0.3 + ((n >>> 7) % 40) / 100),
+      t * 0.52, t * 0.4, (n % 7) / 2, 0, 6.3);
+    g.fill();
+    g.globalAlpha = 1;
+    g.restore();
+  }
+  if (vis) {
+    // les brins : fins, courts, toujours au meme endroit
+    if (!terre) {
+      g.strokeStyle = 'rgba(150,210,120,.22)';
+      g.lineWidth = Math.max(1, t * 0.035);
+      for (var i = 0; i < 6; i++) {
+        var a = ((n >>> (i * 4)) % 100) / 100, b = ((n >>> (i * 5 + 2)) % 100) / 100;
+        var bx = px + a * t * 0.9 + t * 0.05, by = py + b * t * 0.85 + t * 0.1;
+        g.beginPath();
+        g.moveTo(bx, by);
+        g.lineTo(bx + (((n >>> i) % 3) - 1) * t * 0.05, by - t * 0.13);
+        g.stroke();
+      }
+    } else {
+      g.fillStyle = 'rgba(0,0,0,.14)';
+      for (var j = 0; j < 3; j++) {
+        var c = ((n >>> (j * 6)) % 100) / 100, d = ((n >>> (j * 7 + 1)) % 100) / 100;
+        g.fillRect(px + c * t * 0.8, py + d * t * 0.8, Math.max(1, t * 0.08), Math.max(1, t * 0.06));
+      }
+    }
+    if (n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+    // LA LUMIERE TACHETEE. Deux sinus lents croises : la tache derive, elle ne clignote
+    // pas. Une valeur figee ferait un motif de papier peint.
+    var T = Date.now() / 1000;
+    var m = Math.sin(x * 0.55 + T * 0.32) * Math.sin(y * 0.47 - T * 0.24);
+    if (m > 0.25) {
+      g.fillStyle = 'rgba(255,248,205,' + ((m - 0.25) * 0.20).toFixed(3) + ')';
+      g.fillRect(px, py, t + 1, t + 1);
+    }
+  }
+  // pas de joint gris : dans l'herbe, une grille se verrait comme du carrelage
+  if (!djLibre(e.carte, x, y - 1)) {
+    var gr = g.createLinearGradient(0, py, 0, py + t * 0.7);
+    gr.addColorStop(0, 'rgba(6,20,10,.62)');
+    gr.addColorStop(1, 'rgba(6,20,10,0)');
+    g.fillStyle = gr;
+    g.fillRect(px, py, t + 1, t * 0.7);
+  }
+}
+
 function djDecor(g, e, x, y, px, py, t, n) {
-  var k = (n >> 11) % 3, b = (e && e.biome) || 'grotte';
+  var k = (n >>> 11) % 3, b = (e && e.biome) || 'grotte';
   g.save();
   g.translate(px + t / 2, py + t / 2);
+  if (b === 'foret') {
+    if (k === 0) {
+      // des fleurs, par trois : une seule fleur ressemble a une poussiere
+      var teintes = ['rgba(255,245,200,.85)', 'rgba(255,190,220,.8)', 'rgba(200,225,255,.8)'];
+      g.fillStyle = teintes[(n >>> 5) % 3];
+      for (var f = 0; f < 3; f++) {
+        g.beginPath();
+        g.arc((((n >>> (f * 3)) % 14) - 7) / 10 * t * 0.3,
+          (((n >>> (f * 4 + 2)) % 14) - 7) / 10 * t * 0.3, Math.max(1, t * 0.045), 0, 6.3);
+        g.fill();
+      }
+    } else if (k === 1) {
+      // une fougere : trois nervures qui montent
+      g.strokeStyle = 'rgba(120,200,110,.5)';
+      g.lineWidth = Math.max(1, t * 0.04);
+      for (var q = -1; q <= 1; q++) {
+        g.beginPath();
+        g.moveTo(0, t * 0.16);
+        g.quadraticCurveTo(q * t * 0.12, -t * 0.02, q * t * 0.2, -t * 0.2);
+        g.stroke();
+      }
+    } else {
+      // une racine qui court au sol
+      g.strokeStyle = 'rgba(90,68,44,.55)';
+      g.lineWidth = Math.max(1, t * 0.07);
+      g.beginPath();
+      g.moveTo(-t * 0.34, t * 0.06);
+      g.quadraticCurveTo(0, -t * 0.08, t * 0.34, t * 0.04);
+      g.stroke();
+    }
+    g.restore();
+    return;
+  }
   if (b === 'volcan') {
     g.strokeStyle = 'rgba(255,120,40,.5)';
     g.lineWidth = Math.max(1, t * 0.045);
@@ -3202,8 +3340,8 @@ function djDecor(g, e, x, y, px, py, t, n) {
     g.fillStyle = 'rgba(180,215,225,.16)';
     for (var i = 0; i < 2 + k; i++) {
       g.beginPath();
-      g.ellipse((((n >> (i * 3)) % 20) - 10) / 10 * t * 0.3,
-        (((n >> (i * 4 + 1)) % 20) - 10) / 10 * t * 0.3, t * 0.09, t * 0.06, 0, 0, 6.3);
+      g.ellipse((((n >>> (i * 3)) % 20) - 10) / 10 * t * 0.3,
+        (((n >>> (i * 4 + 1)) % 20) - 10) / 10 * t * 0.3, t * 0.09, t * 0.06, 0, 0, 6.3);
       g.fill();
     }
   } else if (k === 2) {
@@ -3251,7 +3389,74 @@ function djCheminBloc(g, x, y, w, h, r) {
 
 var DJ_HAUT = 0.48;            // la hauteur d'un mur, en part de case
 
+/* --------------------------------------------------------------- le feuillage ---
+ * UN MUR DE FORET N'EST PAS UN BLOC. Reprendre la pierre en vert donnait des cubes de
+ * gazon : l'oeil lisait toujours une grille. Une masse vegetale se lit a ses BORDS —
+ * ronds, irreguliers, qui se chevauchent. On pose donc une masse sombre continue (pour
+ * que la haie tienne d'un seul tenant et qu'aucun trou ne s'ouvre entre deux cases),
+ * puis des bouquets ronds par-dessus, les plus hauts les plus clairs : la lumiere vient
+ * DU CIEL, pas d'une torche.
+ *
+ * Les bouquets DEBORDENT vers le haut, et c'est voulu : ils mordent sur la rangee du
+ * dessus, deja dessinee, ce qui donne la profondeur. Le rendu allant rangee par rangee,
+ * l'ordre est correct sans rien trier.
+ */
+function djFeuillage(g, e, P, x, y, px, py, t, vis) {
+  var n = djH2(x, y), v = (n % 13) - 6, h = t * DJ_HAUT;
+  var S = !djLibre(e.carte, x, y + 1);
+  var sombre = function (c, f) { return djRgb([c[0] * f, c[1] * f, c[2] * f], 0); };
+  // 1. la masse : elle remplit la case et un peu au-dessus, sans coin arrondi — c'est
+  // le remplissage, il ne doit jamais se voir.
+  g.fillStyle = vis ? djRgb(P.mur, v) : sombre(P.mur, P.nuit || 0.45);
+  g.fillRect(px - 1, py - h, t + 3, t + h + 2);
+  // 2. le TRONC, une case sur cinq et seulement au bord sud : un tronc au milieu d'une
+  // haie ne se verrait pas, et on l'aurait paye pour rien.
+  if (!S && (n % 5) === 0) {
+    g.fillStyle = vis ? 'rgb(74,54,36)' : 'rgb(30,23,16)';
+    var lt = Math.max(2, t * 0.13);
+    g.fillRect(px + t / 2 - lt / 2, py + t * 0.25, lt, t * 0.5);
+    g.fillStyle = 'rgba(0,0,0,.28)';
+    g.fillRect(px + t / 2 - lt / 2, py + t * 0.25, lt * 0.35, t * 0.5);
+  }
+  // 3. les bouquets. Cinq disques tires du rang de la case, du plus bas (sombre) au plus
+  // haut (clair). Le desordre est FIXE : la foret ne fremit pas d'une image a l'autre.
+  // Les bouquets DEBORDENT de leur case (jusqu'a 0,3 case au-dela) et leurs rayons vont
+  // du simple au double : alignes et de meme taille, ils dessinaient une rangee de
+  // pastilles identiques — l'oeil y relisait la grille qu'on voulait justement casser.
+  var six = 5 + (n % 3);
+  for (var i = 0; i < six; i++) {
+    var a = ((n >>> (i * 4)) % 100) / 100, b = ((n >>> (i * 5 + 3)) % 100) / 100;
+    var cx = px + t * (-0.14 + a * 1.28);
+    var cy = py + t * 0.70 - h * (0.05 + b * 0.95);
+    var r = t * (0.19 + ((n >>> (i * 3 + 1)) % 26) / 100);
+    var clair = 4 + i * 8 + ((n >>> (i + 9)) % 7);
+    g.fillStyle = vis ? djRgb(P.face, v + clair - 20) : sombre(P.mur, (P.nuit || 0.5) * 0.9);
+    g.beginPath();
+    g.arc(cx, cy, r, 0, 6.3);
+    g.fill();
+  }
+  if (!vis) return;
+  // 4. les reflets sur les feuilles du dessus, et l'ombre portee du feuillage sur
+  // lui-meme : sans elle la masse reste plate comme un aplat de peinture.
+  g.fillStyle = 'rgba(190,240,150,.16)';
+  for (var j = 0; j < 4; j++) {
+    var dx = ((n >>> (j * 6)) % 100) / 100, dy = ((n >>> (j * 7 + 2)) % 100) / 100;
+    g.beginPath();
+    g.ellipse(px + t * (0.18 + dx * 0.64), py + t * 0.34 - h * (0.3 + dy * 0.5),
+      t * 0.09, t * 0.05, (n % 7) / 3, 0, 6.3);
+    g.fill();
+  }
+  if (!S) {
+    var om = g.createLinearGradient(0, py + t * 0.3, 0, py + t);
+    om.addColorStop(0, 'rgba(0,0,0,0)');
+    om.addColorStop(1, 'rgba(4,14,8,.55)');
+    g.fillStyle = om;
+    g.fillRect(px - 1, py + t * 0.3, t + 3, t * 0.7);
+  }
+}
+
 function djMur(g, e, P, x, y, px, py, t, vis) {
+  if (P.style === 'foret') return djFeuillage(g, e, P, x, y, px, py, t, vis);
   var n = djH2(x, y), v = (n % 11) - 5, h = t * DJ_HAUT;
   var N = !djLibre(e.carte, x, y - 1), S = !djLibre(e.carte, x, y + 1);
   var E = !djLibre(e.carte, x + 1, y), W = !djLibre(e.carte, x - 1, y);
@@ -3281,7 +3486,7 @@ function djMur(g, e, P, x, y, px, py, t, vis) {
       g.strokeStyle = 'rgba(0,0,0,.22)';
       g.lineWidth = Math.max(1, t * 0.03);
       for (var i = 0; i < 2; i++) {
-        var a = ((n >> (i * 6)) % 100) / 100;
+        var a = ((n >>> (i * 6)) % 100) / 100;
         g.beginPath();
         g.moveTo(px + a * t, py + t - h + h * 0.2);
         g.lineTo(px + a * t + t * 0.1, py + t - h * 0.1);
@@ -3445,6 +3650,16 @@ function djParticules(g, e, vx, vy, vw, vh) {
     g.fillStyle = 'rgba(255,230,190,' + (0.05 + 0.09 * (1 + Math.sin(T * 2 + p.p)) / 2) + ')';
     g.beginPath(); g.arc(x, y, p.r, 0, 6.3); g.fill();
   });
+  // LE POLLEN DERIVE, il ne tombe pas : c'est ce qui distingue une foret au soleil d'une
+  // cave poussiereuse. Meme reserve de particules, autre mouvement et autre couleur.
+  if (e.biome === 'foret') {
+    DJ_BRAISES.forEach(function (p) {
+      var x = vx + ((p.x + T * p.v * 0.014 + Math.sin(T * p.v * 0.8 + p.p) * 0.04) % 1) * vw;
+      var y = vy + ((p.y + Math.sin(T * p.v * 0.5 + p.p * 2) * 0.05 + 1) % 1) * vh;
+      g.fillStyle = 'rgba(255,252,205,' + (0.18 + 0.30 * (1 + Math.sin(T * 1.6 + p.p)) / 2) + ')';
+      g.beginPath(); g.arc(x, y, p.r * 0.8, 0, 6.3); g.fill();
+    });
+  }
   // LES BRAISES MONTENT — et c'est le seul detail qui dit « chaud » sans couleur.
   if (e.biome === 'volcan') {
     DJ_BRAISES.forEach(function (p) {

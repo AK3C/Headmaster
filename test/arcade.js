@@ -1177,10 +1177,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * minutes : une mare posee au mauvais endroit coupe le couloir qui menait a
    * l'escalier, et la partie est perdue d'avance sans que rien ne le dise. */
   {
-    ok('trois etages par biome, puis on reboucle',
-      [1, 3, 4, 6, 7, 9, 10].map((e) => e + ':' + ctx.djBiome(e)).join(' '),
-      ctx.djBiome(1) === 'grotte' && ctx.djBiome(3) === 'grotte' && ctx.djBiome(4) === 'lac'
-        && ctx.djBiome(6) === 'lac' && ctx.djBiome(7) === 'volcan' && ctx.djBiome(10) === 'grotte');
+    // ON PART DE LA FORET : commencer au grand jour et s'enfoncer ensuite sous la
+    // pierre, sous l'eau, puis dans le feu, raconte la descente. Le noir d'abord ne
+    // raconte rien.
+    ok('quatre biomes, trois etages chacun, puis on reboucle',
+      [1, 3, 4, 6, 7, 9, 10, 12, 13].map((e) => e + ':' + ctx.djBiome(e)).join(' '),
+      ctx.djBiome(1) === 'foret' && ctx.djBiome(3) === 'foret' && ctx.djBiome(4) === 'grotte'
+        && ctx.djBiome(7) === 'lac' && ctx.djBiome(10) === 'volcan' && ctx.djBiome(13) === 'foret');
 
     // un monde minimal : `djPose` veut des ennemis a semer
     ctx.DJ_MONDE = { types: {}, heros: [], ennemis: [{ id: 'x', nom: 'Gnark', num: 19,
@@ -1241,19 +1244,39 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     // LA LAVE ECLAIRE. C'est le lien entre le decor et la lumiere : une mare de lave qui
     // n'eclaire pas est une image chaude posee sur un sol froid, et ca se voit.
     {
-      const e = { graine: 4242, etage: 7, tour: 0, journal: [], flottants: [], types: {},
-        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
-      ctx.djPose(e, 7);
-      const chauds = (e.feux || []).filter((f) => /255,110,30/.test(f.col || ''));
+      const monte = (et) => {
+        const e = { graine: 4242, etage: et, tour: 0, journal: [], flottants: [], types: {},
+          acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+        ctx.djPose(e, et);
+        return e;
+      };
+      const v = monte(10);
+      const chauds = (v.feux || []).filter((f) => /255,110,30/.test(f.col || ''));
       ok('au volcan, la lave entre dans la couche de lumiere',
-        e.biome + ' — ' + e.liquide.size + ' cases de lave, ' + chauds.length + ' foyers',
-        e.biome === 'volcan' && (e.liquide.size === 0 || chauds.length > 0));
-      const e2 = { graine: 4242, etage: 1, tour: 0, journal: [], flottants: [], types: {},
-        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1)] };
-      ctx.djPose(e2, 1);
+        v.biome + ' — ' + v.liquide.size + ' cases de lave, ' + chauds.length + ' foyers',
+        v.biome === 'volcan' && (v.liquide.size === 0 || chauds.length > 0));
+      const gr = monte(4);
       ok('... et pas a la grotte, ou seules les torches brulent',
-        e2.biome + ' — ' + (e2.feux || []).length + ' torches',
-        e2.biome === 'grotte' && !(e2.feux || []).some((f) => /255,110,30/.test(f.col || '')));
+        gr.biome + ' — ' + (gr.feux || []).length + ' torches',
+        gr.biome === 'grotte' && !(gr.feux || []).some((f) => /255,110,30/.test(f.col || '')));
+
+      /* LA FORET N'EST PAS UNE GROTTE REPEINTE. Trois faits le disent, et chacun a
+       * failli etre oublie : ses tuiles sont d'une AUTRE FAMILLE (feuillage et herbe,
+       * pas roche et pierre), sa lumiere tombe du CIEL au milieu des clairieres au lieu
+       * d'etre accrochee aux murs, et son ambiance est CLAIRE — le meme voile que la
+       * grotte donnait une foret de nuit, c'est-a-dire une grotte avec des feuilles. */
+      const f = monte(1);
+      ok('la foret a ses propres tuiles, pas la roche repeinte',
+        'style=' + ctx.djPalette(f).style + ' vs grotte=' + (ctx.djPalette(gr).style || 'roche'),
+        ctx.djPalette(f).style === 'foret' && ctx.djPalette(gr).style !== 'foret');
+      const auMur = (e2) => (e2.feux || []).filter((x) => x.y % 1 !== 0).length;
+      ok('... sa lumiere tombe du ciel, elle n est pas accrochee aux murs',
+        f.feux.length + ' trouees, dont ' + auMur(f) + ' sur un mur (grotte : ' + auMur(gr) + ')',
+        f.feux.length > 0 && auMur(f) === 0 && auMur(gr) > 0);
+      const opacite = (b) => +(/[\d.]+\)$/.exec(ctx.DJ_BIOMES[b].ambiance) || ['1'])[0].replace(')', '');
+      ok('... et il y fait JOUR : son voile est bien plus clair que celui de la grotte',
+        'foret ' + opacite('foret') + ' vs grotte ' + opacite('grotte'),
+        opacite('foret') < opacite('grotte') / 1.5);
     }
 
     ok('le commutateur beau / rapide existe et bascule',
