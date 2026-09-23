@@ -309,7 +309,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   overflow:hidden;text-overflow:ellipsis}
 .jr .tete .c{font-size:9px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase}
 .jr.j1 .tete .c{color:var(--bleu)} .jr.j2 .tete .c{color:var(--vio)}
+.jr .tete .niv{font:700 9px/1 var(--mono);letter-spacing:.04em;color:var(--ambre);
+  padding:2px 4px;border:1px solid #4a3720;border-radius:4px;background:#1a1409;flex:none}
 .jr .pv{height:5px;border-radius:3px;background:#1b2636;overflow:hidden}
+/* L'EXPERIENCE sous la vie, deux fois plus fine : on la surveille du coin de l'oeil,
+   on ne prend pas de decision dessus. */
+.jr .xp{height:2px;border-radius:2px;background:#151d2a;overflow:hidden}
+.jr .xp i{display:block;height:100%;background:var(--vio);border-radius:2px;transition:width .3s}
+.jr .atk .eff{font:700 8.5px/1 var(--mono);letter-spacing:.04em;padding:1px 3px;border-radius:3px;
+  margin-left:4px}
+.jr .atk .eff.sup{background:#2f6b2a;color:#dfffd2}
+.jr .atk .eff.inf{background:#5a3020;color:#ffd7c4}
+.jr .atk .eff.nul{background:#3a3340;color:#b9b0c4}
 .jr .pv i{display:block;height:100%;background:var(--vert);border-radius:3px;transition:width .25s}
 .jr .pv.moyen i{background:var(--ambre)} .jr .pv.bas i{background:var(--rouge)}
 .jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;
@@ -408,16 +419,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   </div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
-      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="n" id="djN1">—</span>
+      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="n" id="djN1">—</span><span class="niv" id="djL1"></span>
         <span class="c">stylet</span></span></div>
       <div class="pv" id="djPv1"><i></i></div>
+      <div class="xp" id="djXp1"><i></i></div>
       <div class="atk" id="djA1"></div>
       <div class="pied"><button id="djW1">attendre</button><span class="etat" id="djE1"></span></div>
     </div>
     <div class="jr j2" id="djP2">
-      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="n" id="djN2">—</span>
+      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="n" id="djN2">—</span><span class="niv" id="djL2"></span>
         <span class="c">clavier · Z Q S D · 1-4</span></span></div>
       <div class="pv" id="djPv2"><i></i></div>
+      <div class="xp" id="djXp2"><i></i></div>
       <div class="atk" id="djA2"></div>
       <div class="pied"><button id="djW2">attendre</button><span class="etat" id="djE2"></span></div>
     </div>
@@ -2645,6 +2658,13 @@ function djPas(e) {
 
 function djAgit(e, a, choix) {
   if (!choix || a.pv <= 0) return;
+  // ENDORMI, ON NE JOUE PAS. Le tour est consomme, le compteur descend : c'est la seule
+  // facon qu'un piege coute quelque chose sans jamais tuer.
+  if (a.dort > 0) {
+    a.dort--;
+    if (a.dort === 0) djDit(e, a.nom + ' se réveille.', '');
+    return;
+  }
   if (choix.t === 'attend') return;
   if (choix.t === 'pas') {
     var nx = a.x + choix.dx, ny = a.y + choix.dy;
@@ -2661,6 +2681,16 @@ function djAgit(e, a, choix) {
     }
     a.ax = a.x; a.ay = a.y; a.at = Date.now();
     a.x = nx; a.y = ny;
+    if (a.k === 'joueur') {
+      djDeclenche(e, a, nx, ny);
+      if (e.salleMonstre && !e.salleMonstre.vue) {
+        var sm = e.salleMonstre;
+        if (a.x >= sm.x && a.x < sm.x + sm.w && a.y >= sm.y && a.y < sm.y + sm.h) {
+          sm.vue = true;
+          djDit(e, 'SALLE MONSTRE ! ' + sm.combien + ' ennemis vous encerclent.', 'mal');
+        }
+      }
+    }
     return;
   }
   if (choix.t === 'attaque') {
@@ -2710,6 +2740,11 @@ function djFrappe(e, a, c, mv) {
   if (c.pv <= 0) {
     djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
       c.k === 'joueur' ? 'mal' : 'bien');
+    if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
+    if (c.boss) {
+      e.fini = 'gagne';
+      djDit(e, 'Le gardien de l\'étage est tombé. Vous avez gagné !', 'bien');
+    }
   }
 }
 
@@ -2769,19 +2804,290 @@ function djFlotte(e, a, texte, couleur) {
 
 /* ------------------------------------------------------------- fabriquer un etage ---*/
 
-function djActeur(fiche, k, joueur) {
+/* ===================================================== NIVEAUX ET EXPERIENCE ===
+ * Un Pokemon n'est plus une fiche figee : il a un NIVEAU, et ce niveau decide de tout —
+ * ses statistiques, et surtout les quatre attaques qu'il connait. Ce sont les vraies
+ * listes d'apprentissage du jeu : a un niveau donne, on connait les quatre DERNIERES
+ * attaques apprises. C'est ce qui fait qu'un Salameche de niveau 7 ne lance pas
+ * Deflagration.
+ */
+var DJ_APPRIS = {};            // espece -> tableau d'apprentissage, demande une fois
+
+function djFiche(id) { return (DJ_MONDE && DJ_MONDE.especes && DJ_MONDE.especes[id]) || null; }
+
+/** Les statistiques a un niveau donne. La vie monte plus vite que le reste : sans ca, un
+ *  echange au niveau 5 se joue en un coup et l'on meurt sans avoir compris. */
+function djStat(base, niveau) { return Math.max(1, Math.round(base * niveau / 40 + 4)); }
+function djPvMax(base, niveau) {
+  return Math.max(5, Math.round((base && base.hp ? base.hp : 50) * niveau / 25 + niveau * 1.5 + 12));
+}
+/** Ce qu'il faut d'experience pour passer au niveau suivant. */
+function djSeuil(niveau) { return Math.round(12 * Math.pow(Math.max(1, niveau), 1.55)); }
+/** Ce que rapporte une victime. */
+function djGain(niveau) { return Math.round(6 * Math.max(1, niveau) + 4); }
+
+/**
+ * LES QUATRE ATTAQUES A CE NIVEAU : les quatre dernieres apprises.
+ *
+ * AVEC UN PLANCHER DE TROIS, et c'est une vraie decision. Les premiers niveaux d'un
+ * Pokemon sont surtout des capacites de STATUT — Rugissement, Mimi-Queue — que ce moteur
+ * ne joue pas : au niveau 5, la plupart des especes n'avaient donc qu'UN bouton, et le
+ * combat se resumait a taper la meme chose. On complete avec les attaques SUIVANTES,
+ * dans l'ordre ou elles s'apprennent, et jamais au-dela de quinze niveaux d'avance. La
+ * regle « le niveau decide » tient toujours : on recoit ses attaques les plus PRECOCES,
+ * pas les plus fortes. Un Salameche de niveau 7 n'aura jamais Deflagration.
+ */
+function djMovesDe(id, niveau) {
+  var tout = DJ_APPRIS[id] || [];
+  var dispo = tout.filter(function (m) { return m.n <= niveau; });
+  if (dispo.length < 3) {
+    tout.forEach(function (m) {
+      if (dispo.length >= 3 || m.n <= niveau || m.n > niveau + 15) return;
+      dispo.push(m);
+    });
+  }
+  if (!dispo.length) dispo = tout.slice(0, 1);
+  return dispo.slice(-4).map(function (m) {
+    return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, zone: m.z, pp: m.pp, reste: m.pp, niv: m.n };
+  });
+}
+
+/** Le tableau d'apprentissage d'une espece, tire une fois puis garde. */
+function djApprendCharge(id) {
+  if (DJ_APPRIS[id]) return Promise.resolve(DJ_APPRIS[id]);
+  if (typeof fetch !== 'function') { DJ_APPRIS[id] = []; return Promise.resolve([]); }
+  return fetch(api('/api/pmd/apprend?id=' + encodeURIComponent(id)))
+    .then(function (r) { return r.json(); })
+    .then(function (t) { DJ_APPRIS[id] = Array.isArray(t) ? t : []; return DJ_APPRIS[id]; })
+    .catch(function () { DJ_APPRIS[id] = []; return []; });
+}
+
+function djActeur(id, niveau, k, joueur) {
+  var f = djFiche(id) || { n: 25, t: ['Normal'], s: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, m: id, f: '' };
   var a = {
-    k: k, joueur: joueur || 0, id: fiche.id, nom: fiche.nom, num: fiche.num,
-    types: fiche.types || ['Normal'], stats: fiche.stats,
-    moves: (fiche.moves || []).map(function (m) {
-      return { id: m.id, nom: m.nom, type: m.type, cat: m.cat, p: m.p, zone: m.zone,
-        pp: m.pp, reste: m.pp };
-    }),
-    x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0,
+    k: k, joueur: joueur || 0, espece: id, nom: f.m, num: f.n, forme: f.f || '',
+    types: f.t || ['Normal'], base: f.s, niveau: niveau || 5, xp: 0,
+    moves: djMovesDe(id, niveau || 5),
+    x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0, dort: 0,
   };
-  a.pvMax = djPvMax(fiche.stats);
+  djStats(a);
   a.pv = a.pvMax;
   return a;
+}
+
+/** Recalcule ce qui depend du niveau. Appele a la naissance, a chaque niveau et a
+ *  chaque evolution — les trois seuls moments ou ca change. */
+function djStats(a) {
+  var b = a.base || { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 };
+  a.stats = {
+    hp: b.hp, atk: djStat(b.atk, a.niveau), def: djStat(b.def, a.niveau),
+    spa: djStat(b.spa, a.niveau), spd: djStat(b.spd, a.niveau), spe: djStat(b.spe, a.niveau),
+  };
+  a.pvMax = djPvMax(b, a.niveau);
+}
+
+/**
+ * GAGNER DE L'EXPERIENCE. Les deux heros en recoivent, pas seulement celui qui a porte le
+ * coup : a deux sur un ecran, faire diverger les niveaux serait condamner celui qui a eu
+ * la malchance d'arriver second. Celui qui frappe en prend un peu plus.
+ */
+function djXp(e, tueur, victime) {
+  var gain = djGain(victime.niveau);
+  e.acteurs.forEach(function (a) {
+    if (a.k !== 'joueur' || a.pv <= 0) return;
+    var part = (a === tueur) ? gain : Math.round(gain * 0.6);
+    a.xp += part;
+    while (a.xp >= djSeuil(a.niveau) && a.niveau < 100) {
+      a.xp -= djSeuil(a.niveau);
+      djMonte(e, a);
+    }
+  });
+}
+
+function djMonte(e, a) {
+  a.niveau++;
+  var avant = a.pvMax;
+  djStats(a);
+  a.pv = Math.min(a.pvMax, a.pv + (a.pvMax - avant));
+  djDit(e, a.nom + ' passe au niveau ' + a.niveau + ' !', 'bien');
+  // LES NOUVELLES ATTAQUES. On ne remplace pas la liste en silence : savoir qu'on vient
+  // d'apprendre quelque chose est la moitie du plaisir de monter d'un niveau.
+  var neuves = (DJ_APPRIS[a.espece] || []).filter(function (m) { return m.n === a.niveau; });
+  if (neuves.length) {
+    var garde = {};
+    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
+    a.moves = djMovesDe(a.espece, a.niveau);
+    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
+    neuves.forEach(function (m) { djDit(e, a.nom + ' apprend ' + m.m + ' !', 'bien'); });
+  }
+  djEvolue(e, a);
+}
+
+/**
+ * L'EVOLUTION. Elle garde le niveau, l'experience et la part de vie — on ne soigne pas
+ * en evoluant, et on ne repart pas de zero. Seules les evolutions PAR NIVEAU existent
+ * ici : une pierre ou un echange n'ont pas de sens dans un donjon.
+ */
+function djEvolue(e, a) {
+  var f = djFiche(a.espece);
+  if (!f || !f.e || !f.e.n || a.niveau < f.e.n) return;
+  var suite = djFiche(f.e.i);
+  if (!suite) return;
+  var part = a.pv / a.pvMax;
+  var ancien = a.nom;
+  a.espece = f.e.i; a.nom = suite.m; a.num = suite.n; a.forme = suite.f || '';
+  a.types = suite.t; a.base = suite.s;
+  djStats(a);
+  a.pv = Math.max(1, Math.round(a.pvMax * part));
+  djApprendCharge(a.espece).then(function () {
+    var garde = {};
+    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
+    a.moves = djMovesDe(a.espece, a.niveau);
+    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
+    djRendBas();
+  });
+  djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
+}
+
+/* ============================================================== LES PIEGES ===
+ * Ils sont INVISIBLES tant qu'on n'a pas marche dessus — c'est ce qui en fait des pieges
+ * et pas des obstacles. Une fois declenches ils restent affiches : on ne refait pas deux
+ * fois la meme erreur au meme endroit, et c'est une information qui se partage a deux.
+ */
+var DJ_PIEGES = {
+  pics: { nom: 'pics', col: '#c0433a' },
+  sommeil: { nom: 'gaz soporifique', col: '#8a7ad6' },
+  bond: { nom: 'trappe', col: '#4cc2ff' },
+  alarme: { nom: 'alarme', col: '#d29922' },
+};
+
+function djPiege(e, x, y) { return (e.pieges && e.pieges[x + ',' + y]) || null; }
+
+/** Ce qu'un piege fait. Aucun ne tue : perdre une partie a deux sur une case invisible
+ *  serait une punition, pas une surprise. */
+function djDeclenche(e, a, x, y) {
+  var p = djPiege(e, x, y);
+  if (!p || p.vu === 2) return;
+  p.vu = 2;
+  if (p.t === 'pics') {
+    var d = Math.max(2, Math.round(a.pvMax * 0.12));
+    a.pv = Math.max(1, a.pv - d);
+    a.touche = Date.now();
+    djFlotte(e, a, '−' + d, '#ff9d8a');
+    djDit(e, a.nom + ' marche sur des pics. −' + d + ' PV.', 'mal');
+  } else if (p.t === 'sommeil') {
+    a.dort = 3;
+    djDit(e, a.nom + ' respire un gaz soporifique et s\'endort.', 'mal');
+  } else if (p.t === 'bond') {
+    var libres = [];
+    for (var yy = 0; yy < e.carte.h; yy++) for (var xx = 0; xx < e.carte.w; xx++) {
+      if (djPassable(e, xx, yy) && !djActeurEn(e, xx, yy)) libres.push([xx, yy]);
+    }
+    if (libres.length) {
+      var c = libres[Math.floor(Math.random() * libres.length)];
+      a.x = c[0]; a.y = c[1]; a.ax = c[0]; a.ay = c[1];
+      djDit(e, a.nom + ' tombe dans une trappe et atterrit plus loin !', 'mal');
+    }
+  } else if (p.t === 'alarme') {
+    var n = 0;
+    djAutour(e.carte, a.x, a.y).forEach(function (q) {
+      if (n >= 2 || !djPassable(e, q.x, q.y) || djActeurEn(e, q.x, q.y)) return;
+      var m = djEnnemi(e, e.etage);
+      if (!m) return;
+      m.x = q.x; m.y = q.y; m.ax = q.x; m.ay = q.y;
+      e.acteurs.push(m); n++;
+    });
+    djDit(e, 'Une alarme retentit — ' + (n || 'aucun') + ' ennemi(s) accourent !', 'mal');
+  }
+}
+
+/* ========================================================= PEUPLER UN ETAGE ===
+ * Le niveau des ennemis suit l'etage, et l'espece suit le BIOME : un Pokemon de feu dans
+ * un lac souterrain est une faute qui se voit tout de suite. Les premiers etages ne
+ * tirent que des especes de base — croiser un Dracolosse au deuxieme etage n'est pas une
+ * difficulte, c'est une fin de partie.
+ */
+function djEspeceHasard(e, etage) {
+  var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || [];
+  if (!pool.length) return null;
+  var rang = etage < 4 ? 0 : etage < 9 ? 1 : 2;
+  var bons = pool.filter(function (id) {
+    var f = djFiche(id);
+    return f && (f.r || 0) <= rang;
+  });
+  var liste = bons.length ? bons : pool;
+  return liste[Math.floor(Math.random() * liste.length)];
+}
+
+function djNiveauEtage(etage) { return Math.max(3, Math.round(3 + etage * 2.2)); }
+
+function djEnnemi(e, etage, niveauBonus) {
+  var id = djEspeceHasard(e, etage);
+  if (!id) return null;
+  var m = djActeur(id, Math.max(2, djNiveauEtage(etage) + (niveauBonus || 0)), 'ennemi', 0);
+  djApprendCharge(id).then(function () { m.moves = djMovesDe(id, m.niveau); });
+  return m;
+}
+
+/**
+ * LE BOSS. Un par tour de roue des biomes, au douzieme etage : une espece qui ne s'evolue
+ * plus, dix niveaux au-dessus, deux fois et demie la vie. Il ne bouge pas de sa salle —
+ * un boss qui poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui
+ * est exactement le contraire de ce qu'on veut a deux.
+ */
+function djBoss(e, etage) {
+  var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
+  if (!pool.length) return null;
+  var id = pool[Math.floor(Math.random() * pool.length)];
+  var b = djActeur(id, djNiveauEtage(etage) + 10, 'ennemi', 0);
+  djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
+  b.boss = true;
+  b.pvMax = Math.round(b.pvMax * 2.5);
+  b.pv = b.pvMax;
+  return b;
+}
+
+/**
+ * LA SALLE MONSTRE. Une salle pleine, qui ne se voit qu'en y entrant. C'est le moment de
+ * Donjon Mystere ou l'on choisit entre fuir et lacher une attaque de zone — donc la seule
+ * raison d'avoir des attaques de zone. A partir du troisieme etage, une chance sur trois.
+ */
+function djSalleMonstre(e, etage) {
+  if (etage < 3 || !e.carte.salles || e.carte.salles.length < 3) return;
+  if ((djH2(e.graine, etage) % 3) !== 0) return;
+  var s = e.carte.salles[1 + (djH2(etage, e.graine) % (e.carte.salles.length - 1))];
+  if (!s) return;
+  var combien = 5 + (djH2(s.x, s.y) % 5);
+  var poses = 0;
+  for (var essai = 0; essai < 60 && poses < combien; essai++) {
+    var x = s.x + (djH2(essai, s.x) % s.w), y = s.y + (djH2(essai + 7, s.y) % s.h);
+    if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    var m = djEnnemi(e, etage);
+    if (!m) break;
+    m.x = x; m.y = y; m.ax = x; m.ay = y;
+    e.acteurs.push(m);
+    poses++;
+  }
+  if (poses) e.salleMonstre = { x: s.x, y: s.y, w: s.w, h: s.h, vue: false, combien: poses };
+}
+
+/** Les pieges : quelques-uns par etage, jamais sur l'escalier ni au depart. */
+function djPieges(e, etage, depart) {
+  e.pieges = {};
+  var noms = Object.keys(DJ_PIEGES);
+  var combien = Math.min(3 + Math.floor(etage / 2), 10);
+  var salles = e.carte.salles || [];
+  for (var i = 0; i < combien * 6 && Object.keys(e.pieges).length < combien; i++) {
+    var s = salles[djH2(i, etage) % Math.max(1, salles.length)];
+    if (!s) break;
+    var x = s.x + (djH2(i * 3, s.x) % s.w), y = s.y + (djH2(i * 5, s.y) % s.h);
+    if (!djPassable(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    if (Math.abs(x - depart.x) <= 2 && Math.abs(y - depart.y) <= 2) continue;
+    if (e.pieges[x + ',' + y]) continue;
+    e.pieges[x + ',' + y] = { t: noms[djH2(i, x + y) % noms.length], vu: 0 };
+  }
 }
 
 /**
@@ -2881,26 +3187,36 @@ function djPose(e, etage) {
     a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.choix = null;
     if (a.pv <= 0) a.pv = Math.max(1, Math.round(a.pvMax * 0.3));   // on remonte K.O. a l'etage suivant
   });
+  djPieges(e, etage, depart);
+  e.salleMonstre = null;
+  e.boss = null;
+  // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien
+  // d'autre a y faire que le battre. Les etages ordinaires, eux, se peuplent au hasard.
+  if (etage % 12 === 0) {
+    var b = djBoss(e, etage);
+    if (b) {
+      var sb = c.salles[c.salles.length - 1] || c.salles[0];
+      var cb = djCentre(sb);
+      b.x = cb.x; b.y = cb.y === e.escalier.y ? cb.y + 1 : cb.y;
+      b.ax = b.x; b.ay = b.y;
+      if (djPassable(e, b.x, b.y)) { e.acteurs.push(b); e.boss = b; }
+    }
+  }
   var combien = Math.min(3 + etage, 9);
   for (var i = 0; i < combien && DJ_MONDE; i++) {
     var salle = c.salles[1 + Math.floor(alea() * Math.max(1, c.salles.length - 1))];
     if (!salle) break;
-    var fiche = DJ_MONDE.ennemis[Math.floor(alea() * DJ_MONDE.ennemis.length)];
-    var m = djActeur(fiche, 'ennemi', 0);
+    var m = djEnnemi(e, etage);
+    if (!m) break;
     m.x = salle.x + Math.floor(alea() * salle.w);
     m.y = salle.y + Math.floor(alea() * salle.h);
     m.ax = m.x; m.ay = m.y;
     if (!djPassable(e, m.x, m.y) || djActeurEn(e, m.x, m.y)) continue;
-    // Les etages se durcissent : un ennemi du huitieme frappe plus fort que celui du
-    // premier, sinon descendre ne veut rien dire.
-    var gain = 1 + (etage - 1) * 0.12;
-    m.stats = { hp: m.stats.hp, atk: Math.round(m.stats.atk * gain), def: Math.round(m.stats.def * gain),
-      spa: Math.round(m.stats.spa * gain), spd: Math.round(m.stats.spd * gain), spe: m.stats.spe };
-    m.pvMax = Math.round(djPvMax(m.stats) * gain); m.pv = m.pvMax;
     e.acteurs.push(m);
   }
+  djSalleMonstre(e, etage);
   djDit(e, 'Étage ' + etage + ' — ' + djPalette(e).nom
-    + '. Trouvez l\'escalier : il faut y être à DEUX.', 'bien');
+    + (e.boss ? '. ' + e.boss.nom + ' vous attend.' : '. Trouvez l\'escalier : à DEUX.'), 'bien');
   return e;
 }
 
@@ -2946,13 +3262,15 @@ function djFeux(e) {
  * colonnes change d'une espece a l'autre —, elle est dans l'`AnimData.xml` a cote. On
  * le lit donc avant la planche. Tout echoue en silence : sans image, `djPastille`
  * dessine un jeton de couleur et la partie continue. */
-function djImage(num) {
-  var cle = String(num);
+function djImage(num, forme) {
+  var cle = String(num) + (forme ? '/' + forme : '');
   if (DJ_IMAGES[cle]) return DJ_IMAGES[cle];
   var o = { pret: false, l: 32, h: 40, n: 4, img: null };
   DJ_IMAGES[cle] = o;
   if (typeof Image !== 'function' || typeof fetch !== 'function') return o;
-  var d4 = ('0000' + num).slice(-4);
+  // Une forme regionale a SA planche, dans un sous-dossier : `sprite/0052/0001/`. Sans
+  // ce chemin, un Miaouss d'Alola s'affichait avec le sprite du Miaouss de Kanto.
+  var d4 = ('0000' + num).slice(-4) + (forme ? '/' + forme : '');
   fetch(api('/api/pmd/f/sprite/' + d4 + '/AnimData.xml'))
     .then(function (r) { return r.ok ? r.text() : ''; })
     .then(function (xml) {
@@ -2973,8 +3291,9 @@ function djImage(num) {
   return o;
 }
 
-function djPortrait(num) {
-  return api('/api/pmd/f/portrait/' + ('0000' + num).slice(-4) + '/Normal.png');
+function djPortrait(num, forme) {
+  return api('/api/pmd/f/portrait/' + ('0000' + num).slice(-4)
+    + (forme ? '/' + forme : '') + '/Normal.png');
 }
 
 /* ------------------------------------------------------------------- le dessin ---*/
@@ -3152,6 +3471,8 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
       if (!e.vu[y * e.carte.w + x] || !djLibre(e.carte, x, y)) continue;
       if (djLiquide(e, x, y)) { mares.push([x, y, vis]); continue; }
       djSol(g, e, P, x, y, ox + x * t, oy + y * t, t, vis);
+      var pg = djPiege(e, x, y);
+      if (pg && pg.vu === 2) djPiegeRend(g, pg, ox + x * t, oy + y * t, t, vis);
       if (x === e.escalier.x && y === e.escalier.y) djEscalier(g, ox + x * t, oy + y * t, t, vis);
     }
   }
@@ -3355,6 +3676,27 @@ function djDecor(g, e, x, y, px, py, t, n) {
     g.ellipse(0, 0, t * 0.16, t * 0.1, (n % 6) / 2, 0, 6.3);
     g.fill();
   }
+  g.restore();
+}
+
+/** UN PIEGE NE SE DESSINE QU'UNE FOIS DECLENCHE — sinon ce n'est plus un piege. Mais il
+ *  reste affiche ensuite : on ne refait pas deux fois la meme erreur au meme endroit, et
+ *  a deux, l'un previent l'autre sans avoir a parler. */
+function djPiegeRend(g, pg, px, py, t, vis) {
+  var d = DJ_PIEGES[pg.t] || { col: '#c0433a' };
+  g.save();
+  g.globalAlpha = vis ? 0.85 : 0.35;
+  g.strokeStyle = d.col;
+  g.lineWidth = Math.max(1.5, t * 0.05);
+  g.beginPath();
+  g.arc(px + t / 2, py + t / 2, t * 0.3, 0, 6.3);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(px + t * 0.32, py + t * 0.32);
+  g.lineTo(px + t * 0.68, py + t * 0.68);
+  g.moveTo(px + t * 0.68, py + t * 0.32);
+  g.lineTo(px + t * 0.32, py + t * 0.68);
+  g.stroke();
   g.restore();
 }
 
@@ -3747,7 +4089,17 @@ function djActeurRend(g, a, ox, oy, t) {
     g.stroke();
   }
 
-  var im = djImage(a.num);
+  // LE BOSS SE VOIT DE LOIN : plus grand, et cercle d'un anneau ambre qui palpite. Un
+  // boss qu'on prend pour un ennemi ordinaire n'est pas un boss.
+  if (a.boss) {
+    var bat = 0.5 + 0.5 * Math.sin(Date.now() / 300);
+    g.strokeStyle = 'rgba(210,153,34,' + (0.35 + bat * 0.45) + ')';
+    g.lineWidth = Math.max(2, t * 0.06);
+    g.beginPath();
+    g.ellipse(px, py + t * 0.22, t * (0.42 + bat * 0.05), t * (0.2 + bat * 0.02), 0, 0, 6.3);
+    g.stroke();
+  }
+  var im = djImage(a.num, a.forme);
   var clignote = Date.now() - (a.touche || 0) < 260 && Math.floor(Date.now() / 60) % 2 === 0;
   if (clignote) g.globalAlpha = 0.45;
   if (im.pret && im.img) {
@@ -3759,7 +4111,7 @@ function djActeurRend(g, a, ox, oy, t) {
      * Bulbizarre et Salameche. On cale donc a 0,64 — aligner le BAS DU CADRE sur le sol,
      * ce qui parait evident, remontait tout le monde d'un tiers de cadre, et l'ombre
      * restait seule sur la case. */
-    var ech = t / 34;
+    var ech = (t / 34) * (a.boss ? 1.5 : 1);
     var ll = im.l * ech, hh = im.h * ech;
     var f = age < 260 ? Math.floor(Date.now() / 80) % im.n : 0;
     g.drawImage(im.img, f * im.l, (a.dir || 0) * im.h, im.l, im.h,
@@ -3833,10 +4185,17 @@ function djRendBas() {
     if (pan) pan.classList.toggle('ko', !a || a.pv <= 0);
     var nom = $('#djN' + n);
     if (nom) nom.textContent = a ? a.nom : '—';
+    var niv = $('#djL' + n);
+    if (niv) niv.textContent = a ? 'N.' + a.niveau : '';
+    var xp = $('#djXp' + n);
+    if (xp && a && xp.children && xp.children[0]) {
+      xp.children[0].style.width = Math.round(100 * Math.min(1, a.xp / djSeuil(a.niveau))) + '%';
+    }
     var im = $('#djIm' + n);
-    if (im && a && im.getAttribute('data-num') !== String(a.num)) {
-      im.setAttribute('data-num', String(a.num));
-      im.src = djPortrait(a.num);
+    var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '');
+    if (im && a && im.getAttribute('data-num') !== cleIm) {
+      im.setAttribute('data-num', cleIm);
+      im.src = djPortrait(a.num, a.forme);
     }
     var pv = $('#djPv' + n);
     if (pv && a) {
@@ -3847,7 +4206,7 @@ function djRendBas() {
     }
     var etat = $('#djE' + n);
     if (etat) {
-      var dit = !a || a.pv <= 0 ? 'K.O.' : a.choix ? 'prêt' : 'à toi';
+      var dit = !a || a.pv <= 0 ? 'K.O.' : a.dort > 0 ? 'dort' : a.choix ? 'prêt' : 'à toi';
       etat.textContent = dit;
       etat.classList.toggle('pret', !!(a && a.choix));
     }
@@ -3869,6 +4228,17 @@ function djAttaquesRend(n, a) {
     var d = document.createElement('span');
     d.className = 'd';
     d.textContent = mv.type + ' · ' + mv.p + ' · ' + mv.reste + '/' + mv.pp + (mv.zone ? ' · zone' : '');
+    /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
+     * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
+     * fois le coup parti. Quand un ennemi est colle, chaque bouton dit ce qu'il vaut
+     * CONTRE LUI. */
+    var e2 = djEffCible(a, mv);
+    if (e2) {
+      var badge = document.createElement('span');
+      badge.className = 'eff ' + (e2.m === 0 ? 'nul' : e2.m > 1 ? 'sup' : 'inf');
+      badge.textContent = e2.txt;
+      d.appendChild(badge);
+    }
     b.append(t, d);
     b.disabled = mv.reste <= 0 || a.pv <= 0;
     b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
@@ -3878,6 +4248,16 @@ function djAttaquesRend(n, a) {
     }(i));
     boite.appendChild(b);
   }
+}
+
+/** Ce que vaut une attaque contre l'ennemi le plus proche — rien s'il n'y en a pas. */
+function djEffCible(a, mv) {
+  if (!DJ || !a || a.pv <= 0) return null;
+  var c = djCibles(DJ, a, mv)[0];
+  if (!c) return null;
+  var m = djEff(DJ.types, mv.type, c.types);
+  if (m === 1) return null;
+  return { m: m, txt: m === 0 ? '✕' : m >= 4 ? '×4' : m === 2 ? '×2' : m <= 0.25 ? '×¼' : '×½' };
 }
 
 function djCouleurType(t) {
@@ -3893,7 +4273,10 @@ function djCouleurType(t) {
 
 function djRendHaut() {
   var e = $('#djEtage');
-  if (e) e.textContent = DJ ? 'ÉTAGE ' + DJ.etage : '';
+  if (e) {
+    e.textContent = DJ ? 'ÉTAGE ' + DJ.etage
+      + (DJ.boss && DJ.boss.pv > 0 ? ' · ' + String(DJ.boss.nom).toUpperCase() : '') : '';
+  }
   var et = $('#djEtat');
   if (et) et.textContent = DJ && DJ.coupe ? 'écran séparé' : '';
   var j = $('#djJournal');
@@ -3969,19 +4352,32 @@ async function djOuvre() {
     DJ_MONDE = await fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
       .catch(function () { return null; });
   }
-  if (!DJ_MONDE || !DJ_MONDE.heros || !DJ_MONDE.heros.length) {
+  if (!DJ_MONDE || !DJ_MONDE.especes || !Object.keys(DJ_MONDE.especes).length) {
     DJ = null;
     var j = $('#djJournal');
     if (j) j.textContent = 'le donjon est injoignable — le simulateur ne répond pas';
     return;
   }
-  var choix = DJ_MONDE.heros.slice();
-  var un = choix.splice(Math.floor(Math.random() * choix.length), 1)[0];
-  var deux = choix.splice(Math.floor(Math.random() * choix.length), 1)[0];
+  /* LES DEUX HEROS SE TIRENT DANS TOUT LE DEX, mais parmi les especes de BASE qui
+   * s'evoluent AVANT le niveau 22 : commencer en Dracolosse ne laisse rien a devenir, et
+   * une espece qui n'evolue jamais prive de la meilleure recompense du jeu. */
+  var djChoixHeros = Object.keys(DJ_MONDE.especes).filter(function (id) {
+    var f = DJ_MONDE.especes[id];
+    return f && (f.r || 0) === 0 && f.e && f.e.n && f.e.n <= 22;
+  });
+  if (djChoixHeros.length < 2) djChoixHeros = Object.keys(DJ_MONDE.especes);
+  var un = djChoixHeros[Math.floor(Math.random() * djChoixHeros.length)];
+  var deux = un;
+  for (var essai = 0; essai < 40 && deux === un; essai++) {
+    deux = djChoixHeros[Math.floor(Math.random() * djChoixHeros.length)];
+  }
+  // Les listes d'apprentissage AVANT de fabriquer les heros : sans elles, ils naitraient
+  // sans une seule attaque et les quatre boutons seraient vides.
+  await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
   DJ = {
     graine: (Date.now() & 0xffff) || 7, etage: 1, tour: 0, journal: [], flottants: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
-    acteurs: [djActeur(un, 'joueur', 1), djActeur(deux, 'joueur', 2)],
+    acteurs: [djActeur(un, 5, 'joueur', 1), djActeur(deux, 5, 'joueur', 2)],
   };
   djPose(DJ, 1);
   // Les sprites sont l'oeuvre de la communaute PMDCollab, sous CC BY-NC : le credit se

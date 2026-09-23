@@ -4304,7 +4304,7 @@ const PS_CHEMIN = '/api/ps';
  * coupe sur les en-tetes), et ici on veut un delai court — une signature qui tarde
  * bloque une connexion, donc une partie.
  */
-function psGet(cible, binaire) {
+function psGet(cible, binaire, maxi) {
   return new Promise((resolve) => {
     let u;
     try { u = new URL(cible); } catch { return resolve({ error: 'adresse invalide' }); }
@@ -4319,13 +4319,17 @@ function psGet(cible, binaire) {
         res.resume();
         let suite = '';
         try { suite = new URL(loc, u).toString(); } catch {}
-        if (suite) return resolve(psGet(suite, binaire));
+        if (suite) return resolve(psGet(suite, binaire, maxi));
       }
       const bouts = [];
       let taille = 0;
       res.on('data', (c) => {
         taille += c.length;
-        if (taille > 6 * 1024 * 1024) { res.destroy(); return; }
+        // Le plafond protege le relais de sprites d'un fichier absurde. Le tracker de
+        // SpriteCollab pese 11 Mo : sans `maxi`, il arrivait TRONQUE et `JSON.parse`
+        // echouait en silence — le casting du donjon etait vide et personne ne savait
+        // pourquoi.
+        if (taille > (maxi || 6 * 1024 * 1024)) { res.destroy(); return; }
         bouts.push(c);
       });
       const fin = () => {
@@ -4472,26 +4476,28 @@ function psMoves() {
 const PMD_DIR = path.join(STATE_DIR, 'pmd-sprites');
 const PMD_SOURCE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
 
-// Le casting. Le numero est celui du dex NATIONAL, seule cle que SpriteCollab connait ;
-// le nom est ecrit en francais parce que le simulateur, lui, ne parle qu'anglais.
-const PMD_HEROS = [
-  { id: 'pikachu', nom: 'Pikachu', num: 25 },
-  { id: 'charmander', nom: 'Salamèche', num: 4 },
-  { id: 'squirtle', nom: 'Carapuce', num: 7 },
-  { id: 'bulbasaur', nom: 'Bulbizarre', num: 1 },
-  { id: 'eevee', nom: 'Évoli', num: 133 },
-  { id: 'riolu', nom: 'Riolu', num: 447 },
-];
-const PMD_ENNEMIS = [
-  { id: 'rattata', nom: 'Rattata', num: 19 },
-  { id: 'zubat', nom: 'Nosferapti', num: 41 },
-  { id: 'vulpix', nom: 'Goupix', num: 37 },
-  { id: 'magnemite', nom: 'Magnéti', num: 81 },
-  { id: 'machop', nom: 'Machoc', num: 66 },
-  { id: 'meowth', nom: 'Miaouss', num: 52 },
-  { id: 'geodude', nom: 'Racaillou', num: 74 },
-  { id: 'poochyena', nom: 'Medhyèna', num: 261 },
-];
+/**
+ * TOUT LE POKEDEX, et d'ou vient chaque chiffre.
+ *
+ * LES REGLES viennent du simulateur qu'on heberge (`~/showdown/dist/data`) : especes,
+ * doubles types, statistiques de base, evolutions et NIVEAUX D'APPRENTISSAGE. C'est la
+ * meme donnee que Pokepedia, mais lisible par une machine — une page de wiki se scrute,
+ * un dex se lit.
+ *
+ * LES NOMS FRANCAIS viennent de PokeAPI (deux fichiers CSV, langue 5). Le simulateur ne
+ * parle qu'anglais, et « Bulbasaur » dans un jeu francais, c'est un jeu a moitie traduit.
+ *
+ * LES IMAGES viennent de SpriteCollab, et c'est ELLE qui decide du casting : on ne garde
+ * que les especes qu'elle a vraiment dessinees (962 sur 1026), et les formes regionales
+ * qui ont leur propre planche (54). Proposer une espece sans sprite donnerait un jeton de
+ * couleur au milieu de vrais personnages — mieux vaut ne pas la tirer du tout.
+ *
+ * Les trois sources sont fondues UNE FOIS dans `pmd/index.json`. Les 11 Mo du tracker et
+ * les deux CSV ne sont donc telecharges qu'a la premiere partie ; ensuite tout est local.
+ */
+const PMD_CACHE = path.join(STATE_DIR, 'pmd');
+const PMD_TRACKER = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/tracker.json';
+const PMD_CSV = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/';
 
 let PMD_MONDE = null;
 
@@ -4503,11 +4509,75 @@ function pmdDex(fichier) {
   } catch (e) { return null; }
 }
 
+function pmdLitCache(nom) {
+  try { return JSON.parse(fs.readFileSync(path.join(PMD_CACHE, nom), 'utf8')); }
+  catch (e) { return null; }
+}
+function pmdEcritCache(nom, val) {
+  try {
+    fs.mkdirSync(PMD_CACHE, { recursive: true });
+    fs.writeFileSync(path.join(PMD_CACHE, nom), JSON.stringify(val));
+  } catch (e) {}
+}
+
+/** Les formes que SpriteCollab a dessinees : `{ "0052": { ok: 1, f: { alola: 1 } } }`. */
+async function pmdFormes() {
+  const garde = pmdLitCache('formes.json');
+  if (garde) return garde;
+  const r = await psGet(PMD_TRACKER, true, 40 * 1024 * 1024);
+  if (r.error || r.status !== 200 || !r.body) return {};
+  let t = null;
+  try { t = JSON.parse(r.body.toString('utf8')); } catch (e) { return {}; }
+  const out = {};
+  for (const [num, e] of Object.entries(t)) {
+    const f = {};
+    for (const sg of Object.values(e.subgroups || {})) {
+      if (!sg || !sg.name || !(sg.sprite_complete > 0)) continue;
+      f[String(sg.name).toLowerCase()] = null;
+    }
+    // l'index du sous-dossier est la CLE du sous-groupe, pas son rang
+    for (const [cle, sg] of Object.entries(e.subgroups || {})) {
+      if (!sg || !sg.name || !(sg.sprite_complete > 0)) continue;
+      f[String(sg.name).toLowerCase()] = cle;
+    }
+    out[num] = { ok: (e.sprite_complete > 0) ? 1 : 0, f };
+  }
+  pmdEcritCache('formes.json', out);
+  return out;
+}
+
+/** Les noms francais. Les attaques se raccordent par leur nom ANGLAIS — le CSV n'a pas
+ *  les identifiants du simulateur, mais les deux langues portent le meme `move_id`. */
+async function pmdNoms() {
+  const garde = pmdLitCache('noms.json');
+  if (garde) return garde;
+  const csv = async (f) => {
+    const r = await psGet(PMD_CSV + f, true);
+    return (r.error || r.status !== 200 || !r.body) ? '' : r.body.toString('utf8');
+  };
+  const especes = {};
+  (await csv('pokemon_species_names.csv')).split('\n').forEach((l) => {
+    const b = l.split(',');
+    if (b[1] === '5' && b[0]) especes[b[0]] = b[2];
+  });
+  const parId = {};
+  (await csv('move_names.csv')).split('\n').forEach((l) => {
+    const b = l.split(',');
+    if (!b[0] || (b[1] !== '5' && b[1] !== '9')) return;
+    (parId[b[0]] || (parId[b[0]] = {}))[b[1]] = b[2];
+  });
+  const attaques = {};
+  for (const v of Object.values(parId)) if (v['9'] && v['5']) attaques[v['9']] = v['5'];
+  const out = { especes, attaques };
+  if (Object.keys(especes).length) pmdEcritCache('noms.json', out);
+  return out;
+}
+
 /**
  * La table des types, en MULTIPLICATEURS. Le simulateur la range a l'envers de l'usage :
  * il dit ce qu'un type SUBIT (`damageTaken`), avec un code (1 = faible, 2 = resiste,
- * 3 = immunise) qu'il faut traduire. On la retourne donc une fois pour toutes dans le
- * sens ou l'on s'en sert — attaquant vers defenseur.
+ * 3 = immunise) qu'il faut traduire. On la retourne une fois pour toutes dans le sens ou
+ * l'on s'en sert — attaquant vers defenseur.
  */
 function pmdTypes() {
   const chart = pmdDex('typechart');
@@ -4524,73 +4594,110 @@ function pmdTypes() {
   return t;
 }
 
+const PMD_ID = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 /**
- * QUATRE ATTAQUES pour une espece, prises dans ce qu'elle apprend vraiment. On garde
- * les attaques qui font des degats — un donjon ou l'on se lance des « Groz'Yeux » n'a
- * pas d'interet a ce stade — et l'on privilegie le STAB puis la puissance. La liste
- * d'apprentissage est immense (121 entrees pour Pikachu) : sans ce tri, quatre attaques
- * tirees au hasard donneraient trois fois « Charge » et une attaque de statut.
+ * QUEL BIOME POUR QUELLE ESPECE. Un Pokemon de feu dans un lac souterrain est une faute
+ * de gout qui se voit tout de suite ; c'est aussi ce qui donne un sens a la descente. Le
+ * type suffit a decider — et une espece qui n'entre nulle part va en grotte, qui est le
+ * fourre-tout assume.
  */
-function pmdAttaques(id, types) {
+function pmdBiomeDe(types) {
+  const a = new Set(types || []);
+  if (a.has('Water') || a.has('Ice')) return 'lac';
+  if (a.has('Fire') || a.has('Dragon')) return 'volcan';
+  if (a.has('Grass') || a.has('Bug') || a.has('Flying') || a.has('Fairy')) return 'foret';
+  if (a.has('Rock') || a.has('Ground') || a.has('Steel') || a.has('Dark') || a.has('Ghost')) return 'grotte';
+  return 'grotte';
+}
+
+/**
+ * LE MONDE. Un objet compact — les cles sont courtes parce qu'il y a mille especes et
+ * que ca voyage jusqu'a un iPad en 4G.
+ *   n num national · f sous-dossier de forme · m nom francais · t types · s stats
+ *   e evolution { i: espece, n: niveau } · b biome · r rang d'evolution (0 = base)
+ */
+async function pmdMonde() {
+  if (PMD_MONDE) return PMD_MONDE;
+  const dex = pmdDex('pokedex') || {};
+  const formes = await pmdFormes();
+  const noms = await pmdNoms();
+  const especes = {};
+  const biomes = { foret: [], grotte: [], lac: [], volcan: [] };
+  for (const [id, s] of Object.entries(dex)) {
+    if (!s || !s.num || s.num <= 0 || s.isNonstandard) continue;
+    const num4 = ('0000' + s.num).slice(-4);
+    const info = formes[num4];
+    if (!info) continue;
+    let sous = '';
+    if (s.forme) {
+      const cle = (info.f || {})[String(s.forme).toLowerCase()];
+      if (!cle) continue;                            // forme non dessinee : on ne la tire pas
+      sous = cle;
+    } else if (!info.ok) continue;                   // espece de base sans planche
+    const evoId = (s.evos && s.evos[0]) ? PMD_ID(s.evos[0]) : '';
+    const evo = evoId && dex[evoId] ? { i: evoId, n: dex[evoId].evoLevel || 0 } : null;
+    especes[id] = {
+      n: s.num, f: sous, t: s.types || ['Normal'], s: s.baseStats,
+      // « Miaouss de Alola » se lit mal : l'elision est la moitie du francais.
+      m: (s.forme ? (noms.especes[s.num] || s.baseSpecies || s.name)
+        + (/^[AEIOUYH]/i.test(s.forme) ? " d'" : ' de ') + s.forme
+        : (noms.especes[s.num] || s.name)),
+      e: (evo && evo.n) ? evo : null,
+      r: s.prevo ? (dex[PMD_ID(s.prevo)] && dex[PMD_ID(s.prevo)].prevo ? 2 : 1) : 0,
+      b: pmdBiomeDe(s.types),
+    };
+    biomes[especes[id].b].push(id);
+  }
+  // LE BOSS : un colosse par biome, tire parmi ce qui ne s'evolue plus et frappe fort.
+  // Un boss qui serait un Chenipan ne serait pas un boss.
+  const boss = {};
+  for (const b of Object.keys(biomes)) {
+    boss[b] = biomes[b].filter((id) => {
+      const x = especes[id];
+      const tot = Object.values(x.s).reduce((a, v) => a + v, 0);
+      return !x.e && tot >= 520;
+    }).slice(0, 40);
+  }
+  PMD_MONDE = { types: pmdTypes(), especes, biomes, boss };
+  return PMD_MONDE;
+}
+
+/**
+ * CE QU'UNE ESPECE APPREND, ET A QUEL NIVEAU. C'est le coeur du systeme : a un niveau
+ * donne, un Pokemon a les quatre DERNIERES attaques qu'il sait — comme dans le vrai jeu.
+ *
+ * Le format du simulateur n'est pas un niveau mais un code par generation : `9L28` =
+ * generation 9, niveau 28 ; `9M` = capsule ; `7T` = tuteur. On ne garde que les codes de
+ * NIVEAU, et le PLUS RECENT gagne : une attaque apprise au niveau 1 en gen 3 et au niveau
+ * 28 en gen 9 doit s'apprendre a 28, sinon un Pikachu de niveau 5 connaitrait Fatal-Foudre.
+ */
+function pmdApprend(id, noms) {
   const learn = pmdDex('learnsets');
   const moves = pmdDex('moves');
-  if (!learn || !moves || !learn[id] || !learn[id].learnset) return [];
-  const mien = new Set((types || []).map((x) => String(x)));
-  const liste = [];
-  for (const [mid, codes] of Object.entries(learn[id].learnset)) {
+  const e = learn && learn[id];
+  if (!e || !e.learnset || !moves) return [];
+  const out = [];
+  for (const [mid, codes] of Object.entries(e.learnset)) {
     const m = moves[mid];
-    if (!m || !m.basePower || m.basePower < 20 || !m.type) continue;
-    if (m.isNonstandard) continue;
-    // Une attaque a plus de 100 de puissance a toujours une contrepartie (recharge,
-    // contrecoup, precision douteuse) qu'on ne modelise pas : la prendre serait offrir
-    // un bouton qui gagne la partie.
-    if (m.basePower > 100) continue;
-    // COMMENT elle s'apprend compte plus que sa puissance. Trier sur la seule puissance
-    // donnait a Pikachu, a Salameche et a Carapuce les memes « Poing Dynamite » et
-    // « Queue de Fer » : des CT que tout le monde apprend, et trois heros identiques.
-    // Une attaque apprise AU NIVEAU est celle de l'espece — c'est elle qu'on veut.
-    const c = Array.isArray(codes) ? codes : [];
-    const rang = c.some((x) => /^[89]L/.test(x)) ? 0
-      : c.some((x) => /L/.test(x)) ? 1
-        : c.some((x) => /E/.test(x)) ? 2 : 3;
-    liste.push({
-      id: mid, nom: m.name, type: m.type, cat: m.category === 'Physical' ? 'phy' : 'spe',
-      p: m.basePower, pp: m.pp || 10,
-      zone: /allAdjacent/.test(m.target || '') ? 1 : 0,
-      stab: mien.has(m.type) ? 1 : 0, rang,
+    if (!m || !m.basePower || m.basePower < 10 || !m.type) continue;
+    let niveau = 0, gen = -1;
+    (codes || []).forEach((c) => {
+      const g = /^(\d)L(\d+)$/.exec(c);
+      if (!g) return;
+      if (+g[1] > gen) { gen = +g[1]; niveau = +g[2] || 1; }
+    });
+    if (gen < 0) continue;
+    out.push({
+      i: mid, m: (noms && noms.attaques[m.name]) || m.name, t: m.type,
+      c: m.category === 'Physical' ? 'phy' : 'spe',
+      p: Math.min(m.basePower, 120), pp: m.pp || 10,
+      z: /allAdjacent/.test(m.target || '') ? 1 : 0,
+      n: Math.max(1, niveau),
     });
   }
-  liste.sort((a, b) => (a.rang - b.rang) || (b.stab - a.stab) || (b.p - a.p));
-  // Une seule attaque par type : quatre boutons de la meme couleur, c'est un bouton.
-  const vus = new Set();
-  const gardees = [];
-  for (const m of liste) {
-    if (vus.has(m.type)) continue;
-    vus.add(m.type); gardees.push(m);
-    if (gardees.length === 4) break;
-  }
-  return gardees;
-}
-
-function pmdFiche(e) {
-  const dex = pmdDex('pokedex');
-  const d = (dex && dex[e.id]) || {};
-  const types = d.types || ['Normal'];
-  return {
-    id: e.id, nom: e.nom, num: e.num, types,
-    stats: d.baseStats || { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
-    moves: pmdAttaques(e.id, types),
-  };
-}
-
-function pmdMonde() {
-  if (PMD_MONDE) return PMD_MONDE;
-  PMD_MONDE = {
-    types: pmdTypes(),
-    heros: PMD_HEROS.map(pmdFiche),
-    ennemis: PMD_ENNEMIS.map(pmdFiche),
-  };
-  return PMD_MONDE;
+  out.sort((a, b) => a.n - b.n);
+  return out;
 }
 
 /**
@@ -4600,7 +4707,7 @@ function pmdMonde() {
  * fichier de n'importe quel depot GitHub sous notre propre origine.
  */
 async function pmdFichier(sous, res) {
-  if (!/^(sprite|portrait)\/[0-9]{4}(-[0-9]{4})?\/[A-Za-z][A-Za-z0-9_-]{0,40}\.(png|xml)$/.test(sous)) {
+  if (!/^(sprite|portrait)\/[0-9]{4}(\/[0-9]{4})?\/[A-Za-z][A-Za-z0-9_-]{0,40}\.(png|xml)$/.test(sous)) {
     return send(res, 400, { error: 'chemin refuse' });
   }
   const type = sous.endsWith('.xml') ? 'application/xml; charset=utf-8' : 'image/png';
@@ -5606,7 +5713,15 @@ async function handle(req, res, url) {
   // Le type et la puissance de chaque attaque, lus dans le dex du simulateur local.
   // --- DONJON MYSTERE ---
   if (req.method === 'GET' && p === '/api/pmd/monde') {
-    return send(res, 200, pmdMonde(), { 'cache-control': 'public, max-age=3600' });
+    return send(res, 200, await pmdMonde(), { 'cache-control': 'public, max-age=3600' });
+  }
+  // Le tableau d'apprentissage d'UNE espece, demande a la volee : les listes completes
+  // pesent deux megaoctets, et une partie n'en croise qu'une vingtaine.
+  if (req.method === 'GET' && p === '/api/pmd/apprend') {
+    const id = String(url.searchParams.get('id') || '').toLowerCase();
+    if (!/^[a-z0-9]{1,40}$/.test(id)) return send(res, 400, { error: 'espece invalide' });
+    return send(res, 200, pmdApprend(id, await pmdNoms()),
+      { 'cache-control': 'public, max-age=3600' });
   }
   if (req.method === 'GET' && p.startsWith('/api/pmd/f/')) {
     return pmdFichier(decodeURIComponent(p.slice('/api/pmd/f/'.length)), res);

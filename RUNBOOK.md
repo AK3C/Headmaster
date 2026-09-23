@@ -256,6 +256,24 @@ Absent, la route `/api/asm68k` le dit en clair (« vasm n'est pas installe sur c
 serveur ») au lieu de rendre un echec muet, et le banc de l'atelier saute les controles
 d'execution en le signalant. `PD_VASM=<chemin>` designe un autre binaire.
 
+**Le donjon et ses trois sources de donnees.** Les REGLES viennent du simulateur
+Showdown qu'on heberge deja (`~/showdown/dist/data`) : 1 139 especes jouables, doubles
+types, statistiques, evolutions et surtout les NIVEAUX D'APPRENTISSAGE. Les NOMS
+FRANCAIS viennent de deux CSV de PokeAPI (langue 5) — le simulateur ne parle qu'anglais.
+Les IMAGES viennent de SpriteCollab, qui decide aussi du casting : on ne tire que les
+especes qu'elle a dessinees (962 de base + 54 formes regionales, chacune dans son
+sous-dossier `sprite/<num>/<forme>/`).
+
+Les trois sont fondues une fois dans `~/.claude/phone_director/pmd/` (`formes.json`,
+`noms.json`) : les 11 Mo du tracker et les CSV ne sont donc tires qu'a la premiere
+partie. Supprimer ce dossier ne casse rien — il se refait au prochain lancement, avec un
+aller-retour reseau de plus. Sans reseau du tout, le donjon marche en anglais et avec
+des pastilles de couleur.
+
+Piege deja paye : `psGet` plafonnait a 6 Mo. Le tracker en fait 11, il arrivait donc
+TRONQUE, `JSON.parse` echouait en silence et le casting etait vide sans que rien ne le
+dise. Le plafond est desormais un argument.
+
 **Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
 l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.
 

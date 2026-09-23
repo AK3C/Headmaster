@@ -1082,16 +1082,52 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djVoit(faux, 0, 1, 4, 1) === false && ctx.djVoit(faux, 0, 1, 1, 1) === true);
   }
 
+  /* LE MONDE DU BANC. Depuis que le donjon tire dans tout le pokedex, un acteur ne se
+   * fabrique plus a partir d'une fiche posee a la main : il se fabrique a partir d'un
+   * IDENTIFIANT et d'un NIVEAU, et ses attaques sortent du tableau d'apprentissage. On
+   * en pose donc un, minuscule, avec ce qu'il faut pour verifier les niveaux, les
+   * evolutions et les degats. */
+  ctx.DJ_MONDE = {
+    types: { Fire: { Grass: 2, Water: 0.5 }, Water: { Fire: 2 }, Grass: { Water: 2 } },
+    especes: {
+      pousse: { n: 1, f: '', m: 'Pousse', t: ['Grass'], r: 0,
+        s: { hp: 45, atk: 49, def: 49, spa: 65, spd: 65, spe: 45 }, e: { i: 'arbuste', n: 8 }, b: 'foret' },
+      arbuste: { n: 2, f: '', m: 'Arbuste', t: ['Grass'], r: 1,
+        s: { hp: 60, atk: 62, def: 63, spa: 80, spd: 80, spe: 60 }, e: null, b: 'foret' },
+      braise: { n: 4, f: '', m: 'Braise', t: ['Fire'], r: 0,
+        s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: null, b: 'volcan' },
+      gnark: { n: 19, f: '', m: 'Gnark', t: ['Normal'], r: 0,
+        s: { hp: 30, atk: 56, def: 35, spa: 25, spd: 35, spe: 72 }, e: null, b: 'grotte' },
+      colosse: { n: 999, f: '', m: 'Colosse', t: ['Normal'], r: 2,
+        s: { hp: 100, atk: 120, def: 100, spa: 100, spd: 100, spe: 90 }, e: null, b: 'grotte' },
+    },
+    biomes: { foret: ['pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
+    boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [] },
+  };
+  ctx.DJ_APPRIS = {
+    pousse: [
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
+      { i: 'fouet', m: 'Fouet Lianes', t: 'Grass', c: 'spe', p: 45, pp: 25, z: 0, n: 3 },
+      { i: 'growth', m: 'Croissance', t: 'Grass', c: 'spe', p: 30, pp: 20, z: 0, n: 6 },
+      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 55, pp: 25, z: 0, n: 9 },
+      { i: 'lancesoleil', m: 'Lance-Soleil', t: 'Grass', c: 'spe', p: 120, pp: 10, z: 0, n: 40 },
+    ],
+    arbuste: [
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
+      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 55, pp: 25, z: 0, n: 9 },
+    ],
+    braise: [{ i: 'flammeche', m: 'Flammèche', t: 'Fire', c: 'spe', p: 40, pp: 25, z: 0, n: 1 }],
+    gnark: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 }],
+    colosse: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 }],
+  };
+  const perso = (id, niv, k, j) => ctx.djActeur(id, niv, k, j);
+
   // 8. LE TOUR EST PARTAGE — le coeur du jeu a deux.
   {
     const e = ctx.djCarte(7, 24, 18);
-    const monde = { types: {}, heros: [], ennemis: [] };
-    const fiche = (nom) => ({ id: nom, nom: nom, num: 25, types: ['Normal'],
-      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
-      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] });
     const etat = { carte: e, vu: new Uint8Array(e.w * e.h), etage: 1, tour: 0, journal: [],
       flottants: [], types: {}, escalier: { x: -9, y: -9 }, fini: '', descend: false,
-      acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+      acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
     const c0 = ctx.djCentre(e.salles[0]);
     etat.acteurs[0].x = c0.x; etat.acteurs[0].y = c0.y;
     etat.acteurs[1].x = c0.x; etat.acteurs[1].y = c0.y + 1;
@@ -1117,7 +1153,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     etat.acteurs[1].pv = etat.acteurs[1].pvMax;
 
     // MARCHER DANS UN ENNEMI, C'EST LE FRAPPER.
-    const mechant = ctx.djActeur(fiche('Gnark'), 'ennemi', 0);
+    const mechant = perso('gnark', 5, 'ennemi', 0);
     mechant.x = etat.acteurs[0].x + 1; mechant.y = etat.acteurs[0].y;
     etat.acteurs.push(mechant);
     const pvAvant = mechant.pv;
@@ -1142,11 +1178,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // du dessus — sur un ecran partage, c'est la fin de la partie a deux.
   {
     const e = ctx.djCarte(11, 24, 18);
-    const fiche = (nom) => ({ id: nom, nom: nom, num: 25, types: ['Normal'],
-      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, moves: [] });
     const etat = { carte: e, journal: [], flottants: [], escalier: { x: 5, y: 5 }, fini: '',
       descend: false, tour: 0,
-      acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+      acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
     etat.acteurs[0].x = 5; etat.acteurs[0].y = 5;
     etat.acteurs[1].x = 9; etat.acteurs[1].y = 9;
     ctx.djFinEtage(etat);
@@ -1185,19 +1219,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djBiome(1) === 'foret' && ctx.djBiome(3) === 'foret' && ctx.djBiome(4) === 'grotte'
         && ctx.djBiome(7) === 'lac' && ctx.djBiome(10) === 'volcan' && ctx.djBiome(13) === 'foret');
 
-    // un monde minimal : `djPose` veut des ennemis a semer
-    ctx.DJ_MONDE = { types: {}, heros: [], ennemis: [{ id: 'x', nom: 'Gnark', num: 19,
-      types: ['Normal'], stats: { hp: 40, atk: 40, def: 40, spa: 40, spd: 40, spe: 40 },
-      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] }] };
-    const fiche = (nom) => ({ id: nom, nom, num: 25, types: ['Normal'],
-      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
-      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] });
 
     let mares = 0, pires = '', bon = true, dedans = 0;
     for (let g = 1; g <= 24 && bon; g++) {
       const e = { graine: g * 7919, etage: 1, tour: 0, journal: [], flottants: [], types: {},
         coupe: false, fini: '', descend: false,
-        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+        acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
       const etage = 1 + (g % 9);
       ctx.djPose(e, etage);
       mares += e.liquide.size;
@@ -1229,7 +1256,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'djLibre=' + libre + ' djPassable=' + ctx.djPassable(e, 5, 5),
         ctx.djPassable(e, 5, 5) === false);
       // un heros pose a cote n'y entre pas
-      const h = ctx.djActeur(fiche('Un'), 'joueur', 1);
+      const h = perso('pousse', 5, 'joueur', 1);
       h.x = 5; h.y = 4;
       e.acteurs = [h];
       if (ctx.djLibre(c, 5, 4)) {
@@ -1246,7 +1273,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     {
       const monte = (et) => {
         const e = { graine: 4242, etage: et, tour: 0, journal: [], flottants: [], types: {},
-          acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+          acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
         ctx.djPose(e, et);
         return e;
       };
@@ -1281,6 +1308,149 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
     ok('le commutateur beau / rapide existe et bascule',
       'defaut ' + ctx.DJ_EFFETS, ctx.DJ_EFFETS === true || ctx.DJ_EFFETS === false);
+  }
+
+
+  /* ======================================== NIVEAUX, EXPERIENCE, EVOLUTION ====
+   * C'est le systeme le plus facile a casser sans s'en apercevoir : un niveau qui monte
+   * mais des attaques qui ne suivent pas, une evolution qui soigne, une experience qui
+   * n'irait qu'a celui qui porte le coup. Rien de tout cela ne se voit en jouant cinq
+   * minutes — on croit juste que « ca ne monte pas vite ». */
+  {
+    const p5 = perso('pousse', 5, 'joueur', 1);
+    /* TROIS BOUTONS AU MINIMUM. Aux premiers niveaux, la plupart des especes n'ont
+     * qu'une ou deux attaques de degats — le reste est du statut, que ce moteur ne joue
+     * pas. On complete avec les SUIVANTES, jamais au-dela de quinze niveaux d'avance :
+     * Pousse recoit donc Croissance (niveau 6) a cinq ans, mais jamais Lance-Soleil (40). */
+    ok('le niveau decide des attaques, avec un plancher de trois boutons',
+      'niveau 5 : ' + p5.moves.map((m) => m.nom + '(' + m.niv + ')').join(', '),
+      p5.moves.length === 3 && !p5.moves.some((m) => m.nom === 'Lance-Soleil')
+        && p5.moves.every((m) => m.niv <= 20));
+    const p40 = perso('pousse', 40, 'joueur', 1);
+    ok('... et a 40, il connait Lance-Soleil, mais jamais plus de quatre',
+      'niveau 40 : ' + p40.moves.map((m) => m.nom).join(', '),
+      p40.moves.length === 4 && p40.moves.some((m) => m.nom === 'Lance-Soleil'));
+    ok('... un niveau plus haut, c est plus de vie et plus de force',
+      'PV ' + p5.pvMax + ' -> ' + p40.pvMax + ', ATQ ' + p5.stats.atk + ' -> ' + p40.stats.atk,
+      p40.pvMax > p5.pvMax * 2 && p40.stats.atk > p5.stats.atk);
+
+    // L'EXPERIENCE VA AUX DEUX. A deux sur un ecran, laisser diverger les niveaux, c'est
+    // condamner celui qui a eu la malchance d'arriver second sur chaque ennemi.
+    const e = { acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)],
+      journal: [], flottants: [] };
+    const victime = perso('gnark', 6, 'ennemi', 0);
+    ctx.djXp(e, e.acteurs[0], victime);
+    ok('l experience va aux DEUX heros, un peu plus a celui qui frappe',
+      'frappeur ' + e.acteurs[0].xp + ' xp, second ' + e.acteurs[1].xp + ' xp',
+      e.acteurs[0].xp > 0 && e.acteurs[1].xp > 0 && e.acteurs[1].xp < e.acteurs[0].xp);
+
+    // MONTER DE NIVEAU APPREND. Et a 8, Pousse devient Arbuste.
+    const h = perso('pousse', 7, 'joueur', 1);
+    const e2 = { acteurs: [h], journal: [], flottants: [] };
+    h.pv = Math.round(h.pvMax * 0.5);
+    const partAvant = h.pv / h.pvMax;
+    ctx.djMonte(e2, h);
+    ok('monter de niveau fait apprendre, et le dit',
+      'niveau ' + h.niveau + ' — ' + e2.journal.map((l) => l.t).join(' | ').slice(0, 90),
+      h.niveau === 8 && e2.journal.some((l) => /apprend|évolue/.test(l.t)));
+    ok('... et a son niveau, il EVOLUE : autre nom, autres statistiques',
+      h.nom + ' (' + h.espece + '), PV max ' + h.pvMax,
+      h.espece === 'arbuste' && h.nom === 'Arbuste');
+    ok('... une evolution ne soigne pas : elle garde la PART de vie',
+      Math.round(partAvant * 100) + ' % avant, ' + Math.round(h.pv / h.pvMax * 100) + ' % apres',
+      Math.abs(h.pv / h.pvMax - partAvant) < 0.12);
+  }
+
+  /* ============================================ PIEGES, SALLE MONSTRE, BOSS ====*/
+  {
+    const fabrique = (etage) => {
+      const e = { graine: 777, etage, tour: 0, journal: [], flottants: [], types: {},
+        acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
+      ctx.djPose(e, etage);
+      return e;
+    };
+    const e5 = fabrique(5);
+    ok('un etage porte des pieges, et ils sont INVISIBLES au depart',
+      Object.keys(e5.pieges).length + ' pieges, '
+        + Object.values(e5.pieges).filter((p) => p.vu === 0).length + ' non decouverts',
+      Object.keys(e5.pieges).length > 0
+        && Object.values(e5.pieges).every((p) => p.vu === 0));
+    // AUCUN PIEGE NE TUE. Perdre une partie a deux sur une case invisible serait une
+    // punition, pas une surprise.
+    const h = e5.acteurs[0];
+    let mini = h.pvMax;
+    Object.keys(e5.pieges).forEach((cle) => {
+      const b = cle.split(',');
+      e5.pieges[cle].vu = 0;
+      ctx.djDeclenche(e5, h, +b[0], +b[1]);
+      if (h.pv < mini) mini = h.pv;
+    });
+    ok('... aucun piege ne descend en dessous de 1 PV',
+      h.pv + ' PV apres les avoir TOUS declenches (mini ' + mini + ')', h.pv >= 1 && mini >= 1);
+    ok('... et un piege declenche reste visible',
+      Object.values(e5.pieges).filter((p) => p.vu === 2).length + ' marques',
+      Object.values(e5.pieges).every((p) => p.vu === 2));
+
+    // ENDORMI, ON NE JOUE PAS — et c'est la seule facon qu'un piege coute quelque chose.
+    const dormeur = perso('pousse', 5, 'joueur', 1);
+    dormeur.x = 5; dormeur.y = 5; dormeur.dort = 2;
+    const e6 = { carte: e5.carte, liquide: e5.liquide, acteurs: [dormeur], journal: [],
+      flottants: [], types: {}, escalier: { x: -9, y: -9 } };
+    ctx.djAgit(e6, dormeur, { t: 'pas', dx: 1, dy: 0 });
+    ok('un heros endormi perd son tour au lieu de bouger',
+      'en ' + dormeur.x + ',' + dormeur.y + ', encore ' + dormeur.dort + ' tour(s)',
+      dormeur.x === 5 && dormeur.dort === 1);
+
+    // LE BOSS : au douzieme etage, et nulle part ailleurs.
+    ctx.DJ_MONDE.boss.volcan = ['colosse'];
+    const ord = fabrique(11), fin = fabrique(12);
+    ok('le boss n apparait qu au douzieme etage',
+      'etage 11 : ' + (ord.boss ? ord.boss.nom : 'aucun') + ' | etage 12 : '
+        + (fin.boss ? fin.boss.nom : 'aucun'),
+      !ord.boss && !!fin.boss);
+    if (fin.boss) {
+      const ordinaire = ctx.djEnnemi(fin, 12);
+      ok('... et il est d un autre calibre que la piétaille',
+        'boss niveau ' + fin.boss.niveau + ' / ' + fin.boss.pvMax + ' PV, ordinaire niveau '
+          + (ordinaire ? ordinaire.niveau : '?') + ' / ' + (ordinaire ? ordinaire.pvMax : '?'),
+        !ordinaire || (fin.boss.niveau > ordinaire.niveau && fin.boss.pvMax > ordinaire.pvMax * 1.5));
+      // le battre gagne la partie
+      const tueur = fin.acteurs.find((a) => a.k === 'joueur');
+      fin.boss.pv = 1;
+      ctx.djFrappe(fin, tueur, fin.boss, tueur.moves[0]);
+      ok('... et le battre termine la partie',
+        'fini : ' + (fin.fini || '(rien)'), fin.fini === 'gagne');
+    }
+
+    // LA SALLE MONSTRE : elle existe a partir du troisieme etage, et une fois sur trois.
+    let trouvees = 0, total = 0;
+    for (let g = 1; g <= 30; g++) {
+      const e = { graine: g * 31, etage: 6, tour: 0, journal: [], flottants: [], types: {},
+        acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
+      ctx.djPose(e, 6);
+      total++;
+      if (e.salleMonstre) trouvees++;
+    }
+    ok('la salle monstre arrive, sans arriver tout le temps',
+      trouvees + ' etages sur ' + total, trouvees > 2 && trouvees < total);
+  }
+
+  /* ============================================== LA TABLE DES TYPES, VISIBLE ====*/
+  {
+    ctx.DJ = { types: { Fire: { Grass: 2 }, Grass: { Fire: 0.5 } },
+      acteurs: [], carte: ctx.djCarte(5, 20, 14), liquide: new Set() };
+    const moi = perso('braise', 10, 'joueur', 1);
+    const cible = perso('pousse', 10, 'ennemi', 0);
+    moi.x = 5; moi.y = 5; cible.x = 6; cible.y = 5;
+    ctx.DJ.acteurs = [moi, cible];
+    const feu = moi.moves.find((m) => m.type === 'Fire');
+    ok('un bouton dit ce qu il vaut CONTRE l ennemi colle',
+      feu ? JSON.stringify(ctx.djEffCible(moi, feu)) : 'pas d attaque de feu',
+      !!feu && (ctx.djEffCible(moi, feu) || {}).txt === '×2');
+    ctx.DJ.acteurs = [moi];
+    ok('... et ne dit rien quand il n y a personne a portee',
+      String(ctx.djEffCible(moi, feu)), ctx.djEffCible(moi, feu) === null);
+    ctx.DJ = null;
   }
 
   console.log(`\n${n} controles.`);
