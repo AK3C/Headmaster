@@ -6574,8 +6574,28 @@ async function handle(req, res, url) {
         return send(res, 200, { ok: true, corbeille: path.join(bac, path.basename(from)) });
       }
 
+      /**
+       * RENOMMER — et c'est la seule action qui ne bouge rien de place.
+       *
+       * `deplace` ne sait pas le faire : il prend un DOSSIER de destination et garde le
+       * nom, en le rendant libre au besoin. Renommer, c'est l'inverse — meme dossier,
+       * autre nom — et il n'y avait aucun chemin pour ca : il fallait un terminal.
+       *
+       * On refuse un nom deja pris plutot que de le rendre libre en suffixant : demander
+       * `notes.md` et obtenir `notes-2.md` sans rien dire, c'est pire que d'echouer.
+       */
+      if (action === 'renomme') {
+        const nom = String(body.nom || '').replace(/[/\\]/g, '').trim();
+        if (!nom || nom === '.' || nom === '..') return send(res, 400, { error: 'nom invalide' });
+        const cible = path.join(path.dirname(from), nom);
+        if (path.resolve(cible) === path.resolve(from)) return send(res, 200, { ok: true, chemin: from, nom });
+        if (fs.existsSync(cible)) return send(res, 409, { error: 'ce nom est deja pris' });
+        try { fs.renameSync(from, cible); } catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+        log(`renomme : ${from} → ${cible}`);
+        return send(res, 200, { ok: true, chemin: cible, nom });
+      }
       if (action !== 'copie' && action !== 'deplace') {
-        return send(res, 400, { error: 'action inconnue : copie | deplace | supprime' });
+        return send(res, 400, { error: 'action inconnue : copie | deplace | renomme | supprime' });
       }
       const vers = expandHome(String(body.vers || ''));
       if (!vers || !path.isAbsolute(vers)) return send(res, 400, { error: 'destination attendue' });

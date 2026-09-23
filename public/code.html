@@ -1813,6 +1813,47 @@ function videEditeur(mot) {
   majEtat();
 }
 
+/**
+ * RENOMMER UN FICHIER OUVERT, depuis son onglet.
+ *
+ * Il n'y avait aucun chemin pour renommer : ni l'arbre, ni l'editeur, ni le menu d'une
+ * ligne — il fallait un terminal. Or un nom se juge en travaillant dedans, pas au moment
+ * ou on le tape ; l'onglet est l'endroit ou on le relit dix fois par heure.
+ *
+ * Le fichier ne bouge pas de dossier et garde son contenu : seul son nom change. Tout ce
+ * qui le designait suit — l'onglet, la place gardee dans le texte, la ligne visee dans
+ * l'arbre, et la memoire du chantier.
+ */
+async function renommeFichier(chemin) {
+  const avant = base(chemin);
+  const brut = await ask('RENOMMER — ' + avant.toUpperCase(),
+    'Le fichier garde son contenu et son dossier ; seul son nom change.',
+    'RENOMMER', { mot: 'nouveau nom', valeur: avant });
+  if (!brut) return;
+  // « f: » reste accepte : on le tape par habitude depuis qu'il sert a la creation
+  const propre = veutQuoi(brut).nom.replace(/[/\\]/g, '-').trim();
+  if (!propre || propre === avant) return;
+  const r = await post('/api/fs', { action: 'renomme', from: chemin, nom: propre })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) return toast('echec : ' + r.error);
+  const neuf = r.chemin;
+  const i = TABS.indexOf(chemin);
+  if (i >= 0) TABS[i] = neuf;
+  if (VUES.has(chemin)) { VUES.set(neuf, VUES.get(chemin)); VUES.delete(chemin); }
+  if (SEL && SEL.chemin === chemin) SEL = { chemin: neuf, dossier: false };
+  if (PRESSE && PRESSE.chemin === chemin) PRESSE = null;   // il ne designe plus rien
+  if (DOC && DOC.path === chemin) DOC.path = neuf;
+  if (FILE_PATH === chemin) {
+    FILE_PATH = neuf;
+    mcFichier(neuf);          // l'onglet 68K suit l'extension, qui vient peut-etre de changer
+  }
+  await rafraichitDossier(chemin.replace(/\/[^/]+$/, ''));
+  renderTabs();
+  renderTree();
+  noteOuverts();
+  toast('renomme : ' + r.nom);
+}
+
 function renderTabs() {
   const bar = $('#tabs');
   if (!bar) return;
@@ -1825,6 +1866,13 @@ function renderTabs() {
     el.onclick = (ev) => {
       if (ev.target && ev.target.tagName === 'S') { ev.stopPropagation(); return fermeOnglet(p); }
       openFile(p);
+    };
+    // DOUBLE-TAP SUR LE NOM : on renomme. C'est la ou l'on regarde le nom d'un fichier
+    // pendant qu'on y travaille, et c'est la qu'on s'apercoit qu'il est mal choisi.
+    el.ondblclick = (ev) => {
+      if (ev.target && ev.target.tagName === 'S') return;
+      ev.preventDefault();
+      renommeFichier(p);
     };
     bar.appendChild(el);
   }
@@ -2244,13 +2292,25 @@ async function openFile(chemin) {
   // du texte est exactement ce qu'on ne veut pas
   ta.addEventListener('keydown', (e) => {
     // `alt` et `ctrl` ne sont PAS un retrait : ils appellent le bandeau des espaces et
-    // l'onglet voisin, et ce handler-ci part AVANT celui du document — sans ce test, les
-    // quatre espaces seraient deja poses quand l'autre se reveille.
+    // l'onglet voisin, et ce handler-ci part AVANT celui du document — sans ce test, le
+    // retrait serait deja pose quand l'autre se reveille.
     if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
+    /**
+     * UNE VRAIE TABULATION, pas quatre espaces.
+     *
+     * On posait `'    '`. Ca se voit pareil — `tab-size: 4` des deux cotes — mais ce
+     * n'est pas le meme octet, et il y a des endroits ou seul le vrai caractere passe :
+     * un `Makefile` refuse une recette qui commence par des espaces (« missing separator »),
+     * `go fmt` remet des tabulations, et un depot qui les impose voit chaque ligne
+     * retouchee comme une difference.
+     *
+     * L'affichage ne bouge pas : `#edPre` et `#edText` portent deja le meme `tab-size`,
+     * ce qui est la condition pour que le texte colore reste sous le texte tape.
+     */
     const a = ta.selectionStart, b = ta.selectionEnd;
-    ta.value = ta.value.slice(0, a) + '    ' + ta.value.slice(b);
-    ta.setSelectionRange(a + 4, a + 4);
+    ta.value = ta.value.slice(0, a) + '\t' + ta.value.slice(b);
+    ta.setSelectionRange(a + 1, a + 1);
     DIRTY = ta.value !== FILE_TEXT;
     peins();
     renderTabs();

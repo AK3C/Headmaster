@@ -1501,8 +1501,10 @@ async function jeuEtroit(PROJET) {
         ta.value === avant ? 'texte intact' : 'texte modifie', ta.value === avant);
       ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
       await dors(30);
-      dis('... alors que tab seul y pose bien un retrait',
-        JSON.stringify(ta.value.slice(0, 6)), ta.value.slice(0, 4) === '    ');
+      // UNE VRAIE TABULATION, pas quatre espaces : un Makefile refuse une recette qui
+      // commence par des espaces, et un depot qui les impose voit chaque ligne retouchee.
+      dis('... alors que tab seul y pose un vrai caractere de tabulation',
+        JSON.stringify(ta.value.slice(0, 6)), ta.value[0] === '\t');
       ta.value = avant;
     }
 
@@ -1620,6 +1622,64 @@ async function jeuEtroit(PROJET) {
       dis('taper une ligne la designe toujours', SEL ? SEL.chemin.split('/').pop() : 'rien',
         !!SEL && SEL.chemin === PROJET + '/src/fft.c');
       SEL = null; marqueSel();
+      await openFile(PROJET + '/src/fft.c');
+    }
+
+
+    /* ---------- RENOMMER DEPUIS L'ONGLET ----------
+       Il n'y avait aucun chemin pour renommer — ni l'arbre, ni l'editeur, ni le menu
+       d'une ligne : il fallait un terminal. Or un nom se juge en travaillant dedans, et
+       l'onglet est l'endroit ou on le relit dix fois par heure. */
+    {
+      await openFile(PROJET + '/tools/plot.py');
+      await jusqua(() => FILE_PATH === PROJET + '/tools/plot.py', 6000);
+      const box = document.getElementById('edBox');
+      box.scrollTop = 0;
+      const texteAvant = document.getElementById('edText').value;
+      const onglet = [...document.querySelectorAll('#tabs .tab')]
+        .find((el) => /plot\.py/.test(el.textContent || ''));
+      dis('le fichier a son onglet', onglet ? onglet.textContent.replace('×', '') : 'aucun', !!onglet);
+
+      const vraiAsk = window.ask;
+      let titreVu = '';
+      window.ask = async (titre, texte, mot, champ) => {
+        titreVu = titre;
+        return champ ? 'trace.py' : true;
+      };
+      onglet.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      await jusqua(() => FILE_PATH === PROJET + '/tools/trace.py', 8000);
+      dis('double-taper le nom d un onglet renomme le fichier',
+        String(FILE_PATH).replace(PROJET, ''), FILE_PATH === PROJET + '/tools/trace.py');
+      dis('... et la modale rappelle le nom qu on change', titreVu, /PLOT\.PY/.test(titreVu));
+      dis('... l onglet porte le nouveau nom',
+        [...document.querySelectorAll('#tabs .tab')].map((e) => e.textContent.replace('×', '')).join(' '),
+        [...document.querySelectorAll('#tabs .tab')].some((e) => /trace\.py/.test(e.textContent))
+        && ![...document.querySelectorAll('#tabs .tab')].some((e) => /plot\.py/.test(e.textContent)));
+      dis('... le contenu n a pas bouge',
+        JSON.stringify(document.getElementById('edText').value.slice(0, 20)),
+        document.getElementById('edText').value === texteAvant);
+
+      // le disque, et l'arbre : l'ancien nom ne doit plus exister nulle part
+      const t = await (await fetch('/api/tree?dir='
+        + encodeURIComponent(PROJET + '/tools'))).json();
+      const noms = (t.entries || []).map((e) => e.name);
+      dis('... et le disque suit', noms.join(' '),
+        noms.includes('trace.py') && !noms.includes('plot.py'));
+
+      /* UN NOM DEJA PRIS EST REFUSE, pas rendu libre en suffixant : demander `x.py` et
+         obtenir `x-2.py` sans rien dire serait pire qu'un echec. On vise un voisin qui
+         existe VRAIMENT — et on reprend l'onglet dans le DOM : la barre a ete refaite au
+         renommage, l'element d'avant n'y est plus. */
+      const voisin = noms.find((n) => n !== 'trace.py');
+      const onglet2 = [...document.querySelectorAll('#tabs .tab')]
+        .find((el) => /trace\.py/.test(el.textContent || ''));
+      window.ask = async (titre, texte, mot, champ) => (champ ? voisin : true);
+      onglet2.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      await dors(800);
+      dis('un nom deja pris est refuse',
+        'vers « ' + voisin + ' » → ' + String(FILE_PATH).replace(PROJET, ''),
+        !!voisin && FILE_PATH === PROJET + '/tools/trace.py');
+      window.ask = vraiAsk;
       await openFile(PROJET + '/src/fft.c');
     }
 
