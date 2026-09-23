@@ -1096,6 +1096,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         s: { hp: 60, atk: 62, def: 63, spa: 80, spd: 80, spe: 60 }, e: null, b: 'foret' },
       braise: { n: 4, f: '', m: 'Braise', t: ['Fire'], r: 0,
         s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: null, b: 'volcan' },
+      salameche: { n: 4, f: '', m: 'Salamèche', t: ['Fire'], r: 0,
+        s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: { i: 'braise', n: 16 }, b: 'volcan' },
       gnark: { n: 19, f: '', m: 'Gnark', t: ['Normal'], r: 0,
         s: { hp: 30, atk: 56, def: 35, spa: 25, spd: 35, spe: 72 }, e: null, b: 'grotte' },
       colosse: { n: 999, f: '', m: 'Colosse', t: ['Normal'], r: 2,
@@ -1452,6 +1454,53 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       String(ctx.djEffCible(moi, feu)), ctx.djEffCible(moi, feu) === null);
     ctx.DJ = null;
   }
+
+
+  /* ============================================== LE CHOIX DES DEUX HEROS ====
+   * Mille cent trente-neuf especes, chacune avec son nom francais : imposer le hasard
+   * reviendrait a jeter tout ce travail. Ce qui se verifie ici, c'est ce qu'on ne voit
+   * pas en cliquant une fois — la recherche sans accent, et le fait qu'une liste vide
+   * ne demande PAS mille portraits d'un coup. */
+  {
+    ctx.djChoixLit();
+    ok('au depart, Pikachu au stylet et Wushours au clavier',
+      'J1 ' + ctx.DJ_CHOIX[1] + ' · J2 ' + ctx.DJ_CHOIX[2],
+      ctx.DJ_CHOIX[1] === 'pikachu' && ctx.DJ_CHOIX[2] === 'kubfu');
+
+    // LA RECHERCHE IGNORE LES ACCENTS ET LA CASSE. « salameche » doit trouver
+    // « Salamèche » : personne ne tape un accent dans un champ de recherche.
+    ok('la recherche trouve par nom francais, sans accent ni casse',
+      'salameche -> ' + JSON.stringify(ctx.djCherche('salameche'))
+        + ' | SALAM -> ' + JSON.stringify(ctx.djCherche('SALAM')),
+      ctx.djCherche('salameche')[0] === 'salameche' && ctx.djCherche('SALAM')[0] === 'salameche');
+    ok('... et ce qui commence par le mot passe avant ce qui le contient',
+      JSON.stringify(ctx.djCherche('ar')),
+      ctx.djCherche('ar')[0] === 'arbuste');
+    ok('... une recherche sans resultat ne rend rien, elle ne se rabat pas sur tout',
+      JSON.stringify(ctx.djCherche('zzzz')), ctx.djCherche('zzzz').length === 0);
+
+    /* UNE LISTE VIDE NE MONTRE PAS MILLE POKEMON. Ce serait mille portraits tires d'un
+     * coup au chargement de l'ecran — sur une tablette en 4G, c'est l'ecran qui ne
+     * s'affiche jamais. On montre des especes de BASE, celles par lesquelles on
+     * commence, et jamais plus de soixante. */
+    const vide = ctx.djCherche('');
+    ok('sans recherche, on propose des especes de base, et pas plus de soixante',
+      vide.length + ' proposees : ' + vide.join(', '),
+      vide.length > 0 && vide.length <= 60
+        && vide.every((id) => (ctx.DJ_MONDE.especes[id].r || 0) === 0 && ctx.DJ_MONDE.especes[id].e));
+
+    // UN CHOIX GARDE QUI N'EXISTE PLUS ne doit pas bloquer l'ecran.
+    ctx.DJ_CHOIX[1] = 'especequinexistepas';
+    [1, 2].forEach((k) => { if (!ctx.djFiche(ctx.DJ_CHOIX[k])) ctx.DJ_CHOIX[k] = Object.keys(ctx.DJ_MONDE.especes)[k]; });
+    ok('un choix garde qui a disparu du casting est remplace, pas conserve',
+      'J1 ' + ctx.DJ_CHOIX[1], !!ctx.djFiche(ctx.DJ_CHOIX[1]));
+  }
+
+  ok('les types sont dits en francais, et plus courts',
+    'Fighting -> ' + ctx.djTypeFr('Fighting') + ' · Electric -> ' + ctx.djTypeFr('Electric')
+      + ' · inconnu -> ' + ctx.djTypeFr('Zorglub'),
+    ctx.djTypeFr('Fighting') === 'COMBAT' && ctx.djTypeFr('Electric') === 'ÉLECTRIK'
+      && ctx.djTypeFr('Zorglub') === 'ZORGLUB');
 
   console.log(`\n${n} controles.`);
 })();

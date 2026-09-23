@@ -391,6 +391,66 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .jr .pied .etat.pret{background:#d8f0d0;color:#1d5a1d}
 .jr.ko{opacity:.5}
 
+/* ------------------------------------------------------------- le choix des heros ---
+ * Meme boite que le bandeau du bas — cadre bleu nuit, fond parchemin : c'est la meme
+ * interface, a un autre moment. Deux colonnes, une par joueur, et chacun cherche dans
+ * SA colonne : a deux sur un ecran, un seul champ de recherche voudrait dire attendre
+ * son tour pour choisir son Pokemon. */
+/* Le bouton DESCENDRE est pose en absolu au milieu du bas : les colonnes lui reservent
+   donc la place, sinon il passe DESSOUS et l'on ne voit qu'un bout de mot depasser. */
+#djChoix{position:absolute;inset:0;z-index:12;display:none;gap:8px;
+  padding:10px 10px 58px;background:#101a2c}
+#djChoix.on{display:flex}
+#djChoix .ch{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px 9px;
+  background:#ece3cd;border:3px solid #17233a;border-radius:12px;position:relative}
+#djChoix .ch::after{content:'';position:absolute;inset:2px;border:2px solid #fbf6e8;
+  border-radius:8px;pointer-events:none}
+#djChoix .ch > *{position:relative;z-index:1}
+#djChoix h3{font:800 11px/1 var(--mono);letter-spacing:.09em;color:#17233a}
+#djChoix .ch.j1 h3 s{text-decoration:none;color:#2f6f9e}
+#djChoix .ch.j2 h3 s{text-decoration:none;color:#6b4aa0}
+/* LA VEDETTE : ce qu'on a choisi, en grand. Sans elle on ne sait pas ou l'on en est
+   quand la grille a defile. */
+#djChoix .vedette{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;
+  background:#fbf6e8;border:2px solid #17233a;min-height:52px}
+#djChoix .vedette img{width:42px;height:42px;border-radius:8px;border:2px solid #17233a;
+  background:#d8dfe9;object-fit:cover;flex:none}
+#djChoix .vedette .n{font:800 13px/1.1 var(--mono);color:#17233a;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#djChoix .vedette .t{display:flex;gap:4px;margin-top:4px}
+#djChoix .vedette .tp{font:800 7.5px/1 var(--mono);letter-spacing:.05em;padding:2px 4px;
+  border-radius:4px;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+#djChoix input{padding:8px 9px;border-radius:8px;border:2px solid #17233a;background:#fbf6e8;
+  font:700 11.5px/1 var(--mono);color:#17233a;outline:none}
+#djChoix input:focus{box-shadow:0 0 0 2px #c8a21e inset}
+#djChoix .grille{flex:1;min-height:0;overflow:auto;display:grid;gap:5px;
+  grid-template-columns:repeat(auto-fill,minmax(64px,1fr));align-content:start;
+  scrollbar-width:thin;scrollbar-color:#b9ad90 transparent}
+#djChoix .grille b{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 2px;
+  border-radius:7px;border:2px solid transparent;cursor:pointer}
+#djChoix .grille b img{width:38px;height:38px;object-fit:cover;border-radius:6px;
+  background:#d8dfe9;image-rendering:auto}
+/* SUR DEUX LIGNES, pas une. Coupes a « Bul… » et « Sal… », les noms ne servaient a
+   rien — or c'est le nom qu'on cherche quand on ne reconnait pas le portrait. */
+#djChoix .grille b s{text-decoration:none;font:700 7px/1.15 var(--mono);color:#5a6b86;
+  text-align:center;width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;min-height:16px;
+  /* PAS DE COUPURE AU MILIEU D'UN MOT : « Bulbiza / rre » se dechiffre au lieu de se
+     lire. Un nom trop long deborde et se fait rogner, ce qui est plus honnete. */
+  word-break:normal;overflow-wrap:normal}
+#djChoix .grille b.on{border-color:#c8a21e;background:#fff4c4}
+#djChoix .hasard{padding:7px;border-radius:8px;background:#fbf6e8;border:2px solid #17233a;
+  font:800 10px/1 var(--mono);letter-spacing:.07em;color:#17233a}
+#djGo{position:absolute;left:50%;bottom:12px;z-index:3;transform:translateX(-50%);padding:11px 26px;
+  border-radius:11px;background:#17233a;border:3px solid #fbf6e8;color:#fff4c4;
+  font:800 13px/1 var(--mono);letter-spacing:.12em;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+@media (max-width:620px){
+  /* Sur un telephone, deux colonnes de grilles ne laissent plus de place aux portraits :
+     on empile, et chacun deroule sa moitie. */
+  #djChoix{flex-direction:column}
+  #djGo{bottom:8px;padding:9px 20px}
+}
+
 #djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto}
 #djBoutons button{padding:5px 9px;border-radius:8px;background:#0e1724cc;
   border:1px solid var(--bord);font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#cfd8e6}
@@ -464,6 +524,27 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
     <div id="djBoutons"><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
     <div id="djJournal"></div>
+  </div>
+  <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le
+       remplacer : la partie n'existe pas encore, il n'y a rien a preserver dessous. -->
+  <div id="djChoix">
+    <div class="ch j1">
+      <h3>JOUEUR 1 <s>· STYLET</s></h3>
+      <div class="vedette" id="djV1"></div>
+      <input id="djQ1" placeholder="chercher un Pokémon…" autocomplete="off"
+             autocapitalize="off" spellcheck="false">
+      <div class="grille" id="djG1"></div>
+      <button class="hasard" id="djH1">AU HASARD</button>
+    </div>
+    <div class="ch j2">
+      <h3>JOUEUR 2 <s>· CLAVIER</s></h3>
+      <div class="vedette" id="djV2"></div>
+      <input id="djQ2" placeholder="chercher un Pokémon…" autocomplete="off"
+             autocapitalize="off" spellcheck="false">
+      <div class="grille" id="djG2"></div>
+      <button class="hasard" id="djH2">AU HASARD</button>
+    </div>
+    <button id="djGo">DESCENDRE</button>
   </div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
@@ -4274,7 +4355,7 @@ function djAttaquesRend(n, a) {
     // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.
     var tp = document.createElement('span');
     tp.className = 'tp';
-    tp.textContent = (mv.zone ? '◎ ' : '') + mv.type.toUpperCase();
+    tp.textContent = (mv.zone ? '◎ ' : '') + djTypeFr(mv.type);
     d.appendChild(tp);
     /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
      * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
@@ -4322,6 +4403,22 @@ function djEffCible(a, mv) {
  * vert de la plante avant d'avoir lu un mot, et c'est exactement le raccourci qu'on veut
  * a deux sur un ecran. Le texte est blanc avec une ombre portee — c'est ce qui permet de
  * tenir sur le jaune electrik comme sur le bleu dragon. */
+/**
+ * LE NOM FRANCAIS D'UN TYPE. Le dex du simulateur ne parle qu'anglais, et « FIGHTING »
+ * au milieu de « Éclate-Roc · 40 · 15/15 » est la derniere chose qui trahissait la
+ * traduction. Accessoirement ils sont PLUS COURTS — « COMBAT » tient ou « FIGHTING »
+ * se faisait rogner.
+ */
+function djTypeFr(t) {
+  var n = {
+    Normal: 'NORMAL', Fire: 'FEU', Water: 'EAU', Electric: 'ÉLECTRIK', Grass: 'PLANTE',
+    Ice: 'GLACE', Fighting: 'COMBAT', Poison: 'POISON', Ground: 'SOL', Flying: 'VOL',
+    Psychic: 'PSY', Bug: 'INSECTE', Rock: 'ROCHE', Ghost: 'SPECTRE', Dragon: 'DRAGON',
+    Dark: 'TÉNÈBRES', Steel: 'ACIER', Fairy: 'FÉE',
+  };
+  return n[t] || String(t || '').toUpperCase();
+}
+
 function djCouleurType(t) {
   var c = {
     Normal: '#9098a1', Fire: '#e8663d', Water: '#4f8fd6', Electric: '#e0c020',
@@ -4407,6 +4504,98 @@ function djVise(cx, cy) {
 
 /* -------------------------------------------------------------- ouvrir, fermer ---*/
 
+/* ====================================================== LE CHOIX DES HEROS ===
+ * On ne tire plus les deux heros au sort. Mille cent trente-neuf especes sont
+ * disponibles, chacune avec son nom francais, ses types et ses attaques : imposer le
+ * hasard, c'est jeter tout ce travail. Chaque joueur cherche dans SA colonne — a deux
+ * sur un ecran, un seul champ voudrait dire attendre son tour pour choisir son Pokemon.
+ *
+ * Le choix TIENT d'une partie a l'autre : on retrouve son Pokemon sans le rechercher.
+ */
+var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
+
+function djChoixLit() {
+  try {
+    var v = JSON.parse(localStorage.getItem('pd_dj_heros') || 'null');
+    if (v && v[1] && v[2]) DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]) };
+  } catch (e) {}
+}
+function djChoixGarde() {
+  try { localStorage.setItem('pd_dj_heros', JSON.stringify(DJ_CHOIX)); } catch (e) {}
+}
+
+/** Sans accent et sans casse : « pokemon » doit trouver « Pokémon ». */
+function djPlat(t) {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+/**
+ * La recherche. Vide, elle ne rend PAS les mille especes — ce serait mille portraits a
+ * tirer d'un coup : elle rend une poignee d'especes de base, de quoi choisir vite quand
+ * on n'a pas d'idee.
+ */
+function djCherche(q) {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  var ids = Object.keys(DJ_MONDE.especes);
+  var t = djPlat(q).trim();
+  if (!t) {
+    return ids.filter(function (id) {
+      var f = DJ_MONDE.especes[id];
+      return (f.r || 0) === 0 && f.e && f.e.n;
+    }).slice(0, 60);
+  }
+  var out = [];
+  for (var i = 0; i < ids.length && out.length < 60; i++) {
+    if (djPlat(DJ_MONDE.especes[ids[i]].m).indexOf(t) === 0) out.push(ids[i]);
+  }
+  for (var j = 0; j < ids.length && out.length < 60; j++) {
+    if (out.indexOf(ids[j]) < 0 && djPlat(DJ_MONDE.especes[ids[j]].m).indexOf(t) > 0) out.push(ids[j]);
+  }
+  return out;
+}
+
+function djChoixRend(n) {
+  var f = djFiche(DJ_CHOIX[n]);
+  var v = $('#djV' + n);
+  if (v) {
+    v.textContent = '';
+    if (f) {
+      var im = document.createElement('img');
+      im.src = djPortrait(f.n, f.f);
+      var bloc = document.createElement('span');
+      var nom = document.createElement('span');
+      nom.className = 'n'; nom.textContent = f.m;
+      var types = document.createElement('span');
+      types.className = 't';
+      (f.t || []).forEach(function (t) {
+        var p = document.createElement('span');
+        p.className = 'tp'; p.textContent = djTypeFr(t);
+        p.style.background = djCouleurType(t);
+        types.appendChild(p);
+      });
+      bloc.append(nom, types);
+      v.append(im, bloc);
+    }
+  }
+  var g = $('#djG' + n);
+  if (!g) return;
+  g.textContent = '';
+  var q = $('#djQ' + n);
+  djCherche(q ? q.value : '').forEach(function (id) {
+    var fi = DJ_MONDE.especes[id];
+    var b = document.createElement('b');
+    b.className = (id === DJ_CHOIX[n]) ? 'on' : '';
+    var im2 = document.createElement('img');
+    im2.loading = 'lazy';
+    im2.src = djPortrait(fi.n, fi.f);
+    var s2 = document.createElement('s');
+    s2.textContent = fi.m;
+    b.append(im2, s2);
+    b.onclick = function () { DJ_CHOIX[n] = id; djChoixGarde(); djChoixRend(n); };
+    g.appendChild(b);
+  });
+}
+
 async function djOuvre() {
   $('#rayon').classList.add('off');
   $('#dj').classList.add('on');
@@ -4420,19 +4609,21 @@ async function djOuvre() {
     if (j) j.textContent = 'le donjon est injoignable — le simulateur ne répond pas';
     return;
   }
-  /* LES DEUX HEROS SE TIRENT DANS TOUT LE DEX, mais parmi les especes de BASE qui
-   * s'evoluent AVANT le niveau 22 : commencer en Dracolosse ne laisse rien a devenir, et
-   * une espece qui n'evolue jamais prive de la meilleure recompense du jeu. */
-  var djChoixHeros = Object.keys(DJ_MONDE.especes).filter(function (id) {
-    var f = DJ_MONDE.especes[id];
-    return f && (f.r || 0) === 0 && f.e && f.e.n && f.e.n <= 22;
+  djChoixLit();
+  // Un choix garde qui n'existe plus (espece retiree du casting) ne doit pas bloquer.
+  [1, 2].forEach(function (n) {
+    if (!djFiche(DJ_CHOIX[n])) DJ_CHOIX[n] = Object.keys(DJ_MONDE.especes)[n];
   });
-  if (djChoixHeros.length < 2) djChoixHeros = Object.keys(DJ_MONDE.especes);
-  var un = djChoixHeros[Math.floor(Math.random() * djChoixHeros.length)];
-  var deux = un;
-  for (var essai = 0; essai < 40 && deux === un; essai++) {
-    deux = djChoixHeros[Math.floor(Math.random() * djChoixHeros.length)];
-  }
+  $('#djChoix').classList.add('on');
+  djChoixRend(1);
+  djChoixRend(2);
+}
+
+/** Descendre : c'est ici que la partie commence vraiment. */
+async function djLance() {
+  var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
+  djChoixGarde();
+  $('#djChoix').classList.remove('on');
   // Les listes d'apprentissage AVANT de fabriquer les heros : sans elles, ils naitraient
   // sans une seule attaque et les quatre boutons seraient vides.
   await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
@@ -4452,6 +4643,7 @@ async function djOuvre() {
 
 function djFerme() {
   DJ = null;
+  $('#djChoix').classList.remove('on');
   $('#dj').classList.remove('on');
   $('#rayon').classList.remove('off');
 }
@@ -4492,6 +4684,22 @@ function carteDonjon() {
 }
 
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
+if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
+[1, 2].forEach(function (n) {
+  var q = $('#djQ' + n);
+  if (q) q.oninput = function () { djChoixRend(n); };
+  var h = $('#djH' + n);
+  if (h) {
+    h.onclick = function () {
+      var l = djCherche($('#djQ' + n) ? $('#djQ' + n).value : '');
+      if (!l.length) l = Object.keys((DJ_MONDE && DJ_MONDE.especes) || {});
+      if (!l.length) return;
+      DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
+      djChoixGarde();
+      djChoixRend(n);
+    };
+  }
+});
 /**
  * BEAU / RAPIDE. Les trois passes plein ecran (bloom, bascule, etalonnage) et les
  * halos chauds sont ce qui coute ; le reste du decor ne bouge pas. Le reglage tient
@@ -4529,6 +4737,10 @@ if ($('#djVue') && $('#djVue').addEventListener) {
  */
 window.addEventListener('keydown', function (ev) {
   if (!DJ || !$('#dj').classList.contains('on')) return;
+  // ON NE JOUE PAS EN TAPANT. Le joueur 2 cherche son Pokemon au clavier : sans cette
+  // sortie, chaque lettre de « Wushours » partait aussi comme une direction.
+  var ou = ev.target && ev.target.tagName;
+  if (ou === 'INPUT' || ou === 'TEXTAREA') return;
   var a = djJoueur(2);
   if (!a) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
