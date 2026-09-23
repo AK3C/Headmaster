@@ -1109,6 +1109,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         s: { hp: 45, atk: 49, def: 49, spa: 65, spd: 65, spe: 45 }, e: { i: 'arbuste', n: 8 }, b: 'foret' },
       arbuste: { n: 2, f: '', m: 'Arbuste', t: ['Grass'], r: 1,
         s: { hp: 60, atk: 62, def: 63, spa: 80, spd: 80, spe: 60 }, e: null, b: 'foret' },
+      // UNE ESPECE FAIBLE DANS LE POT : sans elle, la foret du banc n'offre que des
+      // especes plus fortes que l'equipe de depart, et le plafond de stats ne peut
+      // jamais etre satisfait — on ne verifierait que le repli.
+      mousse: { n: 3, f: '', m: 'Mousse', t: ['Grass'], r: 0,
+        s: { hp: 40, atk: 30, def: 35, spa: 40, spd: 35, spe: 25 }, e: null, b: 'foret' },
+      // ET UNE ESPECE PILE DANS LA BANDE VISEE (entre −5 % et +10 % d'une equipe de
+      // deux starters) : c'est elle qu'on doit croiser, pas la mousse ni l'arbuste.
+      fougere: { n: 5, f: '', m: 'Fougère', t: ['Grass'], r: 0,
+        s: { hp: 45, atk: 45, def: 42, spa: 45, spd: 42, spe: 36 }, e: null, b: 'foret' },
       braise: { n: 4, f: '', m: 'Braise', t: ['Fire'], r: 0,
         s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: null, b: 'volcan' },
       salameche: { n: 4, f: '', m: 'Salamèche', t: ['Fire'], r: 0,
@@ -1118,7 +1127,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       colosse: { n: 999, f: '', m: 'Colosse', t: ['Normal'], r: 2,
         s: { hp: 100, atk: 120, def: 100, spa: 100, spd: 100, spe: 90 }, e: null, b: 'grotte' },
     },
-    biomes: { foret: ['pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
+    biomes: { foret: ['mousse', 'fougere', 'pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
     boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [] },
   };
   ctx.DJ_APPRIS = {
@@ -1128,6 +1137,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       { i: 'growth', m: 'Croissance', t: 'Grass', c: 'spe', p: 30, pp: 20, z: 0, n: 6 },
       { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 55, pp: 25, z: 0, n: 9 },
       { i: 'lancesoleil', m: 'Lance-Soleil', t: 'Grass', c: 'spe', p: 120, pp: 10, z: 0, n: 40 },
+    ],
+    mousse: [
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
+    ],
+    fougere: [
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
     ],
     arbuste: [
       { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
@@ -1453,9 +1468,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et il reste au-dessus d elle, pour que la battre rapporte',
       ctx.djNiveauCible(jeune, 1) + ' contre une equipe de niveau 5',
       ctx.djNiveauCible(jeune, 1) > 5 && ctx.djNiveauCible(jeune, 1) <= 8);
-    ok('... a equipe egale, descendre durcit quand meme',
-      'etage 1 : ' + ctx.djNiveauCible(jeune, 1) + ' | etage 20 : ' + ctx.djNiveauCible(jeune, 20),
-      ctx.djNiveauCible(jeune, 20) > ctx.djNiveauCible(jeune, 1));
+    /* L'AVANCE EST D'UN CRAN, ET ELLE NE SE CREUSE PLUS EN DESCENDANT. Elle valait
+     * +0,35 par etage, soit huit niveaux au vingtieme : huit niveaux sur la meme espece
+     * font +40 % de stats, on ne peut pas les tenir sous un plafond de 10 %. La
+     * profondeur se paie en NOMBRE d'ennemis, en salles monstres et en pieges. */
+    ok('... et elle reste d UN cran, si profond qu on descende',
+      'etage 1 : ' + ctx.djNiveauCible(jeune, 1) + ' | etage 20 : ' + ctx.djNiveauCible(jeune, 20)
+        + ' | equipe : 5',
+      ctx.djNiveauCible(jeune, 1) === 6 && ctx.djNiveauCible(jeune, 20) === 6);
     ok('... une equipe a terre (K.O.) compte quand meme dans la moyenne',
       (() => { const t = equipe(5); t.acteurs[0].pv = 0; return ctx.djNiveauCible(t, 6); })()
         + ' avec un heros a 0 PV, ' + ctx.djNiveauCible(jeune, 6) + ' sans',
@@ -1471,17 +1491,84 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'jeune : ' + plancher(petits) + '-' + plafond(petits)
         + ' | aguerrie : ' + plancher(gros) + '-' + plafond(gros),
       plafond(petits) < plancher(gros));
-    ok('... avec un ecart d un niveau de part et d autre, pas une rangee de clones',
-      'jeune : ' + plancher(petits) + '-' + plafond(petits) + ' autour de ' + ctx.djNiveauCible(jeune, 6),
-      plafond(petits) - plancher(petits) === 2
-        && plafond(petits) === ctx.djNiveauCible(jeune, 6) + 1
-        && plancher(petits) === ctx.djNiveauCible(jeune, 6) - 1);
-    ok('une equipe jeune ne croise que des especes de base',
-      [...new Set(petits.map((m) => m.espece))].join(', '),
-      petits.every((m) => m.espece === 'pousse'));
-    ok('... et une equipe aguerrie voit arriver les evoluees',
-      [...new Set(gros.map((m) => m.espece))].join(', '),
-      gros.some((m) => m.espece === 'arbuste'));
+    ok('... tous exactement un cran au-dessus : la variete vient de l ESPECE',
+      'jeune : ' + plancher(petits) + '-' + plafond(petits) + ' pour une equipe de niveau 5',
+      plancher(petits) === 6 && plafond(petits) === 6);
+
+    /* ================== LE NIVEAU NE DIT RIEN DE LA FORCE D'UNE ESPECE ==========
+     * A niveau egal contre un Pikachu, un Roucool vaut −14 % de stats et un Dracolosse
+     * +67 %. Les annoncer tous les deux comme « au niveau du joueur » etait une mesure
+     * fausse. C'est le TOTAL DES STATS au niveau vise qui decide, et il ne depasse
+     * jamais celui de l'equipe de plus de dix pour cent.
+     */
+    const totalDe = (m) => ctx.djTotalDe(m.base, m.niveau);
+    const ecart = (e, l) => Math.max.apply(null, l.map((m) => totalDe(m) / ctx.djTotalEquipe(e)));
+    ok('le total des stats d un ennemi ne depasse jamais l equipe de plus de 10 %',
+      'equipe jeune : +' + Math.round((ecart(jeune, petits) - 1) * 100) + ' % au pire'
+        + ' | equipe aguerrie : +' + Math.round((ecart(vieille, gros) - 1) * 100) + ' %',
+      ecart(jeune, petits) <= 1.10 && ecart(vieille, gros) <= 1.10);
+    /* ET IL Y A UN PLANCHER : sous le seul plafond, on tirait au hasard dans tout ce
+     * qui passait dessous, donc regulierement une espece sept pour cent plus FAIBLE que
+     * l'equipe — un sac de frappe. On vise la bande haute, entre −5 % et +10 %. */
+    const bas = (e, l) => Math.min.apply(null, l.map((m) => totalDe(m) / ctx.djTotalEquipe(e)));
+    ok('... et jamais plus de 5 % en dessous : un ennemi n est pas un sac de frappe',
+      'le plus faible croise : ' + Math.round((bas(jeune, petits) - 1) * 100) + ' % de l equipe'
+        + ' | equipe aguerrie : ' + Math.round((bas(vieille, gros) - 1) * 100) + ' %',
+      bas(jeune, petits) >= 0.95 && bas(vieille, gros) >= 0.95);
+
+    /* CE QUI DEBLOQUE LES ESPECES FORTES, C'EST LA FORCE DE L'EQUIPE, PAS SON NIVEAU.
+     * Le filtre par rang d'evolution disait le contraire : il ecartait un Roucoups
+     * (BST 349, un adversaire correct) aussi bien qu'un Dracolosse (600). */
+    const musclee = equipe(30);
+    musclee.acteurs.forEach((a) => {
+      a.base = { hp: 95, atk: 110, def: 95, spa: 100, spd: 95, spe: 95 };
+      ctx.djStats(a);
+    });
+    const forts = tire(musclee, 40);
+    ok('une equipe FAIBLE ne croise que des especes faibles, meme a haut niveau',
+      'equipe niveau 30 mais starters : ' + [...new Set(gros.map((m) => m.espece))].join(', '),
+      gros.every((m) => m.espece !== 'arbuste'));
+    ok('... et c est en GAGNANT DES STATS qu on voit arriver les evoluees',
+      'memes niveaux, stats doublees : ' + [...new Set(forts.map((m) => m.espece))].join(', '),
+      forts.some((m) => m.espece === 'arbuste'));
+
+    /* RIEN SOUS LE PLAFOND : on prend le MOINS FORT du biome, jamais le plus fort. Un
+     * etage sans ennemi ne serait pas un donjon, un etage avec un colosse non plus. */
+    const nain = equipe(2, 'grotte');
+    nain.acteurs.forEach((a) => {
+      a.base = { hp: 10, atk: 10, def: 10, spa: 10, spd: 10, spe: 10 };
+      ctx.djStats(a);
+    });
+    const rien = tire(nain, 20);
+    /* LE GARDIEN A SON PROPRE PLAFOND — trente-cinq pour cent, pas dix : il a droit
+     * d'etre un mur. Mais son pot ne contient que des especes qui ne s'evoluent plus,
+     * donc, face a des starters, QUE des especes hors de portee : le repli sur « le
+     * moins fort du pot » rendait un gardien a +57 % de stats. On retombe sur le biome
+     * ordinaire, ou il se trouve toujours quelqu'un de battable. */
+    const arene2 = equipe(12, 'grotte');
+    ctx.DJ_MONDE.boss.grotte = ['colosse'];          // BST 610 : hors de portee
+    const gard = ctx.djBoss(arene2, 5);
+    const ratioG = ctx.djTotalDe(gard.base, gard.niveau) / ctx.djTotalEquipe(arene2);
+    ok('le gardien reste sous SON plafond de 35 %, meme si son pot ne contient que des colosses',
+      gard.nom + ' niv ' + gard.niveau + ' a +' + Math.round((ratioG - 1) * 100) + ' % de stats',
+      gard.espece !== 'colosse' && ratioG <= 1.35);
+    /* Le contrat exact, celui qui tient quel que soit le pot : le gardien est le PLUS
+     * FORT de tout ce qui rentre sous son plafond. Dire « nettement au-dessus d'un
+     * ennemi ordinaire » serait faux dans un biome qui ne contient que deux especes —
+     * sur le vrai pokedex il sort a +35 %, ici le biome n'a rien de plus dur a offrir. */
+    const dispo = ['gnark', 'colosse'].map((id) => ({ id,
+      t: ctx.djTotalDe(ctx.djFiche(id).s, gard.niveau) }))
+      .filter((x) => x.t <= ctx.djTotalEquipe(arene2) * 1.35);
+    ok('... et c est le PLUS FORT que le biome ait a offrir sous ce plafond',
+      gard.nom + ' (' + Math.round(ctx.djTotalDe(gard.base, gard.niveau)) + ') contre '
+        + dispo.map((x) => x.id + ' ' + Math.round(x.t)).join(', '),
+      gard.boss === true && gard.pv === gard.pvMax
+        && dispo.every((x) => x.t <= ctx.djTotalDe(gard.base, gard.niveau)));
+
+    ok('quand rien ne tient sous le plafond, on prend le moins fort du biome',
+      'grotte (gnark 253 / colosse 610) contre une equipe de rien : '
+        + [...new Set(rien.map((m) => m.espece))].join(', '),
+      rien.length > 0 && rien.every((m) => m.espece === 'gnark'));
 
     /* ------------------------------ L'ENCRE SUIT LE FOND DE SA CASE ---
      * Les quatre cases portent la couleur de leur type et le texte y etait en encre

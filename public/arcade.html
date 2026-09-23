@@ -3463,57 +3463,156 @@ function djNiveauCible(e, etage) {
     somme += a.niveau || 5; combien++;
   });
   var moyenne = combien ? somme / combien : 5;
-  var f = Math.max(1, etage || (e && e.etage) || 1);
-  return Math.max(2, Math.round(moyenne + 1 + f * 0.35));
+  return Math.max(2, Math.round(moyenne) + 1);
 }
 
 /**
- * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
- * voit tout de suite — et son RANG D'EVOLUTION suit le niveau vise. Tant que l'equipe est
- * jeune on ne tire que des especes de base : croiser un Dracolosse au deuxieme etage n'est
- * pas une difficulte, c'est une fin de partie. Le seuil est le niveau et non l'etage, pour
- * la meme raison que plus haut : celui qui monte vite doit voir arriver les evolutions.
+ * LE TOTAL DES STATS, A UN NIVEAU DONNE. C'est CE nombre qui se bat, et c'est lui qu'on
+ * avait oublie : le niveau ne dit rien de la force d'une espece. A niveau egal contre un
+ * Pikachu, un Roucool vaut −14 % et un Dracolosse +67 %. Les annoncer tous les deux
+ * comme « au niveau du joueur » etait une mesure fausse, pas une difficulte.
+ *
+ * Les PV comptent pour ce qu'ils sont (`djPvMax`) et non pour leur base : c'est la
+ * reserve reelle, et elle pese autant que le reste dans l'issue d'un combat.
  */
-function djEspeceHasard(e, etage, niveau) {
+function djTotalDe(base, niveau) {
+  if (!base) return 0;
+  var n = Math.max(1, niveau || 1);
+  return djPvMax(base, n) + djStat(base.atk, n) + djStat(base.def, n)
+    + djStat(base.spa, n) + djStat(base.spd, n) + djStat(base.spe, n);
+}
+
+/** Le total moyen de l'equipe, telle qu'elle est maintenant — K.O. compris, ils
+ *  remontent a l'etage suivant. */
+function djTotalEquipe(e) {
+  var somme = 0, combien = 0;
+  ((e && e.acteurs) || []).forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    somme += djTotalDe(a.base, a.niveau); combien++;
+  });
+  return combien ? somme / combien : 0;
+}
+
+/**
+ * CE QU'UN ENNEMI A LE DROIT D'AVOIR EN PLUS. Un niveau de plus sur la MEME espece coute
+ * deja 3,9 % de stats, deux niveaux 9 % : le budget de 10 % se depense donc vite, et
+ * c'est pourquoi l'avance de niveau est d'UN cran et pas davantage. Il reste ainsi six
+ * points de pourcentage pour choisir une espece un peu plus costaude — largement de quoi
+ * varier, dans un biome qui compte des centaines d'especes.
+ *
+ * C'est aussi pourquoi l'ancienne avance qui se CREUSAIT en descendant (+0,35 par etage,
+ * soit huit niveaux au vingtieme) a disparu : huit niveaux valent 40 % de stats, on ne
+ * peut pas les tenir sous un plafond de 10 %. La profondeur se paie desormais en NOMBRE
+ * d'ennemis, en salles monstres et en pieges — pas en adversaires hors de portee.
+ */
+var DJ_MARGE = 1.10;        // un ennemi ordinaire : dix pour cent de stats au-dessus, au plus
+var DJ_PLANCHER = 0.95;     // ... et pas plus de cinq pour cent en dessous : pas un sac de frappe
+var DJ_MARGE_BOSS = 1.35;   // le gardien a le droit d'etre un mur, pas un mur infranchissable
+
+/**
+ * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
+ * voit tout de suite — et surtout LE TOTAL DE SES STATS au niveau vise. Le filtre par
+ * rang d'evolution qui tenait ce role est retire : il ecartait un Roucoups (BST 349)
+ * aussi bien qu'un Dracolosse (600) alors que le premier est un adversaire correct, et
+ * il laissait passer une premiere evolution deja trop forte. Le total, lui, ne se trompe
+ * pas d'un cas.
+ *
+ * IL Y A AUSSI UN PLANCHER. Avec le seul plafond, on tirait au hasard dans tout ce qui
+ * passait dessous — donc regulierement une espece sept pour cent PLUS FAIBLE que
+ * l'equipe, c'est-a-dire un sac de frappe. On vise donc la BANDE HAUTE (entre −5 % et
+ * +10 %) et on ne descend plus bas que si elle est vide : c'est encore des dizaines
+ * d'especes dans un vrai biome, et elles ne se ressemblent pas.
+ *
+ * Si RIEN ne tient sous le plafond — un biome ou tout est trop fort pour une equipe
+ * jeune —, on prend le moins fort plutot que de renoncer : un etage sans ennemi ne
+ * serait pas un donjon.
+ */
+function djEspeceHasard(e, etage, niveau, marge) {
   var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || [];
   if (!pool.length) return null;
   var n = niveau || djNiveauCible(e, etage);
-  var rang = n < 12 ? 0 : n < 22 ? 1 : 2;
-  var bons = pool.filter(function (id) {
+  var ref = djTotalEquipe(e);
+  var plafond = ref * (marge || DJ_MARGE), plancher = ref * DJ_PLANCHER;
+  var bande = [], dessous = [], moinsFort = null, mini = Infinity;
+  pool.forEach(function (id) {
     var f = djFiche(id);
-    return f && (f.r || 0) <= rang;
+    if (!f || !f.s) return;
+    var t = djTotalDe(f.s, n);
+    if (t <= plafond) (t >= plancher ? bande : dessous).push(id);
+    if (t < mini) { mini = t; moinsFort = id; }
   });
-  var liste = bons.length ? bons : pool;
-  return liste[Math.floor(Math.random() * liste.length)];
+  var liste = bande.length ? bande : dessous;
+  if (liste.length) return liste[Math.floor(Math.random() * liste.length)];
+  return moinsFort || pool[Math.floor(Math.random() * pool.length)];
 }
 
-/** Un ecart d'un niveau de part et d'autre : une salle ou les huit ennemis sont au meme
- *  niveau au niveau pres se lit comme une rangee de clones. */
-function djEcart() { return Math.floor(Math.random() * 3) - 1; }
-
+/**
+ * UN ENNEMI ORDINAIRE : un niveau au-dessus de l'equipe, et une espece dont le total de
+ * stats A CE NIVEAU ne depasse pas l'equipe de plus de dix pour cent.
+ *
+ * L'ecart de niveau au hasard (±1) a disparu avec la regle : un cran de plus mangeait
+ * tout le budget, un cran de moins mettait l'ennemi SOUS l'equipe alors qu'il doit rester
+ * un poil au-dessus. La variete ne vient plus du niveau mais de l'ESPECE — a six pour
+ * cent pres, le biome en offre des dizaines, et elles ne se ressemblent pas.
+ */
 function djEnnemi(e, etage, niveauBonus) {
-  var vise = djNiveauCible(e, etage);
-  var id = djEspeceHasard(e, etage, vise);
+  var niv = Math.max(2, djNiveauCible(e, etage) + (niveauBonus || 0));
+  var id = djEspeceHasard(e, etage, niv);
   if (!id) return null;
-  var m = djActeur(id, Math.max(2, vise + (niveauBonus || 0) + djEcart()), 'ennemi', 0);
+  var m = djActeur(id, niv, 'ennemi', 0);
   djApprendCharge(id).then(function () { m.moves = djMovesDe(id, m.niveau); });
   return m;
 }
 
 /**
- * LE BOSS. Un par tour de roue des biomes, au douzieme etage : une espece qui ne s'evolue
- * plus, huit niveaux au-dessus de l'equipe, deux fois et demie la vie. Il ne bouge pas de sa salle —
- * un boss qui poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui
- * est exactement le contraire de ce qu'on veut a deux.
+ * LE BOSS. Un au bout de chaque descente : trois niveaux au-dessus de l'equipe et une
+ * espece choisie sous un plafond plus large — trente-cinq pour cent de stats et non dix.
+ * Il a droit d'etre un mur ; il n'a pas droit d'etre infranchissable, et c'est ce qu'il
+ * etait : huit niveaux et n'importe quelle espece du pot, soit un Dracolosse a +67 % de
+ * stats AVANT le bonus de niveau, contre une equipe de starters.
+ *
+ * Sa vie double au lieu de doubler-et-demi : les stats font maintenant une partie du
+ * travail, elle n'a plus a le faire seule. Il ne bouge pas de sa salle — un boss qui
+ * poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui est
+ * exactement le contraire de ce qu'on veut a deux.
  */
 function djBoss(e, etage) {
   var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
   if (!pool.length) return null;
-  var id = pool[Math.floor(Math.random() * pool.length)];
-  var b = djActeur(id, djNiveauCible(e, etage) + 8, 'ennemi', 0);
+  var niv = djNiveauCible(e, etage) + 3;
+  var plafond = djTotalEquipe(e) * DJ_MARGE_BOSS;
+  // LE PLUS FORT QUI TIENNE SOUS LE PLAFOND : un gardien tire au hasard dans le pot
+  // rendait la fin de donjon tantot impossible, tantot decevante.
+  var choisi = function (liste) {
+    var id = null, mieux = -1;
+    (liste || []).forEach(function (q) {
+      var f = djFiche(q);
+      if (!f || !f.s) return;
+      var t = djTotalDe(f.s, niv);
+      if (t <= plafond && t > mieux) { mieux = t; id = q; }
+    });
+    return id;
+  };
+  // LE POT DES GARDIENS NE CONTIENT QUE DES ESPECES QUI NE S'EVOLUENT PLUS — donc, face
+  // a une equipe de starters, QUE des especes hors de portee : le repli sur « le moins
+  // fort du pot » rendait un gardien a +57 % de stats. On retombe alors sur le biome
+  // ORDINAIRE et on y prend le plus fort qui tienne : il reste de la meme foret, il est
+  // le plus dur qu'on ait croise, et il est battable.
+  var id = choisi(pool) || choisi((DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || []);
+  if (!id) {
+    var mini = Infinity;
+    pool.forEach(function (q) {
+      var f = djFiche(q);
+      if (!f || !f.s) return;
+      var t = djTotalDe(f.s, niv);
+      if (t < mini) { mini = t; id = q; }
+    });
+  }
+  id = id || pool[0];
+  var b = djActeur(id, niv, 'ennemi', 0);
   djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
   b.boss = true;
-  b.pvMax = Math.round(b.pvMax * 2.5);
+  b.pvMax = Math.round(b.pvMax * 2);
   b.pv = b.pvMax;
   return b;
 }

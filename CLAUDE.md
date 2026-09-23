@@ -115,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (270 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (275 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Depuis le
   22 septembre 2026 il couvre aussi le DONJON MYSTERE : un etage ou une salle serait
   injoignable ne se voit qu'apres dix minutes de jeu, et la coupure de l'ecran a deux
