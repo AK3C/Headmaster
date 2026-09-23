@@ -223,8 +223,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // le Donjon : elles se lancent comme des cartouches, elles se rangent comme telles.
   // (Le compte etait reste a trois quand le Donjon est arrive : le banc disait rouge
   // pour un rayon parfaitement juste.)
+  // deux cartouches posees + Showdown + les DEUX modes du donjon
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 4);
+    el('rliste').children.length === 5);
+  ok('... et le donjon est LA EN DEUX MODES, storyline et dungeon crawler',
+    [el('rliste').children[3].id, el('rliste').children[4].id].join(' + '),
+    el('rliste').children[3].id === 'romDonjonHistoire'
+      && el('rliste').children[4].id === 'romDonjon');
   ok('... et Showdown vient apres les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
     el('rliste').children[2].id === 'romShowdown');
@@ -1468,6 +1473,107 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       [...new Set(gros.map((m) => m.espece))].join(', '),
       gros.some((m) => m.espece === 'arbuste'));
 
+    /* ---------------------------------------- LE CRAWLER : CE QUI SE GARDE ---
+     * Le mode entier tient dans une phrase : un donjon fini ecrit, un donjon perdu
+     * n'ecrit pas. Tout le reste — le palier, les grisees, les recrues — en decoule.
+     */
+    // Le banc a son propre casting : on y pose les deux de depart et un troisieme
+    // starter, sans quoi la grille de choix serait vide et n'aurait rien a griser.
+    // Ils sont RETIRES a la fin du bloc : un autre controle verifie justement qu'un
+    // monde sans aucun des dix rend une liste vide.
+    ctx.DJ_MONDE.especes.pikachu = { n: 25, f: '', m: 'Pikachu', t: ['Electric'], r: 1,
+      s: { hp: 35, atk: 55, def: 40, spa: 50, spd: 50, spe: 90 }, e: null, b: 'foret' };
+    ctx.DJ_MONDE.especes.kubfu = { n: 891, f: '', m: 'Wushours', t: ['Fighting'], r: 0,
+      s: { hp: 60, atk: 90, def: 60, spa: 53, spd: 50, spe: 72 }, e: null, b: 'grotte' };
+    ctx.DJ_MONDE.especes.froakie = { n: 656, f: '', m: 'Grenousse', t: ['Water'], r: 0,
+      s: { hp: 41, atk: 56, def: 40, spa: 62, spd: 44, spe: 71 }, e: null, b: 'lac' };
+    const neuve = () => { ctx.localStorage.removeItem('pd_dj_crawler'); return ctx.djSauveLit(); };
+    ctx.DJ_MODE = 'crawler';
+    const s0 = neuve();
+    ok('une sauvegarde neuve ne donne que Pikachu et Wushours',
+      Object.keys(s0.equipe).join(', ') + ' · palier ' + s0.palier,
+      s0.palier === 1 && Object.keys(s0.equipe).sort().join(',') === 'kubfu,pikachu');
+    ok('... les huit autres starters sont VISIBLES mais pas jouables',
+      ctx.djCatalogue().length + ' cartes, ' + ctx.djJouables().length + ' jouables',
+      ctx.djCatalogue().length > ctx.djJouables().length
+        && ctx.djJouables().sort().join(',') === 'kubfu,pikachu');
+    ok('... et un donjon de palier 1 commence en haut, court',
+      'etages ' + ctx.djProfondeur(1) + ' a ' + (ctx.djProfondeur(1) + ctx.djLongueur(1) - 1),
+      ctx.djProfondeur(1) === 1 && ctx.djLongueur(1) === 5);
+    ok('... un palier plus haut commence PLUS BAS et dure plus longtemps',
+      'palier 4 : etages ' + ctx.djProfondeur(4) + ' a ' + (ctx.djProfondeur(4) + ctx.djLongueur(4) - 1),
+      ctx.djProfondeur(4) > ctx.djProfondeur(1) && ctx.djLongueur(4) > ctx.djLongueur(1));
+
+    // LE GARDIEN BARRE L'ESCALIER : sans ca on contournait la fin du donjon.
+    const boite = (etage, dernier) => {
+      const e = { graine: 4242, etage, dernier, tour: 0, journal: [], flottants: [], types: {},
+        recrues: {}, solde: '',
+        acteurs: [perso('pousse', 12, 'joueur', 1), perso('braise', 12, 'joueur', 2)] };
+      ctx.djPose(e, etage);
+      return e;
+    };
+    ctx.DJ_MONDE.boss.foret = ['arbuste'];
+    const course = boite(5, 5);
+    ok('le gardien attend au DERNIER etage du donjon, pas au douzieme',
+      'etage 5, dernier 5 : ' + (course.boss ? course.boss.nom : 'aucun'), !!course.boss);
+    if (course.boss) {
+      course.acteurs.filter((a) => a.k === 'joueur').forEach((a) => {
+        a.x = course.escalier.x; a.y = course.escalier.y;
+      });
+      ctx.djFinEtage(course);
+      ok('... et il barre l escalier tant qu il est debout',
+        'descend : ' + course.descend, !course.descend);
+      course.boss.pv = 0;
+      ctx.djFinEtage(course);
+      ok('... une fois tombe, les marches se rouvrent',
+        'descend : ' + course.descend, course.descend === true);
+    }
+
+    // SOLDER : gagne, tout s'ecrit ; perdu, rien.
+    neuve();
+    const fini = boite(5, 5);
+    fini.acteurs[0].niveau = 19;
+    fini.recrues = { gnark: 14 };
+    const gains = ctx.djSolde(fini, true);
+    ok('un donjon boucle ecrit les niveaux, les recrues ET le palier suivant',
+      'palier ' + ctx.DJ_SAUVE.palier + ' · equipe : '
+        + Object.keys(ctx.DJ_SAUVE.equipe).sort().join(', '),
+      ctx.DJ_SAUVE.palier === 2 && ctx.DJ_SAUVE.equipe.gnark
+        && ctx.DJ_SAUVE.equipe.gnark.n === 14 && ctx.DJ_SAUVE.equipe.pousse.n === 19);
+    ok('... la recrue est jouable a la partie suivante, au niveau ou on l a croisee',
+      'gnark jouable : ' + (ctx.djJouables().indexOf('gnark') >= 0)
+        + ' · niveau ' + ctx.djNiveauDe('gnark'),
+      ctx.djJouables().indexOf('gnark') >= 0 && ctx.djNiveauDe('gnark') === 14);
+    ok('... et on ne solde pas deux fois le meme donjon',
+      'deuxieme solde : ' + ctx.djSolde(fini, true) + ' · palier ' + ctx.DJ_SAUVE.palier,
+      ctx.djSolde(fini, true) === null && ctx.DJ_SAUVE.palier === 2);
+    ok('... et la sauvegarde se relit telle quelle au prochain lancement',
+      'palier ' + ctx.djSauveLit().palier + ' · gnark niv. ' + ctx.djNiveauDe('gnark'),
+      ctx.djSauveLit().palier === 2 && ctx.djNiveauDe('gnark') === 14);
+
+    const avant = JSON.stringify(ctx.DJ_SAUVE);
+    const rate = boite(6, 8);
+    rate.acteurs[0].niveau = 40;
+    rate.recrues = { colosse: 30 };
+    ctx.djSolde(rate, false);
+    ok('un donjon PERDU n ecrit rien — ni niveau, ni recrue, ni palier',
+      'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant),
+      JSON.stringify(ctx.DJ_SAUVE) === avant);
+
+    // RECRUTER : au niveau ou on l'a croise, et jamais le boss.
+    const arene = boite(4, 6);
+    const proie = perso('gnark', 17, 'ennemi', 0);
+    // Le de est celui du CONTEXTE : `vm.createContext` lui donne ses propres
+    // intrinseques, et remplacer le `Math.random` du banc ne changerait rien a celui de
+    // la page. On pipe donc le de DEDANS.
+    const gardien = perso('colosse', 30, 'ennemi', 0); gardien.boss = true;
+    ctx.__arene = arene; ctx.__proie = proie; ctx.__gardien = gardien;
+    vm.runInContext('(function(){var a=Math.random;Math.random=function(){return 0};'
+      + 'djRecrute(__arene,__proie);djRecrute(__arene,__gardien);Math.random=a;})()', ctx);
+    ok('un ennemi battu rejoint au niveau ou on l a croise — mais jamais le gardien',
+      JSON.stringify(arene.recrues),
+      arene.recrues.gnark === 17 && !arene.recrues.colosse);
+
     // LA SALLE MONSTRE : elle existe a partir du troisieme etage, et une fois sur trois.
     let trouvees = 0, total = 0;
     for (let g = 1; g <= 30; g++) {
@@ -1479,6 +1585,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
     ok('la salle monstre arrive, sans arriver tout le temps',
       trouvees + ' etages sur ' + total, trouvees > 2 && trouvees < total);
+    ['pikachu', 'kubfu', 'froakie'].forEach((id) => { delete ctx.DJ_MONDE.especes[id]; });
+    delete ctx.DJ_MONDE.boss.foret;
   }
 
   /* ============================================== LA TABLE DES TYPES, VISIBLE ====*/
@@ -1557,6 +1665,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.DJ_MONDE.especes[id] = { n: i + 1, f: '', m: id, t: ['Normal'], r: 0 };
     });
     const dix = ctx.djStarters();
+    // On POSSEDE les dix pour ce bloc : le tour de roue est ce qu'on verifie ici, le
+    // verrouillage a son propre controle juste apres.
+    const vraieSauve = ctx.DJ_SAUVE;
+    ctx.DJ_SAUVE = { palier: 1, finis: 0, equipe: {}, choix: { 1: dix[0], 2: dix[0] } };
+    dix.forEach((id) => { ctx.DJ_SAUVE.equipe[id] = { n: 5, xp: 0 }; });
     ctx.DJ_CHOIX[2] = dix[0];
     ctx.djChoixFleche(1, 0, 4);
     ok('une fleche deplace le curseur du joueur 2, pas celui du joueur 1',
@@ -1578,6 +1691,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('rien n empeche les deux joueurs de choisir le meme Pokemon',
       'J1 ' + ctx.DJ_CHOIX[1] + ' · J2 ' + ctx.DJ_CHOIX[2],
       ctx.DJ_CHOIX[1] === ctx.DJ_CHOIX[2]);
+    // ET LA FLECHE SAUTE CE QU'ON NE POSSEDE PAS : un curseur qui s'arrete sur une
+    // carte grisee est un cran perdu, et une carte grisee ne se choisit pas.
+    delete ctx.DJ_SAUVE.equipe[dix[1]];
+    ctx.DJ_CHOIX[2] = dix[0];
+    ctx.djChoixFleche(1, 0, 4);
+    ok('... et elle saute les cartes qu on n a pas encore recrutees',
+      dix[0] + ' -> ' + ctx.DJ_CHOIX[2] + ' (' + dix[1] + ' est verrouille)',
+      ctx.DJ_CHOIX[2] === dix[2]);
+    ctx.DJ_SAUVE = vraieSauve;
     ctx.DJ_MONDE = vraiMonde;
     ctx.DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
   }

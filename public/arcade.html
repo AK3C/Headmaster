@@ -59,6 +59,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .rom .pied{display:block;font-size:11px;color:var(--ink3);margin-top:2px}
 .rom.reprise{border-color:var(--bleu)}
 .rom .go{color:var(--bleu);font-size:17px;flex:none;padding:0 4px}
+/* Une cartouche EN CHANTIER reste lisible mais ne se prend pas pour jouable :
+   elle est la pour dire ce qui arrive, pas pour lancer une partie a moitie faite. */
+.rom.bientot{opacity:.56}
+.rom.bientot .go{color:var(--ink3)}
 #rvide{padding:28px 20px;color:var(--ink2);font-size:14px;line-height:1.7}
 #rvide code{color:var(--bleu);font-size:12.5px;word-break:break-all}
 #rpied{display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
@@ -460,6 +464,43 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #djChoix .grille b.p2{border-color:#6b4aa0;background:#efe9f8}
 #djChoix .grille b.p1.p2{border-color:#17233a;
   background:linear-gradient(110deg,#e7f1f8 0 50%,#efe9f8 50% 100%)}
+/* --- le bandeau de palier --- */
+#djChoix .pal{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;
+  border-radius:8px;background:#17233a;color:#fff4c4;font:800 9px/1.3 var(--mono);
+  letter-spacing:.07em}
+#djChoix .pal b{font:800 12px/1 var(--mono);color:#ffd166}
+#djChoix .pal span{opacity:.82;font-weight:700}
+/* --- ce qu'on ne possede pas encore : visible, mais eteint --- */
+#djChoix .grille b.off{opacity:.42;filter:grayscale(1);cursor:default}
+#djChoix .grille b.off img{opacity:.7}
+/* Le niveau est un BANDEAU EN PIED DE CARTE, pas une pastille posee dessus : en absolu
+   il debordait de la carte et recouvrait le type. Une carte fait 88 px, on ne pose rien
+   par-dessus. */
+#djChoix .grille em{margin-top:1px;width:100%;box-sizing:border-box;text-align:center;
+  font-style:normal;font:800 6px/1.25 var(--mono);letter-spacing:0;padding:3px 1px;
+  border-radius:4px;background:#17233a;color:#ffd166;overflow:hidden}
+#djChoix .grille b.off em{background:#9a9384;color:#f6f3ec}
+#djChoix .vedette .niv{font:800 8px/1 var(--mono);color:#7a6a45;letter-spacing:.06em;margin-left:6px}
+/* --- LA CARTE DE FIN --- */
+#djFin{position:absolute;inset:0;z-index:14;display:none;align-items:center;
+  justify-content:center;padding:14px;background:#050810cc}
+#djFin.on{display:flex}
+#djFin .fin{width:min(460px,100%);max-height:100%;overflow:auto;display:flex;
+  flex-direction:column;gap:9px;padding:14px 14px 12px;background:#ece3cd;
+  border:3px solid #17233a;border-radius:12px;position:relative}
+#djFin h3{margin:0;font:800 17px/1 var(--mono);letter-spacing:.1em;color:#17233a}
+#djFin.perdu h3{color:#a2342b}
+#djFin p{margin:0;font:700 10.5px/1.5 var(--mono);color:#4a4334}
+#djFin ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+#djFin li{display:flex;align-items:center;gap:7px;padding:4px 7px;border-radius:7px;
+  background:#fbf6e8;border:2px solid #d8cfb6;font:800 9.5px/1 var(--mono);color:#17233a}
+#djFin li i{margin-left:auto;font-style:normal;color:#2f6f9e}
+#djFin li.neuf{border-color:#2f9e6e;background:#e9f6ef}
+#djFin li.neuf i{color:#1f7a53}
+#djFin .b{display:flex;gap:8px;margin-top:2px}
+#djFin button{flex:1;padding:10px 12px;border-radius:9px;background:#17233a;
+  border:3px solid #fbf6e8;color:#fff4c4;font:800 11px/1 var(--mono);letter-spacing:.08em}
+#djFin button.gris{background:#ece3cd;border-color:#17233a;color:#17233a}
 #djGo{position:absolute;left:50%;bottom:12px;z-index:3;transform:translateX(-50%);padding:11px 26px;
   border-radius:11px;background:#17233a;border:3px solid #fbf6e8;color:#fff4c4;
   font:800 13px/1 var(--mono);letter-spacing:.12em;box-shadow:0 6px 18px rgba(0,0,0,.5)}
@@ -552,6 +593,9 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
        remplacer : la partie n'existe pas encore, il n'y a rien a preserver dessous. -->
   <div id="djChoix">
     <div class="ch">
+      <!-- OU L'ON EN EST : le palier, la forme du donjon qui attend, et combien
+           d'especes on a decrochees. C'est la seule chose qui relie deux parties. -->
+      <div class="pal" id="djPal"></div>
       <!-- LES DEUX CHOIX EN COURS, cote a cote. Dupliquer la grille entiere pour chaque
            joueur etait une faute : on voyait deux fois la meme chose, et jamais ce que
            l'autre etait en train de prendre. -->
@@ -563,6 +607,9 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
     </div>
     <button id="djGo">DESCENDRE</button>
   </div>
+  <!-- LA CARTE DE FIN. Elle ne remplace pas le donjon, elle se pose dessus : on veut
+       voir OU l'on est tombe, et sur quel etage le gardien a cede. -->
+  <div id="djFin"><div class="fin" id="djFinIn"></div></div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
       <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c" id="djC1">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
@@ -752,9 +799,10 @@ function dessineRayon() {
         + 'Les dumps ne sont pas fournis : ce sont tes fichiers, à toi de les poser.';
     }
     l.appendChild(v);
-    // Sans cartouche posee, Showdown est la seule chose jouable : il reste la, sous le
-    // mot qui explique ou deposer un dump.
-    if (!q) l.appendChild(carteShowdown());
+    // Sans dump pose, ce sont les seules choses jouables : elles restent la, sous le
+    // mot qui explique ou deposer une cartouche. Elles manquaient — un rayon vide
+    // n'affichait que le mot, alors que le donjon, lui, ne demande aucun fichier.
+    poseSansDump(l, q);
     return;
   }
   vus.forEach((r, i) => {
@@ -787,8 +835,23 @@ function dessineRayon() {
    * EN FIN DE LISTE, et non en tete : le haut du rayon appartient a la cartouche qu'on
    * jouait — c'est elle qui porte le liseré de reprise, et c'est elle qu'on vient
    * relancer neuf fois sur dix. Showdown ne se retire pas et ne pese rien. */
+  poseSansDump(l, q);
+}
+
+/**
+ * CE QUI SE JOUE SANS DUMP — Showdown et les deux modes du donjon. EN FIN DE LISTE, et
+ * non en tete : le haut du rayon appartient a la cartouche qu'on jouait. Elles se posent
+ * aussi quand le rayon est VIDE : elles ne dependent d'aucun fichier, et un ecran qui
+ * n'offre rien a lancer alors que trois choses sont jouables est un ecran faux.
+ */
+function poseSansDump(l, q) {
   if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
-  if (!q || 'donjon mystere pokemon deux joueurs'.includes(q)) l.appendChild(carteDonjon());
+  if (!q || 'donjon mystere pokemon storyline histoire aventure'.includes(q)) {
+    l.appendChild(carteDonjon('histoire'));
+  }
+  if (!q || 'donjon mystere pokemon dungeon crawler deux joueurs'.includes(q)) {
+    l.appendChild(carteDonjon('crawler'));
+  }
 }
 
 async function retire(r) {
@@ -2882,10 +2945,11 @@ function djFrappe(e, a, c, mv) {
   if (c.pv <= 0) {
     djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
       c.k === 'joueur' ? 'mal' : 'bien');
-    if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
+    if (c.k === 'ennemi' && a.k === 'joueur') { djXp(e, a, c); djRecrute(e, c); }
     if (c.boss) {
       e.fini = 'gagne';
-      djDit(e, 'Le gardien de l\'étage est tombé. Vous avez gagné !', 'bien');
+      djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
+      djSolde(e, true);
     }
   }
 }
@@ -3007,7 +3071,10 @@ function djMeilleure(e, a, cible) {
 /** L'escalier : il faut que les DEUX y soient. On descend en equipe ou pas du tout. */
 function djFinEtage(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
-  if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; return; }
+  if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; djSolde(e, false); return; }
+  // LE GARDIEN BARRE L'ESCALIER. Sans cela, l'etage du boss se contournait en marchant
+  // droit vers les marches — et le donjon n'avait pas de fin, donc pas de palier gagne.
+  if (e.boss && e.boss.pv > 0) return;
   var debout = joueurs.filter(function (a) { return a.pv > 0; });
   var dessus = debout.filter(function (a) { return a.x === e.escalier.x && a.y === e.escalier.y; });
   if (dessus.length && dessus.length === debout.length) e.descend = true;
@@ -3168,6 +3235,61 @@ function djEvolue(e, a) {
     djRendBas();
   });
   djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
+}
+
+/* ================================================ RECRUTER, PUIS SOLDER ======
+ * RECRUTER. Un ennemi battu demande parfois a suivre — c'est ce qui fait de Donjon
+ * Mystere autre chose qu'un couloir a nettoyer : chaque espece croisee est un heros
+ * possible. Il rejoint AU NIVEAU OU ON L'A CROISE, et pas au niveau 5 : c'est tout
+ * l'interet d'etre descendu profond pour aller le chercher.
+ *
+ * La recrue n'est acquise qu'a la FIN du donjon (`djSolde`). Elle est notee ici, dans la
+ * partie en cours, et perdue si l'equipe tombe — sinon il n'y aurait aucune raison de
+ * remonter l'escalier plutot que de mourir la ou on est.
+ */
+function djRecrute(e, c) {
+  if (!e.recrues || c.boss || c.k !== 'ennemi') return false;
+  if (Math.random() >= DJ_RECRUE) return false;
+  var deja = Math.max(e.recrues[c.espece] || 0, djNiveauDe(c.espece));
+  if (c.niveau <= deja) return false;   // on l'a deja, et mieux
+  e.recrues[c.espece] = c.niveau;
+  djDit(e, c.nom + ' (niv. ' + c.niveau + ') demande à rejoindre l\'équipe !', 'bien');
+  return true;
+}
+
+/**
+ * SOLDER UNE DESCENTE. Gagnee, elle ecrit tout d'un coup : les niveaux pris par les deux
+ * heros, les recrues de la descente, et le palier suivant. Perdue, elle n'ecrit RIEN —
+ * pas meme les niveaux. Un seul passage : `solde` garde contre le boss abattu deux fois
+ * par la meme volee et contre l'equipe qui tombe apres lui.
+ */
+function djSolde(e, gagne) {
+  if (!e || e.solde) return null;
+  e.solde = gagne ? 'gagne' : 'perdu';
+  e.gains = { niveaux: [], recrues: [], palier: 0 };
+  if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
+  if (!gagne) return e.gains;
+  var eq = DJ_SAUVE.equipe;
+  e.acteurs.forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    var av = eq[a.espece];
+    if (av && av.n >= a.niveau) return;
+    eq[a.espece] = { n: a.niveau, xp: a.xp || 0 };
+    e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
+  });
+  Object.keys(e.recrues || {}).forEach(function (id) {
+    var n = e.recrues[id], av = eq[id];
+    if (av && av.n >= n) return;
+    eq[id] = { n: n, xp: 0 };
+    var f = djFiche(id);
+    e.gains.recrues.push({ i: id, nom: f ? f.m : id, n: n, neuf: !av });
+  });
+  DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
+  DJ_SAUVE.finis++;
+  DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2] };
+  e.gains.palier = DJ_SAUVE.palier;
+  djSauveEcrit();
+  return e.gains;
 }
 
 /* ============================================================== LES PIEGES ===
@@ -3443,7 +3565,10 @@ function djPose(e, etage) {
   e.boss = null;
   // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien
   // d'autre a y faire que le battre. Les etages ordinaires, eux, se peuplent au hasard.
-  if (etage % 12 === 0) {
+  // LE DERNIER ETAGE D'UNE DESCENTE EST UNE FIN. En crawler, `dernier` dit lequel :
+  // le donjon a une longueur, et son boss l'attend au bout. Sans lui (mode libre), on
+  // retombe sur la roue des douze.
+  if (e.dernier ? etage >= e.dernier : etage % 12 === 0) {
     var b = djBoss(e, etage);
     if (b) {
       var sb = c.salles[c.salles.length - 1] || c.salles[0];
@@ -4633,11 +4758,19 @@ function djChoisit(a, choix) {
   }
   if (djPret(DJ)) {
     djPas(DJ);
-    if (DJ.descend) djPose(DJ, DJ.etage + 1);
-    if (DJ.fini === 'perdu') djDit(DJ, 'Votre équipe est tombée. L\'étage vous renvoie.', 'mal');
+    // LE DONJON A UNE FIN : franchir les marches du DERNIER etage le boucle. Le gardien
+    // les barre tant qu'il est debout — mais il arrive qu'aucune case ne puisse
+    // l'accueillir, et sans ce garde-fou la descente continuait alors sans fin.
+    if (DJ.descend && DJ.dernier && DJ.etage >= DJ.dernier) {
+      DJ.fini = 'gagne';
+      djDit(DJ, 'Vous remontez à l\'air libre : le donjon est bouclé !', 'bien');
+      djSolde(DJ, true);
+    } else if (DJ.descend) djPose(DJ, DJ.etage + 1);
+    if (DJ.fini === 'perdu') djDit(DJ, 'Votre équipe est tombée.', 'mal');
   }
   djRendBas();
   djRendHaut();
+  if (DJ.fini) djFinRend();
 }
 
 /**
@@ -4685,6 +4818,78 @@ function djVise(cx, cy) {
  */
 var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
 
+/* ================================================== LE CARNET DE MARCHE ======
+ * DEUX MODES, UNE SEULE CARTOUCHE DEDOUBLEE. « Storyline » est l'aventure ecrite ;
+ * « Dungeon Crawler » est la descente sans fin, celle qui avance ici. Les deux lancent
+ * le meme moteur : ce qui change tient dans DJ_MODE et dans ce qui est garde entre deux
+ * parties.
+ *
+ * CE QUI SE GARDE, EN CRAWLER. Un donjon fini leve le PALIER : le suivant commence plus
+ * BAS, donc avec des ennemis plus hauts (leur niveau suit l'equipe ET l'etage). Ce qui
+ * se garde avec, c'est l'EQUIPE — chaque espece qu'on possede, au niveau ou on l'a
+ * laissee. Un donjon perdu ne garde RIEN : ni les niveaux pris, ni les recrues. C'est ce
+ * qui fait qu'on hesite a descendre un etage de plus, et sans ce risque la progression
+ * n'en serait pas une.
+ */
+var DJ_MODE = 'crawler';
+var DJ_SAUVE = null;
+var DJ_DEPART = ['pikachu', 'kubfu'];   // les deux qu'on a des le premier jour
+var DJ_RECRUE = 0.18;                   // un ennemi battu sur cinq demande a suivre
+
+function djSauveNeuve() {
+  return {
+    palier: 1, finis: 0,
+    equipe: { pikachu: { n: 5, xp: 0 }, kubfu: { n: 5, xp: 0 } },
+    choix: { 1: 'pikachu', 2: 'kubfu' },
+  };
+}
+
+/** Relire la sauvegarde en se mefiant d'elle : c'est du localStorage, donc du texte que
+ *  n'importe quoi a pu ecrire. Tout champ douteux retombe sur le neuf. */
+function djSauveLit() {
+  var v = null;
+  try { v = JSON.parse(localStorage.getItem('pd_dj_crawler') || 'null'); } catch (e) {}
+  var s = djSauveNeuve();
+  if (v && typeof v === 'object') {
+    if (+v.palier > 0) s.palier = Math.min(60, Math.round(+v.palier));
+    if (+v.finis > 0) s.finis = Math.round(+v.finis);
+    if (v.equipe && typeof v.equipe === 'object') {
+      Object.keys(v.equipe).forEach(function (id) {
+        var m = v.equipe[id] || {};
+        var n = Math.round(+m.n || 0);
+        if (!(n > 0)) return;
+        s.equipe[String(id)] = { n: Math.min(100, n), xp: Math.max(0, Math.round(+m.xp || 0)) };
+      });
+    }
+    if (v.choix && v.choix[1] && v.choix[2]) s.choix = { 1: String(v.choix[1]), 2: String(v.choix[2]) };
+  }
+  DJ_SAUVE = s;
+  return s;
+}
+
+function djSauveEcrit() {
+  try { localStorage.setItem('pd_dj_crawler', JSON.stringify(DJ_SAUVE)); } catch (e) {}
+}
+
+/** LA FORME DU DONJON AU PALIER p : combien d'etages, et a quelle profondeur il
+ *  commence. Les paliers se CHEVAUCHENT — le deuxieme donjon reprend au quatrieme etage
+ *  quand le premier s'arretait au cinquieme : on ne recommence pas de zero, mais on ne
+ *  saute pas non plus dans le vide. Dix etages est un plafond : au-dela, une descente
+ *  demande plus d'une heure et la sauvegarde ne tient qu'a la fin. */
+function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 10); }
+function djProfondeur(palier) { return 1 + (Math.max(1, palier || 1) - 1) * 3; }
+
+/** Ce qu'on possede : les deux de depart plus tout ce qu'on a recrute. */
+function djPoche() {
+  var s = DJ_SAUVE || djSauveLit();
+  return s.equipe || {};
+}
+function djPossede(id) { return !!djPoche()[id]; }
+function djNiveauDe(id) {
+  var m = djPoche()[id];
+  return m ? m.n : 0;
+}
+
 /**
  * DIX, ET PAS MILLE. Le casting entier est disponible — mille cent trente-neuf especes —
  * mais le proposer en bloc transformait le depart en catalogue : on cherchait dix
@@ -4726,13 +4931,51 @@ function djStarters() {
 }
 
 /**
+ * CE QU'ON PEUT JOUER, et c'est le nerf du mode crawler : les huit autres starters sont
+ * VISIBLES MAIS GRISES. On commence avec Pikachu et Wushours, et le reste se gagne en
+ * descendant — un Pokemon ne devient jouable qu'apres l'avoir croise et recrute. Une
+ * liste ou tout est ouvert des le premier jour n'a rien a raconter.
+ *
+ * Hors crawler (l'aventure ecrite, plus tard), les dix sont ouverts d'emblee.
+ */
+function djJouables() {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  if (DJ_MODE !== 'crawler') return djStarters();
+  var poche = djPoche();
+  var l = djStarters().filter(function (id) { return !!poche[id]; });
+  Object.keys(poche).forEach(function (id) {
+    if (l.indexOf(id) < 0 && DJ_MONDE.especes[id]) l.push(id);
+  });
+  if (!l.length) return djStarters();
+  return l;
+}
+
+/**
+ * CE QUE LA GRILLE MONTRE : les dix starters — pour qu'on voie ce qu'il reste a
+ * decrocher — puis les recrues, rangees par numero de Pokedex. Cacher ce qu'on ne
+ * possede pas rendrait la grille muette : on ne saurait pas qu'il y a autre chose.
+ */
+function djCatalogue() {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  var l = djStarters();
+  if (DJ_MODE !== 'crawler') return l;
+  var sup = Object.keys(djPoche()).filter(function (id) {
+    return l.indexOf(id) < 0 && DJ_MONDE.especes[id];
+  });
+  sup.sort(function (a, b) {
+    return (DJ_MONDE.especes[a].n || 0) - (DJ_MONDE.especes[b].n || 0);
+  });
+  return l.concat(sup);
+}
+
+/**
  * LES FLECHES DEPLACENT LE CURSEUR DU JOUEUR 2 dans la liste, et elles tournent en rond :
  * dix cartes, on en fait le tour en dix pressions, et jamais de bout ou l'on se cogne.
  * Haut et bas sautent d'une rangee — mais le nombre de cartes par rangee depend de la
  * largeur, alors on le MESURE sur le rendu au lieu de le supposer.
  */
 function djChoixFleche(dx, dy, parRangee) {
-  var l = djStarters();
+  var l = djJouables();
   if (!l.length) return;
   var i = l.indexOf(DJ_CHOIX[2]);
   if (i < 0) i = 0;
@@ -4761,6 +5004,7 @@ function djParRangee() {
 }
 
 function djChoixRend() {
+  djPalierRend();
   [1, 2].forEach(function (n) {
     var f = djFiche(DJ_CHOIX[n]);
     var v = $('#djV' + n);
@@ -4777,6 +5021,12 @@ function djChoixRend() {
       : (DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES');
     var nom = document.createElement('span');
     nom.className = 'n'; nom.textContent = f.m;
+    var niv = djNiveauDe(DJ_CHOIX[n]);
+    if (niv) {
+      var sn = document.createElement('span');
+      sn.className = 'niv'; sn.textContent = 'NIV. ' + niv;
+      nom.appendChild(sn);
+    }
     var types = document.createElement('span');
     types.className = 't';
     (f.t || []).forEach(function (t) {
@@ -4789,7 +5039,7 @@ function djChoixRend() {
     var de = document.createElement('button');
     de.className = 'de'; de.textContent = 'AU HASARD';
     de.onclick = function () {
-      var l = djStarters();
+      var l = djJouables();
       if (!l.length) return;
       DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
       djChoixGarde();
@@ -4801,11 +5051,13 @@ function djChoixRend() {
   var g = $('#djG');
   if (!g) return;
   g.textContent = '';
-  djStarters().forEach(function (id) {
+  var libres = djJouables();
+  djCatalogue().forEach(function (id) {
     var fi = DJ_MONDE.especes[id];
     var b = document.createElement('b');
     var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
-    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '');
+    var libre = libres.indexOf(id) >= 0;
+    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '') + (libre ? '' : ' off');
     var marques = document.createElement('span');
     marques.className = 'marques';
     if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
@@ -4823,16 +5075,48 @@ function djChoixRend() {
       p.style.background = djCouleurType(t);
       t2.appendChild(p);
     });
-    b.append(marques, im2, s2, t2);
+    // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
+    // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
+    var em = document.createElement('em');
+    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || 5) : 'À TROUVER';
+    b.append(marques, im2, s2, t2, em);
     // LE STYLET POSE LA MARQUE DU JOUEUR 1, et lui seul : les fleches sont a l'autre.
-    b.onclick = function () { DJ_CHOIX[1] = id; djChoixGarde(); djChoixRend(); };
+    b.onclick = function () {
+      if (!libre) {
+        bulle(fi.m + ' — croise-le dans le donjon et recrute-le pour le jouer.');
+        return;
+      }
+      DJ_CHOIX[1] = id; djChoixGarde(); djChoixRend();
+    };
     g.appendChild(b);
   });
 }
 
-async function djOuvre() {
+/** OU L'ON EN EST, en une ligne : le palier, la forme du donjon, ce qu'on possede. */
+function djPalierRend() {
+  var p = $('#djPal');
+  if (!p) return;
+  p.textContent = '';
+  if (DJ_MODE !== 'crawler') { p.textContent = 'AVENTURE'; return; }
+  var sv = DJ_SAUVE || djSauveLit();
+  var f0 = djProfondeur(sv.palier), l = djLongueur(sv.palier);
+  var b = document.createElement('b');
+  b.textContent = 'PALIER ' + sv.palier;
+  var d = document.createElement('span');
+  d.textContent = '· étages ' + f0 + ' à ' + (f0 + l - 1) + ', gardien au ' + (f0 + l - 1) + 'e';
+  var e = document.createElement('span');
+  var combien = Object.keys(djPoche()).length;
+  e.textContent = '· ' + combien + (combien > 1 ? ' Pokémon jouables' : ' Pokémon jouable');
+  p.append(b, d, e);
+}
+
+async function djOuvre(mode) {
+  DJ_MODE = mode === 'histoire' ? 'histoire' : 'crawler';
+  djSauveLit();
   $('#rayon').classList.add('off');
   $('#dj').classList.add('on');
+  var fin = $('#djFin');
+  if (fin) fin.classList.remove('on');
   if (!DJ_MONDE) {
     DJ_MONDE = await fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
       .catch(function () { return null; });
@@ -4844,30 +5128,47 @@ async function djOuvre() {
     return;
   }
   djChoixLit();
-  // Un choix garde d'avant la liste des dix — ou une espece retiree du casting — ne doit
+  // Un choix garde qu'on ne POSSEDE plus — sauvegarde effacee, casting change — ne doit
   // pas rester affiche : on ne pourrait plus le reprendre apres en avoir change.
-  var dix = djStarters();
+  var a = djJouables();
   [1, 2].forEach(function (n) {
-    if (dix.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = dix[n - 1] || dix[0];
+    if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
   $('#djChoix').classList.add('on');
   djChoixRend();
 }
 
-/** Descendre : c'est ici que la partie commence vraiment. */
+/**
+ * DESCENDRE : c'est ici que la partie commence vraiment.
+ *
+ * Les heros ne naissent plus au niveau 5 mais AU NIVEAU OU LA SAUVEGARDE LES A LAISSES,
+ * et le donjon ne commence plus au premier etage mais a la profondeur du palier. C'est
+ * la meme phrase dite deux fois : on reprend la ou on s'etait arrete.
+ */
 async function djLance() {
   var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
   djChoixGarde();
   $('#djChoix').classList.remove('on');
+  var fin = $('#djFin');
+  if (fin) fin.classList.remove('on');
   // Les listes d'apprentissage AVANT de fabriquer les heros : sans elles, ils naitraient
   // sans une seule attaque et les quatre boutons seraient vides.
   await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
+  var sv = DJ_SAUVE || djSauveLit();
+  var f0 = djProfondeur(sv.palier);
+  var h1 = djActeur(un, djNiveauDe(un) || 5, 'joueur', 1);
+  var h2 = djActeur(deux, djNiveauDe(deux) || 5, 'joueur', 2);
+  h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
+  h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
   DJ = {
-    graine: (Date.now() & 0xffff) || 7, etage: 1, tour: 0, journal: [], flottants: [],
+    graine: (Date.now() & 0xffff) || 7, etage: f0, tour: 0, journal: [], flottants: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
-    acteurs: [djActeur(un, 5, 'joueur', 1), djActeur(deux, 5, 'joueur', 2)],
+    palier: sv.palier, dernier: f0 + djLongueur(sv.palier) - 1, recrues: {}, solde: '',
+    acteurs: [h1, h2],
   };
-  djPose(DJ, 1);
+  djPose(DJ, f0);
+  djDit(DJ, 'Palier ' + sv.palier + ' — ' + djLongueur(sv.palier) + ' étages, le gardien attend au '
+    + DJ.dernier + 'e.', 'bien');
   // Les sprites sont l'oeuvre de la communaute PMDCollab, sous CC BY-NC : le credit se
   // porte, il ne se cache pas dans un commentaire du code.
   djDit(DJ, 'Sprites : PMDCollab / SpriteCollab — CC BY-NC.', '');
@@ -4876,10 +5177,84 @@ async function djLance() {
   djBoucle();
 }
 
+/**
+ * LA CARTE DE FIN. Elle dit ce qui a ete GARDE, et c'est tout ce qui compte : une
+ * descente gagnee ecrit les niveaux, les recrues et le palier suivant ; une descente
+ * perdue n'ecrit rien, et il faut le lire noir sur blanc plutot que de le deviner en
+ * retrouvant son equipe au niveau d'avant.
+ */
+function djFinRend() {
+  var d = $('#djFin'), c = $('#djFinIn');
+  if (!d || !c || !DJ) return;
+  var gagne = DJ.fini === 'gagne';
+  var g = DJ.gains || { niveaux: [], recrues: [], palier: 0 };
+  d.classList.toggle('perdu', !gagne);
+  c.textContent = '';
+  var h = document.createElement('h3');
+  h.textContent = gagne ? 'DONJON BOUCLÉ' : 'ÉQUIPE À TERRE';
+  var p = document.createElement('p');
+  p.textContent = gagne
+    ? 'Le gardien du ' + DJ.etage + 'e étage est tombé. Progression enregistrée — le prochain donjon '
+      + 'commence à l\'étage ' + djProfondeur(g.palier || 1) + '.'
+    : 'Tombés à l\'étage ' + DJ.etage + '. Rien n\'est gardé de cette descente : ni les niveaux '
+      + 'pris, ni les recrues. On repart du palier ' + ((DJ_SAUVE && DJ_SAUVE.palier) || 1) + '.';
+  c.append(h, p);
+  var lignes = [];
+  g.niveaux.forEach(function (x) {
+    lignes.push({ t: x.nom, v: 'niv. ' + (x.avant || '?') + ' → ' + x.n, neuf: false });
+  });
+  g.recrues.forEach(function (x) {
+    lignes.push({ t: x.nom + (x.neuf ? ' rejoint l\'équipe' : ''), v: 'niv. ' + x.n, neuf: x.neuf });
+  });
+  if (lignes.length) {
+    var ul = document.createElement('ul');
+    lignes.forEach(function (x) {
+      var li = document.createElement('li');
+      if (x.neuf) li.className = 'neuf';
+      var s1 = document.createElement('span');
+      s1.textContent = x.t;
+      var s2 = document.createElement('i');
+      s2.textContent = x.v;
+      li.append(s1, s2);
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+  }
+  var b = document.createElement('div');
+  b.className = 'b';
+  var suite = document.createElement('button');
+  suite.textContent = gagne ? 'DONJON SUIVANT' : 'REPARTIR';
+  suite.onclick = function () { djRejoue(); };
+  var sortir = document.createElement('button');
+  sortir.className = 'gris';
+  sortir.textContent = 'quitter';
+  sortir.onclick = djFerme;
+  b.append(suite, sortir);
+  c.appendChild(b);
+  d.classList.add('on');
+  suite.focus && suite.focus();
+}
+
+/** Repartir : on rend la main a l'ecran de choix, avec l'equipe telle qu'elle est
+ *  desormais — une recrue faite a la descente precedente doit y etre jouable. */
+function djRejoue() {
+  djDoigtArrete();
+  DJ = null;
+  $('#djFin').classList.remove('on');
+  djSauveLit();
+  var a = djJouables();
+  [1, 2].forEach(function (n) {
+    if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
+  });
+  $('#djChoix').classList.add('on');
+  djChoixRend();
+}
+
 function djFerme() {
   djDoigtArrete();
   DJ = null;
   $('#djChoix').classList.remove('on');
+  $('#djFin').classList.remove('on');
   $('#dj').classList.remove('on');
   $('#rayon').classList.remove('off');
 }
@@ -4899,23 +5274,45 @@ function djBoucle() {
   });
 }
 
-/** La cartouche du rayon — meme forme que les autres, sa couleur a elle. */
-function carteDonjon() {
+/**
+ * LES DEUX CARTOUCHES DU DONJON — meme moteur, deux modes, et donc deux cartouches
+ * plutot qu'un reglage a l'interieur. Ce qu'on choisit dans un rayon, c'est une partie :
+ * « je reprends ma descente » et « je reprends l'histoire » ne sont pas la meme chose et
+ * ne doivent pas se ressembler.
+ *
+ * STORYLINE est posee mais EN CHANTIER : la montrer eteinte dit ce qui arrive, la cacher
+ * ne dirait rien. Elle ne lance pas de partie a moitie faite.
+ */
+function carteDonjon(mode) {
+  var histoire = mode === 'histoire';
   var b = document.createElement('button');
-  b.className = 'rom';
-  b.id = 'romDonjon';
+  b.className = 'rom' + (histoire ? ' bientot' : '');
+  b.id = histoire ? 'romDonjonHistoire' : 'romDonjon';
   var vig = document.createElement('span');
-  vig.className = 'vig'; vig.style.background = '#2f9e6e';
+  vig.className = 'vig'; vig.style.background = histoire ? '#8a6bbf' : '#2f9e6e';
   var nom = document.createElement('span');
-  nom.className = 'nom'; nom.textContent = 'Donjon Mystère';
+  nom.className = 'nom';
+  nom.textContent = histoire ? 'Donjon Mystère — Storyline' : 'Donjon Mystère — Dungeon Crawler';
   var pied = document.createElement('small');
   pied.className = 'pied';
-  pied.textContent = 'à deux sur un écran · joueur 1 au stylet · joueur 2 au clavier';
+  if (histoire) {
+    pied.textContent = 'l\'aventure, chapitre par chapitre · en chantier';
+  } else {
+    var sv = DJ_SAUVE || djSauveLit();
+    pied.textContent = 'palier ' + sv.palier + ' · ' + Object.keys(sv.equipe).length
+      + ' Pokémon · à deux sur un écran · stylet + clavier';
+  }
   nom.appendChild(pied);
   var go = document.createElement('span');
-  go.className = 'go'; go.textContent = '▶';
+  go.className = 'go'; go.textContent = histoire ? '·' : '▶';
   b.append(vig, nom, go);
-  b.onclick = function () { djOuvre(); };
+  b.onclick = function () {
+    if (histoire) {
+      bulle('Storyline — en chantier. Le mode Dungeon Crawler, lui, est jouable.', 2600);
+      return;
+    }
+    djOuvre('crawler');
+  };
   return b;
 }
 
