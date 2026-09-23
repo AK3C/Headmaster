@@ -268,8 +268,12 @@
      feuilles suivent. Les poser une a une coutait 50 ms par cran de pincement — trois
      fois le temps d'une image, donc un zoom qui ne suit plus le doigt. Chaque feuille
      garde sa proportion dans `--r` : un polycopie melange les formats. */
+  /* `overflow:hidden` : la CEINTURE. Une feuille ne deborde pas — ni une couche mal
+     repeinte, ni l'encre d'avant cette regle, enregistree hors papier faute d'etre
+     bornee (voir `auBord`). */
   .pg{position:relative;margin:0 auto 16px;background:#fff;box-shadow:0 2px 22px #000b;
-    border-radius:2px;width:var(--pw,920px);height:calc(var(--pw,920px) * var(--r,1.414))}
+    border-radius:2px;overflow:hidden;
+    width:var(--pw,920px);height:calc(var(--pw,920px) * var(--r,1.414))}
   /* `pan-y` seul : une page zoomee etait plus large que l'ecran et le doigt ne pouvait
      pas aller la chercher a droite — le navigateur refusait le geste horizontal avant
      meme qu'il commence. Les deux axes, donc ; `pinch-zoom` reste exclu, le pincement
@@ -2106,12 +2110,27 @@ function refusePaume(e) {
 const surCommande = (ev) => !!(ev.target && ev.target.closest
   && ev.target.closest('.sup, .liens, #selcadre, .curseur'));
 
+/**
+ * ON N'ECRIT PAS HORS DE LA FEUILLE.
+ *
+ * Le stylet pose, `setPointerCapture` fait suivre TOUS les mouvements — y compris ceux
+ * qui sortent de la page. Rien ne les bornait : un trait poursuivi au-dela du bord
+ * s'enregistrait a `x = 1,03`, hors papier. Mesure sur un carnet d'Antoine : de l'encre
+ * jusqu'a 1,026 sur la page 1, 1,002 sur la page 2.
+ *
+ * Ce qui sort ne se voit pas — le canvas s'arrete au bord de la feuille — mais il pese,
+ * il fausse la boite d'une selection, il part dans le PDF exporte, et il revient a
+ * l'ecran des qu'un calcul le ramene dans les bornes. On borne donc a la feuille, comme
+ * sur du papier : le trait s'arrete au bord au lieu de continuer dans le vide.
+ */
+const auBord = (v) => (v < 0 ? 0 : (v > 1 ? 1 : v));
+
 function pos(ev, p, cadre) {
   // la PAGE, pas le canvas : celui-ci ne couvre plus que ce qu'on regarde
   const r = cadre || p.el.getBoundingClientRect();
   return {
-    x: (ev.clientX - r.left) / (r.width || 1),
-    y: (ev.clientY - r.top) / (r.height || 1),
+    x: auBord((ev.clientX - r.left) / (r.width || 1)),
+    y: auBord((ev.clientY - r.top) / (r.height || 1)),
     p: typeof ev.pressure === 'number' && ev.pressure > 0 ? ev.pressure : 0.5,
   };
 }

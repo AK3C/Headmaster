@@ -54,6 +54,39 @@ setTimeout(async()=>{
     tape('Escape');
     PAGES[0].traits = []; dessine(0); await dors(250);
   }
+  /* ON N'ECRIT PAS HORS DE LA FEUILLE. `setPointerCapture` fait suivre le stylet meme
+     quand il sort de la page : rien ne bornait les points, et un trait poursuivi au-dela
+     du bord s'enregistrait a x = 1,03 — hors papier. Ca ne se voit pas (le canvas
+     s'arrete au bord) mais ca pese, ca fausse la boite d'une selection, et ca part dans
+     ce qu'on exporte. */
+  {
+    const rb = PAGES[0].el.getBoundingClientRect();
+    const ev0 = (t, x, y) => PAGES[0].cv.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y,
+      pointerType: 'pen', pressure: 0.6, isPrimary: true, bubbles: true, pointerId: 91, width: 2, height: 2 }));
+    const n0 = PAGES[0].traits.length;
+    ev0('pointerdown', rb.left + rb.width * 0.8, rb.top + rb.height * 0.5);
+    for (let k = 1; k <= 8; k++) ev0('pointermove', rb.left + rb.width * (0.8 + k * 0.06), rb.top + rb.height * 0.5);
+    ev0('pointerup', rb.left + rb.width * 1.3, rb.top + rb.height * 0.5);
+    await dors(200);
+    const t = PAGES[0].traits[PAGES[0].traits.length - 1];
+    const pts = (t && t.p) || [];
+    const hors = pts.filter((q) => q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1);
+    dit('un trait qui sort de la feuille s arrete au bord',
+      PAGES[0].traits.length === n0 + 1 && hors.length === 0
+        && Math.max(...pts.map((q) => q[0])) === 1,
+      PAGES[0].traits.length === n0 + 1
+        ? pts.length + ' point(s), x max ' + Math.max(...pts.map((q) => q[0])).toFixed(3)
+          + ', ' + hors.length + ' hors papier'
+        : 'aucun trait');
+    PAGES[0].traits.length = n0;
+    dessine(0);
+  }
+  /* ... et la feuille ne laisse rien deborder d'elle : ceinture pour l'encre d'avant
+     cette regle, enregistree hors papier. */
+  dit('la feuille coupe ce qui depasse',
+    getComputedStyle(PAGES[0].el).overflow === 'hidden',
+    'overflow : ' + getComputedStyle(PAGES[0].el).overflow);
+
   const r=PAGES[0].el.getBoundingClientRect();
   dit('la page a la proportion d une feuille', Math.abs(r.height/r.width-297/210)<0.02,
     Math.round(r.width)+'x'+Math.round(r.height));
