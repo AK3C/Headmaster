@@ -1473,6 +1473,40 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       [...new Set(gros.map((m) => m.espece))].join(', '),
       gros.some((m) => m.espece === 'arbuste'));
 
+    /* ------------------------------------- LES TACHES NE CONNAISSENT PAS LA CASE ---
+     * C'est la regle qui a sorti la foret du carrelage : une tache appartient a un
+     * carreau de plusieurs cases et non a une case, donc deux cases voisines dessinent
+     * LA MEME tache, au meme endroit du monde. Si ce contrat casse, le joint revient —
+     * et il ne se voit qu'a l'oeil, sur un ecran, en jouant.
+     */
+    const semis = (x, y, pas, portee) => {
+      const l = [];
+      ctx.djTaches(x, y, 40, pas, portee, (cx, cy, m) => {
+        l.push({ m, wx: Math.round(x * 40 + cx), wy: Math.round(y * 40 + cy) });
+      });
+      return l;
+    };
+    const gauche = semis(5, 5, 3, 3), droite = semis(6, 5, 3, 3);
+    const communes = gauche.filter((a) => droite.some((b) => b.m === a.m));
+    ok('deux cases voisines dessinent la MEME tache, au meme endroit',
+      communes.length + ' taches en commun',
+      communes.length > 0 && communes.every((a) => {
+        const b = droite.find((z) => z.m === a.m);
+        return b.wx === a.wx && b.wy === a.wy;
+      }));
+    ok('... et une tache ne depend que de son carreau, pas de la case qui la dessine',
+      'carreau (1,1) vu de (3,3), (4,4), (5,5) : '
+        + [semis(3, 3, 3, 9), semis(4, 4, 3, 9), semis(5, 5, 3, 9)]
+          .map((l) => { const t = l.find((z) => z.m === gauche[0].m); return t ? t.wx + ',' + t.wy : '?'; })
+          .join(' | '),
+      [semis(3, 3, 3, 9), semis(4, 4, 3, 9), semis(5, 5, 3, 9)].every((l) => {
+        const t = l.find((z) => z.m === gauche[0].m);
+        return t && t.wx === gauche[0].wx && t.wy === gauche[0].wy;
+      }));
+    ok('... et les carreaux hors de portee sont ecartes avant d etre dessines',
+      semis(5, 5, 3, 9).length + ' a portee 9 contre ' + semis(5, 5, 3, 0.2).length + ' a portee 0,2',
+      semis(5, 5, 3, 9).length > semis(5, 5, 3, 0.2).length);
+
     /* ---------------------------------------- LE CRAWLER : CE QUI SE GARDE ---
      * Le mode entier tient dans une phrase : un donjon fini ecrit, un donjon perdu
      * n'ecrit pas. Tout le reste — le palier, les grisees, les recrues — en decoule.
