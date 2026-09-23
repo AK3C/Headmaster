@@ -1467,33 +1467,41 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'J1 ' + ctx.DJ_CHOIX[1] + ' · J2 ' + ctx.DJ_CHOIX[2],
       ctx.DJ_CHOIX[1] === 'pikachu' && ctx.DJ_CHOIX[2] === 'kubfu');
 
-    // LA RECHERCHE IGNORE LES ACCENTS ET LA CASSE. « salameche » doit trouver
-    // « Salamèche » : personne ne tape un accent dans un champ de recherche.
-    ok('la recherche trouve par nom francais, sans accent ni casse',
-      'salameche -> ' + JSON.stringify(ctx.djCherche('salameche'))
-        + ' | SALAM -> ' + JSON.stringify(ctx.djCherche('SALAM')),
-      ctx.djCherche('salameche')[0] === 'salameche' && ctx.djCherche('SALAM')[0] === 'salameche');
-    ok('... et ce qui commence par le mot passe avant ce qui le contient',
-      JSON.stringify(ctx.djCherche('ar')),
-      ctx.djCherche('ar')[0] === 'arbuste');
-    ok('... une recherche sans resultat ne rend rien, elle ne se rabat pas sur tout',
-      JSON.stringify(ctx.djCherche('zzzz')), ctx.djCherche('zzzz').length === 0);
+    /* DIX, ET PAS MILLE. Le casting entier reste disponible au jeu, mais le PROPOSER en
+     * bloc transformait le depart en catalogue. Ce qui se verifie : la liste fait bien
+     * dix, elle contient les deux imposes, et elle ne propose rien que le casting n'ait
+     * dessine — une carte sans portrait au milieu de neuf autres se remarque. */
+    ok('la liste des heros fait exactement dix noms',
+      ctx.DJ_STARTERS.length + ' : ' + ctx.DJ_STARTERS.join(', '),
+      ctx.DJ_STARTERS.length === 10);
+    ok('... Pikachu et Wushours en sont',
+      'pikachu ' + (ctx.DJ_STARTERS.indexOf('pikachu') >= 0)
+        + ' · kubfu ' + (ctx.DJ_STARTERS.indexOf('kubfu') >= 0),
+      ctx.DJ_STARTERS.indexOf('pikachu') >= 0 && ctx.DJ_STARTERS.indexOf('kubfu') >= 0);
+    ok('... et aucun nom n y figure deux fois',
+      new Set(ctx.DJ_STARTERS).size + ' distincts sur ' + ctx.DJ_STARTERS.length,
+      new Set(ctx.DJ_STARTERS).size === ctx.DJ_STARTERS.length);
 
-    /* UNE LISTE VIDE NE MONTRE PAS MILLE POKEMON. Ce serait mille portraits tires d'un
-     * coup au chargement de l'ecran — sur une tablette en 4G, c'est l'ecran qui ne
-     * s'affiche jamais. On montre des especes de BASE, celles par lesquelles on
-     * commence, et jamais plus de soixante. */
-    const vide = ctx.djCherche('');
-    ok('sans recherche, on propose des especes de base, et pas plus de soixante',
-      vide.length + ' proposees : ' + vide.join(', '),
-      vide.length > 0 && vide.length <= 60
-        && vide.every((id) => (ctx.DJ_MONDE.especes[id].r || 0) === 0 && ctx.DJ_MONDE.especes[id].e));
+    /* `djStarters` ne rend que ce que le monde connait : avec un monde de banc qui n'a
+     * aucun des dix, elle rend une liste VIDE plutot que des cartes creuses. */
+    ok('la liste se limite a ce que le casting a dessine',
+      JSON.stringify(ctx.djStarters()), ctx.djStarters().length === 0);
+    const vraiMonde = ctx.DJ_MONDE;
+    ctx.DJ_MONDE = { especes: { pikachu: { n: 25, f: '', m: 'Pikachu', t: ['Electric'], r: 0 },
+      kubfu: { n: 891, f: '', m: 'Wushours', t: ['Fighting'], r: 0 } }, types: {}, biomes: {}, boss: {} };
+    ok('... et elle garde l ordre de la liste, pas celui du dex',
+      JSON.stringify(ctx.djStarters()),
+      JSON.stringify(ctx.djStarters()) === JSON.stringify(['pikachu', 'kubfu']));
 
-    // UN CHOIX GARDE QUI N'EXISTE PLUS ne doit pas bloquer l'ecran.
-    ctx.DJ_CHOIX[1] = 'especequinexistepas';
-    [1, 2].forEach((k) => { if (!ctx.djFiche(ctx.DJ_CHOIX[k])) ctx.DJ_CHOIX[k] = Object.keys(ctx.DJ_MONDE.especes)[k]; });
-    ok('un choix garde qui a disparu du casting est remplace, pas conserve',
-      'J1 ' + ctx.DJ_CHOIX[1], !!ctx.djFiche(ctx.DJ_CHOIX[1]));
+    // UN CHOIX GARDE HORS DES DIX ne doit pas rester affiche : on ne pourrait plus le
+    // reprendre apres en avoir change, et la carte n'existerait nulle part dans la
+    // grille. On le ramene dans la liste.
+    ctx.DJ_CHOIX[1] = 'rattata';
+    const dix = ctx.djStarters();
+    [1, 2].forEach((k) => { if (dix.indexOf(ctx.DJ_CHOIX[k]) < 0) ctx.DJ_CHOIX[k] = dix[k - 1] || dix[0]; });
+    ok('un choix garde hors des dix revient dans les dix',
+      'J1 ' + ctx.DJ_CHOIX[1], dix.indexOf(ctx.DJ_CHOIX[1]) >= 0);
+    ctx.DJ_MONDE = vraiMonde;
   }
 
   ok('les types sont dits en francais, et plus courts',
