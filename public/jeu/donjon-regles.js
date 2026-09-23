@@ -1,0 +1,1132 @@
+'use strict';
+/* ============================================================================
+ * DONJON MYSTERE — LES REGLES
+ *
+ * Le jeu vit dans `public/jeu/`, a cote de la page qui l'accueille et non dedans :
+ * `arcade.html` est le RAYON (la bibliotheque de cartouches, le coeur melonDS, le
+ * client Showdown) et n'a rien a voir avec un roguelike. Les trois fichiers se
+ * chargent DANS CET ORDRE et partagent la meme portee globale — ce sont des
+ * `<script>` ordinaires, pas des modules :
+ *
+ *   donjon-regles.js  la carte, le tour, le combat, les niveaux, le peuplement
+ *   donjon-rendu.js   les planches de sprites, les biomes, les tuiles, la lumiere
+ *   donjon-ecran.js   la plaque du bas, le choix des heros, la sauvegarde, le stylet
+ *
+ * Tout y est declare en `var` et en `function` : un `const` au premier niveau
+ * appartiendrait au SCRIPT et non a la page, et les deux autres fichiers ne le
+ * verraient pas. C'est la seule contrainte de la decoupe, et elle est stricte.
+ * =========================================================================== */
+
+/* ========================================================== DONJON MYSTERE ===
+ * Un roguelike au tour par tour, A DEUX SUR UN SEUL ECRAN : l'un au stylet, l'autre au
+ * clavier. Trois decisions portent tout le reste.
+ *
+ * 1. LE TOUR EST PARTAGE. Le monde n'avance que lorsque LES DEUX ont joue. Ce n'est pas
+ *    une contrainte technique, c'est ce qui rend le jeu a deux jouable : personne
+ *    n'attend les reflexes de l'autre — c'est du tour par tour, pas de l'adresse — et
+ *    surtout les deux heros restent a la MEME hauteur de temps, donc a portee d'un meme
+ *    ecran. Avec deux horloges libres, ils seraient a deux etages l'un de l'autre au
+ *    bout d'une minute.
+ *
+ * 2. L'ECRAN SE COUPE QUAND ILS S'ELOIGNENT, et se recolle tout seul quand ils se
+ *    retrouvent. C'est la reponse a « on est trop loin » : ni laisse invisible qui
+ *    interdirait d'explorer chacun de son cote, ni camera qui dezoome jusqu'a ce que les
+ *    heros fassent deux pixels. Chaque moitie suit son joueur, et une fleche au bord dit
+ *    ou est l'autre et a combien de cases. La coupure a de l'HYSTERESIS (on separe a
+ *    une distance, on recolle deux cases plus tot) : sans elle, marcher sur la limite
+ *    ferait clignoter l'ecran a chaque pas.
+ *
+ * 3. LES CHIFFRES SONT VRAIS. Especes, types, statistiques et attaques viennent du dex
+ *    du simulateur qu'on heberge (`/api/pmd/monde`) ; les images, de SpriteCollab
+ *    (`/api/pmd/f/...`). Rien n'est invente ici — et rien n'est bloquant : sans images,
+ *    on joue avec des pastilles de couleur.
+ */
+
+var DJ = null;                 // la partie en cours, ou `null`
+var DJ_MONDE = null;           // especes, attaques, table des types — tire une fois
+var DJ_IMAGES = {};            // num -> { img, l, h, n }  (planche de marche)
+var DJ_ANIM = 0;               // l'horloge du rendu
+
+/* ONZE CASES DE LARGE, ET NON QUINZE. La case gagne un bon tiers, et le sprite avec :
+ * une planche PMD fait 32x40 pixels, dessinee sur une case de 54 px elle rendait un
+ * personnage haut comme un pouce. On voit moins de sol — c'est le prix, et il est juste :
+ * un donjon se decouvre, il ne se lit pas comme une carte. */
+var DJ_VUE = 11;               // largeur visee, en cases, pour une vue pleine
+var DJ_PORTEE = 8;             // a quelle distance on voit, en cases
+var DJ_SEUIL = 9;              // au-dela, l'ecran se coupe
+
+/* ------------------------------------------------------------------ le hasard ---
+ * Reproductible : la meme graine rend le meme etage. C'est ce qui permet au banc de
+ * verifier une carte, et a nous de rejouer un etage qui s'est mal passe. */
+function djGraine(n) {
+  var a = (n >>> 0) || 1;
+  return function () {
+    a ^= a << 13; a >>>= 0;
+    a ^= a >>> 17;
+    a ^= a << 5; a >>>= 0;
+    return a / 4294967296;
+  };
+}
+
+/* -------------------------------------------------------------------- la carte ---
+ * Des salles, puis des couloirs en L entre leurs centres. Le couloir part TOUJOURS du
+ * centre de la salle precedente vers celui de la suivante : c'est ce qui garantit que
+ * tout se tient d'un seul tenant. Une carte ou une salle est injoignable est une partie
+ * perdue d'avance — le banc verifie ce point par remplissage. */
+function djCarte(graine, w, h) {
+  var alea = djGraine(graine);
+  var mur = new Uint8Array(w * h);
+  mur.fill(1);
+  var salles = [];
+  for (var essai = 0; essai < 120 && salles.length < 7; essai++) {
+    var sw = 4 + Math.floor(alea() * 5);
+    var sh = 4 + Math.floor(alea() * 4);
+    var sx = 1 + Math.floor(alea() * (w - sw - 2));
+    var sy = 1 + Math.floor(alea() * (h - sh - 2));
+    var cogne = false;
+    for (var i = 0; i < salles.length; i++) {
+      var s = salles[i];
+      if (sx < s.x + s.w + 1 && sx + sw + 1 > s.x && sy < s.y + s.h + 1 && sy + sh + 1 > s.y) {
+        cogne = true; break;
+      }
+    }
+    if (cogne) continue;
+    salles.push({ x: sx, y: sy, w: sw, h: sh });
+  }
+  var creuse = function (x, y) {
+    if (x > 0 && y > 0 && x < w - 1 && y < h - 1) mur[y * w + x] = 0;
+  };
+  salles.forEach(function (s) {
+    for (var y = s.y; y < s.y + s.h; y++) for (var x = s.x; x < s.x + s.w; x++) creuse(x, y);
+  });
+  for (var k = 1; k < salles.length; k++) {
+    var a = djCentre(salles[k - 1]), b = djCentre(salles[k]);
+    var dabord = alea() < 0.5;
+    var x1 = a.x, y1 = a.y;
+    if (dabord) {
+      for (; x1 !== b.x; x1 += (b.x > x1 ? 1 : -1)) creuse(x1, y1);
+      for (; y1 !== b.y; y1 += (b.y > y1 ? 1 : -1)) creuse(x1, y1);
+    } else {
+      for (; y1 !== b.y; y1 += (b.y > y1 ? 1 : -1)) creuse(x1, y1);
+      for (; x1 !== b.x; x1 += (b.x > x1 ? 1 : -1)) creuse(x1, y1);
+    }
+    creuse(b.x, b.y);
+  }
+  return { w: w, h: h, mur: mur, salles: salles };
+}
+
+function djCentre(s) {
+  return { x: Math.floor(s.x + s.w / 2), y: Math.floor(s.y + s.h / 2) };
+}
+
+function djLibre(c, x, y) {
+  if (!c || x < 0 || y < 0 || x >= c.w || y >= c.h) return false;
+  return c.mur[y * c.w + x] === 0;
+}
+
+/** Les cases libres autour d'une case, diagonales comprises. */
+function djAutour(c, x, y) {
+  var out = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    if (djLibre(c, x + dx, y + dy)) out.push({ x: x + dx, y: y + dy });
+  }
+  return out;
+}
+
+/* --------------------------------------------------------------- les directions ---
+ * L'ordre des lignes d'une planche SpriteCollab : Sud, Sud-Est, Est, Nord-Est, Nord,
+ * Nord-Ouest, Ouest, Sud-Ouest. Ce n'est pas un detail d'affichage — se tromper d'ordre
+ * fait marcher le heros de dos quand il descend. */
+function djLigne(dx, dy) {
+  var t = { '0,1': 0, '1,1': 1, '1,0': 2, '1,-1': 3, '0,-1': 4, '-1,-1': 5, '-1,0': 6, '-1,1': 7 };
+  var v = t[dx + ',' + dy];
+  return v === undefined ? 0 : v;
+}
+
+/**
+ * LE CLAVIER DU JOUEUR 2 — lu en positions PHYSIQUES (`e.code`), jamais en lettres.
+ * Le bloc de neuf touches en haut a gauche donne les huit directions plus l'attente,
+ * exactement comme le pave numerique d'un roguelike. Sur un clavier francais ces
+ * touches portent A Z E / Q S D / W X C ; sur un anglais, Q W E / A S D / Z X C. Lire
+ * `e.key` aurait donne deux jeux de commandes differents selon le clavier branche.
+ */
+function djTouche(code) {
+  var t = {
+    KeyQ: [-1, -1], KeyW: [0, -1], KeyE: [1, -1],
+    KeyA: [-1, 0], KeyS: [0, 0], KeyD: [1, 0],
+    KeyZ: [-1, 1], KeyX: [0, 1], KeyC: [1, 1],
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    Space: [0, 0],
+  };
+  return t[code] || null;
+}
+
+/* ------------------------------------------------------------------ les regles ---*/
+
+function djPvMax(stats) { return Math.round((stats && stats.hp ? stats.hp : 50) * 1.4 + 20); }
+
+/** Le produit des multiplicateurs de type. Deux types se cumulent, c'est la regle. */
+function djEff(chart, typeAtt, typesDef) {
+  var l = (chart && chart[typeAtt]) || {};
+  var m = 1;
+  for (var i = 0; i < (typesDef || []).length; i++) {
+    if (l[typesDef[i]] !== undefined) m *= l[typesDef[i]];
+  }
+  return m;
+}
+
+/**
+ * Les degats. Ce n'est pas la formule du jeu principal — elle demande un niveau, des
+ * EV, une nature —, c'est la meme FORME : puissance, attaque contre defense, type,
+ * STAB, et un grain de hasard. Reglee pour qu'un echange tienne en deux ou trois coups :
+ * plus court, on meurt sans comprendre ; plus long, un couloir devient une corvee.
+ */
+function djDegats(att, def, mv, chart, r) {
+  var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
+  var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
+  var base = (mv.p * (a + 20)) / (d + 20) / 2.4 + 2;
+  var eff = djEff(chart, mv.type, def.types);
+  var stab = (att.types || []).indexOf(mv.type) >= 0 ? 1.4 : 1;
+  var pts = Math.round(base * eff * stab * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
+}
+
+/* ------------------------------------------------------- la coupure de l'ecran ---
+ * `demi` est la demi-largeur visible, en cases. On coupe quand les deux heros ne
+ * tiennent plus ensemble, on recolle DEUX CASES PLUS TOT — sans cette hysteresis,
+ * marcher sur la limite ferait clignoter l'ecran a chaque pas. */
+function djSepare(ax, ay, bx, by, demi, deja) {
+  var d = Math.max(Math.abs(ax - bx), Math.abs(ay - by));
+  return deja ? d > demi - 2 : d > demi;
+}
+
+/* ---------------------------------------------------------------- le tour partage ---*/
+
+/** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
+function djPret(e) {
+  if (!e || !e.acteurs) return false;
+  var vivants = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  if (!vivants.length) return false;
+  return vivants.every(function (a) { return !!a.choix; });
+}
+
+function djActeurEn(e, x, y) {
+  for (var i = 0; i < e.acteurs.length; i++) {
+    var a = e.acteurs[i];
+    if (a.pv > 0 && a.x === x && a.y === y) return a;
+  }
+  return null;
+}
+
+/** La ligne de vue, facon Bresenham : un mur coupe le regard. */
+function djVoit(c, x0, y0, x1, y1) {
+  var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  var sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  var err = dx - dy, x = x0, y = y0, garde = 0;
+  while (garde++ < 200) {
+    if (x === x1 && y === y1) return true;
+    var e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x += sx; }
+    if (e2 < dx) { err += dx; y += sy; }
+    if (!djLibre(c, x, y)) return (x === x1 && y === y1);
+  }
+  return false;
+}
+
+/**
+ * UN TOUR. Les joueurs agissent d'abord, dans l'ordre, puis les ennemis. Un seul point
+ * merite qu'on s'y arrete : les deux choix sont pris AVANT d'etre appliques, donc le
+ * joueur 2 ne decide pas en sachant ce que le joueur 1 vient de faire. Sur un ecran
+ * partage, c'est la seule facon d'etre a egalite.
+ */
+function djPas(e) {
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  joueurs.forEach(function (a) { djAgit(e, a, a.choix); a.choix = null; });
+  e.acteurs.filter(function (a) { return a.k === 'ennemi' && a.pv > 0; })
+    .forEach(function (a) { djAgit(e, a, djIA(e, a)); });
+  e.acteurs = e.acteurs.filter(function (a) { return a.pv > 0 || a.k === 'joueur'; });
+  e.tour++;
+  // La faim de Donjon Mystere, en plus doux : on ne meurt pas de faim, on cesse de se
+  // soigner. Sans cette usure, rester plante a se regenerer serait toujours la bonne
+  // reponse, et il n'y aurait plus de raison de descendre.
+  joueurs.forEach(function (a) {
+    if (e.tour % 12 === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
+  });
+  djFinEtage(e);
+  return e;
+}
+
+function djAgit(e, a, choix) {
+  if (!choix || a.pv <= 0) return;
+  // ENDORMI, ON NE JOUE PAS. Le tour est consomme, le compteur descend : c'est la seule
+  // facon qu'un piege coute quelque chose sans jamais tuer.
+  if (a.dort > 0) {
+    a.dort--;
+    if (a.dort === 0) djDit(e, a.nom + ' se réveille.', '');
+    return;
+  }
+  if (choix.t === 'attend') return;
+  if (choix.t === 'pas') {
+    var nx = a.x + choix.dx, ny = a.y + choix.dy;
+    if (choix.dx || choix.dy) { a.dir = djLigne(choix.dx, choix.dy); }
+    // `djPassable` et non `djLibre` : on voit par-dessus une mare, on ne marche pas
+    // dedans. Sans cette distinction, les heros traversaient la lave.
+    if (!djPassable(e, nx, ny)) return;
+    var la = djActeurEn(e, nx, ny);
+    if (la) {
+      // On ne traverse pas : marcher dans un ennemi, c'est le frapper de sa premiere
+      // attaque. Sans ca, il faudrait viser un bouton pour un coup de museau.
+      if (la.k !== a.k) djFrappe(e, a, la, a.moves[0]);
+      return;
+    }
+    a.ax = a.x; a.ay = a.y; a.at = Date.now();
+    a.x = nx; a.y = ny;
+    if (a.k === 'joueur') {
+      djDeclenche(e, a, nx, ny);
+      if (e.salleMonstre && !e.salleMonstre.vue) {
+        var sm = e.salleMonstre;
+        if (a.x >= sm.x && a.x < sm.x + sm.w && a.y >= sm.y && a.y < sm.y + sm.h) {
+          sm.vue = true;
+          djDit(e, 'SALLE MONSTRE ! ' + sm.combien + ' ennemis vous encerclent.', 'mal');
+        }
+      }
+    }
+    return;
+  }
+  if (choix.t === 'attaque') {
+    var mv = a.moves[choix.i];
+    if (!mv || mv.reste <= 0) return;
+    var cibles = djCibles(e, a, mv);
+    if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
+    mv.reste--;
+    a.frappeT = Date.now(); a.frappeD = a.dir;
+    cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
+  }
+}
+
+/** Qui l'attaque touche : tout ce qui est colle si elle est de zone, sinon ce qu'on vise. */
+function djCibles(e, a, mv) {
+  var colles = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    var la = djActeurEn(e, a.x + dx, a.y + dy);
+    if (la && la.k !== a.k && la.pv > 0) colles.push(la);
+  }
+  if (!colles.length) return [];
+  if (mv && mv.zone) return colles;
+  // Sans zone : celui qu'on regarde, sinon le premier venu. Viser demanderait un geste
+  // de plus a chaque coup, pour un donjon ou l'on est presque toujours au contact.
+  var d = djDelta(a.dir);
+  var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
+  if (devant && devant.k !== a.k && devant.pv > 0) return [devant];
+  return [colles[0]];
+}
+
+function djDelta(ligne) {
+  var t = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  return t[ligne] || [0, 1];
+}
+
+function djFrappe(e, a, c, mv) {
+  if (!mv) return;
+  var r = djDegats(a, c, mv, e.types, Math.random());
+  c.pv = Math.max(0, c.pv - r.pts);
+  c.touche = Date.now();
+  var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
+    : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
+  djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
+    a.k === 'joueur' ? 'j' + a.joueur : 'mal');
+  djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a');
+  if (c.pv <= 0) {
+    djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
+      c.k === 'joueur' ? 'mal' : 'bien');
+    if (c.k === 'ennemi' && a.k === 'joueur') { djXp(e, a, c); djRecrute(e, c); }
+    if (c.boss) {
+      e.fini = 'gagne';
+      djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
+      djSolde(e, true);
+    }
+  }
+}
+
+/**
+ * L'ENNEMI. Il ne calcule pas de chemin : il voit, il vient, il frappe. Un donjon ou
+ * chaque ennemi resout un plus court chemin donne des adversaires qui ne se trompent
+ * jamais — ce n'est ni amusant ni credible a ce nombre de cases.
+ */
+function djIA(e, a) {
+  var proie = null, mieux = 1e9;
+  e.acteurs.forEach(function (j) {
+    if (j.k !== 'joueur' || j.pv <= 0) return;
+    var d = Math.max(Math.abs(j.x - a.x), Math.abs(j.y - a.y));
+    if (d < mieux && d <= DJ_PORTEE && djVoit(e.carte, a.x, a.y, j.x, j.y)) { mieux = d; proie = j; }
+  });
+  if (!proie) {
+    var libres = djAutour(e.carte, a.x, a.y).filter(function (p) {
+      return djPassable(e, p.x, p.y) && !djActeurEn(e, p.x, p.y);
+    });
+    if (!libres.length || Math.random() < 0.4) return { t: 'attend' };
+    var p = libres[Math.floor(Math.random() * libres.length)];
+    return { t: 'pas', dx: p.x - a.x, dy: p.y - a.y };
+  }
+  if (mieux === 1) {
+    var i = Math.floor(Math.random() * a.moves.length);
+    a.dir = djLigne(Math.sign(proie.x - a.x), Math.sign(proie.y - a.y));
+    if (a.moves[i] && a.moves[i].reste > 0) return { t: 'attaque', i: i };
+    return { t: 'pas', dx: Math.sign(proie.x - a.x), dy: Math.sign(proie.y - a.y) };
+  }
+  var dx = Math.sign(proie.x - a.x), dy = Math.sign(proie.y - a.y);
+  if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
+    if (djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
+    else if (djPassable(e, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
+    else return { t: 'attend' };
+  }
+  return { t: 'pas', dx: dx, dy: dy };
+}
+
+/* ======================================================= LE COEQUIPIER ===
+ * A UN SEUL JOUEUR, le second Pokemon est tenu par la machine. Ce n'est pas un ennemi
+ * retourne : un ennemi fonce et frappe, un coequipier doit SUIVRE — sans quoi on le perd
+ * au deuxieme couloir, l'ecran se coupe, et l'escalier devient inatteignable puisqu'il
+ * faut y etre a deux.
+ *
+ * D'ou l'ordre des priorites, qui est tout le comportement :
+ *   1. le heros est sur l'escalier  -> on l'y rejoint. Sans cette regle en PREMIER, on
+ *      ne descend jamais : le coequipier partirait toujours taper l'ennemi d'a cote.
+ *   2. un ennemi est colle          -> on frappe, avec la meilleure attaque disponible.
+ *   3. un ennemi est en vue ET le heros n'est pas loin -> on va au contact.
+ *   4. sinon                        -> on colle au heros.
+ */
+function djPartenaire(e, a) {
+  var chef = djJoueur(1);
+  if (!chef || chef.pv <= 0) return { t: 'attend' };
+  var versCase = function (x, y) {
+    var dx = Math.sign(x - a.x), dy = Math.sign(y - a.y);
+    if (!dx && !dy) return { t: 'attend' };
+    if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
+      if (dx && djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
+      else if (dy && djPassable(e, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
+      else return { t: 'attend' };
+    }
+    return { t: 'pas', dx: dx, dy: dy };
+  };
+
+  // 1. l'escalier, des que le heros y est
+  if (e.escalier && chef.x === e.escalier.x && chef.y === e.escalier.y) {
+    if (a.x === e.escalier.x && a.y === e.escalier.y) return { t: 'attend' };
+    return versCase(e.escalier.x, e.escalier.y);
+  }
+
+  // 2. au contact : la meilleure attaque, pas la premiere venue
+  var colle = null;
+  for (var dy2 = -1; dy2 <= 1 && !colle; dy2++) {
+    for (var dx2 = -1; dx2 <= 1 && !colle; dx2++) {
+      if (!dx2 && !dy2) continue;
+      var la = djActeurEn(e, a.x + dx2, a.y + dy2);
+      if (la && la.k === 'ennemi' && la.pv > 0) colle = la;
+    }
+  }
+  if (colle) {
+    var i = djMeilleure(e, a, colle);
+    a.dir = djLigne(Math.sign(colle.x - a.x), Math.sign(colle.y - a.y));
+    if (i >= 0) return { t: 'attaque', i: i };
+    return { t: 'pas', dx: Math.sign(colle.x - a.x), dy: Math.sign(colle.y - a.y) };
+  }
+
+  // 3. un ennemi en vue — mais pas au prix de lacher le heros
+  var loinDuChef = Math.max(Math.abs(chef.x - a.x), Math.abs(chef.y - a.y));
+  if (loinDuChef <= 4) {
+    var proie = null, mieux = 1e9;
+    e.acteurs.forEach(function (m) {
+      if (m.k !== 'ennemi' || m.pv <= 0) return;
+      var d = Math.max(Math.abs(m.x - a.x), Math.abs(m.y - a.y));
+      if (d < mieux && d <= DJ_PORTEE && djVoit(e.carte, a.x, a.y, m.x, m.y)) { mieux = d; proie = m; }
+    });
+    if (proie) return versCase(proie.x, proie.y);
+  }
+
+  // 4. coller au heros — a une case, pas dessus
+  if (loinDuChef <= 1) return { t: 'attend' };
+  return versCase(chef.x, chef.y);
+}
+
+/** L'indice de l'attaque qui fera le plus mal a cette cible, ou -1 s'il n'en reste aucune. */
+function djMeilleure(e, a, cible) {
+  var best = -1, score = 0;
+  (a.moves || []).forEach(function (m, i) {
+    if (!m || m.reste <= 0) return;
+    var eff = djEff(e.types, m.type, cible.types);
+    var stab = (a.types || []).indexOf(m.type) >= 0 ? 1.4 : 1;
+    var v = m.p * eff * stab;
+    if (v > score) { score = v; best = i; }
+  });
+  return best;
+}
+
+/** L'escalier : il faut que les DEUX y soient. On descend en equipe ou pas du tout. */
+function djFinEtage(e) {
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; djSolde(e, false); return; }
+  // LE GARDIEN BARRE L'ESCALIER. Sans cela, l'etage du boss se contournait en marchant
+  // droit vers les marches — et le donjon n'avait pas de fin, donc pas de palier gagne.
+  if (e.boss && e.boss.pv > 0) return;
+  var debout = joueurs.filter(function (a) { return a.pv > 0; });
+  var dessus = debout.filter(function (a) { return a.x === e.escalier.x && a.y === e.escalier.y; });
+  if (dessus.length && dessus.length === debout.length) e.descend = true;
+}
+
+function djDit(e, texte, classe) {
+  e.journal.push({ t: texte, c: classe || '' });
+  if (e.journal.length > 40) e.journal.shift();
+}
+
+function djFlotte(e, a, texte, couleur) {
+  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: Date.now() });
+  if (e.flottants.length > 20) e.flottants.shift();
+}
+
+/* ------------------------------------------------------------- fabriquer un etage ---*/
+
+/* ===================================================== NIVEAUX ET EXPERIENCE ===
+ * Un Pokemon n'est plus une fiche figee : il a un NIVEAU, et ce niveau decide de tout —
+ * ses statistiques, et surtout les quatre attaques qu'il connait. Ce sont les vraies
+ * listes d'apprentissage du jeu : a un niveau donne, on connait les quatre DERNIERES
+ * attaques apprises. C'est ce qui fait qu'un Salameche de niveau 7 ne lance pas
+ * Deflagration.
+ */
+var DJ_APPRIS = {};            // espece -> tableau d'apprentissage, demande une fois
+
+function djFiche(id) { return (DJ_MONDE && DJ_MONDE.especes && DJ_MONDE.especes[id]) || null; }
+
+/** Les statistiques a un niveau donne. La vie monte plus vite que le reste : sans ca, un
+ *  echange au niveau 5 se joue en un coup et l'on meurt sans avoir compris. */
+function djStat(base, niveau) { return Math.max(1, Math.round(base * niveau / 40 + 4)); }
+function djPvMax(base, niveau) {
+  return Math.max(5, Math.round((base && base.hp ? base.hp : 50) * niveau / 25 + niveau * 1.5 + 12));
+}
+/** Ce qu'il faut d'experience pour passer au niveau suivant. */
+function djSeuil(niveau) { return Math.round(12 * Math.pow(Math.max(1, niveau), 1.55)); }
+/** Ce que rapporte une victime. */
+function djGain(niveau) { return Math.round(6 * Math.max(1, niveau) + 4); }
+
+/**
+ * LES QUATRE ATTAQUES A CE NIVEAU : les quatre dernieres apprises.
+ *
+ * AVEC UN PLANCHER DE TROIS, et c'est une vraie decision. Les premiers niveaux d'un
+ * Pokemon sont surtout des capacites de STATUT — Rugissement, Mimi-Queue — que ce moteur
+ * ne joue pas : au niveau 5, la plupart des especes n'avaient donc qu'UN bouton, et le
+ * combat se resumait a taper la meme chose. On complete avec les attaques SUIVANTES,
+ * dans l'ordre ou elles s'apprennent, et jamais au-dela de quinze niveaux d'avance. La
+ * regle « le niveau decide » tient toujours : on recoit ses attaques les plus PRECOCES,
+ * pas les plus fortes. Un Salameche de niveau 7 n'aura jamais Deflagration.
+ */
+function djMovesDe(id, niveau) {
+  var tout = DJ_APPRIS[id] || [];
+  var dispo = tout.filter(function (m) { return m.n <= niveau; });
+  if (dispo.length < 3) {
+    tout.forEach(function (m) {
+      if (dispo.length >= 3 || m.n <= niveau || m.n > niveau + 15) return;
+      dispo.push(m);
+    });
+  }
+  if (!dispo.length) dispo = tout.slice(0, 1);
+  return dispo.slice(-4).map(function (m) {
+    return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, zone: m.z, pp: m.pp, reste: m.pp, niv: m.n };
+  });
+}
+
+/** Le tableau d'apprentissage d'une espece, tire une fois puis garde. */
+function djApprendCharge(id) {
+  if (DJ_APPRIS[id]) return Promise.resolve(DJ_APPRIS[id]);
+  if (typeof fetch !== 'function') { DJ_APPRIS[id] = []; return Promise.resolve([]); }
+  return fetch(api('/api/pmd/apprend?id=' + encodeURIComponent(id)))
+    .then(function (r) { return r.json(); })
+    .then(function (t) { DJ_APPRIS[id] = Array.isArray(t) ? t : []; return DJ_APPRIS[id]; })
+    .catch(function () { DJ_APPRIS[id] = []; return []; });
+}
+
+function djActeur(id, niveau, k, joueur) {
+  var f = djFiche(id) || { n: 25, t: ['Normal'], s: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, m: id, f: '' };
+  var a = {
+    k: k, joueur: joueur || 0, espece: id, nom: f.m, num: f.n, forme: f.f || '',
+    types: f.t || ['Normal'], base: f.s, niveau: niveau || 5, xp: 0,
+    moves: djMovesDe(id, niveau || 5),
+    x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0, dort: 0,
+    // LE DECALAGE DE SON ATTENTE. Tire une fois, garde a vie : recalcule a chaque image
+    // il ferait trembler le personnage, et commun a tous il les ferait cligner ensemble.
+    phase: Math.random(),
+  };
+  djStats(a);
+  a.pv = a.pvMax;
+  return a;
+}
+
+/** Recalcule ce qui depend du niveau. Appele a la naissance, a chaque niveau et a
+ *  chaque evolution — les trois seuls moments ou ca change. */
+function djStats(a) {
+  var b = a.base || { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 };
+  a.stats = {
+    hp: b.hp, atk: djStat(b.atk, a.niveau), def: djStat(b.def, a.niveau),
+    spa: djStat(b.spa, a.niveau), spd: djStat(b.spd, a.niveau), spe: djStat(b.spe, a.niveau),
+  };
+  a.pvMax = djPvMax(b, a.niveau);
+}
+
+/**
+ * GAGNER DE L'EXPERIENCE. Les deux heros en recoivent, pas seulement celui qui a porte le
+ * coup : a deux sur un ecran, faire diverger les niveaux serait condamner celui qui a eu
+ * la malchance d'arriver second. Celui qui frappe en prend un peu plus.
+ */
+function djXp(e, tueur, victime) {
+  var gain = djGain(victime.niveau);
+  e.acteurs.forEach(function (a) {
+    if (a.k !== 'joueur' || a.pv <= 0) return;
+    var part = (a === tueur) ? gain : Math.round(gain * 0.6);
+    a.xp += part;
+    while (a.xp >= djSeuil(a.niveau) && a.niveau < 100) {
+      a.xp -= djSeuil(a.niveau);
+      djMonte(e, a);
+    }
+  });
+}
+
+function djMonte(e, a) {
+  a.niveau++;
+  var avant = a.pvMax;
+  djStats(a);
+  a.pv = Math.min(a.pvMax, a.pv + (a.pvMax - avant));
+  djDit(e, a.nom + ' passe au niveau ' + a.niveau + ' !', 'bien');
+  // LES NOUVELLES ATTAQUES. On ne remplace pas la liste en silence : savoir qu'on vient
+  // d'apprendre quelque chose est la moitie du plaisir de monter d'un niveau.
+  var neuves = (DJ_APPRIS[a.espece] || []).filter(function (m) { return m.n === a.niveau; });
+  if (neuves.length) {
+    var garde = {};
+    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
+    a.moves = djMovesDe(a.espece, a.niveau);
+    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
+    neuves.forEach(function (m) { djDit(e, a.nom + ' apprend ' + m.m + ' !', 'bien'); });
+  }
+  djEvolue(e, a);
+}
+
+/**
+ * L'EVOLUTION. Elle garde le niveau, l'experience et la part de vie — on ne soigne pas
+ * en evoluant, et on ne repart pas de zero. Seules les evolutions PAR NIVEAU existent
+ * ici : une pierre ou un echange n'ont pas de sens dans un donjon.
+ */
+function djEvolue(e, a) {
+  var f = djFiche(a.espece);
+  if (!f || !f.e || !f.e.n || a.niveau < f.e.n) return;
+  var suite = djFiche(f.e.i);
+  if (!suite) return;
+  var part = a.pv / a.pvMax;
+  var ancien = a.nom;
+  a.espece = f.e.i; a.nom = suite.m; a.num = suite.n; a.forme = suite.f || '';
+  a.types = suite.t; a.base = suite.s;
+  djStats(a);
+  a.pv = Math.max(1, Math.round(a.pvMax * part));
+  djApprendCharge(a.espece).then(function () {
+    var garde = {};
+    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
+    a.moves = djMovesDe(a.espece, a.niveau);
+    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
+    djRendBas();
+  });
+  djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
+}
+
+/* ================================================ RECRUTER, PUIS SOLDER ======
+ * RECRUTER. Un ennemi battu demande parfois a suivre — c'est ce qui fait de Donjon
+ * Mystere autre chose qu'un couloir a nettoyer : chaque espece croisee est un heros
+ * possible. Il rejoint AU NIVEAU OU ON L'A CROISE, et pas au niveau 5 : c'est tout
+ * l'interet d'etre descendu profond pour aller le chercher.
+ *
+ * La recrue n'est acquise qu'a la FIN du donjon (`djSolde`). Elle est notee ici, dans la
+ * partie en cours, et perdue si l'equipe tombe — sinon il n'y aurait aucune raison de
+ * remonter l'escalier plutot que de mourir la ou on est.
+ */
+function djRecrute(e, c) {
+  if (!e.recrues || c.boss || c.k !== 'ennemi') return false;
+  if (Math.random() >= DJ_RECRUE) return false;
+  var deja = Math.max(e.recrues[c.espece] || 0, djNiveauDe(c.espece));
+  if (c.niveau <= deja) return false;   // on l'a deja, et mieux
+  e.recrues[c.espece] = c.niveau;
+  djDit(e, c.nom + ' (niv. ' + c.niveau + ') demande à rejoindre l\'équipe !', 'bien');
+  return true;
+}
+
+/**
+ * SOLDER UNE DESCENTE. Gagnee, elle ecrit tout d'un coup : les niveaux pris par les deux
+ * heros, les recrues de la descente, et le palier suivant. Perdue, elle n'ecrit RIEN —
+ * pas meme les niveaux. Un seul passage : `solde` garde contre le boss abattu deux fois
+ * par la meme volee et contre l'equipe qui tombe apres lui.
+ */
+function djSolde(e, gagne) {
+  if (!e || e.solde) return null;
+  e.solde = gagne ? 'gagne' : 'perdu';
+  e.gains = { niveaux: [], recrues: [], palier: 0 };
+  if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
+  if (!gagne) return e.gains;
+  var eq = DJ_SAUVE.equipe;
+  e.acteurs.forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    var av = eq[a.espece];
+    if (av && av.n >= a.niveau) return;
+    eq[a.espece] = { n: a.niveau, xp: a.xp || 0 };
+    e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
+  });
+  Object.keys(e.recrues || {}).forEach(function (id) {
+    var n = e.recrues[id], av = eq[id];
+    if (av && av.n >= n) return;
+    eq[id] = { n: n, xp: 0 };
+    var f = djFiche(id);
+    e.gains.recrues.push({ i: id, nom: f ? f.m : id, n: n, neuf: !av });
+  });
+  DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
+  DJ_SAUVE.finis++;
+  DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2] };
+  e.gains.palier = DJ_SAUVE.palier;
+  djSauveEcrit();
+  return e.gains;
+}
+
+/* ============================================================== LES PIEGES ===
+ * Ils sont INVISIBLES tant qu'on n'a pas marche dessus — c'est ce qui en fait des pieges
+ * et pas des obstacles. Une fois declenches ils restent affiches : on ne refait pas deux
+ * fois la meme erreur au meme endroit, et c'est une information qui se partage a deux.
+ */
+var DJ_PIEGES = {
+  pics: { nom: 'pics', col: '#c0433a' },
+  sommeil: { nom: 'gaz soporifique', col: '#8a7ad6' },
+  bond: { nom: 'trappe', col: '#4cc2ff' },
+  alarme: { nom: 'alarme', col: '#d29922' },
+};
+
+function djPiege(e, x, y) { return (e.pieges && e.pieges[x + ',' + y]) || null; }
+
+/** Ce qu'un piege fait. Aucun ne tue : perdre une partie a deux sur une case invisible
+ *  serait une punition, pas une surprise. */
+function djDeclenche(e, a, x, y) {
+  var p = djPiege(e, x, y);
+  if (!p || p.vu === 2) return;
+  p.vu = 2;
+  if (p.t === 'pics') {
+    var d = Math.max(2, Math.round(a.pvMax * 0.12));
+    a.pv = Math.max(1, a.pv - d);
+    a.touche = Date.now();
+    djFlotte(e, a, '−' + d, '#ff9d8a');
+    djDit(e, a.nom + ' marche sur des pics. −' + d + ' PV.', 'mal');
+  } else if (p.t === 'sommeil') {
+    a.dort = 3;
+    djDit(e, a.nom + ' respire un gaz soporifique et s\'endort.', 'mal');
+  } else if (p.t === 'bond') {
+    var libres = [];
+    for (var yy = 0; yy < e.carte.h; yy++) for (var xx = 0; xx < e.carte.w; xx++) {
+      if (djPassable(e, xx, yy) && !djActeurEn(e, xx, yy)) libres.push([xx, yy]);
+    }
+    if (libres.length) {
+      var c = libres[Math.floor(Math.random() * libres.length)];
+      a.x = c[0]; a.y = c[1]; a.ax = c[0]; a.ay = c[1];
+      djDit(e, a.nom + ' tombe dans une trappe et atterrit plus loin !', 'mal');
+    }
+  } else if (p.t === 'alarme') {
+    var n = 0;
+    djAutour(e.carte, a.x, a.y).forEach(function (q) {
+      if (n >= 2 || !djPassable(e, q.x, q.y) || djActeurEn(e, q.x, q.y)) return;
+      var m = djEnnemi(e, e.etage);
+      if (!m) return;
+      m.x = q.x; m.y = q.y; m.ax = q.x; m.ay = q.y;
+      e.acteurs.push(m); n++;
+    });
+    djDit(e, 'Une alarme retentit — ' + (n || 'aucun') + ' ennemi(s) accourent !', 'mal');
+  }
+}
+
+/* ========================================================= PEUPLER UN ETAGE ===
+ * CE QU'ON CROISE SE CALE SUR L'EQUIPE, PAS SUR L'ETAGE. Le numero de l'etage ne dit rien
+ * de la force du joueur : deux parties arrivees au meme etage n'ont pas le meme niveau
+ * selon qu'on a nettoye chaque salle ou couru aux escaliers. Cale sur l'etage seul, le
+ * donjon etait donc tour a tour injouable (on descend vite, les ennemis ont huit niveaux
+ * d'avance) et sans enjeu (on prend son temps, ils deviennent des sacs de frappe).
+ *
+ * On part donc de la MOYENNE des heros — les deux, K.O. compris : ils remontent a
+ * l'etage suivant — et on y ajoute deux choses :
+ *   — une avance d'un niveau, pour qu'un ennemi vaille toujours la peine d'etre battu ;
+ *   — une part de l'etage, qui est la MONTEE : plus on descend, plus l'avance se creuse.
+ * Le joueur ne peut donc plus distancer le donjon en s'attardant — chaque niveau pris
+ * releve ce qu'il croise — et le donjon ne peut plus le distancer non plus.
+ */
+function djNiveauCible(e, etage) {
+  var somme = 0, combien = 0;
+  ((e && e.acteurs) || []).forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    somme += a.niveau || 5; combien++;
+  });
+  var moyenne = combien ? somme / combien : 5;
+  return Math.max(2, Math.round(moyenne) + 1);
+}
+
+/**
+ * LE TOTAL DES STATS, A UN NIVEAU DONNE. C'est CE nombre qui se bat, et c'est lui qu'on
+ * avait oublie : le niveau ne dit rien de la force d'une espece. A niveau egal contre un
+ * Pikachu, un Roucool vaut −14 % et un Dracolosse +67 %. Les annoncer tous les deux
+ * comme « au niveau du joueur » etait une mesure fausse, pas une difficulte.
+ *
+ * Les PV comptent pour ce qu'ils sont (`djPvMax`) et non pour leur base : c'est la
+ * reserve reelle, et elle pese autant que le reste dans l'issue d'un combat.
+ */
+function djTotalDe(base, niveau) {
+  if (!base) return 0;
+  var n = Math.max(1, niveau || 1);
+  return djPvMax(base, n) + djStat(base.atk, n) + djStat(base.def, n)
+    + djStat(base.spa, n) + djStat(base.spd, n) + djStat(base.spe, n);
+}
+
+/** Le total moyen de l'equipe, telle qu'elle est maintenant — K.O. compris, ils
+ *  remontent a l'etage suivant. */
+function djTotalEquipe(e) {
+  var somme = 0, combien = 0;
+  ((e && e.acteurs) || []).forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    somme += djTotalDe(a.base, a.niveau); combien++;
+  });
+  return combien ? somme / combien : 0;
+}
+
+/**
+ * CE QU'UN ENNEMI A LE DROIT D'AVOIR EN PLUS. Un niveau de plus sur la MEME espece coute
+ * deja 3,9 % de stats, deux niveaux 9 % : le budget de 10 % se depense donc vite, et
+ * c'est pourquoi l'avance de niveau est d'UN cran et pas davantage. Il reste ainsi six
+ * points de pourcentage pour choisir une espece un peu plus costaude — largement de quoi
+ * varier, dans un biome qui compte des centaines d'especes.
+ *
+ * C'est aussi pourquoi l'ancienne avance qui se CREUSAIT en descendant (+0,35 par etage,
+ * soit huit niveaux au vingtieme) a disparu : huit niveaux valent 40 % de stats, on ne
+ * peut pas les tenir sous un plafond de 10 %. La profondeur se paie desormais en NOMBRE
+ * d'ennemis, en salles monstres et en pieges — pas en adversaires hors de portee.
+ */
+var DJ_MARGE = 1.10;        // un ennemi ordinaire : dix pour cent de stats au-dessus, au plus
+var DJ_PLANCHER = 0.95;     // ... et pas plus de cinq pour cent en dessous : pas un sac de frappe
+var DJ_MARGE_BOSS = 1.35;   // le gardien a le droit d'etre un mur, pas un mur infranchissable
+
+/**
+ * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
+ * voit tout de suite — et surtout LE TOTAL DE SES STATS au niveau vise. Le filtre par
+ * rang d'evolution qui tenait ce role est retire : il ecartait un Roucoups (BST 349)
+ * aussi bien qu'un Dracolosse (600) alors que le premier est un adversaire correct, et
+ * il laissait passer une premiere evolution deja trop forte. Le total, lui, ne se trompe
+ * pas d'un cas.
+ *
+ * IL Y A AUSSI UN PLANCHER. Avec le seul plafond, on tirait au hasard dans tout ce qui
+ * passait dessous — donc regulierement une espece sept pour cent PLUS FAIBLE que
+ * l'equipe, c'est-a-dire un sac de frappe. On vise donc la BANDE HAUTE (entre −5 % et
+ * +10 %) et on ne descend plus bas que si elle est vide : c'est encore des dizaines
+ * d'especes dans un vrai biome, et elles ne se ressemblent pas.
+ *
+ * Si RIEN ne tient sous le plafond — un biome ou tout est trop fort pour une equipe
+ * jeune —, on prend le moins fort plutot que de renoncer : un etage sans ennemi ne
+ * serait pas un donjon.
+ */
+function djEspeceHasard(e, etage, niveau, marge) {
+  var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || [];
+  if (!pool.length) return null;
+  var n = niveau || djNiveauCible(e, etage);
+  var ref = djTotalEquipe(e);
+  var plafond = ref * (marge || DJ_MARGE), plancher = ref * DJ_PLANCHER;
+  var bande = [], dessous = [], moinsFort = null, mini = Infinity;
+  pool.forEach(function (id) {
+    var f = djFiche(id);
+    if (!f || !f.s) return;
+    var t = djTotalDe(f.s, n);
+    if (t <= plafond) (t >= plancher ? bande : dessous).push(id);
+    if (t < mini) { mini = t; moinsFort = id; }
+  });
+  var liste = bande.length ? bande : dessous;
+  if (liste.length) return liste[Math.floor(Math.random() * liste.length)];
+  return moinsFort || pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * UN ENNEMI ORDINAIRE : un niveau au-dessus de l'equipe, et une espece dont le total de
+ * stats A CE NIVEAU ne depasse pas l'equipe de plus de dix pour cent.
+ *
+ * L'ecart de niveau au hasard (±1) a disparu avec la regle : un cran de plus mangeait
+ * tout le budget, un cran de moins mettait l'ennemi SOUS l'equipe alors qu'il doit rester
+ * un poil au-dessus. La variete ne vient plus du niveau mais de l'ESPECE — a six pour
+ * cent pres, le biome en offre des dizaines, et elles ne se ressemblent pas.
+ */
+function djEnnemi(e, etage, niveauBonus) {
+  var niv = Math.max(2, djNiveauCible(e, etage) + (niveauBonus || 0));
+  var id = djEspeceHasard(e, etage, niv);
+  if (!id) return null;
+  var m = djActeur(id, niv, 'ennemi', 0);
+  djApprendCharge(id).then(function () { m.moves = djMovesDe(id, m.niveau); });
+  return m;
+}
+
+/**
+ * LE BOSS. Un au bout de chaque descente : trois niveaux au-dessus de l'equipe et une
+ * espece choisie sous un plafond plus large — trente-cinq pour cent de stats et non dix.
+ * Il a droit d'etre un mur ; il n'a pas droit d'etre infranchissable, et c'est ce qu'il
+ * etait : huit niveaux et n'importe quelle espece du pot, soit un Dracolosse a +67 % de
+ * stats AVANT le bonus de niveau, contre une equipe de starters.
+ *
+ * Sa vie double au lieu de doubler-et-demi : les stats font maintenant une partie du
+ * travail, elle n'a plus a le faire seule. Il ne bouge pas de sa salle — un boss qui
+ * poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui est
+ * exactement le contraire de ce qu'on veut a deux.
+ */
+function djBoss(e, etage) {
+  var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
+  if (!pool.length) return null;
+  var niv = djNiveauCible(e, etage) + 3;
+  var plafond = djTotalEquipe(e) * DJ_MARGE_BOSS;
+  // LE PLUS FORT QUI TIENNE SOUS LE PLAFOND : un gardien tire au hasard dans le pot
+  // rendait la fin de donjon tantot impossible, tantot decevante.
+  var choisi = function (liste) {
+    var id = null, mieux = -1;
+    (liste || []).forEach(function (q) {
+      var f = djFiche(q);
+      if (!f || !f.s) return;
+      var t = djTotalDe(f.s, niv);
+      if (t <= plafond && t > mieux) { mieux = t; id = q; }
+    });
+    return id;
+  };
+  // LE POT DES GARDIENS NE CONTIENT QUE DES ESPECES QUI NE S'EVOLUENT PLUS — donc, face
+  // a une equipe de starters, QUE des especes hors de portee : le repli sur « le moins
+  // fort du pot » rendait un gardien a +57 % de stats. On retombe alors sur le biome
+  // ORDINAIRE et on y prend le plus fort qui tienne : il reste de la meme foret, il est
+  // le plus dur qu'on ait croise, et il est battable.
+  var id = choisi(pool) || choisi((DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || []);
+  if (!id) {
+    var mini = Infinity;
+    pool.forEach(function (q) {
+      var f = djFiche(q);
+      if (!f || !f.s) return;
+      var t = djTotalDe(f.s, niv);
+      if (t < mini) { mini = t; id = q; }
+    });
+  }
+  id = id || pool[0];
+  var b = djActeur(id, niv, 'ennemi', 0);
+  djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
+  b.boss = true;
+  b.pvMax = Math.round(b.pvMax * 2);
+  b.pv = b.pvMax;
+  return b;
+}
+
+/**
+ * LA SALLE MONSTRE. Une salle pleine, qui ne se voit qu'en y entrant. C'est le moment de
+ * Donjon Mystere ou l'on choisit entre fuir et lacher une attaque de zone — donc la seule
+ * raison d'avoir des attaques de zone. A partir du troisieme etage, une chance sur trois.
+ */
+function djSalleMonstre(e, etage) {
+  if (etage < 3 || !e.carte.salles || e.carte.salles.length < 3) return;
+  if ((djH2(e.graine, etage) % 3) !== 0) return;
+  var s = e.carte.salles[1 + (djH2(etage, e.graine) % (e.carte.salles.length - 1))];
+  if (!s) return;
+  var combien = 5 + (djH2(s.x, s.y) % 5);
+  var poses = 0;
+  for (var essai = 0; essai < 60 && poses < combien; essai++) {
+    var x = s.x + (djH2(essai, s.x) % s.w), y = s.y + (djH2(essai + 7, s.y) % s.h);
+    if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    var m = djEnnemi(e, etage);
+    if (!m) break;
+    m.x = x; m.y = y; m.ax = x; m.ay = y;
+    e.acteurs.push(m);
+    poses++;
+  }
+  if (poses) e.salleMonstre = { x: s.x, y: s.y, w: s.w, h: s.h, vue: false, combien: poses };
+}
+
+/** Les pieges : quelques-uns par etage, jamais sur l'escalier ni au depart. */
+function djPieges(e, etage, depart) {
+  e.pieges = {};
+  var noms = Object.keys(DJ_PIEGES);
+  var combien = Math.min(3 + Math.floor(etage / 2), 10);
+  var salles = e.carte.salles || [];
+  for (var i = 0; i < combien * 6 && Object.keys(e.pieges).length < combien; i++) {
+    var s = salles[djH2(i, etage) % Math.max(1, salles.length)];
+    if (!s) break;
+    var x = s.x + (djH2(i * 3, s.x) % s.w), y = s.y + (djH2(i * 5, s.y) % s.h);
+    if (!djPassable(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    if (Math.abs(x - depart.x) <= 2 && Math.abs(y - depart.y) <= 2) continue;
+    if (e.pieges[x + ',' + y]) continue;
+    e.pieges[x + ',' + y] = { t: noms[djH2(i, x + y) % noms.length], vu: 0 };
+  }
+}
+
+/**
+ * Un etage. Les deux heros naissent COTE A COTE dans la premiere salle — commencer
+ * separes serait commencer par se chercher —, l'escalier est dans la derniere, et les
+ * ennemis sont semes partout sauf dans la salle de depart : se faire mordre avant
+ * d'avoir touche une touche n'apprend rien.
+ */
+/**
+ * LES MARES — et la seule regle qui compte : ON NE DOIT JAMAIS ENFERMER PERSONNE.
+ *
+ * Le liquide est infranchissable (c'est ce qui rend un etage different d'un autre :
+ * il faut contourner). Une mare mal placee coupe donc un couloir, et l'escalier devient
+ * inatteignable — la partie est perdue d'avance, sans que rien ne le dise. Chaque mare
+ * est par consequent creusee A L'ESSAI : on la pose, on verifie que TOUT le sol reste
+ * joignable depuis le depart, et on la retire entierement si ce n'est plus le cas.
+ * Retirer quelques cases au hasard ne suffirait pas — on ne saurait pas lesquelles.
+ */
+function djMares(e, alea, depart) {
+  var c = e.carte;
+  e.liquide = new Set();
+  var salles = c.salles || [];
+  for (var i = 1; i < salles.length; i++) {
+    if (i % 2) continue;                       // une salle sur deux, pas plus
+    var s = salles[i];
+    var cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    var rx = Math.max(1.2, s.w * 0.30), ry = Math.max(1.2, s.h * 0.30);
+    var ajoutees = [];
+    for (var y = s.y; y < s.y + s.h; y++) {
+      for (var x = s.x; x < s.x + s.w; x++) {
+        if (x === e.escalier.x && y === e.escalier.y) continue;
+        if (Math.abs(x - depart.x) <= 2 && Math.abs(y - depart.y) <= 2) continue;
+        var d = Math.pow((x - cx + 0.5) / rx, 2) + Math.pow((y - cy + 0.5) / ry, 2);
+        if (d < 1 && (djH2(x, y) % 10) > 1) { e.liquide.add(x + ',' + y); ajoutees.push(x + ',' + y); }
+      }
+    }
+    // Une case d'eau toute seule n'est pas une mare, c'est un accident du bruit : elle
+    // se dessine comme une boite lumineuse posee sur le sol. On la retire.
+    ajoutees.slice().forEach(function (k) {
+      var b = k.split(','), x2 = +b[0], y2 = +b[1];
+      var voisine = e.liquide.has((x2 + 1) + ',' + y2) || e.liquide.has((x2 - 1) + ',' + y2)
+        || e.liquide.has(x2 + ',' + (y2 + 1)) || e.liquide.has(x2 + ',' + (y2 - 1));
+      if (!voisine) { e.liquide.delete(k); ajoutees.splice(ajoutees.indexOf(k), 1); }
+    });
+    if (ajoutees.length && !djToutJoignable(e, depart)) {
+      ajoutees.forEach(function (k) { e.liquide.delete(k); });
+    }
+  }
+  return e.liquide;
+}
+
+/** Tout le sol praticable se rejoint-il depuis le depart ? */
+function djToutJoignable(e, depart) {
+  var c = e.carte, vus = new Uint8Array(c.w * c.h), file = [depart.x + ',' + depart.y];
+  if (!djPassable(e, depart.x, depart.y)) return false;
+  vus[depart.y * c.w + depart.x] = 1;
+  var n = 1;
+  while (file.length) {
+    var b = file.shift().split(','), x = +b[0], y = +b[1];
+    var d4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var i = 0; i < 4; i++) {
+      var nx = x + d4[i][0], ny = y + d4[i][1];
+      if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) continue;
+      if (vus[ny * c.w + nx] || !djPassable(e, nx, ny)) continue;
+      vus[ny * c.w + nx] = 1; n++;
+      file.push(nx + ',' + ny);
+    }
+  }
+  var total = 0;
+  for (var y2 = 0; y2 < c.h; y2++) for (var x2 = 0; x2 < c.w; x2++) {
+    if (djPassable(e, x2, y2)) total++;
+  }
+  return n === total;
+}
+
+function djPose(e, etage) {
+  var graine = e.graine + etage * 7919;
+  var c = djCarte(graine, 46, 34);
+  e.carte = c;
+  e.vu = new Uint8Array(c.w * c.h);
+  e.etage = etage;
+  e.descend = false;
+  e.flottants = [];
+  var alea = djGraine(graine + 13);
+  var depart = djCentre(c.salles[0]);
+  e.biome = djBiome(etage);
+  var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
+  e.escalier = djCentre(derniere0);
+  djMares(e, alea, depart);
+  djFeux(e);
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  e.acteurs = joueurs;
+  joueurs.forEach(function (a, i) {
+    var places = [{ x: depart.x, y: depart.y }]
+      .concat(djAutour(c, depart.x, depart.y).filter(function (q) { return djPassable(e, q.x, q.y); }));
+    var p = places[Math.min(i, places.length - 1)];
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.choix = null;
+    if (a.pv <= 0) a.pv = Math.max(1, Math.round(a.pvMax * 0.3));   // on remonte K.O. a l'etage suivant
+  });
+  djPieges(e, etage, depart);
+  e.salleMonstre = null;
+  e.boss = null;
+  // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien
+  // d'autre a y faire que le battre. Les etages ordinaires, eux, se peuplent au hasard.
+  // LE DERNIER ETAGE D'UNE DESCENTE EST UNE FIN. En crawler, `dernier` dit lequel :
+  // le donjon a une longueur, et son boss l'attend au bout. Sans lui (mode libre), on
+  // retombe sur la roue des douze.
+  if (e.dernier ? etage >= e.dernier : etage % 12 === 0) {
+    var b = djBoss(e, etage);
+    if (b) {
+      var sb = c.salles[c.salles.length - 1] || c.salles[0];
+      var cb = djCentre(sb);
+      b.x = cb.x; b.y = cb.y === e.escalier.y ? cb.y + 1 : cb.y;
+      b.ax = b.x; b.ay = b.y;
+      if (djPassable(e, b.x, b.y)) { e.acteurs.push(b); e.boss = b; }
+    }
+  }
+  var combien = Math.min(3 + etage, 9);
+  for (var i = 0; i < combien && DJ_MONDE; i++) {
+    var salle = c.salles[1 + Math.floor(alea() * Math.max(1, c.salles.length - 1))];
+    if (!salle) break;
+    var m = djEnnemi(e, etage);
+    if (!m) break;
+    m.x = salle.x + Math.floor(alea() * salle.w);
+    m.y = salle.y + Math.floor(alea() * salle.h);
+    m.ax = m.x; m.ay = m.y;
+    if (!djPassable(e, m.x, m.y) || djActeurEn(e, m.x, m.y)) continue;
+    e.acteurs.push(m);
+  }
+  djSalleMonstre(e, etage);
+  djDit(e, 'Étage ' + etage + ' — ' + djPalette(e).nom
+    + (e.boss ? '. ' + e.boss.nom + ' vous attend.' : '. Trouvez l\'escalier : à DEUX.'), 'bien');
+  return e;
+}
+
+/**
+ * LES FEUX — torches sur les murs, et la LAVE ELLE-MEME au volcan. C'est le lien entre
+ * le decor et l'eclairage : une mare de lave qui n'eclaire pas est une image chaude
+ * posee sur un sol froid, et ca se voit immediatement.
+ */
+function djFeux(e) {
+  var P = djPalette(e);
+  e.feux = [];
+  // EN FORET, LA LUMIERE TOMBE DU CIEL. Pas de torche accrochee a un mur — une trouee
+  // dans la canopee, au milieu de la clairiere, large et pale. Accrocher du feu a un
+  // buisson aurait ramene la grotte par la fenetre.
+  if (P.style === 'foret') {
+    (e.carte.salles || []).forEach(function (s) {
+      var c = djCentre(s);
+      e.feux.push({ x: c.x, y: c.y, r: Math.max(5, Math.min(s.w, s.h) * 1.1), col: P.torche });
+    });
+    return;
+  }
+  (e.carte.salles || []).forEach(function (s) {
+    for (var k = 0; k < 2; k++) {
+      var tx = s.x + 1 + ((djH2(s.x + k, s.y) % Math.max(1, s.w - 2)));
+      if (!djLibre(e.carte, tx, s.y - 1) && djLibre(e.carte, tx, s.y)) {
+        e.feux.push({ x: tx, y: s.y - 0.65, r: 3.1, col: P.torche });
+      }
+    }
+  });
+  if (e.biome === 'volcan') {
+    var n = 0;
+    e.liquide.forEach(function (cle) {
+      if (n++ % 4) return;
+      var b = cle.split(',');
+      e.feux.push({ x: +b[0], y: +b[1], r: 2.6, col: 'rgba(255,110,30,.40)' });
+    });
+  }
+}
+

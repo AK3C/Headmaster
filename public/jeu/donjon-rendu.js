@@ -1,0 +1,1167 @@
+'use strict';
+/* ============================================================================
+ * DONJON MYSTERE — LE RENDU
+ *
+ * Le jeu vit dans `public/jeu/`, a cote de la page qui l'accueille et non dedans :
+ * `arcade.html` est le RAYON (la bibliotheque de cartouches, le coeur melonDS, le
+ * client Showdown) et n'a rien a voir avec un roguelike. Les trois fichiers se
+ * chargent DANS CET ORDRE et partagent la meme portee globale — ce sont des
+ * `<script>` ordinaires, pas des modules :
+ *
+ *   donjon-regles.js  la carte, le tour, le combat, les niveaux, le peuplement
+ *   donjon-rendu.js   les planches de sprites, les biomes, les tuiles, la lumiere
+ *   donjon-ecran.js   la plaque du bas, le choix des heros, la sauvegarde, le stylet
+ *
+ * Tout y est declare en `var` et en `function` : un `const` au premier niveau
+ * appartiendrait au SCRIPT et non a la page, et les deux autres fichiers ne le
+ * verraient pas. C'est la seule contrainte de la decoupe, et elle est stricte.
+ * =========================================================================== */
+
+/* ------------------------------------------------------------------- les images ---
+ * DEUX PLANCHES PAR ESPECE, et c'est ce qui fait qu'un Pokemon a l'arret n'est pas une
+ * image collee : `Walk-Anim.png` pour le pas, `Idle-Anim.png` pour l'attente. La
+ * deuxieme existe chez PMDCollab pour a peu pres tout le casting — c'est la vraie
+ * respiration du jeu d'origine, un long temps mort puis trois images rapides (un
+ * clignement, un coup de queue). L'inventer en faisant flotter le sprite aurait donne
+ * un ballon ; on la joue telle qu'elle est dessinee.
+ *
+ * Chaque planche : huit lignes (les directions), quelques colonnes (les images). Ni la
+ * taille d'une image ni le nombre de colonnes ne se devinent depuis le PNG — elles sont
+ * dans l'`AnimData.xml` a cote, avec la DUREE de chaque image en soixantiemes de
+ * seconde. On lit le XML une fois, puis les deux planches. Tout echoue en silence : sans
+ * image, `djPastille` dessine un jeton de couleur et la partie continue.
+ */
+function djImage(num, forme) {
+  var cle = String(num) + (forme ? '/' + forme : '');
+  if (DJ_IMAGES[cle]) return DJ_IMAGES[cle];
+  var o = {
+    pret: false, l: 32, h: 40, n: 4, d: null, pieds: 0.64, img: null,
+    rpret: false, rl: 32, rh: 40, rn: 4, rd: null, rpieds: 0.64, rimg: null,
+  };
+  DJ_IMAGES[cle] = o;
+  if (typeof Image !== 'function' || typeof fetch !== 'function') return o;
+  // Une forme regionale a SA planche, dans un sous-dossier : `sprite/0052/0001/`. Sans
+  // ce chemin, un Miaouss d'Alola s'affichait avec le sprite du Miaouss de Kanto.
+  var d4 = ('0000' + num).slice(-4) + (forme ? '/' + forme : '');
+  var lis = function (xml, nom) {
+    var bloc = new RegExp('<Anim>\\s*<Name>' + nom + '</Name>[\\s\\S]*?</Anim>').exec(xml || '');
+    if (!bloc) return null;
+    var l = /<FrameWidth>(\d+)</.exec(bloc[0]);
+    var h = /<FrameHeight>(\d+)</.exec(bloc[0]);
+    if (!l || !h) return null;                    // un <CopyOf> n'a pas de taille a lui
+    var d = bloc[0].match(/<Duration>(\d+)</g) || [];
+    return {
+      l: +l[1], h: +h[1], n: Math.max(1, d.length),
+      d: d.map(function (m) { return Math.max(1, +(/(\d+)/.exec(m)[1])); }),
+    };
+  };
+  var charge = function (nom, a, prefixe) {
+    if (!a) return;
+    o[prefixe + 'l'] = a.l; o[prefixe + 'h'] = a.h;
+    o[prefixe + 'n'] = a.n; o[prefixe + 'd'] = a.d;
+    var im = new Image();
+    im.onload = function () {
+      o[prefixe + 'img'] = im;
+      o[prefixe + 'pieds'] = djPieds(im, a.l, a.h);
+      o[prefixe + 'pret'] = true;
+    };
+    im.src = api('/api/pmd/f/sprite/' + d4 + '/' + nom + '-Anim.png');
+  };
+  fetch(api('/api/pmd/f/sprite/' + d4 + '/AnimData.xml'))
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (xml) {
+      charge('Walk', lis(xml, 'Walk') || { l: 32, h: 40, n: 4, d: [8, 10, 8, 10] }, '');
+      charge('Idle', lis(xml, 'Idle'), 'r');
+    })
+    .catch(function () {});
+  return o;
+}
+
+/**
+ * OU SONT LES PIEDS, MESURE SUR LA PLANCHE. C'etait une constante — 0,64 de la hauteur
+ * du cadre, moyenne relevee a la main sur cinq especes. Elle tenait tant qu'il n'y avait
+ * qu'une planche ; l'attente a un cadre PLUS HAUT que le pas (56 contre 40 pour
+ * Pikachu), et la meme fraction y met les pieds ailleurs — le personnage sautait d'un
+ * demi-pouce en s'arretant. On lit donc la derniere ligne non transparente de la
+ * premiere image : c'est exact, ca coute un canvas de 40x56 une fois par espece, et ca
+ * vaut pour les deux planches.
+ */
+function djPieds(img, l, h) {
+  try {
+    if (typeof document.createElement !== 'function') return 0.64;
+    var c = document.createElement('canvas');
+    if (!c || typeof c.getContext !== 'function') return 0.64;
+    c.width = l; c.height = h;
+    var g = c.getContext('2d');
+    if (!g) return 0.64;
+    g.drawImage(img, 0, 0, l, h, 0, 0, l, h);
+    var d = g.getImageData(0, 0, l, h).data;
+    for (var y = h - 1; y >= 0; y--) {
+      for (var x = 0; x < l; x++) {
+        if (d[(y * l + x) * 4 + 3] > 24) return (y + 1) / h;
+      }
+    }
+  } catch (e) {}
+  return 0.64;
+}
+
+/**
+ * QUELLE IMAGE A CET INSTANT. Les durees de l'AnimData sont en SOIXANTIEMES DE SECONDE
+ * et elles ne sont pas egales : l'attente de Pikachu tient 40 tics sur la premiere image
+ * puis en enchaine cinq en huit tics. Les etaler uniformement transformerait le
+ * clignement en tremblement.
+ *
+ * `decalage` desynchronise les personnages : sans lui, tout ce qui est a l'ecran cligne
+ * des yeux en meme temps, ce qui se remarque bien plus que l'immobilite.
+ */
+function djImageA(durees, ms, decalage) {
+  if (!durees || !durees.length) return 0;
+  var total = 0, i;
+  for (i = 0; i < durees.length; i++) total += durees[i];
+  if (!(total > 0)) return 0;
+  var k = Math.floor((ms / 16.667 + (decalage || 0) * total) % total);
+  if (k < 0) k += total;
+  var s = 0;
+  for (i = 0; i < durees.length; i++) { s += durees[i]; if (k < s) return i; }
+  return durees.length - 1;
+}
+
+function djPortrait(num, forme) {
+  return api('/api/pmd/f/portrait/' + ('0000' + num).slice(-4)
+    + (forme ? '/' + forme : '') + '/Normal.png');
+}
+
+/* ------------------------------------------------------------------- le dessin ---*/
+
+var DJ_TEINTES = { joueur1: '#4cc2ff', joueur2: '#bc8cff', ennemi: '#ff8a7a' };
+
+function djDessine() {
+  var cv = $('#djVue');
+  if (!DJ || !cv || typeof cv.getContext !== 'function') return;
+  var W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  var dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  var g = cv.getContext('2d');
+  g.save();
+  g.scale(dpr, dpr);
+  g.fillStyle = '#05070c';
+  g.fillRect(0, 0, W, H);
+  g.imageSmoothingEnabled = false;
+
+  var js = DJ.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  var j1 = js[0], j2 = js[1];
+  /* LA HAUTEUR DECIDE, PAS LA LARGEUR. L'ecran du donjon est large et bas : a onze
+   * cases de large il resterait 74 px par case, mais le diviseur vertical n'en laissait
+   * que 44 — passer `DJ_VUE` de 15 a 11 ne changeait donc presque rien. C'est ce
+   * diviseur-la qu'il fallait relacher : huit rangees au lieu de dix. */
+  var tPlein = djTuileTaille(W, H, false);
+  var demi = Math.max(5, Math.floor(W / tPlein / 2) - 1);
+  var vivants = js.filter(function (a) { return a.pv > 0; });
+  DJ.coupe = (vivants.length === 2)
+    ? djSepare(j1.x, j1.y, j2.x, j2.y, Math.min(demi, DJ_SEUIL), DJ.coupe) : false;
+
+  if (!DJ.coupe) {
+    var cx = (j1.pv > 0 ? j1 : j2), cy = (j2 && j2.pv > 0 ? j2 : j1);
+    djVueRend(g, 0, 0, W, H, (cx.x + cy.x) / 2, (cx.y + cy.y) / 2, tPlein, vivants.length ? vivants : js);
+  } else {
+    var lv = Math.floor(W / 2);
+    // Ecran coupe : chaque moitie est deux fois plus etroite, donc c'est la LARGEUR qui
+    // redevient la contrainte. Meme fonction que la vue pleine — c'est tout l'interet.
+    var t2 = djTuileTaille(W, H, true);
+    djVueRend(g, 0, 0, lv - 1, H, j1.x, j1.y, t2, [j1], j2);
+    djVueRend(g, lv + 1, 0, W - lv - 1, H, j2.x, j2.y, t2, [j2], j1);
+    g.fillStyle = '#1e2a3a';
+    g.fillRect(lv - 1, 0, 2, H);
+  }
+  djPasseFinale(g, cv, W, H, djPalette(DJ));
+  g.restore();
+}
+
+/* ========================================================= LES BIOMES ===
+ * Un biome n'est pas une teinte posee sur la meme pierre : c'est une ROCHE, un SOL, un
+ * LIQUIDE et une LUMIERE qui vont ensemble. Trois familles, et l'etage decide.
+ *
+ * Le point qui fait tout tenir : le liquide du volcan EST UNE SOURCE DE LUMIERE. Il
+ * entre dans la couche d'eclairage comme une torche, au lieu d'etre une image chaude
+ * posee sur un sol froid — c'est la difference entre un decor et une texture.
+ */
+var DJ_BIOMES = {
+  /* LA FORET NE SE FAIT PAS AVEC UNE PALETTE VERTE. Une grotte repeinte en vert reste
+   * une grotte : des blocs de pierre, un noir d'encre perce de torches, de la poussiere.
+   * Ici TOUT change de nature — le mur est du FEUILLAGE (des masses rondes, pas des
+   * blocs), le sol est de l'HERBE (des brins, de la terre, des fleurs), et la lumiere
+   * tombe DU CIEL par les trouees de la canopee au lieu de venir de torches. D'ou le
+   * champ `style` : deux familles de tuiles, pas une teinte de plus. */
+  foret: {
+    nom: 'Forêt', style: 'foret',
+    sol: [52, 96, 56], terre: [62, 52, 36], mur: [17, 46, 28], face: [46, 96, 50],
+    eau: [46, 140, 148], eauClair: [176, 244, 238], ecume: 'rgba(226,255,250,.62)',
+    lueur: 'rgba(255,244,190,.16)', eclat: 'rgba(230,255,200,.07)',
+    // CLAIRE, et c'est le point : sous les arbres il fait jour. Le meme voile que la
+    // grotte (0,52) donnait une foret de nuit, c'est-a-dire une grotte avec des feuilles.
+    // `nuit` : ce qu'il reste d'une case DEJA VUE mais hors de portee. A 0,34 — la
+    // valeur des souterrains — la foret redevenait une grotte des qu'on s'eloignait de
+    // trois cases. Dehors, ce qu'on quitte reste au jour.
+    // LE SOUVENIR NE DOIT PAS FAIRE DE MARCHE. Une case deja vue mais hors de vue se
+    // peignait a 0,66 de sa clarte : un tiers d'ecart d'une case a l'autre, donc un
+    // escalier de RECTANGLES clairs et sombres tout autour de la salle — la grille,
+    // encore. On remonte le souvenir a 0,80 (la marche devient invisible) et on rend
+    // l'assombrissement au VOILE d'ambiance, qui lui est radial et continu.
+    ambiance: 'rgba(10,22,14,.34)', nuit: 0.80, torche: 'rgba(255,244,186,.20)',
+    fond: '#0c1a12',
+    voile: [[0, 'rgba(120,160,60,.16)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(40,70,30,.20)']],
+  },
+  grotte: {
+    nom: 'Grotte', sol: [58, 72, 94], mur: [24, 31, 44], face: [70, 84, 110],
+    eau: [40, 120, 150], eauClair: [130, 210, 232], ecume: 'rgba(190,235,250,.62)',
+    lueur: 'rgba(120,180,255,.10)', eclat: 'rgba(255,255,255,.05)',
+    ambiance: 'rgba(5,8,16,.52)', torche: 'rgba(255,164,72,.42)', fond: '#070a11',
+    voile: [[0, 'rgba(40,70,120,.20)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(120,60,20,.14)']],
+  },
+  lac: {
+    nom: 'Lac souterrain', sol: [66, 88, 96], mur: [26, 38, 44], face: [76, 104, 114],
+    eau: [34, 126, 152], eauClair: [150, 228, 244], ecume: 'rgba(210,248,255,.70)',
+    lueur: 'rgba(110,210,235,.14)', eclat: 'rgba(200,255,255,.06)',
+    ambiance: 'rgba(4,12,18,.50)', torche: 'rgba(120,220,240,.34)', fond: '#04101a',
+    voile: [[0, 'rgba(20,70,110,.24)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(60,140,160,.14)']],
+  },
+  volcan: {
+    nom: 'Cheminée', sol: [56, 44, 44], mur: [30, 21, 22], face: [78, 56, 52],
+    eau: [128, 32, 8], eauClair: [255, 186, 60], ecume: 'rgba(60,24,16,.85)',
+    lueur: 'rgba(255,120,40,.16)', eclat: 'rgba(255,200,140,.06)',
+    ambiance: 'rgba(14,5,4,.54)', torche: 'rgba(255,120,40,.50)', fond: '#140806',
+    voile: [[0, 'rgba(90,30,10,.22)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(255,110,30,.14)']],
+  },
+};
+
+/**
+ * Trois etages par biome, puis on reboucle : descendre doit CHANGER quelque chose. On
+ * PART DE LA FORET — commencer au grand jour et s'enfoncer ensuite sous la pierre, puis
+ * sous l'eau, puis dans le feu, raconte la descente. Commencer dans le noir ne raconte
+ * rien.
+ */
+function djBiome(etage) {
+  var ordre = ['foret', 'grotte', 'lac', 'volcan'];
+  return ordre[Math.floor(((etage || 1) - 1) / 3) % ordre.length];
+}
+function djPalette(e) { return DJ_BIOMES[(e && e.biome) || 'grotte'] || DJ_BIOMES.grotte; }
+
+/** Du liquide ici ? La question se pose des milliers de fois par image : un `Set` de clés. */
+function djLiquide(e, x, y) { return !!(e && e.liquide && e.liquide.has(x + ',' + y)); }
+
+/**
+ * ON NE MARCHE PAS DANS L'EAU. `djLibre` dit « ce n'est pas de la roche » et sert a la
+ * VUE — on voit par-dessus une mare —, `djPassable` dit « on peut y poser un pied » et
+ * sert au DEPLACEMENT. Confondre les deux donnait soit des heros qui traversent la lave,
+ * soit une mare qui bouche la ligne de mire.
+ */
+function djPassable(e, x, y) { return djLibre(e.carte, x, y) && !djLiquide(e, x, y); }
+
+var DJ_EFFETS = true;          // le commutateur « beau / rapide »
+/* UN OU DEUX JOUEURS. A un seul, le heros reste au STYLET et le second Pokemon passe a
+ * la machine : c'est le mode par defaut de Donjon Mystere, et c'est ce qui rend la
+ * cartouche jouable quand on est seul devant l'iPad. Le reglage tient d'une partie a
+ * l'autre — on ne le redemande pas a chaque ouverture. */
+var DJ_SOLO = false;
+var DJ_POUSSIERE = [];
+var DJ_BRAISES = [];
+
+function djH2(x, y) { return ((x * 73856093) ^ (y * 19349663) ^ 0x9e3779b9) >>> 0; }
+function djRgb(c, v) {
+  return 'rgb(' + Math.max(0, Math.round(c[0] + v)) + ',' + Math.max(0, Math.round(c[1] + v))
+    + ',' + Math.max(0, Math.round(c[2] + v)) + ')';
+}
+function djRgba(c, v, a) {
+  return 'rgba(' + Math.max(0, Math.round(c[0] + v)) + ',' + Math.max(0, Math.round(c[1] + v))
+    + ',' + Math.max(0, Math.round(c[2] + v)) + ',' + a + ')';
+}
+
+/* ================================================== LES TACHES D'UN SOL ======
+ * POURQUOI UN SOL FINIT TOUJOURS EN CARRELAGE. Tout ce qui se dessine A LA TAILLE D'UNE
+ * CASE — un vert tire au sort par case, une plaque clippee dans sa case, une trouee de
+ * lumiere posee en `fillRect` — recale un motif sur la grille. Il n'en faut pas deux
+ * pour que l'oeil la retrouve : il voit les cases avant de voir la foret.
+ *
+ * LA REGLE. Une tache n'appartient pas a une case mais a un CARREAU de `pas` cases, elle
+ * est PLUS GRANDE que ce carreau, et chaque case dessine le bout des taches voisines qui
+ * mordent sur elle — la meme tache, au meme endroit, de la meme couleur, chez tous ses
+ * voisins. Le joint disparait parce qu'il n'y a plus rien a joindre.
+ *
+ * `fn(cx, cy, m)` recoit le centre de la tache EN PIXELS, relatif au coin de la case, et
+ * le hachage du carreau (de quoi en tirer rayon et teinte). Les carreaux trop loin sont
+ * ecartes avant l'appel : sans ce tri on dessinerait neuf taches par case pour en voir
+ * deux, soixante fois par seconde.
+ */
+function djTaches(x, y, t, pas, portee, fn) {
+  var bx = Math.floor(x / pas), by = Math.floor(y / pas);
+  for (var i = -1; i <= 1; i++) {
+    for (var j = -1; j <= 1; j++) {
+      var ox = bx + i, oy = by + j;
+      var m = djH2(ox * 3 + 11, oy * 5 + 7);
+      var cx = ((ox + (m % 1000) / 1000) * pas - x) * t;
+      var cy = ((oy + ((m >>> 10) % 1000) / 1000) * pas - y) * t;
+      if (Math.abs(cx) > portee * t || Math.abs(cy) > portee * t) continue;
+      fn(cx, cy, m);
+    }
+  }
+}
+/** Le flou du pauvre, et le seul portable : on reduit, puis on regrandit. */
+function djFlou(src, w, h, d) {
+  var p = document.createElement('canvas');
+  p.width = Math.max(1, Math.round(w / d));
+  p.height = Math.max(1, Math.round(h / d));
+  p.getContext('2d').drawImage(src, 0, 0, p.width, p.height);
+  return p;
+}
+
+/**
+ * LA TAILLE D'UNE CASE, ECRITE ICI ET NULLE PART AILLEURS.
+ *
+ * Le rendu et le stylet en avaient chacun leur copie. Le jour ou le diviseur vertical est
+ * passe de dix a huit pour agrandir les cases, seule celle du RENDU a suivi : on
+ * dessinait des cases de 55 px et on en visait de 44. Taper sur un ennemi envoyait donc
+ * le heros deux cases a cote, et maintenir le stylet ne faisait plus rien du tout.
+ * Deux copies d'une meme formule, c'est une seule question : laquelle va etre oubliee.
+ */
+function djTuileTaille(W, H, coupe) {
+  if (!coupe) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
+  return Math.max(14, Math.floor(Math.min(Math.floor(W / 2) / 8, H / 8)));
+}
+
+/**
+ * UNE VUE. `sources` sont les heros qui eclairent ici — les deux quand l'ecran est
+ * entier, un seul quand il est coupe. `absent` est l'autre : c'est lui que la fleche du
+ * bord va montrer, parce qu'un ecran coupe sans boussole, c'est deux joueurs qui
+ * s'appellent a voix haute.
+ */
+function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
+  var e = DJ, P = djPalette(e);
+  g.save();
+  g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  var fond = g.createRadialGradient(vx + vw / 2, vy + vh / 2, 0, vx + vw / 2, vy + vh / 2,
+    Math.max(vw, vh) * 0.8);
+  fond.addColorStop(0, P.fond);
+  fond.addColorStop(1, '#03050a');
+  g.fillStyle = fond;
+  g.fillRect(vx, vy, vw, vh);
+
+  var ox = vx + vw / 2 - camx * t - t / 2;
+  var oy = vy + vh / 2 - camy * t - t / 2;
+  var x0 = Math.max(0, Math.floor((vx - ox) / t) - 1);
+  var x1 = Math.min(e.carte.w - 1, Math.ceil((vx + vw - ox) / t) + 1);
+  var y0 = Math.max(0, Math.floor((vy - oy) / t) - 2);
+  var y1 = Math.min(e.carte.h - 1, Math.ceil((vy + vh - oy) / t) + 2);
+  var voit = function (x, y) {
+    for (var s = 0; s < sources.length; s++) {
+      var h = sources[s];
+      if (Math.max(Math.abs(h.x - x), Math.abs(h.y - y)) <= DJ_PORTEE
+        && djVoit(e.carte, h.x, h.y, x, y)) return true;
+    }
+    return false;
+  };
+
+  // PASSE 1 : les sols. Le liquide est mis de cote — il se peint d'un seul tenant.
+  var mares = [];
+  for (var y = y0; y <= y1; y++) {
+    for (var x = x0; x <= x1; x++) {
+      var vis = voit(x, y);
+      if (vis) e.vu[y * e.carte.w + x] = 1;
+      if (!e.vu[y * e.carte.w + x] || !djLibre(e.carte, x, y)) continue;
+      if (djLiquide(e, x, y)) { mares.push([x, y, vis]); continue; }
+      djSol(g, e, P, x, y, ox + x * t, oy + y * t, t, vis);
+      var pg = djPiege(e, x, y);
+      if (pg && pg.vu === 2) djPiegeRend(g, pg, ox + x * t, oy + y * t, t, vis);
+      if (x === e.escalier.x && y === e.escalier.y) djEscalier(g, ox + x * t, oy + y * t, t, vis);
+    }
+  }
+  if (mares.length) djMare(g, e, P, mares, ox, oy, t);
+
+  // PASSE 2 : murs et acteurs, RANGEE PAR RANGEE. Un mur qui a de la hauteur doit cacher
+  // ce qui est derriere lui ; sans ce tri, un heros colle au mur du dessus passerait
+  // par-dessus la pierre.
+  for (var y2 = y0; y2 <= y1; y2++) {
+    for (var x2 = x0; x2 <= x1; x2++) {
+      if (djLibre(e.carte, x2, y2) || !e.vu[y2 * e.carte.w + x2]) continue;
+      djMur(g, e, P, x2, y2, ox + x2 * t, oy + y2 * t, t, voit(x2, y2));
+    }
+    for (var i = 0; i < e.acteurs.length; i++) {
+      var a = e.acteurs[i];
+      if (a.pv <= 0 || a.y !== y2 || !voit(a.x, a.y)) continue;
+      djActeurRend(g, a, ox, oy, t);
+    }
+  }
+
+  djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
+  if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
+
+  e.flottants.forEach(function (f) {
+    var age = Date.now() - f.t0;
+    if (age > 900) return;
+    g.globalAlpha = Math.max(0, 1 - age / 900);
+    g.fillStyle = f.c;
+    g.font = '700 ' + Math.round(t * 0.5) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.fillText(f.t, ox + f.x * t + t / 2, oy + f.y * t - age / 45);
+    g.globalAlpha = 1;
+  });
+  if (absent) djBoussole(g, vx, vy, vw, vh, sources[0], absent);
+  g.restore();
+}
+
+/* ------------------------------------------------------------------- le sol ---*/
+/* UN HACHAGE SE DECALE EN NON SIGNE. `djH2` rend un entier sur 32 bits ; `n >> 22` est
+ * un decalage SIGNE, donc negatif des que le bit de poids fort est mis — une fois sur
+ * deux. Le `% 26` qui suit rendait alors un nombre negatif, et `arc()` recevait un rayon
+ * negatif : exception, rendu coupe net, ecran noir. Toujours `>>>` sur un hachage. */
+function djSol(g, e, P, x, y, px, py, t, vis) {
+  if (P.style === 'foret') return djHerbe(g, e, P, x, y, px, py, t, vis);
+  var n = djH2(x, y), v = (n % 13) - 6 + (((x + y) & 1) ? 3 : 0);
+  g.fillStyle = vis ? djRgb(P.sol, v)
+    : djRgb([P.sol[0] * 0.34, P.sol[1] * 0.34, P.sol[2] * 0.34], v * 0.4);
+  g.fillRect(px, py, t + 1, t + 1);
+  if (vis) {
+    // LE GRAIN. Trois eclats FIXES par case, tires de son rang : la pierre est
+    // irreguliere, mais elle ne scintille pas d'une image a l'autre.
+    g.fillStyle = P.eclat;
+    for (var i = 0; i < 3; i++) {
+      var a = ((n >>> (i * 5)) % 100) / 100, b = ((n >>> (i * 7 + 3)) % 100) / 100;
+      g.fillRect(px + a * t * 0.82, py + b * t * 0.82, Math.max(1, t * 0.07), Math.max(1, t * 0.07));
+    }
+    // LE MOBILIER : une case sur sept. Plus, et la salle devient un depotoir ou l'on ne
+    // distingue plus un ennemi d'un caillou.
+    if (n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+  }
+  g.fillStyle = 'rgba(0,0,0,.24)';
+  g.fillRect(px, py, t + 1, 1);
+  g.fillRect(px, py, 1, t + 1);
+  // L'OMBRE DE CONTACT sous le mur du dessus : c'est elle qui donne le volume, bien plus
+  // que la face du mur. Sans contact, un decor reste un aplat.
+  if (!djLibre(e.carte, x, y - 1)) {
+    var gr = g.createLinearGradient(0, py, 0, py + t * 0.6);
+    gr.addColorStop(0, 'rgba(0,0,0,.58)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(px, py, t + 1, t * 0.6);
+  }
+}
+
+/* ------------------------------------------------------------------ l'herbe ---
+ * UNE FORET N'A PAS DE CASES. Celle-ci en montrait : un vert tire au sort PAR CASE
+ * (`(n % 15) - 7`), une plaque de terre clippee dans SA case, et la lumiere de la
+ * canopee posee en `fillRect` sur la case entiere. Trois motifs cales sur la grille,
+ * donc trois damiers superposes — d'ou le carrelage vert qu'on voyait, et les grands
+ * rectangles clairs qui traversaient la salle.
+ *
+ * Tout passe desormais par `djTaches` : les nappes d'herbe, les plaques de terre et les
+ * trouees de lumiere vivent sur des carreaux de deux a quatre cases, debordent largement
+ * dessus, et se redessinent identiques chez chaque voisin. Reste par case ce qui est
+ * assez petit pour ne pas faire motif : les brins et le decor.
+ */
+function djHerbe(g, e, P, x, y, px, py, t, vis) {
+  var n = djH2(x, y);
+  var f = vis ? 1 : (P.nuit || 0.34);
+  var sol = [P.sol[0] * f, P.sol[1] * f, P.sol[2] * f];
+  var terre = [P.terre[0] * f, P.terre[1] * f, P.terre[2] * f];
+  var force = vis ? 1 : 0.45;
+  g.fillStyle = djRgb(sol, 0);
+  g.fillRect(px, py, t + 1, t + 1);
+  g.save();
+  g.beginPath(); g.rect(px, py, t + 1, t + 1); g.clip();
+
+  // 1. LES NAPPES D'HERBE. Larges, faibles, et nombreuses a se chevaucher : c'est le
+  // chevauchement qui fait la douceur, pas un degrade — on en dessine des centaines par
+  // image, un `createRadialGradient` par nappe couterait la fluidite.
+  djTaches(x, y, t, 2, 2.9, function (cx, cy, m) {
+    var r = t * (0.85 + ((m >>> 4) % 110) / 100);
+    if (cx + r < 0 || cx - r > t + 1 || cy + r < 0 || cy - r > t + 1) return;
+    var d = (((m >>> 15) % 15) - 7) * force;
+    g.fillStyle = djRgba(sol, d, 0.5);
+    g.beginPath(); g.arc(px + cx, py + cy, r, 0, 6.3); g.fill();
+  });
+
+  // 2. LES PLAQUES DE TERRE. Une pelouse parfaite n'existe pas — mais une ellipse brune
+  // bien opaque par case se lisait comme un galet pose la. Elles sont donc rares, molles
+  // et bordees d'un halo : un sol use, pas un objet.
+  djTaches(x + 97, y + 41, t, 4, 2.2, function (cx, cy, m) {
+    if ((m % 5) > 1) return;
+    var r = t * (0.55 + ((m >>> 6) % 80) / 100);
+    if (cx + r * 1.25 < 0 || cx - r * 1.25 > t + 1) return;
+    if (cy + r * 1.25 < 0 || cy - r * 1.25 > t + 1) return;
+    g.fillStyle = djRgba(terre, 0, 0.16);
+    g.beginPath(); g.arc(px + cx, py + cy, r * 1.25, 0, 6.3); g.fill();
+    g.fillStyle = djRgba(terre, ((m >>> 12) % 11) - 5, 0.4);
+    g.beginPath();
+    g.ellipse(px + cx, py + cy, r, r * 0.78, (m % 7) / 2, 0, 6.3);
+    g.fill();
+  });
+
+  if (vis) {
+    // 3. LES BRINS, un par un. Assez petits pour qu'on ne les compte pas : a cette
+    // taille, une repetition par case ne se lit plus comme une grille.
+    g.strokeStyle = 'rgba(150,210,120,.22)';
+    g.lineWidth = Math.max(1, t * 0.035);
+    for (var i = 0; i < 6; i++) {
+      var a = ((n >>> (i * 4)) % 100) / 100, b = ((n >>> (i * 5 + 2)) % 100) / 100;
+      var bx = px + a * t * 0.9 + t * 0.05, by = py + b * t * 0.85 + t * 0.1;
+      g.beginPath();
+      g.moveTo(bx, by);
+      g.lineTo(bx + (((n >>> i) % 3) - 1) * t * 0.05, by - t * 0.13);
+      g.stroke();
+    }
+    if (n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+
+    // 4. LA LUMIERE DE LA CANOPEE. Des TROUEES, pas des cases : de larges disques doux
+    // poses sur un carreau de trois, qui DERIVENT lentement — comme si les feuilles
+    // bougeaient au-dessus. C'est la seule chose ici qui merite un degrade : une trouee
+    // a bord net serait un projecteur.
+    var T = Date.now() / 1000;
+    var dx = Math.sin(T * 0.06) * 2.2, dy = Math.cos(T * 0.045) * 1.6;
+    djTaches(x, y, t, 3, 2.6, function (cx, cy, m) {
+      if ((m % 3) !== 0) return;
+      var r = t * (1.1 + ((m >>> 8) % 90) / 100);
+      var ox = px + cx + dx * t, oy = py + cy + dy * t;
+      if (Math.abs(ox - px) > r + t || Math.abs(oy - py) > r + t) return;
+      var lum = 0.055 + ((m >>> 18) % 60) / 1000;
+      var gr = g.createRadialGradient(ox, oy, 0, ox, oy, r);
+      gr.addColorStop(0, 'rgba(255,248,205,' + lum.toFixed(3) + ')');
+      gr.addColorStop(0.55, 'rgba(255,248,205,' + (lum * 0.5).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255,248,205,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(ox, oy, r, 0, 6.3); g.fill();
+    });
+  }
+  g.restore();
+
+  // pas de joint gris : dans l'herbe, une grille se verrait comme du carrelage
+  if (!djLibre(e.carte, x, y - 1)) {
+    var om = g.createLinearGradient(0, py, 0, py + t * 0.7);
+    om.addColorStop(0, 'rgba(6,20,10,.62)');
+    om.addColorStop(1, 'rgba(6,20,10,0)');
+    g.fillStyle = om;
+    g.fillRect(px, py, t + 1, t * 0.7);
+  }
+}
+
+function djDecor(g, e, x, y, px, py, t, n) {
+  var k = (n >>> 11) % 3, b = (e && e.biome) || 'grotte';
+  g.save();
+  g.translate(px + t / 2, py + t / 2);
+  if (b === 'foret') {
+    if (k === 0) {
+      // des fleurs, par trois : une seule fleur ressemble a une poussiere
+      var teintes = ['rgba(255,245,200,.85)', 'rgba(255,190,220,.8)', 'rgba(200,225,255,.8)'];
+      g.fillStyle = teintes[(n >>> 5) % 3];
+      for (var f = 0; f < 3; f++) {
+        g.beginPath();
+        g.arc((((n >>> (f * 3)) % 14) - 7) / 10 * t * 0.3,
+          (((n >>> (f * 4 + 2)) % 14) - 7) / 10 * t * 0.3, Math.max(1, t * 0.045), 0, 6.3);
+        g.fill();
+      }
+    } else if (k === 1) {
+      // une fougere : trois nervures qui montent
+      g.strokeStyle = 'rgba(120,200,110,.5)';
+      g.lineWidth = Math.max(1, t * 0.04);
+      for (var q = -1; q <= 1; q++) {
+        g.beginPath();
+        g.moveTo(0, t * 0.16);
+        g.quadraticCurveTo(q * t * 0.12, -t * 0.02, q * t * 0.2, -t * 0.2);
+        g.stroke();
+      }
+    } else {
+      // une racine qui court au sol
+      g.strokeStyle = 'rgba(90,68,44,.55)';
+      g.lineWidth = Math.max(1, t * 0.07);
+      g.beginPath();
+      g.moveTo(-t * 0.34, t * 0.06);
+      g.quadraticCurveTo(0, -t * 0.08, t * 0.34, t * 0.04);
+      g.stroke();
+    }
+    g.restore();
+    return;
+  }
+  if (b === 'volcan') {
+    g.strokeStyle = 'rgba(255,120,40,.5)';
+    g.lineWidth = Math.max(1, t * 0.045);
+    g.beginPath();
+    g.moveTo(-t * 0.26, -t * 0.08 + k * 3);
+    g.lineTo(-t * 0.04, t * 0.07);
+    g.lineTo(t * 0.24, -t * 0.02);
+    g.stroke();
+  } else if (b === 'lac') {
+    g.fillStyle = 'rgba(180,215,225,.16)';
+    for (var i = 0; i < 2 + k; i++) {
+      g.beginPath();
+      g.ellipse((((n >>> (i * 3)) % 20) - 10) / 10 * t * 0.3,
+        (((n >>> (i * 4 + 1)) % 20) - 10) / 10 * t * 0.3, t * 0.09, t * 0.06, 0, 0, 6.3);
+      g.fill();
+    }
+  } else if (k === 2) {
+    g.fillStyle = 'rgba(150,190,255,.24)';
+    g.beginPath(); g.arc(0, 0, t * 0.09, 0, 6.3); g.fill();
+    g.fillStyle = 'rgba(120,160,220,.5)';
+    g.fillRect(-t * 0.02, 0, t * 0.04, t * 0.1);
+  } else {
+    g.fillStyle = 'rgba(255,255,255,.055)';
+    g.beginPath();
+    g.ellipse(0, 0, t * 0.16, t * 0.1, (n % 6) / 2, 0, 6.3);
+    g.fill();
+  }
+  g.restore();
+}
+
+/** UN PIEGE NE SE DESSINE QU'UNE FOIS DECLENCHE — sinon ce n'est plus un piege. Mais il
+ *  reste affiche ensuite : on ne refait pas deux fois la meme erreur au meme endroit, et
+ *  a deux, l'un previent l'autre sans avoir a parler. */
+function djPiegeRend(g, pg, px, py, t, vis) {
+  var d = DJ_PIEGES[pg.t] || { col: '#c0433a' };
+  g.save();
+  g.globalAlpha = vis ? 0.85 : 0.35;
+  g.strokeStyle = d.col;
+  g.lineWidth = Math.max(1.5, t * 0.05);
+  g.beginPath();
+  g.arc(px + t / 2, py + t / 2, t * 0.3, 0, 6.3);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(px + t * 0.32, py + t * 0.32);
+  g.lineTo(px + t * 0.68, py + t * 0.68);
+  g.moveTo(px + t * 0.68, py + t * 0.32);
+  g.lineTo(px + t * 0.32, py + t * 0.68);
+  g.stroke();
+  g.restore();
+}
+
+function djEscalier(g, px, py, t, vis) {
+  g.fillStyle = vis ? 'rgba(210,153,34,.92)' : 'rgba(90,69,20,.7)';
+  g.fillRect(px + t * 0.16, py + t * 0.16, t * 0.68, t * 0.68);
+  g.fillStyle = '#05070c';
+  for (var i = 0; i < 3; i++) {
+    g.fillRect(px + t * 0.22, py + t * 0.26 + i * t * 0.16, t * 0.56, t * 0.07);
+  }
+}
+
+/* ------------------------------------------------------------------- le mur ---*/
+/**
+ * UN COIN NE S'ARRONDIT QUE LA OU LA ROCHE S'ARRETE. C'est tout l'auto-tuilage : un bloc
+ * isole devient un galet, une paroi continue reste droite. Sans ca, une salle est un
+ * quadrillage de carres identiques et l'oeil y lit un tableur, pas un decor.
+ */
+function djCheminBloc(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r[0], y);
+  g.lineTo(x + w - r[1], y);
+  if (r[1]) g.quadraticCurveTo(x + w, y, x + w, y + r[1]); else g.lineTo(x + w, y);
+  g.lineTo(x + w, y + h - r[2]);
+  if (r[2]) g.quadraticCurveTo(x + w, y + h, x + w - r[2], y + h); else g.lineTo(x + w, y + h);
+  g.lineTo(x + r[3], y + h);
+  if (r[3]) g.quadraticCurveTo(x, y + h, x, y + h - r[3]); else g.lineTo(x, y + h);
+  g.lineTo(x, y + r[0]);
+  if (r[0]) g.quadraticCurveTo(x, y, x + r[0], y); else g.lineTo(x, y);
+  g.closePath();
+}
+
+var DJ_HAUT = 0.48;            // la hauteur d'un mur, en part de case
+
+/* --------------------------------------------------------------- le feuillage ---
+ * UN MUR DE FORET N'EST PAS UN BLOC. Reprendre la pierre en vert donnait des cubes de
+ * gazon ; la premiere correction — cinq disques clairs par case sur une masse tres
+ * sombre — donnait des BULLES DE SAVON : chaque bouquet se detachait tout seul sur du
+ * noir, et la ou aucun ne tombait il restait un rectangle de masse nu.
+ *
+ * Deux choses le reparent. D'abord les bouquets appartiennent a la GRILLE LARGE
+ * (`djTaches`, trois passes decalees) : ils traversent les bords, deux cases voisines
+ * dessinent le meme bouquet au meme endroit, et la haie n'a plus de couture. Ensuite
+ * chacun est fait de TROIS cercles et non d'un — un liseré sombre qui le detache de son
+ * voisin, le corps, puis une calotte claire vers le haut. C'est ce qui fait un bouquet
+ * de feuilles plutot qu'une pastille : de la lumiere sur le dessus, de l'ombre dessous.
+ *
+ * La lumiere vient DU CIEL et non d'une torche : la clarte d'un bouquet se lit a sa
+ * HAUTEUR dans le mur, pas a son rang dans la boucle.
+ */
+function djFeuillage(g, e, P, x, y, px, py, t, vis) {
+  var n = djH2(x, y), v = (n % 13) - 6, h = t * DJ_HAUT;
+  var S = !djLibre(e.carte, x, y + 1);
+  var f = vis ? 1 : (P.nuit || 0.45) * 0.95;
+  var mur = [P.mur[0] * f, P.mur[1] * f, P.mur[2] * f];
+  // HORS DE VUE, LE FEUILLAGE EST UNE SILHOUETTE. Les bouquets prennent la clarte de la
+  // face eclairee : appliquee telle quelle au souvenir d'une case, elle rendait la foret
+  // lointaine PLUS claire que la salle ou l'on se tient. Ce qu'on a deja vu se rappelle,
+  // il ne s'eclaire pas.
+  var fc = vis ? 1 : (P.nuit || 0.45) * 0.62;
+  var face = [P.face[0] * fc, P.face[1] * fc, P.face[2] * fc];
+  var ec = vis ? 1 : 0.35;
+  // 1. la masse : elle remplit la case et un peu au-dessus, sans coin arrondi — c'est
+  // le remplissage, il ne doit jamais se voir. Les bouquets la recouvrent entierement.
+  g.fillStyle = djRgb(mur, v * ec);
+  g.fillRect(px - 1, py - h, t + 3, t + h + 2);
+  g.save();
+  // On borne EN LARGEUR seulement : un bouquet doit pouvoir mordre sur la rangee du
+  // dessus (c'est ce qui donne la profondeur), jamais sur l'herbe d'a cote.
+  g.beginPath();
+  g.rect(px - 1, py - h - t * 0.6, t + 3, t + h + t * 0.6 + 2);
+  g.clip();
+  // 2. le TRONC, une case sur cinq et seulement au bord sud : un tronc au milieu d'une
+  // haie ne se verrait pas, et on l'aurait paye pour rien.
+  if (!S && (n % 5) === 0) {
+    g.fillStyle = vis ? 'rgb(74,54,36)' : 'rgb(30,23,16)';
+    var lt = Math.max(2, t * 0.13);
+    g.fillRect(px + t / 2 - lt / 2, py + t * 0.25, lt, t * 0.5);
+    g.fillStyle = 'rgba(0,0,0,.28)';
+    g.fillRect(px + t / 2 - lt / 2, py + t * 0.25, lt * 0.35, t * 0.5);
+  }
+  // 3. LES CLAIRS ET LES SOMBRES DE LA CANOPEE, a l'echelle de plusieurs cases. Sans
+  // eux, tous les bouquets sortaient de la meme fourchette de vert et la haie devenait
+  // un champ de billes regulier — on avait remplace un damier par un papier bulle.
+  var ombres = 0;
+  djTaches(x + 7, y + 3, t, 3, 3.2, function (cx, cy, m) {
+    ombres += (((m >>> 9) % 21) - 10) / 40
+      * Math.max(0, 1 - (Math.abs(cx) + Math.abs(cy)) / (3.2 * t));
+  });
+
+  // 4. LES BOUQUETS. Deux grilles de grosses touffes, une de petites : c'est l'ECART
+  // DES TAILLES qui fait une masse de feuillage, des disques de meme rayon ne font
+  // jamais qu'un motif. Chaque touffe porte son ombre portee (decalee vers le bas, pas
+  // un anneau : un anneau complet redessinait un filet sur toute la haie) et sa calotte
+  // claire vers le ciel.
+  var bouquet = function (petit) {
+    return function (cx, cy, m) {
+      var r = t * (petit ? 0.17 + ((m >>> 5) % 20) / 100 : 0.38 + ((m >>> 5) % 74) / 100);
+      var ox = px + cx;
+      var oy = py + cy - h * (0.08 + ((m >>> 11) % 74) / 100);
+      // LE REJET EXACT. `djTaches` ecarte les carreaux trop loin sans connaitre le rayon
+      // de la tache ; ici on le connait, et un bouquet qui ne touche pas la bande de
+      // cette case ne doit pas couter trois remplissages. Sans ce tri on en dessinait
+      // onze mille par image au lieu de deux mille — un iPad n'a pas ce budget.
+      if (ox + r < px - 1 || ox - r > px + t + 2) return;
+      if (oy + r < py - h - t * 0.6 || oy - r > py + t + 2) return;
+      var haut = Math.max(0, Math.min(1, (py + t * 0.8 - oy) / (h + t * 0.8)));
+      var lum = (-20 + haut * 30 + ((m >>> 20) % 13) + ombres * 22) * ec;
+      // EN MODE RAPIDE, le corps SEUL. L'ombre portee et la calotte claire sont ce qui
+      // fait le relief, et ce sont aussi les deux tiers de la facture : une tablette qui
+      // tire la langue rend une haie plate plutot qu'une image par demi-seconde.
+      if (!petit && DJ_EFFETS) {
+        g.fillStyle = djRgba(mur, -6 * ec, 0.55);
+        g.beginPath(); g.arc(ox + r * 0.08, oy + r * 0.2, r * 1.04, 0, 6.3); g.fill();
+      }
+      g.fillStyle = djRgb(face, lum - 10);
+      g.beginPath(); g.arc(ox, oy, r, 0, 6.3); g.fill();
+      if (!vis || petit || !DJ_EFFETS) return;
+      g.fillStyle = djRgba(face, lum + 13, 0.5);
+      g.beginPath(); g.arc(ox, oy - r * 0.26, r * 0.66, 0, 6.3); g.fill();
+    };
+  };
+  // UNE grille de grosses touffes, UNE de petites. Deux grilles de grosses couvraient
+  // la meme masse deux fois pour un gain qu'on ne voit pas, et doublaient la facture.
+  djTaches(x, y, t, 1, 1.9, bouquet(false));
+  if (DJ_EFFETS) djTaches(x + 61, y + 44, t, 1, 1.1, bouquet(true));
+  if (vis) {
+    // 4. quelques feuilles attrapent le jour — des eclats, pas une teinte de plus
+    g.fillStyle = 'rgba(200,245,160,.18)';
+    for (var j = 0; j < 4; j++) {
+      var dx = ((n >>> (j * 6)) % 100) / 100, dy = ((n >>> (j * 7 + 2)) % 100) / 100;
+      g.beginPath();
+      g.ellipse(px + t * (0.18 + dx * 0.64), py + t * 0.3 - h * (0.3 + dy * 0.5),
+        t * 0.085, t * 0.045, (n % 7) / 3, 0, 6.3);
+      g.fill();
+    }
+  }
+  g.restore();
+  // 5. l'ombre portee du feuillage sur lui-meme : sans elle la masse reste plate
+  if (!S) {
+    var om = g.createLinearGradient(0, py + t * 0.3, 0, py + t);
+    om.addColorStop(0, 'rgba(0,0,0,0)');
+    om.addColorStop(1, 'rgba(4,14,8,.55)');
+    g.fillStyle = om;
+    g.fillRect(px - 1, py + t * 0.3, t + 3, t * 0.7);
+  }
+}
+
+function djMur(g, e, P, x, y, px, py, t, vis) {
+  if (P.style === 'foret') return djFeuillage(g, e, P, x, y, px, py, t, vis);
+  var n = djH2(x, y), v = (n % 11) - 5, h = t * DJ_HAUT;
+  var N = !djLibre(e.carte, x, y - 1), S = !djLibre(e.carte, x, y + 1);
+  var E = !djLibre(e.carte, x + 1, y), W = !djLibre(e.carte, x - 1, y);
+  var r = Math.max(2, t * 0.26);
+  var coins = [(!N && !W) ? r : 0, (!N && !E) ? r : 0, (!S && !E) ? r : 0, (!S && !W) ? r : 0];
+  g.fillStyle = vis ? djRgb(P.mur, v)
+    : djRgb([P.mur[0] * 0.45, P.mur[1] * 0.45, P.mur[2] * 0.45], v * 0.4);
+  djCheminBloc(g, px, py - h, t + 1, t + 1, coins);
+  g.fill();
+  if (vis) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.stroke(); }
+  if (!S) {
+    var gr = g.createLinearGradient(0, py + t - h, 0, py + t);
+    if (vis) {
+      gr.addColorStop(0, djRgb(P.face, v));
+      gr.addColorStop(0.5, djRgb(P.mur, v + 14));
+      gr.addColorStop(1, djRgb(P.mur, v - 8));
+    } else {
+      gr.addColorStop(0, djRgb([P.mur[0] * 0.7, P.mur[1] * 0.7, P.mur[2] * 0.7], v));
+      gr.addColorStop(1, djRgb([P.mur[0] * 0.4, P.mur[1] * 0.4, P.mur[2] * 0.4], v));
+    }
+    g.fillStyle = gr;
+    djCheminBloc(g, px, py + t - h, t + 1, h + 1, [0, 0, !E ? r * 0.6 : 0, !W ? r * 0.6 : 0]);
+    g.fill();
+    g.fillStyle = vis ? 'rgba(200,225,255,.26)' : 'rgba(140,170,210,.07)';
+    g.fillRect(px, py + t - h, t + 1, Math.max(1, t * 0.05));
+    if (vis) {
+      g.strokeStyle = 'rgba(0,0,0,.22)';
+      g.lineWidth = Math.max(1, t * 0.03);
+      for (var i = 0; i < 2; i++) {
+        var a = ((n >>> (i * 6)) % 100) / 100;
+        g.beginPath();
+        g.moveTo(px + a * t, py + t - h + h * 0.2);
+        g.lineTo(px + a * t + t * 0.1, py + t - h * 0.1);
+        g.stroke();
+      }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------- l'eau ---
+ * LA MARE SE PEINT D'UN SEUL TENANT, jamais case par case. Une onde calculee par case se
+ * recoupe a chaque jointure : on voyait la grille a travers l'eau. Ici on decoupe la
+ * forme entiere, puis on fait courir les ondes EN COORDONNEES D'ECRAN par-dessus — elles
+ * traversent la mare sans savoir ou sont les cases.
+ */
+function djMare(g, e, P, cases, ox, oy, t) {
+  var T = Date.now() / 1000;
+  var minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+  g.save();
+  g.beginPath();
+  cases.forEach(function (c) {
+    var px = ox + c[0] * t, py = oy + c[1] * t;
+    g.rect(px, py, t + 1, t + 1);
+    if (px < minx) minx = px;
+    if (py < miny) miny = py;
+    if (px + t > maxx) maxx = px + t;
+    if (py + t > maxy) maxy = py + t;
+  });
+  g.clip();
+  var clair = cases.some(function (c) { return c[2]; });
+  var f = clair ? 1 : 0.34;
+  var prof = g.createLinearGradient(0, miny, 0, maxy);
+  prof.addColorStop(0, djRgb([P.eau[0] * f * 0.8, P.eau[1] * f * 0.8, P.eau[2] * f * 0.8], 0));
+  prof.addColorStop(1, djRgb([P.eau[0] * f, P.eau[1] * f, P.eau[2] * f], 0));
+  g.fillStyle = prof;
+  g.fillRect(minx - t, miny - t, maxx - minx + t * 2, maxy - miny + t * 2);
+
+  if (clair) {
+    // TROIS ONDES qui derivent a des vitesses differentes : c'est le minimum pour que
+    // l'oeil lise « ca bouge » sans une seule image d'animation.
+    for (var i = 0; i < 3; i++) {
+      var vit = 9 + i * 7, amp = t * (0.12 + i * 0.05), ep = t * (0.16 + i * 0.05);
+      g.fillStyle = 'rgba(' + P.eauClair.join(',') + ',' + (0.10 + i * 0.045) + ')';
+      g.beginPath();
+      var yb = miny + ((T * vit + i * 137) % (maxy - miny + t * 2)) - t;
+      g.moveTo(minx - t, yb);
+      for (var px2 = minx - t; px2 <= maxx + t; px2 += Math.max(6, t / 4)) {
+        g.lineTo(px2, yb + Math.sin(px2 / (t * 1.6) + T * (1.1 + i * 0.3)) * amp);
+      }
+      g.lineTo(maxx + t, yb + ep);
+      for (var px3 = maxx + t; px3 >= minx - t; px3 -= Math.max(6, t / 4)) {
+        g.lineTo(px3, yb + ep + Math.sin(px3 / (t * 1.6) + T * (1.1 + i * 0.3)) * amp);
+      }
+      g.closePath();
+      g.fill();
+    }
+    // LES CAUSTIQUES : des mailles claires qui ondulent au fond. C'est ce qui donne a
+    // l'eau sa transparence — sans elles, une mare est un aplat bleu qui glisse.
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = 'rgba(' + P.eauClair.join(',') + ',.11)';
+    g.lineWidth = Math.max(1, t * 0.05);
+    for (var cy = miny - t; cy <= maxy + t; cy += t * 0.8) {
+      g.beginPath();
+      for (var cx = minx - t; cx <= maxx + t; cx += Math.max(5, t / 5)) {
+        var yy = cy + Math.sin(cx / (t * 0.9) + T * 1.7 + cy / (t * 2)) * t * 0.14;
+        if (cx === minx - t) g.moveTo(cx, yy); else g.lineTo(cx, yy);
+      }
+      g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  g.restore();
+
+  // L'ECUME, dessinee APRES le decoupage : elle tient sur le bord, du cote de l'eau.
+  cases.forEach(function (c) {
+    if (!c[2]) return;
+    var x = c[0], y = c[1], px = ox + x * t, py = oy + y * t;
+    var ep = Math.max(1, t * 0.05);
+    var frange = 0.5 + 0.5 * Math.sin(T * 1.6 + x * 0.8 + y * 0.6);
+    g.fillStyle = P.ecume;
+    // Douce, et elle respire : une ecume pleine opacite dessine un neon autour de la
+    // mare et l'on ne voit plus que ce contour.
+    g.globalAlpha = 0.26 + frange * 0.26;
+    if (!djLiquide(e, x, y - 1) && djLibre(e.carte, x, y - 1)) g.fillRect(px, py, t + 1, ep);
+    if (!djLiquide(e, x, y + 1) && djLibre(e.carte, x, y + 1)) g.fillRect(px, py + t - ep, t + 1, ep);
+    if (!djLiquide(e, x - 1, y) && djLibre(e.carte, x - 1, y)) g.fillRect(px, py, ep, t + 1);
+    if (!djLiquide(e, x + 1, y) && djLibre(e.carte, x + 1, y)) g.fillRect(px + t - ep, py, ep, t + 1);
+    g.globalAlpha = 1;
+  });
+}
+
+/* --------------------------------------------------------------- la lumiere ---*/
+function djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh) {
+  var l = document.createElement('canvas');
+  l.width = Math.max(1, Math.round(vw));
+  l.height = Math.max(1, Math.round(vh));
+  var lg = l.getContext('2d');
+  lg.fillStyle = P.ambiance;
+  lg.fillRect(0, 0, l.width, l.height);
+  lg.globalCompositeOperation = 'destination-out';
+  var pose = function (px, py, r, force) {
+    if (px < -r || py < -r || px > l.width + r || py > l.height + r) return;
+    var gr = lg.createRadialGradient(px, py, 0, px, py, r);
+    gr.addColorStop(0, 'rgba(0,0,0,' + force + ')');
+    gr.addColorStop(0.55, 'rgba(0,0,0,' + force * 0.55 + ')');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    lg.fillStyle = gr;
+    lg.beginPath(); lg.arc(px, py, r, 0, 6.3); lg.fill();
+  };
+  sources.forEach(function (h) {
+    pose(ox + h.x * t + t / 2 - vx, oy + h.y * t + t / 2 - vy, t * 7.5, 1);
+  });
+  (e.feux || []).forEach(function (f) {
+    var vac = 0.86 + Math.sin(Date.now() / 220 + f.x) * 0.12;
+    pose(ox + f.x * t + t / 2 - vx, oy + f.y * t + t / 2 - vy, t * f.r * vac, 0.95);
+  });
+  g.drawImage(l, vx, vy);
+  if (!DJ_EFFETS) return;
+  // LE HALO CHAUD par-dessus : sans lui, une salle eclairee reste grise — on a retire du
+  // noir, on n'a pas ajoute de feu.
+  var c = document.createElement('canvas');
+  c.width = l.width; c.height = l.height;
+  var cg = c.getContext('2d');
+  var halo = function (px, py, r, col) {
+    if (px < -r || py < -r || px > c.width + r || py > c.height + r) return;
+    var gr = cg.createRadialGradient(px, py, 0, px, py, r);
+    gr.addColorStop(0, col);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    cg.fillStyle = gr;
+    cg.beginPath(); cg.arc(px, py, r, 0, 6.3); cg.fill();
+  };
+  (e.feux || []).forEach(function (f) {
+    var vac = 0.86 + Math.sin(Date.now() / 220 + f.x) * 0.12;
+    halo(ox + f.x * t + t / 2 - vx, oy + f.y * t + t / 2 - vy, t * f.r * 1.1 * vac, f.col || P.torche);
+  });
+  sources.forEach(function (h) {
+    halo(ox + h.x * t + t / 2 - vx, oy + h.y * t + t / 2 - vy, t * 3.6, P.lueur);
+  });
+  g.globalCompositeOperation = 'lighter';
+  g.drawImage(c, vx, vy);
+  g.globalCompositeOperation = 'source-over';
+}
+
+function djParticules(g, e, vx, vy, vw, vh) {
+  if (!DJ_POUSSIERE.length) {
+    for (var i = 0; i < 70; i++) {
+      DJ_POUSSIERE.push({ x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.4,
+        v: 0.1 + Math.random() * 0.5, p: Math.random() * 6.28 });
+    }
+    for (var j = 0; j < 36; j++) {
+      DJ_BRAISES.push({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 1.3,
+        v: 0.25 + Math.random() * 0.7, p: Math.random() * 6.28 });
+    }
+  }
+  var T = Date.now() / 1000;
+  g.save();
+  g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  DJ_POUSSIERE.forEach(function (p) {
+    var x = vx + ((p.x + Math.sin(T * p.v + p.p) * 0.02) % 1) * vw;
+    var y = vy + ((p.y + T * p.v * 0.012) % 1) * vh;
+    g.fillStyle = 'rgba(255,230,190,' + (0.05 + 0.09 * (1 + Math.sin(T * 2 + p.p)) / 2) + ')';
+    g.beginPath(); g.arc(x, y, p.r, 0, 6.3); g.fill();
+  });
+  // LE POLLEN DERIVE, il ne tombe pas : c'est ce qui distingue une foret au soleil d'une
+  // cave poussiereuse. Meme reserve de particules, autre mouvement et autre couleur.
+  if (e.biome === 'foret') {
+    DJ_BRAISES.forEach(function (p) {
+      var x = vx + ((p.x + T * p.v * 0.014 + Math.sin(T * p.v * 0.8 + p.p) * 0.04) % 1) * vw;
+      var y = vy + ((p.y + Math.sin(T * p.v * 0.5 + p.p * 2) * 0.05 + 1) % 1) * vh;
+      g.fillStyle = 'rgba(255,252,205,' + (0.18 + 0.30 * (1 + Math.sin(T * 1.6 + p.p)) / 2) + ')';
+      g.beginPath(); g.arc(x, y, p.r * 0.8, 0, 6.3); g.fill();
+    });
+  }
+  // LES BRAISES MONTENT — et c'est le seul detail qui dit « chaud » sans couleur.
+  if (e.biome === 'volcan') {
+    DJ_BRAISES.forEach(function (p) {
+      var x = vx + ((p.x + Math.sin(T * p.v * 1.5 + p.p) * 0.03) % 1) * vw;
+      var y = vy + vh - (((T * p.v * 0.09 + p.y) % 1) * vh);
+      g.fillStyle = 'rgba(255,' + Math.round(120 + 90 * Math.sin(T + p.p)) + ',60,'
+        + (0.22 + 0.32 * (1 + Math.sin(T * 3 + p.p)) / 2) + ')';
+      g.beginPath(); g.arc(x, y, p.r, 0, 6.3); g.fill();
+    });
+  }
+  g.restore();
+}
+
+/**
+ * LA PASSE FINALE — bloom, bascule, etalonnage. C'est elle qui fait le « HD-2D » : la
+ * BASCULE surtout, net au milieu et flou aux bords, qui transforme une carte vue de haut
+ * en maquette posee sur une table. Trois passes plein ecran : c'est ce que coupe le
+ * commutateur « rapide » si une tablette tire la langue.
+ */
+function djPasseFinale(g, cv, W, H, P) {
+  if (!DJ_EFFETS) return;
+  var p = djFlou(cv, W, H, 7);
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = 0.16;
+  g.drawImage(p, 0, 0, W, H);
+  g.restore();
+
+  var fl = djFlou(cv, W, H, 3), bande = H * 0.17;
+  var m = g.createLinearGradient(0, 0, 0, H);
+  m.addColorStop(0, 'rgba(0,0,0,1)');
+  m.addColorStop(bande / H, 'rgba(0,0,0,0)');
+  m.addColorStop(1 - bande / H, 'rgba(0,0,0,0)');
+  m.addColorStop(1, 'rgba(0,0,0,1)');
+  var masque = document.createElement('canvas');
+  masque.width = W; masque.height = H;
+  var mg = masque.getContext('2d');
+  mg.drawImage(fl, 0, 0, W, H);
+  mg.globalCompositeOperation = 'destination-in';
+  mg.fillStyle = m;
+  mg.fillRect(0, 0, W, H);
+  g.drawImage(masque, 0, 0);
+
+  var voile = g.createLinearGradient(0, 0, 0, H);
+  (P.voile || []).forEach(function (s) { voile.addColorStop(s[0], s[1]); });
+  g.fillStyle = voile;
+  g.fillRect(0, 0, W, H);
+  var vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3,
+    W / 2, H / 2, Math.max(W, H) * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,.55)');
+  g.fillStyle = vig;
+  g.fillRect(0, 0, W, H);
+}
+
+function djActeurRend(g, a, ox, oy, t) {
+  var px = ox + a.x * t + t / 2, py = oy + a.y * t + t / 2;
+  var age = Date.now() - (a.at || 0);
+  if (age < 130) {
+    var k = age / 130;
+    px = ox + (a.ax + (a.x - a.ax) * k) * t + t / 2;
+    py = oy + (a.ay + (a.y - a.ay) * k) * t + t / 2;
+  }
+  // le coup : un elan vers la cible, plutot qu'une planche d'attaque par espece
+  var fage = Date.now() - (a.frappeT || 0);
+  if (fage < 200) {
+    var d = djDelta(a.frappeD === undefined ? a.dir : a.frappeD);
+    var el = Math.sin((fage / 200) * Math.PI) * t * 0.35;
+    px += d[0] * el; py += d[1] * el;
+  }
+  // L'OMBRE MARQUE LA CASE, et c'est elle qui dit ou le personnage se tient vraiment :
+  // une planche PMD est bien plus haute qu'une case, le sprite deborde donc vers le
+  // haut. Sans ombre au sol, on ne sait plus sur quelle case on est.
+  g.globalAlpha = 0.5;
+  g.fillStyle = '#000';
+  g.beginPath();
+  g.ellipse(px, py + t * 0.22, t * 0.3, t * 0.13, 0, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
+  if (a.k === 'joueur') {
+    g.strokeStyle = a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+    g.lineWidth = Math.max(1.5, t * 0.05);
+    g.beginPath();
+    g.ellipse(px, py + t * 0.22, t * 0.3, t * 0.13, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  // LE BOSS SE VOIT DE LOIN : plus grand, et cercle d'un anneau ambre qui palpite. Un
+  // boss qu'on prend pour un ennemi ordinaire n'est pas un boss.
+  if (a.boss) {
+    var bat = 0.5 + 0.5 * Math.sin(Date.now() / 300);
+    g.strokeStyle = 'rgba(210,153,34,' + (0.35 + bat * 0.45) + ')';
+    g.lineWidth = Math.max(2, t * 0.06);
+    g.beginPath();
+    g.ellipse(px, py + t * 0.22, t * (0.42 + bat * 0.05), t * (0.2 + bat * 0.02), 0, 0, 6.3);
+    g.stroke();
+  }
+  var im = djImage(a.num, a.forme);
+  var clignote = Date.now() - (a.touche || 0) < 260 && Math.floor(Date.now() / 60) % 2 === 0;
+  if (clignote) g.globalAlpha = 0.45;
+  /* A L'ARRET, ON JOUE L'ATTENTE. Un personnage fige sur l'image 0 de sa marche se lit
+   * comme une vignette collee sur le decor — et dans un jeu au tour par tour, l'arret
+   * est l'etat normal : on le regarde plus longtemps que le pas. On bascule donc sur la
+   * planche `Idle` des que le deplacement est fini, avec ses durees a elle (le long
+   * temps mort puis les trois images rapides) et un decalage par personnage, sinon tout
+   * l'ecran cligne des yeux en meme temps.
+   *
+   * L'espece qui n'a pas de planche d'attente recoit un souffle : un balancement d'un
+   * centieme de case. Rien ne doit rester parfaitement immobile.
+   */
+  var bouge = age < 260;
+  var pl = (!bouge && im.rpret && im.rimg)
+    ? { img: im.rimg, l: im.rl, h: im.rh, d: im.rd, pieds: im.rpieds, repos: true }
+    : { img: im.img, l: im.l, h: im.h, d: im.d, pieds: im.pieds, repos: false };
+  if (im.pret && pl.img) {
+    /* OU SONT LES PIEDS DANS LA PLANCHE — la seule mesure qui fait qu'un personnage se
+     * tient sur sa case au lieu de flotter au-dessus. Une image PMD n'est PAS remplie
+     * jusqu'en bas : le personnage occupe le haut du cadre, le reste est vide. La
+     * fraction est MESUREE par planche (`djPieds`) : un cadre d'attente est plus haut
+     * qu'un cadre de marche, et une constante commune faisait sauter le personnage au
+     * moment ou il s'arrete. */
+    var ech = (t / 34) * (a.boss ? 1.5 : 1);
+    var ll = pl.l * ech, hh = pl.h * ech;
+    var souffle = (!bouge && !pl.repos)
+      ? Math.sin(Date.now() / 620 + (a.phase || 0) * 6.28) * t * 0.012 : 0;
+    var f = bouge ? Math.floor(Date.now() / 80) % Math.max(1, (pl.d && pl.d.length) || 4)
+      : djImageA(pl.d, Date.now(), a.phase || 0);
+    g.drawImage(pl.img, f * pl.l, (a.dir || 0) * pl.h, pl.l, pl.h,
+      px - ll / 2, py + t * 0.22 - hh * pl.pieds + souffle, ll, hh);
+  } else {
+    djPastille(g, a, px, py, t);
+  }
+  g.globalAlpha = 1;
+
+  // la barre de vie : seulement quand elle a quelque chose a dire
+  if (a.pv < a.pvMax) {
+    var l = t * 0.7, hh = Math.max(2, t * 0.09);
+    g.fillStyle = '#05070ccc';
+    g.fillRect(px - l / 2, py - t * 0.78, l, hh);
+    var part = a.pv / a.pvMax;
+    g.fillStyle = part > 0.5 ? '#3fb950' : part > 0.2 ? '#d29922' : '#c0433a';
+    g.fillRect(px - l / 2, py - t * 0.78, l * part, hh);
+  }
+}
+
+/** Le repli quand l'image n'est pas la : un jeton, la premiere lettre, et on joue. */
+function djPastille(g, a, px, py, t) {
+  g.fillStyle = a.k === 'joueur'
+    ? (a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2) : DJ_TEINTES.ennemi;
+  g.beginPath();
+  g.arc(px, py, t * 0.34, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#05070c';
+  g.font = '700 ' + Math.round(t * 0.4) + 'px ui-monospace,monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText((a.nom || '?')[0], px, py);
+  g.textBaseline = 'alphabetic';
+}
+
+/** La fleche du bord : ou est l'autre, et a combien de cases. */
+function djBoussole(g, vx, vy, vw, vh, moi, autre) {
+  if (!moi || !autre) return;
+  var dx = autre.x - moi.x, dy = autre.y - moi.y;
+  var d = Math.max(Math.abs(dx), Math.abs(dy));
+  var ang = Math.atan2(dy, dx);
+  var cx = vx + vw / 2 + Math.cos(ang) * (vw / 2 - 26);
+  var cy = vy + vh / 2 + Math.sin(ang) * (vh / 2 - 26);
+  g.save();
+  g.translate(cx, cy);
+  g.fillStyle = autre.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+  g.globalAlpha = 0.9;
+  g.rotate(ang);
+  g.beginPath();
+  g.moveTo(11, 0); g.lineTo(-7, 7); g.lineTo(-7, -7);
+  g.closePath();
+  g.fill();
+  g.restore();
+  g.fillStyle = '#cfd8e6';
+  g.font = '700 10px ui-monospace,monospace';
+  g.textAlign = 'center';
+  g.fillText(d + '', cx, cy + 20);
+}
+

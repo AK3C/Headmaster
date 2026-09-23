@@ -116,13 +116,35 @@ Points a ne jamais perdre de vue :
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
   `node test/arcade.js` (275 controles — l'univers arcade : la manette au stylet, et un
-  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Depuis le
+  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
+  avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
+  l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
+  que fait le navigateur, et l'ordre est LU dans la page pour qu'un quatrieme fichier
+  n'oblige pas a y penser. Depuis le
   22 septembre 2026 il couvre aussi le DONJON MYSTERE : un etage ou une salle serait
   injoignable ne se voit qu'apres dix minutes de jeu, et la coupure de l'ecran a deux
   joueurs a pour defaut naturel de clignoter quand on marche sur la limite. C'est la seule piece
   qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
+- **LE DONJON MYSTERE N'EST PAS DANS `arcade.html`.** Il vit dans **`public/jeu/`** —
+  `donjon.css`, puis `donjon-regles.js` (carte, tour, combat, niveaux, peuplement),
+  `donjon-rendu.js` (sprites, biomes, tuiles, lumiere) et `donjon-ecran.js` (plaque du
+  bas, choix des heros, sauvegarde, stylet). `arcade.html` est le RAYON : la
+  bibliotheque de cartouches, le coeur melonDS, le client Showdown. Elle ne garde du jeu
+  que le `<section id="dj">` ou il se monte, et les balises qui appellent ses fichiers.
+  Trois choses a savoir avant d'y toucher :
+  - ce sont des **scripts ordinaires**, charges dans cet ordre, qui partagent UNE SEULE
+    portee globale. Tout s'y declare en `var` et en `function` : un `const` au premier
+    niveau appartiendrait au script qui le porte, et les deux autres fichiers ne le
+    verraient pas. Des modules (`type=module`) differeraient leur execution apres le
+    document et casseraient le branchement des boutons, qui se fait au premier niveau ;
+  - le jeu emprunte `$` et `api` a la page, qui sont des `const` : `arcade.html` les
+    **publie** (`window.$`, `window.api`) juste avant de charger le jeu. Sans ca,
+    cinquante et un appels a `$` ne trouvent rien ;
+  - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
+    sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
+    est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

@@ -4914,6 +4914,25 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'arcade.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  /* LE DONJON MYSTERE vit dans `public/jeu/` et non dans la page : le rayon, le coeur
+   * melonDS et le client Showdown n'ont rien a voir avec un roguelike, et le jeu pesait
+   * les deux tiers d'`arcade.html`. Il est servi SANS CACHE, contrairement aux
+   * bibliotheques de `/vendor/` : ce sont nos sources, on les modifie dix fois par jour,
+   * et une semaine de cache voudrait dire une semaine a se demander pourquoi la
+   * correction n'arrive pas sur l'iPad.
+   *
+   * Le chemin est enferme par une expression et re-verifie apres resolution : `..` est
+   * refuse deux fois plutot qu'une. */
+  if (req.method === 'GET' && /^\/jeu\/[a-z0-9._-]+\.(js|css)$/i.test(p) && !p.includes('..')) {
+    const dossier = path.join(SKILL_DIR, 'public', 'jeu');
+    const f = path.join(dossier, p.slice('/jeu/'.length));
+    if (!f.startsWith(dossier + path.sep)) return send(res, 400, { error: 'chemin hors du dossier' });
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'piece absente' });
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': f.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+    });
+  }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
   // `application/json`, iOS le lit sans en tirer les icones et pose a la place la
   // premiere lettre du nom sur `background_color` — le fameux « H sur fond noir ».
@@ -6969,7 +6988,11 @@ function watchSources() {
     timer = setTimeout(tryReload, 600);
   };
 
-  for (const d of [SKILL_DIR, path.join(SKILL_DIR, 'public'), path.join(SKILL_DIR, 'lib'), path.join(SKILL_DIR, 'bin')]) {
+  // `public/jeu` est surveille comme le reste : `fs.watch` n'est pas recursif, et sans
+  // cette entree une correction du donjon ne relancait pas le serveur alors qu'une
+  // correction d'`arcade.html` le faisait — deux comportements pour un meme geste.
+  for (const d of [SKILL_DIR, path.join(SKILL_DIR, 'public'), path.join(SKILL_DIR, 'public', 'jeu'),
+    path.join(SKILL_DIR, 'lib'), path.join(SKILL_DIR, 'bin')]) {
     try {
       fs.watch(d, { persistent: false }, (_e, f) => {
         if (f && /\.(js|html|py|json|sh)$/.test(f)) onChange();

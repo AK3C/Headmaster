@@ -11,7 +11,27 @@ const path = require('path');
 const vm = require('vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'arcade.html'), 'utf8');
-const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
+
+/* LA PAGE N'EST PLUS UN SEUL SCRIPT. Le donjon vit dans `public/jeu/`, en trois fichiers
+ * charges par des `<script src>`. Le banc les recolle DANS L'ORDRE DE LA PAGE — c'est
+ * exactement ce que fait le navigateur avec des scripts ordinaires : une seule portee
+ * globale, executee de haut en bas. Reprendre l'ordre ici n'est donc pas une commodite,
+ * c'est la seule facon de verifier ce qui tournera vraiment.
+ *
+ * L'ordre est LU dans la page (`<script src="/jeu/…">`) plutot qu'ecrit ici : ajouter un
+ * quatrieme fichier au jeu ne doit pas demander de penser au banc. */
+// Les balises sont ANCREES EN DEBUT DE LIGNE : la page contient des commentaires qui
+// PARLENT de scripts, et un motif libre allait chercher la balise citee dedans.
+const inline = [...html.matchAll(/^<script>$([\s\S]*?)^<\/script>$/gm)].map((m) => m[1]);
+const fichiers = [...html.matchAll(/<script src="\/jeu\/([a-z0-9._-]+)"><\/script>/gi)]
+  .map((m) => fs.readFileSync(path.join(__dirname, '..', 'public', 'jeu', m[1]), 'utf8'));
+if (!fichiers.length) {
+  console.log('  ECHEC  la page ne charge aucun fichier de /jeu/ — la decoupe a bouge');
+  process.exit(1);
+}
+// l'interface d'abord (elle publie `$` et `api`), le jeu ensuite, le demarrage en
+// dernier : `inline[0]` precede les fichiers, `inline[1]` les suit.
+const code = [inline[0], ...fichiers, ...inline.slice(1)].join('\n;\n');
 
 let n = 0;
 const ok = (titre, dit, va) => {
