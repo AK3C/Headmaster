@@ -1544,5 +1544,100 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.djTypeFr('Fighting') === 'COMBAT' && ctx.djTypeFr('Electric') === 'ÉLECTRIK'
       && ctx.djTypeFr('Zorglub') === 'ZORGLUB');
 
+
+  /* ================================================== LE COEQUIPIER (1 JOUEUR) ====
+   * A un seul joueur, le second Pokemon est tenu par la machine. Ce n'est PAS un ennemi
+   * retourne : un ennemi fonce et frappe, un coequipier doit d'abord suivre. L'ordre des
+   * priorites est tout le comportement, et la premiere est la moins evidente — sans elle
+   * on ne descend jamais, puisque l'escalier se prend a deux. */
+  {
+    const carte = ctx.djCarte(21, 24, 18);
+    const salle = carte.salles[0];
+    const c0 = ctx.djCentre(salle);
+    const monte = () => {
+      const e = { carte, liquide: new Set(), pieges: {}, types: { Fire: { Grass: 2 } },
+        journal: [], flottants: [], escalier: { x: c0.x + 2, y: c0.y }, fini: '', tour: 0,
+        acteurs: [perso('pousse', 8, 'joueur', 1), perso('braise', 8, 'joueur', 2)] };
+      e.acteurs[0].x = c0.x; e.acteurs[0].y = c0.y;
+      e.acteurs[1].x = c0.x; e.acteurs[1].y = c0.y + 1;
+      ctx.DJ = e;
+      return e;
+    };
+
+    // 1. L'ESCALIER D'ABORD. Le heros y est, un ennemi est colle au coequipier : il doit
+    // quand meme partir vers l'escalier, sinon la partie ne descend pas.
+    const e1 = monte();
+    e1.acteurs[0].x = e1.escalier.x; e1.acteurs[0].y = e1.escalier.y;
+    const gene = perso('gnark', 8, 'ennemi', 0);
+    gene.x = e1.acteurs[1].x - 1; gene.y = e1.acteurs[1].y;
+    e1.acteurs.push(gene);
+    const c1 = ctx.djPartenaire(e1, e1.acteurs[1]);
+    ok('le coequipier rejoint l escalier des que le heros y est',
+      JSON.stringify(c1) + ' (escalier en ' + e1.escalier.x + ',' + e1.escalier.y
+        + ', lui en ' + e1.acteurs[1].x + ',' + e1.acteurs[1].y + ')',
+      c1.t === 'pas' && c1.dx === Math.sign(e1.escalier.x - e1.acteurs[1].x));
+
+    // 2. AU CONTACT, LA MEILLEURE ATTAQUE. Pousse a Charge (Normal) et Fouet Lianes
+    // (Plante) ; contre une Braise (Feu), c'est Charge qui fait le plus mal.
+    const e2 = monte();
+    const feu = perso('braise', 8, 'ennemi', 0);
+    feu.x = e2.acteurs[1].x + 1; feu.y = e2.acteurs[1].y;
+    e2.acteurs.push(feu);
+    const co = e2.acteurs[1];
+    co.espece = 'pousse'; co.types = ['Grass'];
+    co.moves = ctx.djMovesDe('pousse', 8);
+    e2.types = { Grass: { Fire: 0.5 }, Normal: {} };
+    const c2 = ctx.djPartenaire(e2, co);
+    const choisie = c2.t === 'attaque' ? co.moves[c2.i] : null;
+    ok('... au contact il frappe, et avec la meilleure attaque contre CETTE cible',
+      choisie ? choisie.nom + ' (' + choisie.type + ')' : JSON.stringify(c2),
+      !!choisie && choisie.type !== 'Grass');
+
+    // 3. SANS RIEN A FAIRE, IL COLLE AU HEROS — a une case, pas dessus.
+    const e3 = monte();
+    // On le pose sur une case REELLEMENT praticable a trois pas du heros : une position
+    // posee au jugé tombait dans un mur, et le coequipier « attendait » a juste titre.
+    let pose = null;
+    for (let d = 3; d <= 5 && !pose; d++) {
+      for (let dy = -d; dy <= d && !pose; dy++) {
+        for (let dx = -d; dx <= d && !pose; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+          const x = c0.x + dx, y = c0.y + dy;
+          if (ctx.djPassable(e3, x, y) && ctx.djPassable(e3, x - Math.sign(dx), y - Math.sign(dy))) pose = [x, y];
+        }
+      }
+    }
+    e3.acteurs[1].x = pose[0]; e3.acteurs[1].y = pose[1];
+    const c3 = ctx.djPartenaire(e3, e3.acteurs[1]);
+    const vers = c3.t === 'pas'
+      && (Math.abs(c0.x - (pose[0] + c3.dx)) + Math.abs(c0.y - (pose[1] + c3.dy)))
+         < (Math.abs(c0.x - pose[0]) + Math.abs(c0.y - pose[1]));
+    ok('... sans ennemi, il revient vers le heros',
+      'de ' + pose.join(',') + ' vers ' + c0.x + ',' + c0.y + ' : ' + JSON.stringify(c3),
+      vers);
+    e3.acteurs[1].x = c0.x + 1; e3.acteurs[1].y = c0.y;
+    ok('... et une fois colle, il ne lui marche plus dessus',
+      JSON.stringify(ctx.djPartenaire(e3, e3.acteurs[1])),
+      ctx.djPartenaire(e3, e3.acteurs[1]).t === 'attend');
+
+    // 4. LE TOUR SE RESOUT AVEC LE SEUL CHOIX DU HEROS. C'est la raison d'etre du mode :
+    // a un joueur, personne n'attend plus personne.
+    const e4 = monte();
+    ctx.DJ_SOLO = true;
+    const tour = e4.tour;
+    ctx.djChoisit(e4.acteurs[0], { t: 'attend' });
+    ok('a un joueur, le tour part avec le seul choix du heros',
+      'tour ' + tour + ' -> ' + e4.tour + ', coequipier ' + JSON.stringify(e4.acteurs[1].choix),
+      e4.tour === tour + 1);
+    // ... et a deux, il attend toujours l'autre
+    const e5 = monte();
+    ctx.DJ_SOLO = false;
+    const tour5 = e5.tour;
+    ctx.djChoisit(e5.acteurs[0], { t: 'attend' });
+    ok('... et a deux joueurs, il attend toujours le second',
+      'tour ' + tour5 + ' -> ' + e5.tour, e5.tour === tour5);
+    ctx.DJ = null;
+  }
+
   console.log(`\n${n} controles.`);
 })();

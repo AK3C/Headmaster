@@ -465,6 +465,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 }
 
 #djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto}
+/* Le coequipier tenu par la machine reste LISIBLE mais se distingue : on ne doit pas
+   essayer de le piloter, et on doit quand meme voir ses points de vie. */
+body.djsolo .jr.j2{opacity:.84}
+body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 #djBoutons button{padding:5px 9px;border-radius:8px;background:#0e1724cc;
   border:1px solid var(--bord);font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#cfd8e6}
 
@@ -535,7 +539,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="djHaut">
     <canvas id="djVue"></canvas>
     <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
-    <div id="djBoutons"><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
+    <div id="djBoutons"><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
     <div id="djJournal"></div>
   </div>
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le
@@ -560,7 +564,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
       <div class="pied"><button id="djW1">attendre</button><span class="etat" id="djE1"></span></div>
     </div>
     <div class="jr j2" id="djP2">
-      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="c">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
+      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="c" id="djC2">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
       <div class="atk" id="djA2"></div>
       <div class="pied"><button id="djW2">attendre</button><span class="etat" id="djE2"></span></div>
     </div>
@@ -2913,6 +2917,85 @@ function djIA(e, a) {
   return { t: 'pas', dx: dx, dy: dy };
 }
 
+/* ======================================================= LE COEQUIPIER ===
+ * A UN SEUL JOUEUR, le second Pokemon est tenu par la machine. Ce n'est pas un ennemi
+ * retourne : un ennemi fonce et frappe, un coequipier doit SUIVRE — sans quoi on le perd
+ * au deuxieme couloir, l'ecran se coupe, et l'escalier devient inatteignable puisqu'il
+ * faut y etre a deux.
+ *
+ * D'ou l'ordre des priorites, qui est tout le comportement :
+ *   1. le heros est sur l'escalier  -> on l'y rejoint. Sans cette regle en PREMIER, on
+ *      ne descend jamais : le coequipier partirait toujours taper l'ennemi d'a cote.
+ *   2. un ennemi est colle          -> on frappe, avec la meilleure attaque disponible.
+ *   3. un ennemi est en vue ET le heros n'est pas loin -> on va au contact.
+ *   4. sinon                        -> on colle au heros.
+ */
+function djPartenaire(e, a) {
+  var chef = djJoueur(1);
+  if (!chef || chef.pv <= 0) return { t: 'attend' };
+  var versCase = function (x, y) {
+    var dx = Math.sign(x - a.x), dy = Math.sign(y - a.y);
+    if (!dx && !dy) return { t: 'attend' };
+    if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
+      if (dx && djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
+      else if (dy && djPassable(e, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
+      else return { t: 'attend' };
+    }
+    return { t: 'pas', dx: dx, dy: dy };
+  };
+
+  // 1. l'escalier, des que le heros y est
+  if (e.escalier && chef.x === e.escalier.x && chef.y === e.escalier.y) {
+    if (a.x === e.escalier.x && a.y === e.escalier.y) return { t: 'attend' };
+    return versCase(e.escalier.x, e.escalier.y);
+  }
+
+  // 2. au contact : la meilleure attaque, pas la premiere venue
+  var colle = null;
+  for (var dy2 = -1; dy2 <= 1 && !colle; dy2++) {
+    for (var dx2 = -1; dx2 <= 1 && !colle; dx2++) {
+      if (!dx2 && !dy2) continue;
+      var la = djActeurEn(e, a.x + dx2, a.y + dy2);
+      if (la && la.k === 'ennemi' && la.pv > 0) colle = la;
+    }
+  }
+  if (colle) {
+    var i = djMeilleure(e, a, colle);
+    a.dir = djLigne(Math.sign(colle.x - a.x), Math.sign(colle.y - a.y));
+    if (i >= 0) return { t: 'attaque', i: i };
+    return { t: 'pas', dx: Math.sign(colle.x - a.x), dy: Math.sign(colle.y - a.y) };
+  }
+
+  // 3. un ennemi en vue — mais pas au prix de lacher le heros
+  var loinDuChef = Math.max(Math.abs(chef.x - a.x), Math.abs(chef.y - a.y));
+  if (loinDuChef <= 4) {
+    var proie = null, mieux = 1e9;
+    e.acteurs.forEach(function (m) {
+      if (m.k !== 'ennemi' || m.pv <= 0) return;
+      var d = Math.max(Math.abs(m.x - a.x), Math.abs(m.y - a.y));
+      if (d < mieux && d <= DJ_PORTEE && djVoit(e.carte, a.x, a.y, m.x, m.y)) { mieux = d; proie = m; }
+    });
+    if (proie) return versCase(proie.x, proie.y);
+  }
+
+  // 4. coller au heros — a une case, pas dessus
+  if (loinDuChef <= 1) return { t: 'attend' };
+  return versCase(chef.x, chef.y);
+}
+
+/** L'indice de l'attaque qui fera le plus mal a cette cible, ou -1 s'il n'en reste aucune. */
+function djMeilleure(e, a, cible) {
+  var best = -1, score = 0;
+  (a.moves || []).forEach(function (m, i) {
+    if (!m || m.reste <= 0) return;
+    var eff = djEff(e.types, m.type, cible.types);
+    var stab = (a.types || []).indexOf(m.type) >= 0 ? 1.4 : 1;
+    var v = m.p * eff * stab;
+    if (v > score) { score = v; best = i; }
+  });
+  return best;
+}
+
 /** L'escalier : il faut que les DEUX y soient. On descend en equipe ou pas du tout. */
 function djFinEtage(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
@@ -3543,6 +3626,11 @@ function djLiquide(e, x, y) { return !!(e && e.liquide && e.liquide.has(x + ',' 
 function djPassable(e, x, y) { return djLibre(e.carte, x, y) && !djLiquide(e, x, y); }
 
 var DJ_EFFETS = true;          // le commutateur « beau / rapide »
+/* UN OU DEUX JOUEURS. A un seul, le heros reste au STYLET et le second Pokemon passe a
+ * la machine : c'est le mode par defaut de Donjon Mystere, et c'est ce qui rend la
+ * cartouche jouable quand on est seul devant l'iPad. Le reglage tient d'une partie a
+ * l'autre — on ne le redemande pas a chaque ouverture. */
+var DJ_SOLO = false;
 var DJ_POUSSIERE = [];
 var DJ_BRAISES = [];
 
@@ -4338,7 +4426,8 @@ function djRendBas() {
     if (pvn) pvn.textContent = a ? a.pv + '/' + a.pvMax : '';
     var etat = $('#djE' + n);
     if (etat) {
-      var dit = !a || a.pv <= 0 ? 'K.O.' : a.dort > 0 ? 'dort' : a.choix ? 'prêt' : 'à toi';
+      var dit = !a || a.pv <= 0 ? 'K.O.' : a.dort > 0 ? 'dort'
+        : (DJ_SOLO && n === 2) ? 'IA' : a.choix ? 'prêt' : 'à toi';
       etat.textContent = dit;
       etat.classList.toggle('pret', !!(a && a.choix));
     }
@@ -4385,7 +4474,9 @@ function djAttaquesRend(n, a) {
     dedans.style.width = Math.round(100 * (mv.reste / Math.max(1, mv.pp))) + '%';
     jauge.appendChild(dedans);
     b.append(t, d, jauge);
-    b.disabled = mv.reste <= 0 || a.pv <= 0;
+    // A un joueur, les quatre cases du coequipier ne sont plus des boutons : c'est la
+    // machine qui choisit, et les laisser tapables promettrait une main qu'on n'a pas.
+    b.disabled = mv.reste <= 0 || a.pv <= 0 || (DJ_SOLO && a.joueur === 2);
     b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
     b.style.background = djCouleurType(mv.type);
     (function (idx) {
@@ -4467,6 +4558,13 @@ function djRendHaut() {
 function djChoisit(a, choix) {
   if (!DJ || DJ.fini || !a || a.pv <= 0) return;
   a.choix = choix;
+  // A UN JOUEUR, le coequipier decide MAINTENANT, sur l'etat d'avant le tour — comme le
+  // ferait un second joueur. Le faire decider apres coup lui donnerait de voir le coup
+  // du heros avant de jouer le sien, ce qu'aucun joueur humain ne peut faire.
+  if (DJ_SOLO && a.joueur === 1) {
+    var co = djJoueur(2);
+    if (co && co.pv > 0) co.choix = djPartenaire(DJ, co);
+  }
   if (djPret(DJ)) {
     djPas(DJ);
     if (DJ.descend) djPose(DJ, DJ.etage + 1);
@@ -4609,7 +4707,8 @@ function djChoixRend() {
     bloc.className = 'bloc';
     var qui = document.createElement('span');
     qui.className = 'qui';
-    qui.textContent = n === 1 ? 'JOUEUR 1 · STYLET' : 'JOUEUR 2 · FLÈCHES';
+    qui.textContent = n === 1 ? (DJ_SOLO ? 'TOI · STYLET' : 'JOUEUR 1 · STYLET')
+      : (DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES');
     var nom = document.createElement('span');
     nom.className = 'n'; nom.textContent = f.m;
     var types = document.createElement('span');
@@ -4754,6 +4853,33 @@ function carteDonjon() {
 }
 
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
+try { DJ_SOLO = localStorage.getItem('pd_dj_solo') === '1'; } catch (err) {}
+function djSoloMaj() {
+  var b = $('#djSolo');
+  // Des points, pas des emoji : la silhouette 👤 se dessine en carre vide sur tout ce
+  // qui n'embarque pas la police d'emoji, et le bouton le plus visible de l'ecran ne
+  // peut pas dependre de ca.
+  if (b) b.textContent = DJ_SOLO ? '● 1 JOUEUR' : '●● 2 JOUEURS';
+  document.body.classList.toggle('djsolo', DJ_SOLO);
+  var c = $('#djC2');
+  if (c) c.textContent = DJ_SOLO ? 'IA · COÉQUIPIER' : 'clavier · ZQSD · 1-4';
+  if (DJ_MONDE) djChoixRend();
+  if (DJ) djRendBas();
+}
+if ($('#djSolo')) {
+  $('#djSolo').onclick = function () {
+    DJ_SOLO = !DJ_SOLO;
+    try { localStorage.setItem('pd_dj_solo', DJ_SOLO ? '1' : '0'); } catch (err) {}
+    djSoloMaj();
+    // Le coequipier vient de changer de main EN PLEINE PARTIE : s'il bloquait le tour
+    // en attendant une consigne qui ne viendra plus, il joue tout de suite.
+    if (DJ && DJ_SOLO) {
+      var co = djJoueur(2), chef = djJoueur(1);
+      if (co && co.pv > 0 && chef && chef.choix) djChoisit(chef, chef.choix);
+    }
+  };
+  djSoloMaj();
+}
 if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
 
 /**
@@ -4795,7 +4921,12 @@ if ($('#djBeau')) {
 }
 [1, 2].forEach(function (n) {
   var w = $('#djW' + n);
-  if (w) w.onclick = function () { djChoisit(djJoueur(n), { t: 'attend' }); };
+  if (w) {
+    w.onclick = function () {
+      if (DJ_SOLO && n === 2) return;       // ce Pokemon-la ne nous appartient plus
+      djChoisit(djJoueur(n), { t: 'attend' });
+    };
+  }
 });
 if ($('#djVue') && $('#djVue').addEventListener) {
   $('#djVue').addEventListener('pointerdown', function (ev) {
@@ -4815,7 +4946,9 @@ window.addEventListener('keydown', function (ev) {
   // sortie, chaque lettre de « Wushours » partait aussi comme une direction.
   var ou = ev.target && ev.target.tagName;
   if (ou === 'INPUT' || ou === 'TEXTAREA') return;
-  var a = djJoueur(2);
+  // A UN JOUEUR, LE CLAVIER SUIT LE STYLET. Il n'y a personne a commander de l'autre
+  // cote : laisser les fleches mortes serait perdre un confort pour rien.
+  var a = djJoueur(DJ_SOLO ? 1 : 2);
   if (!a) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
   if (!chiffre && /^[1-4]$/.test(ev.key || '')) chiffre = [null, ev.key];
