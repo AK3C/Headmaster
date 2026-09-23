@@ -22,7 +22,17 @@ const ok = (titre, dit, va) => {
 
 class El {
   constructor(tag = 'div') {
-    this.tagName = tag; this.children = []; this.style = {}; this.value = '';
+    this.tagName = tag; this.children = []; this.value = '';
+    /* `style` EST UN OBJET DU DOM, pas un sac de proprietes : la page pose ses couleurs
+     * de type par `setProperty('--t', …)`, et un `{}` nu faisait planter le rendu de la
+     * plaque. On rend les deux formes — la propriete nommee ET la variable CSS —, sinon
+     * le banc ne peut pas relire ce que la page vient d'ecrire. */
+    this.style = {
+      _v: {},
+      setProperty(k, v2) { this._v[k] = String(v2); },
+      getPropertyValue(k) { return this._v[k] || ''; },
+      removeProperty(k) { delete this._v[k]; },
+    };
     this._txt = ''; this._cls = new Set(); this._on = {}; this.files = []; this.attrs = {};
     this._rect = { left: 0, top: 0, width: 0, height: 0 };
     // `toggle(classe, force)` — le second argument compte : le pivot s'en sert pour
@@ -1472,6 +1482,34 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et une equipe aguerrie voit arriver les evoluees',
       [...new Set(gros.map((m) => m.espece))].join(', '),
       gros.some((m) => m.espece === 'arbuste'));
+
+    /* ------------------------------ L'ENCRE SUIT LE FOND DE SA CASE ---
+     * Les quatre cases portent la couleur de leur type et le texte y etait en encre
+     * sombre quoi qu'il arrive : « Vole-Vie » en bleu nuit sur le violet de Spectre,
+     * illisible. C'est la LUMINANCE qui decide, pas le nom du type — et elle pese le
+     * vert sept fois plus que le bleu, ce qui est exactement pourquoi un jaune
+     * Electrik est clair et un bleu Dragon est sombre.
+     */
+    const enc = (t) => ctx.djEncreSur(ctx.djCouleurType(t));
+    ok('un type clair recoit une encre sombre, un type sombre une encre claire',
+      ['Electric', 'Grass', 'Ice', 'Ghost', 'Dragon', 'Dark']
+        .map((t) => t + ':' + enc(t)).join(' '),
+      enc('Electric') === 'sombre' && enc('Grass') === 'sombre' && enc('Ice') === 'sombre'
+        && enc('Ghost') === 'clair' && enc('Dragon') === 'clair' && enc('Dark') === 'clair');
+    ok('... les dix-huit types en ont un, et aucun ne reste sans encre',
+      Object.keys(ctx.DJ_MONDE.types || {}).length + ' types dans le monde de banc ; les 18 du jeu : '
+        + ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground',
+          'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy']
+          .filter((t) => enc(t) !== 'clair' && enc(t) !== 'sombre').length + ' sans encre',
+      ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground',
+        'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy']
+        .every((t) => enc(t) === 'clair' || enc(t) === 'sombre'));
+    ok('... une couleur a trois chiffres se lit comme une couleur a six',
+      '#fff -> ' + ctx.djEncreSur('#fff') + ' | #000 -> ' + ctx.djEncreSur('#000'),
+      ctx.djEncreSur('#fff') === 'sombre' && ctx.djEncreSur('#000') === 'clair');
+    ok('... et une couleur qu on ne sait pas lire prend l encre claire, jamais rien',
+      [undefined, '', 'bleu', '#zz'].map((v) => String(v) + ':' + ctx.djEncreSur(v)).join(' '),
+      [undefined, '', 'bleu', '#zz'].every((v) => ctx.djEncreSur(v) === 'clair'));
 
     /* ------------------------------------------ A L'ARRET, RIEN N'EST FIGE ---
      * Les durees d'une animation PMD ne sont pas egales : l'attente tient quarante

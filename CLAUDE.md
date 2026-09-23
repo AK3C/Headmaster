@@ -115,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (266 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (270 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Depuis le
   22 septembre 2026 il couvre aussi le DONJON MYSTERE : un etage ou une salle serait
   injoignable ne se voit qu'apres dix minutes de jeu, et la coupure de l'ecran a deux
@@ -137,6 +137,14 @@ Points a ne jamais perdre de vue :
   verifier quand il manque. Pour en avoir un, sans root :
   `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
   `PD_CHROME=<chemin> node test/code.js`.
+- **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
+  montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
+  PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,
+  et `getComputedStyle` le confirme — on croit a un bug de rendu qui n'existe pas
+  (une demi-heure perdue le 23 septembre 2026 sur la plaque du donjon). Ajouter
+  **`--force-prefers-reduced-motion`** : la page a deja la regle
+  `@media (prefers-reduced-motion:reduce){*{transition:none!important}}`, les valeurs
+  s'appliquent alors immediatement.
 
 ## Versionnage — chaque modification part sur GitHub
 
