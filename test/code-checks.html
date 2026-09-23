@@ -1506,6 +1506,67 @@ async function jeuEtroit(PROJET) {
       ta.value = avant;
     }
 
+
+    /* ---------- LES FICHIERS CACHES SONT DU TRAVAIL ----------
+       `.env`, `.gitignore`, `.github/` : on les ouvre, on les corrige. L'arbre les
+       passait sous silence, et il fallait sortir de l'atelier pour y toucher. Seuls
+       restent ecartes les six dossiers qu'une MACHINE remplit — `.git` en tete : des
+       milliers d'entrees qu'on ne lit jamais a la main. */
+    {
+      const t = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
+      const noms = (t.entries || []).map((e) => e.name);
+      dis('l arbre montre les fichiers caches',
+        noms.filter((n) => n.startsWith('.')).join(' ') || 'aucun',
+        noms.includes('.env') && noms.includes('.gitignore') && noms.includes('.github'));
+      dis('... mais pas ce qu une machine remplit',
+        noms.includes('.git') ? '.git est la' : '.git ecarte', !noms.includes('.git'));
+      // et l'arbre de la page les pose vraiment, pas seulement l'API
+      await treeRefresh();
+      await dors(300);
+      const lignes = [...document.querySelectorAll('#treeBody .tn')]
+        .map((el) => el.dataset.chemin || '');
+      dis('... et l arbre affiche les pose',
+        lignes.filter((c) => /\/\.[^/]*$/.test(c)).map((c) => c.split('/').pop()).join(' ') || 'aucune',
+        lignes.some((c) => c.endsWith('/.env')));
+    }
+
+    /* ---------- « f: » ET « d: » : DIRE CE QU'ON VEUT ----------
+       Le nom seul ne suffit pas dans deux cas, et ils existent vraiment : un fichier
+       SANS extension (`Makefile`, `LICENSE`) et un dossier QUI EN PORTE UNE (`v1.2`).
+       Ni l'un ni l'autre n'etait creable. */
+    {
+      dis('un nom avec extension fait un fichier', JSON.stringify(veutQuoi('moteur.py')),
+        veutQuoi('moteur.py').dossier === false && veutQuoi('moteur.py').nom === 'moteur.py');
+      dis('... sans extension, un dossier', JSON.stringify(veutQuoi('moteur')),
+        veutQuoi('moteur').dossier === true);
+      dis('« f: » force un fichier, et le prefixe n est pas dans le nom',
+        JSON.stringify(veutQuoi('f:Makefile')),
+        veutQuoi('f:Makefile').dossier === false && veutQuoi('f:Makefile').nom === 'Makefile');
+      dis('« d: » force un dossier, meme avec un point dedans',
+        JSON.stringify(veutQuoi('d:v1.2')),
+        veutQuoi('d:v1.2').dossier === true && veutQuoi('d:v1.2').nom === 'v1.2');
+      dis('... le prefixe se tape comme on veut', JSON.stringify(veutQuoi('F: LICENSE')),
+        veutQuoi('F: LICENSE').nom === 'LICENSE' && !veutQuoi('F: LICENSE').dossier);
+      dis('un prefixe sans nom ne cree rien', JSON.stringify(veutQuoi('f:')),
+        veutQuoi('f:').nom === '');
+      // ET EN VRAI : le fichier sans extension arrive sur le disque, et s'ouvre
+      const nomsAvant = ((await (await fetch('/api/tree?dir='
+        + encodeURIComponent(PROJET))).json()).entries || []).map((e) => e.name);
+      await post('/api/file', { path: PROJET + '/Makefile', text: '', create: true });
+      await treeRefresh();
+      await dors(300);
+      const t2 = await (await fetch('/api/tree?dir=' + encodeURIComponent(PROJET))).json();
+      dis('un fichier sans extension se cree et se voit',
+        'avant ' + nomsAvant.length + ' entrees, apres '
+          + (t2.entries || []).length + ' — ' + ((t2.entries || []).some((e) => e.name === 'Makefile') ? 'Makefile la' : 'absent'),
+        (t2.entries || []).some((e) => e.name === 'Makefile' && !e.dir));
+      await openFile(PROJET + '/Makefile');
+      await jusqua(() => FILE_PATH === PROJET + '/Makefile', 5000);
+      dis('... et s ouvre dans l editeur', String(FILE_PATH).split('/').pop(),
+        FILE_PATH === PROJET + '/Makefile');
+      await openFile(PROJET + '/src/fft.c');
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

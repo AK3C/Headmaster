@@ -219,11 +219,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 (async () => {
   /* ------------------------------------------------------------- LE RAYON */
   await attendre(20);
-  // Deux cartouches du serveur, PLUS Showdown en fin de liste : il se lance comme une
-  // cartouche, il se range comme une cartouche.
+  // Deux cartouches du serveur, PLUS celles que la page ajoute elle-meme — Showdown et
+  // le Donjon : elles se lancent comme des cartouches, elles se rangent comme telles.
+  // (Le compte etait reste a trois quand le Donjon est arrive : le banc disait rouge
+  // pour un rayon parfaitement juste.)
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 3);
-  ok('... et Showdown ferme la marche, sans voler la tete a la reprise',
+    el('rliste').children.length === 4);
+  ok('... et Showdown vient apres les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
     el('rliste').children[2].id === 'romShowdown');
   ok('la cartouche jouee en dernier est en tete',

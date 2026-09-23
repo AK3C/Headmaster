@@ -1466,6 +1466,27 @@ function treeMenu(x, y, chemin, estDossier) {
 }
 
 /**
+ * FICHIER OU DOSSIER — et comment le DIRE quand le nom ne suffit pas.
+ *
+ * La regle par defaut se lit dans le nom : une extension fait un fichier, son absence un
+ * rangement. Elle couvre presque tout, et laisse dehors exactement deux choses, qui
+ * existent vraiment : un fichier SANS extension (`Makefile`, `LICENSE`, `Dockerfile`, un
+ * script sans suffixe) et un dossier QUI EN PORTE UNE (`v1.2`, `assets.old`). Ni l'un ni
+ * l'autre n'etait creable.
+ *
+ * On le dit donc au moment de nommer : « f: » force un fichier, « d: » un dossier. Le
+ * prefixe ne fait pas partie du nom — `f:notes` cree `notes`.
+ */
+function veutQuoi(nom) {
+  const brut = String(nom == null ? '' : nom).trim();
+  const m = /^([fd])\s*:\s*(.*)$/i.exec(brut);
+  // « f: » tout seul ne nomme rien : on rend un nom vide, que l'appelant refuse — plutot
+  // qu'un dossier reellement appele « f: »
+  if (m) return { nom: m[2].trim(), dossier: !!m[2].trim() && m[1].toLowerCase() === 'd' };
+  return { nom: brut, dossier: !/\.[A-Za-z0-9]+$/.test(brut) };
+}
+
+/**
  * Creer un fichier — ou un DOSSIER. Le point tranche : `moteur.py` est un fichier,
  * `moteur` est un rangement. On ajoutait une extension a la place de celle qui manquait
  * (`.txt`), ce qui donnait un fichier dont personne ne voulait la ou l'on voulait un
@@ -1477,13 +1498,14 @@ async function nouveauFichier(dossier) {
   // majuscule initiale qu'on ne peut pas lui retirer — `nouveau.py` devenait
   // `Nouveau.py`. La modale de l'app, elle, porte `autocapitalize="off"`.
   const nom = await ask('NOUVEAU FICHIER',
-    'Un nom avec extension fait un fichier ; sans extension, c est un dossier.',
+    'Avec extension : un fichier. Sans : un dossier. « f: » force un fichier, « d: » un dossier.',
     'CREER', { mot: 'nom du fichier', valeur: 'nouveau.py' });
   if (!nom) return;
-  const propre = String(nom).replace(/[/\\]/g, '-').trim();
+  const veut = veutQuoi(nom);
+  const propre = veut.nom.replace(/[/\\]/g, '-').trim();
   if (!propre) return;
   const chemin = String(dossier).replace(/\/+$/, '') + '/' + propre;
-  const estDossier = !/\.[A-Za-z0-9]+$/.test(propre);
+  const estDossier = veut.dossier;
   const r = await post('/api/file',
     estDossier ? { path: chemin, dossier: true } : { path: chemin, text: '', create: true })
     .catch((e) => ({ error: String((e && e.message) || e) }));

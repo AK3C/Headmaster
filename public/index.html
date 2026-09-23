@@ -5641,19 +5641,41 @@ function treeMenu(x, y, chemin, estDossier) {
   setTimeout(() => document.addEventListener('click', closeTreeMenu, { once: true }), 0);
 }
 /**
+ * FICHIER OU DOSSIER — et comment le DIRE quand le nom ne suffit pas.
+ *
+ * La regle par defaut se lit dans le nom : une extension fait un fichier, son absence un
+ * rangement. Elle couvre presque tout, et laisse dehors exactement deux choses, qui
+ * existent vraiment : un fichier SANS extension (`Makefile`, `LICENSE`, `Dockerfile`, un
+ * script sans suffixe) et un dossier QUI EN PORTE UNE (`v1.2`, `assets.old`). Ni l'un ni
+ * l'autre n'etait creable.
+ *
+ * On le dit donc au moment de nommer : « f: » force un fichier, « d: » un dossier. Le
+ * prefixe ne fait pas partie du nom — `f:notes` cree `notes`.
+ */
+function veutQuoi(nom) {
+  const brut = String(nom == null ? '' : nom).trim();
+  const m = /^([fd])\s*:\s*(.*)$/i.exec(brut);
+  // « f: » tout seul ne nomme rien : on rend un nom vide, que l'appelant refuse — plutot
+  // qu'un dossier reellement appele « f: »
+  if (m) return { nom: m[2].trim(), dossier: !!m[2].trim() && m[1].toLowerCase() === 'd' };
+  return { nom: brut, dossier: !/\.[A-Za-z0-9]+$/.test(brut) };
+}
+
+/**
  * Creer une note dans un dossier. Il manquait la porte d'entree : on pouvait ecrire
  * dans un fichier existant, pas en commencer un — et une prise de notes commence
  * toujours par un fichier vide. L'extension est ajoutee s'il n'y en a pas : sans elle,
  * l'arbre et l'editeur ne savent pas quoi ouvrir.
  */
 async function nouvelleNote(dossier) {
-  const nom = prompt('nom de la note — sans extension, c est un dossier',
+  const nom = prompt('nom de la note — sans extension un dossier ; « f: » force un fichier',
     'cours-' + new Date().toISOString().slice(0, 10) + '.md');
   if (!nom) return;
-  const propre = String(nom).replace(/[/\\]/g, '-').trim();
+  const veut = veutQuoi(nom);
+  const propre = veut.nom.replace(/[/\\]/g, '-').trim();
   if (!propre) return;
   const chemin = String(dossier).replace(/\/+$/, '') + '/' + propre;
-  const estDossier = !/\.[A-Za-z0-9]+$/.test(propre);
+  const estDossier = veut.dossier;
   const r = await post('/api/file',
     estDossier ? { path: chemin, dossier: true } : { path: chemin, text: '', create: true })
     .catch((e) => ({ error: String(e && e.message || e) }));

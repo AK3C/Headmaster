@@ -180,6 +180,15 @@ fs.writeFileSync(path.join(projet, 'src', 'somme.s'), [
 ].join('\n'));
 fs.writeFileSync(path.join(projet, 'tools', 'plot.py'), 'print("bonjour")\n');
 fs.writeFileSync(path.join(projet, 'README.md'), '# projet du banc\n');
+/* DES FICHIERS CACHES. Ils sont du TRAVAIL — on les ouvre, on les corrige — et l'arbre
+ * les passait sous silence. `.git`, lui, reste ecarte : c'est une machine qui le
+ * remplit, et le deplier coute des milliers d'entrees qu'on ne lit jamais. */
+fs.writeFileSync(path.join(projet, '.env'), 'CLE=1\n');
+fs.writeFileSync(path.join(projet, '.gitignore'), 'node_modules\n');
+fs.mkdirSync(path.join(projet, '.git'), { recursive: true });
+fs.writeFileSync(path.join(projet, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+fs.mkdirSync(path.join(projet, '.github'), { recursive: true });
+fs.writeFileSync(path.join(projet, '.github', 'ci.yml'), 'on: push\n');
 // LE FICHIER OU LE CURSEUR DERIVE. Trois pieges, tous rencontres dans un vrai depot :
 // une indentation a la TABULATION (le code colore et le champ ne comptaient pas la
 // tabulation pareil), une ligne PLUS LARGE que la colonne (le champ defilait sous le

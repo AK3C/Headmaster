@@ -4947,6 +4947,17 @@ async function handle(req, res, url) {
   // L'arbre de fichiers de la V2. Un seul niveau par appel : le telephone deplie a la
   // demande, et un `readdirSync` recursif sur un depot de 3 000 fichiers bloquerait la
   // boucle d'evenements pendant que des agents ecrivent dedans.
+  /**
+   * CE QU'ON NE MONTRE PAS, ET C'EST TOUT.
+   *
+   * Les fichiers qui commencent par un point sont du TRAVAIL : `.env`, `.gitignore`,
+   * `.eslintrc`, `.github/` — on les ouvre, on les corrige. Les cacher revenait a dire
+   * qu'ils n'existent pas, et a devoir sortir de l'atelier pour y toucher.
+   *
+   * Ne restent ecartes que les six dossiers qu'une MACHINE remplit : des milliers
+   * d'entrees qu'on ne lit jamais a la main, et que l'arbre mettrait une seconde a
+   * deplier. Ce n'est pas « commence par un point », c'est « personne n'edite ca ».
+   */
   const TREE_SKIP = new Set(['.git', 'node_modules', '.venv', '__pycache__', '.next', 'dist', '.DS_Store']);
   if (req.method === 'GET' && p === '/api/tree') {
     const dir = expandHome(url.searchParams.get('dir') || '');
@@ -4960,7 +4971,7 @@ async function handle(req, res, url) {
     let entries = [];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true })
-        .filter((d) => !d.name.startsWith('.') && !TREE_SKIP.has(d.name))
+        .filter((d) => !TREE_SKIP.has(d.name))
         .map((d) => {
           const e = { name: d.name, dir: d.isDirectory() };
           if (!withStat) return e;
@@ -4969,7 +4980,7 @@ async function handle(req, res, url) {
           if (e.dir) {
             try {
               const kids = fs.readdirSync(full, { withFileTypes: true })
-                .filter((k) => !k.name.startsWith('.') && !TREE_SKIP.has(k.name));
+                .filter((k) => !TREE_SKIP.has(k.name));
               e.count = kids.length;
               // la date la plus recente DANS le dossier : un dossier dont on vient de
               // modifier un fichier compte comme recent, meme si lui n'a pas bouge
