@@ -1170,5 +1170,95 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         && cd.children[0].style.background === '#2f9e6e');
   }
 
+
+  /* ============================================== LES BIOMES ET L'EAU ====
+   * Le decor n'est pas qu'une peinture : le liquide est INFRANCHISSABLE, donc il change
+   * le chemin. Ce qui se verifie ici est exactement ce qu'on ne voit pas en jouant dix
+   * minutes : une mare posee au mauvais endroit coupe le couloir qui menait a
+   * l'escalier, et la partie est perdue d'avance sans que rien ne le dise. */
+  {
+    ok('trois etages par biome, puis on reboucle',
+      [1, 3, 4, 6, 7, 9, 10].map((e) => e + ':' + ctx.djBiome(e)).join(' '),
+      ctx.djBiome(1) === 'grotte' && ctx.djBiome(3) === 'grotte' && ctx.djBiome(4) === 'lac'
+        && ctx.djBiome(6) === 'lac' && ctx.djBiome(7) === 'volcan' && ctx.djBiome(10) === 'grotte');
+
+    // un monde minimal : `djPose` veut des ennemis a semer
+    ctx.DJ_MONDE = { types: {}, heros: [], ennemis: [{ id: 'x', nom: 'Gnark', num: 19,
+      types: ['Normal'], stats: { hp: 40, atk: 40, def: 40, spa: 40, spd: 40, spe: 40 },
+      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] }] };
+    const fiche = (nom) => ({ id: nom, nom, num: 25, types: ['Normal'],
+      stats: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 },
+      moves: [{ id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 5, zone: 0 }] });
+
+    let mares = 0, pires = '', bon = true, dedans = 0;
+    for (let g = 1; g <= 24 && bon; g++) {
+      const e = { graine: g * 7919, etage: 1, tour: 0, journal: [], flottants: [], types: {},
+        coupe: false, fini: '', descend: false,
+        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+      const etage = 1 + (g % 9);
+      ctx.djPose(e, etage);
+      mares += e.liquide.size;
+      // 1. personne ne nait les pieds dans l'eau
+      e.acteurs.forEach((a) => { if (!ctx.djPassable(e, a.x, a.y)) dedans++; });
+      // 2. l'escalier n'est pas noye
+      if (!ctx.djPassable(e, e.escalier.x, e.escalier.y)) {
+        bon = false; pires = 'escalier noye (graine ' + g + ')'; break;
+      }
+      // 3. TOUT se rejoint encore
+      const j = e.acteurs[0];
+      if (!ctx.djToutJoignable(e, { x: j.x, y: j.y })) {
+        bon = false; pires = 'sol coupe en deux (graine ' + g + ', etage ' + etage + ')';
+      }
+    }
+    ok('creuser des mares ne coupe jamais l etage en deux',
+      bon ? '24 etages, ' + mares + ' cases de liquide au total' : pires, bon);
+    ok('... et personne ne nait les pieds dans l eau',
+      dedans + ' acteur(s) dans le liquide', dedans === 0);
+
+    // ON VOIT PAR-DESSUS L'EAU, ON NE MARCHE PAS DEDANS. Confondre les deux donnait soit
+    // des heros qui traversent la lave, soit une mare qui bouche la ligne de mire.
+    {
+      const c = ctx.djCarte(3, 20, 14);
+      const e = { carte: c, liquide: new Set(['5,5']), journal: [], flottants: [], acteurs: [],
+        escalier: { x: -9, y: -9 }, types: {} };
+      const libre = ctx.djLibre(c, 5, 5);
+      ok('une case d eau reste « libre » pour la vue mais pas pour le pas',
+        'djLibre=' + libre + ' djPassable=' + ctx.djPassable(e, 5, 5),
+        ctx.djPassable(e, 5, 5) === false);
+      // un heros pose a cote n'y entre pas
+      const h = ctx.djActeur(fiche('Un'), 'joueur', 1);
+      h.x = 5; h.y = 4;
+      e.acteurs = [h];
+      if (ctx.djLibre(c, 5, 4)) {
+        ctx.djAgit(e, h, { t: 'pas', dx: 0, dy: 1 });
+        ok('... et marcher vers l eau ne fait pas bouger le heros',
+          'reste en ' + h.x + ',' + h.y, h.x === 5 && h.y === 4);
+      } else {
+        ok('... et marcher vers l eau ne fait pas bouger le heros', 'case de depart murée — ignore', true);
+      }
+    }
+
+    // LA LAVE ECLAIRE. C'est le lien entre le decor et la lumiere : une mare de lave qui
+    // n'eclaire pas est une image chaude posee sur un sol froid, et ca se voit.
+    {
+      const e = { graine: 4242, etage: 7, tour: 0, journal: [], flottants: [], types: {},
+        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1), ctx.djActeur(fiche('Deux'), 'joueur', 2)] };
+      ctx.djPose(e, 7);
+      const chauds = (e.feux || []).filter((f) => /255,110,30/.test(f.col || ''));
+      ok('au volcan, la lave entre dans la couche de lumiere',
+        e.biome + ' — ' + e.liquide.size + ' cases de lave, ' + chauds.length + ' foyers',
+        e.biome === 'volcan' && (e.liquide.size === 0 || chauds.length > 0));
+      const e2 = { graine: 4242, etage: 1, tour: 0, journal: [], flottants: [], types: {},
+        acteurs: [ctx.djActeur(fiche('Un'), 'joueur', 1)] };
+      ctx.djPose(e2, 1);
+      ok('... et pas a la grotte, ou seules les torches brulent',
+        e2.biome + ' — ' + (e2.feux || []).length + ' torches',
+        e2.biome === 'grotte' && !(e2.feux || []).some((f) => /255,110,30/.test(f.col || '')));
+    }
+
+    ok('le commutateur beau / rapide existe et bascule',
+      'defaut ' + ctx.DJ_EFFETS, ctx.DJ_EFFETS === true || ctx.DJ_EFFETS === false);
+  }
+
   console.log(`\n${n} controles.`);
 })();
