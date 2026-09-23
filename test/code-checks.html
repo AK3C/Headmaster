@@ -1567,6 +1567,62 @@ async function jeuEtroit(PROJET) {
       await openFile(PROJET + '/src/fft.c');
     }
 
+
+    /* ---------- ON CREE LA OU L'ON REGARDE ----------
+       « + FICHIER » creait toujours a la RACINE : on visait `src`, on demandait un
+       fichier, il atterrissait trois niveaux plus haut. Et il manquait le geste inverse
+       — revenir a la racine — qu'on ne pouvait faire qu'en visant une ligne de la
+       racine, quand il y en avait une d'utile. */
+    {
+      const ligneDe = (fin) => [...document.querySelectorAll('#treeBody .tn')]
+        .find((el) => (el.dataset.chemin || '').endsWith(fin));
+      // on vise le DOSSIER src
+      const dsrc = ligneDe('/src');
+      dsrc.click();
+      await dors(200);
+      dis('viser un dossier le designe pour la suite', SEL ? SEL.chemin.split('/').pop() : 'rien',
+        !!SEL && SEL.dossier && dossierVise() === PROJET + '/src');
+
+      // ... et « + FICHIER » y cree, sans passer par le menu de la ligne
+      const vraiAsk = window.ask;
+      let titreVu = '';
+      window.ask = async (titre, texte, mot, champ) => {
+        titreVu = titre;
+        return champ ? 'dans-le-dossier.txt' : true;
+      };
+      document.getElementById('bNew').onclick();
+      await jusqua(() => FILE_PATH === PROJET + '/src/dans-le-dossier.txt', 8000);
+      dis('« + FICHIER » cree DANS le dossier vise', String(FILE_PATH).replace(PROJET, ''),
+        FILE_PATH === PROJET + '/src/dans-le-dossier.txt');
+      dis('... et la modale dit ou elle cree', titreVu, /DANS SRC/.test(titreVu));
+      window.ask = vraiAsk;
+
+      // un FICHIER vise : on cree a cote de lui, pas dedans
+      const ffft = ligneDe('/src/fft.c');
+      ffft.click();
+      await dors(200);
+      dis('viser un fichier designe le dossier qui le contient', dossierVise().replace(PROJET, ''),
+        dossierVise() === PROJET + '/src');
+
+      // LE VIDE SOUS L'ARBRE : il ne designe rien, donc il ramene a la racine
+      const corps = document.getElementById('treeBody');
+      corps.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      await dors(150);
+      dis('taper le vide sous l arbre ramene a la racine',
+        SEL ? 'toujours ' + SEL.chemin.split('/').pop() : 'plus rien de vise',
+        SEL === null && dossierVise() === ROOT);
+      dis('... et le blanc du bas se vise au doigt',
+        getComputedStyle(corps).paddingBottom,
+        parseFloat(getComputedStyle(corps).paddingBottom) >= 40);
+      // taper une LIGNE, elle, continue de la designer
+      ligneDe('/src/fft.c').click();
+      await dors(150);
+      dis('taper une ligne la designe toujours', SEL ? SEL.chemin.split('/').pop() : 'rien',
+        !!SEL && SEL.chemin === PROJET + '/src/fft.c');
+      SEL = null; marqueSel();
+      await openFile(PROJET + '/src/fft.c');
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }

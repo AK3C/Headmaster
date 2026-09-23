@@ -212,7 +212,7 @@
   #treeSync .av{color:var(--accent)}
   #treeSync .ok{color:var(--ok)}
   #treeSync .quoi{margin-left:auto;color:#3d4753;font-weight:700}
-  #treeBody{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 10px;position:relative;
+  #treeBody{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 44px;position:relative;
     scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
     font:10.5px/1 var(--mono);color:#6f7e95;white-space:nowrap;cursor:pointer;position:relative}
@@ -1387,6 +1387,23 @@ function marqueSel() {
   }
 }
 
+/**
+ * LE VIDE SOUS L'ARBRE RAMENE A LA RACINE.
+ *
+ * Une ligne visee le reste tant qu'on n'en vise pas une autre — et tout ce qui suit s'y
+ * rapporte : ce qu'on colle, et desormais ce qu'on cree. Il manquait le geste inverse,
+ * « plus rien » : on ne pouvait revenir a la racine qu'en visant une ligne DE la racine,
+ * et il n'y en a pas toujours d'utile. Le blanc sous le dernier fichier est cet endroit-
+ * la : il n'appartient a aucune ligne, donc le taper ne designe rien.
+ */
+function videSousArbre(e) {
+  const box = $('#treeBody');
+  if (!box || e.target !== box) return;     // une ligne a ete tapee : elle s'en occupe
+  if (!SEL) return;
+  SEL = null;
+  marqueSel();
+}
+
 /** Le dossier ou l'on colle : celui qu'on vise, ou celui qui CONTIENT ce qu'on vise. */
 function dossierVise() {
   if (!SEL) return ROOT;
@@ -1497,7 +1514,10 @@ async function nouveauFichier(dossier) {
   // PAS `prompt()` : son clavier est celui du systeme, et sur iPad il impose une
   // majuscule initiale qu'on ne peut pas lui retirer — `nouveau.py` devenait
   // `Nouveau.py`. La modale de l'app, elle, porte `autocapitalize="off"`.
-  const nom = await ask('NOUVEAU FICHIER',
+  // ... et elle DIT ou : le dossier vise ne se devine pas depuis un bouton du pied
+  const ou = String(dossier).replace(/\/+$/, '') === String(ROOT || '').replace(/\/+$/, '')
+    ? 'A LA RACINE' : 'DANS ' + base(dossier).toUpperCase();
+  const nom = await ask('NOUVEAU FICHIER — ' + ou,
     'Avec extension : un fichier. Sans : un dossier. « f: » force un fichier, « d: » un dossier.',
     'CREER', { mot: 'nom du fichier', valeur: 'nouveau.py' });
   if (!nom) return;
@@ -3278,8 +3298,19 @@ $('#termCmd').addEventListener('keydown', (e) => {
 });
 $('#bRun').onclick = lance;
 $('#bSave').onclick = () => saveFile(true);
-$('#bNew').onclick = () => (ROOT ? nouveauFichier(ROOT) : toast('aucun projet ouvert'));
+/**
+ * « + FICHIER » CREE LA OU L'ON REGARDE.
+ *
+ * Il creait toujours a la RACINE, quel que soit le dossier vise : on tapait `src`, on
+ * demandait un fichier, il atterrissait trois niveaux plus haut. `dossierVise` connait
+ * deja la reponse — c'est celui qu'on vise, ou celui qui CONTIENT ce qu'on vise — et le
+ * menu d'une ligne s'en servait deja pour coller.
+ */
+$('#bNew').onclick = () => (ROOT ? nouveauFichier(dossierVise()) : toast('aucun projet ouvert'));
 $('#bReload').onclick = treeRefresh;
+// `pointerdown` et non `click` : au doigt, le clic arrive apres un delai, et l'on veut
+// que la selection tombe a l'instant ou l'on pose — comme quand on vise une ligne.
+$('#treeBody').addEventListener('pointerdown', videSousArbre);
 
 /**
  * IMPORTER DANS LE PROJET. Les pieces jointes d'une consigne vont dans `uploads/` —
