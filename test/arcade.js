@@ -1639,5 +1639,68 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.DJ = null;
   }
 
+
+  /* ============================================ LE STYLET QU'ON MAINTIENT ====
+   * On pose la pointe et on la garde : le heros avance vers l'endroit montre. Ce qui se
+   * verifie ici n'est pas le geste — c'est la CADENCE. Un minuteur qui tirerait tout
+   * seul ecraserait dix fois la meme intention pendant qu'un tour s'anime, et a deux
+   * joueurs il ferait la queue en attendant l'autre. Le pas ne part que si le precedent
+   * a ete resolu. */
+  {
+    const carte = ctx.djCarte(33, 20, 14);
+    const c0 = ctx.djCentre(carte.salles[0]);
+    const h = perso('pousse', 8, 'joueur', 1);
+    h.x = c0.x; h.y = c0.y;
+    const e = { carte, liquide: new Set(), pieges: {}, types: {}, journal: [], flottants: [],
+      escalier: { x: -9, y: -9 }, fini: '', tour: 0, acteurs: [h] };
+
+    ok('la pointe posee peut demander un pas', 'permis : ' + ctx.djDoigtPeut(e, h),
+      ctx.djDoigtPeut(e, h) === true);
+    h.choix = { t: 'attend' };
+    ok('... mais plus tant que le pas precedent n est pas resolu',
+      'choix en attente : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
+    h.choix = null;
+    h.dort = 2;
+    ok('... ni pendant qu il dort', 'endormi : ' + ctx.djDoigtPeut(e, h),
+      ctx.djDoigtPeut(e, h) === false);
+    h.dort = 0;
+    e.fini = 'gagne';
+    ok('... ni la partie finie', 'fini : ' + ctx.djDoigtPeut(e, h),
+      ctx.djDoigtPeut(e, h) === false);
+    e.fini = '';
+    h.pv = 0;
+    ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
+    h.pv = h.pvMax;
+
+    // LACHER ARRETE. Sans ca le heros continuerait d'avancer vers le dernier endroit
+    // montre, stylet leve.
+    ctx.DJ_DOIGT = { x: 10, y: 10, minuteur: 0 };
+    ctx.djDoigtArrete();
+    ok('lacher le stylet arrete le suivi', 'suivi : ' + JSON.stringify(ctx.DJ_DOIGT),
+      ctx.DJ_DOIGT === null);
+    // et sans pointe posee, le minuteur ne fait rien
+    ctx.djDoigtPas();
+    ok('... et sans pointe posee, rien ne part', 'toujours ' + JSON.stringify(ctx.DJ_DOIGT),
+      ctx.DJ_DOIGT === null);
+  }
+
+  /* UNE SEULE FORMULE POUR LA TAILLE D'UNE CASE. Le rendu et le stylet en avaient chacun
+   * leur copie ; le jour ou le diviseur vertical est passe de dix a huit, seule celle du
+   * rendu a suivi. On dessinait des cases de 55 px, on en visait de 44, et taper sur un
+   * ennemi envoyait le heros deux cases a cote. Ce controle fige le contrat. */
+  {
+    const plein = ctx.djTuileTaille(820, 440, false);
+    ok('la case d une vue pleine est bornee par la HAUTEUR sur un ecran large et bas',
+      '820x440 -> ' + plein + ' px (largeur donnerait ' + Math.floor(820 / ctx.DJ_VUE)
+        + ', hauteur ' + Math.floor(440 / 8) + ')',
+      plein === Math.min(Math.floor(820 / ctx.DJ_VUE), Math.floor(440 / 8)));
+    const coupe = ctx.djTuileTaille(820, 440, true);
+    ok('... et l ecran coupe compte sur une DEMI-largeur',
+      '820x440 coupe -> ' + coupe + ' px', coupe === Math.min(Math.floor(410 / 8), Math.floor(440 / 8)));
+    ok('... une case ne descend jamais sous son plancher',
+      'ecran minuscule : ' + ctx.djTuileTaille(60, 60, false) + ' px',
+      ctx.djTuileTaille(60, 60, false) === 16);
+  }
+
   console.log(`\n${n} controles.`);
 })();

@@ -3541,7 +3541,7 @@ function djDessine() {
    * cases de large il resterait 74 px par case, mais le diviseur vertical n'en laissait
    * que 44 — passer `DJ_VUE` de 15 a 11 ne changeait donc presque rien. C'est ce
    * diviseur-la qu'il fallait relacher : huit rangees au lieu de dix. */
-  var tPlein = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
+  var tPlein = djTuileTaille(W, H, false);
   var demi = Math.max(5, Math.floor(W / tPlein / 2) - 1);
   var vivants = js.filter(function (a) { return a.pv > 0; });
   DJ.coupe = (vivants.length === 2)
@@ -3553,9 +3553,8 @@ function djDessine() {
   } else {
     var lv = Math.floor(W / 2);
     // Ecran coupe : chaque moitie est deux fois plus etroite, donc c'est la LARGEUR qui
-    // redevient la contrainte. On garde la meme regle verticale pour que la case ne
-    // change pas de taille au moment ou l'ecran se coupe.
-    var t2 = Math.max(14, Math.floor(Math.min(lv / 8, H / 8)));
+    // redevient la contrainte. Meme fonction que la vue pleine — c'est tout l'interet.
+    var t2 = djTuileTaille(W, H, true);
     djVueRend(g, 0, 0, lv - 1, H, j1.x, j1.y, t2, [j1], j2);
     djVueRend(g, lv + 1, 0, W - lv - 1, H, j2.x, j2.y, t2, [j2], j1);
     g.fillStyle = '#1e2a3a';
@@ -3661,6 +3660,20 @@ function djFlou(src, w, h, d) {
   p.height = Math.max(1, Math.round(h / d));
   p.getContext('2d').drawImage(src, 0, 0, p.width, p.height);
   return p;
+}
+
+/**
+ * LA TAILLE D'UNE CASE, ECRITE ICI ET NULLE PART AILLEURS.
+ *
+ * Le rendu et le stylet en avaient chacun leur copie. Le jour ou le diviseur vertical est
+ * passe de dix a huit pour agrandir les cases, seule celle du RENDU a suivi : on
+ * dessinait des cases de 55 px et on en visait de 44. Taper sur un ennemi envoyait donc
+ * le heros deux cases a cote, et maintenir le stylet ne faisait plus rien du tout.
+ * Deux copies d'une meme formule, c'est une seule question : laquelle va etre oubliee.
+ */
+function djTuileTaille(W, H, coupe) {
+  if (!coupe) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
+  return Math.max(14, Math.floor(Math.min(Math.floor(W / 2) / 8, H / 8)));
 }
 
 /**
@@ -4614,13 +4627,13 @@ function djVise(cx, cy) {
   if (!DJ.coupe) {
     var js = DJ.acteurs.filter(function (k) { return k.k === 'joueur'; });
     var b = js[1] && js[1].pv > 0 ? js[1] : a;
-    t = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 10)));
+    t = djTuileTaille(W, H, false);
     ox = W / 2 - ((a.x + b.x) / 2) * t - t / 2;
     oy = H / 2 - ((a.y + b.y) / 2) * t - t / 2;
   } else {
     var lv = Math.floor(W / 2);
     if (px > lv) return;                       // la moitie droite appartient au joueur 2
-    t = Math.max(14, Math.floor(Math.min(lv / 10, H / 10)));
+    t = djTuileTaille(W, H, true);
     ox = (lv - 1) / 2 - a.x * t - t / 2;
     oy = H / 2 - a.y * t - t / 2;
   }
@@ -4834,6 +4847,7 @@ async function djLance() {
 }
 
 function djFerme() {
+  djDoigtArrete();
   DJ = null;
   $('#djChoix').classList.remove('on');
   $('#dj').classList.remove('on');
@@ -4947,10 +4961,57 @@ if ($('#djBeau')) {
 /* PLUS DE BOUTON « ATTENDRE » — et rien n'est perdu : passer son tour se fait deja sans
  * lui. Au stylet, on tape SA PROPRE case ; au clavier, S ou la barre d'espace. Un bouton
  * qui double un geste existant coûtait une rangee entiere, prise au donjon. */
+/* ============================================== LE STYLET QU'ON MAINTIENT ===
+ * Tapoter case apres case pour traverser une salle est epuisant. On pose le stylet et on
+ * le GARDE : le heros avance vers l'endroit montre, et il suit la pointe quand elle se
+ * deplace. Lacher arrete.
+ *
+ * LA CADENCE N'EST PAS UN MINUTEUR, c'est le tour de jeu. Un pas n'est demande que si le
+ * precedent a ETE RESOLU (`a.choix` rendu a `null` par `djPas`) : sans cette condition on
+ * ecraserait dix fois la meme intention pendant qu'un tour s'anime, et a deux joueurs on
+ * ferait la queue toute seule en attendant l'autre. Le minuteur ne fait que reposer la
+ * question — c'est le jeu qui decide quand elle a une reponse.
+ */
+var DJ_DOIGT = null;
+
+/** Un pas de plus est-il permis maintenant ? */
+function djDoigtPeut(e, a) {
+  if (!e || e.fini || !a || a.pv <= 0) return false;
+  if (a.dort > 0) return false;
+  return !a.choix;
+}
+
+function djDoigtArrete() {
+  if (DJ_DOIGT && DJ_DOIGT.minuteur) clearInterval(DJ_DOIGT.minuteur);
+  DJ_DOIGT = null;
+}
+
+function djDoigtPas() {
+  if (!DJ_DOIGT) return;
+  if (!DJ || !$('#dj').classList.contains('on')) return djDoigtArrete();
+  if (!djDoigtPeut(DJ, djJoueur(1))) return;
+  djVise(DJ_DOIGT.x, DJ_DOIGT.y);
+}
+
 if ($('#djVue') && $('#djVue').addEventListener) {
-  $('#djVue').addEventListener('pointerdown', function (ev) {
+  var cvDj = $('#djVue');
+  cvDj.addEventListener('pointerdown', function (ev) {
     ev.preventDefault();
+    // La CAPTURE : sans elle, une pointe qui sort du canevas cesse d'etre suivie et le
+    // heros s'arrete au milieu du geste, sans que rien ne l'explique.
+    if (cvDj.setPointerCapture) { try { cvDj.setPointerCapture(ev.pointerId); } catch (e) {} }
+    djDoigtArrete();
+    DJ_DOIGT = { x: ev.clientX, y: ev.clientY, minuteur: 0 };
     djVise(ev.clientX, ev.clientY);
+    if (typeof setInterval === 'function') DJ_DOIGT.minuteur = setInterval(djDoigtPas, 90);
+  });
+  cvDj.addEventListener('pointermove', function (ev) {
+    if (!DJ_DOIGT) return;                 // rien de pose : on ne suit pas un survol
+    DJ_DOIGT.x = ev.clientX;
+    DJ_DOIGT.y = ev.clientY;
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (nom) {
+    cvDj.addEventListener(nom, function () { djDoigtArrete(); });
   });
 }
 
