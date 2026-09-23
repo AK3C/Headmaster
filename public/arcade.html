@@ -296,52 +296,100 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #djJournal .j1{color:var(--bleu)} #djJournal .j2{color:var(--vio)}
 #djJournal .mal{color:#ff9d8a} #djJournal .bien{color:var(--vert)}
 
-/* --- l'ecran du bas : une moitie par joueur --- */
-#djBas{flex:1 1 44%;min-height:0;display:flex;gap:6px;
-  padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#080d14;
-  border-top:1px solid #16202e}
-.jr{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px}
-.jr .tete{display:flex;align-items:center;gap:6px;min-height:30px}
-.jr .tete img{width:30px;height:30px;border-radius:8px;object-fit:cover;background:#101825;
-  border:1px solid var(--bord)}
-.jr .tete .qui{min-width:0;flex:1}
-.jr .tete .n{font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap;
+/* ------------------------------------------ l'ecran du bas : une moitie par joueur ---
+ * LA BOITE DES JEUX 2D. Cadre bleu nuit a double liseré, fond parchemin, plaque de
+ * combat, pastilles de type et CURSEUR qui designe au lieu de surligner — c'est
+ * l'interface qu'on reconnait avant d'avoir lu un mot.
+ *
+ * Le fond n'est pas le blanc creme des cartouches mais un PARCHEMIN plus sourd : au
+ * dessus il y a un donjon nocturne, et un aplat blanc sous un ecran sombre, la nuit sur
+ * une tablette, c'est une lampe. Assez clair pour que l'encre bleu nuit porte, assez
+ * bas pour qu'on puisse regarder le donjon juste au-dessus.
+ */
+#djBas{flex:1 1 44%;min-height:0;display:flex;gap:7px;
+  padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#101a2c;
+  border-top:2px solid #0a1220}
+.jr{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;padding:7px 8px;
+  background:#ece3cd;border:3px solid #17233a;border-radius:12px;position:relative}
+/* LE DOUBLE LISERE : un cadre sombre, un jonc clair a l'interieur. C'est ce qui donne
+   l'epaisseur de fenetre des vieux jeux — une seule bordure fait « div ». */
+.jr::after{content:'';position:absolute;inset:2px;border:2px solid #fbf6e8;border-radius:8px;
+  pointer-events:none}
+.jr > *{position:relative;z-index:1}
+
+/* --- la plaque de combat --- */
+.jr .tete{display:flex;align-items:center;gap:8px}
+.jr .tete img{width:34px;height:34px;border-radius:8px;object-fit:cover;background:#d8dfe9;
+  border:2px solid #17233a;flex:none}
+.jr .tete .qui{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+/* LA LIGNE DU NOM NE PASSE JAMAIS A LA LIGNE. « Axoloto de Paldea » renvoyait la
+   mention du controle en dessous, et toute la plaque descendait d'un cran — donc les
+   cases d'attaque retrecissaient, pour un nom. C'est le NOM qui se laisse rogner. */
+.jr .tete .l1{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:nowrap}
+.jr .tete .l1 .c{margin-left:auto;flex:none}
+.jr .tete .n{flex:0 1 auto}
+.jr .tete .n{font:800 14px/1 var(--mono);color:#17233a;letter-spacing:.01em;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
-.jr .tete .c{font-size:9px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase}
-.jr.j1 .tete .c{color:var(--bleu)} .jr.j2 .tete .c{color:var(--vio)}
-.jr .tete .niv{font:700 9px/1 var(--mono);letter-spacing:.04em;color:var(--ambre);
-  padding:2px 4px;border:1px solid #4a3720;border-radius:4px;background:#1a1409;flex:none}
-.jr .pv{height:5px;border-radius:3px;background:#1b2636;overflow:hidden}
-/* L'EXPERIENCE sous la vie, deux fois plus fine : on la surveille du coin de l'oeil,
-   on ne prend pas de decision dessus. */
-.jr .xp{height:2px;border-radius:2px;background:#151d2a;overflow:hidden}
-.jr .xp i{display:block;height:100%;background:var(--vio);border-radius:2px;transition:width .3s}
-.jr .atk .eff{font:700 8.5px/1 var(--mono);letter-spacing:.04em;padding:1px 3px;border-radius:3px;
-  margin-left:4px}
-.jr .atk .eff.sup{background:#2f6b2a;color:#dfffd2}
-.jr .atk .eff.inf{background:#5a3020;color:#ffd7c4}
-.jr .atk .eff.nul{background:#3a3340;color:#b9b0c4}
-.jr .pv i{display:block;height:100%;background:var(--vert);border-radius:3px;transition:width .25s}
-.jr .pv.moyen i{background:var(--ambre)} .jr .pv.bas i{background:var(--rouge)}
+.jr .tete .niv{font:800 11px/1 var(--mono);color:#5a6b86;flex:none}
+.jr .tete .c{font:700 8.5px/1 var(--mono);letter-spacing:.09em;color:#8b9ab0;text-transform:uppercase}
+.jr.j1 .tete .c{color:#2f6f9e} .jr.j2 .tete .c{color:#6b4aa0}
+.jr .vie{display:flex;align-items:center;gap:5px}
+/* « PV » en lettres d'or a gauche de la jauge : c'est la signature de l'ecran de combat. */
+.jr .pvl{font:800 9px/1 var(--mono);color:#c8a21e;letter-spacing:.08em;flex:none}
+.jr .pv{flex:1;height:9px;border-radius:5px;background:#17233a;padding:2px;overflow:hidden}
+.jr .pv i{display:block;height:100%;background:#4fcf4f;border-radius:3px;transition:width .25s}
+.jr .pv.moyen i{background:#f0c020} .jr .pv.bas i{background:#e05038}
+.jr .pv u{display:none}
+/* LES CHIFFRES : dans un roguelike on decide sur un nombre, pas sur une longueur.
+   « 7/29 » se lit, « la barre est presque vide » se devine. */
+.jr .pvn{font:800 10px/1 var(--mono);color:#17233a;min-width:46px;text-align:right;flex:none;
+  font-variant-numeric:tabular-nums}
+.jr .xp{height:3px;border-radius:3px;background:#17233a;overflow:hidden}
+.jr .xp i{display:block;height:100%;background:#4a9fe0;transition:width .3s}
+
+/* --- les quatre cases d'attaque --- */
 .jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;
   gap:5px;min-height:0}
-.jr .atk button{display:flex;flex-direction:column;justify-content:center;gap:1px;
-  border-radius:9px;padding:4px 7px;border:1px solid rgba(255,255,255,.14);background:#141c28;
-  color:#fff;text-align:left;min-height:0;overflow:hidden}
-.jr .atk .n{font-size:11.5px;font-weight:700;line-height:1.1;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
-.jr .atk .d{font-size:9px;opacity:.8;letter-spacing:.03em}
-.jr .atk button:disabled{opacity:.32}
-/* L'attaque ARMEE attend sa direction : sans ce liseré on ne sait pas que le prochain
-   geste va la lancer, et on croit avoir tape dans le vide. */
-.jr .atk button.arme{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.22) inset}
-.jr .pied{display:flex;gap:5px;align-items:center;flex-wrap:nowrap}
-.jr .pied button{flex:1;padding:8px;border-radius:9px;background:#16202e;
-  border:1px solid var(--bord);font-size:11px;font-weight:700;letter-spacing:.04em;color:#cfd8e6}
-.jr .pied .etat{flex:none;font-size:9.5px;letter-spacing:.06em;color:var(--ink3);
-  padding:0 4px;white-space:nowrap}
-.jr .pied .etat.pret{color:var(--vert)}
-.jr.ko{opacity:.45}
+.jr .atk button{position:relative;display:flex;flex-direction:column;justify-content:center;
+  gap:3px;border-radius:8px;padding:4px 7px;border:2px solid #17233a;background:#fbf6e8;
+  text-align:left;min-height:0;overflow:hidden}
+.jr .atk .n{font:800 11px/1.05 var(--mono);color:#17233a;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;flex:none}
+/* NOWRAP PARTOUT SUR CETTE LIGNE. Une pastille un peu longue (« ELECTRIC ») poussait la
+   puissance et les PP a la ligne suivante, et la case se lisait sur deux etages. La
+   pastille se laisse rogner, les chiffres jamais : ce sont eux qui servent a decider. */
+.jr .atk .d{display:flex;align-items:center;gap:5px;font:700 8.5px/1 var(--mono);color:#5a6b86;
+  flex:none;flex-wrap:nowrap;min-width:0}
+.jr .atk .d .pp{white-space:nowrap;flex:none}
+.jr .atk .d .pp{margin-left:auto}
+/* LA PASTILLE DE TYPE : la couleur dit le type sans qu'on lise. C'est l'element le plus
+   reconnaissable de toute l'interface Pokemon, et le plus utile ici. */
+.jr .atk .tp{font:800 7.5px/1 var(--mono);letter-spacing:.05em;padding:2px 4px;border-radius:4px;
+  color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35);flex:0 1 auto;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.jr .atk .eff{font:800 8.5px/1 var(--mono);padding:2px 4px;border-radius:4px;color:#fff}
+.jr .atk .eff.sup{background:#2f8a2a} .jr .atk .eff.inf{background:#b5572a}
+.jr .atk .eff.nul{background:#5a5465}
+/* La jauge de PP au pied de la case : une attaque presque vide se voit sans lire. */
+.jr .atk .ppj{position:absolute;left:0;right:0;bottom:0;height:3px;background:#d8cfb6}
+.jr .atk .ppj i{display:block;height:100%;background:#17233a}
+.jr .atk button:disabled{opacity:.42}
+.jr .atk button.vide{border-style:dashed;border-color:#b9ad90;background:#e3d9bf}
+/* CE QUI EST CHOISI EST DESIGNE, pas recolore : dans un menu de jeu on pose un curseur,
+   et le curseur se repere du coin de l'oeil sans lire. */
+.jr .atk button.arme{background:#fff4c4;box-shadow:0 0 0 2px #c8a21e inset}
+.jr .atk button.arme::after{content:'\25B6';position:absolute;left:2px;top:50%;
+  transform:translateY(-50%);font:800 9px/1 var(--mono);color:#c8a21e}
+
+/* --- le pied : attendre, et l'etat --- */
+.jr .pied{display:flex;gap:6px;align-items:stretch;flex-wrap:nowrap}
+.jr .pied button{flex:1;padding:7px;border-radius:8px;background:#fbf6e8;border:2px solid #17233a;
+  font:800 10.5px/1 var(--mono);letter-spacing:.07em;color:#17233a}
+.jr .pied .etat{flex:none;display:grid;place-items:center;font:800 9px/1 var(--mono);
+  letter-spacing:.06em;padding:0 8px;border-radius:8px;white-space:nowrap;border:2px solid #17233a;
+  background:#fff0c8;color:#7a5a10}
+.jr .pied .etat.pret{background:#d8f0d0;color:#1d5a1d}
+.jr.ko{opacity:.5}
 
 #djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto}
 #djBoutons button{padding:5px 9px;border-radius:8px;background:#0e1724cc;
@@ -419,18 +467,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   </div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
-      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="n" id="djN1">—</span><span class="niv" id="djL1"></span>
-        <span class="c">stylet</span></span></div>
-      <div class="pv" id="djPv1"><i></i></div>
-      <div class="xp" id="djXp1"><i></i></div>
+      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
       <div class="atk" id="djA1"></div>
       <div class="pied"><button id="djW1">attendre</button><span class="etat" id="djE1"></span></div>
     </div>
     <div class="jr j2" id="djP2">
-      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="n" id="djN2">—</span><span class="niv" id="djL2"></span>
-        <span class="c">clavier · Z Q S D · 1-4</span></span></div>
-      <div class="pv" id="djPv2"><i></i></div>
-      <div class="xp" id="djXp2"><i></i></div>
+      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="c">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
       <div class="atk" id="djA2"></div>
       <div class="pied"><button id="djW2">attendre</button><span class="etat" id="djE2"></span></div>
     </div>
@@ -4186,7 +4228,7 @@ function djRendBas() {
     var nom = $('#djN' + n);
     if (nom) nom.textContent = a ? a.nom : '—';
     var niv = $('#djL' + n);
-    if (niv) niv.textContent = a ? 'N.' + a.niveau : '';
+    if (niv) niv.textContent = a ? 'Niv.' + a.niveau : '';
     var xp = $('#djXp' + n);
     if (xp && a && xp.children && xp.children[0]) {
       xp.children[0].style.width = Math.round(100 * Math.min(1, a.xp / djSeuil(a.niveau))) + '%';
@@ -4204,6 +4246,8 @@ function djRendBas() {
       pv.classList.toggle('bas', part <= 0.2);
       if (pv.children && pv.children[0]) pv.children[0].style.width = Math.round(part * 100) + '%';
     }
+    var pvn = $('#djPvn' + n);
+    if (pvn) pvn.textContent = a ? a.pv + '/' + a.pvMax : '';
     var etat = $('#djE' + n);
     if (etat) {
       var dit = !a || a.pv <= 0 ? 'K.O.' : a.dort > 0 ? 'dort' : a.choix ? 'prêt' : 'à toi';
@@ -4222,12 +4266,16 @@ function djAttaquesRend(n, a) {
   for (var i = 0; i < 4; i++) {
     var mv = a.moves[i];
     var b = document.createElement('button');
-    if (!mv) { b.disabled = true; boite.appendChild(b); continue; }
+    if (!mv) { b.disabled = true; b.className = 'vide'; boite.appendChild(b); continue; }
     var t = document.createElement('span');
     t.className = 'n'; t.textContent = mv.nom;
     var d = document.createElement('span');
     d.className = 'd';
-    d.textContent = mv.type + ' · ' + mv.p + ' · ' + mv.reste + '/' + mv.pp + (mv.zone ? ' · zone' : '');
+    // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.
+    var tp = document.createElement('span');
+    tp.className = 'tp';
+    tp.textContent = (mv.zone ? '◎ ' : '') + mv.type.toUpperCase();
+    d.appendChild(tp);
     /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
      * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
      * fois le coup parti. Quand un ennemi est colle, chaque bouton dit ce qu'il vaut
@@ -4239,7 +4287,16 @@ function djAttaquesRend(n, a) {
       badge.textContent = e2.txt;
       d.appendChild(badge);
     }
-    b.append(t, d);
+    var pp = document.createElement('span');
+    pp.className = 'pp';
+    pp.textContent = mv.p + ' · ' + mv.reste + '/' + mv.pp;
+    d.appendChild(pp);
+    var jauge = document.createElement('span');
+    jauge.className = 'ppj';
+    var dedans = document.createElement('i');
+    dedans.style.width = Math.round(100 * (mv.reste / Math.max(1, mv.pp))) + '%';
+    jauge.appendChild(dedans);
+    b.append(t, d, jauge);
     b.disabled = mv.reste <= 0 || a.pv <= 0;
     b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
     b.style.background = djCouleurType(mv.type);
@@ -4260,13 +4317,18 @@ function djEffCible(a, mv) {
   return { m: m, txt: m === 0 ? '✕' : m >= 4 ? '×4' : m === 2 ? '×2' : m <= 0.25 ? '×¼' : '×½' };
 }
 
+/* LES VRAIES COULEURS DE TYPE, celles des jeux. Les teintes sourdes qu'on avait ici
+ * etaient lisibles mais muettes : un joueur de Pokemon reconnait le rouge du feu et le
+ * vert de la plante avant d'avoir lu un mot, et c'est exactement le raccourci qu'on veut
+ * a deux sur un ecran. Le texte est blanc avec une ombre portee — c'est ce qui permet de
+ * tenir sur le jaune electrik comme sur le bleu dragon. */
 function djCouleurType(t) {
   var c = {
-    Normal: '#3a4152', Fire: '#7a3a24', Water: '#24507a', Electric: '#7a6a1e',
-    Grass: '#2c6b35', Ice: '#2a6472', Fighting: '#7a3428', Poison: '#5b2c6b',
-    Ground: '#6b5430', Flying: '#41527a', Psychic: '#7a2f55', Bug: '#4d6b22',
-    Rock: '#5e5230', Ghost: '#3d3566', Dragon: '#3f2f7a', Dark: '#3a3340',
-    Steel: '#44526b', Fairy: '#7a3a63',
+    Normal: '#9098a1', Fire: '#e8663d', Water: '#4f8fd6', Electric: '#e0c020',
+    Grass: '#5fbd58', Ice: '#74cec0', Fighting: '#ce4069', Poison: '#a864c8',
+    Ground: '#d97845', Flying: '#8fa9de', Psychic: '#f76f88', Bug: '#93c12e',
+    Rock: '#c7b78b', Ghost: '#5269ac', Dragon: '#0a6dc4', Dark: '#5a5465',
+    Steel: '#5a8ea1', Fairy: '#ec8fe6',
   };
   return c[t] || '#141c28';
 }
