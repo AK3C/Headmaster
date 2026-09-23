@@ -1504,6 +1504,40 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.DJ_MONDE = vraiMonde;
   }
 
+  /* LES FLECHES DU JOUEUR 2 sur la grille COMMUNE. Le tour de roue est ce qui compte :
+   * dix cartes, on en fait le tour en dix pressions, et aucun bout ou l'on se cogne. */
+  {
+    const vraiMonde = ctx.DJ_MONDE;
+    ctx.DJ_MONDE = { types: {}, biomes: {}, boss: {}, especes: {} };
+    ctx.DJ_STARTERS.forEach((id, i) => {
+      ctx.DJ_MONDE.especes[id] = { n: i + 1, f: '', m: id, t: ['Normal'], r: 0 };
+    });
+    const dix = ctx.djStarters();
+    ctx.DJ_CHOIX[2] = dix[0];
+    ctx.djChoixFleche(1, 0, 4);
+    ok('une fleche deplace le curseur du joueur 2, pas celui du joueur 1',
+      'J2 ' + ctx.DJ_CHOIX[2] + ' (etait ' + dix[0] + ') · J1 ' + ctx.DJ_CHOIX[1],
+      ctx.DJ_CHOIX[2] === dix[1]);
+    ctx.djChoixFleche(-1, 0, 4);
+    ctx.djChoixFleche(-1, 0, 4);
+    ok('... et elle tourne en rond plutot que de buter',
+      'un cran avant le premier : ' + ctx.DJ_CHOIX[2],
+      ctx.DJ_CHOIX[2] === dix[dix.length - 1]);
+    ctx.DJ_CHOIX[2] = dix[0];
+    ctx.djChoixFleche(0, 1, 4);
+    ok('... et haut/bas sautent d une rangee entiere',
+      '4 par rangee : ' + dix[0] + ' -> ' + ctx.DJ_CHOIX[2],
+      ctx.DJ_CHOIX[2] === dix[4]);
+    // LES DEUX PEUVENT PRENDRE LE MEME : rien ne l'interdit, et la carte doit alors
+    // porter les deux marques.
+    ctx.DJ_CHOIX[1] = ctx.DJ_CHOIX[2];
+    ok('rien n empeche les deux joueurs de choisir le meme Pokemon',
+      'J1 ' + ctx.DJ_CHOIX[1] + ' · J2 ' + ctx.DJ_CHOIX[2],
+      ctx.DJ_CHOIX[1] === ctx.DJ_CHOIX[2]);
+    ctx.DJ_MONDE = vraiMonde;
+    ctx.DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
+  }
+
   ok('les types sont dits en francais, et plus courts',
     'Fighting -> ' + ctx.djTypeFr('Fighting') + ' · Electric -> ' + ctx.djTypeFr('Electric')
       + ' · inconnu -> ' + ctx.djTypeFr('Zorglub'),

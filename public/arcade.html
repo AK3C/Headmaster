@@ -392,68 +392,75 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .jr.ko{opacity:.5}
 
 /* ------------------------------------------------------------- le choix des heros ---
- * Meme boite que le bandeau du bas — cadre bleu nuit, fond parchemin : c'est la meme
- * interface, a un autre moment. Deux colonnes, une par joueur, et chacun cherche dans
- * SA colonne : a deux sur un ecran, un seul champ de recherche voudrait dire attendre
- * son tour pour choisir son Pokemon. */
-/* Le bouton DESCENDRE est pose en absolu au milieu du bas : les colonnes lui reservent
-   donc la place, sinon il passe DESSOUS et l'on ne voit qu'un bout de mot depasser. */
-#djChoix{position:absolute;inset:0;z-index:12;display:none;gap:8px;
-  padding:10px 10px 58px;background:#101a2c}
+ * UN SEUL ECRAN, DEUX CURSEURS. La grille etait dupliquee, une colonne par joueur : on
+ * voyait deux fois les memes dix cartes, et jamais ce que l'autre etait en train de
+ * prendre. Une seule grille, deux marques dessus — le stylet pose celle du joueur 1, les
+ * fleches deplacent celle du joueur 2 — et les deux choix en cours affiches en tete.
+ * C'est un jeu a deux sur un ecran : l'ecran doit etre commun.
+ */
+/* La boite SERRE son contenu et se pose au milieu. Etiree sur toute la hauteur pour dix
+   cartes, elle montrait surtout un grand aplat creme vide sous la derniere rangee. */
+#djChoix{position:absolute;inset:0;z-index:12;display:none;flex-direction:column;
+  justify-content:center;padding:10px 10px 58px;background:#101a2c;overflow:auto}
 #djChoix.on{display:flex}
-#djChoix .ch{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px 9px;
+#djChoix .ch{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:9px 10px;
   background:#ece3cd;border:3px solid #17233a;border-radius:12px;position:relative}
 #djChoix .ch::after{content:'';position:absolute;inset:2px;border:2px solid #fbf6e8;
   border-radius:8px;pointer-events:none}
 #djChoix .ch > *{position:relative;z-index:1}
-#djChoix h3{font:800 11px/1 var(--mono);letter-spacing:.09em;color:#17233a}
-#djChoix .ch.j1 h3 s{text-decoration:none;color:#2f6f9e}
-#djChoix .ch.j2 h3 s{text-decoration:none;color:#6b4aa0}
-/* LA VEDETTE : ce qu'on a choisi, en grand. Sans elle on ne sait pas ou l'on en est
-   quand la grille a defile. */
-#djChoix .vedette{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;
-  background:#fbf6e8;border:2px solid #17233a;min-height:52px}
+/* --- les deux choix en cours --- */
+#djChoix .duo{display:flex;gap:8px}
+#djChoix .vedette{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;
+  border-radius:9px;background:#fbf6e8;border:2px solid #17233a;min-height:54px}
+#djChoix .vedette.j1{box-shadow:inset 0 0 0 2px #2f6f9e}
+#djChoix .vedette.j2{box-shadow:inset 0 0 0 2px #6b4aa0}
 #djChoix .vedette img{width:42px;height:42px;border-radius:8px;border:2px solid #17233a;
   background:#d8dfe9;object-fit:cover;flex:none}
+#djChoix .vedette .bloc{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#djChoix .vedette .qui{font:800 8.5px/1 var(--mono);letter-spacing:.09em}
+#djChoix .vedette.j1 .qui{color:#2f6f9e} #djChoix .vedette.j2 .qui{color:#6b4aa0}
 #djChoix .vedette .n{font:800 13px/1.1 var(--mono);color:#17233a;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
-#djChoix .vedette .t{display:flex;gap:4px;margin-top:4px}
+#djChoix .vedette .t{display:flex;gap:4px}
 #djChoix .vedette .tp{font:800 7.5px/1 var(--mono);letter-spacing:.05em;padding:2px 4px;
   border-radius:4px;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35)}
-#djChoix input{padding:8px 9px;border-radius:8px;border:2px solid #17233a;background:#fbf6e8;
-  font:700 11.5px/1 var(--mono);color:#17233a;outline:none}
-#djChoix input:focus{box-shadow:0 0 0 2px #c8a21e inset}
-/* DIX CARTES, donc de la place : portrait plus grand, nom entier, types affiches. Avec
-   mille especes il fallait des vignettes ; avec dix, on peut montrer ce qu'on choisit. */
-#djChoix .grille{flex:1;min-height:0;overflow:auto;display:grid;gap:6px;
+#djChoix .vedette .de{margin-left:auto;flex:none;align-self:stretch;padding:0 9px;
+  border-radius:8px;background:#ece3cd;border:2px solid #17233a;font:800 9px/1 var(--mono);
+  letter-spacing:.06em;color:#17233a}
+/* --- la grille unique --- */
+#djChoix .grille{flex:0 1 auto;min-height:0;overflow:auto;display:grid;gap:6px;
   grid-template-columns:repeat(auto-fill,minmax(88px,1fr));align-content:start;
   scrollbar-width:thin;scrollbar-color:#b9ad90 transparent}
-#djChoix .grille b{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 3px;
-  border-radius:9px;border:2px solid #d8cfb6;background:#fbf6e8;cursor:pointer}
+#djChoix .grille b{position:relative;display:flex;flex-direction:column;align-items:center;
+  gap:3px;padding:5px 3px;border-radius:9px;border:2px solid #d8cfb6;background:#fbf6e8;
+  cursor:pointer}
 #djChoix .grille b img{width:44px;height:44px;object-fit:cover;border-radius:8px;
   background:#d8dfe9;image-rendering:auto}
-#djChoix .grille .tt{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
-#djChoix .grille .tt i{font:800 6.5px/1 var(--mono);letter-spacing:.04em;padding:2px 3px;
-  border-radius:3px;color:#fff;font-style:normal;text-shadow:0 1px 0 rgba(0,0,0,.35)}
-/* SUR DEUX LIGNES, pas une. Coupes a « Bul… » et « Sal… », les noms ne servaient a
-   rien — or c'est le nom qu'on cherche quand on ne reconnait pas le portrait. */
-/* ICI, LE NOM PASSE AVANT TOUT. Avec mille vignettes on preferait rogner que couper un
-   mot ; avec DIX cartes, le nom est la moitie de ce qu'on regarde — « Salamèch… » ne
-   vaut rien. Il se replie donc sur deux lignes, quitte a couper le mot si la carte est
-   vraiment etroite. */
 #djChoix .grille b s{text-decoration:none;font:800 7.5px/1.15 var(--mono);color:#17233a;
   text-align:center;width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;
   -webkit-box-orient:vertical;min-height:16px;overflow-wrap:break-word}
-#djChoix .grille b.on{border-color:#c8a21e;background:#fff4c4}
-#djChoix .hasard{padding:7px;border-radius:8px;background:#fbf6e8;border:2px solid #17233a;
-  font:800 10px/1 var(--mono);letter-spacing:.07em;color:#17233a}
+#djChoix .grille .tt{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+#djChoix .grille .tt i{font:800 6.5px/1 var(--mono);letter-spacing:.04em;padding:2px 3px;
+  border-radius:3px;color:#fff;font-style:normal;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+/* LES DEUX MARQUES. Une carte peut porter les deux : rien n'interdit de choisir le meme
+   Pokemon, et il faut alors que ca se voie. */
+#djChoix .grille .marques{position:absolute;top:3px;left:3px;right:3px;display:flex;gap:3px;
+  pointer-events:none}
+#djChoix .grille .marques u{text-decoration:none;font:800 7px/1 var(--mono);letter-spacing:.04em;
+  padding:2px 4px;border-radius:4px;color:#fff}
+#djChoix .grille .marques u.a{background:#2f6f9e} #djChoix .grille .marques u.b{background:#6b4aa0}
+#djChoix .grille .marques u.b{margin-left:auto}
+#djChoix .grille b.p1{border-color:#2f6f9e;background:#e7f1f8}
+#djChoix .grille b.p2{border-color:#6b4aa0;background:#efe9f8}
+#djChoix .grille b.p1.p2{border-color:#17233a;
+  background:linear-gradient(110deg,#e7f1f8 0 50%,#efe9f8 50% 100%)}
 #djGo{position:absolute;left:50%;bottom:12px;z-index:3;transform:translateX(-50%);padding:11px 26px;
   border-radius:11px;background:#17233a;border:3px solid #fbf6e8;color:#fff4c4;
   font:800 13px/1 var(--mono);letter-spacing:.12em;box-shadow:0 6px 18px rgba(0,0,0,.5)}
 @media (max-width:620px){
-  /* Sur un telephone, deux colonnes de grilles ne laissent plus de place aux portraits :
-     on empile, et chacun deroule sa moitie. */
-  #djChoix{flex-direction:column}
+  /* Sur un telephone les deux vedettes s'empilent : cote a cote, le nom ne tiendrait
+     plus et c'est justement ce qu'on vient voir. */
+  #djChoix .duo{flex-direction:column}
   #djGo{bottom:8px;padding:9px 20px}
 }
 
@@ -534,17 +541,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le
        remplacer : la partie n'existe pas encore, il n'y a rien a preserver dessous. -->
   <div id="djChoix">
-    <div class="ch j1">
-      <h3>JOUEUR 1 <s>· STYLET</s></h3>
-      <div class="vedette" id="djV1"></div>
-      <div class="grille" id="djG1"></div>
-      <button class="hasard" id="djH1">AU HASARD</button>
-    </div>
-    <div class="ch j2">
-      <h3>JOUEUR 2 <s>· CLAVIER</s></h3>
-      <div class="vedette" id="djV2"></div>
-      <div class="grille" id="djG2"></div>
-      <button class="hasard" id="djH2">AU HASARD</button>
+    <div class="ch">
+      <!-- LES DEUX CHOIX EN COURS, cote a cote. Dupliquer la grille entiere pour chaque
+           joueur etait une faute : on voyait deux fois la meme chose, et jamais ce que
+           l'autre etait en train de prendre. -->
+      <div class="duo">
+        <div class="vedette j1" id="djV1"></div>
+        <div class="vedette j2" id="djV2"></div>
+      </div>
+      <div class="grille" id="djG"></div>
     </div>
     <button id="djGo">DESCENDRE</button>
   </div>
@@ -4556,36 +4561,90 @@ function djStarters() {
   return DJ_STARTERS.filter(function (id) { return !!DJ_MONDE.especes[id]; });
 }
 
-function djChoixRend(n) {
-  var f = djFiche(DJ_CHOIX[n]);
-  var v = $('#djV' + n);
-  if (v) {
-    v.textContent = '';
-    if (f) {
-      var im = document.createElement('img');
-      im.src = djPortrait(f.n, f.f);
-      var bloc = document.createElement('span');
-      var nom = document.createElement('span');
-      nom.className = 'n'; nom.textContent = f.m;
-      var types = document.createElement('span');
-      types.className = 't';
-      (f.t || []).forEach(function (t) {
-        var p = document.createElement('span');
-        p.className = 'tp'; p.textContent = djTypeFr(t);
-        p.style.background = djCouleurType(t);
-        types.appendChild(p);
-      });
-      bloc.append(nom, types);
-      v.append(im, bloc);
-    }
+/**
+ * LES FLECHES DEPLACENT LE CURSEUR DU JOUEUR 2 dans la liste, et elles tournent en rond :
+ * dix cartes, on en fait le tour en dix pressions, et jamais de bout ou l'on se cogne.
+ * Haut et bas sautent d'une rangee — mais le nombre de cartes par rangee depend de la
+ * largeur, alors on le MESURE sur le rendu au lieu de le supposer.
+ */
+function djChoixFleche(dx, dy, parRangee) {
+  var l = djStarters();
+  if (!l.length) return;
+  var i = l.indexOf(DJ_CHOIX[2]);
+  if (i < 0) i = 0;
+  var par = Math.max(1, parRangee || 1);
+  var pas = (dx || 0) + (dy || 0) * par;
+  if (!pas) return;
+  DJ_CHOIX[2] = l[((i + pas) % l.length + l.length) % l.length];
+  djChoixGarde();
+  djChoixRend();
+}
+
+/** Combien de cartes tiennent sur une rangee, mesure sur le rendu. */
+function djParRangee() {
+  var g = $('#djG');
+  if (!g || !g.children || !g.children.length) return 1;
+  var haut = null, n = 0;
+  for (var i = 0; i < g.children.length; i++) {
+    var e = g.children[i];
+    if (!e.getBoundingClientRect) return g.children.length;
+    var r = e.getBoundingClientRect();
+    if (haut === null) haut = r.top;
+    if (Math.abs(r.top - haut) > 2) break;
+    n++;
   }
-  var g = $('#djG' + n);
+  return Math.max(1, n);
+}
+
+function djChoixRend() {
+  [1, 2].forEach(function (n) {
+    var f = djFiche(DJ_CHOIX[n]);
+    var v = $('#djV' + n);
+    if (!v) return;
+    v.textContent = '';
+    if (!f) return;
+    var im = document.createElement('img');
+    im.src = djPortrait(f.n, f.f);
+    var bloc = document.createElement('span');
+    bloc.className = 'bloc';
+    var qui = document.createElement('span');
+    qui.className = 'qui';
+    qui.textContent = n === 1 ? 'JOUEUR 1 · STYLET' : 'JOUEUR 2 · FLÈCHES';
+    var nom = document.createElement('span');
+    nom.className = 'n'; nom.textContent = f.m;
+    var types = document.createElement('span');
+    types.className = 't';
+    (f.t || []).forEach(function (t) {
+      var p = document.createElement('span');
+      p.className = 'tp'; p.textContent = djTypeFr(t);
+      p.style.background = djCouleurType(t);
+      types.appendChild(p);
+    });
+    bloc.append(qui, nom, types);
+    var de = document.createElement('button');
+    de.className = 'de'; de.textContent = 'AU HASARD';
+    de.onclick = function () {
+      var l = djStarters();
+      if (!l.length) return;
+      DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
+      djChoixGarde();
+      djChoixRend();
+    };
+    v.append(im, bloc, de);
+  });
+
+  var g = $('#djG');
   if (!g) return;
   g.textContent = '';
   djStarters().forEach(function (id) {
     var fi = DJ_MONDE.especes[id];
     var b = document.createElement('b');
-    b.className = (id === DJ_CHOIX[n]) ? 'on' : '';
+    var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
+    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '');
+    var marques = document.createElement('span');
+    marques.className = 'marques';
+    if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
+    if (p2) { var u2 = document.createElement('u'); u2.className = 'b'; u2.textContent = 'J2'; marques.appendChild(u2); }
     var im2 = document.createElement('img');
     im2.loading = 'lazy';
     im2.src = djPortrait(fi.n, fi.f);
@@ -4599,8 +4658,9 @@ function djChoixRend(n) {
       p.style.background = djCouleurType(t);
       t2.appendChild(p);
     });
-    b.append(im2, s2, t2);
-    b.onclick = function () { DJ_CHOIX[n] = id; djChoixGarde(); djChoixRend(n); };
+    b.append(marques, im2, s2, t2);
+    // LE STYLET POSE LA MARQUE DU JOUEUR 1, et lui seul : les fleches sont a l'autre.
+    b.onclick = function () { DJ_CHOIX[1] = id; djChoixGarde(); djChoixRend(); };
     g.appendChild(b);
   });
 }
@@ -4626,8 +4686,7 @@ async function djOuvre() {
     if (dix.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = dix[n - 1] || dix[0];
   });
   $('#djChoix').classList.add('on');
-  djChoixRend(1);
-  djChoixRend(2);
+  djChoixRend();
 }
 
 /** Descendre : c'est ici que la partie commence vraiment. */
@@ -4696,16 +4755,23 @@ function carteDonjon() {
 
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
 if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
-[1, 2].forEach(function (n) {
-  var h = $('#djH' + n);
-  if (h) {
-    h.onclick = function () {
-      var l = djStarters();
-      if (!l.length) return;
-      DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
-      djChoixGarde();
-      djChoixRend(n);
-    };
+
+/**
+ * LE CLAVIER DE L'ECRAN DE CHOIX. Il ne vit que tant que l'ecran est la : ensuite les
+ * memes fleches appartiennent au donjon. Entree descend — quand on a choisi, on veut
+ * partir sans aller chercher un bouton.
+ */
+addEventListener('keydown', function (ev) {
+  if (!$('#djChoix') || !$('#djChoix').classList.contains('on')) return;
+  var par = djParRangee();
+  var t = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1],
+  }[ev.code];
+  if (t) { ev.preventDefault(); return djChoixFleche(t[0], t[1], par); }
+  if (ev.code === 'Enter' || ev.code === 'NumpadEnter' || ev.code === 'Space') {
+    ev.preventDefault();
+    djLance();
   }
 });
 /**
