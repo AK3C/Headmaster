@@ -1473,6 +1473,49 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       [...new Set(gros.map((m) => m.espece))].join(', '),
       gros.some((m) => m.espece === 'arbuste'));
 
+    /* ------------------------------------------ A L'ARRET, RIEN N'EST FIGE ---
+     * Les durees d'une animation PMD ne sont pas egales : l'attente tient quarante
+     * soixantiemes sur la premiere image puis en enchaine cinq en huit. Les etaler
+     * uniformement ferait trembler le personnage au lieu de le faire cligner.
+     */
+    const dur = [40, 2, 3, 3, 3, 2];              // celles de Pikachu
+    const suite = [];
+    for (let k = 0; k < 53; k++) suite.push(ctx.djImageA(dur, k * 16.667, 0));
+    ok('l attente tient longtemps sur sa premiere image, puis enchaine',
+      suite.join(''),
+      suite.filter((f) => f === 0).length === 40 && suite[40] === 1 && suite[52] === 5);
+    ok('... et elle tourne en rond sans jamais sortir de la planche',
+      'a 53 tics : ' + ctx.djImageA(dur, 53 * 16.667, 0)
+        + ' | a 1000 tics : ' + ctx.djImageA(dur, 1000 * 16.667, 0),
+      ctx.djImageA(dur, 53 * 16.667, 0) === 0
+        && ctx.djImageA(dur, 1000 * 16.667, 0) >= 0
+        && ctx.djImageA(dur, 1000 * 16.667, 0) < dur.length);
+    ok('... deux personnages decales ne clignent pas ensemble',
+      'phase 0 : ' + ctx.djImageA(dur, 0, 0) + ' | phase 0,8 : ' + ctx.djImageA(dur, 0, 0.8),
+      ctx.djImageA(dur, 0, 0) !== ctx.djImageA(dur, 0, 0.8));
+    ok('... et une planche sans duree ne plante pas, elle rend la premiere image',
+      String(ctx.djImageA(null, 999, 0.5)) + ' / ' + String(ctx.djImageA([], 999, 0.5)),
+      ctx.djImageA(null, 999, 0.5) === 0 && ctx.djImageA([], 999, 0.5) === 0);
+    ok('chaque personnage nait avec sa propre phase d attente',
+      'deux tirages differents : '
+        + (perso('pousse', 5, 'joueur', 1).phase !== perso('pousse', 5, 'joueur', 2).phase),
+      perso('pousse', 5, 'joueur', 1).phase >= 0 && perso('pousse', 5, 'joueur', 1).phase < 1);
+
+    /* -------------------------------- LA PLAQUE DU BAS TIENT DANS SA LARGEUR ---
+     * L'arcade est une fenetre a quatre crans : la plaque doit survivre a 190 px de
+     * panneau comme a 400. Sous 300 px la ligne « type + puissance · PP » demandait
+     * plus de place qu'elle n'en avait — la pastille etait ecrasee a une lettre et les
+     * chiffres sortaient de la case. On RETIRE par paliers.
+     */
+    ok('la plaque retire par paliers quand le panneau retrecit',
+      [400, 300, 299, 248, 247, 190, 189, 90].map((w) => w + ':' + ctx.djPlaqueRang(w)).join(' '),
+      ctx.djPlaqueRang(400) === 3 && ctx.djPlaqueRang(300) === 3 && ctx.djPlaqueRang(299) === 2
+        && ctx.djPlaqueRang(248) === 2 && ctx.djPlaqueRang(247) === 1
+        && ctx.djPlaqueRang(190) === 1 && ctx.djPlaqueRang(189) === 0);
+    ok('... et une largeur inconnue montre tout plutot que rien',
+      'sans largeur : ' + ctx.djPlaqueRang(0) + ' / ' + ctx.djPlaqueRang(undefined),
+      ctx.djPlaqueRang(0) === 3 && ctx.djPlaqueRang(undefined) === 3);
+
     /* ------------------------------------- LES TACHES NE CONNAISSENT PAS LA CASE ---
      * C'est la regle qui a sorti la foret du carrelage : une tache appartient a un
      * carreau de plusieurs cases et non a une case, donc deux cases voisines dessinent

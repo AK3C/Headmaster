@@ -334,8 +334,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
    mention du controle en dessous, et toute la plaque descendait d'un cran — donc les
    cases d'attaque retrecissaient, pour un nom. C'est le NOM qui se laisse rogner. */
 .jr .tete .l1{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:nowrap}
-.jr .tete .l1 .c{margin-left:auto;flex:none}
-.jr .tete .n{flex:0 1 auto}
+/* LA MENTION NE SORT JAMAIS DU PANNEAU. Elle etait `flex:none` : sur une fenetre
+   etroite elle debordait et le bord de la plaque la coupait en plein mot. Elle se laisse
+   donc rogner elle aussi — mais HUIT FOIS MOINS VITE que le nom, qui reste le premier
+   a ceder (`flex-shrink`). */
+.jr .tete .l1 .c{margin-left:auto;flex:0 1 auto;flex-shrink:1;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jr .tete .n{flex:0 1 auto;flex-shrink:8}
 .jr .tete .n{font:800 14px/1 var(--mono);color:#17233a;letter-spacing:.01em;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 .jr .tete .niv{font:800 11px/1 var(--mono);color:#5a6b86;flex:none}
@@ -392,6 +397,23 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .jr .atk button.arme{background:#fff4c4;box-shadow:0 0 0 2px #c8a21e inset}
 .jr .atk button.arme::after{content:'\25B6';position:absolute;left:2px;top:50%;
   transform:translateY(-50%);font:800 9px/1 var(--mono);color:#c8a21e}
+
+/* LES PALIERS DE LA PLAQUE (`djPlaqueRang`). On retire, on ne retrecit pas sans fin :
+   la pastille de type part la premiere — le fond de la case porte deja la couleur du
+   type —, puis les chiffres se serrent, puis la ligne entiere s'efface et il reste le
+   nom et la jauge de PP au pied de la case. */
+.jr.r2 .atk .tp{display:none}
+.jr.r1 .atk .d{font-size:7px;gap:3px}
+.jr.r1 .atk .n{font-size:10px}
+.jr.r1 .atk button{padding:3px 5px}
+.jr.r1 .tete .n{font-size:12px}
+.jr.r1 .tete .niv{font-size:10px}
+.jr.r0 .atk .d{display:none}
+.jr.r0 .atk button{padding:3px 5px}
+.jr.r0 .atk .n{font-size:10px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;line-height:1.1}
+.jr.r0 .pvl,.jr.r1 .pvl{display:none}
+.jr.r0 .pvn{min-width:0;font-size:9px}
 
 /* L'ETAT A PRIS LA PLACE DE LA MENTION DU CONTROLE, sur la ligne du nom. « stylet » et
    « clavier · ZQSD » servent la premiere minute ; savoir si l'autre a joue sert a CHAQUE
@@ -3157,6 +3179,9 @@ function djActeur(id, niveau, k, joueur) {
     types: f.t || ['Normal'], base: f.s, niveau: niveau || 5, xp: 0,
     moves: djMovesDe(id, niveau || 5),
     x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0, dort: 0,
+    // LE DECALAGE DE SON ATTENTE. Tire une fois, garde a vie : recalcule a chaque image
+    // il ferait trembler le personnage, et commun a tous il les ferait cligner ensemble.
+    phase: Math.random(),
   };
   djStats(a);
   a.pv = a.pvMax;
@@ -3633,38 +3658,112 @@ function djFeux(e) {
 }
 
 /* ------------------------------------------------------------------- les images ---
- * Une planche de marche : huit lignes (les directions), quelques colonnes (les images
- * du pas). La taille d'une image N'EST PAS DEVINABLE depuis le PNG — le nombre de
- * colonnes change d'une espece a l'autre —, elle est dans l'`AnimData.xml` a cote. On
- * le lit donc avant la planche. Tout echoue en silence : sans image, `djPastille`
- * dessine un jeton de couleur et la partie continue. */
+ * DEUX PLANCHES PAR ESPECE, et c'est ce qui fait qu'un Pokemon a l'arret n'est pas une
+ * image collee : `Walk-Anim.png` pour le pas, `Idle-Anim.png` pour l'attente. La
+ * deuxieme existe chez PMDCollab pour a peu pres tout le casting — c'est la vraie
+ * respiration du jeu d'origine, un long temps mort puis trois images rapides (un
+ * clignement, un coup de queue). L'inventer en faisant flotter le sprite aurait donne
+ * un ballon ; on la joue telle qu'elle est dessinee.
+ *
+ * Chaque planche : huit lignes (les directions), quelques colonnes (les images). Ni la
+ * taille d'une image ni le nombre de colonnes ne se devinent depuis le PNG — elles sont
+ * dans l'`AnimData.xml` a cote, avec la DUREE de chaque image en soixantiemes de
+ * seconde. On lit le XML une fois, puis les deux planches. Tout echoue en silence : sans
+ * image, `djPastille` dessine un jeton de couleur et la partie continue.
+ */
 function djImage(num, forme) {
   var cle = String(num) + (forme ? '/' + forme : '');
   if (DJ_IMAGES[cle]) return DJ_IMAGES[cle];
-  var o = { pret: false, l: 32, h: 40, n: 4, img: null };
+  var o = {
+    pret: false, l: 32, h: 40, n: 4, d: null, pieds: 0.64, img: null,
+    rpret: false, rl: 32, rh: 40, rn: 4, rd: null, rpieds: 0.64, rimg: null,
+  };
   DJ_IMAGES[cle] = o;
   if (typeof Image !== 'function' || typeof fetch !== 'function') return o;
   // Une forme regionale a SA planche, dans un sous-dossier : `sprite/0052/0001/`. Sans
   // ce chemin, un Miaouss d'Alola s'affichait avec le sprite du Miaouss de Kanto.
   var d4 = ('0000' + num).slice(-4) + (forme ? '/' + forme : '');
+  var lis = function (xml, nom) {
+    var bloc = new RegExp('<Anim>\\s*<Name>' + nom + '</Name>[\\s\\S]*?</Anim>').exec(xml || '');
+    if (!bloc) return null;
+    var l = /<FrameWidth>(\d+)</.exec(bloc[0]);
+    var h = /<FrameHeight>(\d+)</.exec(bloc[0]);
+    if (!l || !h) return null;                    // un <CopyOf> n'a pas de taille a lui
+    var d = bloc[0].match(/<Duration>(\d+)</g) || [];
+    return {
+      l: +l[1], h: +h[1], n: Math.max(1, d.length),
+      d: d.map(function (m) { return Math.max(1, +(/(\d+)/.exec(m)[1])); }),
+    };
+  };
+  var charge = function (nom, a, prefixe) {
+    if (!a) return;
+    o[prefixe + 'l'] = a.l; o[prefixe + 'h'] = a.h;
+    o[prefixe + 'n'] = a.n; o[prefixe + 'd'] = a.d;
+    var im = new Image();
+    im.onload = function () {
+      o[prefixe + 'img'] = im;
+      o[prefixe + 'pieds'] = djPieds(im, a.l, a.h);
+      o[prefixe + 'pret'] = true;
+    };
+    im.src = api('/api/pmd/f/sprite/' + d4 + '/' + nom + '-Anim.png');
+  };
   fetch(api('/api/pmd/f/sprite/' + d4 + '/AnimData.xml'))
     .then(function (r) { return r.ok ? r.text() : ''; })
     .then(function (xml) {
-      var bloc = /<Anim>\s*<Name>Walk<\/Name>[\s\S]*?<\/Anim>/.exec(xml || '');
-      if (bloc) {
-        var l = /<FrameWidth>(\d+)</.exec(bloc[0]);
-        var h = /<FrameHeight>(\d+)</.exec(bloc[0]);
-        var d = bloc[0].match(/<Duration>/g);
-        if (l) o.l = +l[1];
-        if (h) o.h = +h[1];
-        if (d) o.n = d.length;
-      }
-      var im = new Image();
-      im.onload = function () { o.img = im; o.pret = true; };
-      im.src = api('/api/pmd/f/sprite/' + d4 + '/Walk-Anim.png');
+      charge('Walk', lis(xml, 'Walk') || { l: 32, h: 40, n: 4, d: [8, 10, 8, 10] }, '');
+      charge('Idle', lis(xml, 'Idle'), 'r');
     })
     .catch(function () {});
   return o;
+}
+
+/**
+ * OU SONT LES PIEDS, MESURE SUR LA PLANCHE. C'etait une constante — 0,64 de la hauteur
+ * du cadre, moyenne relevee a la main sur cinq especes. Elle tenait tant qu'il n'y avait
+ * qu'une planche ; l'attente a un cadre PLUS HAUT que le pas (56 contre 40 pour
+ * Pikachu), et la meme fraction y met les pieds ailleurs — le personnage sautait d'un
+ * demi-pouce en s'arretant. On lit donc la derniere ligne non transparente de la
+ * premiere image : c'est exact, ca coute un canvas de 40x56 une fois par espece, et ca
+ * vaut pour les deux planches.
+ */
+function djPieds(img, l, h) {
+  try {
+    if (typeof document.createElement !== 'function') return 0.64;
+    var c = document.createElement('canvas');
+    if (!c || typeof c.getContext !== 'function') return 0.64;
+    c.width = l; c.height = h;
+    var g = c.getContext('2d');
+    if (!g) return 0.64;
+    g.drawImage(img, 0, 0, l, h, 0, 0, l, h);
+    var d = g.getImageData(0, 0, l, h).data;
+    for (var y = h - 1; y >= 0; y--) {
+      for (var x = 0; x < l; x++) {
+        if (d[(y * l + x) * 4 + 3] > 24) return (y + 1) / h;
+      }
+    }
+  } catch (e) {}
+  return 0.64;
+}
+
+/**
+ * QUELLE IMAGE A CET INSTANT. Les durees de l'AnimData sont en SOIXANTIEMES DE SECONDE
+ * et elles ne sont pas egales : l'attente de Pikachu tient 40 tics sur la premiere image
+ * puis en enchaine cinq en huit tics. Les etaler uniformement transformerait le
+ * clignement en tremblement.
+ *
+ * `decalage` desynchronise les personnages : sans lui, tout ce qui est a l'ecran cligne
+ * des yeux en meme temps, ce qui se remarque bien plus que l'immobilite.
+ */
+function djImageA(durees, ms, decalage) {
+  if (!durees || !durees.length) return 0;
+  var total = 0, i;
+  for (i = 0; i < durees.length; i++) total += durees[i];
+  if (!(total > 0)) return 0;
+  var k = Math.floor((ms / 16.667 + (decalage || 0) * total) % total);
+  if (k < 0) k += total;
+  var s = 0;
+  for (i = 0; i < durees.length; i++) { s += durees[i]; if (k < s) return i; }
+  return durees.length - 1;
 }
 
 function djPortrait(num, forme) {
@@ -4622,20 +4721,35 @@ function djActeurRend(g, a, ox, oy, t) {
   var im = djImage(a.num, a.forme);
   var clignote = Date.now() - (a.touche || 0) < 260 && Math.floor(Date.now() / 60) % 2 === 0;
   if (clignote) g.globalAlpha = 0.45;
-  if (im.pret && im.img) {
+  /* A L'ARRET, ON JOUE L'ATTENTE. Un personnage fige sur l'image 0 de sa marche se lit
+   * comme une vignette collee sur le decor — et dans un jeu au tour par tour, l'arret
+   * est l'etat normal : on le regarde plus longtemps que le pas. On bascule donc sur la
+   * planche `Idle` des que le deplacement est fini, avec ses durees a elle (le long
+   * temps mort puis les trois images rapides) et un decalage par personnage, sinon tout
+   * l'ecran cligne des yeux en meme temps.
+   *
+   * L'espece qui n'a pas de planche d'attente recoit un souffle : un balancement d'un
+   * centieme de case. Rien ne doit rester parfaitement immobile.
+   */
+  var bouge = age < 260;
+  var pl = (!bouge && im.rpret && im.rimg)
+    ? { img: im.rimg, l: im.rl, h: im.rh, d: im.rd, pieds: im.rpieds, repos: true }
+    : { img: im.img, l: im.l, h: im.h, d: im.d, pieds: im.pieds, repos: false };
+  if (im.pret && pl.img) {
     /* OU SONT LES PIEDS DANS LA PLANCHE — la seule mesure qui fait qu'un personnage se
-     * tient sur sa case au lieu de flotter au-dessus. Une image de marche PMD n'est PAS
-     * remplie jusqu'en bas : le personnage occupe le haut du cadre, le reste est vide.
-     * Mesure faite sur cinq especes (alpha non nul, premiere image) : les pieds tombent
-     * a 63 % de la hauteur pour Pikachu et Riolu, 56 % pour Magneti, 68-69 % pour
-     * Bulbizarre et Salameche. On cale donc a 0,64 — aligner le BAS DU CADRE sur le sol,
-     * ce qui parait evident, remontait tout le monde d'un tiers de cadre, et l'ombre
-     * restait seule sur la case. */
+     * tient sur sa case au lieu de flotter au-dessus. Une image PMD n'est PAS remplie
+     * jusqu'en bas : le personnage occupe le haut du cadre, le reste est vide. La
+     * fraction est MESUREE par planche (`djPieds`) : un cadre d'attente est plus haut
+     * qu'un cadre de marche, et une constante commune faisait sauter le personnage au
+     * moment ou il s'arrete. */
     var ech = (t / 34) * (a.boss ? 1.5 : 1);
-    var ll = im.l * ech, hh = im.h * ech;
-    var f = age < 260 ? Math.floor(Date.now() / 80) % im.n : 0;
-    g.drawImage(im.img, f * im.l, (a.dir || 0) * im.h, im.l, im.h,
-      px - ll / 2, py + t * 0.22 - hh * 0.64, ll, hh);
+    var ll = pl.l * ech, hh = pl.h * ech;
+    var souffle = (!bouge && !pl.repos)
+      ? Math.sin(Date.now() / 620 + (a.phase || 0) * 6.28) * t * 0.012 : 0;
+    var f = bouge ? Math.floor(Date.now() / 80) % Math.max(1, (pl.d && pl.d.length) || 4)
+      : djImageA(pl.d, Date.now(), a.phase || 0);
+    g.drawImage(pl.img, f * pl.l, (a.dir || 0) * pl.h, pl.l, pl.h,
+      px - ll / 2, py + t * 0.22 - hh * pl.pieds + souffle, ll, hh);
   } else {
     djPastille(g, a, px, py, t);
   }
@@ -4698,7 +4812,41 @@ function djJoueur(n) {
   return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
 }
 
+/* ================================================== CE QUE LA PLAQUE MONTRE ======
+ * L'ARCADE EST UNE FENETRE, pas un ecran : elle a quatre crans de taille et se pose
+ * aussi bien sur un iPad que sur un tiers de dalle. La plaque du bas etait dessinee pour
+ * la pleine largeur — en dessous d'environ 300 px de panneau, la ligne « type +
+ * puissance · PP » demandait 90 px et n'en avait que 53. La pastille de type etait alors
+ * ecrasee a UNE LETTRE et les chiffres SORTAIENT de la case, coupes net par son bord.
+ *
+ * On RETIRE par paliers au lieu de retrecir sans fin, et dans l'ordre de ce qui sert le
+ * moins : la pastille de type d'abord — le fond de la case porte deja la couleur du
+ * type, c'est la meme information deux fois —, puis on serre les chiffres, puis on
+ * abandonne la ligne entiere : il reste le nom et la jauge de PP au pied de la case, qui
+ * dit l'essentiel sans un caractere.
+ *
+ * Les seuils sont en largeur de PANNEAU (une case vaut a peu pres la moitie). Largeur
+ * inconnue — le faux DOM du banc n'en a pas — : on montre tout, c'est l'etat d'avant.
+ */
+function djPlaqueRang(largeur) {
+  if (!(largeur > 0)) return 3;
+  if (largeur >= 300) return 3;   // tout : pastille, chiffres, mention longue
+  if (largeur >= 248) return 2;   // sans pastille de type
+  if (largeur >= 190) return 1;   // chiffres serres, mention courte
+  return 0;                       // le nom seul ; la jauge de PP dit le reste
+}
+
 function djRendBas() {
+  var pan1 = $('#djP1');
+  var rang = djPlaqueRang(pan1 && pan1.clientWidth);
+  [1, 2].forEach(function (n) {
+    var p = $('#djP' + n);
+    if (p && p.classList) {
+      p.classList.toggle('r2', rang <= 2);
+      p.classList.toggle('r1', rang <= 1);
+      p.classList.toggle('r0', rang <= 0);
+    }
+  });
   [1, 2].forEach(function (n) {
     var a = djJoueur(n);
     var pan = $('#djP' + n);
@@ -4731,11 +4879,16 @@ function djRendBas() {
      * qu'on oublie de toute facon apres la premiere minute. */
     var c = $('#djC' + n);
     if (c) {
-      var commande = n === 1 ? 'stylet' : (DJ_SOLO ? 'IA · COÉQUIPIER' : 'clavier · ZQSD · 1-4');
+      // LA MENTION SE RACCOURCIT AVANT DE DEBORDER. « IA · COÉQUIPIER » sortait du
+      // panneau de 85 px sur une fenetre etroite — il etait coupe en plein mot.
+      var large = rang >= 2;
+      var ia = large ? 'IA · COÉQUIPIER' : 'IA';
+      var commande = n === 1 ? 'stylet'
+        : (DJ_SOLO ? ia : (large ? 'clavier · ZQSD · 1-4' : 'clavier'));
       var dit = !a ? commande
         : a.pv <= 0 ? 'K.O.'
           : a.dort > 0 ? 'dort'
-            : (DJ_SOLO && n === 2) ? 'IA · COÉQUIPIER'
+            : (DJ_SOLO && n === 2) ? ia
               : a.choix ? 'PRÊT' : commande;
       c.textContent = dit;
       c.classList.toggle('pret', !!(a && a.pv > 0 && a.choix && !(DJ_SOLO && n === 2)));
@@ -4755,13 +4908,16 @@ function djAttaquesRend(n, a) {
     var b = document.createElement('button');
     if (!mv) { b.disabled = true; b.className = 'vide'; boite.appendChild(b); continue; }
     var t = document.createElement('span');
-    t.className = 'n'; t.textContent = mv.nom;
+    // LE ROND DE ZONE APPARTIENT A L'ATTAQUE, pas a son type : mis dans la pastille il
+    // lui prenait deux caracteres, et « ◎ ÉLECTRIK » finissait en « ◎ ÉLE… » meme en
+    // pleine largeur. Il se lit aussi bien devant le nom.
+    t.className = 'n'; t.textContent = (mv.zone ? '◎ ' : '') + mv.nom;
     var d = document.createElement('span');
     d.className = 'd';
     // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.
     var tp = document.createElement('span');
     tp.className = 'tp';
-    tp.textContent = (mv.zone ? '◎ ' : '') + djTypeFr(mv.type);
+    tp.textContent = djTypeFr(mv.type);
     d.appendChild(tp);
     /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
      * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
@@ -5466,6 +5622,19 @@ if ($('#djSolo')) {
   djSoloMaj();
 }
 if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
+
+/* LA PLAQUE SE REMESURE QUAND LA FENETRE CHANGE DE TAILLE. L'arcade a quatre crans et
+ * se deplace : sa largeur change SANS que la fenetre du navigateur bouge, un
+ * `resize` ne suffit donc pas. `ResizeObserver` regarde la plaque elle-meme ; la ou il
+ * manque, on retombe sur `resize`, qui couvre au moins la rotation de l'iPad. */
+(function () {
+  var remesure = function () { if (DJ) djRendBas(); };
+  if (typeof ResizeObserver === 'function' && $('#djBas')) {
+    new ResizeObserver(remesure).observe($('#djBas'));
+  } else if (typeof addEventListener === 'function') {
+    addEventListener('resize', remesure);
+  }
+}());
 
 /**
  * LE CLAVIER DE L'ECRAN DE CHOIX. Il ne vit que tant que l'ecran est la : ensuite les
