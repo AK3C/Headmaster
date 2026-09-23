@@ -1424,6 +1424,50 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'fini : ' + (fin.fini || '(rien)'), fin.fini === 'gagne');
     }
 
+    // CE QU'ON CROISE SUIT LE NIVEAU DE L'EQUIPE. C'est la seule facon d'avoir une
+    // difficulte qui monte : cale sur l'etage, le donjon ne savait pas si le joueur
+    // s'etait attarde ou s'il avait couru.
+    const equipe = (niv, biome) => ({
+      etage: 6, biome: biome || 'foret', acteurs: [
+        perso('pousse', niv, 'joueur', 1), perso('braise', niv, 'joueur', 2)] });
+    const jeune = equipe(5), vieille = equipe(30);
+    ok('a etage egal, le niveau vise suit celui de l equipe',
+      'equipe niveau 5 -> ' + ctx.djNiveauCible(jeune, 6)
+        + ' | equipe niveau 30 -> ' + ctx.djNiveauCible(vieille, 6),
+      ctx.djNiveauCible(vieille, 6) - ctx.djNiveauCible(jeune, 6) === 25);
+    ok('... et il reste au-dessus d elle, pour que la battre rapporte',
+      ctx.djNiveauCible(jeune, 1) + ' contre une equipe de niveau 5',
+      ctx.djNiveauCible(jeune, 1) > 5 && ctx.djNiveauCible(jeune, 1) <= 8);
+    ok('... a equipe egale, descendre durcit quand meme',
+      'etage 1 : ' + ctx.djNiveauCible(jeune, 1) + ' | etage 20 : ' + ctx.djNiveauCible(jeune, 20),
+      ctx.djNiveauCible(jeune, 20) > ctx.djNiveauCible(jeune, 1));
+    ok('... une equipe a terre (K.O.) compte quand meme dans la moyenne',
+      (() => { const t = equipe(5); t.acteurs[0].pv = 0; return ctx.djNiveauCible(t, 6); })()
+        + ' avec un heros a 0 PV, ' + ctx.djNiveauCible(jeune, 6) + ' sans',
+      (() => { const t = equipe(5); t.acteurs[0].pv = 0; return ctx.djNiveauCible(t, 6); })()
+        === ctx.djNiveauCible(jeune, 6));
+
+    // et ce que ca donne sur de vrais ennemis : le niveau, puis l'espece.
+    const tire = (e, n) => { const l = []; for (let i = 0; i < n; i++) { const m = ctx.djEnnemi(e, e.etage); if (m) l.push(m); } return l; };
+    const petits = tire(jeune, 40), gros = tire(vieille, 40);
+    const plancher = (l) => Math.min.apply(null, l.map((m) => m.niveau));
+    const plafond = (l) => Math.max.apply(null, l.map((m) => m.niveau));
+    ok('les ennemis d une equipe jeune sont plus faibles que ceux d une equipe aguerrie',
+      'jeune : ' + plancher(petits) + '-' + plafond(petits)
+        + ' | aguerrie : ' + plancher(gros) + '-' + plafond(gros),
+      plafond(petits) < plancher(gros));
+    ok('... avec un ecart d un niveau de part et d autre, pas une rangee de clones',
+      'jeune : ' + plancher(petits) + '-' + plafond(petits) + ' autour de ' + ctx.djNiveauCible(jeune, 6),
+      plafond(petits) - plancher(petits) === 2
+        && plafond(petits) === ctx.djNiveauCible(jeune, 6) + 1
+        && plancher(petits) === ctx.djNiveauCible(jeune, 6) - 1);
+    ok('une equipe jeune ne croise que des especes de base',
+      [...new Set(petits.map((m) => m.espece))].join(', '),
+      petits.every((m) => m.espece === 'pousse'));
+    ok('... et une equipe aguerrie voit arriver les evoluees',
+      [...new Set(gros.map((m) => m.espece))].join(', '),
+      gros.some((m) => m.espece === 'arbuste'));
+
     // LA SALLE MONSTRE : elle existe a partir du troisieme etage, et une fois sur trois.
     let trouvees = 0, total = 0;
     for (let g = 1; g <= 30; g++) {

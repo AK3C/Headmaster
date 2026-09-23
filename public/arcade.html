@@ -3223,15 +3223,42 @@ function djDeclenche(e, a, x, y) {
 }
 
 /* ========================================================= PEUPLER UN ETAGE ===
- * Le niveau des ennemis suit l'etage, et l'espece suit le BIOME : un Pokemon de feu dans
- * un lac souterrain est une faute qui se voit tout de suite. Les premiers etages ne
- * tirent que des especes de base — croiser un Dracolosse au deuxieme etage n'est pas une
- * difficulte, c'est une fin de partie.
+ * CE QU'ON CROISE SE CALE SUR L'EQUIPE, PAS SUR L'ETAGE. Le numero de l'etage ne dit rien
+ * de la force du joueur : deux parties arrivees au meme etage n'ont pas le meme niveau
+ * selon qu'on a nettoye chaque salle ou couru aux escaliers. Cale sur l'etage seul, le
+ * donjon etait donc tour a tour injouable (on descend vite, les ennemis ont huit niveaux
+ * d'avance) et sans enjeu (on prend son temps, ils deviennent des sacs de frappe).
+ *
+ * On part donc de la MOYENNE des heros — les deux, K.O. compris : ils remontent a
+ * l'etage suivant — et on y ajoute deux choses :
+ *   — une avance d'un niveau, pour qu'un ennemi vaille toujours la peine d'etre battu ;
+ *   — une part de l'etage, qui est la MONTEE : plus on descend, plus l'avance se creuse.
+ * Le joueur ne peut donc plus distancer le donjon en s'attardant — chaque niveau pris
+ * releve ce qu'il croise — et le donjon ne peut plus le distancer non plus.
  */
-function djEspeceHasard(e, etage) {
+function djNiveauCible(e, etage) {
+  var somme = 0, combien = 0;
+  ((e && e.acteurs) || []).forEach(function (a) {
+    if (a.k !== 'joueur') return;
+    somme += a.niveau || 5; combien++;
+  });
+  var moyenne = combien ? somme / combien : 5;
+  var f = Math.max(1, etage || (e && e.etage) || 1);
+  return Math.max(2, Math.round(moyenne + 1 + f * 0.35));
+}
+
+/**
+ * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
+ * voit tout de suite — et son RANG D'EVOLUTION suit le niveau vise. Tant que l'equipe est
+ * jeune on ne tire que des especes de base : croiser un Dracolosse au deuxieme etage n'est
+ * pas une difficulte, c'est une fin de partie. Le seuil est le niveau et non l'etage, pour
+ * la meme raison que plus haut : celui qui monte vite doit voir arriver les evolutions.
+ */
+function djEspeceHasard(e, etage, niveau) {
   var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || [];
   if (!pool.length) return null;
-  var rang = etage < 4 ? 0 : etage < 9 ? 1 : 2;
+  var n = niveau || djNiveauCible(e, etage);
+  var rang = n < 12 ? 0 : n < 22 ? 1 : 2;
   var bons = pool.filter(function (id) {
     var f = djFiche(id);
     return f && (f.r || 0) <= rang;
@@ -3240,19 +3267,22 @@ function djEspeceHasard(e, etage) {
   return liste[Math.floor(Math.random() * liste.length)];
 }
 
-function djNiveauEtage(etage) { return Math.max(3, Math.round(3 + etage * 2.2)); }
+/** Un ecart d'un niveau de part et d'autre : une salle ou les huit ennemis sont au meme
+ *  niveau au niveau pres se lit comme une rangee de clones. */
+function djEcart() { return Math.floor(Math.random() * 3) - 1; }
 
 function djEnnemi(e, etage, niveauBonus) {
-  var id = djEspeceHasard(e, etage);
+  var vise = djNiveauCible(e, etage);
+  var id = djEspeceHasard(e, etage, vise);
   if (!id) return null;
-  var m = djActeur(id, Math.max(2, djNiveauEtage(etage) + (niveauBonus || 0)), 'ennemi', 0);
+  var m = djActeur(id, Math.max(2, vise + (niveauBonus || 0) + djEcart()), 'ennemi', 0);
   djApprendCharge(id).then(function () { m.moves = djMovesDe(id, m.niveau); });
   return m;
 }
 
 /**
  * LE BOSS. Un par tour de roue des biomes, au douzieme etage : une espece qui ne s'evolue
- * plus, dix niveaux au-dessus, deux fois et demie la vie. Il ne bouge pas de sa salle —
+ * plus, huit niveaux au-dessus de l'equipe, deux fois et demie la vie. Il ne bouge pas de sa salle —
  * un boss qui poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui
  * est exactement le contraire de ce qu'on veut a deux.
  */
@@ -3260,7 +3290,7 @@ function djBoss(e, etage) {
   var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
   if (!pool.length) return null;
   var id = pool[Math.floor(Math.random() * pool.length)];
-  var b = djActeur(id, djNiveauEtage(etage) + 10, 'ennemi', 0);
+  var b = djActeur(id, djNiveauCible(e, etage) + 8, 'ennemi', 0);
   djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
   b.boss = true;
   b.pvMax = Math.round(b.pvMax * 2.5);
