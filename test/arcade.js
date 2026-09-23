@@ -1661,6 +1661,40 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'sans largeur : ' + ctx.djPlaqueRang(0) + ' / ' + ctx.djPlaqueRang(undefined),
       ctx.djPlaqueRang(0) === 3 && ctx.djPlaqueRang(undefined) === 3);
 
+    /* ------------------------- LE FEUILLAGE NE DOIT PAS MANGER LE CHEMIN ---
+     * Un bouquet mord sur la rangee du dessus : c'est ce qui donne la profondeur a une
+     * masse d'arbres. Mais la borne etait la MEME partout, y compris quand la rangee du
+     * dessus est un CHEMIN — le feuillage repeignait alors la case de sol qui precede
+     * le mur, centre compris, et un couloir disparaissait. Mesure avant correction, sur
+     * huit etages : jusqu'a 12 % des cases de sol a l'ecran avaient leur coeur repeint,
+     * certaines entierement, et le voisinage type etait `###/.../###` — un couloir.
+     *
+     * Ce qui se verifie ici est la REGLE, pas les pixels : au-dessus d'un chemin, le
+     * feuillage ne depasse pas la hauteur du mur, et cette hauteur laisse le centre de
+     * la case du dessus a decouvert.
+     */
+    {
+      const c = ctx.djCarte(11, 14, 10);
+      // on force un couloir est-ouest : du sol en (5,5), de la foret dessus et dessous
+      const pose = (x, y, mur) => { c.mur[y * c.w + x] = mur ? 1 : 0; };
+      pose(5, 4, true); pose(5, 5, false); pose(5, 6, true); pose(5, 7, true);
+      const t = 60;
+      ok('au-dessus d un CHEMIN, le feuillage ne depasse pas la hauteur du mur',
+        'mur en 5,6 sous le sol de 5,5 : deborde de ' + ctx.djDebord(c, 5, 6, t).toFixed(1)
+          + ' px pour une case de ' + t,
+        Math.abs(ctx.djDebord(c, 5, 6, t) - t * ctx.DJ_HAUT) < 0.001);
+      ok('... et cette hauteur laisse le CENTRE de la case du dessus a decouvert',
+        'le mur monte a ' + ctx.DJ_HAUT + ' de case, le centre est a 0,50',
+        ctx.DJ_HAUT < 0.5);
+      ok('... au-dessus d une autre case de foret, il deborde largement',
+        'mur en 5,7 sous le mur de 5,6 : ' + ctx.djDebord(c, 5, 7, t).toFixed(1)
+          + ' px contre ' + ctx.djDebord(c, 5, 6, t).toFixed(1) + ' au bord du chemin',
+        ctx.djDebord(c, 5, 7, t) > ctx.djDebord(c, 5, 6, t) + t * 0.5);
+      ok('... et hors de la carte compte comme du plein, pas comme un trou',
+        'bord haut : ' + ctx.djDebord(c, 5, 0, t).toFixed(1) + ' px',
+        ctx.djDebord(c, 5, 0, t) > t * ctx.DJ_HAUT);
+    }
+
     /* ------------------------------------- LES TACHES NE CONNAISSENT PAS LA CASE ---
      * C'est la regle qui a sorti la foret du carrelage : une tache appartient a un
      * carreau de plusieurs cases et non a une case, donc deux cases voisines dessinent

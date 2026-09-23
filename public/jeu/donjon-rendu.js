@@ -678,6 +678,30 @@ var DJ_HAUT = 0.48;            // la hauteur d'un mur, en part de case
  * La lumiere vient DU CIEL et non d'une torche : la clarte d'un bouquet se lit a sa
  * HAUTEUR dans le mur, pas a son rang dans la boucle.
  */
+/**
+ * JUSQU'OU LE FEUILLAGE DEBORDE SUR LA RANGEE DU DESSUS — et c'est la question qui decide si un
+ * chemin se voit ou non.
+ *
+ * Un bouquet doit mordre sur la rangee du dessus : c'est ce qui donne la profondeur a une
+ * masse d'arbres. Mais la borne etait la MEME partout (`h + 0,6 case`, soit plus d'une
+ * case au-dessus du bord), y compris quand la rangee du dessus est un CHEMIN : le
+ * feuillage d'un mur repeignait alors la case de sol qui le precede, centre compris, et
+ * un couloir disparaissait purement et simplement. Mesure avant correction, sur huit
+ * etages : jusqu'a DOUZE POUR CENT des cases de sol a l'ecran avaient leur coeur
+ * repeint, certaines entierement — et le voisinage type etait `###/.../###`, c'est-a-dire
+ * un couloir.
+ *
+ * La borne depend donc du VOISIN DU NORD. Sur de la foret, on deborde largement : ce
+ * qu'on recouvre est deja du feuillage. Sur du sol, on s'arrete a la hauteur du mur, tout
+ * comme un mur de pierre — et c'est la que se joue la marge : `DJ_HAUT` vaut 0,48 quand
+ * le centre de la case du dessus tombe a 0,50. Deux centiemes de case, et le chemin se
+ * voit. Si un jour `DJ_HAUT` passe au-dessus de 0,5, il disparaitra de nouveau.
+ */
+function djDebord(carte, x, y, t) {
+  var h = t * DJ_HAUT;
+  return djLibre(carte, x, y - 1) ? h : h + t * 0.6;
+}
+
 function djFeuillage(g, e, P, x, y, px, py, t, vis) {
   var n = djH2(x, y), v = (n % 13) - 6, h = t * DJ_HAUT;
   var S = !djLibre(e.carte, x, y + 1);
@@ -695,10 +719,10 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
   g.fillStyle = djRgb(mur, v * ec);
   g.fillRect(px - 1, py - h, t + 3, t + h + 2);
   g.save();
-  // On borne EN LARGEUR seulement : un bouquet doit pouvoir mordre sur la rangee du
-  // dessus (c'est ce qui donne la profondeur), jamais sur l'herbe d'a cote.
+  /* JUSQU'OU LE FEUILLAGE DEBORDE : voir `djDebord`, juste au-dessus. */
+  var monte = djDebord(e.carte, x, y, t);
   g.beginPath();
-  g.rect(px - 1, py - h - t * 0.6, t + 3, t + h + t * 0.6 + 2);
+  g.rect(px - 1, py - monte, t + 3, t + monte + 2);
   g.clip();
   // 2. le TRONC, une case sur cinq et seulement au bord sud : un tronc au milieu d'une
   // haie ne se verrait pas, et on l'aurait paye pour rien.
