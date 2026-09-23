@@ -1915,6 +1915,43 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
     h.pv = h.pvMax;
 
+    /* LA CADENCE. Le tour se resout en 130 ms : laisse libre, le heros traversait la
+     * salle a la vitesse ou le moteur sait la calculer, et on lachait le stylet trois
+     * cases trop loin. Un pas maintenu prend 0,4 s — et une seconde des qu'un ennemi
+     * est sous les yeux, puisque c'est la qu'on doit pouvoir changer d'avis. */
+    ok('personne en vue : un tour maintenu prend 0,4 s',
+      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === 400);
+    ok('... et le pas suivant attend vraiment ce delai',
+      'a 399 ms : ' + ctx.djDoigtDu(e, h, 1399, 1000)
+        + ' | a 400 ms : ' + ctx.djDoigtDu(e, h, 1400, 1000),
+      ctx.djDoigtDu(e, h, 1399, 1000) === false && ctx.djDoigtDu(e, h, 1400, 1000) === true);
+
+    const rodeur = perso('gnark', 8, 'ennemi', 0);
+    rodeur.x = h.x + 2; rodeur.y = h.y;          // colle, donc forcement en ligne de vue
+    e.acteurs.push(rodeur);
+    ok('un ennemi sous les yeux fait passer le tour a 1 s',
+      'en vue : ' + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiEnVue(e) === true && ctx.djDoigtDelai(e) === 1000);
+    ok('... et le pas de 0,4 s qui allait partir attend la seconde entiere',
+      'a 400 ms : ' + ctx.djDoigtDu(e, h, 1400, 1000)
+        + ' | a 1000 ms : ' + ctx.djDoigtDu(e, h, 2000, 1000),
+      ctx.djDoigtDu(e, h, 1400, 1000) === false && ctx.djDoigtDu(e, h, 2000, 1000) === true);
+    rodeur.pv = 0;
+    ok('... un ennemi ABATTU ne ralentit plus rien',
+      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === 400);
+    rodeur.pv = rodeur.pvMax;
+    // trop loin pour etre vu : c'est la meme portee que le dessin, donc le meme ecran
+    rodeur.x = Math.min(carte.w - 1, h.x + ctx.DJ_PORTEE + 2); rodeur.y = h.y;
+    ok('... ni un ennemi trop loin pour tenir dans la lumiere',
+      'a ' + Math.abs(rodeur.x - h.x) + ' cases (portee ' + ctx.DJ_PORTEE + ') : '
+        + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiEnVue(e) === false && ctx.djDoigtDelai(e) === 400);
+    e.acteurs.pop();
+    ok('la cadence ne passe jamais avant les regles du tour',
+      'tour non resolu, mille secondes plus tard : '
+        + (function () { h.choix = { t: 'attend' }; var r = ctx.djDoigtDu(e, h, 1e6, 0); h.choix = null; return r; }()),
+      (function () { h.choix = { t: 'attend' }; var r = ctx.djDoigtDu(e, h, 1e6, 0); h.choix = null; return r; }()) === false);
+
     // LACHER ARRETE. Sans ca le heros continuerait d'avancer vers le dernier endroit
     // montre, stylet leve.
     ctx.DJ_DOIGT = { x: 10, y: 10, minuteur: 0 };

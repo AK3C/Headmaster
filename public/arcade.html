@@ -5681,19 +5681,60 @@ if ($('#djBeau')) {
  * le GARDE : le heros avance vers l'endroit montre, et il suit la pointe quand elle se
  * deplace. Lacher arrete.
  *
- * LA CADENCE N'EST PAS UN MINUTEUR, c'est le tour de jeu. Un pas n'est demande que si le
- * precedent a ETE RESOLU (`a.choix` rendu a `null` par `djPas`) : sans cette condition on
- * ecraserait dix fois la meme intention pendant qu'un tour s'anime, et a deux joueurs on
- * ferait la queue toute seule en attendant l'autre. Le minuteur ne fait que reposer la
- * question — c'est le jeu qui decide quand elle a une reponse.
+ * DEUX CONDITIONS, ET ELLES NE DISENT PAS LA MEME CHOSE.
+ *
+ * 1. LE TOUR PRECEDENT DOIT ETRE RESOLU (`a.choix` rendu a `null` par `djPas`). Sans
+ *    cette condition on ecraserait dix fois la meme intention pendant qu'un tour s'anime,
+ *    et a deux joueurs on ferait la queue tout seul en attendant l'autre.
+ *
+ * 2. UNE CADENCE MINIMALE. Le tour resolu en 130 ms, le heros traversait la salle a la
+ *    vitesse ou le moteur sait la calculer — on lachait le stylet trois cases trop loin,
+ *    et on marchait sur un piege sans avoir eu le temps de le voir. Un pas maintenu
+ *    prend donc 0,4 s, et **une seconde des qu'un ennemi est sous les yeux** : c'est la
+ *    que chaque case compte, et c'est la qu'on doit pouvoir changer d'avis — lacher,
+ *    viser ailleurs, frapper.
+ *
+ * Le minuteur ne fait que reposer la question, et il la repose souvent (50 ms) : c'est
+ * ce qui rend la cadence juste a un vingtieme de seconde pres, et c'est ce qui permet a
+ * un ennemi qui SURGIT pendant l'attente de l'allonger avant meme le pas suivant.
  */
 var DJ_DOIGT = null;
+var DJ_PAS_CALME = 400;      // un tour, stylet maintenu, personne en vue
+var DJ_PAS_COMBAT = 1000;    // un tour quand un ennemi est visible
 
 /** Un pas de plus est-il permis maintenant ? */
 function djDoigtPeut(e, a) {
   if (!e || e.fini || !a || a.pv <= 0) return false;
   if (a.dort > 0) return false;
   return !a.choix;
+}
+
+/**
+ * UN ENNEMI EST-IL SOUS LES YEUX ? La meme regle que le dessin — a portee d'un heros
+ * DEBOUT et en ligne de vue —, donc exactement ce qu'on voit a l'ecran. Prendre « sur la
+ * carte » dirait oui presque toujours, et « dans le cadre de la camera » dirait oui pour
+ * un Pokemon cache derriere une haie.
+ */
+function djEnnemiEnVue(e) {
+  if (!e || !e.carte || !e.acteurs) return false;
+  var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  if (!js.length) return false;
+  return e.acteurs.some(function (m) {
+    if (m.k !== 'ennemi' || m.pv <= 0) return false;
+    return js.some(function (h) {
+      return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_PORTEE
+        && djVoit(e.carte, h.x, h.y, m.x, m.y);
+    });
+  });
+}
+
+/** Le temps que doit durer un tour, stylet maintenu. */
+function djDoigtDelai(e) { return djEnnemiEnVue(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
+
+/** Le pas suivant est-il du ? `depuis` = l'instant ou le precedent a ete demande. */
+function djDoigtDu(e, a, maintenant, depuis) {
+  if (!djDoigtPeut(e, a)) return false;
+  return (maintenant - (depuis || 0)) >= djDoigtDelai(e);
 }
 
 function djDoigtArrete() {
@@ -5704,7 +5745,9 @@ function djDoigtArrete() {
 function djDoigtPas() {
   if (!DJ_DOIGT) return;
   if (!DJ || !$('#dj').classList.contains('on')) return djDoigtArrete();
-  if (!djDoigtPeut(DJ, djJoueur(1))) return;
+  var t = Date.now();
+  if (!djDoigtDu(DJ, djJoueur(1), t, DJ_DOIGT.dernier)) return;
+  DJ_DOIGT.dernier = t;
   djVise(DJ_DOIGT.x, DJ_DOIGT.y);
 }
 
@@ -5716,9 +5759,11 @@ if ($('#djVue') && $('#djVue').addEventListener) {
     // heros s'arrete au milieu du geste, sans que rien ne l'explique.
     if (cvDj.setPointerCapture) { try { cvDj.setPointerCapture(ev.pointerId); } catch (e) {} }
     djDoigtArrete();
-    DJ_DOIGT = { x: ev.clientX, y: ev.clientY, minuteur: 0 };
+    // LE PREMIER PAS PART TOUT DE SUITE : poser le stylet est un ordre, pas une
+    // demande. C'est le SUIVANT qui attend la cadence.
+    DJ_DOIGT = { x: ev.clientX, y: ev.clientY, minuteur: 0, dernier: Date.now() };
     djVise(ev.clientX, ev.clientY);
-    if (typeof setInterval === 'function') DJ_DOIGT.minuteur = setInterval(djDoigtPas, 90);
+    if (typeof setInterval === 'function') DJ_DOIGT.minuteur = setInterval(djDoigtPas, 50);
   });
   cvDj.addEventListener('pointermove', function (ev) {
     if (!DJ_DOIGT) return;                 // rien de pose : on ne suit pas un survol
