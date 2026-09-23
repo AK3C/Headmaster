@@ -282,7 +282,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #dj.on{display:flex}
 
-#djHaut{flex:1 1 56%;min-height:0;position:relative;overflow:hidden;background:#05070c}
+#djHaut{flex:1 1 62%;min-height:0;position:relative;overflow:hidden;background:#05070c}
 #djVue{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #djInfo{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
   padding:6px 9px;font-size:11px;font-weight:700;letter-spacing:.05em;color:#cfd8e6;
@@ -306,10 +306,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
  * une tablette, c'est une lampe. Assez clair pour que l'encre bleu nuit porte, assez
  * bas pour qu'on puisse regarder le donjon juste au-dessus.
  */
-#djBas{flex:1 1 44%;min-height:0;display:flex;gap:7px;
+/* 38 %, et pas moins : la plaque plus deux rangees de cases ont un plancher, et en
+   dessous la derniere rangee se fait couper par le bord de l'ecran. La rangee
+   « attendre / prêt » valait justement ces six points — c'est elle qu'on a rendue au
+   donjon, pas la moitie du bandeau. */
+#djBas{flex:1 1 38%;min-height:0;display:flex;gap:7px;
   padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#101a2c;
   border-top:2px solid #0a1220}
-.jr{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;padding:7px 8px;
+.jr{flex:1 1 0;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:5px;padding:7px 8px;
   background:#ece3cd;border:3px solid #17233a;border-radius:12px;position:relative}
 /* LE DOUBLE LISERE : un cadre sombre, un jonc clair a l'interieur. C'est ce qui donne
    l'epaisseur de fenetre des vieux jeux — une seule bordure fait « div ». */
@@ -348,8 +352,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .jr .xp i{display:block;height:100%;background:#4a9fe0;transition:width .3s}
 
 /* --- les quatre cases d'attaque --- */
-.jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;
-  gap:5px;min-height:0}
+/* `minmax(0,1fr)` ET NON `1fr` : une piste `1fr` ne descend jamais sous la hauteur
+   minimale de son contenu, donc les deux rangees debordaient du bandeau et la seconde se
+   faisait couper par le bord de l'ecran. Avec un minimum a zero, les cases se serrent au
+   lieu de sortir — c'est le texte qui se rogne, jamais la rangee entiere. */
+.jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;
+  grid-auto-rows:minmax(0,1fr);gap:5px;min-height:0}
 .jr .atk button{position:relative;display:flex;flex-direction:column;justify-content:center;
   gap:3px;border-radius:8px;padding:4px 7px;border:2px solid #17233a;background:#fbf6e8;
   text-align:left;min-height:0;overflow:hidden}
@@ -381,14 +389,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .jr .atk button.arme::after{content:'\25B6';position:absolute;left:2px;top:50%;
   transform:translateY(-50%);font:800 9px/1 var(--mono);color:#c8a21e}
 
-/* --- le pied : attendre, et l'etat --- */
-.jr .pied{display:flex;gap:6px;align-items:stretch;flex-wrap:nowrap}
-.jr .pied button{flex:1;padding:7px;border-radius:8px;background:#fbf6e8;border:2px solid #17233a;
-  font:800 10.5px/1 var(--mono);letter-spacing:.07em;color:#17233a}
-.jr .pied .etat{flex:none;display:grid;place-items:center;font:800 9px/1 var(--mono);
-  letter-spacing:.06em;padding:0 8px;border-radius:8px;white-space:nowrap;border:2px solid #17233a;
-  background:#fff0c8;color:#7a5a10}
-.jr .pied .etat.pret{background:#d8f0d0;color:#1d5a1d}
+/* L'ETAT A PRIS LA PLACE DE LA MENTION DU CONTROLE, sur la ligne du nom. « stylet » et
+   « clavier · ZQSD » servent la premiere minute ; savoir si l'autre a joue sert a CHAQUE
+   tour. Les deux ne peuvent pas cohabiter sans coûter une rangee, et une rangee ici,
+   c'est de la hauteur prise au donjon. */
+.jr .tete .c.pret{color:#1d5a1d}
+.jr .tete .c.ia{color:#5a6b86}
 .jr.ko{opacity:.5}
 
 /* ------------------------------------------------------------- le choix des heros ---
@@ -559,14 +565,12 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
   </div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
-      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
+      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c" id="djC1">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
       <div class="atk" id="djA1"></div>
-      <div class="pied"><button id="djW1">attendre</button><span class="etat" id="djE1"></span></div>
     </div>
     <div class="jr j2" id="djP2">
       <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="c" id="djC2">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
       <div class="atk" id="djA2"></div>
-      <div class="pied"><button id="djW2">attendre</button><span class="etat" id="djE2"></span></div>
     </div>
   </div>
 </section>
@@ -2584,8 +2588,12 @@ var DJ_MONDE = null;           // especes, attaques, table des types — tire un
 var DJ_IMAGES = {};            // num -> { img, l, h, n }  (planche de marche)
 var DJ_ANIM = 0;               // l'horloge du rendu
 
-var DJ_VUE = 15;               // largeur visee, en cases, pour une vue pleine
-var DJ_PORTEE = 7;             // a quelle distance on voit, en cases
+/* ONZE CASES DE LARGE, ET NON QUINZE. La case gagne un bon tiers, et le sprite avec :
+ * une planche PMD fait 32x40 pixels, dessinee sur une case de 54 px elle rendait un
+ * personnage haut comme un pouce. On voit moins de sol — c'est le prix, et il est juste :
+ * un donjon se decouvre, il ne se lit pas comme une carte. */
+var DJ_VUE = 11;               // largeur visee, en cases, pour une vue pleine
+var DJ_PORTEE = 8;             // a quelle distance on voit, en cases
 var DJ_SEUIL = 9;              // au-dela, l'ecran se coupe
 
 /* ------------------------------------------------------------------ le hasard ---
@@ -3529,7 +3537,11 @@ function djDessine() {
 
   var js = DJ.acteurs.filter(function (a) { return a.k === 'joueur'; });
   var j1 = js[0], j2 = js[1];
-  var tPlein = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 10)));
+  /* LA HAUTEUR DECIDE, PAS LA LARGEUR. L'ecran du donjon est large et bas : a onze
+   * cases de large il resterait 74 px par case, mais le diviseur vertical n'en laissait
+   * que 44 — passer `DJ_VUE` de 15 a 11 ne changeait donc presque rien. C'est ce
+   * diviseur-la qu'il fallait relacher : huit rangees au lieu de dix. */
+  var tPlein = Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
   var demi = Math.max(5, Math.floor(W / tPlein / 2) - 1);
   var vivants = js.filter(function (a) { return a.pv > 0; });
   DJ.coupe = (vivants.length === 2)
@@ -3540,7 +3552,10 @@ function djDessine() {
     djVueRend(g, 0, 0, W, H, (cx.x + cy.x) / 2, (cx.y + cy.y) / 2, tPlein, vivants.length ? vivants : js);
   } else {
     var lv = Math.floor(W / 2);
-    var t2 = Math.max(14, Math.floor(Math.min(lv / 10, H / 10)));
+    // Ecran coupe : chaque moitie est deux fois plus etroite, donc c'est la LARGEUR qui
+    // redevient la contrainte. On garde la meme regle verticale pour que la case ne
+    // change pas de taille au moment ou l'ecran se coupe.
+    var t2 = Math.max(14, Math.floor(Math.min(lv / 8, H / 8)));
     djVueRend(g, 0, 0, lv - 1, H, j1.x, j1.y, t2, [j1], j2);
     djVueRend(g, lv + 1, 0, W - lv - 1, H, j2.x, j2.y, t2, [j2], j1);
     g.fillStyle = '#1e2a3a';
@@ -4424,12 +4439,20 @@ function djRendBas() {
     }
     var pvn = $('#djPvn' + n);
     if (pvn) pvn.textContent = a ? a.pv + '/' + a.pvMax : '';
-    var etat = $('#djE' + n);
-    if (etat) {
-      var dit = !a || a.pv <= 0 ? 'K.O.' : a.dort > 0 ? 'dort'
-        : (DJ_SOLO && n === 2) ? 'IA' : a.choix ? 'prêt' : 'à toi';
-      etat.textContent = dit;
-      etat.classList.toggle('pret', !!(a && a.choix));
+    /* LE MOT DE DROITE dit ce qui compte MAINTENANT : l'etat du Pokemon quand il y en
+     * a un a dire (K.O., il dort, l'IA le tient, il a joue), et sinon la commande —
+     * qu'on oublie de toute facon apres la premiere minute. */
+    var c = $('#djC' + n);
+    if (c) {
+      var commande = n === 1 ? 'stylet' : (DJ_SOLO ? 'IA · COÉQUIPIER' : 'clavier · ZQSD · 1-4');
+      var dit = !a ? commande
+        : a.pv <= 0 ? 'K.O.'
+          : a.dort > 0 ? 'dort'
+            : (DJ_SOLO && n === 2) ? 'IA · COÉQUIPIER'
+              : a.choix ? 'PRÊT' : commande;
+      c.textContent = dit;
+      c.classList.toggle('pret', !!(a && a.pv > 0 && a.choix && !(DJ_SOLO && n === 2)));
+      c.classList.toggle('ia', !!(DJ_SOLO && n === 2));
     }
     djAttaquesRend(n, a);
   });
@@ -4861,8 +4884,10 @@ function djSoloMaj() {
   // peut pas dependre de ca.
   if (b) b.textContent = DJ_SOLO ? '● 1 JOUEUR' : '●● 2 JOUEURS';
   document.body.classList.toggle('djsolo', DJ_SOLO);
+  // La mention du joueur 2 est desormais rendue par `djRendBas`, qui sait aussi dire
+  // l'etat : on le laisse faire plutot que d'ecrire le texte a deux endroits.
   var c = $('#djC2');
-  if (c) c.textContent = DJ_SOLO ? 'IA · COÉQUIPIER' : 'clavier · ZQSD · 1-4';
+  if (c && !DJ) c.textContent = DJ_SOLO ? 'IA · COÉQUIPIER' : 'clavier · ZQSD · 1-4';
   if (DJ_MONDE) djChoixRend();
   if (DJ) djRendBas();
 }
@@ -4919,15 +4944,9 @@ if ($('#djBeau')) {
   };
   djBeauMaj();
 }
-[1, 2].forEach(function (n) {
-  var w = $('#djW' + n);
-  if (w) {
-    w.onclick = function () {
-      if (DJ_SOLO && n === 2) return;       // ce Pokemon-la ne nous appartient plus
-      djChoisit(djJoueur(n), { t: 'attend' });
-    };
-  }
-});
+/* PLUS DE BOUTON « ATTENDRE » — et rien n'est perdu : passer son tour se fait deja sans
+ * lui. Au stylet, on tape SA PROPRE case ; au clavier, S ou la barre d'espace. Un bouton
+ * qui double un geste existant coûtait une rangee entiere, prise au donjon. */
 if ($('#djVue') && $('#djVue').addEventListener) {
   $('#djVue').addEventListener('pointerdown', function (ev) {
     ev.preventDefault();
