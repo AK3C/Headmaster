@@ -279,6 +279,79 @@ async function amontVivant() {
   const parti = await jusqua('l absent est remplace par la machine', () => e1.vu.tour.tour > avantAbsence, 14000);
   ok('la descente reprend sans lui', parti);
 
+  /* ------------------------------------------------- LE RENDU DE L'AMI ---------- */
+
+  // Le seul endroit ou l'ECRAN du joueur 2 est verifie. `test/arcade.js` joue le donjon
+  // local, ou tout vit dans la meme page ; ici on monte le vrai `duo-client.js` sur un
+  // faux DOM, on lui donne un vrai bulletin, et on regarde ce que `djDessine` decide.
+  {
+    const vm = require('vm');
+    const fs = require('fs');
+    const JEU = path.join(RACINE, 'public', 'jeu');
+    // Un contexte 2D qui accepte tout : on ne verifie pas le dessin, on verifie les
+    // DECISIONS que le dessin prend au passage.
+    const g2d = new Proxy({}, {
+      get: (t, k) => (typeof k === 'string'
+        && /^(fillStyle|strokeStyle|globalAlpha|lineWidth|font|textAlign|imageSmoothing\w*|globalCompositeOperation|lineCap|lineJoin|filter|shadow\w*|textBaseline|miterLimit)$/.test(k)
+        ? '' : () => ({ addColorStop() {} })),
+      set: () => true,
+    });
+    const faux = (w, h) => ({
+      clientWidth: w, clientHeight: h, width: w, height: h, getContext: () => g2d,
+      classList: { add() {}, remove() {}, toggle() {} }, style: {}, children: [{ style: {} }],
+      textContent: '', appendChild() {}, setAttribute() {}, getAttribute() {}, addEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
+    });
+    const els = {};
+    const page = vm.createContext({
+      $: (sel) => (els[sel] = els[sel] || faux(sel === '#djVue' ? 1280 : 100, sel === '#djVue' ? 500 : 40)),
+      api: (p) => p, DUO_BASE: '/duo/essai', console,
+      window: { devicePixelRatio: 1, addEventListener() {}, URLSearchParams },
+      document: { createElement: () => faux(40, 40), querySelector: (sel) => els[sel] },
+      location: { search: '' }, URLSearchParams, performance: { now: () => Date.now() },
+      atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+      requestAnimationFrame: () => 0, setInterval: () => 0, setTimeout: () => 0,
+      fetch: () => Promise.reject(new Error('pas de reseau')),
+      EventSource: function () { this.addEventListener = () => {}; this.close = () => {}; },
+      Date, Math, JSON, Set, Uint8Array, Object,
+    });
+    for (const f of ['donjon-regles.js', 'donjon-rendu.js', 'duo-client.js']) {
+      vm.runInContext(fs.readFileSync(path.join(JEU, f), 'utf8'), page, { filename: f });
+    }
+
+    const DUO = require('../lib/duo');
+    const partie = {
+      graine: 7, etage: 1, tour: 3, journal: [], flottants: [], coups: [], traits: [],
+      types: {}, coupe: false, fini: '', descend: false, palier: 1, dernier: 5,
+      recrues: {}, solde: '', biome: 'foret', escalier: { x: 40, y: 30 },
+      carte: { w: 46, h: 34, mur: new Uint8Array(46 * 34), salles: [] },
+      vu: new Uint8Array(46 * 34).fill(1), liquide: new Set(), feux: [], pieges: {},
+      acteurs: [
+        { k: 'joueur', joueur: 1, pv: 20, pvMax: 20, x: 10, y: 10, num: 25, moves: [], types: ['Electric'], espece: 'pikachu', nom: 'Pikachu', niveau: 5 },
+        { k: 'joueur', joueur: 2, pv: 20, pvMax: 20, x: 22, y: 10, num: 891, moves: [], types: ['Fighting'], espece: 'kubfu', nom: 'Wushours', niveau: 5 },
+      ],
+    };
+    // Un tour du vrai cycle : le salon fabrique le bulletin, la page l'applique, l'ecran
+    // se dessine — et c'est le dessin qui decide de la coupure.
+    const tourDe = (distance, complet) => {
+      partie.acteurs[1].x = 10 + distance;
+      page.duoApplique(DUO.etat(partie, !!complet), !!complet);
+      page.djDessine();
+      return page.DJ.coupe;
+    };
+
+    ok('le bulletin ne dit pas comment couper l ecran', 'coupe' in DUO.etat(partie, false), false);
+    ok('l ecran de l ami se coupe quand les heros s eloignent', tourDe(12, true), true);
+    // L'HYSTERESIS : il faut dix cases pour couper, mais on RESTE coupe jusqu'a huit —
+    // sinon l'ecran clignote des qu'on marche sur la limite. Elle vit dans la valeur
+    // precedente : le bulletin la remettait a zero a chaque tour, et l'ecran de l'ami
+    // revenait en vue unique la ou celui du joueur 1 restait separe.
+    ok('... et il RESTE coupe a neuf cases', tourDe(9), true);
+    ok('... et a huit', tourDe(8), true);
+    ok('... mais se recolle quand on se rejoint vraiment', tourDe(7), false);
+    ok('... et se recoupe si l on repart', tourDe(12), true);
+  }
+
   /* ------------------------------------------------- le battement RALENTIT ------- */
 
   // Le battement n'est pas une constante : une demi-seconde quand la voie est libre,

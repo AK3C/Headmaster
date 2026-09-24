@@ -344,12 +344,24 @@ Points a ne jamais perdre de vue :
     `duoApplique` repose les instants sur l'horloge du client. Les coordonnees de
     depart (`ax`/`ay`), elles, voyagent telles quelles : ce sont des cases, pas des
     heures. Le banc le verrouille.
+  - **LA COUPURE DE L'ECRAN N'EST PAS DANS LE BULLETIN.** Elle depend de la largeur de
+    la DALLE — l'iPad du joueur 1 n'a pas la meme que le PC du joueur 2 —, donc chacun
+    la decide chez lui, a chaque image, dans `djDessine`. L'envoyer avait un effet plus
+    vicieux que faux : `djSepare` garde une HYSTERESIS (dix cases pour couper, mais on
+    reste coupe jusqu'a huit) et cette memoire vit dans la valeur PRECEDENTE — que le
+    bulletin remettait a zero a chaque tour. L'ecran de l'ami revenait donc en vue
+    unique entre neuf et sept cases la ou celui du joueur 1 restait separe, ce qui se
+    lit comme « ca ne coupe pas ». `duoApplique` garde donc `coupe` de l'etat d'avant.
+  - **Le rendu de l'ami se verifie dans `test/duo.js`**, et nulle part ailleurs : le
+    banc y monte `duo-client.js` sur un faux DOM, lui donne un vrai bulletin fabrique
+    par l'arbitre, appelle `djDessine` et lit la decision. `test/arcade.js`, lui, joue
+    le donjon LOCAL.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (42 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (48 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

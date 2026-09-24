@@ -79,6 +79,11 @@ function duoApplique(b, complet) {
     e.feux = avant.feux;
   }
   e.vu = duoOctets(b.vu) || (avant && avant.vu) || null;
+  // LA COUPURE EST A NOUS. `djDessine` la decide a chaque image, d'apres la largeur de
+  // CET ecran, et `djSepare` s'appuie sur la valeur precedente pour ne pas clignoter a
+  // la limite. Repartir de zero a chaque bulletin, c'est effacer cette memoire vingt
+  // fois par minute — et c'est ce qui empechait l'ecran de l'ami de rester separe.
+  e.coupe = !!(avant && avant.coupe);
   e.types = (typeof DJ_MONDE !== 'undefined' && DJ_MONDE && DJ_MONDE.types) || (avant && avant.types) || {};
 
   // LES INSTANTS SE REPOSENT SUR NOTRE HORLOGE. Le salon n'envoie que des AGES — « ce
