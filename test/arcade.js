@@ -2186,6 +2186,56 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         opaques.length === 1 && opaques[0] === 'volcan');
     }
 
+    /* ------------------------ LA VITESSE DECIDE DE L ORDRE DU TOUR ---
+     * Les heros jouaient tous, puis les ennemis, chacun dans l ordre du tableau. Un
+     * Rattata et un Ronflex avancaient donc a la meme cadence, et la stat la plus
+     * lisible du jeu n avait aucun effet sur ce qu on voit.
+     */
+    {
+      const lent = perso('pousse', 5, 'joueur', 1);
+      const vite = perso('gnark', 5, 'ennemi', 0);      // gnark : 72 de base en vitesse
+      const trainard = perso('mousse', 5, 'ennemi', 0);    // 25 de base : le trainard du banc
+      const e7 = { carte: ctx.djCarte(3, 14, 10), liquide: new Set(), pieges: {}, types: {},
+        journal: [], flottants: [], escalier: { x: -9, y: -9 }, fini: '', tour: 0,
+        acteurs: [lent, vite, trainard] };
+      const nom = (a) => a.nom + '(' + a.stats.spe + ')';
+      const ordre = ctx.djOrdre(e7);
+      ok('dans un tour, le plus RAPIDE agit en premier',
+        ordre.map(nom).join(' → '),
+        ordre[0].stats.spe >= ordre[1].stats.spe && ordre[1].stats.spe >= ordre[2].stats.spe);
+      ok('... et un ennemi plus rapide que le heros passe AVANT lui',
+        nom(vite) + ' contre ' + nom(lent) + ' : ' + ordre.map((a) => a.k).join(', '),
+        vite.stats.spe > lent.stats.spe && ordre.indexOf(vite) < ordre.indexOf(lent));
+      ok('... un plus lent, APRES',
+        nom(trainard) + ' contre ' + nom(lent),
+        trainard.stats.spe < lent.stats.spe && ordre.indexOf(trainard) > ordre.indexOf(lent));
+
+      // a vitesse egale, le heros passe devant
+      const ex = perso('gnark', 5, 'ennemi', 0);
+      const moi = perso('gnark', 5, 'joueur', 1);
+      const e8 = Object.assign({}, e7, { acteurs: [ex, moi] });
+      const o8 = ctx.djOrdre(e8);
+      ok('... et a vitesse EGALE, le heros passe devant',
+        'les deux a ' + moi.stats.spe + ' : ' + o8.map((a) => a.k).join(' → '),
+        moi.stats.spe === ex.stats.spe && o8[0] === moi);
+
+      // les tombes ne jouent pas
+      trainard.pv = 0;
+      ok('... un acteur a terre ne prend plus son tour',
+        ctx.djOrdre(e7).length + ' acteurs sur 3',
+        ctx.djOrdre(e7).indexOf(trainard) < 0);
+      trainard.pv = trainard.pvMax;
+
+      // et l ordre SUIT la vitesse quand elle change (un niveau de plus, une evolution)
+      const avant = ctx.djOrdre(e7).indexOf(lent);
+      lent.base = { hp: 45, atk: 49, def: 49, spa: 65, spd: 65, spe: 200 };
+      ctx.djStats(lent);
+      ok('... et l ordre se refait a chaque tour, il n est pas fige',
+        'le heros passe du rang ' + avant + ' au rang ' + ctx.djOrdre(e7).indexOf(lent)
+          + ' quand sa vitesse monte a ' + lent.stats.spe,
+        ctx.djOrdre(e7).indexOf(lent) === 0 && avant > 0);
+    }
+
     /* ------------------------ ECHANGER DE PLACE AVEC SON ALLIE ---
      * Marcher dans son coequipier ne faisait rien : dans un couloir d une case de
      * large, celui de devant bloquait l autre et il fallait reculer en file indienne.

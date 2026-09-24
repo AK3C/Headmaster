@@ -302,12 +302,50 @@ function djEchange(e) {
   return true;
 }
 
+/**
+ * QUI AGIT EN PREMIER DANS UN TOUR : LE PLUS RAPIDE. Les heros jouaient tous, puis les
+ * ennemis, chacun dans l'ordre du tableau — la VITESSE ne servait qu'a calculer des
+ * degats. Un Rattata et un Ronflex avancaient donc a la meme cadence, et la stat la plus
+ * lisible du jeu n'avait aucun effet sur ce qu'on voit.
+ *
+ * L'ordre est donc refait a chaque tour sur `stats.spe`, heros et ennemis MELANGES : un
+ * adversaire plus rapide frappe AVANT qu'on ait bouge, un plus lent subit le deplacement
+ * qu'on vient de faire. C'est ce qui rend une fuite possible — et ce qui rend un ennemi
+ * rapide reellement dangereux.
+ *
+ * A VITESSE EGALE, LES HEROS PASSENT DEVANT. Le tour est parti de leur choix, et un
+ * tirage au sort se lirait comme une injustice sur un ecran partage. Le tri est STABLE
+ * (c'est garanti par le langage) : a egalite parfaite, l'ordre du tableau est conserve,
+ * donc le joueur 1 avant le joueur 2, toujours le meme.
+ */
+function djOrdre(e) {
+  return e.acteurs.filter(function (a) { return a.pv > 0; }).slice().sort(function (a, b) {
+    var va = (a.stats && a.stats.spe) || 0, vb = (b.stats && b.stats.spe) || 0;
+    if (vb !== va) return vb - va;
+    var ja = a.k === 'joueur', jb = b.k === 'joueur';
+    if (ja !== jb) return ja ? -1 : 1;
+    return 0;
+  });
+}
+
 function djPas(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
   djEchange(e);
-  joueurs.forEach(function (a) { djAgit(e, a, a.choix); a.choix = null; });
-  e.acteurs.filter(function (a) { return a.k === 'ennemi' && a.pv > 0; })
-    .forEach(function (a) { djAgit(e, a, djIA(e, a)); });
+  /* L'ordre est fige AU DEBUT du tour : un ennemi qu'une alarme fait accourir en plein
+   * tour ne joue pas le tour ou il arrive, et un acteur tombe entre-temps ne joue plus —
+   * d'ou le `pv > 0` relu au moment d'agir. */
+  djOrdre(e).forEach(function (a) {
+    if (a.pv <= 0) return;
+    if (a.k === 'joueur') {
+      var c = a.choix;
+      a.choix = null;
+      djAgit(e, a, c);
+    } else {
+      djAgit(e, a, djIA(e, a));
+    }
+  });
+  // un heros tombe avant son tour garde son choix en main : on le lui reprend
+  joueurs.forEach(function (a) { a.choix = null; });
   e.acteurs = e.acteurs.filter(function (a) { return a.pv > 0 || a.k === 'joueur'; });
   e.tour++;
   // La faim de Donjon Mystere, en plus doux : on ne meurt pas de faim, on cesse de se
