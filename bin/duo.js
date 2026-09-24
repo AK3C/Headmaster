@@ -237,8 +237,15 @@ async function route(req, res) {
     return res.end(fs.readFileSync(f));
   }
 
-  // les sprites et le monde : on repasse le plat de `server.js`, en lecture seule
+  // les sprites et le monde : on repasse le plat de `server.js`, en lecture seule.
+  // DEPUIS QUE CE PORT EST PUBLIC, le chemin est verifie caractere par caractere : un
+  // `..` encode (`%2e%2e`) traverse `new URL` sans etre resolu, et serait transmis tel
+  // quel a l'app — qui, elle, porte `/api/shell`. On n'accepte donc que ce qui
+  // ressemble a un sprite, et rien d'autre.
   if (req.method === 'GET' && p.startsWith('/api/pmd/')) {
+    if (!/^\/api\/pmd\/[A-Za-z0-9/_.-]*$/.test(p) || p.includes('..')) {
+      res.writeHead(404); return res.end('404');
+    }
     try {
       const r = await amont(p + (u.search || ''));
       if (VERBEUX) process.stdout.write(`   -> ${r.status} ${r.type} ${r.corps.length}o\n`);

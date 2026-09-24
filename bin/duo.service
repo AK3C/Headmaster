@@ -14,9 +14,14 @@ Type=simple
 User=ubuntu
 WorkingDirectory=/home/ubuntu/pd-cloud
 Environment=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
-# Le port reste local tant que le lien public n'est pas en place : joignable par
-# Tailscale, invisible d'Internet (ufw : deny incoming, allow in on tailscale0).
-Environment=PD_DUO_PORT=8790
+# LE 443, ET RIEN QUE LUI. C'est le seul port de cette machine ouvert sur Internet avec
+# quelque chose derriere : un jeu. Le 8787 — l'app, les agents, le terminal — reste
+# ferme, et c'est toute la raison d'avoir ecrit un service a part.
+Environment=PD_DUO_PORT=443
+# Le certificat est une COPIE deposee par certbot (bin/duo-cert.sh) : /etc/letsencrypt
+# est en 0700 root, et le salon tourne en `ubuntu`.
+Environment=PD_DUO_CERT=/home/ubuntu/.claude/phone_director/certs-duo/cert.pem
+Environment=PD_DUO_KEY=/home/ubuntu/.claude/phone_director/certs-duo/key.pem
 ExecStart=/usr/bin/node /home/ubuntu/pd-cloud/bin/duo.js
 Restart=always
 RestartSec=2
@@ -26,6 +31,10 @@ StandardError=journal
 # Ceinture et bretelles : le salon n'a aucune raison d'ecrire ailleurs que dans son
 # etat, ni de gagner des privileges. Ces garde-fous ne coutent rien et valent le jour
 # ou une faille apparait dans une route.
+# Un port sous 1024 demande un privilege — celui-la, et aucun autre. Passer le service
+# en root pour la seule raison d'ecouter le 443 aurait ete disproportionne.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
