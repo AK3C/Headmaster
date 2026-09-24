@@ -126,7 +126,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (363 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (369 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -156,6 +156,14 @@ Points a ne jamais perdre de vue :
   - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
     sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
     est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
+- **LA CAMERA ET LE SPRITE LISENT LA MEME POSITION** — `djOu(a)`, qui rend la case
+  pendant l'immobilite et un point entre deux cases pendant le pas. La camera se calait
+  sur `a.x` : le personnage glissait doucement et le DECOR sautait d'un coup sous ses
+  pieds, ce qu'on prend pour une camera nerveuse alors que c'est le sol qui se
+  teleporte. Mesure au navigateur sur un tour de 400 ms : la camera avancait sur 0 image
+  sur 23, elle avance sur 20. La **lueur** du heros en dependait aussi et trainait d'une
+  case derriere lui. Ce qui reste sur la case ENTIERE, et doit y rester : la decision de
+  couper l'ecran (`djSepare`) — une coupure qui bascule en plein pas clignote.
 - **UN PAS DURE CE QUE DURE LE TOUR.** Le glissement d'une case etait fige a 130 ms,
   quelle que soit la cadence : en accelere — stylet maintenu (400 ms) ou mode live
   (500 ms) — le personnage arrivait en un huitieme de seconde et restait plante les
