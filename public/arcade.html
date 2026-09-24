@@ -349,7 +349,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="djHaut">
     <canvas id="djVue"></canvas>
     <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
-    <div id="djBoutons"><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
+    <!-- LE BATTEMENT DU MODE LIVE : la seule chose qui dise combien de temps il reste
+         pour choisir. Un mode ou le tour part tout seul sans compte a rebours visible
+         se vit comme une main qui joue a votre place. -->
+    <div id="djBat"><i></i></div>
+    <div id="djBoutons"><button id="djLive" title="tour par tour, ou tour minuté">▪ TOUR PAR TOUR</button><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
     <div id="djJournal"></div>
   </div>
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le

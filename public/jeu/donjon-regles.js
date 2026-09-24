@@ -246,8 +246,65 @@ function djVoit(c, x0, y0, x1, y1) {
  * joueur 2 ne decide pas en sachant ce que le joueur 1 vient de faire. Sur un ecran
  * partage, c'est la seule facon d'etre a egalite.
  */
+/**
+ * ECHANGER DE PLACE AVEC SON ALLIE. Marcher dans son coequipier ne faisait RIEN : dans un
+ * couloir d'une case de large, celui qui etait devant bloquait l'autre, et il fallait
+ * reculer en file indienne pour se croiser.
+ *
+ * Qui a le droit de le decider n'est pas le meme selon le nombre de joueurs, et c'est
+ * volontaire :
+ *
+ *   — A UN JOUEUR, le heros decide SEUL : le second Pokemon est tenu par la machine, lui
+ *     demander son accord reviendrait a le demander a personne. L'IA, elle, n'a pas ce
+ *     droit — un coequipier qui pousse le joueur hors de sa case lui prendrait la main.
+ *   — A DEUX, IL FAUT LES DEUX. Un joueur qui deplacerait l'autre sans son accord
+ *     deciderait a sa place, et sur un ecran partage c'est la premiere source de
+ *     dispute. Les deux doivent avoir choisi d'aller sur la case de l'autre : l'echange
+ *     est alors ce que tout le monde a demande.
+ *
+ * L'echange consomme les deux tours — c'est un deplacement, pas un tour gratuit.
+ */
+function djEchange(e) {
+  var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  if (js.length !== 2) return false;
+  var un = js[0], deux = js[1];
+  var vers = function (a, b) {
+    return a.choix && a.choix.t === 'pas'
+      && a.x + a.choix.dx === b.x && a.y + a.choix.dy === b.y;
+  };
+  // le chef se cherche DANS CET ETAGE et non par `djJoueur`, qui lit la partie en cours :
+  // le banc fait tourner des etats qui ne sont pas la partie globale.
+  var chef = (un.joueur === 1) ? un : (deux.joueur === 1 ? deux : null);
+  var veut = DJ_SOLO
+    ? (!!chef && vers(chef, chef === un ? deux : un))
+    : (vers(un, deux) && vers(deux, un));
+  if (!veut) return false;
+  [un, deux].forEach(function (a) { a.ax = a.x; a.ay = a.y; a.at = Date.now(); });
+  var tx = un.x, ty = un.y;
+  un.x = deux.x; un.y = deux.y;
+  deux.x = tx; deux.y = ty;
+  un.dir = djLigne(Math.sign(un.x - un.ax), Math.sign(un.y - un.ay));
+  deux.dir = djLigne(Math.sign(deux.x - deux.ax), Math.sign(deux.y - deux.ay));
+  un.choix = null; deux.choix = null;
+  /* UN ALLIE ENDORMI SE POUSSE QUAND MEME — c'est meme la situation ou l'on en a le plus
+   * besoin, un dormeur en travers d'un couloir. Son tour est consomme par l'echange, on
+   * descend donc son compteur : sans ca on le deplacerait gratuitement et il dormirait
+   * plus longtemps que prevu. */
+  [un, deux].forEach(function (a) {
+    if (a.dort > 0) {
+      a.dort--;
+      if (a.dort === 0) djDit(e, a.nom + ' se réveille.', '');
+    }
+  });
+  // les deux ont bouge : ce qu'il y a sous leurs pieds compte
+  djDeclenche(e, un, un.x, un.y);
+  djDeclenche(e, deux, deux.x, deux.y);
+  return true;
+}
+
 function djPas(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  djEchange(e);
   joueurs.forEach(function (a) { djAgit(e, a, a.choix); a.choix = null; });
   e.acteurs.filter(function (a) { return a.k === 'ennemi' && a.pv > 0; })
     .forEach(function (a) { djAgit(e, a, djIA(e, a)); });

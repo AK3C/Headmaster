@@ -2158,6 +2158,65 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         opaques.length === 1 && opaques[0] === 'volcan');
     }
 
+    /* ------------------------ ECHANGER DE PLACE AVEC SON ALLIE ---
+     * Marcher dans son coequipier ne faisait rien : dans un couloir d une case de
+     * large, celui de devant bloquait l autre et il fallait reculer en file indienne.
+     * Qui decide de l echange depend du nombre de joueurs, et c est volontaire.
+     */
+    {
+      const carte4 = ctx.djCarte(21, 20, 14);
+      const un = perso('pousse', 5, 'joueur', 1);
+      const deux = perso('braise', 5, 'joueur', 2);
+      const e4 = { carte: carte4, liquide: new Set(), pieges: {}, types: {}, journal: [],
+        flottants: [], escalier: { x: -9, y: -9 }, fini: '', descend: false, tour: 0,
+        acteurs: [un, deux] };
+      const pose = () => {
+        un.x = 5; un.y = 5; un.ax = 5; un.ay = 5;
+        deux.x = 6; deux.y = 5; deux.ax = 6; deux.ay = 5;
+        un.choix = null; deux.choix = null;
+      };
+      const solo = ctx.DJ_SOLO;
+
+      // A DEUX : il faut que les DEUX l aient choisi
+      ctx.DJ_SOLO = false;
+      pose();
+      un.choix = { t: 'pas', dx: 1, dy: 0 };          // il va sur la case de l autre
+      deux.choix = { t: 'attend' };                   // qui, lui, ne bouge pas
+      ctx.djEchange(e4);
+      ok('a deux, marcher dans son allie ne le pousse PAS',
+        'joueur 1 en ' + un.x + ',' + un.y + ' | joueur 2 en ' + deux.x + ',' + deux.y,
+        un.x === 5 && deux.x === 6);
+      pose();
+      un.choix = { t: 'pas', dx: 1, dy: 0 };
+      deux.choix = { t: 'pas', dx: -1, dy: 0 };       // les deux se croisent
+      const fait = ctx.djEchange(e4);
+      ok('... mais si les DEUX le choisissent, ils echangent',
+        'echange ' + fait + ' : joueur 1 en ' + un.x + ',' + un.y
+          + ' | joueur 2 en ' + deux.x + ',' + deux.y,
+        fait === true && un.x === 6 && deux.x === 5);
+      ok('... et l echange consomme les deux tours',
+        'choix : ' + JSON.stringify(un.choix) + ' / ' + JSON.stringify(deux.choix),
+        un.choix === null && deux.choix === null);
+
+      // A UN JOUEUR : le heros decide seul, l IA n a pas ce droit
+      ctx.DJ_SOLO = true;
+      pose();
+      un.choix = { t: 'pas', dx: 1, dy: 0 };
+      deux.choix = { t: 'attend' };
+      ctx.djEchange(e4);
+      ok('a un joueur, le heros echange SANS demander a la machine',
+        'joueur 1 en ' + un.x + ',' + un.y + ' | coequipier en ' + deux.x + ',' + deux.y,
+        un.x === 6 && deux.x === 5);
+      pose();
+      un.choix = { t: 'attend' };
+      deux.choix = { t: 'pas', dx: -1, dy: 0 };       // c est l IA qui pousse
+      ctx.djEchange(e4);
+      ok('... mais le coequipier de la machine ne pousse jamais le joueur',
+        'joueur 1 en ' + un.x + ',' + un.y + ' | coequipier en ' + deux.x + ',' + deux.y,
+        un.x === 5 && deux.x === 6);
+      ctx.DJ_SOLO = solo;
+    }
+
     /* ------------------- LE COEQUIPIER SAIT CONTOURNER, L ENNEMI NON ---
      * Un ennemi ne calcule pas de chemin : il voit, il vient, il frappe, et c est
      * voulu. Le coequipier n a pas ce droit — il doit pouvoir REJOINDRE. Il suivait la

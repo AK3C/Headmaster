@@ -336,7 +336,22 @@
   #djGo{bottom:8px;padding:9px 20px}
 }
 
-#djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto}
+/* QUATRE BOUTONS DANS UN COIN, et l'arcade a quatre crans de taille : sur le plus petit
+   la rangee sortait de l'ecran par la droite. Elle passe donc a la ligne plutot que de
+   deborder — un bouton qu'on ne peut pas taper ne sert a rien. */
+#djBoutons{position:absolute;right:8px;top:6px;display:flex;gap:6px;pointer-events:auto;
+  flex-wrap:wrap;justify-content:flex-end;max-width:min(82%,340px)}
+/* LE BATTEMENT. Un filet de 3 px en tranche haute de l'ecran du donjon : il se remplit
+   entre deux tours et dit, sans un mot, le temps qu'il reste pour choisir. Il vire a
+   l'ambre des qu'un ennemi est en vue — c'est la que le battement s'allonge, et c'est la
+   qu'on regarde la barre. Hors mode live, il n'existe pas. */
+#djBat{position:absolute;left:0;right:0;top:0;height:3px;z-index:3;display:none;
+  background:#0a1220cc;pointer-events:none}
+#djBat.on{display:block}
+#djBat i{display:block;height:100%;width:0;background:var(--vert);
+  box-shadow:0 0 7px rgba(47,158,110,.55)}
+#djBat.chaud i{background:var(--ambre);box-shadow:0 0 7px rgba(210,153,34,.6)}
+#djLive.on{border-color:var(--ambre);color:#ffd166;background:#1a1408cc}
 /* Le coequipier tenu par la machine reste LISIBLE mais se distingue : on ne doit pas
    essayer de le piloter, et on doit quand meme voir ses points de vie. */
 body.djsolo .jr.j2{opacity:.84}

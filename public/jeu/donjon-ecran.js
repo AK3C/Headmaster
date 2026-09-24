@@ -282,25 +282,44 @@ function djChoisit(a, choix) {
   // A UN JOUEUR, le coequipier decide MAINTENANT, sur l'etat d'avant le tour — comme le
   // ferait un second joueur. Le faire decider apres coup lui donnerait de voir le coup
   // du heros avant de jouer le sien, ce qu'aucun joueur humain ne peut faire.
-  if (DJ_SOLO && a.joueur === 1) {
+  //
+  // EN LIVE, il decide AU BATTEMENT et non ici : rien ne change entre les deux instants
+  // — aucun tour ne se resout pendant l'attente —, il ne voit donc pas davantage, et on
+  // s'epargne un parcours en largeur a chaque fois que la pointe bouge, soit vingt fois
+  // par seconde stylet maintenu.
+  if (!DJ_LIVE && DJ_SOLO && a.joueur === 1) {
     var co = djJoueur(2);
     if (co && co.pv > 0) co.choix = djPartenaire(DJ, co);
   }
-  if (djPret(DJ)) {
-    djPas(DJ);
-    // LE DONJON A UNE FIN : franchir les marches du DERNIER etage le boucle. Le gardien
-    // les barre tant qu'il est debout — mais il arrive qu'aucune case ne puisse
-    // l'accueillir, et sans ce garde-fou la descente continuait alors sans fin.
-    if (DJ.descend && DJ.dernier && DJ.etage >= DJ.dernier) {
-      DJ.fini = 'gagne';
-      djDit(DJ, 'Vous remontez à l\'air libre : le donjon est bouclé !', 'bien');
-      djSolde(DJ, true);
-    } else if (DJ.descend) djPose(DJ, DJ.etage + 1);
-    if (DJ.fini === 'perdu') djDit(DJ, 'Votre équipe est tombée.', 'mal');
-  }
+  // EN LIVE, C'EST L'HORLOGE QUI TRANCHE : le choix est note, rien de plus. On peut en
+  // changer jusqu'au battement, et c'est tout l'interet du mode.
+  if (!DJ_LIVE && djPret(DJ)) djResout();
   djRendBas();
   djRendHaut();
   if (DJ.fini) djFinRend();
+}
+
+/**
+ * RESOUDRE LE TOUR — le seul endroit ou le monde avance. Les deux modes y arrivent par
+ * des chemins differents : le tour par tour quand TOUT LE MONDE a choisi, le live quand
+ * le battement tombe. Le reste (descendre, boucler, tomber) est identique, et c'est
+ * pourquoi il vit ici et non dans l'un des deux.
+ */
+function djResout() {
+  if (!DJ || DJ.fini) return;
+  djPas(DJ);
+  // LE BATTEMENT REPART D'ICI, en mode live : de la resolution, et non de l'instant ou
+  // l'on a choisi. Sans ca, un tour resolu tard rognerait le suivant.
+  DJ.bat = Date.now();
+  // LE DONJON A UNE FIN : franchir les marches du DERNIER etage le boucle. Le gardien
+  // les barre tant qu'il est debout — mais il arrive qu'aucune case ne puisse
+  // l'accueillir, et sans ce garde-fou la descente continuait alors sans fin.
+  if (DJ.descend && DJ.dernier && DJ.etage >= DJ.dernier) {
+    DJ.fini = 'gagne';
+    djDit(DJ, 'Vous remontez à l\'air libre : le donjon est bouclé !', 'bien');
+    djSolde(DJ, true);
+  } else if (DJ.descend) djPose(DJ, DJ.etage + 1);
+  if (DJ.fini === 'perdu') djDit(DJ, 'Votre équipe est tombée.', 'mal');
 }
 
 /**
@@ -830,6 +849,7 @@ function djBoucle() {
     if (!DJ || !$('#dj').classList.contains('on')) return;
     DJ_ANIM++;
     djDessine();
+    djBatRend();
     djBoucle();
   });
 }
@@ -991,6 +1011,11 @@ var DJ_PAS_COMBAT = 1000;    // un tour quand un ennemi est visible
 function djDoigtPeut(e, a) {
   if (!e || e.fini || !a || a.pv <= 0) return false;
   if (a.dort > 0) return false;
+  // EN LIVE, L'INTENTION SE REECRIT jusqu'au battement : la pointe qui glisse doit
+  // pouvoir changer la direction d'un tour deja pose — c'est l'horloge qui la consomme,
+  // pas le fait de l'avoir posee. En tour par tour, un choix rendu attend l'autre
+  // joueur, et l'ecraser vingt fois par seconde ne servirait qu'a faire la queue.
+  if (DJ_LIVE) return true;
   return !a.choix;
 }
 
@@ -1017,8 +1042,11 @@ function djEnnemiEnVue(e) {
   });
 }
 
-/** Le temps que doit durer un tour, stylet maintenu. */
-function djDoigtDelai(e) { return djEnnemiEnVue(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
+/** Le temps que doit durer un tour, stylet maintenu. EN LIVE il n'y en a pas : le
+ *  battement donne la cadence, la pointe ne fait plus que viser. Deux horloges l'une
+ *  sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet un toutes les
+ *  0,5 s. */
+function djDoigtDelai(e) { return DJ_LIVE ? 0 : (djEnnemiEnVue(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME); }
 
 /** Le pas suivant est-il du ? `depuis` = l'instant ou le precedent a ete demande. */
 function djDoigtDu(e, a, maintenant, depuis) {
@@ -1062,6 +1090,139 @@ if ($('#djVue') && $('#djVue').addEventListener) {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (nom) {
     cvDj.addEventListener(nom, function () { djDoigtArrete(); });
   });
+}
+
+/* ======================================================= LE TOUR QUI N'ATTEND PAS ===
+ * DEUX FACONS DE JOUER LE MEME DONJON, et un bouton en haut a droite pour passer de
+ * l'une a l'autre.
+ *
+ * TOUR PAR TOUR (par defaut) : le monde ne bouge que lorsque tout le monde a choisi.
+ * C'est la regle d'un roguelike, et c'est ce qui permet de reflechir trois minutes
+ * devant une salle monstre.
+ *
+ * LIVE : le tour part TOUT SEUL au bout d'un battement — DEUX SECONDES quand un ennemi
+ * est a l'ecran, UNE DEMI-SECONDE sinon. On a le temps de choisir, ou on ne l'a pas
+ * pris : le donjon avance quand meme, avec ce qui etait pose a cet instant (rien = on
+ * attend, ce qui est un choix comme un autre).
+ *
+ * Trois decisions, et ce sont elles qui font le mode :
+ *
+ * 1. LE BATTEMENT EST LA SEULE HORLOGE. Meme les deux joueurs prets n'avancent pas le
+ *    tour : sinon le mode live se resumerait au tour par tour plus une avance forcee, et
+ *    surtout la cadence dependrait de la vitesse des doigts — exactement ce qu'on vient
+ *    retirer. Le tempo est une regle du monde, pas une consequence du jeu.
+ *
+ * 2. DEUX SECONDES QUAND ON VOIT QUELQU'UN, et pas une constante. Une demi-seconde en
+ *    combat ne laisse pas lire quatre attaques, et deux secondes dans un couloir vide
+ *    transforment la traversee d'un etage en salle d'attente. C'est le meme partage que
+ *    la cadence du stylet, pour la meme raison : la ou chaque case compte, on doit
+ *    pouvoir changer d'avis.
+ *
+ * 3. ON PEUT CHANGER D'AVIS JUSQU'AU BATTEMENT. Le choix n'est pas un engagement, c'est
+ *    une intention posee ; la derniere vaut. Sans ca, un doigt trop rapide condamnerait
+ *    les deux secondes qui restent.
+ *
+ * Le minuteur ne fait que reposer la question, toutes les 50 ms : c'est ce qui rend le
+ * battement juste a un vingtieme de seconde pres, et c'est ce qui permet a un ennemi qui
+ * SURGIT pendant l'attente de l'allonger avant meme que le tour parte.
+ */
+var DJ_LIVE = false;            // le tour part a l'horloge, et non a la decision
+var DJ_LIVE_CALME = 500;        // le battement quand personne n'est en vue
+var DJ_LIVE_COMBAT = 2000;      // ... et quand un ennemi est a l'ecran
+var DJ_BAT = null;              // le minuteur du battement
+
+/** Le temps d'un battement — la meme lecture d'ecran que la cadence du stylet. */
+function djLiveDelai(e) { return djEnnemiEnVue(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
+
+/** Le tour doit-il partir maintenant ? */
+function djLiveDu(e, maintenant) {
+  if (!DJ_LIVE || !e || e.fini) return false;
+  return (maintenant - (e.bat || 0)) >= djLiveDelai(e);
+}
+
+/** Ou en est le battement, de 0 a 1 — c'est ce que remplit le filet du haut. */
+function djLivePart(e, maintenant) {
+  if (!DJ_LIVE || !e) return 0;
+  var d = djLiveDelai(e);
+  return Math.max(0, Math.min(1, (maintenant - (e.bat || 0)) / Math.max(1, d)));
+}
+
+/**
+ * LE TOUR PART. Ce qui n'a pas ete choisi devient une ATTENTE — ne rien faire est un
+ * choix, et c'est celui qu'on a fait en ne touchant a rien. Seul le coequipier tenu par
+ * la machine fait exception : il n'a pas de doigts, il ne peut pas etre en retard.
+ */
+function djTourForce() {
+  if (!DJ || DJ.fini) return;
+  DJ.acteurs.forEach(function (a) {
+    if (a.k !== 'joueur' || a.pv <= 0 || a.choix) return;
+    a.choix = (DJ_SOLO && a.joueur === 2) ? djPartenaire(DJ, a) : { t: 'attend' };
+  });
+  djResout();
+  djRendBas();
+  djRendHaut();
+  if (DJ.fini) djFinRend();
+}
+
+function djBatArrete() {
+  if (DJ_BAT !== null && typeof clearInterval === 'function') clearInterval(DJ_BAT);
+  DJ_BAT = null;
+}
+
+function djBatTic() {
+  if (!DJ_LIVE || !DJ || DJ.fini) return djBatArrete();
+  if (!$('#dj') || !$('#dj').classList.contains('on')) return djBatArrete();
+  // L'ECRAN DE CHOIX SUSPEND LE BATTEMENT : on y descend une equipe, on n'y joue pas de
+  // tour. Sans ca, le premier tour partait avant qu'on ait vu l'etage.
+  if ($('#djChoix') && $('#djChoix').classList.contains('on')) { DJ.bat = Date.now(); return; }
+  if (!djLiveDu(DJ, Date.now())) return;
+  djTourForce();
+}
+
+/** Le filet du haut : il se remplit entre deux tours, et vire a l'ambre en combat. */
+function djBatRend() {
+  var b = $('#djBat');
+  if (!b || !b.classList) return;
+  var on = !!(DJ_LIVE && DJ && !DJ.fini);
+  b.classList.toggle('on', on);
+  if (!on) return;
+  b.classList.toggle('chaud', djEnnemiEnVue(DJ));
+  var i = b.children && b.children[0];
+  if (i && i.style) i.style.width = Math.round(djLivePart(DJ, Date.now()) * 100) + '%';
+}
+
+/** Poser le mode : le bouton, le battement, et le filet. Un seul endroit. */
+function djLiveMaj() {
+  var b = $('#djLive');
+  // Des points et des triangles, pas des emoji : une horloge ⏱ se dessine en carre vide
+  // sur tout ce qui n'embarque pas la police d'emoji — voir le bouton « 1 / 2 joueurs ».
+  if (b) {
+    b.textContent = DJ_LIVE ? '▶ LIVE' : '▪ TOUR PAR TOUR';
+    if (b.classList) b.classList.toggle('on', DJ_LIVE);
+  }
+  if (document.body && document.body.classList) document.body.classList.toggle('djlive', DJ_LIVE);
+  djBatArrete();
+  if (DJ_LIVE && DJ && !DJ.fini) {
+    DJ.bat = Date.now();
+    if (typeof setInterval === 'function') DJ_BAT = setInterval(djBatTic, 50);
+  }
+  djBatRend();
+}
+
+try { DJ_LIVE = localStorage.getItem('pd_dj_live') === '1'; } catch (err) {}
+if ($('#djLive')) {
+  $('#djLive').onclick = function () {
+    DJ_LIVE = !DJ_LIVE;
+    try { localStorage.setItem('pd_dj_live', DJ_LIVE ? '1' : '0'); } catch (err) {}
+    djLiveMaj();
+    // ON VENAIT PEUT-ETRE D'ETEINDRE L'HORLOGE sur un tour que tout le monde avait
+    // choisi : en tour par tour il resterait suspendu jusqu'au prochain geste.
+    if (!DJ_LIVE && DJ && !DJ.fini && djPret(DJ)) {
+      djResout(); djRendBas(); djRendHaut();
+      if (DJ.fini) djFinRend();
+    }
+  };
+  djLiveMaj();
 }
 
 /**
