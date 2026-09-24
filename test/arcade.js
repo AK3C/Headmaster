@@ -2186,6 +2186,32 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         opaques.length === 1 && opaques[0] === 'volcan');
     }
 
+    /* ---------------------------------------------- LA MINI-CARTE ---
+     * L ecran montre onze cases de large sur une carte qui en fait quarante-six : rien
+     * ne disait d ou l on venait. Elle ne montre QUE le sol deja vu, et les murs ne s y
+     * peignent pas du tout — ce qui reste transparent EST le mur. Une carte qui dessine
+     * la roche est une carte qu on ne lit pas : les deux couleurs se disputent le
+     * regard, au lieu qu il tombe sur le couloir.
+     */
+    ok('la mini-carte tient entre deux et quatre pixels par case',
+      [[820, 640], [1400, 900], [420, 300]].map((d2) => d2[0] + 'x' + d2[1] + ' -> '
+        + ctx.djMiniPas(d2[0], d2[1]) + ' px').join(' | '),
+      [[820, 640], [1400, 900], [420, 300]].every((d2) => {
+        const p2 = ctx.djMiniPas(d2[0], d2[1]);
+        return p2 >= 2 && p2 <= 4;
+      }));
+    ok('... et elle DISPARAIT quand la fenetre est trop petite pour elle',
+      '290x400 -> ' + ctx.djMiniPas(290, 400) + ' | 500x200 -> ' + ctx.djMiniPas(500, 200)
+        + ' | sans mesure -> ' + ctx.djMiniPas(0, 0),
+      ctx.djMiniPas(290, 400) === 0 && ctx.djMiniPas(500, 200) === 0
+        && ctx.djMiniPas(0, 0) === 0);
+    ok('... a 46 cases de large, elle ne prend jamais le tiers de l ecran',
+      (() => {
+        const p2 = ctx.djMiniPas(820, 640);
+        return Math.round(100 * (46 * p2 + 10) / 820) + ' % de la largeur pour ' + p2 + ' px/case';
+      })(),
+      (46 * ctx.djMiniPas(820, 640) + 10) / 820 <= 0.34);
+
     /* ------------------------ LA VITESSE DECIDE DE L ORDRE DU TOUR ---
      * Les heros jouaient tous, puis les ennemis, chacun dans l ordre du tableau. Un
      * Rattata et un Ronflex avancaient donc a la meme cadence, et la stat la plus

@@ -1331,6 +1331,104 @@ function djPasseFinale(g, cv, W, H, P) {
   g.fillRect(0, 0, W, H);
 }
 
+/* ================================================== LA MINI-CARTE ==========
+ * LE PLAN DE L'ETAGE, en haut a gauche, et il ne montre QUE CE QU'ON A DEJA VU. C'est la
+ * seule chose qui manquait pour s'orienter : l'ecran montre onze cases de large sur une
+ * carte qui en fait quarante-six, et rien ne disait d'ou l'on venait.
+ *
+ * DEUX PARTIS PRIS, tous deux repris des jeux de la serie :
+ *
+ *   — ON NE DESSINE QUE LE SOL. Les murs ne sont pas peints du tout : ce qui reste
+ *     transparent EST le mur. Une carte qui dessine la roche est une carte qu'on ne lit
+ *     pas, parce que les deux couleurs se disputent la lecture ; ici le regard tombe
+ *     tout de suite sur le couloir.
+ *   — ELLE EST DANS SON PROPRE CANEVAS. La vue se repeint soixante fois par seconde, la
+ *     carte ne change qu'au tour : la dessiner dans la vue reviendrait a repeindre mille
+ *     cinq cents cases par image pour une information qui bouge une fois par seconde.
+ */
+
+/** Combien de pixels par case, et ZERO quand il n'y a pas la place. Sur le plus petit
+ *  cran de l'arcade, la carte occuperait le quart de l'ecran : mieux vaut pas de carte
+ *  qu'une carte qui mange la vue. */
+function djMiniPas(W, H) {
+  if (!(W > 0) || !(H > 0)) return 0;
+  if (W < 300 || H < 220) return 0;
+  return Math.max(2, Math.min(4, Math.floor(Math.min(W * 0.3 / 46, H * 0.34 / 34))));
+}
+
+function djMiniRend(e) {
+  var cv = $('#djMini');
+  var vue = $('#djVue');
+  if (!cv || !vue || !e || !e.carte || !cv.getContext) return;
+  var pas = djMiniPas(vue.clientWidth, vue.clientHeight);
+  if (!pas) { if (cv.classList) cv.classList.add('off'); return; }
+  if (cv.classList) cv.classList.remove('off');
+  var C = e.carte, bord = 5;
+  var L = C.w * pas + bord * 2, Ht = C.h * pas + bord * 2;
+  var dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(L * dpr)) {
+    cv.width = Math.round(L * dpr); cv.height = Math.round(Ht * dpr);
+  }
+  cv.style.width = L + 'px';
+  cv.style.height = Ht + 'px';
+  var g = cv.getContext('2d');
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, L, Ht);
+
+  // 1. LE SOL DEJA VU. Rien d'autre — le vide, c'est le mur.
+  g.fillStyle = 'rgba(214,228,242,.72)';
+  for (var y = 0; y < C.h; y++) {
+    for (var x = 0; x < C.w; x++) {
+      if (!e.vu[y * C.w + x] || !djLibre(C, x, y)) continue;
+      g.fillRect(bord + x * pas, bord + y * pas, pas, pas);
+    }
+  }
+  // 2. L'EAU, parce qu'on ne la traverse pas : c'est un obstacle, pas un decor.
+  g.fillStyle = 'rgba(90,200,220,.78)';
+  (e.liquide ? [].slice.call(e.liquide) : []).forEach(function (k) {
+    var b = k.split(','), x2 = +b[0], y2 = +b[1];
+    if (!e.vu[y2 * C.w + x2]) return;
+    g.fillRect(bord + x2 * pas, bord + y2 * pas, pas, pas);
+  });
+  // 3. LES PIEGES DECOUVERTS. On a paye pour les connaitre ; les oublier est une
+  //    punition qu'on s'inflige deux fois.
+  g.fillStyle = 'rgba(224,80,56,.95)';
+  Object.keys(e.pieges || {}).forEach(function (k) {
+    if ((e.pieges[k] || {}).vu !== 2) return;
+    var b = k.split(',');
+    g.fillRect(bord + +b[0] * pas, bord + +b[1] * pas, pas, pas);
+  });
+  // 4. L'ESCALIER, en grand : c'est ce qu'on cherche.
+  if (e.escalier && e.vu[e.escalier.y * C.w + e.escalier.x]) {
+    g.fillStyle = '#fff4c4';
+    g.fillRect(bord + e.escalier.x * pas - pas * 0.5, bord + e.escalier.y * pas - pas * 0.5,
+      pas * 2, pas * 2);
+  }
+  // 5. LE CADRE DE LA VUE : sans lui on ne sait pas ou l'on regarde dans le plan.
+  var t = djTuileTaille(vue.clientWidth, vue.clientHeight, e.coupe);
+  var js = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  var j1 = js[0], j2 = js[1] || js[0];
+  if (j1 && t > 0) {
+    var cx = (j1.x + j2.x) / 2, cy = (j1.y + j2.y) / 2;
+    var nx = vue.clientWidth / t, ny = vue.clientHeight / t;
+    g.strokeStyle = 'rgba(255,255,255,.55)';
+    g.lineWidth = 1;
+    g.strokeRect(bord + (cx - nx / 2 + 0.5) * pas, bord + (cy - ny / 2 + 0.5) * pas,
+      nx * pas, ny * pas);
+  }
+  /* 6. LES DEUX HEROS, aux couleurs de leurs anneaux : on se cherche a la couleur. Le
+   *    JOUEUR 1 EST DESSINE EN DERNIER — a trois pixels par case, deux pastilles de
+   *    cases voisines se chevauchent, et celle du dessous devient introuvable. Celui
+   *    qu'on cherche en premier doit etre celui qui gagne. */
+  js.slice().reverse().forEach(function (a) {
+    if (a.pv <= 0) return;
+    g.fillStyle = a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+    var r = pas * 1.4;
+    g.fillRect(bord + a.x * pas - (r - pas) / 2, bord + a.y * pas - (r - pas) / 2, r, r);
+  });
+}
+
 function djActeurRend(g, a, ox, oy, t) {
   var px = ox + a.x * t + t / 2, py = oy + a.y * t + t / 2;
   var age = Date.now() - (a.at || 0);

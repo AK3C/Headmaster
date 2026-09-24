@@ -349,6 +349,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="djHaut">
     <canvas id="djVue"></canvas>
     <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
+    <!-- LA MINI-CARTE. Un canevas a part et non un dessin dans la vue : elle ne change
+         qu'au tour, la vue change soixante fois par seconde. -->
+    <canvas id="djMini"></canvas>
     <!-- LE BATTEMENT DU MODE LIVE : la seule chose qui dise combien de temps il reste
          pour choisir. Un mode ou le tour part tout seul sans compte a rebours visible
          se vit comme une main qui joue a votre place. -->

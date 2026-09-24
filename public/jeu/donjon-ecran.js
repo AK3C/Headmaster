@@ -250,6 +250,9 @@ function djCouleurType(t) {
 }
 
 function djRendHaut() {
+  // LA MINI-CARTE SE REFAIT ICI et non dans la boucle de dessin : elle ne change qu'au
+  // tour, la vue change soixante fois par seconde.
+  if (DJ) djMiniRend(DJ);
   var e = $('#djEtage');
   if (e) {
     e.textContent = DJ ? 'ÉTAGE ' + DJ.etage

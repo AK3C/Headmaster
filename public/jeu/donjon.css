@@ -22,6 +22,14 @@
   padding:6px 9px;font-size:11px;font-weight:700;letter-spacing:.05em;color:#cfd8e6;
   background:linear-gradient(#05070ccc,transparent);pointer-events:none}
 #djInfo .sp{flex:1}
+/* ------------------------------------------------------------- la mini-carte ---
+   EN HAUT A GAUCHE, sous la ligne de l'etage. Transparente, sans cadre, et SANS
+   evenements : c'est un repere, pas un bouton — un doigt qui la touche doit commander le
+   heros comme partout ailleurs sur l'ecran du haut. */
+#djMini{position:absolute;left:8px;top:26px;z-index:3;pointer-events:none;
+  border-radius:8px;background:rgba(8,16,26,.5);
+  box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#djMini.off{display:none}
 #djInfo b{color:var(--ambre)}
 #djJournal{position:absolute;left:0;right:0;bottom:0;padding:5px 9px 7px;font-size:11px;
   line-height:1.35;color:#c3cfe0;background:linear-gradient(transparent,#05070c 60%);
