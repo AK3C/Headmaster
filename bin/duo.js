@@ -350,14 +350,43 @@ setInterval(() => {
   }
 }, 1000);
 
-const serveur = http.createServer((req, res) => {
-  route(req, res).catch((e) => {
-    try { res.writeHead(500); res.end(String(e.message || e)); } catch (x) {}
-  });
-});
+/**
+ * TLS QUAND IL Y A UN CERTIFICAT, ET PAS AVANT.
+ *
+ * Tant que le salon n'est joignable que par Tailscale, le clair suffit : le tunnel est
+ * deja chiffre et rien ne sort de la machine. Le jour ou l'adresse devient publique, le
+ * clair n'est plus acceptable — le chemin secret EST le mot de passe, et il passerait
+ * en clair devant chaque routeur du trajet.
+ *
+ * On ne choisit donc pas entre deux modes : on regarde s'il y a un certificat. Ainsi la
+ * bascule ne demande pas de toucher au code, et un certificat renouvele s'applique au
+ * redemarrage du service.
+ */
+const CERT = val('--cert') || process.env.PD_DUO_CERT || '';
+const CLE = val('--key') || process.env.PD_DUO_KEY || '';
+
+function ecoute() {
+  const demande = (req, res) => {
+    route(req, res).catch((e) => {
+      try { res.writeHead(500); res.end(String(e.message || e)); } catch (x) {}
+    });
+  };
+  if (CERT && CLE) {
+    try {
+      const opts = { cert: fs.readFileSync(CERT), key: fs.readFileSync(CLE) };
+      return { s: https.createServer(opts, demande), schema: 'https' };
+    } catch (e) {
+      // Mieux vaut un salon en clair qu'un salon mort : on le DIT, et fort.
+      process.stderr.write(`duo : certificat illisible (${e.message}) — on repart en clair\n`);
+    }
+  }
+  return { s: http.createServer(demande), schema: 'http' };
+}
+
+const { s: serveur, schema } = ecoute();
 
 serveur.listen(PORT, () => {
-  process.stdout.write(`salon duo sur http://0.0.0.0:${PORT}${BASE}\n`);
+  process.stdout.write(`salon duo sur ${schema}://0.0.0.0:${PORT}${BASE}\n`);
 });
 
 module.exports = { P, BASE, SECRET };

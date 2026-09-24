@@ -22,11 +22,34 @@ const https = require('https');
 const SOURCE = 'https://mysterydungeonwiki.com/wiki/Explorers_of_Sky:List_of_Moves';
 const SORTIE = path.join(__dirname, '..', 'lib', 'moves-pmd.json');
 
-/* LES PORTEES QUI FRAPPENT PLUSIEURS CASES. Notre moteur n'a qu'un drapeau — `z` —
- * pour « ca touche tous les voisins » ; les autres portees de Donjon Mystere (une
- * ligne, dix cases, en diagonale a travers un coin) n'ont pas d'equivalent ici et
- * retombent sur la cible unique. */
-const ZONE = /^(All enemies within a 1-tile range|Enemies in the room|Enemies and allies in the room|Adjacent Pok)/;
+/* LES PORTEES, telles que la ROM les nomme. Elles ne sont pas decoratives : c'est la
+ * PORTEE qui explique la puissance. Tranch'Herbe vaut 2 parce qu'il balaie dix cases,
+ * Seisme 5 parce qu'il nettoie la salle entiere. Les prendre sans prendre la portee,
+ * c'est garder le prix sans la marchandise.
+ *
+ * Et le NOM de la portee dit aussi QUI est touche : la ROM ecrit « Enemy in front »
+ * mais « **Pokemon** within a 10 tile range » et « Enemies **and allies** in the room ».
+ * C'est la, noir sur blanc, la regle du tir ami — un rayon s'arrete sur le premier
+ * Pokemon de la ligne, allie compris, et c'est pour ca qu'on se place dans ces jeux.
+ *
+ * `p` = portee, `t` = touche tout le monde (allies compris), `y` = le diviseur de
+ * degats de la formule quand un coup arrose plusieurs cases.
+ */
+const PORTEES = [
+  [/^Enemy in front, cuts corners/,           { p: 2 }],
+  [/^Enemy in front/,                         { p: 1 }],
+  [/^Pok..?mon within a 10 tile range/,       { p: 3, t: 1 }],
+  [/^Enemy within 2 tiles/,                   { p: 4 }],
+  [/^Enemies and allies in the room/,         { p: 7, t: 1, y: 2 }],
+  [/^Enemies in the room/,                    { p: 6, y: 2 }],
+  [/^All enemies within a 1-tile range/,      { p: 5, y: 2 }],
+  [/^Adjacent Pok/,                           { p: 5, t: 1, y: 2 }],
+  [/^Facing tile and 2 flanking tiles/,       { p: 8, y: 2 }],
+];
+const porteeDe = (nom) => {
+  for (const [re, v] of PORTEES) if (re.test(nom)) return v;
+  return { p: 1 };                              // « User », « Special » : rien a viser
+};
 
 const idDe = (nom) => String(nom || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -55,12 +78,18 @@ const nu = (c) => c.replace(/<[^>]+>/g, '').replace(/&#160;|&nbsp;/g, ' ').repla
     const p = +c[7];
     if (p <= 0) continue;                       // les capacites de statut n'ont pas de degats
     const id = idDe(c[1]);
-    if (id) table[id] = ZONE.test(c[5]) ? { p, z: 1 } : { p };
+    if (!id) continue;
+    const q = porteeDe(c[5]);
+    table[id] = { p, pt: q.p };
+    if (q.t) table[id].t = 1;
+    if (q.y) table[id].y = q.y;
   }
   const n = Object.keys(table).length;
   if (n < 200) throw new Error('seulement ' + n + ' attaques lues — la page a change de forme');
 
   const vals = Object.values(table).map((x) => x.p).sort((a, b) => a - b);
+  const parPortee = {};
+  Object.values(table).forEach((x) => { parPortee[x.pt] = (parPortee[x.pt] || 0) + 1; });
   fs.writeFileSync(SORTIE, JSON.stringify({
     source: SOURCE,
     jeu: 'Pokemon Mystery Dungeon: Explorers of Sky',
@@ -71,6 +100,9 @@ const nu = (c) => c.replace(/<[^>]+>/g, '').replace(/&#160;|&nbsp;/g, ' ').repla
     table,
   }, null, 0) + '\n');
   console.log(n + ' attaques ecrites  |  puissance : min ' + vals[0] + ', mediane '
-    + vals[vals.length >> 1] + ', max ' + vals[vals.length - 1]
-    + '  |  a effet de zone : ' + Object.values(table).filter((x) => x.z).length);
+    + vals[vals.length >> 1] + ', max ' + vals[vals.length - 1]);
+  console.log('portees (1 devant · 2 au coin · 3 ligne · 4 deux cases · 5 voisins · '
+    + '6 salle · 7 salle+allies · 8 flancs) : '
+    + Object.keys(parPortee).sort().map((k) => k + '→' + parPortee[k]).join('  ')
+    + '  |  tir ami : ' + Object.values(table).filter((x) => x.t).length);
 })().catch((e) => { console.error(e.message); process.exit(1); });

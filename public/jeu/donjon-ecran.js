@@ -112,6 +112,29 @@ function djRendBas() {
   });
 }
 
+/**
+ * LA MARQUE DE PORTEE, devant le nom de l'attaque.
+ *
+ * Sans elle la portee n'existe pas : on ne peut pas choisir de tirer a six cases si
+ * rien ne dit que ce bouton-la tire. Un signe, pas un mot — la plaque fait 380 px sur
+ * un telephone et le nom mange deja la ligne.
+ *
+ *   →  tout droit, loin      ⇢  tout droit, deux cases
+ *   ◎  les huit voisins      ⦿  toute la salle          ⋔  devant et ses flancs
+ *
+ * La case d'en face n'a pas de marque : c'est le cas ordinaire, le marquer reviendrait
+ * a marquer les trois quarts des boutons.
+ */
+function djPorteeMarque(mv) {
+  var p = mv && mv.portee;
+  if (p === DJ_P_LIGNE) return '→ ';
+  if (p === DJ_P_DEUX) return '⇢ ';
+  if (p === DJ_P_VOISINS) return '◎ ';
+  if (p === DJ_P_SALLE || p === DJ_P_SALLETOUS) return '⦿ ';
+  if (p === DJ_P_FLANCS) return '⋔ ';
+  return '';
+}
+
 function djAttaquesRend(n, a) {
   var boite = $('#djA' + n);
   if (!boite) return;
@@ -123,10 +146,10 @@ function djAttaquesRend(n, a) {
     var b = document.createElement('button');
     if (!mv) { b.disabled = true; b.className = 'vide'; boite.appendChild(b); continue; }
     var t = document.createElement('span');
-    // LE ROND DE ZONE APPARTIENT A L'ATTAQUE, pas a son type : mis dans la pastille il
-    // lui prenait deux caracteres, et « ◎ ÉLECTRIK » finissait en « ◎ ÉLE… » meme en
-    // pleine largeur. Il se lit aussi bien devant le nom.
-    t.className = 'n'; t.textContent = (mv.zone ? '◎ ' : '') + mv.nom;
+    // LA MARQUE DE PORTEE APPARTIENT A L'ATTAQUE, pas a son type : mise dans la
+    // pastille elle lui prenait deux caracteres, et « ◎ ÉLECTRIK » finissait en
+    // « ◎ ÉLE… » meme en pleine largeur. Elle se lit aussi bien devant le nom.
+    t.className = 'n'; t.textContent = djPorteeMarque(mv) + mv.nom;
     var d = document.createElement('span');
     d.className = 'd';
     // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.

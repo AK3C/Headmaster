@@ -2968,9 +2968,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et les capacites sans degats ne sont pas des attaques',
       'growl dans la liste : ' + c.some((m) => m.i === 'growl'),
       c.every((m) => m.i !== 'growl'));
-    ok('... la fiche porte de quoi dessiner un bouton',
+    ok('... la fiche porte de quoi dessiner un bouton, portee comprise',
       JSON.stringify(c.find((m) => m.i === 'earthquake')),
-      c.find((m) => m.i === 'earthquake').z === 1
+      c.find((m) => m.i === 'earthquake').pt === 7          // toute la salle, allies compris
+        && c.find((m) => m.i === 'earthquake').tt === 1
         && c.find((m) => m.i === 'vinewhip').m === 'Fouet Lianes'
         && c[0].c === 'phy' && c[0].pp === 35);
 
@@ -3002,6 +3003,152 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         const l = table[id];
         return l.length && !l.some((x, i) => i && x.n < l[i - 1].n) && !l.some((x) => x.n > 100);
       }));
+  }
+
+  /* LES HUIT PORTEES.
+   *
+   * Sans elles, les 46 attaques a distance de Donjon Mystere avaient la puissance
+   * BASSE qu'il leur donne PARCE QU'elles portent loin — Tranch'Herbe vaut 2 parce
+   * qu'il balaie dix cases — et tapaient quand meme au contact. Le prix sans la
+   * marchandise : 1,8 fois moins fort que si on les avait simplement converties.
+   *
+   * Rien de tout cela ne se voit a l'ecran : un tir qui ne part pas rend « frappe dans
+   * le vide », exactement comme un coup mal oriente. C'est donc ici que ca se verifie. */
+  {
+    // un couloir droit de douze cases, sans mur au milieu
+    const c = { w: 14, h: 5, mur: new Uint8Array(14 * 5).fill(1) };
+    for (let x = 1; x < 13; x++) for (let y = 1; y < 4; y++) c.mur[y * 14 + x] = 0;
+    c.salles = [{ x: 1, y: 1, w: 12, h: 3 }];
+    const etat = () => ({ carte: c, vu: new Uint8Array(c.w * c.h), etage: 1, tour: 0,
+      journal: [], flottants: [], coups: [], traits: [], types: {},
+      escalier: { x: -9, y: -9 }, fini: '', acteurs: [] });
+    const pose = (e, a, x, y) => { a.x = x; a.y = y; a.ax = x; a.ay = y; e.acteurs.push(a); return a; };
+    const coup = (pt, extra) => Object.assign(
+      { id: 'x', nom: 'Essai', type: 'Normal', cat: 'phy', p: 10, pp: 9, reste: 9,
+        portee: pt, tous: 0, y: 1 }, extra || {});
+
+    // EST = la direction 2 (voir djLigne) : les cibles sont a droite du tireur.
+    const EST = ctx.djLigne(1, 0);
+
+    {
+      const e = etat();
+      const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
+      const loin = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
+      ok('une attaque de contact ne touche personne a six cases',
+        'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_DEVANT)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_DEVANT)).length === 0);
+      ok('... la meme a dix cases de portee le touche',
+        'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).map((z) => z.nom).join(),
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] === loin);
+      ok('... mais pas celle qui ne porte qu a deux cases',
+        'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_DEUX)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_DEUX)).length === 0);
+      loin.x = 4; loin.ax = 4;
+      ok('... qui le touche des qu il est a deux cases',
+        'a deux cases : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_DEUX)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_DEUX))[0] === loin);
+      loin.y = 3; loin.ay = 3;
+      ok('... et plus des qu il sort de l axe',
+        'en biais : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length === 0);
+    }
+
+    {
+      // UN MUR ARRETE LE RAYON. Sans ca, on canarde a travers la pierre.
+      const e = etat();
+      const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
+      pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
+      c.mur[2 * 14 + 5] = 1;
+      ok('un mur arrete le rayon',
+        'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length === 0);
+      c.mur[2 * 14 + 5] = 0;
+    }
+
+    {
+      /* LE TIR AMI. La ROM le dit dans le NOM de la portee : « Enemy in front », mais
+       * « **Pokemon** within a 10 tile range ». Un rayon s'arrete sur le premier
+       * Pokemon de la ligne — et c'est pour ca qu'on se place dans ces jeux. */
+      const e = etat();
+      const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
+      const ami = pose(e, perso('braise', 10, 'joueur', 2), 4, 2);
+      const cible = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
+      ok('un allie sur la ligne de tir la BARRE, et prend le coup si la portee le dit',
+        'sans tir ami : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length
+          + ' | avec : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] || {}).nom,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length === 0
+          && ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] === ami);
+      ami.x = 4; ami.y = 3; ami.ay = 3;
+      ok('... degage de l axe, le tir repart',
+        'cible : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] || {}).nom,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] === cible);
+    }
+
+    {
+      // LA SALLE. Seisme nettoie tout ce qui s'y trouve, allies compris.
+      const e = etat();
+      const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
+      const ami = pose(e, perso('braise', 10, 'joueur', 2), 3, 1);
+      const un = pose(e, perso('gnark', 10, 'ennemi', 0), 6, 1);
+      const deux = pose(e, perso('gnark', 10, 'ennemi', 0), 11, 3);
+      ok('une attaque de salle touche tous les ennemis de la salle, meme au bout',
+        'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).length,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).length === 2
+          && ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).indexOf(deux) >= 0);
+      const tout = ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLETOUS, { tous: 1 }));
+      ok('... et celle qui dit « allies compris » n epargne pas le coequipier',
+        'cibles : ' + tout.length + ' | le lanceur est epargne : ' + (tout.indexOf(moi) < 0),
+        tout.length === 3 && tout.indexOf(ami) >= 0 && tout.indexOf(moi) < 0);
+      ok('... et ses degats sont partages, comme le `Y` de la ROM le demande',
+        'plein : ' + ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 1 }, {}, 0.5).pts
+          + ' | partage : ' + ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 2 }, {}, 0.5).pts,
+        ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 2 }, {}, 0.5).pts
+          < ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 1 }, {}, 0.5).pts);
+    }
+
+    {
+      // L'ENNEMI TIRE AUSSI. Sinon la portee est un bouton « gagner » reserve au joueur.
+      const e = etat();
+      const proie = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2);
+      const tireur = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
+      tireur.moves = [coup(ctx.DJ_P_DEVANT), coup(ctx.DJ_P_LIGNE)];
+      ok('un ennemi qui sait tirer tire, au lieu de marcher sous le feu',
+        'attaque choisie : ' + ctx.djTirPossible(e, tireur, proie),
+        ctx.djTirPossible(e, tireur, proie) === 1);
+      const choix = ctx.djIA(e, tireur);
+      ok('... et son tour est bien un tir, pas un pas',
+        JSON.stringify(choix), choix.t === 'attaque' && choix.i === 1);
+      tireur.moves = [coup(ctx.DJ_P_DEVANT)];
+      ok('... celui qui ne sait pas tirer avance, comme avant',
+        JSON.stringify(ctx.djIA(e, tireur)), ctx.djIA(e, tireur).t === 'pas');
+    }
+
+    {
+      // LE TRAIT : un coup a six cases doit montrer d'ou il part.
+      const e = etat();
+      const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
+      const loin = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
+      const colle = pose(e, perso('gnark', 10, 'ennemi', 0), 3, 2);
+      ctx.djFrappe(e, moi, loin, coup(ctx.DJ_P_LIGNE));
+      ok('un tir laisse un trait qui part du tireur et va jusqu a sa cible',
+        JSON.stringify((e.traits[0] || {})),
+        e.traits.length === 1 && e.traits[0].x0 === 2 && e.traits[0].x1 === 8);
+      ctx.djFrappe(e, moi, colle, coup(ctx.DJ_P_DEVANT));
+      ok('... un coup au contact n en laisse pas : l elan le dit deja',
+        'traits : ' + e.traits.length, e.traits.length === 1);
+    }
+
+    {
+      // LA MARQUE SUR LE BOUTON. Une portee qu'on ne voit pas ne se joue pas.
+      const m = (pt) => ctx.djPorteeMarque({ portee: pt });
+      ok('chaque portee porte sa marque devant le nom de l attaque, sauf la plus banale',
+        'devant « ' + m(ctx.DJ_P_DEVANT) + '» · ligne « ' + m(ctx.DJ_P_LIGNE)
+          + '» · deux « ' + m(ctx.DJ_P_DEUX) + '» · voisins « ' + m(ctx.DJ_P_VOISINS)
+          + '» · salle « ' + m(ctx.DJ_P_SALLE) + '» · flancs « ' + m(ctx.DJ_P_FLANCS) + '»',
+        m(ctx.DJ_P_DEVANT) === '' && m(ctx.DJ_P_COIN) === ''
+          && new Set([m(ctx.DJ_P_LIGNE), m(ctx.DJ_P_DEUX), m(ctx.DJ_P_VOISINS),
+            m(ctx.DJ_P_SALLE), m(ctx.DJ_P_FLANCS)]).size === 5);
+    }
   }
 
   /* LA FORMULE DE DONJON MYSTERE.
@@ -3057,9 +3204,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et une attaque nee apres Donjon Mystere est ramenee a son echelle',
       'facteur ' + T.facteur + ' | attaques connues : ' + Object.keys(T.table).length,
       T.facteur >= 4 && T.facteur <= 7 && Object.keys(T.table).length >= 250);
-    ok('... celles qui touchent tout le voisinage sont marquees comme telles',
-      'Seisme : ' + JSON.stringify(T.table.earthquake),
-      T.table.earthquake.z === 1 && T.table.tackle.z === undefined);
+    ok('... chacune porte SA portee, et le nom de la portee dit qui elle touche',
+      'Seisme ' + JSON.stringify(T.table.earthquake)
+        + ' · Tranch Herbe ' + JSON.stringify(T.table.razorleaf)
+        + ' · Charge ' + JSON.stringify(T.table.tackle),
+      T.table.earthquake.pt === 7 && T.table.earthquake.t === 1     // salle + allies
+        && T.table.razorleaf.pt === 3 && T.table.razorleaf.t === 1  // dix cases, tir ami
+        && T.table.tackle.pt === 1 && T.table.tackle.t === undefined
+        && Object.values(T.table).filter((x) => x.pt >= 3).length >= 55);
 
     // 5. CE QUI COMPTE : le nombre de coups encaisses ne doit plus dependre du niveau.
     //    On rejoue un duel a armes egales, avec des stats et une puissance qui montent

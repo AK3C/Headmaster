@@ -246,6 +246,44 @@ Points a ne jamais perdre de vue :
   la mere ; et a egalite de niveau c'est la **puissance** qui departage, sinon
   `djMovesDe` (qui garde les quatre DERNIERS coups) jette Fatal-Foudre au profit de
   Vive-Attaque, par ordre alphabetique.
+- **LE DONJON A DEUX EN LIGNE : un salon a part, jamais le 8787.** `duo.service`
+  (`bin/duo.js`, port **8790**) est un PROCESSUS SEPARE qui ne sait faire qu'une chose :
+  jouer une partie de donjon. Ni agents, ni `/api/shell`, ni fichiers hors
+  `public/jeu` — c'est la condition pour qu'il puisse, un jour, etre joignable de
+  l'exterieur. Aujourd'hui il ne l'est pas : `ufw` reste en `deny incoming` et on y va
+  par Tailscale.
+  - **L'ARBITRE EST ICI, PAS SUR L'IPAD.** Les regles tirent au sort a chaque coup
+    (`Math.random` dans `djFrappe`, dans l'IA, dans le peuplement) : deux simulations
+    divergeraient au premier critique, il faut donc un seul cerveau. Et ce cerveau ne
+    peut pas etre la tablette — Safari suspend le JavaScript d'un onglet des qu'elle se
+    verrouille, la partie se figerait chaque fois qu'Antoine la pose.
+  - **AUCUNE REGLE N'EST REECRITE.** `lib/duo.js` charge `donjon-regles.js` et
+    `donjon-rendu.js` dans un `vm` et les appelle tels quels. Le decor est dans
+    `rendu.js` mais `djPose` s'en sert (`djBiome`, `djPassable`) : il faut charger les
+    DEUX. `donjon-ecran.js`, lui, branche des boutons des la premiere ligne — il reste
+    a la page. C'est pour ca que `djJoueur`, `djLongueur` et `djProfondeur` ont
+    demenage dans les regles : `djPartenaire` appelle la premiere, et le salon mourait
+    au premier coequipier tenu par la machine.
+  - **`ctx.DJ` DOIT POINTER SUR LA PARTIE.** Dans la page, `DJ` EST la partie, et
+    certaines regles lisent le global au lieu du parametre qu'on leur passe. Chaque
+    operation de `lib/duo.js` repose donc `ctx.DJ = e` avant d'appeler les regles.
+  - **Le bulletin part en deux temps** : la carte (1 564 octets de murs, 2 ko en base64)
+    a l'arrivee d'un etage et plus jamais ; le reste — qui est ou, les PV, le journal —
+    a chaque tour. `mur` et `vu` sont des `Uint8Array` : en JSON nu, chacun ferait
+    quarante kilo-octets d'objet `{"0":1,…}` par tour. Et `liquide` est un `Set` que
+    JSON rend en `{}` — il voyage en tableau et redevient un `Set` a l'arrivee, sinon on
+    marche sur une mare invisible.
+  - **Les deux joueurs ouvrent la MEME adresse** (`public/duo.html`) : `?j=1` commande
+    la descente, sans parametre on est le joueur 2. L'ecran local (`donjon-ecran.js`)
+    n'y est jamais charge — les deux tiendraient la meme partie, l'un en local et
+    l'autre en reseau.
+  - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
+    machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
+    s'arretait des qu'un ami fermait son couvercle.
+  - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
+    et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
+  - Banc : `node test/duo.js` (28 controles) — il lance un vrai salon et joue une vraie
+    partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

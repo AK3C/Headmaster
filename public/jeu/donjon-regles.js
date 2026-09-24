@@ -226,9 +226,9 @@ function djDegats(att, def, mv, chart, r) {
   var base = (a + mv.p) * DJ_K - d / 2 + 50 * Math.log(dedans) - 311;
   var eff = djEff(chart, mv.type, def.types);
   var stab = (att.types || []).indexOf(mv.type) >= 0 ? DJ_STAB : 1;
-  // `Y` de la ROM : une attaque qui touche tout le voisinage partage ses degats. Sans
-  // ca, une attaque de zone vaudrait autant qu'une attaque ciblee sur chaque voisin.
-  var y = mv.zone ? 2 : 1;
+  // `Y` de la ROM : une attaque qui arrose plusieurs cases partage ses degats. Sans ca,
+  // une attaque de salle vaudrait un coup plein sur chacun de ceux qu'elle touche.
+  var y = mv.y || 1;
   var pts = Math.round(base * eff * stab / y * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
@@ -470,7 +470,11 @@ function djAgit(e, a, choix) {
      * et pour une attaque de zone, c'est la premiere cible qui l'oriente — il faut bien
      * regarder quelque part, autant que ce soit quelqu'un. */
     var vise = cibles[0];
-    if (vise && (vise.x !== a.x || vise.y !== a.y)) {
+    // ON NE PIVOTE QUE VERS UN VOISIN. Pour un tir, la direction EST la visee : le
+    // rayon vient d'en partir, se « tourner vers la cible » avec deux signes ferait
+    // regarder en diagonale une cible alignee a six cases, et le tir suivant partirait
+    // de travers.
+    if (vise && Math.max(Math.abs(vise.x - a.x), Math.abs(vise.y - a.y)) === 1) {
       a.dir = djLigne(Math.sign(vise.x - a.x), Math.sign(vise.y - a.y));
     }
     a.frappeT = Date.now() + (e.retard || 0); a.frappeD = a.dir;
@@ -478,22 +482,110 @@ function djAgit(e, a, choix) {
   }
 }
 
-/** Qui l'attaque touche : tout ce qui est colle si elle est de zone, sinon ce qu'on vise. */
-function djCibles(e, a, mv) {
-  var colles = [];
+/* ----------------------------------------------------------------- LES PORTEES ---
+ *
+ * Donjon Mystere ne connait pas « une attaque = la case d'en face ». Il a HUIT portees,
+ * et c'est la portee qui explique la puissance : Tranch'Herbe vaut 2 parce qu'il balaie
+ * dix cases, Seisme 5 parce qu'il nettoie la salle entiere. Les trente-trois attaques a
+ * dix cases et les douze a deux cases tapaient au contact comme les autres — donc la
+ * puissance basse d'un tir long sans le tir long, soit 1,8 fois moins pour rien.
+ *
+ * Elles viennent de la table de la ROM (`lib/moves-pmd.json`), y compris QUI elles
+ * touchent : elle ecrit « Enemy in front » mais « **Pokemon** within a 10 tile range »
+ * et « Enemies **and allies** in the room ». C'est la, dans le nom, la regle du tir ami.
+ */
+var DJ_P_DEVANT = 1;        // la case d'en face
+var DJ_P_COIN = 2;          // la meme, meme a travers un coin de mur
+var DJ_P_LIGNE = 3;         // tout droit, jusqu'au premier Pokemon ou au premier mur
+var DJ_P_DEUX = 4;          // tout droit, mais deux cases
+var DJ_P_VOISINS = 5;       // les huit cases autour
+var DJ_P_SALLE = 6;         // toute la salle
+var DJ_P_SALLETOUS = 7;     // toute la salle, allies compris
+var DJ_P_FLANCS = 8;        // la case d'en face et ses deux flancs
+var DJ_LIGNE_MAX = 10;      // « within a 10 tile range », le chiffre est le leur
+
+/** Les huit cases autour d'un acteur, en commencant par celle qu'il regarde. */
+function djAutourDe(e, a, tous) {
+  var out = [];
   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
     if (!dx && !dy) continue;
     var la = djActeurEn(e, a.x + dx, a.y + dy);
-    if (la && la.k !== a.k && la.pv > 0) colles.push(la);
+    if (la && la.pv > 0 && (tous ? la !== a : la.k !== a.k)) out.push(la);
   }
-  if (!colles.length) return [];
-  if (mv && mv.zone) return colles;
-  // Sans zone : celui qu'on regarde, sinon le premier venu. Viser demanderait un geste
-  // de plus a chaque coup, pour un donjon ou l'on est presque toujours au contact.
+  return out;
+}
+
+/** La salle ou se tient un acteur — rien s'il est dans un couloir. */
+function djSalleDe(e, a) {
+  var s = (e.carte && e.carte.salles) || [];
+  for (var i = 0; i < s.length; i++) {
+    if (a.x >= s[i].x && a.x < s[i].x + s[i].w && a.y >= s[i].y && a.y < s[i].y + s[i].h) return s[i];
+  }
+  return null;
+}
+
+/**
+ * LE RAYON. Il part de la case d'en face et avance tout droit ; il s'arrete au premier
+ * MUR — une mare ne l'arrete pas, on tire par-dessus —, et au premier POKEMON, qu'il
+ * touche. Allie compris quand la portee le dit : c'est pour cela qu'on se place dans
+ * ces jeux, et la ROM le note dans le nom meme de la portee.
+ */
+function djRayon(e, a, max, tous) {
   var d = djDelta(a.dir);
+  if (!d[0] && !d[1]) return [];
+  for (var i = 1; i <= max; i++) {
+    var x = a.x + d[0] * i, y = a.y + d[1] * i;
+    if (!djLibre(e.carte, x, y)) return [];
+    var la = djActeurEn(e, x, y);
+    if (!la || la.pv <= 0) continue;
+    if (tous) return [la];
+    return la.k !== a.k ? [la] : [];      // un allie arrete le tir sans le prendre
+  }
+  return [];
+}
+
+/** Qui l'attaque touche, selon sa portee. */
+function djCibles(e, a, mv) {
+  var portee = (mv && mv.portee) || DJ_P_DEVANT;
+  var tous = !!(mv && mv.tous);
+  var d = djDelta(a.dir);
+
+  if (portee === DJ_P_LIGNE) return djRayon(e, a, DJ_LIGNE_MAX, tous);
+  if (portee === DJ_P_DEUX) return djRayon(e, a, 2, tous);
+
+  if (portee === DJ_P_VOISINS) return djAutourDe(e, a, tous);
+
+  if (portee === DJ_P_SALLE || portee === DJ_P_SALLETOUS) {
+    var s = djSalleDe(e, a);
+    // DANS UN COULOIR, une attaque de salle ne porte que sur ses voisins : il n'y a pas
+    // de salle a nettoyer, et elle ne doit pas se transformer en coup dans le vide.
+    if (!s) return djAutourDe(e, a, portee === DJ_P_SALLETOUS || tous);
+    return e.acteurs.filter(function (c) {
+      if (c === a || c.pv <= 0) return false;
+      if (portee === DJ_P_SALLE && !tous && c.k === a.k) return false;
+      return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
+    });
+  }
+
+  if (portee === DJ_P_FLANCS) {
+    // la case d'en face et les deux qui la flanquent : on tourne le vecteur d'un cran
+    // de chaque cote plutot que de coder neuf cas a la main.
+    var l = djLigne(d[0], d[1]);
+    return [l, (l + 7) % 8, (l + 1) % 8].map(function (dir) {
+      var q = djDelta(dir);
+      return djActeurEn(e, a.x + q[0], a.y + q[1]);
+    }).filter(function (c) { return c && c.pv > 0 && (tous ? c !== a : c.k !== a.k); });
+  }
+
+  // DEVANT, et « devant meme a travers un coin ». Les deux se confondent ici : nos
+  // heros se deplacent deja en diagonale sans se soucier des coins, refuser le coup
+  // la ou l'on accepte le pas serait incoherent.
   var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
-  if (devant && devant.k !== a.k && devant.pv > 0) return [devant];
-  return [colles[0]];
+  if (devant && devant.pv > 0 && (tous ? devant !== a : devant.k !== a.k)) return [devant];
+  // sinon le premier venu au contact : dans un donjon on est presque toujours colle, et
+  // viser demanderait un geste de plus a chaque coup.
+  var colles = djAutourDe(e, a, tous);
+  return colles.length ? [colles[0]] : [];
 }
 
 function djDelta(ligne) {
@@ -512,8 +604,12 @@ function djFrappe(e, a, c, mv) {
    * nombre, lui, n'apparait qu'une fois l'elan arrive au contact. */
   var quand = Date.now() + (e.retard || 0);
   c.touche = quand;
-  djCoup(e, c, (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff'),
-    quand + DJ_ELAN * 0.45);
+  var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
+  // AU-DELA D'UNE CASE, on montre le trajet avant l'impact : l'impact s'ouvre alors au
+  // bout du trait, et non de nulle part.
+  var loin = Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) > 1;
+  if (loin) djTrait(e, a, c, col, quand);
+  djCoup(e, c, col, quand + DJ_ELAN * (loin ? 0.62 : 0.45));
   var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
     : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
   djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
@@ -529,6 +625,33 @@ function djFrappe(e, a, c, mv) {
       djSolde(e, true);
     }
   }
+}
+
+/**
+ * UNE DE SES ATTAQUES ATTEINT-ELLE LA PROIE D'ICI ? Rend son rang, ou −1.
+ *
+ * On l'essaie pour de vrai : on oriente l'acteur vers la proie et on demande a
+ * `djCibles` ce que le coup toucherait. C'est la seule facon de ne pas reecrire les
+ * huit portees une deuxieme fois — et donc de ne pas les voir diverger au premier
+ * changement.
+ */
+function djTirPossible(e, a, proie) {
+  var garde = a.dir;
+  for (var i = 0; i < a.moves.length; i++) {
+    var mv = a.moves[i];
+    if (!mv || mv.reste <= 0 || mv.portee === DJ_P_DEVANT || mv.portee === DJ_P_COIN) continue;
+    // une portee droite se vise : on ne peut tirer que si la proie est SUR un des huit axes
+    if (mv.portee === DJ_P_LIGNE || mv.portee === DJ_P_DEUX || mv.portee === DJ_P_FLANCS) {
+      var dx = proie.x - a.x, dy = proie.y - a.y;
+      if (dx !== 0 && dy !== 0 && Math.abs(dx) !== Math.abs(dy)) continue;
+      a.dir = djLigne(Math.sign(dx), Math.sign(dy));
+    }
+    var vise = djCibles(e, a, mv);
+    if (vise.indexOf(proie) >= 0) return i;
+    a.dir = garde;
+  }
+  a.dir = garde;
+  return -1;
 }
 
 /**
@@ -557,6 +680,12 @@ function djIA(e, a) {
     if (a.moves[i] && a.moves[i].reste > 0) return { t: 'attaque', i: i };
     return { t: 'pas', dx: Math.sign(proie.x - a.x), dy: Math.sign(proie.y - a.y) };
   }
+  /* IL TIRE, S'IL SAIT TIRER. Sans ca la portee serait un bouton « gagner » reserve au
+   * joueur : lui canarderait a six cases, l'ennemi passerait son tour a marcher sous le
+   * feu. On ne cherche pas la meilleure attaque — un ennemi n'est pas un solveur —, on
+   * prend la premiere de ses quatre qui atteint vraiment la proie depuis ou il est. */
+  var tir = djTirPossible(e, a, proie);
+  if (tir >= 0) return { t: 'attaque', i: tir };
   var dx = Math.sign(proie.x - a.x), dy = Math.sign(proie.y - a.y);
   if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
     if (djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
@@ -764,6 +893,19 @@ var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
 var DJ_CADENCE = 280;       // ce qui separe deux coups d'un meme tour
 var DJ_ATTENTE = 900;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
 
+/**
+ * LE TRAIT D'UN TIR. Un coup a six cases n'a rien a montrer : l'elan du lanceur est
+ * invisible a cette distance et l'impact eclot tout seul a l'autre bout de l'ecran,
+ * sans qu'on sache d'ou il vient. On pose donc un trait qui PART du tireur et court
+ * jusqu'a sa cible, a la couleur du type.
+ */
+function djTrait(e, a, c, couleur, quand) {
+  e.traits = e.traits || [];
+  e.traits.push({ x0: a.x, y0: a.y, x1: c.x, y1: c.y, col: couleur || '#fff',
+    t0: quand || Date.now() });
+  if (e.traits.length > 8) e.traits.shift();
+}
+
 function djCoup(e, c, couleur, quand) {
   e.coups = e.coups || [];
   e.coups.push({ x: c.x, y: c.y, col: couleur || '#fff', t0: quand || Date.now(),
@@ -817,7 +959,8 @@ function djMovesDe(id, niveau) {
   }
   if (!dispo.length) dispo = tout.slice(0, 1);
   return dispo.slice(-4).map(function (m) {
-    return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, zone: m.z, pp: m.pp, reste: m.pp, niv: m.n };
+    return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, pp: m.pp, reste: m.pp, niv: m.n,
+      portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1 };
   });
 }
 
@@ -1336,6 +1479,7 @@ function djPose(e, etage) {
   e.descend = false;
   e.flottants = [];
   e.coups = [];
+  e.traits = [];
   var alea = djGraine(graine + 13);
   var depart = djCentre(c.salles[0]);
   // LE DECOR APPARTIENT A LA DESCENTE, PAS A L'ETAGE : tous les etages d'un meme donjon

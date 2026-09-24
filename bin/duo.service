@@ -1,0 +1,36 @@
+[Unit]
+# LE SALON DU JEU A DEUX. Un service a part, et c'est tout le raisonnement : `pd.service`
+# porte l'app, ses agents et `/api/shell` — un terminal —, et ne doit jamais etre expose.
+# Celui-ci ne sait que jouer une partie de donjon. S'il tombe, l'app ne bouge pas ;
+# s'il est joignable de l'exterieur, rien d'autre ne l'est.
+Description=salon du donjon a deux (duo)
+# Il demande les especes et les sprites a l'app : la lancer avant evite un premier
+# demarrage qui ne trouve personne.
+After=network-online.target pd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/pd-cloud
+Environment=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Le port reste local tant que le lien public n'est pas en place : joignable par
+# Tailscale, invisible d'Internet (ufw : deny incoming, allow in on tailscale0).
+Environment=PD_DUO_PORT=8790
+ExecStart=/usr/bin/node /home/ubuntu/pd-cloud/bin/duo.js
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+# Ceinture et bretelles : le salon n'a aucune raison d'ecrire ailleurs que dans son
+# etat, ni de gagner des privileges. Ces garde-fous ne coutent rien et valent le jour
+# ou une faille apparait dans une route.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/.claude/phone_director
+
+[Install]
+WantedBy=multi-user.target

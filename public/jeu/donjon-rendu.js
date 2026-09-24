@@ -442,6 +442,33 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
   if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
 
+  /* LE TRAIT DU TIR, AVANT L'IMPACT. Un coup a six cases n'avait rien a montrer :
+   * l'elan du lanceur ne se voit pas a cette distance, et l'impact eclosait a l'autre
+   * bout de l'ecran sans qu'on sache d'ou il venait. Le trait PART du tireur et court
+   * jusqu'a la cible sur les deux tiers de l'elan — il arrive donc juste avant que
+   * l'impact ne s'ouvre. */
+  (e.traits || []).forEach(function (k) {
+    var age = Date.now() - k.t0;
+    var duree = DJ_ELAN * 0.62;
+    if (age < 0 || age > duree) return;
+    var p = Math.min(1, age / duree);
+    var x0 = ox + k.x0 * t + t / 2, y0 = oy + k.y0 * t + t * 0.1;
+    var x1 = ox + k.x1 * t + t / 2, y1 = oy + k.y1 * t + t * 0.1;
+    // la TETE du trait avance, la QUEUE la suit avec du retard : c'est ce decalage qui
+    // fait un projectile et non une barre qui s'allonge.
+    var tete = djAdouci(p), queue = Math.max(0, djAdouci(Math.max(0, p - 0.34)) * 1.5);
+    g.globalAlpha = 0.85 * (1 - p * 0.45);
+    g.strokeStyle = k.col;
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(2, t * 0.12);
+    g.beginPath();
+    g.moveTo(x0 + (x1 - x0) * Math.min(queue, tete), y0 + (y1 - y0) * Math.min(queue, tete));
+    g.lineTo(x0 + (x1 - x0) * tete, y0 + (y1 - y0) * tete);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.lineCap = 'butt';
+  });
+
   /* L'IMPACT, puis le NOMBRE. Dans cet ordre : on voit le coup porter, et le chiffre
    * monte de la tete du Pokemon touche. */
   (e.coups || []).forEach(function (k) {

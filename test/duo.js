@@ -154,6 +154,21 @@ async function amontVivant() {
   ok('pas de fichier hors jeu', (await demande('GET', `${BASE}/jeu/secrets.txt`)).status, 404);
   ok('les regles du jeu, oui', (await demande('GET', `${BASE}/jeu/donjon-regles.js`)).status, 200);
 
+  /* --------------------------------------------------------------- la page ------- */
+
+  // La page de l'ami n'est pas un fichier fige : le salon y ecrit son adresse. Si le
+  // remplacement rate, tous les liens pointent vers `__BASE__/...` et la page reste
+  // noire sans rien dire.
+  const page = await demande('GET', BASE);
+  ok('la page repond', page.status, 200);
+  ok('plus aucun gabarit dans la page', page.txt.includes('__BASE__'), false);
+  ok('les scripts du jeu sont adresses au salon',
+    page.txt.includes(`${BASE}/jeu/donjon-regles.js`) && page.txt.includes(`${BASE}/jeu/duo-client.js`));
+  ok('le style du donjon aussi', page.txt.includes(`${BASE}/jeu/donjon.css`));
+  // Le client distant ne doit JAMAIS embarquer l'ecran local : les deux tiendraient la
+  // meme partie, l'un en local et l'autre en reseau.
+  ok('l ecran local n est pas charge', page.txt.includes('donjon-ecran.js'), false);
+
   /* ------------------------------------------------------------- la partie ------- */
 
   const e1 = ecran(1);
