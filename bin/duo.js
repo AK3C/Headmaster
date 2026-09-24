@@ -203,8 +203,14 @@ function corps(req) {
 
 const TYPES = { '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
+/** Un journal, seulement quand on le demande (`PD_DUO_VERBEUX=1`). Un service ouvert
+ *  sur l'exterieur qu'on ne peut pas regarder travailler est un service qu'on debogue a
+ *  l'aveugle — mais on n'ecrit pas une ligne par sprite en temps normal. */
+const VERBEUX = process.env.PD_DUO_VERBEUX === '1';
+
 async function route(req, res) {
   const u = new URL(req.url, 'http://x');
+  if (VERBEUX) process.stdout.write(`${req.method} ${req.url}\n`);
   let p = u.pathname;
 
   // TOUT CE QUI N'EST PAS LE SALON N'EXISTE PAS. Pas de page d'accueil, pas de
