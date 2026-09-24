@@ -2758,6 +2758,82 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djTuileTaille(60, 60, false) === 16);
   }
 
+  /* LA CAMERA SUIT LE PAS, PAS LA CASE.
+   *
+   * Le personnage glissait doucement et le decor, lui, sautait d'un coup sous ses
+   * pieds : on croyait la camera nerveuse alors que c'etait le sol qui se teleportait.
+   * Les deux lisent desormais `djOu`, et c'est exactement ce qu'on fige ici — un
+   * jour ou l'autre quelqu'un rebranchera la camera sur `a.x` parce que c'est plus
+   * court a ecrire, et rien ne se plaindra a l'ecran avant qu'on rejoue une partie. */
+  {
+    const ou = ctx.djOu;
+    const vrai = ctx.Date ? null : null;
+    const t0 = Date.now();
+    const a = { x: 6, y: 3, ax: 5, ay: 3, at: t0 };
+    ok('au repos, un acteur est sur sa case et nulle part ailleurs',
+      JSON.stringify(ou({ x: 6, y: 3 })), ou({ x: 6, y: 3 }).join(',') === '6,3');
+    ok('... le pas fini, il est bien arrive',
+      JSON.stringify(ou({ x: 6, y: 3, ax: 5, ay: 3, at: t0 - 9000 })),
+      ou({ x: 6, y: 3, ax: 5, ay: 3, at: t0 - 9000 }).join(',') === '6,3');
+    const mi = ou({ x: 6, y: 3, ax: 5, ay: 3, at: t0 - Math.round(ctx.djGlisse() / 2) });
+    ok('... et a mi-chemin il est ENTRE les deux cases, pas sur l une des deux',
+      'x = ' + mi[0].toFixed(3) + ' (5 -> 6)',
+      mi[0] > 5.3 && mi[0] < 5.7 && mi[1] === 3);
+
+    // ON DESSINE POUR DE VRAI, avec un faux pinceau : c'est le seul moyen de lire ce
+    // que `djDessine` donne a la camera.
+    const pinceau = {
+      save() {}, restore() {}, scale() {}, fillRect() {}, beginPath() {}, fill() {},
+      stroke() {}, ellipse() {}, arc() {}, moveTo() {}, lineTo() {}, closePath() {},
+      clip() {}, drawImage() {}, createRadialGradient: () => ({ addColorStop() {} }),
+      createLinearGradient: () => ({ addColorStop() {} }), getImageData: () => ({ data: [] }),
+      putImageData() {}, translate() {}, rotate() {}, setTransform() {}, measureText: () => ({ width: 0 }),
+      fillText() {}, strokeText() {}, rect() {}, quadraticCurveTo() {}, bezierCurveTo() {},
+    };
+    const cv = el('djVue');
+    cv.clientWidth = 820; cv.clientHeight = 440;
+    cv.getContext = () => pinceau;
+    const vueVraie = ctx.djVueRend, finVraie = ctx.djPasseFinale, DJ0 = ctx.DJ, DOIGT0 = ctx.DJ_DOIGT;
+    let cam = null;
+    ctx.djVueRend = (g, vx, vy, vw, vh, cx, cy) => { cam = [cx, cy]; };
+    ctx.djPasseFinale = () => {};
+    ctx.DJ_DOIGT = { minuteur: null };            // stylet maintenu : une vraie cadence
+
+    const carte = ctx.djCarte(7, 24, 18);
+    const un = perso('pousse', 5, 'joueur', 1), deux = perso('braise', 5, 'joueur', 2);
+    const c0 = ctx.djCentre(carte.salles[0]);
+    un.x = c0.x; un.y = c0.y; deux.x = c0.x; deux.y = c0.y;
+    ctx.DJ = { carte, vu: new Uint8Array(carte.w * carte.h), etage: 1, tour: 0, journal: [],
+      flottants: [], coups: [], types: {}, escalier: { x: -9, y: -9 }, fini: '',
+      biome: 'grotte', acteurs: [un, deux] };
+
+    ctx.djDessine();
+    const pose = cam && cam.slice();
+    // les deux heros font un pas vers la droite : a mi-glissement, la camera doit etre
+    // a mi-chemin elle aussi.
+    [un, deux].forEach((h) => { h.ax = h.x; h.ay = h.y; h.x += 1; h.at = Date.now(); });
+    ctx.djDessine();
+    const debut = cam && cam.slice();
+    [un, deux].forEach((h) => { h.at = Date.now() - Math.round(ctx.djGlisse() / 2); });
+    ctx.djDessine();
+    const milieu = cam && cam.slice();
+    [un, deux].forEach((h) => { h.at = Date.now() - 9000; });
+    ctx.djDessine();
+    const arrivee = cam && cam.slice();
+
+    ok('la camera part de la case d avant et non de celle d arrivee',
+      'avant ' + pose[0] + ' -> au depart du pas ' + debut[0].toFixed(2),
+      Math.abs(debut[0] - pose[0]) < 0.06);
+    ok('... elle est a mi-chemin quand le pas l est',
+      'milieu ' + milieu[0].toFixed(2) + ' (entre ' + pose[0] + ' et ' + arrivee[0] + ')',
+      milieu[0] > pose[0] + 0.3 && milieu[0] < arrivee[0] - 0.3);
+    ok('... et elle arrive avec lui, pile sur la case',
+      'arrivee ' + arrivee[0], arrivee[0] === pose[0] + 1);
+
+    ctx.djVueRend = vueVraie; ctx.djPasseFinale = finVraie;
+    ctx.DJ = DJ0; ctx.DJ_DOIGT = DOIGT0; delete cv.getContext;
+  }
+
   /* LE PAS DURE CE QUE DURE LE TOUR. C'est la piece qu'on ne peut pas juger a l'oeil
    * sans une cartouche et un iPad : un glissement fixe de 130 ms sous une cadence de
    * 400 donne un personnage qui arrive en un huitieme de seconde et attend le reste,
