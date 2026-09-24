@@ -1213,7 +1213,11 @@ function djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh) {
   // c'est elle qui donne du relief, pas la limite.
   var portee = DJ_TOUT_VU ? Math.max(vw, vh) / t * 1.15 : 7.5;
   sources.forEach(function (h) {
-    pose(ox + h.x * t + t / 2 - vx, oy + h.y * t + t / 2 - vy, t * portee, 1);
+    // LA LUEUR SUIT LE PORTEUR. Posee sur la case entiere, elle restait plantee
+    // derriere lui le temps du pas — un halo qui traine d'une case, tres visible depuis
+    // que la camera glisse elle aussi.
+    var oh = djOu(h);
+    pose(ox + oh[0] * t + t / 2 - vx, oy + oh[1] * t + t / 2 - vy, t * portee, 1);
   });
   (e.feux || []).forEach(function (f) {
     var vac = 0.86 + Math.sin(Date.now() / 220 + f.x) * 0.12;
