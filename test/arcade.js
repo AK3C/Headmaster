@@ -2094,6 +2094,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
     h.pv = h.pvMax;
 
+    /* --------------------------------- ON VOIT TOUT L ETAGE, MAIS PAS EUX ---
+     * Le brouillard de ligne de vue donnait une bulle de torche au milieu du noir sur
+     * un ecran qui montre onze cases. On l a retire — la carte est dessinee, elle se
+     * lit. Ce qui NE change pas : un ennemi ne voit toujours que ce que la roche lui
+     * laisse voir, sans quoi on aurait offert a toute la salle de nous courir apres.
+     */
+    ok('on voit tout l etage, le brouillard de ligne de vue est leve',
+      'DJ_TOUT_VU = ' + ctx.DJ_TOUT_VU, ctx.DJ_TOUT_VU === true);
+    {
+      // un mur plein entre deux points : la ligne de vue doit encore dire non
+      const opaque = { w: 6, h: 3, mur: new Uint8Array(18) };
+      for (let i = 0; i < 18; i++) opaque.mur[i] = 1;
+      [0, 1, 3, 4, 5].forEach((i) => { opaque.mur[6 + i] = 0; });   // un couloir, coupe en 2
+      ok('... mais la roche aveugle toujours les ennemis',
+        'a travers le mur : ' + ctx.djVoit(opaque, 0, 1, 4, 1)
+          + ' | sans obstacle : ' + ctx.djVoit(opaque, 3, 1, 4, 1),
+        ctx.djVoit(opaque, 0, 1, 4, 1) === false && ctx.djVoit(opaque, 3, 1, 4, 1) === true);
+    }
+
     /* ------------------------- LE STYLET EST UN MANCHE, PAS UNE CASE A VISER ---
      * La direction se prenait sur le SIGNE de l ecart en cases : montrer un point cinq
      * cases a droite et une case en bas faisait marcher EN BIAIS alors qu on demandait

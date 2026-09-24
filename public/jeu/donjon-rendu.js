@@ -359,7 +359,21 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   var x1 = Math.min(e.carte.w - 1, Math.ceil((vx + vw - ox) / t) + 1);
   var y0 = Math.max(0, Math.floor((vy - oy) / t) - 2);
   var y1 = Math.min(e.carte.h - 1, Math.ceil((vy + vh - oy) / t) + 2);
+  /* ON VOIT TOUT L'ETAGE. Une case n'etait eclairee que si un heros l'avait DANS SA
+   * LIGNE DE VUE et a moins de huit cases : sur un ecran qui en montre onze, ca donnait
+   * une bulle de torche au milieu du noir, et tout le reste en souvenir grisatre — avec
+   * les marches d'escalier que fait toute limite posee case par case.
+   *
+   * Un donjon vu de dessus n'a pas de raison d'etre une lampe-torche : la carte est
+   * dessinee, elle se lit. La ligne de vue reste en place la ou elle a un sens — c'est
+   * elle qui decide de ce qu'un ENNEMI apercoit (`djIA`, `djPartenaire`), et un
+   * adversaire n'a aucune raison de voir a travers la roche parce que nous, on la
+   * traverse du regard.
+   *
+   * Reglable : `DJ_TOUT_VU` a `false` rend la lampe-torche.
+   */
   var voit = function (x, y) {
+    if (DJ_TOUT_VU) return true;
     for (var s = 0; s < sources.length; s++) {
       var h = sources[s];
       if (Math.max(Math.abs(h.x - x), Math.abs(h.y - y)) <= DJ_PORTEE
@@ -438,7 +452,7 @@ function djSol(g, e, P, x, y, px, py, t, vis) {
     }
     // LE MOBILIER : une case sur sept. Plus, et la salle devient un depotoir ou l'on ne
     // distingue plus un ennemi d'un caillou.
-    if (n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+    if (DJ_EFFETS && n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
   }
   g.fillStyle = 'rgba(0,0,0,.24)';
   g.fillRect(px, py, t + 1, 1);
@@ -515,7 +529,11 @@ function djHerbe(g, e, P, x, y, px, py, t, vis) {
      * se lit plus comme une grille. */
     g.lineWidth = Math.max(1, t * 0.03);
     g.lineCap = 'round';
-    for (var i = 0; i < 12; i++) {
+    // EN MODE RAPIDE, cinq brins au lieu de douze et pas de sous-bois : depuis qu'on
+    // voit tout l'etage, CHAQUE case a l'ecran dessine son detail, et c'est la que la
+    // facture se fait. Le commutateur doit pouvoir la rendre.
+    var brins = DJ_EFFETS ? 12 : 5;
+    for (var i = 0; i < brins; i++) {
       var a = ((n >>> (i * 3)) % 100) / 100, b = ((n >>> (i * 4 + 2)) % 100) / 100;
       var bx = px + a * t * 0.92 + t * 0.04, by = py + b * t * 0.86 + t * 0.1;
       var lb = t * (0.1 + ((n >>> (i + 5)) % 9) / 100);
@@ -529,7 +547,9 @@ function djHerbe(g, e, P, x, y, px, py, t, vis) {
     /* UNE CASE SUR TROIS, et non sur sept : c'est la difference entre une foret et une
      * pelouse. Le sous-bois est ce qu'on regarde quand on marche, il ne peut pas etre
      * plus rare qu'un caillou de grotte. */
-    if (n % 3 === 0) djDecor(g, e, x, y, px, py, t, n);
+    // RAPIDE garde du sous-bois, deux fois plus rare : une foret sans rien au sol n'est
+    // plus une foret, c'est le retour a l'aplat vert qu'on vient de quitter.
+    if (n % (DJ_EFFETS ? 3 : 6) === 0) djDecor(g, e, x, y, px, py, t, n);
 
     // 4. LA LUMIERE DE LA CANOPEE. Des TROUEES, pas des cases : de larges disques doux
     // poses sur un carreau de trois, qui DERIVENT lentement — comme si les feuilles
@@ -1034,8 +1054,13 @@ function djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh) {
     lg.fillStyle = gr;
     lg.beginPath(); lg.arc(px, py, r, 0, 6.3); lg.fill();
   };
+  // LE VOILE SE RETIRE SUR TOUT CE QU'ON VOIT. A 7,5 cases de rayon il dessinait un
+  // rond de lumiere au milieu d'un ecran qui en montre onze : maintenant qu'on voit tout
+  // l'etage, la clarte doit aller jusqu'aux bords. Il reste une decroissance douce —
+  // c'est elle qui donne du relief, pas la limite.
+  var portee = DJ_TOUT_VU ? Math.max(vw, vh) / t * 1.15 : 7.5;
   sources.forEach(function (h) {
-    pose(ox + h.x * t + t / 2 - vx, oy + h.y * t + t / 2 - vy, t * 7.5, 1);
+    pose(ox + h.x * t + t / 2 - vx, oy + h.y * t + t / 2 - vy, t * portee, 1);
   });
   (e.feux || []).forEach(function (f) {
     var vac = 0.86 + Math.sin(Date.now() / 220 + f.x) * 0.12;

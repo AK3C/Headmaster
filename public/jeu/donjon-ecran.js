@@ -1007,8 +1007,12 @@ function djEnnemiEnVue(e) {
   return e.acteurs.some(function (m) {
     if (m.k !== 'ennemi' || m.pv <= 0) return false;
     return js.some(function (h) {
+      // A L'ECRAN, ET NON EN LIGNE DE VUE. Depuis qu'on voit tout l'etage, un ennemi a
+      // trois cases derriere une haie est DESSINE : on le voit, on doit pouvoir changer
+      // d'avis, donc il ralentit le pas comme les autres. Ce qui borne, c'est la
+      // distance — a peu pres ce que le cadre montre.
       return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_PORTEE
-        && djVoit(e.carte, h.x, h.y, m.x, m.y);
+        && (DJ_TOUT_VU || djVoit(e.carte, h.x, h.y, m.x, m.y));
     });
   });
 }

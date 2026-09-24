@@ -52,7 +52,13 @@ var DJ_ANIM = 0;               // l'horloge du rendu
  * personnage haut comme un pouce. On voit moins de sol — c'est le prix, et il est juste :
  * un donjon se decouvre, il ne se lit pas comme une carte. */
 var DJ_VUE = 11;               // largeur visee, en cases, pour une vue pleine
-var DJ_PORTEE = 8;             // a quelle distance on voit, en cases
+var DJ_PORTEE = 8;             // a quelle distance un ENNEMI repere sa proie, en cases
+/* ON VOIT TOUT L'ETAGE. Le brouillard de ligne de vue donnait une bulle de torche au
+ * milieu du noir sur un ecran qui montre onze cases de large. La carte est dessinee, elle
+ * se lit — et ce qu'on y gagne en lisibilite, on ne le perd nulle part : les pieges
+ * restent invisibles tant qu'on n'a pas marche dessus, et un ennemi ne voit toujours que
+ * ce que `djVoit` lui laisse voir. Mettre a `false` rend la lampe-torche. */
+var DJ_TOUT_VU = true;
 var DJ_SEUIL = 9;              // au-dela, l'ecran se coupe
 
 /* ------------------------------------------------------------------ le hasard ---
