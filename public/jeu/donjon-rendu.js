@@ -257,9 +257,20 @@ var DJ_BIOMES = {
  * sous l'eau, puis dans le feu, raconte la descente. Commencer dans le noir ne raconte
  * rien.
  */
-function djBiome(etage) {
+/**
+ * UN DONJON, UN DECOR. Le biome changeait tous les TROIS ETAGES : une descente de cinq
+ * en traversait deux, et on passait de la foret a la grotte au milieu sans que rien ne
+ * l'explique. Un donjon doit avoir une identite — « la foret », « le lac » — qu'on
+ * annonce et qu'on reconnait.
+ *
+ * Il suit donc le PALIER et non l'etage : le premier donjon est une foret, le deuxieme
+ * une grotte, le troisieme un lac, le quatrieme un volcan, et la roue recommence. Le
+ * joueur sait ce qui l'attend avant de descendre, et deux descentes de suite ne se
+ * ressemblent pas.
+ */
+function djBiome(palier) {
   var ordre = ['foret', 'grotte', 'lac', 'volcan'];
-  return ordre[Math.floor(((etage || 1) - 1) / 3) % ordre.length];
+  return ordre[(Math.max(1, Math.round(palier) || 1) - 1) % ordre.length];
 }
 function djPalette(e) { return DJ_BIOMES[(e && e.biome) || 'grotte'] || DJ_BIOMES.grotte; }
 

@@ -1299,13 +1299,39 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * minutes : une mare posee au mauvais endroit coupe le couloir qui menait a
    * l'escalier, et la partie est perdue d'avance sans que rien ne le dise. */
   {
-    // ON PART DE LA FORET : commencer au grand jour et s'enfoncer ensuite sous la
-    // pierre, sous l'eau, puis dans le feu, raconte la descente. Le noir d'abord ne
-    // raconte rien.
-    ok('quatre biomes, trois etages chacun, puis on reboucle',
-      [1, 3, 4, 6, 7, 9, 10, 12, 13].map((e) => e + ':' + ctx.djBiome(e)).join(' '),
-      ctx.djBiome(1) === 'foret' && ctx.djBiome(3) === 'foret' && ctx.djBiome(4) === 'grotte'
-        && ctx.djBiome(7) === 'lac' && ctx.djBiome(10) === 'volcan' && ctx.djBiome(13) === 'foret');
+    /* UN DONJON, UN DECOR. Le biome changeait tous les TROIS ETAGES : une descente de
+     * cinq en traversait deux, et l'on passait de la foret a la grotte au milieu sans
+     * que rien ne l'explique. Il suit desormais le PALIER — la descente entiere partage
+     * son decor, et deux descentes de suite ne se ressemblent pas.
+     *
+     * ON PART DE LA FORET : commencer au grand jour et s'enfoncer ensuite sous la
+     * pierre, sous l'eau, puis dans le feu, raconte la progression. Le noir d'abord ne
+     * raconte rien. */
+    ok('le decor suit le PALIER, et la roue fait quatre donjons',
+      [1, 2, 3, 4, 5].map((p) => 'palier ' + p + ':' + ctx.djBiome(p)).join(' '),
+      ctx.djBiome(1) === 'foret' && ctx.djBiome(2) === 'grotte' && ctx.djBiome(3) === 'lac'
+        && ctx.djBiome(4) === 'volcan' && ctx.djBiome(5) === 'foret');
+    ok('... et TOUS les etages d une meme descente ont le meme',
+      (() => {
+        const vus = [];
+        for (let et = 4; et <= 9; et++) {
+          const e = { graine: 777, palier: 2, etage: et, tour: 0, journal: [], flottants: [],
+            types: {}, acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
+          ctx.djPose(e, et);
+          vus.push(e.biome);
+        }
+        return 'palier 2, etages 4 a 9 : ' + [...new Set(vus)].join(', ');
+      })(),
+      (() => {
+        const vus = [];
+        for (let et = 4; et <= 9; et++) {
+          const e = { graine: 777, palier: 2, etage: et, tour: 0, journal: [], flottants: [],
+            types: {}, acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
+          ctx.djPose(e, et);
+          vus.push(e.biome);
+        }
+        return new Set(vus).size === 1 && vus[0] === 'grotte';
+      })());
 
 
     let mares = 0, pires = '', bon = true, dedans = 0;
@@ -1359,18 +1385,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     // LA LAVE ECLAIRE. C'est le lien entre le decor et la lumiere : une mare de lave qui
     // n'eclaire pas est une image chaude posee sur un sol froid, et ca se voit.
     {
-      const monte = (et) => {
-        const e = { graine: 4242, etage: et, tour: 0, journal: [], flottants: [], types: {},
-          acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
-        ctx.djPose(e, et);
+      // on demande un PALIER et non un etage : c'est lui qui porte le decor
+      const monte = (pal) => {
+        const e = { graine: 4242, palier: pal, etage: 3, tour: 0, journal: [], flottants: [],
+          types: {}, acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
+        ctx.djPose(e, 3);
         return e;
       };
-      const v = monte(10);
+      const v = monte(4);
       const chauds = (v.feux || []).filter((f) => /255,110,30/.test(f.col || ''));
       ok('au volcan, la lave entre dans la couche de lumiere',
         v.biome + ' — ' + v.liquide.size + ' cases de lave, ' + chauds.length + ' foyers',
         v.biome === 'volcan' && (v.liquide.size === 0 || chauds.length > 0));
-      const gr = monte(4);
+      const gr = monte(2);
       ok('... et pas a la grotte, ou seules les torches brulent',
         gr.biome + ' — ' + (gr.feux || []).length + ' torches',
         gr.biome === 'grotte' && !(gr.feux || []).some((f) => /255,110,30/.test(f.col || '')));
@@ -1489,8 +1516,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'en ' + dormeur.x + ',' + dormeur.y + ', encore ' + dormeur.dort + ' tour(s)',
       dormeur.x === 5 && dormeur.dort === 1);
 
-    // LE BOSS : au douzieme etage, et nulle part ailleurs.
-    ctx.DJ_MONDE.boss.volcan = ['colosse'];
+    // LE BOSS : au douzieme etage, et nulle part ailleurs. Le pot est celui de la
+    // FORET : un etage fabrique sans palier prend le premier decor de la roue.
+    ctx.DJ_MONDE.boss.foret = ['colosse'];
     const ord = fabrique(11), fin = fabrique(12);
     ok('le boss n apparait qu au douzieme etage',
       'etage 11 : ' + (ord.boss ? ord.boss.nom : 'aucun') + ' | etage 12 : '
@@ -2387,6 +2415,150 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.djDoigtPas();
     ok('... et sans pointe posee, rien ne part', 'toujours ' + JSON.stringify(ctx.DJ_DOIGT),
       ctx.DJ_DOIGT === null);
+  }
+
+  /* ====================================== LE TOUR QUI N'ATTEND PAS (MODE LIVE) ====
+   * Le donjon a deux facons d'avancer, et le bouton du coin les echange. En LIVE, le
+   * tour part TOUT SEUL au bout d'un battement — deux secondes si un ennemi est a
+   * l'ecran, une demi-seconde sinon — avec ce qui etait pose a cet instant.
+   *
+   * Rien de tout cela ne se voit sur une capture : ce sont des durees et un ordre
+   * d'evenements. Un battement qui partirait pendant l'ecran de choix, un tour qui
+   * partirait deux fois, ou une horloge qui continue apres la mort de l'equipe se
+   * payent en dix minutes de jeu et ne se relisent pas dans le code.
+   */
+  {
+    const carte = ctx.djCarte(51, 24, 18);
+    const c0 = ctx.djCentre(carte.salles[0]);
+    const neuf = () => {
+      const un = perso('pousse', 6, 'joueur', 1);
+      const deux = perso('braise', 6, 'joueur', 2);
+      un.x = c0.x; un.y = c0.y;
+      deux.x = c0.x; deux.y = c0.y + 1;
+      const e = { carte, liquide: new Set(), pieges: {}, types: {}, journal: [], flottants: [],
+        escalier: { x: -9, y: -9 }, fini: '', descend: false, tour: 0, bat: 1000,
+        acteurs: [un, deux] };
+      ctx.DJ = e;
+      return e;
+    };
+
+    ctx.DJ_SOLO = false;
+    ctx.DJ_LIVE = true;
+    const e = neuf();
+    ok('personne en vue : le battement dure une demi-seconde',
+      ctx.djLiveDelai(e) + ' ms', ctx.djLiveDelai(e) === 500);
+    ok('... et le tour ne part pas une milliseconde trop tot',
+      'a 499 ms : ' + ctx.djLiveDu(e, 1499) + ' | a 500 ms : ' + ctx.djLiveDu(e, 1500),
+      ctx.djLiveDu(e, 1499) === false && ctx.djLiveDu(e, 1500) === true);
+
+    const rodeur = perso('gnark', 8, 'ennemi', 0);
+    rodeur.x = e.acteurs[0].x + 2; rodeur.y = e.acteurs[0].y;
+    e.acteurs.push(rodeur);
+    ok('un ennemi a l ecran fait passer le battement a DEUX secondes',
+      'en vue : ' + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djLiveDelai(e) + ' ms',
+      ctx.djEnnemiEnVue(e) === true && ctx.djLiveDelai(e) === 2000);
+    ok('... et la demi-seconde qui allait tomber attend les deux secondes entieres',
+      'a 500 ms : ' + ctx.djLiveDu(e, 1500) + ' | a 2000 ms : ' + ctx.djLiveDu(e, 3000),
+      ctx.djLiveDu(e, 1500) === false && ctx.djLiveDu(e, 3000) === true);
+    ok('... le filet du haut se remplit sur ce meme temps',
+      'a 0 : ' + ctx.djLivePart(e, 1000) + ' | a mi-chemin : ' + ctx.djLivePart(e, 2000)
+        + ' | bien apres : ' + ctx.djLivePart(e, 9999),
+      ctx.djLivePart(e, 1000) === 0 && ctx.djLivePart(e, 2000) === 0.5
+        && ctx.djLivePart(e, 9999) === 1);
+    e.acteurs.pop();
+
+    // EN TOUR PAR TOUR, L'HORLOGE N'EXISTE PAS. C'est la seule chose qui distingue les
+    // deux modes, et elle doit se lire dans une fonction, pas dans un minuteur.
+    ctx.DJ_LIVE = false;
+    ok('en tour par tour, aucun battement ne tombe jamais',
+      'mille secondes plus tard : ' + ctx.djLiveDu(e, 1e6), ctx.djLiveDu(e, 1e6) === false);
+    ctx.DJ_LIVE = true;
+    e.fini = 'gagne';
+    ok('... et l equipe tombee, l horloge s arrete aussi',
+      'partie finie : ' + ctx.djLiveDu(e, 1e6), ctx.djLiveDu(e, 1e6) === false);
+    e.fini = '';
+
+    /* LE BATTEMENT EST LA SEULE HORLOGE. Meme les deux joueurs prets n'avancent pas le
+     * tour : sinon la cadence dependrait de la vitesse des doigts, ce qu'on vient
+     * justement retirer. */
+    const e2 = neuf();
+    ctx.djChoisit(e2.acteurs[0], { t: 'attend' });
+    ctx.djChoisit(e2.acteurs[1], { t: 'attend' });
+    ok('en live, deux joueurs prets n avancent PAS le tour : c est l horloge qui tranche',
+      'tour ' + e2.tour + ', choix poses : ' + [e2.acteurs[0].choix, e2.acteurs[1].choix]
+        .filter(Boolean).length,
+      e2.tour === 0 && !!e2.acteurs[0].choix && !!e2.acteurs[1].choix);
+    ctx.djTourForce();
+    ok('... et le battement, lui, le fait partir',
+      'tour ' + e2.tour + ', choix rendus : ' + JSON.stringify(e2.acteurs[0].choix),
+      e2.tour === 1 && e2.acteurs[0].choix === null);
+
+    // NE RIEN CHOISIR EST UN CHOIX : le tour part quand meme, et ce qui n'a pas ete
+    // pose devient une attente. C'est toute la phrase « qu'on ait le temps ou pas ».
+    const e3 = neuf();
+    const ou = e3.acteurs.map((a) => a.x + ',' + a.y).join(' ');
+    ctx.djTourForce();
+    ok('personne n a rien choisi : le tour part quand meme, et personne ne bouge',
+      'tour ' + e3.tour + ' | avant ' + ou + ' apres '
+        + e3.acteurs.map((a) => a.x + ',' + a.y).join(' '),
+      e3.tour === 1 && e3.acteurs.map((a) => a.x + ',' + a.y).join(' ') === ou);
+
+    // A UN JOUEUR, le coequipier decide AU BATTEMENT et non au geste du heros : rien ne
+    // change entre les deux instants, et on s'epargne un parcours en largeur a chaque
+    // fois que la pointe bouge.
+    const e4 = neuf();
+    ctx.DJ_SOLO = true;
+    ctx.djChoisit(e4.acteurs[0], { t: 'attend' });
+    ok('a un joueur en live, le coequipier ne decide pas au geste du heros',
+      'coequipier : ' + JSON.stringify(e4.acteurs[1].choix), e4.acteurs[1].choix === null);
+    ctx.djTourForce();
+    ok('... il decide au battement, et le tour part avec les deux',
+      'tour ' + e4.tour, e4.tour === 1);
+    ctx.DJ_SOLO = false;
+
+    /* LA POINTE MAINTENUE NE PORTE PLUS LA CADENCE. Deux horloges l'une sur l'autre
+     * donneraient un pas toutes les 0,9 s la ou le mode en promet un toutes les 0,5 s —
+     * et l'intention doit pouvoir etre REECRITE jusqu'au battement. */
+    const e5 = neuf();
+    e5.acteurs[0].choix = { t: 'attend' };
+    ok('en live, la pointe peut changer d avis sur un tour deja pose',
+      'permis : ' + ctx.djDoigtPeut(e5, e5.acteurs[0]),
+      ctx.djDoigtPeut(e5, e5.acteurs[0]) === true);
+    ok('... et elle n a plus de cadence a elle : le battement la donne',
+      ctx.djDoigtDelai(e5) + ' ms', ctx.djDoigtDelai(e5) === 0);
+    ctx.DJ_LIVE = false;
+    ok('... tandis qu en tour par tour le choix pose ferme la pointe, comme avant',
+      'permis : ' + ctx.djDoigtPeut(e5, e5.acteurs[0]) + ' | cadence ' + ctx.djDoigtDelai(e5),
+      ctx.djDoigtPeut(e5, e5.acteurs[0]) === false
+        && ctx.djDoigtDelai(e5) === ctx.DJ_PAS_CALME);
+    e5.acteurs[0].choix = null;
+
+    // LE BOUTON DU COIN. Il dit le mode qu'on a, pas celui qu'on aurait en tapant — et
+    // il tient d'une partie a l'autre, comme « 1/2 joueurs » et « beau/rapide ».
+    const bouton = el('djLive');
+    bouton.click();
+    ok('le bouton du coin allume le mode live, et le dit',
+      bouton.textContent + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
+      ctx.DJ_LIVE === true && /LIVE/.test(bouton.textContent)
+        && ctx.localStorage.getItem('pd_dj_live') === '1');
+    bouton.click();
+    ok('... et retaper dessus rend le tour par tour',
+      bouton.textContent + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
+      ctx.DJ_LIVE === false && /TOUR PAR TOUR/.test(bouton.textContent)
+        && ctx.localStorage.getItem('pd_dj_live') === '0');
+    ok('... et le filet du haut ne s affiche que dans le mode qui bat',
+      'tour par tour : ' + el('djBat').classList.contains('on'),
+      el('djBat').classList.contains('on') === false);
+    ctx.DJ_LIVE = true;
+    ctx.djBatRend();
+    ok('... en live il est la, et il vire a l ambre quand un ennemi est en vue',
+      'affiche : ' + el('djBat').classList.contains('on')
+        + ' | chaud : ' + el('djBat').classList.contains('chaud'),
+      el('djBat').classList.contains('on') === true
+        && el('djBat').classList.contains('chaud') === false);
+    ctx.DJ_LIVE = false;
+    ctx.djBatRend();
+    ctx.DJ = null;
   }
 
   /* UNE SEULE FORMULE POUR LA TAILLE D'UNE CASE. Le rendu et le stylet en avaient chacun

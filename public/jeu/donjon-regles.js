@@ -1191,7 +1191,10 @@ function djPose(e, etage) {
   e.flottants = [];
   var alea = djGraine(graine + 13);
   var depart = djCentre(c.salles[0]);
-  e.biome = djBiome(etage);
+  // LE DECOR APPARTIENT A LA DESCENTE, PAS A L'ETAGE : tous les etages d'un meme donjon
+  // partagent son biome. Sans palier — un etage fabrique a la main, le banc —, c'est le
+  // premier de la roue.
+  e.biome = djBiome(e.palier || 1);
   var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
   e.escalier = djCentre(derniere0);
   djMares(e, alea, depart);
