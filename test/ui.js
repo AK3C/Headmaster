@@ -2475,13 +2475,13 @@ setTimeout(() => {
     const tuiles = byId.wsitems.children;
     const arc = tuiles.find((el) => el._cls.has('arcade'));
     const rang = (c) => tuiles.findIndex((el) => el._cls.has(c));
-    console.log('72z1. le bandeau porte une vignette ARCADE, apres CARNETS et ATELIER :',
-      'carnets=' + rang('notes') + ' atelier=' + rang('atelier') + ' arcade=' + rang('arcade'),
-      arc && /ARCADE/.test(arc.innerHTML) && rang('arcade') > rang('atelier')
-        && rang('atelier') > rang('notes') ? 'OK' : 'KO');
+    console.log('73a. le bandeau porte une vignette ARCADE, la derniere de la rangee :',
+      tuiles.map((el) => el.className.replace('wi ', '') || 'projet').join(' | '),
+      arc && /ARCADE/.test(arc.innerHTML) && rang('arcade') === tuiles.length - 1
+        && rang('arcade') > rang('atelier') ? 'OK' : 'KO');
     // Elle n'est PAS une place : lui donner un chiffre et un `data-ws` la ferait viser
     // par les fleches du bandeau, qui promettent toutes d'emmener quelque part.
-    console.log('72z2. ... et elle n entre dans aucune file d espaces :',
+    console.log('73b. ... et elle n entre dans aucune file d espaces :',
       'data-ws=' + JSON.stringify(arc && arc.dataset && arc.dataset.ws)
         + ' liste=' + ctx.wsBarList().length + ' vignettes=' + tuiles.length,
       arc && !(arc.dataset && arc.dataset.ws) && !/class="kn"/.test(arc.innerHTML) ? 'OK' : 'KO');
@@ -2489,35 +2489,35 @@ setTimeout(() => {
     const avantWs = ws();
     ARCSON.length = 0;
     arc.onclick();
-    console.log('72z3. la taper ferme la console : elle se retire, et demande a ranger :',
+    console.log('73c. la taper ferme la console : elle se retire, et demande a ranger :',
       'cachee=' + !!byId.arcade.hidden + ' dit=' + JSON.stringify(ARCSON[ARCSON.length - 1] || null)
         + ' ws=' + ws(),
       byId.arcade.hidden === true && ARCSON.some((m) => m.pd === 'ferme')
         && ws() === avantWs ? 'OK' : 'KO');
     // LE CADRE N'EST PAS VIDE TOUT DE SUITE : la cartouche depose sa sauvegarde sur le
     // serveur toutes les deux minutes, et vider entre deux depots perdrait la partie.
-    console.log('72z4. ... mais elle ne coupe pas avant que la sauvegarde soit posee :',
+    console.log('73d. ... mais elle ne coupe pas avant que la sauvegarde soit posee :',
       'cadre=' + byId.arcadeFrame.src + ' attend=' + ctx.arcAttendFermeture(),
       ctx.arcAttendFermeture() === true && byId.arcadeFrame.src !== 'about:blank' ? 'OK' : 'KO');
     ctx.arcVideCadre();        // la console repond « c'est range »
-    console.log('72z5. ... et sa reponse vide le cadre : elle cesse de tourner :',
+    console.log('73e. ... et sa reponse vide le cadre : elle cesse de tourner :',
       'cadre=' + byId.arcadeFrame.src, byId.arcadeFrame.src === 'about:blank' ? 'OK' : 'KO');
     ctx.renderWs();
     const eteinte = byId.wsitems.children.find((el) => el._cls.has('arcade'));
-    console.log('72z6. ... la vignette s eteint avec elle :', eteinte.className,
+    console.log('73f. ... la vignette s eteint avec elle :', eteinte.className,
       !eteinte._cls.has('on') ? 'OK' : 'KO');
-    console.log('72z7. ... et l etat est retenu d une session a l autre :',
+    console.log('73g. ... et l etat est retenu d une session a l autre :',
       String(ctx.localStorage.getItem('pd_arcade')),
       /"ouvert":false/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
 
     // FERMEE, « j » ne peut plus se contenter de donner le clavier : il n'y a plus de
     // page a qui le donner. Il rouvre.
     key('j');
-    console.log('72z8. « j » rouvre une console fermee et recharge sa page :',
+    console.log('73h. « j » rouvre une console fermee et recharge sa page :',
       'cachee=' + !!byId.arcade.hidden + ' cadre=' + byId.arcadeFrame.src,
       byId.arcade.hidden === false && /^\/arcade\.html\?v=/.test(String(byId.arcadeFrame.src))
         ? 'OK' : 'KO');
-    console.log('72z9. ... et la vignette se rallume :',
+    console.log('73i. ... et la vignette se rallume :',
       (byId.wsitems.children.find((el) => el._cls.has('arcade')) || {}).className,
       (byId.wsitems.children.find((el) => el._cls.has('arcade')) || { _cls: new Set() })
         ._cls.has('on') ? 'OK' : 'KO');
