@@ -1226,22 +1226,58 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       pv2 + ' -> ' + mechant.pv + ' PV, ' + h.moves[0].reste + ' PP', mechant.pv < pv2);
   }
 
-  // 9. L'ESCALIER SE PREND A DEUX. Descendre seul, c'est abandonner l'autre a l'etage
-  // du dessus — sur un ecran partage, c'est la fin de la partie a deux.
+  /* 9. L'ESCALIER SE PREND A DEUX — L'UN DESSUS, L'AUTRE COLLE. Descendre seul, c'est
+   * abandonner l'autre a l'etage du dessus ; sur un ecran partage, c'est la fin de la
+   * partie a deux.
+   *
+   * La regle exigeait que TOUS les heros vivants soient SUR la case de l'escalier. Or
+   * deux acteurs ne partagent jamais une case — `djAgit` refuse le pas sur un occupant.
+   * A deux heros debout, l'escalier etait donc INATTEIGNABLE et le donjon sans sortie.
+   * Ce banc ne l'a pas vu parce qu'il POSAIT les deux heros sur la meme case, un etat
+   * que le jeu ne peut pas produire. On verifie donc d'abord que cet etat est bien
+   * impossible, et ensuite la regle sur des positions qu'on peut vraiment atteindre.
+   */
   {
     const e = ctx.djCarte(11, 24, 18);
-    const etat = { carte: e, journal: [], flottants: [], escalier: { x: 5, y: 5 }, fini: '',
+    const etat = { carte: e, liquide: new Set(), pieges: {}, types: {},
+      journal: [], flottants: [], escalier: { x: 5, y: 5 }, fini: '',
       descend: false, tour: 0,
       acteurs: [perso('pousse', 5, 'joueur', 1), perso('braise', 5, 'joueur', 2)] };
-    etat.acteurs[0].x = 5; etat.acteurs[0].y = 5;
-    etat.acteurs[1].x = 9; etat.acteurs[1].y = 9;
+    const h1 = etat.acteurs[0], h2 = etat.acteurs[1];
+
+    // l'etat que l'ancienne regle demandait : on ne peut pas y arriver
+    h1.x = 5; h1.y = 5; h2.x = 5; h2.y = 6;
+    ctx.djAgit(etat, h2, { t: 'pas', dx: 0, dy: -1 });
+    ok('deux heros ne tiennent JAMAIS sur la meme case',
+      'il voulait monter sur 5,5 : il est en ' + h2.x + ',' + h2.y,
+      h2.x === 5 && h2.y === 6);
+
+    h1.x = 5; h1.y = 5; h2.x = 9; h2.y = 9;
     ctx.djFinEtage(etat);
-    ok('un seul sur l escalier ne fait pas descendre', 'descend : ' + etat.descend, etat.descend === false);
-    etat.acteurs[1].x = 5; etat.acteurs[1].y = 5;
+    ok('un seul sur l escalier, l autre au loin : on ne descend pas',
+      'descend : ' + etat.descend, etat.descend === false);
+    h2.x = 5; h2.y = 6;                       // colle aux marches, en dessous
     ctx.djFinEtage(etat);
-    ok('... les deux dessus, oui', 'descend : ' + etat.descend, etat.descend === true);
+    ok('... l un DESSUS et l autre COLLE, oui',
+      'heros en 5,5 et 5,6 : descend ' + etat.descend, etat.descend === true);
     etat.descend = false;
-    etat.acteurs[0].pv = 0; etat.acteurs[1].pv = 0;
+    h2.x = 4; h2.y = 4;                       // colle en diagonale : ca compte aussi
+    ctx.djFinEtage(etat);
+    ok('... y compris en diagonale', 'heros en 5,5 et 4,4 : descend ' + etat.descend,
+      etat.descend === true);
+    etat.descend = false;
+    h1.x = 5; h1.y = 6; h2.x = 4; h2.y = 6;   // tous les deux A COTE, personne dessus
+    ctx.djFinEtage(etat);
+    ok('... mais il faut que QUELQU UN soit dessus',
+      'les deux a cote : descend ' + etat.descend, etat.descend === false);
+    etat.descend = false;
+    h1.x = 5; h1.y = 5; h2.x = 9; h2.y = 9; h2.pv = 0;
+    ctx.djFinEtage(etat);
+    ok('... un compagnon a terre ne retient plus personne',
+      'l autre K.O. au loin : descend ' + etat.descend, etat.descend === true);
+    etat.descend = false;
+    h2.pv = h2.pvMax;
+    h1.pv = 0; h2.pv = 0;
     ctx.djFinEtage(etat);
     ok('... et l equipe entiere a terre finit la partie', 'fini : ' + etat.fini, etat.fini === 'perdu');
   }
@@ -1773,9 +1809,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('le gardien attend au DERNIER etage du donjon, pas au douzieme',
       'etage 5, dernier 5 : ' + (course.boss ? course.boss.nom : 'aucun'), !!course.boss);
     if (course.boss) {
-      course.acteurs.filter((a) => a.k === 'joueur').forEach((a) => {
-        a.x = course.escalier.x; a.y = course.escalier.y;
-      });
+      // l'un dessus, l'autre colle — et non les deux sur la meme case, qui n'existe pas
+      const eq = course.acteurs.filter((a) => a.k === 'joueur');
+      eq[0].x = course.escalier.x; eq[0].y = course.escalier.y;
+      eq[1].x = course.escalier.x; eq[1].y = course.escalier.y + 1;
       ctx.djFinEtage(course);
       ok('... et il barre l escalier tant qu il est debout',
         'descend : ' + course.descend, !course.descend);
@@ -2093,6 +2130,84 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     h.pv = 0;
     ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
     h.pv = h.pvMax;
+
+    /* ------------------- LE COEQUIPIER SAIT CONTOURNER, L ENNEMI NON ---
+     * Un ennemi ne calcule pas de chemin : il voit, il vient, il frappe, et c est
+     * voulu. Le coequipier n a pas ce droit — il doit pouvoir REJOINDRE. Il suivait la
+     * ligne droite et deux replis d axe : une seule case de roche en travers et il
+     * attendait indefiniment. En solo, le heros montait sur les marches et personne ne
+     * venait se coller a lui : le donjon n avait plus de sortie.
+     */
+    {
+      // un mur perce d un seul passage, en bas : la ligne droite ne mene nulle part
+      const w2 = 7, h2 = 5;
+      const mur = new Uint8Array(w2 * h2).fill(0);
+      for (let y2 = 0; y2 < h2; y2++) mur[y2 * w2 + 3] = 1;     // une cloison verticale
+      mur[4 * w2 + 3] = 0;                                      // sauf tout en bas
+      const carte2 = { w: w2, h: h2, mur, salles: [] };
+      const e2 = { carte: carte2, liquide: new Set(), acteurs: [] };
+      const p1 = ctx.djChemin(e2, 1, 0, 5, 0);
+      ok('le coequipier contourne une cloison au lieu d attendre',
+        'de 1,0 vers 5,0 a travers une cloison percee en bas : premier pas '
+          + (p1 ? p1.dx + ',' + p1.dy : 'aucun'),
+        !!p1 && p1.dy === 1);
+      ok('... et le chemin passe VRAIMENT par le trou, il ne traverse pas la roche',
+        'la cloison est en x=3, le passage en 3,4',
+        (() => {
+          let x3 = 1, y3 = 0;
+          for (let k = 0; k < 40; k++) {
+            if (x3 === 5 && y3 === 0) return true;
+            const p = ctx.djChemin(e2, x3, y3, 5, 0);
+            if (!p) return false;
+            x3 += p.dx; y3 += p.dy;
+            if (mur[y3 * w2 + x3]) return false;                // jamais dans la roche
+          }
+          return false;
+        })());
+      ok('... et un but vraiment inatteignable rend « aucun chemin », pas une boucle',
+        String(ctx.djChemin({ carte: { w: 3, h: 1, mur: new Uint8Array([0, 1, 0]) },
+          liquide: new Set(), acteurs: [] }, 0, 0, 2, 0)),
+        ctx.djChemin({ carte: { w: 3, h: 1, mur: new Uint8Array([0, 1, 0]) },
+          liquide: new Set(), acteurs: [] }, 0, 0, 2, 0) === null);
+    }
+
+    /* ------------------- ET IL ARRIVE VRAIMENT, SANS FAIRE LA NAVETTE ---
+     * `versCase` prenait la ligne droite des qu elle etait libre. Un pas droit peut
+     * etre libre ET entrer dans un cul-de-sac : le tour suivant, le pas droit depuis le
+     * cul-de-sac est libre lui aussi, en sens inverse. Le coequipier faisait la navette
+     * entre deux cases pendant que le heros l attendait sur les marches — dix parties
+     * sur huit ne descendaient jamais. On suit desormais le chemin, toujours.
+     */
+    {
+      // un couloir en U : la ligne droite plonge dans la branche fermee
+      const w3 = 9, h3 = 7;
+      const mur3 = new Uint8Array(w3 * h3).fill(1);
+      const creuse = (x, y) => { mur3[y * w3 + x] = 0; };
+      for (let x = 1; x <= 7; x++) creuse(x, 1);        // la branche du haut
+      for (let y = 1; y <= 5; y++) creuse(1, y);        // le montant gauche
+      for (let x = 1; x <= 7; x++) creuse(x, 5);        // la branche du bas
+      creuse(7, 3);                                      // un cul-de-sac au milieu a droite
+      creuse(7, 2); creuse(7, 4);
+      const carte3 = { w: w3, h: h3, mur: mur3, salles: [] };
+      const chef3 = perso('pousse', 5, 'joueur', 1);
+      const amie = perso('braise', 5, 'joueur', 2);
+      chef3.x = 7; chef3.y = 5; amie.x = 7; amie.y = 1;
+      const e3 = { carte: carte3, liquide: new Set(), pieges: {}, types: {}, journal: [],
+        flottants: [], escalier: { x: 7, y: 5 }, fini: '', descend: false, tour: 0,
+        acteurs: [chef3, amie] };
+      ctx.DJ = e3;                                       // djPartenaire lit djJoueur(1)
+      let tours = 0, colle = false;
+      for (; tours < 40 && !colle; tours++) {
+        const c3 = ctx.djPartenaire(e3, amie);
+        if (c3.t === 'pas') ctx.djAgit(e3, amie, c3);
+        colle = Math.max(Math.abs(amie.x - 7), Math.abs(amie.y - 5)) <= 1;
+      }
+      ctx.DJ = null;
+      ok('le coequipier rejoint vraiment les marches, sans faire la navette',
+        colle ? 'colle aux marches en ' + tours + ' tours (en ' + amie.x + ',' + amie.y + ')'
+          : 'toujours en ' + amie.x + ',' + amie.y + ' apres 40 tours',
+        colle === true && tours <= 12);
+    }
 
     /* --------------------------------- ON VOIT TOUT L ETAGE, MAIS PAS EUX ---
      * Le brouillard de ligne de vue donnait une bulle de torche au milieu du noir sur

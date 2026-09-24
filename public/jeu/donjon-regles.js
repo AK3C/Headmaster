@@ -404,23 +404,95 @@ function djIA(e, a) {
  *   3. un ennemi est en vue ET le heros n'est pas loin -> on va au contact.
  *   4. sinon                        -> on colle au heros.
  */
+/**
+ * LE PREMIER PAS D'UN VRAI CHEMIN. Un ENNEMI ne calcule rien — il voit, il vient, il
+ * frappe, et c'est voulu : un adversaire qui ne se trompe jamais n'est ni amusant ni
+ * credible. LE COEQUIPIER, lui, n'a pas ce droit : il doit pouvoir REJOINDRE. Sans
+ * chemin, il suivait la ligne droite et deux replis d'axe — une seule case de roche en
+ * travers et il attendait indefiniment. En solo, le heros montait sur les marches et le
+ * donjon n'avait plus de sortie : personne ne venait se coller a lui.
+ *
+ * Un parcours en largeur sur la carte, arrete des qu'on touche le but. Quinze cents
+ * cases au pire, une fois par tour et seulement en solo : ca ne se mesure pas.
+ */
+function djChemin(e, ax, ay, bx, by) {
+  var c = e.carte, w = c.w, h = c.h;
+  if (!djPassable(e, bx, by) && !(bx === ax && by === ay)) {
+    // le but est occupe ou infranchissable : on vise ses abords
+  }
+  var vus = new Uint8Array(w * h);
+  var pere = new Int32Array(w * h).fill(-1);
+  var file = [ay * w + ax];
+  vus[ay * w + ax] = 1;
+  var but = -1;
+  for (var t = 0; t < file.length && but < 0; t++) {
+    var i = file[t], x = i % w, y = (i - x) / w;
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        var nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        var j = ny * w + nx;
+        if (vus[j]) continue;
+        if (nx === bx && ny === by) { pere[j] = i; but = j; dy = 2; break; }
+        // UN ALLIE N'EST PAS UN MUR. Le compter comme tel fermait des couloirs entiers :
+        // l'escalier au bout d'un boyau, le chef pose dessus, et le coequipier ne
+        // trouvait plus AUCUN chemin — il attendait la fin des temps a dix cases de la.
+        // Un ami finit toujours par bouger ; un ennemi, lui, barre vraiment.
+        var occ = djActeurEn(e, nx, ny);
+        if (!djPassable(e, nx, ny) || (occ && occ.k === 'ennemi')) continue;
+        vus[j] = 1; pere[j] = i; file.push(j);
+      }
+    }
+  }
+  if (but < 0) return null;
+  // on remonte jusqu'a la case juste apres le depart
+  var q = but, depart = ay * w + ax;
+  while (pere[q] !== depart && pere[q] >= 0) q = pere[q];
+  if (pere[q] !== depart) return null;
+  var qx = q % w, qy = (q - qx) / w;
+  return { dx: qx - ax, dy: qy - ay };
+}
+
 function djPartenaire(e, a) {
   var chef = djJoueur(1);
   if (!chef || chef.pv <= 0) return { t: 'attend' };
+  /* ALLER LA-BAS. La ligne droite tant qu'elle passe — c'est gratuit et c'est ce qu'on
+   * fait nous-memes —, un VRAI CHEMIN des qu'elle ne passe plus.
+   *
+   * Il y avait ici deux « replis d'axe » : si la diagonale etait bouchee, on essayait
+   * d'avancer en x seul, puis en y seul. Ce n'est pas un contournement, c'est un pas de
+   * cote — et il peut tres bien ELOIGNER du but. Resultat, le coequipier faisait la
+   * navette entre deux cases pendant que le heros attendait sur les marches, et le
+   * donjon restait sans sortie. Le chemin, lui, ne se trompe pas ; les replis sont
+   * partis avec le probleme.
+   */
   var versCase = function (x, y) {
     var dx = Math.sign(x - a.x), dy = Math.sign(y - a.y);
     if (!dx && !dy) return { t: 'attend' };
-    if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
-      if (dx && djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
-      else if (dy && djPassable(e, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
-      else return { t: 'attend' };
+    /* LE CHEMIN D'ABORD, TOUJOURS. La ligne droite etait prise des qu'elle etait libre —
+     * c'etait l'economie evidente, et c'est elle qui bloquait : un pas droit peut etre
+     * libre ET entrer dans un cul-de-sac. Le tour suivant, le pas droit depuis le
+     * cul-de-sac est libre lui aussi, dans l'autre sens, et le coequipier fait la
+     * navette entre deux cases pendant que le heros l'attend sur les marches. Un
+     * parcours en largeur ne se trompe pas de porte ; il coute quinze cents cases une
+     * fois par tour, et seulement quand la machine tient le second Pokemon. */
+    var p = djChemin(e, a.x, a.y, x, y);
+    if (p) return { t: 'pas', dx: p.dx, dy: p.dy };
+    // aucun chemin (le but est mure) : on tente quand meme le pas droit
+    if (djPassable(e, a.x + dx, a.y + dy) && !djActeurEn(e, a.x + dx, a.y + dy)) {
+      return { t: 'pas', dx: dx, dy: dy };
     }
-    return { t: 'pas', dx: dx, dy: dy };
+    return { t: 'attend' };
   };
 
-  // 1. l'escalier, des que le heros y est
+  // 1. L'ESCALIER, des que le heros y est. Il suffit d'etre COLLE aux marches — la case
+  // elle-meme est occupee par le chef, y marcher est impossible. Arrive a cote, on
+  // s'arrete : sans ca il tournait autour en cherchant une case qu'il n'aurait jamais.
   if (e.escalier && chef.x === e.escalier.x && chef.y === e.escalier.y) {
-    if (a.x === e.escalier.x && a.y === e.escalier.y) return { t: 'attend' };
+    if (Math.max(Math.abs(a.x - e.escalier.x), Math.abs(a.y - e.escalier.y)) <= 1) {
+      return { t: 'attend' };
+    }
     return versCase(e.escalier.x, e.escalier.y);
   }
 
@@ -470,16 +542,28 @@ function djMeilleure(e, a, cible) {
   return best;
 }
 
-/** L'escalier : il faut que les DEUX y soient. On descend en equipe ou pas du tout. */
+/** L'escalier : l'un DESSUS, l'autre COLLE. On descend en equipe ou pas du tout. */
 function djFinEtage(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
   if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; djSolde(e, false); return; }
   // LE GARDIEN BARRE L'ESCALIER. Sans cela, l'etage du boss se contournait en marchant
   // droit vers les marches — et le donjon n'avait pas de fin, donc pas de palier gagne.
   if (e.boss && e.boss.pv > 0) return;
+  /* ON DESCEND EN EQUIPE — mais pas sur la meme case, ce qui etait tout simplement
+   * IMPOSSIBLE. La regle exigeait que TOUS les heros vivants se tiennent sur la case de
+   * l'escalier ; or deux acteurs ne partagent jamais une case (`djAgit` refuse le pas
+   * sur un occupant). A deux heros debout, l'escalier etait donc inatteignable et le
+   * donjon n'avait pas de sortie.
+   *
+   * La regle juste : UN heros sur les marches, les autres COLLES a elles. C'est la meme
+   * intention — on ne laisse personne derriere — et elle se joue en deux pas.
+   */
+  var pres = function (a) {
+    return Math.max(Math.abs(a.x - e.escalier.x), Math.abs(a.y - e.escalier.y)) <= 1;
+  };
   var debout = joueurs.filter(function (a) { return a.pv > 0; });
   var dessus = debout.filter(function (a) { return a.x === e.escalier.x && a.y === e.escalier.y; });
-  if (dessus.length && dessus.length === debout.length) e.descend = true;
+  if (dessus.length && debout.every(pres)) e.descend = true;
 }
 
 function djDit(e, texte, classe) {
@@ -1096,7 +1180,8 @@ function djPose(e, etage) {
   }
   djSalleMonstre(e, etage);
   djDit(e, 'Étage ' + etage + ' — ' + djPalette(e).nom
-    + (e.boss ? '. ' + e.boss.nom + ' vous attend.' : '. Trouvez l\'escalier : à DEUX.'), 'bien');
+    + (e.boss ? '. ' + e.boss.nom + ' vous attend.'
+      : '. L\'escalier : l\'un dessus, l\'autre à côté.'), 'bien');
   return e;
 }
 
