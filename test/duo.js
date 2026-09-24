@@ -455,6 +455,9 @@ function jsonAmont(chemin) {
     // ne trace rien, rien ne casse et rien ne le dit. On compte donc ses rectangles.
     partie.liquide = new Set(['5,5', '5,6', '7,2']);
     page.duoApplique(DUO.etat(partie, true), true);
+    // On declare l'etage entierement DECOUVERT : ici on verifie ce que la mini-carte
+    // TRACE, pas ce que la vue revele — la decouverte a sa propre section plus bas.
+    page.DJ.vu.fill(1);
     rects = 0;
     page.djMiniRend(page.DJ);
     const avecEau = rects;
@@ -463,6 +466,7 @@ function jsonAmont(chemin) {
     // Les mares n'ont donc jamais ete dessinees, et rien ne pouvait le signaler.
     partie.liquide = new Set();
     page.duoApplique(DUO.etat(partie, true), true);
+    page.DJ.vu.fill(1);
     rects = 0;
     page.djMiniRend(page.DJ);
     ok('... y compris l eau, qui manquait', avecEau - rects, 3);
@@ -483,6 +487,34 @@ function jsonAmont(chemin) {
     ok('au plus petit cran, elle se retire', rects, 0);
     ok('... et elle le dit a la page', els['#djMini'].classList.contains('off'), true);
     els['#djVue'].clientWidth = 1280; els['#djVue'].clientHeight = 500;
+
+    /* -------------------------------------------- LA CARTE SE REMPLIT ----------- */
+
+    // `vu` — ce qu'on a DECOUVERT — n'est rempli que par le dessin, une seule ligne
+    // dans `djVueRend`. Le salon ne dessine jamais : le sien reste vide, et il
+    // l'envoyait quand meme. La carte du client se remplissait donc pendant le temps
+    // d'un tour, puis repartait a zero au bulletin suivant : la mini-carte restait
+    // noire toute la descente.
+    ok('le bulletin ne porte plus le champ de vision', 'vu' in DUO.etat(partie, true), false);
+    {
+      // un etage qu'on n'a jamais vu : le bulletin complet le pose, et il est inconnu
+      partie.etage = 7;
+      page.duoApplique(DUO.etat(partie, true), true);
+      const neuf = page.DJ.vu.reduce((s2, v) => s2 + v, 0);
+      ok('un etage neuf part inconnu', neuf, 0);
+      // on dessine : la vue marque ce qu'elle montre
+      page.djDessine();
+      const apres = page.DJ.vu.reduce((s2, v) => s2 + v, 0);
+      ok('dessiner decouvre le plan', apres > 0);
+      // un tour passe : ce qu'on savait ne doit pas s'effacer
+      page.duoApplique(DUO.etat(partie, false), false);
+      ok('un tour plus tard, on sait toujours', page.DJ.vu.reduce((s2, v) => s2 + v, 0), apres);
+      // … mais un ETAGE neuf, lui, repart inconnu : c'est un autre donjon.
+      partie.etage = 8;
+      page.duoApplique(DUO.etat(partie, true), true);
+      ok('un etage de plus, et tout est a redecouvrir', page.DJ.vu.reduce((s2, v) => s2 + v, 0), 0);
+      partie.etage = 1;
+    }
 
     /* --------------------------------------------------------- LA PLAQUE -------- */
 

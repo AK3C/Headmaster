@@ -393,6 +393,15 @@ Points a ne jamais perdre de vue :
     `duoApplique` repose les instants sur l'horloge du client. Les coordonnees de
     depart (`ax`/`ay`), elles, voyagent telles quelles : ce sont des cases, pas des
     heures. Le banc le verrouille.
+  - **LA CARTE DECOUVERTE NON PLUS** — meme cause, meme famille. `e.vu` n'est rempli
+    que par le DESSIN : une seule ligne, dans `djVueRend`, qui marque ce que la vue
+    montre. Le salon ne dessine jamais, donc son `vu` reste vide a jamais — et il
+    l'envoyait quand meme. La mini-carte du client se remplissait pendant le temps d'un
+    tour, puis repartait a zero au bulletin suivant : elle restait noire toute la
+    descente. C'est aussi une donnee d'ECRAN (on decouvre ce qui est a l'affiche, donc
+    plus vite sur une grande dalle), donc chacun garde la sienne, et un bulletin complet
+    d'un ETAGE NEUF la remet a zero. Le champ ne part plus du salon : deux kilo-octets
+    de moins par tour, soit pres de la moitie du bulletin.
   - **LA COUPURE DE L'ECRAN N'EST PAS DANS LE BULLETIN.** Elle depend de la largeur de
     la DALLE — l'iPad du joueur 1 n'a pas la meme que le PC du joueur 2 —, donc chacun
     la decide chez lui, a chaque image, dans `djDessine`. L'envoyer avait un effet plus
@@ -419,7 +428,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (94 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (99 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

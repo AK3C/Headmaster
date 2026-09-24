@@ -92,7 +92,20 @@ function duoApplique(b, complet) {
     e.pieges = avant.pieges;
     e.feux = avant.feux;
   }
-  e.vu = duoOctets(b.vu) || (avant && avant.vu) || null;
+  /* LA CARTE DECOUVERTE EST A NOUS, comme la coupure. `e.vu` n'est rempli que par le
+   * dessin (`djVueRend`), et le salon ne dessine pas : il n'a rien a en dire. On garde
+   * donc la notre d'un tour a l'autre — sinon l'exploration s'effaçait a chaque
+   * bulletin et la mini-carte restait desesperement noire.
+   *
+   * Un ETAGE NEUF repart a zero : c'est un autre donjon, on ne connait rien de lui. Le
+   * bulletin complet est justement ce qui dit qu'on vient d'arriver quelque part. */
+  if (complet && e.carte) {
+    var memeEtage = avant && avant.vu && avant.etage === b.etage
+      && avant.carte && avant.carte.w === e.carte.w && avant.carte.h === e.carte.h;
+    e.vu = memeEtage ? avant.vu : new Uint8Array(e.carte.w * e.carte.h);
+  } else {
+    e.vu = (avant && avant.vu) || (e.carte ? new Uint8Array(e.carte.w * e.carte.h) : null);
+  }
   // LA COUPURE EST A NOUS. `djDessine` la decide a chaque image, d'apres la largeur de
   // CET ecran, et `djSepare` s'appuie sur la valeur precedente pour ne pas clignoter a
   // la limite. Repartir de zero a chaque bulletin, c'est effacer cette memoire vingt
