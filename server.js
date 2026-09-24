@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const MOVESET = require('./lib/moveset');
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
@@ -4672,32 +4673,10 @@ async function pmdMonde() {
  * NIVEAU, et le PLUS RECENT gagne : une attaque apprise au niveau 1 en gen 3 et au niveau
  * 28 en gen 9 doit s'apprendre a 28, sinon un Pikachu de niveau 5 connaitrait Fatal-Foudre.
  */
+/** Les attaques d'une espece au rythme de Donjon Mystere — la regle est dans
+ *  `lib/moveset.js`, avec la feuille d'Antoine et l'echelle qu'on en a tiree. */
 function pmdApprend(id, noms) {
-  const learn = pmdDex('learnsets');
-  const moves = pmdDex('moves');
-  const e = learn && learn[id];
-  if (!e || !e.learnset || !moves) return [];
-  const out = [];
-  for (const [mid, codes] of Object.entries(e.learnset)) {
-    const m = moves[mid];
-    if (!m || !m.basePower || m.basePower < 10 || !m.type) continue;
-    let niveau = 0, gen = -1;
-    (codes || []).forEach((c) => {
-      const g = /^(\d)L(\d+)$/.exec(c);
-      if (!g) return;
-      if (+g[1] > gen) { gen = +g[1]; niveau = +g[2] || 1; }
-    });
-    if (gen < 0) continue;
-    out.push({
-      i: mid, m: (noms && noms.attaques[m.name]) || m.name, t: m.type,
-      c: m.category === 'Physical' ? 'phy' : 'spe',
-      p: Math.min(m.basePower, 120), pp: m.pp || 10,
-      z: /allAdjacent/.test(m.target || '') ? 1 : 0,
-      n: Math.max(1, niveau),
-    });
-  }
-  out.sort((a, b) => a.n - b.n);
-  return out;
+  return MOVESET.apprend(id, noms, pmdDex);
 }
 
 /**

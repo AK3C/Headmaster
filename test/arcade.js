@@ -2750,5 +2750,97 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djTuileTaille(60, 60, false) === 16);
   }
 
+  /* LES MOVESETS. Ils viennent de deux endroits qui ne se ressemblent pas : la feuille
+   * d'Antoine pour les quarante Pokemon de Donjon Mystere, et Showdown pour les mille
+   * quatre cents autres — mais ces derniers doivent SUIVRE LE RYTHME de la feuille,
+   * sinon un heros passe vingt etages avec Charge pendant qu'un autre nait avec
+   * Lance-Flammes. On eprouve la regle sur un dex de poche : le vrai n'est pas sur
+   * cette machine, et il changera. */
+  {
+    const M = require('../lib/moveset');
+    const MOVES = {
+      tackle: { name: 'Tackle', basePower: 40, type: 'Normal', category: 'Physical', pp: 35 },
+      vinewhip: { name: 'Vine Whip', basePower: 45, type: 'Grass', category: 'Physical', pp: 25 },
+      razorleaf: { name: 'Razor Leaf', basePower: 55, type: 'Grass', category: 'Physical', pp: 25 },
+      solarbeam: { name: 'Solar Beam', basePower: 120, type: 'Grass', category: 'Special', pp: 10 },
+      growl: { name: 'Growl', basePower: 0, type: 'Normal', category: 'Status', pp: 40 },
+      harden: { name: 'Harden', basePower: 0, type: 'Normal', category: 'Status', pp: 30 },
+      bugbite: { name: 'Bug Bite', basePower: 60, type: 'Bug', category: 'Physical', pp: 20 },
+      earthquake: {
+        name: 'Earthquake', basePower: 100, type: 'Ground', category: 'Physical', pp: 10,
+        target: 'allAdjacent',
+      },
+    };
+    const LEARN = {
+      // Showdown lui donne tout au niveau 1 et Fouet Lianes au 43 : le rythme des jeux
+      // principaux, pas le notre.
+      cobaye: { learnset: { tackle: ['9L1'], earthquake: ['9L1'], razorleaf: ['9L1'], vinewhip: ['9L43'], growl: ['9L5'] } },
+      // aucune attaque en montant de niveau : le cas Chrysacier.
+      chrysalide: { learnset: { harden: ['9L1'], bugbite: ['9M'], earthquake: ['9M'] } },
+      // une entree vide, comme Arceus Insecte chez eux.
+      formevide: {},
+      mere: { learnset: { tackle: ['9L1'], solarbeam: ['9L30'] } },
+    };
+    const DEX = {
+      cobaye: { name: 'Cobaye' }, chrysalide: { name: 'Chrysalide' },
+      formevide: { name: 'Forme Vide', baseSpecies: 'Mere' }, mere: { name: 'Mere' },
+      bulbasaur: { name: 'Bulbasaur' },
+    };
+    const dex = (f) => (f === 'moves' ? MOVES : f === 'learnsets' ? LEARN : DEX);
+    const noms = { attaques: { 'Vine Whip': 'Fouet Lianes' } };
+    const dit = (l) => l.map((m) => m.i + '@' + m.n).join(' ');
+
+    ok('l echelle de la feuille donne le premier coup au niveau 1',
+      'rangs 0..6 : ' + [0, 1, 2, 3, 4, 5, 6].map(M.echelon).join(', '),
+      M.echelon(0) === 1 && M.echelon(1) === 10 && M.echelon(6) === 49);
+    ok('... puis elle continue d un cran regulier au lieu de s arreter',
+      'rang 7 : ' + M.echelon(7) + ' | rang 9 : ' + M.echelon(9),
+      M.echelon(7) === 56 && M.echelon(9) === 70 && M.echelon(7) < M.echelon(8));
+
+    const c = M.apprend('cobaye', noms, dex);
+    ok('une espece hors feuille garde SES attaques mais prend l echelle de la feuille',
+      dit(c), dit(c) === 'tackle@1 razorleaf@10 earthquake@19 vinewhip@28');
+    ok('... a egalite de niveau chez eux, la PUISSANCE departage',
+      'les trois du niveau 1 : ' + c.slice(0, 3).map((m) => m.i + '/' + m.p).join(' '),
+      c[0].i === 'tackle' && c[1].i === 'razorleaf' && c[2].i === 'earthquake');
+    ok('... et les capacites sans degats ne sont pas des attaques',
+      'growl dans la liste : ' + c.some((m) => m.i === 'growl'),
+      c.every((m) => m.i !== 'growl'));
+    ok('... la fiche porte de quoi dessiner un bouton',
+      JSON.stringify(c.find((m) => m.i === 'earthquake')),
+      c.find((m) => m.i === 'earthquake').z === 1
+        && c.find((m) => m.i === 'vinewhip').m === 'Fouet Lianes'
+        && c[0].c === 'phy' && c[0].pp === 35);
+
+    // Chrysacier n'apprend que Armure : sans ce filet, pas un bouton et un Pokemon qui
+    // ne peut pas rendre un coup de tout le donjon.
+    const ch = M.apprend('chrysalide', noms, dex);
+    ok('une espece sans la moindre attaque de niveau recoit quand meme de quoi frapper',
+      dit(ch), ch.length === 1 && ch[0].i === 'bugbite' && ch[0].n === 1);
+
+    // Showdown ne range le repertoire que sous l'espece de base : 271 formes sortaient
+    // sans une seule attaque. L'entree vide doit passer la main a la mere, pas arreter.
+    ok('une forme sans repertoire a elle emprunte celui de son espece mere',
+      dit(M.apprend('formevide', noms, dex)),
+      dit(M.apprend('formevide', noms, dex)) === dit(M.apprend('mere', noms, dex)));
+
+    // La feuille l'emporte, et avec SES niveaux — pas ceux de l'echelle.
+    const b = M.apprend('bulbasaur', noms, dex);
+    const table = M.table();
+    ok('la feuille passe avant Showdown pour les especes qu elle couvre',
+      'bulbasaur : ' + dit(b) + ' | table : ' + Object.keys(table).length + ' especes',
+      Object.keys(table).length >= 40 && b.length === 4
+        && b[b.length - 1].i === 'solarbeam' && b[b.length - 1].n === 46);
+    ok('... toutes ses especes montent bien, et aucune ne part au-dela du centieme',
+      Object.keys(table).filter((id) => {
+        const l = table[id];
+        return l.some((x, i) => i && x.n < l[i - 1].n) || l.some((x) => x.n > 100);
+      }).join(' ') || 'aucune',
+      Object.keys(table).every((id) => {
+        const l = table[id];
+        return l.length && !l.some((x, i) => i && x.n < l[i - 1].n) && !l.some((x) => x.n > 100);
+      }));
+  }
+
   console.log(`\n${n} controles.`);
 })();

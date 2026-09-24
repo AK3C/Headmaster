@@ -1,0 +1,1107 @@
+{
+ "source": "docs.google.com/spreadsheets/d/174eVFVjkIeMEB8dljkUpt42fvOuFKP2Ag80_m68jvRI",
+ "echelle": [
+  1,
+  10,
+  19,
+  28,
+  33,
+  42,
+  46,
+  45
+ ],
+ "table": {
+  "bulbasaur": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "vinewhip",
+    "n": 10
+   },
+   {
+    "i": "razorleaf",
+    "n": 20
+   },
+   {
+    "i": "solarbeam",
+    "n": 46
+   }
+  ],
+  "ivysaur": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "vinewhip",
+    "n": 1
+   },
+   {
+    "i": "razorleaf",
+    "n": 22
+   },
+   {
+    "i": "solarbeam",
+    "n": 56
+   }
+  ],
+  "venusaur": [
+   {
+    "i": "razorleaf",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "vinewhip",
+    "n": 1
+   },
+   {
+    "i": "solarbeam",
+    "n": 65
+   },
+   {
+    "i": "frenzyplant",
+    "n": 99
+   }
+  ],
+  "charmander": [
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "ember",
+    "n": 7
+   },
+   {
+    "i": "metalclaw",
+    "n": 13
+   },
+   {
+    "i": "rage",
+    "n": 19
+   },
+   {
+    "i": "flamethrower",
+    "n": 31
+   },
+   {
+    "i": "slash",
+    "n": 37
+   },
+   {
+    "i": "firespin",
+    "n": 49
+   }
+  ],
+  "charmeleon": [
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "metalclaw",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "rage",
+    "n": 20
+   },
+   {
+    "i": "flamethrower",
+    "n": 34
+   },
+   {
+    "i": "slash",
+    "n": 41
+   },
+   {
+    "i": "firespin",
+    "n": 55
+   }
+  ],
+  "charizard": [
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "flamethrower",
+    "n": 1
+   },
+   {
+    "i": "metalclaw",
+    "n": 1
+   },
+   {
+    "i": "rage",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "wingattack",
+    "n": 36
+   },
+   {
+    "i": "slash",
+    "n": 44
+   },
+   {
+    "i": "firespin",
+    "n": 64
+   },
+   {
+    "i": "blastburn",
+    "n": 99
+   }
+  ],
+  "squirtle": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "bubble",
+    "n": 7
+   },
+   {
+    "i": "watergun",
+    "n": 13
+   },
+   {
+    "i": "bite",
+    "n": 18
+   },
+   {
+    "i": "rapidspin",
+    "n": 23
+   },
+   {
+    "i": "skullbash",
+    "n": 40
+   },
+   {
+    "i": "hydropump",
+    "n": 47
+   }
+  ],
+  "wartortle": [
+   {
+    "i": "bubble",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "bite",
+    "n": 19
+   },
+   {
+    "i": "rapidspin",
+    "n": 25
+   },
+   {
+    "i": "skullbash",
+    "n": 45
+   },
+   {
+    "i": "hydropump",
+    "n": 53
+   }
+  ],
+  "blastoise": [
+   {
+    "i": "bite",
+    "n": 1
+   },
+   {
+    "i": "bubble",
+    "n": 1
+   },
+   {
+    "i": "rapidspin",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "skullbash",
+    "n": 55
+   },
+   {
+    "i": "hydropump",
+    "n": 68
+   },
+   {
+    "i": "hydrocannon",
+    "n": 99
+   }
+  ],
+  "pikachu": [
+   {
+    "i": "thundershock",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 11
+   },
+   {
+    "i": "slam",
+    "n": 20
+   },
+   {
+    "i": "thunderbolt",
+    "n": 26
+   },
+   {
+    "i": "thunder",
+    "n": 41
+   }
+  ],
+  "raichu": [
+   {
+    "i": "quickattack",
+    "n": 1
+   },
+   {
+    "i": "slam",
+    "n": 1
+   },
+   {
+    "i": "thunder",
+    "n": 1
+   },
+   {
+    "i": "thunderbolt",
+    "n": 1
+   },
+   {
+    "i": "thundershock",
+    "n": 1
+   }
+  ],
+  "meowth": [
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "bite",
+    "n": 10
+   },
+   {
+    "i": "payday",
+    "n": 18
+   },
+   {
+    "i": "furyswipes",
+    "n": 36
+   },
+   {
+    "i": "slash",
+    "n": 40
+   },
+   {
+    "i": "fakeout",
+    "n": 45
+   }
+  ],
+  "persian": [
+   {
+    "i": "bite",
+    "n": 1
+   },
+   {
+    "i": "payday",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "furyswipes",
+    "n": 42
+   },
+   {
+    "i": "slash",
+    "n": 49
+   },
+   {
+    "i": "fakeout",
+    "n": 55
+   }
+  ],
+  "psyduck": [
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "confusion",
+    "n": 16
+   },
+   {
+    "i": "furyswipes",
+    "n": 40
+   },
+   {
+    "i": "hydropump",
+    "n": 50
+   }
+  ],
+  "golduck": [
+   {
+    "i": "confusion",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "furyswipes",
+    "n": 44
+   },
+   {
+    "i": "hydropump",
+    "n": 58
+   }
+  ],
+  "machop": [
+   {
+    "i": "karatechop",
+    "n": 13
+   },
+   {
+    "i": "revenge",
+    "n": 25
+   },
+   {
+    "i": "vitalthrow",
+    "n": 31
+   },
+   {
+    "i": "submission",
+    "n": 37
+   },
+   {
+    "i": "crosschop",
+    "n": 40
+   },
+   {
+    "i": "dynamicpunch",
+    "n": 49
+   }
+  ],
+  "machoke": [
+   {
+    "i": "karatechop",
+    "n": 1
+   },
+   {
+    "i": "revenge",
+    "n": 1
+   },
+   {
+    "i": "vitalthrow",
+    "n": 33
+   },
+   {
+    "i": "submission",
+    "n": 41
+   },
+   {
+    "i": "crosschop",
+    "n": 46
+   },
+   {
+    "i": "dynamicpunch",
+    "n": 59
+   }
+  ],
+  "machamp": [
+   {
+    "i": "crosschop",
+    "n": 1
+   },
+   {
+    "i": "dynamicpunch",
+    "n": 1
+   },
+   {
+    "i": "karatechop",
+    "n": 1
+   },
+   {
+    "i": "revenge",
+    "n": 1
+   },
+   {
+    "i": "submission",
+    "n": 1
+   },
+   {
+    "i": "vitalthrow",
+    "n": 1
+   }
+  ],
+  "cubone": [
+   {
+    "i": "boneclub",
+    "n": 9
+   },
+   {
+    "i": "headbutt",
+    "n": 13
+   },
+   {
+    "i": "bonemerang",
+    "n": 25
+   },
+   {
+    "i": "rage",
+    "n": 29
+   },
+   {
+    "i": "falseswipe",
+    "n": 33
+   },
+   {
+    "i": "thrash",
+    "n": 37
+   },
+   {
+    "i": "bonerush",
+    "n": 41
+   },
+   {
+    "i": "doubleedge",
+    "n": 45
+   }
+  ],
+  "marowak": [
+   {
+    "i": "boneclub",
+    "n": 1
+   },
+   {
+    "i": "bonemerang",
+    "n": 1
+   },
+   {
+    "i": "headbutt",
+    "n": 1
+   },
+   {
+    "i": "rage",
+    "n": 32
+   },
+   {
+    "i": "falseswipe",
+    "n": 39
+   },
+   {
+    "i": "thrash",
+    "n": 46
+   },
+   {
+    "i": "bonerush",
+    "n": 53
+   },
+   {
+    "i": "doubleedge",
+    "n": 61
+   }
+  ],
+  "chikorita": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "razorleaf",
+    "n": 8
+   },
+   {
+    "i": "bodyslam",
+    "n": 29
+   },
+   {
+    "i": "solarbeam",
+    "n": 50
+   }
+  ],
+  "bayleef": [
+   {
+    "i": "razorleaf",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "bodyslam",
+    "n": 31
+   },
+   {
+    "i": "solarbeam",
+    "n": 55
+   }
+  ],
+  "meganium": [
+   {
+    "i": "bodyslam",
+    "n": 1
+   },
+   {
+    "i": "razorleaf",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "solarbeam",
+    "n": 61
+   }
+  ],
+  "cyndaquil": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "ember",
+    "n": 12
+   },
+   {
+    "i": "quickattack",
+    "n": 19
+   },
+   {
+    "i": "flamewheel",
+    "n": 27
+   },
+   {
+    "i": "swift",
+    "n": 36
+   },
+   {
+    "i": "flamethrower",
+    "n": 46
+   }
+  ],
+  "quilava": [
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 21
+   },
+   {
+    "i": "flamewheel",
+    "n": 31
+   },
+   {
+    "i": "swift",
+    "n": 42
+   },
+   {
+    "i": "flamethrower",
+    "n": 54
+   }
+  ],
+  "typhlosion": [
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "flamethrower",
+    "n": 1
+   },
+   {
+    "i": "flamewheel",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 1
+   },
+   {
+    "i": "swift",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   }
+  ],
+  "totodile": [
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "rage",
+    "n": 7
+   },
+   {
+    "i": "watergun",
+    "n": 13
+   },
+   {
+    "i": "bite",
+    "n": 20
+   },
+   {
+    "i": "slash",
+    "n": 35
+   },
+   {
+    "i": "hydropump",
+    "n": 52
+   }
+  ],
+  "croconaw": [
+   {
+    "i": "rage",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "bite",
+    "n": 21
+   },
+   {
+    "i": "slash",
+    "n": 37
+   },
+   {
+    "i": "hydropump",
+    "n": 55
+   }
+  ],
+  "feraligatr": [
+   {
+    "i": "bite",
+    "n": 1
+   },
+   {
+    "i": "rage",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "slash",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "hydropump",
+    "n": 58
+   }
+  ],
+  "treecko": [
+   {
+    "i": "pound",
+    "n": 1
+   },
+   {
+    "i": "absorb",
+    "n": 6
+   },
+   {
+    "i": "quickattack",
+    "n": 11
+   },
+   {
+    "i": "pursuit",
+    "n": 16
+   },
+   {
+    "i": "megadrain",
+    "n": 26
+   },
+   {
+    "i": "slam",
+    "n": 36
+   },
+   {
+    "i": "gigadrain",
+    "n": 46
+   }
+  ],
+  "grovyle": [
+   {
+    "i": "absorb",
+    "n": 1
+   },
+   {
+    "i": "gigadrain",
+    "n": 1
+   },
+   {
+    "i": "megadrain",
+    "n": 1
+   },
+   {
+    "i": "pound",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 1
+   },
+   {
+    "i": "pursuit",
+    "n": 17
+   },
+   {
+    "i": "leafblade",
+    "n": 29
+   },
+   {
+    "i": "slam",
+    "n": 41
+   },
+   {
+    "i": "falseswipe",
+    "n": 53
+   }
+  ],
+  "sceptile": [
+   {
+    "i": "absorb",
+    "n": 1
+   },
+   {
+    "i": "gigadrain",
+    "n": 1
+   },
+   {
+    "i": "leafblade",
+    "n": 1
+   },
+   {
+    "i": "megadrain",
+    "n": 1
+   },
+   {
+    "i": "pound",
+    "n": 1
+   },
+   {
+    "i": "pursuit",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 1
+   },
+   {
+    "i": "slam",
+    "n": 43
+   },
+   {
+    "i": "falseswipe",
+    "n": 59
+   }
+  ],
+  "torchic": [
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "ember",
+    "n": 10
+   },
+   {
+    "i": "peck",
+    "n": 16
+   },
+   {
+    "i": "firespin",
+    "n": 25
+   },
+   {
+    "i": "quickattack",
+    "n": 28
+   },
+   {
+    "i": "slash",
+    "n": 34
+   },
+   {
+    "i": "flamethrower",
+    "n": 43
+   }
+  ],
+  "combusken": [
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "firespin",
+    "n": 1
+   },
+   {
+    "i": "flamethrower",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "doublekick",
+    "n": 16
+   },
+   {
+    "i": "peck",
+    "n": 17
+   },
+   {
+    "i": "quickattack",
+    "n": 32
+   },
+   {
+    "i": "slash",
+    "n": 39
+   },
+   {
+    "i": "skyuppercut",
+    "n": 50
+   }
+  ],
+  "blaziken": [
+   {
+    "i": "doublekick",
+    "n": 1
+   },
+   {
+    "i": "ember",
+    "n": 1
+   },
+   {
+    "i": "firespin",
+    "n": 1
+   },
+   {
+    "i": "flamethrower",
+    "n": 1
+   },
+   {
+    "i": "peck",
+    "n": 1
+   },
+   {
+    "i": "quickattack",
+    "n": 1
+   },
+   {
+    "i": "scratch",
+    "n": 1
+   },
+   {
+    "i": "blazekick",
+    "n": 36
+   },
+   {
+    "i": "slash",
+    "n": 42
+   },
+   {
+    "i": "skyuppercut",
+    "n": 59
+   }
+  ],
+  "mudkip": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "mudslap",
+    "n": 6
+   },
+   {
+    "i": "watergun",
+    "n": 10
+   },
+   {
+    "i": "takedown",
+    "n": 28
+   },
+   {
+    "i": "whirlpool",
+    "n": 33
+   },
+   {
+    "i": "hydropump",
+    "n": 42
+   }
+  ],
+  "marshtomp": [
+   {
+    "i": "hydropump",
+    "n": 1
+   },
+   {
+    "i": "mudslap",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "whirlpool",
+    "n": 1
+   },
+   {
+    "i": "mudshot",
+    "n": 16
+   },
+   {
+    "i": "takedown",
+    "n": 31
+   },
+   {
+    "i": "muddywater",
+    "n": 37
+   },
+   {
+    "i": "earthquake",
+    "n": 46
+   }
+  ],
+  "swampert": [
+   {
+    "i": "hydropump",
+    "n": 1
+   },
+   {
+    "i": "mudshot",
+    "n": 1
+   },
+   {
+    "i": "mudslap",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "takedown",
+    "n": 1
+   },
+   {
+    "i": "watergun",
+    "n": 1
+   },
+   {
+    "i": "whirlpool",
+    "n": 1
+   },
+   {
+    "i": "muddywater",
+    "n": 39
+   },
+   {
+    "i": "earthquake",
+    "n": 52
+   }
+  ],
+  "skitty": [
+   {
+    "i": "tackle",
+    "n": 1
+   },
+   {
+    "i": "doubleslap",
+    "n": 15
+   },
+   {
+    "i": "covet",
+    "n": 31
+   },
+   {
+    "i": "doubleedge",
+    "n": 39
+   }
+  ],
+  "delcatty": [
+   {
+    "i": "covet",
+    "n": 1
+   },
+   {
+    "i": "doubleedge",
+    "n": 1
+   },
+   {
+    "i": "doubleslap",
+    "n": 1
+   },
+   {
+    "i": "tackle",
+    "n": 1
+   }
+  ]
+ }
+}

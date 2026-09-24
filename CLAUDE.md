@@ -115,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (343 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (353 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -145,6 +145,20 @@ Points a ne jamais perdre de vue :
   - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
     sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
     est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
+- **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
+  principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
+  rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
+  l'appeler) et elle a deux sources : la **feuille d'Antoine**, lue une fois pour toutes
+  par `bin/moveset-pmd.js` et figee dans `lib/moveset-pmd.json` — quarante especes, leurs
+  niveaux a elles, un stade evolue heritant au niveau 1 de ce que le precedent savait —
+  et, pour les mille quatre cents autres, **leurs** attaques replacees sur **l'echelle**
+  mesuree sur la feuille : 1, 10, 19, 28, 36, 43, 49, puis un cran tous les sept niveaux.
+  Deux pieges deja payes : Showdown ne range le repertoire que sous l'espece de BASE,
+  donc 271 formes (megas, Gigamax, Arceus Insecte) sortaient **sans une seule attaque**
+  — et leur entree existe parfois, vide, ce qui arrete un `||` naif avant qu'il demande a
+  la mere ; et a egalite de niveau c'est la **puissance** qui departage, sinon
+  `djMovesDe` (qui garde les quatre DERNIERS coups) jette Fatal-Foudre au profit de
+  Vive-Attaque, par ordre alphabetique.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
