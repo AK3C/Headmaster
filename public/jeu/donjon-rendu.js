@@ -1418,9 +1418,19 @@ function djPasseFinale(g, cv, W, H, P) {
 /** Combien de pixels par case, et ZERO quand il n'y a pas la place. Sur le plus petit
  *  cran de l'arcade, la carte occuperait le quart de l'ecran : mieux vaut pas de carte
  *  qu'une carte qui mange la vue. */
+/**
+ * COMBIEN DE PIXELS PAR CASE sur la mini-carte, et zero quand elle ne vaut pas la
+ * peine d'etre dessinee.
+ *
+ * Le seuil etait a 300 x 220 : dans la FENETRE de l'arcade, ou le donjon tient dans un
+ * neuvieme de l'ecran, la vue fait 455 x 210 et la mini-carte disparaissait purement et
+ * simplement — « elle ne marche pas ». A deux pixels par case elle mesure 102 x 78, ce
+ * qui tient tres bien dans une vue de 260 px de large : on la garde donc, et on ne la
+ * retire qu'au plus petit cran, ou le jeu lui-meme n'est deja plus lisible.
+ */
 function djMiniPas(W, H) {
   if (!(W > 0) || !(H > 0)) return 0;
-  if (W < 300 || H < 220) return 0;
+  if (W < 260 || H < 170) return 0;
   return Math.max(2, Math.min(4, Math.floor(Math.min(W * 0.3 / 46, H * 0.34 / 34))));
 }
 
@@ -1454,7 +1464,10 @@ function djMiniRend(e) {
   }
   // 2. L'EAU, parce qu'on ne la traverse pas : c'est un obstacle, pas un decor.
   g.fillStyle = 'rgba(90,200,220,.78)';
-  (e.liquide ? [].slice.call(e.liquide) : []).forEach(function (k) {
+  // `Array.from` et non `[].slice.call` : un Set n'a pas de `length`, et la copie
+  // rendait un tableau VIDE — l'eau n'a jamais ete dessinee sur la mini-carte depuis
+  // qu'elle existe, sans que rien ne casse ni ne le dise.
+  (e.liquide ? Array.from(e.liquide) : []).forEach(function (k) {
     var b = k.split(','), x2 = +b[0], y2 = +b[1];
     if (!e.vu[y2 * C.w + x2]) return;
     g.fillRect(bord + x2 * pas, bord + y2 * pas, pas, pas);

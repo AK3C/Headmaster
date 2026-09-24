@@ -331,10 +331,16 @@ function jsonAmont(chemin) {
     const MINUTEURS = [];
     // Un contexte 2D qui accepte tout : on ne verifie pas le dessin, on verifie les
     // DECISIONS que le dessin prend au passage.
+    // On COMPTE les rectangles : c'est la seule facon de savoir si la mini-carte a
+    // vraiment dessine quelque chose, ou si elle s'est retiree sans rien dire.
+    let rects = 0;
     const g2d = new Proxy({}, {
-      get: (t, k) => (typeof k === 'string'
-        && /^(fillStyle|strokeStyle|globalAlpha|lineWidth|font|textAlign|imageSmoothing\w*|globalCompositeOperation|lineCap|lineJoin|filter|shadow\w*|textBaseline|miterLimit)$/.test(k)
-        ? '' : () => ({ addColorStop() {} })),
+      get: (t, k) => {
+        if (k === 'fillRect' || k === 'strokeRect') return () => { rects++; };
+        return (typeof k === 'string'
+          && /^(fillStyle|strokeStyle|globalAlpha|lineWidth|font|textAlign|imageSmoothing\w*|globalCompositeOperation|lineCap|lineJoin|filter|shadow\w*|textBaseline|miterLimit)$/.test(k))
+          ? '' : () => ({ addColorStop() {} });
+      },
       set: () => true,
     });
     // Un faux element qui RETIENT ce qu'on lui pose — ses classes et ses enfants. Le
@@ -408,6 +414,41 @@ function jsonAmont(chemin) {
     ok('... et a huit', tourDe(8), true);
     ok('... mais se recolle quand on se rejoint vraiment', tourDe(7), false);
     ok('... et se recoupe si l on repart', tourDe(12), true);
+
+    /* ------------------------------------------------------- LA MINI-CARTE ------ */
+
+    // Elle vit dans un canevas a part que personne ne regarde : quand elle se retire ou
+    // ne trace rien, rien ne casse et rien ne le dit. On compte donc ses rectangles.
+    partie.liquide = new Set(['5,5', '5,6', '7,2']);
+    page.duoApplique(DUO.etat(partie, true), true);
+    rects = 0;
+    page.djMiniRend(page.DJ);
+    const avecEau = rects;
+    ok('la mini-carte dessine le plan', avecEau > 1000);
+    // L'EAU : `[].slice.call(unSet)` rend un tableau VIDE — un Set n'a pas de `length`.
+    // Les mares n'ont donc jamais ete dessinees, et rien ne pouvait le signaler.
+    partie.liquide = new Set();
+    page.duoApplique(DUO.etat(partie, true), true);
+    rects = 0;
+    page.djMiniRend(page.DJ);
+    ok('... y compris l eau, qui manquait', avecEau - rects, 3);
+
+    // LA FENETRE DE L'ARCADE : le donjon y tient dans un neuvieme de l'ecran, soit une
+    // vue de 455 x 210 sur un iPad. Le seuil etait a 300 x 220 — la mini-carte
+    // disparaissait purement et simplement, et ca se lit comme « elle ne marche pas ».
+    els['#djVue'].clientWidth = 455; els['#djVue'].clientHeight = 210;
+    rects = 0;
+    page.djMiniRend(page.DJ);
+    ok('elle reste la dans la fenetre de l arcade', rects > 1000);
+    ok('... et elle n est pas marquee absente', els['#djMini'].classList.contains('off'), false);
+
+    // … mais au plus petit cran, ou le jeu lui-meme n'est plus lisible, elle se retire.
+    els['#djVue'].clientWidth = 263; els['#djVue'].clientHeight = 122;
+    rects = 0;
+    page.djMiniRend(page.DJ);
+    ok('au plus petit cran, elle se retire', rects, 0);
+    ok('... et elle le dit a la page', els['#djMini'].classList.contains('off'), true);
+    els['#djVue'].clientWidth = 1280; els['#djVue'].clientHeight = 500;
 
     /* ------------------------- L'ECRAN DE FIN N'ARRIVE PAS AVANT LE COUP ------
      * Le bulletin qui annonce la fin est aussi celui qui porte le coup fatal : pose a

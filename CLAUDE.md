@@ -169,6 +169,16 @@ Points a ne jamais perdre de vue :
   - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
     sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
     est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
+- **LA MINI-CARTE SE RETIRE QUAND LA FENETRE EST PETITE** (`djMiniPas`), et c'est la
+  premiere chose a regarder quand « elle ne marche pas » : elle ne casse pas, elle
+  disparait. Le seuil etait a 300 x 220 — or dans la FENETRE de l'arcade, au cran d'un
+  neuvieme d'ecran, la vue fait 455 x 210 sur un iPad. Il est a **260 x 170** : a deux
+  pixels par case la carte mesure 102 x 78, ce qui tient largement, et on ne la retire
+  plus qu'au plus petit cran, ou le jeu lui-meme n'est de toute facon plus lisible.
+  Autre defaut, silencieux depuis le debut : l'eau n'y etait JAMAIS dessinee —
+  `[].slice.call(unSet)` rend un tableau vide, un `Set` n'ayant pas de `length`. C'est
+  `Array.from`. Le banc `test/duo.js` compte desormais les rectangles de la mini-carte :
+  c'est le seul moyen de voir qu'elle a cesse de tracer quelque chose.
 - **LA CAMERA ET LE SPRITE LISENT LA MEME POSITION** — `djOu(a)`, qui rend la case
   pendant l'immobilite et un point entre deux cases pendant le pas. La camera se calait
   sur `a.x` : le personnage glissait doucement et le DECOR sautait d'un coup sous ses
@@ -381,7 +391,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (61 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (67 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
