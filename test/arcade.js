@@ -2539,11 +2539,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djDoigtDu(e, h, 1399, 1000) === false && ctx.djDoigtDu(e, h, 1400, 1000) === true);
 
     const rodeur = perso('gnark', 8, 'ennemi', 0);
-    rodeur.x = h.x + 2; rodeur.y = h.y;          // colle, donc forcement en ligne de vue
+    rodeur.x = h.x + 2; rodeur.y = h.y;          // a deux cases : dans le rayon d alerte
     e.acteurs.push(rodeur);
-    ok('un ennemi sous les yeux fait passer le tour a 1 s',
-      'en vue : ' + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
-      ctx.djEnnemiEnVue(e) === true && ctx.djDoigtDelai(e) === 1000);
+    ok('un ennemi a moins de quatre cases fait passer le tour a 1 s',
+      'a 2 cases (alerte ' + ctx.DJ_ALERTE + ') : ' + ctx.djEnnemiProche(e)
+        + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === 1000);
     ok('... et le pas de 0,4 s qui allait partir attend la seconde entiere',
       'a 400 ms : ' + ctx.djDoigtDu(e, h, 1400, 1000)
         + ' | a 1000 ms : ' + ctx.djDoigtDu(e, h, 2000, 1000),
@@ -2552,12 +2553,23 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... un ennemi ABATTU ne ralentit plus rien',
       ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === 400);
     rodeur.pv = rodeur.pvMax;
-    // trop loin pour etre vu : c'est la meme portee que le dessin, donc le meme ecran
-    rodeur.x = Math.min(carte.w - 1, h.x + ctx.DJ_PORTEE + 2); rodeur.y = h.y;
-    ok('... ni un ennemi trop loin pour tenir dans la lumiere',
-      'a ' + Math.abs(rodeur.x - h.x) + ' cases (portee ' + ctx.DJ_PORTEE + ') : '
-        + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
-      ctx.djEnnemiEnVue(e) === false && ctx.djDoigtDelai(e) === 400);
+    /* LA FRONTIERE EXACTE. Quatre cases ralentissent, cinq non : c'est la portee d'un
+     * pas de fuite et d'un coup a la fois, donc le moment ou chaque case compte. */
+    rodeur.x = h.x + ctx.DJ_ALERTE; rodeur.y = h.y;
+    ok('... a QUATRE cases pile, on ralentit encore',
+      'a ' + ctx.DJ_ALERTE + ' cases : ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === 1000);
+    rodeur.x = h.x + ctx.DJ_ALERTE + 1;
+    ok('... a CINQ, on reprend le pas normal',
+      'a ' + (ctx.DJ_ALERTE + 1) + ' cases : ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiProche(e) === false && ctx.djDoigtDelai(e) === 400);
+    // la diagonale compte comme une case, pas comme 1,41 : c'est la distance de Chebyshev
+    rodeur.x = h.x + ctx.DJ_ALERTE; rodeur.y = h.y + ctx.DJ_ALERTE;
+    ok('... et une diagonale de quatre compte comme quatre',
+      'a ' + ctx.DJ_ALERTE + ',' + ctx.DJ_ALERTE + ' : ' + ctx.djDoigtDelai(e) + ' ms',
+      ctx.djEnnemiProche(e) === true);
+    rodeur.y = h.y;
+    rodeur.x = h.x + ctx.DJ_ALERTE + 1;
     e.acteurs.pop();
     ok('la cadence ne passe jamais avant les regles du tour',
       'tour non resolu, mille secondes plus tard : '
@@ -2614,8 +2626,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     rodeur.x = e.acteurs[0].x + 2; rodeur.y = e.acteurs[0].y;
     e.acteurs.push(rodeur);
     ok('un ennemi a l ecran fait passer le battement a DEUX secondes',
-      'en vue : ' + ctx.djEnnemiEnVue(e) + ' -> ' + ctx.djLiveDelai(e) + ' ms',
-      ctx.djEnnemiEnVue(e) === true && ctx.djLiveDelai(e) === 2000);
+      'en vue : ' + ctx.djEnnemiProche(e) + ' -> ' + ctx.djLiveDelai(e) + ' ms',
+      ctx.djEnnemiProche(e) === true && ctx.djLiveDelai(e) === 2000);
     ok('... et la demi-seconde qui allait tomber attend les deux secondes entieres',
       'a 500 ms : ' + ctx.djLiveDu(e, 1500) + ' | a 2000 ms : ' + ctx.djLiveDu(e, 3000),
       ctx.djLiveDu(e, 1500) === false && ctx.djLiveDu(e, 3000) === true);
@@ -2710,7 +2722,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       el('djBat').classList.contains('on') === false);
     ctx.DJ_LIVE = true;
     ctx.djBatRend();
-    ok('... en live il est la, et il vire a l ambre quand un ennemi est en vue',
+    ok('... en live il est la, et il reste froid tant qu aucun ennemi n approche',
       'affiche : ' + el('djBat').classList.contains('on')
         + ' | chaud : ' + el('djBat').classList.contains('chaud'),
       el('djBat').classList.contains('on') === true

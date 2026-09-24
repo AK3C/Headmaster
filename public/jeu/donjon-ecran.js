@@ -1039,34 +1039,40 @@ function djDoigtPeut(e, a) {
   return !a.choix;
 }
 
+/** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
+ *  d'un pas de fuite et d'un coup a la fois, donc le moment exact ou chaque case compte.
+ *  Au-dela, le ralenti ne protege de rien et ne fait qu'allonger la marche. */
+var DJ_ALERTE = 4;
+
 /**
- * UN ENNEMI EST-IL SOUS LES YEUX ? La meme regle que le dessin — a portee d'un heros
- * DEBOUT et en ligne de vue —, donc exactement ce qu'on voit a l'ecran. Prendre « sur la
- * carte » dirait oui presque toujours, et « dans le cadre de la camera » dirait oui pour
- * un Pokemon cache derriere une haie.
+ * UN ENNEMI EST-IL ASSEZ PRES POUR QU'ON RALENTISSE ? C'est une question de DISTANCE et
+ * de rien d'autre : ni ligne de vue — on voit tout l'etage, un adversaire a trois cases
+ * derriere une haie est dessine et on sait qu'il est la —, ni « dans le cadre » — le
+ * cadre montre onze cases de large, et un ennemi a neuf cases ne menace personne.
+ *
+ * Elle regle les DEUX cadences, et c'est voulu : le stylet maintenu en tour par tour
+ * (`djDoigtDelai`) et le battement du mode LIVE (`djLiveDelai`). Ce qui ralentit le jeu
+ * doit etre la meme chose dans les deux, sans quoi passer de l'un a l'autre changerait
+ * les regles du danger.
  */
-function djEnnemiEnVue(e) {
-  if (!e || !e.carte || !e.acteurs) return false;
+function djEnnemiProche(e) {
+  if (!e || !e.acteurs) return false;
   var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
   if (!js.length) return false;
   return e.acteurs.some(function (m) {
     if (m.k !== 'ennemi' || m.pv <= 0) return false;
     return js.some(function (h) {
-      // A L'ECRAN, ET NON EN LIGNE DE VUE. Depuis qu'on voit tout l'etage, un ennemi a
-      // trois cases derriere une haie est DESSINE : on le voit, on doit pouvoir changer
-      // d'avis, donc il ralentit le pas comme les autres. Ce qui borne, c'est la
-      // distance — a peu pres ce que le cadre montre.
-      return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_PORTEE
-        && (DJ_TOUT_VU || djVoit(e.carte, h.x, h.y, m.x, m.y));
+      return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_ALERTE;
     });
   });
 }
+
 
 /** Le temps que doit durer un tour, stylet maintenu. EN LIVE il n'y en a pas : le
  *  battement donne la cadence, la pointe ne fait plus que viser. Deux horloges l'une
  *  sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet un toutes les
  *  0,5 s. */
-function djDoigtDelai(e) { return DJ_LIVE ? 0 : (djEnnemiEnVue(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME); }
+function djDoigtDelai(e) { return DJ_LIVE ? 0 : (djEnnemiProche(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME); }
 
 /** Le pas suivant est-il du ? `depuis` = l'instant ou le precedent a ete demande. */
 function djDoigtDu(e, a, maintenant, depuis) {
@@ -1152,7 +1158,7 @@ var DJ_LIVE_COMBAT = 2000;      // ... et quand un ennemi est a l'ecran
 var DJ_BAT = null;              // le minuteur du battement
 
 /** Le temps d'un battement — la meme lecture d'ecran que la cadence du stylet. */
-function djLiveDelai(e) { return djEnnemiEnVue(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
+function djLiveDelai(e) { return djEnnemiProche(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
 
 /** Le tour doit-il partir maintenant ? */
 function djLiveDu(e, maintenant) {
@@ -1206,7 +1212,7 @@ function djBatRend() {
   var on = !!(DJ_LIVE && DJ && !DJ.fini);
   b.classList.toggle('on', on);
   if (!on) return;
-  b.classList.toggle('chaud', djEnnemiEnVue(DJ));
+  b.classList.toggle('chaud', djEnnemiProche(DJ));
   var i = b.children && b.children[0];
   if (i && i.style) i.style.width = Math.round(djLivePart(DJ, Date.now()) * 100) + '%';
 }
