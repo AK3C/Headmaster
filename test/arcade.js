@@ -2131,6 +2131,33 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
     h.pv = h.pvMax;
 
+    /* ------------------------------- UNE EAU CLAIRE SE VOIT AU TRAVERS ---
+     * Elle etait peinte en aplat opaque : une dalle turquoise posee sur le sol, ou
+     * rien ne disait qu il y avait un fond. On peint le FOND (sable, galets) puis
+     * l eau par-dessus en transparence, plus dense au large qu au bord — c est cette
+     * difference qui fait une mare et non une piscine. La lave, elle, reste opaque :
+     * on ne regarde pas au fond d une coulee.
+     */
+    {
+      const biomes = Object.keys(ctx.DJ_BIOMES);
+      const manque = biomes.filter((b) => {
+        const P = ctx.DJ_BIOMES[b];
+        return !P.eau || !P.eauClair || !P.ecume || !P.fondEau;
+      });
+      ok('chaque biome a son eau, son eau claire, son ecume ET SON FOND',
+        biomes.length + ' biomes, ' + manque.length + ' sans fond : ' + (manque.join(', ') || 'aucun'),
+        manque.length === 0);
+      const clarte = (c) => c[0] + c[1] + c[2];
+      const sombres = biomes.filter((b) => clarte(ctx.DJ_BIOMES[b].eauClair) <= clarte(ctx.DJ_BIOMES[b].eau));
+      ok('... et l eau claire est vraiment plus claire que l eau',
+        sombres.length ? 'faux pour ' + sombres.join(', ') : 'vrai pour les ' + biomes.length,
+        sombres.length === 0);
+      const opaques = biomes.filter((b) => ctx.DJ_BIOMES[b].opaque);
+      ok('... la lave est le SEUL liquide opaque',
+        'opaques : ' + (opaques.join(', ') || 'aucun'),
+        opaques.length === 1 && opaques[0] === 'volcan');
+    }
+
     /* ------------------- LE COEQUIPIER SAIT CONTOURNER, L ENNEMI NON ---
      * Un ennemi ne calcule pas de chemin : il voit, il vient, il frappe, et c est
      * voulu. Le coequipier n a pas ce droit — il doit pouvoir REJOINDRE. Il suivait la

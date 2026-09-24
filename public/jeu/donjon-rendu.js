@@ -201,7 +201,12 @@ var DJ_BIOMES = {
      * franchement — le sol et la face eclairee prennent une trentaine de points, et
      * surtout du JAUNE : une feuille au soleil tire vers l'or, pas vers le sapin. */
     sol: [66, 126, 52], terre: [104, 78, 46], mur: [22, 58, 32], face: [92, 152, 62],
-    eau: [46, 140, 148], eauClair: [176, 244, 238], ecume: 'rgba(226,255,250,.62)',
+    /* L'EAU SE VOIT AU TRAVERS. Elle etait peinte en aplat opaque : une dalle turquoise
+     * posee sur le sol, ou rien ne disait qu'il y avait un fond. On peint donc d'abord
+     * le FOND (`fondEau` : du sable, des galets) et l'eau par-dessus, en transparence —
+     * franche au bord, plus dense au milieu. C'est ca, une eau claire. */
+    eau: [38, 158, 176], eauClair: [176, 240, 238], ecume: 'rgba(236,255,252,.8)',
+    fondEau: [126, 110, 72],
     // `lueur` est le halo chaud pose SUR les heros. A 0,22 il delavait tout le sous-bois
     // du milieu de la salle : dehors on n'a pas de torche, la lumiere vient du ciel.
     lueur: 'rgba(255,248,200,.09)', eclat: 'rgba(240,255,210,.09)',
@@ -221,21 +226,25 @@ var DJ_BIOMES = {
   },
   grotte: {
     nom: 'Grotte', sol: [58, 72, 94], mur: [24, 31, 44], face: [70, 84, 110],
-    eau: [40, 120, 150], eauClair: [130, 210, 232], ecume: 'rgba(190,235,250,.62)',
+    eau: [56, 156, 188], eauClair: [176, 226, 244], ecume: 'rgba(206,242,255,.72)',
+    fondEau: [96, 104, 120],
     lueur: 'rgba(120,180,255,.10)', eclat: 'rgba(255,255,255,.05)',
     ambiance: 'rgba(5,8,16,.52)', torche: 'rgba(255,164,72,.42)', fond: '#070a11',
     voile: [[0, 'rgba(40,70,120,.20)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(120,60,20,.14)']],
   },
   lac: {
     nom: 'Lac souterrain', sol: [66, 88, 96], mur: [26, 38, 44], face: [76, 104, 114],
-    eau: [34, 126, 152], eauClair: [150, 228, 244], ecume: 'rgba(210,248,255,.70)',
+    eau: [52, 166, 196], eauClair: [190, 240, 252], ecume: 'rgba(222,250,255,.78)',
+    fondEau: [104, 118, 132],
     lueur: 'rgba(110,210,235,.14)', eclat: 'rgba(200,255,255,.06)',
     ambiance: 'rgba(4,12,18,.50)', torche: 'rgba(120,220,240,.34)', fond: '#04101a',
     voile: [[0, 'rgba(20,70,110,.24)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(60,140,160,.14)']],
   },
   volcan: {
     nom: 'Cheminée', sol: [56, 44, 44], mur: [30, 21, 22], face: [78, 56, 52],
-    eau: [128, 32, 8], eauClair: [255, 186, 60], ecume: 'rgba(60,24,16,.85)',
+    // LA LAVE NE SE VOIT PAS AU TRAVERS : son « fond » est sa propre braise.
+    eau: [148, 38, 10], eauClair: [255, 200, 76], ecume: 'rgba(60,24,16,.85)',
+    fondEau: [88, 18, 6], opaque: true,
     lueur: 'rgba(255,120,40,.16)', eclat: 'rgba(255,200,140,.06)',
     ambiance: 'rgba(14,5,4,.54)', torche: 'rgba(255,120,40,.50)', fond: '#140806',
     voile: [[0, 'rgba(90,30,10,.22)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(255,110,30,.14)']],
@@ -960,6 +969,24 @@ function djMur(g, e, P, x, y, px, py, t, vis) {
  * forme entiere, puis on fait courir les ondes EN COORDONNEES D'ECRAN par-dessus — elles
  * traversent la mare sans savoir ou sont les cases.
  */
+/* ----------------------------------------------------------------- l'eau ---
+ * UNE EAU CLAIRE SE VOIT AU TRAVERS, et c'est la seule chose qui la distingue d'une
+ * flaque de peinture. Celle-ci etait un APLAT : une dalle turquoise opaque, deux bandes
+ * pales qui glissaient dessus en guise de vagues, et un bord qui suivait la grille au
+ * pixel pres. On ne voyait ni fond, ni rive, ni profondeur.
+ *
+ * Quatre couches, du bas vers le haut, et chacune repond a une de ces absences :
+ *
+ *   1. LE FOND — du sable et des galets, peints en plein. C'est lui qu'on apercoit.
+ *   2. L'EAU, en TRANSPARENCE, et plus dense au large qu'au bord : une case qui touche
+ *      la terre est un haut-fond, on y voit presque le sable ; au milieu, l'eau se
+ *      ferme. C'est cette difference qui fait une MARE et non une piscine.
+ *   3. LES CAUSTIQUES ET LES ONDES — la lumiere qui danse au fond, et quelques rides.
+ *      Les caustiques etaient a onze centiemes d'opacite : invisibles.
+ *   4. LE RIVAGE — une frange claire et de l'ecume sur les cotes qui touchent la terre.
+ *
+ * La lave, elle, est OPAQUE (`P.opaque`) : on ne regarde pas au fond d'une coulee.
+ */
 function djMare(g, e, P, cases, ox, oy, t) {
   var T = Date.now() / 1000;
   var minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
@@ -976,18 +1003,83 @@ function djMare(g, e, P, cases, ox, oy, t) {
   g.clip();
   var clair = cases.some(function (c) { return c[2]; });
   var f = clair ? 1 : 0.34;
-  var prof = g.createLinearGradient(0, miny, 0, maxy);
-  prof.addColorStop(0, djRgb([P.eau[0] * f * 0.8, P.eau[1] * f * 0.8, P.eau[2] * f * 0.8], 0));
-  prof.addColorStop(1, djRgb([P.eau[0] * f, P.eau[1] * f, P.eau[2] * f], 0));
-  g.fillStyle = prof;
+  var fond = P.fondEau || [110, 112, 118];
+
+  // 1. LE FOND. Du sable, puis des galets tires du rang de la case : ils ne bougent pas
+  //    d'une image a l'autre, c'est le fond qui est fixe et l'eau qui passe dessus.
+  g.fillStyle = djRgb([fond[0] * f, fond[1] * f, fond[2] * f], 0);
   g.fillRect(minx - t, miny - t, maxx - minx + t * 2, maxy - miny + t * 2);
+  if (clair && !P.opaque) {
+    cases.forEach(function (c) {
+      var n = djH2(c[0] * 3 + 5, c[1] * 7 + 2);
+      for (var k = 0; k < 3; k++) {
+        var gx = ox + c[0] * t + ((n >>> (k * 5)) % 90) / 100 * t + t * 0.05;
+        var gy = oy + c[1] * t + ((n >>> (k * 6 + 3)) % 90) / 100 * t + t * 0.05;
+        g.fillStyle = (k % 2) ? djRgba(fond, 22, 0.55) : djRgba(fond, -20, 0.45);
+        g.beginPath();
+        g.ellipse(gx, gy, t * 0.055, t * 0.04, (n % 7) / 2, 0, 6.3);
+        g.fill();
+      }
+    });
+  }
+
+  // 2. L'EAU, case par case, PLUS DENSE AU LARGE. Une case qui touche la terre est un
+  //    haut-fond : on y voit le sable. Deux niveaux suffisent — le troisieme ne se
+  //    verrait pas et couterait un parcours de plus.
+  var bord = function (x, y) {
+    return !djLiquide(e, x - 1, y) || !djLiquide(e, x + 1, y)
+      || !djLiquide(e, x, y - 1) || !djLiquide(e, x, y + 1);
+  };
+  cases.forEach(function (c) {
+    var px = ox + c[0] * t, py = oy + c[1] * t;
+    var peu = bord(c[0], c[1]);
+    /* 0,58 au haut-fond et non 0,42 : sous le plein jour d'une foret, a 0,42 le sable
+     * reprenait le dessus et le bord de la mare virait au gris pale — on ne lisait plus
+     * de l'eau. On voit encore le fond, mais c'est l'eau qui commande. */
+    var a = P.opaque ? 1 : (peu ? 0.58 : 0.9);
+    // le haut-fond tire vers l'eau claire, mais D'UN QUART seulement : a moitie, il
+    // virait au blanc des que la lumiere du jour passait dessus.
+    var col = peu ? [P.eau[0] * 0.75 + P.eauClair[0] * 0.25,
+      P.eau[1] * 0.75 + P.eauClair[1] * 0.25,
+      P.eau[2] * 0.75 + P.eauClair[2] * 0.25] : P.eau;
+    g.fillStyle = djRgba([col[0] * f, col[1] * f, col[2] * f], 0, a);
+    g.fillRect(px, py, t + 1, t + 1);
+  });
 
   if (clair) {
-    // TROIS ONDES qui derivent a des vitesses differentes : c'est le minimum pour que
-    // l'oeil lise « ca bouge » sans une seule image d'animation.
-    for (var i = 0; i < 3; i++) {
-      var vit = 9 + i * 7, amp = t * (0.12 + i * 0.05), ep = t * (0.16 + i * 0.05);
-      g.fillStyle = 'rgba(' + P.eauClair.join(',') + ',' + (0.10 + i * 0.045) + ')';
+    // 3. LES CAUSTIQUES : les mailles de lumiere qui dansent au fond. C'est ce qui
+    //    donne sa transparence a l'eau ; a onze centiemes elles n'existaient pas.
+    g.globalCompositeOperation = 'lighter';
+    // douze centiemes, et fines : en mode additif, au-dela elles virent au blanc et la
+    // mare devient un store venitien.
+    g.strokeStyle = 'rgba(' + P.eauClair.join(',') + ',.12)';
+    g.lineWidth = Math.max(1, t * 0.03);
+    for (var cy = miny - t; cy <= maxy + t; cy += t * 0.62) {
+      g.beginPath();
+      for (var cx = minx - t; cx <= maxx + t; cx += Math.max(5, t / 5)) {
+        var yy = cy + Math.sin(cx / (t * 0.8) + T * 1.7 + cy / (t * 1.6)) * t * 0.13;
+        if (cx === minx - t) g.moveTo(cx, yy); else g.lineTo(cx, yy);
+      }
+      g.stroke();
+    }
+    // LES REFLETS DU CIEL : quelques eclats courts qui scintillent. Sans eux la surface
+    // n'accroche jamais la lumiere, et une eau qui n'accroche rien parait mate.
+    for (var s2 = 0; s2 < 14; s2++) {
+      var bx = minx + ((s2 * 197) % Math.max(1, maxx - minx));
+      var by = miny + ((s2 * 131) % Math.max(1, maxy - miny));
+      var vif = 0.5 + 0.5 * Math.sin(T * 2.2 + s2 * 1.7);
+      g.fillStyle = 'rgba(255,255,255,' + (0.04 + vif * 0.12).toFixed(3) + ')';
+      g.beginPath();
+      g.ellipse(bx, by + Math.sin(T + s2) * t * 0.06, t * 0.12, t * 0.022, 0, 0, 6.3);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+
+    // 4. LES ONDES : deux, larges et douces. Il y en avait trois, plus opaques : a
+    //    l'ecran ca faisait des bandes horizontales qui glissaient, pas des rides.
+    for (var i = 0; i < 2; i++) {
+      var vit = 8 + i * 6, amp = t * (0.1 + i * 0.05), ep = t * (0.12 + i * 0.05);
+      g.fillStyle = 'rgba(' + P.eauClair.join(',') + ',' + (0.07 + i * 0.03) + ')';
       g.beginPath();
       var yb = miny + ((T * vit + i * 137) % (maxy - miny + t * 2)) - t;
       g.moveTo(minx - t, yb);
@@ -1001,37 +1093,50 @@ function djMare(g, e, P, cases, ox, oy, t) {
       g.closePath();
       g.fill();
     }
-    // LES CAUSTIQUES : des mailles claires qui ondulent au fond. C'est ce qui donne a
-    // l'eau sa transparence — sans elles, une mare est un aplat bleu qui glisse.
-    g.globalCompositeOperation = 'lighter';
-    g.strokeStyle = 'rgba(' + P.eauClair.join(',') + ',.11)';
-    g.lineWidth = Math.max(1, t * 0.05);
-    for (var cy = miny - t; cy <= maxy + t; cy += t * 0.8) {
-      g.beginPath();
-      for (var cx = minx - t; cx <= maxx + t; cx += Math.max(5, t / 5)) {
-        var yy = cy + Math.sin(cx / (t * 0.9) + T * 1.7 + cy / (t * 2)) * t * 0.14;
-        if (cx === minx - t) g.moveTo(cx, yy); else g.lineTo(cx, yy);
-      }
-      g.stroke();
-    }
-    g.globalCompositeOperation = 'source-over';
   }
   g.restore();
 
-  // L'ECUME, dessinee APRES le decoupage : elle tient sur le bord, du cote de l'eau.
+  // 5. LE RIVAGE, dessine APRES le decoupage : il tient sur le bord, du cote de l'eau.
+  //    Une frange claire d'abord — c'est le haut-fond qu'on voit par transparence —,
+  //    l'ecume par-dessus.
   cases.forEach(function (c) {
     if (!c[2]) return;
     var x = c[0], y = c[1], px = ox + x * t, py = oy + y * t;
     var ep = Math.max(1, t * 0.05);
     var frange = 0.5 + 0.5 * Math.sin(T * 1.6 + x * 0.8 + y * 0.6);
+    var terre = function (dx, dy) {
+      return !djLiquide(e, x + dx, y + dy) && djLibre(e.carte, x + dx, y + dy);
+    };
+    /* L'OMBRE DE LA BERGE, du cote de l'eau. Sans elle la mare est POSEE sur le sol
+     * comme un autocollant ; avec, elle est creusee dedans. C'est le meme role que
+     * l'ombre de contact sous un mur, et ca coute quatre rectangles. */
+    if (!P.opaque) {
+      var ob = Math.max(2, t * 0.16);
+      var gb;
+      if (terre(0, -1)) {
+        gb = g.createLinearGradient(0, py, 0, py + ob);
+        gb.addColorStop(0, 'rgba(6,30,34,.45)'); gb.addColorStop(1, 'rgba(6,30,34,0)');
+        g.fillStyle = gb; g.fillRect(px, py, t + 1, ob);
+      }
+      if (terre(-1, 0)) {
+        gb = g.createLinearGradient(px, 0, px + ob, 0);
+        gb.addColorStop(0, 'rgba(6,30,34,.38)'); gb.addColorStop(1, 'rgba(6,30,34,0)');
+        g.fillStyle = gb; g.fillRect(px, py, ob, t + 1);
+      }
+      if (terre(1, 0)) {
+        gb = g.createLinearGradient(px + t, 0, px + t - ob, 0);
+        gb.addColorStop(0, 'rgba(6,30,34,.38)'); gb.addColorStop(1, 'rgba(6,30,34,0)');
+        g.fillStyle = gb; g.fillRect(px + t - ob, py, ob, t + 1);
+      }
+    }
     g.fillStyle = P.ecume;
     // Douce, et elle respire : une ecume pleine opacite dessine un neon autour de la
     // mare et l'on ne voit plus que ce contour.
     g.globalAlpha = 0.26 + frange * 0.26;
-    if (!djLiquide(e, x, y - 1) && djLibre(e.carte, x, y - 1)) g.fillRect(px, py, t + 1, ep);
-    if (!djLiquide(e, x, y + 1) && djLibre(e.carte, x, y + 1)) g.fillRect(px, py + t - ep, t + 1, ep);
-    if (!djLiquide(e, x - 1, y) && djLibre(e.carte, x - 1, y)) g.fillRect(px, py, ep, t + 1);
-    if (!djLiquide(e, x + 1, y) && djLibre(e.carte, x + 1, y)) g.fillRect(px + t - ep, py, ep, t + 1);
+    if (terre(0, -1)) g.fillRect(px, py, t + 1, ep);
+    if (terre(0, 1)) g.fillRect(px, py + t - ep, t + 1, ep);
+    if (terre(-1, 0)) g.fillRect(px, py, ep, t + 1);
+    if (terre(1, 0)) g.fillRect(px + t - ep, py, ep, t + 1);
     g.globalAlpha = 1;
   });
 }
