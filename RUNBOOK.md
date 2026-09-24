@@ -394,3 +394,38 @@ Ce qui est **irrecuperable** sans sauvegarde : `~/.claude/phone_director/runs/`,
 les projets non versionnes (`moto`, `Random`, `TopGun`). Tout le reste se refait
 depuis ce fichier et `install.sh`. **Activer les snapshots OVH** — c'est la seule
 chose qui manque encore a cette machine.
+
+## Le salon du jeu a deux — le SEUL port public de cette machine
+
+Depuis le 24 septembre 2026, le VPS repond sur Internet, sur **443 et lui seul**, et ce
+qu'il y a derriere n'est pas l'app : c'est `duo.service` (`bin/duo.js`), un processus
+separe qui ne sait faire qu'une chose, jouer une partie de donjon a deux. Ni agents, ni
+`/api/shell`, ni fichiers hors `public/jeu`. Le **8787 reste ferme** — il ecoute sur
+`0.0.0.0` mais `ufw` ne le laisse passer que par `tailscale0`, comme avant.
+
+| | |
+|---|---|
+| Adresse | `https://vps-c4b96519.vps.ovh.net/duo/<secret>` |
+| Secret | `~/.claude/phone_director/duo.json` — tire une fois, ne change jamais |
+| Service | `duo.service` → `bin/duo.js`, port 443, `CAP_NET_BIND_SERVICE` |
+| Certificat | Let's Encrypt sur le nom OVH de la machine, renouvele par `certbot.timer` |
+| Copie du certificat | `bin/duo-cert.sh`, installe en hook de deploiement certbot |
+| Pare-feu | `443/tcp` (le salon) et `80/tcp` (ACME, rien n'ecoute dessus le reste du temps) |
+
+**Le lien EST le mot de passe** : l'adresse est publique, le chemin ne l'est pas. C'est
+le meme raisonnement que le sujet ntfy. Le changer : editer `duo.json` et relancer le
+service — mais il faudra le renvoyer a l'ami.
+
+**Le certificat ne se prend PAS pour le nom Tailscale.** `.ts.net` a le sien, delivre
+par Tailscale, et il ne couvre pas le nom OVH. Ici c'est Let's Encrypt, en HTTP-01, ce
+qui demande que le port 80 soit ouvert au moment du renouvellement — il l'est, et rien
+n'ecoute dessus entre deux renouvellements. A savoir : `vps.ovh.net` n'est PAS dans la
+liste des suffixes publics, donc le quota Let's Encrypt de ce nom est partage avec tous
+les VPS d'OVH (50 certificats par semaine). Le premier essai est passe ; s'il devait
+echouer un jour, prendre un nom a soi (DuckDNS ou un domaine) et refaire un `certbot
+certonly --standalone -d <nom>`.
+
+**Le salon a besoin de l'app** pour les especes, les attaques et les sprites : il les
+demande a `https://127.0.0.1:8787` (`/api/pmd/...`). `pd.service` arrete, on ne peut pas
+lancer de descente — mais une partie en cours continue, elle n'a plus besoin de rien.
+
