@@ -276,8 +276,16 @@ function djRendHaut() {
  * n'est pas resolu on peut changer d'avis — c'est ce qui evite qu'un doigt trop rapide
  * condamne le tour d'en face.
  */
+/** Deux intentions identiques ? La pointe maintenue repose la meme vingt fois par
+ *  seconde, et rien ne sert de redessiner ce qui ne change pas. */
+function djMemeChoix(x, y) {
+  if (!x || !y) return false;
+  return x.t === y.t && x.i === y.i && x.dx === y.dx && x.dy === y.dy;
+}
+
 function djChoisit(a, choix) {
   if (!DJ || DJ.fini || !a || a.pv <= 0) return;
+  var avant = a.choix;
   a.choix = choix;
   // A UN JOUEUR, le coequipier decide MAINTENANT, sur l'etat d'avant le tour — comme le
   // ferait un second joueur. Le faire decider apres coup lui donnerait de voir le coup
@@ -294,6 +302,10 @@ function djChoisit(a, choix) {
   // EN LIVE, C'EST L'HORLOGE QUI TRANCHE : le choix est note, rien de plus. On peut en
   // changer jusqu'au battement, et c'est tout l'interet du mode.
   if (!DJ_LIVE && djPret(DJ)) djResout();
+  // RIEN N'A CHANGE, RIEN A REDESSINER. En live, le stylet maintenu repose la meme
+  // intention a chaque battement d'horloge du minuteur : reconstruire les huit cases de
+  // la plaque pour un rendu identique, c'est vingt fois par seconde pour rien.
+  else if (DJ_LIVE && djMemeChoix(avant, choix)) return;
   djRendBas();
   djRendHaut();
   if (DJ.fini) djFinRend();
