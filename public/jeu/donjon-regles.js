@@ -741,10 +741,25 @@ function djIA(e, a) {
     return { t: 'pas', dx: p.x - a.x, dy: p.y - a.y };
   }
   if (mieux === 1) {
-    var i = Math.floor(Math.random() * a.moves.length);
     a.dir = djLigne(Math.sign(proie.x - a.x), Math.sign(proie.y - a.y));
-    if (a.moves[i] && a.moves[i].reste > 0) return { t: 'attaque', i: i };
-    return { t: 'pas', dx: Math.sign(proie.x - a.x), dy: Math.sign(proie.y - a.y) };
+    /* AU CONTACT, ON CHERCHE UNE ATTAQUE QUI RESTE — pas une au hasard. Le tirage
+     * tombait sur une case vide ou sur une attaque a court de PP, et l'ennemi
+     * renoncait : il tentait alors un pas SUR sa proie, qui echoue puisqu'elle occupe
+     * la case. Resultat, une statue collee au heros, tour apres tour. Le hasard reste —
+     * on ne veut pas d'un ennemi qui joue toujours la meme — mais parmi ce qu'il peut
+     * VRAIMENT lancer. */
+    var pretes = [];
+    for (var k = 0; k < (a.moves || []).length; k++) {
+      if (a.moves[k] && a.moves[k].reste > 0) pretes.push(k);
+    }
+    if (pretes.length) return { t: 'attaque', i: pretes[Math.floor(Math.random() * pretes.length)] };
+    // Plus rien a lancer : on pousse. Si la case est prise — et elle l'est, la proie
+    // est dessus — c'est un tour d'attente, pas un pas rate.
+    var px = Math.sign(proie.x - a.x), py = Math.sign(proie.y - a.y);
+    if (!djPassable(e, a.x + px, a.y + py) || djActeurEn(e, a.x + px, a.y + py)) {
+      return { t: 'attend' };
+    }
+    return { t: 'pas', dx: px, dy: py };
   }
   /* IL TIRE, S'IL SAIT TIRER. Sans ca la portee serait un bouton « gagner » reserve au
    * joueur : lui canarderait a six cases, l'ennemi passerait son tour a marcher sous le

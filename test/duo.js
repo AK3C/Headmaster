@@ -262,6 +262,25 @@ function jsonAmont(chemin) {
     ok('tour par tour : plus rien ne part tout seul', (e1.vu.tour || {}).tour, avant);
   }
 
+  /* --------------------------------------------- LES ENNEMIS ONT DES ARMES ------ */
+
+  // Le repertoire d'un monstre se charge quand il NAIT, et son espece est tiree en
+  // cours de descente. Dans la page c'est `fetch` qui va le chercher ; dans le salon,
+  // `fetch` n'existe pas — la fonction retombait sur un tableau vide et TOUS les
+  // ennemis du jeu en ligne naissaient sans une seule attaque. Mesure d'alors : un
+  // Paras colle au heros pendant douze tours, zero coup, zero deplacement.
+  {
+    const armes = () => {
+      const l = ((e1.vu.tour || e1.vu.etage || {}).acteurs || []).filter((a) => a.k === 'ennemi');
+      return l.length ? l.filter((a) => (a.moves || []).length).length + '/' + l.length : '';
+    };
+    await jusqua('les ennemis recoivent leurs attaques', () => {
+      const a = armes();
+      return a && a.split('/')[0] === a.split('/')[1];
+    }, 8000);
+    ok('tous les ennemis de l etage sont armes', armes().split('/')[0] !== '0', true);
+  }
+
   /* ------------------------------------------------- un tour part a DEUX --------- */
 
   const tour0 = (e1.vu.tour || e1.vu.etage).tour;
@@ -600,6 +619,35 @@ function jsonAmont(chemin) {
     try { ctx.DJ = e; ctx.djFinEtage(e); } catch (err) { casse2 = String(err.message); }
     ok('l equipe qui tombe ne casse pas le tour non plus', casse2, '');
     ok('... et la descente se conclut proprement', e.fini, 'perdu');
+  }
+
+  /* ------------------------------------------- UN ENNEMI NE RESTE PAS PLANTE ----- */
+
+  // Au contact, `djIA` tirait une attaque AU HASARD dans la liste — case vide ou
+  // attaque a court de PP comprise — et, ne trouvant rien, tentait un pas SUR sa proie.
+  // La case etant occupee par elle, le pas echouait : une statue collee au heros.
+  {
+    const DUO2 = require('../lib/duo');
+    const c2 = DUO2.charge();
+    const e2 = {
+      carte: { w: 20, h: 20, mur: new Uint8Array(400), salles: [] },
+      liquide: new Set(), acteurs: [],
+    };
+    const heros = { k: 'joueur', joueur: 1, pv: 20, pvMax: 20, x: 5, y: 5, moves: [] };
+    const monstre = { k: 'ennemi', pv: 12, pvMax: 12, x: 6, y: 5, moves: [], dir: 0 };
+    e2.acteurs = [heros, monstre];
+    c2.DJ = e2;
+    ok('sans attaque, il attend au lieu de pousser un mur vivant',
+      c2.djIA(e2, monstre).t, 'attend');
+    monstre.moves = [{ id: 'x', nom: 'Charge', type: 'Normal', p: 6, pp: 20, reste: 0, portee: 0 }];
+    ok('... a court de PP aussi', c2.djIA(e2, monstre).t, 'attend');
+    monstre.moves.push({ id: 'y', nom: 'Piqure', type: 'Bug', p: 8, pp: 15, reste: 15, portee: 0 });
+    // Et quand il a de quoi frapper, il frappe — avec l'attaque QUI RESTE, pas une au
+    // hasard : le tirage tombait une fois sur deux sur celle a zero PP.
+    const dix = [];
+    for (let i = 0; i < 10; i++) dix.push(c2.djIA(e2, monstre));
+    ok('avec de quoi frapper, il frappe', dix.every((d) => d.t === 'attaque'), true);
+    ok('... et jamais avec une attaque vide', dix.every((d) => d.i === 1), true);
   }
 
   /* ------------------------------------------------- le battement RALENTIT ------- */

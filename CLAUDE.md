@@ -216,6 +216,13 @@ Points a ne jamais perdre de vue :
   1 500 ms. **Le contrat a ne jamais casser** : `DJ_ATTENTE + DJ_ELAN <= DJ_PAS_COMBAT`,
   sinon le tour suivant repart par-dessus la fin du precedent et l'on retrouve
   l'empilement qu'on venait de defaire. Le banc le controle.
+- **UN ENNEMI AU CONTACT CHERCHE UNE ATTAQUE QUI RESTE**, et non une au hasard.
+  `djIA` tirait un indice dans `a.moves` — case vide ou attaque a court de PP comprise —
+  et, ne trouvant rien, tentait un pas SUR sa proie. La case etant occupee par elle, le
+  pas echouait : une statue collee au heros, tour apres tour. Il choisit desormais parmi
+  ce qu'il peut VRAIMENT lancer (le hasard reste, sinon il jouerait toujours la meme),
+  et s'il n'a plus rien il ATTEND — un tour d'attente est honnete, un pas rate ne l'est
+  pas.
 - **UNE ATTAQUE A UNE PORTEE, et c'est elle qui explique sa puissance.** Donjon Mystere
   en a HUIT, la table de la ROM les donne, et `djCibles` les rend toutes
   (`DJ_P_DEVANT`, `_COIN`, `_LIGNE` — dix cases —, `_DEUX`, `_VOISINS`, `_SALLE`,
@@ -398,12 +405,21 @@ Points a ne jamais perdre de vue :
     banc y monte `duo-client.js` sur un faux DOM, lui donne un vrai bulletin fabrique
     par l'arbitre, appelle `djDessine` et lit la decision. `test/arcade.js`, lui, joue
     le donjon LOCAL.
+  - **LES ENNEMIS AUSSI ONT UN REPERTOIRE, et il faut aller le chercher.** Les heros,
+    on connait leur espece d'avance ; les monstres naissent en cours de descente, d'une
+    espece tiree au sort. Les regles demandent alors leur table a `djApprendCharge`, qui
+    dans la page passe par `fetch` — absent du `vm`. La fonction retombait sur un
+    tableau vide : **tous les ennemis du jeu en ligne naissaient sans une seule
+    attaque**. Mesure : un Paras colle au heros pendant douze tours, zero coup, zero
+    deplacement. `DUO.poseChargeur` branche donc un chargeur sur l'app, avec
+    dedoublonnage (un etage peut faire naitre six fois la meme espece). Apres :
+    l'equipe passe de 59 PV a zero en quatorze tours sans qu'on touche a rien.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (75 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (94 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

@@ -171,6 +171,16 @@ function amont(chemin) {
 P.ctx = DUO.charge();
 DUO.poseSauve(P.ctx, P.sauve, (s) => DUO.sauveEcrit(SAUVE, s));
 
+/* LES ENNEMIS ONT DES ATTAQUES, EUX AUSSI. Leur espece est tiree en cours de descente :
+ * les regles demandent alors leur repertoire a `djApprendCharge`, qui dans la page
+ * passe par `fetch`. Ici il faut le lui donner — sans quoi TOUS les monstres du jeu en
+ * ligne naissent sans une seule attaque. Mesure avant correction : un Paras colle au
+ * heros pendant douze tours, zero coup, zero deplacement. */
+DUO.poseChargeur(P.ctx, async (id) => {
+  const r = await amont('/api/pmd/apprend?id=' + encodeURIComponent(id));
+  return JSON.parse(r.corps.toString('utf8'));
+});
+
 /** Le MONDE, lui, se demande a l'app et peut attendre la premiere descente : deux
  *  megaoctets qu'on ne va pas chercher pour afficher un palier. */
 async function prepare() {
