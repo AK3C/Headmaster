@@ -100,6 +100,9 @@ function duoApplique(b, complet) {
   DUO_DERNIER = t;
   duoEcran();
   if (typeof djRendHautDuo === 'function') djRendHautDuo();
+  // UNE DESCENTE A UNE FIN, et il faut la dire. Sans ca, le donjon se fige sur le
+  // dernier tour et personne ne sait si l'on a gagne, perdu, ou si le reseau a lache.
+  if (e.fini) duoFin(e.fini);
 }
 
 /** Le meme acteur dans l'etat precedent — par place pour un heros, par position pour
@@ -206,6 +209,20 @@ function djCouleurTypeDuo(t) {
     Steel: '#5a8ea1', Fairy: '#ec8fe6',
   };
   return c[t] || '#141c28';
+}
+
+/** LA FIN. On reprend l'ecran d'attente plutot que d'en dessiner un autre : c'est le
+ *  meme moment du jeu — on ne joue pas, on decide de recommencer. Le bouton n'est la
+ *  que pour le joueur 1, qui commande la descente. */
+function duoFin(fini) {
+  DUO_PARTIE = false;
+  var gagne = fini === 'gagne';
+  duoAttente(true,
+    gagne ? 'Le donjon est bouclé !' : 'Votre équipe est tombée',
+    gagne ? 'Vous êtes remontés à l\'air libre.'
+      : 'La descente s\'arrête là — les niveaux gagnés ne sont pas gardés.');
+  var b = $('#attGo');
+  if (b) b.textContent = 'REDESCENDRE';
 }
 
 /* ------------------------------------------------------------------ l'intention -- */
