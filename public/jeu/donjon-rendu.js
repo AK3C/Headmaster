@@ -195,22 +195,29 @@ var DJ_BIOMES = {
    * champ `style` : deux familles de tuiles, pas une teinte de plus. */
   foret: {
     nom: 'Forêt', style: 'foret',
-    sol: [52, 96, 56], terre: [62, 52, 36], mur: [17, 46, 28], face: [46, 96, 50],
+    /* IL FAIT JOUR DANS UNE FORET, et c'est tout le sujet. La palette d'ici etait celle
+     * d'une grotte repeinte en vert : un sol a 52 de rouge, une masse de feuillage a 17,
+     * un fond presque noir et une vignette a 0,55 qui ecrasait les coins. On la remonte
+     * franchement — le sol et la face eclairee prennent une trentaine de points, et
+     * surtout du JAUNE : une feuille au soleil tire vers l'or, pas vers le sapin. */
+    sol: [66, 126, 52], terre: [104, 78, 46], mur: [22, 58, 32], face: [92, 152, 62],
     eau: [46, 140, 148], eauClair: [176, 244, 238], ecume: 'rgba(226,255,250,.62)',
-    lueur: 'rgba(255,244,190,.16)', eclat: 'rgba(230,255,200,.07)',
-    // CLAIRE, et c'est le point : sous les arbres il fait jour. Le meme voile que la
-    // grotte (0,52) donnait une foret de nuit, c'est-a-dire une grotte avec des feuilles.
+    // `lueur` est le halo chaud pose SUR les heros. A 0,22 il delavait tout le sous-bois
+    // du milieu de la salle : dehors on n'a pas de torche, la lumiere vient du ciel.
+    lueur: 'rgba(255,248,200,.09)', eclat: 'rgba(240,255,210,.09)',
     // `nuit` : ce qu'il reste d'une case DEJA VUE mais hors de portee. A 0,34 — la
     // valeur des souterrains — la foret redevenait une grotte des qu'on s'eloignait de
-    // trois cases. Dehors, ce qu'on quitte reste au jour.
-    // LE SOUVENIR NE DOIT PAS FAIRE DE MARCHE. Une case deja vue mais hors de vue se
-    // peignait a 0,66 de sa clarte : un tiers d'ecart d'une case a l'autre, donc un
-    // escalier de RECTANGLES clairs et sombres tout autour de la salle — la grille,
-    // encore. On remonte le souvenir a 0,80 (la marche devient invisible) et on rend
-    // l'assombrissement au VOILE d'ambiance, qui lui est radial et continu.
-    ambiance: 'rgba(10,22,14,.34)', nuit: 0.80, torche: 'rgba(255,244,186,.20)',
-    fond: '#0c1a12',
-    voile: [[0, 'rgba(120,160,60,.16)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(40,70,30,.20)']],
+    // trois cases. Dehors, ce qu'on quitte reste au jour. A 0,80 la marche d'une case a
+    // l'autre devient invisible, et l'assombrissement revient au VOILE, qui est radial.
+    ambiance: 'rgba(12,26,16,.18)', nuit: 0.80, torche: 'rgba(255,246,190,.22)',
+    fond: '#16291c',
+    // LA VIGNETTE EST UN REGLAGE DE BIOME. A 0,55 — la valeur des souterrains — les
+    // quatre coins d'une clairiere tombaient dans le noir. Sous les arbres, la lumiere
+    // vient de partout a la fois : on la laisse a un tiers.
+    vignette: 0.34,
+    voile: [[0, 'rgba(196,228,124,.20)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(40,74,32,.16)']],
+    // LES RAYONS : c'est ce qui dit « dehors » avant meme qu'on regarde le sol.
+    rayons: true,
   },
   grotte: {
     nom: 'Grotte', sol: [58, 72, 94], mur: [24, 31, 44], face: [70, 84, 110],
@@ -393,6 +400,7 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   }
 
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
+  if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
   if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
 
   e.flottants.forEach(function (f) {
@@ -476,7 +484,10 @@ function djHerbe(g, e, P, x, y, px, py, t, vis) {
     var r = t * (0.85 + ((m >>> 4) % 110) / 100);
     if (cx + r < 0 || cx - r > t + 1 || cy + r < 0 || cy - r > t + 1) return;
     var d = (((m >>> 15) % 15) - 7) * force;
-    g.fillStyle = djRgba(sol, d, 0.5);
+    // la TEINTE varie comme la clarte : de l'herbe rase doree a la mousse bleu-vert.
+    // Un sol d'un seul vert plus ou moins clair se lit comme du feutre de billard.
+    var ch = (((m >>> 22) % 19) - 8) * force;
+    g.fillStyle = djRgba([sol[0] + ch, sol[1] + ch * 0.2, sol[2] - ch * 0.6], d, 0.5);
     g.beginPath(); g.arc(px + cx, py + cy, r, 0, 6.3); g.fill();
   });
 
@@ -497,19 +508,28 @@ function djHerbe(g, e, P, x, y, px, py, t, vis) {
   });
 
   if (vis) {
-    // 3. LES BRINS, un par un. Assez petits pour qu'on ne les compte pas : a cette
-    // taille, une repetition par case ne se lit plus comme une grille.
-    g.strokeStyle = 'rgba(150,210,120,.22)';
-    g.lineWidth = Math.max(1, t * 0.035);
-    for (var i = 0; i < 6; i++) {
-      var a = ((n >>> (i * 4)) % 100) / 100, b = ((n >>> (i * 5 + 2)) % 100) / 100;
-      var bx = px + a * t * 0.9 + t * 0.05, by = py + b * t * 0.85 + t * 0.1;
+    /* 3. LES BRINS, un par un. Ils etaient six, fins et a 22 % d'opacite : sur un sol
+     * clair, un voile gris. Ils sont douze, PLEINS, en deux tons — le clair et le
+     * sombre se repondent et c'est ce qui donne de l'herbe plutot qu'une teinte. Assez
+     * petits pour qu'on ne les compte pas : a cette taille, une repetition par case ne
+     * se lit plus comme une grille. */
+    g.lineWidth = Math.max(1, t * 0.03);
+    g.lineCap = 'round';
+    for (var i = 0; i < 12; i++) {
+      var a = ((n >>> (i * 3)) % 100) / 100, b = ((n >>> (i * 4 + 2)) % 100) / 100;
+      var bx = px + a * t * 0.92 + t * 0.04, by = py + b * t * 0.86 + t * 0.1;
+      var lb = t * (0.1 + ((n >>> (i + 5)) % 9) / 100);
+      g.strokeStyle = (i % 3) ? 'rgba(138,204,98,.62)' : 'rgba(64,124,54,.6)';
       g.beginPath();
       g.moveTo(bx, by);
-      g.lineTo(bx + (((n >>> i) % 3) - 1) * t * 0.05, by - t * 0.13);
+      g.quadraticCurveTo(bx + (((n >>> i) % 5) - 2) * t * 0.025, by - lb * 0.6,
+        bx + (((n >>> i) % 5) - 2) * t * 0.055, by - lb);
       g.stroke();
     }
-    if (n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+    /* UNE CASE SUR TROIS, et non sur sept : c'est la difference entre une foret et une
+     * pelouse. Le sous-bois est ce qu'on regarde quand on marche, il ne peut pas etre
+     * plus rare qu'un caillou de grotte. */
+    if (n % 3 === 0) djDecor(g, e, x, y, px, py, t, n);
 
     // 4. LA LUMIERE DE LA CANOPEE. Des TROUEES, pas des cases : de larges disques doux
     // poses sur un carreau de trois, qui DERIVENT lentement — comme si les feuilles
@@ -543,43 +563,89 @@ function djHerbe(g, e, P, x, y, px, py, t, vis) {
   }
 }
 
+/* ===================================================== LE SOUS-BOIS =========
+ * CE QUI FAIT UNE FORET LUXURIANTE se joue AU SOL, et il n'y avait presque rien : trois
+ * motifs minuscules, une case sur sept, dessines au trait fin. A l'ecran, un aplat vert.
+ * Une foret, c'est de la MATIERE — des fougeres qui montent a mi-case, des buissons
+ * touffus, des champignons, un tronc couche, des racines qui courent. Six familles, une
+ * case sur trois, et assez grandes pour qu'on les voie sans chercher.
+ *
+ * Elles se dessinent en COULEUR PLEINE et non en trait translucide : un trait a 50 %
+ * d'opacite sur un sol clair ne fait qu'un voile gris.
+ */
 function djDecor(g, e, x, y, px, py, t, n) {
-  var k = (n >>> 11) % 3, b = (e && e.biome) || 'grotte';
+  var b = (e && e.biome) || 'grotte';
   g.save();
   g.translate(px + t / 2, py + t / 2);
   if (b === 'foret') {
+    var k = (n >>> 11) % 6;
     if (k === 0) {
-      // des fleurs, par trois : une seule fleur ressemble a une poussiere
-      var teintes = ['rgba(255,245,200,.85)', 'rgba(255,190,220,.8)', 'rgba(200,225,255,.8)'];
-      g.fillStyle = teintes[(n >>> 5) % 3];
-      for (var f = 0; f < 3; f++) {
-        g.beginPath();
-        g.arc((((n >>> (f * 3)) % 14) - 7) / 10 * t * 0.3,
-          (((n >>> (f * 4 + 2)) % 14) - 7) / 10 * t * 0.3, Math.max(1, t * 0.045), 0, 6.3);
-        g.fill();
+      // UN BOUQUET DE FLEURS. Par cinq : une fleur seule ressemble a une poussiere.
+      var teintes = ['#fff6c0', '#ffc2dd', '#cfe0ff', '#ffd9a0'];
+      var tf = teintes[(n >>> 5) % 4];
+      for (var f = 0; f < 5; f++) {
+        var fx = (((n >>> (f * 3)) % 16) - 8) / 10 * t * 0.3;
+        var fy = (((n >>> (f * 4 + 2)) % 16) - 8) / 10 * t * 0.28;
+        g.fillStyle = 'rgba(46,96,40,.75)';            // la tige, sinon la fleur flotte
+        g.fillRect(fx - t * 0.008, fy, Math.max(1, t * 0.016), t * 0.08);
+        g.fillStyle = tf;
+        g.beginPath(); g.arc(fx, fy, Math.max(1.5, t * 0.05), 0, 6.3); g.fill();
       }
-    } else if (k === 1) {
-      // une fougere : trois nervures qui montent
-      g.strokeStyle = 'rgba(120,200,110,.5)';
-      g.lineWidth = Math.max(1, t * 0.04);
-      for (var q = -1; q <= 1; q++) {
+    } else if (k === 1 || k === 2) {
+      // UNE FOUGERE, et c'est la plante qui dit « sous-bois ». Cinq frondes en eventail,
+      // de la plus sombre a la plus claire : le volume vient de la, pas du contour.
+      for (var q = 0; q < 5; q++) {
+        var a2 = -1.35 + q * 0.62 + (((n >>> (q * 3)) % 9) - 4) / 40;
+        var lg = t * (0.3 + ((n >>> (q * 4)) % 14) / 100);
+        g.strokeStyle = q % 2 ? 'rgba(126,198,86,.95)' : 'rgba(78,148,58,.95)';
+        g.lineWidth = Math.max(1.5, t * 0.055);
+        g.lineCap = 'round';
         g.beginPath();
-        g.moveTo(0, t * 0.16);
-        g.quadraticCurveTo(q * t * 0.12, -t * 0.02, q * t * 0.2, -t * 0.2);
+        g.moveTo(0, t * 0.2);
+        g.quadraticCurveTo(Math.sin(a2) * lg * 0.5, t * 0.2 - lg * 0.55,
+          Math.sin(a2) * lg, t * 0.2 - lg);
         g.stroke();
       }
+    } else if (k === 3) {
+      // UN BUISSON : trois boules pleines, la plus haute la plus claire.
+      for (var bl = 0; bl < 3; bl++) {
+        var bx = (bl - 1) * t * 0.17, by = t * 0.12 - (bl === 1 ? t * 0.1 : 0);
+        g.fillStyle = bl === 1 ? 'rgba(96,166,72,.95)' : 'rgba(62,128,54,.95)';
+        g.beginPath(); g.arc(bx, by, t * (bl === 1 ? 0.2 : 0.16), 0, 6.3); g.fill();
+      }
+      g.fillStyle = 'rgba(150,210,110,.55)';
+      g.beginPath(); g.arc(-t * 0.04, -t * 0.04, t * 0.1, 0, 6.3); g.fill();
+    } else if (k === 4) {
+      // DES CHAMPIGNONS, au pied de quelque chose : pied clair, chapeau sombre.
+      for (var c2 = 0; c2 < 3; c2++) {
+        var mx = (c2 - 1) * t * 0.14 + (((n >>> (c2 * 5)) % 7) - 3) / 100 * t;
+        var mh = t * (0.09 + ((n >>> (c2 * 3)) % 6) / 100);
+        g.fillStyle = 'rgba(232,222,196,.95)';
+        g.fillRect(mx - t * 0.018, t * 0.1 - mh, Math.max(1, t * 0.036), mh);
+        g.fillStyle = c2 === 1 ? 'rgba(198,92,72,.95)' : 'rgba(158,110,78,.95)';
+        g.beginPath();
+        g.ellipse(mx, t * 0.1 - mh, t * 0.062, t * 0.042, 0, Math.PI, 0);
+        g.fill();
+      }
     } else {
-      // une racine qui court au sol
-      g.strokeStyle = 'rgba(90,68,44,.55)';
-      g.lineWidth = Math.max(1, t * 0.07);
+      // UN TRONC COUCHE, avec sa mousse dessus : c'est le detail qui date une foret.
+      g.fillStyle = 'rgba(94,70,46,.95)';
       g.beginPath();
-      g.moveTo(-t * 0.34, t * 0.06);
-      g.quadraticCurveTo(0, -t * 0.08, t * 0.34, t * 0.04);
-      g.stroke();
+      g.ellipse(0, t * 0.06, t * 0.36, t * 0.095, (((n >>> 7) % 9) - 4) / 26, 0, 6.3);
+      g.fill();
+      g.fillStyle = 'rgba(74,54,36,.8)';
+      g.beginPath();
+      g.ellipse(t * 0.3, t * 0.06, t * 0.06, t * 0.075, 0, 0, 6.3);
+      g.fill();
+      g.fillStyle = 'rgba(104,176,84,.85)';
+      g.beginPath();
+      g.ellipse(-t * 0.06, t * 0.015, t * 0.22, t * 0.04, (((n >>> 7) % 9) - 4) / 26, 0, 6.3);
+      g.fill();
     }
     g.restore();
     return;
   }
+  var k = (n >>> 11) % 3;
   if (b === 'volcan') {
     g.strokeStyle = 'rgba(255,120,40,.5)';
     g.lineWidth = Math.max(1, t * 0.045);
@@ -721,8 +787,14 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
   g.save();
   /* JUSQU'OU LE FEUILLAGE DEBORDE : voir `djDebord`, juste au-dessus. */
   var monte = djDebord(e.carte, x, y, t);
+  /* LA FRANGE DU SOUS-BOIS descend un peu sur l'herbe, quand il y en a au sud : la
+   * lisiere avait sinon le bord DROIT de la case. Elle appartient au MUR et non au sol —
+   * les sols sont tous peints avant les murs, une frange posee par la case d'herbe se
+   * faisait recouvrir dans la foulee. Un cinquieme de case, pas plus : le coeur de la
+   * case d'en dessous (de 0,3 a 0,7) doit rester du chemin. */
+  var frange = S ? 0 : t * 0.2;
   g.beginPath();
-  g.rect(px - 1, py - monte, t + 3, t + monte + 2);
+  g.rect(px - 1, py - monte, t + 3, t + monte + frange + 2);
   g.clip();
   // 2. le TRONC, une case sur cinq et seulement au bord sud : un tronc au milieu d'une
   // haie ne se verrait pas, et on l'aurait paye pour rien.
@@ -749,7 +821,7 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
   // claire vers le ciel.
   var bouquet = function (petit) {
     return function (cx, cy, m) {
-      var r = t * (petit ? 0.17 + ((m >>> 5) % 20) / 100 : 0.38 + ((m >>> 5) % 74) / 100);
+      var r = t * (petit ? 0.17 + ((m >>> 5) % 20) / 100 : 0.72 + ((m >>> 5) % 78) / 100);
       var ox = px + cx;
       var oy = py + cy - h * (0.08 + ((m >>> 11) % 74) / 100);
       // LE REJET EXACT. `djTaches` ecarte les carreaux trop loin sans connaitre le rayon
@@ -759,25 +831,46 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
       if (ox + r < px - 1 || ox - r > px + t + 2) return;
       if (oy + r < py - h - t * 0.6 || oy - r > py + t + 2) return;
       var haut = Math.max(0, Math.min(1, (py + t * 0.8 - oy) / (h + t * 0.8)));
-      var lum = (-20 + haut * 30 + ((m >>> 20) % 13) + ombres * 22) * ec;
+      var lum = (-14 + haut * 22 + ((m >>> 20) % 11) + ombres * 16) * ec;
+      /* LA TEINTE VARIE, PAS SEULEMENT LA CLARTE. Une foret d'un seul vert eclairci et
+       * assombri se lit comme du papier peint : ce qui fait une masse d'arbres, c'est
+       * que les feuilles au soleil tirent vers l'OR et celles a l'ombre vers le
+       * BLEU-VERT. On decale donc le rouge et le bleu en sens inverse — deux lignes,
+       * et la canopee cesse d'etre monochrome. */
+      var chaud = (((m >>> 24) % 25) - 9) * ec;
+      var ton = [face[0] + chaud, face[1] + chaud * 0.25, face[2] - chaud * 0.7];
       // EN MODE RAPIDE, le corps SEUL. L'ombre portee et la calotte claire sont ce qui
       // fait le relief, et ce sont aussi les deux tiers de la facture : une tablette qui
       // tire la langue rend une haie plate plutot qu'une image par demi-seconde.
       if (!petit && DJ_EFFETS) {
-        g.fillStyle = djRgba(mur, -6 * ec, 0.55);
-        g.beginPath(); g.arc(ox + r * 0.08, oy + r * 0.2, r * 1.04, 0, 6.3); g.fill();
+        g.fillStyle = djRgba(mur, -10 * ec, 0.8);
+        g.beginPath(); g.arc(ox + r * 0.1, oy + r * 0.18, r * 1.06, 0, 6.3); g.fill();
       }
-      g.fillStyle = djRgb(face, lum - 10);
+      g.fillStyle = djRgb(ton, lum - 8);
       g.beginPath(); g.arc(ox, oy, r, 0, 6.3); g.fill();
       if (!vis || petit || !DJ_EFFETS) return;
-      g.fillStyle = djRgba(face, lum + 13, 0.5);
+      g.fillStyle = djRgba(ton, lum + 11, 0.5);
       g.beginPath(); g.arc(ox, oy - r * 0.26, r * 0.66, 0, 6.3); g.fill();
     };
   };
   // UNE grille de grosses touffes, UNE de petites. Deux grilles de grosses couvraient
   // la meme masse deux fois pour un gain qu'on ne voit pas, et doublaient la facture.
-  djTaches(x, y, t, 1, 1.9, bouquet(false));
+  /* DE VRAIES COURONNES, ET NON DES BOULETTES. Les bouquets faisaient 0,4 case et se
+   * posaient un par case : a l'ecran, une bouillie reguliere ou l'on ne distinguait
+   * aucun arbre. Une couronne fait maintenant UNE A UNE CASE ET DEMIE et se pose sur un
+   * carreau de DEUX cases — c'est la taille d'un arbre vu de dessus, et l'ombre portee
+   * de chacune creuse une separation franche avec sa voisine. La petite grille, elle,
+   * ne sert plus qu'a casser les bords. */
+  djTaches(x, y, t, 2, 2.6, bouquet(false));
   if (DJ_EFFETS) djTaches(x + 61, y + 44, t, 1, 1.1, bouquet(true));
+  if (frange && vis) {
+    for (var bf = 0; bf < 3; bf++) {
+      var fx2 = px + t * (0.18 + bf * 0.32) + (((n >>> (bf * 4)) % 11) - 5) / 50 * t;
+      var fr = t * (0.11 + ((n >>> (bf * 5 + 1)) % 10) / 100);
+      g.fillStyle = (bf % 2) ? djRgb(mur, 16) : djRgb(face, -34);
+      g.beginPath(); g.arc(fx2, py + t * 0.99, fr, 0, 6.3); g.fill();
+    }
+  }
   if (vis) {
     // 4. quelques feuilles attrapent le jour — des eclats, pas une teinte de plus
     g.fillStyle = 'rgba(200,245,160,.18)';
@@ -975,6 +1068,41 @@ function djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh) {
   g.globalCompositeOperation = 'source-over';
 }
 
+/**
+ * LES RAYONS DE LA CANOPEE. C'est la chose qui dit « dehors » avant meme qu'on regarde
+ * le sol : des faisceaux obliques, larges, tres pales, qui traversent l'ecran et
+ * derivent d'un pas par seconde. Sans eux, un decor vert vu de haut reste une grotte
+ * repeinte — on a beau y mettre des feuilles, rien ne dit qu'il y a un ciel au-dessus.
+ *
+ * Trois choses les rendent credibles et aucune ne coute cher : ils sont OBLIQUES (une
+ * bande verticale se lirait comme un defaut d'affichage), ils ont des bords FONDUS des
+ * deux cotes (un faisceau a bord net est un projecteur), et ils sont ADDITIFS — la
+ * lumiere s'ajoute, elle ne repeint pas. Quatre bandes suffisent ; au-dela on obtient un
+ * store venitien.
+ */
+function djRayons(g, vx, vy, vw, vh) {
+  var T = Date.now() / 1000;
+  var diag = Math.sqrt(vw * vw + vh * vh);
+  g.save();
+  g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  g.globalCompositeOperation = 'lighter';
+  g.translate(vx + vw / 2, vy + vh / 2);
+  g.rotate(-0.52);                                   // ~30 degres : le soleil est de biais
+  for (var i = 0; i < 4; i++) {
+    var large = vw * (0.055 + (i % 2) * 0.045);
+    // la derive : lente, et pas la meme pour chaque bande, sinon l'ensemble glisse d'un bloc
+    var cx = ((T * (5 + i * 2) + i * 311) % (diag * 1.6)) - diag * 0.8;
+    var force = 0.085 + 0.035 * Math.sin(T * 0.4 + i);
+    var gr = g.createLinearGradient(cx - large, 0, cx + large, 0);
+    gr.addColorStop(0, 'rgba(255,250,205,0)');
+    gr.addColorStop(0.5, 'rgba(255,250,205,' + force.toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(255,250,205,0)');
+    g.fillStyle = gr;
+    g.fillRect(cx - large, -diag, large * 2, diag * 2);
+  }
+  g.restore();
+}
+
 function djParticules(g, e, vx, vy, vw, vh) {
   if (!DJ_POUSSIERE.length) {
     for (var i = 0; i < 70; i++) {
@@ -1055,7 +1183,9 @@ function djPasseFinale(g, cv, W, H, P) {
   var vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3,
     W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,.55)');
+  // LA VIGNETTE APPARTIENT AU BIOME. Elle tenait un souterrain — on veut y sentir le
+  // poids de la roche — et noyait une clairiere dans le noir par les quatre coins.
+  vig.addColorStop(1, 'rgba(0,0,0,' + (P.vignette === undefined ? 0.55 : P.vignette) + ')');
   g.fillStyle = vig;
   g.fillRect(0, 0, W, H);
 }
