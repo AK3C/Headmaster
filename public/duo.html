@@ -54,6 +54,14 @@
      l'ecran de fin : elles vivent en bas du donjon, que cet ecran recouvre — et c'est
      precisement la chose qu'on veut lire quand on vient de tomber. Memes couleurs que
      le journal, pour qu'on les reconnaisse sans les relire. */
+  /* OU L'ON EN EST : le palier, la forme du donjon qui attend, l'equipe decrochee.
+     Meme bandeau qu'en solo — c'est la seule chose qui relie deux descentes, et sans
+     elle boucler un donjon n'a pas l'air de compter. */
+  #attPal{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
+    padding:5px 10px;border-radius:9px;background:#17233a;color:#fff4c4;
+    font:700 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.07em}
+  #attPal b{font:800 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#ffd166}
+  #attPal span{opacity:.82}
   #attJ{display:none;flex-direction:column;gap:3px;margin-top:2px;padding:9px 13px;
     border-radius:10px;background:#0c131d;border:1px solid #1b2636;
     font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c3cfe0;
@@ -114,6 +122,9 @@
 
 <div id="att">
   <div class="o" id="attO"></div>
+  <!-- LE PALIER, rempli des l'accueil du salon : il existe avant la partie, et c'est
+       justement ce qu'on vient regarder entre deux descentes. -->
+  <div id="attPal" style="display:none"></div>
   <h1 id="attT">On attend la partie…</h1>
   <p id="attP">Antoine n'a pas encore lancé de descente. Laisse cet onglet ouvert : il se réveillera tout seul.</p>
   <!-- LE DERNIER COUP. Rempli par `duoFin` quand l'equipe tombe, vide le reste du

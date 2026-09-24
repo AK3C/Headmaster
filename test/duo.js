@@ -21,6 +21,12 @@ const path = require('path');
 
 const PORT = 8791;
 const SECRET = 'test-salon-duo';
+/* LA PROGRESSION DU BANC VIT DANS /tmp. Le salon ecrit sa sauvegarde des qu'un donjon
+ * est boucle : sans ce detournement, un banc qui gagne ecraserait le palier et l'equipe
+ * de la vraie partie d'Antoine. */
+const os = require('os');
+const fs = require('fs');
+const SAUVE_BANC = path.join(os.tmpdir(), 'pd-duo-banc-' + process.pid + '.json');
 const BASE = `/duo/${SECRET}`;
 const RACINE = path.join(__dirname, '..');
 
@@ -140,7 +146,7 @@ function jsonAmont(chemin) {
   }
 
   const salon = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(PORT)], {
-    env: { ...process.env, PD_DUO_SECRET: SECRET },
+    env: { ...process.env, PD_DUO_SECRET: SECRET, PD_DUO_SAUVE: SAUVE_BANC },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const journal = [];
@@ -355,8 +361,17 @@ function jsonAmont(chemin) {
           toggle: (c, f) => (f === undefined ? (cls.has(c) ? cls.delete(c) : cls.add(c))
             : (f ? cls.add(c) : cls.delete(c))),
         },
-        style: {}, children: [{ style: {} }], kids: [],
-        textContent: '', appendChild(k) { this.kids.push(k); return k; },
+        // `setProperty` et `append` : la plaque des attaques pose la couleur du type
+        // dans une variable CSS et empile trois morceaux par bouton.
+        style: { setProperty() {}, removeProperty() {} },
+        children: [{ style: {} }], kids: [], className: '', disabled: false,
+        scrollWidth: 0, append(...k) { k.forEach((x) => this.kids.push(x)); },
+        // `textContent = ''` VIDE l'element : c'est comme ca que la plaque se refait a
+        // chaque tour. Sans ce vidage, le faux DOM empilait trente-six boutons.
+        _txt: '',
+        get textContent() { return this._txt; },
+        set textContent(v) { this._txt = v; if (v === '') this.kids.length = 0; },
+        appendChild(k) { this.kids.push(k); return k; },
         setAttribute() {}, getAttribute() {}, addEventListener() {},
         getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
       };
@@ -449,6 +464,42 @@ function jsonAmont(chemin) {
     ok('au plus petit cran, elle se retire', rects, 0);
     ok('... et elle le dit a la page', els['#djMini'].classList.contains('off'), true);
     els['#djVue'].clientWidth = 1280; els['#djVue'].clientHeight = 500;
+
+    /* --------------------------------------------------------- LA PLAQUE -------- */
+
+    // Elle etait ecrite DEUX FOIS — une fois pour l'arcade, une fois ici — et la copie
+    // distante avait perdu en route l'experience, la couleur de la vie, l'anneau de
+    // type, la marque de portee et le badge d'efficacite. Trois bugs signales venaient
+    // de la. Il n'y en a plus qu'une, dans le rendu.
+    const h2 = partie.acteurs[1];
+    h2.xp = 0;
+    h2.moves = [
+      { id: 'tackle', nom: 'Charge', type: 'Normal', cat: 'Physical', p: 6, pp: 20, reste: 20, portee: 0 },
+      { id: 'vinewhip', nom: 'Fouet Lianes', type: 'Grass', cat: 'Physical', p: 2, pp: 15, reste: 9, portee: page.DJ_P_LIGNE },
+    ];
+    page.duoApplique(DUO.etat(partie, false), false);
+    const jauge = () => els['#djXp2'].children[0].style.width;
+    ok('sans experience, la jauge est vide', jauge(), '0%');
+    // La moitie du seuil doit remplir la moitie de la jauge : c'est tout ce que le
+    // joueur a pour savoir qu'il approche du niveau suivant.
+    h2.xp = Math.round(page.djSeuil(h2.niveau) / 2);
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('a mi-chemin, elle est a la moitie', jauge(), '50%');
+
+    const boutons = els['#djA2'].kids;
+    ok('les quatre attaques sont posees', boutons.length, 4);
+    const nomDe = (b) => (b.kids[0] || {}).textContent || '';
+    ok('une attaque a portee porte sa marque', nomDe(boutons[1]).startsWith('→ '), true);
+    ok('... et la case d en face n en porte pas', nomDe(boutons[0]), 'Charge');
+    // La pastille de type est en FRANCAIS : elle etait absente de la plaque distante.
+    const detail = (b) => ((b.kids[1] || {}).kids || []).map((x) => x.textContent);
+    ok('le type est dit, en francais', detail(boutons[0])[0], 'NORMAL');
+    ok('la puissance et les PP aussi', detail(boutons[0]).slice(-1)[0], '6 · 20/20');
+
+    // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('les attaques d en face ne sont pas jouables',
+      (els['#djA1'].kids || []).every((b) => b.disabled === true), true);
 
     /* ------------------------- L'ECRAN DE FIN N'ARRIVE PAS AVANT LE COUP ------
      * Le bulletin qui annonce la fin est aussi celui qui porte le coup fatal : pose a
@@ -571,6 +622,123 @@ function jsonAmont(chemin) {
     ok('... mais un ennemi a terre ne ralentit plus rien', DUO.delaiLive(ctx, e), 500);
   }
 
+  /* ======================================= BOUCLER UN DONJON SE GARDE ============
+   * Une descente gagnee ecrivait... rien du tout. `djSolde` sortait au premier test,
+   * faute de sauvegarde a ecrire : le palier ne montait pas, les niveaux pris etaient
+   * perdus, et la centieme descente valait la premiere. Les regles savaient deja
+   * solder — il leur manquait une sauvegarde branchee.
+   *
+   * On joue donc une VRAIE fin sur l'arbitre : le gardien du dernier etage tombe, et
+   * l'on regarde ce qui est ecrit sur le disque.
+   */
+  {
+    const DUO = require('../lib/duo');
+    const fichier = path.join(os.tmpdir(), 'pd-duo-solde-' + process.pid + '.json');
+    try { fs.unlinkSync(fichier); } catch (e) {}
+
+    const neuve = DUO.sauveLit(fichier);
+    ok('sans fichier, on part du palier 1 avec les deux de depart',
+      [neuve.palier, Object.keys(neuve.equipe).length], [1, 2]);
+
+    const ctx = DUO.charge();
+    DUO.poseMonde(ctx, await jsonAmont('/api/pmd/monde'));
+    for (const id of ['pikachu', 'kubfu']) {
+      DUO.poseApprend(ctx, id, await jsonAmont('/api/pmd/apprend?id=' + id));
+    }
+    DUO.poseSauve(ctx, neuve, (x) => DUO.sauveEcrit(fichier, x));
+    ctx.DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
+
+    // une descente qui se PERD n'ecrit rien : c'est ce qui fait hesiter a descendre un
+    // etage de plus, et c'est la moitie de l'interet du palier.
+    const perdue = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+    perdue.acteurs.filter((a) => a.k === 'joueur').forEach((a) => { a.niveau = 30; a.pv = 0; });
+    ctx.DJ = perdue; ctx.djFinEtage(perdue);
+    ok('une descente perdue ne garde RIEN', [perdue.fini, neuve.palier, fs.existsSync(fichier)],
+      ['perdu', 1, false]);
+
+    // ... et une descente gagnee ecrit tout d'un coup
+    const e = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+    e.acteurs.filter((a) => a.k === 'joueur').forEach((a) => { a.niveau = 12; a.xp = 7; });
+    e.etage = e.dernier;                       // on est au fond, les marches sont la
+    e.descend = true;
+    DUO.resout(ctx, e);
+    ok('boucler le donjon conclut la descente', e.fini, 'gagne');
+    ok('... le palier monte', neuve.palier, 2);
+    ok('... les niveaux des deux heros sont gardes',
+      [neuve.equipe.pikachu.n, neuve.equipe.kubfu.n], [12, 12]);
+    ok('... et le duo joue aussi', neuve.choix, { 1: 'pikachu', 2: 'kubfu' });
+    ok('... ce qui est ecrit sur le disque, et pas seulement en memoire',
+      DUO.sauveLit(fichier).palier, 2);
+    ok('... la fin dit ce qu elle a garde',
+      (e.gains.niveaux || []).map((x) => x.i + ':' + x.n).sort(), ['kubfu:12', 'pikachu:12']);
+
+    // le resume que les ecrans affichent : le palier, la forme du donjon qui attend
+    const r = DUO.resume(ctx, neuve);
+    ok('le resume dit la forme du prochain donjon',
+      [r.palier, r.premier, r.dernier], [2, 4, 9]);
+    ok('... et le bulletin de fin le porte, avec les gains',
+      (() => { const b = DUO.etat(e, false, r); return !!(b.gains && b.sauve); })(), true);
+    try { fs.unlinkSync(fichier); } catch (err) {}
+  }
+
+  /* ------------------------ ON REPREND OU L'ON S'ETAIT ARRETE (bout en bout) ----- */
+
+  // Un salon a part, avec une progression deja faite : la descente doit commencer a
+  // l'etage du palier et avec les niveaux gardes, sans que le client ait rien a dire —
+  // c'est le salon qui tient la sauvegarde, un ecran ne s'offre pas le palier 60.
+  {
+    const fichier = path.join(os.tmpdir(), 'pd-duo-reprise-' + process.pid + '.json');
+    fs.writeFileSync(fichier, JSON.stringify({
+      palier: 3, finis: 2,
+      equipe: { pikachu: { n: 14, xp: 3 }, kubfu: { n: 11, xp: 0 } },
+      choix: { 1: 'pikachu', 2: 'kubfu' },
+    }));
+    const port2 = PORT + 3;
+    const s2 = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(port2)], {
+      env: { ...process.env, PD_DUO_SECRET: SECRET, PD_DUO_SAUVE: fichier },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const j2 = [];
+    s2.stdout.on('data', (d) => j2.push(d.toString()));
+    s2.stderr.on('data', (d) => j2.push(d.toString()));
+    await jusqua('le second salon demarre', () => j2.join('').includes('salon duo sur'), 8000);
+
+    const vu = { bonjour: null, etage: null };
+    const req = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}/api/flux?j=1`, method: 'GET' }, (res) => {
+      let tampon = '';
+      res.on('data', (d) => {
+        tampon += d.toString('utf8');
+        let i;
+        while ((i = tampon.indexOf('\n\n')) >= 0) {
+          const bloc = tampon.slice(0, i); tampon = tampon.slice(i + 2);
+          const nom = (/^event: (.+)$/m.exec(bloc) || [])[1];
+          const data = (/^data: (.*)$/m.exec(bloc) || [])[1];
+          if (nom && data !== undefined) { try { vu[nom] = JSON.parse(data); } catch (e) {} }
+        }
+      });
+    });
+    req.on('error', () => {});
+    req.end();
+    await jusqua('le second salon accueille', () => vu.bonjour);
+    ok('l accueil dit ou l on en est', vu.bonjour.sauve && vu.bonjour.sauve.palier, 3);
+    ok('... et la forme du donjon qui attend',
+      [vu.bonjour.sauve.premier, vu.bonjour.sauve.dernier], [7, 13]);
+
+    await new Promise((r) => {
+      const d = Buffer.from(JSON.stringify({ un: 'pikachu', deux: 'kubfu' }));
+      const q = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}/api/partie`, method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': d.length } }, (res) => { res.resume(); res.on('end', r); });
+      q.on('error', r); q.write(d); q.end();
+    });
+    await jusqua('la descente reprise arrive', () => vu.etage);
+    ok('on repart a l etage du palier, pas au premier', vu.etage.etage, 7);
+    ok('... et avec les niveaux gardes',
+      (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau), [14, 11]);
+    req.destroy();
+    try { s2.kill('SIGKILL'); } catch (e) {}
+    try { fs.unlinkSync(fichier); } catch (e) {}
+  }
+
   /* -------------------------------------------------------------- l arret -------- */
 
   await demande('POST', `${BASE}/api/stop`);
@@ -579,6 +747,7 @@ function jsonAmont(chemin) {
 
   e1.ferme();
   fin();
+  try { fs.unlinkSync(SAUVE_BANC); } catch (e) {}
 
   /* -------------------------------------------------------------- le compte ------ */
 

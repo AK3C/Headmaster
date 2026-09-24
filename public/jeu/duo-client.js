@@ -37,6 +37,7 @@ var DUO_LIVE = true;            // le tour part a l'horloge — c'est le mode pa
 var DUO_BAT = 0;                // l'instant, chez NOUS, ou le battement courant est parti
 var DUO_DELAI = 0;              // et sa duree, telle que le salon l'annonce
 var DUO_DURE = 0;               // ce qu'a VRAIMENT dure le dernier tour, mesure la-bas
+var DUO_SAUVE = null;           // ou l'on en est : palier, equipe, niveaux
 var DUO_FIN_T = 0;              // le minuteur de l'ecran de fin
 var DUO_SOUCI = 0;              // l'instant du dernier tour saute, s'il y en a eu un
 
@@ -135,6 +136,7 @@ function duoApplique(b, complet) {
   // LE RYTHME ARRIVE EN TEMPS RESTANT, pas en heure de depart : les deux horloges ne
   // sont pas a la meme heure, et une minute d'ecart aurait rempli la jauge d'un coup.
   // On la recale donc sur NOTRE horloge a chaque bulletin.
+  if (b.sauve) { DUO_SAUVE = b.sauve; duoPalierRend(); }
   if (typeof b.live === 'boolean') DUO_LIVE = b.live;
   DUO_DELAI = b.delai || 0;
   // La duree REELLE du dernier tour : le battement n'est qu'un plafond, et quand les
@@ -280,56 +282,89 @@ function duoEcran() {
     var a = (DJ.acteurs || []).filter(function (x) { return x.k === 'joueur' && x.joueur === n; })[0];
     var p = $('#djP' + n);
     if (!a || !p) return;
+    if (p.classList) p.classList.toggle('ko', a.pv <= 0);
     duoTexte('#djN' + n, a.nom);
     duoTexte('#djL' + n, 'Niv.' + a.niveau);
-    var pc = Math.max(0, Math.min(1, a.pv / (a.pvMax || 1)));
-    var barre = $('#djPv' + n + ' i');
-    if (barre) barre.style.width = (pc * 100).toFixed(1) + '%';
-    duoTexte('#djPvn' + n, a.pv + '/' + a.pvMax);
-    var im = $('#djIm' + n);
-    if (im && typeof djPortrait === 'function') {
-      var src = djPortrait(a.num, a.forme);
-      if (im.getAttribute('src') !== src) im.setAttribute('src', src);
+
+    // L'EXPERIENCE. Elle manquait purement et simplement : la barre restait vide de la
+    // premiere a la derniere minute, et le passage de niveau n'etait visible que dans
+    // une ligne de journal qui defile. « Le level up ne marche pas » se disait comme ca.
+    var xp = $('#djXp' + n);
+    if (xp && xp.children && xp.children[0] && typeof djSeuil === 'function') {
+      xp.children[0].style.width =
+        Math.round(100 * Math.min(1, (a.xp || 0) / djSeuil(a.niveau))) + '%';
     }
-    // CELUI QUI A DEJA CHOISI SE VOIT. C'est la seule chose qui dise « on t'attend » —
-    // sans elle, chacun croit que l'autre reflechit encore.
+
+    var pv = $('#djPv' + n);
+    var part = a.pv / (a.pvMax || 1);
+    if (pv) {
+      // LA COULEUR DE LA VIE : ambre a mi-course, rouge au dernier cinquieme. Elle
+      // manquait aussi — la barre restait verte jusqu'au dernier point.
+      if (pv.classList) {
+        pv.classList.toggle('moyen', part <= 0.5 && part > 0.2);
+        pv.classList.toggle('bas', part <= 0.2);
+      }
+      if (pv.children && pv.children[0]) {
+        pv.children[0].style.width = Math.round(Math.max(0, Math.min(1, part)) * 100) + '%';
+      }
+    }
+    duoTexte('#djPvn' + n, a.pv + '/' + a.pvMax);
+
+    var im = $('#djIm' + n);
+    var cleIm = String(a.num) + '/' + (a.forme || '');
+    if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {
+      im.setAttribute('data-num', cleIm);
+      im.setAttribute('src', djPortrait(a.num, a.forme));
+    }
+    // L'ANNEAU DU PORTRAIT PORTE LE TYPE, comme en local : on reconnait la couleur
+    // avant de lire le nom.
+    if (im && im.style && typeof djCouleurType === 'function') {
+      im.style.borderColor = djCouleurType((a.types || [])[0]);
+    }
+
+    /* LE MOT DE DROITE dit ce qui compte MAINTENANT : a terre, endormi, deja decide —
+     * et sinon qui tient ce Pokemon. `PRET` est la seule chose qui dise « on t'attend »
+     * quand l'autre a choisi avant nous. */
+    var c = $('#djC' + n);
+    if (c) {
+      var dit = a.pv <= 0 ? 'K.O.'
+        : a.dort > 0 ? 'dort'
+          : a.choix ? 'PRÊT'
+            : (n === DUO_PLACE ? 'toi' : 'en face');
+      c.textContent = dit;
+      if (c.classList) c.classList.toggle('pret', !!(a.pv > 0 && a.choix));
+    }
     if (p.classList) p.classList.toggle('pret', !!a.choix);
-    duoTexte('#djC' + n, n === DUO_PLACE ? 'toi' : 'en face');
-    duoBoutons(n, a, n === DUO_PLACE);
+
+    // LES QUATRE ATTAQUES : c'est `djAttaquesRend`, du rendu, la MEME qu'en local. Elle
+    // porte la marque de portee, la pastille de type, ce que le coup vaut contre la
+    // cible collee, la puissance et les PP — tout ce que la version ecrite ici n'avait
+    // pas, faute d'avoir ete recopiee.
+    if (typeof djAttaquesRend === 'function') djAttaquesRend(n, a);
   });
 }
 
-function duoBoutons(n, a, sien) {
-  var boite = $('#djA' + n);
-  if (!boite) return;
-  boite.textContent = '';
-  (a.moves || []).forEach(function (m, i) {
-    var b = document.createElement('button');
-    b.className = 'mv';
-    // LES ATTAQUES DE L'AUTRE SE LISENT, ELLES NE SE TAPENT PAS. On ne les grise pas
-    // pour autant : `disabled` pose les rayures du bouton epuise, et son Pokemon
-    // aurait l'air a court de PP alors qu'il va tres bien.
-    if (!sien) b.style.pointerEvents = 'none';
-    b.disabled = sien && (m.reste <= 0 || a.pv <= 0 || !!DJ.fini);
-    b.style.setProperty('--t', typeof djCouleurTypeDuo === 'function' ? djCouleurTypeDuo(m.type) : '#243244');
-    b.innerHTML = '<span class="mn">' + (sien ? (i + 1) + '. ' : '') + m.nom + '</span>'
-      + '<span class="mp">' + m.reste + '/' + m.pp + '</span>';
-    if (sien) b.onclick = function () { duoEnvoie({ t: 'attaque', i: i }); };
-    boite.appendChild(b);
-  });
-}
 
-/** Les couleurs de type, reprises de l'ecran local : la plaque doit se lire pareil des
- *  deux cotes, et un bouton gris ne dit pas si l'attaque est efficace. */
-function djCouleurTypeDuo(t) {
-  var c = {
-    Normal: '#9098a1', Fire: '#e8663d', Water: '#4f8fd6', Electric: '#e0c020',
-    Grass: '#5fbd58', Ice: '#74cec0', Fighting: '#ce4069', Poison: '#a864c8',
-    Ground: '#d97845', Flying: '#8fa9de', Psychic: '#f76f88', Bug: '#93c12e',
-    Rock: '#c7b78b', Ghost: '#5269ac', Dragon: '#0a6dc4', Dark: '#5a5465',
-    Steel: '#5a8ea1', Fairy: '#ec8fe6',
-  };
-  return c[t] || '#141c28';
+
+/**
+ * OU L'ON EN EST, en une ligne — la meme qu'en solo, et pour la meme raison : c'est la
+ * seule chose qui relie deux descentes. Sans elle, on ne sait pas qu'il y a une suite,
+ * et boucler un donjon n'a pas l'air de compter.
+ */
+function duoPalierRend() {
+  var p = $('#attPal');
+  if (!p) return;
+  p.textContent = '';
+  if (!DUO_SAUVE) { if (p.style) p.style.display = 'none'; return; }
+  if (p.style) p.style.display = '';
+  var b = document.createElement('b');
+  b.textContent = 'PALIER ' + DUO_SAUVE.palier;
+  var d = document.createElement('span');
+  d.textContent = '· étages ' + DUO_SAUVE.premier + ' à ' + DUO_SAUVE.dernier
+    + ', gardien au ' + DUO_SAUVE.dernier + 'e';
+  var e = document.createElement('span');
+  e.textContent = '· ' + DUO_SAUVE.combien + (DUO_SAUVE.combien > 1 ? ' Pokémon' : ' Pokémon');
+  p.appendChild(b); p.appendChild(d); p.appendChild(e);
 }
 
 /** L'ecran de fin, dans deux secondes et demie — le temps de voir le coup qui nous a
@@ -386,14 +421,44 @@ function duoFin(fini) {
   DUO_PARTIE = false;
   var gagne = fini === 'gagne';
   var etage = (DJ && DJ.etage) || 0;
+  var g = (DJ && DJ.gains) || { niveaux: [], recrues: [], palier: 0 };
   duoAttente(true,
     gagne ? 'Le donjon est bouclé !' : 'Votre équipe est tombée',
-    gagne ? 'Vous êtes remontés à l\'air libre.'
+    gagne ? ('Le gardien du ' + etage + 'e étage est tombé. Progression enregistrée'
+      // `djProfondeur` est une REGLE et elle est chargee ici : la recopier a la main en
+      // ferait une deuxieme verite, fausse le jour ou les paliers changent de forme.
+      + (g.palier && typeof djProfondeur === 'function'
+        ? ' — la prochaine descente commence à l\'étage ' + djProfondeur(g.palier) + '.' : '.'))
       : 'Tombés à l\'étage ' + etage + ' — les niveaux gagnés ne sont pas gardés.');
-  // ... et ON DIT CE QUI S'EST PASSE : le coup, puis le K.O.
-  duoLignes(gagne ? [] : duoCause());
+  // GAGNE, ON DIT CE QUI A ETE GARDE ; PERDU, CE QUI NOUS A TUES. Dans les deux cas
+  // c'est la meme question du joueur : « et alors ? »
+  duoLignes(gagne ? duoGains(g) : duoCause());
+  duoPalierRend();
   var b = $('#attGo');
   if (b) b.textContent = 'REDESCENDRE';
+}
+
+/** Ce que la descente a ecrit, en lignes lisibles : les niveaux pris, les recrues. */
+function duoGains(g) {
+  var l = [];
+  (g.niveaux || []).forEach(function (x) {
+    l.push({ t: x.nom + ' — niv. ' + (x.avant || '?') + ' → ' + x.n, c: 'bien' });
+  });
+  (g.recrues || []).forEach(function (x) {
+    l.push({ t: x.nom + (x.neuf ? ' rejoint l\'équipe' : ' progresse') + ' — niv. ' + x.n, c: 'bien' });
+  });
+  if (!l.length) l.push({ t: 'Rien de neuf à garder : l\'équipe était déjà au-dessus.', c: '' });
+  return l;
+}
+
+/* LES DEUX ACCROCHES DE LA PLAQUE PARTAGEE. `djAttaquesRend` ne sait pas sur quel
+ * ecran elle dessine : on lui dit ici qui n'est pas jouable (le Pokemon d'en face) et
+ * ou part un choix (sur le reseau). En local, `donjon-ecran.js` definit les memes deux
+ * fonctions autrement — le dernier script charge gagne, comme pour `djCadence`. */
+function djTenuParIA(a) { return !a || a.joueur !== DUO_PLACE; }
+function djPoseChoix(a, choix) {
+  if (!a || a.joueur !== DUO_PLACE) return;
+  duoEnvoie(choix);
 }
 
 /* ------------------------------------------------------------------ l'intention -- */
@@ -548,20 +613,27 @@ function duoAttente(on, titre, texte) {
 function duoRemplit() {
   var m = (typeof DJ_MONDE !== 'undefined' && DJ_MONDE && DJ_MONDE.especes) || null;
   if (!m || DUO_PLACE !== 1) return;
-  var noms = Object.keys(m).map(function (id) { return { id: id, nom: m[id].m || id }; })
-    .sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
-  [['#selUn', 'pd_duo_un', 'pikachu'], ['#selDeux', 'pd_duo_deux', 'kubfu']].forEach(function (c) {
+  // LE NIVEAU S'AFFICHE A COTE DU NOM. C'est ce qui rend la progression visible au
+  // moment ou elle sert : on choisit le Pokemon qu'on a monte, pas un inconnu au 5.
+  var eq = (DUO_SAUVE && DUO_SAUVE.equipe) || {};
+  var noms = Object.keys(m).map(function (id) {
+    return { id: id, nom: (m[id].m || id) + (eq[id] ? ' — niv. ' + eq[id].n : '') };
+  }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+  [['#selUn', 1, 'pikachu'], ['#selDeux', 2, 'kubfu']].forEach(function (c) {
     var sel = $(c[0]);
-    if (!sel || sel.options.length) return;
-    var garde = '';
-    try { garde = localStorage.getItem(c[1]) || ''; } catch (e) {}
+    if (!sel) return;
+    // La liste se refait quand la sauvegarde arrive : les niveaux ont change, et le
+    // choix garde vient desormais du SALON — c'est lui qui sait avec qui l'on descend.
+    sel.textContent = '';
     noms.forEach(function (n) {
       var o = document.createElement('option');
       o.value = n.id; o.textContent = n.nom;
       sel.appendChild(o);
     });
+    var garde = (DUO_SAUVE && DUO_SAUVE.choix && DUO_SAUVE.choix[c[1]]) || '';
+    if (!garde) { try { garde = localStorage.getItem('pd_duo_' + c[1]) || ''; } catch (e) {} }
     sel.value = (garde && m[garde]) ? garde : c[2];
-    sel.onchange = function () { try { localStorage.setItem(c[1], sel.value); } catch (e) {} };
+    sel.onchange = function () { try { localStorage.setItem('pd_duo_' + c[1], sel.value); } catch (e) {} };
   });
 }
 
@@ -573,10 +645,12 @@ function duoDescend() {
   fetch(DUO_BASE + '/api/partie', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
+    // Le palier et les niveaux ne partent PAS d'ici : ils sont dans la sauvegarde du
+    // salon, qui seul peut dire ou l'on en est. Un ecran qui les enverrait pourrait
+    // s'offrir le palier 60 en une requete.
     body: JSON.stringify({
       un: ($('#selUn') || {}).value || 'pikachu',
       deux: ($('#selDeux') || {}).value || 'kubfu',
-      palier: 1,
     }),
   }).then(function (r) { return r.json(); }).then(function (d) {
     if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
@@ -594,6 +668,7 @@ function duoBranche() {
   DUO_FLUX.addEventListener('bonjour', function (m) {
     var d = JSON.parse(m.data || '{}');
     if (typeof d.live === 'boolean') { DUO_LIVE = d.live; duoLiveMaj(); }
+    if (d.sauve) { DUO_SAUVE = d.sauve; duoPalierRend(); duoRemplit(); }
     if (!d.partie) {
       DUO_PARTIE = false;
       if (DUO_PLACE === 1) {

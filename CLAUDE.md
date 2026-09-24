@@ -169,6 +169,18 @@ Points a ne jamais perdre de vue :
   - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
     sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
     est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
+- **LA PLAQUE DU BAS N'EST ECRITE QU'UNE FOIS**, dans `donjon-rendu.js`
+  (`djAttaquesRend` et ses aides : `djPorteeMarque`, `djTypeFr`, `djEffCible`,
+  `djEncreSur`, `djPlaqueRang`, `djCouleurType`). Elle l'etait DEUX fois — une pour
+  l'arcade, une pour l'ecran de l'ami — et la copie distante avait perdu en route la
+  barre d'experience, la couleur de la vie, l'anneau de type, la marque de portee, la
+  pastille de type et le badge d'efficacite. Trois bugs signales par Antoine venaient de
+  la meme cause. Ce qui reste propre a chaque ecran tient en DEUX fonctions que chacun
+  redefinit — `djTenuParIA(a)` (ce heros n'est pas jouable ici) et `djPoseChoix(a,
+  choix)` (ou part le choix) : le dernier script charge gagne, comme pour `djCadence`.
+  Regle generale, payee trois fois : **si l'ecran de l'ami doit montrer la meme chose
+  que l'arcade, le code qui le dessine vit dans `donjon-rendu.js`**, pas dans
+  `duo-client.js`.
 - **LA MINI-CARTE SE RETIRE QUAND LA FENETRE EST PETITE** (`djMiniPas`), et c'est la
   premiere chose a regarder quand « elle ne marche pas » : elle ne casse pas, elle
   disparait. Le seuil etait a 300 x 220 — or dans la FENETRE de l'arcade, au cran d'un
@@ -391,7 +403,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (67 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (75 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

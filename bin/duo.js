@@ -33,6 +33,11 @@ const RACINE = path.join(__dirname, '..');
 const JEU = path.join(RACINE, 'public', 'jeu');
 const ETAT = path.join(process.env.HOME, '.claude', 'phone_director');
 const FICHIER = path.join(ETAT, 'duo.json');
+/* LA PROGRESSION DU JEU A DEUX, dans son propre fichier : `duo.json` porte le secret et
+ * le nom public, que l'app relit pour composer le lien — on n'y melange pas une equipe
+ * de quarante Pokemon. `PD_DUO_SAUVE` le deplace, ce dont le banc se sert pour ne pas
+ * ecrire par-dessus la vraie partie. */
+const SAUVE = process.env.PD_DUO_SAUVE || path.join(ETAT, 'duo-sauve.json');
 
 const args = process.argv.slice(2);
 const PORT = +(val('--port') || process.env.PD_DUO_PORT || 8790);
@@ -110,6 +115,9 @@ const P = {
   // tour par tour quand on veut prendre son temps a deux.
   live: true,
   dernierTour: 0,     // l'instant du dernier tour resolu, pour en mesurer la duree
+  // CE QUE LES DESCENTES LAISSENT : le palier, l'equipe et ses niveaux. Relue au
+  // demarrage, reecrite par `djSolde` a chaque donjon boucle.
+  sauve: DUO.sauveLit(SAUVE),
 };
 
 /** L'ABSENCE SE MESURE, elle ne se declare pas. Un joueur dont plus aucun flux n'est
@@ -152,9 +160,21 @@ function amont(chemin) {
   });
 }
 
+/* LES REGLES SONT CHARGEES DES LE DEMARRAGE, pas a la premiere partie. Deux fichiers a
+ * lire, dix millisecondes — et en echange l'ecran d'attente peut dire des l'accueil
+ * quelle forme a le donjon qui attend (`djProfondeur`, `djLongueur`, qui sont des
+ * REGLES). Chargees a la premiere descente seulement, `resume` repondait « etages 1 a
+ * 5 » quel que soit le palier, ce qui est faux et se voit.
+ *
+ * La SAUVEGARDE se branche dans la foulee : c'est `djSolde` qui ecrira, exactement
+ * comme en solo — les memes niveaux, les memes recrues, le meme palier. */
+P.ctx = DUO.charge();
+DUO.poseSauve(P.ctx, P.sauve, (s) => DUO.sauveEcrit(SAUVE, s));
+
+/** Le MONDE, lui, se demande a l'app et peut attendre la premiere descente : deux
+ *  megaoctets qu'on ne va pas chercher pour afficher un palier. */
 async function prepare() {
-  if (!P.ctx) {
-    P.ctx = DUO.charge();
+  if (!P.monde) {
     const r = await amont('/api/pmd/monde');
     P.monde = JSON.parse(r.corps.toString('utf8'));
     DUO.poseMonde(P.ctx, P.monde);
@@ -180,7 +200,7 @@ function envoie(c, nom, donnees) {
 /** Le bulletin d'un tour part a tout le monde ; la carte ne part qu'a l'arrivee d'un
  *  etage, ou a un ecran qui vient d'ouvrir le lien. */
 function diffuse(complet) {
-  const b = DUO.etat(P.e, !!complet);
+  const b = DUO.etat(P.e, !!complet, DUO.resume(P.ctx, P.sauve));
   for (const c of P.clients) envoie(c, complet ? 'etage' : 'tour', b);
 }
 
@@ -338,8 +358,12 @@ async function route(req, res) {
     const c = { res, j };
     P.clients.add(c);
     P.vus[j] = Date.now();
-    envoie(c, 'bonjour', { place: j, partie: !!P.e, live: P.live });
-    if (P.e) envoie(c, 'etage', DUO.etat(P.e, true));
+    // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
+    // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
+    envoie(c, 'bonjour', {
+      place: j, partie: !!P.e, live: P.live, sauve: DUO.resume(P.ctx, P.sauve),
+    });
+    if (P.e) envoie(c, 'etage', DUO.etat(P.e, true, DUO.resume(P.ctx, P.sauve)));
     const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (e) {} }, 20000);
     req.on('close', () => { clearInterval(battement); P.clients.delete(c); P.vus[j] = Date.now(); });
     return undefined;
@@ -354,9 +378,15 @@ async function route(req, res) {
       const un = espece(d.un) || 'pikachu';
       const deux = espece(d.deux) || 'kubfu';
       await apprend(un); await apprend(deux);
+      /* ON REPREND OU L'ON S'ETAIT ARRETE. Le palier et les niveaux ne viennent PAS du
+       * client : ils sont dans la sauvegarde, et c'est le salon qui la tient. Un ecran
+       * qui les enverrait pourrait s'offrir le palier 60 en une requete. */
+      P.ctx.DJ_CHOIX = { 1: un, 2: deux };      // `djSolde` garde le dernier duo joue
       P.e = DUO.nouvelle(P.ctx, {
-        un, deux, palier: +d.palier || 1,
-        niveauUn: +d.niveauUn || 5, niveauDeux: +d.niveauDeux || 5,
+        un, deux, palier: P.sauve.palier,
+        niveauUn: DUO.niveauDe(P.sauve, un) || 5,
+        niveauDeux: DUO.niveauDe(P.sauve, deux) || 5,
+        xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
       });
       etagePrecedent = P.e.etage;
       // LE BATTEMENT PART AVEC LA PARTIE : pose ici, il compte a partir de l'instant ou

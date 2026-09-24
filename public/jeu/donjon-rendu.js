@@ -183,6 +183,206 @@ function djDessine() {
   g.restore();
 }
 
+/* ======================================================= LA PLAQUE DU BAS ===
+ * Les quatre attaques, et ce qui les explique : la portee, le type, ce que le coup
+ * vaut CONTRE la cible collee, la puissance et les PP.
+ *
+ * Elle vit ici, dans le RENDU, et non dans l'ecran, parce qu'il y a DEUX ecrans : celui
+ * de l'arcade et celui de l'ami en ligne. Ecrite deux fois, elle a diverge trois fois —
+ * la version distante n'avait ni la marque de portee, ni la pastille de type, ni le
+ * badge d'efficacite, et personne ne s'en apercevait avant de jouer.
+ *
+ * Ce qui reste propre a chaque ecran tient en deux fonctions, que chacun redefinit :
+ * `djTenuParIA` (ce heros n'est pas jouable ici) et `djPoseChoix` (ou part le choix).
+ * =========================================================================== */
+
+/** Par defaut tout est jouable et rien ne part : chaque ecran redefinit ces deux-la. */
+function djTenuParIA() { return false; }
+function djPoseChoix() {}
+
+/**
+ * LA MARQUE DE PORTEE, devant le nom de l'attaque.
+ *
+ * Sans elle la portee n'existe pas : on ne peut pas choisir de tirer a six cases si
+ * rien ne dit que ce bouton-la tire. Un signe, pas un mot — la plaque fait 380 px sur
+ * un telephone et le nom mange deja la ligne.
+ *
+ *   →  tout droit, loin      ⇢  tout droit, deux cases
+ *   ◎  les huit voisins      ⦿  toute la salle          ⋔  devant et ses flancs
+ *
+ * La case d'en face n'a pas de marque : c'est le cas ordinaire, le marquer reviendrait
+ * a marquer les trois quarts des boutons.
+ */
+function djPorteeMarque(mv) {
+  var p = mv && mv.portee;
+  if (p === DJ_P_LIGNE) return '→ ';
+  if (p === DJ_P_DEUX) return '⇢ ';
+  if (p === DJ_P_VOISINS) return '◎ ';
+  if (p === DJ_P_SALLE || p === DJ_P_SALLETOUS) return '⦿ ';
+  if (p === DJ_P_FLANCS) return '⋔ ';
+  return '';
+}
+
+function djAttaquesRend(n, a) {
+  var boite = $('#djA' + n);
+  if (!boite) return;
+  boite.textContent = '';
+  if (!a) return;
+  var jetons = [];
+  for (var i = 0; i < 4; i++) {
+    var mv = a.moves[i];
+    var b = document.createElement('button');
+    if (!mv) { b.disabled = true; b.className = 'vide'; boite.appendChild(b); continue; }
+    var t = document.createElement('span');
+    // LA MARQUE DE PORTEE APPARTIENT A L'ATTAQUE, pas a son type : mise dans la
+    // pastille elle lui prenait deux caracteres, et « ◎ ÉLECTRIK » finissait en
+    // « ◎ ÉLE… » meme en pleine largeur. Elle se lit aussi bien devant le nom.
+    t.className = 'n'; t.textContent = djPorteeMarque(mv) + mv.nom;
+    var d = document.createElement('span');
+    d.className = 'd';
+    // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.
+    var tp = document.createElement('span');
+    tp.className = 'tp';
+    tp.textContent = djTypeFr(mv.type);
+    d.appendChild(tp);
+    jetons.push(tp);
+    /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
+     * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
+     * fois le coup parti. Quand un ennemi est colle, chaque bouton dit ce qu'il vaut
+     * CONTRE LUI. */
+    var e2 = djEffCible(a, mv);
+    if (e2) {
+      var badge = document.createElement('span');
+      badge.className = 'eff ' + (e2.m === 0 ? 'nul' : e2.m > 1 ? 'sup' : 'inf');
+      badge.textContent = e2.txt;
+      d.appendChild(badge);
+    }
+    var pp = document.createElement('span');
+    pp.className = 'pp';
+    pp.textContent = mv.p + ' · ' + mv.reste + '/' + mv.pp;
+    d.appendChild(pp);
+    var jauge = document.createElement('span');
+    jauge.className = 'ppj';
+    var dedans = document.createElement('i');
+    dedans.style.width = Math.round(100 * (mv.reste / Math.max(1, mv.pp))) + '%';
+    jauge.appendChild(dedans);
+    b.append(t, d, jauge);
+    // A un joueur, les quatre cases du coequipier ne sont plus des boutons : c'est la
+    // machine qui choisit, et les laisser tapables promettrait une main qu'on n'a pas.
+    b.disabled = mv.reste <= 0 || a.pv <= 0 || djTenuParIA(a);
+    b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
+    // LA COULEUR PASSE PAR UNE VARIABLE : le fond n'est plus un aplat mais un degrade
+    // construit dessus, avec son liseré clair en haut et son ombre en bas. Une case
+    // plate se lit comme un rectangle colore ; celle-ci se lit comme un bouton.
+    var col = djCouleurType(mv.type);
+    b.style.setProperty('--t', col);
+    b.classList.add(djEncreSur(col));
+    (function (idx) {
+      b.onclick = function () { djPoseChoix(a, { t: 'attaque', i: idx }); };
+    }(i));
+    boite.appendChild(b);
+  }
+  /* UN JETON DE TYPE NE S'ECRIT PAS A MOITIE. Il se laisse rogner par le flex quand la
+   * place manque, et « ÉLECTRIK » devenait « ÉLE… » : un mot coupe est plus laid qu'un
+   * mot absent, d'autant que le FOND de la case porte deja la couleur du type. Les
+   * paliers de `djPlaqueRang` sont un garde-fou grossier — la largeur d'un mot depend de
+   * la police du telephone, qu'on ne connait pas d'ici. On MESURE donc, apres coup : ce
+   * qui ne tient pas entier ne s'affiche pas.
+   *
+   * Toutes les lectures AVANT toutes les ecritures : lire une largeur apres avoir cache
+   * un voisin forcerait un recalcul de mise en page par jeton. Et pas d'oscillation
+   * possible — la rangee est reconstruite a neuf a chaque rendu, le jeton repart donc
+   * toujours visible avant d'etre mesure. */
+  var trop = jetons.map(function (j) { return j.scrollWidth > j.clientWidth + 1; });
+  jetons.forEach(function (j, k) { if (trop[k] && j.style) j.style.display = 'none'; });
+}
+
+/* LES VRAIES COULEURS DE TYPE, celles des jeux. Les teintes sourdes qu'on avait ici
+ * etaient lisibles mais muettes : un joueur de Pokemon reconnait le rouge du feu et le
+ * vert de la plante avant d'avoir lu un mot, et c'est exactement le raccourci qu'on veut
+ * a deux sur un ecran. Le texte est blanc avec une ombre portee — c'est ce qui permet de
+ * tenir sur le jaune electrik comme sur le bleu dragon. */
+/**
+ * LE NOM FRANCAIS D'UN TYPE. Le dex du simulateur ne parle qu'anglais, et « FIGHTING »
+ * au milieu de « Éclate-Roc · 40 · 15/15 » est la derniere chose qui trahissait la
+ * traduction. Accessoirement ils sont PLUS COURTS — « COMBAT » tient ou « FIGHTING »
+ * se faisait rogner.
+ */
+function djTypeFr(t) {
+  var n = {
+    Normal: 'NORMAL', Fire: 'FEU', Water: 'EAU', Electric: 'ÉLECTRIK', Grass: 'PLANTE',
+    Ice: 'GLACE', Fighting: 'COMBAT', Poison: 'POISON', Ground: 'SOL', Flying: 'VOL',
+    Psychic: 'PSY', Bug: 'INSECTE', Rock: 'ROCHE', Ghost: 'SPECTRE', Dragon: 'DRAGON',
+    Dark: 'TÉNÈBRES', Steel: 'ACIER', Fairy: 'FÉE',
+  };
+  return n[t] || String(t || '').toUpperCase();
+}
+
+/** Ce que vaut une attaque contre l'ennemi le plus proche — rien s'il n'y en a pas. */
+function djEffCible(a, mv) {
+  if (!DJ || !a || a.pv <= 0) return null;
+  var c = djCibles(DJ, a, mv)[0];
+  if (!c) return null;
+  var m = djEff(DJ.types, mv.type, c.types);
+  if (m === 1) return null;
+  return { m: m, txt: m === 0 ? '✕' : m >= 4 ? '×4' : m === 2 ? '×2' : m <= 0.25 ? '×¼' : '×½' };
+}
+
+/**
+ * QUELLE ENCRE SE LIT SUR CE FOND. Les quatre cases portent la couleur de leur type, et
+ * le texte y etait en encre sombre QUOI QU'IL ARRIVE : « Vole-Vie » en bleu nuit sur le
+ * violet de Spectre, et les chiffres — deja en gris-bleu — disparaissaient completement.
+ * Un bouton qu'on ne peut pas lire n'est pas un bouton.
+ *
+ * On mesure donc la luminance du fond (Rec. 709 : le vert pese sept fois le bleu, c'est
+ * ce qui fait qu'un jaune electrique est CLAIR et qu'un bleu dragon est SOMBRE) et on
+ * rend le nom de la classe d'encre a poser. Le reste est du CSS : une variable par
+ * classe, et toute la case suit.
+ */
+function djEncreSur(hex) {
+  var c = String(hex || '').replace('#', '');
+  if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+  if (c.length < 6) return 'clair';
+  var r = parseInt(c.slice(0, 2), 16), v = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+  if (isNaN(r) || isNaN(v) || isNaN(b)) return 'clair';
+  return (0.2126 * r + 0.7152 * v + 0.0722 * b) > 150 ? 'sombre' : 'clair';
+}
+
+/* ================================================== CE QUE LA PLAQUE MONTRE ======
+ * L'ARCADE EST UNE FENETRE, pas un ecran : elle a quatre crans de taille et se pose
+ * aussi bien sur un iPad que sur un tiers de dalle. La plaque du bas etait dessinee pour
+ * la pleine largeur — en dessous d'environ 300 px de panneau, la ligne « type +
+ * puissance · PP » demandait 90 px et n'en avait que 53. La pastille de type etait alors
+ * ecrasee a UNE LETTRE et les chiffres SORTAIENT de la case, coupes net par son bord.
+ *
+ * On RETIRE par paliers au lieu de retrecir sans fin, et dans l'ordre de ce qui sert le
+ * moins : la pastille de type d'abord — le fond de la case porte deja la couleur du
+ * type, c'est la meme information deux fois —, puis on serre les chiffres, puis on
+ * abandonne la ligne entiere : il reste le nom et la jauge de PP au pied de la case, qui
+ * dit l'essentiel sans un caractere.
+ *
+ * Les seuils sont en largeur de PANNEAU (une case vaut a peu pres la moitie). Largeur
+ * inconnue — le faux DOM du banc n'en a pas — : on montre tout, c'est l'etat d'avant.
+ */
+function djPlaqueRang(largeur) {
+  if (!(largeur > 0)) return 3;
+  if (largeur >= 300) return 3;   // tout : pastille, chiffres, mention longue
+  if (largeur >= 248) return 2;   // sans pastille de type
+  if (largeur >= 190) return 1;   // chiffres serres, mention courte
+  return 0;                       // le nom seul ; la jauge de PP dit le reste
+}
+
+function djCouleurType(t) {
+  var c = {
+    Normal: '#9098a1', Fire: '#e8663d', Water: '#4f8fd6', Electric: '#e0c020',
+    Grass: '#5fbd58', Ice: '#74cec0', Fighting: '#ce4069', Poison: '#a864c8',
+    Ground: '#d97845', Flying: '#8fa9de', Psychic: '#f76f88', Bug: '#93c12e',
+    Rock: '#c7b78b', Ghost: '#5269ac', Dragon: '#0a6dc4', Dark: '#5a5465',
+    Steel: '#5a8ea1', Fairy: '#ec8fe6',
+  };
+  return c[t] || '#141c28';
+}
+
 /* ========================================================= LES BIOMES ===
  * Un biome n'est pas une teinte posee sur la meme pierre : c'est une ROCHE, un SOL, un
  * LIQUIDE et une LUMIERE qui vont ensemble. Trois familles, et l'etage decide.
