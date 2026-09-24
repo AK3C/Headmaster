@@ -753,6 +753,9 @@ async function djLance() {
   djDit(DJ, 'Sprites : PMDCollab / SpriteCollab — CC BY-NC.', '');
   djRendBas();
   djRendHaut();
+  // LE BATTEMENT PART AVEC LA PARTIE, s'il est demande : pose ici, il compte a partir de
+  // l'instant ou l'etage s'affiche et non de celui ou le bouton a ete tape.
+  djLiveMaj();
   djBoucle();
 }
 
@@ -818,6 +821,7 @@ function djFinRend() {
  *  desormais — une recrue faite a la descente precedente doit y etre jouable. */
 function djRejoue() {
   djDoigtArrete();
+  djBatArrete();
   DJ = null;
   $('#djFin').classList.remove('on');
   djSauveLit();
@@ -831,6 +835,7 @@ function djRejoue() {
 
 function djFerme() {
   djDoigtArrete();
+  djBatArrete();
   DJ = null;
   $('#djChoix').classList.remove('on');
   $('#djFin').classList.remove('on');
