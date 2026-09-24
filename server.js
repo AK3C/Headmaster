@@ -4588,7 +4588,14 @@ function pmdTypes() {
     const pris = (d && d.damageTaken) || {};
     for (const [att, code] of Object.entries(pris)) {
       if (!/^[A-Z]/.test(att)) continue;             // `brn`, `par`… ne sont pas des types
-      const m = code === 1 ? 2 : code === 2 ? 0.5 : code === 3 ? 0 : 1;
+      /* LES MULTIPLICATEURS SONT CEUX DE DONJON MYSTERE, pas ceux des jeux principaux :
+       * super efficace x1,7 (et non x2), peu efficace x0,7 (et non x0,5), et surtout
+       * AUCUNE IMMUNITE — ce qui ne devrait rien faire fait quand meme la moitie.
+       * Ca change le jeu bien plus que la troisieme decimale : un coup doublement
+       * super efficace et du type de son lanceur valait x2 x2 x1,4 = 5,6 fois les
+       * degats, il en vaut 1,7 x 1,7 x 1,5 = 4,3 — et surtout il n'y a plus de
+       * rencontre ou l'on ne peut RIEN faire faute d'avoir le bon type. */
+      const m = code === 1 ? 1.7 : code === 2 ? 0.7 : code === 3 ? 0.5 : 1;
       (t[att] || (t[att] = {}))[def[0].toUpperCase() + def.slice(1)] = m;
     }
   }

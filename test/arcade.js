@@ -1150,27 +1150,33 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     biomes: { foret: ['mousse', 'fougere', 'pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
     boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [] },
   };
+  /* LES PUISSANCES SONT A L'ECHELLE DE DONJON MYSTERE — 1 a 60, Charge vaut 6 —, et
+   * non a celle de Showdown. Elles etaient a 40/45/55/120 : la formule d'Explorers
+   * ADDITIONNE la puissance a l'attaque au lieu de la multiplier, donc ces nombres-la
+   * valent cinq coups de trop et le banc voyait des heros de niveau 5 s'entretuer en
+   * un coup. Ces especes sont inventees, leurs attaques aussi — on garde leur ORDRE,
+   * on corrige leur echelle. */
   ctx.DJ_APPRIS = {
     pousse: [
-      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
-      { i: 'fouet', m: 'Fouet Lianes', t: 'Grass', c: 'spe', p: 45, pp: 25, z: 0, n: 3 },
-      { i: 'growth', m: 'Croissance', t: 'Grass', c: 'spe', p: 30, pp: 20, z: 0, n: 6 },
-      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 55, pp: 25, z: 0, n: 9 },
-      { i: 'lancesoleil', m: 'Lance-Soleil', t: 'Grass', c: 'spe', p: 120, pp: 10, z: 0, n: 40 },
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 },
+      { i: 'fouet', m: 'Fouet Lianes', t: 'Grass', c: 'spe', p: 8, pp: 25, z: 0, n: 3 },
+      { i: 'growth', m: 'Croissance', t: 'Grass', c: 'spe', p: 5, pp: 20, z: 0, n: 6 },
+      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 10, pp: 25, z: 0, n: 9 },
+      { i: 'lancesoleil', m: 'Lance-Soleil', t: 'Grass', c: 'spe', p: 24, pp: 10, z: 0, n: 40 },
     ],
     mousse: [
-      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 },
     ],
     fougere: [
-      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 },
     ],
     arbuste: [
-      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 },
-      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 55, pp: 25, z: 0, n: 9 },
+      { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 },
+      { i: 'tranchherbe', m: 'Tranch\'Herbe', t: 'Grass', c: 'spe', p: 10, pp: 25, z: 0, n: 9 },
     ],
-    braise: [{ i: 'flammeche', m: 'Flammèche', t: 'Fire', c: 'spe', p: 40, pp: 25, z: 0, n: 1 }],
-    gnark: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 }],
-    colosse: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 40, pp: 35, z: 0, n: 1 }],
+    braise: [{ i: 'flammeche', m: 'Flammèche', t: 'Fire', c: 'spe', p: 7, pp: 25, z: 0, n: 1 }],
+    gnark: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 }],
+    colosse: [{ i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, z: 0, n: 1 }],
   };
   const perso = (id, niv, k, j) => ctx.djActeur(id, niv, k, j);
 
@@ -2996,6 +3002,81 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         const l = table[id];
         return l.length && !l.some((x, i) => i && x.n < l[i - 1].n) && !l.some((x) => x.n > 100);
       }));
+  }
+
+  /* LA FORMULE DE DONJON MYSTERE.
+   *
+   * L'ancienne etait celle des jeux principaux dans sa forme, et elle avait un trou :
+   * AUCUN terme de niveau. Les degats valaient donc `puissance / 2,4` du niveau 5 au
+   * niveau 50 pendant que la vie sextuplait — 0,7 coup pour tomber au debut, 2,5 a la
+   * fin. On se faisait one-shot precisement au moment ou l'on commence une partie.
+   *
+   * Celle d'Explorers of Sky tient en une ligne et chacun de ses termes repare un de
+   * ces defauts. Les quatre premiers controles les figent un par un ; le dernier
+   * mesure ce qui compte vraiment — combien de coups on encaisse, a chaque niveau. */
+  {
+    const st = (atk, def) => ({ atk, def, spa: atk, spd: def });
+    const duel = (A, D, P, L, opts) => ctx.djDegats(
+      { niveau: L, types: [], stats: st(A, D) },
+      { types: [], stats: st(A, D) },
+      Object.assign({ cat: 'phy', p: P, type: 'Normal' }, opts || {}), {}, 0.5).pts;
+
+    // 1. LE NIVEAU PORTE LES DEGATS, par un logarithme : c'est le terme qui manquait.
+    const bas = duel(10, 10, 10, 5), haut = duel(10, 10, 10, 50);
+    ok('a stats et puissance EGALES, le niveau seul fait monter les degats',
+      'niv.5 : ' + bas + ' | niv.50 : ' + haut + ' (50·ln(1+L/50) vaut 5 puis 35)',
+      haut - bas >= 25 && haut - bas <= 35);
+
+    // 2. LA DEFENSE SE SOUSTRAIT, a moitie, en points fixes — pas un diviseur noye
+    //    sous un `+ 20` qui ne retirait presque rien aux bas niveaux.
+    const mou = duel(40, 20, 20, 20), dur = duel(40, 60, 20, 20);
+    ok('la defense SOUSTRAIT la moitie de sa valeur, elle ne divise pas',
+      '20 de def : ' + mou + ' | 60 de def : ' + dur + ' (40 de plus → 20 de moins)',
+      mou - dur >= 20 && mou - dur <= 30);
+
+    // 3. L'ATTAQUE ET LA PUISSANCE S'ADDITIONNENT. C'est ce qui empeche la courbe
+    //    d'exploser : un gros coup ne se fait pas multiplier par une grosse attaque.
+    const p10 = duel(40, 40, 10, 20), p20 = duel(40, 40, 20, 20);
+    ok('... et la puissance s AJOUTE a l attaque au lieu de la multiplier',
+      'puissance 10 : ' + p10 + ' | puissance 20 : ' + p20
+        + ' — doubler la puissance ne double pas les degats',
+      p20 > p10 && p20 < p10 * 1.6);
+
+    ok('un coup fait toujours au moins un point, jamais zero ni un nombre negatif',
+      'petit contre un mur : ' + duel(5, 250, 1, 1),
+      duel(5, 250, 1, 1) === 1);
+
+    // 4. LES PUISSANCES SONT CELLES DE DONJON MYSTERE, pas celles de Showdown : c'est
+    //    l'autre moitie du reglage, et sans elle la formule frappe cinq fois trop fort.
+    const T = require('../lib/moves-pmd.json');
+    ok('les puissances viennent de la table de Donjon Mystere',
+      'Charge ' + T.table.tackle.p + ' · Lance-Flammes ' + T.table.flamethrower.p
+        + ' · Ultralaser ' + T.table.hyperbeam.p + ' · Giga Impact ' + T.table.gigaimpact.p,
+      T.table.tackle.p === 6 && T.table.flamethrower.p === 18
+        && Math.max(...Object.values(T.table).map((x) => x.p)) === 60);
+    ok('... et une attaque nee apres Donjon Mystere est ramenee a son echelle',
+      'facteur ' + T.facteur + ' | attaques connues : ' + Object.keys(T.table).length,
+      T.facteur >= 4 && T.facteur <= 7 && Object.keys(T.table).length >= 250);
+    ok('... celles qui touchent tout le voisinage sont marquees comme telles',
+      'Seisme : ' + JSON.stringify(T.table.earthquake),
+      T.table.earthquake.z === 1 && T.table.tackle.z === undefined);
+
+    // 5. CE QUI COMPTE : le nombre de coups encaisses ne doit plus dependre du niveau.
+    //    On rejoue un duel a armes egales, avec des stats et une puissance qui montent
+    //    comme les notres, et on compte.
+    const coups = [5, 10, 20, 30, 50].map((L) => {
+      const A = ctx.djStat(60, L), PV = ctx.djPvMax({ hp: 55 }, L);
+      const P = L < 10 ? 6 : L < 20 ? 10 : L < 30 ? 16 : L < 40 ? 20 : 24;
+      return PV / duel(A, A, P, L);
+    });
+    // c'est un duel A ARMES EGALES — meme espece, meme niveau —, donc plus doux qu'une
+    // vraie rencontre, ou l'ennemi a un niveau et dix pour cent de stats d'avance (la,
+    // c'est 1,5 coup). Ce qu'on fige ici n'est pas le chiffre mais sa PLATITUDE : il ne
+    // doit plus dependre du niveau, et c'est tout ce que l'ancienne formule ratait.
+    ok('un echange tient en trois coups du niveau 5 au niveau 50, et non un seul au debut',
+      coups.map((c) => c.toFixed(1)).join(' · ') + ' coups (niv. 5, 10, 20, 30, 50)',
+      coups.every((c) => c >= 2 && c <= 4)
+        && Math.max(...coups) - Math.min(...coups) < 1);
   }
 
   console.log(`\n${n} controles.`);

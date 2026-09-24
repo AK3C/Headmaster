@@ -182,19 +182,56 @@ function djEff(chart, typeAtt, typesDef) {
   return m;
 }
 
+/* LA CONSTANTE DE LA ROM : 39168/65536, soit 0,5977. C'est une fraction en virgule
+ * fixe sur seize bits — la machine de la DS ne divisait pas —, on la garde telle quelle
+ * pour que les nombres soient exactement ceux du jeu. */
+var DJ_K = 39168 / 65536;
+var DJ_STAB = 1.5;          // meme type que son lanceur, comme dans Explorers of Sky
+
 /**
- * Les degats. Ce n'est pas la formule du jeu principal — elle demande un niveau, des
- * EV, une nature —, c'est la meme FORME : puissance, attaque contre defense, type,
- * STAB, et un grain de hasard. Reglee pour qu'un echange tienne en deux ou trois coups :
- * plus court, on meurt sans comprendre ; plus long, un couloir devient une corvee.
+ * LES DEGATS, A LA FORMULE DE DONJON MYSTERE. Celle d'Explorers of Sky, telle que la
+ * rendent les demonteurs de la ROM :
+ *
+ *   DMG = (A + P) x 39168/65536 − D/2 + 50 x ln(((A − D)/8 + L + 50) x 10) − 311
+ *
+ * Elle ne ressemble a celle des jeux principaux sur aucun des points qui comptent — et
+ * ce sont precisement ces points-la qui faisaient qu'on mourait au premier coup :
+ *
+ * - l'attaque et la PUISSANCE s'ADDITIONNENT au lieu de se multiplier. Un gros coup ne
+ *   se fait donc pas multiplier par une grosse attaque, et la courbe n'explose pas ;
+ * - la defense SE SOUSTRAIT, a moitie, en points fixes. Ce n'est pas un diviseur qu'un
+ *   `+ 20` finit par noyer : au niveau 50, une defense de 65 retire 32 points, soit la
+ *   moitie du coup ;
+ * - le NIVEAU porte les degats, par un logarithme. Tout le bloc `50 x ln(…) − 311` vaut
+ *   `50 x ln(1 + (L + (A−D)/8) / 50)` : 5 points au niveau 5, 24 au niveau 30, 35 au
+ *   niveau 50. C'est la principale source de croissance, et c'est exactement ce que
+ *   l'ancienne formule n'avait pas — des degats PLATS du niveau 5 au niveau 50 pendant
+ *   que la vie sextuplait, donc un heros de niveau 5 tue et tue en un coup.
+ *
+ * Les puissances suivent la meme echelle : celles de Donjon Mystere (1 a 60, Charge
+ * vaut 6) et non celles de Showdown (40 a 120). Voir `lib/moves-pmd.json`. Verser les
+ * secondes dans cette formule, ou la puissance s'AJOUTE en points de degats, c'est
+ * frapper cinq fois trop fort.
+ *
+ * Mesure : un echange tient en deux ou trois coups DU NIVEAU 5 AU NIVEAU 50, au lieu de
+ * 0,7 au debut et 2,5 a la fin.
  */
 function djDegats(att, def, mv, chart, r) {
   var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
   var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
-  var base = (mv.p * (a + 20)) / (d + 20) / 2.4 + 2;
+  var l = att.niveau || 1;
+  // l'argument du logarithme est borne comme dans la ROM : un ecart de stats enorme ne
+  // doit pas le faire passer sous 1, ou `ln` rendrait un nombre negatif.
+  var dedans = Math.max(1, ((a - d) / 8 + l + 50) * 10);
+  var base = (a + mv.p) * DJ_K - d / 2 + 50 * Math.log(dedans) - 311;
   var eff = djEff(chart, mv.type, def.types);
-  var stab = (att.types || []).indexOf(mv.type) >= 0 ? 1.4 : 1;
-  var pts = Math.round(base * eff * stab * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  var stab = (att.types || []).indexOf(mv.type) >= 0 ? DJ_STAB : 1;
+  // `Y` de la ROM : une attaque qui touche tout le voisinage partage ses degats. Sans
+  // ca, une attaque de zone vaudrait autant qu'une attaque ciblee sur chaque voisin.
+  var y = mv.zone ? 2 : 1;
+  var pts = Math.round(base * eff * stab / y * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
+  // blinde se combat lentement, il ne devient jamais invulnerable.
   return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
 }
 
