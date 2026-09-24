@@ -209,6 +209,13 @@ function djSepare(ax, ay, bx, by, demi, deja) {
 
 /* ---------------------------------------------------------------- le tour partage ---*/
 
+/** LE HEROS D'UN JOUEUR, ou `null`. Vit ici et non dans l'ecran parce que les REGLES
+ *  s'en servent : `djPartenaire` demande qui est le chef pour le suivre. */
+function djJoueur(n) {
+  if (!DJ) return null;
+  return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
+}
+
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {
   if (!e || !e.acteurs) return false;

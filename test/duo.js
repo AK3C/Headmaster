@@ -100,10 +100,13 @@ async function jusqua(dit, cond, max = 6000) {
 async function amontVivant() {
   try {
     const r = await new Promise((resolve, reject) => {
+      // GET et non HEAD : `server.js` ne repond qu'aux methodes qu'il connait, et une
+      // sonde HEAD y rend 404 — on croirait l'app morte alors qu'elle sert la page.
+      // On coupe des les en-tetes : le monde fait deux megaoctets, on n'en veut rien.
       const req = require('https').request({
-        host: '127.0.0.1', port: 8787, path: '/api/pmd/monde', method: 'HEAD',
+        host: '127.0.0.1', port: 8787, path: '/api/pmd/monde', method: 'GET',
         rejectUnauthorized: false, timeout: 4000,
-      }, (res) => resolve(res.statusCode));
+      }, (res) => { resolve(res.statusCode); res.destroy(); });
       req.on('timeout', () => req.destroy(new Error('delai')));
       req.on('error', reject);
       req.end();
@@ -125,10 +128,19 @@ async function amontVivant() {
   const journal = [];
   salon.stdout.on('data', (d) => journal.push(d.toString()));
   salon.stderr.on('data', (d) => journal.push(d.toString()));
+  // Un salon qui meurt en cours de route rend toutes les requetes suivantes
+  // incomprehensibles (« connexion refusee ») : on dit tout de suite ce qui s'est
+  // passe, avec son journal.
+  let mort = '';
+  salon.on('exit', (c, sig) => { mort = `le salon est mort (code ${c}${sig ? ', ' + sig : ''})\n${journal.join('')}`; });
   const fin = () => { try { salon.kill('SIGKILL'); } catch (e) {} };
   process.on('exit', fin);
 
-  await jusqua('le salon demarre', () => journal.join('').includes('salon duo sur'), 8000);
+  const demarre = await jusqua('le salon demarre', () => journal.join('').includes('salon duo sur'), 8000);
+  if (!demarre) {
+    process.stdout.write('duo : le salon n a pas demarre —\n' + journal.join('') + '\n');
+    fin(); process.exit(1);
+  }
 
   /* --------------------------------------------------- ce qui n'existe pas ------- */
 
@@ -178,7 +190,7 @@ async function amontVivant() {
   await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'pas', dx: 0, dy: 1 } });
   await jusqua('le tour part quand les deux ont choisi', () => e1.vu.tour && e1.vu.tour.tour === tour0 + 1);
   ok('les deux ecrans recoivent le meme tour', e2.vu.tour && e2.vu.tour.tour, tour0 + 1);
-  ok('le bulletin de tour ne repasse pas la carte', e1.vu.tour.carte, undefined);
+  ok('le bulletin de tour ne repasse pas la carte', 'carte' in e1.vu.tour, false);
 
   /* --------------------------------------------- ce qu un client peut envoyer ---- */
 
@@ -217,6 +229,7 @@ async function amontVivant() {
 
   /* -------------------------------------------------------------- le compte ------ */
 
+  if (mort) ratees.push(mort);
   if (ratees.length) {
     process.stdout.write(`duo : ${passes} ok, ${ratees.length} RATEES\n`);
     ratees.forEach((r) => process.stdout.write(`  ✗ ${r}\n`));

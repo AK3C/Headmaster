@@ -2523,4 +2523,87 @@ setTimeout(() => {
         ._cls.has('on') ? 'OK' : 'KO');
     key('j');   // on rend le clavier a l'app
   }
+
+  /* ======================================================================
+   *  LES GESTES DU DOIGT — sur une tablette, changer d'agent et voir les
+   *  espaces sans remonter au bandeau du haut.
+   *
+   *  Le glisse emprunte `focusSide` a la fleche du clavier, MOINS son dernier
+   *  cran : la fleche finit sur un « VIDE » qu'on vise, le doigt tomberait
+   *  dessus en voulant seulement tourner une page.
+   * =================================================================== */
+  {
+    ctx.setAgents([
+      { id: 'd1', name: 'doigt-1', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+      { id: 'd2', name: 'doigt-2', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+      { id: 'd3', name: 'doigt-3', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+    ]);
+    ctx.applyWs('/p/alpha');
+    const actif = () => byId.btnFilter.textContent;
+    const dt = (x, y) => ({ clientX: x, clientY: y });
+    // une cible qui ne repond a rien et ne deborde pas : le fond de la conversation
+    const fond = { closest: () => null, scrollWidth: 0, clientWidth: 0, parentNode: null };
+    const glisse = (dx, dy = 0, cible = fond) => {
+      byId.feed.dispatch('touchstart', { touches: [dt(400, 300)], target: cible });
+      byId.feed.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible });
+      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)] });
+    };
+    const pince = (r) => {
+      byId.feed.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond });
+      byId.feed.dispatch('touchmove', { touches: [dt(400 - 100 * r, 300), dt(400 + 100 * r, 300)], target: fond });
+      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400, 300)] });
+    };
+
+    ctx.select('d1');
+    glisse(-120);
+    console.log('74a. glisser vers la gauche : l agent suivant :', actif(),
+      actif() === 'doigt-2' ? 'OK' : 'KO');
+    glisse(120);
+    console.log('74b. ... et vers la droite, le precedent :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+
+    // LE BOUT DE LA FILE. La fleche y deselectionne — c'est un cran qu'on vise au
+    // clavier ; le doigt, lui, ne doit pas rendre un ecran blanc a qui tournait une page.
+    glisse(120);
+    console.log('74c. au bout de la file, le glisse ne vide pas l ecran :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+    ctx.focusSide(-1);
+    console.log('74d. ... alors que la fleche, elle, y deselectionne :', actif(),
+      actif() === 'AUCUN' ? 'OK' : 'KO');
+    // et depuis la vue vide le geste rattrape un bout de la file, comme la fleche
+    glisse(-120);
+    console.log('74e. depuis la vue vide, le glisse rattrape un agent :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+
+    glisse(-40);
+    console.log('74f. un glisse trop court ne change rien :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+    // le geste le plus frequent de cette zone est le DEFILEMENT : il ne doit jamais
+    // emporter l'agent avec lui
+    glisse(-70, 200);
+    console.log('74g. un geste surtout vertical reste un defilement :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+    // un bloc de code qui deborde defile lui aussi a l'horizontale : c'est lui qu'on
+    // bouge quand on pose le doigt dessus
+    glisse(-120, 0, { closest: () => null, scrollWidth: 900, clientWidth: 300, parentNode: null });
+    console.log('74h. ... et un bloc de code qui deborde garde son defilement :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+    glisse(-120, 0, { closest: (s) => (/button/.test(s) ? {} : null), parentNode: null });
+    console.log('74i. ... un bouton aussi garde son geste :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+
+    // PINCER POUR DEZOOMER : le bandeau des espaces descend, comme `tab`.
+    pince(1.3);
+    console.log('74j. ecarter deux doigts n ouvre pas le bandeau :',
+      'ouvert=' + byId.v2._cls.has('wsopen'), !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    pince(0.5);
+    console.log('74k. pincer pour dezoomer ouvre les espaces, comme tab :',
+      'ouvert=' + byId.v2._cls.has('wsopen'), byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    // bandeau descendu, le glisse appartient aux espaces : changer d'agent SOUS lui
+    // reviendrait a deplacer ce qu'on est en train de choisir
+    glisse(-120);
+    console.log('74l. bandeau ouvert, le glisse ne change plus d agent :', actif(),
+      actif() === 'doigt-1' ? 'OK' : 'KO');
+    ctx.closeWsBar();
+  }
 }, 8600);

@@ -5439,6 +5439,86 @@ $('#wsscrim').onclick = () => closeWsBar();
   v.addEventListener('touchend', () => { y0 = null; }, { passive: true });
 })();
 
+/*
+ * LES DEUX GESTES DU DOIGT SUR LA CONVERSATION. Sur une tablette il n'y a pas de touche
+ * `tab`, et le bandeau des agents est tout en haut de la dalle — hors de portee du
+ * pouce, et large de quelques millimetres par carte. D'ou deux gestes faits la ou l'on
+ * lit deja :
+ *
+ *   - **glisser a plat**, un doigt : l'agent suivant (vers la GAUCHE, comme on tourne
+ *     une page) ou le precedent. C'est `focusSide`, la fleche du clavier, a un detail
+ *     pres — voir `glisseAgent` ;
+ *   - **pincer pour DEZOOMER**, deux doigts : le bandeau des espaces descend, comme
+ *     `tab`. C'est le geste du multitache d'iPadOS, et ce bandeau est deja une vue
+ *     d'ensemble : on s'eloigne d'un agent, on voit les projets.
+ *
+ * Tout est en ecoute PASSIVE : rien ici ne doit retenir le defilement de la
+ * conversation, qui est ce qu'on fait le plus souvent dans cette zone.
+ */
+const GLISSE_MIN = 56;     // px parcourus : en deca, c'est un doigt qui hesite
+const GLISSE_PART = 1.7;   // ... et il faut que le geste soit franchement horizontal
+const PINCE_PART = 0.72;   // les doigts se sont rapproches d'un bon quart
+
+/**
+ * Le glisse ne fait QUE changer d'agent : arrive au bout de la file, il ne vide pas
+ * l'ecran comme la fleche du clavier. Au clavier le « VIDE » est un cran qu'on vise ; au
+ * doigt c'est un ecran blanc qu'on obtient en voulant tourner une page, et dont on ne
+ * ressort qu'en glissant a l'envers. Passer a la fenetre d'a cote, en revanche, reste un
+ * deplacement : on y va.
+ */
+function glisseAgent(dir) {
+  if (!CURRENT) return focusSide(dir);   // vue vide : le geste attrape un bout de la file
+  const list = sideIds(FOCUS);
+  const i = list.indexOf(CURRENT);
+  const to = dir > 0 ? 1 : 0;
+  if (i >= 0 && i + dir >= 0 && i + dir < list.length) return focusSide(dir);
+  if (split() && FOCUS !== to && sideIds(to).length) return focusSide(dir);
+  return false;
+}
+
+/**
+ * D'ou le glisse a le droit de partir. Un bloc de code qui deborde defile lui aussi a
+ * l'horizontale : le doigt pose dessus veut le lire, pas changer d'agent. Et ce qui
+ * repond deja au doigt (bouton, lien, vignette) garde son geste.
+ */
+function glisseDepart(t) {
+  if (!t) return false;
+  if (t.closest && t.closest('button,a,input,textarea,.card,.thumb,.att,.chip')) return false;
+  let el = t;
+  for (let n = 0; el && n < 12 && el !== feed; n++, el = el.parentNode) {
+    if (el.scrollWidth > el.clientWidth + 4) return false;
+  }
+  return true;
+}
+
+function brancheGestes(z) {
+  if (!z || !z.addEventListener) return;
+  let x0 = null, y0 = 0, d0 = 0;
+  z.addEventListener('touchstart', (e) => {
+    const ts = e.touches || [];
+    if (ts.length === 2) { x0 = null; d0 = ecart(ts); return; }
+    d0 = 0;
+    x0 = (ts.length === 1 && glisseDepart(e.target)) ? ts[0].clientX : null;
+    y0 = ts.length === 1 ? ts[0].clientY : 0;
+  }, { passive: true });
+  z.addEventListener('touchmove', (e) => {
+    const ts = e.touches || [];
+    if (ts.length !== 1) x0 = null;          // un deuxieme doigt annule le glisse
+    if (ts.length !== 2 || !d0) return;
+    if (ecart(ts) / d0 < PINCE_PART) { d0 = 0; if (!WSBAR) openWsBar(); }
+  }, { passive: true });
+  z.addEventListener('touchend', (e) => {
+    const t = (e.changedTouches || [])[0];
+    const dx = (x0 !== null && t) ? t.clientX - x0 : 0;
+    const dy = (x0 !== null && t) ? t.clientY - y0 : 0;
+    x0 = null; d0 = 0;
+    if (WSBAR || Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;
+    glisseAgent(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  z.addEventListener('touchcancel', () => { x0 = null; d0 = 0; }, { passive: true });
+}
+for (const id of ['#feed', '#empty']) brancheGestes($(id));
+
 /** Changer de workspace : le filtre des agents ET l'arbre suivent. */
 function pickWs(cwd) {
   // `applyWs` ouvre deja l'arbre. L'appeler une seconde fois ici relancait `openTree`

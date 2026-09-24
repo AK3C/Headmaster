@@ -292,8 +292,15 @@ async function route(req, res) {
     const j = +d.j === 2 ? 2 : 1;
     P.vus[j] = Date.now();
     if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
-    const parti = DUO.choisit(P.ctx, P.e, j, d.choix);
-    if (parti) apresTour(); else diffuse(false);
+    try {
+      const parti = DUO.choisit(P.ctx, P.e, j, d.choix);
+      if (parti) apresTour(); else diffuse(false);
+    } catch (e) {
+      process.stderr.write(`duo : le tour a casse — ${e.stack}\n`);
+      for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
+      P.e = null;
+      return envoieJson(res, 500, { error: 'la partie a casse' });
+    }
     return envoieJson(res, 200, { ok: true, tour: P.e.tour });
   }
 
@@ -323,7 +330,16 @@ setInterval(() => {
   if (!P.e || P.e.fini) return;
   const vides = absents();
   if (!vides.length) return;
-  if (DUO.comble(P.ctx, P.e, vides)) apresTour();
+  // UNE PARTIE QUI CASSE NE DOIT PAS EMPORTER LE SALON. Sans ce filet, une exception
+  // dans les regles tuait le processus entier, et les deux joueurs se retrouvaient
+  // devant une adresse morte sans savoir pourquoi — au lieu d'une descente perdue.
+  try {
+    if (DUO.comble(P.ctx, P.e, vides)) apresTour();
+  } catch (e) {
+    process.stderr.write(`duo : le tour a casse — ${e.stack}\n`);
+    for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
+    P.e = null;
+  }
 }, 1000);
 
 const serveur = http.createServer((req, res) => {

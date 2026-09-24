@@ -17,12 +17,11 @@
  * verraient pas. C'est la seule contrainte de la decoupe, et elle est stricte.
  * =========================================================================== */
 
-/* ---------------------------------------------------------------- les panneaux ---*/
+/* `djJoueur` a rejoint `donjon-regles.js` : `djPartenaire` l'appelle, et l'arbitre du
+ * jeu a deux (`lib/duo.js`) charge les regles SANS l'ecran — la fonction manquait donc
+ * la-bas, et le salon mourait au premier coequipier tenu par la machine. */
 
-function djJoueur(n) {
-  if (!DJ) return null;
-  return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
-}
+/* ---------------------------------------------------------------- les panneaux ---*/
 
 /* ================================================== CE QUE LA PLAQUE MONTRE ======
  * L'ARCADE EST UNE FENETRE, pas un ecran : elle a quatre crans de taille et se pose
