@@ -411,7 +411,7 @@ var DUO_ENVOI = 0;
 function duoEnvoie(choix) {
   if (!DJ || DJ.fini || !DUO_PARTIE) return;
   var t = Date.now();
-  if (t - DUO_ENVOI < 80) return;
+  if (t - DUO_ENVOI < 60) return;
   DUO_ENVOI = t;
   fetch(DUO_BASE + '/api/choix', {
     method: 'POST',
@@ -475,9 +475,15 @@ function duoMoi() {
   // LE DOIGT MAINTENU CONTINUE DE MARCHER. Le tour ne part que lorsque l'autre a
   // choisi : sans cette repetition, un doigt pose sans bouger ne redonnerait jamais son
   // intention et le heros s'arreterait au premier tour resolu.
+  //
+  // 150 ms et non 300 : le salon fait partir le tour des que TOUT LE MONDE a choisi et
+  // que le plancher est passe (400 ms au calme). Une intention reposee toutes les
+  // 300 ms arrivait parfois apres ce plancher — le tour attendait alors le battement,
+  // 500 ms, et le jeu paraissait trainer sans raison. A 150 ms, elle est toujours la
+  // avant. Trente octets, deux fois plus souvent : ca ne se voit nulle part ailleurs.
   var rythme = setInterval(function () {
     if (pose && DJ && !DJ.fini) duoVise(pose.x, pose.y);
-  }, 300);
+  }, 150);
   cv.addEventListener('pointerdown', function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest('button')) return;
     pose = { x: ev.clientX, y: ev.clientY };

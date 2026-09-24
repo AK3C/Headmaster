@@ -326,6 +326,26 @@ Points a ne jamais perdre de vue :
     regles — le salon ne charge pas l'ecran, et le battement doit battre pareil des deux
     cotes. L'horloge du salon tourne a **100 ms** : au tick de une seconde, un battement
     de 500 ms serait parti deux fois trop tard une fois sur deux.
+  - **DEUX REGLES FONT PARTIR UN TOUR, pas une.** Le battement seul rendait le jeu en
+    ligne plus LENT que la meme partie jouee ici : en local, stylet maintenu, un tour
+    dure 400 ms au calme (`DJ_PAS_CALME`) et part des que tout le monde a choisi ; en
+    ligne il attendait le battement — 500 ms, deux secondes en combat — meme quand plus
+    personne n'avait rien a decider. Vingt-cinq pour cent de plus a chaque pas. Donc :
+    **tout le monde a choisi ET le PLANCHER est passe** (`djPlancher`, dans les regles :
+    400 ms / 1 500 ms), ou le battement si quelqu'un hesite. Le plancher n'est pas une
+    coquetterie — sans lui, deux joueurs rapides feraient tourner le donjon a la vitesse
+    du reseau. Mesure : 529 ms par tour avant, **403 ms** apres, pour un plancher a 400.
+    Le tick est passe a **40 ms** (un plancher de 400 ms ne se decoupe pas en dixiemes)
+    et `PD_DUO_VERBEUX=1` fait dire au salon quelle regle a fait partir chaque tour.
+  - **UNE SEULE HORLOGE EN LIVE.** Le tick qui comble les absents ne resout plus quand
+    le live est actif : l'horloge du battement le fait deja au moment ou elle fait
+    partir le tour. A deux, un tour partait parfois 160 ms apres le precedent — sous le
+    plancher — et le jeu avait des a-coups.
+  - **Le bulletin annonce la DUREE du dernier tour** (`dure`), pas seulement le
+    battement : quand le tour part au plancher, une animation calculee sur le battement
+    deborde sur le tour suivant. Et le client repose son intention toutes les **150 ms**
+    tant que le doigt est pose — a 300 ms elle arrivait parfois apres le plancher, et le
+    tour retombait sur le battement sans raison visible.
   - **Personne ne regarde, rien ne bouge** : le battement est suspendu des que plus
     aucun flux n'est ouvert. Sans ce garde-fou une partie oubliee continue a deux tours
     par seconde, et l'on retrouve l'equipe a terre sans avoir joue.
@@ -361,7 +381,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (48 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (61 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
