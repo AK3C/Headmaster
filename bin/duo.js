@@ -103,6 +103,12 @@ const P = {
   vus: { 1: 0, 2: 0 },// derniere fois qu'on a eu des nouvelles de chaque place
   monde: null,
   appris: new Set(),
+  // LIVE PAR DEFAUT EN LIGNE. Le tour par tour strict donne a chacun le pouvoir
+  // d'arreter le jeu de l'autre : une hesitation en face, et l'on regarde un donjon
+  // immobile. Avec le battement, le monde avance pendant qu'on reflechit — c'est le
+  // rythme des jeux dont celui-ci vient. Le bouton de la barre permet de revenir au
+  // tour par tour quand on veut prendre son temps a deux.
+  live: true,
 };
 
 /** L'ABSENCE SE MESURE, elle ne se declare pas. Un joueur dont plus aucun flux n'est
@@ -184,7 +190,16 @@ let etagePrecedent = -1;
 function apresTour() {
   const neuf = P.e && P.e.etage !== etagePrecedent;
   etagePrecedent = P.e ? P.e.etage : -1;
+  rythme();
   diffuse(neuf);
+}
+
+/** Le battement qui vient : on le RECALCULE a chaque tour, parce qu'un ennemi qui
+ *  s'approche doit ralentir le jeu tout de suite et non au tour d'apres. */
+function rythme() {
+  if (!P.e) return;
+  P.e.duoLive = P.live;
+  P.e.duoDelai = P.live ? DUO.delaiLive(P.ctx, P.e) : 0;
 }
 
 /* ---------------------------------------------------------------------- routes --- */
@@ -285,7 +300,7 @@ async function route(req, res) {
     const c = { res, j };
     P.clients.add(c);
     P.vus[j] = Date.now();
-    envoie(c, 'bonjour', { place: j, partie: !!P.e, secret: undefined });
+    envoie(c, 'bonjour', { place: j, partie: !!P.e, live: P.live });
     if (P.e) envoie(c, 'etage', DUO.etat(P.e, true));
     const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (e) {} }, 20000);
     req.on('close', () => { clearInterval(battement); P.clients.delete(c); P.vus[j] = Date.now(); });
@@ -306,6 +321,10 @@ async function route(req, res) {
         niveauUn: +d.niveauUn || 5, niveauDeux: +d.niveauDeux || 5,
       });
       etagePrecedent = P.e.etage;
+      // LE BATTEMENT PART AVEC LA PARTIE : pose ici, il compte a partir de l'instant ou
+      // l'etage s'affiche et non de celui ou le bouton a ete tape.
+      P.e.bat = Date.now();
+      rythme();
       diffuse(true);
       return envoieJson(res, 200, { ok: true, etage: P.e.etage });
     } catch (e) {
@@ -332,6 +351,22 @@ async function route(req, res) {
     return envoieJson(res, 200, { ok: true, tour: P.e.tour });
   }
 
+  // LE RYTHME SE CHANGE A DEUX. N'importe lequel des deux ecrans peut repasser en tour
+  // par tour : c'est une partie entre amis, pas un match — celui qui veut souffler doit
+  // pouvoir le demander sans passer par l'autre.
+  if (req.method === 'POST' && p === '/api/live') {
+    const d = await corps(req);
+    P.live = !!d.on;
+    if (P.e) {
+      // On repart d'un battement PLEIN : basculer en plein milieu ferait partir le tour
+      // suivant dans les cent millisecondes, ce qui se lit comme un coup vole.
+      P.e.bat = Date.now();
+      rythme();
+      diffuse(false);
+    }
+    return envoieJson(res, 200, { ok: true, live: P.live });
+  }
+
   if (req.method === 'POST' && p === '/api/stop') {
     P.e = null; etagePrecedent = -1;
     for (const c of P.clients) envoie(c, 'fin', { raison: 'arretee' });
@@ -354,6 +389,28 @@ function espece(v) {
 /** Le seul minuteur du salon : il regarde si quelqu'un manque a l'appel et, le cas
  *  echeant, joue pour lui. Une seconde suffit — un tour de donjon n'est jamais plus
  *  rapide que ca. */
+/**
+ * L'HORLOGE DU LIVE. Un dixieme de seconde, parce qu'un battement de 500 ms ne se
+ * decoupe pas en secondes : au tick de une seconde, le tour serait parti deux fois trop
+ * tard une fois sur deux, et la jauge n'aurait plus aucun rapport avec ce qui se passe.
+ */
+setInterval(() => {
+  if (!P.live || !P.e || P.e.fini || !P.e.bat) return;
+  // PERSONNE NE REGARDE, RIEN NE BOUGE. Sans ce garde-fou, une partie oubliee continue
+  // de tourner a deux tours par seconde : les heros se font manger par les ennemis
+  // pendant que les deux onglets sont fermes, et l'on retrouve une equipe a terre sans
+  // avoir joue. La partie est simplement GELEE, et elle repart au retour du premier.
+  if (!P.clients.size) { P.e.bat = Date.now(); return; }
+  if (Date.now() - P.e.bat < (P.e.duoDelai || 0)) return;
+  try {
+    if (DUO.bat(P.ctx, P.e, absents())) apresTour();
+  } catch (e) {
+    process.stderr.write(`duo : le battement a casse — ${e.stack}\n`);
+    for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
+    P.e = null;
+  }
+}, 100);
+
 setInterval(() => {
   if (!P.e || P.e.fini) return;
   const vides = absents();

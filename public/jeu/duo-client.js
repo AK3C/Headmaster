@@ -33,6 +33,9 @@ var DUO_FLUX = null;
 var DUO_DERNIER = 0;            // l'heure du dernier bulletin
 var DUO_ECART = 900;            // ce qui separe deux tours, mesure
 var DUO_PARTIE = false;
+var DUO_LIVE = true;            // le tour part a l'horloge — c'est le mode par defaut
+var DUO_BAT = 0;                // l'instant, chez NOUS, ou le battement courant est parti
+var DUO_DELAI = 0;              // et sa duree, telle que le salon l'annonce
 
 (function () {
   var q = new URLSearchParams(location.search);
@@ -98,6 +101,17 @@ function duoApplique(b, complet) {
     DUO_ECART = Math.round(DUO_ECART * 0.6 + ecart * 0.4);
   }
   DUO_DERNIER = t;
+  // LE RYTHME ARRIVE EN TEMPS RESTANT, pas en heure de depart : les deux horloges ne
+  // sont pas a la meme heure, et une minute d'ecart aurait rempli la jauge d'un coup.
+  // On la recale donc sur NOTRE horloge a chaque bulletin.
+  if (typeof b.live === 'boolean') DUO_LIVE = b.live;
+  DUO_DELAI = b.delai || 0;
+  DUO_BAT = DUO_LIVE && DUO_DELAI ? t - Math.max(0, DUO_DELAI - (b.reste || 0)) : 0;
+  duoLiveMaj();
+  // La jauge est posee ICI en plus de la boucle : un onglet en arriere-plan n'anime
+  // rien (le navigateur suspend `requestAnimationFrame`), et au retour on veut voir le
+  // battement juste plutot qu'une jauge figee sur l'etat d'il y a dix minutes.
+  duoBatRend();
   duoEcran();
   if (typeof djRendHautDuo === 'function') djRendHautDuo();
   // UNE DESCENTE A UNE FIN, et il faut la dire. Sans ca, le donjon se fige sur le
@@ -119,10 +133,61 @@ function duoMeme(avant, a) {
 
 /* ------------------------------------------------------------------- le rythme --- */
 
-/** Ce que `djGlisse` demande : sur combien de temps etaler un pas. En reseau, c'est
- *  l'ecart mesure entre deux bulletins — ni plus court (le personnage arriverait et
- *  attendrait), ni plus long (il n'arriverait jamais). */
-function djCadence() { return DUO_ECART; }
+/**
+ * Ce que `djGlisse` demande : sur combien de temps etaler un pas.
+ *
+ * En LIVE, c'est le battement — il est connu d'avance et c'est lui qui fait la duree du
+ * tour ; l'ecart mesure, lui, contiendrait aussi l'aller-retour reseau et ferait
+ * marcher le personnage un peu trop lentement a chaque pas.
+ *
+ * En tour par tour, rien n'est connu d'avance : un tour dure ce que l'autre joueur met
+ * a se decider. On retombe alors sur l'ecart MESURE entre deux bulletins.
+ */
+function djCadence() { return (DUO_LIVE && DUO_DELAI) ? DUO_DELAI : DUO_ECART; }
+
+/* -------------------------------------------------------------------- le live ---- */
+
+/** Ou en est le battement, de 0 a 1. Il court sur NOTRE horloge entre deux bulletins :
+ *  le salon n'en envoie un que par tour, et une jauge qui n'avancerait qu'a ce
+ *  moment-la sauterait de zero a plein sans rien montrer. */
+function duoLivePart() {
+  if (!DUO_LIVE || !DUO_DELAI || !DUO_BAT) return 0;
+  return Math.max(0, Math.min(1, (Date.now() - DUO_BAT) / DUO_DELAI));
+}
+
+/** La jauge, redessinee a chaque image — c'est la seule chose de l'ecran qui bouge
+ *  entre deux tours, et c'est elle qui dit combien de temps il reste pour choisir. */
+function duoBatRend() {
+  var b = $('#djBat');
+  if (!b || !b.classList) return;
+  var on = !!(DUO_LIVE && DJ && !DJ.fini && DUO_PARTIE);
+  b.classList.toggle('on', on);
+  if (!on) return;
+  // L'ambre dit « un ennemi est la » : c'est la meme lecture qu'en local, et c'est aussi
+  // le moment ou le battement passe de 500 ms a deux secondes.
+  b.classList.toggle('chaud', DUO_DELAI >= 1000);
+  var i = b.children && b.children[0];
+  if (i && i.style) i.style.width = Math.round(duoLivePart() * 100) + '%';
+}
+
+function duoLiveMaj() {
+  var b = $('#duoLive');
+  if (!b) return;
+  b.textContent = DUO_LIVE ? '▶ LIVE' : '▪ TOUR PAR TOUR';
+  if (b.classList) b.classList.toggle('on', DUO_LIVE);
+}
+
+/** On demande le changement, on ne l'applique pas : c'est le salon qui tient le rythme,
+ *  et les deux ecrans doivent le recevoir ensemble. */
+function duoLiveBascule() {
+  fetch(DUO_BASE + '/api/live', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ on: !DUO_LIVE }),
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (d && typeof d.live === 'boolean') { DUO_LIVE = d.live; duoLiveMaj(); }
+  }).catch(function () {});
+}
 
 /* -------------------------------------------------------------------- l'ecran ---- */
 
@@ -414,6 +479,7 @@ function duoBranche() {
 
   DUO_FLUX.addEventListener('bonjour', function (m) {
     var d = JSON.parse(m.data || '{}');
+    if (typeof d.live === 'boolean') { DUO_LIVE = d.live; duoLiveMaj(); }
     if (!d.partie) {
       DUO_PARTIE = false;
       if (DUO_PLACE === 1) {
@@ -457,6 +523,7 @@ function duoBranche() {
 function duoBoucle() {
   DJ_ANIM = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (DJ && typeof djDessine === 'function') djDessine();
+  duoBatRend();
   requestAnimationFrame(duoBoucle);
 }
 
@@ -470,6 +537,9 @@ function duoBoucle() {
     .catch(function () {});
   var go = $('#attGo');
   if (go) go.onclick = duoDescend;
+  var lv = $('#duoLive');
+  if (lv) lv.onclick = duoLiveBascule;
+  duoLiveMaj();
   if (DUO_PLACE === 1) {
     duoAttente(true, 'À toi de descendre',
       'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.');

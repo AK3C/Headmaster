@@ -191,9 +191,34 @@ async function amontVivant() {
   ok('les deux heros sont la', e1.vu.etage.acteurs.filter((a) => a.k === 'joueur').length, 2);
   ok('le joueur 2 a ses attaques', e1.vu.etage.acteurs.find((a) => a.joueur === 2).moves.length > 0);
 
+  /* ------------------------------------------------------------- le rythme ------- */
+
+  // LE LIVE EST LE MODE PAR DEFAUT EN LIGNE : a deux ecrans, le tour par tour strict
+  // donne a chacun le pouvoir d'arreter le jeu de l'autre.
+  ok('on descend en live', e1.vu.bonjour.live, true);
+  ok('le bulletin porte le battement', e1.vu.etage.delai > 0 && e1.vu.etage.live === true);
+
+  {
+    // Personne ne touche a rien : le tour doit partir SEUL. C'est toute la difference
+    // avec le tour par tour, et c'est ce qui ne se verifie qu'ici — le banc de l'arcade
+    // joue le donjon local, ou l'horloge est celle de la page.
+    const avant = (e1.vu.tour || e1.vu.etage).tour;
+    const parti = await jusqua('le tour part tout seul au bout du battement',
+      () => (e1.vu.tour || {}).tour > avant, 4000);
+    ok('le monde avance pendant qu on reflechit', parti);
+  }
+
+  // … et on peut reprendre son temps : le tour par tour reste a une pression.
+  ok('le rythme se change', (await demande('POST', `${BASE}/api/live`, { on: false })).json.live, false);
+  {
+    const avant = (e1.vu.tour || e1.vu.etage).tour;
+    await dort(1500);
+    ok('tour par tour : plus rien ne part tout seul', (e1.vu.tour || {}).tour, avant);
+  }
+
   /* ------------------------------------------------- un tour part a DEUX --------- */
 
-  const tour0 = e1.vu.etage.tour;
+  const tour0 = (e1.vu.tour || e1.vu.etage).tour;
   await demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'pas', dx: 1, dy: 0 } });
   await dort(250);
   ok('un seul joueur ne fait pas avancer le monde', (e1.vu.tour || e1.vu.etage).tour, tour0);
@@ -232,6 +257,26 @@ async function amontVivant() {
   ok('tant que l absence est fraiche, on attend', e1.vu.tour.tour, avantAbsence);
   const parti = await jusqua('l absent est remplace par la machine', () => e1.vu.tour.tour > avantAbsence, 14000);
   ok('la descente reprend sans lui', parti);
+
+  /* ------------------------------------------------- le battement RALENTIT ------- */
+
+  // Le battement n'est pas une constante : une demi-seconde quand la voie est libre,
+  // DEUX SECONDES des qu'un ennemi approche — c'est le moment ou l'on veut regarder
+  // avant de bouger. Ca se verifie sur les regles elles-memes : provoquer une rencontre
+  // par le reseau prendrait dix minutes et dependrait du hasard.
+  {
+    const DUO = require('../lib/duo');
+    const ctx = DUO.charge();
+    const e = { acteurs: [
+      { k: 'joueur', joueur: 1, pv: 20, x: 5, y: 5 },
+      { k: 'ennemi', pv: 12, x: 20, y: 20 },
+    ] };
+    ok('la voie est libre : le battement est court', DUO.delaiLive(ctx, e), 500);
+    e.acteurs[1].x = 7; e.acteurs[1].y = 6;
+    ok('un ennemi approche : le jeu ralentit', DUO.delaiLive(ctx, e), 2000);
+    e.acteurs[1].pv = 0;
+    ok('... mais un ennemi a terre ne ralentit plus rien', DUO.delaiLive(ctx, e), 500);
+  }
 
   /* -------------------------------------------------------------- l arret -------- */
 

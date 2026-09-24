@@ -1055,33 +1055,9 @@ function djDoigtPeut(e, a) {
   return !a.choix;
 }
 
-/** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
- *  d'un pas de fuite et d'un coup a la fois, donc le moment exact ou chaque case compte.
- *  Au-dela, le ralenti ne protege de rien et ne fait qu'allonger la marche. */
-var DJ_ALERTE = 4;
-
-/**
- * UN ENNEMI EST-IL ASSEZ PRES POUR QU'ON RALENTISSE ? C'est une question de DISTANCE et
- * de rien d'autre : ni ligne de vue — on voit tout l'etage, un adversaire a trois cases
- * derriere une haie est dessine et on sait qu'il est la —, ni « dans le cadre » — le
- * cadre montre onze cases de large, et un ennemi a neuf cases ne menace personne.
- *
- * Elle regle les DEUX cadences, et c'est voulu : le stylet maintenu en tour par tour
- * (`djDoigtDelai`) et le battement du mode LIVE (`djLiveDelai`). Ce qui ralentit le jeu
- * doit etre la meme chose dans les deux, sans quoi passer de l'un a l'autre changerait
- * les regles du danger.
- */
-function djEnnemiProche(e) {
-  if (!e || !e.acteurs) return false;
-  var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
-  if (!js.length) return false;
-  return e.acteurs.some(function (m) {
-    if (m.k !== 'ennemi' || m.pv <= 0) return false;
-    return js.some(function (h) {
-      return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_ALERTE;
-    });
-  });
-}
+/* `DJ_ALERTE` et `djEnnemiProche` ont rejoint `donjon-regles.js` : ils decident de la
+ * CADENCE, et le salon du jeu a deux (`lib/duo.js`) en a besoin sans charger cet
+ * ecran-la. Le battement doit battre pareil des deux cotes. */
 
 
 /** Le temps que doit durer un tour, stylet maintenu. EN LIVE il n'y en a pas : le
@@ -1184,12 +1160,9 @@ if ($('#djVue') && $('#djVue').addEventListener) {
  * SURGIT pendant l'attente de l'allonger avant meme que le tour parte.
  */
 var DJ_LIVE = false;            // le tour part a l'horloge, et non a la decision
-var DJ_LIVE_CALME = 500;        // le battement quand personne n'est en vue
-var DJ_LIVE_COMBAT = 2000;      // ... et quand un ennemi est a l'ecran
 var DJ_BAT = null;              // le minuteur du battement
 
 /** Le temps d'un battement — la meme lecture d'ecran que la cadence du stylet. */
-function djLiveDelai(e) { return djEnnemiProche(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
 
 /** Le tour doit-il partir maintenant ? */
 function djLiveDu(e, maintenant) {

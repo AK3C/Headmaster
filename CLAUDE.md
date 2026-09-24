@@ -317,12 +317,27 @@ Points a ne jamais perdre de vue :
     la descente, sans parametre on est le joueur 2. L'ecran local (`donjon-ecran.js`)
     n'y est jamais charge — les deux tiendraient la meme partie, l'un en local et
     l'autre en reseau.
+  - **LE LIVE EST LE MODE PAR DEFAUT EN LIGNE** (`P.live`, bouton de la barre pour
+    revenir au tour par tour). La raison n'existe qu'ici : a deux ecrans, le tour par
+    tour strict donne a chacun le pouvoir d'ARRETER le jeu de l'autre — une hesitation
+    en face, et l'on regarde un donjon immobile. Le battement est celui du jeu local
+    (`djLiveDelai` : 500 ms au calme, 2 s des qu'un ennemi approche), et c'est pour ca
+    que `DJ_ALERTE`, `djEnnemiProche` et les deux constantes ont demenage dans les
+    regles — le salon ne charge pas l'ecran, et le battement doit battre pareil des deux
+    cotes. L'horloge du salon tourne a **100 ms** : au tick de une seconde, un battement
+    de 500 ms serait parti deux fois trop tard une fois sur deux.
+  - **Personne ne regarde, rien ne bouge** : le battement est suspendu des que plus
+    aucun flux n'est ouvert. Sans ce garde-fou une partie oubliee continue a deux tours
+    par seconde, et l'on retrouve l'equipe a terre sans avoir joue.
+  - **Le rythme voyage en temps RESTANT** (`reste`), pas en heure de depart : les deux
+    horloges ne sont pas a la meme heure et une minute d'ecart remplirait la jauge d'un
+    coup. Le client la recale sur la sienne a chaque bulletin, et l'anime entre deux.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (28 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (36 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

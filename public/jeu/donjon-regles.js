@@ -267,6 +267,44 @@ function djJoueur(n) {
   return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
 }
 
+/** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
+ *  d'un pas de fuite et d'un coup a la fois, donc le moment exact ou chaque case compte.
+ *  Au-dela, le ralenti ne protege de rien et ne fait qu'allonger la marche. */
+var DJ_ALERTE = 4;
+
+/**
+ * UN ENNEMI EST-IL ASSEZ PRES POUR QU'ON RALENTISSE ? C'est une question de DISTANCE et
+ * de rien d'autre : ni ligne de vue — on voit tout l'etage, un adversaire a trois cases
+ * derriere une haie est dessine et on sait qu'il est la —, ni « dans le cadre » — le
+ * cadre montre onze cases de large, et un ennemi a neuf cases ne menace personne.
+ *
+ * Elle regle les DEUX cadences, et c'est voulu : le stylet maintenu en tour par tour
+ * (`djDoigtDelai`) et le battement du mode LIVE (`djLiveDelai`). Ce qui ralentit le jeu
+ * doit etre la meme chose dans les deux, sans quoi passer de l'un a l'autre changerait
+ * les regles du danger.
+ */
+function djEnnemiProche(e) {
+  if (!e || !e.acteurs) return false;
+  var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  if (!js.length) return false;
+  return e.acteurs.some(function (m) {
+    if (m.k !== 'ennemi' || m.pv <= 0) return false;
+    return js.some(function (h) {
+      return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= DJ_ALERTE;
+    });
+  });
+}
+
+/* LE BATTEMENT DU MODE LIVE. Une demi-seconde quand la voie est libre — c'est la
+ * vitesse a laquelle on traverse un couloir sans y penser — et DEUX SECONDES des qu'un
+ * ennemi approche : le moment ou l'on veut regarder avant de bouger. Les memes valeurs
+ * ici et en ligne, sinon le jeu a deux ne serait pas le meme jeu. */
+var DJ_LIVE_CALME = 500;        // le battement quand personne n'est en vue
+var DJ_LIVE_COMBAT = 2000;      // ... et quand un ennemi est a l'ecran
+
+/** Le temps d'un battement, ici et maintenant. */
+function djLiveDelai(e) { return djEnnemiProche(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
+
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {
   if (!e || !e.acteurs) return false;
