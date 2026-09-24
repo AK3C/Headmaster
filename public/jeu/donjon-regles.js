@@ -412,6 +412,18 @@ function djAgit(e, a, choix) {
     var cibles = djCibles(e, a, mv);
     if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
     mv.reste--;
+    /* ON SE TOURNE VERS SA CIBLE. L'elan partait dans la direction ou le Pokemon
+     * REGARDAIT — celle de son dernier pas —, et le sprite montrait cette direction-la.
+     * On pouvait donc frapper l'ennemi qui est a l'est en se jetant vers le nord, dos
+     * a lui : a l'ecran, un coup dans le vide qui enleve quand meme des points de vie.
+     *
+     * Le pivot est pose AVANT `frappeD`, sinon l'elan garderait l'ancienne direction ;
+     * et pour une attaque de zone, c'est la premiere cible qui l'oriente — il faut bien
+     * regarder quelque part, autant que ce soit quelqu'un. */
+    var vise = cibles[0];
+    if (vise && (vise.x !== a.x || vise.y !== a.y)) {
+      a.dir = djLigne(Math.sign(vise.x - a.x), Math.sign(vise.y - a.y));
+    }
     a.frappeT = Date.now() + (e.retard || 0); a.frappeD = a.dir;
     cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
   }

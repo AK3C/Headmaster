@@ -2186,6 +2186,41 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         opaques.length === 1 && opaques[0] === 'volcan');
     }
 
+    /* --------------------------- ON SE TOURNE VERS CE QU ON FRAPPE ---
+     * L elan partait dans la direction ou le Pokemon REGARDAIT — celle de son dernier
+     * pas — et le sprite montrait cette direction-la. On pouvait donc frapper l ennemi
+     * qui est a l est en se jetant vers le nord, dos a lui : a l ecran, un coup dans le
+     * vide qui enleve quand meme des points de vie.
+     */
+    {
+      const carte10 = ctx.djCarte(17, 16, 12);
+      const moi2 = perso('pousse', 20, 'joueur', 1);
+      const proie = perso('gnark', 20, 'ennemi', 0);
+      moi2.x = 6; moi2.y = 6; proie.x = 7; proie.y = 6;      // la cible est a l EST
+      proie.pv = proie.pvMax * 50; proie.pvMax = proie.pv;
+      moi2.dir = ctx.djLigne(0, -1);                          // mais il regarde au NORD
+      const e10 = { carte: carte10, liquide: new Set(), pieges: {}, types: {}, journal: [],
+        flottants: [], coups: [], escalier: { x: -9, y: -9 }, fini: '', tour: 0,
+        acteurs: [moi2, proie] };
+      const avant = moi2.dir;
+      ctx.djAgit(e10, moi2, { t: 'attaque', i: 0 });
+      ok('qui attaque se TOURNE vers sa cible',
+        'il regardait ' + avant + ' (nord), la cible est a l est : il regarde '
+          + moi2.dir + ' (' + ctx.djDelta(moi2.dir).join(',') + ')',
+        moi2.dir === ctx.djLigne(1, 0));
+      ok('... et l elan part dans CETTE direction, pas dans l ancienne',
+        'frappeD ' + moi2.frappeD + ' contre dir ' + moi2.dir,
+        moi2.frappeD === moi2.dir);
+
+      // en diagonale aussi
+      moi2.dir = ctx.djLigne(0, -1);
+      proie.x = 7; proie.y = 7;
+      ctx.djAgit(e10, moi2, { t: 'attaque', i: 0 });
+      ok('... y compris en diagonale',
+        'cible en bas a droite : il regarde ' + ctx.djDelta(moi2.dir).join(','),
+        moi2.dir === ctx.djLigne(1, 1));
+    }
+
     /* ----------------------------- LES COUPS SE JOUENT L UN APRES L AUTRE ---
      * Une attaque durait deux dixiemes de seconde et tout partait au meme instant :
      * l elan, le clignotement et le nombre de degats. A quatre combattants, quatre
