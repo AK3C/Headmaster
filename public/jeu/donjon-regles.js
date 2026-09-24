@@ -157,6 +157,20 @@ function djLigne(dx, dy) {
  * touches portent A Z E / Q S D / W X C ; sur un anglais, Q W E / A S D / Z X C. Lire
  * `e.key` aurait donne deux jeux de commandes differents selon le clavier branche.
  */
+/** LA DIRECTION QUE DESIGNE UN VECTEUR — huit secteurs de 45 degres. Le doigt pointe
+ *  n'importe ou sur la carte ; le heros, lui, ne connait que huit directions. */
+function djDirVers(dx, dy) {
+  var secteurs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  var k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return secteurs[((k % 8) + 8) % 8];
+}
+
+/** LE POINT MORT, en part de case. La pointe posee SUR le heros ne le fait pas partir au
+ *  hasard : elle passe le tour — c'est la seule facon d'attendre au stylet depuis que la
+ *  rangee de boutons a ete rendue au donjon. Un tiers de case : il faut viser le
+ *  personnage pour l'obtenir, on ne tombe pas dedans par accident. */
+var DJ_MORT = 0.33;
+
 function djTouche(code) {
   var t = {
     KeyQ: [-1, -1], KeyW: [0, -1], KeyE: [1, -1],

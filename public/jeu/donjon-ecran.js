@@ -373,17 +373,10 @@ function djResout() {
  * `dx` et `dy` sont en pixels, du heros vers la pointe ; l'axe Y descend, comme partout
  * dans un canvas.
  */
-function djDirVers(dx, dy) {
-  var secteurs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-  var k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
-  return secteurs[((k % 8) + 8) % 8];
-}
 
-/** LE POINT MORT, en part de case. La pointe posee SUR le heros ne le fait pas partir au
- *  hasard : elle passe le tour — c'est la seule facon d'attendre au stylet depuis que la
- *  rangee de boutons a ete rendue au donjon. Un tiers de case : il faut viser le
- *  personnage pour l'obtenir, on ne tombe pas dedans par accident. */
-var DJ_MORT = 0.33;
+/* `djDirVers` et `DJ_MORT` ont rejoint `donjon-regles.js` : viser avec le doigt n'est
+ * pas propre a cet ecran-la — la page de l'ami (`duo-client.js`) vise pareil, et les
+ * deux doivent se comporter au degre pres. */
 
 /**
  * LE STYLET. Tant que la pointe est sur l'ecran du haut, le heros MARCHE VERS ELLE —

@@ -174,6 +174,7 @@ function duoEcran() {
     // CELUI QUI A DEJA CHOISI SE VOIT. C'est la seule chose qui dise « on t'attend » —
     // sans elle, chacun croit que l'autre reflechit encore.
     if (p.classList) p.classList.toggle('pret', !!a.choix);
+    duoTexte('#djC' + n, n === DUO_PLACE ? 'toi' : 'en face');
     duoBoutons(n, a, n === DUO_PLACE);
   });
 }
@@ -248,6 +249,85 @@ function duoEnvoie(choix) {
     body: JSON.stringify({ j: DUO_PLACE, choix: choix }),
   }).catch(function () {});
 }
+
+/* ---------------------------------------------------------------- le stylet ----- */
+
+/**
+ * VISER AVEC LE DOIGT. L'iPad n'a pas de clavier : sans ca, le joueur 1 qui ouvre ce
+ * lien sur sa tablette ne peut pas faire un pas. C'est `djVise` de l'ecran local, pour
+ * le heros de CETTE page — meme geometrie, donc meme geste : on pointe ou l'on veut
+ * aller, le personnage marche vers la pointe, et viser le personnage lui-meme fait
+ * passer le tour.
+ */
+function duoVise(cx, cy) {
+  var a = duoMoi();
+  var cv = $('#djVue');
+  if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
+  var r = cv.getBoundingClientRect();
+  var W = r.width, H = r.height;
+  var px = cx - r.left, py = cy - r.top;
+  var t, ox, oy;
+  if (!DJ.coupe) {
+    var js = (DJ.acteurs || []).filter(function (k) { return k.k === 'joueur'; });
+    var b = js[1] && js[1].pv > 0 ? js[1] : js[0];
+    t = djTuileTaille(W, H, false);
+    ox = W / 2 - ((js[0].x + b.x) / 2) * t - t / 2;
+    oy = H / 2 - ((js[0].y + b.y) / 2) * t - t / 2;
+  } else {
+    // ECRAN COUPE : chacun sa moitie, et on ne vise que dans la sienne. Pointer chez
+    // l'autre ferait partir son propre heros dans une direction tiree d'une camera qui
+    // n'est pas la sienne.
+    var lv = Math.floor(W / 2);
+    var mienne = DUO_PLACE === 1 ? px <= lv : px > lv;
+    if (!mienne) return;
+    t = djTuileTaille(W, H, true);
+    ox = (DUO_PLACE === 1 ? (lv - 1) / 2 : lv + 1 + (W - lv - 1) / 2) - a.x * t - t / 2;
+    oy = H / 2 - a.y * t - t / 2;
+  }
+  var hx = ox + a.x * t + t / 2, hy = oy + a.y * t + t / 2;
+  var vx = px - hx, vy = py - hy;
+  if (Math.abs(vx) < t * DJ_MORT && Math.abs(vy) < t * DJ_MORT) return duoEnvoie({ t: 'attend' });
+  var d = djDirVers(vx, vy);
+  duoEnvoie({ t: 'pas', dx: d[0], dy: d[1] });
+}
+
+/** Le heros de cette page. */
+function duoMoi() {
+  return (DJ && DJ.acteurs || []).filter(function (x) {
+    return x.k === 'joueur' && x.joueur === DUO_PLACE;
+  })[0] || null;
+}
+
+(function () {
+  var cv = $('#djVue');
+  if (!cv || !cv.addEventListener) return;
+  var pose = null;
+  // LE DOIGT MAINTENU CONTINUE DE MARCHER. Le tour ne part que lorsque l'autre a
+  // choisi : sans cette repetition, un doigt pose sans bouger ne redonnerait jamais son
+  // intention et le heros s'arreterait au premier tour resolu.
+  var rythme = setInterval(function () {
+    if (pose && DJ && !DJ.fini) duoVise(pose.x, pose.y);
+  }, 300);
+  cv.addEventListener('pointerdown', function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+    pose = { x: ev.clientX, y: ev.clientY };
+    if (cv.setPointerCapture && ev.pointerId !== undefined) {
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    }
+    duoVise(ev.clientX, ev.clientY);
+    ev.preventDefault();
+  });
+  cv.addEventListener('pointermove', function (ev) {
+    if (!pose) return;
+    pose = { x: ev.clientX, y: ev.clientY };
+    duoVise(ev.clientX, ev.clientY);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) {
+    cv.addEventListener(n, function () { pose = null; });
+  });
+  if (typeof window !== 'undefined') window.addEventListener('blur', function () { pose = null; });
+  void rythme;
+}());
 
 window.addEventListener('keydown', function (ev) {
   if (!DJ || !DUO_PARTIE) return;
