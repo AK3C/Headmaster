@@ -53,6 +53,13 @@
   #att .go{margin-top:6px;padding:11px 20px;border-radius:12px;border:1px solid #2a3a52;
     background:#16212f;color:#dfe7f2;font-size:14px;cursor:pointer}
   #att .go[disabled]{opacity:.45;cursor:default}
+  #lance{display:flex;flex-direction:column;align-items:center;gap:14px}
+  #lance[hidden]{display:none}
+  #lance .paire{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  #lance label{display:flex;flex-direction:column;gap:5px;font-size:11px;letter-spacing:.09em;
+    text-transform:uppercase;color:#7e8fa6;text-align:left}
+  #lance select{min-width:210px;padding:10px 12px;border-radius:11px;border:1px solid #2a3a52;
+    background:#101a26;color:#dfe7f2;font-size:14.5px;text-transform:none;letter-spacing:0}
   /* Le rappel des touches : l'ami joue au clavier, et il ne l'a jamais fait. En HAUT,
      parce que la plaque du bas occupe deja 38 % de l'ecran — pose dessous, il passait
      dessous. */
@@ -83,10 +90,19 @@
 </section>
 
 <div id="att">
-  <div class="o"></div>
+  <div class="o" id="attO"></div>
   <h1 id="attT">On attend la partie…</h1>
   <p id="attP">Antoine n'a pas encore lancé de descente. Laisse cet onglet ouvert : il se réveillera tout seul.</p>
-  <button class="go" id="attGo" hidden>REJOINDRE</button>
+  <!-- LE LANCEMENT N'APPARAIT QUE POUR LA PLACE 1. Les deux joueurs ouvrent la MEME
+       adresse — c'est tout l'interet d'un lien unique — mais un seul commande la
+       descente : celui qui a l'equipe. -->
+  <div id="lance" hidden>
+    <div class="paire">
+      <label>Ton Pokémon<select id="selUn"></select></label>
+      <label>Le sien<select id="selDeux"></select></label>
+    </div>
+    <button class="go" id="attGo">DESCENDRE</button>
+  </div>
 </div>
 
 <div id="touches">flèches ou ZQSD&nbsp;: marcher · 1-4&nbsp;: attaquer · espace&nbsp;: attendre</div>

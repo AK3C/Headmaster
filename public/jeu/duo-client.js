@@ -256,6 +256,59 @@ function duoAttente(on, titre, texte) {
   if (on) a.classList.remove('off'); else a.classList.add('off');
   if (titre) duoTexte('#attT', titre);
   if (texte) duoTexte('#attP', texte);
+  // Le joueur 1 ne PATIENTE pas : c'est lui qui lance. On lui montre son equipe et le
+  // bouton, et on eteint la roue — rien n'arrive tant qu'il n'a pas descendu.
+  var l = $('#lance'), o = $('#attO');
+  var commande = on && DUO_PLACE === 1;
+  if (l) l.hidden = !commande;
+  if (o) o.style.display = commande ? 'none' : '';
+}
+
+/* ------------------------------------------------------------------ le depart ---- */
+
+/** LES DEUX EQUIPES, choisies une fois puis gardees. Une liste de mille quatre cents
+ *  especes ne se parcourt pas : le champ natif du navigateur se cherche au clavier, et
+ *  c'est exactement ce qu'il faut ici — on tape « pika », on descend. */
+function duoRemplit() {
+  var m = (typeof DJ_MONDE !== 'undefined' && DJ_MONDE && DJ_MONDE.especes) || null;
+  if (!m || DUO_PLACE !== 1) return;
+  var noms = Object.keys(m).map(function (id) { return { id: id, nom: m[id].m || id }; })
+    .sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+  [['#selUn', 'pd_duo_un', 'pikachu'], ['#selDeux', 'pd_duo_deux', 'kubfu']].forEach(function (c) {
+    var sel = $(c[0]);
+    if (!sel || sel.options.length) return;
+    var garde = '';
+    try { garde = localStorage.getItem(c[1]) || ''; } catch (e) {}
+    noms.forEach(function (n) {
+      var o = document.createElement('option');
+      o.value = n.id; o.textContent = n.nom;
+      sel.appendChild(o);
+    });
+    sel.value = (garde && m[garde]) ? garde : c[2];
+    sel.onchange = function () { try { localStorage.setItem(c[1], sel.value); } catch (e) {} };
+  });
+}
+
+/** DESCENDRE. Le bouton n'existe que chez le joueur 1 ; le salon refuse de toute facon
+ *  de fabriquer une partie par-dessus une autre sans qu'on l'ait arretee. */
+function duoDescend() {
+  var b = $('#attGo');
+  if (b) { b.disabled = true; b.textContent = 'ON DESCEND…'; }
+  fetch(DUO_BASE + '/api/partie', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      un: ($('#selUn') || {}).value || 'pikachu',
+      deux: ($('#selDeux') || {}).value || 'kubfu',
+      palier: 1,
+    }),
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
+    if (d && d.error) duoTexte('#attP', 'Le donjon n\'a pas voulu : ' + d.error);
+  }).catch(function () {
+    if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
+    duoTexte('#attP', 'Le salon ne répond pas.');
+  });
 }
 
 function duoBranche() {
@@ -266,8 +319,13 @@ function duoBranche() {
     var d = JSON.parse(m.data || '{}');
     if (!d.partie) {
       DUO_PARTIE = false;
-      duoAttente(true, 'On attend la partie…',
-        'Antoine n\'a pas encore lancé de descente. Laisse cet onglet ouvert : il se réveillera tout seul.');
+      if (DUO_PLACE === 1) {
+        duoAttente(true, 'À toi de descendre',
+          'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.');
+      } else {
+        duoAttente(true, 'On attend la partie…',
+          'La descente n\'est pas commencée. Laisse cet onglet ouvert : il se réveillera tout seul.');
+      }
     }
   });
 
@@ -311,8 +369,14 @@ function duoBoucle() {
   // Le monde sert aux types et aux noms ; il n'est pas indispensable pour dessiner,
   // donc on ne bloque pas dessus.
   fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
-    .then(function (m) { DJ_MONDE = m; })
+    .then(function (m) { DJ_MONDE = m; duoRemplit(); })
     .catch(function () {});
+  var go = $('#attGo');
+  if (go) go.onclick = duoDescend;
+  if (DUO_PLACE === 1) {
+    duoAttente(true, 'À toi de descendre',
+      'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.');
+  }
   duoBranche();
   requestAnimationFrame(duoBoucle);
 }());

@@ -262,6 +262,15 @@ Points a ne jamais perdre de vue :
   `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
   `PD_CHROME=<chemin> node test/code.js`. Lance a la main il lui faut `--no-sandbox`
   (sinon : `Trace/breakpoint trap`, et aucune capture).
+- **`requestAnimationFrame` NE S'EXECUTE JAMAIS dans chrome-headless-shell.** Mesure le
+  24 septembre 2026 avec une page temoin : en cinq secondes de temps virtuel,
+  `setInterval` a tourne **50 fois** et `rAF` **zero**. Consequence directe : une
+  capture du donjon montre l'etat de la PREMIERE image — sprites pas encore charges,
+  donc les pastilles de repli (« P » dans un rond) a la place des Pokemon. Ce n'est pas
+  un bug de rendu, et le chercher dans le code coute une heure. Pour verifier un canvas
+  anime au banc, il faut donc le faire redessiner par autre chose qu'un `rAF` (un
+  `setInterval` ajoute PAR LE BANC, comme `test/layout.js` ajoute ses controles a la
+  page), ou s'en remettre a un vrai navigateur.
 - **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
   montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
   PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,

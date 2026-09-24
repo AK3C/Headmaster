@@ -241,9 +241,11 @@ async function route(req, res) {
   if (req.method === 'GET' && p.startsWith('/api/pmd/')) {
     try {
       const r = await amont(p + (u.search || ''));
+      if (VERBEUX) process.stdout.write(`   -> ${r.status} ${r.type} ${r.corps.length}o\n`);
       res.writeHead(r.status, { 'content-type': r.type, 'cache-control': 'public, max-age=3600' });
       return res.end(r.corps);
     } catch (e) {
+      if (VERBEUX) process.stdout.write(`   -> ECHEC ${e.message}\n`);
       res.writeHead(502); return res.end('amont injoignable');
     }
   }
