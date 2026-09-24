@@ -18,9 +18,20 @@ Points a ne jamais perdre de vue :
   `Restart=always` relance — il n'y a pas de `run.sh` ici.
 - Ne supprime jamais `~/.claude/phone_director/runs/` ni `charts/`.
 - **L'arcade est une FENETRE, pas un espace de travail.** Elle est posee par-dessus
-  l'app en permanence (`#arcade`, `z-index:30`, hors de `#v2` — un ancetre transforme
-  rendrait `position:fixed` relatif a lui), on ne s'y rend pas. Son cadre n'est JAMAIS
-  demonte : le coeur melonDS y vit, le retirer du document tuerait la partie en cours.
+  l'app (`#arcade`, `z-index:30`, hors de `#v2` — un ancetre transforme rendrait
+  `position:fixed` relatif a lui), on ne s'y rend pas. Son cadre n'est JAMAIS demonte
+  par un geste ordinaire — deplacer, zoomer, replier, changer d'espace : le coeur
+  melonDS y vit, le retirer du document tuerait la partie en cours.
+  **UNE SEULE CHOSE L'ETEINT : la vignette ARCADE**, derniere du bandeau des espaces
+  apres CARNETS et ATELIER (`arcMontre`, `pd_arcade.ouvert`). Fermer VIDE le cadre
+  (`about:blank`) au lieu de le cacher, parce qu'une page cachee continue de tourner —
+  coeur, boucle de rendu du donjon, sockets de Showdown — et qu'on ne met pas en pause
+  le script d'un autre document depuis l'exterieur. Mais on ne coupe pas sans prevenir :
+  la console recoit `{pd:'ferme'}`, depose la sauvegarde de la cartouche sur le serveur
+  (elle ne le fait sinon que toutes les deux minutes) et repond `arcade-fermee` ; une
+  page trop vieille pour connaitre ce message est videe au bout d'une seconde et demie.
+  La vignette n'a ni `data-ws` ni chiffre — une console n'est pas une PLACE, les fleches
+  du bandeau promettent toutes d'emmener quelque part.
   Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
   repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
   laisser reviendrait a commander des agents en appuyant sur A.
@@ -105,7 +116,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (331 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (340 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
@@ -186,10 +197,12 @@ Points a ne jamais perdre de vue :
   rm -rf ». Passe par `HOME=/tmp/<essai> node server.js --port 8899 --http --no-watch`,
   qui deplace tout l'etat avec lui. Et `pkill -f "server.js --port 8899"` tue le shell
   qui le tape, la commande contenant elle-meme le motif : ecrire `[s]erver.js`.
-- Aucun navigateur n'est installe : les bancs qui en veulent un sortent en 0 sans rien
-  verifier quand il manque. Pour en avoir un, sans root :
+- Un navigateur EST installe : `chs` (chrome-headless-shell, dans le PATH), et les
+  quatre bancs qui en veulent un le trouvent seuls. La ou il manque, ils sortent en 0
+  sans rien verifier. Pour en reposer un, sans root :
   `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
-  `PD_CHROME=<chemin> node test/code.js`.
+  `PD_CHROME=<chemin> node test/code.js`. Lance a la main il lui faut `--no-sandbox`
+  (sinon : `Trace/breakpoint trap`, et aucune capture).
 - **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
   montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
   PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,

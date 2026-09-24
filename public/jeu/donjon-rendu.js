@@ -163,14 +163,19 @@ function djDessine() {
 
   if (!DJ.coupe) {
     var cx = (j1.pv > 0 ? j1 : j2), cy = (j2 && j2.pv > 0 ? j2 : j1);
-    djVueRend(g, 0, 0, W, H, (cx.x + cy.x) / 2, (cx.y + cy.y) / 2, tPlein, vivants.length ? vivants : js);
+    // LA CAMERA SUIT LE PAS, PAS LA CASE. `djOu` rend la position interpolee : sans
+    // elle, le decor sautait d'une case a l'autre sous un personnage qui, lui, glissait.
+    var a1 = djOu(cx), a2 = djOu(cy);
+    djVueRend(g, 0, 0, W, H, (a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2, tPlein,
+      vivants.length ? vivants : js);
   } else {
     var lv = Math.floor(W / 2);
     // Ecran coupe : chaque moitie est deux fois plus etroite, donc c'est la LARGEUR qui
     // redevient la contrainte. Meme fonction que la vue pleine — c'est tout l'interet.
     var t2 = djTuileTaille(W, H, true);
-    djVueRend(g, 0, 0, lv - 1, H, j1.x, j1.y, t2, [j1], j2);
-    djVueRend(g, lv + 1, 0, W - lv - 1, H, j2.x, j2.y, t2, [j2], j1);
+    var o1 = djOu(j1), o2 = djOu(j2);
+    djVueRend(g, 0, 0, lv - 1, H, o1[0], o1[1], t2, [j1], j2);
+    djVueRend(g, lv + 1, 0, W - lv - 1, H, o2[0], o2[1], t2, [j2], j1);
     g.fillStyle = '#1e2a3a';
     g.fillRect(lv - 1, 0, 2, H);
   }
@@ -1498,15 +1503,29 @@ function djAdouci(k) {
   return k + (k * k * (3 - 2 * k) - k) * 0.5;
 }
 
+/**
+ * OU UN ACTEUR SE TIENT VRAIMENT, en cases et en decimales : sa case pendant qu'il
+ * n'avance pas, un point entre les deux pendant le pas.
+ *
+ * Elle existe pour etre lue DEUX FOIS — par le sprite et par la CAMERA. Elles ne
+ * l'etaient pas : le personnage glissait doucement pendant que le decor, cale sur la
+ * case entiere, sautait d'un coup sous ses pieds. On croyait la camera nerveuse alors
+ * que c'etait le sol qui se teleportait.
+ */
+function djOu(a) {
+  if (!a || a.ax === undefined) return [a ? a.x : 0, a ? a.y : 0];
+  var gl = djGlisse();
+  var age = Date.now() - (a.at || 0);
+  if (!(age >= 0 && age < gl)) return [a.x, a.y];
+  var k = djAdouci(age / gl);
+  return [a.ax + (a.x - a.ax) * k, a.ay + (a.y - a.ay) * k];
+}
+
 function djActeurRend(g, a, ox, oy, t) {
-  var px = ox + a.x * t + t / 2, py = oy + a.y * t + t / 2;
+  var ou = djOu(a);
+  var px = ox + ou[0] * t + t / 2, py = oy + ou[1] * t + t / 2;
   var age = Date.now() - (a.at || 0);
   var gl = djGlisse();
-  if (age < gl) {
-    var k = djAdouci(age / gl);
-    px = ox + (a.ax + (a.x - a.ax) * k) * t + t / 2;
-    py = oy + (a.ay + (a.y - a.ay) * k) * t + t / 2;
-  }
   /* LE COUP : un elan vers la cible, plutot qu'une planche d'attaque par espece. Il
    * durait deux dixiemes de seconde — a l'ecran, un sursaut qu'on rate en clignant des
    * yeux. `DJ_ELAN` le porte a un peu plus de quatre, et l'elan MONTE puis REDESCEND :

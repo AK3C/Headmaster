@@ -176,6 +176,46 @@ setTimeout(async () => {
       tuiles.join(' '));
     R('la vignette CARNETS est la, une seule fois',
       tuiles.filter((t) => t === 'carnets:').length === 1, tuiles.join(' '));
+
+    /* LA VIGNETTE ARCADE — la derniere de la rangee, et la seule qui ETEIGNE quelque
+     * chose. Deux choses ne se verifient qu'ici : qu'elle a bien la taille des deux
+     * autres (le « meme style » demande est une affaire de pixels), et que fermer vide
+     * VRAIMENT le cadre — le faux DOM ne peut pas jouer le minuteur de repli, qui est
+     * le chemin emprunte quand la console ne repond pas. */
+    {
+      const rangee = [...document.querySelectorAll('#wsitems .wi')];
+      const arc = rangee.find((e) => e.classList.contains('arcade'));
+      const atl = rangee.find((e) => e.classList.contains('atelier'));
+      const ra = arc && arc.getBoundingClientRect(), rt = atl && atl.getBoundingClientRect();
+      R('la vignette ARCADE ferme la rangee, a la taille des autres',
+        !!arc && !!atl && rangee[rangee.length - 1] === arc
+          && Math.abs(ra.width - rt.width) < 1 && Math.abs(ra.height - rt.height) < 1,
+        arc ? Math.round(ra.width) + 'x' + Math.round(ra.height) + ' contre '
+          + Math.round(rt.width) + 'x' + Math.round(rt.height) + ' pour l atelier' : 'absente');
+      // ... et elle se tape : rien ne doit la couvrir dans le bandeau
+      const dessus = arc && document.elementFromPoint(ra.left + ra.width / 2, ra.top + ra.height / 2);
+      R('... et rien ne la couvre', !!dessus && dessus.closest('.wi.arcade') !== null, qui(dessus));
+      if (arc) arc.click();
+      await dors(80);
+      R('la taper retire la console de l ecran',
+        document.querySelector('#arcade').hidden === true,
+        'cachee=' + document.querySelector('#arcade').hidden);
+      // LE REPLI : la page ne repond pas (elle n'existe pas dans ce banc), le cadre doit
+      // se vider quand meme — sinon une console muette resterait en vie pour la session.
+      await dors(1700);
+      const src = String(document.querySelector('#arcadeFrame').src || '');
+      R('... et le cadre finit vide, meme sans reponse de la console',
+        /about:blank/.test(src), src || 'vide');
+      touche('Tab'); await dors(120);
+      const rouvre = [...document.querySelectorAll('#wsitems .wi')].find((e) => e.classList.contains('arcade'));
+      if (rouvre) rouvre.click();
+      await dors(80);
+      R('la retaper la rallume et recharge sa page',
+        document.querySelector('#arcade').hidden === false
+          && /arcade\.html/.test(String(document.querySelector('#arcadeFrame').src || '')),
+        'cachee=' + document.querySelector('#arcade').hidden
+          + ' cadre=' + String(document.querySelector('#arcadeFrame').src || '').slice(0, 28));
+    }
     touche('Escape'); await dors(60);
 
     // la regle qui vaut depuis toujours : un projet sans agent ne coute pas une

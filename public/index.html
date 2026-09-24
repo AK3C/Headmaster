@@ -290,7 +290,15 @@
   .wi.arcade .th u.b{height:8px;background:#0f0c05}
   .wi.arcade .cap{background:#14100a}
   .wi.arcade .wn{color:#d29922}
+  /* ALLUMEE, elle reste EN OR. La regle generale `.wi.on` repeint toute vignette ouverte
+     en bleu d'accent : la console y perdait son identite, et l'on se retrouvait avec une
+     vignette eteinte plus coloree que la meme allumee. Deux classes valent mieux qu'une
+     seule ici — c'est la seule chose du bandeau qui TOURNE, elle doit se voir. */
+  .wi.arcade.on{border-color:#8a6a1e;box-shadow:0 0 0 1px rgba(210,153,34,.16)}
+  .wi.arcade.on .cap{background:#1d1608}
+  .wi.arcade.on .wn{color:#ffca4b}
   .wi.arcade:not(.on) .th{opacity:.42}
+  .wi.arcade:not(.on) .wn{color:#7c6733}
   /* LA CONSOLE — les jeux DS, en fenetre posee par-dessus l'app.
      `z-index:30` : au-dessus des trois colonnes ET des univers (20), en dessous du
      voile de depot (50), du menu de l'arbre (60) et des toasts (97-99) — un message
