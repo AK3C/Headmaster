@@ -334,8 +334,17 @@ function djPas(e) {
   /* L'ordre est fige AU DEBUT du tour : un ennemi qu'une alarme fait accourir en plein
    * tour ne joue pas le tour ou il arrive, et un acteur tombe entre-temps ne joue plus —
    * d'ou le `pv > 0` relu au moment d'agir. */
+  /* LES COUPS SE JOUENT L'UN APRES L'AUTRE. Ils partaient tous au meme instant : a
+   * quatre combattants, quatre elans et quatre nombres de degats se superposaient en un
+   * dixieme de seconde et l'on ne savait plus qui avait frappe qui. Seuls les COUPS sont
+   * echelonnes — un deplacement se comprend tout seul —, et l'attente est bornee : le
+   * jeu se joue a quatre dixiemes de seconde par tour, on ne peut pas lui en demander
+   * deux de spectacle. */
+  var rangCoup = 0;
   djOrdre(e).forEach(function (a) {
     if (a.pv <= 0) return;
+    e.retard = Math.min(DJ_ATTENTE, rangCoup * DJ_CADENCE);
+    var avant = a.frappeT;
     if (a.k === 'joueur') {
       var c = a.choix;
       a.choix = null;
@@ -343,7 +352,9 @@ function djPas(e) {
     } else {
       djAgit(e, a, djIA(e, a));
     }
+    if (a.frappeT !== avant) rangCoup++;
   });
+  e.retard = 0;
   // un heros tombe avant son tour garde son choix en main : on le lui reprend
   joueurs.forEach(function (a) { a.choix = null; });
   e.acteurs = e.acteurs.filter(function (a) { return a.pv > 0 || a.k === 'joueur'; });
@@ -401,7 +412,7 @@ function djAgit(e, a, choix) {
     var cibles = djCibles(e, a, mv);
     if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
     mv.reste--;
-    a.frappeT = Date.now(); a.frappeD = a.dir;
+    a.frappeT = Date.now() + (e.retard || 0); a.frappeD = a.dir;
     cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
   }
 }
@@ -433,12 +444,20 @@ function djFrappe(e, a, c, mv) {
   if (!mv) return;
   var r = djDegats(a, c, mv, e.types, Math.random());
   c.pv = Math.max(0, c.pv - r.pts);
-  c.touche = Date.now();
+  /* LE COUP SE VOIT AVANT DE SE LIRE. Tout partait au meme instant : l'elan, le
+   * clignotement de la cible et le nombre de degats se superposaient en un dixieme de
+   * seconde, et avec plusieurs combattants dans le tour on ne savait plus qui avait
+   * frappe qui. `e.retard`, pose par `djPas`, echelonne les coups d'un tour ; et le
+   * nombre, lui, n'apparait qu'une fois l'elan arrive au contact. */
+  var quand = Date.now() + (e.retard || 0);
+  c.touche = quand;
+  djCoup(e, c, (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff'),
+    quand + DJ_ELAN * 0.45);
   var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
     : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
   djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
     a.k === 'joueur' ? 'j' + a.joueur : 'mal');
-  djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a');
+  djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a', quand + DJ_ELAN * 0.5);
   if (c.pv <= 0) {
     djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
       c.k === 'joueur' ? 'mal' : 'bien');
@@ -666,9 +685,29 @@ function djDit(e, texte, classe) {
   if (e.journal.length > 40) e.journal.shift();
 }
 
-function djFlotte(e, a, texte, couleur) {
-  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: Date.now() });
+function djFlotte(e, a, texte, couleur, quand) {
+  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: quand || Date.now() });
   if (e.flottants.length > 20) e.flottants.shift();
+}
+
+/* ============================================ LE COUP QUI SE VOIT ==========
+ * Une attaque n'avait qu'un elan de deux dixiemes de seconde vers la cible : a l'ecran,
+ * un sursaut. On ajoute au POINT D'IMPACT un anneau qui s'ouvre et quelques eclats, A LA
+ * COULEUR DU TYPE — c'est la meme couleur que le bouton qu'on vient de presser, et c'est
+ * ce qui fait comprendre CE QUI a frappe sans lire le journal.
+ *
+ * `quand` peut etre dans le futur : c'est ainsi que les coups d'un meme tour se jouent
+ * l'un apres l'autre au lieu de tous ensemble.
+ */
+var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
+var DJ_CADENCE = 170;       // ce qui separe deux coups d'un meme tour
+var DJ_ATTENTE = 510;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
+
+function djCoup(e, c, couleur, quand) {
+  e.coups = e.coups || [];
+  e.coups.push({ x: c.x, y: c.y, col: couleur || '#fff', t0: quand || Date.now(),
+    a: Math.random() * 6.28 });
+  if (e.coups.length > 12) e.coups.shift();
 }
 
 /* ------------------------------------------------------------- fabriquer un etage ---*/
@@ -1227,6 +1266,7 @@ function djPose(e, etage) {
   e.etage = etage;
   e.descend = false;
   e.flottants = [];
+  e.coups = [];
   var alea = djGraine(graine + 13);
   var depart = djCentre(c.salles[0]);
   // LE DECOR APPARTIENT A LA DESCENTE, PAS A L'ETAGE : tous les etages d'un meme donjon

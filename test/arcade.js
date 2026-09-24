@@ -2186,6 +2186,54 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         opaques.length === 1 && opaques[0] === 'volcan');
     }
 
+    /* ----------------------------- LES COUPS SE JOUENT L UN APRES L AUTRE ---
+     * Une attaque durait deux dixiemes de seconde et tout partait au meme instant :
+     * l elan, le clignotement et le nombre de degats. A quatre combattants, quatre
+     * coups se superposaient et l on ne savait plus qui avait frappe qui.
+     */
+    ok('un coup dure plus de quatre dixiemes de seconde, et deux coups ne se superposent pas',
+      'elan ' + ctx.DJ_ELAN + ' ms · cadence ' + ctx.DJ_CADENCE + ' ms · attente max '
+        + ctx.DJ_ATTENTE + ' ms',
+      ctx.DJ_ELAN >= 380 && ctx.DJ_CADENCE >= 120 && ctx.DJ_ATTENTE >= ctx.DJ_CADENCE);
+    ok('... et l attente reste bornee : le jeu se joue a 0,4 s par tour',
+      ctx.DJ_ATTENTE + ' ms au pire, quel que soit le nombre de combattants',
+      ctx.DJ_ATTENTE <= 700);
+    {
+      // trois ennemis colles au heros : leurs coups doivent s echelonner
+      const carte9 = ctx.djCarte(31, 20, 14);
+      const moi = perso('pousse', 30, 'joueur', 1);
+      const amie = perso('braise', 30, 'joueur', 2);
+      moi.x = 6; moi.y = 6; amie.x = 6; amie.y = 8;
+      const rangs = [[7, 6], [5, 6], [7, 7]].map((q, i) => {
+        const m = perso('gnark', 30, 'ennemi', 0);
+        m.x = q[0]; m.y = q[1];
+        m.moves = [{ id: 'c', nom: 'Charge', type: 'Normal', cat: 'phy', p: 40, pp: 9, reste: 9, zone: 0 }];
+        return m;
+      });
+      const e9 = { carte: carte9, liquide: new Set(), pieges: {}, types: {}, journal: [],
+        flottants: [], coups: [], escalier: { x: -9, y: -9 }, fini: '', tour: 0,
+        acteurs: [moi, amie].concat(rangs) };
+      moi.pv = moi.pvMax * 40; moi.pvMax = moi.pv;     // qu il encaisse les trois coups
+      amie.pv = amie.pvMax * 40; amie.pvMax = amie.pv;
+      moi.choix = { t: 'attend' }; amie.choix = { t: 'attend' };
+      const t0 = Date.now();
+      ctx.djPas(e9);
+      const quand = rangs.filter((m) => m.frappeT).map((m) => m.frappeT - t0).sort((a, b) => a - b);
+      ok('... trois ennemis qui frappent dans le meme tour le font a tour de role',
+        quand.length + ' coups, a ' + quand.join(' / ') + ' ms',
+        quand.length >= 2 && quand[1] - quand[0] >= ctx.DJ_CADENCE - 10);
+      const flot = e9.flottants.map((f) => f.t0 - t0).sort((a, b) => a - b);
+      ok('... et le NOMBRE de degats n arrive qu une fois le coup porte',
+        flot.length + ' nombres, le premier a ' + (flot[0] || 0) + ' ms (le coup part a '
+          + (quand[0] || 0) + ')',
+        flot.length > 0 && flot[0] >= (quand[0] || 0) + ctx.DJ_ELAN * 0.4 - 10);
+      ok('... chaque coup laisse sa marque au point d impact',
+        (e9.coups || []).length + ' impacts pour ' + quand.length + ' coups',
+        (e9.coups || []).length === quand.length);
+      ok('... et le retard est rendu a zero a la fin du tour',
+        'e.retard = ' + e9.retard, !e9.retard);
+    }
+
     /* ---------------------------------------------- LA MINI-CARTE ---
      * L ecran montre onze cases de large sur une carte qui en fait quarante-six : rien
      * ne disait d ou l on venait. Elle ne montre QUE le sol deja vu, et les murs ne s y

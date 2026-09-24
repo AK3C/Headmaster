@@ -437,14 +437,46 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
   if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
 
+  /* L'IMPACT, puis le NOMBRE. Dans cet ordre : on voit le coup porter, et le chiffre
+   * monte de la tete du Pokemon touche. */
+  (e.coups || []).forEach(function (k) {
+    var age = Date.now() - k.t0;
+    if (age < 0 || age > DJ_ELAN) return;
+    var p = age / DJ_ELAN;
+    var cx = ox + k.x * t + t / 2, cy = oy + k.y * t + t * 0.1;
+    g.globalAlpha = (1 - p) * 0.9;
+    g.strokeStyle = k.col;
+    g.lineWidth = Math.max(2, t * 0.1 * (1 - p));
+    g.beginPath(); g.arc(cx, cy, t * (0.12 + p * 0.5), 0, 6.3); g.stroke();
+    g.fillStyle = k.col;
+    for (var i = 0; i < 6; i++) {
+      var a2 = k.a + i * 1.047, d2 = t * (0.1 + p * 0.62);
+      g.beginPath();
+      g.arc(cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2, Math.max(1, t * 0.07 * (1 - p)), 0, 6.3);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+
+  /* LE NOMBRE DE DEGATS, AU-DESSUS DE LA TETE de celui qui les prend. Il vivait neuf
+   * dixiemes de seconde et montait vite : le temps de le lire, il etait parti. Une
+   * seconde et demie, une montee deux fois plus lente, un bond a l'arrivee et un
+   * contour noir — sur un decor clair, un chiffre sans contour se perd. */
   e.flottants.forEach(function (f) {
     var age = Date.now() - f.t0;
-    if (age > 900) return;
-    g.globalAlpha = Math.max(0, 1 - age / 900);
-    g.fillStyle = f.c;
-    g.font = '700 ' + Math.round(t * 0.5) + 'px ui-monospace,monospace';
+    if (age < 0 || age > 1500) return;
+    var p = age / 1500;
+    var bond = age < 160 ? (1 - age / 160) * t * 0.12 : 0;   // il jaillit, puis il monte
+    g.globalAlpha = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
+    g.font = '800 ' + Math.round(t * 0.55) + 'px ui-monospace,monospace';
     g.textAlign = 'center';
-    g.fillText(f.t, ox + f.x * t + t / 2, oy + f.y * t - age / 45);
+    var fx = ox + f.x * t + t / 2;
+    var fy = oy + f.y * t - t * 0.18 - age / 60 + bond;
+    g.lineWidth = Math.max(2, t * 0.05);
+    g.strokeStyle = 'rgba(6,10,16,.85)';
+    g.strokeText(f.t, fx, fy);
+    g.fillStyle = f.c;
+    g.fillText(f.t, fx, fy);
     g.globalAlpha = 1;
   });
   if (absent) djBoussole(g, vx, vy, vw, vh, sources[0], absent);
@@ -1437,11 +1469,17 @@ function djActeurRend(g, a, ox, oy, t) {
     px = ox + (a.ax + (a.x - a.ax) * k) * t + t / 2;
     py = oy + (a.ay + (a.y - a.ay) * k) * t + t / 2;
   }
-  // le coup : un elan vers la cible, plutot qu'une planche d'attaque par espece
+  /* LE COUP : un elan vers la cible, plutot qu'une planche d'attaque par espece. Il
+   * durait deux dixiemes de seconde — a l'ecran, un sursaut qu'on rate en clignant des
+   * yeux. `DJ_ELAN` le porte a un peu plus de quatre, et l'elan MONTE puis REDESCEND :
+   * on voit partir le coup, on voit le contact, on voit revenir.
+   *
+   * `fage` peut etre NEGATIF : les coups d'un meme tour sont echelonnes, et celui-ci
+   * n'a peut-etre pas encore commence. */
   var fage = Date.now() - (a.frappeT || 0);
-  if (fage < 200) {
+  if (fage >= 0 && fage < DJ_ELAN) {
     var d = djDelta(a.frappeD === undefined ? a.dir : a.frappeD);
-    var el = Math.sin((fage / 200) * Math.PI) * t * 0.35;
+    var el = Math.sin((fage / DJ_ELAN) * Math.PI) * t * 0.42;
     px += d[0] * el; py += d[1] * el;
   }
   // L'OMBRE MARQUE LA CASE, et c'est elle qui dit ou le personnage se tient vraiment :
@@ -1472,7 +1510,8 @@ function djActeurRend(g, a, ox, oy, t) {
     g.stroke();
   }
   var im = djImage(a.num, a.forme);
-  var clignote = Date.now() - (a.touche || 0) < 260 && Math.floor(Date.now() / 60) % 2 === 0;
+  var tage = Date.now() - (a.touche || 0);
+  var clignote = tage >= 0 && tage < 480 && Math.floor(Date.now() / 75) % 2 === 0;
   if (clignote) g.globalAlpha = 0.45;
   /* A L'ARRET, ON JOUE L'ATTENTE. Un personnage fige sur l'image 0 de sa marche se lit
    * comme une vignette collee sur le decor — et dans un jeu au tour par tour, l'arret
