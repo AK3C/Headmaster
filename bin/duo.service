@@ -18,6 +18,9 @@ Environment=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
 # quelque chose derriere : un jeu. Le 8787 — l'app, les agents, le terminal — reste
 # ferme, et c'est toute la raison d'avoir ecrit un service a part.
 Environment=PD_DUO_PORT=443
+# Le nom public : c'est celui que porte le certificat, et celui que l'app compose dans
+# le lien. Le salon l'ecrit dans duo.json a chaque demarrage.
+Environment=PD_DUO_HOTE=vps-c4b96519.vps.ovh.net
 # Le certificat est une COPIE deposee par certbot (bin/duo-cert.sh) : /etc/letsencrypt
 # est en 0700 root, et le salon tourne en `ubuntu`.
 Environment=PD_DUO_CERT=/home/ubuntu/.claude/phone_director/certs-duo/cert.pem

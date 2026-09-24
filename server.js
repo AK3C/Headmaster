@@ -5717,6 +5717,30 @@ async function handle(req, res, url) {
   // local repond-il, et avons-nous un compte enregistre ?
   // Le type et la puissance de chaque attaque, lus dans le dex du simulateur local.
   // --- DONJON MYSTERE ---
+  /**
+   * L'ADRESSE DU SALON — celle qu'on donne a l'ami, et celle qu'on ouvre soi-meme.
+   *
+   * Elle vit dans `duo.json`, qu'ecrit `bin/duo.js` : le secret (tire une fois, jamais
+   * change) et le nom public de la machine. On ne la fabrique pas ici — ce serait une
+   * deuxieme verite, et le jour ou le salon changerait de nom l'arcade ouvrirait une
+   * page morte.
+   *
+   * Elle ne sort que par l'app, qui n'est joignable que par Tailscale : le secret ne
+   * transite donc jamais sur l'Internet ouvert.
+   */
+  if (req.method === 'GET' && p === '/api/duo') {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'duo.json'), 'utf8'));
+      if (!d || !d.secret) return send(res, 404, { error: 'pas de salon' });
+      const hote = d.hote || '';
+      if (!hote) return send(res, 200, { secret: d.secret, url: '', error: 'salon sans nom public' });
+      const port = d.port && +d.port !== 443 ? ':' + d.port : '';
+      return send(res, 200, { url: `https://${hote}${port}/duo/${d.secret}`, hote, secret: d.secret });
+    } catch (e) {
+      return send(res, 404, { error: 'pas de salon' });
+    }
+  }
+
   if (req.method === 'GET' && p === '/api/pmd/monde') {
     return send(res, 200, await pmdMonde(), { 'cache-control': 'public, max-age=3600' });
   }

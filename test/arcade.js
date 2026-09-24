@@ -253,13 +253,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // le Donjon : elles se lancent comme des cartouches, elles se rangent comme telles.
   // (Le compte etait reste a trois quand le Donjon est arrive : le banc disait rouge
   // pour un rayon parfaitement juste.)
-  // deux cartouches posees + Showdown + les DEUX modes du donjon
+  // deux cartouches posees + Showdown + les deux modes du donjon + le jeu a deux en ligne
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 5);
+    el('rliste').children.length === 6);
   ok('... et le donjon est LA EN DEUX MODES, storyline et dungeon crawler',
     [el('rliste').children[3].id, el('rliste').children[4].id].join(' + '),
     el('rliste').children[3].id === 'romDonjonHistoire'
       && el('rliste').children[4].id === 'romDonjon');
+  // LE JEU A DEUX EN LIGNE EST UNE CARTOUCHE, pas un reglage cache : il se lance, donc
+  // il se range dans le rayon — et EN DERNIER, apres les deux modes locaux, parce qu'il
+  // demande un ami en face.
+  ok('... et le jeu a deux en ligne ferme la marche',
+    (el('rliste').children[5] || {}).id, 'romDuo');
   ok('... et Showdown vient apres les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
     el('rliste').children[2].id === 'romShowdown');

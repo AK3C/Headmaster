@@ -202,6 +202,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
    fait deja du 2:3, et se battre demande exactement ces deux zones : ce qu'on regarde,
    et ce qu'on touche. Le client officiel entasse les deux dans une page qui ne se
    coupe pas ; c'est la raison d'en ecrire un. */
+/* LE DONJON A DEUX : la page du salon prend tout, avec une barre par-dessus. Elle
+ * doit rester MINCE — le jeu est deja coupe en deux (le donjon en haut, la plaque en
+ * bas), lui voler trente pixels de plus se paie sur les deux. */
+#duo{position:fixed;inset:0;display:none;background:#05070c}
+#duo.on{display:block}
+#duoCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#05070c}
+#duoBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#duoBarre .sp{flex:1}
+#duoBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#duoBarre button:active{background:#1d2a3a}
 #ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #ps.on{display:flex}
@@ -313,6 +327,24 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 </section>
 
 <!-- ------------------------------------------------------------- SHOWDOWN -->
+<!-- LE DONJON A DEUX, EN LIGNE. On y pose la page du SALON telle quelle : c'est un
+     autre serveur (`duo.service`, sur le nom public de la machine), un autre origine,
+     et surtout le meme jeu. La refaire ici en donnerait une deuxieme version a tenir a
+     jour — et c'est justement ce qu'on a evite en ecrivant `duo.html`.
+
+     Le cadre n'est rempli qu'a l'ouverture et VIDE a la fermeture : une page laissee
+     dans un iframe cache continue de tourner, garde son flux ouvert et compte comme
+     un joueur present — l'ami attendrait un coequipier qui ne joue plus. -->
+<section id="duo">
+  <iframe id="duoCadre" title="Donjon Mystère à deux" allow="autoplay"></iframe>
+  <div id="duoBarre">
+    <span id="duoQui">joueur 1</span>
+    <span class="sp"></span>
+    <button id="duoLien">copier le lien de l'ami</button>
+    <button id="duoQuitte">quitter</button>
+  </div>
+</section>
+
 <section id="ps">
   <div id="psHaut">
     <div id="psTerrain">
@@ -552,6 +584,80 @@ function carteShowdown() {
   return b;
 }
 
+/**
+ * LA CARTOUCHE « A DEUX, EN LIGNE ». Elle n'ouvre pas une partie locale : elle ouvre la
+ * page du SALON, ou le second joueur peut etre a l'autre bout du pays. C'est pour ca
+ * qu'elle est a part du Dungeon Crawler, qui se joue a deux sur le MEME ecran — ce sont
+ * deux soirees differentes, pas un reglage.
+ *
+ * Un tap : on descend, place 1, c'est nous qui commandons la partie. Un appui long :
+ * le lien de l'ami dans le presse-papier — c'est la seule chose qu'on ait a lui
+ * envoyer, et elle ne change jamais.
+ */
+function carteDuo() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romDuo';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#2f7fd6';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Donjon Mystère — À deux, en ligne';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'ton ami sur son PC · appui long : copier son lien';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => duoOuvre();
+  b.oncontextmenu = (e) => { e.preventDefault(); duoCopie(); };
+  return b;
+}
+
+/** L'adresse du salon, demandee a l'app (qui la lit dans `duo.json`). On la garde apres
+ *  le premier appel : elle ne change jamais, c'est toute sa raison d'etre. */
+let DUO_URL = null;
+async function duoAdresse() {
+  if (DUO_URL) return DUO_URL;
+  try {
+    const d = await (await fetch(api('/api/duo'))).json();
+    if (d && d.url) DUO_URL = d.url;
+  } catch (e) {}
+  return DUO_URL;
+}
+
+async function duoOuvre() {
+  const u = await duoAdresse();
+  if (!u) return bulle('le salon ne repond pas — service duo arrete ?', 2600);
+  $('#rayon').classList.add('off');
+  $('#duo').classList.add('on');
+  // `?j=1` : on commande la descente. Sans le parametre on serait le joueur 2, c'est-a
+  // -dire l'ami — et deux joueurs 2 attendraient un joueur 1 qui n'existe pas.
+  $('#duoCadre').src = u + '?j=1';
+}
+
+function duoFerme() {
+  $('#duo').classList.remove('on');
+  // VIDER, pas cacher : la page garde un flux ouvert, et le salon compte un flux ouvert
+  // comme un joueur present. Cachee, elle ferait attendre l'ami indefiniment au lieu de
+  // rendre le heros a la machine.
+  $('#duoCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+async function duoCopie() {
+  const u = await duoAdresse();
+  if (!u) return bulle('le salon ne repond pas — service duo arrete ?', 2600);
+  try {
+    await navigator.clipboard.writeText(u);
+    bulle('lien de l\'ami copié', 2200);
+  } catch (e) {
+    // Safari refuse le presse-papier hors geste direct : plutot que de ne rien dire, on
+    // montre le lien — il se recopie a la main, et au moins il est sous les yeux.
+    bulle(u, 6000);
+  }
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
@@ -622,6 +728,9 @@ function poseSansDump(l, q) {
   if (!q || 'donjon mystere pokemon dungeon crawler deux joueurs'.includes(q)) {
     l.appendChild(carteDonjon('crawler'));
   }
+  if (!q || 'donjon mystere en ligne a deux ami multijoueur reseau'.includes(q)) {
+    l.appendChild(carteDuo());
+  }
 }
 
 async function retire(r) {
@@ -632,6 +741,9 @@ async function retire(r) {
   });
   chargeRayon();
 }
+
+$('#duoQuitte').onclick = duoFerme;
+$('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);
 $('#bMaj').onclick = chargeRayon;

@@ -139,7 +139,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (394 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (395 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -276,11 +276,22 @@ Points a ne jamais perdre de vue :
   `djMovesDe` (qui garde les quatre DERNIERS coups) jette Fatal-Foudre au profit de
   Vive-Attaque, par ordre alphabetique.
 - **LE DONJON A DEUX EN LIGNE : un salon a part, jamais le 8787.** `duo.service`
-  (`bin/duo.js`, port **8790**) est un PROCESSUS SEPARE qui ne sait faire qu'une chose :
-  jouer une partie de donjon. Ni agents, ni `/api/shell`, ni fichiers hors
-  `public/jeu` — c'est la condition pour qu'il puisse, un jour, etre joignable de
-  l'exterieur. Aujourd'hui il ne l'est pas : `ufw` reste en `deny incoming` et on y va
-  par Tailscale.
+  (`bin/duo.js`) est un PROCESSUS SEPARE qui ne sait faire qu'une chose : jouer une
+  partie de donjon. Ni agents, ni `/api/shell`, ni fichiers hors `public/jeu` — c'est la
+  condition pour qu'il soit, lui, **joignable de l'exterieur** : depuis le 24 septembre
+  2026 il ecoute sur le **443** avec un certificat Let's Encrypt, et c'est le seul port
+  de cette machine ouvert sur Internet avec quelque chose derriere. Le 8787 reste ferme
+  et ne passe que par `tailscale0`. Details d'infrastructure dans le RUNBOOK.
+  - **On y entre par une CARTOUCHE** (`carteDuo` dans `arcade.html`, id `romDuo`) : un
+    tap ouvre la page du salon en place 1 dans un cadre plein ecran (`#duo`), un appui
+    long copie le lien de l'ami. Le cadre est **vide** a la fermeture (`about:blank`) et
+    pas seulement cache : une page laissee dans un iframe garde son flux ouvert, et le
+    salon compte un flux ouvert comme un joueur present — l'ami attendrait un coequipier
+    qui ne joue plus au lieu de le voir rendu a la machine.
+  - **L'adresse ne se fabrique qu'a UN endroit** : `bin/duo.js` ecrit son secret et son
+    nom public (`PD_DUO_HOTE`) dans `duo.json`, et `GET /api/duo` la compose pour
+    l'arcade. La recomposer dans la page en ferait une deuxieme verite, fausse le jour
+    ou le salon change de nom.
   - **L'ARBITRE EST ICI, PAS SUR L'IPAD.** Les regles tirent au sort a chaque coup
     (`Math.random` dans `djFrappe`, dans l'IA, dans le peuplement) : deux simulations
     divergeraient au premier critique, il faut donc un seul cerveau. Et ce cerveau ne

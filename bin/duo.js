@@ -66,11 +66,24 @@ function secret() {
   let b = a;
   while (b === a) b = MOTS[crypto.randomInt(0, MOTS.length)];
   const s = `${n}-${a}-${b}`;
+  ecris({ secret: s, depuis: new Date().toISOString() });
+  return s;
+}
+
+/**
+ * CE QUE L'APP DOIT SAVOIR DU SALON : son secret et son nom public. Elle lit ce fichier
+ * pour composer le lien (`GET /api/duo`) — la cartouche « a deux » de l'arcade ouvre
+ * exactement cette adresse-la. Le salon est le seul a connaitre les deux, il les ecrit
+ * donc lui-meme plutot que de laisser l'app les deviner.
+ */
+function ecris(bouts) {
+  let d = {};
+  try { d = JSON.parse(fs.readFileSync(FICHIER, 'utf8')) || {}; } catch (e) {}
+  Object.assign(d, bouts);
   try {
     fs.mkdirSync(ETAT, { recursive: true });
-    fs.writeFileSync(FICHIER, JSON.stringify({ secret: s, depuis: new Date().toISOString() }, null, 2));
+    fs.writeFileSync(FICHIER, JSON.stringify(d, null, 2));
   } catch (e) {}
-  return s;
 }
 
 const SECRET = process.env.PD_DUO_SECRET || secret();
@@ -392,8 +405,15 @@ function ecoute() {
 
 const { s: serveur, schema } = ecoute();
 
+const HOTE = process.env.PD_DUO_HOTE || '';
+
 serveur.listen(PORT, () => {
-  process.stdout.write(`salon duo sur ${schema}://0.0.0.0:${PORT}${BASE}\n`);
+  // Le nom public et le port sont RELUS a chaque demarrage : changer le service suffit,
+  // il n'y a pas de fichier a editer a la main derriere.
+  if (HOTE) ecris({ hote: HOTE, port: PORT, schema });
+  const adresse = HOTE ? `${schema}://${HOTE}${PORT === 443 ? '' : ':' + PORT}${BASE}`
+    : `${schema}://0.0.0.0:${PORT}${BASE}`;
+  process.stdout.write(`salon duo sur ${adresse}\n`);
 });
 
 module.exports = { P, BASE, SECRET };
