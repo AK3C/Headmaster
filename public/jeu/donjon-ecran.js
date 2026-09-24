@@ -304,10 +304,36 @@ function djChoisit(a, choix) {
 }
 
 /**
- * LE STYLET. On tape une case : collee, c'est un pas (ou un coup si quelqu'un l'occupe) ;
- * loin, c'est un pas DANS SA DIRECTION. Un doigt sur une carte veut aller la ou il
- * pointe — lui demander de viser une croix directionnelle serait lui retirer le seul
- * avantage qu'il a sur le clavier.
+ * OU VA-T-ON, QUAND LE STYLET EST LA ? Le heros est le centre, la pointe donne la
+ * direction : c'est un manche a balai pose sur le personnage, et non une case a viser.
+ *
+ * La regle d'avant prenait le SIGNE de l'ecart en cases (`Math.sign(tx - a.x)`), ce qui
+ * rendait une diagonale des que la pointe n'etait pas parfaitement alignee : montrer un
+ * point cinq cases a droite et une case en bas faisait marcher en biais alors qu'on
+ * demandait visiblement « a droite ». On decoupe donc le tour en HUIT SECTEURS de
+ * quarante-cinq degres et on prend celui ou tombe la pointe — au-dessus, c'est le haut ;
+ * au-dessus et un peu a droite, c'est encore le haut, jusqu'a vingt-deux degres et demi.
+ *
+ * `dx` et `dy` sont en pixels, du heros vers la pointe ; l'axe Y descend, comme partout
+ * dans un canvas.
+ */
+function djDirVers(dx, dy) {
+  var secteurs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  var k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return secteurs[((k % 8) + 8) % 8];
+}
+
+/** LE POINT MORT, en part de case. La pointe posee SUR le heros ne le fait pas partir au
+ *  hasard : elle passe le tour — c'est la seule facon d'attendre au stylet depuis que la
+ *  rangee de boutons a ete rendue au donjon. Un tiers de case : il faut viser le
+ *  personnage pour l'obtenir, on ne tombe pas dedans par accident. */
+var DJ_MORT = 0.33;
+
+/**
+ * LE STYLET. Tant que la pointe est sur l'ecran du haut, le heros MARCHE VERS ELLE —
+ * n'importe ou, pas seulement sur une case voisine. Un doigt sur une carte veut aller la
+ * ou il pointe ; lui demander de viser une croix directionnelle serait lui retirer le
+ * seul avantage qu'il a sur le clavier.
  */
 function djVise(cx, cy) {
   var a = djJoueur(1);
@@ -330,10 +356,14 @@ function djVise(cx, cy) {
     ox = (lv - 1) / 2 - a.x * t - t / 2;
     oy = H / 2 - a.y * t - t / 2;
   }
-  var tx = Math.floor((px - ox) / t), ty = Math.floor((py - oy) / t);
-  var dx = Math.sign(tx - a.x), dy = Math.sign(ty - a.y);
-  if (!dx && !dy) return djChoisit(a, { t: 'attend' });
-  djChoisit(a, { t: 'pas', dx: dx, dy: dy });
+  // le heros a l'ecran, et le vecteur qui va de lui a la pointe
+  var hx = ox + a.x * t + t / 2, hy = oy + a.y * t + t / 2;
+  var vx2 = px - hx, vy2 = py - hy;
+  if (Math.abs(vx2) < t * DJ_MORT && Math.abs(vy2) < t * DJ_MORT) {
+    return djChoisit(a, { t: 'attend' });
+  }
+  var d = djDirVers(vx2, vy2);
+  djChoisit(a, { t: 'pas', dx: d[0], dy: d[1] });
 }
 
 /* -------------------------------------------------------------- ouvrir, fermer ---*/

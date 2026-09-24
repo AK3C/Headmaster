@@ -2094,6 +2094,32 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... ni a terre', 'K.O. : ' + ctx.djDoigtPeut(e, h), ctx.djDoigtPeut(e, h) === false);
     h.pv = h.pvMax;
 
+    /* ------------------------- LE STYLET EST UN MANCHE, PAS UNE CASE A VISER ---
+     * La direction se prenait sur le SIGNE de l ecart en cases : montrer un point cinq
+     * cases a droite et une case en bas faisait marcher EN BIAIS alors qu on demandait
+     * visiblement « a droite ». Le tour est decoupe en huit secteurs de quarante-cinq
+     * degres, et c est celui ou tombe la pointe qui decide.
+     */
+    const dir = (dx, dy) => ctx.djDirVers(dx, dy).join(',');
+    ok('la pointe droit au-dessus du heros le fait monter',
+      '0,-100 -> ' + dir(0, -100), dir(0, -100) === '0,-1');
+    ok('... droit en dessous, descendre ; a gauche, a gauche',
+      '0,100 -> ' + dir(0, 100) + ' | -100,0 -> ' + dir(-100, 0),
+      dir(0, 100) === '0,1' && dir(-100, 0) === '-1,0');
+    ok('... loin a droite et un peu en bas, c est A DROITE et non en biais',
+      '5 cases a droite, 1 en bas (300,60) -> ' + dir(300, 60), dir(300, 60) === '1,0');
+    ok('... la diagonale ne sort que dans son secteur, a 45 degres',
+      '(100,100) -> ' + dir(100, 100) + ' | (100,30) -> ' + dir(100, 30)
+        + ' | (100,70) -> ' + dir(100, 70),
+      dir(100, 100) === '1,1' && dir(100, 30) === '1,0' && dir(100, 70) === '1,1');
+    ok('... et les huit secteurs sont tous atteignables, sans trou ni doublon',
+      [...new Set([0, 1, 2, 3, 4, 5, 6, 7].map((k) => dir(Math.cos(k * Math.PI / 4) * 100,
+        Math.sin(k * Math.PI / 4) * 100)))].length + ' directions distinctes sur 8',
+      new Set([0, 1, 2, 3, 4, 5, 6, 7].map((k) => dir(Math.cos(k * Math.PI / 4) * 100,
+        Math.sin(k * Math.PI / 4) * 100))).size === 8);
+    ok('... le point mort ne prend qu un tiers de case autour du heros',
+      'DJ_MORT = ' + ctx.DJ_MORT, ctx.DJ_MORT > 0.2 && ctx.DJ_MORT < 0.5);
+
     /* LA CADENCE. Le tour se resout en 130 ms : laisse libre, le heros traversait la
      * salle a la vitesse ou le moteur sait la calculer, et on lachait le stylet trois
      * cases trop loin. Un pas maintenu prend 0,4 s — et une seconde des qu'un ennemi
