@@ -443,7 +443,8 @@ var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
 var DJ_MODE = 'crawler';
 var DJ_SAUVE = null;
 var DJ_DEPART = ['pikachu', 'kubfu'];   // les deux qu'on a des le premier jour
-var DJ_RECRUE = 0.18;                   // un ennemi battu sur cinq demande a suivre
+/* `DJ_RECRUE` a demenage dans les regles : le salon du jeu a deux ne charge pas ce
+ * fichier-ci, et chaque ennemi abattu y cassait le tour. */
 
 function djSauveNeuve() {
   return {
@@ -1035,13 +1036,9 @@ if ($('#djBeau')) {
  * un ennemi qui SURGIT pendant l'attente de l'allonger avant meme le pas suivant.
  */
 var DJ_DOIGT = null;
-var DJ_PAS_CALME = 400;      // un tour, stylet maintenu, personne en vue
-/* UN TOUR DE COMBAT DOIT CONTENIR SES COUPS. Il valait une seconde tout rond, ce qui
- * suffisait quand deux coups d'un meme tour se chevauchaient. Depuis qu'ils se SUIVENT
- * (`DJ_CADENCE`), le dernier d'une melee a quatre se termine vers 1,3 s : a une seconde
- * par tour, le tour suivant repartait par-dessus la fin du precedent et l'on revoyait
- * le meme empilement qu'on venait de defaire. */
-var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
+/* `DJ_PAS_CALME`, `DJ_PAS_COMBAT` et `djPlancher` ont rejoint `donjon-regles.js` :
+ * c'est la vitesse a laquelle le jeu avance quand on le pousse, et le salon du jeu a
+ * deux s'en sert pour ne pas etre plus lent que la meme partie jouee ici. */
 
 /** Un pas de plus est-il permis maintenant ? */
 function djDoigtPeut(e, a) {
@@ -1064,7 +1061,7 @@ function djDoigtPeut(e, a) {
  *  battement donne la cadence, la pointe ne fait plus que viser. Deux horloges l'une
  *  sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet un toutes les
  *  0,5 s. */
-function djDoigtDelai(e) { return DJ_LIVE ? 0 : (djEnnemiProche(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME); }
+function djDoigtDelai(e) { return DJ_LIVE ? 0 : djPlancher(e); }
 
 /**
  * COMBIEN DE TEMPS DURE LE TOUR EN COURS — la seule chose que le rendu a besoin de

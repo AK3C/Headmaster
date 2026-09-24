@@ -115,6 +115,24 @@ async function amontVivant() {
   } catch (e) { return false; }
 }
 
+/** Le monde et les repertoires viennent de l'app, comme pour le salon : le banc en a
+ *  besoin pour fabriquer une vraie partie hors du reseau. */
+function jsonAmont(chemin) {
+  return new Promise((resolve, reject) => {
+    const req = require('https').request({
+      host: '127.0.0.1', port: 8787, path: chemin, method: 'GET',
+      rejectUnauthorized: false, timeout: 15000,
+    }, (res) => {
+      const b = [];
+      res.on('data', (d) => b.push(d));
+      res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(b).toString('utf8'))); } catch (e) { reject(e); } });
+    });
+    req.on('timeout', () => req.destroy(new Error('delai')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 (async () => {
   if (!await amontVivant()) {
     process.stdout.write('duo : le serveur de l\'app ne repond pas sur 8787 — banc saute\n');
@@ -208,6 +226,28 @@ async function amontVivant() {
     ok('le monde avance pendant qu on reflechit', parti);
   }
 
+  {
+    // LE PLANCHER. Quand les DEUX ont choisi, le tour n'attend pas le battement : il
+    // part des 400 ms, la vitesse du jeu local stylet maintenu. Sans cette regle, une
+    // partie en ligne etait 25 % plus lente que la meme partie jouee sur l'iPad, et ca
+    // se sentait a chaque pas.
+    const depart = (e1.vu.tour || e1.vu.etage).tour;
+    const t0 = Date.now();
+    // on repose l'intention a chaque bulletin, comme un doigt maintenu
+    const tenir = setInterval(() => {
+      demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'attend' } });
+      demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'attend' } });
+    }, 120);
+    const bouge = await jusqua('le tour part sans attendre le battement',
+      () => (e1.vu.tour || {}).tour > depart, 3000);
+    const mis = Date.now() - t0;
+    clearInterval(tenir);
+    ok('deux joueurs decides ne subissent pas le battement', bouge);
+    // 400 ms de plancher, et on ne doit pas non plus descendre en dessous : deux
+    // joueurs rapides feraient tourner le donjon a la vitesse du reseau.
+    ok('... et le tour ne part pas avant le plancher', mis >= 380, true);
+  }
+
   // … et on peut reprendre son temps : le tour par tour reste a une pression.
   ok('le rythme se change', (await demande('POST', `${BASE}/api/live`, { on: false })).json.live, false);
   {
@@ -288,6 +328,7 @@ async function amontVivant() {
     const vm = require('vm');
     const fs = require('fs');
     const JEU = path.join(RACINE, 'public', 'jeu');
+    const MINUTEURS = [];
     // Un contexte 2D qui accepte tout : on ne verifie pas le dessin, on verifie les
     // DECISIONS que le dessin prend au passage.
     const g2d = new Proxy({}, {
@@ -296,21 +337,38 @@ async function amontVivant() {
         ? '' : () => ({ addColorStop() {} })),
       set: () => true,
     });
-    const faux = (w, h) => ({
-      clientWidth: w, clientHeight: h, width: w, height: h, getContext: () => g2d,
-      classList: { add() {}, remove() {}, toggle() {} }, style: {}, children: [{ style: {} }],
-      textContent: '', appendChild() {}, setAttribute() {}, getAttribute() {}, addEventListener() {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
-    });
+    // Un faux element qui RETIENT ce qu'on lui pose — ses classes et ses enfants. Le
+    // premier harnais jetait tout : on ne pouvait rien verifier de l'ecran de fin, qui
+    // est fait exactement de ca (une classe qu'on retire, des lignes qu'on ajoute).
+    const faux = (w, h) => {
+      const cls = new Set();
+      return {
+        clientWidth: w, clientHeight: h, width: w, height: h, getContext: () => g2d,
+        classList: {
+          add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c),
+          toggle: (c, f) => (f === undefined ? (cls.has(c) ? cls.delete(c) : cls.add(c))
+            : (f ? cls.add(c) : cls.delete(c))),
+        },
+        style: {}, children: [{ style: {} }], kids: [],
+        textContent: '', appendChild(k) { this.kids.push(k); return k; },
+        setAttribute() {}, getAttribute() {}, addEventListener() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
+      };
+    };
     const els = {};
     const page = vm.createContext({
       $: (sel) => (els[sel] = els[sel] || faux(sel === '#djVue' ? 1280 : 100, sel === '#djVue' ? 500 : 40)),
       api: (p) => p, DUO_BASE: '/duo/essai', console,
       window: { devicePixelRatio: 1, addEventListener() {}, URLSearchParams },
       document: { createElement: () => faux(40, 40), querySelector: (sel) => els[sel] },
+      // Le minuteur de l'ecran de fin se VERIFIE : on garde ce qu'on nous demande de
+      // differer, avec son delai, et on le declenche a la main.
+      // (pose plus bas — voir `MINUTEURS`)
       location: { search: '' }, URLSearchParams, performance: { now: () => Date.now() },
       atob: (x) => Buffer.from(x, 'base64').toString('binary'),
-      requestAnimationFrame: () => 0, setInterval: () => 0, setTimeout: () => 0,
+      requestAnimationFrame: () => 0, setInterval: () => 0,
+      setTimeout: (fn, ms) => { MINUTEURS.push({ fn, ms }); return MINUTEURS.length; },
+      clearTimeout: (id) => { if (MINUTEURS[id - 1]) MINUTEURS[id - 1].annule = true; },
       fetch: () => Promise.reject(new Error('pas de reseau')),
       EventSource: function () { this.addEventListener = () => {}; this.close = () => {}; },
       Date, Math, JSON, Set, Uint8Array, Object,
@@ -350,6 +408,106 @@ async function amontVivant() {
     ok('... et a huit', tourDe(8), true);
     ok('... mais se recolle quand on se rejoint vraiment', tourDe(7), false);
     ok('... et se recoupe si l on repart', tourDe(12), true);
+
+    /* ------------------------- L'ECRAN DE FIN N'ARRIVE PAS AVANT LE COUP ------
+     * Le bulletin qui annonce la fin est aussi celui qui porte le coup fatal : pose a
+     * l'instant ou il arrive, l'ecran de fin le recouvrait dans la meme image. On
+     * voyait « votre equipe est tombee » sans avoir vu QUI avait frappe — le dernier
+     * tour de la descente etait le seul qu'on ne regardait jamais.
+     */
+    MINUTEURS.length = 0;
+    page.duoAttente(false);          // on est en jeu : l'ecran d'attente est ecarte
+    partie.fini = 'perdu';
+    partie.etage = 3;
+    partie.acteurs[0].pv = 0; partie.acteurs[1].pv = 0;
+    partie.journal = [
+      { t: 'Étage 3 — la forêt.', c: 'bien' },
+      { t: 'Nidoran utilise Double-Dard. −9 PV.', c: 'mal' },
+      { t: 'Pikachu est K.O. !', c: 'mal' },
+    ];
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('la fin ne recouvre pas le donjon tout de suite',
+      els['#att'] && els['#att'].classList.contains('off'), true);
+    ok('... elle est programmee, et laisse voir le dernier coup',
+      MINUTEURS.length === 1 && MINUTEURS[0].ms >= 1500 && MINUTEURS[0].ms <= 4000, true);
+    // le temps passe : l'ecran de fin tombe, et il DIT ce qui nous a tues
+    MINUTEURS[0].fn();
+    ok('puis elle arrive', els['#att'].classList.contains('off'), false);
+    ok('... elle nomme l etage ou l on est tombe',
+      /étage 3/i.test(els['#attP'].textContent), true);
+    const lignes = (els['#attJ'].kids || []).map((k) => k.textContent);
+    ok('... et elle porte le coup qui nous a tues, puis le K.O.',
+      lignes.join(' | '), 'Nidoran utilise Double-Dard. −9 PV. | Pikachu est K.O. !');
+    // une nouvelle descente pendant l'attente ANNULE l'ecran de fin : sans ca il
+    // tombait par-dessus l'etage qu'on venait de rouvrir
+    MINUTEURS.length = 0;
+    partie.fini = 'perdu';
+    page.duoApplique(DUO.etat(partie, false), false);
+    partie.fini = ''; partie.acteurs[0].pv = 20; partie.acteurs[1].pv = 20;
+    page.duoApplique(DUO.etat(partie, true), true);
+    ok('une nouvelle descente annule l ecran de fin en attente',
+      MINUTEURS.filter((m) => !m.annule).length, 0);
+  }
+
+  /* ============================== LES REGLES NE CONNAISSENT PAS L'ECRAN ==========
+   * LE PIEGE QUI A COUTE LE PLUS CHER DU JEU A DEUX, et il ne se voit que d'ici : le
+   * salon charge `donjon-regles.js` et `donjon-rendu.js`, JAMAIS `donjon-ecran.js` —
+   * il n'a pas d'ecran. Toute regle qui lisait un global de l'ecran levait donc
+   * `ReferenceError` au beau milieu du tour, la partie etait rendue, et les deux
+   * joueurs voyaient l'ecran de fin surgir en pleine victoire.
+   *
+   * Deux l'ont fait pour de vrai : `DJ_RECRUE` (chaque ennemi abattu par un heros) et
+   * `DJ_MODE` (l'instant precis ou l'equipe tombe — d'ou un ecran de fin qui arrivait
+   * AVANT le bulletin du coup fatal, donc sans rien montrer).
+   *
+   * On verifie les deux bouts : la lettre (aucun nom de l'ecran lu sans `typeof`) et
+   * l'usage (une vraie partie, un ennemi abattu, une equipe qui tombe).
+   */
+  {
+    const fs = require('fs');
+    const JEU = path.join(RACINE, 'public', 'jeu');
+    const propre = (f) => fs.readFileSync(path.join(JEU, f), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+    const ecran = propre('donjon-ecran.js');
+    const dehors = propre('donjon-regles.js') + '\n' + propre('donjon-rendu.js');
+    const declares = (src, re) => {
+      const out = new Set();
+      for (const m of src.matchAll(re)) out.add(m[1] || m[2]);
+      return out;
+    };
+    const RE = /^(?:function\s+([A-Za-z_$][\w$]*)|var\s+([A-Za-z_$][\w$]*))/gm;
+    const aLEcran = declares(ecran, RE);
+    const ici = declares(dehors, RE);
+    const nus = [...aLEcran].filter((n) => !ici.has(n)
+      && new RegExp('\\b' + n + '\\b').test(dehors)
+      && !new RegExp('typeof\\s+' + n + '\\b').test(dehors));
+    ok('aucun global de l ecran n est lu par les regles sans « typeof »', nus, []);
+  }
+
+  {
+    // ... et la meme chose eprouvee pour de vrai, sur l'arbitre charge comme le salon
+    // le charge : un ennemi abattu, puis l'equipe qui tombe.
+    const DUO = require('../lib/duo');
+    const ctx = DUO.charge();
+    DUO.poseMonde(ctx, await jsonAmont('/api/pmd/monde'));
+    for (const id of ['pikachu', 'kubfu']) {
+      DUO.poseApprend(ctx, id, await jsonAmont('/api/pmd/apprend?id=' + id));
+    }
+    const e = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+    const h = DUO.heros(e, 1);
+    let m = (e.acteurs || []).find((a) => a.k === 'ennemi');
+    if (!m) { m = ctx.djEnnemi(e, e.etage); e.acteurs.push(m); }
+    m.x = h.x + 1; m.y = h.y; m.pv = 1;      // colle au heros, a un souffle de la mort
+    let casse = '';
+    try { ctx.DJ = e; ctx.djFrappe(e, h, m, h.moves[0]); } catch (err) { casse = String(err.message); }
+    ok('abattre un ennemi ne casse pas le tour', casse, '');
+    ok('... et il est bien tombe', m.pv, 0);
+
+    e.acteurs.filter((a) => a.k === 'joueur').forEach((a) => { a.pv = 0; });
+    let casse2 = '';
+    try { ctx.DJ = e; ctx.djFinEtage(e); } catch (err) { casse2 = String(err.message); }
+    ok('l equipe qui tombe ne casse pas le tour non plus', casse2, '');
+    ok('... et la descente se conclut proprement', e.fini, 'perdu');
   }
 
   /* ------------------------------------------------- le battement RALENTIT ------- */

@@ -50,6 +50,17 @@
   #att h1{font-size:19px;font-weight:600;margin:0}
   #att p{margin:0;color:#8ea0b8;font-size:13.5px;max-width:34ch}
   #att code{color:#c7d6ea;background:#111a26;border-radius:6px;padding:2px 7px;font-size:12.5px}
+  /* CE QUI NOUS A TUES. Les deux ou trois dernieres lignes du journal, reprises sur
+     l'ecran de fin : elles vivent en bas du donjon, que cet ecran recouvre — et c'est
+     precisement la chose qu'on veut lire quand on vient de tomber. Memes couleurs que
+     le journal, pour qu'on les reconnaisse sans les relire. */
+  #attJ{display:none;flex-direction:column;gap:3px;margin-top:2px;padding:9px 13px;
+    border-radius:10px;background:#0c131d;border:1px solid #1b2636;
+    font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c3cfe0;
+    max-width:44ch;text-align:left}
+  #attJ:not(:empty){display:flex}
+  #attJ .mal{color:#ff9d8a} #attJ .bien{color:#8fd694}
+  #attJ .j1{color:#4cc2ff} #attJ .j2{color:#bc8cff}
   #att .go{margin-top:6px;padding:11px 20px;border-radius:12px;border:1px solid #2a3a52;
     background:#16212f;color:#dfe7f2;font-size:14px;cursor:pointer}
   #att .go[disabled]{opacity:.45;cursor:default}
@@ -105,6 +116,9 @@
   <div class="o" id="attO"></div>
   <h1 id="attT">On attend la partie…</h1>
   <p id="attP">Antoine n'a pas encore lancé de descente. Laisse cet onglet ouvert : il se réveillera tout seul.</p>
+  <!-- LE DERNIER COUP. Rempli par `duoFin` quand l'equipe tombe, vide le reste du
+       temps : un cadre vide sur l'ecran d'attente ne dirait rien. -->
+  <div id="attJ"></div>
   <!-- LE LANCEMENT N'APPARAIT QUE POUR LA PLACE 1. Les deux joueurs ouvrent la MEME
        adresse — c'est tout l'interet d'un lien unique — mais un seul commande la
        descente : celui qui a l'equipe. -->

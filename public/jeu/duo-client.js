@@ -36,6 +36,19 @@ var DUO_PARTIE = false;
 var DUO_LIVE = true;            // le tour part a l'horloge — c'est le mode par defaut
 var DUO_BAT = 0;                // l'instant, chez NOUS, ou le battement courant est parti
 var DUO_DELAI = 0;              // et sa duree, telle que le salon l'annonce
+var DUO_DURE = 0;               // ce qu'a VRAIMENT dure le dernier tour, mesure la-bas
+var DUO_FIN_T = 0;              // le minuteur de l'ecran de fin
+var DUO_SOUCI = 0;              // l'instant du dernier tour saute, s'il y en a eu un
+
+/* LE TEMPS QU'ON LAISSE AU DERNIER COUP. L'ecran de fin arrivait avec le bulletin qui
+ * portait le coup fatal : il le recouvrait dans la meme image. On voyait donc « votre
+ * equipe est tombee » sans avoir vu QUI avait frappe, ni combien on avait pris — le
+ * dernier tour du jeu etait le seul qu'on ne regardait jamais.
+ *
+ * Deux secondes et demie : l'elan du coup (420 ms), les degats qui montent (1 s) et le
+ * temps de lire les deux lignes du journal. C'est long pour une transition, et c'est
+ * exactement ce qu'on veut ici — c'est la fin d'une descente de vingt minutes. */
+var DUO_FIN_ATTENTE = 2500;
 
 (function () {
   var q = new URLSearchParams(location.search);
@@ -124,6 +137,10 @@ function duoApplique(b, complet) {
   // On la recale donc sur NOTRE horloge a chaque bulletin.
   if (typeof b.live === 'boolean') DUO_LIVE = b.live;
   DUO_DELAI = b.delai || 0;
+  // La duree REELLE du dernier tour : le battement n'est qu'un plafond, et quand les
+  // deux joueurs vont vite le tour part au plancher. Un glissement calcule sur le
+  // battement deborderait alors sur le tour suivant.
+  if (b.dure) DUO_DURE = Math.round(DUO_DURE ? DUO_DURE * 0.5 + b.dure * 0.5 : b.dure);
   DUO_BAT = DUO_LIVE && DUO_DELAI ? t - Math.max(0, DUO_DELAI - (b.reste || 0)) : 0;
   duoLiveMaj();
   // La jauge est posee ICI en plus de la boucle : un onglet en arriere-plan n'anime
@@ -132,9 +149,10 @@ function duoApplique(b, complet) {
   duoBatRend();
   duoEcran();
   if (typeof djRendHautDuo === 'function') djRendHautDuo();
-  // UNE DESCENTE A UNE FIN, et il faut la dire. Sans ca, le donjon se fige sur le
-  // dernier tour et personne ne sait si l'on a gagne, perdu, ou si le reseau a lache.
-  if (e.fini) duoFin(e.fini);
+  // UNE DESCENTE A UNE FIN, et il faut la dire — mais PAS TOUT DE SUITE. Le bulletin
+  // qui l'annonce est aussi celui qui porte le coup fatal : le recouvrir a l'instant ou
+  // il arrive, c'est cacher la seule chose qu'on veut voir.
+  if (e.fini) duoFinBientot(e.fini); else duoFinAnnule();
 }
 
 /** Les animations du bulletin, redatees sur notre horloge. */
@@ -171,7 +189,14 @@ function duoMeme(avant, a) {
  * En tour par tour, rien n'est connu d'avance : un tour dure ce que l'autre joueur met
  * a se decider. On retombe alors sur l'ecart MESURE entre deux bulletins.
  */
-function djCadence() { return (DUO_LIVE && DUO_DELAI) ? DUO_DELAI : DUO_ECART; }
+function djCadence() {
+  if (!DUO_LIVE) return DUO_ECART;
+  // Le plus court des deux : le tour qu'on vient de vivre, et le battement annonce. Un
+  // tour parti au plancher dure moins que le battement — s'etaler sur le battement
+  // ferait marcher le personnage par-dessus le tour suivant.
+  var d = DUO_DURE && DUO_DELAI ? Math.min(DUO_DURE, DUO_DELAI) : (DUO_DURE || DUO_DELAI);
+  return d || DUO_ECART;
+}
 
 /* -------------------------------------------------------------------- le live ---- */
 
@@ -228,7 +253,9 @@ function djRendHautDuo() {
   if (typeof djMiniRend === 'function') djMiniRend(DJ);
   duoTexte('#djEtage', 'ÉTAGE ' + DJ.etage
     + (DJ.boss && DJ.boss.pv > 0 ? ' · ' + String(DJ.boss.nom).toUpperCase() : ''));
-  duoTexte('#djEtat', DJ.coupe ? 'écran séparé' : '');
+  // Le mot du haut dit d'abord l'incident (six secondes), sinon l'ecran separe.
+  var souci = DUO_SOUCI && (Date.now() - DUO_SOUCI) < 6000;
+  duoTexte('#djEtat', souci ? 'un tour a sauté' : (DJ.coupe ? 'écran séparé' : ''));
   var j = $('#djJournal');
   if (j) {
     j.textContent = '';
@@ -305,16 +332,66 @@ function djCouleurTypeDuo(t) {
   return c[t] || '#141c28';
 }
 
+/** L'ecran de fin, dans deux secondes et demie — le temps de voir le coup qui nous a
+ *  tues. Une seule fois : les bulletins suivants portent le meme `fini`. */
+function duoFinBientot(fini) {
+  if (DUO_FIN_T) return;
+  DUO_FIN_T = setTimeout(function () { DUO_FIN_T = 0; duoFin(fini); }, DUO_FIN_ATTENTE);
+}
+
+/** Une nouvelle descente pendant l'attente annule l'ecran de fin : sans ca, il tombait
+ *  par-dessus l'etage qu'on venait de rouvrir. */
+function duoFinAnnule() {
+  if (!DUO_FIN_T) return;
+  clearTimeout(DUO_FIN_T);
+  DUO_FIN_T = 0;
+}
+
+/**
+ * CE QUI NOUS A TUES. Le journal le dit deja — « Nidoran♂ utilise Double-Dard. −9 PV. »
+ * puis « Pikachu est K.O. ! » — mais il est en bas de l'ecran du donjon, que l'ecran de
+ * fin recouvre. On remonte donc jusqu'au dernier K.O. et on emporte le coup qui l'a
+ * porte : deux lignes, et l'on sait.
+ */
+function duoCause() {
+  var j = (DJ && DJ.journal) || [];
+  var i = -1;
+  for (var k = j.length - 1; k >= 0; k--) {
+    if (/K\.?O\.?/.test(j[k].t || '')) { i = k; break; }
+  }
+  // DEUX LIGNES, pas trois : le coup, puis le K.O. La troisieme ramenait l'annonce de
+  // l'etage ou une ligne de niveau, qui ne disent rien de ce qui vient d'arriver.
+  if (i < 0) return j.slice(-2);
+  return j.slice(Math.max(0, i - 1), i + 1);
+}
+
+/** Les lignes du journal, posees sur l'ecran de fin. Vide = on n'affiche rien. */
+function duoLignes(l) {
+  var b = $('#attJ');
+  if (!b) return;
+  b.textContent = '';
+  (l || []).forEach(function (x) {
+    var d = document.createElement('div');
+    d.className = x.c || '';
+    d.textContent = x.t;
+    b.appendChild(d);
+  });
+  if (b.style) b.style.display = (l && l.length) ? '' : 'none';
+}
+
 /** LA FIN. On reprend l'ecran d'attente plutot que d'en dessiner un autre : c'est le
  *  meme moment du jeu — on ne joue pas, on decide de recommencer. Le bouton n'est la
  *  que pour le joueur 1, qui commande la descente. */
 function duoFin(fini) {
   DUO_PARTIE = false;
   var gagne = fini === 'gagne';
+  var etage = (DJ && DJ.etage) || 0;
   duoAttente(true,
     gagne ? 'Le donjon est bouclé !' : 'Votre équipe est tombée',
     gagne ? 'Vous êtes remontés à l\'air libre.'
-      : 'La descente s\'arrête là — les niveaux gagnés ne sont pas gardés.');
+      : 'Tombés à l\'étage ' + etage + ' — les niveaux gagnés ne sont pas gardés.');
+  // ... et ON DIT CE QUI S'EST PASSE : le coup, puis le K.O.
+  duoLignes(gagne ? [] : duoCause());
   var b = $('#attGo');
   if (b) b.textContent = 'REDESCENDRE';
 }
@@ -443,6 +520,9 @@ window.addEventListener('keydown', function (ev) {
 function duoAttente(on, titre, texte) {
   var a = $('#att');
   if (!a) return;
+  // les lignes de « ce qui nous a tues » n'appartiennent qu'a l'ecran de fin : toute
+  // autre ouverture (l'attente, la partie arretee) repart sans elles
+  duoLignes([]);
   if (on) a.classList.remove('off'); else a.classList.add('off');
   if (titre) duoTexte('#attT', titre);
   if (texte) duoTexte('#attP', texte);
@@ -530,11 +610,34 @@ function duoBranche() {
     duoAttente(false);
   });
 
+  /* LA FIN ANNONCEE PAR LE SALON — l'arret demande, ou la partie qui casse. Ce n'est
+   * pas la meme chose qu'une equipe tombee, et ca ne doit pas se dire pareil : ici, il
+   * n'y a rien a voir derriere, donc pas d'attente.
+   *
+   * On compare sur « casse » et non sur la phrase entiere : le salon ecrit ses raisons
+   * sans accent, la page les testait AVEC (« a cassé ») — la comparaison etait donc
+   * toujours fausse, et un donjon qui venait de casser s'annoncait « on attend la
+   * suivante ». C'est exactement le « il arrive sans raison » : la raison existait,
+   * elle n'etait jamais affichee. */
   DUO_FLUX.addEventListener('fin', function (m) {
     var d = JSON.parse(m.data || '{}');
     DUO_PARTIE = false;
-    duoAttente(true, 'La partie est terminée',
-      d.raison === 'la partie a cassé' ? 'Le donjon s\'est arrêté en chemin.' : 'On attend la suivante.');
+    duoFinAnnule();
+    var casse = String(d.raison || '').indexOf('casse') >= 0;
+    duoAttente(true,
+      casse ? 'Le donjon s\'est arrêté' : 'La partie est terminée',
+      casse ? ('Une règle a cassé en chemin' + (d.detail ? ' (' + d.detail + ')' : '')
+        + ' — la descente est perdue, mais le salon tient toujours.')
+        : 'On attend la suivante.');
+    var b = $('#attGo');
+    if (b) b.textContent = 'REDESCENDRE';
+  });
+
+  /* UN TOUR SAUTE N'EST PLUS UNE FIN DE PARTIE. Le salon reessaie, et nous dit qu'il y
+   * a eu un trou : sans ce mot, le donjon semble bégayer sans raison. */
+  DUO_FLUX.addEventListener('souci', function () {
+    DUO_SOUCI = Date.now();
+    if (typeof djRendHautDuo === 'function') djRendHautDuo();
   });
 
   // EventSource se rebranche tout seul, mais pas quand le salon a redemarre pendant la

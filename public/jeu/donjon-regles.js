@@ -302,6 +302,20 @@ function djEnnemiProche(e) {
 var DJ_LIVE_CALME = 500;        // le battement quand personne n'est en vue
 var DJ_LIVE_COMBAT = 2000;      // ... et quand un ennemi est a l'ecran
 
+/* LA VITESSE MAXIMALE DU JEU — ce qu'un tour dure quand on POUSSE, stylet maintenu ou
+ * les deux joueurs deja decides. C'est un PLANCHER et non une cadence : rien n'oblige a
+ * aller si vite, mais rien ne doit aller plus vite. */
+var DJ_PAS_CALME = 400;      // un tour, quand personne n'est en vue
+/* UN TOUR DE COMBAT DOIT CONTENIR SES COUPS. Il valait une seconde tout rond, ce qui
+ * suffisait quand deux coups d'un meme tour se chevauchaient. Depuis qu'ils se SUIVENT
+ * (`DJ_CADENCE`), le dernier d'une melee a quatre se termine vers 1,3 s : a une seconde
+ * par tour, le tour suivant repartait par-dessus la fin du precedent et l'on revoyait
+ * le meme empilement qu'on venait de defaire. */
+var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
+
+/** Le plus court qu'un tour puisse durer, ici et maintenant. */
+function djPlancher(e) { return djEnnemiProche(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
+
 /** Le temps d'un battement, ici et maintenant. */
 function djLiveDelai(e) { return djEnnemiProche(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
 
@@ -1111,7 +1125,10 @@ function djEvolue(e, a) {
     a.moves.forEach(function (m) { garde[m.id] = m.reste; });
     a.moves = djMovesDe(a.espece, a.niveau);
     a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
-    djRendBas();
+    // la plaque du bas est a l'ecran ; en ligne, c'est le bulletin qui la porte. Et
+    // comme on est dans une promesse, un `ReferenceError` ici ne casserait pas le tour
+    // mais le PROCESSUS du salon (Node tue sur rejet non traite).
+    if (typeof djRendBas === 'function') djRendBas();
   });
   djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
 }
@@ -1126,10 +1143,25 @@ function djEvolue(e, a) {
  * partie en cours, et perdue si l'equipe tombe — sinon il n'y aurait aucune raison de
  * remonter l'escalier plutot que de mourir la ou on est.
  */
+/* LA CHANCE DE RECRUTER EST UNE REGLE, ET ELLE VIT DONC ICI. Elle etait declaree dans
+ * `donjon-ecran.js`, que le SALON du jeu a deux ne charge jamais — il n'a pas d'ecran.
+ * Resultat, chaque ennemi abattu par un heros levait `ReferenceError: DJ_RECRUE is not
+ * defined` au milieu de `djFrappe` : le tour mourait, le salon rendait la partie, et les
+ * deux joueurs se retrouvaient devant l'ecran de fin en pleine victoire. Rien dans le
+ * jeu ne le disait — d'ou « des fois il arrive sans raison ».
+ *
+ * REGLE GENERALE, valable pour tout ce fichier : les regles ne connaissent pas l'ecran.
+ * Ce qui vient de lui (la sauvegarde, la plaque du bas, l'equipe possedee) se demande
+ * par `typeof`, jamais en lisant le global au hasard. `test/duo.js` verrouille ce point. */
+var DJ_RECRUE = 0.18;                   // un ennemi battu sur cinq demande a suivre
+
 function djRecrute(e, c) {
   if (!e.recrues || c.boss || c.k !== 'ennemi') return false;
   if (Math.random() >= DJ_RECRUE) return false;
-  var deja = Math.max(e.recrues[c.espece] || 0, djNiveauDe(c.espece));
+  // `djNiveauDe` lit la sauvegarde du mode solo : elle appartient a l'ecran, et le
+  // salon n'en a pas. Sans sauvegarde, on ne possede rien — donc zero.
+  var deja = Math.max(e.recrues[c.espece] || 0,
+    typeof djNiveauDe === 'function' ? djNiveauDe(c.espece) : 0);
   if (c.niveau <= deja) return false;   // on l'a deja, et mieux
   e.recrues[c.espece] = c.niveau;
   djDit(e, c.nom + ' (niv. ' + c.niveau + ') demande à rejoindre l\'équipe !', 'bien');
@@ -1146,6 +1178,14 @@ function djSolde(e, gagne) {
   if (!e || e.solde) return null;
   e.solde = gagne ? 'gagne' : 'perdu';
   e.gains = { niveaux: [], recrues: [], palier: 0 };
+  /* LA SAUVEGARDE APPARTIENT A L'ECRAN. `DJ_MODE`, `DJ_SAUVE` et `DJ_CHOIX` sont
+   * declares dans `donjon-ecran.js` : en ligne, il n'y a ni ecran ni sauvegarde, et
+   * lire ces globals levait `ReferenceError: DJ_MODE is not defined` a l'instant
+   * precis ou l'equipe tombait. Le dernier bulletin — le coup fatal, le « K.O. »,
+   * la ligne du journal — ne partait donc JAMAIS : l'ecran de fin surgissait sur
+   * l'avant-dernier tour, sans qu'on ait vu ce qui nous avait tues.
+   * Le `typeof` d'abord : il est le seul a ne pas jeter sur un nom inconnu. */
+  if (typeof DJ_MODE === 'undefined' || typeof DJ_SAUVE === 'undefined') return e.gains;
   if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
   if (!gagne) return e.gains;
   var eq = DJ_SAUVE.equipe;
@@ -1165,9 +1205,12 @@ function djSolde(e, gagne) {
   });
   DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
-  DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2] };
+  // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
+  // global de l'ecran ne se lit sans `typeof` » doit valoir a la LIGNE pres, sinon elle
+  // ne se controle pas a la machine (`test/duo.js`).
+  if (typeof DJ_CHOIX !== 'undefined') DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2] };
   e.gains.palier = DJ_SAUVE.palier;
-  djSauveEcrit();
+  if (typeof djSauveEcrit === 'function') djSauveEcrit();
   return e.gains;
 }
 

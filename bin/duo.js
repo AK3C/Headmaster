@@ -109,6 +109,7 @@ const P = {
   // rythme des jeux dont celui-ci vient. Le bouton de la barre permet de revenir au
   // tour par tour quand on veut prendre son temps a deux.
   live: true,
+  dernierTour: 0,     // l'instant du dernier tour resolu, pour en mesurer la duree
 };
 
 /** L'ABSENCE SE MESURE, elle ne se declare pas. Un joueur dont plus aucun flux n'est
@@ -188,10 +189,47 @@ let etagePrecedent = -1;
 /** Un tour vient d'etre resolu : si l'on a change d'etage, la carte n'est plus la meme
  *  et il faut la renvoyer entiere. C'est le seul moment ou elle repart. */
 function apresTour() {
+  CASSES = 0;                       // un tour abouti efface l'ardoise
   const neuf = P.e && P.e.etage !== etagePrecedent;
   etagePrecedent = P.e ? P.e.etage : -1;
+  if (P.e) {
+    P.e.duoDure = P.dernierTour ? Date.now() - P.dernierTour : 0;
+    P.dernierTour = Date.now();
+  }
   rythme();
   diffuse(neuf);
+}
+
+/**
+ * UN TOUR QUI CASSE NE REND PLUS LA PARTIE DU PREMIER COUP.
+ *
+ * Une exception dans les regles rendait la descente sur-le-champ : `P.e = null`, un
+ * `fin` aux deux ecrans, et vingt minutes de jeu perdues — pour un seul tour rate, au
+ * milieu d'un combat qu'on gagnait. Vu de la tablette, l'ecran de fin arrivait « sans
+ * raison » : le mot envoye ne s'affichait meme pas (voir `duo-client.js`).
+ *
+ * On garde donc la partie et l'on REESSAIE : le tour est perdu, le battement repart, et
+ * les joueurs voient passer « un tour a sauté ». Trois de suite, en revanche, veulent
+ * dire que la partie est vraiment cassee — on la rend alors, en DISANT ce qui s'est
+ * passe. Le compteur retombe a zero des qu'un tour aboutit.
+ */
+let CASSES = 0;
+const CASSE_MAX = 3;
+
+function casse(ou, err) {
+  CASSES++;
+  process.stderr.write(`duo : ${ou} a casse (${CASSES}/${CASSE_MAX}) — ${err.stack}\n`);
+  // le message, pas la pile : l'ecran d'en face est un navigateur d'ami, pas un journal
+  const detail = String((err && err.message) || '').slice(0, 120);
+  if (CASSES < CASSE_MAX && P.e) {
+    P.e.bat = Date.now();                       // on rend son battement entier au tour suivant
+    for (const c of P.clients) envoie(c, 'souci', { detail });
+    diffuse(false);
+    return false;
+  }
+  for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse', detail });
+  P.e = null; etagePrecedent = -1; CASSES = 0;
+  return true;
 }
 
 /** Le battement qui vient : on le RECALCULE a chaque tour, parce qu'un ennemi qui
@@ -343,10 +381,8 @@ async function route(req, res) {
       const parti = DUO.choisit(P.ctx, P.e, j, d.choix);
       if (parti) apresTour(); else diffuse(false);
     } catch (e) {
-      process.stderr.write(`duo : le tour a casse — ${e.stack}\n`);
-      for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
-      P.e = null;
-      return envoieJson(res, 500, { error: 'la partie a casse' });
+      const rendue = casse('le tour', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
     }
     return envoieJson(res, 200, { ok: true, tour: P.e.tour });
   }
@@ -390,9 +426,20 @@ function espece(v) {
  *  echeant, joue pour lui. Une seconde suffit — un tour de donjon n'est jamais plus
  *  rapide que ca. */
 /**
- * L'HORLOGE DU LIVE. Un dixieme de seconde, parce qu'un battement de 500 ms ne se
- * decoupe pas en secondes : au tick de une seconde, le tour serait parti deux fois trop
- * tard une fois sur deux, et la jauge n'aurait plus aucun rapport avec ce qui se passe.
+ * L'HORLOGE DU LIVE — et les DEUX regles qui font partir un tour.
+ *
+ *   1. tout le monde a choisi et le PLANCHER est passe (400 ms au calme, 1 500 en
+ *      combat) : on part. C'est la vitesse du jeu local quand on maintient le stylet,
+ *      et il n'y a aucune raison qu'une partie en ligne soit plus lente que la meme
+ *      partie jouee ici.
+ *   2. sinon, le BATTEMENT (500 ms / 2 s) : quelqu'un hesite, mais le monde avance.
+ *
+ * Le plancher n'est pas une coquetterie : sans lui, deux joueurs rapides feraient
+ * tourner le donjon a la vitesse du reseau — dix tours par seconde, et des animations
+ * qui se marchent dessus.
+ *
+ * Quarante millisecondes de tick : un plancher de 400 ms ne se decoupe pas en dixiemes,
+ * et l'arrondi se payait en 10 % de lenteur a chaque pas.
  */
 setInterval(() => {
   if (!P.live || !P.e || P.e.fini || !P.e.bat) return;
@@ -401,18 +448,30 @@ setInterval(() => {
   // pendant que les deux onglets sont fermes, et l'on retrouve une equipe a terre sans
   // avoir joue. La partie est simplement GELEE, et elle repart au retour du premier.
   if (!P.clients.size) { P.e.bat = Date.now(); return; }
-  if (Date.now() - P.e.bat < (P.e.duoDelai || 0)) return;
-  try {
-    if (DUO.bat(P.ctx, P.e, absents())) apresTour();
-  } catch (e) {
-    process.stderr.write(`duo : le battement a casse — ${e.stack}\n`);
-    for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
-    P.e = null;
+  const ecoule = Date.now() - P.e.bat;
+  const vides = absents();
+  const tousPrets = DUO.pretsSauf(P.e, vides);
+  const plancher = DUO.plancher(P.ctx, P.e);
+  const assez = ecoule >= plancher;
+  if (!(tousPrets && assez) && ecoule < (P.e.duoDelai || 0)) return;
+  if (VERBEUX) {
+    process.stdout.write(`   tour apres ${ecoule} ms — ${tousPrets && assez ? 'plancher' : 'battement'}`
+      + ` (plancher ${plancher}, battement ${P.e.duoDelai}, prets ${tousPrets})\n`);
   }
-}, 100);
+  try {
+    if (DUO.bat(P.ctx, P.e, vides)) apresTour();
+  } catch (e) {
+    casse('le battement', e);
+  }
+}, 40);
 
 setInterval(() => {
   if (!P.e || P.e.fini) return;
+  // EN LIVE, L'HORLOGE DU BATTEMENT FAIT DEJA CE TRAVAIL : elle comble les absents au
+  // moment ou elle fait partir le tour. Laisser celle-ci resoudre en plus, c'est deux
+  // horloges qui se marchent dessus — un tour partait parfois 160 ms apres le
+  // precedent, soit sous le plancher, et le jeu avait des a-coups.
+  if (P.live) return;
   const vides = absents();
   if (!vides.length) return;
   // UNE PARTIE QUI CASSE NE DOIT PAS EMPORTER LE SALON. Sans ce filet, une exception
@@ -421,9 +480,7 @@ setInterval(() => {
   try {
     if (DUO.comble(P.ctx, P.e, vides)) apresTour();
   } catch (e) {
-    process.stderr.write(`duo : le tour a casse — ${e.stack}\n`);
-    for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse' });
-    P.e = null;
+    casse('le tour de l absent', e);
   }
 }, 1000);
 
