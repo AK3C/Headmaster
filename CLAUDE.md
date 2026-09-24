@@ -17,6 +17,19 @@ Points a ne jamais perdre de vue :
 - Le service est `pd.service` (systemd). Le rechargement a chaud sort en code 75,
   `Restart=always` relance — il n'y a pas de `run.sh` ici.
 - Ne supprime jamais `~/.claude/phone_director/runs/` ni `charts/`.
+- **DEUX GESTES DU DOIGT SUR LA CONVERSATION**, pour une tablette ou un telephone, ou
+  `tab` n'existe pas et ou le bandeau des agents est hors de portee du pouce
+  (`brancheGestes`, pose sur `#feed` et `#empty`) : **glisser a plat** passe a l'agent
+  suivant (vers la gauche, comme on tourne une page) ou au precedent, **pincer pour
+  dezoomer** fait descendre le bandeau des espaces — le geste du multitache d'iPadOS
+  pour une vue d'ensemble. Trois choses a ne pas defaire : le glisse emprunte
+  `focusSide` MOINS son dernier cran (`glisseAgent`) — au clavier le « VIDE » est un
+  cran qu'on vise, au doigt c'est un ecran blanc obtenu en voulant tourner une page ; il
+  ne part pas d'un bloc qui deborde (`glisseDepart`), lequel defile lui aussi a
+  l'horizontale ; et l'ecouteur qui retient le zoom natif de Safari n'est branche
+  qu'**une fois les deux doigts poses** — un `touchmove` non passif laisse en permanence
+  sur la conversation retarderait le defilement a un doigt, qui est ce qu'on y fait tout
+  le temps.
 - **L'arcade est une FENETRE, pas un espace de travail.** Elle est posee par-dessus
   l'app (`#arcade`, `z-index:30`, hors de `#v2` — un ancetre transforme rendrait
   `position:fixed` relatif a lui), on ne s'y rend pas. Son cadre n'est JAMAIS demonte
@@ -116,7 +129,7 @@ Points a ne jamais perdre de vue :
 - `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
   `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
   deux cotes. Apres modification : `node --check server.js && node test/ui.js`
-  (352 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (353 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
   (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
   la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
   carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et

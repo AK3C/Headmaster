@@ -2548,10 +2548,15 @@ setTimeout(() => {
       byId.feed.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible });
       byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)] });
     };
+    // le pincement zoomerait la page si on le laissait faire : le harnais compte les
+    // fois ou le code retient le navigateur
+    let retenus = 0;
+    const pd = () => { retenus++; };
     const pince = (r) => {
-      byId.feed.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond });
-      byId.feed.dispatch('touchmove', { touches: [dt(400 - 100 * r, 300), dt(400 + 100 * r, 300)], target: fond });
-      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400, 300)] });
+      byId.feed.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond, preventDefault: pd });
+      byId.feed.dispatch('touchmove', { touches: [dt(400 - 100 * r, 300), dt(400 + 100 * r, 300)], target: fond, preventDefault: pd });
+      byId.feed.dispatch('touchend', { touches: [dt(400, 300)], changedTouches: [dt(400, 300)], preventDefault: pd });
+      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400, 300)], preventDefault: pd });
     };
 
     ctx.select('d1');
@@ -2596,6 +2601,7 @@ setTimeout(() => {
     pince(1.3);
     console.log('74j. ecarter deux doigts n ouvre pas le bandeau :',
       'ouvert=' + byId.v2._cls.has('wsopen'), !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    retenus = 0;
     pince(0.5);
     console.log('74k. pincer pour dezoomer ouvre les espaces, comme tab :',
       'ouvert=' + byId.v2._cls.has('wsopen'), byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
@@ -2604,6 +2610,8 @@ setTimeout(() => {
     glisse(-120);
     console.log('74l. bandeau ouvert, le glisse ne change plus d agent :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
+    console.log('74m. ... et le pincement ne zoome pas la page au passage :',
+      retenus + ' fois retenu', retenus > 0 ? 'OK' : 'KO');
     ctx.closeWsBar();
   }
 }, 8600);

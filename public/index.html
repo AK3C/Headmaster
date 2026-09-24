@@ -5452,8 +5452,9 @@ $('#wsscrim').onclick = () => closeWsBar();
  *     `tab`. C'est le geste du multitache d'iPadOS, et ce bandeau est deja une vue
  *     d'ensemble : on s'eloigne d'un agent, on voit les projets.
  *
- * Tout est en ecoute PASSIVE : rien ici ne doit retenir le defilement de la
- * conversation, qui est ce qu'on fait le plus souvent dans cette zone.
+ * Tout est en ecoute PASSIVE, a une exception pres et le temps d'un pincement : rien
+ * ici ne doit retenir le defilement de la conversation, qui est ce qu'on y fait le plus
+ * souvent.
  */
 const GLISSE_MIN = 56;     // px parcourus : en deca, c'est un doigt qui hesite
 const GLISSE_PART = 1.7;   // ... et il faut que le geste soit franchement horizontal
@@ -5494,9 +5495,23 @@ function glisseDepart(t) {
 function brancheGestes(z) {
   if (!z || !z.addEventListener) return;
   let x0 = null, y0 = 0, d0 = 0;
+  // iOS ignore `maximum-scale` : laisse a lui-meme, le pincement zoome la PAGE. Seul un
+  // ecouteur NON passif le retient — mais un ecouteur pareil pose en permanence sur la
+  // conversation retarderait le defilement a un doigt, qui est ce qu'on y fait tout le
+  // temps. Il n'est donc branche qu'une fois les DEUX doigts poses, et retire au relever.
+  const retient = (e) => { if ((e.touches || []).length === 2 && e.preventDefault) e.preventDefault(); };
+  // on ne rend la main qu'au DERNIER doigt leve : sinon le second, encore pose, zoomerait
+  const lache = (e) => {
+    x0 = null; d0 = 0;
+    if (!e || !(e.touches || []).length) z.removeEventListener('touchmove', retient);
+  };
   z.addEventListener('touchstart', (e) => {
     const ts = e.touches || [];
-    if (ts.length === 2) { x0 = null; d0 = ecart(ts); return; }
+    if (ts.length === 2) {
+      x0 = null; d0 = ecart(ts);
+      z.addEventListener('touchmove', retient, { passive: false });
+      return;
+    }
     d0 = 0;
     x0 = (ts.length === 1 && glisseDepart(e.target)) ? ts[0].clientX : null;
     y0 = ts.length === 1 ? ts[0].clientY : 0;
@@ -5511,11 +5526,11 @@ function brancheGestes(z) {
     const t = (e.changedTouches || [])[0];
     const dx = (x0 !== null && t) ? t.clientX - x0 : 0;
     const dy = (x0 !== null && t) ? t.clientY - y0 : 0;
-    x0 = null; d0 = 0;
+    lache(e);
     if (WSBAR || Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;
     glisseAgent(dx < 0 ? 1 : -1);
   }, { passive: true });
-  z.addEventListener('touchcancel', () => { x0 = null; d0 = 0; }, { passive: true });
+  z.addEventListener('touchcancel', lache, { passive: true });
 }
 for (const id of ['#feed', '#empty']) brancheGestes($(id));
 
