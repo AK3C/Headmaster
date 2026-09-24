@@ -139,7 +139,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (377 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (394 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -194,6 +194,35 @@ Points a ne jamais perdre de vue :
   1 500 ms. **Le contrat a ne jamais casser** : `DJ_ATTENTE + DJ_ELAN <= DJ_PAS_COMBAT`,
   sinon le tour suivant repart par-dessus la fin du precedent et l'on retrouve
   l'empilement qu'on venait de defaire. Le banc le controle.
+- **UNE ATTAQUE A UNE PORTEE, et c'est elle qui explique sa puissance.** Donjon Mystere
+  en a HUIT, la table de la ROM les donne, et `djCibles` les rend toutes
+  (`DJ_P_DEVANT`, `_COIN`, `_LIGNE` — dix cases —, `_DEUX`, `_VOISINS`, `_SALLE`,
+  `_SALLETOUS`, `_FLANCS`). Avant, tout tapait au contact : les 46 attaques a distance
+  avaient donc la puissance BASSE qu'il leur donne **parce qu'**elles portent loin —
+  Tranch'Herbe vaut 2 parce qu'il balaie dix cases, Seisme 5 parce qu'il nettoie la
+  salle — sans rien recevoir en echange. Le prix sans la marchandise, 1,8 fois moins
+  fort pour rien. Quatre choses a savoir :
+  - **le nom de la portee dit QUI elle touche.** La ROM ecrit « Enemy in front » mais
+    « **Pokemon** within a 10 tile range » et « Enemies **and allies** in the room » :
+    c'est la, noir sur blanc, la regle du tir ami. Un rayon s'arrete sur le premier
+    Pokemon de la ligne — allie compris quand la portee le dit, et c'est pour ca qu'on
+    se place dans ces jeux. 35 attaques sur 262 ;
+  - **un rayon s'arrete au premier MUR**, pas a la premiere mare : on tire par-dessus
+    l'eau (`djLibre`, pas `djPassable`) ;
+  - **l'ennemi tire aussi** (`djTirPossible` dans `djIA`), sinon la portee serait un
+    bouton « gagner » reserve au joueur. Il ne cherche pas la meilleure attaque, il
+    prend la premiere qui atteint vraiment sa proie — et il l'essaie en appelant
+    `djCibles`, pour ne pas reecrire les huit portees une deuxieme fois ;
+  - **elle se VOIT sur le bouton** (`djPorteeMarque` : `→` `⇢` `◎` `⦿` `⋔`, rien pour
+    la case d'en face). Une portee invisible ne se joue pas, et marquer les trois
+    quarts des boutons ne marquerait rien.
+
+  `DEVANT` et `COIN` se confondent volontairement : nos heros se deplacent deja en
+  diagonale sans se soucier des coins, refuser le coup la ou l'on accepte le pas serait
+  incoherent. Une attaque de salle lancee **dans un couloir** retombe sur les voisins,
+  sinon elle serait un coup dans le vide. Et un tir de plus d'une case pose un TRAIT
+  (`djTrait` / `e.traits`) qui court du tireur a sa cible : l'elan du lanceur ne se voit
+  pas a six cases, l'impact eclosait sans qu'on sache d'ou il venait.
 - **LES DEGATS SUIVENT LA FORMULE DE DONJON MYSTERE, pas celle des jeux principaux.**
   Celle d'Explorers of Sky, telle que la rendent les demonteurs de la ROM :
 
