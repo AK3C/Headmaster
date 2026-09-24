@@ -279,6 +279,18 @@
   .wi.atelier .th u.c{width:44%;margin-left:18%}
   .wi.atelier .cap{background:#0a1018}
   .wi.atelier .wn{color:var(--accent)}
+  /* La vignette ARCADE : meme forme que les deux autres, et l'or de la console. Elle
+     montre DEUX ECRANS empiles — la DS se reconnait a sa silhouette avant qu'on ait lu
+     le mot. Eteinte, l'apercu palit : la console n'est pas seulement absente de l'ecran,
+     elle ne TOURNE pas, et c'est ce qu'on vient verifier d'un coup d'oeil. */
+  .wi.arcade{border-color:#4a3a12}
+  .wi.arcade .th{gap:3px;padding:6px 14px;flex-direction:column;justify-content:center}
+  .wi.arcade .th u{flex:0 0 auto;height:11px;border-radius:2px;background:#1d1608;
+    border:1px solid #4a3a12}
+  .wi.arcade .th u.b{height:8px;background:#0f0c05}
+  .wi.arcade .cap{background:#14100a}
+  .wi.arcade .wn{color:#d29922}
+  .wi.arcade:not(.on) .th{opacity:.42}
   /* LA CONSOLE — les jeux DS, en fenetre posee par-dessus l'app.
      `z-index:30` : au-dessus des trois colonnes ET des univers (20), en dessous du
      voile de depot (50), du menu de l'arbre (60) et des toasts (97-99) — un message
@@ -289,6 +301,10 @@
   #arcade{position:fixed;z-index:30;display:flex;flex-direction:column;
     background:#000;border:1px solid #2a3340;border-radius:12px;overflow:hidden;
     box-shadow:0 18px 44px rgba(0,0,0,.6);--arcTete:30px}
+  /* FERMEE, elle n'est plus la du tout — et son cadre est vide. Le meme piege que
+     `#notes[hidden]` : `[hidden]` perd contre un selecteur d'id, sans cette ligne la
+     fenetre resterait posee sur l'app. */
+  #arcade[hidden]{display:none}
   #arcade.clav{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 18px 44px rgba(0,0,0,.6)}
   #arcHead{height:var(--arcTete);flex:none;display:flex;align-items:center;gap:8px;
     padding:0 6px 0 10px;background:#11161d;border-bottom:1px solid #1e2630;
@@ -2559,6 +2575,17 @@ const WS_CODE = 'atelier:';
  * bas serait en ZONE MORTE a cet instant, et le script s'arreterait net. */
 let ARCADE_MIN = false;      // repliee sur sa poignee ?
 let ARCADE_CLAV = false;     // a-t-elle le clavier ?
+/* OUVERTE OU FERMEE — et fermee veut dire ETEINTE. La console n'a longtemps eu que deux
+ * etats, deployee ou repliee sur sa poignee : dans les deux cas sa page tournait, avec
+ * son coeur melonDS, sa boucle de rendu et ses sockets. Elle occupait une machine
+ * entiere pour un jeu auquel on ne jouait pas.
+ *
+ * Fermer VIDE donc le cadre (`about:blank`) au lieu de le cacher, et rouvrir le
+ * recharge. C'est la seule facon qu'une page cesse de tourner — on ne met pas en pause
+ * le script d'un autre document depuis l'exterieur. La regle « le cadre n'est jamais
+ * demonte » tient toujours pour tout le reste (deplacer, zoomer, replier, changer
+ * d'espace) : c'est la fermeture, et elle seule, qui coupe. */
+let ARCADE_ON = true;        // sa page est-elle chargee et a l'ecran ?
 
 function wsList() {
   const out = PROJECTS.map((p) => p.cwd);
@@ -7564,6 +7591,29 @@ renderWs = function () {
   box.appendChild(el);
 };
 
+/**
+ * La vignette ARCADE, la derniere de la rangee. Elle OUVRE et FERME la console : c'est
+ * le seul geste au doigt qui l'eteint vraiment, et le seul qui la rallume une fois
+ * eteinte — `j` demande un clavier, et un iPad n'en a pas toujours un.
+ *
+ * Elle est posee APRES coup, comme CARNETS et ATELIER, mais pour une raison de plus :
+ * la console n'est pas une PLACE. Lui donner un `data-ws` et un chiffre la ferait viser
+ * par les fleches du bandeau, qui promettent toutes d'emmener quelque part.
+ */
+const _renderWsV3 = renderWs;
+renderWs = function () {
+  _renderWsV3();
+  const box = $('#wsitems');
+  if (!box || !document.createElement) return;
+  const el = document.createElement('div');
+  el.className = 'wi arcade' + (ARCADE_ON ? ' on' : '');
+  el.title = ARCADE_ON ? 'fermer la console — elle cesse de tourner' : 'ouvrir la console';
+  el.innerHTML = '<div class="th"><u class="h"></u><u class="b"></u></div>'
+    + '<div class="cap"><em class="wn">ARCADE</em></div>';
+  el.onclick = () => { closeWsBar(); arcMontre(); };
+  box.appendChild(el);
+};
+
 /** `c` : entrer dans l'atelier, ou en sortir. */
 function toggleCode() {
   if (CODE_ON) return showCode(false);
@@ -7591,7 +7641,7 @@ function toggleCode() {
  *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
  *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-const ARC_DEF = { x: null, y: null, w: null, z: 1, son: true };  // w nul = la taille du cran `z`
+const ARC_DEF = { x: null, y: null, w: null, z: 1, son: true, ouvert: true };  // w nul = la taille du cran `z`
 const ARC_TETE = 30;                             // la poignee, en pixels
 const ARC_MIN = 110;                             // en dessous, on ne voit plus rien
 
@@ -7660,7 +7710,10 @@ function arcLis() {
   catch (e) { return Object.assign({}, ARC_DEF); }
 }
 function arcEcris() {
-  try { localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, z: ARC.z, son: ARC.son, min: ARCADE_MIN })); }
+  try {
+    localStorage.setItem('pd_arcade', JSON.stringify({ x: ARC.x, y: ARC.y, w: ARC.w, z: ARC.z,
+      son: ARC.son, min: ARCADE_MIN, ouvert: ARCADE_ON }));
+  }
   catch (e) {}
 }
 /**
@@ -7672,6 +7725,10 @@ function arcEcris() {
 function arcPose() {
   const el = $('#arcade');
   if (!el || !el.style) return;
+  // FERMEE, il n'y a rien a poser : `hidden` la retire, et la mesurer donnerait des
+  // zeros qu'on ecrirait dans le rangement a la place de sa vraie place.
+  if (el.hidden !== undefined) el.hidden = !ARCADE_ON;
+  if (!ARCADE_ON) return;
   if (el.classList) {
     el.classList.toggle('min', !!ARCADE_MIN);
     el.classList.toggle('clav', !!ARCADE_CLAV);
@@ -7800,8 +7857,87 @@ function arcClavier(on) {
   arcPose();
 }
 
-/** `j` : prendre le clavier, ou le rendre. */
-function toggleArcade() { arcClavier(!ARCADE_CLAV); }
+/* ================================================ OUVRIR ET FERMER LA CONSOLE ===
+ * La vignette ARCADE du bandeau des espaces, en bout de rangee apres CARNETS et
+ * ATELIER. Ce n'est pas un espace de travail — elle ne change ni `WS`, ni les agents
+ * affiches, ni le chiffre des autres vignettes — et c'est pourquoi elle n'entre ni dans
+ * `wsList()` ni dans `wsBarList()` : les fleches et les chiffres appartiennent aux
+ * PLACES, et une console n'en est pas une. Elle a la meme forme et la meme taille que
+ * les deux autres, parce qu'on la cherche au meme endroit et du meme geste.
+ *
+ * FERMER VIDE LE CADRE. C'est la raison d'etre du bouton : une page qu'on cache
+ * continue de tourner — coeur melonDS, boucle de rendu du donjon, sockets de Showdown —
+ * et la console etait chargee au demarrage de l'app, pour toute la session. On ne peut
+ * pas mettre en pause le script d'un autre document depuis l'exterieur : le seul moyen
+ * de l'arreter est de le decharger.
+ *
+ * MAIS ON NE LA COUPE PAS SANS PREVENIR. La cartouche depose sa sauvegarde sur le
+ * serveur toutes les deux minutes ; vider le cadre entre deux depots perdrait ce qui a
+ * ete joue depuis. On lui demande donc de la poser (`{pd:'ferme'}`), elle repond quand
+ * c'est fait (`arcade-fermee`), et on vide alors. Une page trop vieille pour connaitre
+ * ce message ne doit pas survivre pour autant : au bout d'une seconde et demie, on vide
+ * quand meme.
+ */
+let ARCADE_CHARGEE = false;   // la page est-elle dans le cadre ?
+let ARC_FERME = null;         // ce qu'il reste a faire quand la console aura repondu
+
+/** Charger la page de la console, si elle ne l'est pas deja. */
+function arcCharge() {
+  const f = $('#arcadeFrame');
+  if (!f || ARCADE_CHARGEE) return;
+  ARCADE_CHARGEE = true;
+  f.src = '/arcade.html?v=' + Date.now();
+}
+
+/** Vider le cadre pour de bon. Declaree, donc atteignable depuis le banc : c'est par
+ *  elle que se rejoue la reponse de la console, qu'aucun faux DOM ne peut envoyer. */
+function arcVideCadre() {
+  ARC_FERME = null;
+  if (!ARCADE_CHARGEE) return;
+  ARCADE_CHARGEE = false;
+  const f = $('#arcadeFrame');
+  if (f) { try { f.src = 'about:blank'; } catch (e) {} }
+}
+
+/** Attend-on encore que la console ait fini de ranger ? */
+function arcAttendFermeture() { return !!ARC_FERME; }
+
+/** La vider — apres lui avoir laisse deposer la sauvegarde de la cartouche. */
+function arcDecharge() {
+  const f = $('#arcadeFrame');
+  if (!f || !ARCADE_CHARGEE) return;
+  ARC_FERME = arcVideCadre;
+  let dit = false;
+  try { f.contentWindow.postMessage({ pd: 'ferme' }, '*'); dit = true; } catch (e) {}
+  // Pas de cadre a qui parler : rien a attendre, on vide tout de suite.
+  if (!dit) return arcVideCadre();
+  // Une page trop vieille pour connaitre ce message ne doit pas survivre pour autant.
+  if (typeof setTimeout === 'function') setTimeout(() => { if (ARC_FERME) arcVideCadre(); }, 1500);
+  else arcVideCadre();
+}
+
+/** Ouvrir la console, ou la fermer. Sans argument : l'inverse de ce qu'elle est. */
+function arcMontre(on) {
+  const veut = on === undefined ? !ARCADE_ON : !!on;
+  if (veut !== ARCADE_ON) {
+    ARCADE_ON = veut;
+    if (ARCADE_ON) arcCharge();
+    else {
+      if (ARCADE_CLAV) arcClavier(false);   // le clavier revient a l'app AVANT de vider
+      arcDecharge();
+    }
+    arcEcris();
+  }
+  arcPose();
+  renderWs();                 // la vignette s'allume, ou s'eteint
+}
+
+/** `j` : prendre le clavier, ou le rendre — et l'ouvrir si elle etait fermee, sinon la
+ *  touche ne ferait rien du tout et rien ne le dirait. */
+function toggleArcade() {
+  if (!ARCADE_ON) { arcMontre(true); return arcClavier(true); }
+  arcClavier(!ARCADE_CLAV);
+}
 
 /** Le pointeur est-il dans la console ? Sert a savoir s'il faut lui rendre le clavier. */
 function dansArcade(n) {
@@ -7820,12 +7956,15 @@ function dansArcade(n) {
   // elle reprend son coin d'origine, en bas a droite.
   if (ARC.y !== null && ARC.y < arcHaut()) { ARC.y = null; ARC.x = null; arcEcris(); }
   ARCADE_MIN = !!sauve.min;
+  ARCADE_ON = sauve.ouvert !== false;
 
-  // La page est chargee TOUT DE SUITE : la console est censee etre la, pas apparaitre
-  // au premier clic. Le coeur melonDS, lui, n'est telecharge qu'au lancement d'un jeu.
-  const f = $('#arcadeFrame');
-  if (f) f.src = '/arcade.html?v=' + Date.now();
+  // OUVERTE, la page est chargee TOUT DE SUITE : la console est censee etre la, pas
+  // apparaitre au premier clic. Le coeur melonDS, lui, n'est telecharge qu'au lancement
+  // d'un jeu. FERMEE, rien n'est charge du tout — c'est tout l'interet du bouton, et
+  // l'etat se retient : fermee hier, elle ne repart pas ce matin.
+  if (ARCADE_ON) arcCharge();
   arcPose();
+  renderWs();
 
   let prise = null;   // { quoi: 'deplace' | 'taille', x, y, ox, oy, ow }
   const tete = $('#arcHead'), grip = $('#arcGrip');
@@ -7874,8 +8013,11 @@ function dansArcade(n) {
   if (zoom) zoom.onclick = () => arcZoom(1);
   const bson = $('#arcSon');
   if (bson) bson.onclick = () => arcSon();
-  // sa page nait sans rien savoir de ce qu'on avait choisi : on le lui redit
-  if (f) f.onload = arcDisSon;
+  // sa page nait sans rien savoir de ce qu'on avait choisi : on le lui redit. A CHAQUE
+  // chargement, et pas seulement au premier : la console se ferme et se rouvre, donc
+  // cette page-la naitra plusieurs fois dans une session.
+  const cadre = $('#arcadeFrame');
+  if (cadre) cadre.onload = arcDisSon;
 
   // Un doigt pose DANS la console lui donne le clavier ; pose ailleurs, il le rend.
   // En phase de capture : sans cela, un clic sur un bouton de l'app qui arrete la
@@ -7892,6 +8034,8 @@ function dansArcade(n) {
     window.addEventListener('message', (e) => {
       if (!e || !e.data) return;
       if (e.data.pd === 'arcade-rend') arcClavier(false);
+      // elle a depose la sauvegarde de la cartouche : on peut vider le cadre
+      if (e.data.pd === 'arcade-fermee' && ARC_FERME) arcVideCadre();
       // deux doigts dans la fenetre : elle nous dit le sens, on deplace le cran
       if (e.data.pd === 'zoom') arcPince(e.data.sens > 0 ? 1 : -1);
     });

@@ -2134,7 +2134,10 @@ setTimeout(() => {
       rallumee && rallumee._cls.has('on') ? 'OK' : 'KO');
     // ... et le PROJET, lui, s eteint : le laisser allume faisait croire qu on etait
     // encore dans son espace, donc que le taper ne servait a rien.
-    const projets = byId.wsitems.children.filter((el) => !el._cls.has('atelier'));
+    // ni l'ATELIER ni l'ARCADE ne sont des projets : la premiere s'allume parce qu'on y
+    // est, la seconde parce que la console TOURNE — aucune des deux ne dit un espace.
+    const projets = byId.wsitems.children
+      .filter((el) => !el._cls.has('atelier') && !el._cls.has('arcade'));
     console.log('71e4. ... et aucun projet ne reste selectionne :',
       projets.filter((el) => el._cls.has('on')).length + ' allume(s)',
       projets.every((el) => !el._cls.has('on')) ? 'OK' : 'KO');
@@ -2460,4 +2463,64 @@ setTimeout(() => {
   console.log('72u. ... et le bouton le rend :',
     'dit au cadre : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
     ARCSON[ARCSON.length - 1].on === true && !byId.arcade._cls.has('muet') ? 'OK' : 'KO');
+
+  /* ------------------------------------ OUVRIR ET FERMER LA CONSOLE ---
+   * La console etait chargee au demarrage de l'app et tournait pour toute la session :
+   * coeur melonDS, boucle de rendu du donjon, sockets de Showdown, pour un jeu auquel
+   * on ne jouait pas. La vignette ARCADE du bandeau l'ouvre et la FERME — fermer veut
+   * dire vider le cadre, puisqu'on ne met pas en pause le script d'un autre document.
+   */
+  {
+    ctx.renderWs();
+    const tuiles = byId.wsitems.children;
+    const arc = tuiles.find((el) => el._cls.has('arcade'));
+    const rang = (c) => tuiles.findIndex((el) => el._cls.has(c));
+    console.log('72z1. le bandeau porte une vignette ARCADE, apres CARNETS et ATELIER :',
+      'carnets=' + rang('notes') + ' atelier=' + rang('atelier') + ' arcade=' + rang('arcade'),
+      arc && /ARCADE/.test(arc.innerHTML) && rang('arcade') > rang('atelier')
+        && rang('atelier') > rang('notes') ? 'OK' : 'KO');
+    // Elle n'est PAS une place : lui donner un chiffre et un `data-ws` la ferait viser
+    // par les fleches du bandeau, qui promettent toutes d'emmener quelque part.
+    console.log('72z2. ... et elle n entre dans aucune file d espaces :',
+      'data-ws=' + JSON.stringify(arc && arc.dataset && arc.dataset.ws)
+        + ' liste=' + ctx.wsBarList().length + ' vignettes=' + tuiles.length,
+      arc && !(arc.dataset && arc.dataset.ws) && !/class="kn"/.test(arc.innerHTML) ? 'OK' : 'KO');
+
+    const avantWs = ws();
+    ARCSON.length = 0;
+    arc.onclick();
+    console.log('72z3. la taper ferme la console : elle se retire, et demande a ranger :',
+      'cachee=' + !!byId.arcade.hidden + ' dit=' + JSON.stringify(ARCSON[ARCSON.length - 1] || null)
+        + ' ws=' + ws(),
+      byId.arcade.hidden === true && ARCSON.some((m) => m.pd === 'ferme')
+        && ws() === avantWs ? 'OK' : 'KO');
+    // LE CADRE N'EST PAS VIDE TOUT DE SUITE : la cartouche depose sa sauvegarde sur le
+    // serveur toutes les deux minutes, et vider entre deux depots perdrait la partie.
+    console.log('72z4. ... mais elle ne coupe pas avant que la sauvegarde soit posee :',
+      'cadre=' + byId.arcadeFrame.src + ' attend=' + ctx.arcAttendFermeture(),
+      ctx.arcAttendFermeture() === true && byId.arcadeFrame.src !== 'about:blank' ? 'OK' : 'KO');
+    ctx.arcVideCadre();        // la console repond « c'est range »
+    console.log('72z5. ... et sa reponse vide le cadre : elle cesse de tourner :',
+      'cadre=' + byId.arcadeFrame.src, byId.arcadeFrame.src === 'about:blank' ? 'OK' : 'KO');
+    ctx.renderWs();
+    const eteinte = byId.wsitems.children.find((el) => el._cls.has('arcade'));
+    console.log('72z6. ... la vignette s eteint avec elle :', eteinte.className,
+      !eteinte._cls.has('on') ? 'OK' : 'KO');
+    console.log('72z7. ... et l etat est retenu d une session a l autre :',
+      String(ctx.localStorage.getItem('pd_arcade')),
+      /"ouvert":false/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
+
+    // FERMEE, « j » ne peut plus se contenter de donner le clavier : il n'y a plus de
+    // page a qui le donner. Il rouvre.
+    key('j');
+    console.log('72z8. « j » rouvre une console fermee et recharge sa page :',
+      'cachee=' + !!byId.arcade.hidden + ' cadre=' + byId.arcadeFrame.src,
+      byId.arcade.hidden === false && /^\/arcade\.html\?v=/.test(String(byId.arcadeFrame.src))
+        ? 'OK' : 'KO');
+    console.log('72z9. ... et la vignette se rallume :',
+      (byId.wsitems.children.find((el) => el._cls.has('arcade')) || {}).className,
+      (byId.wsitems.children.find((el) => el._cls.has('arcade')) || { _cls: new Set() })
+        ._cls.has('on') ? 'OK' : 'KO');
+    key('j');   // on rend le clavier a l'app
+  }
 }, 8600);

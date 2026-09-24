@@ -2379,8 +2379,18 @@ $('#pQuitter').onclick = async () => {
  * ce qu'elle veut, on l'applique ici : le volume appartient au coeur, qui vit de ce
  * cote-ci du cadre. */
 window.addEventListener('message', (e) => {
-  if (!e || !e.data || e.data.pd !== 'son') return;
-  son(!!e.data.on);
+  if (!e || !e.data) return;
+  if (e.data.pd === 'son') return son(!!e.data.on);
+  if (e.data.pd !== 'ferme') return;
+  /* L'APP VA VIDER CE CADRE. C'est notre dernier instant : la pile de la cartouche —
+   * ce que le jeu ecrit lui-meme quand on sauvegarde dedans — n'est deposee sur le
+   * serveur que toutes les deux minutes, et tout ce qui a ete joue depuis le dernier
+   * depot partirait avec la page. On la pose, puis on dit que c'est fait ; l'app
+   * n'attend pas indefiniment, elle vide au bout d'une seconde et demie. */
+  const rendu = () => {
+    try { window.parent.postMessage({ pd: 'arcade-fermee' }, '*'); } catch (err) {}
+  };
+  try { Promise.resolve(deposePile(false)).then(rendu, rendu); } catch (err) { rendu(); }
 });
 
 window.addEventListener('keydown', (e) => {
