@@ -81,10 +81,23 @@ function duoApplique(b, complet) {
   e.vu = duoOctets(b.vu) || (avant && avant.vu) || null;
   e.types = (typeof DJ_MONDE !== 'undefined' && DJ_MONDE && DJ_MONDE.types) || (avant && avant.types) || {};
 
+  // LES INSTANTS SE REPOSENT SUR NOTRE HORLOGE. Le salon n'envoie que des AGES — « ce
+  // pas a commence il y a 120 ms » — parce que son horloge n'est pas la notre. Sans
+  // cette ligne, `djOu` compare `Date.now()` a un temps venu d'une autre machine : le
+  // personnage se teleporte a l'arrivee, revient au depart quand notre horloge rattrape
+  // l'instant annonce, et le glissement ne se joue qu'apres. Trois mouvements pour un
+  // pas, et c'est exactement ce qu'on voyait.
+  var ici = Date.now();
+  e.flottants = duoDate(b.flottants, ici);
+  e.coups = duoDate(b.coups, ici);
+  e.traits = duoDate(b.traits, ici);
+
   // LES SPRITES NE SE RECHARGENT PAS A CHAQUE TOUR. `djImage` garde ses planches dans
   // `DJ_IMAGES` : on se contente de les demander pour tout acteur qu'on voit passer,
   // et la deuxieme demande rend celle d'avant.
   (e.acteurs || []).forEach(function (a) {
+    a.at = a.atAge === null || a.atAge === undefined ? 0 : ici - a.atAge;
+    a.touche = a.toucheAge === null || a.toucheAge === undefined ? 0 : ici - a.toucheAge;
     if (typeof djImage === 'function') djImage(a.num, a.forme);
     // L'animation du pas a besoin d'une phase propre a chaque acteur, sinon tous les
     // Pokemon clignent des yeux ensemble. Elle ne voyage pas sur le reseau : c'est du
@@ -117,6 +130,16 @@ function duoApplique(b, complet) {
   // UNE DESCENTE A UNE FIN, et il faut la dire. Sans ca, le donjon se fige sur le
   // dernier tour et personne ne sait si l'on a gagne, perdu, ou si le reseau a lache.
   if (e.fini) duoFin(e.fini);
+}
+
+/** Les animations du bulletin, redatees sur notre horloge. */
+function duoDate(liste, ici) {
+  return (liste || []).map(function (o) {
+    var c = {};
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) c[k] = o[k];
+    c.t0 = (typeof o.age === 'number') ? ici - o.age : ici;
+    return c;
+  });
 }
 
 /** Le meme acteur dans l'etat precedent — par place pour un heros, par position pour

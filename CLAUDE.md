@@ -332,12 +332,24 @@ Points a ne jamais perdre de vue :
   - **Le rythme voyage en temps RESTANT** (`reste`), pas en heure de depart : les deux
     horloges ne sont pas a la meme heure et une minute d'ecart remplirait la jauge d'un
     coup. Le client la recale sur la sienne a chaque bulletin, et l'anime entre deux.
+  - **AUCUN INSTANT NE TRAVERSE LE RESEAU — que des AGES.** C'est le meme piege, et il
+    a coute une soiree : les regles datent chaque animation sur l'horloge de la machine
+    qui les execute (`a.at` pour le pas, `a.touche` pour l'encaissement, `t0` pour les
+    coups, les traits et les degats qui montent). Envoyes tels quels, ces instants
+    arrivaient sur une horloge qui n'est pas la meme, et `djOu` comparait `Date.now()` a
+    un temps venu d'ailleurs. Ce que ca donnait chez le joueur 2, exactement : le
+    personnage se TELEPORTE a l'arrivee, REVIENT au depart quand l'horloge locale
+    rattrape l'instant annonce, et alors seulement le glissement se joue — trois
+    mouvements pour un pas. Le bulletin porte donc `atAge`, `toucheAge` et `age`, et
+    `duoApplique` repose les instants sur l'horloge du client. Les coordonnees de
+    depart (`ax`/`ay`), elles, voyagent telles quelles : ce sont des cases, pas des
+    heures. Le banc le verrouille.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (36 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (42 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

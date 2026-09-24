@@ -232,6 +232,27 @@ async function amontVivant() {
   ok('les deux ecrans recoivent le meme tour', e2.vu.tour && e2.vu.tour.tour, tour0 + 1);
   ok('le bulletin de tour ne repasse pas la carte', 'carte' in e1.vu.tour, false);
 
+  /* --------------------------------------------- AUCUN INSTANT NE TRAVERSE ------- */
+
+  // Le piege le plus cher du jeu a deux : les regles datent chaque animation sur
+  // l'horloge de la machine qui les execute. Envoyes tels quels, ces instants arrivent
+  // sur une horloge qui n'est pas la meme — et le joueur 2 voyait son Pokemon se
+  // teleporter a l'arrivee, revenir au depart, puis glisser. Trois mouvements pour un
+  // pas. Le bulletin ne porte donc que des AGES.
+  {
+    const j2 = (e1.vu.tour.acteurs || []).find((a) => a.joueur === 2) || {};
+    ok('un acteur ne porte plus d instant', ['at', 'touche'].filter((k) => k in j2), []);
+    ok('il porte son age', typeof j2.atAge, 'number');
+    // Le tour vient d'etre resolu : le pas a quelques millisecondes, pas une heure.
+    ok('et cet age est celui du pas qu on vient de faire', j2.atAge < 500, true);
+    ok('la case de depart voyage, elle, telle quelle',
+      j2.ax !== undefined && (j2.ax !== j2.x || j2.ay !== j2.y), true);
+    ok('les animations aussi sont datees en age',
+      (e1.vu.tour.coups || []).every((c) => !('t0' in c)), true);
+    // Les traits manquaient : un tir de six cases eclosait sans qu'on sache d'ou.
+    ok('les traits de tir font partie du bulletin', Array.isArray(e1.vu.tour.traits), true);
+  }
+
   /* --------------------------------------------- ce qu un client peut envoyer ---- */
 
   // Un ecran distant est un inconnu. Aucune de ces trois-la ne doit tuer la partie —
