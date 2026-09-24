@@ -1275,6 +1275,14 @@ function djToutJoignable(e, depart) {
   return n === total;
 }
 
+/** LA FORME DU DONJON AU PALIER p : combien d'etages, et a quelle profondeur il
+ *  commence. Les paliers se CHEVAUCHENT — le deuxieme donjon reprend au quatrieme etage
+ *  quand le premier s'arretait au cinquieme : on ne recommence pas de zero, mais on ne
+ *  saute pas non plus dans le vide. Dix etages est un plafond : au-dela, une descente
+ *  demande plus d'une heure et la sauvegarde ne tient qu'a la fin. */
+function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 10); }
+function djProfondeur(palier) { return 1 + (Math.max(1, palier || 1) - 1) * 3; }
+
 function djPose(e, etage) {
   var graine = e.graine + etage * 7919;
   var c = djCarte(graine, 46, 34);

@@ -1,0 +1,339 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * LE SALON — le seul programme de cette machine ouvert sur l'exterieur.
+ *
+ * Il sert a une chose et une seule : faire jouer une partie de donjon a deux, dont un
+ * joueur qui n'a rien d'autre qu'un navigateur. Il ne sait ni lancer un agent, ni lire
+ * un fichier hors de `public/jeu`, ni executer une commande. C'est volontaire et c'est
+ * tout le raisonnement : le port 8787 porte l'app entiere et `/api/shell`, qui est un
+ * terminal — on ne l'expose pas. Celui-ci ne porte qu'un jeu.
+ *
+ * L'ADRESSE NE CHANGE JAMAIS. Le chemin contient un secret tire une fois et garde dans
+ * `~/.claude/phone_director/duo.json` : c'est le meme principe que le sujet ntfy, le
+ * lien EST le mot de passe. On l'envoie une fois a l'ami, il le met en favori, et il
+ * n'y a plus rien a renvoyer — ni code du jour, ni session, ni invitation.
+ *
+ * Hors partie, l'adresse repond quand meme : une page d'attente qui se reveille toute
+ * seule quand une descente commence. Un ami qui ouvre le lien avant nous ne doit pas
+ * tomber sur une erreur.
+ *
+ *   node bin/duo.js [--port 8790] [--http]
+ */
+
+const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const path = require('path');
+const crypto = require('crypto');
+
+const DUO = require('../lib/duo');
+
+const RACINE = path.join(__dirname, '..');
+const JEU = path.join(RACINE, 'public', 'jeu');
+const ETAT = path.join(process.env.HOME, '.claude', 'phone_director');
+const FICHIER = path.join(ETAT, 'duo.json');
+
+const args = process.argv.slice(2);
+const PORT = +(val('--port') || process.env.PD_DUO_PORT || 8790);
+/** L'app tourne en HTTPS avec un certificat auto-signe : on ne le verifie pas pour
+ *  parler a 127.0.0.1, ou il n'y a ni reseau ni tiers a tromper. */
+const LOCAL = process.env.PD_DUO_AMONT || 'https://127.0.0.1:8787';
+
+function val(nom) {
+  const i = args.indexOf(nom);
+  return i >= 0 ? args[i + 1] : null;
+}
+
+/* ------------------------------------------------------------------ le secret ---- */
+
+/**
+ * Le secret vit sur le disque, pas dans le code : on le veut STABLE d'un redemarrage a
+ * l'autre (sinon le lien change et la promesse tombe) et hors du depot, qui part sur
+ * GitHub. Trois mots et quatre chiffres se lisent au telephone et se dictent — un
+ * jeton hexadecimal de 32 signes ne se relit pas a voix haute.
+ */
+const MOTS = ['renard', 'braise', 'givre', 'orage', 'silex', 'menthe', 'cobalt', 'ambre',
+  'bruyere', 'lichen', 'dune', 'ecume', 'granit', 'saule', 'zephyr', 'cendre'];
+
+function secret() {
+  try {
+    const d = JSON.parse(fs.readFileSync(FICHIER, 'utf8'));
+    if (d && typeof d.secret === 'string' && d.secret.length >= 8) return d.secret;
+  } catch (e) {}
+  const n = crypto.randomInt(1000, 9999);
+  const a = MOTS[crypto.randomInt(0, MOTS.length)];
+  let b = a;
+  while (b === a) b = MOTS[crypto.randomInt(0, MOTS.length)];
+  const s = `${n}-${a}-${b}`;
+  try {
+    fs.mkdirSync(ETAT, { recursive: true });
+    fs.writeFileSync(FICHIER, JSON.stringify({ secret: s, depuis: new Date().toISOString() }, null, 2));
+  } catch (e) {}
+  return s;
+}
+
+const SECRET = process.env.PD_DUO_SECRET || secret();
+const BASE = '/duo/' + SECRET;
+
+/* ------------------------------------------------------------------- la partie --- */
+
+/**
+ * UNE partie a la fois, et c'est assez : ce salon existe pour qu'Antoine joue avec un
+ * ami, pas pour heberger un service. Deux places, numerotees comme dans le jeu — 1 et
+ * 2 —, et chacune est prise par le premier ecran qui la demande.
+ */
+const P = {
+  ctx: null,          // le contexte des regles, charge une fois
+  e: null,            // la partie en cours, ou null
+  clients: new Set(), // les flux SSE ouverts
+  vus: { 1: 0, 2: 0 },// derniere fois qu'on a eu des nouvelles de chaque place
+  monde: null,
+  appris: new Set(),
+};
+
+/** L'ABSENCE SE MESURE, elle ne se declare pas. Un joueur dont plus aucun flux n'est
+ *  ouvert depuis dix secondes ne fait pas attendre l'autre : son heros repasse a la
+ *  machine (`djPartenaire`), exactement comme en solo, et il reprend la main des qu'il
+ *  revient. Sans ce delai, une partie s'arretait des qu'un ami fermait son couvercle. */
+const ABSENT = 10000;
+
+function places() {
+  const dedans = new Set();
+  for (const c of P.clients) dedans.add(c.j);
+  return dedans;
+}
+
+function absents() {
+  const ici = places();
+  const t = Date.now();
+  return [1, 2].filter((n) => !ici.has(n) && t - (P.vus[n] || 0) > ABSENT);
+}
+
+/* -------------------------------------------------------------------- le monde --- */
+
+/**
+ * Les especes, les types et les repertoires d'attaques viennent de `server.js` par
+ * 127.0.0.1 : c'est LA meme source que l'ecran, donc les memes attaques aux memes
+ * niveaux. Les recopier ici en donnerait deux, qui divergeraient un jour.
+ */
+function amont(chemin) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(LOCAL + chemin);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { rejectUnauthorized: false, timeout: 8000 }, (res) => {
+      const bouts = [];
+      res.on('data', (d) => bouts.push(d));
+      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'] || '', corps: Buffer.concat(bouts) }));
+    });
+    req.on('timeout', () => req.destroy(new Error('delai depasse')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function prepare() {
+  if (!P.ctx) {
+    P.ctx = DUO.charge();
+    const r = await amont('/api/pmd/monde');
+    P.monde = JSON.parse(r.corps.toString('utf8'));
+    DUO.poseMonde(P.ctx, P.monde);
+  }
+  return P.ctx;
+}
+
+async function apprend(id) {
+  if (P.appris.has(id)) return;
+  const r = await amont('/api/pmd/apprend?id=' + encodeURIComponent(id));
+  DUO.poseApprend(P.ctx, id, JSON.parse(r.corps.toString('utf8')));
+  P.appris.add(id);
+}
+
+/* ------------------------------------------------------------------ diffusions --- */
+
+function envoie(c, nom, donnees) {
+  try {
+    c.res.write(`event: ${nom}\ndata: ${JSON.stringify(donnees)}\n\n`);
+  } catch (e) { P.clients.delete(c); }
+}
+
+/** Le bulletin d'un tour part a tout le monde ; la carte ne part qu'a l'arrivee d'un
+ *  etage, ou a un ecran qui vient d'ouvrir le lien. */
+function diffuse(complet) {
+  const b = DUO.etat(P.e, !!complet);
+  for (const c of P.clients) envoie(c, complet ? 'etage' : 'tour', b);
+}
+
+let etagePrecedent = -1;
+
+/** Un tour vient d'etre resolu : si l'on a change d'etage, la carte n'est plus la meme
+ *  et il faut la renvoyer entiere. C'est le seul moment ou elle repart. */
+function apresTour() {
+  const neuf = P.e && P.e.etage !== etagePrecedent;
+  etagePrecedent = P.e ? P.e.etage : -1;
+  diffuse(neuf);
+}
+
+/* ---------------------------------------------------------------------- routes --- */
+
+function envoieJson(res, code, obj) {
+  const corps = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': corps.length });
+  res.end(corps);
+}
+
+function corps(req) {
+  return new Promise((resolve) => {
+    const bouts = [];
+    let taille = 0;
+    req.on('data', (d) => {
+      taille += d.length;
+      // Un client distant peut tout envoyer : une intention fait trente octets, on
+      // coupe bien avant qu'un flux nourri ne remplisse la memoire.
+      if (taille > 64 * 1024) { req.destroy(); return; }
+      bouts.push(d);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(bouts).toString('utf8') || '{}')); }
+      catch (e) { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+const TYPES = { '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+
+async function route(req, res) {
+  const u = new URL(req.url, 'http://x');
+  let p = u.pathname;
+
+  // TOUT CE QUI N'EST PAS LE SALON N'EXISTE PAS. Pas de page d'accueil, pas de
+  // redirection, pas d'indice : une adresse publique sans le secret doit ressembler a
+  // une machine vide.
+  if (p !== BASE && !p.startsWith(BASE + '/')) { res.writeHead(404); return res.end('404'); }
+  p = p.slice(BASE.length) || '/';
+
+  if (req.method === 'GET' && (p === '/' || p === '')) {
+    const html = fs.readFileSync(path.join(RACINE, 'public', 'duo.html'), 'utf8')
+      .replace(/__BASE__/g, BASE);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(html);
+  }
+
+  // les fichiers du jeu : les memes qu'a l'ecran d'Antoine, servis tels quels
+  if (req.method === 'GET' && p.startsWith('/jeu/')) {
+    const nom = path.basename(p);
+    const ext = path.extname(nom);
+    if (!TYPES[ext] || nom.includes('..')) { res.writeHead(404); return res.end('404'); }
+    const f = path.join(JEU, nom);
+    if (!f.startsWith(JEU) || !fs.existsSync(f)) { res.writeHead(404); return res.end('404'); }
+    res.writeHead(200, { 'content-type': TYPES[ext], 'cache-control': 'no-store' });
+    return res.end(fs.readFileSync(f));
+  }
+
+  // les sprites et le monde : on repasse le plat de `server.js`, en lecture seule
+  if (req.method === 'GET' && p.startsWith('/api/pmd/')) {
+    try {
+      const r = await amont(p + (u.search || ''));
+      res.writeHead(r.status, { 'content-type': r.type, 'cache-control': 'public, max-age=3600' });
+      return res.end(r.corps);
+    } catch (e) {
+      res.writeHead(502); return res.end('amont injoignable');
+    }
+  }
+
+  // LE FLUX. C'est par la que l'ecran apprend tout : l'etat a l'ouverture, puis un
+  // bulletin par tour. Un SSE plutot qu'un WebSocket parce qu'il n'y a rien a ecrire
+  // cote serveur — Node le parle nativement — et que le sens montant, une intention
+  // toutes les quelques secondes, tient largement dans un POST.
+  if (req.method === 'GET' && p === '/api/flux') {
+    const j = u.searchParams.get('j') === '2' ? 2 : 1;
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    const c = { res, j };
+    P.clients.add(c);
+    P.vus[j] = Date.now();
+    envoie(c, 'bonjour', { place: j, partie: !!P.e, secret: undefined });
+    if (P.e) envoie(c, 'etage', DUO.etat(P.e, true));
+    const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (e) {} }, 20000);
+    req.on('close', () => { clearInterval(battement); P.clients.delete(c); P.vus[j] = Date.now(); });
+    return undefined;
+  }
+
+  // UNE DESCENTE COMMENCE. C'est le joueur 1 qui la lance — il a la sauvegarde, les
+  // niveaux et le palier ; le second rejoint une partie qui existe deja.
+  if (req.method === 'POST' && p === '/api/partie') {
+    const d = await corps(req);
+    try {
+      await prepare();
+      const un = espece(d.un) || 'pikachu';
+      const deux = espece(d.deux) || 'kubfu';
+      await apprend(un); await apprend(deux);
+      P.e = DUO.nouvelle(P.ctx, {
+        un, deux, palier: +d.palier || 1,
+        niveauUn: +d.niveauUn || 5, niveauDeux: +d.niveauDeux || 5,
+      });
+      etagePrecedent = P.e.etage;
+      diffuse(true);
+      return envoieJson(res, 200, { ok: true, etage: P.e.etage });
+    } catch (e) {
+      return envoieJson(res, 500, { error: String(e.message || e) });
+    }
+  }
+
+  // UNE INTENTION. Le tour part quand les deux places ont choisi — ou quand la place
+  // vide est comblee par la machine, plus bas.
+  if (req.method === 'POST' && p === '/api/choix') {
+    const d = await corps(req);
+    const j = +d.j === 2 ? 2 : 1;
+    P.vus[j] = Date.now();
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    const parti = DUO.choisit(P.ctx, P.e, j, d.choix);
+    if (parti) apresTour(); else diffuse(false);
+    return envoieJson(res, 200, { ok: true, tour: P.e.tour });
+  }
+
+  if (req.method === 'POST' && p === '/api/stop') {
+    P.e = null; etagePrecedent = -1;
+    for (const c of P.clients) envoie(c, 'fin', { raison: 'arretee' });
+    return envoieJson(res, 200, { ok: true });
+  }
+
+  res.writeHead(404); return res.end('404');
+}
+
+/** Une espece telle que le jeu la nomme : minuscules, lettres et chiffres. Tout le
+ *  reste est refuse plutot que corrige — un identifiant fabrique ne doit pas servir a
+ *  fouiller le dossier des sprites. */
+function espece(v) {
+  const s = String(v || '').toLowerCase();
+  return /^[a-z0-9]{1,40}$/.test(s) ? s : null;
+}
+
+/* ----------------------------------------------------------------- la surveille -- */
+
+/** Le seul minuteur du salon : il regarde si quelqu'un manque a l'appel et, le cas
+ *  echeant, joue pour lui. Une seconde suffit — un tour de donjon n'est jamais plus
+ *  rapide que ca. */
+setInterval(() => {
+  if (!P.e || P.e.fini) return;
+  const vides = absents();
+  if (!vides.length) return;
+  if (DUO.comble(P.ctx, P.e, vides)) apresTour();
+}, 1000);
+
+const serveur = http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    try { res.writeHead(500); res.end(String(e.message || e)); } catch (x) {}
+  });
+});
+
+serveur.listen(PORT, () => {
+  process.stdout.write(`salon duo sur http://0.0.0.0:${PORT}${BASE}\n`);
+});
+
+module.exports = { P, BASE, SECRET };

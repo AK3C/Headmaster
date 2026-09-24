@@ -1,0 +1,230 @@
+'use strict';
+/**
+ * LE BANC DU SALON — une partie a deux, jouee pour de vrai, sans navigateur.
+ *
+ * Ce qui se verifie ici ne se verifie nulle part ailleurs : deux ecrans qui parlent au
+ * meme arbitre. Les bancs de l'arcade jouent le donjon LOCAL, ou tout est dans la meme
+ * page ; ici la question est autre — est-ce que le tour part quand les deux ont choisi
+ * et seulement alors, est-ce qu'un ami parti se faire un cafe bloque la descente, et
+ * est-ce qu'un ecran distant peut casser la partie de l'autre en envoyant n'importe
+ * quoi.
+ *
+ * Il a besoin du serveur de l'app sur 127.0.0.1:8787 — c'est lui qui detient les
+ * especes et les repertoires d'attaques. Sans lui, le banc sort en 0 sans rien
+ * verifier, comme les bancs navigateur quand le navigateur manque : un banc qui ne peut
+ * pas mesurer ne doit pas dire que tout va bien, mais il ne doit pas hurler non plus.
+ */
+
+const http = require('http');
+const { spawn } = require('child_process');
+const path = require('path');
+
+const PORT = 8791;
+const SECRET = 'test-salon-duo';
+const BASE = `/duo/${SECRET}`;
+const RACINE = path.join(__dirname, '..');
+
+let passes = 0;
+const ratees = [];
+
+function ok(quoi, a, b) {
+  const bon = b === undefined ? !!a : JSON.stringify(a) === JSON.stringify(b);
+  if (bon) { passes++; return; }
+  ratees.push(`${quoi}\n     attendu ${JSON.stringify(b)}\n     obtenu  ${JSON.stringify(a)}`);
+}
+
+function demande(methode, chemin, corps) {
+  return new Promise((resolve, reject) => {
+    const donnees = corps === undefined ? null : Buffer.from(JSON.stringify(corps));
+    const req = http.request({
+      host: '127.0.0.1', port: PORT, path: chemin, method: methode,
+      headers: donnees ? { 'content-type': 'application/json', 'content-length': donnees.length } : {},
+    }, (res) => {
+      const bouts = [];
+      res.on('data', (d) => bouts.push(d));
+      res.on('end', () => {
+        const txt = Buffer.concat(bouts).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(txt); } catch (e) {}
+        resolve({ status: res.statusCode, txt, json });
+      });
+    });
+    req.on('error', reject);
+    if (donnees) req.write(donnees);
+    req.end();
+  });
+}
+
+/** Un ecran : il ouvre le flux et garde le dernier bulletin de chaque sorte. */
+function ecran(place) {
+  const vu = { bonjour: null, etage: null, tour: null, fin: null, tours: 0, etages: 0 };
+  const req = http.request({
+    host: '127.0.0.1', port: PORT, path: `${BASE}/api/flux?j=${place}`, method: 'GET',
+  }, (res) => {
+    let tampon = '';
+    res.on('data', (d) => {
+      tampon += d.toString('utf8');
+      let i;
+      while ((i = tampon.indexOf('\n\n')) >= 0) {
+        const bloc = tampon.slice(0, i); tampon = tampon.slice(i + 2);
+        const nom = (/^event: (.+)$/m.exec(bloc) || [])[1];
+        const data = (/^data: (.*)$/m.exec(bloc) || [])[1];
+        if (!nom || data === undefined) continue;
+        try {
+          vu[nom] = JSON.parse(data);
+          if (nom === 'tour') vu.tours++;
+          if (nom === 'etage') vu.etages++;
+        } catch (e) {}
+      }
+    });
+  });
+  req.on('error', () => {});
+  req.end();
+  return { vu, ferme: () => req.destroy() };
+}
+
+const dort = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** On attend un fait, pas une duree : les bancs qui dorment « assez longtemps » sont
+ *  ceux qui echouent un jour sur une machine chargee. */
+async function jusqua(dit, cond, max = 6000) {
+  const fin = Date.now() + max;
+  while (Date.now() < fin) {
+    if (cond()) return true;
+    await dort(50);
+  }
+  ratees.push(`${dit} — jamais arrive en ${max} ms`);
+  return false;
+}
+
+async function amontVivant() {
+  try {
+    const r = await new Promise((resolve, reject) => {
+      const req = require('https').request({
+        host: '127.0.0.1', port: 8787, path: '/api/pmd/monde', method: 'HEAD',
+        rejectUnauthorized: false, timeout: 4000,
+      }, (res) => resolve(res.statusCode));
+      req.on('timeout', () => req.destroy(new Error('delai')));
+      req.on('error', reject);
+      req.end();
+    });
+    return r === 200;
+  } catch (e) { return false; }
+}
+
+(async () => {
+  if (!await amontVivant()) {
+    process.stdout.write('duo : le serveur de l\'app ne repond pas sur 8787 — banc saute\n');
+    process.exit(0);
+  }
+
+  const salon = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(PORT)], {
+    env: { ...process.env, PD_DUO_SECRET: SECRET },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const journal = [];
+  salon.stdout.on('data', (d) => journal.push(d.toString()));
+  salon.stderr.on('data', (d) => journal.push(d.toString()));
+  const fin = () => { try { salon.kill('SIGKILL'); } catch (e) {} };
+  process.on('exit', fin);
+
+  await jusqua('le salon demarre', () => journal.join('').includes('salon duo sur'), 8000);
+
+  /* --------------------------------------------------- ce qui n'existe pas ------- */
+
+  // Sans le secret, la machine doit avoir l'air vide : pas de page d'accueil, pas de
+  // redirection, aucun indice qu'il y ait quoi que ce soit ici.
+  ok('sans le secret, rien', (await demande('GET', '/')).status, 404);
+  ok('un autre secret, rien', (await demande('GET', '/duo/autre-chose')).status, 404);
+  ok('le flux sans le secret, rien', (await demande('GET', '/duo/x/api/flux')).status, 404);
+  // Et le salon ne sert pas de fichiers : il ne connait que public/jeu.
+  ok('pas de remontee de dossier', (await demande('GET', `${BASE}/jeu/../../server.js`)).status, 404);
+  ok('pas de fichier hors jeu', (await demande('GET', `${BASE}/jeu/secrets.txt`)).status, 404);
+  ok('les regles du jeu, oui', (await demande('GET', `${BASE}/jeu/donjon-regles.js`)).status, 200);
+
+  /* ------------------------------------------------------------- la partie ------- */
+
+  const e1 = ecran(1);
+  const e2 = ecran(2);
+  await jusqua('les deux ecrans sont accueillis', () => e1.vu.bonjour && e2.vu.bonjour);
+  ok('chacun sait quelle place il tient', [e1.vu.bonjour.place, e2.vu.bonjour.place], [1, 2]);
+  ok('aucune partie avant qu on la lance', e1.vu.bonjour.partie, false);
+
+  const lance = await demande('POST', `${BASE}/api/partie`, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+  ok('la descente demarre', lance.status, 200);
+  await jusqua('la carte arrive aux deux ecrans', () => e1.vu.etage && e2.vu.etage);
+
+  const carte = e1.vu.etage.carte;
+  ok('la carte porte ses murs', typeof carte.mur === 'string' && carte.mur.length > 1000);
+  ok('46 x 34 cases', [carte.w, carte.h], [46, 34]);
+  // 1 564 octets de murs, soit 2 088 signes en base64 : c'est la raison d'etre du
+  // bulletin en deux temps. Le meme etat en JSON nu ferait vingt fois ca.
+  ok('les murs tiennent en deux kilo-octets', carte.mur.length < 2200);
+  ok('les mares sont une liste, pas un Set vide', Array.isArray(e1.vu.etage.liquide));
+  ok('les deux heros sont la', e1.vu.etage.acteurs.filter((a) => a.k === 'joueur').length, 2);
+  ok('le joueur 2 a ses attaques', e1.vu.etage.acteurs.find((a) => a.joueur === 2).moves.length > 0);
+
+  /* ------------------------------------------------- un tour part a DEUX --------- */
+
+  const tour0 = e1.vu.etage.tour;
+  await demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'pas', dx: 1, dy: 0 } });
+  await dort(250);
+  ok('un seul joueur ne fait pas avancer le monde', (e1.vu.tour || e1.vu.etage).tour, tour0);
+  // … mais l'autre ecran voit que le premier a choisi : c'est ce qui dit « on attend
+  // toi ». Sans ce signal, chacun croit que l'autre reflechit encore.
+  const j1 = ((e2.vu.tour || e2.vu.etage).acteurs || []).find((a) => a.joueur === 1);
+  ok('l attente se voit chez l autre', !!(j1 && j1.choix));
+
+  await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'pas', dx: 0, dy: 1 } });
+  await jusqua('le tour part quand les deux ont choisi', () => e1.vu.tour && e1.vu.tour.tour === tour0 + 1);
+  ok('les deux ecrans recoivent le meme tour', e2.vu.tour && e2.vu.tour.tour, tour0 + 1);
+  ok('le bulletin de tour ne repasse pas la carte', e1.vu.tour.carte, undefined);
+
+  /* --------------------------------------------- ce qu un client peut envoyer ---- */
+
+  // Un ecran distant est un inconnu. Aucune de ces trois-la ne doit tuer la partie —
+  // et c'est bien la partie des DEUX qui tomberait, pas seulement celle du fautif.
+  const avant = e1.vu.tour.tour;
+  await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'attaque', i: 99 } });
+  await demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'pas', dx: 7, dy: -9 } });
+  await jusqua('un choix absurde ne casse rien', () => e1.vu.tour.tour === avant + 1);
+  await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'sorcellerie' } });
+  await demande('POST', `${BASE}/api/choix`, { j: 1, choix: null });
+  await jusqua('un choix inconnu vaut « attendre »', () => e1.vu.tour.tour === avant + 2);
+  ok('la partie est toujours vivante', e1.vu.tour.fini, '');
+
+  /* ------------------------------------------------------- l ami s absente ------- */
+
+  // Il ferme son couvercle : son flux tombe. Au bout du delai, son heros repasse a la
+  // machine — c'est ce que le jeu fait deja en solo — et la descente continue.
+  const avantAbsence = e1.vu.tour.tour;
+  e2.ferme();
+  await dort(300);
+  await demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'pas', dx: 1, dy: 0 } });
+  await dort(400);
+  ok('tant que l absence est fraiche, on attend', e1.vu.tour.tour, avantAbsence);
+  const parti = await jusqua('l absent est remplace par la machine', () => e1.vu.tour.tour > avantAbsence, 14000);
+  ok('la descente reprend sans lui', parti);
+
+  /* -------------------------------------------------------------- l arret -------- */
+
+  await demande('POST', `${BASE}/api/stop`);
+  await jusqua('la fin est annoncee', () => e1.vu.fin);
+  ok('le salon dit pourquoi', e1.vu.fin && e1.vu.fin.raison, 'arretee');
+
+  e1.ferme();
+  fin();
+
+  /* -------------------------------------------------------------- le compte ------ */
+
+  if (ratees.length) {
+    process.stdout.write(`duo : ${passes} ok, ${ratees.length} RATEES\n`);
+    ratees.forEach((r) => process.stdout.write(`  ✗ ${r}\n`));
+    process.exit(1);
+  }
+  process.stdout.write(`duo : ${passes} controles, tout passe\n`);
+  process.exit(0);
+})().catch((e) => {
+  process.stdout.write(`duo : le banc lui-meme a casse — ${e.stack}\n`);
+  process.exit(1);
+});

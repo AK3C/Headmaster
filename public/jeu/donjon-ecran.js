@@ -465,13 +465,9 @@ function djSauveEcrit() {
   try { localStorage.setItem('pd_dj_crawler', JSON.stringify(DJ_SAUVE)); } catch (e) {}
 }
 
-/** LA FORME DU DONJON AU PALIER p : combien d'etages, et a quelle profondeur il
- *  commence. Les paliers se CHEVAUCHENT — le deuxieme donjon reprend au quatrieme etage
- *  quand le premier s'arretait au cinquieme : on ne recommence pas de zero, mais on ne
- *  saute pas non plus dans le vide. Dix etages est un plafond : au-dela, une descente
- *  demande plus d'une heure et la sauvegarde ne tient qu'a la fin. */
-function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 10); }
-function djProfondeur(palier) { return 1 + (Math.max(1, palier || 1) - 1) * 3; }
+/* La forme du donjon au palier p — `djLongueur` et `djProfondeur` — a rejoint
+ * `donjon-regles.js` : elle decrit le DONJON, pas l'ecran, et l'arbitre du jeu a
+ * deux (`lib/duo.js`) charge les regles seules. */
 
 /** Ce qu'on possede : les deux de depart plus tout ce qu'on a recrute. */
 function djPoche() {
