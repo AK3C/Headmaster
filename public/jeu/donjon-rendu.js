@@ -1461,11 +1461,49 @@ function djMiniRend(e) {
   });
 }
 
+/* UN PAS DOIT DURER CE QUE DURE LE TOUR.
+ *
+ * Il glissait en 130 ms FIXES, quelle que soit la cadence. En accelere — stylet
+ * maintenu, ou mode live — un tour fait quatre dixiemes de seconde : le personnage
+ * arrivait donc en un huitieme de seconde puis restait plante les trois quarts du
+ * temps. A l'oeil ce n'est pas de la marche, c'est une suite de sauts, et c'est
+ * justement en accelere que ca sautait le plus.
+ *
+ * Le glissement prend maintenant la PART UTILE du tour : enchainer deux pas donne un
+ * mouvement continu, sans le petit arret qui hachait tout. On ne prend pas le tour
+ * ENTIER — il reste un souffle avant le suivant, sans quoi un pas mange le debut du
+ * prochain des que l'horloge derape d'une image.
+ */
+var DJ_GLISSE_MIN = 190;     // un tour joue coup par coup n'a pas de cadence : plancher
+var DJ_GLISSE_MAX = 520;     // ... et au-dela, un pas qui traine n'est plus une marche
+var DJ_GLISSE_PART = 0.82;   // la part du tour qu'on donne au deplacement
+
+/** Combien de temps dure le glissement d'un pas, ici et maintenant. */
+function djGlisse() {
+  var d = (typeof djCadence === 'function' && typeof DJ !== 'undefined') ? djCadence(DJ) : 0;
+  if (!d) return DJ_GLISSE_MIN;
+  // le plancher ne doit JAMAIS depasser le tour qu'il remplit : sur une cadence tres
+  // courte, un pas plus long que le tour deborde sur le suivant et le personnage
+  // n'arrive jamais nulle part.
+  return Math.min(d, Math.max(DJ_GLISSE_MIN, Math.min(DJ_GLISSE_MAX, d * DJ_GLISSE_PART)));
+}
+
+/** LE DEPART ET L'ARRIVEE SE POSENT, LE MILIEU FILE. Un pas parfaitement lineaire
+ *  demarre et s'arrete net ; un adoucissement complet, lui, casse l'enchainement — deux
+ *  pas a la suite donnent un sur-place a chaque jonction. On prend donc la moitie du
+ *  chemin entre les deux : les bouts s'arrondissent, la marche reste continue. */
+function djAdouci(k) {
+  if (!(k > 0)) return 0;
+  if (k >= 1) return 1;
+  return k + (k * k * (3 - 2 * k) - k) * 0.5;
+}
+
 function djActeurRend(g, a, ox, oy, t) {
   var px = ox + a.x * t + t / 2, py = oy + a.y * t + t / 2;
   var age = Date.now() - (a.at || 0);
-  if (age < 130) {
-    var k = age / 130;
+  var gl = djGlisse();
+  if (age < gl) {
+    var k = djAdouci(age / gl);
     px = ox + (a.ax + (a.x - a.ax) * k) * t + t / 2;
     py = oy + (a.ay + (a.y - a.ay) * k) * t + t / 2;
   }
@@ -1523,7 +1561,12 @@ function djActeurRend(g, a, ox, oy, t) {
    * L'espece qui n'a pas de planche d'attente recoit un souffle : un balancement d'un
    * centieme de case. Rien ne doit rester parfaitement immobile.
    */
-  var bouge = age < 260;
+  // LA PLANCHE DE MARCHE TOURNE TANT QU'ON GLISSE, plus une lampee apres l'arrivee : le
+  // personnage pose son pied avant de reprendre sa respiration. Elle etait figee a
+  // 260 ms alors que le glissement en durait 130 — il marchait sur place la moitie du
+  // temps, et en accelere il n'avait toujours pas fini de marcher que le tour suivant
+  // repartait.
+  var bouge = age < gl * 1.15;
   var pl = (!bouge && im.rpret && im.rimg)
     ? { img: im.rimg, l: im.rl, h: im.rh, d: im.rd, pieds: im.rpieds, repos: true }
     : { img: im.img, l: im.l, h: im.h, d: im.d, pieds: im.pieds, repos: false };
@@ -1538,7 +1581,13 @@ function djActeurRend(g, a, ox, oy, t) {
     var ll = pl.l * ech, hh = pl.h * ech;
     var souffle = (!bouge && !pl.repos)
       ? Math.sin(Date.now() / 620 + (a.phase || 0) * 6.28) * t * 0.012 : 0;
-    var f = bouge ? Math.floor(Date.now() / 80) % Math.max(1, (pl.d && pl.d.length) || 4)
+    // LES JAMBES SUIVENT LE PAS. Une image toutes les 80 ms quoi qu'il arrive, c'etait
+    // un moulinet sous un corps qui avance lentement. On etale la foulee sur la duree du
+    // glissement — une planche entiere par case franchie — sans descendre sous 60 ms,
+    // ou l'oeil ne distingue plus les images. L'horloge reste celle du MONDE et non
+    // l'age du pas : deux pas enchaines doivent prolonger la foulee, pas la redemarrer.
+    var nb = Math.max(1, (pl.d && pl.d.length) || 4);
+    var f = bouge ? Math.floor(Date.now() / Math.max(60, gl / nb)) % nb
       : djImageA(pl.d, Date.now(), a.phase || 0);
     g.drawImage(pl.img, f * pl.l, (a.dir || 0) * pl.h, pl.l, pl.h,
       px - ll / 2, py + t * 0.22 - hh * pl.pieds + souffle, ll, hh);

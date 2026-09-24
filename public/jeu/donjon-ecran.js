@@ -1025,7 +1025,12 @@ if ($('#djBeau')) {
  */
 var DJ_DOIGT = null;
 var DJ_PAS_CALME = 400;      // un tour, stylet maintenu, personne en vue
-var DJ_PAS_COMBAT = 1000;    // un tour quand un ennemi est visible
+/* UN TOUR DE COMBAT DOIT CONTENIR SES COUPS. Il valait une seconde tout rond, ce qui
+ * suffisait quand deux coups d'un meme tour se chevauchaient. Depuis qu'ils se SUIVENT
+ * (`DJ_CADENCE`), le dernier d'une melee a quatre se termine vers 1,3 s : a une seconde
+ * par tour, le tour suivant repartait par-dessus la fin du precedent et l'on revoyait
+ * le meme empilement qu'on venait de defaire. */
+var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
 
 /** Un pas de plus est-il permis maintenant ? */
 function djDoigtPeut(e, a) {
@@ -1073,6 +1078,21 @@ function djEnnemiProche(e) {
  *  sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet un toutes les
  *  0,5 s. */
 function djDoigtDelai(e) { return DJ_LIVE ? 0 : (djEnnemiProche(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME); }
+
+/**
+ * COMBIEN DE TEMPS DURE LE TOUR EN COURS — la seule chose que le rendu a besoin de
+ * savoir pour donner au deplacement la bonne duree (`djGlisse`).
+ *
+ * En live c'est le battement ; stylet maintenu, c'est l'attente entre deux pas ; et
+ * c'est ZERO quand chaque tour est demande a la main, parce qu'il n'y a alors aucune
+ * cadence a suivre — le pas suivant viendra quand il viendra, le glissement prend son
+ * plancher et s'arrete.
+ */
+function djCadence(e) {
+  if (typeof DJ_LIVE !== 'undefined' && DJ_LIVE) return djLiveDelai(e);
+  if (DJ_DOIGT) return djDoigtDelai(e);
+  return 0;
+}
 
 /** Le pas suivant est-il du ? `depuis` = l'instant ou le precedent a ete demande. */
 function djDoigtDu(e, a, maintenant, depuis) {

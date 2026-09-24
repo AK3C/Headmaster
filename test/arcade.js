@@ -2230,9 +2230,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'elan ' + ctx.DJ_ELAN + ' ms · cadence ' + ctx.DJ_CADENCE + ' ms · attente max '
         + ctx.DJ_ATTENTE + ' ms',
       ctx.DJ_ELAN >= 380 && ctx.DJ_CADENCE >= 120 && ctx.DJ_ATTENTE >= ctx.DJ_CADENCE);
-    ok('... et l attente reste bornee : le jeu se joue a 0,4 s par tour',
-      ctx.DJ_ATTENTE + ' ms au pire, quel que soit le nombre de combattants',
-      ctx.DJ_ATTENTE <= 700);
+    // L'ATTENTE SE MESURE CONTRE LE TOUR QU'ELLE REMPLIT, pas contre un nombre ecrit
+    // ici : elle valait 510 ms quand un tour de combat en faisait 1 000, elle en vaut
+    // 900 depuis que les coups se suivent et que le tour en fait 1 500. Ce qui ne doit
+    // jamais changer, c'est qu'un tour contienne ses propres coups.
+    ok('... et l attente reste bornee par le tour de combat lui-meme',
+      ctx.DJ_ATTENTE + ' ms au pire + ' + ctx.DJ_ELAN + ' ms d elan, pour un tour de '
+        + ctx.DJ_PAS_COMBAT + ' ms',
+      ctx.DJ_ATTENTE + ctx.DJ_ELAN <= ctx.DJ_PAS_COMBAT);
     {
       // trois ennemis colles au heros : leurs coups doivent s echelonner
       const carte9 = ctx.djCarte(31, 20, 14);
@@ -2532,7 +2537,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * cases trop loin. Un pas maintenu prend 0,4 s — et une seconde des qu'un ennemi
      * est sous les yeux, puisque c'est la qu'on doit pouvoir changer d'avis. */
     ok('personne en vue : un tour maintenu prend 0,4 s',
-      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === 400);
+      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === ctx.DJ_PAS_CALME);
     ok('... et le pas suivant attend vraiment ce delai',
       'a 399 ms : ' + ctx.djDoigtDu(e, h, 1399, 1000)
         + ' | a 400 ms : ' + ctx.djDoigtDu(e, h, 1400, 1000),
@@ -2541,28 +2546,31 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     const rodeur = perso('gnark', 8, 'ennemi', 0);
     rodeur.x = h.x + 2; rodeur.y = h.y;          // a deux cases : dans le rayon d alerte
     e.acteurs.push(rodeur);
-    ok('un ennemi a moins de quatre cases fait passer le tour a 1 s',
+    ok('un ennemi a moins de quatre cases fait passer le tour a la cadence de combat',
       'a 2 cases (alerte ' + ctx.DJ_ALERTE + ') : ' + ctx.djEnnemiProche(e)
-        + ' -> ' + ctx.djDoigtDelai(e) + ' ms',
-      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === 1000);
-    ok('... et le pas de 0,4 s qui allait partir attend la seconde entiere',
-      'a 400 ms : ' + ctx.djDoigtDu(e, h, 1400, 1000)
-        + ' | a 1000 ms : ' + ctx.djDoigtDu(e, h, 2000, 1000),
-      ctx.djDoigtDu(e, h, 1400, 1000) === false && ctx.djDoigtDu(e, h, 2000, 1000) === true);
+        + ' -> ' + ctx.djDoigtDelai(e) + ' ms au lieu de ' + ctx.DJ_PAS_CALME,
+      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === ctx.DJ_PAS_COMBAT
+        && ctx.DJ_PAS_COMBAT > ctx.DJ_PAS_CALME * 2);
+    ok('... et le pas rapide qui allait partir attend le tour de combat entier',
+      'a ' + ctx.DJ_PAS_CALME + ' ms : ' + ctx.djDoigtDu(e, h, 1000 + ctx.DJ_PAS_CALME, 1000)
+        + ' | a ' + ctx.DJ_PAS_COMBAT + ' ms : '
+        + ctx.djDoigtDu(e, h, 1000 + ctx.DJ_PAS_COMBAT, 1000),
+      ctx.djDoigtDu(e, h, 1000 + ctx.DJ_PAS_CALME, 1000) === false
+        && ctx.djDoigtDu(e, h, 1000 + ctx.DJ_PAS_COMBAT, 1000) === true);
     rodeur.pv = 0;
     ok('... un ennemi ABATTU ne ralentit plus rien',
-      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === 400);
+      ctx.djDoigtDelai(e) + ' ms', ctx.djDoigtDelai(e) === ctx.DJ_PAS_CALME);
     rodeur.pv = rodeur.pvMax;
     /* LA FRONTIERE EXACTE. Quatre cases ralentissent, cinq non : c'est la portee d'un
      * pas de fuite et d'un coup a la fois, donc le moment ou chaque case compte. */
     rodeur.x = h.x + ctx.DJ_ALERTE; rodeur.y = h.y;
     ok('... a QUATRE cases pile, on ralentit encore',
       'a ' + ctx.DJ_ALERTE + ' cases : ' + ctx.djDoigtDelai(e) + ' ms',
-      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === 1000);
+      ctx.djEnnemiProche(e) === true && ctx.djDoigtDelai(e) === ctx.DJ_PAS_COMBAT);
     rodeur.x = h.x + ctx.DJ_ALERTE + 1;
     ok('... a CINQ, on reprend le pas normal',
       'a ' + (ctx.DJ_ALERTE + 1) + ' cases : ' + ctx.djDoigtDelai(e) + ' ms',
-      ctx.djEnnemiProche(e) === false && ctx.djDoigtDelai(e) === 400);
+      ctx.djEnnemiProche(e) === false && ctx.djDoigtDelai(e) === ctx.DJ_PAS_CALME);
     // la diagonale compte comme une case, pas comme 1,41 : c'est la distance de Chebyshev
     rodeur.x = h.x + ctx.DJ_ALERTE; rodeur.y = h.y + ctx.DJ_ALERTE;
     ok('... et une diagonale de quatre compte comme quatre',
@@ -2748,6 +2756,78 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... une case ne descend jamais sous son plancher',
       'ecran minuscule : ' + ctx.djTuileTaille(60, 60, false) + ' px',
       ctx.djTuileTaille(60, 60, false) === 16);
+  }
+
+  /* LE PAS DURE CE QUE DURE LE TOUR. C'est la piece qu'on ne peut pas juger a l'oeil
+   * sans une cartouche et un iPad : un glissement fixe de 130 ms sous une cadence de
+   * 400 donne un personnage qui arrive en un huitieme de seconde et attend le reste,
+   * et l'on met ca sur le compte de l'emulateur. Ces controles figent le contrat. */
+  {
+    const lisse = (k) => ctx.djAdouci(k);
+    ok('le pas part de sa case et arrive sur l autre, sans deborder',
+      '0 -> ' + lisse(0) + ' | 1 -> ' + lisse(1) + ' | au-dela -> ' + lisse(1.4)
+        + ' | avant -> ' + lisse(-0.2),
+      lisse(0) === 0 && lisse(1) === 1 && lisse(1.4) === 1 && lisse(-0.2) === 0);
+    ok('... il avance toujours, il ne revient jamais en arriere',
+      'dix mesures : ' + [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1]
+        .map((k) => lisse(k).toFixed(2)).join(' '),
+      [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1]
+        .every((k, i, t) => !i || lisse(k) > lisse(t[i - 1])));
+    // un adoucissement COMPLET ferait du sur-place a chaque jonction de deux pas ;
+    // un pas lineaire demarre et s'arrete net. On tient la moitie du chemin.
+    ok('... le depart se pose sans que le milieu perde sa vitesse',
+      'a 10% : ' + lisse(.1).toFixed(3) + ' (lineaire 0.100, adouci complet 0.028)'
+        + ' | a 50% : ' + lisse(.5).toFixed(3),
+      lisse(.1) < .1 && lisse(.1) > .028 && Math.abs(lisse(.5) - .5) < 1e-9);
+
+    const DJ0 = ctx.DJ, LIVE0 = ctx.DJ_LIVE, DOIGT0 = ctx.DJ_DOIGT;
+    ctx.DJ = { acteurs: [] };
+    ctx.DJ_LIVE = false; ctx.DJ_DOIGT = null;
+    const main = ctx.djGlisse();
+    ok('un tour demande a la main n a pas de cadence : le pas prend son plancher',
+      'cadence ' + ctx.djCadence(ctx.DJ) + ' ms -> pas de ' + main + ' ms',
+      ctx.djCadence(ctx.DJ) === 0 && main === ctx.DJ_GLISSE_MIN);
+
+    ctx.DJ_DOIGT = { minuteur: null };
+    const calme = ctx.djGlisse();
+    ok('stylet maintenu, le pas remplit la PART UTILE du tour au lieu de 130 ms fixes',
+      'tour de ' + ctx.DJ_PAS_CALME + ' ms -> pas de ' + Math.round(calme) + ' ms',
+      Math.abs(calme - ctx.DJ_PAS_CALME * ctx.DJ_GLISSE_PART) < 1e-9
+        && calme > 130 * 2 && calme < ctx.DJ_PAS_CALME);
+
+    ctx.DJ_LIVE = true;
+    const live = ctx.djGlisse();
+    ok('... en live c est le battement qui le donne, et il ne le depasse jamais',
+      'battement ' + ctx.djCadence(ctx.DJ) + ' ms -> pas de ' + Math.round(live) + ' ms',
+      live < ctx.djCadence(ctx.DJ) && live > 130);
+
+    // un ennemi a portee met le tour a une seconde et demie : un pas de 1,2 s ne serait
+    // plus une marche mais une glissade.
+    ctx.DJ = { acteurs: [
+      { k: 'joueur', pv: 10, x: 5, y: 5 }, { k: 'ennemi', pv: 10, x: 6, y: 5 },
+    ] };
+    ok('... et un tour tres long ne donne pas un pas qui traine',
+      'tour ' + ctx.djCadence(ctx.DJ) + ' ms -> pas de ' + ctx.djGlisse() + ' ms',
+      ctx.djCadence(ctx.DJ) >= 1500 && ctx.djGlisse() === ctx.DJ_GLISSE_MAX);
+
+    ctx.DJ = DJ0; ctx.DJ_LIVE = LIVE0; ctx.DJ_DOIGT = DOIGT0;
+  }
+
+  /* LES COUPS D'UN TOUR SE SUIVENT, ET LE TOUR LES CONTIENT. Deux contrats qui ne
+   * tiennent que l'un par l'autre : espacer les coups sans allonger le tour de combat
+   * ferait repartir le tour suivant par-dessus la fin du precedent. */
+  {
+    ok('deux coups d un meme tour se suivent au lieu de se superposer',
+      'un coup dure ' + ctx.DJ_ELAN + ' ms, le suivant part ' + ctx.DJ_CADENCE + ' ms apres',
+      ctx.DJ_CADENCE >= ctx.DJ_ELAN * 0.55);
+    ok('... et un tour de combat dure assez pour que le dernier coup s y acheve',
+      'au pire ' + (ctx.DJ_ATTENTE + ctx.DJ_ELAN) + ' ms de coups pour un tour de '
+        + ctx.DJ_PAS_COMBAT + ' ms',
+      ctx.DJ_ATTENTE + ctx.DJ_ELAN <= ctx.DJ_PAS_COMBAT);
+    ok('... la melee la plus fournie reste bornee',
+      'six combattants : ' + [0, 1, 2, 3, 4, 5]
+        .map((r) => Math.min(ctx.DJ_ATTENTE, r * ctx.DJ_CADENCE)).join(' '),
+      Math.min(ctx.DJ_ATTENTE, 5 * ctx.DJ_CADENCE) === ctx.DJ_ATTENTE);
   }
 
   /* LES MOVESETS. Ils viennent de deux endroits qui ne se ressemblent pas : la feuille

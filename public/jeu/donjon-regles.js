@@ -337,9 +337,14 @@ function djPas(e) {
   /* LES COUPS SE JOUENT L'UN APRES L'AUTRE. Ils partaient tous au meme instant : a
    * quatre combattants, quatre elans et quatre nombres de degats se superposaient en un
    * dixieme de seconde et l'on ne savait plus qui avait frappe qui. Seuls les COUPS sont
-   * echelonnes — un deplacement se comprend tout seul —, et l'attente est bornee : le
-   * jeu se joue a quatre dixiemes de seconde par tour, on ne peut pas lui en demander
-   * deux de spectacle. */
+   * echelonnes — un deplacement se comprend tout seul —, et l'attente est bornee.
+   *
+   * `DJ_CADENCE` etait de 170 ms, soit MOINS DE LA MOITIE de l'elan qu'il separe : deux
+   * coups se chevauchaient aux deux tiers et le second partait avant que le premier ait
+   * touche. A 280 ms ils se suivent au lieu de se superposer — on voit le premier finir
+   * son arc pendant que le second s'elance. Le prix est en bout de chaine : a quatre
+   * combattants, le dernier coup se termine 1,3 s apres le debut du tour, et c'est
+   * pourquoi `DJ_PAS_COMBAT` a du suivre. */
   var rangCoup = 0;
   djOrdre(e).forEach(function (a) {
     if (a.pv <= 0) return;
@@ -712,8 +717,8 @@ function djFlotte(e, a, texte, couleur, quand) {
  * l'un apres l'autre au lieu de tous ensemble.
  */
 var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
-var DJ_CADENCE = 170;       // ce qui separe deux coups d'un meme tour
-var DJ_ATTENTE = 510;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
+var DJ_CADENCE = 280;       // ce qui separe deux coups d'un meme tour
+var DJ_ATTENTE = 900;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
 
 function djCoup(e, c, couleur, quand) {
   e.coups = e.coups || [];

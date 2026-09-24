@@ -115,7 +115,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (353 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (363 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -145,6 +145,23 @@ Points a ne jamais perdre de vue :
   - la route est `GET /jeu/<fichier>.(js|css)`, servie **sans cache** — ce sont nos
     sources, pas une bibliotheque de `/vendor/`. Un fichier ajoute dans `public/jeu/`
     est servi tout de suite, mais **la page ne le charge que si on ajoute sa balise**.
+- **UN PAS DURE CE QUE DURE LE TOUR.** Le glissement d'une case etait fige a 130 ms,
+  quelle que soit la cadence : en accelere — stylet maintenu (400 ms) ou mode live
+  (500 ms) — le personnage arrivait en un huitieme de seconde et restait plante les
+  trois quarts du temps. Mesure au navigateur : 8 images sur 23 le montraient avancer.
+  `djGlisse()` (dans `donjon-rendu.js`) lit maintenant la cadence reelle par
+  `djCadence(e)` (dans `donjon-ecran.js` : le battement en live, l'attente au stylet,
+  ZERO quand chaque tour est demande a la main) et lui donne `DJ_GLISSE_PART` — 20
+  images sur 23. La planche de marche et la vitesse de la foulee suivent la meme duree.
+  L'adoucissement (`djAdouci`) ne va qu'a MI-CHEMIN du lissage complet : adouci a fond,
+  deux pas enchaines font du sur-place a chaque jonction.
+- **Les coups d'un tour se SUIVENT, et le tour les contient.** `DJ_CADENCE` valait
+  170 ms pour un elan (`DJ_ELAN`) de 420 : deux coups se chevauchaient aux deux tiers et
+  le second partait avant que le premier ait touche. A 280 ms ils se suivent — mais alors
+  le dernier coup d'une melee a quatre s'acheve vers 1,3 s, d'ou `DJ_PAS_COMBAT` passe a
+  1 500 ms. **Le contrat a ne jamais casser** : `DJ_ATTENTE + DJ_ELAN <= DJ_PAS_COMBAT`,
+  sinon le tour suivant repart par-dessus la fin du precedent et l'on retrouve
+  l'empilement qu'on venait de defaire. Le banc le controle.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
