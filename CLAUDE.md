@@ -139,7 +139,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (369 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (377 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -194,6 +194,44 @@ Points a ne jamais perdre de vue :
   1 500 ms. **Le contrat a ne jamais casser** : `DJ_ATTENTE + DJ_ELAN <= DJ_PAS_COMBAT`,
   sinon le tour suivant repart par-dessus la fin du precedent et l'on retrouve
   l'empilement qu'on venait de defaire. Le banc le controle.
+- **LES DEGATS SUIVENT LA FORMULE DE DONJON MYSTERE, pas celle des jeux principaux.**
+  Celle d'Explorers of Sky, telle que la rendent les demonteurs de la ROM :
+
+  ```
+  DMG = (A + P) x 39168/65536 − D/2 + 50 x ln(((A − D)/8 + L + 50) x 10) − 311
+  ```
+
+  Elle est dans `djDegats` (`donjon-regles.js`) et chacun de ses termes repare un defaut
+  de celle d'avant, qui avait la FORME des jeux principaux et un trou au milieu :
+  - l'attaque et la **puissance s'ADDITIONNENT** au lieu de se multiplier — un gros coup
+    ne se fait pas multiplier par une grosse attaque, la courbe n'explose pas ;
+  - la **defense se SOUSTRAIT**, a moitie, en points fixes. L'ancienne en faisait un
+    diviseur noye sous un `+ 20` : au niveau 5, `(a+20)/(d+20)` valait 1,07 quoi qu'on
+    fasse, la defense ne servait a rien ;
+  - le **NIVEAU porte les degats**, par un logarithme. Tout le bloc `50 x ln(…) − 311`
+    vaut `50 x ln(1 + (L + (A−D)/8) / 50)` : 5 points au niveau 5, 35 au niveau 50.
+    **C'est le terme qui manquait** — l'ancienne formule ignorait completement le niveau,
+    donc des degats PLATS de 5 a 50 pendant que la vie sextuplait. Mesure : on tombait
+    en 0,7 coup au niveau 5 et 2,5 au niveau 50 ; c'est 1,5 a 2,0 partout maintenant.
+
+  **Et les PUISSANCES vont avec** — c'est l'autre moitie, sans elle la formule frappe
+  cinq fois trop fort, la puissance s'AJOUTANT en points de degats. Celles de Donjon
+  Mystere vont de **1 a 60** (Charge 6, Lance-Flammes 18, Ultralaser 30, Giga Impact 60)
+  la ou Showdown va de 40 a 120. `bin/moves-pmd.js` lit la table de la ROM sur le wiki de
+  la serie et la fige dans `lib/moves-pmd.json` (262 attaques) ; `lib/moveset.js` s'en
+  sert, et ramene les 376 attaques nees APRES Donjon Mystere par le rapport median
+  mesure sur les 177 que les deux jeux partagent (**5,5**). Piege : chez eux la puissance
+  encode la PORTEE — Seisme vaut 5 parce qu'il touche toute la salle, Tranch'Herbe 2
+  parce qu'il touche une ligne. Le champ `z` de la table dit lesquelles.
+
+  Les **multiplicateurs de type** sont les leurs aussi (`pmdTypes()` dans `server.js`) :
+  super efficace **x1,7** et non x2, peu efficace **x0,7** et non x0,5, et surtout
+  **aucune immunite** — ce qui ne devrait rien faire fait quand meme la moitie. Il n'y a
+  donc plus de rencontre ou l'on ne peut RIEN faire faute du bon type. STAB **x1,5**.
+
+  Ce qui n'a PAS ete touche et reste un levier si c'est encore trop dur : la densite
+  (jusqu'a 9 ennemis par etage), l'avance d'un niveau (`djNiveauCible`) et les 10 % de
+  stats (`DJ_MARGE`). A 1,5 coup encaisse, deux ennemis colles tuent encore en deux tours.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
