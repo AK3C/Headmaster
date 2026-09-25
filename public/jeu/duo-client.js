@@ -699,12 +699,23 @@ function duoChoixOuvre() {
   duoChoixLit();
   if (a) a.classList.add('off');
   if (c) c.classList.add('on');
+  // LE RAPPEL DES TOUCHES ET LE BOUTON DU RYTHME NE SERVENT PAS ICI, et ils sont en
+  // absolu par-dessus la page : dans l'arcade ils vivent DANS le donjon, donc l'ecran de
+  // choix les recouvre — ici ils sont a cote, et rien ne les cachait.
+  duoBarre(false);
   djChoixRend();
 }
 
 function duoChoixFerme() {
   var c = $('#djChoix');
-  if (c) c.classList.remove('on');
+  if (!c || !c.classList || !c.classList.contains('on')) return;
+  c.classList.remove('on');
+  duoBarre(true);
+}
+
+function duoBarre(on) {
+  var b = $('#barre');
+  if (b && b.style) b.style.display = on ? '' : 'none';
 }
 
 /** Le choix est ouvert ? Le clavier et les rendus s'y arretent. */

@@ -590,6 +590,73 @@ function jsonAmont(chemin) {
     page.duoApplique(DUO.etat(partie, true), true);
     ok('une nouvelle descente annule l ecran de fin en attente',
       MINUTEURS.filter((m) => !m.annule).length, 0);
+
+    /* ================== L'ECRAN DE CHOIX, ET CE QU'IL A LE DROIT DE PROPOSER ====
+     * Le jeu en ligne demandait ses deux heros dans deux menus deroulants remplis des
+     * mille cent trente-neuf especes du casting : on descendait donc avec un Pokemon
+     * qu'on n'avait jamais debloque, et le palier ne racontait plus rien. C'est
+     * desormais l'ecran de l'arcade — `djChoixRend`, dans `donjon-rendu.js` — et ce
+     * qu'il montre depend de la sauvegarde du SALON.
+     *
+     * Ca ne se verifie qu'ici : `test/arcade.js` monte l'ecran LOCAL, dont la poche
+     * vient du localStorage.
+     */
+    {
+      const monde = await jsonAmont('/api/pmd/monde');
+      page.DUO_PLACE = 1;
+      page.DJ_MONDE = monde;
+      // une progression : deux starters possedes, un troisieme non, et une recrue
+      page.DUO_SAUVE = {
+        palier: 3, premier: 7, dernier: 13, combien: 3,
+        equipe: { pikachu: { n: 16, xp: 0 }, kubfu: { n: 14, xp: 0 }, machop: { n: 12, xp: 0 } },
+        choix: { 1: 'pikachu', 2: 'kubfu' },
+      };
+      page.duoChoixOuvre();
+      ok('le choix des heros s ouvre chez celui qui commande',
+        els['#djChoix'].classList.contains('on') && els['#att'].classList.contains('off'), true);
+      ok('... il ne propose QUE ce qu on possede',
+        page.djJouables().slice().sort(), ['kubfu', 'machop', 'pikachu']);
+      // le catalogue montre les dix starters — pour qu'on voie ce qu'il reste a
+      // decrocher — mais sept sont ETEINTS : c'est tout l'interet du palier.
+      const cartes = els['#djG'].kids;
+      ok('la grille montre les dix starters plus la recrue', cartes.length, 11);
+      ok('... et sept sont a trouver',
+        cartes.filter((c) => / off$/.test(c.className)).length, 8);
+      ok('... le palier est ecrit en tete', /PALIER 3/.test(
+        (els['#djPal'].kids || []).map((k) => k.textContent).join(' ')), true);
+
+      /* UN TAP REMPLIT LA VEDETTE VISEE. Sur une tablette il n'y a pas de fleches : sans
+       * ce reglage, le Pokemon de l'ami ne pouvait pas etre choisi du tout. */
+      ok('le joueur 1 est vise par defaut', els['#djV1'].classList.contains('vise'), true);
+      els['#djV2'].onclick();
+      ok('taper la seconde vedette la vise',
+        els['#djV2'].classList.contains('vise') && !els['#djV1'].classList.contains('vise'), true);
+      const carteDe = (id) => els['#djG'].kids[page.djCatalogue().indexOf(id)];
+      carteDe('machop').onclick();
+      ok('... et la grille la remplit', page.DJ_CHOIX, { 1: 'pikachu', 2: 'machop' });
+      // une carte qu'on ne possede pas ne se prend pas, meme en tapant dessus
+      carteDe('froakie').onclick();
+      ok('un Pokemon pas encore trouve ne se choisit pas', page.DJ_CHOIX[2], 'machop');
+      // les fleches restent au joueur 2, comme en local
+      page.djChoixFleche(1, 0, 4);
+      ok('les fleches deplacent la marque du joueur 2',
+        page.djJouables().indexOf(page.DJ_CHOIX[2]) >= 0 && page.DJ_CHOIX[2] !== 'machop', true);
+
+      /* ET C'EST BIEN CE CHOIX-LA QUI PART. Le salon tient le palier et les niveaux ;
+       * la page n'envoie que les deux especes. */
+      let envoi = null;
+      page.fetch = (u, o) => { envoi = { u, o }; return Promise.reject(new Error('banc')); };
+      page.DJ_CHOIX = { 1: 'machop', 2: 'kubfu' };
+      page.duoDescend();
+      ok('descendre envoie les deux especes choisies, et rien de plus',
+        JSON.parse(envoi.o.body), { un: 'machop', deux: 'kubfu' });
+      ok('... a la route du salon', /\/api\/partie$/.test(envoi.u), true);
+
+      // un etage qui arrive referme le choix : on ne joue pas derriere une grille
+      page.duoAttente(false);
+      ok('la partie qui commence referme le choix',
+        els['#djChoix'].classList.contains('on'), false);
+    }
   }
 
   /* ============================== LES REGLES NE CONNAISSENT PAS L'ECRAN ==========

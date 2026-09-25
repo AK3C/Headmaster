@@ -213,60 +213,135 @@ function djPoseChoix() {}
  * La case d'en face n'a pas de marque : c'est le cas ordinaire, le marquer reviendrait
  * a marquer les trois quarts des boutons.
  */
-function djPorteeMarque(mv) {
-  var p = mv && mv.portee;
-  if (p === DJ_P_LIGNE) return '→ ';
-  if (p === DJ_P_DEUX) return '⇢ ';
-  if (p === DJ_P_VOISINS) return '◎ ';
-  if (p === DJ_P_SALLE || p === DJ_P_SALLETOUS) return '⦿ ';
-  if (p === DJ_P_FLANCS) return '⋔ ';
-  return '';
+/* ================================================ LE MINI-PLAN DE PORTEE ===
+ *
+ * La portee etait un signe devant le nom — `→ ⇢ ◎ ⦿ ⋔`. Trois defauts, tous payes :
+ * il mangeait deux caracteres a la ligne la plus serree de la plaque, rien ne disait
+ * que `→` porte cinq fois plus loin que `⇢`, et `⦿` s'affichait en CARRE VIDE sur un
+ * telephone — la police du systeme ne l'a pas. Une portee qu'on ne peut pas lire ne
+ * se joue pas.
+ *
+ * A la place, un plan : une grille de cinq sur cinq ou le lanceur occupe TOUJOURS la
+ * meme case et ou les cases touchees s'allument. On ne lit rien, on reconnait une
+ * forme — un trait qui monte, un anneau, un pave plein — et les quatre boutons se
+ * comparent d'un coup d'oeil.
+ *
+ * DEUX DECISIONS QUI NE SE DEVINENT PAS :
+ *
+ * - le plan regarde TOUJOURS VERS LE HAUT, il ne tourne pas avec le personnage. C'est
+ *   une legende, pas un radar : un glyphe qui pivote a chaque pas ne se reconnait
+ *   jamais, et il n'apprend rien de plus — la direction, on l'a deja sous les doigts.
+ * - le lanceur est en `DJ_PLAN_MOI`, a une rangee du bas et non au centre. Il reste
+ *   ainsi trois rangees devant lui, donc assez de place pour que la LONGUEUR du trait
+ *   dise la portee : une case pour le contact, deux pour « a deux cases », trois pour
+ *   un tir. Au centre, le contact et le tir auraient eu la meme allure.
+ */
+var DJ_PLAN_COTE = 5;
+var DJ_PLAN_MOI = 17;       // rangee 3, colonne 2 : une rangee sous le milieu
+var DJ_PLANS = {};
+DJ_PLANS[DJ_P_DEVANT] = [12];
+DJ_PLANS[DJ_P_COIN] = [12];
+DJ_PLANS[DJ_P_DEUX] = [12, 7];
+DJ_PLANS[DJ_P_LIGNE] = [12, 7, 2];
+DJ_PLANS[DJ_P_FLANCS] = [11, 12, 13];
+DJ_PLANS[DJ_P_VOISINS] = [11, 12, 13, 16, 18, 21, 22, 23];
+
+/** Un allie se trouve-t-il MAINTENANT dans ce que cette attaque toucherait ? */
+function djPlanTouchAmi(mv, a) {
+  if (!mv || !mv.tous || !a) return false;
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  if (!e || !e.acteurs || typeof djCibles !== 'function') return false;
+  var vise = djCibles(e, a, mv) || [];
+  for (var i = 0; i < vise.length; i++) {
+    if (vise[i] !== a && vise[i].k === a.k) return true;
+  }
+  return false;
 }
 
+/** Le plan d'une attaque, pret a poser dans son bouton. */
+function djPlanPortee(mv, a) {
+  var g = document.createElement('span');
+  g.className = 'plan';
+  // LE TIR AMI SE VOIT AVANT DE PARTIR, et seulement quand il est vrai : les cases
+  // allumees virent au violet du joueur 2 des qu'un allie est dans la trajectoire.
+  // Un avertissement permanent sur les trente-cinq attaques concernees ne voudrait
+  // rien dire — celui-ci ne s'allume qu'au moment ou il faut hesiter.
+  if (djPlanTouchAmi(mv, a)) g.className += ' ami';
+  var portee = (mv && mv.portee) || DJ_P_DEVANT;
+  var plein = (portee === DJ_P_SALLE || portee === DJ_P_SALLETOUS);
+  var cases = DJ_PLANS[portee] || DJ_PLANS[DJ_P_DEVANT];
+  for (var i = 0; i < DJ_PLAN_COTE * DJ_PLAN_COTE; i++) {
+    var c = document.createElement('i');
+    if (i === DJ_PLAN_MOI) c.className = 'moi';
+    else if (plein || cases.indexOf(i) >= 0) c.className = 'on';
+    g.appendChild(c);
+  }
+  return g;
+}
+
+/**
+ * LES QUATRE CASES D'ATTAQUE — UNE LIGNE CHACUNE.
+ *
+ * Elles tenaient sur deux etages : le nom au-dessus, puis une ligne de detail portant
+ * la pastille de type, l'efficacite, la puissance et les PP. Deux choses n'allaient
+ * pas. Le TYPE ETAIT DIT DEUX FOIS — le fond de la case porte deja sa couleur, qui est
+ * l'element le plus reconnaissable de toute l'interface Pokemon, et le mot a cote ne
+ * faisait que le repeter ; c'est d'ailleurs lui qu'on sacrifiait en premier des que la
+ * plaque se serrait, ce qui dit assez ce qu'il valait. Et la PUISSANCE ETAIT NOYEE
+ * dans « 6 · 30/30 », alors que c'est le seul nombre qu'on compare entre quatre
+ * boutons.
+ *
+ * Une ligne, donc, et dans l'ordre ou l'on decide : QUOI (le plan de portee), SUR QUI
+ * (le nom), CE QUE CA VAUT ICI (l'efficacite, quand un ennemi est colle), COMBIEN (la
+ * puissance, en gros). Les PP passent au pied, dans la jauge qui y etait deja : c'est
+ * un budget, pas un argument. La case y gagne un tiers de sa hauteur, rendue a la vue
+ * du donjon — qui est ce qu'on regarde.
+ *
+ * Disparu avec la deuxieme ligne : la mesure d'apres-coup qui cachait une pastille de
+ * type trop longue (`scrollWidth`). Plus de pastille, plus de mesure.
+ */
 function djAttaquesRend(n, a) {
   var boite = $('#djA' + n);
   if (!boite) return;
   boite.textContent = '';
   if (!a) return;
-  var jetons = [];
   for (var i = 0; i < 4; i++) {
     var mv = a.moves[i];
     var b = document.createElement('button');
     if (!mv) { b.disabled = true; b.className = 'vide'; boite.appendChild(b); continue; }
-    var t = document.createElement('span');
-    // LA MARQUE DE PORTEE APPARTIENT A L'ATTAQUE, pas a son type : mise dans la
-    // pastille elle lui prenait deux caracteres, et « ◎ ÉLECTRIK » finissait en
-    // « ◎ ÉLE… » meme en pleine largeur. Elle se lit aussi bien devant le nom.
-    t.className = 'n'; t.textContent = djPorteeMarque(mv) + mv.nom;
-    var d = document.createElement('span');
-    d.className = 'd';
-    // LA PASTILLE DE TYPE d'abord : c'est elle qu'on lit, et souvent la seule chose.
-    var tp = document.createElement('span');
-    tp.className = 'tp';
-    tp.textContent = djTypeFr(mv.type);
-    d.appendChild(tp);
-    jetons.push(tp);
+
+    var nom = document.createElement('span');
+    nom.className = 'n';
+    nom.textContent = mv.nom;
+
     /* LA TABLE DES TYPES, LA OU ELLE SERT. Elle etait appliquee dans les degats mais
-     * invisible : on choisissait au hasard, puis on lisait « c'est super efficace » une
-     * fois le coup parti. Quand un ennemi est colle, chaque bouton dit ce qu'il vaut
-     * CONTRE LUI. */
+     * invisible : on choisissait au hasard, puis on lisait « c'est super efficace »
+     * une fois le coup parti. Quand un ennemi est colle, chaque bouton dit ce qu'il
+     * vaut CONTRE LUI. */
     var e2 = djEffCible(a, mv);
+    var morceaux = [djPlanPortee(mv, a), nom];
     if (e2) {
       var badge = document.createElement('span');
       badge.className = 'eff ' + (e2.m === 0 ? 'nul' : e2.m > 1 ? 'sup' : 'inf');
       badge.textContent = e2.txt;
-      d.appendChild(badge);
+      morceaux.push(badge);
     }
-    var pp = document.createElement('span');
-    pp.className = 'pp';
-    pp.textContent = mv.p + ' · ' + mv.reste + '/' + mv.pp;
-    d.appendChild(pp);
+    var val = document.createElement('span');
+    val.className = 'val';
+    val.textContent = mv.p;
+    morceaux.push(val);
+
     var jauge = document.createElement('span');
     jauge.className = 'ppj';
     var dedans = document.createElement('i');
     dedans.style.width = Math.round(100 * (mv.reste / Math.max(1, mv.pp))) + '%';
     jauge.appendChild(dedans);
-    b.append(t, d, jauge);
+    morceaux.push(jauge);
+
+    b.append.apply(b, morceaux);
+    // LES PP RESTENT LISIBLES AU CHIFFRE, mais en bulle : la jauge dit « bientot vide »
+    // d'un coup d'oeil, elle ne dit pas combien il en reste.
+    b.setAttribute('title', mv.nom + ' — puissance ' + mv.p + ', ' + mv.reste + '/' + mv.pp + ' PP');
     // A un joueur, les quatre cases du coequipier ne sont plus des boutons : c'est la
     // machine qui choisit, et les laisser tapables promettrait une main qu'on n'a pas.
     b.disabled = mv.reste <= 0 || a.pv <= 0 || djTenuParIA(a);
@@ -282,19 +357,6 @@ function djAttaquesRend(n, a) {
     }(i));
     boite.appendChild(b);
   }
-  /* UN JETON DE TYPE NE S'ECRIT PAS A MOITIE. Il se laisse rogner par le flex quand la
-   * place manque, et « ÉLECTRIK » devenait « ÉLE… » : un mot coupe est plus laid qu'un
-   * mot absent, d'autant que le FOND de la case porte deja la couleur du type. Les
-   * paliers de `djPlaqueRang` sont un garde-fou grossier — la largeur d'un mot depend de
-   * la police du telephone, qu'on ne connait pas d'ici. On MESURE donc, apres coup : ce
-   * qui ne tient pas entier ne s'affiche pas.
-   *
-   * Toutes les lectures AVANT toutes les ecritures : lire une largeur apres avoir cache
-   * un voisin forcerait un recalcul de mise en page par jeton. Et pas d'oscillation
-   * possible — la rangee est reconstruite a neuf a chaque rendu, le jeton repart donc
-   * toujours visible avant d'etre mesure. */
-  var trop = jetons.map(function (j) { return j.scrollWidth > j.clientWidth + 1; });
-  jetons.forEach(function (j, k) { if (trop[k] && j.style) j.style.display = 'none'; });
 }
 
 /* LES VRAIES COULEURS DE TYPE, celles des jeux. Les teintes sourdes qu'on avait ici

@@ -48,17 +48,20 @@ Points a ne jamais perdre de vue :
   Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
   repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
   laisser reviendrait a commander des agents en appuyant sur A.
-  Elle a QUATRE CRANS de taille (`ARC_ZOOMS`, bouton de la poignee, maj+J ou deux
-  doigts). Les TROIS premiers sont donnes par la part d'ecran qu'ils occupent : un
-  vingt-septieme, un neuvieme, un tiers — des tiers les uns des autres. C'est une SURFACE
-  qu'on vise et non une largeur : diviser la largeur par trois diviserait la fenetre par
-  NEUF, et le petit cran serait un timbre. La largeur qui rend un cran depend donc de la
-  forme de l'ecran (`arcTaille`). Le QUATRIEME vaut UN PANNEAU D'AGENT et se **mesure**
-  (`arcAgent` lit `#feed .pane:not(.ghost)`) : une fraction en dur aurait ete fausse des
-  le deuxieme ecran — un panneau ne fait pas la meme largeur selon qu'il y en a un ou deux
-  a l'affiche, selon que l'arbre est deplie, selon la tablette. Sans agent a mesurer il
-  retombe sur la moitie de la dalle, et la depouille d'un agent supprime (`.ghost`, posee
-  en absolu, inset 0) est ecartee — elle mesure la colonne entiere. Le
+  **UNE SEULE TAILLE EST IMPOSEE, ET C'EST LA PLUS PETITE** (`arcPetite` : un NEUVIEME
+  de l'ecran). Elle avait quatre crans et trois facons d'en changer — un bouton dans la
+  poignee, maj+J, deux doigts poses dessus — pour un reglage qu'on touche une fois par
+  semaine, et un bouton de plus dans une poignee de trente pixels de haut. Les trois
+  sont partis (septembre 2026) : **la poignee du coin bas-droit (`#arcGrip`) est la
+  seule chose qui redimensionne**, elle le fait librement, et la fenetre ne descend
+  JAMAIS sous sa taille d'ouverture — le plancher est applique a chaque pose, donc une
+  largeur trop petite deja rangee remonte d'elle-meme. C'est une SURFACE qu'on vise et
+  non une largeur : diviser la largeur par trois diviserait la fenetre par NEUF. La
+  largeur qui rend un neuvieme depend donc de la forme de la dalle, et se resout a la
+  main (deux ecrans DS empiles font du 2:3). Dans la page du jeu, les deux doigts
+  gardent leur MOITIE utile : un second doigt pose lache le stylet (`doigtBas`), sans
+  quoi il laisse un trait en travers du jeu. Et maj+J ne retombe pas sur `j` : on
+  donnerait le clavier a la console en croyant l'agrandir.
   REPLI, lui, n'appartient qu'a son bouton : ni le clavier, ni un doigt pose dessus, ni
   un changement de cran ne la deplient. On prend la console par sa poignee pour la
   DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,

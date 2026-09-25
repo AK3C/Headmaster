@@ -645,44 +645,31 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('la manette ne clique pas dans le jeu', SOURIS.length + ' clic(s)', SOURIS.length === 0);
 
   /* ======================================================================
-   *  LE PINCEMENT. Deux doigts changent la taille de la fenetre — mais la fenetre
-   *  appartient a l'app, alors on ne lui envoie que le SENS. Et un second doigt
-   *  doit ANNULER ce que le premier faisait : sans ca, pincer poserait un trait de
-   *  stylet en travers du jeu, les deux gestes partageant la meme surface.
+   *  DEUX DOIGTS LACHENT LE STYLET.
+   *
+   *  Ils changeaient la TAILLE de la fenetre ; les crans sont partis, et le pincement
+   *  avec — la poignee du coin bas-droit redimensionne, et elle seule. Ce qui reste est
+   *  la moitie qui servait encore : un second doigt pose annule ce que le premier
+   *  faisait, sans quoi il laisse un trait de stylet en travers du jeu.
    * =================================================================== */
   const dd = (t, id, x, y) => ctx[t]({ pointerId: id, clientX: x, clientY: y });
 
-  PINCE.length = 0;
-  dd('pinceBas', 1, 100, 100);
-  dd('pinceBas', 2, 200, 100);              // ecart de depart : 100
-  dd('pinceBouge', 2, 300, 100);            // ecart 200 : on a largement ecarte
-  ok('ecarter deux doigts demande un cran de PLUS',
-    JSON.stringify(PINCE[PINCE.length - 1] || null),
-    PINCE.length === 1 && PINCE[0].pd === 'zoom' && PINCE[0].sens === 1);
-
-  dd('pinceBouge', 2, 130, 100);            // on resserre bien en deca du seuil
-  ok('... et resserrer un cran de MOINS',
-    JSON.stringify(PINCE[PINCE.length - 1] || null),
-    PINCE[PINCE.length - 1].sens === -1);
-
-  dd('pinceHaut', 1, 0, 0); dd('pinceHaut', 2, 0, 0);
-  PINCE.length = 0;
-  dd('pinceBas', 3, 150, 150);
-  dd('pinceBouge', 3, 250, 150);
-  ok('un seul doigt ne zoome pas', PINCE.length + ' message(s)', PINCE.length === 0);
-  dd('pinceHaut', 3, 0, 0);
+  ok('la page n envoie plus rien a l app quand on pince',
+    'zoom=' + typeof ctx.pince + ' message(s) : ' + PINCE.length,
+    typeof ctx.pince === 'undefined' && PINCE.length === 0);
 
   // un second doigt pose pendant que le stylet ecrit doit LACHER le stylet
   SOURIS.length = 0;
   tact._rect = { left: 40, top: 285, width: 300, height: 225 };
   tact.dispatch('pointerdown', { pointerId: 7, clientX: 150, clientY: 350 });
   ok('le stylet est pose', tact._cls.has('pose') ? 'oui' : 'non', tact._cls.has('pose'));
-  dd('pinceBas', 7, 150, 350);
-  dd('pinceBas', 8, 250, 350);
+  dd('doigtBas', 7, 150, 350);
+  dd('doigtBas', 8, 250, 350);
   ok('un second doigt lache le stylet en cours',
     'marque=' + (tact._cls.has('pose') ? 'encore la' : 'retiree')
     + ', dernier clic=' + (SOURIS[SOURIS.length - 1] || ['rien'])[0],
     !tact._cls.has('pose') && SOURIS[SOURIS.length - 1][0] === 'mouseup');
+  dd('doigtHaut', 7, 0, 0); dd('doigtHaut', 8, 0, 0);
 
   /* LA VITESSE. C'est l'avance rapide de RetroArch, pas une horloge bricolee. A ×1 on
    * l'ETEINT plutot que de la laisser tourner a un facteur de un : une avance rapide
@@ -3247,15 +3234,78 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
 
     {
-      // LA MARQUE SUR LE BOUTON. Une portee qu'on ne voit pas ne se joue pas.
-      const m = (pt) => ctx.djPorteeMarque({ portee: pt });
-      ok('chaque portee porte sa marque devant le nom de l attaque, sauf la plus banale',
-        'devant « ' + m(ctx.DJ_P_DEVANT) + '» · ligne « ' + m(ctx.DJ_P_LIGNE)
-          + '» · deux « ' + m(ctx.DJ_P_DEUX) + '» · voisins « ' + m(ctx.DJ_P_VOISINS)
-          + '» · salle « ' + m(ctx.DJ_P_SALLE) + '» · flancs « ' + m(ctx.DJ_P_FLANCS) + '»',
-        m(ctx.DJ_P_DEVANT) === '' && m(ctx.DJ_P_COIN) === ''
-          && new Set([m(ctx.DJ_P_LIGNE), m(ctx.DJ_P_DEUX), m(ctx.DJ_P_VOISINS),
-            m(ctx.DJ_P_SALLE), m(ctx.DJ_P_FLANCS)]).size === 5);
+      /* LE MINI-PLAN SUR LE BOUTON. Une portee qu'on ne voit pas ne se joue pas, et le
+       * signe d'avant — `→ ⇢ ◎ ⦿ ⋔` — ne se voyait pas : `⦿` s'affiche en CARRE VIDE
+       * sur un telephone, et rien ne disait que `→` porte cinq fois plus loin que `⇢`.
+       * Le plan dit la portee par sa FORME ; c'est ce qu'on fige ici. */
+      const plan = (pt, mv, act) => ctx.djPlanPortee(
+        Object.assign({ portee: pt }, mv || {}), act);
+      const cases = (g) => g.children.map((c) => c.className || '');
+      const allumees = (pt) => cases(plan(pt)).reduce((n, c) => n + (c === 'on' ? 1 : 0), 0);
+
+      ok('le plan est une grille de cinq sur cinq, le lanceur toujours a la meme case',
+        'cases : ' + cases(plan(ctx.DJ_P_DEVANT)).length
+          + ' | le lanceur en ' + cases(plan(ctx.DJ_P_DEVANT)).indexOf('moi')
+          + ' pour toutes les portees : '
+          + [ctx.DJ_P_LIGNE, ctx.DJ_P_SALLE, ctx.DJ_P_VOISINS]
+            .every((p) => cases(plan(p)).indexOf('moi') === ctx.DJ_PLAN_MOI),
+        cases(plan(ctx.DJ_P_DEVANT)).length === 25
+          && [ctx.DJ_P_DEVANT, ctx.DJ_P_COIN, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE, ctx.DJ_P_FLANCS,
+            ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE]
+            .every((p) => cases(plan(p)).indexOf('moi') === ctx.DJ_PLAN_MOI));
+
+      // C'EST LA LONGUEUR DU TRAIT QUI DIT LA PORTEE. Au centre de la grille, le
+      // contact et le tir a dix cases auraient eu la meme allure — d'ou le lanceur
+      // pose une rangee sous le milieu, qui laisse trois rangees devant lui.
+      ok('... et la LONGUEUR du trait dit jusqu ou l attaque porte',
+        'contact ' + allumees(ctx.DJ_P_DEVANT) + ' case · deux cases '
+          + allumees(ctx.DJ_P_DEUX) + ' · ligne ' + allumees(ctx.DJ_P_LIGNE),
+        allumees(ctx.DJ_P_DEVANT) === 1 && allumees(ctx.DJ_P_DEUX) === 2
+          && allumees(ctx.DJ_P_LIGNE) === 3);
+
+      ok('... la case d en face en a un AUSSI : c est le cas le plus frequent, pas une absence',
+        'contact : ' + allumees(ctx.DJ_P_DEVANT) + ' case allumee',
+        allumees(ctx.DJ_P_DEVANT) === 1 && allumees(ctx.DJ_P_COIN) === 1);
+
+      ok('... une attaque de salle allume tout, une attaque autour de soi allume l anneau',
+        'salle ' + allumees(ctx.DJ_P_SALLE) + ' · voisins ' + allumees(ctx.DJ_P_VOISINS)
+          + ' · flancs ' + allumees(ctx.DJ_P_FLANCS),
+        allumees(ctx.DJ_P_SALLE) === 24 && allumees(ctx.DJ_P_VOISINS) === 8
+          && allumees(ctx.DJ_P_FLANCS) === 3);
+
+      ok('... et deux portees ne se dessinent jamais pareil',
+        'sept portees, ' + new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE,
+          ctx.DJ_P_FLANCS, ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE]
+          .map((p) => cases(plan(p)).join(''))).size + ' dessins',
+        new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE, ctx.DJ_P_FLANCS,
+          ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE].map((p) => cases(plan(p)).join(''))).size === 6);
+
+      /* LE TIR AMI NE S'ALLUME QUE QUAND IL EST VRAI. Trente-cinq attaques peuvent
+       * toucher un allie ; un avertissement permanent sur toutes ne voudrait rien
+       * dire. Celui-ci lit l'etat de la partie et ne se leve qu'au moment d'hesiter. */
+      const DJ0 = ctx.DJ;
+      const c2 = { w: 14, h: 5, mur: new Uint8Array(14 * 5).fill(1) };
+      for (let x = 1; x < 13; x++) for (let y = 1; y < 4; y++) c2.mur[y * 14 + x] = 0;
+      c2.salles = [{ x: 1, y: 1, w: 12, h: 3 }];
+      const moi2 = perso('pousse', 10, 'joueur', 1);
+      const ami2 = perso('braise', 10, 'joueur', 2);
+      moi2.x = 2; moi2.y = 2; moi2.dir = ctx.djLigne(1, 0);
+      ami2.x = 4; ami2.y = 2;
+      ctx.DJ = { carte: c2, acteurs: [moi2, ami2], types: {}, flottants: [], coups: [], traits: [] };
+      const tir = { portee: ctx.DJ_P_LIGNE, tous: 1 };
+      ok('le plan vire au violet quand un allie est VRAIMENT dans la trajectoire',
+        'allie sur l axe : ' + (plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''),
+        /ami/.test(plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''));
+      ami2.y = 3;
+      ok('... et redevient normal des qu il s ecarte',
+        'allie hors de l axe : « ' + (plan(ctx.DJ_P_LIGNE, tir, moi2).className || '') + ' »',
+        !/ami/.test(plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''));
+      ami2.y = 2;
+      ok('... une attaque qui n atteint QUE les ennemis ne s en alarme jamais',
+        'meme place, sans tir ami : « '
+          + (plan(ctx.DJ_P_LIGNE, { portee: ctx.DJ_P_LIGNE }, moi2).className || '') + ' »',
+        !/ami/.test(plan(ctx.DJ_P_LIGNE, { portee: ctx.DJ_P_LIGNE }, moi2).className || ''));
+      ctx.DJ = DJ0;
     }
   }
 

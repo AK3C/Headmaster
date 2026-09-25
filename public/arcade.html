@@ -2213,20 +2213,18 @@ ta.addEventListener('pointerup', stylHaut);
 ta.addEventListener('pointercancel', stylHaut);
 
 /* ==========================================================================
- *  LE PINCEMENT — deux doigts changent la taille de la fenetre.
+ *  DEUX DOIGTS LACHENT LE STYLET.
  *
- *  Le geste est capte ICI et non dans l'app : un doigt pose sur le jeu ne remonte
- *  jamais a la page mere, un iframe garde ses evenements. On lui envoie donc le
- *  SENS (ecarter ou resserrer), et c'est elle qui deplace le cran — la taille de
- *  la fenetre lui appartient, nous n'en connaissons meme pas les valeurs.
+ *  Ce bloc changeait la TAILLE de la fenetre : deux doigts poses dessus montaient ou
+ *  descendaient d'un cran. Les crans sont partis, et le pincement avec — la poignee du
+ *  coin bas-droit est desormais la seule chose qui redimensionne la console.
  *
- *  Un second doigt ANNULE ce que le premier faisait. Sans ca, pincer poserait un
- *  trait de stylet en travers du jeu, ou laisserait une direction tenue : les
- *  deux gestes se partagent la meme surface, il faut que l'un cede a l'autre.
+ *  Ce qui reste est la moitie qui servait encore : un second doigt pose ANNULE ce que
+ *  le premier etait en train de faire. Sans ca, poser deux doigts laisse un trait de
+ *  stylet en travers du jeu, ou une direction tenue — les deux gestes se partagent la
+ *  meme surface, il faut que l'un cede a l'autre.
  * ======================================================================= */
 const DOIGTS = new Map();
-let pinceRef = 0;                       // l'ecart au dernier cran franchi
-const PINCE_SEUIL = 1.28;               // 28 % d'ecart : un geste franc, pas un tremblement
 
 /** Lacher net ce qu'un doigt etait en train de faire. */
 function annuleDoigts() {
@@ -2235,38 +2233,15 @@ function annuleDoigts() {
     versCanvas('mouseup', { clientX: 0, clientY: 0 }); }
 }
 
-function ecart() {
-  const d = [...DOIGTS.values()];
-  return Math.hypot(d[0].x - d[1].x, d[0].y - d[1].y);
+function doigtBas(e) {
+  DOIGTS.set(e.pointerId, 1);
+  if (DOIGTS.size === 2) annuleDoigts();
 }
 
-function pinceBas(e) {
-  DOIGTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (DOIGTS.size === 2) { annuleDoigts(); pinceRef = ecart(); }
-}
+function doigtHaut(e) { DOIGTS.delete(e.pointerId); }
 
-function pinceBouge(e) {
-  if (!DOIGTS.has(e.pointerId)) return;
-  DOIGTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (DOIGTS.size !== 2 || !pinceRef) return;
-  const r = ecart() / pinceRef;
-  if (r > PINCE_SEUIL) { pince(1); pinceRef = ecart(); }        // on ecarte : plus grand
-  else if (r < 1 / PINCE_SEUIL) { pince(-1); pinceRef = ecart(); }
-}
-
-function pinceHaut(e) {
-  DOIGTS.delete(e.pointerId);
-  if (DOIGTS.size < 2) pinceRef = 0;
-}
-
-/** Dire a la page mere de changer de cran. Elle seule connait les tailles. */
-function pince(sens) {
-  if (window.parent === window) return;
-  try { window.parent.postMessage({ pd: 'zoom', sens }, '*'); } catch (e) {}
-}
-
-for (const [n, f] of [['pointerdown', pinceBas], ['pointermove', pinceBouge],
-  ['pointerup', pinceHaut], ['pointercancel', pinceHaut]]) {
+for (const [n, f] of [['pointerdown', doigtBas], ['pointerup', doigtHaut],
+  ['pointercancel', doigtHaut]]) {
   document.addEventListener(n, f, true);   // en capture : AVANT le stylet et la manette
 }
 

@@ -2263,79 +2263,69 @@ setTimeout(() => {
   ctx.window.innerWidth = 1280;
   ctx.arcPlace({ x: null, y: null });
 
-  /* QUATRE CRANS DE TAILLE. Les TROIS premiers sont des tiers les uns des autres — le
-   * cran du milieu est celui d'origine, les deux autres son tiers et son triple. On
-   * raisonne en SURFACE : diviser la LARGEUR par trois diviserait la fenetre par neuf, et
-   * le petit cran serait devenu un timbre-poste. C'est la part d'ecran qui se voit, pas
-   * la largeur. Le QUATRIEME, lui, ne se calcule pas : il vaut un panneau d'agent, et un
-   * panneau d'agent se MESURE (voir 72g6). */
-  const part = () => 1280 * 900 / surface();
-  ctx.arcPlace({ z: 0, w: null });
-  console.log('72g1. le petit cran prend un vingt-septieme :',
-    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
-  ctx.arcPlace({ z: 2, w: null });
-  console.log('72g2. le troisieme cran prend un tiers :',
-    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 3) < 0.2 ? 'OK' : 'KO');
-
-  /* LE QUATRIEME CRAN VAUT UN AGENT, et c'est une MESURE, pas une fraction.
+  /* UNE SEULE TAILLE IMPOSEE : LA PLUS PETITE, celle ou la console s'ouvre.
    *
-   * Une part d'ecran en dur aurait ete fausse des le deuxieme ecran : un panneau d'agent
-   * ne fait pas la meme largeur selon qu'il y en a un ou deux a l'affiche, selon que
-   * l'arbre est deplie, selon la tablette. On lit donc un vrai panneau. */
-  const feedAvant = byId.feed.children.slice();   // rendu par un autre bloc : on le rend
-  const faux = new El('div');
-  faux._cls.add('pane'); faux._rect = { top: 0, left: 0, width: 520, height: 700 };
-  byId.feed.children.push(faux);
-  ctx.arcPlace({ z: 3, w: null });
-  console.log('72g6. le plus grand cran vaut un panneau d agent, mesure :',
-    byId.arcade.style.width + ' pour un panneau de 520',
-    byId.arcade.style.width === '520px' ? 'OK' : 'KO');
+   * Elle avait quatre crans et TROIS facons d'en changer — un bouton dans la poignee,
+   * maj+J, deux doigts poses dessus — pour un reglage qu'on touche une fois par
+   * semaine, et un bouton de plus dans une poignee de trente pixels. Il ne reste que la
+   * poignee du coin bas-droit, qui agrandit librement, et un PLANCHER : la fenetre ne
+   * descend jamais sous la taille ou elle s'est ouverte.
+   *
+   * Le faux DOM ne mesure rien tout seul : on lui donne un rectangle qui suit le style
+   * pose, sinon le glissement de la poignee lirait une largeur de zero et le banc
+   * validerait n'importe quoi. */
+  byId.arcade.getBoundingClientRect = () => ({
+    left: px(byId.arcade.style.left), top: px(byId.arcade.style.top),
+    width: px(byId.arcade.style.width), height: px(byId.arcade.style.height),
+  });
+  ctx.arcPlace({ x: null, y: null, w: null });
+  const petite = px(byId.arcade.style.width);
+  const tire = (dx) => {
+    byId.arcGrip.dispatch('pointerdown', { pointerId: 9, clientX: 700, clientY: 700,
+      target: byId.arcGrip, currentTarget: byId.arcGrip, preventDefault() {} });
+    byId.arcGrip.dispatch('pointermove', { pointerId: 9, clientX: 700 + dx, clientY: 700,
+      target: byId.arcGrip, currentTarget: byId.arcGrip, preventDefault() {} });
+    byId.arcGrip.dispatch('pointerup', { pointerId: 9, clientX: 700 + dx, clientY: 700,
+      target: byId.arcGrip, currentTarget: byId.arcGrip, preventDefault() {} });
+  };
+  tire(200);
+  console.log('72g1. la poignee du coin agrandit la fenetre :',
+    petite + 'px → ' + byId.arcade.style.width,
+    Math.abs(px(byId.arcade.style.width) - (petite + 200)) <= 1 ? 'OK' : 'KO');
+  // ... et la hauteur suit, comme toujours : deux ecrans DS empiles font du 2:3
+  console.log('72g2. ... et la hauteur suit la largeur :',
+    byId.arcade.style.width + ' → ' + byId.arcade.style.height,
+    byId.arcade.style.height === ((petite + 200) * 1.5 + 30) + 'px' ? 'OK' : 'KO');
 
-  // La depouille d'un agent supprime est posee en absolu, inset 0 : elle mesure la
-  // COLONNE entiere. La prendre pour un panneau ferait sauter la console a la largeur de
-  // l'ecran pendant les 260 ms de l'effacement.
-  const mort = new El('div');
-  mort._cls.add('pane'); mort._cls.add('ghost');
-  mort._rect = { top: 0, left: 0, width: 1264, height: 700 };
-  byId.feed.children.unshift(mort);
-  ctx.arcPlace({ z: 3, w: null });
-  console.log('72g7. la depouille d un agent supprime ne compte pas :',
-    byId.arcade.style.width, byId.arcade.style.width === '520px' ? 'OK' : 'KO');
-  byId.feed.children.length = 0;
+  // LE PLANCHER. C'est toute la demande : on peut etendre, jamais retrecir en dessous
+  // de la taille d'ouverture — sinon la console finit en timbre-poste illisible.
+  tire(-1000);
+  console.log('72g3. ... mais elle ne descend jamais sous sa taille d ouverture :',
+    byId.arcade.style.width + ' pour un plancher de ' + petite + 'px',
+    px(byId.arcade.style.width) === petite ? 'OK' : 'KO');
 
-  // Sans agent a l'ecran il n'y a rien a mesurer : le bouton doit quand meme donner une
-  // taille, et ce sera la moitie de la dalle — le cran juste au-dessus du tiers.
-  ctx.arcPlace({ z: 3, w: null });
-  console.log('72g8. sans agent a mesurer, il vise la moitie de la dalle :',
-    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 2) < 0.2 ? 'OK' : 'KO');
-  byId.feed.children.push(faux);
+  // Une largeur plus petite RANGEE (vieille sauvegarde, ecran qui retrecit) remonte
+  // d'elle-meme : le plancher est applique a chaque pose, pas seulement au glissement.
+  ctx.arcPlace({ w: 40 });
+  console.log('72g4. une largeur trop petite deja rangee remonte au plancher :',
+    byId.arcade.style.width, px(byId.arcade.style.width) === petite ? 'OK' : 'KO');
 
-  // le bouton fait le tour : du plus grand on revient au plus petit, sinon il faudrait un
-  // second bouton pour redescendre — les crans se parcourent en boucle
-  ctx.arcPlace({ z: 3, w: null });
-  ctx.arcZoom(1);
-  console.log('72g3. du plus grand cran, le bouton revient au petit :',
-    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 27) < 1 ? 'OK' : 'KO');
-  byId.feed.children.length = 0;
-  for (const c of feedAvant) byId.feed.children.push(c);
-
-  // maj+J fait la meme chose au clavier, `j` seul gardant sa prise de clavier.
-  // (`keyShift` vit dans un autre bloc : on repose le geste ici plutot que de le sortir
-  // de sa portee, ou il servirait a des controles qui n'en ont pas besoin.)
+  /* PLUS DE BOUTON DE TAILLE dans la poignee, et plus de raccourci : la poignee du coin
+   * est la seule a redimensionner. On verifie que la page ne demande meme plus
+   * `#arcZoom` — dans ce faux DOM, un `querySelector` CREE le noeud, donc son absence
+   * du registre prouve que personne ne l'a cherche. */
+  console.log('72g5. la poignee ne porte plus de bouton de taille :',
+    Object.prototype.hasOwnProperty.call(byId, 'arcZoom') ? 'encore la' : 'parti',
+    !Object.prototype.hasOwnProperty.call(byId, 'arcZoom') ? 'OK' : 'KO');
   const majJ = () => docListeners.keydown.forEach((fn) => fn({
     key: 'J', shiftKey: true, target: { tagName: 'BODY' }, preventDefault() {},
   }));
+  const avantMajJ = byId.arcade.style.width;
   majJ();
-  console.log('72g4. maj+J change de cran :',
-    'un ' + part().toFixed(1) + 'eme', Math.abs(part() - 9) < 0.3 ? 'OK' : 'KO');
-
-  // Changer de cran REPREND la taille calculee : le zoom donne les trois tailles utiles,
-  // la poignee du coin sert a s'en ecarter — les deux reglages ne se disputent pas.
-  ctx.arcPlace({ w: 600 });
-  ctx.arcZoom(1);
-  console.log('72g5. changer de cran efface une largeur posee a la main :',
-    byId.arcade.style.width, byId.arcade.style.width === '496px' ? 'OK' : 'KO');
-  ctx.arcPlace({ z: 1, w: null, x: null, y: null });
+  console.log('72g6. ... ni maj+J, ni le pincement a deux doigts :',
+    'largeur ' + byId.arcade.style.width + ', arcPince=' + typeof ctx.arcPince,
+    byId.arcade.style.width === avantMajJ && typeof ctx.arcPince === 'undefined' ? 'OK' : 'KO');
+  ctx.arcPlace({ w: null, x: null, y: null });
 
   // `j` donne le clavier : dans cette fenetre les touches JOUENT, il ne peut donc pas
   // lui etre laisse en permanence — on commanderait des agents en appuyant sur A.
@@ -2426,30 +2416,6 @@ setTimeout(() => {
     byId.arcade.style.top + ' pour un ecran de 900px',
     parseFloat(byId.arcade.style.top) <= 900 - 30 - 4 ? 'OK' : 'KO');
   ctx.arcPlace({ x: null, y: null });
-
-  /* DEUX DOIGTS changent la taille, sans boucler. Le BOUTON fait le tour des quatre
-   * crans — c'est ce qu'on attend d'un bouton unique ; un pincement, non : ecarter
-   * agrandit, resserrer retrecit, et arrive au bout on y reste. Repasser du plus grand
-   * au plus petit d'un coup serait une surprise, jamais une intention. */
-  byId.feed.children.push(faux);   // un panneau a mesurer : le quatrieme cran en veut un
-  ctx.arcPlace({ z: 1, w: null });
-  ctx.arcPince(1);
-  console.log('72v. ecarter deux doigts agrandit d un cran :', byId.arcade.style.width,
-    byId.arcade.style.width === '496px' ? 'OK' : 'KO');
-  ctx.arcPince(1);
-  console.log('72w1. un cran de plus, et elle vaut un agent :', byId.arcade.style.width,
-    byId.arcade.style.width === '520px' ? 'OK' : 'KO');
-  const auBout = ctx.arcPince(1);
-  console.log('72w. ... et au plus grand cran, il ne boucle pas :',
-    'largeur ' + byId.arcade.style.width + ', deplacement ' + auBout,
-    auBout === false && byId.arcade.style.width === '520px' ? 'OK' : 'KO');
-  ctx.arcPince(-1); ctx.arcPince(-1); ctx.arcPince(-1);
-  console.log('72x. resserrer redescend jusqu au plus petit :', byId.arcade.style.width,
-    byId.arcade.style.width === '159px' ? 'OK' : 'KO');
-  const auFond = ctx.arcPince(-1);
-  console.log('72y. ... et s y arrete :', 'deplacement ' + auFond,
-    auFond === false && byId.arcade.style.width === '159px' ? 'OK' : 'KO');
-  ctx.arcPlace({ z: 1, w: null });
 
   ARCSON.length = 0;
   byId.arcSon.onclick();
