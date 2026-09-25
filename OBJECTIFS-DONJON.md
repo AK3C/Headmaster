@@ -513,7 +513,7 @@ mort d'un piege.
 
 ---
 
-## 20 — Le son  ·  LONG  ·  PRIS — Blastoise 25/09 11:24
+## 20 — Le son  ·  LONG  ·  FAIT — (commit en cours)
 
 **Le vrai jeu.** Une musique par donjon, un cri par espece, un bruit par coup — et c'est
 la moitie de ce qui fait qu'on s'y croit.

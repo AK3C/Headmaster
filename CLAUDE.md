@@ -482,6 +482,26 @@ Points a ne jamais perdre de vue :
   ce qui tombe a l'ecran. Le **soleil** a demande deux passes : un voile chaud de dix
   pour cent ne se distingue pas d'un etage sans meteo sur une foret deja etalonnee en
   vert. Il lui faut une FORME — quatre colonnes de lumiere en biais — et non une couleur.
+- **LE SON EST DECLENCHE PAR L'ECRAN, JAMAIS PAR LES REGLES** — et c'est la seule chose
+  a comprendre de `public/jeu/donjon-son.js` (quatrieme fichier du jeu, charge par
+  `arcade.html` ET `duo.html`, jamais par le salon). En ligne, `djFrappe` tourne sur le
+  VPS : un `djSon('coup')` pose dedans ne ferait de bruit sur AUCUN des deux ecrans. On
+  OBSERVE donc la partie a chaque image (`djSonVeille`) — les coups qui apparaissent,
+  les PV qui tombent a zero, l'etage qui change, le niveau qui monte, la scene
+  d'evolution — et l'on sonne ce qui est neuf. Le meme code vaut en local et en ligne,
+  parce que les deux recoivent les memes tableaux.
+  Trois pieges, tous payes ailleurs avant celui-la : **iOS ne laisse sortir aucun son
+  avant un geste** (l'`AudioContext` nait `suspended` — il est donc cree au premier
+  `pointerdown`/`keydown`, pas au chargement) ; la veille **se cale sans sonner** a sa
+  premiere image et **oublie tout** quand la partie change, sinon un bulletin complet du
+  duo sonnerait l'etage entier d'un coup ; et les coups se comparent en **LONGUEUR** du
+  tableau et non par leur `t0`, qui est dans le FUTUR (les coups d'un tour sont
+  echelonnes). Les bruitages sont **synthetises** (quelques oscillateurs et une
+  enveloppe : zero fichier, zero droit, zero octet dans le depot) ; seuls les **cris**
+  sont de vrais fichiers, relayes comme les sprites (`GET /api/pmd/cri/<espece>.mp3`,
+  gardes dans `~/.claude/phone_director/ps-cries/`) — et **une forme n'a pas de cri a
+  elle** : `raichualola.mp3` rend 404, le serveur retombe sur l'espece de BASE que lui
+  donne le dex. Un bouton `♪` dans les deux barres coupe tout, garde dans `localStorage`.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que

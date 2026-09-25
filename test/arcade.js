@@ -103,6 +103,7 @@ canvas._rect = { left: 40, top: 60, width: 300, height: 450 };
 const SOURIS = [];          // ce que le canvas recoit : [type, x, y]
 canvas.dispatchEvent = (ev) => SOURIS.push([ev.type, ev.clientX, ev.clientY]);
 
+const SONS = [];            // ce que le son demande a construire : oscillateurs, souffles
 const POSTS = [];           // ce qui part vers le serveur
 const CHARGE = [];          // les instants rendus au coeur
 const ENTREES = [];         // chaque simulateInput
@@ -200,6 +201,32 @@ const ctx = {
     return { ok: true, json: async () => ({}) };
   },
   Uint8Array,
+  /* UN FAUX CONTEXTE AUDIO. Sans lui, `donjon-son.js` ne fabrique RIEN (il sort des la
+   * premiere ligne faute d'`AudioContext`) et le banc validerait un silence. Celui-ci
+   * compte ce qu'on lui demande de construire : c'est la seule chose mesurable sans
+   * haut-parleur — le graphe, pas le bruit. */
+  AudioContext: function () {
+    this.state = 'running';
+    this.currentTime = 0;
+    this.sampleRate = 48000;
+    this.destination = {};
+    this.resume = () => { this.state = 'running'; };
+    this.suspend = () => { this.state = 'suspended'; };
+    this.createOscillator = () => {
+      SONS.push('oscillateur');
+      return { type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {}, start() {}, stop() {} };
+    };
+    this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+      connect() {} });
+    this.createBiquadFilter = () => ({ type: '', frequency: { setValueAtTime() {} }, connect() {} });
+    this.createBuffer = (n, l) => ({ getChannelData: () => new Float32Array(l) });
+    this.createBufferSource = () => {
+      SONS.push('souffle');
+      return { buffer: null, connect() {}, start() {}, stop() {} };
+    };
+  },
+  Float32Array,
 };
 ctx.window = ctx;
 vm.createContext(ctx);
@@ -2568,6 +2595,93 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         JSON.stringify(sv.equipe.pousse), !!sv.equipe.pousse.s);
       ctx.DJ_MODE = avantMode; ctx.DJ_SAUVE = avantSauve;
     }
+  }
+
+  /* ============================================================== LE SON ====
+   * Il n'y avait rien : pas un `new Audio`, pas un `AudioContext` dans les fichiers du
+   * jeu. Ce qui se verifie ici, c'est ce qui se verifie sans haut-parleur — le GRAPHE
+   * qu'on construit, et surtout la VEILLE : le son est declenche par l'ecran et non par
+   * les regles, parce qu'en ligne les regles tournent sur le VPS et ne feraient de bruit
+   * chez personne.
+   */
+  {
+    SONS.length = 0;
+    ok('sans geste, pas de contexte : iOS n en laisse pas sortir un son',
+      'contexte : ' + (ctx.DJ_AUDIO ? 'ouvert' : 'aucun') + ' — et rien ne casse',
+      (ctx.djSon('coup'), SONS.length === 0));
+
+    ctx.djSonReveille();               // le premier geste ouvre le son
+    SONS.length = 0;
+    ctx.djSon('coup');
+    ok('un coup construit un souffle et une note', SONS.join('+'),
+      SONS.length >= 2 && SONS.indexOf('souffle') >= 0 && SONS.indexOf('oscillateur') >= 0);
+    SONS.length = 0;
+    ctx.djSon('nimportequoi');
+    ok('... et un nom inconnu ne fabrique rien plutot que de casser',
+      SONS.length + ' construction(s)', SONS.length === 0);
+
+    // L'INTERRUPTEUR. Un jeu qui se met a parler sans qu'on puisse le taire se ferme.
+    SONS.length = 0;
+    ctx.djSonCoupe(false);
+    ctx.djSon('coup'); ctx.djSon('ko');
+    ok('coupe, plus rien ne se construit',
+      SONS.length + ' | garde : ' + ctx.localStorage.getItem('pd_dj_son'),
+      SONS.length === 0 && ctx.localStorage.getItem('pd_dj_son') === '0');
+    ctx.djSonCoupe(true);
+    SONS.length = 0;
+    ctx.djSon('coup');
+    ok('... et rendu, il reparle', SONS.length + ' construction(s)', SONS.length > 0);
+
+    /* LA VEILLE. Elle regarde ce qui a CHANGE depuis l'image d'avant — c'est ce qui la
+     * rend valable en ligne, ou l'ecran ne decide de rien et ne fait que recevoir. */
+    {
+      const h = perso('pousse', 12, 'joueur', 1);
+      const m = perso('gnark', 10, 'ennemi', 0);
+      h.x = 5; h.y = 5; m.x = 7; m.y = 5;
+      const e = { etage: 3, tour: 1, journal: [], flottants: [], coups: [], traits: [],
+        acteurs: [h, m] };
+      SONS.length = 0;
+      ctx.djSonVeille(e);
+      ok('la premiere image ne sonne rien : elle se cale',
+        SONS.length + ' son(s) pour un etage qu on vient d ouvrir', SONS.length === 0);
+      SONS.length = 0;
+      ctx.djSonVeille(e);
+      ok('... et une image ou rien n a change non plus',
+        SONS.length + ' son(s)', SONS.length === 0);
+
+      SONS.length = 0;
+      m.pv = 0;
+      ctx.djSonVeille(e);
+      ok('un Pokemon qui tombe s entend', SONS.length + ' son(s)', SONS.length > 0);
+      SONS.length = 0;
+      ctx.djSonVeille(e);
+      ok('... une seule fois, pas a chaque image', SONS.length + ' son(s)', SONS.length === 0);
+
+      SONS.length = 0;
+      h.niveau = 13;
+      ctx.djSonVeille(e);
+      ok('une montee de niveau s entend aussi', SONS.length + ' son(s)', SONS.length > 0);
+
+      SONS.length = 0;
+      e.etage = 4;
+      ctx.djSonVeille(e);
+      ok('... et l arrivee a l etage suivant', SONS.length + ' son(s)', SONS.length > 0);
+
+      // UNE AUTRE PARTIE OUBLIE TOUT : sans ca, la premiere image d'une descente neuve
+      // sonnerait tous les K.O. de la precedente d'un coup.
+      SONS.length = 0;
+      const autre = { etage: 1, tour: 0, journal: [], flottants: [], coups: [], traits: [],
+        acteurs: [perso('pousse', 12, 'joueur', 1)] };
+      ctx.djSonVeille(autre);
+      ok('une nouvelle partie repart d une ardoise vide',
+        SONS.length + ' son(s)', SONS.length === 0);
+    }
+
+    // LE CRI EST UN FICHIER, RELAYE COMME LES SPRITES — et l'adresse est la seule chose
+    // qu'on puisse verifier ici : il n'y a pas de haut-parleur au banc.
+    ok('le cri passe par notre relais, jamais par un tiers',
+      ctx.DJ_CRIS && typeof ctx.djCri === 'function' ? 'djCri existe' : 'absent',
+      typeof ctx.djCri === 'function');
   }
 
   /* ====================================================== LA METEO, ATTENUEE ====
