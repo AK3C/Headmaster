@@ -1773,7 +1773,11 @@ function djEvoRend(g, W, H) {
     if (second) { x0 = lv + 1; larg = W - lv - 1; } else { larg = lv - 1; }
   }
   var cx = x0 + larg / 2, cy = H / 2;
-  var R = Math.min(larg, H) * 0.34;
+  /* LE RAYON SE MESURE SUR LE PLUS PETIT COTE, et il reste DEDANS : la fenetre de
+   * l'arcade fait 455 sur 380, l'anneau de l'avertissement y debordait par le haut et
+   * par le bas — on ne voyait plus qu'un arc de cercle traverser l'ecran. */
+  var R = Math.min(larg, H) * 0.30;
+  var haut = Math.min(H * 0.46, R * 1.7);      // la taille du sprite, bornee par la hauteur
 
   g.save();
   g.beginPath(); g.rect(x0, 0, larg, H); g.clip();
@@ -1790,7 +1794,7 @@ function djEvoRend(g, W, H) {
     g.fillStyle = vig;
     g.fillRect(x0, 0, larg, H);
     // l'anneau qui se resserre : de deux fois le rayon jusqu'a lui
-    var rr = R * (2.2 - 1.2 * u);
+    var rr = R * (1.6 - 0.65 * u);
     g.strokeStyle = 'rgba(255,244,196,' + (0.25 + 0.6 * u).toFixed(3) + ')';
     g.lineWidth = 2 + 3 * u;
     g.beginPath(); g.arc(cx, cy, rr, 0, 6.3); g.stroke();
@@ -1821,12 +1825,13 @@ function djEvoRend(g, W, H) {
     var enfle = 1 + 0.16 * Math.sin(b.part * Math.PI);
     // les rayons tournent derriere, tres pales : ils donnent le mouvement quand la
     // silhouette, elle, est immobile entre deux pulsations
-    djEvoRayons(g, cx, cy, R * 2.4, Date.now() / 1600, 0.05 + 0.05 * b.part);
+    djEvoRayons(g, cx, cy, Math.max(larg, H) * 0.8, Date.now() / 1600, 0.035 + 0.04 * b.part);
     var neuf = (b.n % 2) === 1;                    // une pulsation sur deux : l'apres
     var im = neuf ? im1 : im0;
     var pl = (im && im.pret && im.img) ? im : (neuf ? im0 : im1);
-    djEvoSilhouette(g, pl, cx, cy, R * 2 * enfle, 0.92);
-    djEvoBandeau(g, x0, larg, H, '…', 1);
+    djEvoSilhouette(g, pl, cx, cy, haut * enfle, 0.94);
+    // PAS DE BANDEAU ICI : la silhouette qui bat EST le message, et « … » sous elle ne
+    // disait rien qu'elle ne dise mieux.
     g.restore();
     return;
   }
@@ -1835,12 +1840,13 @@ function djEvoRend(g, W, H) {
    * Le flash s'ouvre du centre, se retire, et decouvre le nouveau sprite EN COULEURS
    * avec sa couronne d'etoiles. */
   var v = ph.part;
-  djEvoRayons(g, cx, cy, R * 2.8, Date.now() / 900, 0.10 * (1 - v));
+  djEvoRayons(g, cx, cy, Math.max(larg, H) * 0.9, Date.now() / 900, 0.09 * (1 - v));
   // le sprite neuf, en couleurs, qui arrive en grandissant un peu
-  var ech = 2 * (0.86 + 0.14 * Math.min(1, v * 2.5));
-  djEvoSprite(g, im1, cx, cy, R * ech, 1);
-  // le disque blanc : plein sur les 250 premieres millisecondes, puis il se retire
-  var f = v < 0.25 ? 1 : Math.max(0, 1 - (v - 0.25) / 0.45);
+  djEvoSprite(g, im1, cx, cy, haut * (0.86 + 0.14 * Math.min(1, v * 2.5)), 1);
+  /* LE FLASH SE RETIRE VITE. Il tenait plein ecran un quart de la scene, puis se
+   * retirait sur presque une demi-seconde : le nouveau Pokemon n'apparaissait qu'a la
+   * toute fin, et c'est LUI qu'on attend depuis cinq secondes. */
+  var f = v < 0.12 ? 1 : Math.max(0, 1 - (v - 0.12) / 0.33);
   if (f > 0) {
     var fl = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(larg, H) * (0.3 + v * 1.2));
     fl.addColorStop(0, 'rgba(255,255,255,' + f.toFixed(3) + ')');
@@ -1852,9 +1858,9 @@ function djEvoRend(g, W, H) {
   // la couronne s'envole
   for (var k = 0; k < DJ_EVO_ETOILES; k++) {
     var a2 = (k / DJ_EVO_ETOILES) * 6.283 + v * 0.8;
-    var d2 = R * (0.6 + v * 2.2);
+    var d2 = haut * (0.35 + v * 1.4);
     djEvoEtoile(g, cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2 * 0.85,
-      Math.max(1.5, R * 0.06 * (1 - v * 0.6)), Math.max(0, 0.9 - v * 0.9));
+      Math.max(1.8, haut * 0.055 * (1 - v * 0.5)), Math.max(0, 0.95 - v * 0.95));
   }
   if (v > 0.35) {
     djEvoBandeau(g, x0, larg, H,
@@ -1871,12 +1877,12 @@ function djEvoRayons(g, cx, cy, r, ang, alpha) {
   g.translate(cx, cy);
   g.rotate(ang);
   g.fillStyle = 'rgba(255,250,225,' + alpha.toFixed(3) + ')';
-  for (var i = 0; i < 12; i++) {
-    g.rotate(6.283 / 12);
+  for (var i = 0; i < 10; i++) {
+    g.rotate(6.283 / 10);
     g.beginPath();
     g.moveTo(0, 0);
-    g.lineTo(r, -r * 0.06);
-    g.lineTo(r, r * 0.06);
+    g.lineTo(r, -r * 0.03);
+    g.lineTo(r, r * 0.03);
     g.closePath();
     g.fill();
   }
@@ -1891,8 +1897,11 @@ function djEvoSilhouette(g, im, cx, cy, haut, alpha) {
   var h = haut, w = h * (im.l / im.h);
   g.save();
   g.globalAlpha = alpha;
-  g.shadowColor = 'rgba(255,250,220,0.9)';
-  g.shadowBlur = haut * 0.12;
+  // NET, comme tout le jeu. Un sprite de trente-deux pixels agrandi huit fois et LISSE
+  // devient une tache blanche : c'est la silhouette qu'on doit reconnaitre, pas un halo.
+  g.imageSmoothingEnabled = false;
+  g.shadowColor = 'rgba(255,250,220,0.75)';
+  g.shadowBlur = haut * 0.07;
   g.drawImage(c, cx - w / 2, cy - h / 2, w, h);
   g.restore();
 }

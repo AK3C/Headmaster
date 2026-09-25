@@ -489,6 +489,16 @@ setInterval(() => {
   // pendant que les deux onglets sont fermes, et l'on retrouve une equipe a terre sans
   // avoir joue. La partie est simplement GELEE, et elle repart au retour du premier.
   if (!P.clients.size) { P.e.bat = Date.now(); return; }
+  /* UNE EVOLUTION ARRETE LE MONDE, ici comme a l'ecran. On la fait avancer nous-memes —
+   * le salon ne dessine jamais — et l'on diffuse a la bascule, qui est l'instant ou le
+   * Pokemon change d'espece. Le battement repart a zero en sortant, sinon le tour
+   * suivant part dans la milliseconde qui suit la ceremonie. */
+  if (DUO.gele(P.ctx, P.e)) {
+    try { if (DUO.evolue(P.ctx, P.e, Date.now())) diffuse(false); }
+    catch (e) { casse('l evolution', e); }
+    P.e.bat = Date.now();
+    return;
+  }
   const ecoule = Date.now() - P.e.bat;
   const vides = absents();
   const tousPrets = DUO.pretsSauf(P.e, vides);

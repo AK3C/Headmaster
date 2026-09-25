@@ -1480,22 +1480,133 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('l experience va aux DEUX heros, un peu plus a celui qui frappe',
       'frappeur ' + e.acteurs[0].xp + ' xp, second ' + e.acteurs[1].xp + ' xp',
       e.acteurs[0].xp > 0 && e.acteurs[1].xp > 0 && e.acteurs[1].xp < e.acteurs[0].xp);
+    /* ... ET ELLE SE VOIT. La jauge d'experience est un liseré de deux pixels en pied de
+     * plaque, et il faut dix ennemis pour la remplir : abattre un monstre ne rapportait
+     * visiblement RIEN, d'ou « un ennemi qu'on bat doit toujours donner de
+     * l'experience » — le nombre manquait, pas l'experience. */
+    ok('... et le nombre monte au-dessus de chacun d eux',
+      JSON.stringify(e.flottants.map((f) => f.t)),
+      e.flottants.length === 2 && e.flottants.every((f) => /^\+\d+$/.test(f.t))
+        && e.flottants[0].t === '+' + e.acteurs[0].xp);
 
-    // MONTER DE NIVEAU APPREND. Et a 8, Pousse devient Arbuste.
+    /* UN ENNEMI ABATTU DONNE TOUJOURS DE L'EXPERIENCE, et le journal le dit sur la ligne
+     * meme du K.O. — pas sur une ligne de plus : le flux n'en montre que quatre, et une
+     * ligne de plus par mort chasserait le coup qui l'a portee. */
+    {
+      const ar = { acteurs: [perso('pousse', 9, 'joueur', 1)], journal: [], flottants: [],
+        coups: [], traits: [], types: ctx.DJ_MONDE.types || {} };
+      const proie = perso('gnark', 7, 'ennemi', 0);
+      proie.x = 1; proie.y = 0; proie.pv = 1;
+      ar.acteurs.push(proie);
+      const heros = ar.acteurs[0];
+      heros.x = 0; heros.y = 0;
+      ctx.DJ = ar;
+      ctx.djFrappe(ar, heros, proie, heros.moves[0]);
+      const ligne = ar.journal.map((l) => l.t).join(' | ');
+      ok('un ennemi abattu donne toujours de l experience, et le journal la chiffre',
+        ligne.slice(0, 110),
+        proie.pv === 0 && heros.xp === ctx.djGain(proie.niveau)
+          && /est vaincu\. \+\d+ Exp\./.test(ligne));
+      // ... et le niveau pris se lit APRES le K.O., pas avant : `djXp` est appelee une
+      // fois la ligne ecrite, sinon on lirait « passe au niveau 10 » puis « est vaincu ».
+      const gros = { acteurs: [perso('pousse', 9, 'joueur', 1)], journal: [], flottants: [],
+        coups: [], traits: [], types: ctx.DJ_MONDE.types || {} };
+      const enorme = perso('colosse', 60, 'ennemi', 0);
+      enorme.x = 1; enorme.y = 0; enorme.pv = 1;
+      gros.acteurs.push(enorme);
+      gros.acteurs[0].x = 0; gros.acteurs[0].y = 0;
+      ctx.DJ = gros;
+      ctx.djFrappe(gros, gros.acteurs[0], enorme, gros.acteurs[0].moves[0]);
+      const ordre = gros.journal.map((l) => l.t);
+      const iKo = ordre.findIndex((t) => /est vaincu/.test(t));
+      const iNiv = ordre.findIndex((t) => /passe au niveau/.test(t));
+      ok('... et le niveau pris se lit APRES le K.O., pas avant',
+        ordre.slice(-3).join(' | ').slice(0, 100),
+        iKo >= 0 && iNiv > iKo);
+      ctx.DJ = null;
+    }
+
+    // MONTER DE NIVEAU APPREND. Et a 8, Pousse devient Arbuste — mais plus sur place.
     const h = perso('pousse', 7, 'joueur', 1);
-    const e2 = { acteurs: [h], journal: [], flottants: [] };
+    const e2 = { acteurs: [h], journal: [], flottants: [], tour: 4 };
     h.pv = Math.round(h.pvMax * 0.5);
     const partAvant = h.pv / h.pvMax;
     ctx.djMonte(e2, h);
     ok('monter de niveau fait apprendre, et le dit',
       'niveau ' + h.niveau + ' — ' + e2.journal.map((l) => l.t).join(' | ').slice(0, 90),
-      h.niveau === 8 && e2.journal.some((l) => /apprend|évolue/.test(l.t)));
-    ok('... et a son niveau, il EVOLUE : autre nom, autres statistiques',
-      h.nom + ' (' + h.espece + '), PV max ' + h.pvMax,
-      h.espece === 'arbuste' && h.nom === 'Arbuste');
+      h.niveau === 8 && e2.journal.some((l) => /apprend|lumière/.test(l.t)));
+
+    /* ============================================ LA SCENE D'EVOLUTION ====
+     * L'evolution se faisait en UNE LIGNE DE JOURNAL : le Pokemon changeait d'espece
+     * entre deux images, et l'on s'apercevait vingt tours plus tard qu'on ne jouait plus
+     * le meme. C'est desormais une SCENE de cinq secondes et demie — avertissement, mue,
+     * eclat — et le monde s'arrete pendant qu'elle se joue.
+     */
+    ok('l evolution s ANNONCE : elle ne se fait plus sur place',
+      'espece ' + h.espece + ', scene : ' + (e2.evo ? e2.evo.nom0 + ' → ' + e2.evo.nom1 : 'aucune'),
+      h.espece === 'pousse' && !!e2.evo && e2.evo.nom1 === 'Arbuste');
+    ok('... et le monde s arrete : aucun tour ne se joue pendant la ceremonie',
+      'gele : ' + ctx.djGele(e2) + ' | tour ' + e2.tour + ' -> '
+        + (ctx.djPas(e2), e2.tour),
+      ctx.djGele(e2) === true && e2.tour === 4);
+
+    const t0 = e2.evo.t0;
+    // L'AVERTISSEMENT D'ABORD : deux secondes pendant lesquelles rien n'a encore change,
+    // et c'est tout l'interet — c'est lui qui fait qu'on comprend ce qui arrive.
+    ok('l avertissement dure deux secondes, et rien n a encore bouge',
+      'a 1,9 s : ' + ctx.djEvoPhase(e2, t0 + 1900).acte + ', espece ' + h.espece,
+      ctx.djEvoPhase(e2, t0 + 1900).acte === 'avert' && h.espece === 'pousse');
+    ok('... puis la mue, silhouette qui bat',
+      'a 3 s : ' + ctx.djEvoPhase(e2, t0 + 3000).acte,
+      ctx.djEvoPhase(e2, t0 + 3000).acte === 'mue');
+    // ... et l'espece ne bascule qu'a l'ECLAT : pendant la mue, la plaque du bas doit
+    // encore montrer l'ancien.
+    ctx.djEvoAvance(e2, t0 + 3000);
+    ok('... l espece ne bascule pas pendant la mue', h.espece, 'pousse');
+    ctx.djEvoAvance(e2, t0 + 4600);
+    ok('... elle bascule A L ECLAT, et la scene le dit',
+      h.nom + ' (' + h.espece + ') — ' + ctx.djEvoPhase(e2, t0 + 4600).acte,
+      h.espece === 'arbuste' && h.nom === 'Arbuste'
+        && ctx.djEvoPhase(e2, t0 + 4600).acte === 'eclat');
     ok('... une evolution ne soigne pas : elle garde la PART de vie',
       Math.round(partAvant * 100) + ' % avant, ' + Math.round(h.pv / h.pvMax * 100) + ' % apres',
       Math.abs(h.pv / h.pvMax - partAvant) < 0.12);
+    ctx.djEvoAvance(e2, t0 + ctx.djEvoTotal() + 10);
+    ok('... et le monde repart quand elle est finie',
+      'scene : ' + (e2.evo ? 'encore la' : 'terminee') + ' | gele : ' + ctx.djGele(e2),
+      e2.evo === null && ctx.djGele(e2) === false);
+
+    /* PASSER LA SCENE — jamais l'avertissement, qui est ce qui l'explique. */
+    {
+      const g = perso('pousse', 7, 'joueur', 1);
+      const e3 = { acteurs: [g], journal: [], flottants: [], tour: 0 };
+      ctx.djMonte(e3, g);
+      const d = e3.evo.t0;
+      ok('on ne passe pas l avertissement : c est lui qui explique',
+        'a 1 s : ' + ctx.djEvoPasse(e3, d + 1000), ctx.djEvoPasse(e3, d + 1000) === false);
+      ok('... mais on passe la mue d un doigt, et l on tombe sur l eclat',
+        'a 3 s : ' + ctx.djEvoPasse(e3, d + 3000) + ' -> '
+          + ctx.djEvoPhase(e3, d + 3000).acte,
+        ctx.djEvoPhase(e3, d + 3000).acte === 'eclat');
+    }
+
+    /* DEUX EVOLUTIONS DANS LE MEME TOUR FONT LA QUEUE : deux ceremonies l'une sur
+     * l'autre ne se lisent pas, et la seconde volerait la revelation de la premiere. */
+    {
+      const un = perso('pousse', 7, 'joueur', 1);
+      const deux = perso('pousse', 7, 'joueur', 2);
+      const e4 = { acteurs: [un, deux], journal: [], flottants: [], tour: 0 };
+      ctx.djMonte(e4, un);
+      ctx.djMonte(e4, deux);
+      ok('deux evolutions dans le meme tour font la queue',
+        'en scene : ' + e4.evo.joueur + ', en attente : ' + (e4.evoFile || []).length,
+        e4.evo.joueur === 1 && (e4.evoFile || []).length === 1);
+      const d4 = e4.evo.t0;
+      ctx.djEvoAvance(e4, d4 + ctx.djEvoTotal() + 10);
+      ok('... et la seconde commence quand la premiere est finie',
+        'en scene : ' + (e4.evo && e4.evo.joueur) + ', en attente : ' + (e4.evoFile || []).length,
+        !!e4.evo && e4.evo.joueur === 2 && (e4.evoFile || []).length === 0);
+    }
   }
 
   /* ============================================ PIEGES, SALLE MONSTRE, BOSS ====*/

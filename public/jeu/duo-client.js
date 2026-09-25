@@ -124,6 +124,10 @@ function duoApplique(b, complet) {
   // l'instant annonce, et le glissement ne se joue qu'apres. Trois mouvements pour un
   // pas, et c'est exactement ce qu'on voyait.
   var ici = Date.now();
+  // LA SCENE D'EVOLUTION SE REPOSE SUR NOTRE HORLOGE, comme les coups et les traits :
+  // le salon n'envoie que son AGE. Sans cette ligne, elle commencerait au milieu — ou
+  // ne commencerait jamais.
+  if (b.evo) { e.evo = b.evo; e.evo.t0 = ici - (b.evo.age || 0); } else e.evo = null;
   e.flottants = duoDate(b.flottants, ici);
   e.coups = duoDate(b.coups, ici);
   e.traits = duoDate(b.traits, ici);

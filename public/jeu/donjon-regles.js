@@ -796,11 +796,22 @@ function djFrappe(e, a, c, mv) {
     a.k === 'joueur' ? 'j' + a.joueur : 'mal');
   djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a', quand + DJ_ELAN * 0.5);
   if (c.pv <= 0) {
-    djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
+    /* ON NE RECRUTE PLUS EN TUANT — mais on gagne TOUJOURS de l'experience, et il faut
+     * que ca SE VOIE. Le journal disait « Spododo est vaincu. » et rien d'autre : la
+     * jauge d'experience est un liseré de deux pixels en pied de plaque, et il faut dix
+     * ennemis pour la remplir. Abattre un monstre ne rapportait donc visiblement RIEN,
+     * et la premiere conclusion — la bonne, vu ce qu'on voit — a ete que le recrutement
+     * avait emporte l'experience avec lui. Le nombre est desormais sur la ligne du K.O.
+     * et monte au-dessus de chaque heros qui l'encaisse.
+     *
+     * Le gain est CALCULE avant d'etre distribue (`djGain` est pure) : `djXp` peut faire
+     * monter d'un niveau, et `djMonte` ecrit alors dans le journal. Appele avant la ligne
+     * du K.O., on lirait « passe au niveau 13 ! » puis « est vaincu. ». */
+    var recolte = (c.k === 'ennemi' && a.k === 'joueur') ? djGain(c.niveau) : 0;
+    djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.')
+      + (recolte ? ' +' + recolte + ' Exp.' : ''),
       c.k === 'joueur' ? 'mal' : 'bien');
-    // ON NE RECRUTE PLUS EN TUANT : un ennemi abattu ne donne que de l'experience. Ce
-    // qui agrandit l'equipe dort quelque part dans le donjon (`djDormeur`).
-    if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
+    if (recolte) djXp(e, a, c);
     if (c.boss) {
       e.fini = 'gagne';
       djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
@@ -1258,10 +1269,19 @@ function djStats(a) {
  */
 function djXp(e, tueur, victime) {
   var gain = djGain(victime.niveau);
+  /* IL MONTE AU-DESSUS DE CELUI QUI L'ENCAISSE, comme les degats — et un peu APRES eux,
+   * sinon les deux nombres se superposent sur la meme case au meme dixieme de seconde.
+   * Un par heros, echelonnes : a trois dans l'equipe, trois nombres au meme instant ne
+   * se lisent pas. Vert, parce que c'est la seule chose qu'on GAGNE : le saumon et l'or
+   * sont pris par ce qu'on perd. */
+  var rang = 0;
   e.acteurs.forEach(function (a) {
     if (a.k !== 'joueur' || a.pv <= 0) return;
     var part = (a === tueur) ? gain : Math.round(gain * 0.6);
     a.xp += part;
+    djFlotte(e, a, '+' + part, '#7ee08f',
+      Date.now() + (e.retard || 0) + DJ_ELAN * 0.9 + rang * 130);
+    rang++;
     while (a.xp >= djSeuil(a.niveau) && a.niveau < 100) {
       a.xp -= djSeuil(a.niveau);
       djMonte(e, a);

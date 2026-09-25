@@ -145,6 +145,10 @@ function djMemeChoix(x, y) {
 
 function djChoisit(a, choix) {
   if (!DJ || DJ.fini || !a || a.pv <= 0) return;
+  // PENDANT LA CEREMONIE, les boutons et le stylet ne posent rien : le tour ne partira
+  // pas de toute facon (`djPas` est gele), et une intention gardee la traverserait pour
+  // partir toute seule a la reprise.
+  if (djGele(DJ)) return;
   var avant = a.choix;
   a.choix = choix;
   // A UN JOUEUR, le coequipier decide MAINTENANT, sur l'etat d'avant le tour — comme le
@@ -525,6 +529,10 @@ function djBoucle() {
   requestAnimationFrame(function () {
     if (!DJ || !$('#dj').classList.contains('on')) return;
     DJ_ANIM++;
+    /* LA SCENE D'EVOLUTION AVANCE AVEC LE TEMPS, pas avec le dessin — mais c'est ici
+     * qu'on lui donne l'heure en local. Elle rend `true` au moment de la bascule et a la
+     * fin : c'est le seul instant ou la plaque du bas change de Pokemon. */
+    if (djEvoAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
     djDessine();
     djBatRend();
     djBoucle();
@@ -689,6 +697,7 @@ var DJ_DOIGT = null;
 /** Un pas de plus est-il permis maintenant ? */
 function djDoigtPeut(e, a) {
   if (!e || e.fini || !a || a.pv <= 0) return false;
+  if (djGele(e)) return false;              // une evolution se regarde, elle ne se joue pas
   if (a.dort > 0) return false;
   // EN LIVE, L'INTENTION SE REECRIT jusqu'au battement : la pointe qui glisse doit
   // pouvoir changer la direction d'un tour deja pose — c'est l'horloge qui la consomme,
@@ -748,6 +757,8 @@ if ($('#djVue') && $('#djVue').addEventListener) {
   var cvDj = $('#djVue');
   cvDj.addEventListener('pointerdown', function (ev) {
     ev.preventDefault();
+    // un doigt pose pendant la ceremonie la PASSE (apres l'avertissement), il ne marche pas
+    if (djGele(DJ)) { djEvoPasse(DJ, Date.now()); return; }
     // La CAPTURE : sans elle, une pointe qui sort du canevas cesse d'etre suivie et le
     // heros s'arrete au milieu du geste, sans que rien ne l'explique.
     if (cvDj.setPointerCapture) { try { cvDj.setPointerCapture(ev.pointerId); } catch (e) {} }
@@ -851,6 +862,10 @@ function djBatTic() {
   // L'ECRAN DE CHOIX SUSPEND LE BATTEMENT : on y descend une equipe, on n'y joue pas de
   // tour. Sans ca, le premier tour partait avant qu'on ait vu l'etage.
   if ($('#djChoix') && $('#djChoix').classList.contains('on')) { DJ.bat = Date.now(); return; }
+  // UNE EVOLUTION ARRETE LE MONDE, donc l'horloge aussi — et son battement REPART a zero
+  // en sortant : sans ca, le tour suivant part dans la milliseconde qui suit la
+  // ceremonie, ce qui se lit comme un coup vole.
+  if (djGele(DJ)) { DJ.bat = Date.now(); return; }
   if (!djLiveDu(DJ, Date.now())) return;
   djTourForce();
 }
@@ -914,6 +929,10 @@ window.addEventListener('keydown', function (ev) {
   // sortie, chaque lettre de « Wushours » partait aussi comme une direction.
   var ou = ev.target && ev.target.tagName;
   if (ou === 'INPUT' || ou === 'TEXTAREA') return;
+  /* UNE TOUCHE PASSE LA SCENE — mais jamais l'avertissement, qui est ce qui l'explique
+   * (`djEvoPasse` s'en charge). Cinq evolutions dans une descente, et la ceremonie
+   * deviendrait une punition. Rien d'autre ne se joue pendant ce temps-la. */
+  if (djGele(DJ)) { ev.preventDefault(); djEvoPasse(DJ, Date.now()); return; }
   // A UN JOUEUR, LE CLAVIER SUIT LE STYLET. Il n'y a personne a commander de l'autre
   // cote : laisser les fleches mortes serait perdre un confort pour rien.
   var a = djJoueur(DJ_SOLO ? 1 : 2);
