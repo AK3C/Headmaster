@@ -58,6 +58,10 @@ const PLAIN_HTTP = argv.includes('--http');
 const GROUP_SIZE = Number(flag('group', 4));         // agents regroupes par fenetre
 const LOAD_SKILL = String(flag('skill', 'hugo-assistant')); // "none" pour desactiver
 const MAX_BODY = 32 * 1024 * 1024; // 32 Mo : large de quoi passer des photos
+// Une piece jointe LOURDE ne passe pas par `readBody` : elle arrive en flux et tombe
+// directement sur le disque (`/api/upload`). Rien n'est garde en memoire, le plafond
+// n'est donc plus celui de la RAM mais celui du disque qu'on accepte de remplir.
+const UPLOAD_MAX = 1024 * 1024 * 1024; // 1 Go par piece jointe
 const EVENT_RING = 1200;           // evenements gardes en RAM par agent
 const HOSTNAME = os.hostname();
 
@@ -5820,6 +5824,34 @@ async function handle(req, res, url) {
     if (!a) return send(res, 404, { error: 'agent inconnu' });
     const n = Number(url.searchParams.get('n') || 200);
     return send(res, 200, { events: a.events.slice(-n) });
+  }
+
+  /**
+   * UNE PIECE JOINTE LOURDE, RECUE EN FLUX. Les pieces jointes ordinaires voyagent en
+   * base64 dans le JSON de la consigne : le navigateur fabrique une chaine d'un tiers
+   * plus longue que le fichier, et le serveur l'accumule en memoire — d'ou un plafond
+   * a 12 Mo. Ici le corps est brut et tombe directement sur le disque, comme une
+   * cartouche : un PDF de 300 Mo passe sans que rien ne soit garde en RAM.
+   *
+   * C'est la vraie sortie pour un gros fichier. L'ancienne — `/api/locate`, qui
+   * cherchait le fichier sur le disque DU SERVEUR — ne vaut que si l'on est assis
+   * devant lui ; depuis un telephone, ou depuis n'importe quelle machine qui n'est pas
+   * celle-ci, elle ne trouve jamais rien. Le chemin rendu se joint a la consigne par
+   * `paths`, exactement comme un fichier deja present.
+   */
+  if (req.method === 'POST' && p === '/api/upload') {
+    const brut = String(url.searchParams.get('nom') || '').replace(/[/\\]/g, '_')
+      .replace(/^\.+/, '').slice(-90).trim();
+    // meme regle que les pieces jointes en base64 : un nom sans extension est illisible
+    // a l'agent, `Read` prend le fichier pour du texte et lui deverse le binaire en clair
+    const nomme = brut && /\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(brut);
+    const nom = brut ? (nomme ? brut : `${brut}.bin`) : `${shortId()}.bin`;
+    const dest = path.join(UPLOADS_DIR, `${Date.now()}-${shortId()}-${nom}`);
+    try { fs.mkdirSync(UPLOADS_DIR, { recursive: true }); } catch {}
+    const r = await recoitFichier(req, dest, UPLOAD_MAX);
+    if (r.error) return send(res, 413, { error: r.error });
+    log(`piece jointe recue : ${dest} (${r.taille} o)`);
+    return send(res, 200, { ok: true, path: dest, nom, taille: r.taille });
   }
 
   if (req.method === 'POST') {

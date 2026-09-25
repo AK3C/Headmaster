@@ -1010,8 +1010,29 @@ function djFiche(id) { return (DJ_MONDE && DJ_MONDE.especes && DJ_MONDE.especes[
 /** Les statistiques a un niveau donne. La vie monte plus vite que le reste : sans ca, un
  *  echange au niveau 5 se joue en un coup et l'on meurt sans avoir compris. */
 function djStat(base, niveau) { return Math.max(1, Math.round(base * niveau / 40 + 4)); }
+
+/**
+ * LA VIE VAUT PRESQUE LE DOUBLE DE CE QU'ELLE DISAIT, et c'est ce qui rend un echange
+ * survivable. Les degats de Donjon Mystere ne dependent PAS des PV — ils tiennent a
+ * l'attaque, a la defense et au niveau —, donc la reserve de vie est le seul reglage qui
+ * allonge un combat sans deformer la formule ni l'equilibre des types.
+ *
+ * Mesure avant : sur de vrais etages, un ennemi ordinaire tuait le heros en **1,7 a 2,5
+ * coups** du niveau 5 au niveau 50, pendant qu'il en fallait 2,4 a 3,9 pour l'abattre.
+ * L'echange etait donc DEFAVORABLE a l'equipe, a tous les niveaux, avec quatre ennemis
+ * par etage et aucun soin — d'ou « on meurt toujours en un coup », qui etait presque
+ * litteralement vrai a deux adversaires colles.
+ * Apres : **3,7 a 4,3 coups encaisses**, l'ennemi tombant en 3,4 a 4,6.
+ *
+ * Le banc arcade mesurait 3,4 coups et ne mentait pas : il rejoue un duel a ARMES
+ * EGALES — meme espece, meme niveau — alors qu'une vraie rencontre oppose le heros a un
+ * ennemi choisi pour etre au-dessus de lui. C'est la vraie rencontre qu'il mesure
+ * desormais.
+ */
+var DJ_VIE = 1.8;
 function djPvMax(base, niveau) {
-  return Math.max(5, Math.round((base && base.hp ? base.hp : 50) * niveau / 25 + niveau * 1.5 + 12));
+  return Math.max(5, Math.round(((base && base.hp ? base.hp : 50) * niveau / 25
+    + niveau * 1.5 + 12) * DJ_VIE));
 }
 /** Ce qu'il faut d'experience pour passer au niveau suivant. */
 function djSeuil(niveau) { return Math.round(12 * Math.pow(Math.max(1, niveau), 1.55)); }
@@ -1059,8 +1080,8 @@ function djActeur(id, niveau, k, joueur) {
   var f = djFiche(id) || { n: 25, t: ['Normal'], s: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, m: id, f: '' };
   var a = {
     k: k, joueur: joueur || 0, espece: id, nom: f.m, num: f.n, forme: f.f || '',
-    types: f.t || ['Normal'], base: f.s, niveau: niveau || 5, xp: 0,
-    moves: djMovesDe(id, niveau || 5),
+    types: f.t || ['Normal'], base: f.s, niveau: niveau || DJ_DEPART, xp: 0,
+    moves: djMovesDe(id, niveau || DJ_DEPART),
     x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0, dort: 0,
     // LE DECALAGE DE SON ATTENTE. Tire une fois, garde a vie : recalcule a chaque image
     // il ferait trembler le personnage, et commun a tous il les ferait cligner ensemble.
@@ -1287,22 +1308,53 @@ function djDeclenche(e, a, x, y) {
  * selon qu'on a nettoye chaque salle ou couru aux escaliers. Cale sur l'etage seul, le
  * donjon etait donc tour a tour injouable (on descend vite, les ennemis ont huit niveaux
  * d'avance) et sans enjeu (on prend son temps, ils deviennent des sacs de frappe).
- *
- * On part donc de la MOYENNE des heros — les deux, K.O. compris : ils remontent a
- * l'etage suivant — et on y ajoute deux choses :
- *   — une avance d'un niveau, pour qu'un ennemi vaille toujours la peine d'etre battu ;
- *   — une part de l'etage, qui est la MONTEE : plus on descend, plus l'avance se creuse.
- * Le joueur ne peut donc plus distancer le donjon en s'attardant — chaque niveau pris
- * releve ce qu'il croise — et le donjon ne peut plus le distancer non plus.
  */
-function djNiveauCible(e, etage) {
+
+/** LE NIVEAU DE L'EQUIPE : la moyenne des deux heros, K.O. compris — ils remontent a
+ *  l'etage suivant, ils comptent donc encore. */
+function djNiveauEquipe(e) {
   var somme = 0, combien = 0;
   ((e && e.acteurs) || []).forEach(function (a) {
     if (a.k !== 'joueur') return;
-    somme += a.niveau || 5; combien++;
+    somme += a.niveau || DJ_DEPART; combien++;
   });
-  var moyenne = combien ? somme / combien : 5;
-  return Math.max(2, Math.round(moyenne) + 1);
+  return combien ? somme / combien : DJ_DEPART;
+}
+
+/** LE DERNIER ETAGE D'UNE DESCENTE. Douze par defaut ; un crawler peut en dire un autre. */
+function djFond(e) { return (e && e.dernier) || 12; }
+
+/**
+ * LE NIVEAU DES ENNEMIS : BIEN SOUS L'EQUIPE EN HAUT, A SA HAUTEUR TOUT EN BAS.
+ *
+ * C'est la regle de Donjon Mystere, relevee dans le vrai jeu plutot que devinee. Dans
+ * Explorers of Sky, le deuxieme donjon (Falaise Trempee) est conseille a l'equipe de
+ * **niveau 9** et ses habitants sont de **niveau 3 a 5** — la moitie. La Tour du Temps
+ * est conseillee au **niveau 39** et ses habitants sont **38 a 40** — a hauteur. Et la
+ * Fleche du Temps qui la prolonge monte a 42-46, au-dessus.
+ *
+ * L'ecart ne se creuse donc pas, il se REFERME : on entre dans un donjon en le dominant
+ * et l'on en sort a egalite. C'est ce qui donne a une descente sa forme — les premiers
+ * etages se traversent, les derniers se disputent — et c'est exactement ce qu'un ennemi
+ * cale au niveau de l'equipe, a tous les etages, ne pouvait pas donner.
+ *
+ * Ici les niveaux des ennemis ne peuvent pas etre une table figee par donjon, puisque
+ * l'equipe monte librement pendant la descente : on prend donc la meme courbe en PART du
+ * niveau de l'equipe, de 55 % au premier etage a 95 % au dernier.
+ *
+ * Attention au piege qui annulerait tout : le filtre d'espece (`djEspeceHasard`) compare
+ * l'ennemi A SON NIVEAU. Si on le comparait a l'equipe au niveau de L'EQUIPE, il
+ * choisirait une espece d'autant plus grosse que le niveau est bas — et rendrait
+ * exactement la difficulte qu'on vient de retirer. Dans le vrai jeu, les premiers donjons
+ * ont des especes faibles ET de bas niveau : les deux vont ensemble.
+ */
+var DJ_SOUS_HAUT = 0.55;   // premier etage : l'ennemi vaut 55 % du niveau de l'equipe
+var DJ_SOUS_FOND = 0.95;   // dernier etage : il l'a presque rattrapee
+function djNiveauCible(e, etage) {
+  var fond = djFond(e);
+  var avance = fond > 1 ? Math.min(1, Math.max(0, ((etage || 1) - 1) / (fond - 1))) : 1;
+  var part = DJ_SOUS_HAUT + (DJ_SOUS_FOND - DJ_SOUS_HAUT) * avance;
+  return Math.max(2, Math.round(djNiveauEquipe(e) * part));
 }
 
 /**
@@ -1321,32 +1373,59 @@ function djTotalDe(base, niveau) {
     + djStat(base.spa, n) + djStat(base.spd, n) + djStat(base.spe, n);
 }
 
-/** Le total moyen de l'equipe, telle qu'elle est maintenant — K.O. compris, ils
- *  remontent a l'etage suivant. */
-function djTotalEquipe(e) {
+/**
+ * Le total moyen de l'equipe — K.O. compris, ils remontent a l'etage suivant.
+ *
+ * `niveau` la mesure A CE NIVEAU-LA au lieu du sien, et ce n'est pas un raffinement :
+ * c'est ce qui permet de comparer une ESPECE a une espece. Les ennemis sont desormais
+ * plusieurs niveaux sous l'equipe (`djNiveauCible`) ; les juger contre une equipe
+ * mesuree a SON niveau ferait choisir des especes d'autant plus grosses que l'ecart est
+ * grand, et rendrait par l'espece la difficulte qu'on vient de retirer par le niveau.
+ */
+function djTotalEquipe(e, niveau) {
   var somme = 0, combien = 0;
   ((e && e.acteurs) || []).forEach(function (a) {
     if (a.k !== 'joueur') return;
-    somme += djTotalDe(a.base, a.niveau); combien++;
+    somme += djTotalDe(a.base, niveau || a.niveau); combien++;
   });
   return combien ? somme / combien : 0;
 }
 
 /**
- * CE QU'UN ENNEMI A LE DROIT D'AVOIR EN PLUS. Un niveau de plus sur la MEME espece coute
- * deja 3,9 % de stats, deux niveaux 9 % : le budget de 10 % se depense donc vite, et
- * c'est pourquoi l'avance de niveau est d'UN cran et pas davantage. Il reste ainsi six
- * points de pourcentage pour choisir une espece un peu plus costaude — largement de quoi
- * varier, dans un biome qui compte des centaines d'especes.
+ * DANS QUELLE BANDE SE TIENT UN ENNEMI ORDINAIRE. Entre 82 % et 95 % du total de stats
+ * de l'equipe, au niveau de l'equipe : il est un peu en dessous, jamais au-dessus.
  *
- * C'est aussi pourquoi l'ancienne avance qui se CREUSAIT en descendant (+0,35 par etage,
- * soit huit niveaux au vingtieme) a disparu : huit niveaux valent 40 % de stats, on ne
- * peut pas les tenir sous un plafond de 10 %. La profondeur se paie desormais en NOMBRE
- * d'ennemis, en salles monstres et en pieges — pas en adversaires hors de portee.
+ * Ce n'est pas de la mansuetude, c'est une consequence du reste du jeu. Le heros affronte
+ * QUATRE de ces ennemis par etage, l'un apres l'autre, sans rien pour se soigner — la
+ * regeneration vaut un point tous les douze tours — et douze etages d'affilee. Un ennemi
+ * de couloir a sa force egale ou superieure ne serait pas « difficile », il serait fatal
+ * au deuxieme. La profondeur se paie en NOMBRE d'ennemis, en salles monstres et en
+ * pieges ; elle ne s'est jamais payee en adversaires plus forts que soi.
+ *
+ * Le GARDIEN, lui, garde son propre plafond (`DJ_MARGE_BOSS`) : c'est un combat qu'on
+ * voit venir, unique, dans une salle ou l'on entre en connaissance de cause.
  */
-var DJ_MARGE = 1.10;        // un ennemi ordinaire : dix pour cent de stats au-dessus, au plus
-var DJ_PLANCHER = 0.95;     // ... et pas plus de cinq pour cent en dessous : pas un sac de frappe
-var DJ_MARGE_BOSS = 1.35;   // le gardien a le droit d'etre un mur, pas un mur infranchissable
+/* UN ENNEMI ORDINAIRE EST UN POIL EN DESSOUS DE L'EQUIPE, plus au-dessus. Il l'etait
+ * de dix pour cent, et cumule a l'avance d'un niveau ca faisait de CHAQUE rencontre de
+ * couloir un combat perdu d'avance : mesure sur de vrais etages, l'equipe encaissait
+ * 1,7 coup et en rendait 2,4. Un donjon se defend par le NOMBRE — quatre ennemis par
+ * etage, des salles monstres, des pieges — pas en rendant chaque monstre superieur au
+ * heros qui les affronte tous l'un apres l'autre, sans soin d'ici la sortie. */
+/* LE NIVEAU OU L'ON COMMENCE. Dix, et non cinq : c'est le niveau auquel on entre dans
+ * le deuxieme donjon d'Explorers of Sky, celui ou le jeu commence vraiment — quatre
+ * attaques apprises plutot qu'une ou deux, de quoi choisir. A cinq, la plaque du bas
+ * etait a moitie vide et l'on tapait faute de mieux. */
+var DJ_DEPART = 10;
+
+var DJ_MARGE = 0.95;        // un ennemi ordinaire : jamais plus fort que l'equipe
+var DJ_PLANCHER = 0.82;     // ... et pas plus de dix-huit pour cent en dessous : pas un sac de frappe
+/* LE GARDIEN A LE DROIT D'ETRE UN MUR, PAS UN MUR INFRANCHISSABLE — et il l'etait, ce
+ * qui ne se voyait pas faute de l'avoir mesure. A +35 % de stats, +3 niveaux et deux fois
+ * la vie, il fallait de 15 a 456 coups pour l'abattre pendant qu'il en mettait 2,5 a nous
+ * tuer : aucune fin de descente n'etait gagnable. A +5 % et une fois et demie la vie,
+ * c'est 8 a 10 coups contre 2,3 a 3,9 — quatre ou cinq tours a deux joueurs, ce qui est
+ * un combat. Il reste reconnaissable : personne d'autre dans le donjon n'a sa vie. */
+var DJ_MARGE_BOSS = 1.05;
 
 /**
  * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
@@ -1357,10 +1436,10 @@ var DJ_MARGE_BOSS = 1.35;   // le gardien a le droit d'etre un mur, pas un mur i
  * pas d'un cas.
  *
  * IL Y A AUSSI UN PLANCHER. Avec le seul plafond, on tirait au hasard dans tout ce qui
- * passait dessous — donc regulierement une espece sept pour cent PLUS FAIBLE que
- * l'equipe, c'est-a-dire un sac de frappe. On vise donc la BANDE HAUTE (entre −5 % et
- * +10 %) et on ne descend plus bas que si elle est vide : c'est encore des dizaines
- * d'especes dans un vrai biome, et elles ne se ressemblent pas.
+ * passait dessous — donc regulierement une espece bien plus FAIBLE que l'equipe,
+ * c'est-a-dire un sac de frappe. On vise donc la bande (entre −18 % et −5 %) et on ne
+ * descend plus bas que si elle est vide : c'est encore des dizaines d'especes dans un
+ * vrai biome, et elles ne se ressemblent pas.
  *
  * Si RIEN ne tient sous le plafond — un biome ou tout est trop fort pour une equipe
  * jeune —, on prend le moins fort plutot que de renoncer : un etage sans ennemi ne
@@ -1370,7 +1449,7 @@ function djEspeceHasard(e, etage, niveau, marge) {
   var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[e.biome]) || [];
   if (!pool.length) return null;
   var n = niveau || djNiveauCible(e, etage);
-  var ref = djTotalEquipe(e);
+  var ref = djTotalEquipe(e, n);          // ... a SON niveau : on compare des especes
   var plafond = ref * (marge || DJ_MARGE), plancher = ref * DJ_PLANCHER;
   var bande = [], dessous = [], moinsFort = null, mini = Infinity;
   pool.forEach(function (id) {
@@ -1386,13 +1465,13 @@ function djEspeceHasard(e, etage, niveau, marge) {
 }
 
 /**
- * UN ENNEMI ORDINAIRE : un niveau au-dessus de l'equipe, et une espece dont le total de
- * stats A CE NIVEAU ne depasse pas l'equipe de plus de dix pour cent.
+ * UN ENNEMI ORDINAIRE : au niveau de l'equipe, et une espece dont le total de stats A CE
+ * NIVEAU se tient entre 82 % et 95 % du sien.
  *
- * L'ecart de niveau au hasard (±1) a disparu avec la regle : un cran de plus mangeait
- * tout le budget, un cran de moins mettait l'ennemi SOUS l'equipe alors qu'il doit rester
- * un poil au-dessus. La variete ne vient plus du niveau mais de l'ESPECE — a six pour
- * cent pres, le biome en offre des dizaines, et elles ne se ressemblent pas.
+ * L'ecart de niveau au hasard (±1) a disparu depuis longtemps ; l'avance systematique
+ * d'un cran vient de partir aussi, pour la raison ecrite sur `DJ_MARGE`. La variete ne
+ * vient donc plus du niveau mais de l'ESPECE — a treize points de pourcentage pres, le
+ * biome en offre des dizaines, et elles ne se ressemblent pas.
  */
 function djEnnemi(e, etage, niveauBonus) {
   var niv = Math.max(2, djNiveauCible(e, etage) + (niveauBonus || 0));
@@ -1404,22 +1483,24 @@ function djEnnemi(e, etage, niveauBonus) {
 }
 
 /**
- * LE BOSS. Un au bout de chaque descente : trois niveaux au-dessus de l'equipe et une
- * espece choisie sous un plafond plus large — trente-cinq pour cent de stats et non dix.
- * Il a droit d'etre un mur ; il n'a pas droit d'etre infranchissable, et c'est ce qu'il
- * etait : huit niveaux et n'importe quelle espece du pot, soit un Dracolosse a +67 % de
- * stats AVANT le bonus de niveau, contre une equipe de starters.
+ * LE BOSS. Un au bout de chaque descente : deux niveaux au-dessus de l'equipe — il est
+ * le SEUL du donjon a la depasser — et une fois et demie la vie d'un Pokemon de son
+ * niveau. C'est de la vie qu'il tient sa stature, plus des stats : a +35 % de total il
+ * etait imbattable et personne ne s'en etait apercu, faute d'avoir compte les coups.
  *
- * Sa vie double au lieu de doubler-et-demi : les stats font maintenant une partie du
- * travail, elle n'a plus a le faire seule. Il ne bouge pas de sa salle — un boss qui
- * poursuit dans les couloirs se combat a un contre un dans un goulet, ce qui est
- * exactement le contraire de ce qu'on veut a deux.
+ * Il ne bouge pas de sa salle — un boss qui poursuit dans les couloirs se combat a un
+ * contre un dans un goulet, ce qui est exactement le contraire de ce qu'on veut a deux.
  */
 function djBoss(e, etage) {
   var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
   if (!pool.length) return null;
-  var niv = djNiveauCible(e, etage) + 3;
-  var plafond = djTotalEquipe(e) * DJ_MARGE_BOSS;
+  // LE GARDIEN EST AU-DESSUS DE L'EQUIPE, et c'est le seul du donjon a l'etre. Dans
+  // Explorers of Sky, la Fleche du Temps se grimpe au niveau 39 contre des habitants de
+  // 42 a 46 : la marche de fin est un vrai mur, apres une descente qu'on dominait.
+  // Cale sur `djNiveauCible`, qui vaut desormais une PART de l'equipe, il serait retombe
+  // a sa hauteur — c'est donc l'equipe elle-meme qu'on lit.
+  var niv = Math.max(2, Math.round(djNiveauEquipe(e)) + 2);
+  var plafond = djTotalEquipe(e, niv) * DJ_MARGE_BOSS;
   // LE PLUS FORT QUI TIENNE SOUS LE PLAFOND : un gardien tire au hasard dans le pot
   // rendait la fin de donjon tantot impossible, tantot decevante.
   var choisi = function (liste) {
@@ -1451,7 +1532,7 @@ function djBoss(e, etage) {
   var b = djActeur(id, niv, 'ennemi', 0);
   djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
   b.boss = true;
-  b.pvMax = Math.round(b.pvMax * 2);
+  b.pvMax = Math.round(b.pvMax * 1.6);
   b.pv = b.pvMax;
   return b;
 }

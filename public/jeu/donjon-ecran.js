@@ -516,7 +516,7 @@ function djChoixRend() {
     // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
     // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
     var em = document.createElement('em');
-    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || 5) : 'À TROUVER';
+    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || DJ_DEPART) : 'À TROUVER';
     b.append(marques, im2, s2, t2, em);
     // LE STYLET POSE LA MARQUE DU JOUEUR 1, et lui seul : les fleches sont a l'autre.
     b.onclick = function () {
@@ -594,8 +594,8 @@ async function djLance() {
   await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
   var sv = DJ_SAUVE || djSauveLit();
   var f0 = djProfondeur(sv.palier);
-  var h1 = djActeur(un, djNiveauDe(un) || 5, 'joueur', 1);
-  var h2 = djActeur(deux, djNiveauDe(deux) || 5, 'joueur', 2);
+  var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
+  var h2 = djActeur(deux, djNiveauDe(deux) || DJ_DEPART, 'joueur', 2);
   h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
   h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
   DJ = {

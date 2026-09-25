@@ -1556,21 +1556,32 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       etage: 6, biome: biome || 'foret', acteurs: [
         perso('pousse', niv, 'joueur', 1), perso('braise', niv, 'joueur', 2)] });
     const jeune = equipe(5), vieille = equipe(30);
+    // une equipe assez haute pour que 55 % et 95 % se lisent en niveaux entiers
+    const jeune30 = equipe(30);
     ok('a etage egal, le niveau vise suit celui de l equipe',
       'equipe niveau 5 -> ' + ctx.djNiveauCible(jeune, 6)
         + ' | equipe niveau 30 -> ' + ctx.djNiveauCible(vieille, 6),
-      ctx.djNiveauCible(vieille, 6) - ctx.djNiveauCible(jeune, 6) === 25);
-    ok('... et il reste au-dessus d elle, pour que la battre rapporte',
-      ctx.djNiveauCible(jeune, 1) + ' contre une equipe de niveau 5',
-      ctx.djNiveauCible(jeune, 1) > 5 && ctx.djNiveauCible(jeune, 1) <= 8);
-    /* L'AVANCE EST D'UN CRAN, ET ELLE NE SE CREUSE PLUS EN DESCENDANT. Elle valait
-     * +0,35 par etage, soit huit niveaux au vingtieme : huit niveaux sur la meme espece
-     * font +40 % de stats, on ne peut pas les tenir sous un plafond de 10 %. La
-     * profondeur se paie en NOMBRE d'ennemis, en salles monstres et en pieges. */
-    ok('... et elle reste d UN cran, si profond qu on descende',
-      'etage 1 : ' + ctx.djNiveauCible(jeune, 1) + ' | etage 20 : ' + ctx.djNiveauCible(jeune, 20)
-        + ' | equipe : 5',
-      ctx.djNiveauCible(jeune, 1) === 6 && ctx.djNiveauCible(jeune, 20) === 6);
+      ctx.djNiveauCible(vieille, 6) > ctx.djNiveauCible(jeune, 6) * 4);
+    /* L'ENNEMI EST SOUS L'EQUIPE, ET L'ECART SE REFERME EN DESCENDANT. C'est la regle
+     * relevee dans le vrai jeu : Falaise Trempee est conseillee a l'equipe de niveau 9
+     * pour des habitants de niveau 3 a 5 ; la Tour du Temps au niveau 39 pour des
+     * habitants de 38 a 40. On entre dans un donjon en le dominant, on en sort a
+     * egalite — et c'est cette FORME qui manquait quand l'ennemi etait cale au niveau
+     * de l'equipe a tous les etages. */
+    ok('... il est SOUS l equipe au premier etage, nettement',
+      ctx.djNiveauCible(jeune30, 1) + ' contre une equipe de niveau 30',
+      ctx.djNiveauCible(jeune30, 1) <= 30 * 0.6);
+    ok('... et il l a presque rattrapee au dernier',
+      'etage 1 : ' + ctx.djNiveauCible(jeune30, 1) + ' | etage 12 : ' + ctx.djNiveauCible(jeune30, 12)
+        + ' | equipe : 30',
+      ctx.djNiveauCible(jeune30, 12) >= 30 * 0.9 && ctx.djNiveauCible(jeune30, 12) <= 30);
+    ok('... sans jamais la depasser : le gardien est le seul a en avoir le droit',
+      [1, 3, 6, 9, 12, 20].map((f) => ctx.djNiveauCible(jeune30, f)).join(' · ') + ' pour une equipe de 30',
+      [1, 3, 6, 9, 12, 20].every((f) => ctx.djNiveauCible(jeune30, f) <= 30));
+    ok('... et l ecart ne fait que se refermer, jamais l inverse',
+      'etages 1 a 12 : ' + [1, 2, 4, 6, 8, 10, 12].map((f) => ctx.djNiveauCible(jeune30, f)).join(' · '),
+      [1, 2, 4, 6, 8, 10, 12].every((f, i, l) => i === 0
+        || ctx.djNiveauCible(jeune30, l[i]) >= ctx.djNiveauCible(jeune30, l[i - 1])));
     ok('... une equipe a terre (K.O.) compte quand meme dans la moyenne',
       (() => { const t = equipe(5); t.acteurs[0].pv = 0; return ctx.djNiveauCible(t, 6); })()
         + ' avec un heros a 0 PV, ' + ctx.djNiveauCible(jeune, 6) + ' sans',
@@ -1586,9 +1597,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'jeune : ' + plancher(petits) + '-' + plafond(petits)
         + ' | aguerrie : ' + plancher(gros) + '-' + plafond(gros),
       plafond(petits) < plancher(gros));
-    ok('... tous exactement un cran au-dessus : la variete vient de l ESPECE',
-      'jeune : ' + plancher(petits) + '-' + plafond(petits) + ' pour une equipe de niveau 5',
-      plancher(petits) === 6 && plafond(petits) === 6);
+    ok('... tous au MEME niveau, sous l equipe : la variete vient de l ESPECE',
+      'jeune : ' + plancher(petits) + '-' + plafond(petits) + ' pour une equipe de niveau 5'
+        + ' | aguerrie : ' + plancher(gros) + '-' + plafond(gros) + ' pour une equipe de 30',
+      plancher(petits) === plafond(petits) && plafond(petits) <= 5
+        && plancher(gros) === plafond(gros) && plafond(gros) < 30);
 
     /* ================== LE NIVEAU NE DIT RIEN DE LA FORCE D'UNE ESPECE ==========
      * A niveau egal contre un Pikachu, un Roucool vaut −14 % de stats et un Dracolosse
@@ -1596,20 +1609,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * fausse. C'est le TOTAL DES STATS au niveau vise qui decide, et il ne depasse
      * jamais celui de l'equipe de plus de dix pour cent.
      */
+    /* LA COMPARAISON SE FAIT AU NIVEAU DE L'ENNEMI, et c'est tout le sens du filtre :
+     * il juge une ESPECE contre une espece. Le mesurer contre l'equipe a SON niveau
+     * ferait choisir une espece d'autant plus grosse que l'ennemi est sous-niveau, et
+     * rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. */
     const totalDe = (m) => ctx.djTotalDe(m.base, m.niveau);
-    const ecart = (e, l) => Math.max.apply(null, l.map((m) => totalDe(m) / ctx.djTotalEquipe(e)));
-    ok('le total des stats d un ennemi ne depasse jamais l equipe de plus de 10 %',
-      'equipe jeune : +' + Math.round((ecart(jeune, petits) - 1) * 100) + ' % au pire'
-        + ' | equipe aguerrie : +' + Math.round((ecart(vieille, gros) - 1) * 100) + ' %',
-      ecart(jeune, petits) <= 1.10 && ecart(vieille, gros) <= 1.10);
+    const part = (e, m) => totalDe(m) / ctx.djTotalEquipe(e, m.niveau);
+    const ecart = (e, l) => Math.max.apply(null, l.map((m) => part(e, m)));
+    ok('a son niveau, un ennemi ne depasse jamais le total de stats de l equipe',
+      'equipe jeune : ' + Math.round((ecart(jeune, petits) - 1) * 100) + ' % au pire'
+        + ' | equipe aguerrie : ' + Math.round((ecart(vieille, gros) - 1) * 100) + ' %',
+      ecart(jeune, petits) <= ctx.DJ_MARGE && ecart(vieille, gros) <= ctx.DJ_MARGE);
     /* ET IL Y A UN PLANCHER : sous le seul plafond, on tirait au hasard dans tout ce
-     * qui passait dessous, donc regulierement une espece sept pour cent plus FAIBLE que
-     * l'equipe — un sac de frappe. On vise la bande haute, entre −5 % et +10 %. */
-    const bas = (e, l) => Math.min.apply(null, l.map((m) => totalDe(m) / ctx.djTotalEquipe(e)));
-    ok('... et jamais plus de 5 % en dessous : un ennemi n est pas un sac de frappe',
+     * qui passait dessous, donc regulierement une espece bien plus FAIBLE que
+     * l'equipe — un sac de frappe. */
+    const bas = (e, l) => Math.min.apply(null, l.map((m) => part(e, m)));
+    ok('... et il reste dans la bande : un ennemi n est pas un sac de frappe',
       'le plus faible croise : ' + Math.round((bas(jeune, petits) - 1) * 100) + ' % de l equipe'
         + ' | equipe aguerrie : ' + Math.round((bas(vieille, gros) - 1) * 100) + ' %',
-      bas(jeune, petits) >= 0.95 && bas(vieille, gros) >= 0.95);
+      bas(jeune, petits) >= ctx.DJ_PLANCHER && bas(vieille, gros) >= ctx.DJ_PLANCHER);
 
     /* CE QUI DEBLOQUE LES ESPECES FORTES, C'EST LA FORCE DE L'EQUIPE, PAS SON NIVEAU.
      * Le filtre par rang d'evolution disait le contraire : il ecartait un Roucoups
@@ -2299,11 +2317,17 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         const p2 = ctx.djMiniPas(d2[0], d2[1]);
         return p2 >= 2 && p2 <= 4;
       }));
+    /* Le seuil a ete descendu a 260 x 170 le 23 septembre 2026 — dans la FENETRE de
+     * l'arcade, au cran d'un neuvieme d'ecran, la vue fait 455 x 210 sur un iPad et la
+     * carte disparaissait la ou elle tenait tres bien. Ce controle avait garde les
+     * anciennes mesures : il exigeait qu'elle disparaisse a 290 x 400, ce qui n'est plus
+     * vrai et n'a plus a l'etre. Il verifie maintenant les deux cotes du VRAI seuil. */
     ok('... et elle DISPARAIT quand la fenetre est trop petite pour elle',
-      '290x400 -> ' + ctx.djMiniPas(290, 400) + ' | 500x200 -> ' + ctx.djMiniPas(500, 200)
+      '250x400 -> ' + ctx.djMiniPas(250, 400) + ' | 500x160 -> ' + ctx.djMiniPas(500, 160)
+        + ' | 300x200 -> ' + ctx.djMiniPas(300, 200)
         + ' | sans mesure -> ' + ctx.djMiniPas(0, 0),
-      ctx.djMiniPas(290, 400) === 0 && ctx.djMiniPas(500, 200) === 0
-        && ctx.djMiniPas(0, 0) === 0);
+      ctx.djMiniPas(250, 400) === 0 && ctx.djMiniPas(500, 160) === 0
+        && ctx.djMiniPas(300, 200) > 0 && ctx.djMiniPas(0, 0) === 0);
     ok('... a 46 cases de large, elle ne prend jamais le tiers de l ecran',
       (() => {
         const p2 = ctx.djMiniPas(820, 640);
@@ -3218,22 +3242,60 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         && T.table.tackle.pt === 1 && T.table.tackle.t === undefined
         && Object.values(T.table).filter((x) => x.pt >= 3).length >= 55);
 
-    // 5. CE QUI COMPTE : le nombre de coups encaisses ne doit plus dependre du niveau.
-    //    On rejoue un duel a armes egales, avec des stats et une puissance qui montent
-    //    comme les notres, et on compte.
+    // 5. CE QUI COMPTE : combien de coups on encaisse. Le duel a armes egales — meme
+    //    espece, meme niveau — sert a verifier que le chiffre ne depend plus du NIVEAU,
+    //    ce que l'ancienne formule ratait completement.
     const coups = [5, 10, 20, 30, 50].map((L) => {
       const A = ctx.djStat(60, L), PV = ctx.djPvMax({ hp: 55 }, L);
       const P = L < 10 ? 6 : L < 20 ? 10 : L < 30 ? 16 : L < 40 ? 20 : 24;
       return PV / duel(A, A, P, L);
     });
-    // c'est un duel A ARMES EGALES — meme espece, meme niveau —, donc plus doux qu'une
-    // vraie rencontre, ou l'ennemi a un niveau et dix pour cent de stats d'avance (la,
-    // c'est 1,5 coup). Ce qu'on fige ici n'est pas le chiffre mais sa PLATITUDE : il ne
-    // doit plus dependre du niveau, et c'est tout ce que l'ancienne formule ratait.
-    ok('un echange tient en trois coups du niveau 5 au niveau 50, et non un seul au debut',
+    ok('un echange ne depend plus du niveau : autant de coups a 5 qu a 50',
       coups.map((c) => c.toFixed(1)).join(' · ') + ' coups (niv. 5, 10, 20, 30, 50)',
-      coups.every((c) => c >= 2 && c <= 4)
-        && Math.max(...coups) - Math.min(...coups) < 1);
+      coups.every((c) => c >= 3 && c <= 8)
+        && Math.max(...coups) - Math.min(...coups) < 1.5);
+
+    /* ET SURTOUT : CE QUE DONNE UNE VRAIE RENCONTRE, celle que `djEnnemi` fabrique.
+     *
+     * C'est la mesure qui manquait, et son absence a coute un signalement : « on meurt
+     * toujours en un coup ». Le duel ci-dessus annoncait 3,4 coups et ne mentait pas —
+     * il opposait le heros a lui-meme. Sur de vrais etages, l'ennemi avait un niveau et
+     * dix pour cent de stats d'avance : l'equipe encaissait 1,7 coup et en rendait 2,4,
+     * soit un echange PERDU a tous les niveaux, avec quatre adversaires par etage et
+     * aucun soin. Deux ennemis colles, c'etait bien une mort en deux tours.
+     *
+     * On compte donc sur ce que le jeu fabrique vraiment, aux deux bouts d'une descente.
+     */
+    {
+      const camp = (niv, etage) => {
+        const e = { etage, biome: 'foret', tour: 0, types: {},
+          acteurs: [perso('pousse', niv, 'joueur', 1), perso('braise', niv, 'joueur', 2)] };
+        const h = e.acteurs[0];
+        const arme = { cat: 'phy', p: 10, type: 'Normal' };
+        const tient = [], rend = [];
+        for (let i = 0; i < 40; i++) {
+          const m = ctx.djEnnemi(e, etage);
+          if (!m) continue;
+          tient.push(h.pvMax / ctx.djDegats(m, h, arme, {}, 0.5).pts);
+          rend.push(m.pvMax / ctx.djDegats(h, m, arme, {}, 0.5).pts);
+        }
+        const moy = (l) => l.reduce((x, y) => x + y, 0) / (l.length || 1);
+        return { niv, etage, tient: moy(tient), rend: moy(rend),
+          ennemi: ctx.djNiveauCible(e, etage) };
+      };
+      const haut = camp(20, 1), fond = camp(20, 12);
+      ok('le premier etage se DOMINE : l ennemi est loin derriere, on encaisse beaucoup',
+        'ennemi niv ' + haut.ennemi + ' contre une equipe de 20 — on tient '
+          + haut.tient.toFixed(1) + ' coups, il en tient ' + haut.rend.toFixed(1),
+        haut.tient >= 6 && haut.tient > haut.rend);
+      ok('... le dernier se DISPUTE : il a rattrape, et l echange s equilibre',
+        'ennemi niv ' + fond.ennemi + ' — on tient ' + fond.tient.toFixed(1)
+          + ' coups, il en tient ' + fond.rend.toFixed(1),
+        fond.tient >= 3 && fond.tient <= 6.5 && fond.rend >= 2.5);
+      ok('... et nulle part on ne tombe en deux coups, ce qui etait le cas partout',
+        'au plus dur : ' + Math.min(haut.tient, fond.tient).toFixed(1) + ' coups encaisses',
+        Math.min(haut.tient, fond.tient) >= 3);
+    }
   }
 
   console.log(`\n${n} controles.`);

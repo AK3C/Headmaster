@@ -394,8 +394,8 @@ async function route(req, res) {
       P.ctx.DJ_CHOIX = { 1: un, 2: deux };      // `djSolde` garde le dernier duo joue
       P.e = DUO.nouvelle(P.ctx, {
         un, deux, palier: P.sauve.palier,
-        niveauUn: DUO.niveauDe(P.sauve, un) || 5,
-        niveauDeux: DUO.niveauDe(P.sauve, deux) || 5,
+        niveauUn: DUO.niveauDe(P.sauve, un) || 10,
+        niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
         xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
       });
       etagePrecedent = P.e.etage;

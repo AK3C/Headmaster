@@ -1175,6 +1175,10 @@
   #thumbs .file span{font:700 12px/1 var(--mono);color:var(--c);letter-spacing:.5px}
   /* joint par son chemin, rien n'a transite : bordure pointillee + maillon */
   #thumbs .file.link{border-style:dashed;position:relative}
+  /* televersement en cours : la barre court au pied de la pastille */
+  #thumbs .file.up{position:relative;overflow:hidden}
+  #thumbs .file.up .upb{position:absolute;left:0;bottom:0;height:3px;width:0;
+    background:var(--c);transition:width .12s linear}
   #thumbs .file.link::after{content:'\1F517';position:absolute;bottom:2px;right:3px;font-size:9px;opacity:.8}
   #thumbs .fn{width:54px;margin-top:3px;font:400 8.5px/1.2 var(--mono);color:var(--dim);
     text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
@@ -4431,37 +4435,95 @@ $('#file').onchange = async (e) => {
   e.target.value = '';
 };
 
-const MAX_FILE = 12 * 1024 * 1024;   // 12 Mo : au-dela le POST devient penible en Wi-Fi
+const MAX_FILE = 12 * 1024 * 1024;   // 12 Mo : plafond du redimensionnement d'image
+// Au-dela de ce poids on ne passe plus par le JSON de la consigne : le base64 gonfle le
+// fichier d'un tiers et le serveur l'accumule en memoire. Le fichier monte alors EN FLUX
+// (`/api/upload`), tombe directement dans `uploads/`, et c'est son CHEMIN qui est joint.
+const MAX_INLINE = 4 * 1024 * 1024;
 
 /**
  * Toute piece jointe passe par ici, qu'elle vienne du bouton, du glisser-deposer ou
  * du presse-papier. Les images sont redimensionnees (1600 px) parce qu'une photo de
- * telephone pese 5 Mo pour rien ; le reste part tel quel, en base64.
+ * telephone pese 5 Mo pour rien ; un petit fichier part en base64 avec la consigne ;
+ * un gros monte en flux, sans plafond autre que celui du serveur (1 Go).
  */
 async function addFiles(list) {
   const files = [...(list || [])];
   if (!files.length) return;
   for (const f of files) {
     if (f.type.startsWith('image/') && f.size <= MAX_FILE) { IMAGES.push(await shrink(f)); continue; }
-    if (f.size > MAX_FILE) { await attachByPath(f); continue; }
+    if (f.size > MAX_INLINE) { await attachByUpload(f); renderThumbs(); continue; }
     IMAGES.push(await readFile(f));
   }
   renderThumbs();
 }
 
 /**
- * Trop gros pour transiter en base64 : on ne le televerse pas, on joint son CHEMIN.
- * Le navigateur ne donne jamais le chemin d'un fichier glisse (regle de securite),
- * alors on propose les endroits plausibles — dernier dossier utilise d'abord, puis
- * les dossiers ou l'on range — et le serveur dit lequel existe. Aucune question posee :
- * ca marche, ou un toast dit que non.
+ * Le gros fichier, televerse en FLUX. Il n'a plus a etre deja sur la machine du
+ * serveur : c'est tout l'interet — depuis un telephone, ou depuis une machine qui
+ * n'est pas celle-ci, l'ancienne sortie (joindre un CHEMIN local) ne trouvait jamais
+ * rien. La pastille est posee TOUT DE SUITE, avec sa barre : un envoi de 200 Mo dure
+ * une minute en 4G, et rien a l'ecran pendant ce temps se lit comme un echec.
  */
-async function attachByPath(f) {
+async function attachByUpload(f) {
+  const im = { name: f.name, taille: f.size, up: 0 };
+  IMAGES.push(im); renderThumbs();
+  try {
+    const r = await televerse(f, (part) => { im.up = part; majUpload(im); });
+    im.path = r.path; im.envoye = true; im.up = 1;
+    renderThumbs();
+  } catch (e) {
+    const i = IMAGES.indexOf(im);
+    if (i >= 0) IMAGES.splice(i, 1);
+    renderThumbs();
+    // dernier recours : le fichier est peut-etre DEJA sur le disque du serveur
+    await attachByPath(f, e.message);
+  }
+}
+
+/**
+ * XHR et non `fetch` : c'est le seul a dire ou en est un ENVOI (`upload.onprogress`).
+ * `fetch` ne rapporte que la descente.
+ */
+function televerse(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', withToken('/api/upload?nom=' + encodeURIComponent(file.name)));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      let r = {};
+      try { r = JSON.parse(x.responseText); } catch {}
+      if (x.status === 200 && r.path) resolve(r);
+      else reject(new Error(r.error || ('le serveur a refuse (' + x.status + ')')));
+    };
+    x.onerror = () => reject(new Error('transfert interrompu'));
+    x.onabort = () => reject(new Error('transfert annule'));
+    x.send(file);
+  });
+}
+
+// La barre d'un televersement bouge dix fois par seconde : redessiner toutes les
+// pastilles a chaque fois ferait clignoter les autres et perdrait leur bouton ×.
+function majUpload(im) {
+  const i = IMAGES.indexOf(im);
+  const b = i < 0 ? null : document.querySelector('#thumbs .th:nth-child(' + (i + 1) + ') .upb');
+  if (b) b.style.width = Math.round((im.up || 0) * 100) + '%';
+}
+
+/**
+ * LE REPLI, quand le televersement a echoue : le fichier est peut-etre deja sur le
+ * disque du serveur, auquel cas on joint son CHEMIN sans rien faire transiter. Le
+ * navigateur ne donne jamais le chemin d'un fichier glisse (regle de securite), alors
+ * on propose les endroits plausibles — dernier dossier utilise d'abord, puis les
+ * dossiers ou l'on range — et le serveur dit lequel existe. Ca ne marche que si l'on
+ * est assis devant la machine : d'ou le televersement, qui marche de partout.
+ */
+async function attachByPath(f, pourquoi) {
   const last = localStorage.getItem('pd_lastdir');
   const dirs = [last, '~/Downloads', '~/Desktop', '~/Documents', ...PROJECTS.map((p) => p.cwd)];
   const paths = [...new Set(dirs.filter(Boolean))].map((d) => d.replace(/\/+$/, '') + '/' + f.name);
-  const r = await post('/api/locate', { paths });
-  if (!r.exists) return toast(f.name + ' : trop lourd, et introuvable sur le disque');
+  const r = await post('/api/locate', { paths }).catch(() => ({}));
+  if (!r.exists) return toast(f.name + ' : ' + (pourquoi || 'trop lourd') + ', et introuvable sur le disque');
   IMAGES.push({ name: f.name, path: r.path });
   // on retient le dossier : le prochain gros fichier vient presque toujours du meme
   localStorage.setItem('pd_lastdir', r.path.replace(/\/[^/]+$/, ''));
@@ -4548,9 +4610,14 @@ function renderThumbs() {
       d.innerHTML = `<img src="${im.dataUrl}"><div class="x">×</div>`;
     } else {
       const k = kindOf(im.name);
-      // un fichier joint par son chemin porte un maillon : rien n'a ete televerse
-      d.innerHTML = `<div class="file${im.path ? ' link' : ''}" style="--c:${k.c}" title="${esc(im.path || '')}">
-          <span>${k.label}</span></div>
+      // un fichier joint par son CHEMIN porte un maillon : rien n'a ete televerse. Un
+      // fichier monte en flux, lui, est bien sur le serveur — il n'en porte pas, mais
+      // il garde sa barre tant qu'il monte.
+      const lie = im.path && !im.envoye;
+      const barre = im.up != null && !im.path
+        ? `<div class="upb" style="width:${Math.round(im.up * 100)}%"></div>` : '';
+      d.innerHTML = `<div class="file${lie ? ' link' : ''}${barre ? ' up' : ''}" style="--c:${k.c}" title="${esc(im.path || '')}">
+          <span>${k.label}</span>${barre}</div>
         <div class="fn">${esc(im.name || 'fichier')}</div><div class="x">×</div>`;
     }
     d.querySelector('.x').onclick = () => { IMAGES.splice(i, 1); renderThumbs(); };
@@ -4618,6 +4685,9 @@ async function sendPrompt() {
   if (!text && !IMAGES.length) return;
   if (!AGENTS.length) return toast('cree d\'abord un agent (+)');
   if (!CURRENT) return toast('choisis un agent en haut');
+  // une piece jointe qui monte encore n'a pas de chemin : partir maintenant, c'est
+  // envoyer la consigne SANS le fichier dont elle parle
+  if (IMAGES.some((i) => i.up != null && !i.path)) return toast('televersement en cours…');
   $('#btnSend').disabled = true;
   try {
     // deux voies : les fichiers televerses (dataUrl) et ceux joints par leur chemin

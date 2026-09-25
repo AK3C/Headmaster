@@ -139,7 +139,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (395 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (400 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -288,8 +288,47 @@ Points a ne jamais perdre de vue :
   donc plus de rencontre ou l'on ne peut RIEN faire faute du bon type. STAB **x1,5**.
 
   Ce qui n'a PAS ete touche et reste un levier si c'est encore trop dur : la densite
-  (jusqu'a 9 ennemis par etage), l'avance d'un niveau (`djNiveauCible`) et les 10 % de
-  stats (`DJ_MARGE`). A 1,5 coup encaisse, deux ennemis colles tuent encore en deux tours.
+  (jusqu'a 9 ennemis par etage).
+- **LA DIFFICULTE SE LIT DANS LE VRAI JEU, PAS DANS UN DUEL A ARMES EGALES.** Le banc
+  annoncait « un echange tient en trois coups » et ne mentait pas : il opposait le heros
+  a LUI-MEME. Sur de vrais etages, mesure faite, l'equipe encaissait **1,7 a 2,5 coups**
+  et en rendait 2,4 a 3,9 — un echange PERDU a tous les niveaux, avec quatre adversaires
+  par etage et aucun soin (la regeneration vaut un point tous les douze tours). Deux
+  ennemis colles, c'etait litteralement une mort en deux tours, et c'est ce qu'Antoine a
+  signale par « on meurt toujours en un coup ». **Une mesure qui ne porte pas sur ce que
+  le jeu fabrique vraiment ne mesure rien** : `test/arcade.js` compte desormais les coups
+  sur des ennemis sortis de `djEnnemi`, au premier etage et au dernier.
+- **LES ENNEMIS SONT SOUS L'EQUIPE, ET L'ECART SE REFERME EN DESCENDANT.** Regle relevee
+  dans Explorers of Sky plutot que devinee : la **Falaise Trempee** est conseillee a une
+  equipe de **niveau 9** pour des habitants de **niveau 3 a 5** — la moitie —, et la
+  **Tour du Temps** au **niveau 39** pour des habitants de **38 a 40**. On entre dans un
+  donjon en le dominant, on en sort a egalite ; seule la Fleche du Temps qui la prolonge
+  passe au-dessus (42-46). Nos niveaux d'ennemis ne peuvent pas etre une table figee —
+  l'equipe monte librement pendant la descente — donc c'est la meme courbe en PART du
+  niveau de l'equipe : **55 % au premier etage, 95 % au dernier** (`DJ_SOUS_HAUT`,
+  `DJ_SOUS_FOND`). Le gardien est le **seul** a la depasser, de deux niveaux.
+  Le piege qui annulerait tout : `djEspeceHasard` compare l'ennemi a l'equipe **mesuree
+  au niveau de l'ennemi** (`djTotalEquipe(e, n)`). Compare au niveau de l'EQUIPE, le
+  filtre choisirait une espece d'autant plus grosse que l'ecart de niveau est grand — et
+  rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. Dans le vrai
+  jeu, les premiers donjons ont des especes faibles ET de bas niveau : les deux vont
+  ensemble.
+- **ON COMMENCE AU NIVEAU 10** (`DJ_DEPART`), et non 5 : c'est le niveau ou l'on entre
+  dans le deuxieme donjon d'Explorers of Sky, celui ou le jeu commence vraiment. A cinq,
+  la plaque du bas etait a moitie vide — une ou deux attaques apprises — et l'on tapait
+  faute de mieux.
+- **LA VIE VAUT 1,8 FOIS CE QU'ELLE DISAIT** (`DJ_VIE`). Les degats de Donjon Mystere ne
+  dependent PAS des PV (attaque, defense, niveau, puissance) : la reserve de vie est donc
+  le seul reglage qui allonge un combat sans deformer la formule ni l'equilibre des
+  types. Mesure apres : **3,7 a 4,3 coups encaisses**, l'ennemi tombant en 3,4 a 4,6 ; et
+  au premier etage d'une descente, 9 a 18 coups, ce qui est la promenade voulue.
+- **LE GARDIEN ETAIT IMBATTABLE, et personne ne s'en etait apercu faute de compter.** A
+  +35 % de stats (`DJ_MARGE_BOSS`), +3 niveaux et deux fois la vie, il fallait **15 a 456
+  coups** pour l'abattre pendant qu'il en mettait **2,5** a nous tuer : aucune fin de
+  descente n'etait gagnable. A **+5 %, +2 niveaux et une fois et demie la vie**, c'est
+  8 a 10 coups contre 2,3 a 3,9 — quatre ou cinq tours a deux joueurs, ce qui est un
+  combat. Il tient sa stature de sa VIE, pas de ses stats : personne d'autre dans le
+  donjon n'en a autant.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
