@@ -240,6 +240,10 @@ function djDessine() {
     g.fillRect(lv - 1, 0, 2, H);
   }
   djPasseFinale(g, cv, W, H, djPalette(DJ));
+  // LA SCENE D'EVOLUTION PAR-DESSUS TOUT, et apres la passe finale : elle a ses propres
+  // couleurs (le blanc du flash n'a pas a passer par l'etalonnage du biome, qui le
+  // teinterait en vert au fond d'une foret).
+  if (typeof djEvoRend === 'function') djEvoRend(g, W, H);
   g.restore();
 }
 
@@ -1683,6 +1687,250 @@ function djParticules(g, e, vx, vy, vw, vh) {
  * en maquette posee sur une table. Trois passes plein ecran : c'est ce que coupe le
  * commutateur « rapide » si une tablette tire la langue.
  */
+/* ============================================== LA SCENE D'EVOLUTION ======
+ * Elle se dessine ICI, dans le rendu, et pas dans l'un des deux ecrans : l'ami doit la
+ * voir aussi, et c'est la regle de ce fichier. Les regles (`donjon-regles.js`) tiennent
+ * le TEMPS — trois actes, `djEvoPhase` —, on ne fait que peindre ce qu'elles disent.
+ *
+ * Elle se joue au CENTRE de la vue (ou de la moitie du joueur concerne, ecran coupe) et
+ * non sur la case du heros : le sprite y est grandi huit fois, ce qu'une case de
+ * cinquante pixels ne permet pas. C'est la difference entre un effet et une ceremonie.
+ */
+var DJ_EVO_ETOILES = 14;      // la couronne qui s'envole a la revelation
+
+/** Un cadre de planche, repeint en BLANC PLEIN — la silhouette des jeux. On passe par
+ *  un canevas de brouillon garde d'une image a l'autre : en fabriquer un par image
+ *  ferait soixante allocations par seconde pour un dessin de quarante pixels. */
+var DJ_EVO_BROUILLON = null;
+function djSilhouette(img, l, h, k) {
+  if (!img || !l || !h) return null;
+  try {
+    if (!DJ_EVO_BROUILLON) {
+      if (typeof document.createElement !== 'function') return null;
+      DJ_EVO_BROUILLON = document.createElement('canvas');
+    }
+    var c = DJ_EVO_BROUILLON;
+    if (c.width !== l || c.height !== h) { c.width = l; c.height = h; }
+    var g2 = c.getContext('2d');
+    if (!g2) return null;
+    g2.clearRect(0, 0, l, h);
+    g2.imageSmoothingEnabled = false;
+    // la ligne 0 d'une planche PMD regarde vers le SUD : c'est celle qu'on veut de face
+    g2.drawImage(img, (k || 0) * l, 0, l, h, 0, 0, l, h);
+    g2.globalCompositeOperation = 'source-atop';
+    g2.fillStyle = '#fff';
+    g2.fillRect(0, 0, l, h);
+    g2.globalCompositeOperation = 'source-over';
+    return c;
+  } catch (err) { return null; }
+}
+
+/** Une etoile a quatre branches, la meme que celle des chromatiques. */
+function djEvoEtoile(g, x, y, r, alpha) {
+  g.fillStyle = 'rgba(255,248,205,' + alpha.toFixed(3) + ')';
+  g.beginPath();
+  g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y);
+  g.quadraticCurveTo(x, y, x, y + r);
+  g.quadraticCurveTo(x, y, x - r, y);
+  g.quadraticCurveTo(x, y, x, y - r);
+  g.fill();
+}
+
+/**
+ * LE BATTEMENT DE LA MUE. Sept pulsations qui ACCELERENT — trois lentes, quatre
+ * rapides — parce qu'une cadence reguliere se lit comme une attente et non comme une
+ * transformation. On rend le numero de la pulsation (qui decide de la forme montree) et
+ * sa part, qui gonfle la silhouette.
+ */
+function djEvoBat(part) {
+  var u = Math.max(0, Math.min(1, part));
+  // le temps se resserre : u^1.6 met les premieres pulsations au large et serre les
+  // dernieres, sans qu'aucune ne disparaisse
+  var p = Math.pow(u, 1.6) * 7;
+  var n = Math.floor(p);
+  return { n: n, part: p - n, fin: u > 0.92 };
+}
+
+/**
+ * LA SCENE. Dessinee par-dessus le donjon, sous la passe finale — elle doit recevoir le
+ * meme etalonnage que le reste, sinon elle a l'air collee sur l'image.
+ */
+function djEvoRend(g, W, H) {
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  if (!e || !e.evo) return;
+  var ph = djEvoPhase(e, Date.now());
+  if (!ph) return;
+  var evo = e.evo;
+
+  /* SUR LA MOITIE DU CONCERNE, ecran coupe : c'est SON Pokemon qui evolue, et l'autre
+   * joueur continue de voir son propre bout de donjon s'assombrir a cote. Une scene
+   * posee sur toute la largeur recouvrirait les deux. */
+  var x0 = 0, larg = W;
+  if (e.coupe) {
+    var lv = Math.floor(W / 2);
+    var js = djHeros(e);
+    var second = js[1] && js[1].joueur === evo.joueur;
+    if (second) { x0 = lv + 1; larg = W - lv - 1; } else { larg = lv - 1; }
+  }
+  var cx = x0 + larg / 2, cy = H / 2;
+  var R = Math.min(larg, H) * 0.34;
+
+  g.save();
+  g.beginPath(); g.rect(x0, 0, larg, H); g.clip();
+
+  /* ------------------------------------------------- ACTE 0 : L'AVERTISSEMENT ---
+   * Le donjon reste VISIBLE et s'assombrit par les bords, un anneau se resserre, une
+   * jauge se remplit. Deux secondes pour comprendre ce qui arrive — c'est la seule
+   * partie qu'on ne peut pas passer. */
+  if (ph.acte === 'avert') {
+    var u = ph.part;
+    var vig = g.createRadialGradient(cx, cy, R * 0.3, cx, cy, Math.max(larg, H) * 0.75);
+    vig.addColorStop(0, 'rgba(255,250,220,' + (0.06 * u).toFixed(3) + ')');
+    vig.addColorStop(1, 'rgba(3,5,9,' + (0.82 * u).toFixed(3) + ')');
+    g.fillStyle = vig;
+    g.fillRect(x0, 0, larg, H);
+    // l'anneau qui se resserre : de deux fois le rayon jusqu'a lui
+    var rr = R * (2.2 - 1.2 * u);
+    g.strokeStyle = 'rgba(255,244,196,' + (0.25 + 0.6 * u).toFixed(3) + ')';
+    g.lineWidth = 2 + 3 * u;
+    g.beginPath(); g.arc(cx, cy, rr, 0, 6.3); g.stroke();
+    // ... et quelques etoiles qui tombent vers le centre avec lui
+    for (var i = 0; i < 6; i++) {
+      var an = (i / 6) * 6.283 + u * 1.4;
+      djEvoEtoile(g, cx + Math.cos(an) * rr, cy + Math.sin(an) * rr,
+        Math.max(1.5, R * 0.035), 0.3 + 0.5 * u);
+    }
+    djEvoBandeau(g, x0, larg, H, String(evo.nom0).toUpperCase() + ' ÉVOLUE…', u);
+    g.restore();
+    return;
+  }
+
+  // a partir d'ici le donjon disparait : la scene occupe l'ecran
+  g.fillStyle = 'rgba(3,5,9,' + (ph.acte === 'mue' ? 0.9 : 0.94) + ')';
+  g.fillRect(x0, 0, larg, H);
+
+  var im0 = djImage(evo.num0, evo.forme0, evo.shiny);
+  var im1 = djImage(evo.num1, evo.forme1, evo.shiny);
+
+  /* --------------------------------------------------------- ACTE 1 : LA MUE ---
+   * La silhouette bat, de plus en plus vite, en alternant l'ANCIENNE et la NOUVELLE
+   * forme. Les deux planches sont deja chargees — c'est ce qui rend l'effet gratuit, et
+   * c'est exactement celui des jeux. */
+  if (ph.acte === 'mue') {
+    var b = djEvoBat(ph.part);
+    var enfle = 1 + 0.16 * Math.sin(b.part * Math.PI);
+    // les rayons tournent derriere, tres pales : ils donnent le mouvement quand la
+    // silhouette, elle, est immobile entre deux pulsations
+    djEvoRayons(g, cx, cy, R * 2.4, Date.now() / 1600, 0.05 + 0.05 * b.part);
+    var neuf = (b.n % 2) === 1;                    // une pulsation sur deux : l'apres
+    var im = neuf ? im1 : im0;
+    var pl = (im && im.pret && im.img) ? im : (neuf ? im0 : im1);
+    djEvoSilhouette(g, pl, cx, cy, R * 2 * enfle, 0.92);
+    djEvoBandeau(g, x0, larg, H, '…', 1);
+    g.restore();
+    return;
+  }
+
+  /* ------------------------------------------------------- ACTE 2 : L'ECLAT ---
+   * Le flash s'ouvre du centre, se retire, et decouvre le nouveau sprite EN COULEURS
+   * avec sa couronne d'etoiles. */
+  var v = ph.part;
+  djEvoRayons(g, cx, cy, R * 2.8, Date.now() / 900, 0.10 * (1 - v));
+  // le sprite neuf, en couleurs, qui arrive en grandissant un peu
+  var ech = 2 * (0.86 + 0.14 * Math.min(1, v * 2.5));
+  djEvoSprite(g, im1, cx, cy, R * ech, 1);
+  // le disque blanc : plein sur les 250 premieres millisecondes, puis il se retire
+  var f = v < 0.25 ? 1 : Math.max(0, 1 - (v - 0.25) / 0.45);
+  if (f > 0) {
+    var fl = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(larg, H) * (0.3 + v * 1.2));
+    fl.addColorStop(0, 'rgba(255,255,255,' + f.toFixed(3) + ')');
+    fl.addColorStop(0.7, 'rgba(255,248,214,' + (f * 0.8).toFixed(3) + ')');
+    fl.addColorStop(1, 'rgba(255,248,214,0)');
+    g.fillStyle = fl;
+    g.fillRect(x0, 0, larg, H);
+  }
+  // la couronne s'envole
+  for (var k = 0; k < DJ_EVO_ETOILES; k++) {
+    var a2 = (k / DJ_EVO_ETOILES) * 6.283 + v * 0.8;
+    var d2 = R * (0.6 + v * 2.2);
+    djEvoEtoile(g, cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2 * 0.85,
+      Math.max(1.5, R * 0.06 * (1 - v * 0.6)), Math.max(0, 0.9 - v * 0.9));
+  }
+  if (v > 0.35) {
+    djEvoBandeau(g, x0, larg, H,
+      String(evo.nom0).toUpperCase() + ' → ' + String(evo.nom1).toUpperCase(),
+      Math.min(1, (v - 0.35) / 0.3));
+  }
+  g.restore();
+}
+
+/** Les rayons de lumiere qui tournent derriere la silhouette. */
+function djEvoRayons(g, cx, cy, r, ang, alpha) {
+  if (alpha <= 0) return;
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(ang);
+  g.fillStyle = 'rgba(255,250,225,' + alpha.toFixed(3) + ')';
+  for (var i = 0; i < 12; i++) {
+    g.rotate(6.283 / 12);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(r, -r * 0.06);
+    g.lineTo(r, r * 0.06);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+}
+
+/** La silhouette blanche, centree, a la hauteur voulue. */
+function djEvoSilhouette(g, im, cx, cy, haut, alpha) {
+  if (!im || !im.pret || !im.img) return;
+  var c = djSilhouette(im.img, im.l, im.h, 0);
+  if (!c) return;
+  var h = haut, w = h * (im.l / im.h);
+  g.save();
+  g.globalAlpha = alpha;
+  g.shadowColor = 'rgba(255,250,220,0.9)';
+  g.shadowBlur = haut * 0.12;
+  g.drawImage(c, cx - w / 2, cy - h / 2, w, h);
+  g.restore();
+}
+
+/** Le sprite, en couleurs, a la meme place que la silhouette. */
+function djEvoSprite(g, im, cx, cy, haut, alpha) {
+  if (!im || !im.pret || !im.img) return;
+  var h = haut, w = h * (im.l / im.h);
+  g.save();
+  g.globalAlpha = alpha;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(im.img, 0, 0, im.l, im.h, cx - w / 2, cy - h / 2, w, h);
+  g.restore();
+}
+
+/** LE BANDEAU DU BAS : ce qui se passe, en toutes lettres, plus la jauge de
+ *  l'avertissement. Sans mot, une scene de six secondes est un ecran qui a plante. */
+function djEvoBandeau(g, x0, larg, H, texte, u) {
+  var hb = Math.max(26, H * 0.085);
+  var y = H * 0.78;
+  g.save();
+  g.fillStyle = 'rgba(5,7,12,0.72)';
+  g.fillRect(x0, y, larg, hb);
+  g.fillStyle = 'rgba(255,244,196,' + (0.55 + 0.45 * u).toFixed(3) + ')';
+  g.font = '700 ' + Math.round(hb * 0.42) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(texte, x0 + larg / 2, y + hb * 0.42);
+  // la jauge : elle dit combien de temps il reste avant que ca commence vraiment
+  if (u < 1) {
+    g.fillStyle = 'rgba(255,244,196,0.22)';
+    g.fillRect(x0 + larg * 0.2, y + hb * 0.78, larg * 0.6, 3);
+    g.fillStyle = 'rgba(255,209,102,0.95)';
+    g.fillRect(x0 + larg * 0.2, y + hb * 0.78, larg * 0.6 * u, 3);
+  }
+  g.restore();
+}
+
 function djPasseFinale(g, cv, W, H, P) {
   if (!DJ_EFFETS) return;
   var p = djFlou(cv, W, H, 7);

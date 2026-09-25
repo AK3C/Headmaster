@@ -520,6 +520,10 @@ function djOrdre(e) {
 }
 
 function djPas(e) {
+  // LE MONDE S'ARRETE PENDANT UNE EVOLUTION. Coupe ICI et pas chez les appelants : les
+  // deux ecrans et le salon passent tous par ce tour-la, et un seul oubli ferait jouer
+  // les ennemis pendant la ceremonie — en live, six secondes valent douze tours.
+  if (djGele(e)) return e;
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
   /* LA RECRUE DECIDE ICI, a l'instant ou le tour part. C'est le seul endroit qui vaille
    * pour les deux ecrans et pour le salon : `djPret` ne l'attend pas, personne ne lui
@@ -1284,19 +1288,113 @@ function djMonte(e, a) {
   djEvolue(e, a);
 }
 
-/**
- * L'EVOLUTION. Elle garde le niveau, l'experience et la part de vie — on ne soigne pas
- * en evoluant, et on ne repart pas de zero. Seules les evolutions PAR NIVEAU existent
- * ici : une pierre ou un echange n'ont pas de sens dans un donjon.
+/* ================================================== L'EVOLUTION, LA SCENE ======
+ * Elle se faisait en UNE LIGNE DE JOURNAL : le Pokemon changeait d'espece entre deux
+ * images, et l'on s'apercevait vingt tours plus tard qu'on ne jouait plus le meme. Le
+ * moment le plus rare d'une descente passait inapercu.
+ *
+ * C'est donc une SCENE, et le monde s'arrete pendant qu'elle se joue — sans ca, en mode
+ * live, six secondes valent trois a douze tours : on se ferait manger pendant la
+ * ceremonie. `djGele` coupe `djPas` a la racine, ce qui vaut pour les deux ecrans ET
+ * pour le salon, qui appellent tous le meme tour.
+ *
+ * TROIS ACTES, et chacun repond a une demande precise :
+ *   — L'AVERTISSEMENT (2 s). Le jeu se fige, un anneau se resserre sur le heros,
+ *     l'etage s'assombrit par les bords et une jauge se remplit. C'est ce qui fait
+ *     qu'on COMPREND : sans lui, l'ecran blanchirait sans prevenir.
+ *   — LA MUE (2,5 s). Silhouette blanche qui bat, de plus en plus vite, en alternant
+ *     l'ANCIENNE et la NOUVELLE forme. Les deux planches existent deja, c'est ce qui
+ *     rend l'effet gratuit — et c'est exactement celui des jeux.
+ *   — L'ECLAT (1 s). Le flash s'ouvre, se retire sur le nouveau sprite en couleurs, et
+ *     une couronne d'etoiles s'envole.
+ *
+ * L'ESPECE NE BASCULE QU'A L'ECLAT (`djEvoApplique`), pas au debut : pendant la mue, la
+ * plaque du bas doit encore montrer l'ancien. Et la bascule est portee par le TEMPS, pas
+ * par le dessin — le salon ne dessine jamais, il faut bien que son Pokemon evolue quand
+ * meme.
+ *
+ * DEUX EVOLUTIONS DANS LE MEME TOUR font la queue (`e.evoFile`) : deux ceremonies l'une
+ * sur l'autre ne se lisent pas.
  */
-function djEvolue(e, a) {
-  var f = djFiche(a.espece);
-  if (!f || !f.e || !f.e.n || a.niveau < f.e.n) return;
-  var suite = djFiche(f.e.i);
-  if (!suite) return;
+var DJ_EVO_AVERT = 2000;     // l'avertissement : deux secondes pour comprendre
+var DJ_EVO_MUE = 2500;       // la silhouette qui bat
+var DJ_EVO_ECLAT = 1000;     // le flash et la revelation
+function djEvoTotal() { return DJ_EVO_AVERT + DJ_EVO_MUE + DJ_EVO_ECLAT; }
+
+/** LE MONDE EST-IL ARRETE ? Une scene d'evolution est en cours, et rien d'autre ne se
+ *  joue tant qu'elle dure. */
+function djGele(e) { return !!(e && e.evo); }
+
+/** Ou en est la scene : son acte, et sa part accomplie (0 a 1). */
+function djEvoPhase(e, maintenant) {
+  if (!e || !e.evo) return null;
+  var age = Math.max(0, (maintenant || Date.now()) - (e.evo.t0 || 0));
+  if (age < DJ_EVO_AVERT) return { acte: 'avert', part: age / DJ_EVO_AVERT, age: age };
+  if (age < DJ_EVO_AVERT + DJ_EVO_MUE) {
+    return { acte: 'mue', part: (age - DJ_EVO_AVERT) / DJ_EVO_MUE, age: age };
+  }
+  return {
+    acte: 'eclat', age: age,
+    part: Math.min(1, (age - DJ_EVO_AVERT - DJ_EVO_MUE) / DJ_EVO_ECLAT),
+  };
+}
+
+/**
+ * LA SCENE AVANCE TOUTE SEULE. Appelee par les boucles de dessin ET par l'horloge du
+ * salon : c'est le TEMPS qui la fait avancer, jamais une image. Rend `true` quand
+ * quelque chose a change — le salon s'en sert pour diffuser un bulletin.
+ */
+function djEvoAvance(e, maintenant) {
+  if (!e || !e.evo) return false;
+  var t = maintenant || Date.now();
+  var age = t - (e.evo.t0 || 0);
+  var bouge = false;
+  // la bascule se fait A L'ECLAT : pendant la mue, la plaque montre encore l'ancien
+  if (!e.evo.fait && age >= DJ_EVO_AVERT + DJ_EVO_MUE) {
+    djEvoApplique(e, e.evo);
+    e.evo.fait = true;
+    bouge = true;
+  }
+  if (age >= djEvoTotal()) {
+    e.evo = null;
+    // la suivante, s'il y en avait deux dans le meme tour
+    if (e.evoFile && e.evoFile.length) {
+      e.evo = e.evoFile.shift();
+      e.evo.t0 = t;
+    }
+    bouge = true;
+  }
+  return bouge;
+}
+
+/**
+ * PASSER LA SCENE. Cinq evolutions dans une descente et la ceremonie devient une
+ * punition : un doigt, une touche, et l'on saute a l'eclat. JAMAIS pendant
+ * l'avertissement — c'est lui qui explique ce qui arrive, le sauter n'aurait aucun sens.
+ *
+ * EN LIGNE, PERSONNE NE PASSE : la scene est partagee, et couper celle de l'autre au
+ * milieu serait le priver du seul moment spectaculaire du donjon.
+ */
+function djEvoPasse(e, maintenant) {
+  if (!e || !e.evo) return false;
+  var t = maintenant || Date.now();
+  if (t - (e.evo.t0 || 0) < DJ_EVO_AVERT) return false;
+  if (t - (e.evo.t0 || 0) >= DJ_EVO_AVERT + DJ_EVO_MUE) return false;   // deja a l'eclat
+  e.evo.t0 = t - (DJ_EVO_AVERT + DJ_EVO_MUE);
+  return true;
+}
+
+/**
+ * L'EVOLUTION ELLE-MEME — ce qui etait fait d'un bloc et qui ne l'est plus qu'a
+ * l'eclat. Elle garde le niveau, l'experience et la part de vie : on ne soigne pas en
+ * evoluant, et on ne repart pas de zero.
+ */
+function djEvoApplique(e, evo) {
+  var a = djEquipe(e).filter(function (x) { return x.joueur === evo.joueur; })[0];
+  var suite = djFiche(evo.espece1);
+  if (!a || !suite) return false;
   var part = a.pv / a.pvMax;
-  var ancien = a.nom;
-  a.espece = f.e.i; a.nom = suite.m; a.num = suite.n; a.forme = suite.f || '';
+  a.espece = evo.espece1; a.nom = suite.m; a.num = suite.n; a.forme = suite.f || '';
   a.types = suite.t; a.base = suite.s;
   djStats(a);
   a.pv = Math.max(1, Math.round(a.pvMax * part));
@@ -1310,7 +1408,30 @@ function djEvolue(e, a) {
     // mais le PROCESSUS du salon (Node tue sur rejet non traite).
     if (typeof djRendBas === 'function') djRendBas();
   });
-  djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
+  djDit(e, evo.nom0 + ' évolue en ' + a.nom + ' !', 'bien');
+  return true;
+}
+
+/**
+ * ON N'EVOLUE PLUS SUR PLACE : on ANNONCE la scene. Seules les evolutions PAR NIVEAU
+ * existent ici — une pierre ou un echange n'ont pas de sens dans un donjon.
+ */
+function djEvolue(e, a) {
+  var f = djFiche(a.espece);
+  if (!f || !f.e || !f.e.n || a.niveau < f.e.n) return;
+  var suite = djFiche(f.e.i);
+  if (!suite) return;
+  var evo = {
+    joueur: a.joueur, espece0: a.espece, espece1: f.e.i,
+    nom0: a.nom, nom1: suite.m,
+    num0: a.num, forme0: a.forme || '', num1: suite.n, forme1: suite.f || '',
+    shiny: !!a.shiny, t0: Date.now(), fait: false,
+  };
+  // DEUX DANS LE MEME TOUR FONT LA QUEUE : deux ceremonies l'une sur l'autre ne se
+  // lisent pas, et la seconde volerait la revelation de la premiere.
+  if (e.evo) { e.evoFile = e.evoFile || []; e.evoFile.push(evo); return; }
+  e.evo = evo;
+  djDit(e, a.nom + ' est enveloppé de lumière…', 'bien');
 }
 
 /* ============================================ LE DORMEUR DU DONJON, PUIS SOLDER ===
