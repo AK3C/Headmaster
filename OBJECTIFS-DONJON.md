@@ -204,7 +204,7 @@ Rawst, ca s'arrete.
 
 ---
 
-## 5 — La meteo, ATTENUEE  ·  COURT  ·  FAIT — (commit en cours)
+## 5 — La meteo, ATTENUEE  ·  COURT  ·  FAIT — 13d93de
 
 **Le vrai jeu.** Pluie, soleil, grele, tempete de sable, brouillard, nuages : elle change
 les degats d'un type entier, grignote les PV chaque tour, et certains etages en ont une
