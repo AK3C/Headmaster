@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (407 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (420 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -226,6 +226,46 @@ Points a ne jamais perdre de vue :
   ce qu'il peut VRAIMENT lancer (le hasard reste, sinon il jouerait toujours la meme),
   et s'il n'a plus rien il ATTEND — un tour d'attente est honnete, un pas rate ne l'est
   pas.
+- **UNE CASE D'ATTAQUE TIENT SUR UNE LIGNE, et porte un MINI-PLAN de sa portee.**
+  Elle tenait sur deux etages, dont un entier occupe par la repetition du type — le
+  fond de la case porte deja sa couleur, qui est l'element le plus reconnaissable de
+  toute l'interface Pokemon, et c'est d'ailleurs cette pastille-la qu'on sacrifiait en
+  premier des que la plaque se serrait, ce qui dit assez ce qu'elle valait. Dans
+  l'ordre ou l'on decide, donc : **QUOI** (le plan), **SUR QUI** (le nom), **CE QUE CA
+  VAUT ICI** (l'efficacite, quand un ennemi est colle), **COMBIEN** (la puissance, en
+  gros — elle etait noyee dans « 6 · 30/30 » alors que c'est le seul nombre qu'on
+  compare entre quatre boutons). Les PP passent au pied, dans la jauge qui y etait
+  deja : c'est un budget, pas un argument. La vue du donjon recupere la hauteur ainsi
+  rendue — `#djHaut` passe de 62 % a **70 %**.
+
+  **Le plan remplace le signe** (`→ ⇢ ◎ ⦿ ⋔`), qui avait trois defauts payes : il
+  mangeait deux caracteres a la ligne la plus serree, rien ne disait que `→` porte cinq
+  fois plus loin que `⇢`, et **`⦿` s'affichait en CARRE VIDE** — la police du systeme ne
+  l'a pas. C'est une grille de cinq sur cinq (`djPlanPortee`, `DJ_PLANS`), et deux
+  details ne se devinent pas :
+  - il **regarde toujours vers le haut**, il ne tourne pas avec le personnage : c'est
+    une legende, pas un radar. Un glyphe qui pivote a chaque pas ne se reconnait jamais ;
+  - le lanceur est en **`DJ_PLAN_MOI`, une rangee sous le milieu**, ce qui laisse trois
+    rangees devant lui — c'est la LONGUEUR du trait qui dit la portee (une case au
+    contact, deux, trois pour un tir). Au centre, le contact et le tir a dix cases
+    auraient eu la meme allure.
+
+  **Le tir ami s'allume en violet, et seulement quand il est vrai** : `djPlanTouchAmi`
+  interroge `djCibles` sur l'etat reel de la partie. Un avertissement permanent sur les
+  35 attaques concernees ne voudrait rien dire ; celui-ci ne se leve qu'au moment
+  d'hesiter.
+
+  **Ce qui se passe quand la plaque retrecit** — a deux joueurs sur un telephone chaque
+  plaque fait deux cents pixels, et c'est la que tout se joue. Le plan et la puissance
+  ne partent jamais, ils ne veulent rien dire a moitie. Cedent, dans l'ordre : le nom
+  passe **sur deux lignes**, puis le badge d'efficacite devient une **pastille de
+  couleur** (elle portait deja toute l'information : vert, orange, gris). Deux
+  garde-fous sans lesquels le nom DISPARAISSAIT entierement — on lisait « ×½ 2 » sans
+  savoir de quelle attaque il s'agissait : un **plancher** de `3.4em` sur le nom, parce
+  qu'il est le seul des trois morceaux a pouvoir retrecir et qu'il tombait donc a zero ;
+  et **`overflow-wrap:anywhere`**, parce que « Vive-Attaque » se casse a son trait
+  d'union et « Coup d'Jus » a son espace, mais « Tranch'Herbe » n'offre AUCUNE coupure
+  et se faisait jeter en entier.
 - **UNE ATTAQUE A UNE PORTEE, et c'est elle qui explique sa puissance.** Donjon Mystere
   en a HUIT, la table de la ROM les donne, et `djCibles` les rend toutes
   (`DJ_P_DEVANT`, `_COIN`, `_LIGNE` — dix cases —, `_DEUX`, `_VOISINS`, `_SALLE`,
@@ -490,7 +530,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (99 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (116 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
