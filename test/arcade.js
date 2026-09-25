@@ -2684,6 +2684,62 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       typeof ctx.djCri === 'function');
   }
 
+  /* ================================================== LES COUPS CRITIQUES ====
+   * Douze pour cent, une fois et demie les degats, pour TOUT LE MONDE. Deux choses se
+   * verifient ici et nulle part ailleurs : que `djDegats` reste PURE — elle recoit le
+   * critique tout tire, elle n'en tire pas — et qu'il SE VOIT, sans quoi ce n'est qu'un
+   * degat qui varie.
+   */
+  {
+    ok('un coup sur huit passe en critique, et pas un sur deux',
+      'seuil ' + ctx.DJ_CRIT + ' — a 0,11 : ' + ctx.djCritique(0.11)
+        + ' | a 0,13 : ' + ctx.djCritique(0.13),
+      ctx.DJ_CRIT === 0.12 && ctx.djCritique(0.11) === true && ctx.djCritique(0.13) === false);
+
+    const att = { stats: { atk: 60, spa: 60 }, types: ['Normal'], niveau: 20 };
+    const def = { stats: { def: 50, spd: 50 }, types: ['Normal'] };
+    const mv = { cat: 'phy', p: 20, type: 'Normal', y: 1 };
+    const sec = ctx.djDegats(att, def, mv, {}, 0.5, '', false);
+    const fort = ctx.djDegats(att, def, mv, {}, 0.5, '', true);
+    ok('un critique frappe une fois et demie plus fort',
+      sec.pts + ' -> ' + fort.pts + ' (x' + (fort.pts / sec.pts).toFixed(2) + ')',
+      Math.abs(fort.pts / sec.pts - 1.5) < 0.06);
+    ok('... et le resultat le DIT, pour que le reste puisse le montrer',
+      'crit : ' + sec.crit + ' / ' + fort.crit,
+      sec.crit === false && fort.crit === true);
+
+    /* LE TIRAGE N'EST PAS DANS `djDegats` : deux appels identiques rendent le meme
+     * nombre. C'est ce qui permet au banc de mesurer une formule, et c'est la premiere
+     * chose qu'un `Math.random()` glisse dedans casserait — sans que rien ne le dise. */
+    ok('djDegats reste PURE : deux fois le meme appel, le meme nombre',
+      ctx.djDegats(att, def, mv, {}, 0.5, '', true).pts + ' = '
+        + ctx.djDegats(att, def, mv, {}, 0.5, '', true).pts,
+      ctx.djDegats(att, def, mv, {}, 0.5, '', true).pts
+        === ctx.djDegats(att, def, mv, {}, 0.5, '', true).pts);
+
+    // IL SE VOIT : la ligne de journal, le `!` devant le nombre, et le nombre plus gros.
+    {
+      const mathJeu = vm.runInContext('Math', ctx);
+      const hasard = mathJeu.random;
+      const h = perso('pousse', 20, 'joueur', 1);
+      const m = perso('gnark', 20, 'ennemi', 0);
+      h.x = 5; h.y = 5; m.x = 6; m.y = 5;
+      const e = { etage: 1, tour: 1, journal: [], flottants: [], coups: [], traits: [],
+        types: {}, acteurs: [h, m], carte: ctx.djCarte(9, 20, 14), liquide: new Set(),
+        pieges: {}, escalier: { x: -9, y: -9 }, fini: '' };
+      mathJeu.random = () => 0.01;            // tout passe en critique
+      ctx.djFrappe(e, m, h, m.moves[0]);      // ... et c'est l'ENNEMI qui frappe
+      mathJeu.random = hasard;
+      const ligne = e.journal.map((l) => l.t).join(' | ');
+      const nb = e.flottants[e.flottants.length - 1] || {};
+      ok('le journal annonce le coup critique — y compris celui de l ennemi',
+        ligne.slice(-70), /critique/i.test(ligne));
+      ok('... et le nombre qui monte le porte : un « ! », du jaune vif, un tiers plus gros',
+        JSON.stringify({ t: nb.t, c: nb.c, gros: nb.gros }),
+        /^!/.test(nb.t || '') && nb.gros === 1);
+    }
+  }
+
   /* ================================================== LES STATUTS, ATTENUES ====
    * Quatre statuts sur la dizaine du vrai jeu, et chacun divise par deux. Ce sont ces
    * chiffres-la qu'on relira si le donjon devient penible, donc ce sont eux qu'on fixe —

@@ -338,6 +338,23 @@ function djStatutRate(a, r) {
   return (r === undefined ? Math.random() : r) < 1 / DJ_CONFUS_SUR;
 }
 
+/* ============================================== LES COUPS CRITIQUES ======
+ * Un coup sur huit passe en critique dans les jeux principaux et frappe une fois et
+ * demie plus fort. On prend exactement ca — 12 % et x1,5 —, POUR TOUT LE MONDE : un
+ * critique reserve au joueur serait une difficulte deguisee, et un critique reserve a
+ * l'ennemi une punition.
+ *
+ * LE TIRAGE N'APPARTIENT PAS A `djDegats`. Elle est PURE : elle recoit son hasard en
+ * argument, et c'est ce qui permet au banc de mesurer la formule sans fabriquer une
+ * partie ni tomber sur un resultat different a chaque lancement. Le critique se tire
+ * donc au meme endroit que le reste (`djFrappe`) et lui arrive tout tire.
+ */
+var DJ_CRIT = 0.12;        // douze pour cent, comme chez eux
+var DJ_CRIT_MULT = 1.5;    // et une fois et demie les degats
+
+/** Ce coup-la est-il critique ? Rendu a part pour rester mesurable. */
+function djCritique(r) { return (r === undefined ? Math.random() : r) < DJ_CRIT; }
+
 /* ============================================== LA METEO, ATTENUEE ======
  * Dans Explorers of Sky, la meteo change les degats d'un type ENTIER (x1,5 / x0,5),
  * grignote les PV a chaque tour et occupe des etages entiers en permanence. Trois
@@ -400,7 +417,7 @@ function djMeteoMult(meteo, type) {
   return 1;
 }
 
-function djDegats(att, def, mv, chart, r, meteo) {
+function djDegats(att, def, mv, chart, r, meteo, crit) {
   var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
   var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
   var l = att.niveau || 1;
@@ -421,11 +438,14 @@ function djDegats(att, def, mv, chart, r, meteo) {
   // que sur un gros.
   var tenuA = (typeof djTenuAttaque === 'function') ? djTenuAttaque(att, mv) : 1;
   var tenuD = (typeof djTenuDefense === 'function') ? djTenuDefense(def) : 1;
-  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD / y
+  // LE CRITIQUE ARRIVE DEJA TIRE : `djDegats` ne tire rien elle-meme, c'est ce qui la
+  // rend mesurable au banc. Il multiplie comme le type, le STAB et la meteo.
+  var cc = crit ? DJ_CRIT_MULT : 1;
+  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD * cc / y
     * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
-  return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
+  return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff, crit: !!crit };
 }
 
 /* ------------------------------------------------------- la coupure de l'ecran ---
@@ -963,7 +983,8 @@ function djFrappe(e, a, c, mv) {
     djDit(e, a.nom + ' est confus — son coup part à côté.', a.k === 'joueur' ? 'mal' : '');
     return;
   }
-  var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo);
+  var crit = djCritique();
+  var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
   c.pv = Math.max(0, c.pv - r.pts);
   // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
   // ou deja mort : ce qui compte est qu'il vienne de nous arriver quelque chose.
@@ -983,9 +1004,17 @@ function djFrappe(e, a, c, mv) {
   djCoup(e, c, col, quand + DJ_ELAN * (loin ? 0.62 : 0.45));
   var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
     : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
+  // UN CRITIQUE INVISIBLE N'EST QU'UN DEGAT QUI VARIE : il se DIT, et le nombre qui
+  // monte au-dessus de la tete change de couleur et de taille.
+  if (r.crit && r.pts > 0) dit = 'Coup critique ! ' + dit;
   djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
     a.k === 'joueur' ? 'j' + a.joueur : 'mal');
-  djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a', quand + DJ_ELAN * 0.5);
+  /* LE NOMBRE DIT LE CRITIQUE : un `!` devant, du jaune vif, et un tiers plus gros. La
+   * couleur seule ne suffisait pas — le « super efficace » est deja dore, et deux ors
+   * voisins ne se distinguent pas au-dessus d'une tete de quarante pixels. */
+  djFlotte(e, c, (r.crit ? '!' : '') + '−' + r.pts,
+    r.crit ? '#fff3a0' : (r.eff > 1 ? '#ffd166' : '#ff9d8a'),
+    quand + DJ_ELAN * 0.5, 0, r.crit ? 1 : 0);
   /* LE STATUT SE POSE APRES LES DEGATS, et seulement sur qui tient encore debout :
    * empoisonner un Pokemon qui vient de tomber n'a pas de sens, et la ligne de journal
    * arriverait apres celle du K.O. */
@@ -1293,9 +1322,9 @@ function djDit(e, texte, classe) {
  * Les echelonner dans le temps ne suffit pas : un nombre monte de six pixels par
  * dixieme de seconde, il faudrait une seconde entiere pour les separer. On leve donc
  * l'experience d'une demi-case. */
-function djFlotte(e, a, texte, couleur, quand, dy) {
+function djFlotte(e, a, texte, couleur, quand, dy, gros) {
   e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: quand || Date.now(),
-    dy: dy || 0 });
+    dy: dy || 0, gros: gros ? 1 : 0 });
   if (e.flottants.length > 20) e.flottants.shift();
 }
 

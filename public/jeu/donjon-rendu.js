@@ -984,7 +984,9 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
     var p = age / 1500;
     var bond = age < 160 ? (1 - age / 160) * t * 0.12 : 0;   // il jaillit, puis il monte
     g.globalAlpha = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
-    g.font = '800 ' + Math.round(t * 0.55) + 'px ui-monospace,monospace';
+    // UN CRITIQUE EST PLUS GROS — d'un tiers. La couleur seule ne suffisait pas : le
+    // « super efficace » est deja dore, et deux ors voisins ne se distinguent pas.
+    g.font = '800 ' + Math.round(t * (f.gros ? 0.74 : 0.55)) + 'px ui-monospace,monospace';
     g.textAlign = 'center';
     var fx = ox + f.x * t + t / 2;
     var fy = oy + f.y * t - t * 0.18 - age / 60 + bond + (f.dy || 0) * t;

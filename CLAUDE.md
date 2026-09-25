@@ -482,6 +482,16 @@ Points a ne jamais perdre de vue :
   ce qui tombe a l'ecran. Le **soleil** a demande deux passes : un voile chaud de dix
   pour cent ne se distingue pas d'un etage sans meteo sur une foret deja etalonnee en
   vert. Il lui faut une FORME — quatre colonnes de lumiere en biais — et non une couleur.
+- **LES COUPS CRITIQUES : 12 %, x1,5, POUR TOUT LE MONDE** (`DJ_CRIT`, `djCritique`) —
+  l'ennemi comme nous, sinon c'est une difficulte deguisee d'un cote et une punition de
+  l'autre. Le point qui compte : **`djDegats` reste PURE**. Elle recoit le critique tout
+  tire, en argument, comme son hasard (`r`) — un `Math.random()` glisse dedans casserait
+  la seule fonction du jeu qu'on peut mesurer au banc sans fabriquer une partie, et rien
+  ne le dirait. Le tirage vit dans `djFrappe`, avec le reste. Et il **se voit**, sinon ce
+  n'est qu'un degat qui varie : « Coup critique ! » au journal, et le nombre qui monte
+  prend un `!`, du jaune vif et un tiers de taille en plus — la couleur seule ne
+  suffisait pas, le « super efficace » est deja dore et deux ors voisins ne se
+  distinguent pas au-dessus d'une tete de quarante pixels.
 - **LES STATUTS SONT ATTENUES DE MOITIE, ET C'EST TOUT L'OBJECTIF** (`DJ_STATUTS`,
   `djStatutPose`, `djStatutUse`, `djStatutBloque`, `djStatutRate`). Le vrai jeu en a une
   dizaine et un statut mal tombe termine une descente. Ici QUATRE — brulure, poison,

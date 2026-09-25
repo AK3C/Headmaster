@@ -337,7 +337,7 @@ le stockage du hub est intact au retour.
 
 ---
 
-## 11 — Les coups critiques  ·  COURT  ·  PRIS — Blastoise 25/09 11:46
+## 11 — Les coups critiques  ·  COURT  ·  FAIT — (commit en cours)
 
 **Le vrai jeu.** Un coup sur huit passe en critique et frappe une fois et demie plus
 fort, et certaines attaques le cherchent.
