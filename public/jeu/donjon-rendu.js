@@ -731,6 +731,110 @@ var DJ_BIOMES = {
     ambiance: 'rgba(14,5,4,.54)', torche: 'rgba(255,120,40,.50)', fond: '#140806',
     voile: [[0, 'rgba(90,30,10,.22)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(255,110,30,.14)']],
   },
+
+  /* ================================ LES SIX QU'ON A AJOUTES (objectif 41) ======
+   * Quatre biomes ne suffisaient pas : la grotte ramassait 432 especes sur 1 139 —
+   * Electrik et Psy compris — et trois descentes sur quatre se ressemblaient. Dix
+   * maintenant, chacun pris dans un vrai donjon des jeux.
+   *
+   * LA REGLE QUI DECIDE DE TOUT, et elle est deja ecrite plus haut a propos de la
+   * foret : une grotte repeinte n'est pas un biome. Quatre des six changent donc de
+   * FAMILLE de tuiles (`style`) et pas seulement de teinte — `ruines` a des joints,
+   * `centrale` de la tole rivetee, `neige` un sol qui accroche la lumiere, `pilier` n'a
+   * PAS DE ROCHE DU TOUT : ses murs sont le vide. Les deux autres — marais et prairie —
+   * sont des exterieurs herbus : la famille `foret` est deja la bonne, ils n'ont besoin
+   * que de leur palette. */
+
+  /* RUINES — Ruines d'Alpha, Tour Pokemon de Lavanville. Spectre et Psy : de la pierre
+   * TAILLEE (des joints, pas des blocs bruts), et surtout une lumiere qui n'est pas du
+   * feu — les torches des ruines brulent en vert pale, comme les feux follets de la
+   * Tour. C'est ce detail-la qui fait qu'on ne les confond pas avec la grotte. */
+  ruines: {
+    nom: 'Ruines', style: 'ruines',
+    sol: [76, 70, 88], mur: [32, 27, 44], face: [98, 90, 116],
+    eau: [62, 72, 118], eauClair: [152, 168, 214], ecume: 'rgba(196,196,255,.62)',
+    fondEau: [70, 66, 92],
+    lueur: 'rgba(176,150,255,.12)', eclat: 'rgba(224,214,255,.06)',
+    ambiance: 'rgba(8,6,16,.54)', torche: 'rgba(150,255,208,.36)', fond: '#0a0812',
+    voile: [[0, 'rgba(90,60,150,.22)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(60,140,110,.13)']],
+  },
+
+  /* CENTRALE — Centrale Abandonnee, Nouvelle Chrysacier. Electrik et Acier : de la tole,
+   * des joints de panneaux, des rivets, et une lumiere FROIDE de neon au lieu d'une
+   * flamme. Le liquide est un fluide de refroidissement, pas de l'eau de source. */
+  centrale: {
+    nom: 'Centrale', style: 'centrale',
+    sol: [72, 80, 90], mur: [30, 36, 45], face: [100, 110, 124],
+    eau: [44, 146, 154], eauClair: [168, 240, 232], ecume: 'rgba(200,255,250,.70)',
+    fondEau: [72, 84, 92],
+    lueur: 'rgba(140,200,255,.13)', eclat: 'rgba(210,240,255,.07)',
+    ambiance: 'rgba(6,10,16,.50)', torche: 'rgba(190,230,255,.40)', fond: '#080c12',
+    voile: [[0, 'rgba(40,90,140,.20)'], [0.6, 'rgba(0,0,0,0)'], [1, 'rgba(200,220,255,.10)']],
+  },
+
+  /* PILIER CELESTE — Pilier Celeste, Tour Dragospire. Dragon et Vol, et le plus gros
+   * morceau des six : ce qui remplace la roche n'est pas une autre roche, c'est LE VIDE.
+   * On monte sur une plate-forme de pierre pale au milieu du ciel — d'ou `fond` qui est
+   * un bleu de jour et non un noir de souterrain, et `sansLiquide` : il n'y a pas de
+   * mare a mille metres, ce qui fait tomber, c'est le bord. */
+  pilier: {
+    nom: 'Pilier céleste', style: 'pilier', ciel: true, sansLiquide: true,
+    sol: [126, 130, 146], terre: [96, 98, 116], mur: [58, 64, 88], face: [156, 160, 180],
+    eau: [96, 150, 210], eauClair: [200, 232, 255], ecume: 'rgba(255,255,255,.7)',
+    fondEau: [110, 120, 150],
+    lueur: 'rgba(255,248,214,.10)', eclat: 'rgba(255,255,255,.08)',
+    ambiance: 'rgba(24,38,66,.16)', nuit: 0.78, torche: 'rgba(255,246,206,.20)',
+    fond: '#3f6598', vignette: 0.30,
+    voile: [[0, 'rgba(206,228,255,.22)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(70,110,170,.16)']],
+    rayons: true,
+  },
+
+  /* MARAIS — Marais de Vastaquatre, Parc Safari. Poison : dehors, donc la famille de la
+   * foret, mais une foret qui a mal tourne. L'eau y est OPAQUE comme la lave : on ne
+   * voit pas le fond d'une vasiere, et c'est la seule chose qui distingue la boue d'une
+   * mare verte. */
+  marais: {
+    nom: 'Marais', style: 'foret', ciel: true,
+    sol: [74, 90, 54], terre: [72, 64, 42], mur: [30, 46, 30], face: [88, 106, 58],
+    eau: [78, 96, 48], eauClair: [146, 164, 92], ecume: 'rgba(190,200,140,.55)',
+    fondEau: [58, 62, 36], opaque: true,
+    lueur: 'rgba(186,220,120,.10)', eclat: 'rgba(210,230,150,.06)',
+    ambiance: 'rgba(16,22,10,.32)', nuit: 0.62, torche: 'rgba(196,224,140,.18)',
+    fond: '#141c10', vignette: 0.42,
+    voile: [[0, 'rgba(150,180,90,.18)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(40,52,24,.22)']],
+    rayons: true,
+  },
+
+  /* PRAIRIE — la Route 1, les plaines de Sinnoh. C'est le donjon le plus CLAIR des dix,
+   * et c'est voulu : il accueille le Normal et tout ce qui ne rentre nulle part, donc
+   * les especes les plus banales du dex. Ce qu'on lui donne, c'est le plein jour. */
+  prairie: {
+    nom: 'Prairie', style: 'foret', ciel: true,
+    sol: [106, 168, 74], terre: [130, 100, 58], mur: [60, 110, 50], face: [138, 194, 90],
+    eau: [58, 170, 200], eauClair: [196, 244, 252], ecume: 'rgba(240,255,255,.82)',
+    fondEau: [136, 124, 84],
+    lueur: 'rgba(255,252,210,.09)', eclat: 'rgba(255,255,220,.10)',
+    ambiance: 'rgba(16,28,14,.12)', nuit: 0.86, torche: 'rgba(255,250,200,.22)',
+    fond: '#1c3320', vignette: 0.26,
+    voile: [[0, 'rgba(216,240,150,.20)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(58,96,44,.14)']],
+    rayons: true,
+  },
+
+  /* CONGERE — Antre Glacial, Route Glacee, Mont Couronne. La Glace, et une famille de
+   * tuiles a elle : un sol de NEIGE qui rend la lumiere au lieu de l'avaler, et de la
+   * glace la ou les autres ont de la roche. Il y fait JOUR — une congere eclairee a la
+   * torche redevient une grotte, ce qui est exactement le piege qu'on veut eviter. */
+  congere: {
+    nom: 'Congère', style: 'neige', ciel: true,
+    sol: [200, 216, 232], terre: [166, 182, 200], mur: [110, 140, 172], face: [178, 204, 228],
+    eau: [126, 196, 224], eauClair: [232, 250, 255], ecume: 'rgba(255,255,255,.86)',
+    fondEau: [150, 184, 206],
+    lueur: 'rgba(200,236,255,.12)', eclat: 'rgba(255,255,255,.14)',
+    ambiance: 'rgba(22,34,50,.18)', nuit: 0.82, torche: 'rgba(214,242,255,.24)',
+    fond: '#16222e', vignette: 0.30,
+    voile: [[0, 'rgba(226,244,255,.24)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(96,136,180,.16)']],
+    rayons: true,
+  },
 };
 
 /**
@@ -750,9 +854,16 @@ var DJ_BIOMES = {
  * joueur sait ce qui l'attend avant de descendre, et deux descentes de suite ne se
  * ressemblent pas.
  */
+/* DIX DONJONS AVANT DE SE REPETER, et l'ordre RACONTE quelque chose : on part au grand
+ * jour dans les herbes, on s'enfonce sous la pierre, puis sous l'eau, dans le froid et
+ * dans le feu, et l'on ressort tout en haut du Pilier celeste. Ce n'est pas un detail de
+ * presentation : c'est ce qui fait qu'on sait ce qui attend au palier suivant, et qu'on
+ * a envie d'y aller. */
+var DJ_ROUE = ['foret', 'prairie', 'marais', 'grotte', 'lac',
+  'ruines', 'congere', 'centrale', 'volcan', 'pilier'];
+
 function djBiome(palier) {
-  var ordre = ['foret', 'grotte', 'lac', 'volcan'];
-  return ordre[(Math.max(1, Math.round(palier) || 1) - 1) % ordre.length];
+  return DJ_ROUE[(Math.max(1, Math.round(palier) || 1) - 1) % DJ_ROUE.length];
 }
 function djPalette(e) { return DJ_BIOMES[(e && e.biome) || 'grotte'] || DJ_BIOMES.grotte; }
 

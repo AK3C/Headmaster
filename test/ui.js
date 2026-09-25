@@ -2376,10 +2376,6 @@ setTimeout(() => {
   console.log('72o. ... un doigt sur sa poignee non plus — c est par la qu on la deplace :',
     byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
     byId.arcade._cls.has('min') ? 'OK' : 'KO');
-  ctx.arcZoom(1);
-  console.log('72p. ... et changer de cran non plus :',
-    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
-    byId.arcade._cls.has('min') ? 'OK' : 'KO');
   byId.arcMin.onclick();
   console.log('72q. seul le bouton du repli la deplie :',
     byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',

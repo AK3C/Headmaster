@@ -1917,6 +1917,8 @@ var DJ_OBJETS = {
   grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
   // ecrites en livrant le sac, distribuees le jour ou un raté a existe (objectif 12) :
   lunettes: { f: 'tenu', nom: 'Lunettes de Visée', col: '#c9c2d8', d: 'ne rate plus jamais' },
+  // et celle-ci avec l'argent (objectif 3) : la derniere des deux qui attendaient.
+  piece: { f: 'tenu', nom: 'Pièce Porte-Bonheur', col: '#e0c24a', d: '+50 % d’argent ramassé' },
 };
 
 /** La fiche d'un objet, ou rien. Un identifiant inconnu ne doit jamais jeter : le sac
@@ -1937,7 +1939,7 @@ function djObjetNom(o) {
 var DJ_TIRAGE = [
   'oran', 'oran', 'oran', 'sitrus', 'pecha',
   'bombe', 'reveil', 'vol',
-  'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes',
+  'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes', 'piece',
   'osommeil', 'orappel', 'ovision',
 ];
 

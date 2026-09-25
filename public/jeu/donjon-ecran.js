@@ -429,6 +429,7 @@ async function djLance() {
      * ressert, parce que c'est l'ecran qui tient la sauvegarde : le salon, lui, n'a ni
      * `DJ_SAUVE` ni rien a ressortir, et ses parties en ligne partent le sac vide. */
     sac: (sv.sac || []).slice(0, DJ_SAC_CASES),
+    argent: Math.max(0, Math.round(sv.argent || 0)),
   };
   djPose(DJ, f0);
   djDit(DJ, 'Palier ' + sv.palier + ' — ' + djLongueur(sv.palier) + ' étages, le gardien attend au '
