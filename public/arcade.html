@@ -420,13 +420,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <!-- LA CARTE DE FIN. Elle ne remplace pas le donjon, elle se pose dessus : on veut
        voir OU l'on est tombe, et sur quel etage le gardien a cede. -->
   <div id="djFin"><div class="fin" id="djFinIn"></div></div>
+  <!-- LA FENETRE DU SAC. Huit cases partagees par l'equipe ; `djSacRend` (dans le RENDU)
+     la remplit, donc l'ami voit exactement la meme. Elle recouvre la plaque du bas et
+     non l'ecran entier : on choisit un objet en regardant encore le donjon. -->
+<div id="djSac"><div class="dedans">
+  <div class="haut"><span id="djSacT">SAC</span><button id="djSacX">fermer</button></div>
+  <div class="cases" id="djSacC"></div>
+</div></div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
-      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c" id="djC1">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
+      <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="tenu" id="djT1"></span><span class="c" id="djC1">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
       <div class="atk" id="djA1"></div>
     </div>
     <div class="jr j2" id="djP2">
-      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="c" id="djC2">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
+      <div class="tete"><img id="djIm2" alt=""><span class="qui"><span class="l1"><span class="n" id="djN2">—</span><span class="niv" id="djL2">Niv.1</span><span class="tenu" id="djT2"></span><span class="c" id="djC2">clavier · ZQSD · 1-4</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv2"><i></i><u></u></span><span class="pvn" id="djPvn2"></span></span><span class="xp" id="djXp2"><i></i></span></span></div>
       <div class="atk" id="djA2"></div>
     </div>
   </div>

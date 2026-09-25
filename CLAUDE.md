@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (463 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (472 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -460,6 +460,28 @@ Points a ne jamais perdre de vue :
   `grep -hoE '^(function|var) dj[A-Za-z_$]*' public/jeu/donjon-*.js | sort | uniq -d`
   (`djPvMax` sort aussi : il est declare deux fois dans les regles, et c'est la seconde
   qui compte).
+- **LA METEO EST ATTENUEE, ET C'EST LE COEUR DE L'OBJECTIF** (`DJ_METEOS`,
+  `djMeteoDe`, `djMeteoMult`). Dans Explorers of Sky elle change les degats d'un type
+  entier (x1,5 / x0,5), grignote les PV chaque tour et occupe des etages entiers : trois
+  facons de perdre une equipe sans l'avoir vue venir. Ici, **un etage sur quatre**
+  (tire sur la GRAINE, donc identique des deux cotes du reseau et rejouable au banc),
+  **±20 %** sur un type qui monte et un qui descend, et **aucun degat de fin de tour** —
+  c'est exactement le genre d'usure invisible qui tue une equipe qu'on croyait
+  tranquille, et le donjon n'a aucun soin a lui opposer. Quatre temps : pluie (Eau+,
+  Feu−), soleil (Feu+, Eau−), grele (Glace+, Feu−), sable (Roche+, Vol−) — les deux
+  derniers ne portent RIEN dans le vrai jeu une fois les degats retires, il a donc fallu
+  leur donner un sens.
+  Trois choses a ne pas defaire : `djDegats` reste **PURE** — elle recoit le temps en
+  argument comme son hasard, sinon elle n'est plus mesurable au banc ; la meteo voyage
+  dans le bulletin **COMPLET** et le client la GARDE d'un tour a l'autre (sans ca il
+  pleut le temps d'un bulletin) ; et elle se dessine **hors de `DJ_EFFETS`** — c'est la
+  seule couche du rendu dans ce cas, parce qu'elle CHANGE LES DEGATS : la cacher en mode
+  rapide, c'est laisser taper vingt pour cent moins fort sans rien pour l'expliquer.
+  Elle se lit a trois endroits : une ligne de journal a l'arrivee, l'entete
+  (`djEnteteTexte`, dans le RENDU : les deux ecrans l'affichent — le journal DEFILE), et
+  ce qui tombe a l'ecran. Le **soleil** a demande deux passes : un voile chaud de dix
+  pour cent ne se distingue pas d'un etage sans meteo sur une foret deja etalonnee en
+  vert. Il lui faut une FORME — quatre colonnes de lumiere en biais — et non une couleur.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
@@ -625,7 +647,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (143 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (146 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

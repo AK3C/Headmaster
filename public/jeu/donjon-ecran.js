@@ -57,6 +57,10 @@ function djRendBas() {
     if (xp && a && xp.children && xp.children[0]) {
       xp.children[0].style.width = Math.round(100 * Math.min(1, a.xp / djSeuil(a.niveau))) + '%';
     }
+    // CE QU'IL TIENT, a cote de son nom. `djTenuRend` vit dans le RENDU : la tete de
+    // la plaque est dessinee deux fois — ici et chez l'ami — et un objet tenu visible
+    // d'un seul cote serait le bug qu'on a deja paye trois fois.
+    if (typeof djTenuRend === 'function') djTenuRend(n, a);
     var im = $('#djIm' + n);
     var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '') + (a && a.shiny ? '/s' : '');
     if (im && a && im.getAttribute('data-num') !== cleIm) {
@@ -112,8 +116,7 @@ function djRendHaut() {
   djTrioRend();
   var e = $('#djEtage');
   if (e) {
-    e.textContent = DJ ? 'ÉTAGE ' + DJ.etage
-      + (DJ.boss && DJ.boss.pv > 0 ? ' · ' + String(DJ.boss.nom).toUpperCase() : '') : '';
+    e.textContent = DJ ? djEnteteTexte(DJ) : '';
   }
   var et = $('#djEtat');
   if (et) et.textContent = DJ && DJ.coupe ? 'écran séparé' : '';
@@ -420,6 +423,11 @@ async function djLance() {
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
     palier: sv.palier, dernier: f0 + djLongueur(sv.palier) - 1, recrues: {}, solde: '',
     acteurs: [h1, h2],
+    /* LE SAC REPART D'OU IL S'EST ARRETE. Il est garde par `djSolde` a la seule
+     * condition d'avoir BOUCLE la descente — tomber le perd. C'est l'ecran qui le
+     * ressert, parce que c'est l'ecran qui tient la sauvegarde : le salon, lui, n'a ni
+     * `DJ_SAUVE` ni rien a ressortir, et ses parties en ligne partent le sac vide. */
+    sac: (sv.sac || []).slice(0, DJ_SAC_CASES),
   };
   djPose(DJ, f0);
   djDit(DJ, 'Palier ' + sv.palier + ' — ' + djLongueur(sv.palier) + ' étages, le gardien attend au '
@@ -582,6 +590,7 @@ function carteDonjon(mode) {
 }
 
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
+if ($('#djSacX')) $('#djSacX').onclick = djSacFerme;
 try { DJ_SOLO = localStorage.getItem('pd_dj_solo') === '1'; } catch (err) {}
 function djSoloMaj() {
   var b = $('#djSolo');

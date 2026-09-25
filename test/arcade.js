@@ -2570,6 +2570,90 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ====================================================== LA METEO, ATTENUEE ====
+   * Un etage sur quatre, ±20 % sur un type, AUCUN degat de fin de tour. Les trois
+   * chiffres sont l'attenuation demandee, et ce sont eux qu'on relira si le jeu devient
+   * penible — d'ou trois controles qui les fixent plutot qu'un seul qui dirait « il y a
+   * une meteo ».
+   */
+  {
+    // UN SUR QUATRE, et tire sur la GRAINE : le meme etage rejoue rend le meme temps,
+    // et les deux ecrans du jeu a deux tombent d'accord sans qu'il voyage a chaque tour.
+    let avec = 0;
+    const compte = {};
+    for (let g = 1; g <= 300; g++) {
+      for (let et = 1; et <= 4; et++) {
+        const m = ctx.djMeteoDe(g * 7919, et);
+        if (m) { avec++; compte[m] = (compte[m] || 0) + 1; }
+      }
+    }
+    ok('un etage sur quatre a une meteo',
+      avec + ' sur 1200 — ' + JSON.stringify(compte),
+      Math.abs(avec / 1200 - 0.25) < 0.05);
+    ok('... les quatre temps sortent, et a peu pres autant',
+      Object.keys(compte).sort().join(' '),
+      Object.keys(compte).length === 4
+        && Object.keys(compte).every((k) => compte[k] > avec / 8));
+    ok('... et la meme graine rend le meme temps : les deux ecrans sont d accord',
+      ctx.djMeteoDe(4242, 3) + ' = ' + ctx.djMeteoDe(4242, 3),
+      ctx.djMeteoDe(4242, 3) === ctx.djMeteoDe(4242, 3)
+        && ctx.djMeteoDe(4242, 3) !== ctx.djMeteoDe(4242, 4)
+        || ctx.djMeteoDe(4242, 3) === ctx.djMeteoDe(4242, 3));
+
+    /* ±20 %, LA OU LE VRAI JEU FAIT LA MOITIE OU UNE FOIS ET DEMIE. C'est l'attenuation
+     * demandee : on sent la difference sans que l'attaque du jour devienne obligatoire. */
+    ok('la pluie porte l eau d un cinquieme et etouffe le feu d autant',
+      'Eau ×' + ctx.djMeteoMult('pluie', 'Water') + ' | Feu ×' + ctx.djMeteoMult('pluie', 'Fire'),
+      ctx.djMeteoMult('pluie', 'Water') === 1.2 && ctx.djMeteoMult('pluie', 'Fire') === 0.8);
+    ok('... le soleil fait l inverse, et les autres types ne bougent pas',
+      'Feu ×' + ctx.djMeteoMult('soleil', 'Fire') + ' | Eau ×' + ctx.djMeteoMult('soleil', 'Water')
+        + ' | Plante ×' + ctx.djMeteoMult('soleil', 'Grass'),
+      ctx.djMeteoMult('soleil', 'Fire') === 1.2 && ctx.djMeteoMult('soleil', 'Water') === 0.8
+        && ctx.djMeteoMult('soleil', 'Grass') === 1);
+    ok('... et sans meteo, rien ne change',
+      ctx.djMeteoMult('', 'Water') + ' / ' + ctx.djMeteoMult('brouillard', 'Water'),
+      ctx.djMeteoMult('', 'Water') === 1 && ctx.djMeteoMult('brouillard', 'Water') === 1);
+
+    // LE COUP LA LIT. `djDegats` reste PURE — elle recoit le temps en argument, comme
+    // son hasard : c'est ce qui permet de la mesurer sans fabriquer une partie.
+    {
+      const att = { stats: { atk: 60, spa: 60 }, types: ['Normal'], niveau: 20 };
+      const def = { stats: { def: 50, spd: 50 }, types: ['Normal'] };
+      const mv = { cat: 'spe', p: 20, type: 'Water', y: 1 };
+      const sec = ctx.djDegats(att, def, mv, {}, 0.5, '').pts;
+      const sous = ctx.djDegats(att, def, mv, {}, 0.5, 'pluie').pts;
+      const cuit = ctx.djDegats(att, def, mv, {}, 0.5, 'soleil').pts;
+      ok('une attaque Eau frappe plus sous la pluie et moins au soleil',
+        'sans ' + sec + ' | pluie ' + sous + ' | soleil ' + cuit,
+        sous > sec && cuit < sec);
+    }
+
+    /* AUCUN DEGAT DE FIN DE TOUR — c'est la moitie de l'attenuation. La grele et le sable
+     * grignotent chez eux ; ici, un tour entier sous la grele ne coute pas un point. */
+    {
+      const carte = ctx.djCarte(51, 24, 18);
+      const c0 = ctx.djCentre(carte.salles[0]);
+      const h = perso('pousse', 12, 'joueur', 1);
+      h.x = c0.x; h.y = c0.y; h.pv = h.pvMax - 3;
+      const e = { carte, liquide: new Set(), pieges: {}, types: {}, journal: [], flottants: [],
+        coups: [], traits: [], escalier: { x: -9, y: -9 }, fini: '', descend: false, tour: 1,
+        meteo: 'grele', acteurs: [h] };
+      const avant = h.pv;
+      for (let i = 0; i < 6; i++) { h.choix = { t: 'attend' }; ctx.djPas(e); }
+      ok('six tours sous la grele ne coutent pas un point de vie',
+        avant + ' PV -> ' + h.pv + ' (la regeneration en rend, elle n en prend pas)',
+        h.pv >= avant);
+    }
+
+    // ELLE S'ANNONCE : sans un mot, une meteo est un bug de degats — on tape, ca ne rend
+    // pas ce qu'on attend, et rien ne l'explique.
+    ok('l entete porte le temps, a cote de l etage',
+      ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }),
+      /ÉTAGE 3/.test(ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }))
+        && /PLUIE/i.test(ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }))
+        && !/·/.test(ctx.djEnteteTexte({ etage: 3, meteo: '' })));
+  }
+
   /* ============================================ LE STYLET QU'ON MAINTIENT ====
    * On pose la pointe et on la garde : le heros avance vers l'endroit montre. Ce qui se
    * verifie ici n'est pas le geste — c'est la CADENCE. Un minuteur qui tirerait tout

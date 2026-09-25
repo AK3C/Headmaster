@@ -122,6 +122,13 @@
 .jr .tete .niv{font:800 10px/1 var(--mono);color:#fbf6e8;background:#17233a;flex:none;
   padding:3px 5px;border-radius:5px;letter-spacing:.02em}
 .jr .tete .c{font:700 8.5px/1 var(--mono);letter-spacing:.09em;color:#8b9ab0;text-transform:uppercase}
+/* CE QU'IL TIENT : une pastille a la couleur de l'objet, deux lettres dedans. Pas de
+   nom — il n'y a pas la place sur cette ligne, et la couleur suffit a reconnaitre celui
+   qu'on vient d'equiper. Vide, elle n'occupe rien (`display:none`). */
+.jr .tete .tenu{display:none}
+.jr .tete .tenu.on{display:inline-block;font:800 7.5px/1 var(--mono);letter-spacing:.04em;
+  color:#fbf6e8;background:var(--o,#888);border:1px solid rgba(0,0,0,.35);
+  padding:2px 4px;border-radius:5px;flex:none}
 .jr.j1 .tete .c{color:#2f6f9e} .jr.j2 .tete .c{color:#6b4aa0}
 .jr .vie{display:flex;align-items:center;gap:5px}
 /* « PV » en lettres d'or a gauche de la jauge : c'est la signature de l'ecran de combat. */
@@ -158,8 +165,20 @@
    minimale de son contenu, donc les deux rangees debordaient du bandeau et la seconde se
    faisait couper par le bord de l'ecran. Avec un minimum a zero, les cases se serrent au
    lieu de sortir — c'est le texte qui se rogne, jamais la rangee entiere. */
+/* DEUX RANGEES D'ATTAQUES, PUIS LE SAC. La troisieme rangee est en `auto` et non en
+   `1fr` : quatre attaques sont ce qu'on compare, le sac est ce qu'on ouvre — ils n'ont
+   pas a faire la meme taille, et une cinquieme case pleine hauteur aurait pris un tiers
+   de la plaque pour un bouton qu'on touche trois fois par etage. */
 .jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;
-  grid-auto-rows:minmax(0,1fr);gap:5px;min-height:0}
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;min-height:0}
+.jr .atk button.sac{grid-column:1 / -1;flex-direction:row;align-items:center;
+  justify-content:center;gap:7px;padding:3px 8px;min-height:24px;
+  background:linear-gradient(180deg,#fdfaf2 0%,#e8dfc8 100%);border:2px solid #17233a;
+  box-shadow:inset 0 1px 0 #fff,0 1px 0 rgba(0,0,0,.3)}
+.jr .atk button.sac .l{font:800 10px/1 var(--mono);letter-spacing:.12em;color:#17233a}
+.jr .atk button.sac .c{font:700 9px/1 var(--mono);color:#5b6b83;
+  font-variant-numeric:tabular-nums}
+.jr.r0 .atk button.sac,.jr.r1 .atk button.sac{min-height:20px;padding:2px 6px}
 /* UNE CASE D'ATTAQUE EST UN BOUTON, pas un rectangle colore. Le fond garde la couleur du
    type (`--t`, posee par `djAttaquesRend`) mais elle est BOMBEE : eclaircie en haut,
    assombrie en bas, avec un jonc clair sur l'arete superieure et une ombre sous
@@ -440,3 +459,39 @@ body.djsolo .jr.j2{opacity:.84}
 body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 #djBoutons button{padding:5px 9px;border-radius:8px;background:#0e1724cc;
   border:1px solid var(--bord);font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#cfd8e6}
+
+
+/* ================================================================ LA FENETRE DU SAC ===
+   Elle recouvre la PLAQUE DU BAS et non l'ecran entier : on choisit un objet en
+   regardant encore le donjon — ou en est l'ennemi qui approche decide de ce qu'on
+   croque. Posee en absolu dans `#djBas`, qui est deja `position:relative`. */
+#djSac{position:absolute;inset:0;z-index:6;display:none;padding:7px 8px;
+  background:rgba(5,7,12,.82)}
+#djSac.on{display:block}
+#djSac .dedans{height:100%;display:flex;flex-direction:column;gap:5px;
+  background:linear-gradient(180deg,#f3ebd8 0%,#e3d9c0 100%);border:3px solid #17233a;
+  border-radius:12px;padding:6px 8px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+#djSac .haut{display:flex;align-items:center;gap:8px;flex:none}
+#djSac .haut span{font:800 11px/1 var(--mono);letter-spacing:.1em;color:#17233a;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#djSac .haut button{margin-left:auto;flex:none;height:24px;padding:0 10px;border-radius:7px;
+  border:2px solid #17233a;background:#fbf6e8;color:#17233a;
+  font:700 10px/1 var(--mono);cursor:pointer}
+/* DEUX COLONNES DE QUATRE : les huit cases tiennent d'un coup d'oeil, sans defilement.
+   Une liste qui defile dans un jeu au tour par tour, c'est un tour perdu a chercher. */
+#djSac .cases{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:1fr 1fr;
+  grid-auto-rows:minmax(0,1fr);gap:4px}
+#djSac .cases button{position:relative;display:flex;flex-direction:column;justify-content:center;
+  gap:2px;min-height:0;overflow:hidden;text-align:left;padding:3px 7px 3px 14px;
+  border:2px solid #17233a;border-radius:8px;background:#fbf6e8;cursor:pointer}
+/* LE LISERE PORTE LA COULEUR DE LA FAMILLE : baie, graine, orbe, objet tenu se
+   reconnaissent avant qu'on ait lu le nom. */
+#djSac .cases button .p{position:absolute;left:0;top:0;bottom:0;width:6px;
+  background:var(--o,#888)}
+#djSac .cases button .n{font:800 10px/1.05 var(--mono);color:#17233a;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#djSac .cases button .d{font:700 8px/1.1 var(--mono);color:#5b6b83;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#djSac .cases button.vide{background:rgba(23,35,58,.06);border-style:dashed;
+  border-color:rgba(23,35,58,.3);cursor:default}
+#djSac .cases button:disabled{filter:grayscale(.4);opacity:.6;cursor:default}

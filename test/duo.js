@@ -552,14 +552,18 @@ function jsonAmont(chemin) {
      * type n'y est plus ecrit — le FOND de la case porte sa couleur, et le mot a cote
      * ne faisait que le repeter ; c'etait d'ailleurs lui qu'on sacrifiait en premier
      * des que la plaque se serrait. */
-    const boutons = els['#djA2'].kids;
-    ok('les quatre attaques sont posees', boutons.length, 4);
+    /* CINQ CASES, PAS QUATRE : les quatre attaques, puis LE SAC. Il vit avec elles
+     * parce qu'on en use exactement comme d'une attaque — un tap, un tour consomme. */
+    const tout = els['#djA2'].kids;
+    const boutons = tout.filter((b) => b.className !== 'sac');
+    ok('les quatre attaques sont posees, et le sac avec elles',
+      [boutons.length, (tout[tout.length - 1] || {}).className], [4, 'sac']);
     const morceaux = (b) => b.kids.map((x) => x.className || '');
     const nomDe = (b) => (b.kids.find((x) => x.className === 'n') || {}).textContent || '';
     const valDe = (b) => (b.kids.find((x) => x.className === 'val') || {}).textContent;
     // les deux dernieres cases sont VIDES — ce heros n'a que deux attaques —, et une
     // case vide n'a pas de plan : elle n'a rien du tout.
-    const pleins = boutons.filter((b) => b.kids.length);
+    const pleins = boutons.filter((b) => b.kids.length && b.className !== 'sac');
     ok('chaque case porte son mini-plan de portee, contact compris',
       pleins.length && pleins.every((b) => (b.kids[0] || {}).className === 'plan'), true);
     // le plan d'un tir a dix cases allume trois cases, celui d'un contact une seule :
@@ -921,6 +925,29 @@ function jsonAmont(chemin) {
     ok('... et il l est encore pendant tout ce tour-la', DUO.delaiLive(ctx, e), 2000);
     e.tour = 9;
     ok('... puis le jeu reprend sa vitesse', DUO.delaiLive(ctx, e), 500);
+  }
+
+  /* ================================= LA METEO VOYAGE AVEC L'ETAGE, PAS AVEC LE TOUR ====
+   * Elle est tiree a la pose et ne bouge plus : la mettre dans le bulletin de tour
+   * couterait sa place deux fois par seconde pour rien. Mais alors le client doit la
+   * GARDER d'un tour a l'autre — sans quoi il pleut le temps d'un bulletin complet et le
+   * ciel se degage au suivant.
+   */
+  {
+    const DUO = require('../lib/duo');
+    const ctx = DUO.charge();
+    DUO.poseMonde(ctx, await jsonAmont('/api/pmd/monde'));
+    for (const id of ['pikachu', 'kubfu']) {
+      DUO.poseApprend(ctx, id, await jsonAmont('/api/pmd/apprend?id=' + id));
+    }
+    const e = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+    e.meteo = 'pluie';
+    const complet = DUO.etat(e, true, null);
+    const tour = DUO.etat(e, false, null);
+    ok('le bulletin d ETAGE porte la meteo', complet.meteo, 'pluie');
+    ok('... et celui de TOUR ne la porte pas : elle ne change pas', 'meteo' in tour, false);
+    ok('... le meme etage rejoue rend le meme temps',
+      ctx.djMeteoDe(4242, 3), ctx.djMeteoDe(4242, 3));
   }
 
   /* ============================= L'EVOLUTION SE VOIT A DEUX, ET ARRETE LE MONDE ====

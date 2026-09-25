@@ -95,6 +95,9 @@ function duoApplique(b, complet) {
     e.liquide = avant.liquide;
     e.pieges = avant.pieges;
     e.feux = avant.feux;
+    // ... et la METEO, qui ne part qu'avec l'etage : sans cette ligne, il pleuvait le
+    // temps d'un tour et le ciel se degageait au bulletin suivant.
+    e.meteo = avant.meteo;
   }
   /* LA CARTE DECOUVERTE EST A NOUS, comme la coupure. `e.vu` n'est rempli que par le
    * dessin (`djVueRend`), et le salon ne dessine pas : il n'a rien a en dire. On garde
@@ -308,8 +311,7 @@ function djRendHautDuo() {
   if (typeof djMiniRend === 'function') djMiniRend(DJ);
   // le jeton du troisieme : meme fonction que dans l'arcade, donc meme jeton
   if (typeof djTrioRend === 'function') djTrioRend();
-  duoTexte('#djEtage', 'ÉTAGE ' + DJ.etage
-    + (DJ.boss && DJ.boss.pv > 0 ? ' · ' + String(DJ.boss.nom).toUpperCase() : ''));
+  duoTexte('#djEtage', djEnteteTexte(DJ));
   // Le mot du haut dit d'abord l'incident (six secondes), sinon l'ecran separe.
   var souci = DUO_SOUCI && (Date.now() - DUO_SOUCI) < 6000;
   duoTexte('#djEtat', souci ? 'un tour a sauté' : (DJ.coupe ? 'écran séparé' : ''));
@@ -365,6 +367,7 @@ function duoEcran() {
     }
     duoTexte('#djPvn' + n, a.pv + '/' + a.pvMax);
 
+    if (typeof djTenuRend === 'function') djTenuRend(n, a);
     var im = $('#djIm' + n);
     var cleIm = String(a.num) + '/' + (a.forme || '');
     if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {
@@ -903,6 +906,8 @@ function duoBoucle() {
   if (lv) lv.onclick = duoLiveBascule;
   var qt = $('#duoQuitte');
   if (qt) qt.onclick = duoQuitte;
+  var sx = $('#djSacX');
+  if (sx) sx.onclick = djSacFerme;
   duoLiveMaj();
   duoQuitteMaj();
   if (DUO_PLACE === 1) {

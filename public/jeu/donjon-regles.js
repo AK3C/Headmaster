@@ -323,7 +323,13 @@ function djDegats(att, def, mv, chart, r, meteo) {
   // LA METEO PORTE OU ETOUFFE. Elle multiplie comme le type et le STAB — pas d'addition
   // a part, sinon elle vaudrait beaucoup sur un petit coup et rien sur un gros.
   var ciel = djMeteoMult(meteo, mv.type);
-  var pts = Math.round(base * eff * stab * ciel / y * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  // CE QUE LES DEUX PORTENT. Bandeau et echarpe poussent le coup, ceinture l'amortit :
+  // deux facteurs de plus dans la meme chaine, pour ne pas peser plus sur un petit coup
+  // que sur un gros.
+  var tenuA = (typeof djTenuAttaque === 'function') ? djTenuAttaque(att, mv) : 1;
+  var tenuD = (typeof djTenuDefense === 'function') ? djTenuDefense(def) : 1;
+  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD / y
+    * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
   return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
@@ -639,7 +645,10 @@ function djPas(e) {
   // soigner. Sans cette usure, rester plante a se regenerer serait toujours la bonne
   // reponse, et il n'y aurait plus de raison de descendre.
   joueurs.forEach(function (a) {
-    if (e.tour % 12 === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
+    // le GRELOT DE SOIN raccourcit cette periode de moitie — c'est le seul objet tenu
+    // qui agisse ailleurs que dans les degats, et c'est ici qu'il se lit.
+    var pas = (typeof djTenuRegen === 'function') ? djTenuRegen(a) : DJ_REGEN;
+    if (e.tour % pas === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
   });
   djFinEtage(e);
   return e;
@@ -675,6 +684,9 @@ function djAgit(e, a, choix) {
     a.ax = a.x; a.ay = a.y; a.at = Date.now();
     a.x = nx; a.y = ny;
     if (a.k === 'joueur') {
+      // ON RAMASSE AVANT DE DECLENCHER : un piege peut teleporter, et l'objet de la
+      // case qu'on vient de quitter serait alors perdu sans qu'on l'ait vu.
+      djRamasse(e, a, nx, ny);
       djDeclenche(e, a, nx, ny);
       if (e.salleMonstre && !e.salleMonstre.vue) {
         var sm = e.salleMonstre;
@@ -686,6 +698,10 @@ function djAgit(e, a, choix) {
     }
     return;
   }
+  /* UTILISER UN OBJET EST UN CHOIX COMME UN AUTRE, et c'est ce qui le fait marcher en
+   * ligne sans une ligne de reseau en plus : il part par `/api/choix`, l'arbitre le
+   * joue, et les deux ecrans voient le resultat dans le meme bulletin. */
+  if (choix.t === 'objet') { djUtilise(e, a, choix.i); return; }
   if (choix.t === 'attaque') {
     var mv = a.moves[choix.i];
     if (!mv || mv.reste <= 0) return;
@@ -1178,6 +1194,7 @@ function djFlotte(e, a, texte, couleur, quand, dy) {
  * `quand` peut etre dans le futur : c'est ainsi que les coups d'un meme tour se jouent
  * l'un apres l'autre au lieu de tous ensemble.
  */
+var DJ_REGEN = 12;          // un point de vie tous les douze tours, sans objet tenu
 var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
 var DJ_CADENCE = 280;       // ce qui separe deux coups d'un meme tour
 var DJ_ATTENTE = 900;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
@@ -1643,6 +1660,11 @@ function djSolde(e, gagne) {
     if (a.recrue) e.gains.recrues.push({ i: a.espece, nom: a.nom, n: a.niveau, neuf: !av });
     else e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
   });
+  /* LE SAC SE GARDE QUAND ON BOUCLE — et se perd quand on tombe, puisque cette ligne
+   * n'est jamais atteinte sur une descente perdue (`if (!gagne) return` plus haut).
+   * C'est deja la regle de l'objectif 10 ; ce qui lui restera a faire, c'est le compte
+   * poste par poste sur l'ecran de fin, et le stockage du hub qu'on lui oppose. */
+  DJ_SAUVE.sac = (e.sac || []).slice(0, DJ_SAC_CASES);
   DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
@@ -2390,6 +2412,13 @@ function djPose(e, etage) {
     if (a.pv <= 0) a.pv = Math.max(1, Math.round(a.pvMax * 0.3));   // on remonte K.O. a l'etage suivant
   });
   djPieges(e, etage, depart);
+  /* LE SAC APPARTIENT A LA DESCENTE, LES OBJETS AU SOL A L'ETAGE. D'ou le `|| []` : il
+   * se pose au premier etage et se garde jusqu'au dernier, alors que `e.sol` se refait
+   * a chaque fois. Ca vaut aussi pour les deux endroits ou nait une partie — la page
+   * et le salon — qui n'ont ainsi rien a declarer. */
+  e.sac = e.sac || [];
+  e.revele = false;
+  djObjetPose(e, etage, alea);
   e.salleMonstre = null;
   e.boss = null;
   // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien

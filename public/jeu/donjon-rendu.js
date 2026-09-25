@@ -421,6 +421,118 @@ function djAttaquesRend(n, a) {
     }(i));
     boite.appendChild(b);
   }
+
+  /* LA CINQUIEME CASE : LE SAC. Il vit avec les attaques, et pas dans un coin de la
+   * tete de la plaque, parce qu'on en use EXACTEMENT comme d'une attaque — un tap, un
+   * tour consomme. Le mettre ailleurs aurait suggere un geste gratuit.
+   *
+   * Elle tient sur toute la largeur et sur une rangee basse : quatre attaques sont ce
+   * qu'on compare, le sac est ce qu'on ouvre. Elles ne se valent pas, elles n'ont pas
+   * a faire la meme taille.
+   */
+  var sac = (typeof DJ !== 'undefined' && DJ && DJ.sac) ? DJ.sac : [];
+  var bs = document.createElement('button');
+  bs.className = 'sac';
+  var et = document.createElement('span');
+  et.className = 'l';
+  et.textContent = 'SAC';
+  var cpt = document.createElement('span');
+  cpt.className = 'c';
+  cpt.textContent = sac.length + '/' + DJ_SAC_CASES;
+  bs.append(et, cpt);
+  // un sac vide s'ouvre sur rien : autant le dire par le bouton que par une liste vide
+  bs.disabled = !sac.length || a.pv <= 0 || djTenuParIA(a);
+  (function (num) {
+    bs.onclick = function () { djSacOuvre(num); };
+  }(n));
+  boite.appendChild(bs);
+}
+
+/* ============================================================ LA FENETRE DU SAC ===
+ * Huit cases partagees par l'equipe, et un tap qui use. Elle est dessinee ICI et non
+ * dans l'un des deux ecrans : l'ami doit voir le meme sac, avec les memes objets, et
+ * la regle de cette maison est que ce qui s'affiche des deux cotes s'ecrit dans le
+ * rendu (on l'a payee trois fois avec la plaque).
+ *
+ * `DJ_SAC_QUI` retient QUI a ouvert : le sac est commun, mais le tour depense est
+ * celui d'un heros precis. Sans ce numero, croquer une baie soignerait le joueur 1
+ * quel que soit celui qui a tape.
+ */
+var DJ_SAC_QUI = 0;
+
+function djSacOuvre(n) {
+  DJ_SAC_QUI = n;
+  djSacRend();
+  var d = $('#djSac');
+  if (d && d.classList) d.classList.add('on');
+}
+
+function djSacFerme() {
+  var d = $('#djSac');
+  if (d && d.classList) d.classList.remove('on');
+}
+
+function djSacOuvert() {
+  var d = $('#djSac');
+  return !!(d && d.classList && d.classList.contains('on'));
+}
+
+function djSacRend() {
+  var boite = $('#djSacC');
+  if (!boite) return;
+  boite.textContent = '';
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  var sac = (e && e.sac) || [];
+  var a = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
+  var titre = $('#djSacT');
+  if (titre) titre.textContent = a ? ('SAC — ' + a.nom) : 'SAC';
+  for (var i = 0; i < DJ_SAC_CASES; i++) {
+    var o = sac[i];
+    var b = document.createElement('button');
+    if (!o) { b.className = 'vide'; b.disabled = true; boite.appendChild(b); continue; }
+    var f = djObjet(o);
+    var pas = document.createElement('i');
+    pas.className = 'p';
+    if (b.style) b.style.setProperty('--o', (f && f.col) || '#888');
+    var nom = document.createElement('span');
+    nom.className = 'n';
+    nom.textContent = djObjetNom(o);
+    var d2 = document.createElement('span');
+    d2.className = 'd';
+    // UN OBJET TENU NE SE CROQUE PAS, IL S'EQUIPE : le verbe change, et c'est la seule
+    // chose qui distingue les deux gestes pour qui ouvre le sac.
+    d2.textContent = (f && f.f === 'tenu') ? ('équiper · ' + f.d) : (f ? f.d : '');
+    b.append(pas, nom, d2);
+    b.disabled = !a || a.pv <= 0 || djTenuParIA(a);
+    (function (idx) {
+      b.onclick = function () {
+        var h = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
+        if (h) djPoseChoix(h, { t: 'objet', i: idx });
+        djSacFerme();
+      };
+    }(i));
+    boite.appendChild(b);
+  }
+}
+
+/**
+ * CE QU'UN HEROS TIENT, a cote de son portrait. Une pastille de la couleur de l'objet
+ * et ses deux premieres lettres — il n'y a pas la place pour un nom, et la couleur
+ * suffit a reconnaitre celui qu'on vient d'equiper.
+ *
+ * Ecrite ici pour la meme raison que le sac : la tete de la plaque est dessinee DEUX
+ * fois (`djRendBas` a l'arcade, `duoDessineBas` chez l'ami), et un objet tenu qui ne
+ * se verrait que d'un cote serait exactement le bug qu'on a deja paye trois fois.
+ */
+function djTenuRend(n, a) {
+  var d = $('#djT' + n);
+  if (!d) return;
+  var o = a && a.tenu;
+  var f = djObjet(o);
+  d.textContent = f ? djObjetNom(o).replace(/^(\S{2}).*/, '$1').toUpperCase() : '';
+  if (d.style) d.style.setProperty('--o', (f && f.col) || 'transparent');
+  if (d.classList) d.classList.toggle('on', !!f);
+  if (d.setAttribute) d.setAttribute('title', f ? (djObjetNom(o) + ' — ' + f.d) : '');
 }
 
 /* LES VRAIES COULEURS DE TYPE, celles des jeux. Les teintes sourdes qu'on avait ici
@@ -744,6 +856,8 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
       djSol(g, e, P, x, y, ox + x * t, oy + y * t, t, vis);
       var pg = djPiege(e, x, y);
       if (pg && pg.vu === 2) djPiegeRend(g, pg, ox + x * t, oy + y * t, t, vis);
+      var ob = (typeof djSolEn === 'function') ? djSolEn(e, x, y) : null;
+      if (ob) djObjetRend(g, ob, ox + x * t, oy + y * t, t, vis);
       if (x === e.escalier.x && y === e.escalier.y) djEscalier(g, ox + x * t, oy + y * t, t, vis);
     }
   }
@@ -1114,6 +1228,34 @@ function djDecor(g, e, x, y, px, py, t, n) {
 /** UN PIEGE NE SE DESSINE QU'UNE FOIS DECLENCHE — sinon ce n'est plus un piege. Mais il
  *  reste affiche ensuite : on ne refait pas deux fois la meme erreur au meme endroit, et
  *  a deux, l'un previent l'autre sans avoir a parler. */
+/**
+ * UN OBJET POSE AU SOL. Un disque a la couleur de sa famille, sur une pastille sombre
+ * qui le detache du decor — une baie verte sur l'herbe d'une foret ne se voit pas, et
+ * un objet qu'on ne voit pas est un objet qu'on ne ramasse jamais.
+ *
+ * Il PALPITE, doucement : c'est la seule chose au sol qui bouge, et c'est ce qui le
+ * distingue d'un caillou du decor a la moitie d'un ecran de distance.
+ */
+function djObjetRend(g, o, px, py, t, vis) {
+  var f = djObjet(o);
+  if (!f) return;
+  var bat = 0.85 + 0.15 * Math.sin(Date.now() / 340 + px * 0.05);
+  g.save();
+  g.globalAlpha = vis ? 1 : 0.4;
+  g.fillStyle = 'rgba(6,10,16,.55)';
+  g.beginPath();
+  g.ellipse(px + t / 2, py + t * 0.62, t * 0.26, t * 0.12, 0, 0, 6.3);
+  g.fill();
+  g.fillStyle = f.col;
+  g.beginPath();
+  g.arc(px + t / 2, py + t * 0.46, t * 0.19 * bat, 0, 6.3);
+  g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.72)';
+  g.lineWidth = Math.max(1, t * 0.035);
+  g.stroke();
+  g.restore();
+}
+
 function djPiegeRend(g, pg, px, py, t, vis) {
   var d = DJ_PIEGES[pg.t] || { col: '#c0433a' };
   g.save();
@@ -1686,6 +1828,23 @@ function djParticules(g, e, vx, vy, vw, vh) {
   g.restore();
 }
 
+/**
+ * LE TEXTE DE L'ENTETE — etage, gardien, meteo. Il vit ICI parce qu'il y a DEUX ecrans
+ * qui l'affichent (l'arcade et la page de l'ami) : ecrit deux fois, il aurait diverge au
+ * premier ajout, et c'est exactement ce qui vient d'arriver a la plaque du bas.
+ *
+ * LA METEO Y FIGURE parce que le journal DEFILE : la ligne « il pleut » est poussee par
+ * trois lignes de combat, et l'on se retrouve a taper vingt pour cent moins fort sans
+ * plus rien avoir sous les yeux pour l'expliquer.
+ */
+function djEnteteTexte(e) {
+  if (!e) return '';
+  var m = (e.meteo && typeof DJ_METEOS !== 'undefined') ? DJ_METEOS[e.meteo] : null;
+  return 'ÉTAGE ' + e.etage
+    + (e.boss && e.boss.pv > 0 ? ' · ' + String(e.boss.nom).toUpperCase() : '')
+    + (m ? ' · ' + m.nom.toUpperCase() : '');
+}
+
 /* ================================================== LA METEO, A L'ECRAN ======
  * Un etage sur quatre. Elle DOIT se voir, sinon c'est un bug de degats : on tape, ca ne
  * rend pas ce qu'on attend, et rien ne l'explique. Deux couches, et la seconde est celle
@@ -1706,19 +1865,42 @@ function djMeteoRend(g, e, vx, vy, vw, vh) {
   var T = Date.now() / 1000;
   g.save();
   g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
-  // la teinte
-  g.fillStyle = 'rgba(' + m.teinte[0] + ',' + m.teinte[1] + ',' + m.teinte[2] + ',0.06)';
+  // LA TEINTE, a dix pour cent. A six, elle disparaissait sous l'etalonnage du biome —
+  // une foret est deja un ecran vert, et un voile bleu plus leger qu'elle ne se voit pas.
+  g.fillStyle = 'rgba(' + m.teinte[0] + ',' + m.teinte[1] + ',' + m.teinte[2] + ',0.10)';
   g.fillRect(vx, vy, vw, vh);
 
   if (e.meteo === 'soleil') {
-    // LE SOLEIL NE TOMBE PAS. Deux voiles chauds qui respirent, poses en haut : c'est
-    // une lumiere, pas une precipitation.
+    /* LE SOLEIL NE TOMBE PAS — et c'est precisement ce qui le rendait INVISIBLE. Un
+     * voile chaud de dix pour cent sur une foret, qui est deja un ecran vert etalonne,
+     * ne se distingue pas d'un etage sans meteo : on tapait vingt pour cent plus fort
+     * (ou moins) sans rien avoir a l'ecran pour le dire.
+     *
+     * Il lui faut donc une FORME, pas seulement une couleur : quatre colonnes de
+     * lumiere en biais, larges, qui respirent lentement — et un voile plus franc en
+     * haut. C'est ce qu'on reconnait d'un plein soleil vu d'en haut. */
     var chaud = g.createLinearGradient(vx, vy, vx, vy + vh);
-    var f = 0.10 + 0.03 * Math.sin(T * 0.7);
-    chaud.addColorStop(0, 'rgba(255,214,140,' + f.toFixed(3) + ')');
-    chaud.addColorStop(0.55, 'rgba(255,214,140,0)');
+    var f = 0.26 + 0.05 * Math.sin(T * 0.7);
+    chaud.addColorStop(0, 'rgba(255,212,132,' + f.toFixed(3) + ')');
+    chaud.addColorStop(0.7, 'rgba(255,212,132,0.02)');
     g.fillStyle = chaud;
     g.fillRect(vx, vy, vw, vh);
+    var diag = Math.max(vw, vh) * 1.5;
+    g.save();
+    g.translate(vx + vw / 2, vy + vh / 2);
+    g.rotate(-0.42);
+    for (var k = 0; k < 4; k++) {
+      var cxk = (k - 1.5) * vw * 0.34;
+      var large = vw * (0.075 + 0.025 * Math.sin(T * 0.5 + k));
+      var force = 0.19 + 0.06 * Math.sin(T * 0.45 + k * 1.7);
+      var gr = g.createLinearGradient(cxk - large, 0, cxk + large, 0);
+      gr.addColorStop(0, 'rgba(255,238,180,0)');
+      gr.addColorStop(0.5, 'rgba(255,238,180,' + force.toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255,238,180,0)');
+      g.fillStyle = gr;
+      g.fillRect(cxk - large, -diag, large * 2, diag * 2);
+    }
+    g.restore();
     g.restore();
     return;
   }
@@ -1726,25 +1908,35 @@ function djMeteoRend(g, e, vx, vy, vw, vh) {
   var pluie = e.meteo === 'pluie', sable = e.meteo === 'sable';
   var vite = sable ? 2.4 : (pluie ? 1.9 : 0.55);          // la grele tombe lentement
   var pente = sable ? 3.2 : (pluie ? 0.45 : 0.15);        // le sable file a l'horizontale
-  g.strokeStyle = pluie ? 'rgba(180,215,255,0.34)'
-    : sable ? 'rgba(226,198,140,0.30)' : 'rgba(235,248,255,0.55)';
-  g.fillStyle = 'rgba(235,248,255,0.55)';
-  g.lineWidth = sable ? 1 : 1.2;
-  (typeof DJ_POUSSIERE !== 'undefined' ? DJ_POUSSIERE : []).forEach(function (p, i) {
-    var y = vy + ((p.y + T * vite * (0.5 + p.v)) % 1) * vh;
-    var x = vx + ((p.x + T * vite * pente * 0.12 + Math.sin(T * 0.3 + p.p) * 0.02) % 1) * vw;
-    if (e.meteo === 'grele') {
-      // des GRAINS, pas des traits : c'est ce qui distingue la grele de la pluie d'un
-      // coup d'oeil, et un flocon rond se lit a deux pixels.
-      g.beginPath(); g.arc(x, y, 1 + (i % 2), 0, 6.3); g.fill();
-      return;
+  g.strokeStyle = pluie ? 'rgba(195,225,255,0.55)'
+    : sable ? 'rgba(236,212,158,0.50)' : 'rgba(240,250,255,0.72)';
+  g.fillStyle = 'rgba(240,250,255,0.80)';
+  g.lineWidth = sable ? 1.2 : 1.4;
+  var gouttes = (typeof DJ_POUSSIERE !== 'undefined' ? DJ_POUSSIERE : []);
+  /* DEUX PASSES SUR LA MEME RESERVE. Soixante-dix gouttes sur une vue de neuf cents
+   * pixels, c'est une bruine qu'on ne voit pas sur un etage clair — la foret est deja un
+   * ecran charge. On repasse la meme liste decalee d'un demi-tour : cent quarante traits
+   * pour zero allocation, et le decalage empeche l'oeil d'y lire un motif. */
+  for (var passe = 0; passe < 2; passe++) {
+    var dec = passe * 0.5;
+    for (var i = 0; i < gouttes.length; i++) {
+      var p = gouttes[i];
+      var y = vy + ((p.y + dec + T * vite * (0.5 + p.v)) % 1) * vh;
+      var x = vx + ((p.x + dec * 0.37 + T * vite * pente * 0.12
+        + Math.sin(T * 0.3 + p.p) * 0.02) % 1) * vw;
+      if (e.meteo === 'grele') {
+        // des GRAINS, pas des traits : c'est ce qui distingue la grele de la pluie d'un
+        // coup d'oeil, et il en faut de VRAIS — a un pixel, il ne neige pas, il poussiere.
+        g.beginPath(); g.arc(x, y, 1.6 + (i % 3) * 0.7, 0, 6.3); g.fill();
+        continue;
+      }
+      var l = pluie ? vh * 0.055 : vw * 0.075;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x - l * pente * 0.6, y + (sable ? l * 0.12 : l));
+      g.stroke();
     }
-    var l = pluie ? vh * 0.035 : vw * 0.05;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x - l * pente * 0.6, y + (sable ? l * 0.12 : l));
-    g.stroke();
-  });
+  }
   g.restore();
 }
 
@@ -2105,7 +2297,12 @@ function djMiniRend(e) {
   g.fillStyle = 'rgba(214,228,242,.72)';
   for (var y = 0; y < C.h; y++) {
     for (var x = 0; x < C.w; x++) {
-      if (!e.vu[y * C.w + x] || !djLibre(C, x, y)) continue;
+      /* L'ORBE DE VISION SE LIT ICI, ET NULLE PART AILLEURS. La vue du donjon est deja
+       * entierement eclairee (`DJ_TOUT_VU`) : « reveler l'etage » ne pouvait donc rien
+       * y changer. La MINI-CARTE, elle, ne montre que ce qu'on a eu sous les yeux —
+       * c'est la seule chose qu'on ignore encore d'un etage, et donc la seule que
+       * l'orbe puisse devoiler. */
+      if ((!e.revele && !e.vu[y * C.w + x]) || !djLibre(C, x, y)) continue;
       g.fillRect(bord + x * pas, bord + y * pas, pas, pas);
     }
   }
