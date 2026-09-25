@@ -139,7 +139,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (400 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (407 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -322,13 +322,33 @@ Points a ne jamais perdre de vue :
   le seul reglage qui allonge un combat sans deformer la formule ni l'equilibre des
   types. Mesure apres : **3,7 a 4,3 coups encaisses**, l'ennemi tombant en 3,4 a 4,6 ; et
   au premier etage d'une descente, 9 a 18 coups, ce qui est la promenade voulue.
-- **LE GARDIEN ETAIT IMBATTABLE, et personne ne s'en etait apercu faute de compter.** A
-  +35 % de stats (`DJ_MARGE_BOSS`), +3 niveaux et deux fois la vie, il fallait **15 a 456
-  coups** pour l'abattre pendant qu'il en mettait **2,5** a nous tuer : aucune fin de
-  descente n'etait gagnable. A **+5 %, +2 niveaux et une fois et demie la vie**, c'est
-  8 a 10 coups contre 2,3 a 3,9 — quatre ou cinq tours a deux joueurs, ce qui est un
-  combat. Il tient sa stature de sa VIE, pas de ses stats : personne d'autre dans le
-  donjon n'en a autant.
+- **LE GARDIEN MONTE EN GRADE AVEC LE PALIER** (`djBossForce`), parce que les boss de
+  Donjon Mystere racontent la progression : Skuntank et ses deux Smogogo se battent tot,
+  Dusknoir arrive avec **quatre Sableye**, Primal Dialga ecrase, et le post-game remet
+  une couche au-dessus de la fin de l'histoire. Quatre choses montent du palier 1 au
+  palier 20 (au-dela il n'enfle plus, c'est l'equipe qui continue) : **+2 a +6 niveaux**,
+  **+5 % a +12 % de stats**, **x1,6 a x2,2 de vie**, et **0 a 4 gardes**.
+  **LA MONTEE VIT DANS LES GARDES, PAS DANS LES STATS**, et ce n'est pas un choix de
+  confort : la formule de Donjon Mystere **soustrait** la defense, donc passe un certain
+  ecart la defense du gardien depasse notre attaque et chacun de nos coups retombe au
+  plancher d'un point. Mesure a +35 % — ce qu'il valait a TOUS les paliers — : **15 a 456
+  coups** pour l'abattre pendant qu'il en mettait **2,5** a nous tuer. Aucune fin de
+  descente n'etait gagnable, et personne ne s'en etait apercu faute d'avoir compte les
+  coups. D'ou le plafond a +12 % : au-dela, ce n'est pas de la difficulte, c'est une
+  saturation.
+  **SES GARDES SONT DE LA PIETAILLE** — ils naissent au niveau du **premier etage** du
+  donjon, celui qu'on dominait en arrivant. Quatre ennemis a la hauteur de l'equipe
+  autour d'un gardien tuent en **un tour**, mesure faite : ce n'est plus un combat. A
+  hauteur de pietaille on tient deux tours au contact de tout le monde, ce qui veut dire
+  qu'on gagne en ne restant pas au contact de tout le monde — on les prend dans le
+  couloir, un par un, comme dans le vrai jeu. Mesure de la salle entiere, du palier 1 au
+  palier 30 : **4,4 puis 11 tours** pour la nettoyer, **3,3 puis 2,1 tours** de survie au
+  contact de tous.
+- **UN DONJON SUR QUATRE N'AVAIT PAS DE COMBAT FINAL.** Le gardien se posait au centre de
+  sa salle, un cran a cote si l'escalier s'y trouvait — et ce cran pouvait tomber sur un
+  mur : il etait alors abandonne **sans un mot** (mesure : 15 etages finaux sur 20 en
+  avaient un). On balaie desormais la salle et l'on prend la case libre la plus proche du
+  centre. 20/20.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que

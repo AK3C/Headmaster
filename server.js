@@ -7091,6 +7091,15 @@ function main() {
     scheme = 'https';
   }
 
+  // Node coupe une requete qui met plus de 5 minutes a ARRIVER (`requestTimeout`, 300 s
+  // par defaut). C'est sans effet sur une consigne, mais un gros televersement — une
+  // piece jointe de 300 Mo, une cartouche — passe l'essentiel de ce temps a monter : la
+  // connexion mourait au milieu, et le telephone n'en disait rien d'autre que « transfert
+  // interrompu ». Une heure, et le flux SSE n'en souffre pas (il est en GET, et un GET
+  // n'a pas de corps a attendre).
+  server.requestTimeout = 3600 * 1000;
+  server.headersTimeout = 60 * 1000;   // les EN-TETES, elles, doivent arriver vite
+
   // restauration des agents connus (process non relance : ils repartent au premier prompt)
   for (const cfg of (readJson(STATE_FILE, {}).agents || [])) {
     const a = makeAgent(cfg);

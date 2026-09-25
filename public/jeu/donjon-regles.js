@@ -125,6 +125,10 @@ function djCentre(s) {
   return { x: Math.floor(s.x + s.w / 2), y: Math.floor(s.y + s.h / 2) };
 }
 
+/** Le CARRE de la distance entre deux cases. Le carre suffit pour comparer deux
+ *  distances, et il evite une racine dans une boucle qui balaie une salle. */
+function djD2(ax, ay, bx, by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
+
 function djLibre(c, x, y) {
   if (!c || x < 0 || y < 0 || x >= c.w || y >= c.h) return false;
   return c.mur[y * c.w + x] === 0;
@@ -1425,7 +1429,13 @@ var DJ_PLANCHER = 0.82;     // ... et pas plus de dix-huit pour cent en dessous 
  * tuer : aucune fin de descente n'etait gagnable. A +5 % et une fois et demie la vie,
  * c'est 8 a 10 coups contre 2,3 a 3,9 — quatre ou cinq tours a deux joueurs, ce qui est
  * un combat. Il reste reconnaissable : personne d'autre dans le donjon n'a sa vie. */
-var DJ_MARGE_BOSS = 1.05;
+var DJ_MARGE_BOSS = 1.05;      // au premier palier
+/* ET PAS AU-DELA. La formule de Donjon Mystere SOUSTRAIT la defense : passe un certain
+ * ecart de stats, la defense du gardien depasse notre attaque et chacun de nos coups
+ * retombe au plancher d'un point. A +35 % c'est ce qui arrivait — 37 coups pour
+ * l'abattre a haut niveau, mesure —, et ce n'est pas de la difficulte, c'est une
+ * saturation. Sa durete de fin d'aventure vient donc d'ailleurs : de ses GARDES. */
+var DJ_MARGE_BOSS_FIN = 1.12;  // ... et a partir du vingtieme
 
 /**
  * L'ESPECE suit le BIOME — un Pokemon de feu dans un lac souterrain est une faute qui se
@@ -1483,10 +1493,47 @@ function djEnnemi(e, etage, niveauBonus) {
 }
 
 /**
- * LE BOSS. Un au bout de chaque descente : deux niveaux au-dessus de l'equipe — il est
- * le SEUL du donjon a la depasser — et une fois et demie la vie d'un Pokemon de son
- * niveau. C'est de la vie qu'il tient sa stature, plus des stats : a +35 % de total il
- * etait imbattable et personne ne s'en etait apercu, faute d'avoir compte les coups.
+ * CE QUE LE GARDIEN GAGNE EN AVANCANT DANS L'AVENTURE.
+ *
+ * Dans Donjon Mystere, les boss ne sont pas une difficulte constante : ils racontent la
+ * progression. Skuntank et ses deux Smogogo se battent tot et se battent bien ; Dusknoir
+ * arrive accompagne ; Primal Dialga ecrase ; et le post-game (Darkrai, Manaphy) remet
+ * une couche au-dessus de la fin de l'histoire. Trois choses montent ensemble chez eux,
+ * et ce sont les trois qu'on fait monter ici :
+ *   — le NIVEAU d'avance sur l'equipe : de deux crans a six ;
+ *   — les STATS : de +5 % a +12 % du total de l'equipe, et pas plus (voir `DJ_MARGE_BOSS_FIN`) ;
+ *   — la VIE : de une fois et demie a deux fois celle d'un Pokemon de son niveau.
+ * Plus le quatrieme, qui est le plus fidele, le plus interessant, et le SEUL qui monte
+ * sans buter sur la formule : il finit par ne plus venir SEUL. Un garde tous les quatre
+ * paliers, jusqu'a quatre. C'est Team Skull et ses deux Smogogo, puis Dusknoir et ses
+ * QUATRE Sableye en haut de la Tour du Temps — et ca transforme un echange de coups en
+ * un probleme de placement, ce qu'aucune statistique ne sait faire.
+ *
+ * Pleine force au palier 20. Au-dela, il n'enfle plus : l'equipe, elle, continue de
+ * monter, et c'est ce qui rend les derniers paliers gagnables.
+ *
+ * La borne basse n'est pas un choix de confort : a +35 % de stats, +3 niveaux et deux
+ * fois la vie — ce qu'il valait a TOUS les paliers —, il fallait de 15 a 456 coups pour
+ * l'abattre pendant qu'il en mettait 2,5 a nous tuer. Aucune fin de descente n'etait
+ * gagnable, et personne ne s'en etait apercu faute d'avoir compte les coups.
+ */
+function djBossForce(palier) {
+  var p = Math.min(1, Math.max(0, ((palier || 1) - 1) / 19));
+  return {
+    niveau: Math.round(2 + 4 * p),
+    marge: DJ_MARGE_BOSS + (DJ_MARGE_BOSS_FIN - DJ_MARGE_BOSS) * p,
+    vie: 1.6 + 0.6 * p,
+    gardes: Math.max(0, Math.min(4, Math.floor((palier || 1) / 4)))
+  };
+}
+
+/**
+ * LE BOSS. Un au bout de chaque descente, et le SEUL du donjon a depasser l'equipe. Dans
+ * Explorers of Sky, la Fleche du Temps se grimpe au niveau 39 contre des habitants de 42
+ * a 46 : la marche de fin est un vrai mur, apres une descente qu'on dominait.
+ *
+ * C'est de la VIE qu'il tient d'abord sa stature, plus que des stats — personne d'autre
+ * dans le donjon n'en a autant — et `djBossForce` dit ce que le palier y ajoute.
  *
  * Il ne bouge pas de sa salle — un boss qui poursuit dans les couloirs se combat a un
  * contre un dans un goulet, ce qui est exactement le contraire de ce qu'on veut a deux.
@@ -1494,13 +1541,11 @@ function djEnnemi(e, etage, niveauBonus) {
 function djBoss(e, etage) {
   var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
   if (!pool.length) return null;
-  // LE GARDIEN EST AU-DESSUS DE L'EQUIPE, et c'est le seul du donjon a l'etre. Dans
-  // Explorers of Sky, la Fleche du Temps se grimpe au niveau 39 contre des habitants de
-  // 42 a 46 : la marche de fin est un vrai mur, apres une descente qu'on dominait.
+  var f = djBossForce(e.palier);
   // Cale sur `djNiveauCible`, qui vaut desormais une PART de l'equipe, il serait retombe
   // a sa hauteur — c'est donc l'equipe elle-meme qu'on lit.
-  var niv = Math.max(2, Math.round(djNiveauEquipe(e)) + 2);
-  var plafond = djTotalEquipe(e, niv) * DJ_MARGE_BOSS;
+  var niv = Math.max(2, Math.round(djNiveauEquipe(e)) + f.niveau);
+  var plafond = djTotalEquipe(e, niv) * f.marge;
   // LE PLUS FORT QUI TIENNE SOUS LE PLAFOND : un gardien tire au hasard dans le pot
   // rendait la fin de donjon tantot impossible, tantot decevante.
   var choisi = function (liste) {
@@ -1532,7 +1577,7 @@ function djBoss(e, etage) {
   var b = djActeur(id, niv, 'ennemi', 0);
   djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
   b.boss = true;
-  b.pvMax = Math.round(b.pvMax * 1.6);
+  b.pvMax = Math.round(b.pvMax * f.vie);
   b.pv = b.pvMax;
   return b;
 }
@@ -1701,11 +1746,62 @@ function djPose(e, etage) {
   if (e.dernier ? etage >= e.dernier : etage % 12 === 0) {
     var b = djBoss(e, etage);
     if (b) {
+      /* OU IL SE TIENT. Au centre de sa salle, un cran a cote si l'escalier y est —
+       * mais ce cran pouvait tomber sur un mur, et le gardien etait alors abandonne
+       * SANS UN MOT : une descente sur quatre se terminait sans combat final (mesure :
+       * 15 etages finaux sur 20 en avaient un). On balaie donc la salle jusqu'a trouver
+       * une place, et l'on n'y renonce que si elle est pleine. */
       var sb = c.salles[c.salles.length - 1] || c.salles[0];
       var cb = djCentre(sb);
-      b.x = cb.x; b.y = cb.y === e.escalier.y ? cb.y + 1 : cb.y;
+      var place = null;
+      for (var by = sb.y; by < sb.y + sb.h && !place; by++) {
+        for (var bx = sb.x; bx < sb.x + sb.w && !place; bx++) {
+          // on garde la case libre la plus proche du centre
+          if (bx === e.escalier.x && by === e.escalier.y) continue;
+          if (!djPassable(e, bx, by) || djActeurEn(e, bx, by)) continue;
+          if (!place || djD2(bx, by, cb.x, cb.y) < djD2(place.x, place.y, cb.x, cb.y)) {
+            place = { x: bx, y: by };
+          }
+        }
+      }
+      b.x = place ? place.x : cb.x; b.y = place ? place.y : cb.y;
       b.ax = b.x; b.ay = b.y;
-      if (djPassable(e, b.x, b.y)) { e.acteurs.push(b); e.boss = b; }
+      if (place) {
+        e.acteurs.push(b); e.boss = b;
+        /* SES GARDES, un de plus tous les quatre paliers. C'est Team Skull — Skuntank
+         * ne se bat jamais seul, ses deux Smogogo font la moitie du probleme — puis
+         * Dusknoir et ses QUATRE Sableye en haut de la Tour du Temps. Ils sont poses
+         * AUTOUR de lui, dans sa salle : ailleurs ils ne seraient que des ennemis de
+         * plus sur un etage qui en compte deja neuf.
+         *
+         * Ce sont des SBIRES, pas des seconds : ils naissent au niveau du PREMIER etage
+         * du donjon, celui qu'on dominait en arrivant. Mesure faite, quatre ennemis a la
+         * hauteur de l'equipe autour d'un gardien tuent en UN tour — ce n'est plus un
+         * combat. A hauteur de pietaille, on tient deux tours au contact de tout le
+         * monde, ce qui veut dire qu'on gagne en ne restant pas au contact de tout le
+         * monde : on les prend dans le couloir, un par un, comme dans le vrai jeu. */
+        var gardes = djBossForce(e.palier).gardes;
+        /* Les places de la salle, de la plus proche du gardien a la plus lointaine. Se
+         * limiter a ses huit voisines en perdait un ou deux des qu'il se tenait pres
+         * d'un mur : ils doivent etre AUTOUR de lui, pas colles a lui. */
+        var places = [];
+        for (var gy = sb.y; gy < sb.y + sb.h; gy++) {
+          for (var gx = sb.x; gx < sb.x + sb.w; gx++) {
+            if (gx === e.escalier.x && gy === e.escalier.y) continue;
+            if (!djPassable(e, gx, gy) || djActeurEn(e, gx, gy)) continue;
+            places.push({ x: gx, y: gy, d: djD2(gx, gy, b.x, b.y) });
+          }
+        }
+        places.sort(function (u, v) { return u.d - v.d; });
+        places.forEach(function (q) {
+          if (gardes <= 0 || djActeurEn(e, q.x, q.y)) return;
+          var g = djEnnemi(e, 1);          // ... d'ou le `1` : le niveau du premier etage
+          if (!g) { gardes = 0; return; }
+          g.x = q.x; g.y = q.y; g.ax = q.x; g.ay = q.y;
+          g.garde = true;
+          e.acteurs.push(g); gardes--;
+        });
+      }
     }
   }
   var combien = Math.min(3 + etage, 9);

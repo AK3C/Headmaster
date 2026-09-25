@@ -1661,17 +1661,84 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     const arene2 = equipe(12, 'grotte');
     ctx.DJ_MONDE.boss.grotte = ['colosse'];          // BST 610 : hors de portee
     const gard = ctx.djBoss(arene2, 5);
-    const ratioG = ctx.djTotalDe(gard.base, gard.niveau) / ctx.djTotalEquipe(arene2);
-    ok('le gardien reste sous SON plafond de 35 %, meme si son pot ne contient que des colosses',
+    const ratioG = ctx.djTotalDe(gard.base, gard.niveau) / ctx.djTotalEquipe(arene2, gard.niveau);
+    ok('le gardien reste sous SON plafond, meme si son pot ne contient que des colosses',
       gard.nom + ' niv ' + gard.niveau + ' a +' + Math.round((ratioG - 1) * 100) + ' % de stats',
-      gard.espece !== 'colosse' && ratioG <= 1.35);
+      gard.espece !== 'colosse' && ratioG <= ctx.DJ_MARGE_BOSS_FIN);
+
+    /* ============ CE QUE LE GARDIEN GAGNE EN AVANCANT DANS L'AVENTURE ==========
+     * Dans Donjon Mystere les boss racontent la progression : Skuntank et ses deux
+     * Smogogo se battent tot, Dusknoir arrive avec QUATRE Sableye, Primal Dialga
+     * ecrase, et le post-game remet une couche au-dessus de la fin de l'histoire.
+     *
+     * Ici trois choses montent avec le palier — niveau, stats, vie — mais la quatrieme
+     * est la seule qui monte sans buter sur la formule : le NOMBRE DE GARDES. La
+     * formule de Donjon Mystere SOUSTRAIT la defense ; passe un certain ecart de stats,
+     * la defense du gardien depasse notre attaque et chacun de nos coups retombe au
+     * plancher d'un point. Mesure a +35 % : 37 coups pour l'abattre a haut niveau. Ce
+     * n'est pas de la difficulte, c'est une saturation — d'ou le plafond a +12 %.
+     */
+    {
+      const f1 = ctx.djBossForce(1), f20 = ctx.djBossForce(20), f60 = ctx.djBossForce(60);
+      ok('le gardien monte en grade avec le palier : niveau, stats et vie',
+        'palier 1 : +' + f1.niveau + ' niv, x' + f1.marge.toFixed(2) + ' stats, x'
+          + f1.vie.toFixed(1) + ' vie | palier 20 : +' + f20.niveau + ' niv, x'
+          + f20.marge.toFixed(2) + ', x' + f20.vie.toFixed(1),
+        f20.niveau > f1.niveau && f20.marge > f1.marge && f20.vie > f1.vie);
+      ok('... et il n enfle plus passe le vingtieme : c est l equipe qui continue',
+        'palier 20 : ' + JSON.stringify(f20) + ' | palier 60 : ' + JSON.stringify(f60),
+        JSON.stringify(f20) === JSON.stringify(f60));
+      ok('... ses stats restent sous le seuil ou la formule sature et nos coups font 1',
+        'au plus haut : x' + f60.marge.toFixed(2) + ' (a x1.35, 37 coups pour l abattre)',
+        f60.marge <= 1.15);
+      ok('... mais il finit par ne plus venir SEUL : un garde tous les quatre paliers',
+        [1, 4, 8, 12, 16, 20, 40].map((p2) => 'p' + p2 + ':' + ctx.djBossForce(p2).gardes).join(' '),
+        f1.gardes === 0 && ctx.djBossForce(4).gardes === 1
+          && ctx.djBossForce(16).gardes === 4 && f60.gardes === 4);
+
+      /* ET CES GARDES SONT DE LA PIETAILLE. Quatre ennemis a la hauteur de l'equipe
+       * autour d'un gardien tuent en UN tour, mesure faite : ce n'est plus un combat.
+       * Les Sableye de Dusknoir sont du menu fretin — ils genent, ils ne tuent pas. */
+      const arene = (graine, palier, niv) => {
+        const e2 = { graine, etage: 3, dernier: 3, palier, tour: 0, journal: [],
+          flottants: [], types: {},
+          acteurs: [perso('pousse', niv, 'joueur', 1), perso('braise', niv, 'joueur', 2)] };
+        ctx.djPose(e2, 3);
+        return e2;
+      };
+      /* Palier 17 et non 16 : `djBiome` tourne sur quatre decors et le monde factice
+       * de ce banc n'en peuple que deux. Les paliers en foret sont 1, 5, 9, 13, 17 —
+       * et le dix-septieme a bien ses quatre gardes. */
+      const fin = arene(7, 17, 40);
+      const sbires = fin.acteurs.filter((a) => a.garde);
+      ok('le gardien d un palier avance est escorte, et ses gardes sont de la pietaille',
+        (fin.boss ? fin.boss.nom + ' niv ' + fin.boss.niveau : 'pas de gardien')
+          + ' · ' + sbires.length + ' gardes niv ' + sbires.map((a) => a.niveau).join('/')
+          + ' pour une equipe de 40',
+        !!fin.boss && sbires.length >= 3
+          && sbires.every((a) => a.niveau < fin.boss.niveau * 0.7));
+      ok('... et ils se tiennent AUTOUR de lui, dans sa salle',
+        'la plus lointaine est a ' + Math.max(0, ...sbires.map((a) =>
+          Math.max(Math.abs(a.x - fin.boss.x), Math.abs(a.y - fin.boss.y)))) + ' cases',
+        sbires.length > 0 && sbires.every((a) =>
+          Math.max(Math.abs(a.x - fin.boss.x), Math.abs(a.y - fin.boss.y)) <= 3));
+
+      /* UN DONJON SANS COMBAT FINAL. La place du gardien etait le centre de sa salle,
+       * un cran a cote si l'escalier s'y trouvait — et ce cran pouvait tomber sur un
+       * mur. Il etait alors abandonne SANS UN MOT : mesure, 15 etages finaux sur 20
+       * avaient un gardien. On balaie desormais la salle jusqu'a trouver une place. */
+      let avec = 0;
+      for (let g = 0; g < 20; g++) if (arene(100 + g, 5, 15).boss) avec++;
+      ok('un dernier etage a TOUJOURS son gardien : il n est plus abandonne sur un mur',
+        avec + '/20 etages finaux en ont un (15/20 avant)', avec === 20);
+    }
     /* Le contrat exact, celui qui tient quel que soit le pot : le gardien est le PLUS
      * FORT de tout ce qui rentre sous son plafond. Dire « nettement au-dessus d'un
      * ennemi ordinaire » serait faux dans un biome qui ne contient que deux especes —
      * sur le vrai pokedex il sort a +35 %, ici le biome n'a rien de plus dur a offrir. */
     const dispo = ['gnark', 'colosse'].map((id) => ({ id,
       t: ctx.djTotalDe(ctx.djFiche(id).s, gard.niveau) }))
-      .filter((x) => x.t <= ctx.djTotalEquipe(arene2) * 1.35);
+      .filter((x) => x.t <= ctx.djTotalEquipe(arene2, gard.niveau) * ctx.DJ_MARGE_BOSS_FIN);
     ok('... et c est le PLUS FORT que le biome ait a offrir sous ce plafond',
       gard.nom + ' (' + Math.round(ctx.djTotalDe(gard.base, gard.niveau)) + ') contre '
         + dispo.map((x) => x.id + ' ' + Math.round(x.t)).join(', '),
