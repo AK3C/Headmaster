@@ -337,7 +337,7 @@ le stockage du hub est intact au retour.
 
 ---
 
-## 11 — Les coups critiques  ·  COURT  ·  FAIT — (commit en cours)
+## 11 — Les coups critiques  ·  COURT  ·  FAIT — 5c90d41
 
 **Le vrai jeu.** Un coup sur huit passe en critique et frappe une fois et demie plus
 fort, et certaines attaques le cherchent.
