@@ -1,0 +1,315 @@
+'use strict';
+/* ============================================================================
+ * DONJON MYSTERE — LE SON
+ *
+ * Quatrieme fichier du jeu, charge apres les trois autres et par LES DEUX PAGES —
+ * `arcade.html` et `duo.html`. Comme eux : scripts ordinaires, une seule portee, `var`
+ * et `function` au premier niveau. Le salon (`lib/duo.js`) ne le charge PAS : il
+ * n'arbitre pas du bruit, et un `AudioContext` dans un `vm` n'existe pas.
+ *
+ * TROIS DECISIONS PORTENT TOUT LE RESTE.
+ *
+ * 1. LE SON EST DECLENCHE PAR L'ECRAN, JAMAIS PAR LES REGLES. En ligne, `djFrappe`
+ *    tourne sur le VPS : un `djSon('coup')` pose dedans ne ferait de bruit sur AUCUN des
+ *    deux ecrans. On OBSERVE donc la partie a chaque image (`djSonVeille`) — les coups
+ *    qui apparaissent, les PV qui tombent a zero, l'etage qui change, le niveau qui
+ *    monte — et l'on sonne ce qui est neuf. Le meme code marche en local et en ligne,
+ *    parce que les deux recoivent les memes tableaux.
+ *
+ * 2. RIEN N'EST TELECHARGE POUR LES BRUITAGES. Un coup, un K.O., un etage : quelques
+ *    oscillateurs et une enveloppe. Zero fichier a heberger, zero droit a demander,
+ *    zero octet dans le depot — et ca demarre a la milliseconde ou on en a besoin.
+ *    Seuls les CRIS sont de vrais fichiers, et ils sont relayes comme les sprites
+ *    (`/api/pmd/cri/<espece>.mp3`).
+ *
+ * 3. iOS NE LAISSE SORTIR AUCUN SON AVANT UN GESTE. L'`AudioContext` nait `suspended`
+ *    et le reste tant que l'utilisateur n'a rien touche : on le cree donc au PREMIER
+ *    contact (`djSonReveille`, branche sur `pointerdown` et `keydown`), pas au
+ *    chargement de la page. Sans ca, tout se joue dans le vide et l'on cherche pendant
+ *    une heure un bug qui n'existe pas.
+ * =========================================================================== */
+
+var DJ_SON = true;            // l'interrupteur, garde d'une partie a l'autre
+var DJ_AUDIO = null;          // l'AudioContext, cree au premier geste
+var DJ_SON_BRUIT = null;      // le tampon de bruit blanc, fabrique une fois
+var DJ_CRIS = {};             // les cris deja demandes : un `Audio` par espece
+
+try { DJ_SON = localStorage.getItem('pd_dj_son') !== '0'; } catch (e) {}
+
+/**
+ * LE CONTEXTE NAIT AU PREMIER GESTE. Appele par les ecouteurs poses plus bas, et par
+ * n'importe quel ecran qui veut s'assurer qu'on peut parler.
+ */
+function djSonReveille() {
+  if (!DJ_SON) return null;
+  try {
+    var A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!DJ_AUDIO) DJ_AUDIO = new A();
+    if (DJ_AUDIO.state === 'suspended' && DJ_AUDIO.resume) DJ_AUDIO.resume();
+    return DJ_AUDIO;
+  } catch (e) { return null; }
+}
+
+/** Couper le son, ou le rendre. L'etat tient d'une session a l'autre : un jeu qui se met
+ *  a parler sans qu'on puisse le taire se ferme. */
+function djSonCoupe(on) {
+  DJ_SON = on === undefined ? !DJ_SON : !!on;
+  try { localStorage.setItem('pd_dj_son', DJ_SON ? '1' : '0'); } catch (e) {}
+  if (!DJ_SON && DJ_AUDIO && DJ_AUDIO.suspend) { try { DJ_AUDIO.suspend(); } catch (e) {} }
+  if (DJ_SON) djSonReveille();
+  djSonBouton();
+  return DJ_SON;
+}
+
+function djSonBouton() {
+  var b = (typeof $ === 'function') ? $('#djSon') : null;
+  if (!b) return;
+  // Des signes, pas des emoji : le haut-parleur barre se dessine en carre vide sur tout
+  // ce qui n'embarque pas la police d'emoji, et c'est le bouton qu'on cherche en
+  // priorite quand on veut le silence.
+  b.textContent = DJ_SON ? '♪ SON' : '♪̸ MUET';
+  if (b.classList) b.classList.toggle('off', !DJ_SON);
+}
+
+/* ------------------------------------------------------------ les bruitages ---- */
+
+/** Une note : deux frequences (depart, arrivee), une duree, une forme d'onde. */
+function djBip(f0, f1, duree, forme, vol, retard) {
+  var c = DJ_AUDIO;
+  if (!c || !DJ_SON) return;
+  try {
+    var t = c.currentTime + (retard || 0);
+    var o = c.createOscillator();
+    var g = c.createGain();
+    o.type = forme || 'square';
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + duree);
+    // UNE ENVELOPPE, TOUJOURS. Un oscillateur qu'on coupe net claque — c'est le `clic`
+    // qu'on entend dans les bricolages WebAudio, et il s'entend plus que la note.
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol || 0.12), t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    o.connect(g); g.connect(c.destination);
+    o.start(t); o.stop(t + duree + 0.02);
+  } catch (e) {}
+}
+
+/** Un souffle : du bruit blanc filtre, pour ce qui frappe ou s'ecroule. */
+function djSouffle(duree, coupe, vol, retard) {
+  var c = DJ_AUDIO;
+  if (!c || !DJ_SON) return;
+  try {
+    if (!DJ_SON_BRUIT) {
+      var n = Math.floor(c.sampleRate * 0.5);
+      DJ_SON_BRUIT = c.createBuffer(1, n, c.sampleRate);
+      var d = DJ_SON_BRUIT.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    var t = c.currentTime + (retard || 0);
+    var s = c.createBufferSource();
+    s.buffer = DJ_SON_BRUIT;
+    var f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(coupe || 900, t);
+    var g = c.createGain();
+    g.gain.setValueAtTime(vol || 0.1, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    s.connect(f); f.connect(g); g.connect(c.destination);
+    s.start(t); s.stop(t + duree + 0.02);
+  } catch (e) {}
+}
+
+/**
+ * LE CATALOGUE. Un nom, un bruit — et c'est tout ce que le reste du jeu connait du son.
+ * Les noms qui ne servent pas encore (`critique`, `rate`) sont ecrits : ils appartiennent
+ * a des objectifs pris par d'autres, et le jour ou ils tombent il n'y aura qu'a appeler.
+ */
+function djSon(nom) {
+  if (!DJ_SON || !DJ_AUDIO) return;
+  switch (nom) {
+    case 'coup':                              // un coup ordinaire : un choc mat
+      djSouffle(0.09, 1100, 0.10);
+      djBip(190, 90, 0.09, 'square', 0.06);
+      break;
+    case 'fort':                              // super efficace : le meme, plus haut et double
+      djSouffle(0.10, 2200, 0.12);
+      djBip(420, 180, 0.10, 'square', 0.08);
+      djBip(700, 300, 0.09, 'triangle', 0.05, 0.05);
+      break;
+    case 'critique':
+      djSouffle(0.12, 3000, 0.14);
+      djBip(900, 220, 0.14, 'sawtooth', 0.09);
+      break;
+    case 'rate':                              // un souffle court : le coup passe a cote
+      djSouffle(0.13, 700, 0.05);
+      break;
+    case 'ko':                                // quelque chose tombe
+      djBip(300, 60, 0.42, 'sawtooth', 0.09);
+      djSouffle(0.30, 500, 0.07, 0.04);
+      break;
+    case 'etage':                             // trois notes qui montent : on descend d'un cran
+      djBip(330, 330, 0.10, 'triangle', 0.07);
+      djBip(440, 440, 0.10, 'triangle', 0.07, 0.10);
+      djBip(660, 660, 0.16, 'triangle', 0.08, 0.20);
+      break;
+    case 'niveau':                            // quatre notes, plus brillantes
+      djBip(523, 523, 0.08, 'square', 0.06);
+      djBip(659, 659, 0.08, 'square', 0.06, 0.08);
+      djBip(784, 784, 0.08, 'square', 0.06, 0.16);
+      djBip(1046, 1046, 0.20, 'square', 0.07, 0.24);
+      break;
+    case 'evoDebut':                          // l'avertissement : une note qui monte, longue
+      djBip(220, 660, 1.6, 'triangle', 0.05);
+      break;
+    case 'evoEclat':                          // l'eclat : un accord large
+      djBip(523, 1046, 0.7, 'triangle', 0.09);
+      djBip(659, 1318, 0.7, 'triangle', 0.06, 0.02);
+      djSouffle(0.5, 4000, 0.06);
+      break;
+    case 'piege':                             // deux notes fausses, vers le bas
+      djBip(160, 120, 0.18, 'sawtooth', 0.09);
+      djBip(110, 80, 0.22, 'sawtooth', 0.07, 0.08);
+      break;
+    case 'ramasse':
+      djBip(880, 1320, 0.09, 'triangle', 0.07);
+      break;
+    default: break;
+  }
+}
+
+/* ----------------------------------------------------------------- les cris ---- */
+
+/**
+ * LE CRI D'UNE ESPECE, relaye par nous (`/api/pmd/cri/<espece>.mp3`) et garde par le
+ * navigateur. On passe par `Audio` et non par le contexte : c'est un fichier, il n'y a
+ * rien a synthetiser, et un `<audio>` se debrouille seul du decodage.
+ *
+ * Un cri absent n'est pas une panne — beaucoup de formes n'en ont pas, le serveur
+ * retombe deja sur l'espece de base et rend 404 s'il n'y a vraiment rien. On ne
+ * redemande pas : l'objet reste en cache avec sa source morte.
+ */
+function djCri(espece) {
+  if (!DJ_SON || !espece || typeof Audio !== 'function') return;
+  try {
+    var id = String(espece).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!id) return;
+    if (!DJ_CRIS[id]) {
+      DJ_CRIS[id] = new Audio(api('/api/pmd/cri/' + id + '.mp3'));
+      DJ_CRIS[id].volume = 0.45;
+    }
+    var a = DJ_CRIS[id];
+    a.currentTime = 0;
+    var p = a.play();
+    if (p && p.catch) p.catch(function () {});
+  } catch (e) {}
+}
+
+/* --------------------------------------------------------------- la veille ---- */
+
+/* CE QU'ON A DEJA SONNE. La memoire est remise a plat quand la partie change d'etage ou
+ * qu'elle disparait : sans ca, revenir sur un etage rejouerait tout ce qui s'y etait
+ * passe, et un bulletin complet du duo sonnerait l'etage entier d'un coup. */
+var DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null };
+
+function djSonOublie() {
+  DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null };
+}
+
+/**
+ * LA VEILLE — appelee a chaque image par les deux ecrans. Elle ne connait rien du jeu :
+ * elle regarde ce qui a CHANGE depuis l'image d'avant et sonne ce qui est neuf. C'est ce
+ * qui la rend valable en ligne, ou toutes les decisions sont prises ailleurs.
+ */
+function djSonVeille(e) {
+  if (!DJ_SON || !DJ_AUDIO || !e) { if (!e) djSonOublie(); return; }
+  // une autre partie : on oublie tout plutot que de sonner son premier tour
+  if (DJ_SON_ETAT.partie !== e) {
+    djSonOublie();
+    DJ_SON_ETAT.partie = e;
+    DJ_SON_ETAT.etage = e.etage;
+    (e.acteurs || []).forEach(function (a) {
+      DJ_SON_ETAT.pv[djSonCle(a)] = a.pv;
+      if (a.joueur) DJ_SON_ETAT.niveau[a.joueur] = a.niveau;
+    });
+    DJ_SON_ETAT.coup = (e.coups || []).length;
+    return;
+  }
+
+  // L'ETAGE : trois notes, et le cri du premier heros. On ne crie qu'ICI et a
+  // l'evolution — un cri par coup rendrait le donjon invivable.
+  if (e.etage !== DJ_SON_ETAT.etage) {
+    DJ_SON_ETAT.etage = e.etage;
+    DJ_SON_ETAT.coup = (e.coups || []).length;
+    djSon('etage');
+    var chef = (e.acteurs || []).filter(function (a) { return a.k === 'joueur' && a.pv > 0; })[0];
+    if (chef) setTimeout(function () { djCri(chef.espece); }, 420);
+  }
+
+  // LES COUPS. `e.coups` ne fait que grandir pendant un tour et se vide au suivant : on
+  // compare la LONGUEUR, pas les instants — un `t0` peut etre dans le futur (les coups
+  // d'un tour sont echelonnes) et l'on sonnerait avant que le coup soit parti.
+  var n = (e.coups || []).length;
+  if (n > DJ_SON_ETAT.coup) {
+    for (var i = DJ_SON_ETAT.coup; i < n; i++) {
+      var c = e.coups[i];
+      var retard = Math.max(0, ((c && c.t0) || 0) - Date.now()) / 1000;
+      // le son suit l'IMPACT, pas la decision : les coups d'un tour se suivent a
+      // l'ecran, ils doivent se suivre a l'oreille.
+      setTimeout(function () { djSon('coup'); }, Math.min(2000, retard * 1000));
+    }
+  }
+  DJ_SON_ETAT.coup = n;
+
+  (e.acteurs || []).forEach(function (a) {
+    var cle = djSonCle(a);
+    var avant = DJ_SON_ETAT.pv[cle];
+    // QUELQUE CHOSE TOMBE : un acteur qui passe a zero, qu'il soit a nous ou en face.
+    if (avant !== undefined && avant > 0 && a.pv <= 0) djSon('ko');
+    DJ_SON_ETAT.pv[cle] = a.pv;
+    if (a.joueur) {
+      var nv = DJ_SON_ETAT.niveau[a.joueur];
+      if (nv !== undefined && a.niveau > nv) djSon('niveau');
+      DJ_SON_ETAT.niveau[a.joueur] = a.niveau;
+    }
+  });
+
+  /* L'EVOLUTION a deux sons : la note longue qui monte pendant l'avertissement, et
+   * l'accord de l'eclat — suivi du CRI DE LA NOUVELLE ESPECE, qui est la recompense. */
+  var evoCle = e.evo ? (e.evo.joueur + ':' + e.evo.nom1 + ':' + e.evo.t0) : '';
+  if (evoCle && evoCle !== DJ_SON_ETAT.evo) {
+    DJ_SON_ETAT.evo = evoCle;
+    DJ_SON_ETAT.eclat = false;
+    djSon('evoDebut');
+  }
+  if (e.evo && !DJ_SON_ETAT.eclat && typeof djEvoPhase === 'function') {
+    var ph = djEvoPhase(e, Date.now());
+    if (ph && ph.acte === 'eclat') {
+      DJ_SON_ETAT.eclat = true;
+      djSon('evoEclat');
+      var neuf = e.evo.espece1 || '';
+      setTimeout(function () { djCri(neuf); }, 500);
+    }
+  }
+  if (!e.evo) DJ_SON_ETAT.evo = '';
+}
+
+/** De quoi reconnaitre un acteur d'une image a l'autre. Un heros a sa place ; un ennemi
+ *  n'a pas d'identite stable en ligne — son espece et sa case suffisent a ne pas sonner
+ *  deux fois le meme K.O. */
+function djSonCle(a) {
+  return a.joueur ? ('j' + a.joueur) : (a.espece + '@' + a.x + ',' + a.y);
+}
+
+/* ------------------------------------------------------------- le branchement -- */
+
+(function () {
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  // LE PREMIER GESTE OUVRE LE SON. En capture, et sur les deux evenements : sur un iPad
+  // il n'y a pas de clavier, sur un ordinateur on peut jouer sans toucher l'ecran.
+  var ouvre = function () { djSonReveille(); };
+  document.addEventListener('pointerdown', ouvre, true);
+  document.addEventListener('keydown', ouvre, true);
+  var b = (typeof $ === 'function') ? $('#djSon') : null;
+  if (b) { b.onclick = function () { djSonCoupe(); }; djSonBouton(); }
+}());

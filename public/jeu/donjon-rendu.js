@@ -524,12 +524,25 @@ function djSacRend() {
  * fois (`djRendBas` a l'arcade, `duoDessineBas` chez l'ami), et un objet tenu qui ne
  * se verrait que d'un cote serait exactement le bug qu'on a deja paye trois fois.
  */
+/** Trois lettres pour un objet tenu : ce qu'il pousse, pas comment il s'appelle. */
+function djTenuCourt(o) {
+  if (!o) return '';
+  if (o.t === 'bandeau') return 'ATQ';
+  if (o.t === 'ceinture') return 'DEF';
+  if (o.t === 'grelot') return 'SOIN';
+  if (o.t === 'echarpe') return String(o.ty || '').slice(0, 3).toUpperCase();
+  return String(o.t).slice(0, 3).toUpperCase();
+}
+
 function djTenuRend(n, a) {
   var d = $('#djT' + n);
   if (!d) return;
   var o = a && a.tenu;
   var f = djObjet(o);
-  d.textContent = f ? djObjetNom(o).replace(/^(\S{2}).*/, '$1').toUpperCase() : '';
+  // CE QU'IL FAIT, pas comment il s'appelle. Les deux premieres lettres du nom
+  // donnaient « BA », « CE », « EC », « GR » : quatre abreviations qu'il faut avoir
+  // apprises. Trois lettres qui disent l'effet se lisent sans rien savoir.
+  d.textContent = f ? djTenuCourt(o) : '';
   if (d.style) d.style.setProperty('--o', (f && f.col) || 'transparent');
   if (d.classList) d.classList.toggle('on', !!f);
   if (d.setAttribute) d.setAttribute('title', f ? (djObjetNom(o) + ' — ' + f.d) : '');

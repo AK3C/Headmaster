@@ -4432,6 +4432,41 @@ async function psSprite(jeu, fichier, res) {
   return send(res, 200, r.body, entete);
 }
 
+/* ================================================== LES CRIS, RELAYES ======
+ * Comme les sprites, et pour les memes raisons : le fichier est chez eux
+ * (`play.pokemonshowdown.com/audio/cries/<espece>.mp3`), on le sert sous NOTRE origine
+ * et on le garde sur le disque. Un `<audio>` pointe droit chez eux marcherait, mais on
+ * dependrait d'un tiers a chaque cri, et la page du duo est servie par le salon — qui,
+ * lui, n'a le droit de parler qu'a nous.
+ *
+ * LES FORMES N'ONT PAS DE CRI A ELLES : `raichualola.mp3` rend 404 la ou `raichu.mp3`
+ * existe. On retombe donc sur l'espece de BASE, que le dex nous donne — sans ce repli,
+ * les Pokemon regionaux seraient muets, et ce sont justement ceux qu'on remarque.
+ */
+const PS_CRIS_DIR = path.join(STATE_DIR, 'ps-cries');
+
+async function psCri(id, res) {
+  if (!/^[a-z0-9]{1,40}$/.test(id)) return send(res, 400, { error: 'espece invalide' });
+  const entete = { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=604800' };
+  const local = path.join(PS_CRIS_DIR, id + '.mp3');
+  if (fs.existsSync(local)) return send(res, 200, fs.readFileSync(local), entete);
+  const essaie = async (nom) => {
+    const r = await psGet('https://play.pokemonshowdown.com/audio/cries/' + nom + '.mp3', true);
+    return (!r.error && r.status === 200 && r.body && r.body.length > 512) ? r.body : null;
+  };
+  let corps = await essaie(id);
+  if (!corps) {
+    // la forme n'a pas de cri : on demande celui de l'espece de base
+    const dex = pmdDex('pokedex') || {};
+    const base = dex[id] && dex[id].baseSpecies
+      ? String(dex[id].baseSpecies).toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+    if (base && base !== id) corps = await essaie(base);
+  }
+  if (!corps) return send(res, 404, { error: 'cri absent' });
+  try { fs.mkdirSync(PS_CRIS_DIR, { recursive: true }); fs.writeFileSync(local, corps); } catch (e) {}
+  return send(res, 200, corps, entete);
+}
+
 /**
  * LE TYPE ET LA PUISSANCE D'UNE ATTAQUE — pris dans le dex du simulateur local.
  *
@@ -5761,6 +5796,11 @@ async function handle(req, res, url) {
   }
   if (req.method === 'GET' && p.startsWith('/api/pmd/f/')) {
     return pmdFichier(decodeURIComponent(p.slice('/api/pmd/f/'.length)), res);
+  }
+  // LE CRI D'UNE ESPECE. Sous `/api/pmd/` comme le reste du donjon : c'est ce prefixe
+  // que le salon du jeu a deux est autorise a relayer, et l'ami doit entendre aussi.
+  if (req.method === 'GET' && p.startsWith('/api/pmd/cri/')) {
+    return psCri(decodeURIComponent(p.slice('/api/pmd/cri/'.length)).replace(/\.mp3$/, ''), res);
   }
 
   if (req.method === 'GET' && p === '/api/ps/moves') {

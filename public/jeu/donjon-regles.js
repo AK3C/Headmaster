@@ -1695,19 +1695,19 @@ var DJ_OBJETS = {
   // LES BAIES : on se soigne, on se guerit.
   oran: { f: 'baie', nom: 'Baie Oran', col: '#6fbf5a', d: 'rend 30 % des PV' },
   sitrus: { f: 'baie', nom: 'Baie Sitrus', col: '#3f9a34', d: 'rend 60 % des PV' },
-  pecha: { f: 'baie', nom: 'Baie Pecha', col: '#e88ab5', d: 'reveille et guerit' },
+  pecha: { f: 'baie', nom: 'Baie Pecha', col: '#e88ab5', d: 'réveille et guérit' },
   // LES GRAINES : un effet, tout de suite, sur celui qui croque ou sur ce qu'il vise.
-  bombe: { f: 'graine', nom: 'Graine Bombe', col: '#d0603a', d: 'frappe la case d en face' },
-  reveil: { f: 'graine', nom: 'Graine Reveil', col: '#e0c24a', d: 'reveille l equipe' },
-  vol: { f: 'graine', nom: 'Graine de Vol', col: '#7fc7e8', d: 'l equipe rejoint l escalier' },
+  bombe: { f: 'graine', nom: 'Graine Bombe', col: '#d0603a', d: 'frappe la case d’en face' },
+  reveil: { f: 'graine', nom: 'Graine Réveil', col: '#e0c24a', d: 'réveille l’équipe' },
+  vol: { f: 'graine', nom: 'Graine de Vol', col: '#7fc7e8', d: 'l’équipe rejoint l’escalier' },
   // LES ORBES : un effet de SALLE, et c'est pour ca qu'ils sont rares.
   osommeil: { f: 'orbe', nom: 'Orbe de Sommeil', col: '#8a7ad6', d: 'endort la salle' },
-  orappel: { f: 'orbe', nom: 'Orbe de Rappel', col: '#bc8cff', d: 'rappelle l equipe a soi' },
-  ovision: { f: 'orbe', nom: 'Orbe de Vision', col: '#d9d2b0', d: 'revele l etage' },
+  orappel: { f: 'orbe', nom: 'Orbe de Rappel', col: '#bc8cff', d: 'rappelle l’équipe à soi' },
+  ovision: { f: 'orbe', nom: 'Orbe de Vision', col: '#d9d2b0', d: 'révèle l’étage' },
   // LES OBJETS TENUS : un par heros, pris dans le sac, et ils ne s'empilent pas.
-  bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de degats donnes' },
-  ceinture: { f: 'tenu', nom: 'Ceinture de Defense', col: '#4a7fb5', d: '-10 % de degats recus' },
-  echarpe: { f: 'tenu', nom: 'Echarpe', col: '#d29922', d: '+20 % sur un type' },
+  bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de dégâts donnés' },
+  ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
+  echarpe: { f: 'tenu', nom: 'Écharpe', col: '#d29922', d: '+20 % sur un type' },
   grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
 };
 
@@ -1719,7 +1719,7 @@ function djObjet(o) { return (o && DJ_OBJETS[o.t]) || null; }
 function djObjetNom(o) {
   var f = djObjet(o);
   if (!f) return '?';
-  return (o.t === 'echarpe' && o.ty) ? ('Echarpe ' + o.ty) : f.nom;
+  return (o.t === 'echarpe' && o.ty) ? ('Écharpe ' + o.ty) : f.nom;
 }
 
 /* CE QU'ON TROUVE, ET A QUELLE FREQUENCE. Les baies portent la moitie du tirage parce
@@ -1825,7 +1825,7 @@ function djUtilise(e, a, i) {
     var avant = a.tenu;
     a.tenu = o;
     if (avant) e.sac.push(avant);
-    djDit(e, a.nom + ' s equipe de ' + djObjetNom(o) + '.', 'bien');
+    djDit(e, a.nom + ' s’équipe de ' + djObjetNom(o) + '.', 'bien');
     return true;
   }
 
@@ -1843,7 +1843,7 @@ function djUtilise(e, a, i) {
     djDit(e, a.nom + ' croque ' + f.nom + ' et retrouve ses esprits.', 'bien');
   } else if (o.t === 'reveil') {
     djEquipe(e).forEach(function (h) { h.dort = 0; if (h.statut) h.statut = null; });
-    djDit(e, 'La Graine Reveil secoue toute l equipe.', 'bien');
+    djDit(e, 'La Graine Réveil secoue toute l’équipe.', 'bien');
   } else if (o.t === 'bombe') {
     var d = djDelta(a.dir);
     var c = djActeurEn(e, a.x + d[0], a.y + d[1]);
@@ -1853,13 +1853,13 @@ function djUtilise(e, a, i) {
       c.touche = Date.now();
       djCoup(e, c, f.col, Date.now());
       djFlotte(e, c, '-' + pts, '#ff9d8a');
-      djDit(e, 'La Graine Bombe eclate sur ' + c.nom + '. -' + pts + ' PV.', 'bien');
+      djDit(e, 'La Graine Bombe éclate sur ' + c.nom + '. -' + pts + ' PV.', 'bien');
       if (c.pv <= 0) {
         djDit(e, c.nom + ' est vaincu.', 'bien');
         if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
       }
     } else {
-      djDit(e, 'La Graine Bombe eclate dans le vide.', '');
+      djDit(e, 'La Graine Bombe éclate dans le vide.', '');
     }
   } else if (o.t === 'vol') {
     var places = [{ x: e.escalier.x, y: e.escalier.y }]
@@ -1869,11 +1869,11 @@ function djUtilise(e, a, i) {
       var q = places[Math.min(k, places.length - 1)];
       if (q) djTeleporte(h, q.x, q.y);
     });
-    djDit(e, 'La Graine de Vol emporte l equipe jusqu a l escalier.', 'bien');
+    djDit(e, 'La Graine de Vol emporte l’équipe jusqu’à l’escalier.', 'bien');
   } else if (o.t === 'osommeil') {
     var vise = djOrbeCibles(e, a, true);
     vise.forEach(function (c) { c.dort = 4; });
-    djDit(e, 'L Orbe de Sommeil endort ' + (vise.length || 'aucun') + ' ennemi(s).', 'bien');
+    djDit(e, 'L’Orbe de Sommeil endort ' + (vise.length || 'aucun') + ' ennemi(s).', 'bien');
   } else if (o.t === 'orappel') {
     var libres = djAutour(e.carte, a.x, a.y).filter(function (q) {
       return djPassable(e, q.x, q.y) && !djActeurEn(e, q.x, q.y);
@@ -1888,14 +1888,14 @@ function djUtilise(e, a, i) {
       if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1) return;
       djTeleporte(c, libres[n].x, libres[n].y); n++;
     });
-    djDit(e, 'L Orbe de Rappel ramene ' + (n || 'personne') + ' a vos cotes.', 'bien');
+    djDit(e, 'L’Orbe de Rappel ramène ' + (n || 'personne') + ' à vos côtés.', 'bien');
   } else if (o.t === 'ovision') {
     /* LE DRAPEAU, PAS `e.vu`. Le champ de vision n'est rempli que par le DESSIN et ne
      * traverse jamais le reseau (voir `etat()` dans `lib/duo.js`) : un orbe qui
      * ecrirait dedans ne revelerait rien chez l'ami. `e.revele` voyage, lui, et le
      * rendu le lit comme « tout est decouvert ». */
     e.revele = true;
-    djDit(e, 'L Orbe de Vision devoile l etage entier.', 'bien');
+    djDit(e, 'L’Orbe de Vision dévoile l’étage entier.', 'bien');
   }
   return true;
 }

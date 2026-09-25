@@ -542,6 +542,9 @@ function djBoucle() {
      * fin : c'est le seul instant ou la plaque du bas change de Pokemon. */
     if (djEvoAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
     djDessine();
+    // LE SON SUIT LE DESSIN, et pour la meme raison : en ligne, les decisions sont
+    // prises sur le VPS — seul l'ecran voit ce qui arrive, seul lui peut le sonner.
+    if (typeof djSonVeille === 'function') djSonVeille(DJ);
     djBatRend();
     djBoucle();
   });

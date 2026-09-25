@@ -396,7 +396,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
          pour choisir. Un mode ou le tour part tout seul sans compte a rebours visible
          se vit comme une main qui joue a votre place. -->
     <div id="djBat"><i></i></div>
-    <div id="djBoutons"><button id="djLive" title="tour par tour, ou tour minuté">▪ TOUR PAR TOUR</button><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
+    <div id="djBoutons"><button id="djLive" title="tour par tour, ou tour minuté">▪ TOUR PAR TOUR</button><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djSon" title="couper le son">♪ SON</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
     <div id="djJournal"></div>
   </div>
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le
@@ -420,6 +420,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <!-- LA CARTE DE FIN. Elle ne remplace pas le donjon, elle se pose dessus : on veut
        voir OU l'on est tombe, et sur quel etage le gardien a cede. -->
   <div id="djFin"><div class="fin" id="djFinIn"></div></div>
+  <div id="djBas">
   <!-- LA FENETRE DU SAC. Huit cases partagees par l'equipe ; `djSacRend` (dans le RENDU)
      la remplit, donc l'ami voit exactement la meme. Elle recouvre la plaque du bas et
      non l'ecran entier : on choisit un objet en regardant encore le donjon. -->
@@ -427,7 +428,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div class="haut"><span id="djSacT">SAC</span><button id="djSacX">fermer</button></div>
   <div class="cases" id="djSacC"></div>
 </div></div>
-  <div id="djBas">
     <div class="jr j1" id="djP1">
       <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="tenu" id="djT1"></span><span class="c" id="djC1">stylet</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
       <div class="atk" id="djA1"></div>
@@ -2524,6 +2524,7 @@ window.api = api;
      fait au premier niveau. -->
 <script src="/jeu/donjon-regles.js"></script>
 <script src="/jeu/donjon-rendu.js"></script>
+<script src="/jeu/donjon-son.js"></script>
 <script src="/jeu/donjon-ecran.js"></script>
 
 <script>

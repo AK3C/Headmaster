@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (472 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (489 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -693,6 +693,45 @@ Points a ne jamais perdre de vue :
   `@media (prefers-reduced-motion:reduce){*{transition:none!important}}`, les valeurs
   s'appliquent alors immediatement.
 
+- **LE SAC EST D'EQUIPE, HUIT CASES, ET IL COUTE LE TOUR** (objectifs 2 et 6). Le
+  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : trois baies, trois graines, trois
+  orbes, quatre objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
+  `djAgit` juste AVANT `djDeclenche` — un piege peut teleporter, et l'objet de la case
+  qu'on vient de quitter serait perdu sans qu'on l'ait vu) ; sac plein, on ne ramasse
+  pas et **le journal le dit**, sinon on croit avoir pris.
+  - **Utiliser est un CHOIX** (`{t:'objet', i}`), pas un geste d'ecran : il passe par
+    `djAgit` comme une attaque, donc il part par `/api/choix` et le jeu en ligne marche
+    sans une ligne de reseau en plus. C'est la seule facon de faire, et elle est
+    gratuite.
+  - **Un objet tenu ne se consomme pas, il s'equipe**, et celui qu'on portait retourne
+    dans la case qu'on vient de liberer — sinon changer d'objet en perd un.
+  - **Les effets multiplient** (`djTenuAttaque`, `djTenuDefense` dans `djDegats` ;
+    `djTenuRegen` en fin de tour) : additionner vaudrait beaucoup sur un petit coup et
+    rien sur un gros, comme pour le type et la meteo.
+  - **`e.sac` et `e.sol` voyagent a CHAQUE tour**, pas dans le bulletin complet : ils
+    bougent. `e.sac` se pose dans `djPose` en `|| []` — il appartient a la DESCENTE, pas
+    a l'etage — et l'ecran le resert depuis `DJ_SAUVE.sac`, garde par `djSolde` **a la
+    seule condition d'avoir boucle**. Tomber le perd, ce qui est deja la regle de
+    l'objectif 10.
+  - **L'ORBE DE VISION NE TOUCHE PAS `e.vu`.** Le champ de vision n'est rempli que par
+    le dessin et ne traverse jamais le reseau : il ne revelerait rien chez l'ami. C'est
+    `e.revele`, un booleen qui voyage, et il se lit **dans la mini-carte** — la vue du
+    donjon est deja entierement eclairee (`DJ_TOUT_VU`), la mini-carte est donc la seule
+    chose qu'un etage garde encore cachee.
+  - **La Graine de Vol NE GLISSE PAS** (`djTeleporte` : `at = 0`, `ax`/`ay` recales).
+    `djOu` interpole entre la case de depart et celle d'arrivee — un saut de vingt cases
+    se jouerait comme une traversee de la carte en 400 ms. Meme piege que le
+    teleporteur de l'objectif 18.
+  - **La fenetre du sac et la pastille de l'objet tenu sont dans `donjon-rendu.js`**
+    (`djSacRend`, `djTenuRend`), et le bouton SAC est la **cinquieme case** posee par
+    `djAttaquesRend` : l'ami a tout gratuitement. La fenetre recouvre la PLAQUE seule —
+    elle est posee dans `#djBas`, pas dans `#dj` : on choisit un objet en regardant
+    encore ou en est l'ennemi qui approche.
+  - **DEUX OBJETS TENUS SONT ECRITS MAIS PAS DISTRIBUES** : les lunettes attendent
+    l'objectif 12 (pas de rate a empecher aujourd'hui), la piece porte-bonheur
+    l'objectif 3 (pas d'argent a ramasser). Les poser donnerait deux objets qu'on
+    equipe et qui ne font RIEN — la faute que la feuille nomme elle-meme a propos des
+    talents. Un controle du banc verrouille leur absence du tirage.
 - **LES CHANTIERS DU DONJON SE PRENNENT DANS `OBJECTIFS-DONJON.md`, ET ON S'Y
   DECLARE.** Quinze objectifs y sont decrits (le sac, l'argent, les statuts, les
   talents, le son...), chacun avec une etiquette sur son titre : `COURT` ou `LONG`, puis

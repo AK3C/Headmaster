@@ -3921,5 +3921,157 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ============================================ LE SAC, LES OBJETS, CE QU'ON TIENT ===
+   *
+   * Un donjon sans ressource a gerer n'a qu'une seule decision : frapper ou marcher.
+   * Le sac en ajoute une troisieme, et elle coute le tour — c'est tout l'interet.
+   * Rien de tout ca ne se voit a l'oeil en jouant dix minutes : un objet qui ne se
+   * ramasse pas, une baie qui ne consomme pas sa case, un bandeau qui ne pousse rien,
+   * se constatent au bout d'une descente entiere ou jamais. */
+  {
+    const c = { w: 14, h: 6, mur: new Uint8Array(14 * 6).fill(1) };
+    for (let x = 1; x < 13; x++) for (let y = 1; y < 5; y++) c.mur[y * 14 + x] = 0;
+    c.salles = [{ x: 1, y: 1, w: 12, h: 4 }];
+    const neuf = () => ({ carte: c, vu: new Uint8Array(c.w * c.h), etage: 1, tour: 0,
+      journal: [], flottants: [], coups: [], traits: [], types: {}, liquide: new Set(),
+      escalier: { x: 12, y: 4 }, fini: '', acteurs: [], sac: [], sol: {} });
+
+    // ------------------------------------------------ ce qu'un etage pose au sol
+    {
+      const e = neuf();
+      ctx.djObjetPose(e, 1, ctx.djGraine(7));
+      const poses = Object.keys(e.sol);
+      ok('un etage pose trois ou quatre objets, dans ses salles',
+        poses.length + ' objets : ' + poses.map((k) => e.sol[k].t).join(', '),
+        poses.length >= 3 && poses.length <= 4);
+      ok('... jamais sur l escalier — un objet pris sans avoir marche n est pas trouve',
+        'escalier en ' + e.escalier.x + ',' + e.escalier.y,
+        !e.sol[e.escalier.x + ',' + e.escalier.y]);
+      ok('... et tous sont au catalogue',
+        poses.every((k) => !!ctx.djObjet(e.sol[k])), true);
+      // l'echarpe fige son type a la FABRICATION : sans ca elle changerait d'effet
+      // entre deux regards.
+      const ech = ctx.djObjetNeuf('echarpe', () => 0.5);
+      ok('une echarpe nait avec son type ecrit dessus',
+        ctx.djObjetNom(ech), 'Echarpe ' + ech.ty);
+    }
+
+    // ------------------------------------------------ ramasser en marchant dessus
+    {
+      const e = neuf();
+      const moi = perso('pousse', 10, 'joueur', 1);
+      moi.x = 3; moi.y = 2; moi.ax = 3; moi.ay = 2;
+      e.acteurs.push(moi);
+      e.sol['4,2'] = { t: 'oran' };
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher sur un objet le ramasse',
+        'sac : ' + e.sac.map((o) => o.t).join() + ' · reste au sol ' + Object.keys(e.sol).length,
+        e.sac.length === 1 && e.sac[0].t === 'oran' && !e.sol['4,2']);
+
+      /* UN SAC PLEIN LE DIT. Un objet qui disparait en silence faute de place, c'est un
+       * objet qu'on croit avoir pris — et qu'on cherche ensuite dans le sac. */
+      e.sac = [];
+      for (let i = 0; i < ctx.DJ_SAC_CASES; i++) e.sac.push({ t: 'oran' });
+      e.sol['5,2'] = { t: 'sitrus' };
+      const lignes = e.journal.length;
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('sac plein : l objet reste au sol, et le journal le dit',
+        'au sol : ' + !!e.sol['5,2'] + ' · sac ' + e.sac.length
+          + ' · dit : ' + (e.journal.length > lignes),
+        !!e.sol['5,2'] && e.sac.length === ctx.DJ_SAC_CASES && e.journal.length > lignes);
+    }
+
+    // ------------------------------------------------ user une case du sac
+    {
+      const e = neuf();
+      const moi = perso('pousse', 10, 'joueur', 1);
+      moi.x = 3; moi.y = 2; moi.ax = 3; moi.ay = 2;
+      e.acteurs.push(moi);
+      moi.pv = Math.round(moi.pvMax * 0.3);
+      e.sac = [{ t: 'oran' }, { t: 'bandeau' }, { t: 'ovision' }];
+      const avant = moi.pv;
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('une baie soigne et consomme sa case',
+        avant + ' -> ' + moi.pv + ' PV · sac ' + e.sac.length,
+        moi.pv > avant && e.sac.length === 2);
+
+      /* UN OBJET TENU NE SE CROQUE PAS : il s'equipe, et celui qu'on portait revient
+       * dans la case qu'on vient de liberer. Sans cet echange, changer d'objet en
+       * perdrait un — et c'est le genre de perte qu'on ne remarque qu'a la fin. */
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('un objet tenu s equipe au lieu de se consommer',
+        'tenu : ' + (moi.tenu && moi.tenu.t) + ' · sac ' + e.sac.length,
+        moi.tenu && moi.tenu.t === 'bandeau' && e.sac.length === 1);
+      e.sac.push({ t: 'ceinture' });
+      ctx.djAgit(e, moi, { t: 'objet', i: 1 });
+      ok('... et celui qu on portait retourne dans le sac',
+        'tenu : ' + moi.tenu.t + ' · sac : ' + e.sac.map((o) => o.t).join(),
+        moi.tenu.t === 'ceinture' && e.sac.some((o) => o.t === 'bandeau'));
+
+      /* L'ORBE DE VISION POSE UN DRAPEAU, PAS `e.vu`. Le champ de vision ne traverse
+       * jamais le reseau : un orbe qui ecrirait dedans ne revelerait rien chez l'ami. */
+      e.sac = [{ t: 'ovision' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('l orbe de vision leve un drapeau qui, lui, voyage', e.revele, true);
+    }
+
+    // ------------------------------------------------ la graine de vol ne GLISSE pas
+    {
+      const e = neuf();
+      const un = perso('pousse', 10, 'joueur', 1), deux = perso('braise', 10, 'joueur', 2);
+      un.x = 2; un.y = 2; un.ax = 2; un.ay = 2; un.at = Date.now();
+      deux.x = 3; deux.y = 2; deux.ax = 3; deux.ay = 2;
+      e.acteurs.push(un, deux);
+      e.sac = [{ t: 'vol' }];
+      ctx.djAgit(e, un, { t: 'objet', i: 0 });
+      const pres = Math.max(Math.abs(un.x - e.escalier.x), Math.abs(un.y - e.escalier.y));
+      ok('la graine de vol repose l equipe sur l escalier',
+        'chef en ' + un.x + ',' + un.y + ' pour un escalier en '
+          + e.escalier.x + ',' + e.escalier.y, pres <= 1);
+      /* ET SANS GLISSER : `djOu` interpole entre `ax/ay` et `x/y`, donc un saut de
+       * vingt cases se jouerait comme une traversee de la carte en 400 ms. C'est le
+       * meme piege que le teleporteur de l'objectif 18. */
+      ok('... sans traverser la carte en glissant',
+        'at = ' + un.at + ' · depart recale en ' + un.ax + ',' + un.ay,
+        un.at === 0 && un.ax === un.x && un.ay === un.y);
+    }
+
+    // ------------------------------------------------ ce qu'un objet tenu change
+    {
+      const st = { atk: 40, def: 40, spa: 40, spd: 40 };
+      const att = { niveau: 20, types: [], stats: st };
+      const def = { niveau: 20, types: [], stats: st };
+      const mv = { cat: 'phy', p: 20, type: 'Fire' };
+      const sec = (a2, d2) => ctx.djDegats(
+        Object.assign({}, att, a2 || {}), Object.assign({}, def, d2 || {}), mv, {}, 0.5).pts;
+      const nu = sec();
+      ok('le bandeau de puissance pousse les degats de dix pour cent',
+        nu + ' -> ' + sec({ tenu: { t: 'bandeau' } }),
+        Math.abs(sec({ tenu: { t: 'bandeau' } }) / nu - 1.1) < 0.04);
+      ok('la ceinture de defense en retire dix',
+        nu + ' -> ' + sec(null, { tenu: { t: 'ceinture' } }),
+        Math.abs(sec(null, { tenu: { t: 'ceinture' } }) / nu - 0.9) < 0.04);
+      ok('l echarpe ne pousse QUE son type',
+        'sur Fire : ' + sec({ tenu: { t: 'echarpe', ty: 'Fire' } })
+          + ' · sur Water : ' + sec({ tenu: { t: 'echarpe', ty: 'Water' } }),
+        Math.abs(sec({ tenu: { t: 'echarpe', ty: 'Fire' } }) / nu - 1.2) < 0.04
+          && sec({ tenu: { t: 'echarpe', ty: 'Water' } }) === nu);
+      ok('le grelot de soin ramene la regeneration de douze tours a six',
+        ctx.djTenuRegen({}) + ' -> ' + ctx.djTenuRegen({ tenu: { t: 'grelot' } }),
+        ctx.djTenuRegen({}) === ctx.DJ_REGEN
+          && ctx.djTenuRegen({ tenu: { t: 'grelot' } }) === 6);
+    }
+
+    /* LES DEUX QU'ON NE DISTRIBUE PAS, ET POURQUOI. Les lunettes (« ne ratent plus »)
+     * attendent l'objectif 12, qui n'a pas encore de rate a empecher ; la piece
+     * porte-bonheur attend l'objectif 3, qui n'a pas encore d'argent. Les poser
+     * aujourd'hui donnerait deux objets qu'on equipe et qui ne font RIEN — la faute
+     * que la feuille d'objectifs nomme elle-meme a propos des talents. */
+    ok('on ne distribue aucun objet sans effet',
+      'tirage : ' + ctx.DJ_TIRAGE.length + ' entrees, toutes au catalogue',
+      ctx.DJ_TIRAGE.every((t) => !!ctx.DJ_OBJETS[t])
+        && !ctx.DJ_TIRAGE.includes('lunettes') && !ctx.DJ_TIRAGE.includes('piece'));
+  }
+
   console.log(`\n${n} controles.`);
 })();

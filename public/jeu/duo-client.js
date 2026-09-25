@@ -884,6 +884,7 @@ function duoBranche() {
 function duoBoucle() {
   DJ_ANIM = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (DJ && typeof djDessine === 'function') djDessine();
+  if (typeof djSonVeille === 'function') djSonVeille(DJ);
   duoBatRend();
   requestAnimationFrame(duoBoucle);
 }
