@@ -1,9 +1,10 @@
 # Donjon Mystere — feuille d'objectifs
 
 Ce qui manque au donjon par rapport aux vrais jeux, et qu'Antoine a retenu les 25 et
-26 septembre 2026. Seize objectifs, numerotes **comme les listes d'origine** pour qu'on
-s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12, 13, 14,
-15, 18, 20, et 41 (les biomes, venu de la troisieme liste).
+26 septembre 2026. Dix-sept objectifs, numerotes **comme les listes d'origine** pour
+qu'on s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12,
+13, 14, 15, 18, 20, puis 38 (le menu, venu de la deuxieme liste) et 41 (les biomes, de
+la troisieme).
 
 **Ce qui n'est PAS demande, et qu'on n'ecrit donc pas** :
 
@@ -85,9 +86,9 @@ grep -n '^## [0-9]' OBJECTIFS-DONJON.md
 
 ---
 
-## Ce qui vaut pour les seize
+## Ce qui vaut pour les dix-sept
 
-Aucun de ces seize chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
+Aucun de ces dix-sept chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
 une fois, elles sont dans `CLAUDE.md`, et on les rappelle ici parce qu'un objet au sol
 ou une meteo les touche toutes les quatre.
 
@@ -548,6 +549,54 @@ et la fermeture de l'arcade laisse le silence derriere elle.
 
 ---
 
+## 38 — Le menu de pause  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Le menu EST le jeu : objets, attaques, equipe, carte, reglages, et tout
+s'arrete pendant qu'on y est. C'est la qu'on regarde une fiche avant de decider.
+
+**Ce qu'il y a aujourd'hui.** Rien qui mette le jeu en pause : `djGele` existe, mais il
+ne sert qu'a la ceremonie d'evolution. Et il manque les trois ecrans que le menu porte
+la-bas :
+
+- **la fiche d'un Pokemon** — on ne peut voir NULLE PART ses types, ses stats, son
+  experience jusqu'au niveau suivant, ni le detail de ses quatre attaques. La plaque du
+  bas montre ce qu'on peut lancer, pas ce qu'on est ;
+- **la carte en grand** — il n'y a que la mini-carte, qui disparait des que la fenetre
+  descend sous 260 x 170 (`djMiniPas`). C'est pourtant la seule chose qu'un etage garde
+  cachee (`DJ_TOUT_VU` eclaire tout le reste), donc la seule qui merite un plein ecran ;
+- **les reglages** — ils sont dans `#djBoutons`, **cinq boutons en permanence a
+  l'ecran** (TOUR PAR TOUR, 2 JOUEURS, SON, BEAU, quitter). Sur un telephone ils tiennent
+  une ligne entiere, prise au donjon, pour des reglages qu'on touche une fois par partie.
+
+**Ce qu'on en fait.** Un bouton, quatre panneaux — **EQUIPE**, **CARTE**, **REGLAGES**
+(les cinq boutons y demenagent, la barre se vide), **QUITTER** (il y rentre aussi). Le
+modele est deja ecrit : la fenetre du **sac** (`#djSac`, objectif 2) se pose sur la
+plaque sans cacher le donjon. On la copie.
+
+**LE PIEGE, ET IL EST GRAVE : NE PAS METTRE EN PAUSE AVEC `djGele`.** `djPas` le lit, et
+`djPas` tourne **dans le salon** : en ligne, un joueur qui ouvre son menu arreterait le
+donjon de l'autre — exactement ce que le mode live a ete invente pour empecher (« a deux
+ecrans, le tour par tour donne a chacun le pouvoir d'ARRETER le jeu de l'autre »). La
+pause est donc un etat d'**ECRAN** :
+
+- **en local, tour par tour**, il n'y a rien a geler : aucun tour ne part tant qu'on n'a
+  pas choisi. Le menu s'ouvre, le temps ne passe pas, c'est gratuit ;
+- **en local, en live** (stylet maintenu), ouvrir le menu suspend le battement — c'est
+  `djCadence` / `djLiveMaj`, cote ecran, pas les regles ;
+- **en ligne, le donjon CONTINUE** pendant qu'on lit sa fiche, et c'est voulu. Le menu
+  doit donc laisser voir le donjon derriere lui, comme le sac.
+
+**Ou ca vit.** Le dessin des quatre panneaux dans **`donjon-rendu.js`** — la regle payee
+trois fois : ce que l'ecran de l'ami doit montrer aussi se dessine la, jamais dans
+`duo-client.js`. Le bouton et l'etat ouvert/ferme dans `donjon-ecran.js` et
+`duo-client.js`, qui ont chacun leur barre.
+
+**Fait quand** : on ouvre le menu, on lit les stats et l'experience de ses deux heros, on
+regarde la carte en grand, on coupe le son depuis le panneau des reglages — et la barre
+du donjon ne porte plus cinq boutons.
+
+---
+
 ## 41 — Dix biomes, et les Pokemon qui vont avec  ·  LONG  ·  PRIS — Altaria 25/09 12:12
 
 **Le vrai jeu.** Un donjon se reconnait en une image, et ce n'est pas qu'une question de
@@ -642,7 +691,9 @@ que tout s'y accroche :
    entre deux gros chantiers.
 
 **Seuls dans leur coin**, a prendre n'importe quand : **15 — gerer ses attaques**,
-**20 — le son** et **41 — les dix biomes**. Ce dernier ne touche que la palette
+**20 — le son**, **38 — le menu de pause** et **41 — les dix biomes**. Le 38 attend
+quand meme le **2** (le sac lui donne sa fenetre a copier) et gagne a passer apres le
+**13**, dont les crans de stats s'affichent sur la fiche d'equipe. Ce dernier ne touche que la palette
 (`donjon-rendu.js`) et le rangement des especes (`server.js`) : il ne croise aucune des
 deux chaines, et c'est le seul qu'on puisse mener pendant que tout le reste avance.
 
