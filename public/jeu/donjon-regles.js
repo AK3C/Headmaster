@@ -1654,6 +1654,251 @@ function djSolde(e, gagne) {
   return e.gains;
 }
 
+/* ====================================================== LE SAC ET LES OBJETS ===
+ *
+ * Huit cases, partagees par l'equipe. Pas seize ni quarante-huit comme dans Explorers :
+ * un sac qu'on ne lit plus est un sac qu'on n'ouvre plus, et l'ecran fait la moitie
+ * d'une DS. Quatre familles, treize objets — au-dela, c'est un menu.
+ *
+ * DEUX ABSENTS VOLONTAIRES, et ils le restent tant que leur objectif n'est pas pris :
+ * les LUNETTES (« les attaques ne ratent plus ») attendent l'objectif 12, qui n'a pas
+ * encore de raté a empecher ; la PIECE PORTE-BONHEUR (« +50 % d'argent ») attend
+ * l'objectif 3, qui n'a pas encore d'argent a ramasser. Les distribuer aujourd'hui
+ * donnerait deux objets qu'on equipe et qui ne font RIEN — c'est la faute que la feuille
+ * d'objectifs nomme elle-meme a propos des talents, et elle est pire que l'absence.
+ */
+var DJ_SAC_CASES = 8;
+
+var DJ_OBJETS = {
+  // LES BAIES : on se soigne, on se guerit.
+  oran: { f: 'baie', nom: 'Baie Oran', col: '#6fbf5a', d: 'rend 30 % des PV' },
+  sitrus: { f: 'baie', nom: 'Baie Sitrus', col: '#3f9a34', d: 'rend 60 % des PV' },
+  pecha: { f: 'baie', nom: 'Baie Pecha', col: '#e88ab5', d: 'reveille et guerit' },
+  // LES GRAINES : un effet, tout de suite, sur celui qui croque ou sur ce qu'il vise.
+  bombe: { f: 'graine', nom: 'Graine Bombe', col: '#d0603a', d: 'frappe la case d en face' },
+  reveil: { f: 'graine', nom: 'Graine Reveil', col: '#e0c24a', d: 'reveille l equipe' },
+  vol: { f: 'graine', nom: 'Graine de Vol', col: '#7fc7e8', d: 'l equipe rejoint l escalier' },
+  // LES ORBES : un effet de SALLE, et c'est pour ca qu'ils sont rares.
+  osommeil: { f: 'orbe', nom: 'Orbe de Sommeil', col: '#8a7ad6', d: 'endort la salle' },
+  orappel: { f: 'orbe', nom: 'Orbe de Rappel', col: '#bc8cff', d: 'rappelle l equipe a soi' },
+  ovision: { f: 'orbe', nom: 'Orbe de Vision', col: '#d9d2b0', d: 'revele l etage' },
+  // LES OBJETS TENUS : un par heros, pris dans le sac, et ils ne s'empilent pas.
+  bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de degats donnes' },
+  ceinture: { f: 'tenu', nom: 'Ceinture de Defense', col: '#4a7fb5', d: '-10 % de degats recus' },
+  echarpe: { f: 'tenu', nom: 'Echarpe', col: '#d29922', d: '+20 % sur un type' },
+  grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
+};
+
+/** La fiche d'un objet, ou rien. Un identifiant inconnu ne doit jamais jeter : le sac
+ *  voyage en JSON, et un vieux bulletin peut porter un nom qu'on ne sert plus. */
+function djObjet(o) { return (o && DJ_OBJETS[o.t]) || null; }
+
+/** Son nom lisible — l'echarpe porte le type qu'elle pousse, sinon elle ne dit rien. */
+function djObjetNom(o) {
+  var f = djObjet(o);
+  if (!f) return '?';
+  return (o.t === 'echarpe' && o.ty) ? ('Echarpe ' + o.ty) : f.nom;
+}
+
+/* CE QU'ON TROUVE, ET A QUELLE FREQUENCE. Les baies portent la moitie du tirage parce
+ * qu'elles sont la seule reponse aux degats qu'on prend : sans soin, un donjon sans
+ * ventre n'a plus aucune ressource a gerer. Les orbes sont rares parce qu'un effet de
+ * salle qu'on a toujours en poche cesse d'etre un moment. */
+var DJ_TIRAGE = [
+  'oran', 'oran', 'oran', 'sitrus', 'pecha',
+  'bombe', 'reveil', 'vol',
+  'bandeau', 'ceinture', 'echarpe', 'grelot',
+  'osommeil', 'orappel', 'ovision',
+];
+
+/** Un objet neuf. L'echarpe tire son type ici : il est fige a la fabrication, sinon
+ *  l'objet changerait d'effet entre deux regards. */
+function djObjetNeuf(id, alea) {
+  var r = (typeof alea === 'function') ? alea : Math.random;
+  var o = { t: id };
+  if (id === 'echarpe') {
+    var types = Object.keys((DJ_MONDE && DJ_MONDE.types) || {});
+    o.ty = types.length ? types[Math.floor(r() * types.length)] : 'Normal';
+  }
+  return o;
+}
+
+/** LES OBJETS POSES SUR L'ETAGE. Trois ou quatre, jamais sur l'escalier ni sur le
+ *  depart — un objet ramasse sans avoir marche ne se ramasse pas. */
+function djObjetPose(e, etage, alea) {
+  e.sol = {};
+  var r = (typeof alea === 'function') ? alea : Math.random;
+  var salles = (e.carte && e.carte.salles) || [];
+  if (!salles.length) return;
+  var combien = 3 + Math.floor(r() * 2);
+  for (var i = 0; i < combien * 8 && Object.keys(e.sol).length < combien; i++) {
+    var s = salles[Math.floor(r() * salles.length)];
+    if (!s) break;
+    var x = s.x + Math.floor(r() * s.w), y = s.y + Math.floor(r() * s.h);
+    if (!djPassable(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    if (djActeurEn(e, x, y)) continue;
+    var cle = x + ',' + y;
+    if (e.sol[cle]) continue;
+    e.sol[cle] = djObjetNeuf(DJ_TIRAGE[Math.floor(r() * DJ_TIRAGE.length)], r);
+  }
+}
+
+function djSolEn(e, x, y) { return (e.sol && e.sol[x + ',' + y]) || null; }
+
+/**
+ * RAMASSER, EN MARCHANT DESSUS — il n'y a pas d'autre geste, comme pour les pieges.
+ * Sac plein : on ne ramasse pas et le journal le DIT. Un objet qui disparait en
+ * silence parce qu'on n'avait plus de place, c'est un objet qu'on croit avoir pris.
+ */
+function djRamasse(e, a, x, y) {
+  var o = djSolEn(e, x, y);
+  if (!o) return false;
+  e.sac = e.sac || [];
+  if (e.sac.length >= DJ_SAC_CASES) {
+    djDit(e, 'Le sac est plein — ' + djObjetNom(o) + ' reste au sol.', '');
+    return false;
+  }
+  delete e.sol[x + ',' + y];
+  e.sac.push(o);
+  djDit(e, a.nom + ' ramasse ' + djObjetNom(o) + '.', 'bien');
+  return true;
+}
+
+/** La salle d'un acteur, ou ses voisins s'il est dans un couloir : c'est la portee
+ *  d'un orbe, et c'est la meme convention que les attaques de salle. */
+function djOrbeCibles(e, a, ennemisSeuls) {
+  var s = (typeof djSalleDe === 'function') ? djSalleDe(e, a) : null;
+  return (e.acteurs || []).filter(function (c) {
+    if (c === a || c.pv <= 0 || c.dormeur) return false;
+    if (ennemisSeuls && c.k !== 'ennemi') return false;
+    if (!ennemisSeuls && c.k !== a.k) return false;
+    if (!s) return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
+    return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
+  });
+}
+
+/** Reposer un acteur ailleurs SANS qu'il glisse. Le meme piege que le teleporteur :
+ *  `djOu` interpole entre `ax/ay` et `x/y`, donc un saut de vingt cases se jouerait
+ *  comme une traversee de la carte en quatre dixiemes de seconde. */
+function djTeleporte(a, x, y) {
+  a.x = x; a.y = y; a.ax = x; a.ay = y; a.at = 0;
+}
+
+/**
+ * UTILISER UNE CASE DU SAC. Le geste coute le tour, comme une attaque — c'est ce qui
+ * fait qu'on choisit entre frapper et se soigner au lieu de faire les deux.
+ *
+ * Un objet TENU ne se consomme pas : il s'equipe, et celui qu'on portait retourne dans
+ * la case qu'on vient de liberer. Un heros porte un objet, pas trois.
+ */
+function djUtilise(e, a, i) {
+  e.sac = e.sac || [];
+  var o = e.sac[i];
+  var f = djObjet(o);
+  if (!f || !a || a.pv <= 0) return false;
+  e.sac.splice(i, 1);
+
+  if (f.f === 'tenu') {
+    var avant = a.tenu;
+    a.tenu = o;
+    if (avant) e.sac.push(avant);
+    djDit(e, a.nom + ' s equipe de ' + djObjetNom(o) + '.', 'bien');
+    return true;
+  }
+
+  if (o.t === 'oran' || o.t === 'sitrus') {
+    var part = o.t === 'oran' ? 0.3 : 0.6;
+    var gain = Math.max(1, Math.round(a.pvMax * part));
+    var avantPv = a.pv;
+    a.pv = Math.min(a.pvMax, a.pv + gain);
+    djFlotte(e, a, '+' + (a.pv - avantPv), '#7ee07a');
+    djDit(e, a.nom + ' croque ' + f.nom + '. +' + (a.pv - avantPv) + ' PV.', 'bien');
+  } else if (o.t === 'pecha') {
+    a.dort = 0;
+    // l'objectif 4 posera `a.statut` : la baie le guerira sans qu'on y revienne
+    if (a.statut) a.statut = null;
+    djDit(e, a.nom + ' croque ' + f.nom + ' et retrouve ses esprits.', 'bien');
+  } else if (o.t === 'reveil') {
+    djEquipe(e).forEach(function (h) { h.dort = 0; if (h.statut) h.statut = null; });
+    djDit(e, 'La Graine Reveil secoue toute l equipe.', 'bien');
+  } else if (o.t === 'bombe') {
+    var d = djDelta(a.dir);
+    var c = djActeurEn(e, a.x + d[0], a.y + d[1]);
+    if (c && c.pv > 0 && c.k !== a.k && !c.dormeur) {
+      var pts = Math.max(8, Math.round(c.pvMax * 0.35));
+      c.pv = Math.max(0, c.pv - pts);
+      c.touche = Date.now();
+      djCoup(e, c, f.col, Date.now());
+      djFlotte(e, c, '-' + pts, '#ff9d8a');
+      djDit(e, 'La Graine Bombe eclate sur ' + c.nom + '. -' + pts + ' PV.', 'bien');
+      if (c.pv <= 0) {
+        djDit(e, c.nom + ' est vaincu.', 'bien');
+        if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
+      }
+    } else {
+      djDit(e, 'La Graine Bombe eclate dans le vide.', '');
+    }
+  } else if (o.t === 'vol') {
+    var places = [{ x: e.escalier.x, y: e.escalier.y }]
+      .concat(djAutour(e.carte, e.escalier.x, e.escalier.y)
+        .filter(function (q) { return djPassable(e, q.x, q.y); }));
+    djEquipe(e).forEach(function (h, k) {
+      var q = places[Math.min(k, places.length - 1)];
+      if (q) djTeleporte(h, q.x, q.y);
+    });
+    djDit(e, 'La Graine de Vol emporte l equipe jusqu a l escalier.', 'bien');
+  } else if (o.t === 'osommeil') {
+    var vise = djOrbeCibles(e, a, true);
+    vise.forEach(function (c) { c.dort = 4; });
+    djDit(e, 'L Orbe de Sommeil endort ' + (vise.length || 'aucun') + ' ennemi(s).', 'bien');
+  } else if (o.t === 'orappel') {
+    var libres = djAutour(e.carte, a.x, a.y).filter(function (q) {
+      return djPassable(e, q.x, q.y) && !djActeurEn(e, q.x, q.y);
+    });
+    var n = 0;
+    djOrbeCibles(e, a, false).concat(
+      (e.acteurs || []).filter(function (c) {
+        return c !== a && c.k === a.k && c.pv > 0 && !c.dormeur;
+      })
+    ).forEach(function (c) {
+      if (n >= libres.length) return;
+      if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1) return;
+      djTeleporte(c, libres[n].x, libres[n].y); n++;
+    });
+    djDit(e, 'L Orbe de Rappel ramene ' + (n || 'personne') + ' a vos cotes.', 'bien');
+  } else if (o.t === 'ovision') {
+    /* LE DRAPEAU, PAS `e.vu`. Le champ de vision n'est rempli que par le DESSIN et ne
+     * traverse jamais le reseau (voir `etat()` dans `lib/duo.js`) : un orbe qui
+     * ecrirait dedans ne revelerait rien chez l'ami. `e.revele` voyage, lui, et le
+     * rendu le lit comme « tout est decouvert ». */
+    e.revele = true;
+    djDit(e, 'L Orbe de Vision devoile l etage entier.', 'bien');
+  }
+  return true;
+}
+
+/* ------------------------------------------------------ CE QU'UN OBJET TENU CHANGE ---
+ * Un objet, un effet, lisible en une ligne — ni empilement ni ruse. Ils multiplient,
+ * comme le type et la meteo : additionner vaudrait beaucoup sur un petit coup et rien
+ * sur un gros.
+ */
+function djTenuAttaque(a, mv) {
+  var o = a && a.tenu;
+  if (!o) return 1;
+  if (o.t === 'bandeau') return 1.1;
+  if (o.t === 'echarpe' && mv && o.ty === mv.type) return 1.2;
+  return 1;
+}
+function djTenuDefense(c) {
+  var o = c && c.tenu;
+  return (o && o.t === 'ceinture') ? 0.9 : 1;
+}
+/** Tous les combien ce heros reprend un point de vie. */
+function djTenuRegen(a) {
+  return (a && a.tenu && a.tenu.t === 'grelot') ? 6 : DJ_REGEN;
+}
+
 /* ============================================================== LES PIEGES ===
  * Ils sont INVISIBLES tant qu'on n'a pas marche dessus — c'est ce qui en fait des pieges
  * et pas des obstacles. Une fois declenches ils restent affiches : on ne refait pas deux
