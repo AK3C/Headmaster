@@ -155,11 +155,22 @@ function djLigne(dx, dy) {
 }
 
 /**
- * LE CLAVIER DU JOUEUR 2 — lu en positions PHYSIQUES (`e.code`), jamais en lettres.
- * Le bloc de neuf touches en haut a gauche donne les huit directions plus l'attente,
- * exactement comme le pave numerique d'un roguelike. Sur un clavier francais ces
- * touches portent A Z E / Q S D / W X C ; sur un anglais, Q W E / A S D / Z X C. Lire
- * `e.key` aurait donne deux jeux de commandes differents selon le clavier branche.
+ * LE CLAVIER — lu en positions PHYSIQUES (`e.code`), jamais en lettres. Le bloc de neuf
+ * touches en haut a gauche donne les huit directions, exactement comme le pave
+ * numerique d'un roguelike. Sur un clavier francais ces touches portent
+ * A Z E / Q S D / W X C ; sur un anglais, Q W E / A S D / Z X C. Lire `e.key` aurait
+ * donne deux jeux de commandes differents selon le clavier branche.
+ *
+ * LA TOUCHE DU MILIEU DESCEND, elle n'attend plus. C'est la seule qui ne suivait pas
+ * les deux conventions que TOUT LE MONDE a dans les doigts — ZQSD sur un clavier
+ * francais, WASD sur un anglais — et ce sont les memes positions physiques dans les
+ * deux cas (`KeyW` `KeyA` `KeyS` `KeyD`). La plaque du bas annoncait « clavier · ZQSD »
+ * pendant que le S passait le tour : on appuyait pour descendre et le heros ne bougeait
+ * pas, ce qui se lit comme un jeu qui ne repond pas.
+ *
+ * ON N'A RIEN PERDU : attendre se fait a la BARRE D'ESPACE, et au stylet en visant sa
+ * propre case. Le bloc garde ses huit directions, X descend toujours comme le 2 du pave
+ * numerique, et les fleches marchent partout.
  */
 /** LA DIRECTION QUE DESIGNE UN VECTEUR — huit secteurs de 45 degres. Le doigt pointe
  *  n'importe ou sur la carte ; le heros, lui, ne connait que huit directions. */
@@ -178,7 +189,7 @@ var DJ_MORT = 0.33;
 function djTouche(code) {
   var t = {
     KeyQ: [-1, -1], KeyW: [0, -1], KeyE: [1, -1],
-    KeyA: [-1, 0], KeyS: [0, 0], KeyD: [1, 0],
+    KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0],
     KeyZ: [-1, 1], KeyX: [0, 1], KeyC: [1, 1],
     ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
     Space: [0, 0],

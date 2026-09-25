@@ -1066,15 +1066,27 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   }
 
   // 3. LE CLAVIER EST LU EN POSITIONS. Le bloc de neuf touches en haut a gauche donne
-  // les huit directions et l'attente — quelles que soient les lettres imprimees dessus.
+  // les huit directions — quelles que soient les lettres imprimees dessus.
   {
     const d = (c) => (ctx.djTouche(c) || []).join(',');
     ok('le bloc de neuf touches donne les huit directions',
       'KeyQ=' + d('KeyQ') + ' KeyW=' + d('KeyW') + ' KeyD=' + d('KeyD') + ' KeyC=' + d('KeyC'),
       d('KeyQ') === '-1,-1' && d('KeyW') === '0,-1' && d('KeyD') === '1,0' && d('KeyC') === '1,1');
-    ok('... la touche du milieu fait attendre, et une lettre hors du bloc ne fait rien',
-      'KeyS=' + d('KeyS') + ' KeyP=' + (ctx.djTouche('KeyP') ? 'quelque chose' : 'rien'),
-      d('KeyS') === '0,0' && ctx.djTouche('KeyP') === null);
+    /* ZQSD ET WASD SONT LES MEMES TOUCHES PHYSIQUES, et ce sont celles que tout le
+     * monde a dans les doigts. Le S du milieu passait le tour : la plaque annoncait
+     * « clavier · ZQSD » et appuyer pour descendre ne faisait rien bouger. */
+    ok('ZQSD marche, et le S DESCEND (WASD sur un clavier anglais : memes positions)',
+      'W=' + d('KeyW') + ' A=' + d('KeyA') + ' S=' + d('KeyS') + ' D=' + d('KeyD'),
+      d('KeyW') === '0,-1' && d('KeyA') === '-1,0'
+        && d('KeyS') === '0,1' && d('KeyD') === '1,0');
+    ok('... les fleches font la meme chose, et la barre d espace attend',
+      '↑=' + d('ArrowUp') + ' ↓=' + d('ArrowDown') + ' ←=' + d('ArrowLeft')
+        + ' →=' + d('ArrowRight') + ' espace=' + d('Space'),
+      d('ArrowUp') === '0,-1' && d('ArrowDown') === '0,1' && d('ArrowLeft') === '-1,0'
+        && d('ArrowRight') === '1,0' && d('Space') === '0,0');
+    ok('... et une lettre hors du bloc ne fait rien',
+      'KeyP=' + (ctx.djTouche('KeyP') ? 'quelque chose' : 'rien'),
+      ctx.djTouche('KeyP') === null);
   }
 
   // 4. L'ORDRE DES LIGNES D'UNE PLANCHE PMD. Se tromper ici fait descendre le heros de

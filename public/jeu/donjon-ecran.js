@@ -843,7 +843,8 @@ if ($('#djBeau')) {
   djBeauMaj();
 }
 /* PLUS DE BOUTON « ATTENDRE » — et rien n'est perdu : passer son tour se fait deja sans
- * lui. Au stylet, on tape SA PROPRE case ; au clavier, S ou la barre d'espace. Un bouton
+ * lui. Au stylet, on tape SA PROPRE case ; au clavier, la barre d'espace — le S descend
+ * desormais, comme le veulent ZQSD et WASD. Un bouton
  * qui double un geste existant coûtait une rangee entiere, prise au donjon. */
 /* ============================================== LE STYLET QU'ON MAINTIENT ===
  * Tapoter case apres case pour traverser une salle est epuisant. On pose le stylet et on
