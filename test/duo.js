@@ -923,6 +923,47 @@ function jsonAmont(chemin) {
     ok('... puis le jeu reprend sa vitesse', DUO.delaiLive(ctx, e), 500);
   }
 
+  /* ============================= L'EVOLUTION SE VOIT A DEUX, ET ARRETE LE MONDE ====
+   * Elle dure cinq secondes et demie. Deux choses ne se verifient qu'ici : le salon ne
+   * DESSINE jamais, donc c'est lui qui doit faire avancer la scene — sans quoi l'espece
+   * ne basculerait pas et le monde resterait gele pour l'eternite ; et elle voyage en
+   * AGE, comme tout ce qui s'anime, sinon elle commencerait au milieu chez l'ami.
+   */
+  {
+    const DUO = require('../lib/duo');
+    const ctx = DUO.charge();
+    DUO.poseMonde(ctx, await jsonAmont('/api/pmd/monde'));
+    for (const id of ['pikachu', 'kubfu']) {
+      DUO.poseApprend(ctx, id, await jsonAmont('/api/pmd/apprend?id=' + id));
+    }
+    const e = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+    const h = DUO.heros(e, 1);
+    // on pose une scene a la main : provoquer une vraie montee de niveau demanderait
+    // d'abattre des ennemis jusqu'au seuil, ce qui ne verifierait rien de plus
+    e.evo = { joueur: 1, espece0: h.espece, espece1: 'kubfu', nom0: h.nom, nom1: 'Wushours',
+      num0: h.num, forme0: '', num1: 891, forme1: '', shiny: false,
+      t0: Date.now() - 500, fait: false };
+
+    ok('une evolution ARRETE le monde, cote arbitre aussi', DUO.gele(ctx, e), true);
+    const tour = e.tour;
+    ctx.djPas(e);
+    ok('... et aucun tour ne se joue pendant la ceremonie', e.tour, tour);
+
+    const b = DUO.etat(e, false, null);
+    ok('le bulletin porte la scene', !!(b.evo && b.evo.nom1 === 'Wushours'), true);
+    ok('... en AGE et jamais en instant, comme tout ce qui s anime',
+      b.evo.age >= 400 && b.evo.age < 3000 && !('t0' in b.evo));
+
+    // L'ARBITRE FAIT AVANCER LA SCENE LUI-MEME : il ne dessine pas.
+    ok('l espece ne bascule pas avant l eclat',
+      (DUO.evolue(ctx, e, Date.now()), h.espece), 'pikachu');
+    DUO.evolue(ctx, e, e.evo.t0 + 4600);
+    ok('... elle bascule a l eclat, sans un seul ecran', h.espece, 'kubfu');
+    DUO.evolue(ctx, e, e.evo.t0 + ctx.djEvoTotal() + 10);
+    ok('... et le monde repart quand la scene est finie',
+      [e.evo, DUO.gele(ctx, e)], [null, false]);
+  }
+
   /* ======================================= BOUCLER UN DONJON SE GARDE ============
    * Une descente gagnee ecrivait... rien du tout. `djSolde` sortait au premier test,
    * faute de sauvegarde a ecrire : le palier ne montait pas, les niveaux pris etaient

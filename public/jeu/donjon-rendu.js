@@ -1789,8 +1789,8 @@ function djEvoRend(g, W, H) {
   if (ph.acte === 'avert') {
     var u = ph.part;
     var vig = g.createRadialGradient(cx, cy, R * 0.3, cx, cy, Math.max(larg, H) * 0.75);
-    vig.addColorStop(0, 'rgba(255,250,220,' + (0.06 * u).toFixed(3) + ')');
-    vig.addColorStop(1, 'rgba(3,5,9,' + (0.82 * u).toFixed(3) + ')');
+    vig.addColorStop(0, 'rgba(255,250,220,' + (0.12 * u).toFixed(3) + ')');
+    vig.addColorStop(1, 'rgba(3,5,9,' + (0.92 * u).toFixed(3) + ')');
     g.fillStyle = vig;
     g.fillRect(x0, 0, larg, H);
     // l'anneau qui se resserre : de deux fois le rayon jusqu'a lui
@@ -1804,7 +1804,7 @@ function djEvoRend(g, W, H) {
       djEvoEtoile(g, cx + Math.cos(an) * rr, cy + Math.sin(an) * rr,
         Math.max(1.5, R * 0.035), 0.3 + 0.5 * u);
     }
-    djEvoBandeau(g, x0, larg, H, String(evo.nom0).toUpperCase() + ' ÉVOLUE…', u);
+    djEvoBandeau(g, x0, larg, H, String(evo.nom0).toUpperCase() + ' ÉVOLUE…', u, true);
     g.restore();
     return;
   }
@@ -1919,7 +1919,7 @@ function djEvoSprite(g, im, cx, cy, haut, alpha) {
 
 /** LE BANDEAU DU BAS : ce qui se passe, en toutes lettres, plus la jauge de
  *  l'avertissement. Sans mot, une scene de six secondes est un ecran qui a plante. */
-function djEvoBandeau(g, x0, larg, H, texte, u) {
+function djEvoBandeau(g, x0, larg, H, texte, u, jauge) {
   var hb = Math.max(26, H * 0.085);
   var y = H * 0.78;
   g.save();
@@ -1930,8 +1930,9 @@ function djEvoBandeau(g, x0, larg, H, texte, u) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(texte, x0 + larg / 2, y + hb * 0.42);
-  // la jauge : elle dit combien de temps il reste avant que ca commence vraiment
-  if (u < 1) {
+  // LA JAUGE N'APPARTIENT QU'A L'AVERTISSEMENT : elle dit le temps qui reste avant que
+  // ca commence. Posee sous la revelation, elle se lisait comme un chargement.
+  if (jauge) {
     g.fillStyle = 'rgba(255,244,196,0.22)';
     g.fillRect(x0 + larg * 0.2, y + hb * 0.78, larg * 0.6, 3);
     g.fillStyle = 'rgba(255,209,102,0.95)';
