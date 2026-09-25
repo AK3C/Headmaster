@@ -1,8 +1,9 @@
 # Donjon Mystere — feuille d'objectifs
 
-Ce qui manque au donjon par rapport aux vrais jeux, et qu'Antoine a retenu le
-25 septembre 2026. Huit objectifs, numerotes **comme la liste d'origine** pour qu'on
-s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10.
+Ce qui manque au donjon par rapport aux vrais jeux, et qu'Antoine a retenu les 25 et
+26 septembre 2026. Quinze objectifs, numerotes **comme les deux listes d'origine** pour
+qu'on s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12,
+13, 14, 15, 18, 20.
 
 **Ce qui n'est PAS demande, et qu'on n'ecrit donc pas** :
 
@@ -10,7 +11,15 @@ s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10.
   tous les douze tours reste l'usure du jeu ;
 - **les competences IQ et les tactiques** (7) — « attends ici », « va ou tu veux » ;
 - **le secours par un ami** (moitie de 10) — pas de lettre de detresse, pas d'equipe de
-  sauvetage. Tomber coute ce qu'on portait, et c'est tout.
+  sauvetage. Tomber coute ce qu'on portait, et c'est tout ;
+- **l'equipe de quatre et le recrutement libre** (16) — on reste a trois, et le dormeur
+  reste la seule porte d'entree ;
+- **le vent qui expulse** (17) — aucune limite de tours par etage ;
+- **la vitesse d'action** (19) — la Vitesse ordonne le tour et rien d'autre : personne ne
+  joue deux fois ;
+- **detecter les pieges** (moitie de 18) — voir sa section : on en ajoute, on n'en revele
+  aucun ;
+- **les attaques liees** (moitie de 15) — voir sa section.
 
 **Deux objectifs sont demandes ATTENUES** — 4 (statuts) et 5 (meteo) : *moins d'impact
 et un peu moins frequents* que dans Explorers of Sky. Les valeurs sont dans leurs
@@ -18,9 +27,67 @@ sections, et c'est la seule chose a relire si le jeu devient penible.
 
 ---
 
-## Ce qui vaut pour les huit
+## Prendre une tache — l'etiquette de chaque objectif
 
-Aucun de ces huit chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
+Chaque titre d'objectif porte **deux marques**, et elles sont la SEULE verite : pas de
+tableau recapitulatif ailleurs dans cette feuille, qui divergerait au premier oubli.
+
+```
+  ## 18 — Les pieges, plus nombreux  ·  COURT  ·  LIBRE
+```
+
+**La premiere dit le temps.** `COURT` : une zone du code, une seance d'agent, rien a
+faire voyager sur le reseau. `LONG` : plusieurs fichiers, un catalogue a ecrire, le
+bulletin du duo a completer, des controles a ajouter aux deux bancs.
+
+**La seconde dit qui travaille**, et c'est elle qui evite que deux agents refassent le
+meme chantier :
+
+| marque | ce que ca veut dire |
+|---|---|
+| `LIBRE` | personne dessus, a prendre |
+| `PRIS — <agent> <jour> <heure>` | un agent y travaille en ce moment |
+| `FAIT — <hash>` | livre, le commit est nomme |
+
+### La regle, en quatre points
+
+1. **On se declare AVANT de commencer.** Premier geste du tour : changer `LIBRE` en
+   `PRIS — <ton nom d'agent> <JJ/MM HH:MM>`, puis **commiter et pousser cette ligne
+   seule**, tout de suite. Un agent qui code d'abord et se declare en finissant ne
+   declare rien : la collision a deja eu lieu.
+2. **Une ligne `PRIS` ne se prend pas**, meme si l'agent qui l'a posee semble avoir
+   disparu. Tous les agents partagent **le meme dossier `~/pd-cloud`** sur ce VPS : ce
+   qui est ecrit est visible a la seconde, il n'y a rien a tirer d'un depot distant. Si
+   une prise date d'hier et que plus rien ne bouge, c'est Antoine qui tranche.
+3. **On repose ce qu'on ne finit pas.** Abandon, interruption, tache plus grosse que
+   prevu : remettre `LIBRE` dans le meme tour. Un `PRIS` orphelin bloque un objectif
+   pour de bon.
+4. **En livrant** : `FAIT — <hash du commit>`, et la ligne correspondante dans
+   `CLAUDE.md` — c'est elle qu'on lira dans six mois, pas cette feuille.
+
+### Ce qu'on ne lance pas en parallele
+
+Deux agents sur deux objectifs qui ecrivent dans la meme fonction se marchent dessus,
+meme en se declarant proprement. Les voisinages connus :
+
+- **11, 12, 13** touchent tous `djDegats` / `djFrappe` — un seul a la fois ;
+- **4, 13, 14, 18** se croisent sur les statuts et les crans de stats : 4 d'abord, les
+  trois autres ensuite ;
+- **2, 3, 6, 9, 10** partagent le sac et la sauvegarde — c'est la chaine de l'ordre de
+  marche, elle se fait dans l'ordre ;
+- **15 et 20** sont seuls dans leur coin : ils peuvent tourner pendant n'importe quoi.
+
+### Voir l'etat d'un coup d'oeil
+
+```bash
+grep -n '^## [0-9]' OBJECTIFS-DONJON.md
+```
+
+---
+
+## Ce qui vaut pour les quinze
+
+Aucun de ces quinze chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
 une fois, elles sont dans `CLAUDE.md`, et on les rappelle ici parce qu'un objet au sol
 ou une meteo les touche toutes les quatre.
 
@@ -53,7 +120,7 @@ ou une meteo les touche toutes les quatre.
 
 ---
 
-## 2 — Le sac et les objets
+## 2 — Le sac et les objets  ·  LONG  ·  LIBRE
 
 **Le vrai jeu.** Un sac de 16 a 48 cases, des dizaines d'objets : baies, graines, orbes,
 pierres, TM. On ramasse en marchant dessus, on lance, on mange, on jette.
@@ -83,7 +150,7 @@ remonter ses PV, et l'ami voit la meme chose sur son ecran.
 
 ---
 
-## 3 — L'argent et la boutique Kecleon
+## 3 — L'argent et la boutique Kecleon  ·  LONG  ·  LIBRE
 
 **Le vrai jeu.** Des Poke au sol, un Kecleon par donjon qui vend et rachete, et la regle
 qui fait toute l'histoire : sortir de sa salle avec un objet non paye le rend hostile,
@@ -106,7 +173,7 @@ au meme endroit que les niveaux.
 
 ---
 
-## 4 — Les statuts, ATTENUES
+## 4 — Les statuts, ATTENUES  ·  LONG  ·  LIBRE
 
 **Le vrai jeu.** Brulure, poison (et poison grave), paralysie, confusion, gel, sommeil,
 et une dizaine d'autres. Un statut mal tombe termine une descente.
@@ -137,7 +204,7 @@ Rawst, ca s'arrete.
 
 ---
 
-## 5 — La meteo, ATTENUEE
+## 5 — La meteo, ATTENUEE  ·  COURT  ·  LIBRE
 
 **Le vrai jeu.** Pluie, soleil, grele, tempete de sable, brouillard, nuages : elle change
 les degats d'un type entier, grignote les PV chaque tour, et certains etages en ont une
@@ -163,7 +230,7 @@ Lance-Flammes rend visiblement moins.
 
 ---
 
-## 6 — Les objets tenus
+## 6 — Les objets tenus  ·  COURT  ·  LIBRE
 
 **Le vrai jeu.** Un objet par Pokemon — bandeaux, echarpes, ceintures, lunettes — et la
 moitie de la construction d'une equipe passe par la.
@@ -190,7 +257,7 @@ deux cotes.
 
 ---
 
-## 8 — Les missions
+## 8 — Les missions  ·  LONG  ·  LIBRE
 
 **Le vrai jeu.** Un tableau de jobs, des Wonder Mail en codes, des sauvetages a aller
 chercher a l'etage 7, des recompenses en objets et en argent.
@@ -218,7 +285,7 @@ paye au retour.
 
 ---
 
-## 9 — Le hub entre deux descentes
+## 9 — Le hub entre deux descentes  ·  LONG  ·  LIBRE
 
 **Le vrai jeu.** La Place Pokemon : la boutique, le tableau des missions, le stockage
 Kangaskhan, les ami-zones, et l'histoire qui enchaine les donjons.
@@ -244,7 +311,7 @@ un orbe, on repart.
 
 ---
 
-## 10 — La defaite qui coute (sans secours)
+## 10 — La defaite qui coute (sans secours)  ·  COURT  ·  LIBRE
 
 **Le vrai jeu.** Tomber, c'est perdre l'argent porte et tout le sac, etre renvoye a la
 base — et pouvoir etre secouru par un ami qui vient chercher nos affaires.
@@ -270,21 +337,243 @@ le stockage du hub est intact au retour.
 
 ---
 
+## 11 — Les coups critiques  ·  COURT  ·  LIBRE
+
+**Le vrai jeu.** Un coup sur huit passe en critique et frappe une fois et demie plus
+fort, et certaines attaques le cherchent.
+
+**Ce qu'on en prend.** Exactement ca : **12 % de chance**, **x1,5 degats**, pour tout le
+monde — l'ennemi comme nous. Pas d'attaque a taux eleve pour l'instant : notre table
+n'en porte pas le champ, et la regle simple suffit a rendre un echange incertain.
+
+**Deux choses a ne pas rater.**
+
+- **Le tirage appartient a l'ARBITRE.** `djDegats` est une fonction PURE — elle recoit
+  son hasard en argument (`r`), c'est ce qui permet au banc de la mesurer. Le critique
+  se tire donc au meme endroit que le reste, dans `djFrappe`, et se passe en second
+  argument (`rc`) : **jamais de `Math.random()` a l'interieur de `djDegats`**.
+- **Il se VOIT.** Un critique invisible n'est qu'un degat qui varie : le nombre flottant
+  passe en jaune vif et grossit, et le journal ecrit « Coup critique ! ». Le retour de
+  `djDegats` porte donc `crit`, que `djFrappe` relaie a `djFlotte` et a `djDit`.
+
+**Fait quand** : on tape dix fois, un coup sort en jaune avec sa ligne de journal, et
+l'ami le voit pareil.
+
+---
+
+## 12 — La precision et l'esquive  ·  COURT  ·  LIBRE
+
+**Le vrai jeu.** Chaque attaque a une precision, on rate, on esquive, et Fatal-Foudre se
+paie en incertitude ce qu'il rend en degats.
+
+**Ce qu'on en prend.** La precision de l'attaque, rien de plus — pas d'esquive propre au
+defenseur, pas de crans de precision (ils viendront avec 13 s'ils viennent).
+
+**Le travail est d'abord dans le TUYAU, et c'est ce qui rend l'objectif moins trivial
+qu'il n'en a l'air** : `lib/moveset.js` construit chaque attaque en
+`{ i, m, t, c, p, pp, n }` — **il n'y a pas de champ precision**. Il faut donc l'ajouter
+la (Showdown la donne, `true` valant « ne rate jamais »), la laisser passer par
+`/api/ps/moves`, puis par `djMovesDe` jusqu'a `a.moves`.
+
+**L'attenuation qu'on se donne** : **plancher a 70 %**. Une attaque a 50 % dans les jeux
+principaux rend ici un tour sur deux perdu, et un tour perdu dans un roguelike sans soin
+coute bien plus cher qu'en combat classique.
+
+**Ce qui ne se negocie pas** : **l'IA rate aussi**. Un raté reserve au joueur serait une
+difficulte deguisee. Et un coup manque **consomme le tour et le PP** — sinon rater ne
+coute rien.
+
+**Fait quand** : le journal ecrit « Raté ! », le PP est parti, et le tour a bien avance.
+
+---
+
+## 13 — Les attaques de statut et les crans de stats  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Danse-Lames, Rugissement, Toile, Grimace : la moitie du repertoire ne
+fait aucun degat et change les forces en presence.
+
+**Ce qu'on en prend.** Les **crans de stats**, et eux seuls. Les cinquante effets
+exotiques (protection, substitut, copie) restent dehors.
+
+- **cinq stats** : Attaque, Defense, Attaque Spe, Defense Spe, Vitesse ;
+- **un cran vaut ±20 %**, et l'on va de **−3 a +3** ;
+- **ca dure jusqu'a la fin de l'etage** — pas de la descente : un etage nettoye remet
+  tout le monde a plat, et l'on ne traine pas une Danse-Lames pendant vingt minutes ;
+- la **Vitesse** ne fait qu'une chose : changer l'ordre du tour, que `djOrdre` lit deja.
+  Personne ne joue deux fois (l'objectif 19 n'est pas pris) ;
+- **ca se voit** : de petites fleches sur le portrait, ▲ ou ▼, une par cran.
+
+**Le trou a boucher d'abord.** `lib/moveset.js` ecrit `c: m.category === 'Physical' ?
+'phy' : 'spe'` — donc **toutes les attaques de statut sont aujourd'hui rangees en
+speciales** et frappent comme les autres. Il faut une troisieme valeur (`sta`), et
+`djFrappe` doit s'en servir pour ne poser QUE l'effet, sans degats ni message de degats.
+
+**Ou ca vit.** `a.crans = { atk: 0, def: 0, … }` sur l'acteur, lu par `djDegats` au
+moment de choisir `a` et `d` ; l'effet pose par `djFrappe` ; les fleches dans
+`donjon-rendu.js` ; remise a plat dans `djPose`.
+
+**Fait quand** : Danse-Lames ne fait aucun degat, pose ▲▲, et le coup suivant tape
+visiblement plus fort.
+
+---
+
+## 14 — Les talents  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Intimidation, Levitation, Torrent, Statik : c'est ce qui donne une
+personnalite a une espece au-dela de ses chiffres.
+
+**Ce qu'on en prend — et la regle qui evite le piege.** Une table d'une dizaine de
+talents IMPLEMENTES (`DJ_TALENTS`), et **une espece ne recoit un talent que s'il est
+dans cette table**. Afficher « Tempo Perso » sous un portrait alors que rien dans le
+code ne le connait est pire que de ne rien afficher : on joue avec, et il ne se passe
+rien.
+
+Premiere fournee, choisie pour ne dependre que de ce qui existe :
+
+- **Intimidation** — l'ennemi qui arrive au contact perd un cran d'Attaque (demande 13) ;
+- **Torrent / Brasier / Engrais** — +50 % sur son type sous un tiers de PV ;
+- **Statik / Corps Ardent** — un contact peut poser le statut (demande 4) ;
+- **Absorb-Volt / Absorb-Eau** — le coup de ce type soigne au lieu de blesser ;
+- **Cran** — les crans negatifs ne s'appliquent pas ;
+- **Levitation** — les pieges au sol ne se declenchent pas (nos types n'ont pas
+  d'immunite, c'est la seule lecture qui garde un sens ici).
+
+**Le tuyau, la aussi** : `server.js` construit `especes[id]` **sans les talents** — le
+dex de Showdown les a, il faut les faire voyager jusqu'a `djActeur`.
+
+**Fait quand** : un Salameche a Brasier, ca se lit sur sa fiche, et ses degats montent
+quand il est bas.
+
+---
+
+## 15 — Gerer ses attaques  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** On choisit ce qu'on apprend et ce qu'on oublie, on reordonne, on
+desactive une attaque, on en lie deux pour les lancer d'un coup.
+
+**Ce qu'on en prend.** Trois gestes sur quatre :
+
+- **choisir ce qu'on oublie** a la montee de niveau, quand une cinquieme arrive.
+  Aujourd'hui `djMovesDe` garde les quatre dernieres apprises et jette le reste sans
+  demander — on apprend donc des attaques qu'on n'a jamais vues arriver ;
+- **reordonner** les quatre cases de la plaque ;
+- **desactiver** une attaque, pour que le coequipier tenu par la machine cesse de la
+  lancer (Seisme qui arrose l'equipe, par exemple).
+
+**Ce qu'on laisse : les attaques liees.** La plaque tient une attaque par LIGNE depuis
+qu'elle a ete refaite ; deux attaques liees demandent une case double et un ordre de
+resolution dans le tour. Ce n'est pas le meme chantier.
+
+**Le piege du duo.** La question « laquelle oublier ? » arrive **pendant** une descente,
+et le salon ne dessine rien. Elle se pose donc sur l'ecran du joueur concerne, et
+**l'arbitre ne l'attend pas** : tant que personne n'a repondu, l'attaque neuve patiente
+et le tour part quand meme. Sans reponse a la fin de l'etage, on retombe sur le
+comportement d'aujourd'hui — la plus faible saute.
+
+**Ou ca vit.** L'ordre et le drapeau « desactivee » sur `a.moves` (donc dans les regles,
+pour que `djIA` et `djPartenaire` les respectent) ; la question et le tri a la main dans
+`donjon-ecran.js` et `donjon-rendu.js`.
+
+**Fait quand** : on monte d'un niveau, on choisit ce qu'on jette, et le partenaire cesse
+de nous arroser au Seisme.
+
+---
+
+## 18 — Les pieges, plus nombreux  ·  COURT  ·  LIBRE
+
+**Le vrai jeu.** Une quinzaine de pieges, qu'on peut reperer, desamorcer, ecraser, ou
+faire sauter a l'ennemi.
+
+**Ce qu'on en prend : les pieges, PAS la detection.** Demande tel quel — on en ajoute
+cinq, et **rien ne les revele**. Ni objet, ni talent, ni case qui clignote : un piege
+reste invisible jusqu'a ce qu'on marche dessus, exactement comme les quatre
+d'aujourd'hui (`p.vu`, dans `djDeclenche`). C'est ce qui les garde surprenants tant
+qu'on n'a pas de quoi en faire un jeu de placement.
+
+Les quatre en place — pics, gaz soporifique, trappe, alarme — plus :
+
+- **teleporteur** — le heros repart ailleurs sur l'etage. Poser `a.at = 0` et recaler
+  `ax`/`ay` : une teleportation ne GLISSE pas, sinon le personnage traverse la carte en
+  400 ms ;
+- **boue** — un cran d'Attaque ou d'Attaque Spe en moins (demande 13) ;
+- **invocation** — deux ennemis du biome naissent autour de la case ;
+- **explosion** — des degats sur les cases voisines, le lanceur compris ;
+- **piege a PP** — une attaque au hasard tombe a zero PP.
+
+**La regle qui ne bouge pas** : **aucun piege ne tue.** Elle est deja ecrite dans
+`djDeclenche` (plancher a 1 PV) et vaut pour les cinq nouveaux — perdre une partie a
+deux sur une case invisible serait une punition, pas une surprise.
+
+**Cote duo** : `e.pieges` voyage deja dans le bulletin COMPLET, et les ennemis invoques
+partent avec les acteurs. Seul le teleporteur demande une ligne — il deplace un heros
+sans pas.
+
+**Fait quand** : on tombe sur chacun des cinq, le journal le nomme, et personne n'est
+mort d'un piege.
+
+---
+
+## 20 — Le son  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Une musique par donjon, un cri par espece, un bruit par coup — et c'est
+la moitie de ce qui fait qu'on s'y croit.
+
+**Ce qu'il y a aujourd'hui** : rien. Pas un `new Audio`, pas un `AudioContext` dans les
+quatre fichiers du jeu.
+
+**Ce qu'on en prend, en deux couches** — la troisieme attend :
+
+1. **Les bruitages, SYNTHETISES** (WebAudio, zero fichier a heberger) : le coup, le
+   critique, le raté, le ramassage, l'escalier, le K.O. Quelques oscillateurs et une
+   enveloppe : c'est du code, ca ne pese rien, et ca ne demande aucun droit ;
+2. **Les cris des Pokemon, RELAYES** exactement comme les sprites — une route
+   `GET /api/ps/cry/<id>.mp3` qui va chercher chez eux et garde le fichier dans
+   `~/.claude/phone_director/ps-cries/`. Le chemin des sprites est deja ecrit
+   (`djSpriteChemin`), la regle de nommage aussi : on la suit.
+3. **La musique** attend une piste dont on ait le droit. On ne pose pas des megaoctets
+   d'audio dans un depot git pour s'en apercevoir apres.
+
+**Les trois choses qui vont faire perdre une heure si on ne les sait pas.**
+
+- **iOS ne laisse sortir aucun son avant un geste.** L'`AudioContext` nait `suspended` :
+  on le reprend au **premier contact du stylet**, pas au chargement de la page ;
+- **l'arcade est un iframe**, et la fermer VIDE le cadre (`about:blank`) : le son s'y
+  arrete tout seul, c'est exactement ce qu'on veut. Mais la page du **duo** est un autre
+  document : elle a son propre contexte audio, et son propre bouton ;
+- **un bouton COUPER**, dans la barre, garde dans `localStorage`. Un jeu qui se met a
+  parler sans qu'on puisse le taire se ferme.
+
+**Fait quand** : un coup fait un bruit, un Pokemon crie en entrant, le bouton coupe tout,
+et la fermeture de l'arcade laisse le silence derriere elle.
+
+---
+
 ## Ordre de marche
 
-Les dependances ne laissent pas beaucoup de choix :
+Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
+que tout s'y accroche :
 
-1. **2 — le sac.** Tout le reste s'y accroche. Rien ne peut etre achete, tenu, gagne en
-   mission ni perdu a la mort tant qu'il n'y a pas de sac ;
+1. **2 — le sac.** Rien ne peut etre achete, tenu, gagne en mission ni perdu a la mort
+   tant qu'il n'y a pas de sac ;
 2. **6 — les objets tenus.** Meme catalogue, meme menu, et ca se verifie tout de suite ;
 3. **3 — l'argent et Kecleon.** Il faut un sac pour acheter quelque chose ;
 4. **9 — le hub.** Il faut de l'argent a depenser et des objets a ranger pour qu'il ait
    un sens ;
 5. **10 — la defaite qui coute.** Elle n'existe qu'une fois qu'il y a un stockage a
    opposer a ce qu'on perd ;
-6. **8 — les missions.** Elles vivent dans le hub et paient en argent et en objets ;
-7. **4 — les statuts** et **5 — la meteo** sont independants des six autres : ils peuvent
-   se faire a tout moment, et les baies du sac leur donnent leur antidote.
+6. **8 — les missions.** Elles vivent dans le hub et paient en argent et en objets.
+
+**La chaine du combat** ensuite, qui ne croise la premiere qu'au moment des baies :
+
+7. **4 — les statuts**, puis **11 — les critiques** et **12 — la precision** (les deux
+   touchent `djDegats`, donc l'un apres l'autre) ;
+8. **13 — les crans de stats**, qui ouvre la porte a **14 — les talents** et aux deux
+   nouveaux pieges de **18** ;
+9. **18 — les pieges** et **5 — la meteo** : courts, independants, bons pour combler
+   entre deux gros chantiers.
+
+**Seuls dans leur coin**, a prendre n'importe quand : **15 — gerer ses attaques** et
+**20 — le son**.
 
 A chaque etape : `node --check`, `node test/arcade.js`, `node test/duo.js`, une ligne
 dans `CLAUDE.md`, un commit, un push.

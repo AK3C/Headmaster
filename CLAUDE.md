@@ -653,6 +653,18 @@ Points a ne jamais perdre de vue :
   `@media (prefers-reduced-motion:reduce){*{transition:none!important}}`, les valeurs
   s'appliquent alors immediatement.
 
+- **LES CHANTIERS DU DONJON SE PRENNENT DANS `OBJECTIFS-DONJON.md`, ET ON S'Y
+  DECLARE.** Quinze objectifs y sont decrits (le sac, l'argent, les statuts, les
+  talents, le son...), chacun avec une etiquette sur son titre : `COURT` ou `LONG`, puis
+  `LIBRE`, `PRIS — <agent> <jour> <heure>` ou `FAIT — <hash>`. **Premier geste d'un tour
+  qui attaque un objectif : poser son nom sur la ligne et pousser CETTE LIGNE SEULE**,
+  avant d'ecrire une ligne de code. Tous les agents partagent le meme dossier
+  `~/pd-cloud` : une prise est visible a la seconde, mais un agent qui se declare en
+  FINISSANT ne declare rien — la collision a deja eu lieu. On ne prend jamais une ligne
+  deja `PRIS` (Antoine tranche si elle est vieille), et on repose `LIBRE` ce qu'on
+  abandonne. La feuille dit aussi ce qui ne se lance pas en parallele : 11, 12 et 13
+  ecrivent tous dans `djDegats`.
+
 ## Versionnage — chaque modification part sur GitHub
 
 Ce dossier est un depot git relie a **`AK3C/Headmaster`** (prive). La regle, posee par
