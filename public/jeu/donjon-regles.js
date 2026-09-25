@@ -1888,12 +1888,12 @@ function djSolde(e, gagne) {
  * un sac qu'on ne lit plus est un sac qu'on n'ouvre plus, et l'ecran fait la moitie
  * d'une DS. Quatre familles, treize objets — au-dela, c'est un menu.
  *
- * DEUX ABSENTS VOLONTAIRES, et ils le restent tant que leur objectif n'est pas pris :
- * les LUNETTES (« les attaques ne ratent plus ») attendent l'objectif 12, qui n'a pas
- * encore de raté a empecher ; la PIECE PORTE-BONHEUR (« +50 % d'argent ») attend
- * l'objectif 3, qui n'a pas encore d'argent a ramasser. Les distribuer aujourd'hui
- * donnerait deux objets qu'on equipe et qui ne font RIEN — c'est la faute que la feuille
- * d'objectifs nomme elle-meme a propos des talents, et elle est pire que l'absence.
+ * PLUS AUCUN ABSENT. Deux objets tenus ont ete ecrits ici sans etre distribues, faute
+ * d'une mecanique a laquelle s'accrocher — les LUNETTES (« ne rate plus jamais »)
+ * attendaient qu'un rate existe, la PIECE PORTE-BONHEUR qu'il y ait de l'argent a
+ * ramasser. La precision (objectif 12) et la boutique (objectif 3) les ont fait entrer
+ * le meme jour. La regle qui les tenait dehors vaut pour la suite : un objet qu'on
+ * equipe et qui ne fait RIEN est pire que pas d'objet du tout.
  */
 var DJ_SAC_CASES = 8;
 

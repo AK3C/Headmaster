@@ -4661,11 +4661,11 @@ const PMD_ID = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
  * et c'est enfin une grotte.
  *
  * Mesure, especes par biome : foret 174, ruines 180, centrale 136, lac 127, grotte 114,
- * pilier 103, cheminee 89, marais 80, prairie 75, congere 61.
+ * pilier 103, volcan 89, marais 80, prairie 75, congere 61.
  */
 const PMD_BIOMES = [
   ['Ice', 'congere'],      // la Glace d'abord : un Lokhlass est Eau/Glace, il neige
-  ['Fire', 'cheminee'],
+  ['Fire', 'volcan'],      // la cle reste `volcan`, le nom affiche est « Cheminée »
   ['Ghost', 'ruines'], ['Psychic', 'ruines'],
   ['Poison', 'marais'],
   ['Electric', 'centrale'], ['Steel', 'centrale'],

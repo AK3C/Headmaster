@@ -1679,6 +1679,52 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       Object.values(e5.pieges).filter((p) => p.vu === 2).length + ' marques',
       Object.values(e5.pieges).every((p) => p.vu === 2));
 
+    /* CHAQUE TYPE, UN PAR UN. Le tirage de `djPieges` n'en pose pas forcement un de
+     * chaque sur un etage : sans ce passage force, un piege ajoute pouvait n'etre jamais
+     * joue de toute la vie du banc — et c'est exactement ce qui etait arrive aux quatre
+     * premiers, dont personne n'avait verifie le journal. On exige donc les trois
+     * choses de la feuille : il se declenche, il SE NOMME, et personne n'y meurt. */
+    {
+      let cx = -1, cy = -1;
+      for (let yy = 1; yy < e5.carte.h - 1 && cx < 0; yy++) {
+        for (let xx = 1; xx < e5.carte.w - 1; xx++) {
+          if (ctx.djPassable(e5, xx, yy) && ctx.djPassable(e5, xx + 1, yy)) { cx = xx; cy = yy; break; }
+        }
+      }
+      const types = Object.keys(ctx.DJ_PIEGES);
+      const muets = [], tueurs = [];
+      types.forEach((t) => {
+        const pris = perso('pousse', 20, 'joueur', 1);
+        pris.x = cx; pris.y = cy; pris.ax = cx; pris.ay = cy;
+        const cote = perso('braise', 20, 'joueur', 2);
+        cote.x = cx + 1; cote.y = cy; cote.ax = cx + 1; cote.ay = cy;
+        const e = { carte: e5.carte, liquide: e5.liquide, etage: 5, tour: 3, graine: 777,
+          acteurs: [pris, cote], journal: [], flottants: [], types: {},
+          escalier: { x: -9, y: -9 }, pieges: {} };
+        e.pieges[cx + ',' + cy] = { t, vu: 0 };
+        ctx.djDeclenche(e, pris, cx, cy);
+        if (!e.journal.length) muets.push(t);
+        if (pris.pv < 1 || cote.pv < 1) tueurs.push(t);
+      });
+      ok('les ' + types.length + ' pieges se declenchent et se NOMMENT au journal',
+        muets.length ? 'muets : ' + muets.join(', ') : 'tous parlent', muets.length === 0);
+      ok('... et aucun ne descend personne sous 1 PV, voisins compris',
+        tueurs.length ? 'tueurs : ' + tueurs.join(', ') : 'aucun tueur', tueurs.length === 0);
+      // LE PIEGE A PP N'EN VIDE QU'UNE. Les quatre d'un coup desarmeraient pour
+      // l'etage entier, ce qui n'est plus une surprise mais une fin de partie.
+      const arme = perso('pousse', 20, 'joueur', 1);
+      arme.x = cx; arme.y = cy;
+      const avant = arme.moves.filter((m) => m.reste > 0).length;
+      const ePP = { carte: e5.carte, liquide: e5.liquide, etage: 5, tour: 3, graine: 777,
+        acteurs: [arme], journal: [], flottants: [], types: {},
+        escalier: { x: -9, y: -9 }, pieges: {} };
+      ePP.pieges[cx + ',' + cy] = { t: 'pp', vu: 0 };
+      ctx.djDeclenche(ePP, arme, cx, cy);
+      const apres = arme.moves.filter((m) => m.reste > 0).length;
+      ok('le piege a PP vide UNE attaque, pas les quatre',
+        avant + ' chargees avant, ' + apres + ' apres', avant >= 1 && apres === avant - 1);
+    }
+
     // ENDORMI, ON NE JOUE PAS — et c'est la seule facon qu'un piege coute quelque chose.
     const dormeur = perso('pousse', 5, 'joueur', 1);
     dormeur.x = 5; dormeur.y = 5; dormeur.dort = 2;
