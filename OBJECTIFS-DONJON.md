@@ -446,7 +446,7 @@ quand il est bas.
 
 ---
 
-## 15 — Gerer ses attaques  ·  LONG  ·  LIBRE
+## 15 — Gerer ses attaques  ·  LONG  ·  PRIS — Blastoise 25/09 12:08
 
 **Le vrai jeu.** On choisit ce qu'on apprend et ce qu'on oublie, on reordonne, on
 desactive une attaque, on en lie deux pour les lancer d'un coup.
@@ -479,7 +479,7 @@ de nous arroser au Seisme.
 
 ---
 
-## 18 — Les pieges, plus nombreux  ·  COURT  ·  LIBRE
+## 18 — Les pieges, plus nombreux  ·  COURT  ·  PRIS — Blastoise 25/09 12:08
 
 **Le vrai jeu.** Une quinzaine de pieges, qu'on peut reperer, desamorcer, ecraser, ou
 faire sauter a l'ennemi.
