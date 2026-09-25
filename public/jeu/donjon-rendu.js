@@ -829,7 +829,7 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
     g.font = '800 ' + Math.round(t * 0.55) + 'px ui-monospace,monospace';
     g.textAlign = 'center';
     var fx = ox + f.x * t + t / 2;
-    var fy = oy + f.y * t - t * 0.18 - age / 60 + bond;
+    var fy = oy + f.y * t - t * 0.18 - age / 60 + bond + (f.dy || 0) * t;
     g.lineWidth = Math.max(2, t * 0.05);
     g.strokeStyle = 'rgba(6,10,16,.85)';
     g.strokeText(f.t, fx, fy);
@@ -1678,6 +1678,70 @@ function djParticules(g, e, vx, vy, vw, vh) {
       g.beginPath(); g.arc(x, y, p.r, 0, 6.3); g.fill();
     });
   }
+  // LA METEO PAR-DESSUS LE BIOME : elle appartient a l'etage, le biome a la descente.
+  djMeteoRend(g, e, vx, vy, vw, vh);
+  g.restore();
+}
+
+/* ================================================== LA METEO, A L'ECRAN ======
+ * Un etage sur quatre. Elle DOIT se voir, sinon c'est un bug de degats : on tape, ca ne
+ * rend pas ce qu'on attend, et rien ne l'explique. Deux couches, et la seconde est celle
+ * qui parle :
+ *
+ *   — UNE TEINTE, tres legere (6 %). Plus franche, elle se battrait avec l'etalonnage du
+ *     biome, qui est deja une couleur posee sur toute la vue ;
+ *   — CE QUI TOMBE. La pluie en traits obliques, la grele en petits grains, le sable en
+ *     traits couches et rapides. Le soleil, lui, ne tombe pas : il ECRASE — deux bandes
+ *     chaudes qui respirent, et rien d'autre.
+ *
+ * On reprend la reserve de particules du decor (`DJ_POUSSIERE`) : soixante-dix points
+ * deja tires, il n'y a rien a allouer par image.
+ */
+function djMeteoRend(g, e, vx, vy, vw, vh) {
+  var m = (e && e.meteo && typeof DJ_METEOS !== 'undefined') ? DJ_METEOS[e.meteo] : null;
+  if (!m) return;
+  var T = Date.now() / 1000;
+  g.save();
+  g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  // la teinte
+  g.fillStyle = 'rgba(' + m.teinte[0] + ',' + m.teinte[1] + ',' + m.teinte[2] + ',0.06)';
+  g.fillRect(vx, vy, vw, vh);
+
+  if (e.meteo === 'soleil') {
+    // LE SOLEIL NE TOMBE PAS. Deux voiles chauds qui respirent, poses en haut : c'est
+    // une lumiere, pas une precipitation.
+    var chaud = g.createLinearGradient(vx, vy, vx, vy + vh);
+    var f = 0.10 + 0.03 * Math.sin(T * 0.7);
+    chaud.addColorStop(0, 'rgba(255,214,140,' + f.toFixed(3) + ')');
+    chaud.addColorStop(0.55, 'rgba(255,214,140,0)');
+    g.fillStyle = chaud;
+    g.fillRect(vx, vy, vw, vh);
+    g.restore();
+    return;
+  }
+
+  var pluie = e.meteo === 'pluie', sable = e.meteo === 'sable';
+  var vite = sable ? 2.4 : (pluie ? 1.9 : 0.55);          // la grele tombe lentement
+  var pente = sable ? 3.2 : (pluie ? 0.45 : 0.15);        // le sable file a l'horizontale
+  g.strokeStyle = pluie ? 'rgba(180,215,255,0.34)'
+    : sable ? 'rgba(226,198,140,0.30)' : 'rgba(235,248,255,0.55)';
+  g.fillStyle = 'rgba(235,248,255,0.55)';
+  g.lineWidth = sable ? 1 : 1.2;
+  (typeof DJ_POUSSIERE !== 'undefined' ? DJ_POUSSIERE : []).forEach(function (p, i) {
+    var y = vy + ((p.y + T * vite * (0.5 + p.v)) % 1) * vh;
+    var x = vx + ((p.x + T * vite * pente * 0.12 + Math.sin(T * 0.3 + p.p) * 0.02) % 1) * vw;
+    if (e.meteo === 'grele') {
+      // des GRAINS, pas des traits : c'est ce qui distingue la grele de la pluie d'un
+      // coup d'oeil, et un flocon rond se lit a deux pixels.
+      g.beginPath(); g.arc(x, y, 1 + (i % 2), 0, 6.3); g.fill();
+      return;
+    }
+    var l = pluie ? vh * 0.035 : vw * 0.05;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x - l * pente * 0.6, y + (sable ? l * 0.12 : l));
+    g.stroke();
+  });
   g.restore();
 }
 

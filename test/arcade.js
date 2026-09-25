@@ -1488,6 +1488,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       JSON.stringify(e.flottants.map((f) => f.t)),
       e.flottants.length === 2 && e.flottants.every((f) => /^\+\d+$/.test(f.t))
         && e.flottants[0].t === '+' + e.acteurs[0].xp);
+    /* ... UNE DEMI-CASE PLUS HAUT QUE LES DEGATS. On tue toujours ce qui est COLLE a
+     * soi : le « −12 » de l'ennemi abattu et le « +58 » du heros naissent a une case
+     * d'ecart, a la meme hauteur, et se lisaient « +58−12 ». Les echelonner dans le
+     * temps ne suffit pas — un nombre monte de six pixels par dixieme de seconde. */
+    ok('... une demi-case plus haut que les degats, sinon les deux se collent',
+      e.flottants.map((f) => f.dy).join(' '),
+      e.flottants.every((f) => f.dy < -0.3));
 
     /* UN ENNEMI ABATTU DONNE TOUJOURS DE L'EXPERIENCE, et le journal le dit sur la ligne
      * meme du K.O. — pas sur une ligne de plus : le flux n'en montre que quatre, et une

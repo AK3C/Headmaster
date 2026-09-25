@@ -245,7 +245,69 @@ var DJ_STAB = 1.5;          // meme type que son lanceur, comme dans Explorers o
  * Mesure : un echange tient en deux ou trois coups DU NIVEAU 5 AU NIVEAU 50, au lieu de
  * 0,7 au debut et 2,5 a la fin.
  */
-function djDegats(att, def, mv, chart, r) {
+/* ============================================== LA METEO, ATTENUEE ======
+ * Dans Explorers of Sky, la meteo change les degats d'un type ENTIER (x1,5 / x0,5),
+ * grignote les PV a chaque tour et occupe des etages entiers en permanence. Trois
+ * facons de perdre une equipe sans l'avoir vue venir — et c'est pour ca qu'elle est
+ * demandee ATTENUEE :
+ *
+ *   — UN ETAGE SUR QUATRE, et pas un de plus. Une meteo permanente n'est plus un
+ *     evenement, c'est un decor ; celle-ci doit se remarquer quand elle tombe ;
+ *   — ±20 %, la ou le vrai jeu fait +50 % / −50 %. On sent la difference sans que
+ *     l'attaque du jour devienne obligatoire ;
+ *   — AUCUN DEGAT DE FIN DE TOUR. La grele et le sable grignotent chez eux ; ici non.
+ *     C'est exactement le genre d'usure invisible qui tue une equipe qu'on croyait
+ *     tranquille, et le donjon n'a pas de soin a lui opposer.
+ *
+ * ELLE SE TIRE SUR LA GRAINE, comme le reste de l'etage : le meme etage rejoue donne la
+ * meme meteo, le banc peut la mesurer, et les DEUX ecrans du jeu a deux tombent d'accord
+ * sans qu'elle ait besoin de voyager a chaque tour.
+ *
+ * Les quatre. La pluie et le soleil sont ceux que la feuille nomme ; la grele et le
+ * sable ne portent RIEN dans le vrai jeu une fois les degats de fin de tour retires, il
+ * a donc fallu leur donner un sens : le froid etouffe le feu, le sable gene ceux qui
+ * volent et favorise la roche. Un type monte, un type descend, toujours — une meteo qui
+ * ne ferait que monter serait un bonus, pas un temps qu'il faut.
+ */
+var DJ_METEOS = {
+  pluie:  { nom: 'Pluie', plus: 'Water', moins: 'Fire',
+            dit: 'Il pleut — l\'eau porte, le feu s\'essouffle.', teinte: [90, 150, 210] },
+  soleil: { nom: 'Grand soleil', plus: 'Fire', moins: 'Water',
+            dit: 'Grand soleil — le feu redouble, l\'eau s\'evapore.', teinte: [255, 205, 130] },
+  grele:  { nom: 'Grêle', plus: 'Ice', moins: 'Fire',
+            dit: 'Il grêle — la glace mord, le feu peine.', teinte: [190, 225, 245] },
+  sable:  { nom: 'Tempête de sable', plus: 'Rock', moins: 'Flying',
+            dit: 'Tempête de sable — la roche domine, les ailes sont clouées.',
+            teinte: [214, 180, 120] },
+};
+var DJ_METEO_PART = 0.20;     // ±20 %, la ou le vrai jeu fait la moitie ou une fois et demie
+
+/**
+ * QUELLE METEO A CET ETAGE — un sur quatre, tire sur la graine de la descente. La
+ * division est faite sur un hachage et non sur `etage % 4` : un etage sur quatre
+ * REGULIER se devine au bout de deux descentes, et l'on ne descendrait plus qu'en
+ * comptant.
+ */
+function djMeteoDe(graine, etage) {
+  var h = djH2((graine || 7) + 911, etage);
+  if ((h % 4) !== 0) return '';
+  var noms = Object.keys(DJ_METEOS);
+  return noms[(h >>> 2) % noms.length];
+}
+
+/**
+ * CE QUE LA METEO FAIT A UN COUP. Elle est PURE et ne connait que le nom du temps et
+ * celui du type — `djDegats` doit rester mesurable au banc sans fabriquer une partie.
+ */
+function djMeteoMult(meteo, type) {
+  var m = DJ_METEOS[meteo];
+  if (!m || !type) return 1;
+  if (type === m.plus) return 1 + DJ_METEO_PART;
+  if (type === m.moins) return 1 - DJ_METEO_PART;
+  return 1;
+}
+
+function djDegats(att, def, mv, chart, r, meteo) {
   var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
   var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
   var l = att.niveau || 1;
@@ -258,7 +320,10 @@ function djDegats(att, def, mv, chart, r) {
   // `Y` de la ROM : une attaque qui arrose plusieurs cases partage ses degats. Sans ca,
   // une attaque de salle vaudrait un coup plein sur chacun de ceux qu'elle touche.
   var y = mv.y || 1;
-  var pts = Math.round(base * eff * stab / y * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
+  // LA METEO PORTE OU ETOUFFE. Elle multiplie comme le type et le STAB — pas d'addition
+  // a part, sinon elle vaudrait beaucoup sur un petit coup et rien sur un gros.
+  var ciel = djMeteoMult(meteo, mv.type);
+  var pts = Math.round(base * eff * stab * ciel / y * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
   return { pts: eff === 0 ? 0 : Math.max(1, pts), eff: eff };
@@ -772,7 +837,7 @@ function djDelta(ligne) {
 
 function djFrappe(e, a, c, mv) {
   if (!mv) return;
-  var r = djDegats(a, c, mv, e.types, Math.random());
+  var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo);
   c.pv = Math.max(0, c.pv - r.pts);
   // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
   // ou deja mort : ce qui compte est qu'il vienne de nous arriver quelque chose.
@@ -1091,8 +1156,16 @@ function djDit(e, texte, classe) {
   if (e.journal.length > 40) e.journal.shift();
 }
 
-function djFlotte(e, a, texte, couleur, quand) {
-  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: quand || Date.now() });
+/* `dy` EST EN CASES, ET IL EXISTE POUR UNE RAISON PRECISE. Deux nombres naissent au
+ * meme endroit a la meme seconde : les degats sur l'ennemi qu'on vient d'abattre, et
+ * l'experience sur le heros qui l'a abattu — or on tue toujours ce qui est COLLE a soi.
+ * A une case d'ecart et a la meme hauteur, « +58 » et « −12 » se lisaient « +58−12 ».
+ * Les echelonner dans le temps ne suffit pas : un nombre monte de six pixels par
+ * dixieme de seconde, il faudrait une seconde entiere pour les separer. On leve donc
+ * l'experience d'une demi-case. */
+function djFlotte(e, a, texte, couleur, quand, dy) {
+  e.flottants.push({ x: a.x, y: a.y, t: texte, c: couleur, t0: quand || Date.now(),
+    dy: dy || 0 });
   if (e.flottants.length > 20) e.flottants.shift();
 }
 
@@ -1280,7 +1353,7 @@ function djXp(e, tueur, victime) {
     var part = (a === tueur) ? gain : Math.round(gain * 0.6);
     a.xp += part;
     djFlotte(e, a, '+' + part, '#7ee08f',
-      Date.now() + (e.retard || 0) + DJ_ELAN * 0.9 + rang * 130);
+      Date.now() + (e.retard || 0) + DJ_ELAN * 0.9 + rang * 130, -0.6);
     rang++;
     while (a.xp >= djSeuil(a.niveau) && a.niveau < 100) {
       a.xp -= djSeuil(a.niveau);
@@ -2055,6 +2128,9 @@ function djPose(e, etage) {
   // partagent son biome. Sans palier — un etage fabrique a la main, le banc —, c'est le
   // premier de la roue.
   e.biome = djBiome(e.palier || 1);
+  // LA METEO APPARTIENT A L'ETAGE, pas a la descente : c'est ce qui en fait un
+  // evenement. Tiree sur la graine, donc identique des deux cotes du reseau.
+  e.meteo = djMeteoDe(e.graine, etage);
   var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
   e.escalier = djCentre(derniere0);
   djMares(e, alea, depart);
@@ -2184,6 +2260,9 @@ function djPose(e, etage) {
   if (dormeur) {
     djDit(e, 'Quelqu\'un dort à cet étage. Un pas contre lui le réveille.', '');
   }
+  // ELLE S'ANNONCE. Une meteo qu'on ne lit nulle part est un bug de degats : on tape,
+  // ca ne rend pas ce que ca devrait, et rien ne l'explique.
+  if (e.meteo && DJ_METEOS[e.meteo]) djDit(e, DJ_METEOS[e.meteo].dit, 'bien');
   return e;
 }
 

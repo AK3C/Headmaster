@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (449 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (463 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -416,6 +416,24 @@ Points a ne jamais perdre de vue :
   - **il ne se garde qu'en BOUCLANT le donjon.** `djSolde` l'inscrit dans la liste des
     jouables au niveau ou il en sort, et l'annonce dans `gains.recrues` (« rejoint
     l'equipe ») et non dans `gains.niveaux`. Tomber en chemin, c'est le perdre.
+- **UN ENNEMI ABATTU DONNE TOUJOURS DE L'EXPERIENCE — ET IL FAUT QUE CA SE VOIE.** La
+  regle n'avait jamais bouge : retirer le recrutement n'a touche qu'a `djRecrute`, et la
+  mesure le confirme (58 points au tueur, 35 au partenaire, par ennemi de niveau 9).
+  Mais le journal disait « Spododo est vaincu. » et **rien d'autre** : la jauge
+  d'experience est un liseré de deux pixels en pied de plaque, et il faut **dix ennemis
+  pour la remplir** (565 points de seuil au niveau 12 contre 58 par ennemi). Abattre un
+  monstre ne rapportait donc visiblement RIEN, et la conclusion — la bonne, vu ce qu'on
+  voit — a ete que le recrutement avait emporte l'experience avec lui. Le nombre est
+  desormais **sur la ligne du K.O.** (« Spododo est vaincu. +58 Exp. ») et **monte
+  au-dessus de chaque heros** qui l'encaisse. Deux details qui ne se devinent pas :
+  - le gain est **calcule avant d'etre distribue** (`djGain` est pure). `djXp` peut faire
+    monter d'un niveau, et `djMonte` ecrit alors dans le journal : appelee avant la ligne
+    du K.O., on lirait « passe au niveau 13 ! » puis « est vaincu. » ;
+  - le nombre vert est pose **une demi-case plus haut** que les degats (`dy` de
+    `djFlotte`, en cases). On tue toujours ce qui est COLLE a soi : le « −12 » de
+    l'ennemi et le « +58 » du heros naissent a une case d'ecart, a la meme hauteur, et se
+    lisaient « +58−12 ». Les echelonner dans le temps ne suffit pas — un nombre ne monte
+    que de six pixels par dixieme de seconde, il faudrait une seconde entiere.
 - **DEUX HEROS, ET PARFOIS UN TROISIEME : `djHeros` n'est pas `djEquipe`.** La paire
   choisie decide de tout ce qui se REGARDE et de tout ce qui se PERD — la camera, la
   coupure de l'ecran, l'echange de places, la descente des marches, la defaite — et
@@ -607,7 +625,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (136 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (143 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
