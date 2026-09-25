@@ -480,7 +480,7 @@ de nous arroser au Seisme.
 
 ---
 
-## 18 — Les pieges, plus nombreux  ·  COURT  ·  PRIS — Blastoise 25/09 12:08
+## 18 — Les pieges, plus nombreux  ·  COURT  ·  FAIT — 046cb78
 
 **Le vrai jeu.** Une quinzaine de pieges, qu'on peut reperer, desamorcer, ecraser, ou
 faire sauter a l'ennemi.
