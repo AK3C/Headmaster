@@ -525,12 +525,26 @@ Points a ne jamais perdre de vue :
     deplacement. `DUO.poseChargeur` branche donc un chargeur sur l'app, avec
     dedoublonnage (un etage peut faire naitre six fois la meme espece). Apres :
     l'equipe passe de 59 PV a zero en quatorze tours sans qu'on touche a rien.
+  - **QUITTER UNE DESCENTE**, ce qui n'existait pas : engage dans un mauvais etage, on
+    y restait jusqu'a tomber. Le salon savait deja le faire (`POST /api/stop`, qui vide
+    la partie et diffuse `fin` avec `raison: 'arretee'`) — **il manquait le bouton**.
+    Il est dans `#barre`, en rouge parce qu'il DETRUIT, et il ne s'affiche que pendant
+    une descente (`duoQuitteMaj`). En local « quitter » rend le rayon ; ici la page EST
+    le jeu, donc sortir veut dire revenir a l'ecran de choix des Pokemon.
+    Deux decisions : **seul le joueur 1 l'a** — lui seul possede l'equipe, lui seul peut
+    LANCER une descente, et l'ecran de choix n'existe que chez lui ; le donner a l'ami
+    serait lui donner le pouvoir de finir la partie de l'autre sans pouvoir en relancer
+    une. Et un **arret DEMANDE ramene droit au choix** au lieu de poser un ecran « la
+    partie est terminee » avec un bouton REDESCENDRE : on a tape quitter pour repartir,
+    deux gestes pour celui qui en a demande un. L'ami, lui, recoit le message comme
+    pour toute autre fin. Pas de confirmation, comme en local — le palier n'est credite
+    qu'a l'arrivee (`djSolde`), donc abandonner ne perd aucune progression acquise.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (116 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (124 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —

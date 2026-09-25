@@ -87,6 +87,13 @@
     background:rgba(5,7,12,.72);color:#8ea0b8;font-size:11px;letter-spacing:.06em;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
   #duoLive.on{color:#bfe8cf;border-color:#2f6f4c;background:rgba(18,48,32,.72)}
+  /* QUITTER N'EST PAS UN REGLAGE, c'est un abandon : la descente en cours est perdue.
+     Il porte donc la couleur des choses qui detruisent, et il ne s'affiche QUE pendant
+     une descente — sur l'ecran de choix, « quitter » ne voudrait rien dire. */
+  #duoQuitte{height:28px;padding:0 11px;border-radius:9px;border:1px solid #6b2f2f;
+    background:rgba(40,12,12,.72);color:#e5a3a3;font-size:11px;letter-spacing:.06em;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
+  #duoQuitte[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -94,7 +101,9 @@
 <section id="dj" class="on">
   <div id="djHaut">
     <canvas id="djVue"></canvas>
-    <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><span id="djEtat"></span></div>
+    <div id="djInfo"><span id="djEtage"></span><span class="sp"></span><!-- LE TROISIEME DE L'EQUIPE : le Pokemon reveille dans le donjon, tenu par la
+           machine. Rempli par `djTrioRend` (dans le rendu, donc identique sur les deux
+           ecrans) et vide le reste du temps. --><span id="djTrio"></span><span id="djEtat"></span></div>
     <canvas id="djMini"></canvas>
     <!-- LE BATTEMENT. En live, le tour part TOUT SEUL : sans compte a rebours visible,
          ca se vit comme une main qui joue a votre place. Meme jauge qu'en local, meme
@@ -150,6 +159,7 @@
 
 <div id="barre">
   <button id="duoLive" title="le tour part tout seul, ou attend que vous ayez choisi">▶ LIVE</button>
+  <button id="duoQuitte" hidden title="abandonner la descente et revenir au choix des Pokémon">quitter</button>
   <span id="touches">doigt, ZQSD ou flèches&nbsp;: marcher · 1-4&nbsp;: attaquer · espace&nbsp;: attendre</span>
 </div>
 

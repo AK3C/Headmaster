@@ -134,7 +134,7 @@ function duoApplique(b, complet) {
   (e.acteurs || []).forEach(function (a) {
     a.at = a.atAge === null || a.atAge === undefined ? 0 : ici - a.atAge;
     a.touche = a.toucheAge === null || a.toucheAge === undefined ? 0 : ici - a.toucheAge;
-    if (typeof djImage === 'function') djImage(a.num, a.forme);
+    if (typeof djImage === 'function') djImage(a.num, a.forme, a.shiny);
     // L'animation du pas a besoin d'une phase propre a chaque acteur, sinon tous les
     // Pokemon clignent des yeux ensemble. Elle ne voyage pas sur le reseau : c'est du
     // dessin, elle se tire ici.
@@ -162,6 +162,7 @@ function duoApplique(b, complet) {
   if (b.dure) DUO_DURE = Math.round(DUO_DURE ? DUO_DURE * 0.5 + b.dure * 0.5 : b.dure);
   DUO_BAT = DUO_LIVE && DUO_DELAI ? t - Math.max(0, DUO_DELAI - (b.reste || 0)) : 0;
   duoLiveMaj();
+  duoQuitteMaj();
   // La jauge est posee ICI en plus de la boucle : un onglet en arriere-plan n'anime
   // rien (le navigateur suspend `requestAnimationFrame`), et au retour on veut voir le
   // battement juste plutot qu'une jauge figee sur l'etat d'il y a dix minutes.
@@ -249,6 +250,37 @@ function duoLiveMaj() {
   if (b.classList) b.classList.toggle('on', DUO_LIVE);
 }
 
+/**
+ * QUITTER : ABANDONNER LA DESCENTE ET REVENIR AU CHOIX DES POKEMON.
+ *
+ * Il n'y avait aucun moyen de sortir d'une descente en ligne. En local, « quitter »
+ * referme le jeu et rend le rayon ; ici la page EST le jeu, il n'y a pas de rayon
+ * derriere — sortir, c'est donc revenir au debut, l'ecran ou l'on choisit ses deux
+ * Pokemon. Une equipe engagee dans un mauvais etage restait sinon engagee jusqu'a ce
+ * qu'elle tombe.
+ *
+ * SEUL LE JOUEUR 1 L'A, et ce n'est pas une hierarchie : c'est lui qui possede
+ * l'equipe, lui seul qui peut LANCER une descente (`duoDescend`), et l'ecran de choix
+ * n'existe que chez lui. Donner le bouton a l'ami, ce serait lui donner le pouvoir de
+ * mettre fin a la partie de l'autre sans pouvoir en relancer une.
+ *
+ * Pas de confirmation : c'est le geste de l'arcade locale, et une descente abandonnee
+ * ne coute rien — le palier n'est credite qu'a l'arrivee (`djSolde`), donc abandonner
+ * ne perd pas de progression deja gagnee.
+ */
+function duoQuitte() {
+  if (DUO_PLACE !== 1) return;
+  fetch(DUO_BASE + '/api/stop', { method: 'POST' }).catch(function () {});
+}
+
+/** Le bouton ne vit que PENDANT une descente : sur l'ecran de choix, « quitter » ne
+ *  voudrait rien dire, et chez l'ami il ne doit jamais paraitre. */
+function duoQuitteMaj() {
+  var b = $('#duoQuitte');
+  if (!b) return;
+  b.hidden = !(DUO_PLACE === 1 && DUO_PARTIE && DJ && !DJ.fini);
+}
+
 /** On demande le changement, on ne l'applique pas : c'est le salon qui tient le rythme,
  *  et les deux ecrans doivent le recevoir ensemble. */
 function duoLiveBascule() {
@@ -270,6 +302,8 @@ function duoTexte(id, t) { var n = $(id); if (n) n.textContent = t; }
 function djRendHautDuo() {
   if (!DJ) return;
   if (typeof djMiniRend === 'function') djMiniRend(DJ);
+  // le jeton du troisieme : meme fonction que dans l'arcade, donc meme jeton
+  if (typeof djTrioRend === 'function') djTrioRend();
   duoTexte('#djEtage', 'ÉTAGE ' + DJ.etage
     + (DJ.boss && DJ.boss.pv > 0 ? ' · ' + String(DJ.boss.nom).toUpperCase() : ''));
   // Le mot du haut dit d'abord l'incident (six secondes), sinon l'ecran separe.
@@ -331,7 +365,7 @@ function duoEcran() {
     var cleIm = String(a.num) + '/' + (a.forme || '');
     if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {
       im.setAttribute('data-num', cleIm);
-      im.setAttribute('src', djPortrait(a.num, a.forme));
+      im.setAttribute('src', djPortrait(a.num, a.forme, a.shiny));
     }
     // L'ANNEAU DU PORTRAIT PORTE LE TYPE, comme en local : on reconnait la couleur
     // avant de lire le nom.
@@ -629,6 +663,8 @@ window.addEventListener('keydown', function (ev) {
 function duoAttente(on, titre, texte, depart) {
   var a = $('#att');
   if (!a) return;
+  // plus de descente en cours : le bouton d'abandon n'a plus d'objet
+  if (on) { DUO_PARTIE = false; duoQuitteMaj(); }
   // les lignes de « ce qui nous a tues » n'appartiennent qu'a l'ecran de fin : toute
   // autre ouverture (l'attente, la partie arretee) repart sans elles
   duoLignes([]);
@@ -802,6 +838,15 @@ function duoBranche() {
     DUO_PARTIE = false;
     duoFinAnnule();
     var casse = String(d.raison || '').indexOf('casse') >= 0;
+    /* UN ARRET DEMANDE REVIENT DROIT AU CHOIX. On a tape « quitter » pour repartir :
+     * poser un ecran « la partie est terminee » avec un bouton REDESCENDRE, c'est
+     * deux gestes pour celui qui en a demande un. L'ami, lui, n'a pas d'ecran de
+     * choix — il recoit le message, comme pour toute autre fin. */
+    if (String(d.raison || '') === 'arretee' && DUO_PLACE === 1) {
+      DUO_PARTIE = false;
+      duoQuitteMaj();
+      return duoChoixOuvre();
+    }
     duoAttente(true,
       casse ? 'Le donjon s\'est arrêté' : 'La partie est terminée',
       casse ? ('Une règle a cassé en chemin' + (d.detail ? ' (' + d.detail + ')' : '')
@@ -852,7 +897,10 @@ function duoBoucle() {
   if (gd) gd.onclick = duoDescend;
   var lv = $('#duoLive');
   if (lv) lv.onclick = duoLiveBascule;
+  var qt = $('#duoQuitte');
+  if (qt) qt.onclick = duoQuitte;
   duoLiveMaj();
+  duoQuitteMaj();
   if (DUO_PLACE === 1) {
     duoAttente(true, 'À toi de descendre',
       'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.', true);

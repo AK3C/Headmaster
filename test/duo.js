@@ -396,6 +396,10 @@ function jsonAmont(chemin) {
       };
     };
     const els = {};
+    const FLUX = {
+      ecoute: {},
+      tire(nom, d) { (this.ecoute[nom] || []).forEach((fn) => fn({ data: JSON.stringify(d) })); },
+    };
     const page = vm.createContext({
       $: (sel) => (els[sel] = els[sel] || faux(sel === '#djVue' ? 1280 : 100, sel === '#djVue' ? 500 : 40)),
       api: (p) => p, DUO_BASE: '/duo/essai', console,
@@ -410,7 +414,14 @@ function jsonAmont(chemin) {
       setTimeout: (fn, ms) => { MINUTEURS.push({ fn, ms }); return MINUTEURS.length; },
       clearTimeout: (id) => { if (MINUTEURS[id - 1]) MINUTEURS[id - 1].annule = true; },
       fetch: () => Promise.reject(new Error('pas de reseau')),
-      EventSource: function () { this.addEventListener = () => {}; this.close = () => {}; },
+      /* LE FLUX SE PILOTE. Le bouchon jetait les ecouteurs, donc tout ce que la page
+       * fait EN REPONSE au salon — la fin d'une partie, un tour saute — n'etait
+       * verifiable nulle part. Il les garde maintenant, et `FLUX.tire('fin', {…})`
+       * joue l'evenement comme s'il venait du salon. */
+      EventSource: function () {
+        this.addEventListener = (nom, fn) => { (FLUX.ecoute[nom] = FLUX.ecoute[nom] || []).push(fn); };
+        this.close = () => {};
+      },
       Date, Math, JSON, Set, Uint8Array, Object,
     });
     for (const f of ['donjon-regles.js', 'donjon-rendu.js', 'duo-client.js']) {
@@ -567,6 +578,67 @@ function jsonAmont(chemin) {
     page.duoApplique(DUO.etat(partie, false), false);
     ok('les attaques d en face ne sont pas jouables',
       (els['#djA1'].kids || []).every((b) => b.disabled === true), true);
+
+    /* ----------------------------------------------- QUITTER UNE DESCENTE --------
+     * Il n'y avait AUCUN moyen de sortir d'une descente en ligne : engage dans un
+     * mauvais etage, on y restait jusqu'a tomber. En local « quitter » rend le rayon ;
+     * ici la page EST le jeu, donc sortir veut dire revenir au choix des Pokemon.
+     *
+     * Le bouton n'appartient qu'au joueur 1, et ce n'est pas une hierarchie : lui seul
+     * possede l'equipe, lui seul peut LANCER une descente, et l'ecran de choix n'existe
+     * que chez lui. Le donner a l'ami, ce serait lui donner le pouvoir de finir la
+     * partie de l'autre sans pouvoir en relancer une.
+     */
+    const html = fs.readFileSync(path.join(RACINE, 'public', 'duo.html'), 'utf8');
+    ok('la page porte un bouton pour quitter', /id="duoQuitte"/.test(html), true);
+    ok('... et il est cache tant que rien ne l a montre',
+      /<button id="duoQuitte" hidden/.test(html), true);
+
+    const cache = () => !!els['#duoQuitte'].hidden;
+    page.DUO_PLACE = 1; page.DUO_PARTIE = true;
+    page.duoQuitteMaj();
+    ok('le joueur 1 l a pendant une descente', cache(), false);
+    page.DUO_PLACE = 2;
+    page.duoQuitteMaj();
+    ok('... l ami ne l a jamais', cache(), true);
+    page.DUO_PLACE = 1; page.DUO_PARTIE = false;
+    page.duoQuitteMaj();
+    ok('... et il disparait des qu il n y a plus de descente', cache(), true);
+    page.DUO_PARTIE = true;
+    page.DJ.fini = 'perdu';
+    page.duoQuitteMaj();
+    ok('... une equipe tombee n a plus rien a quitter non plus', cache(), true);
+    page.DJ.fini = '';
+
+    // L'ECRAN DE CHOIX RECOUVRE LA BARRE ENTIERE : le rappel des touches et le rythme
+    // n'y servent a rien, et « quitter » encore moins.
+    page.duoChoixOuvre();
+    ok('l ecran de choix retire la barre, bouton compris',
+      els['#barre'].style.display, 'none');
+    page.duoChoixFerme();
+    ok('... et la rend en refermant', els['#barre'].style.display, '');
+    page.DUO_PARTIE = true;
+
+    /* UN ARRET DEMANDE REVIENT DROIT AU CHOIX. On a tape « quitter » pour repartir :
+     * poser un ecran « la partie est terminee » avec un bouton REDESCENDRE, ce serait
+     * deux gestes pour celui qui en a demande un. C'est la `raison` envoyee par le
+     * salon qui distingue les deux — `arretee` contre une equipe tombee ou une regle
+     * qui casse. */
+    ok('le flux du banc porte bien un ecouteur de fin', (FLUX.ecoute.fin || []).length > 0, true);
+    page.DUO_PLACE = 1;
+    FLUX.tire('fin', { raison: 'arretee' });
+    ok('quitter ramene le joueur 1 droit a l ecran de choix', page.duoChoixOuvert(), true);
+    ok('... et la descente n est plus en cours', page.DUO_PARTIE, false);
+
+    // une partie qui CASSE, elle, a quelque chose a lire avant de repartir
+    page.duoChoixFerme();
+    page.DUO_PARTIE = true;
+    FLUX.tire('fin', { raison: 'la regle a casse', detail: 'djPas' });
+    ok('une partie qui casse pose un ecran, elle ne saute pas au choix',
+      page.duoChoixOuvert(), false);
+    ok('... et elle dit ce qui s est passe',
+      /cassé/.test(els['#attP'].textContent || ''), true);
+    page.DUO_PARTIE = true;
 
     /* ------------------------- L'ECRAN DE FIN N'ARRIVE PAS AVANT LE COUP ------
      * Le bulletin qui annonce la fin est aussi celui qui porte le coup fatal : pose a
