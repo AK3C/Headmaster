@@ -1508,14 +1508,18 @@ function djXp(e, tueur, victime) {
   /* IL MONTE AU-DESSUS DE CELUI QUI L'ENCAISSE, comme les degats — et un peu APRES eux,
    * sinon les deux nombres se superposent sur la meme case au meme dixieme de seconde.
    * Un par heros, echelonnes : a trois dans l'equipe, trois nombres au meme instant ne
-   * se lisent pas. Vert, parce que c'est la seule chose qu'on GAGNE : le saumon et l'or
-   * sont pris par ce qu'on perd. */
+   * se lisent pas.
+   *
+   * BLEU, ET PLUS VERT. Le vert etait pris — c'est celui des PV qu'on regagne (une baie,
+   * `djSoigne`), et deux « +12 » et « +58 » de la meme teinte au-dessus de la meme tete
+   * ne se distinguent pas. Il reste donc au SOIN, qui touche la jauge de vie ; l'or et
+   * le saumon vont aux degats ; l'experience prend le bleu, qu'aucun nombre n'occupe. */
   var rang = 0;
   e.acteurs.forEach(function (a) {
     if (a.k !== 'joueur' || a.pv <= 0) return;
     var part = (a === tueur) ? gain : Math.round(gain * 0.6);
     a.xp += part;
-    djFlotte(e, a, '+' + part, '#7ee08f',
+    djFlotte(e, a, '+' + part, '#7ec8ff',
       Date.now() + (e.retard || 0) + DJ_ELAN * 0.9 + rang * 130, -0.6);
     rang++;
     while (a.xp >= djSeuil(a.niveau) && a.niveau < 100) {

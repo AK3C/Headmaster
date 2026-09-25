@@ -1522,6 +1522,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... une demi-case plus haut que les degats, sinon les deux se collent',
       e.flottants.map((f) => f.dy).join(' '),
       e.flottants.every((f) => f.dy < -0.3));
+    /* ... EN BLEU, ET PLUS EN VERT. Le vert est celui des PV qu'on REGAGNE (une baie) :
+     * deux « +12 » et « +58 » de la meme teinte au-dessus de la meme tete ne se
+     * distinguent pas. Une couleur par chose gagnee. */
+    ok('... en bleu, la couleur qu aucun autre nombre n occupe',
+      e.flottants.map((f) => f.c).join(' '),
+      e.flottants.every((f) => f.c === '#7ec8ff'));
 
     /* UN ENNEMI ABATTU DONNE TOUJOURS DE L'EXPERIENCE, et le journal le dit sur la ligne
      * meme du K.O. — pas sur une ligne de plus : le flux n'en montre que quatre, et une

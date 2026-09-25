@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (489 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (522 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -429,7 +429,12 @@ Points a ne jamais perdre de vue :
   - le gain est **calcule avant d'etre distribue** (`djGain` est pure). `djXp` peut faire
     monter d'un niveau, et `djMonte` ecrit alors dans le journal : appelee avant la ligne
     du K.O., on lirait « passe au niveau 13 ! » puis « est vaincu. » ;
-  - le nombre vert est pose **une demi-case plus haut** que les degats (`dy` de
+  - il est **BLEU** (`#7ec8ff`), et il a ete vert jusqu'au 25 septembre 2026 : le vert
+    est celui des **PV qu'on regagne** depuis que les baies existent (objectif 2), et
+    deux « +12 » et « +58 » de la meme teinte au-dessus de la meme tete ne se
+    distinguent pas. Une couleur par chose gagnee — le soin garde le vert, les degats
+    l'or et le saumon, l'experience prend le bleu, qu'aucun autre nombre n'occupe ;
+  - le nombre est pose **une demi-case plus haut** que les degats (`dy` de
     `djFlotte`, en cases). On tue toujours ce qui est COLLE a soi : le « −12 » de
     l'ennemi et le « +58 » du heros naissent a une case d'ecart, a la meme hauteur, et se
     lisaient « +58−12 ». Les echelonner dans le temps ne suffit pas — un nombre ne monte
