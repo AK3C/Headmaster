@@ -162,8 +162,14 @@ function djPortrait(num, forme, shiny) {
 
 /* ------------------------------------------------------------------- le dessin ---*/
 
+/* LA TROISIEME TEINTE A ETE CHOISIE PAR ELIMINATION, et ce n'est pas un detail de
+ * decoration : on se cherche a la couleur de son anneau. Le vert est illisible sur la
+ * foret (essaye, mesure a l'ecran) ; l'ambre est deja l'anneau du gardien et la marque
+ * de l'escalier ; le cyan se confond avec le bleu du joueur 1 et le rose avec le violet
+ * du joueur 2 ; le saumon est celui des ennemis. Reste la CREME de la coque de la DS,
+ * qui ne ressemble a rien d'autre et se detache des quatre biomes. */
 var DJ_TEINTES = {
-  joueur1: '#4cc2ff', joueur2: '#bc8cff', joueur3: '#3fb950', ennemi: '#ff8a7a',
+  joueur1: '#4cc2ff', joueur2: '#bc8cff', joueur3: '#fbf6e8', ennemi: '#ff8a7a',
   dormeur: '#8a7ad6',
 };
 
