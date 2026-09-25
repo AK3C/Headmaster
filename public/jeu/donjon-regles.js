@@ -787,6 +787,9 @@ function djPas(e) {
    * ennemi empoisonne doit perdre ses PV comme nous, sinon le poison est un bouton
    * « gagner » reserve au joueur. Jamais en dessous d'un point de vie. */
   e.acteurs.forEach(function (a) { if (a.statut) djStatutUse(e, a); });
+  // LE VOL SE CONSTATE ICI, et pas au pas : un heros peut etre pousse hors de la
+  // boutique par une trappe ou un Orbe de Rappel, et c'est un vol quand meme.
+  djVole(e);
   djFinEtage(e);
   return e;
 }
@@ -819,6 +822,9 @@ function djAgit(e, a, choix) {
       // pousse le museau contre lui, comme dans Donjon Mystere. Le test passe AVANT
       // celui du camp, sinon `la.k !== a.k` en ferait un ennemi qu'on frappe.
       if (la.dormeur) { djReveille(e, a, la); return; }
+      // ON PAIE EN MARCHANT DEDANS, comme on reveille un dormeur : le donjon entier se
+      // joue au pas, un ecran de caisse serait la seule chose qui n'en soit pas.
+      if (la.marchand) { djPaie(e, a); return; }
       // On ne traverse pas : marcher dans un ennemi, c'est le frapper de sa premiere
       // attaque. Sans ca, il faudrait viser un bouton pour un coup de museau.
       if (la.k !== a.k) djFrappe(e, a, la, a.moves[0]);
@@ -830,6 +836,7 @@ function djAgit(e, a, choix) {
       // ON RAMASSE AVANT DE DECLENCHER : un piege peut teleporter, et l'objet de la
       // case qu'on vient de quitter serait alors perdu sans qu'on l'ait vu.
       djRamasse(e, a, nx, ny);
+      djRamasseSous(e, a, nx, ny);
       djDeclenche(e, a, nx, ny);
       if (e.salleMonstre && !e.salleMonstre.vue) {
         var sm = e.salleMonstre;
@@ -903,7 +910,7 @@ function djAutourDe(e, a, tous) {
     // UN DORMEUR NE SE VISE PAS. Il n'est ni de notre cote ni de l'autre : c'est un
     // Pokemon roule en boule par terre, et le frapper en passant serait le seul moyen
     // de perdre la recrue du donjon sans l'avoir voulu.
-    if (la && la.dormeur) continue;
+    if (la && djNeutre(la)) continue;
     if (la && la.pv > 0 && (tous ? la !== a : la.k !== a.k)) out.push(la);
   }
   return out;
@@ -934,7 +941,7 @@ function djRayon(e, a, max, tous) {
     if (!la || la.pv <= 0) continue;
     // le rayon PASSE au-dessus d'un dormeur : ni cible, ni obstacle — sinon un Pokemon
     // endormi au milieu d'un couloir eteindrait toutes les attaques a distance
-    if (la.dormeur) continue;
+    if (djNeutre(la)) continue;
     if (tous) return [la];
     return la.k !== a.k ? [la] : [];      // un allie arrete le tir sans le prendre
   }
@@ -959,7 +966,7 @@ function djCibles(e, a, mv) {
     if (!s) return djAutourDe(e, a, portee === DJ_P_SALLETOUS || tous);
     return e.acteurs.filter(function (c) {
       if (c === a || c.pv <= 0) return false;
-      if (c.dormeur) return false;
+      if (djNeutre(c)) return false;
       if (portee === DJ_P_SALLE && !tous && c.k === a.k) return false;
       return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
     });
@@ -973,7 +980,7 @@ function djCibles(e, a, mv) {
       var q = djDelta(dir);
       return djActeurEn(e, a.x + q[0], a.y + q[1]);
     }).filter(function (c) {
-      return c && c.pv > 0 && !c.dormeur && (tous ? c !== a : c.k !== a.k);
+      return c && c.pv > 0 && !djNeutre(c) && (tous ? c !== a : c.k !== a.k);
     });
   }
 
@@ -981,7 +988,7 @@ function djCibles(e, a, mv) {
   // heros se deplacent deja en diagonale sans se soucier des coins, refuser le coup
   // la ou l'on accepte le pas serait incoherent.
   var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
-  if (devant && devant.dormeur) return [];
+  if (devant && djNeutre(devant)) return [];
   if (devant && devant.pv > 0 && (tous ? devant !== a : devant.k !== a.k)) return [devant];
   // sinon le premier venu au contact : dans un donjon on est presque toujours colle, et
   // viser demanderait un geste de plus a chaque coup.
@@ -1765,6 +1772,17 @@ function djDormeurEtage(e) {
 /** LE DORMEUR LUI-MEME : un ennemi de cet etage, mais endormi. C'est tout l'interet de
  *  passer par `djEnnemi` — il n'y a rien a inventer, et ce qu'on reveille est bien ce
  *  qu'on aurait pu rencontrer. */
+/**
+ * LES NEUTRES : ceux qui sont sur la carte sans etre d'un camp. Le dormeur qu'on vient
+ * chercher, et le marchand de la boutique. Ils ne sont la cible de personne, un rayon
+ * leur passe par-dessus, et marcher dedans fait autre chose que frapper.
+ *
+ * C'etait `!c.dormeur` ecrit HUIT fois, et le marchand aurait donc demande huit
+ * corrections dont une oubliee — celle-la meme qu'on aurait mis une heure a trouver,
+ * puisqu'un marchand qu'on abat ne dit rien : il tombe, et la boutique n'existe plus.
+ */
+function djNeutre(c) { return !!(c && (c.dormeur || c.marchand)); }
+
 function djDormeur(e, etage) {
   var m = djEnnemi(e, etage);
   if (!m) return null;
@@ -1848,6 +1866,11 @@ function djSolde(e, gagne) {
    * C'est deja la regle de l'objectif 10 ; ce qui lui restera a faire, c'est le compte
    * poste par poste sur l'ecran de fin, et le stockage du hub qu'on lui oppose. */
   DJ_SAUVE.sac = (e.sac || []).slice(0, DJ_SAC_CASES);
+  // L'ARGENT SUIT LE SAC : garde en bouclant, perdu en tombant. Ce qui reste du
+  // (`o.du`) ne part pas avec — on ne rentre pas chez soi avec la marchandise volee.
+  DJ_SAUVE.sac.forEach(function (o) { delete o.du; });
+  DJ_SAUVE.argent = Math.max(0, Math.round(e.argent || 0));
+  e.gains.argent = DJ_SAUVE.argent;
   DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
@@ -1967,8 +1990,13 @@ function djRamasse(e, a, x, y) {
     return false;
   }
   delete e.sol[x + ',' + y];
+  /* UN OBJET DU TAPIS SE RAMASSE COMME LES AUTRES — et c'est voulu : c'est ce qui
+   * rend le vol possible. Il part simplement avec son ardoise, et `djVole` la lit
+   * a la fin de chaque tour. */
+  if (o.prix) { o.du = o.prix; delete o.prix; }
   e.sac.push(o);
-  djDit(e, a.nom + ' ramasse ' + djObjetNom(o) + '.', 'bien');
+  djDit(e, a.nom + ' ramasse ' + djObjetNom(o)
+    + (o.du ? ' — ' + o.du + ' P à payer.' : '.'), 'bien');
   return true;
 }
 
@@ -1977,7 +2005,7 @@ function djRamasse(e, a, x, y) {
 function djOrbeCibles(e, a, ennemisSeuls) {
   var s = (typeof djSalleDe === 'function') ? djSalleDe(e, a) : null;
   return (e.acteurs || []).filter(function (c) {
-    if (c === a || c.pv <= 0 || c.dormeur) return false;
+    if (c === a || c.pv <= 0 || djNeutre(c)) return false;
     if (ennemisSeuls && c.k !== 'ennemi') return false;
     if (!ennemisSeuls && c.k !== a.k) return false;
     if (!s) return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
@@ -2032,7 +2060,7 @@ function djUtilise(e, a, i) {
   } else if (o.t === 'bombe') {
     var d = djDelta(a.dir);
     var c = djActeurEn(e, a.x + d[0], a.y + d[1]);
-    if (c && c.pv > 0 && c.k !== a.k && !c.dormeur) {
+    if (c && c.pv > 0 && c.k !== a.k && !djNeutre(c)) {
       var pts = Math.max(8, Math.round(c.pvMax * 0.35));
       c.pv = Math.max(0, c.pv - pts);
       c.touche = Date.now();
@@ -2066,7 +2094,7 @@ function djUtilise(e, a, i) {
     var n = 0;
     djOrbeCibles(e, a, false).concat(
       (e.acteurs || []).filter(function (c) {
-        return c !== a && c.k === a.k && c.pv > 0 && !c.dormeur;
+        return c !== a && c.k === a.k && c.pv > 0 && !djNeutre(c);
       })
     ).forEach(function (c) {
       if (n >= libres.length) return;
@@ -2106,6 +2134,203 @@ function djTenuRegen(a) {
   return (a && a.tenu && a.tenu.t === 'grelot') ? 6 : DJ_REGEN;
 }
 
+/* ================================================ L'ARGENT ET LA BOUTIQUE ===
+ *
+ * Des Poke au sol, un marchand par descente, et LA REGLE QUI FAIT TOUTE L'HISTOIRE :
+ * sortir de sa salle avec un objet non paye le rend hostile. On la prend entiere — c'est
+ * l'ame du truc, et elle coute trois lignes — parce qu'un magasin ou l'on ne PEUT pas
+ * voler n'est pas un magasin, c'est un distributeur.
+ *
+ * L'argent est porte pendant la descente et se solde a l'arrivee, comme les niveaux.
+ * Tomber le perd : c'est deja la regle du sac, et ce sera celle de l'objectif 10.
+ */
+var DJ_SOUS_MIN = 18;       // le plus petit tas qu'on ramasse
+var DJ_SOUS_MAX = 90;       // le plus gros
+var DJ_BOUTIQUE_OBJETS = 5; // ce que le marchand etale sur son tapis
+var DJ_VOL_NIVEAUX = 5;     // ce que le Kecleon fache a de plus que l'equipe
+var DJ_REVENTE = 0.5;       // ce qu'il rachete : la moitie, comme partout
+
+/** Le prix d'un objet, tire de sa famille : une baie se remplace, un orbe se trouve. */
+function djPrix(o) {
+  var f = djObjet(o);
+  if (!f) return 0;
+  if (f.f === 'baie') return o.t === 'sitrus' ? 120 : 60;
+  if (f.f === 'graine') return 90;
+  if (f.f === 'orbe') return 260;
+  return 350;                                   // un objet tenu se garde, il se paie
+}
+
+/** L'etage ou le marchand s'installe — un seul par descente, jamais celui du gardien.
+ *  Tire sur la GRAINE, donc identique des deux cotes du reseau et rejouable au banc. */
+function djBoutiqueEtage(e) {
+  var haut = djProfondeur((e && e.palier) || 1);
+  var fond = djFond(e);
+  if (!(fond > haut)) return -1;
+  var alea = djGraine(((e && e.graine) || 7) + 8677);
+  return haut + Math.floor(alea() * (fond - haut));
+}
+
+/** LE MARCHAND. Un Kecleon, comme chez eux — et un NEUTRE : on ne le frappe pas, on
+ *  marche dedans pour payer. */
+function djMarchand(e, x, y) {
+  if (!DJ_MONDE || !DJ_MONDE.especes || !DJ_MONDE.especes.kecleon) return null;
+  var m = djActeur('kecleon', Math.max(5, djNiveauEquipe(e)), 'marchand', 0);
+  if (!m) return null;
+  m.marchand = true;
+  m.x = x; m.y = y; m.ax = x; m.ay = y;
+  return m;
+}
+
+/** Ce qu'on doit au marchand, tout compris. */
+function djDoit(e) {
+  return (e.sac || []).reduce(function (n, o) { return n + (o.du || 0); }, 0);
+}
+
+/** Est-on DANS la salle de la boutique ? */
+function djDansBoutique(e, a) {
+  var b = e && e.boutique;
+  if (!b || !a) return false;
+  return a.x >= b.x && a.x < b.x + b.w && a.y >= b.y && a.y < b.y + b.h;
+}
+
+/**
+ * PAYER. On marche dans le marchand, il fait ses comptes. Pas de menu : le geste est
+ * le meme que pour tout le reste du donjon, et un ecran de caisse a ouvrir serait la
+ * seule chose du jeu qui ne se joue pas en marchant.
+ */
+function djPaie(e, a) {
+  var du = djDoit(e);
+  if (!du) {
+    djDit(e, 'Kecleon vous salue. Rien à payer.', '');
+    return;
+  }
+  if ((e.argent || 0) < du) {
+    djDit(e, 'Kecleon secoue la tête : il manque ' + (du - (e.argent || 0)) + ' P.', 'mal');
+    return;
+  }
+  e.argent -= du;
+  (e.sac || []).forEach(function (o) { delete o.du; });
+  djDit(e, a.nom + ' paie ' + du + ' P. Kecleon s’incline.', 'bien');
+}
+
+/** REVENDRE une case du sac — a la moitie du prix, et seulement au comptoir. */
+function djVend(e, a, i) {
+  var o = (e.sac || [])[i];
+  if (!o || !djObjet(o)) return false;
+  if (o.du) { djDit(e, 'Celui-là n’est pas encore payé.', 'mal'); return false; }
+  var gain = Math.max(1, Math.round(djPrix(o) * DJ_REVENTE));
+  e.sac.splice(i, 1);
+  e.argent = (e.argent || 0) + gain;
+  djDit(e, a.nom + ' vend ' + djObjetNom(o) + ' — +' + gain + ' P.', 'bien');
+  return true;
+}
+
+/** Le marchand est-il a portee de comptoir ? C'est ce qui ouvre la revente. */
+function djAuComptoir(e, a) {
+  if (!e || !a) return false;
+  return (e.acteurs || []).some(function (c) {
+    return c.marchand && c.pv > 0
+      && Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
+  });
+}
+
+/**
+ * LE VOL. Sortir de la salle avec un objet non paye, et Kecleon devient un ennemi de
+ * niveau equipe + 5 qui frappe fort. On ne le verifie pas au pas mais A LA FIN DU TOUR
+ * (`djPas`) : un heros peut etre pousse dehors par une trappe ou un Orbe de Rappel, et
+ * c'est un vol quand meme — c'est la regle de chez eux, et elle est plus simple.
+ */
+function djVole(e) {
+  if (!e.boutique || e.boutique.fache || !djDoit(e)) return false;
+  var dehors = djEquipe(e).some(function (h) {
+    return h.pv > 0 && !djDansBoutique(e, h);
+  });
+  if (!dehors) return false;
+  e.boutique.fache = true;
+  (e.acteurs || []).forEach(function (c) {
+    if (!c.marchand) return;
+    /* IL NE MEURT PAS ET NE RENAIT PAS : c'est le MEME acteur qui change de camp.
+     * En faire naitre un second laisserait le premier au comptoir, et l'on paierait
+     * tranquillement le vol qu'on est en train de commettre. */
+    c.marchand = false;
+    c.k = 'ennemi';
+    c.niveau = djNiveauEquipe(e) + DJ_VOL_NIVEAUX;
+    djStats(c);
+    c.pv = c.pvMax;
+    djApprendCharge(c.espece).then(function () { c.moves = djMovesDe(c.espece, c.niveau); });
+  });
+  djDit(e, 'KECLEON A TOUT VU ! Il se jette sur vous.', 'mal');
+  return true;
+}
+
+/** LES TAS DE POKE poses sur l'etage. */
+function djSousPose(e, etage, alea) {
+  e.sous = {};
+  var r = (typeof alea === 'function') ? alea : Math.random;
+  var salles = (e.carte && e.carte.salles) || [];
+  if (!salles.length) return;
+  var combien = 3 + Math.floor(r() * 3);
+  for (var i = 0; i < combien * 8 && Object.keys(e.sous).length < combien; i++) {
+    var s = salles[Math.floor(r() * salles.length)];
+    if (!s) break;
+    var x = s.x + Math.floor(r() * s.w), y = s.y + Math.floor(r() * s.h);
+    if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+    if (x === e.escalier.x && y === e.escalier.y) continue;
+    if (e.sol[x + ',' + y] || e.sous[x + ',' + y]) continue;
+    if (djDansBoutique(e, { x: x, y: y })) continue;   // on ne seme pas chez le marchand
+    e.sous[x + ',' + y] = DJ_SOUS_MIN
+      + Math.floor(r() * (DJ_SOUS_MAX - DJ_SOUS_MIN + 1)) + etage * 4;
+  }
+}
+
+/** Ramasser un tas. La PIECE PORTE-BONHEUR se lit ici, et nulle part ailleurs. */
+function djRamasseSous(e, a, x, y) {
+  var cle = x + ',' + y;
+  var somme = e.sous && e.sous[cle];
+  if (!somme) return false;
+  delete e.sous[cle];
+  if (a.tenu && a.tenu.t === 'piece') somme = Math.round(somme * 1.5);
+  e.argent = (e.argent || 0) + somme;
+  djFlotte(e, a, '+' + somme + ' P', '#e0c24a');
+  djDit(e, a.nom + ' ramasse ' + somme + ' P.', 'bien');
+  return true;
+}
+
+/** LA BOUTIQUE : une salle, un marchand, un tapis d'objets a vendre. */
+function djBoutiquePose(e, etage, alea) {
+  e.boutique = null;
+  if (etage !== djBoutiqueEtage(e)) return;
+  var salles = (e.carte && e.carte.salles) || [];
+  var r = (typeof alea === 'function') ? alea : Math.random;
+  // ni la salle du depart — on tomberait dessus sans avoir marche — ni celle de
+  // l'escalier, ou le tapis barrerait les marches.
+  var choix = [];
+  for (var i = 1; i < salles.length; i++) {
+    var sa = salles[i];
+    if (e.escalier.x >= sa.x && e.escalier.x < sa.x + sa.w
+      && e.escalier.y >= sa.y && e.escalier.y < sa.y + sa.h) continue;
+    if (sa.w >= 4 && sa.h >= 3) choix.push(sa);
+  }
+  if (!choix.length) return;
+  var sal = choix[Math.floor(r() * choix.length)];
+  e.boutique = { x: sal.x, y: sal.y, w: sal.w, h: sal.h, fache: false };
+  var cx = sal.x + Math.floor(sal.w / 2), cy = sal.y + Math.floor(sal.h / 2);
+  var m = djMarchand(e, cx, cy);
+  if (!m) { e.boutique = null; return; }
+  e.acteurs.push(m);
+  var poses = 0;
+  for (var k = 0; k < 40 && poses < DJ_BOUTIQUE_OBJETS; k++) {
+    var x = sal.x + Math.floor(r() * sal.w), y = sal.y + Math.floor(r() * sal.h);
+    if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+    if (e.sol[x + ',' + y]) continue;
+    var o = djObjetNeuf(DJ_TIRAGE[Math.floor(r() * DJ_TIRAGE.length)], r);
+    o.prix = djPrix(o);
+    e.sol[x + ',' + y] = o;
+    poses++;
+  }
+  djDit(e, 'Une boutique ! Kecleon tient le comptoir.', 'bien');
+}
+
 /* ============================================================== LES PIEGES ===
  * Ils sont INVISIBLES tant qu'on n'a pas marche dessus — c'est ce qui en fait des pieges
  * et pas des obstacles. Une fois declenches ils restent affiches : on ne refait pas deux
@@ -2116,6 +2341,17 @@ var DJ_PIEGES = {
   sommeil: { nom: 'gaz soporifique', col: '#8a7ad6' },
   bond: { nom: 'trappe', col: '#4cc2ff' },
   alarme: { nom: 'alarme', col: '#d29922' },
+  /* LES QUATRE AJOUTES (objectif 18). Deux de la liste n'ont PAS ete ecrits, et c'est
+   * volontaire : le « teleporteur » est deja la sous le nom de TRAPPE (elle repose le
+   * heros ailleurs sur l'etage, ce qui est exactement un teleporteur), et
+   * l'« invocation » sous celui d'ALARME (deux ennemis naissent autour de la case). Les
+   * ecrire aurait donne deux paires de jumeaux qu'aucun joueur n'aurait distinguees. La
+   * « boue » attend l'objectif 13 : elle retire un cran d'Attaque, et les crans de stats
+   * n'existent pas encore. */
+  explosion: { nom: 'explosion', col: '#ff7a3d' },
+  pp: { nom: 'piège à PP', col: '#5b6b83' },
+  nuee: { nom: 'nuée de spores', col: '#8fbf8a' },
+  vent: { nom: 'courant d\'air', col: '#7ec8ff' },
 };
 
 function djPiege(e, x, y) { return (e.pieges && e.pieges[x + ',' + y]) || null; }
@@ -2146,6 +2382,65 @@ function djDeclenche(e, a, x, y) {
       var c = libres[Math.floor(Math.random() * libres.length)];
       a.x = c[0]; a.y = c[1]; a.ax = c[0]; a.ay = c[1];
       djDit(e, a.nom + ' tombe dans une trappe et atterrit plus loin !', 'mal');
+    }
+  } else if (p.t === 'explosion') {
+    /* LE SEUL PIEGE QUI TOUCHE LES VOISINS — et c'est tout son interet : marcher dessus
+     * colle a son coequipier, c'est le blesser aussi. Le plancher a 1 PV vaut pour
+     * CHACUN de ceux qu'il attrape, pas seulement pour celui qui a marche : la regle est
+     * qu'aucun piege ne tue, pas qu'aucun piege ne tue son declencheur. */
+    var autour = [{ x: x, y: y }].concat(djAutour(e.carte, x, y));
+    var pris = 0;
+    autour.forEach(function (q) {
+      var v = djActeurEn(e, q.x, q.y);
+      if (!v || v.pv <= 0) return;
+      var dd = Math.max(2, Math.round(v.pvMax * 0.15));
+      v.pv = Math.max(1, v.pv - dd);
+      v.touche = Date.now() + (e.retard || 0);
+      djFlotte(e, v, '−' + dd, '#ff9d8a', v.touche);
+      pris++;
+    });
+    djBlesse(e);
+    djDit(e, 'Un piège explose sous ' + a.nom + ' — ' + pris + ' Pokémon touché(s).', 'mal');
+  } else if (p.t === 'pp') {
+    /* IL NE COUTE PAS UN POINT DE VIE, et c'est ce qui le rend interessant : on ne
+     * s'apercoit de rien jusqu'au combat suivant, ou le bouton qu'on visait est vide. On
+     * ne vide donc qu'UNE attaque — les quatre d'un coup desarmeraient pour l'etage. */
+    var chargees = (a.moves || []).filter(function (m) { return m && m.reste > 0; });
+    if (chargees.length) {
+      var vide = chargees[Math.floor(Math.random() * chargees.length)];
+      vide.reste = 0;
+      djDit(e, a.nom + ' marche sur un piège à PP — ' + vide.nom + ' est épuisée.', 'mal');
+    } else {
+      djDit(e, a.nom + ' marche sur un piège à PP, sans effet.', '');
+    }
+  } else if (p.t === 'nuee') {
+    /* LE TIRAGE EST CERTAIN. `djStatutPose` porte les 15 % d'une ATTAQUE ; un piege, on
+     * ne le rate pas, on marche dessus — d'ou le zero passe en dernier argument. Il rend
+     * `false` quand l'acteur porte deja un statut (on n'en cumule jamais deux), et c'est
+     * la seule facon d'en ressortir indemne. */
+    var quoi = Object.keys(DJ_STATUTS);
+    djDit(e, a.nom + ' dérange une nuée de spores !', 'mal');
+    if (!djStatutPose(e, a, quoi[Math.floor(Math.random() * quoi.length)], 0)) {
+      djDit(e, 'Elle retombe sans rien y faire.', '');
+    }
+  } else if (p.t === 'vent') {
+    /* IL SEPARE L'EQUIPE, ce qu'aucun autre ne fait : trois ou quatre cases suffisent a
+     * couper l'ecran en deux et a laisser le coequipier seul face a ce qui arrive. Il
+     * s'arrete au premier mur ou au premier Pokemon — on est souffle, pas passe-muraille
+     * — et il NE GLISSE PAS (`djTeleporte`) : `djOu` interpolerait la traversee. */
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    var d2 = dirs[Math.floor(Math.random() * dirs.length)];
+    var bx = a.x, by = a.y;
+    for (var s2 = 0; s2 < 4; s2++) {
+      var nx2 = bx + d2[0], ny2 = by + d2[1];
+      if (!djPassable(e, nx2, ny2) || djActeurEn(e, nx2, ny2)) break;
+      bx = nx2; by = ny2;
+    }
+    if (bx !== a.x || by !== a.y) {
+      djTeleporte(a, bx, by);
+      djDit(e, 'Un courant d\'air emporte ' + a.nom + ' plus loin.', 'mal');
+    } else {
+      djDit(e, 'Un courant d\'air souffle sur ' + a.nom + ', sans l\'emporter.', '');
     }
   } else if (p.t === 'alarme') {
     var n = 0;
@@ -2606,8 +2901,13 @@ function djPose(e, etage) {
    * a chaque fois. Ca vaut aussi pour les deux endroits ou nait une partie — la page
    * et le salon — qui n'ont ainsi rien a declarer. */
   e.sac = e.sac || [];
+  e.argent = e.argent || 0;
   e.revele = false;
   djObjetPose(e, etage, alea);
+  // DANS CET ORDRE : le tapis se pose dans `e.sol`, et les tas de Poke evitent la
+  // salle du marchand — on ne seme pas d'argent chez celui a qui l'on en doit.
+  djBoutiquePose(e, etage, alea);
+  djSousPose(e, etage, alea);
   e.salleMonstre = null;
   e.boss = null;
   // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien

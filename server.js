@@ -4649,13 +4649,38 @@ const PMD_ID = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
  * type suffit a decider — et une espece qui n'entre nulle part va en grotte, qui est le
  * fourre-tout assume.
  */
+/**
+ * OU VIT UNE ESPECE. Dix biomes, et c'est L'ORDRE DE CETTE LISTE qui decide, pas son
+ * contenu : on prend le PREMIER type qui correspond. Dracaufeu est Feu/Vol et doit aller
+ * a la Cheminee, pas au Pilier ; Leviator est Eau/Vol et va au Lac. Deplacer une ligne
+ * deplace des centaines d'especes d'un coup — l'ordre a ete mesure sur le dex entier
+ * (1 139 especes) pour qu'aucun biome ne soit ni vide ni fourre-tout.
+ *
+ * Il y en avait QUATRE, et la grotte ramassait huit types sur dix-huit — Electrik et Psy
+ * compris, ce qui ne veut rien dire : 432 especes dans un seul decor. Elle en garde 114,
+ * et c'est enfin une grotte.
+ *
+ * Mesure, especes par biome : foret 174, ruines 180, centrale 136, lac 127, grotte 114,
+ * pilier 103, cheminee 89, marais 80, prairie 75, congere 61.
+ */
+const PMD_BIOMES = [
+  ['Ice', 'congere'],      // la Glace d'abord : un Lokhlass est Eau/Glace, il neige
+  ['Fire', 'cheminee'],
+  ['Ghost', 'ruines'], ['Psychic', 'ruines'],
+  ['Poison', 'marais'],
+  ['Electric', 'centrale'], ['Steel', 'centrale'],
+  ['Dragon', 'pilier'],
+  ['Water', 'lac'],
+  ['Grass', 'foret'], ['Bug', 'foret'], ['Fairy', 'foret'],
+  ['Flying', 'pilier'],    // apres Feu, Eau et Plante : seuls les purs voleurs montent
+  ['Dark', 'grotte'], ['Rock', 'grotte'], ['Ground', 'grotte'], ['Fighting', 'grotte'],
+  ['Normal', 'prairie'],
+];
+
 function pmdBiomeDe(types) {
   const a = new Set(types || []);
-  if (a.has('Water') || a.has('Ice')) return 'lac';
-  if (a.has('Fire') || a.has('Dragon')) return 'volcan';
-  if (a.has('Grass') || a.has('Bug') || a.has('Flying') || a.has('Fairy')) return 'foret';
-  if (a.has('Rock') || a.has('Ground') || a.has('Steel') || a.has('Dark') || a.has('Ghost')) return 'grotte';
-  return 'grotte';
+  for (const [t, b] of PMD_BIOMES) if (a.has(t)) return b;
+  return 'prairie';
 }
 
 /**
@@ -4670,7 +4695,9 @@ async function pmdMonde() {
   const formes = await pmdFormes();
   const noms = await pmdNoms();
   const especes = {};
-  const biomes = { foret: [], grotte: [], lac: [], volcan: [] };
+  const biomes = {};
+  for (const [, b] of PMD_BIOMES) biomes[b] = biomes[b] || [];
+  biomes.prairie = biomes.prairie || [];
   for (const [id, s] of Object.entries(dex)) {
     if (!s || !s.num || s.num <= 0 || s.isNonstandard) continue;
     const num4 = ('0000' + s.num).slice(-4);
@@ -4696,15 +4723,28 @@ async function pmdMonde() {
     };
     biomes[especes[id].b].push(id);
   }
-  // LE BOSS : un colosse par biome, tire parmi ce qui ne s'evolue plus et frappe fort.
-  // Un boss qui serait un Chenipan ne serait pas un boss.
+  /* LE BOSS : un colosse par biome, tire parmi ce qui ne s'evolue plus et frappe fort.
+   * Un boss qui serait un Chenipan ne serait pas un boss.
+   *
+   * LE SEUIL DESCEND QUAND LE BIOME EST PAUVRE, et c'est tout ce qui a change en passant
+   * a dix. A 520 points de stats fixes, mesure sur le dex : le Marais rendait **10**
+   * gardiens et la Prairie **11**, contre 39 a 55 ailleurs — soit le meme gardien tous
+   * les trois passages dans deux donjons sur dix, et personne pour s'en apercevoir avant
+   * la dixieme descente. On relache donc de vingt en vingt jusqu'a en avoir VINGT-CINQ,
+   * et jamais sous 450 : en dessous ce n'est plus un colosse. Les huit biomes fournis ne
+   * bougent pas d'une espece — ils satisfont le seuil du premier coup.
+   * Apres : marais 29, prairie 33, et les autres inchanges. */
   const boss = {};
+  const BOSS_HAUT = 520, BOSS_BAS = 450, BOSS_ASSEZ = 25;
   for (const b of Object.keys(biomes)) {
-    boss[b] = biomes[b].filter((id) => {
-      const x = especes[id];
-      const tot = Object.values(x.s).reduce((a, v) => a + v, 0);
-      return !x.e && tot >= 520;
-    }).slice(0, 40);
+    const fixes = biomes[b].filter((id) => !especes[id].e);
+    const total = (id) => Object.values(especes[id].s).reduce((a, v) => a + v, 0);
+    let seuil = BOSS_HAUT, pot = fixes.filter((id) => total(id) >= seuil);
+    while (pot.length < BOSS_ASSEZ && seuil > BOSS_BAS) {
+      seuil -= 20;
+      pot = fixes.filter((id) => total(id) >= seuil);
+    }
+    boss[b] = pot.slice(0, 40);
   }
   PMD_MONDE = { types: pmdTypes(), especes, biomes, boss };
   return PMD_MONDE;
