@@ -242,15 +242,33 @@
    d'efficacite — et au dernier cran le nom passe sur deux lignes, puisque la case y
    gagne la hauteur qu'elle vient de rendre. */
 .jr.r1 .atk button{padding:3px 5px 5px;gap:4px}
-.jr.r1 .atk .n{font-size:10px}
 .jr.r1 .atk .val{font-size:13px}
 .jr.r1 .tete .n{font-size:12px}
 .jr.r1 .tete .niv{font-size:10px}
 .jr.r0 .atk button{padding:3px 5px 5px;gap:4px}
-.jr.r0 .atk .eff{display:none}
+/* DES QUE LA PLAQUE SE SERRE, LE BADGE D'EFFICACITE DEVIENT UNE PASTILLE. A deux
+   joueurs sur un telephone chaque plaque fait deux cents pixels : le nom, « ×½ » et la
+   puissance ne tiennent pas a trois, et comme le nom est le seul des trois a pouvoir
+   retrecir, c'est LUI qui disparaissait entierement — on lisait « ×½ 2 » sans savoir
+   de quelle attaque il s'agissait. Le badge garde donc sa COULEUR, qui portait deja
+   toute l'information (vert efficace, orange peu, gris presque rien), et rend ses
+   vingt pixels de texte. */
+.jr.r1 .atk .eff,.jr.r0 .atk .eff{font-size:0;padding:0;width:7px;height:7px;
+  border-radius:50%;flex:none}
+/* ET LE NOM NE PEUT PLUS TOMBER A ZERO : un plancher, quitte a le couper. */
+.jr.r1 .atk .n,.jr.r0 .atk .n{min-width:3.4em}
 .jr.r0 .atk .val{font-size:12px}
-.jr.r0 .atk .n{font-size:10px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;
-  -webkit-box-orient:vertical;line-height:1.1}
+/* LE NOM PASSE SUR DEUX LIGNES DES QUE LA PLAQUE SE SERRE. La case est en rangee, mais
+   elle garde la hauteur d'une case de grille : il y a la place pour deux lignes de dix
+   pixels, et un nom entier sur deux lignes vaut mieux qu'un « Tranch'… » sur une. */
+/* ET IL SE COUPE AU MILIEU D'UN MOT S'IL LE FAUT. « Vive-Attaque » se casse a son
+   trait d'union, « Coup d'Jus » a son espace — mais « Tranch'Herbe » n'offre AUCUNE
+   coupure : le mot ne tenant pas, la case le jetait en entier et l'on lisait « ×½ 2 »
+   sans savoir de quelle attaque il s'agissait. Un nom coupe se lit ; un nom absent,
+   non. */
+.jr.r1 .atk .n,.jr.r0 .atk .n{font-size:10px;white-space:normal;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.08;overflow:hidden;
+  overflow-wrap:anywhere}
 .jr.r0 .pvl,.jr.r1 .pvl{display:none}
 .jr.r0 .pvn{min-width:0;font-size:9px}
 

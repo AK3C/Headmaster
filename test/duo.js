@@ -783,6 +783,18 @@ function jsonAmont(chemin) {
     ok('un ennemi approche : le jeu ralentit', DUO.delaiLive(ctx, e), 2000);
     e.acteurs[1].pv = 0;
     ok('... mais un ennemi a terre ne ralentit plus rien', DUO.delaiLive(ctx, e), 500);
+
+    /* UN COUP ENCAISSE RALENTIT LE TOUR SUIVANT, en ligne comme en local : la regle est
+     * dans `donjon-regles.js`, que le salon charge tel quel. Le cas qui l'exige — un
+     * piege a pics, un tir venu du fond d'un couloir — ne se distingue en rien d'un
+     * ennemi colle du point de vue du joueur : il vient de perdre des PV, il doit avoir
+     * le temps de voir d'ou. */
+    e.tour = 7; e.blesse = 7;
+    ok('un heros touche : le tour suivant est ralenti', DUO.delaiLive(ctx, e), 2000);
+    e.tour = 8;
+    ok('... et il l est encore pendant tout ce tour-la', DUO.delaiLive(ctx, e), 2000);
+    e.tour = 9;
+    ok('... puis le jeu reprend sa vitesse', DUO.delaiLive(ctx, e), 500);
   }
 
   /* ======================================= BOUCLER UN DONJON SE GARDE ============
