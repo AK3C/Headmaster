@@ -594,6 +594,10 @@ function djAgit(e, a, choix) {
     if (!djPassable(e, nx, ny)) return;
     var la = djActeurEn(e, nx, ny);
     if (la) {
+      // MARCHER DANS UN DORMEUR LE REVEILLE, et c'est le seul geste pour le faire : on
+      // pousse le museau contre lui, comme dans Donjon Mystere. Le test passe AVANT
+      // celui du camp, sinon `la.k !== a.k` en ferait un ennemi qu'on frappe.
+      if (la.dormeur) { djReveille(e, a, la); return; }
       // On ne traverse pas : marcher dans un ennemi, c'est le frapper de sa premiere
       // attaque. Sans ca, il faudrait viser un bouton pour un coup de museau.
       if (la.k !== a.k) djFrappe(e, a, la, a.moves[0]);
@@ -668,6 +672,10 @@ function djAutourDe(e, a, tous) {
   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
     if (!dx && !dy) continue;
     var la = djActeurEn(e, a.x + dx, a.y + dy);
+    // UN DORMEUR NE SE VISE PAS. Il n'est ni de notre cote ni de l'autre : c'est un
+    // Pokemon roule en boule par terre, et le frapper en passant serait le seul moyen
+    // de perdre la recrue du donjon sans l'avoir voulu.
+    if (la && la.dormeur) continue;
     if (la && la.pv > 0 && (tous ? la !== a : la.k !== a.k)) out.push(la);
   }
   return out;
@@ -696,6 +704,9 @@ function djRayon(e, a, max, tous) {
     if (!djLibre(e.carte, x, y)) return [];
     var la = djActeurEn(e, x, y);
     if (!la || la.pv <= 0) continue;
+    // le rayon PASSE au-dessus d'un dormeur : ni cible, ni obstacle — sinon un Pokemon
+    // endormi au milieu d'un couloir eteindrait toutes les attaques a distance
+    if (la.dormeur) continue;
     if (tous) return [la];
     return la.k !== a.k ? [la] : [];      // un allie arrete le tir sans le prendre
   }
@@ -720,6 +731,7 @@ function djCibles(e, a, mv) {
     if (!s) return djAutourDe(e, a, portee === DJ_P_SALLETOUS || tous);
     return e.acteurs.filter(function (c) {
       if (c === a || c.pv <= 0) return false;
+      if (c.dormeur) return false;
       if (portee === DJ_P_SALLE && !tous && c.k === a.k) return false;
       return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
     });
@@ -732,13 +744,16 @@ function djCibles(e, a, mv) {
     return [l, (l + 7) % 8, (l + 1) % 8].map(function (dir) {
       var q = djDelta(dir);
       return djActeurEn(e, a.x + q[0], a.y + q[1]);
-    }).filter(function (c) { return c && c.pv > 0 && (tous ? c !== a : c.k !== a.k); });
+    }).filter(function (c) {
+      return c && c.pv > 0 && !c.dormeur && (tous ? c !== a : c.k !== a.k);
+    });
   }
 
   // DEVANT, et « devant meme a travers un coin ». Les deux se confondent ici : nos
   // heros se deplacent deja en diagonale sans se soucier des coins, refuser le coup
   // la ou l'on accepte le pas serait incoherent.
   var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
+  if (devant && devant.dormeur) return [];
   if (devant && devant.pv > 0 && (tous ? devant !== a : devant.k !== a.k)) return [devant];
   // sinon le premier venu au contact : dans un donjon on est presque toujours colle, et
   // viser demanderait un geste de plus a chaque coup.
@@ -779,7 +794,9 @@ function djFrappe(e, a, c, mv) {
   if (c.pv <= 0) {
     djDit(e, c.nom + (c.k === 'joueur' ? ' est K.O. !' : ' est vaincu.'),
       c.k === 'joueur' ? 'mal' : 'bien');
-    if (c.k === 'ennemi' && a.k === 'joueur') { djXp(e, a, c); djRecrute(e, c); }
+    // ON NE RECRUTE PLUS EN TUANT : un ennemi abattu ne donne que de l'experience. Ce
+    // qui agrandit l'equipe dort quelque part dans le donjon (`djDormeur`).
+    if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
     if (c.boss) {
       e.fini = 'gagne';
       djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
@@ -935,7 +952,11 @@ function djChemin(e, ax, ay, bx, by) {
 }
 
 function djPartenaire(e, a) {
-  var chef = djJoueur(1);
+  /* LE CHEF SE CHERCHE DANS CET ETAGE-LA. Il se demandait a `djJoueur(1)`, qui lit la
+   * partie GLOBALE : l'arbitre du jeu a deux doit donc reposer `ctx.DJ` avant chaque
+   * appel, et un banc qui fait tourner deux etats a la fois suivait le mauvais heros.
+   * Le parametre est deja la, autant s'en servir. */
+  var chef = djHeros(e).filter(function (h) { return h.joueur === 1; })[0] || djJoueur(1);
   if (!chef || chef.pv <= 0) return { t: 'attend' };
   /* ALLER LA-BAS. La ligne droite tant qu'elle passe — c'est gratuit et c'est ce qu'on
    * fait nous-memes —, un VRAI CHEMIN des qu'elle ne passe plus.
@@ -1024,7 +1045,11 @@ function djMeilleure(e, a, cible) {
 
 /** L'escalier : l'un DESSUS, l'autre COLLE. On descend en equipe ou pas du tout. */
 function djFinEtage(e) {
-  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  /* LES DEUX HEROS, PAS LA RECRUE. Elle ne sauve pas une equipe tombee — ce serait une
+   * descente qui continue sans personne pour la jouer — et elle ne barre pas les
+   * marches : `djPose` l'emmene a l'etage suivant ou qu'elle se trouve, comme le jeu
+   * d'origine emmene une equipe entiere. */
+  var joueurs = djHeros(e);
   if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; djSolde(e, false); return; }
   // LE GARDIEN BARRE L'ESCALIER. Sans cela, l'etage du boss se contournait en marchant
   // droit vers les marches — et le donjon n'avait pas de fin, donc pas de palier gagne.
@@ -1171,6 +1196,26 @@ function djApprendCharge(id) {
     .catch(function () { DJ_APPRIS[id] = []; return []; });
 }
 
+/* ====================================================== LES CHROMATIQUES ======
+ * UN POKEMON SUR QUATRE MILLE QUATRE-VINGT-SEIZE est chromatique. C'est le taux des
+ * jeux recents, et il est volontairement intenable : croiser un shiny doit rester une
+ * histoire qu'on raconte, pas une case a cocher. Sur une descente de neuf etages a une
+ * dizaine d'ennemis, ca fait environ une chance sur quarante-cinq d'en voir un une fois
+ * dans sa vie de joueur — c'est exactement ce qu'on veut.
+ *
+ * LE DORMEUR, LUI, EST A UN SUR TRENTE-SIX. C'est le taux d'un Pokemon qu'on cherche
+ * (chaine de captures, Masuda) et c'est la meme idee : il y en a UN par descente, on
+ * fait un detour pour le trouver, et il rejoint l'equipe. A 1/4096 on n'en verrait
+ * jamais ; a 1/36 il arrive, et le donjon a quelque chose a raconter ce jour-la.
+ *
+ * Ce n'est pas qu'une couleur : SpriteCollab a des planches chromatiques completes
+ * (`sprite/<num>/<forme>/0001/`), donc c'est le vrai sprite qui change, marche et
+ * attente comprises. Un scintillement tourne autour de lui, sinon un joueur qui ne
+ * connait pas l'espece par coeur ne verrait rien.
+ */
+var DJ_SHINY = 1 / 4096;          // un ennemi sur 4096
+var DJ_SHINY_DORMEUR = 1 / 36;    // le dormeur qu'on peut recruter : un sur 36
+
 function djActeur(id, niveau, k, joueur) {
   var f = djFiche(id) || { n: 25, t: ['Normal'], s: { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 }, m: id, f: '' };
   var a = {
@@ -1181,6 +1226,10 @@ function djActeur(id, niveau, k, joueur) {
     // LE DECALAGE DE SON ATTENTE. Tire une fois, garde a vie : recalcule a chaque image
     // il ferait trembler le personnage, et commun a tous il les ferait cligner ensemble.
     phase: Math.random(),
+    // LE TIRAGE N'A LIEU QUE POUR CE QUI NAIT DANS LE DONJON. Les heros viennent de la
+    // sauvegarde — leur couleur y est deja ecrite, et la retirer au sort a chaque
+    // descente ferait clignoter un chromatique d'un donjon a l'autre.
+    shiny: k === 'ennemi' ? (Math.random() < DJ_SHINY) : false,
   };
   djStats(a);
   a.pv = a.pvMax;
@@ -1264,38 +1313,84 @@ function djEvolue(e, a) {
   djDit(e, ancien + ' évolue en ' + a.nom + ' !', 'bien');
 }
 
-/* ================================================ RECRUTER, PUIS SOLDER ======
- * RECRUTER. Un ennemi battu demande parfois a suivre — c'est ce qui fait de Donjon
- * Mystere autre chose qu'un couloir a nettoyer : chaque espece croisee est un heros
- * possible. Il rejoint AU NIVEAU OU ON L'A CROISE, et pas au niveau 5 : c'est tout
- * l'interet d'etre descendu profond pour aller le chercher.
+/* ============================================ LE DORMEUR DU DONJON, PUIS SOLDER ===
+ * ON NE RECRUTE PLUS EN TUANT. Un ennemi battu demandait a suivre une fois sur cinq
+ * (`djRecrute`, `DJ_RECRUE`) : c'etait la regle des jeux principaux plaquee sur un
+ * roguelike, et elle disait le contraire de ce qu'on voulait — le seul moyen d'agrandir
+ * l'equipe etait de vider l'etage, donc de jouer exactement comme si on ne recrutait
+ * pas. On ne gagnait rien a choisir sa proie, et la recrue arrivait sans qu'on l'ait
+ * cherchee.
  *
- * La recrue n'est acquise qu'a la FIN du donjon (`djSolde`). Elle est notee ici, dans la
- * partie en cours, et perdue si l'equipe tombe — sinon il n'y aurait aucune raison de
- * remonter l'escalier plutot que de mourir la ou on est.
+ * A LA PLACE, UN POKEMON DORT DANS LE DONJON. Un seul par descente — pas par etage —,
+ * roule en boule quelque part dans une salle, et c'est un Pokemon qu'on AURAIT PU
+ * croiser en ennemi ici : meme biome, meme bande de force, meme niveau
+ * (`djEspeceHasard`, `djNiveauCible`). Le trouver est un detour qu'on decide de faire ;
+ * le reveiller est un pas contre lui, comme dans Donjon Mystere.
+ *
+ * Reveille, il devient le JOUEUR 3 : tenu par la machine (`djAllieIA`), il suit le chef,
+ * se bat, gagne de l'experience et monte de niveau comme les autres. Trois Pokemon a
+ * l'ecran, pas quatre — la plaque du bas en montre deux et le troisieme tient dans un
+ * jeton du bandeau ; au-dela on ne voit plus qui fait quoi.
+ *
+ * ET IL NE SE GARDE QU'EN BOUCLANT LE DONJON. C'est `djSolde` qui l'inscrit dans la
+ * liste des jouables, au niveau ou il en sort. Tomber en chemin, c'est le perdre — sans
+ * ce risque, remonter l'escalier plutot que mourir sur place ne voudrait rien dire.
  */
-/* LA CHANCE DE RECRUTER EST UNE REGLE, ET ELLE VIT DONC ICI. Elle etait declaree dans
- * `donjon-ecran.js`, que le SALON du jeu a deux ne charge jamais — il n'a pas d'ecran.
- * Resultat, chaque ennemi abattu par un heros levait `ReferenceError: DJ_RECRUE is not
- * defined` au milieu de `djFrappe` : le tour mourait, le salon rendait la partie, et les
- * deux joueurs se retrouvaient devant l'ecran de fin en pleine victoire. Rien dans le
- * jeu ne le disait — d'ou « des fois il arrive sans raison ».
- *
- * REGLE GENERALE, valable pour tout ce fichier : les regles ne connaissent pas l'ecran.
- * Ce qui vient de lui (la sauvegarde, la plaque du bas, l'equipe possedee) se demande
- * par `typeof`, jamais en lisant le global au hasard. `test/duo.js` verrouille ce point. */
-var DJ_RECRUE = 0.18;                   // un ennemi battu sur cinq demande a suivre
 
-function djRecrute(e, c) {
-  if (!e.recrues || c.boss || c.k !== 'ennemi') return false;
-  if (Math.random() >= DJ_RECRUE) return false;
-  // `djNiveauDe` lit la sauvegarde du mode solo : elle appartient a l'ecran, et le
-  // salon n'en a pas. Sans sauvegarde, on ne possede rien — donc zero.
-  var deja = Math.max(e.recrues[c.espece] || 0,
-    typeof djNiveauDe === 'function' ? djNiveauDe(c.espece) : 0);
-  if (c.niveau <= deja) return false;   // on l'a deja, et mieux
-  e.recrues[c.espece] = c.niveau;
-  djDit(e, c.nom + ' (niv. ' + c.niveau + ') demande à rejoindre l\'équipe !', 'bien');
+/** L'ETAGE OU IL DORT. Un par DESCENTE, tire sur la graine : tous les etages d'un meme
+ *  donjon posent donc le meme, et l'etage du gardien n'en a jamais — on y entre pour se
+ *  battre, pas pour fouiller. */
+function djDormeurEtage(e) {
+  var haut = djProfondeur((e && e.palier) || 1);
+  var fond = djFond(e);
+  if (!(fond > haut)) return haut;
+  var alea = djGraine(((e && e.graine) || 7) + 4241);
+  return haut + Math.floor(alea() * (fond - haut));
+}
+
+/** LE DORMEUR LUI-MEME : un ennemi de cet etage, mais endormi. C'est tout l'interet de
+ *  passer par `djEnnemi` — il n'y a rien a inventer, et ce qu'on reveille est bien ce
+ *  qu'on aurait pu rencontrer. */
+function djDormeur(e, etage) {
+  var m = djEnnemi(e, etage);
+  if (!m) return null;
+  m.k = 'dormeur';
+  m.dormeur = true;
+  // IL REJOUE SA CHANCE, et bien plus haut : il y en a UN par descente, on le cherche,
+  // et c'est lui qu'on emmene. Le tirage d'ennemi ordinaire (1/4096) ne s'applique pas a
+  // un Pokemon qu'on vient chercher.
+  m.shiny = Math.random() < DJ_SHINY_DORMEUR;
+  m.dort = 1;             // il dort jusqu'a ce qu'on le pousse : `djPas` ne le joue pas
+  return m;
+}
+
+/** Y a-t-il de la place pour un troisieme ? */
+function djPlaceLibre(e) { return djEquipe(e).length < 3; }
+
+/**
+ * LE REVEILLER. Un pas contre lui, et il se leve de notre cote pour le reste de la
+ * descente. Le tour du heros est consomme par le geste — c'est un pas, pas un cadeau.
+ */
+function djReveille(e, qui, d) {
+  if (!e || !d || !d.dormeur) return false;
+  if (!djPlaceLibre(e)) {
+    djDit(e, d.nom + ' dort profondément — l\'équipe est déjà à trois.', '');
+    return false;
+  }
+  d.dormeur = false;
+  d.dort = 0;
+  d.k = 'joueur';
+  d.joueur = 3;
+  d.recrue = true;
+  // UN SEUL PAR DONJON, et c'est ce drapeau qui le dit : `djPlaceLibre` ne suffirait pas
+  // — une recrue tombee reste dans l'equipe, mais un etage repose (le banc) en rendrait
+  // un deuxieme si l'on ne notait pas que celui-la est passe.
+  e.dormeurPris = true;
+  d.choix = null;
+  d.at = 0;
+  d.ax = d.x; d.ay = d.y;
+  djDit(e, (d.shiny ? '✦ ' : '') + d.nom + ' (niv. ' + d.niveau + ')'
+    + (d.shiny ? ' — CHROMATIQUE —' : '') + ' se réveille et suit l\'équipe !', 'bien');
   return true;
 }
 
@@ -1320,19 +1415,19 @@ function djSolde(e, gagne) {
   if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
   if (!gagne) return e.gains;
   var eq = DJ_SAUVE.equipe;
-  e.acteurs.forEach(function (a) {
-    if (a.k !== 'joueur') return;
+  djEquipe(e).forEach(function (a) {
     var av = eq[a.espece];
+    // LA COULEUR SE GARDE MEME QUAND LE NIVEAU NE MONTE PAS : on ne repasse pas un
+    // chromatique en Pokemon ordinaire parce qu'on en possedait deja un plus haut.
+    if (a.shiny && av) av.s = 1;
     if (av && av.n >= a.niveau) return;
-    eq[a.espece] = { n: a.niveau, xp: a.xp || 0 };
-    e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
-  });
-  Object.keys(e.recrues || {}).forEach(function (id) {
-    var n = e.recrues[id], av = eq[id];
-    if (av && av.n >= n) return;
-    eq[id] = { n: n, xp: 0 };
-    var f = djFiche(id);
-    e.gains.recrues.push({ i: id, nom: f ? f.m : id, n: n, neuf: !av });
+    eq[a.espece] = { n: a.niveau, xp: a.xp || 0, s: (a.shiny || (av && av.s)) ? 1 : 0 };
+    /* LE DORMEUR REVEILLE S'INSCRIT ICI, et pas ailleurs : c'est le seul moment ou l'on
+     * sait que le donjon est boucle. Il est annonce comme une RECRUE et non comme un
+     * niveau pris — « rejoint l'équipe » et « niv. 12 → 14 » ne se lisent pas pareil, et
+     * c'est la ligne qu'on cherche sur la carte de fin. */
+    if (a.recrue) e.gains.recrues.push({ i: a.espece, nom: a.nom, n: a.niveau, neuf: !av });
+    else e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
   });
   DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
@@ -1411,8 +1506,11 @@ function djDeclenche(e, a, x, y) {
  *  l'etage suivant, ils comptent donc encore. */
 function djNiveauEquipe(e) {
   var somme = 0, combien = 0;
-  ((e && e.acteurs) || []).forEach(function (a) {
-    if (a.k !== 'joueur') return;
+  /* LES DEUX HEROS SEULS, et c'est une precaution mesurable : toute la difficulte est
+   * reglee sur une equipe de DEUX (voir `DJ_SOUS_HAUT`, `DJ_MARGE`). Une recrue
+   * reveillee au tiers du donjon arrive sous leur niveau ; la compter ferait BAISSER la
+   * moyenne, donc les ennemis d'apres, alors que l'equipe vient de se renforcer. */
+  djHeros(e).forEach(function (a) {
     somme += a.niveau || DJ_DEPART; combien++;
   });
   return combien ? somme / combien : DJ_DEPART;
@@ -1481,8 +1579,9 @@ function djTotalDe(base, niveau) {
  */
 function djTotalEquipe(e, niveau) {
   var somme = 0, combien = 0;
-  ((e && e.acteurs) || []).forEach(function (a) {
-    if (a.k !== 'joueur') return;
+  // Meme raison que `djNiveauEquipe` : la bande des especes est calee sur la paire de
+  // depart, et une recrue de passage n'a pas a la deplacer.
+  djHeros(e).forEach(function (a) {
     somme += djTotalDe(a.base, niveau || a.niveau); combien++;
   });
   return combien ? somme / combien : 0;
@@ -1910,9 +2009,40 @@ function djPose(e, etage) {
     e.acteurs.push(m);
   }
   djSalleMonstre(e, etage);
+  /* LE DORMEUR DE LA DESCENTE. Un seul, sur un seul etage, et seulement si l'equipe a
+   * encore une place et n'en a pas deja reveille un (`e.dormeurPris`, pose par
+   * `djReveille` — et un etage qu'on repose, cas du banc, ne doit pas en rendre un
+   * deuxieme). Il se couche dans une salle qui n'est NI celle du depart — on le
+   * trouverait sans avoir marche — ni sur les marches. */
+  var dormeur = null;
+  if (!e.dormeurPris && djPlaceLibre(e) && etage === djDormeurEtage(e) && DJ_MONDE) {
+    var d = djDormeur(e, etage);
+    if (d) {
+      var places = [];
+      for (var si = 1; si < c.salles.length; si++) {
+        var sd = c.salles[si];
+        for (var dy = sd.y; dy < sd.y + sd.h; dy++) {
+          for (var dx = sd.x; dx < sd.x + sd.w; dx++) {
+            if (dx === e.escalier.x && dy === e.escalier.y) continue;
+            if (!djPassable(e, dx, dy) || djActeurEn(e, dx, dy)) continue;
+            places.push({ x: dx, y: dy });
+          }
+        }
+      }
+      if (places.length) {
+        var q = places[Math.floor(alea() * places.length)];
+        d.x = q.x; d.y = q.y; d.ax = q.x; d.ay = q.y;
+        e.acteurs.push(d);
+        dormeur = d;
+      }
+    }
+  }
   djDit(e, 'Étage ' + etage + ' — ' + djPalette(e).nom
     + (e.boss ? '. ' + e.boss.nom + ' vous attend.'
       : '. L\'escalier : l\'un dessus, l\'autre à côté.'), 'bien');
+  if (dormeur) {
+    djDit(e, 'Quelqu\'un dort à cet étage. Un pas contre lui le réveille.', '');
+  }
   return e;
 }
 

@@ -29,7 +29,9 @@
  * ecran a l'autre, c'est seulement : qui n'est pas jouable ici, et ou part un choix.
  * Chaque ecran redefinit donc ces deux fonctions ; le dernier script charge gagne,
  * comme pour `djCadence`. */
-function djTenuParIA(a) { return !!(DJ_SOLO && a && a.joueur === 2); }
+/* `djAllieIA` est une REGLE : le Pokemon reveille dans le donjon n'a personne pour le
+ * jouer, sur aucun des deux ecrans. Le coequipier, lui, ne l'est que quand on joue seul. */
+function djTenuParIA(a) { return djAllieIA(a) || !!(DJ_SOLO && a && a.joueur === 2); }
 function djPoseChoix(a, choix) { djChoisit(a, choix); }
 
 function djRendBas() {
@@ -56,10 +58,10 @@ function djRendBas() {
       xp.children[0].style.width = Math.round(100 * Math.min(1, a.xp / djSeuil(a.niveau))) + '%';
     }
     var im = $('#djIm' + n);
-    var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '');
+    var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '') + (a && a.shiny ? '/s' : '');
     if (im && a && im.getAttribute('data-num') !== cleIm) {
       im.setAttribute('data-num', cleIm);
-      im.src = djPortrait(a.num, a.forme);
+      im.src = djPortrait(a.num, a.forme, a.shiny);
     }
     // L'ANNEAU DU PORTRAIT PORTE LE TYPE. Un cadre bleu nuit identique pour tout le
     // monde ne disait rien ; la couleur du premier type se reconnait avant le nom.
@@ -107,6 +109,7 @@ function djRendHaut() {
   // LA MINI-CARTE SE REFAIT ICI et non dans la boucle de dessin : elle ne change qu'au
   // tour, la vue change soixante fois par seconde.
   if (DJ) djMiniRend(DJ);
+  djTrioRend();
   var e = $('#djEtage');
   if (e) {
     e.textContent = DJ ? 'ÉTAGE ' + DJ.etage
@@ -299,7 +302,10 @@ function djSauveLit() {
         var m = v.equipe[id] || {};
         var n = Math.round(+m.n || 0);
         if (!(n > 0)) return;
-        s.equipe[String(id)] = { n: Math.min(100, n), xp: Math.max(0, Math.round(+m.xp || 0)) };
+        // `s` : le chromatique, relu comme le niveau. Sans lui, un Pokemon decroche
+        // chromatique redevenait ordinaire au premier rechargement de la page.
+        s.equipe[String(id)] = { n: Math.min(100, n), xp: Math.max(0, Math.round(+m.xp || 0)),
+          s: m.s ? 1 : 0 };
       });
     }
     if (v.choix && v.choix[1] && v.choix[2]) s.choix = { 1: String(v.choix[1]), 2: String(v.choix[2]) };
@@ -401,6 +407,8 @@ async function djLance() {
   var f0 = djProfondeur(sv.palier);
   var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
   var h2 = djActeur(deux, djNiveauDe(deux) || DJ_DEPART, 'joueur', 2);
+  // LA COULEUR VIENT DE LA POCHE, pas d'un tirage : un chromatique decroche le reste.
+  h1.shiny = djShinyDe(un); h2.shiny = djShinyDe(deux);
   h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
   h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
   DJ = {
@@ -821,7 +829,10 @@ function djTourForce() {
   if (!DJ || DJ.fini) return;
   DJ.acteurs.forEach(function (a) {
     if (a.k !== 'joueur' || a.pv <= 0 || a.choix) return;
-    a.choix = (DJ_SOLO && a.joueur === 2) ? djPartenaire(DJ, a) : { t: 'attend' };
+    // LA RECRUE N'EST JAMAIS EN RETARD, elle non plus : lui poser une attente ici la
+    // figeait pour toute la descente — `djPas` ne comble que ce qui est encore vide, et
+    // ce choix-la etait deja pose.
+    a.choix = djTenuParIA(a) ? djPartenaire(DJ, a) : { t: 'attend' };
   });
   djResout();
   djRendBas();

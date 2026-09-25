@@ -397,6 +397,7 @@ async function route(req, res) {
         niveauUn: DUO.niveauDe(P.sauve, un) || 10,
         niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
         xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
+        shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
       });
       etagePrecedent = P.e.etage;
       // LE BATTEMENT PART AVEC LA PARTIE : pose ici, il compte a partir de l'instant ou

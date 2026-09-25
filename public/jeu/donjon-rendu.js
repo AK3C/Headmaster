@@ -31,8 +31,27 @@
  * seconde. On lit le XML une fois, puis les deux planches. Tout echoue en silence : sans
  * image, `djPastille` dessine un jeton de couleur et la partie continue.
  */
-function djImage(num, forme) {
-  var cle = String(num) + (forme ? '/' + forme : '');
+/**
+ * LE CHEMIN D'UNE PLANCHE. SpriteCollab range les chromatiques dans un dossier de plus,
+ * SOUS la forme : `sprite/0025/0000/0001/` pour un Pikachu chromatique, `0052/0001/0001/`
+ * pour un Miaouss d'Alola chromatique. La forme de base, qui s'ecrit sans dossier pour
+ * un sprite ordinaire (`sprite/0025/`), doit donc reprendre son numero — `0000` — des
+ * qu'on descend d'un cran.
+ */
+/* LE NOM NE PEUT PAS ETRE `djChemin` : les trois fichiers du jeu partagent UNE SEULE
+ * portee globale, et `donjon-regles.js` y declare deja un `djChemin(e, ax, ay, bx, by)`
+ * — le parcours en largeur qui fait rejoindre le coequipier. Celui-ci est charge APRES,
+ * donc il l'ECRASAIT : `djPartenaire` recevait un chemin de sprite (« 0001/3/0001 ») a
+ * la place d'un `{dx, dy}`, et le coequipier n'avancait plus d'un pas — ni vers les
+ * marches, ni pour contourner un mur. Rien ne le disait, la partie tournait. */
+function djSpriteChemin(num, forme, shiny) {
+  var d4 = ('0000' + num).slice(-4);
+  if (!shiny) return d4 + (forme ? '/' + forme : '');
+  return d4 + '/' + (forme || '0000') + '/0001';
+}
+
+function djImage(num, forme, shiny) {
+  var cle = String(num) + (forme ? '/' + forme : '') + (shiny ? '/s' : '');
   if (DJ_IMAGES[cle]) return DJ_IMAGES[cle];
   var o = {
     pret: false, l: 32, h: 40, n: 4, d: null, pieds: 0.64, img: null,
@@ -42,7 +61,7 @@ function djImage(num, forme) {
   if (typeof Image !== 'function' || typeof fetch !== 'function') return o;
   // Une forme regionale a SA planche, dans un sous-dossier : `sprite/0052/0001/`. Sans
   // ce chemin, un Miaouss d'Alola s'affichait avec le sprite du Miaouss de Kanto.
-  var d4 = ('0000' + num).slice(-4) + (forme ? '/' + forme : '');
+  var d4 = djSpriteChemin(num, forme, shiny);
   var lis = function (xml, nom) {
     var bloc = new RegExp('<Anim>\\s*<Name>' + nom + '</Name>[\\s\\S]*?</Anim>').exec(xml || '');
     if (!bloc) return null;
@@ -67,13 +86,24 @@ function djImage(num, forme) {
     };
     im.src = api('/api/pmd/f/sprite/' + d4 + '/' + nom + '-Anim.png');
   };
-  fetch(api('/api/pmd/f/sprite/' + d4 + '/AnimData.xml'))
-    .then(function (r) { return r.ok ? r.text() : ''; })
-    .then(function (xml) {
-      charge('Walk', lis(xml, 'Walk') || { l: 32, h: 40, n: 4, d: [8, 10, 8, 10] }, '');
-      charge('Idle', lis(xml, 'Idle'), 'r');
-    })
-    .catch(function () {});
+  /* TOUTE ESPECE N'A PAS DE PLANCHE CHROMATIQUE — SpriteCollab est l'oeuvre d'une
+   * communaute, et les chromatiques sont dessines apres les autres. Sans repli, un
+   * ennemi chromatique d'une espece non couverte se serait affiche en PASTILLE de
+   * couleur : on aurait rendu invisible le Pokemon le plus rare du donjon. On retombe
+   * donc sur la planche ordinaire, une seule fois, et le scintillement dit quand meme
+   * ce qu'il est. */
+  var tire = function (chemin, repli) {
+    fetch(api('/api/pmd/f/sprite/' + chemin + '/AnimData.xml'))
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (xml) {
+        if (!xml && repli) return tire(repli, null);
+        d4 = chemin;                       // `charge` lit ce chemin-la pour ses images
+        charge('Walk', lis(xml, 'Walk') || { l: 32, h: 40, n: 4, d: [8, 10, 8, 10] }, '');
+        charge('Idle', lis(xml, 'Idle'), 'r');
+      })
+      .catch(function () {});
+  };
+  tire(d4, shiny ? djSpriteChemin(num, forme, false) : null);
   return o;
 }
 
@@ -126,14 +156,31 @@ function djImageA(durees, ms, decalage) {
   return durees.length - 1;
 }
 
-function djPortrait(num, forme) {
-  return api('/api/pmd/f/portrait/' + ('0000' + num).slice(-4)
-    + (forme ? '/' + forme : '') + '/Normal.png');
+function djPortrait(num, forme, shiny) {
+  return api('/api/pmd/f/portrait/' + djSpriteChemin(num, forme, shiny) + '/Normal.png');
 }
 
 /* ------------------------------------------------------------------- le dessin ---*/
 
-var DJ_TEINTES = { joueur1: '#4cc2ff', joueur2: '#bc8cff', ennemi: '#ff8a7a' };
+var DJ_TEINTES = {
+  joueur1: '#4cc2ff', joueur2: '#bc8cff', joueur3: '#3fb950', ennemi: '#ff8a7a',
+  dormeur: '#8a7ad6',
+};
+
+/**
+ * LA COULEUR D'UN ACTEUR, en un seul endroit. Elle etait ecrite quatre fois — l'anneau
+ * au sol, la pastille de repli, la mini-carte, la boussole — sous la forme
+ * `a.joueur === 1 ? bleu : violet`, ce qui donnait au TROISIEME Pokemon de l'equipe la
+ * couleur du second. On se cherche a la couleur : deux allies de la meme teinte, c'est
+ * exactement ce qu'on ne peut pas se permettre.
+ */
+function djTeinte(a) {
+  if (!a) return DJ_TEINTES.ennemi;
+  if (a.dormeur) return DJ_TEINTES.dormeur;
+  if (a.k !== 'joueur') return DJ_TEINTES.ennemi;
+  return a.joueur === 1 ? DJ_TEINTES.joueur1
+    : a.joueur === 2 ? DJ_TEINTES.joueur2 : DJ_TEINTES.joueur3;
+}
 
 function djDessine() {
   var cv = $('#djVue');
@@ -149,8 +196,15 @@ function djDessine() {
   g.fillRect(0, 0, W, H);
   g.imageSmoothingEnabled = false;
 
-  var js = DJ.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  /* LES DEUX HEROS, PAS L'EQUIPE. Un troisieme Pokemon reveille dans le donjon est du
+   * meme cote qu'eux, mais la camera et la coupure de l'ecran se decident sur la paire
+   * de depart : ce sont les deux joueurs qui regardent. Avec un filtre sur « tout notre
+   * cote », `vivants.length === 2` devenait faux des qu'on avait recrute et l'ecran ne
+   * se coupait PLUS JAMAIS. La recrue, elle, est dessinee comme tout le monde — elle est
+   * dans `e.acteurs`, ca suffit. */
+  var js = djHeros(DJ);
   var j1 = js[0], j2 = js[1];
+  if (!j1) { g.restore(); return; }
   /* LA HAUTEUR DECIDE, PAS LA LARGEUR. L'ecran du donjon est large et bas : a onze
    * cases de large il resterait 74 px par case, mais le diviseur vertical n'en laissait
    * que 44 — passer `DJ_VUE` de 15 a 11 ne changeait donc presque rien. C'est ce
@@ -1750,7 +1804,8 @@ function djMiniRend(e) {
   }
   // 5. LE CADRE DE LA VUE : sans lui on ne sait pas ou l'on regarde dans le plan.
   var t = djTuileTaille(vue.clientWidth, vue.clientHeight, e.coupe);
-  var js = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  // le cadre suit la CAMERA, donc les deux heros — comme `djDessine`
+  var js = djHeros(e);
   var j1 = js[0], j2 = js[1] || js[0];
   if (j1 && t > 0) {
     var cx = (j1.x + j2.x) / 2, cy = (j1.y + j2.y) / 2;
@@ -1764,9 +1819,11 @@ function djMiniRend(e) {
    *    JOUEUR 1 EST DESSINE EN DERNIER — a trois pixels par case, deux pastilles de
    *    cases voisines se chevauchent, et celle du dessous devient introuvable. Celui
    *    qu'on cherche en premier doit etre celui qui gagne. */
-  js.slice().reverse().forEach(function (a) {
+  // ... mais les PASTILLES montrent toute l'equipe, recrue comprise : c'est la seule
+  // facon de savoir ou elle a traine pendant qu'on avancait.
+  djEquipe(e).slice().reverse().forEach(function (a) {
     if (a.pv <= 0) return;
-    g.fillStyle = a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+    g.fillStyle = djTeinte(a);
     var r = pas * 1.4;
     g.fillRect(bord + a.x * pas - (r - pas) / 2, bord + a.y * pas - (r - pas) / 2, r, r);
   });
@@ -1855,7 +1912,7 @@ function djActeurRend(g, a, ox, oy, t) {
   g.fill();
   g.globalAlpha = 1;
   if (a.k === 'joueur') {
-    g.strokeStyle = a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+    g.strokeStyle = djTeinte(a);
     g.lineWidth = Math.max(1.5, t * 0.05);
     g.beginPath();
     g.ellipse(px, py + t * 0.22, t * 0.3, t * 0.13, 0, 0, Math.PI * 2);
@@ -1872,7 +1929,35 @@ function djActeurRend(g, a, ox, oy, t) {
     g.ellipse(px, py + t * 0.22, t * (0.42 + bat * 0.05), t * (0.2 + bat * 0.02), 0, 0, 6.3);
     g.stroke();
   }
-  var im = djImage(a.num, a.forme);
+  var im = djImage(a.num, a.forme, a.shiny);
+  /* LE SCINTILLEMENT D'UN CHROMATIQUE. La planche chromatique existe et c'est bien
+   * elle qu'on dessine — mais reconnaitre un Farfuret vert d'un Farfuret bleu demande de
+   * connaitre l'espece par coeur, et sur onze cases de large la difference tient en
+   * quelques pixels. Trois etoiles tournent donc autour de lui, lentement : c'est le
+   * signe des jeux, et il se voit du premier coup d'oeil.
+   *
+   * Elles tournent a des vitesses proches mais pas egales — un triangle qui tourne d'un
+   * bloc se lit comme un decor, trois lumieres qui se croisent comme un scintillement. */
+  if (a.shiny) {
+    var ms = Date.now();
+    for (var et = 0; et < 3; et++) {
+      var ang = ms / (900 + et * 130) + et * 2.1;
+      var ry = t * (0.42 + 0.04 * Math.sin(ms / 700 + et));
+      var ex = px + Math.cos(ang) * t * 0.5;
+      var ey = py - t * 0.12 + Math.sin(ang) * ry * 0.45;
+      var vif = 0.45 + 0.55 * Math.abs(Math.sin(ms / 420 + et * 1.7));
+      var r = Math.max(1.1, t * 0.055) * (0.7 + vif * 0.5);
+      g.fillStyle = 'rgba(255,246,190,' + (0.25 + vif * 0.6).toFixed(3) + ')';
+      g.beginPath();
+      // une etoile a quatre branches : deux fuseaux croises, c'est ce qui se lit a
+      // cette taille la ou un rond ne serait qu'une poussiere
+      g.moveTo(ex, ey - r); g.quadraticCurveTo(ex, ey, ex + r, ey);
+      g.quadraticCurveTo(ex, ey, ex, ey + r);
+      g.quadraticCurveTo(ex, ey, ex - r, ey);
+      g.quadraticCurveTo(ex, ey, ex, ey - r);
+      g.fill();
+    }
+  }
   var tage = Date.now() - (a.touche || 0);
   var clignote = tage >= 0 && tage < 480 && Math.floor(Date.now() / 75) % 2 === 0;
   if (clignote) g.globalAlpha = 0.45;
@@ -1921,6 +2006,23 @@ function djActeurRend(g, a, ox, oy, t) {
   }
   g.globalAlpha = 1;
 
+  /* IL DORT, ET CA SE VOIT. Le sommeil n'etait dessine NULLE PART : ni celui du gaz
+   * soporifique — on croyait a un heros qui ne repond plus — ni celui du dormeur du
+   * donjon, qui aurait ete un ennemi immobile de plus. Trois « z » qui montent et
+   * s'effacent, au-dessus de la tete, comme dans le jeu d'origine. */
+  if (a.dort > 0) {
+    var bz = (Date.now() / 900) % 1;
+    g.globalAlpha = 0.35 + 0.55 * (1 - bz);
+    g.fillStyle = a.dormeur ? DJ_TEINTES.dormeur : '#cfd8e6';
+    g.font = '700 ' + Math.max(8, Math.round(t * 0.34)) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.fillText('z', px + t * 0.3 + bz * t * 0.16, py - t * 0.72 - bz * t * 0.3);
+    g.globalAlpha = 0.28 + 0.4 * bz;
+    g.font = '700 ' + Math.max(7, Math.round(t * 0.24)) + 'px ui-monospace,monospace';
+    g.fillText('z', px + t * 0.12 + bz * t * 0.1, py - t * 0.52 - bz * t * 0.2);
+    g.globalAlpha = 1;
+  }
+
   // la barre de vie : seulement quand elle a quelque chose a dire
   if (a.pv < a.pvMax) {
     var l = t * 0.7, hh = Math.max(2, t * 0.09);
@@ -1934,8 +2036,7 @@ function djActeurRend(g, a, ox, oy, t) {
 
 /** Le repli quand l'image n'est pas la : un jeton, la premiere lettre, et on joue. */
 function djPastille(g, a, px, py, t) {
-  g.fillStyle = a.k === 'joueur'
-    ? (a.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2) : DJ_TEINTES.ennemi;
+  g.fillStyle = djTeinte(a);
   g.beginPath();
   g.arc(px, py, t * 0.34, 0, Math.PI * 2);
   g.fill();
@@ -1957,7 +2058,7 @@ function djBoussole(g, vx, vy, vw, vh, moi, autre) {
   var cy = vy + vh / 2 + Math.sin(ang) * (vh / 2 - 26);
   g.save();
   g.translate(cx, cy);
-  g.fillStyle = autre.joueur === 1 ? DJ_TEINTES.joueur1 : DJ_TEINTES.joueur2;
+  g.fillStyle = djTeinte(autre);
   g.globalAlpha = 0.9;
   g.rotate(ang);
   g.beginPath();
@@ -1971,6 +2072,42 @@ function djBoussole(g, vx, vy, vw, vh, moi, autre) {
   g.fillText(d + '', cx, cy + 20);
 }
 
+
+/* ================================== LE JETON DU TROISIEME DE L'EQUIPE =========
+ * Le Pokemon reveille dans le donjon est tenu par la machine : on ne lui donne pas
+ * d'ordres, donc il n'a pas besoin de la plaque du bas et de ses quatre boutons. Ce
+ * qu'on veut savoir de lui tient en trois choses — qui c'est, a quel niveau, et s'il
+ * tient encore debout.
+ *
+ * Il vit ICI et non dans l'un des deux ecrans, pour la meme raison que la plaque : il y
+ * a deux ecrans (l'arcade et la page de l'ami) et une plaque ecrite deux fois a diverge
+ * trois fois.
+ */
+function djTrioRend() {
+  var b = $('#djTrio');
+  if (!b) return;
+  var a = (DJ ? djEquipe(DJ) : []).filter(function (x) { return x.recrue; })[0] || null;
+  if (b.classList) {
+    b.classList.toggle('on', !!a);
+    b.classList.toggle('ko', !!(a && a.pv <= 0));
+    b.classList.toggle('bas', !!(a && a.pv > 0 && a.pv / a.pvMax <= 0.25));
+  }
+  b.textContent = '';
+  if (!a) return;
+  var im = document.createElement('img');
+  im.src = djPortrait(a.num, a.forme, a.shiny);
+  var nom = document.createElement('span');
+  nom.textContent = a.pv <= 0 ? a.nom + ' K.O.' : a.nom;
+  var niv = document.createElement('span');
+  niv.className = 'niv';
+  niv.textContent = 'N' + a.niveau;
+  var pv = document.createElement('span');
+  pv.className = 'pv';
+  var i = document.createElement('i');
+  i.style.width = Math.round(100 * Math.max(0, a.pv) / Math.max(1, a.pvMax)) + '%';
+  pv.appendChild(i);
+  b.append(im, nom, niv, pv);
+}
 
 /* ============================================ L'ECRAN DE CHOIX DES HEROS ======
  * IL EST LE MEME DES DEUX COTES, et c'est la raison de sa presence ici plutot que dans
@@ -2005,6 +2142,12 @@ function djPoche() { return {}; }
 function djNiveauDe(id) {
   var m = djPoche()[id];
   return m ? m.n : 0;
+}
+/** Le chromatique se garde dans la poche, comme le niveau : un Pokemon decroche
+ *  chromatique le reste, et on le voit AVANT de descendre. */
+function djShinyDe(id) {
+  var m = djPoche()[id];
+  return !!(m && m.s);
 }
 function djChoixGarde() {}
 function djChoixQui(n) { return n === 1 ? 'JOUEUR 1' : 'JOUEUR 2'; }
@@ -2130,7 +2273,7 @@ function djChoixRend() {
     };
     if (!f) return;
     var im = document.createElement('img');
-    im.src = djPortrait(f.n, f.f);
+    im.src = djPortrait(f.n, f.f, djShinyDe(DJ_CHOIX[n]));
     var bloc = document.createElement('span');
     bloc.className = 'bloc';
     var qui = document.createElement('span');
@@ -2182,7 +2325,7 @@ function djChoixRend() {
     if (p2) { var u2 = document.createElement('u'); u2.className = 'b'; u2.textContent = 'J2'; marques.appendChild(u2); }
     var im2 = document.createElement('img');
     im2.loading = 'lazy';
-    im2.src = djPortrait(fi.n, fi.f);
+    im2.src = djPortrait(fi.n, fi.f, djShinyDe(id));
     var s2 = document.createElement('s');
     s2.textContent = fi.m;
     var t2 = document.createElement('span');
@@ -2196,7 +2339,9 @@ function djChoixRend() {
     // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
     // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
     var em = document.createElement('em');
-    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || DJ_DEPART) : 'À TROUVER';
+    em.textContent = libre
+      ? (djShinyDe(id) ? '✦ ' : '') + 'NIV. ' + (djNiveauDe(id) || DJ_DEPART)
+      : 'À TROUVER';
     b.append(marques, im2, s2, t2, em);
     // UN TAP REMPLIT LA VEDETTE VISEE — celle du joueur 1 par defaut, celle du joueur 2
     // si on l'a tapee. Les fleches, elles, restent a l'autre joueur.

@@ -1949,46 +1949,177 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     neuve();
     const fini = boite(5, 5);
     fini.acteurs[0].niveau = 19;
-    fini.recrues = { gnark: 14 };
-    const gains = ctx.djSolde(fini, true);
-    ok('un donjon boucle ecrit les niveaux, les recrues ET le palier suivant',
+    ctx.djSolde(fini, true);
+    ok('un donjon boucle ecrit les niveaux ET le palier suivant',
       'palier ' + ctx.DJ_SAUVE.palier + ' · equipe : '
         + Object.keys(ctx.DJ_SAUVE.equipe).sort().join(', '),
-      ctx.DJ_SAUVE.palier === 2 && ctx.DJ_SAUVE.equipe.gnark
-        && ctx.DJ_SAUVE.equipe.gnark.n === 14 && ctx.DJ_SAUVE.equipe.pousse.n === 19);
-    ok('... la recrue est jouable a la partie suivante, au niveau ou on l a croisee',
-      'gnark jouable : ' + (ctx.djJouables().indexOf('gnark') >= 0)
-        + ' · niveau ' + ctx.djNiveauDe('gnark'),
-      ctx.djJouables().indexOf('gnark') >= 0 && ctx.djNiveauDe('gnark') === 14);
+      ctx.DJ_SAUVE.palier === 2 && ctx.DJ_SAUVE.equipe.pousse.n === 19);
     ok('... et on ne solde pas deux fois le meme donjon',
       'deuxieme solde : ' + ctx.djSolde(fini, true) + ' · palier ' + ctx.DJ_SAUVE.palier,
       ctx.djSolde(fini, true) === null && ctx.DJ_SAUVE.palier === 2);
     ok('... et la sauvegarde se relit telle quelle au prochain lancement',
-      'palier ' + ctx.djSauveLit().palier + ' · gnark niv. ' + ctx.djNiveauDe('gnark'),
-      ctx.djSauveLit().palier === 2 && ctx.djNiveauDe('gnark') === 14);
+      'palier ' + ctx.djSauveLit().palier + ' · pousse niv. ' + ctx.djNiveauDe('pousse'),
+      ctx.djSauveLit().palier === 2 && ctx.djNiveauDe('pousse') === 19);
 
     const avant = JSON.stringify(ctx.DJ_SAUVE);
     const rate = boite(6, 8);
     rate.acteurs[0].niveau = 40;
-    rate.recrues = { colosse: 30 };
     ctx.djSolde(rate, false);
     ok('un donjon PERDU n ecrit rien — ni niveau, ni recrue, ni palier',
       'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant),
       JSON.stringify(ctx.DJ_SAUVE) === avant);
 
-    // RECRUTER : au niveau ou on l'a croise, et jamais le boss.
-    const arene = boite(4, 6);
-    const proie = perso('gnark', 17, 'ennemi', 0);
-    // Le de est celui du CONTEXTE : `vm.createContext` lui donne ses propres
-    // intrinseques, et remplacer le `Math.random` du banc ne changerait rien a celui de
-    // la page. On pipe donc le de DEDANS.
-    const gardien = perso('colosse', 30, 'ennemi', 0); gardien.boss = true;
-    ctx.__arene = arene; ctx.__proie = proie; ctx.__gardien = gardien;
-    vm.runInContext('(function(){var a=Math.random;Math.random=function(){return 0};'
-      + 'djRecrute(__arene,__proie);djRecrute(__arene,__gardien);Math.random=a;})()', ctx);
-    ok('un ennemi battu rejoint au niveau ou on l a croise — mais jamais le gardien',
-      JSON.stringify(arene.recrues),
-      arene.recrues.gnark === 17 && !arene.recrues.colosse);
+    /* =========================================== LE DORMEUR DU DONJON ==========
+     * ON NE RECRUTE PLUS EN TUANT. Un ennemi battu demandait a suivre une fois sur
+     * cinq : le seul moyen d'agrandir l'equipe etait donc de vider l'etage, c'est-a-dire
+     * de jouer exactement comme si l'on ne recrutait pas. A la place, UN Pokemon dort
+     * dans le donjon — un seul, pas un par etage — et c'en est un qu'on aurait pu
+     * croiser en ennemi ici. Le trouver est un detour qu'on choisit de faire.
+     */
+    ok('on ne recrute plus en abattant un ennemi',
+      'djRecrute : ' + typeof ctx.djRecrute, typeof ctx.djRecrute === 'undefined');
+
+    // UN SEUL DANS TOUT LE DONJON, et jamais a l'etage du gardien : on y entre pour se
+    // battre, pas pour fouiller.
+    {
+      const vus = [];
+      for (let f = 1; f <= 5; f++) {
+        const e = boite(f, 5);
+        const d = e.acteurs.filter((a) => a.dormeur);
+        if (d.length) vus.push(f + ':' + d.length);
+      }
+      ok('un seul dormeur dans tout le donjon, et pas chez le gardien',
+        vus.join(' ') || 'aucun',
+        vus.length === 1 && vus[0].split(':')[1] === '1' && vus[0].split(':')[0] !== '5');
+    }
+
+    {
+      const etageDormeur = ctx.djDormeurEtage({ graine: 4242, dernier: 5 });
+      const e = boite(etageDormeur, 5);
+      const d = e.acteurs.filter((a) => a.dormeur)[0];
+      ok('il dort a l etage que la graine designe',
+        'etage ' + etageDormeur + ' : ' + (d ? d.nom : 'aucun'), !!d);
+      ok('... et c est une espece qu on aurait pu croiser en ennemi ici',
+        d.espece + ' dans le pot « ' + e.biome + ' »',
+        (ctx.DJ_MONDE.biomes[e.biome] || []).indexOf(d.espece) >= 0);
+      ok('... a leur niveau, pas au sien',
+        'niv. ' + d.niveau + ' contre ' + ctx.djNiveauCible(e, etageDormeur),
+        d.niveau === Math.max(2, ctx.djNiveauCible(e, etageDormeur)));
+      ok('... il dort vraiment, et il n est d aucun camp',
+        d.k + ' · dort ' + d.dort, d.k === 'dormeur' && d.dort > 0);
+
+      /* IL NE SE VISE PAS. Il n'est ni de notre cote ni de l'autre : sans ce garde-fou,
+       * `la.k !== a.k` en faisait un ennemi pour nous et un allie pour eux — donc la
+       * seule recrue du donjon perdue d'un coup de museau involontaire. */
+      const cogneur = perso('gnark', 12, 'ennemi', 0);
+      cogneur.x = d.x - 1; cogneur.y = d.y; cogneur.dir = 0;
+      e.acteurs.push(cogneur);
+      const voisins = { nom: 'Tour', type: 'Normal', p: 10, pp: 5, reste: 5,
+        portee: ctx.DJ_P_VOISINS };
+      ok('un dormeur n est la cible de personne',
+        ctx.djCibles(e, cogneur, voisins).map((c) => c.nom).join(', ') || 'personne',
+        ctx.djCibles(e, cogneur, voisins).indexOf(d) < 0);
+      e.acteurs = e.acteurs.filter((a) => a !== cogneur);
+
+      // LE REVEILLER : un pas contre lui, et rien d'autre.
+      const h1 = ctx.djHeros(e)[0];
+      h1.x = d.x - 1; h1.y = d.y;
+      ctx.DJ = e;
+      ctx.djAgit(e, h1, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher dans lui le reveille',
+        'dort : ' + d.dort + ' · dormeur : ' + !!d.dormeur, !d.dormeur && !d.dort);
+      ok('... il devient le TROISIEME de l equipe',
+        'equipe : ' + ctx.djEquipe(e).map((a) => a.joueur).join(',')
+          + ' · heros : ' + ctx.djHeros(e).length,
+        ctx.djEquipe(e).length === 3 && d.joueur === 3 && ctx.djHeros(e).length === 2);
+      ok('... tenu par la machine, et le tour ne l attend donc pas',
+        'IA : ' + ctx.djAllieIA(d) + ' · pret : ' + ctx.djPret(e),
+        ctx.djAllieIA(d) === true && ctx.djPret(e) === false);
+      ctx.djHeros(e).forEach((a) => { a.choix = { t: 'attend' }; });
+      ok('... les deux heros suffisent a faire partir le tour', ctx.djPret(e), true);
+      // ... et c'est `djPas` qui decide pour elle, sur l'etat d'avant le tour
+      ctx.djPas(e);
+      ok('... la recrue a joue sans qu on lui ait rien pose',
+        'choix consomme : ' + (d.choix === null), d.choix === null);
+
+      // TROIS, ET PAS QUATRE : la plaque montre deux Pokemon et le bandeau un jeton.
+      const second = ctx.djDormeur(e, etageDormeur);
+      second.x = ctx.djHeros(e)[0].x; second.y = ctx.djHeros(e)[0].y;
+      ok('l equipe plafonne a trois',
+        'reveil refuse : ' + (ctx.djReveille(e, ctx.djHeros(e)[0], second) === false),
+        ctx.djReveille(e, ctx.djHeros(e)[0], second) === false);
+      // ... et un etage repose n en couche pas un deuxieme
+      ctx.djPose(e, etageDormeur);
+      ok('... et un etage repose n en couche pas un second',
+        e.acteurs.filter((a) => a.dormeur).length + ' dormeur(s)',
+        e.acteurs.filter((a) => a.dormeur).length === 0);
+
+      /* LES DEUX HEROS DECIDENT DE LA DESCENTE ET DE LA DEFAITE, pas elle. Une recrue
+       * qui traine a l'autre bout de l'etage ne doit pas barrer les marches, et une
+       * recrue debout ne doit pas sauver une equipe tombee. */
+      e.boss = null;
+      const hs = ctx.djHeros(e);
+      hs[0].x = e.escalier.x; hs[0].y = e.escalier.y;
+      hs[1].x = e.escalier.x; hs[1].y = e.escalier.y + 1;
+      d.x = 2; d.y = 2;
+      e.descend = false;
+      ctx.djFinEtage(e);
+      ok('la recrue restee au loin ne barre pas l escalier', e.descend, true);
+      hs.forEach((a) => { a.pv = 0; });
+      d.pv = d.pvMax;
+      e.fini = ''; e.solde = '';
+      ctx.djFinEtage(e);
+      ok('... et debout, elle ne sauve pas une equipe a terre', e.fini, 'perdu');
+
+      /* ET ELLE NE SE GARDE QU'EN BOUCLANT LE DONJON : c'est la le pari du crawler. */
+      neuve();
+      const bout = boite(5, 5);
+      const recrue = ctx.djDormeur(bout, 3);
+      recrue.x = 3; recrue.y = 3;
+      bout.acteurs.push(recrue);
+      ctx.djReveille(bout, ctx.djHeros(bout)[0], recrue);
+      recrue.niveau = 14;
+      const g2 = ctx.djSolde(bout, true);
+      ok('boucler le donjon inscrit la recrue dans les jouables',
+        recrue.espece + ' niv. ' + ctx.djNiveauDe(recrue.espece),
+        ctx.djNiveauDe(recrue.espece) === 14
+          && ctx.djJouables().indexOf(recrue.espece) >= 0);
+      ok('... annoncee comme une recrue et non comme un niveau pris',
+        JSON.stringify(g2.recrues.map((x) => x.i + ':' + x.n)),
+        g2.recrues.length === 1 && g2.recrues[0].i === recrue.espece
+          && g2.recrues[0].n === 14 && g2.recrues[0].neuf === true);
+
+      const avant2 = JSON.stringify(ctx.DJ_SAUVE);
+      const perdu = boite(4, 6);
+      const recrue2 = ctx.djDormeur(perdu, 4);
+      recrue2.x = 3; recrue2.y = 3;
+      perdu.acteurs.push(recrue2);
+      ctx.djReveille(perdu, ctx.djHeros(perdu)[0], recrue2);
+      ctx.djSolde(perdu, false);
+      ok('... tomber en chemin, c est la perdre',
+        'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant2),
+        JSON.stringify(ctx.DJ_SAUVE) === avant2);
+
+      /* L'ECHANGE DES DEUX HEROS SURVIT A TROIS. Il se cherchait « tous les joueurs
+       * vivants » et exigeait qu'il y en ait deux : avec une recrue debout, il en
+       * trouvait trois et se taisait — le couloir d'une case redevenait infranchissable
+       * des qu'on avait reveille quelqu'un. */
+      const duo = boite(2, 6);
+      const trois = ctx.djDormeur(duo, 2);
+      trois.x = 4; trois.y = 4;
+      duo.acteurs.push(trois);
+      ctx.djReveille(duo, ctx.djHeros(duo)[0], trois);
+      const u = ctx.djHeros(duo)[0], v = ctx.djHeros(duo)[1];
+      v.x = u.x + 1; v.y = u.y;
+      u.choix = { t: 'pas', dx: 1, dy: 0 };
+      v.choix = { t: 'pas', dx: -1, dy: 0 };
+      ctx.DJ_SOLO = false;
+      ctx.DJ = duo;
+      const ax = u.x;
+      ok('les deux heros s echangent encore de place a trois',
+        ctx.djEchange(duo) + ' · ' + ax + ' -> ' + u.x, u.x === ax + 1);
+      ctx.DJ = null;
+    }
 
     // LA SALLE MONSTRE : elle existe a partir du troisieme etage, et une fois sur trois.
     let trouvees = 0, total = 0;

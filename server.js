@@ -4697,7 +4697,10 @@ function pmdApprend(id, noms) {
  * fichier de n'importe quel depot GitHub sous notre propre origine.
  */
 async function pmdFichier(sous, res) {
-  if (!/^(sprite|portrait)\/[0-9]{4}(\/[0-9]{4})?\/[A-Za-z][A-Za-z0-9_-]{0,40}\.(png|xml)$/.test(sous)) {
+  // DEUX niveaux de dossier apres le numero, et pas un seul : SpriteCollab range les
+  // planches CHROMATIQUES sous la forme (`sprite/0025/0000/0001/`). Avec un seul, tout
+  // chromatique repartait en 400 et s'affichait en pastille de couleur.
+  if (!/^(sprite|portrait)\/[0-9]{4}(\/[0-9]{4}){0,2}\/[A-Za-z][A-Za-z0-9_-]{0,40}\.(png|xml)$/.test(sous)) {
     return send(res, 400, { error: 'chemin refuse' });
   }
   const type = sous.endsWith('.xml') ? 'application/xml; charset=utf-8' : 'image/png';
