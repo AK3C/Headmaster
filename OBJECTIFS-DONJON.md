@@ -150,7 +150,7 @@ remonter ses PV, et l'ami voit la meme chose sur son ecran.
 
 ---
 
-## 3 — L'argent et la boutique Kecleon  ·  LONG  ·  LIBRE
+## 3 — L'argent et la boutique Kecleon  ·  LONG  ·  PRIS — Aggron 25/09 12:04
 
 **Le vrai jeu.** Des Poke au sol, un Kecleon par donjon qui vend et rachete, et la regle
 qui fait toute l'histoire : sortir de sa salle avec un objet non paye le rend hostile,
@@ -361,7 +361,7 @@ l'ami le voit pareil.
 
 ---
 
-## 12 — La precision et l'esquive  ·  COURT  ·  LIBRE
+## 12 — La precision et l'esquive  ·  COURT  ·  PRIS — Aggron 25/09 12:04
 
 **Le vrai jeu.** Chaque attaque a une precision, on rate, on esquive, et Fatal-Foudre se
 paie en incertitude ce qu'il rend en degats.
