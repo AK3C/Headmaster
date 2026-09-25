@@ -282,6 +282,29 @@ function djJoueur(n) {
   return DJ.acteurs.filter(function (a) { return a.k === 'joueur' && a.joueur === n; })[0] || null;
 }
 
+/* ================================ DEUX HEROS, ET PARFOIS UN TROISIEME ========
+ * L'EQUIPE N'EST PLUS FORCEMENT LA PAIRE DE DEPART. Un Pokemon endormi reveille dans le
+ * donjon (`djReveille`) rejoint la descente comme JOUEUR 3, tenu par la machine. D'ou
+ * deux notions qu'il ne faut jamais confondre :
+ *
+ *   — `djHeros(e)` : les deux Pokemon CHOISIS, les seuls qui aient des doigts derriere
+ *     eux. Ce sont eux qui decident du tour, de la coupure de l'ecran, de la descente
+ *     des marches et de la defaite. Une recrue qui traine derriere ne doit ni bloquer
+ *     l'escalier, ni sauver une equipe tombee.
+ *   — `djEquipe(e)` : tout le monde de notre cote — eux plus la recrue. C'est ce que les
+ *     ennemis visent, ce qui gagne de l'experience et ce que l'escalier emmene.
+ *
+ * `djAllieIA(a)` dit le reste : cet allie-la n'a personne pour le jouer, quel que soit
+ * l'ecran. `djPret` ne l'attend donc pas, et `djPas` decide pour lui.
+ */
+function djEquipe(e) {
+  return ((e && e.acteurs) || []).filter(function (a) { return a.k === 'joueur'; });
+}
+function djHeros(e) {
+  return djEquipe(e).filter(function (a) { return a.joueur === 1 || a.joueur === 2; });
+}
+function djAllieIA(a) { return !!(a && a.recrue); }
+
 /** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
  *  d'un pas de fuite et d'un coup a la fois, donc le moment exact ou chaque case compte.
  *  Au-dela, le ralenti ne protege de rien et ne fait qu'allonger la marche. */
@@ -371,7 +394,13 @@ function djLiveDelai(e) { return djDanger(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {
   if (!e || !e.acteurs) return false;
-  var vivants = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  /* ON N'ATTEND QUE CEUX QUI ONT DES DOIGTS. La recrue reveillee dans le donjon est
+   * tenue par la machine : l'attendre ici suspendrait le tour pour toujours, personne
+   * n'allant jamais poser son choix. C'est `djPas` qui decide pour elle, au moment ou le
+   * tour part — donc sur l'etat d'avant le tour, comme un second joueur. */
+  var vivants = e.acteurs.filter(function (a) {
+    return a.k === 'joueur' && a.pv > 0 && !djAllieIA(a);
+  });
   if (!vivants.length) return false;
   return vivants.every(function (a) { return !!a.choix; });
 }
@@ -424,7 +453,10 @@ function djVoit(c, x0, y0, x1, y1) {
  * L'echange consomme les deux tours — c'est un deplacement, pas un tour gratuit.
  */
 function djEchange(e) {
-  var js = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  /* LES DEUX HEROS, et eux seuls : avec une recrue debout, un filtre sur « tout notre
+   * cote » en rendait trois et l'echange se taisait — le couloir d'une case redevenait
+   * infranchissable des qu'on avait reveille quelqu'un. */
+  var js = djHeros(e).filter(function (a) { return a.pv > 0; });
   if (js.length !== 2) return false;
   var un = js[0], deux = js[1];
   var vers = function (a, b) {
@@ -489,6 +521,15 @@ function djOrdre(e) {
 
 function djPas(e) {
   var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && a.pv > 0; });
+  /* LA RECRUE DECIDE ICI, a l'instant ou le tour part. C'est le seul endroit qui vaille
+   * pour les deux ecrans et pour le salon : `djPret` ne l'attend pas, personne ne lui
+   * pose de choix, et sans cette ligne elle passerait la descente immobile. Elle decide
+   * sur l'etat d'AVANT le tour, comme un second joueur — pas apres avoir vu jouer le
+   * heros. */
+  joueurs.forEach(function (a) {
+    if (a.choix || !djAllieIA(a)) return;
+    a.choix = djPartenaire(e, a);
+  });
   djEchange(e);
   /* L'ordre est fige AU DEBUT du tour : un ennemi qu'une alarme fait accourir en plein
    * tour ne joue pas le tour ou il arrive, et un acteur tombe entre-temps ne joue plus —
@@ -513,9 +554,11 @@ function djPas(e) {
       var c = a.choix;
       a.choix = null;
       djAgit(e, a, c);
-    } else {
+    } else if (a.k === 'ennemi') {
       djAgit(e, a, djIA(e, a));
     }
+    // UN DORMEUR NE JOUE PAS, et il ne se defend pas non plus : il dort. Le faire passer
+    // par `djIA` en aurait fait un ennemi de plus, chasseur et immobile a la fois.
     if (a.frappeT !== avant) rangCoup++;
   });
   e.retard = 0;
