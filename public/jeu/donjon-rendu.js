@@ -1134,10 +1134,19 @@ function djSol(g, e, P, x, y, px, py, t, vis) {
     // LE MOBILIER : une case sur sept. Plus, et la salle devient un depotoir ou l'on ne
     // distingue plus un ennemi d'un caillou.
     if (DJ_EFFETS && n % 7 === 0) djDecor(g, e, x, y, px, py, t, n);
+    // CE QUI FAIT LA FAMILLE DE TUILES : les joints des ruines, la tole de la centrale,
+    // la neige de la congere. Pose APRES le grain et AVANT les ombres, comme une
+    // matiere et non comme un calque de couleur.
+    djSolTexture(g, P, x, y, px, py, t, n);
   }
   g.fillStyle = 'rgba(0,0,0,.24)';
   g.fillRect(px, py, t + 1, 1);
   g.fillRect(px, py, 1, t + 1);
+  /* AU PILIER, CE QUI BORDE LE SOL N'EST PAS UN MUR MAIS LE VIDE : pas d'ombre de
+   * contact — il n'y a rien au-dessus pour la porter — mais un BORD de plate-forme, un
+   * liseré clair sur l'arete et l'epaisseur de la pierre qui plonge. C'est lui qui dit
+   * qu'on est en hauteur, et c'est tout ce que le biome demande au sol. */
+  if (P.style === 'pilier') return djBordVide(g, e, P, x, y, px, py, t, vis);
   // L'OMBRE DE CONTACT sous le mur du dessus : c'est elle qui donne le volume, bien plus
   // que la face du mur. Sans contact, un decor reste un aplat.
   if (!djLibre(e.carte, x, y - 1)) {
@@ -1624,6 +1633,11 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
 
 function djMur(g, e, P, x, y, px, py, t, vis) {
   if (P.style === 'foret') return djFeuillage(g, e, P, x, y, px, py, t, vis);
+  // AU PILIER CELESTE, LE MUR N'EXISTE PAS. Ce qui borde la plate-forme est le CIEL —
+  // c'est-a-dire `P.fond`, deja peint par la vue. On ne dessine donc RIEN, et c'est le
+  // seul biome dans ce cas : une roche bleue serait une grotte repeinte, un vide est un
+  // vide. Le bord se dessine du cote du SOL (`djBordVide`), ou il y a de la matiere.
+  if (P.style === 'pilier') return;
   var n = djH2(x, y), v = (n % 11) - 5, h = t * DJ_HAUT;
   var N = !djLibre(e.carte, x, y - 1), S = !djLibre(e.carte, x, y + 1);
   var E = !djLibre(e.carte, x + 1, y), W = !djLibre(e.carte, x - 1, y);
@@ -1634,6 +1648,14 @@ function djMur(g, e, P, x, y, px, py, t, vis) {
   djCheminBloc(g, px, py - h, t + 1, t + 1, coins);
   g.fill();
   if (vis) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.stroke(); }
+  // LA COIFFE DE NEIGE. C'est elle qu'on voit d'abord d'une congere : le dessus des
+  // blocs est blanc, la face reste de la glace. Sans elle, une congere n'est qu'une
+  // grotte bleue — et c'est exactement ce qu'on cherche a eviter.
+  if (vis && P.style === 'neige') {
+    g.fillStyle = 'rgba(244,252,255,.72)';
+    djCheminBloc(g, px, py - h, t + 1, t * 0.46, coins);
+    g.fill();
+  }
   if (!S) {
     var gr = g.createLinearGradient(0, py + t - h, 0, py + t);
     if (vis) {
@@ -1649,6 +1671,7 @@ function djMur(g, e, P, x, y, px, py, t, vis) {
     g.fill();
     g.fillStyle = vis ? 'rgba(200,225,255,.26)' : 'rgba(140,170,210,.07)';
     g.fillRect(px, py + t - h, t + 1, Math.max(1, t * 0.05));
+    if (vis) djMurTexture(g, P, x, y, px, py + t - h, t, h, n);
     if (vis) {
       g.strokeStyle = 'rgba(0,0,0,.22)';
       g.lineWidth = Math.max(1, t * 0.03);

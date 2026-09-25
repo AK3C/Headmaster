@@ -4414,18 +4414,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * porte-bonheur attend l'objectif 3, qui n'a pas encore d'argent. Les poser
      * aujourd'hui donnerait deux objets qu'on equipe et qui ne font RIEN — la faute
      * que la feuille d'objectifs nomme elle-meme a propos des talents. */
-    /* ON NE DISTRIBUE AUCUN OBJET SANS EFFET, et la liste des dormants RETRECIT a
-     * mesure que les objectifs tombent : les lunettes sont entrees avec la precision
-     * (12), la piece porte-bonheur entrera avec l'argent (3). Ce controle est donc
-     * ecrit a l'envers — il nomme ce qui doit rester dehors, et il faudra le
-     * corriger en livrant, ce qui est exactement le rappel qu'on veut. */
-    const dormants = ['piece'];
-    ok('on ne distribue aucun objet sans effet',
-      'tirage : ' + ctx.DJ_TIRAGE.length + ' entrees · en attente : '
-        + (dormants.join(', ') || 'aucune'),
+    /* ON NE DISTRIBUE AUCUN OBJET SANS EFFET. Deux ont attendu leur mecanique — les
+     * lunettes un rate (objectif 12), la piece de l'argent a ramasser (objectif 3) —
+     * et les deux sont entrees. La liste des dormants est donc VIDE : le controle
+     * devient « tout ce qui est au catalogue est distribue », et c'est lui qui
+     * rappellera la regle le jour ou l'on ecrira un objet en avance. */
+    const dormants = [];
+    ok('on ne distribue aucun objet sans effet, et plus aucun n attend',
+      'tirage : ' + ctx.DJ_TIRAGE.length + ' entrees · catalogue : '
+        + Object.keys(ctx.DJ_OBJETS).length + ' · en attente : '
+        + (dormants.join(', ') || 'aucun'),
       ctx.DJ_TIRAGE.every((t) => !!ctx.DJ_OBJETS[t])
-        && dormants.every((t) => !ctx.DJ_TIRAGE.includes(t))
-        && ctx.DJ_TIRAGE.includes('lunettes'));
+        && Object.keys(ctx.DJ_OBJETS).every((t) => ctx.DJ_TIRAGE.includes(t))
+        && ctx.DJ_TIRAGE.includes('lunettes') && ctx.DJ_TIRAGE.includes('piece'));
   }
 
   /* ====================================================== LA PRECISION (objectif 12) ===
