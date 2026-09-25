@@ -4368,10 +4368,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * porte-bonheur attend l'objectif 3, qui n'a pas encore d'argent. Les poser
      * aujourd'hui donnerait deux objets qu'on equipe et qui ne font RIEN — la faute
      * que la feuille d'objectifs nomme elle-meme a propos des talents. */
+    /* ON NE DISTRIBUE AUCUN OBJET SANS EFFET, et la liste des dormants RETRECIT a
+     * mesure que les objectifs tombent : les lunettes sont entrees avec la precision
+     * (12), la piece porte-bonheur entrera avec l'argent (3). Ce controle est donc
+     * ecrit a l'envers — il nomme ce qui doit rester dehors, et il faudra le
+     * corriger en livrant, ce qui est exactement le rappel qu'on veut. */
+    const dormants = ['piece'];
     ok('on ne distribue aucun objet sans effet',
-      'tirage : ' + ctx.DJ_TIRAGE.length + ' entrees, toutes au catalogue',
+      'tirage : ' + ctx.DJ_TIRAGE.length + ' entrees · en attente : '
+        + (dormants.join(', ') || 'aucune'),
       ctx.DJ_TIRAGE.every((t) => !!ctx.DJ_OBJETS[t])
-        && !ctx.DJ_TIRAGE.includes('lunettes') && !ctx.DJ_TIRAGE.includes('piece'));
+        && dormants.every((t) => !ctx.DJ_TIRAGE.includes(t))
+        && ctx.DJ_TIRAGE.includes('lunettes'));
   }
 
   console.log(`\n${n} controles.`);

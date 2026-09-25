@@ -338,6 +338,26 @@ function djStatutRate(a, r) {
   return (r === undefined ? Math.random() : r) < 1 / DJ_CONFUS_SUR;
 }
 
+/* ================================================ LA PRECISION =============
+ * Chaque attaque a une chance de toucher, et elle vaut pour TOUT LE MONDE — un rate
+ * reserve au joueur serait une difficulte deguisee, un rate reserve a l'ennemi une
+ * facilite. La chance vient de la table de la ROM (`lib/moves-pmd.json`), avec un
+ * plancher a 70 % pose dans le tuyau (`lib/moveset.js`) : Danse-Fleurs est a 34 % chez
+ * eux, et un tour sur trois perdu dans un donjon sans soin ne se paie pas comme dans un
+ * combat classique ou l'on recommence.
+ *
+ * DEUX CHOSES QUI NE SE NEGOCIENT PAS. Un coup manque **consomme le tour et le PP** —
+ * sinon rater ne coute rien et la precision n'est qu'une animation ; c'est deja vrai de
+ * la confusion, et c'est la meme raison. Et les LUNETTES l'annulent : c'est l'objet tenu
+ * qu'on avait ecrit sans le distribuer en livrant le sac, faute d'un rate a empecher.
+ */
+function djAtteint(a, mv, r) {
+  if (a && a.tenu && a.tenu.t === 'lunettes') return true;
+  var pr = (mv && mv.pr) || 100;
+  if (pr >= 100) return true;
+  return (r === undefined ? Math.random() * 100 : r) < pr;
+}
+
 /* ============================================== LES COUPS CRITIQUES ======
  * Un coup sur huit passe en critique dans les jeux principaux et frappe une fois et
  * demie plus fort. On prend exactement ca — 12 % et x1,5 —, POUR TOUT LE MONDE : un
@@ -983,6 +1003,16 @@ function djFrappe(e, a, c, mv) {
     djDit(e, a.nom + ' est confus — son coup part à côté.', a.k === 'joueur' ? 'mal' : '');
     return;
   }
+  /* LE RATE SE TIRE PAR CIBLE et non par attaque : une attaque de salle qui
+   * toucherait tout ou rien sur un seul jet rendrait la precision binaire la ou elle
+   * doit etre une usure. Et il se VOIT au-dessus de la tete — le journal defile, et
+   * c'est justement quand il ne se passe rien qu'on a besoin de savoir pourquoi. */
+  if (!djAtteint(a, mv)) {
+    c.touche = Date.now() + (e.retard || 0);
+    djFlotte(e, c, 'raté', '#9aa7ba', c.touche);
+    djDit(e, a.nom + ' rate ' + c.nom + '.', a.k === 'joueur' ? 'mal' : '');
+    return;
+  }
   var crit = djCritique();
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
   c.pv = Math.max(0, c.pv - r.pts);
@@ -1433,7 +1463,10 @@ function djMovesDe(id, niveau) {
       portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1,
       // ce que l'attaque peut poser : le champ vient de la table de Showdown par
       // `lib/moveset.js`, et sans cette ligne il s'arretait au repertoire.
-      statut: m.s || '' };
+      statut: m.s || '',
+      // et sa chance de toucher. 100 par defaut : une fiche fabriquee a la main — le
+      // banc, un essai — ne doit pas rater faute d'avoir declare un champ.
+      pr: m.pr === undefined ? 100 : m.pr };
   });
 }
 
@@ -1859,6 +1892,8 @@ var DJ_OBJETS = {
   ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
   echarpe: { f: 'tenu', nom: 'Écharpe', col: '#d29922', d: '+20 % sur un type' },
   grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
+  // ecrites en livrant le sac, distribuees le jour ou un raté a existe (objectif 12) :
+  lunettes: { f: 'tenu', nom: 'Lunettes de Visée', col: '#c9c2d8', d: 'ne rate plus jamais' },
 };
 
 /** La fiche d'un objet, ou rien. Un identifiant inconnu ne doit jamais jeter : le sac
@@ -1879,7 +1914,7 @@ function djObjetNom(o) {
 var DJ_TIRAGE = [
   'oran', 'oran', 'oran', 'sitrus', 'pecha',
   'bombe', 'reveil', 'vol',
-  'bandeau', 'ceinture', 'echarpe', 'grelot',
+  'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes',
   'osommeil', 'orappel', 'ovision',
 ];
 
