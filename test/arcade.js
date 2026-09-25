@@ -2353,6 +2353,93 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   }
 
 
+  /* ====================================================== LES CHROMATIQUES ====
+   * Un ennemi sur 4096, le dormeur qu'on peut recruter sur 36. Deux taux qu'on ne peut
+   * pas verifier en tirant au sort — il faudrait quarante mille naissances pour en voir
+   * un —, donc on fixe le hasard et on regarde de quel cote du seuil chacun tombe. C'est
+   * la seule mesure qui ait un sens ici : ce qui compte est le SEUIL, pas le tirage.
+   */
+  {
+    /* LE HASARD A FIXER EST CELUI DU CONTEXTE, pas le notre. `vm.createContext` donne a
+     * la page ses PROPRES intrinseques : le `Math` du banc et celui du jeu sont deux
+     * objets differents, et poser `Math.random` ici ne changeait rien la-bas — les
+     * controles passaient ou tombaient au gre du vrai tirage. On va donc chercher le sien. */
+    const mathJeu = vm.runInContext('Math', ctx);
+    const hasard = mathJeu.random;
+    const fixe = (v) => { mathJeu.random = () => v; };
+
+    // 1/4096 = 0,000244. A 0,0002 on est dedans, a 0,0003 dehors.
+    fixe(0.0002);
+    ok('un ennemi peut naitre chromatique', 'a 0,0002 : ' + perso('gnark', 10, 'ennemi', 0).shiny,
+      perso('gnark', 10, 'ennemi', 0).shiny === true);
+    fixe(0.0003);
+    ok('... et c est bien un sur 4096, pas un sur mille',
+      'a 0,0003 : ' + perso('gnark', 10, 'ennemi', 0).shiny,
+      perso('gnark', 10, 'ennemi', 0).shiny === false);
+
+    /* LE HEROS NE TIRE JAMAIS. Sa couleur vient de la sauvegarde : la retirer au sort a
+     * chaque descente ferait clignoter un chromatique d'un donjon a l'autre. */
+    fixe(0.0000001);
+    ok('un heros ne tire pas sa couleur : elle vient de la poche',
+      'meme au tirage le plus favorable : ' + perso('pousse', 10, 'joueur', 1).shiny,
+      perso('pousse', 10, 'joueur', 1).shiny === false);
+
+    /* LE DORMEUR REJOUE SA CHANCE, bien plus haut : il y en a UN par descente, on va le
+     * chercher, et c'est lui qu'on emmene. 1/36 = 0,0278. */
+    {
+      const carte3 = ctx.djCarte(61, 24, 18);
+      const e = { carte: carte3, liquide: new Set(), pieges: {}, types: {}, journal: [],
+        flottants: [], escalier: { x: -9, y: -9 }, fini: '', descend: false, tour: 0,
+        palier: 1, biome: 'foret', acteurs: [perso('pousse', 10, 'joueur', 1)] };
+      ctx.DJ = e;
+      fixe(0.02);                       // sous 1/36, mais tres au-dessus de 1/4096
+      const d = ctx.djDormeur(e, 1);
+      ok('le dormeur, lui, est chromatique un fois sur 36',
+        'a 0,02 — dormeur : ' + (d && d.shiny) + ' | ennemi au meme tirage : '
+          + perso('gnark', 10, 'ennemi', 0).shiny,
+        !!(d && d.shiny) === true && perso('gnark', 10, 'ennemi', 0).shiny === false);
+      fixe(0.05);
+      const d2 = ctx.djDormeur(e, 1);
+      ok('... et au-dela du seuil il dort en couleurs ordinaires',
+        'a 0,05 : ' + (d2 && d2.shiny), !!(d2 && d2.shiny) === false);
+      ctx.DJ = null;
+    }
+    mathJeu.random = hasard;
+
+    /* LE CHEMIN DE LA PLANCHE. SpriteCollab range les chromatiques dans un dossier de
+     * plus, SOUS la forme — et la forme de base, qui s'ecrit sans dossier pour un sprite
+     * ordinaire, doit reprendre son numero (`0000`) des qu'on descend d'un cran. */
+    const ch = (n, f, s) => ctx.djSpriteChemin(n, f, s);
+    ok('la planche ordinaire ne change pas de chemin',
+      ch(25, '', false) + ' | ' + ch(52, '0001', false),
+      ch(25, '', false) === '0025' && ch(52, '0001', false) === '0052/0001');
+    ok('... et la chromatique descend d un dossier, forme de base comprise',
+      ch(25, '', true) + ' | ' + ch(52, '0001', true),
+      ch(25, '', true) === '0025/0000/0001' && ch(52, '0001', true) === '0052/0001/0001');
+
+    /* IL SE GARDE. Un chromatique decroche le reste : la sauvegarde retient la couleur
+     * comme elle retient le niveau, sinon la recrue la plus rare du jeu redevenait un
+     * Pokemon ordinaire a la descente suivante. */
+    {
+      const sv = { palier: 1, finis: 0, equipe: {}, choix: { 1: 'pousse', 2: 'braise' } };
+      const avantMode = ctx.DJ_MODE, avantSauve = ctx.DJ_SAUVE;
+      ctx.DJ_MODE = 'crawler'; ctx.DJ_SAUVE = sv;
+      const h = perso('pousse', 14, 'joueur', 1);
+      h.shiny = true;
+      const e = { acteurs: [h], recrues: {}, journal: [], solde: '', tour: 0 };
+      ctx.djSolde(e, true);
+      ok('la sauvegarde retient la couleur, pas seulement le niveau',
+        JSON.stringify(sv.equipe.pousse), !!(sv.equipe.pousse && sv.equipe.pousse.s));
+      // ... et elle ne la perd pas quand le niveau ne monte plus
+      sv.equipe.pousse = { n: 40, xp: 0, s: 0 };
+      const e2 = { acteurs: [h], recrues: {}, journal: [], solde: '', tour: 0 };
+      ctx.djSolde(e2, true);
+      ok('... meme quand le niveau garde ne monte pas',
+        JSON.stringify(sv.equipe.pousse), !!sv.equipe.pousse.s);
+      ctx.DJ_MODE = avantMode; ctx.DJ_SAUVE = avantSauve;
+    }
+  }
+
   /* ============================================ LE STYLET QU'ON MAINTIENT ====
    * On pose la pointe et on la garde : le heros avance vers l'endroit montre. Ce qui se
    * verifie ici n'est pas le geste — c'est la CADENCE. Un minuteur qui tirerait tout

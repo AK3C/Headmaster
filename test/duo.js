@@ -679,6 +679,54 @@ function jsonAmont(chemin) {
     ok('une nouvelle descente annule l ecran de fin en attente',
       MINUTEURS.filter((m) => !m.annule).length, 0);
 
+    /* =============== LE DORMEUR ET LE TROISIEME, VUS DE CHEZ L'AMI ============
+     * Deux drapeaux d'un acteur, et sans eux l'ecran distant se trompe deux fois : le
+     * Pokemon endormi du donjon a le `k` d'un ennemi (il n'est d'aucun camp) et serait
+     * dessine comme tel, et le troisieme de l'equipe prendrait la couleur du second —
+     * or on se cherche a la couleur. Ils ne voyageaient pas.
+     */
+    {
+      partie.fini = ''; partie.solde = '';
+      partie.acteurs[0].pv = 20; partie.acteurs[1].pv = 20;
+      partie.acteurs[0].x = 10; partie.acteurs[1].x = 22;
+      const dort = { k: 'dormeur', joueur: 0, pv: 12, pvMax: 12, x: 14, y: 12, num: 19,
+        types: ['Normal'], moves: [], espece: 'gnark', nom: 'Gnark', niveau: 6,
+        dormeur: true, dort: 1 };
+      const trois = { k: 'joueur', joueur: 3, pv: 9, pvMax: 18, x: 12, y: 11, num: 25,
+        types: ['Electric'], moves: [], espece: 'pikachu', nom: 'Pikachu', niveau: 8,
+        recrue: true };
+      partie.acteurs.push(dort, trois);
+      const b = DUO.etat(partie, true);
+      const vu = b.acteurs.slice(-2);
+      ok('le bulletin dit qui dort et qui a rejoint',
+        [vu[0].k, vu[0].dormeur, vu[0].recrue, vu[1].joueur, vu[1].recrue],
+        ['dormeur', true, false, 3, true]);
+      page.duoApplique(b, true);
+      page.djDessine();
+      /* LA COUPURE SE DECIDE SUR LES DEUX HEROS. Elle se lisait sur « tous les joueurs
+       * vivants » et exigeait qu'il y en ait exactement deux : une recrue debout en
+       * faisait trois, et l'ecran ne se separait PLUS JAMAIS. */
+      ok('un troisieme dans l equipe ne recolle pas l ecran separe', page.DJ.coupe, true);
+      ok('... et les deux heros restent les deux heros',
+        [page.djHeros(page.DJ).map((x) => x.joueur), page.djEquipe(page.DJ).length],
+        [[1, 2], 3]);
+      // LE JETON DU HAUT : la plaque garde ses deux places, le troisieme tient dans un
+      // jeton — nom, niveau, jauge de vie.
+      page.djTrioRend();
+      const jeton = els['#djTrio'];
+      const mots = (jeton.kids || []).map((k) => k.textContent);
+      ok('le jeton du troisieme s allume et le nomme',
+        [jeton.classList.contains('on'), mots.indexOf('Pikachu') >= 0, mots.indexOf('N8') >= 0],
+        [true, true, true]);
+      // ... et un dormeur n'est pas un membre de l'equipe : il n'y figure pas
+      partie.acteurs = partie.acteurs.filter((x) => x !== trois);
+      page.duoApplique(DUO.etat(partie, true), true);
+      page.djTrioRend();
+      ok('... et il s eteint quand personne n a ete reveille',
+        els['#djTrio'].classList.contains('on'), false);
+      partie.acteurs = partie.acteurs.filter((x) => x !== dort);
+    }
+
     /* ================== L'ECRAN DE CHOIX, ET CE QU'IL A LE DROIT DE PROPOSER ====
      * Le jeu en ligne demandait ses deux heros dans deux menus deroulants remplis des
      * mille cent trente-neuf especes du casting : on descendait donc avec un Pokemon
