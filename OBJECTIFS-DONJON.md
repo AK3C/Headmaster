@@ -173,7 +173,7 @@ au meme endroit que les niveaux.
 
 ---
 
-## 4 — Les statuts, ATTENUES  ·  LONG  ·  LIBRE
+## 4 — Les statuts, ATTENUES  ·  LONG  ·  PRIS — Blastoise 25/09 11:46
 
 **Le vrai jeu.** Brulure, poison (et poison grave), paralysie, confusion, gel, sommeil,
 et une dizaine d'autres. Un statut mal tombe termine une descente.
@@ -337,7 +337,7 @@ le stockage du hub est intact au retour.
 
 ---
 
-## 11 — Les coups critiques  ·  COURT  ·  LIBRE
+## 11 — Les coups critiques  ·  COURT  ·  PRIS — Blastoise 25/09 11:46
 
 **Le vrai jeu.** Un coup sur huit passe en critique et frappe une fois et demie plus
 fort, et certaines attaques le cherchent.
