@@ -73,14 +73,22 @@ const nu = (c) => c.replace(/<[^>]+>/g, '').replace(/&#160;|&nbsp;/g, ' ').repla
   const table = {};
   for (const ligne of html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || []) {
     const c = (ligne.match(/<t[hd][^>]*>[\s\S]*?<\/t[hd]>/g) || []).map(nu);
-    // ID | anglais | japonais | (vide) | PP | portee | categorie | puissance | precision
+    // ID | anglais | japonais | (vide) | PP | portee | categorie | puissance |
+    //   Acc.1 | Acc.2 | precision totale (M) | precision totale (F)
     if (c.length < 8 || !/^\d+$/.test(c[0]) || !/^\d+$/.test(c[7])) continue;
     const p = +c[7];
     if (p <= 0) continue;                       // les capacites de statut n'ont pas de degats
     const id = idDe(c[1]);
     if (!id) continue;
     const q = porteeDe(c[5]);
+    /* LA PRECISION EST CELLE QU'ILS CALCULENT, pas une des deux brutes. La ROM garde
+     * DEUX nombres par attaque (« Acc. 1 » et « Acc. 2 ») dont l'un depasse cent —
+     * Acide est a 125 —, et c'est la colonne « Total Acc. (M) » qui en tire le vrai
+     * pourcentage : 88 % pour Acide comme pour Vol-Vie. Prendre une brute aurait donne
+     * des attaques qui ne ratent jamais et d'autres qui ratent deux fois trop. */
+    const acc = /^([\d.]+)%/.exec(c[10] || '');
     table[id] = { p, pt: q.p };
+    if (acc) table[id].pr = Math.max(1, Math.min(100, Math.round(+acc[1])));
     if (q.t) table[id].t = 1;
     if (q.y) table[id].y = q.y;
   }
@@ -101,6 +109,9 @@ const nu = (c) => c.replace(/<[^>]+>/g, '').replace(/&#160;|&nbsp;/g, ' ').repla
   }, null, 0) + '\n');
   console.log(n + ' attaques ecrites  |  puissance : min ' + vals[0] + ', mediane '
     + vals[vals.length >> 1] + ', max ' + vals[vals.length - 1]);
+  const prs = Object.values(table).map((x) => x.pr).filter((v) => v).sort((a, b) => a - b);
+  console.log('precision : ' + prs.length + ' attaques la portent, de ' + prs[0]
+    + ' % a ' + prs[prs.length - 1] + ' %, mediane ' + prs[prs.length >> 1] + ' %');
   console.log('portees (1 devant · 2 au coin · 3 ligne · 4 deux cases · 5 voisins · '
     + '6 salle · 7 salle+allies · 8 flancs) : '
     + Object.keys(parPortee).sort().map((k) => k + '→' + parPortee[k]).join('  ')
