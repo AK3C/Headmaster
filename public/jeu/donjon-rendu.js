@@ -767,6 +767,11 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
   if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
+  /* LA METEO SE DESSINE MEME EN MODE RAPIDE, et c'est la seule couche qui echappe a
+   * `DJ_EFFETS`. Les autres sont du decor : les retirer coute de la beaute. Celle-ci
+   * CHANGE LES DEGATS — la cacher, c'est laisser un joueur taper vingt pour cent moins
+   * fort sans rien pour l'expliquer. */
+  djMeteoRend(g, e, vx, vy, vw, vh);
 
   /* LE TRAIT DU TIR, AVANT L'IMPACT. Un coup a six cases n'avait rien a montrer :
    * l'elan du lanceur ne se voit pas a cette distance, et l'impact eclosait a l'autre
@@ -1678,8 +1683,6 @@ function djParticules(g, e, vx, vy, vw, vh) {
       g.beginPath(); g.arc(x, y, p.r, 0, 6.3); g.fill();
     });
   }
-  // LA METEO PAR-DESSUS LE BIOME : elle appartient a l'etage, le biome a la descente.
-  djMeteoRend(g, e, vx, vy, vw, vh);
   g.restore();
 }
 
