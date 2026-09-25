@@ -204,7 +204,7 @@ Rawst, ca s'arrete.
 
 ---
 
-## 5 — La meteo, ATTENUEE  ·  COURT  ·  LIBRE
+## 5 — La meteo, ATTENUEE  ·  COURT  ·  PRIS — Blastoise 25/09 11:24
 
 **Le vrai jeu.** Pluie, soleil, grele, tempete de sable, brouillard, nuages : elle change
 les degats d'un type entier, grignote les PV chaque tour, et certains etages en ont une
@@ -513,7 +513,7 @@ mort d'un piege.
 
 ---
 
-## 20 — Le son  ·  LONG  ·  LIBRE
+## 20 — Le son  ·  LONG  ·  PRIS — Blastoise 25/09 11:24
 
 **Le vrai jeu.** Une musique par donjon, un cri par espece, un bruit par coup — et c'est
 la moitie de ce qui fait qu'on s'y croit.
