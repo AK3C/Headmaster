@@ -1,9 +1,9 @@
 # Donjon Mystere — feuille d'objectifs
 
 Ce qui manque au donjon par rapport aux vrais jeux, et qu'Antoine a retenu les 25 et
-26 septembre 2026. Quinze objectifs, numerotes **comme les deux listes d'origine** pour
-qu'on s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12,
-13, 14, 15, 18, 20.
+26 septembre 2026. Seize objectifs, numerotes **comme les listes d'origine** pour qu'on
+s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12, 13, 14,
+15, 18, 20, et 41 (les biomes, venu de la troisieme liste).
 
 **Ce qui n'est PAS demande, et qu'on n'ecrit donc pas** :
 
@@ -85,9 +85,9 @@ grep -n '^## [0-9]' OBJECTIFS-DONJON.md
 
 ---
 
-## Ce qui vaut pour les quinze
+## Ce qui vaut pour les seize
 
-Aucun de ces quinze chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
+Aucun de ces seize chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
 une fois, elles sont dans `CLAUDE.md`, et on les rappelle ici parce qu'un objet au sol
 ou une meteo les touche toutes les quatre.
 
@@ -548,6 +548,75 @@ et la fermeture de l'arcade laisse le silence derriere elle.
 
 ---
 
+## 41 — Dix biomes, et les Pokemon qui vont avec  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Un donjon se reconnait en une image, et ce n'est pas qu'une question de
+couleur : le Mont Braise n'a pas les habitants de la Foret de Jade. Le decor et la faune
+disent la meme chose, et c'est ce qui donne envie de descendre voir.
+
+**Ce qu'il y a aujourd'hui : QUATRE.** `DJ_BIOMES` (dans `donjon-rendu.js`) porte
+`foret`, `grotte`, `lac` et `volcan` ; `djBiome(palier)` les sert a la roue, un par
+palier ; et `pmdBiomeDe(types)` (dans `server.js`) range les especes dedans. Mesure sur
+`/api/pmd/monde`, 1 139 especes : **foret 333, grotte 432, lac 214, volcan 160**. La
+grotte est le fourre-tout assume — **huit types sur dix-huit** y tombent, Electrik et
+Psy compris, ce qui ne veut rien dire.
+
+**Ce qu'on veut : DIX**, les quatre en place et six neufs. Chacun a une inspiration prise
+dans les jeux, des types a lui, et un compte d'especes **mesure** sur le dex reel :
+
+| biome | d'ou il vient | types | especes | gardiens |
+|---|---|---|---|---|
+| Foret | Bois aux Chenes, Foret de Jade | Plante, Insecte, Fee | 174 | 39 |
+| Ruines | Ruines d'Alpha, Tour Pokemon de Lavanville | Spectre, Psy | 180 | 55 |
+| Centrale | Centrale Abandonnee, Nouvelle Chrysacier | Electrik, Acier | 136 | 53 |
+| Lac souterrain | Grotte Azuree, Lac Colere | Eau | 127 | 25 |
+| Grotte | Mont Selenite, Grotte Inconnue | Tenebres, Roche, Sol, Combat | 114 | 27 |
+| Pilier celeste | Pilier Celeste, Tour Dragospire | Dragon, Vol | 103 | 39 |
+| Cheminee | Mont Braise, Route Victoire | Feu | 89 | 37 |
+| Marais | Marais de Vastaquatre, Parc Safari | Poison | 80 | **10** |
+| Prairie | Route 1, les plaines de Sinnoh | Normal, et le reste | 75 | **11** |
+| Congere | Antre Glacial, Route Glacee, Mont Couronne | Glace | 61 | 20 |
+
+Les six neufs sont donc : **Ruines**, **Centrale**, **Pilier celeste**, **Marais**,
+**Prairie**, **Congere**.
+
+**Cinq choses a ne pas rater.**
+
+1. **UNE GROTTE REPEINTE N'EST PAS UN BIOME.** La lecon est deja dans `CLAUDE.md` a
+   propos de la foret : ce qui a fait le biome, ce n'est pas la palette verte, c'est le
+   champ `style` — une autre FAMILLE de tuiles (le mur devient du feuillage, le sol de
+   l'herbe, la lumiere tombe du ciel au lieu de sortir d'une torche). Quatre des six en
+   demandent un : **congere** (neige, jour, pas de torches), **ruines** (pierre taillee,
+   joints, colonnes), **centrale** (tole, cables, lumiere froide) et **pilier celeste**
+   (le VIDE a la place de la roche — le plus gros morceau). **Marais** et **prairie**
+   peuvent partir du style `foret` avec une autre palette : ce sont des exterieurs
+   herbus, la famille de tuiles est la bonne.
+2. **C'EST L'ORDRE DES TYPES QUI DECIDE, pas la liste.** `pmdBiomeDe` prend le PREMIER
+   type qui correspond : Dracaufeu (Feu/Vol) doit aller a la Cheminee et non au Pilier,
+   Leviator (Eau/Vol) au Lac. L'ordre qui rend le tableau ci-dessus, mesure :
+   Glace, Feu, Spectre, Psy, Poison, Electrik, Acier, Dragon, Eau, Plante, Insecte, Fee,
+   Vol, Tenebres, Roche, Sol, Combat, Normal — et le reste en Prairie. Le changer
+   deplace des centaines d'especes d'un coup.
+3. **DEUX BIOMES SONT PAUVRES EN GARDIENS.** `boss[b]` (dans `server.js`) ne garde que
+   ce qui **ne s'evolue plus** et totalise **520 points de stats**, plafonne a 40. Le
+   Marais en rend **10** et la Prairie **11** — soit le meme gardien tous les trois ou
+   quatre passages, la ou les autres en ont quarante. A regler au moment de decouper :
+   descendre le seuil pour ces deux-la, ou les laisser piocher dans la Grotte, qui reste
+   le fourre-tout. Ne pas le voir, c'est livrer deux donjons sur dix qui se repetent.
+4. **LE LIQUIDE APPARTIENT AU BIOME.** `djMares` pose les mares, la palette dit de quoi
+   elles sont faites, et `opaque: true` dit qu'on ne voit pas au travers (la lave). La
+   congere veut de la glace, le marais de la boue — et le pilier celeste n'a pas de
+   liquide du tout : ce qui y remplace la mare, c'est le **vide**, qu'on ne traverse pas
+   davantage.
+5. **Le duo n'a rien a faire.** `biome` voyage deja dans le bulletin COMPLET, et les deux
+   ecrans chargent `donjon-rendu.js` : une palette ajoutee est connue des deux cotes le
+   jour meme. C'est tout l'interet d'avoir mis le decor dans le rendu.
+
+**Fait quand** : dix descentes d'affilee donnent dix decors qu'on reconnait sans lire le
+nom, et l'on ne croise ni Magneti dans le lac, ni Magicarpe dans la centrale.
+
+---
+
 ## Ordre de marche
 
 Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
@@ -572,8 +641,10 @@ que tout s'y accroche :
 9. **18 — les pieges** et **5 — la meteo** : courts, independants, bons pour combler
    entre deux gros chantiers.
 
-**Seuls dans leur coin**, a prendre n'importe quand : **15 — gerer ses attaques** et
-**20 — le son**.
+**Seuls dans leur coin**, a prendre n'importe quand : **15 — gerer ses attaques**,
+**20 — le son** et **41 — les dix biomes**. Ce dernier ne touche que la palette
+(`donjon-rendu.js`) et le rangement des especes (`server.js`) : il ne croise aucune des
+deux chaines, et c'est le seul qu'on puisse mener pendant que tout le reste avance.
 
 A chaque etape : `node --check`, `node test/arcade.js`, `node test/duo.js`, une ligne
 dans `CLAUDE.md`, un commit, un push.
