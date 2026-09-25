@@ -120,7 +120,7 @@ ou une meteo les touche toutes les quatre.
 
 ---
 
-## 2 — Le sac et les objets  ·  LONG  ·  PRIS — Aggron 25/09 11:21
+## 2 — Le sac et les objets  ·  LONG  ·  FAIT — bf3a186
 
 **Le vrai jeu.** Un sac de 16 a 48 cases, des dizaines d'objets : baies, graines, orbes,
 pierres, TM. On ramasse en marchant dessus, on lance, on mange, on jette.
@@ -230,7 +230,7 @@ Lance-Flammes rend visiblement moins.
 
 ---
 
-## 6 — Les objets tenus  ·  COURT  ·  PRIS — Aggron 25/09 11:21
+## 6 — Les objets tenus  ·  COURT  ·  FAIT — bf3a186
 
 **Le vrai jeu.** Un objet par Pokemon — bandeaux, echarpes, ceintures, lunettes — et la
 moitie de la construction d'une equipe passe par la.
