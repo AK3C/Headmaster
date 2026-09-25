@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (420 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (447 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -392,6 +392,56 @@ Points a ne jamais perdre de vue :
   mur : il etait alors abandonne **sans un mot** (mesure : 15 etages finaux sur 20 en
   avaient un). On balaie desormais la salle et l'on prend la case libre la plus proche du
   centre. 20/20.
+- **ON NE RECRUTE PLUS EN TUANT : UN POKEMON DORT DANS LE DONJON.** Un ennemi abattu
+  demandait a suivre une fois sur cinq (`djRecrute`, `DJ_RECRUE`, partis) — la regle des
+  jeux principaux plaquee sur un roguelike, et elle disait le contraire de ce qu'on
+  voulait : le seul moyen d'agrandir l'equipe etait de vider l'etage, donc de jouer
+  exactement comme si l'on ne recrutait pas. A la place, **un seul** Pokemon dort par
+  DESCENTE — pas par etage —, a l'etage que `djDormeurEtage` tire sur la graine, jamais
+  celui du gardien. C'est un Pokemon qu'on **aurait pu croiser en ennemi ici** :
+  `djDormeur` passe par `djEnnemi`, donc meme pot de biome, meme bande de force, meme
+  niveau. Trois choses a ne pas defaire :
+  - **il n'est d'aucun camp** (`k: 'dormeur'`), et c'est la que tout se joue. `djAgit`
+    teste `la.dormeur` **avant** `la.k !== a.k`, sinon marcher dedans le FRAPPE — la
+    seule recrue du donjon perdue d'un coup de museau. Meme raison dans `djCibles`,
+    `djAutourDe` et `djRayon` : il n'est la cible de personne, et un rayon lui passe
+    par-dessus plutot que de s'arreter sur lui. `djPas` ne le fait pas jouer non plus
+    (seul `k === 'ennemi'` passe par `djIA`) : sinon on aurait fabrique un ennemi
+    immobile et chasseur a la fois ;
+  - **reveille, il est le JOUEUR 3**, tenu par la machine (`djAllieIA`) : il suit le
+    chef par `djPartenaire`, encaisse, gagne de l'experience et monte de niveau. Trois
+    et pas quatre (`djPlaceLibre`) — la plaque du bas a deux places, la troisieme tient
+    dans le jeton `#djTrio` du bandeau (`djTrioRend`, dans le RENDU : les deux ecrans le
+    montrent) ;
+  - **il ne se garde qu'en BOUCLANT le donjon.** `djSolde` l'inscrit dans la liste des
+    jouables au niveau ou il en sort, et l'annonce dans `gains.recrues` (« rejoint
+    l'equipe ») et non dans `gains.niveaux`. Tomber en chemin, c'est le perdre.
+- **DEUX HEROS, ET PARFOIS UN TROISIEME : `djHeros` n'est pas `djEquipe`.** La paire
+  choisie decide de tout ce qui se REGARDE et de tout ce qui se PERD — la camera, la
+  coupure de l'ecran, l'echange de places, la descente des marches, la defaite — et
+  l'equipe entiere est ce que les ennemis visent et ce que l'escalier emmene. Quatre
+  endroits lisaient « tous les joueurs vivants » et se sont casses le jour ou il y en a
+  eu trois : `djEchange` exigeait `length === 2` et se taisait donc des qu'on avait
+  recrute (le couloir d'une case redevenait infranchissable) ; `djDessine` testait
+  `vivants.length === 2` et l'ecran ne se separait **plus jamais** ; `djFinEtage` aurait
+  laisse une recrue debout sauver une equipe a terre, et une recrue restee au loin barrer
+  les marches ; `djNiveauEquipe` et `djTotalEquipe` auraient fait BAISSER le niveau des
+  ennemis d'apres — toute la difficulte est calee sur une equipe de deux.
+- **LE SOMMEIL SE VOIT ENFIN.** `a.dort` n'etait dessine nulle part : le gaz soporifique
+  donnait un heros qui « ne repond plus » sans un mot, et le dormeur du donjon aurait ete
+  un ennemi immobile de plus. Deux « z » qui montent au-dessus de la tete, dans
+  `djActeurRend` — mauves pour le dormeur, blancs pour un endormi ordinaire.
+- **UNE COLLISION DE NOM ENTRE LES TROIS FICHIERS DU JEU REMPLACE UNE FONCTION EN
+  SILENCE.** `donjon-regles.js` declare `djChemin(e, ax, ay, bx, by)` — le parcours en
+  largeur qui fait rejoindre le coequipier — et `donjon-rendu.js`, charge APRES, avait
+  declare un `djChemin(num, forme, shiny)` pour le dossier d'un sprite. Meme portee
+  globale, donc le second gagnait : `djPartenaire` recevait la chaine « 0001/3/0001 » a
+  la place d'un `{dx, dy}`, et le coequipier ne bougeait plus — ni vers les marches, ni
+  pour contourner un mur. Rien ne le disait, la partie tournait. Renomme
+  `djSpriteChemin`. Pour verifier apres toute addition :
+  `grep -hoE '^(function|var) dj[A-Za-z_$]*' public/jeu/donjon-*.js | sort | uniq -d`
+  (`djPvMax` sort aussi : il est declare deux fois dans les regles, et c'est la seconde
+  qui compte).
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
@@ -544,7 +594,7 @@ Points a ne jamais perdre de vue :
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (124 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (134 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
