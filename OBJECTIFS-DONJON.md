@@ -173,7 +173,7 @@ au meme endroit que les niveaux.
 
 ---
 
-## 4 — Les statuts, ATTENUES  ·  LONG  ·  PRIS — Blastoise 25/09 11:46
+## 4 — Les statuts, ATTENUES  ·  LONG  ·  FAIT — (commit en cours)
 
 **Le vrai jeu.** Brulure, poison (et poison grave), paralysie, confusion, gel, sommeil,
 et une dizaine d'autres. Un statut mal tombe termine une descente.

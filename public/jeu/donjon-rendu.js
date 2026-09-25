@@ -534,6 +534,32 @@ function djTenuCourt(o) {
   return String(o.t).slice(0, 3).toUpperCase();
 }
 
+/**
+ * LE STATUT, SUR LE PORTRAIT. Une pastille de la couleur du statut et son nom court —
+ * « BRÛL », « POIS », « PARA », « CONF » — plus le nombre de tours qui restent.
+ *
+ * Sans elle, on perd des points de vie a chaque tour sans rien pour l'expliquer : « je
+ * meurs tout seul » est un bug pour celui qui joue, meme quand la regle est juste. Elle
+ * vit ICI parce que la tete de la plaque est dessinee DEUX fois — a l'arcade et chez
+ * l'ami — et qu'un statut visible d'un seul cote est le bug qu'on a deja paye trois fois.
+ */
+function djStatutCourt(t) {
+  return { brulure: 'BRÛL', poison: 'POIS', para: 'PARA', confus: 'CONF' }[t] || '';
+}
+
+function djStatutRend(n, a) {
+  var d = $('#djS' + n);
+  if (!d) return;
+  var s = a && a.statut;
+  var f = s ? DJ_STATUTS[s.t] : null;
+  d.textContent = f ? (djStatutCourt(s.t) + ' ' + Math.max(0, s.reste)) : '';
+  if (d.style) d.style.setProperty('--s', (f && f.col) || 'transparent');
+  if (d.classList) d.classList.toggle('on', !!f);
+  if (d.setAttribute) {
+    d.setAttribute('title', f ? (f.nom + ' — encore ' + Math.max(0, s.reste) + ' tours') : '');
+  }
+}
+
 function djTenuRend(n, a) {
   var d = $('#djT' + n);
   if (!d) return;
@@ -2498,6 +2524,19 @@ function djActeurRend(g, a, ox, oy, t) {
       g.quadraticCurveTo(ex, ey, ex, ey - r);
       g.fill();
     }
+  }
+  /* ET SUR L'ACTEUR LUI-MEME, dans le donjon : la plaque ne montre que les deux heros,
+   * or le poison use aussi les ennemis — sans cette marque, on les verrait fondre sans
+   * savoir pourquoi. Un point de la couleur du statut, au-dessus de la tete, qui bat
+   * lentement. */
+  if (a.statut && typeof DJ_STATUTS !== 'undefined' && DJ_STATUTS[a.statut.t]) {
+    var bat = 0.55 + 0.45 * Math.sin(Date.now() / 260 + (a.phase || 0) * 6);
+    g.fillStyle = DJ_STATUTS[a.statut.t].col;
+    g.globalAlpha = 0.45 + 0.5 * bat;
+    g.beginPath();
+    g.arc(px + t * 0.30, py - t * 0.34, Math.max(2, t * 0.075), 0, 6.3);
+    g.fill();
+    g.globalAlpha = 1;
   }
   var tage = Date.now() - (a.touche || 0);
   var clignote = tage >= 0 && tage < 480 && Math.floor(Date.now() / 75) % 2 === 0;

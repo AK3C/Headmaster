@@ -2684,6 +2684,131 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       typeof ctx.djCri === 'function');
   }
 
+  /* ================================================== LES STATUTS, ATTENUES ====
+   * Quatre statuts sur la dizaine du vrai jeu, et chacun divise par deux. Ce sont ces
+   * chiffres-la qu'on relira si le donjon devient penible, donc ce sont eux qu'on fixe —
+   * pas « il y a des statuts ».
+   */
+  {
+    const nu = (pv) => {
+      const a = perso('pousse', 20, 'joueur', 1);
+      a.pv = pv === undefined ? a.pvMax : pv;
+      return a;
+    };
+    const jeu = (acteurs) => ({ etage: 1, tour: 1, journal: [], flottants: [], coups: [],
+      traits: [], types: {}, acteurs: acteurs, carte: ctx.djCarte(9, 20, 14),
+      liquide: new Set(), pieges: {}, escalier: { x: -9, y: -9 }, fini: '' });
+
+    // LA CHANCE DE POSER : 15 %, la moitie de leur ~30 %. On la mesure en donnant le
+    // tirage a la main — c'est un chiffre d'equilibre, il ne doit pas dependre du hasard.
+    {
+      const a = nu(); const e = jeu([a]);
+      ok('un statut se pose une fois sur sept, pas une fois sur trois',
+        'seuil : ' + ctx.DJ_STATUT_CHANCE,
+        ctx.djStatutPose(e, a, 'brulure', 0.14) === true && !!a.statut);
+      const b = nu(); const e2 = jeu([b]);
+      ok('... et au-dela du seuil, rien',
+        'a 0,20 : ' + ctx.djStatutPose(e2, b, 'brulure', 0.20),
+        ctx.djStatutPose(e2, b, 'brulure', 0.20) === false && !b.statut);
+    }
+
+    // LA DUREE : trois a six tours, TOUJOURS — et la moitie sur le gardien.
+    {
+      let mini = 99, maxi = 0;
+      for (let i = 0; i < 200; i++) {
+        const a = nu(); ctx.djStatutPose(jeu([a]), a, 'poison', 0);
+        mini = Math.min(mini, a.statut.reste); maxi = Math.max(maxi, a.statut.reste);
+      }
+      ok('la duree tient toujours entre trois et six tours',
+        mini + ' a ' + maxi, mini === 3 && maxi === 6);
+      const boss = nu(); boss.boss = true;
+      let m = 0;
+      for (let i = 0; i < 100; i++) {
+        boss.statut = null;
+        ctx.djStatutPose(jeu([boss]), boss, 'poison', 0);
+        m = Math.max(m, boss.statut.reste);
+      }
+      ok('... et le gardien n en prend que la moitie', 'au plus ' + m + ' tours', m <= 3);
+    }
+
+    // ON N'EN CUMULE PAS DEUX : une seule pastille tient sur un portrait, et deux usures
+    // a la fois tuent une equipe sans qu'elle ait rien vu venir.
+    {
+      const a = nu(); const e = jeu([a]);
+      ctx.djStatutPose(e, a, 'brulure', 0);
+      ok('un second statut ne remplace pas le premier',
+        a.statut.t + ' | pose du poison : ' + ctx.djStatutPose(e, a, 'poison', 0),
+        a.statut.t === 'brulure');
+    }
+
+    /* L'USURE : 1/16 des PV max, la ou ils prennent 1/8 — ET UN STATUT NE TUE JAMAIS.
+     * C'est la regle qui ne se negocie pas : mourir d'une brulure posee douze tours plus
+     * tot, sans avoir croise personne, n'apprend rien et ne se voit pas venir. */
+    {
+      const a = nu(); const e = jeu([a]);
+      a.statut = { t: 'brulure', reste: 5 };
+      const avant = a.pv;
+      ctx.djStatutUse(e, a);
+      const perdu = avant - a.pv;
+      ok('la brulure coute un seizieme des PV max par tour',
+        perdu + ' PV sur ' + a.pvMax + ' (un seizieme = ' + Math.round(a.pvMax / 16) + ')',
+        perdu === Math.max(1, Math.round(a.pvMax / 16)));
+      a.pv = 1;
+      for (let i = 0; i < 4; i++) { a.statut = { t: 'poison', reste: 5 }; ctx.djStatutUse(e, a); }
+      ok('... et il ne tue JAMAIS : le plancher est a un point de vie',
+        a.pv + ' PV apres quatre tours a un point', a.pv === 1);
+    }
+
+    // LE COMPTEUR DESCEND, ET LE STATUT S'EN VA TOUT SEUL.
+    {
+      const a = nu(); const e = jeu([a]);
+      a.statut = { t: 'para', reste: 2 };
+      ctx.djStatutUse(e, a);
+      ctx.djStatutUse(e, a);
+      ok('le statut s use et finit par tomber',
+        'statut : ' + (a.statut ? a.statut.t : 'aucun'), a.statut === null);
+    }
+
+    // LA PARALYSIE : un tour sur trois. LA CONFUSION : une frappe sur quatre.
+    {
+      const a = nu();
+      a.statut = { t: 'para', reste: 4 };
+      ok('la paralysie mange un tour sur trois, pas un sur deux',
+        'a 0,30 : ' + ctx.djStatutBloque(a, 0.30) + ' | a 0,40 : ' + ctx.djStatutBloque(a, 0.40),
+        ctx.djStatutBloque(a, 0.30) === true && ctx.djStatutBloque(a, 0.40) === false);
+      a.statut = { t: 'confus', reste: 4 };
+      ok('... et la confusion envoie une frappe sur quatre a cote',
+        'a 0,20 : ' + ctx.djStatutRate(a, 0.20) + ' | a 0,30 : ' + ctx.djStatutRate(a, 0.30),
+        ctx.djStatutRate(a, 0.20) === true && ctx.djStatutRate(a, 0.30) === false);
+      a.statut = null;
+      ok('... et sans statut, personne n est bloque ni ne rate',
+        'bloque ' + ctx.djStatutBloque(a, 0) + ' | rate ' + ctx.djStatutRate(a, 0),
+        ctx.djStatutBloque(a, 0) === false && ctx.djStatutRate(a, 0) === false);
+    }
+
+    // NI GEL NI SOMMEIL PAR ATTAQUE : ils ne sont pas au catalogue, donc rien ne les pose.
+    {
+      const a = nu(); const e = jeu([a]);
+      ok('ni gel ni sommeil ne se posent par une attaque',
+        Object.keys(ctx.DJ_STATUTS).sort().join(' '),
+        ctx.djStatutPose(e, a, 'gel', 0) === false
+          && ctx.djStatutPose(e, a, 'sommeil', 0) === false
+          && Object.keys(ctx.DJ_STATUTS).length === 4);
+    }
+
+    // UN ETAGE NEUF REMET TOUT A PLAT : l'escalier est le seul repos du donjon.
+    {
+      const h = perso('pousse', 20, 'joueur', 1);
+      const e = { graine: 33, etage: 2, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], types: {}, palier: 1, acteurs: [h] };
+      ctx.djPose(e, 2);
+      h.statut = { t: 'brulure', reste: 5 };
+      ctx.djPose(e, 3);
+      ok('un etage neuf efface les statuts',
+        'statut : ' + (h.statut ? h.statut.t : 'aucun'), h.statut === null);
+    }
+  }
+
   /* ====================================================== LA METEO, ATTENUEE ====
    * Un etage sur quatre, ±20 % sur un type, AUCUN degat de fin de tour. Les trois
    * chiffres sont l'attenuation demandee, et ce sont eux qu'on relira si le jeu devient

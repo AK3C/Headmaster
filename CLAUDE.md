@@ -482,6 +482,28 @@ Points a ne jamais perdre de vue :
   ce qui tombe a l'ecran. Le **soleil** a demande deux passes : un voile chaud de dix
   pour cent ne se distingue pas d'un etage sans meteo sur une foret deja etalonnee en
   vert. Il lui faut une FORME — quatre colonnes de lumiere en biais — et non une couleur.
+- **LES STATUTS SONT ATTENUES DE MOITIE, ET C'EST TOUT L'OBJECTIF** (`DJ_STATUTS`,
+  `djStatutPose`, `djStatutUse`, `djStatutBloque`, `djStatutRate`). Le vrai jeu en a une
+  dizaine et un statut mal tombe termine une descente. Ici QUATRE — brulure, poison,
+  paralysie, confusion —, **ni gel ni sommeil par attaque** (le sommeil reste le piege
+  soporifique et le dormeur), et chaque chiffre divise par deux : **15 %** de chance de
+  poser au lieu de ~30, **1/16** des PV max par tour au lieu de 1/8, **un tour sur
+  trois** perdu a la paralysie au lieu d'un sur deux, **une frappe sur quatre** a cote en
+  confusion au lieu d'une sur deux, duree **toujours de 3 a 6 tours**, et **moitie sur le
+  gardien** — un boss paralyse six tours n'est plus un combat.
+  Trois regles qui ne se negocient pas : **un statut ne tue jamais** (plancher a 1 PV,
+  comme les pics) ; **on n'en cumule pas deux** (une seule pastille tient sur un
+  portrait, et deux usures a la fois tuent une equipe sans qu'elle ait rien vu venir) ;
+  et **un etage neuf remet tout a plat** — l'escalier est le seul repos du donjon.
+  L'usure passe sur TOUT LE MONDE, ennemis compris, sinon le poison serait un bouton
+  « gagner » reserve au joueur. Le champ vient de la table de Showdown
+  (`statutDe` dans `lib/moveset.js` : `status` ET `secondary`/`secondaries`, plus
+  `volatileStatus` pour la confusion — une attaque qui embrouille sans empoisonner
+  n'aurait rien pose sans cette lecture) ; la CHANCE, elle, n'en vient pas : elle vit
+  dans les regles, parce que deux sources pour un meme chiffre en font deux le jour ou
+  l'on regle la difficulte. Ca se voit a deux endroits : la pastille du portrait
+  (`djStatutRend`, dans le RENDU) et un point de couleur au-dessus de l'acteur dans le
+  donjon — la plaque ne montre que les deux heros, et le poison use aussi les ennemis.
 - **LE SON EST DECLENCHE PAR L'ECRAN, JAMAIS PAR LES REGLES** — et c'est la seule chose
   a comprendre de `public/jeu/donjon-son.js` (quatrieme fichier du jeu, charge par
   `arcade.html` ET `duo.html`, jamais par le salon). En ligne, `djFrappe` tourne sur le

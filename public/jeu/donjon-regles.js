@@ -245,6 +245,99 @@ var DJ_STAB = 1.5;          // meme type que son lanceur, comme dans Explorers o
  * Mesure : un echange tient en deux ou trois coups DU NIVEAU 5 AU NIVEAU 50, au lieu de
  * 0,7 au debut et 2,5 a la fin.
  */
+/* ============================================== LES STATUTS, ATTENUES ======
+ * Le vrai jeu en a une dizaine, et un statut mal tombe termine une descente : on subit
+ * la brulure jusqu'a la sortie, la paralysie mange un tour sur deux, le gel cinq
+ * d'affilee. Ici il y en a QUATRE, et chacun est divise par deux :
+ *
+ *   — brulure et poison : 1/16 des PV max par tour, la ou ils en prennent 1/8 ;
+ *   — paralysie : un tour sur TROIS, la ou c'est un sur deux ;
+ *   — confusion : une frappe sur QUATRE a cote, la ou c'est une sur deux ;
+ *   — la chance de poser est de 15 % (la moitie de leur ~30 %), la duree TOUJOURS de
+ *     trois a six tours, et le gardien n'en prend que la moitie.
+ *
+ * NI GEL NI SOMMEIL PAR ATTAQUE : le sommeil reste ce qu'il est ici — le piege
+ * soporifique et le dormeur du donjon — et le gel n'existe pas.
+ *
+ * DEUX REGLES QUI NE SE NEGOCIENT PAS.
+ *   1. UN STATUT NE TUE JAMAIS. Les degats de fin de tour s'arretent a 1 PV, comme les
+ *      pics : mourir d'une brulure posee douze tours plus tot, sans avoir croise
+ *      personne, n'apprend rien et ne se voit meme pas venir.
+ *   2. IL SE VOIT. Une pastille de couleur sur le portrait — sinon on subit sans
+ *      comprendre, et « je perds des PV tout seul » est un bug pour celui qui joue.
+ */
+var DJ_STATUTS = {
+  brulure: { nom: 'Brûlure', col: '#e8663d', signe: '🔥', use: 1, dit: 'est brûlé' },
+  poison:  { nom: 'Poison', col: '#a864c8', signe: '☣', use: 1, dit: 'est empoisonné' },
+  para:    { nom: 'Paralysie', col: '#e0c020', signe: '⚡', use: 0, dit: 'est paralysé' },
+  confus:  { nom: 'Confusion', col: '#f76f88', signe: '✳', use: 0, dit: 'est confus' },
+};
+var DJ_STATUT_CHANCE = 0.15;   // la moitie de leur ~30 %
+var DJ_STATUT_MIN = 3;         // toujours de trois...
+var DJ_STATUT_MAX = 6;         // ... a six tours
+var DJ_STATUT_USE = 16;        // 1/16 des PV max par tour, la ou ils prennent 1/8
+var DJ_PARA_SUR = 3;           // un tour sur trois perdu, la ou c'est un sur deux
+var DJ_CONFUS_SUR = 4;         // une frappe sur quatre a cote, la ou c'est une sur deux
+
+/**
+ * POSER UN STATUT. Appele par `djFrappe` quand l'attaque en porte un (`mv.statut`, qui
+ * vient de la table de Showdown par `lib/moveset.js`).
+ *
+ * ON N'EN CUMULE PAS DEUX, et on ne remplace pas : le second serait invisible — une
+ * seule pastille tient sur un portrait — et deux usures a la fois tuent une equipe sans
+ * qu'elle ait rien vu venir.
+ */
+function djStatutPose(e, c, quoi, r) {
+  if (!c || c.pv <= 0 || !DJ_STATUTS[quoi] || c.statut) return false;
+  if ((r === undefined ? Math.random() : r) >= DJ_STATUT_CHANCE) return false;
+  var duree = DJ_STATUT_MIN
+    + Math.floor(Math.random() * (DJ_STATUT_MAX - DJ_STATUT_MIN + 1));
+  // LE GARDIEN N'EN PREND QUE LA MOITIE : un boss paralyse six tours n'est plus un
+  // combat, c'est une execution — et c'est le seul moment du donjon qui doit tenir.
+  if (c.boss) duree = Math.max(1, Math.round(duree / 2));
+  c.statut = { t: quoi, reste: duree };
+  djDit(e, c.nom + ' ' + DJ_STATUTS[quoi].dit + ' !', c.k === 'joueur' ? 'mal' : '');
+  return true;
+}
+
+/** Le statut d'un acteur, ou '' — lu partout ailleurs sans avoir a tester deux niveaux. */
+function djStatut(a) { return (a && a.statut && a.statut.t) || ''; }
+
+/**
+ * CE QUI SE PAIE EN FIN DE TOUR : la brulure et le poison, un point sur seize, et le
+ * compteur qui descend pour tout le monde. Jamais en dessous d'UN point de vie.
+ */
+function djStatutUse(e, a) {
+  var s = a && a.statut;
+  if (!s || a.pv <= 0) return;
+  var d = DJ_STATUTS[s.t];
+  if (d && d.use) {
+    var perte = Math.max(1, Math.round(a.pvMax / DJ_STATUT_USE));
+    // LE PLANCHER EST A UN : un statut ne tue jamais. Meme regle que les pics.
+    var avant = a.pv;
+    a.pv = Math.max(1, a.pv - perte);
+    if (a.pv < avant) djFlotte(e, a, '−' + (avant - a.pv), d.col);
+  }
+  s.reste--;
+  if (s.reste <= 0) {
+    djDit(e, a.nom + ' se remet de sa ' + d.nom.toLowerCase() + '.', '');
+    a.statut = null;
+  }
+}
+
+/** LA PARALYSIE MANGE UN TOUR SUR TROIS. Rendue a part pour etre mesurable au banc :
+ *  c'est un chiffre d'equilibre, il doit se lire sans fabriquer une partie. */
+function djStatutBloque(a, r) {
+  if (djStatut(a) !== 'para') return false;
+  return (r === undefined ? Math.random() : r) < 1 / DJ_PARA_SUR;
+}
+
+/** LA CONFUSION ENVOIE UNE FRAPPE SUR QUATRE A COTE. */
+function djStatutRate(a, r) {
+  if (djStatut(a) !== 'confus') return false;
+  return (r === undefined ? Math.random() : r) < 1 / DJ_CONFUS_SUR;
+}
+
 /* ============================================== LA METEO, ATTENUEE ======
  * Dans Explorers of Sky, la meteo change les degats d'un type ENTIER (x1,5 / x0,5),
  * grignote les PV a chaque tour et occupe des etages entiers en permanence. Trois
@@ -650,6 +743,10 @@ function djPas(e) {
     var pas = (typeof djTenuRegen === 'function') ? djTenuRegen(a) : DJ_REGEN;
     if (e.tour % pas === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
   });
+  /* LES STATUTS S'USENT ICI, a cote de la regeneration, et pour TOUT LE MONDE — un
+   * ennemi empoisonne doit perdre ses PV comme nous, sinon le poison est un bouton
+   * « gagner » reserve au joueur. Jamais en dessous d'un point de vie. */
+  e.acteurs.forEach(function (a) { if (a.statut) djStatutUse(e, a); });
   djFinEtage(e);
   return e;
 }
@@ -661,6 +758,12 @@ function djAgit(e, a, choix) {
   if (a.dort > 0) {
     a.dort--;
     if (a.dort === 0) djDit(e, a.nom + ' se réveille.', '');
+    return;
+  }
+  // LA PARALYSIE MANGE UN TOUR SUR TROIS — ici, en tete, comme le sommeil : le tour est
+  // consomme, et le compteur du statut descendra en fin de tour comme celui des autres.
+  if (djStatutBloque(a)) {
+    djDit(e, a.nom + ' est paralysé — il ne peut pas bouger.', a.k === 'joueur' ? 'mal' : '');
     return;
   }
   if (choix.t === 'attend') return;
@@ -853,6 +956,13 @@ function djDelta(ligne) {
 
 function djFrappe(e, a, c, mv) {
   if (!mv) return;
+  /* LA CONFUSION ENVOIE UNE FRAPPE SUR QUATRE A COTE — et le tour est bel et bien
+   * consomme, comme le PP : rater sans rien perdre ne serait pas un statut, ce serait
+   * une animation. */
+  if (djStatutRate(a)) {
+    djDit(e, a.nom + ' est confus — son coup part à côté.', a.k === 'joueur' ? 'mal' : '');
+    return;
+  }
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo);
   c.pv = Math.max(0, c.pv - r.pts);
   // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
@@ -876,6 +986,10 @@ function djFrappe(e, a, c, mv) {
   djDit(e, a.nom + ' utilise ' + mv.nom + '. ' + (r.pts ? '−' + r.pts + ' PV. ' : '') + dit,
     a.k === 'joueur' ? 'j' + a.joueur : 'mal');
   djFlotte(e, c, '−' + r.pts, r.eff > 1 ? '#ffd166' : '#ff9d8a', quand + DJ_ELAN * 0.5);
+  /* LE STATUT SE POSE APRES LES DEGATS, et seulement sur qui tient encore debout :
+   * empoisonner un Pokemon qui vient de tomber n'a pas de sens, et la ligne de journal
+   * arriverait apres celle du K.O. */
+  if (mv.statut && c.pv > 0) djStatutPose(e, c, mv.statut);
   if (c.pv <= 0) {
     /* ON NE RECRUTE PLUS EN TUANT — mais on gagne TOUJOURS de l'experience, et il faut
      * que ca SE VOIE. Le journal disait « Spododo est vaincu. » et rien d'autre : la
@@ -1287,7 +1401,10 @@ function djMovesDe(id, niveau) {
   if (!dispo.length) dispo = tout.slice(0, 1);
   return dispo.slice(-4).map(function (m) {
     return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, pp: m.pp, reste: m.pp, niv: m.n,
-      portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1 };
+      portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1,
+      // ce que l'attaque peut poser : le champ vient de la table de Showdown par
+      // `lib/moveset.js`, et sans cette ligne il s'arretait au repertoire.
+      statut: m.s || '' };
   });
 }
 
@@ -2398,6 +2515,10 @@ function djPose(e, etage) {
   // LA METEO APPARTIENT A L'ETAGE, pas a la descente : c'est ce qui en fait un
   // evenement. Tiree sur la graine, donc identique des deux cotes du reseau.
   e.meteo = djMeteoDe(e.graine, etage);
+  // UN ETAGE NEUF REMET LES STATUTS A PLAT. Traîner une brulure sur quatre etages, sans
+  // baie, ce serait l'usure invisible qu'on vient justement de retirer — et l'escalier
+  // est le seul repos du donjon.
+  djEquipe(e).forEach(function (a) { a.statut = null; });
   var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
   e.escalier = djCentre(derniere0);
   djMares(e, alea, depart);

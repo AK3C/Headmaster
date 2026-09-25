@@ -61,6 +61,7 @@ function djRendBas() {
     // la plaque est dessinee deux fois — ici et chez l'ami — et un objet tenu visible
     // d'un seul cote serait le bug qu'on a deja paye trois fois.
     if (typeof djTenuRend === 'function') djTenuRend(n, a);
+    if (typeof djStatutRend === 'function') djStatutRend(n, a);
     var im = $('#djIm' + n);
     var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '') + (a && a.shiny ? '/s' : '');
     if (im && a && im.getAttribute('data-num') !== cleIm) {
