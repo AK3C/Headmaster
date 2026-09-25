@@ -3273,6 +3273,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         allumees(ctx.DJ_P_SALLE) === 24 && allumees(ctx.DJ_P_VOISINS) === 8
           && allumees(ctx.DJ_P_FLANCS) === 3);
 
+      console.log('   DEBUG ' + [['devant',ctx.DJ_P_DEVANT],['deux',ctx.DJ_P_DEUX],
+        ['ligne',ctx.DJ_P_LIGNE],['flancs',ctx.DJ_P_FLANCS],['voisins',ctx.DJ_P_VOISINS],
+        ['salle',ctx.DJ_P_SALLE]].map(([n2,p2]) => n2 + '=' + cases(plan(p2)).map((c) => c === 'on' ? '#' : c === 'moi' ? 'O' : '.').join('')).join('\n   DEBUG '));
       ok('... et deux portees ne se dessinent jamais pareil',
         'sept portees, ' + new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE,
           ctx.DJ_P_FLANCS, ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE]
