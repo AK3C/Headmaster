@@ -40,6 +40,10 @@ var DUO_DURE = 0;               // ce qu'a VRAIMENT dure le dernier tour, mesure
 var DUO_SAUVE = null;           // ou l'on en est : palier, equipe, niveaux
 var DUO_FIN_T = 0;              // le minuteur de l'ecran de fin
 var DUO_SOUCI = 0;              // l'instant du dernier tour saute, s'il y en a eu un
+/* LE MODE, pour l'ecran de choix partage : en ligne il n'y a que la descente sans fin.
+ * `djJouables` le lit pour savoir si les dix starters sont ouverts d'emblee ou s'il faut
+ * les gagner — et c'est bien ici qu'il faut les gagner. */
+var DJ_MODE = 'crawler';
 
 /* LE TEMPS QU'ON LAISSE AU DERNIER COUP. L'ecran de fin arrivait avec le bulletin qui
  * portait le coup fatal : il le recouvrait dans la meme image. On voyait donc « votre
@@ -449,6 +453,9 @@ function duoFin(fini) {
   duoPalierRend();
   var b = $('#attGo');
   if (b) b.textContent = 'REDESCENDRE';
+  // L'equipe a change : niveaux pris, recrues. La grille du choix doit s'en apercevoir
+  // avant qu'on la rouvre.
+  duoChoixLit();
 }
 
 /** Ce que la descente a ecrit, en lignes lisibles : les niveaux pris, les recrues. */
@@ -583,6 +590,24 @@ function duoMoi() {
   void rythme;
 }());
 
+/**
+ * LE CLAVIER DE L'ECRAN DE CHOIX, le meme que dans l'arcade : les fleches deplacent la
+ * marque du joueur 2, entree descend. Il passe AVANT celui du donjon — tant que l'ecran
+ * est la, les fleches lui appartiennent.
+ */
+window.addEventListener('keydown', function (ev) {
+  if (!duoChoixOuvert()) return;
+  var t = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1],
+  }[ev.code];
+  if (t) { ev.preventDefault(); return djChoixFleche(t[0], t[1], djParRangee()); }
+  if (ev.code === 'Enter' || ev.code === 'NumpadEnter' || ev.code === 'Space') {
+    ev.preventDefault();
+    duoDescend();
+  }
+});
+
 window.addEventListener('keydown', function (ev) {
   if (!DJ || !DUO_PARTIE) return;
   var ou = ev.target && ev.target.tagName;
@@ -601,59 +626,107 @@ window.addEventListener('keydown', function (ev) {
 
 /* --------------------------------------------------------------------- le flux --- */
 
-function duoAttente(on, titre, texte) {
+function duoAttente(on, titre, texte, depart) {
   var a = $('#att');
   if (!a) return;
   // les lignes de « ce qui nous a tues » n'appartiennent qu'a l'ecran de fin : toute
   // autre ouverture (l'attente, la partie arretee) repart sans elles
   duoLignes([]);
+  // LE JOUEUR 1 NE PATIENTE PAS, il CHOISIT : au depart, l'ecran d'attente EST l'ecran
+  // de choix des heros — celui de l'arcade, avec l'equipe qu'on possede. Le laisser
+  // derriere un message et un bouton aurait fait deux ecrans pour un seul geste.
+  if (on && depart && DUO_PLACE === 1) return duoChoixOuvre();
+  duoChoixFerme();
   if (on) a.classList.remove('off'); else a.classList.add('off');
   if (titre) duoTexte('#attT', titre);
   if (texte) duoTexte('#attP', texte);
-  // Le joueur 1 ne PATIENTE pas : c'est lui qui lance. On lui montre son equipe et le
-  // bouton, et on eteint la roue — rien n'arrive tant qu'il n'a pas descendu.
-  var l = $('#lance'), o = $('#attO');
+  // ... mais apres une descente, il y a quelque chose a lire avant de repartir : ce qui
+  // nous a tues, ou ce qui a ete garde. Le bouton renvoie alors a l'ecran de choix.
+  var b = $('#attGo'), o = $('#attO');
   var commande = on && DUO_PLACE === 1;
-  if (l) l.hidden = !commande;
+  if (b) b.hidden = !commande;
   if (o) o.style.display = commande ? 'none' : '';
+}
+
+/* ------------------------------------------------------- l'ecran de choix -------- */
+
+/**
+ * LE MEME ECRAN QU'EN LOCAL, et c'est tout l'objet de ces quatre accroches.
+ * `djChoixRend` vit dans `donjon-rendu.js` ; elle ne sait pas sur quel ecran elle
+ * dessine, alors on lui dit ici ou trouver l'equipe (la sauvegarde du SALON, pas le
+ * localStorage de l'ami), ou retenir le choix, et ce qui est ecrit sous chaque portrait.
+ *
+ * Avant, on choisissait dans deux menus deroulants remplis des mille cent trente-neuf
+ * especes du casting : on partait donc avec un Pokemon qu'on n'avait jamais debloque, et
+ * le palier ne racontait plus rien.
+ */
+function djPoche() { return (DUO_SAUVE && DUO_SAUVE.equipe) || {}; }
+
+function djChoixQui(n) { return n === 1 ? 'TOI · DOIGT' : 'TON AMI · CLAVIER'; }
+
+function djPalierInfo() {
+  if (!DUO_SAUVE) return null;
+  return {
+    palier: DUO_SAUVE.palier, premier: DUO_SAUVE.premier, dernier: DUO_SAUVE.dernier,
+    combien: DUO_SAUVE.combien,
+  };
+}
+
+/* LE CHOIX SE RETIENT DEUX FOIS, et il faut les deux : le salon garde celui de la
+ * derniere descente (c'est lui qui sait avec qui l'on est parti), le navigateur garde
+ * celui qu'on est en train de faire — sans quoi changer d'avis puis recharger la page
+ * ramenerait l'equipe de la descente d'avant. */
+function djChoixGarde() {
+  try { localStorage.setItem('pd_duo_heros', JSON.stringify(DJ_CHOIX)); } catch (e) {}
+}
+
+function duoChoixLit() {
+  var v = null;
+  try { v = JSON.parse(localStorage.getItem('pd_duo_heros') || 'null'); } catch (e) {}
+  if (!v || !v[1] || !v[2]) v = (DUO_SAUVE && DUO_SAUVE.choix) || null;
+  if (v && v[1] && v[2]) DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]) };
+  // Un choix qu'on ne POSSEDE plus — descente perdue, sauvegarde repartie de zero — ne
+  // doit pas rester affiche : on ne pourrait plus le reprendre apres en avoir change.
+  var a = djJouables();
+  if (!a.length) return;
+  [1, 2].forEach(function (n) {
+    if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
+  });
+}
+
+function duoChoixOuvre() {
+  var a = $('#att'), c = $('#djChoix');
+  duoChoixLit();
+  if (a) a.classList.add('off');
+  if (c) c.classList.add('on');
+  djChoixRend();
+}
+
+function duoChoixFerme() {
+  var c = $('#djChoix');
+  if (c) c.classList.remove('on');
+}
+
+/** Le choix est ouvert ? Le clavier et les rendus s'y arretent. */
+function duoChoixOuvert() {
+  var c = $('#djChoix');
+  return !!(c && c.classList && c.classList.contains('on'));
+}
+
+/** La grille se refait quand la sauvegarde arrive : les niveaux ont change, et une
+ *  recrue de la descente precedente doit y etre jouable. */
+function duoRemplit() {
+  if (DUO_PLACE !== 1 || !duoChoixOuvert()) return;
+  duoChoixLit();
+  djChoixRend();
 }
 
 /* ------------------------------------------------------------------ le depart ---- */
 
-/** LES DEUX EQUIPES, choisies une fois puis gardees. Une liste de mille quatre cents
- *  especes ne se parcourt pas : le champ natif du navigateur se cherche au clavier, et
- *  c'est exactement ce qu'il faut ici — on tape « pika », on descend. */
-function duoRemplit() {
-  var m = (typeof DJ_MONDE !== 'undefined' && DJ_MONDE && DJ_MONDE.especes) || null;
-  if (!m || DUO_PLACE !== 1) return;
-  // LE NIVEAU S'AFFICHE A COTE DU NOM. C'est ce qui rend la progression visible au
-  // moment ou elle sert : on choisit le Pokemon qu'on a monte, pas un inconnu au 5.
-  var eq = (DUO_SAUVE && DUO_SAUVE.equipe) || {};
-  var noms = Object.keys(m).map(function (id) {
-    return { id: id, nom: (m[id].m || id) + (eq[id] ? ' — niv. ' + eq[id].n : '') };
-  }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
-  [['#selUn', 1, 'pikachu'], ['#selDeux', 2, 'kubfu']].forEach(function (c) {
-    var sel = $(c[0]);
-    if (!sel) return;
-    // La liste se refait quand la sauvegarde arrive : les niveaux ont change, et le
-    // choix garde vient desormais du SALON — c'est lui qui sait avec qui l'on descend.
-    sel.textContent = '';
-    noms.forEach(function (n) {
-      var o = document.createElement('option');
-      o.value = n.id; o.textContent = n.nom;
-      sel.appendChild(o);
-    });
-    var garde = (DUO_SAUVE && DUO_SAUVE.choix && DUO_SAUVE.choix[c[1]]) || '';
-    if (!garde) { try { garde = localStorage.getItem('pd_duo_' + c[1]) || ''; } catch (e) {} }
-    sel.value = (garde && m[garde]) ? garde : c[2];
-    sel.onchange = function () { try { localStorage.setItem('pd_duo_' + c[1], sel.value); } catch (e) {} };
-  });
-}
-
 /** DESCENDRE. Le bouton n'existe que chez le joueur 1 ; le salon refuse de toute facon
  *  de fabriquer une partie par-dessus une autre sans qu'on l'ait arretee. */
 function duoDescend() {
-  var b = $('#attGo');
+  var b = $('#djGo');
   if (b) { b.disabled = true; b.textContent = 'ON DESCEND…'; }
   fetch(DUO_BASE + '/api/partie', {
     method: 'POST',
@@ -661,16 +734,15 @@ function duoDescend() {
     // Le palier et les niveaux ne partent PAS d'ici : ils sont dans la sauvegarde du
     // salon, qui seul peut dire ou l'on en est. Un ecran qui les enverrait pourrait
     // s'offrir le palier 60 en une requete.
-    body: JSON.stringify({
-      un: ($('#selUn') || {}).value || 'pikachu',
-      deux: ($('#selDeux') || {}).value || 'kubfu',
-    }),
+    body: JSON.stringify({ un: DJ_CHOIX[1], deux: DJ_CHOIX[2] }),
   }).then(function (r) { return r.json(); }).then(function (d) {
     if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
-    if (d && d.error) duoTexte('#attP', 'Le donjon n\'a pas voulu : ' + d.error);
+    // Le refus s'affiche sur l'ecran d'attente, qui est derriere le choix : on y
+    // revient, sinon le message serait ecrit sous une grille qui le recouvre.
+    if (d && d.error) duoAttente(true, 'Le donjon n\'a pas voulu', d.error);
   }).catch(function () {
     if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
-    duoTexte('#attP', 'Le salon ne répond pas.');
+    duoAttente(true, 'Le salon ne répond pas', 'Réessaie dans un instant.');
   });
 }
 
@@ -686,7 +758,8 @@ function duoBranche() {
       DUO_PARTIE = false;
       if (DUO_PLACE === 1) {
         duoAttente(true, 'À toi de descendre',
-          'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.');
+          'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.',
+          true);
       } else {
         duoAttente(true, 'On attend la partie…',
           'La descente n\'est pas commencée. Laisse cet onglet ouvert : il se réveillera tout seul.');
@@ -760,14 +833,18 @@ function duoBoucle() {
   fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
     .then(function (m) { DJ_MONDE = m; duoRemplit(); })
     .catch(function () {});
+  // DEUX BOUTONS, DEUX GESTES. Celui de l'ecran d'attente — apres une descente — rouvre
+  // le choix des heros ; celui du choix lance la partie.
   var go = $('#attGo');
-  if (go) go.onclick = duoDescend;
+  if (go) go.onclick = duoChoixOuvre;
+  var gd = $('#djGo');
+  if (gd) gd.onclick = duoDescend;
   var lv = $('#duoLive');
   if (lv) lv.onclick = duoLiveBascule;
   duoLiveMaj();
   if (DUO_PLACE === 1) {
     duoAttente(true, 'À toi de descendre',
-      'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.');
+      'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.', true);
   }
   duoBranche();
   requestAnimationFrame(duoBoucle);

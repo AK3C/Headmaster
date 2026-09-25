@@ -249,15 +249,11 @@ function djVise(cx, cy) {
 
 /* -------------------------------------------------------------- ouvrir, fermer ---*/
 
-/* ====================================================== LE CHOIX DES HEROS ===
- * On ne tire plus les deux heros au sort. Mille cent trente-neuf especes sont
- * disponibles, chacune avec son nom francais, ses types et ses attaques : imposer le
- * hasard, c'est jeter tout ce travail. Chaque joueur cherche dans SA colonne — a deux
- * sur un ecran, un seul champ voudrait dire attendre son tour pour choisir son Pokemon.
- *
- * Le choix TIENT d'une partie a l'autre : on retrouve son Pokemon sans le rechercher.
+/* Le CHOIX DES HEROS — `DJ_CHOIX`, la grille, les dix starters — a demenage dans
+ * `donjon-rendu.js` : le jeu a deux en ligne montre exactement le meme ecran, et une
+ * deuxieme liste des especes jouables aurait diverge au premier Pokemon ajoute. Ce
+ * fichier-ci n'en garde que les quatre accroches propres a l'ecran local, plus bas.
  */
-var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
 
 /* ================================================== LE CARNET DE MARCHE ======
  * DEUX MODES, UNE SEULE CARTOUCHE DEDOUBLEE. « Storyline » est l'aventure ecrite ;
@@ -274,7 +270,10 @@ var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
  */
 var DJ_MODE = 'crawler';
 var DJ_SAUVE = null;
-var DJ_DEPART = ['pikachu', 'kubfu'];   // les deux qu'on a des le premier jour
+/* `DJ_DEPART` est le NIVEAU de depart, et il vit dans les regles (10). Une liste des
+ * deux especes de depart portait le meme nom ici — donc l'ecrasait, ce fichier etant
+ * charge apres : les cartes annoncaient « NIV. pikachu,kubfu » des qu'un starter
+ * n'avait pas de niveau garde, et `djTotalEquipe` comparait un tableau a un nombre. */
 /* `DJ_RECRUE` a demenage dans les regles : le salon du jeu a deux ne charge pas ce
  * fichier-ci, et chaque ennemi abattu y cassait le tour. */
 
@@ -323,34 +322,6 @@ function djPoche() {
   return s.equipe || {};
 }
 function djPossede(id) { return !!djPoche()[id]; }
-function djNiveauDe(id) {
-  var m = djPoche()[id];
-  return m ? m.n : 0;
-}
-
-/**
- * DIX, ET PAS MILLE. Le casting entier est disponible — mille cent trente-neuf especes —
- * mais le proposer en bloc transformait le depart en catalogue : on cherchait dix
- * minutes avant de descendre. Dix cartes se lisent d'un coup d'oeil, et a deux sur un
- * ecran c'est ce qui compte : on choisit en meme temps que l'autre, pas a tour de role.
- *
- * Un starter par generation, celui que les joueurs citent en premier — et la generation
- * 8 est representee par Wushours, qui n'est pas un starter mais qui est demande. Les
- * types sont repartis autant que les favoris le permettent : Feu, Eau et Plante
- * reviennent, l'Electrik et le Combat sont les deux imposes.
- */
-var DJ_STARTERS = [
-  'pikachu',     // le visage de la serie
-  'charmander',  // G1 — Salameche
-  'totodile',    // G2 — Kaiminus
-  'treecko',     // G3 — Arcko
-  'chimchar',    // G4 — Ouisticram
-  'oshawott',    // G5 — Moustillon
-  'froakie',     // G6 — Grenousse
-  'rowlet',      // G7 — Brindibou
-  'kubfu',       // G8 — Wushours
-  'sprigatito',  // G9 — Poussacha
-];
 
 function djChoixLit() {
   try {
@@ -362,190 +333,24 @@ function djChoixGarde() {
   try { localStorage.setItem('pd_dj_heros', JSON.stringify(DJ_CHOIX)); } catch (e) {}
 }
 
-/** Les dix, moins celles que le casting n'a pas dessinees. */
-function djStarters() {
-  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
-  return DJ_STARTERS.filter(function (id) { return !!DJ_MONDE.especes[id]; });
+/* ------------------------------------------ LES QUATRE ACCROCHES DE L'ECRAN ---
+ * `djChoixRend` ne sait pas sur quel ecran elle dessine. En local, ce qu'on possede
+ * vient du localStorage, le choix s'y retient, et les deux joueurs partagent une
+ * tablette : le premier vise au stylet, le second aux fleches. En ligne,
+ * `duo-client.js` redefinit les quatre autrement — le dernier script charge gagne,
+ * comme pour `djCadence`. */
+function djChoixQui(n) {
+  if (n === 1) return DJ_SOLO ? 'TOI · STYLET' : 'JOUEUR 1 · STYLET';
+  return DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES';
 }
 
-/**
- * CE QU'ON PEUT JOUER, et c'est le nerf du mode crawler : les huit autres starters sont
- * VISIBLES MAIS GRISES. On commence avec Pikachu et Wushours, et le reste se gagne en
- * descendant — un Pokemon ne devient jouable qu'apres l'avoir croise et recrute. Une
- * liste ou tout est ouvert des le premier jour n'a rien a raconter.
- *
- * Hors crawler (l'aventure ecrite, plus tard), les dix sont ouverts d'emblee.
- */
-function djJouables() {
-  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
-  if (DJ_MODE !== 'crawler') return djStarters();
-  var poche = djPoche();
-  var l = djStarters().filter(function (id) { return !!poche[id]; });
-  Object.keys(poche).forEach(function (id) {
-    if (l.indexOf(id) < 0 && DJ_MONDE.especes[id]) l.push(id);
-  });
-  if (!l.length) return djStarters();
-  return l;
-}
-
-/**
- * CE QUE LA GRILLE MONTRE : les dix starters — pour qu'on voie ce qu'il reste a
- * decrocher — puis les recrues, rangees par numero de Pokedex. Cacher ce qu'on ne
- * possede pas rendrait la grille muette : on ne saurait pas qu'il y a autre chose.
- */
-function djCatalogue() {
-  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
-  var l = djStarters();
-  if (DJ_MODE !== 'crawler') return l;
-  var sup = Object.keys(djPoche()).filter(function (id) {
-    return l.indexOf(id) < 0 && DJ_MONDE.especes[id];
-  });
-  sup.sort(function (a, b) {
-    return (DJ_MONDE.especes[a].n || 0) - (DJ_MONDE.especes[b].n || 0);
-  });
-  return l.concat(sup);
-}
-
-/**
- * LES FLECHES DEPLACENT LE CURSEUR DU JOUEUR 2 dans la liste, et elles tournent en rond :
- * dix cartes, on en fait le tour en dix pressions, et jamais de bout ou l'on se cogne.
- * Haut et bas sautent d'une rangee — mais le nombre de cartes par rangee depend de la
- * largeur, alors on le MESURE sur le rendu au lieu de le supposer.
- */
-function djChoixFleche(dx, dy, parRangee) {
-  var l = djJouables();
-  if (!l.length) return;
-  var i = l.indexOf(DJ_CHOIX[2]);
-  if (i < 0) i = 0;
-  var par = Math.max(1, parRangee || 1);
-  var pas = (dx || 0) + (dy || 0) * par;
-  if (!pas) return;
-  DJ_CHOIX[2] = l[((i + pas) % l.length + l.length) % l.length];
-  djChoixGarde();
-  djChoixRend();
-}
-
-/** Combien de cartes tiennent sur une rangee, mesure sur le rendu. */
-function djParRangee() {
-  var g = $('#djG');
-  if (!g || !g.children || !g.children.length) return 1;
-  var haut = null, n = 0;
-  for (var i = 0; i < g.children.length; i++) {
-    var e = g.children[i];
-    if (!e.getBoundingClientRect) return g.children.length;
-    var r = e.getBoundingClientRect();
-    if (haut === null) haut = r.top;
-    if (Math.abs(r.top - haut) > 2) break;
-    n++;
-  }
-  return Math.max(1, n);
-}
-
-function djChoixRend() {
-  djPalierRend();
-  [1, 2].forEach(function (n) {
-    var f = djFiche(DJ_CHOIX[n]);
-    var v = $('#djV' + n);
-    if (!v) return;
-    v.textContent = '';
-    if (!f) return;
-    var im = document.createElement('img');
-    im.src = djPortrait(f.n, f.f);
-    var bloc = document.createElement('span');
-    bloc.className = 'bloc';
-    var qui = document.createElement('span');
-    qui.className = 'qui';
-    qui.textContent = n === 1 ? (DJ_SOLO ? 'TOI · STYLET' : 'JOUEUR 1 · STYLET')
-      : (DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES');
-    var nom = document.createElement('span');
-    nom.className = 'n'; nom.textContent = f.m;
-    var niv = djNiveauDe(DJ_CHOIX[n]);
-    if (niv) {
-      var sn = document.createElement('span');
-      sn.className = 'niv'; sn.textContent = 'NIV. ' + niv;
-      nom.appendChild(sn);
-    }
-    var types = document.createElement('span');
-    types.className = 't';
-    (f.t || []).forEach(function (t) {
-      var p = document.createElement('span');
-      p.className = 'tp'; p.textContent = djTypeFr(t);
-      p.style.background = djCouleurType(t);
-      types.appendChild(p);
-    });
-    bloc.append(qui, nom, types);
-    var de = document.createElement('button');
-    de.className = 'de'; de.textContent = 'AU HASARD';
-    de.onclick = function () {
-      var l = djJouables();
-      if (!l.length) return;
-      DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
-      djChoixGarde();
-      djChoixRend();
-    };
-    v.append(im, bloc, de);
-  });
-
-  var g = $('#djG');
-  if (!g) return;
-  g.textContent = '';
-  var libres = djJouables();
-  djCatalogue().forEach(function (id) {
-    var fi = DJ_MONDE.especes[id];
-    var b = document.createElement('b');
-    var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
-    var libre = libres.indexOf(id) >= 0;
-    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '') + (libre ? '' : ' off');
-    var marques = document.createElement('span');
-    marques.className = 'marques';
-    if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
-    if (p2) { var u2 = document.createElement('u'); u2.className = 'b'; u2.textContent = 'J2'; marques.appendChild(u2); }
-    var im2 = document.createElement('img');
-    im2.loading = 'lazy';
-    im2.src = djPortrait(fi.n, fi.f);
-    var s2 = document.createElement('s');
-    s2.textContent = fi.m;
-    var t2 = document.createElement('span');
-    t2.className = 'tt';
-    (fi.t || []).forEach(function (t) {
-      var p = document.createElement('i');
-      p.textContent = djTypeFr(t);
-      p.style.background = djCouleurType(t);
-      t2.appendChild(p);
-    });
-    // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
-    // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
-    var em = document.createElement('em');
-    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || DJ_DEPART) : 'À TROUVER';
-    b.append(marques, im2, s2, t2, em);
-    // LE STYLET POSE LA MARQUE DU JOUEUR 1, et lui seul : les fleches sont a l'autre.
-    b.onclick = function () {
-      if (!libre) {
-        bulle(fi.m + ' — croise-le dans le donjon et recrute-le pour le jouer.');
-        return;
-      }
-      DJ_CHOIX[1] = id; djChoixGarde(); djChoixRend();
-    };
-    g.appendChild(b);
-  });
-}
-
-/** OU L'ON EN EST, en une ligne : le palier, la forme du donjon, ce qu'on possede. */
-function djPalierRend() {
-  var p = $('#djPal');
-  if (!p) return;
-  p.textContent = '';
-  if (DJ_MODE !== 'crawler') { p.textContent = 'AVENTURE'; return; }
+function djPalierInfo() {
   var sv = DJ_SAUVE || djSauveLit();
-  var f0 = djProfondeur(sv.palier), l = djLongueur(sv.palier);
-  var b = document.createElement('b');
-  b.textContent = 'PALIER ' + sv.palier;
-  var d = document.createElement('span');
-  d.textContent = '· étages ' + f0 + ' à ' + (f0 + l - 1) + ', gardien au ' + (f0 + l - 1) + 'e';
-  var e = document.createElement('span');
-  var combien = Object.keys(djPoche()).length;
-  e.textContent = '· ' + combien + (combien > 1 ? ' Pokémon jouables' : ' Pokémon jouable');
-  p.append(b, d, e);
+  var f0 = djProfondeur(sv.palier);
+  return {
+    palier: sv.palier, premier: f0, dernier: f0 + djLongueur(sv.palier) - 1,
+    combien: Object.keys(djPoche()).length,
+  };
 }
 
 async function djOuvre(mode) {

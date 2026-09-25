@@ -1909,3 +1909,259 @@ function djBoussole(g, vx, vy, vw, vh, moi, autre) {
   g.fillText(d + '', cx, cy + 20);
 }
 
+
+/* ============================================ L'ECRAN DE CHOIX DES HEROS ======
+ * IL EST LE MEME DES DEUX COTES, et c'est la raison de sa presence ici plutot que dans
+ * `donjon-ecran.js`. Le jeu a deux EN LIGNE demandait ses deux heros dans deux menus
+ * deroulants, l'un derriere l'autre, remplis des mille cent trente-neuf especes du
+ * casting — donc de tout ce qu'on ne POSSEDE pas. On choisissait un Pokemon qu'on
+ * n'avait pas debloque, et le palier ne voulait plus rien dire.
+ *
+ * C'est le meme moment du jeu qu'en local : on regarde ce qu'on a decroche, et on
+ * descend avec. Le code qui le dessine est donc partage, exactement comme la plaque du
+ * bas — voir `djAttaquesRend`. Ce qui reste propre a chaque ecran tient en quatre
+ * fonctions que chacun redefinit (le dernier script charge gagne) :
+ *
+ *   djPoche()       ce qu'on possede, et a quel niveau — le localStorage en local,
+ *                   la sauvegarde du salon en ligne
+ *   djChoixGarde()  ou le choix se retient d'une partie a l'autre
+ *   djChoixQui(n)   ce qui est ecrit sous le portrait (« JOUEUR 2 · FLECHES », « TON AMI »)
+ *   djPalierInfo()  ou l'on en est : palier, premier et dernier etage, especes possedees
+ */
+var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
+
+/* LA VEDETTE QUE REMPLIT UN TAP SUR LA GRILLE. Elle vaut 1 par defaut — le stylet pose
+ * la marque du joueur 1, les fleches celle du joueur 2, c'est le partage d'origine. Mais
+ * sur une tablette il n'y a PAS de fleches : sans ce reglage, le second Pokemon ne
+ * pouvait pas etre choisi du tout (ni le coequipier de l'IA en solo, ni celui de l'ami
+ * en ligne). Taper une vedette la vise, et la grille la remplit. */
+var DJ_CIBLE = 1;
+
+/* Les quatre accroches, avec une valeur par defaut : un ecran qui n'en redefinit aucune
+ * affiche une grille vide plutot que de casser. */
+function djPoche() { return {}; }
+function djNiveauDe(id) {
+  var m = djPoche()[id];
+  return m ? m.n : 0;
+}
+function djChoixGarde() {}
+function djChoixQui(n) { return n === 1 ? 'JOUEUR 1' : 'JOUEUR 2'; }
+function djPalierInfo() { return null; }
+
+/** En aventure ecrite, les dix sont ouverts d'emblee ; le mode est pose par l'ecran. */
+function djCrawler() { return typeof DJ_MODE === 'undefined' || DJ_MODE === 'crawler'; }
+
+/**
+ * DIX, ET PAS MILLE. Le casting entier est disponible — mille cent trente-neuf especes —
+ * mais le proposer en bloc transformait le depart en catalogue : on cherchait dix
+ * minutes avant de descendre. Dix cartes se lisent d'un coup d'oeil, et a deux sur un
+ * ecran c'est ce qui compte : on choisit en meme temps que l'autre, pas a tour de role.
+ *
+ * Un starter par generation, celui que les joueurs citent en premier — et la generation
+ * 8 est representee par Wushours, qui n'est pas un starter mais qui est demande. Les
+ * types sont repartis autant que les favoris le permettent : Feu, Eau et Plante
+ * reviennent, l'Electrik et le Combat sont les deux imposes.
+ */
+var DJ_STARTERS = [
+  'pikachu',     // le visage de la serie
+  'charmander',  // G1 — Salameche
+  'totodile',    // G2 — Kaiminus
+  'treecko',     // G3 — Arcko
+  'chimchar',    // G4 — Ouisticram
+  'oshawott',    // G5 — Moustillon
+  'froakie',     // G6 — Grenousse
+  'rowlet',      // G7 — Brindibou
+  'kubfu',       // G8 — Wushours
+  'sprigatito',  // G9 — Poussacha
+];
+
+/** Les dix, moins celles que le casting n'a pas dessinees. */
+function djStarters() {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  return DJ_STARTERS.filter(function (id) { return !!DJ_MONDE.especes[id]; });
+}
+
+/**
+ * CE QU'ON PEUT JOUER, et c'est le nerf du mode crawler : les huit autres starters sont
+ * VISIBLES MAIS GRISES. On commence avec Pikachu et Wushours, et le reste se gagne en
+ * descendant — un Pokemon ne devient jouable qu'apres l'avoir croise et recrute. Une
+ * liste ou tout est ouvert des le premier jour n'a rien a raconter.
+ */
+function djJouables() {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  if (!djCrawler()) return djStarters();
+  var poche = djPoche();
+  var l = djStarters().filter(function (id) { return !!poche[id]; });
+  Object.keys(poche).forEach(function (id) {
+    if (l.indexOf(id) < 0 && DJ_MONDE.especes[id]) l.push(id);
+  });
+  if (!l.length) return djStarters();
+  return l;
+}
+
+/**
+ * CE QUE LA GRILLE MONTRE : les dix starters — pour qu'on voie ce qu'il reste a
+ * decrocher — puis les recrues, rangees par numero de Pokedex. Cacher ce qu'on ne
+ * possede pas rendrait la grille muette : on ne saurait pas qu'il y a autre chose.
+ */
+function djCatalogue() {
+  if (!DJ_MONDE || !DJ_MONDE.especes) return [];
+  var l = djStarters();
+  if (!djCrawler()) return l;
+  var sup = Object.keys(djPoche()).filter(function (id) {
+    return l.indexOf(id) < 0 && DJ_MONDE.especes[id];
+  });
+  sup.sort(function (a, b) {
+    return (DJ_MONDE.especes[a].n || 0) - (DJ_MONDE.especes[b].n || 0);
+  });
+  return l.concat(sup);
+}
+
+/**
+ * LES FLECHES DEPLACENT LE CURSEUR DU JOUEUR 2 dans la liste, et elles tournent en rond :
+ * dix cartes, on en fait le tour en dix pressions, et jamais de bout ou l'on se cogne.
+ * Haut et bas sautent d'une rangee — mais le nombre de cartes par rangee depend de la
+ * largeur, alors on le MESURE sur le rendu au lieu de le supposer.
+ */
+function djChoixFleche(dx, dy, parRangee) {
+  var l = djJouables();
+  if (!l.length) return;
+  var i = l.indexOf(DJ_CHOIX[2]);
+  if (i < 0) i = 0;
+  var par = Math.max(1, parRangee || 1);
+  var pas = (dx || 0) + (dy || 0) * par;
+  if (!pas) return;
+  DJ_CHOIX[2] = l[((i + pas) % l.length + l.length) % l.length];
+  djChoixGarde();
+  djChoixRend();
+}
+
+/** Combien de cartes tiennent sur une rangee, mesure sur le rendu. */
+function djParRangee() {
+  var g = $('#djG');
+  if (!g || !g.children || !g.children.length) return 1;
+  var haut = null, n = 0;
+  for (var i = 0; i < g.children.length; i++) {
+    var e = g.children[i];
+    if (!e.getBoundingClientRect) return g.children.length;
+    var r = e.getBoundingClientRect();
+    if (haut === null) haut = r.top;
+    if (Math.abs(r.top - haut) > 2) break;
+    n++;
+  }
+  return Math.max(1, n);
+}
+
+function djChoixRend() {
+  djPalierRend();
+  [1, 2].forEach(function (n) {
+    var f = djFiche(DJ_CHOIX[n]);
+    var v = $('#djV' + n);
+    if (!v) return;
+    v.textContent = '';
+    // LA VEDETTE VISEE se voit, sinon taper la grille poserait la marque au hasard.
+    if (v.classList) v.classList.toggle('vise', DJ_CIBLE === n);
+    v.onclick = function () {
+      if (DJ_CIBLE === n) return;
+      DJ_CIBLE = n;
+      djChoixRend();
+    };
+    if (!f) return;
+    var im = document.createElement('img');
+    im.src = djPortrait(f.n, f.f);
+    var bloc = document.createElement('span');
+    bloc.className = 'bloc';
+    var qui = document.createElement('span');
+    qui.className = 'qui';
+    qui.textContent = djChoixQui(n);
+    var nom = document.createElement('span');
+    nom.className = 'n'; nom.textContent = f.m;
+    var niv = djNiveauDe(DJ_CHOIX[n]);
+    if (niv) {
+      var sn = document.createElement('span');
+      sn.className = 'niv'; sn.textContent = 'NIV. ' + niv;
+      nom.appendChild(sn);
+    }
+    var types = document.createElement('span');
+    types.className = 't';
+    (f.t || []).forEach(function (t) {
+      var p = document.createElement('span');
+      p.className = 'tp'; p.textContent = djTypeFr(t);
+      p.style.background = djCouleurType(t);
+      types.appendChild(p);
+    });
+    bloc.append(qui, nom, types);
+    var de = document.createElement('button');
+    de.className = 'de'; de.textContent = 'AU HASARD';
+    de.onclick = function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      var l = djJouables();
+      if (!l.length) return;
+      DJ_CHOIX[n] = l[Math.floor(Math.random() * l.length)];
+      djChoixGarde();
+      djChoixRend();
+    };
+    v.append(im, bloc, de);
+  });
+
+  var g = $('#djG');
+  if (!g) return;
+  g.textContent = '';
+  var libres = djJouables();
+  djCatalogue().forEach(function (id) {
+    var fi = DJ_MONDE.especes[id];
+    var b = document.createElement('b');
+    var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
+    var libre = libres.indexOf(id) >= 0;
+    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '') + (libre ? '' : ' off');
+    var marques = document.createElement('span');
+    marques.className = 'marques';
+    if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
+    if (p2) { var u2 = document.createElement('u'); u2.className = 'b'; u2.textContent = 'J2'; marques.appendChild(u2); }
+    var im2 = document.createElement('img');
+    im2.loading = 'lazy';
+    im2.src = djPortrait(fi.n, fi.f);
+    var s2 = document.createElement('s');
+    s2.textContent = fi.m;
+    var t2 = document.createElement('span');
+    t2.className = 'tt';
+    (fi.t || []).forEach(function (t) {
+      var p = document.createElement('i');
+      p.textContent = djTypeFr(t);
+      p.style.background = djCouleurType(t);
+      t2.appendChild(p);
+    });
+    // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
+    // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
+    var em = document.createElement('em');
+    em.textContent = libre ? 'NIV. ' + (djNiveauDe(id) || DJ_DEPART) : 'À TROUVER';
+    b.append(marques, im2, s2, t2, em);
+    // UN TAP REMPLIT LA VEDETTE VISEE — celle du joueur 1 par defaut, celle du joueur 2
+    // si on l'a tapee. Les fleches, elles, restent a l'autre joueur.
+    b.onclick = function () {
+      if (!libre) {
+        if (typeof bulle === 'function') bulle(fi.m + ' — croise-le dans le donjon et recrute-le pour le jouer.');
+        return;
+      }
+      DJ_CHOIX[DJ_CIBLE] = id; djChoixGarde(); djChoixRend();
+    };
+    g.appendChild(b);
+  });
+}
+
+/** OU L'ON EN EST, en une ligne : le palier, la forme du donjon, ce qu'on possede. */
+function djPalierRend() {
+  var p = $('#djPal');
+  if (!p) return;
+  p.textContent = '';
+  if (!djCrawler()) { p.textContent = 'AVENTURE'; return; }
+  var i = djPalierInfo();
+  if (!i) return;
+  var b = document.createElement('b');
+  b.textContent = 'PALIER ' + i.palier;
+  var d = document.createElement('span');
+  d.textContent = '· étages ' + i.premier + ' à ' + i.dernier + ', gardien au ' + i.dernier + 'e';
+  var e = document.createElement('span');
+  e.textContent = '· ' + i.combien + (i.combien > 1 ? ' Pokémon jouables' : ' Pokémon jouable');
+  p.append(b, d, e);
+}

@@ -72,13 +72,7 @@
   #att .go{margin-top:6px;padding:11px 20px;border-radius:12px;border:1px solid #2a3a52;
     background:#16212f;color:#dfe7f2;font-size:14px;cursor:pointer}
   #att .go[disabled]{opacity:.45;cursor:default}
-  #lance{display:flex;flex-direction:column;align-items:center;gap:14px}
-  #lance[hidden]{display:none}
-  #lance .paire{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
-  #lance label{display:flex;flex-direction:column;gap:5px;font-size:11px;letter-spacing:.09em;
-    text-transform:uppercase;color:#7e8fa6;text-align:left}
-  #lance select{min-width:210px;padding:10px 12px;border-radius:11px;border:1px solid #2a3a52;
-    background:#101a26;color:#dfe7f2;font-size:14.5px;text-transform:none;letter-spacing:0}
+  #att .go[hidden]{display:none}
   /* Le rappel des touches : l'ami joue au clavier, et il ne l'a jamais fait. En HAUT,
      parce que la plaque du bas occupe deja 38 % de l'ecran — pose dessous, il passait
      dessous. */
@@ -108,6 +102,22 @@
     <div id="djBat"><i></i></div>
     <div id="djJournal"></div>
   </div>
+  <!-- LE CHOIX DES DEUX HEROS, avant de descendre — le MEME qu'en local, au balisage
+       pres : `djChoixRend` vit dans `donjon-rendu.js` et dessine ici ce qu'elle dessine
+       dans l'arcade. On y choisit parmi ce qu'on POSSEDE, l'equipe venant de la
+       sauvegarde du salon ; les deux menus deroulants d'avant proposaient les mille cent
+       trente-neuf especes du casting, donc tout ce qu'on n'avait pas debloque. -->
+  <div id="djChoix">
+    <div class="ch">
+      <div class="pal" id="djPal"></div>
+      <div class="duo">
+        <div class="vedette j1" id="djV1"></div>
+        <div class="vedette j2" id="djV2"></div>
+      </div>
+      <div class="grille" id="djG"></div>
+    </div>
+    <button id="djGo">DESCENDRE</button>
+  </div>
   <div id="djBas">
     <div class="jr j1" id="djP1">
       <div class="tete"><img id="djIm1" alt=""><span class="qui"><span class="l1"><span class="n" id="djN1">—</span><span class="niv" id="djL1">Niv.1</span><span class="c" id="djC1">joueur 1</span></span><span class="vie"><b class="pvl">PV</b><span class="pv" id="djPv1"><i></i><u></u></span><span class="pvn" id="djPvn1"></span></span><span class="xp" id="djXp1"><i></i></span></span></div>
@@ -132,14 +142,10 @@
   <div id="attJ"></div>
   <!-- LE LANCEMENT N'APPARAIT QUE POUR LA PLACE 1. Les deux joueurs ouvrent la MEME
        adresse — c'est tout l'interet d'un lien unique — mais un seul commande la
-       descente : celui qui a l'equipe. -->
-  <div id="lance" hidden>
-    <div class="paire">
-      <label>Ton Pokémon<select id="selUn"></select></label>
-      <label>Le sien<select id="selDeux"></select></label>
-    </div>
-    <button class="go" id="attGo">DESCENDRE</button>
-  </div>
+       descente : celui qui a l'equipe. Le bouton ne descend PAS tout de suite : il
+       rouvre l'ecran de choix, ou l'on reprend l'equipe telle que la descente
+       precedente l'a laissee. -->
+  <button class="go" id="attGo" hidden>DESCENDRE</button>
 </div>
 
 <div id="barre">

@@ -255,8 +255,14 @@
 #djChoix .duo{display:flex;gap:8px}
 #djChoix .vedette{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;
   border-radius:9px;background:#fbf6e8;border:2px solid #17233a;min-height:54px}
+#djChoix .vedette{cursor:pointer}
 #djChoix .vedette.j1{box-shadow:inset 0 0 0 2px #2f6f9e}
 #djChoix .vedette.j2{box-shadow:inset 0 0 0 2px #6b4aa0}
+/* LA VEDETTE VISEE. Un tap sur la grille remplit CELLE-LA : sans marque, on ne saurait
+   pas laquelle des deux on est en train de changer. Un liseré plus epais, pas une
+   couleur de plus — les deux teintes de joueur sont deja prises. */
+#djChoix .vedette.vise.j1{box-shadow:inset 0 0 0 4px #2f6f9e}
+#djChoix .vedette.vise.j2{box-shadow:inset 0 0 0 4px #6b4aa0}
 #djChoix .vedette img{width:42px;height:42px;border-radius:8px;border:2px solid #17233a;
   background:#d8dfe9;object-fit:cover;flex:none}
 #djChoix .vedette .bloc{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
