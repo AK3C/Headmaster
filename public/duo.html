@@ -76,10 +76,19 @@
   /* Le rappel des touches : l'ami joue au clavier, et il ne l'a jamais fait. En HAUT,
      parce que la plaque du bas occupe deja 38 % de l'ecran — pose dessous, il passait
      dessous. */
+  /* ELLE S'ENROULE PLUTOT QUE D'ECRASER SES BOUTONS. A 430 px, le rappel des touches
+     et les deux boutons tenaient sur une seule ligne flex : « LIVE » passait sous le mot
+     « ÉTAGE » et « quitter » devenait un timbre coince entre les deux. Les boutons
+     d'abord, le rappel a la ligne. */
   #barre{position:fixed;right:10px;top:8px;z-index:8;display:flex;align-items:center;
-    gap:8px}
+    justify-content:flex-end;flex-wrap:wrap;gap:6px 8px;max-width:calc(100% - 20px)}
   #touches{font-size:11px;color:#8ea0b8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-    pointer-events:none;background:rgba(5,7,12,.55);padding:4px 9px;border-radius:8px}
+    pointer-events:none;background:rgba(5,7,12,.55);padding:4px 9px;border-radius:8px;
+    flex:0 0 100%;text-align:right}
+  /* SOUS 700 PX, LE RAPPEL DES TOUCHES PART. C'est la largeur du cadre de l'arcade et
+     celle d'un telephone : il n'y a pas de clavier a rappeler, et cette ligne-la volait
+     la place de la seule chose qu'on cherche vraiment ici — la sortie. */
+  @media (max-width:700px){ #touches{display:none} }
   /* Le rythme se change en cours de partie : le bouton doit etre atteignable au doigt
      (28 px de haut, c'est le minimum qu'on vise sans le rater) mais discret — on le
      touche trois fois par descente, pas trois fois par tour. */
@@ -90,8 +99,14 @@
   /* QUITTER N'EST PAS UN REGLAGE, c'est un abandon : la descente en cours est perdue.
      Il porte donc la couleur des choses qui detruisent, et il ne s'affiche QUE pendant
      une descente — sur l'ecran de choix, « quitter » ne voudrait rien dire. */
-  #duoQuitte{height:28px;padding:0 11px;border-radius:9px;border:1px solid #6b2f2f;
-    background:rgba(40,12,12,.72);color:#e5a3a3;font-size:11px;letter-spacing:.06em;
+  /* ET LA SORTIE DOIT SE VOIR. C'est le seul chemin vers l'ecran de choix des Pokemon,
+     et a 11 px dans un coin, a cote d'un rappel de touches qui ne sert a rien sur une
+     tablette, il ne se voyait pas — d'ou « il n'y a pas de bouton pour quitter », trois
+     fois de suite. Il dit maintenant OU il mene, et il fait la taille d'une cible.
+     L'autre « quitter », celui du chrome de l'arcade, s'appelle desormais « fermer » :
+     deux mots pour deux destinations. */
+  #duoQuitte{height:30px;padding:0 12px;border-radius:9px;border:1px solid #7d3636;
+    background:rgba(54,15,15,.9);color:#ffb3a3;font-size:12px;letter-spacing:.04em;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
   #duoQuitte[hidden]{display:none}
 </style>
@@ -159,7 +174,7 @@
 
 <div id="barre">
   <button id="duoLive" title="le tour part tout seul, ou attend que vous ayez choisi">▶ LIVE</button>
-  <button id="duoQuitte" hidden title="abandonner la descente et revenir au choix des Pokémon">quitter</button>
+  <button id="duoQuitte" hidden title="abandonner la descente et revenir au choix des Pokémon">✕ quitter la descente</button>
   <span id="touches">doigt, ZQSD ou flèches&nbsp;: marcher · 1-4&nbsp;: attaquer · espace&nbsp;: attendre</span>
 </div>
 

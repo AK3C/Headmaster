@@ -341,7 +341,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span id="duoQui">joueur 1</span>
     <span class="sp"></span>
     <button id="duoLien">copier le lien de l'ami</button>
-    <button id="duoQuitte">quitter</button>
+    <!-- « FERMER » ET NON « QUITTER », et le mot compte. Ce bouton-ci referme la
+         CARTOUCHE et rend le rayon ; la page du salon a le sien, en haut a droite, qui
+         abandonne la DESCENTE et revient au choix des Pokemon. Les deux disaient
+         « quitter » : on tapait celui du bas — le plus gros, dans le chrome — on se
+         retrouvait sur le rayon, et l'on en concluait qu'aucun bouton ne ramenait a
+         l'ecran de depart. Un mot par destination. -->
+    <button id="duoFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -744,7 +750,7 @@ async function retire(r) {
   chargeRayon();
 }
 
-$('#duoQuitte').onclick = duoFerme;
+$('#duoFerme').onclick = duoFerme;
 $('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);

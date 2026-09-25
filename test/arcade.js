@@ -265,6 +265,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // demande un ami en face.
   ok('... et le jeu a deux en ligne ferme la marche',
     (el('rliste').children[5] || {}).id, 'romDuo');
+  /* DEUX DESTINATIONS, DEUX MOTS. Le chrome du cadre duo et la page du salon disaient
+   * tous les deux « quitter » : celui du bas referme la CARTOUCHE et rend le rayon,
+   * celui du haut abandonne la DESCENTE et revient au choix des Pokemon. On tapait le
+   * plus gros, on se retrouvait sur le rayon, et l'on en concluait qu'aucun bouton ne
+   * ramenait a l'ecran de depart — trois fois de suite. */
+  ok('le chrome du cadre duo dit « fermer », pas « quitter »',
+    /<button id="duoFerme"[^>]*>fermer</.test(html)
+      ? 'fermer' : 'encore « quitter »',
+    /<button id="duoFerme"[^>]*>fermer</.test(html) && !/id="duoQuitte"/.test(html));
+  ok('... et c est bien lui qui referme le cadre',
+    /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html),
+    /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html));
   ok('... et Showdown vient apres les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
     el('rliste').children[2].id === 'romShowdown');

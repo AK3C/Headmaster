@@ -593,6 +593,12 @@ function jsonAmont(chemin) {
     ok('la page porte un bouton pour quitter', /id="duoQuitte"/.test(html), true);
     ok('... et il est cache tant que rien ne l a montre',
       /<button id="duoQuitte" hidden/.test(html), true);
+    /* IL DIT OU IL MENE. « quitter » seul, a 11 px dans un coin, a cote d'un rappel de
+     * touches qui ne sert a rien sur une tablette : il ne se voyait pas, et le chrome de
+     * l'arcade avait le meme mot pour une autre destination. */
+    ok('... et il dit ou il mene', /id="duoQuitte"[^>]*>[^<]*descente</.test(html), true);
+    ok('... le rappel des touches s efface sous 700 px, ou il lui volait la place',
+      /@media \(max-width:700px\)\{ ?#touches\{display:none\} ?\}/.test(html), true);
 
     const cache = () => !!els['#duoQuitte'].hidden;
     page.DUO_PLACE = 1; page.DUO_PARTIE = true;

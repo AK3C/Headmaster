@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (447 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (449 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -589,12 +589,25 @@ Points a ne jamais perdre de vue :
     deux gestes pour celui qui en a demande un. L'ami, lui, recoit le message comme
     pour toute autre fin. Pas de confirmation, comme en local — le palier n'est credite
     qu'a l'arrivee (`djSolde`), donc abandonner ne perd aucune progression acquise.
+    **ET IL A FALLU LE RENDRE VISIBLE**, ce qui est une deuxieme histoire : le bouton
+    existait, marchait, et Antoine l'a signale absent **trois fois**. Deux causes qui se
+    cumulaient. La premiere : **le chrome du cadre de l'arcade disait aussi « quitter »**
+    (`#duoBarre`), en plus gros et en bas — or celui-la referme la CARTOUCHE et rend le
+    rayon. On tapait le plus evident, on se retrouvait sur le rayon, et l'on en concluait
+    qu'aucun bouton ne ramenait a l'ecran de depart. Il s'appelle desormais **`#duoFerme`
+    / « fermer »** : un mot par destination. La seconde : `#barre` etait une ligne flex
+    unique ancree a droite, et le **rappel des touches** — inutile sur une tablette — y
+    tenait 380 px : a 430 px la ligne debordait, « LIVE » passait sous le mot « ÉTAGE »
+    et « quitter » devenait un timbre coince entre les deux. La barre s'enroule
+    (`flex-wrap`), le rappel passe a la ligne et **disparait sous 700 px** (la largeur du
+    cadre de l'arcade), et le bouton dit ou il mene — « ✕ quitter la descente », 190 x 30
+    px au lieu de 75 x 28.
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (134 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (136 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
@@ -621,6 +634,16 @@ Points a ne jamais perdre de vue :
   anime au banc, il faut donc le faire redessiner par autre chose qu'un `rAF` (un
   `setInterval` ajoute PAR LE BANC, comme `test/layout.js` ajoute ses controles a la
   page), ou s'en remettre a un vrai navigateur.
+- **AUCUN BANC NE CLIQUAIT** — c'est ce qui a laisse passer le bouton invisible trois
+  fois. Les quatre bancs navigateur capturent et mesurent : ils chargent une page, lisent
+  des positions, rendent leur verdict. « Le bouton n'est pas la » se verifie en TAPANT
+  dessus et en regardant ou l'on arrive, et rien ne savait le faire. **`bin/clic.js`** le
+  fait : `node bin/clic.js <url> '["expression", 1500, "expression"]'` evalue dans la
+  vraie page (une chaine = du JavaScript, un nombre = une attente en ms). Ce n'est pas un
+  banc mais un outil, a lancer a la main. Trois pieges deja payes : `/json/new` n'accepte
+  que **PUT** depuis Chrome 111 (en GET il rend une phrase d'erreur en texte brut, et
+  `JSON.parse` meurt dessus), il faut `--no-sandbox` ici, et `WebSocket` est un global de
+  Node depuis la 22 — rien a installer.
 - **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
   montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
   PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,
