@@ -851,7 +851,9 @@ function djBatRend() {
   var on = !!(DJ_LIVE && DJ && !DJ.fini);
   b.classList.toggle('on', on);
   if (!on) return;
-  b.classList.toggle('chaud', djEnnemiProche(DJ));
+  // L'AMBRE DIT « on ralentit », pas « un ennemi est la » : un coup encaisse ralentit
+  // aussi, et la jauge doit le montrer — sinon le battement double sans explication.
+  b.classList.toggle('chaud', djDanger(DJ));
   var i = b.children && b.children[0];
   if (i && i.style) i.style.width = Math.round(djLivePart(DJ, Date.now()) * 100) + '%';
 }

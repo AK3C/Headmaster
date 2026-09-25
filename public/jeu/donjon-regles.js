@@ -310,6 +310,40 @@ function djEnnemiProche(e) {
   });
 }
 
+/* ===================================== UN COUP ENCAISSE RALENTIT LE TOUR SUIVANT ===
+ * Ce qui met le jeu au ralenti, c'etait la DISTANCE et rien d'autre. Or on se prend des
+ * degats de choses qui ne sont pas a quatre cases : un piege a pics sous le pied, un
+ * rayon tire du fond d'un couloir, une attaque de salle. Le tour d'apres repartait donc
+ * a la vitesse de la promenade — une demi-seconde, quatre dixiemes stylet maintenu —
+ * alors qu'on vient justement d'apprendre qu'il se passe quelque chose. On perdait des
+ * points de vie sans avoir le temps de regarder d'ou ils venaient.
+ *
+ * Prendre un coup vaut donc ennemi proche, et pour UN tour : celui qui suit
+ * immediatement. C'est le temps qu'il faut pour lire le journal, voir le nombre rouge
+ * monter, et decider si l'on recule ou si l'on frappe.
+ *
+ * On le compte en TOURS et non en millisecondes : le jeu est au tour par tour, une
+ * horloge se decalerait du premier ralentissement qu'elle provoque. `e.blesse` retient
+ * le numero du tour ou le coup est tombe ; `djPas` incremente `e.tour` a la fin, donc
+ * l'ecart vaut 1 pendant tout le tour suivant, et 2 apres — c'est exactement la fenetre
+ * demandee.
+ */
+function djBlesse(e) { if (e) e.blesse = e.tour || 0; }
+
+/** A-t-on encaisse quelque chose au tour qui vient de se jouer ? */
+function djCoupRecent(e) {
+  if (!e || typeof e.blesse !== 'number') return false;
+  return ((e.tour || 0) - e.blesse) <= 1;
+}
+
+/**
+ * LE JEU DOIT-IL RALENTIR, ICI ET MAINTENANT ? Un ennemi a portee, ou un coup qu'on
+ * vient de prendre. C'est le seul point d'entree des deux cadences — le plancher du
+ * tour par tour et le battement du live —, pour que le danger veuille dire la meme
+ * chose dans les deux modes.
+ */
+function djDanger(e) { return djEnnemiProche(e) || djCoupRecent(e); }
+
 /* LE BATTEMENT DU MODE LIVE. Une demi-seconde quand la voie est libre — c'est la
  * vitesse a laquelle on traverse un couloir sans y penser — et DEUX SECONDES des qu'un
  * ennemi approche : le moment ou l'on veut regarder avant de bouger. Les memes valeurs
@@ -329,10 +363,10 @@ var DJ_PAS_CALME = 400;      // un tour, quand personne n'est en vue
 var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
 
 /** Le plus court qu'un tour puisse durer, ici et maintenant. */
-function djPlancher(e) { return djEnnemiProche(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
+function djPlancher(e) { return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
 
 /** Le temps d'un battement, ici et maintenant. */
-function djLiveDelai(e) { return djEnnemiProche(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
+function djLiveDelai(e) { return djDanger(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
 
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {
@@ -678,6 +712,9 @@ function djFrappe(e, a, c, mv) {
   if (!mv) return;
   var r = djDegats(a, c, mv, e.types, Math.random());
   c.pv = Math.max(0, c.pv - r.pts);
+  // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
+  // ou deja mort : ce qui compte est qu'il vienne de nous arriver quelque chose.
+  if (c.k === 'joueur' && r.pts > 0) djBlesse(e);
   /* LE COUP SE VOIT AVANT DE SE LIRE. Tout partait au meme instant : l'elan, le
    * clignotement de la cible et le nombre de degats se superposaient en un dixieme de
    * seconde, et avec plusieurs combattants dans le tour on ne savait plus qui avait
@@ -1289,6 +1326,8 @@ function djDeclenche(e, a, x, y) {
     var d = Math.max(2, Math.round(a.pvMax * 0.12));
     a.pv = Math.max(1, a.pv - d);
     a.touche = Date.now();
+    // le cas type : personne a l'horizon, et pourtant on vient de perdre des PV
+    djBlesse(e);
     djFlotte(e, a, '−' + d, '#ff9d8a');
     djDit(e, a.nom + ' marche sur des pics. −' + d + ' PV.', 'mal');
   } else if (p.t === 'sommeil') {

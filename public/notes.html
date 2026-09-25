@@ -141,6 +141,15 @@
   .cv s.x{position:absolute;right:6px;top:4px;margin:0;font:600 21px/1 var(--mono);color:#bdb6aa;
     padding:2px 6px;border-radius:6px}
   .cv s.x:hover{color:#fff;background:#c0433a}
+  /* TELECHARGER, en BAS a droite — a l'oppose de la corbeille. Deux cibles de 28 px
+     voisines en haut de la tuile, dont une qui supprime, c'est un doigt qui se trompe. */
+  .cv s.dl{position:absolute;right:5px;bottom:4px;margin:0;font:700 8.5px/1 var(--mono);
+    letter-spacing:.5px;color:#8b8479;padding:6px 7px;border-radius:7px;
+    background:#e7e2d9;border:1px solid #d7d2c8}
+  .cv s.dl:hover{color:#fff;background:#4f8be3;border-color:#4f8be3}
+  .cv s.dl.va{color:#fff;background:#4f8be3;border-color:#4f8be3}
+  /* le compte des pages laisse la place au bouton */
+  .cv s:not(.x):not(.dl){padding-right:30px}
   .cv .traits{position:absolute;left:20px;right:12px;top:52px;height:40%;opacity:.55}
   .cv .traits u{display:block;height:1.5px;background:#b9b3a8;border-radius:1px;margin-bottom:7px}
   .cv.neuf{background:#0a0f18;border:1px dashed #2a3a52;align-items:center;justify-content:center;
@@ -209,6 +218,9 @@
     text-decoration:none;background:#0b1018;border:1px solid #1c2836;
     font:700 12px/1 var(--mono);color:#46536a}
   .li u:active{color:#ffd9d4;border-color:#4a2020;background:#1a1013}
+  .li u.dl{width:auto;padding:0 9px;font-size:9px;letter-spacing:.5px}
+  .li u.dl:active{color:#cfe1ff;border-color:#2f4a6d;background:#101a28}
+  .li u.va{color:#08111c;background:var(--accent);border-color:var(--accent)}
   /* ---------- quelles matieres suivre ---------- */
   #suivis{margin-bottom:14px}
   #suivis[hidden]{display:none}
@@ -897,6 +909,10 @@ function tuileCarnet(c) {
     + '<div class="traits"><u style="width:92%"></u><u style="width:78%"></u><u style="width:86%"></u></div>'
     + `<s>${c.pages.length} p. · ${quand(c.modifie)}</s>`;
   el.onclick = async (ev) => {
+    if (ev.target.classList.contains('dl')) {
+      ev.stopPropagation();
+      return telechargeCarnet(c, ev.target);
+    }
     if (ev.target.classList.contains('x')) {
       ev.stopPropagation();
       if (!await demande('METTRE A LA CORBEILLE',
@@ -916,7 +932,299 @@ function tuileCarnet(c) {
   x.className = 'x'; x.textContent = '×';
   x.title = 'mettre a la corbeille';
   el.appendChild(x);
+  // le document ET ce qu'on a ecrit dessus, en un fichier — voir `telechargeCarnet`
+  const dl = document.createElement('s');
+  dl.className = 'dl'; dl.textContent = 'PDF';
+  dl.title = 'telecharger en PDF, avec mes modifications';
+  el.appendChild(dl);
   return el;
+}
+
+/* ======================================================================
+ * TELECHARGER UN CARNET EN PDF — le document ET ce qu'on a ecrit dessus.
+ *
+ * Le bouton est dans la LISTE, pas dans le carnet ouvert : c'est de la qu'on envoie un
+ * cours annote a quelqu'un ou qu'on le met a imprimer, et ouvrir six cents pages pour
+ * en demander une copie n'a pas de sens.
+ *
+ * CHAQUE PAGE SORT EN IMAGE, et c'est un choix. Un vrai calque pose sur le document
+ * d'origine — texte imprime toujours selectionnable, fichier de trois cents kilos —
+ * demanderait de reecrire l'encre en operateurs PDF : les courbes lissees du stylet, la
+ * transparence du surligneur, les caches blancs des lignes retouchees, et surtout les
+ * FONTES du document, qu'il faudrait extraire du source et reembarquer. Une image rend
+ * exactement ce qu'on voit a l'ecran, du premier coup, sans une ligne de bibliotheque
+ * en plus. Le prix, c'est le poids : d'ou une definition qui baisse quand le carnet
+ * grossit, et une question posee avant les gros.
+ * ====================================================================== */
+
+/** La largeur d'export, en pixels. Un polycopie entier ne peut pas etre servi a 150 dpi. */
+const largeurExport = (n) => (n <= 40 ? 1240 : n <= 150 ? 1000 : 820);
+
+/** « 12,4 Mo » — le poids d'un fichier, lisible. */
+const poids = (n) => (n < 1024 ? n + ' o'
+  : n < 1048576 ? Math.round(n / 1024) + ' ko'
+    : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo');
+
+/** Un export a la fois ; retaper le bouton l'arrete. */
+let EXPORT = null;
+
+/** Les octets d'une chaine, telle quelle : un PDF se compte en octets, pas en caracteres. */
+function octetsDe(s) {
+  const a = new Uint8Array(s.length);
+  for (let k = 0; k < s.length; k++) a[k] = s.charCodeAt(k) & 255;
+  return a;
+}
+
+/**
+ * Le papier, redessine sur le canvas.
+ *
+ * A l'ecran c'est un fond CSS (`background-image`), donc rien qu'un canvas porte : un
+ * carnet quadrille exporte sur du blanc n'est plus le meme carnet — on a ecrit SUR ces
+ * carreaux. Memes pas que le CSS, a la ligne pres.
+ */
+function papierSur(x, pap, W, H) {
+  if (pap === 'blanc') return;
+  x.save();
+  if (pap === 'points5') {
+    x.fillStyle = '#cfc9bc';
+    const r = Math.max(1, W * 0.0011);
+    for (let ty = 0.01684; ty < 1; ty += 0.01684) {
+      for (let tx = 0.02381; tx < 1; tx += 0.02381) {
+        x.beginPath(); x.arc(tx * W, ty * H, r, 0, 6.2832); x.fill();
+      }
+    }
+    x.restore();
+    return;
+  }
+  const ep = Math.max(1, Math.round(W / 900));
+  x.fillStyle = '#dcd7cb';
+  const pasY = pap === 'ligne8' ? 0.02694 : 0.01684;
+  for (let ty = pasY; ty < 1; ty += pasY) x.fillRect(0, Math.round(ty * H), W, ep);
+  if (pap !== 'ligne8') {
+    for (let tx = 0.02381; tx < 1; tx += 0.02381) x.fillRect(Math.round(tx * W), 0, ep, H);
+  }
+  x.restore();
+}
+
+/**
+ * LES FONTES DU DOCUMENT CHANGENT DE NOM A CHAQUE CHARGEMENT.
+ *
+ * pdf.js les installe sous `g_d<document>_f<fonte>`, ou le premier numero compte les
+ * PDF ouverts depuis que la page est la. Une ligne retouchee hier porte `g_d0_f6` ; si
+ * l'export est le troisieme document ouvert, la meme fonte s'appelle `g_d2_f6` et
+ * `familleRun` retombe sur un serif — la ligne sortirait dans une autre ecriture que
+ * celle qu'on a sous les yeux. Le numero de FONTE, lui, ne bouge pas d'un chargement a
+ * l'autre du meme fichier : seul le prefixe est a recaler.
+ */
+function recaleFontes(traits, prefixe) {
+  if (!prefixe) return traits;
+  return traits.map((t) => {
+    if (t.o !== 'txt' || !Array.isArray(t.r)) return t;
+    return { ...t, r: t.r.map((r) => (/^g_d\d+_f\d+$/.test(String(r.f))
+      ? { ...r, f: String(r.f).replace(/^g_d\d+_/, prefixe) } : r)) };
+  });
+}
+
+/**
+ * Les traits d'une page — y compris ce qui n'est pas encore parti au serveur : un cours
+ * annote dans le train doit sortir avec ses annotations.
+ *
+ * Les lignes `auto` sont ecartees : ce ne sont pas des modifications, c'est le texte du
+ * document que l'ecran se redessine a lui-meme. A l'export on garde les PIXELS du PDF,
+ * qui n'ont aucun ecart de fonte a rattraper ; seules les lignes vraiment retouchees
+ * portent leur cache et viennent par-dessus.
+ */
+async function traitsDePage(id, pid) {
+  let traits = [];
+  try {
+    const r = await api(`/api/notes/${id}/p/${pid}`);
+    if (Array.isArray(r.traits)) traits = r.traits;
+  } catch {}
+  try {
+    const l = await litLocal(id, pid);
+    if (l && !l.envoye && Array.isArray(l.traits)) traits = l.traits;
+  } catch {}
+  return traits.filter((t) => t && !t.auto);
+}
+
+/**
+ * Les morceaux colles dans une page sont des images. `traceUn` saute celles qui ne sont
+ * pas chargees et compte sur un redessin pour les rattraper — a l'export il n'y a pas de
+ * second passage, donc on les attend.
+ */
+function imagesPretes(traits) {
+  return Promise.all(traits.filter((t) => t.o === 'img' && t.src).map((t) => new Promise((ok) => {
+    let im = IMAGES_TRAITS.get(t.src);
+    if (!im) { im = new Image(); IMAGES_TRAITS.set(t.src, im); im.src = t.src; }
+    if (im.complete) return ok();
+    im.addEventListener('load', ok, { once: true });
+    im.addEventListener('error', ok, { once: true });
+    return undefined;
+  })));
+}
+
+/** Une feuille peinte EN ENTIER : le document dessous, notre encre dessus. */
+async function pageEnImage(c, i, doc, cv, larg) {
+  const num = !c.pdf ? 0 : (Array.isArray(c.fonds) ? Number(c.fonds[i]) || 0 : i + 1);
+  let page = null;
+  let pw = 595.276;
+  let ph = pw * ((c.ratios && c.ratios[i]) || A4);
+  if (num && doc) {
+    page = await doc.getPage(num);
+    const v1 = page.getViewport({ scale: 1 });
+    pw = v1.width; ph = v1.height;
+  }
+  const e = larg / pw;
+  const W = Math.max(1, Math.round(pw * e));
+  const H = Math.max(1, Math.round(ph * e));
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const x = cv.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, W, H);
+  let prefixe = '';
+  if (page) {
+    await page.render({ canvasContext: x, viewport: page.getViewport({ scale: e }) }).promise;
+    // le prefixe des fontes de CE chargement, lu sur la page qu'on vient de peindre
+    try {
+      const it = (await page.getTextContent()).items
+        .find((y) => /^g_d\d+_f\d+$/.test(String(y.fontName)));
+      if (it) prefixe = /^(g_d\d+_)/.exec(it.fontName)[1];
+    } catch {}
+  } else {
+    // une feuille inseree dans un PDF est du papier quadrille — comme a l'ecran
+    papierSur(x, c.pdf ? 'quadrille5' : (c.papier || 'quadrille5'), W, H);
+  }
+  const traits = recaleFontes(await traitsDePage(c.id, c.pages[i]), prefixe);
+  await imagesPretes(traits);
+  try { await document.fonts.ready; } catch {}
+  masquesDe(x, traits, W, H);
+  for (const t of traits) traceUn(x, t, W, H);
+  const jpeg = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.84));
+  return { w: W, h: H, pw, ph, jpeg: new Uint8Array(await jpeg.arrayBuffer()) };
+}
+
+/**
+ * Un PDF fait d'une image par page, ecrit octet par octet.
+ *
+ * Il se remplit AU FIL des pages : une table `xref` n'a besoin que des positions, et les
+ * objets d'une page ne dependent d'aucune autre — le sommaire, lui, est ecrit d'avance
+ * puisqu'on connait le nombre de feuilles. Un carnet de six cents pages ne tient donc
+ * jamais entier en memoire : chaque image est poussee puis oubliee.
+ */
+function ecrivainPdf(n) {
+  const parts = [];
+  const offsets = [];
+  let taille = 0;
+  const pousse = (u8) => { parts.push(u8); taille += u8.length; };
+  const txt = (s) => pousse(octetsDe(s));
+  const obj = (num, corps, flux) => {
+    offsets[num] = taille;
+    txt(num + ' 0 obj\n' + corps + '\n');
+    if (flux) { txt('stream\n'); pousse(flux); txt('\nendstream\n'); }
+    txt('endobj\n');
+  };
+  const rond = (v) => Math.round(v * 100) / 100;
+  txt('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, '<</Type/Catalog/Pages 2 0 R>>');
+  obj(2, '<</Type/Pages/Kids['
+    + Array.from({ length: n }, (unused, k) => (3 + k * 3) + ' 0 R').join(' ')
+    + ']/Count ' + n + '>>');
+  return {
+    page(k, pg) {
+      const rp = 3 + k * 3;
+      obj(rp, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + rond(pg.pw) + ' ' + rond(pg.ph) + ']'
+        + '/Resources<</XObject<</I ' + (rp + 2) + ' 0 R>>>>/Contents ' + (rp + 1) + ' 0 R>>');
+      const flux = 'q ' + rond(pg.pw) + ' 0 0 ' + rond(pg.ph) + ' 0 0 cm /I Do Q';
+      obj(rp + 1, '<</Length ' + flux.length + '>>', octetsDe(flux));
+      obj(rp + 2, '<</Type/XObject/Subtype/Image/Width ' + pg.w + '/Height ' + pg.h
+        + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '
+        + pg.jpeg.length + '>>', pg.jpeg);
+    },
+    fin() {
+      const debut = taille;
+      const total = 2 + n * 3;
+      let t = 'xref\n0 ' + (total + 1) + '\n0000000000 65535 f \n';
+      for (let k = 1; k <= total; k++) t += String(offsets[k] || 0).padStart(10, '0') + ' 00000 n \n';
+      t += 'trailer\n<</Size ' + (total + 1) + '/Root 1 0 R>>\nstartxref\n' + debut + '\n%%EOF\n';
+      txt(t);
+      return new Blob(parts, { type: 'application/pdf' });
+    },
+  };
+}
+
+/**
+ * Le carnet entier, en PDF. Rend le Blob — c'est `telechargeCarnet` qui l'enregistre,
+ * et le banc qui le relit avec pdf.js.
+ *
+ * Rien ici ne touche au carnet OUVERT : ni `CARNET`, ni `PAGES`, ni `DOCPDF`. On peut
+ * donc telecharger un cours pendant qu'on en annote un autre.
+ */
+async function carnetEnPdf(c, avance) {
+  const n = c.pages.length;
+  if (!n) throw new Error('carnet vide');
+  const larg = largeurExport(n);
+  const doc = c.pdf
+    ? await (await chargePdfjs()).getDocument({ url: `/api/notes/${c.id}/pdf` }).promise
+    : null;
+  const ecr = ecrivainPdf(n);
+  const cv = document.createElement('canvas');
+  try {
+    for (let i = 0; i < n; i++) {
+      if (avance && avance(i, n) === false) return null;
+      ecr.page(i, await pageEnImage(c, i, doc, cv, larg));
+    }
+  } finally {
+    cv.width = 0; cv.height = 0;
+    if (doc) { try { await doc.destroy(); } catch {} }
+  }
+  return ecr.fin();
+}
+
+/** Le nom du fichier : le titre du carnet, debarrasse de ce qu'un disque refuse. */
+const nomFichier = (t) => (String(t || 'carnet').replace(/[\\/:*?"<>|]/g, ' ')
+  .replace(/\s+/g, ' ').trim().slice(0, 80) || 'carnet') + '.pdf';
+
+/** Poser un fichier dans les telechargements. */
+function enregistre(blob, nom) {
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = nom;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+
+/** Le bouton de la liste : il annonce ce que ca coute, avance, et s'arrete si on le retape. */
+async function telechargeCarnet(c, bouton) {
+  if (EXPORT) { EXPORT.stop = true; dis('export arrete'); return; }
+  const n = c.pages.length;
+  // au-dela d'une poignee de feuilles on annonce la couleur : chaque page est une image,
+  // et un polycopie entier se compte en dizaines de megaoctets sur un telephone
+  if (n > 40 && !await demande('TELECHARGER EN PDF',
+    `« ${c.titre} » fait ${n} pages. Chacune sort en image, avec ce que tu as ecrit dessus`
+    + ' — compte une minute et quelques dizaines de megaoctets.', 'TELECHARGER')) return;
+  EXPORT = { id: c.id, stop: false };
+  if (bouton) bouton.classList.add('va');
+  dis('PDF : preparation…');
+  try {
+    const blob = await carnetEnPdf(c, (k) => {
+      if (EXPORT.stop) return false;
+      if (bouton) bouton.textContent = Math.round((k / n) * 100) + '%';
+      dis(`PDF : page ${k + 1} / ${n}`);
+      return true;
+    });
+    if (!blob) return;
+    enregistre(blob, nomFichier(c.titre));
+    dis('PDF enregistre — ' + poids(blob.size));
+  } catch (e) {
+    dis('PDF : echec — ' + ((e && e.message) || e));
+  } finally {
+    EXPORT = null;
+    if (bouton) { bouton.classList.remove('va'); bouton.textContent = 'PDF'; }
+  }
 }
 
 /* ---------- les matieres ---------- */
@@ -1014,10 +1322,15 @@ function rendClasseur(id) {
     li.innerHTML = `<span>${esc(c.titre)}</span>`
       + (ecrit ? '<em>&#9679;</em>' : '')
       + `<s>${c.pages.length} p.</s>`
+      + '<u class="dl" title="telecharger en PDF, avec mes modifications">PDF</u>'
       + '<u title="reprendre la version de Moodle et effacer mes traits">&#8635;</u>';
     li.onclick = (ev) => {
+      if (ev.target.classList.contains('dl')) {
+        ev.stopPropagation();
+        return telechargeCarnet(c, ev.target);
+      }
       if (ev.target.tagName === 'U') { ev.stopPropagation(); return versionBase(c); }
-      ouvreCarnet(c.id);
+      return ouvreCarnet(c.id);
     };
     el.appendChild(li);
   }

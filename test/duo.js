@@ -537,15 +537,31 @@ function jsonAmont(chemin) {
     page.duoApplique(DUO.etat(partie, false), false);
     ok('a mi-chemin, elle est a la moitie', jauge(), '50%');
 
+    /* LA CASE TIENT SUR UNE LIGNE : le plan de portee, le nom, puis la puissance. Le
+     * type n'y est plus ecrit — le FOND de la case porte sa couleur, et le mot a cote
+     * ne faisait que le repeter ; c'etait d'ailleurs lui qu'on sacrifiait en premier
+     * des que la plaque se serrait. */
     const boutons = els['#djA2'].kids;
     ok('les quatre attaques sont posees', boutons.length, 4);
-    const nomDe = (b) => (b.kids[0] || {}).textContent || '';
-    ok('une attaque a portee porte sa marque', nomDe(boutons[1]).startsWith('→ '), true);
-    ok('... et la case d en face n en porte pas', nomDe(boutons[0]), 'Charge');
-    // La pastille de type est en FRANCAIS : elle etait absente de la plaque distante.
-    const detail = (b) => ((b.kids[1] || {}).kids || []).map((x) => x.textContent);
-    ok('le type est dit, en francais', detail(boutons[0])[0], 'NORMAL');
-    ok('la puissance et les PP aussi', detail(boutons[0]).slice(-1)[0], '6 · 20/20');
+    const morceaux = (b) => b.kids.map((x) => x.className || '');
+    const nomDe = (b) => (b.kids.find((x) => x.className === 'n') || {}).textContent || '';
+    const valDe = (b) => (b.kids.find((x) => x.className === 'val') || {}).textContent;
+    // les deux dernieres cases sont VIDES — ce heros n'a que deux attaques —, et une
+    // case vide n'a pas de plan : elle n'a rien du tout.
+    const pleins = boutons.filter((b) => b.kids.length);
+    ok('chaque case porte son mini-plan de portee, contact compris',
+      pleins.length && pleins.every((b) => (b.kids[0] || {}).className === 'plan'), true);
+    // le plan d'un tir a dix cases allume trois cases, celui d'un contact une seule :
+    // c'est la LONGUEUR du trait qui dit la portee.
+    const allumees = (b) => (b.kids[0].kids || [])
+      .filter((c) => c.className === 'on').length;
+    ok('le tir a dix cases se dessine plus long que le coup au contact',
+      allumees(boutons[0]) + ' contre ' + allumees(boutons[1]), '1 contre 3');
+    ok('le nom est la, seul, sans la marque qui le rognait', nomDe(boutons[0]), 'Charge');
+    ok('la puissance est un morceau A ELLE, pas un bout de « 6 · 20/20 »',
+      String(valDe(boutons[0])), '6');
+    ok('... et les PP restent au pied, dans leur jauge',
+      morceaux(boutons[0]).includes('ppj'), true);
 
     // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
     page.duoApplique(DUO.etat(partie, false), false);

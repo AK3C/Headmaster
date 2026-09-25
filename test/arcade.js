@@ -2747,6 +2747,64 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         && ctx.djLivePart(e, 9999) === 1);
     e.acteurs.pop();
 
+    /* ------------------------- UN COUP ENCAISSE RALENTIT LE TOUR SUIVANT ---
+     * Le ralenti ne regardait que la DISTANCE. Or on prend des degats de choses qui ne
+     * sont pas a quatre cases : un piege a pics sous le pied, un rayon tire du fond
+     * d'un couloir. Le tour d'apres repartait a la vitesse de la promenade, alors qu'on
+     * vient justement d'apprendre qu'il se passe quelque chose.
+     */
+    ok('personne en vue, personne ne nous a touche : le jeu va vite',
+      ctx.djLiveDelai(e) + ' ms / plancher ' + ctx.djPlancher(e) + ' ms',
+      ctx.djLiveDelai(e) === 500 && ctx.djPlancher(e) === 400);
+
+    // un tireur invisible, loin, et qui meurt aussitot : seul compte le coup recu
+    {
+      const loin = perso('gnark', 8, 'ennemi', 0);
+      loin.x = e.acteurs[0].x + 9; loin.y = e.acteurs[0].y;   // bien au-dela de DJ_ALERTE
+      e.tour = 12;
+      ctx.djFrappe(e, loin, e.acteurs[0], loin.moves[0]);
+      ok('un coup encaisse vaut un ennemi proche, meme si le tireur est a neuf cases',
+        'ennemi proche : ' + ctx.djEnnemiProche(e) + ' | danger : ' + ctx.djDanger(e)
+          + ' -> ' + ctx.djLiveDelai(e) + ' ms',
+        ctx.djEnnemiProche(e) === false && ctx.djDanger(e) === true
+          && ctx.djLiveDelai(e) === 2000 && ctx.djPlancher(e) === 1500);
+      // ... et ca dure LE TOUR SUIVANT, pas davantage : `djPas` incremente `e.tour`
+      e.tour = 13;
+      ok('... le tour suivant est ralenti',
+        'tour ' + e.tour + ' (coup au 12) -> ' + ctx.djLiveDelai(e) + ' ms',
+        ctx.djLiveDelai(e) === 2000);
+      e.tour = 14;
+      ok('... et celui d apres reprend la vitesse de la promenade',
+        'tour ' + e.tour + ' -> ' + ctx.djLiveDelai(e) + ' ms',
+        ctx.djLiveDelai(e) === 500 && ctx.djPlancher(e) === 400);
+    }
+
+    // LE CAS QUI L'EXIGEAIT : un piege a pics, aucun ennemi nulle part.
+    {
+      const h = e.acteurs[0];
+      e.tour = 20;
+      e.pieges = {};
+      e.pieges[h.x + ',' + h.y] = { t: 'pics', vu: 0 };
+      ctx.djDeclenche(e, h, h.x, h.y);
+      e.tour = 21;
+      ok('des pics sous le pied ralentissent aussi, sans un ennemi a l horizon',
+        'ennemi proche : ' + ctx.djEnnemiProche(e) + ' -> ' + ctx.djLiveDelai(e) + ' ms',
+        ctx.djEnnemiProche(e) === false && ctx.djLiveDelai(e) === 2000);
+      e.pieges = {};
+      e.tour = 30;
+    }
+    // un coup porte a un ENNEMI ne ralentit rien : c'est nous qui frappons
+    {
+      const sac = perso('gnark', 8, 'ennemi', 0);
+      sac.x = e.acteurs[0].x + 9; sac.y = e.acteurs[0].y;
+      e.acteurs.push(sac);
+      ctx.djFrappe(e, e.acteurs[0], sac, e.acteurs[0].moves[0]);
+      e.tour = 31;
+      ok('... mais frapper un ennemi ne ralentit rien : c est nous qui portons le coup',
+        ctx.djLiveDelai(e) + ' ms', ctx.djLiveDelai(e) === 500);
+      e.acteurs.pop();
+    }
+
     // EN TOUR PAR TOUR, L'HORLOGE N'EXISTE PAS. C'est la seule chose qui distingue les
     // deux modes, et elle doit se lire dans une fonction, pas dans un minuteur.
     ctx.DJ_LIVE = false;
@@ -3273,15 +3331,16 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         allumees(ctx.DJ_P_SALLE) === 24 && allumees(ctx.DJ_P_VOISINS) === 8
           && allumees(ctx.DJ_P_FLANCS) === 3);
 
-      console.log('   DEBUG ' + [['devant',ctx.DJ_P_DEVANT],['deux',ctx.DJ_P_DEUX],
-        ['ligne',ctx.DJ_P_LIGNE],['flancs',ctx.DJ_P_FLANCS],['voisins',ctx.DJ_P_VOISINS],
-        ['salle',ctx.DJ_P_SALLE]].map(([n2,p2]) => n2 + '=' + cases(plan(p2)).map((c) => c === 'on' ? '#' : c === 'moi' ? 'O' : '.').join('')).join('\n   DEBUG '));
+      /* LE SEPARATEUR N'EST PAS DECORATIF : colles bout a bout, les noms de classe se
+       * confondent — `on`+`on` donne la meme chaine que `''`+`onon` — et deux plans
+       * differents se comptaient comme un seul. */
+      const dessin = (p) => cases(plan(p))
+        .map((c) => (c === 'on' ? '#' : c === 'moi' ? 'O' : '.')).join('');
       ok('... et deux portees ne se dessinent jamais pareil',
-        'sept portees, ' + new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE,
-          ctx.DJ_P_FLANCS, ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE]
-          .map((p) => cases(plan(p)).join(''))).size + ' dessins',
+        [ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE, ctx.DJ_P_FLANCS]
+          .map(dessin).map((d) => d.slice(0, 15)).join(' | '),
         new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE, ctx.DJ_P_FLANCS,
-          ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE].map((p) => cases(plan(p)).join(''))).size === 6);
+          ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE].map(dessin)).size === 6);
 
       /* LE TIR AMI NE S'ALLUME QUE QUAND IL EST VRAI. Trente-cinq attaques peuvent
        * toucher un allie ; un avertissement permanent sur toutes ne voudrait rien
