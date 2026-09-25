@@ -548,7 +548,7 @@ et la fermeture de l'arcade laisse le silence derriere elle.
 
 ---
 
-## 41 — Dix biomes, et les Pokemon qui vont avec  ·  LONG  ·  LIBRE
+## 41 — Dix biomes, et les Pokemon qui vont avec  ·  LONG  ·  PRIS — Altaria 25/09 12:12
 
 **Le vrai jeu.** Un donjon se reconnait en une image, et ce n'est pas qu'une question de
 couleur : le Mont Braise n'a pas les habitants de la Foret de Jade. Le decor et la faune
