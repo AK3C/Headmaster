@@ -4382,5 +4382,105 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         && ctx.DJ_TIRAGE.includes('lunettes'));
   }
 
+  /* ====================================================== LA PRECISION (objectif 12) ===
+   *
+   * Tout touchait, toujours, des deux cotes : la fiche d'une attaque n'avait pas le
+   * moindre champ de precision. Le travail est d'abord dans le TUYAU — il faut faire
+   * voyager un nombre de plus depuis la table de la ROM jusqu'a `a.moves` —, et c'est
+   * la que ca se casse en silence : un champ oublie dans `djMovesDe` ne se voit pas,
+   * il rend juste `undefined`, et `undefined >= 100` etant faux, TOUTES les attaques
+   * se mettraient a rater. */
+  {
+    const M = require('../lib/moveset');
+    const T = require('../lib/moves-pmd.json');
+
+    ok('la table de la ROM porte une precision, et elle n est pas toujours de cent',
+      'Charge ' + T.table.tackle.pr + ' % · Fatal-Foudre ' + T.table.thunder.pr
+        + ' % · Giga Impact ' + T.table.gigaimpact.pr + ' %',
+      T.table.tackle.pr === 95 && T.table.thunder.pr === 73
+        && Object.values(T.table).filter((x) => x.pr).length >= 250);
+
+    /* LE PLANCHER A 70 %. Danse-Fleurs est a 34 % chez eux : un tour sur trois perdu
+     * dans un donjon sans soin ne se paie pas comme dans un combat classique ou l'on
+     * recommence. C'est l'attenuation qu'on se donne, et elle vit dans le tuyau pour
+     * que le nombre affiche soit le nombre joue. */
+    const basses = Object.keys(T.table).filter((k) => T.table[k].pr && T.table[k].pr < 70);
+    ok('... et aucune attaque ne descend sous le plancher une fois dans le jeu',
+      basses.length + ' sous 70 % dans la ROM, relevees a '
+        + M.precision(basses[0], {}) + ' %',
+      basses.length > 0 && basses.every((k) => M.precision(k, {}) === 70));
+
+    ok('une attaque nee apres Donjon Mystere prend celle de Showdown',
+      'inconnue a 100 : ' + M.precision('zzz', { accuracy: 100 })
+        + ' · a 55 : ' + M.precision('zzz', { accuracy: 55 })
+        + ' · « ne rate jamais » : ' + M.precision('zzz', { accuracy: true }),
+      M.precision('zzz', { accuracy: 100 }) === 100
+        && M.precision('zzz', { accuracy: 55 }) === 70
+        && M.precision('zzz', { accuracy: true }) === 100);
+
+    // LE TUYAU, JUSQU'AU BOUT : c'est `djMovesDe` qui remplit `a.moves`, et un champ
+    // oublie la rendrait toutes les attaques ratables.
+    const avant = ctx.DJ_APPRIS.pousse;
+    ctx.DJ_APPRIS.pousse = [{ i: 'x', m: 'Essai', t: 'Normal', c: 'phy', p: 10, pp: 9,
+      pt: ctx.DJ_P_DEVANT, n: 1, pr: 73 }];
+    const mv = ctx.djMovesDe('pousse', 10)[0];
+    ok('la precision arrive jusqu a la fiche de combat', mv.pr, 73);
+    ctx.DJ_APPRIS.pousse = avant;
+    ok('... et une fiche fabriquee a la main ne rate pas faute d avoir declare le champ',
+      ctx.djMovesDe('mousse', 10)[0].pr, 100);
+
+    // LE TIRAGE. `djAtteint` prend son hasard en argument, comme `djDegats` : c'est ce
+    // qui permet de le mesurer sans jouer mille tours.
+    ok('une attaque a 73 % touche en dessous de 73 et rate au-dessus',
+      'a 72 : ' + ctx.djAtteint(null, { pr: 73 }, 72)
+        + ' · a 73 : ' + ctx.djAtteint(null, { pr: 73 }, 73),
+      ctx.djAtteint(null, { pr: 73 }, 72) === true
+        && ctx.djAtteint(null, { pr: 73 }, 73) === false);
+    ok('... celle a cent ne rate jamais, quel que soit le tirage',
+      ctx.djAtteint(null, { pr: 100 }, 99.9), true);
+    // LES LUNETTES : l'objet tenu ecrit en livrant le sac, sans effet jusqu'a
+    // aujourd'hui faute d'un rate a empecher.
+    ok('... et les lunettes l annulent',
+      'sans : ' + ctx.djAtteint({}, { pr: 40 }, 99)
+        + ' · avec : ' + ctx.djAtteint({ tenu: { t: 'lunettes' } }, { pr: 40 }, 99),
+      ctx.djAtteint({}, { pr: 40 }, 99) === false
+        && ctx.djAtteint({ tenu: { t: 'lunettes' } }, { pr: 40 }, 99) === true);
+
+    /* CE QUI NE SE NEGOCIE PAS : un coup manque CONSOMME le tour et le PP. Sinon rater
+     * ne coute rien, et la precision n'est qu'une animation. */
+    {
+      const c2 = { w: 10, h: 5, mur: new Uint8Array(50).fill(1) };
+      for (let x = 1; x < 9; x++) for (let y = 1; y < 4; y++) c2.mur[y * 10 + x] = 0;
+      c2.salles = [{ x: 1, y: 1, w: 8, h: 3 }];
+      const e = { carte: c2, vu: new Uint8Array(50), etage: 1, tour: 0, journal: [],
+        flottants: [], coups: [], traits: [], types: {}, escalier: { x: -9, y: -9 },
+        fini: '', acteurs: [], sac: [], sol: {} };
+      const moi = perso('pousse', 10, 'joueur', 1);
+      const lui = perso('gnark', 10, 'ennemi', 0);
+      moi.x = 2; moi.y = 2; moi.dir = ctx.djLigne(1, 0);
+      lui.x = 3; lui.y = 2;
+      e.acteurs.push(moi, lui);
+      moi.moves = [{ id: 'x', nom: 'Essai', type: 'Normal', cat: 'phy', p: 10, pp: 9,
+        reste: 9, portee: ctx.DJ_P_DEVANT, tous: 0, y: 1, pr: 0.0001 }];
+      const pv = lui.pv, lignes = e.journal.length;
+      ctx.djAgit(e, moi, { t: 'attaque', i: 0 });
+      ok('un coup manque consomme le PP et laisse la cible intacte',
+        'PP ' + moi.moves[0].reste + '/9 · PV ' + lui.pv + '/' + pv
+          + ' · dit : ' + (e.journal.length > lignes),
+        moi.moves[0].reste === 8 && lui.pv === pv && e.journal.length > lignes);
+      ok('... et il se voit au-dessus de la tete, le journal defilant',
+        (e.flottants[e.flottants.length - 1] || {}).t, 'raté');
+    }
+
+    /* L'IA RATE AUSSI. Un rate reserve au joueur serait une difficulte deguisee — et
+     * comme le tirage vit dans `djFrappe`, par ou tout le monde passe, c'est gratuit :
+     * ce controle verifie qu'on ne l'a pas contourne quelque part. */
+    const src = require('fs').readFileSync(
+      require('path').join(__dirname, '..', 'public', 'jeu', 'donjon-regles.js'), 'utf8');
+    ok('le tirage est dans djFrappe, par ou passent le joueur ET l ennemi',
+      'appels a djAtteint : ' + (src.match(/djAtteint\(/g) || []).length,
+      (src.match(/djAtteint\(/g) || []).length === 2);
+  }
+
   console.log(`\n${n} controles.`);
 })();
