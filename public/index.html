@@ -267,6 +267,20 @@
     padding-top:env(safe-area-inset-top);
     background:var(--bg);display:flex}
   #code[hidden]{display:none}
+  /* L'APP SOUS UN UNIVERS N'EST PLUS PEINTE.
+     Le carnet et l'atelier sont poses PAR-DESSUS la grille (`inset:0`), et la grille
+     restait dessous, entiere et peinte : cinq colonnes, le flux et ses images, plus le
+     cadre de l'univers au-dessus. Safari compose donc deux pages completes l'une sur
+     l'autre, et quand la memoire graphique manque il abandonne des couches — le code de
+     l'editeur disparait alors que le curseur y clignote toujours, et l'app derriere
+     n'apparait qu'a moitie. Mesure d'Antoine, 27 septembre 2026 : `/code.html` SEUL
+     dans un onglet neuf s'affiche parfaitement, le meme atelier dans l'app noircit.
+     `visibility:hidden` et non `display:none` : la mise en page est conservee au pixel
+     (donc rien ne saute au retour, et les mesures des bancs restent vraies), l'etat vit,
+     le flux SSE n'est pas coupe — on cesse seulement de peindre ce que personne ne voit.
+     Le bandeau des espaces en est EXCLU : `tab` l'ouvre depuis l'atelier. */
+  #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
+  #v2.univ > #web, #v2.univ > #agents{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
      agents — on la reconnait sans lire son nom */
@@ -7289,6 +7303,14 @@ let NOTES_DEPUIS = null;     // l'espace d'ou l'on vient, pour que `n` y ramene
  * ne recharge rien. La page du carnet, elle, n'est chargee qu'a la premiere bascule —
  * personne ne doit payer un iframe pour ouvrir un fichier.
  */
+/** Un univers plein ecran est-il a l'ecran ? Alors on ne peint plus la grille dessous. */
+function majUniv() {
+  const v = $('#v2'), n = $('#notes');
+  if (!v || !v.classList) return;
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON;
+  v.classList.toggle('univ', couvert);
+}
+
 function showNotes(on) {
   const box = $('#notes');
   if (!box) return;
@@ -7301,6 +7323,7 @@ function showNotes(on) {
     NOTES_CHARGE = true;
   }
   box.hidden = !on;
+  majUniv();
   // UN SEUL UNIVERS A L'ECRAN. L'atelier se retirait parce qu'il suivait le projet
   // regarde ; il ne le suit plus, c'est donc au carnet de lui laisser la place — sinon
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
@@ -7721,6 +7744,7 @@ function showCode(on) {
       if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
     }
   }
+  majUniv();
   if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
   majFocusCode();
   renderWs();                       // la vignette ATELIER s'allume, ou s'eteint
