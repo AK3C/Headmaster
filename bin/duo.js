@@ -428,6 +428,26 @@ async function route(req, res) {
     return envoieJson(res, 200, { ok: true, tour: P.e.tour });
   }
 
+  /* RANGER SES ATTAQUES (objectif 15). Ce n'est pas une intention de tour : ca ne fait
+   * partir personne et ca marche MONDE GELE — c'est meme son cas principal, la reponse
+   * a « laquelle oublier ? ». D'ou une route a part de `/api/choix`. On diffuse tout de
+   * suite : la plaque de l'autre doit voir l'ordre changer, et la fenetre de celui qui
+   * vient de repondre doit se refermer. */
+  if (req.method === 'POST' && p === '/api/attaques') {
+    const d = await corps(req);
+    const j = +d.j === 2 ? 2 : 1;
+    P.vus[j] = Date.now();
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    try {
+      DUO.attaques(P.ctx, P.e, j, d);
+      diffuse(false);
+    } catch (e) {
+      const rendue = casse('les attaques', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
+    }
+    return envoieJson(res, 200, { ok: true });
+  }
+
   // LE RYTHME SE CHANGE A DEUX. N'importe lequel des deux ecrans peut repasser en tour
   // par tour : c'est une partie entre amis, pas un match — celui qui veut souffler doit
   // pouvoir le demander sans passer par l'autre.
@@ -522,6 +542,18 @@ setInterval(() => {
   // moment ou elle fait partir le tour. Laisser celle-ci resoudre en plus, c'est deux
   // horloges qui se marchent dessus — un tour partait parfois 160 ms apres le
   // precedent, soit sous le plancher, et le jeu avait des a-coups.
+  /* LE MONDE GELE AVANCE DANS LES DEUX MODES. Cette horloge-ci est la seule qui tourne
+   * en tour par tour : sans elle, une scene d'evolution — ou une question « laquelle
+   * oublier ? » — restait figee POUR TOUJOURS des que le live etait coupe et que les
+   * deux joueurs etaient la (l'autre tick s'arrete a `P.live`, celui-ci sortait sur
+   * `vides.length`). Une seconde de grain suffit : la scene dure cinq secondes et demie,
+   * le compte a rebours de la question vingt-cinq. */
+  if (DUO.gele(P.ctx, P.e)) {
+    try { if (DUO.evolue(P.ctx, P.e, Date.now())) diffuse(false); }
+    catch (e) { casse('la scene', e); }
+    P.e.bat = Date.now();
+    return;
+  }
   if (P.live) return;
   const vides = absents();
   if (!vides.length) return;

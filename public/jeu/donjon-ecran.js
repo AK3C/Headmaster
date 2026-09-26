@@ -33,6 +33,19 @@
  * jouer, sur aucun des deux ecrans. Le coequipier, lui, ne l'est que quand on joue seul. */
 function djTenuParIA(a) { return djAllieIA(a) || !!(DJ_SOLO && a && a.joueur === 2); }
 function djPoseChoix(a, choix) { djChoisit(a, choix); }
+/* LA TROISIEME ACCROCHE DE LA PLAQUE. Ranger ses attaques ne passe pas par un choix de
+ * tour : ici on ecrit dans la partie qu'on a sous la main, en ligne on le demande au
+ * salon (`duo-client.js` definit la meme fonction autrement). */
+function djMovEnvoie(d) {
+  if (!DJ || !d) return;
+  var a = djJoueur(d.j);
+  if (d.quoi === 'oubli') djOubliRepond(DJ, d.j, d.i);
+  else if (d.quoi === 'ordre') djMoveEchange(a, d.i, d.k);
+  else if (d.quoi === 'coupe') djMoveCoupe(a, d.i, d.on);
+  if (!DJ.oubli) DJ_MOV_Q = 0;
+  djMovRend();
+  djRendBas();
+}
 
 function djRendBas() {
   var pan1 = $('#djP1');
@@ -543,6 +556,9 @@ function djBoucle() {
      * qu'on lui donne l'heure en local. Elle rend `true` au moment de la bascule et a la
      * fin : c'est le seul instant ou la plaque du bas change de Pokemon. */
     if (djEvoAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
+    // SANS REPONSE, LE MONDE REPART. C'est la contrepartie du gel : ici l'horloge est
+    // celle de la page, en ligne c'est celle du salon.
+    if (djOubliAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
     djDessine();
     // LE SON SUIT LE DESSIN, et pour la meme raison : en ligne, les decisions sont
     // prises sur le VPS — seul l'ecran voit ce qui arrive, seul lui peut le sonner.
@@ -596,6 +612,7 @@ function carteDonjon(mode) {
 
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
 if ($('#djSacX')) $('#djSacX').onclick = djSacFerme;
+if ($('#djMovX')) $('#djMovX').onclick = djMovBouton;
 try { DJ_SOLO = localStorage.getItem('pd_dj_solo') === '1'; } catch (err) {}
 function djSoloMaj() {
   var b = $('#djSolo');

@@ -424,8 +424,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <!-- LA FENETRE DU SAC. Huit cases partagees par l'equipe ; `djSacRend` (dans le RENDU)
      la remplit, donc l'ami voit exactement la meme. Elle recouvre la plaque du bas et
      non l'ecran entier : on choisit un objet en regardant encore le donjon. -->
+<!-- LA FENETRE DES ATTAQUES (objectif 15). Un appui long sur une case de la plaque
+     l'ouvre pour RANGER — monter une attaque, en couper une que la machine ne doit plus
+     lancer ; elle s'ouvre TOUTE SEULE, le monde arrete, quand une cinquieme attaque
+     arrive et qu'il faut dire laquelle on oublie. Meme fichier de rendu que le sac,
+     donc meme fenetre chez l'ami. -->
+<div id="djMov"><div class="dedans">
+  <div class="haut"><span id="djMovT">ATTAQUES</span><button id="djMovX">fermer</button></div>
+  <div class="cases" id="djMovC"></div>
+</div></div>
 <div id="djSac"><div class="dedans">
-  <div class="haut"><span id="djSacT">SAC</span><button id="djSacX">fermer</button></div>
+  <div class="haut"><span id="djSacT">SAC</span><button id="djSacV" hidden title="au comptoir : utiliser ou revendre">UTILISER</button><button id="djSacX">fermer</button></div>
   <div class="cases" id="djSacC"></div>
 </div></div>
     <div class="jr j1" id="djP1">

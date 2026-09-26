@@ -852,9 +852,15 @@ function djAgit(e, a, choix) {
    * ligne sans une ligne de reseau en plus : il part par `/api/choix`, l'arbitre le
    * joue, et les deux ecrans voient le resultat dans le meme bulletin. */
   if (choix.t === 'objet') { djUtilise(e, a, choix.i); return; }
+  // VENDRE est un choix comme utiliser : il coute le tour, et il part par le meme
+  // tuyau — le salon n'a rien a apprendre de plus pour que la boutique marche a deux.
+  if (choix.t === 'vendre') { if (djAuComptoir(e, a)) djVend(e, a, choix.i); return; }
   if (choix.t === 'attaque') {
     var mv = a.moves[choix.i];
-    if (!mv || mv.reste <= 0) return;
+    // COUPEE, ELLE NE PART PAS — de la case grisee comme du reseau. La machine la saute
+    // deja (`djMeilleure`) ; ici c'est le garde-fou du salon, qui recoit des numeros de
+    // case sans savoir d'ou ils viennent.
+    if (!mv || mv.reste <= 0 || mv.off) return;
     var cibles = djCibles(e, a, mv);
     if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
     mv.reste--;
@@ -1093,7 +1099,8 @@ function djTirPossible(e, a, proie) {
   var garde = a.dir;
   for (var i = 0; i < a.moves.length; i++) {
     var mv = a.moves[i];
-    if (!mv || mv.reste <= 0 || mv.portee === DJ_P_DEVANT || mv.portee === DJ_P_COIN) continue;
+    if (!mv || mv.reste <= 0 || mv.off) continue;
+    if (mv.portee === DJ_P_DEVANT || mv.portee === DJ_P_COIN) continue;
     // une portee droite se vise : on ne peut tirer que si la proie est SUR un des huit axes
     if (mv.portee === DJ_P_LIGNE || mv.portee === DJ_P_DEUX || mv.portee === DJ_P_FLANCS) {
       var dx = proie.x - a.x, dy = proie.y - a.y;
@@ -1310,7 +1317,9 @@ function djPartenaire(e, a) {
 function djMeilleure(e, a, cible) {
   var best = -1, score = 0;
   (a.moves || []).forEach(function (m, i) {
-    if (!m || m.reste <= 0) return;
+    // COUPEE, ELLE N'EXISTE PLUS POUR LA MACHINE — c'est tout l'objet du drapeau : on
+    // coupe Seisme pour que le coequipier cesse d'arroser l'equipe avec.
+    if (!m || m.reste <= 0 || m.off) return;
     var eff = djEff(e.types, m.type, cible.types);
     var stab = (a.types || []).indexOf(m.type) >= 0 ? 1.4 : 1;
     var v = m.p * eff * stab;
@@ -1465,16 +1474,25 @@ function djMovesDe(id, niveau) {
     });
   }
   if (!dispo.length) dispo = tout.slice(0, 1);
-  return dispo.slice(-4).map(function (m) {
-    return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, pp: m.pp, reste: m.pp, niv: m.n,
-      portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1,
-      // ce que l'attaque peut poser : le champ vient de la table de Showdown par
-      // `lib/moveset.js`, et sans cette ligne il s'arretait au repertoire.
-      statut: m.s || '',
-      // et sa chance de toucher. 100 par defaut : une fiche fabriquee a la main — le
-      // banc, un essai — ne doit pas rater faute d'avoir declare un champ.
-      pr: m.pr === undefined ? 100 : m.pr };
-  });
+  return dispo.slice(-4).map(djMoveFiche);
+}
+
+/** LA FICHE DE COMBAT D'UNE ATTAQUE, a partir de sa ligne du repertoire. Elle etait
+ *  ecrite dans `djMovesDe` et n'en sortait jamais : depuis qu'on choisit ce qu'on
+ *  oublie (objectif 15), une attaque apprise arrive SEULE, sans qu'on refasse la
+ *  liste des quatre. */
+function djMoveFiche(m) {
+  return { id: m.i, nom: m.m, type: m.t, cat: m.c, p: m.p, pp: m.pp, reste: m.pp, niv: m.n,
+    portee: m.pt || DJ_P_DEVANT, tous: m.tt ? 1 : 0, y: m.y || 1,
+    // ce que l'attaque peut poser : le champ vient de la table de Showdown par
+    // `lib/moveset.js`, et sans cette ligne il s'arretait au repertoire.
+    statut: m.s || '',
+    // et sa chance de toucher. 100 par defaut : une fiche fabriquee a la main — le
+    // banc, un essai — ne doit pas rater faute d'avoir declare un champ.
+    pr: m.pr === undefined ? 100 : m.pr,
+    // DESACTIVEE : on la garde, on ne la lance plus. C'est le drapeau que le coequipier
+    // tenu par la machine respecte (`djMeilleure`, `djTirPossible`).
+    off: 0 };
 }
 
 /** Le tableau d'apprentissage d'une espece, tire une fois puis garde. */
@@ -1575,17 +1593,151 @@ function djMonte(e, a) {
   djStats(a);
   a.pv = Math.min(a.pvMax, a.pv + (a.pvMax - avant));
   djDit(e, a.nom + ' passe au niveau ' + a.niveau + ' !', 'bien');
-  // LES NOUVELLES ATTAQUES. On ne remplace pas la liste en silence : savoir qu'on vient
-  // d'apprendre quelque chose est la moitie du plaisir de monter d'un niveau.
+  /* LES NOUVELLES ATTAQUES. Elles passaient par `djMovesDe`, qui REFAIT la liste des
+   * quatre dernieres apprises : la cinquieme entrait, la plus ancienne sautait, et
+   * personne n'etait consulte — on decouvrait vingt tours plus tard qu'on avait perdu
+   * Tranch'Herbe. Pire depuis qu'on range ses cases : refaire la liste effacait l'ordre
+   * choisi et les attaques coupees. On ajoute donc une attaque A LA FOIS, et quand les
+   * quatre cases sont prises, ON DEMANDE (objectif 15). */
   var neuves = (DJ_APPRIS[a.espece] || []).filter(function (m) { return m.n === a.niveau; });
-  if (neuves.length) {
-    var garde = {};
-    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
-    a.moves = djMovesDe(a.espece, a.niveau);
-    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
-    neuves.forEach(function (m) { djDit(e, a.nom + ' apprend ' + m.m + ' !', 'bien'); });
-  }
+  neuves.forEach(function (m) {
+    var mv = djMoveFiche(m);
+    a.moves = a.moves || [];
+    if (a.moves.length < 4) {
+      a.moves.push(mv);
+      djDit(e, a.nom + ' apprend ' + mv.nom + ' !', 'bien');
+      return;
+    }
+    djOubliDemande(e, a, mv);
+  });
   djEvolue(e, a);
+}
+
+/* =============================================== GERER SES ATTAQUES (15) ======
+ * TROIS GESTES, ET UN SEUL EST UNE QUESTION.
+ *
+ * REORDONNER et COUPER ne coutent rien : ce sont des cases qu'on range, le tour ne part
+ * pas, et la partie ne s'arrete pas. Couper sert a UNE chose et c'est pour elle qu'on
+ * l'a ecrit — le coequipier tenu par la machine cesse de lancer Seisme, qui arrose
+ * l'equipe autant que l'ennemi (`djMeilleure`, `djTirPossible`).
+ *
+ * CHOISIR CE QU'ON OUBLIE, c'est autre chose : ca arrive au milieu d'une descente, et
+ * LE MONDE S'ARRETE — comme pour l'evolution, et par la meme fonction (`djGele`). C'est
+ * un choix demande par Antoine contre ce que la feuille proposait (« l'arbitre ne
+ * l'attend pas »), et il a raison sur le fond : en live, une question qui laisse le
+ * donjon tourner se repond en se faisant mordre, donc ne se repond pas — on tape la
+ * premiere case pour revenir au jeu, ce qui est le contraire de choisir.
+ *
+ * MAIS UN MONDE GELE DOIT TOUJOURS REPARTIR. A deux, la question ne s'affiche que chez
+ * le joueur concerne : si c'est lui qui a pose sa tablette, l'autre regarderait un
+ * donjon immobile sans rien pouvoir y faire. D'ou `DJ_OUBLI_DELAI` — passe ce delai on
+ * applique le defaut d'avant (la plus ancienne saute) et la partie reprend. Ce n'est
+ * pas une commodite, c'est la condition pour qu'on ait le droit de geler.
+ */
+var DJ_OUBLI_DELAI = 25000;
+
+/** L'acteur qui doit repondre, ou rien. */
+function djOubliQui(e) {
+  if (!e || !e.oubli) return null;
+  return djEquipe(e).filter(function (x) { return x.joueur === e.oubli.joueur; })[0] || null;
+}
+
+/** LA PLUS ANCIENNE APPRISE — le defaut, et c'est exactement ce que faisait `djMovesDe`
+ *  avant qu'on demande quoi que ce soit : elle garde les quatre DERNIERES. */
+function djOubliVieille(a) {
+  var best = 0, niv = 1e9;
+  (a.moves || []).forEach(function (m, i) {
+    if (m && (m.niv || 0) < niv) { niv = m.niv || 0; best = i; }
+  });
+  return best;
+}
+
+/** POSER LA QUESTION — ou la trancher tout de suite quand personne n'est la pour y
+ *  repondre : une recrue tenue par la machine ne gele pas la partie. */
+function djOubliDemande(e, a, mv) {
+  var machine = (typeof djTenuParIA === 'function') ? djTenuParIA(a) : djAllieIA(a);
+  if (machine) return djOubliEchange(e, a, mv, djOubliVieille(a));
+  var q = { joueur: a.joueur, nom: a.nom, neuve: mv, t0: Date.now() };
+  // DEUX DANS LE MEME TOUR FONT LA QUEUE, comme les evolutions : deux fenetres l'une
+  // sur l'autre, on repond a la mauvaise.
+  if (e.oubli) { e.oubliFile = e.oubliFile || []; e.oubliFile.push(q); return false; }
+  e.oubli = q;
+  djDit(e, a.nom + ' veut apprendre ' + mv.nom + ' — mais il connaît déjà quatre attaques.', 'bien');
+  return true;
+}
+
+/** L'ECHANGE LUI-MEME. LA NEUVE PREND LA CASE DE CELLE QU'ON JETTE : la ranger a la fin
+ *  redefaire l'ordre qu'on vient de choisir, et la case qu'on visait au doigt ne serait
+ *  plus la meme au tour suivant. */
+function djOubliEchange(e, a, mv, i) {
+  if (!a || !a.moves || i < 0 || i >= a.moves.length) return false;
+  var vieux = a.moves[i];
+  // une attaque coupee qu'on remplace rend sa case ALLUMEE : on n'herite pas du reglage
+  // de celle qu'on vient de jeter, c'est une autre attaque.
+  a.moves[i] = mv;
+  djDit(e, a.nom + ' oublie ' + vieux.nom + ' et apprend ' + mv.nom + ' !', 'bien');
+  return true;
+}
+
+/** La suivante de la file, s'il y en avait deux. */
+function djOubliSuivant(e) {
+  e.oubli = null;
+  if (e.oubliFile && e.oubliFile.length) {
+    e.oubli = e.oubliFile.shift();
+    e.oubli.t0 = Date.now();
+    djDit(e, e.oubli.nom + ' veut aussi apprendre ' + e.oubli.neuve.nom + '.', 'bien');
+  }
+}
+
+/**
+ * LA REPONSE. `i` vaut la case qu'on sacrifie, ou -1 pour renoncer a la neuve — le
+ * deuxieme choix existe parce qu'il est parfois le bon : quatre attaques bien choisies
+ * valent mieux qu'une cinquieme qu'on n'a pas demandee.
+ *
+ * `joueur` est verifie : a deux, chacun repond POUR SOI. Sans ce test, un client
+ * bavard pourrait trancher le repertoire de l'autre.
+ */
+function djOubliRepond(e, joueur, i) {
+  if (!e || !e.oubli) return false;
+  if (joueur !== undefined && joueur !== null && +joueur !== +e.oubli.joueur) return false;
+  var a = djOubliQui(e);
+  var mv = e.oubli.neuve;
+  if (!a) { djOubliSuivant(e); return true; }
+  if (i >= 0) djOubliEchange(e, a, mv, i);
+  else djDit(e, a.nom + ' renonce à apprendre ' + mv.nom + '.', '');
+  djOubliSuivant(e);
+  return true;
+}
+
+/** PERSONNE N'A REPONDU. On retombe sur le comportement d'avant l'objectif, et le monde
+ *  repart — c'est ce qui autorise a l'avoir arrete. */
+function djOubliAvance(e, maintenant) {
+  if (!e || !e.oubli) return false;
+  var t = maintenant || Date.now();
+  if (t - (e.oubli.t0 || 0) < DJ_OUBLI_DELAI) return false;
+  var a = djOubliQui(e);
+  if (a) {
+    djDit(e, 'Sans réponse, ' + a.nom + ' oublie sa plus ancienne attaque.', '');
+    djOubliEchange(e, a, e.oubli.neuve, djOubliVieille(a));
+  }
+  djOubliSuivant(e);
+  return true;
+}
+
+/** REORDONNER : deux cases qui s'echangent. Un `splice` ferait glisser les autres d'un
+ *  cran — a quatre cases, on veut voir bouger CE qu'on a pris, pas tout le reste. */
+function djMoveEchange(a, i, j) {
+  if (!a || !a.moves) return false;
+  if (i < 0 || j < 0 || i >= a.moves.length || j >= a.moves.length || i === j) return false;
+  var m = a.moves[i]; a.moves[i] = a.moves[j]; a.moves[j] = m;
+  return true;
+}
+
+/** COUPER / RALLUMER. On garde l'attaque, on cesse de la lancer. */
+function djMoveCoupe(a, i, on) {
+  if (!a || !a.moves || !a.moves[i]) return false;
+  a.moves[i].off = on ? 1 : 0;
+  return true;
 }
 
 /* ================================================== L'EVOLUTION, LA SCENE ======
@@ -1623,7 +1775,7 @@ function djEvoTotal() { return DJ_EVO_AVERT + DJ_EVO_MUE + DJ_EVO_ECLAT; }
 
 /** LE MONDE EST-IL ARRETE ? Une scene d'evolution est en cours, et rien d'autre ne se
  *  joue tant qu'elle dure. */
-function djGele(e) { return !!(e && e.evo); }
+function djGele(e) { return !!(e && (e.evo || e.oubli)); }
 
 /** Ou en est la scene : son acte, et sa part accomplie (0 a 1). */
 function djEvoPhase(e, maintenant) {
@@ -1647,6 +1799,12 @@ function djEvoPhase(e, maintenant) {
 function djEvoAvance(e, maintenant) {
   if (!e || !e.evo) return false;
   var t = maintenant || Date.now();
+  /* UNE QUESTION EN ATTENTE ARRETE LA CEREMONIE. Monter d'un niveau peut faire les deux
+   * a la fois — apprendre une cinquieme attaque ET evoluer — et `djMonte` pose la
+   * question AVANT d'annoncer l'evolution. Sans cette ligne, la scene se jouerait
+   * derriere la fenetre du choix, et l'on raterait le seul moment spectaculaire du
+   * donjon en lisant quatre noms d'attaques. Elle repart de zero a la reponse. */
+  if (e.oubli) { e.evo.t0 = t; return false; }
   var age = t - (e.evo.t0 || 0);
   var bouge = false;
   // la bascule se fait A L'ECLAT : pendant la mue, la plaque montre encore l'ancien
@@ -1700,9 +1858,14 @@ function djEvoApplique(e, evo) {
   a.pv = Math.max(1, Math.round(a.pvMax * part));
   djApprendCharge(a.espece).then(function () {
     var garde = {};
-    a.moves.forEach(function (m) { garde[m.id] = m.reste; });
+    // LES PP ET LES ATTAQUES COUPEES SURVIVENT A L'EVOLUTION : on change d'espece, pas
+    // de joueur, et retrouver Seisme rallumee apres une ceremonie serait une surprise.
+    a.moves.forEach(function (m) { garde[m.id] = { reste: m.reste, off: m.off || 0 }; });
     a.moves = djMovesDe(a.espece, a.niveau);
-    a.moves.forEach(function (m) { if (garde[m.id] !== undefined) m.reste = garde[m.id]; });
+    a.moves.forEach(function (m) {
+      if (garde[m.id] === undefined) return;
+      m.reste = garde[m.id].reste; m.off = garde[m.id].off;
+    });
     // la plaque du bas est a l'ecran ; en ligne, c'est le bulletin qui la porte. Et
     // comme on est dans une promesse, un `ReferenceError` ici ne casserait pas le tour
     // mais le PROCESSUS du salon (Node tue sur rejet non traite).
@@ -2799,6 +2962,11 @@ function djPieges(e, etage, depart) {
 function djMares(e, alea, depart) {
   var c = e.carte;
   e.liquide = new Set();
+  /* IL N'Y A PAS DE MARE A MILLE METRES. Le Pilier celeste est le seul biome sans
+   * liquide (`sansLiquide` dans sa palette) : ce qui borde la plate-forme, c'est le
+   * vide, et l'on n'y tombe pas davantage. Poser une flaque en haut d'une tour aurait
+   * defait tout ce que le decor raconte. */
+  if (typeof djPalette === 'function' && djPalette(e).sansLiquide) return;
   var salles = c.salles || [];
   for (var i = 1; i < salles.length; i++) {
     if (i % 2) continue;                       // une salle sur deux, pas plus
@@ -3039,10 +3207,15 @@ function djPose(e, etage) {
 function djFeux(e) {
   var P = djPalette(e);
   e.feux = [];
-  // EN FORET, LA LUMIERE TOMBE DU CIEL. Pas de torche accrochee a un mur — une trouee
-  // dans la canopee, au milieu de la clairiere, large et pale. Accrocher du feu a un
-  // buisson aurait ramene la grotte par la fenetre.
-  if (P.style === 'foret') {
+  /* DEHORS, LA LUMIERE TOMBE DU CIEL. Pas de torche accrochee a un mur — une trouee dans
+   * la canopee, au milieu de la clairiere, large et pale. Accrocher du feu a un buisson
+   * aurait ramene la grotte par la fenetre, et c'est exactement le piege qu'evite aussi
+   * la congere : une neige eclairee a la torche redevient un souterrain bleu.
+   *
+   * C'est donc `ciel` qui decide et non plus le style : cinq biomes sur dix sont dehors
+   * (foret, prairie, marais, congere, pilier) et trois d'entre eux ne sont pas de la
+   * famille « foret ». */
+  if (P.ciel || P.style === 'foret') {
     (e.carte.salles || []).forEach(function (s) {
       var c = djCentre(s);
       e.feux.push({ x: c.x, y: c.y, r: Math.max(5, Math.min(s.w, s.h) * 1.1), col: P.torche });

@@ -131,6 +131,11 @@ function duoApplique(b, complet) {
   // le salon n'envoie que son AGE. Sans cette ligne, elle commencerait au milieu — ou
   // ne commencerait jamais.
   if (b.evo) { e.evo = b.evo; e.evo.t0 = ici - (b.evo.age || 0); } else e.evo = null;
+  /* LA QUESTION « LAQUELLE OUBLIER ? » — meme traitement, meme raison : c'est un AGE
+   * qui voyage, pas un instant, et le compte a rebours se lit sur l'horloge d'ici. Sans
+   * cette ligne, le monde serait gele chez le joueur concerne sans que rien ne s'ouvre
+   * pour le degeler. */
+  if (b.oubli) { e.oubli = b.oubli; e.oubli.t0 = ici - (b.oubli.age || 0); } else e.oubli = null;
   e.flottants = duoDate(b.flottants, ici);
   e.coups = duoDate(b.coups, ici);
   e.traits = duoDate(b.traits, ici);
@@ -523,6 +528,19 @@ function djPoseChoix(a, choix) {
   duoEnvoie(choix);
 }
 
+/* RANGER SES ATTAQUES PASSE PAR L'ARBITRE, comme tout le reste. La plaque est
+ * redessinee a partir du bulletin : ecrire dans `DJ` ici se ferait ecraser au tour
+ * suivant, et l'ordre choisi ne vaudrait rien pour la machine qui tient le coequipier.
+ * On ne repond que pour SOI — le salon le reverifie, un client n'est pas une autorite. */
+function djMovEnvoie(d) {
+  if (!d || +d.j !== DUO_PLACE) return;
+  fetch(DUO_BASE + '/api/attaques', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(Object.assign({ j: DUO_PLACE }, d)),
+  }).catch(function () {});
+}
+
 /* ------------------------------------------------------------------ l'intention -- */
 
 var DUO_ENVOI = 0;
@@ -910,6 +928,8 @@ function duoBoucle() {
   if (qt) qt.onclick = duoQuitte;
   var sx = $('#djSacX');
   if (sx) sx.onclick = djSacFerme;
+  var mx = $('#djMovX');
+  if (mx) mx.onclick = djMovBouton;
   duoLiveMaj();
   duoQuitteMaj();
   if (DUO_PLACE === 1) {

@@ -142,7 +142,7 @@ Points a ne jamais perdre de vue :
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (522 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (558 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -789,6 +789,57 @@ Points a ne jamais perdre de vue :
     l'objectif 3 (pas d'argent a ramasser). Les poser donnerait deux objets qu'on
     equipe et qui ne font RIEN — la faute que la feuille nomme elle-meme a propos des
     talents. Un controle du banc verrouille leur absence du tirage.
+- **CHAQUE ATTAQUE PEUT RATER** (objectif 12). Il n'y avait pas de champ de precision
+  du tout : tout touchait, toujours, des deux cotes. Le travail est d'abord dans le
+  TUYAU — `bin/moves-pmd.js` lit la colonne « Total Acc. (M) » de la ROM (et pas une
+  des deux valeurs brutes, dont l'une depasse cent : Acide est a 125), `lib/moveset.js`
+  la fait voyager jusqu'a `a.moves`. **Plancher a 70 %** (`PR_PLANCHER`) : Danse-Fleurs
+  est a 34 % chez eux, et un tour sur trois perdu dans un donjon sans soin ne se paie
+  pas comme dans un combat classique ou l'on recommence. 79 % des attaques distribuees
+  peuvent desormais rater.
+  Le tirage est `djAtteint`, dans `djFrappe` — **par ou passent le joueur ET l'ennemi** :
+  un rate reserve au joueur serait une difficulte deguisee. Il se fait **par CIBLE**
+  (une attaque de salle qui toucherait tout ou rien sur un seul jet rendrait la
+  precision binaire), un coup manque **consomme le tour et le PP**, et il se VOIT —
+  « raté » monte au-dessus de la tete, le journal defilant trop vite.
+  **Piege de nom paye sur-le-champ** : `djTouche` existait deja, c'est le clavier du
+  joueur 2 (`donjon-ecran.js`). Meme portee globale, donc la seconde declaration gagne
+  et le clavier serait mort en silence. Puis `djVise` — pris aussi, par le stylet. C'est
+  `djAtteint`. Relancer `grep -hoE '^(function|var) dj[A-Za-z_$]*' public/jeu/donjon-*.js
+  | sort | uniq -d` apres TOUTE addition.
+- **L'ARGENT, LA BOUTIQUE, ET LE VOL QUI VA AVEC** (objectif 3). Des tas de Poke au sol
+  (`e.sous`, ramasses au pas), **une** boutique par descente (`djBoutiqueEtage`, tire
+  sur la graine — donc identique des deux cotes du reseau), un Kecleon au comptoir et
+  cinq objets sur un tapis. On prend le vol **entier**, parce qu'un magasin ou l'on ne
+  PEUT pas voler n'est pas un magasin, c'est un distributeur.
+  - **Tout se joue au PAS.** Marcher sur un objet du tapis le ramasse — avec son
+    ardoise (`o.du`) — et marcher dans le marchand paie. Aucun ecran de caisse : le
+    donjon entier se joue en marchant, un menu serait la seule chose qui n'en soit pas.
+    La REVENTE, elle, est dans la fenetre du sac, derriere un interrupteur qui
+    n'apparait **qu'au comptoir** (`djAuComptoir`) — huit cases a deux boutons feraient
+    seize cibles de doigt sur une plaque de deux cents pixels.
+  - **`djVole` se verifie a la FIN du tour**, pas au pas : une trappe ou un Orbe de
+    Rappel peuvent pousser un heros hors de la boutique, et c'est un vol quand meme.
+    Kecleon passe alors a `equipe + 5` — et c'est **le MEME acteur qui change de camp**.
+    En faire naitre un second laisserait le premier au comptoir, et l'on paierait
+    tranquillement le vol qu'on est en train de commettre.
+  - **`djNeutre(c)` remplace huit `!c.dormeur`.** Le marchand est un neutre comme le
+    dormeur : on ne le frappe pas, un rayon lui passe par-dessus, il n'est la cible de
+    personne. Ecrit huit fois, il en aurait manque un — et un marchand qu'on abat ne
+    dit rien : il tombe, et la boutique n'existe plus.
+  - **L'argent est dans l'ENTETE** (`djEnteteTexte`, donc les deux ecrans), pas sur la
+    plaque : il appartient a l'equipe, et la plaque est coupee en deux moities qui
+    portent chacune un Pokemon. L'ardoise s'affiche a cote, en toutes lettres — c'est le
+    seul chiffre du jeu qui declenche un combat si on l'oublie.
+  - Il se solde dans `djSolde` comme les niveaux, **garde en bouclant, perdu en
+    tombant** ; ce qui reste du ne part pas avec (on ne rentre pas chez soi avec la
+    marchandise volee). `e.argent`, `e.sous` et `e.boutique` voyagent **a chaque tour** :
+    la boutique ne change qu'une fois, mais ce changement-la doit arriver au tour ou il
+    se produit.
+  - **PLUS AUCUN OBJET TENU N'ATTEND.** Les lunettes (objectif 12) et la piece
+    porte-bonheur (objectif 3) etaient ecrites sans effet depuis la livraison du sac :
+    les deux sont entrees. Un controle du banc verifie maintenant que **tout** le
+    catalogue est distribue.
 - **LES CHANTIERS DU DONJON SE PRENNENT DANS `OBJECTIFS-DONJON.md`, ET ON S'Y
   DECLARE.** Quinze objectifs y sont decrits (le sac, l'argent, les statuts, les
   talents, le son...), chacun avec une etiquette sur son titre : `COURT` ou `LONG`, puis

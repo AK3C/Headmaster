@@ -1356,10 +1356,63 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * ON PART DE LA FORET : commencer au grand jour et s'enfoncer ensuite sous la
      * pierre, sous l'eau, puis dans le feu, raconte la progression. Le noir d'abord ne
      * raconte rien. */
-    ok('le decor suit le PALIER, et la roue fait quatre donjons',
-      [1, 2, 3, 4, 5].map((p) => 'palier ' + p + ':' + ctx.djBiome(p)).join(' '),
-      ctx.djBiome(1) === 'foret' && ctx.djBiome(2) === 'grotte' && ctx.djBiome(3) === 'lac'
-        && ctx.djBiome(4) === 'volcan' && ctx.djBiome(5) === 'foret');
+    /* DIX DONJONS AVANT DE SE REPETER (objectif 41), et l'ordre raconte la descente :
+     * on part au grand jour dans les herbes, on s'enfonce sous la pierre puis sous
+     * l'eau, et l'on ressort tout en haut du Pilier celeste. */
+    ok('le decor suit le PALIER, et la roue fait DIX donjons',
+      ctx.DJ_ROUE.join(' > '),
+      ctx.DJ_ROUE.length === 10 && ctx.djBiome(1) === 'foret'
+        && ctx.djBiome(10) === 'pilier' && ctx.djBiome(11) === 'foret');
+    /* ============== C'EST L'ORDRE DES TYPES QUI RANGE LES ESPECES, PAS LA LISTE ====
+     * `pmdBiomeDe` prend le PREMIER type qui correspond : deplacer une ligne de
+     * `PMD_BIOMES` deplace des centaines d'especes d'un coup, et rien ne le dirait —
+     * on s'en apercevrait en croisant Magneti dans un lac, trois descentes plus tard.
+     *
+     * La table est LUE DANS `server.js` plutot que recopiee ici : une copie serait une
+     * deuxieme verite, fausse le jour ou l'on ajoute un type. Le banc de l'arcade ne
+     * peut pas charger le serveur (il ouvrirait un port), mais il peut lire son texte —
+     * c'est deja ce qu'il fait pour le chrome du cadre duo. */
+    {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+      const bloc = /const PMD_BIOMES = \[([\s\S]*?)\n\];/.exec(src);
+      const ORDRE = bloc ? [...bloc[1].matchAll(/\['(\w+)',\s*'(\w+)'\]/g)].map((m) => [m[1], m[2]]) : [];
+      const ou = (types) => {
+        const a2 = new Set(types);
+        for (const [t, b] of ORDRE) if (a2.has(t)) return b;
+        return 'prairie';
+      };
+      ok('les dix-huit types sont ranges, et chacun dans un biome qui existe',
+        ORDRE.length + ' lignes · ' + [...new Set(ORDRE.map((x) => x[1]))].sort().join(','),
+        ORDRE.length === 18 && ORDRE.every(([, b]) => !!ctx.DJ_BIOMES[b]));
+      /* LES DOUBLES TYPES SONT LE VRAI PIEGE, et ce sont eux qu'on verifie : chacun de
+       * ces six pourrait tomber dans deux biomes, et c'est le RANG de son type dans la
+       * table qui tranche. Dracaufeu est Feu/Vol : le Feu passe avant le Vol, il va a la
+       * Cheminee et non au Pilier. */
+      const cas = [
+        [['Fire', 'Flying'], 'volcan'], [['Water', 'Flying'], 'lac'],
+        [['Electric', 'Steel'], 'centrale'], [['Ice', 'Flying'], 'congere'],
+        [['Dragon', 'Flying'], 'pilier'], [['Ghost', 'Poison'], 'ruines'],
+        [['Grass', 'Poison'], 'marais'], [['Normal'], 'prairie'],
+        [['Rock', 'Ground'], 'grotte'], [['Bug', 'Flying'], 'foret'],
+      ];
+      const rates = cas.filter(([t, b]) => ou(t) !== b);
+      ok('... et un double type tombe du bon cote : c est le RANG qui tranche',
+        rates.length ? rates.map(([t, b]) => t.join('/') + ' -> ' + ou(t) + ' (voulu ' + b + ')').join(' · ')
+          : cas.map(([t]) => t.join('/') + '→' + ou(t)).join(' '),
+        rates.length === 0);
+      /* DEUX BIOMES ETAIENT PAUVRES EN GARDIENS — le Marais en rendait DIX et la Prairie
+       * ONZE contre 39 a 55 ailleurs, soit le meme gardien tous les trois passages dans
+       * deux donjons sur dix. Le seuil descend donc quand le pot est trop maigre. */
+      ok('le seuil des gardiens descend quand le biome est pauvre, et jamais sous 450',
+        (/BOSS_HAUT = (\d+), BOSS_BAS = (\d+), BOSS_ASSEZ = (\d+)/.exec(src) || []).slice(1).join(' / '),
+        /BOSS_HAUT = 520/.test(src) && /BOSS_BAS = 450/.test(src)
+          && /while \(pot\.length < BOSS_ASSEZ && seuil > BOSS_BAS\)/.test(src));
+    }
+
+    ok('... et chaque biome de la roue a sa palette, aucune n est orpheline',
+      ctx.DJ_ROUE.filter((b) => !ctx.DJ_BIOMES[b]).join(',') || 'les dix y sont',
+      ctx.DJ_ROUE.every((b) => !!ctx.DJ_BIOMES[b])
+        && Object.keys(ctx.DJ_BIOMES).length === 10);
     ok('... et TOUS les etages d une meme descente ont le meme',
       (() => {
         const vus = [];
@@ -1379,7 +1432,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           ctx.djPose(e, et);
           vus.push(e.biome);
         }
-        return new Set(vus).size === 1 && vus[0] === 'grotte';
+        return new Set(vus).size === 1 && vus[0] === ctx.djBiome(2);
       })());
 
 
@@ -1441,12 +1494,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ctx.djPose(e, 3);
         return e;
       };
-      const v = monte(4);
+      // le volcan est le NEUVIEME palier depuis qu'il y a dix decors, la grotte le
+      // quatrieme : ce sont des indices dans `DJ_ROUE`, pas des constantes du jeu
+      const v = monte(1 + ctx.DJ_ROUE.indexOf('volcan'));
       const chauds = (v.feux || []).filter((f) => /255,110,30/.test(f.col || ''));
       ok('au volcan, la lave entre dans la couche de lumiere',
         v.biome + ' — ' + v.liquide.size + ' cases de lave, ' + chauds.length + ' foyers',
         v.biome === 'volcan' && (v.liquide.size === 0 || chauds.length > 0));
-      const gr = monte(2);
+      const gr = monte(1 + ctx.DJ_ROUE.indexOf('grotte'));
       ok('... et pas a la grotte, ou seules les torches brulent',
         gr.biome + ' — ' + (gr.feux || []).length + ' torches',
         gr.biome === 'grotte' && !(gr.feux || []).some((f) => /255,110,30/.test(f.col || '')));
@@ -1456,7 +1511,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * pas roche et pierre), sa lumiere tombe du CIEL au milieu des clairieres au lieu
        * d'etre accrochee aux murs, et son ambiance est CLAIRE — le meme voile que la
        * grotte donnait une foret de nuit, c'est-a-dire une grotte avec des feuilles. */
-      const f = monte(1);
+      const f = monte(1 + ctx.DJ_ROUE.indexOf('foret'));
       ok('la foret a ses propres tuiles, pas la roche repeinte',
         'style=' + ctx.djPalette(f).style + ' vs grotte=' + (ctx.djPalette(gr).style || 'roche'),
         ctx.djPalette(f).style === 'foret' && ctx.djPalette(gr).style !== 'foret');
@@ -1914,10 +1969,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ctx.djPose(e2, 3);
         return e2;
       };
-      /* Palier 17 et non 16 : `djBiome` tourne sur quatre decors et le monde factice
-       * de ce banc n'en peuple que deux. Les paliers en foret sont 1, 5, 9, 13, 17 —
-       * et le dix-septieme a bien ses quatre gardes. */
-      const fin = arene(7, 17, 40);
+      /* Palier 21 : `djBiome` tourne sur DIX decors et le monde factice de ce banc n'en
+       * peuple que deux. Les paliers en foret sont 1, 11, 21, 31 — et le vingt-et-unieme
+       * a bien ses quatre gardes (un tous les quatre paliers, plafonne a quatre). */
+      const fin = arene(7, 21, 40);
       const sbires = fin.acteurs.filter((a) => a.garde);
       ok('le gardien d un palier avance est escorte, et ses gardes sont de la pietaille',
         (fin.boss ? fin.boss.nom + ' niv ' + fin.boss.niveau : 'pas de gardien')
@@ -1936,7 +1991,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * mur. Il etait alors abandonne SANS UN MOT : mesure, 15 etages finaux sur 20
        * avaient un gardien. On balaie desormais la salle jusqu'a trouver une place. */
       let avec = 0;
-      for (let g = 0; g < 20; g++) if (arene(100 + g, 5, 15).boss) avec++;
+      // palier 11 et non 5 : avec dix decors, le cinquieme est le LAC, que le monde
+      // factice ne peuple pas — on resterait en foret sans gardien a tirer
+      for (let g = 0; g < 20; g++) if (arene(100 + g, 11, 15).boss) avec++;
       ok('un dernier etage a TOUJOURS son gardien : il n est plus abandonne sur un mur',
         avec + '/20 etages finaux en ont un (15/20 avant)', avec === 20);
     }
@@ -2998,7 +3055,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }),
       /ÉTAGE 3/.test(ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }))
         && /PLUIE/i.test(ctx.djEnteteTexte({ etage: 3, meteo: 'pluie' }))
-        && !/·/.test(ctx.djEnteteTexte({ etage: 3, meteo: '' })));
+        // ... et pas de temps annonce quand il n'y en a pas. L'entete porte aussi
+        // l'argent depuis l'objectif 3, elle n'est donc plus jamais reduite a l'etage.
+        && !/PLUIE/i.test(ctx.djEnteteTexte({ etage: 3, meteo: '' })));
   }
 
   /* ============================================ LE STYLET QU'ON MAINTIENT ====
@@ -3054,10 +3113,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et l eau claire est vraiment plus claire que l eau',
         sombres.length ? 'faux pour ' + sombres.join(', ') : 'vrai pour les ' + biomes.length,
         sombres.length === 0);
+      /* DEUX LIQUIDES SONT OPAQUES, et pour la meme raison : on ne voit pas au fond
+       * d'une coulee de lave, ni au fond d'une vasiere. Tous les autres se traversent du
+       * regard — c'est ce qui les distingue d'une flaque de peinture. */
       const opaques = biomes.filter((b) => ctx.DJ_BIOMES[b].opaque);
-      ok('... la lave est le SEUL liquide opaque',
+      ok('... et seuls la lave et la boue sont opaques',
         'opaques : ' + (opaques.join(', ') || 'aucun'),
-        opaques.length === 1 && opaques[0] === 'volcan');
+        opaques.sort().join(',') === 'marais,volcan');
     }
 
     /* --------------------------- ON SE TOURNE VERS CE QU ON FRAPPE ---
@@ -4527,6 +4589,154 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('le tirage est dans djFrappe, par ou passent le joueur ET l ennemi',
       'appels a djAtteint : ' + (src.match(/djAtteint\(/g) || []).length,
       (src.match(/djAtteint\(/g) || []).length === 2);
+  }
+
+  /* ============================== L'ARGENT ET LA BOUTIQUE KECLEON (objectif 3) ===
+   *
+   * Le vol est l'ame du truc — un magasin ou l'on ne PEUT pas voler est un
+   * distributeur — et c'est aussi la seule partie qui ne se verifie pas en jouant :
+   * il faut ramasser, sortir, et compter ce qui arrive. Au banc, c'est trois lignes. */
+  {
+    const c = { w: 20, h: 8, mur: new Uint8Array(20 * 8).fill(1) };
+    for (let x = 1; x < 19; x++) for (let y = 1; y < 7; y++) c.mur[y * 20 + x] = 0;
+    c.salles = [{ x: 1, y: 1, w: 5, h: 5 }, { x: 10, y: 1, w: 8, h: 5 }];
+    const neuf = () => ({ carte: c, vu: new Uint8Array(20 * 8), etage: 2, tour: 0,
+      journal: [], flottants: [], coups: [], traits: [], types: {}, liquide: new Set(),
+      escalier: { x: 18, y: 6 }, fini: '', acteurs: [], sac: [], sol: {}, sous: {},
+      argent: 0, boutique: null, palier: 1, graine: 7 });
+
+    // ------------------------------------------------ les tas de Poke
+    {
+      const e = neuf();
+      const moi = perso('pousse', 10, 'joueur', 1);
+      moi.x = 2; moi.y = 2; moi.ax = 2; moi.ay = 2;
+      e.acteurs.push(moi);
+      e.sous['3,2'] = 50;
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher sur un tas le ramasse', 'argent : ' + e.argent + ' P', e.argent === 50);
+      /* LA PIECE PORTE-BONHEUR SE LIT ICI, et nulle part ailleurs. C'est le second des
+       * deux objets tenus ecrits sans effet en livrant le sac : il attendait qu'il y
+       * ait de l'argent a ramasser. */
+      e.argent = 0; e.sous['4,2'] = 50;
+      moi.tenu = { t: 'piece' };
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('... et la piece porte-bonheur en rend la moitie de plus',
+        '50 P deviennent ' + e.argent, e.argent === 75);
+      moi.tenu = null;
+    }
+
+    // ------------------------------------------------ le marchand et l'ardoise
+    {
+      const e = neuf();
+      const moi = perso('pousse', 10, 'joueur', 1);
+      moi.x = 11; moi.y = 2; moi.ax = 11; moi.ay = 2;
+      e.acteurs.push(moi);
+      e.boutique = { x: 10, y: 1, w: 8, h: 5, fache: false };
+      const kec = perso('gnark', 10, 'marchand', 0);
+      kec.marchand = true; kec.k = 'marchand'; kec.x = 14; kec.y = 2;
+      e.acteurs.push(kec);
+      e.sol['12,2'] = { t: 'oran', prix: 60 };
+
+      ok('un objet du tapis se ramasse comme un autre — avec son ardoise',
+        'apres le pas : ' + JSON.stringify(e.sac),
+        (ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 }), e.sac.length === 1
+          && e.sac[0].du === 60 && e.sac[0].prix === undefined));
+      ok('... et ce qu on doit se compte', ctx.djDoit(e), 60);
+
+      /* ON NE FRAPPE PAS LE MARCHAND : c'est un NEUTRE, comme le dormeur. Marcher
+       * dedans paie. Sans ce partage, le seul geste du donjon — le pas — l'aurait
+       * abattu, et la boutique aurait disparu au premier reflexe. */
+      const pvKec = kec.pv;
+      moi.x = 13; moi.y = 2; moi.dir = ctx.djLigne(1, 0);
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher dans le marchand ne le frappe pas',
+        'PV ' + kec.pv + '/' + pvKec, kec.pv === pvKec);
+      ok('... mais on ne paie pas ce qu on n a pas',
+        'du : ' + ctx.djDoit(e) + ' P pour ' + e.argent + ' P en poche',
+        ctx.djDoit(e) === 60 && e.argent === 0);
+      e.argent = 100;
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('... et avec de quoi payer, l ardoise s efface',
+        'reste ' + e.argent + ' P, du ' + ctx.djDoit(e),
+        e.argent === 40 && ctx.djDoit(e) === 0);
+
+      // LA REVENTE : la moitie, et seulement au comptoir.
+      moi.x = 13; moi.y = 2;
+      ok('on revend au comptoir, a la moitie du prix',
+        (ctx.djAgit(e, moi, { t: 'vendre', i: 0 }), 'argent ' + e.argent
+          + ' · sac ' + e.sac.length),
+        e.argent === 70 && e.sac.length === 0);
+      e.sac.push({ t: 'oran' });
+      moi.x = 11; moi.y = 5;
+      const av = e.argent;
+      ctx.djAgit(e, moi, { t: 'vendre', i: 0 });
+      ok('... et nulle part ailleurs', 'loin du comptoir : ' + e.argent + ' P, sac '
+        + e.sac.length, e.argent === av && e.sac.length === 1);
+    }
+
+    // ------------------------------------------------ LE VOL
+    {
+      const e = neuf();
+      const un = perso('pousse', 10, 'joueur', 1), deux = perso('braise', 10, 'joueur', 2);
+      un.x = 11; un.y = 2; un.ax = 11; un.ay = 2;
+      deux.x = 12; deux.y = 2; deux.ax = 12; deux.ay = 2;
+      e.acteurs.push(un, deux);
+      e.boutique = { x: 10, y: 1, w: 8, h: 5, fache: false };
+      const kec = perso('gnark', 10, 'marchand', 0);
+      kec.marchand = true; kec.k = 'marchand'; kec.x = 14; kec.y = 2;
+      e.acteurs.push(kec);
+      e.sac = [{ t: 'sitrus', du: 120 }];
+
+      ok('tant qu on est DANS la boutique, on ne vole rien',
+        'fache : ' + !!e.boutique.fache, ctx.djVole(e) === false);
+      un.x = 3; un.y = 2;                       // un pied dehors, l ardoise en poche
+      const pris = ctx.djVole(e);
+      ok('sortir avec une ardoise fache Kecleon',
+        'vol : ' + pris + ' · boutique fachee : ' + e.boutique.fache,
+        pris === true && e.boutique.fache === true);
+      /* IL NE MEURT PAS ET NE RENAIT PAS : c'est le MEME acteur qui change de camp. En
+       * faire naitre un second laisserait le premier au comptoir, et l'on paierait
+       * tranquillement le vol qu'on est en train de commettre. */
+      ok('... et c est LE marchand qui devient l ennemi, pas un second Kecleon',
+        'marchands : ' + e.acteurs.filter((z) => z.marchand).length
+          + ' · ennemis : ' + e.acteurs.filter((z) => z.k === 'ennemi').length,
+        e.acteurs.filter((z) => z.marchand).length === 0
+          && e.acteurs.filter((z) => z.k === 'ennemi').length === 1);
+      ok('... de cinq niveaux au-dessus de l equipe',
+        kec.niveau + ' contre ' + ctx.djNiveauEquipe(e),
+        kec.niveau === ctx.djNiveauEquipe(e) + ctx.DJ_VOL_NIVEAUX);
+      ok('... et on ne se fache qu une fois',
+        'deuxieme sortie : ' + ctx.djVole(e), ctx.djVole(e) === false);
+    }
+
+    /* LES NEUTRES NE SONT LA CIBLE DE PERSONNE, et c'est un seul predicat depuis que
+     * le marchand existe : `!c.dormeur` etait ecrit huit fois, et le marchand aurait
+     * donc demande huit corrections dont une oubliee — celle-la meme qu'on aurait mis
+     * une heure a trouver, un marchand abattu ne disant rien. */
+    ok('dormeur et marchand sont tous deux des neutres',
+      'dormeur : ' + ctx.djNeutre({ dormeur: true })
+        + ' · marchand : ' + ctx.djNeutre({ marchand: true })
+        + ' · ennemi : ' + ctx.djNeutre({ k: 'ennemi' }),
+      ctx.djNeutre({ dormeur: true }) && ctx.djNeutre({ marchand: true })
+        && !ctx.djNeutre({ k: 'ennemi' }) && !ctx.djNeutre(null));
+    const src3 = require('fs').readFileSync(
+      require('path').join(__dirname, '..', 'public', 'jeu', 'donjon-regles.js'), 'utf8');
+    ok('... et plus une seule regle ne teste le dormeur toute seule',
+      'restes de `.dormeur` hors du predicat : '
+        + (src3.match(/[^(]\.dormeur\b/g) || []).length,
+      !/\|\|\s*c\.dormeur|&&\s*!c\.dormeur/.test(src3));
+
+    // ------------------------------------------------ une seule boutique par descente
+    {
+      const e = neuf();
+      e.dernier = 6;
+      const et = ctx.djBoutiqueEtage(e);
+      ok('la boutique tient un seul etage de la descente, et pas celui du gardien',
+        'etage ' + et + ' sur une descente qui finit au ' + e.dernier,
+        et >= 1 && et < e.dernier);
+      ok('... et le meme, si l on rejoue la meme graine',
+        et + ' = ' + ctx.djBoutiqueEtage(e), ctx.djBoutiqueEtage(e) === et);
+    }
   }
 
   console.log(`\n${n} controles.`);

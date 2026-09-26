@@ -189,6 +189,11 @@ function djTeinte(a) {
 }
 
 function djDessine() {
+  /* LA QUESTION « LAQUELLE OUBLIER ? » S'OUVRE TOUTE SEULE. Elle n'appartient a aucun
+   * geste : elle nait d'une montee de niveau, donc c'est le dessin qui doit s'en
+   * apercevoir. Posee ici, elle vaut pour l'arcade ET pour l'ecran de l'ami, qui
+   * appellent tous deux cette fonction a chaque image. */
+  djMovVeille(typeof DJ !== 'undefined' ? DJ : null);
   var cv = $('#djVue');
   if (!DJ || !cv || typeof cv.getContext !== 'function') return;
   var W = cv.clientWidth, H = cv.clientHeight;
@@ -408,7 +413,10 @@ function djAttaquesRend(n, a) {
     b.setAttribute('title', mv.nom + ' — puissance ' + mv.p + ', ' + mv.reste + '/' + mv.pp + ' PP');
     // A un joueur, les quatre cases du coequipier ne sont plus des boutons : c'est la
     // machine qui choisit, et les laisser tapables promettrait une main qu'on n'a pas.
-    b.disabled = mv.reste <= 0 || a.pv <= 0 || djTenuParIA(a);
+    b.disabled = mv.reste <= 0 || a.pv <= 0 || djTenuParIA(a) || !!mv.off;
+    // COUPEE : elle reste a sa place, barree. La retirer de la plaque ferait croire
+    // qu'on l'a oubliee, et c'est justement ce qu'on n'a PAS fait.
+    b.classList.toggle('off', !!mv.off);
     b.classList.toggle('arme', !!(a.choix && a.choix.t === 'attaque' && a.choix.i === i));
     // LA COULEUR PASSE PAR UNE VARIABLE : le fond n'est plus un aplat mais un degrade
     // construit dessus, avec son liseré clair en haut et son ombre en bas. Une case
@@ -416,8 +424,24 @@ function djAttaquesRend(n, a) {
     var col = djCouleurType(mv.type);
     b.style.setProperty('--t', col);
     b.classList.add(djEncreSur(col));
+    /* L'APPUI LONG OUVRE LE RANGEMENT. Il n'y a pas de place pour un bouton de plus
+     * dans une plaque de deux cents pixels, et surtout : ce qu'on range, ce sont CES
+     * cases-la. Le geste part de l'objet, pas d'un menu a cote. Un appui long ne doit
+     * pas laisser partir le clic derriere lui — d'ou le drapeau, remis a zero au
+     * prochain appui. */
     (function (idx) {
-      b.onclick = function () { djPoseChoix(a, { t: 'attaque', i: idx }); };
+      b.onclick = function () {
+        if (DJ_MOV_LONG) { DJ_MOV_LONG = 0; return; }
+        djPoseChoix(a, { t: 'attaque', i: idx });
+      };
+      b.onpointerdown = function () {
+        DJ_MOV_LONG = 0;
+        clearTimeout(DJ_MOV_T);
+        DJ_MOV_T = setTimeout(function () { DJ_MOV_LONG = 1; djMovOuvre(n); }, 450);
+      };
+      b.onpointerup = function () { clearTimeout(DJ_MOV_T); };
+      b.onpointerleave = function () { clearTimeout(DJ_MOV_T); DJ_MOV_LONG = 0; };
+      b.onpointercancel = b.onpointerleave;
     }(i));
     boite.appendChild(b);
   }
@@ -459,9 +483,15 @@ function djAttaquesRend(n, a) {
  * quel que soit celui qui a tape.
  */
 var DJ_SAC_QUI = 0;
+/* UTILISER OU VENDRE, et c'est un interrupteur en tete de fenetre plutot que deux
+ * boutons par case. Huit cases a deux boutons, c'est seize cibles de doigt sur une
+ * plaque de deux cents pixels — et la revente ne se fait qu'au comptoir, donc presque
+ * jamais. L'interrupteur n'apparait meme pas ailleurs. */
+var DJ_SAC_VEND = false;
 
 function djSacOuvre(n) {
   DJ_SAC_QUI = n;
+  DJ_SAC_VEND = false;      // on rouvre toujours en mode « utiliser »
   djSacRend();
   var d = $('#djSac');
   if (d && d.classList) d.classList.add('on');
@@ -484,8 +514,21 @@ function djSacRend() {
   var e = (typeof DJ !== 'undefined') ? DJ : null;
   var sac = (e && e.sac) || [];
   var a = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
+  var comptoir = !!(a && typeof djAuComptoir === 'function' && djAuComptoir(e, a));
+  if (!comptoir) DJ_SAC_VEND = false;
   var titre = $('#djSacT');
-  if (titre) titre.textContent = a ? ('SAC — ' + a.nom) : 'SAC';
+  if (titre) {
+    titre.textContent = (a ? ('SAC — ' + a.nom) : 'SAC')
+      + '  ·  ' + Math.round((e && e.argent) || 0) + ' P';
+  }
+  // L'INTERRUPTEUR N'EXISTE QU'AU COMPTOIR : ailleurs, « vendre » n'aurait personne a
+  // qui vendre, et un bouton qui ne fait rien est pire qu'un bouton absent.
+  var bv = $('#djSacV');
+  if (bv) {
+    bv.hidden = !comptoir;
+    bv.textContent = DJ_SAC_VEND ? 'VENDRE' : 'UTILISER';
+    if (bv.classList) bv.classList.toggle('vend', DJ_SAC_VEND);
+  }
   for (var i = 0; i < DJ_SAC_CASES; i++) {
     var o = sac[i];
     var b = document.createElement('button');
@@ -501,13 +544,27 @@ function djSacRend() {
     d2.className = 'd';
     // UN OBJET TENU NE SE CROQUE PAS, IL S'EQUIPE : le verbe change, et c'est la seule
     // chose qui distingue les deux gestes pour qui ouvre le sac.
-    d2.textContent = (f && f.f === 'tenu') ? ('équiper · ' + f.d) : (f ? f.d : '');
+    if (DJ_SAC_VEND) {
+      d2.textContent = o.du ? 'pas encore payé'
+        : ('vendre · +' + Math.max(1, Math.round(djPrix(o) * DJ_REVENTE)) + ' P');
+    } else {
+      d2.textContent = (f && f.f === 'tenu') ? ('équiper · ' + f.d) : (f ? f.d : '');
+    }
+    /* L'ARDOISE EST SUR LA CASE. Un objet non paye ressemble a un objet paye : c'est
+     * exactement ce qui fait qu'on sort de la boutique sans y penser, et qu'on se
+     * retrouve poursuivi sans comprendre. */
+    if (o.du) {
+      var du = document.createElement('span');
+      du.className = 'du';
+      du.textContent = o.du + ' P';
+      b.appendChild(du);
+    }
     b.append(pas, nom, d2);
-    b.disabled = !a || a.pv <= 0 || djTenuParIA(a);
+    b.disabled = !a || a.pv <= 0 || djTenuParIA(a) || (DJ_SAC_VEND && !!o.du);
     (function (idx) {
       b.onclick = function () {
         var h = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
-        if (h) djPoseChoix(h, { t: 'objet', i: idx });
+        if (h) djPoseChoix(h, { t: DJ_SAC_VEND ? 'vendre' : 'objet', i: idx });
         djSacFerme();
       };
     }(i));
@@ -623,6 +680,160 @@ function djEncreSur(hex) {
   var r = parseInt(c.slice(0, 2), 16), v = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
   if (isNaN(r) || isNaN(v) || isNaN(b)) return 'clair';
   return (0.2126 * r + 0.7152 * v + 0.0722 * b) > 150 ? 'sombre' : 'clair';
+}
+
+/* ====================================== LA FENETRE DES ATTAQUES (objectif 15) ===
+ * UNE SEULE FENETRE POUR DEUX CHOSES, et ce n'est pas une economie de code : c'est le
+ * meme objet qu'on manipule. RANGER — monter une case, couper Seisme pour que le
+ * coequipier cesse d'arroser l'equipe — se fait quand on veut, par un APPUI LONG sur
+ * une case de la plaque. CHOISIR CE QU'ON OUBLIE s'impose, le monde arrete, quand une
+ * cinquieme attaque arrive : la meme liste s'ouvre alors toute seule, avec la neuve en
+ * tete et un compte a rebours.
+ *
+ * Elle est ecrite ICI, comme le sac et la plaque, parce que l'ami doit avoir exactement
+ * la meme — c'est la regle de cette maison, et on l'a payee trois fois.
+ */
+var DJ_MOV_QUI = 0;      // le heros dont on range les attaques
+var DJ_MOV_Q = 0;        // 1 = on repond a « laquelle oublier ? »
+var DJ_MOV_SEC = -1;     // le dernier compte a rebours affiche (on ne redessine pas a 60 Hz)
+var DJ_MOV_T = 0;        // le minuteur de l'appui long
+var DJ_MOV_LONG = 0;     // un appui long vient de partir : le clic qui suit ne compte pas
+
+function djMovOuvre(n) {
+  if (DJ_MOV_Q) return;                     // une question en cours n'est pas un rangement
+  var a = (typeof djJoueur === 'function') ? djJoueur(n) : null;
+  if (!a || djTenuParIA(a)) return;         // on ne range pas les attaques du Pokemon d'en face
+  DJ_MOV_QUI = n;
+  if (typeof djSacFerme === 'function') djSacFerme();
+  djMovMontre();
+}
+
+function djMovMontre() {
+  djMovRend();
+  var d = $('#djMov');
+  if (d && d.classList) d.classList.add('on');
+}
+
+function djMovFerme() {
+  DJ_MOV_Q = 0;
+  DJ_MOV_SEC = -1;
+  var d = $('#djMov');
+  if (d && d.classList) d.classList.remove('on');
+}
+
+function djMovOuvert() {
+  var d = $('#djMov');
+  return !!(d && d.classList && d.classList.contains('on'));
+}
+
+/** LA VEILLE. La question arrive au milieu d'un tour et n'appartient a personne :
+ *  c'est l'ecran qui doit s'en apercevoir. Elle ne s'ouvre QUE chez le joueur concerne
+ *  — chez l'autre, le donjon est simplement arrete, et le journal dit pourquoi. */
+function djMovVeille(e) {
+  if (!e) return;
+  if (e.oubli) {
+    var a = (typeof djOubliQui === 'function') ? djOubliQui(e) : null;
+    if (a && !djTenuParIA(a)) {
+      var sec = Math.max(0, Math.ceil((DJ_OUBLI_DELAI - (Date.now() - (e.oubli.t0 || 0))) / 1000));
+      if (!DJ_MOV_Q || DJ_MOV_QUI !== a.joueur) {
+        DJ_MOV_QUI = a.joueur; DJ_MOV_Q = 1; DJ_MOV_SEC = -1;
+        if (typeof djSacFerme === 'function') djSacFerme();
+        djMovMontre();
+      }
+      // le compte a rebours change une fois par seconde ; la fenetre entiere se
+      // reconstruit a chaque redessin, et la refaire soixante fois par seconde volerait
+      // le doigt qui vise une case.
+      if (sec !== DJ_MOV_SEC) { DJ_MOV_SEC = sec; djMovRend(); }
+      return;
+    }
+    return;
+  }
+  if (DJ_MOV_Q) djMovFerme();
+}
+
+/** OU PART LE RANGEMENT. `djMovEnvoie` appartient a l'ECRAN — l'arcade ecrit dans la
+ *  partie qu'elle a sous la main, l'ami le demande au salon — et le salon, lui, charge
+ *  ce fichier sans en avoir aucune. Le `typeof` n'est donc pas une precaution de style :
+ *  c'est la regle de la maison, et le banc la verifie nom par nom. */
+function djMovDit(d) { if (typeof djMovEnvoie === 'function') djMovEnvoie(d); }
+
+function djMovRend() {
+  var boite = $('#djMovC');
+  if (!boite) return;
+  boite.textContent = '';
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  var a = (typeof djJoueur === 'function') ? djJoueur(DJ_MOV_QUI) : null;
+  var q = (DJ_MOV_Q && e) ? e.oubli : null;
+  var titre = $('#djMovT');
+  if (titre) {
+    titre.textContent = q
+      ? ('APPRENDRE ' + q.neuve.nom.toUpperCase() + ' — LAQUELLE OUBLIER ? ' + Math.max(0, DJ_MOV_SEC) + ' s')
+      : ('ATTAQUES — ' + ((a && a.nom) || ''));
+  }
+  var fermer = $('#djMovX');
+  // UNE QUESTION NE SE FERME PAS D'UN COIN : on y repond, ou l'on renonce. Le bouton
+  // change donc de mot au lieu de disparaitre — un bouton qui s'en va, on le cherche.
+  if (fermer) fermer.textContent = q ? 'renoncer' : 'fermer';
+  if (!a) return;
+  var moves = a.moves || [];
+  for (var i = 0; i < 4; i++) {
+    var mv = moves[i];
+    var rang = document.createElement('div');
+    rang.className = 'rang' + (mv && mv.off ? ' off' : '');
+    if (!mv) { rang.className = 'rang vide'; boite.appendChild(rang); continue; }
+    var col = djCouleurType(mv.type);
+    if (rang.style) rang.style.setProperty('--t', col);
+    var nom = document.createElement('span');
+    nom.className = 'n';
+    nom.textContent = mv.nom;
+    var det = document.createElement('span');
+    det.className = 'd';
+    det.textContent = 'puiss. ' + mv.p + ' · ' + mv.reste + '/' + mv.pp + ' PP'
+      + (mv.off ? ' · coupée' : '');
+    var gauche = document.createElement('span');
+    gauche.className = 'g';
+    gauche.append(nom, det);
+    rang.appendChild(gauche);
+
+    if (q) {
+      /* EN MODE QUESTION, LA LIGNE ENTIERE EST LE BOUTON. Trois petits boutons dans une
+       * ligne de vingt-six pixels, dont un qu'on tape sous la pression d'un compte a
+       * rebours, c'est une erreur de manipulation garantie. */
+      var pris = document.createElement('button');
+      pris.className = 'jeter';
+      pris.textContent = 'oublier';
+      (function (idx) {
+        pris.onclick = function () { djMovDit({ quoi: 'oubli', j: DJ_MOV_QUI, i: idx }); };
+      }(i));
+      rang.appendChild(pris);
+    } else {
+      var haut = document.createElement('button');
+      haut.className = 'mv';
+      haut.textContent = '↑';
+      haut.disabled = i === 0;
+      var bas = document.createElement('button');
+      bas.className = 'mv';
+      bas.textContent = '↓';
+      bas.disabled = i >= moves.length - 1;
+      var cut = document.createElement('button');
+      cut.className = 'cut' + (mv.off ? ' on' : '');
+      cut.textContent = mv.off ? 'OFF' : 'ON';
+      (function (idx, coupee) {
+        haut.onclick = function () { djMovDit({ quoi: 'ordre', j: DJ_MOV_QUI, i: idx, k: idx - 1 }); };
+        bas.onclick = function () { djMovDit({ quoi: 'ordre', j: DJ_MOV_QUI, i: idx, k: idx + 1 }); };
+        cut.onclick = function () { djMovDit({ quoi: 'coupe', j: DJ_MOV_QUI, i: idx, on: coupee ? 0 : 1 }); };
+      }(i, !!mv.off));
+      rang.append(haut, bas, cut);
+    }
+    boite.appendChild(rang);
+  }
+}
+
+/** Le bouton du haut : renoncer a la neuve pendant une question, fermer le reste du
+ *  temps. */
+function djMovBouton() {
+  if (DJ_MOV_Q) { djMovDit({ quoi: 'oubli', j: DJ_MOV_QUI, i: -1 }); return; }
+  djMovFerme();
 }
 
 /* ================================================== CE QUE LA PLAQUE MONTRE ======
@@ -1006,6 +1217,13 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
       djSol(g, e, P, x, y, ox + x * t, oy + y * t, t, vis);
       var pg = djPiege(e, x, y);
       if (pg && pg.vu === 2) djPiegeRend(g, pg, ox + x * t, oy + y * t, t, vis);
+      // LE TAPIS D'ABORD : c'est un fond, les objets se posent dessus.
+      if (e.boutique && x >= e.boutique.x && x < e.boutique.x + e.boutique.w
+        && y >= e.boutique.y && y < e.boutique.y + e.boutique.h) {
+        djTapisRend(g, e, ox + x * t, oy + y * t, t, vis);
+      }
+      var so = (e.sous && e.sous[x + ',' + y]) || 0;
+      if (so) djSousRend(g, so, ox + x * t, oy + y * t, t, vis);
       var ob = (typeof djSolEn === 'function') ? djSolEn(e, x, y) : null;
       if (ob) djObjetRend(g, ob, ox + x * t, oy + y * t, t, vis);
       if (x === e.escalier.x && y === e.escalier.y) djEscalier(g, ox + x * t, oy + y * t, t, vis);
@@ -1156,6 +1374,159 @@ function djSol(g, e, P, x, y, px, py, t, vis) {
     g.fillStyle = gr;
     g.fillRect(px, py, t + 1, t * 0.6);
   }
+}
+
+/* ================================== LES MATIERES DES BIOMES (objectif 41) =====
+ * Ce qui separe un biome d'une palette, c'est la MATIERE : une pierre taillee a des
+ * joints, une tole a des rivets, la neige accroche la lumiere. Trois fonctions courtes,
+ * appelees par `djSol` et `djMur`, et pas une famille de tuiles reecrite de zero — la
+ * foret a paye ce prix-la parce qu'un feuillage n'est pas un bloc ; ici la pierre reste
+ * de la pierre, elle est juste TRAVAILLEE.
+ *
+ * LA REGLE QU'ON NE PEUT PAS ENFREINDRE : un motif pose a l'echelle de la CASE fait
+ * reapparaitre la grille. La foret l'a appris a ses depens (trois damiers superposes, un
+ * carrelage vert). Les joints et les coutures se calent donc sur une maille de DEUX ou
+ * TROIS cases, en coordonnees de monde (`x`, `y`), et ne se voient donc pas comme des
+ * cases — on lit une salle dallee, pas un quadrillage.
+ */
+function djSolTexture(g, P, x, y, px, py, t, n) {
+  var st = P.style;
+
+  /* RUINES : de la pierre TAILLEE. Une maille de deux cases, decalee d'une demi-dalle
+   * une rangee sur deux — c'est l'appareil a joints croises, et c'est lui qui se
+   * reconnait, pas la couleur. Le joint est plus CLAIR que la dalle (du mortier) et non
+   * plus sombre : une rainure noire se lit comme une fissure. */
+  if (st === 'ruines') {
+    g.fillStyle = 'rgba(214,206,236,.13)';
+    var dec = (y & 2) ? 1 : 0;                 // l'appareil croise, une rangee sur deux
+    if (((x + dec) & 1) === 0) g.fillRect(px, py, Math.max(1, t * 0.035), t + 1);
+    if ((y & 1) === 0) g.fillRect(px, py, t + 1, Math.max(1, t * 0.035));
+    // une dalle sur huit est fendue : des ruines qui n'ont rien de casse n'ont pas
+    // l'air anciennes
+    if (n % 8 === 0) {
+      g.strokeStyle = 'rgba(12,8,22,.30)';
+      g.lineWidth = Math.max(1, t * 0.03);
+      g.beginPath();
+      g.moveTo(px + t * 0.22, py + t * 0.28);
+      g.lineTo(px + t * 0.54, py + t * 0.62);
+      g.lineTo(px + t * 0.78, py + t * 0.52);
+      g.stroke();
+    }
+    return;
+  }
+
+  /* CENTRALE : de la TOLE. Des panneaux de trois cases, une couture claire entre eux, et
+   * un rivet a chaque coin de panneau. Le rivet est le detail qui fait le metal : un
+   * point clair en haut, un point sombre en bas, c'est un relief de deux pixels. */
+  if (st === 'centrale') {
+    var mx = ((x % 3) + 3) % 3, my = ((y % 3) + 3) % 3;
+    g.fillStyle = 'rgba(190,220,255,.10)';
+    if (mx === 0) g.fillRect(px, py, Math.max(1, t * 0.04), t + 1);
+    if (my === 0) g.fillRect(px, py, t + 1, Math.max(1, t * 0.04));
+    if (mx === 0 && my === 0) {
+      var r = Math.max(1, t * 0.05);
+      g.fillStyle = 'rgba(224,244,255,.34)';
+      g.beginPath(); g.arc(px + t * 0.12, py + t * 0.12, r, 0, 6.3); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.28)';
+      g.beginPath(); g.arc(px + t * 0.12, py + t * 0.12 + r * 0.6, r * 0.7, 0, 6.3); g.fill();
+    }
+    // la grille d'aeration : une case sur onze, trois fentes
+    if (n % 11 === 0) {
+      g.fillStyle = 'rgba(8,14,22,.36)';
+      for (var k = 0; k < 3; k++) {
+        g.fillRect(px + t * 0.28, py + t * (0.34 + k * 0.12), t * 0.44, Math.max(1, t * 0.05));
+      }
+    }
+    return;
+  }
+
+  /* NEIGE : elle n'a ni joint ni couture — c'est une matiere SANS structure, et c'est
+   * precisement ce qui la distingue. Ce qu'on dessine, c'est ce que le vent y laisse :
+   * des congeres en bandes molles, plus claires que le fond, et quelques cristaux qui
+   * accrochent le jour. */
+  if (st === 'neige') {
+    g.fillStyle = 'rgba(255,255,255,.22)';
+    var o = ((n >>> 3) % 100) / 100;
+    g.beginPath();
+    g.ellipse(px + t * (0.2 + o * 0.6), py + t * (0.3 + ((n >>> 9) % 60) / 100),
+      t * 0.42, t * 0.13, (n % 7) * 0.2, 0, 6.3);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,.66)';
+    for (var j = 0; j < 2; j++) {
+      var a2 = ((n >>> (j * 6 + 2)) % 100) / 100, b2 = ((n >>> (j * 8 + 5)) % 100) / 100;
+      g.fillRect(px + a2 * t * 0.86, py + b2 * t * 0.86,
+        Math.max(1, t * 0.045), Math.max(1, t * 0.045));
+    }
+  }
+}
+
+/** La FACE du mur — celle qu'on voit de trois quarts. Meme matiere que le sol, mais
+ *  verticale : les joints y sont horizontaux, les rivets y courent en ligne. */
+function djMurTexture(g, P, x, y, px, py, t, h, n) {
+  var st = P.style;
+  if (st === 'ruines') {
+    g.fillStyle = 'rgba(214,206,236,.12)';
+    for (var i = 1; i < 3; i++) g.fillRect(px, py + h * (i / 3), t + 1, Math.max(1, t * 0.03));
+    if ((x & 1) === 0) g.fillRect(px + t * 0.5, py + h / 3, Math.max(1, t * 0.03), h / 3);
+    return;
+  }
+  if (st === 'centrale') {
+    g.fillStyle = 'rgba(190,220,255,.11)';
+    g.fillRect(px, py + h * 0.42, t + 1, Math.max(1, t * 0.04));
+    var r = Math.max(1, t * 0.045);
+    g.fillStyle = 'rgba(224,244,255,.30)';
+    for (var k = 0; k < 2; k++) {
+      g.beginPath();
+      g.arc(px + t * (0.24 + k * 0.5), py + h * 0.2, r, 0, 6.3);
+      g.fill();
+    }
+    // LE CABLE : une case sur neuf porte une gaine qui descend le long de la tole. C'est
+    // ce qui dit « centrale » plutot que « hangar ».
+    if (n % 9 === 0) {
+      g.strokeStyle = 'rgba(16,22,30,.5)';
+      g.lineWidth = Math.max(1, t * 0.06);
+      g.beginPath();
+      g.moveTo(px + t * 0.7, py);
+      g.quadraticCurveTo(px + t * 0.82, py + h * 0.5, px + t * 0.66, py + h);
+      g.stroke();
+    }
+    return;
+  }
+  if (st === 'neige') {
+    // la glace est FEUILLETEE : deux ou trois strates claires, jamais un aplat
+    g.fillStyle = 'rgba(232,248,255,.16)';
+    for (var s2 = 1; s2 < 3; s2++) {
+      g.fillRect(px, py + h * (s2 / 3), t + 1, Math.max(1, t * 0.045));
+    }
+  }
+}
+
+/**
+ * LE BORD DE LA PLATE-FORME, au Pilier celeste. C'est tout ce qui remplace le mur : une
+ * arete claire la ou la pierre s'arrete, et son EPAISSEUR qui plonge dans le vide du
+ * cote sud — celui qu'on voit, puisque la vue est de trois quarts.
+ *
+ * Sans l'epaisseur, le sol flotte comme un autocollant sur le ciel : c'est la seule
+ * chose qui donne de la matiere a une plate-forme suspendue.
+ */
+function djBordVide(g, e, P, x, y, px, py, t, vis) {
+  var N = djLibre(e.carte, x, y - 1), S = djLibre(e.carte, x, y + 1);
+  var E = djLibre(e.carte, x + 1, y), W = djLibre(e.carte, x - 1, y);
+  if (N && S && E && W) return;                       // en plein milieu : rien a border
+  var ep = Math.max(2, t * 0.28);
+  if (!S) {
+    var gr = g.createLinearGradient(0, py + t, 0, py + t + ep);
+    gr.addColorStop(0, djRgb(P.terre || P.sol, vis ? -18 : -40));
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(px, py + t, t + 1, ep);
+  }
+  g.fillStyle = vis ? 'rgba(255,250,224,.38)' : 'rgba(200,215,240,.12)';
+  var f = Math.max(1, t * 0.06);
+  if (!N) g.fillRect(px, py, t + 1, f);
+  if (!S) g.fillRect(px, py + t - f, t + 1, f);
+  if (!W) g.fillRect(px, py, f, t + 1);
+  if (!E) g.fillRect(px + t - f, py, f, t + 1);
 }
 
 /* ------------------------------------------------------------------ l'herbe ---
@@ -1414,6 +1785,59 @@ function djObjetRend(g, o, px, py, t, vis) {
   g.strokeStyle = 'rgba(255,255,255,.72)';
   g.lineWidth = Math.max(1, t * 0.035);
   g.stroke();
+  /* LE PRIX EST SUR LA CASE, pas dans un menu. On decide de ramasser en marchant :
+   * si le chiffre n'est pas la au moment du pas, il arrive trop tard. */
+  if (o.prix && t >= 26) {
+    g.font = '700 ' + Math.round(t * 0.26) + 'px ui-monospace,Menlo,monospace';
+    g.textAlign = 'center';
+    g.lineWidth = Math.max(2, t * 0.06);
+    g.strokeStyle = 'rgba(6,10,16,.85)';
+    g.strokeText(o.prix + 'P', px + t / 2, py + t * 0.95);
+    g.fillStyle = '#e8cf62';
+    g.fillText(o.prix + 'P', px + t / 2, py + t * 0.95);
+    g.textAlign = 'left';
+  }
+  g.restore();
+}
+
+/* LE TAPIS DE LA BOUTIQUE. Une salle qui change de sol : c'est le seul indice qu'on
+ * entre chez quelqu'un, et il doit se voir AVANT qu'on ait ramasse quoi que ce soit.
+ * Il vire au ROUGE quand Kecleon se fache — on n'est plus dans une boutique, on est
+ * dans une salle avec un monstre dedans. */
+function djTapisRend(g, e, px, py, t, vis) {
+  var fache = !!(e.boutique && e.boutique.fache);
+  g.save();
+  g.globalAlpha = vis ? (fache ? 0.3 : 0.22) : 0.12;
+  g.fillStyle = fache ? '#8e2f2f' : '#3f6ea8';
+  g.fillRect(px, py, t + 1, t + 1);
+  g.globalAlpha = vis ? 0.28 : 0.12;
+  g.strokeStyle = fache ? '#d98a8a' : '#cfe2f5';
+  g.lineWidth = Math.max(1, t * 0.03);
+  g.beginPath();
+  g.moveTo(px, py + t / 2); g.lineTo(px + t, py + t / 2);
+  g.moveTo(px + t / 2, py); g.lineTo(px + t / 2, py + t);
+  g.stroke();
+  g.restore();
+}
+
+/** UN TAS DE POKE. Des piecettes empilees, et le tas grossit avec la somme : on voit
+ *  de loin si ca vaut le detour. */
+function djSousRend(g, somme, px, py, t, vis) {
+  var n = Math.max(2, Math.min(5, Math.round(somme / 30) + 1));
+  var bat = 0.9 + 0.1 * Math.sin(Date.now() / 420 + px * 0.04);
+  g.save();
+  g.globalAlpha = vis ? 1 : 0.4;
+  g.fillStyle = 'rgba(6,10,16,.5)';
+  g.beginPath();
+  g.ellipse(px + t / 2, py + t * 0.66, t * 0.24, t * 0.1, 0, 0, 6.3);
+  g.fill();
+  for (var i = 0; i < n; i++) {
+    g.fillStyle = i % 2 ? '#e8cf62' : '#c9a227';
+    g.beginPath();
+    g.ellipse(px + t / 2 + (i % 2 ? t * 0.05 : -t * 0.04),
+      py + t * 0.6 - i * t * 0.07, t * 0.15 * bat, t * 0.07 * bat, 0, 0, 6.3);
+    g.fill();
+  }
   g.restore();
 }
 
@@ -2015,9 +2439,17 @@ function djParticules(g, e, vx, vy, vw, vh) {
 function djEnteteTexte(e) {
   if (!e) return '';
   var m = (e.meteo && typeof DJ_METEOS !== 'undefined') ? DJ_METEOS[e.meteo] : null;
+  /* L'ARGENT EST DANS L'ENTETE et non sur la plaque du bas : il appartient a
+   * l'EQUIPE, pas a un heros, et la plaque est coupee en deux moities qui portent
+   * chacune un Pokemon. L'y mettre l'aurait affiche deux fois, ou pire, d'un seul cote.
+   * L'ARDOISE se montre a cote, et en toutes lettres : c'est le seul chiffre du jeu
+   * qui declenche un combat si on l'oublie. */
+  var du = (typeof djDoit === 'function') ? djDoit(e) : 0;
   return 'ÉTAGE ' + e.etage
     + (e.boss && e.boss.pv > 0 ? ' · ' + String(e.boss.nom).toUpperCase() : '')
-    + (m ? ' · ' + m.nom.toUpperCase() : '');
+    + (m ? ' · ' + m.nom.toUpperCase() : '')
+    + ' · ' + Math.round(e.argent || 0) + ' P'
+    + (du ? ' · ' + du + ' P DUS' : '');
 }
 
 /* ================================================== LA METEO, A L'ECRAN ======
