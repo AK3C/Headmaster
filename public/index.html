@@ -143,7 +143,13 @@
     font:600 10px/1 var(--mono);letter-spacing:.6px;color:var(--dim);
     padding:8px 10px;border-bottom:1px solid var(--line)}
   .ph b{color:var(--txt);font-weight:700}
-  .pf{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  /* PAS DE `-webkit-overflow-scrolling:touch` ICI, NI AILLEURS. La propriete est morte
+     depuis iOS 13 — le defilement par inertie est natif — mais elle a garde son effet de
+     bord : elle sort le conteneur du flux de peinture normal et le confie a une couche
+     de compositing a part. Sur un flux de huit mille pixels, WebKit n'en peint alors
+     qu'une partie : le texte est coupe NET a mi-ligne et tout ce qui suit reste NOIR.
+     C'est ce qu'on voyait dans l'assistant de l'atelier et derriere l'univers code. */
+  .pf{flex:1 1 auto;overflow-y:auto;
     scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   /* colonne restee vide apres un deplacement : elle attend un agent */
   #feed .col.empty{border:1.5px dashed var(--line);border-radius:12px;
@@ -615,7 +621,7 @@
   #docBar button:active{background:#1b2534;color:var(--txt)}
   #docBack{display:none}                       /* la conversation est a cote : rien a ramener */
   #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#05080d;
-    -webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .pg{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 20px #000a}
   .pg canvas{display:block}
   .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
@@ -1093,13 +1099,12 @@
      s'ecartent et l'oeil ne les compare plus. Sur telephone il faut au contraire toute
      la place, d'ou la bascule a 700 px. */
   .ev img.chart{max-width:100%;width:100%;border-radius:8px;margin-top:4px}
-  /* UNE IMAGE QUI DORT GARDE SA PLACE. Elles sont en `loading=lazy` : celle qui n'est
-     pas encore a l'ecran ne mesure RIEN, et le flux se decalait sous le doigt quand elle
-     arrivait — on perdait la ligne qu'on etait en train de lire. Un cadre sombre au ratio
-     d'un graphe reserve la hauteur en attendant ; `.ok`, pose au chargement, le rend a sa
-     vraie forme (une capture en portrait est plus haute : le decalage restant est borne,
-     la ou il valait toute la hauteur de l'image). */
-  .ev img.chart:not(.ok){aspect-ratio:16/9;background:#11161d}
+  /* PAS DE CADRE D'ATTENTE. Une image endormie a porte un instant un rectangle sombre au
+     ratio d'un graphe, pour que le flux ne se decale pas a son arrivee. Sur l'iPad il
+     mesurait 875 x 492 en `#11161d` sur un fond `#0b0f14` : un demi-ecran de noir, soit
+     EXACTEMENT le defaut qu'on etait en train de corriger. Reserver de la place se paie
+     en surface noire ; le decalage, lui, ne coute qu'un saut de lecture, et il existait
+     deja avant (un graphe arrive toujours apres le texte). */
   @media (min-width:700px){
     .ev img.chart{width:70%;display:block;margin-left:auto;margin-right:auto}
   }
@@ -1345,7 +1350,7 @@
 
   /* ---- choix des skills / des dossiers : listes tapables ---- */
   .skills,.folders{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;
-    margin-top:2px;-webkit-overflow-scrolling:touch}
+    margin-top:2px}
   .skills label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:10px 11px;
     background:var(--panel2);border:1px solid var(--line);border-radius:10px;cursor:pointer;
     font:400 12px/1.35 var(--mono);color:var(--txt);letter-spacing:0;text-transform:none}
@@ -3071,8 +3076,8 @@ function addEvent(ev) {
       // celles qui sont hors de l'ecran — dont toutes celles des agents qu'on ne regarde
       // pas, leur bloc de flux etant hors cadre — et `async` sort le decodage du rendu.
       img.loading = 'lazy'; img.decoding = 'async';
-      // chargee : elle reprend sa vraie forme, le cadre d'attente n'a plus lieu d'etre
-      img.onload = () => { img.classList.add('ok'); if (atBottomOf(ev.agent)) restoreScrollSoon(ev.agent); };
+      // arrivee : si on lisait le bas du flux, on y recolle — elle vient de pousser le texte
+      img.onload = () => { if (atBottomOf(ev.agent)) restoreScrollSoon(ev.agent); };
       img.src = url;   // le src EN DERNIER : pose avant `loading`, le chargement part quand meme
       // Un graphe efface ne doit pas laisser une image cassee dans le flux.
       img.onerror = () => {
