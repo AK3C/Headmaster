@@ -1093,6 +1093,13 @@
      s'ecartent et l'oeil ne les compare plus. Sur telephone il faut au contraire toute
      la place, d'ou la bascule a 700 px. */
   .ev img.chart{max-width:100%;width:100%;border-radius:8px;margin-top:4px}
+  /* UNE IMAGE QUI DORT GARDE SA PLACE. Elles sont en `loading=lazy` : celle qui n'est
+     pas encore a l'ecran ne mesure RIEN, et le flux se decalait sous le doigt quand elle
+     arrivait — on perdait la ligne qu'on etait en train de lire. Un cadre sombre au ratio
+     d'un graphe reserve la hauteur en attendant ; `.ok`, pose au chargement, le rend a sa
+     vraie forme (une capture en portrait est plus haute : le decalage restant est borne,
+     la ou il valait toute la hauteur de l'image). */
+  .ev img.chart:not(.ok){aspect-ratio:16/9;background:#11161d}
   @media (min-width:700px){
     .ev img.chart{width:70%;display:block;margin-left:auto;margin-right:auto}
   }
@@ -3056,7 +3063,17 @@ function addEvent(ev) {
       // autre nom, sinon il l'ombre et on perd le nom de l'image.
       a.onclick = (clic) => { clic.preventDefault(); ouvrirImage(url, ev.name); };
       const img = document.createElement('img');
-      img.className = 'chart'; img.src = url; img.alt = ev.name;
+      img.className = 'chart'; img.alt = ev.name;
+      // LE FLUX NE DECODE QUE CE QU'ON REGARDE. 39 images pour 2,8 Mo etaient chargees a
+      // CHAQUE ouverture — 95 % du poids de la page —, et une capture du donjon pese 9 Mo
+      // une fois decodee : WebKit atteignait son plafond, jetait les tuiles de compositing
+      // (des rectangles NOIRS) et les redessinait (le clignotement). `lazy` laisse dormir
+      // celles qui sont hors de l'ecran — dont toutes celles des agents qu'on ne regarde
+      // pas, leur bloc de flux etant hors cadre — et `async` sort le decodage du rendu.
+      img.loading = 'lazy'; img.decoding = 'async';
+      // chargee : elle reprend sa vraie forme, le cadre d'attente n'a plus lieu d'etre
+      img.onload = () => { img.classList.add('ok'); if (atBottomOf(ev.agent)) restoreScrollSoon(ev.agent); };
+      img.src = url;   // le src EN DERNIER : pose avant `loading`, le chargement part quand meme
       // Un graphe efface ne doit pas laisser une image cassee dans le flux.
       img.onerror = () => {
         const gone = document.createElement('div');
@@ -3678,7 +3695,7 @@ function cardOfLink(l) {
   const pied = m.price
     ? esc(m.price) + (m.delivery ? '<s>' + esc(m.delivery) + '</s>' : '')
     : '<s>' + esc(hostOf(l.url)) + '</s>';
-  el.innerHTML = (m.image && !m.dead ? '<img src="' + esc(m.image) + '" alt="">' : '')
+  el.innerHTML = (m.image && !m.dead ? '<img loading="lazy" decoding="async" src="' + esc(m.image) + '" alt="">' : '')
     + '<div class="t">' + esc(titre) + '</div>'
     + '<div class="p">' + marque + pied + '</div>';
   // Une image qui ne charge pas laissait l'icone de vignette cassee du navigateur au
@@ -6212,7 +6229,7 @@ function attachHtml(p) {
   // at 20.36.29.png ») et une URL non encodee ne designe aucun fichier
   const url = withToken('/uploads/' + encodeURIComponent(file));
   // vignette carree, cliquable : l'image en grand s'ouvre dans un onglet
-  if (IS_IMG.test(file)) return `<a class="thumb" href="${esc(url)}" target="_blank"><img src="${esc(url)}" alt=""></a>`;
+  if (IS_IMG.test(file)) return `<a class="thumb" href="${esc(url)}" target="_blank"><img loading="lazy" decoding="async" src="${esc(url)}" alt=""></a>`;
   // les envois du telephone portent un horodatage devant : on ne le montre pas
   const nom = file.replace(/^\d{10,}-[0-9a-f]{6,}-/i, '');
   return `<a class="att" href="${esc(url)}" target="_blank">${docIcon(nom)}<span>${esc(nom)}</span></a>`;

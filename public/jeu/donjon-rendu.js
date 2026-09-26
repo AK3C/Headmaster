@@ -198,7 +198,11 @@ function djDessine() {
   if (!DJ || !cv || typeof cv.getContext !== 'function') return;
   var W = cv.clientWidth, H = cv.clientHeight;
   if (!W || !H) return;
-  var dpr = window.devicePixelRatio || 1;
+  // PLAFONNE A 2, comme l'app, le carnet et l'atelier. Sur un telephone a dpr 3 le
+  // backing store etait 2,25 fois plus gros que necessaire pour des sprites en pixels
+  // qu'on ne lisse pas (`imageSmoothingEnabled = false`) : de la memoire graphique
+  // brulee pour rien, et c'est elle qui manque quand WebKit se met a jeter ses tuiles.
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   var g = cv.getContext('2d');
   g.save();
@@ -2889,7 +2893,11 @@ function djMiniRend(e) {
   if (cv.classList) cv.classList.remove('off');
   var C = e.carte, bord = 5;
   var L = C.w * pas + bord * 2, Ht = C.h * pas + bord * 2;
-  var dpr = window.devicePixelRatio || 1;
+  // PLAFONNE A 2, comme l'app, le carnet et l'atelier. Sur un telephone a dpr 3 le
+  // backing store etait 2,25 fois plus gros que necessaire pour des sprites en pixels
+  // qu'on ne lisse pas (`imageSmoothingEnabled = false`) : de la memoire graphique
+  // brulee pour rien, et c'est elle qui manque quand WebKit se met a jeter ses tuiles.
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(L * dpr)) {
     cv.width = Math.round(L * dpr); cv.height = Math.round(Ht * dpr);
   }
