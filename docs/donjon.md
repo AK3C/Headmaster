@@ -391,6 +391,51 @@ A lire avant de toucher a `public/jeu/*.js`.
   gardes dans `~/.claude/phone_director/ps-cries/`) — et **une forme n'a pas de cri a
   elle** : `raichualola.mp3` rend 404, le serveur retombe sur l'espece de BASE que lui
   donne le dex. Un bouton `♪` dans les deux barres coupe tout, garde dans `localStorage`.
+- **DIX BIOMES, ET LES POKEMON QUI VONT AVEC** (objectif 41). Il y en avait QUATRE, et
+  la grotte etait un fourre-tout mesurable : **432 especes sur 1 139** y tombaient —
+  huit types sur dix-huit, Electrik et Psy compris, ce qui ne veut rien dire. Trois
+  descentes sur quatre se ressemblaient. Les dix, et leur compte d'especes mesure sur le
+  dex reel : ruines 180, foret 174, centrale 136, lac 127, grotte 114, pilier 103,
+  volcan 89, marais 80, prairie 75, congere 61. Chacun est pris dans un vrai donjon des
+  jeux (Ruines d'Alpha, Centrale Abandonnee, Pilier Celeste, Marais de Vastaquatre,
+  Route 1, Antre Glacial). Cinq choses a ne pas defaire :
+  - **C'EST L'ORDRE DE `PMD_BIOMES` QUI RANGE LES ESPECES, PAS SA LISTE** (`server.js`,
+    lu par `pmdBiomeDe`) : on prend le PREMIER type qui correspond. Dracaufeu est
+    Feu/Vol et doit aller au volcan, pas au pilier ; Leviator est Eau/Vol et va au lac ;
+    Artikodin est Glace/Vol et va a la congere — d'ou la Glace **en tete**. Deplacer une
+    ligne deplace des centaines d'especes d'un coup, et rien ne le dirait : on s'en
+    apercevrait en croisant Magneti dans un lac, trois descentes plus tard. Le banc lit
+    la table DANS `server.js` (une copie serait une deuxieme verite) et verifie dix
+    doubles types.
+  - **UNE GROTTE REPEINTE N'EST PAS UN BIOME** — la lecon de la foret, et elle valait
+    pour quatre des six neufs. Ce qui fait la famille, c'est la MATIERE :
+    `djSolTexture` / `djMurTexture` posent les joints des **ruines** (appareil croise sur
+    une maille de DEUX cases, mortier plus CLAIR que la dalle — une rainure noire se lit
+    comme une fissure), la tole rivetee de la **centrale** (panneaux de trois cases,
+    rivets, cables, grilles d'aeration) et la neige de la **congere**. Le **pilier** n'a
+    pas de roche du tout : `djMur` rend immediatement, ce qui borde la plate-forme est le
+    CIEL (`P.fond`), et `djBordVide` dessine l'arete claire et l'epaisseur qui plonge —
+    sans elle le sol flotte comme un autocollant. **Marais** et **prairie** gardent la
+    famille `foret` : ce sont des exterieurs herbus, la bonne famille existait deja.
+  - **UN MOTIF A L'ECHELLE DE LA CASE FAIT REAPPARAITRE LA GRILLE**, et la congere l'a
+    prouve une deuxieme fois : la coiffe de neige ne prenait que le HAUT de chaque bloc
+    (46 %), les blocs d'un meme mur se touchant — donc **une bande blanche par rangee**,
+    la glace entre deux, et la carte entiere en CODE-BARRES. Elle couvre la case entiere,
+    et a **28 %** seulement : a 62 % le dessus des blocs devenait aussi clair que le sol
+    de neige et l'on ne distinguait plus un mur d'un couloir. Les deux defauts ne se
+    voient qu'a l'ecran, aucune relecture ne les montre.
+  - **DEUX BIOMES ETAIENT PAUVRES EN GARDIENS.** A 520 points de stats fixes, le marais
+    en rendait **10** et la prairie **11** contre 39 a 55 ailleurs — le meme gardien tous
+    les trois passages dans deux donjons sur dix, invisible avant la dixieme descente. Le
+    seuil descend donc de vingt en vingt jusqu'a en avoir **25**, et jamais sous **450**
+    (`BOSS_HAUT`, `BOSS_BAS`, `BOSS_ASSEZ`). Les sept biomes fournis ne bougent pas d'une
+    espece. Apres : 25 a 40 partout.
+  - **LE LIQUIDE APPARTIENT AU BIOME.** La boue du marais est **opaque** comme la lave —
+    on ne voit pas le fond d'une vasiere —, et le pilier n'a **pas de liquide du tout**
+    (`sansLiquide`, lu par `djMares`) : a mille metres, ce qui fait tomber c'est le bord.
+    Et `djFeux` ne suit plus le style mais un drapeau `ciel` : **cinq biomes sur dix sont
+    dehors** (foret, prairie, marais, congere, pilier) et la lumiere y tombe du ciel au
+    milieu des salles. Une congere eclairee a la torche redevient un souterrain bleu.
 - **Les movesets du donjon ne viennent pas de Showdown tels quels.** Le rythme des jeux
   principaux n'est pas le notre : des especes qui apprennent tout au niveau 1, d'autres
   rien avant 40. La regle est dans **`lib/moveset.js`** (`server.js` ne fait que
