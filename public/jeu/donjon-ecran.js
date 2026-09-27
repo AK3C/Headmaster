@@ -474,6 +474,9 @@ async function djLance() {
  * retrouvant son equipe au niveau d'avant.
  */
 function djFinRend() {
+  // LA CARTE DE FIN PASSE DEVANT TOUT : un menu reste ouvert dessous se retrouverait
+  // a l'ecran au premier retour, sur une partie qui n'existe plus.
+  djMenuFerme();
   var d = $('#djFin'), c = $('#djFinIn');
   if (!d || !c || !DJ) return;
   var gagne = DJ.fini === 'gagne';
@@ -542,6 +545,7 @@ function djRejoue() {
 }
 
 function djFerme() {
+  djMenuFerme();
   djDoigtArrete();
   djBatArrete();
   DJ = null;

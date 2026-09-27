@@ -482,6 +482,7 @@ function duoLignes(l) {
  *  meme moment du jeu — on ne joue pas, on decide de recommencer. Le bouton n'est la
  *  que pour le joueur 1, qui commande la descente. */
 function duoFin(fini) {
+  djMenuFerme();
   DUO_PARTIE = false;
   var gagne = fini === 'gagne';
   var etage = (DJ && DJ.etage) || 0;
@@ -553,6 +554,40 @@ var DUO_ENVOI = 0;
  * Le garde-fou : une touche maintenue repose la meme intention vingt fois par seconde.
  * Inutile d'inonder le reseau pour redire la meme chose.
  */
+
+/* ======================================== LE MENU DE PAUSE, COTE AMI (obj. 38) ===
+ * Le dessin vient de `donjon-rendu.js` : meme fiche, meme carte, meme rangee d'onglets
+ * qu'a l'arcade. Ce qui differe, et c'est le seul panneau dans ce cas, c'est la LISTE
+ * des reglages — ici il n'y a ni « beau / rapide » (la page ne pilote pas la machine de
+ * l'autre) ni « 1 / 2 joueurs » (on est deux, c'est le sujet).
+ */
+function djReglages() {
+  var l = [
+    { nom: 'SON',
+      val: (typeof DJ_SON !== 'undefined' && DJ_SON) ? 'allumé' : 'coupé',
+      fait: function () { if (typeof djSonCoupe === 'function') djSonCoupe(); } },
+    { nom: 'RYTHME',
+      val: DUO_LIVE ? 'live — le tour part tout seul' : 'tour par tour',
+      fait: function () { duoLiveBascule(); } },
+  ];
+  /* QUITTER N'APPARTIENT QU'AU JOUEUR 1, et seulement pendant une descente : lui seul
+   * possede l'equipe, lui seul peut en relancer une, et l'ecran de choix n'existe que
+   * chez lui. Le donner a l'ami serait lui donner le pouvoir de finir la partie de
+   * l'autre sans pouvoir en rouvrir une. */
+  if (DUO_PLACE === 1 && DUO_PARTIE && DJ && !DJ.fini) {
+    l.push({ nom: 'QUITTER LA DESCENTE', val: '→ le choix des Pokémon', rouge: true,
+      fait: function () { djMenuFerme(); duoQuitte(); } });
+  }
+  return l;
+}
+
+/** Ici il n'y a pas de battement a recaler — c'est le salon qui tient l'horloge, et il
+ *  ne s'arrete pour personne : en ligne le donjon CONTINUE pendant qu'on lit sa fiche,
+ *  et c'est voulu. Il reste le doigt pose, qui rejouerait son intention tout seul. */
+function djMenuChange() {
+  if (typeof duoDoigtArrete === 'function') duoDoigtArrete();
+}
+
 function duoEnvoie(choix) {
   if (!DJ || DJ.fini || !DUO_PARTIE) return;
   var t = Date.now();
@@ -575,6 +610,9 @@ function duoEnvoie(choix) {
  * passer le tour.
  */
 function duoVise(cx, cy) {
+  // MENU OUVERT SUR LA PLAQUE, ON NE JOUE PLUS — meme regle qu'a l'arcade. La carte,
+  // elle, laisse la plaque libre : on peut encore frapper en lisant le plan.
+  if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;
   var a = duoMoi();
   var cv = $('#djVue');
   if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
@@ -613,10 +651,15 @@ function duoMoi() {
   })[0] || null;
 }
 
+/** LE DOIGT POSE VIT AU PREMIER NIVEAU, et non dans la fermeture du branchement : le
+ *  menu de pause doit pouvoir le lacher (`djMenuChange`), sinon on continue de marcher
+ *  pendant qu'on lit une fiche — l'intention se rejoue toute seule toutes les 150 ms. */
+var DUO_POSE = null;
+function duoDoigtArrete() { DUO_POSE = null; }
+
 (function () {
   var cv = $('#djVue');
   if (!cv || !cv.addEventListener) return;
-  var pose = null;
   // LE DOIGT MAINTENU CONTINUE DE MARCHER. Le tour ne part que lorsque l'autre a
   // choisi : sans cette repetition, un doigt pose sans bouger ne redonnerait jamais son
   // intention et le heros s'arreterait au premier tour resolu.
@@ -627,11 +670,11 @@ function duoMoi() {
   // 500 ms, et le jeu paraissait trainer sans raison. A 150 ms, elle est toujours la
   // avant. Trente octets, deux fois plus souvent : ca ne se voit nulle part ailleurs.
   var rythme = setInterval(function () {
-    if (pose && DJ && !DJ.fini) duoVise(pose.x, pose.y);
+    if (DUO_POSE && DJ && !DJ.fini) duoVise(DUO_POSE.x, DUO_POSE.y);
   }, 150);
   cv.addEventListener('pointerdown', function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest('button')) return;
-    pose = { x: ev.clientX, y: ev.clientY };
+    DUO_POSE = { x: ev.clientX, y: ev.clientY };
     if (cv.setPointerCapture && ev.pointerId !== undefined) {
       try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
     }
@@ -639,14 +682,14 @@ function duoMoi() {
     ev.preventDefault();
   });
   cv.addEventListener('pointermove', function (ev) {
-    if (!pose) return;
-    pose = { x: ev.clientX, y: ev.clientY };
+    if (!DUO_POSE) return;
+    DUO_POSE = { x: ev.clientX, y: ev.clientY };
     duoVise(ev.clientX, ev.clientY);
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) {
-    cv.addEventListener(n, function () { pose = null; });
+    cv.addEventListener(n, function () { DUO_POSE = null; });
   });
-  if (typeof window !== 'undefined') window.addEventListener('blur', function () { pose = null; });
+  if (typeof window !== 'undefined') window.addEventListener('blur', function () { DUO_POSE = null; });
   void rythme;
 }());
 
@@ -668,10 +711,28 @@ window.addEventListener('keydown', function (ev) {
   }
 });
 
+/** `m` OUVRE ET FERME LE MENU, echap ferme — la meme touche qu'a l'arcade. Elle est lue
+ *  sur `ev.key` : sur un clavier francais, le M physique est le `Semicolon` d'un QWERTY,
+ *  et se caler sur la position rendrait la touche introuvable la ou elle est ecrite. Ce
+ *  listener passe AVANT celui du donjon : il doit pouvoir refermer un menu qui, lui,
+ *  bloque justement les touches de jeu. */
+window.addEventListener('keydown', function (ev) {
+  if (!DJ || !DUO_PARTIE || duoChoixOuvert()) return;
+  var ou = ev.target && ev.target.tagName;
+  if (ou === 'INPUT' || ou === 'TEXTAREA') return;
+  var k = String(ev.key || '').toLowerCase();
+  if (k === 'm' || ev.code === 'KeyM') { ev.preventDefault(); return djMenuBascule(); }
+  if (djMenuOuvert() && (ev.code === 'Escape' || k === 'escape')) {
+    ev.preventDefault();
+    djMenuFerme();
+  }
+});
+
 window.addEventListener('keydown', function (ev) {
   if (!DJ || !DUO_PARTIE) return;
   var ou = ev.target && ev.target.tagName;
   if (ou === 'INPUT' || ou === 'TEXTAREA') return;
+  if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
   if (!chiffre && /^[1-4]$/.test(ev.key || '')) chiffre = [null, ev.key];
   if (chiffre) { ev.preventDefault(); return duoEnvoie({ t: 'attaque', i: +chiffre[1] - 1 }); }
@@ -930,6 +991,8 @@ function duoBoucle() {
   if (sx) sx.onclick = djSacFerme;
   var mx = $('#djMovX');
   if (mx) mx.onclick = djMovBouton;
+  var mb = $('#djMenuB');
+  if (mb) mb.onclick = function () { djMenuBascule(); };
   duoLiveMaj();
   duoQuitteMaj();
   if (DUO_PLACE === 1) {

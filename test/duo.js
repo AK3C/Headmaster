@@ -331,6 +331,34 @@ function jsonAmont(chemin) {
   await jusqua('un choix inconnu vaut « attendre »', () => e1.vu.tour.tour === avant + 2);
   ok('la partie est toujours vivante', e1.vu.tour.fini, '');
 
+  /* ------------------------------- RANGER SES ATTAQUES PASSE PAR L'ARBITRE ------- */
+  /* Ce n'est pas un choix de tour : ca ne fait partir personne et ca marche monde gele
+   * (c'est meme son cas principal, la reponse a « laquelle oublier ? »). D'ou une route
+   * a part — et si l'ordre ne voyageait pas, il ne vaudrait rien : la plaque des deux
+   * ecrans est redessinee a partir du bulletin, et c'est la machine du salon qui tient
+   * le coequipier. */
+  {
+    const quiEst = (n) => ((e1.vu.tour || e1.vu.etage).acteurs || []).find((a) => a.joueur === n);
+    const avantOrdre = (quiEst(1).moves || []).map((m) => m.id);
+    await demande('POST', `${BASE}/api/attaques`, { j: 1, quoi: 'ordre', i: 0, k: 1 });
+    await dort(250);
+    const apresOrdre = (quiEst(1).moves || []).map((m) => m.id);
+    ok('reordonner passe par l arbitre, et le bulletin porte le nouvel ordre',
+      apresOrdre[0] === avantOrdre[1] && apresOrdre[1] === avantOrdre[0], true);
+    await demande('POST', `${BASE}/api/attaques`, { j: 1, quoi: 'coupe', i: 0, on: 1 });
+    await dort(250);
+    ok('... et une attaque coupee voyage avec son drapeau', !!quiEst(1).moves[0].off, true);
+    /* LA PLACE VIENT DU SALON, PAS DU CORPS DU MESSAGE : un client bavard ne range pas
+     * le repertoire de l'autre. */
+    await demande('POST', `${BASE}/api/attaques`, { j: 1, quoi: 'coupe', i: 0, on: 0 });
+    await demande('POST', `${BASE}/api/attaques`, { j: 2, quoi: 'coupe', i: 0, on: 1 });
+    await dort(250);
+    ok('chacun ne coupe que chez lui',
+      !quiEst(1).moves[0].off && !!quiEst(2).moves[0].off, true);
+    await demande('POST', `${BASE}/api/attaques`, { j: 2, quoi: 'coupe', i: 0, on: 0 });
+    await dort(200);
+  }
+
   /* ------------------------------------------------------- l ami s absente ------- */
 
   // Il ferme son couvercle : son flux tombe. Au bout du delai, son heros repasse a la

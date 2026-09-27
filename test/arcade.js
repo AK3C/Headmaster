@@ -3860,18 +3860,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         && ctx.djDoigtDelai(e5) === ctx.DJ_PAS_CALME);
     e5.acteurs[0].choix = null;
 
-    // LE BOUTON DU COIN. Il dit le mode qu'on a, pas celui qu'on aurait en tapant — et
-    // il tient d'une partie a l'autre, comme « 1/2 joueurs » et « beau/rapide ».
-    const bouton = el('djLive');
-    bouton.click();
-    ok('le bouton du coin allume le mode live, et le dit',
-      bouton.textContent + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
-      ctx.DJ_LIVE === true && /LIVE/.test(bouton.textContent)
+    /* LE RYTHME SE REGLE DANS LE MENU (objectif 38) : le bouton du coin a disparu avec
+     * les quatre autres. La ligne dit le mode qu'on A, pas celui qu'on aurait en tapant
+     * — c'est tout ce qu'on lui demande de plus qu'a un bouton a bascule —, et il tient
+     * d'une partie a l'autre. */
+    const ligne = (nom) => ctx.djReglages().find((r) => r.nom === nom);
+    ligne('RYTHME').fait();
+    ok('la ligne RYTHME du menu allume le mode live, et le dit',
+      ligne('RYTHME').val + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
+      ctx.DJ_LIVE === true && /live/.test(ligne('RYTHME').val)
         && ctx.localStorage.getItem('pd_dj_live') === '1');
-    bouton.click();
-    ok('... et retaper dessus rend le tour par tour',
-      bouton.textContent + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
-      ctx.DJ_LIVE === false && /TOUR PAR TOUR/.test(bouton.textContent)
+    ligne('RYTHME').fait();
+    ok('... et la retaper rend le tour par tour',
+      ligne('RYTHME').val + ' | garde : ' + ctx.localStorage.getItem('pd_dj_live'),
+      ctx.DJ_LIVE === false && /tour par tour/.test(ligne('RYTHME').val)
         && ctx.localStorage.getItem('pd_dj_live') === '0');
     ok('... et le filet du haut ne s affiche que dans le mode qui bat',
       'tour par tour : ' + el('djBat').classList.contains('on'),

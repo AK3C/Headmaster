@@ -2526,6 +2526,9 @@ window.addEventListener('message', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if ($('#pause').classList.contains('on')) return;   // echap ferme d'abord la pause
+  // ... et le menu du donjon avant elle, pour la meme raison : echap referme ce qui
+  // est ouvert par-dessus avant de rendre le clavier a l'app.
+  if (typeof djMenuOuvert === 'function' && djMenuOuvert()) return;
   if (window.parent === window) return;               // page ouverte seule : rien a rendre
   try { window.parent.postMessage({ pd: 'arcade-rend' }, '*'); } catch (err) {}
 });
