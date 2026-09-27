@@ -549,7 +549,7 @@ et la fermeture de l'arcade laisse le silence derriere elle.
 
 ---
 
-## 38 — Le menu de pause  ·  LONG  ·  PRIS — Latios 27/09 08:43
+## 38 — Le menu de pause  ·  LONG  ·  FAIT — 25776f4
 
 **Le vrai jeu.** Le menu EST le jeu : objets, attaques, equipe, carte, reglages, et tout
 s'arrete pendant qu'on y est. C'est la qu'on regarde une fiche avant de decider.
