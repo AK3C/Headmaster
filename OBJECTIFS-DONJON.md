@@ -447,7 +447,7 @@ quand il est bas.
 
 ---
 
-## 15 — Gerer ses attaques  ·  LONG  ·  PRIS — Blastoise 25/09 12:08
+## 15 — Gerer ses attaques  ·  LONG  ·  FAIT — 9fb360d
 
 **Le vrai jeu.** On choisit ce qu'on apprend et ce qu'on oublie, on reordonne, on
 desactive une attaque, on en lie deux pour les lancer d'un coup.
