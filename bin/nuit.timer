@@ -1,0 +1,13 @@
+[Unit]
+Description=phone_director — donne du travail aux agents toutes les 15 minutes
+
+[Timer]
+# Le script decide s'il fait quelque chose : c'est lui qui porte l'heure de nuit et
+# l'interrupteur (`nuit.json`). Un timer qui ne tourne que la nuit obligerait a le
+# reinstaller pour changer la fenetre.
+OnCalendar=*:0/15
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

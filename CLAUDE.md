@@ -63,6 +63,21 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 Une lecon neuve s'ecrit **dans la fiche de son domaine**, pas ici — sauf si elle vaut pour
 tout le monde.
 
+- **L'EQUIPE DE NUIT PREND DES OBJECTIFS TOUTE SEULE** (`bin/nuit.js`, `nuit.timer`).
+  La machine ne dort pas — ce VPS tourne depuis des semaines sans personne de connecte —
+  mais un agent Claude ne se donne pas de travail : il finit son tour et attend. Toutes
+  les quinze minutes, le contremaitre regarde s'il y a de la place, prend le prochain
+  objectif de sa file dans `OBJECTIFS-DONJON.md`, cree un agent, **pose son nom sur la
+  ligne** comme tout le monde (`PRIS — <nom> <heure> (nuit)`) et lui donne sa consigne.
+  Ce qui compte : **`max` dans `~/.claude/phone_director/nuit.json` vaut 1**, parce que
+  les agents tournent sur le jeton d'abonnement et que trois agents toute une nuit
+  videraient la fenetre d'usage de la matinee ; la fenetre est **22 h – 7 h** (la journee
+  appartient a Antoine) ; la **file est ordonnee a la main**, l'ordre de marche n'etant
+  pas une decision de script. `node bin/nuit.js etat` dit ce qu'il ferait,
+  `node bin/nuit.js essai` verifie la plomberie avec un agent jetable, `off` l'arrete.
+  Un agent de nuit BLOQUE par une question de conception doit remettre sa ligne a `LIBRE`
+  et ecrire sa question dans la section : personne ne peut lui repondre avant le matin.
+
 - **LES CHANTIERS DU DONJON SE PRENNENT DANS `OBJECTIFS-DONJON.md`, ET ON S'Y
   DECLARE.** Quinze objectifs y sont decrits (le sac, l'argent, les statuts, les
   talents, le son...), chacun avec une etiquette sur son titre : `COURT` ou `LONG`, puis
