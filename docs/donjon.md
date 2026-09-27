@@ -542,3 +542,73 @@ A lire avant de toucher a `public/jeu/*.js`.
     porte-bonheur (objectif 3) etaient ecrites sans effet depuis la livraison du sac :
     les deux sont entrees. Un controle du banc verifie maintenant que **tout** le
     catalogue est distribue.
+
+- **QUATRE PIEGES DE PLUS, ET DEUX QU'ON N'A PAS ECRITS** (objectif 18). `DJ_PIEGES` en
+  porte huit : pics, gaz soporifique, trappe et alarme, plus **explosion** (des degats
+  sur la case et ses huit voisines, le declencheur compris — le seul qui touche le
+  coequipier), **piege a PP** (une attaque au hasard tombe a zero : il ne coute pas un
+  point de vie, on ne s'apercoit de rien jusqu'au combat suivant), **nuee de spores**
+  (un statut au hasard, pose a coup SUR — `djStatutPose` porte les 15 % d'une attaque,
+  on les court-circuite avec un `r` a zero) et **courant d'air** (souffle le heros de
+  trois ou quatre cases, s'arrete au premier mur ou au premier Pokemon, et **ne glisse
+  pas** : `djTeleporte`, sinon `djOu` interpole la traversee).
+  Deux de la liste n'ont PAS ete ecrits, faute d'etre distinguables de ce qui existait :
+  le « teleporteur » est la **trappe** (elle repose le heros ailleurs sur l'etage) et
+  l'« invocation » est l'**alarme** (deux ennemis naissent autour de la case). La
+  « boue » attend l'objectif 13 : elle retire un cran d'Attaque, et les crans de stats
+  n'existent pas. Le banc force les huit types un par un — le tirage de `djPieges` n'en
+  pose pas forcement un de chaque, et un piege ajoute pouvait n'etre jamais joue.
+
+- **GERER SES ATTAQUES, ET LA QUESTION QUI ARRETE LE MONDE** (objectif 15). `djMovesDe`
+  gardait les quatre DERNIERES attaques apprises et jetait le reste **sans un mot** : on
+  montait de niveau, on perdait Tranch'Herbe, et on l'apprenait au combat suivant. Trois
+  gestes, dont un seul est une question.
+  - **REORDONNER et COUPER ne coutent rien** (`djMoveEchange`, `djMoveCoupe`, le drapeau
+    `off` sur `a.moves[i]`). Couper sert a UNE chose et c'est pour elle que ca existe :
+    le coequipier tenu par la machine cesse de lancer Seisme, qui arrose l'equipe autant
+    que l'ennemi. `djMeilleure` et `djTirPossible` sautent ce qui est coupe, `djAgit`
+    aussi — c'est le garde-fou du salon, qui recoit un numero de case sans savoir d'ou il
+    vient.
+  - **LA CINQUIEME ATTAQUE POSE UNE QUESTION, ET LE MONDE S'ARRETE** : `djGele` rend
+    `true` sur `e.evo` **ou** `e.oubli`, donc la meme mecanique que la scene d'evolution
+    et pour la meme raison — en live, une question qui laisse le donjon tourner se repond
+    en se faisant mordre, donc ne se repond pas : on tape la premiere case pour revenir
+    au jeu, ce qui est le contraire de choisir. (La feuille proposait l'inverse,
+    « l'arbitre ne l'attend pas » ; Antoine a tranche pour le gel.)
+  - **UN MONDE GELE DOIT TOUJOURS REPARTIR**, et c'est la condition qui autorise a
+    l'arreter : passe `DJ_OUBLI_DELAI` (25 s), `djOubliAvance` applique le defaut d'avant
+    l'objectif — la plus ANCIENNE apprise saute. Sans ce delai, le joueur concerne pose
+    sa tablette et l'autre regarde un donjon immobile pour toujours.
+  - **UNE RECRUE NE GELE RIEN** : `djOubliDemande` tranche sur-le-champ quand le heros est
+    tenu par la machine (`djTenuParIA` s'il existe, `djAllieIA` sinon — le salon n'a pas
+    d'ecran). Personne ne repondrait, ce seraient vingt-cinq secondes pour rien.
+  - **LA NEUVE PREND LA CASE DE CELLE QU'ON JETTE** (`djOubliEchange`) : la ranger a la
+    fin defait l'ordre qu'on vient de choisir, et la case qu'on visait au doigt n'est plus
+    la meme au tour suivant. `djMonte` n'appelle donc PLUS `djMovesDe` — refaire la liste
+    effacait l'ordre et les coupures — mais ajoute une attaque a la fois (`djMoveFiche`,
+    extraite pour ca), et `djEvoApplique` garde les `off` avec les PP.
+  - **UNE CEREMONIE N'AVANCE PAS DERRIERE UNE QUESTION** : monter d'un niveau peut faire
+    les deux, et `djMonte` demande AVANT d'annoncer l'evolution. `djEvoAvance` repousse
+    donc son `t0` tant que `e.oubli` est la, sinon la scene se joue derriere la fenetre du
+    choix et l'on rate la seule minute spectaculaire du donjon en lisant quatre noms
+    d'attaques.
+  - **UNE SEULE FENETRE POUR LES DEUX USAGES** (`#djMov`, `djMovRend` — dans le RENDU
+    comme le sac, donc l'ami a tout gratuitement). On l'ouvre par un **APPUI LONG** sur
+    une case de la plaque : il n'y a pas de place pour un bouton de plus dans deux cents
+    pixels, et ce qu'on range, ce sont ces cases-la. Le clic qui suit l'appui long est
+    **avale** (`DJ_MOV_LONG`), sinon on lance l'attaque en croyant la deplacer. En mode
+    question la **ligne entiere** est le bouton « oublier » (trois petites cibles sous un
+    compte a rebours, c'est une erreur de manipulation garantie), le bouton du haut
+    devient « renoncer », et la fenetre **se referme a la reponse** — on ne l'avait pas
+    demandee.
+  - **`djMovVeille`, appelee par `djDessine`**, ouvre la question toute seule et **chez le
+    joueur concerne seulement** ; elle ne redessine qu'au changement de seconde du compte
+    a rebours (reconstruire la fenetre a 60 Hz vole le doigt qui vise une case).
+  - **Cote reseau** : `POST /api/attaques` — et non `/api/choix`, ca ne fait partir
+    personne et ca marche monde gele —, `DUO.attaques` qui reverifie la PLACE, `e.oubli`
+    dans le bulletin **en AGE** comme tout le reste, et `djMovEnvoie` defini par chaque
+    ecran (troisieme accroche apres `djTenuParIA` et `djPoseChoix` ; le rendu l'appelle
+    par `djMovDit`, sous `typeof`, parce que le salon charge ce fichier sans avoir
+    d'ecran). Et le tick d'une seconde du salon fait desormais avancer le monde gele
+    **dans les deux modes** : en tour par tour, une evolution restait figee POUR
+    TOUJOURS — l'autre horloge s'arrete a `P.live`, celle-la sortait sur `vides.length`.

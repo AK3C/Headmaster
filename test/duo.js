@@ -555,6 +555,49 @@ function jsonAmont(chemin) {
       partie.etage = 1;
     }
 
+    /* ------------------------------------------- LE MENU DE PAUSE (objectif 38) --
+     * L'ami a le meme menu, et pour la meme raison que la plaque : le dessin vit dans
+     * `donjon-rendu.js`. Ce qui se verifie ICI et nulle part ailleurs, c'est qu'il y
+     * arrive vraiment — la fiche, la carte, et le fait qu'un menu ouvert sur la plaque
+     * empeche de jouer sans pour autant arreter le donjon de l'autre.
+     */
+    {
+      page.duoApplique(DUO.etat(partie, true), true);
+      page.DJ.vu.fill(1);
+      page.djMenuOuvre('equipe');
+      ok('l ami a la meme fiche : une carte par Pokemon de l equipe',
+        els['#djMenuC'].kids.length, page.djEquipe(page.DJ).length);
+      ok('... et elle couvre sa plaque, pas sa vue',
+        els['#djMenu'].classList.contains('on') && !els['#djCarte'].classList.contains('on'),
+        true);
+
+      // ON NE JOUE PLUS EN LISANT — mais le donjon, lui, n'est pas arrete : c'est le
+      // salon qui tient l'horloge, et il ne s'arrete pour personne.
+      const fetch0 = page.fetch;
+      let envois = 0;
+      page.fetch = () => { envois++; return Promise.reject(new Error('banc')); };
+      page.duoVise(200, 200);
+      ok('menu ouvert sur la plaque, viser n envoie plus rien', envois, 0);
+      page.fetch = fetch0;
+
+      page.djMenuOnglet('carte');
+      ok('la carte prend la vue et rend la plaque',
+        !els['#djMenu'].classList.contains('on') && els['#djCarte'].classList.contains('on'),
+        true);
+      rects = 0;
+      page.djMenuCarteRend();
+      ok('... et elle se dessine chez lui aussi', rects > 500);
+      const memoire = page.DJ.vu.reduce((s2, v) => s2 + v, 0);
+      rects = 0;
+      page.djMenuCarteRend();
+      ok('... sans jamais rien decouvrir : `vu` n appartient qu au dessin de la vue',
+        page.DJ.vu.reduce((s2, v) => s2 + v, 0), memoire);
+      page.djMenuFerme();
+      ok('refermer rend la plaque et la vue',
+        els['#djMenu'].classList.contains('on') || els['#djCarte'].classList.contains('on'),
+        false);
+    }
+
     /* --------------------------------------------------------- LA PLAQUE -------- */
 
     // Elle etait ecrite DEUX FOIS — une fois pour l'arcade, une fois ici — et la copie
@@ -622,31 +665,32 @@ function jsonAmont(chemin) {
      * partie de l'autre sans pouvoir en relancer une.
      */
     const html = fs.readFileSync(path.join(RACINE, 'public', 'duo.html'), 'utf8');
-    ok('la page porte un bouton pour quitter', /id="duoQuitte"/.test(html), true);
-    ok('... et il est cache tant que rien ne l a montre',
-      /<button id="duoQuitte" hidden/.test(html), true);
-    /* IL DIT OU IL MENE. « quitter » seul, a 11 px dans un coin, a cote d'un rappel de
-     * touches qui ne sert a rien sur une tablette : il ne se voyait pas, et le chrome de
-     * l'arcade avait le meme mot pour une autre destination. */
-    ok('... et il dit ou il mene', /id="duoQuitte"[^>]*>[^<]*descente</.test(html), true);
+    /* DEPUIS L'OBJECTIF 38, LA SORTIE EST UNE LIGNE DU MENU et non plus un bouton de la
+     * barre — qui en portait trois, dont un qui DETRUIT, dans une ligne qui s'enroulait
+     * deja mal a 430 px. Ce qu'on verifie n'a pas change : qu'elle existe, qu'elle dise
+     * ou elle mene, et qu'elle n'apparaisse que pour qui peut s'en servir. */
+    ok('la barre ne porte plus qu une porte : le menu',
+      /id="djMenuB"/.test(html) && !/id="duoQuitte"/.test(html), true);
     ok('... le rappel des touches s efface sous 700 px, ou il lui volait la place',
       /@media \(max-width:700px\)\{ ?#touches\{display:none\} ?\}/.test(html), true);
 
-    const cache = () => !!els['#duoQuitte'].hidden;
+    const quitte = () => (page.djReglages() || []).find((r) => /QUITTER/.test(r.nom));
     page.DUO_PLACE = 1; page.DUO_PARTIE = true;
-    page.duoQuitteMaj();
-    ok('le joueur 1 l a pendant une descente', cache(), false);
+    ok('le joueur 1 a la ligne « quitter » pendant une descente', !!quitte(), true);
+    ok('... et elle dit ou elle mene, en rouge',
+      !!(quitte() && quitte().rouge && /choix/.test(quitte().val)), true);
     page.DUO_PLACE = 2;
-    page.duoQuitteMaj();
-    ok('... l ami ne l a jamais', cache(), true);
+    ok('... l ami ne l a jamais', !!quitte(), false);
     page.DUO_PLACE = 1; page.DUO_PARTIE = false;
-    page.duoQuitteMaj();
-    ok('... et il disparait des qu il n y a plus de descente', cache(), true);
+    ok('... et elle disparait des qu il n y a plus de descente', !!quitte(), false);
     page.DUO_PARTIE = true;
     page.DJ.fini = 'perdu';
-    page.duoQuitteMaj();
-    ok('... une equipe tombee n a plus rien a quitter non plus', cache(), true);
+    ok('... une equipe tombee n a plus rien a quitter non plus', !!quitte(), false);
     page.DJ.fini = '';
+    /* LE SON ET LE RYTHME Y SONT AUSSI, et PAS « beau / rapide » ni « 1 / 2 joueurs » :
+     * cette page ne pilote pas la machine de l'autre, et on est deux, c'est le sujet. */
+    ok('la liste de l ami tient en trois lignes : son, rythme, quitter',
+      page.djReglages().map((r) => r.nom).join(' · '), 'SON · RYTHME · QUITTER LA DESCENTE');
 
     // L'ECRAN DE CHOIX RECOUVRE LA BARRE ENTIERE : le rappel des touches et le rythme
     // n'y servent a rien, et « quitter » encore moins.

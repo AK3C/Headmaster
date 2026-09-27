@@ -173,8 +173,7 @@ function duoApplique(b, complet) {
   // battement deborderait alors sur le tour suivant.
   if (b.dure) DUO_DURE = Math.round(DUO_DURE ? DUO_DURE * 0.5 + b.dure * 0.5 : b.dure);
   DUO_BAT = DUO_LIVE && DUO_DELAI ? t - Math.max(0, DUO_DELAI - (b.reste || 0)) : 0;
-  duoLiveMaj();
-  duoQuitteMaj();
+  duoMenuMaj();
   // La jauge est posee ICI en plus de la boucle : un onglet en arriere-plan n'anime
   // rien (le navigateur suspend `requestAnimationFrame`), et au retour on veut voir le
   // battement juste plutot qu'une jauge figee sur l'etat d'il y a dix minutes.
@@ -255,11 +254,15 @@ function duoBatRend() {
   if (i && i.style) i.style.width = Math.round(duoLivePart() * 100) + '%';
 }
 
-function duoLiveMaj() {
-  var b = $('#duoLive');
-  if (!b) return;
-  b.textContent = DUO_LIVE ? '▶ LIVE' : '▪ TOUR PAR TOUR';
-  if (b.classList) b.classList.toggle('on', DUO_LIVE);
+/**
+ * QUELQUE CHOSE QUI S'AFFICHE DANS LE MENU A CHANGE. Le rythme et l'abandon avaient
+ * chacun leur bouton dans la barre, donc chacun sa fonction pour l'etiqueter ; ils sont
+ * dans le panneau REGLAGES depuis l'objectif 38, et une liste ne s'etiquette pas — elle
+ * se redessine. Le panneau ferme, il n'y a rien a faire : `djReglages` lit l'etat au
+ * moment ou on l'ouvre.
+ */
+function duoMenuMaj() {
+  if (typeof djMenuOuvert === 'function' && djMenuOuvert()) djMenuRend();
 }
 
 /**
@@ -285,14 +288,6 @@ function duoQuitte() {
   fetch(DUO_BASE + '/api/stop', { method: 'POST' }).catch(function () {});
 }
 
-/** Le bouton ne vit que PENDANT une descente : sur l'ecran de choix, « quitter » ne
- *  voudrait rien dire, et chez l'ami il ne doit jamais paraitre. */
-function duoQuitteMaj() {
-  var b = $('#duoQuitte');
-  if (!b) return;
-  b.hidden = !(DUO_PLACE === 1 && DUO_PARTIE && DJ && !DJ.fini);
-}
-
 /** On demande le changement, on ne l'applique pas : c'est le salon qui tient le rythme,
  *  et les deux ecrans doivent le recevoir ensemble. */
 function duoLiveBascule() {
@@ -301,7 +296,7 @@ function duoLiveBascule() {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ on: !DUO_LIVE }),
   }).then(function (r) { return r.json(); }).then(function (d) {
-    if (d && typeof d.live === 'boolean') { DUO_LIVE = d.live; duoLiveMaj(); }
+    if (d && typeof d.live === 'boolean') { DUO_LIVE = d.live; duoMenuMaj(); }
   }).catch(function () {});
 }
 
@@ -751,7 +746,7 @@ function duoAttente(on, titre, texte, depart) {
   var a = $('#att');
   if (!a) return;
   // plus de descente en cours : le bouton d'abandon n'a plus d'objet
-  if (on) { DUO_PARTIE = false; duoQuitteMaj(); }
+  if (on) { DUO_PARTIE = false; duoMenuMaj(); }
   // les lignes de « ce qui nous a tues » n'appartiennent qu'a l'ecran de fin : toute
   // autre ouverture (l'attente, la partie arretee) repart sans elles
   duoLignes([]);
@@ -886,7 +881,7 @@ function duoBranche() {
 
   DUO_FLUX.addEventListener('bonjour', function (m) {
     var d = JSON.parse(m.data || '{}');
-    if (typeof d.live === 'boolean') { DUO_LIVE = d.live; duoLiveMaj(); }
+    if (typeof d.live === 'boolean') { DUO_LIVE = d.live; duoMenuMaj(); }
     if (d.sauve) { DUO_SAUVE = d.sauve; duoPalierRend(); duoRemplit(); }
     if (!d.partie) {
       DUO_PARTIE = false;
@@ -931,7 +926,7 @@ function duoBranche() {
      * choix — il recoit le message, comme pour toute autre fin. */
     if (String(d.raison || '') === 'arretee' && DUO_PLACE === 1) {
       DUO_PARTIE = false;
-      duoQuitteMaj();
+      duoMenuMaj();
       return duoChoixOuvre();
     }
     duoAttente(true,
@@ -993,8 +988,7 @@ function duoBoucle() {
   if (mx) mx.onclick = djMovBouton;
   var mb = $('#djMenuB');
   if (mb) mb.onclick = function () { djMenuBascule(); };
-  duoLiveMaj();
-  duoQuitteMaj();
+  duoMenuMaj();
   if (DUO_PLACE === 1) {
     duoAttente(true, 'À toi de descendre',
       'Choisis vos deux Pokémon. Ton ami rejoint tout seul dès que la descente commence.', true);
