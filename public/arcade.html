@@ -31,6 +31,14 @@
   --ink:#e8edf5; --ink2:#8593a8; --ink3:#55627a;
   --bleu:#4cc2ff; --vert:#3fb950; --ambre:#d29922; --rouge:#c0433a; --vio:#bc8cff;
   --fond:#000; --carte:#101825; --bord:#1e2a3a;
+  /* LA POLICE A CHASSE FIXE, ET ELLE MANQUAIT ICI. Tout `donjon.css` ecrit ses tailles
+     dans la forme courte `font: 800 11px/1 var(--mono)` — et une variable INCONNUE rend
+     la declaration entiere invalide : ce n'est pas seulement la police qui tombe, c'est
+     la TAILLE avec elle. La plaque du donjon s'affichait donc en 15 px sans empattement
+     (le corps de la page) la ou elle est ecrite en 11 px a chasse fixe, depuis toujours,
+     sans que rien ne le signale — le faux DOM des bancs ne lit pas de CSS, et
+     `duo.html`, lui, la definit. Mesure au navigateur avant/apres : 15 px -> 11 px. */
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--fond);color:var(--ink);overflow:hidden;

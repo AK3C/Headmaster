@@ -1025,7 +1025,14 @@ function djFicheStat(nom, val, cran) {
 /** Une ligne d'etat : une pastille de couleur, ce que c'est, ce que ca fait. */
 function djFicheEtat(col, nom, dit) {
   var l = document.createElement('span');
-  l.className = 'eq' + (col ? '' : ' rien');
+  /* `fet` ET NON `eq`. La page de l'arcade porte sa propre feuille de style, et celle-ci
+   * declare `.eq { flex-direction: column }` SANS AUCUNE PORTEE — c'est l'equipe du
+   * client Showdown. Une classe courte posee dans le donjon tombe donc dans les regles
+   * du voisin : la ligne « ce qu'il tient » s'empilait sur trois etages, et rien ne le
+   * signalait (mesure au navigateur : 60 px pour 12 px de contenu). Meme histoire pour
+   * `mv`, qui est une case d'attaque de Showdown. Toutes les classes de la fiche sont
+   * donc prefixees `f`. */
+  l.className = 'fet' + (col ? '' : ' off');
   var p = document.createElement('i');
   p.className = 'pas';
   if (p.style) p.style.background = col || 'transparent';
@@ -1044,8 +1051,8 @@ function djFicheEtat(col, nom, dit) {
  */
 function djFicheMove(a, mv) {
   var r = document.createElement('span');
-  r.className = 'mv';
-  if (!mv) { r.className = 'mv vide'; r.textContent = '— vide —'; return r; }
+  r.className = 'fmv';
+  if (!mv) { r.className = 'fmv vide'; r.textContent = '— vide —'; return r; }
   var col = djCouleurType(mv.type);
   if (r.style) r.style.setProperty('--t', col);
   if (r.classList) {
@@ -1133,15 +1140,18 @@ function djFicheRend(a) {
   var st = a.stats || {};
   var g = document.createElement('div');
   g.className = 'stg';
+  /* CINQ STATS, PAS SIX : « PV MAX » est deja dans la ligne « 48 / 48 » juste au-dessus,
+   * et la plaque est courte — chaque rangee rendue est une attaque qu'on voit sans
+   * defiler. */
   g.append(
     djFicheStat('ATQ', st.atk, 0), djFicheStat('DÉF', st.def, 0),
     djFicheStat('ATQ SPÉ', st.spa, 0), djFicheStat('DÉF SPÉ', st.spd, 0),
-    djFicheStat('VIT', st.spe, 0), djFicheStat('PV MAX', a.pvMax, 0));
+    djFicheStat('VIT', st.spe, 0));
 
   var o = (typeof djObjet === 'function') ? djObjet(a.tenu) : null;
   var s = a.statut ? DJ_STATUTS[a.statut.t] : null;
   var mvs = document.createElement('div');
-  mvs.className = 'mvs';
+  mvs.className = 'fmvs';
   for (var i = 0; i < 4; i++) mvs.appendChild(djFicheMove(a, (a.moves || [])[i]));
 
   f.append(tete, g,

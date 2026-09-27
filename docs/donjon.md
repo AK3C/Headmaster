@@ -612,3 +612,50 @@ A lire avant de toucher a `public/jeu/*.js`.
     d'ecran). Et le tick d'une seconde du salon fait desormais avancer le monde gele
     **dans les deux modes** : en tour par tour, une evolution restait figee POUR
     TOUJOURS — l'autre horloge s'arrete a `P.live`, celle-la sortait sur `vides.length`.
+
+- **LE MENU DE PAUSE, ET LA PAUSE QUI N'EN EST PAS UNE** (objectif 38). Un bouton `☰`
+  remplace les CINQ que le donjon portait en permanence dans le coin de la vue, et trois
+  panneaux s'ouvrent derriere : **EQUIPE** (la fiche : types, PV, experience jusqu'au
+  niveau suivant, cinq stats, objet tenu, statut, et le detail des quatre attaques avec
+  leur PRECISION — qui n'existait nulle part, la plaque n'ayant la place que de ce qui
+  sert a decider), **CARTE** et **REGLAGES**, cette derniere portant les cinq boutons
+  d'avant plus la ligne rouge qui quitte. Tout est dessine dans `donjon-rendu.js`
+  (`djMenuRend`, `djFicheRend`, `djCarteDessine`) : l'ami a la meme.
+  - **LA PAUSE N'EST PAS `djGele`, ET C'EST LE PIEGE GRAVE.** Ce drapeau est lu par
+    `djPas`, qui tourne **dans le salon** : en ligne, un joueur qui ouvre son menu
+    arreterait le donjon de l'autre — exactement ce que le mode live a ete invente pour
+    empecher. La pause est un etat d'ECRAN, et chaque ecran en tire les consequences chez
+    lui (`djMenuChange`). En jouant seul, on ne peut pas s'en apercevoir ; le banc, si.
+  - **`djMenuCouvre()` N'EST PAS `djMenuOuvert()`** : le temps s'arrete exactement quand
+    on ne peut plus jouer. La fiche et les reglages couvrent la PLAQUE (`#djMenu`, dans
+    `#djBas`, comme le sac) : clavier muet, stylet lache, battement du live suspendu. La
+    carte, elle, prend la place de la VUE (`#djCarte`, dans `#djHaut`) et laisse la
+    plaque libre — on peut encore frapper en lisant le plan, donc le temps continue de
+    passer. Sur la plaque, « en grand » n'aurait rien voulu dire : au petit cran de
+    l'arcade elle fait quatre-vingt-dix pixels de haut.
+  - **LA CARTE NE DOIT RIEN ECRIRE DANS `e.vu`.** `djMiniRend` a ete coupee en deux et
+    les deux tailles passent par `djCarteDessine` — un second dessin aurait refait, en
+    plus grand, la faute de la plaque. Le champ de vision n'est rempli que par le dessin
+    de la VUE et ne traverse jamais le reseau : une carte qui marquerait ce qu'elle
+    montre revelerait l'etage entier au premier regard, et l'Orbe de Vision n'aurait plus
+    rien a devoiler.
+  - **LES REGLAGES SONT LE SEUL PANNEAU QUI DIFFERE DES DEUX COTES** — cinq lignes a
+    l'arcade, trois chez l'ami. C'est la LISTE qui vient de l'ecran (`djReglages`), pas
+    le dessin : meme patron que `djTenuParIA` et `djPoseChoix`. Et une ligne dit son
+    ETAT (« RYTHME … tour par tour ») la ou un bouton a bascule laissait deviner si
+    « ✦ BEAU » voulait dire que c'est beau ou qu'on va le rendre beau.
+  - **UNE CLASSE COURTE TOMBE DANS LES REGLES DU VOISIN.** `arcade.html` porte sa propre
+    feuille de style, et elle declare `.eq` et `.mv` **sans aucune portee** — l'equipe et
+    les attaques du client Showdown. La fiche, qui s'en servait, heritait de
+    `flex-direction:column` et d'un fond bleu nuit : ses lignes s'empilaient sur trois
+    etages (mesure : 60 px pour 12 px de contenu, 88 px pour une ligne d'attaque) sans
+    que rien ne le signale. Toutes ses classes sont prefixees `f` (`fet`, `fmv`,
+    `fmvs`). Les classes bares de la page : `.eq .etat .kf .mv .rom`.
+  - **`--mono` MANQUAIT DANS `arcade.html`**, et ce n'est pas une coquetterie : tout
+    `donjon.css` ecrit ses tailles dans la forme courte `font: 800 11px/1 var(--mono)`,
+    et une variable inconnue rend la declaration ENTIERE invalide — la police tombe, et
+    **la taille avec elle**. La plaque du donjon s'affichait donc en 15 px sans
+    empattement (le corps de la page) la ou elle est ecrite en 11 px a chasse fixe,
+    depuis toujours. Mesure au navigateur avant/apres : 15 px -> 11 px. `duo.html`, lui,
+    definissait les variables ; aucun banc ne lit de CSS, et le faux DOM encore moins.
+    **Toute page qui charge `donjon.css` doit definir `--mono` et les couleurs.**

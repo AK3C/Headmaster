@@ -656,38 +656,38 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 #djMenuC .st u{flex:0 0 14px;text-align:right;text-decoration:none;font:800 7.5px/1 var(--mono)}
 #djMenuC .st u.plus{color:#2f9e6e}
 #djMenuC .st u.moins{color:#c0433a}
-#djMenuC .eq{display:flex;align-items:center;gap:5px;font:700 8px/1 var(--mono);color:#17233a}
-#djMenuC .eq.rien{opacity:.5}
-#djMenuC .eq .pas{width:6px;height:12px;border-radius:2px;flex:none}
-#djMenuC .eq em{margin-left:auto;font-style:normal;font-weight:700;color:#5b6b83;
+#djMenuC .fet{display:flex;align-items:center;gap:5px;font:700 8px/1 var(--mono);color:#17233a}
+#djMenuC .fet.off{opacity:.5}
+#djMenuC .fet .pas{width:6px;height:12px;border-radius:2px;flex:none}
+#djMenuC .fet em{margin-left:auto;font-style:normal;font-weight:700;color:#5b6b83;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#djMenuC .mvs{display:flex;flex-direction:column;gap:3px}
+#djMenuC .fmvs{display:flex;flex-direction:column;gap:3px}
 /* UNE ATTAQUE, UNE LIGNE, et les memes couleurs de type que la plaque : c'est le meme
    objet, il n'a pas a changer d'apparence selon l'ecran ou on le regarde. */
-#djMenuC .mv{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:5px;
+#djMenuC .fmv{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:5px;
   background:var(--t,#3a4a66);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.4)}
-#djMenuC .mv.clair{--ink:#fdfaf2;--chip:rgba(0,0,0,.3)}
-#djMenuC .mv.sombre{color:#17233a;text-shadow:none;--ink:#17233a;--chip:rgba(255,255,255,.45)}
+#djMenuC .fmv.clair{--ink:#fdfaf2;--chip:rgba(0,0,0,.3)}
+#djMenuC .fmv.sombre{color:#17233a;text-shadow:none;--ink:#17233a;--chip:rgba(255,255,255,.45)}
 /* LE MINI-PLAN DE PORTEE, le meme qu'a la plaque : c'est la meme legende, elle ne peut
    pas se lire autrement d'un ecran a l'autre. */
-#djMenuC .mv .plan{display:grid;grid-template-columns:repeat(5,3px);
+#djMenuC .fmv .plan{display:grid;grid-template-columns:repeat(5,3px);
   grid-template-rows:repeat(5,3px);gap:1px;flex:none}
-#djMenuC .mv .plan i{background:var(--chip,rgba(0,0,0,.3));border-radius:.5px}
-#djMenuC .mv .plan i.on{background:var(--ink,#fdfaf2)}
-#djMenuC .mv .plan i.moi{background:var(--ink,#fdfaf2);opacity:.4}
-#djMenuC .mv .plan.ami i.on{background:#bc8cff}
-#djMenuC .mv .plan.ami i.moi{background:#bc8cff;opacity:.4}
-#djMenuC .mv.off{filter:grayscale(.6);opacity:.7}
-#djMenuC .mv.off .n{text-decoration:line-through}
-#djMenuC .mv.vide{background:rgba(23,35,58,.08);color:#5b6b83;border:2px dashed rgba(23,35,58,.3);
+#djMenuC .fmv .plan i{background:var(--chip,rgba(0,0,0,.3));border-radius:.5px}
+#djMenuC .fmv .plan i.on{background:var(--ink,#fdfaf2)}
+#djMenuC .fmv .plan i.moi{background:var(--ink,#fdfaf2);opacity:.4}
+#djMenuC .fmv .plan.ami i.on{background:#bc8cff}
+#djMenuC .fmv .plan.ami i.moi{background:#bc8cff;opacity:.4}
+#djMenuC .fmv.off{filter:grayscale(.6);opacity:.7}
+#djMenuC .fmv.off .n{text-decoration:line-through}
+#djMenuC .fmv.vide{background:rgba(23,35,58,.08);color:#5b6b83;border:2px dashed rgba(23,35,58,.3);
   padding:2px 6px;font:700 8px/1.6 var(--mono);text-shadow:none;justify-content:center}
-#djMenuC .mv .n{flex:1 1 auto;min-width:0;font:800 8.5px/1.1 var(--mono);
+#djMenuC .fmv .n{flex:1 1 auto;min-width:0;font:800 8.5px/1.1 var(--mono);
   overflow-wrap:anywhere}
-#djMenuC .mv .p{font:800 11px/1 var(--mono)}
-#djMenuC .mv .pr{font:800 7.5px/1 var(--mono);background:rgba(255,255,255,.18);
+#djMenuC .fmv .p{font:800 11px/1 var(--mono)}
+#djMenuC .fmv .pr{font:800 7.5px/1 var(--mono);background:rgba(255,255,255,.18);
   border-radius:3px;padding:2px 4px}
-#djMenuC .mv.sombre .pr{background:rgba(23,35,58,.14)}
-#djMenuC .mv .pp{font:700 7px/1 var(--mono);opacity:.9}
+#djMenuC .fmv.sombre .pr{background:rgba(23,35,58,.14)}
+#djMenuC .fmv .pp{font:700 7px/1 var(--mono);opacity:.9}
 @media (max-width:560px){
   /* DEUX FICHES COTE A COTE SUR UN TELEPHONE, c'est deux fois rien : on empile et l'on
      defile. La grille des stats est ce qui casse en premier. */
