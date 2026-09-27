@@ -560,3 +560,136 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 /* LA CASE COUPEE, SUR LA PLAQUE ELLE-MEME. */
 .jr .atk button.off{filter:grayscale(.6);opacity:.6}
 .jr .atk button.off .n{text-decoration:line-through}
+
+/* ==================================================== LE MENU DE PAUSE (obj. 38) ===
+   DEUX BOITES, ET C'EST TOUT LE DESSIN. La premiere (`#djMenu`) se pose sur la PLAQUE,
+   exactement comme le sac et la fenetre des attaques — meme papier, meme bordure, meme
+   bouton « fermer » : on ne fabrique pas une troisieme grammaire pour une troisieme
+   fenetre. La seconde (`#djCarte`) se pose sur la VUE, parce qu'une carte « en grand »
+   sur une plaque de quatre-vingt-dix pixels ne serait pas en grand — et parce que la
+   plaque, laissee libre, reste tapable : on peut encore frapper en lisant le plan. */
+#djMenu{position:absolute;inset:0;z-index:8;display:none;padding:7px 8px;
+  background:rgba(5,7,12,.82)}
+#djMenu.on{display:block}
+#djMenu .dedans{height:100%;display:flex;flex-direction:column;gap:5px;
+  background:linear-gradient(180deg,#f3ebd8 0%,#e3d9c0 100%);border:3px solid #17233a;
+  border-radius:12px;padding:6px 8px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+#djCarte{position:absolute;inset:0;z-index:6;display:none;padding:8px;
+  background:rgba(5,7,12,.86)}
+#djCarte.on{display:flex}
+#djCarte .dedans{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:5px;
+  background:linear-gradient(180deg,#f3ebd8 0%,#e3d9c0 100%);border:3px solid #17233a;
+  border-radius:12px;padding:6px 8px}
+#djCarte .t{font:800 10px/1 var(--mono);letter-spacing:.1em;color:#17233a;flex:none;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* LE PLAN : un fond sombre dans le papier, et le canevas centre dedans. Le canevas est
+   dimensionne en pixels par `djCarteDessine` — la boite ne fait que le cadrer. */
+#djCarteP{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;background:#0a1220;border:2px solid #17233a;border-radius:8px}
+#djCarteC{display:block}
+#djCarte .leg{flex:none;display:flex;flex-wrap:wrap;gap:4px 10px;padding-top:1px}
+#djCarte .leg span{display:flex;align-items:center;gap:4px;
+  font:700 7.5px/1 var(--mono);color:#5b6b83}
+#djCarte .leg i{width:7px;height:7px;border-radius:2px;display:block}
+
+/* --- LA RANGEE D'ONGLETS. Elle est dans les DEUX entetes : changer de panneau coute un
+       seul tap d'ou qu'on parte. --- */
+#djMenu .ong,#djCarte .ong{display:flex;gap:3px;flex:none}
+#djMenu .ong button,#djCarte .ong button{flex:1 1 auto;min-width:0;padding:5px 2px;
+  border:2px solid #17233a;border-radius:6px;background:#fbf6e8;color:#17233a;
+  font:800 8.5px/1 var(--mono);letter-spacing:.05em;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#djMenu .ong button.on,#djCarte .ong button.on{background:#17233a;color:#ffd166}
+/* « fermer » n'est pas un onglet : il ne prend pas sa part de la largeur, il ferme. */
+#djMenu .ong button.x,#djCarte .ong button.x{flex:0 0 auto;padding:5px 8px;
+  font-weight:700;color:#5b6b83}
+
+#djMenuC{flex:1 1 auto;min-height:0;overflow:auto}
+#djMenuC .rien{padding:10px;text-align:center;font:700 9px/1.4 var(--mono);color:#5b6b83}
+
+/* --- LES REGLAGES : une ligne par reglage, sa valeur a droite. C'est la grammaire de la
+       pause de la DS, deja dans la page (`#pause .ligne`) : un intitule, un etat. Cinq
+       boutons a bascule dans un coin ne disaient PAS leur etat — « ✦ BEAU » veut-il dire
+       que c'est beau, ou qu'on va le rendre beau ? --- */
+#djMenuC.regl{display:flex;flex-direction:column;gap:4px}
+#djMenuC .lig{display:flex;align-items:center;gap:8px;padding:8px 9px;flex:none;
+  border:2px solid #17233a;border-radius:7px;background:#fbf6e8;cursor:pointer;
+  font:800 9.5px/1 var(--mono);letter-spacing:.05em;color:#17233a;text-align:left}
+#djMenuC .lig .d{margin-left:auto;font:700 8.5px/1 var(--mono);color:#5b6b83;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* QUITTER DETRUIT : il ne ressemble pas aux autres. Meme regle que la modale rouge de
+   l'app — une ligne qui defait ne doit pas se taper par distraction. */
+#djMenuC .lig.rouge{border-color:#a2342b;color:#a2342b;background:#fbf0ee}
+#djMenuC .lig.rouge .d{color:#a2342b;opacity:.75}
+
+/* --- LA FICHE. Deux colonnes cote a cote sur une tablette, empilees sur un telephone :
+       a moins de 270 px par carte, la grille des stats casse et le nom se perd. --- */
+#djMenuC.fiches{display:flex;gap:6px;align-items:flex-start}
+#djMenuC .h1{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;
+  padding:6px 7px;background:#fbf6e8;border:2px solid #17233a;border-radius:8px}
+#djMenuC .h1.ko{filter:grayscale(.5);opacity:.72}
+#djMenuC .tete{display:flex;gap:7px;align-items:flex-start}
+#djMenuC .port{width:40px;height:40px;flex:none;border:2px solid #17233a;border-radius:6px;
+  background:#dfe7f2;object-fit:contain;image-rendering:pixelated}
+#djMenuC .qui{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+#djMenuC .nm{font:800 11.5px/1.1 var(--mono);color:#17233a;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#djMenuC .nm .nv{font:800 8px/1 var(--mono);color:#7a6a45;margin-left:5px}
+#djMenuC .nm .ia{font:800 7px/1 var(--mono);color:#fbf6e8;background:#5b6b83;
+  border-radius:3px;padding:2px 4px;margin-left:5px;letter-spacing:.06em}
+#djMenuC .tps{display:flex;gap:3px;margin:1px 0 2px}
+#djMenuC .tp{font:800 7px/1 var(--mono);padding:3px 5px;border-radius:4px;color:#fff}
+#djMenuC .tp.sombre{color:#17233a}
+#djMenuC .pl{display:flex;justify-content:space-between;gap:6px;
+  font:700 7.5px/1 var(--mono);color:#5b6b83}
+#djMenuC .jauge{display:block;height:6px;border-radius:4px;background:#d8cfb6;overflow:hidden}
+#djMenuC .jauge i{display:block;height:100%;background:var(--vert)}
+#djMenuC .jauge.moyen i{background:var(--ambre)}
+#djMenuC .jauge.bas i{background:#c0433a}
+/* L'EXPERIENCE EST BLEUE, et c'est la meme raison qu'au-dessus des tetes : le vert est
+   celui des PV, et deux jauges de la meme teinte l'une sous l'autre ne se lisent pas. */
+#djMenuC .jauge.xp{height:4px}
+#djMenuC .jauge.xp i{background:#7ec8ff}
+#djMenuC .stg{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+#djMenuC .st{display:flex;align-items:center;gap:5px;font:700 7.5px/1 var(--mono);color:#5b6b83}
+#djMenuC .st b{margin-left:auto;font:800 10px/1 var(--mono);color:#17233a}
+#djMenuC .st u{flex:0 0 14px;text-align:right;text-decoration:none;font:800 7.5px/1 var(--mono)}
+#djMenuC .st u.plus{color:#2f9e6e}
+#djMenuC .st u.moins{color:#c0433a}
+#djMenuC .eq{display:flex;align-items:center;gap:5px;font:700 8px/1 var(--mono);color:#17233a}
+#djMenuC .eq.rien{opacity:.5}
+#djMenuC .eq .pas{width:6px;height:12px;border-radius:2px;flex:none}
+#djMenuC .eq em{margin-left:auto;font-style:normal;font-weight:700;color:#5b6b83;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#djMenuC .mvs{display:flex;flex-direction:column;gap:3px}
+/* UNE ATTAQUE, UNE LIGNE, et les memes couleurs de type que la plaque : c'est le meme
+   objet, il n'a pas a changer d'apparence selon l'ecran ou on le regarde. */
+#djMenuC .mv{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:5px;
+  background:var(--t,#3a4a66);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.4)}
+#djMenuC .mv.clair{--ink:#fdfaf2;--chip:rgba(0,0,0,.3)}
+#djMenuC .mv.sombre{color:#17233a;text-shadow:none;--ink:#17233a;--chip:rgba(255,255,255,.45)}
+/* LE MINI-PLAN DE PORTEE, le meme qu'a la plaque : c'est la meme legende, elle ne peut
+   pas se lire autrement d'un ecran a l'autre. */
+#djMenuC .mv .plan{display:grid;grid-template-columns:repeat(5,3px);
+  grid-template-rows:repeat(5,3px);gap:1px;flex:none}
+#djMenuC .mv .plan i{background:var(--chip,rgba(0,0,0,.3));border-radius:.5px}
+#djMenuC .mv .plan i.on{background:var(--ink,#fdfaf2)}
+#djMenuC .mv .plan i.moi{background:var(--ink,#fdfaf2);opacity:.4}
+#djMenuC .mv .plan.ami i.on{background:#bc8cff}
+#djMenuC .mv .plan.ami i.moi{background:#bc8cff;opacity:.4}
+#djMenuC .mv.off{filter:grayscale(.6);opacity:.7}
+#djMenuC .mv.off .n{text-decoration:line-through}
+#djMenuC .mv.vide{background:rgba(23,35,58,.08);color:#5b6b83;border:2px dashed rgba(23,35,58,.3);
+  padding:2px 6px;font:700 8px/1.6 var(--mono);text-shadow:none;justify-content:center}
+#djMenuC .mv .n{flex:1 1 auto;min-width:0;font:800 8.5px/1.1 var(--mono);
+  overflow-wrap:anywhere}
+#djMenuC .mv .p{font:800 11px/1 var(--mono)}
+#djMenuC .mv .pr{font:800 7.5px/1 var(--mono);background:rgba(255,255,255,.18);
+  border-radius:3px;padding:2px 4px}
+#djMenuC .mv.sombre .pr{background:rgba(23,35,58,.14)}
+#djMenuC .mv .pp{font:700 7px/1 var(--mono);opacity:.9}
+@media (max-width:560px){
+  /* DEUX FICHES COTE A COTE SUR UN TELEPHONE, c'est deux fois rien : on empile et l'on
+     defile. La grille des stats est ce qui casse en premier. */
+  #djMenuC.fiches{flex-direction:column}
+}

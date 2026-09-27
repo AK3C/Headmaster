@@ -1704,6 +1704,154 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ==================================== GERER SES ATTAQUES (objectif 15) ====
+   * `djMovesDe` gardait les quatre DERNIERES apprises et jetait le reste sans un mot :
+   * on montait de niveau, on perdait Tranch'Herbe, et l'on s'en apercevait au combat
+   * suivant. La cinquieme attaque pose donc une QUESTION, et — choix d'Antoine contre
+   * ce que la feuille proposait — le monde s'arrete le temps d'y repondre.
+   */
+  {
+    const avant = ctx.DJ_APPRIS.pousse;
+    ctx.DJ_APPRIS.pousse = avant.concat([{ i: 'botte', m: 'Botte Secrète', t: 'Grass',
+      c: 'spe', p: 12, pp: 10, z: 0, n: 11 }]);
+
+    const h5 = perso('pousse', 10, 'joueur', 1);
+    ok('a dix, Pousse a bien ses quatre cases prises',
+      h5.moves.map((m) => m.nom).join(', '), h5.moves.length === 4);
+    const e5 = { acteurs: [h5], journal: [], flottants: [], tour: 4 };
+    h5.xp = 0;
+    ctx.djMonte(e5, h5);
+    ok('une cinquieme attaque ne remplace plus rien en silence : on DEMANDE',
+      (e5.oubli ? 'question : ' + e5.oubli.neuve.nom : 'aucune question')
+        + ' · cases : ' + h5.moves.map((m) => m.id).join(','),
+      !!e5.oubli && e5.oubli.neuve.id === 'botte'
+        && h5.moves.length === 4 && !h5.moves.some((m) => m.id === 'botte'));
+    ok('... et le monde s ARRETE le temps d y repondre, comme pour une evolution',
+      'gele : ' + ctx.djGele(e5) + ' | tour ' + e5.tour + ' -> '
+        + (ctx.djPas(e5), e5.tour),
+      ctx.djGele(e5) === true && e5.tour === 4);
+    /* UNE CEREMONIE N'AVANCE PAS DERRIERE UNE QUESTION. Monter d'un niveau peut faire
+     * les deux (Pousse evolue a 8, la question tombe a 11) : sans ce verrou, la scene se
+     * jouerait derriere la fenetre du choix et l'on raterait la seule minute
+     * spectaculaire du donjon en lisant quatre noms d'attaques. */
+    const av5 = e5.evo ? e5.evo.t0 : 0;
+    ok('une scene d evolution attend que la question soit repondue',
+      'scene : ' + (e5.evo ? e5.evo.nom1 : 'aucune') + ' · avance : '
+        + ctx.djEvoAvance(e5, av5 + ctx.djEvoTotal() + 10),
+      !!e5.evo && e5.evo.fait !== true);
+
+    const jete = h5.moves[1].id;
+    ctx.djOubliRepond(e5, 1, 1);
+    ok('la neuve prend LA CASE de celle qu on jette, l ordre choisi ne bouge pas',
+      'case 1 : ' + jete + ' -> ' + h5.moves[1].id + ' · cases : '
+        + h5.moves.map((m) => m.id).join(','),
+      h5.moves[1].id === 'botte' && h5.moves.length === 4 && !e5.oubli);
+
+    // RENONCER EST UN CHOIX. Quatre attaques bien choisies valent mieux qu'une
+    // cinquieme qu'on n'a pas demandee.
+    const h6 = perso('pousse', 10, 'joueur', 1);
+    const e6 = { acteurs: [h6], journal: [], flottants: [], tour: 0 };
+    ctx.djMonte(e6, h6);
+    ctx.djOubliRepond(e6, 1, -1);
+    ok('on peut RENONCER a la neuve, et rien ne change alors',
+      h6.moves.map((m) => m.id).join(',') + ' · ' + e6.journal.map((l) => l.t).join(' | ').slice(-60),
+      !h6.moves.some((m) => m.id === 'botte') && !e6.oubli
+        && e6.journal.some((l) => /renonce/.test(l.t)));
+
+    // ON NE REPOND QUE POUR SOI : le salon recoit des numeros de place sans savoir d'ou
+    // ils viennent, et le repertoire de l'autre ne lui appartient pas.
+    const h7 = perso('pousse', 10, 'joueur', 1);
+    const e7 = { acteurs: [h7], journal: [], flottants: [], tour: 0 };
+    ctx.djMonte(e7, h7);
+    const vole = ctx.djOubliRepond(e7, 2, 0);
+    ok('la place est verifiee : on ne tranche pas le repertoire de l autre',
+      'reponse du joueur 2 acceptee : ' + vole + ' · question encore la : ' + !!e7.oubli,
+      vole === false && !!e7.oubli);
+
+    /* SANS REPONSE, LE MONDE REPART. C'est la condition qui autorise a l'avoir arrete :
+     * si le joueur concerne a pose sa tablette, l'autre regarderait sinon un donjon
+     * immobile pour toujours. On retombe alors sur le comportement d'avant l'objectif —
+     * la plus ANCIENNE apprise saute. */
+    const vieille = h7.moves.reduce((p, m) => (m.niv < p.niv ? m : p), h7.moves[0]).id;
+    e7.oubli.t0 = Date.now() - ctx.DJ_OUBLI_DELAI - 10;
+    const rendu = ctx.djOubliAvance(e7, Date.now());
+    ok('sans reponse, la plus ANCIENNE saute et le monde repart',
+      'la plus ancienne : ' + vieille + ' · cases : ' + h7.moves.map((m) => m.id).join(',')
+        + ' · question : ' + !!e7.oubli,
+      rendu === true && !e7.oubli && !h7.moves.some((m) => m.id === vieille)
+        && h7.moves.some((m) => m.id === 'botte'));
+
+    // UNE RECRUE NE GELE RIEN : personne ne la joue, donc personne ne repondrait, et le
+    // compte a rebours serait vingt-cinq secondes de donjon immobile pour rien.
+    const r8 = perso('pousse', 10, 'joueur', 3);
+    r8.recrue = true;
+    const e8 = { acteurs: [r8], journal: [], flottants: [], tour: 0 };
+    ctx.djMonte(e8, r8);
+    ok('une recrue tenue par la machine ne pose aucune question',
+      'question : ' + !!e8.oubli + ' · cases : ' + r8.moves.map((m) => m.id).join(','),
+      !e8.oubli && r8.moves.some((m) => m.id === 'botte'));
+
+    // DEUX DANS LE MEME TOUR FONT LA QUEUE, comme les evolutions.
+    const h9 = perso('pousse', 10, 'joueur', 1);
+    const k9 = perso('pousse', 10, 'joueur', 2);
+    const e9 = { acteurs: [h9, k9], journal: [], flottants: [], tour: 0 };
+    ctx.djMonte(e9, h9);
+    ctx.djMonte(e9, k9);
+    ok('deux questions dans le meme tour font la queue',
+      'posee : joueur ' + e9.oubli.joueur + ' · en attente : ' + (e9.oubliFile || []).length,
+      e9.oubli.joueur === 1 && (e9.oubliFile || []).length === 1);
+    ctx.djOubliRepond(e9, 1, 0);
+    ok('... et la seconde arrive quand la premiere est repondue',
+      'posee : joueur ' + (e9.oubli && e9.oubli.joueur),
+      !!e9.oubli && e9.oubli.joueur === 2);
+
+    /* COUPER UNE ATTAQUE. Tout l'objet du drapeau : le coequipier tenu par la machine
+     * cesse de lancer Seisme, qui arrose l'equipe autant que l'ennemi. */
+    const h10 = perso('pousse', 10, 'joueur', 1);
+    const cible = perso('braise', 10, 'ennemi', 0);
+    const e10 = { acteurs: [h10, cible], journal: [], flottants: [], types: {} };
+    const iAvant = ctx.djMeilleure(e10, h10, cible);
+    ctx.djMoveCoupe(h10, iAvant, 1);
+    const iApres = ctx.djMeilleure(e10, h10, cible);
+    ok('la machine ne lance plus une attaque coupee',
+      'choisissait ' + iAvant + ', choisit ' + iApres, iAvant >= 0 && iApres !== iAvant);
+    h10.moves.forEach((m, i) => ctx.djMoveCoupe(h10, i, 1));
+    ok('... et tout couper la laisse sans rien a lancer, sans la casser',
+      'choix : ' + ctx.djMeilleure(e10, h10, cible), ctx.djMeilleure(e10, h10, cible) === -1);
+    // et le joueur non plus, garde-fou du salon qui recoit un numero de case sans savoir
+    // d'ou il vient.
+    const ppAvant = h10.moves[0].reste;
+    ctx.djAgit(e10, h10, { t: 'attaque', i: 0 });
+    ok('une attaque coupee ne part pas non plus quand le numero vient du reseau',
+      'PP ' + ppAvant + ' -> ' + h10.moves[0].reste, h10.moves[0].reste === ppAvant);
+    ctx.djMoveCoupe(h10, 0, 0);
+
+    // REORDONNER : deux cases qui s'echangent, et rien d'autre ne bouge.
+    const h11 = perso('pousse', 10, 'joueur', 1);
+    const noms = h11.moves.map((m) => m.id);
+    ctx.djMoveEchange(h11, 0, 2);
+    ok('reordonner echange deux cases, il ne fait pas glisser les autres',
+      noms.join(',') + ' -> ' + h11.moves.map((m) => m.id).join(','),
+      h11.moves[0].id === noms[2] && h11.moves[2].id === noms[0]
+        && h11.moves[1].id === noms[1] && h11.moves[3].id === noms[3]);
+    ok('... et un echange hors des quatre cases ne fait rien',
+      'rendu : ' + ctx.djMoveEchange(h11, 0, 9), ctx.djMoveEchange(h11, 0, 9) === false);
+
+    // MOINS DE QUATRE CASES : on apprend sans rien demander. C'est le cas ordinaire des
+    // premiers niveaux, et poser une question pour une case vide serait absurde.
+    const h12 = perso('mousse', 10, 'joueur', 1);
+    const avantM = ctx.DJ_APPRIS.mousse;
+    ctx.DJ_APPRIS.mousse = avantM.concat([{ i: 'mo2', m: 'Deuxième', t: 'Normal', c: 'phy',
+      p: 8, pp: 20, z: 0, n: 11 }]);
+    const e12 = { acteurs: [h12], journal: [], flottants: [], tour: 0 };
+    ctx.djMonte(e12, h12);
+    ok('une case libre s apprend sans question',
+      'cases : ' + h12.moves.map((m) => m.id).join(',') + ' · question : ' + !!e12.oubli,
+      !e12.oubli && h12.moves.length === 2 && h12.moves.some((m) => m.id === 'mo2'));
+    ctx.DJ_APPRIS.mousse = avantM;
+    ctx.DJ_APPRIS.pousse = avant;
+  }
+
   /* ============================================ PIEGES, SALLE MONSTRE, BOSS ====*/
   {
     const fabrique = (etage) => {

@@ -89,26 +89,13 @@
      celle d'un telephone : il n'y a pas de clavier a rappeler, et cette ligne-la volait
      la place de la seule chose qu'on cherche vraiment ici — la sortie. */
   @media (max-width:700px){ #touches{display:none} }
-  /* Le rythme se change en cours de partie : le bouton doit etre atteignable au doigt
-     (28 px de haut, c'est le minimum qu'on vise sans le rater) mais discret — on le
-     touche trois fois par descente, pas trois fois par tour. */
-  #duoLive{height:28px;padding:0 11px;border-radius:9px;border:1px solid #2a3a52;
-    background:rgba(5,7,12,.72);color:#8ea0b8;font-size:11px;letter-spacing:.06em;
+  /* LE MENU (objectif 38). La barre portait trois boutons — son, rythme, abandon — dont
+     un qui DETRUIT, dans une ligne qui s'enroulait deja mal a 430 px. Ils sont tous les
+     trois dans le panneau REGLAGES ; il ne reste que la porte. Trente pixels de haut :
+     c'est le minimum qu'on vise sans le rater sur une tablette. */
+  #djMenuB{height:30px;padding:0 13px;border-radius:9px;border:1px solid #2a3a52;
+    background:rgba(5,7,12,.72);color:#cfd8e6;font-size:12px;letter-spacing:.06em;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
-  #duoLive.on{color:#bfe8cf;border-color:#2f6f4c;background:rgba(18,48,32,.72)}
-  /* QUITTER N'EST PAS UN REGLAGE, c'est un abandon : la descente en cours est perdue.
-     Il porte donc la couleur des choses qui detruisent, et il ne s'affiche QUE pendant
-     une descente — sur l'ecran de choix, « quitter » ne voudrait rien dire. */
-  /* ET LA SORTIE DOIT SE VOIR. C'est le seul chemin vers l'ecran de choix des Pokemon,
-     et a 11 px dans un coin, a cote d'un rappel de touches qui ne sert a rien sur une
-     tablette, il ne se voyait pas — d'ou « il n'y a pas de bouton pour quitter », trois
-     fois de suite. Il dit maintenant OU il mene, et il fait la taille d'une cible.
-     L'autre « quitter », celui du chrome de l'arcade, s'appelle desormais « fermer » :
-     deux mots pour deux destinations. */
-  #duoQuitte{height:30px;padding:0 12px;border-radius:9px;border:1px solid #7d3636;
-    background:rgba(54,15,15,.9);color:#ffb3a3;font-size:12px;letter-spacing:.04em;
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
-  #duoQuitte[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -124,6 +111,15 @@
          ca se vit comme une main qui joue a votre place. Meme jauge qu'en local, meme
          couleur qui vire a l'ambre quand un ennemi approche. -->
     <div id="djBat"><i></i></div>
+    <!-- LA CARTE EN GRAND (objectif 38). Elle prend la place de la VUE, pas celle de la
+         plaque, et elle est dessinee par `djCarteDessine` — donc exactement la meme
+         qu'a l'arcade. -->
+    <div id="djCarte"><div class="dedans">
+      <div class="ong" id="djCarteO"></div>
+      <span class="t" id="djCarteT">CARTE</span>
+      <div id="djCarteP"><canvas id="djCarteC"></canvas></div>
+      <div class="leg" id="djCarteL"></div>
+    </div></div>
     <div id="djJournal"></div>
   </div>
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre — le MEME qu'en local, au balisage
@@ -154,6 +150,12 @@
 <div id="djMov"><div class="dedans">
   <div class="haut"><span id="djMovT">ATTAQUES</span><button id="djMovX">fermer</button></div>
   <div class="cases" id="djMovC"></div>
+</div></div>
+<!-- LE MENU DE PAUSE (objectif 38). Meme fenetre qu'a l'arcade, meme rendu : seule la
+     LISTE des reglages differe d'un ecran a l'autre (`djReglages`). -->
+<div id="djMenu"><div class="dedans">
+  <div class="ong" id="djMenuO"></div>
+  <div id="djMenuC"></div>
 </div></div>
 <div id="djSac"><div class="dedans">
   <div class="haut"><span id="djSacT">SAC</span><button id="djSacV" hidden title="au comptoir : utiliser ou revendre">UTILISER</button><button id="djSacX">fermer</button></div>
@@ -189,8 +191,10 @@
 </div>
 
 <div id="barre">
-  <button id="djSon" title="couper le son">♪ SON</button><button id="duoLive" title="le tour part tout seul, ou attend que vous ayez choisi">▶ LIVE</button>
-  <button id="duoQuitte" hidden title="abandonner la descente et revenir au choix des Pokémon">✕ quitter la descente</button>
+  <!-- UN SEUL BOUTON (objectif 38). Le son, le rythme et l'abandon de la descente sont
+       dans le panneau REGLAGES du menu — trois boutons dans une barre qui s'enroulait
+       deja mal a 430 px, dont un qui detruit. -->
+  <button id="djMenuB" title="menu — équipe, carte, réglages (m)">☰ MENU</button>
   <span id="touches">doigt, ZQSD ou flèches&nbsp;: marcher · 1-4&nbsp;: attaquer · espace&nbsp;: attendre</span>
 </div>
 

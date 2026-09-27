@@ -42,8 +42,13 @@ function djMovEnvoie(d) {
   if (d.quoi === 'oubli') djOubliRepond(DJ, d.j, d.i);
   else if (d.quoi === 'ordre') djMoveEchange(a, d.i, d.k);
   else if (d.quoi === 'coupe') djMoveCoupe(a, d.i, d.on);
-  if (!DJ.oubli) DJ_MOV_Q = 0;
-  djMovRend();
+  /* LA QUESTION REPONDUE REFERME LA FENETRE. On ne l'avait pas demandee : elle s'est
+   * imposee, le monde arrete — y rester ouvert sur le mode RANGEMENT, c'est deux gestes
+   * pour celui qui vient d'en faire un, et un donjon qu'on ne voit plus alors qu'il
+   * tourne a nouveau. En ligne c'est `djMovVeille` qui la referme, au bulletin suivant.
+   */
+  if (DJ_MOV_Q && !DJ.oubli) djMovFerme();
+  else djMovRend();
   djRendBas();
 }
 
@@ -244,6 +249,10 @@ function djVise(cx, cy) {
   var a = djJoueur(1);
   var cv = $('#djVue');
   if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
+  // MENU OUVERT SUR LA PLAQUE, ON NE JOUE PLUS. La vue reste visible — c'est tout
+  // l'interet d'une fenetre qui ne couvre que le bas — mais un doigt qui la touche
+  // pendant qu'on lit une fiche est un doigt qui a rate le panneau, pas un ordre.
+  if (djMenuCouvre()) return;
   var r = cv.getBoundingClientRect();
   var W = r.width, H = r.height;
   var px = cx - r.left, py = cy - r.top;
@@ -613,6 +622,73 @@ function carteDonjon(mode) {
 if ($('#djQuitte')) $('#djQuitte').onclick = djFerme;
 if ($('#djSacX')) $('#djSacX').onclick = djSacFerme;
 if ($('#djMovX')) $('#djMovX').onclick = djMovBouton;
+
+/* ====================================== LE MENU DE PAUSE, COTE ARCADE (obj. 38) ===
+ * Le dessin est dans `donjon-rendu.js` — l'ami doit voir la meme fiche et la meme carte.
+ * Ce qui reste ici est ce qui n'appartient qu'a cet ecran : la LISTE des reglages, et ce
+ * qu'il faut arreter chez soi quand la plaque se couvre.
+ */
+
+/** LES CINQ BOUTONS DU COIN, DEVENUS CINQ LIGNES. Ils disent enfin leur ETAT : « ✦ BEAU »
+ *  laissait deviner si c'etait beau ou si l'on allait le rendre beau. */
+function djReglages() {
+  return [
+    { nom: 'RYTHME',
+      val: DJ_LIVE ? 'live — le tour part tout seul' : 'tour par tour',
+      fait: function () { djLiveBascule(); } },
+    { nom: 'JOUEURS',
+      val: DJ_SOLO ? '1 — la machine tient le coéquipier' : '2 — stylet + clavier',
+      fait: function () { djSoloBascule(); } },
+    { nom: 'SON',
+      val: (typeof DJ_SON !== 'undefined' && DJ_SON) ? 'allumé' : 'coupé',
+      fait: function () { if (typeof djSonCoupe === 'function') djSonCoupe(); } },
+    { nom: 'IMAGE',
+      val: DJ_EFFETS ? 'beau — halos et bloom' : 'rapide',
+      fait: function () { djBeauBascule(); } },
+    /* QUITTER N'EST PAS UN REGLAGE : il DETRUIT la descente en cours, d'ou la ligne
+     * rouge. Pas de confirmation — c'est deja la regle du jeu a deux, et le palier n'est
+     * credite qu'a l'arrivee (`djSolde`) : abandonner ne perd rien de ce qui est acquis. */
+    { nom: 'QUITTER LE DONJON', val: '→ le rayon', rouge: true,
+      fait: function () { djMenuFerme(); djFerme(); } },
+  ];
+}
+
+/**
+ * CE QU'ON ARRETE CHEZ SOI. La pause n'est pas `djGele` (voir le rendu) : c'est a
+ * l'ecran de tirer les consequences de ce qu'il vient de couvrir.
+ *
+ *   — LE STYLET MAINTENU SE LACHE. C'est une intention qui se rejoue toute seule toutes
+ *     les 400 ms : sans ca on continue de marcher — et de tomber sur un piege — pendant
+ *     qu'on lit une fiche ;
+ *   — LE BATTEMENT REPART DE ZERO en sortant. Il est suspendu tant que la plaque est
+ *     couverte (`djBatTic`), et sans ce recalage le tour partirait dans la milliseconde
+ *     qui suit la fermeture : un coup vole.
+ */
+function djMenuChange() {
+  djDoigtArrete();
+  if (DJ && !djMenuCouvre()) DJ.bat = Date.now();
+}
+
+if ($('#djMenuB')) $('#djMenuB').onclick = function () { djMenuBascule(); };
+
+/**
+ * `m` OUVRE ET FERME, echap ferme. La touche est lue sur `ev.key` et non sur `ev.code` :
+ * sur un clavier francais, le M physique est le `Semicolon` d'un QWERTY, et se caler sur
+ * la position rendrait la touche introuvable a l'endroit ou elle est ecrite.
+ */
+addEventListener('keydown', function (ev) {
+  if (!DJ || !$('#dj') || !$('#dj').classList.contains('on')) return;
+  var ou = ev.target && ev.target.tagName;
+  if (ou === 'INPUT' || ou === 'TEXTAREA') return;
+  if ($('#djChoix') && $('#djChoix').classList.contains('on')) return;
+  var k = String(ev.key || '').toLowerCase();
+  if (k === 'm' || ev.code === 'KeyM') { ev.preventDefault(); return djMenuBascule(); }
+  if (djMenuOuvert() && (ev.code === 'Escape' || k === 'escape')) {
+    ev.preventDefault();
+    djMenuFerme();
+  }
+});
+
 try { DJ_SOLO = localStorage.getItem('pd_dj_solo') === '1'; } catch (err) {}
 function djSoloMaj() {
   var b = $('#djSolo');
@@ -628,20 +704,18 @@ function djSoloMaj() {
   if (DJ_MONDE) djChoixRend();
   if (DJ) djRendBas();
 }
-if ($('#djSolo')) {
-  $('#djSolo').onclick = function () {
-    DJ_SOLO = !DJ_SOLO;
-    try { localStorage.setItem('pd_dj_solo', DJ_SOLO ? '1' : '0'); } catch (err) {}
-    djSoloMaj();
-    // Le coequipier vient de changer de main EN PLEINE PARTIE : s'il bloquait le tour
-    // en attendant une consigne qui ne viendra plus, il joue tout de suite.
-    if (DJ && DJ_SOLO) {
-      var co = djJoueur(2), chef = djJoueur(1);
-      if (co && co.pv > 0 && chef && chef.choix) djChoisit(chef, chef.choix);
-    }
-  };
+function djSoloBascule() {
+  DJ_SOLO = !DJ_SOLO;
+  try { localStorage.setItem('pd_dj_solo', DJ_SOLO ? '1' : '0'); } catch (err) {}
   djSoloMaj();
+  // Le coequipier vient de changer de main EN PLEINE PARTIE : s'il bloquait le tour
+  // en attendant une consigne qui ne viendra plus, il joue tout de suite.
+  if (DJ && DJ_SOLO) {
+    var co = djJoueur(2), chef = djJoueur(1);
+    if (co && co.pv > 0 && chef && chef.choix) djChoisit(chef, chef.choix);
+  }
 }
+djSoloMaj();
 if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
 
 /* LA PLAQUE SE REMESURE QUAND LA FENETRE CHANGE DE TAILLE. L'arcade a quatre crans et
@@ -686,14 +760,12 @@ function djBeauMaj() {
   var b = $('#djBeau');
   if (b) b.textContent = DJ_EFFETS ? '✦ BEAU' : '▪ RAPIDE';
 }
-if ($('#djBeau')) {
-  $('#djBeau').onclick = function () {
-    DJ_EFFETS = !DJ_EFFETS;
-    try { localStorage.setItem('pd_dj_effets', DJ_EFFETS ? '1' : '0'); } catch (err) {}
-    djBeauMaj();
-  };
+function djBeauBascule() {
+  DJ_EFFETS = !DJ_EFFETS;
+  try { localStorage.setItem('pd_dj_effets', DJ_EFFETS ? '1' : '0'); } catch (err) {}
   djBeauMaj();
 }
+djBeauMaj();
 /* PLUS DE BOUTON « ATTENDRE » — et rien n'est perdu : passer son tour se fait deja sans
  * lui. Au stylet, on tape SA PROPRE case ; au clavier, la barre d'espace — le S descend
  * desormais, comme le veulent ZQSD et WASD. Un bouton
@@ -729,6 +801,7 @@ var DJ_DOIGT = null;
 function djDoigtPeut(e, a) {
   if (!e || e.fini || !a || a.pv <= 0) return false;
   if (djGele(e)) return false;              // une evolution se regarde, elle ne se joue pas
+  if (djMenuCouvre()) return false;         // ni une fiche : on ne marche pas en lisant
   if (a.dort > 0) return false;
   // EN LIVE, L'INTENTION SE REECRIT jusqu'au battement : la pointe qui glisse doit
   // pouvoir changer la direction d'un tour deja pose — c'est l'horloge qui la consomme,
@@ -897,6 +970,11 @@ function djBatTic() {
   // en sortant : sans ca, le tour suivant part dans la milliseconde qui suit la
   // ceremonie, ce qui se lit comme un coup vole.
   if (djGele(DJ)) { DJ.bat = Date.now(); return; }
+  /* LE MENU SUSPEND LE BATTEMENT — mais seulement quand il COUVRE LA PLAQUE. Carte
+   * ouverte, on peut encore frapper, donc le temps doit continuer de passer : le
+   * suspendre la reviendrait a offrir une pause gratuite a qui laisse un plan affiche.
+   * Le `bat` repousse a chaque tic, donc la jauge repart de zero en sortant. */
+  if (djMenuCouvre()) { DJ.bat = Date.now(); return; }
   if (!djLiveDu(DJ, Date.now())) return;
   djTourForce();
 }
@@ -934,20 +1012,18 @@ function djLiveMaj() {
 }
 
 try { DJ_LIVE = localStorage.getItem('pd_dj_live') === '1'; } catch (err) {}
-if ($('#djLive')) {
-  $('#djLive').onclick = function () {
-    DJ_LIVE = !DJ_LIVE;
-    try { localStorage.setItem('pd_dj_live', DJ_LIVE ? '1' : '0'); } catch (err) {}
-    djLiveMaj();
-    // ON VENAIT PEUT-ETRE D'ETEINDRE L'HORLOGE sur un tour que tout le monde avait
-    // choisi : en tour par tour il resterait suspendu jusqu'au prochain geste.
-    if (!DJ_LIVE && DJ && !DJ.fini && djPret(DJ)) {
-      djResout(); djRendBas(); djRendHaut();
-      if (DJ.fini) djFinRend();
-    }
-  };
+function djLiveBascule() {
+  DJ_LIVE = !DJ_LIVE;
+  try { localStorage.setItem('pd_dj_live', DJ_LIVE ? '1' : '0'); } catch (err) {}
   djLiveMaj();
+  // ON VENAIT PEUT-ETRE D'ETEINDRE L'HORLOGE sur un tour que tout le monde avait
+  // choisi : en tour par tour il resterait suspendu jusqu'au prochain geste.
+  if (!DJ_LIVE && DJ && !DJ.fini && djPret(DJ)) {
+    djResout(); djRendBas(); djRendHaut();
+    if (DJ.fini) djFinRend();
+  }
 }
+djLiveMaj();
 
 /**
  * LE CLAVIER DU JOUEUR 2. Les chiffres sont lus en POSITION (`Digit1`…) autant qu'en
@@ -964,6 +1040,9 @@ window.addEventListener('keydown', function (ev) {
    * (`djEvoPasse` s'en charge). Cinq evolutions dans une descente, et la ceremonie
    * deviendrait une punition. Rien d'autre ne se joue pendant ce temps-la. */
   if (djGele(DJ)) { ev.preventDefault(); djEvoPasse(DJ, Date.now()); return; }
+  // ON NE JOUE PAS EN LISANT SA FICHE. La carte, elle, laisse la plaque libre : les
+  // touches y restent vivantes, comme les cases d'attaque.
+  if (djMenuCouvre()) return;
   // A UN JOUEUR, LE CLAVIER SUIT LE STYLET. Il n'y a personne a commander de l'autre
   // cote : laisser les fleches mortes serait perdre un confort pour rien.
   var a = djJoueur(DJ_SOLO ? 1 : 2);

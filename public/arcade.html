@@ -395,7 +395,19 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
          pour choisir. Un mode ou le tour part tout seul sans compte a rebours visible
          se vit comme une main qui joue a votre place. -->
     <div id="djBat"><i></i></div>
-    <div id="djBoutons"><button id="djLive" title="tour par tour, ou tour minuté">▪ TOUR PAR TOUR</button><button id="djSolo" title="un ou deux joueurs">●● 2 JOUEURS</button><button id="djSon" title="couper le son">♪ SON</button><button id="djBeau" title="effets">✦ BEAU</button><button id="djQuitte">quitter</button></div>
+    <!-- UN SEUL BOUTON (objectif 38). Il y en avait CINQ, en permanence, pour des
+         reglages qu'on touche une fois par partie — ils sont dans le panneau REGLAGES du
+         menu, ou ils disent enfin leur etat au lieu de le faire deviner. -->
+    <div id="djBoutons"><button id="djMenuB" title="menu — équipe, carte, réglages (m)">☰ MENU</button></div>
+    <!-- LA CARTE EN GRAND. Elle prend la place de la VUE et non celle de la plaque : sur
+         quatre-vingt-dix pixels de haut, « en grand » ne veut rien dire — et la plaque
+         ainsi laissee libre reste tapable, on peut frapper en lisant le plan. -->
+    <div id="djCarte"><div class="dedans">
+      <div class="ong" id="djCarteO"></div>
+      <span class="t" id="djCarteT">CARTE</span>
+      <div id="djCarteP"><canvas id="djCarteC"></canvas></div>
+      <div class="leg" id="djCarteL"></div>
+    </div></div>
     <div id="djJournal"></div>
   </div>
   <!-- LE CHOIX DES DEUX HEROS, avant de descendre. Il couvre le donjon plutot que de le
@@ -431,6 +443,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 <div id="djMov"><div class="dedans">
   <div class="haut"><span id="djMovT">ATTAQUES</span><button id="djMovX">fermer</button></div>
   <div class="cases" id="djMovC"></div>
+</div></div>
+<!-- LE MENU DE PAUSE (objectif 38). Meme boite que le sac, meme place : il recouvre la
+     PLAQUE et laisse le donjon entier au-dessus. La pause n'est PAS `djGele` — celui-la
+     est lu par `djPas`, qui tourne dans le salon : en ligne, un joueur qui ouvre son menu
+     arreterait le donjon de l'autre. -->
+<div id="djMenu"><div class="dedans">
+  <div class="ong" id="djMenuO"></div>
+  <div id="djMenuC"></div>
 </div></div>
 <div id="djSac"><div class="dedans">
   <div class="haut"><span id="djSacT">SAC</span><button id="djSacV" hidden title="au comptoir : utiliser ou revendre">UTILISER</button><button id="djSacX">fermer</button></div>

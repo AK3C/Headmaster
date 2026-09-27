@@ -68,6 +68,11 @@ const demande = (chemin, methode) => new Promise((res, rej) => {
 (async function () {
   const chrome = spawn(nav, ['--no-sandbox', '--headless', '--remote-debugging-port=' + PORT,
     '--force-prefers-reduced-motion',
+    /* L'APP DE CETTE MACHINE EST EN HTTPS AVEC SON PROPRE CERTIFICAT : sans ce drapeau,
+     * la page ne charge PAS et l'outil rend des `null` qu'on prend pour des boutons
+     * manquants. C'est notre certificat et notre boucle locale, il n'y a rien a
+     * verifier — et l'outil ne sert qu'a la main, sur cette machine. */
+    '--ignore-certificate-errors',
     '--window-size=' + (process.env.PD_CLIC_TAILLE || '900,700'), 'about:blank'],
   { stdio: ['ignore', 'ignore', 'ignore'] });
   const fin = (code) => { try { chrome.kill(); } catch (e) {} process.exit(code); };

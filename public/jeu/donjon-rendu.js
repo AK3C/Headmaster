@@ -194,6 +194,7 @@ function djDessine() {
    * apercevoir. Posee ici, elle vaut pour l'arcade ET pour l'ecran de l'ami, qui
    * appellent tous deux cette fonction a chaque image. */
   djMovVeille(typeof DJ !== 'undefined' ? DJ : null);
+  djMenuVeille(typeof DJ !== 'undefined' ? DJ : null);
   var cv = $('#djVue');
   if (!DJ || !cv || typeof cv.getContext !== 'function') return;
   var W = cv.clientWidth, H = cv.clientHeight;
@@ -840,6 +841,513 @@ function djMovBouton() {
   djMovFerme();
 }
 
+/* ============================================ LE MENU DE PAUSE (objectif 38) =====
+ * UN BOUTON, TROIS PANNEAUX, ET UNE LIGNE ROUGE POUR SORTIR. Le donjon portait CINQ
+ * boutons en permanence dans le coin de la vue — tour par tour, joueurs, son, image,
+ * quitter — pour des reglages qu'on touche une fois par partie, et il n'y avait nulle
+ * part ou lire ce qu'on EST : ni les types, ni les stats, ni l'experience qui reste,
+ * ni le detail des quatre attaques. La plaque du bas montre ce qu'on peut LANCER.
+ *
+ * CE QUI DECIDE DE TOUT : LA PAUSE N'EST PAS `djGele`. `djPas` lit ce drapeau, et
+ * `djPas` tourne DANS LE SALON : en ligne, un joueur qui ouvre son menu arreterait le
+ * donjon de l'autre — exactement ce que le mode live a ete invente pour empecher. La
+ * pause est donc un etat d'ECRAN, et chaque ecran en tire les consequences chez lui
+ * (`djMenuChange`).
+ *
+ * CHAQUE PANNEAU A SA PLACE, et c'est le choix qui distingue ce menu du sac :
+ *
+ *   — EQUIPE et REGLAGES se posent SUR LA PLAQUE (`#djMenu`, dans `#djBas`), comme la
+ *     fenetre du sac : le donjon reste entier au-dessus, on voit arriver l'ennemi ;
+ *   — la CARTE prend la place de la VUE (`#djCarte`, dans `#djHaut`) — elle EST le
+ *     donjon, et la plaque reste vivante dessous : on peut encore frapper en la lisant.
+ *     Sur la plaque, « en grand » n'aurait rien voulu dire : au petit cran de l'arcade
+ *     elle fait quatre-vingt-dix pixels de haut.
+ *
+ * D'ou `djMenuCouvre()`, qui n'est pas `djMenuOuvert()` : LE TEMPS S'ARRETE EXACTEMENT
+ * QUAND ON NE PEUT PLUS JOUER. Plaque couverte, le clavier se tait et le battement du
+ * live est suspendu ; carte ouverte, tout continue, puisqu'on peut agir.
+ *
+ * Le dessin vit ICI et non dans l'un des deux ecrans : l'ami doit avoir la meme fiche
+ * et la meme carte. C'est la regle de la maison, payee trois fois avec la plaque. Seuls
+ * les REGLAGES different d'un ecran a l'autre — l'arcade en a cinq, l'ami deux — et
+ * c'est la liste, pas le dessin, qui vient de l'ecran (`djReglages`).
+ */
+var DJ_MENU = '';        // '' = ferme ; sinon l'onglet : 'equipe' | 'carte' | 'reglages'
+var DJ_MENU_TOUR = -1;   // le tour deja dessine : la fiche ne se refait pas a 60 Hz
+
+var DJ_MENU_ONGLETS = [
+  { cle: 'equipe', nom: 'ÉQUIPE' },
+  { cle: 'carte', nom: 'CARTE' },
+  { cle: 'reglages', nom: 'RÉGLAGES' },
+];
+
+/**
+ * LA LISTE DES REGLAGES VIENT DE L'ECRAN. C'est le seul panneau qui ne peut pas etre le
+ * meme des deux cotes : l'arcade regle le rythme, le nombre de joueurs, le son, l'image
+ * et sort vers le rayon ; l'ami n'a que le son, le rythme et l'abandon de la descente,
+ * qui n'appartient qu'au joueur 1. Meme patron que `djTenuParIA` et `djPoseChoix` : on
+ * declare ici, chaque ecran redefinit, le dernier script charge gagne.
+ *
+ * Une entree : `{ nom, val, rouge, fait }`.
+ */
+function djReglages() { return []; }
+
+/** L'ECRAN EST PREVENU a chaque ouverture, changement d'onglet et fermeture : c'est lui
+ *  qui lache le stylet maintenu et qui recale le battement du live. */
+function djMenuChange() {}
+
+function djMenuOuvre(onglet) {
+  DJ_MENU = onglet || 'equipe';
+  DJ_MENU_TOUR = -1;
+  // deux fenetres ouvertes sur la meme plaque, c'est une fenetre qu'on ne voit pas ; une
+  // QUESTION (« laquelle oublier ? »), elle, ne se chasse pas — on y repond.
+  if (typeof djSacFerme === 'function') djSacFerme();
+  if (typeof djMovOuvert === 'function' && djMovOuvert() && !DJ_MOV_Q) djMovFerme();
+  djMenuRend();
+  djMenuChange();
+}
+
+function djMenuFerme() {
+  if (!DJ_MENU) return;
+  DJ_MENU = '';
+  djMenuRend();
+  djMenuChange();
+}
+
+function djMenuOuvert() { return !!DJ_MENU; }
+
+/** LA PLAQUE EST-ELLE COUVERTE ? La carte prend la vue, pas la plaque : on peut encore
+ *  frapper. C'est donc ce predicat, et non `djMenuOuvert`, qui coupe le clavier et
+ *  suspend le battement — le temps s'arrete quand on ne peut plus jouer, pas avant. */
+function djMenuCouvre() { return !!DJ_MENU && DJ_MENU !== 'carte'; }
+
+function djMenuBascule() { if (DJ_MENU) djMenuFerme(); else djMenuOuvre('equipe'); }
+
+function djMenuOnglet(cle) {
+  if (!cle || cle === DJ_MENU) return;
+  DJ_MENU = cle;
+  DJ_MENU_TOUR = -1;
+  djMenuRend();
+  djMenuChange();
+}
+
+/**
+ * LA VEILLE. La fiche porte des PV et une experience qui changent a chaque tour, et le
+ * menu reste ouvert pendant ce temps-la : il faut donc le redessiner — mais UNE FOIS
+ * PAR TOUR et non a chaque image, sinon on reconstruit deux cents noeuds soixante fois
+ * par seconde et l'on vole le doigt qui vise une ligne (meme raison que `DJ_MOV_SEC`).
+ *
+ * Et une QUESTION passe devant : on ne lit pas sa fiche pendant qu'un compte a rebours
+ * tourne.
+ */
+function djMenuVeille(e) {
+  if (!DJ_MENU) return;
+  if (e && e.oubli) { djMenuFerme(); return; }
+  var t = e ? (e.tour || 0) : -1;
+  if (t !== DJ_MENU_TOUR) { DJ_MENU_TOUR = t; djMenuRend(); }
+}
+
+/** LA RANGEE D'ONGLETS, dessinee dans les DEUX entetes — celui de la plaque et celui de
+ *  la carte. Changer d'onglet doit couter un seul tap, d'ou qu'on parte ; une carte
+ *  qu'on ne peut quitter que par « fermer » demanderait deux gestes pour revenir a la
+ *  fiche. */
+function djMenuOnglets(boite) {
+  if (!boite) return;
+  boite.textContent = '';
+  DJ_MENU_ONGLETS.forEach(function (o) {
+    var b = document.createElement('button');
+    b.textContent = o.nom;
+    if (b.classList && o.cle === DJ_MENU) b.classList.add('on');
+    (function (cle) { b.onclick = function () { djMenuOnglet(cle); }; }(o.cle));
+    boite.appendChild(b);
+  });
+  var x = document.createElement('button');
+  x.className = 'x';
+  x.textContent = 'fermer';
+  x.onclick = function () { djMenuFerme(); };
+  boite.appendChild(x);
+}
+
+function djMenuRend() {
+  var f = $('#djMenu'), c = $('#djCarte');
+  if (f && f.classList) f.classList.toggle('on', djMenuCouvre());
+  if (c && c.classList) c.classList.toggle('on', DJ_MENU === 'carte');
+  if (!DJ_MENU) return;
+  if (DJ_MENU === 'carte') { djMenuOnglets($('#djCarteO')); return djMenuCarteRend(); }
+  djMenuOnglets($('#djMenuO'));
+  var boite = $('#djMenuC');
+  if (!boite) return;
+  boite.textContent = '';
+  if (boite.classList) {
+    boite.classList.toggle('fiches', DJ_MENU === 'equipe');
+    boite.classList.toggle('regl', DJ_MENU === 'reglages');
+  }
+  if (DJ_MENU === 'equipe') djMenuEquipe(boite);
+  else djMenuReglages(boite);
+}
+
+/* ------------------------------------------------------------------ EQUIPE ----- */
+
+/** Une jauge : le liseré et sa part, rien d'autre. */
+function djFicheJauge(part, classe) {
+  var j = document.createElement('span');
+  j.className = 'jauge' + (classe ? ' ' + classe : '');
+  var i = document.createElement('i');
+  i.style.width = Math.round(Math.max(0, Math.min(1, part)) * 100) + '%';
+  j.appendChild(i);
+  return j;
+}
+
+/** Une ligne « intitule … valeur » au-dessus d'une jauge. */
+function djFicheTitre(g, d) {
+  var l = document.createElement('span');
+  l.className = 'pl';
+  var a = document.createElement('span'); a.textContent = g;
+  var b = document.createElement('span'); b.textContent = d;
+  l.append(a, b);
+  return l;
+}
+
+/** Une ligne de la grille des stats. La colonne de droite reste LIBRE : les crans de
+ *  stats (objectif 13) s'y poseront sans redessiner la fiche. */
+function djFicheStat(nom, val, cran) {
+  var s = document.createElement('span');
+  s.className = 'st';
+  var n = document.createElement('span'); n.textContent = nom;
+  var v = document.createElement('b'); v.textContent = val;
+  var c = document.createElement('u');
+  c.textContent = cran ? (cran > 0 ? '+' + cran : String(cran)) : '';
+  if (c.classList && cran) c.classList.add(cran > 0 ? 'plus' : 'moins');
+  s.append(n, v, c);
+  return s;
+}
+
+/** Une ligne d'etat : une pastille de couleur, ce que c'est, ce que ca fait. */
+function djFicheEtat(col, nom, dit) {
+  var l = document.createElement('span');
+  l.className = 'eq' + (col ? '' : ' rien');
+  var p = document.createElement('i');
+  p.className = 'pas';
+  if (p.style) p.style.background = col || 'transparent';
+  var n = document.createElement('span'); n.textContent = nom;
+  var d = document.createElement('em'); d.textContent = dit;
+  l.append(p, n, d);
+  return l;
+}
+
+/**
+ * LE DETAIL D'UNE ATTAQUE, et c'est ici qu'il vit — pas sur la plaque, qui n'a la place
+ * que de ce qui sert a DECIDER (le plan de portee, le nom, la puissance). La fiche
+ * ajoute les deux chiffres qu'on ne peut lire nulle part ailleurs : la PRECISION
+ * (objectif 12 — 79 % des attaques peuvent rater, et rien ne le disait) et les PP au
+ * chiffre plutot qu'en jauge.
+ */
+function djFicheMove(a, mv) {
+  var r = document.createElement('span');
+  r.className = 'mv';
+  if (!mv) { r.className = 'mv vide'; r.textContent = '— vide —'; return r; }
+  var col = djCouleurType(mv.type);
+  if (r.style) r.style.setProperty('--t', col);
+  if (r.classList) {
+    r.classList.add(djEncreSur(col));
+    if (mv.off) r.classList.add('off');
+  }
+  var n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = mv.nom;
+  var p = document.createElement('span');
+  p.className = 'p';
+  p.textContent = mv.p;
+  var pr = document.createElement('span');
+  pr.className = 'pr';
+  pr.textContent = (mv.pr === undefined ? 100 : mv.pr) + ' %';
+  var pp = document.createElement('span');
+  pp.className = 'pp';
+  pp.textContent = mv.reste + '/' + mv.pp;
+  r.append(djPlanPortee(mv, a), n, p, pr, pp);
+  r.setAttribute('title', djTypeFr(mv.type) + ' — puissance ' + mv.p + ', '
+    + (mv.pr === undefined ? 100 : mv.pr) + ' % de precision, ' + mv.reste + '/' + mv.pp + ' PP'
+    + (mv.off ? ' · coupée' : ''));
+  return r;
+}
+
+/** LA FICHE D'UN POKEMON : qui il est, ce qu'il vaut, ce qu'il sait. */
+function djFicheRend(a) {
+  var f = document.createElement('div');
+  f.className = 'h1' + (a.pv <= 0 ? ' ko' : '');
+
+  var tete = document.createElement('div');
+  tete.className = 'tete';
+  var im = document.createElement('img');
+  im.className = 'port';
+  im.src = djPortrait(a.num, a.forme, a.shiny);
+  if (im.style) im.style.borderColor = djCouleurType((a.types || [])[0]);
+  var qui = document.createElement('div');
+  qui.className = 'qui';
+
+  var nom = document.createElement('div');
+  nom.className = 'nm';
+  nom.textContent = a.nom;
+  var nv = document.createElement('span');
+  nv.className = 'nv';
+  nv.textContent = 'NIV. ' + a.niveau;
+  nom.appendChild(nv);
+  // QUI LE TIENT. A un joueur le coequipier est a la machine, et la recrue l'est
+  // toujours : sans ce mot on cherche pourquoi ses attaques ne sont pas tapables.
+  if (djTenuParIA(a)) {
+    var ia = document.createElement('span');
+    ia.className = 'ia';
+    ia.textContent = 'IA';
+    nom.appendChild(ia);
+  }
+
+  var tps = document.createElement('div');
+  tps.className = 'tps';
+  (a.types || []).forEach(function (t) {
+    var p = document.createElement('span');
+    p.className = 'tp ' + djEncreSur(djCouleurType(t));
+    p.textContent = djTypeFr(t);
+    if (p.style) p.style.background = djCouleurType(t);
+    tps.appendChild(p);
+  });
+
+  var part = a.pvMax ? (a.pv / a.pvMax) : 0;
+  var jpv = djFicheJauge(part, part <= 0.2 ? 'bas' : part <= 0.5 ? 'moyen' : '');
+  var seuil = (typeof djSeuil === 'function') ? djSeuil(a.niveau) : 0;
+  var jxp = djFicheJauge(seuil ? (a.xp / seuil) : 0, 'xp');
+
+  qui.append(nom, tps,
+    djFicheTitre('PV', a.pv + ' / ' + a.pvMax), jpv,
+    djFicheTitre('EXP.', Math.round(a.xp) + ' / ' + seuil + ' → niv. ' + (a.niveau + 1)), jxp);
+  tete.append(im, qui);
+
+  var st = djStats(a) || a.stats || {};
+  var g = document.createElement('div');
+  g.className = 'stg';
+  g.append(
+    djFicheStat('ATQ', st.atk, 0), djFicheStat('DÉF', st.def, 0),
+    djFicheStat('ATQ SPÉ', st.spa, 0), djFicheStat('DÉF SPÉ', st.spd, 0),
+    djFicheStat('VIT', st.spe, 0), djFicheStat('PV MAX', a.pvMax, 0));
+
+  var o = (typeof djObjet === 'function') ? djObjet(a.tenu) : null;
+  var s = a.statut ? DJ_STATUTS[a.statut.t] : null;
+  var mvs = document.createElement('div');
+  mvs.className = 'mvs';
+  for (var i = 0; i < 4; i++) mvs.appendChild(djFicheMove(a, (a.moves || [])[i]));
+
+  f.append(tete, g,
+    djFicheEtat(o && o.col, o ? djObjetNom(a.tenu) : 'RIEN EN MAIN', o ? o.d : '—'),
+    djFicheEtat(s && s.col, s ? s.nom.toUpperCase() : 'EN FORME',
+      s ? ('encore ' + Math.max(0, a.statut.reste) + ' tours') : '—'),
+    mvs);
+  return f;
+}
+
+function djMenuEquipe(boite) {
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  var eq = (e && typeof djEquipe === 'function') ? djEquipe(e) : [];
+  if (!eq.length) {
+    var v = document.createElement('div');
+    v.className = 'rien';
+    v.textContent = 'aucune équipe';
+    boite.appendChild(v);
+    return;
+  }
+  eq.forEach(function (a) { boite.appendChild(djFicheRend(a)); });
+}
+
+/* ---------------------------------------------------------------- REGLAGES ----- */
+
+function djMenuReglages(boite) {
+  var l = [];
+  try { l = djReglages() || []; } catch (err) { l = []; }
+  if (!l.length) {
+    var v = document.createElement('div');
+    v.className = 'rien';
+    v.textContent = 'aucun réglage ici';
+    boite.appendChild(v);
+    return;
+  }
+  l.forEach(function (r) {
+    var b = document.createElement('button');
+    b.className = 'lig' + (r.rouge ? ' rouge' : '');
+    var n = document.createElement('span'); n.textContent = r.nom;
+    var d = document.createElement('span');
+    d.className = 'd';
+    d.textContent = r.val === undefined ? '' : String(r.val);
+    b.append(n, d);
+    b.onclick = function () {
+      if (typeof r.fait === 'function') r.fait();
+      // le reglage vient de changer SOUS le doigt : la ligne doit dire sa nouvelle
+      // valeur tout de suite, sinon on tape deux fois en croyant avoir rate.
+      djMenuRend();
+    };
+    boite.appendChild(b);
+  });
+}
+
+/* ------------------------------------------------------------------- CARTE ----- */
+
+/**
+ * LA CARTE EN GRAND. C'est le MEME dessin que la mini-carte, a un pas pres : `djMiniRend`
+ * a ete coupee en deux le jour ou ce panneau est arrive, et les deux appellent
+ * `djCarteDessine`. Deux choses a ne pas defaire :
+ *
+ *   — ELLE NE DOIT RIEN ECRIRE DANS `e.vu`. Le champ de vision n'est rempli que par le
+ *     dessin de la VUE (une ligne, dans `djVueRend`) et ne traverse jamais le reseau :
+ *     une carte qui marquerait ce qu'elle montre revelerait l'etage entier au premier
+ *     regard, et l'Orbe de Vision (objectif 2) n'aurait plus rien a devoiler ;
+ *   — `pas` VIENT DE LA BOITE, pas de la fenetre : le panneau est dans `#djHaut`, dont
+ *     la taille change avec le cran de l'arcade. Boite inconnue (le faux DOM du banc
+ *     n'en a pas), on prend un pas moyen plutot que de ne rien dessiner du tout.
+ */
+function djCarteDessine(cv, e, pas, opt) {
+  if (!cv || !e || !e.carte || !cv.getContext) return 0;
+  opt = opt || {};
+  var C = e.carte, bord = opt.bord === undefined ? 5 : opt.bord;
+  var L = C.w * pas + bord * 2, Ht = C.h * pas + bord * 2;
+  var dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  if (cv.width !== Math.round(L * dpr)) {
+    cv.width = Math.round(L * dpr); cv.height = Math.round(Ht * dpr);
+  }
+  if (cv.style) { cv.style.width = L + 'px'; cv.style.height = Ht + 'px'; }
+  var g = cv.getContext('2d');
+  if (!g) return 0;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, L, Ht);
+
+  // 1. LE SOL DEJA VU. Rien d'autre — le vide, c'est le mur.
+  g.fillStyle = 'rgba(214,228,242,.72)';
+  for (var y = 0; y < C.h; y++) {
+    for (var x = 0; x < C.w; x++) {
+      /* L'ORBE DE VISION SE LIT ICI, ET NULLE PART AILLEURS. La vue du donjon est deja
+       * entierement eclairee (`DJ_TOUT_VU`) : « reveler l'etage » ne pouvait donc rien
+       * y changer. La CARTE, elle, ne montre que ce qu'on a eu sous les yeux — c'est la
+       * seule chose qu'on ignore encore d'un etage, et donc la seule que l'orbe puisse
+       * devoiler. */
+      if ((!e.revele && !e.vu[y * C.w + x]) || !djLibre(C, x, y)) continue;
+      g.fillRect(bord + x * pas, bord + y * pas, pas, pas);
+    }
+  }
+  // 2. L'EAU, parce qu'on ne la traverse pas : c'est un obstacle, pas un decor.
+  g.fillStyle = 'rgba(90,200,220,.78)';
+  // `Array.from` et non `[].slice.call` : un Set n'a pas de `length`, et la copie
+  // rendait un tableau VIDE — l'eau n'a jamais ete dessinee sur la mini-carte depuis
+  // qu'elle existe, sans que rien ne casse ni ne le dise.
+  (e.liquide ? Array.from(e.liquide) : []).forEach(function (k) {
+    var b = k.split(','), x2 = +b[0], y2 = +b[1];
+    if (!e.revele && !e.vu[y2 * C.w + x2]) return;
+    g.fillRect(bord + x2 * pas, bord + y2 * pas, pas, pas);
+  });
+  // 3. LES PIEGES DECOUVERTS. On a paye pour les connaitre ; les oublier est une
+  //    punition qu'on s'inflige deux fois.
+  g.fillStyle = 'rgba(224,80,56,.95)';
+  Object.keys(e.pieges || {}).forEach(function (k) {
+    if ((e.pieges[k] || {}).vu !== 2) return;
+    var b = k.split(',');
+    g.fillRect(bord + +b[0] * pas, bord + +b[1] * pas, pas, pas);
+  });
+  /* 4. CE QUI TRAINE PAR TERRE, la carte en grand seulement : a deux pixels par case,
+   *    une pastille d'objet mange sa case et ses voisines. C'est pourtant la moitie de
+   *    la raison de regarder un plan — savoir s'il reste quelque chose derriere soi. */
+  if (opt.plus) {
+    g.fillStyle = 'rgba(255,209,102,.95)';
+    Object.keys(e.sol || {}).forEach(function (k) {
+      var b = k.split(',');
+      if (!e.revele && !e.vu[+b[1] * C.w + +b[0]]) return;
+      g.fillRect(bord + +b[0] * pas + pas * 0.2, bord + +b[1] * pas + pas * 0.2,
+        Math.max(1, pas * 0.6), Math.max(1, pas * 0.6));
+    });
+  }
+  // 5. L'ESCALIER, en grand : c'est ce qu'on cherche.
+  if (e.escalier && (e.revele || e.vu[e.escalier.y * C.w + e.escalier.x])) {
+    g.fillStyle = '#fff4c4';
+    g.fillRect(bord + e.escalier.x * pas - pas * 0.5, bord + e.escalier.y * pas - pas * 0.5,
+      pas * 2, pas * 2);
+  }
+  // 6. LE CADRE DE LA VUE : sans lui on ne sait pas ou l'on regarde dans le plan.
+  var vue = opt.cadre;
+  if (vue && vue.clientWidth > 0) {
+    var t = djTuileTaille(vue.clientWidth, vue.clientHeight, e.coupe);
+    // le cadre suit la CAMERA, donc les deux heros — comme `djDessine`
+    var js = djHeros(e);
+    var j1 = js[0], j2 = js[1] || js[0];
+    if (j1 && t > 0) {
+      var cx = (j1.x + j2.x) / 2, cy = (j1.y + j2.y) / 2;
+      var nx = vue.clientWidth / t, ny = vue.clientHeight / t;
+      g.strokeStyle = 'rgba(255,255,255,.55)';
+      g.lineWidth = 1;
+      g.strokeRect(bord + (cx - nx / 2 + 0.5) * pas, bord + (cy - ny / 2 + 0.5) * pas,
+        nx * pas, ny * pas);
+    }
+  }
+  /* 7. LES ENNEMIS, la carte en grand seulement, et seulement la ou l'on VOIT : la
+   *    mini-carte n'a pas la place, et un plan qui montre ce qu'on n'a pas vu n'est plus
+   *    un plan, c'est un radar. */
+  if (opt.plus) {
+    g.fillStyle = 'rgba(224,67,58,.95)';
+    ((e.acteurs) || []).forEach(function (a) {
+      if (a.k !== 'ennemi' || a.pv <= 0) return;
+      if (!e.vu[a.y * C.w + a.x]) return;
+      g.fillRect(bord + a.x * pas - pas * 0.2, bord + a.y * pas - pas * 0.2,
+        pas * 1.4, pas * 1.4);
+    });
+  }
+  /* 8. L'EQUIPE, aux couleurs de ses anneaux : on se cherche a la couleur. Le JOUEUR 1
+   *    EST DESSINE EN DERNIER — a trois pixels par case, deux pastilles de cases
+   *    voisines se chevauchent, et celle du dessous devient introuvable. Celui qu'on
+   *    cherche en premier doit etre celui qui gagne. Les pastilles montrent toute
+   *    l'equipe, recrue comprise : c'est la seule facon de savoir ou elle a traine
+   *    pendant qu'on avancait. */
+  djEquipe(e).slice().reverse().forEach(function (a) {
+    if (a.pv <= 0) return;
+    g.fillStyle = djTeinte(a);
+    var r = pas * 1.4;
+    g.fillRect(bord + a.x * pas - (r - pas) / 2, bord + a.y * pas - (r - pas) / 2, r, r);
+  });
+  return pas;
+}
+
+/** COMBIEN DE PIXELS PAR CASE pour la carte en grand : ce que la boite permet, borne.
+ *  En dessous de trois, on ne distingue plus un couloir d'une salle ; au-dessus de
+ *  quatorze, une carte de 46 x 34 deborde de tous les cotes sur un iPad. */
+function djCartePas(L, H, C) {
+  if (!C) return 0;
+  if (!(L > 0) || !(H > 0)) return 6;   // boite inconnue (le faux DOM du banc) : un pas moyen
+  return Math.max(3, Math.min(14, Math.floor(Math.min((L - 14) / C.w, (H - 14) / C.h))));
+}
+
+var DJ_CARTE_LEG = [
+  ['#fff4c4', 'escalier'], ['#7ec8ff', 'l’équipe'], ['#e0433a', 'ennemi vu'],
+  ['#ffd166', 'objet'], ['#5ac8dc', 'eau'], ['#e05038', 'piège'],
+];
+
+function djMenuCarteRend() {
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  var cv = $('#djCarteC');
+  var boite = $('#djCarteP');
+  if (!cv || !e || !e.carte) return;
+  var pas = djCartePas(boite && boite.clientWidth, boite && boite.clientHeight, e.carte);
+  djCarteDessine(cv, e, pas, { bord: 6, cadre: $('#djVue'), plus: true });
+  var t = $('#djCarteT');
+  if (t) {
+    t.textContent = 'CARTE · ÉTAGE ' + (e.etage || 1)
+      + (e.revele ? ' · RÉVÉLÉ' : '');
+  }
+  var l = $('#djCarteL');
+  if (l && !l.children.length) {
+    DJ_CARTE_LEG.forEach(function (d) {
+      var s = document.createElement('span');
+      var b = document.createElement('i');
+      if (b.style) b.style.background = d[0];
+      var n = document.createElement('span');
+      n.textContent = d[1];
+      s.append(b, n);
+      l.appendChild(s);
+    });
+  }
+}
+
 /* ================================================== CE QUE LA PLAQUE MONTRE ======
  * L'ARCADE EST UNE FENETRE, pas un ecran : elle a quatre crans de taille et se pose
  * aussi bien sur un iPad que sur un tiers de dalle. La plaque du bas etait dessinee pour
@@ -1041,7 +1549,7 @@ var DJ_BIOMES = {
    * torche redevient une grotte, ce qui est exactement le piege qu'on veut eviter. */
   congere: {
     nom: 'Congère', style: 'neige', ciel: true,
-    sol: [200, 216, 232], terre: [166, 182, 200], mur: [110, 140, 172], face: [178, 204, 228],
+    sol: [208, 222, 236], terre: [168, 184, 203], mur: [124, 158, 192], face: [166, 194, 221],
     eau: [126, 196, 224], eauClair: [232, 250, 255], ecume: 'rgba(255,255,255,.86)',
     fondEau: [150, 184, 206],
     lueur: 'rgba(200,236,255,.12)', eclat: 'rgba(255,255,255,.14)',
@@ -2076,12 +2584,22 @@ function djMur(g, e, P, x, y, px, py, t, vis) {
   djCheminBloc(g, px, py - h, t + 1, t + 1, coins);
   g.fill();
   if (vis) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.stroke(); }
-  // LA COIFFE DE NEIGE. C'est elle qu'on voit d'abord d'une congere : le dessus des
-  // blocs est blanc, la face reste de la glace. Sans elle, une congere n'est qu'une
-  // grotte bleue — et c'est exactement ce qu'on cherche a eviter.
+  /* LA COIFFE DE NEIGE, ET ELLE COUVRE LE BLOC ENTIER. Elle ne prenait que le HAUT de
+   * chaque case (46 %) : les blocs d'un meme mur se touchant, cela faisait une bande
+   * blanche par rangee et la glace apparaissait entre deux — la congere se lisait comme
+   * un CODE-BARRES, des rayures horizontales en travers de la carte. Mesure a l'ecran,
+   * et c'est le genre de defaut qu'aucune relecture de code ne montre.
+   *
+   * Sur la case entiere, un mur devient une etendue blanche d'un seul tenant, et la
+   * FACE garde sa glace : la neige se pose sur le dessus, la paroi reste bleue. C'est
+   * exactement ce qu'on voit d'une congere, et c'est ce qui la separe d'une grotte. */
   if (vis && P.style === 'neige') {
-    g.fillStyle = 'rgba(244,252,255,.72)';
-    djCheminBloc(g, px, py - h, t + 1, t * 0.46, coins);
+    /* .28 ET NON .62 : a soixante pour cent de blanc, le dessus des blocs devenait
+     * AUSSI CLAIR que le sol de neige — on ne distinguait plus un mur d'un couloir, ce
+     * qui est la seule chose qu'un joueur doit lire sans y penser. Un SAUPOUDRAGE : la
+     * glace reste bleue sous la neige. */
+    g.fillStyle = 'rgba(246,253,255,.28)';
+    djCheminBloc(g, px, py - h, t + 1, t + 1, coins);
     g.fill();
   }
   if (!S) {
@@ -2891,85 +3409,11 @@ function djMiniRend(e) {
   var pas = djMiniPas(vue.clientWidth, vue.clientHeight);
   if (!pas) { if (cv.classList) cv.classList.add('off'); return; }
   if (cv.classList) cv.classList.remove('off');
-  var C = e.carte, bord = 5;
-  var L = C.w * pas + bord * 2, Ht = C.h * pas + bord * 2;
-  // PLAFONNE A 2, comme l'app, le carnet et l'atelier. Sur un telephone a dpr 3 le
-  // backing store etait 2,25 fois plus gros que necessaire pour des sprites en pixels
-  // qu'on ne lisse pas (`imageSmoothingEnabled = false`) : de la memoire graphique
-  // brulee pour rien, et c'est elle qui manque quand WebKit se met a jeter ses tuiles.
-  var dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (cv.width !== Math.round(L * dpr)) {
-    cv.width = Math.round(L * dpr); cv.height = Math.round(Ht * dpr);
-  }
-  cv.style.width = L + 'px';
-  cv.style.height = Ht + 'px';
-  var g = cv.getContext('2d');
-  if (!g) return;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, L, Ht);
-
-  // 1. LE SOL DEJA VU. Rien d'autre — le vide, c'est le mur.
-  g.fillStyle = 'rgba(214,228,242,.72)';
-  for (var y = 0; y < C.h; y++) {
-    for (var x = 0; x < C.w; x++) {
-      /* L'ORBE DE VISION SE LIT ICI, ET NULLE PART AILLEURS. La vue du donjon est deja
-       * entierement eclairee (`DJ_TOUT_VU`) : « reveler l'etage » ne pouvait donc rien
-       * y changer. La MINI-CARTE, elle, ne montre que ce qu'on a eu sous les yeux —
-       * c'est la seule chose qu'on ignore encore d'un etage, et donc la seule que
-       * l'orbe puisse devoiler. */
-      if ((!e.revele && !e.vu[y * C.w + x]) || !djLibre(C, x, y)) continue;
-      g.fillRect(bord + x * pas, bord + y * pas, pas, pas);
-    }
-  }
-  // 2. L'EAU, parce qu'on ne la traverse pas : c'est un obstacle, pas un decor.
-  g.fillStyle = 'rgba(90,200,220,.78)';
-  // `Array.from` et non `[].slice.call` : un Set n'a pas de `length`, et la copie
-  // rendait un tableau VIDE — l'eau n'a jamais ete dessinee sur la mini-carte depuis
-  // qu'elle existe, sans que rien ne casse ni ne le dise.
-  (e.liquide ? Array.from(e.liquide) : []).forEach(function (k) {
-    var b = k.split(','), x2 = +b[0], y2 = +b[1];
-    if (!e.vu[y2 * C.w + x2]) return;
-    g.fillRect(bord + x2 * pas, bord + y2 * pas, pas, pas);
-  });
-  // 3. LES PIEGES DECOUVERTS. On a paye pour les connaitre ; les oublier est une
-  //    punition qu'on s'inflige deux fois.
-  g.fillStyle = 'rgba(224,80,56,.95)';
-  Object.keys(e.pieges || {}).forEach(function (k) {
-    if ((e.pieges[k] || {}).vu !== 2) return;
-    var b = k.split(',');
-    g.fillRect(bord + +b[0] * pas, bord + +b[1] * pas, pas, pas);
-  });
-  // 4. L'ESCALIER, en grand : c'est ce qu'on cherche.
-  if (e.escalier && e.vu[e.escalier.y * C.w + e.escalier.x]) {
-    g.fillStyle = '#fff4c4';
-    g.fillRect(bord + e.escalier.x * pas - pas * 0.5, bord + e.escalier.y * pas - pas * 0.5,
-      pas * 2, pas * 2);
-  }
-  // 5. LE CADRE DE LA VUE : sans lui on ne sait pas ou l'on regarde dans le plan.
-  var t = djTuileTaille(vue.clientWidth, vue.clientHeight, e.coupe);
-  // le cadre suit la CAMERA, donc les deux heros — comme `djDessine`
-  var js = djHeros(e);
-  var j1 = js[0], j2 = js[1] || js[0];
-  if (j1 && t > 0) {
-    var cx = (j1.x + j2.x) / 2, cy = (j1.y + j2.y) / 2;
-    var nx = vue.clientWidth / t, ny = vue.clientHeight / t;
-    g.strokeStyle = 'rgba(255,255,255,.55)';
-    g.lineWidth = 1;
-    g.strokeRect(bord + (cx - nx / 2 + 0.5) * pas, bord + (cy - ny / 2 + 0.5) * pas,
-      nx * pas, ny * pas);
-  }
-  /* 6. LES DEUX HEROS, aux couleurs de leurs anneaux : on se cherche a la couleur. Le
-   *    JOUEUR 1 EST DESSINE EN DERNIER — a trois pixels par case, deux pastilles de
-   *    cases voisines se chevauchent, et celle du dessous devient introuvable. Celui
-   *    qu'on cherche en premier doit etre celui qui gagne. */
-  // ... mais les PASTILLES montrent toute l'equipe, recrue comprise : c'est la seule
-  // facon de savoir ou elle a traine pendant qu'on avancait.
-  djEquipe(e).slice().reverse().forEach(function (a) {
-    if (a.pv <= 0) return;
-    g.fillStyle = djTeinte(a);
-    var r = pas * 1.4;
-    g.fillRect(bord + a.x * pas - (r - pas) / 2, bord + a.y * pas - (r - pas) / 2, r, r);
-  });
+  /* LE MEME DESSIN QUE LA CARTE DU MENU, a un pas pres. Il etait ecrit ici et nulle
+   * part ailleurs jusqu'au menu de pause (objectif 38) ; le recopier la-bas aurait
+   * refait, en plus grand, la faute de la plaque — deux dessins pour une seule chose,
+   * dont un qui perd en route ce que l'autre gagne. */
+  djCarteDessine(cv, e, pas, { bord: 5, cadre: vue });
 }
 
 /* UN PAS DOIT DURER CE QUE DURE LE TOUR.
