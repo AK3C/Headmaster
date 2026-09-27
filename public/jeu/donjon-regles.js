@@ -358,6 +358,127 @@ function djAtteint(a, mv, r) {
   return (r === undefined ? Math.random() * 100 : r) < pr;
 }
 
+/* =========================================== LES CRANS DE STATS ==============
+ * LA MOITIE DU REPERTOIRE NE FAIT AUCUN DEGAT. Danse-Lames, Rugissement, Toile,
+ * Grimace : elles changent les forces en presence, et c'est la moitie du vrai jeu. On
+ * n'en prend QUE les crans de stats — les cinquante effets exotiques (protection,
+ * substitut, copie) demandent chacun leur regle, pas un cran.
+ *
+ * CINQ STATS, ET ELLES SEULES : Attaque, Defense, Attaque Spe, Defense Spe, Vitesse. La
+ * precision et l'esquive sont dehors — elles ont leur objectif a elles (12) et leur
+ * tirage a elles (`djAtteint`), et les melanger ferait deux sources pour un meme chiffre.
+ *
+ * QUATRE DECISIONS QUI NE SE DEVINENT PAS.
+ *
+ *   1. UN CRAN VAUT ±20 %, ET L'ON VA DE −3 A +3. C'est LINEAIRE et non multiplicatif
+ *      comme chez eux (x1,5 / x2 / x2,5) : +3 vaut 1,6 fois l'attaque, pas 2,5 fois.
+ *      Trois Danse-Lames dans une formule qui ADDITIONNE la puissance a l'attaque
+ *      (`(A + P) x 0,6`, voir `djDegats`) transformeraient un heros en arme absolue.
+ *   2. CA DURE JUSQU'A LA FIN DE L'ETAGE, pas de la descente. Tout est remis a plat
+ *      dans `djPose`, comme les statuts : l'escalier est le seul repos du donjon, et
+ *      l'on ne traine pas une Danse-Lames pendant vingt minutes.
+ *   3. LES CRANS NE VIVENT PAS DANS `a.stats`. `djStats` recalcule ce tableau a chaque
+ *      niveau et a chaque evolution : un cran ecrit dedans serait effacé par un passage
+ *      de niveau, ou — pire — fige dans la base. Ils vivent a part (`a.crans`) et se
+ *      lisent AU MOMENT de s'en servir : `djStatAvec`, appele par `djDegats` et par
+ *      `djOrdre`.
+ *   4. LA VITESSE NE FAIT QU'UNE CHOSE : changer l'ordre du tour, que `djOrdre` lit
+ *      deja. Personne ne joue deux fois — un cran de vitesse n'est pas un tour de plus.
+ *
+ * ET CA SE VOIT : de petites fleches sur le portrait, une par cran (`djCransRend`, dans
+ * le RENDU — la tete de la plaque est dessinee des deux cotes du reseau).
+ */
+var DJ_CRANS = {
+  atk: { nom: 'Attaque', court: 'ATQ' },
+  def: { nom: 'Défense', court: 'DÉF' },
+  spa: { nom: 'Attaque Spé.', court: 'ATS' },
+  spd: { nom: 'Défense Spé.', court: 'DFS' },
+  spe: { nom: 'Vitesse', court: 'VIT' },
+};
+var DJ_CRAN_PART = 0.2;      // un cran vaut vingt pour cent
+var DJ_CRAN_MAX = 3;         // et l'on va de −3 a +3
+var DJ_CRAN_IA = 0.5;        // ce qu'un cran vaut pour la machine — sous le plus faible des coups
+
+/** Le cran d'une stat, ou zero. Lu partout ailleurs sans avoir a tester deux niveaux. */
+function djCran(a, quoi) {
+  var n = (a && a.crans && a.crans[quoi]) || 0;
+  return Math.max(-DJ_CRAN_MAX, Math.min(DJ_CRAN_MAX, n));
+}
+
+/** CE QUE LES CRANS FONT A UNE STAT. Pure, comme `djMeteoMult` : elle ne connait qu'un
+ *  nombre de crans, et c'est ce qui la rend mesurable au banc. */
+function djCranMult(crans) {
+  return Math.max(0.1, 1 + DJ_CRAN_PART * Math.max(-DJ_CRAN_MAX, Math.min(DJ_CRAN_MAX, crans || 0)));
+}
+
+/**
+ * LA STAT TELLE QU'ELLE COMPTE MAINTENANT — base du niveau, fois ses crans. C'est le
+ * SEUL point d'entree : `djDegats` et `djOrdre` passent par ici, et rien d'autre ne lit
+ * `a.stats[quoi]` pour se battre. Un deuxieme endroit qui lirait la stat nue, c'est une
+ * Danse-Lames qui ne se voit pas la ou l'on regarde.
+ */
+function djStatAvec(a, quoi) {
+  var brut = (a && a.stats && a.stats[quoi]) || 0;
+  return brut * djCranMult(djCran(a, quoi));
+}
+
+/**
+ * POSER DES CRANS. Rend le nombre de crans REELLEMENT poses — zero quand on est deja au
+ * bout, et c'est ce qui permet de le DIRE : « l'Attaque de X ne peut pas monter plus
+ * haut » vaut mieux qu'un tour perdu sans un mot.
+ *
+ * Le journal nomme la stat en entier. « ATQ ▲▲ » est bon pour un portrait de quarante
+ * pixels, pas pour une ligne qu'on lit une fois.
+ */
+function djCranPose(e, a, quoi, delta) {
+  if (!a || a.pv <= 0 || !DJ_CRANS[quoi] || !delta) return 0;
+  a.crans = a.crans || {};
+  var avant = djCran(a, quoi);
+  var apres = Math.max(-DJ_CRAN_MAX, Math.min(DJ_CRAN_MAX, avant + delta));
+  if (apres === avant) {
+    djDit(e, DJ_CRANS[quoi].nom + ' de ' + a.nom + ' ne peut plus '
+      + (delta > 0 ? 'monter' : 'baisser') + '.', '');
+    return 0;
+  }
+  a.crans[quoi] = apres;
+  var bouge = apres - avant;
+  var fleches = djCranFleches(bouge);
+  djDit(e, DJ_CRANS[quoi].nom + ' de ' + a.nom + ' ' + (bouge > 0 ? 'monte' : 'baisse')
+    + (Math.abs(bouge) === 1 ? " d'un cran" : ' de ' + Math.abs(bouge) + ' crans') + ' ' + fleches,
+    a.k === 'joueur' ? (bouge > 0 ? 'bien' : 'mal') : (bouge > 0 ? 'mal' : 'bien'));
+  return bouge;
+}
+
+/** Les fleches d'un nombre de crans : `▲▲`, `▼`, ou rien. Le rendu s'en sert aussi —
+ *  elle vit ici parce que le JOURNAL les porte, et le journal est une REGLE. */
+function djCranFleches(n) {
+  var k = Math.min(DJ_CRAN_MAX, Math.abs(n || 0));
+  if (!k) return '';
+  return new Array(k + 1).join(n > 0 ? '▲' : '▼');
+}
+
+/** UN ETAGE NEUF REMET LES CRANS A PLAT — meme regle que les statuts, meme raison :
+ *  l'escalier est le seul repos du donjon. */
+function djCransRaz(a) { if (a) a.crans = null; }
+
+/** A-T-IL ENCORE QUELQUE CHOSE A GAGNER DE CETTE ATTAQUE ? Lu par la machine
+ *  (`djMeilleure`) : relancer Danse-Lames a +3 est un tour jete. */
+function djCranUtile(a, mv) {
+  if (!mv || !mv.crans) return false;
+  for (var k in mv.crans) {
+    if (!DJ_CRANS[k] || !mv.crans[k]) continue;
+    var d = mv.crans[k];
+    /* `a` EST LE LANCEUR, et c'est tout ce qu'on a ici. Un cran qui MONTE va sur lui
+     * (voir `cranPortee` dans `lib/moveset.js`) : on sait donc exactement s'il a encore
+     * de la place. Un cran qui BAISSE va sur l'en face, qu'on ne connait pas au moment
+     * de choisir — on dit oui, et la pire consequence est un Rugissement de trop sur un
+     * ennemi deja a −3. Aller chercher la cible ici, c'est reecrire `djCibles`. */
+    if (d > 0 && djCran(a, k) < DJ_CRAN_MAX) return true;
+    if (d < 0) return true;
+  }
+  return false;
+}
+
 /* ============================================== LES COUPS CRITIQUES ======
  * Un coup sur huit passe en critique dans les jeux principaux et frappe une fois et
  * demie plus fort. On prend exactement ca — 12 % et x1,5 —, POUR TOUT LE MONDE : un
@@ -438,8 +559,13 @@ function djMeteoMult(meteo, type) {
 }
 
 function djDegats(att, def, mv, chart, r, meteo, crit) {
-  var a = mv.cat === 'phy' ? att.stats.atk : att.stats.spa;
-  var d = mv.cat === 'phy' ? def.stats.def : def.stats.spd;
+  /* LES CRANS ENTRENT ICI, ET NULLE PART AILLEURS. `djStatAvec` rend la stat telle
+   * qu'elle compte MAINTENANT — base du niveau fois ses crans — parce que `a.stats` est
+   * refait a chaque niveau par `djStats` : un cran ecrit dedans serait perdu au premier
+   * passage de niveau. Danse-Lames pousse `a`, Rugissement le tire, et c'est le meme
+   * chemin pour l'ennemi. */
+  var a = mv.cat === 'phy' ? djStatAvec(att, 'atk') : djStatAvec(att, 'spa');
+  var d = mv.cat === 'phy' ? djStatAvec(def, 'def') : djStatAvec(def, 'spd');
   var l = att.niveau || 1;
   // l'argument du logarithme est borne comme dans la ROM : un ecart de stats enorme ne
   // doit pas le faire passer sous 1, ou `ln` rendrait un nombre negatif.
@@ -715,7 +841,9 @@ function djEchange(e) {
  */
 function djOrdre(e) {
   return e.acteurs.filter(function (a) { return a.pv > 0; }).slice().sort(function (a, b) {
-    var va = (a.stats && a.stats.spe) || 0, vb = (b.stats && b.stats.spe) || 0;
+    // LA VITESSE AVEC SES CRANS — c'est la SEULE chose qu'un cran de vitesse fait :
+    // changer l'ordre du tour. Personne ne joue deux fois.
+    var va = djStatAvec(a, 'spe'), vb = djStatAvec(b, 'spe');
     if (vb !== va) return vb - va;
     var ja = a.k === 'joueur', jb = b.k === 'joueur';
     if (ja !== jb) return ja ? -1 : 1;
@@ -905,6 +1033,12 @@ var DJ_P_VOISINS = 5;       // les huit cases autour
 var DJ_P_SALLE = 6;         // toute la salle
 var DJ_P_SALLETOUS = 7;     // toute la salle, allies compris
 var DJ_P_FLANCS = 8;        // la case d'en face et ses deux flancs
+/* SOI-MEME. La neuvieme n'est pas de la ROM : elle vient des crans de stats. Danse-Lames
+ * ne vise personne — et `djCibles` ne rendait JAMAIS le lanceur, ce qui en aurait fait
+ * une attaque qui « frappe dans le vide » a chaque fois. C'est le SIGNE du cran qui
+ * l'attribue (`cranPortee` dans `lib/moveset.js`) : ce qui monte va sur soi, ce qui
+ * baisse sur l'en face — de cette facon-la, aucune attaque ne peut renforcer l'ennemi. */
+var DJ_P_MOI = 9;
 var DJ_LIGNE_MAX = 10;      // « within a 10 tile range », le chiffre est le leur
 
 /** Les huit cases autour d'un acteur, en commencant par celle qu'il regarde. */
@@ -959,6 +1093,10 @@ function djCibles(e, a, mv) {
   var portee = (mv && mv.portee) || DJ_P_DEVANT;
   var tous = !!(mv && mv.tous);
   var d = djDelta(a.dir);
+
+  // SOI-MEME : le lanceur, et lui seul. Rendu avant tout le reste — un buff n'a pas de
+  // direction, et le chercher « devant » le ferait rater contre un mur.
+  if (portee === DJ_P_MOI) return a.pv > 0 ? [a] : [];
 
   if (portee === DJ_P_LIGNE) return djRayon(e, a, DJ_LIGNE_MAX, tous);
   if (portee === DJ_P_DEUX) return djRayon(e, a, 2, tous);
@@ -1026,6 +1164,16 @@ function djFrappe(e, a, c, mv) {
     djDit(e, a.nom + ' rate ' + c.nom + '.', a.k === 'joueur' ? 'mal' : '');
     return;
   }
+  /* UNE ATTAQUE DE STATUT NE FAIT AUCUN DEGAT, et c'est tout le trou qu'il fallait
+   * boucher : la categorie n'avait que deux valeurs (`'phy' : 'spe'`), donc Danse-Lames
+   * etait rangee en SPECIALE et frappait comme les autres — avec une puissance de zero,
+   * ce qui donnait le coup le plus faible du jeu au lieu d'un buff. La troisieme valeur
+   * (`'sta'`, posee par `lib/moveset.js`) sort ICI, avant le moindre calcul de degats :
+   * pas de nombre rouge, pas de « super efficace », pas de K.O. possible.
+   *
+   * Le rate et la confusion, eux, sont AU-DESSUS : une Danse-Lames peut partir a cote
+   * comme n'importe quoi d'autre, et Toile a 95 % de precision chez eux. */
+  if (mv.cat === 'sta') { djFrappeCrans(e, a, c, mv); return; }
   var crit = djCritique();
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
   c.pv = Math.max(0, c.pv - r.pts);
@@ -1085,6 +1233,54 @@ function djFrappe(e, a, c, mv) {
       djSolde(e, true);
     }
   }
+}
+
+/**
+ * LE COUP QUI NE FAIT PAS DE DEGAT : il pose des crans, et rien d'autre.
+ *
+ * TROIS CHOSES QUI NE SE DEVINENT PAS.
+ *
+ *   — IL FAUT QUE CA SE VOIE. Sans un nombre au-dessus de la tete, une Danse-Lames est
+ *     un tour ou il ne se passe RIEN : la ligne de journal defile, la plaque n'a qu'un
+ *     portrait de quarante pixels, et l'on conclut que le bouton est casse. D'ou les
+ *     fleches qui montent (`▲▲ ATQ`), a la place du « −12 » des autres coups.
+ *   — L'ELAN PART QUAND MEME. Meme pour un buff sur soi : c'est le seul signe, a
+ *     l'ecran, que le tour a bien ete consomme par ce bouton-la.
+ *   — LE VERT EST PRIS. C'est celui des PV qu'on regagne (`djSoigne`) ; un cran qui
+ *     monte est en OR, un cran qui baisse en rouge pale, comme les degats — c'est bien
+ *     quelque chose qu'on perd.
+ */
+var DJ_CRAN_HAUT = '#ffd166';    // un cran qui monte : l'or
+var DJ_CRAN_BAS = '#ff9d8a';     // un cran qui baisse : le rouge pale des degats
+
+function djFrappeCrans(e, a, c, mv) {
+  var quand = Date.now() + (e.retard || 0);
+  var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
+  djDit(e, a.nom + ' utilise ' + mv.nom + '.', a.k === 'joueur' ? 'j' + a.joueur : 'mal');
+  // L'ELAN, MAIS PAS L'IMPACT SUR SOI : un `djCoup` sur sa propre case ferait clignoter
+  // le lanceur comme s'il venait d'encaisser quelque chose.
+  if (c !== a) {
+    c.touche = quand;
+    var loin = Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) > 1;
+    if (loin) djTrait(e, a, c, col, quand);
+    djCoup(e, c, col, quand + DJ_ELAN * (loin ? 0.62 : 0.45));
+  }
+  var rang = 0;
+  for (var k in (mv.crans || {})) {
+    if (!DJ_CRANS[k]) continue;
+    var bouge = djCranPose(e, c, k, mv.crans[k]);
+    if (!bouge) continue;
+    // ECHELONNES QUAND IL Y EN A DEUX (Calme-Mental monte ATS et DFS) : deux nombres au
+    // meme instant sur la meme case ne se lisent pas.
+    djFlotte(e, c, djCranFleches(bouge) + ' ' + DJ_CRANS[k].court,
+      bouge > 0 ? DJ_CRAN_HAUT : DJ_CRAN_BAS,
+      quand + DJ_ELAN * 0.5 + rang * 220);
+    rang++;
+  }
+  /* ET LE STATUT S'IL EN PORTE UN. Rien dans la table n'interdit a une attaque de statut
+   * d'empoisonner aussi ; le test est le meme que pour un coup ordinaire, et il vient
+   * APRES les crans pour que les lignes de journal arrivent dans l'ordre ou l'on agit. */
+  if (mv.statut && c.pv > 0) djStatutPose(e, c, mv.statut);
 }
 
 /**
@@ -1320,9 +1516,19 @@ function djMeilleure(e, a, cible) {
     // COUPEE, ELLE N'EXISTE PLUS POUR LA MACHINE — c'est tout l'objet du drapeau : on
     // coupe Seisme pour que le coequipier cesse d'arroser l'equipe avec.
     if (!m || m.reste <= 0 || m.off) return;
-    var eff = djEff(e.types, m.type, cible.types);
-    var stab = (a.types || []).indexOf(m.type) >= 0 ? 1.4 : 1;
-    var v = m.p * eff * stab;
+    /* UNE ATTAQUE DE STATUT NE SE NOTE PAS A SA PUISSANCE — elle vaut zero, donc la
+     * machine ne l'aurait JAMAIS jouee, et le coequipier passerait la descente a ne pas
+     * se servir de la moitie de son repertoire. Elle vaut un peu MOINS que le plus
+     * faible des vrais coups (puissance 1, efficacite 0,7) : on frappe quand on peut,
+     * on se prepare quand on n'a plus que ca. Et zero si le cran est deja au bout —
+     * relancer Danse-Lames a +3 est un tour jete. */
+    var v;
+    if (m.cat === 'sta') v = djCranUtile(a, m) ? DJ_CRAN_IA : 0;
+    else {
+      var eff = djEff(e.types, m.type, cible.types);
+      var stab = (a.types || []).indexOf(m.type) >= 0 ? 1.4 : 1;
+      v = m.p * eff * stab;
+    }
     if (v > score) { score = v; best = i; }
   });
   return best;
@@ -1474,7 +1680,65 @@ function djMovesDe(id, niveau) {
     });
   }
   if (!dispo.length) dispo = tout.slice(0, 1);
-  return dispo.slice(-4).map(djMoveFiche);
+  return djMovesFrappe(djMovesCran(dispo.slice(-4), dispo), tout).map(djMoveFiche);
+}
+
+/**
+ * UN CRAN RESTE DANS LA PLAQUE — sinon l'objectif 13 s'eteint tout seul au milieu du jeu.
+ *
+ * MESURE, sur quatre cents especes : `dispo.slice(-4)` garde les quatre attaques les plus
+ * RECENTES, et les attaques de statut tombent tot (`echelon(0)` et `echelon(1)`, soit les
+ * niveaux 1 et 10). Au niveau 20, neuf especes sur dix ont donc un cran sous les doigts ;
+ * au niveau 50, **une sur onze**. Or la sauvegarde ne garde que le niveau et
+ * l'experience, pas les attaques : un heros repris au palier 40 est FABRIQUE au niveau
+ * 50, et la moitie du repertoire du vrai jeu aurait disparu de la partie au moment ou
+ * elle devient interessante.
+ *
+ * On echange donc la PREMIERE case — la plus ancienne des quatre, donc la plus faible —
+ * contre le meilleur cran qu'il connaisse : un cran qui MONTE d'abord (c'est ce qu'on
+ * joue, et Danse-Lames vaut mieux que Rugissement), le plus fort ensuite. Ce n'est pas
+ * une case perdue : l'appui long ouvre le rangement (objectif 15) et l'on coupe la case
+ * en deux gestes si l'on veut ses quatre coups.
+ */
+function djMovesCran(quatre, dispo) {
+  for (var i = 0; i < quatre.length; i++) if (quatre[i].c === 'sta') return quatre;
+  var poids = function (m) {
+    var s2 = 0, monte = 0;
+    for (var k in (m.b || {})) { s2 += Math.abs(m.b[k]); if (m.b[k] > 0) monte = 1; }
+    return monte * 100 + s2;
+  };
+  var cran = null;
+  for (var j = 0; j < dispo.length; j++) {
+    if (dispo[j].c !== 'sta') continue;
+    if (!cran || poids(dispo[j]) > poids(cran)) cran = dispo[j];
+  }
+  if (!cran) return quatre;                      // il n'en connait aucun : rien a poser
+  var out = quatre.slice();
+  if (out.length >= 4) out[0] = cran; else out.unshift(cran);
+  return out;
+}
+
+/**
+ * UN POKEMON A TOUJOURS DE QUOI FRAPPER. Depuis que les attaques de statut entrent dans
+ * le repertoire (objectif 13), quatre cases pouvaient sortir SANS UNE SEULE attaque
+ * offensive — Chrysacier n'apprend qu'Armure et Rempart, et un bas niveau dont les
+ * vraies armes tombent au-dela de quinze niveaux d'avance est dans le meme cas. Le
+ * resultat serait un heros qui ne peut tuer personne : pas une difficulte, une impasse.
+ *
+ * On echange donc la PREMIERE case contre le coup offensif le plus precoce qu'il
+ * connaisse. La premiere, et pas la derniere : les cases sont rangees par niveau, la
+ * derniere est la plus recente, et c'est celle qu'on veut garder.
+ */
+function djMovesFrappe(quatre, tout) {
+  for (var i = 0; i < quatre.length; i++) if (quatre[i].c !== 'sta') return quatre;
+  var arme = null;
+  for (var k = 0; k < tout.length; k++) {
+    if (tout[k].c !== 'sta') { arme = tout[k]; break; }
+  }
+  if (!arme) return quatre;                       // il n'en a aucune : rien a echanger
+  var out = quatre.slice();
+  if (out.length) out[0] = arme; else out.push(arme);
+  return out;
 }
 
 /** LA FICHE DE COMBAT D'UNE ATTAQUE, a partir de sa ligne du repertoire. Elle etait
@@ -1487,6 +1751,12 @@ function djMoveFiche(m) {
     // ce que l'attaque peut poser : le champ vient de la table de Showdown par
     // `lib/moveset.js`, et sans cette ligne il s'arretait au repertoire.
     statut: m.s || '',
+    /* LES CRANS QU'ELLE BOUGE — `{ atk: 2 }` pour Danse-Lames. Un objet nu, sans
+     * fonction ni `Set` : il voyage tel quel dans le bulletin du duo (`lib/duo.js`).
+     * Absent pour les 1 400 attaques qui frappent, et c'est `mv.cat === 'sta'` qui
+     * decide, pas la presence du champ : une attaque de statut dont on n'aurait retenu
+     * aucun cran ne doit pas se mettre a faire des degats. */
+    crans: m.b || null,
     // et sa chance de toucher. 100 par defaut : une fiche fabriquee a la main — le
     // banc, un essai — ne doit pas rater faute d'avoir declare un champ.
     pr: m.pr === undefined ? 100 : m.pr,
@@ -3051,7 +3321,9 @@ function djPose(e, etage) {
   // UN ETAGE NEUF REMET LES STATUTS A PLAT. Traîner une brulure sur quatre etages, sans
   // baie, ce serait l'usure invisible qu'on vient justement de retirer — et l'escalier
   // est le seul repos du donjon.
-  djEquipe(e).forEach(function (a) { a.statut = null; });
+  // ... ET LES CRANS AVEC, meme regle et meme raison : on ne traine pas une Danse-Lames
+  // pendant vingt minutes, et un etage nettoye remet tout le monde a plat.
+  djEquipe(e).forEach(function (a) { a.statut = null; djCransRaz(a); });
   var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
   e.escalier = djCentre(derniere0);
   djMares(e, alea, depart);

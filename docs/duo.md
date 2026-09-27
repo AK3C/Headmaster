@@ -155,5 +155,5 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (156 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (160 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.

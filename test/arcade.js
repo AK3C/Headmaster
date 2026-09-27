@@ -3122,6 +3122,315 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ================================= LES CRANS DE STATS (objectif 13) ====
+   * Cinq stats, un cran a ±20 %, de −3 a +3, jusqu'a la fin de l'ETAGE. Ce sont ces
+   * quatre chiffres-la qu'on relira si le donjon devient trop facile, donc ce sont eux
+   * qu'on fixe — pas « il y a des crans ».
+   *
+   * Et surtout : LE TROU QU'ILS BOUCHENT. Avant, `lib/moveset.js` n'avait que deux
+   * categories (`'phy' : 'spe'`), donc toute attaque de statut etait rangee en SPECIALE
+   * et frappait comme les autres avec une puissance de zero. C'est la premiere chose
+   * mesuree ici, parce que c'est celle qui se reglisserait sans qu'on la voie.
+   */
+  {
+    const nu = (niv) => {
+      const a = perso('pousse', niv || 20, 'joueur', 1);
+      a.pv = a.pvMax;
+      return a;
+    };
+    const jeu = (acteurs) => ({ etage: 1, tour: 1, journal: [], flottants: [], coups: [],
+      traits: [], types: {}, acteurs: acteurs, carte: ctx.djCarte(9, 20, 14),
+      liquide: new Set(), pieges: {}, escalier: { x: -9, y: -9 }, fini: '' });
+    const danse = () => ({ nom: 'Danse-Lames', type: 'Normal', cat: 'sta', p: 0, pp: 20,
+      reste: 20, portee: ctx.DJ_P_MOI, tous: 0, y: 1, statut: '', pr: 100, off: 0,
+      crans: { atk: 2 } });
+    const rugit = () => ({ nom: 'Rugissement', type: 'Normal', cat: 'sta', p: 0, pp: 40,
+      reste: 40, portee: ctx.DJ_P_VOISINS, tous: 0, y: 1, statut: '', pr: 100, off: 0,
+      crans: { atk: -1 } });
+    const charge = () => ({ nom: 'Charge', type: 'Normal', cat: 'phy', p: 6, pp: 35,
+      reste: 35, portee: ctx.DJ_P_DEVANT, tous: 0, y: 1, statut: '', pr: 100, off: 0 });
+
+    // ------------------------------------------------ CINQ STATS, ET ELLES SEULES
+    ok('cinq stats prennent des crans — ni precision ni esquive',
+      Object.keys(ctx.DJ_CRANS).sort().join(' '),
+      Object.keys(ctx.DJ_CRANS).sort().join(' ') === 'atk def spa spd spe');
+
+    // ------------------------------------------------ UN CRAN VAUT ±20 %, DE −3 A +3
+    ok('un cran vaut vingt pour cent, et trois crans soixante',
+      [-3, -1, 0, 1, 3].map((c) => c + ' → ×' + ctx.djCranMult(c).toFixed(2)).join(' | '),
+      ctx.djCranMult(0) === 1
+        && Math.abs(ctx.djCranMult(1) - 1.2) < 1e-9
+        && Math.abs(ctx.djCranMult(3) - 1.6) < 1e-9
+        && Math.abs(ctx.djCranMult(-1) - 0.8) < 1e-9
+        && Math.abs(ctx.djCranMult(-3) - 0.4) < 1e-9);
+    ok('... et l on ne va jamais au-dela de trois, dans un sens comme dans l autre',
+      'a 9 : ×' + ctx.djCranMult(9) + ' | a −9 : ×' + ctx.djCranMult(-9),
+      ctx.djCranMult(9) === ctx.djCranMult(3) && ctx.djCranMult(-9) === ctx.djCranMult(-3)
+        && ctx.DJ_CRAN_MAX === 3);
+    {
+      const a = nu(); const e = jeu([a]);
+      let n = 0;
+      for (let i = 0; i < 6; i++) n += ctx.djCranPose(e, a, 'atk', 1);
+      ok('on plafonne a +3 crans, et le refus se DIT',
+        'total pose : ' + n + ' | ' + e.journal.map((l) => l.t).slice(-1)[0],
+        n === 3 && ctx.djCran(a, 'atk') === 3
+          && /ne peut plus monter/.test(e.journal.map((l) => l.t).join(' ')));
+    }
+
+    /* ------------------------------------------------ LES CRANS NE VIVENT PAS DANS
+     * `a.stats` : `djStats` refait ce tableau a chaque niveau et a chaque evolution. Un
+     * cran ecrit dedans serait efface au premier passage de niveau — c'est le piege que
+     * `djStatAvec` existe pour eviter, et il ne se voit qu'ici. */
+    {
+      const a = nu();
+      const brut = a.stats.atk;
+      ctx.djCranPose(jeu([a]), a, 'atk', 2);
+      const avecCran = ctx.djStatAvec(a, 'atk');
+      a.niveau++;
+      ctx.djStats(a);
+      ok('un cran survit a un passage de niveau : il ne vit pas dans a.stats',
+        'stat nue ' + brut + ' → ' + a.stats.atk + ' · avec crans ' + Math.round(avecCran)
+          + ' → ' + Math.round(ctx.djStatAvec(a, 'atk')),
+        a.crans.atk === 2 && Math.abs(avecCran - brut * 1.4) < 1e-9
+          && ctx.djStatAvec(a, 'atk') > a.stats.atk);
+    }
+
+    /* ------------------------------------------------ LE COUP SUIVANT TAPE PLUS FORT,
+     * et c'est LA recette de l'objectif : « Danse-Lames ne fait aucun degat, pose ▲▲, et
+     * le coup suivant tape visiblement plus fort ». On mesure les deux bouts. */
+    {
+      const a = nu(25); const c = nu(25);
+      const types = {};
+      const avant = ctx.djDegats(a, c, charge(), types, 0.5, '', false).pts;
+      ctx.djCranPose(jeu([a, c]), a, 'atk', 2);
+      const apres = ctx.djDegats(a, c, charge(), types, 0.5, '', false).pts;
+      ok('apres deux crans d Attaque, le meme coup tape plus fort',
+        avant + ' → ' + apres + ' PV', apres > avant);
+      // ET LA DEFENSE AMORTIT : c'est l'autre moitie, celle que Rugissement vise a
+      // l'envers. Un cran de defense sur la CIBLE doit faire baisser le meme coup.
+      ctx.djCranPose(jeu([a, c]), c, 'def', 3);
+      ok('... et trois crans de Defense sur la cible le font baisser',
+        apres + ' → ' + ctx.djDegats(a, c, charge(), types, 0.5, '', false).pts + ' PV',
+        ctx.djDegats(a, c, charge(), types, 0.5, '', false).pts < apres);
+      // L'ATTAQUE SPECIALE SUIT SON PROPRE CRAN : un cran d'Attaque ne doit RIEN faire
+      // a un coup special, sinon les cinq stats n'en sont qu'une.
+      const feu = charge(); feu.cat = 'spe';
+      const d = nu(25); const f = nu(25);
+      const plat = ctx.djDegats(d, f, feu, types, 0.5, '', false).pts;
+      ctx.djCranPose(jeu([d, f]), d, 'atk', 3);
+      ok('... et un cran d Attaque ne touche pas un coup special',
+        plat + ' → ' + ctx.djDegats(d, f, feu, types, 0.5, '', false).pts + ' PV',
+        ctx.djDegats(d, f, feu, types, 0.5, '', false).pts === plat);
+    }
+
+    /* ------------------------------------------------ LA VITESSE NE FAIT QU'UNE CHOSE :
+     * changer l'ordre du tour. Personne ne joue deux fois. */
+    {
+      const lent = nu(20); lent.nom = 'Lent';
+      const vif = nu(20); vif.nom = 'Vif'; vif.k = 'ennemi';
+      lent.stats.spe = 50; vif.stats.spe = 60;
+      const e = jeu([lent, vif]);
+      ok('le plus rapide joue d abord — sans crans, l ennemi passe devant',
+        ctx.djOrdre(e).map((x) => x.nom).join(' > '),
+        ctx.djOrdre(e)[0] === vif);
+      ctx.djCranPose(e, lent, 'spe', 2);   // 50 x 1,4 = 70 > 60
+      ok('... et deux crans de Vitesse renversent l ordre du tour',
+        ctx.djOrdre(e).map((x) => x.nom).join(' > ')
+          + ' (' + Math.round(ctx.djStatAvec(lent, 'spe')) + ' contre '
+          + Math.round(ctx.djStatAvec(vif, 'spe')) + ')',
+        ctx.djOrdre(e)[0] === lent);
+    }
+
+    /* ------------------------------------------------ LE TROU BOUCHE : une attaque de
+     * statut ne fait AUCUN degat. C'est le bug d'origine — rangee en speciale, elle
+     * frappait avec une puissance de zero. */
+    {
+      const a = nu(20); const c = nu(20);
+      a.x = 4; a.y = 4; c.x = 5; c.y = 4; c.k = 'ennemi';
+      a.dir = ctx.djLigne(1, 0);
+      const e = jeu([a, c]);
+      const pv = c.pv;
+      ctx.djFrappe(e, a, a, danse());
+      ok('Danse-Lames ne fait aucun degat',
+        'PV de l en face : ' + pv + ' → ' + c.pv + ' · PV du lanceur : ' + a.pv,
+        c.pv === pv && a.pv === a.pvMax);
+      ok('... elle pose ▲▲ sur SON lanceur, pas sur l en face',
+        'lanceur +' + ctx.djCran(a, 'atk') + ' · en face +' + ctx.djCran(c, 'atk'),
+        ctx.djCran(a, 'atk') === 2 && ctx.djCran(c, 'atk') === 0);
+      const f = e.flottants[e.flottants.length - 1] || {};
+      ok('... et ca se VOIT : les fleches montent au-dessus de la tete',
+        JSON.stringify({ t: f.t, c: f.c }),
+        /▲▲/.test(f.t || '') && f.c === ctx.DJ_CRAN_HAUT);
+      ok('... et le journal nomme la stat en entier, pas son abrege',
+        e.journal.map((l) => l.t).join(' | ').slice(-60),
+        /Attaque de .* monte de 2 crans/.test(e.journal.map((l) => l.t).join(' ')));
+    }
+
+    // UN CRAN QUI BAISSE VA SUR L'EN FACE, et c'est le SIGNE qui le decide : aucune
+    // attaque ne peut renforcer l'adversaire par megarde.
+    {
+      const a = nu(20); const c = nu(20);
+      a.x = 4; a.y = 4; c.x = 5; c.y = 4; c.k = 'ennemi';
+      const e = jeu([a, c]);
+      ctx.djFrappe(e, a, c, rugit());
+      ok('Rugissement baisse l Attaque de l en face, et laisse la sienne',
+        'en face ' + ctx.djCran(c, 'atk') + ' · lanceur ' + ctx.djCran(a, 'atk'),
+        ctx.djCran(c, 'atk') === -1 && ctx.djCran(a, 'atk') === 0);
+      const f = e.flottants[e.flottants.length - 1] || {};
+      ok('... et le nombre qui monte est rouge, comme ce qu on perd',
+        JSON.stringify({ t: f.t, c: f.c }),
+        /▼/.test(f.t || '') && f.c === ctx.DJ_CRAN_BAS);
+    }
+
+    // LA PORTEE « SOI-MEME » : `djCibles` ne rendait JAMAIS le lanceur, et une
+    // Danse-Lames aurait donc « frappe dans le vide » a chaque fois.
+    {
+      const a = nu(20);
+      a.x = 4; a.y = 4;
+      const e = jeu([a]);
+      ok('la portee soi-meme rend le lanceur, et lui seul',
+        'cibles : ' + ctx.djCibles(e, a, danse()).length,
+        ctx.djCibles(e, a, danse()).length === 1 && ctx.djCibles(e, a, danse())[0] === a);
+      // ... et le tour ne se perd pas dans « frappe dans le vide », qui consomme un PP
+      // pour rien : c'est par `djAgit` que le joueur passe.
+      a.moves = [danse()];
+      a.choix = { t: 'attaque', i: 0 };
+      ctx.djAgit(e, a, a.choix);
+      ok('... donc une Danse-Lames lancee contre un mur n est pas un coup dans le vide',
+        e.journal.map((l) => l.t).join(' | '),
+        !/dans le vide/.test(e.journal.map((l) => l.t).join(' ')) && ctx.djCran(a, 'atk') === 2);
+    }
+
+    // UN ETAGE NEUF REMET LES CRANS A PLAT : meme regle que les statuts.
+    {
+      const h = perso('pousse', 20, 'joueur', 1);
+      const e = { graine: 33, etage: 2, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], types: {}, palier: 1, acteurs: [h] };
+      ctx.djPose(e, 2);
+      ctx.djCranPose(e, h, 'atk', 3);
+      ctx.djPose(e, 3);
+      ok('un etage neuf efface les crans — l escalier est le seul repos du donjon',
+        'crans : ' + JSON.stringify(h.crans) + ' · atk ' + ctx.djCran(h, 'atk'),
+        ctx.djCran(h, 'atk') === 0);
+    }
+
+    /* ------------------------------------------------ LA MACHINE S'EN SERT, mais elle
+     * frappe quand elle peut. Un coequipier qui jouerait Danse-Lames a la place de
+     * Lance-Flammes serait un boulet ; un coequipier qui ne la jouerait JAMAIS n'userait
+     * que la moitie de son repertoire. */
+    {
+      const a = nu(20); const c = nu(20); c.k = 'ennemi';
+      const e = jeu([a, c]);
+      a.moves = [danse(), charge()];
+      ok('la machine prefere frapper quand elle peut',
+        'case choisie : ' + ctx.djMeilleure(e, a, c), ctx.djMeilleure(e, a, c) === 1);
+      a.moves[1].reste = 0;
+      ok('... et se prepare quand elle n a plus que ca',
+        'case choisie : ' + ctx.djMeilleure(e, a, c), ctx.djMeilleure(e, a, c) === 0);
+      a.crans = { atk: 3 };
+      ok('... mais pas a +3 : relancer Danse-Lames au bout est un tour jete',
+        'case choisie : ' + ctx.djMeilleure(e, a, c), ctx.djMeilleure(e, a, c) === -1);
+    }
+
+    /* ------------------------------------------------ UN POKEMON A TOUJOURS DE QUOI
+     * FRAPPER. C'est le piege que les attaques de statut ont tendu : Chrysacier
+     * n'apprend qu'Armure et Rempart, et quatre cases sans un seul coup offensif
+     * donnent un heros incapable de tuer quoi que ce soit. */
+    {
+      const st = (nom) => ({ i: nom, m: nom, t: 'Normal', c: 'sta', p: 0, pp: 20, n: 1,
+        pt: ctx.DJ_P_MOI, b: { def: 1 } });
+      const dmg = { i: 'charge', m: 'Charge', t: 'Normal', c: 'phy', p: 6, pp: 35, n: 1, pt: 1 };
+      ok('quatre cases de statut : la premiere est echangee contre un coup qui frappe',
+        ctx.djMovesFrappe([st('a'), st('b'), st('c'), st('d')], [st('a'), dmg])
+          .map((m) => m.m).join(' '),
+        ctx.djMovesFrappe([st('a'), st('b'), st('c'), st('d')], [st('a'), dmg])
+          .filter((m) => m.c !== 'sta').length === 1);
+      ok('... et une plaque qui frappe deja n est pas touchee',
+        ctx.djMovesFrappe([st('a'), dmg], [st('a'), dmg]).map((m) => m.m).join(' '),
+        ctx.djMovesFrappe([st('a'), dmg], [st('a'), dmg])[0].m === 'a');
+    }
+
+    /* ------------------------------------------------ ... ET UN CRAN RESTE DANS LA
+     * PLAQUE. Mesure : `slice(-4)` garde les quatre attaques les plus RECENTES, et les
+     * attaques de statut tombent aux niveaux 1 et 10. Au niveau 50, UNE espece sur onze
+     * en gardait une — et la sauvegarde ne retenant que le niveau, un heros repris au
+     * palier 40 est fabrique au niveau 50 : la moitie du repertoire du vrai jeu
+     * disparaissait de la partie au moment ou elle devient interessante. */
+    {
+      const dmg = (nom, p, n) => ({ i: nom, m: nom, t: 'Normal', c: 'phy', p: p, pp: 20, n: n, pt: 1 });
+      const st = (nom, b, n) => ({ i: nom, m: nom, t: 'Normal', c: 'sta', p: 0, pp: 20, n: n,
+        pt: ctx.DJ_P_MOI, b: b });
+      const tard = [dmg('a', 6, 20), dmg('b', 9, 30), dmg('c', 12, 40), dmg('d', 18, 50)];
+      const dispo = [st('rugit', { atk: -1 }, 1), st('danse', { atk: 2 }, 10)].concat(tard);
+      const q = ctx.djMovesCran(tard.slice(), dispo);
+      ok('quatre coups qui frappent : la premiere case rend la place a un cran',
+        q.map((m) => m.m).join(' '),
+        q.length === 4 && q[0].m === 'danse' && q[3].m === 'd');
+      ok('... et c est un cran qui MONTE qu on garde, pas le premier venu',
+        'choisi : ' + q[0].m + ' (contre ' + dispo[0].m + ')', q[0].m === 'danse');
+      const deja = [st('danse', { atk: 2 }, 10)].concat(tard.slice(0, 3));
+      ok('... une plaque qui en a deja un n est pas touchee',
+        ctx.djMovesCran(deja.slice(), dispo).map((m) => m.m).join(' '),
+        ctx.djMovesCran(deja.slice(), dispo)[0].m === 'danse'
+          && ctx.djMovesCran(deja.slice(), dispo).length === 4);
+      ok('... et une espece qui n en connait aucun garde ses quatre coups',
+        ctx.djMovesCran(tard.slice(), tard).map((m) => m.m).join(' '),
+        ctx.djMovesCran(tard.slice(), tard).every((m) => m.c !== 'sta'));
+    }
+
+    /* ------------------------------------------------ CE QUI SE VOIT SUR LA PLAQUE. Le
+     * gros chiffre d'une case est ce qu'on compare entre quatre boutons : « 0 » en grand
+     * au milieu de trois puissances se lit comme un bouton casse. */
+    {
+      ok('le gros chiffre d une attaque de statut dit ce qu elle bouge',
+        ctx.djCranTexte({ atk: 2 }) + ' | ' + ctx.djCranTexte({ spa: 1, spd: 1 }),
+        ctx.djCranTexte({ atk: 2 }) === 'ATQ▲▲'
+          && ctx.djCranTexte({ spa: 1, spd: 1 }) === 'ATS▲ DFS▲');
+      ok('... et sa bulle le dit en mots',
+        ctx.djCranDit({ spe: -2 }), ctx.djCranDit({ spe: -2 }) === 'Vitesse -2');
+      ok('... l efficacite de type, elle, se TAIT : un ×½ sur son propre buff ne veut rien dire',
+        'badge : ' + JSON.stringify(ctx.djEffCible(nu(20), danse())),
+        ctx.djEffCible(nu(20), danse()) === null);
+      ok('... et le plan de portee n allume aucune case : ce coup ne part nulle part',
+        'cases allumees : ' + ctx.DJ_PLANS[ctx.DJ_P_MOI].length,
+        ctx.DJ_PLANS[ctx.DJ_P_MOI].length === 0);
+    }
+
+    /* ------------------------------------------------ LA PASTILLE DE LA PLAQUE. Elle vit
+     * dans le RENDU, donc les DEUX ecrans l'ont — c'est le bug qu'on a paye trois fois.
+     *
+     * UNE SEULE PASTILLE, LA PLUS FORTE, et un `+N` pour le reste. Cinq stats a la fois
+     * feraient 150 px sur une ligne qui en a 118 (mesure au navigateur, fenetre de
+     * 390 px) : le detail est dans le journal, qui les nomme au moment ou ils tombent.
+     */
+    {
+      const a = nu(20);
+      a.crans = { atk: 2, spe: -1 };
+      ctx.djCransRend(1, a);
+      const d = el('djK1');
+      const lu = () => [].map.call(d.children, (x) => x.textContent + '/' + x.className).join(' ');
+      ok('les crans se voient sur la plaque, une fleche par cran',
+        lu(), d.classList.contains('on') && d.children.length === 2
+          && d.children[0].textContent === 'ATQ▲▲' && d.children[0].className === 'haut'
+          && d.children[1].textContent === '+1');
+      ok('... c est le cran le PLUS FORT qui est montre, pas le premier de la liste',
+        lu(), (() => { a.crans = { def: -1, spe: -3 }; ctx.djCransRend(1, a);
+          return d.children[0].textContent === 'VIT▼▼▼' && d.children[0].className === 'bas'; })());
+      ok('... un seul cran n a pas de « +N » a porter',
+        (() => { a.crans = { atk: 1 }; ctx.djCransRend(1, a); return lu(); })(),
+        d.children.length === 1 && d.children[0].textContent === 'ATQ▲');
+      ok('... et la bulle porte le detail, que la pastille ne peut pas montrer',
+        (() => { a.crans = { atk: 2, def: -1, spe: 3 }; ctx.djCransRend(1, a);
+          return d.getAttribute('title'); })(),
+        d.getAttribute('title') === 'Vitesse +3 · Attaque +2 · Défense -1');
+      a.crans = null;
+      ctx.djCransRend(1, a);
+      ok('... et rien du tout quand il n y en a aucun : la ligne des PV est deja serree',
+        'classe : ' + d.className + ' · enfants ' + d.children.length,
+        !d.classList.contains('on') && d.children.length === 0);
+    }
+  }
+
   /* ====================================================== LA METEO, ATTENUEE ====
    * Un etage sur quatre, ±20 % sur un type, AUCUN degat de fin de tour. Les trois
    * chiffres sont l'attenuation demandee, et ce sont eux qu'on relira si le jeu devient

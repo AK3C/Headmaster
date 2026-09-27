@@ -369,6 +369,7 @@ function duoEcran() {
 
     if (typeof djTenuRend === 'function') djTenuRend(n, a);
     if (typeof djStatutRend === 'function') djStatutRend(n, a);
+    if (typeof djCransRend === 'function') djCransRend(n, a);
     var im = $('#djIm' + n);
     var cleIm = String(a.num) + '/' + (a.forme || '');
     if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {

@@ -416,6 +416,20 @@ moment de choisir `a` et `d` ; l'effet pose par `djFrappe` ; les fleches dans
 **Fait quand** : Danse-Lames ne fait aucun degat, pose ▲▲, et le coup suivant tape
 visiblement plus fort.
 
+**Livre le 27 septembre 2026.** Il y avait un second verrou, plus discret que la
+categorie : `lib/moveset.js` jette tout ce qui a moins de dix de puissance, or une
+attaque de statut vaut ZERO chez Showdown — aucune n'entrait dans le repertoire. Quatre
+decisions qui n'etaient pas dans la feuille et qui sont expliquees dans
+[`docs/donjon.md`](docs/donjon.md) : le ±20 % est **lineaire** (x2,5 a +3 dans une
+formule qui additionne la puissance ferait une arme absolue) ; c'est **le signe du cran
+qui decide de la cible** (ce qui monte va sur soi), sans quoi Grondement renforcerait
+l'ennemi ; **un Pokemon garde toujours de quoi frapper** (Chrysacier n'apprend qu'Armure
+et Rempart) ; et **une case sur quatre reste au cran**, faute de quoi l'objectif
+s'eteignait tout seul — mesure : au niveau 50, une espece sur onze gardait un cran, et la
+sauvegarde ne retenant que le niveau, un heros repris au palier 40 est fabrique au
+niveau 50. Plus deux planchers CSS mesures au navigateur (le nom de la plaque tombait
+deja a zero pixel avant cet objectif).
+
 ---
 
 ## 14 — Les talents  ·  LONG  ·  LIBRE

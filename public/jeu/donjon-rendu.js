@@ -319,6 +319,66 @@ DJ_PLANS[DJ_P_DEUX] = [12, 7];
 DJ_PLANS[DJ_P_LIGNE] = [12, 7, 2];
 DJ_PLANS[DJ_P_FLANCS] = [11, 12, 13];
 DJ_PLANS[DJ_P_VOISINS] = [11, 12, 13, 16, 18, 21, 22, 23];
+/* SOI-MEME : aucune case allumee, seul le lanceur. C'est le plan le plus parlant de
+ * tous — il dit « ce coup ne part nulle part » sans un mot, et on le distingue du
+ * contact au premier regard. */
+DJ_PLANS[DJ_P_MOI] = [];
+
+/** CE QU'UNE ATTAQUE DE STATUT BOUGE : `ATQ▲▲ ATS▲`, tout entier. Pour la fiche du
+ *  rangement, qui s'ouvre en grand et a la place de tout dire. */
+function djCranTexte(crans) {
+  var out = [];
+  for (var k in (crans || {})) {
+    if (!DJ_CRANS[k] || !crans[k]) continue;
+    out.push(DJ_CRANS[k].court + djCranFleches(crans[k]));
+  }
+  return out.join(' ');
+}
+
+/**
+ * LE CRAN LE PLUS FORT, EN DEUX MORCEAUX — l'abrege de la stat d'un cote, les fleches de
+ * l'autre. C'est la meme abreviation partout dans l'interface : la pastille de la plaque
+ * et la case d'attaque disent la meme chose de la meme facon, et le detail vit dans la
+ * bulle, la fiche du rangement et le journal.
+ *
+ * DEUX MORCEAUX et non une chaine, parce que la case d'attaque d'un telephone n'a la
+ * place que des FLECHES : le CSS retire alors le premier (`.val.cran .q`). Mesure, a
+ * 390 px de fenetre : une case fait 90 px, dont 19 de plan et 34 de plancher pour le
+ * nom ; il en reste 25, et « ATQ▼ » en demande 42.
+ */
+/** LE CRAN LE PLUS FORT d'une attaque — celui qui explique ce qu'elle fait. A egalite,
+ *  l'ordre de `DJ_CRANS`, qui est stable : deux rendus de suite ne doivent pas changer
+ *  de stat sous les yeux. */
+function djCranFort(crans) {
+  var fort = null;
+  for (var k in DJ_CRANS) {
+    if (!crans || !crans[k]) continue;
+    if (!fort || Math.abs(crans[k]) > Math.abs(crans[fort])) fort = k;
+  }
+  return fort;
+}
+
+/** Son abrege — `ATQ` — ou rien. */
+function djCranStat(crans) {
+  var k = djCranFort(crans);
+  return k ? DJ_CRANS[k].court : '';
+}
+
+/** Ses fleches — `▲▲` — ou rien. */
+function djCranSigne(crans) {
+  var k = djCranFort(crans);
+  return k ? djCranFleches(crans[k]) : '';
+}
+
+/** La meme chose en mots, pour la bulle : « Attaque +2 ». */
+function djCranDit(crans) {
+  var out = [];
+  for (var k in (crans || {})) {
+    if (!DJ_CRANS[k] || !crans[k]) continue;
+    out.push(DJ_CRANS[k].nom + ' ' + (crans[k] > 0 ? '+' : '') + crans[k]);
+  }
+  return out.length ? out.join(', ') : 'aucun effet';
+}
 
 /** Un allie se trouve-t-il MAINTENANT dans ce que cette attaque toucherait ? */
 function djPlanTouchAmi(mv, a) {
@@ -400,9 +460,34 @@ function djAttaquesRend(n, a) {
       badge.textContent = e2.txt;
       morceaux.push(badge);
     }
+    /* LE GROS CHIFFRE, C'EST CE QU'ON COMPARE ENTRE QUATRE BOUTONS — et pour une
+     * attaque de statut ce n'est pas sa puissance, qui vaut zero : c'est ce qu'elle
+     * BOUGE. « 0 » en grand au milieu de trois puissances se lit comme un bouton casse.
+     * `ATQ▲▲` tient dans la meme largeur et dit exactement le coup. */
     var val = document.createElement('span');
     val.className = 'val';
-    val.textContent = mv.p;
+    if (mv.cat === 'sta') {
+      /* L'ABREGE DE LA STAT EST DANS SON PROPRE `<i>`, ET C'EST LE CSS QUI LE RETIRE sur
+       * une plaque de telephone. Mesure, capture a l'appui : a 390 px de fenetre une case
+       * fait 90 px, dont 19 pour le plan et 34 de plancher pour le nom — il en reste 25,
+       * et « ATQ▼ » en demande 42. Les FLECHES seules tiennent, et elles disent ce qu'on
+       * compare entre quatre boutons : ca monte ou ca baisse, et de combien. La stat, le
+       * nom de l'attaque la donne deja (« Croissance », « Rugissement »), et la bulle
+       * comme la fiche du rangement la nomment en toutes lettres.
+       *
+       * En CSS et non en JavaScript : le rang de la plaque change avec la fenetre, et une
+       * regle de rendu qui en depend se retrouve fausse a chaque redimensionnement. */
+      val.className += ' cran';
+      var q = document.createElement('i');
+      q.className = 'q';
+      q.textContent = djCranStat(mv.crans);
+      var fl = document.createElement('i');
+      fl.className = 'f';
+      fl.textContent = djCranSigne(mv.crans);
+      val.append(q, fl);
+    } else {
+      val.textContent = mv.p;
+    }
     morceaux.push(val);
 
     var jauge = document.createElement('span');
@@ -415,7 +500,9 @@ function djAttaquesRend(n, a) {
     b.append.apply(b, morceaux);
     // LES PP RESTENT LISIBLES AU CHIFFRE, mais en bulle : la jauge dit « bientot vide »
     // d'un coup d'oeil, elle ne dit pas combien il en reste.
-    b.setAttribute('title', mv.nom + ' — puissance ' + mv.p + ', ' + mv.reste + '/' + mv.pp + ' PP');
+    b.setAttribute('title', mv.nom + ' — '
+      + (mv.cat === 'sta' ? djCranDit(mv.crans) : 'puissance ' + mv.p)
+      + ', ' + mv.reste + '/' + mv.pp + ' PP');
     // A un joueur, les quatre cases du coequipier ne sont plus des boutons : c'est la
     // machine qui choisit, et les laisser tapables promettrait une main qu'on n'a pas.
     b.disabled = mv.reste <= 0 || a.pv <= 0 || djTenuParIA(a) || !!mv.off;
@@ -622,6 +709,62 @@ function djStatutRend(n, a) {
   }
 }
 
+/**
+ * LES CRANS, SUR LA LIGNE DES PV — et pas sur celle du nom, ou tout le monde les aurait
+ * mis. C'est une mesure qui l'a decide, au navigateur, sur une plaque de telephone.
+ *
+ * LA LIGNE DU NOM EST DEJA PLEINE, et elle ne passe JAMAIS a la ligne (regle payee : un
+ * nom long renvoyait la mention en dessous et toute la plaque descendait d'un cran, donc
+ * les cases d'attaque retrecissaient pour un nom). A 390 px de fenetre, chaque plaque
+ * fait 183 px et cette ligne en a 118 : avec un statut et un objet tenu, elle demande
+ * deja 128 et le NOM tombe a ZERO pixel. Une seule pastille de cran de plus la portait
+ * a 168, cinq a 304. Ce n'etait donc pas une question de reglage.
+ *
+ * Elle vont donc avec les PV, et c'est leur place : un cran dit « je tape combien et je
+ * vais a quelle vitesse EN CE MOMENT ». C'est une constante vitale, pas une identite. La
+ * jauge de PV est `flex:1`, elle rend la place sans que rien disparaisse.
+ *
+ * UNE PASTILLE, PAS CINQ. Cinq stats a la fois — c'est possible : une Croissance, une
+ * Danse-Lames et deux Rugissements d'en face — feraient 150 px sur une ligne qui en a
+ * 118. On montre donc LE cran le plus fort, et un `+N` pour dire qu'il y en a d'autres ;
+ * le detail est dans le journal, qui les nomme un par un au moment ou ils tombent, et
+ * dans la bulle. Les choisir par leur AMPLEUR et non par l'ordre des stats : c'est le
+ * `+3` qui explique ce qui vient de se passer, pas le `−1` a cote.
+ *
+ * Elle vit ICI, dans le RENDU, comme `djStatutRend` et `djTenuRend` : la tete de la
+ * plaque est dessinee DEUX fois — a l'arcade et chez l'ami — et un cran visible d'un seul
+ * cote est le bug qu'on a deja paye trois fois.
+ */
+function djCransRend(n, a) {
+  var d = $('#djK' + n);
+  if (!d) return;
+  d.textContent = '';
+  var quoi = [];
+  for (var k in DJ_CRANS) {
+    var c = djCran(a, k);
+    if (c) quoi.push({ k: k, c: c });
+  }
+  // du plus fort au plus faible ; a egalite, l'ordre des stats, qui est stable
+  quoi.sort(function (x, y) { return Math.abs(y.c) - Math.abs(x.c); });
+  if (d.classList) d.classList.toggle('on', quoi.length > 0);
+  if (d.setAttribute) {
+    d.setAttribute('title', quoi.map(function (q) {
+      return DJ_CRANS[q.k].nom + ' ' + (q.c > 0 ? '+' : '') + q.c;
+    }).join(' · '));
+  }
+  if (!quoi.length) return;
+  var b = document.createElement('b');
+  b.className = quoi[0].c > 0 ? 'haut' : 'bas';
+  b.textContent = DJ_CRANS[quoi[0].k].court + djCranFleches(quoi[0].c);
+  d.appendChild(b);
+  if (quoi.length > 1) {
+    var plus = document.createElement('b');
+    plus.className = 'plus';
+    plus.textContent = '+' + (quoi.length - 1);
+    d.appendChild(plus);
+  }
+}
+
 function djTenuRend(n, a) {
   var d = $('#djT' + n);
   if (!d) return;
@@ -660,6 +803,10 @@ function djTypeFr(t) {
 /** Ce que vaut une attaque contre l'ennemi le plus proche — rien s'il n'y en a pas. */
 function djEffCible(a, mv) {
   if (!DJ || !a || a.pv <= 0) return null;
+  /* PAS D'EFFICACITE SUR UN COUP QUI NE FAIT PAS DE DEGAT. Pire : pour une Danse-Lames
+   * la « cible » EST le lanceur (`DJ_P_MOI`), et le badge aurait donc affiche ce que le
+   * Feu vaut contre le Feu — un `×½` sur son propre buff. */
+  if (mv && mv.cat === 'sta') return null;
   var c = djCibles(DJ, a, mv)[0];
   if (!c) return null;
   var m = djEff(DJ.types, mv.type, c.types);
@@ -793,7 +940,8 @@ function djMovRend() {
     nom.textContent = mv.nom;
     var det = document.createElement('span');
     det.className = 'd';
-    det.textContent = 'puiss. ' + mv.p + ' · ' + mv.reste + '/' + mv.pp + ' PP'
+    det.textContent = (mv.cat === 'sta' ? djCranDit(mv.crans) : 'puiss. ' + mv.p)
+      + ' · ' + mv.reste + '/' + mv.pp + ' PP'
       + (mv.off ? ' · coupée' : '');
     var gauche = document.createElement('span');
     gauche.className = 'g';
@@ -1064,7 +1212,8 @@ function djFicheMove(a, mv) {
   n.textContent = mv.nom;
   var p = document.createElement('span');
   p.className = 'p';
-  p.textContent = mv.p;
+  if (mv.cat === 'sta') { p.className = 'p cran'; p.textContent = djCranTexte(mv.crans); }
+  else p.textContent = mv.p;
   var pr = document.createElement('span');
   pr.className = 'pr';
   pr.textContent = (mv.pr === undefined ? 100 : mv.pr) + ' %';
@@ -1072,7 +1221,8 @@ function djFicheMove(a, mv) {
   pp.className = 'pp';
   pp.textContent = mv.reste + '/' + mv.pp;
   r.append(djPlanPortee(mv, a), n, p, pr, pp);
-  r.setAttribute('title', djTypeFr(mv.type) + ' — puissance ' + mv.p + ', '
+  r.setAttribute('title', djTypeFr(mv.type) + ' — '
+    + (mv.cat === 'sta' ? djCranDit(mv.crans) : 'puissance ' + mv.p) + ', '
     + (mv.pr === undefined ? 100 : mv.pr) + ' % de precision, ' + mv.reste + '/' + mv.pp + ' PP'
     + (mv.off ? ' · coupée' : ''));
   return r;

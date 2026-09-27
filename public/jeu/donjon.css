@@ -114,7 +114,15 @@
    a ceder (`flex-shrink`). */
 .jr .tete .l1 .c{margin-left:auto;flex:0 1 auto;flex-shrink:1;min-width:0;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jr .tete .n{flex:0 1 auto;flex-shrink:8}
+/* LE NOM NE TOMBE PLUS A ZERO PIXEL. Il cede le premier — c'est voulu — mais il cedait
+   jusqu'a DISPARAITRE : mesure au navigateur a 390 px de fenetre, une plaque de 183 px
+   avec un statut et un objet tenu affichait « Niv.12 GR BRÛL 4 STYLET » et pas un
+   caractere du nom. C'est exactement le defaut qu'on avait deja paye sur les cases
+   d'attaque (« on lisait ×½ 2 sans savoir de quelle attaque il s'agissait »), et le
+   remede est le meme : un PLANCHER. Ce qui depasse est coupe par le panneau, ce qui est
+   toujours mieux qu'un Pokemon sans nom. */
+.jr .tete .n{flex:0 1 auto;flex-shrink:8;min-width:3.2em}
+.jr .tete .l1{overflow:hidden}
 .jr .tete .n{font:800 14px/1 var(--mono);color:#17233a;letter-spacing:.01em;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 /* LE NIVEAU EST UN JETON, pas un mot : c'est un chiffre qu'on cherche du regard vingt
@@ -136,6 +144,28 @@
 .jr .tete .stat.on{display:inline-block;font:800 7.5px/1 var(--mono);letter-spacing:.04em;
   color:#0c1018;background:var(--s,#888);border:1px solid rgba(0,0,0,.35);
   padding:2px 4px;border-radius:5px;flex:none}
+/* LES CRANS DE STATS, SUR LA LIGNE DES PV. Ils ne sont pas a cote du nom, et c'est une
+   MESURE qui l'a decide : a 390 px de fenetre, la ligne du nom demande deja 128 px pour
+   118 disponibles avec un statut et un objet tenu — le nom y tombe a ZERO pixel —, et
+   une seule pastille de cran la portait a 168. Un cran dit « je tape combien, je vais a
+   quelle vitesse EN CE MOMENT » : c'est une constante vitale, sa place est avec les PV,
+   dont la jauge est `flex:1` et rend la place sans que rien disparaisse.
+   L'OR MONTE, LE ROUGE BAISSE : c'est la couleur des nombres qui volent au-dessus de la
+   tete a l'instant ou le cran se pose, et deux codes pour la meme chose ne s'apprennent
+   pas. Le vert est pris, c'est celui des PV qu'on regagne. */
+.jr .crans{display:none}
+.jr .crans.on{display:inline-flex;gap:2px;flex:none}
+.jr .crans b{font:800 7.5px/1 var(--mono);letter-spacing:.02em;color:#0c1018;
+  border:1px solid rgba(0,0,0,.35);padding:2px 4px;border-radius:5px;white-space:nowrap}
+.jr .crans b.haut{background:#ffd166}
+.jr .crans b.bas{background:#ff9d8a}
+/* « +2 » : il y a d'autres crans, ils sont dans le journal et dans la bulle. Discret —
+   c'est un renvoi, pas une valeur qu'on compare, et c'est pour ca qu'il part le premier
+   sur une plaque de telephone : mesure faite, il coute 22 px, et au pire cas (cinq crans,
+   un statut, un objet tenu) la jauge de PV descendait a 21 px — la jauge est ce qui dit
+   si l'on va mourir, un renvoi ne passe pas devant elle. */
+.jr .crans b.plus{background:#dfe6ef;color:#4a5568}
+.jr.r0 .crans b.plus,.jr.r1 .crans b.plus{display:none}
 .jr.j1 .tete .c{color:#2f6f9e} .jr.j2 .tete .c{color:#6b4aa0}
 .jr .vie{display:flex;align-items:center;gap:5px}
 /* « PV » en lettres d'or a gauche de la jauge : c'est la signature de l'ecran de combat. */
@@ -143,7 +173,10 @@
 /* LA JAUGE DE PV, comme dans les jeux : un rail sombre creuse, une barre bombee dedans.
    Le reflet en haut de la barre fait tout le travail — une barre plate a la meme
    information et n'est pas la meme chose a regarder. */
-.jr .pv{flex:1;height:11px;border-radius:6px;background:#17233a;padding:2px;overflow:hidden;
+/* LA JAUGE NE DESCEND PAS SOUS QUARANTE PIXELS. Meme raison que le plancher du nom, et
+   meme mesure : `flex:1` cede tout, et avec une pastille de cran a cote elle tombait a
+   21 px — un rail ou l'on ne distingue plus « la moitie » de « presque rien ». */
+.jr .pv{flex:1;min-width:40px;height:11px;border-radius:6px;background:#17233a;padding:2px;overflow:hidden;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.5)}
 .jr .pv i{display:block;height:100%;border-radius:4px;transition:width .25s;
   background:linear-gradient(180deg,#8fe88f 0%,#4fcf4f 46%,#2f9e2f 100%);
@@ -221,6 +254,19 @@
    « 6 · 30/30 » ; elle est maintenant seule, a droite, et deux fois plus grosse. */
 .jr .atk .val{font:800 15px/1 var(--mono);color:var(--ink);flex:none;
   font-variant-numeric:tabular-nums;text-shadow:0 1px 0 var(--ombre)}
+/* UN CRAN N'EST PAS UN CHIFFRE : « ATQ▲▲ » porte trois lettres et deux fleches la ou la
+   puissance n'a que deux chiffres. Il tient a la meme place en plus petit — et il ne se
+   coupe PAS (`white-space:nowrap`) : « ATQ▲ / ▲ » sur deux lignes rendrait la case a
+   deux etages, ce qu'on vient justement de defaire. */
+.jr .atk .val.cran{font-size:10px;letter-spacing:-.02em;white-space:nowrap}
+.jr .atk .val.cran .q,.jr .atk .val.cran .f{font-style:normal}
+/* SUR UNE PLAQUE DE TELEPHONE, L'ABREGE DE LA STAT PART ET LES FLECHES RESTENT. Mesure :
+   a 390 px la case fait 90 px, dont 19 de plan et 34 de plancher pour le nom — il en
+   reste 25, et « ATQ▼ » en demande 42, donc la fleche se faisait couper par le bord du
+   bouton. Une fleche coupee ne dit rien ; le nom de l'attaque, lui, est deja au milieu
+   de la case, et la bulle nomme la stat en toutes lettres. */
+.jr.r1 .atk .val.cran,.jr.r0 .atk .val.cran{font-size:11px}
+.jr.r1 .atk .val.cran .q,.jr.r0 .atk .val.cran .q{display:none}
 
 /* ---------------------------------------------------- le mini-plan de portee ---
    Cinq cases sur cinq, le lanceur toujours a la meme place, les cases touchees
@@ -684,6 +730,8 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 #djMenuC .fmv .n{flex:1 1 auto;min-width:0;font:800 8.5px/1.1 var(--mono);
   overflow-wrap:anywhere}
 #djMenuC .fmv .p{font:800 11px/1 var(--mono)}
+/* meme regle que sur la plaque : un cran porte des lettres, il prend moins de corps */
+#djMenuC .fmv .p.cran{font-size:8.5px;letter-spacing:-.02em;white-space:nowrap}
 #djMenuC .fmv .pr{font:800 7.5px/1 var(--mono);background:rgba(255,255,255,.18);
   border-radius:3px;padding:2px 4px}
 #djMenuC .fmv.sombre .pr{background:rgba(23,35,58,.14)}

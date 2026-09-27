@@ -2,7 +2,8 @@
 
 Tout ce qui a ete paye une fois sur le donjon : la carte du code, la plaque du bas, la
 camera, le tour, les portees, la formule de degats, la difficulte, le gardien, le
-dormeur, la meteo, les critiques, les statuts, le son, les movesets, le sac, l'argent.
+dormeur, la meteo, les critiques, les statuts, les crans de stats, le son, les movesets,
+le sac, l'argent.
 A lire avant de toucher a `public/jeu/*.js`.
 
 - **LE DONJON MYSTERE N'EST PAS DANS `arcade.html`.** Il vit dans **`public/jeu/`** —
@@ -371,6 +372,100 @@ A lire avant de toucher a `public/jeu/*.js`.
   l'on regle la difficulte. Ca se voit a deux endroits : la pastille du portrait
   (`djStatutRend`, dans le RENDU) et un point de couleur au-dessus de l'acteur dans le
   donjon — la plaque ne montre que les deux heros, et le poison use aussi les ennemis.
+- **LES CRANS DE STATS — LA MOITIE DU REPERTOIRE QUI NE FAISAIT RIEN** (objectif 13 ;
+  `DJ_CRANS`, `djCranPose`, `djStatAvec`, `djFrappeCrans`, `djCransRend`). Danse-Lames,
+  Rugissement, Toile, Grimace : elles ne tapent pas, elles changent les forces en
+  presence. **Elles n'existaient pas ici**, et pour deux raisons qu'il fallait lever
+  toutes les deux — c'est ca, le travail :
+  - `lib/moveset.js` jetait tout ce qui a moins de 10 de puissance. Une attaque de statut
+    vaut **zero** chez Showdown : aucune n'entrait dans le repertoire, jamais ;
+  - et celle qui serait passee aurait ete rangee en SPECIALE (`c: m.category ===
+    'Physical' ? 'phy' : 'spe'` n'a que deux branches), donc frappee comme les autres
+    avec une puissance de zero — le coup le plus faible du jeu. D'ou la troisieme
+    valeur, **`'sta'`**, dont `djFrappe` se sert pour sortir AVANT tout calcul de degat.
+
+  Les chiffres, et ce sont eux qu'on relira : **cinq stats** (ni precision ni esquive,
+  elles ont leur objectif et leur tirage a elles), **un cran a ±20 %**, **de −3 a +3**,
+  **jusqu'a la fin de l'ETAGE**. Le ±20 % est **lineaire** et non multiplicatif comme
+  chez eux (x1,5 / x2 / x2,5) : dans une formule qui ADDITIONNE la puissance a l'attaque,
+  trois Danse-Lames a x2,5 feraient une arme absolue. Mesure : +3 crans font passer un
+  coup de 14 a 21, et de 36 a 54 sur un ennemi ordinaire.
+
+  Six choses qui ne se devinent pas :
+  - **les crans ne vivent PAS dans `a.stats`**. `djStats` refait ce tableau a chaque
+    niveau et a chaque evolution : un cran ecrit dedans serait efface au premier passage
+    de niveau. Ils vivent a part (`a.crans`) et se lisent au moment de s'en servir —
+    `djStatAvec`, **seul point d'entree**, appele par `djDegats` et par `djOrdre` ;
+  - **le signe decide de la cible**, pas le champ `target` de Showdown (`cranPortee`
+    dans `lib/moveset.js`). Ce qui monte va sur soi, ce qui baisse sur l'en face : de
+    cette facon-la il est **impossible** d'ecrire une attaque qui renforce l'adversaire,
+    ce que `target: 'allies'` (Grondement) aurait fait tout seul. Meme raison pour
+    refuser les attaques a signes MELANGES : on ne saurait pas ou les envoyer ;
+  - **il a fallu une neuvieme portee**, `DJ_P_MOI`. `djCibles` ne rendait JAMAIS le
+    lanceur : une Danse-Lames aurait « frappe dans le vide » a chaque fois, en consommant
+    le PP ;
+  - **un Pokemon a toujours de quoi frapper** (`djMovesFrappe`), et c'est le piege que
+    les crans ont tendu. Chrysacier n'apprend qu'Armure et Rempart : depuis qu'elles
+    entrent dans le repertoire, le secours de `lib/moveset.js` (« aucune attaque de
+    niveau ») ne partait plus, et il descendait avec deux boutons incapables de tuer quoi
+    que ce soit. On teste la liste des coups qui FRAPPENT, pas la liste tout court ;
+  - **un cran reste dans la plaque** (`djMovesCran`), sinon l'objectif s'eteint tout seul
+    au milieu du jeu. Mesure sur quatre cents especes : `dispo.slice(-4)` garde les quatre
+    attaques les plus RECENTES, et les attaques de statut tombent tot (niveaux 1 et 10,
+    leur echelle a elles) — au niveau 20, neuf especes sur dix ont un cran sous les
+    doigts ; **au niveau 50, une sur onze**. Or la sauvegarde ne garde que le niveau et
+    l'experience, **pas les attaques** : un heros repris au palier 40 est FABRIQUE au
+    niveau 50. On echange donc la premiere case (la plus ancienne des quatre) contre le
+    meilleur cran connu — 93 % a tous les niveaux. Ce n'est pas une case perdue : l'appui
+    long ouvre le rangement, on la coupe en deux gestes ;
+  - **les attaques de statut ont leur PROPRE echelle de niveaux**. `ECHELLE` est la
+    mediane du niveau ou tombe le n-ieme coup OFFENSIF : les glisser dans cette file-la
+    aurait repousse d'un cran toutes les vraies armes de mille quatre cents especes.
+    Elles sont bornees a **DEUX** par espece — une plaque a quatre cases, et a trois
+    Danse-Lames il ne reste rien pour frapper. La feuille d'Antoine, elle, ne liste que
+    des coups qui frappent : les quarante especes jouables recoivent donc leurs deux
+    crans par le learnset, la feuille restant seule maitre des degats.
+
+- **CE QUE LES CRANS ONT APPRIS SUR LA PLAQUE — ET ON NE LE DEVINE QU'EN MESURANT.** On
+  les met naturellement a cote du nom, avec le statut et l'objet tenu. C'est faux, et le
+  navigateur le dit : a **390 px** de fenetre, chaque plaque fait 183 px et **la ligne du
+  nom en a 118**. Avec un statut et un objet tenu elle demande deja **128** — et le NOM y
+  tombe a **ZERO pixel**, defaut qui existait AVANT les crans et que personne n'avait
+  mesure. Une seule pastille de cran la portait a 168, cinq a 304. Cette ligne ne passe
+  jamais a la ligne (regle payee : un nom long renvoyait la mention en dessous et toute
+  la plaque descendait, donc les cases d'attaque retrecissaient pour un nom), il n'y
+  avait donc rien a regler. Trois consequences, toutes mesurees :
+  - **les crans vont sur la ligne des PV**, et c'est leur place : un cran dit « je tape
+    combien, je vais a quelle vitesse EN CE MOMENT » — une constante vitale, pas une
+    identite. La jauge est `flex:1`, elle rend la place ;
+  - **une pastille, pas cinq** : `ATQ▲▲` (le cran le plus FORT, par son amplitude) et un
+    `+N` pour dire qu'il y en a d'autres. Cinq stats a la fois — c'est possible — font
+    150 px sur une ligne qui en a 118. Le detail est dans la bulle et dans le journal,
+    qui les nomme un par un au moment ou ils tombent. Le `+N` part le premier au rang
+    `r0`/`r1` : il coute 22 px et la jauge de PV descendait a 21 px, or la jauge est ce
+    qui dit si l'on va mourir ;
+  - **deux planchers de plus** : `min-width:3.2em` sur le nom et `min-width:40px` sur la
+    jauge. C'est exactement la lecon deja payee sur les cases d'attaque (« on lisait
+    ×½ 2 sans savoir de quelle attaque il s'agissait ») — `flex` cede jusqu'a zero si on
+    ne l'en empeche pas.
+
+  Meme histoire sur la CASE d'attaque, capture a l'appui : elle fait 90 px, dont 19 de
+  plan de portee et 34 de plancher pour le nom. Il en reste 25, et « ATQ▼ » en demande
+  42 — la fleche se faisait couper par le bord du bouton. L'abrege de la stat est donc
+  dans son propre `<i class="q">` et **c'est le CSS qui le retire** aux rangs serres ; il
+  ne reste que les fleches, qui disent ce qu'on compare entre quatre boutons (ca monte ou
+  ca baisse, et de combien), le nom de l'attaque etant deja au milieu de la case. En CSS
+  et non en JavaScript : le rang change avec la fenetre, une regle de rendu qui en depend
+  serait fausse a chaque redimensionnement.
+
+- **LE FAUX DOM D'UN BANC DOIT RENDRE CE QUE SES ENFANTS PORTENT.** Celui de
+  `test/duo.js` ne rendait dans `textContent` que le texte pose sur l'element lui-meme.
+  Le jour ou le gros chiffre d'une case est passe de « 6 » (un texte) a deux morceaux, le
+  banc a lu une chaine **vide** — et l'aurait laissee passer si le controle n'avait pas
+  ete ecrit le meme jour. Celui de `test/arcade.js` concatene depuis toujours ; les deux
+  le font maintenant. Un faux DOM qui rend moins que le vrai fait passer des rendus qui
+  n'affichent rien.
+
 - **LE SON EST DECLENCHE PAR L'ECRAN, JAMAIS PAR LES REGLES** — et c'est la seule chose
   a comprendre de `public/jeu/donjon-son.js` (quatrieme fichier du jeu, charge par
   `arcade.html` ET `duo.html`, jamais par le salon). En ligne, `djFrappe` tourne sur le

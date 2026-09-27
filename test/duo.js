@@ -416,7 +416,17 @@ function jsonAmont(chemin) {
         // `textContent = ''` VIDE l'element : c'est comme ca que la plaque se refait a
         // chaque tour. Sans ce vidage, le faux DOM empilait trente-six boutons.
         _txt: '',
-        get textContent() { return this._txt; },
+        /* ET IL REND CE QUE SES ENFANTS PORTENT, comme un vrai DOM et comme le faux DOM
+         * de `test/arcade.js`. Il ne rendait que son texte a lui : le jour ou le gros
+         * chiffre d'une case d'attaque est passe de « 6 » (un texte) a deux morceaux —
+         * l'abrege de la stat et les fleches, pour que le CSS puisse retirer le premier
+         * sur un telephone —, le banc a lu une chaine VIDE et l'aurait laissee passer si
+         * le controle n'avait pas ete ecrit le meme jour. Un faux DOM qui rend moins que
+         * le vrai fait passer des rendus qui n'affichent rien. */
+        get textContent() {
+          if (this._txt) return this._txt;
+          return this.kids.map((k) => k.textContent || '').join('');
+        },
         set textContent(v) { this._txt = v; if (v === '') this.kids.length = 0; },
         appendChild(k) { this.kids.push(k); return k; },
         setAttribute() {}, getAttribute() {}, addEventListener() {},
@@ -648,6 +658,35 @@ function jsonAmont(chemin) {
       String(valDe(boutons[0])), '6');
     ok('... et les PP restent au pied, dans leur jauge',
       morceaux(boutons[0]).includes('ppj'), true);
+
+    /* ------------------------------------- LES CRANS DE STATS (objectif 13) ------
+     * Ils CHANGENT LES DEGATS des deux cotes : ils doivent donc voyager, comme le
+     * statut et l'objet tenu. Sans la ligne du bulletin, l'ami voyait son heros taper
+     * quarante pour cent plus fort sans rien pour l'expliquer — et une Danse-Lames
+     * lancee chez lui n'aurait laisse aucune trace a l'ecran.
+     *
+     * Et le gros chiffre d'une case de statut n'est pas sa puissance : « 0 » en grand au
+     * milieu de trois puissances se lit comme un bouton casse.
+     */
+    h2.crans = { atk: 2, spe: -1 };
+    h2.moves.push({ id: 'swordsdance', nom: 'Danse-Lames', type: 'Normal', cat: 'sta',
+      p: 0, pp: 20, reste: 20, portee: page.DJ_P_MOI, crans: { atk: 2 } });
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('les crans traversent le bulletin : l ami les a tels quels',
+      JSON.stringify((page.DJ.acteurs[1] || {}).crans), '{"atk":2,"spe":-1}');
+    ok('... et ils se voient sur sa plaque : le plus fort, puis un renvoi pour le reste',
+      els['#djK2'].kids.map((x) => x.textContent).join(' '), 'ATQ▲▲ +1');
+    {
+      const cases = els['#djA2'].kids.filter((b) => b.className !== 'sac');
+      const danse = cases.find((b) => (b.kids.find((x) => x.className === 'n') || {}).textContent === 'Danse-Lames');
+      const gros = danse && danse.kids.find((x) => /^val/.test(x.className || ''));
+      ok('... le gros chiffre d une attaque de statut dit ce qu elle bouge, pas « 0 »',
+        gros && gros.textContent, 'ATQ▲▲');
+      ok('... et son plan de portee n allume aucune case : ce coup ne part nulle part',
+        danse && (danse.kids[0].kids || []).filter((c) => c.className === 'on').length, 0);
+    }
+    h2.crans = null;
+    h2.moves.pop();
 
     // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
     page.duoApplique(DUO.etat(partie, false), false);
