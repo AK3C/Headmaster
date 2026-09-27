@@ -286,7 +286,7 @@ paye au retour.
 
 ---
 
-## 9 — Le hub entre deux descentes  ·  LONG  ·  LIBRE
+## 9 — Le hub entre deux descentes  ·  LONG  ·  PRIS — Pidgeot 27/09 23:15 (nuit)
 
 **Le vrai jeu.** La Place Pokemon : la boutique, le tableau des missions, le stockage
 Kangaskhan, les ami-zones, et l'histoire qui enchaine les donjons.
