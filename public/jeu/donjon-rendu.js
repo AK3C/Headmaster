@@ -1087,7 +1087,13 @@ function djFicheRend(a) {
 
   var nom = document.createElement('div');
   nom.className = 'nm';
-  nom.textContent = a.nom;
+  // LE NOM EST UN ENFANT, pas le `textContent` du bloc : poser un texte PUIS y ajouter
+  // un element marche dans un navigateur et nulle part ailleurs — le faux DOM du banc
+  // ne rend alors que le texte, et le niveau disparait de la fiche sans que rien ne
+  // casse. Un noeud par chose ecrite, et les deux se relisent.
+  var nn = document.createElement('span');
+  nn.textContent = a.nom;
+  nom.appendChild(nn);
   var nv = document.createElement('span');
   nv.className = 'nv';
   nv.textContent = 'NIV. ' + a.niveau;
@@ -1121,7 +1127,10 @@ function djFicheRend(a) {
     djFicheTitre('EXP.', Math.round(a.xp) + ' / ' + seuil + ' → niv. ' + (a.niveau + 1)), jxp);
   tete.append(im, qui);
 
-  var st = djStats(a) || a.stats || {};
+  /* ON LIT `a.stats`, ON NE RAPPELLE PAS `djStats` : celle-la RECALCULE et ECRIT dans
+   * l'acteur. Un rendu qui mute la partie est un rendu qu'on ne peut plus appeler deux
+   * fois de suite — et elle ne rend rien, elle pose. */
+  var st = a.stats || {};
   var g = document.createElement('div');
   g.className = 'stg';
   g.append(

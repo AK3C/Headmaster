@@ -4889,5 +4889,204 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ================================================ LE MENU DE PAUSE (objectif 38) ===
+   *
+   * TROIS CHOSES NE SE VOIENT QU'ICI, et la premiere est celle qui casserait le jeu a
+   * deux sans qu'on s'en apercoive en solo : la pause ne doit PAS passer par `djGele`.
+   * Ce drapeau est lu par `djPas`, qui tourne DANS LE SALON — un joueur qui ouvre son
+   * menu arreterait le donjon de l'autre, exactement ce que le mode live a ete invente
+   * pour empecher. En jouant seul on ne peut pas s'en rendre compte.
+   *
+   * Les deux autres : la carte ne doit rien ecrire dans `e.vu` (elle revelerait l'etage
+   * entier, et l'Orbe de Vision n'aurait plus rien a devoiler), et `djMenuCouvre` n'est
+   * pas `djMenuOuvert` — le temps s'arrete quand on ne peut plus jouer, donc pas quand
+   * la carte est ouverte, qui laisse la plaque libre.
+   */
+  {
+    const c = { w: 20, h: 10, mur: new Uint8Array(20 * 10).fill(1) };
+    for (let x = 1; x < 19; x++) for (let y = 1; y < 9; y++) c.mur[y * 20 + x] = 0;
+    c.salles = [{ x: 1, y: 1, w: 18, h: 8 }];
+    const e = { carte: c, vu: new Uint8Array(200), etage: 3, tour: 5, journal: [],
+      flottants: [], coups: [], traits: [], types: {}, liquide: new Set(),
+      escalier: { x: 18, y: 8 }, fini: '', acteurs: [], sac: [], sol: {}, pieges: {},
+      bat: 0 };
+    const h1 = perso('pousse', 12, 'joueur', 1), h2 = perso('braise', 12, 'joueur', 2);
+    h1.x = 3; h1.y = 3; h1.ax = 3; h1.ay = 3;
+    h2.x = 4; h2.y = 3; h2.ax = 4; h2.ay = 3;
+    const mechant = perso('gnark', 9, 'ennemi', 0);
+    mechant.x = 9; mechant.y = 5;
+    e.acteurs.push(h1, h2, mechant);
+    const DJ0 = ctx.DJ, LIVE0 = ctx.DJ_LIVE;
+    ctx.DJ = e;
+    ctx.djMenuFerme();
+
+    // ------------------------------------------------ LA PAUSE N'EST PAS `djGele`
+    ctx.djMenuOuvre('equipe');
+    ok('le menu s ouvre sans rien geler — `djPas` tourne dans le salon, il arreterait le donjon de l ami',
+      'menu : ' + ctx.djMenuOuvert() + ' · gele : ' + ctx.djGele(e),
+      ctx.djMenuOuvert() === true && ctx.djGele(e) === false);
+    {
+      const avant = e.tour;
+      h1.choix = { t: 'attend' }; h2.choix = { t: 'attend' };
+      ctx.djPas(e);
+      ok('... et un tour demande pendant qu il est ouvert se joue jusqu au bout',
+        'tour ' + avant + ' -> ' + e.tour, e.tour === avant + 1);
+    }
+
+    // ------------------------------------------------ couvrir n'est pas ouvrir
+    ok('la plaque est couverte par la fiche',
+      'ouvert : ' + ctx.djMenuOuvert() + ' · couvre : ' + ctx.djMenuCouvre(),
+      ctx.djMenuCouvre() === true);
+    ctx.djMenuOnglet('carte');
+    ok('... mais PAS par la carte, qui prend la vue : on peut encore frapper',
+      'ouvert : ' + ctx.djMenuOuvert() + ' · couvre : ' + ctx.djMenuCouvre(),
+      ctx.djMenuOuvert() === true && ctx.djMenuCouvre() === false);
+
+    // ------------------------------------------------ les deux boites, jamais les deux
+    ok('la carte se pose sur la vue et la fiche sur la plaque, jamais ensemble',
+      'plaque : ' + el('djMenu').classList.contains('on')
+        + ' · vue : ' + el('djCarte').classList.contains('on'),
+      el('djMenu').classList.contains('on') === false
+        && el('djCarte').classList.contains('on') === true);
+    ctx.djMenuOnglet('reglages');
+    ok('... et l inverse quand on revient sur la plaque',
+      'plaque : ' + el('djMenu').classList.contains('on')
+        + ' · vue : ' + el('djCarte').classList.contains('on'),
+      el('djMenu').classList.contains('on') === true
+        && el('djCarte').classList.contains('on') === false);
+
+    // ------------------------------------------------ on ne joue plus en lisant
+    ok('menu ouvert sur la plaque, le stylet ne commande plus',
+      'permis : ' + ctx.djDoigtPeut(e, h1), ctx.djDoigtPeut(e, h1) === false);
+    ctx.djMenuOnglet('carte');
+    ok('... mais la carte le laisse commander : elle ne prend que la vue',
+      'permis : ' + ctx.djDoigtPeut(e, h1), ctx.djDoigtPeut(e, h1) === true);
+
+    // ------------------------------------------------ le battement du live
+    {
+      el('dj').classList.add('on');
+      ctx.DJ_LIVE = true;
+      const tour0 = e.tour;
+      ctx.djMenuOnglet('equipe');
+      e.bat = Date.now() - 99999;            // le tour serait du depuis longtemps
+      ctx.djBatTic();
+      ok('plaque couverte, le battement est suspendu et repart de zero',
+        'tour ' + tour0 + ' -> ' + e.tour + ' · reste '
+          + Math.round(ctx.djLivePart(e, Date.now()) * 100) + ' %',
+        e.tour === tour0 && ctx.djLivePart(e, Date.now()) < 0.05);
+      ctx.djMenuOnglet('carte');
+      e.bat = Date.now() - 99999;
+      ctx.djBatTic();
+      ok('... tandis que la carte laisse le temps passer : on peut agir, le tour part',
+        'tour ' + tour0 + ' -> ' + e.tour, e.tour > tour0);
+      ctx.DJ_LIVE = LIVE0;
+    }
+
+    // ------------------------------------------------ LA FICHE
+    ctx.djMenuOnglet('equipe');
+    {
+      const boite = el('djMenuC');
+      ok('la fiche montre toute l equipe, une carte par Pokemon',
+        boite.children.length + ' cartes pour ' + ctx.djEquipe(e).length + ' heros',
+        boite.children.length === ctx.djEquipe(e).length && boite.children.length === 2);
+      const t = boite.textContent;
+      ok('... avec son nom, son niveau, ses PV et son experience',
+        t.slice(0, 60),
+        t.indexOf(h1.nom) >= 0 && t.indexOf('NIV. 12') >= 0
+          && t.indexOf(h1.pv + ' / ' + h1.pvMax) >= 0 && t.indexOf('EXP.') >= 0);
+      ok('... ses cinq stats, qu on ne pouvait lire nulle part',
+        'ATQ ' + h1.stats.atk,
+        t.indexOf('ATQ') >= 0 && t.indexOf('DÉF SPÉ') >= 0 && t.indexOf('VIT') >= 0
+          && t.indexOf(String(h1.stats.atk)) >= 0);
+      /* LA PRECISION N'EXISTE QUE LA. La plaque n'a la place que de ce qui sert a
+       * DECIDER — le plan, le nom, la puissance ; les 79 % d'attaques qui peuvent rater
+       * (objectif 12) ne se lisaient donc nulle part. */
+      const mv = h1.moves[0];
+      ok('... et la precision de chaque attaque, invisible sur la plaque',
+        mv.nom + ' : ' + (mv.pr === undefined ? 100 : mv.pr) + ' %',
+        t.indexOf((mv.pr === undefined ? 100 : mv.pr) + ' %') >= 0);
+    }
+
+    // ------------------------------------------------ LES REGLAGES
+    ctx.djMenuOnglet('reglages');
+    {
+      const l = ctx.djReglages();
+      ok('les cinq boutons du coin sont devenus cinq lignes, la derniere en rouge',
+        l.map((r) => r.nom).join(' · '),
+        l.length === 5 && l[4].rouge === true && /QUITTER/.test(l[4].nom));
+      ok('... et chacune dit son ETAT, ce qu un bouton a bascule ne faisait pas',
+        l.map((r) => r.val).join(' | '),
+        l.every((r) => typeof r.val === 'string' && r.val.length > 0));
+      const son0 = ctx.DJ_SON;
+      l.find((r) => r.nom === 'SON').fait();
+      ok('... taper une ligne change le reglage pour de vrai',
+        'son : ' + son0 + ' -> ' + ctx.DJ_SON, ctx.DJ_SON === !son0);
+      ctx.djReglages().find((r) => r.nom === 'SON').fait();
+      const boite = el('djMenuC');
+      ok('... et le panneau pose bien une ligne par reglage',
+        boite.children.length + ' lignes', boite.children.length === 5);
+    }
+
+    // ------------------------------------------------ LA CARTE
+    {
+      const rects = [];
+      const pinceau = {
+        save() {}, restore() {}, clearRect() {}, fillRect(x, y, w, h) { rects.push([x, y, w, h]); },
+        strokeRect() {}, setTransform() {}, beginPath() {}, fill() {}, stroke() {},
+      };
+      const cv = new El('canvas');
+      cv.getContext = () => pinceau;
+      // tout l'etage a ete vu : sans ca il n'y a rien a dessiner
+      e.vu.fill(1);
+      const empreinte = e.vu.slice();
+      ctx.djCarteDessine(cv, e, 6, { bord: 6, plus: true });
+      ok('la carte en grand dessine l etage',
+        rects.length + ' cases posees', rects.length > 100);
+      /* LE PIEGE. `e.vu` n'est rempli QUE par le dessin de la vue, et ne traverse jamais
+       * le reseau : une carte qui marquerait ce qu'elle montre revelerait l'etage entier
+       * au premier regard — et l'Orbe de Vision (objectif 2) n'aurait plus rien a
+       * devoiler. */
+      ok('... sans rien ecrire dans la carte decouverte',
+        'e.vu inchange', e.vu.every((v, i) => v === empreinte[i]));
+
+      // l'ennemi ne parait qu'en grand : a deux pixels par case, une pastille de plus
+      // mange ses voisines
+      const grand = rects.length;
+      rects.length = 0;
+      ctx.djCarteDessine(cv, e, 6, { bord: 6 });
+      ok('... et la mini-carte en montre moins : ni ennemi, ni objet au sol',
+        'en grand ' + grand + ' · en petit ' + rects.length, rects.length < grand);
+
+      rects.length = 0;
+      e.vu.fill(0);
+      ctx.djCarteDessine(cv, e, 6, { bord: 6, plus: true });
+      const noir = rects.length;
+      e.revele = true;
+      rects.length = 0;
+      ctx.djCarteDessine(cv, e, 6, { bord: 6, plus: true });
+      ok('l Orbe de Vision se lit sur la carte, la seule chose qu un etage garde cachee',
+        'sans l orbe ' + noir + ' cases · avec ' + rects.length, rects.length > noir + 100);
+      e.revele = false;
+    }
+    ok('le pas de la carte suit la boite, et tient meme quand on ne la connait pas',
+      'boite inconnue : ' + ctx.djCartePas(0, 0, c)
+        + ' · 600 x 300 : ' + ctx.djCartePas(600, 300, c),
+      ctx.djCartePas(0, 0, c) === 6 && ctx.djCartePas(600, 300, c) >= 10);
+
+    // ------------------------------------------------ ce qui passe devant
+    ctx.djSacOuvre(1);
+    ctx.djMenuOuvre('equipe');
+    ok('ouvrir le menu referme le sac : deux fenetres sur la meme plaque, c en est une qu on ne voit pas',
+      'sac ouvert : ' + ctx.djSacOuvert(), ctx.djSacOuvert() === false);
+    e.oubli = { t0: Date.now(), j: 1, neuve: { nom: 'Bidule' } };
+    ctx.djMenuVeille(e);
+    ok('... et une question « laquelle oublier ? » le chasse : on n y repond pas en lisant sa fiche',
+      'menu : ' + ctx.djMenuOuvert(), ctx.djMenuOuvert() === false);
+    delete e.oubli;
+
+    ctx.DJ = DJ0;
+    el('dj').classList.remove('on');
+  }
+
   console.log(`\n${n} controles.`);
 })();
