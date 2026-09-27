@@ -286,7 +286,7 @@ paye au retour.
 
 ---
 
-## 9 — Le hub entre deux descentes  ·  LONG  ·  PRIS — Pidgeot 27/09 23:15 (nuit)
+## 9 — Le hub entre deux descentes  ·  LONG  ·  FAIT — 3768c51
 
 **Le vrai jeu.** La Place Pokemon : la boutique, le tableau des missions, le stockage
 Kangaskhan, les ami-zones, et l'histoire qui enchaine les donjons.
@@ -309,6 +309,28 @@ aujourd'hui.
 
 **Fait quand** : on remonte d'une descente avec 400 Poke, on achete deux baies, on range
 un orbe, on repart.
+
+**Livre le 27 septembre 2026.** La recette a ete jouee dans un vrai navigateur
+(`bin/clic.js`) : 400 Poke, deux Baies Oran a 60, un Orbe de Sommeil range, DESCENDRE — la
+descente part avec les deux baies et 280 Poke, le stockage reste a la maison. Le hub a
+fait apparaitre un trou plus gros que lui : `argent` et `sac` etaient **ecrits par
+`djSolde` et jamais relus** (ni dans `djSauveNeuve`, ni dans `djSauveLit`), donc une
+descente bouclee avec 900 Poke rendait tout a zero au premier rechargement de la page —
+invisible dans la meme session, ou `DJ_SAUVE` est en memoire. Quatre decisions que cette
+section ne donnait pas, expliquees dans [`docs/donjon.md`](docs/donjon.md) : l'etal est
+tire sur le **palier** et non sur l'heure (sinon on ferme et on rouvre jusqu'a tomber sur
+l'orbe qu'on voulait) ; **les trois baies y sont toujours**, le reste tourne avec le
+palier ; **l'etal ne se vide pas** (deux baies se prennent sur la meme ligne) ; et sac
+plein, l'achat **va au stockage** plutot que d'etre refuse.
+
+**Ce que le hub laisse a l'objectif 10.** Le stockage est intact quand l'equipe tombe —
+`djSolde` n'ecrit rien sur une descente perdue — mais `DJ_SAUVE.sac` reste alors tel que
+la derniere descente **gagnee** l'avait laisse : on ne perd pas encore le sac en tombant,
+seulement ce qu'on a ramasse. Le hub rend ce trou visible, il ne le creuse pas.
+
+**Le tableau des missions (objectif 8) a sa place reservee** : `djVilleComptoirs` ajoute
+l'onglet le jour ou `djMissionsRend` existera, et pas avant — un onglet vide est une
+promesse qu'on ne tient pas.
 
 ---
 
