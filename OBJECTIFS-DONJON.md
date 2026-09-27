@@ -388,7 +388,7 @@ coute rien.
 
 ---
 
-## 13 — Les attaques de statut et les crans de stats  ·  LONG  ·  LIBRE
+## 13 — Les attaques de statut et les crans de stats  ·  LONG  ·  PRIS — Diancie 27/09 22:00 (nuit)
 
 **Le vrai jeu.** Danse-Lames, Rugissement, Toile, Grimace : la moitie du repertoire ne
 fait aucun degat et change les forces en presence.
