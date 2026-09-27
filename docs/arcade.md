@@ -1,0 +1,48 @@
+# L'arcade — la fenetre, les cartouches
+
+La fenetre de l'arcade (deplacement, taille, clavier, fermeture) et la regle des ROM.
+A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.html`.
+
+- **L'arcade est une FENETRE, pas un espace de travail.** Elle est posee par-dessus
+  l'app (`#arcade`, `z-index:30`, hors de `#v2` — un ancetre transforme rendrait
+  `position:fixed` relatif a lui), on ne s'y rend pas. Son cadre n'est JAMAIS demonte
+  par un geste ordinaire — deplacer, zoomer, replier, changer d'espace : le coeur
+  melonDS y vit, le retirer du document tuerait la partie en cours.
+  **UNE SEULE CHOSE L'ETEINT : la vignette ARCADE**, derniere du bandeau des espaces
+  apres CARNETS et ATELIER (`arcMontre`, `pd_arcade.ouvert`). Fermer VIDE le cadre
+  (`about:blank`) au lieu de le cacher, parce qu'une page cachee continue de tourner —
+  coeur, boucle de rendu du donjon, sockets de Showdown — et qu'on ne met pas en pause
+  le script d'un autre document depuis l'exterieur. Mais on ne coupe pas sans prevenir :
+  la console recoit `{pd:'ferme'}`, depose la sauvegarde de la cartouche sur le serveur
+  (elle ne le fait sinon que toutes les deux minutes) et repond `arcade-fermee` ; une
+  page trop vieille pour connaitre ce message est videe au bout d'une seconde et demie.
+  La vignette n'a ni `data-ws` ni chiffre — une console n'est pas une PLACE, les fleches
+  du bandeau promettent toutes d'emmener quelque part.
+  Le clavier ne lui est donne que sur intention — `j`, ou un doigt dans la fenetre — et
+  repris des qu'on touche l'app ailleurs : dans cette fenetre les touches JOUENT, les y
+  laisser reviendrait a commander des agents en appuyant sur A.
+  **UNE SEULE TAILLE EST IMPOSEE, ET C'EST LA PLUS PETITE** (`arcPetite` : un NEUVIEME
+  de l'ecran). Elle avait quatre crans et trois facons d'en changer — un bouton dans la
+  poignee, maj+J, deux doigts poses dessus — pour un reglage qu'on touche une fois par
+  semaine, et un bouton de plus dans une poignee de trente pixels de haut. Les trois
+  sont partis (septembre 2026) : **la poignee du coin bas-droit (`#arcGrip`) est la
+  seule chose qui redimensionne**, elle le fait librement, et la fenetre ne descend
+  JAMAIS sous sa taille d'ouverture — le plancher est applique a chaque pose, donc une
+  largeur trop petite deja rangee remonte d'elle-meme. C'est une SURFACE qu'on vise et
+  non une largeur : diviser la largeur par trois diviserait la fenetre par NEUF. La
+  largeur qui rend un neuvieme depend donc de la forme de la dalle, et se resout a la
+  main (deux ecrans DS empiles font du 2:3). Dans la page du jeu, les deux doigts
+  gardent leur MOITIE utile : un second doigt pose lache le stylet (`doigtBas`), sans
+  quoi il laisse un trait en travers du jeu. Et maj+J ne retombe pas sur `j` : on
+  donnerait le clavier a la console en croyant l'agrandir.
+  REPLI, lui, n'appartient qu'a son bouton : ni le clavier, ni un doigt pose dessus, ni
+  un changement de cran ne la deplient. On prend la console par sa poignee pour la
+  DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
+  pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
+
+- **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
+  vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
+  `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :
+  melonDS en WebAssembly (EmulatorJS, vendorise dans `public/vendor/ejs/`, ~1,6 Mo).
+  Rien n'est emule sur le VPS : il n'a ni GPU, ni les coeurs pour encoder du 60 fps, et
+  un flux video ajouterait un aller-retour reseau sur un ecran TACTILE.

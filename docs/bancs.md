@@ -1,0 +1,64 @@
+# Les bancs et le navigateur d'essai
+
+Ce que chaque banc couvre, comment on essaie une page, et les pieges de
+chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
+
+- `~/pd-cloud` est le meme code que la version Mac, avec un drapeau
+  `MAC = process.platform === 'darwin'`. Toute correction doit rester valable des
+  deux cotes. Apres modification : `node --check server.js && node test/ui.js`
+  (353 controles attendus) **et les quatre bancs navigateur** — `node test/layout.js`
+  (la mise en page de l'app : le faux DOM de `ui.js` n'a ni largeur ni hauteur, et c'est
+  la que se cachait la panne du clic dans l'editeur), `node test/carnet.js` (l'univers
+  carnet : canvas, stylet, enregistrement — rien de tout cela ne se verifie ailleurs) et
+  `node test/code.js` (l'univers code : 248 controles en **trois passages** — l'atelier en
+  grand, l'atelier en fenetre de telephone, puis **l'app entiere avec l'atelier dans son
+  cadre**. Le deuxieme passage existe parce que l'arbre y sort du flux de la grille et
+  decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
+  parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
+  l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
+  `node test/arcade.js` (558 controles — l'univers arcade : la manette au stylet, et un
+  combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
+  avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
+  l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
+  que fait le navigateur, et l'ordre est LU dans la page pour qu'un quatrieme fichier
+  n'oblige pas a y penser. Depuis le
+  22 septembre 2026 il couvre aussi le DONJON MYSTERE : un etage ou une salle serait
+  injoignable ne se voit qu'apres dix minutes de jeu, et la coupure de l'ecran a deux
+  joueurs a pour defaut naturel de clignoter quand on marche sur la limite. C'est la seule piece
+  qui ne se controle pas a la main — une inversion de signe dans le pivot se voit comme
+  un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
+  iPad pour s'en apercevoir autrement).
+
+- Un navigateur EST installe : `chs` (chrome-headless-shell, dans le PATH), et les
+  quatre bancs qui en veulent un le trouvent seuls. La ou il manque, ils sortent en 0
+  sans rien verifier. Pour en reposer un, sans root :
+  `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
+  `PD_CHROME=<chemin> node test/code.js`. Lance a la main il lui faut `--no-sandbox`
+  (sinon : `Trace/breakpoint trap`, et aucune capture).
+- **`requestAnimationFrame` NE S'EXECUTE JAMAIS dans chrome-headless-shell.** Mesure le
+  24 septembre 2026 avec une page temoin : en cinq secondes de temps virtuel,
+  `setInterval` a tourne **50 fois** et `rAF` **zero**. Consequence directe : une
+  capture du donjon montre l'etat de la PREMIERE image — sprites pas encore charges,
+  donc les pastilles de repli (« P » dans un rond) a la place des Pokemon. Ce n'est pas
+  un bug de rendu, et le chercher dans le code coute une heure. Pour verifier un canvas
+  anime au banc, il faut donc le faire redessiner par autre chose qu'un `rAF` (un
+  `setInterval` ajoute PAR LE BANC, comme `test/layout.js` ajoute ses controles a la
+  page), ou s'en remettre a un vrai navigateur.
+- **AUCUN BANC NE CLIQUAIT** — c'est ce qui a laisse passer le bouton invisible trois
+  fois. Les quatre bancs navigateur capturent et mesurent : ils chargent une page, lisent
+  des positions, rendent leur verdict. « Le bouton n'est pas la » se verifie en TAPANT
+  dessus et en regardant ou l'on arrive, et rien ne savait le faire. **`bin/clic.js`** le
+  fait : `node bin/clic.js <url> '["expression", 1500, "expression"]'` evalue dans la
+  vraie page (une chaine = du JavaScript, un nombre = une attente en ms). Ce n'est pas un
+  banc mais un outil, a lancer a la main. Trois pieges deja payes : `/json/new` n'accepte
+  que **PUT** depuis Chrome 111 (en GET il rend une phrase d'erreur en texte brut, et
+  `JSON.parse` meurt dessus), il faut `--no-sandbox` ici, et `WebSocket` est un global de
+  Node depuis la 22 — rien a installer.
+- **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
+  montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
+  PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,
+  et `getComputedStyle` le confirme — on croit a un bug de rendu qui n'existe pas
+  (une demi-heure perdue le 23 septembre 2026 sur la plaque du donjon). Ajouter
+  **`--force-prefers-reduced-motion`** : la page a deja la regle
+  `@media (prefers-reduced-motion:reduce){*{transition:none!important}}`, les valeurs
+  s'appliquent alors immediatement.
