@@ -4028,6 +4028,9 @@ function djParRangee() {
 
 function djChoixRend() {
   djPalierRend();
+  // LE HUB S'ENROULE AUTOUR DE CET ECRAN, il ne le remplace pas : la rangee se redessine
+  // avec la grille, et reste absente la ou `djHubSauve()` ne rend rien (chez l'ami).
+  djHubRend();
   [1, 2].forEach(function (n) {
     var f = djFiche(DJ_CHOIX[n]);
     var v = $('#djV' + n);
@@ -4140,4 +4143,233 @@ function djPalierRend() {
   var e = document.createElement('span');
   e.textContent = '· ' + i.combien + (i.combien > 1 ? ' Pokémon jouables' : ' Pokémon jouable');
   p.append(b, d, e);
+}
+
+/* ============================================ LE HUB ENTRE DEUX DESCENTES ===
+ *
+ * IL ENVELOPPE L'ECRAN DE CHOIX, il ne le remplace pas. C'etait la condition posee : on
+ * veut voir son equipe pendant qu'on depense, parce que c'est elle qui decide de ce qu'on
+ * achete. D'ou une RANGEE (`#djHub`) sous le palier — l'argent, puis les comptoirs — et
+ * une fenetre (`#djVille`) qui se pose par-dessus le temps d'un achat. Le bouton
+ * DESCENDRE, lui, n'a pas bouge : il etait deja la quatrieme chose.
+ *
+ * DESSINE ICI ET PAS DANS L'ECRAN, comme la plaque et le sac : `djChoixRend` vit dans ce
+ * fichier et les deux ecrans l'appellent. Le hub n'existe qu'en local — en ligne on entre
+ * directement dans la descente —, et c'est la CINQUIEME ACCROCHE qui le dit :
+ * `djHubSauve()` rend `null` par defaut, donc la rangee reste absente chez l'ami sans
+ * qu'une seule condition soit ecrite sur le nom de l'ecran.
+ */
+function djHubSauve() { return null; }
+
+var DJ_VILLE = '';        // '' = ferme ; sinon l'onglet : 'boutique' | 'stock'
+var DJ_VILLE_DIT = '';    // le dernier mot du comptoir — un refus doit se LIRE
+var DJ_VILLE_VEND = false; // dans le stockage : ranger, ou vendre
+
+/** LES COMPTOIRS. Le tableau des missions (objectif 8) s'ajoutera ici et nulle part
+ *  ailleurs : `djVilleOnglets` et `djVilleRend` lisent cette liste, et le panneau
+ *  apparaitra le jour ou `djMissionsRend` existera — pas avant, un onglet vide etant une
+ *  promesse qu'on ne tient pas. */
+function djVilleComptoirs() {
+  var l = [{ cle: 'boutique', nom: 'BOUTIQUE' }, { cle: 'stock', nom: 'STOCKAGE' }];
+  if (typeof djMissionsRend === 'function') l.push({ cle: 'missions', nom: 'MISSIONS' });
+  return l;
+}
+
+function djVilleOuvert() { return !!DJ_VILLE; }
+
+function djVilleOuvre(cle) {
+  if (!djHubSauve()) return;
+  DJ_VILLE = cle || 'boutique';
+  DJ_VILLE_DIT = '';
+  DJ_VILLE_VEND = false;
+  djVilleRend();
+}
+
+function djVilleFerme() {
+  if (!DJ_VILLE) return;
+  DJ_VILLE = '';
+  djVilleRend();
+  djHubRend();
+}
+
+function djVilleOnglet(cle) {
+  if (!cle || cle === DJ_VILLE) return;
+  DJ_VILLE = cle;
+  DJ_VILLE_DIT = '';
+  DJ_VILLE_VEND = false;
+  djVilleRend();
+}
+
+/** Un geste du comptoir : la regle a deja tout fait, il reste a ECRIRE la sauvegarde et
+ *  a redessiner. `djSauveEcrit` appartient a l'ecran, d'ou le `typeof` — la meme
+ *  precaution qu'au bout de `djSolde`. */
+function djHubFait(r) {
+  if (!r) return;
+  DJ_VILLE_DIT = r.dit || '';
+  if (r.ok && typeof djSauveEcrit === 'function') djSauveEcrit();
+  djVilleRend();
+  djHubRend();
+}
+
+/**
+ * LA RANGEE DU HUB. L'argent d'abord, en toutes lettres : c'est lui qui decide de tout ce
+ * qu'on peut faire ici, et il n'apparaissait nulle part entre deux descentes — on
+ * redescendait sans savoir qu'on avait de quoi s'equiper. Puis un bouton par comptoir,
+ * avec ce qu'il contient : « STOCKAGE 4/32 » se lit sans l'ouvrir.
+ */
+function djHubRend() {
+  var d = $('#djHub');
+  if (!d) return;
+  var sv = djHubSauve();
+  if (d.classList) d.classList.toggle('on', !!sv);
+  d.textContent = '';
+  if (!sv) return;
+  var p = document.createElement('b');
+  p.textContent = djHubArgent(sv) + ' P';
+  d.appendChild(p);
+  djVilleComptoirs().forEach(function (o) {
+    var b = document.createElement('button');
+    // Le compte est SUR le bouton du stockage : « STOCKAGE 4/32 » se lit sans l'ouvrir,
+    // et c'est la seule des deux listes qu'on oublie (le sac, on vient de s'en servir).
+    var n = o.cle === 'stock' ? (djHubStock(sv).length + '/' + DJ_STOCK_CASES) : '';
+    b.textContent = o.nom;
+    if (n) {
+      var i = document.createElement('i');
+      i.textContent = n;
+      b.appendChild(i);
+    }
+    (function (cle) { b.onclick = function () { djVilleOuvre(cle); }; }(o.cle));
+    d.appendChild(b);
+  });
+}
+
+/** UNE LIGNE PAR OBJET, et le meme dessin partout : pastille de couleur, nom, ce qu'il
+ *  fait, puis les boutons du comptoir. C'est la grammaire de la fenetre des attaques
+ *  (`#djMov .rang`) : on ne fabrique pas une quatrieme facon de lister des objets. */
+function djVilleRang(o, droite) {
+  var f = djObjet(o);
+  var r = document.createElement('div');
+  r.className = 'rang';
+  if (r.style) r.style.setProperty('--o', (f && f.col) || '#888');
+  var g = document.createElement('div');
+  g.className = 'g';
+  var n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = djObjetNom(o);
+  var s = document.createElement('span');
+  s.className = 'd';
+  s.textContent = (f && f.d) || '';
+  g.append(n, s);
+  r.appendChild(g);
+  (droite || []).forEach(function (b) { r.appendChild(b); });
+  return r;
+}
+
+function djVilleBouton(txt, classe, fait, coupe) {
+  var b = document.createElement('button');
+  b.textContent = txt;
+  if (classe) b.className = classe;
+  b.disabled = !!coupe;
+  b.onclick = fait;
+  return b;
+}
+
+/** LA BOUTIQUE. Six lignes, le prix sur le bouton — un prix ecrit ailleurs que sur ce
+ *  qu'on tape se lit une fois et s'oublie. L'etal ne se vide pas : deux baies se prennent
+ *  sur la meme ligne, ce qui est exactement le geste de la recette. */
+function djVilleBoutique(boite, sv) {
+  djHubEtal(sv).forEach(function (o) {
+    var prix = djPrix(o);
+    var cher = djHubArgent(sv) < prix;
+    boite.appendChild(djVilleRang(o, [djVilleBouton(prix + ' P', 'achat' + (cher ? ' cher' : ''),
+      function () { djHubFait(djHubAchete(sv, o)); })]));
+  });
+}
+
+/**
+ * LE STOCKAGE, ET LE SAC AVEC LUI. Les deux listes sont dans le MEME panneau : ranger est
+ * un mouvement entre elles, et un ecran qui n'en montrerait qu'une obligerait a se
+ * souvenir de l'autre. Le sac est en tete — c'est lui qui descend.
+ */
+function djVilleStock(boite, sv) {
+  var vend = DJ_VILLE_VEND;
+  [['SAC', 'sac', DJ_SAC_CASES], ['STOCKAGE', 'stock', DJ_STOCK_CASES]].forEach(function (bloc) {
+    var t = document.createElement('div');
+    t.className = 't';
+    t.textContent = bloc[0] + '  ·  ' + djHubListe(sv, bloc[1]).length + '/' + bloc[2];
+    boite.appendChild(t);
+    var l = djHubListe(sv, bloc[1]);
+    if (!l.length) {
+      var rien = document.createElement('div');
+      rien.className = 'rien';
+      rien.textContent = bloc[1] === 'sac' ? 'le sac est vide — on descend les mains nues'
+        : 'rien au stockage — ce qu on y range ne se perd pas';
+      boite.appendChild(rien);
+    }
+    l.forEach(function (o, i) {
+      var boutons = [];
+      if (vend) {
+        boutons.push(djVilleBouton('+' + Math.max(1, Math.round(djPrix(o) * DJ_REVENTE)) + ' P',
+          'vendre', (function (ou, k) {
+            return function () { djHubFait(djHubVend(sv, ou, k)); };
+          }(bloc[1], i))));
+      } else {
+        boutons.push(djVilleBouton(bloc[1] === 'sac' ? 'RANGER' : 'PRENDRE', 'bouge',
+          (function (ou, k) {
+            return function () { djHubFait(djHubBouge(sv, ou, k)); };
+          }(bloc[1], i))));
+      }
+      boite.appendChild(djVilleRang(o, boutons));
+    });
+  });
+}
+
+function djVilleRend() {
+  var d = $('#djVille');
+  if (d && d.classList) d.classList.toggle('on', !!DJ_VILLE);
+  if (!DJ_VILLE) return;
+  var sv = djHubSauve();
+  if (!sv) return;
+  var ong = $('#djVilleO');
+  if (ong) {
+    ong.textContent = '';
+    djVilleComptoirs().forEach(function (o) {
+      var b = document.createElement('button');
+      b.textContent = o.nom;
+      if (b.classList && o.cle === DJ_VILLE) b.classList.add('on');
+      (function (cle) { b.onclick = function () { djVilleOnglet(cle); }; }(o.cle));
+      ong.appendChild(b);
+    });
+    // L'INTERRUPTEUR VENDRE N'EXISTE QU'AU STOCKAGE, comme celui du sac n'existe qu'au
+    // comptoir de Kecleon : ailleurs il n'aurait personne a qui vendre.
+    if (DJ_VILLE === 'stock') {
+      var v = document.createElement('button');
+      v.className = 'v' + (DJ_VILLE_VEND ? ' vend' : '');
+      v.textContent = DJ_VILLE_VEND ? 'VENDRE' : 'RANGER';
+      v.onclick = function () { DJ_VILLE_VEND = !DJ_VILLE_VEND; djVilleRend(); };
+      ong.appendChild(v);
+    }
+    var x = document.createElement('button');
+    x.className = 'x';
+    x.textContent = 'fermer';
+    x.onclick = function () { djVilleFerme(); };
+    ong.appendChild(x);
+  }
+  // LE PALIER ET L'ARGENT EN TETE : la fenetre recouvre la rangee du hub, et un comptoir
+  // ou l'on ne voit plus ce qu'on possede fait acheter a l'aveugle.
+  var t = $('#djVilleT');
+  if (t) t.textContent = 'PALIER ' + Math.max(1, Math.round(sv.palier || 1))
+    + '  ·  ' + djHubArgent(sv) + ' P';
+  var boite = $('#djVilleC');
+  if (boite) {
+    boite.textContent = '';
+    if (DJ_VILLE === 'boutique') djVilleBoutique(boite, sv);
+    else if (DJ_VILLE === 'stock') djVilleStock(boite, sv);
+    else if (typeof djMissionsRend === 'function') djMissionsRend(boite, sv);
+  }
+  var dit = $('#djVilleD');
+  if (dit) {
+    dit.textContent = DJ_VILLE_DIT;
+    if (dit.classList) dit.classList.toggle('on', !!DJ_VILLE_DIT);
+  }
 }

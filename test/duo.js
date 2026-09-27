@@ -909,6 +909,21 @@ function jsonAmont(chemin) {
         JSON.parse(envoi.o.body), { un: 'machop', deux: 'kubfu' });
       ok('... a la route du salon', /\/api\/partie$/.test(envoi.u), true);
 
+      /* ET PAS DE HUB ICI (objectif 9). Le hub — l'argent, la boutique, le stockage —
+       * n'existe qu'en local : en ligne on entre directement dans la descente, et le
+       * salon n'a rien a garder entre deux. Ce n'est PAS ecrit dans un `if` sur le nom de
+       * l'ecran : `djHubSauve()` rend `null` dans `donjon-rendu.js` et `duo-client.js` ne
+       * la redefinit pas — d'ou une rangee qui reste vide et un comptoir qui ne s'ouvre
+       * pas. Un `if` se serait oublie a la deuxieme fonction. */
+      ok('le hub n existe pas chez l ami : la cinquieme accroche ne rend rien',
+        page.djHubSauve(), null);
+      page.djChoixRend();
+      ok('... donc la rangee du hub reste eteinte sur son ecran de choix',
+        els['#djHub'].classList.contains('on') || els['#djHub'].kids.length > 0, false);
+      page.djVilleOuvre('boutique');
+      ok('... et le comptoir refuse de s ouvrir',
+        page.djVilleOuvert(), false);
+
       // un etage qui arrive referme le choix : on ne joue pas derriere une grille
       page.duoAttente(false);
       ok('la partie qui commence referme le choix',
@@ -969,9 +984,16 @@ function jsonAmont(chemin) {
      * precision : ce controle-la echouait environ une fois sur cinq, sur un ennemi
      * encore debout — un banc qui crie au loup une fois sur cinq n'est plus un banc.
      * Ce qu'on mesure ici, c'est qu'abattre ne CASSE pas le tour, pas le tirage. */
-    h.moves[0].pr = 100;
+    /* ET IL FAUT UNE ATTAQUE QUI FRAPPE. `moves[0]` a suffi jusqu'a l'objectif 13 : depuis
+     * qu'un moveset porte des attaques de STATUT, la premiere de Pikachu est CHARME
+     * (`cat: 'sta'`, puissance nulle) — elle baisse deux crans d'Attaque et ne retire pas
+     * un point de vie. Le controle suivant echouait donc a chaque lancement, sur un ennemi
+     * bien vivant et un jeu parfaitement juste. On prend la premiere qui a de la
+     * puissance. */
+    const frappe = h.moves.filter((mv) => (mv.p || 0) > 0)[0] || h.moves[0];
+    frappe.pr = 100;
     let casse = '';
-    try { ctx.DJ = e; ctx.djFrappe(e, h, m, h.moves[0]); } catch (err) { casse = String(err.message); }
+    try { ctx.DJ = e; ctx.djFrappe(e, h, m, frappe); } catch (err) { casse = String(err.message); }
     ok('abattre un ennemi ne casse pas le tour', casse, '');
     ok('... et il est bien tombe', m.pv, 0);
 

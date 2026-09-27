@@ -425,6 +425,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
       <!-- OU L'ON EN EST : le palier, la forme du donjon qui attend, et combien
            d'especes on a decrochees. C'est la seule chose qui relie deux parties. -->
       <div class="pal" id="djPal"></div>
+      <!-- LE HUB (objectif 9). Il ENVELOPPE cet ecran plutot que de le remplacer : on voit
+           son equipe pendant qu'on depense, parce que c'est elle qui decide de l'achat.
+           L'argent, la boutique, le stockage — et DESCENDRE, qui etait deja la. Rempli par
+           `djHubRend` (dans le RENDU), vide chez l'ami : le salon n'a pas de hub. -->
+      <div class="hub" id="djHub"></div>
       <!-- LES DEUX CHOIX EN COURS, cote a cote. Dupliquer la grille entiere pour chaque
            joueur etait une faute : on voyait deux fois la meme chose, et jamais ce que
            l'autre etait en train de prendre. -->
@@ -436,6 +441,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     </div>
     <button id="djGo">DESCENDRE</button>
   </div>
+  <!-- LE COMPTOIR DU HUB. Meme papier, meme rangee d'onglets et meme « fermer » que le sac
+       et le menu de pause : on ne fabrique pas une quatrieme grammaire de fenetre. Il se
+       pose sur l'ecran de CHOIX (z-index 13) et non sur la plaque — il n'y a pas de
+       plaque entre deux descentes. -->
+  <div id="djVille"><div class="dedans">
+    <div class="haut"><span id="djVilleT"></span></div>
+    <div class="ong" id="djVilleO"></div>
+    <div class="corps" id="djVilleC"></div>
+    <div class="dit" id="djVilleD"></div>
+  </div></div>
   <!-- LA CARTE DE FIN. Elle ne remplace pas le donjon, elle se pose dessus : on veut
        voir OU l'on est tombe, et sur quel etage le gardien a cede. -->
   <div id="djFin"><div class="fin" id="djFinIn"></div></div>
@@ -2537,6 +2552,10 @@ window.addEventListener('keydown', (e) => {
   // ... et le menu du donjon avant elle, pour la meme raison : echap referme ce qui
   // est ouvert par-dessus avant de rendre le clavier a l'app.
   if (typeof djMenuOuvert === 'function' && djMenuOuvert()) return;
+  // ... et le comptoir du hub (objectif 9), pour la meme raison : sans cette ligne, echap
+  // fermait la boutique ET rendait le clavier a l'app, donc la fenetre de l'arcade se
+  // repliait sur un achat interrompu.
+  if (typeof djVilleOuvert === 'function' && djVilleOuvert()) return;
   if (window.parent === window) return;               // page ouverte seule : rien a rendre
   try { window.parent.postMessage({ pd: 'arcade-rend' }, '*'); } catch (err) {}
 });

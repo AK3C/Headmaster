@@ -460,6 +460,77 @@
   border-radius:4px;background:#17233a;color:#ffd166;overflow:hidden}
 #djChoix .grille b.off em{background:#9a9384;color:#f6f3ec}
 #djChoix .vedette .niv{font:800 8px/1 var(--mono);color:#7a6a45;letter-spacing:.06em;margin-left:6px}
+/* --- LE HUB (objectif 9) : la rangee, puis le comptoir ---
+   LA RANGEE est sous le palier, dans le meme papier sombre que lui : les deux disent OU
+   L'ON EN EST, l'un en etages, l'autre en Poke. L'argent est le premier element parce que
+   c'est lui qui decide de tout ce qu'on peut faire ici — et il n'apparaissait nulle part
+   entre deux descentes. */
+#djChoix .hub{display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 6px;
+  border-radius:8px;background:#17233a}
+#djChoix .hub.on{display:flex}
+#djChoix .hub b{font:800 12px/1 var(--mono);color:#e0c24a;letter-spacing:.06em;
+  padding:0 4px 0 3px}
+/* PLUS HAUTS QUE LES BOUTONS DE LA PLAQUE, et c'est voulu : la plaque se partage
+   quatre-vingt-dix pixels avec deux Pokemon, cet ecran-ci a toute la place. Mesure au
+   navigateur : 25 px avec le remplissage de la plaque, 31 avec celui-ci. */
+#djChoix .hub button{display:flex;align-items:center;gap:6px;padding:9px 12px;
+  border:2px solid #fbf6e8;border-radius:7px;background:#ece3cd;color:#17233a;
+  font:800 9.5px/1 var(--mono);letter-spacing:.07em;cursor:pointer}
+#djChoix .hub button i{font-style:normal;font:800 8px/1 var(--mono);color:#5b6b83}
+/* LE COMPTOIR. Il recouvre l'ecran de choix (z-index 13 : au-dessus du choix, sous la
+   carte de fin) parce qu'entre deux descentes il n'y a pas de donjon a laisser voir —
+   contrairement au sac, qui ne couvre que la plaque pour qu'on garde l'ennemi a l'oeil. */
+#djVille{position:absolute;inset:0;z-index:13;display:none;padding:10px;
+  background:rgba(5,7,12,.86)}
+#djVille.on{display:flex}
+#djVille .dedans{width:min(520px,100%);margin:auto;max-height:100%;display:flex;
+  flex-direction:column;gap:5px;padding:7px 8px;
+  background:linear-gradient(180deg,#f3ebd8 0%,#e3d9c0 100%);border:3px solid #17233a;
+  border-radius:12px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+#djVille .haut{flex:none;display:flex;align-items:center;gap:8px}
+#djVille .haut span{font:800 11px/1 var(--mono);letter-spacing:.08em;color:#17233a}
+#djVille .ong{display:flex;gap:3px;flex:none}
+#djVille .ong button{flex:1 1 auto;min-width:0;padding:5px 2px;border:2px solid #17233a;
+  border-radius:6px;background:#fbf6e8;color:#17233a;font:800 8.5px/1 var(--mono);
+  letter-spacing:.05em;cursor:pointer;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+#djVille .ong button.on{background:#17233a;color:#ffd166}
+/* « vendre » n'est pas un onglet, c'est un ETAT : meme interrupteur que dans le sac au
+   comptoir de Kecleon, meme couleur d'ambre quand il est arme. */
+#djVille .ong button.v{flex:0 0 auto;padding:5px 9px}
+#djVille .ong button.v.vend{background:#e0c24a}
+#djVille .ong button.x{flex:0 0 auto;padding:5px 8px;font-weight:700;color:#5b6b83}
+#djVille .corps{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;
+  gap:4px;scrollbar-width:thin;scrollbar-color:#b9ad90 transparent}
+#djVille .corps .t{flex:none;font:800 8.5px/1 var(--mono);letter-spacing:.1em;color:#5b6b83;
+  padding:4px 2px 1px}
+#djVille .corps .rien{padding:7px 4px;font:700 8px/1.3 var(--mono);color:#8a8674}
+/* UNE LIGNE PAR OBJET — la grammaire de `#djMov .rang`, au pixel pres : pastille de
+   couleur a gauche, nom, ce qu'il fait, le bouton a droite. */
+#djVille .rang{flex:none;position:relative;display:flex;align-items:center;gap:6px;
+  padding:6px 7px 6px 12px;border:2px solid #17233a;border-radius:7px;background:#fbf6e8;
+  overflow:hidden}
+#djVille .rang::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;
+  background:var(--o,#888)}
+#djVille .rang .g{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+#djVille .rang .n{font:800 10px/1.05 var(--mono);color:#17233a;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#djVille .rang .d{font:700 8px/1.1 var(--mono);color:#5b6b83;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#djVille .rang button{flex:none;height:26px;padding:0 9px;border:2px solid #17233a;
+  border-radius:6px;background:#ece3cd;color:#17233a;font:800 9px/1 var(--mono);
+  letter-spacing:.05em;cursor:pointer}
+#djVille .rang button.achat{background:#17233a;color:#ffd166;border-color:#fbf6e8}
+/* TROP CHER : le prix reste LISIBLE et le bouton reste tapable — c'est lui qui dit
+   combien il manque. Un bouton eteint ne dit rien, et le joueur cherche pourquoi. */
+#djVille .rang button.achat.cher{background:#ece3cd;color:#a2342b;border-color:#a2342b}
+#djVille .rang button.vendre{background:#e0c24a}
+/* LE DERNIER MOT DU COMPTOIR. Un refus doit se LIRE : « il manque 40 P » est une
+   information, un bouton qui ne reagit pas est un bug. */
+#djVille .dit{flex:none;display:none;padding:5px 7px;border-radius:6px;background:#17233a;
+  color:#ffd166;font:700 8.5px/1.3 var(--mono)}
+#djVille .dit.on{display:block}
+
 /* --- LA CARTE DE FIN --- */
 #djFin{position:absolute;inset:0;z-index:14;display:none;align-items:center;
   justify-content:center;padding:14px;background:#050810cc}

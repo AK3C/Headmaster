@@ -16,7 +16,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (637 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (665 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -62,3 +62,12 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   **`--force-prefers-reduced-motion`** : la page a deja la regle
   `@media (prefers-reduced-motion:reduce){*{transition:none!important}}`, les valeurs
   s'appliquent alors immediatement.
+- **UN BANC QUI PREND `moves[0]` POUR UNE ATTAQUE QUI FRAPPE.** `test/duo.js` abattait un
+  ennemi avec la premiere attaque du heros pour verifier qu'un K.O. ne casse pas le tour.
+  Depuis l'objectif 13 — les attaques de STATUT —, la premiere de Pikachu est **Charme**
+  (`cat: 'sta'`, puissance nulle) : elle baisse deux crans d'Attaque et ne retire pas un
+  point de vie. Le controle suivant (« ... et il est bien tombe ») echouait donc **a chaque
+  lancement**, sur un ennemi bien vivant et un jeu parfaitement juste — un banc rouge en
+  permanence ne dit plus rien de ce qu'on vient de modifier. Il prend maintenant la
+  premiere attaque **qui a de la puissance**. Regle : un banc ne choisit jamais une attaque
+  par son RANG dans le moveset, toujours par ce qu'elle fait.

@@ -2766,6 +2766,145 @@ function djBoutiquePose(e, etage, alea) {
   djDit(e, 'Une boutique ! Kecleon tient le comptoir.', 'bien');
 }
 
+/* ============================================ LE HUB ENTRE DEUX DESCENTES ===
+ *
+ * Ce qui se passe QUAND ON REMONTE : on depense l'argent rapporte, on range ce qu'on ne
+ * veut pas risquer, on repart. La Place Pokemon d'Explorers tient en trois comptoirs et
+ * un bouton, et c'est tout ce qu'on en prend — ni histoire, ni ami-zones : le palier
+ * reste le fil.
+ *
+ * TOUT EST ICI ET RIEN N'EST DANS L'ECRAN. Les gestes du hub sont des REGLES — un prix,
+ * une capacite, ce que le marchand etale — et la maison veut qu'elles vivent dans ce
+ * fichier meme quand le salon ne les appelle pas (il n'y a pas de hub en ligne : on
+ * entre directement dans la descente). La raison est le BANC : une regle ecrite dans
+ * `donjon-ecran.js` ne se verifie qu'a travers un faux DOM, celles-ci se verifient sur
+ * un objet nu.
+ *
+ * ELLES NE LISENT AUCUN GLOBAL. Chacune recoit la sauvegarde (`sv`) en argument plutot
+ * que d'aller chercher `DJ_SAUVE`, qui appartient a l'ecran : c'est la meme precaution
+ * que le `typeof` de `djSolde`, en plus solide — on ne peut pas oublier un argument.
+ */
+var DJ_STOCK_CASES = 32;   // le stockage : quatre sacs. Il ne se perd pas quand on tombe.
+var DJ_HUB_ETAL = 6;       // ce que la boutique du hub etale : trois fixes, trois tournants
+
+/* LE FOND DE COMMERCE. Les trois baies sont TOUJOURS sur l'etal, et c'est un choix, pas
+ * une commodite : le soin est la seule reponse aux degats qu'on prend, et une boutique
+ * qui n'en aurait pas ce jour-la renverrait le joueur dans le donjon les mains vides —
+ * il ne le lirait pas comme un tirage, mais comme un hub inutile. Le reste tourne avec le
+ * palier : c'est ce qui donne envie de remonter voir. */
+var DJ_HUB_FOND = ['oran', 'sitrus', 'pecha'];
+
+/** Le sac garde par la sauvegarde. Il est cree a la demande : une sauvegarde d'avant le
+ *  sac (ou effacee a la main) n'a ni l'un ni l'autre de ces deux champs. */
+function djHubSac(sv) {
+  if (!sv) return [];
+  if (!Array.isArray(sv.sac)) sv.sac = [];
+  return sv.sac;
+}
+
+/** Le STOCKAGE. C'est lui qui rend la defaite supportable (objectif 10) : le sac descend
+ *  avec l'equipe et se perd avec elle, le stockage reste a la maison. */
+function djHubStock(sv) {
+  if (!sv) return [];
+  if (!Array.isArray(sv.stock)) sv.stock = [];
+  return sv.stock;
+}
+
+function djHubArgent(sv) { return Math.max(0, Math.round((sv && sv.argent) || 0)); }
+
+/** Une copie d'objet, et rien de plus : le type de l'echarpe suit, l'ardoise de Kecleon
+ *  (`o.du`) ne suit PAS — on n'achete pas au hub une dette contractee dans le donjon. */
+function djObjetCopie(o) {
+  var c = { t: o.t };
+  if (o.ty) c.ty = o.ty;
+  return c;
+}
+
+/**
+ * CE QUE LA BOUTIQUE ETALE, tire sur le PALIER et non sur l'heure : deux ouvertures du
+ * hub dans la meme soiree doivent montrer le meme etal, sinon on ferme et on rouvre
+ * jusqu'a tomber sur l'orbe qu'on voulait. Il change quand le palier change — c'est le
+ * seul moment ou l'on a merite de voir autre chose.
+ */
+function djHubEtal(sv) {
+  var p = Math.max(1, Math.round((sv && sv.palier) || 1));
+  var alea = djGraine(p * 7919 + 13);
+  var l = [], vus = {};
+  DJ_HUB_FOND.forEach(function (id) {
+    if (!DJ_OBJETS[id]) return;
+    vus[id] = 1;
+    l.push(djObjetNeuf(id, alea));
+  });
+  for (var i = 0; i < DJ_TIRAGE.length * 8 && l.length < DJ_HUB_ETAL; i++) {
+    var id2 = DJ_TIRAGE[Math.floor(alea() * DJ_TIRAGE.length)];
+    if (vus[id2]) continue;
+    vus[id2] = 1;
+    l.push(djObjetNeuf(id2, alea));
+  }
+  return l;
+}
+
+/** Ou peut aller un objet de plus : le sac d'abord — c'est avec lui qu'on descend. */
+function djHubPlace(sv) {
+  if (djHubSac(sv).length < DJ_SAC_CASES) return 'sac';
+  if (djHubStock(sv).length < DJ_STOCK_CASES) return 'stock';
+  return '';
+}
+
+function djHubListe(sv, ou) { return ou === 'stock' ? djHubStock(sv) : djHubSac(sv); }
+
+/**
+ * ACHETER. L'etal ne se vide PAS : on peut prendre deux fois la meme baie sur la meme
+ * ligne. C'est une boutique et non un tapis de donjon — un stock a tenir dans la
+ * sauvegarde ferait de chaque achat une raison de plus de rouvrir le hub, sans rien
+ * ajouter au choix.
+ *
+ * Elle rend `{ok, dit}` : le refus doit se LIRE. « Il manque 40 P » est une information,
+ * un bouton qui ne reagit pas est un bug.
+ */
+function djHubAchete(sv, o) {
+  var f = djObjet(o);
+  if (!sv || !f) return { ok: false, dit: '' };
+  var prix = djPrix(o);
+  if (djHubArgent(sv) < prix) {
+    return { ok: false, dit: 'Il manque ' + (prix - djHubArgent(sv)) + ' P.' };
+  }
+  var ou = djHubPlace(sv);
+  if (!ou) return { ok: false, dit: 'Le sac et le stockage sont pleins.' };
+  sv.argent = djHubArgent(sv) - prix;
+  djHubListe(sv, ou).push(djObjetCopie(o));
+  return { ok: true, dit: djObjetNom(o) + ' — ' + prix + ' P'
+    + (ou === 'stock' ? ', rangé au stockage (sac plein).' : '.') };
+}
+
+/** REVENDRE, du sac ou du stockage, a la moitie du prix — `DJ_REVENTE`, le meme taux
+ *  qu'au comptoir de Kecleon : deux moities differentes pour le meme objet selon
+ *  l'endroit ou l'on se trouve, personne ne le retiendrait. */
+function djHubVend(sv, ou, i) {
+  var l = djHubListe(sv, ou), o = l[i];
+  if (!o || !djObjet(o)) return { ok: false, dit: '' };
+  var gain = Math.max(1, Math.round(djPrix(o) * DJ_REVENTE));
+  l.splice(i, 1);
+  sv.argent = djHubArgent(sv) + gain;
+  return { ok: true, dit: djObjetNom(o) + ' vendu — +' + gain + ' P.' };
+}
+
+/** RANGER et RESSORTIR, un seul verbe : l'objet va la ou il n'est pas. Le refus dit
+ *  LEQUEL des deux est plein — « ça ne marche pas » n'apprend rien. */
+function djHubBouge(sv, ou, i) {
+  var de = djHubListe(sv, ou), o = de[i];
+  if (!o || !djObjet(o)) return { ok: false, dit: '' };
+  var vers = ou === 'stock' ? 'sac' : 'stock';
+  var a = djHubListe(sv, vers);
+  var max = vers === 'stock' ? DJ_STOCK_CASES : DJ_SAC_CASES;
+  if (a.length >= max) {
+    return { ok: false, dit: vers === 'stock' ? 'Le stockage est plein.' : 'Le sac est plein.' };
+  }
+  de.splice(i, 1);
+  a.push(o);
+  return { ok: true, dit: djObjetNom(o) + (vers === 'stock' ? ' rangé au stockage.' : ' dans le sac.') };
+}
+
 /* ============================================================== LES PIEGES ===
  * Ils sont INVISIBLES tant qu'on n'a pas marche dessus — c'est ce qui en fait des pieges
  * et pas des obstacles. Une fois declenches ils restent affiches : on ne refait pas deux

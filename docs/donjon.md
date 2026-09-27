@@ -3,7 +3,7 @@
 Tout ce qui a ete paye une fois sur le donjon : la carte du code, la plaque du bas, la
 camera, le tour, les portees, la formule de degats, la difficulte, le gardien, le
 dormeur, la meteo, les critiques, les statuts, les crans de stats, le son, les movesets,
-le sac, l'argent.
+le sac, l'argent, le hub.
 A lire avant de toucher a `public/jeu/*.js`.
 
 - **LE DONJON MYSTERE N'EST PAS DANS `arcade.html`.** Il vit dans **`public/jeu/`** —
@@ -637,6 +637,62 @@ A lire avant de toucher a `public/jeu/*.js`.
     porte-bonheur (objectif 3) etaient ecrites sans effet depuis la livraison du sac :
     les deux sont entrees. Un controle du banc verifie maintenant que **tout** le
     catalogue est distribue.
+
+- **LE HUB, ET LE CHAMP DE SAUVEGARDE QU'IL A FAIT APPARAITRE** (objectif 9). Entre deux
+  descentes : l'argent, une boutique, un stockage, et DESCENDRE. Il **enveloppe** l'ecran
+  de choix (`#djChoix`) au lieu de le remplacer — une rangee (`#djHub`) sous le palier, un
+  comptoir (`#djVille`) qui se pose par-dessus le temps d'un achat : on voit son equipe
+  pendant qu'on depense, parce que c'est elle qui decide de l'achat.
+  - **`argent` ET `sac` ETAIENT ECRITS ET JAMAIS RELUS.** `djSolde` les pose dans
+    `DJ_SAUVE` depuis les objectifs 2 et 3, mais ils ne figuraient ni dans
+    `djSauveNeuve` ni dans `djSauveLit` : cette derniere repart de la sauvegarde neuve et
+    ne recopie que ce qu'elle connait, donc une descente bouclee avec 900 Poke et huit
+    objets rendait **un hub a zero au premier rechargement de la page**. Ca ne se voyait
+    pas : dans la meme session `DJ_SAUVE` est en memoire et tout semble tenir. Regle
+    generale — **un champ absent de `djSauveNeuve` est un champ qu'on oublie de relire**,
+    et c'est `djSauveLit` qui decide de ce qui survit a un F5, pas `djSauveEcrit`.
+  - **LE HUB EST UNE CINQUIEME ACCROCHE**, `djHubSauve()`, a cote des quatre de
+    `djChoixRend` (`djPoche`, `djChoixGarde`, `djChoixQui`, `djPalierInfo`). Elle rend
+    `null` dans `donjon-rendu.js` et n'est redefinie que par `donjon-ecran.js` : l'ecran
+    de l'ami ne montre donc ni rangee ni comptoir **sans qu'une seule ligne y teste le nom
+    de l'ecran**. Un `if (DUO)` aurait ete oublie a la deuxieme fonction.
+  - **LES GESTES SONT DES REGLES**, dans `donjon-regles.js` (`djHubEtal`, `djHubAchete`,
+    `djHubVend`, `djHubBouge`, `djHubPlace`), meme si le salon ne les appelle jamais — il
+    n'y a pas de hub en ligne. La raison n'est pas le reseau mais le BANC : une regle
+    ecrite dans `donjon-ecran.js` ne se verifie qu'a travers un faux DOM, celles-ci se
+    verifient sur un objet nu. Elles recoivent la sauvegarde **en argument** plutot que de
+    lire `DJ_SAUVE` : c'est le `typeof` de `djSolde`, en plus solide — on ne peut pas
+    oublier un argument.
+  - **L'ETAL EST TIRE SUR LE PALIER, pas sur l'heure.** Deux ouvertures du hub dans la
+    meme soiree montrent le meme etal ; sinon on ferme et on rouvre jusqu'a tomber sur
+    l'orbe qu'on voulait, et la boutique devient une machine a sous. Il change quand le
+    palier change — c'est le seul moment ou l'on a merite de voir autre chose. **Les trois
+    baies y sont toujours** (`DJ_HUB_FOND`) : le soin est la seule reponse aux degats
+    qu'on prend, et une boutique qui n'en aurait pas ce jour-la se lirait comme un hub
+    inutile, pas comme un tirage.
+  - **L'ETAL NE SE VIDE PAS** : on prend deux baies sur la meme ligne. Tenir un stock dans
+    la sauvegarde aurait ajoute une raison de rouvrir le hub sans rien ajouter au choix.
+  - **UN REFUS SE LIT.** Chaque geste rend `{ok, dit}` et le comptoir affiche la phrase
+    (`#djVilleD`) : « il manque 40 P » est une information, un bouton qui ne reagit pas
+    est un bug. Meme raison pour le bouton d'achat trop cher, qui reste **tapable** —
+    eteint, il ne dirait pas pourquoi.
+  - **SAC PLEIN, L'ACHAT VA AU STOCKAGE** plutot que d'etre refuse : on vient de payer.
+    C'est `djHubPlace`, le sac d'abord — c'est avec lui qu'on descend.
+  - **LE STOCKAGE NE SE PERD PAS QUAND ON TOMBE**, et c'est toute sa raison d'etre :
+    `djSolde` n'ecrit rien sur une descente perdue et ne touche jamais `sv.stock`.
+    L'objectif 10 s'appuiera dessus. **Ce qu'il reste a faire de son cote** : aujourd'hui
+    une descente perdue laisse `DJ_SAUVE.sac` tel que la derniere descente GAGNEE l'avait
+    laisse — on ne perd donc pas encore le sac en tombant, on perd seulement ce qu'on a
+    ramasse. Le hub rend ce trou visible, il ne le creuse pas.
+  - **UN COMPTOIR OUVERT PREND LE CLAVIER.** Sans la garde en tete du `keydown` de l'ecran
+    de choix, **entree DESCENDAIT depuis la boutique** : la partie partait derriere une
+    fenetre d'achat, avec l'argent qu'on etait en train de depenser. Et `echap` doit
+    s'arreter au comptoir : `arcade.html` rend le clavier a l'app sur cette touche, donc
+    la fenetre de l'arcade se repliait sur un achat interrompu (meme garde que
+    `djMenuOuvert`, deux lignes plus haut).
+  - Le **tableau des missions** (objectif 8) a sa place reservee : `djVilleComptoirs`
+    ajoute l'onglet le jour ou `djMissionsRend` existera, et pas avant — un onglet vide
+    est une promesse qu'on ne tient pas.
 
 - **QUATRE PIEGES DE PLUS, ET DEUX QU'ON N'A PAS ECRITS** (objectif 18). `DJ_PIEGES` en
   porte huit : pics, gaz soporifique, trappe et alarme, plus **explosion** (des degats

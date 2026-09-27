@@ -2383,6 +2383,216 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant),
       JSON.stringify(ctx.DJ_SAUVE) === avant);
 
+    /* ============================== LE HUB ENTRE DEUX DESCENTES (objectif 9) =====
+     * La recette de la feuille d'objectifs, jouee ligne par ligne : on remonte d'une
+     * descente avec 400 Poke, on achete deux baies, on range un orbe, on repart. Tout se
+     * verifie sur un objet nu — c'est la raison pour laquelle les gestes du hub sont des
+     * REGLES (`donjon-regles.js`) et non du code d'ecran.
+     */
+    {
+      const sv = neuve();
+      // L'ACCROCHE D'ABORD : sans sauvegarde, pas de hub. C'est ce qui garde l'ecran de
+      // l'ami identique a ce qu'il etait — le salon n'a ni argent ni stockage.
+      const vraiHub = ctx.djHubSauve;
+      ctx.djHubSauve = () => null;
+      ctx.djHubRend();
+      ok('pas de hub la ou il n y a pas de sauvegarde — l ecran de l ami ne change pas',
+        'rangee : ' + (el('djHub').className || 'aucune classe') + ' · ' + el('djHub').children.length + ' enfants',
+        !el('djHub').classList.contains('on') && el('djHub').children.length === 0);
+      ctx.djHubSauve = vraiHub;
+
+      sv.argent = 400;
+      ctx.djHubRend();
+      ok('... et la ou il y en a une, la rangee dit l argent rapporte',
+        el('djHub').textContent,
+        el('djHub').classList.contains('on') && el('djHub').textContent.indexOf('400 P') === 0);
+      /* Le compte est lu SUR LE BOUTON — dans son `<i>` et non dans son `textContent` :
+       * le faux DOM rend le texte pose a la main et ignore les enfants ajoutes apres
+       * (un vrai navigateur concatene les deux). Aller chercher l'enfant est donc la
+       * seule lecture qui dise la verite ici. */
+      const stockB = el('djHub').children.filter((b) => b.textContent === 'STOCKAGE')[0];
+      ok('... et le compte du stockage est SUR son bouton : il se lit sans l ouvrir',
+        'STOCKAGE ' + (stockB && stockB.children.length ? stockB.children[0].textContent : 'rien'),
+        !!stockB && stockB.children.length === 1
+          && stockB.children[0].textContent === '0/' + ctx.DJ_STOCK_CASES);
+
+      // L'ETAL. Tire sur le PALIER : deux ouvertures dans la meme soiree montrent le meme
+      // etal, sinon on ferme et on rouvre jusqu'a tomber sur l'orbe qu'on voulait.
+      const etal = ctx.djHubEtal(sv);
+      const baies = etal.filter((o) => ctx.DJ_OBJETS[o.t].f === 'baie').length;
+      ok('la boutique du hub etale six objets, dont toujours les trois baies',
+        etal.map((o) => o.t).join(', '),
+        etal.length === ctx.DJ_HUB_ETAL && baies >= 3);
+      ok('... le meme etal tant que le palier ne bouge pas',
+        'deux ouvertures identiques',
+        JSON.stringify(ctx.djHubEtal(sv)) === JSON.stringify(etal));
+      ok('... et un autre au palier suivant : c est ce qui donne envie de remonter',
+        ctx.djHubEtal({ palier: 2 }).map((o) => o.t).join(', '),
+        JSON.stringify(ctx.djHubEtal({ palier: 2 })) !== JSON.stringify(etal));
+
+      // ACHETER DEUX BAIES — la recette, au Poke pres.
+      const oran = etal.filter((o) => o.t === 'oran')[0];
+      const a1 = ctx.djHubAchete(sv, oran);
+      const a2 = ctx.djHubAchete(sv, oran);
+      ok('on achete deux fois la meme baie sur la meme ligne : l etal ne se vide pas',
+        a1.dit + ' | ' + a2.dit + ' · sac ' + sv.sac.length + ' · ' + sv.argent + ' P',
+        a1.ok && a2.ok && sv.sac.length === 2 && sv.argent === 400 - 2 * ctx.djPrix(oran));
+      // UN REFUS DOIT SE LIRE : un bouton qui ne reagit pas est un bug, « il manque 40 P »
+      // est une information.
+      sv.argent = 20;
+      const cher = ctx.djHubAchete(sv, oran);
+      ok('un achat trop cher dit combien il MANQUE, et ne prend rien',
+        cher.dit + ' · ' + sv.argent + ' P · sac ' + sv.sac.length,
+        !cher.ok && cher.dit.indexOf(String(ctx.djPrix(oran) - 20) + ' P') >= 0
+          && sv.argent === 20 && sv.sac.length === 2);
+      // SAC PLEIN : l'objet va au stockage plutot que d'etre refuse — on vient de payer.
+      sv.argent = 9999;
+      while (sv.sac.length < ctx.DJ_SAC_CASES) sv.sac.push({ t: 'oran' });
+      const plein = ctx.djHubAchete(sv, oran);
+      ok('sac plein, l achat descend au stockage au lieu d etre refuse',
+        plein.dit + ' · stock ' + sv.stock.length,
+        plein.ok && sv.sac.length === ctx.DJ_SAC_CASES && sv.stock.length === 1);
+      while (sv.stock.length < ctx.DJ_STOCK_CASES) sv.stock.push({ t: 'oran' });
+      const bloque = ctx.djHubAchete(sv, oran);
+      ok('... et les deux pleins, il refuse en le disant',
+        bloque.dit, !bloque.ok && /plein/.test(bloque.dit));
+
+      // RANGER UN ORBE, puis le reprendre : un seul verbe, l'objet va la ou il n'est pas.
+      sv.sac = [{ t: 'ovision' }];
+      sv.stock = [];
+      const range = ctx.djHubBouge(sv, 'sac', 0);
+      ok('ranger un orbe le sort du sac et le pose au stockage',
+        range.dit + ' · sac ' + sv.sac.length + ' · stock ' + sv.stock.length,
+        range.ok && sv.sac.length === 0 && sv.stock.length === 1 && sv.stock[0].t === 'ovision');
+      const reprend = ctx.djHubBouge(sv, 'stock', 0);
+      ok('... et le meme geste le reprend',
+        reprend.dit + ' · sac ' + sv.sac.length + ' · stock ' + sv.stock.length,
+        reprend.ok && sv.sac.length === 1 && sv.stock.length === 0);
+      sv.sac = [];
+      sv.stock = [{ t: 'ovision' }];
+      while (sv.sac.length < ctx.DJ_SAC_CASES) sv.sac.push({ t: 'oran' });
+      const refus = ctx.djHubBouge(sv, 'stock', 0);
+      ok('... il refuse quand la destination est pleine, et dit LAQUELLE',
+        refus.dit, !refus.ok && refus.dit.indexOf('sac') > 0 && sv.stock.length === 1);
+
+      // REVENDRE : la moitie, comme au comptoir de Kecleon — deux taux pour le meme
+      // objet selon l'endroit, personne ne le retiendrait.
+      sv.sac = [{ t: 'ovision' }];
+      sv.argent = 0;
+      const vendu = ctx.djHubVend(sv, 'sac', 0);
+      ok('revendre au hub rapporte la moitie, le meme taux qu au comptoir de Kecleon',
+        vendu.dit + ' · ' + sv.argent + ' P',
+        vendu.ok && sv.sac.length === 0
+          && sv.argent === Math.round(ctx.djPrix({ t: 'ovision' }) * ctx.DJ_REVENTE));
+
+      /* LE STOCKAGE NE SE PERD PAS QUAND ON TOMBE : c'est toute sa raison d'etre, et
+       * l'objectif 10 s'y appuiera. `djSolde` n'ecrit rien sur une descente perdue, donc
+       * il n'a rien a faire pour ca — mais il ne doit pas non plus l'effacer en passant. */
+      sv.stock = [{ t: 'osommeil' }];
+      sv.sac = [{ t: 'pecha' }];
+      const chute = boite(6, 8);
+      chute.sac = [{ t: 'oran' }];
+      chute.argent = 500;
+      ctx.djSolde(chute, false);
+      ok('le stockage est intact quand l equipe tombe — c est lui qui rend la defaite tenable',
+        'stock ' + JSON.stringify(ctx.DJ_SAUVE.stock),
+        ctx.DJ_SAUVE.stock.length === 1 && ctx.DJ_SAUVE.stock[0].t === 'osommeil');
+      const boucle = boite(5, 5);
+      boucle.sac = [{ t: 'sitrus' }, { t: 'bombe' }];
+      boucle.argent = 640;
+      ctx.djSolde(boucle, true);
+      ok('une descente bouclee rend le sac et l argent au hub, sans toucher au stockage',
+        'sac ' + ctx.DJ_SAUVE.sac.map((o) => o.t).join(', ') + ' · ' + ctx.DJ_SAUVE.argent
+          + ' P · stock ' + ctx.DJ_SAUVE.stock.length,
+        ctx.DJ_SAUVE.sac.length === 2 && ctx.DJ_SAUVE.argent === 640
+          && ctx.DJ_SAUVE.stock.length === 1);
+
+      /* ET LA RELECTURE DU DISQUE. `argent` et `sac` etaient ECRITS par `djSolde` depuis
+       * les objectifs 2 et 3, et ne figuraient dans aucune des deux fonctions de
+       * sauvegarde : `djSauveLit` repartait de `djSauveNeuve` et les jetait, donc une
+       * descente bouclee avec 900 P rendait un hub a zero au premier rechargement de la
+       * page. Le hub est ce qui rend ce trou visible. */
+      ctx.DJ_SAUVE.argent = 777;
+      ctx.DJ_SAUVE.sac = [{ t: 'oran' }];
+      ctx.DJ_SAUVE.stock = [{ t: 'ovision' }, { t: 'zorglub' }, { t: 'echarpe', ty: 'Fire' }];
+      ctx.djSauveEcrit();
+      const relu = ctx.djSauveLit();
+      ok('l argent, le sac et le stockage se relisent du disque — ils etaient ecrits et jamais relus',
+        relu.argent + ' P · sac ' + relu.sac.length + ' · stock ' + relu.stock.length,
+        relu.argent === 777 && relu.sac.length === 1 && relu.stock.length === 2);
+      ok('... et un objet que le catalogue ne connait plus est jete a la relecture',
+        relu.stock.map((o) => o.t + (o.ty ? ':' + o.ty : '')).join(', '),
+        relu.stock.length === 2 && relu.stock[1].ty === 'Fire');
+
+      /* LE COMPTOIR, dessine. Il vit dans `donjon-rendu.js` comme le sac : c'est la regle
+       * de la maison, et c'est ce qui permet de le verifier ici sans navigateur. */
+      ctx.DJ_SAUVE.argent = 400;
+      ctx.DJ_SAUVE.sac = [{ t: 'ovision' }];
+      ctx.DJ_SAUVE.stock = [];
+      ctx.djVilleOuvre('boutique');
+      ok('le comptoir s ouvre sur la boutique, une ligne par objet de l etal',
+        'fenetre : ' + el('djVille').classList.contains('on') + ' · '
+          + el('djVilleC').children.length + ' lignes',
+        el('djVille').classList.contains('on')
+          && el('djVilleC').children.length === ctx.DJ_HUB_ETAL);
+      ok('... et son entete rappelle le palier et l argent : la fenetre recouvre la rangee',
+        el('djVilleT').textContent,
+        /PALIER \d/.test(el('djVilleT').textContent)
+          && el('djVilleT').textContent.indexOf('400 P') > 0);
+      // taper un prix hors de portee ECRIT le refus dans la fenetre
+      ctx.DJ_SAUVE.argent = 0;
+      ctx.djVilleRend();
+      el('djVilleC').children[0].children[1].click();
+      ok('taper un prix qu on ne peut pas payer ecrit le refus dans la fenetre',
+        el('djVilleD').textContent,
+        el('djVilleD').classList.contains('on') && /manque/.test(el('djVilleD').textContent));
+      // le stockage montre LES DEUX listes : ranger est un mouvement entre elles
+      ctx.DJ_SAUVE.argent = 400;
+      ctx.djVilleOnglet('stock');
+      const titres = el('djVilleC').children.filter((c) => c.classList.contains('t'))
+        .map((c) => c.textContent);
+      ok('le stockage montre le sac ET le stockage : ranger est un mouvement entre les deux',
+        titres.join(' | '),
+        titres.length === 2 && titres[0].indexOf('SAC') === 0 && titres[1].indexOf('STOCKAGE') === 0);
+      const bouge = el('djVilleC').children.filter((c) => c.classList.contains('rang'))[0];
+      bouge.children[1].click();
+      ok('... et le bouton d une ligne du sac la range vraiment',
+        'sac ' + ctx.DJ_SAUVE.sac.length + ' · stock ' + ctx.DJ_SAUVE.stock.length,
+        ctx.DJ_SAUVE.sac.length === 0 && ctx.DJ_SAUVE.stock.length === 1);
+      ok('... l interrupteur VENDRE n existe qu au stockage, comme celui du sac au comptoir',
+        'onglets : ' + el('djVilleO').children.map((b) => b.textContent).join('/'),
+        el('djVilleO').children.some((b) => b.classList.contains('v')));
+      ctx.djVilleOnglet('boutique');
+      ok('... et il disparait des qu on passe a la boutique',
+        'onglets : ' + el('djVilleO').children.map((b) => b.textContent).join('/'),
+        !el('djVilleO').children.some((b) => b.classList.contains('v')));
+
+      /* LE CLAVIER. Sans garde, entree DESCENDAIT depuis la boutique : la partie partait
+       * derriere une fenetre d'achat, avec l'argent qu'on etait en train de depenser. */
+      el('djChoix').classList.add('on');
+      const vraiLance = ctx.djLance;
+      let partis = 0;
+      ctx.djLance = () => { partis++; };
+      const tape = (code) => (ECOUTE.keydown || []).forEach((fn) => fn({
+        code, key: code === 'Enter' ? 'Enter' : 'Escape', preventDefault() {}, target: {},
+      }));
+      ctx.djVilleOuvre('boutique');
+      tape('Enter');
+      ok('entree ne descend pas depuis un comptoir ouvert',
+        'departs : ' + partis + ' · comptoir : ' + ctx.djVilleOuvert(),
+        partis === 0 && ctx.djVilleOuvert());
+      tape('Escape');
+      ok('... echap ferme le comptoir, et lui seul',
+        'comptoir : ' + ctx.djVilleOuvert() + ' · rendu a l app : ' + PINCE.length,
+        !ctx.djVilleOuvert());
+      tape('Enter');
+      ok('... et entree redescend une fois le comptoir ferme',
+        'departs : ' + partis, partis === 1);
+      ctx.djLance = vraiLance;
+      el('djChoix').classList.remove('on');
+      neuve();
+    }
+
     /* =========================================== LE DORMEUR DU DONJON ==========
      * ON NE RECRUTE PLUS EN TUANT. Un ennemi battu demandait a suivre une fois sur
      * cinq : le seul moyen d'agrandir l'equipe etait donc de vider l'etage, c'est-a-dire

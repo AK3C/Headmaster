@@ -37,7 +37,7 @@ Points a ne jamais perdre de vue :
   qui le tape, la commande contenant elle-meme le motif : ecrire `[s]erver.js`.
 - **NE LIS JAMAIS UN GROS FICHIER EN ENTIER.** `public/index.html` fait **427 ko**,
   `server.js` 344, `public/notes.html` 255, `public/code.html` 207,
-  `public/jeu/donjon-rendu.js` 168, `donjon-regles.js` 160, `public/arcade.html` 120. Un
+  `public/jeu/donjon-rendu.js` 199, `donjon-regles.js` 177, `public/arcade.html` 121. Un
   `cat` de l'un d'eux coute entre 30 000 et 120 000 jetons **pour changer vingt lignes**,
   et il faudra les repayer au tour suivant. La facon de travailler ici :
   `grep -n '<ce que je cherche>' <fichier>` pour trouver l'endroit, puis

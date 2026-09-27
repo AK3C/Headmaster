@@ -316,7 +316,35 @@ function djSauveNeuve() {
     palier: 1, finis: 0,
     equipe: { pikachu: { n: 5, xp: 0 }, kubfu: { n: 5, xp: 0 } },
     choix: { 1: 'pikachu', 2: 'kubfu' },
+    /* LES TROIS CHAMPS DU HUB, ecrits ici meme vides : `argent` et `sac` existaient deja
+     * (`djSolde` les pose), mais ne figuraient dans AUCUNE des deux fonctions de
+     * sauvegarde — donc `djSauveLit` les jetait, et une descente bouclee avec 900 P
+     * rendait un hub a zero au premier rechargement de la page. Un champ qui n'est pas
+     * dans la sauvegarde neuve est un champ qu'on oublie de relire. */
+    argent: 0, sac: [], stock: [],
   };
+}
+
+/** UN OBJET RELU DU DISQUE. C'est du localStorage : n'importe quoi a pu l'ecrire, et un
+ *  identifiant inconnu ne doit pas arriver jusqu'au rendu, qui afficherait « ? ». */
+function djObjetRelu(o) {
+  if (!o || typeof o !== 'object') return null;
+  var t = String(o.t || '');
+  if (!DJ_OBJETS[t]) return null;
+  var c = { t: t };
+  if (o.ty) c.ty = String(o.ty);
+  return c;
+}
+
+/** Une liste d'objets relue, bornee a ses cases. */
+function djObjetsRelus(v, max) {
+  if (!Array.isArray(v)) return [];
+  var l = [];
+  v.forEach(function (o) {
+    var c = djObjetRelu(o);
+    if (c && l.length < max) l.push(c);
+  });
+  return l;
 }
 
 /** Relire la sauvegarde en se mefiant d'elle : c'est du localStorage, donc du texte que
@@ -340,6 +368,13 @@ function djSauveLit() {
       });
     }
     if (v.choix && v.choix[1] && v.choix[2]) s.choix = { 1: String(v.choix[1]), 2: String(v.choix[2]) };
+    /* L'ARGENT, LE SAC ET LE STOCKAGE. Les deux premiers etaient ECRITS par `djSolde` et
+     * jamais relus : la sauvegarde du disque les portait, cette fonction les jetait en
+     * repartant de `djSauveNeuve`, et l'on retrouvait un sac vide et zero Poke a chaque
+     * ouverture de l'onglet. Le hub rend ce trou visible — il n'aurait rien a montrer. */
+    if (+v.argent > 0) s.argent = Math.round(+v.argent);
+    s.sac = djObjetsRelus(v.sac, DJ_SAC_CASES);
+    s.stock = djObjetsRelus(v.stock, DJ_STOCK_CASES);
   }
   DJ_SAUVE = s;
   return s;
@@ -380,6 +415,12 @@ function djChoixQui(n) {
   if (n === 1) return DJ_SOLO ? 'TOI · STYLET' : 'JOUEUR 1 · STYLET';
   return DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES';
 }
+
+/* LA CINQUIEME ACCROCHE — le hub. Il n'existe qu'ici : en ligne on entre directement dans
+ * la descente, et le salon n'a ni argent ni stockage a garder. `djHubSauve` rend `null`
+ * dans `donjon-rendu.js`, donc la rangee et la fenetre restent absentes chez l'ami sans
+ * qu'une seule ligne y teste le nom de l'ecran. */
+function djHubSauve() { return DJ_SAUVE || djSauveLit(); }
 
 function djPalierInfo() {
   var sv = DJ_SAUVE || djSauveLit();
@@ -428,6 +469,9 @@ async function djOuvre(mode) {
 async function djLance() {
   var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
   djChoixGarde();
+  // LE COMPTOIR NE SURVIT PAS AU DEPART : reste ouvert, il se retrouverait par-dessus le
+  // donjon au premier tour (meme faute que le menu de pause laisse ouvert sous la carte de fin).
+  djVilleFerme();
   $('#djChoix').classList.remove('on');
   var fin = $('#djFin');
   if (fin) fin.classList.remove('on');
@@ -547,6 +591,7 @@ function djRejoue() {
 
 function djFerme() {
   djMenuFerme();
+  djVilleFerme();
   djDoigtArrete();
   djBatArrete();
   DJ = null;
@@ -743,6 +788,16 @@ if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
  */
 addEventListener('keydown', function (ev) {
   if (!$('#djChoix') || !$('#djChoix').classList.contains('on')) return;
+  /* UN COMPTOIR OUVERT PREND LE CLAVIER, et c'est la premiere chose a regler : sans cette
+   * garde, entree DESCENDAIT depuis la boutique — la partie partait derriere une fenetre
+   * d'achat, et l'on perdait l'argent qu'on etait en train de depenser. Echap ferme. */
+  if (typeof djVilleOuvert === 'function' && djVilleOuvert()) {
+    if (ev.code === 'Escape' || String(ev.key || '').toLowerCase() === 'escape') {
+      ev.preventDefault();
+      djVilleFerme();
+    }
+    return;
+  }
   var par = djParRangee();
   var t = {
     ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
