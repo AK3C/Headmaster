@@ -784,11 +784,12 @@ Points a ne jamais perdre de vue :
     `djAttaquesRend` : l'ami a tout gratuitement. La fenetre recouvre la PLAQUE seule —
     elle est posee dans `#djBas`, pas dans `#dj` : on choisit un objet en regardant
     encore ou en est l'ennemi qui approche.
-  - **DEUX OBJETS TENUS SONT ECRITS MAIS PAS DISTRIBUES** : les lunettes attendent
-    l'objectif 12 (pas de rate a empecher aujourd'hui), la piece porte-bonheur
-    l'objectif 3 (pas d'argent a ramasser). Les poser donnerait deux objets qu'on
-    equipe et qui ne font RIEN — la faute que la feuille nomme elle-meme a propos des
-    talents. Un controle du banc verrouille leur absence du tirage.
+  - **DEUX OBJETS TENUS ONT ETE ECRITS SANS ETRE DISTRIBUES**, faute d'une mecanique a
+    laquelle s'accrocher : les lunettes (« ne rate plus jamais ») attendaient qu'un
+    rate existe, la piece porte-bonheur qu'il y ait de l'argent a ramasser. Les
+    objectifs 12 et 3 les ont fait entrer le meme jour. La regle qui les tenait dehors
+    vaut pour la suite, et le banc la verrouille : un objet qu'on equipe et qui ne fait
+    RIEN est pire que pas d'objet du tout.
 - **CHAQUE ATTAQUE PEUT RATER** (objectif 12). Il n'y avait pas de champ de precision
   du tout : tout touchait, toujours, des deux cotes. Le travail est d'abord dans le
   TUYAU — `bin/moves-pmd.js` lit la colonne « Total Acc. (M) » de la ROM (et pas une

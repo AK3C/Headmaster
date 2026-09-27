@@ -1,10 +1,10 @@
 # Donjon Mystere — feuille d'objectifs
 
 Ce qui manque au donjon par rapport aux vrais jeux, et qu'Antoine a retenu les 25 et
-26 septembre 2026. Dix-sept objectifs, numerotes **comme les listes d'origine** pour
+26 septembre 2026. Dix-neuf objectifs, numerotes **comme les listes d'origine** pour
 qu'on s'y retrouve en relisant la conversation : 2, 3, 4, 5, 6, 8, 9, 10, puis 11, 12,
-13, 14, 15, 18, 20, puis 38 (le menu, venu de la deuxieme liste) et 41 (les biomes, de
-la troisieme).
+13, 14, 15, 18, 20, puis 38 (le menu, venu de la deuxieme liste), 41 (les biomes, de la
+troisieme), et 42 / 43, demandes directement le 26 septembre.
 
 **Ce qui n'est PAS demande, et qu'on n'ecrit donc pas** :
 
@@ -86,9 +86,9 @@ grep -n '^## [0-9]' OBJECTIFS-DONJON.md
 
 ---
 
-## Ce qui vaut pour les dix-sept
+## Ce qui vaut pour les dix-neuf
 
-Aucun de ces dix-sept chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
+Aucun de ces dix-neuf chantiers n'est libre de ces contraintes. Elles ont toutes ete payees
 une fois, elles sont dans `CLAUDE.md`, et on les rappelle ici parce qu'un objet au sol
 ou une meteo les touche toutes les quatre.
 
@@ -151,7 +151,7 @@ remonter ses PV, et l'ami voit la meme chose sur son ecran.
 
 ---
 
-## 3 — L'argent et la boutique Kecleon  ·  LONG  ·  PRIS — Aggron 25/09 12:04
+## 3 — L'argent et la boutique Kecleon  ·  LONG  ·  FAIT — 0a1feb0
 
 **Le vrai jeu.** Des Poke au sol, un Kecleon par donjon qui vend et rachete, et la regle
 qui fait toute l'histoire : sortir de sa salle avec un objet non paye le rend hostile,
@@ -362,7 +362,7 @@ l'ami le voit pareil.
 
 ---
 
-## 12 — La precision et l'esquive  ·  COURT  ·  PRIS — Aggron 25/09 12:04
+## 12 — La precision et l'esquive  ·  COURT  ·  FAIT — 0e5ccb9
 
 **Le vrai jeu.** Chaque attaque a une precision, on rate, on esquive, et Fatal-Foudre se
 paie en incertitude ce qu'il rend en degats.
@@ -666,6 +666,101 @@ nom, et l'on ne croise ni Magneti dans le lac, ni Magicarpe dans la centrale.
 
 ---
 
+## 42 — Les recrues montent de niveau a la maison  ·  LONG  ·  LIBRE
+
+**Le probleme.** L'equipe qui descend est de deux, et le vivier en compte des dizaines
+(le dormeur de chaque donjon s'y ajoute). Un Pokemon qu'on ne sort pas reste au niveau ou
+on l'a laisse : au dixieme palier, tout le vivier est injouable et l'on redescend
+toujours avec les deux memes. C'est le contraire de ce que le recrutement promet.
+
+**Ce qu'on veut.** Un donjon **BOUCLE** verse a **chaque absent 70 % de l'experience
+recoltee pendant la descente**. Trois regles avec, et chacune repare un effet de bord :
+
+1. **Ils NE MONTENT QUE, ils n'evoluent pas.** L'evolution reste un acte : on emmene le
+   Pokemon dans un donjon, et elle se joue la, avec sa scene. Un vivier qui evoluerait
+   tout seul pendant qu'on regarde ailleurs, c'est la seule ceremonie du jeu qu'on
+   raterait a coup sur.
+2. **Chaque attaque apprise en montant remplace LA PLUS FAIBLE des quatre**, par
+   puissance. Personne n'est la pour choisir — c'est l'objectif 15 qui donne le choix,
+   et seulement aux presents.
+3. **Rien n'est verse quand on tombe.** `djSolde` ne credite que sur `gagne`, comme les
+   niveaux, l'argent et le sac. Le donjon est un pari, il le reste.
+
+**Ce que ca donne, mesure.** Une descente de dix etages, quatre ennemis par etage, une
+equipe de niveau 12 : la recolte vaut **2 320 points**, donc **1 624** pour chaque absent.
+Les seuils du niveau 12 au 17 valant 565, 639, 717, 798, 882 et 969, **un absent prend
+deux niveaux par donjon boucle** — le rythme de ceux qui jouent, sans les depasser.
+C'est le chiffre a bouger si le vivier decroche ou s'emballe.
+
+**LE PREREQUIS QUI PORTE TOUT L'OBJECTIF : la sauvegarde ne garde AUCUNE attaque.**
+`DJ_SAUVE.equipe[espece]` vaut `{ n, xp, s }` — niveau, experience, chromatique — et les
+quatre attaques sont **RECALCULEES** a chaque fois par `djMovesDe(id, niveau)`, « les
+quatre dernieres apprises ». Tant que c'est vrai, « la nouvelle remplace la plus faible »
+ne veut rien dire : au prochain chargement, la liste redevient celle du niveau. Il faut
+donc **ranger le repertoire dans la sauvegarde** (`m: [ids]`), et c'est le vrai morceau
+de ce chantier.
+
+Deux consequences a ne pas manquer :
+
+- **une vieille sauvegarde n'a pas de `m`.** Celle d'Antoine tourne depuis des jours :
+  l'absence du champ doit retomber sur `djMovesDe`, pas rendre un Pokemon sans attaques ;
+- **l'objectif 15 a besoin du meme champ** (il est PRIS). Le premier des deux qui atterrit
+  l'ecrit, le second le lit — se croiser la-dessus, c'est deux formats de sauvegarde.
+
+**Ou ca vit.** Le compte dans les regles (`e.xpRecolte`, accumule par `djXp` — le meme
+endroit qui distribue deja aux presents), le versement dans **`djSolde`**, derriere le
+`typeof DJ_SAUVE` qui y est deja : le salon du duo n'a pas de sauvegarde
+(`duo-client.js` n'en porte aucune trace) et ne doit rien crediter.
+
+**Fait quand** : on boucle un donjon avec deux heros, on ouvre l'ecran d'accueil, et tout
+le vivier a pris deux niveaux — sans qu'aucun ait evolue.
+
+---
+
+## 43 — Le Maitre des Capacites, sur l'ecran d'accueil  ·  LONG  ·  LIBRE
+
+**Le vrai jeu.** Le Maitre des Capacites reapprend contre monnaie ce qu'un Pokemon a
+oublie, et la boutique d'Elekable arrange les attaques entre deux expeditions. On y va
+AVANT de partir, jamais pendant.
+
+**Ce qu'on veut.** Sur l'ecran d'accueil (`#djChoix`, celui ou l'on choisit ses deux
+Pokemon), taper une vignette ouvre son repertoire :
+
+- **les quatre qu'il connait** — a reordonner, a retirer ;
+- **tout ce qu'il pourrait savoir a son niveau** — la table est deja chargee
+  (`DJ_APPRIS[espece]`, par `djApprendCharge`), il suffit de retirer les quatre connues ;
+- **reapprendre coute de l'or** : **100 Poke** par capacite, pris sur `DJ_SAUVE.argent`
+  que l'objectif 3 a livre. Reordonner et oublier sont **gratuits** — on ne fait pas
+  payer le rangement. Le chiffre est le bouton de reglage : trop bas, on recompose son
+  equipe a chaque retour ; trop haut, on ne s'en sert jamais.
+
+**Pourquoi maintenant, et pas avant.** Depuis l'objectif 42 les recrues montent seules, et
+la regle automatique — « la nouvelle remplace la plus faible » — finit par jeter quelque
+chose qu'on voulait garder. Cet ecran est la reparation de cette regle : elle decide vite
+et sans nous, on la corrige ici, calmement, contre une piece.
+
+**Le meme prerequis que 42**, et c'est la seule chose a lire avant de commencer : la
+sauvegarde doit **garder le repertoire** (`DJ_SAUVE.equipe[espece].m`). Sans lui, tout ce
+qu'on compose ici est efface au premier `djMovesDe`, qui recalcule les quatre attaques
+depuis le niveau. Si 42 ou 15 a deja atterri, le champ existe : on le lit, on ne le
+reinvente pas.
+
+**Trois details qui ne se devinent pas.**
+
+- **Le dessin va dans `donjon-rendu.js`**, a cote de `djChoixRend` : l'ecran de choix est
+  partage avec le jeu en ligne, et la regle payee trois fois vaut ici aussi.
+- **Quatre cases, jamais cinq.** Reapprendre alors que les quatre sont pleines demande
+  laquelle part — c'est le meme geste que l'objectif 15 propose en donjon, et il faut
+  qu'il se lise pareil aux deux endroits.
+- **On ne depense pas ce qu'on n'a pas** : le bouton s'eteint sous 100 Poke, il ne rend
+  pas une erreur apres coup. Et l'argent depense s'ecrit dans la sauvegarde **tout de
+  suite** — on peut fermer l'app entre deux achats.
+
+**Fait quand** : on rend a un Pokemon une attaque qu'il avait oubliee, on la range en
+premiere case, on redescend, et elle est bien la sur la plaque.
+
+---
+
 ## Ordre de marche
 
 Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
@@ -690,8 +785,14 @@ que tout s'y accroche :
 9. **18 — les pieges** et **5 — la meteo** : courts, independants, bons pour combler
    entre deux gros chantiers.
 
-**Seuls dans leur coin**, a prendre n'importe quand : **15 — gerer ses attaques**,
-**20 — le son**, **38 — le menu de pause** et **41 — les dix biomes**. Le 38 attend
+**La chaine du REPERTOIRE**, nee le 26 septembre : **15**, **42** et **43** ont besoin du
+MEME champ dans la sauvegarde — les quatre attaques d'un Pokemon, qui aujourd'hui sont
+recalculees depuis son niveau et ne se gardent nulle part. Le premier qui atterrit
+l'ecrit, les deux autres le lisent. 42 avant 43 : la regle automatique doit exister avant
+l'ecran qui la corrige.
+
+**Seuls dans leur coin**, a prendre n'importe quand : **20 — le son**,
+**38 — le menu de pause** et **41 — les dix biomes**. Le 38 attend
 quand meme le **2** (le sac lui donne sa fenetre a copier) et gagne a passer apres le
 **13**, dont les crans de stats s'affichent sur la fiche d'equipe. Ce dernier ne touche que la palette
 (`donjon-rendu.js`) et le rangement des especes (`server.js`) : il ne croise aucune des
