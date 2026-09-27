@@ -926,6 +926,11 @@ function jsonAmont(chemin) {
     let m = (e.acteurs || []).find((a) => a.k === 'ennemi');
     if (!m) { m = ctx.djEnnemi(e, e.etage); e.acteurs.push(m); }
     m.x = h.x + 1; m.y = h.y; m.pv = 1;      // colle au heros, a un souffle de la mort
+    /* LE COUP NE DOIT PAS POUVOIR RATER. Depuis l'objectif 12, `djFrappe` tire la
+     * precision : ce controle-la echouait environ une fois sur cinq, sur un ennemi
+     * encore debout — un banc qui crie au loup une fois sur cinq n'est plus un banc.
+     * Ce qu'on mesure ici, c'est qu'abattre ne CASSE pas le tour, pas le tirage. */
+    h.moves[0].pr = 100;
     let casse = '';
     try { ctx.DJ = e; ctx.djFrappe(e, h, m, h.moves[0]); } catch (err) { casse = String(err.message); }
     ok('abattre un ennemi ne casse pas le tour', casse, '');
