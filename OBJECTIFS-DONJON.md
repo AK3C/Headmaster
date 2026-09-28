@@ -334,7 +334,7 @@ promesse qu'on ne tient pas.
 
 ---
 
-## 10 — La defaite qui coute (sans secours)  ·  COURT  ·  LIBRE
+## 10 — La defaite qui coute (sans secours)  ·  COURT  ·  PRIS — Gallade 28/09 00:00 (nuit)
 
 **Le vrai jeu.** Tomber, c'est perdre l'argent porte et tout le sac, etre renvoye a la
 base — et pouvoir etre secouru par un ami qui vient chercher nos affaires.
