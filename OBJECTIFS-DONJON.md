@@ -454,7 +454,7 @@ deja a zero pixel avant cet objectif).
 
 ---
 
-## 14 — Les talents  ·  LONG  ·  PRIS — Swampert 28/09 00:30 (nuit)
+## 14 — Les talents  ·  LONG  ·  FAIT — c9d7bc5
 
 **Le vrai jeu.** Intimidation, Levitation, Torrent, Statik : c'est ce qui donne une
 personnalite a une espece au-dela de ses chiffres.
