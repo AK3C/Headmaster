@@ -3,7 +3,7 @@
 Tout ce qui a ete paye une fois sur le donjon : la carte du code, la plaque du bas, la
 camera, le tour, les portees, la formule de degats, la difficulte, le gardien, le
 dormeur, la meteo, les critiques, les statuts, les crans de stats, le son, les movesets,
-le sac, l'argent, le hub.
+le sac, l'argent, le hub, la defaite.
 A lire avant de toucher a `public/jeu/*.js`.
 
 - **LE DONJON MYSTERE N'EST PAS DANS `arcade.html`.** Il vit dans **`public/jeu/`** —
@@ -679,11 +679,10 @@ A lire avant de toucher a `public/jeu/*.js`.
   - **SAC PLEIN, L'ACHAT VA AU STOCKAGE** plutot que d'etre refuse : on vient de payer.
     C'est `djHubPlace`, le sac d'abord — c'est avec lui qu'on descend.
   - **LE STOCKAGE NE SE PERD PAS QUAND ON TOMBE**, et c'est toute sa raison d'etre :
-    `djSolde` n'ecrit rien sur une descente perdue et ne touche jamais `sv.stock`.
-    L'objectif 10 s'appuiera dessus. **Ce qu'il reste a faire de son cote** : aujourd'hui
-    une descente perdue laisse `DJ_SAUVE.sac` tel que la derniere descente GAGNEE l'avait
-    laisse — on ne perd donc pas encore le sac en tombant, on perd seulement ce qu'on a
-    ramasse. Le hub rend ce trou visible, il ne le creuse pas.
+    `djPerteEncaisse` ne connait que `sac` et `argent`, jamais `sv.stock`. L'objectif 10
+    s'appuie dessus : c'est le stockage qui rend la defaite tenable, et c'est pour ca qu'il
+    existe. (Le trou que le hub avait rendu visible — une descente perdue laissait
+    `DJ_SAUVE.sac` tel que la derniere descente GAGNEE l'avait laisse — est bouche depuis.)
   - **UN COMPTOIR OUVERT PREND LE CLAVIER.** Sans la garde en tete du `keydown` de l'ecran
     de choix, **entree DESCENDAIT depuis la boutique** : la partie partait derriere une
     fenetre d'achat, avec l'argent qu'on etait en train de depenser. Et `echap` doit
@@ -693,6 +692,53 @@ A lire avant de toucher a `public/jeu/*.js`.
   - Le **tableau des missions** (objectif 8) a sa place reservee : `djVilleComptoirs`
     ajoute l'onglet le jour ou `djMissionsRend` existera, et pas avant — un onglet vide
     est une promesse qu'on ne tient pas.
+
+- **LA DEFAITE QUI COUTE** (objectif 10). Tomber prend **l'argent porte et le sac
+  entier** ; le **stockage du hub** ne bouge pas, et c'est toute la manoeuvre a apprendre —
+  la meme que dans le vrai jeu : on ne descend pas avec tout ce qu'on possede. Aucune
+  lettre de detresse, aucun ami qui vient chercher nos affaires : c'est du multi
+  asynchrone, et on n'en a pas.
+  - **JUSQU'ICI UNE DEFAITE NE PERDAIT QUE CE QU'ON AVAIT RAMASSE.** `djSolde` sortait au
+    premier `return` sur une descente perdue, donc `DJ_SAUVE.sac` et `DJ_SAUVE.argent`
+    restaient tels que la derniere descente **gagnee** les avait laisses : on redescendait
+    avec le meme sac, indefiniment, et le stockage ne servait a rien. Le trou etait
+    silencieux parce qu'il ressemblait a la regle — « perdu n'ecrit rien » etait vrai a la
+    lettre et faux dans l'intention.
+  - **DEUX FONCTIONS, PARCE QU'ELLES NE PARLENT PAS A LA MEME CHOSE.** `djPerte(e)` dresse
+    la facture sur la PARTIE (argent, sac, objets tenus) et ne touche a rien ;
+    `djPerteEncaisse(sv)` l'encaisse sur la sauvegarde qu'on lui PASSE, comme les gestes du
+    hub et pour la meme raison — ca se verifie sur un objet nu, sans faux DOM. Elle ne
+    connait que `sac` et `argent` : `sv.stock` n'est pas dans son vocabulaire, ce qui est
+    plus solide qu'une ligne de commentaire disant de ne pas y toucher.
+  - **LA FACTURE SE DRESSE AVANT LES `typeof`**, et c'est la seule facon qu'elle arrive
+    chez l'ami : les trois `return` du haut de `djSolde` sont justement ceux que prend le
+    salon, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. Ecrite plus bas, la punition n'aurait existe
+    qu'en solo — et personne ne l'aurait vu, l'ecran de fin de `duo.html` n'etant pas celui
+    qu'on regarde en developpant.
+  - **UNE DEFAITE ECRIT SUR LE DISQUE**, ce qui n'etait jamais arrive : `djSauveEcrit` est
+    appelee dans la branche perdue. Sans elle, un `F5` ramenait le sac qu'on venait de
+    perdre — le meme trou que `argent` et `sac` jamais relus (objectif 9), a l'envers.
+    Consequence sur le banc : `test/duo.js` attendait qu'aucun fichier n'existe apres une
+    defaite. Il en existe un desormais, et c'est la perte qu'il met a l'abri.
+  - **LES LIGNES DE LA CARTE DE FIN VIVENT DANS `donjon-rendu.js`** (`djPerteLignes`), pas
+    dans l'ecran : les DEUX ecrans de fin les affichent — `djFinRend` (arcade) et `duoFin`
+    (l'ami). C'est la regle de la maison, deja payee trois fois sur la plaque du bas. Ce
+    qui est partage, c'est le TEXTE (`{t, v, c}`) et non le balisage : une liste
+    `<li><span><i>` d'un cote, des `<div>` de journal de l'autre.
+  - **LA DERNIERE LIGNE DIT CE QUI RESTE** — « le stockage du hub est intact ». Le moment
+    ou l'on paie est le seul ou la manoeuvre s'apprend ; une carte de fin qui n'annonce que
+    des pertes n'enseigne pas a s'en proteger. Et les mains vides, elle le dit aussi
+    (« Rien a perdre : ni argent, ni objet ») : une carte muette se lit comme un bug.
+  - **CE QU'ON N'A PAS TOUCHE, ET LE POINT A TRANCHER.** La feuille dit « les niveaux
+    gagnes restent (c'est deja le cas) » — au sens ou rien n'est **rembobine** : l'equipe
+    ressort au niveau de la derniere descente BOUCLEE, et les niveaux pris pendant la
+    descente perdue ne sont pas credites. C'est le comportement d'avant, garde tel quel
+    parce que la parenthese demande de ne pas y toucher. Si Antoine voulait le vrai jeu —
+    ou l'on garde ses niveaux en tombant —, ce serait un objectif a lui seul : il retire au
+    palier la moitie de ce qui fait hesiter. **Meme remarque pour l'argent** : il n'y a pas
+    de banque, tout l'argent est porte, donc tomber le perd en entier. Une banque au hub
+    (le pendant du stockage pour l'argent) donnerait un sens plein a « l'argent PORTE » —
+    elle n'est pas dans l'objectif 10.
 
 - **QUATRE PIEGES DE PLUS, ET DEUX QU'ON N'A PAS ECRITS** (objectif 18). `DJ_PIEGES` en
   porte huit : pics, gaz soporifique, trappe et alarme, plus **explosion** (des degats

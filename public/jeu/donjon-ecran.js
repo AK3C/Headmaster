@@ -517,6 +517,11 @@ async function djLance() {
  * descente gagnee ecrit les niveaux, les recrues et le palier suivant ; une descente
  * perdue n'ecrit rien, et il faut le lire noir sur blanc plutot que de le deviner en
  * retrouvant son equipe au niveau d'avant.
+ *
+ * ET DEPUIS L'OBJECTIF 10, ELLE DIT CE QU'ON A PAYE : l'argent porte et chaque objet
+ * perdu, poste par poste (`djPerteLignes`, dans `donjon-rendu.js` — l'ecran de l'ami
+ * affiche la meme facture). Une punition qu'on ne lit pas n'en est pas une : on retrouvait
+ * son sac vide au hub sans savoir a quel moment il s'etait vide.
  */
 function djFinRend() {
   // LA CARTE DE FIN PASSE DEVANT TOUT : un menu reste ouvert dessous se retrouverait
@@ -534,8 +539,9 @@ function djFinRend() {
   p.textContent = gagne
     ? 'Le gardien du ' + DJ.etage + 'e étage est tombé. Progression enregistrée — le prochain donjon '
       + 'commence à l\'étage ' + djProfondeur(g.palier || 1) + '.'
-    : 'Tombés à l\'étage ' + DJ.etage + '. Rien n\'est gardé de cette descente : ni les niveaux '
-      + 'pris, ni les recrues. On repart du palier ' + ((DJ_SAUVE && DJ_SAUVE.palier) || 1) + '.';
+    : 'Tombés à l\'étage ' + DJ.etage + '. L\'argent porté et le sac sont perdus ; rien n\'est '
+      + 'gardé de cette descente, ni les niveaux pris, ni les recrues. On repart du palier '
+      + ((DJ_SAUVE && DJ_SAUVE.palier) || 1) + '.';
   c.append(h, p);
   var lignes = [];
   g.niveaux.forEach(function (x) {
@@ -544,11 +550,19 @@ function djFinRend() {
   g.recrues.forEach(function (x) {
     lignes.push({ t: x.nom + (x.neuf ? ' rejoint l\'équipe' : ''), v: 'niv. ' + x.n, neuf: x.neuf });
   });
+  // LA FACTURE DE LA CHUTE prend la place des gains, qui sont vides par construction sur
+  // une descente perdue. Les lignes viennent de `donjon-rendu.js` : l'ami lit les memes.
+  if (!gagne) {
+    djPerteLignes(g).forEach(function (x) {
+      lignes.push({ t: x.t, v: x.v, mal: x.c === 'mal', neuf: x.c === 'bien' });
+    });
+  }
   if (lignes.length) {
     var ul = document.createElement('ul');
     lignes.forEach(function (x) {
       var li = document.createElement('li');
       if (x.neuf) li.className = 'neuf';
+      else if (x.mal) li.className = 'mal';
       var s1 = document.createElement('span');
       s1.textContent = x.t;
       var s2 = document.createElement('i');

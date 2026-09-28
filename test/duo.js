@@ -1155,13 +1155,35 @@ function jsonAmont(chemin) {
     DUO.poseSauve(ctx, neuve, (x) => DUO.sauveEcrit(fichier, x));
     ctx.DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
 
-    // une descente qui se PERD n'ecrit rien : c'est ce qui fait hesiter a descendre un
-    // etage de plus, et c'est la moitie de l'interet du palier.
+    /* UNE DESCENTE QUI SE PERD N'ECRIT AUCUN ACQUIS : c'est ce qui fait hesiter a
+     * descendre un etage de plus, et c'est la moitie de l'interet du palier. Depuis
+     * l'objectif 10 elle ecrit une chose, et une seule : la note a payer — l'argent
+     * porte et le sac. Le fichier existe donc apres une defaite, ce qui n'etait pas le
+     * cas avant : c'est la perte elle-meme qu'on met a l'abri d'un rechargement. */
+    neuve.argent = 640;
+    neuve.sac = [{ t: 'oran' }, { t: 'osommeil' }];
+    neuve.stock = [{ t: 'sitrus' }];
     const perdue = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });
     perdue.acteurs.filter((a) => a.k === 'joueur').forEach((a) => { a.niveau = 30; a.pv = 0; });
+    perdue.argent = 640;
+    perdue.sac = [{ t: 'oran' }, { t: 'osommeil' }];
+    perdue.acteurs[0].tenu = { t: 'ceinture' };
     ctx.DJ = perdue; ctx.djFinEtage(perdue);
-    ok('une descente perdue ne garde RIEN', [perdue.fini, neuve.palier, fs.existsSync(fichier)],
-      ['perdu', 1, false]);
+    ok('une descente perdue ne garde aucun ACQUIS',
+      [perdue.fini, neuve.palier, Object.keys(neuve.equipe).length], ['perdu', 1, 2]);
+    ok('... mais elle encaisse la note, et le stockage n y passe pas',
+      [neuve.argent, neuve.sac.length, neuve.stock.length, fs.existsSync(fichier)],
+      [0, 0, 1, true]);
+    /* ET LA FACTURE VOYAGE. Le salon n'a pas d'ecran de fin : c'est le bulletin qui la
+     * porte, et `djPerteLignes` — chargee ici comme tout `donjon-rendu.js` — la met en
+     * lignes pour l'ecran de l'ami exactement comme pour l'arcade. */
+    ok('... la facture part dans le bulletin, poste par poste',
+      (() => {
+        const b = DUO.etat(perdue, false, null);
+        const l = ctx.djPerteLignes(b.gains);
+        return [b.gains.perte.argent, b.gains.perte.sac.length,
+          b.gains.perte.tenus.length, l.length];
+      })(), [640, 2, 1, 5]);
 
     // ... et une descente gagnee ecrit tout d'un coup
     const e = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1 });

@@ -4373,3 +4373,41 @@ function djVilleRend() {
     if (dit.classList) dit.classList.toggle('on', !!DJ_VILLE_DIT);
   }
 }
+
+/* ========================================= CE QUE LA CHUTE A COUTE (objectif 10) ===
+ *
+ * La facture de la defaite, mise en LIGNES lisibles. Elle est ici et non dans
+ * `donjon-ecran.js` parce que les DEUX ecrans de fin la montrent — celui de l'arcade
+ * (`djFinRend`) et celui de l'ami (`duoFin`). C'est la regle de la maison, deja payee
+ * trois fois sur la plaque du bas : ce que les deux ecrans doivent montrer se dessine
+ * dans `donjon-rendu.js`, sinon la copie distante perd un morceau en route et l'on met
+ * six mois a s'apercevoir que la punition ne s'affiche que d'un cote.
+ *
+ * Chaque ligne rend `{t, v, c}` — l'intitule, la valeur au bout, la classe. Les deux
+ * ecrans n'ont pas la meme charpente (une liste `<li><span><i>` ici, des `<div>` de
+ * journal la-bas) : c'est le TEXTE qui est partage, pas le balisage.
+ */
+function djPerteLignes(g) {
+  var p = (g && g.perte) || null;
+  if (!p) return [];
+  var l = [];
+  // L'ARGENT D'ABORD : c'est le seul poste qu'on ne peut pas mettre a l'abri, et le seul
+  // chiffre de la carte de fin qu'on retient.
+  if (p.argent > 0) l.push({ t: 'Argent porté', v: '−' + p.argent + ' P', c: 'mal' });
+  (p.sac || []).forEach(function (o) {
+    l.push({ t: o.nom, v: 'du sac', c: 'mal' });
+  });
+  // LES OBJETS TENUS SONT NOMMES AVEC LEUR PORTEUR. Ils ne sont plus dans le sac depuis
+  // qu'on les a equipes : sans cette ligne, un Bandeau de Puissance a 350 P disparaissait
+  // sans que rien ne le dise, et l'on cherchait le bug dans le sac.
+  (p.tenus || []).forEach(function (o) {
+    l.push({ t: o.nom, v: 'tenu par ' + o.qui, c: 'mal' });
+  });
+  // RIEN A PERDRE SE DIT AUSSI : descendre les mains vides est la seule facon de ne rien
+  // payer, et c'est une lecon du vrai jeu. Une carte de fin muette se lirait comme un bug.
+  if (!l.length) l.push({ t: 'Rien à perdre : ni argent, ni objet.', v: '', c: '' });
+  // LE STOCKAGE, EN DERNIER ET EN CLAIR. C'est la manoeuvre que la defaite doit
+  // enseigner ; la dire au moment ou l'on paie est le seul moment ou elle s'apprend.
+  l.push({ t: 'Le stockage du hub est intact.', v: '', c: 'bien' });
+  return l;
+}

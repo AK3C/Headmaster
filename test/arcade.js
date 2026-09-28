@@ -2375,13 +2375,110 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'palier ' + ctx.djSauveLit().palier + ' · pousse niv. ' + ctx.djNiveauDe('pousse'),
       ctx.djSauveLit().palier === 2 && ctx.djNiveauDe('pousse') === 19);
 
-    const avant = JSON.stringify(ctx.DJ_SAUVE);
+    /* UN DONJON PERDU N'ECRIT AUCUN ACQUIS. On ne compare plus la sauvegarde ENTIERE
+     * — depuis l'objectif 10 une defaite ecrit une chose, la note a payer — mais tout
+     * ce qui est acquis : l'equipe, le palier, le compte de donjons boucles, le
+     * stockage. C'est le meme controle, sur ce qui compte. */
+    const acquis = (sv) => JSON.stringify([sv.equipe, sv.palier, sv.finis, sv.stock]);
+    const avant = acquis(ctx.DJ_SAUVE);
     const rate = boite(6, 8);
     rate.acteurs[0].niveau = 40;
     ctx.djSolde(rate, false);
-    ok('un donjon PERDU n ecrit rien — ni niveau, ni recrue, ni palier',
-      'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant),
-      JSON.stringify(ctx.DJ_SAUVE) === avant);
+    ok('un donjon PERDU n ecrit aucun acquis — ni niveau, ni recrue, ni palier',
+      'acquis inchanges : ' + (acquis(ctx.DJ_SAUVE) === avant),
+      acquis(ctx.DJ_SAUVE) === avant);
+
+    /* ============================ LA DEFAITE QUI COUTE (objectif 10) =============
+     * Tomber coute l'argent porte et le sac entier ; le stockage du hub ne bouge pas.
+     * La recette de la feuille, jouee telle quelle : on tombe a l'etage 4 avec 640 P,
+     * deux objets dans le sac et un bandeau au poignet, et l'on regarde la facture.
+     */
+    {
+      const sv = neuve();
+      sv.argent = 640;
+      sv.sac = [{ t: 'oran' }, { t: 'echarpe', ty: 'Fire' }];
+      sv.stock = [{ t: 'sitrus' }, { t: 'ovision' }];
+      const chute = boite(4, 8);
+      chute.argent = 640;
+      chute.sac = [{ t: 'oran' }, { t: 'echarpe', ty: 'Fire' }];
+      chute.acteurs[0].tenu = { t: 'bandeau' };
+      const g = ctx.djSolde(chute, false);
+
+      ok('tomber vide le sac et l ardoise — c est le prix de la descente',
+        ctx.DJ_SAUVE.sac.length + ' objets · ' + ctx.DJ_SAUVE.argent + ' P',
+        ctx.DJ_SAUVE.sac.length === 0 && ctx.DJ_SAUVE.argent === 0);
+      ok('... et le stockage du hub n y touche pas : c est toute sa raison d etre',
+        'stock ' + ctx.DJ_SAUVE.stock.map((o) => o.t).join(', '),
+        ctx.DJ_SAUVE.stock.length === 2 && ctx.DJ_SAUVE.stock[0].t === 'sitrus');
+      /* LA PERTE EST ECRITE SUR LE DISQUE, et pas seulement en memoire : sans
+       * `djSauveEcrit`, un F5 ramenait le sac qu'on venait de perdre. C'est le meme
+       * trou que `argent` et `sac` jamais relus (objectif 9), a l'envers. */
+      ok('... la perte tient au rechargement de la page, elle est ecrite sur le disque',
+        'relu : ' + ctx.djSauveLit().sac.length + ' objets · ' + ctx.djSauveLit().argent + ' P',
+        ctx.djSauveLit().sac.length === 0 && ctx.djSauveLit().argent === 0
+          && ctx.djSauveLit().stock.length === 2);
+
+      // LA FACTURE, poste par poste : elle se dresse sur la PARTIE, donc l'ami la lit
+      // aussi (elle voyage dans `e.gains`).
+      ok('la facture dit l argent porte, le sac ET les objets tenus',
+        g.perte.argent + ' P · sac ' + g.perte.sac.map((o) => o.t).join(', ')
+          + ' · tenu ' + g.perte.tenus.map((o) => o.t + ' (' + o.qui + ')').join(', '),
+        g.perte.argent === 640 && g.perte.sac.length === 2
+          && g.perte.tenus.length === 1 && g.perte.tenus[0].t === 'bandeau'
+          && g.perte.tenus[0].qui === chute.acteurs[0].nom);
+      ok('... et une descente BOUCLEE n en dresse aucune : on ne paie pas ce qu on rapporte',
+        'perte : ' + JSON.stringify(ctx.djSolde(boite(5, 5), true).perte),
+        ctx.djSolde(boite(5, 5), true).perte === undefined);
+
+      // LES LIGNES DE L'ECRAN DE FIN. Elles vivent dans `donjon-rendu.js` parce que les
+      // DEUX ecrans de fin les affichent — l'arcade et celui de l'ami.
+      const lignes = ctx.djPerteLignes(g);
+      ok('l ecran de fin annonce chaque poste, et l argent en tete',
+        lignes.map((x) => x.t + (x.v ? ' [' + x.v + ']' : '')).join(' | '),
+        lignes.length === 5 && lignes[0].t === 'Argent porté' && lignes[0].v === '−640 P'
+          && lignes[1].v === 'du sac' && /tenu par /.test(lignes[3].v));
+      ok('... la derniere ligne rappelle ce qui reste : le stockage',
+        lignes[4].t + ' · ' + lignes[4].c,
+        /stockage/.test(lignes[4].t) && lignes[4].c === 'bien');
+      ok('... les mains vides, elle le dit plutot que de rester muette',
+        ctx.djPerteLignes({ perte: { argent: 0, sac: [], tenus: [] } })[0].t,
+        /Rien à perdre/.test(ctx.djPerteLignes({ perte: { argent: 0, sac: [], tenus: [] } })[0].t));
+      ok('... et sans facture, aucune ligne : une descente gagnee n en montre pas',
+        'lignes : ' + ctx.djPerteLignes({}).length, ctx.djPerteLignes({}).length === 0);
+      /* UN OBJET QUE LE CATALOGUE NE CONNAIT PLUS EST SAUTE. Le sac voyage en JSON et un
+       * vieux bulletin peut porter un nom qu'on ne sert plus : il ne doit pas faire
+       * apparaitre une ligne « ? » sur la carte de fin. */
+      ok('un objet inconnu du catalogue ne se facture pas',
+        'sac : ' + ctx.djPerte({ argent: 0, sac: [{ t: 'zorglub' }, { t: 'oran' }] }).sac.length,
+        ctx.djPerte({ argent: 0, sac: [{ t: 'zorglub' }, { t: 'oran' }] }).sac.length === 1);
+      /* ET `djPerteEncaisse` NE CONNAIT QUE DEUX CHAMPS. Le controle a l'air redondant
+       * avec celui du dessus : il garde contre le jour ou quelqu'un lui ajoutera le
+       * stockage « pour faire propre ». */
+      const nu = { argent: 300, sac: [{ t: 'oran' }], stock: [{ t: 'pecha' }], palier: 4 };
+      const pris = ctx.djPerteEncaisse(nu);
+      ok('encaisser la perte se verifie sur un objet nu, comme les gestes du hub',
+        'pris ' + pris.argent + ' P et ' + pris.sac + ' objet · reste stock '
+          + nu.stock.length + ' · palier ' + nu.palier,
+        pris.argent === 300 && pris.sac === 1 && nu.argent === 0 && nu.sac.length === 0
+          && nu.stock.length === 1 && nu.palier === 4);
+
+      /* ET LA CARTE DE FIN, POUR DE VRAI. Le reste eprouve la regle ; celui-ci eprouve
+       * ce qu'Antoine LIT — c'est la recette de la feuille d'objectifs, mot pour mot :
+       * « on tombe a l'etage 4, l'ecran annonce l'argent et les objets perdus ». */
+      chute.fini = 'perdu';
+      ctx.DJ = chute;
+      ctx.djFinRend();
+      const carte = el('djFinIn').textContent;
+      ok('la carte de fin annonce la chute, l argent et chaque objet perdu',
+        carte.slice(0, 160),
+        /ÉQUIPE À TERRE/.test(carte) && /étage 4/.test(carte) && /−640 P/.test(carte)
+          && /Baie Oran/.test(carte) && /Écharpe Fire/.test(carte)
+          && /Bandeau de Puissance/.test(carte) && /stockage du hub est intact/.test(carte));
+      ok('... et la ligne d une perte porte sa couleur, celle d un prix et non d une erreur',
+        el('djFinIn').children.map((c) => c.className).filter(Boolean).join(' | '),
+        el('djFinIn').children.some((c) => c.children.some((li) => li.className === 'mal'))
+          && el('djFin').className.split(' ').indexOf('perdu') >= 0);
+    }
 
     /* ============================== LE HUB ENTRE DEUX DESCENTES (objectif 9) =====
      * La recette de la feuille d'objectifs, jouee ligne par ligne : on remonte d'une

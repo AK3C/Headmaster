@@ -490,16 +490,29 @@ function duoFin(fini) {
       // ferait une deuxieme verite, fausse le jour ou les paliers changent de forme.
       + (g.palier && typeof djProfondeur === 'function'
         ? ' — la prochaine descente commence à l\'étage ' + djProfondeur(g.palier) + '.' : '.'))
-      : 'Tombés à l\'étage ' + etage + ' — les niveaux gagnés ne sont pas gardés.');
+      : 'Tombés à l\'étage ' + etage + ' — l\'argent porté et le sac sont perdus, '
+        + 'et les niveaux gagnés ne sont pas gardés.');
   // GAGNE, ON DIT CE QUI A ETE GARDE ; PERDU, CE QUI NOUS A TUES. Dans les deux cas
   // c'est la meme question du joueur : « et alors ? »
-  duoLignes(gagne ? duoGains(g) : duoCause());
+  duoLignes(gagne ? duoGains(g) : duoCause().concat(duoPerte(g)));
   duoPalierRend();
   var b = $('#attGo');
   if (b) b.textContent = 'REDESCENDRE';
   // L'equipe a change : niveaux pris, recrues. La grille du choix doit s'en apercevoir
   // avant qu'on la rouvre.
   duoChoixLit();
+}
+
+/**
+ * CE QUE LA CHUTE A COUTE, mis a la forme du journal. Le TEXTE vient de `djPerteLignes`
+ * (`donjon-rendu.js`) : ici on ne fait que coller la valeur derriere l'intitule, parce que
+ * ce panneau n'a pas de colonne de droite. Recopier la facture aurait donne deux verites,
+ * et c'est exactement le defaut qui avait coute trois bugs sur la plaque du bas.
+ */
+function duoPerte(g) {
+  return (typeof djPerteLignes === 'function' ? djPerteLignes(g) : []).map(function (x) {
+    return { t: x.t + (x.v ? ' — ' + x.v : ''), c: x.c || '' };
+  });
 }
 
 /** Ce que la descente a ecrit, en lignes lisibles : les niveaux pris, les recrues. */

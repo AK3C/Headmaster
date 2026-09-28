@@ -2259,16 +2259,75 @@ function djReveille(e, qui, d) {
   return true;
 }
 
+/* ================================================ LA DEFAITE QUI COUTE ===
+ *
+ * Tomber, ca coute : l'ARGENT PORTE et le SAC ENTIER. Ce qui dort au stockage du hub est
+ * intact, et c'est toute la manoeuvre a apprendre — la meme que dans le vrai jeu : on ne
+ * descend pas avec tout ce qu'on possede. Il n'y a NI lettre de detresse NI ami qui vient
+ * chercher nos affaires : c'est du multi asynchrone, et on n'en a pas.
+ *
+ * DEUX FONCTIONS ET NON UNE, parce qu'elles ne parlent pas a la meme chose :
+ *  - `djPerte(e)` dresse la FACTURE sur la partie. Elle ne touche a rien, ne lit aucun
+ *    global, et c'est pour ca qu'elle vaut aussi en ligne : le salon n'a pas de
+ *    sauvegarde, mais il a une equipe, un sac et une ardoise, donc il sait dire ce que la
+ *    chute a coute. La facture voyage dans `e.gains` (`lib/duo.js`) et l'ecran de l'ami
+ *    la lit comme l'arcade.
+ *  - `djPerteEncaisse(sv)` l'ENCAISSE sur la sauvegarde, et reste une regle a qui l'on
+ *    PASSE la sauvegarde — comme les gestes du hub, et pour la meme raison : ca se
+ *    verifie sur un objet nu, sans faux DOM.
+ *
+ * CE QU'ELLE NE TOUCHE PAS, et il faut le dire parce que c'est une tentation : les
+ * NIVEAUX. Une descente perdue n'ecrit deja rien dans `DJ_SAUVE.equipe`, donc l'equipe
+ * ressort au niveau ou la derniere descente BOUCLEE l'avait laissee — rien n'est rembobine,
+ * et rien n'est credite non plus. Le palier n'avance pas, il n'a jamais avance.
+ */
+
+/** LA FACTURE. Poste par poste, parce qu'une punition qu'on ne lit pas n'en est pas une :
+ *  l'argent porte, chaque objet du sac, chaque objet TENU (il etait dans la descente, il
+ *  part avec son porteur). Un identifiant que le catalogue ne connait plus est saute —
+ *  le sac voyage en JSON et un vieux bulletin peut porter un nom qu'on ne sert plus. */
+function djPerte(e) {
+  var p = { argent: Math.max(0, Math.round((e && e.argent) || 0)), sac: [], tenus: [] };
+  ((e && e.sac) || []).forEach(function (o) {
+    if (djObjet(o)) p.sac.push({ t: o.t, nom: djObjetNom(o) });
+  });
+  djEquipe(e).forEach(function (a) {
+    if (a && a.tenu && djObjet(a.tenu)) {
+      p.tenus.push({ qui: a.nom, t: a.tenu.t, nom: djObjetNom(a.tenu) });
+    }
+  });
+  return p;
+}
+
+/** L'ENCAISSER : le sac a zero, l'ardoise a zero, `sv.stock` PAS TOUCHE. Elle rend ce
+ *  qu'elle a pris — c'est ce qui permet au banc de verifier qu'elle a bien pris. */
+function djPerteEncaisse(sv) {
+  if (!sv) return null;
+  var pris = { argent: djHubArgent(sv), sac: djHubSac(sv).length };
+  sv.sac = [];
+  sv.argent = 0;
+  return pris;
+}
+
 /**
  * SOLDER UNE DESCENTE. Gagnee, elle ecrit tout d'un coup : les niveaux pris par les deux
- * heros, les recrues de la descente, et le palier suivant. Perdue, elle n'ecrit RIEN —
- * pas meme les niveaux. Un seul passage : `solde` garde contre le boss abattu deux fois
+ * heros, les recrues de la descente, le sac, l'argent et le palier suivant. Perdue, elle
+ * n'ecrit AUCUN acquis — ni niveau, ni recrue, ni palier — mais elle ENCAISSE le prix de
+ * la chute (objectif 10) : le sac et l'ardoise tombent a zero, le stockage reste. C'est la
+ * seule chose qu'une defaite ecrit, et elle l'ecrit sur le DISQUE : sans
+ * `djSauveEcrit`, on rechargeait la page et le sac perdu etait revenu.
+ * Un seul passage : `solde` garde contre le boss abattu deux fois
  * par la meme volee et contre l'equipe qui tombe apres lui.
  */
 function djSolde(e, gagne) {
   if (!e || e.solde) return null;
   e.solde = gagne ? 'gagne' : 'perdu';
   e.gains = { niveaux: [], recrues: [], palier: 0 };
+  /* LA FACTURE SE DRESSE AVANT TOUTE LECTURE DE LA SAUVEGARDE, et c'est la seule facon
+   * qu'elle arrive aussi chez l'ami : les trois `return` qui suivent sont justement ceux
+   * que prend le salon, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. Ecrite plus bas, la punition
+   * n'aurait existe qu'en solo. */
+  if (!gagne) e.gains.perte = djPerte(e);
   /* LA SAUVEGARDE APPARTIENT A L'ECRAN. `DJ_MODE`, `DJ_SAUVE` et `DJ_CHOIX` sont
    * declares dans `donjon-ecran.js` : en ligne, il n'y a ni ecran ni sauvegarde, et
    * lire ces globals levait `ReferenceError: DJ_MODE is not defined` a l'instant
@@ -2278,7 +2337,13 @@ function djSolde(e, gagne) {
    * Le `typeof` d'abord : il est le seul a ne pas jeter sur un nom inconnu. */
   if (typeof DJ_MODE === 'undefined' || typeof DJ_SAUVE === 'undefined') return e.gains;
   if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
-  if (!gagne) return e.gains;
+  /* PERDU : rien de ce qu'on a gagne, mais la note a payer. Le stockage n'est pas
+   * touche — `djPerteEncaisse` ne connait que `sac` et `argent`. */
+  if (!gagne) {
+    djPerteEncaisse(DJ_SAUVE);
+    if (typeof djSauveEcrit === 'function') djSauveEcrit();
+    return e.gains;
+  }
   var eq = DJ_SAUVE.equipe;
   djEquipe(e).forEach(function (a) {
     var av = eq[a.espece];
@@ -2294,10 +2359,11 @@ function djSolde(e, gagne) {
     if (a.recrue) e.gains.recrues.push({ i: a.espece, nom: a.nom, n: a.niveau, neuf: !av });
     else e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
   });
-  /* LE SAC SE GARDE QUAND ON BOUCLE — et se perd quand on tombe, puisque cette ligne
-   * n'est jamais atteinte sur une descente perdue (`if (!gagne) return` plus haut).
-   * C'est deja la regle de l'objectif 10 ; ce qui lui restera a faire, c'est le compte
-   * poste par poste sur l'ecran de fin, et le stockage du hub qu'on lui oppose. */
+  /* LE SAC SE GARDE QUAND ON BOUCLE — et il est VIDE quand on tombe, `djPerteEncaisse`
+   * s'en etant charge dans la branche du dessus. Jusqu'a l'objectif 10 cette ligne n'etait
+   * simplement pas atteinte sur une descente perdue, ce qui laissait `DJ_SAUVE.sac` tel
+   * que la derniere descente GAGNEE l'avait laisse : on ne perdait donc que ce qu'on avait
+   * ramasse, et pas le sac avec lequel on etait descendu. */
   DJ_SAUVE.sac = (e.sac || []).slice(0, DJ_SAC_CASES);
   // L'ARGENT SUIT LE SAC : garde en bouclant, perdu en tombant. Ce qui reste du
   // (`o.du`) ne part pas avec — on ne rentre pas chez soi avec la marchandise volee.

@@ -547,6 +547,10 @@
 #djFin li i{margin-left:auto;font-style:normal;color:#2f6f9e}
 #djFin li.neuf{border-color:#2f9e6e;background:#e9f6ef}
 #djFin li.neuf i{color:#1f7a53}
+/* LA FACTURE DE LA CHUTE (objectif 10). Le rouge du titre perdu, pas le rouge d'une
+   erreur : on lit un prix, on ne repare pas un bug. */
+#djFin li.mal{border-color:#a2342b;background:#f7e4e0}
+#djFin li.mal i{color:#a2342b}
 #djFin .b{display:flex;gap:8px;margin-top:2px}
 #djFin button{flex:1;padding:10px 12px;border-radius:9px;background:#17233a;
   border:3px solid #fbf6e8;color:#fff4c4;font:800 11px/1 var(--mono);letter-spacing:.08em}
