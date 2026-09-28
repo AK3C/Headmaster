@@ -258,7 +258,7 @@ deux cotes.
 
 ---
 
-## 8 — Les missions  ·  LONG  ·  PRIS — Gengar 28/09 01:30 (nuit)
+## 8 — Les missions  ·  LONG  ·  FAIT — f9ef170
 
 **Le vrai jeu.** Un tableau de jobs, des Wonder Mail en codes, des sauvetages a aller
 chercher a l'etage 7, des recompenses en objets et en argent.
