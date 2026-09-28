@@ -2518,6 +2518,87 @@ setTimeout(async()=>{
   dit('un echec de creation se voit', !!t && t.className === 'on' && /creation impossible/.test(t.textContent),
     t ? t.textContent : 'aucun message');
   window.fetch = vrai;
+
+  // ---------------------------------------------------------------- la regle ---
+  // Aucun jeton Moodle sur le banc : on POSE les devoirs et on regarde ce que la regle
+  // en fait. C'est le seul moyen d'avoir une fenetre « ferme dans 3 h » reproductible.
+  dit('sans limite de temps, un devoir est « libre »', dureeQcm({ duree: 0 }) === 'libre', dureeQcm({ duree: 0 }));
+  dit('un chronometre se lit en minutes', dureeQcm({ duree: 300 }) === '5 min', dureeQcm({ duree: 300 }));
+  dit('... et en heures passe une heure et demie',
+    dureeQcm({ duree: 5400 }) === '1.5 h' && dureeQcm({ duree: 7200 }) === '2 h',
+    dureeQcm({ duree: 5400 }) + ' / ' + dureeQcm({ duree: 7200 }));
+
+  const H = 3600000, J = 86400000, T = Date.now();
+  dit('un devoir rendu est « fait », meme sa fenetre ouverte',
+    etatQcm({ fait: true, ferme: T + J }) === 'fait', etatQcm({ fait: true, ferme: T + J }));
+  dit('une fenetre fermee sans tentative est « rate », pas « a faire »',
+    etatQcm({ fait: false, ferme: T - J }) === 'rate', etatQcm({ fait: false, ferme: T - J }));
+
+  const teinte = '#4f8be3';
+  QCM = { actif: true, maj: T, qcm: [
+    { id: '1', nom: 'rendu', matiere: 'algo', couleur: teinte, ouvre: T - 9 * J, ferme: T - 7 * J,
+      duree: 600, essais: 1, fait: true, note: 8, sur: 9, url: 'https://ecole/mod/quiz/view.php?id=1' },
+    { id: '2', nom: 'jamais ouvert', matiere: 'algo', couleur: teinte, ouvre: T - 5 * J, ferme: T - 2 * J,
+      duree: 360, essais: 1, fait: false, note: null, sur: 11, url: 'https://ecole/mod/quiz/view.php?id=2' },
+    { id: '3', nom: 'ferme ce soir', matiere: 'algo', couleur: teinte, ouvre: T - 9 * H, ferme: T + 3 * H,
+      duree: 300, essais: 1, fait: false, note: null, sur: 10, url: 'https://ecole/mod/quiz/view.php?id=3' },
+    { id: '4', nom: 'dans <b>trois</b> semaines', matiere: 'langages', couleur: '#a97bd6',
+      ouvre: T + 14 * J, ferme: T + 21 * J, duree: 0, essais: 3, fait: false, note: null, sur: 10,
+      url: 'https://ecole/mod/quiz/view.php?id=4' },
+  ] };
+  $('#regle').hidden = false;
+  rendRegle();
+  const lignes = [...document.querySelectorAll('#rgcorps .rgl')];
+  dit('la regle pose une ligne par devoir', lignes.length === 4, lignes.length + ' ligne(s)');
+  dit('... chacune dans son etat',
+    lignes.map((l) => ['fait', 'rate', 'todo'].find((e) => l.classList.contains(e))).join(',') === 'fait,rate,todo,todo',
+    lignes.map((l) => ['fait', 'rate', 'todo'].find((e) => l.classList.contains(e))).join(','));
+  // Ce qui ferme dans moins de deux jours est le SEUL a porter « court » : sans cette
+  // distinction, le devoir de ce soir a la couleur de celui de dans trois semaines.
+  dit('seul ce qui ferme bientot est marque « court »',
+    lignes.filter((l) => l.classList.contains('court')).length === 1
+    && lignes[2].classList.contains('court'),
+    lignes.map((l) => (l.classList.contains('court') ? '!' : '.')).join(''));
+
+  // Une fenetre de douze heures sur un axe de cinq semaines fait moins d'un pixel :
+  // c'est exactement le devoir qu'on ne doit pas rater, il lui faut un plancher.
+  const courte = lignes[2].querySelector('.b').getBoundingClientRect();
+  dit('une fenetre minuscule reste visible', courte.width >= 10, Math.round(courte.width) + 'px de barre');
+
+  // Le trait « maintenant » doit tomber DANS la colonne des barres : c'est la seule
+  // chose qui dit de quel cote est le passe.
+  const now = document.querySelector('#rgnow i');
+  const pct = parseFloat(now.style.left);
+  dit('le trait « maintenant » tombe dans le cadre', pct > 0 && pct < 100, pct.toFixed(1) + ' %');
+  // Un axe qui commence au premier devoir ET qui contient aujourd'hui : un semestre
+  // entierement rendu pousserait sinon le trait hors du cadre.
+  dit('... meme si tout est derriere nous', (() => {
+    const garde = QCM.qcm;
+    QCM = { actif: true, maj: T, qcm: garde.slice(0, 2) };
+    rendRegle();
+    const p = parseFloat(document.querySelector('#rgnow i').style.left);
+    QCM = { actif: true, maj: T, qcm: garde }; rendRegle();
+    return p > 0 && p < 100;
+  })(), 'le trait reste dans le cadre');
+
+  dit('un titre ne peut pas injecter de balise',
+    !document.querySelector('#rgcorps .rgl u b')
+    && document.querySelectorAll('#rgcorps .rgl u')[3].textContent === 'dans <b>trois</b> semaines',
+    document.querySelectorAll('#rgcorps .rgl u')[3].textContent);
+
+  // Rien ici ne LANCE un devoir : la regle mene a la page du sujet, jamais a la copie.
+  dit('une ligne mene au sujet, jamais a une tentative',
+    lignes.every((l) => /\/mod\/quiz\/view\.php/.test(l.getAttribute('href'))
+      && !/attempt/.test(l.getAttribute('href'))),
+    lignes[0].getAttribute('href'));
+
+  // Chercher un carnet par son nom ne doit pas laisser la regle en travers.
+  $('#q').value = 'zzz'; $('#q').dispatchEvent(new Event('input'));
+  await dors(250);
+  dit('la regle s efface pendant une recherche', $('#regle').hidden === true,
+    'regle ' + ($('#regle').hidden ? 'cachee' : 'visible'));
+  $('#q').value = ''; $('#q').dispatchEvent(new Event('input'));
+  await dors(250);
  }catch(e){ dit('EXCEPTION',false,String(e&&e.stack||e).slice(0,200)); }
  try{ await fetch('/resultats',{method:'POST',body:R.join(' @@ ')}); }catch(e){}
 },300);

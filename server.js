@@ -3357,6 +3357,135 @@ function moodleResume() {
   return { actif: !!conf, maj: etat.maj || 0, encours: !!MOODLE_SYNC, cours };
 }
 
+/* -------------------------------------------------------------- la regle ---
+ * Les QCM en ligne du semestre, poses sur un axe de temps : ce qui est ouvert, ce
+ * qui ferme bientot, ce qui est rendu.
+ *
+ * Moodle ne sait PAS dire « mes devoirs a faire » en un appel. Il faut croiser deux
+ * choses, et le calendrier n'en porte aucune : `mod_quiz_get_quizzes_by_courses`
+ * donne la fenetre (`timeopen`/`timeclose`), le chronometre (`timelimit`) et le
+ * nombre d'essais ; `mod_quiz_get_user_attempts` dit si c'est fait et avec quelle
+ * note. Le calendrier, lui, ne rend que des titres, en double (« s'ouvre » puis
+ * « se termine ») — de quoi dessiner la grille de Moodle, pas de quoi repondre a
+ * « combien de temps ca me prend » ni « l'ai-je deja fait ».
+ *
+ * DEUX FONCTIONS SONT INTERDITES ICI, et doivent le rester : `mod_quiz_start_attempt`
+ * OUVRE une copie et `mod_quiz_process_attempt` l'ENVOIE. La plupart de ces devoirs
+ * n'autorisent qu'UN essai — un appel malheureux, au rafraichissement d'une page,
+ * couterait la note. Tout ce qui suit ne fait que lire, et `moodleLecture` refuse a
+ * l'execution toute fonction dont le nom sent l'ecriture : le garde-fou ne doit pas
+ * tenir qu'a la vigilance de celui qui ajoutera le prochain appel.
+ */
+const QCM_JSON = path.join(STATE_DIR, 'qcm.json');
+// Le semestre utile. Au-dela, on ramasse les quiz d'entrainement de toute l'annee, qui
+// n'ont ni fenetre ni enjeu : sur 248 quiz visibles, 13 seulement portent des dates.
+const QCM_AVANT = 45 * 86400 * 1000, QCM_APRES = 150 * 86400 * 1000;
+// Ce qu'un nom de devoir porte et qui ne s'affiche pas : Moodle repete dans le titre la
+// fenetre qu'il donne deja en dates (« DM - ASN 1 (entre les 18 et 20 septembre) »), et
+// l'ecole suffixe la langue du sujet.
+const QCM_BRUIT = [/\s*\((?:entre le|du |a rendre|deadline)[^)]*\)\s*$/i, /\s*[-–]\s*(?:EN|FR)\s*$/];
+let QCM_SYNC = null;
+
+/** Un appel de service web dont on garantit qu'il ne modifie rien. */
+function moodleLecture(conf, fonction, params) {
+  if (!/^(?:core_webservice_get|core_enrol_get|mod_quiz_get)_/.test(fonction))
+    throw new Error('la regle ne lit que Moodle : ' + fonction + ' est refusee');
+  return moodleWs(conf, fonction, params);
+}
+
+function qcmEtat() {
+  try {
+    const e = JSON.parse(fs.readFileSync(QCM_JSON, 'utf8'));
+    return { maj: e.maj || 0, qcm: Array.isArray(e.qcm) ? e.qcm : [] };
+  } catch { return { maj: 0, qcm: [] }; }
+}
+
+/** Le titre d'un devoir : celui du prof, moins ce que la regle affiche deja ailleurs. */
+function qcmNom(brut) {
+  // le module entre crochets, comme pour le nom d'une matiere : la couleur de la regle
+  // dit deja de quelle matiere il s'agit, « [algo DM] » ne fait que manger la colonne
+  let t = moodleTexte(brut).replace(/^\[[^\]]*\]\s*/, '');
+  for (const re of QCM_BRUIT) t = t.replace(re, '');
+  // Le doublage anglais que l'ecole ecrit A LA MAIN, hors du filtre multilangue :
+  // « Devoir 1 / Homework Assignment 1 ». On ne le reconnait qu'a son MIROIR — les deux
+  // moities finissent par le meme numero —, jamais au mot « Homework » : un titre qui
+  // contient vraiment une barre oblique ne doit pas perdre sa seconde moitie.
+  const moities = t.split(/\s+\/\s+/);
+  if (moities.length === 2) {
+    const num = (s) => (/(\d+)\s*$/.exec(s) || [])[1];
+    if (num(moities[0]) && num(moities[0]) === num(moities[1])) t = moities[0];
+  }
+  return t.trim().slice(0, 80) || 'devoir';
+}
+
+/**
+ * Aller chercher les devoirs. Un seul aller-retour par cours pour le catalogue, puis un
+ * par devoir retenu pour les tentatives — soit une douzaine d'appels, pas deux cents :
+ * c'est pour cela qu'on filtre sur les dates AVANT de demander les tentatives.
+ */
+async function qcmSync() {
+  const conf = moodleConf();
+  if (!conf) throw new Error('aucun jeton Moodle sur cette machine (~/.moodle-env)');
+  let uid = conf.userid;
+  if (!uid) uid = Number((await moodleLecture(conf, 'core_webservice_get_site_info', {})).userid || 0);
+  if (!uid) throw new Error('Moodle ne dit pas qui je suis');
+
+  const cours = await moodleLecture(conf, 'core_enrol_get_users_courses', { userid: uid });
+  const params = {};
+  (cours || []).forEach((c, i) => { params['courseids[' + i + ']'] = c.id; });
+  const cat = await moodleLecture(conf, 'mod_quiz_get_quizzes_by_courses', params);
+
+  const nom = {};
+  for (const c of cours || []) nom[String(c.id)] = moodleCourt(c);
+  const etat = moodleEtat();
+  const maintenant = Date.now();
+  // Un devoir sans fenetre est un exercice d'entrainement : il n'a pas sa place sur un
+  // axe de temps, et il y en a vingt fois plus que de vrais devoirs.
+  const retenus = (cat.quizzes || []).filter((q) => (q.timeopen || q.timeclose)
+    && (q.timeclose || q.timeopen) * 1000 > maintenant - QCM_AVANT
+    && (q.timeopen || 0) * 1000 < maintenant + QCM_APRES);
+
+  // La couleur d'une matiere est celle de son classeur quand il existe ; sinon elle est
+  // prise dans l'ordre, comme a la synchro des carnets. Deux matieres voisines sur la
+  // regle doivent se distinguer, c'est tout ce qu'on lui demande.
+  const teintes = {};
+  let libre = Object.keys(etat.cours).length;
+  const couleurDe = (cid) => {
+    if (teintes[cid]) return teintes[cid];
+    const c = etat.cours[cid];
+    return (teintes[cid] = (c && c.couleur) || MOODLE_COULEURS[libre++ % MOODLE_COULEURS.length]);
+  };
+
+  const qcm = [];
+  for (const q of retenus) {
+    const cid = String(q.course);
+    let essais = [];
+    // LECTURE : cette fonction LISTE les tentatives de l'eleve. Elle n'en ouvre aucune.
+    try {
+      const r = await moodleLecture(conf, 'mod_quiz_get_user_attempts',
+        { quizid: q.id, userid: uid, status: 'all', includepreviews: 0 });
+      essais = r.attempts || [];
+    } catch { essais = []; }
+    const fini = essais.find((a) => a.state === 'finished');
+    qcm.push({
+      id: String(q.id), cours: cid, matiere: nom[cid] || '', couleur: couleurDe(cid),
+      nom: qcmNom(q.name),
+      ouvre: (q.timeopen || 0) * 1000, ferme: (q.timeclose || 0) * 1000,
+      duree: q.timelimit || 0, essais: q.attempts || 0,
+      fait: !!fini, encours: essais.some((a) => a.state === 'inprogress'),
+      note: fini && fini.sumgrades != null ? Number(fini.sumgrades) : null,
+      sur: Number(q.sumgrades || 0),
+      // L'adresse de la page du devoir. La regle la donne a OUVRIR, jamais a lancer :
+      // c'est Moodle qui demandera confirmation, comme pour n'importe quel eleve.
+      url: conf.url + '/mod/quiz/view.php?id=' + q.coursemodule,
+    });
+  }
+  qcm.sort((a, b) => (a.ferme || a.ouvre) - (b.ferme || b.ouvre));
+  const e = { maj: Date.now(), qcm };
+  try { fs.mkdirSync(STATE_DIR, { recursive: true }); ecrit(QCM_JSON, e); } catch {}
+  return e;
+}
+
 /* ------------------------------------------------------------------- git ---
  * Ce que l'atelier sait faire d'un depot : dire ou il en est, enregistrer, publier, et
  * creer le depot GitHub qui manque.
@@ -5258,6 +5387,15 @@ async function handle(req, res, url) {
     return send(res, 200, moodleResume());
   }
   /**
+   * La regle : les devoirs en ligne et leur etat, tels qu'on les a vus la derniere
+   * fois. Route de LECTURE — elle ne touche pas a Moodle, donc elle repond
+   * instantanement et marche hors ligne. C'est `/api/qcm/sync` qui va voir l'ecole.
+   */
+  if (req.method === 'GET' && p === '/api/qcm') {
+    const e = qcmEtat();
+    return send(res, 200, { actif: !!moodleConf(), maj: e.maj, encours: !!QCM_SYNC, qcm: e.qcm });
+  }
+  /**
    * Ce que le TUTEUR demande a la page ouverte : « va a la page 12 », « souligne
    * "automate fini" ». L'agent ne calcule aucune geometrie — il ne sait pas ou tombent
    * les mots a l'ecran ; c'est le navigateur qui a la couche texte du PDF et qui
@@ -6953,6 +7091,13 @@ async function handle(req, res, url) {
       if (MOODLE_SYNC) return send(res, 409, { error: 'une recherche est deja en cours' });
       MOODLE_SYNC = moodleSync().finally(() => { MOODLE_SYNC = null; });
       try { return send(res, 200, await MOODLE_SYNC); }
+      catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
+    }
+    /** Relire les devoirs sur Moodle. Douze appels de lecture, aucune ecriture. */
+    if (p === '/api/qcm/sync') {
+      if (QCM_SYNC) return send(res, 409, { error: 'une recherche est deja en cours' });
+      QCM_SYNC = qcmSync().finally(() => { QCM_SYNC = null; });
+      try { return send(res, 200, await QCM_SYNC); }
       catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
     }
     {

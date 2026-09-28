@@ -184,6 +184,69 @@
   /* une pastille sur l'engrenage quand une matiere vient d'ouvrir et n'est pas suivie */
   .sepm b.neuf::after{content:'';position:absolute;margin:-22px 0 0 18px;width:7px;height:7px;
     border-radius:50%;background:var(--ok)}
+  /* ---------- la regle : les devoirs en ligne sur un axe de temps ----------
+     Trois colonnes, et la LARGEUR DU NOM est une variable : le trait « maintenant » et
+     la graduation doivent tomber sur la meme colonne que les barres, et ils vivent
+     hors des lignes — sans variable partagee ils se decalent d'un ecran a l'autre. */
+  #regle{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+  #regle[hidden]{display:none}
+  #rgcorps{--nc:128px;--dc:46px;--gp:9px}
+  .rgs{position:relative}
+  .rgl{display:grid;grid-template-columns:var(--nc) 1fr var(--dc);gap:var(--gp);
+    align-items:center;height:34px;text-decoration:none}
+  .rgl .n{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+  .rgl .n u{text-decoration:none;font:600 11.5px/1.25 inherit;color:var(--txt);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* le point de la matiere : c'est la couleur du classeur, et elle ne sert plus qu'a
+     rapprocher une ligne de son cours */
+  .rgl .n i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
+  .rgl .p{position:relative;height:100%;border-left:1px solid #141c2a}
+  /* `min-width` : une fenetre de dix-sept heures sur un axe de six semaines fait moins
+     d'un pixel. Sans plancher, le devoir qui ferme ce soir est le moins visible de la
+     regle — exactement l'inverse de ce qu'on lui demande. */
+  .rgl .b{position:absolute;top:50%;transform:translateY(-50%);height:9px;
+    border-radius:5px;background:var(--dim);min-width:11px}
+  .rgl .d{font:600 10px/1 var(--mono);color:var(--dim);text-align:right}
+  /* LA COULEUR DIT L'ETAT, PAS LA MATIERE. C'est la seule chose qu'on cherche des yeux,
+     et la palette des classeurs contient deja un rouge et un vert : un devoir d'ASN
+     (rouge) se lisait « urgent » et un devoir de langages rendu (vert) se lisait « fait »
+     pour la mauvaise raison — deux fois juste par accident, donc faux. */
+  .rgl.fait .b{background:var(--ok);opacity:.42}
+  .rgl.fait .n u{color:var(--dim);font-weight:500}
+  .rgl.fait .d{color:#3d4a5c}
+  .rgl.rate{opacity:.42}
+  .rgl.rate .b{background:#2b3444}
+  /* un devoir qu'on peut encore faire est le seul a briller ; et celui qui ferme dans
+     moins de deux jours n'est pas de la meme couleur que celui qui ferme dans trois
+     semaines — c'est la seule distinction qui change ce qu'on fait ce soir */
+  .rgl.todo .b{background:var(--accent);box-shadow:0 0 0 1px #ffffff1f,0 0 11px -2px var(--accent)}
+  .rgl.todo .d{color:var(--accent)}
+  .rgl.todo.court .b{background:#ff9b93;box-shadow:0 0 0 1px #ffffff26,0 0 12px -2px #c0433a}
+  .rgl.todo.court .d{color:#ff9b93}
+  .rgl:active .n u{color:var(--accent)}
+  /* Au TELEPHONE, le nom passe SUR SA PROPRE LIGNE. A 390 px, une colonne de noms
+     laisse « DM - AS… » et « [algo DM… » : deux lignes de 46 px valent mieux qu'une
+     ligne de 34 ou l'on ne peut nommer aucun devoir. */
+  @media (max-width:620px){
+    #rgcorps{--nc:0px;--dc:44px;--gp:8px}
+    .rgl{grid-template-columns:1fr var(--dc);height:auto;padding:3px 0;row-gap:2px}
+    .rgl .n{grid-column:1/3;justify-content:flex-start}
+    .rgl .n u{font-size:12.5px}
+    .rgl .p{grid-column:1;height:14px}
+    .rgl .d{grid-column:2;align-self:end;padding-bottom:2px}
+  }
+  /* le trait « maintenant » traverse toutes les lignes : il vit au-dessus d'elles, dans
+     une boite calee sur la colonne des barres */
+  #rgnow{position:absolute;top:0;bottom:0;left:calc(var(--nc) + var(--gp));
+    right:calc(var(--dc) + var(--gp));pointer-events:none}
+  #rgnow i{position:absolute;top:0;bottom:0;width:1px;background:var(--accent);opacity:.9}
+  #rgnow s{position:absolute;top:-2px;left:4px;text-decoration:none;white-space:nowrap;
+    font:700 8.5px/1 var(--mono);letter-spacing:.5px;color:var(--accent)}
+  .rgax{position:relative;height:16px;border-top:1px solid #141c2a;margin-top:5px;
+    margin-left:calc(var(--nc) + var(--gp));margin-right:calc(var(--dc) + var(--gp))}
+  .rgax b{position:absolute;top:5px;transform:translateX(-50%);
+    font:600 9px/1 var(--mono);color:#3d4a5c;white-space:nowrap}
+  .rgvide{color:var(--dim);font:500 12px/1.5 inherit;padding:4px 2px 2px}
   .cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:13px}
   /* Un CLASSEUR, pas une couverture : plus large, des intercalaires sur la tranche
      droite, et ce qu'il contient ecrit dessus. On le reconnait a sa silhouette. */
@@ -527,6 +590,16 @@
         <span class="tri" id="tri">les plus recents d'abord</span>
       </div>
       <div class="carnets" id="grille"></div>
+      <!-- LA REGLE : les devoirs en ligne poses sur un axe de temps. Elle passe AVANT
+           les matieres parce qu'elle porte des echeances — un polycopie attend, un QCM
+           qui ferme ce soir, non. -->
+      <div id="regle" hidden>
+        <div class="sepm">
+          <h2>LA REGLE</h2><em id="rgmaj"></em><span class="grow"></span>
+          <b id="rgsync" title="relire les devoirs sur Moodle">&#8635;</b>
+        </div>
+        <div id="rgcorps"></div>
+      </div>
       <!-- Les matieres de l'ecole, SOUS une separation : elles arrivent toutes seules
            de Moodle, on ne les a pas ecrites, et elles ne doivent pas noyer les carnets
            du dessus. -->
@@ -851,6 +924,7 @@ async function ouvreBiblio() {
   const [r] = await Promise.all([
     api('/api/notes').catch((e) => { dis('bibliotheque : ' + e.message); return { notes: [] }; }),
     litMoodle(),
+    litQcm(),
   ]);
   rendBiblio(r.notes || []);
 }
@@ -895,6 +969,11 @@ function rendBiblio(notes) {
     imp.onclick = () => $('#pdf').click();
     g.appendChild(imp);
   }
+  // La regle disparait pendant une recherche, comme les matieres : on cherche un
+  // carnet par son nom, pas un devoir.
+  const rg = $('#regle');
+  rg.hidden = !!q || !(QCM.actif || (QCM.qcm || []).length);
+  if (!rg.hidden) rendRegle();
   const mat = $('#matieres');
   mat.hidden = !!q || !(MOODLE.actif || notes.some((c) => c.matiere));
   if (!mat.hidden) rendClasseurs(notes);
@@ -1296,6 +1375,7 @@ function rendClasseur(id) {
   $('#biblio .barre').hidden = true;
   $('#grille').hidden = true;
   $('#matieres').hidden = true;
+  $('#regle').hidden = true;
   const el = $('#classeur');
   el.hidden = false;
   el.innerHTML = '';
@@ -1378,6 +1458,120 @@ async function chercheMoodle() {
     ouvreBiblio();
   } catch (e) { dis('Moodle : ' + e.message); }
   finally { b.classList.remove('tourne'); }
+}
+
+/* ---------------------------------------------------------------- la regle ---
+ * Les devoirs en ligne poses sur un axe de temps : une barre par devoir, de son
+ * ouverture a sa fermeture, le chronometre a droite.
+ *
+ * Pourquoi un axe plutot qu'un mois en grille : la grille de Moodle repond a « quel
+ * jour », et c'est la seule question qu'on ne se pose pas. Celles qu'on se pose sont
+ * « combien de temps me reste-t-il pour repondre » et « combien de temps ca me prend » —
+ * la premiere est une LONGUEUR, la seconde un chiffre. Une case de calendrier ne sait
+ * dire ni l'une ni l'autre, et coupe en deux un devoir ouvert du 28 au 4.
+ *
+ * Rien ici ne lance quoi que ce soit : une ligne est un lien vers la page du devoir
+ * (`mod/quiz/view.php`), celle qui montre le sujet et son bouton. Jamais `attempt.php`,
+ * qui OUVRE une copie — la plupart de ces devoirs n'autorisent qu'un seul essai.
+ */
+let QCM = { actif: false, maj: 0, qcm: [] };
+
+/** Ce qu'on sait des devoirs, lu sur le disque du serveur. Aucun aller-retour a l'ecole. */
+async function litQcm() {
+  try { QCM = await api('/api/qcm'); } catch { QCM = { actif: false, maj: 0, qcm: [] }; }
+  if (!Array.isArray(QCM.qcm)) QCM.qcm = [];
+}
+
+/** Relire les devoirs sur Moodle. Comme pour les polycopies : aucun agent reveille. */
+async function chercheQcm() {
+  const b = $('#rgsync');
+  if (b.classList.contains('tourne')) return;
+  b.classList.add('tourne');
+  dis('devoirs : recherche…');
+  try {
+    QCM = await api('/api/qcm/sync', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    if (!Array.isArray(QCM.qcm)) QCM.qcm = [];
+    const reste = QCM.qcm.filter((q) => etatQcm(q) === 'todo').length;
+    dis(reste ? 'devoirs : ' + reste + ' a faire' : 'devoirs : rien a rendre');
+    rendRegle();
+  } catch (e) { dis('devoirs : ' + e.message); }
+  finally { b.classList.remove('tourne'); }
+}
+
+/**
+ * Trois etats, et un seul compte : `todo`. `rate` n'est pas une faute a afficher en
+ * rouge — c'est une fenetre fermee, on n'y peut plus rien ; il s'efface donc au lieu
+ * de crier.
+ */
+function etatQcm(q) {
+  if (q.fait) return 'fait';
+  return (q.ferme && q.ferme < Date.now()) ? 'rate' : 'todo';
+}
+
+/** Le chronometre d'un devoir. Sans limite de temps, c'est « libre », pas « 0 min ». */
+function dureeQcm(q) {
+  if (!q.duree) return 'libre';
+  const m = Math.round(q.duree / 60);
+  return m >= 90 ? (m / 60).toFixed(m % 60 ? 1 : 0) + ' h' : m + ' min';
+}
+
+const JOURQ = { day: 'numeric', month: 'short' };
+const HEUREQ = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+
+function rendRegle() {
+  const el = $('#rgcorps');
+  const l = QCM.qcm || [];
+  $('#rgmaj').textContent = QCM.maj ? 'vu ' + quand(QCM.maj)
+    : (QCM.actif ? 'jamais cherche' : 'aucun jeton');
+  if (!l.length) {
+    el.innerHTML = '<div class="rgvide">'
+      + (QCM.actif ? 'aucun devoir date en ce moment.' : 'aucun jeton Moodle sur cette machine.')
+      + '</div>';
+    return;
+  }
+  // L'axe va du premier au dernier devoir, mais il CONTIENT toujours aujourd'hui :
+  // sans ca, un semestre entierement rendu pousserait le trait « maintenant » hors du
+  // cadre, et on ne saurait plus lire de quel cote est le passe.
+  const jour = 86400000, maintenant = Date.now();
+  let a = Math.min(maintenant - 2 * jour, ...l.map((q) => q.ouvre || q.ferme));
+  let b = Math.max(maintenant + 2 * jour, ...l.map((q) => q.ferme || q.ouvre));
+  const span = Math.max(b - a, jour);
+  const pc = (t) => Math.max(0, Math.min(100, (t - a) / span * 100));
+
+  let h = '<div class="rgs">';
+  for (const q of l) {
+    const e = etatQcm(q), o = q.ouvre || q.ferme, c = q.ferme || q.ouvre;
+    const g = pc(o), larg = Math.max(pc(c) - g, 0.9);
+    const titre = [q.nom, q.matiere,
+      'du ' + new Date(o).toLocaleString('fr-FR', HEUREQ) + ' au ' + new Date(c).toLocaleString('fr-FR', HEUREQ),
+      dureeQcm(q), q.essais === 1 ? 'un seul essai' : q.essais ? q.essais + ' essais' : 'essais illimites',
+      q.fait ? 'rendu' + (q.note != null ? ' — ' + q.note + '/' + q.sur : '') : (e === 'rate' ? 'fenetre fermee' : 'a faire'),
+    ].filter(Boolean).join(' · ');
+    // « court » : il ferme dans moins de deux jours. C'est la seule urgence que la
+    // regle connaisse, et elle ne se lit pas sur la longueur d'une barre.
+    const court = e === 'todo' && c - maintenant < 2 * jour ? ' court' : '';
+    h += `<a class="rgl ${e}${court}" href="${esc(q.url || '#')}" target="_blank" rel="noopener"`
+      + ` title="${esc(titre)}" style="--c:${esc(q.couleur || '#4f8be3')}">`
+      + `<span class="n"><i></i><u>${esc(q.nom)}</u></span>`
+      + `<span class="p"><i class="b" style="left:${g.toFixed(2)}%;width:${larg.toFixed(2)}%"></i></span>`
+      + `<span class="d">${esc(dureeQcm(q))}</span></a>`;
+  }
+  h += `<div id="rgnow"><i style="left:${pc(maintenant).toFixed(2)}%"></i>`
+    + `<s style="left:calc(${pc(maintenant).toFixed(2)}% + 4px)">MAINTENANT</s></div></div>`;
+
+  // La graduation : les lundis, et jamais plus de sept — au-dela les dates se
+  // chevauchent, et une graduation illisible ne gradue rien.
+  const lundis = [];
+  const d0 = new Date(a); d0.setHours(0, 0, 0, 0);
+  d0.setDate(d0.getDate() + ((8 - d0.getDay()) % 7));
+  for (let t = d0.getTime(); t <= b; t += 7 * jour) lundis.push(t);
+  const pas = Math.ceil(lundis.length / 7) || 1;
+  h += '<div class="rgax">' + lundis.filter((_, i) => i % pas === 0)
+    .map((t) => `<b style="left:${pc(t).toFixed(2)}%">${esc(new Date(t).toLocaleDateString('fr-FR', JOURQ))}</b>`)
+    .join('') + '</div>';
+  el.innerHTML = h;
 }
 
 /** L'etat de Moodle, lu sur le disque du serveur : il ne va pas voir l'ecole pour ca. */
@@ -5229,6 +5423,7 @@ function navVers(dir) {
 
 $('#q').addEventListener('input', () => rendBiblio(BIBLIO));
 $('#matsync').addEventListener('click', chercheMoodle);
+$('#rgsync').addEventListener('click', chercheQcm);
 // L'engrenage est un interrupteur : la liste des matieres se deplie sous le titre,
 // pas dans une fenetre de plus — on y va pour cocher deux cases et on repart.
 $('#matcfg').addEventListener('click', () => {

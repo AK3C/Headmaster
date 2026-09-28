@@ -20,3 +20,43 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
+
+## La regle — les devoirs en ligne (`public/notes.html`, section Moodle de `server.js`)
+
+Les QCM du semestre sur un axe de temps, dans la bibliotheque des carnets. Ce qui a
+coute du temps, et qu'on ne redevine pas :
+
+- **Moodle ne sait pas dire « mes devoirs a faire » en un appel.** Le calendrier
+  (`core_calendar_get_calendar_monthly_view`) ne rend que des titres, en double
+  (« s'ouvre » puis « se termine ») : ni duree, ni etat, ni note. Il faut croiser
+  `mod_quiz_get_quizzes_by_courses` (fenetre, `timelimit`, nombre d'essais) et
+  `mod_quiz_get_user_attempts` (fait ou non). Le calendrier ne sert a rien ici.
+- **`mod_quiz_start_attempt` et `mod_quiz_process_attempt` sont INTERDITES.** Elles
+  ouvrent et envoient une copie, et la plupart de ces devoirs n'autorisent qu'un seul
+  essai : un appel malheureux coute la note, definitivement. `moodleLecture` refuse a
+  l'execution toute fonction hors de `core_webservice_get_` / `core_enrol_get_` /
+  `mod_quiz_get_` — le garde-fou ne doit pas tenir a la vigilance du prochain qui
+  ajoutera un appel. Cote page, une ligne mene a `mod/quiz/view.php`, jamais a
+  `attempt.php`, et `test/carnet.js` le verifie.
+- **Filtrer sur les dates AVANT de demander les tentatives.** Sur 248 quiz visibles dans
+  les 44 cours d'une scolarite, **13** portent des dates : les autres sont des exercices
+  d'entrainement sans enjeu. Demander les tentatives de tout le catalogue, c'est 248
+  allers-retours pour en afficher 12.
+- **La couleur dit l'ETAT, pas la matiere.** `MOODLE_COULEURS` contient un rouge
+  (`#c0433a`) et un vert (`#91cd6b`) : colorier les barres par matiere faisait lire
+  « urgent » sur les devoirs d'ASN et « rendu » sur ceux de langages — deux fois juste
+  par accident, donc faux. L'etat prend la barre (vert rendu, gris ratee, bleu a faire,
+  rouge ferme sous 48 h), la matiere garde un point de 6 px devant son nom.
+- **Une fenetre de dix-sept heures sur un axe de six semaines fait moins d'un pixel** :
+  le devoir qui ferme ce soir etait le moins visible de la regle. `min-width` sur la
+  barre, sinon l'axe de temps ment par sa propre echelle.
+- **A 390 px, la colonne des noms ne nomme plus rien** (« DM - AS… », « [algo DM… »).
+  Sous 620 px le nom passe donc sur SA PROPRE LIGNE, au-dessus de sa barre : deux lignes
+  lisibles valent mieux qu'une illisible. Le decalage du trait « maintenant » et de la
+  graduation suit la variable `--nc`, mise a `0px` par la meme media query — sans
+  variable partagee ils se decalent d'un ecran a l'autre.
+- **Un titre Moodle porte un doublage anglais ecrit A LA MAIN**, hors du filtre
+  multilangue que `moodleTexte` sait deja defaire : « Devoir 1 / Homework Assignment 1 ».
+  `qcmNom` ne le reconnait qu'a son MIROIR — les deux moities finissent par le meme
+  numero —, jamais au mot « Homework » : un titre qui contient vraiment une barre
+  oblique (« Arbres / Graphes 2 ») doit garder sa seconde moitie.
