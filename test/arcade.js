@@ -3738,6 +3738,288 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
   }
 
+  /* ======================================= LES TALENTS (objectif 14) ====
+   * UNE DIZAINE DE TALENTS IMPLEMENTES, ET PAS UN DE PLUS AFFICHE. C'est la regle de
+   * l'objectif et c'est le premier controle : « Tempo Perso » sous un portrait alors que
+   * rien dans le code ne le connait est pire que rien — on joue avec, et il ne se passe
+   * rien. Le risque n'est pas theorique : la liste des EFFETS est dans les regles, celle
+   * du TRANSPORT dans `server.js`, et un talent ecrit d'un seul cote ne remonte JAMAIS
+   * sans qu'une ligne ne le dise. D'ou la comparaison, caractere pour caractere.
+   */
+  {
+    const mathJeu = vm.runInContext('Math', ctx);
+    const hasard = mathJeu.random;
+    const fixe = (v) => { mathJeu.random = () => v; };
+    // Une espece de banc taillee pour un talent : meme repertoire que sa base, mais le
+    // talent qu'on veut eprouver. C'est par l'ESPECE que le talent arrive, jamais a la
+    // main sur l'acteur — sinon on ne verifierait pas le tuyau.
+    const espece = (id, base, talents) => {
+      ctx.DJ_MONDE.especes[id] = Object.assign({}, ctx.DJ_MONDE.especes[base],
+        { m: id, a: talents, e: null });
+      ctx.DJ_APPRIS[id] = ctx.DJ_APPRIS[base];
+      return id;
+    };
+    const jeu = (acteurs) => ({ etage: 1, tour: 1, journal: [], flottants: [], coups: [],
+      traits: [], types: { Fire: { Grass: 2 }, Water: { Fire: 2 }, Grass: { Water: 2 } },
+      acteurs: acteurs, carte: ctx.djCarte(9, 20, 14), liquide: new Set(), pieges: {},
+      escalier: { x: -9, y: -9 }, fini: '' });
+    const coup = (type, cat, portee) => ({ nom: 'Coup', type: type, cat: cat || 'phy', p: 8,
+      pp: 20, reste: 20, portee: portee === undefined ? ctx.DJ_P_DEVANT : portee, tous: 0,
+      y: 1, statut: '', pr: 100, off: 0 });
+    const dit = (e) => e.journal.map((l) => l.t).join(' | ');
+
+    espece('brasier', 'braise', ['blaze']);
+    espece('inconnu', 'pousse', ['tempoperso', 'grosseurmega']);
+    espece('cranneur', 'pousse', ['guts']);
+    espece('buveur', 'pousse', ['waterabsorb']);
+    espece('piquant', 'pousse', ['static']);
+    espece('propre', 'pousse', ['clearbody']);
+    espece('brute', 'gnark', ['intimidate']);
+    espece('flotteur', 'pousse', ['levitate']);
+    // DEUX TALENTS, ET C'EST LE PREMIER QUI GAGNE : l'ordre est celui des emplacements du
+    // dex, donc l'ordinaire avant le cache. Un tirage ferait un Salameche different a
+    // chaque descente, ce qui n'est pas une personnalite.
+    espece('double', 'braise', ['blaze', 'guts']);
+
+    // ---------------------------------------------- LES DEUX LISTES SONT LA MEME
+    {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+      const bloc = (src.match(/const PMD_TALENTS = new Set\(\[([\s\S]*?)\]\)/) || [])[1] || '';
+      const serveur = (bloc.match(/'[a-z0-9]+'/g) || []).map((x) => x.slice(1, -1)).sort();
+      const regles = Object.keys(ctx.DJ_TALENTS).sort();
+      ok('le serveur fait voyager EXACTEMENT les talents que les regles savent jouer',
+        serveur.length + ' cotes serveur, ' + regles.length + ' cotes regles',
+        serveur.length > 8 && serveur.join(' ') === regles.join(' '));
+      ok('... et chacun dit ce qu il fait, pour la fiche : un nom, une couleur, une phrase',
+        regles.filter((k) => !ctx.DJ_TALENTS[k].nom || !ctx.DJ_TALENTS[k].col
+          || !ctx.DJ_TALENTS[k].dit).join(' ') || 'aucun trou',
+        regles.every((k) => ctx.DJ_TALENTS[k].nom && ctx.DJ_TALENTS[k].col
+          && ctx.DJ_TALENTS[k].dit));
+    }
+
+    // ---------------------------------------------- IL VIENT DE L'ESPECE
+    ok('un Salameche a Brasier : le talent arrive par l espece, pas a la main',
+      'talent : ' + (perso('brasier', 20, 'joueur', 1).talent || 'aucun'),
+      perso('brasier', 20, 'joueur', 1).talent === 'blaze');
+    ok('... un talent que le code ne connait pas n est PAS affiche : on ne joue pas avec du vide',
+      'talents annonces : tempoperso, grosseurmega → '
+        + (perso('inconnu', 20, 'joueur', 1).talent || 'aucun'),
+      perso('inconnu', 20, 'joueur', 1).talent === ''
+        && ctx.djTalentFiche(perso('inconnu', 20, 'joueur', 1)) === null);
+    ok('... et deux talents implementes : c est le premier emplacement qui gagne',
+      'blaze + guts → ' + perso('double', 20, 'ennemi', 0).talent,
+      perso('double', 20, 'ennemi', 0).talent === 'blaze');
+
+    // ---------------------------------------------- BRASIER / TORRENT / ENGRAIS
+    {
+      const a = perso('brasier', 25, 'joueur', 1);
+      const c = perso('pousse', 25, 'ennemi', 0);
+      const e = jeu([a, c]);
+      const feu = coup('Fire', 'spe');
+      const plein = ctx.djDegats(a, c, feu, e.types, 0.5, '', false).pts;
+      a.pv = Math.round(a.pvMax / 3);          // pile sous le tiers
+      const bas = ctx.djDegats(a, c, feu, e.types, 0.5, '', false).pts;
+      ok('Brasier ne fait rien a pleine vie',
+        'a ' + a.pvMax + ' PV : ' + plein + ' degats',
+        Math.abs(ctx.djTalentDegats(perso('brasier', 25, 'joueur', 1), feu) - 1) < 1e-9);
+      ok('... et ses degats montent quand il est bas : c est la recette de l objectif',
+        plein + ' → ' + bas + ' PV (× ' + (bas / plein).toFixed(2) + ')',
+        bas > plein && Math.abs(ctx.djTalentDegats(a, feu) - 1.5) < 1e-9);
+      ok('... mais sur SON type seulement : un coup Normal reste un coup Normal',
+        'Normal × ' + ctx.djTalentDegats(a, coup('Normal', 'phy')),
+        ctx.djTalentDegats(a, coup('Normal', 'phy')) === 1);
+      ok('... et un Pokemon sans talent ne gagne rien en tombant bas',
+        'sans talent × ' + ctx.djTalentDegats(c, coup('Grass', 'spe')),
+        ctx.djTalentDegats(c, coup('Grass', 'spe')) === 1);
+    }
+
+    // ---------------------------------------------- CRAN : LE STATUT DEVIENT UNE FORCE
+    {
+      const a = perso('cranneur', 25, 'joueur', 1);
+      const phy = coup('Normal', 'phy');
+      ok('Cran ne fait rien tant qu il est en forme',
+        'sans statut × ' + ctx.djTalentDegats(a, phy), ctx.djTalentDegats(a, phy) === 1);
+      a.statut = { t: 'brulure', reste: 4 };
+      ok('... et monte l Attaque de moitie des qu il porte un statut',
+        'brule × ' + ctx.djTalentDegats(a, phy),
+        Math.abs(ctx.djTalentDegats(a, phy) - 1.5) < 1e-9);
+      ok('... le physique seulement, comme chez eux : ce n est pas sa concentration',
+        'special × ' + ctx.djTalentDegats(a, coup('Normal', 'spe')),
+        ctx.djTalentDegats(a, coup('Normal', 'spe')) === 1);
+    }
+
+    // ---------------------------------------------- ABSORB-EAU : LE COUP SOIGNE
+    {
+      const a = perso('pousse', 25, 'ennemi', 0);
+      const c = perso('buveur', 25, 'joueur', 1);
+      a.x = 4; a.y = 4; c.x = 5; c.y = 4;
+      const e = jeu([a, c]);
+      c.pv = Math.round(c.pvMax / 2);
+      const avant = c.pv;
+      fixe(0.5);
+      ctx.djFrappe(e, a, c, coup('Water', 'spe'));
+      ok('Absorb-Eau : le coup d eau SOIGNE au lieu de blesser',
+        avant + ' → ' + c.pv + ' PV sur ' + c.pvMax, c.pv > avant);
+      ok('... et ca se voit en vert, comme une baie qu on croque',
+        JSON.stringify((e.flottants[e.flottants.length - 1] || {})),
+        /^\+/.test((e.flottants[e.flottants.length - 1] || {}).t || ''));
+      ok('... le journal le dit, plutot que d annoncer des degats qui n ont pas eu lieu',
+        dit(e).slice(-60), /absorbe/.test(dit(e)) && !/−/.test(dit(e)));
+      const plein = c.pv; c.pv = c.pvMax;
+      ctx.djFrappe(e, a, c, coup('Water', 'spe'));
+      ok('... a pleine vie il ne perd rien non plus : c est une immunite, pas un soin',
+        'PV : ' + c.pvMax + ' → ' + c.pv, c.pv === c.pvMax && plein > 0);
+      const pv = c.pv;
+      ctx.djFrappe(e, a, c, coup('Grass', 'spe'));
+      ok('... mais un coup d un AUTRE type blesse normalement',
+        pv + ' → ' + c.pv + ' PV', c.pv < pv);
+    }
+
+    // ---------------------------------------------- STATIK : LE CONTACT SE PAIE
+    {
+      const a = perso('pousse', 25, 'ennemi', 0);
+      const c = perso('piquant', 25, 'joueur', 1);
+      a.x = 4; a.y = 4; c.x = 5; c.y = 4;
+      const e = jeu([a, c]);
+      fixe(0);                                  // sous les 15 % de `djStatutPose`
+      ctx.djFrappe(e, a, c, coup('Normal', 'phy'));
+      ok('Statik : qui frappe au contact peut y laisser une paralysie',
+        'statut du frappeur : ' + ctx.djStatut(a), ctx.djStatut(a) === 'para');
+      ok('... et la chance est celle des statuts, pas une deuxieme : un seul chiffre a regler',
+        'DJ_STATUT_CHANCE = ' + ctx.DJ_STATUT_CHANCE, ctx.DJ_STATUT_CHANCE === 0.15);
+      a.statut = null;
+      ctx.djFrappe(e, a, c, coup('Normal', 'spe', ctx.DJ_P_LIGNE));
+      ok('... mais un tir n est pas un contact : la portee le dit',
+        'apres un tir en ligne : ' + (ctx.djStatut(a) || 'rien'), ctx.djStatut(a) === '');
+      fixe(0.9);                                // au-dessus des 15 %
+      a.statut = null;
+      ctx.djFrappe(e, a, c, coup('Normal', 'phy'));
+      ok('... et ce n est qu une CHANCE : au-dessus du seuil, rien ne se pose',
+        'a 0,9 : ' + (ctx.djStatut(a) || 'rien'), ctx.djStatut(a) === '');
+    }
+
+    // ---------------------------------------------- CORPS SAIN : RIEN NE BAISSE
+    {
+      const a = perso('propre', 25, 'joueur', 1);
+      const e = jeu([a]);
+      ok('Corps Sain refuse ce qui baisse — et le refus se DIT',
+        'pose : ' + ctx.djCranPose(e, a, 'atk', -2) + ' · cran ' + ctx.djCran(a, 'atk'),
+        ctx.djCran(a, 'atk') === 0 && /empêche la baisse/.test(dit(e)));
+      ok('... et laisse passer ce qui monte : ce n est pas une armure contre soi-meme',
+        'pose : ' + ctx.djCranPose(e, a, 'atk', 2) + ' · cran ' + ctx.djCran(a, 'atk'),
+        ctx.djCran(a, 'atk') === 2);
+    }
+
+    // ---------------------------------------------- L'INTIMIDATION
+    {
+      const h = perso('brute', 25, 'joueur', 1);
+      const m = perso('pousse', 25, 'ennemi', 0);
+      const loin = perso('pousse', 25, 'ennemi', 0);
+      h.x = 6; h.y = 6; m.x = 7; m.y = 6; loin.x = 6; loin.y = 10;
+      const e = jeu([h, m, loin]);
+      const n0 = ctx.djIntimide(e);
+      ok('Intimidation : l ennemi arrive au contact et perd un cran d Attaque',
+        n0 + ' intimide(s) · colle ' + ctx.djCran(m, 'atk') + ' · a quatre cases '
+          + ctx.djCran(loin, 'atk'),
+        n0 === 1 && ctx.djCran(m, 'atk') === -1 && ctx.djCran(loin, 'atk') === 0);
+      ok('... et ca se dit, avec le nom des deux',
+        dit(e).split(' | ').slice(0, 2).join(' | '), /intimide/.test(dit(e)));
+      ok('... une seule fois par etage : colle a lui, on ne tombe pas a −3 en trois tours',
+        'second passage : ' + ctx.djIntimide(e) + ' · cran ' + ctx.djCran(m, 'atk'),
+        ctx.djIntimide(e) === 0 && ctx.djCran(m, 'atk') === -1);
+      // SON PROPRE CAMP N'EST PAS INTIMIDE : `c.k === a.k` sort. Sans ce test, le
+      // coequipier collé au heros perdrait son Attaque a chaque etage.
+      const ami = perso('pousse', 25, 'joueur', 2);
+      ami.x = 6; ami.y = 7;
+      const e2 = jeu([perso('brute', 25, 'joueur', 1), ami]);
+      e2.acteurs[0].x = 6; e2.acteurs[0].y = 6;
+      ok('... et jamais son propre camp',
+        'coequipier collé : ' + ctx.djCran(ami, 'atk'),
+        ctx.djIntimide(e2) === 0 && ctx.djCran(ami, 'atk') === 0);
+      // ELLE PASSE PAR `djCranPose`, donc Corps Sain la refuse sans qu'on ait rien
+      // ecrit : c'est tout l'interet de ne pas doubler la regle.
+      const fier = perso('propre', 25, 'ennemi', 0);
+      fier.x = 7; fier.y = 6;
+      const e3 = jeu([perso('brute', 25, 'joueur', 1), fier]);
+      e3.acteurs[0].x = 6; e3.acteurs[0].y = 6;
+      ctx.djIntimide(e3);
+      ok('... Corps Sain la refuse, sans une ligne de plus : elle passe par djCranPose',
+        'cran du refuseur : ' + ctx.djCran(fier, 'atk'), ctx.djCran(fier, 'atk') === 0);
+    }
+    // UN ETAGE NEUF REMET LA MEMOIRE A PLAT — meme regle que les statuts et les crans.
+    {
+      const h = perso('pousse', 20, 'joueur', 1);
+      const e = { graine: 41, etage: 2, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], types: {}, palier: 1, acteurs: [h] };
+      ctx.djPose(e, 2);
+      h.intimide = 1;
+      ctx.djPose(e, 3);
+      ok('un etage neuf oublie qui a ete intimide : l escalier est le seul repos du donjon',
+        'memoire : ' + (h.intimide ? 'gardee' : 'effacee'), !h.intimide);
+    }
+
+    // ---------------------------------------------- LEVITATION
+    {
+      const a = perso('flotteur', 20, 'joueur', 1);
+      const e = jeu([a]);
+      e.pieges['3,3'] = { t: 'pics', vu: 0 };
+      e.pieges['4,4'] = { t: 'sommeil', vu: 0 };
+      a.pv = a.pvMax;
+      ctx.djDeclenche(e, a, 3, 3);
+      ok('Levitation : les pics ne se declenchent pas sous ses pieds',
+        'PV ' + a.pv + '/' + a.pvMax + ' · ' + dit(e).slice(-40),
+        a.pv === a.pvMax && /lévite/.test(dit(e)));
+      ok('... mais le piege est MARQUE : un talent qui ne se voit pas n existe pas',
+        'vu : ' + e.pieges['3,3'].vu, e.pieges['3,3'].vu === 2);
+      ctx.djDeclenche(e, a, 4, 4);
+      ok('... et le gaz l attrape quand meme : il n a rien a voir avec le sol',
+        'dort : ' + a.dort, a.dort === 3);
+      // ET CELUI QUI NE VOLE PAS PREND LES PICS : sans ce temoin, un piege casse
+      // passerait pour un talent qui marche.
+      const t = perso('pousse', 20, 'joueur', 2);
+      const e4 = jeu([t]);
+      e4.pieges['3,3'] = { t: 'pics', vu: 0 };
+      ctx.djDeclenche(e4, t, 3, 3);
+      ok('... tandis qu un Pokemon ordinaire les prend en pleine patte',
+        'PV ' + t.pv + '/' + t.pvMax, t.pv < t.pvMax);
+    }
+
+    // ---------------------------------------------- IL SUIT L'EVOLUTION
+    {
+      ctx.DJ_MONDE.especes.chenille = Object.assign({}, ctx.DJ_MONDE.especes.pousse,
+        { m: 'Chenille', a: ['tempoperso'], e: { i: 'papillon', n: 10 } });
+      ctx.DJ_MONDE.especes.papillon = Object.assign({}, ctx.DJ_MONDE.especes.arbuste,
+        { m: 'Papillon', a: ['levitate'], e: null });
+      ctx.DJ_APPRIS.chenille = ctx.DJ_APPRIS.pousse;
+      ctx.DJ_APPRIS.papillon = ctx.DJ_APPRIS.arbuste;
+      const h = perso('chenille', 12, 'joueur', 1);
+      const e = jeu([h]);
+      ok('une espece sans talent implemente n en affiche aucun',
+        'talent : ' + (h.talent || 'aucun'), h.talent === '');
+      ctx.djEvoApplique(e, { joueur: 1, espece1: 'papillon', nom0: 'Chenille' });
+      ok('... et le talent suit l EVOLUTION : il appartient a l espece, pas au Pokemon',
+        'apres evolution : ' + (h.talent || 'aucun'), h.talent === 'levitate');
+    }
+
+    // ---------------------------------------------- CA SE LIT SUR SA FICHE
+    {
+      const a = perso('brasier', 20, 'joueur', 1);
+      const f = ctx.djFicheRend(a);
+      const lignes = [].filter.call(f.children, (x) => (x.className || '').indexOf('fet') === 0);
+      ok('la fiche porte le talent, en TETE des lignes d etat : il dit qui il est',
+        lignes.length + ' lignes · ' + (lignes[0] || {}).textContent,
+        lignes.length === 3 && /BRASIER/.test((lignes[0] || {}).textContent || ''));
+      ok('... avec la phrase qui dit ce qu il fait, sinon c est un mot de plus a chercher',
+        (lignes[0] || {}).textContent || '',
+        /tiers de PV/.test((lignes[0] || {}).textContent || ''));
+      const nu2 = ctx.djFicheRend(perso('pousse', 20, 'joueur', 2));
+      const l0 = [].filter.call(nu2.children, (x) => (x.className || '').indexOf('fet') === 0)[0];
+      ok('... et « SANS TALENT » quand il n en a pas : un blanc se lit comme une panne',
+        (l0 || {}).textContent || '', /SANS TALENT/.test((l0 || {}).textContent || ''));
+    }
+    mathJeu.random = hasard;
+  }
+
   /* ====================================================== LA METEO, ATTENUEE ====
    * Un etage sur quatre, ±20 % sur un type, AUCUN degat de fin de tour. Les trois
    * chiffres sont l'attenuation demandee, et ce sont eux qu'on relira si le jeu devient

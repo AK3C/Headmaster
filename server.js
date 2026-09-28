@@ -4684,7 +4684,45 @@ function pmdBiomeDe(types) {
 }
 
 /**
- * LE MONDE. Un objet compact — les cles sont courtes parce qu'il y a mille especes et
+/* ============================================== LES TALENTS QUI VOYAGENT ======
+ * LE DEX LES A, `djActeur` LES ATTEND — il fallait les faire voyager. Deux choses a
+ * savoir, et la premiere a ete mesuree :
+ *
+ *   — ON NE FAIT VOYAGER QUE CE QUI EST IMPLEMENTE. Le dex connait **321 talents
+ *     distincts** : les envoyer tous coute **36,5 ko** sur les 198 du monde (+18 %), pour
+ *     que le client en jette 97 %. Filtres sur la table des regles, le monde passe de
+ *     **198 367 a 207 118 octets** (+8,7 ko, +4,4 %) et **319 especes sur 1 139**
+ *     recoivent une personnalite — un quart du dex, ce qui est la bonne densite pour une
+ *     premiere fournee (Levitation 41, Intimidation 31, les trois de starter 88 a elles
+ *     seules).
+ *   — CETTE LISTE EST UN DOUBLE, ET C'EST LE SEUL RISQUE. `DJ_TALENTS`
+ *     (`public/jeu/donjon-regles.js`) porte les EFFETS, celle-ci porte le TRANSPORT. Un
+ *     identifiant present ici et pas la-bas ne coute que des octets ; l'inverse eteint un
+ *     talent EN SILENCE — il est ecrit, il ne remonte jamais, et rien ne le dit. D'ou le
+ *     controle du banc (`test/arcade.js`), qui compare les deux listes caractere pour
+ *     caractere. Ne jamais ajouter un talent d'un seul cote.
+ *
+ * L'IDENTIFIANT est celui de Showdown, en minuscules et sans espace : le dex nomme ses
+ * talents en anglais et en clair (« Volt Absorb »), c'est ici qu'on normalise.
+ */
+const PMD_TALENTS = new Set([
+  'intimidate', 'blaze', 'torrent', 'overgrow', 'swarm',
+  'static', 'flamebody', 'poisonpoint', 'voltabsorb', 'waterabsorb',
+  'guts', 'clearbody', 'whitesmoke', 'fullmetalbody', 'levitate',
+]);
+
+/** Les talents d'une espece que le jeu connait, dans l'ordre des emplacements du dex —
+ *  `djTalentDe` prend le premier, donc l'ordinaire avant le cache. */
+function pmdTalentsDe(s) {
+  const t = [];
+  for (const cle of Object.keys((s && s.abilities) || {})) {
+    const id = String(s.abilities[cle] || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (PMD_TALENTS.has(id) && t.indexOf(id) < 0) t.push(id);
+  }
+  return t;
+}
+
+/* LE MONDE. Un objet compact — les cles sont courtes parce qu'il y a mille especes et
  * que ca voyage jusqu'a un iPad en 4G.
  *   n num national · f sous-dossier de forme · m nom francais · t types · s stats
  *   e evolution { i: espece, n: niveau } · b biome · r rang d'evolution (0 = base)
@@ -4711,8 +4749,12 @@ async function pmdMonde() {
     } else if (!info.ok) continue;                   // espece de base sans planche
     const evoId = (s.evos && s.evos[0]) ? PMD_ID(s.evos[0]) : '';
     const evo = evoId && dex[evoId] ? { i: evoId, n: dex[evoId].evoLevel || 0 } : null;
+    const talents = pmdTalentsDe(s);
     especes[id] = {
       n: s.num, f: sous, t: s.types || ['Normal'], s: s.baseStats,
+      // `a` N'EST POSE QUE S'IL Y A QUELQUE CHOSE : huit especes sur dix n'ont aucun
+      // talent implemente, et un tableau vide leur couterait cinq octets chacune.
+      ...(talents.length ? { a: talents } : {}),
       // « Miaouss de Alola » se lit mal : l'elision est la moitie du francais.
       m: (s.forme ? (noms.especes[s.num] || s.baseSpecies || s.name)
         + (/^[AEIOUYH]/i.test(s.forme) ? " d'" : ' de ') + s.forme

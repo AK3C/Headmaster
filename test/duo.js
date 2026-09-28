@@ -688,6 +688,25 @@ function jsonAmont(chemin) {
     h2.crans = null;
     h2.moves.pop();
 
+    /* ------------------------------------------- LE TALENT (objectif 14) ---------
+     * Il ne change jamais de tout une descente — c'est justement pour ca qu'on l'oublie
+     * dans le bulletin. Or il CHANGE LES DEGATS des deux cotes (Brasier a 50 % en plus
+     * sous un tiers de PV) et il se lit sur la fiche : sans la ligne du bulletin, l'ami
+     * voit « SANS TALENT » sous un Pokemon qui vient de taper une fois et demie plus
+     * fort sous ses yeux. */
+    h2.talent = 'blaze';
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('le talent traverse le bulletin : l ami le lit sur la fiche',
+      (page.DJ.acteurs[1] || {}).talent, 'blaze');
+    {
+      const f = page.djFicheRend(page.DJ.acteurs[1]);
+      const etat = f.kids.filter((x) => (x.className || '').indexOf('fet') === 0);
+      ok('... et sa fiche le porte en tete, avec la phrase qui dit ce qu il fait',
+        etat.length + ' lignes · ' + ((etat[0] || {}).textContent || ''),
+        '3 lignes · BRASIER+50 % sur ses coups Feu sous un tiers de PV');
+    }
+    h2.talent = '';
+
     // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
     page.duoApplique(DUO.etat(partie, false), false);
     ok('les attaques d en face ne sont pas jouables',

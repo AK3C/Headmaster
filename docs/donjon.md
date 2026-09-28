@@ -458,6 +458,71 @@ A lire avant de toucher a `public/jeu/*.js`.
   et non en JavaScript : le rang change avec la fenetre, une regle de rendu qui en depend
   serait fausse a chaque redimensionnement.
 
+- **LES TALENTS — UNE TABLE FERMEE, ET C'EST LA TOUT LE TRAVAIL** (objectif 14 ;
+  `DJ_TALENTS`, `djTalentDe`, `djTalentDegats`, `djTalentAbsorbe`, `djTalentContact`,
+  `djTalentRefuse`, `djTalentVole`, `djIntimide`, plus `PMD_TALENTS` dans `server.js`).
+  Quinze talents : Intimidation, Brasier/Torrent/Engrais/Essaim, Statik/Corps
+  Ardent/Point Poison, Absorb-Volt/Absorb-Eau, Cran, Corps Sain/Ecran Fumee/Corps Metal,
+  Levitation. **319 especes sur 1 139** en recoivent un — un quart du dex.
+  - **UNE ESPECE NE RECOIT UN TALENT QUE S'IL EST DANS LA TABLE.** Afficher « Tempo
+    Perso » sous un portrait alors que rien dans le code ne le connait est PIRE que de
+    ne rien afficher : on joue avec, on compte dessus, et il ne se passe rien. D'ou le
+    filtre, refait des deux cotes du tuyau.
+  - **LE SEUL RISQUE EST LA LISTE EN DOUBLE, et il est SILENCIEUX.** `DJ_TALENTS` porte
+    les EFFETS (regles), `PMD_TALENTS` porte le TRANSPORT (serveur). Un identifiant
+    present cote serveur seulement ne coute que des octets ; **l'inverse eteint un talent
+    sans un mot** — il est ecrit, il ne remonte jamais, et rien ne le dit. Le banc
+    compare donc les deux listes caractere pour caractere (`test/arcade.js`, il LIT
+    `server.js`). Ne jamais ajouter un talent d'un seul cote.
+  - **POURQUOI LE SERVEUR FILTRE plutot que d'envoyer le dex tel quel** : le dex connait
+    **321 talents distincts**, soit **36,5 ko** sur les 198 du monde (+18 %) pour que le
+    client en jette 97 %. Filtre, le monde passe de **198 367 a 207 118 octets**
+    (+4,4 %). C'est la meme raison que les cles courtes de `especes[id]` : ca voyage
+    jusqu'a un iPad en 4G.
+  - **LE TALENT APPARTIENT A L'ESPECE, PAS AU POKEMON.** Pose par `djActeur`, **repose
+    par `djEvoApplique`** : sans cette seconde ligne, Chenipan garderait a vie le talent
+    qu'il n'avait pas. Et le choix est le **premier emplacement implemente**, jamais un
+    tirage — une personnalite qui change d'une descente a l'autre n'en est pas une.
+  - **AUCUN EFFET NE DOUBLE UNE REGLE DEJA ECRITE**, et c'est ce qui rend la fournee
+    courte a lire : les crans passent par `djCranPose` (donc Corps Sain refuse aussi
+    l'Intimidation, comme chez eux, **sans une ligne de plus**), les statuts par
+    `djStatutPose` (donc ses 15 % et l'interdiction d'en cumuler deux), les degats par la
+    meme chaine de multiplications que la meteo et l'objet tenu. Un talent qui aurait
+    son propre tirage en ferait deux le jour ou l'on regle la difficulte.
+  - **« AU CONTACT » N'EXISTE PAS DANS NOS DONNEES.** Showdown porte un drapeau
+    `contact` sur chaque attaque ; la table de la ROM, elle, ne connait que des PORTEES.
+    `djAuContact` lit donc les deux seules choses vraies ici — une portee de melee
+    (`DEVANT`, `COIN`, `VOISINS`, `FLANCS`) **et** une cible effectivement collee. Sans
+    le second test, un lance-flammes tire a six cases paralyserait le tireur.
+  - **L'INTIMIDATION A BESOIN D'UNE MEMOIRE** (`a.intimide`, remis a plat par
+    `djTalentRaz` au meme endroit que les statuts et les crans). Chez eux elle part a
+    l'ENTREE sur le terrain ; ici on se croise dans un couloir, donc elle part quand
+    quelqu'un arrive au contact — et **une seule fois par etage et par victime**. Sans
+    cette memoire, rester colle a un Intimidation fait tomber a −3 en trois tours : ce
+    n'est plus un talent, c'est une arme. Elle est constatee dans `djPas`, **apres** le
+    menage des tombes : elle part quand deux Pokemon se TROUVENT au contact, que ce soit
+    l'un ou l'autre qui ait fait le pas.
+  - **LEVITATION NE DONNE AUCUNE IMMUNITE DE TYPE** — nos types n'en ont pas, la lecture
+    n'aurait pas de sens. Elle fait la seule chose qui en garde un dans un donjon : les
+    pieges qui se declenchent SOUS le pied (`pics`, `bond`, `explosion`, `pp`) ne partent
+    pas. Le gaz, la nuee, l'alarme et le courant d'air n'ont rien a voir avec le sol, ils
+    attrapent un Pokemon qui flotte comme les autres. Le piege survole est quand meme
+    **marque** (`vu = 2`) : cache, le talent ne se verrait pas ; laisse arme, il ne
+    servirait qu'a soi et le coequipier tomberait dedans au tour suivant.
+  - **« CRAN » N'EST PAS LE TALENT QUE LA FEUILLE DECRIVAIT.** Elle appelait « Cran » le
+    talent qui refuse les crans negatifs ; dans le jeu, Cran (`guts`) monte l'Attaque de
+    moitie quand on porte un statut, et celui qui refuse les baisses est Corps Sain
+    (`clearbody`). Les deux sont ecrits plutot que confondus — un talent qui ne fait pas
+    ce que son nom dit se joue faux, et c'est exactement le defaut que l'objectif voulait
+    eviter.
+  - **IL SE LIT SUR LA FICHE, PAS SUR LA PLAQUE.** Une troisieme ligne d'etat dans
+    `djFicheRend` (donc les DEUX ecrans l'ont), **en tete** des trois : le talent dit qui
+    il est, l'objet tenu ce qu'il porte, le statut ce qu'il subit. La ligne du nom de la
+    plaque a 118 px et elle est deja pleine (lecon mesuree des crans) ; un talent ne
+    change jamais de tout une descente, il n'a rien a y faire. Il voyage dans le bulletin
+    (`acteur()` de `lib/duo.js`) : sans cette ligne, l'ami lit « SANS TALENT » sous un
+    Pokemon qui vient de taper une fois et demie plus fort sous ses yeux.
+
 - **LE FAUX DOM D'UN BANC DOIT RENDRE CE QUE SES ENFANTS PORTENT.** Celui de
   `test/duo.js` ne rendait dans `textContent` que le texte pose sur l'element lui-meme.
   Le jour ou le gros chiffre d'une case est passe de « 6 » (un texte) a deux morceaux, le

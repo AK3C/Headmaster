@@ -1300,11 +1300,16 @@ function djFicheRend(a) {
 
   var o = (typeof djObjet === 'function') ? djObjet(a.tenu) : null;
   var s = a.statut ? DJ_STATUTS[a.statut.t] : null;
+  /* LE TALENT (objectif 14) EST EN TETE des trois lignes d'etat, et c'est sa place : il
+   * dit QUI il est, l'objet tenu ce qu'il porte, le statut ce qu'il subit. Les deux
+   * derniers changent en cours de descente, lui jamais. */
+  var tl = (typeof djTalentFiche === 'function') ? djTalentFiche(a) : null;
   var mvs = document.createElement('div');
   mvs.className = 'fmvs';
   for (var i = 0; i < 4; i++) mvs.appendChild(djFicheMove(a, (a.moves || [])[i]));
 
   f.append(tete, g,
+    djFicheEtat(tl && tl.col, tl ? tl.nom.toUpperCase() : 'SANS TALENT', tl ? tl.dit : '—'),
     djFicheEtat(o && o.col, o ? djObjetNom(a.tenu) : 'RIEN EN MAIN', o ? o.d : '—'),
     djFicheEtat(s && s.col, s ? s.nom.toUpperCase() : 'EN FORME',
       s ? ('encore ' + Math.max(0, a.statut.reste) + ' tours') : '—'),

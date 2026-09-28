@@ -432,6 +432,14 @@ function djStatAvec(a, quoi) {
  */
 function djCranPose(e, a, quoi, delta) {
   if (!a || a.pv <= 0 || !DJ_CRANS[quoi] || !delta) return 0;
+  /* CORPS SAIN REFUSE TOUT CE QUI BAISSE (objectif 14). Le test est ICI et non chez les
+   * appelants : une attaque, un piege, l'Intimidation d'en face passent tous par cette
+   * fonction, et un seul oubli ferait un talent qui marche « sauf contre les pieges ». */
+  if (delta < 0 && djTalentRefuse(a)) {
+    djDit(e, djTalentFiche(a).nom + ' de ' + a.nom + ' empêche la baisse.',
+      a.k === 'joueur' ? 'bien' : 'mal');
+    return 0;
+  }
   a.crans = a.crans || {};
   var avant = djCran(a, quoi);
   var apres = Math.max(-DJ_CRAN_MAX, Math.min(DJ_CRAN_MAX, avant + delta));
@@ -477,6 +485,201 @@ function djCranUtile(a, mv) {
     if (d < 0) return true;
   }
   return false;
+}
+
+/* ==================================================== LES TALENTS (14) ======
+ * CE QUI DONNE UNE PERSONNALITE A UNE ESPECE AU-DELA DE SES CHIFFRES. Deux Pokemon aux
+ * memes stats ne se jouent pas pareil si l'un intimide ce qui l'approche et l'autre
+ * boit les coups d'eau.
+ *
+ * LA REGLE QUI EVITE LE SEUL PIEGE GRAVE : **une espece ne recoit un talent que s'il est
+ * dans cette table**. Afficher « Tempo Perso » sous un portrait alors que rien dans le
+ * code ne le connait est PIRE que de ne rien afficher — on joue avec, on compte dessus,
+ * et il ne se passe rien. `DJ_TALENTS` est donc la SEULE liste de ce qui existe, des
+ * deux cotes du reseau : le serveur ne fait voyager que ces identifiants-la
+ * (`PMD_TALENTS` dans `server.js`, et le banc compare les deux listes caractere pour
+ * caractere — une divergence ne se verrait pas autrement, elle eteindrait un talent en
+ * silence).
+ *
+ * L'IDENTIFIANT EST CELUI DE SHOWDOWN, en minuscules et sans espace (`voltabsorb`) : le
+ * dex nomme les talents en anglais et en clair (« Volt Absorb »), c'est le serveur qui
+ * normalise. Le nom francais, lui, ne sert qu'a l'afficher.
+ *
+ * QUATRE CHOSES QUI NE SE DEVINENT PAS.
+ *   1. UN TALENT APPARTIENT A L'ESPECE, pas au Pokemon : il est pose par `djActeur` et
+ *      REPOSE a l'evolution (`djEvoApplique`). Chenipan (Ecran Poudre, qu'on n'a pas)
+ *      devient Papilusion, et rien n'aurait change sans cette ligne.
+ *   2. LE CHOIX EST LE PREMIER IMPLEMENTE, dans l'ordre des emplacements du dex, et
+ *      jamais un tirage : un Salameche doit avoir Brasier a chaque descente. Une
+ *      personnalite qui change d'une partie a l'autre n'est pas une personnalite.
+ *   3. IL PASSE PAR LES REGLES DEJA ECRITES et n'en double aucune. Les crans passent par
+ *      `djCranPose` (donc Corps Sain refuse aussi l'Intimidation, comme chez eux), les
+ *      statuts par `djStatutPose` (donc ses 15 % et l'interdiction d'en cumuler deux),
+ *      les degats par la meme chaine de multiplications que la meteo et l'objet tenu.
+ *   4. IL SE VOIT SUR LA FICHE, une ligne d'etat comme l'objet tenu et le statut
+ *      (`djFicheRend`, dans le RENDU : les deux ecrans l'ont). Pas sur la plaque — la
+ *      ligne du nom a 118 px et le talent ne change pas d'un tour a l'autre, il n'a rien
+ *      a y faire (lecon mesuree des crans de stats).
+ */
+var DJ_TALENTS = {
+  intimidate: {
+    nom: 'Intimidation', col: '#e8934d', intimide: 1,
+    dit: "l'ennemi qui arrive à son contact perd un cran d'Attaque",
+  },
+  blaze: { nom: 'Brasier', col: '#e8663d', type: 'Fire', dit: '+50 % sur ses coups Feu sous un tiers de PV' },
+  torrent: { nom: 'Torrent', col: '#4cc2ff', type: 'Water', dit: '+50 % sur ses coups Eau sous un tiers de PV' },
+  overgrow: { nom: 'Engrais', col: '#6fbf5a', type: 'Grass', dit: '+50 % sur ses coups Plante sous un tiers de PV' },
+  swarm: { nom: 'Essaim', col: '#a8b820', type: 'Bug', dit: '+50 % sur ses coups Insecte sous un tiers de PV' },
+  static: { nom: 'Statik', col: '#e0c020', contact: 'para', dit: 'un coup au contact peut paralyser celui qui le porte' },
+  flamebody: { nom: 'Corps Ardent', col: '#e8663d', contact: 'brulure', dit: 'un coup au contact peut brûler celui qui le porte' },
+  poisonpoint: { nom: 'Point Poison', col: '#a864c8', contact: 'poison', dit: 'un coup au contact peut empoisonner celui qui le porte' },
+  voltabsorb: { nom: 'Absorb-Volt', col: '#e0c020', absorbe: 'Electric', dit: 'les coups Électrik le soignent au lieu de le blesser' },
+  waterabsorb: { nom: 'Absorb-Eau', col: '#4cc2ff', absorbe: 'Water', dit: 'les coups Eau le soignent au lieu de le blesser' },
+  /* CRAN, LE VRAI : celui du jeu (`guts`) monte l'Attaque de moitie quand on porte un
+   * statut. La feuille d'Antoine appelait « Cran » le talent qui REFUSE les crans
+   * negatifs — ce n'est pas lui, c'est Corps Sain (`clearbody`), et les deux sont ecrits
+   * plutot que confondus : un talent qui ne fait pas ce que son nom dit se joue faux. */
+  guts: { nom: 'Cran', col: '#ff9d8a', cranStatut: 1, dit: '+50 % en Attaque tant qu’il porte un statut' },
+  clearbody: { nom: 'Corps Sain', col: '#9aa7ba', refuse: 1, dit: 'ses crans de stats ne baissent jamais' },
+  whitesmoke: { nom: 'Écran Fumée', col: '#c8d0dc', refuse: 1, dit: 'ses crans de stats ne baissent jamais' },
+  fullmetalbody: { nom: 'Corps Métal', col: '#8a94a6', refuse: 1, dit: 'ses crans de stats ne baissent jamais' },
+  /* LEVITATION NE DONNE PAS D'IMMUNITE AU SOL — nos types n'en ont aucune, la lecture
+   * n'aurait pas de sens ici. Elle fait la seule chose qui en garde un dans un donjon :
+   * on ne pose pas le pied, donc les pieges qui se declenchent SOUS le pied ne partent
+   * pas. Le gaz, la nuee, l'alarme et le courant d'air, eux, n'ont rien a voir avec le
+   * sol : ils attrapent un Pokemon qui flotte comme les autres. */
+  levitate: {
+    nom: 'Lévitation', col: '#b78ae0', vole: ['pics', 'bond', 'explosion', 'pp'],
+    dit: 'flotte : les pièges du sol ne se déclenchent pas',
+  },
+};
+var DJ_TALENT_PART = 0.5;      // ce que porte un talent de degats : la moitie en plus
+var DJ_TALENT_BAS = 1 / 3;     // « sous un tiers de PV », le seuil est le leur
+var DJ_TALENT_SOIN = 4;        // absorbe : un quart des PV max rendus
+
+/**
+ * LE TALENT D'UNE ESPECE. `f.a` est la liste que le serveur fait voyager — deja reduite
+ * a ce que cette table connait —, et l'on prend le PREMIER : l'ordre est celui des
+ * emplacements du dex, donc le talent ordinaire avant le talent cache.
+ *
+ * Le filtre est REFAIT ici, et ce n'est pas une precaution pour rien : le banc pose son
+ * propre monde a la main, et un jour ou l'autre quelqu'un ecrira une espece avec un
+ * talent qu'il n'a pas encore implemente.
+ */
+function djTalentDe(id) {
+  var f = djFiche(id);
+  var l = (f && f.a) || [];
+  for (var i = 0; i < l.length; i++) if (DJ_TALENTS[l[i]]) return l[i];
+  return '';
+}
+
+/** Le talent d'un acteur, ou '' — lu partout ailleurs sans avoir a tester deux niveaux. */
+function djTalent(a) { return (a && a.talent && DJ_TALENTS[a.talent]) ? a.talent : ''; }
+
+/** Sa fiche, ou `null`. C'est par elle que passent tous les effets : un talent sans
+ *  ligne dans la table n'existe pas, et ne peut donc rien faire. */
+function djTalentFiche(a) { return DJ_TALENTS[djTalent(a)] || null; }
+
+/** UN ETAGE NEUF REMET L'INTIMIDATION A PLAT — meme regle que les statuts et les crans,
+ *  meme raison : l'escalier est le seul repos du donjon. Les ennemis, eux, naissent avec
+ *  l'etage ; c'est l'equipe qui traine sa memoire d'un etage a l'autre. */
+function djTalentRaz(a) { if (a) a.intimide = 0; }
+
+/**
+ * CE QUE SON TALENT AJOUTE A SES DEGATS. Un facteur, comme la meteo et l'objet tenu — et
+ * pour la meme raison : additionner pesserait beaucoup sur un petit coup et rien sur un
+ * gros. Pure, comme `djMeteoMult` et `djCranMult` : elle ne lit que l'acteur et l'attaque.
+ *
+ * CRAN NE PORTE QUE LE PHYSIQUE, comme chez eux : c'est la force de celui qui serre les
+ * dents, pas sa concentration.
+ */
+function djTalentDegats(att, mv) {
+  var f = djTalentFiche(att);
+  if (!f || !mv) return 1;
+  var m = 1;
+  if (f.type && mv.type === f.type && att.pvMax && att.pv <= att.pvMax * DJ_TALENT_BAS) {
+    m *= 1 + DJ_TALENT_PART;
+  }
+  if (f.cranStatut && mv.cat === 'phy' && djStatut(att)) m *= 1 + DJ_TALENT_PART;
+  return m;
+}
+
+/** CE COUP-LA, IL LE BOIT ? Rendu a part pour rester mesurable : c'est un zero de degats
+ *  et un soin, soit le renversement le plus brutal du jeu. */
+function djTalentAbsorbe(c, mv) {
+  var f = djTalentFiche(c);
+  return !!(f && mv && f.absorbe && f.absorbe === mv.type && mv.cat !== 'sta');
+}
+
+/** REFUSE-T-IL CE QUI BAISSE ? Lu par `djCranPose`, donc par TOUT ce qui pose un cran —
+ *  une attaque, un piege a boue, l'Intimidation d'en face. */
+function djTalentRefuse(a) { var f = djTalentFiche(a); return !!(f && f.refuse); }
+
+/** FLOTTE-T-IL AU-DESSUS DE CE PIEGE-LA ? La liste est dans la table : un piege qui
+ *  n'attrape pas par le sol (le gaz, l'alarme) n'y est pas. */
+function djTalentVole(a, quoi) {
+  var f = djTalentFiche(a);
+  return !!(f && f.vole && quoi && f.vole.indexOf(quoi) >= 0);
+}
+
+/**
+ * EST-CE UN COUP AU CONTACT ? Showdown porte un drapeau `contact` qu'on n'a pas : la
+ * table de la ROM ne connait que des PORTEES. On lit donc les deux seules choses qui
+ * soient vraies ici — une portee de melee, et une cible effectivement collee. Un
+ * lance-flammes tire a six cases n'est pas un contact, meme si la case d'a cote brule.
+ */
+function djAuContact(a, c, mv) {
+  if (!a || !c || !mv) return false;
+  if (mv.portee !== DJ_P_DEVANT && mv.portee !== DJ_P_COIN
+    && mv.portee !== DJ_P_VOISINS && mv.portee !== DJ_P_FLANCS) return false;
+  return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
+}
+
+/**
+ * STATIK, CORPS ARDENT, POINT POISON : le contact se paie. C'est le PORTEUR du talent
+ * qui pose le statut a celui qui l'a frappe — l'inverse de tout le reste du combat, et
+ * c'est pour ca que la fonction nomme ses deux acteurs dans cet ordre.
+ *
+ * La chance est celle de `djStatutPose` (15 %) et non une deuxieme : deux sources pour un
+ * meme chiffre en font deux le jour ou l'on regle la difficulte.
+ */
+function djTalentContact(e, porteur, frappeur, mv) {
+  var f = djTalentFiche(porteur);
+  if (!f || !f.contact || !frappeur || frappeur.pv <= 0) return false;
+  if (!djAuContact(frappeur, porteur, mv)) return false;
+  return djStatutPose(e, frappeur, f.contact);
+}
+
+/**
+ * L'INTIMIDATION. Chez eux elle part quand le Pokemon ENTRE sur le terrain ; ici il n'y
+ * a pas d'entree — on se croise dans un couloir. Elle part donc quand quelqu'un ARRIVE A
+ * SON CONTACT, et une seule fois par etage et par victime (`a.intimide`) : sans cette
+ * memoire, rester colle a un Intimidation tomberait a −3 en trois tours, ce qui n'est
+ * plus un talent mais une arme.
+ *
+ * ELLE PASSE PAR `djCranPose`, et c'est tout l'interet : la borne a −3 est deja la, le
+ * journal nomme la stat, et Corps Sain la refuse sans qu'on ait rien a ecrire ici.
+ *
+ * Rend le nombre de Pokemon intimides — le banc s'en sert, et une fonction qui rend ce
+ * qu'elle a fait se mesure sans fabriquer un journal.
+ */
+function djIntimide(e) {
+  if (!e || !e.acteurs) return 0;
+  var combien = 0;
+  e.acteurs.forEach(function (a) {
+    if (a.pv <= 0 || !djTalentFiche(a) || !djTalentFiche(a).intimide) return;
+    e.acteurs.forEach(function (c) {
+      if (c === a || c.pv <= 0 || c.k === a.k || c.intimide || djNeutre(c)) return;
+      if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) !== 1) return;
+      c.intimide = 1;
+      djDit(e, a.nom + ' intimide ' + c.nom + ' !', a.k === 'joueur' ? 'bien' : 'mal');
+      var bouge = djCranPose(e, c, 'atk', -1);
+      if (!bouge) return;
+      djFlotte(e, c, djCranFleches(bouge) + ' ' + DJ_CRANS.atk.court, DJ_CRAN_BAS);
+      combien++;
+    });
+  });
+  return combien;
 }
 
 /* ============================================== LES COUPS CRITIQUES ======
@@ -587,7 +790,11 @@ function djDegats(att, def, mv, chart, r, meteo, crit) {
   // LE CRITIQUE ARRIVE DEJA TIRE : `djDegats` ne tire rien elle-meme, c'est ce qui la
   // rend mesurable au banc. Il multiplie comme le type, le STAB et la meteo.
   var cc = crit ? DJ_CRIT_MULT : 1;
-  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD * cc / y
+  // CE QUE SON TALENT PORTE (objectif 14) : Brasier, Torrent, Engrais, Essaim sous un
+  // tiers de PV, et Cran tant qu'il porte un statut. Un facteur de plus dans la meme
+  // chaine — pas une addition a part, sinon il vaudrait beaucoup sur un petit coup.
+  var don = djTalentDegats(att, mv);
+  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD * cc * don / y
     * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
@@ -901,6 +1108,11 @@ function djPas(e) {
   // un heros tombe avant son tour garde son choix en main : on le lui reprend
   joueurs.forEach(function (a) { a.choix = null; });
   e.acteurs = e.acteurs.filter(function (a) { return a.pv > 0 || a.k === 'joueur'; });
+  /* L'INTIMIDATION SE CONSTATE ICI, une fois tout le monde arrive a sa place — et non
+   * dans `djAgit` : elle part quand deux Pokemon se TROUVENT au contact, que ce soit
+   * celui qui intimide ou l'autre qui ait fait le pas. Apres le menage des tombes, pour
+   * ne pas intimider un mort. */
+  djIntimide(e);
   e.tour++;
   // La faim de Donjon Mystere, en plus doux : on ne meurt pas de faim, on cesse de se
   // soigner. Sans cette usure, rester plante a se regenerer serait toujours la bonne
@@ -1174,6 +1386,23 @@ function djFrappe(e, a, c, mv) {
    * Le rate et la confusion, eux, sont AU-DESSUS : une Danse-Lames peut partir a cote
    * comme n'importe quoi d'autre, et Toile a 95 % de precision chez eux. */
   if (mv.cat === 'sta') { djFrappeCrans(e, a, c, mv); return; }
+  /* ABSORB-VOLT / ABSORB-EAU : LE COUP SOIGNE AU LIEU DE BLESSER (objectif 14). Il sort
+   * ICI, au meme endroit que l'attaque de statut et pour la meme raison : pas de nombre
+   * rouge, pas de « super efficace », pas de K.O. possible — et le PP du tireur est
+   * quand meme consomme, il a bien lance son coup.
+   *
+   * Le vert est celui des PV qu'on regagne (`djUtilise`, la baie) : c'est la meme chose
+   * qui arrive, il n'y a aucune raison d'en changer. */
+  if (djTalentAbsorbe(c, mv)) {
+    var quandA = Date.now() + (e.retard || 0);
+    var gainA = Math.max(1, Math.round(c.pvMax / DJ_TALENT_SOIN));
+    var avantA = c.pv;
+    c.pv = Math.min(c.pvMax, c.pv + gainA);
+    djDit(e, a.nom + ' utilise ' + mv.nom + ' — ' + c.nom + ' l’absorbe !',
+      c.k === 'joueur' ? 'bien' : 'mal');
+    if (c.pv > avantA) djFlotte(e, c, '+' + (c.pv - avantA), '#7ee07a', quandA);
+    return;
+  }
   var crit = djCritique();
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
   c.pv = Math.max(0, c.pv - r.pts);
@@ -1210,6 +1439,11 @@ function djFrappe(e, a, c, mv) {
    * empoisonner un Pokemon qui vient de tomber n'a pas de sens, et la ligne de journal
    * arriverait apres celle du K.O. */
   if (mv.statut && c.pv > 0) djStatutPose(e, c, mv.statut);
+  /* STATIK, CORPS ARDENT, POINT POISON : LE CONTACT SE PAIE (objectif 14). Il vient
+   * APRES le statut de l'attaque — on n'en cumule jamais deux, et c'est celui du coup qui
+   * doit gagner — et seulement si le PORTEUR tient encore debout : un talent de peau ne
+   * pique plus quand son proprietaire est tombe. */
+  if (c.pv > 0) djTalentContact(e, c, a, mv);
   if (c.pv <= 0) {
     /* ON NE RECRUTE PLUS EN TUANT — mais on gagne TOUJOURS de l'experience, et il faut
      * que ca SE VOIE. Le journal disait « Spododo est vaincu. » et rien d'autre : la
@@ -1801,6 +2035,9 @@ function djActeur(id, niveau, k, joueur) {
     k: k, joueur: joueur || 0, espece: id, nom: f.m, num: f.n, forme: f.f || '',
     types: f.t || ['Normal'], base: f.s, niveau: niveau || DJ_DEPART, xp: 0,
     moves: djMovesDe(id, niveau || DJ_DEPART),
+    // LE TALENT APPARTIENT A L'ESPECE (objectif 14) : pose ici, et REPOSE a l'evolution.
+    // Le premier de la liste que `DJ_TALENTS` connait, jamais un tirage.
+    talent: djTalentDe(id),
     x: 0, y: 0, dir: 0, choix: null, touche: 0, at: 0, ax: 0, ay: 0, dort: 0,
     // LE DECALAGE DE SON ATTENTE. Tire une fois, garde a vie : recalcule a chaque image
     // il ferait trembler le personnage, et commun a tous il les ferait cligner ensemble.
@@ -2124,6 +2361,9 @@ function djEvoApplique(e, evo) {
   var part = a.pv / a.pvMax;
   a.espece = evo.espece1; a.nom = suite.m; a.num = suite.n; a.forme = suite.f || '';
   a.types = suite.t; a.base = suite.s;
+  // LE TALENT EST CELUI DE L'ESPECE, donc il change avec elle : Chenipan n'a rien qu'on
+  // ait ecrit, Papilusion si. Sans cette ligne, on garderait celui d'avant a vie.
+  a.talent = djTalentDe(a.espece);
   djStats(a);
   a.pv = Math.max(1, Math.round(a.pvMax * part));
   djApprendCharge(a.espece).then(function () {
@@ -3001,6 +3241,15 @@ function djPiege(e, x, y) { return (e.pieges && e.pieges[x + ',' + y]) || null; 
 function djDeclenche(e, a, x, y) {
   var p = djPiege(e, x, y);
   if (!p || p.vu === 2) return;
+  /* LEVITATION NE POSE PAS LE PIED (objectif 14). Le piege est quand meme MARQUE : il
+   * apparait sur la carte et il est consomme, comme celui sur lequel on marche. Le
+   * cacher aurait fait un talent qui ne se voit pas — et le laisser arme en aurait fait
+   * un talent qui ne sert qu'a soi, le coequipier tombant dedans au tour suivant. */
+  if (djTalentVole(a, p.t)) {
+    p.vu = 2;
+    djDit(e, a.nom + ' lévite : le piège ne se déclenche pas.', '');
+    return;
+  }
   p.vu = 2;
   if (p.t === 'pics') {
     var d = Math.max(2, Math.round(a.pvMax * 0.12));
@@ -3528,7 +3777,7 @@ function djPose(e, etage) {
   // est le seul repos du donjon.
   // ... ET LES CRANS AVEC, meme regle et meme raison : on ne traine pas une Danse-Lames
   // pendant vingt minutes, et un etage nettoye remet tout le monde a plat.
-  djEquipe(e).forEach(function (a) { a.statut = null; djCransRaz(a); });
+  djEquipe(e).forEach(function (a) { a.statut = null; djCransRaz(a); djTalentRaz(a); });
   var derniere0 = c.salles[c.salles.length - 1] || c.salles[0];
   e.escalier = djCentre(derniere0);
   djMares(e, alea, depart);
