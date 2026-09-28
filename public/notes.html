@@ -190,16 +190,21 @@
      hors des lignes — sans variable partagee ils se decalent d'un ecran a l'autre. */
   #regle{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
   #regle[hidden]{display:none}
-  #rgcorps{--nc:128px;--dc:46px;--gp:9px}
-  .rgs{position:relative}
+  #rgcorps{--nc:180px;--dc:46px;--gp:9px}
+  .rgs{position:relative;padding-top:11px}
   .rgl{display:grid;grid-template-columns:var(--nc) 1fr var(--dc);gap:var(--gp);
-    align-items:center;height:34px;text-decoration:none}
-  .rgl .n{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
-  .rgl .n u{text-decoration:none;font:600 11.5px/1.25 inherit;color:var(--txt);
+    align-items:center;height:46px;text-decoration:none}
+  /* LA MATIERE EST ECRITE, pas suggeree. Elle a d'abord ete un point de 6 px de la
+     couleur du classeur — et « Devoir 1 », « Devoir 2 », « Devoir 3 » restaient trois
+     lignes dont rien ne disait de quel cours elles venaient : une couleur ne se lit que
+     si l'on connait deja le code, et c'est justement ce qu'on vient chercher. */
+  .rgl .n{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;
+    gap:1px;min-width:0}
+  .rgl .n u{text-decoration:none;font:600 11.5px/1.15 inherit;color:var(--txt);
+    max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rgl .n em{font:600 9.5px/1.1 inherit;font-style:normal;letter-spacing:.1px;
+    color:var(--c);opacity:.62;max-width:100%;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* le point de la matiere : c'est la couleur du classeur, et elle ne sert plus qu'a
-     rapprocher une ligne de son cours */
-  .rgl .n i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
   .rgl .p{position:relative;height:100%;border-left:1px solid #141c2a}
   /* `min-width` : une fenetre de dix-sept heures sur un axe de six semaines fait moins
      d'un pixel. Sans plancher, le devoir qui ferme ce soir est le moins visible de la
@@ -230,8 +235,12 @@
   @media (max-width:620px){
     #rgcorps{--nc:0px;--dc:44px;--gp:8px}
     .rgl{grid-template-columns:1fr var(--dc);height:auto;padding:3px 0;row-gap:2px}
-    .rgl .n{grid-column:1/3;justify-content:flex-start}
-    .rgl .n u{font-size:12.5px}
+    /* au telephone la ligne du nom est large : la matiere se met A COTE du nom plutot
+       qu'en dessous, ce qui rend une ligne de hauteur a la barre */
+    .rgl .n{grid-column:1/3;flex-direction:row;align-items:baseline;
+      justify-content:flex-start;gap:8px}
+    .rgl .n u{font-size:12.5px;flex:none;max-width:62%}
+    .rgl .n em{font-size:10.5px;opacity:.66}
     .rgl .p{grid-column:1;height:14px}
     .rgl .d{grid-column:2;align-self:end;padding-bottom:2px}
   }
@@ -1554,7 +1563,7 @@ function rendRegle() {
     const court = e === 'todo' && c - maintenant < 2 * jour ? ' court' : '';
     h += `<a class="rgl ${e}${court}" href="${esc(q.url || '#')}" target="_blank" rel="noopener"`
       + ` title="${esc(titre)}" style="--c:${esc(q.couleur || '#4f8be3')}">`
-      + `<span class="n"><i></i><u>${esc(q.nom)}</u></span>`
+      + `<span class="n"><u>${esc(q.nom)}</u><em>${esc(q.matiere || '')}</em></span>`
       + `<span class="p"><i class="b" style="left:${g.toFixed(2)}%;width:${larg.toFixed(2)}%"></i></span>`
       + `<span class="d">${esc(dureeQcm(q))}</span></a>`;
   }

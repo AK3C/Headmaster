@@ -42,6 +42,14 @@ coute du temps, et qu'on ne redevine pas :
   les 44 cours d'une scolarite, **13** portent des dates : les autres sont des exercices
   d'entrainement sans enjeu. Demander les tentatives de tout le catalogue, c'est 248
   allers-retours pour en afficher 12.
+- **La matiere est ECRITE sous le nom, pas suggeree par une couleur.** Elle a d'abord
+  ete un point de 6 px de la teinte du classeur : « Devoir 1 », « Devoir 2 »,
+  « Devoir 3 » restaient trois lignes dont rien ne disait de quel cours elles venaient.
+  Une couleur ne se lit que si l'on connait deja le code, et c'est justement ce qu'on
+  vient chercher. Corollaire de mise en page : le nom et sa matiere doivent etre plus
+  PROCHES l'un de l'autre que de la ligne voisine — a 40 px de hauteur de ligne, l'ecart
+  mesurait 10,5 px au-dessus et 8,5 px en dessous, et l'etiquette se lisait comme
+  appartenant au devoir du dessous. 46 px, et l'ecart interne tombe a 1 px.
 - **La couleur dit l'ETAT, pas la matiere.** `MOODLE_COULEURS` contient un rouge
   (`#c0433a`) et un vert (`#91cd6b`) : colorier les barres par matiere faisait lire
   « urgent » sur les devoirs d'ASN et « rendu » sur ceux de langages — deux fois juste

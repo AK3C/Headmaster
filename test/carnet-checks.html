@@ -2586,6 +2586,13 @@ setTimeout(async()=>{
     && document.querySelectorAll('#rgcorps .rgl u')[3].textContent === 'dans <b>trois</b> semaines',
     document.querySelectorAll('#rgcorps .rgl u')[3].textContent);
 
+  // « Devoir 1 », « Devoir 2 », « Devoir 3 » : sans la matiere ecrite, trois lignes
+  // dont rien ne dit de quel cours elles viennent. Une couleur ne se lit que si l'on
+  // connait deja le code.
+  dit('chaque ligne dit sa matiere en toutes lettres',
+    lignes.every((l) => l.querySelector('em') && l.querySelector('em').textContent.trim()),
+    lignes.map((l) => (l.querySelector('em') || {}).textContent).join(' / '));
+
   // Rien ici ne LANCE un devoir : la regle mene a la page du sujet, jamais a la copie.
   dit('une ligne mene au sujet, jamais a une tentative',
     lignes.every((l) => /\/mod\/quiz\/view\.php/.test(l.getAttribute('href'))
