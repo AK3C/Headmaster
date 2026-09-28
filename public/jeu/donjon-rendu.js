@@ -3784,6 +3784,19 @@ function djActeurRend(g, a, ox, oy, t) {
    * soporifique — on croyait a un heros qui ne repond plus — ni celui du dormeur du
    * donjon, qui aurait ete un ennemi immobile de plus. Trois « z » qui montent et
    * s'effacent, au-dessus de la tete, comme dans le jeu d'origine. */
+  /* IL EST PERDU, ET IL ATTEND (objectif 8). Il porte la teinte du dormeur — c'est un
+   * neutre qu'on approche, la couleur dit ca et c'est la bonne chose a dire —, mais il ne
+   * dort PAS : sans un signe a lui, il se lirait comme le dormeur de la descente, dont on
+   * n'a qu'un. Un « ? » qui bat au-dessus de la tete, a la place des « z ». */
+  if (a.perdu && !a.dort && a.k !== 'joueur') {
+    var bq = (Date.now() / 1100) % 1;
+    g.globalAlpha = 0.45 + 0.5 * Math.abs(1 - 2 * bq);
+    g.fillStyle = DJ_TEINTES.dormeur;
+    g.font = '800 ' + Math.max(9, Math.round(t * 0.4)) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.fillText('?', px, py - t * 0.74 - bq * t * 0.12);
+    g.globalAlpha = 1;
+  }
   if (a.dort > 0) {
     var bz = (Date.now() / 900) % 1;
     g.globalAlpha = 0.35 + 0.55 * (1 - bz);
@@ -4236,7 +4249,10 @@ function djHubRend() {
     var b = document.createElement('button');
     // Le compte est SUR le bouton du stockage : « STOCKAGE 4/32 » se lit sans l'ouvrir,
     // et c'est la seule des deux listes qu'on oublie (le sac, on vient de s'en servir).
-    var n = o.cle === 'stock' ? (djHubStock(sv).length + '/' + DJ_STOCK_CASES) : '';
+    var n = o.cle === 'stock' ? (djHubStock(sv).length + '/' + DJ_STOCK_CASES)
+      // ... et celui du carnet sur le bouton MISSIONS, meme raison : « MISSIONS 2/3 » dit
+      // qu'il reste une place sans qu'on ouvre le comptoir pour le decouvrir.
+      : o.cle === 'missions' ? (djMissionsPrises(sv).length + '/' + DJ_MISSION_PORTE) : '';
     b.textContent = o.nom;
     if (n) {
       var i = document.createElement('i');
@@ -4377,6 +4393,136 @@ function djVilleRend() {
     dit.textContent = DJ_VILLE_DIT;
     if (dit.classList) dit.classList.toggle('on', !!DJ_VILLE_DIT);
   }
+}
+
+/* ================================================ LE TABLEAU DES MISSIONS ===
+ *
+ * Le troisieme comptoir du hub (objectif 8). Il n'apparait que parce que cette fonction
+ * existe : `djVilleComptoirs` la cherche par `typeof`, et l'onglet reste absent tant
+ * qu'elle n'est pas ecrite — un onglet vide est une promesse qu'on ne tient pas.
+ *
+ * DEUX LISTES DANS LE MEME PANNEAU, comme le stockage montre le sac ET le stockage : le
+ * CARNET (ce qu'on porte, avec son avancement) puis le TABLEAU (les trois offres). Le
+ * carnet est en tete — c'est lui qui descend. Un tableau seul obligerait a se souvenir de
+ * ce qu'on a deja accepte, et les identifiants changent a chaque retour de descente.
+ *
+ * Il est ici et non dans `donjon-ecran.js` pour la meme raison que la boutique : c'est la
+ * grammaire de `#djVille .rang`, et ca se verifie au banc sans navigateur.
+ */
+function djMissionsRend(boite, sv) {
+  if (!boite || !sv) return;
+  var pal = Math.max(1, Math.round(sv.palier || 1));
+  var pris = djMissionsPrises(sv);
+  var titre = document.createElement('div');
+  titre.className = 't';
+  titre.textContent = 'CARNET  ·  ' + pris.length + '/' + DJ_MISSION_PORTE;
+  boite.appendChild(titre);
+  if (!pris.length) {
+    var rien = document.createElement('div');
+    rien.className = 'rien';
+    rien.textContent = 'aucune mission en cours — on descend pour soi';
+    boite.appendChild(rien);
+  }
+  pris.forEach(function (m) {
+    boite.appendChild(djMissionRang(m, pal, [djVilleBouton('LÂCHER', 'vendre', function () {
+      djHubFait(djMissionLache(sv, m.id));
+    })], true));
+  });
+  var t2 = document.createElement('div');
+  t2.className = 't';
+  t2.textContent = 'TABLEAU  ·  PALIER ' + pal;
+  boite.appendChild(t2);
+  djMissionsEtal(sv).forEach(function (m) {
+    var deja = djMissionPrise(sv, m.id);
+    /* UNE OFFRE DEJA PRISE GARDE SON BOUTON, eteint. La retirer du tableau ferait
+     * disparaitre une ligne sous le doigt au moment ou l'on tape, et l'on ne saurait plus
+     * laquelle des trois on vient d'accepter. */
+    boite.appendChild(djMissionRang(m, pal, [djVilleBouton(deja ? 'PRISE' : 'PRENDRE',
+      deja ? 'bouge' : 'achat', function () { djHubFait(djMissionPrend(sv, m)); }, deja)]));
+  });
+}
+
+/** UNE LIGNE DE MISSION, a la grammaire de `djVilleRang` : pastille de la forme, l'intitule,
+ *  ce que ca demande et ce que ca paie, le bouton a droite. Elle ne peut pas passer par
+ *  `djVilleRang`, qui lit un OBJET du catalogue (`djObjet`) — mais elle lui ressemble au
+ *  pixel pres, parce que c'est le meme panneau. */
+function djMissionRang(m, palier, droite, avance) {
+  var f = DJ_MISSION_FORMES[m.k] || { col: '#888' };
+  var r = document.createElement('div');
+  r.className = 'rang';
+  if (r.style) r.style.setProperty('--o', f.col);
+  var g = document.createElement('div');
+  g.className = 'g';
+  var n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = djMissionTitre(m);
+  var d = document.createElement('span');
+  d.className = 'd';
+  d.textContent = djMissionLigne(m, palier);
+  g.append(n, d);
+  r.appendChild(g);
+  /* L'AVANCEMENT EST UNE PASTILLE A DROITE, pas un mot dans la description : c'est le seul
+   * chiffre qu'on vient lire ici, et il doit se trouver sans lire la ligne. Une mission
+   * remplie porte une coche — on ferme le panneau et l'on descend chercher l'escalier.
+   * AU TABLEAU, PAS DE PASTILLE : un « 0/3 » a cote de PRENDRE se lit comme un avancement
+   * qui n'a pas commence, alors que l'intitule dit deja « Abattre 3 ». */
+  var p = avance ? djMissionAvance(m) : null;
+  if (p) {
+    var i = document.createElement('i');
+    i.className = 'p' + (p.fait ? ' fait' : '');
+    i.textContent = p.dit;
+    r.appendChild(i);
+  }
+  (droite || []).forEach(function (b) { r.appendChild(b); });
+  return r;
+}
+
+/** CE QUE LA MISSION DEMANDE ET CE QU'ELLE PAIE, en une ligne. L'etage est dit AVANT de
+ *  descendre — comme un Wonder Mail annonce « B7F » : sans lui, « rapporter une Baie
+ *  Sitrus » se lit comme une fouille au hasard de tout le donjon. */
+function djMissionLigne(m, palier) {
+  var l = [];
+  var et = djMissionEtageDe(palier, m);
+  if (et) l.push('étage ' + et);
+  l.push('+' + Math.max(0, Math.round(m.paie || 0)) + ' P');
+  if (m.prime && DJ_OBJETS[m.prime]) l.push('+ ' + djObjetNom({ t: m.prime }));
+  if (m.k === 'retrouver') l.push(m.recrute ? 'recrutable' : 'il repart chez lui');
+  /* ET LE SEUL CAS OU UNE MISSION DU CARNET DEVIENT INFAISABLE SE DIT ICI. L'espece
+   * nommee vient du pot du biome du palier OU L'ON A PRIS la mission ; boucler une
+   * descente fait avancer le palier, donc changer de biome, et une « abattre Chenipan »
+   * prise en foret n'a plus personne a abattre dans la congere. On ne la retire pas en
+   * silence — on dit pourquoi elle ne se remplira pas, et le bouton LÂCHER est a cote. */
+  if (m.espece && djMissionEspeces(palier).indexOf(m.espece) < 0) l.push('hors de ce donjon');
+  return l.join('  ·  ');
+}
+
+/** L'AVANCEMENT D'UNE MISSION PRISE, ou rien du tout au tableau (elle n'a pas commence).
+ *  `fait` n'existe que sur la copie de la partie — au hub, une « battre » affiche donc son
+ *  compte a zero, ce qui est exactement sa consigne. */
+function djMissionAvance(m) {
+  if (!m) return null;
+  if (m.k === 'battre') {
+    var n = Math.max(1, m.n || 1), f = Math.min(n, m.fait || 0);
+    return { dit: f + '/' + n, fait: f >= n };
+  }
+  if (m.suit) return { dit: '✓', fait: true };
+  return null;
+}
+
+/**
+ * CE QUE LES MISSIONS ONT RAPPORTE, en lignes lisibles. Ici et non dans l'ecran, comme la
+ * facture de la defaite (`djPerteLignes`) : les DEUX cartes de fin les affichent —
+ * `djFinRend` (l'arcade) et `duoFin` (l'ami). Ce qui est partage c'est le TEXTE, pas le
+ * balisage.
+ */
+function djMissionsLignes(g) {
+  var l = [];
+  ((g && g.missions) || []).forEach(function (m) {
+    var v = '+' + Math.max(0, Math.round(m.paie || 0)) + ' P';
+    if (m.prime && DJ_OBJETS[m.prime]) v += ' + ' + djObjetNom({ t: m.prime });
+    l.push({ t: 'Mission : ' + m.titre, v: v, c: 'bien' });
+  });
+  return l;
 }
 
 /* ========================================= CE QUE LA CHUTE A COUTE (objectif 10) ===

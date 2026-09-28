@@ -1461,6 +1461,9 @@ function djFrappe(e, a, c, mv) {
       + (recolte ? ' +' + recolte + ' Exp.' : ''),
       c.k === 'joueur' ? 'mal' : 'bien');
     if (recolte) djXp(e, a, c);
+    // ET LA MISSION COMPTE SA TETE (objectif 8). Ici, avec l'experience : c'est le seul
+    // endroit ou un ennemi tombe sous un coup de l'equipe, des deux cotes du reseau.
+    if (recolte) djMissionTue(e, c);
     if (c.boss) {
       e.fini = 'gagne';
       djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
@@ -2479,7 +2482,8 @@ function djPlaceLibre(e) { return djEquipe(e).length < 3; }
 function djReveille(e, qui, d) {
   if (!e || !d || !d.dormeur) return false;
   if (!djPlaceLibre(e)) {
-    djDit(e, d.nom + ' dort profondément — l\'équipe est déjà à trois.', '');
+    djDit(e, d.perdu ? d.nom + ' ne peut pas suivre — l\'équipe est déjà à trois.'
+      : d.nom + ' dort profondément — l\'équipe est déjà à trois.', '');
     return false;
   }
   d.dormeur = false;
@@ -2487,15 +2491,27 @@ function djReveille(e, qui, d) {
   d.k = 'joueur';
   d.joueur = 3;
   d.recrue = true;
-  // UN SEUL PAR DONJON, et c'est ce drapeau qui le dit : `djPlaceLibre` ne suffirait pas
-  // — une recrue tombee reste dans l'equipe, mais un etage repose (le banc) en rendrait
-  // un deuxieme si l'on ne notait pas que celui-la est passe.
-  e.dormeurPris = true;
+  /* LE PERDU D'UNE MISSION N'EST PAS LE DORMEUR (objectif 8), et les deux se croisent dans
+   * cette fonction parce qu'ils se reveillent du meme geste — un pas contre eux. Deux
+   * differences qui comptent : il ne consomme PAS `e.dormeurPris` (le dormeur de la
+   * descente reste a trouver, s'il y a encore une place), et ce qui se joue en ressortant
+   * est ecrit sur lui (`a.garde`, pose par `djPerdu`) et non sur l'equipe. */
+  if (d.perdu) {
+    var m = djMissionDe(e, d.perdu);
+    if (m) m.suit = 1;
+    djDit(e, (d.shiny ? '✦ ' : '') + d.nom + ' (niv. ' + d.niveau + ') est retrouvé'
+      + ' — ressortez du donjon avec lui.', 'bien');
+  } else {
+    // UN SEUL PAR DONJON, et c'est ce drapeau qui le dit : `djPlaceLibre` ne suffirait pas
+    // — une recrue tombee reste dans l'equipe, mais un etage repose (le banc) en rendrait
+    // un deuxieme si l'on ne notait pas que celui-la est passe.
+    e.dormeurPris = true;
+    djDit(e, (d.shiny ? '✦ ' : '') + d.nom + ' (niv. ' + d.niveau + ')'
+      + (d.shiny ? ' — CHROMATIQUE —' : '') + ' se réveille et suit l\'équipe !', 'bien');
+  }
   d.choix = null;
   d.at = 0;
   d.ax = d.x; d.ay = d.y;
-  djDit(e, (d.shiny ? '✦ ' : '') + d.nom + ' (niv. ' + d.niveau + ')'
-    + (d.shiny ? ' — CHROMATIQUE —' : '') + ' se réveille et suit l\'équipe !', 'bien');
   return true;
 }
 
@@ -2562,12 +2578,16 @@ function djPerteEncaisse(sv) {
 function djSolde(e, gagne) {
   if (!e || e.solde) return null;
   e.solde = gagne ? 'gagne' : 'perdu';
-  e.gains = { niveaux: [], recrues: [], palier: 0 };
+  e.gains = { niveaux: [], recrues: [], palier: 0, missions: [] };
   /* LA FACTURE SE DRESSE AVANT TOUTE LECTURE DE LA SAUVEGARDE, et c'est la seule facon
    * qu'elle arrive aussi chez l'ami : les trois `return` qui suivent sont justement ceux
    * que prend le salon, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. Ecrite plus bas, la punition
    * n'aurait existe qu'en solo. */
   if (!gagne) e.gains.perte = djPerte(e);
+  /* LES MISSIONS REMPLIES SE DRESSENT ICI, pour la meme raison que la facture juste
+   * au-dessus : au-dessus des trois `return` que prend le salon. Perdue, la descente ne
+   * paie rien — la liste reste vide, et c'est justement ce qu'on veut dire. */
+  else e.gains.missions = djMissionsFaites(e);
   /* LA SAUVEGARDE APPARTIENT A L'ECRAN. `DJ_MODE`, `DJ_SAUVE` et `DJ_CHOIX` sont
    * declares dans `donjon-ecran.js` : en ligne, il n'y a ni ecran ni sauvegarde, et
    * lire ces globals levait `ReferenceError: DJ_MODE is not defined` a l'instant
@@ -2581,6 +2601,12 @@ function djSolde(e, gagne) {
    * touche — `djPerteEncaisse` ne connait que `sac` et `argent`. */
   if (!gagne) {
     djPerteEncaisse(DJ_SAUVE);
+    /* UNE DESCENTE RATEE EST UN RETOUR, et le tableau des missions se renouvelle a chaque
+     * retour (objectif 8). C'est la raison d'etre de ce compteur-la : `finis` ne monte que
+     * sur une descente gagnee, donc tomber trois fois de suite rendait trois fois le meme
+     * tableau. Les missions PRISES, elles, ne bougent pas — elles survivent a une descente
+     * ratee, c'est la feuille d'objectifs qui le demande. */
+    DJ_SAUVE.descentes = djMissionDescentes(DJ_SAUVE) + 1;
     if (typeof djSauveEcrit === 'function') djSauveEcrit();
     return e.gains;
   }
@@ -2590,6 +2616,11 @@ function djSolde(e, gagne) {
     // LA COULEUR SE GARDE MEME QUAND LE NIVEAU NE MONTE PAS : on ne repasse pas un
     // chromatique en Pokemon ordinaire parce qu'on en possedait deja un plus haut.
     if (a.shiny && av) av.s = 1;
+    /* UN POKEMON RETROUVE NE REJOINT PAS L'EQUIPE PAR DEFAUT (objectif 8) : il nous a
+     * suivis jusqu'a la sortie, ce n'est pas la meme chose que devenir jouable. Une
+     * mission « retrouver » sur deux le rend recrutable, et c'est `djPerdu` qui l'ecrit
+     * sur lui — cette boucle-la n'a pas la mission sous la main. */
+    if (a.perdu && !a.garde) return;
     if (av && av.n >= a.niveau) return;
     eq[a.espece] = { n: a.niveau, xp: a.xp || 0, s: (a.shiny || (av && av.s)) ? 1 : 0 };
     /* LE DORMEUR REVEILLE S'INSCRIT ICI, et pas ailleurs : c'est le seul moment ou l'on
@@ -2607,11 +2638,19 @@ function djSolde(e, gagne) {
   DJ_SAUVE.sac = (e.sac || []).slice(0, DJ_SAC_CASES);
   // L'ARGENT SUIT LE SAC : garde en bouclant, perdu en tombant. Ce qui reste du
   // (`o.du`) ne part pas avec — on ne rentre pas chez soi avec la marchandise volee.
-  DJ_SAUVE.sac.forEach(function (o) { delete o.du; });
+  // `o.m` PART AVEC `o.du` : la marque d'un objet de mission n'a plus rien a dire une fois
+  // la mission payee, et un identifiant qui traine dans la sauvegarde se relit un jour.
+  DJ_SAUVE.sac.forEach(function (o) { delete o.du; delete o.m; });
   DJ_SAUVE.argent = Math.max(0, Math.round(e.argent || 0));
+  /* ON EST PAYE AU RETOUR (objectif 8), et APRES l'argent porte : la prime s'ajoute a ce
+   * qu'on rapporte, elle ne le remplace pas. Elle retire du meme coup la mission du
+   * carnet — payee deux fois, ce serait une machine a sous. `e.gains.argent` est donc lu
+   * ensuite : c'est le total qu'on lira sur la carte de fin. */
+  djMissionsPaie(DJ_SAUVE, e.gains.missions);
   e.gains.argent = DJ_SAUVE.argent;
   DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
+  DJ_SAUVE.descentes = djMissionDescentes(DJ_SAUVE) + 1;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
   // global de l'ecran ne se lit sans `typeof` » doit valoir a la LIGNE pres, sinon elle
   // ne se controle pas a la machine (`test/duo.js`).
@@ -2738,6 +2777,10 @@ function djRamasse(e, a, x, y) {
   e.sac.push(o);
   djDit(e, a.nom + ' ramasse ' + djObjetNom(o)
     + (o.du ? ' — ' + o.du + ' P à payer.' : '.'), 'bien');
+  /* L'OBJET D'UNE MISSION LE DIT (objectif 8). Sans cette ligne, il se ramasse comme
+   * n'importe quelle baie : on ne sait pas qu'on vient de remplir le contrat, et l'on
+   * continue a fouiller l'etage en le cherchant. */
+  if (o.m) djDit(e, 'Mission : ' + djObjetNom(o) + ' est en poche — ressortez avec.', 'bien');
   return true;
 }
 
@@ -3209,6 +3252,403 @@ function djHubBouge(sv, ou, i) {
   de.splice(i, 1);
   a.push(o);
   return { ok: true, dit: djObjetNom(o) + (vers === 'stock' ? ' rangé au stockage.' : ' dans le sac.') };
+}
+
+/* ============================================= LES MISSIONS (objectif 8) ===
+ *
+ * Un tableau de TROIS missions au hub, renouvele a chaque retour de descente, et trois
+ * formes seulement : ABATTRE N Pokemon d'une espece, RAPPORTER un objet nomme pose dans
+ * les etages, RETROUVER un Pokemon perdu qui attend a un etage et qu'il faut ramener a la
+ * sortie. Pas de Wonder Mail : on ne les echange avec personne, donc rien a coder ni a
+ * lire.
+ *
+ * OU ELLES VIVENT, ET POURQUOI ICI. Le TABLEAU est un ecran (`djMissionsRend`, dans
+ * `donjon-rendu.js`) mais la CONDITION DE REUSSITE est une regle, et elle vient donc dans
+ * ce fichier : `lib/duo.js` charge `donjon-regles.js` tel quel, et le jour ou l'on
+ * voudrait des missions en ligne il n'y aura rien a deplacer. C'est la meme raison que
+ * les gestes du hub — et la meme forme : chaque geste recoit la SAUVEGARDE en argument
+ * (`djMissionPrend(sv, m)`) plutot que d'aller chercher `DJ_SAUVE`, qui appartient a
+ * l'ecran. On ne peut pas oublier un argument.
+ *
+ * TROIS CHOSES QUI NE SE DEVINENT PAS.
+ *
+ *  — LE TABLEAU EST TIRE SUR LE PALIER **ET** SUR LE NOMBRE DE DESCENTES
+ *    (`sv.descentes`), exactement comme l'etal de la boutique est tire sur le palier : on
+ *    ne doit pas pouvoir fermer et rouvrir le hub jusqu'a tomber sur la mission qu'on
+ *    voulait. Il fallait un second compteur parce que `finis` ne monte QUE sur une
+ *    descente gagnee : sans lui, tomber trois fois de suite rendait trois fois le meme
+ *    tableau, et « renouvelees a chaque retour de descente » devenait faux precisement
+ *    quand on avait besoin d'autre chose.
+ *  — CE QU'ON A PRIS SURVIT A UNE DESCENTE RATEE (`sv.missions`), et c'est la feuille
+ *    d'objectifs qui le demande. L'AVANCEMENT, lui, ne survit pas : il vit sur la partie
+ *    (`e.missions`, pose par `djMissionsPose`), et une descente perdue le laisse tomber
+ *    avec le sac. La mission se reprend au tour suivant, elle ne se re-accepte pas.
+ *  — UNE SEULE « RETROUVER » A LA FOIS, et ce n'est pas un plafond arbitraire : l'equipe
+ *    plafonne a trois (`djPlaceLibre`), donc il n'y a qu'UNE place pour un suiveur. En
+ *    accepter deux serait promettre une mission qu'aucune regle ne permet de remplir.
+ */
+
+var DJ_MISSIONS = 3;          // ce que le tableau affiche
+var DJ_MISSION_PORTE = 3;     // ... et ce qu'on emporte au plus, tableau apres tableau
+
+/* LES TROIS FORMES. La couleur est celle de la pastille du rang, et elle est reprise a
+ * ce qui existe : le saumon des ennemis pour ABATTRE, le vert des baies pour RAPPORTER,
+ * le violet du dormeur pour RETROUVER — qui est litteralement un neutre qu'on va
+ * chercher. Une quatrieme teinte n'aurait rien appris. */
+var DJ_MISSION_FORMES = {
+  battre: { nom: 'ABATTRE', col: '#ff8a7a' },
+  rapporter: { nom: 'RAPPORTER', col: '#6fbf5a' },
+  retrouver: { nom: 'RETROUVER', col: '#8a7ad6' },
+};
+
+/* CE QUE CA PAIE. La base monte avec le palier — une mission de palier 10 se joue dix
+ * etages plus bas, sur des ennemis dix niveaux plus hauts — et la forme la module :
+ * ABATTRE paie au nombre de tetes, RETROUVER paie le plus parce que c'est le seul detour
+ * qui demande de RESSORTIR avec quelque chose. L'ordre de grandeur est celui des tas de
+ * Poke au sol (18 a 90) multiplie par une poignee : une mission doit valoir plusieurs
+ * fouilles d'etage, sinon on ne la prend pas. */
+var DJ_MISSION_PAIE = 70;      // au palier 1
+var DJ_MISSION_PALIER = 30;    // ... et par palier de plus
+var DJ_MISSION_PRIME = 0.34;   // « parfois un objet » : une mission sur trois
+var DJ_MISSION_RECRUTE = 0.5;  // une « retrouver » sur deux rend le Pokemon recrutable
+
+function djMissionPaie(k, n, palier) {
+  var base = DJ_MISSION_PAIE + DJ_MISSION_PALIER * (Math.max(1, Math.round(palier || 1)) - 1);
+  if (k === 'battre') return Math.round(base * (0.6 + 0.3 * Math.max(1, n || 1)));
+  if (k === 'rapporter') return Math.round(base * 1.1);
+  return Math.round(base * 1.6);
+}
+
+/** Les especes qu'on peut CROISER au palier p — le pot du biome, filtre sur ce que le dex
+ *  connait vraiment. Une mission qui nommerait une espece absente du donjon serait
+ *  impossible a remplir, et rien ne le dirait. */
+function djMissionEspeces(palier) {
+  var b = (typeof djBiome === 'function') ? djBiome(palier) : 'grotte';
+  var pool = (DJ_MONDE && DJ_MONDE.biomes && DJ_MONDE.biomes[b]) || [];
+  return pool.filter(function (id) { return !!djFiche(id); });
+}
+
+/** Le nom lisible d'une espece, ou son identifiant a defaut. */
+function djEspeceNom(id) { var f = djFiche(id); return (f && f.m) || id || '?'; }
+
+/** La liste des missions PRISES, creee a la demande : une sauvegarde d'avant l'objectif 8
+ *  n'a pas ce champ, et une relecture du disque a pu le rendre douteux. */
+function djMissionsPrises(sv) {
+  if (!sv) return [];
+  if (!Array.isArray(sv.missions)) sv.missions = [];
+  return sv.missions;
+}
+
+function djMissionDescentes(sv) { return Math.max(0, Math.round((sv && sv.descentes) || 0)); }
+
+/** Une copie, champ par champ — elle part dans `localStorage` et revient dans une partie :
+ *  recopier l'objet entier ferait voyager l'avancement d'une descente dans la sauvegarde. */
+function djMissionCopie(m) {
+  var c = { id: String(m.id), k: m.k, nom: m.nom || '', paie: Math.max(0, Math.round(m.paie || 0)) };
+  if (m.espece) c.espece = m.espece;
+  if (m.objet) c.objet = m.objet;
+  if (m.oty) c.oty = m.oty;
+  if (m.n) c.n = Math.max(1, Math.round(m.n));
+  if (m.rang) c.rang = Math.max(1, Math.round(m.rang));
+  if (m.prime) c.prime = m.prime;
+  if (m.recrute) c.recrute = 1;
+  return c;
+}
+
+/** Relue du disque, en se mefiant d'elle comme du sac : c'est du `localStorage`. Une
+ *  forme inconnue, une espece que le dex ne connait plus, un objet retire du catalogue —
+ *  la mission est jetee plutot que de rester au carnet sans pouvoir se remplir. */
+function djMissionRelue(m) {
+  if (!m || typeof m !== 'object' || !DJ_MISSION_FORMES[m.k] || !m.id) return null;
+  if (m.k === 'rapporter' && !DJ_OBJETS[m.objet]) return null;
+  if (m.prime && !DJ_OBJETS[m.prime]) return null;
+  return djMissionCopie(m);
+}
+
+/**
+ * LE TABLEAU. Trois offres, tirees sur le palier et le nombre de descentes — donc stables
+ * tant qu'on n'est pas redescendu, et differentes des qu'on remonte.
+ *
+ * Elle est PURE et rend des objets neufs a chaque appel : le rendu la rappelle a chaque
+ * dessin, et rendre le meme tableau que la fois d'avant permet de comparer les
+ * identifiants pour savoir ce qui est deja pris.
+ */
+function djMissionsEtal(sv) {
+  var p = Math.max(1, Math.round((sv && sv.palier) || 1));
+  var d = djMissionDescentes(sv);
+  var alea = djGraine(p * 7919 + d * 104729 + 29);
+  var especes = djMissionEspeces(p);
+  var long = Math.max(2, djLongueur(p));
+  var l = [], retrouve = 0;
+  var formes = ['battre', 'rapporter', 'retrouver'];
+  for (var i = 0; i < DJ_MISSIONS; i++) {
+    var k = formes[Math.floor(alea() * formes.length)];
+    // UNE SEULE « RETROUVER » PAR TABLEAU : il n'y a qu'une place de suiveur dans
+    // l'equipe, et deux offres qu'on ne peut pas prendre ensemble se lisent comme un bug.
+    if (k === 'retrouver' && retrouve) k = alea() < 0.5 ? 'battre' : 'rapporter';
+    // SANS DEX, PAS D'ESPECE A NOMMER : on retombe sur la seule forme qui n'en demande
+    // pas. C'est le cas du banc, et celui d'un monde qui n'a pas fini d'arriver.
+    if ((k === 'battre' || k === 'retrouver') && !especes.length) k = 'rapporter';
+    if (k === 'retrouver') retrouve = 1;
+    var m = { id: 'm' + p + '.' + d + '.' + i, k: k };
+    if (k === 'battre') {
+      m.espece = especes[Math.floor(alea() * especes.length)];
+      m.nom = djEspeceNom(m.espece);
+      m.n = 2 + Math.floor(alea() * 3);          // deux a quatre tetes
+    } else if (k === 'rapporter') {
+      /* L'OBJET EST FABRIQUE ENTIER ICI, sur le tirage du tableau — pas seulement son
+       * identifiant. L'ECHARPE est le seul du catalogue dont le nom depend d'un sous-type
+       * (`o.ty`, fige a la fabrication) : une mission qui demanderait « une Écharpe » et un
+       * etage qui poserait « une Écharpe Feu » ne se liraient pas comme la meme chose, et
+       * l'on chercherait la premiere en marchant sur la seconde. */
+      var o = djObjetNeuf(DJ_TIRAGE[Math.floor(alea() * DJ_TIRAGE.length)], alea);
+      m.objet = o.t;
+      if (o.ty) m.oty = o.ty;
+      m.nom = djObjetNom(o);
+      m.rang = 1 + Math.floor(alea() * (long - 1));
+    } else {
+      m.espece = especes[Math.floor(alea() * especes.length)];
+      m.nom = djEspeceNom(m.espece);
+      m.rang = 1 + Math.floor(alea() * (long - 1));
+      if (alea() < DJ_MISSION_RECRUTE) m.recrute = 1;
+    }
+    m.paie = djMissionPaie(k, m.n, p);
+    // « PARFOIS UN OBJET » : une fois sur trois, et le tirage ordinaire du donjon — il n'y
+    // a pas de recompense que la boutique ne vendrait pas, c'est le donjon qu'on paie.
+    if (alea() < DJ_MISSION_PRIME) m.prime = DJ_TIRAGE[Math.floor(alea() * DJ_TIRAGE.length)];
+    l.push(m);
+  }
+  return l;
+}
+
+/** L'ETAGE d'une mission, dit en clair AVANT de descendre — comme un Wonder Mail annonce
+ *  « B7F ». Il est garde en RANG dans le donjon (`m.rang`) et non en numero d'etage : le
+ *  palier avance, la profondeur avec lui, et un numero fige designerait un etage qu'on ne
+ *  traverse plus. */
+function djMissionEtageDe(palier, m) {
+  if (!m || !m.rang) return 0;
+  return djProfondeur(Math.max(1, Math.round(palier || 1))) + m.rang - 1;
+}
+
+/** Ce qu'une mission demande, en une ligne — le meme texte au tableau, au journal et sur
+ *  la carte de fin. Ecrit ici et pas dans le rendu : le journal est une regle. */
+function djMissionTitre(m) {
+  if (!m) return '';
+  if (m.k === 'battre') return 'Abattre ' + (m.n || 1) + ' ' + (m.nom || '?');
+  if (m.k === 'rapporter') return 'Rapporter ' + (m.nom || '?');
+  return 'Retrouver ' + (m.nom || '?');
+}
+
+/* ------------------------------------------------- PRENDRE, LACHER --------- */
+
+function djMissionPrise(sv, id) {
+  return djMissionsPrises(sv).some(function (m) { return m.id === id; });
+}
+
+/**
+ * PRENDRE UNE MISSION. Comme les gestes du hub, elle rend `{ok, dit}` : un refus doit se
+ * LIRE — « une seule a retrouver » est une information, un bouton qui ne reagit pas est
+ * un bug.
+ */
+function djMissionPrend(sv, m) {
+  if (!sv || !m || !DJ_MISSION_FORMES[m.k]) return { ok: false, dit: '' };
+  var l = djMissionsPrises(sv);
+  if (djMissionPrise(sv, m.id)) return { ok: false, dit: 'Celle-là est déjà au carnet.' };
+  if (l.length >= DJ_MISSION_PORTE) {
+    return { ok: false, dit: DJ_MISSION_PORTE + ' missions à la fois, pas plus.' };
+  }
+  if (m.k === 'retrouver' && l.some(function (x) { return x.k === 'retrouver'; })) {
+    return { ok: false, dit: 'Une seule à retrouver : il n’y a qu’une place dans l’équipe.' };
+  }
+  l.push(djMissionCopie(m));
+  return { ok: true, dit: djMissionTitre(m) + ' — acceptée.' };
+}
+
+/** LACHER. Sans elle, une mission qu'on n'arrive pas a remplir occupe une des trois places
+ *  pour toujours — et le tableau se renouvelant a chaque descente, on ne pourrait meme plus
+ *  la retrouver pour comprendre pourquoi. */
+function djMissionLache(sv, id) {
+  var l = djMissionsPrises(sv);
+  for (var i = 0; i < l.length; i++) {
+    if (l[i].id !== id) continue;
+    var m = l.splice(i, 1)[0];
+    return { ok: true, dit: djMissionTitre(m) + ' — abandonnée.' };
+  }
+  return { ok: false, dit: '' };
+}
+
+/* ------------------------------------- LA DESCENTE : POSER, COMPTER -------- */
+
+/**
+ * LES MISSIONS PRISES, RECOPIEES DANS LA PARTIE. C'est l'ECRAN qui appelle cette
+ * fonction (`djLance`), parce que c'est lui qui tient la sauvegarde — le salon, lui,
+ * n'a rien a recopier et ses parties en ligne descendent sans mission, comme elles
+ * descendent sans sac.
+ *
+ * L'etage est RECALCULE ici depuis le rang : une mission prise au palier 3 et ratee reste
+ * au carnet, et le palier peut avoir change entre-temps. Jamais l'etage du gardien — on y
+ * entre pour se battre, pas pour fouiller —, c'est la meme borne que le dormeur.
+ */
+function djMissionsPose(e, liste) {
+  if (!e) return [];
+  var haut = djProfondeur(e.palier || 1);
+  var fond = djFond(e);
+  var plafond = fond > haut ? fond - 1 : haut;
+  e.missions = (liste || []).map(function (m) {
+    var c = djMissionCopie(m);
+    c.fait = 0;
+    c.suit = 0;
+    if (c.rang) c.etage = Math.max(haut, Math.min(plafond, djMissionEtageDe(e.palier || 1, c)));
+    return c;
+  });
+  return e.missions;
+}
+
+function djMissionDe(e, id) {
+  var l = (e && e.missions) || [];
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+  return null;
+}
+
+/** Une case libre pour ce qu'une mission depose : jamais la premiere salle — on le
+ *  trouverait sans avoir marche —, jamais les marches, jamais une case deja prise. La
+ *  meme regle que le dormeur, et le meme balayage. */
+function djMissionPlace(e, r) {
+  var c = e.carte;
+  var salles = (c && c.salles) || [];
+  var places = [];
+  for (var si = 1; si < salles.length; si++) {
+    var s = salles[si];
+    for (var y = s.y; y < s.y + s.h; y++) {
+      for (var x = s.x; x < s.x + s.w; x++) {
+        if (x === e.escalier.x && y === e.escalier.y) continue;
+        if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+        if (djSolEn(e, x, y)) continue;
+        places.push({ x: x, y: y });
+      }
+    }
+  }
+  if (!places.length) return null;
+  return places[Math.floor(r() * places.length)];
+}
+
+/** LE POKEMON PERDU. Il est un NEUTRE comme le dormeur (`djNeutre` le lit par `dormeur`) :
+ *  personne ne le vise, un rayon lui passe par-dessus, `djPas` ne le joue pas, et marcher
+ *  dedans le fait suivre au lieu de le frapper. Il ne DORT pas, lui : il attend. */
+function djPerdu(e, m, etage) {
+  if (!m || !m.espece) return null;
+  var niv = Math.max(2, djNiveauCible(e, etage));
+  var a = djActeur(m.espece, niv, 'dormeur', 0);
+  djApprendCharge(m.espece).then(function () { a.moves = djMovesDe(m.espece, a.niveau); });
+  a.dormeur = true;
+  a.dort = 0;
+  a.perdu = m.id;
+  // CE QU'IL DEVIENT EN RESSORTANT, decide ici et non au solde : `djSolde` parcourt
+  // l'equipe et n'a pas la mission sous la main. Sans mission recrutable, il rentre chez
+  // lui — il nous a suivis, il ne nous appartient pas.
+  a.garde = !!m.recrute;
+  return a;
+}
+
+/** CE QUE LES MISSIONS SEMENT DANS UN ETAGE. Appelee par `djPose`, APRES `djObjetPose`
+ *  (qui refait `e.sol` de zero) et apres le dormeur : l'objet d'une mission ne doit pas
+ *  etre efface par le semis ordinaire, et le perdu ne doit pas naitre sur ses pieds. */
+function djMissionsSeme(e, etage, alea) {
+  var r = (typeof alea === 'function') ? alea : Math.random;
+  (e.missions || []).forEach(function (m) {
+    if (m.etage !== etage) return;
+    if (m.k === 'rapporter') {
+      var q = djMissionPlace(e, r);
+      if (!q) return;
+      var pose = { t: m.objet, m: m.id };
+      if (m.oty) pose.ty = m.oty;
+      e.sol[q.x + ',' + q.y] = pose;
+      djDit(e, 'Mission : ' + djObjetNom(pose) + ' est quelque part à cet étage.', 'bien');
+    } else if (m.k === 'retrouver' && !m.suit) {
+      var p = djMissionPlace(e, r);
+      if (!p) return;
+      var a = djPerdu(e, m, etage);
+      if (!a) return;
+      a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
+      e.acteurs.push(a);
+      djDit(e, 'Mission : ' + a.nom + ' attend à cet étage. Un pas contre lui et il suit.', 'bien');
+    }
+  });
+}
+
+/** UN ENNEMI ABATTU, COMPTE. Appelee depuis `djFrappe`, la ou l'experience se distribue :
+ *  c'est le seul endroit qui vaille des deux cotes du reseau. Et ca SE DIT — un compteur
+ *  qui monte sans une ligne de journal, on ne sait pas qu'il existe. */
+function djMissionTue(e, victime) {
+  if (!e || !victime) return;
+  (e.missions || []).forEach(function (m) {
+    if (m.k !== 'battre' || m.espece !== victime.espece) return;
+    if ((m.fait || 0) >= (m.n || 1)) return;
+    m.fait = (m.fait || 0) + 1;
+    djDit(e, 'Mission : ' + m.fait + '/' + m.n + ' ' + m.nom
+      + (m.fait >= m.n ? ' — remplie !' : '.'), 'bien');
+  });
+}
+
+/**
+ * LA CONDITION DE REUSSITE — c'est ELLE que la feuille d'objectifs voulait dans les
+ * regles, et elle ne lit que la partie : rien de `DJ_SAUVE`, rien d'un ecran.
+ *
+ * RAPPORTER se lit sur la MARQUE de l'objet (`o.m`), pas sur son type : sans ca, une Baie
+ * Sitrus achetee au hub avant de descendre remplirait une mission « rapporter une Baie
+ * Sitrus » sans avoir fouille un seul etage. `djObjetCopie` ne recopie que `t` et `ty`,
+ * donc un achat ne peut PAS porter cette marque.
+ */
+function djMissionFinie(e, m) {
+  if (!e || !m) return false;
+  if (m.k === 'battre') return (m.fait || 0) >= (m.n || 1);
+  if (m.k === 'rapporter') {
+    return ((e.sac || []).some(function (o) { return !!o && o.m === m.id; }));
+  }
+  if (m.k === 'retrouver') {
+    // IL SUFFIT QU'IL SOIT LA. Un suiveur K.O. redescend avec l'equipe et repart a 30 %
+    // des PV a l'etage suivant (`djPose`) : exiger qu'il soit debout a la seconde ou le
+    // gardien tombe punirait un coup de Seisme au mauvais moment.
+    return djEquipe(e).some(function (a) { return !!a && a.perdu === m.id; });
+  }
+  return false;
+}
+
+/** LES MISSIONS REMPLIES, en clair, AVANT toute lecture de la sauvegarde : c'est la meme
+ *  precaution que la facture de la defaite (`djPerte`), et pour la meme raison — elle doit
+ *  pouvoir arriver chez l'ami, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. */
+function djMissionsFaites(e) {
+  var l = [];
+  ((e && e.missions) || []).forEach(function (m) {
+    if (!djMissionFinie(e, m)) return;
+    l.push({ id: m.id, k: m.k, titre: djMissionTitre(m), paie: Math.max(0, Math.round(m.paie || 0)),
+      prime: m.prime || '', recrute: (m.k === 'retrouver' && m.recrute) ? 1 : 0 });
+  });
+  return l;
+}
+
+/** ETRE PAYE AU RETOUR — sur la sauvegarde qu'on lui PASSE, comme les gestes du hub. Elle
+ *  credite l'argent, range la prime la ou il y a de la place (le sac d'abord, c'est avec
+ *  lui qu'on redescend) et RETIRE la mission du carnet : une mission payee deux fois
+ *  serait une machine a sous. */
+function djMissionsPaie(sv, faites) {
+  if (!sv) return null;
+  var bilan = { argent: 0, objets: [] };
+  (faites || []).forEach(function (f) {
+    if (!f) return;
+    sv.argent = djHubArgent(sv) + Math.max(0, Math.round(f.paie || 0));
+    bilan.argent += Math.max(0, Math.round(f.paie || 0));
+    if (f.prime && DJ_OBJETS[f.prime]) {
+      var ou = djHubPlace(sv);
+      if (ou) {
+        djHubListe(sv, ou).push(djObjetNeuf(f.prime));
+        bilan.objets.push(f.prime);
+      }
+    }
+    var l = djMissionsPrises(sv);
+    for (var i = l.length - 1; i >= 0; i--) if (l[i].id === f.id) l.splice(i, 1);
+  });
+  return bilan;
 }
 
 /* ============================================================== LES PIEGES ===
@@ -3919,6 +4359,11 @@ function djPose(e, etage) {
   if (dormeur) {
     djDit(e, 'Quelqu\'un dort à cet étage. Un pas contre lui le réveille.', '');
   }
+  /* CE QUE LES MISSIONS ONT A SEMER ICI (objectif 8). En DERNIER, et pas ailleurs :
+   * `djObjetPose` refait `e.sol` de zero — un objet de mission pose avant lui serait
+   * efface sans un mot — et le dormeur doit avoir choisi sa case avant que le Pokemon
+   * perdu cherche la sienne. */
+  djMissionsSeme(e, etage, alea);
   // ELLE S'ANNONCE. Une meteo qu'on ne lit nulle part est un bug de degats : on tape,
   // ca ne rend pas ce que ca devrait, et rien ne l'explique.
   if (e.meteo && DJ_METEOS[e.meteo]) djDit(e, DJ_METEOS[e.meteo].dit, 'bien');

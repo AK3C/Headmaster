@@ -525,6 +525,16 @@
    combien il manque. Un bouton eteint ne dit rien, et le joueur cherche pourquoi. */
 #djVille .rang button.achat.cher{background:#ece3cd;color:#a2342b;border-color:#a2342b}
 #djVille .rang button.vendre{background:#e0c24a}
+/* L'AVANCEMENT D'UNE MISSION (objectif 8). Une pastille, et pas un mot dans la
+   description : « 2/3 » est le seul chiffre qu'on vient lire au carnet, il doit se trouver
+   sans lire la ligne. Remplie, elle passe au vert de ce qu'on gagne — c'est le signal qui
+   dit « redescends chercher l'escalier ». */
+#djVille .rang i.p{flex:none;padding:0 6px;height:22px;line-height:22px;border-radius:5px;
+  background:#ece3cd;color:#5b6b83;font:800 9px/22px var(--mono);letter-spacing:.04em}
+#djVille .rang i.p.fait{background:#3f9a34;color:#fbf6e8}
+/* PRISE : le bouton reste, eteint. Retirer la ligne du tableau la ferait disparaitre sous
+   le doigt au moment ou l'on tape. */
+#djVille .rang button:disabled{opacity:.5;cursor:default}
 /* LE DERNIER MOT DU COMPTOIR. Un refus doit se LIRE : « il manque 40 P » est une
    information, un bouton qui ne reagit pas est un bug. */
 #djVille .dit{flex:none;display:none;padding:5px 7px;border-radius:6px;background:#17233a;

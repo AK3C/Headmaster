@@ -524,6 +524,13 @@ function duoGains(g) {
   (g.recrues || []).forEach(function (x) {
     l.push({ t: x.nom + (x.neuf ? ' rejoint l\'équipe' : ' progresse') + ' — niv. ' + x.n, c: 'bien' });
   });
+  // LES MISSIONS PAYEES, du meme texte que la carte de fin de l'arcade (`djMissionsLignes`,
+  // dans `donjon-rendu.js`) : recopier la liste en ferait une deuxieme verite. Il n'y a pas
+  // de hub en ligne, donc elle est vide aujourd'hui — et le jour ou il y en aura un, il n'y
+  // aura rien a ajouter ici.
+  (typeof djMissionsLignes === 'function' ? djMissionsLignes(g) : []).forEach(function (x) {
+    l.push({ t: x.t + (x.v ? ' — ' + x.v : ''), c: x.c || 'bien' });
+  });
   if (!l.length) l.push({ t: 'Rien de neuf à garder : l\'équipe était déjà au-dessus.', c: '' });
   return l;
 }

@@ -2690,6 +2690,368 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       neuve();
     }
 
+    /* ==================================== LES MISSIONS (objectif 8) =============
+     * La recette de la feuille, jouee ligne par ligne : on prend une mission au tableau,
+     * on la remplit en descendant, on est paye au retour. Les trois formes y passent —
+     * ABATTRE, RAPPORTER, RETROUVER — plus les deux pieges qui ne se voient pas a la
+     * relecture : un objet ACHETE ne remplit pas une mission de rapport, et un tableau
+     * qu'on rouvre ne se retire pas.
+     */
+    {
+      const sv = neuve();
+      const etal = ctx.djMissionsEtal(sv);
+      ok('le tableau affiche trois missions, toutes d une forme connue',
+        etal.map((m) => m.k).join(', '),
+        etal.length === ctx.DJ_MISSIONS
+          && etal.every((m) => !!ctx.DJ_MISSION_FORMES[m.k]));
+      ok('... le meme tableau tant qu on n est pas redescendu : on ne rouvre pas le hub jusqu a tomber sur la bonne',
+        'deux ouvertures identiques',
+        JSON.stringify(ctx.djMissionsEtal(sv)) === JSON.stringify(etal));
+      ok('... et un autre au retour de la descente suivante',
+        'descentes 0 -> 1',
+        JSON.stringify(ctx.djMissionsEtal({ palier: 1, descentes: 1 })) !== JSON.stringify(etal));
+      /* UNE SEULE « RETROUVER » PAR TABLEAU : l'equipe plafonne a trois, il n'y a qu'une
+       * place de suiveur. Deux offres qu'on ne peut pas prendre ensemble se liraient comme
+       * un bug — on verifie sur trente tableaux, le tirage n'en pose pas forcement. */
+      let pires = 0;
+      for (let d = 0; d < 30; d++) {
+        const l = ctx.djMissionsEtal({ palier: 1 + (d % 6), descentes: d });
+        if (l.filter((m) => m.k === 'retrouver').length > 1) pires++;
+      }
+      ok('... jamais deux « retrouver » sur le meme tableau : il n y a qu une place de suiveur',
+        pires + ' tableau(x) fautif(s) sur 30', pires === 0);
+      /* L'ESPECE NOMMEE EST CELLE QU'ON VA CROISER. Une mission qui designerait une espece
+       * absente du biome serait impossible a remplir, et rien ne le dirait — on la
+       * chercherait douze etages. */
+      const nommees = [];
+      for (let d = 0; d < 30; d++) {
+        ctx.djMissionsEtal({ palier: 1, descentes: d }).forEach((m) => {
+          if (m.espece) nommees.push(m.espece);
+        });
+      }
+      ok('... et toute espece nommee vient du pot du biome du palier',
+        nommees.length + ' especes nommees, hors pot : '
+          + nommees.filter((i) => (ctx.DJ_MONDE.biomes.foret || []).indexOf(i) < 0).length,
+        nommees.length > 0
+          && nommees.every((i) => (ctx.DJ_MONDE.biomes.foret || []).indexOf(i) >= 0));
+      ok('... l etage est dit AVANT de descendre, comme un Wonder Mail annonce « B7F »',
+        etal.map((m) => m.k + (m.rang ? ' étage ' + ctx.djMissionEtageDe(1, m) : ' (partout)')).join(' | '),
+        etal.every((m) => !m.rang || ctx.djMissionEtageDe(1, m) >= ctx.djProfondeur(1)));
+
+      /* PRENDRE, ET LES TROIS REFUS. Chacun rend `{ok, dit}` comme les gestes du hub : un
+       * bouton qui ne reagit pas est un bug, « une seule a retrouver » est une information. */
+      const mB = { id: 'tb', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 100 };
+      const mR = { id: 'tr', k: 'rapporter', objet: 'sitrus', nom: 'Baie Sitrus', rang: 2,
+        paie: 120, prime: 'oran' };
+      const mP = { id: 'tp', k: 'retrouver', espece: 'fougere', nom: 'Fougère', rang: 2,
+        paie: 180, recrute: 1 };
+      const p1 = ctx.djMissionPrend(sv, mB);
+      ok('prendre une mission l inscrit au carnet',
+        p1.dit + ' · carnet ' + ctx.djMissionsPrises(sv).length,
+        p1.ok && ctx.djMissionsPrises(sv).length === 1 && ctx.djMissionPrise(sv, 'tb'));
+      ok('... la reprendre une seconde fois est refuse, en le disant',
+        ctx.djMissionPrend(sv, mB).dit,
+        !ctx.djMissionPrend(sv, mB).ok && ctx.djMissionsPrises(sv).length === 1);
+      ctx.djMissionPrend(sv, mP);
+      // LE REFUS DE LA SECONDE « RETROUVER » SE VERIFIE AVANT QUE LE CARNET SOIT PLEIN,
+      // sinon c'est l'autre refus qu'on lit et le controle ne prouve rien.
+      const deuxP = ctx.djMissionPrend(sv, { id: 'tp2', k: 'retrouver', espece: 'mousse',
+        nom: 'Mousse', rang: 3, paie: 180 });
+      ok('... une SEULE « retrouver » au carnet : il n y a qu une place dans l equipe',
+        deuxP.dit, !deuxP.ok && /une place/.test(deuxP.dit));
+      ctx.djMissionPrend(sv, mR);
+      const quatre = ctx.djMissionPrend(sv, { id: 'tb2', k: 'battre', espece: 'mousse',
+        nom: 'Mousse', n: 2, paie: 100 });
+      ok('... et trois a la fois, pas plus',
+        quatre.dit + ' · carnet ' + ctx.djMissionsPrises(sv).length,
+        !quatre.ok && ctx.djMissionsPrises(sv).length === ctx.DJ_MISSION_PORTE);
+      /* LACHER. Sans ce geste, une mission qu'on n'arrive pas a remplir occupe une des
+       * trois places pour toujours — et le tableau se renouvelant, on ne pourrait plus la
+       * relire pour comprendre pourquoi. */
+      const lache = ctx.djMissionLache(sv, 'tp');
+      ok('lacher une mission rend sa place au carnet',
+        lache.dit + ' · carnet ' + ctx.djMissionsPrises(sv).length,
+        lache.ok && ctx.djMissionsPrises(sv).length === 2 && !ctx.djMissionPrise(sv, 'tp'));
+
+      /* CE QUI DESCEND. `djMissionsPose` recopie le carnet dans la partie, avec son
+       * avancement a zero, et RECALCULE l'etage depuis le rang : une mission ratee reste
+       * au carnet, et le palier peut avoir change entre-temps. Jamais l'etage du gardien. */
+      const descente = (etage, dernier, liste) => {
+        const e = { graine: 4242, etage, dernier, palier: 1, tour: 0, journal: [],
+          flottants: [], types: {}, recrues: {}, solde: '',
+          acteurs: [perso('pousse', 12, 'joueur', 1), perso('braise', 12, 'joueur', 2)] };
+        ctx.djMissionsPose(e, liste || []);
+        ctx.djPose(e, etage);
+        return e;
+      };
+      const loin = { graine: 4242, dernier: 5, palier: 1, acteurs: [] };
+      ctx.djMissionsPose(loin, [{ id: 'tl', k: 'rapporter', objet: 'oran', nom: 'Baie Oran',
+        rang: 99, paie: 50 }]);
+      ok('l etage d une mission n est JAMAIS celui du gardien : on y entre pour se battre',
+        'rang 99, donjon 1-5 : étage ' + loin.missions[0].etage,
+        loin.missions[0].etage === 4);
+      ok('... et l avancement part a zero, il ne vient pas de la sauvegarde',
+        JSON.stringify(loin.missions[0]).slice(0, 80),
+        loin.missions[0].fait === 0 && loin.missions[0].suit === 0);
+
+      /* RAPPORTER. L'objet est SEME par `djPose` a l'etage de la mission, marque a son
+       * nom (`o.m`) — et c'est cette marque, pas le type, qui remplit le contrat. */
+      const dR = descente(2, 5, [mR]);
+      const semes = Object.keys(dR.sol).filter((k) => dR.sol[k].m === 'tr');
+      ok('l objet a rapporter est seme a l etage annonce, marque au nom de la mission',
+        semes.length + ' marque(s) · ' + (semes[0] ? dR.sol[semes[0]].t : 'aucun'),
+        semes.length === 1 && dR.sol[semes[0]].t === 'sitrus');
+      ok('... et le journal le dit en arrivant : une mission qu on ne sait pas commencee ne se joue pas',
+        (dR.journal.filter((l) => /Mission/.test(l.t))[0] || {}).t || 'rien',
+        dR.journal.some((l) => /Mission/.test(l.t) && /Sitrus/.test(l.t)));
+      ok('... rien n est seme aux autres etages',
+        'étage 1 : ' + Object.keys(descente(1, 5, [mR]).sol)
+          .filter((k) => descente(1, 5, [mR]).sol[k].m).length + ' marque(s)',
+        Object.keys(descente(1, 5, [mR]).sol).filter((k) => descente(1, 5, [mR]).sol[k].m).length === 0);
+      ok('une mission de rapport n est PAS remplie par un objet achete au hub',
+        'sac : une Baie Sitrus sans marque',
+        ctx.djMissionFinie({ sac: [{ t: 'sitrus' }], missions: [] }, dR.missions[0]) === false);
+      const coord = semes[0].split(',').map(Number);
+      const hR = ctx.djHeros(dR)[0];
+      hR.x = coord[0] - 1; hR.y = coord[1];
+      hR.pv = hR.pvMax;
+      dR.sac = [];
+      ctx.DJ = dR;
+      ctx.djAgit(dR, hR, { t: 'pas', dx: 1, dy: 0 });
+      ctx.DJ = null;
+      ok('... marcher dessus le ramasse, et le journal dit que c est celui de la mission',
+        (dR.sac[0] || {}).t + ' · ' + (dR.journal.filter((l) => /en poche/.test(l.t)).length) + ' ligne(s)',
+        dR.sac.length === 1 && dR.sac[0].m === 'tr'
+          && dR.journal.some((l) => /en poche/.test(l.t)));
+      ok('... et LA elle est remplie', ctx.djMissionFinie(dR, dR.missions[0]),
+        ctx.djMissionFinie(dR, dR.missions[0]) === true);
+
+      /* ABATTRE. Compte au K.O., la ou l'experience se distribue — donc des deux cotes du
+       * reseau —, ne compte que la bonne espece, et ne depasse pas son compte. */
+      const dB = descente(1, 5, [mB]);
+      const mission = dB.missions[0];
+      const tueur = ctx.djHeros(dB)[0];
+      const frappe = tueur.moves.filter((m) => m && m.p > 0)[0];
+      const cible = (id) => {
+        const c = perso(id, 4, 'ennemi', 0);
+        c.x = tueur.x + 1; c.y = tueur.y; c.pv = 1;
+        dB.acteurs.push(c);
+        return c;
+      };
+      ctx.djFrappe(dB, tueur, cible('fougere'), frappe);
+      ok('abattre une AUTRE espece ne compte pas',
+        mission.fait + '/' + mission.n, mission.fait === 0);
+      ctx.djFrappe(dB, tueur, cible('mousse'), frappe);
+      ok('... abattre la bonne compte, et ca se lit au journal',
+        mission.fait + '/' + mission.n + ' · '
+          + (dB.journal.filter((l) => /Mission : 1\/2/.test(l.t)).length) + ' ligne(s)',
+        mission.fait === 1 && dB.journal.some((l) => /Mission : 1\/2/.test(l.t)));
+      ok('... elle n est pas remplie a mi-chemin',
+        ctx.djMissionFinie(dB, mission), ctx.djMissionFinie(dB, mission) === false);
+      ctx.djFrappe(dB, tueur, cible('mousse'), frappe);
+      ctx.djFrappe(dB, tueur, cible('mousse'), frappe);
+      ok('... et le compteur ne depasse pas son compte',
+        mission.fait + '/' + mission.n,
+        mission.fait === 2 && ctx.djMissionFinie(dB, mission) === true);
+
+      /* RETROUVER. Le Pokemon perdu est un NEUTRE comme le dormeur — on marche dedans, il
+       * suit — mais il ne dort pas : il attend, et son « ? » le dit a l'ecran. */
+      const dP = descente(2, 5, [mP]);
+      const pdu = dP.acteurs.filter((a) => a.perdu === 'tp')[0];
+      ok('le Pokemon perdu attend a l etage annonce, et c est l espece nommee',
+        pdu ? pdu.nom + ' (' + pdu.espece + ') · dort ' + pdu.dort : 'aucun',
+        !!pdu && pdu.espece === 'fougere' && pdu.dort === 0 && pdu.k === 'dormeur');
+      ok('... c est un neutre : personne ne le vise, et marcher dedans ne le frappe pas',
+        'neutre : ' + ctx.djNeutre(pdu), ctx.djNeutre(pdu) === true);
+      ok('... et il n est pas encore le dormeur de la descente : celui-la reste a trouver',
+        'dormeurPris : ' + !!dP.dormeurPris, !dP.dormeurPris);
+      const hP = ctx.djHeros(dP)[0];
+      hP.x = pdu.x - 1; hP.y = pdu.y;
+      ctx.DJ = dP;
+      ctx.djAgit(dP, hP, { t: 'pas', dx: 1, dy: 0 });
+      ctx.DJ = null;
+      ok('marcher dans lui le fait suivre — et le journal dit qu il faut RESSORTIR avec',
+        'suit : ' + dP.missions[0].suit + ' · joueur ' + pdu.joueur,
+        dP.missions[0].suit === 1 && pdu.joueur === 3 && pdu.recrue === true
+          && dP.journal.some((l) => /ressortez/i.test(l.t)));
+      ok('... et reveiller un perdu ne consomme pas le dormeur de la descente',
+        'dormeurPris : ' + !!dP.dormeurPris, !dP.dormeurPris);
+      ok('... la mission est remplie tant qu il est dans l equipe, K.O. ou non',
+        'remplie : ' + ctx.djMissionFinie(dP, dP.missions[0]),
+        ctx.djMissionFinie(dP, dP.missions[0]) === true);
+
+      /* ETRE PAYE AU RETOUR. C'est la derniere ligne de la recette, et celle qui ferme la
+       * boucle : l'argent, la prime, et la mission qui SORT du carnet. */
+      {
+        const sv2 = neuve();
+        sv2.argent = 100;
+        ctx.djMissionPrend(sv2, mR);
+        ctx.djMissionPrend(sv2, mB);
+        const fin = descente(2, 5, [mR, mB]);
+        fin.sac = [{ t: 'sitrus', m: 'tr' }];
+        fin.argent = 40;
+        const g = ctx.djSolde(fin, true);
+        ok('une mission remplie est payee au retour, et l argent s AJOUTE a ce qu on rapporte',
+          g.missions.map((m) => m.titre + ' +' + m.paie + ' P').join(' | ')
+            + ' · solde ' + ctx.DJ_SAUVE.argent + ' P',
+          g.missions.length === 1 && g.missions[0].id === 'tr'
+            && ctx.DJ_SAUVE.argent === 40 + 120 && g.argent === 160);
+        ok('... la prime arrive dans le sac, et pas dans le vide',
+          ctx.DJ_SAUVE.sac.map((o) => o.t).join(', '),
+          ctx.DJ_SAUVE.sac.some((o) => o.t === 'oran'));
+        ok('... la marque de mission ne suit PAS dans la sauvegarde',
+          JSON.stringify(ctx.DJ_SAUVE.sac),
+          ctx.DJ_SAUVE.sac.every((o) => o.m === undefined));
+        ok('... la mission payee sort du carnet : payee deux fois, ce serait une machine a sous',
+          'carnet : ' + ctx.djMissionsPrises(ctx.DJ_SAUVE).map((m) => m.id).join(', '),
+          !ctx.djMissionPrise(ctx.DJ_SAUVE, 'tr') && ctx.djMissionPrise(ctx.DJ_SAUVE, 'tb'));
+        ok('... et celle qu on n a pas remplie reste au carnet, avec son avancement remis a zero',
+          'carnet ' + ctx.djMissionsPrises(ctx.DJ_SAUVE).length + ' · fait : '
+            + ctx.djMissionsPrises(ctx.DJ_SAUVE)[0].fait,
+          ctx.djMissionsPrises(ctx.DJ_SAUVE).length === 1
+            && ctx.djMissionsPrises(ctx.DJ_SAUVE)[0].fait === undefined);
+      }
+
+      /* UN POKEMON RETROUVE NE REJOINT PAS L'EQUIPE PAR DEFAUT : il nous a suivis, ce
+       * n'est pas la meme chose que devenir jouable. Une mission sur deux le rend
+       * recrutable, et c'est la seule autre porte d'entree apres le dormeur. */
+      {
+        neuve();
+        const rendu = descente(2, 5, [{ id: 'tp', k: 'retrouver', espece: 'fougere',
+          nom: 'Fougère', rang: 2, paie: 180 }]);
+        const q = rendu.acteurs.filter((a) => a.perdu === 'tp')[0];
+        const h = ctx.djHeros(rendu)[0];
+        h.x = q.x - 1; h.y = q.y;
+        ctx.DJ = rendu;
+        ctx.djAgit(rendu, h, { t: 'pas', dx: 1, dy: 0 });
+        ctx.DJ = null;
+        q.niveau = 17;
+        ctx.djSolde(rendu, true);
+        ok('un perdu que la mission ne rend pas recrutable repart chez lui',
+          'jouable : ' + (ctx.djJouables().indexOf('fougere') >= 0),
+          ctx.djJouables().indexOf('fougere') < 0);
+
+        neuve();
+        const garde = descente(2, 5, [{ id: 'tp', k: 'retrouver', espece: 'fougere',
+          nom: 'Fougère', rang: 2, paie: 180, recrute: 1 }]);
+        const q2 = garde.acteurs.filter((a) => a.perdu === 'tp')[0];
+        const h2 = ctx.djHeros(garde)[0];
+        h2.x = q2.x - 1; h2.y = q2.y;
+        ctx.DJ = garde;
+        ctx.djAgit(garde, h2, { t: 'pas', dx: 1, dy: 0 });
+        ctx.DJ = null;
+        q2.niveau = 17;
+        const g3 = ctx.djSolde(garde, true);
+        ok('... et une mission recrutable en fait la seule autre porte d entree apres le dormeur',
+          'jouable : ' + (ctx.djJouables().indexOf('fougere') >= 0)
+            + ' · recrues : ' + g3.recrues.map((x) => x.i).join(','),
+          ctx.djJouables().indexOf('fougere') >= 0
+            && g3.recrues.some((x) => x.i === 'fougere'));
+      }
+
+      /* UNE DESCENTE RATEE GARDE LE CARNET ET RENOUVELLE LE TABLEAU. Les deux moities
+       * comptent : la premiere est demandee par la feuille, la seconde est la raison d'etre
+       * du compteur de retours — `finis` ne monte que sur une descente gagnee. */
+      {
+        const sv3 = neuve();
+        ctx.djMissionPrend(sv3, mB);
+        const avant = JSON.stringify(ctx.djMissionsEtal(ctx.DJ_SAUVE));
+        const chute = descente(3, 5, [mB]);
+        chute.missions[0].fait = 1;
+        ctx.djSolde(chute, false);
+        ok('une descente ratee garde les missions prises — c est la feuille qui le demande',
+          'carnet : ' + ctx.djMissionsPrises(ctx.DJ_SAUVE).map((m) => m.id).join(', '),
+          ctx.djMissionPrise(ctx.DJ_SAUVE, 'tb'));
+        ok('... mais elle renouvelle le tableau : tomber trois fois ne doit pas rendre trois fois le meme',
+          'descentes : ' + ctx.DJ_SAUVE.descentes,
+          ctx.DJ_SAUVE.descentes === 1
+            && JSON.stringify(ctx.djMissionsEtal(ctx.DJ_SAUVE)) !== avant);
+        ok('... et l avancement, lui, tombe avec le sac : la mission se reprend, pas l avance acquise',
+          'fait au carnet : ' + ctx.djMissionsPrises(ctx.DJ_SAUVE)[0].fait,
+          ctx.djMissionsPrises(ctx.DJ_SAUVE)[0].fait === undefined);
+      }
+
+      /* RELUE DU DISQUE, avec la meme mefiance que le sac : c'est du `localStorage`. Une
+       * forme inconnue ou un objet retire du catalogue rendrait une mission impossible a
+       * remplir, qui occuperait une place pour toujours. */
+      ctx.DJ_SAUVE.missions = [{ id: 'ok', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90 },
+        { id: 'nan', k: 'zorglub', nom: '?', paie: 10 },
+        { id: 'nan2', k: 'rapporter', objet: 'zorglub', nom: '?', rang: 1, paie: 10 }];
+      ctx.DJ_SAUVE.descentes = 4;
+      ctx.djSauveEcrit();
+      const relu = ctx.djSauveLit();
+      ok('le carnet se relit du disque, et ce qu il ne comprend plus est jete',
+        relu.missions.map((m) => m.id).join(', ') + ' · descentes ' + relu.descentes,
+        relu.missions.length === 1 && relu.missions[0].id === 'ok' && relu.descentes === 4);
+
+      /* LE COMPTOIR, dessine. Il n'existe que parce que `djMissionsRend` existe : c'est ce
+       * que `djVilleComptoirs` cherche par `typeof`, et l'onglet reste absent tant que la
+       * fonction n'est pas ecrite. */
+      ctx.DJ_SAUVE.argent = 400;
+      ctx.DJ_SAUVE.missions = [];
+      ctx.djMissionPrend(ctx.DJ_SAUVE, mB);
+      ok('l onglet MISSIONS apparait au hub le jour ou le panneau existe',
+        ctx.djVilleComptoirs().map((o) => o.cle).join(', '),
+        ctx.djVilleComptoirs().some((o) => o.cle === 'missions'));
+      ctx.djHubRend();
+      const misB = el('djHub').children.filter((b) => b.textContent === 'MISSIONS')[0];
+      ok('... et le compte du carnet est SUR son bouton, comme celui du stockage',
+        'MISSIONS ' + (misB && misB.children.length ? misB.children[0].textContent : 'rien'),
+        !!misB && misB.children.length === 1
+          && misB.children[0].textContent === '1/' + ctx.DJ_MISSION_PORTE);
+      ctx.djVilleOuvre('missions');
+      const rangs = el('djVilleC').children.filter((c) => c.classList.contains('rang'));
+      const tits = el('djVilleC').children.filter((c) => c.classList.contains('t'))
+        .map((c) => c.textContent);
+      ok('le panneau montre le CARNET et le TABLEAU : les identifiants changent a chaque retour',
+        tits.join(' | ') + ' · ' + rangs.length + ' lignes',
+        tits.length === 2 && tits[0].indexOf('CARNET') === 0 && tits[1].indexOf('TABLEAU') === 0
+          && rangs.length === 1 + ctx.DJ_MISSIONS);
+      ok('... une ligne du carnet porte son avancement en pastille, pas noye dans la description',
+        (rangs[0].children[1] || {}).textContent + ' · classe ' + (rangs[0].children[1] || {}).className,
+        !!rangs[0].children[1] && rangs[0].children[1].className.indexOf('p') === 0
+          && rangs[0].children[1].textContent === '0/2');
+      const prendre = rangs[1].children.filter((c) => c.textContent === 'PRENDRE'
+        || c.textContent === 'PRISE')[0];
+      ok('... et une offre du tableau se prend d un bouton',
+        (prendre || {}).textContent + ' · carnet avant ' + ctx.djMissionsPrises(ctx.DJ_SAUVE).length,
+        !!prendre);
+      if (prendre && prendre.textContent === 'PRENDRE') {
+        prendre.click();
+        ok('... ce qui l inscrit vraiment au carnet, et le comptoir le DIT',
+          el('djVilleD').textContent + ' · carnet ' + ctx.djMissionsPrises(ctx.DJ_SAUVE).length,
+          ctx.djMissionsPrises(ctx.DJ_SAUVE).length === 2
+            && el('djVilleD').classList.contains('on'));
+      } else {
+        ok('... ce qui l inscrit vraiment au carnet, et le comptoir le DIT',
+          'offre deja prise : rien a inscrire', true);
+      }
+      ctx.djVilleFerme();
+
+      /* LA SEULE FACON QU'UNE MISSION DU CARNET DEVIENNE INFAISABLE, et elle se DIT.
+       * L'espece nommee vient du pot du biome du palier ou l'on a pris la mission ; boucler
+       * une descente fait avancer le palier, donc changer de biome, et « abattre Mousse »
+       * pris en foret n'a plus personne a abattre au volcan. On ne la retire pas en
+       * silence — le bouton LÂCHER est a cote. */
+      ok('une mission dont l espece n habite pas le donjon du palier le dit en clair',
+        ctx.djMissionLigne(mB, 9),
+        /hors de ce donjon/.test(ctx.djMissionLigne(mB, 9))
+          && !/hors de ce donjon/.test(ctx.djMissionLigne(mB, 1)));
+
+      /* LA CARTE DE FIN. Les lignes vivent dans `donjon-rendu.js` : les DEUX ecrans de fin
+       * les affichent, c'est la regle de la maison. */
+      const lignes = ctx.djMissionsLignes({ missions: [{ id: 'tr', titre: 'Rapporter la Baie Sitrus',
+        paie: 120, prime: 'oran' }] });
+      ok('la carte de fin dit ce que la mission a paye, prime comprise',
+        lignes.map((x) => x.t + ' ' + x.v).join(' | '),
+        lignes.length === 1 && /Sitrus/.test(lignes[0].t) && /120 P/.test(lignes[0].v)
+          && /Oran/.test(lignes[0].v));
+      ok('... et sans mission remplie, elle n ajoute aucune ligne : une descente ordinaire n en parle pas',
+        ctx.djMissionsLignes({ missions: [] }).length + ' ligne(s)',
+        ctx.djMissionsLignes({}).length === 0);
+      neuve();
+    }
+
     /* =========================================== LE DORMEUR DU DONJON ==========
      * ON NE RECRUTE PLUS EN TUANT. Un ennemi battu demandait a suivre une fois sur
      * cinq : le seul moyen d'agrandir l'equipe etait donc de vider l'etage, c'est-a-dire
@@ -2810,7 +3172,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         g2.recrues.length === 1 && g2.recrues[0].i === recrue.espece
           && g2.recrues[0].n === 14 && g2.recrues[0].neuf === true);
 
-      const avant2 = JSON.stringify(ctx.DJ_SAUVE);
+      /* ON NE COMPARE PLUS LA SAUVEGARDE ENTIERE : depuis l'objectif 8, une descente ratee
+       * en ecrit une ligne — le compteur de retours, qui renouvelle le tableau des
+       * missions. C'est le meme controle sur ce qui est ACQUIS. */
+      const avant2 = acquis(ctx.DJ_SAUVE);
       const perdu = boite(4, 6);
       const recrue2 = ctx.djDormeur(perdu, 4);
       recrue2.x = 3; recrue2.y = 3;
@@ -2818,8 +3183,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djReveille(perdu, ctx.djHeros(perdu)[0], recrue2);
       ctx.djSolde(perdu, false);
       ok('... tomber en chemin, c est la perdre',
-        'sauvegarde inchangee : ' + (JSON.stringify(ctx.DJ_SAUVE) === avant2),
-        JSON.stringify(ctx.DJ_SAUVE) === avant2);
+        'acquis inchanges : ' + (acquis(ctx.DJ_SAUVE) === avant2),
+        acquis(ctx.DJ_SAUVE) === avant2);
 
       /* L'ECHANGE DES DEUX HEROS SURVIT A TROIS. Il se cherchait « tous les joueurs
        * vivants » et exigeait qu'il y en ait deux : avec une recrue debout, il en

@@ -707,6 +707,31 @@ function jsonAmont(chemin) {
     }
     h2.talent = '';
 
+    /* --------------------------------------- LES MISSIONS (objectif 8) -----------
+     * Il n'y a pas de hub en ligne, donc pas de mission a accepter — mais la CONDITION DE
+     * REUSSITE est une regle, et elle tourne deja dans le salon. Son avancement doit donc
+     * voyager comme le sac : il BOUGE (une tete comptee, un objet ramasse, un perdu qui se
+     * met a suivre). L'oublier ne couterait rien aujourd'hui et une demi-journee le jour ou
+     * les missions passeront en ligne — c'est exactement le defaut qu'on a paye sur `vu`,
+     * les crans et le talent.
+     */
+    partie.missions = [{ id: 'q1', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 3, fait: 2,
+      paie: 90, suit: 0 }];
+    h2.perdu = 'q9';
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('l avancement d une mission traverse le bulletin, a chaque tour',
+      (page.DJ.missions || []).map((m) => m.id + ' ' + m.fait + '/' + m.n).join(','),
+      'q1 2/3');
+    ok('... et la marque du Pokemon perdu avec son porteur : sans elle il se lit comme le dormeur',
+      (page.DJ.acteurs[1] || {}).perdu, 'q9');
+    ok('... la condition de reussite se calcule donc chez l ami comme dans le salon',
+      page.djMissionFinie(page.DJ, page.DJ.missions[0]), false);
+    page.DJ.missions[0].fait = 3;
+    ok('... et elle dit oui quand le compte est fait',
+      page.djMissionFinie(page.DJ, page.DJ.missions[0]), true);
+    delete h2.perdu;
+    partie.missions = [];
+
     // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
     page.duoApplique(DUO.etat(partie, false), false);
     ok('les attaques d en face ne sont pas jouables',
@@ -942,6 +967,12 @@ function jsonAmont(chemin) {
       page.djVilleOuvre('boutique');
       ok('... et le comptoir refuse de s ouvrir',
         page.djVilleOuvert(), false);
+      /* NI TABLEAU DES MISSIONS (objectif 8), et par la meme accroche : `djMissionsRend`
+       * EXISTE chez l'ami — elle vit dans `donjon-rendu.js` comme la boutique —, mais le
+       * comptoir entier est ferme faute de sauvegarde. C'est le contraire qui serait un
+       * bug : un onglet MISSIONS ouvrable sans carnet a remplir. */
+      ok('... le panneau des missions existe chez l ami mais n a pas de comptoir pour l ouvrir',
+        typeof page.djMissionsRend + ' · ' + page.djVilleOuvert(), 'function · false');
 
       // un etage qui arrive referme le choix : on ne joue pas derriere une grille
       page.duoAttente(false);

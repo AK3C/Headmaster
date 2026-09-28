@@ -322,6 +322,12 @@ function djSauveNeuve() {
      * rendait un hub a zero au premier rechargement de la page. Un champ qui n'est pas
      * dans la sauvegarde neuve est un champ qu'on oublie de relire. */
     argent: 0, sac: [], stock: [],
+    /* LES DEUX CHAMPS DES MISSIONS (objectif 8). `missions` est le CARNET — ce qu'on a
+     * accepte, et qui survit a une descente ratee ; `descentes` compte les retours, gagnes
+     * comme rates, et c'est lui qui renouvelle le tableau du hub. Ecrits ici parce que la
+     * lecon de l'objectif 9 vaut a la lettre : un champ absent de la sauvegarde neuve est
+     * un champ qu'on oublie de relire. */
+    missions: [], descentes: 0,
   };
 }
 
@@ -375,6 +381,16 @@ function djSauveLit() {
     if (+v.argent > 0) s.argent = Math.round(+v.argent);
     s.sac = djObjetsRelus(v.sac, DJ_SAC_CASES);
     s.stock = djObjetsRelus(v.stock, DJ_STOCK_CASES);
+    /* LE CARNET DE MISSIONS, relu avec la meme mefiance que le sac : une forme inconnue ou
+     * un objet retire du catalogue rendrait une mission impossible a remplir, qui
+     * occuperait une des trois places pour toujours. `djMissionRelue` la jette. */
+    if (Array.isArray(v.missions)) {
+      v.missions.forEach(function (m) {
+        var c = djMissionRelue(m);
+        if (c && s.missions.length < DJ_MISSION_PORTE) s.missions.push(c);
+      });
+    }
+    if (+v.descentes > 0) s.descentes = Math.round(+v.descentes);
   }
   DJ_SAUVE = s;
   return s;
@@ -498,6 +514,10 @@ async function djLance() {
     sac: (sv.sac || []).slice(0, DJ_SAC_CASES),
     argent: Math.max(0, Math.round(sv.argent || 0)),
   };
+  /* LES MISSIONS PRISES DESCENDENT AVEC L'EQUIPE (objectif 8), et AVANT `djPose` : c'est
+   * lui qui seme l'objet a rapporter et couche le Pokemon perdu, et il le fait des le
+   * premier etage si c'est la que la mission les attend. */
+  djMissionsPose(DJ, sv.missions || []);
   djPose(DJ, f0);
   djDit(DJ, 'Palier ' + sv.palier + ' — ' + djLongueur(sv.palier) + ' étages, le gardien attend au '
     + DJ.dernier + 'e.', 'bien');
@@ -549,6 +569,11 @@ function djFinRend() {
   });
   g.recrues.forEach(function (x) {
     lignes.push({ t: x.nom + (x.neuf ? ' rejoint l\'équipe' : ''), v: 'niv. ' + x.n, neuf: x.neuf });
+  });
+  // CE QUE LES MISSIONS ONT PAYE (objectif 8). Les lignes viennent de `donjon-rendu.js` :
+  // l'ecran de l'ami lit les memes, comme pour la facture de la defaite.
+  djMissionsLignes(g).forEach(function (x) {
+    lignes.push({ t: x.t, v: x.v, neuf: true });
   });
   // LA FACTURE DE LA CHUTE prend la place des gains, qui sont vides par construction sur
   // une descente perdue. Les lignes viennent de `donjon-rendu.js` : l'ami lit les memes.

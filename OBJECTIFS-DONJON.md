@@ -284,6 +284,22 @@ Pokemon recrutable — c'est la seule autre porte d'entree dans l'equipe apres l
 **Fait quand** : on prend une mission au tableau, on la remplit en descendant, on est
 paye au retour.
 
+**Livre le 28 septembre 2026.** La recette a ete jouee dans un vrai navigateur
+(`bin/clic.js`) pour les trois formes : on prend « Rapporter la Piece Porte-Bonheur » au
+tableau, le premier etage annonce l'objet et le pose marque au nom de la mission, on marche
+dessus, et le gardien tombe sur 60 P portes + 77 P de prime — 137 P au hub, carnet vide,
+palier 2. Puis « Retrouver Melofee » : il attend a l'etage annonce, un pas contre lui le
+fait suivre, et une mission recrutable en fait la seule autre porte d'entree dans l'equipe
+apres le dormeur. Le detail est dans [`docs/donjon.md`](docs/donjon.md) ; trois decisions
+que cette section ne donnait pas, et qui auraient chacune ete un bug muet : la condition de
+« rapporter » se lit sur une **marque** posee dans l'etage (`o.m`) et non sur le type de
+l'objet — sinon on achete la baie au hub et l'on touche la prime sans avoir fouille un
+etage ; il a fallu un **second compteur de descentes** (`finis` ne monte que sur une
+descente gagnee, donc tomber trois fois rendait trois fois le meme tableau) ; et ce qu'un
+Pokemon retrouve devient en ressortant est ecrit **sur lui** (`a.garde`), la boucle de
+`djSolde` n'ayant pas la mission sous la main. **Une seule « retrouver » a la fois** :
+l'equipe plafonne a trois, il n'y a qu'une place de suiveur.
+
 ---
 
 ## 9 — Le hub entre deux descentes  ·  LONG  ·  FAIT — 3768c51

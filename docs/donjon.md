@@ -921,3 +921,98 @@ A lire avant de toucher a `public/jeu/*.js`.
     depuis toujours. Mesure au navigateur avant/apres : 15 px -> 11 px. `duo.html`, lui,
     definissait les variables ; aucun banc ne lit de CSS, et le faux DOM encore moins.
     **Toute page qui charge `donjon.css` doit definir `--mono` et les couleurs.**
+
+- **LES MISSIONS, ET LE SEUL ENDROIT OU L'ON POUVAIT LES TRICHER** (objectif 8 ;
+  `DJ_MISSIONS`, `DJ_MISSION_FORMES`, `djMissionsEtal`, `djMissionPrend`, `djMissionLache`,
+  `djMissionsPose`, `djMissionsSeme`, `djPerdu`, `djMissionTue`, `djMissionFinie`,
+  `djMissionsFaites`, `djMissionsPaie`, plus `djMissionsRend` / `djMissionsLignes` dans le
+  RENDU). Un tableau de trois offres au hub, renouvele a chaque retour de descente, trois
+  formes — **abattre** N Pokemon d'une espece, **rapporter** un objet nomme, **retrouver**
+  un Pokemon perdu et ressortir avec lui —, trois places au carnet. Pas de Wonder Mail :
+  on ne les echange avec personne.
+  - **LE PIEGE PRINCIPAL EST DANS « RAPPORTER », et il est SILENCIEUX** : si la condition
+    se lit sur le TYPE de l'objet (« le sac contient-il une Baie Sitrus ? »), il suffit
+    d'en acheter une au hub **avant** de descendre pour toucher la prime sans avoir
+    fouille un etage — la mission devient un distributeur, exactement comme une boutique
+    ou l'on ne pourrait pas voler ne serait pas une boutique. La condition se lit donc sur
+    une **MARQUE** posee par `djMissionsSeme` (`o.m = <id de la mission>`), et le garde-fou
+    tient a une ligne qui existait deja : `djObjetCopie` ne recopie que `t` et `ty`, donc
+    un achat **ne peut pas** porter cette marque. C'est la meme mecanique que l'ardoise de
+    Kecleon (`o.du`), et le banc verifie le refus explicitement.
+  - **IL A FALLU UN SECOND COMPTEUR DE DESCENTES** (`sv.descentes`), et ce n'est pas un
+    doublon de `finis` : celui-la ne monte **que** sur une descente gagnee. Le tableau
+    etant tire sur `palier` + `descentes` — comme l'etal de la boutique est tire sur le
+    palier, et pour la meme raison : on ne doit pas pouvoir fermer et rouvrir le hub
+    jusqu'a tomber sur la mission qu'on voulait —, tomber trois fois de suite rendait
+    **trois fois le meme tableau**, et « renouvelees a chaque retour » devenait faux
+    precisement au moment ou l'on avait besoin d'autre chose. Consequence sur le banc :
+    une descente PERDUE ecrit desormais une ligne de plus, et le controle « tomber en
+    chemin, c'est la perdre » ne peut plus comparer la sauvegarde entiere — il compare les
+    **acquis**, comme celui de l'objectif 10.
+  - **CE QU'ON A PRIS SURVIT A UNE DESCENTE RATEE, L'AVANCEMENT NON.** Le carnet vit dans
+    `sv.missions` (donc dans le `localStorage`, relu par `djMissionRelue` avec la mefiance
+    du sac) ; l'avancement vit sur la PARTIE (`e.missions`, pose par `djMissionsPose`) et
+    tombe avec le sac. La mission se reprend au tour suivant, elle ne se re-accepte pas.
+  - **UNE SEULE « RETROUVER » A LA FOIS**, et le plafond n'est pas arbitraire : l'equipe
+    plafonne a trois (`djPlaceLibre`), donc il n'y a qu'**une** place de suiveur. Le
+    tableau n'en offre jamais deux et `djMissionPrend` refuse la seconde en le disant —
+    accepter deux missions dont une seule peut se remplir, c'est une promesse qu'aucune
+    regle ne permet de tenir.
+  - **LE POKEMON PERDU REUTILISE TOUTE LA MACHINERIE DU DORMEUR** (`dormeur: true`, donc
+    `djNeutre`, donc personne ne le vise, un rayon lui passe par-dessus, `djPas` ne le joue
+    pas, et `djAgit` le fait SUIVRE au lieu de le frapper) — mais **trois differences
+    comptent**, et chacune aurait ete un bug muet : il ne DORT pas (`dort: 0`, d'ou un
+    « ? » qui bat au-dessus de la tete a la place des « z » — sans un signe a lui, il se
+    lirait comme le dormeur de la descente, dont on n'a qu'UN) ; il ne consomme pas
+    `e.dormeurPris`, donc le dormeur reste a trouver ; et ce qu'il devient en ressortant
+    est ecrit **sur lui** (`a.garde`, pose par `djPerdu`) parce que la boucle de `djSolde`
+    parcourt l'equipe et **n'a pas la mission sous la main**. Sans ce drapeau, tout Pokemon
+    escorte jusqu'a la sortie devenait jouable : « il nous a suivis » et « il rejoint
+    l'equipe » ne sont pas la meme chose, et une « retrouver » sur deux seulement est
+    recrutable — c'est la seule autre porte d'entree apres le dormeur.
+  - **L'ETAGE EST GARDE EN RANG, PAS EN NUMERO** (`m.rang`, lu par `djMissionEtageDe`).
+    Une mission ratee reste au carnet, une descente bouclee fait avancer le palier, et la
+    profondeur avec lui : un numero d'etage fige designerait un etage qu'on ne traverse
+    plus. Il est **annonce** avant de descendre, comme un Wonder Mail annonce « B7F » —
+    sans lui, « rapporter une Baie Sitrus » se lit comme une fouille au hasard de tout le
+    donjon. Et jamais l'etage du gardien, meme borne que le dormeur : on y entre pour se
+    battre, pas pour fouiller.
+  - **L'ECHARPE EST LE SEUL OBJET DONT LE NOM DEPEND D'UN SOUS-TYPE**, et ca se voit
+    immediatement dans une mission de rapport : le tableau demandait « une Écharpe » et
+    l'etage posait « une Écharpe Feu ». `djMissionsEtal` fabrique donc l'objet ENTIER
+    (`djObjetNeuf` sur le tirage du tableau, donc deterministe) et garde son type
+    (`m.oty`) ; `djMissionsSeme` repose exactement le meme.
+  - **UNE MISSION DU CARNET PEUT DEVENIR INFAISABLE, ET ELLE LE DIT.** L'espece nommee
+    vient du pot du biome du palier **ou l'on a pris la mission** ; boucler une descente
+    fait avancer le palier, donc changer de biome, et « abattre Chenipan » pris en foret
+    n'a plus personne a abattre dans la congere. On ne la retire pas en silence :
+    `djMissionLigne` ecrit « hors de ce donjon » et le bouton **LÂCHER** est a cote. Ce
+    bouton n'est pas un confort — sans lui, une mission qu'on n'arrive pas a remplir
+    occupe une des trois places pour toujours, et le tableau se renouvelant on ne pourrait
+    meme plus la relire pour comprendre pourquoi.
+  - **LE PANNEAU MONTRE DEUX LISTES**, le CARNET puis le TABLEAU, comme le stockage montre
+    le sac ET le stockage : les identifiants changent a chaque retour de descente, donc un
+    tableau seul obligerait a se souvenir de ce qu'on a accepte. Une offre deja prise garde
+    son bouton, **eteint** (« PRISE ») : retirer la ligne la ferait disparaitre sous le
+    doigt au moment ou l'on tape. Et l'avancement est une **pastille** a droite
+    (`.rang i.p`, verte quand c'est rempli) — mais **seulement au carnet** : un « 0/3 » a
+    cote de PRENDRE se lit comme un avancement qui n'a pas commence, alors que l'intitule
+    dit deja « Abattre 3 ».
+  - **L'ONGLET N'EXISTE QUE PARCE QUE LA FONCTION EXISTE.** `djVilleComptoirs` cherche
+    `djMissionsRend` par `typeof` depuis l'objectif 9 : il n'y avait rien a brancher, la
+    place etait reservee. Et le panneau vit dans `donjon-rendu.js` comme la boutique — donc
+    l'ami l'a, et le comptoir reste ferme chez lui par la seule cinquieme accroche
+    (`djHubSauve()` rend `null`), sans une ligne qui teste le nom de l'ecran.
+  - **LA CONDITION DE REUSSITE EST UNE REGLE, ET ELLE TOURNE DEJA DANS LE SALON.** Il n'y
+    a pas de hub en ligne, donc pas de mission a accepter — mais `djMissionFinie` et
+    `djMissionTue` vivent dans `donjon-regles.js`, `e.missions` voyage **a chaque tour**
+    (l'avancement BOUGE : une tete comptee, un objet ramasse, un perdu qui se met a suivre)
+    et `a.perdu` voyage avec son porteur. Ca ne coute rien aujourd'hui et ca coutera une
+    demi-journee le jour ou les missions passeront en ligne — c'est exactement le defaut
+    deja paye sur les crans, le statut et le talent.
+  - **UN PIEGE DE BANC, ET IL FAUSSE UN CONTROLE SANS LE FAIRE ROUGIR** : `djMissionPrend`
+    a trois refus, et « trois missions a la fois, pas plus » masque « une seule a
+    retrouver » si le carnet est deja plein quand on teste le second. Le controle passait
+    au vert en lisant le mauvais message. Regle : quand une fonction a plusieurs refus, les
+    verifier **dans l'ordre ou ils se declenchent**, chacun sur un etat ou les autres ne
+    peuvent pas parler.
