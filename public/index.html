@@ -29,7 +29,12 @@
      rouvrir un panneau qu'on vient de fermer semble ne rien faire. */
   button,a,summary,label,input,textarea,select,
   #wschip,.wi,.card,.chip,.tn,.thumb,.att,.ic,.iconbtn,.rnd,.relance{touch-action:manipulation}
+  /* `overscroll-behavior:none` : l'atelier l'a depuis toujours, l'app ne l'avait pas —
+     et c'est l'une des deux pages qui noircit. Sans lui, iOS garde le rebond elastique au
+     bout d'un defilement : il fait bouger le viewport lui-meme, donc redessiner des
+     tuiles que rien n'a change. */
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    overscroll-behavior:none;
     font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
   html{overflow:hidden}
   /* IOS GONFLE LE TEXTE, ET PAS PARTOUT PAREIL.
@@ -237,14 +242,21 @@
        hauteur au cas ou il y aurait vraiment beaucoup de projets — le bandeau ne doit
        pas manger l'ecran entier. */
     max-height:min(62vh,420px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
-    transform:translateY(-102%);opacity:0;pointer-events:none;
-    transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out}
+    /* Meme raison que pour le voile : un bandeau anime par `transform` et `opacity` est
+       promu en COUCHE en permanence, qu'il soit a l'ecran ou non — 1264x283, soit 1,4 Mo
+       ici et quatre fois plus sur un iPad. `visibility:hidden` l'en sort tant qu'il est
+       range, et ne revient qu'a la FIN du repli (.22s, la duree du glissement), sinon il
+       disparaitrait d'un coup au lieu de remonter. */
+    transform:translateY(-102%);opacity:0;visibility:hidden;pointer-events:none;
+    transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out,
+      visibility 0s linear .22s}
   #wsrail::-webkit-scrollbar{display:none}
   /* les vignettes vivent dans leur propre boite : sans `flex` ici, elles s'empilaient
      en colonne au milieu d'un bandeau pourtant en rangee */
   #wsitems{display:flex;flex-direction:row;flex-wrap:wrap;align-items:stretch;gap:9px;
     min-width:0;flex:1 1 auto}
-  #v2.wsopen #wsrail{transform:none;opacity:1;pointer-events:auto}
+  #v2.wsopen #wsrail{transform:none;opacity:1;visibility:visible;pointer-events:auto;
+    transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out,visibility 0s}
   /* le voile : il dit que le bandeau attend une reponse, et le fermer d'un tap ailleurs
      doit marcher au doigt comme au clavier */
   /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
@@ -365,9 +377,20 @@
      seule, sous les projets. */
   .wsgap{flex:0 0 26px;align-self:stretch}
   /* l'interrupteur du « le stylet ouvre le carnet », en pied de bandeau */
+  /* `visibility` EN PLUS DE `opacity`, ET C'EST TOUT L'INTERET. Un element plein ecran
+     en `opacity:0` avec une transition d'opacite est promu en COUCHE DE COMPOSITING en
+     permanence : le compositeur garde de quoi le peindre, au cas ou il apparaisse. Mesure
+     du 29 septembre 2026 : 1180x820, soit 3,7 Mo de backing store — et quatre fois plus
+     sur un iPad, qui est en dpr 2 — pour un voile qu'on ne voit pas 99 % du temps, et
+     c'est cette memoire-la qui manque quand Safari se met a lacher des couches ailleurs.
+     `visibility:hidden` le sort du rendu ; le `0s linear .18s` retarde son retour a
+     l'invisibilite jusqu'a la fin du fondu, sinon le voile disparaitrait d'un coup au
+     lieu de s'eteindre. */
   #wsscrim{position:absolute;inset:0;z-index:25;background:rgba(3,5,8,.5);
-    opacity:0;pointer-events:none;transition:opacity .18s ease-out}
-  #v2.wsopen #wsscrim{opacity:1;pointer-events:auto}
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .18s ease-out, visibility 0s linear .18s}
+  #v2.wsopen #wsscrim{opacity:1;visibility:visible;pointer-events:auto;
+    transition:opacity .18s ease-out, visibility 0s}
   @media (prefers-reduced-motion:reduce){
     #wsrail,#wsscrim{transition:none}
   }
@@ -1439,8 +1462,13 @@
   #maj.on{display:flex}
   #toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;
     border:1px solid var(--line);border-radius:10px;padding:9px 15px;font:12px/1 var(--mono);
-    opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:90vw;text-align:center}
-  #toast.on{opacity:1}
+    /* `visibility` comme le voile et le bandeau : `opacity:0` + `transform` + transition,
+       c'est une couche de compositing tenue en permanence pour un message qui s'affiche
+       trois secondes par heure — et qui, en chevauchant le reste, en faisait promouvoir
+       d'autres avec lui. */
+    opacity:0;visibility:hidden;transition:opacity .25s, visibility 0s linear .25s;
+    pointer-events:none;z-index:99;max-width:90vw;text-align:center}
+  #toast.on{opacity:1;visibility:visible;transition:opacity .25s, visibility 0s}
 </style>
 </head>
 <body>
