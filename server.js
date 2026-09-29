@@ -9,6 +9,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const MOVESET = require('./lib/moveset');
+/* LES REGLES DE LA SAUVEGARDE DU DONJON vivent avec l'arbitre du jeu a deux : c'est le
+ * meme fichier sur le disque, donc la meme relecture mefiante. On ne prend QUE ses
+ * fonctions de sauvegarde (aucun `vm`, aucun etage charge) — voir `/api/dj/sauve`. */
+const DUOSAUVE = require('./lib/duo');
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
@@ -6000,6 +6004,46 @@ async function handle(req, res, url) {
       return send(res, 200, { url: `https://${hote}${port}/duo/${d.secret}`, hote, secret: d.secret });
     } catch (e) {
       return send(res, 404, { error: 'pas de salon' });
+    }
+  }
+
+  /* ============== LA SAUVEGARDE DU DONJON — UNE SEULE, POUR LES DEUX JEUX ==========
+   *
+   * L'arcade et le salon en ligne sont LE MEME JEU : la descente qu'Antoine fait sur son
+   * iPad et celle qu'il fait avec un ami doivent avancer la meme equipe, le meme palier,
+   * le meme sac. Jusqu'au 29 septembre 2026 il y en avait DEUX, et elles ne se voyaient
+   * pas : le `localStorage` du navigateur d'un cote, un fichier du VPS de l'autre. On
+   * bouclait un donjon a deux, on rouvrait l'arcade, et l'equipe etait restee au niveau 5.
+   *
+   * La verite est donc le FICHIER, `donjon-sauve.json`, et les deux le lisent par le
+   * reseau : le salon directement (il tourne sur cette machine), la page par ces deux
+   * routes. Le `localStorage` ne disparait pas pour autant — il devient un MIROIR, ce qui
+   * permet a la cartouche du rayon d'afficher un palier sans attendre une requete, et de
+   * reprendre la progression d'avant ce changement (voir `djSauveCharge`).
+   *
+   * Aucun token : c'est une route de l'app, donc derriere Tailscale, comme le reste.
+   */
+  if (p === '/api/dj/sauve') {
+    const fichier = path.join(STATE_DIR, 'donjon-sauve.json');
+    if (req.method === 'GET') {
+      /* `existe` DIT S'IL Y A DEJA UN FICHIER, et ce n'est pas un detail : c'est ce qui
+       * permet a la page de REPRENDRE la progression de son `localStorage` le premier
+       * coup — celle de l'iPad, d'avant le partage — au lieu de repartir de zero. Le
+       * champ n'entre pas dans la sauvegarde : `sauvePropre` ne recopie que ce qu'elle
+       * connait, et le renvoyer tel quel ne l'ecrit donc jamais. */
+      const s = DUOSAUVE.sauveLit(fichier);
+      s.existe = fs.existsSync(fichier);
+      return send(res, 200, s, { 'cache-control': 'no-store' });
+    }
+    if (req.method === 'POST') {
+      const recu = await readBody(req).catch(() => null);
+      if (!recu) return send(res, 400, { error: 'JSON invalide' });
+      /* ON NETTOIE AVANT D'ECRIRE, avec la meme fonction que pour un fichier : une page
+       * est un inconnu, et un palier de 900 ou un Pokemon de niveau 4 000 ne doit pas
+       * pouvoir entrer par la porte qu'on vient d'ouvrir. */
+      const propre = DUOSAUVE.sauvePropre(recu);
+      if (!DUOSAUVE.sauveEcrit(fichier, propre)) return send(res, 500, { error: 'ecriture impossible' });
+      return send(res, 200, propre);
     }
   }
 

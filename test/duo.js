@@ -1645,6 +1645,34 @@ function jsonAmont(chemin) {
     ok('... et avec ce qu on avait rapporte : l argent et le sac',
       [vu.etage.argent, (vu.etage.sac || []).map((o) => o.t)],
       [820, ['oran', 'lunettes']]);
+    /* ======== ET LA PROGRESSION EST CELLE DE L'ARCADE : ON RELIT AVANT DE DESCENDRE ===
+     * Les deux jeux partagent un seul fichier (`donjon-sauve.json`, lu par la page via
+     * `/api/dj/sauve`). Le salon, lui, tourne des SEMAINES sans redemarrer : sa copie en
+     * memoire date du dernier boot. Sans relecture, une descente faite sur l'iPad entre
+     * deux parties en ligne — un palier pris, un Pokemon recrute — serait ecrasee par
+     * cette copie perimee, et les deux jeux ne seraient lies que dans un sens.
+     */
+    fs.writeFileSync(fichier, JSON.stringify({
+      palier: 6, finis: 5,
+      equipe: { pikachu: { n: 40, xp: 0 }, kubfu: { n: 38, xp: 0 }, machop: { n: 21, xp: 0 } },
+      choix: { 1: 'pikachu', 2: 'kubfu' },
+      argent: 1500, sac: [{ t: 'sitrus' }],
+    }));
+    vu.etage = null;
+    await new Promise((r) => {
+      const d = Buffer.from(JSON.stringify({ un: 'pikachu', deux: 'kubfu' }));
+      const q = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}/api/partie`, method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': d.length } }, (res) => { res.resume(); res.on('end', r); });
+      q.on('error', r); q.write(d); q.end();
+    });
+    await jusqua('la descente suivante arrive', () => vu.etage);
+    ok('une descente faite dans l arcade est reprise par le salon, sans redemarrage',
+      [vu.etage.etage, (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau),
+        vu.etage.argent, (vu.etage.sac || []).map((o) => o.t)],
+      [16, [40, 38], 1500, ['sitrus']]);
+    ok('... et le resume qu il annonce est celui du fichier, pas celui du boot',
+      vu.etage.sauve && [vu.etage.sauve.palier, vu.etage.sauve.combien], [6, 3]);
+
     req.destroy();
     try { s2.kill('SIGKILL'); } catch (e) {}
     try { fs.unlinkSync(fichier); } catch (e) {}

@@ -33,11 +33,19 @@ const RACINE = path.join(__dirname, '..');
 const JEU = path.join(RACINE, 'public', 'jeu');
 const ETAT = path.join(process.env.HOME, '.claude', 'phone_director');
 const FICHIER = path.join(ETAT, 'duo.json');
-/* LA PROGRESSION DU JEU A DEUX, dans son propre fichier : `duo.json` porte le secret et
- * le nom public, que l'app relit pour composer le lien — on n'y melange pas une equipe
- * de quarante Pokemon. `PD_DUO_SAUVE` le deplace, ce dont le banc se sert pour ne pas
- * ecrire par-dessus la vraie partie. */
-const SAUVE = process.env.PD_DUO_SAUVE || path.join(ETAT, 'duo-sauve.json');
+/* LA PROGRESSION — ET C'EST LA MEME QUE CELLE DE L'ARCADE.
+ *
+ * `donjon-sauve.json`, pas `duo-sauve.json` : les deux jeux sont LE MEME jeu, et il n'y a
+ * qu'une equipe. Une descente faite a deux avance le palier qu'on retrouve sur l'iPad, et
+ * l'inverse. Avant le 29 septembre 2026 il y en avait deux qui ne se voyaient pas — le
+ * `localStorage` du navigateur d'un cote, un fichier du VPS de l'autre — et l'on bouclait
+ * un donjon a deux pour retrouver son equipe au niveau 5 dans l'arcade.
+ *
+ * Le fichier est la VERITE, et la page y accede par `GET/POST /api/dj/sauve` (dans
+ * `server.js`). `duo.json`, lui, ne porte que le secret et le nom public du salon : on n'y
+ * melange pas une equipe de quarante Pokemon. `PD_DUO_SAUVE` deplace la progression, ce
+ * dont le banc se sert pour ne pas ecrire par-dessus la vraie partie. */
+const SAUVE = process.env.PD_DUO_SAUVE || path.join(ETAT, 'donjon-sauve.json');
 
 const args = process.argv.slice(2);
 const PORT = +(val('--port') || process.env.PD_DUO_PORT || 8790);
@@ -170,6 +178,15 @@ function amont(chemin) {
  * comme en solo — les memes niveaux, les memes recrues, le meme palier. */
 P.ctx = DUO.charge();
 DUO.poseSauve(P.ctx, P.sauve, (s) => DUO.sauveEcrit(SAUVE, s));
+
+/** RELIRE LE FICHIER ET LE REBRANCHER SUR LES REGLES. `poseSauve` pose la reference que
+ *  `djSolde` ecrira : il faut donc reposer la NOUVELLE, sinon les regles continueraient
+ *  d'ecrire dans l'objet qu'on vient d'abandonner. */
+function relis() {
+  P.sauve = DUO.sauveLit(SAUVE);
+  DUO.poseSauve(P.ctx, P.sauve, (s) => DUO.sauveEcrit(SAUVE, s));
+  return P.sauve;
+}
 
 /* LES ENNEMIS ONT DES ATTAQUES, EUX AUSSI. Leur espece est tiree en cours de descente :
  * les regles demandent alors leur repertoire a `djApprendCharge`, qui dans la page
@@ -378,6 +395,11 @@ async function route(req, res) {
     P.vus[j] = Date.now();
     // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
     // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
+    /* L'ECRAN D'ATTENTE DIT OU L'ON EN EST — donc il doit le relire. Entre deux parties en
+     * ligne, la progression a pu avancer sur l'iPad : annoncer le palier de la derniere
+     * fois qu'on a redemarre le salon serait mentir a celui qui vient jouer. Jamais
+     * pendant une descente : les regles tiennent l'objet et l'ecriront a l'arrivee. */
+    if (!P.e) relis();
     envoie(c, 'bonjour', {
       place: j, partie: !!P.e, live: P.live, sauve: DUO.resume(P.ctx, P.sauve),
     });
@@ -393,6 +415,13 @@ async function route(req, res) {
     const d = await corps(req);
     try {
       await prepare();
+      /* ON RELIT LA SAUVEGARDE AVANT DE DESCENDRE, et c'est la condition pour que les deux
+       * jeux soient vraiment lies. Le salon tourne des semaines sans redemarrer : sa copie
+       * en memoire date du dernier boot, et une descente faite entre-temps sur l'iPad —
+       * un palier pris, un Pokemon recrute, de l'argent depense au hub — serait ECRASEE
+       * par cette copie perimee a la premiere victoire en ligne. On relit, on joue, on
+       * ecrit : c'est la meme discipline que la page (`djSauveCharge` avant `djLance`). */
+      relis();
       const un = espece(d.un) || 'pikachu';
       const deux = espece(d.deux) || 'kubfu';
       await apprend(un); await apprend(deux);

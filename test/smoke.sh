@@ -43,6 +43,14 @@ node "$SKILL_DIR/test/hook-ask.js" > "$TMP/hook.log" 2>&1
 # OK') finit elle aussi par OK, et elle faussait le total d'une unite depuis toujours
 check "31 controles"    "$(grep -cE '^[0-9]+\. .* OK$' "$TMP/hook.log")" "31"
 
+# LA PROGRESSION DU DONJON : un seul fichier pour l'arcade et pour le jeu a deux. La page
+# le lit par cette route, le salon lit le meme fichier sur le disque — et si la route
+# tombe, les deux jeux se remettent silencieusement a jouer chacun sa progression. On ne
+# fait qu'un GET : ecrire ici toucherait la vraie partie d'Antoine.
+echo "3 bis. progression partagee du donjon"
+check "sauvegarde servie" "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/api/dj/sauve")" "200"
+check "elle porte un palier" "$(curl -sk "$URL/api/dj/sauve" | python3 -c "import sys,json;print(1 if json.load(sys.stdin).get('palier',0)>0 else 0)")" "1"
+
 echo "4. helper graphique"
 PY=$(python3 -c "import json;print(json.load(open('$SRV'))['cwd'])")/.venv/bin/python
 [ -x "$PY" ] || PY=python3

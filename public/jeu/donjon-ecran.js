@@ -52,75 +52,33 @@ function djMovEnvoie(d) {
   djRendBas();
 }
 
-function djRendBas() {
-  var pan1 = $('#djP1');
-  var rang = djPlaqueRang(pan1 && pan1.clientWidth);
-  [1, 2].forEach(function (n) {
-    var p = $('#djP' + n);
-    if (p && p.classList) {
-      p.classList.toggle('r2', rang <= 2);
-      p.classList.toggle('r1', rang <= 1);
-      p.classList.toggle('r0', rang <= 0);
-    }
-  });
-  [1, 2].forEach(function (n) {
-    var a = djJoueur(n);
-    var pan = $('#djP' + n);
-    if (pan) pan.classList.toggle('ko', !a || a.pv <= 0);
-    var nom = $('#djN' + n);
-    if (nom) nom.textContent = a ? a.nom : '—';
-    var niv = $('#djL' + n);
-    if (niv) niv.textContent = a ? 'Niv.' + a.niveau : '';
-    var xp = $('#djXp' + n);
-    if (xp && a && xp.children && xp.children[0]) {
-      xp.children[0].style.width = Math.round(100 * Math.min(1, a.xp / djSeuil(a.niveau))) + '%';
-    }
-    // CE QU'IL TIENT, a cote de son nom. `djTenuRend` vit dans le RENDU : la tete de
-    // la plaque est dessinee deux fois — ici et chez l'ami — et un objet tenu visible
-    // d'un seul cote serait le bug qu'on a deja paye trois fois.
-    if (typeof djTenuRend === 'function') djTenuRend(n, a);
-    if (typeof djStatutRend === 'function') djStatutRend(n, a);
-    if (typeof djCransRend === 'function') djCransRend(n, a);
-    var im = $('#djIm' + n);
-    var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '') + (a && a.shiny ? '/s' : '');
-    if (im && a && im.getAttribute('data-num') !== cleIm) {
-      im.setAttribute('data-num', cleIm);
-      im.src = djPortrait(a.num, a.forme, a.shiny);
-    }
-    // L'ANNEAU DU PORTRAIT PORTE LE TYPE. Un cadre bleu nuit identique pour tout le
-    // monde ne disait rien ; la couleur du premier type se reconnait avant le nom.
-    if (im && im.style && a) im.style.borderColor = djCouleurType((a.types || [])[0]);
-    var pv = $('#djPv' + n);
-    if (pv && a) {
-      var part = a.pv / a.pvMax;
-      pv.classList.toggle('moyen', part <= 0.5 && part > 0.2);
-      pv.classList.toggle('bas', part <= 0.2);
-      if (pv.children && pv.children[0]) pv.children[0].style.width = Math.round(part * 100) + '%';
-    }
-    var pvn = $('#djPvn' + n);
-    if (pvn) pvn.textContent = a ? a.pv + '/' + a.pvMax : '';
-    /* LE MOT DE DROITE dit ce qui compte MAINTENANT : l'etat du Pokemon quand il y en
-     * a un a dire (K.O., il dort, l'IA le tient, il a joue), et sinon la commande —
-     * qu'on oublie de toute facon apres la premiere minute. */
-    var c = $('#djC' + n);
-    if (c) {
-      // LA MENTION SE RACCOURCIT AVANT DE DEBORDER. « IA · COÉQUIPIER » sortait du
-      // panneau de 85 px sur une fenetre etroite — il etait coupe en plein mot.
-      var large = rang >= 2;
-      var ia = large ? 'IA · COÉQUIPIER' : 'IA';
-      var commande = n === 1 ? 'stylet'
-        : (DJ_SOLO ? ia : (large ? 'clavier · ZQSD · 1-4' : 'clavier'));
-      var dit = !a ? commande
-        : a.pv <= 0 ? 'K.O.'
-          : a.dort > 0 ? 'dort'
-            : (DJ_SOLO && n === 2) ? ia
-              : a.choix ? 'PRÊT' : commande;
-      c.textContent = dit;
-      c.classList.toggle('pret', !!(a && a.pv > 0 && a.choix && !(DJ_SOLO && n === 2)));
-      c.classList.toggle('ia', !!(DJ_SOLO && n === 2));
-    }
-    djAttaquesRend(n, a);
-  });
+/* LA PLAQUE DU BAS EST DANS `donjon-rendu.js`, et elle y est ECRITE UNE FOIS : l'ecran de
+ * l'ami affiche la meme (`djPlaqueRend`). Ce qui restait ici en etait une copie, qui a
+ * diverge trois fois — la version distante n'avait ni la barre d'experience, ni les
+ * couleurs de la jauge de vie, ni le rang de la plaque. Il ne reste donc que le MOT DE
+ * DROITE, qui dit quelles touches tiennent ce Pokemon : c'est la seule chose que les deux
+ * ecrans ne disent pas pareil, puisque c'est la que passent les entrees. */
+function djRendBas() { djPlaqueRend(); }
+
+/**
+ * QUI TIENT CE POKEMON, EN UN MOT — la version arcade. Ici il y a un stylet, un clavier,
+ * et parfois personne du tout derriere le deuxieme.
+ *
+ * LA MENTION SE RACCOURCIT AVANT DE DEBORDER : « IA · COÉQUIPIER » sortait du panneau de
+ * 85 px sur une fenetre etroite, coupe en plein mot. D'ou le rang, que la plaque mesure.
+ *
+ * A UN JOUEUR, LE DEUXIEME N'EST JAMAIS « PRÊT » : son choix est pose par la machine a
+ * chaque tour, et l'afficher voudrait dire « on t'attend » alors que personne n'attend.
+ */
+function djMotPlaque(n, a, rang) {
+  var large = rang >= 2;
+  var ia = large ? 'IA · COÉQUIPIER' : 'IA';
+  var machine = !!(DJ_SOLO && n === 2);
+  return {
+    mot: n === 1 ? 'stylet' : (DJ_SOLO ? ia : (large ? 'clavier · ZQSD · 1-4' : 'clavier')),
+    pret: !!(a && a.pv > 0 && a.choix && !machine),
+    ia: machine,
+  };
 }
 
 
@@ -129,28 +87,12 @@ function djRendBas() {
 
 
 
-function djRendHaut() {
-  // LA MINI-CARTE SE REFAIT ICI et non dans la boucle de dessin : elle ne change qu'au
-  // tour, la vue change soixante fois par seconde.
-  if (DJ) djMiniRend(DJ);
-  djTrioRend();
-  var e = $('#djEtage');
-  if (e) {
-    e.textContent = DJ ? djEnteteTexte(DJ) : '';
-  }
-  var et = $('#djEtat');
-  if (et) et.textContent = DJ && DJ.coupe ? 'écran séparé' : '';
-  var j = $('#djJournal');
-  if (j && DJ) {
-    j.textContent = '';
-    DJ.journal.slice(-4).forEach(function (l) {
-      var d = document.createElement('div');
-      d.className = l.c;
-      d.textContent = l.t;
-      j.appendChild(d);
-    });
-  }
-}
+
+/* LE BANDEAU DU HAUT EST DANS `donjon-rendu.js` (`djHautRend`) : mini-carte, jeton du
+ * troisieme, entete de l'etage, journal. C'etait deux fonctions pour le meme travail, et
+ * ici le comportement par defaut suffit — le mot de droite (`djMotEtat`) n'a rien de plus
+ * a dire quand il n'y a pas de reseau pour sauter un tour. */
+function djRendHaut() { djHautRend(); }
 
 /* ------------------------------------------------------------------- les gestes ---*/
 
@@ -353,11 +295,31 @@ function djObjetsRelus(v, max) {
   return l;
 }
 
-/** Relire la sauvegarde en se mefiant d'elle : c'est du localStorage, donc du texte que
- *  n'importe quoi a pu ecrire. Tout champ douteux retombe sur le neuf. */
-function djSauveLit() {
-  var v = null;
-  try { v = JSON.parse(localStorage.getItem('pd_dj_crawler') || 'null'); } catch (e) {}
+/* ================= UNE SEULE PROGRESSION, POUR LES DEUX JEUX ===================
+ *
+ * L'arcade et le salon en ligne sont LE MEME JEU : la descente faite sur l'iPad et celle
+ * faite avec un ami avancent la meme equipe, le meme palier, le meme sac. Il y avait
+ * pourtant DEUX sauvegardes qui ne se voyaient pas — ce `localStorage` d'un cote, un
+ * fichier du VPS de l'autre —, et l'on bouclait un donjon a deux pour retrouver son
+ * equipe au niveau 5 en rouvrant la cartouche.
+ *
+ * LA VERITE EST LE FICHIER (`donjon-sauve.json`, sur la machine), et cette page y accede
+ * par `GET/POST /api/dj/sauve`. Le `localStorage` reste, mais il change de role : c'est un
+ * MIROIR. Il sert a deux choses, et a rien d'autre :
+ *
+ *   — la cartouche du rayon affiche « palier 3 · 7 Pokemon » SANS ATTENDRE une requete.
+ *     Elle est dessinee avant toute descente, dans une fonction qui n'est pas asynchrone ;
+ *   — si l'app ne repond pas, on joue quand meme avec ce qu'on avait.
+ *
+ * La regle qui evite les deux verites : **on relit le serveur avant chaque descente**
+ * (`djSauveCharge`, appelee par `djOuvre` et par `djLance`), et on ecrit aux deux endroits
+ * a chaque fois que la progression bouge. Le salon fait exactement la meme chose de son
+ * cote (`relis()` dans `bin/duo.js`).
+ */
+
+/** Relire la sauvegarde en se mefiant d'elle : fichier ou `localStorage`, c'est du texte
+ *  que n'importe quoi a pu ecrire. Tout champ douteux retombe sur le neuf. */
+function djSauveDe(v) {
   var s = djSauveNeuve();
   if (v && typeof v === 'object') {
     if (+v.palier > 0) s.palier = Math.min(60, Math.round(+v.palier));
@@ -392,12 +354,79 @@ function djSauveLit() {
     }
     if (+v.descentes > 0) s.descentes = Math.round(+v.descentes);
   }
-  DJ_SAUVE = s;
   return s;
 }
 
-function djSauveEcrit() {
+/** Le miroir, tel qu'il est sur cette machine-ci. */
+function djSauveMiroir() {
+  var v = null;
+  try { v = JSON.parse(localStorage.getItem('pd_dj_crawler') || 'null'); } catch (e) {}
+  return v;
+}
+
+/** Relire le miroir. C'est ce que lisent les fonctions SYNCHRONES — la cartouche du rayon,
+ *  la poche — avant que le serveur ait repondu. */
+function djSauveLit() {
+  DJ_SAUVE = djSauveDe(djSauveMiroir());
+  return DJ_SAUVE;
+}
+
+/**
+ * ALLER CHERCHER LA VERITE, puis la refleter. A appeler avant toute descente : c'est le
+ * seul moment ou l'on a besoin d'etre juste, et le seul ou l'on peut attendre.
+ *
+ * LA REPRISE DE L'ANCIENNE PROGRESSION se fait ici, une fois pour toutes : si le serveur
+ * n'a PAS ENCORE de fichier (`existe: false`) et que le miroir porte une partie commencee,
+ * c'est celle de l'iPad d'avant ce changement — on la POUSSE, et elle devient la
+ * progression commune. Sans ca, partager la sauvegarde aurait voulu dire repartir de zero.
+ */
+async function djSauveCharge() {
+  var recu = null;
+  try {
+    recu = await fetch(api('/api/dj/sauve')).then(function (r) { return r.json(); });
+  } catch (e) { recu = null; }
+  if (!recu) { djSauveLit(); return DJ_SAUVE; }
+  var loin = djSauveDe(recu);
+  if (recu.existe === false) {
+    var ici = djSauveDe(djSauveMiroir());
+    if (djSauveCommencee(ici)) {
+      DJ_SAUVE = ici;
+      djSauveEcrit();
+      return DJ_SAUVE;
+    }
+  }
+  DJ_SAUVE = loin;
+  djSauveMiroirEcrit();
+  return DJ_SAUVE;
+}
+
+/** Une progression a-t-elle commence ? Le palier, les donjons boucles, une recrue, une
+ *  piece — n'importe lequel des quatre suffit a dire « il y a quelque chose a garder ». */
+function djSauveCommencee(s) {
+  if (!s) return false;
+  return (s.palier || 1) > 1 || (s.finis || 0) > 0
+    || Object.keys(s.equipe || {}).length > 2 || (s.argent || 0) > 0;
+}
+
+function djSauveMiroirEcrit() {
   try { localStorage.setItem('pd_dj_crawler', JSON.stringify(DJ_SAUVE)); } catch (e) {}
+}
+
+/**
+ * ECRIRE LA PROGRESSION — AUX DEUX ENDROITS. Le fichier d'abord (c'est la verite, et c'est
+ * lui que le salon relira), le miroir ensuite (pour la cartouche et pour le jour ou l'app
+ * ne repond pas). L'envoi ne se fait pas attendre : `djSolde` est appele au milieu d'un
+ * tour, et l'on ne suspend pas un tour de jeu pour un aller-retour reseau.
+ */
+function djSauveEcrit() {
+  djSauveMiroirEcrit();
+  try {
+    fetch(api('/api/dj/sauve'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(DJ_SAUVE),
+    }).catch(function () {});
+  } catch (e) {}
 }
 
 /* La forme du donjon au palier p — `djLongueur` et `djProfondeur` — a rejoint
@@ -449,6 +478,8 @@ function djPalierInfo() {
 
 async function djOuvre(mode) {
   DJ_MODE = mode === 'histoire' ? 'histoire' : 'crawler';
+  // LE MIROIR D'ABORD, pour que l'ecran de choix ait quelque chose a montrer tout de
+  // suite ; la VERITE ensuite, avant qu'on puisse descendre (plus bas, apres le monde).
   djSauveLit();
   $('#rayon').classList.add('off');
   $('#dj').classList.add('on');
@@ -464,6 +495,10 @@ async function djOuvre(mode) {
     if (j) j.textContent = 'le donjon est injoignable — le simulateur ne répond pas';
     return;
   }
+  /* LA PROGRESSION COMMUNE, relue sur la machine : c'est peut-etre une descente faite a
+   * deux qui a leve le palier, et c'est ici qu'on doit le savoir — l'ecran de choix montre
+   * les niveaux et le palier, et c'est lui qui lance la descente. */
+  await djSauveCharge();
   djChoixLit();
   // Un choix garde qu'on ne POSSEDE plus — sauvegarde effacee, casting change — ne doit
   // pas rester affiche : on ne pourrait plus le reprendre apres en avoir change.
@@ -494,6 +529,11 @@ async function djLance() {
   // Les listes d'apprentissage AVANT de fabriquer les heros : sans elles, ils naitraient
   // sans une seule attaque et les quatre boutons seraient vides.
   await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
+  /* ET LA PROGRESSION UNE DERNIERE FOIS, a l'instant du depart. L'ecran de choix peut etre
+   * reste ouvert une heure, et le donjon a deux avoir tourne pendant ce temps-la : c'est
+   * le NIVEAU des heros et le PALIER qui se decident ici, on ne les prend pas dans une
+   * copie qui a vieilli. Deux cents octets, une fois par descente. */
+  await djSauveCharge();
   var sv = DJ_SAUVE || djSauveLit();
   var f0 = djProfondeur(sv.palier);
   var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
@@ -619,7 +659,11 @@ function djRejoue() {
   djBatArrete();
   DJ = null;
   $('#djFin').classList.remove('on');
+  /* ON REDESCEND SUR LA PROGRESSION A JOUR : la descente qu'on vient de finir a ete
+   * ECRITE (`djSolde`), et l'ami a peut-etre joue entre-temps. L'ecran s'affiche avec le
+   * miroir et se corrige quand la verite arrive — REDESCENDRE ne doit pas attendre. */
   djSauveLit();
+  djSauveCharge().then(function () { if ($('#djChoix').classList.contains('on')) djChoixRend(); });
   var a = djJouables();
   [1, 2].forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
@@ -1079,17 +1123,15 @@ function djBatTic() {
 }
 
 /** Le filet du haut : il se remplit entre deux tours, et vire a l'ambre en combat. */
-function djBatRend() {
-  var b = $('#djBat');
-  if (!b || !b.classList) return;
-  var on = !!(DJ_LIVE && DJ && !DJ.fini);
-  b.classList.toggle('on', on);
-  if (!on) return;
-  // L'AMBRE DIT « on ralentit », pas « un ennemi est la » : un coup encaisse ralentit
-  // aussi, et la jauge doit le montrer — sinon le battement double sans explication.
-  b.classList.toggle('chaud', djDanger(DJ));
-  var i = b.children && b.children[0];
-  if (i && i.style) i.style.width = Math.round(djLivePart(DJ, Date.now()) * 100) + '%';
+/** LE BATTEMENT, VU DE L'ARCADE : l'horloge est ici, dans la page (`DJ.bat`), et le delai
+ *  se recalcule a chaque image parce qu'il DOUBLE des qu'un ennemi approche. Le dessin de
+ *  la jauge, lui, est dans `donjon-rendu.js` — l'ami montre la meme. */
+function djBattement() {
+  return {
+    on: !!(DJ_LIVE && DJ && !DJ.fini),
+    part: djLivePart(DJ, Date.now()),
+    chaud: !!(DJ && djDanger(DJ)),
+  };
 }
 
 /** Poser le mode : le bouton, le battement, et le filet. Un seul endroit. */

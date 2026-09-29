@@ -255,28 +255,21 @@ function duoLivePart() {
   return Math.max(0, Math.min(1, (Date.now() - DUO_BAT) / DUO_DELAI));
 }
 
-/** La jauge, redessinee a chaque image — c'est la seule chose de l'ecran qui bouge
- *  entre deux tours, et c'est elle qui dit combien de temps il reste pour choisir. */
-function duoBatRend() {
-  var b = $('#djBat');
-  if (!b || !b.classList) return;
-  var on = !!(DUO_LIVE && DJ && !DJ.fini && DUO_PARTIE);
-  b.classList.toggle('on', on);
-  if (!on) return;
-  // L'ambre dit « un ennemi est la » : c'est la meme lecture qu'en local, et c'est aussi
-  // le moment ou le battement passe de 500 ms a deux secondes.
-  b.classList.toggle('chaud', DUO_DELAI >= 1000);
-  var i = b.children && b.children[0];
-  if (i && i.style) i.style.width = Math.round(duoLivePart() * 100) + '%';
+/** LE BATTEMENT, VU DE L'AMI : l'horloge est celle du SALON, et les deux ne sont pas a la
+ *  meme heure — il envoie donc le temps RESTANT a chaque bulletin, qu'on recale sur la
+ *  notre (`DUO_BAT`) et qu'on anime entre deux. L'ambre se lit sur le delai annonce : c'est
+ *  au moment ou il passe de 500 ms a deux secondes qu'un ennemi est la. Le dessin est
+ *  partage (`djBatRend`, dans `donjon-rendu.js`). */
+function djBattement() {
+  return {
+    on: !!(DUO_LIVE && DJ && !DJ.fini && DUO_PARTIE),
+    part: duoLivePart(),
+    chaud: DUO_DELAI >= 1000,
+  };
 }
 
-/**
- * QUELQUE CHOSE QUI S'AFFICHE DANS LE MENU A CHANGE. Le rythme et l'abandon avaient
- * chacun leur bouton dans la barre, donc chacun sa fonction pour l'etiqueter ; ils sont
- * dans le panneau REGLAGES depuis l'objectif 38, et une liste ne s'etiquette pas — elle
- * se redessine. Le panneau ferme, il n'y a rien a faire : `djReglages` lit l'etat au
- * moment ou on l'ouvre.
- */
+function duoBatRend() { djBatRend(); }
+
 function duoMenuMaj() {
   if (typeof djMenuOuvert === 'function' && djMenuOuvert()) djMenuRend();
 }
@@ -330,124 +323,33 @@ function duoTexte(id, t) { var n = $(id); if (n) n.textContent = t; }
 
 /** Le bandeau du haut et le journal : c'est `djRendHaut` de l'ecran local, en plus
  *  court — la mini-carte, l'etage, les quatre dernieres lignes. */
-function djRendHautDuo() {
-  if (!DJ) return;
-  if (typeof djMiniRend === 'function') djMiniRend(DJ);
-  // le jeton du troisieme : meme fonction que dans l'arcade, donc meme jeton
-  if (typeof djTrioRend === 'function') djTrioRend();
-  duoTexte('#djEtage', djEnteteTexte(DJ));
-  // Le mot du haut dit d'abord l'incident (six secondes), sinon l'ecran separe.
-  var souci = DUO_SOUCI && (Date.now() - DUO_SOUCI) < 6000;
-  duoTexte('#djEtat', souci ? 'un tour a sauté' : (DJ.coupe ? 'écran séparé' : ''));
-  var j = $('#djJournal');
-  if (j) {
-    j.textContent = '';
-    (DJ.journal || []).slice(-4).forEach(function (l) {
-      var d = document.createElement('div');
-      d.className = l.c;
-      d.textContent = l.t;
-      j.appendChild(d);
-    });
-  }
+function djRendHautDuo() { djHautRend(); }
+
+/** LE MOT DU BANDEAU, cote reseau : un tour saute est la seule chose que l'arcade ne peut
+ *  pas vivre, et c'est ce qui explique un donjon qui begaye. Il passe devant l'ecran
+ *  separe pendant six secondes — un incident se lit d'abord, une mise en page ensuite. */
+function djMotEtat() {
+  if (DUO_SOUCI && (Date.now() - DUO_SOUCI) < 6000) return 'un tour a sauté';
+  return (DJ && DJ.coupe) ? 'écran séparé' : '';
 }
 
-/**
- * LA PLAQUE DU BAS. Les deux heros, leurs PV, et les attaques — celles de l'ami sont
- * des BOUTONS, celles d'Antoine ne le sont pas : on ne joue pas le Pokemon de l'autre.
- * On garde les classes de `donjon.css` pour que ce soit, au pixel, la meme plaque que
- * sur l'iPad.
- */
-function duoEcran() {
-  if (!DJ) return;
-  /* LE RANG DE LA PLAQUE — ce qui tient sur une ligne, et ce qui doit tomber. Il
-   * manquait ici : les trois classes (`r2`, `r1`, `r0`) sont posees par `djRendBas` a
-   * l'arcade et par personne chez l'ami, donc la plaque de l'ami gardait sa mise en page
-   * de grand ecran dans une fenetre etroite — le nom sur l'abrege de la stat, la mention
-   * de droite coupee en plein mot. C'est la meme mesure qu'en local (`djPlaqueRang`, du
-   * rendu) : elle appartient a la plaque, pas a l'ecran qui la porte. */
-  if (typeof djPlaqueRang === 'function') {
-    var pan1 = $('#djP1');
-    var rang = djPlaqueRang(pan1 && pan1.clientWidth);
-    [1, 2].forEach(function (n) {
-      var q = $('#djP' + n);
-      if (!q || !q.classList) return;
-      q.classList.toggle('r2', rang <= 2);
-      q.classList.toggle('r1', rang <= 1);
-      q.classList.toggle('r0', rang <= 0);
-    });
-  }
-  [1, 2].forEach(function (n) {
-    var a = (DJ.acteurs || []).filter(function (x) { return x.k === 'joueur' && x.joueur === n; })[0];
-    var p = $('#djP' + n);
-    if (!a || !p) return;
-    if (p.classList) p.classList.toggle('ko', a.pv <= 0);
-    duoTexte('#djN' + n, a.nom);
-    duoTexte('#djL' + n, 'Niv.' + a.niveau);
+/* LA PLAQUE DU BAS EST DANS `donjon-rendu.js` (`djPlaqueRend`), et c'est la MEME qu'a
+ * l'arcade — nom, niveau, experience, jauge de vie et ses couleurs, portrait et son anneau
+ * de type, statut, crans, objet tenu, et les quatre attaques. Ce qui vivait ici en etait
+ * une copie, et elle a diverge trois fois de suite : c'est comme ca que l'ami a joue un an
+ * sans barre d'experience. Il ne reste que le MOT DE DROITE. */
+function duoEcran() { djPlaqueRend(); }
 
-    // L'EXPERIENCE. Elle manquait purement et simplement : la barre restait vide de la
-    // premiere a la derniere minute, et le passage de niveau n'etait visible que dans
-    // une ligne de journal qui defile. « Le level up ne marche pas » se disait comme ca.
-    var xp = $('#djXp' + n);
-    if (xp && xp.children && xp.children[0] && typeof djSeuil === 'function') {
-      xp.children[0].style.width =
-        Math.round(100 * Math.min(1, (a.xp || 0) / djSeuil(a.niveau))) + '%';
-    }
-
-    var pv = $('#djPv' + n);
-    var part = a.pv / (a.pvMax || 1);
-    if (pv) {
-      // LA COULEUR DE LA VIE : ambre a mi-course, rouge au dernier cinquieme. Elle
-      // manquait aussi — la barre restait verte jusqu'au dernier point.
-      if (pv.classList) {
-        pv.classList.toggle('moyen', part <= 0.5 && part > 0.2);
-        pv.classList.toggle('bas', part <= 0.2);
-      }
-      if (pv.children && pv.children[0]) {
-        pv.children[0].style.width = Math.round(Math.max(0, Math.min(1, part)) * 100) + '%';
-      }
-    }
-    duoTexte('#djPvn' + n, a.pv + '/' + a.pvMax);
-
-    if (typeof djTenuRend === 'function') djTenuRend(n, a);
-    if (typeof djStatutRend === 'function') djStatutRend(n, a);
-    if (typeof djCransRend === 'function') djCransRend(n, a);
-    var im = $('#djIm' + n);
-    // LA COULEUR ENTRE DANS LA CLE, comme en local : sans elle, un chromatique qui
-    // evolue vers une espece deja vue en ordinaire garderait la planche ordinaire.
-    var cleIm = String(a.num) + '/' + (a.forme || '') + (a.shiny ? '/s' : '');
-    if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {
-      im.setAttribute('data-num', cleIm);
-      im.setAttribute('src', djPortrait(a.num, a.forme, a.shiny));
-    }
-    // L'ANNEAU DU PORTRAIT PORTE LE TYPE, comme en local : on reconnait la couleur
-    // avant de lire le nom.
-    if (im && im.style && typeof djCouleurType === 'function') {
-      im.style.borderColor = djCouleurType((a.types || [])[0]);
-    }
-
-    /* LE MOT DE DROITE dit ce qui compte MAINTENANT : a terre, endormi, deja decide —
-     * et sinon qui tient ce Pokemon. `PRET` est la seule chose qui dise « on t'attend »
-     * quand l'autre a choisi avant nous. */
-    var c = $('#djC' + n);
-    if (c) {
-      var dit = a.pv <= 0 ? 'K.O.'
-        : a.dort > 0 ? 'dort'
-          : a.choix ? 'PRÊT'
-            : (n === DUO_PLACE ? 'toi' : 'en face');
-      c.textContent = dit;
-      if (c.classList) c.classList.toggle('pret', !!(a.pv > 0 && a.choix));
-    }
-    if (p.classList) p.classList.toggle('pret', !!a.choix);
-
-    // LES QUATRE ATTAQUES : c'est `djAttaquesRend`, du rendu, la MEME qu'en local. Elle
-    // porte la marque de portee, la pastille de type, ce que le coup vaut contre la
-    // cible collee, la puissance et les PP — tout ce que la version ecrite ici n'avait
-    // pas, faute d'avoir ete recopiee.
-    if (typeof djAttaquesRend === 'function') djAttaquesRend(n, a);
-  });
+/** QUI TIENT CE POKEMON, EN UN MOT — la version en ligne. Il n'y a ni stylet ni clavier a
+ *  nommer : il y a moi et il y a l'autre, et c'est tout ce qu'on a besoin de savoir.
+ *  `PRÊT` est la seule chose qui dise « on t'attend » quand l'autre a choisi avant nous. */
+function djMotPlaque(n, a) {
+  return {
+    mot: n === DUO_PLACE ? 'toi' : 'en face',
+    pret: !!(a && a.pv > 0 && a.choix),
+    ia: false,
+  };
 }
-
-
 
 /**
  * OU L'ON EN EST, en une ligne — la meme qu'en solo, et pour la meme raison : c'est la

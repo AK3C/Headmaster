@@ -116,6 +116,12 @@ const REGLAGES = [];        // ce qu'on pose a chaud dans le coeur
 let VOLUME = 1;
 
 const CARTOUCHE = { panne: false };   // pour eprouver le chemin d'echec
+/* LE FICHIER DE PROGRESSION, COTE MACHINE. Depuis que l'arcade et le salon en ligne
+ * partagent UNE sauvegarde, la page ne lit plus son `localStorage` pour descendre : elle
+ * demande `/api/dj/sauve`. Ce faux serveur retient donc ce qu'on lui POSTe, ce qui est la
+ * seule facon de verifier l'aller-retour — et `existe` dit s'il y a deja un fichier, d'ou
+ * depend la reprise de l'ancienne progression. */
+const DJSERVEUR = { existe: false, sauve: null, panne: false };
 
 const ROMSERVEUR = {
   roms: [
@@ -181,7 +187,17 @@ const ctx = {
     const s = String(u);
     if (o && o.method === 'POST') {
       POSTS.push({ url: s, taille: (o.body && o.body.length) || 0 });
+      if (s.includes('/api/dj/sauve')) {
+        DJSERVEUR.sauve = JSON.parse(o.body);
+        DJSERVEUR.existe = true;
+        return { ok: true, json: async () => DJSERVEUR.sauve };
+      }
       return { ok: true, json: async () => ({ ok: true, quand: Date.now() }) };
+    }
+    if (s.includes('/api/dj/sauve')) {
+      if (DJSERVEUR.panne) throw new Error('app injoignable');
+      return { ok: true, json: async () => Object.assign({ existe: DJSERVEUR.existe },
+        DJSERVEUR.sauve || {}) };
     }
     if (s.includes('/api/ps/moves')) {
       return { ok: true, json: async () => ({
@@ -2620,6 +2636,84 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et un objet que le catalogue ne connait plus est jete a la relecture',
         relu.stock.map((o) => o.t + (o.ty ? ':' + o.ty : '')).join(', '),
         relu.stock.length === 2 && relu.stock[1].ty === 'Fire');
+
+      /* ============ UNE SEULE PROGRESSION, POUR L'ARCADE ET POUR LE JEU EN LIGNE ====
+       * Les deux sont LE MEME JEU, et il y avait pourtant deux sauvegardes qui ne se
+       * voyaient pas : ce `localStorage` d'un cote, un fichier du VPS de l'autre. On
+       * bouclait un donjon a deux, on rouvrait la cartouche, et l'equipe etait restee au
+       * niveau 5. La verite est desormais le FICHIER (`/api/dj/sauve`) ; le
+       * `localStorage` devient un MIROIR — la cartouche du rayon affiche un palier sans
+       * attendre une requete, et l'on joue quand meme si l'app ne repond pas.
+       */
+      {
+        POSTS.length = 0;
+        ctx.DJ_SAUVE.argent = 310;
+        ctx.DJ_SAUVE.sac = [{ t: 'oran' }];
+        ctx.DJ_SAUVE.stock = [];
+        ctx.DJ_SAUVE.palier = 5;
+        ctx.djSauveEcrit();
+        ok('ecrire la progression l envoie a la machine, et pas seulement au miroir',
+          'POST ' + POSTS.filter((x) => /dj\/sauve/.test(x.url)).length
+            + ' · miroir palier ' + ctx.djSauveLit().palier,
+          POSTS.filter((x) => /dj\/sauve/.test(x.url)).length === 1
+            && ctx.djSauveLit().palier === 5);
+        ok('... et c est bien la progression entiere qui part',
+          'palier ' + DJSERVEUR.sauve.palier + ' · ' + DJSERVEUR.sauve.argent + ' P',
+          DJSERVEUR.sauve.palier === 5 && DJSERVEUR.sauve.argent === 310);
+
+        /* LA DESCENTE PART DE LA VERITE, PAS DU MIROIR. C'est tout l'interet : l'ami a
+         * peut-etre boucle un donjon pendant qu'on regardait le rayon. */
+        DJSERVEUR.sauve = { palier: 9, finis: 4,
+          equipe: { pikachu: { n: 31, xp: 0 }, kubfu: { n: 28, xp: 0 } },
+          argent: 1200, sac: [{ t: 'sitrus' }], stock: [], missions: [], descentes: 4 };
+        DJSERVEUR.existe = true;
+        await ctx.djSauveCharge();
+        ok('une descente faite en ligne se retrouve dans l arcade',
+          'palier ' + ctx.DJ_SAUVE.palier + ' · pikachu niv. ' + ctx.djNiveauDe('pikachu')
+            + ' · ' + ctx.DJ_SAUVE.argent + ' P',
+          ctx.DJ_SAUVE.palier === 9 && ctx.djNiveauDe('pikachu') === 31
+            && ctx.DJ_SAUVE.argent === 1200);
+        ok('... et le miroir suit, pour la cartouche du rayon',
+          ctx.djSauveLit().palier, 9);
+
+        /* L'APP QUI NE REPOND PAS ne doit pas effacer la partie : on joue avec le
+         * miroir. C'est la seule raison de le garder. */
+        DJSERVEUR.panne = true;
+        ctx.DJ_SAUVE = null;
+        await ctx.djSauveCharge();
+        ok('app injoignable : on joue avec le miroir plutot qu avec rien',
+          'palier ' + ctx.DJ_SAUVE.palier, ctx.DJ_SAUVE.palier === 9);
+        DJSERVEUR.panne = false;
+
+        /* LA REPRISE DE L'ANCIENNE PROGRESSION, une fois pour toutes : si la machine n'a
+         * PAS ENCORE de fichier et que le miroir porte une partie commencee, c'est celle
+         * de l'iPad d'avant le partage — on la POUSSE au lieu de repartir de zero. */
+        DJSERVEUR.sauve = null;
+        DJSERVEUR.existe = false;
+        POSTS.length = 0;
+        ctx.DJ_SAUVE = null;
+        await ctx.djSauveCharge();
+        ok('la machine encore vide reprend la progression du navigateur',
+          'palier ' + ctx.DJ_SAUVE.palier + ' · pousse : '
+            + POSTS.filter((x) => /dj\/sauve/.test(x.url)).length,
+          ctx.DJ_SAUVE.palier === 9
+            && POSTS.filter((x) => /dj\/sauve/.test(x.url)).length === 1);
+
+        /* ... ET SEULEMENT SI ELLE A COMMENCE. Une partie neuve des deux cotes ne pousse
+         * rien : ce serait ecrire un fichier pour dire qu'il n'y a rien a dire. */
+        ctx.localStorage.removeItem('pd_dj_crawler');
+        DJSERVEUR.sauve = null;
+        DJSERVEUR.existe = false;
+        POSTS.length = 0;
+        ctx.DJ_SAUVE = null;
+        await ctx.djSauveCharge();
+        ok('... mais une partie neuve des deux cotes n ecrit rien',
+          'palier ' + ctx.DJ_SAUVE.palier + ' · pousse : '
+            + POSTS.filter((x) => /dj\/sauve/.test(x.url)).length,
+          ctx.DJ_SAUVE.palier === 1
+            && POSTS.filter((x) => /dj\/sauve/.test(x.url)).length === 0);
+        DJSERVEUR.existe = true;
+      }
 
       /* LE COMPTOIR, dessine. Il vit dans `donjon-rendu.js` comme le sac : c'est la regle
        * de la maison, et c'est ce qui permet de le verifier ici sans navigateur. */

@@ -703,6 +703,39 @@ A lire avant de toucher a `public/jeu/*.js`.
     les deux sont entrees. Un controle du banc verifie maintenant que **tout** le
     catalogue est distribue.
 
+- **UNE SEULE PROGRESSION, POUR L'ARCADE ET POUR LE JEU EN LIGNE** (29 septembre 2026).
+  L'arcade et le salon sont LE MEME JEU : la descente faite sur l'iPad et celle faite avec
+  un ami avancent la meme equipe, le meme palier, le meme sac. Il y avait pourtant **deux
+  sauvegardes qui ne se voyaient pas** — le `localStorage` du navigateur (`pd_dj_crawler`)
+  d'un cote, un fichier du VPS (`duo-sauve.json`) de l'autre : on bouclait un donjon a
+  deux, on rouvrait la cartouche, et l'equipe etait restee au niveau 5.
+  - **LA VERITE EST LE FICHIER**, `~/.claude/phone_director/donjon-sauve.json`, et les deux
+    y accedent : le salon directement (il tourne sur la machine), la page par
+    **`GET/POST /api/dj/sauve`** (`server.js`, qui delegue la relecture mefiante a
+    `lib/duo.js` — meme fichier, meme validation, une seule fonction : `sauvePropre`).
+  - **LE `localStorage` RESTE, MAIS CHANGE DE ROLE : c'est un MIROIR.** Il sert a deux
+    choses et a rien d'autre — la cartouche du rayon affiche « palier 3 · 7 Pokemon » sans
+    attendre une requete (elle est dessinee dans une fonction qui n'est pas asynchrone), et
+    si l'app ne repond pas on joue avec ce qu'on avait plutot qu'avec rien. Toutes les
+    lectures synchrones (`djPoche`, `djPalierInfo`, `djHubSauve`) le lisent donc encore.
+  - **CE QUI EVITE LES DEUX VERITES : ON RELIT AVANT CHAQUE DESCENTE.** La page appelle
+    `djSauveCharge()` dans `djOuvre` (l'ecran de choix), dans `djLance` (l'instant du
+    depart — l'ecran de choix peut etre reste ouvert une heure) et apres une fin
+    (`djRejoue`). Le salon fait exactement la meme chose (`relis()` dans `bin/duo.js`), et
+    il en a **plus** besoin que la page : il tourne des semaines sans redemarrer, donc sa
+    copie en memoire date du dernier boot — sans relecture, la premiere victoire en ligne
+    ECRASAIT tout ce qui avait ete joue sur l'iPad depuis. Les deux jeux n'auraient ete
+    lies que dans un sens.
+  - **LA REPRISE DE L'ANCIENNE PARTIE se fait une fois, et se decide sur `existe`.** La
+    route ajoute ce drapeau au GET : si la machine n'a pas encore de fichier et que le
+    miroir porte une partie commencee (`djSauveCommencee` : un palier > 1, un donjon fini,
+    une recrue, une piece), c'est la progression de l'iPad d'avant le partage — on la
+    POUSSE, et elle devient la progression commune. Sans ce detour, « lier les deux jeux »
+    aurait voulu dire repartir de zero.
+  - **Ecrire se fait aux deux endroits** (`djSauveEcrit` : le miroir, puis un POST qui ne
+    se fait pas attendre — `djSolde` est appele au milieu d'un tour, on ne suspend pas un
+    tour de jeu pour un aller-retour reseau).
+
 - **LE HUB, ET LE CHAMP DE SAUVEGARDE QU'IL A FAIT APPARAITRE** (objectif 9). Entre deux
   descentes : l'argent, une boutique, un stockage, et DESCENDRE. Il **enveloppe** l'ecran
   de choix (`#djChoix`) au lieu de le remplacer — une rangee (`#djHub`) sous le palier, un

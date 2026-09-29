@@ -153,6 +153,15 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
   - **L'absence se mesure** : dix secondes sans flux ouvert et le heros repasse a la
     machine (`djPartenaire`), exactement comme en solo. Sans ce delai, une partie
     s'arretait des qu'un ami fermait son couvercle.
+  - **LA PROGRESSION EST CELLE DE L'ARCADE**, depuis le 29 septembre 2026 : un seul
+    fichier, `~/.claude/phone_director/donjon-sauve.json`, que la page du donjon local lit
+    par `GET/POST /api/dj/sauve` et que le salon lit sur le disque. Deux consequences a ne
+    pas perdre : `bin/duo.js` **relit** ce fichier avant chaque descente et a chaque
+    arrivee sur l'ecran d'attente (`relis()`) — il tourne des semaines, sa copie en memoire
+    date du boot, et sans relecture la premiere victoire en ligne ecraserait tout ce qui a
+    ete joue sur l'iPad depuis ; et `poseSauve` doit etre REAPPELEE avec la sauvegarde
+    fraiche, sinon les regles continuent d'ecrire dans l'objet qu'on vient d'abandonner.
+    Le detail est dans [`docs/donjon.md`](donjon.md).
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
   - **CE QUI MARCHAIT EN LOCAL ET PAS EN LIGNE — la revue du 29 septembre 2026.** Antoine
@@ -230,5 +239,5 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
       chacun de leurs gestes ECRIT dans `DJ_SAUVE`, qui vit sur le VPS. Il faut une route
       (`POST /api/hub`) et une indirection comme `djPoseChoix`. C'est l'objectif 44 de
       `OBJECTIFS-DONJON.md`.
-  - Banc : `node test/duo.js` (210 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (212 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.

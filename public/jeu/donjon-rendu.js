@@ -1554,6 +1554,166 @@ function djPlaqueRang(largeur) {
   return 0;                       // le nom seul ; la jauge de PP dit le reste
 }
 
+/* ============== LE FILET DU BATTEMENT — UNE JAUGE, DEUX HORLOGES ================
+ * En live, le tour part tout seul : cette jauge dit combien de temps il reste pour
+ * choisir. C'est la seule chose de l'ecran qui bouge entre deux tours, et elle etait
+ * dessinee deux fois. Le DESSIN est le meme ; ce qui differe, c'est l'HORLOGE — a l'arcade
+ * elle est dans la page (`DJ.bat`, `djLiveDelai`), en ligne c'est celle du salon, qui
+ * envoie le temps RESTANT a chaque bulletin. D'ou une accroche qui rend les trois choses
+ * que le dessin demande, et rien de plus.
+ */
+
+/** Par defaut, pas de battement : un ecran qui n'en a pas ne montre pas de jauge. */
+function djBattement() { return { on: false, part: 0, chaud: false }; }
+
+function djBatRend() {
+  var b = $('#djBat');
+  if (!b || !b.classList) return;
+  var d = djBattement() || {};
+  b.classList.toggle('on', !!d.on);
+  if (!d.on) return;
+  // L'AMBRE DIT « on ralentit », pas « un ennemi est la » : un coup encaisse ralentit
+  // aussi, et la jauge doit le montrer — sinon le battement double sans explication.
+  b.classList.toggle('chaud', !!d.chaud);
+  var i = b.children && b.children[0];
+  if (i && i.style) i.style.width = Math.round(Math.max(0, Math.min(1, d.part)) * 100) + '%';
+}
+
+/* ============== LE BANDEAU DU HAUT — ECRIT UNE FOIS, LUI AUSSI ==================
+ * La mini-carte, le jeton du troisieme de l'equipe, l'entete de l'etage et les quatre
+ * dernieres lignes du journal. Rien de tout cela ne depend de l'ecran : c'etait deux
+ * fonctions (`djRendHaut`, `djRendHautDuo`) pour le meme travail, et la seule difference
+ * tenait a un mot — l'ami annonce en plus qu'un tour a saute, ce qui ne peut arriver que
+ * sur un reseau. D'ou `djMotEtat`, dont le defaut est le cas local.
+ */
+
+/** Le mot du bandeau : ce qui n'est ni l'etage ni le journal. Par defaut, l'ecran separe. */
+function djMotEtat() {
+  return (typeof DJ !== 'undefined' && DJ && DJ.coupe) ? 'écran séparé' : '';
+}
+
+function djHautRend() {
+  // LA MINI-CARTE SE REFAIT ICI et non dans la boucle de dessin : elle ne change qu'au
+  // tour, la vue change soixante fois par seconde.
+  if (typeof DJ === 'undefined' || !DJ) return;
+  djMiniRend(DJ);
+  if (typeof djTrioRend === 'function') djTrioRend();
+  var e = $('#djEtage');
+  if (e) e.textContent = djEnteteTexte(DJ);
+  var et = $('#djEtat');
+  if (et) et.textContent = djMotEtat();
+  var j = $('#djJournal');
+  if (j) {
+    j.textContent = '';
+    (DJ.journal || []).slice(-4).forEach(function (l) {
+      var d = document.createElement('div');
+      d.className = l.c;
+      d.textContent = l.t;
+      j.appendChild(d);
+    });
+  }
+}
+
+/* ================== LA PLAQUE DU BAS — ECRITE UNE FOIS, POUR LES DEUX ECRANS ====
+ *
+ * La regle de la maison le dit depuis l'objectif 2 : « la plaque du bas n'est ecrite
+ * qu'une fois, dans `donjon-rendu.js` ». Elle l'etait pourtant DEUX fois — `djRendBas` a
+ * l'arcade, `duoEcran` chez l'ami — et les deux ont diverge trois fois de suite : la
+ * version distante n'a eu ni la barre d'experience, ni les couleurs de la jauge de vie,
+ * ni (jusqu'au 29 septembre 2026) le RANG de la plaque, cette mesure qui fait tomber
+ * l'abrege de la stat et la mention de droite quand la fenetre se resserre. A chaque fois
+ * le meme scenario : on corrige l'arcade, on oublie l'ami, et personne ne le voit avant
+ * de jouer a deux.
+ *
+ * IL N'Y A QU'UNE CHOSE QUI DIFFERE VRAIMENT : le mot de droite, celui qui dit QUI tient
+ * ce Pokemon — « stylet », « clavier · ZQSD · 1-4 », « IA » a l'arcade ; « toi », « en
+ * face » en ligne. C'est un seul mot, et c'est exactement la nature de la difference entre
+ * les deux ecrans : les ENTREES du deuxieme joueur. D'ou une accroche, `djMotPlaque`, a
+ * cote de `djTenuParIA` et `djPoseChoix` — les seules autres.
+ */
+
+/** Par defaut, le mot de droite ne dit que l'etat : chaque ecran nomme ses commandes. */
+function djMotPlaque(n, a) {
+  return { mot: '', pret: !!(a && a.pv > 0 && a.choix), ia: false };
+}
+
+function djPlaqueRend() {
+  var pan1 = $('#djP1');
+  var rang = djPlaqueRang(pan1 && pan1.clientWidth);
+  [1, 2].forEach(function (n) {
+    var p = $('#djP' + n);
+    if (p && p.classList) {
+      p.classList.toggle('r2', rang <= 2);
+      p.classList.toggle('r1', rang <= 1);
+      p.classList.toggle('r0', rang <= 0);
+    }
+  });
+  [1, 2].forEach(function (n) {
+    var a = (typeof djJoueur === 'function') ? djJoueur(n) : null;
+    var pan = $('#djP' + n);
+    if (pan && pan.classList) pan.classList.toggle('ko', !a || a.pv <= 0);
+    var nom = $('#djN' + n);
+    if (nom) nom.textContent = a ? a.nom : '—';
+    var niv = $('#djL' + n);
+    if (niv) niv.textContent = a ? 'Niv.' + a.niveau : '';
+    // L'EXPERIENCE. Elle a manque un an chez l'ami : la barre restait vide de la premiere
+    // a la derniere minute, et le passage de niveau ne se lisait que dans une ligne de
+    // journal qui defile. « Le level up ne marche pas » se disait comme ca.
+    var xp = $('#djXp' + n);
+    if (xp && a && xp.children && xp.children[0]) {
+      xp.children[0].style.width =
+        Math.round(100 * Math.min(1, (a.xp || 0) / djSeuil(a.niveau))) + '%';
+    }
+    // CE QU'IL TIENT, SON STATUT, SES CRANS : trois pastilles a cote du portrait, et
+    // trois fonctions de ce fichier — elles etaient deja partagees, ce sont elles qui ont
+    // montre la voie.
+    if (typeof djTenuRend === 'function') djTenuRend(n, a);
+    if (typeof djStatutRend === 'function') djStatutRend(n, a);
+    if (typeof djCransRend === 'function') djCransRend(n, a);
+    var im = $('#djIm' + n);
+    // LA COULEUR ENTRE DANS LA CLE : sans elle, un chromatique qui evolue vers une espece
+    // deja vue en ordinaire garderait la planche ordinaire.
+    var cleIm = String(a && a.num) + '/' + ((a && a.forme) || '') + (a && a.shiny ? '/s' : '');
+    if (im && a && im.getAttribute('data-num') !== cleIm) {
+      im.setAttribute('data-num', cleIm);
+      im.setAttribute('src', djPortrait(a.num, a.forme, a.shiny));
+    }
+    // L'ANNEAU DU PORTRAIT PORTE LE TYPE. Un cadre bleu nuit identique pour tout le monde
+    // ne disait rien ; la couleur du premier type se reconnait avant le nom.
+    if (im && im.style && a) im.style.borderColor = djCouleurType((a.types || [])[0]);
+    var pv = $('#djPv' + n);
+    if (pv && a) {
+      var part = a.pv / (a.pvMax || 1);
+      if (pv.classList) {
+        pv.classList.toggle('moyen', part <= 0.5 && part > 0.2);
+        pv.classList.toggle('bas', part <= 0.2);
+      }
+      if (pv.children && pv.children[0]) {
+        pv.children[0].style.width = Math.round(Math.max(0, Math.min(1, part)) * 100) + '%';
+      }
+    }
+    var pvn = $('#djPvn' + n);
+    if (pvn) pvn.textContent = a ? a.pv + '/' + a.pvMax : '';
+    /* LE MOT DE DROITE dit ce qui compte MAINTENANT : l'etat du Pokemon quand il y en a un
+     * a dire (K.O., il dort, il a joue), et sinon QUI le tient — la seule chose que les
+     * deux ecrans ne disent pas pareil, puisque c'est la que passent les entrees. */
+    var c = $('#djC' + n);
+    if (c) {
+      var d = djMotPlaque(n, a, rang) || {};
+      c.textContent = !a ? (d.mot || '')
+        : a.pv <= 0 ? 'K.O.'
+          : a.dort > 0 ? 'dort'
+            : (d.pret ? 'PRÊT' : (d.mot || ''));
+      if (c.classList) {
+        c.classList.toggle('pret', !!d.pret);
+        c.classList.toggle('ia', !!d.ia);
+      }
+    }
+    if (pan && pan.classList) pan.classList.toggle('pret', !!(a && a.choix));
+    djAttaquesRend(n, a);
+  });
+}
+
 function djCouleurType(t) {
   var c = {
     Normal: '#9098a1', Fire: '#e8663d', Water: '#4f8fd6', Electric: '#e0c020',
