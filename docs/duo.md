@@ -239,5 +239,5 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
       chacun de leurs gestes ECRIT dans `DJ_SAUVE`, qui vit sur le VPS. Il faut une route
       (`POST /api/hub`) et une indirection comme `djPoseChoix`. C'est l'objectif 44 de
       `OBJECTIFS-DONJON.md`.
-  - Banc : `node test/duo.js` (212 controles) — il lance un vrai salon et joue une vraie
+  - Banc : `node test/duo.js` (214 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.

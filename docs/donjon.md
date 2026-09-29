@@ -703,6 +703,32 @@ A lire avant de toucher a `public/jeu/*.js`.
     les deux sont entrees. Un controle du banc verifie maintenant que **tout** le
     catalogue est distribue.
 
+- **TROIS ACCROCHES, PAS DEUX** (29 septembre 2026). La regle disait « ce qui differe
+  entre les deux ecrans tient dans `djTenuParIA` et `djPoseChoix`, rien d'autre ». Elles
+  sont cinq depuis que la plaque, le bandeau et la jauge sont ecrits une seule fois, et
+  chacune nomme une VRAIE difference — jamais l'ecran lui-meme :
+  `djMotPlaque` (qui tient ce Pokemon : « stylet / clavier » ou « toi / en face »),
+  `djMotEtat` (le mot du bandeau ; l'ami annonce en plus qu'un tour a saute),
+  `djBattement` (quelle horloge bat : celle de la page ou celle du salon),
+  et **`djScenePasse`** — taper l'ecran pendant une ceremonie la passe, la regle etant
+  appliquee sur place a l'arcade et demandee a l'arbitre en ligne. Le geste commun, lui,
+  est partage : `djTapScene` dit si le doigt a ete MANGE par une scene, et il l'est aussi
+  par une QUESTION (« laquelle oublier ? ») — qui a ses boutons et ne se repond pas en
+  tapant le decor.
+  - Ce tap etait la derniere chose que le premier joueur savait faire et pas le second :
+    il marchait a l'arcade (`pointerdown` sur `#djVue`) et ne faisait rien chez l'ami, qui
+    regardait cinq secondes et demie de donjon arrete sans pouvoir y toucher.
+  - Cote reseau, le geste est pris DANS le `pointerdown` et non dans `duoVise` : la pointe
+    maintenue rejoue son intention toutes les 150 ms, et le passage serait demande sept
+    fois par seconde au salon. Un tap, une demande.
+  - **Passer n'est pas annuler** — et c'est la question qu'on se pose en le decouvrant :
+    `djEvoPasse` recule `t0` jusqu'a `AVERT + MUE`, c'est-a-dire pile sur l'ECLAT, qui est
+    l'instant ou `djEvoApplique` change l'espece. Le tap fait donc evoluer **tout de
+    suite** au lieu d'attendre la mue. Rien n'annule une evolution : le seul `e.evo = null`
+    des regles est APRES la bascule. Refuser une evolution (le B des jeux principaux)
+    demanderait de RETENIR le refus dans la sauvegarde — sans quoi `djEvolue` reteste la
+    condition a chaque niveau et regele le donjon cinq secondes et demie a chaque fois.
+
 - **UNE SEULE PROGRESSION, POUR L'ARCADE ET POUR LE JEU EN LIGNE** (29 septembre 2026).
   L'arcade et le salon sont LE MEME JEU : la descente faite sur l'iPad et celle faite avec
   un ami avancent la meme equipe, le meme palier, le meme sac. Il y avait pourtant **deux
