@@ -2340,8 +2340,18 @@ function djEvoAvance(e, maintenant) {
  * punition : un doigt, une touche, et l'on saute a l'eclat. JAMAIS pendant
  * l'avertissement — c'est lui qui explique ce qui arrive, le sauter n'aurait aucun sens.
  *
- * EN LIGNE, PERSONNE NE PASSE : la scene est partagee, et couper celle de l'autre au
- * milieu serait le priver du seul moment spectaculaire du donjon.
+ * EN LIGNE AUSSI, ET C'EST UN CHANGEMENT D'AVIS ASSUME (29 septembre 2026). La regle etait
+ * « personne ne passe » : la scene est partagee, et couper celle de l'autre au milieu
+ * serait le priver du seul moment spectaculaire du donjon. Ce qu'on a mesure en jouant est
+ * plus fort que cet argument : le monde est ARRETE pour les deux pendant cinq secondes et
+ * demie, l'ami n'avait AUCUN moyen de le relancer, et cinq evolutions font vingt-sept
+ * secondes a regarder sans rien pouvoir faire. Le deuxieme joueur doit avoir les memes
+ * commandes que le premier — c'est la regle de la maison depuis que les deux jeux sont
+ * lies : le meme code, aux entrees pres.
+ *
+ * Elle se passe donc POUR TOUT LE MONDE (`POST /api/evo`), exactement comme le rythme se
+ * change pour tout le monde : c'est un seul monde qui repart, et l'avertissement — la
+ * partie qu'on ne peut pas passer — a deja ete lu des deux cotes.
  */
 function djEvoPasse(e, maintenant) {
   if (!e || !e.evo) return false;
