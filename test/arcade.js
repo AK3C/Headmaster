@@ -6336,6 +6336,38 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         + ' · 600 x 300 : ' + ctx.djCartePas(600, 300, c),
       ctx.djCartePas(0, 0, c) === 6 && ctx.djCartePas(600, 300, c) >= 10);
 
+    /* ------------------------------ L'INTERRUPTEUR DU SAC : UTILISER / VENDRE -----
+     * Il etait dessine, nomme, style — et branche NULLE PART : ni `donjon-ecran.js`, ni
+     * `duo-client.js`, ni les deux pages ne lui posaient d'`onclick`. Revendre a Kecleon
+     * etait donc impossible des DEUX cotes du reseau : on tapait « UTILISER » au
+     * comptoir, rien ne se passait, et l'on croquait la baie qu'on voulait vendre. Le
+     * geste vit desormais dans `djSacRend`, avec le panneau qu'il retourne — la plaque du
+     * bas ne s'ecrit qu'une fois.
+     */
+    {
+      const h = ctx.djJoueur(1);
+      e.sac = [{ t: 'oran' }];
+      ctx.DJ_SAC_QUI = 1;
+      ctx.djSacRend();
+      ok('hors comptoir, l interrupteur du sac reste cache',
+        'cache : ' + el('djSacV').hidden, el('djSacV').hidden === true);
+      const kec = Object.assign(ctx.djActeur('kecleon', 20, 'neutre', 0),
+        { marchand: true, x: h.x + 1, y: h.y });
+      e.acteurs.push(kec);
+      ctx.djSacRend();
+      ok('au comptoir il apparait, et il est BRANCHE',
+        'cache : ' + el('djSacV').hidden + ' · ' + typeof el('djSacV').onclick,
+        el('djSacV').hidden === false && typeof el('djSacV').onclick === 'function');
+      el('djSacV').onclick();
+      const passe = ctx.DJ_SAC_VEND;
+      el('djSacV').onclick();
+      ok('... un tap passe en revente, un second rend le sac a l usage',
+        'vend : ' + passe + ' → ' + ctx.DJ_SAC_VEND,
+        passe === true && ctx.DJ_SAC_VEND === false);
+      e.acteurs.splice(e.acteurs.indexOf(kec), 1);
+      e.sac = [];
+    }
+
     // ------------------------------------------------ ce qui passe devant
     ctx.djSacOuvre(1);
     ctx.djMenuOuvre('equipe');

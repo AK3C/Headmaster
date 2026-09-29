@@ -305,7 +305,20 @@ function jsonAmont(chemin) {
   // teleporter a l'arrivee, revenir au depart, puis glisser. Trois mouvements pour un
   // pas. Le bulletin ne porte donc que des AGES.
   {
-    const j2 = (e1.vu.tour.acteurs || []).find((a) => a.joueur === 2) || {};
+    /* IL FAUT QUE LE PAS AIT EU LIEU, et l'etage est tire au hasard : un `dy: +1` tombe
+     * parfois sur un mur, et le controle echouait alors sur un jeu parfaitement juste
+     * (vu une fois sur sept). On pousse donc dans les quatre directions jusqu'a ce que le
+     * heros bouge vraiment — un banc rouge une fois sur sept ne dit plus rien de ce qu'on
+     * vient de modifier. */
+    const place2 = () => (e1.vu.tour.acteurs || []).find((a) => a.joueur === 2) || {};
+    for (const d of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      if (typeof place2().atAge === 'number') break;
+      const t = e1.vu.tour.tour;
+      await demande('POST', `${BASE}/api/choix`, { j: 1, choix: { t: 'attend' } });
+      await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'pas', dx: d[0], dy: d[1] } });
+      await jusqua('le tour du pas d essai part', () => e1.vu.tour.tour > t);
+    }
+    const j2 = place2();
     ok('un acteur ne porte plus d instant', ['at', 'touche'].filter((k) => k in j2), []);
     ok('il porte son age', typeof j2.atAge, 'number');
     // Le tour vient d'etre resolu : le pas a quelques millisecondes, pas une heure.
@@ -330,6 +343,14 @@ function jsonAmont(chemin) {
   await demande('POST', `${BASE}/api/choix`, { j: 1, choix: null });
   await jusqua('un choix inconnu vaut « attendre »', () => e1.vu.tour.tour === avant + 2);
   ok('la partie est toujours vivante', e1.vu.tour.fini, '');
+
+  /* PASSER LA SCENE D'EVOLUTION a sa route, parce que la scene appartient a l'arbitre :
+   * l'ami tape une touche, le salon avance l'horloge, et les deux ecrans repartent. Sans
+   * elle, la ceremonie etait la seule chose du jeu en ligne qu'on ne pouvait pas abreger. */
+  {
+    const r = await demande('POST', `${BASE}/api/evo`);
+    ok('le salon sait passer une scene d evolution', [r.status, r.json && r.json.ok], [200, true]);
+  }
 
   /* ------------------------------- RANGER SES ATTAQUES PASSE PAR L'ARBITRE ------- */
   /* Ce n'est pas un choix de tour : ca ne fait partir personne et ca marche monde gele
@@ -732,6 +753,160 @@ function jsonAmont(chemin) {
     delete h2.perdu;
     partie.missions = [];
 
+    /* ------------------------------ LES PIEGES DECLENCHES (objectif 18) ----------
+     * `e.pieges` partait dans le bulletin COMPLET et plus jamais : la liste ne change
+     * pas de tout un etage, donc ca semblait suffire. Mais un piege ne se DESSINE
+     * qu'une fois DECLENCHE — `vu === 2`, la seule valeur que le rendu regarde — et il
+     * passe de 0 a 2 dans `djDeclenche`, donc toujours APRES l'arrivee. En ligne, aucun
+     * piege n'est jamais apparu sur la carte de tout le jeu : on marchait dessus, le
+     * journal le nommait, la case restait vierge. Ceux qui sont DECOUVERTS partent donc
+     * a chaque tour, et la page les POSE sur ceux qu'elle avait — les reprendre tels
+     * quels effacait exactement la nouvelle qu'on venait de recevoir.
+     */
+    partie.pieges = { '12,9': { t: 'pics', vu: 0 }, '14,9': { t: 'bond', vu: 0 } };
+    page.duoApplique(DUO.etat(partie, true), true);
+    ok('un etage arrive avec tous ses pieges, aucun decouvert',
+      Object.keys(page.DJ.pieges).length + ' · '
+        + Object.values(page.DJ.pieges).filter((x) => x.vu === 2).length, '2 · 0');
+    ok('... et le bulletin de tour n en porte aucun tant que rien n a saute',
+      'pieges' in DUO.etat(partie, false), false);
+    partie.pieges['12,9'].vu = 2;
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('le piege qu on vient de prendre arrive dans le tour, et lui seul',
+      DUO.etat(partie, false).pieges, { '12,9': { t: 'pics', vu: 2 } });
+    ok('... il se pose sur la carte sans effacer les autres',
+      Object.keys(page.DJ.pieges).sort().join(',') + ' · ' + page.DJ.pieges['12,9'].vu,
+      '12,9,14,9 · 2');
+    partie.pieges = {};
+
+    /* ---------------------------- CE QUI N'EST PAS ENCORE ARRIVE (les ages) ------
+     * La moitie des animations du jeu sont datees DANS LE FUTUR : les regles posent le
+     * nombre de degats, l'eclair de l'impact et le flash de l'encaissement a
+     * `Date.now() + e.retard + DJ_ELAN`, pour qu'ils tombent quand le coup PORTE et non
+     * quand il part. Le bulletin ramenait ces ages a zero (`Math.max(0, …)`) : tout
+     * arrivait chez l'ami a l'instant du bulletin, le « −40 » montait avant l'elan et la
+     * cible clignotait avant d'etre touchee. Un age NEGATIF veut dire « dans tant de
+     * millisecondes », et il traverse JSON comme un autre.
+     */
+    {
+      const dans = Date.now() + 300;
+      partie.acteurs[1].touche = dans;
+      partie.flottants = [{ x: 1, y: 1, t: '-40', c: '#f00', t0: dans }];
+      const b = DUO.etat(partie, false);
+      ok('un instant a venir voyage en age NEGATIF, pas ramene a zero',
+        b.acteurs[1].toucheAge < -250 && b.flottants[0].age < -250, true);
+      page.duoApplique(b, false);
+      ok('... et la page le repose dans son futur a elle',
+        page.DJ.acteurs[1].touche - Date.now() > 200
+        && page.DJ.flottants[0].t0 - Date.now() > 200, true);
+      /* ET LA FENETRE EST BORNEE. Les trois listes ne sont vidées qu'a l'arrivee d'un
+       * etage : en local c'est de la memoire, en ligne c'etait le bulletin qui
+       * grossissait — trois cents tours de combat et chaque tour reexpediait les huit
+       * cents coups de l'etage, dont le dessin ne regarde que le dernier demi-tour. */
+      partie.flottants = [
+        { x: 1, y: 1, t: 'vieux', c: '#f00', t0: Date.now() - 9000 },
+        { x: 1, y: 1, t: 'frais', c: '#f00', t0: Date.now() - 200 },
+        { x: 1, y: 1, t: 'apres', c: '#f00', t0: dans },
+      ];
+      ok('... et une animation eteinte ne repart pas sur le reseau a chaque tour',
+        DUO.etat(partie, false).flottants.map((f) => f.t), ['frais', 'apres']);
+      partie.flottants = [];
+      delete partie.acteurs[1].touche;
+    }
+
+    /* ---------------------- ON NE JOUE PAS PENDANT UNE CEREMONIE -----------------
+     * `djDoigtPeut` le dit a l'arcade : « une evolution se regarde, elle ne se joue pas ».
+     * Chez l'ami, le doigt reposait son intention toutes les 150 ms pendant les cinq
+     * secondes de la scene — le salon la NOTAIT, et elle partait d'un coup a la seconde
+     * ou le monde repartait. On marchait donc sans l'avoir voulu, parfois dans un piege.
+     */
+    {
+      const envois = [];
+      const vraiFetch = page.fetch;
+      page.fetch = (u, o) => { envois.push(u); return Promise.reject(new Error('banc')); };
+      page.DUO_PLACE = 1;
+      page.DUO_PARTIE = true;
+      page.DJ.evo = { joueur: 1, nom1: 'Wushours', t0: Date.now() };
+      // On vise dans SA moitie : l'ecran est reste coupe des controles du dessus, et
+      // pointer chez l'autre est deja un geste qui ne part pas.
+      page.duoVise(100, 60);
+      ok('le doigt ne joue pas pendant une evolution', envois.length, 0);
+      page.DJ.evo = null;
+      page.DJ.oubli = { joueur: 2, nom: 'Wushours', neuve: { nom: 'Surf' }, t0: Date.now() };
+      page.duoVise(100, 60);
+      ok('... ni tant qu une question attend une reponse', envois.length, 0);
+      page.DJ.oubli = null;
+      page.DUO_ENVOI = 0;
+      page.duoVise(100, 60);
+      ok('... mais il joue des que le monde repart', envois.length, 1);
+      page.fetch = vraiFetch;
+    }
+
+    /* ------------------------------ L'ELAN DU COUP (l'attaque qui se voit) -------
+     * `djFrappe` pose `frappeT` (l'instant) et `frappeD` (la direction) sur le frappeur,
+     * et le rendu en fait un elan qui monte puis redescend sur quatre dixiemes de
+     * seconde : « on voit partir le coup, on voit le contact, on voit revenir ». Aucun
+     * des deux ne figurait au bulletin — chez l'ami, personne ne s'est jamais jete sur
+     * personne, et le combat paraissait plat sans qu'on sache dire pourquoi.
+     */
+    {
+      const quand = Date.now() + 120;
+      partie.acteurs[1].frappeT = quand;
+      partie.acteurs[1].frappeD = 6;
+      const b = DUO.etat(partie, false);
+      ok('l elan du coup voyage — l instant en age, la direction telle quelle',
+        [b.acteurs[1].frappeAge < -60, b.acteurs[1].frappeD], [true, 6]);
+      page.duoApplique(b, false);
+      ok('... et la page le repose au bon moment, pas a l instant du bulletin',
+        [page.DJ.acteurs[1].frappeT - Date.now() > 60, page.DJ.acteurs[1].frappeD],
+        [true, 6]);
+      delete partie.acteurs[1].frappeT;
+      delete partie.acteurs[1].frappeD;
+    }
+
+    /* --------------------------- LE RANG DE LA PLAQUE, CHEZ L'AMI AUSSI ----------
+     * `djPlaqueRang` mesure ce qui tient sur une ligne et pose trois classes (`r2`,
+     * `r1`, `r0`) : c'est ce qui fait tomber l'abrege de la stat, la mention de droite
+     * et le nom quand la fenetre se resserre. `djRendBas` le faisait a l'arcade et
+     * PERSONNE chez l'ami : sa plaque gardait sa mise en page de grand ecran dans une
+     * fenetre de 430 px, le nom par-dessus les fleches. La mesure appartient a la
+     * plaque, pas a l'ecran qui la porte.
+     */
+    els['#djP1'].clientWidth = 84;
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('la plaque de l ami se resserre comme celle de l arcade',
+      [els['#djP1'].classList.contains('r1'), els['#djP2'].classList.contains('r1')],
+      [true, true]);
+    els['#djP1'].clientWidth = 400;
+    page.duoApplique(DUO.etat(partie, false), false);
+    ok('... et se redeploie quand la place revient',
+      els['#djP1'].classList.contains('r2'), false);
+
+    /* ------------------------------ L'INTERRUPTEUR DU SAC : UTILISER / VENDRE ----
+     * Il etait dessine, nomme, style — et branche NULLE PART. Aucun `onclick`, ni dans
+     * `donjon-ecran.js`, ni dans `duo-client.js`, ni dans les deux pages : revendre a
+     * Kecleon etait donc impossible des DEUX cotes du reseau. On tapait « UTILISER » au
+     * comptoir, rien ne se passait, et l'on croquait la baie qu'on voulait vendre.
+     */
+    {
+      partie.sac = [{ t: 'oran' }];
+      partie.argent = 120;
+      partie.acteurs.push({ k: 'neutre', joueur: 0, marchand: true, pv: 9, pvMax: 9,
+        x: 11, y: 10, num: 352, espece: 'kecleon', nom: 'Kecleon', moves: [], types: ['Normal'], niveau: 20 });
+      page.duoApplique(DUO.etat(partie, false), false);
+      page.DJ_SAC_QUI = 1;
+      page.djSacRend();
+      ok('au comptoir, l interrupteur du sac s affiche', els['#djSacV'].hidden, false);
+      ok('... et il est BRANCHE', typeof els['#djSacV'].onclick, 'function');
+      els['#djSacV'].onclick();
+      ok('... un tap passe le sac en revente', page.DJ_SAC_VEND, true);
+      els['#djSacV'].onclick();
+      ok('... et un second le rend a l usage', page.DJ_SAC_VEND, false);
+      partie.acteurs.pop();
+      partie.sac = [];
+      partie.argent = 0;
+    }
+
     // On ne joue pas le Pokemon de l'autre : ses boutons existent, ils ne se tapent pas.
     page.duoApplique(DUO.etat(partie, false), false);
     ok('les attaques d en face ne sont pas jouables',
@@ -770,10 +945,25 @@ function jsonAmont(chemin) {
     page.DJ.fini = 'perdu';
     ok('... une equipe tombee n a plus rien a quitter non plus', !!quitte(), false);
     page.DJ.fini = '';
-    /* LE SON ET LE RYTHME Y SONT AUSSI, et PAS « beau / rapide » ni « 1 / 2 joueurs » :
-     * cette page ne pilote pas la machine de l'autre, et on est deux, c'est le sujet. */
-    ok('la liste de l ami tient en trois lignes : son, rythme, quitter',
-      page.djReglages().map((r) => r.nom).join(' · '), 'SON · RYTHME · QUITTER LA DESCENTE');
+    /* SON, RYTHME ET IMAGE, PAS « 1 / 2 JOUEURS » : on est deux, c'est le sujet. « beau /
+     * rapide » y a sa place, en revanche, et il y a manque longtemps au motif que « cette
+     * page ne pilote pas la machine de l'autre » — elle ne pilote rien du tout a
+     * distance : halos, rayons et particules sont dessines par CE navigateur. L'ami etait
+     * donc le seul a ne pas pouvoir les couper, c'est-a-dire celui dont on ne connait pas
+     * la machine. */
+    ok('la liste de l ami : son, rythme, image, quitter',
+      page.djReglages().map((r) => r.nom).join(' · '),
+      'SON · RYTHME · IMAGE · QUITTER LA DESCENTE');
+    /* ET LA BASCULE EST BIEN CELLE DU RENDU : c'est `DJ_EFFETS` qu'elle retourne, celui
+     * que `djDessine` lit a chaque image — pas une copie locale qui ne piloterait rien. */
+    {
+      const av = page.DJ_EFFETS;
+      page.djReglages().filter((r) => r.nom === 'IMAGE')[0].fait();
+      ok('... et IMAGE retourne bien l interrupteur du rendu',
+        [page.DJ_EFFETS, /rapide/.test(page.djReglages().filter((r) => r.nom === 'IMAGE')[0].val)],
+        [!av, av]);
+      page.djReglages().filter((r) => r.nom === 'IMAGE')[0].fait();
+    }
 
     // L'ECRAN DE CHOIX RECOUVRE LA BARRE ENTIERE : le rappel des touches et le rythme
     // n'y servent a rien, et « quitter » encore moins.
@@ -1177,6 +1367,27 @@ function jsonAmont(chemin) {
     DUO.evolue(ctx, e, e.evo.t0 + ctx.djEvoTotal() + 10);
     ok('... et le monde repart quand la scene est finie',
       [e.evo, DUO.gele(ctx, e)], [null, false]);
+
+    /* ET ON PEUT LA PASSER, CE QUI N'EXISTAIT PAS EN LIGNE. A l'arcade, n'importe quelle
+     * touche la passe une fois l'avertissement lu ; l'ami n'avait aucun moyen de le faire
+     * — cinq evolutions dans une descente, et la ceremonie devient une punition de
+     * vingt-sept secondes. La scene appartient a l'arbitre, donc la touche le lui demande
+     * (`POST /api/evo`), et elle se passe pour les deux : c'est un seul monde qui repart.
+     * L'AVERTISSEMENT, lui, ne se passe pas — c'est la partie qui explique la scene. */
+    e.evo = { joueur: 1, espece0: 'pikachu', espece1: 'kubfu', nom0: 'Pikachu',
+      nom1: 'Wushours', num0: 25, forme0: '', num1: 891, forme1: '', shiny: false,
+      t0: Date.now(), fait: false };
+    ok('on ne passe pas l avertissement : c est lui qui explique la scene',
+      ctx.djEvoPasse(e, Date.now() + 100), false);
+    ok('... mais on passe la ceremonie une fois l avertissement lu',
+      ctx.djEvoPasse(e, Date.now() + ctx.DJ_EVO_AVERT + 100), true);
+    /* PASSER SAUTE L'ATTENTE, PAS L'ECLAT : `djEvoPasse` avance l'horloge jusqu'a la
+     * bascule — c'est le seul moment spectaculaire, et c'est aussi celui qui change
+     * l'espece. Le monde repart donc apres lui, comme en local. */
+    const t1 = e.evo.t0;
+    DUO.evolue(ctx, e, t1 + ctx.djEvoTotal() + 10);
+    ok('... l eclat se joue quand meme, puis le monde repart',
+      [e.evo, DUO.gele(ctx, e)], [null, false]);
   }
 
   /* ======================================= BOUCLER UN DONJON SE GARDE ============
@@ -1251,6 +1462,119 @@ function jsonAmont(chemin) {
     ok('... la fin dit ce qu elle a garde',
       (e.gains.niveaux || []).map((x) => x.i + ':' + x.n).sort(), ['kubfu:12', 'pikachu:12']);
 
+    /* ======================= LE SAC MARCHE EN LIGNE (objectifs 2, 3, 6) ==========
+     * `djPas` connait quatre choix — `pas`, `attaque`, `objet`, `vendre` — et les regles
+     * le disent noir sur blanc : « utiliser un objet est un choix comme un autre, et
+     * c'est ce qui le fait marcher en ligne sans une ligne de reseau en plus ». Sauf que
+     * la liste blanche du salon (`propre`) n'en nommait que DEUX, et tout le reste
+     * retombait sur `attend`. Le sac se remplissait en ligne — `djRamasse` tourne dans
+     * l'arbitre — et rien ne pouvait en sortir : baie croquee sans effet, ceinture non
+     * equipee, revente a zero P. Trois objectifs morts sans qu'une seule regle soit
+     * fausse.
+     */
+    {
+      const e4 = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1,
+        niveauUn: 20, niveauDeux: 20 });
+      ok('le salon accepte « utiliser » et « vendre », bornes au sac',
+        [DUO.propre({ t: 'objet', i: 2 }, e4.acteurs[0], 8),
+          DUO.propre({ t: 'vendre', i: 99 }, e4.acteurs[0], 8),
+          DUO.propre({ t: 'objet', i: -5 }, e4.acteurs[0], 8)],
+        [{ t: 'objet', i: 2 }, { t: 'vendre', i: 7 }, { t: 'objet', i: 0 }]);
+      ok('... et jette toujours ce qu il ne connait pas',
+        DUO.propre({ t: 'voler', i: 0 }, e4.acteurs[0], 8), { t: 'attend' });
+
+      const h = DUO.heros(e4, 1);
+      h.pv = Math.max(1, h.pvMax - 25);
+      const avant = h.pv;
+      e4.sac = [{ t: 'oran' }, { t: 'ceinture' }];
+      DUO.choisit(ctx, e4, 1, { t: 'objet', i: 0 });
+      DUO.choisit(ctx, e4, 2, { t: 'attend' });
+      ok('une baie croquee en ligne rend des PV et quitte le sac',
+        [h.pv > avant, e4.sac.length], [true, 1]);
+      DUO.choisit(ctx, e4, 1, { t: 'objet', i: 0 });
+      DUO.choisit(ctx, e4, 2, { t: 'attend' });
+      ok('... et un objet tenu s equipe pour de vrai',
+        [(h.tenu || {}).t, e4.sac.length], ['ceinture', 0]);
+
+      /* LA REVENTE DEMANDE UN COMPTOIR, et c'est une REGLE (`djAuComptoir`) : le salon ne
+       * la reverifie pas, il se contente de laisser passer le choix. */
+      e4.sac = [{ t: 'oran' }];
+      e4.argent = 0;
+      DUO.choisit(ctx, e4, 1, { t: 'vendre', i: 0 });
+      DUO.choisit(ctx, e4, 2, { t: 'attend' });
+      ok('vendre sans marchand ne rapporte rien et ne prend rien',
+        [e4.argent, e4.sac.length], [0, 1]);
+      e4.acteurs.push(Object.assign(ctx.djActeur('kecleon', 20, 'neutre', 0),
+        { marchand: true, x: DUO.heros(e4, 1).x + 1, y: DUO.heros(e4, 1).y }));
+      DUO.choisit(ctx, e4, 1, { t: 'vendre', i: 0 });
+      DUO.choisit(ctx, e4, 2, { t: 'attend' });
+      ok('... au comptoir, elle paie et vide la case',
+        [e4.argent > 0, e4.sac.length], [true, 0]);
+
+      /* ------------------- QUI TIENT CE POKEMON, VU DU SALON ---------------------
+       * `djTenuParIA` veut dire « ce Pokemon n'est pas jouable ici ». Le salon heritait
+       * du defaut de `donjon-rendu.js` — `false`, tout est jouable — alors qu'il n'a
+       * AUCUN joueur. Une recrue qui apprend une cinquieme attaque posait donc la
+       * question « laquelle oublier ? » au nom du joueur `0` : aucun ecran ne l'ouvre,
+       * personne ne peut y repondre, et le donjon restait gele vingt-cinq secondes
+       * (`DJ_OUBLI_DELAI`) a chaque niveau qu'elle prenait.
+       */
+      ok('le salon sait qu une recrue est tenue par la machine',
+        ctx.djTenuParIA({ k: 'joueur', joueur: 3, recrue: true }), true);
+      ok('... qu un ennemi l est aussi', ctx.djTenuParIA({ k: 'ennemi', joueur: 0 }), true);
+      ok('... et qu un heros present ne l est pas',
+        ctx.djTenuParIA(DUO.heros(e4, 1)), false);
+      const recrue = Object.assign(ctx.djActeur('pikachu', 20, 'joueur', 0),
+        { recrue: true, x: DUO.heros(e4, 1).x, y: DUO.heros(e4, 1).y + 1 });
+      e4.acteurs.push(recrue);
+      const neuve4 = ctx.djMoveFiche({ i: 'thunder', m: 'Fatal-Foudre', t: 'Electric',
+        c: 'spe', p: 9, pp: 10, pt: 5, pr: 70, n: 20 });
+      const pose = ctx.djOubliDemande(e4, recrue, neuve4);
+      ok('... donc sa cinquieme attaque se tranche sur place, sans geler le donjon',
+        [pose, !!e4.oubli, (recrue.moves || []).some((m) => m.nom === 'Fatal-Foudre')],
+        [true, false, true]);
+      /* LE HEROS D'UNE PLACE ABSENTE, LUI, DEPEND DE CE QUE LE SALON MESURE — c'est la
+       * meme liste que `bat` et `comble` utilisent pour ses pas. */
+      DUO.poseTenu(ctx, (n) => n === 2);
+      ok('un ami parti laisse son heros a la machine, la aussi',
+        [ctx.djTenuParIA(DUO.heros(e4, 1)), ctx.djTenuParIA(DUO.heros(e4, 2))],
+        [false, true]);
+      DUO.poseTenu(ctx, () => false);
+    }
+
+    /* ================== L'ARGENT ET LE SAC REPARTENT AVEC L'EQUIPE ===============
+     * `djSolde` les ECRIT depuis l'objectif 3, et `djPerteEncaisse` les encaisse depuis
+     * le 10 — mais aucune des deux fonctions de sauvegarde du salon ne les nommait, et
+     * `nouvelle` ne les ressortait pas. Une descente en ligne partait donc TOUJOURS les
+     * mains vides : l'argent ramasse ne servait a rien, et tomber ne coutait rien
+     * puisqu'on ne portait jamais rien. La lecon de l'objectif 9, mot pour mot — un champ
+     * absent de la sauvegarde neuve est un champ qu'on oublie de relire.
+     */
+    {
+      const f2 = path.join(os.tmpdir(), 'pd-duo-poche-' + process.pid + '.json');
+      DUO.sauveEcrit(f2, Object.assign(DUO.sauveNeuve(), {
+        palier: 2, argent: 740, sac: [{ t: 'oran' }, { t: 'bandeau' }, { t: 'inconnu' }],
+        stock: [{ t: 'sitrus' }], descentes: 3,
+      }));
+      const relue = DUO.sauveLit(f2);
+      ok('le salon relit l argent, le sac et le stockage',
+        [relue.argent, relue.sac.length, relue.stock.length, relue.descentes],
+        [740, 3, 1, 3]);
+      /* ET L'OBJET INCONNU TOMBE EN REJOIGNANT LES REGLES. `sauveLit` ne verifie que la
+       * forme — le catalogue vit dans le `vm`, elle n'y a pas acces —, `poseSauve` a les
+       * deux sous la main. Sans ce filtre, un identifiant retire du catalogue resterait
+       * dans le fichier pour toujours, compterait dans la facture d'une defaite et
+       * s'afficherait « ? » dans le sac. */
+      DUO.poseSauve(ctx, relue, () => {});
+      ok('... et un objet que le catalogue ne connait pas tombe en rejoignant les regles',
+        relue.sac.map((o) => o.t), ['oran', 'bandeau']);
+      const e5 = DUO.nouvelle(ctx, { un: 'pikachu', deux: 'kubfu', palier: relue.palier,
+        sac: relue.sac, argent: relue.argent, missions: relue.missions });
+      ok('... et la descente repart avec ce qu on avait rapporte',
+        [e5.argent, e5.sac.length, Array.isArray(e5.missions)], [740, 2, true]);
+      try { fs.unlinkSync(f2); } catch (e) {}
+    }
+
     // le resume que les ecrans affichent : le palier, la forme du donjon qui attend
     const r = DUO.resume(ctx, neuve);
     ok('le resume dit la forme du prochain donjon',
@@ -1271,6 +1595,8 @@ function jsonAmont(chemin) {
       palier: 3, finis: 2,
       equipe: { pikachu: { n: 14, xp: 3 }, kubfu: { n: 11, xp: 0 } },
       choix: { 1: 'pikachu', 2: 'kubfu' },
+      // CE QU'ON AVAIT RAPPORTE : il doit redescendre avec l'equipe, comme les niveaux.
+      argent: 820, sac: [{ t: 'oran' }, { t: 'lunettes' }],
     }));
     const port2 = PORT + 3;
     const s2 = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(port2)], {
@@ -1313,6 +1639,12 @@ function jsonAmont(chemin) {
     ok('on repart a l etage du palier, pas au premier', vu.etage.etage, 7);
     ok('... et avec les niveaux gardes',
       (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau), [14, 11]);
+    /* ET AVEC LE SAC ET L'ARGENT. C'est le bout de la chaine : un vrai salon, une vraie
+     * sauvegarde sur le disque, le premier bulletin de la descente. Il partait a zero P
+     * et sac vide quel que soit ce qu'on avait rapporte. */
+    ok('... et avec ce qu on avait rapporte : l argent et le sac',
+      [vu.etage.argent, (vu.etage.sac || []).map((o) => o.t)],
+      [820, ['oran', 'lunettes']]);
     req.destroy();
     try { s2.kill('SIGKILL'); } catch (e) {}
     try { fs.unlinkSync(fichier); } catch (e) {}

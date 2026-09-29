@@ -615,11 +615,19 @@ function djSacRend() {
   }
   // L'INTERRUPTEUR N'EXISTE QU'AU COMPTOIR : ailleurs, « vendre » n'aurait personne a
   // qui vendre, et un bouton qui ne fait rien est pire qu'un bouton absent.
+  /* ET IL FALLAIT LE BRANCHER. L'interrupteur etait dessine, nomme, styleé — et
+   * `DJ_SAC_VEND` n'etait mis a `true` par personne : aucun `onclick`, ni dans
+   * `donjon-ecran.js`, ni dans `duo-client.js`, ni dans les deux pages. Revendre a
+   * Kecleon etait donc impossible des DEUX cotes du reseau (objectif 3) : le bouton
+   * apparaissait bien au comptoir, on tapait dessus, il ne se passait rien, et le sac
+   * restait en mode « utiliser » — on croquait la baie qu'on voulait vendre. Le geste vit
+   * ICI, avec le panneau qu'il retourne : la plaque du bas ne s'ecrit qu'une fois. */
   var bv = $('#djSacV');
   if (bv) {
     bv.hidden = !comptoir;
     bv.textContent = DJ_SAC_VEND ? 'VENDRE' : 'UTILISER';
     if (bv.classList) bv.classList.toggle('vend', DJ_SAC_VEND);
+    bv.onclick = function () { DJ_SAC_VEND = !DJ_SAC_VEND; djSacRend(); };
   }
   for (var i = 0; i < DJ_SAC_CASES; i++) {
     var o = sac[i];

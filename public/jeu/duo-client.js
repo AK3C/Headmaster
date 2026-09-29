@@ -79,6 +79,15 @@ function duoOctets(b64) {
  * Seule la carte est conservee d'un tour a l'autre : elle n'est envoyee qu'a l'arrivee
  * d'un etage, et c'est tout l'interet du bulletin en deux temps.
  */
+/** Les pieges qu'on connaissait, plus ceux que le tour vient de reveler. */
+function duoPieges(avant, neufs) {
+  var out = {};
+  var k;
+  for (k in (avant || {})) if (Object.prototype.hasOwnProperty.call(avant, k)) out[k] = avant[k];
+  for (k in (neufs || {})) if (Object.prototype.hasOwnProperty.call(neufs, k)) out[k] = neufs[k];
+  return out;
+}
+
 function duoApplique(b, complet) {
   if (!b) return;
   var avant = DJ;
@@ -93,7 +102,12 @@ function duoApplique(b, complet) {
   } else if (avant) {
     e.carte = avant.carte;
     e.liquide = avant.liquide;
-    e.pieges = avant.pieges;
+    /* LES PIEGES DECOUVERTS ARRIVENT EN COURS D'ETAGE. La liste entiere vient avec la
+     * carte, mais un piege ne se DESSINE qu'une fois declenche (`vu === 2`), et ca se
+     * passe toujours apres : le bulletin de tour porte donc ceux qu'on vient de prendre,
+     * et on les POSE sur ceux qu'on avait. Reprendre `avant.pieges` tel quel effacait
+     * exactement la nouvelle qu'on venait de recevoir. */
+    e.pieges = duoPieges(avant.pieges, b.pieges);
     e.feux = avant.feux;
     // ... et la METEO, qui ne part qu'avec l'etage : sans cette ligne, il pleuvait le
     // temps d'un tour et le ciel se degageait au bulletin suivant.
@@ -146,6 +160,8 @@ function duoApplique(b, complet) {
   (e.acteurs || []).forEach(function (a) {
     a.at = a.atAge === null || a.atAge === undefined ? 0 : ici - a.atAge;
     a.touche = a.toucheAge === null || a.toucheAge === undefined ? 0 : ici - a.toucheAge;
+    // L'ELAN DU COUP, meme traitement : un instant, donc un age, et il peut etre a venir.
+    a.frappeT = a.frappeAge === null || a.frappeAge === undefined ? 0 : ici - a.frappeAge;
     if (typeof djImage === 'function') djImage(a.num, a.forme, a.shiny);
     // L'animation du pas a besoin d'une phase propre a chaque acteur, sinon tous les
     // Pokemon clignent des yeux ensemble. Elle ne voyage pas sur le reseau : c'est du
@@ -290,6 +306,14 @@ function duoQuitte() {
 
 /** On demande le changement, on ne l'applique pas : c'est le salon qui tient le rythme,
  *  et les deux ecrans doivent le recevoir ensemble. */
+/** PASSER LA SCENE. C'est l'arbitre qui la tient, donc c'est lui qui la fait avancer —
+ *  et le bulletin qui suit la termine chez les deux. Rien a faire de la reponse : le flux
+ *  dit deja ce qui a change. */
+function duoEvoPasse() {
+  if (!DUO_PARTIE) return;
+  fetch(DUO_BASE + '/api/evo', { method: 'POST' }).catch(function () {});
+}
+
 function duoLiveBascule() {
   fetch(DUO_BASE + '/api/live', {
     method: 'POST',
@@ -335,6 +359,23 @@ function djRendHautDuo() {
  */
 function duoEcran() {
   if (!DJ) return;
+  /* LE RANG DE LA PLAQUE — ce qui tient sur une ligne, et ce qui doit tomber. Il
+   * manquait ici : les trois classes (`r2`, `r1`, `r0`) sont posees par `djRendBas` a
+   * l'arcade et par personne chez l'ami, donc la plaque de l'ami gardait sa mise en page
+   * de grand ecran dans une fenetre etroite — le nom sur l'abrege de la stat, la mention
+   * de droite coupee en plein mot. C'est la meme mesure qu'en local (`djPlaqueRang`, du
+   * rendu) : elle appartient a la plaque, pas a l'ecran qui la porte. */
+  if (typeof djPlaqueRang === 'function') {
+    var pan1 = $('#djP1');
+    var rang = djPlaqueRang(pan1 && pan1.clientWidth);
+    [1, 2].forEach(function (n) {
+      var q = $('#djP' + n);
+      if (!q || !q.classList) return;
+      q.classList.toggle('r2', rang <= 2);
+      q.classList.toggle('r1', rang <= 1);
+      q.classList.toggle('r0', rang <= 0);
+    });
+  }
   [1, 2].forEach(function (n) {
     var a = (DJ.acteurs || []).filter(function (x) { return x.k === 'joueur' && x.joueur === n; })[0];
     var p = $('#djP' + n);
@@ -371,7 +412,9 @@ function duoEcran() {
     if (typeof djStatutRend === 'function') djStatutRend(n, a);
     if (typeof djCransRend === 'function') djCransRend(n, a);
     var im = $('#djIm' + n);
-    var cleIm = String(a.num) + '/' + (a.forme || '');
+    // LA COULEUR ENTRE DANS LA CLE, comme en local : sans elle, un chromatique qui
+    // evolue vers une espece deja vue en ordinaire garderait la planche ordinaire.
+    var cleIm = String(a.num) + '/' + (a.forme || '') + (a.shiny ? '/s' : '');
     if (im && typeof djPortrait === 'function' && im.getAttribute('data-num') !== cleIm) {
       im.setAttribute('data-num', cleIm);
       im.setAttribute('src', djPortrait(a.num, a.forme, a.shiny));
@@ -571,6 +614,14 @@ var DUO_ENVOI = 0;
  * Inutile d'inonder le reseau pour redire la meme chose.
  */
 
+/** BEAU OU RAPIDE, garde par navigateur — comme a l'arcade, et sous la meme cle : c'est
+ *  le meme reglage pour le meme oeil, et les deux pages vivent sur le meme hote. */
+try { DJ_EFFETS = localStorage.getItem('pd_dj_effets') !== '0'; } catch (err) {}
+function duoBeauBascule() {
+  DJ_EFFETS = !DJ_EFFETS;
+  try { localStorage.setItem('pd_dj_effets', DJ_EFFETS ? '1' : '0'); } catch (err) {}
+}
+
 /* ======================================== LE MENU DE PAUSE, COTE AMI (obj. 38) ===
  * Le dessin vient de `donjon-rendu.js` : meme fiche, meme carte, meme rangee d'onglets
  * qu'a l'arcade. Ce qui differe, et c'est le seul panneau dans ce cas, c'est la LISTE
@@ -585,6 +636,14 @@ function djReglages() {
     { nom: 'RYTHME',
       val: DUO_LIVE ? 'live — le tour part tout seul' : 'tour par tour',
       fait: function () { duoLiveBascule(); } },
+    /* BEAU / RAPIDE EST UN REGLAGE D'ECRAN, ET L'ECRAN EST ICI. Il avait ete laisse de
+     * cote au motif que « la page ne pilote pas la machine de l'autre » — mais
+     * `DJ_EFFETS` ne pilote rien a distance : halos, rayons et particules sont dessines
+     * par CE navigateur, sur CE canvas. L'ami etait donc le seul a ne pas pouvoir les
+     * couper, c'est-a-dire celui dont on ne connait pas la machine. */
+    { nom: 'IMAGE',
+      val: (typeof DJ_EFFETS !== 'undefined' && DJ_EFFETS) ? 'beau — halos et bloom' : 'rapide',
+      fait: function () { duoBeauBascule(); } },
   ];
   /* QUITTER N'APPARTIENT QU'AU JOUEUR 1, et seulement pendant une descente : lui seul
    * possede l'equipe, lui seul peut en relancer une, et l'ecran de choix n'existe que
@@ -629,6 +688,13 @@ function duoVise(cx, cy) {
   // MENU OUVERT SUR LA PLAQUE, ON NE JOUE PLUS — meme regle qu'a l'arcade. La carte,
   // elle, laisse la plaque libre : on peut encore frapper en lisant le plan.
   if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;
+  /* UNE EVOLUTION SE REGARDE, ELLE NE SE JOUE PAS — c'est le mot de `djDoigtPeut` a
+   * l'arcade, et il manquait ici. Le monde est arrete pour les deux joueurs (l'arbitre
+   * ne resout plus rien tant que la scene tourne, ni tant qu'une question attend), mais
+   * le doigt continuait d'envoyer son intention toutes les 150 ms : elle etait NOTEE, et
+   * partait d'un coup a la seconde ou la scene se terminait. On marchait donc sans
+   * l'avoir voulu, parfois dans un piege, cinq secondes apres avoir pose le doigt. */
+  if (typeof djGele === 'function' && djGele(DJ)) return;
   var a = duoMoi();
   var cv = $('#djVue');
   if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
@@ -748,6 +814,21 @@ window.addEventListener('keydown', function (ev) {
   if (!DJ || !DUO_PARTIE) return;
   var ou = ev.target && ev.target.tagName;
   if (ou === 'INPUT' || ou === 'TEXTAREA') return;
+  /* UNE TOUCHE PASSE LA SCENE D'EVOLUTION, comme a l'arcade — jamais l'avertissement,
+   * qui est ce qui l'explique (`djEvoPasse` s'en charge). Elle dure cinq secondes et
+   * demie et le monde est arrete pour les DEUX joueurs : cinq evolutions dans une
+   * descente, et la ceremonie devient une punition. Ici la scene appartient a l'arbitre,
+   * donc la touche le lui demande — et la reponse arrive aux deux ecrans, ce qui est
+   * juste : c'est le meme monde qui repart.
+   *
+   * Et rien d'autre ne se joue pendant ce temps-la : sans cette sortie, les touches
+   * continuaient de poser des intentions que le salon NOTAIT, et qui partaient d'un coup
+   * a la fin de la scene. */
+  if (typeof djGele === 'function' && djGele(DJ)) {
+    ev.preventDefault();
+    if (DJ.evo) duoEvoPasse();
+    return;
+  }
   if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
   if (!chiffre && /^[1-4]$/.test(ev.key || '')) chiffre = [null, ev.key];

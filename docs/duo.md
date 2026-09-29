@@ -155,5 +155,80 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     s'arretait des qu'un ami fermait son couvercle.
   - Le secret de l'adresse vit dans `~/.claude/phone_director/duo.json`, hors du depot,
     et ne change jamais : le lien EST le mot de passe, comme le sujet ntfy.
-  - Banc : `node test/duo.js` (163 controles) — il lance un vrai salon et joue une vraie
+  - **CE QUI MARCHAIT EN LOCAL ET PAS EN LIGNE — la revue du 29 septembre 2026.** Antoine
+    a signale « plein de fonctionnalites » mortes en ligne, et il avait raison : sept, et
+    toutes de la meme famille. Aucune regle n'etait fausse — c'est ce qui les rendait
+    invisibles. La lecon generale, a relire avant d'ajouter quoi que ce soit au jeu :
+    **une regle partagee ne suffit pas ; il faut que le CHOIX puisse arriver, que l'ETAT
+    reparte, et que l'ECRAN de l'ami soit branche.** Trois portes, et chacune en a ferme
+    une.
+    - **Le sac tout entier (objectifs 2, 3, 6) passait par une liste blanche a deux
+      entrees.** `propre()` n'acceptait que `pas` et `attaque` ; `objet` et `vendre`
+      retombaient sur `attend`. Le sac se REMPLISSAIT en ligne (`djRamasse` tourne dans
+      l'arbitre) et rien ne pouvait en sortir : baie croquee sans effet, ceinture non
+      equipee, revente a zero P. Les regles annoncaient pourtant le contraire, noir sur
+      blanc dans `djPas` (« utiliser un objet est un choix comme un autre, et c'est ce qui
+      le fait marcher en ligne sans une ligne de reseau en plus »). **Une liste blanche
+      doit s'allonger avec ce qu'elle garde**, sinon elle devient un mensonge.
+    - **L'interrupteur UTILISER / VENDRE du sac n'etait branche nulle part** — ni en
+      ligne, ni a l'arcade. Le bouton etait dessine, nomme, style, et aucun `onclick` :
+      revendre a Kecleon etait donc impossible des deux cotes. Il vit desormais dans
+      `djSacRend`, avec le panneau qu'il retourne.
+    - **L'elan du coup ne voyageait pas.** `djFrappe` pose `frappeT` et `frappeD` sur le
+      frappeur, et le rendu en fait un elan qui monte puis redescend — « on voit partir le
+      coup, on voit le contact, on voit revenir ». Aucun des deux n'etait dans le
+      bulletin : chez l'ami, PERSONNE ne s'est jamais jete sur personne. Le combat
+      paraissait plat sans qu'on sache dire pourquoi.
+    - **UN AGE PEUT ETRE NEGATIF, et le `Math.max(0, …)` l'ecrasait.** La moitie des
+      animations sont datees DANS LE FUTUR : les regles posent le nombre de degats,
+      l'eclair de l'impact, le flash de l'encaissement et l'elan a
+      `Date.now() + e.retard + DJ_ELAN`, pour qu'ils tombent quand le coup PORTE et pas
+      quand il part — et le rendu les saute tant que `age < 0`. Ramenes a zero par le
+      reseau, ils arrivaient tous a l'instant du bulletin : le « −40 » montait avant
+      l'elan, la cible clignotait avant d'etre touchee, un tour de combat se lisait comme
+      un seul paquet. C'est le meme piege que les instants, au signe pres.
+    - **Un piege declenche n'apparaissait jamais.** `e.pieges` partait dans le bulletin
+      COMPLET et plus jamais, ce qui semblait juste (la liste ne change pas de tout un
+      etage) et etait faux a l'ecran : un piege ne se DESSINE qu'une fois declenche
+      (`vu === 2`), et il passe de 0 a 2 dans `djDeclenche`, donc toujours APRES
+      l'arrivee. Ceux qui sont decouverts partent maintenant a chaque tour, et le client
+      les POSE sur ceux qu'il avait. **Regle generale : ce n'est pas la liste qui decide
+      du bulletin, c'est le CHAMP QUI BOUGE dedans.**
+    - **Le salon se croyait pilote par quelqu'un.** `djTenuParIA` est l'une des deux
+      fonctions que chaque ecran redefinit ; le defaut de `donjon-rendu.js` rend `false`
+      (« tout est jouable ici »), ce qui est vrai d'un ecran et faux d'un arbitre. Une
+      recrue qui apprend une cinquieme attaque posait donc la question « laquelle
+      oublier ? » au nom du joueur `0` : aucun ecran ne l'ouvre, et le donjon restait gele
+      **vingt-cinq secondes** (`DJ_OUBLI_DELAI`) a chaque niveau qu'elle prenait. Idem
+      pour le heros d'un ami parti. `charge()` pose donc le bon defaut des le chargement,
+      et `poseTenu` l'affine avec les places absentes.
+    - **L'argent et le sac ne repartaient jamais avec l'equipe.** `djSolde` les ECRIT
+      depuis l'objectif 3 et `djPerteEncaisse` les encaisse depuis le 10, mais aucune des
+      deux fonctions de sauvegarde du salon ne les nommait et `nouvelle` ne les ressortait
+      pas : chaque descente en ligne partait les mains vides, l'argent ramasse ne servait
+      a rien, et **tomber ne coutait rien** puisqu'on ne portait jamais rien. La lecon de
+      l'objectif 9 a la lettre : un champ absent de la sauvegarde neuve est un champ qu'on
+      oublie de relire. Le catalogue des objets, lui, vit dans le `vm` : `sauveLit` ne
+      verifie que la forme, c'est `poseSauve` qui jette un identifiant inconnu.
+    - **Un echec reseau se gravait dans le repertoire des especes.** `poseChargeur`
+      ecrivait `[]` dans `DJ_APPRIS` sur une erreur : le cache le rendait ensuite au
+      premier test, la requete n'etait plus jamais tentee, et le salon tourne des semaines
+      sans redemarrer. Un hoquet de l'app a midi rendait donc tous les Paras de la soiree
+      inoffensifs — le bug des statues, en intermittent, donc bien plus dur a voir.
+    - **Et trois manques d'ecran** : le doigt et les touches de l'ami jouaient PENDANT une
+      ceremonie (l'intention etait notee par le salon et partait d'un coup a la fin, on
+      marchait dans un piege sans l'avoir voulu) ; la scene d'evolution ne pouvait pas
+      etre PASSEE alors que n'importe quelle touche la passe a l'arcade (cinq evolutions
+      dans une descente, et la ceremonie devient une punition de vingt-sept secondes —
+      d'ou `POST /api/evo`) ; et `djPlaqueRang`, la mesure qui fait tomber l'abrege de la
+      stat et la mention de droite quand la fenetre se resserre, n'etait appliquee que par
+      `djRendBas`, donc jamais chez l'ami.
+    - **Ce qui reste, et c'est un chantier a part : LE HUB.** Boutique, stockage et
+      tableau des missions n'existent pas en ligne — `djHubSauve()` rend `null` chez
+      l'ami, et toute la rangee s'eteint par cette seule accroche. Ce n'est pas un oubli
+      mais une porte non ouverte : les panneaux sont deja dans `donjon-rendu.js`, mais
+      chacun de leurs gestes ECRIT dans `DJ_SAUVE`, qui vit sur le VPS. Il faut une route
+      (`POST /api/hub`) et une indirection comme `djPoseChoix`. C'est l'objectif 44 de
+      `OBJECTIFS-DONJON.md`.
+  - Banc : `node test/duo.js` (210 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.

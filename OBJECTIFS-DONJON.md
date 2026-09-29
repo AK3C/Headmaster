@@ -813,6 +813,50 @@ premiere case, on redescend, et elle est bien la sur la plaque.
 
 ---
 
+## 44 — Le hub, en ligne  ·  LONG  ·  LIBRE
+
+**Le constat.** Boutique, stockage et tableau des missions n'existent que dans l'arcade.
+Chez l'ami, `djHubSauve()` rend `null` (`donjon-rendu.js`) et toute la rangee s'eteint par
+cette seule accroche — la cinquieme tuile de l'ecran de choix, le comptoir, les trois
+onglets. C'etait une decision au moment de l'objectif 9 (« le salon n'a rien a garder
+entre deux »), et elle a cesse d'etre vraie : le salon TIENT une sauvegarde depuis
+`poseSauve`, et depuis le 29 septembre 2026 elle porte aussi **l'argent, le sac et le
+stockage**, qui redescendent avec l'equipe. Il ne manque plus que l'ecran et ses gestes.
+
+**Ce qui est deja la, et c'est l'essentiel.** Tous les panneaux vivent dans
+`donjon-rendu.js` — `djVilleOuvre`, `djVilleRend`, `djMissionsRend`, `djChoixRend` — donc
+l'ami les aurait GRATUITEMENT, comme la plaque du bas et le sac. Le banc le verifie deja :
+« le panneau des missions existe chez l ami mais n a pas de comptoir pour l ouvrir ».
+
+**Ce qui manque, et c'est tout le chantier : les GESTES.** Chaque bouton du hub ECRIT dans
+`DJ_SAUVE` puis appelle `djSauveEcrit()` — `djHubAchete`, `djHubRange`, `djHubVend`,
+`djMissionPrend`. En local c'est un `localStorage` ; en ligne la sauvegarde vit sur le VPS,
+et deux ecrans la partagent. Il faut donc :
+
+1. **une route** — `POST /api/hub {quoi, i, …}` dans `bin/duo.js`, qui appelle la MEME
+   regle sur `P.sauve` et rediffuse. Pas de nouvelle regle : c'est la lecon numero 1 de
+   cette feuille ;
+2. **une indirection cote page**, exactement comme `djPoseChoix` pour les choix de tour :
+   le rendu partage ne doit pas savoir s'il ecrit dans un `localStorage` ou dans un
+   salon. C'est le seul endroit ou l'on a le droit de diverger, et il n'en faut qu'un ;
+3. **le contenu du hub dans le bulletin** : `resume()` ne porte aujourd'hui que le palier,
+   les finis et l'equipe. L'argent, le sac et le stockage doivent y entrer — sinon
+   `djHubSauve()` n'a rien a rendre ;
+4. **qui a la main ?** Le joueur 1 possede l'equipe et lance la descente ; l'ecran de
+   choix n'existe que chez lui. Le plus simple et le plus juste : **le hub est au joueur
+   1**, comme « quitter la descente ». Donner a l'ami le pouvoir de vendre le sac de
+   l'autre serait un cadeau douteux.
+
+**Et alors les missions passent en ligne** (objectif 8) sans une ligne de plus : le carnet
+est deja dans la sauvegarde, `djMissionsPose` est deja appelee par `nouvelle`, et
+l'avancement voyage deja a chaque tour. Il ne manque que le tableau ou l'on en prend.
+
+**Fait quand** : l'ami voit le comptoir, le joueur 1 achete une baie avec l'argent de la
+descente d'avant, range un objet, prend une mission, redescend — et le sac de la descente
+porte ce qu'il a achete.
+
+---
+
 ## Ordre de marche
 
 Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
@@ -842,6 +886,10 @@ MEME champ dans la sauvegarde — les quatre attaques d'un Pokemon, qui aujourd'
 recalculees depuis son niveau et ne se gardent nulle part. Le premier qui atterrit
 l'ecrit, les deux autres le lisent. 42 avant 43 : la regle automatique doit exister avant
 l'ecran qui la corrige.
+
+**A PART, et ne depend de personne** : **44 — le hub en ligne**. Il ne touche ni aux
+regles ni au donjon, seulement au salon et a l'ecran de l'ami ; il peut se mener pendant
+que tout le reste avance, comme le 41.
 
 **Seuls dans leur coin**, a prendre n'importe quand : **20 — le son**,
 **38 — le menu de pause** et **41 — les dix biomes**. Le 38 attend

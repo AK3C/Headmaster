@@ -181,6 +181,14 @@ DUO.poseChargeur(P.ctx, async (id) => {
   return JSON.parse(r.corps.toString('utf8'));
 });
 
+/* QUI TIENT CHAQUE POKEMON. Le salon n'a pas d'ecran, donc `djTenuParIA` y rendait
+ * `false` pour tout le monde (le defaut de `donjon-rendu.js`) : une recrue qui apprend
+ * une cinquieme attaque posait la question « laquelle oublier ? » a un joueur qui
+ * n'existe pas, et le donjon restait gele vingt-cinq secondes. La reponse, c'est ce que
+ * le salon sait deja : une recrue est a la machine, et le heros d'une place absente
+ * aussi — la meme liste que `bat` et `comble` utilisent pour ses pas. */
+DUO.poseTenu(P.ctx, (n) => absents().indexOf(n) >= 0);
+
 /** Le MONDE, lui, se demande a l'app et peut attendre la premiere descente : deux
  *  megaoctets qu'on ne va pas chercher pour afficher un palier. */
 async function prepare() {
@@ -398,6 +406,11 @@ async function route(req, res) {
         niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
         xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
         shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
+        /* ON REPART AVEC CE QU'ON AVAIT RAPPORTE : le sac, l'argent, le carnet. Ils sont
+         * dans la sauvegarde du salon comme les niveaux, et pour la meme raison — sans
+         * eux, la descente en ligne recommencait les mains vides et une defaite ne
+         * coutait rien (objectifs 3 et 10). */
+        sac: P.sauve.sac, argent: P.sauve.argent, missions: P.sauve.missions,
       });
       etagePrecedent = P.e.etage;
       // LE BATTEMENT PART AVEC LA PARTIE : pose ici, il compte a partir de l'instant ou
@@ -443,6 +456,26 @@ async function route(req, res) {
       diffuse(false);
     } catch (e) {
       const rendue = casse('les attaques', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
+    }
+    return envoieJson(res, 200, { ok: true });
+  }
+
+  /* PASSER LA SCENE D'EVOLUTION. Elle dure cinq secondes et demie et ARRETE LE MONDE
+   * pour les deux joueurs : a l'arcade, n'importe quelle touche la passe une fois
+   * l'avertissement lu (`djEvoPasse`), et l'ami n'avait AUCUN moyen de le faire — cinq
+   * evolutions dans une descente, et la ceremonie devient une punition.
+   *
+   * Elle se passe pour TOUT LE MONDE, comme le rythme : c'est un seul monde qui repart,
+   * et l'avertissement — la partie qu'on ne peut pas passer — a deja ete lu des deux
+   * cotes. On diffuse tout de suite, sans quoi l'ecran de celui qui a tape resterait sur
+   * la scene jusqu'au tour suivant. */
+  if (req.method === 'POST' && p === '/api/evo') {
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    try {
+      if (P.ctx.djEvoPasse && P.ctx.djEvoPasse(P.e, Date.now())) diffuse(false);
+    } catch (e) {
+      const rendue = casse('la scene', e);
       return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
     }
     return envoieJson(res, 200, { ok: true });
