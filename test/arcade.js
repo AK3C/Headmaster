@@ -1699,6 +1699,27 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'a 3 s : ' + ctx.djEvoPasse(e3, d + 3000) + ' -> '
           + ctx.djEvoPhase(e3, d + 3000).acte,
         ctx.djEvoPhase(e3, d + 3000).acte === 'eclat');
+
+      /* ET LE GESTE PASSE PAR UNE ACCROCHE PARTAGEE (`djTapScene`), parce que l'ami fait
+       * le meme : taper l'ecran pendant la ceremonie la passe des DEUX cotes, et seul le
+       * destinataire change — la regle ici, l'arbitre la-bas. C'etait la derniere chose
+       * que le premier joueur savait faire et pas le second. */
+      const e5 = { acteurs: [perso('pousse', 7, 'joueur', 1)], journal: [], flottants: [], tour: 0 };
+      ctx.djMonte(e5, e5.acteurs[0]);
+      const vraiDJ = ctx.DJ;
+      ctx.DJ = e5;
+      e5.evo.t0 = Date.now() - 2500;                 // l'avertissement est lu
+      ok('taper l ecran pendant la ceremonie la passe, et le geste ne joue pas',
+        'mange : ' + ctx.djTapScene() + ' | acte : ' + ctx.djEvoPhase(e5, Date.now()).acte,
+        ctx.djEvoPhase(e5, Date.now()).acte === 'eclat');
+      /* UNE QUESTION NE SE REPOND PAS EN TAPANT LE DECOR : elle a ses boutons. Le geste
+       * est quand meme MANGE — le monde est gele, le doigt ne marche pas. */
+      e5.evo = null;
+      e5.oubli = { joueur: 1, nom: 'Pousse', neuve: { nom: 'Surf' }, t0: Date.now() };
+      ok('... mais une question n est pas une scene : le tap ne repond pas a sa place',
+        'mange : ' + ctx.djTapScene() + ' | question : ' + (e5.oubli ? 'encore la' : 'partie'),
+        ctx.djTapScene() === true && !!e5.oubli);
+      ctx.DJ = vraiDJ;
     }
 
     /* DEUX EVOLUTIONS DANS LE MEME TOUR FONT LA QUEUE : deux ceremonies l'une sur

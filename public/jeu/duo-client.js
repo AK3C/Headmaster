@@ -299,12 +299,13 @@ function duoQuitte() {
 
 /** On demande le changement, on ne l'applique pas : c'est le salon qui tient le rythme,
  *  et les deux ecrans doivent le recevoir ensemble. */
-/** PASSER LA SCENE. C'est l'arbitre qui la tient, donc c'est lui qui la fait avancer —
- *  et le bulletin qui suit la termine chez les deux. Rien a faire de la reponse : le flux
- *  dit deja ce qui a change. */
-function duoEvoPasse() {
-  if (!DUO_PARTIE) return;
+/** PASSER LA SCENE — l'accroche de `donjon-rendu.js`, cote reseau. C'est l'arbitre qui
+ *  tient la scene, donc c'est lui qui la fait avancer, et le bulletin qui suit la termine
+ *  chez les deux. Rien a faire de la reponse : le flux dit deja ce qui a change. */
+function djScenePasse() {
+  if (!DUO_PARTIE || !DJ || !DJ.evo) return false;
   fetch(DUO_BASE + '/api/evo', { method: 'POST' }).catch(function () {});
+  return true;
 }
 
 function duoLiveBascule() {
@@ -658,6 +659,12 @@ function duoDoigtArrete() { DUO_POSE = null; }
   }, 150);
   cv.addEventListener('pointerdown', function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+    /* UN DOIGT POSE PENDANT LA CEREMONIE LA PASSE, comme a l'arcade — et c'est la
+     * derniere chose que le premier joueur savait faire et pas le second. Le geste est
+     * pris ICI et non dans `duoVise` : la pointe maintenue rejoue son intention toutes
+     * les 150 ms, et le passage serait demande sept fois par seconde au salon. Un tap,
+     * une demande. */
+    if (typeof djTapScene === 'function' && djTapScene()) return;
     DUO_POSE = { x: ev.clientX, y: ev.clientY };
     if (cv.setPointerCapture && ev.pointerId !== undefined) {
       try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
@@ -728,7 +735,7 @@ window.addEventListener('keydown', function (ev) {
    * a la fin de la scene. */
   if (typeof djGele === 'function' && djGele(DJ)) {
     ev.preventDefault();
-    if (DJ.evo) duoEvoPasse();
+    djTapScene();
     return;
   }
   if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;

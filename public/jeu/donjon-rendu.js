@@ -275,6 +275,31 @@ function djTenuParIA() { return false; }
 function djPoseChoix() {}
 
 /**
+ * TAPER L'ECRAN PENDANT UNE CEREMONIE LA PASSE — et c'est une ACCROCHE, comme les deux
+ * du dessus, parce que le geste est le meme des deux cotes et que seul son destinataire
+ * change. A l'arcade, la partie EST dans la page : on applique la regle ici meme. En
+ * ligne, la scene appartient a l'arbitre — la page la lui demande, et elle se passe pour
+ * les deux joueurs, exactement comme le rythme se change pour les deux.
+ *
+ * C'etait la derniere chose que le premier joueur savait faire et pas le second : le tap
+ * marchait a l'arcade (`pointerdown` sur `#djVue`) et ne faisait RIEN chez l'ami, qui
+ * regardait cinq secondes et demie de donjon arrete sans pouvoir y toucher.
+ */
+function djScenePasse() {
+  if (typeof DJ === 'undefined' || !DJ || !DJ.evo) return false;
+  return djEvoPasse(DJ, Date.now());
+}
+
+/** LE GESTE EST-IL MANGE PAR UNE SCENE ? Rend `true` quand le monde est gele : le doigt
+ *  ne joue alors pas, et s'il y a une ceremonie a passer, il la passe. Une QUESTION
+ *  (« laquelle oublier ? ») ne se repond pas en tapant le decor : elle a ses boutons. */
+function djTapScene() {
+  if (typeof DJ === 'undefined' || !DJ || typeof djGele !== 'function' || !djGele(DJ)) return false;
+  if (DJ.evo) djScenePasse();
+  return true;
+}
+
+/**
  * LA MARQUE DE PORTEE, devant le nom de l'attaque.
  *
  * Sans elle la portee n'existe pas : on ne peut pas choisir de tirer a six cases si

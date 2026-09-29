@@ -1004,8 +1004,9 @@ if ($('#djVue') && $('#djVue').addEventListener) {
   var cvDj = $('#djVue');
   cvDj.addEventListener('pointerdown', function (ev) {
     ev.preventDefault();
-    // un doigt pose pendant la ceremonie la PASSE (apres l'avertissement), il ne marche pas
-    if (djGele(DJ)) { djEvoPasse(DJ, Date.now()); return; }
+    // un doigt pose pendant la ceremonie la PASSE (apres l'avertissement), il ne marche
+    // pas. `djTapScene` est partagee : l'ami fait le meme geste, avec le meme effet.
+    if (djTapScene()) return;
     // La CAPTURE : sans elle, une pointe qui sort du canevas cesse d'etre suivie et le
     // heros s'arrete au milieu du geste, sans que rien ne l'explique.
     if (cvDj.setPointerCapture) { try { cvDj.setPointerCapture(ev.pointerId); } catch (e) {} }
@@ -1180,7 +1181,7 @@ window.addEventListener('keydown', function (ev) {
   /* UNE TOUCHE PASSE LA SCENE — mais jamais l'avertissement, qui est ce qui l'explique
    * (`djEvoPasse` s'en charge). Cinq evolutions dans une descente, et la ceremonie
    * deviendrait une punition. Rien d'autre ne se joue pendant ce temps-la. */
-  if (djGele(DJ)) { ev.preventDefault(); djEvoPasse(DJ, Date.now()); return; }
+  if (djGele(DJ)) { ev.preventDefault(); djScenePasse(); return; }
   // ON NE JOUE PAS EN LISANT SA FICHE. La carte, elle, laisse la plaque libre : les
   // touches y restent vivantes, comme les cases d'attaque.
   if (djMenuCouvre()) return;

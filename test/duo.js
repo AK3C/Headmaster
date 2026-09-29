@@ -839,6 +839,25 @@ function jsonAmont(chemin) {
       page.DUO_ENVOI = 0;
       page.duoVise(100, 60);
       ok('... mais il joue des que le monde repart', envois.length, 1);
+
+      /* EN REVANCHE, TAPER L'ECRAN PASSE LA SCENE — et c'est la meme accroche qu'a
+       * l'arcade (`djTapScene`, dans `donjon-rendu.js`), au destinataire pres : la regle
+       * est appliquee sur place en local, demandee a l'arbitre ici. C'etait la derniere
+       * chose que le premier joueur savait faire et pas le second : le tap marchait sur
+       * l'iPad et ne faisait rien chez l'ami, qui regardait cinq secondes et demie de
+       * donjon arrete sans pouvoir y toucher. */
+      envois.length = 0;
+      page.DJ.evo = { joueur: 1, nom1: 'Wushours', t0: Date.now() };
+      ok('taper l ecran demande a l arbitre de passer la scene',
+        [page.djTapScene(), envois.filter((u) => /\/api\/evo$/.test(u)).length], [true, 1]);
+      /* UNE QUESTION N'EST PAS UNE SCENE : rien ne part, mais le geste est mange — le
+       * monde est gele, le doigt ne joue pas. */
+      envois.length = 0;
+      page.DJ.evo = null;
+      page.DJ.oubli = { joueur: 2, nom: 'Wushours', neuve: { nom: 'Surf' }, t0: Date.now() };
+      ok('... une question ne se repond pas en tapant le decor',
+        [page.djTapScene(), envois.length], [true, 0]);
+      page.DJ.oubli = null;
       page.fetch = vraiFetch;
     }
 
