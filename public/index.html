@@ -2129,6 +2129,16 @@ function renderAgents() {
 // ---------- flux d'evenements ----------
 const feed = $('#feed');
 const stash = $('#stash');
+/* LA RESERVE VIT HORS DU DOCUMENT. Chaque agent garde son bloc de flux pour qu'on le
+ * retrouve intact en revenant — mais ils y etaient TOUS, dans un conteneur `hidden`.
+ * Mesure du 29 septembre 2026, 39 agents : 14 347 noeuds dans la page, dont 13 437 dans
+ * les 38 flux qu'on ne regarde pas, 80 `img` comprises. `display:none` epargne le
+ * layout et la peinture, pas la memoire — et c'est la memoire qui manque sur l'iPad
+ * quand Safari se met a lacher des couches. Detache, un bloc reste vivant dans `FEEDS`
+ * (on continue d'y ecrire, rien n'est perdu) et `renderPanes` le repose dans la page au
+ * moment de l'afficher. C'est ce qui fait que la charge cesse de suivre le nombre
+ * d'agents : l'equipe de nuit en cree, on en avait 20 le 27 et 39 le 29. */
+if (stash && stash.remove) stash.remove();
 
 // Le flux de chaque agent est un bloc a lui, cree une fois pour toutes. Ouvrir ou
 // fermer un panneau ne fait que deplacer ce bloc entre la grille et la reserve : les
