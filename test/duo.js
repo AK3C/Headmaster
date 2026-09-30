@@ -1279,10 +1279,15 @@ function jsonAmont(chemin) {
     const monstre = { k: 'ennemi', pv: 12, pvMax: 12, x: 6, y: 5, moves: [], dir: 0 };
     e2.acteurs = [heros, monstre];
     c2.DJ = e2;
-    ok('sans attaque, il attend au lieu de pousser un mur vivant',
-      c2.djIA(e2, monstre).t, 'attend');
+    /* IL ATTENDAIT. Le pas sur la proie echouait — la case est occupee par elle — et
+     * c'etait le seul geste qui lui restait : une statue collee au heros. Depuis
+     * l'attaque normale, ce pas-la EST le coup, et l'ennemi y a droit comme nous. Ce
+     * qu'on controle donc ici : il marche DANS sa proie, et dans la bonne direction. */
+    const nu = c2.djIA(e2, monstre);
+    ok('sans attaque, il marche dans sa proie — c est l attaque normale',
+      nu.t + ' ' + nu.dx + ',' + nu.dy, 'pas -1,0');
     monstre.moves = [{ id: 'x', nom: 'Charge', type: 'Normal', p: 6, pp: 20, reste: 0, portee: 0 }];
-    ok('... a court de PP aussi', c2.djIA(e2, monstre).t, 'attend');
+    ok('... a court de PP aussi', c2.djIA(e2, monstre).t, 'pas');
     monstre.moves.push({ id: 'y', nom: 'Piqure', type: 'Bug', p: 8, pp: 15, reste: 15, portee: 0 });
     // Et quand il a de quoi frapper, il frappe — avec l'attaque QUI RESTE, pas une au
     // hasard : le tirage tombait une fois sur deux sur celle a zero PP.

@@ -1289,6 +1289,47 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.djAgit(etat, h, { t: 'attaque', i: 0 });
     ok('... et elle part des qu il en reste',
       pv2 + ' -> ' + mechant.pv + ' PV, ' + h.moves[0].reste + ' PP', mechant.pv < pv2);
+
+    /* L'ATTAQUE NORMALE — CE QU'ON FAIT QUAND LES QUATRE CASES SONT VIDES. Elle ne se
+     * lance pas par un bouton : on marche dans l'ennemi, PP ou pas. C'est le seul geste
+     * qui reste quand la plaque est grise, et c'est aussi ce qui rend le pas dans un
+     * ennemi honnete — il partait jusqu'ici avec `moves[0]`, donc a pleine puissance et
+     * sans rien payer. */
+    h.moves.forEach((mv) => { mv.reste = 0; });
+    mechant.pv = mechant.pvMax;
+    const pv3 = mechant.pv;
+    ctx.djAgit(etat, h, { t: 'pas', dx: 1, dy: 0 });
+    ok('sans un seul PP, marcher dans l ennemi le frappe quand meme',
+      pv3 + ' -> ' + mechant.pv + ' PV', mechant.pv < pv3);
+    ok('... et ca ne coute aucun PP',
+      h.moves.map((mv) => mv.reste).join(','), h.moves.map(() => 0).join(','));
+    ok('... et l elan part, sinon le coup ne se verrait pas',
+      typeof h.frappeT, 'number');
+    // LE JOURNAL LE DIT AU BON MOMENT : quand la derniere case se vide, la plaque n'a
+    // plus que quatre boutons gris et rien n'indiquerait qu'il reste un geste.
+    h.moves[0].reste = 1;
+    etat.journal = [];
+    ctx.djAgit(etat, h, { t: 'attaque', i: 0 });
+    ok('le journal previent a l instant ou le dernier PP part',
+      etat.journal.some((l) => /plus de PP/.test(l.t)), true);
+
+    /* ELLE TAPE MOINS FORT QU'UNE VRAIE ATTAQUE, et c'est tout ce qui empeche les PP de
+     * devenir decoratifs : la puissance seule ne suffisait pas a l'obtenir — elle
+     * s'AJOUTE dans la formule de Donjon Mystere —, c'est une fraction. On compare des
+     * MEDIANES : le jet varie de plus ou moins dix pour cent et douze pour cent des
+     * coups sont critiques. */
+    const frap = h.moves.filter((mv) => (mv.p || 0) > 0 && mv.cat !== 'sta')[0];
+    if (frap) {
+      const cible = perso('gnark', 5, 'ennemi', 0);
+      const med = (mv) => {
+        const t = [];
+        for (let i = 0; i < 41; i++) t.push(ctx.djDegats(h, cible, mv, {}, i / 40, '', false).pts);
+        return t.sort((x, y) => x - y)[20];
+      };
+      const cb = med(ctx.DJ_COUP), vraie = med(frap);
+      ok('l attaque normale tape environ trois fois moins fort qu une vraie',
+        cb + ' contre ' + vraie, cb * 2 < vraie);
+    }
   }
 
   /* 9. L'ESCALIER SE PREND A DEUX — L'UN DESSUS, L'AUTRE COLLE. Descendre seul, c'est

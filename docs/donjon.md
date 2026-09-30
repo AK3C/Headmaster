@@ -1075,3 +1075,43 @@ A lire avant de toucher a `public/jeu/*.js`.
     au vert en lisant le mauvais message. Regle : quand une fonction a plusieurs refus, les
     verifier **dans l'ordre ou ils se declenchent**, chacun sur un etat ou les autres ne
     peuvent pas parler.
+
+- **L'ATTAQUE NORMALE — CE QU'ON FAIT QUAND LES QUATRE CASES SONT VIDES** (30 septembre
+  2026). Vingt PP par attaque et neuf etages a descendre : la plaque finit grise, et il
+  ne restait alors **aucun geste** qui enleve un point de vie. C'est le trou que Donjon
+  Mystere bouche avec l'attaque du bouton A, celle qui ne coute rien et qu'on garde
+  jusqu'au bout. Elle est dans `DJ_COUP` / `djCoupDeBase` (`donjon-regles.js`), et elle
+  ne se lance **pas par un bouton** : on marche dans l'ennemi, comme dans le jeu
+  d'origine — c'est deja le geste, et ca n'ajoute pas une cinquieme case a une plaque qui
+  se dispute deja ses deux cents pixels. Elle part **qu'il reste des PP ou non**.
+  - **LE PAS DANS L'ENNEMI ETAIT UN BOUTON « FRAPPER SANS PAYER »**, et personne ne
+    l'avait vu : `djAgit` y lancait `a.moves[0]` — a pleine puissance, sans decompter le
+    PP, **PP a zero comprise et attaque coupee comprise**, et selon l'espece c'etait
+    Charme (qui ne fait aucun degat) ou un rayon de dix cases tire au contact. Un joueur
+    qui l'aurait trouve n'aurait plus jamais touche a la plaque.
+  - **ET L'ELAN NE PARTAIT PAS.** `frappeT` n'etait pose que dans la branche `attaque` :
+    le coup enlevait des points de vie **sans que le sprite bouge**, et `djPas` ne
+    comptait pas ce coup-la dans son echelonnement (`rangCoup` teste `a.frappeT !==
+    avant`) — donc deux coups du meme tour se superposaient des qu'un des deux etait un
+    pas dans l'ennemi. Les deux defauts vivaient dans la meme ligne depuis le debut.
+  - **UNE PETITE PUISSANCE NE DONNE PAS UNE PETITE ATTAQUE.** Dans la formule de Donjon
+    Mystere la puissance s'**AJOUTE** (`(A + P) x 0,6`) au lieu de multiplier : entre 1
+    et les 6 de Charge il n'y a que **trois points** d'ecart, le gros du degat venant du
+    terme de niveau. Mesure a puissance 1 : 12 degats contre 15, soit les quatre
+    cinquiemes d'une vraie attaque, gratuitement et sans fin. C'est une **FRACTION** qu'il
+    faut (`DJ_COUP_PART = 0,35`, drapeau `mv.deBase` lu par `djDegats`, dans la meme
+    chaine que le type et la meteo) : dix coups de base au premier palier, vingt-deux au
+    dernier, la ou Charge en demande trois puis sept — **un tiers d'elle, partout**.
+  - **ELLE NE RATE JAMAIS** (`pr: 100`) : un dernier recours qui echoue une fois sur
+    vingt rend des tours ou il n'existe litteralement aucun geste utile. Et elle est de
+    **type Normal**, pas sans type — sans type, `djCouleurType` rend `#141c28`, soit un
+    eclat noir sur un fond noir, et elle echapperait a la table des types.
+  - **L'ENNEMI Y A DROIT AUSSI**, et c'est la meme statue par l'autre bout : `djIA` a
+    court de PP au contact renvoyait `attend`, parce que le pas sur la proie echouait.
+    Ce pas-la ne rate plus, il **est** le coup. Le banc qui disait « sans attaque, il
+    attend au lieu de pousser un mur vivant » decrivait exactement ce qu'on venait de
+    corriger : il verifie maintenant qu'il marche dedans, et dans la bonne direction.
+  - **ET IL FAUT QUE LE JOUEUR L'APPRENNE AU BON MOMENT.** La plaque grise ses boutons
+    sur `reste <= 0` : quatre cases mortes, et rien qui dise qu'un geste reste.
+    `djPlusDePP` pose une ligne de journal **a l'instant exact** ou la derniere case se
+    vide — et une seule fois, la branche `attaque` ne repassant plus ensuite.

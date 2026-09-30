@@ -794,7 +794,13 @@ function djDegats(att, def, mv, chart, r, meteo, crit) {
   // tiers de PV, et Cran tant qu'il porte un statut. Un facteur de plus dans la meme
   // chaine — pas une addition a part, sinon il vaudrait beaucoup sur un petit coup.
   var don = djTalentDegats(att, mv);
-  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD * cc * don / y
+  /* L'ATTAQUE NORMALE NE VAUT QU'UNE FRACTION. Elle ne coute pas de PP et on l'a
+   * toujours : a puissance seule elle aurait tape aux quatre cinquiemes d'une Charge,
+   * la puissance s'AJOUTANT ici au lieu de multiplier. Un facteur, donc, dans la meme
+   * chaine que le type et la meteo — et non un rabais sur la puissance, qui ne rabat
+   * rien. */
+  var nu = mv.deBase ? DJ_COUP_PART : 1;
+  var pts = Math.round(base * eff * stab * ciel * tenuA * tenuD * cc * don * nu / y
     * (0.9 + 0.2 * (r === undefined ? 0.5 : r)));
   // un coup fait toujours AU MOINS un point, comme chez eux : un adversaire trop
   // blinde se combat lentement, il ne devient jamais invulnerable.
@@ -1165,9 +1171,21 @@ function djAgit(e, a, choix) {
       // ON PAIE EN MARCHANT DEDANS, comme on reveille un dormeur : le donjon entier se
       // joue au pas, un ecran de caisse serait la seule chose qui n'en soit pas.
       if (la.marchand) { djPaie(e, a); return; }
-      // On ne traverse pas : marcher dans un ennemi, c'est le frapper de sa premiere
-      // attaque. Sans ca, il faudrait viser un bouton pour un coup de museau.
-      if (la.k !== a.k) djFrappe(e, a, la, a.moves[0]);
+      /* ON NE TRAVERSE PAS : marcher dans un ennemi, c'est le frapper — de l'ATTAQUE
+       * NORMALE, celle qui ne coute pas de PP et qu'on garde jusqu'au bout de la
+       * descente. C'etait `a.moves[0]` : la premiere case de la plaque partait donc
+       * GRATUITEMENT a chaque pas dans un ennemi, PP a zero comprise et attaque coupee
+       * comprise — un bouton « frapper sans payer » que personne n'avait demande, et
+       * qui tirait au hasard Charme ou un rayon de dix cases selon l'espece.
+       *
+       * L'ELAN PART AUSSI (`frappeT`), et il ne partait pas : le coup enlevait des
+       * points de vie sans que le sprite bouge, et `djPas` ne comptait pas ce coup-la
+       * dans l'echelonnement — deux coups du meme tour se superposaient des qu'un des
+       * deux etait un pas dans l'ennemi. */
+      if (la.k !== a.k) {
+        a.frappeT = Date.now() + (e.retard || 0); a.frappeD = a.dir;
+        djFrappe(e, a, la, djCoupDeBase(a));
+      }
       return;
     }
     a.ax = a.x; a.ay = a.y; a.at = Date.now();
@@ -1202,8 +1220,15 @@ function djAgit(e, a, choix) {
     // case sans savoir d'ou ils viennent.
     if (!mv || mv.reste <= 0 || mv.off) return;
     var cibles = djCibles(e, a, mv);
-    if (!cibles.length) { djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; return; }
+    if (!cibles.length) {
+      djDit(e, a.nom + ' frappe dans le vide.', ''); mv.reste--; djPlusDePP(e, a); return;
+    }
     mv.reste--;
+    /* LE MOT QUI EVITE L'IMPASSE. Quand la derniere case se vide, la plaque n'a plus que
+     * quatre boutons gris (`b.disabled` sur `reste <= 0`) et RIEN ne dit qu'il reste un
+     * geste. Il tombe ici, a l'instant exact ou ca arrive, et une seule fois : la case
+     * suivante ne partira plus, `reste <= 0` la renvoie en tete de branche. */
+    djPlusDePP(e, a);
     /* ON SE TOURNE VERS SA CIBLE. L'elan partait dans la direction ou le Pokemon
      * REGARDAIT — celle de son dernier pas —, et le sprite montrait cette direction-la.
      * On pouvait donc frapper l'ennemi qui est a l'est en se jetant vers le nord, dos
@@ -1355,6 +1380,71 @@ function djCibles(e, a, mv) {
 function djDelta(ligne) {
   var t = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
   return t[ligne] || [0, 1];
+}
+
+/* ==================================================== L'ATTAQUE NORMALE ======
+ * CE QU'ON FAIT QUAND ON N'A PLUS RIEN. Les quatre cases de la plaque se vident — vingt
+ * PP par attaque, une descente de neuf etages — et il ne restait alors RIEN : quatre
+ * boutons gris, un ennemi colle, et pas un geste qui enleve un point de vie. C'est le
+ * trou que Donjon Mystere bouche avec l'attaque du bouton A, qui ne coute pas de PP et
+ * qu'on garde jusqu'au bout.
+ *
+ * ELLE NE SE LANCE PAS PAR UN BOUTON : ON MARCHE DANS L'ENNEMI. C'est deja le geste du
+ * jeu d'origine, et c'est le seul qui n'ajoute pas une cinquieme case a une plaque qui
+ * se dispute deja ses deux cents pixels. Elle part donc QU'IL RESTE DES PP OU NON — un
+ * pas vers un voisin hostile est toujours un coup, jamais une traversee.
+ *
+ * TROIS DECISIONS QUI NE SE DEVINENT PAS.
+ *
+ *   1. ELLE VAUT MOINS D'UN TIERS D'UNE VRAIE ATTAQUE (`DJ_COUP_PART`), et la puissance
+ *      ne suffisait pas a l'obtenir. Dans la formule de Donjon Mystere la puissance
+ *      s'AJOUTE (`(A + P) x 0,6`) au lieu de multiplier : entre une puissance de 1 et
+ *      les 6 de Charge il n'y a que trois points d'ecart, le gros du degat venant du
+ *      terme de niveau. Une attaque normale a puissance 1 aurait donc tape aux quatre
+ *      cinquiemes de Charge, gratuitement et sans fin — les PP n'auraient plus servi a
+ *      rien. C'est une FRACTION qu'il faut, pas une petite puissance.
+ *   2. ELLE NE RATE JAMAIS (`pr: 100`). C'est le dernier recours : un dernier recours
+ *      qui echoue une fois sur vingt rend des tours ou il n'existe litteralement aucun
+ *      geste utile. Tout le reste du tirage de precision lui passe dessus (confusion
+ *      comprise : celle-la est un statut, pas un defaut de l'attaque).
+ *   3. ELLE EST DE TYPE NORMAL, donc elle porte le STAB de ceux qui le sont et se fait
+ *      renvoyer par la roche et l'acier. Sans type, l'impact serait dessine en
+ *      `#141c28` — la couleur des inconnus, soit un eclat noir sur un fond noir — et
+ *      elle echapperait a la table des types, la seule chose que le joueur lit pour
+ *      choisir ou frapper.
+ *
+ * Elle n'a pas de PP et personne ne les depense : `reste` est la parce que tout le reste
+ * du code lit ce champ, pas parce qu'il descend.
+ */
+// MESURE, sur un heros contre un ennemi de son etage : dix coups de base au premier
+// palier, vingt-deux au dernier, la ou Charge — la plus faible des vraies attaques — en
+// demande trois puis sept. Soit UN TIERS d'elle, partout. Assez pour achever un blesse
+// et se replier vers l'escalier, jamais assez pour que les PP cessent d'etre un budget.
+var DJ_COUP_PART = 0.35;
+
+var DJ_COUP = {
+  id: 'coup', nom: 'Attaque normale', type: 'Normal', cat: 'phy', p: 1,
+  pp: 1, reste: 1, niv: 0, portee: DJ_P_DEVANT, tous: 0, y: 1,
+  statut: '', crans: null, pr: 100, off: 0,
+  // LE DRAPEAU QUE LIT `djDegats`, et le seul endroit ou l'attaque normale differe d'une
+  // autre : un facteur de plus dans la meme chaine que le type, le STAB et la meteo.
+  deBase: 1,
+};
+
+/** L'attaque qu'on a toujours, celle du pas dans l'ennemi. */
+function djCoupDeBase(a) { return DJ_COUP; }
+
+/** Plus une seule attaque a lancer : c'est le moment ou l'attaque normale devient tout. */
+function djSansPP(a) {
+  var m = (a && a.moves) || [];
+  for (var i = 0; i < m.length; i++) { if (m[i] && m[i].reste > 0) return false; }
+  return true;
+}
+
+/** ... et le mot qu'il faut a cet instant-la : on n'est pas desarme, on marche dedans. */
+function djPlusDePP(e, a) {
+  if (!a || a.k !== 'joueur' || !djSansPP(a)) return;
+  djDit(e, a.nom + " n'a plus de PP — marche dans un ennemi pour le frapper.", 'mal');
 }
 
 function djFrappe(e, a, c, mv) {
@@ -1581,12 +1671,13 @@ function djIA(e, a) {
       if (a.moves[k] && a.moves[k].reste > 0) pretes.push(k);
     }
     if (pretes.length) return { t: 'attaque', i: pretes[Math.floor(Math.random() * pretes.length)] };
-    // Plus rien a lancer : on pousse. Si la case est prise — et elle l'est, la proie
-    // est dessus — c'est un tour d'attente, pas un pas rate.
+    /* PLUS RIEN A LANCER : IL MARCHE DEDANS. C'etait un tour d'ATTENTE — le pas sur la
+     * proie echouait, la case etant occupee par elle, et un pas rate est malhonnete.
+     * Depuis l'attaque normale ce pas-la n'echoue plus : c'est le coup qu'on a toujours,
+     * et l'ennemi y a droit comme nous. Sans ca, un adversaire a court de PP redevenait
+     * la statue collee au heros — la meme qu'on avait chassee, par l'autre bout. */
     var px = Math.sign(proie.x - a.x), py = Math.sign(proie.y - a.y);
-    if (!djPassable(e, a.x + px, a.y + py) || djActeurEn(e, a.x + px, a.y + py)) {
-      return { t: 'attend' };
-    }
+    if (!djPassable(e, a.x + px, a.y + py)) return { t: 'attend' };
     return { t: 'pas', dx: px, dy: py };
   }
   /* IL TIRE, S'IL SAIT TIRER. Sans ca la portee serait un bouton « gagner » reserve au
