@@ -26,6 +26,16 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     divergeraient au premier critique, il faut donc un seul cerveau. Et ce cerveau ne
     peut pas etre la tablette — Safari suspend le JavaScript d'un onglet des qu'elle se
     verrouille, la partie se figerait chaque fois qu'Antoine la pose.
+  - **UNE MODIFICATION DES REGLES NE PART PAS EN LIGNE TOUTE SEULE** (30 septembre
+    2026). `public/jeu/*.js` est servi **du disque et sans cache** : l'arcade a le
+    nouveau code des qu'on recharge la page, et c'est ce qui trompe. Le salon, lui, lit
+    ces memes fichiers **UNE FOIS, au demarrage** (`P.ctx = DUO.charge()` dans
+    `bin/duo.js`, volontairement : l'ecran d'attente doit pouvoir annoncer la forme du
+    donjon des l'accueil). Un `duo.service` qui tourne depuis la veille joue donc encore
+    les regles de la veille, pendant que l'arcade joue les neuves — deux comportements
+    pour un meme code, et rien a l'ecran qui l'explique. Toute modification de
+    `donjon-regles.js` ou `donjon-rendu.js` se termine par **`sudo systemctl restart
+    duo.service`**. `pd.service`, lui, n'a rien a relancer pour ca.
   - **AUCUNE REGLE N'EST REECRITE.** `lib/duo.js` charge `donjon-regles.js` et
     `donjon-rendu.js` dans un `vm` et les appelle tels quels. Le decor est dans
     `rendu.js` mais `djPose` s'en sert (`djBiome`, `djPassable`) : il faut charger les
