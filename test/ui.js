@@ -97,9 +97,6 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
   'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
-  // le temoin d'inclinaison du stylet : ses noeuds doivent etre STABLES, le banc
-  // relit ce que `penPaint` y a ecrit
-  'penTilt', 'ptDeg', 'ptAz', 'ptP', 'ptSrc', 'ptNeedle',
   'safeTop']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
@@ -2597,95 +2594,3 @@ setTimeout(() => {
   }
 }, 8600);
 
-// --- 75. L'INCLINAISON DU STYLET ---
-// Deux sources disent la meme chose et aucune n'est garantie : c'est tout le sujet.
-setTimeout(() => {
-  const r = (x) => (x === null ? null : Math.round(x));
-
-  let a = ctx.penAngles({ tiltX: 0, tiltY: 0 });
-  console.log('75a. mine droite : 0 d ecart a la verticale :', r(a.incl) + ' deg',
-    r(a.incl) === 0 ? 'OK' : 'KO');
-
-  a = ctx.penAngles({ tiltX: 60, tiltY: 0 });
-  console.log('75b. penche de 60 vers la droite :', r(a.incl) + ' deg, cap ' + r(a.cap),
-    r(a.incl) === 60 && r(a.cap) === 90 ? 'OK' : 'KO');
-
-  a = ctx.penAngles({ tiltX: 0, tiltY: -45 });
-  console.log('75c. penche vers le HAUT de l ecran : cap 0 :', r(a.incl) + ' deg, cap ' + r(a.cap),
-    r(a.incl) === 45 && r(a.cap) === 0 ? 'OK' : 'KO');
-
-  a = ctx.penAngles({ tiltX: 90, tiltY: 0 });
-  console.log('75d. couche a plat : la tangente infinie ne casse rien :', r(a.incl) + ' deg',
-    r(a.incl) === 90 ? 'OK' : 'KO');
-
-  // les champs modernes passent AVANT les vieux, et ils sont en radians
-  a = ctx.penAngles({ altitudeAngle: Math.PI / 4, azimuthAngle: Math.PI / 2, tiltX: 0, tiltY: 0 });
-  console.log('75e. altitudeAngle l emporte sur tiltX/Y :', r(a.incl) + ' deg, cap ' + r(a.cap)
-    + ', ' + a.src, r(a.incl) === 45 && r(a.cap) === 180 && a.src === 'altitudeAngle' ? 'OK' : 'KO');
-
-  // ni l'un ni l'autre : on ne REND PAS zero, un 0 invente se lirait comme une mesure
-  console.log('75f. aucun champ : pas de mesure, pas de 0 invente :', ctx.penAngles({}),
-    ctx.penAngles({}) === null ? 'OK' : 'KO');
-
-  ctx.penPaint({ pointerType: 'pen', tiltX: 60, tiltY: 0, pressure: 0.42 });
-  console.log('75g. le temoin ecrit l angle, le cap et la pression :',
-    byId.ptDeg.textContent + ' / ' + byId.ptAz.textContent + ' / ' + byId.ptP.textContent,
-    byId.ptDeg.textContent === '60°' && byId.ptAz.textContent === '90°'
-      && byId.ptP.textContent === '0.42' ? 'OK' : 'KO');
-  console.log('75h. ... et s allume :', 'on=' + byId.penTilt._cls.has('on'),
-    byId.penTilt._cls.has('on') ? 'OK' : 'KO');
-  console.log('75i. ... l aiguille pointe le cap, sa longueur dit l inclinaison :',
-    byId.ptNeedle.style.transform,
-    /rotate\(90\.0deg\) scaleY\(0\.7/.test(byId.ptNeedle.style.transform) ? 'OK' : 'KO');
-
-  // UN APPAREIL MUET REND 0, et c'est indiscernable d'un crayon droit : `tiltX`/`tiltY`
-  // existent toujours et valent 0 par defaut. Seule la ligne de diagnostic tranche.
-  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: 0 }, 'pointer');
-  console.log('75j. un survol n affiche pas 0 : il ne mesure rien :',
-    byId.ptDeg.textContent + ' / ' + byId.ptSrc.textContent,
-    byId.ptDeg.textContent === '--'
-      && /pointer survol alt - az - t 0\/0/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
-  // AU CONTACT, un 0 peut etre une vraie mine droite : on le montre, avec son doute
-  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: .5 }, 'pointer');
-  console.log('75j1. ... au contact, le 0 s affiche avec son ? :', byId.ptDeg.textContent,
-    byId.ptDeg.textContent === '0°?' ? 'OK' : 'KO');
-  // une vraie mesure, elle, ne porte pas de ? : c'est tout l'interet de la marque
-  ctx.penPaint({ pointerType: 'pen', tiltX: 30, tiltY: 0, pressure: .4 }, 'pointer');
-  console.log('75j2. ... et une vraie mesure n en porte pas :', byId.ptDeg.textContent,
-    byId.ptDeg.textContent === '30°' ? 'OK' : 'KO');
-
-  // LE TOUCH DE WEBKIT : `altitudeAngle` en radians, `force` au lieu de `pressure`
-  ctx.penPaint({ touchType: 'stylus', altitudeAngle: Math.PI / 6, azimuthAngle: 0, force: 0.8 }, 'touch');
-  console.log('75k. un Touch WebKit se lit sans rien changer :',
-    byId.ptDeg.textContent + ' / p ' + byId.ptP.textContent + ' / ' + byId.ptSrc.textContent,
-    byId.ptDeg.textContent === '60°' && byId.ptP.textContent === '0.80'
-      && /^touch alt 0\.52/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
-
-  // le barrel roll du Pencil Pro : une fois vu, la ligne reste
-  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, twist: 128 }, 'pointer');
-  console.log('75l. un twist non nul fait apparaitre le roll :', byId.ptSrc.textContent,
-    /roll 128/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
-
-  // un contact emet les deux familles : le tactile a la priorite, sinon l'affichage
-  // sauterait d'une source a l'autre a chaque image
-  ctx.penVuTouch({ touches: [{ touchType: 'stylus', altitudeAngle: 0.4, azimuthAngle: 1, force: .5 }] });
-  ctx.penVu({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: .5 });
-  ctx.penPaint({ touchType: 'stylus', altitudeAngle: 0.4, azimuthAngle: 1, force: .5 }, 'touch');
-  console.log('75m. le tactile prime sur le pointeur pendant un contact :', byId.ptSrc.textContent,
-    /^touch /.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
-  console.log('75m2. ... et pas de « roll 0 » la ou le champ n existe pas :',
-    byId.ptSrc.textContent, !/roll/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
-
-  // le doigt sur la pastille ouvre le banc, la mine ne l'ouvre pas : elle MESURE
-  ctx.location.href = '';
-  ctx.penBanc({ pointerType: 'pen' });
-  console.log('75o. la mine ne quitte pas l app :', '"' + ctx.location.href + '"',
-    ctx.location.href === '' ? 'OK' : 'KO');
-  ctx.penBanc({ pointerType: 'touch' });
-  console.log('75p. ... le doigt ouvre le banc du stylet :', ctx.location.href,
-    ctx.location.href === '/stylet.html' ? 'OK' : 'KO');
-
-  ctx.penCache();
-  console.log('75n. deux secondes sans crayon, le temoin s efface :',
-    'on=' + byId.penTilt._cls.has('on'), !byId.penTilt._cls.has('on') ? 'OK' : 'KO');
-}, 8700);
