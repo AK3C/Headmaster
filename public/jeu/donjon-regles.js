@@ -2054,6 +2054,13 @@ function djLance(e, a, mv, cibles, quand) {
   djCoup(e, loin, col, quand, { g: g, sx: a.x, sy: a.y, zig: mv.type === 'Electric' ? 1 : 0 });
 }
 
+/** CE GESTE EST-IL UN DEPART ? Le son ne sonne que ce qui ARRIVE, et le dessin a besoin
+ *  de la meme reponse pour choisir sa duree : un depart vit le temps de son trajet, un
+ *  impact vit `DJ_ELAN`. Elle est ici, et pas dupliquee de part et d'autre. */
+function djGesteDepart(g) {
+  return g === DJ_G_CONE || g === DJ_G_RAYON || g === DJ_G_ONDE;
+}
+
 function djCoup(e, c, couleur, quand, opt) {
   e.coups = e.coups || [];
   var k = { x: c.x, y: c.y, col: couleur || '#fff', t0: quand || Date.now(),
@@ -3046,7 +3053,7 @@ function djSolde(e, gagne) {
  *
  * Huit cases, partagees par l'equipe. Pas seize ni quarante-huit comme dans Explorers :
  * un sac qu'on ne lit plus est un sac qu'on n'ouvre plus, et l'ecran fait la moitie
- * d'une DS. Quatre familles, dix-neuf objets — au-dela, c'est un menu.
+ * d'une DS. Quatre familles, vingt-deux objets — au-dela, c'est un menu.
  *
  * PLUS AUCUN ABSENT. Deux objets tenus ont ete ecrits ici sans etre distribues, faute
  * d'une mecanique a laquelle s'accrocher — les LUNETTES (« ne rate plus jamais »)
@@ -3069,6 +3076,13 @@ function djSolde(e, gagne) {
  * objet du jeu qui parte sans qu'on le choisisse. Au passage, la Graine Bombe a repris
  * son nom de chez eux : EXPLOGRAINE. Son identifiant, lui, ne bouge pas — il est ecrit
  * dans les sauvegardes.
+ *
+ * LES TROIS ORBES NEUFS SUIVENT LA MEME DISCIPLINE, et ils tiennent a la convention de
+ * salle rendue a part (`djOrbeDans`) : le BULDIZORBE repousse les ennemis contre les
+ * murs — c'est l'orbe de repli, il ne blesse personne —, l'ORBE DE PANIQUE pose la
+ * confusion a coup sur, et l'ORBE DE DEMINAGE marque les pieges de la salle comme VUS,
+ * ce qui les desamorce : `djDeclenche` sortait deja sur `p.vu === 2`, l'orbe ne fait que
+ * le faire d'un coup. Celui-la garde son nom de chez eux, les trois premiers le leur.
  */
 var DJ_SAC_CASES = 8;
 
@@ -3092,6 +3106,13 @@ var DJ_OBJETS = {
   osommeil: { f: 'orbe', nom: 'Orbe de Sommeil', col: '#8a7ad6', d: 'endort la salle' },
   orappel: { f: 'orbe', nom: 'Orbe de Rappel', col: '#bc8cff', d: 'rappelle l’équipe à soi' },
   ovision: { f: 'orbe', nom: 'Orbe de Vision', col: '#d9d2b0', d: 'révèle l’étage' },
+  // LE BULDIZORBE GARDE SON NOM DE CHEZ EUX, les trois premiers le leur : on ne renomme
+  // pas trois orbes pour l'harmonie d'une liste que personne ne lit en entier.
+  obuldi: { f: 'orbe', nom: 'Buldizorbe', col: '#4cc2ff', d: 'repousse la salle contre les murs' },
+  // SA COULEUR EST CELLE DE LA CONFUSION (`DJ_STATUTS.confus`), comme la griffe porte
+  // celle du nombre critique : l'orbe dit ce qu'il pose avant qu'on le ramasse.
+  opanique: { f: 'orbe', nom: 'Orbe de Panique', col: '#f76f88', d: 'rend la salle confuse' },
+  odemine: { f: 'orbe', nom: 'Orbe de Déminage', col: '#5fa8b0', d: 'désamorce les pièges de la salle' },
   // LES OBJETS TENUS : un par heros, pris dans le sac, et ils ne s'empilent pas.
   bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de dégâts donnés' },
   ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
@@ -3127,7 +3148,7 @@ var DJ_TIRAGE = [
   'oran', 'oran', 'oran', 'sitrus', 'pecha', 'lechi',
   'bombe', 'petri', 'reveil', 'vol', 'reani',
   'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes', 'piece', 'griffe',
-  'osommeil', 'orappel', 'ovision',
+  'osommeil', 'orappel', 'ovision', 'obuldi', 'opanique', 'odemine',
 ];
 
 /** Un objet neuf. L'echarpe tire son type ici : il est fige a la fabrication, sinon
@@ -3193,16 +3214,23 @@ function djRamasse(e, a, x, y) {
   return true;
 }
 
-/** La salle d'un acteur, ou ses voisins s'il est dans un couloir : c'est la portee
- *  d'un orbe, et c'est la meme convention que les attaques de salle. */
-function djOrbeCibles(e, a, ennemisSeuls) {
+/** LA PORTEE D'UN ORBE, EN UNE SEULE CONVENTION : la salle de celui qui l'utilise, ou
+ *  ses huit voisins s'il est dans un couloir — la meme que les attaques de salle. Elle
+ *  est rendue a part depuis que l'Orbe de Deminage vise des CASES et non des acteurs :
+ *  deux ecritures de la meme regle finissent toujours par diverger d'une case. */
+function djOrbeDans(e, a, x, y) {
   var s = (typeof djSalleDe === 'function') ? djSalleDe(e, a) : null;
+  if (!s) return Math.max(Math.abs(x - a.x), Math.abs(y - a.y)) <= 1;
+  return x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+}
+
+/** Ceux qu'un orbe attrape dans cette portee-la. */
+function djOrbeCibles(e, a, ennemisSeuls) {
   return (e.acteurs || []).filter(function (c) {
     if (c === a || c.pv <= 0 || djNeutre(c)) return false;
     if (ennemisSeuls && c.k !== 'ennemi') return false;
     if (!ennemisSeuls && c.k !== a.k) return false;
-    if (!s) return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
-    return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
+    return djOrbeDans(e, a, c.x, c.y);
   });
 }
 
@@ -3245,6 +3273,7 @@ function djReanime(e, c) {
   return false;
 }
 
+var DJ_BULDI_PAS = 4;   // quatre cases au plus : de quoi se degager, pas de quoi vider la salle
 var DJ_LECHI_PP = 10;   // la moitie d'une attaque, qui en porte une vingtaine
 
 /**
@@ -3374,6 +3403,59 @@ function djUtilise(e, a, i) {
     var vise = djOrbeCibles(e, a, true);
     vise.forEach(function (c) { c.dort = 4; });
     djDit(e, 'L’Orbe de Sommeil endort ' + (vise.length || 'aucun') + ' ennemi(s).', 'bien');
+  } else if (o.t === 'obuldi') {
+    /* LE BULDIZORBE POUSSE DEPUIS CELUI QUI L'UTILISE : chacun part DROIT DEVANT par
+     * rapport a lui, jusqu'au mur, a un autre corps ou a quatre cases. C'est l'orbe de
+     * repli — on ne blesse personne, on fait de la place. Lui donner des degats en
+     * ferait un doublon de l'Explograine, et un orbe qui tue n'aurait plus de raison
+     * d'etre rare : il serait obligatoire.
+     *
+     * IL REPOSE, IL NE FAIT PAS GLISSER (`djTeleporte`). `djOu` interpole entre `ax/ay`
+     * et `x/y` : quatre cases d'un coup se joueraient comme une traversee de la salle,
+     * exactement le piege de la Graine de Vol et du teleporteur. */
+    var pousses = 0;
+    djOrbeCibles(e, a, true).forEach(function (c) {
+      var dx = Math.sign(c.x - a.x), dy = Math.sign(c.y - a.y);
+      if (!dx && !dy) return;
+      var nx = c.x, ny = c.y, bouge = 0;
+      for (var k = 0; k < DJ_BULDI_PAS; k++) {
+        var tx = nx + dx, ty = ny + dy;
+        if (!djPassable(e, tx, ty) || djActeurEn(e, tx, ty)) break;
+        nx = tx; ny = ty; bouge++;
+      }
+      if (!bouge) return;
+      djTeleporte(c, nx, ny);
+      pousses++;
+    });
+    djDit(e, 'Le Buldizorbe balaie la salle — ' + (pousses || 'aucun')
+      + ' ennemi(s) repoussé(s).', 'bien');
+  } else if (o.t === 'opanique') {
+    /* A COUP SUR, comme la Petrigraine : les 15 % de `DJ_STATUT_CHANCE` sont le tirage
+     * d'une ATTAQUE. Un orbe a 260 P qui affole une salle une fois sur sept serait une
+     * case de sac perdue sans rien a en apprendre. `djStatutPose` refuse ceux qui
+     * portent deja un statut — on n'en cumule jamais deux —, d'ou le compte. */
+    var fous = 0;
+    djOrbeCibles(e, a, true).forEach(function (c) {
+      if (djStatutPose(e, c, 'confus', 0)) fous++;
+    });
+    djDit(e, 'L’Orbe de Panique affole ' + (fous || 'aucun') + ' ennemi(s).', 'bien');
+  } else if (o.t === 'odemine') {
+    /* DECOUVRIR UN PIEGE, C'EST LE DESAMORCER — la regle existait deja : `djDeclenche`
+     * sort tout de suite sur `p.vu === 2`, et c'est ce qui fait qu'on ne retombe jamais
+     * deux fois dans le meme. L'orbe ne fait donc rien de neuf, il le fait d'un coup et
+     * SUR LA SALLE : sur l'etage entier il remplacerait la prudence par un achat. */
+    var vus = 0;
+    var pieges = e.pieges || {};
+    Object.keys(pieges).forEach(function (cle) {
+      var b = cle.split(',');
+      if (!djOrbeDans(e, a, +b[0], +b[1])) return;
+      if (pieges[cle].vu === 2) return;
+      pieges[cle].vu = 2;
+      vus++;
+    });
+    djDit(e, vus
+      ? ('L’Orbe de Déminage découvre ' + vus + ' piège(s) — ils ne partiront plus.')
+      : 'L’Orbe de Déminage ne trouve aucun piège ici.', vus ? 'bien' : '');
   } else if (o.t === 'orappel') {
     var libres = djAutour(e.carte, a.x, a.y).filter(function (q) {
       return djPassable(e, q.x, q.y) && !djActeurEn(e, q.x, q.y);

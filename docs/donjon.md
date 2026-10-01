@@ -677,11 +677,31 @@ A lire avant de toucher a `public/jeu/*.js`.
   Vive-Attaque, par ordre alphabetique.
 
 - **LE SAC EST D'EQUIPE, HUIT CASES, ET IL COUTE LE TOUR** (objectifs 2 et 6). Le
-  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : quatre baies, cinq graines, trois
+  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : quatre baies, cinq graines, six
   orbes, sept objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
   `djAgit` juste AVANT `djDeclenche` — un piege peut teleporter, et l'objet de la case
   qu'on vient de quitter serait perdu sans qu'on l'ait vu) ; sac plein, on ne ramasse
   pas et **le journal le dit**, sinon on croit avoir pris.
+  - **UN ORBE EST UN EFFET DE SALLE, ET LA PORTEE S'ECRIT UNE SEULE FOIS**
+    (`djOrbeDans` : la salle de celui qui l'utilise, ou ses huit voisins dans un
+    couloir). Elle a ete sortie de `djOrbeCibles` le jour ou l'Orbe de Deminage est
+    arrive : lui vise des **cases**, les autres des **acteurs**, et deux ecritures de la
+    meme regle finissent toujours par diverger d'une case sans que personne le voie.
+  - **LE BULDIZORBE REPOUSSE, IL NE BLESSE PAS** : chaque ennemi de la salle part dans
+    **son** axe — celui qui va du lanceur a lui, diagonale comprise — jusqu'au mur, a un
+    autre corps, ou a quatre cases (`DJ_BULDI_PAS`). C'est l'orbe de repli ; lui donner
+    des degats en ferait un doublon de l'Explograine, et un orbe qui tue cesse d'etre
+    rare, il devient obligatoire. Il **repose** (`djTeleporte`) et ne fait pas glisser :
+    `djOu` interpole entre `ax/ay` et `x/y`, quatre cases d'un coup se joueraient comme
+    une traversee de la salle. Meme piege que la Graine de Vol.
+  - **L'ORBE DE PANIQUE POSE LA CONFUSION A COUP SUR** sur toute la salle, comme la
+    Petrigraine : les 15 % de `DJ_STATUT_CHANCE` sont le tirage d'une ATTAQUE, pas d'un
+    objet a 260 P qu'on depense. Sa couleur est celle du statut (`DJ_STATUTS.confus`),
+    comme la Griffe Rasoir porte celle du nombre critique.
+  - **L'ORBE DE DEMINAGE NE FAIT RIEN DE NEUF** : il marque les pieges de la salle comme
+    **vus**, et `djDeclenche` sortait deja sur `p.vu === 2` — decouvrir un piege, c'est
+    le desamorcer, c'est ce qui fait qu'on ne retombe jamais deux fois dans le meme. Il
+    s'arrete a la SALLE : sur l'etage entier il remplacerait la prudence par un achat.
   - **LA REANIGRAINE EST LE SEUL OBJET QUI PART SANS QU'ON LE CHOISISSE**
     (`djReanime`, appelee dans `djFrappe` juste apres la ligne du K.O.). C'est l'objet de
     Donjon Mystere, celui qui fait descendre un etage de plus : il attend dans le sac et

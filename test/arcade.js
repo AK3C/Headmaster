@@ -1287,6 +1287,52 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       pvAvant + ' -> ' + mechant.pv + ' PV, le heros est reste en ' + etat.acteurs[0].x,
       mechant.pv < pvAvant && etat.acteurs[0].x === mechant.x - 1);
 
+    /* ET LE GESTE PART DANS UN VRAI TOUR. `test/duo.js` verrouille le mappage et le
+     * reseau ; ce qui se verifie ICI, c'est le chemin complet du jeu LOCAL —
+     * `djAgit` → `djLance` → `djFrappe` —, le seul endroit ou `cibles` est vraiment
+     * calcule. Un `djLance` oublie dans `djAgit` passerait tous les bancs d'unite et ne
+     * dessinerait jamais rien dans l'arcade. */
+    ok('un pas dans l ennemi pose une GRIFFURE, pas un anneau',
+      (etat.coups || []).slice(-1)[0].g, 'griffe');
+
+    /* LA SEISME SE JOUE SUR UN ETAT PRETE PUIS RENDU : le heros retrouve son moveset et
+     * l'ennemi du fond repart, sinon les controles d'apres jouent avec une attaque de
+     * salle et un combattant de plus qu'ils n'attendent. */
+    const hero = etat.acteurs[0];
+    const seisme = { id: 'seisme', nom: 'Séisme', type: 'Ground', cat: 'phy', p: 5,
+      pp: 10, reste: 10, portee: ctx.DJ_P_SALLE, tous: 0, y: 1, pr: 100, crans: null, statut: '' };
+    const loin = perso('gnark', 5, 'ennemi', 0);
+    loin.x = hero.x + 4; loin.y = hero.y;
+    etat.acteurs.push(loin);
+    const gardeMv = hero.moves[0];
+    hero.moves[0] = seisme;
+    etat.coups = [];
+    const vraiLance = ctx.djLance; let vuLance = 0;
+    ctx.djLance = function (...A) {
+      vuLance++;
+      const avant = (A[0].coups || []).length;
+      const r = vraiLance.apply(null, A);
+      console.log('  [diag] djLance: e===etat', A[0] === etat, '| geste', ctx.djGesteLance(A[2]),
+        '| coups', avant, '->', (A[0].coups || []).length, '| DJ_G_ONDE', ctx.DJ_G_ONDE);
+      return r;
+    };
+    ctx.djAgit(etat, hero, { t: 'attaque', i: 0 });
+    ctx.djLance = vraiLance;
+    const gestes = (etat.coups || []).map((k) => k.g);
+    console.log('  [diag] djLance appele', vuLance, 'fois · coups =', JSON.stringify(etat.coups.map(k=>[k.g,k.x,k.y])));
+    ok('une attaque de salle pose UNE onde et des impacts',
+      gestes.join(',') + ' | SALLE=' + ctx.DJ_P_SALLE + ' lance=' + ctx.djGesteLance(seisme)
+      + ' cibles=' + ctx.djCibles(etat, hero, seisme).length,
+      gestes.filter((g) => g === 'onde').length === 1 && gestes.includes('sol'));
+    // L'ONDE BALAIE : le voisin s'allume avant celui du fond de la salle.
+    const impacts = (etat.coups || []).filter((k) => k.g === 'sol');
+    ok('... et l impact du fond de la salle attend que l onde y arrive',
+      impacts.length > 1 ? Math.max(...impacts.map((k) => k.t0)) > Math.min(...impacts.map((k) => k.t0)) : 'une seule cible',
+      impacts.length > 1 ? true : 'une seule cible');
+    hero.moves[0] = gardeMv;
+    etat.acteurs.splice(etat.acteurs.indexOf(loin), 1);
+    etat.coups = [];
+
     // LES PP : un bouton vide ne lance rien.
     const h = etat.acteurs[0];
     h.moves[0].reste = 0;
@@ -6277,6 +6323,80 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + ' · griffe ' + ctx.djPrix({ t: 'griffe' }),
         ctx.djPrix({ t: 'petri' }) === 90 && ctx.djPrix({ t: 'reani' }) === 400
           && ctx.djPrix({ t: 'griffe' }) === 350);
+    }
+
+    /* ------------------------------------------------------------ les trois orbes neufs
+     *
+     * Un orbe est un effet de SALLE, et c'est toujours la que ca se casse : la portee.
+     * Elle est maintenant ecrite une seule fois (`djOrbeDans`) parce que le Deminage
+     * vise des CASES quand les autres visent des acteurs — deux ecritures de la meme
+     * regle finissent par diverger d'une case, et personne ne le verrait. */
+    {
+      const e = neuf();
+      const moi = perso('pikachu', 14, 'joueur', 1);
+      const ami = perso('totodile', 14, 'joueur', 2);
+      const lui = perso('gnark', 10, 'ennemi', 0);
+      const autre = perso('gnark', 10, 'ennemi', 0);
+      const pose2 = (p2, x, y) => { p2.x = x; p2.y = y; p2.ax = x; p2.ay = y; return p2; };
+      pose2(moi, 3, 2); pose2(ami, 3, 3); pose2(lui, 4, 2); pose2(autre, 5, 3);
+      e.acteurs.push(moi, ami, lui, autre);
+      lui.at = Date.now();
+
+      e.sac = [{ t: 'obuldi' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      /* CHACUN PART DANS SON AXE, celui qui va de l'utilisateur a lui : l'ennemi colle
+       * file plein est sur quatre cases, celui qui est en biais part en DIAGONALE et le
+       * mur du fond l'arrete au bout d'une. C'est voulu — une poussee qui remettrait
+       * tout le monde en ligne droite serait un rangement, pas un souffle. */
+      ok('le buldizorbe repousse chacun dans son axe, jusqu a quatre cases ou au mur',
+        'colle en 4,2 -> ' + lui.x + ',' + lui.y + ' · en biais 5,3 -> '
+          + autre.x + ',' + autre.y,
+        lui.x === 8 && lui.y === 2 && autre.x === 6 && autre.y === 4);
+      /* ET IL REPOSE, IL NE FAIT PAS GLISSER : `djOu` interpole entre `ax/ay` et `x/y`,
+       * donc quatre cases se joueraient comme une traversee de la salle. */
+      ok('... en reposant, pas en glissant — meme piege que la graine de vol',
+        'at = ' + lui.at + ' · depart recale en ' + lui.ax + ',' + lui.ay,
+        lui.at === 0 && lui.ax === lui.x && lui.ay === lui.y);
+      ok('... et l ami, lui, n a pas bouge : un orbe hostile ne vise que les ennemis',
+        'ami en ' + ami.x + ',' + ami.y, ami.x === 3 && ami.y === 3);
+
+      // UN CORPS SUR LE CHEMIN ARRETE LA POUSSEE : on repousse, on ne traverse pas.
+      pose2(lui, 4, 2); pose2(autre, 6, 2);
+      e.sac = [{ t: 'obuldi' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('... un corps sur le chemin arrete la poussee',
+        'colle -> ' + lui.x + ',' + lui.y + ' · celui de devant -> ' + autre.x + ',' + autre.y,
+        lui.x === 5 && autre.x === 10);
+
+      /* LA PANIQUE POSE A COUP SUR — les 15 % sont le tirage d'une ATTAQUE, un orbe a
+       * 260 P ne se rate pas — et ne touche QUE les ennemis. */
+      pose2(lui, 4, 2); pose2(autre, 5, 3);
+      lui.statut = null; autre.statut = null; ami.statut = null;
+      e.sac = [{ t: 'opanique' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('l orbe de panique affole TOUTE la salle, et a coup sur',
+        'ennemis : ' + [lui, autre].map((c) => (c.statut || {}).t || 'rien').join(' + ')
+          + ' · ami : ' + ((ami.statut || {}).t || 'rien'),
+        (lui.statut || {}).t === 'confus' && (autre.statut || {}).t === 'confus'
+          && !ami.statut);
+
+      /* LE DEMINAGE MARQUE LES PIEGES COMME VUS, ce qui les DESAMORCE : `djDeclenche`
+       * sortait deja sur `vu === 2`. Et il s'arrete a la salle — sur l'etage entier il
+       * remplacerait la prudence par un achat. */
+      e.pieges = { '5,2': { t: 'pics', vu: 0 }, '13,5': { t: 'pics', vu: 0 } };
+      e.sac = [{ t: 'odemine' }];
+      e.journal = [];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('l orbe de deminage desamorce les pieges de la salle, et eux seuls',
+        'dans la salle : vu ' + e.pieges['5,2'].vu + ' · dehors : vu ' + e.pieges['13,5'].vu,
+        e.pieges['5,2'].vu === 2 && e.pieges['13,5'].vu === 0);
+      const avant = moi.pv;
+      ctx.djDeclenche(e, moi, 5, 2);
+      ok('... et un piege desamorce ne part plus quand on marche dessus',
+        'pv ' + avant + ' -> ' + moi.pv, moi.pv === avant);
+      ok('... les trois se paient le prix de leur famille, 260 P',
+        [ 'obuldi', 'opanique', 'odemine' ].map((t) => ctx.djPrix({ t })).join(' · '),
+        [ 'obuldi', 'opanique', 'odemine' ].every((t) => ctx.djPrix({ t }) === 260));
     }
 
     // ------------------------------------------------ ce qu'un objet tenu change
