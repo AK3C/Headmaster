@@ -677,11 +677,35 @@ A lire avant de toucher a `public/jeu/*.js`.
   Vive-Attaque, par ordre alphabetique.
 
 - **LE SAC EST D'EQUIPE, HUIT CASES, ET IL COUTE LE TOUR** (objectifs 2 et 6). Le
-  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : quatre baies, trois graines, trois
-  orbes, six objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
+  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : quatre baies, cinq graines, trois
+  orbes, sept objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
   `djAgit` juste AVANT `djDeclenche` — un piege peut teleporter, et l'objet de la case
   qu'on vient de quitter serait perdu sans qu'on l'ait vu) ; sac plein, on ne ramasse
   pas et **le journal le dit**, sinon on croit avoir pris.
+  - **LA REANIGRAINE EST LE SEUL OBJET QUI PART SANS QU'ON LE CHOISISSE**
+    (`djReanime`, appelee dans `djFrappe` juste apres la ligne du K.O.). C'est l'objet de
+    Donjon Mystere, celui qui fait descendre un etage de plus : il attend dans le sac et
+    n'existe qu'a l'instant ou un heros tombe. **Elle releve a PLEINE VIE et efface le
+    statut** — relever a trois points de vie rend le tour suivant identique au precedent,
+    on retombe, et la graine est partie pour une ligne de journal. **Elle ne sauve que
+    l'equipe** (`k === 'joueur'`) : le sac est a nous. **Elle refuse d'etre croquee**
+    (`djUtilise` sort AVANT le `splice`) et le dit, sinon elle partirait sans rien faire.
+    Et elle se paie **400 P**, hors du prix de sa famille : a 90 P on en garderait trois
+    en permanence et tomber ne voudrait plus rien dire. `djFrappe` est le seul endroit ou
+    un heros peut tomber — les pieges et les statuts s'arretent a 1 PV.
+  - **LA PETRIGRAINE EST LE PENDANT HOSTILE DE L'EXPLOGRAINE** : meme geste, meme case
+    d'en face, un statut au lieu des degats. Elle pose la paralysie **a coup sur** (le
+    zero passe a `djStatutPose`) — les 15 % sont le tirage d'une ATTAQUE, et une graine
+    qu'on depense ne se rate pas. Sur un ennemi deja marque elle ne cumule pas, **et le
+    journal le dit** : sans cette ligne elle se lit comme une graine qui ne marche pas.
+  - **LA GRIFFE RASOIR DOUBLE LE CRITIQUE** (`djCritChance`, `DJ_CRIT_GRIFFE`) : 12 %
+    deviennent 24 %, un coup sur quatre au lieu d'un sur huit. Elle double et n'ajoute
+    pas : +5 points donnerait 17 %, soit trois descentes avant de s'apercevoir de quoi
+    que ce soit. C'est le seul objet tenu qui touche au HASARD et non aux degats — d'ou
+    `djCritique(r, a)`, qui garde son premier argument pour le banc de la formule.
+  - **LA GRAINE BOMBE S'APPELLE EXPLOGRAINE** depuis le 1er octobre 2026 : c'est la Blast
+    Seed, elle l'a toujours ete. **L'identifiant n'a pas bouge** (`bombe`) — il est ecrit
+    dans les sauvegardes, et le renommer les aurait videes de leurs graines.
   - **LA BAIE LECHI EST LA SEULE CHOSE QUI RENDE DES PP**, et elle VISE TOUTE SEULE
     (`djLechiCase`, `DJ_LECHI_PP` = 10). Rien n'en rendait : les PP d'une descente
     etaient le stock du depart, le seul amortisseur etant l'attaque normale. Trois
