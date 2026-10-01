@@ -2638,18 +2638,37 @@ setTimeout(() => {
     byId.ptNeedle.style.transform,
     /rotate\(90\.0deg\) scaleY\(0\.7/.test(byId.ptNeedle.style.transform) ? 'OK' : 'KO');
 
-  // un appareil qui ne dit rien doit se VOIR : c'est l'interet du temoin
-  ctx.penPaint({ pointerType: 'pen', pressure: 0 });
-  console.log('75j. appareil muet : le temoin le dit au lieu d afficher 0 :',
+  // UN APPAREIL MUET REND 0, et c'est indiscernable d'un crayon droit : `tiltX`/`tiltY`
+  // existent toujours et valent 0 par defaut. Seule la ligne de diagnostic tranche.
+  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: 0 }, 'pointer');
+  console.log('75j. survol muet : 0 affiche, mais la ligne dit d ou il vient :',
     byId.ptDeg.textContent + ' / ' + byId.ptSrc.textContent,
-    byId.ptDeg.textContent === '--' && /pas d inclinaison/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+    byId.ptDeg.textContent === '0°'
+      && /pointer survol alt - az - t 0\/0/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+
+  // LE TOUCH DE WEBKIT : `altitudeAngle` en radians, `force` au lieu de `pressure`
+  ctx.penPaint({ touchType: 'stylus', altitudeAngle: Math.PI / 6, azimuthAngle: 0, force: 0.8 }, 'touch');
+  console.log('75k. un Touch WebKit se lit sans rien changer :',
+    byId.ptDeg.textContent + ' / p ' + byId.ptP.textContent + ' / ' + byId.ptSrc.textContent,
+    byId.ptDeg.textContent === '60°' && byId.ptP.textContent === '0.80'
+      && /^touch alt 0\.52/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
 
   // le barrel roll du Pencil Pro : une fois vu, la ligne reste
-  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, twist: 128 });
-  console.log('75k. un twist non nul fait apparaitre le roll :', byId.ptSrc.textContent,
+  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, twist: 128 }, 'pointer');
+  console.log('75l. un twist non nul fait apparaitre le roll :', byId.ptSrc.textContent,
     /roll 128/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
 
+  // un contact emet les deux familles : le tactile a la priorite, sinon l'affichage
+  // sauterait d'une source a l'autre a chaque image
+  ctx.penVuTouch({ touches: [{ touchType: 'stylus', altitudeAngle: 0.4, azimuthAngle: 1, force: .5 }] });
+  ctx.penVu({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: .5 });
+  ctx.penPaint({ touchType: 'stylus', altitudeAngle: 0.4, azimuthAngle: 1, force: .5 }, 'touch');
+  console.log('75m. le tactile prime sur le pointeur pendant un contact :', byId.ptSrc.textContent,
+    /^touch /.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+  console.log('75m2. ... et pas de « roll 0 » la ou le champ n existe pas :',
+    byId.ptSrc.textContent, !/roll/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+
   ctx.penCache();
-  console.log('75l. deux secondes sans crayon, le temoin s efface :',
+  console.log('75n. deux secondes sans crayon, le temoin s efface :',
     'on=' + byId.penTilt._cls.has('on'), !byId.penTilt._cls.has('on') ? 'OK' : 'KO');
 }, 8700);

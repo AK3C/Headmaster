@@ -1951,6 +1951,61 @@ function djFinEtage(e) {
   if (dessus.length && debout.every(pres)) e.descend = true;
 }
 
+/* ============================================== LE REPOS DE L'ESCALIER =====
+ * LE SEUL ENDROIT OU L'ON SE REFAIT. Il n'y a plus un point de vie qui revienne avec
+ * les tours : descendre un etage rend **20 % de la vie max** et **20 % des PP de
+ * CHAQUE attaque** (`DJ_REPOS_PV`, `DJ_REPOS_PP`). Trois choses que ca change, et
+ * c'est pour elles qu'on l'a fait :
+ *   - le soin se MERITE. On ne l'obtient plus en se plantant dans un couloir vide a
+ *     passer le tour trente fois, mais en descendant — c'est-a-dire en prenant le
+ *     risque que le donjon devienne plus dur ;
+ *   - les PP redeviennent un budget d'ETAGE et non de descente. Un repertoire vide ne
+ *     se traine plus jusqu'au gardien, et l'on peut depenser sa grosse attaque sur un
+ *     etage sans la regretter pendant les huit suivants ;
+ *   - un donjon LONG n'est plus une mort lente. Dix etages sans soin, c'etaient dix
+ *     etages ou la seule courbe possible descendait.
+ *
+ * TROIS PIEGES, tous payes une fois :
+ *   - ON NE SOIGNE PAS UN MORT. Un heros tombe remonte a 30 % (plus bas dans `djPose`)
+ *     parce qu'il est K.O. ; lui ajouter 20 % AVANT le ferait passer a `pv > 0` et il
+ *     perdrait sa reprise — soit un K.O. moins bien traite qu'une egratignure. Le repos
+ *     ne regarde que ceux qui tiennent debout.
+ *   - LE PREMIER ETAGE N'EST PAS UN REPOS. `djPose` fabrique aussi l'etage d'ARRIVEE,
+ *     ou l'on debarque soigne : le plancher a `pv < pvMax` suffit a s'en taire, mais le
+ *     journal, lui, ne doit rien dire du tout — d'ou le `etage > 1`. Une ligne « +0 PV »
+ *     a l'entree d'un donjon ne raconte rien.
+ *   - LE PP SE COMPTE SUR LE MAXIMUM DE L'ATTAQUE, PAS SUR CE QUI MANQUE. 20 % de ce
+ *     qui manque rendrait beaucoup a une attaque vide et rien a une attaque entamee,
+ *     exactement l'inverse de ce qu'on veut ; et l'arrondi monte a **1 au minimum**,
+ *     sinon une attaque a 5 PP (Seisme, Ultralaser) ne reprendrait JAMAIS rien.
+ */
+function djRepos(e, etage) {
+  var bruit = etage > 1;
+  djEquipe(e).forEach(function (a) {
+    /* LE TOMBE SE RELEVE, ET C'EST TOUT CE QU'IL RECOIT. Les deux regles sont
+     * EXCLUSIVES, et vivent ici cote a cote pour qu'on ne puisse plus les appliquer
+     * toutes les deux : 30 % est deja plus que le repos, et cumuler rendrait un K.O.
+     * plus avantageux qu'une egratignure. */
+    if (a.pv <= 0) { a.pv = Math.max(1, Math.round(a.pvMax * 0.3)); return; }
+    var part = (typeof djTenuRepos === 'function') ? djTenuRepos(a) : DJ_REPOS_PV;
+    var avant = a.pv;
+    if (a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + Math.max(1, Math.round(a.pvMax * part)));
+    var pp = 0;
+    (a.moves || []).forEach(function (m) {
+      if (!m || !m.pp) return;
+      var rend = Math.min(m.pp - (m.reste || 0), Math.max(1, Math.round(m.pp * DJ_REPOS_PP)));
+      if (rend > 0) { m.reste = (m.reste || 0) + rend; pp += rend; }
+    });
+    if (!bruit) return;
+    if (a.pv > avant) djFlotte(e, a, '+' + (a.pv - avant), '#7ee07a');
+    if (a.pv > avant || pp > 0) {
+      djDit(e, a.nom + ' souffle dans l’escalier.'
+        + (a.pv > avant ? ' +' + (a.pv - avant) + ' PV.' : '')
+        + (pp > 0 ? ' +' + pp + ' PP.' : ''), 'bien');
+    }
+  });
+}
+
 function djDit(e, texte, classe) {
   /* UNE REGLE NE CASSE PAS SUR UN ETAT FABRIQUE A LA MAIN. Les bancs montent des parties
    * minimales — une carte, deux acteurs — et toute regle qui se met a PARLER tombait
@@ -3509,7 +3564,7 @@ var DJ_OBJETS = {
   bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de dégâts donnés' },
   ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
   echarpe: { f: 'tenu', nom: 'Écharpe', col: '#d29922', d: '+20 % sur un type' },
-  grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
+  grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'double les PV rendus à l’escalier' },
   // SA COULEUR EST CELLE DU NOMBRE CRITIQUE (`#fff3a0`, dans `djFrappe`) : on reconnait
   // l'objet au ras du sol a ce qu'il fait, sans avoir a marcher dessus pour le lire.
   griffe: { f: 'tenu', nom: 'Griffe Rasoir', col: '#fff3a0', d: 'deux fois plus de critiques' },
@@ -5060,8 +5115,8 @@ function djTotalEquipe(e, niveau) {
  * de l'equipe, au niveau de l'equipe : il est un peu en dessous, jamais au-dessus.
  *
  * Ce n'est pas de la mansuetude, c'est une consequence du reste du jeu. Le heros affronte
- * QUATRE de ces ennemis par etage, l'un apres l'autre, sans rien pour se soigner — la
- * regeneration vaut un point tous les douze tours — et douze etages d'affilee. Un ennemi
+ * QUATRE de ces ennemis par etage, l'un apres l'autre, sans rien pour se soigner EN
+ * COURS D'ETAGE — le repos est l'escalier, pas le temps — et douze etages d'affilee. Un ennemi
  * de couloir a sa force egale ou superieure ne serait pas « difficile », il serait fatal
  * au deuxieme. La profondeur se paie en NOMBRE d'ennemis, en salles monstres et en
  * pieges ; elle ne s'est jamais payee en adversaires plus forts que soi.
@@ -5407,8 +5462,14 @@ function djPose(e, etage) {
       .concat(djAutour(c, depart.x, depart.y).filter(function (q) { return djPassable(e, q.x, q.y); }));
     var p = places[Math.min(i, places.length - 1)];
     a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.choix = null;
-    if (a.pv <= 0) a.pv = Math.max(1, Math.round(a.pvMax * 0.3));   // on remonte K.O. a l'etage suivant
   });
+  /* ET MAINTENANT LE REPOS — relever les tombes, rendre vie et PP a ceux qui tiennent
+   * debout. APRES le placement, et c'est tout l'interet de l'ordre : `djRepos` fait
+   * MONTER un nombre au-dessus de chaque heros soigne (`djFlotte`, qui lit `a.x`/`a.y`),
+   * et avant cette boucle ces coordonnees sont encore celles de l'ESCALIER DE L'ETAGE
+   * QU'ON VIENT DE QUITTER. Le « +28 » serait parti d'une case au hasard de la carte
+   * neuve, loin de l'equipe. */
+  djRepos(e, etage);
   djPieges(e, etage, depart);
   /* LE SAC APPARTIENT A LA DESCENTE, LES OBJETS AU SOL A L'ETAGE. D'ou le `|| []` : il
    * se pose au premier etage et se garde jusqu'au dernier, alors que `e.sol` se refait

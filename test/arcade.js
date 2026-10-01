@@ -4408,6 +4408,86 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('un etage neuf efface les statuts',
         'statut : ' + (h.statut ? h.statut.t : 'aucun'), h.statut === null);
     }
+
+    /* ======================================= LE REPOS DE L'ESCALIER ====
+     * Plus un point de vie ne revient avec les tours : descendre rend 20 % de la vie max
+     * et 20 % des PP de chaque attaque. On mesure les deux sur un vrai `djPose`, et
+     * surtout les deux bords qui annuleraient la regle sans qu'on le voie — le mort
+     * qu'on soignerait a la place de le relever, et l'attaque a 5 PP qui ne reprendrait
+     * jamais rien par l'arrondi.
+     */
+    {
+      const h = perso('pousse', 20, 'joueur', 1);
+      const e = { graine: 71, etage: 2, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], types: {}, palier: 1, acteurs: [h] };
+      ctx.djPose(e, 2);
+      // ON N'ATTEND PLUS SON SOIN : trente tours plantes dans un couloir ne rendent rien.
+      h.pv = 20;
+      const assis = h.pv;
+      for (let i = 0; i < 30; i++) { h.choix = { t: 'attend' }; ctx.djPas(e); }
+      ok('trente tours a attendre ne rendent plus un seul point de vie',
+        assis + ' PV -> ' + h.pv, h.pv === assis);
+
+      h.pv = Math.max(1, h.pvMax - 60);
+      const avantPv = h.pv;
+      ctx.djPose(e, 3);
+      ok('un etage neuf rend 20 % de la vie max',
+        avantPv + ' -> ' + h.pv + ' sur ' + h.pvMax
+          + ' (attendu +' + Math.round(h.pvMax * ctx.DJ_REPOS_PV) + ')',
+        h.pv - avantPv === Math.round(h.pvMax * ctx.DJ_REPOS_PV));
+
+      // ... ET IL LE DIT. Un soin muet se lit comme un bug de degats a l'envers.
+      ok('... et le journal le dit, avec les PV rendus',
+        (e.journal[e.journal.length - 1] || {}).t || '(rien)',
+        /souffle dans l.escalier\. \+\d+ PV/.test(e.journal.map((l) => l.t).join(' ')));
+
+      // IL NE DEPASSE JAMAIS LE MAXIMUM, et il se taira donc a l'etage d'arrivee.
+      h.pv = h.pvMax;
+      ctx.djPose(e, 4);
+      ok('... mais il ne depasse jamais la vie max',
+        h.pv + ' / ' + h.pvMax, h.pv === h.pvMax);
+
+      /* LES PP : 20 % DU MAXIMUM DE CHAQUE ATTAQUE, un au minimum. Une attaque a 5 PP
+       * (Seisme, Ultralaser) donne 1 par arrondi ; sans le plancher elle rendrait 0 et
+       * ne reprendrait JAMAIS rien. */
+      h.pv = h.pvMax - 1;
+      h.moves = [{ nom: 'Charge', pp: 35, reste: 0 }, { nom: 'Séisme', pp: 5, reste: 0 },
+        { nom: 'Vive-Attaque', pp: 30, reste: 30 }];
+      ctx.djPose(e, 5);
+      ok('un etage neuf rend 20 % des PP de CHAQUE attaque',
+        h.moves.map((m) => m.nom + ' ' + m.reste + '/' + m.pp).join(' · '),
+        h.moves[0].reste === Math.round(35 * ctx.DJ_REPOS_PP) && h.moves[1].reste === 1
+          && h.moves[2].reste === 30);
+
+      // LE GRELOT DOUBLE LA PART DE VIE, et ne touche pas aux PP.
+      h.tenu = { t: 'grelot' };
+      h.pv = Math.max(1, h.pvMax - 60);
+      const avantG = h.pv;
+      ctx.djPose(e, 6);
+      ok('... et le grelot de soin double la part de vie rendue',
+        avantG + ' -> ' + h.pv + ' (attendu +' + Math.round(h.pvMax * ctx.DJ_REPOS_PV * 2) + ')',
+        h.pv - avantG === Math.round(h.pvMax * ctx.DJ_REPOS_PV * 2));
+      h.tenu = null;
+
+      /* ON NE SOIGNE PAS UN MORT : il remonte a 30 %, ce qui est PLUS que le repos. Lui
+       * donner ses 20 % d'abord le ferait passer a `pv > 0` et il perdrait sa reprise —
+       * un K.O. moins bien traite qu'une egratignure. */
+      h.pv = 0;
+      ctx.djPose(e, 7);
+      ok('un heros tombe garde sa reprise a 30 %, le repos ne la lui vole pas',
+        h.pv + ' / ' + h.pvMax + ' (30 % = ' + Math.round(h.pvMax * 0.3) + ')',
+        h.pv === Math.max(1, Math.round(h.pvMax * 0.3)));
+
+      // L'ETAGE D'ARRIVEE N'EST PAS UN REPOS : on y debarque soigne, le journal se tait.
+      const n = perso('braise', 20, 'joueur', 1);
+      const e2 = { graine: 90, etage: 1, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], types: {}, palier: 1, acteurs: [n] };
+      n.pv = Math.max(1, n.pvMax - 40);
+      ctx.djPose(e2, 1);
+      ok('le premier etage d une descente ne parle pas de repos',
+        e2.journal.map((l) => l.t).join(' | ') || '(rien)',
+        !e2.journal.some((l) => /souffle dans l.escalier/.test(l.t)));
+    }
   }
 
   /* ================================= LES CRANS DE STATS (objectif 13) ====
@@ -5072,7 +5152,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       const avant = h.pv;
       for (let i = 0; i < 6; i++) { h.choix = { t: 'attend' }; ctx.djPas(e); }
       ok('six tours sous la grele ne coutent pas un point de vie',
-        avant + ' PV -> ' + h.pv + ' (la regeneration en rend, elle n en prend pas)',
+        avant + ' PV -> ' + h.pv + ' (le temps ne rend plus rien, et il ne prend rien non plus)',
         h.pv >= avant);
     }
 

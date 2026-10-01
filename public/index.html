@@ -673,12 +673,20 @@
      PAR-DESSUS la conversation sans lui prendre un pixel de hauteur, et il n'intercepte
      pas la mine qu'il est justement en train de mesurer. A GAUCHE, parce qu'un droitier
      couvre la droite de l'ecran avec la main qui tient le crayon. */
-  #penTilt{position:absolute;left:10px;bottom:76px;z-index:7;pointer-events:none;
+  /* Elle ACCEPTE la mine : c'est le seul endroit de la colonne ou la poser ne fait
+     pas basculer dans le carnet (`penOuvre` n'ecoute que `#feed` / `#empty`), donc le
+     seul endroit ou lire l'inclinaison AU CONTACT — la seule que Safari remplisse
+     vraiment. `touch-action:none` pour que ce contact ne fasse pas defiler la page. */
+  #penTilt{position:absolute;left:10px;bottom:76px;z-index:7;
+    touch-action:none;-webkit-user-select:none;user-select:none;
     display:flex;align-items:center;gap:9px;padding:6px 11px 6px 6px;
     background:#0c131dee;border:1px solid var(--line);border-radius:13px;
     box-shadow:0 6px 18px #0009;opacity:0;transform:translateY(6px);
     transition:opacity .18s,transform .18s}
   #penTilt.on{opacity:1;transform:none}
+  /* au repos elle reste la, a peine visible : sans elle a l'ecran, on ne saurait pas
+     ou poser la mine pour mesurer */
+  #penTilt{opacity:.22;transform:none}
   #penTilt svg{display:block;flex:0 0 auto}
   #ptNeedle{transform-box:view-box;transform-origin:22px 22px;transition:transform .06s linear}
   #penTilt .vals{font:600 10px var(--mono);color:var(--dim);line-height:1.5;white-space:nowrap}
@@ -1611,7 +1619,7 @@
       <div class="vals">
         <div><span class="deg" id="ptDeg">--</span></div>
         <div>cap <b id="ptAz">--</b> &#183; p <b id="ptP">--</b></div>
-        <div class="src" id="ptSrc">stylet</div>
+        <div class="src" id="ptSrc">pose la mine ici</div>
       </div>
     </div>
     <div id="composer">
@@ -7648,26 +7656,30 @@ function penAngles(ev) {
 /** `twist` n'a dit autre chose que zero qu'une fois le crayon TOURNE : une fois vu, on
  *  garde la ligne a l'ecran, sinon elle clignote au gre du poignet. */
 var PEN_ROLL = false;
-let PEN_LAST = null, PEN_RAF = 0, PEN_OFF = 0;
+let PEN_LAST = null, PEN_KIND = '', PEN_TOUCH_AT = 0, PEN_RAF = 0, PEN_OFF = 0;
 
 /**
  * Peindre le temoin. Separe de l'ecoute pour deux raisons : un Pencil Pro envoie
  * jusqu'a 240 evenements par seconde — on n'ecrit dans le DOM qu'une fois par image —
  * et une fonction qu'on appelle a la main se verifie.
  */
-function penPaint(ev) {
+function penPaint(ev, kind) {
   const el = $('#penTilt');
   if (!el || !ev) return;
   const a = penAngles(ev);
   const txt = (id, v) => { const n = $(id); if (n) n.textContent = v; };
   txt('#ptDeg', a ? Math.round(a.incl) + '°' : '--');
   txt('#ptAz', a ? Math.round(a.cap) + '°' : '--');
-  const p = typeof ev.pressure === 'number' && isFinite(ev.pressure) ? ev.pressure : 0;
+  // un `Touch` WebKit dit `force`, un `PointerEvent` dit `pressure` : la meme chose
+  const p = typeof ev.pressure === 'number' && isFinite(ev.pressure) ? ev.pressure
+    : (typeof ev.force === 'number' && isFinite(ev.force) ? ev.force : 0);
   txt('#ptP', p.toFixed(2));
   const tw = typeof ev.twist === 'number' && isFinite(ev.twist) ? ev.twist : null;
   if (tw) PEN_ROLL = true;
-  txt('#ptSrc', (a ? a.src : 'pas d inclinaison')
-    + (PEN_ROLL ? ' · roll ' + Math.round(tw || 0) + '°' : ''));
+  // `roll` n'apparait qu'une fois le champ vu VIVANT (il vaut zero tant qu'on ne tourne
+  // pas le crayon) et seulement la ou il existe : un Touch ne le porte pas, et un
+  // « roll 0 » colle a cote d'une mesure tactile se lirait comme un zero mesure.
+  txt('#ptSrc', penDiag(ev, kind) + (PEN_ROLL && tw !== null ? ' roll ' + Math.round(tw) : ''));
   const n = $('#ptNeedle');
   if (n && n.style) {
     // l'aiguille montre VERS OU le crayon penche, sa longueur dit DE COMBIEN : mine
@@ -7680,6 +7692,29 @@ function penPaint(ev) {
   el.classList.add('on');
 }
 
+/**
+ * CE QUE L'APPAREIL A REELLEMENT DIT, en clair, sous le cadran.
+ *
+ * Sans cette ligne on tourne en rond : un 0 affiche peut vouloir dire « crayon droit »
+ * ou « ce navigateur ne remplit pas le champ », et RIEN ne les distingue — `tiltX` et
+ * `tiltY` existent TOUJOURS, valent 0 par defaut, et ne manquent donc jamais. Le
+ * garde-fou cense rendre `null` faute de mesure ne s'est pas declenche une seule fois.
+ *
+ * Fonction pure : elle rend la ligne, elle ne l'affiche pas.
+ */
+function penDiag(o, kind) {
+  if (!o) return '';
+  const n = (v, d) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d === undefined ? 2 : d) : '-');
+  const bits = [kind === 'touch' ? 'touch' : 'pointer'];
+  // le survol ne porte pas forcement l'inclinaison : savoir si la mine TOUCHAIT
+  if (kind !== 'touch' && !o.pressure && !o.buttons) bits.push('survol');
+  bits.push('alt ' + n(o.altitudeAngle));
+  bits.push('az ' + n(o.azimuthAngle));
+  if (kind !== 'touch') bits.push('t ' + n(o.tiltX, 0) + '/' + n(o.tiltY, 0));
+  if (typeof o.twist === 'number') bits.push('tw ' + n(o.twist, 0));
+  return bits.join(' ');
+}
+
 function penCache() { const el = $('#penTilt'); if (el) el.classList.remove('on'); }
 
 /**
@@ -7690,8 +7725,41 @@ function penCache() { const el = $('#penTilt'); if (el) el.classList.remove('on'
  */
 function penVu(ev) {
   if (!ev || ev.pointerType !== 'pen') return;
-  PEN_LAST = ev;
-  if (!PEN_RAF) PEN_RAF = requestAnimationFrame(() => { PEN_RAF = 0; penPaint(PEN_LAST); });
+  // un contact sur iPad emet les DEUX familles d'evenements. Tant que le tactile parle,
+  // on le garde : c'est lui qui porte l'angle (voir `penVuTouch`). Sans cette priorite
+  // l'affichage sauterait d'une source a l'autre a chaque image.
+  if (Date.now() - PEN_TOUCH_AT < 400) return penArme();
+  PEN_LAST = ev; PEN_KIND = 'pointer';
+  penArme();
+}
+
+/**
+ * LA SOURCE QUI MARCHE VRAIMENT SUR IPAD : le `Touch` de WebKit.
+ *
+ * Safari expose l'inclinaison du Pencil sur les TouchEvents depuis l'iPad Pro de 2015
+ * (`touchType === 'stylus'`, `altitudeAngle`, `azimuthAngle`, `force`) — bien avant les
+ * Pointer Events, qui peuvent tres bien rendre `tiltX`/`tiltY` a zero sans rien dire.
+ * Memes conventions, memes radians : `penAngles` les lit sans rien changer.
+ *
+ * Contrepartie : un Touch n'existe qu'AU CONTACT, jamais au survol. C'est pour ca que
+ * la pastille accepte la mine — elle est le seul endroit de la colonne ou la poser
+ * n'ouvre pas le carnet.
+ */
+function penVuTouch(te) {
+  const l = te && (te.touches || te.changedTouches);
+  if (!l) return;
+  for (let i = 0; i < l.length; i++) {
+    const t = l[i];
+    if (!t || t.touchType !== 'stylus') continue;
+    PEN_TOUCH_AT = Date.now();
+    PEN_LAST = t; PEN_KIND = 'touch';
+    return penArme();
+  }
+}
+
+/** Peindre a la prochaine image, et s'effacer deux secondes apres le dernier signe. */
+function penArme() {
+  if (!PEN_RAF) PEN_RAF = requestAnimationFrame(() => { PEN_RAF = 0; penPaint(PEN_LAST, PEN_KIND); });
   clearTimeout(PEN_OFF);
   PEN_OFF = setTimeout(penCache, 2000);
 }
@@ -7703,6 +7771,9 @@ function penVu(ev) {
   if (r && r.addEventListener) {
     for (const t of ['pointerover', 'pointermove', 'pointerdown', 'pointerup']) {
       r.addEventListener(t, penVu, { passive: true });
+    }
+    for (const t of ['touchstart', 'touchmove', 'touchend']) {
+      r.addEventListener(t, penVuTouch, { passive: true });
     }
   }
 }

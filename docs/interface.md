@@ -33,6 +33,20 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   est UIKit. Le `twist` (barrel roll), lui, s'affiche des qu'il dit autre chose que zero :
   c'est le temoin qui tranchera si WebKit le remplit.
 
+- **UN 0° AFFICHE NE VEUT PAS DIRE « CRAYON DROIT »** : `tiltX` et `tiltY` existent
+  toujours sur un PointerEvent et valent **0 par defaut**. Le garde-fou de `penAngles`
+  cense rendre `null` faute de mesure ne se declenche donc jamais par cette voie, et le
+  temoin affichait 0° en permanence sans que rien ne dise pourquoi. Deux reponses, et
+  les deux comptent : la ligne `penDiag` ecrit sous le cadran **les champs bruts tels
+  qu'ils arrivent** (`pointer survol alt - az - t 0/0`), et on lit **aussi les
+  TouchEvents** (`penVuTouch`) — Safari expose l'inclinaison du Pencil sur
+  `Touch.altitudeAngle` / `azimuthAngle` depuis 2015, memes radians, memes conventions
+  que la spec, la ou les Pointer Events peuvent rendre zero en silence. Un contact emet
+  les DEUX familles : le tactile prime 400 ms, sinon l'affichage saute d'une source a
+  l'autre a chaque image. Et comme un Touch n'existe qu'au CONTACT, la pastille elle-meme
+  accepte la mine (`touch-action:none`) : elle est le seul endroit de la colonne ou la
+  poser ne bascule pas dans le carnet.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

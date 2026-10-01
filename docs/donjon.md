@@ -270,7 +270,7 @@ A lire avant de toucher a `public/jeu/*.js`.
   annoncait « un echange tient en trois coups » et ne mentait pas : il opposait le heros
   a LUI-MEME. Sur de vrais etages, mesure faite, l'equipe encaissait **1,7 a 2,5 coups**
   et en rendait 2,4 a 3,9 — un echange PERDU a tous les niveaux, avec quatre adversaires
-  par etage et aucun soin (la regeneration vaut un point tous les douze tours). Deux
+  par etage et aucun soin en cours d'etage (le repos est l'escalier, pas le temps). Deux
   ennemis colles, c'etait litteralement une mort en deux tours, et c'est ce qu'Antoine a
   signale par « on meurt toujours en un coup ». **Une mesure qui ne porte pas sur ce que
   le jeu fabrique vraiment ne mesure rien** : `test/arcade.js` compte desormais les coups
@@ -299,6 +299,35 @@ A lire avant de toucher a `public/jeu/*.js`.
   le seul reglage qui allonge un combat sans deformer la formule ni l'equilibre des
   types. Mesure apres : **3,7 a 4,3 coups encaisses**, l'ennemi tombant en 3,4 a 4,6 ; et
   au premier etage d'une descente, 9 a 18 coups, ce qui est la promenade voulue.
+- **LE REPOS EST L'ESCALIER, PLUS JAMAIS LE TEMPS** (1er octobre 2026 ; `djRepos`,
+  appele par `djPose` ; `DJ_REPOS_PV`, `DJ_REPOS_PP`, `djTenuRepos`). Il y avait **un
+  point de vie tous les douze tours** (`DJ_REGEN`, parti) : un soin qu'on obtenait en
+  **attendant**. La bonne reponse a une equipe entamee etait donc de se planter dans un
+  couloir vide et de passer le tour trente fois — ca ne se joue pas, et ca retirait son
+  sens a tout le sac (baies, Grelot, boutique). Descendre un etage rend desormais
+  **20 % de la vie max** et **20 % des PP de CHAQUE attaque**. Trois effets, et c'est
+  pour eux qu'on l'a fait : le soin se **merite** (il se paie d'un etage de plus, donc
+  d'un risque) ; les PP redeviennent un budget d'**etage** et non de descente, donc on
+  peut depenser sa grosse attaque sans la regretter pendant huit etages ; et un donjon
+  **long** n'est plus une mort lente, ou la seule courbe possible descendait.
+  Quatre pieges, tous payes une fois :
+  - **ON NE SOIGNE PAS UN MORT.** Un heros tombe remonte a **30 %** plus bas dans
+    `djPose` ; lui donner ses 20 % AVANT le ferait passer a `pv > 0`, la reprise ne se
+    declencherait plus, et il repartirait a 20 % — un K.O. moins bien traite qu'une
+    egratignure. `djRepos` ne regarde que ceux qui tiennent debout.
+  - **LE PREMIER ETAGE N'EST PAS UN REPOS.** `djPose` fabrique aussi l'etage d'ARRIVEE,
+    ou l'on debarque soigne. Le plancher a `pv < pvMax` suffit cote chiffres, mais le
+    **journal** doit se taire completement — d'ou le `etage > 1`. Et le controle qui le
+    verifie ne peut pas chercher « escalier » : la ligne d'entree d'etage en parle deja
+    (« L'escalier : l'un dessus, l'autre a cote »). C'est la phrase entiere qu'on vise.
+  - **LES PP SE COMPTENT SUR LE MAXIMUM DE L'ATTAQUE, PAS SUR CE QUI MANQUE.** 20 % de
+    ce qui manque rendrait beaucoup a une attaque vide et rien a une attaque entamee,
+    soit l'inverse de ce qu'on veut ; et l'arrondi monte a **1 au minimum**, sans quoi
+    une attaque a 5 PP (Seisme, Ultralaser) ne reprendrait **jamais** rien.
+  - **LE MULTIJOUEUR N'A PAS UNE LIGNE A ECRIRE.** `lib/duo.js` charge
+    `donjon-regles.js` tel quel et appelle le meme `djPose` a la descente ; `pv` et
+    `moves` (donc `m.reste`) voyagent **a chaque tour** dans `acteur()`. Toute regle
+    posee dans `djPose` vaut des deux cotes — c'est la raison d'etre du montage.
 - **LE GARDIEN MONTE EN GRADE AVEC LE PALIER** (`djBossForce`), parce que les boss de
   Donjon Mystere racontent la progression : Skuntank et ses deux Smogogo se battent tot,
   Dusknoir arrive avec **quatre Sableye**, Primal Dialga ecrase, et le post-game remet
@@ -818,8 +847,13 @@ A lire avant de toucher a `public/jeu/*.js`.
   - **Un objet tenu ne se consomme pas, il s'equipe**, et celui qu'on portait retourne
     dans la case qu'on vient de liberer — sinon changer d'objet en perd un.
   - **Les effets multiplient** (`djTenuAttaque`, `djTenuDefense` dans `djDegats` ;
-    `djTenuRegen` en fin de tour) : additionner vaudrait beaucoup sur un petit coup et
-    rien sur un gros, comme pour le type et la meteo.
+    `djTenuRepos` a l'arrivee d'un etage) : additionner vaudrait beaucoup sur un petit
+    coup et rien sur un gros, comme pour le type et la meteo. Le **Grelot de Soin** a
+    change de sens le 1er octobre 2026 en meme temps que le repos : il raccourcissait la
+    regeneration au tour, qui n'existe plus, et il **double** desormais la part de vie
+    que l'escalier rend (40 % au lieu de 20). Un objet dont la mecanique disparait doit
+    en recevoir une autre le jour meme — sinon il reste au tirage et ne fait RIEN, ce que
+    la feuille d'objectifs interdit nommement.
   - **`e.sac` et `e.sol` voyagent a CHAQUE tour**, pas dans le bulletin complet : ils
     bougent. `e.sac` se pose dans `djPose` en `|| []` — il appartient a la DESCENTE, pas
     a l'etage — et l'ecran le resert depuis `DJ_SAUVE.sac`, garde par `djSolde` **a la
