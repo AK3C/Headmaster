@@ -33,6 +33,20 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   est UIKit. Le `twist` (barrel roll), lui, s'affiche des qu'il dit autre chose que zero :
   c'est le temoin qui tranchera si WebKit le remplit.
 
+- **LE BANC DU STYLET est une page a part : `/stylet.html`** (`public/stylet.html`,
+  route dans `server.js`, releve poste sur `POST /api/stylet` →
+  `~/.claude/phone_director/stylet.json`). Elle existe parce qu'on ne peut PAS mesurer
+  le Pencil depuis l'app : poser la mine sur la conversation ouvre le carnet, et c'est
+  justement le contact qu'il faut observer. Elle ne conclut rien — elle montre les
+  champs bruts des deux familles d'evenements avec leurs **extremes depuis
+  l'ouverture** : un champ present mais fige entre 0 et 0 est la reponse qu'on cherche,
+  et elle ne se lit pas sur une valeur instantanee. Elle poste son releve toutes les
+  cinq secondes : trente nombres ne se recopient pas a la main depuis un iPad.
+  **Pointer Events v3 donne des valeurs PAR DEFAUT** a ces champs (`altitudeAngle` =
+  π/2, `azimuthAngle` et les `tilt` = 0) : un appareil muet et une mine verticale
+  ecrivent donc le meme 0. On ne peut pas les departager — le temoin de l'app marque
+  seulement d'un `?` (`penDefaut`) une valeur pile egale au defaut.
+
 - **UN 0° AFFICHE NE VEUT PAS DIRE « CRAYON DROIT »** : `tiltX` et `tiltY` existent
   toujours sur un PointerEvent et valent **0 par defaut**. Le garde-fou de `penAngles`
   cense rendre `null` faute de mesure ne se declenche donc jamais par cette voie, et le

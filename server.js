@@ -5162,6 +5162,27 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'arcade.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  /* LE BANC DU STYLET — une page a part, et c'est volontaire.
+   *
+   * Dans l'app, poser la mine sur la conversation ouvre le carnet : on ne peut donc pas
+   * y mesurer ce que le Pencil raconte AU CONTACT, qui est justement la seule chose
+   * qu'on cherche a savoir. Cette page-ci n'a aucun autre mecanisme : elle affiche en
+   * grand tous les champs de toutes les familles d'evenements, et POSTE un echantillon
+   * au serveur — sans quoi il faudrait recopier des chiffres a la main depuis l'iPad.
+   */
+  if (req.method === 'GET' && (p === '/stylet.html' || p === '/stylet')) {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'stylet.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
+  if (req.method === 'POST' && p === '/api/stylet') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      fs.writeFileSync(path.join(STATE_DIR, 'stylet.json'),
+        JSON.stringify(body).slice(0, 400000));
+    } catch {}
+    return send(res, 200, JSON.stringify({ ok: true }), { 'content-type': 'application/json' });
+  }
+
   /* LE DONJON MYSTERE vit dans `public/jeu/` et non dans la page : le rayon, le coeur
    * melonDS et le client Showdown n'ont rien a voir avec un roguelike, et le jeu pesait
    * les deux tiers d'`arcade.html`. Il est servi SANS CACHE, contrairement aux

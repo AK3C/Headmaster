@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>banc du stylet</title>
+<!--
+  LE BANC DU STYLET.
+
+  Une page a part, et sans AUCUN autre mecanisme : dans l'app, poser la mine sur la
+  conversation ouvre le carnet, donc on ne peut pas y mesurer ce que le Pencil raconte
+  AU CONTACT — qui est pourtant la seule chose qu'on cherche a savoir.
+
+  Elle ne conclut rien : elle montre les champs BRUTS, de toutes les familles
+  d'evenements, avec leurs extremes depuis l'ouverture. Un champ qui ne bouge pas se
+  voit alors tout de suite — c'est ce qui manquait pour distinguer « crayon droit » de
+  « ce navigateur ne remplit pas ce champ ».
+
+  Et elle POSTE son releve au serveur (`/api/stylet` → `~/.claude/phone_director/
+  stylet.json`) : sans ca, il faudrait recopier trente nombres a la main depuis l'iPad.
+-->
+<style>
+  :root{
+    --bg:#080b10; --panel:#0c131d; --line:#1a2436; --txt:#e8edf5; --dim:#6f7e95;
+    --accent:#4f8be3; --ok:#91cd6b; --mort:#3a4760;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font-family:var(--mono);-webkit-user-select:none;user-select:none;touch-action:none}
+  #zone{position:fixed;inset:0;touch-action:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%}
+  #hud{position:fixed;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));
+    display:flex;gap:8px;flex-wrap:wrap;pointer-events:none;z-index:3}
+  .box{flex:1 1 300px;min-width:280px;background:#0c131dee;border:1px solid var(--line);
+    border-radius:12px;padding:9px 11px;box-shadow:0 6px 18px #0009}
+  .box h2{margin:0 0 6px;font:700 11px var(--mono);letter-spacing:.08em;color:var(--accent);
+    display:flex;justify-content:space-between}
+  .box h2 em{font-style:normal;color:var(--dim);font-weight:600}
+  table{width:100%;border-collapse:collapse;font:600 11px var(--mono)}
+  td{padding:1.5px 0;white-space:nowrap}
+  td.k{color:var(--dim);width:7.2em}
+  td.v{color:var(--txt);text-align:right;width:4.6em}
+  td.r{color:#52627a;text-align:right;font-size:10px}
+  tr.mort td.k,tr.mort td.v,tr.mort td.r{color:var(--mort)}
+  tr.vit td.v{color:var(--ok)}
+  tr.abs td.v{color:#c0433a}
+  #foot{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));
+    display:flex;gap:8px;align-items:center;z-index:3}
+  #msg{flex:1;font:600 10.5px var(--mono);color:var(--dim);line-height:1.5}
+  button{font:700 11px var(--mono);color:var(--txt);background:#131c29;
+    border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  button:active{background:#1b2735}
+  #gros{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;
+    text-align:center;pointer-events:none}
+  #gros b{display:block;font:800 64px var(--mono);color:var(--accent);line-height:1}
+  #gros span{font:600 11px var(--mono);color:var(--dim);letter-spacing:.1em}
+</style>
+</head>
+<body>
+<div id="zone"></div>
+<canvas id="cv"></canvas>
+<div id="gros"><b id="grosV">--</b><span>INCLINAISON LUE</span></div>
+<div id="hud">
+  <div class="box">
+    <h2>POINTER EVENT <em id="pN">0</em></h2>
+    <table id="pT"></table>
+  </div>
+  <div class="box">
+    <h2>TOUCH EVENT <em id="tN">0</em></h2>
+    <table id="tT"></table>
+  </div>
+</div>
+<div id="foot">
+  <div id="msg">gribouille ici — pose la mine, incline, tourne le crayon</div>
+  <button id="bEnvoi">ENVOYER</button>
+  <button id="bRaz">RAZ</button>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+
+/* Les champs qu'on surveille, famille par famille. Le libelle est court : la colonne
+   doit tenir sur un iPad en portrait, a cote de l'autre famille. */
+const CHAMPS = {
+  pointer: ['pressure', 'tiltX', 'tiltY', 'altitudeAngle', 'azimuthAngle', 'twist',
+            'width', 'height', 'buttons'],
+  touch:   ['force', 'altitudeAngle', 'azimuthAngle', 'rotationAngle', 'radiusX', 'radiusY'],
+};
+
+/* Pour chaque champ : est-il PRESENT sur l'objet, et entre quelles bornes a-t-il varie
+   depuis l'ouverture ? C'est tout le banc. Un champ present mais fige entre 0 et 0 est
+   la reponse qu'on venait chercher — et elle ne se lit pas sur une valeur instantanee. */
+const STAT = { pointer: {}, touch: {} };
+const VU = { pointer: 0, touch: 0 };
+const TYPES = {};             // combien d'evenements de chaque type
+let ECH = [];                 // un echantillon brut, pour le releve envoye au serveur
+
+function note(fam, o) {
+  VU[fam]++;
+  for (const k of CHAMPS[fam]) {
+    const s = STAT[fam][k] || (STAT[fam][k] = { la: (k in o), min: null, max: null, der: null });
+    if (k in o) s.la = true;
+    const v = o[k];
+    if (typeof v !== 'number' || !isFinite(v)) continue;
+    s.der = v;
+    s.min = s.min === null ? v : Math.min(s.min, v);
+    s.max = s.max === null ? v : Math.max(s.max, v);
+  }
+}
+
+const n3 = (v) => (v === null || v === undefined ? '-' : (Math.round(v * 1000) / 1000).toString());
+
+function dessineTable(fam, el) {
+  let h = '';
+  for (const k of CHAMPS[fam]) {
+    const s = STAT[fam][k];
+    const absent = !s || !s.la;
+    // un champ qui n'a jamais varie est MORT : grise, il ne retient plus l'oeil
+    const fige = s && s.min !== null && s.min === s.max;
+    const cls = absent ? 'abs' : (fige ? 'mort' : 'vit');
+    h += '<tr class="' + cls + '"><td class="k">' + k + '</td>'
+      + '<td class="v">' + (absent ? 'absent' : n3(s.der)) + '</td>'
+      + '<td class="r">' + (s && s.min !== null ? n3(s.min) + '..' + n3(s.max) : '') + '</td></tr>';
+  }
+  el.innerHTML = h;
+}
+
+/* L'inclinaison, calculee comme dans l'app — c'est le chiffre qu'on veut voir bouger.
+   Deux sources : les champs modernes, les vieux `tiltX`/`tiltY` derives sinon. */
+function incl(o) {
+  const nb = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  let alt = nb(o.altitudeAngle);
+  if (alt === null) {
+    const tx = nb(o.tiltX), ty = nb(o.tiltY);
+    if (tx === null || ty === null) return null;
+    if (Math.abs(tx) >= 90 || Math.abs(ty) >= 90) alt = 0;
+    else alt = Math.atan(1 / Math.hypot(Math.tan(tx * Math.PI / 180), Math.tan(ty * Math.PI / 180)));
+  }
+  return 90 - alt * 180 / Math.PI;
+}
+
+let PEINT = 0;
+function peintSoon() {
+  if (PEINT) return;
+  PEINT = requestAnimationFrame(() => {
+    PEINT = 0;
+    dessineTable('pointer', $('#pT'));
+    dessineTable('touch', $('#tT'));
+    $('#pN').textContent = VU.pointer;
+    $('#tN').textContent = VU.touch;
+    const d = DERNIER ? incl(DERNIER) : null;
+    $('#grosV').textContent = d === null ? '--' : Math.round(d) + '°';
+  });
+}
+let DERNIER = null;
+
+/* --- le trait, pour qu'on voie que la page repond --- */
+const cv = $('#cv'), cx = cv.getContext('2d');
+function taille() {
+  const r = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = Math.round(innerWidth * r); cv.height = Math.round(innerHeight * r);
+  cx.setTransform(r, 0, 0, r, 0, 0);
+}
+taille(); addEventListener('resize', taille);
+let ENCRE = null;
+function trait(x, y, p, fin) {
+  if (fin) { ENCRE = null; return; }
+  cx.strokeStyle = 'rgba(79,139,227,.85)';
+  cx.lineCap = 'round'; cx.lineWidth = 1 + 11 * (p || 0.1);
+  if (ENCRE) { cx.beginPath(); cx.moveTo(ENCRE[0], ENCRE[1]); cx.lineTo(x, y); cx.stroke(); }
+  ENCRE = [x, y];
+}
+
+/* --- l'ecoute : TOUT, sur le document, et rien n'est annule --- */
+function garde(type, fam, o, extra) {
+  TYPES[type] = (TYPES[type] || 0) + 1;
+  note(fam, o);
+  DERNIER = o;
+  // un echantillon des 300 premiers : de quoi relire la sequence au calme
+  if (ECH.length < 300) {
+    const l = { t: type, fam };
+    for (const k of CHAMPS[fam]) if (k in o) l[k] = o[k];
+    if (extra) Object.assign(l, extra);
+    ECH.push(l);
+  }
+  peintSoon();
+}
+
+for (const t of ['pointerover', 'pointerdown', 'pointermove', 'pointerup', 'pointerrawupdate']) {
+  document.addEventListener(t, (ev) => {
+    if (ev.pointerType !== 'pen') return;
+    garde(t, 'pointer', ev, { pointerType: ev.pointerType, isPrimary: ev.isPrimary });
+    if (t === 'pointermove' || t === 'pointerdown') trait(ev.clientX, ev.clientY, ev.pressure);
+    if (t === 'pointerup') trait(0, 0, 0, true);
+  }, { passive: true });
+}
+for (const t of ['touchstart', 'touchmove', 'touchend']) {
+  document.addEventListener(t, (ev) => {
+    const l = ev.touches && ev.touches.length ? ev.touches : ev.changedTouches;
+    for (let i = 0; i < (l ? l.length : 0); i++) {
+      const to = l[i];
+      // `touchType` est la marque WebKit du stylet. On garde AUSSI les autres : savoir
+      // que l'iPad n'annonce pas 'stylus' est une reponse, pas une absence de reponse.
+      garde(t, 'touch', to, { touchType: to.touchType });
+    }
+  }, { passive: true });
+}
+
+/* --- le releve part au serveur : trente nombres ne se recopient pas a la main --- */
+async function envoie(auto) {
+  const corps = {
+    quand: new Date().toISOString(), ua: navigator.userAgent,
+    ecran: { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio },
+    maxTouchPoints: navigator.maxTouchPoints,
+    types: TYPES, vus: VU, stat: STAT, echantillon: ECH,
+  };
+  try {
+    const r = await fetch('/api/stylet', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(corps) });
+    $('#msg').textContent = (r.ok ? 'releve envoye' : 'refus du serveur ' + r.status)
+      + ' · ' + VU.pointer + ' pointer, ' + VU.touch + ' touch';
+  } catch (e) {
+    $('#msg').textContent = 'envoi impossible : ' + e;
+  }
+}
+$('#bEnvoi').addEventListener('click', () => envoie(false));
+$('#bRaz').addEventListener('click', () => {
+  STAT.pointer = {}; STAT.touch = {}; VU.pointer = 0; VU.touch = 0; ECH = [];
+  for (const k of Object.keys(TYPES)) delete TYPES[k];
+  cx.clearRect(0, 0, cv.width, cv.height);
+  $('#msg').textContent = 'remis a zero';
+  peintSoon();
+});
+// toutes les cinq secondes, sans y penser : on cherche justement a ne rien avoir a faire
+setInterval(() => { if (VU.pointer + VU.touch) envoie(true); }, 5000);
+peintSoon();
+</script>
+</body>
+</html>

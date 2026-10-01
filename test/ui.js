@@ -2641,10 +2641,14 @@ setTimeout(() => {
   // UN APPAREIL MUET REND 0, et c'est indiscernable d'un crayon droit : `tiltX`/`tiltY`
   // existent toujours et valent 0 par defaut. Seule la ligne de diagnostic tranche.
   ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: 0 }, 'pointer');
-  console.log('75j. survol muet : 0 affiche, mais la ligne dit d ou il vient :',
+  console.log('75j. survol muet : le 0 porte un ? et la ligne dit d ou il vient :',
     byId.ptDeg.textContent + ' / ' + byId.ptSrc.textContent,
-    byId.ptDeg.textContent === '0°'
+    byId.ptDeg.textContent === '0°?'
       && /pointer survol alt - az - t 0\/0/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+  // une vraie mesure, elle, ne porte pas de ? : c'est tout l'interet de la marque
+  ctx.penPaint({ pointerType: 'pen', tiltX: 30, tiltY: 0, pressure: .4 }, 'pointer');
+  console.log('75j2. ... et une vraie mesure n en porte pas :', byId.ptDeg.textContent,
+    byId.ptDeg.textContent === '30°' ? 'OK' : 'KO');
 
   // LE TOUCH DE WEBKIT : `altitudeAngle` en radians, `force` au lieu de `pressure`
   ctx.penPaint({ touchType: 'stylus', altitudeAngle: Math.PI / 6, azimuthAngle: 0, force: 0.8 }, 'touch');
