@@ -818,10 +818,23 @@ var DJ_SAC_QUI = 0;
  * plaque de deux cents pixels — et la revente ne se fait qu'au comptoir, donc presque
  * jamais. L'interrupteur n'apparait meme pas ailleurs. */
 var DJ_SAC_VEND = false;
+/* JETER, le troisieme etat du meme interrupteur — et il manquait. Huit cases, et rien
+ * pour en liberer une : on finissait une descente avec trois Écharpes d'un type qu'on ne
+ * joue pas et, le sac plein, on ne ramassait plus rien. Il est a part de « vendre »
+ * (qui n'existe qu'au comptoir) et ARME EN ROUGE : c'est le seul geste du sac qui laisse
+ * quelque chose derriere soi. */
+var DJ_SAC_JETTE = false;
+/* POUR QUI. Le sac est d'EQUIPE, mais un objet tenu n'a de sens que sur quelqu'un — et
+ * quand le partenaire est joue par la machine, personne ne peut l'equiper : son Bandeau
+ * de Puissance restait dans le sac jusqu'a la sortie. Le bouton ne s'affiche donc QUE
+ * dans ce cas-la ; a deux joueurs, chacun ouvre le sien. */
+var DJ_SAC_POUR = 0;
 
 function djSacOuvre(n) {
   DJ_SAC_QUI = n;
   DJ_SAC_VEND = false;      // on rouvre toujours en mode « utiliser »
+  DJ_SAC_JETTE = false;     // ... et jamais en mode « jeter », qui laisse l'objet au sol
+  DJ_SAC_POUR = 0;          // ... et toujours pour soi
   djSacRend();
   var d = $('#djSac');
   if (d && d.classList) d.classList.add('on');
@@ -837,6 +850,16 @@ function djSacOuvert() {
   return !!(d && d.classList && d.classList.contains('on'));
 }
 
+/** L'AUTRE HEROS, S'IL EST JOUE PAR LA MACHINE. C'est la seule condition qui ouvre le
+ *  sac sur quelqu'un d'autre : a deux joueurs, chacun equipe le sien. */
+function djSacPartenaire(n) {
+  if (typeof djJoueur !== 'function') return null;
+  var autre = djJoueur(+n === 2 ? 1 : 2);
+  if (!autre || autre.pv <= 0) return null;
+  if (typeof djTenuParIA !== 'function' || !djTenuParIA(autre)) return null;
+  return autre;
+}
+
 function djSacRend() {
   var boite = $('#djSacC');
   if (!boite) return;
@@ -844,6 +867,9 @@ function djSacRend() {
   var e = (typeof DJ !== 'undefined') ? DJ : null;
   var sac = (e && e.sac) || [];
   var a = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
+  var ami = djSacPartenaire(DJ_SAC_QUI);
+  if (!ami) DJ_SAC_POUR = 0;
+  var pour = (DJ_SAC_POUR && ami) ? ami : a;
   var comptoir = !!(a && typeof djAuComptoir === 'function' && djAuComptoir(e, a));
   if (!comptoir) DJ_SAC_VEND = false;
   var titre = $('#djSacT');
@@ -865,7 +891,33 @@ function djSacRend() {
     bv.hidden = !comptoir;
     bv.textContent = DJ_SAC_VEND ? 'VENDRE' : 'UTILISER';
     if (bv.classList) bv.classList.toggle('vend', DJ_SAC_VEND);
-    bv.onclick = function () { DJ_SAC_VEND = !DJ_SAC_VEND; djSacRend(); };
+    bv.onclick = function () {
+      DJ_SAC_VEND = !DJ_SAC_VEND;
+      // LES DEUX MODES S'EXCLUENT : « vendre ce que je jette » n'est pas un etat.
+      if (DJ_SAC_VEND) DJ_SAC_JETTE = false;
+      djSacRend();
+    };
+  }
+  var bj = $('#djSacJ');
+  if (bj) {
+    bj.textContent = DJ_SAC_JETTE ? 'JETER' : 'POSER';
+    if (bj.classList) bj.classList.toggle('on', DJ_SAC_JETTE);
+    bj.onclick = function () {
+      DJ_SAC_JETTE = !DJ_SAC_JETTE;
+      if (DJ_SAC_JETTE) DJ_SAC_VEND = false;
+      djSacRend();
+    };
+  }
+  /* LE BOUTON « POUR » N'EXISTE QUE SI QUELQU'UN NE PEUT PAS SE SERVIR LUI-MEME. Il porte
+   * le NOM du partenaire plutot que « lui » : sur une plaque de deux cents pixels, c'est
+   * ce nom-la qu'on cherche, et il dit du meme coup qui est joue par la machine. */
+  var bp = $('#djSacP');
+  if (bp) {
+    bp.hidden = !ami;
+    bp.textContent = DJ_SAC_POUR ? ('POUR ' + String(ami ? ami.nom : '').toUpperCase())
+      : 'POUR MOI';
+    if (bp.classList) bp.classList.toggle('on', !!DJ_SAC_POUR);
+    bp.onclick = function () { DJ_SAC_POUR = DJ_SAC_POUR ? 0 : 1; djSacRend(); };
   }
   for (var i = 0; i < DJ_SAC_CASES; i++) {
     var o = sac[i];
@@ -885,6 +937,11 @@ function djSacRend() {
     if (DJ_SAC_VEND) {
       d2.textContent = o.du ? 'pas encore payé'
         : ('vendre · +' + Math.max(1, Math.round(djPrix(o) * DJ_REVENTE)) + ' P');
+    } else if (DJ_SAC_JETTE) {
+      // ON POSE, ON NE DETRUIT PAS : il reste au sol et se reprend en marchant dessus.
+      d2.textContent = o.du ? 'reposer sur l’étalage' : 'poser au sol · se reprend';
+    } else if (pour !== a && f && f.f === 'tenu') {
+      d2.textContent = 'équiper ' + pour.nom + ' · ' + f.d;
     } else {
       d2.textContent = (f && f.f === 'tenu') ? ('équiper · ' + f.d) : (f ? f.d : '');
     }
@@ -902,7 +959,13 @@ function djSacRend() {
     (function (idx) {
       b.onclick = function () {
         var h = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
-        if (h) djPoseChoix(h, { t: DJ_SAC_VEND ? 'vendre' : 'objet', i: idx });
+        if (!h) { djSacFerme(); return; }
+        /* LE TOUR EST CELUI DE CELUI QUI OUVRE, l'effet est pour celui qu'on vise : le
+         * numero voyage dans le choix, donc par le meme tuyau que tout le reste et sans
+         * une ligne de reseau de plus. */
+        var c = { t: DJ_SAC_VEND ? 'vendre' : (DJ_SAC_JETTE ? 'jette' : 'objet'), i: idx };
+        if (c.t === 'objet' && DJ_SAC_POUR && ami) c.pour = +ami.joueur;
+        djPoseChoix(h, c);
         djSacFerme();
       };
     }(i));
@@ -2665,6 +2728,9 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
    * posent SUR la facade ; avant la lumiere parce qu'un panneau peint doit prendre le
    * jour comme le reste du village, sinon il flotte au-dessus de la scene comme un
    * element d'interface. */
+  /* LES MAISONS AVANT LES ENSEIGNES : le panneau se pose SUR la facade qu'on vient de
+   * repeindre, sinon la peinture du batiment l'effacerait. */
+  if (e.maisons) djMaisonsRend(g, e, ox, oy, t, voit);
   if (e.enseignes) djEnseignesRend(g, e, ox, oy, t, voit);
 
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
@@ -2740,6 +2806,165 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
  * un decalage SIGNE, donc negatif des que le bit de poids fort est mis — une fois sur
  * deux. Le `% 26` qui suit rendait alors un nombre negatif, et `arc()` recevait un rayon
  * negatif : exception, rendu coupe net, ecran noir. Toujours `>>>` sur un hachage. */
+/* ================================================= LES MAISONS DU BOURG ======
+ * CHACUN SA MAISON, ET A SON IMAGE. C'est ce que font les vrais jeux, et ce n'est pas de
+ * la decoration : au bourg Tresor on reconnait l'etal de Kecleon a son auvent raye et la
+ * guilde a la TETE de Wigglytuff qui sert de porche, avant d'avoir lu un seul mot.
+ * Quatre facades de pierre identiques avec une pancarte dessus, c'est une rue de
+ * bureaux — on y va parce qu'on a lu, pas parce qu'on a reconnu.
+ *
+ * ON REPEINT PAR-DESSUS LE MUR, on ne le remplace pas. Le bloc garde donc son relief,
+ * ses coins arrondis et son ombre portee — tout ce que `djMur` sait faire —, et la
+ * maison n'ajoute que ce qui la distingue : la couleur de son toit, sa facade, et UN
+ * detail. Un deuxieme renderer de mur aurait doublé le travail pour un resultat qui ne
+ * se serait jamais recale sur le premier.
+ *
+ * DEUX FACONS DE VOIR UNE MAISON, et c'est la geometrie du jeu qui l'impose : un bloc
+ * montre sa FACE quand on est dessous (`djMur` la peint entre `py + t − h` et `py + t`)
+ * et son TOIT quand on est dessus. Le detail se pose donc sur la face pour les trois
+ * boutiques, qu'on aborde par le bas, et sur le toit pour la guilde, qu'on aborde par le
+ * haut. Le poser toujours au meme endroit aurait dessine la tete de Wigglytuff sur un
+ * mur qu'on ne voit pas.
+ */
+function djMaisonsRend(g, e, ox, oy, t, voit) {
+  var hh = t * DJ_HAUT;
+  (e.maisons || []).forEach(function (m) {
+    if (!voit(m.x + Math.floor(m.w / 2), m.y + Math.floor(m.h / 2))) return;
+    var rx = ox + m.x * t, ry = oy + m.y * t, rw = m.w * t + 1, rh = m.h * t;
+    g.save();
+    // 1. LE TOIT. C'est lui qu'on voit de loin, et la seule chose qui distingue les
+    // quatre maisons a l'autre bout de la rue.
+    g.globalAlpha = 0.9;
+    g.fillStyle = m.toit;
+    g.fillRect(rx, ry - hh, rw, rh);
+    g.globalAlpha = 1;
+    // les rangees de tuiles : deux traits par case, et la lumiere qui prend l'arete
+    g.fillStyle = 'rgba(0,0,0,.16)';
+    for (var i = 1; i < m.h * 2; i++) g.fillRect(rx, ry - hh + (rh * i) / (m.h * 2), rw, Math.max(1, t * 0.035));
+    g.fillStyle = 'rgba(255,255,255,.20)';
+    g.fillRect(rx, ry - hh, rw, Math.max(1, t * 0.09));
+    // 2. LA FACADE, et le detail dessus — ou sur le toit quand c'est lui qu'on voit.
+    var fy = m.bas ? ry + rh - hh : ry - hh + t * 0.1;
+    var fh = m.bas ? hh : hh * 0.9;
+    if (m.bas) {
+      g.fillStyle = m.facade;
+      g.fillRect(rx, fy, rw, fh);
+      g.fillStyle = 'rgba(0,0,0,.22)';
+      g.fillRect(rx, fy + fh - Math.max(1, t * 0.05), rw, Math.max(1, t * 0.05));
+    }
+    djMaisonRend(g, m, rx, fy, rw, fh, ox, oy, t, hh);
+    g.restore();
+  });
+}
+
+/** LE DETAIL QUI FAIT LA MAISON. Quatre formes, quatre gestes — et chacun doit se lire a
+ *  douze pixels de case comme a soixante : ce sont des aplats et des arcs, jamais un
+ *  trait fin, qui disparaitrait au premier cran d'arcade. */
+function djMaisonRend(g, m, rx, fy, rw, fh, ox, oy, t, hh) {
+  var px = ox + m.porte * t;         // la colonne de la porte
+  if (m.forme === 'etal') {
+    /* L'AUVENT RAYE, et il ne se confond avec rien d'autre dans le village. Les rayures
+     * sont calees sur la CASE et non sur la largeur du batiment : deux etals de tailles
+     * differentes doivent avoir la meme toile, pas le meme nombre de bandes. */
+    var lb = t * 0.34;
+    for (var b = 0; b * lb < rw; b++) {
+      g.fillStyle = (b & 1) ? m.toit : '#f6efdc';
+      g.fillRect(rx + b * lb, fy, Math.min(lb, rw - b * lb), fh * 0.56);
+    }
+    // le feston du bas : c'est lui qui dit « toile » et non « planche »
+    g.fillStyle = 'rgba(0,0,0,.18)';
+    for (var d = 0; d * lb < rw; d++) {
+      g.beginPath();
+      g.arc(rx + d * lb + lb / 2, fy + fh * 0.56, lb * 0.5, 0, Math.PI);
+      g.fill();
+    }
+    // DEUX CAGEOTS contre la porte : un etal sans marchandise est une baraque.
+    for (var c = 0; c < 2; c++) {
+      var cx = px + (c ? t * 0.58 : -t * 0.42), cy = fy + fh * 0.62;
+      g.fillStyle = '#9a6b3c';
+      g.fillRect(cx, cy, t * 0.34, fh * 0.36);
+      g.fillStyle = 'rgba(0,0,0,.25)';
+      g.fillRect(cx, cy + fh * 0.16, t * 0.34, Math.max(1, t * 0.04));
+    }
+    return;
+  }
+  if (m.forme === 'depot') {
+    // LA PORTE EN ARCHE ET SON LINTEAU : un entrepot, pas une boutique. On y entre avec
+    // des caisses, l'ouverture est plus haute que large.
+    g.fillStyle = 'rgba(28,20,12,.78)';
+    g.beginPath();
+    g.moveTo(px + t * 0.16, fy + fh);
+    g.lineTo(px + t * 0.16, fy + fh * 0.42);
+    g.quadraticCurveTo(px + t * 0.5, fy + fh * 0.04, px + t * 0.84, fy + fh * 0.42);
+    g.lineTo(px + t * 0.84, fy + fh);
+    g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.16)';
+    g.fillRect(px + t * 0.08, fy + fh * 0.3, t * 0.84, Math.max(1, t * 0.06));
+    // LES SOUPIRAUX, de part et d'autre : c'est ce qui donne l'echelle du batiment.
+    g.fillStyle = 'rgba(28,20,12,.55)';
+    [-1, 1].forEach(function (s) {
+      var sx = px + s * t * 1.15 + t * 0.5;
+      if (sx < rx || sx > rx + rw) return;
+      g.beginPath(); g.arc(sx, fy + fh * 0.46, t * 0.13, 0, 6.3); g.fill();
+    });
+    return;
+  }
+  if (m.forme === 'poste') {
+    // LES CASIERS A LETTRES : six cases, deux rangees. C'est le mur d'un bureau de poste,
+    // et ca ne ressemble a aucune des trois autres facades.
+    var cw = t * 0.26, ch = fh * 0.3;
+    for (var r = 0; r < 2; r++) {
+      for (var k = 0; k < 6; k++) {
+        var qx = rx + rw * 0.08 + k * (cw * 1.25);
+        if (qx + cw > rx + rw * 0.94) continue;
+        g.fillStyle = r ? 'rgba(20,34,52,.5)' : 'rgba(20,34,52,.34)';
+        g.fillRect(qx, fy + fh * 0.16 + r * (ch * 1.2), cw, ch);
+      }
+    }
+    // LA FENTE a la porte, en jaune postal : le detail qu'on cherche des yeux.
+    g.fillStyle = '#e8c33c';
+    g.fillRect(px + t * 0.2, fy + fh * 0.58, t * 0.6, Math.max(2, fh * 0.14));
+    return;
+  }
+  if (m.forme === 'guilde') {
+    /* LA GRANDE TETE AU-DESSUS DE L'ENTREE. C'est l'image du bourg Tresor, et c'est a
+     * ca qu'on reconnait la guilde d'un bout a l'autre de la rue : deux yeux, une
+     * bouche large, et deux fanions. Elle est posee sur le TOIT parce que la guilde
+     * s'aborde par le haut (`m.bas` vaut 0) — sur la face, on ne la verrait jamais.
+     *
+     * Elle est calee sur la PORTE et non sur le milieu du batiment : c'est l'entree
+     * qu'elle encadre, et la porte n'est pas forcement au centre. */
+    var cy = fy + fh * 0.62, r2 = t * 0.5;
+    g.fillStyle = 'rgba(255,255,255,.88)';
+    g.beginPath(); g.ellipse(px + t * 0.5, cy, r2 * 1.9, r2 * 1.25, 0, 0, 6.3); g.fill();
+    g.fillStyle = m.toit;
+    g.beginPath(); g.ellipse(px + t * 0.5, cy, r2 * 1.72, r2 * 1.08, 0, 0, 6.3); g.fill();
+    // les yeux
+    g.fillStyle = '#20242e';
+    [-1, 1].forEach(function (s) {
+      g.beginPath(); g.ellipse(px + t * 0.5 + s * r2 * 0.8, cy - r2 * 0.22, r2 * 0.2, r2 * 0.3, 0, 0, 6.3);
+      g.fill();
+    });
+    // la bouche, large et ouverte : c'est la PORTE de la guilde
+    g.fillStyle = '#2a1820';
+    g.beginPath();
+    g.moveTo(px + t * 0.5 - r2 * 0.9, cy + r2 * 0.2);
+    g.quadraticCurveTo(px + t * 0.5, cy + r2 * 1.1, px + t * 0.5 + r2 * 0.9, cy + r2 * 0.2);
+    g.closePath(); g.fill();
+    // DEUX FANIONS, aux coins du toit : ils disent « on part d'ici ».
+    [0.12, 0.88].forEach(function (q) {
+      var mx = rx + rw * q;
+      g.strokeStyle = 'rgba(60,46,40,.9)';
+      g.lineWidth = Math.max(1, t * 0.06);
+      g.beginPath(); g.moveTo(mx, fy - t * 0.1); g.lineTo(mx, fy - t * 0.62); g.stroke();
+      g.fillStyle = m.col;
+      g.beginPath();
+      g.moveTo(mx, fy - t * 0.62); g.lineTo(mx + t * 0.42, fy - t * 0.48);
+      g.lineTo(mx, fy - t * 0.34); g.closePath(); g.fill();
+    });
+  }
+}
+
 /**
  * LES ENSEIGNES DU BOURG. Quatre facades de pierre identiques ne disent pas chez qui
  * l'on entre — il fallait marcher dans quelqu'un pour l'apprendre, ce qui est le
@@ -2761,9 +2986,14 @@ function djEnseignesRend(g, e, ox, oy, t, voit) {
     if (!voit(x, y)) continue;
     var f = e.enseignes[cle];
     var px = ox + x * t, py = oy + y * t;
-    // SUR LA FACADE QU'ON VOIT : en bas de la case quand la porte est dessous, en haut
-    // quand elle est dessus. Pose du mauvais cote, le panneau serait sur le toit.
-    var hy = f.haut ? py + t * 0.62 : py + t * 0.12;
+    /* SUR LA FACADE QU'ON VOIT : en bas de la case quand la porte est dessous, en haut
+     * quand elle est dessus — pose du mauvais cote, le panneau serait sur le toit.
+     *
+     * ET PLUS BAS QU'ON NE CROIT quand on voit le TOIT (`haut` faux) : c'est le cas de
+     * la guilde, dont la grande tete occupe justement le haut de la toiture. A 0,12 le
+     * panneau tombait en travers de sa bouche — on avait dessine un visage et colle une
+     * etiquette dessus. */
+    var hy = f.haut ? py + t * 0.62 : py + t * 0.78;
     var lw = t * 0.9, lh = Math.max(5, t * 0.26);
     var lx = px + (t - lw) / 2;
     // L'OMBRE PORTEE D'ABORD : un panneau pose a plat sur la pierre n'a pas d'epaisseur,

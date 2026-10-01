@@ -1227,7 +1227,10 @@ function djAgit(e, a, choix) {
   /* UTILISER UN OBJET EST UN CHOIX COMME UN AUTRE, et c'est ce qui le fait marcher en
    * ligne sans une ligne de reseau en plus : il part par `/api/choix`, l'arbitre le
    * joue, et les deux ecrans voient le resultat dans le meme bulletin. */
-  if (choix.t === 'objet') { djUtilise(e, a, choix.i); return; }
+  if (choix.t === 'objet') { djUtilise(e, a, choix.i, choix.pour); return; }
+  // JETER EST UN CHOIX COMME UTILISER : meme tuyau, meme tour depense, et l'ami voit
+  // l'objet apparaitre au sol dans le meme bulletin.
+  if (choix.t === 'jette') { djJette(e, a, choix.i); return; }
   // VENDRE est un choix comme utiliser : il coute le tour, et il part par le meme
   // tuyau — le salon n'a rien a apprendre de plus pour que la boutique marche a deux.
   if (choix.t === 'vendre') { if (djAuComptoir(e, a)) djVend(e, a, choix.i); return; }
@@ -1930,6 +1933,14 @@ function djFinEtage(e) {
 }
 
 function djDit(e, texte, classe) {
+  /* UNE REGLE NE CASSE PAS SUR UN ETAT FABRIQUE A LA MAIN. Les bancs montent des parties
+   * minimales — une carte, deux acteurs — et toute regle qui se met a PARLER tombait
+   * alors sur `e.journal` absent, en emportant le banc entier avec elle (`djMissionsPose`
+   * l'a fait le 1er octobre 2026 : plus un seul des 868 controles ne s'executait, pour
+   * une ligne de journal dans un etat qui n'en avait pas). Le journal se cree, il ne se
+   * suppose pas. */
+  if (!e) return;
+  if (!e.journal) e.journal = [];
   e.journal.push({ t: texte, c: classe || '' });
   if (e.journal.length > 40) e.journal.shift();
 }
@@ -3003,16 +3014,66 @@ var DJ_BOURG_PLAN = [
 
 /* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
  * journal — on vient de marcher vers quelqu'un, il repond. */
+/* ET CHACUN A UNE MAISON A SON IMAGE. C'est ce que font les vrais jeux, et ce n'est pas
+ * de la decoration : au bourg Tresor on reconnait l'etal de Kecleon a son auvent raye et
+ * la guilde a la TETE de Wigglytuff qui sert de porche, avant d'avoir lu un seul mot.
+ * Quatre facades de pierre identiques avec une pancarte dessus, c'est une rue de
+ * bureaux — on y va parce qu'on a lu, pas parce qu'on a reconnu.
+ *
+ *   `toit`    la couleur du toit, et c'est elle qu'on voit de loin ;
+ *   `facade`  le mur du rez-de-chaussee, sous l'auvent ;
+ *   `forme`   ce qui le rend reconnaissable, et il y en a quatre (voir `djMaisonRend`) :
+ *             `etal` l'auvent raye et ses cageots, `depot` la porte en arche et ses
+ *             soupiraux, `poste` les casiers a lettres et le fanion, `guilde` la grande
+ *             tete au-dessus de l'entree.
+ */
 var DJ_BOURG_PNJ = {
-  k: { quoi: 'boutique', id: 'kecleon', col: '#4caf50', mot: 'BAZAR',
+  k: { quoi: 'boutique', id: 'kecleon', col: '#4caf50', mot: 'BAZAR', forme: 'etal',
+    toit: '#3f9b55', facade: '#e8dcc0',
     dit: 'Bienvenue ! Tout ce qui est sur l’étal est à vendre.' },
-  g: { quoi: 'stock', id: 'kangaskhan', col: '#c98b3a', mot: 'DÉPÔT',
+  g: { quoi: 'stock', id: 'kangaskhan', col: '#c98b3a', mot: 'DÉPÔT', forme: 'depot',
+    toit: '#9c6b3a', facade: '#b9a98c',
     dit: 'Confie-moi ce que tu ne veux pas risquer en bas.' },
-  p: { quoi: 'missions', id: 'pelipper', col: '#4a8fd6', mot: 'POSTE',
+  p: { quoi: 'missions', id: 'pelipper', col: '#4a8fd6', mot: 'POSTE', forme: 'poste',
+    toit: '#3f6fa8', facade: '#dfe6ee',
     dit: 'Du courrier pour vous ! Des gens ont besoin d’aide.' },
-  w: { quoi: 'depart', id: 'wigglytuff', col: '#d4557f', mot: 'GUILDE',
+  w: { quoi: 'depart', id: 'wigglytuff', col: '#d4557f', mot: 'GUILDE', forme: 'guilde',
+    toit: '#e08aa8', facade: '#f2d7de',
     dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
 };
+
+/**
+ * LE BATIMENT D'UN TENANCIER — le bloc de mur sur lequel donne sa porte. On le trouve en
+ * partant de la case de facade et en suivant la pierre de proche en proche, puis on en
+ * prend la boite : c'est ce rectangle-la que le rendu repeint aux couleurs de la maison.
+ *
+ * ON NE SORT PAS DU BLOC, et c'est tout l'interet de le CHERCHER plutot que de l'ecrire a
+ * cote du plan : les maisons sont des ilots separes de la cloture, donc le parcours
+ * s'arrete tout seul. Une liste ecrite a la main se serait desynchronisee du plan au
+ * premier batiment qu'on agrandit — et le plan, lui, se relit d'un coup d'oeil.
+ */
+function djBlocDe(e, x, y) {
+  var c = e.carte, w = c.w, h = c.h;
+  if (djLibre(c, x, y)) return null;
+  var vus = {}, file = [[x, y]], x0 = x, x1 = x, y0 = y, y1 = y, garde = 0;
+  vus[x + ',' + y] = 1;
+  while (file.length && garde++ < 400) {
+    var p = file.shift();
+    if (p[0] < x0) x0 = p[0];
+    if (p[0] > x1) x1 = p[0];
+    if (p[1] < y0) y0 = p[1];
+    if (p[1] > y1) y1 = p[1];
+    var vois = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var i = 0; i < 4; i++) {
+      var nx = p[0] + vois[i][0], ny = p[1] + vois[i][1];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      if (djLibre(c, nx, ny) || vus[nx + ',' + ny]) continue;
+      vus[nx + ',' + ny] = 1;
+      file.push([nx, ny]);
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
 
 /** Les quatre comptoirs, dans l'ordre ou le bourg les presente. */
 function djBourgQuoi(c) { return (DJ_BOURG_PNJ[c] || {}).quoi || ''; }
@@ -3106,6 +3167,7 @@ function djVillePose(e, sv) {
    * s'il regarde vers le bas, en dessous s'il regarde vers le haut — et il porte la
    * couleur du service et son initiale. On lit la rue de loin, comme dans les vrais. */
   e.enseignes = {};
+  e.maisons = [];
   pnjs.forEach(function (p) {
     var f = DJ_BOURG_PNJ[p.c];
     var a = djActeur(f.id, 20, 'pnj', 0);
@@ -3122,6 +3184,18 @@ function djVillePose(e, sv) {
     var fy = hautMur ? p.y - 1 : p.y + 1;
     if (!djLibre(e.carte, p.x, fy)) {
       e.enseignes[p.x + ',' + fy] = { col: f.col, mot: f.mot, haut: hautMur ? 1 : 0 };
+      /* ET LA MAISON QUI VA AVEC. Le rendu la repeint en entier — toit, facade, et le
+       * detail qui la fait reconnaitre — et c'est la seule chose qui separe un village
+       * d'une rangee de hangars avec des pancartes. */
+      var b = djBlocDe(e, p.x, fy);
+      if (b) {
+        b.quoi = f.quoi; b.forme = f.forme; b.toit = f.toit;
+        b.facade = f.facade; b.col = f.col;
+        // DE QUEL COTE ON LA VOIT : la facade est en bas quand on l'aborde par le bas.
+        b.bas = hautMur ? 1 : 0;
+        b.porte = p.x;
+        e.maisons.push(b);
+      }
     }
   });
   return e;
@@ -3643,11 +3717,88 @@ function djLechiCase(a) {
  * Un objet TENU ne se consomme pas : il s'equipe, et celui qu'on portait retourne dans
  * la case qu'on vient de liberer. Un heros porte un objet, pas trois.
  */
-function djUtilise(e, a, i) {
+/**
+ * JETER UNE CASE DU SAC PAR TERRE. Huit cases, et rien pour en liberer une : on finissait
+ * une descente avec trois Écharpes d'un type qu'on ne joue pas, et le sac plein, on ne
+ * ramassait plus rien (`djRamasse` dit « le sac est plein » et laisse l'objet au sol).
+ *
+ * ON POSE, ON NE DETRUIT PAS. L'objet va au sol, sur sa case ou juste a cote, et il se
+ * reprend en marchant dessus comme n'importe quel objet d'etage — c'est la regle de chez
+ * eux, et c'est aussi ce qui rend le geste sans danger : on peut se raviser tant qu'on
+ * n'a pas pris l'escalier.
+ *
+ * DEUX CAS QUI NE SE DEVINENT PAS.
+ *   1. UN OBJET NON PAYE REDEVIENT UN OBJET A VENDRE (`o.du` → `o.prix`). Sans cette
+ *      ligne, le poser dans la boutique l'effaçait de l'ardoise (`djDoit` ne lit que le
+ *      SAC) : on sortait sans payer ET sans l'objet, c'est-a-dire un vol qui ne profite a
+ *      personne. Repose, il retourne simplement a l'etalage.
+ *   2. L'OBJET D'UNE MISSION LE DIT. Il garde sa marque (`o.m`), donc il remplit encore
+ *      le contrat si on le reprend — mais quitter l'etage sans lui, c'est la mission
+ *      perdue pour cette descente, et ca ne doit pas se decouvrir a la sortie.
+ */
+function djJette(e, a, i) {
+  e.sac = e.sac || [];
+  var o = e.sac[i];
+  if (!o || !a || a.pv <= 0) return false;
+  var q = djPlaceAuSol(e, a);
+  if (!q) {
+    djDit(e, 'Pas un pouce de libre au sol pour poser ' + djObjetNom(o) + '.', 'mal');
+    return false;
+  }
+  e.sac.splice(i, 1);
+  if (o.du) { o.prix = o.du; delete o.du; }
+  e.sol = e.sol || {};
+  e.sol[q.x + ',' + q.y] = o;
+  djDit(e, a.nom + ' pose ' + djObjetNom(o) + ' au sol.', '');
+  if (o.m) {
+    djDit(e, 'Mission : ' + djObjetNom(o)
+      + ' est au sol — quitter l’étage sans lui, c’est la mission perdue.', 'mal');
+  }
+  return true;
+}
+
+/** OU POSER : sa propre case d'abord — on pose a ses pieds —, les huit voisines ensuite.
+ *  Jamais sur l'escalier (on le perdrait de vue sous l'objet) ni sur une case deja prise. */
+function djPlaceAuSol(e, a) {
+  var cases = [{ x: a.x, y: a.y }].concat(djAutour(e.carte, a.x, a.y));
+  for (var i = 0; i < cases.length; i++) {
+    var q = cases[i];
+    if (!djPassable(e, q.x, q.y)) continue;
+    if (e.escalier && q.x === e.escalier.x && q.y === e.escalier.y) continue;
+    if (djSolEn(e, q.x, q.y)) continue;
+    return q;
+  }
+  return null;
+}
+
+/**
+ * POUR QUI ON OUVRE LE SAC. Le sac est d'EQUIPE : un objet tenu n'a de sens que sur
+ * quelqu'un, et quand le partenaire est joue par la machine il n'a personne pour
+ * s'equiper lui-meme — son Bandeau de Puissance restait donc dans le sac jusqu'a la
+ * sortie. On peut desormais viser l'autre heros (`pour`, son numero de joueur).
+ *
+ * LE TOUR EST CELUI DE CELUI QUI OUVRE, l'effet est pour l'autre : c'est un geste, il se
+ * paie comme les autres. Et seuls les objets qui visent QUELQU'UN suivent — un orbe part
+ * de celui qui le casse, une graine de la case qu'il regarde ; les rediriger n'aurait
+ * aucun sens, et on perdrait l'orbe a essayer.
+ */
+function djPourQui(e, a, pour) {
+  var n = Math.round(+pour || 0);
+  if (!n || !e) return a;
+  var l = (typeof djHeros === 'function') ? djHeros(e) : (e.acteurs || []);
+  for (var i = 0; i < l.length; i++) {
+    if (l[i] && l[i].k === 'joueur' && +l[i].joueur === n && l[i].pv > 0) return l[i];
+  }
+  return a;
+}
+
+function djUtilise(e, a, i, pour) {
   e.sac = e.sac || [];
   var o = e.sac[i];
   var f = djObjet(o);
   if (!f || !a || a.pv <= 0) return false;
+  // CELUI QU'ON SOIGNE OU QU'ON EQUIPE. Par defaut c'est celui qui ouvre le sac.
+  var c = djPourQui(e, a, pour);
   /* LA REANIGRAINE EST LE SEUL OBJET QU'ON NE CHOISIT PAS. Elle agit toute seule, depuis
    * le sac, a l'instant ou quelqu'un tombe (`djReanime`). La donner a manger a un vivant
    * la perdrait pour rien — on refuse donc le geste AVANT de la sortir du sac, et on le
@@ -3659,38 +3810,45 @@ function djUtilise(e, a, i) {
   e.sac.splice(i, 1);
 
   if (f.f === 'tenu') {
-    var avant = a.tenu;
-    a.tenu = o;
+    var avant = c.tenu;
+    c.tenu = o;
     if (avant) e.sac.push(avant);
-    djDit(e, a.nom + ' s’équipe de ' + djObjetNom(o) + '.', 'bien');
+    djDit(e, c === a ? (a.nom + ' s’équipe de ' + djObjetNom(o) + '.')
+      : (a.nom + ' équipe ' + c.nom + ' de ' + djObjetNom(o) + '.'), 'bien');
     return true;
   }
 
   if (o.t === 'oran' || o.t === 'sitrus') {
     var part = o.t === 'oran' ? 0.3 : 0.6;
-    var gain = Math.max(1, Math.round(a.pvMax * part));
-    var avantPv = a.pv;
-    a.pv = Math.min(a.pvMax, a.pv + gain);
-    djFlotte(e, a, '+' + (a.pv - avantPv), '#7ee07a');
-    djDit(e, a.nom + ' croque ' + f.nom + '. +' + (a.pv - avantPv) + ' PV.', 'bien');
+    var gain = Math.max(1, Math.round(c.pvMax * part));
+    var avantPv = c.pv;
+    c.pv = Math.min(c.pvMax, c.pv + gain);
+    djFlotte(e, c, '+' + (c.pv - avantPv), '#7ee07a');
+    djDit(e, (c === a ? (a.nom + ' croque ' + f.nom)
+      : (a.nom + ' donne ' + f.nom + ' à ' + c.nom))
+      + '. +' + (c.pv - avantPv) + ' PV.', 'bien');
   } else if (o.t === 'lechi') {
     /* RIEN A RECHARGER ET ON LA CROQUE QUAND MEME : c'est deja la regle de la Graine
      * Bombe qui eclate dans le vide. Un objet qui refuse de partir laisserait croire au
      * tour perdu, et les PP se lisent sur la plaque — personne ne la gaspille a l'aveugle. */
-    var vide = djLechiCase(a);
+    var vide = djLechiCase(c);
     if (vide) {
       var rend = Math.min(DJ_LECHI_PP, vide.pp - vide.reste);
       vide.reste += rend;
-      djFlotte(e, a, '+' + rend + ' PP', f.col);
-      djDit(e, a.nom + ' croque ' + f.nom + '. ' + vide.nom + ' retrouve ' + rend + ' PP.', 'bien');
+      djFlotte(e, c, '+' + rend + ' PP', f.col);
+      djDit(e, (c === a ? (a.nom + ' croque ' + f.nom)
+        : (a.nom + ' donne ' + f.nom + ' à ' + c.nom))
+        + '. ' + vide.nom + ' retrouve ' + rend + ' PP.', 'bien');
     } else {
       djDit(e, a.nom + ' croque ' + f.nom + ' — rien à recharger.', '');
     }
   } else if (o.t === 'pecha') {
-    a.dort = 0;
+    c.dort = 0;
     // l'objectif 4 posera `a.statut` : la baie le guerira sans qu'on y revienne
-    if (a.statut) a.statut = null;
-    djDit(e, a.nom + ' croque ' + f.nom + ' et retrouve ses esprits.', 'bien');
+    if (c.statut) c.statut = null;
+    djDit(e, (c === a ? (a.nom + ' croque ' + f.nom)
+      : (a.nom + ' donne ' + f.nom + ' à ' + c.nom))
+      + ' et retrouve ses esprits.', 'bien');
   } else if (o.t === 'reveil') {
     djEquipe(e).forEach(function (h) { h.dort = 0; if (h.statut) h.statut = null; });
     djDit(e, 'La Graine Réveil secoue toute l’équipe.', 'bien');
@@ -4455,7 +4613,44 @@ function djMissionsPose(e, liste) {
     if (c.rang) c.etage = Math.max(haut, Math.min(plafond, djMissionEtageDe(ici, c)));
     return c;
   });
+  djMissionsDit(e, (liste || []).length);
   return e.missions;
+}
+
+/**
+ * LE CARNET S'ANNONCE EN ARRIVANT, ET C'EST UN GARDE-FOU, PAS UN CONFORT.
+ *
+ * Tant que TOUTES les missions descendaient, le silence n'existait pas : on finissait
+ * toujours par tomber sur la ligne « X attend a cet etage ». Depuis qu'une mission
+ * appartient a un donjon, ne rien voir de toute une descente est un etat NORMAL — celui
+ * ou l'on porte trois contrats pour trois autres donjons — et il se lit exactement comme
+ * une panne. Antoine l'a signale le jour meme : mission acceptee, descente entiere, pas
+ * un mot.
+ *
+ * On le dit donc des la premiere seconde : ce qui descend avec nous et a quel etage, et
+ * combien de contrats attendent ailleurs. Ecrit dans les REGLES, donc au journal des deux
+ * ecrans, et pas dans un coin de l'arcade.
+ */
+function djMissionsDit(e, combien) {
+  var ici = (e.missions || []).length;
+  var ailleurs = Math.max(0, Math.round(combien || 0) - ici);
+  if (!ici && !ailleurs) return;
+  if (ici) {
+    (e.missions || []).forEach(function (m) {
+      djDit(e, 'Carnet : ' + djMissionTitre(m)
+        + (m.etage ? ' — étage ' + m.etage + '.' : '.'), 'bien');
+    });
+  } else {
+    /* LE CAS QUI SE LIT COMME UN BUG, et le seul qui ait besoin d'une phrase entiere :
+     * on porte des missions, on descend, et rien n'arrivera. Il faut dire POURQUOI, sinon
+     * on fouille neuf etages pour quelque chose qui n'y est pas. */
+    djDit(e, 'Carnet : aucune mission dans ce donjon — ' + ailleurs
+      + ' en attente ailleurs.', 'mal');
+    return;
+  }
+  if (ailleurs) {
+    djDit(e, '... et ' + ailleurs + ' autre(s) au carnet, pour d’autres donjons.', '');
+  }
 }
 
 function djMissionDe(e, id) {
@@ -4519,10 +4714,17 @@ function djMissionsSeme(e, etage, alea) {
       e.sol[q.x + ',' + q.y] = pose;
       djDit(e, 'Mission : ' + djObjetNom(pose) + ' est quelque part à cet étage.', 'bien');
     } else if (m.k === 'retrouver' && !m.suit) {
+      /* ET S'IL N'Y A NI PLACE NI POKEMON, ON LE DIT. Les deux sorties etaient MUETTES :
+       * un etage sans case libre dans ses salles secondaires, ou une espece que le dex
+       * ne sert pas, et la mission de la descente n'existait tout simplement pas — on
+       * fouillait l'etage annonce de bout en bout. */
       var p = djMissionPlace(e, r);
-      if (!p) return;
-      var a = djPerdu(e, m, etage);
-      if (!a) return;
+      var a = p ? djPerdu(e, m, etage) : null;
+      if (!p || !a) {
+        djDit(e, 'Mission : ' + (m.nom || 'le perdu')
+          + ' était attendu ici, et il est introuvable. Le carnet le garde.', 'mal');
+        return;
+      }
       a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
       e.acteurs.push(a);
       djDit(e, 'Mission : ' + a.nom + ' attend à cet étage. Un pas contre lui et il suit.', 'bien');

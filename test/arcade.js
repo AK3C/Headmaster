@@ -1533,6 +1533,31 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et le tenancier tourne le dos a sa maison',
         pnjs.map((a) => a.dir).join(','),
         pnjs.every((a) => !ctx.djLibre(v.carte, a.x, a.y + (a.dir === 0 ? -1 : 1))));
+
+      /* ET CHACUN A UNE MAISON A SON IMAGE. C'est ce que font les vrais jeux : on
+       * reconnait l'etal a son auvent raye et la guilde a la tete qui sert de porche,
+       * avant d'avoir lu un mot. Quatre facades identiques avec une pancarte dessus,
+       * c'est une rue de bureaux. */
+      ok('chaque tenancier a sa maison, et elle a sa forme',
+        v.maisons.map((m) => m.quoi + ':' + m.forme).sort().join(' '),
+        v.maisons.length === 4
+          && v.maisons.map((m) => m.forme).sort().join(',') === 'depot,etal,guilde,poste');
+      /* LE BLOC EST CHERCHE, PAS ECRIT : `djBlocDe` suit la pierre de proche en proche
+       * depuis la facade. Une liste ecrite a cote du plan se serait desynchronisee au
+       * premier batiment qu'on agrandit — et c'est justement arrive au plan lui-meme,
+       * qui a change deux fois en une journee. */
+      ok('... et son rectangle est trouve par le plan, pas ecrit a cote',
+        v.maisons.map((m) => m.w + 'x' + m.h).sort().join(' '),
+        v.maisons.filter((m) => m.forme === 'guilde')[0].w === 8
+          && v.maisons.filter((m) => m.forme === 'etal')[0].w === 5);
+      // LE PARCOURS NE SORT PAS DU BLOC : les maisons sont des ilots separes de la
+      // cloture, donc il s'arrete tout seul. Sans ca, une maison ferait toute la carte.
+      ok('... sans deborder sur la cloture du bourg',
+        'la plus large : ' + Math.max.apply(null, v.maisons.map((m) => m.w)),
+        v.maisons.every((m) => m.w < v.carte.w - 2 && m.h < v.carte.h - 2));
+      // ET LA PORTE EST SUR SA MAISON : c'est elle que le dessin encadre.
+      ok('... et la porte tombe bien sur sa facade',
+        v.maisons.every((m) => m.porte >= m.x && m.porte < m.x + m.w), true);
       // ON RENTRE SOIGNE : revenir d'une descente a trois PV et devoir y retourner ainsi
       // serait une punition de plus apres celle qu'on vient de prendre.
       ok('... on rentre soigne et les PP refaits',
@@ -7228,6 +7253,65 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         passe === true && ctx.DJ_SAC_VEND === false);
       e.acteurs.splice(e.acteurs.indexOf(kec), 1);
       e.sac = [];
+    }
+
+    /* ------------------------- POSER UN OBJET, ET EQUIPER LE PARTENAIRE DE LA MACHINE
+     *
+     * Deux manques signales en jouant, et tous les deux invisibles au banc jusqu'ici :
+     * huit cases et rien pour en liberer une (sac plein, on ne ramasse plus rien), et un
+     * partenaire joue par la machine que PERSONNE ne pouvait equiper — son Bandeau de
+     * Puissance restait dans le sac jusqu'a la sortie. */
+    {
+      const h = ctx.djJoueur(1);
+      const ami = ctx.djJoueur(2);
+      e.sac = [{ t: 'bandeau' }];
+      ctx.DJ_SAC_QUI = 1;
+      // L'INTERRUPTEUR « POSER » EXISTE TOUJOURS, lui : on jette partout, pas qu'au comptoir.
+      ctx.djSacRend();
+      ok('l interrupteur POSER est la, et il est branche',
+        el('djSacJ').textContent + ' · ' + typeof el('djSacJ').onclick,
+        el('djSacJ').textContent === 'POSER' && typeof el('djSacJ').onclick === 'function');
+      el('djSacJ').onclick();
+      ok('... un tap l arme, et la case dit ce qu elle va faire',
+        ctx.DJ_SAC_JETTE + ' · ' + el('djSacC').children[0].children[2].textContent,
+        ctx.DJ_SAC_JETTE === true
+          && /poser au sol/.test(el('djSacC').children[0].children[2].textContent));
+      let envoye = null;
+      const vraiPose = ctx.djPoseChoix;
+      ctx.djPoseChoix = (qui, c) => { envoye = { qui: qui && qui.joueur, c }; };
+      el('djSacC').children[0].onclick();
+      ok('... et taper la case envoie un choix « jette », pas « objet »',
+        JSON.stringify(envoye), envoye && envoye.c.t === 'jette' && envoye.c.i === 0);
+
+      /* LE BOUTON « POUR » N'EXISTE QUE SI QUELQU'UN NE PEUT PAS SE SERVIR LUI-MEME. A
+       * deux joueurs, chacun ouvre le sien : l'afficher serait proposer de jouer a la
+       * place de l'autre. */
+      const vraiIA = ctx.djTenuParIA;
+      ctx.djTenuParIA = (x) => x === ami;
+      ctx.djSacOuvre(1);
+      ok('le bouton POUR apparait quand le partenaire est joue par la machine',
+        'cache : ' + el('djSacP').hidden + ' · ' + el('djSacP').textContent,
+        el('djSacP').hidden === false && el('djSacP').textContent === 'POUR MOI');
+      el('djSacP').onclick();
+      ok('... un tap le vise, et la case dit QUI sera equipe',
+        el('djSacP').textContent + ' · ' + el('djSacC').children[0].children[2].textContent,
+        el('djSacP').textContent === 'POUR ' + ami.nom.toUpperCase()
+          && el('djSacC').children[0].children[2].textContent.indexOf(ami.nom) >= 0);
+      envoye = null;
+      el('djSacC').children[0].onclick();
+      ok('... et le choix porte le numero du partenaire, pas le sien',
+        JSON.stringify(envoye),
+        envoye && envoye.c.t === 'objet' && envoye.c.pour === 2 && envoye.qui === 1);
+      ctx.djTenuParIA = (x) => false;
+      ctx.djSacRend();
+      ok('... a deux joueurs il disparait : chacun ouvre le sien',
+        'cache : ' + el('djSacP').hidden + ' · vise : ' + ctx.DJ_SAC_POUR,
+        el('djSacP').hidden === true && ctx.DJ_SAC_POUR === 0);
+      ctx.djTenuParIA = vraiIA;
+      ctx.djPoseChoix = vraiPose;
+      ctx.djSacOuvre(1);
+      e.sac = [];
+      void h;
     }
 
     // ------------------------------------------------ ce qui passe devant
