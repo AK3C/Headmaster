@@ -813,7 +813,7 @@ premiere case, on redescend, et elle est bien la sur la plaque.
 
 ---
 
-## 44 — Le hub, en ligne  ·  LONG  ·  LIBRE
+## 44 — Le hub, en ligne  ·  LONG  ·  PRIS — Gallade 1er oct 07:36
 
 **Le constat.** Boutique, stockage et tableau des missions n'existent que dans l'arcade.
 Chez l'ami, `djHubSauve()` rend `null` (`donjon-rendu.js`) et toute la rangee s'eteint par
