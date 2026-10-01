@@ -1340,3 +1340,72 @@ A lire avant de toucher a `public/jeu/*.js`.
     controles ecrits a la mode du second passaient au vert quoi qu'il arrive dans le
     premier (`ok('…', etat.tour, tourAvant)` : un nombre non nul est vrai). Les seuls qui
     ont rougi sont ceux dont la valeur attendue etait `false`.
+
+- **LE BOURG — UNE PLACE OU L'ON MARCHE, ET NON UN MENU** (objectif 44 ; 1er octobre
+  2026). Le hub existait depuis l'objectif 9 : une rangee de boutons sous l'ecran de
+  choix, une fenetre par comptoir. Il disait tout ce qu'il fallait et ne donnait jamais
+  l'impression d'un LIEU. Or le bourg de Donjon Mystere n'est pas une page de reglages,
+  c'est une place qu'on traverse. Tout tient dans `djVillePose` (`donjon-regles.js`),
+  `djVilleSuit` / `djDepartRend` (`donjon-rendu.js`) et le biome `bourg`.
+  - **LA DECISION QUI PORTE TOUT : LA VILLE EST UN ETAGE COMME UN AUTRE.** Meme
+    `e.carte`, meme rendu, meme camera, meme pas, meme ecran scinde, meme mini-carte, et
+    donc **meme bulletin**. Il n'y a pas une ligne de reseau a ecrire pour que l'ami s'y
+    promene : `e` voyage deja a chaque tour. Une ville dessinee a part aurait demande un
+    second moteur, une seconde camera et un second canal, pour un resultat moins bon.
+  - **ET LES BOUTIQUES SONT DES PNJ DANS LESQUELS ON MARCHE.** C'est la grammaire du jeu,
+    ecrite quatre fois maintenant : on reveille le dormeur en poussant le museau contre
+    lui, on paie Kecleon en marchant dedans, on frappe en marchant dans un ennemi, on
+    aborde un comptoir de meme. Un bouton flottant au-dessus d'une tete aurait ete une
+    cinquieme facon de faire. `djNeutre` les compte — sans cette ligne, aller acheter une
+    baie mettait un coup de museau au marchand (`la.k !== a.k`).
+  - **QUATRE COMPTOIRS, PRIS CHEZ EUX** : Kecleon la boutique, Kangaskhan le stockage,
+    Pelipper le courrier (donc les missions — c'est la Poste Pelipper), Wigglytuff la
+    guilde (donc le DEPART : c'est lui qui envoie en exploration). Le plan est ECRIT A LA
+    MAIN (`DJ_BOURG_PLAN`, 25 x 15) et ce n'est pas un renoncement : un bourg genere au
+    hasard serait un etage de plus. On veut savoir ou est Kecleon sans regarder — c'est
+    tout ce qui distingue un lieu d'un decor.
+  - **UN DECOR QUI N'EST PAS UN DONJON.** Le bourg a sa palette (`DJ_BIOMES.bourg`) et
+    elle a demande un champ neuf : **`murStyle`**. Le style gouvernait le sol ET le mur ;
+    avec celui de la prairie, les quatre boutiques rendaient en **masses de feuillage** et
+    le village ressemblait a un bosquet — on ne voyait pas qu'on entrait quelque part. De
+    l'herbe sous les pieds (`style: 'foret'`), de la pierre autour (`murStyle`), et il y
+    fait GRAND JOUR : `nuit: 1`, pas de torche, vignette a 0,12. Une place eclairee a la
+    torche redevient un donjon.
+  - **ET ON LA REGARDE DE PLUS LOIN** (`DJ_VUE_VILLE = 19`). Onze cases de large est la
+    fenetre qu'on veut quand un Carabaffe peut sortir d'un couloir ; sur une place de
+    vingt-cinq, on n'en voyait pas la moitie et le hub redevenait un labyrinthe. Le
+    DONJON n'a pas bouge d'un pixel — `djTuileTaille` a une branche a part, parce que ses
+    chiffres (fenetre de 11, plancher de 16 px, demi-largeur) ont ete regles une fois sur
+    de vrais ecrans.
+  - **ON NE GELE PAS LE MONDE AU COMPTOIR**, contrairement a un dialogue d'histoire : a
+    deux, l'autre continue de se promener pendant qu'on fait ses courses. La fenetre
+    n'appartient qu'a celui qui a marche dedans — c'est la SIXIEME accroche,
+    `djVilleAMoi` : vraie partout a l'arcade (les deux joueurs sont devant le meme ecran),
+    restreinte a sa place en ligne.
+  - **ON PEUT REDESCENDRE DANS UN DONJON DEJA BOUCLE** : la guilde liste un donjon par
+    palier atteint, le plus recent en tete, chacun avec un NOM (`djDonjonNom` — « Forêt de
+    Jade », pas « donjon 1 » ; « Forêt de Jade II » au second tour de roue, sinon deux
+    lignes identiques ne se distinguent pas). **Et `djSolde` a du apprendre a ne pas
+    creder le palier** quand la descente n'etait pas celle de la frontiere : sans ce test,
+    finir la Forêt de Jade au palier 7 poussait la sauvegarde au palier 8 — on
+    debloquerait la suite en rejouant le plus facile.
+  - **ON RENTRE SOIGNE** : PV pleins, PP refaits, statuts et crans a plat. Revenir d'une
+    descente a trois points de vie et devoir y retourner ainsi serait une punition de plus
+    apres celle qu'on vient de prendre.
+  - **LE HUB EXISTE DESORMAIS EN LIGNE** (objectif 44), et il n'a demande que trois
+    accroches dans `duo-client.js` : `djHubSauve` (le resume du salon porte maintenant
+    l'argent, le sac, le stockage et le carnet — un champ de moins, et l'onglet s'ouvre
+    vide), `djVilleGeste` (chaque bouton ECRIT : en local un `localStorage`, en ligne la
+    sauvegarde du VPS que deux ecrans partagent) et `djVilleAMoi`. **Les regles n'ont pas
+    bouge** : `djHubAchete`, `djHubVend`, `djHubBouge` et `djMissionPrend` prennent la
+    SAUVEGARDE en parametre et ne lisent aucun global — c'est tout ce qu'il fallait pour
+    que `lib/duo.js` les appelle sur `P.sauve`.
+  - **EN LIGNE, ON N'APPLIQUE RIEN LOCALEMENT** (`djHubAgit`). Appliquer sur la copie du
+    resume la ferait diverger de la sauvegarde du salon jusqu'au bulletin suivant : on
+    verrait son argent descendre puis remonter.
+  - **LE DEPART EST AU JOUEUR 1**, les comptoirs sont a tout le monde. C'est une equipe et
+    une bourse ; mais emmener l'equipe de l'autre sous terre d'un clic serait un cadeau
+    douteux. `/api/hub {quoi:'part'}` rend **403** a la place 2.
+  - **DEUX TEMPS DEPUIS LE BOURG** : `/api/partie` ouvre la PLACE, `/api/hub {quoi:'part'}`
+    emmene sous terre. Un banc qui ne ferait que le premier mesurerait la ville en croyant
+    mesurer le donjon — c'est exactement ce qui a rougi dans `test/duo.js`.

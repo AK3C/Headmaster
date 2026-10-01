@@ -813,7 +813,7 @@ premiere case, on redescend, et elle est bien la sur la plaque.
 
 ---
 
-## 44 — Le hub, en ligne  ·  LONG  ·  PRIS — Gallade 1er oct 07:36
+## 44 — Le hub, en ligne  ·  LONG  ·  FAIT — le bourg
 
 **Le constat.** Boutique, stockage et tableau des missions n'existent que dans l'arcade.
 Chez l'ami, `djHubSauve()` rend `null` (`donjon-rendu.js`) et toute la rangee s'eteint par
@@ -854,6 +854,15 @@ l'avancement voyage deja a chaque tour. Il ne manque que le tableau ou l'on en p
 **Fait quand** : l'ami voit le comptoir, le joueur 1 achete une baie avec l'argent de la
 descente d'avant, range un objet, prend une mission, redescend — et le sac de la descente
 porte ce qu'il a achete.
+
+**Livre le 1er octobre 2026, et plus large que prevu.** Le hub n'est plus une rangee de
+boutons : c'est un **BOURG ou l'on marche**, 25 x 15 cases, quatre comptoirs qu'on aborde
+en marchant dedans (Kecleon, Kangaskhan, Pelipper, Wigglytuff) et une guilde d'ou l'on
+part vers **n'importe quel donjon deja ouvert**. La decision qui a tout rendu possible :
+**la ville est un etage comme un autre** — meme carte, meme rendu, meme bulletin —, donc
+l'ami s'y promene sans une ligne de reseau de plus, et les trois points de ce chantier se
+sont reduits a trois accroches dans `duo-client.js`. Le detail et les pieges sont dans
+[`docs/donjon.md`](docs/donjon.md).
 
 ---
 

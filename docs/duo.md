@@ -36,10 +36,10 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     pour un meme code, et rien a l'ecran qui l'explique. Toute modification de
     `donjon-regles.js` ou `donjon-rendu.js` se termine par **`sudo systemctl restart
     duo.service`**. `pd.service`, lui, n'a rien a relancer pour ca.
-  - **CE QUI N'EST PAS UN CHOIX DE TOUR A SA PROPRE ROUTE**, et il y en a trois :
+  - **CE QUI N'EST PAS UN CHOIX DE TOUR A SA PROPRE ROUTE**, et il y en a quatre :
     `/api/attaques` (ranger son repertoire, repondre a « laquelle oublier ? »),
-    `/api/evo` (passer la ceremonie) et `/api/bulle` (tourner la page d'un dialogue,
-    viser et repondre a une question). Le point commun qui les sort de `/api/choix` : ca
+    `/api/evo` (passer la ceremonie), `/api/bulle` (tourner la page d'un dialogue, viser
+    et repondre a une question) et `/api/hub` (les comptoirs du bourg, et le DEPART). Le point commun qui les sort de `/api/choix` : ca
     ne consomme rien, ca ne fait partir personne, et **ca marche precisement quand le
     monde est GELE** — c'est meme leur cas principal. Chacune diffuse tout de suite, sans
     quoi l'ecran de celui qui vient de taper resterait sur la meme image jusqu'au tour
@@ -47,6 +47,12 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     Et `gele()` est une **seconde liste** a cote de `djGele` : tout nouvel ecran qui
     arrete le monde doit etre ajoute aux deux, sinon le donjon continue de tourner sous
     le texte pour l'ami seul.
+  - **ON ARRIVE AU BOURG, PAS DANS LE DONJON** (1er octobre 2026). `/api/partie` ouvre
+    desormais la PLACE — un etage comme un autre, donc rien a ajouter au bulletin — et
+    c'est `/api/hub {quoi:'part'}` qui emmene sous terre. Deux temps, donc, et un banc qui
+    ne ferait que le premier mesurerait la ville en croyant mesurer le donjon. Le depart
+    est au **joueur 1** (403 pour l'autre) : il possede l'equipe et la sauvegarde. Les
+    comptoirs, eux, sont a tout le monde — c'est une equipe et une bourse.
   - **AUCUNE REGLE N'EST REECRITE.** `lib/duo.js` charge `donjon-regles.js` et
     `donjon-rendu.js` dans un `vm` et les appelle tels quels. Le decor est dans
     `rendu.js` mais `djPose` s'en sert (`djBiome`, `djPassable`) : il faut charger les
