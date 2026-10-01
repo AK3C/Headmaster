@@ -223,6 +223,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #duoBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #duoBarre button:active{background:#1d2a3a}
+/* VIRAGES : un jeu ecrit ici, servi depuis `/jeu/virages/`. Meme chrome que le cadre
+ * duo — une barre mince en bas, un seul bouton — parce que c'est la meme situation :
+ * une page a nous, posee dans un cadre, qu'on referme pour revenir au rayon. */
+#vg{position:fixed;inset:0;display:none;background:#0b0e13}
+#vg.on{display:block}
+#vgCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#0b0e13}
+#vgBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#vgBarre .sp{flex:1}
+#vgBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#vgBarre button:active{background:#1d2a3a}
+
 #ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #ps.on{display:flex}
@@ -355,6 +370,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
          retrouvait sur le rayon, et l'on en concluait qu'aucun bouton ne ramenait a
          l'ecran de depart. Un mot par destination. -->
     <button id="duoFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
+<!-- VIRAGES. Le jeu est SERVI PAR NOUS (`/jeu/virages/`), donc meme origine, pas de
+     refus de cadre a craindre. Il est rempli a l'ouverture et VIDE a la fermeture :
+     une boucle de rendu laissee dans un cadre cache continue de tourner. -->
+<section id="vg">
+  <iframe id="vgCadre" title="Virages — circuits" allow="autoplay"></iframe>
+  <div id="vgBarre">
+    <span>fleches gauche/droite — ou la moitie de l'ecran, au doigt</span>
+    <span class="sp"></span>
+    <button id="vgFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -724,6 +751,42 @@ async function duoCopie() {
   }
 }
 
+/**
+ * VIRAGES — un jeu ecrit ici, pas une cartouche. Meme forme de carte que les autres :
+ * dans une liste, c'est la vignette qu'on reconnait avant le titre.
+ */
+function carteVirages() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romVirages';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#ff6a2b';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Virages';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'Carole · Montlhéry · Écuyers · ← → à maintenir dans le virage';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => vgOuvre();
+  return b;
+}
+
+function vgOuvre() {
+  $('#rayon').classList.add('off');
+  $('#vg').classList.add('on');
+  $('#vgCadre').src = '/jeu/virages/';
+}
+
+function vgFerme() {
+  $('#vg').classList.remove('on');
+  // VIDER, pas cacher : la boucle de rendu tourne tant que la page vit.
+  $('#vgCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
@@ -797,6 +860,9 @@ function poseSansDump(l, q) {
   if (!q || 'donjon mystere en ligne a deux ami multijoueur reseau'.includes(q)) {
     l.appendChild(carteDuo());
   }
+  if (!q || 'virages moto circuit carole montlhery ecuyers speed 400 course'.includes(q)) {
+    l.appendChild(carteVirages());
+  }
 }
 
 async function retire(r) {
@@ -809,6 +875,7 @@ async function retire(r) {
 }
 
 $('#duoFerme').onclick = duoFerme;
+$('#vgFerme').onclick = vgFerme;
 $('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);

@@ -46,3 +46,30 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   melonDS en WebAssembly (EmulatorJS, vendorise dans `public/vendor/ejs/`, ~1,6 Mo).
   Rien n'est emule sur le VPS : il n'a ni GPU, ni les coeurs pour encoder du 60 fps, et
   un flux video ajouterait un aller-retour reseau sur un ecran TACTILE.
+
+- **`Virages` tourne en WebGL** (septembre 2026), pas en canvas 2D : piste, vibreurs,
+  glissieres et decor sont de la vraie geometrie, generee au chargement a partir de la
+  description du circuit. **three.js est vendorise** dans `public/vendor/three/` et servi
+  par sa propre route (cache long : il ne change qu'a une montee de version) ; le jeu le
+  charge par un *import map*, donc ses fichiers sont des **modules ES**. Trois choses
+  qu'on ne devine pas : aucune image n'est telechargee (les textures sont peintes dans
+  un canvas au demarrage, `textures.js`) ; **sans carte d'environnement, tout ce qui est
+  metallique rend NOIR** — un materiau metallique ne fait que refleter, et il n'a rien a
+  refleter — d'ou le ciel cuit en PMREM dans `monde.js` ; et la camera ne roule qu'a
+  **34 %** de l'angle de la moto, sans quoi l'ecran devient illisible a 50°.
+  Le detail est dans `public/jeu/virages/README.md`.
+
+- **Un jeu ecrit ici se range dans le rayon comme une cartouche**, et s'ouvre dans un
+  cadre a nous : meme origine, aucun refus d'iframe a craindre. `Virages` (le jeu de
+  circuit — Carole, Montlhery, Ecuyers) vit dans `public/jeu/virages/` et est servi sur
+  **`/jeu/virages/`** ; la route `/jeu/` accepte pour cela **un** niveau de
+  sous-dossier et l'extension `.html`, `..` restant refuse deux fois. Sa carte est la
+  DERNIERE du rayon (`carteVirages`, apres les Pokemon : c'est le seul qui n'en soit
+  pas un) et son cadre `#vg` est **vide a la fermeture** — une boucle de rendu laissee
+  dans un cadre cache continue de tourner, exactement comme pour le donjon a deux.
+
+- **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
+  n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
+  sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux
+  fleches, en maintien, et suit les doigts par leur `pointerId` — lever le second ne
+  doit pas relacher le premier.

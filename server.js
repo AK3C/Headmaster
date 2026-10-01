@@ -5127,6 +5127,11 @@ function recoitFichier(req, dest, max) {
   });
 }
 
+const JEU_TYPES = {
+  '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+};
+
 async function handle(req, res, url) {
   const p = url.pathname;
 
@@ -5166,14 +5171,25 @@ async function handle(req, res, url) {
    *
    * Le chemin est enferme par une expression et re-verifie apres resolution : `..` est
    * refuse deux fois plutot qu'une. */
-  if (req.method === 'GET' && /^\/jeu\/[a-z0-9._-]+\.(js|css)$/i.test(p) && !p.includes('..')) {
+  /* Un jeu ecrit ici peut aussi vivre dans SON dossier — `/jeu/virages/index.html` —
+   * plutot qu'a plat : le donjon tient dans quatre fichiers, un jeu complet en a sa
+   * page. Un seul niveau de sous-dossier, et `..` toujours refuse deux fois. */
+  if (req.method === 'GET' && /^\/jeu\/(?:[a-z0-9-]+\/)?[a-z0-9._-]+\.(js|css|html)$/i.test(p) && !p.includes('..')) {
     const dossier = path.join(SKILL_DIR, 'public', 'jeu');
     const f = path.join(dossier, p.slice('/jeu/'.length));
     if (!f.startsWith(dossier + path.sep)) return send(res, 400, { error: 'chemin hors du dossier' });
     if (!fs.existsSync(f)) return send(res, 404, { error: 'piece absente' });
     return send(res, 200, fs.readFileSync(f), {
-      'content-type': f.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+      'content-type': JEU_TYPES[path.extname(f).toLowerCase()] || 'text/plain; charset=utf-8',
       'cache-control': 'no-cache',
+    });
+  }
+  // `/jeu/virages/` : l'adresse d'un jeu a son dossier, sans nommer sa page.
+  if (req.method === 'GET' && /^\/jeu\/[a-z0-9-]+\/$/.test(p)) {
+    const f = path.join(SKILL_DIR, 'public', 'jeu', p.slice('/jeu/'.length), 'index.html');
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'jeu absent' });
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
     });
   }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
@@ -5199,6 +5215,21 @@ async function handle(req, res, url) {
     const img = path.join(SKILL_DIR, 'public', p.slice(1));
     if (fs.existsSync(img)) return send(res, 200, fs.readFileSync(img), { 'content-type': 'image/png' });
     return send(res, 404, { error: 'pas d icone' });
+  }
+
+  /* THREE.JS, vendorise dans `public/vendor/three/` : le jeu de circuit en a besoin
+   * comme module ES (import map dans sa page). Meme regime que les autres
+   * bibliotheques — servi tel quel, avec un cache long : ces fichiers ne changent
+   * qu'a une montee de version, contrairement a nos sources de `/jeu/`. */
+  if (req.method === 'GET' && /^\/vendor\/three\/(?:addons\/)?[a-zA-Z0-9._-]+\.js$/.test(p) && !p.includes('..')) {
+    const dossier = path.join(SKILL_DIR, 'public', 'vendor', 'three');
+    const f = path.join(SKILL_DIR, 'public', p.replace('/vendor/', 'vendor/'));
+    if (!f.startsWith(dossier + path.sep)) return send(res, 400, { error: 'chemin hors du dossier' });
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'piece absente' });
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'public, max-age=604800',
+    });
   }
 
   /**

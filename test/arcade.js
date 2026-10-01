@@ -296,9 +296,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // le Donjon : elles se lancent comme des cartouches, elles se rangent comme telles.
   // (Le compte etait reste a trois quand le Donjon est arrive : le banc disait rouge
   // pour un rayon parfaitement juste.)
-  // deux cartouches posees + Showdown + les deux modes du donjon + le jeu a deux en ligne
+  // deux cartouches posees + Showdown + les deux modes du donjon + le jeu a deux en
+  // ligne + Virages (le jeu de circuit, ecrit ici lui aussi)
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 6);
+    el('rliste').children.length === 7);
   ok('... et le donjon est LA EN DEUX MODES, storyline et dungeon crawler',
     [el('rliste').children[3].id, el('rliste').children[4].id].join(' + '),
     el('rliste').children[3].id === 'romDonjonHistoire'
@@ -306,8 +307,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // LE JEU A DEUX EN LIGNE EST UNE CARTOUCHE, pas un reglage cache : il se lance, donc
   // il se range dans le rayon — et EN DERNIER, apres les deux modes locaux, parce qu'il
   // demande un ami en face.
-  ok('... et le jeu a deux en ligne ferme la marche',
+  ok('... et le jeu a deux en ligne ferme la marche des Pokemon',
     (el('rliste').children[5] || {}).id, 'romDuo');
+  // VIRAGES est le seul du rayon qui ne soit pas un Pokemon : il se range apres eux,
+  // et il s'ouvre dans un cadre a nous — pas de cartouche a poser, rien a telecharger.
+  ok('... et Virages ferme le rayon', (el('rliste').children[6] || {}).id, 'romVirages');
+  ok('... son cadre est vide a la fermeture, sinon la boucle de rendu tourne encore',
+    /\$\('#vgCadre'\)\.src = 'about:blank';/.test(html),
+    /\$\('#vgCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#vgFerme'\)\.onclick = vgFerme;/.test(html));
   /* DEUX DESTINATIONS, DEUX MOTS. Le chrome du cadre duo et la page du salon disaient
    * tous les deux « quitter » : celui du bas referme la CARTOUCHE et rend le rayon,
    * celui du haut abandonne la DESCENTE et revient au choix des Pokemon. On tapait le
