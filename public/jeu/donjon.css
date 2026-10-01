@@ -60,6 +60,79 @@
 #djJournal .j1{color:var(--bleu)} #djJournal .j2{color:var(--vio)}
 #djJournal .mal{color:#ff9d8a} #djJournal .bien{color:var(--vert)}
 
+/* ======================================================= LA BULLE DE DIALOGUE ---
+   LE CADRE D'« EXPLORERS OF SKY », et il prend TOUTE la largeur de la vue. A deux
+   l'ecran se coupe en son milieu (`DJ.coupe`) : une boite par moitie donnerait deux
+   colonnes de quarante caracteres ou aucune phrase ne tient. Une seule boite, un seul
+   texte — l'histoire est un etat de la partie, pas un affichage.
+
+   CE QUI FAIT QU'ON LA RECONNAIT, et ce n'est pas la couleur : le DOUBLE lisere (creme
+   dehors, bleu nuit dedans) et le portrait pose A CHEVAL sur le coin, qui deborde en
+   haut et a gauche. Une vignette rangee a l'interieur rend une carte de visite, pas une
+   boite de dialogue.
+
+   ELLE NE PREND PAS LE DOIGT (`pointer-events:none`). Elle couvre le bas de la vue,
+   c'est-a-dire exactement la ou tombent les pouces : le tap doit traverser jusqu'a
+   `#djVue`, qui le lit comme « page suivante ». Seule la fenetre de choix l'intercepte,
+   parce qu'elle, elle a des boutons. */
+#djBulle{position:absolute;left:8px;right:8px;bottom:8px;z-index:6;pointer-events:none;
+  min-height:58px;padding:11px 26px 13px 48px;border-radius:11px;
+  background:linear-gradient(rgba(12,22,44,.95),rgba(8,14,30,.95));
+  box-shadow:inset 0 0 0 2px #fbf6e8,inset 0 0 0 4px #27406e,0 6px 18px rgba(0,0,0,.55)}
+#djBulle.off{display:none}
+#djBulle .port{position:absolute;left:-7px;top:-13px;width:46px;height:46px;border-radius:9px;
+  background:#0c1428;box-shadow:inset 0 0 0 2px #fbf6e8,0 3px 9px rgba(0,0,0,.6);
+  overflow:hidden;display:flex;align-items:center;justify-content:center}
+#djBulle .port img{width:40px;height:40px;image-rendering:pixelated}
+/* SANS PORTRAIT, LE TEXTE REPREND SA PLACE : c'est alors un bandeau de narration —
+   personne ne parle — et un retrait de 48 px pour un cadre vide se lirait comme un
+   defaut d'affichage. */
+#djBulle.nu{padding-left:22px}
+#djBulle.nu .port,#djBulle.nu .nom{display:none}
+#djBulle .nom{position:absolute;left:44px;top:-9px;padding:2px 9px;border-radius:7px;
+  background:#0c1428;box-shadow:inset 0 0 0 2px #fbf6e8;
+  font:800 9.5px/1.5 var(--mono);letter-spacing:.09em;color:var(--ambre);white-space:nowrap}
+#djBulle .txt{font:600 13px/1.5 var(--mono);color:#fbf6e8;white-space:pre-wrap;
+  overflow-wrap:anywhere}
+/* LE CURSEUR DE FRAPPE : un pave plein a la fin de ce qui est deja ecrit. Il dit que le
+   texte n'est pas fini — sans lui, une page a demi tapee ressemble a une page courte. */
+#djBulle .cur{display:inline-block;width:.55em;height:1em;vertical-align:-.12em;
+  background:rgba(251,246,232,.9)}
+/* ▼ QUAND IL RESTE UNE PAGE, ▪ quand c'est la derniere : les deux ne disent pas la meme
+   chose, et l'on tape moins vite quand on sait que c'est fini. */
+#djBulle .fin{position:absolute;right:11px;bottom:6px;color:var(--ambre);font-size:11px;
+  line-height:1}
+#djBulle .fin.rien{color:#55627a}
+
+/* LA FENETRE DE CHOIX — au-dessus de la boite, a droite, jamais plus de trois lignes.
+   Elle porte le NOM de celui qui repond : a deux, un choix d'histoire sans proprietaire,
+   c'est deux doigts qui se contredisent sur le meme tour. */
+#djBulleChoix{position:absolute;right:8px;z-index:7;pointer-events:auto;min-width:150px;
+  border-radius:10px;padding:6px;
+  background:linear-gradient(rgba(12,22,44,.96),rgba(8,14,30,.96));
+  box-shadow:inset 0 0 0 2px #fbf6e8,0 6px 16px rgba(0,0,0,.55)}
+#djBulleChoix.off{display:none}
+#djBulleChoix .qui{padding:1px 9px 4px;font:800 8.5px/1.3 var(--mono);letter-spacing:.1em;
+  color:var(--bleu)}
+#djBulleChoix.j2 .qui{color:var(--vio)}
+#djBulleChoix button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
+  padding:6px 10px;border-radius:7px;font:700 12.5px/1.2 var(--mono);letter-spacing:.03em;
+  color:#fbf6e8}
+#djBulleChoix button .cu{width:9px;color:var(--ambre)}
+#djBulleChoix button.on{background:rgba(210,153,34,.22);box-shadow:inset 0 0 0 1.5px var(--ambre)}
+/* LE JOURNAL S'EFFACE SOUS LA BOITE. Il vit au meme endroit — en pied de vue — et ses
+   trois lignes grises passeraient sous le cadre a moitie lisibles. */
+#djHaut.bulle #djJournal{opacity:0}
+
+@media (max-height:520px),(max-width:440px){
+  #djBulle{padding:9px 22px 11px 42px;min-height:50px}
+  #djBulle .port{width:38px;height:38px;left:-6px;top:-11px}
+  #djBulle .port img{width:33px;height:33px}
+  #djBulle .nom{left:36px;font-size:8.5px}
+  #djBulle .txt{font-size:11.5px;line-height:1.45}
+  #djBulleChoix button{font-size:11.5px;padding:5px 8px}
+}
+
 /* ------------------------------------------ l'ecran du bas : une moitie par joueur ---
  * LA BOITE DES JEUX 2D. Cadre bleu nuit a double liseré, fond parchemin, plaque de
  * combat, pastilles de type et CURSEUR qui designe au lieu de surligner — c'est

@@ -2374,9 +2374,154 @@ var DJ_EVO_MUE = 2500;       // la silhouette qui bat
 var DJ_EVO_ECLAT = 1000;     // le flash et la revelation
 function djEvoTotal() { return DJ_EVO_AVERT + DJ_EVO_MUE + DJ_EVO_ECLAT; }
 
-/** LE MONDE EST-IL ARRETE ? Une scene d'evolution est en cours, et rien d'autre ne se
- *  joue tant qu'elle dure. */
-function djGele(e) { return !!(e && (e.evo || e.oubli)); }
+/* ===================================================== L'HISTOIRE ============
+ * LES BULLES DE TEXTE. Le donjon savait dire des choses — le journal, en bas de la vue,
+ * trois lignes grises qui defilent — mais il ne savait pas faire PARLER quelqu'un. Un
+ * dialogue, ce n'est pas une ligne de plus qui glisse : c'est un portrait, un nom, et
+ * le monde qui s'arrete le temps qu'on lise.
+ *
+ * LE CADRE EST CELUI D'« EXPLORERS OF SKY » : double lisere creme, portrait a cheval
+ * sur le coin, languette de nom, ▼ ambre quand il reste une page. Il prend TOUTE la
+ * largeur de la vue — a deux, l'ecran se coupe en son milieu (`DJ.coupe`), et une boite
+ * par moitie donnerait deux colonnes de quarante caracteres ou aucune phrase ne tient.
+ * Une seule boite, un seul texte, et c'est le meme pour les deux : l'histoire est un
+ * etat de la PARTIE, pas un affichage.
+ *
+ * CINQ DECISIONS QUI NE SE DEVINENT PAS.
+ *
+ *   1. ELLE VIT DANS LES REGLES (`e.bulle`), pas dans l'ecran. C'est la condition pour
+ *      qu'elle marche en ligne sans une ligne de reseau en plus : `e` voyage deja dans
+ *      le bulletin a chaque tour, donc l'ami voit la meme page que nous. Ecrite dans la
+ *      page, il aurait fallu un deuxieme canal et deux verites a tenir d'accord.
+ *   2. LE MONDE S'ARRETE (`djGele`), comme pour la ceremonie d'evolution et pour
+ *      « laquelle oublier ? ». En live un tour tombe toutes les 500 ms : sans le gel,
+ *      une repartie de deux pages se lirait sous quatre attaques d'un Carabaffe.
+ *   3. PASSER UNE PAGE N'APPARTIENT A PERSONNE, repondre appartient a quelqu'un. Le
+ *      premier qui tape fait avancer le texte pour les deux — c'est exactement ce qu'on
+ *      a decide pour la ceremonie, et pour la meme raison : c'est un seul monde qui
+ *      repart. Une QUESTION, elle, porte le numero de son joueur, parce que deux doigts
+ *      qui repondent le contraire sur le meme tour ne sont pas un choix.
+ *   4. LA QUESTION NE S'OUVRE QU'A LA DERNIERE PAGE. Posee des la premiere, on repond
+ *      avant d'avoir lu ce qu'on nous demande.
+ *   5. UN MONDE GELE DOIT TOUJOURS REPARTIR (`DJ_BULLE_DELAI`). C'est la lecon deja
+ *      payee sur « laquelle oublier ? » : si celui qui doit repondre a pose sa tablette,
+ *      l'autre regarde un donjon arrete pour de bon. Passe le delai, la page suivante
+ *      tombe toute seule et la question prend sa premiere option.
+ *
+ * CE QUE L'HISTOIRE LIRA : `djBullePose` prend un `id`, et la reponse se depose dans
+ * `e.bulleRep` (`{ id, i }`). Pas de fonction de rappel : une fonction ne traverse pas
+ * le JSON du bulletin, elle serait perdue en ligne et marcherait en local — soit le
+ * genre de difference qu'on ne decouvre qu'a deux, un soir, sans savoir pourquoi.
+ */
+var DJ_BULLE_DELAI = 60000;   // une minute sans un geste, et le texte avance tout seul
+var DJ_BULLE_MAX = 3;         // jamais plus de trois options : la fenetre tient sur la vue
+
+/**
+ * POSER UN DIALOGUE. `d` = `{ id, nom, num, forme, shiny, pages: [...], choix }`,
+ * `choix` = `{ joueur, options: [...] }`. Sans `num`, pas de portrait — c'est alors un
+ * bandeau de narration, et c'est voulu : personne ne parle.
+ *
+ * DEUX DANS LE MEME TOUR FONT LA QUEUE, comme les evolutions et les questions : deux
+ * boites l'une sur l'autre, on lit la mauvaise et on repond a l'autre.
+ */
+function djBullePose(e, d) {
+  if (!e || !d) return false;
+  var pages = [];
+  (d.pages || (d.texte ? [d.texte] : [])).forEach(function (t) {
+    if (t && String(t).trim()) pages.push(String(t));
+  });
+  if (!pages.length) return false;
+  var b = {
+    id: d.id || '', nom: d.nom || '', num: +d.num || 0, forme: d.forme || '',
+    shiny: d.shiny ? 1 : 0, pages: pages, page: 0, t0: Date.now(), choix: null,
+  };
+  if (d.choix && d.choix.options && d.choix.options.length) {
+    b.choix = {
+      joueur: +d.choix.joueur || 1,
+      options: d.choix.options.slice(0, DJ_BULLE_MAX).map(function (o) { return String(o); }),
+      i: 0,
+    };
+  }
+  if (e.bulle) { e.bulleFile = (e.bulleFile || []).concat([b]); return true; }
+  e.bulle = b;
+  return true;
+}
+
+/** LA QUESTION EN COURS, ou rien. Elle ne s'ouvre qu'a la DERNIERE page : posee avant,
+ *  on repondrait sans avoir lu ce qu'on nous demande. */
+function djBulleQuestion(e) {
+  var b = e && e.bulle;
+  if (!b || !b.choix) return null;
+  return b.page >= b.pages.length - 1 ? b.choix : null;
+}
+
+/** La suivante de la file, s'il y en avait deux. Rend celle qui vient de se fermer. */
+function djBulleSuivante(e) {
+  var fin = e.bulle;
+  e.bulle = null;
+  if (e.bulleFile && e.bulleFile.length) {
+    e.bulle = e.bulleFile.shift();
+    e.bulle.t0 = Date.now();
+  }
+  return fin;
+}
+
+/**
+ * PASSER LA PAGE — n'importe qui, des deux cotes du reseau. Rend `false` quand il n'y a
+ * rien a passer : la derniere page d'un dialogue qui pose une QUESTION attend une
+ * reponse, elle ne se congedie pas d'un doigt sur le decor.
+ */
+function djBullePasse(e) {
+  var b = e && e.bulle;
+  if (!b) return false;
+  if (b.page < b.pages.length - 1) { b.page++; b.t0 = Date.now(); return true; }
+  if (djBulleQuestion(e)) return false;
+  djBulleSuivante(e);
+  return true;
+}
+
+/** VISER une option sans encore repondre : les fleches, le doigt qui effleure. */
+function djBulleVise(e, joueur, i) {
+  var q = djBulleQuestion(e);
+  if (!q) return false;
+  if (joueur !== undefined && joueur !== null && +joueur !== +q.joueur) return false;
+  var k = Math.max(0, Math.min(q.options.length - 1, +i || 0));
+  if (k === q.i) return false;
+  q.i = k;
+  e.bulle.t0 = Date.now();
+  return true;
+}
+
+/**
+ * REPONDRE. `joueur` est verifie contre la question : a deux, chacun repond pour soi —
+ * sans ce test, un client bavard trancherait l'histoire de l'autre. La reponse se depose
+ * dans `e.bulleRep` ; c'est la que le scenario ira la lire.
+ */
+function djBulleRepond(e, joueur, i) {
+  var q = djBulleQuestion(e);
+  if (!q) return false;
+  if (joueur !== undefined && joueur !== null && +joueur !== +q.joueur) return false;
+  var k = Math.max(0, Math.min(q.options.length - 1, i === undefined || i === null ? q.i : +i));
+  var b = djBulleSuivante(e);
+  e.bulleRep = { id: b.id || '', i: k, texte: q.options[k] };
+  djDit(e, '▸ ' + q.options[k], 'j' + q.joueur);
+  return true;
+}
+
+/** PERSONNE N'A TAPE. Le texte avance seul, la question prend ce qui est vise, et le
+ *  monde repart — c'est ce qui autorise a l'avoir arrete. */
+function djBulleAvance(e, maintenant) {
+  if (!e || !e.bulle) return false;
+  var t = maintenant || Date.now();
+  if (t - (e.bulle.t0 || 0) < DJ_BULLE_DELAI) return false;
+  var q = djBulleQuestion(e);
+  if (q) return djBulleRepond(e, q.joueur, q.i);
+  return djBullePasse(e);
+}
+
+/** LE MONDE EST-IL ARRETE ? Une scene d'evolution, une question, un dialogue : rien
+ *  d'autre ne se joue tant que l'un des trois dure. */
+function djGele(e) { return !!(e && (e.evo || e.oubli || e.bulle)); }
 
 /** Ou en est la scene : son acte, et sa part accomplie (0 a 1). */
 function djEvoPhase(e, maintenant) {
@@ -2610,6 +2755,17 @@ function djReveille(e, qui, d) {
     djDit(e, (d.shiny ? '✦ ' : '') + d.nom + ' (niv. ' + d.niveau + ')'
       + (d.shiny ? ' — CHROMATIQUE —' : '') + ' se réveille et suit l\'équipe !', 'bien');
   }
+  /* ET ON LUI DONNE UN VISAGE. C'est le premier dialogue du jeu, et il n'invente rien :
+   * la boite porte le texte qui partait deja dans le journal, avec le portrait de celui
+   * dont il parle. Trois lignes grises qui defilent en bas de la vue ne disent pas
+   * qu'un Pokemon vient de rejoindre l'equipe — c'est le genre d'instant pour lequel la
+   * boite existe. Le scenario posera les siennes par le meme appel. */
+  djBullePose(e, {
+    id: 'reveil:' + (d.espece || d.nom), nom: d.nom, num: d.num, forme: d.forme,
+    shiny: d.shiny, pages: [d.perdu
+      ? d.nom + ' est retrouvé. Il reste près de vous — il faudra ressortir du donjon avec lui.'
+      : d.nom + ' se réveille et rejoint l\'équipe.'],
+  });
   d.choix = null;
   d.at = 0;
   d.ax = d.x; d.ay = d.y;
