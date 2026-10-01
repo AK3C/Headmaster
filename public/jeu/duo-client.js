@@ -162,6 +162,13 @@ function duoApplique(b, complet) {
    * LOCALEMENT par `djBulleRend`, et c'est voulu : une page arrivee avec deux secondes
    * d'horloge en travers s'afficherait deja ecrite en entier, ou jamais. */
   if (b.bulle) { e.bulle = b.bulle; e.bulle.t0 = ici - (b.bulle.age || 0); } else e.bulle = null;
+  /* LE BOURG. Deux drapeaux, et le reste du bulletin fait le travail : la place est un
+   * etage comme un autre. Le COMPTOIR voyage avec son age, comme tout instant — c'est lui
+   * que `djVilleSuit` lit pour lever la fenetre, et il ne doit se lever qu'une fois (la
+   * signature contient `t0`). */
+  e.ville = b.ville ? 1 : 0;
+  if (b.comptoir) { e.comptoir = b.comptoir; e.comptoir.t0 = ici - (b.comptoir.age || 0); }
+  else e.comptoir = null;
   e.flottants = duoDate(b.flottants, ici);
   e.coups = duoDate(b.coups, ici);
   e.traits = duoDate(b.traits, ici);
@@ -351,6 +358,35 @@ function djBullePoseVise(joueur, i) {
   if (!DUO_PARTIE) return false;
   duoBulle({ vise: 1, i: i });
   return true;
+}
+
+/* ===================================================== LE BOURG, CHEZ L'AMI ====
+ * TROIS ACCROCHES, ET LE HUB EXISTE EN LIGNE (objectif 44). Tous les panneaux vivaient
+ * deja dans `donjon-rendu.js` — boutique, stockage, missions, guilde —, l'ami les avait
+ * GRATUITEMENT ; ce qui manquait, c'etait de quoi les remplir et de quoi agir.
+ *
+ *   — `djHubSauve` rendait `null` par defaut, et toute la rangee s'eteignait par cette
+ *     seule ligne. Elle rend desormais le resume du salon, qui porte depuis aujourd'hui
+ *     l'argent, le sac, le stockage et le carnet ;
+ *   — `djVilleGeste` : chaque bouton ECRIT. En local dans un `localStorage`, ici dans la
+ *     sauvegarde du VPS que deux ecrans partagent — d'ou une route, et la MEME regle
+ *     appelee de l'autre cote ;
+ *   — `djVilleAMoi` : la fenetre n'appartient qu'a celui qui a marche dans le comptoir.
+ *     A l'arcade les deux joueurs sont devant le meme ecran, donc elle rend toujours
+ *     vrai ; ici, chacun n'ouvre que la sienne — sinon acheter une baie leverait une
+ *     fenetre sur la partie de l'autre.
+ */
+function djHubSauve() { return DUO_SAUVE || null; }
+
+function djVilleAMoi(c) { return !!c && +c.joueur === +DUO_PLACE; }
+
+function djVilleGeste(d) {
+  if (!DUO_PARTIE || !d) return;
+  fetch(DUO_BASE + '/api/hub', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(Object.assign({ j: DUO_PLACE }, d)),
+  }).catch(function () {});
 }
 
 function duoBulle(d) {

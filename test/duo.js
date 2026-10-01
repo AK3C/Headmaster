@@ -202,8 +202,32 @@ function jsonAmont(chemin) {
   ok('aucune partie avant qu on la lance', e1.vu.bonjour.partie, false);
 
   const lance = await demande('POST', `${BASE}/api/partie`, { un: 'pikachu', deux: 'kubfu', palier: 1 });
-  ok('la descente demarre', lance.status, 200);
+  ok('la partie demarre', lance.status, 200);
   await jusqua('la carte arrive aux deux ecrans', () => e1.vu.etage && e2.vu.etage);
+
+  /* ON ARRIVE AU BOURG, PAS DANS LE DONJON (1er octobre 2026). La place est un ETAGE
+   * COMME UN AUTRE : meme carte, memes acteurs, meme bulletin — c'est toute la raison
+   * pour laquelle l'ami s'y promene sans une ligne de reseau de plus. On le verifie
+   * ici, sur le vrai salon, parce que c'est le seul endroit qui le prouve. */
+  ok('on arrive au bourg, et c est un etage comme un autre', e1.vu.etage.ville, 1);
+  ok('... la place fait 25 x 15 et porte sa fontaine',
+    [e1.vu.etage.carte.w, e1.vu.etage.carte.h, (e1.vu.etage.liquide || []).length],
+    [25, 15, 9]);
+  ok('... les quatre comptoirs y tiennent boutique',
+    (e1.vu.etage.acteurs || []).filter((a) => a.pnj).map((a) => a.pnj).sort(),
+    ['boutique', 'depart', 'missions', 'stock']);
+  ok('... et pas un seul ennemi sur la place',
+    (e1.vu.etage.acteurs || []).filter((a) => a.k === 'ennemi').length, 0);
+  // ET L'AMI VOIT LA MEME PLACE : c'est le bulletin qui la porte, pas un second moteur.
+  ok('... l ami voit la meme place', e2.vu.etage.ville, 1);
+
+  /* ON PART DE LA GUILDE. Le depart est au joueur 1 — il possede l'equipe et la
+   * sauvegarde —, et c'est la route du bourg qui l'emmene, pas celle de la partie. */
+  const vol = await demande('POST', `${BASE}/api/hub`, { j: 2, quoi: 'part', palier: 1 });
+  ok('l ami ne peut pas emmener l equipe sous terre', vol.status, 403);
+  const part = await demande('POST', `${BASE}/api/hub`, { j: 1, quoi: 'part', palier: 1 });
+  ok('la descente part de la guilde', part.status, 200);
+  await jusqua('le donjon arrive aux deux ecrans', () => e1.vu.etage && !e1.vu.etage.ville);
 
   const carte = e1.vu.etage.carte;
   ok('la carte porte ses murs', typeof carte.mur === 'string' && carte.mur.length > 1000);
@@ -1295,20 +1319,45 @@ function jsonAmont(chemin) {
        * l'ecran : `djHubSauve()` rend `null` dans `donjon-rendu.js` et `duo-client.js` ne
        * la redefinit pas — d'ou une rangee qui reste vide et un comptoir qui ne s'ouvre
        * pas. Un `if` se serait oublie a la deuxieme fonction. */
-      ok('le hub n existe pas chez l ami : la cinquieme accroche ne rend rien',
+      /* ... ET LE HUB EXISTE DESORMAIS CHEZ L'AMI (objectif 44, 1er octobre 2026). La
+       * phrase d'avant disait le contraire — « en ligne on entre directement dans la
+       * descente, le salon n'a rien a garder entre deux » — et elle a cesse d'etre vraie
+       * le jour ou le salon a tenu une sauvegarde. C'est toujours la MEME accroche qui
+       * decide, `djHubSauve` : elle rend `null` par defaut et `duo-client.js` la
+       * redefinit. Sans resume, donc, toujours rien. */
+      ok('sans resume, la cinquieme accroche ne rend toujours rien',
         page.djHubSauve(), null);
+      page.DUO_SAUVE = { palier: 3, premier: 7, dernier: 11, combien: 2, equipe: {},
+        argent: 820, sac: [{ t: 'oran' }], stock: [], missions: [], descentes: 0 };
+      ok('... mais le resume du salon la remplit',
+        page.djHubSauve() && page.djHubSauve().argent, 820);
       page.djChoixRend();
-      ok('... donc la rangee du hub reste eteinte sur son ecran de choix',
-        els['#djHub'].classList.contains('on') || els['#djHub'].kids.length > 0, false);
+      ok('... donc la rangee du hub s allume sur son ecran de choix',
+        els['#djHub'].classList.contains('on'), true);
       page.djVilleOuvre('boutique');
-      ok('... et le comptoir refuse de s ouvrir',
-        page.djVilleOuvert(), false);
+      ok('... et le comptoir s ouvre', page.djVilleOuvert(), true);
+      /* LA FENETRE N'APPARTIENT QU'A CELUI QUI A MARCHE DEDANS. A l'arcade les deux
+       * joueurs sont devant le meme ecran, donc l'accroche rend toujours vrai ; ici
+       * chacun n'ouvre que la sienne, sinon l'achat de l'un leverait une fenetre sur la
+       * partie de l'autre. L'ami tient la place 2. */
+      ok('le comptoir du joueur 1 ne s ouvre pas chez l ami',
+        page.djVilleAMoi({ joueur: 1 }), false);
+      ok('... et le sien, si', page.djVilleAMoi({ joueur: 2 }), true);
+      page.djVilleFerme();
       /* NI TABLEAU DES MISSIONS (objectif 8), et par la meme accroche : `djMissionsRend`
        * EXISTE chez l'ami — elle vit dans `donjon-rendu.js` comme la boutique —, mais le
        * comptoir entier est ferme faute de sauvegarde. C'est le contraire qui serait un
        * bug : un onglet MISSIONS ouvrable sans carnet a remplir. */
-      ok('... le panneau des missions existe chez l ami mais n a pas de comptoir pour l ouvrir',
-        typeof page.djMissionsRend + ' · ' + page.djVilleOuvert(), 'function · false');
+      ok('... et la guilde est le quatrieme comptoir',
+        page.djVilleComptoirs().map((o) => o.cle).join('/'),
+        'boutique/stock/missions/depart');
+      /* CHANGER D'EQUIPE N'EXISTE PAS EN LIGNE, et ce n'est pas un oubli : l'equipe
+       * appartient au joueur 1, qui la compose sur son ecran de choix. `djVilleEquipe`
+       * vit dans `donjon-ecran.js`, que l'ami ne charge pas — le bouton disparait donc
+       * par la meme mecanique que tout le reste, sans une condition ecrite nulle part. */
+      ok('... et le bouton « changer d equipe » n existe pas chez l ami',
+        typeof page.djVilleEquipe, 'undefined');
+      page.DUO_SAUVE = null;
 
       // un etage qui arrive referme le choix : on ne joue pas derriere une grille
       page.duoAttente(false);

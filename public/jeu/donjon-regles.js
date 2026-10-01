@@ -5095,6 +5095,12 @@ function djPose(e, etage) {
   e.sac = e.sac || [];
   e.argent = e.argent || 0;
   e.revele = false;
+  /* ET LE DRAPEAU DU BULDIZORBE AVEC — meme ligne, meme raison. Il voyage a chaque tour
+   * (`etat()` dans `lib/duo.js`) et le client REFAIT la demolition chez lui : laisse a 1,
+   * il aurait abattu l'etage SUIVANT des l'arrivee, chez l'ami seulement. Soit un etage
+   * ouvert d'un cote et cloisonne de l'autre — la pire des pannes de jeu en reseau,
+   * celle ou les deux ecrans ne racontent plus la meme partie. */
+  e.murTombe = 0;
   djObjetPose(e, etage, alea);
   // DANS CET ORDRE : le tapis se pose dans `e.sol`, et les tas de Poke evitent la
   // salle du marchand — on ne seme pas d'argent chez celui a qui l'on en doit.

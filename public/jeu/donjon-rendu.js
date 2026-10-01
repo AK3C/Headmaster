@@ -4971,6 +4971,23 @@ function djVilleRang(o, droite) {
   return r;
 }
 
+/**
+ * UN GESTE DE COMPTOIR, DES DEUX COTES (objectif 44). Chaque bouton du hub ECRIT : en
+ * local dans un `localStorage`, en ligne dans la sauvegarde du VPS que les deux ecrans
+ * partagent. Le rendu ne doit pas savoir lequel des deux — c'est exactement ce que
+ * `djPoseChoix` fait pour les choix de tour, et il n'en faut qu'un.
+ *
+ * LE TEST EST `djSauveEcrit` ET NON LE NOM DE L'ECRAN : c'est la sixieme fois que le jeu
+ * s'en sert, et c'est ce qui evite une condition ecrite sur « sommes-nous chez l'ami ».
+ * En ligne, on n'applique RIEN ici : appliquer sur la copie locale du resume la ferait
+ * diverger de la sauvegarde du salon jusqu'au bulletin suivant, et l'on verrait son
+ * argent descendre puis remonter.
+ */
+function djHubAgit(d, faire) {
+  if (typeof djSauveEcrit === 'function') { djHubFait(faire()); return; }
+  djVilleGeste(d);
+}
+
 function djVilleBouton(txt, classe, fait, coupe) {
   var b = document.createElement('button');
   b.textContent = txt;
@@ -4984,11 +5001,15 @@ function djVilleBouton(txt, classe, fait, coupe) {
  *  qu'on tape se lit une fois et s'oublie. L'etal ne se vide pas : deux baies se prennent
  *  sur la meme ligne, ce qui est exactement le geste de la recette. */
 function djVilleBoutique(boite, sv) {
-  djHubEtal(sv).forEach(function (o) {
+  djHubEtal(sv).forEach(function (o, i) {
     var prix = djPrix(o);
     var cher = djHubArgent(sv) < prix;
     boite.appendChild(djVilleRang(o, [djVilleBouton(prix + ' P', 'achat' + (cher ? ' cher' : ''),
-      function () { djHubFait(djHubAchete(sv, o)); })]));
+      (function (k, obj) {
+        return function () {
+          djHubAgit({ quoi: 'achete', i: k }, function () { return djHubAchete(sv, obj); });
+        };
+      }(i, o)))]));
   });
 }
 
@@ -5017,12 +5038,18 @@ function djVilleStock(boite, sv) {
       if (vend) {
         boutons.push(djVilleBouton('+' + Math.max(1, Math.round(djPrix(o) * DJ_REVENTE)) + ' P',
           'vendre', (function (ou, k) {
-            return function () { djHubFait(djHubVend(sv, ou, k)); };
+            return function () {
+              djHubAgit({ quoi: 'vend', ou: ou, i: k },
+                function () { return djHubVend(sv, ou, k); });
+            };
           }(bloc[1], i))));
       } else {
         boutons.push(djVilleBouton(bloc[1] === 'sac' ? 'RANGER' : 'PRENDRE', 'bouge',
           (function (ou, k) {
-            return function () { djHubFait(djHubBouge(sv, ou, k)); };
+            return function () {
+              djHubAgit({ quoi: 'range', ou: ou, i: k },
+                function () { return djHubBouge(sv, ou, k); });
+            };
           }(bloc[1], i))));
       }
       boite.appendChild(djVilleRang(o, boutons));
@@ -5228,20 +5255,24 @@ function djMissionsRend(boite, sv) {
   }
   pris.forEach(function (m) {
     boite.appendChild(djMissionRang(m, pal, [djVilleBouton('LÂCHER', 'vendre', function () {
-      djHubFait(djMissionLache(sv, m.id));
+      djHubAgit({ quoi: 'lache', id: m.id }, function () { return djMissionLache(sv, m.id); });
     })], true));
   });
   var t2 = document.createElement('div');
   t2.className = 't';
   t2.textContent = 'TABLEAU  ·  PALIER ' + pal;
   boite.appendChild(t2);
-  djMissionsEtal(sv).forEach(function (m) {
+  djMissionsEtal(sv).forEach(function (m, i) {
     var deja = djMissionPrise(sv, m.id);
     /* UNE OFFRE DEJA PRISE GARDE SON BOUTON, eteint. La retirer du tableau ferait
      * disparaitre une ligne sous le doigt au moment ou l'on tape, et l'on ne saurait plus
      * laquelle des trois on vient d'accepter. */
     boite.appendChild(djMissionRang(m, pal, [djVilleBouton(deja ? 'PRISE' : 'PRENDRE',
-      deja ? 'bouge' : 'achat', function () { djHubFait(djMissionPrend(sv, m)); }, deja)]));
+      deja ? 'bouge' : 'achat', (function (k, mis) {
+        return function () {
+          djHubAgit({ quoi: 'mission', i: k }, function () { return djMissionPrend(sv, mis); });
+        };
+      }(i, m)), deja)]));
   });
 }
 
