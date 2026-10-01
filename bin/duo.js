@@ -147,13 +147,40 @@ function quelles() {
   return (P.e && P.e.trio) ? [1, 2, 3] : [1, 2];
 }
 
-/** La place demandee par un client, bornee : un corps bavard ne s'offre pas la place 3
- *  quand elle est fermee — il jouerait le Pokemon de la machine. */
+/**
+ * LA PLACE D'UN CORPS DE REQUETE, bornee : un client bavard ne s'offre pas la place 3
+ * quand elle est fermee — il jouerait le Pokemon de la machine.
+ *
+ * ELLE NE SERT QU'AUX ACTIONS (`/api/choix`, `/api/hub`, …), et c'est une distinction
+ * qu'il a fallu payer : appliquee a l'ARRIVEE, elle etait une impasse. Le flux demandait
+ * `?j=3`, `place()` repondait « la troisieme n'est pas ouverte, prends la 1 », et la
+ * troisieme ne s'ouvrait justement que lorsque quelqu'un la prenait. Le renfort se
+ * retrouvait donc a commander le heros du joueur 1, et Goinfrex n'arrivait jamais.
+ * Entrer et agir ne posent pas la meme question : `refus()` dit si la place est LIBRE,
+ * `place()` dit si elle est OUVERTE.
+ */
 function place(v) {
   const n = Math.round(+v || 0);
   if (n === 2) return 2;
   if (n === 3 && P.e && P.e.trio) return 3;
   return 1;
+}
+
+/**
+ * LE RENFORT S'ASSIED : on ouvre la place et l'on fabrique Goinfrex s'il n'y a pas deja
+ * un troisieme membre. Appele a deux endroits, et il faut les deux : quand la place 3 se
+ * connecte (partie en cours), et quand une partie NAIT alors qu'elle est deja connectee —
+ * sinon quelqu'un qui attend sur son lien avant le depart ne recevrait jamais de Pokemon.
+ */
+function troisSiBesoin() {
+  if (!P.e || P.e.trio) return false;
+  if (![...P.clients].some((c) => c.j === 3)) return false;
+  P.ctx.DJ = P.e;
+  P.ctx.djTrio(P.e, true);
+  P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, P.ctx.DJ_TROIS) || 0);
+  P.ctx.djTrioPrend(P.e);
+  P.e.bat = Date.now();
+  return true;
 }
 
 /**
@@ -485,7 +512,15 @@ async function route(req, res) {
   // cote serveur — Node le parle nativement — et que le sens montant, une intention
   // toutes les quelques secondes, tient largement dans un POST.
   if (req.method === 'GET' && p === '/api/flux') {
-    const j = place(u.searchParams.get('j'));
+    /* ON ENTRE PAR `refus()`, PAS PAR `place()`. La place demandee est servie telle
+     * quelle si elle est LIBRE — c'est la meme question que pour la page, et c'est la
+     * seule qui vaille a l'arrivee. Refusee, on le dit (409) au lieu d'en donner une
+     * autre en silence : un client qui croit tenir le troisieme Pokemon et commande en
+     * fait le premier est la pire des reponses, et c'est exactement ce qui arrivait. */
+    const veut = Math.round(+u.searchParams.get('j') || 1);
+    const pourquoi = (veut === 2 || veut === 3) ? refus(veut) : '';
+    if (pourquoi) return envoieJson(res, 409, { error: pourquoi });
+    const j = (veut === 2 || veut === 3) ? veut : 1;
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
@@ -500,15 +535,7 @@ async function route(req, res) {
      * est servi, c'est que `refus()` a dit oui, donc qu'un deuxieme joueur est la. On
      * ouvre la place, on fabrique Goinfrex s'il n'y a pas deja un troisieme membre, et
      * l'on repart. */
-    if (j === 3 && P.e && !P.e.trio) {
-      P.ctx.DJ = P.e;
-      P.ctx.djTrio(P.e, true);
-      P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, P.ctx.DJ_TROIS) || 0);
-      P.ctx.djTrioPrend(P.e);
-      P.e.bat = Date.now();
-      rythme();
-      diffuse(true);
-    }
+    if (j === 3 && troisSiBesoin()) { rythme(); diffuse(true); }
     // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
     // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
     /* L'ECRAN D'ATTENTE DIT OU L'ON EN EST — donc il doit le relire. Entre deux parties en
@@ -594,6 +621,9 @@ async function route(req, res) {
         movesUn: DUO.movesDe(P.sauve, un), movesDeux: DUO.movesDe(P.sauve, deux),
         shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
       });
+      // SI LE RENFORT ATTEND DEJA SUR SON LIEN, il s'assied avec la partie : sans ca,
+      // quelqu'un connecte AVANT le depart n'aurait jamais de Pokemon.
+      troisSiBesoin();
       etagePrecedent = P.e.etage;
       P.e.bat = Date.now();
       rythme();
@@ -629,7 +659,10 @@ async function route(req, res) {
           const cible = Math.max(1, Math.min(Math.round(+d.palier || P.sauve.palier),
             Math.max(1, P.sauve.palier)));
           P.e = descente(un2, deux2, cible);
-          etagePrecedent = P.e.etage;
+          // SI LE RENFORT ATTEND DEJA SUR SON LIEN, il s'assied avec la partie : sans ca,
+      // quelqu'un connecte AVANT le depart n'aurait jamais de Pokemon.
+      troisSiBesoin();
+      etagePrecedent = P.e.etage;
           P.e.bat = Date.now();
           rythme();
           diffuse(true);

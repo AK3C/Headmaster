@@ -409,6 +409,17 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     dans `DJ_STARTERS` pour une raison precise : `djSolde` n'ecrit le niveau que des
     especes qu'on joue, et un Pokemon dont la progression ne se garde pas ne se joue
     qu'une fois.
+  - **ENTRER ET AGIR NE POSENT PAS LA MEME QUESTION**, et les confondre a coute la
+    fonctionnalite entiere (1er octobre 2026). `place()` ne rendait 3 que si le siege etait
+    DEJA ouvert (`e.trio`) — et le siege ne s'ouvrait que lorsque quelqu'un prenait la
+    place 3. Impasse parfaite : le renfort recevait la place 1, **il commandait le heros du
+    premier joueur**, et Goinfrex n'arrivait jamais. Le flux entre donc par `refus()` — « la
+    place est-elle LIBRE ? » — et `place()` ne sert plus qu'aux actions — « est-elle
+    OUVERTE ? ». Un flux refuse rend **409 avec la raison**, jamais une autre place en
+    silence.
+  - **ET IL S'ASSIED AUSSI QUAND LA PARTIE NAIT** (`troisSiBesoin`, appele aux deux
+    naissances) : quelqu'un qui attend deja sur son lien avant le depart n'aurait jamais
+    recu de Pokemon.
   - **ET LE REFUS S'EXPLIQUE** (`refus`, `pageRefus`). La place etait seulement BORNEE :
     `?j=3` sur une partie a deux rendait la place 1, et le curieux se retrouvait a
     commander le heros de quelqu'un d'autre **sans le savoir**. Une place silencieusement

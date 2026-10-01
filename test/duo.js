@@ -263,6 +263,33 @@ function jsonAmont(chemin) {
   ok('la descente part de la guilde', part.status, 200);
   await jusqua('le donjon arrive aux deux ecrans', () => e1.vu.etage && !e1.vu.etage.ville);
 
+  /* ------------------------------------------- LE RENFORT S'ASSIED POUR DE VRAI ----
+   *
+   * LE PIEGE, et il est passe entre toutes les mailles : `place()` ne rendait 3 que si le
+   * siege etait DEJA ouvert, et le siege ne s'ouvrait que lorsque quelqu'un prenait la
+   * place 3. Le renfort recevait donc la place 1 — il commandait le heros du premier
+   * joueur, et Goinfrex n'arrivait jamais. Entrer et agir ne posent pas la meme question :
+   * `refus()` dit si la place est LIBRE, `place()` si elle est OUVERTE.
+   *
+   * Ce qui se verifie ici est donc le BOUT EN BOUT, sur le vrai salon : il se connecte, il
+   * est accueilli a sa place, et un Goinfrex existe dans la partie.
+   */
+  {
+    const e3 = ecran(3);
+    await jusqua('le renfort est accueilli', () => e3.vu.bonjour);
+    ok('il entre a la TROISIEME place, pas a la premiere', e3.vu.bonjour.place, 3);
+    await jusqua('... et la partie lui arrive', () => e3.vu.etage);
+    const trois = (e3.vu.etage.acteurs || []).filter((a) => a.k === 'joueur' && a.joueur === 3)[0];
+    ok('... Goinfrex est dans l equipe, a la troisieme place',
+      !!trois && trois.espece === 'munchlax' && trois.recrue === true, true);
+    ok('... et la place est ouverte dans le bulletin', e3.vu.etage.trio, 1);
+    // ET UN QUATRIEME NE RENTRE PAS : la place est prise, et on le lui dit.
+    const quatre = await demande('GET', `${BASE}?j=3`);
+    ok('... un second renfort est refuse, et la page le dit',
+      /PLACE 3 — PAS ENCORE/.test(quatre.txt) && !quatre.txt.includes('djVille'), true);
+    e3.ferme();
+  }
+
   const carte = e1.vu.etage.carte;
   ok('la carte porte ses murs', typeof carte.mur === 'string' && carte.mur.length > 1000);
   ok('46 x 34 cases', [carte.w, carte.h], [46, 34]);
@@ -270,7 +297,11 @@ function jsonAmont(chemin) {
   // bulletin en deux temps. Le meme etat en JSON nu ferait vingt fois ca.
   ok('les murs tiennent en deux kilo-octets', carte.mur.length < 2200);
   ok('les mares sont une liste, pas un Set vide', Array.isArray(e1.vu.etage.liquide));
-  ok('les deux heros sont la', e1.vu.etage.acteurs.filter((a) => a.k === 'joueur').length, 2);
+  /* LES DEUX HEROS — ceux des places 1 et 2, pas l'equipe entiere. Elle peut en compter
+   * un TROISIEME depuis que le renfort s'assied (`djHeros` n'est pas `djEquipe`), et le
+   * controle comptait les joueurs tout court : il tombait des qu'un renfort etait passe. */
+  ok('les deux heros sont la',
+    e1.vu.etage.acteurs.filter((a) => a.k === 'joueur' && a.joueur < 3).length, 2);
   ok('le joueur 2 a ses attaques', e1.vu.etage.acteurs.find((a) => a.joueur === 2).moves.length > 0);
 
   /* ------------------------------------------------------------- le rythme ------- */
