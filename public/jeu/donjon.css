@@ -579,6 +579,13 @@
   letter-spacing:.05em;cursor:pointer;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis}
 #djVille .ong button.on{background:#17233a;color:#ffd166}
+/* LE NOM DE LA MAISON OU L'ON VIENT D'ENTRER, a la place des quatre onglets : la fenetre
+   n'ouvre plus que le comptoir dans lequel on a marche. Il prend toute la place qui
+   reste — c'est le titre du lieu, pas un bouton. */
+#djVille .ong b.qui{flex:1 1 auto;min-width:0;display:flex;align-items:center;
+  padding:5px 7px;border:2px solid #17233a;border-radius:6px;background:#17233a;
+  color:#ffd166;font:800 8.5px/1 var(--mono);letter-spacing:.06em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
 /* « vendre » n'est pas un onglet, c'est un ETAT : meme interrupteur que dans le sac au
    comptoir de Kecleon, meme couleur d'ambre quand il est arme. */
 #djVille .ong button.v{flex:0 0 auto;padding:5px 9px}

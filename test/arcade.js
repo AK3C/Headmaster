@@ -1496,7 +1496,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djVillePose(v, sv);
       ok('le bourg est une carte comme une autre',
         v.carte.w + 'x' + v.carte.h + ' · ville ' + v.ville,
-        v.carte.w === 25 && v.carte.h === 15 && v.ville === 1);
+        v.carte.w === 31 && v.carte.h === 17 && v.ville === 1);
       // CE QU'IL N'A PAS, et les oublier aurait donne un donjon avec des marchands
       // dedans : pas d'escalier, pas de gardien, pas un seul ennemi.
       ok('... sans escalier, sans gardien, sans un seul ennemi',
@@ -1508,9 +1508,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         pnjs.map((a) => a.pnj).sort().join('/'), 'boutique/depart/missions/stock');
       // LA FONTAINE EST DU DECOR QU'ON NE TRAVERSE PAS : c'est elle qui fait voir une
       // PLACE et non une cour.
-      ok('... et la fontaine ne se traverse pas',
-        'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 12, 7),
-        v.liquide.size === 9 && ctx.djPassable(v, 12, 7) === false);
+      ok('... et la mare ne se traverse pas',
+        'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 16, 8),
+        v.liquide.size === 11 && ctx.djPassable(v, 16, 8) === false);
+      /* LA RUE, ET LES ENSEIGNES. C'est tout ce qui separe quatre batiments d'un
+       * VILLAGE : un chemin qu'on suit, et un panneau qui dit chez qui l'on entre avant
+       * qu'on y soit. Ni l'un ni l'autre ne change le jeu — on marche sur la terre
+       * battue comme sur l'herbe —, et c'est pour ca qu'il faut les controler ici :
+       * rien d'autre ne les regarderait. */
+      ok('la rue traverse le bourg, et elle est praticable',
+        'terre ' + v.chemin.size + ' · passable ' + ctx.djPassable(v, 15, 6),
+        v.chemin.size > 60 && ctx.djPassable(v, 15, 6) === true);
+      ok('... chaque maison porte son enseigne, sur sa facade',
+        Object.keys(v.enseignes).length + ' enseignes · '
+          + Object.keys(v.enseignes).map((c) => v.enseignes[c].mot).sort().join('/'),
+        Object.keys(v.enseignes).length === 4
+          && Object.keys(v.enseignes).every((c) => !ctx.djLibre(v.carte, +c.split(',')[0], +c.split(',')[1])));
+      // ET LE TENANCIER REGARDE SA RUE, dos a sa facade : la maison est derriere lui.
+      ok('... et le tenancier tourne le dos a sa maison',
+        pnjs.map((a) => a.dir).join(','),
+        pnjs.every((a) => !ctx.djLibre(v.carte, a.x, a.y + (a.dir === 0 ? -1 : 1))));
       // ON RENTRE SOIGNE : revenir d'une descente a trois PV et devoir y retourner ainsi
       // serait une punition de plus apres celle qu'on vient de prendre.
       ok('... on rentre soigne et les PP refaits',
@@ -3064,6 +3081,28 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'onglets : ' + el('djVilleO').children.map((b) => b.textContent).join('/'),
         !el('djVilleO').children.some((b) => b.classList.contains('v')));
 
+      /* UNE MAISON, UN SERVICE. La barre portait les quatre comptoirs : on marchait
+       * jusqu'a l'etal de Kecleon et l'on pouvait partir en exploration depuis chez lui,
+       * prendre une mission, vendre son sac. Les quatre maisons du bourg ne servaient
+       * alors a rien — n'importe laquelle ouvrait tout. Elle porte maintenant le NOM de
+       * celle ou l'on vient d'entrer, et pas une porte vers les autres. */
+      const barre = () => el('djVilleO').children.map((b) => b.textContent).join('/');
+      ok('chez Kecleon, la fenetre ne propose QUE sa boutique',
+        barre(),
+        /BOUTIQUE DE KECLEON/.test(barre())
+          && !/STOCKAGE|MISSIONS|GUILDE/.test(barre()));
+      ctx.djVilleOnglet('depart');
+      ok('... et chez Wigglytuff, QUE la guilde',
+        barre(),
+        /GUILDE DE WIGGLYTUFF/.test(barre())
+          && !/BOUTIQUE|STOCKAGE|MISSIONS/.test(barre()));
+      // ET LE SEUL BOUTON QUI RESTE EST « FERMER » — plus un seul qui emmene ailleurs.
+      ok('... le seul bouton de la barre est celui qui referme',
+        el('djVilleO').children.filter((c) => c.tag === 'button').map((b) => b.className).join(','),
+        el('djVilleO').children.filter((c) => c.tag === 'button')
+          .every((b) => b.classList.contains('x') || b.classList.contains('v')));
+      ctx.djVilleOnglet('boutique');
+
       /* LE CLAVIER. Sans garde, entree DESCENDAIT depuis la boutique : la partie partait
        * derriere une fenetre d'achat, avec l'argent qu'on etait en train de depenser. */
       el('djChoix').classList.add('on');
@@ -3138,17 +3177,53 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + nommees.filter((i) => (ctx.DJ_MONDE.biomes.foret || []).indexOf(i) < 0).length,
         nommees.length > 0
           && nommees.every((i) => (ctx.DJ_MONDE.biomes.foret || []).indexOf(i) >= 0));
+      /* ------------------------------------------- UNE MISSION APPARTIENT A UN DONJON
+       *
+       * Depuis le bourg, on choisit ou l'on descend : une mission qui ne dit pas DANS
+       * QUEL donjon elle se remplit ne se lit plus — on la prend, on part ailleurs, et
+       * rien n'arrive. Trois invariants, et aucun ne se voit en jouant : il faut boucler
+       * une descente pour s'apercevoir qu'une offre visait un donjon qu'on n'a pas. */
+      {
+        const ouverts = [];
+        for (let d = 0; d < 40; d++) {
+          const pal = 1 + (d % 12);
+          ctx.djMissionsEtal({ palier: pal, descentes: d }).forEach((m, i) => {
+            ouverts.push({ pal, i, mp: m.palier, k: m.k, espece: m.espece || '' });
+          });
+        }
+        ok('toute mission du tableau vise un donjon OUVERT, jamais au-dela',
+          ouverts.length + ' offres · hors des ouverts : '
+            + ouverts.filter((o) => !(o.mp >= 1 && o.mp <= o.pal)).length,
+          ouverts.length > 0 && ouverts.every((o) => o.mp >= 1 && o.mp <= o.pal));
+        /* LA PREMIERE EST CELLE DU DONJON DU JOUR. Au palier 12, un tirage uniforme
+         * donnerait une chance sur douze d'avoir quelque chose a faire la ou l'on va
+         * justement descendre : on repartirait du bourg le carnet vide. */
+        ok('... et la premiere est toujours celle du donjon du jour',
+          ouverts.filter((o) => o.i === 0 && o.mp !== o.pal).length + ' fautive(s) sur '
+            + ouverts.filter((o) => o.i === 0).length,
+          ouverts.filter((o) => o.i === 0).every((o) => o.mp === o.pal));
+        /* ET L'ESPECE VIENT DU POT DE **SON** DONJON, pas de celui ou l'on se trouve.
+         * C'est ce qui fait disparaitre le « hors de ce donjon » qu'on affichait sur une
+         * mission devenue infaisable : elle ne peut plus l'etre. */
+        const horsPot = ouverts.filter((o) => o.espece
+          && ctx.djMissionEspeces(o.mp).indexOf(o.espece) < 0);
+        ok('... et son espece habite le biome de CE donjon-la',
+          ouverts.filter((o) => o.espece).length + ' especes nommees, hors pot : '
+            + horsPot.length, horsPot.length === 0);
+      }
       ok('... l etage est dit AVANT de descendre, comme un Wonder Mail annonce « B7F »',
         etal.map((m) => m.k + (m.rang ? ' étage ' + ctx.djMissionEtageDe(1, m) : ' (partout)')).join(' | '),
         etal.every((m) => !m.rang || ctx.djMissionEtageDe(1, m) >= ctx.djProfondeur(1)));
 
       /* PRENDRE, ET LES TROIS REFUS. Chacun rend `{ok, dit}` comme les gestes du hub : un
        * bouton qui ne reagit pas est un bug, « une seule a retrouver » est une information. */
-      const mB = { id: 'tb', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 100 };
+      // LE `palier` EST DESORMAIS UNE PIECE DE LA MISSION : c'est son donjon, et sans lui
+      // elle ne descend nulle part (`djMissionsPose`). Les fixtures descendent au 1.
+      const mB = { id: 'tb', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 100, palier: 1 };
       const mR = { id: 'tr', k: 'rapporter', objet: 'sitrus', nom: 'Baie Sitrus', rang: 2,
-        paie: 120, prime: 'oran' };
+        paie: 120, prime: 'oran', palier: 1 };
       const mP = { id: 'tp', k: 'retrouver', espece: 'fougere', nom: 'Fougère', rang: 2,
-        paie: 180, recrute: 1 };
+        paie: 180, recrute: 1, palier: 1 };
       const p1 = ctx.djMissionPrend(sv, mB);
       ok('prendre une mission l inscrit au carnet',
         p1.dit + ' · carnet ' + ctx.djMissionsPrises(sv).length,
@@ -3190,13 +3265,39 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       };
       const loin = { graine: 4242, dernier: 5, palier: 1, acteurs: [] };
       ctx.djMissionsPose(loin, [{ id: 'tl', k: 'rapporter', objet: 'oran', nom: 'Baie Oran',
-        rang: 99, paie: 50 }]);
+        rang: 99, paie: 50, palier: 1 }]);
       ok('l etage d une mission n est JAMAIS celui du gardien : on y entre pour se battre',
         'rang 99, donjon 1-5 : étage ' + loin.missions[0].etage,
         loin.missions[0].etage === 4);
       ok('... et l avancement part a zero, il ne vient pas de la sauvegarde',
         JSON.stringify(loin.missions[0]).slice(0, 80),
         loin.missions[0].fait === 0 && loin.missions[0].suit === 0);
+
+      /* SEULES DESCENDENT LES MISSIONS DE CE DONJON-LA. Le carnet en porte trois, prises
+       * dans trois donjons differents : les poser toutes semerait l'objet d'une mission
+       * de la Forêt dans le Mont Braise, et compterait les tetes d'un contrat qu'on n'est
+       * pas venu remplir. Les autres ne bougent pas du carnet — on y redescendra. */
+      {
+        const carnet = [
+          { id: 'ici', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90, palier: 3 },
+          { id: 'ailleurs', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90, palier: 5 },
+          // ET CELLE D'AVANT LE BOURG, sans donjon : elle ne descend nulle part.
+          { id: 'vieille', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90 },
+        ];
+        const e3 = { graine: 4242, dernier: 20, palier: 3, acteurs: [] };
+        ctx.djMissionsPose(e3, carnet);
+        ok('seules descendent les missions du donjon ou l on descend',
+          'au palier 3 : ' + (e3.missions.map((m) => m.id).join(', ') || 'aucune'),
+          e3.missions.length === 1 && e3.missions[0].id === 'ici');
+        ok('... celles des autres donjons restent au carnet, intactes',
+          'carnet : ' + carnet.map((m) => m.id).join(', '),
+          carnet.length === 3 && carnet.every((m) => m.fait === undefined));
+        const e5 = { graine: 4242, dernier: 30, palier: 5, acteurs: [] };
+        ctx.djMissionsPose(e5, carnet);
+        ok('... et c est bien l autre qui descend quand on va dans l autre donjon',
+          'au palier 5 : ' + (e5.missions.map((m) => m.id).join(', ') || 'aucune'),
+          e5.missions.length === 1 && e5.missions[0].id === 'ailleurs');
+      }
 
       /* RAPPORTER. L'objet est SEME par `djPose` a l'etage de la mission, marque a son
        * nom (`o.m`) — et c'est cette marque, pas le type, qui remplit le contrat. */
@@ -3322,7 +3423,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       {
         neuve();
         const rendu = descente(2, 5, [{ id: 'tp', k: 'retrouver', espece: 'fougere',
-          nom: 'Fougère', rang: 2, paie: 180 }]);
+          nom: 'Fougère', rang: 2, paie: 180, palier: 1 }]);
         const q = rendu.acteurs.filter((a) => a.perdu === 'tp')[0];
         const h = ctx.djHeros(rendu)[0];
         h.x = q.x - 1; h.y = q.y;
@@ -3337,7 +3438,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
         neuve();
         const garde = descente(2, 5, [{ id: 'tp', k: 'retrouver', espece: 'fougere',
-          nom: 'Fougère', rang: 2, paie: 180, recrute: 1 }]);
+          nom: 'Fougère', rang: 2, paie: 180, recrute: 1, palier: 1 }]);
         const q2 = garde.acteurs.filter((a) => a.perdu === 'tp')[0];
         const h2 = ctx.djHeros(garde)[0];
         h2.x = q2.x - 1; h2.y = q2.y;
@@ -3378,9 +3479,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       /* RELUE DU DISQUE, avec la meme mefiance que le sac : c'est du `localStorage`. Une
        * forme inconnue ou un objet retire du catalogue rendrait une mission impossible a
        * remplir, qui occuperait une place pour toujours. */
-      ctx.DJ_SAUVE.missions = [{ id: 'ok', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90 },
+      ctx.DJ_SAUVE.missions = [{ id: 'ok', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90, palier: 1 },
         { id: 'nan', k: 'zorglub', nom: '?', paie: 10 },
-        { id: 'nan2', k: 'rapporter', objet: 'zorglub', nom: '?', rang: 1, paie: 10 }];
+        { id: 'nan2', k: 'rapporter', objet: 'zorglub', nom: '?', rang: 1, paie: 10 },
+        // ET CELLE D'AVANT LE BOURG, qui ne dit pas dans quel donjon elle se remplit : la
+        // garder voudrait dire la rattacher au hasard a un donjon qu'on n'a pas choisi.
+        { id: 'vieille', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90 }];
       ctx.DJ_SAUVE.descentes = 4;
       ctx.djSauveEcrit();
       const relu = ctx.djSauveLit();
@@ -3437,10 +3541,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * une descente fait avancer le palier, donc changer de biome, et « abattre Mousse »
        * pris en foret n'a plus personne a abattre au volcan. On ne la retire pas en
        * silence — le bouton LÂCHER est a cote. */
-      ok('une mission dont l espece n habite pas le donjon du palier le dit en clair',
-        ctx.djMissionLigne(mB, 9),
-        /hors de ce donjon/.test(ctx.djMissionLigne(mB, 9))
-          && !/hors de ce donjon/.test(ctx.djMissionLigne(mB, 1)));
+      /* LE DONJON EST DANS L'ENONCE, et l'etage se lit dans CE donjon-la. Avant, la ligne
+       * disait « hors de ce donjon » quand l'espece n'habitait plus le biome du palier
+       * courant : l'avis a disparu avec sa cause, une mission ne descendant plus que la ou
+       * elle a ete ecrite. Ce qu'il faut verifier maintenant, c'est qu'on SAIT ou aller. */
+      ok('l enonce d une mission nomme son donjon',
+        ctx.djMissionTitre({ k: 'battre', n: 2, nom: 'Mousse', palier: 1 }),
+        /Abattre 2 Mousse/.test(ctx.djMissionTitre({ k: 'battre', n: 2, nom: 'Mousse', palier: 1 }))
+          && ctx.djMissionTitre({ k: 'battre', n: 2, nom: 'Mousse', palier: 1 })
+            .indexOf(ctx.djDonjonNom(1)) > 0);
+      ok('... et sa ligne compte l etage dans SON donjon, pas dans celui qu on regarde',
+        'mission du 1 lue depuis le palier 9 : ' + ctx.djMissionLigne({ k: 'rapporter',
+          nom: 'Baie Oran', rang: 2, paie: 90, palier: 1 }, 9),
+        ctx.djMissionLigne({ k: 'rapporter', nom: 'Baie Oran', rang: 2, paie: 90, palier: 1 }, 9)
+          .indexOf('étage ' + ctx.djMissionEtageDe(1, { rang: 2 })) === 0);
 
       /* LA CARTE DE FIN. Les lignes vivent dans `donjon-rendu.js` : les DEUX ecrans de fin
        * les affichent, c'est la regle de la maison. */

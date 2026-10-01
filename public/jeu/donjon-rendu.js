@@ -2661,6 +2661,12 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
     }
   }
 
+  /* LES ENSEIGNES, APRES LES MURS ET AVANT LA LUMIERE. Apres les murs parce qu'elles se
+   * posent SUR la facade ; avant la lumiere parce qu'un panneau peint doit prendre le
+   * jour comme le reste du village, sinon il flotte au-dessus de la scene comme un
+   * element d'interface. */
+  if (e.enseignes) djEnseignesRend(g, e, ox, oy, t, voit);
+
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
   if (DJ_EFFETS) djParticules(g, e, vx, vy, vw, vh);
@@ -2734,7 +2740,54 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
  * un decalage SIGNE, donc negatif des que le bit de poids fort est mis — une fois sur
  * deux. Le `% 26` qui suit rendait alors un nombre negatif, et `arc()` recevait un rayon
  * negatif : exception, rendu coupe net, ecran noir. Toujours `>>>` sur un hachage. */
+/**
+ * LES ENSEIGNES DU BOURG. Quatre facades de pierre identiques ne disent pas chez qui
+ * l'on entre — il fallait marcher dans quelqu'un pour l'apprendre, ce qui est le
+ * contraire d'une rue qu'on lit. Un bandeau de couleur sur la facade, le mot en toutes
+ * lettres, et l'on sait ou aller du bout du village.
+ *
+ * LE MOT EST ECRIT EN DUR A LA TAILLE DE LA CASE, et il retrecit avec elle : sur le
+ * plus petit cran d'arcade une case fait 12 px, « GUILDE » y tiendrait sur trois pixels
+ * de haut. En dessous d'un seuil on ne garde donc que la COULEUR — une pastille qui ne
+ * se lit pas vaut mieux qu'un mot qu'on ne lit pas non plus et qui salit la facade.
+ */
+function djEnseignesRend(g, e, ox, oy, t, voit) {
+  var petit = t < 26;
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (var cle in e.enseignes) {
+    var v = cle.split(','), x = +v[0], y = +v[1];
+    if (!voit(x, y)) continue;
+    var f = e.enseignes[cle];
+    var px = ox + x * t, py = oy + y * t;
+    // SUR LA FACADE QU'ON VOIT : en bas de la case quand la porte est dessous, en haut
+    // quand elle est dessus. Pose du mauvais cote, le panneau serait sur le toit.
+    var hy = f.haut ? py + t * 0.62 : py + t * 0.12;
+    var lw = t * 0.9, lh = Math.max(5, t * 0.26);
+    var lx = px + (t - lw) / 2;
+    // L'OMBRE PORTEE D'ABORD : un panneau pose a plat sur la pierre n'a pas d'epaisseur,
+    // et c'est elle qui le decolle de la facade.
+    g.fillStyle = 'rgba(0,0,0,.35)';
+    g.fillRect(lx, hy + 2, lw, lh);
+    g.fillStyle = f.col;
+    g.fillRect(lx, hy, lw, lh);
+    // le liseré clair du haut : la planche prend le jour
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    g.fillRect(lx, hy, lw, Math.max(1, lh * 0.22));
+    if (!petit) {
+      g.fillStyle = 'rgba(255,250,235,.96)';
+      g.font = '800 ' + Math.round(lh * 0.6) + 'px ui-monospace,monospace';
+      g.fillText(f.mot, px + t / 2, hy + lh * 0.56);
+    }
+  }
+  g.restore();
+}
+
 function djSol(g, e, P, x, y, px, py, t, vis) {
+  // LA TERRE BATTUE PASSE AVANT LA FAMILLE DU BIOME : une rue est une rue, qu'elle
+  // traverse de l'herbe ou de la pierre. Elle n'existe qu'au bourg.
+  if (e.chemin && e.chemin.has(x + ',' + y)) return djTerre(g, e, P, x, y, px, py, t, vis);
   if (P.style === 'foret') return djHerbe(g, e, P, x, y, px, py, t, vis);
   var n = djH2(x, y), v = (n % 13) - 6 + (((x + y) & 1) ? 3 : 0);
   g.fillStyle = vis ? djRgb(P.sol, v)
@@ -2940,6 +2993,54 @@ function djBordVide(g, e, P, x, y, px, py, t, vis) {
  * dessus, et se redessinent identiques chez chaque voisin. Reste par case ce qui est
  * assez petit pour ne pas faire motif : les brins et le decor.
  */
+/**
+ * LA TERRE BATTUE — la rue du bourg. Ce n'est pas de l'herbe plus foncee : c'est une
+ * autre matiere, et c'est a ca qu'on la reconnait. Un sol LISSE (l'herbe est faite de
+ * nappes qui se chevauchent), des ornieres dans le sens de la marche, et des cailloux.
+ *
+ * ET SES BORDS SONT RONGES PAR L'HERBE. Une rue aux aretes droites se lit comme un
+ * carrelage ; ce sont les touffes qui debordent dessus qui en font un chemin que des
+ * pieds ont creuse. On les pose du cote ou il y a vraiment de l'herbe, sinon le milieu
+ * d'une avenue aurait des bords partout.
+ */
+function djTerre(g, e, P, x, y, px, py, t, vis) {
+  var n = djH2(x, y);
+  var f = vis ? 1 : (P.nuit || 0.34);
+  var sol = [P.terre[0] * f, P.terre[1] * f, P.terre[2] * f];
+  var herbe = [P.sol[0] * f, P.sol[1] * f, P.sol[2] * f];
+  g.fillStyle = djRgb(sol, ((n % 9) - 4));
+  g.fillRect(px, py, t + 1, t + 1);
+  g.save();
+  g.beginPath(); g.rect(px, py, t + 1, t + 1); g.clip();
+  // 1. LES ORNIERES : deux passages plus sombres, fixes, dans le sens de la rue.
+  for (var o = 0; o < 2; o++) {
+    var oy2 = ((n >>> (o * 6)) % 100) / 100;
+    g.fillStyle = djRgba(sol, -14, 0.5);
+    g.fillRect(px, py + t * (0.18 + oy2 * 0.6), t + 1, Math.max(1, t * 0.07));
+  }
+  // 2. LES CAILLOUX. Fixes eux aussi : une rue ne scintille pas d'une image a l'autre.
+  for (var i = 0; i < 5; i++) {
+    var a = ((n >>> (i * 5)) % 100) / 100, b = ((n >>> (i * 7 + 3)) % 100) / 100;
+    var r = t * (0.025 + (((n >>> (i * 3)) % 30) / 100) * 0.05);
+    g.fillStyle = djRgba(sol, 16 + (i % 3) * 8, 0.55);
+    g.beginPath(); g.arc(px + a * t, py + b * t, r, 0, 6.3); g.fill();
+  }
+  // 3. L'HERBE QUI DEBORDE, du cote ou il y en a.
+  var cotes = [[0, -1, 0, 0, t, 1], [0, 1, 0, t, t, 1], [-1, 0, 0, 0, 1, t], [1, 0, t, 0, 1, t]];
+  cotes.forEach(function (c, k) {
+    if (e.chemin.has((x + c[0]) + ',' + (y + c[1]))) return;
+    if (!djLibre(e.carte, x + c[0], y + c[1])) return;
+    for (var j = 0; j < 4; j++) {
+      var m = (n >>> (k * 4 + j)) % 100;
+      var cx = c[4] === 1 ? c[2] : (m / 100) * t;
+      var cy = c[5] === 1 ? c[3] : (m / 100) * t;
+      g.fillStyle = djRgba(herbe, -6, 0.5);
+      g.beginPath(); g.arc(px + cx, py + cy, t * 0.09, 0, 6.3); g.fill();
+    }
+  });
+  g.restore();
+}
+
 function djHerbe(g, e, P, x, y, px, py, t, vis) {
   var n = djH2(x, y);
   var f = vis ? 1 : (P.nuit || 0.34);
@@ -4916,13 +5017,45 @@ var DJ_VILLE_VEND = false; // dans le stockage : ranger, ou vendre
  *  ailleurs : `djVilleOnglets` et `djVilleRend` lisent cette liste, et le panneau
  *  apparaitra le jour ou `djMissionsRend` existera — pas avant, un onglet vide etant une
  *  promesse qu'on ne tient pas. */
+/**
+ * LES QUATRE COMPTOIRS DU BOURG. Ce n'est plus une barre d'onglets : c'est la TABLE des
+ * comptoirs, et chacun ne s'ouvre qu'en marchant dans son tenancier.
+ *
+ * La fenetre les montrait tous, quel que soit celui qu'on venait d'aborder : on marchait
+ * jusqu'a Kecleon et l'on pouvait partir en exploration depuis son etal, prendre une
+ * mission chez Kangaskhan, vendre chez Pelipper. Les quatre maisons du bourg ne servaient
+ * alors a rien — on entrait dans la premiere venue. Dans les vrais jeux, chaque porte
+ * ouvre sur un seul service, et c'est ce qui donne au village sa geographie : on SAIT ou
+ * l'on va, et le chemin fait partie du geste.
+ */
 function djVilleComptoirs() {
   var l = [{ cle: 'boutique', nom: 'BOUTIQUE' }, { cle: 'stock', nom: 'STOCKAGE' }];
   if (typeof djMissionsRend === 'function') l.push({ cle: 'missions', nom: 'MISSIONS' });
   // LA GUILDE EN DERNIER, parce qu'elle est la SORTIE : on fait ses courses, on prend
-  // ses missions, puis on part. L'ordre des onglets est l'ordre des gestes.
+  // ses missions, puis on part.
   l.push({ cle: 'depart', nom: 'GUILDE' });
   return l;
+}
+
+/** Qui tient ce comptoir, en clair — « Kecleon », « Wigglytuff ». Lu dans la table des
+ *  PNJ du bourg (`DJ_BOURG_PNJ`, cote regles) : il n'y a qu'un endroit ou l'on decide
+ *  qui tient quoi, et le jour ou Marill remplacera Pelipper, la fenetre suivra. */
+function djVilleTenancier(cle) {
+  if (typeof DJ_BOURG_PNJ === 'undefined') return '';
+  for (var k in DJ_BOURG_PNJ) {
+    if (DJ_BOURG_PNJ[k].quoi !== cle) continue;
+    var id = DJ_BOURG_PNJ[k].id;
+    return (typeof djEspeceNom === 'function') ? djEspeceNom(id) : id;
+  }
+  return '';
+}
+
+/** Le titre de la fenetre : le service et celui qui le rend. */
+function djVilleTitre(cle) {
+  var nom = '';
+  djVilleComptoirs().forEach(function (o) { if (o.cle === cle) nom = o.nom; });
+  var qui = djVilleTenancier(cle);
+  return qui ? nom + ' DE ' + qui.toUpperCase() : (nom || 'COMPTOIR');
 }
 
 function djVilleOuvert() { return !!DJ_VILLE; }
@@ -4950,6 +5083,10 @@ function djVilleFerme() {
   djHubRend();
 }
 
+/** POSER LE COMPTOIR AFFICHE. Ce n'etait un changement d'ONGLET que tant que la fenetre
+ *  les montrait tous ; elle n'en montre plus qu'un, celui dans lequel on a marche. La
+ *  fonction reste — les bancs s'en servent pour se placer sans traverser la place — mais
+ *  plus aucun bouton ne l'appelle. */
 function djVilleOnglet(cle) {
   if (!cle || cle === DJ_VILLE) return;
   DJ_VILLE = cle;
@@ -5238,13 +5375,14 @@ function djVilleRend() {
   var ong = $('#djVilleO');
   if (ong) {
     ong.textContent = '';
-    djVilleComptoirs().forEach(function (o) {
-      var b = document.createElement('button');
-      b.textContent = o.nom;
-      if (b.classList && o.cle === DJ_VILLE) b.classList.add('on');
-      (function (cle) { b.onclick = function () { djVilleOnglet(cle); }; }(o.cle));
-      ong.appendChild(b);
-    });
+    /* ON EST CHEZ QUELQU'UN, ET CHEZ LUI SEUL. La barre portait les quatre comptoirs :
+     * on entrait chez Kecleon et l'on repartait en exploration depuis son etal. Elle
+     * porte maintenant le NOM de la maison ou l'on vient d'entrer — c'est ce que dit un
+     * village : une porte, un service. */
+    var qui = document.createElement('b');
+    qui.className = 'qui';
+    qui.textContent = djVilleTitre(DJ_VILLE);
+    ong.appendChild(qui);
     // L'INTERRUPTEUR VENDRE N'EXISTE QU'AU STOCKAGE, comme celui du sac n'existe qu'au
     // comptoir de Kecleon : ailleurs il n'aurait personne a qui vendre.
     if (DJ_VILLE === 'stock') {
@@ -5315,7 +5453,10 @@ function djMissionsRend(boite, sv) {
   });
   var t2 = document.createElement('div');
   t2.className = 't';
-  t2.textContent = 'TABLEAU  ·  PALIER ' + pal;
+  // LE TABLEAU N'EST PLUS CELUI D'UN PALIER : chaque offre porte SON donjon, et il y en
+  // a pour les anciens comme pour celui du jour. Afficher « PALIER 7 » en tete ferait
+  // croire que les trois s'y remplissent.
+  t2.textContent = 'TABLEAU  ·  LES DONJONS OUVERTS';
   boite.appendChild(t2);
   djMissionsEtal(sv).forEach(function (m, i) {
     var deja = djMissionPrise(sv, m.id);
@@ -5371,17 +5512,19 @@ function djMissionRang(m, palier, droite, avance) {
  *  Sitrus » se lit comme une fouille au hasard de tout le donjon. */
 function djMissionLigne(m, palier) {
   var l = [];
-  var et = djMissionEtageDe(palier, m);
+  // L'ETAGE SE LIT DANS LE DONJON DE LA MISSION, pas dans celui ou l'on se trouve : les
+  // deux ne sont plus le meme depuis que le bourg laisse choisir ou l'on descend, et la
+  // profondeur de depart change avec le palier.
+  var et = djMissionEtageDe(m.palier || palier, m);
   if (et) l.push('étage ' + et);
   l.push('+' + Math.max(0, Math.round(m.paie || 0)) + ' P');
   if (m.prime && DJ_OBJETS[m.prime]) l.push('+ ' + djObjetNom({ t: m.prime }));
   if (m.k === 'retrouver') l.push(m.recrute ? 'recrutable' : 'il repart chez lui');
-  /* ET LE SEUL CAS OU UNE MISSION DU CARNET DEVIENT INFAISABLE SE DIT ICI. L'espece
-   * nommee vient du pot du biome du palier OU L'ON A PRIS la mission ; boucler une
-   * descente fait avancer le palier, donc changer de biome, et une « abattre Chenipan »
-   * prise en foret n'a plus personne a abattre dans la congere. On ne la retire pas en
-   * silence — on dit pourquoi elle ne se remplira pas, et le bouton LÂCHER est a cote. */
-  if (m.espece && djMissionEspeces(palier).indexOf(m.espece) < 0) l.push('hors de ce donjon');
+  /* IL Y AVAIT ICI UN « HORS DE CE DONJON » : l'espece nommee venait du biome du palier OU
+   * L'ON AVAIT PRIS la mission, boucler une descente changeait de biome, et une « abattre
+   * Chenipan » prise en foret n'avait plus personne a abattre dans la congere. L'avis a
+   * disparu avec la cause — une mission ne descend plus que dans SON donjon, et son espece
+   * vient du pot de ce donjon-la. */
   return l.join('  ·  ');
 }
 

@@ -1203,14 +1203,38 @@ A lire avant de toucher a `public/jeu/*.js`.
     l'etage posait « une Écharpe Feu ». `djMissionsEtal` fabrique donc l'objet ENTIER
     (`djObjetNeuf` sur le tirage du tableau, donc deterministe) et garde son type
     (`m.oty`) ; `djMissionsSeme` repose exactement le meme.
-  - **UNE MISSION DU CARNET PEUT DEVENIR INFAISABLE, ET ELLE LE DIT.** L'espece nommee
-    vient du pot du biome du palier **ou l'on a pris la mission** ; boucler une descente
-    fait avancer le palier, donc changer de biome, et « abattre Chenipan » pris en foret
-    n'a plus personne a abattre dans la congere. On ne la retire pas en silence :
-    `djMissionLigne` ecrit « hors de ce donjon » et le bouton **LÂCHER** est a cote. Ce
-    bouton n'est pas un confort — sans lui, une mission qu'on n'arrive pas a remplir
-    occupe une des trois places pour toujours, et le tableau se renouvelant on ne pourrait
-    meme plus la relire pour comprendre pourquoi.
+  - **UNE MISSION APPARTIENT A UN DONJON, ET SON NOM EST DANS L'ENONCE** (`m.palier`,
+    pose par `djMissionsEtal`, dit par `djMissionTitre`). Depuis le bourg on choisit ou
+    l'on descend (`djDonjonsOuverts`) : une mission qui ne dit pas DANS QUEL donjon elle
+    se remplit ne se lit plus — on la prend, on part ailleurs, et rien n'arrive. Quatre
+    consequences, toutes dans les regles et aucune dans l'ecran :
+    - **le tirage ne sort jamais des donjons OUVERTS** (1..`sv.palier`) : une mission dans
+      un donjon qu'on ne peut pas atteindre est une ligne qu'on relit trois fois avant de
+      comprendre qu'elle ne se prendra jamais ;
+    - **la premiere offre est celle du donjon du jour.** Au palier 12, un tirage uniforme
+      donnerait une chance sur douze d'avoir quelque chose a faire la ou l'on va
+      justement descendre : on repartirait du bourg le carnet vide. Les deux autres
+      invitent a redescendre ailleurs, ce qui est tout l'interet d'avoir rouvert les
+      anciens donjons ;
+    - **tout se lit sur CE donjon** : l'espece vient du pot de SON biome, le rang de SA
+      longueur, la paie de SON palier, et `djMissionLigne` compte l'etage dans SON donjon
+      et non dans celui qu'on regarde ;
+    - **seules descendent les missions du donjon ou l'on descend** (`djMissionsPose`
+      filtre sur `m.palier`). Les poser toutes semerait l'objet d'une mission de la Forêt
+      dans le Mont Braise et compterait les tetes d'un contrat qu'on n'est pas venu
+      remplir ; les autres ne bougent pas du carnet.
+
+    Ca a fait disparaitre une lecon : `djMissionLigne` ecrivait **« hors de ce donjon »**
+    quand l'espece nommee n'habitait plus le biome du palier courant — une « abattre
+    Chenipan » prise en foret n'ayant personne a abattre dans la congere. L'avis est parti
+    avec sa cause. Le bouton **LÂCHER**, lui, reste : sans lui une mission qu'on n'arrive
+    pas a remplir occupe une des trois places pour toujours, et le tableau se renouvelant
+    on ne pourrait meme plus la relire pour comprendre pourquoi.
+  - **UNE MISSION SANS DONJON EST JETEE A LA RELECTURE** (`djMissionRelue`), au meme titre
+    qu'une forme inconnue ou un objet retire du catalogue. Ce sont les missions d'avant le
+    bourg : les garder voudrait dire les rattacher au hasard a un donjon qu'on n'a pas
+    choisi. Le tableau se renouvelle a chaque retour de descente, le carnet se refait en
+    une sortie.
   - **LE PANNEAU MONTRE DEUX LISTES**, le CARNET puis le TABLEAU, comme le stockage montre
     le sac ET le stockage : les identifiants changent a chaque retour de descente, donc un
     tableau seul obligerait a se souvenir de ce qu'on a accepte. Une offre deja prise garde

@@ -2948,31 +2948,62 @@ function djReveille(e, qui, d) {
  * qu'on sache ou est Kecleon sans regarder. C'est tout ce qui distingue un lieu d'un
  * decor.
  */
+/* LE PLAN — UNE RUE, PAS QUATRE CARRES AUTOUR D'UN TROU. La premiere version posait
+ * quatre blocs identiques aux quatre coins d'une pelouse : on y marchait, et ca ne
+ * ressemblait a rien. Ce qui fait un village dans les vrais jeux n'est ni le nombre de
+ * batiments ni leur taille, ce sont trois choses, et elles sont toutes ici :
+ *
+ *   — UNE RUE. Deux voies de terre battue (`=`) qui traversent le bourg, et une allee
+ *     qui monte de chaque porte jusqu'a elles. On ne traverse plus une prairie en
+ *     diagonale : on SUIT un chemin, et le chemin dit ou sont les maisons avant qu'on
+ *     les ait vues.
+ *   — UNE MAISON PAR TENANCIER, et chacune a SA PORTE : le PNJ se tient devant, le dos
+ *     a sa facade. Les quatre blocs d'avant n'appartenaient a personne — on entrait
+ *     dans le premier venu, ce qui est exactement ce qu'on vient de corriger cote
+ *     comptoir.
+ *   — DES TAILLES DIFFERENTES. La guilde fait sept cases de large contre cinq aux
+ *     boutiques : c'est le batiment ou l'on part a l'aventure, il doit se voir du bout
+ *     de la rue. Quatre rectangles identiques se lisent comme un plan de masse.
+ *
+ * ET LA MARE EST AU MILIEU, entre les deux voies : elle occupe le centre que personne
+ * n'habite, et c'est elle qu'on contourne — un village s'organise autour de son point
+ * d'eau.
+ *
+ *   #  mur (facade, cloture)      =  terre battue (la rue)      ~  l'eau
+ *   .  herbe                      @  la ou l'equipe arrive
+ *   k g p w  les quatre tenanciers (voir DJ_BOURG_PNJ)
+ */
 var DJ_BOURG_PLAN = [
-  '#########################',
-  '#.......................#',
-  '#..#####.......#####....#',
-  '#..#####.......#####....#',
-  '#....k...........p......#',
-  '#.......................#',
-  '#..........~~~..........#',
-  '#....@.....~~~..........#',
-  '#..........~~~..........#',
-  '#.......................#',
-  '#..#####.......#####....#',
-  '#..#####.......#####....#',
-  '#....g...........w......#',
-  '#.......................#',
-  '#########################',
+  '###############################',
+  '#.............................#',
+  '#..#####..........#####.......#',
+  '#..#####..........#####.......#',
+  '#....k..............p.........#',
+  '#....=..............=.........#',
+  '#=============================#',
+  '#....=.........~~~..=.........#',
+  '#....=...@....~~~~~.=.........#',
+  '#....=.........~~~..=.........#',
+  '#=============================#',
+  '#....=..............=.........#',
+  '#....g..............w.........#',
+  '#..#####.........#######......#',
+  '#..#####.........#######......#',
+  '#.............................#',
+  '###############################',
 ];
 
 /* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
  * journal — on vient de marcher vers quelqu'un, il repond. */
 var DJ_BOURG_PNJ = {
-  k: { quoi: 'boutique', id: 'kecleon', dit: 'Bienvenue ! Tout ce qui est sur l’étal est à vendre.' },
-  g: { quoi: 'stock', id: 'kangaskhan', dit: 'Confie-moi ce que tu ne veux pas risquer en bas.' },
-  p: { quoi: 'missions', id: 'pelipper', dit: 'Du courrier pour vous ! Des gens ont besoin d’aide.' },
-  w: { quoi: 'depart', id: 'wigglytuff', dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
+  k: { quoi: 'boutique', id: 'kecleon', col: '#4caf50', mot: 'BAZAR',
+    dit: 'Bienvenue ! Tout ce qui est sur l’étal est à vendre.' },
+  g: { quoi: 'stock', id: 'kangaskhan', col: '#c98b3a', mot: 'DÉPÔT',
+    dit: 'Confie-moi ce que tu ne veux pas risquer en bas.' },
+  p: { quoi: 'missions', id: 'pelipper', col: '#4a8fd6', mot: 'POSTE',
+    dit: 'Du courrier pour vous ! Des gens ont besoin d’aide.' },
+  w: { quoi: 'depart', id: 'wigglytuff', col: '#d4557f', mot: 'GUILDE',
+    dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
 };
 
 /** Les quatre comptoirs, dans l'ordre ou le bourg les presente. */
@@ -2992,11 +3023,16 @@ function djVillePose(e, sv) {
   var w = plan[0].length, h = plan.length;
   var mur = new Uint8Array(w * h);
   var liquide = new Set();
+  // LA TERRE BATTUE. Elle ne change RIEN au jeu — on y marche comme sur l'herbe —, elle
+  // ne change que ce qu'on voit. C'est tout ce qu'on lui demande : une rue se suit des
+  // yeux, et c'est elle qui transforme quatre batiments en village.
+  var chemin = new Set();
   var pnjs = [], depart = { x: 2, y: 2 };
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       var c = plan[y][x];
       mur[y * w + x] = c === '#' ? 1 : 0;
+      if (c === '=') chemin.add(x + ',' + y);
       // L'EAU EST DU DECOR QU'ON NE TRAVERSE PAS : `djPassable` la refuse deja, et le
       // biome la dessine. Une fontaine au milieu de la place pour rien de plus — mais
       // c'est elle qui fait qu'on voit une PLACE et non une cour.
@@ -3007,6 +3043,7 @@ function djVillePose(e, sv) {
   }
   e.carte = { w: w, h: h, mur: mur, salles: [{ x: 1, y: 1, w: w - 2, h: h - 2 }] };
   e.liquide = liquide;
+  e.chemin = chemin;
   e.vu = new Uint8Array(w * h);
   /* LA PLACE EST ECLAIREE D'UN COUP, et c'est le seul endroit du jeu ou ce soit vrai :
    * on ne DECOUVRE pas le bourg, on y habite. Sans ca, on arriverait chez soi dans le
@@ -3055,6 +3092,12 @@ function djVillePose(e, sv) {
     djCransRaz(a); djTalentRaz(a);
     (a.moves || []).forEach(function (m) { if (m) m.reste = m.pp; });
   });
+  /* ET CHAQUE MAISON PORTE UNE ENSEIGNE. Quatre facades de pierre identiques ne disent
+   * pas chez qui l'on entre : il fallait marcher dans quelqu'un pour l'apprendre. Le
+   * panneau est pose sur la case de FACADE qui touche la porte — au-dessus du tenancier
+   * s'il regarde vers le bas, en dessous s'il regarde vers le haut — et il porte la
+   * couleur du service et son initiale. On lit la rue de loin, comme dans les vrais. */
+  e.enseignes = {};
   pnjs.forEach(function (p) {
     var f = DJ_BOURG_PNJ[p.c];
     var a = djActeur(f.id, 20, 'pnj', 0);
@@ -3062,9 +3105,16 @@ function djVillePose(e, sv) {
     a.pnj = f.quoi;
     a.dit = f.dit;
     a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
-    a.dir = 0;                 // tourne vers le bas : ils regardent la place
+    // IL REGARDE SA RUE, dos a sa facade : la maison est au-dessus ou en dessous de lui,
+    // et c'est de ce cote-la qu'on ne vient pas.
+    var hautMur = !djLibre(e.carte, p.x, p.y - 1);
+    a.dir = hautMur ? 0 : 4;
     a.pv = a.pvMax;
     e.acteurs.push(a);
+    var fy = hautMur ? p.y - 1 : p.y + 1;
+    if (!djLibre(e.carte, p.x, fy)) {
+      e.enseignes[p.x + ',' + fy] = { col: f.col, mot: f.mot, haut: hautMur ? 1 : 0 };
+    }
   });
   return e;
 }
@@ -4206,6 +4256,9 @@ function djMissionCopie(m) {
   if (m.oty) c.oty = m.oty;
   if (m.n) c.n = Math.max(1, Math.round(m.n));
   if (m.rang) c.rang = Math.max(1, Math.round(m.rang));
+  // LE DONJON FAIT PARTIE DE LA MISSION, au meme titre que l'espece ou l'objet : sans lui
+  // elle se remplirait n'importe ou, et c'est precisement ce qu'on vient de retirer.
+  if (m.palier) c.palier = Math.max(1, Math.round(m.palier));
   if (m.prime) c.prime = m.prime;
   if (m.recrute) c.recrute = 1;
   return c;
@@ -4217,6 +4270,11 @@ function djMissionCopie(m) {
 function djMissionRelue(m) {
   if (!m || typeof m !== 'object' || !DJ_MISSION_FORMES[m.k] || !m.id) return null;
   if (m.k === 'rapporter' && !DJ_OBJETS[m.objet]) return null;
+  /* ET SANS DONJON, ELLE NE VA NULLE PART. Les missions d'avant le bourg n'en portaient
+   * pas — elles se remplissaient dans la premiere descente venue. Les garder voudrait
+   * dire les rattacher au hasard a un donjon qu'on n'a pas choisi ; le tableau se
+   * renouvelle a chaque retour, on les jette. */
+  if (!m.palier) return null;
   if (m.prime && !DJ_OBJETS[m.prime]) return null;
   return djMissionCopie(m);
 }
@@ -4233,11 +4291,25 @@ function djMissionsEtal(sv) {
   var p = Math.max(1, Math.round((sv && sv.palier) || 1));
   var d = djMissionDescentes(sv);
   var alea = djGraine(p * 7919 + d * 104729 + 29);
-  var especes = djMissionEspeces(p);
-  var long = Math.max(2, djLongueur(p));
   var l = [], retrouve = 0;
   var formes = ['battre', 'rapporter', 'retrouver'];
   for (var i = 0; i < DJ_MISSIONS; i++) {
+    /* CHAQUE OFFRE EST CELLE D'UN DONJON, ET D'UN SEUL — tire parmi les OUVERTS, jamais
+     * au-dela : une mission dans un donjon qu'on ne peut pas atteindre est une ligne
+     * qu'on lit trois fois avant de comprendre qu'elle ne se prendra jamais.
+     *
+     * LA PREMIERE EST TOUJOURS CELLE DU DONJON DU JOUR. Au palier 20, un tirage uniforme
+     * donnerait une chance sur vingt de proposer quelque chose a faire la ou l'on va
+     * justement descendre — on repartirait du bourg le carnet vide. Les deux autres
+     * invitent a redescendre ailleurs, ce qui est tout l'interet d'avoir rouvert les
+     * anciens donjons. */
+    var mp = i === 0 ? p : 1 + Math.floor(alea() * p);
+    /* ET TOUT LE RESTE SE LIT SUR CE DONJON-LA : l'espece vient du pot de SON biome, le
+     * rang de SA longueur, la paie de SON palier. C'est ce qui fait disparaitre le
+     * « hors de ce donjon » qu'on affichait sur une mission devenue infaisable — elle ne
+     * peut plus l'etre, puisqu'elle ne descend que la ou elle a ete ecrite. */
+    var especes = djMissionEspeces(mp);
+    var long = Math.max(2, djLongueur(mp));
     var k = formes[Math.floor(alea() * formes.length)];
     // UNE SEULE « RETROUVER » PAR TABLEAU : il n'y a qu'une place de suiveur dans
     // l'equipe, et deux offres qu'on ne peut pas prendre ensemble se lisent comme un bug.
@@ -4246,7 +4318,7 @@ function djMissionsEtal(sv) {
     // pas. C'est le cas du banc, et celui d'un monde qui n'a pas fini d'arriver.
     if ((k === 'battre' || k === 'retrouver') && !especes.length) k = 'rapporter';
     if (k === 'retrouver') retrouve = 1;
-    var m = { id: 'm' + p + '.' + d + '.' + i, k: k };
+    var m = { id: 'm' + p + '.' + d + '.' + i, k: k, palier: mp };
     if (k === 'battre') {
       m.espece = especes[Math.floor(alea() * especes.length)];
       m.nom = djEspeceNom(m.espece);
@@ -4268,7 +4340,7 @@ function djMissionsEtal(sv) {
       m.rang = 1 + Math.floor(alea() * (long - 1));
       if (alea() < DJ_MISSION_RECRUTE) m.recrute = 1;
     }
-    m.paie = djMissionPaie(k, m.n, p);
+    m.paie = djMissionPaie(k, m.n, mp);
     // « PARFOIS UN OBJET » : une fois sur trois, et le tirage ordinaire du donjon — il n'y
     // a pas de recompense que la boutique ne vendrait pas, c'est le donjon qu'on paie.
     if (alea() < DJ_MISSION_PRIME) m.prime = DJ_TIRAGE[Math.floor(alea() * DJ_TIRAGE.length)];
@@ -4290,9 +4362,16 @@ function djMissionEtageDe(palier, m) {
  *  la carte de fin. Ecrit ici et pas dans le rendu : le journal est une regle. */
 function djMissionTitre(m) {
   if (!m) return '';
-  if (m.k === 'battre') return 'Abattre ' + (m.n || 1) + ' ' + (m.nom || '?');
-  if (m.k === 'rapporter') return 'Rapporter ' + (m.nom || '?');
-  return 'Retrouver ' + (m.nom || '?');
+  var quoi = m.k === 'battre' ? ('Abattre ' + (m.n || 1) + ' ' + (m.nom || '?'))
+    : m.k === 'rapporter' ? ('Rapporter ' + (m.nom || '?'))
+      : ('Retrouver ' + (m.nom || '?'));
+  /* ET LE DONJON EST DANS L'ENONCE, pas dans une ligne a cote. Depuis le bourg on choisit
+   * ou l'on descend : une mission qui ne dit pas DANS QUEL donjon elle se remplit ne se
+   * lit plus — on la prend, on part ailleurs, et rien n'arrive. Le nom est recalcule a
+   * l'affichage (`djDonjonNom`) et non garde dans la mission : c'est une fonction du
+   * palier, le stocker ferait deux verites pour une seule chose. */
+  var ou = m.palier && typeof djDonjonNom === 'function' ? djDonjonNom(m.palier) : '';
+  return ou ? (quoi + '  ·  ' + ou) : quoi;
 }
 
 /* ------------------------------------------------- PRENDRE, LACHER --------- */
@@ -4341,20 +4420,31 @@ function djMissionLache(sv, id) {
  * n'a rien a recopier et ses parties en ligne descendent sans mission, comme elles
  * descendent sans sac.
  *
- * L'etage est RECALCULE ici depuis le rang : une mission prise au palier 3 et ratee reste
- * au carnet, et le palier peut avoir change entre-temps. Jamais l'etage du gardien — on y
- * entre pour se battre, pas pour fouiller —, c'est la meme borne que le dormeur.
+ * SEULES DESCENDENT LES MISSIONS DE CE DONJON-LA (`m.palier`). Le carnet en porte trois,
+ * prises dans trois donjons differents : les poser toutes sèmerait l'objet d'une mission
+ * de la Forêt dans le Mont Braise, et compterait les tetes d'un contrat qu'on n'est pas
+ * venu remplir. Les autres ne bougent pas du carnet — on y redescendra.
+ *
+ * Une mission SANS donjon ne descend donc nulle part. Il n'en existe plus : l'etal les lie
+ * toutes, et `djMissionRelue` jette celles d'avant le bourg.
+ *
+ * L'etage est RECALCULE ici depuis le rang et le palier DE LA MISSION. Jamais celui du
+ * gardien — on y entre pour se battre, pas pour fouiller —, c'est la meme borne que le
+ * dormeur.
  */
 function djMissionsPose(e, liste) {
   if (!e) return [];
-  var haut = djProfondeur(e.palier || 1);
+  var ici = Math.max(1, Math.round(e.palier || 1));
+  var haut = djProfondeur(ici);
   var fond = djFond(e);
   var plafond = fond > haut ? fond - 1 : haut;
-  e.missions = (liste || []).map(function (m) {
+  e.missions = (liste || []).filter(function (m) {
+    return !!m && Math.max(1, Math.round(m.palier || 0)) === ici && !!m.palier;
+  }).map(function (m) {
     var c = djMissionCopie(m);
     c.fait = 0;
     c.suit = 0;
-    if (c.rang) c.etage = Math.max(haut, Math.min(plafond, djMissionEtageDe(e.palier || 1, c)));
+    if (c.rang) c.etage = Math.max(haut, Math.min(plafond, djMissionEtageDe(ici, c)));
     return c;
   });
   return e.missions;
