@@ -4408,7 +4408,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('coupe, plus rien ne se construit',
       SONS.length + ' | garde : ' + ctx.localStorage.getItem('pd_dj_son'),
       SONS.length === 0 && ctx.localStorage.getItem('pd_dj_son') === '0');
+    /* RENDRE LE SON SE PROUVE TOUT DE SUITE. « Le son ne marche pas » est une phrase
+     * qu'on ne peut pas verifier : rien ne distingue un jeu silencieux d'un jeu qui n'a
+     * rien a dire a cet instant. Une note au moment ou l'on rallume, et la question est
+     * reglee — c'est aussi le seul essai possible du bouton silencieux de l'iPad, que le
+     * Web Audio subit sans rien dire. */
+    SONS.length = 0;
     ctx.djSonCoupe(true);
+    ok('rallumer le son JOUE une note : c est la seule facon de l essayer',
+      SONS.length + ' construction(s)', SONS.length > 0);
     SONS.length = 0;
     ctx.djSon('coup');
     ok('... et rendu, il reparle', SONS.length + ' construction(s)', SONS.length > 0);
@@ -4448,13 +4456,50 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djSonVeille(e);
       ok('... et l arrivee a l etage suivant', SONS.length + ' son(s)', SONS.length > 0);
 
-      // UNE AUTRE PARTIE OUBLIE TOUT : sans ca, la premiere image d'une descente neuve
-      // sonnerait tous les K.O. de la precedente d'un coup.
+      /* ================= LE JEU A DEUX ETAIT ENTIEREMENT MUET, ET VOICI POURQUOI ====
+       *
+       * La veille comparait `DJ_SON_ETAT.partie !== e` — l'OBJET — pour decider
+       * d'oublier. A l'arcade, `DJ` est fabrique une fois par descente : la garde ne
+       * servait qu'au depart. En ligne, `duoApplique` fabrique un objet NEUF a chaque
+       * bulletin, donc a chaque TOUR : la veille se croyait devant une partie neuve a
+       * chaque tour, recopiait l'etat sans un bruit, et sortait. Jamais un coup, jamais
+       * un K.O., jamais un niveau, jamais un etage — et rien dans le code ne le disait.
+       *
+       * C'EST LE CONTROLE QUI TIENT CETTE PHRASE : le MEME contenu dans un objet NEUF a
+       * chaque image, exactement ce que fait le salon. */
+      {
+        const bulletin = (pv) => ({ etage: 4, tour: 1, journal: [], flottants: [],
+          coups: [], traits: [],
+          acteurs: [Object.assign(perso('pousse', 12, 'joueur', 1), { x: 5, y: 5 }),
+            Object.assign(perso('gnark', 10, 'ennemi', 0), { x: 7, y: 5, pv: pv })] });
+        ctx.djSonOublie();
+        ctx.djSonVeille(bulletin(30));        // on se cale, en silence
+        SONS.length = 0;
+        ctx.djSonVeille(bulletin(30));
+        ok('en ligne, un objet neuf a chaque bulletin ne reveille pas le silence',
+          SONS.length + ' son(s) quand rien ne change', SONS.length === 0);
+        SONS.length = 0;
+        ctx.djSonVeille(bulletin(0));
+        ok('... et le K.O. du tour s entend, bulletin neuf ou pas',
+          SONS.length + ' son(s)', SONS.length > 0);
+      }
+
+      /* UNE PARTIE NEUVE NE REJOUE PAS LA PRECEDENTE. C'etait la raison d'etre de la
+       * garde par objet, et elle tient sans elle : un K.O. n'est pas un ETAT, c'est un
+       * PASSAGE a zero, et personne ne repasse a zero en naissant. */
       SONS.length = 0;
-      const autre = { etage: 1, tour: 0, journal: [], flottants: [], coups: [], traits: [],
+      const autre = { etage: 4, tour: 0, journal: [], flottants: [], coups: [], traits: [],
         acteurs: [perso('pousse', 12, 'joueur', 1)] };
       ctx.djSonVeille(autre);
-      ok('une nouvelle partie repart d une ardoise vide',
+      ok('une partie neuve ne rejoue pas les K.O. de la precedente',
+        SONS.length + ' son(s)', SONS.length === 0);
+      // ET L'ECRAN PEUT TOUJOURS DEMANDER LE SILENCE, lui : `djSonOublie` rend l'ardoise
+      // vide, et un etage inconnu se note sans se sonner.
+      SONS.length = 0;
+      ctx.djSonOublie();
+      ctx.djSonVeille({ etage: 1, tour: 0, journal: [], flottants: [], coups: [],
+        traits: [], acteurs: [perso('pousse', 12, 'joueur', 1)] });
+      ok('... et apres djSonOublie, la premiere image est muette',
         SONS.length + ' son(s)', SONS.length === 0);
     }
 

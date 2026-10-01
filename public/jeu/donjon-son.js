@@ -45,6 +45,16 @@ function djSonReveille() {
   try {
     var A = window.AudioContext || window.webkitAudioContext;
     if (!A) return null;
+    /* LE BOUTON SILENCIEUX DE L'IPAD COUPE LE WEB AUDIO, et rien ne le dit : la page
+     * tourne, le contexte est `running`, les oscillateurs partent, et il ne sort RIEN.
+     * C'est la panne la plus courante du son sur iOS, et on la cherche dans le code
+     * pendant une heure. Depuis iOS 16.4 une page peut declarer ce qu'elle joue :
+     * « playback » veut dire « c'est du contenu, pas une notification », et le systeme
+     * cesse alors d'obeir a l'interrupteur lateral. Une ligne, ignoree partout
+     * ailleurs. */
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+      try { navigator.audioSession.type = 'playback'; } catch (e2) {}
+    }
     if (!DJ_AUDIO) DJ_AUDIO = new A();
     if (DJ_AUDIO.state === 'suspended' && DJ_AUDIO.resume) DJ_AUDIO.resume();
     return DJ_AUDIO;
@@ -57,7 +67,11 @@ function djSonCoupe(on) {
   DJ_SON = on === undefined ? !DJ_SON : !!on;
   try { localStorage.setItem('pd_dj_son', DJ_SON ? '1' : '0'); } catch (e) {}
   if (!DJ_SON && DJ_AUDIO && DJ_AUDIO.suspend) { try { DJ_AUDIO.suspend(); } catch (e) {} }
-  if (DJ_SON) djSonReveille();
+  /* RENDRE LE SON SE PROUVE TOUT DE SUITE. « Le son ne marche pas » est une phrase qu'on
+   * ne peut pas verifier : rien ne distingue un jeu silencieux d'un jeu qui n'a rien a
+   * dire a cet instant. Une note au moment ou l'on rallume, et la question est reglee —
+   * c'est aussi le seul test possible du bouton silencieux de l'iPad. */
+  if (DJ_SON) { djSonReveille(); djSon('ramasse'); }
   djSonBouton();
   return DJ_SON;
 }
@@ -223,24 +237,39 @@ function djSonOublie() {
  */
 function djSonVeille(e) {
   if (!DJ_SON || !DJ_AUDIO || !e) { if (!e) djSonOublie(); return; }
-  // une autre partie : on oublie tout plutot que de sonner son premier tour
-  if (DJ_SON_ETAT.partie !== e) {
-    djSonOublie();
-    DJ_SON_ETAT.partie = e;
-    DJ_SON_ETAT.etage = e.etage;
-    (e.acteurs || []).forEach(function (a) {
-      DJ_SON_ETAT.pv[djSonCle(a)] = a.pv;
-      if (a.joueur) DJ_SON_ETAT.niveau[a.joueur] = a.niveau;
-    });
-    DJ_SON_ETAT.coup = (e.coups || []).length;
-    return;
-  }
+  /* ============================ POURQUOI IL N'Y A PAS DE « EST-CE LA MEME PARTIE ? » ==
+   *
+   * Il y en avait un, et il rendait le jeu A DEUX ENTIEREMENT MUET. La veille comparait
+   * `DJ_SON_ETAT.partie !== e` — l'OBJET — pour decider d'oublier ce qu'elle savait. A
+   * l'arcade `DJ` est fabrique une fois par descente et ne bouge plus : la garde ne
+   * servait qu'au depart. En ligne, `duoApplique` fabrique un objet NEUF a chaque
+   * bulletin (c'est sa regle : « le bulletin qui arrive EST la partie ») — donc a chaque
+   * TOUR. La veille se croyait donc devant une partie neuve a chaque tour, recopiait
+   * l'etat sans un bruit, et sortait : jamais un coup, jamais un K.O., jamais une montee
+   * de niveau, jamais l'arrivee a l'etage suivant. Le son marchait a l'arcade et nulle
+   * part ailleurs, et rien dans le code ne le disait.
+   *
+   * ON NE DEMANDE PLUS « QUELLE PARTIE ? », ON DEMANDE « QU'EST-CE QUE JE SAVAIS DEJA ? ».
+   * Chaque mesure porte sa propre memoire et la meme regle : INCONNUE, on la note sans
+   * sonner ; CONNUE, on sonne la difference. Les PV le faisaient deja (`avant !==
+   * undefined`), les coups aussi (on compare une LONGUEUR, et celle d'une partie neuve
+   * repart a zero). Il ne manquait que l'etage, d'ou le `-1`. Une descente neuve ne peut
+   * donc plus sonner les K.O. de la precedente : un K.O. n'est pas un etat, c'est un
+   * PASSAGE a zero, et personne ne repasse a zero en naissant.
+   *
+   * `djSonOublie()` reste, pour l'ecran qui veut vraiment faire silence.
+   * ================================================================================= */
+  DJ_SON_ETAT.partie = e;
 
   // L'ETAGE : trois notes, et le cri du premier heros. On ne crie qu'ICI et a
   // l'evolution — un cri par coup rendrait le donjon invivable.
   if (e.etage !== DJ_SON_ETAT.etage) {
+    // ETAGE INCONNU (`-1`, l'ardoise vide) : on le note, on ne sonne pas. C'est la seule
+    // difference entre « on vient de changer d'etage » et « on vient d'allumer ».
+    var premier = DJ_SON_ETAT.etage === -1;
     DJ_SON_ETAT.etage = e.etage;
     DJ_SON_ETAT.coup = (e.coups || []).length;
+    if (premier) return;
     djSon('etage');
     var chef = (e.acteurs || []).filter(function (a) { return a.k === 'joueur' && a.pv > 0; })[0];
     if (chef) setTimeout(function () { djCri(chef.espece); }, 420);

@@ -682,13 +682,34 @@ A lire avant de toucher a `public/jeu/*.js`.
   les PV qui tombent a zero, l'etage qui change, le niveau qui monte, la scene
   d'evolution — et l'on sonne ce qui est neuf. Le meme code vaut en local et en ligne,
   parce que les deux recoivent les memes tableaux.
-  Trois pieges, tous payes ailleurs avant celui-la : **iOS ne laisse sortir aucun son
-  avant un geste** (l'`AudioContext` nait `suspended` — il est donc cree au premier
-  `pointerdown`/`keydown`, pas au chargement) ; la veille **se cale sans sonner** a sa
-  premiere image et **oublie tout** quand la partie change, sinon un bulletin complet du
-  duo sonnerait l'etage entier d'un coup ; et les coups se comparent en **LONGUEUR** du
-  tableau et non par leur `t0`, qui est dans le FUTUR (les coups d'un tour sont
-  echelonnes). Les bruitages sont **synthetises** (quelques oscillateurs et une
+  Quatre pieges, et le troisieme a rendu le jeu A DEUX entierement muet pendant des
+  semaines :
+  - **iOS ne laisse sortir aucun son avant un geste** : l'`AudioContext` nait
+    `suspended`, il est donc cree au premier `pointerdown`/`keydown` et pas au
+    chargement ;
+  - **... et le BOUTON SILENCIEUX de l'iPad coupe le Web Audio sans rien dire.** La page
+    tourne, le contexte est `running`, les oscillateurs partent, il ne sort RIEN — c'est
+    la panne la plus courante du son sur iOS, et on la cherche dans le code. Depuis iOS
+    16.4, `navigator.audioSession.type = 'playback'` dit au systeme que c'est du
+    CONTENU, pas une notification : l'interrupteur lateral cesse alors de s'appliquer.
+    Une ligne dans `djSonReveille`, ignoree partout ailleurs. Et comme « le son ne marche
+    pas » est une phrase qu'on ne peut pas verifier — rien ne distingue un jeu silencieux
+    d'un jeu qui n'a rien a dire —, **rallumer le son joue une note** : c'est le seul
+    essai possible ;
+  - **ON NE DEMANDE PLUS « EST-CE LA MEME PARTIE ? ».** La veille comparait
+    `DJ_SON_ETAT.partie !== e`, l'OBJET, pour decider d'oublier ce qu'elle savait. A
+    l'arcade `DJ` est fabrique une fois par descente : la garde ne servait qu'au depart.
+    En ligne, `duoApplique` fabrique un objet NEUF a chaque bulletin — c'est sa regle,
+    « le bulletin qui arrive EST la partie » — donc a chaque TOUR : la veille se croyait
+    devant une partie neuve a chaque tour, recopiait l'etat **sans un bruit**, et
+    sortait. Jamais un coup, jamais un K.O., jamais une montee de niveau, jamais l'etage.
+    Chaque mesure porte desormais sa propre memoire et la meme regle — **inconnue, on la
+    note sans sonner ; connue, on sonne la difference** —, ce que les PV et les coups
+    faisaient deja. Une descente neuve ne peut pas rejouer les K.O. de la precedente pour
+    autant : un K.O. n'est pas un ETAT, c'est un PASSAGE a zero, et personne ne repasse a
+    zero en naissant. `djSonOublie()` reste, pour l'ecran qui veut vraiment le silence ;
+  - et les coups se comparent en **LONGUEUR** du tableau et non par leur `t0`, qui est
+    dans le FUTUR (les coups d'un tour sont echelonnes). Les bruitages sont **synthetises** (quelques oscillateurs et une
   enveloppe : zero fichier, zero droit, zero octet dans le depot) ; seuls les **cris**
   sont de vrais fichiers, relayes comme les sprites (`GET /api/pmd/cri/<espece>.mp3`,
   gardes dans `~/.claude/phone_director/ps-cries/`) — et **une forme n'a pas de cri a
