@@ -1482,6 +1482,82 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         !!etat.bulle && etat.bulle.nom === dort.nom && etat.bulle.num === dort.num);
       etat.bulle = null;
     }
+
+    /* --------------------------------------------------------- LE BOURG -------
+     * LA VILLE EST UN ETAGE COMME UN AUTRE : meme `e.carte`, memes acteurs, meme pas.
+     * C'est la decision qui porte tout le reste — elle est ce qui fait que l'ami s'y
+     * promene sans une ligne de reseau de plus — et c'est donc ici, sur les regles
+     * nues, qu'elle se verifie. */
+    {
+      const v = { acteurs: [perso('pousse', 10, 'joueur', 1), perso('braise', 10, 'joueur', 2)],
+        journal: [], flottants: [], coups: [], traits: [], types: {} };
+      const sv = { palier: 4, argent: 300, sac: [], stock: [], missions: [], equipe: {} };
+      ctx.DJ = v;
+      ctx.djVillePose(v, sv);
+      ok('le bourg est une carte comme une autre',
+        v.carte.w + 'x' + v.carte.h + ' · ville ' + v.ville,
+        v.carte.w === 25 && v.carte.h === 15 && v.ville === 1);
+      // CE QU'IL N'A PAS, et les oublier aurait donne un donjon avec des marchands
+      // dedans : pas d'escalier, pas de gardien, pas un seul ennemi.
+      ok('... sans escalier, sans gardien, sans un seul ennemi',
+        'escalier ' + v.escalier.x + ' · boss ' + !!v.boss
+          + ' · ennemis ' + v.acteurs.filter((a) => a.k === 'ennemi').length,
+        v.escalier.x < 0 && !v.boss && v.acteurs.filter((a) => a.k === 'ennemi').length === 0);
+      const pnjs = v.acteurs.filter((a) => a.pnj);
+      ok('... quatre comptoirs y tiennent boutique',
+        pnjs.map((a) => a.pnj).sort().join('/'), 'boutique/depart/missions/stock');
+      // LA FONTAINE EST DU DECOR QU'ON NE TRAVERSE PAS : c'est elle qui fait voir une
+      // PLACE et non une cour.
+      ok('... et la fontaine ne se traverse pas',
+        'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 12, 7),
+        v.liquide.size === 9 && ctx.djPassable(v, 12, 7) === false);
+      // ON RENTRE SOIGNE : revenir d'une descente a trois PV et devoir y retourner ainsi
+      // serait une punition de plus apres celle qu'on vient de prendre.
+      ok('... on rentre soigne et les PP refaits',
+        v.acteurs[0].pv === v.acteurs[0].pvMax
+          && (v.acteurs[0].moves || []).every((m) => !m || m.reste === m.pp), true);
+
+      /* MARCHER DANS UN COMPTOIR L'OUVRE — quatrieme usage de la meme regle, apres le
+       * dormeur, Kecleon et l'attaque normale. Un bouton flottant au-dessus d'une tete
+       * aurait ete une quatrieme facon de faire. */
+      const kec = pnjs.filter((a) => a.pnj === 'boutique')[0];
+      const moi = v.acteurs[0];
+      moi.x = kec.x - 1; moi.y = kec.y;
+      v.bulle = null;
+      ctx.djAgit(v, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher dans un comptoir l ouvre, et ne le frappe pas',
+        'comptoir ' + (v.comptoir && v.comptoir.quoi) + ' · pv ' + kec.pv
+          + ' · on est reste en ' + moi.x,
+        !!v.comptoir && v.comptoir.quoi === 'boutique' && kec.pv === kec.pvMax
+          && moi.x === kec.x - 1);
+      ok('... et il dit bonjour', !!v.bulle && v.bulle.nom === kec.nom, true);
+      // LE MONDE N'EST PAS GELE AU COMPTOIR : a deux, l'autre continue de se promener.
+      // C'est la difference avec un dialogue d'histoire, et elle est volontaire.
+      v.bulle = null;
+      ok('... mais le bourg ne se fige pas : l autre continue de marcher',
+        'gele : ' + ctx.djGele(v), ctx.djGele(v) === false);
+      ok('un autre joueur ne referme pas le comptoir du premier',
+        'rendu : ' + ctx.djVilleQuitte(v, 2) + ' · comptoir ' + !!v.comptoir,
+        ctx.djVilleQuitte(v, 2) === false && !!v.comptoir);
+      ok('... celui qui l a ouvert, si',
+        ctx.djVilleQuitte(v, 1) && !v.comptoir, true);
+
+      /* LA GUILDE : un donjon par palier atteint, le plus recent en tete. On peut
+       * redescendre dans un donjon deja boucle — et `djSolde` sait depuis qu'il ne faut
+       * alors PAS creder le palier, sinon on debloquerait la suite en rejouant le plus
+       * facile. */
+      const ouverts = ctx.djDonjonsOuverts(sv);
+      ok('la guilde ouvre un donjon par palier atteint',
+        ouverts.length + ' · ' + ouverts.map((d) => d.palier).join(','), '4 · 4,3,2,1');
+      ok('... le dernier est le seul jamais boucle',
+        ouverts.filter((d) => d.neuf).map((d) => d.palier).join(','), '4');
+      ok('... et chacun porte un nom, pas un numero',
+        ctx.djDonjonNom(1) + ' / ' + ctx.djDonjonNom(5),
+        'Forêt de Jade / Grotte Azurée');
+      // DIX DONJONS PUIS LA ROUE RECOMMENCE : deux lignes identiques dans la liste ne se
+      // distingueraient pas, d'ou le chiffre romain.
+      ok('... le second tour de roue se dit', ctx.djDonjonNom(11), 'Forêt de Jade II');
+    }
   }
 
   /* 9. L'ESCALIER SE PREND A DEUX — L'UN DESSUS, L'AUTRE COLLE. Descendre seul, c'est
