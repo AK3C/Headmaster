@@ -40,6 +40,32 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
   pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
 
+- **REPLIER LA FENETRE MET LE JEU EN PAUSE** (octobre 2026). Repliee sur sa poignee, la
+  console reste a l'ecran — c'est ce qui la distingue d'une fenetre fermee —, mais son
+  cadre n'est pas vide pour autant : **seule la FERMETURE coupe la page**. Elle
+  continuait donc de jouer, et en mode LIVE le donjon fait partir un tour tout seul
+  toutes les deux secondes : on repliait pour s'occuper d'autre chose et l'on retrouvait
+  l'equipe deux etages plus bas, a terre. Trois points :
+  - **l'app DIT le pli, elle ne l'impose pas.** `arcDisPli()` envoie
+    `{pd:'plie', on}` au cadre (le meme canal que le son, pour la meme raison : c'est un
+    reglage de FENETRE), et `arcDisEtat` le redit a chaque `onload` — la page nait
+    plusieurs fois par session, la console se fermant et se rouvrant. On ne met pas en
+    pause le script d'un autre document depuis l'exterieur ;
+  - **ce qu'on suspend tient en une chose : l'horloge.** `djEnPause()` (dans
+    `donjon-ecran.js`, qui lit `window.arcadePliee` pose par `arcade.html`) garde
+    `djBatTic` et `djDoigtPas` — le battement du live et la cadence du stylet maintenu,
+    les deux seules choses qui avancent toutes seules. Pas de drapeau « pause » a
+    promener dans le jeu, pas d'etat a restaurer : le dessin, les sons et la plaque
+    restent exactement comme on les a laisses ;
+  - **on REPOUSSE le battement, on n'arrete pas le minuteur** (`DJ.bat = Date.now()`) —
+    exactement comme le menu qui couvre la plaque. La jauge repart donc de zero au
+    depli, et rien n'a besoin d'etre redemarre : arreter `DJ_BAT` demanderait de savoir
+    le relancer, et depuis quel etat.
+
+  Ouverte SEULE — `/arcade.html` dans un onglet —, il n'y a pas de fenetre qui la porte :
+  `arcadePliee` n'existe pas et il n'y a jamais de pause. C'est pour cela que le jeu ne
+  lit pas le DOM du parent.
+
 - **L'arcade ne contient aucune cartouche, et n'en telechargera jamais.** Les dumps
   vivent dans `~/.claude/phone_director/roms/` — hors du depot, donc hors de portee de
   `git add -A` — et c'est Antoine qui les y pose. Le depot ne porte que le lecteur :

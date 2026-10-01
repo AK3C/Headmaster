@@ -6409,6 +6409,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       const copie = Array.from(plan.mur);
       eB.sac = [{ t: 'obuldi' }];
       ctx.djAgit(eB, chef, { t: 'objet', i: 0 });
+      /* ET L'ETAGE SUIVANT REPART CLOISONNE. Le drapeau voyage a CHAQUE tour et le
+       * client refait la demolition chez lui : laisse a 1, il aurait abattu l'etage
+       * d'apres des l'arrivee — chez l'ami seulement, puisque l'arbitre, lui, ne rejoue
+       * rien. Deux ecrans, deux etages differents : exactement la panne qu'on ne veut
+       * pas. C'est la meme ligne que `e.revele`, juste a cote. */
+      const neufEtage = Object.assign(neuf(), { graine: 7, palier: 1, carte: plan });
+      neufEtage.acteurs = [chef];
+      ctx.djMursTombent(neufEtage);
+      ctx.djPose(neufEtage, 2);
+      ok('... et l etage suivant repart cloisonne, drapeau remis a zero',
+        'murTombe : ' + neufEtage.murTombe + ' · murs : '
+          + neufEtage.carte.mur.reduce((n, v) => n + v, 0),
+        !neufEtage.murTombe && neufEtage.carte.mur.reduce((n, v) => n + v, 0) > 0);
+
       ok('... et la rejouer ne change plus rien : le drapeau suffit au reseau',
         'abattus : ' + ctx.djMursTombent(eB) + ' · carte identique : '
           + Array.from(plan.mur).every((v, k) => v === copie[k]),
