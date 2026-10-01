@@ -107,7 +107,8 @@
 /* LA FENETRE DE CHOIX — au-dessus de la boite, a droite, jamais plus de trois lignes.
    Elle porte le NOM de celui qui repond : a deux, un choix d'histoire sans proprietaire,
    c'est deux doigts qui se contredisent sur le meme tour. */
-#djBulleChoix{position:absolute;right:8px;z-index:7;pointer-events:auto;min-width:150px;
+#djBulleChoix{position:absolute;right:0;bottom:100%;margin-bottom:9px;
+  z-index:7;pointer-events:auto;min-width:150px;
   border-radius:10px;padding:6px;
   background:linear-gradient(rgba(12,22,44,.96),rgba(8,14,30,.96));
   box-shadow:inset 0 0 0 2px #fbf6e8,0 6px 16px rgba(0,0,0,.55)}

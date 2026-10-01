@@ -1,0 +1,289 @@
+<!doctype html><meta charset="utf-8">
+<title>Maquettes — animations d'attaque du donjon</title>
+<style>html,body{margin:0;background:#070b11}canvas{display:block}</style>
+<canvas id="A"></canvas>
+<canvas id="B"></canvas>
+<script>
+/* ATELIER DE DESIGN — il ne tourne pas dans le jeu.
+ * Chaque proposition est une fonction (g, p, L) qui dessine UN INSTANT de l'animation :
+ * p va de 0 a 1 sur la duree du coup (DJ_ELAN, 420 ms). La planche en montre trois,
+ * cote a cote, parce qu'une animation ne se juge pas sur une image fixe.
+ * Rendu synchrone au chargement : chrome-headless-shell n'execute aucun rAF. */
+var T = 50;                                 // une case, en pixels
+var TYPE = { Fire:'#e8663d', Rock:'#c7b78b', Normal:'#9098a1', Electric:'#e0c020',
+             Ground:'#d97845', Ice:'#74cec0', Psychic:'#f76f88', Or:'#ffd166' };
+var INK = '#e7eef7', INK2 = '#8fa3bb';
+function amorti(x){ return 1 - Math.pow(1 - x, 3); }
+function rnd(i){ var s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); }
+
+/* --- le decor d'une vignette : une salle de donjon, deux combattants ------------- */
+function salle(g, L){
+  g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
+  g.fillStyle = '#0b1017'; g.fillRect(L.x, L.y, L.w, L.h);
+  for (var cy = 0; cy < Math.ceil(L.h / T); cy++) for (var cx = 0; cx < Math.ceil(L.w / T); cx++) {
+    g.fillStyle = (cx + cy) % 2 ? '#141d28' : '#111923';
+    g.fillRect(L.x + cx * T, L.y + cy * T, T, T);
+    g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = 1;
+    g.strokeRect(L.x + cx * T + .5, L.y + cy * T + .5, T - 1, T - 1);
+  }
+  g.restore();
+}
+function px(L, c){ return L.x + c * T + T / 2; }
+function py(L, c){ return L.y + c * T + T / 2; }
+/** Un combattant schematique : ombre au sol, corps, deux oreilles. Pas un sprite — ce
+ *  qu'on juge ici est l'EFFET, et un vrai Pokemon detournerait l'oeil. */
+function mon(g, x, y, col, ecrase){
+  var k = ecrase || 1;
+  g.globalAlpha = .45; g.fillStyle = '#000';
+  g.beginPath(); g.ellipse(x, y + T * .22, T * .3, T * .13, 0, 0, 6.3); g.fill();
+  g.globalAlpha = 1;
+  g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(x, y + T * .22 - T * .3 * k, T * .26, T * .3 * k, 0, 0, 6.3);
+  g.fill(); g.stroke();
+  g.beginPath();
+  g.moveTo(x - T * .2, y - T * .14 * k); g.lineTo(x - T * .26, y - T * .48 * k); g.lineTo(x - T * .06, y - T * .3 * k);
+  g.moveTo(x + T * .2, y - T * .14 * k); g.lineTo(x + T * .26, y - T * .48 * k); g.lineTo(x + T * .06, y - T * .3 * k);
+  g.closePath(); g.fill();
+  g.fillStyle = '#0b1017';
+  g.beginPath(); g.arc(x + T * .09, y - T * .12 * k, T * .035, 0, 6.3); g.fill();
+}
+/** L'elan du lanceur, deja dans le jeu : il part, touche, revient. */
+function elan(g, p){ return Math.sin(p * Math.PI) * T * .42; }
+
+/* =============================== LES HUIT PROPOSITIONS ========================== */
+var D = [];
+
+D.push({ n: 'TEMOIN — ce qu\'on a aujourd\'hui', s: 'Un anneau + six eclats, pour les 262 attaques',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2), cx = px(L,2), cy = py(L,2);
+  mon(g, ax + elan(g,p), ay, '#3d6a9c'); mon(g, cx, cy, '#8a4150');
+  var col = TYPE.Normal, q = p;
+  g.globalAlpha = (1 - q) * .9; g.strokeStyle = col; g.lineWidth = Math.max(2, T * .1 * (1 - q));
+  g.beginPath(); g.arc(cx, cy - T * .2, T * (.12 + q * .5), 0, 6.3); g.stroke();
+  g.fillStyle = col;
+  for (var i = 0; i < 6; i++) { var a = .4 + i * 1.047, d = T * (.1 + q * .62);
+    g.beginPath(); g.arc(cx + Math.cos(a) * d, cy - T * .2 + Math.sin(a) * d, Math.max(1, T * .07 * (1 - q)), 0, 6.3); g.fill(); }
+  g.globalAlpha = 1;
+}});
+
+D.push({ n: '1 · LA GRIFFURE', s: 'physique au contact — trois balafres decalees, pas une explosion',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2), cx = px(L,2), cy = py(L,2) - T * .2;
+  mon(g, ax + elan(g,p), ay, '#3d6a9c'); mon(g, cx, py(L,2), '#8a4150');
+  var col = TYPE.Normal;
+  for (var i = 0; i < 3; i++) {
+    var q = (p - i * .13) / .55; if (q <= 0 || q >= 1) continue;
+    var tire = Math.min(1, q * 2.2), dec = (i - 1) * T * .26;
+    g.save(); g.translate(cx + dec * .5, cy + dec * .8); g.rotate(-.9);
+    g.globalAlpha = (1 - q) * .95; g.strokeStyle = i === 1 ? '#fff' : col;
+    g.lineCap = 'round'; g.lineWidth = Math.max(1.5, T * .11 * (1 - q * .6));
+    g.beginPath(); g.moveTo(-T * .55, T * .18);
+    g.quadraticCurveTo(0, -T * .1 * tire, -T * .55 + T * 1.1 * tire, T * .18 - T * .36 * tire);
+    g.stroke(); g.restore();
+  }
+  g.globalAlpha = 1; g.lineCap = 'butt';
+}});
+
+D.push({ n: '2 · L\'ONDE AU SOL', s: 'Roche, Sol, Acier — un coup lourd se lit AU SOL, pas en l\'air',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2), cx = px(L,2), cy = py(L,2);
+  mon(g, ax + elan(g,p), ay, '#3d6a9c');
+  var col = TYPE.Rock;
+  g.globalAlpha = (1 - p) * .85; g.strokeStyle = col; g.lineWidth = Math.max(2, T * .13 * (1 - p));
+  var r = T * (.18 + amorti(p) * .95);
+  g.beginPath(); g.ellipse(cx, cy + T * .22, r, r * .42, 0, 0, 6.3); g.stroke();
+  if (p > .2) { g.globalAlpha = (1 - p) * .35; g.lineWidth = Math.max(1, T * .07);
+    var r2 = T * (.1 + amorti(p - .2) * .8);
+    g.beginPath(); g.ellipse(cx, cy + T * .22, r2, r2 * .42, 0, 0, 6.3); g.stroke(); }
+  g.globalAlpha = 1;
+  // la cible est ECRASEE au premier tiers, puis se redresse
+  mon(g, cx, cy, '#8a4150', p < .34 ? .74 + p * .76 : 1);
+  g.fillStyle = col;
+  for (var i = 0; i < 8; i++) {
+    var a = rnd(i) * 6.28, d = T * (.2 + p * .85) * (.6 + rnd(i + 9) * .7);
+    var h = Math.sin(Math.min(1, p * 1.25) * Math.PI) * T * (.3 + rnd(i + 3) * .45);
+    g.globalAlpha = 1 - p * .8;
+    g.save(); g.translate(cx + Math.cos(a) * d, cy + T * .22 + Math.sin(a) * d * .42 - h);
+    g.rotate(p * 7 + i); var s = Math.max(1.5, T * .08 * (1 - p * .4));
+    g.fillRect(-s / 2, -s / 2, s, s); g.restore();
+  }
+  g.globalAlpha = 1;
+}});
+
+D.push({ n: '3 · LE SOUFFLE EN CONE', s: 'Feu, Glace, Poison — le cone montre la PORTEE pendant qu\'il frappe',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2) - T * .2, cx = px(L,4), cy = py(L,2);
+  var col = TYPE.Fire, dist = cx - ax, port = dist * 1.18 * amorti(Math.min(1, p * 1.35));
+  g.save(); g.globalAlpha = .9;
+  var gr = g.createLinearGradient(ax, ay, ax + port, ay);
+  gr.addColorStop(0, 'rgba(255,240,200,.75)'); gr.addColorStop(.5, col);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.globalAlpha = .3 * (1 - p * .5);
+  g.beginPath(); g.moveTo(ax, ay);
+  g.lineTo(ax + port, ay - port * .36); g.quadraticCurveTo(ax + port * 1.08, ay, ax + port, ay + port * .36);
+  g.closePath(); g.fill(); g.restore();
+  for (var i = 0; i < 22; i++) {
+    var u = rnd(i), v = (rnd(i + 31) - .5) * 2;
+    var av = (p * 1.45 - u * .5); if (av <= 0) continue;
+    var d = Math.min(port, dist * 1.18 * Math.min(1, av));
+    var x = ax + d, y = ay + v * d * .33 - av * T * .22;
+    var s = Math.max(1, T * (.1 + rnd(i + 7) * .08) * (1 - Math.min(1, av) * .55));
+    g.globalAlpha = Math.max(0, .85 - Math.min(1, av) * .8);
+    g.fillStyle = rnd(i + 17) > .72 ? '#fff3d0' : col;
+    g.beginPath(); g.arc(x, y, s, 0, 6.3); g.fill();
+  }
+  g.globalAlpha = 1;
+  mon(g, ax + elan(g,p) * .4, py(L,2), '#3d6a9c');
+  mon(g, cx, cy, '#8a4150');
+  mon(g, px(L,3), py(L,1), '#8a4150');   // le cone attrape ce qui passe dedans
+}});
+
+D.push({ n: '4 · LE RAYON ET L\'ECLAIR', s: 'charge, decharge, retrait — le trait actuel ne fait que glisser',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2) - T * .2, cx = px(L,4), cy = py(L,2) - T * .2;
+  var col = TYPE.Electric;
+  mon(g, ax, py(L,2), '#3d6a9c'); mon(g, cx, py(L,2), '#8a4150');
+  if (p < .26) {                                   // 1. LA CHARGE, devant le lanceur
+    var q = p / .26;
+    g.fillStyle = col; g.globalAlpha = .3 + q * .6;
+    g.beginPath(); g.arc(ax + T * .34, ay, T * (.06 + q * .16), 0, 6.3); g.fill();
+    g.strokeStyle = col; g.lineWidth = 2;
+    for (var k = 0; k < 3; k++) { var rr = T * (.5 - q * .3) + k * T * .13;
+      g.globalAlpha = (1 - q) * .5;
+      g.beginPath(); g.arc(ax + T * .34, ay, rr, 0, 6.3); g.stroke(); }
+    g.globalAlpha = 1; return;
+  }
+  var q2 = (p - .26) / .74, vif = p < .55 ? 1 : Math.max(0, 1 - (p - .55) / .45);
+  var seg = 7, prevx = ax + T * .34, prevy = ay;
+  g.lineCap = 'round';
+  for (var pass = 0; pass < 2; pass++) {           // 2. halo large, puis coeur blanc
+    g.strokeStyle = pass ? '#fffbe8' : col;
+    g.lineWidth = pass ? Math.max(1.5, T * .07 * vif) : Math.max(3, T * .3 * vif);
+    g.globalAlpha = pass ? vif : vif * .42;
+    g.beginPath(); g.moveTo(ax + T * .34, ay); prevx = ax + T * .34;
+    for (var s2 = 1; s2 <= seg; s2++) {
+      var u2 = s2 / seg, zx = ax + T * .34 + (cx - ax - T * .34) * u2;
+      var zy = ay + (rnd(s2 + Math.floor(p * 9) * 7) - .5) * T * .42 * (s2 === seg ? 0 : 1);
+      g.lineTo(zx, zy);
+    }
+    g.stroke();
+  }
+  g.globalAlpha = vif * .8; g.fillStyle = '#fffbe8';   // 3. l'eclat sur la cible
+  g.beginPath(); g.arc(cx, cy, T * (.16 + q2 * .3), 0, 6.3); g.fill();
+  g.globalAlpha = 1; g.lineCap = 'butt';
+}});
+
+D.push({ n: '5 · LA DEFLAGRATION DE SALLE', s: 'Seisme, Vibrobscur — l\'onde BALAIE, chaque cible s\'allume a son passage',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2);
+  var cib = [[3,1],[4,2],[2,3],[5,1],[3,3]];
+  var col = TYPE.Ground, R = T * 5.4 * amorti(p);
+  g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
+  g.strokeStyle = col; g.globalAlpha = (1 - p) * .9; g.lineWidth = Math.max(2, T * .16 * (1 - p));
+  g.beginPath(); g.ellipse(ax, ay + T * .2, R, R * .5, 0, 0, 6.3); g.stroke();
+  g.globalAlpha = (1 - p) * .12; g.fillStyle = col;
+  g.beginPath(); g.ellipse(ax, ay + T * .2, R, R * .5, 0, 0, 6.3); g.fill();
+  g.restore(); g.globalAlpha = 1;
+  mon(g, ax, ay, '#3d6a9c');
+  for (var i = 0; i < cib.length; i++) {
+    var x = px(L, cib[i][0]), y = py(L, cib[i][1]);
+    var d = Math.hypot(x - ax, (y - ay) * 2);
+    mon(g, x, y, '#8a4150');
+    if (d > R) continue;                    // pas encore atteint : rien du tout
+    var q = Math.min(1, (R - d) / (T * 2.2));
+    g.globalAlpha = (1 - q) * .95; g.strokeStyle = col;
+    g.lineWidth = Math.max(1.5, T * .09 * (1 - q));
+    g.beginPath(); g.arc(x, y - T * .2, T * (.1 + q * .42), 0, 6.3); g.stroke();
+    g.globalAlpha = 1;
+  }
+}});
+
+D.push({ n: '6 · LA SPIRALE DE STATUT', s: 'crans de stats — elle MONTE (or) ou DESCEND (rouge), aucun impact',
+  f: function (g, p, L) {
+  var cx = px(L,2), cy = py(L,2);
+  mon(g, cx, cy, '#3d6a9c');
+  for (var i = 0; i < 3; i++) {
+    var q = (p + i * .34) % 1;
+    var y = cy + T * .26 - q * T * 1.0, r = T * (.2 + q * .22);
+    g.globalAlpha = Math.sin(q * Math.PI) * .9;
+    g.strokeStyle = TYPE.Or; g.lineWidth = Math.max(2, T * .09 * (1 - q * .4));
+    g.beginPath(); g.ellipse(cx, y, r, r * .36, 0, 0, 6.3); g.stroke();
+  }
+  for (var j = 0; j < 7; j++) {               // des poussieres qui remontent avec
+    var qq = (p * 1.3 + rnd(j + 40)) % 1;
+    g.globalAlpha = Math.sin(qq * Math.PI) * .8; g.fillStyle = TYPE.Or;
+    var a = rnd(j) * 6.28 + qq * 3;
+    g.beginPath(); g.arc(cx + Math.cos(a) * T * .34, cy + T * .24 - qq * T * 1.05,
+      Math.max(1, T * .05), 0, 6.3); g.fill();
+  }
+  g.globalAlpha = 1;
+  // le chiffre que le jeu fait deja monter, pour situer
+  g.font = '800 ' + Math.round(T * .5) + 'px ui-monospace,monospace'; g.textAlign = 'center';
+  g.globalAlpha = p < .7 ? 1 : (1 - (p - .7) / .3);
+  g.lineWidth = 3; g.strokeStyle = 'rgba(6,10,16,.85)';
+  g.strokeText('▲▲ ATQ', cx, cy - T * .55 - p * T * .5);
+  g.fillStyle = TYPE.Or; g.fillText('▲▲ ATQ', cx, cy - T * .55 - p * T * .5);
+  g.globalAlpha = 1;
+}});
+
+D.push({ n: '7 · LE CRITIQUE QUI CASSE L\'ECRAN', s: 'par-dessus n\'importe quel coup — flash, fractures, puis le chiffre',
+  f: function (g, p, L) {
+  var ax = px(L,1), ay = py(L,2), cx = px(L,2), cy = py(L,2) - T * .2;
+  mon(g, ax + elan(g,p), ay, '#3d6a9c'); mon(g, cx, py(L,2), '#8a4150');
+  g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
+  if (p < .18) { g.globalAlpha = (1 - p / .18) * .8; g.fillStyle = '#fff';
+    g.fillRect(L.x, L.y, L.w, L.h); }
+  g.globalAlpha = Math.max(0, 1 - p) * .95; g.strokeStyle = '#fff'; g.lineCap = 'round';
+  for (var i = 0; i < 9; i++) {               // les fractures, longues et droites
+    var a = rnd(i) * 6.28, d0 = T * (.2 + p * .5), d1 = T * (.5 + amorti(p) * 2.4) * (.5 + rnd(i + 5));
+    g.lineWidth = Math.max(1, T * .07 * (1 - p));
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0);
+    g.lineTo(cx + Math.cos(a) * d1, cy + Math.sin(a) * d1); g.stroke();
+  }
+  g.restore(); g.globalAlpha = 1; g.lineCap = 'butt';
+  if (p > .4) {
+    g.font = '800 ' + Math.round(T * .78) + 'px ui-monospace,monospace'; g.textAlign = 'center';
+    var yy = cy - T * .5 - (p - .4) * T * .8;
+    g.globalAlpha = p < .85 ? 1 : (1 - (p - .85) / .15);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(6,10,16,.9)';
+    g.strokeText('!−42', cx, yy); g.fillStyle = '#fff3a0'; g.fillText('!−42', cx, yy);
+    g.globalAlpha = 1;
+  }
+}});
+
+/* ================================= LA PLANCHE ================================== */
+var INST = [.18, .46, .80], VW = 310, VH = 215, LBL = 44, PADX = 22, TITRE = 76;
+function planche(cv, liste, titre){
+  var W = PADX * 2 + VW * 3 + 16, H = TITRE + liste.length * (LBL + VH + 20);
+  cv.width = W; cv.height = H;
+  var g = cv.getContext('2d');
+  g.fillStyle = '#070b11'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'left';
+  g.fillStyle = INK; g.font = '800 30px ui-sans-serif,system-ui,sans-serif';
+  g.fillText(titre, PADX, 40);
+  g.fillStyle = INK2; g.font = '500 19px ui-sans-serif,system-ui,sans-serif';
+  g.fillText('trois instants d\'un meme coup : debut · contact · fin', PADX, 64);
+  liste.forEach(function (d, r) {
+    var top = TITRE + r * (LBL + VH + 20);
+    g.fillStyle = INK; g.font = '800 23px ui-sans-serif,system-ui,sans-serif';
+    g.fillText(d.n, PADX, top + 18);
+    g.fillStyle = INK2; g.font = '500 17px ui-sans-serif,system-ui,sans-serif';
+    g.fillText(d.s, PADX, top + 39);
+    INST.forEach(function (p, c) {
+      var L = { x: PADX + c * (VW + 8), y: top + LBL, w: VW, h: VH };
+      salle(g, L);
+      g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
+      d.f(g, p, L); g.restore();
+      g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1;
+      g.strokeRect(L.x + .5, L.y + .5, L.w - 1, L.h - 1);
+      g.fillStyle = 'rgba(7,11,17,.78)'; g.fillRect(L.x + 1, L.y + L.h - 20, 54, 19);
+      g.fillStyle = INK2; g.font = '600 13px ui-monospace,monospace';
+      g.fillText(Math.round(p * 420) + ' ms', L.x + 7, L.y + L.h - 6);
+    });
+  });
+}
+planche(document.getElementById('A'), D.slice(0, 4), 'Animations d’attaque — contact et distance');
+planche(document.getElementById('B'), D.slice(4), 'Animations d’attaque — zone, statut, critique');
+window.PRET = 1;
+</script>

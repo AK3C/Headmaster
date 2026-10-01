@@ -255,6 +255,9 @@ function djDessine() {
   // teinterait en vert au fond d'une foret).
   if (typeof djEvoRend === 'function') djEvoRend(g, W, H);
   g.restore();
+  // LA BULLE EST EN DOM, DONC HORS DU CANVAS : elle se pose apres, a chaque image, et
+  // c'est elle qui se retire toute seule quand il n'y a plus rien a dire.
+  if (typeof djBulleRend === 'function') djBulleRend();
 }
 
 /* ======================================================= LA PLAQUE DU BAS ===
@@ -286,8 +289,23 @@ function djPoseChoix() {}
  * regardait cinq secondes et demie de donjon arrete sans pouvoir y toucher.
  */
 function djScenePasse() {
-  if (typeof DJ === 'undefined' || !DJ || !DJ.evo) return false;
+  if (typeof DJ === 'undefined' || !DJ) return false;
+  /* LA BULLE PASSE EN DEUX TEMPS : le premier tap ACHEVE la page en cours, le second la
+   * tourne. C'est le geste des jeux d'origine, et sans lui une page longue oblige a
+   * regarder trois secondes de machine a ecrire sans pouvoir rien faire. L'achevement
+   * est local — il ne regarde que cet ecran-la —, le tour de page appartient aux deux. */
+  if (DJ.bulle) {
+    if (!djBulleFinie(DJ.bulle)) { djBulleAcheve(); return true; }
+    return djBullePasseIci();
+  }
+  if (!DJ.evo) return false;
   return djEvoPasse(DJ, Date.now());
+}
+
+/* L'ACCROCHE DU TOUR DE PAGE. A l'arcade on applique la regle ici meme ; en ligne la
+ * page appartient a l'arbitre et `duo-client.js` redefinit cette fonction. */
+function djBullePasseIci() {
+  return djBullePasse(DJ);
 }
 
 /** LE GESTE EST-IL MANGE PAR UNE SCENE ? Rend `true` quand le monde est gele : le doigt
@@ -295,9 +313,199 @@ function djScenePasse() {
  *  (« laquelle oublier ? ») ne se repond pas en tapant le decor : elle a ses boutons. */
 function djTapScene() {
   if (typeof DJ === 'undefined' || !DJ || typeof djGele !== 'function' || !djGele(DJ)) return false;
-  if (DJ.evo) djScenePasse();
+  if (DJ.bulle || DJ.evo) djScenePasse();
   return true;
 }
+
+/* ======================================================= LA BULLE DE DIALOGUE ===
+ * ELLE EST DESSINEE ICI, donc l'ecran de l'ami l'a sans une ligne de plus — c'est la
+ * regle de la plaque, payee trois fois : ce que les deux ecrans doivent montrer pareil
+ * vit dans `donjon-rendu.js`.
+ *
+ * EN DOM ET NON DANS LE CANVAS, contrairement a la ceremonie d'evolution. Trois raisons,
+ * et la premiere suffit : le RETOUR A LA LIGNE. Une phrase de cent caracteres dans un
+ * cadre dont la largeur depend de l'ecran se decoupe toute seule en CSS, et se decoupe a
+ * la main en canvas — il faudrait mesurer mot a mot, a chaque image. S'ajoutent la
+ * selection du texte et le fait qu'un bouton de choix est un vrai bouton.
+ *
+ * LA FRAPPE EST LOCALE, ET C'EST VOLONTAIRE. On aurait pu compter les lettres depuis
+ * `b.t0`, qui voyage dans le bulletin — mais `t0` est pose par l'horloge du SALON et lu
+ * par celle de l'iPad. Deux secondes d'ecart entre les deux, et le texte arrive deja
+ * ecrit en entier, ou ne s'ecrit jamais. On date donc l'instant ou CET ecran a vu la
+ * page pour la premiere fois (`DJ_BULLE_VU`), ce qui ne depend d'aucune horloge
+ * partagee, et le premier tap acheve la page au lieu de la passer.
+ */
+var DJ_BULLE_LETTRE = 17;        // millisecondes par caractere
+var DJ_BULLE_VU = { cle: '', t: 0 };
+
+/** La cle d'une page : changer de dialogue ou de page relance la frappe. */
+function djBulleCle(b) { return (b.id || b.nom || '?') + '#' + b.page; }
+
+/** Combien de caracteres sont deja ecrits sur CET ecran. */
+function djBulleEcrit(b, maintenant) {
+  var cle = djBulleCle(b), t = maintenant || Date.now();
+  if (DJ_BULLE_VU.cle !== cle) { DJ_BULLE_VU.cle = cle; DJ_BULLE_VU.t = t; }
+  if (!DJ_BULLE_VU.t) return 1e9;
+  return Math.floor((t - DJ_BULLE_VU.t) / DJ_BULLE_LETTRE);
+}
+
+/** LE PREMIER TAP ACHEVE LA PAGE, le second la passe. C'est le geste des jeux d'origine,
+ *  et sans lui une page longue oblige a regarder trois secondes de machine a ecrire. */
+function djBulleAcheve() {
+  DJ_BULLE_VU.t = 0;
+}
+
+/** La page est-elle entierement ecrite ? */
+function djBulleFinie(b, maintenant) {
+  return djBulleEcrit(b, maintenant) >= (b.pages[b.page] || '').length;
+}
+
+function djBulleNoeuds() {
+  var haut = typeof document !== 'undefined' && document.getElementById
+    ? document.getElementById('djHaut') : null;
+  if (!haut) return null;
+  var b = document.getElementById('djBulle');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'djBulle';
+    b.className = 'off';
+    /* LE TEXTE ET LE CURSEUR SONT DEUX NOEUDS, et c'est ce qui evite d'avoir a echapper
+     * quoi que ce soit : une replique peut contenir `<`, `&` ou une apostrophe, et une
+     * page ecrite en `innerHTML` les rendrait en balises — ou pire, les executerait le
+     * jour ou une replique viendra d'ailleurs que de nos fichiers. */
+    b.innerHTML = '<div class="port"><img alt=""></div><div class="nom"></div>'
+      + '<div class="txt"><span class="t"></span><i class="cur"></i></div>'
+      + '<div class="fin"></div>'
+      + '<div id="djBulleChoix" class="off"><div class="qui"></div></div>';
+    haut.appendChild(b);
+  }
+  return b;
+}
+
+function djBulleRend() {
+  var n = djBulleNoeuds();
+  if (!n) return;
+  var haut = n.parentNode;
+  var b = (typeof DJ !== 'undefined' && DJ) ? DJ.bulle : null;
+  if (!b || !b.pages || !b.pages.length) {
+    n.classList.add('off');
+    if (haut && haut.classList) haut.classList.remove('bulle');
+    return;
+  }
+  n.classList.remove('off');
+  if (haut && haut.classList) haut.classList.add('bulle');
+
+  // LE PORTRAIT. Sans numero d'espece, personne ne parle : c'est un bandeau de
+  // narration, et le cadre vide disparait avec le retrait qui lui etait reserve.
+  var img = n.querySelector('.port img');
+  var src = b.num
+    ? api('/api/pmd/f/portrait/' + djSpriteChemin(b.num, b.forme, 0) + '/Normal.png') : '';
+  n.classList.toggle('nu', !b.num);
+  if (img && img.getAttribute('data-src') !== src) {
+    img.setAttribute('data-src', src);
+    // UNE ESPECE SANS PORTRAIT NE LAISSE PAS UN CADRE VIDE : SpriteCollab est l'oeuvre
+    // d'une communaute et tous les portraits n'existent pas. On retombe sur le bandeau.
+    img.onerror = function () { n.classList.add('nu'); };
+    if (src) img.src = src;
+  }
+  var nom = n.querySelector('.nom');
+  if (nom && nom.textContent !== (b.nom || '')) nom.textContent = b.nom || '';
+
+  var plein = b.pages[b.page] || '';
+  var vus = djBulleEcrit(b);
+  var fini = vus >= plein.length;
+  var tn = n.querySelector('.txt .t'), cur = n.querySelector('.txt .cur');
+  if (tn) {
+    var dedans = fini ? plein : plein.slice(0, Math.max(0, vus));
+    if (tn.textContent !== dedans) tn.textContent = dedans;
+  }
+  if (cur) cur.style.display = fini ? 'none' : '';
+  /* ▼ TANT QU'IL RESTE UNE PAGE, ▪ SUR LA DERNIERE. Les deux ne disent pas la meme
+   * chose : on tape moins vite quand on sait que c'est la fin, et sur une question il
+   * ne faut SURTOUT pas de ▼ — il promettrait qu'un doigt sur le decor suffit. */
+  var q = (typeof djBulleQuestion === 'function') ? djBulleQuestion(DJ) : null;
+  var fin = n.querySelector('.fin');
+  if (fin) {
+    var mot = !fini ? '' : q ? '' : (b.page < b.pages.length - 1 ? '▼' : '▪');
+    fin.className = 'fin' + (mot === '▪' ? ' rien' : '');
+    if (fin.textContent !== mot) fin.textContent = mot;
+  }
+  djBulleChoixRend(n, q, fini);
+}
+
+/** LA FENETRE DE CHOIX. Elle n'apparait qu'une fois la derniere page ECRITE : ouverte
+ *  pendant la frappe, on repond a une phrase qu'on n'a pas finie de lire. */
+function djBulleChoixRend(n, q, fini) {
+  var c = n.querySelector('#djBulleChoix');
+  if (!c) return;
+  if (!q || !fini) { c.classList.add('off'); return; }
+  c.classList.remove('off');
+  c.className = 'j' + (q.joueur === 2 ? 2 : 1);
+  var qui = c.querySelector('.qui');
+  if (qui) qui.textContent = '▸ JOUEUR ' + q.joueur + ' RÉPOND';
+  var bs = c.querySelectorAll('button');
+  if (bs.length !== q.options.length) {
+    while (c.children.length > 1) c.removeChild(c.lastChild);
+    q.options.forEach(function (o, i) {
+      var bt = document.createElement('button');
+      bt.innerHTML = '<span class="cu"></span><span class="et"></span>';
+      bt.onclick = function (ev) {
+        ev.stopPropagation();
+        if (typeof djBullePoseRep === 'function') djBullePoseRep(q.joueur, i);
+      };
+      c.appendChild(bt);
+    });
+    bs = c.querySelectorAll('button');
+  }
+  for (var i = 0; i < bs.length; i++) {
+    var on = i === (q.i || 0);
+    bs[i].className = on ? 'on' : '';
+    var cu = bs[i].querySelector('.cu'), et = bs[i].querySelector('.et');
+    if (cu && cu.textContent !== (on ? '▶' : '')) cu.textContent = on ? '▶' : '';
+    if (et && et.textContent !== q.options[i]) et.textContent = q.options[i];
+  }
+}
+
+/* L'ACCROCHE DE LA REPONSE — la troisieme, a cote de `djTenuParIA` et `djPoseChoix`, et
+ * pour la meme raison : le geste est le meme des deux cotes, seul son destinataire
+ * change. A l'arcade la partie est dans la page, on applique ; en ligne elle appartient
+ * a l'arbitre, `duo-client.js` redefinit cette fonction et la lui demande. */
+function djBullePoseRep(joueur, i) {
+  if (typeof DJ === 'undefined' || !DJ) return false;
+  return djBulleRepond(DJ, joueur, i);
+}
+
+/** Viser une option — meme accroche, meme raison. */
+function djBullePoseVise(joueur, i) {
+  if (typeof DJ === 'undefined' || !DJ) return false;
+  return djBulleVise(DJ, joueur, i);
+}
+
+/**
+ * LES TOUCHES D'UNE QUESTION, pour les DEUX ecrans — fleches pour viser, entree pour
+ * repondre. Rend `true` des qu'une question est ouverte, meme pour une touche qu'elle
+ * n'utilise pas : tant qu'on n'a pas repondu, RIEN d'autre ne se joue, et surtout pas
+ * le tour de page qui congedierait la question sans reponse.
+ *
+ * A l'arcade les deux joueurs partagent le clavier et la piece : la touche agit donc
+ * pour celui a qui la question est posee. En ligne, c'est l'arbitre qui verifie la
+ * place (`djBulleRepond`), et c'est la que ca compte.
+ */
+function djBulleTouche(code) {
+  var q = (typeof DJ !== 'undefined' && DJ && typeof djBulleQuestion === 'function')
+    ? djBulleQuestion(DJ) : null;
+  if (!q) return false;
+  var k = code || '';
+  if (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'KeyW' || k === 'KeyA') {
+    djBullePoseVise(q.joueur, (q.i || 0) - 1);
+  } else if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'KeyS' || k === 'KeyD') {
+    djBullePoseVise(q.joueur, (q.i || 0) + 1);
+  } else if (k === 'Enter' || k === 'Space' || k === 'NumpadEnter') {
+    djBullePoseRep(q.joueur, q.i || 0);
+  }
+  return true;
+}
+
 
 /**
  * LA MARQUE DE PORTEE, devant le nom de l'attaque.

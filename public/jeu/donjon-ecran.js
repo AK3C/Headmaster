@@ -701,6 +701,10 @@ function djBoucle() {
     // SANS REPONSE, LE MONDE REPART. C'est la contrepartie du gel : ici l'horloge est
     // celle de la page, en ligne c'est celle du salon.
     if (djOubliAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
+    // ... ET LA BULLE AUSSI. Meme contrepartie, meme horloge : un dialogue dont personne
+    // ne tourne la page arrete le donjon pour de bon, et le gel n'est acceptable que
+    // parce qu'il finit tout seul.
+    if (djBulleAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
     djDessine();
     // LE SON SUIT LE DESSIN, et pour la meme raison : en ligne, les decisions sont
     // prises sur le VPS — seul l'ecran voit ce qui arrive, seul lui peut le sonner.
@@ -1181,7 +1185,13 @@ window.addEventListener('keydown', function (ev) {
   /* UNE TOUCHE PASSE LA SCENE — mais jamais l'avertissement, qui est ce qui l'explique
    * (`djEvoPasse` s'en charge). Cinq evolutions dans une descente, et la ceremonie
    * deviendrait une punition. Rien d'autre ne se joue pendant ce temps-la. */
-  if (djGele(DJ)) { ev.preventDefault(); djScenePasse(); return; }
+  if (djGele(DJ)) {
+    ev.preventDefault();
+    // UNE QUESTION MANGE LE CLAVIER tant qu'on n'y a pas repondu : fleches pour viser,
+    // entree pour repondre, et surtout pas le tour de page qui la congedierait.
+    if (!djBulleTouche(ev.code || '')) djScenePasse();
+    return;
+  }
   // ON NE JOUE PAS EN LISANT SA FICHE. La carte, elle, laisse la plaque libre : les
   // touches y restent vivantes, comme les cases d'attaque.
   if (djMenuCouvre()) return;

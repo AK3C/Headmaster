@@ -303,9 +303,50 @@ function duoQuitte() {
  *  tient la scene, donc c'est lui qui la fait avancer, et le bulletin qui suit la termine
  *  chez les deux. Rien a faire de la reponse : le flux dit deja ce qui a change. */
 function djScenePasse() {
-  if (!DUO_PARTIE || !DJ || !DJ.evo) return false;
+  if (!DUO_PARTIE || !DJ) return false;
+  /* LA BULLE PASSE EN DEUX TEMPS, ici comme a l'arcade : le premier tap ACHEVE la page,
+   * le second la tourne. L'achevement est LOCAL — il ne regarde que cet ecran-la, la
+   * frappe etant dessinee par la page et non par l'arbitre — et c'est heureux : sans ca
+   * un doigt impatient ferait sauter la page que l'autre n'a pas encore lue. */
+  if (DJ.bulle) {
+    if (!djBulleFinie(DJ.bulle)) { djBulleAcheve(); return true; }
+    fetch(DUO_BASE + '/api/bulle', { method: 'POST' }).catch(function () {});
+    return true;
+  }
+  if (!DJ.evo) return false;
   fetch(DUO_BASE + '/api/evo', { method: 'POST' }).catch(function () {});
   return true;
+}
+
+/* LES TROIS ACCROCHES DE LA BULLE, cote reseau. La page comme la reponse appartiennent a
+ * l'arbitre : la page se tourne pour les DEUX (c'est un seul monde qui repart, comme la
+ * ceremonie), et la reponse porte la place de celui qui l'envoie — `djBulleRepond` la
+ * reverifie contre la question, sans quoi un client bavard trancherait l'histoire de
+ * l'autre. Rien a faire des reponses HTTP : le bulletin qui suit dit ce qui a change. */
+function djBullePasseIci() {
+  if (!DUO_PARTIE) return false;
+  fetch(DUO_BASE + '/api/bulle', { method: 'POST' }).catch(function () {});
+  return true;
+}
+
+function djBullePoseRep(joueur, i) {
+  if (!DUO_PARTIE) return false;
+  duoBulle({ rep: 1, i: i });
+  return true;
+}
+
+function djBullePoseVise(joueur, i) {
+  if (!DUO_PARTIE) return false;
+  duoBulle({ vise: 1, i: i });
+  return true;
+}
+
+function duoBulle(d) {
+  fetch(DUO_BASE + '/api/bulle', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(Object.assign({ j: DUO_PLACE }, d)),
+  }).catch(function () {});
 }
 
 function duoLiveBascule() {
@@ -735,6 +776,10 @@ window.addEventListener('keydown', function (ev) {
    * a la fin de la scene. */
   if (typeof djGele === 'function' && djGele(DJ)) {
     ev.preventDefault();
+    // UNE QUESTION MANGE LE CLAVIER tant qu'on n'y a pas repondu — meme fonction qu'a
+    // l'arcade, elle vit dans `donjon-rendu.js` comme tout ce que les deux ecrans
+    // partagent.
+    if (typeof djBulleTouche === 'function' && djBulleTouche(ev.code || '')) return;
     djTapScene();
     return;
   }
