@@ -1960,6 +1960,290 @@ function djCouleurType(t) {
   return c[t] || '#141c28';
 }
 
+
+/* =========================================== LES SEPT GESTES D'UNE ATTAQUE ===
+ * Le jeu n'avait qu'UN effet pour ses 262 attaques : un anneau qui s'ouvre et six
+ * eclats a la couleur du type. Charge, Lance-Flammes et Seisme se jouaient donc de la
+ * meme facon, et seule la ligne de journal — qui defile — disait ce qui venait de
+ * frapper. Sept gestes maintenant, choisis par la PORTEE de l'attaque (`djGesteLance`
+ * et `djGesteImpact`, dans `donjon-regles.js` : c'est la que se lit le pourquoi).
+ *
+ * Tout tient dans `e.coups`, la liste qui existait deja et qui voyage deja jusqu'a
+ * l'ecran de l'ami. Un coup porte sa case (`x`,`y`), sa couleur, son instant, et
+ * desormais son geste (`g`), la case d'ou il part (`sx`,`sy`) et deux drapeaux
+ * (`crit`, `bas`, `zig`). Rien d'autre n'a bouge.
+ *
+ * DEUX REGLES QUI NE SE DEVINENT PAS :
+ *   — un `g.save()` / `g.restore()` encadre CHAQUE geste. Ils posent tous `globalAlpha`,
+ *     `lineCap`, des rotations ; une seule valeur oubliee repeint la moitie de l'etage
+ *     en translucide, et on cherche le defaut dans le decor ;
+ *   — `k.t0` peut etre DANS LE FUTUR. Les coups d'un meme tour sont echelonnes, et
+ *     l'impact d'une onde de salle attend que l'onde lui arrive dessus : un age negatif
+ *     n'est pas une erreur, c'est un coup qui n'a pas encore commence.
+ */
+function djGesteRend(g, k, ox, oy, t) {
+  var age = Date.now() - k.t0;
+  if (age < 0) return;
+  var vie = k.g === DJ_G_ONDE ? DJ_ONDE_PORTEE * DJ_ONDE_PAS
+    : (k.g === DJ_G_CONE || k.g === DJ_G_RAYON) ? DJ_ELAN * 0.8 : DJ_ELAN;
+  if (age > vie) return;
+  var p = age / vie;
+  var cx = ox + k.x * t + t / 2, cy = oy + k.y * t + t * 0.1;
+  var sx = ox + (k.sx === undefined ? k.x : k.sx) * t + t / 2;
+  var sy = oy + (k.sy === undefined ? k.y : k.sy) * t + t * 0.1;
+  g.save();
+  if (k.g === DJ_G_GRIFFE) djGriffeRend(g, k, cx, cy, sx, sy, t, p);
+  else if (k.g === DJ_G_SOL) djSolRend(g, k, cx, cy, t, p);
+  else if (k.g === DJ_G_CONE) djConeRend(g, k, cx, cy, sx, sy, t, p);
+  else if (k.g === DJ_G_RAYON) djRayonRend(g, k, cx, cy, sx, sy, t, p);
+  else if (k.g === DJ_G_ONDE) djOndeRend(g, k, cx, cy, t, age);
+  else if (k.g === DJ_G_SPIRALE) djSpiraleRend(g, k, cx, cy, t, p);
+  else djEclatRend(g, k, cx, cy, t, p);
+  // LE CRITIQUE SE POSE PAR-DESSUS N'IMPORTE LEQUEL : ce n'est pas un huitieme geste,
+  // c'est la meme attaque en plus fort.
+  if (k.crit) djCritRend(g, cx, cy, t, p);
+  g.restore();
+  g.globalAlpha = 1;
+}
+
+/** L'ECLAT — l'effet d'avant, et toujours le defaut : un anneau qui s'ouvre et six
+ *  eclats. Il va a tout ce qui n'est ni un coup de patte, ni un coup lourd, ni un
+ *  cran de stat — les coups speciaux a distance, pour l'essentiel. */
+function djEclatRend(g, k, cx, cy, t, p) {
+  g.globalAlpha = (1 - p) * 0.9;
+  g.strokeStyle = k.col;
+  g.lineWidth = Math.max(2, t * 0.1 * (1 - p));
+  g.beginPath(); g.arc(cx, cy, t * (0.12 + p * 0.5), 0, 6.3); g.stroke();
+  g.fillStyle = k.col;
+  for (var i = 0; i < 6; i++) {
+    var a2 = k.a + i * 1.047, d2 = t * (0.1 + p * 0.62);
+    g.beginPath();
+    g.arc(cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2, Math.max(1, t * 0.07 * (1 - p)), 0, 6.3);
+    g.fill();
+  }
+}
+
+/** LA GRIFFURE — les coups physiques au contact. Trois balafres qui s'ouvrent l'une
+ *  apres l'autre (40 ms d'ecart) en travers de l'axe du coup : un anneau concentrique
+ *  se lit comme une explosion, une patte ne fait pas d'explosion. Chaque balafre est
+ *  doublee d'un trait LARGE a la couleur du type dessous — sur le corps clair d'un
+ *  Pokemon, un trait blanc seul disparait. */
+function djGriffeRend(g, k, cx, cy, sx, sy, t, p) {
+  var ang = (Math.abs(cx - sx) + Math.abs(cy - sy) < 0.5) ? 0 : Math.atan2(cy - sy, cx - sx);
+  g.lineCap = 'round';
+  // LES TROIS BALAFRES SE DECALENT PERPENDICULAIREMENT A ELLES-MEMES. Decalees le long
+  // de l'axe du coup, elles se superposaient en une seule barre : une griffe a trois
+  // doigts, pas un trait epais.
+  var trav = ang - 1.05 + Math.PI / 2;
+  for (var i = 0; i < 3; i++) {
+    var q = (p - i * 0.12) / 0.55;
+    if (q <= 0 || q >= 1) continue;
+    var tire = Math.min(1, q * 2.4), dec = (i - 1) * t * 0.26;
+    g.save();
+    g.translate(cx + Math.cos(trav) * dec, cy - t * 0.06 + Math.sin(trav) * dec);
+    g.rotate(ang - 1.05);
+    for (var pass = 0; pass < 2; pass++) {
+      g.globalAlpha = (1 - q) * (pass ? 0.95 : 0.5);
+      g.strokeStyle = pass ? (i === 1 ? '#fff' : '#e7eef7') : k.col;
+      g.lineWidth = Math.max(2, t * (pass ? 0.13 : 0.24) * (1 - q * 0.45));
+      g.beginPath();
+      g.moveTo(-t * 0.58, t * 0.4);
+      g.quadraticCurveTo(-t * 0.14, 0, -t * 0.58 + t * 1.16 * tire, t * 0.4 - t * 0.8 * tire);
+      g.stroke();
+    }
+    g.restore();
+  }
+}
+
+/** L'ONDE AU SOL — Roche, Sol, Acier. Deux anneaux ECRASES poses a hauteur de l'ombre
+ *  (la meme ellipse que celle qui marque la case), et des eclats qui sautent et
+ *  retombent. Un coup lourd qui s'affiche en l'air ne pese rien. */
+function djSolRend(g, k, cx, cy, t, p) {
+  var sol = cy + t * 0.3;
+  g.strokeStyle = k.col;
+  for (var n = 0; n < 2; n++) {
+    var q = p - n * 0.2;
+    if (q <= 0) continue;
+    g.globalAlpha = (1 - p) * (n ? 0.35 : 0.85);
+    g.lineWidth = Math.max(1.5, t * (n ? 0.07 : 0.13) * (1 - p));
+    var r = t * (0.16 + djAdouci(q) * (n ? 0.8 : 0.95));
+    g.beginPath(); g.ellipse(cx, sol, r, r * 0.42, 0, 0, 6.3); g.stroke();
+  }
+  g.fillStyle = k.col;
+  for (var i = 0; i < 8; i++) {
+    var a2 = k.a + i * 0.785, d2 = t * (0.2 + p * 0.8) * (0.6 + ((i * 7) % 5) * 0.14);
+    var h = Math.sin(Math.min(1, p * 1.25) * Math.PI) * t * (0.3 + ((i * 3) % 4) * 0.12);
+    g.globalAlpha = 1 - p * 0.8;
+    g.save();
+    g.translate(cx + Math.cos(a2) * d2, sol + Math.sin(a2) * d2 * 0.42 - h);
+    g.rotate(p * 7 + i);
+    var s = Math.max(1.5, t * 0.08 * (1 - p * 0.4));
+    g.fillRect(-s / 2, -s / 2, s, s);
+    g.restore();
+  }
+}
+
+/** LE SOUFFLE EN CONE — Feu, Glace, Poison, et toutes les attaques de flancs. Il
+ *  s'ouvre du lanceur jusqu'a la cible la plus loin, et c'est le seul geste qui montre
+ *  la PORTEE pendant qu'il frappe : on voit ce que le coup a balaye, y compris le
+ *  coequipier qui etait dedans. */
+function djConeRend(g, k, cx, cy, sx, sy, t, p) {
+  var dx = cx - sx, dy = cy - sy;
+  var dist = Math.max(t * 0.6, Math.sqrt(dx * dx + dy * dy));
+  var ang = Math.atan2(dy, dx);
+  var port = dist * 1.12 * djAdouci(Math.min(1, p * 1.35));
+  g.translate(sx, sy); g.rotate(ang);
+  var gr = g.createLinearGradient(0, 0, port, 0);
+  gr.addColorStop(0, 'rgba(255,245,220,.8)');
+  gr.addColorStop(0.5, k.col);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.globalAlpha = 0.34 * (1 - p * 0.5);
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(port, -port * 0.36);
+  g.quadraticCurveTo(port * 1.08, 0, port, port * 0.36);
+  g.closePath(); g.fill();
+  // ET DES BRAISES DEDANS : un cone plein est une tache, un cone qui grouille est un
+  // souffle. Elles sont semees par une suite fixe — un tirage par image les ferait
+  // scintiller au hasard au lieu de deriver.
+  for (var i = 0; i < 20; i++) {
+    var u = ((i * 37) % 19) / 19, v = (((i * 23) % 17) / 17 - 0.5) * 2;
+    var av = p * 1.45 - u * 0.5;
+    if (av <= 0) continue;
+    var d = Math.min(port, dist * 1.12 * Math.min(1, av));
+    var s = Math.max(1, t * (0.09 + ((i * 11) % 7) * 0.012) * (1 - Math.min(1, av) * 0.55));
+    g.globalAlpha = Math.max(0, 0.85 - Math.min(1, av) * 0.8);
+    g.fillStyle = ((i * 13) % 7) > 4 ? '#fff3d0' : k.col;
+    g.beginPath(); g.arc(d, v * d * 0.33 - av * t * 0.2, s, 0, 6.3); g.fill();
+  }
+}
+
+/** LE RAYON — les portees droites (dix cases, deux cases). Trois temps au lieu d'un
+ *  trait qui glisse : la CHARGE devant le lanceur, la DECHARGE d'un seul tenant, puis
+ *  le retrait. Un coeur clair dans un halo large a la couleur du type ; et il part en
+ *  ZIGZAG quand le type est Electrik, recalcule trois fois par seconde — un eclair
+ *  droit n'est pas un eclair. */
+function djRayonRend(g, k, cx, cy, sx, sy, t, p) {
+  var dx = cx - sx, dy = cy - sy;
+  var ang = Math.atan2(dy, dx);
+  var bx = sx + Math.cos(ang) * t * 0.34, by = sy + Math.sin(ang) * t * 0.34;
+  if (p < 0.26) {                                  // 1. LA CHARGE
+    var q = p / 0.26;
+    g.fillStyle = k.col; g.globalAlpha = 0.3 + q * 0.6;
+    g.beginPath(); g.arc(bx, by, t * (0.06 + q * 0.16), 0, 6.3); g.fill();
+    g.strokeStyle = k.col; g.lineWidth = Math.max(1.5, t * 0.04);
+    for (var n = 0; n < 3; n++) {
+      g.globalAlpha = (1 - q) * 0.5;
+      g.beginPath(); g.arc(bx, by, t * (0.5 - q * 0.3) + n * t * 0.13, 0, 6.3); g.stroke();
+    }
+    return;
+  }
+  var q2 = (p - 0.26) / 0.74;
+  var vif = p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) / 0.45);
+  var seg = k.zig ? 7 : 1, bruit = k.zig ? Math.floor(Date.now() / 90) : 0;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (var pass = 0; pass < 2; pass++) {           // 2. LE HALO, PUIS LE COEUR
+    g.strokeStyle = pass ? '#fffbe8' : k.col;
+    g.lineWidth = pass ? Math.max(1.5, t * 0.07 * vif) : Math.max(3, t * 0.3 * vif);
+    g.globalAlpha = pass ? vif : vif * 0.42;
+    g.beginPath(); g.moveTo(bx, by);
+    for (var s2 = 1; s2 <= seg; s2++) {
+      var u2 = s2 / seg;
+      var ec = (s2 === seg) ? 0 : (djBruit(s2 + bruit) - 0.5) * t * 0.42;
+      g.lineTo(bx + (cx - bx) * u2 - Math.sin(ang) * ec, by + (cy - by) * u2 + Math.cos(ang) * ec);
+    }
+    g.stroke();
+  }
+  g.globalAlpha = vif * 0.8;                       // 3. L'ECLAT SUR LA CIBLE
+  g.fillStyle = '#fffbe8';
+  g.beginPath(); g.arc(cx, cy, t * (0.14 + q2 * 0.28), 0, 6.3); g.fill();
+}
+
+/** L'ONDE DE ZONE — Seisme, Vibrobscur, et tout ce qui prend la salle ou les huit
+ *  cases. Elle BALAIE : un anneau ecrase qui court depuis le lanceur, et chaque cible
+ *  s'allume quand il lui arrive dessus (c'est `djImpactQuand` qui echelonne les
+ *  impacts, a la meme vitesse). Huit impacts allumes ensemble ne disent pas d'ou ils
+ *  viennent — c'etait tout le defaut. */
+function djOndeRend(g, k, cx, cy, t, age) {
+  var cases = age / DJ_ONDE_PAS, p = cases / DJ_ONDE_PORTEE;
+  var r = cases * t;
+  g.strokeStyle = k.col;
+  g.globalAlpha = (1 - p) * 0.9;
+  g.lineWidth = Math.max(2, t * 0.16 * (1 - p));
+  g.beginPath(); g.ellipse(cx, cy + t * 0.2, r, r * 0.5, 0, 0, 6.3); g.stroke();
+  g.globalAlpha = (1 - p) * 0.1;
+  g.fillStyle = k.col;
+  g.beginPath(); g.ellipse(cx, cy + t * 0.2, r, r * 0.5, 0, 0, 6.3); g.fill();
+}
+
+/** LA SPIRALE — les attaques de statut, et elles seules. Trois anneaux qui MONTENT
+ *  autour de la cible quand un cran monte, qui DESCENDENT quand il baisse, a la couleur
+ *  du cran (l'or et le rouge pale des fleches qui partent juste apres). Aucun impact,
+ *  aucun clignotement : une Danse-Lames n'est pas un coup encaisse — et avant ce geste,
+ *  c'etait un tour ou il ne se passait rien a l'ecran. */
+function djSpiraleRend(g, k, cx, cy, t, p) {
+  var bas = k.bas ? 1 : 0;
+  for (var i = 0; i < 3; i++) {
+    var q = (p + i * 0.34) % 1;
+    var m = bas ? 1 - q : q;                       // le sens de la montee
+    var y = cy + t * 0.26 - m * t;
+    var r = t * (0.2 + m * 0.22);
+    g.globalAlpha = Math.sin(q * Math.PI) * 0.9;
+    g.strokeStyle = k.col;
+    g.lineWidth = Math.max(2, t * 0.09 * (1 - q * 0.4));
+    g.beginPath(); g.ellipse(cx, y, r, r * 0.36, 0, 0, 6.3); g.stroke();
+  }
+  g.fillStyle = k.col;
+  for (var j = 0; j < 7; j++) {
+    var qq = (p * 1.3 + djBruit(j + 40)) % 1;
+    var mm = bas ? 1 - qq : qq;
+    g.globalAlpha = Math.sin(qq * Math.PI) * 0.8;
+    var a2 = djBruit(j) * 6.28 + qq * 3;
+    g.beginPath();
+    g.arc(cx + Math.cos(a2) * t * 0.34, cy + t * 0.24 - mm * t * 1.05,
+      Math.max(1, t * 0.05), 0, 6.3);
+    g.fill();
+  }
+}
+
+/** LE CRITIQUE — par-dessus le geste, quel qu'il soit. Un eclair blanc tres court sur
+ *  la case, puis neuf fractures droites qui filent et s'eteignent. Le critique ne se
+ *  voyait qu'a la COULEUR du nombre, et deux ors voisins (le sien, celui du « super
+ *  efficace ») ne se distinguent pas au-dessus d'une tete de quarante pixels. */
+function djCritRend(g, cx, cy, t, p) {
+  if (p < 0.2) {
+    var fl = g.createRadialGradient(cx, cy, 0, cx, cy, t * 1.6);
+    fl.addColorStop(0, 'rgba(255,255,255,.85)');
+    fl.addColorStop(1, 'rgba(255,255,255,0)');
+    g.globalAlpha = 1 - p / 0.2;
+    g.fillStyle = fl;
+    g.beginPath(); g.arc(cx, cy, t * 1.6, 0, 6.3); g.fill();
+  }
+  // LES FRACTURES S'ETEIGNENT VITE — plus vite que le geste qu'elles doublent. Tenues
+  // jusqu'au bout, elles trainaient en longs traits pales en travers de trois cases, et
+  // on les prenait pour un defaut de rendu.
+  g.globalAlpha = Math.pow(Math.max(0, 1 - p), 1.8) * 0.9;
+  g.strokeStyle = '#fff'; g.lineCap = 'round';
+  for (var i = 0; i < 9; i++) {
+    var a2 = djBruit(i + 3) * 6.28;
+    var d0 = t * (0.2 + p * 0.5), d1 = t * (0.4 + djAdouci(p) * 1.3) * (0.5 + djBruit(i + 5));
+    g.lineWidth = Math.max(1, t * 0.07 * (1 - p));
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a2) * d0, cy + Math.sin(a2) * d0);
+    g.lineTo(cx + Math.cos(a2) * d1, cy + Math.sin(a2) * d1);
+    g.stroke();
+  }
+}
+
+/** UN HASARD QUI NE BOUGE PAS. Les eclats et les fractures doivent etre DISPERSES mais
+ *  STABLES d'une image a l'autre : `Math.random()` les ferait sautiller soixante fois
+ *  par seconde, ce qui se lit comme un grésillement et non comme un eclat qui vole. */
+function djBruit(i) {
+  var v = Math.sin(i * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 /* ========================================================= LES BIOMES ===
  * Un biome n'est pas une teinte posee sur la meme pierre : c'est une ROCHE, un SOL, un
  * LIQUIDE et une LUMIERE qui vont ensemble. Trois familles, et l'etage decide.

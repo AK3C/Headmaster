@@ -519,6 +519,81 @@ function jsonAmont(chemin) {
     ok('... mais se recolle quand on se rejoint vraiment', tourDe(7), false);
     ok('... et se recoupe si l on repart', tourDe(12), true);
 
+    /* ======================= LES SEPT GESTES D'UNE ATTAQUE ====================
+     * Le jeu n'avait qu'UN effet pour ses 262 attaques. Ce qui se verifie ICI, et
+     * nulle part ailleurs : le MAPPAGE (c'est la portee qui choisit le geste, pas le
+     * type), et le fait qu'une attaque de zone pose UNE onde et des impacts
+     * ECHELONNES. Le dessin, lui, se regarde — `test/gestes-attaque.html`.
+     *
+     * Le contexte est celui du banc duo parce qu'il charge deja `donjon-regles.js` et
+     * `donjon-rendu.js` dans la meme portee, exactement comme le salon. */
+    const att = (o) => Object.assign({ type: 'Normal', cat: 'phy', portee: page.DJ_P_DEVANT }, o);
+    const geste = (o) => `${page.djGesteLance(att(o)) || '—'}/${page.djGesteImpact(att(o))}`;
+    ok('une Charge griffe, et ne fait rien partir', geste({}), '—/griffe');
+    ok('un souffle de Feu s ouvre en cone', geste({ type: 'Fire', cat: 'spe' }), 'cone/eclat');
+    ok('un coup de Roche se lit au sol', geste({ type: 'Rock' }), '—/sol');
+    ok('une portee droite part en rayon', geste({ portee: page.DJ_P_LIGNE, cat: 'spe' }), 'rayon/eclat');
+    ok('une portee de salle part en onde', geste({ portee: page.DJ_P_SALLE }), 'onde/eclat');
+    ok('... et une Seisme, lourde, retombe au sol',
+      geste({ type: 'Ground', portee: page.DJ_P_SALLE }), 'onde/sol');
+    ok('une attaque de statut monte en spirale', geste({ cat: 'sta' }), '—/spirale');
+    // LE TYPE NE DEPARTAGE QUE LE CONTACT : un Lance-Flammes de dix cases reste un rayon.
+    ok('... et le type ne prend pas le pas sur la portee',
+      geste({ type: 'Fire', cat: 'spe', portee: page.DJ_P_LIGNE }), 'rayon/eclat');
+
+    const lanceur = { x: 5, y: 5 };
+    const zone = { coups: [] };
+    page.djLance(zone, lanceur, att({ type: 'Ground', portee: page.DJ_P_SALLE }),
+      [{ x: 6, y: 5 }, { x: 9, y: 5 }, { x: 5, y: 11 }], 1000);
+    ok('une Seisme sur trois cibles ne pose QU UNE onde', zone.coups.length, 1);
+    ok('... posee sur la case du lanceur, d ou elle part', `${zone.coups[0].x},${zone.coups[0].y}`, '5,5');
+    // L'ECHELONNEMENT EST TOUT L'INTERET : huit impacts allumes ensemble ne disent pas
+    // d'ou ils viennent. Le fond de la salle doit s'allumer apres la case d'a cote.
+    const quand = (c) => page.djImpactQuand(att({ portee: page.DJ_P_SALLE }), lanceur, c);
+    ok('l impact suit l onde : le voisin d abord', quand({ x: 6, y: 5 }) < quand({ x: 9, y: 5 }), true);
+    ok('... et la diagonale compte pour un pas',
+      quand({ x: 6, y: 6 }), quand({ x: 6, y: 5 }));
+
+    const tir = { coups: [] };
+    page.djLance(tir, lanceur, att({ type: 'Fire', cat: 'spe', portee: page.DJ_P_LIGNE }),
+      [{ x: 7, y: 5 }, { x: 11, y: 5 }], 1000);
+    ok('un rayon va jusqu a la cible la PLUS LOIN', tir.coups[0].x, 11);
+    ok('... et se souvient d ou il part', `${tir.coups[0].sx},${tir.coups[0].sy}`, '5,5');
+
+    /* LE CONTEXTE 2D SE REND PROPRE. Chaque geste pose `globalAlpha`, `lineCap`, des
+     * rotations ; une seule valeur laissee derriere repeint la moitie de l'etage en
+     * translucide, et on cherche le defaut dans le decor. */
+    const faux2d = () => {
+      const pile = [];
+      const c = {
+        globalAlpha: 1, lineWidth: 1, lineCap: 'butt', lineJoin: 'miter',
+        strokeStyle: '', fillStyle: '', traits: 0,
+        save() { pile.push([this.globalAlpha, this.lineCap]); },
+        restore() { const v = pile.pop() || [1, 'butt']; this.globalAlpha = v[0]; this.lineCap = v[1]; },
+        beginPath() {}, moveTo() {}, lineTo() {}, arc() { this.traits++; }, ellipse() { this.traits++; },
+        quadraticCurveTo() {}, closePath() {}, stroke() { this.traits++; }, fill() { this.traits++; },
+        fillRect() { this.traits++; }, translate() {}, rotate() {}, scale() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+      };
+      return c;
+    };
+    for (const g of ['griffe', 'sol', 'cone', 'rayon', 'onde', 'spirale', 'eclat']) {
+      const c2 = faux2d();
+      page.djGesteRend(c2, { g, x: 4, y: 2, sx: 1, sy: 2, col: '#fff', a: 1, zig: 1,
+        t0: Date.now() - 120 }, 0, 0, 40);
+      ok(`le geste « ${g} » dessine quelque chose`, c2.traits > 0, true);
+      ok(`... et rend le contexte propre`, `${c2.globalAlpha} ${c2.lineCap}`, '1 butt');
+    }
+    // UN COUP QUI N'A PAS COMMENCE NE DESSINE RIEN : les coups d'un meme tour sont
+    // echelonnes, un `t0` dans le futur n'est pas une erreur.
+    const futur = faux2d();
+    page.djGesteRend(futur, { g: 'eclat', x: 1, y: 1, col: '#fff', a: 0, t0: Date.now() + 500 }, 0, 0, 40);
+    ok('un coup qui n a pas encore commence ne dessine rien', futur.traits, 0);
+    const vieux = faux2d();
+    page.djGesteRend(vieux, { g: 'eclat', x: 1, y: 1, col: '#fff', a: 0, t0: Date.now() - 9000 }, 0, 0, 40);
+    ok('... et un coup fini non plus', vieux.traits, 0);
+
     /* ------------------------------------------------------- LA MINI-CARTE ------ */
 
     // Elle vit dans un canevas a part que personne ne regarde : quand elle se retire ou
@@ -1295,6 +1370,63 @@ function jsonAmont(chemin) {
     for (let i = 0; i < 10; i++) dix.push(c2.djIA(e2, monstre));
     ok('avec de quoi frapper, il frappe', dix.every((d) => d.t === 'attaque'), true);
     ok('... et jamais avec une attaque vide', dix.every((d) => d.i === 1), true);
+  }
+
+  /* --------------------------------------------- LES BULLES DE TEXTE EN LIGNE ----
+   *
+   * L'HISTOIRE EST UN ETAT DE LA PARTIE, et c'est toute la raison pour laquelle elle
+   * marche a deux sans un canal de plus : `e.bulle` voyage dans le bulletin comme le
+   * reste. Ce qui se verifie ici, et qui ne se verifie nulle part ailleurs : l'arbitre
+   * (`DUO.bulle`), le gel, et le fait que la boite ARRIVE chez l'ami.
+   */
+  {
+    const DUO3 = require('../lib/duo');
+    const c3 = DUO3.charge();
+    const e3 = {
+      carte: { w: 12, h: 12, mur: new Uint8Array(144), salles: [] },
+      liquide: new Set(), acteurs: [], journal: [], flottants: [], coups: [], traits: [],
+      tour: 0, etage: 1, escalier: { x: -9, y: -9 },
+    };
+    c3.DJ = e3;
+    c3.djBullePose(e3, { id: 'h1', nom: 'SALAMÈCHE', num: 4,
+      pages: ['Une.', 'Deux.'], choix: { joueur: 2, options: ['Oui', 'Non'] } });
+    ok('le salon considere le monde arrete pendant un dialogue', DUO3.gele(c3, e3), true);
+    // TOURNER LA PAGE N'APPARTIENT A PERSONNE : le premier qui tape le fait pour les
+    // deux, comme la ceremonie d'evolution — c'est un seul monde qui repart.
+    DUO3.bulle(c3, e3, 1, {});
+    ok('n importe lequel des deux tourne la page', e3.bulle.page, 1);
+    // ... MAIS REPONDRE APPARTIENT A QUELQU'UN. Sans ce test, un client bavard
+    // trancherait l'histoire de l'autre.
+    DUO3.bulle(c3, e3, 1, { rep: 1, i: 1 });
+    ok('... et l autre joueur ne repond pas a sa place', !!e3.bulle, true);
+    DUO3.bulle(c3, e3, 2, { vise: 1, i: 1 });
+    ok('... viser marche, pour celui a qui la question est posee', e3.bulle.choix.i, 1);
+    DUO3.bulle(c3, e3, 2, { rep: 1, i: 1 });
+    ok('... repondre ferme la boite', !!e3.bulle, false);
+    ok('... et depose la reponse pour le scenario', e3.bulleRep, { id: 'h1', i: 1, texte: 'Non' });
+
+    /* UN MONDE GELE DOIT TOUJOURS REPARTIR, et le salon est le seul a pouvoir le faire
+     * quand les deux ecrans sont fermes : il ne dessine rien, donc si personne ne fait
+     * tourner cette horloge-la, le donjon reste arrete pour l'eternite. */
+    c3.djBullePose(e3, { id: 'h2', pages: ['Seule.'] });
+    ok('sans un geste, le salon ne bouge rien avant le delai',
+      DUO3.evolue(c3, e3, Date.now()), false);
+    ok('... et passe le delai il rend le monde',
+      DUO3.evolue(c3, e3, Date.now() + c3.DJ_BULLE_DELAI + 1), true);
+    ok('... la boite est bien refermee', !!e3.bulle, false);
+
+    /* ET ELLE ARRIVE CHEZ L'AMI. C'est le seul controle qui dit que le dialogue EXISTE a
+     * deux : le bulletin est selectif — un champ qu'on oublie d'y mettre n'existe pas
+     * pour l'autre ecran, sans que rien ne le signale. L'instant voyage en AGE, comme
+     * tout ce qui s'anime : une horloge decalee le ferait commencer au milieu. */
+    c3.djBullePose(e3, { id: 'h3', nom: 'SPODODO', num: 287, pages: ['Mh…'] });
+    const bul = DUO3.etat(e3, false, null);
+    ok('la bulle voyage dans le bulletin',
+      bul.bulle && [bul.bulle.id, bul.bulle.nom, bul.bulle.num, bul.bulle.pages[0]],
+      ['h3', 'SPODODO', 287, 'Mh…']);
+    ok('... et son instant voyage en AGE, jamais en heure', typeof bul.bulle.age, 'number');
+    e3.bulle = null;
+    ok('... pas de dialogue, pas de champ', DUO3.etat(e3, false, null).bulle, null);
   }
 
   /* ------------------------------------------------- le battement RALENTIT ------- */

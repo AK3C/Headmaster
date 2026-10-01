@@ -695,9 +695,22 @@ function djIntimide(e) {
  */
 var DJ_CRIT = 0.12;        // douze pour cent, comme chez eux
 var DJ_CRIT_MULT = 1.5;    // et une fois et demie les degats
+/* LA GRIFFE RASOIR DOUBLE, ELLE N'AJOUTE PAS. Un objet tenu qui ajouterait cinq points
+ * ferait passer de 12 a 17 % : trois descentes pour s'apercevoir de quoi que ce soit, et
+ * aucune facon de le VOIR arriver. Double, c'est un coup sur quatre au lieu d'un sur
+ * huit — ca se remarque dans le combat ou on l'equipe, et c'est la condition pour qu'un
+ * objet tenu existe. Meme raison que les 10 % du bandeau, dans l'autre sens. */
+var DJ_CRIT_GRIFFE = 2;
+
+/** La chance de critique de CELUI QUI FRAPPE. C'est le seul endroit ou un objet tenu
+ *  touche au hasard et non aux degats : la griffe ne tape pas plus fort, elle tombe
+ *  plus souvent sur le coup qui tape plus fort. */
+function djCritChance(a) {
+  return DJ_CRIT * ((a && a.tenu && a.tenu.t === 'griffe') ? DJ_CRIT_GRIFFE : 1);
+}
 
 /** Ce coup-la est-il critique ? Rendu a part pour rester mesurable. */
-function djCritique(r) { return (r === undefined ? Math.random() : r) < DJ_CRIT; }
+function djCritique(r, a) { return (r === undefined ? Math.random() : r) < djCritChance(a); }
 
 /* ============================================== LA METEO, ATTENUEE ======
  * Dans Explorers of Sky, la meteo change les degats d'un type ENTIER (x1,5 / x0,5),
@@ -1497,7 +1510,7 @@ function djFrappe(e, a, c, mv) {
     if (c.pv > avantA) djFlotte(e, c, '+' + (c.pv - avantA), '#7ee07a', quandA);
     return;
   }
-  var crit = djCritique();
+  var crit = djCritique(undefined, a);
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
   c.pv = Math.max(0, c.pv - r.pts);
   // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
@@ -1561,6 +1574,9 @@ function djFrappe(e, a, c, mv) {
       + (recolte ? ' +' + recolte + ' Exp.' : ''),
       c.k === 'joueur' ? 'mal' : 'bien');
     if (recolte) djXp(e, a, c);
+    // LA REANIGRAINE REPOND ICI, et c'est le seul endroit ou un heros peut tomber : les
+    // pieges et les statuts s'arretent a 1 PV, l'Explograine ne touche pas les siens.
+    if (c.k === 'joueur') djReanime(e, c);
     // ET LA MISSION COMPTE SA TETE (objectif 8). Ici, avec l'experience : c'est le seul
     // endroit ou un ennemi tombe sous un coup de l'equipe, des deux cotes du reseau.
     if (recolte) djMissionTue(e, c);
@@ -3030,7 +3046,7 @@ function djSolde(e, gagne) {
  *
  * Huit cases, partagees par l'equipe. Pas seize ni quarante-huit comme dans Explorers :
  * un sac qu'on ne lit plus est un sac qu'on n'ouvre plus, et l'ecran fait la moitie
- * d'une DS. Quatre familles, seize objets — au-dela, c'est un menu.
+ * d'une DS. Quatre familles, dix-neuf objets — au-dela, c'est un menu.
  *
  * PLUS AUCUN ABSENT. Deux objets tenus ont ete ecrits ici sans etre distribues, faute
  * d'une mecanique a laquelle s'accrocher — les LUNETTES (« ne rate plus jamais »)
@@ -3044,6 +3060,15 @@ function djSolde(e, gagne) {
  * est donc entree RARE — un jeton sur dix-huit, comme un orbe — parce que l'attaque
  * normale doit rester le vrai fond de sac : une baie a PP qu'on a toujours en poche
  * rendrait le budget de PP decoratif, et c'est ce budget qui fait choisir ses coups.
+ *
+ * LES TROIS DERNIERS BRANCHENT CHACUN UNE MECANIQUE QUI EXISTAIT DEJA, et c'est la seule
+ * facon d'ajouter un objet sans ajouter une regle : la GRIFFE RASOIR double la chance de
+ * critique (`djCritChance`, douze pour cent qui en font vingt-quatre), la PETRIGRAINE
+ * pose une paralysie a coup sur sur la case d'en face (`djStatutPose`, le meme geste que
+ * l'Explograine), et la REANIGRAINE releve le heros qui tombe (`djReanime`) — le seul
+ * objet du jeu qui parte sans qu'on le choisisse. Au passage, la Graine Bombe a repris
+ * son nom de chez eux : EXPLOGRAINE. Son identifiant, lui, ne bouge pas — il est ecrit
+ * dans les sauvegardes.
  */
 var DJ_SAC_CASES = 8;
 
@@ -3055,7 +3080,12 @@ var DJ_OBJETS = {
   // la seule qui rende des PP, et la seule baie qui se paie comme un orbe.
   lechi: { f: 'baie', nom: 'Baie Léchi', col: '#d94f6a', d: 'rend 10 PP à l’attaque la plus vide' },
   // LES GRAINES : un effet, tout de suite, sur celui qui croque ou sur ce qu'il vise.
-  bombe: { f: 'graine', nom: 'Graine Bombe', col: '#d0603a', d: 'frappe la case d’en face' },
+  // EXPLOGRAINE, son nom de chez eux : c'est la Blast Seed, elle l'a toujours ete, et
+  // « Graine Bombe » etait une traduction de plus pour un objet qui en avait deja une.
+  // L'identifiant ne bouge PAS (`bombe`) : il est ecrit dans les sauvegardes.
+  bombe: { f: 'graine', nom: 'Explograine', col: '#d0603a', d: 'frappe la case d’en face' },
+  petri: { f: 'graine', nom: 'Pétrigraine', col: '#8a98a8', d: 'paralyse la case d’en face' },
+  reani: { f: 'graine', nom: 'Réanigraine', col: '#2fd0b0', d: 'relève celui qui tombe' },
   reveil: { f: 'graine', nom: 'Graine Réveil', col: '#e0c24a', d: 'réveille l’équipe' },
   vol: { f: 'graine', nom: 'Graine de Vol', col: '#7fc7e8', d: 'l’équipe rejoint l’escalier' },
   // LES ORBES : un effet de SALLE, et c'est pour ca qu'ils sont rares.
@@ -3067,6 +3097,9 @@ var DJ_OBJETS = {
   ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
   echarpe: { f: 'tenu', nom: 'Écharpe', col: '#d29922', d: '+20 % sur un type' },
   grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'un PV tous les six tours' },
+  // SA COULEUR EST CELLE DU NOMBRE CRITIQUE (`#fff3a0`, dans `djFrappe`) : on reconnait
+  // l'objet au ras du sol a ce qu'il fait, sans avoir a marcher dessus pour le lire.
+  griffe: { f: 'tenu', nom: 'Griffe Rasoir', col: '#fff3a0', d: 'deux fois plus de critiques' },
   // ecrites en livrant le sac, distribuees le jour ou un raté a existe (objectif 12) :
   lunettes: { f: 'tenu', nom: 'Lunettes de Visée', col: '#c9c2d8', d: 'ne rate plus jamais' },
   // et celle-ci avec l'argent (objectif 3) : la derniere des deux qui attendaient.
@@ -3092,8 +3125,8 @@ function djObjetNom(o) {
  * qu'on a toujours sous la main n'est plus une ressource, c'est un bouton. */
 var DJ_TIRAGE = [
   'oran', 'oran', 'oran', 'sitrus', 'pecha', 'lechi',
-  'bombe', 'reveil', 'vol',
-  'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes', 'piece',
+  'bombe', 'petri', 'reveil', 'vol', 'reani',
+  'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes', 'piece', 'griffe',
   'osommeil', 'orappel', 'ovision',
 ];
 
@@ -3180,6 +3213,38 @@ function djTeleporte(a, x, y) {
   a.x = x; a.y = y; a.ax = x; a.ay = y; a.at = 0;
 }
 
+/**
+ * LA REANIGRAINE, LE SEUL OBJET QUI PART SANS QU'ON LE DEMANDE.
+ *
+ * C'est l'objet de Donjon Mystere, celui qui fait qu'on ose descendre un etage de plus :
+ * il attend dans le sac et n'existe qu'a l'instant exact ou un heros tombe. Trois choses
+ * s'enchainent ici et nulle part ailleurs.
+ *
+ *   1. ELLE NE SAUVE QUE L'EQUIPE (`k === 'joueur'`). Le sac est a nous ; un ennemi qui
+ *      se releverait avec notre graine serait une punition pour l'avoir ramassee.
+ *   2. ELLE RELEVE A PLEINE VIE, et efface le statut avec. Relever a trois points de vie
+ *      rendrait le tour suivant identique au precedent — on retombe, la graine est
+ *      partie, et on n'a rien gagne qu'une ligne de journal.
+ *   3. ELLE PART APRES LA LIGNE DU K.O., pas avant : « est K.O. ! » puis « se releve ! »
+ *      se lit dans l'ordre ou ca arrive. L'inverse donnerait un mort qui ressuscite
+ *      avant d'etre tombe.
+ */
+function djReanime(e, c) {
+  if (!e || !c || c.k !== 'joueur' || c.pv > 0) return false;
+  var sac = e.sac || [];
+  for (var i = 0; i < sac.length; i++) {
+    if (!sac[i] || sac[i].t !== 'reani') continue;
+    sac.splice(i, 1);
+    c.pv = c.pvMax;
+    c.dort = 0;
+    c.statut = null;
+    djFlotte(e, c, '+' + c.pvMax, '#2fd0b0');
+    djDit(e, 'La Réanigraine éclate — ' + c.nom + ' se relève !', 'bien');
+    return true;
+  }
+  return false;
+}
+
 var DJ_LECHI_PP = 10;   // la moitie d'une attaque, qui en porte une vingtaine
 
 /**
@@ -3216,6 +3281,14 @@ function djUtilise(e, a, i) {
   var o = e.sac[i];
   var f = djObjet(o);
   if (!f || !a || a.pv <= 0) return false;
+  /* LA REANIGRAINE EST LE SEUL OBJET QU'ON NE CHOISIT PAS. Elle agit toute seule, depuis
+   * le sac, a l'instant ou quelqu'un tombe (`djReanime`). La donner a manger a un vivant
+   * la perdrait pour rien — on refuse donc le geste AVANT de la sortir du sac, et on le
+   * dit : un objet qui part en silence sans rien faire se lit comme un bug. */
+  if (o.t === 'reani') {
+    djDit(e, 'La Réanigraine agit toute seule — elle attend dans le sac.', '');
+    return false;
+  }
   e.sac.splice(i, 1);
 
   if (f.f === 'tenu') {
@@ -3254,6 +3327,23 @@ function djUtilise(e, a, i) {
   } else if (o.t === 'reveil') {
     djEquipe(e).forEach(function (h) { h.dort = 0; if (h.statut) h.statut = null; });
     djDit(e, 'La Graine Réveil secoue toute l’équipe.', 'bien');
+  } else if (o.t === 'petri') {
+    /* LE PENDANT HOSTILE DE L'EXPLOGRAINE : meme geste, meme case, un statut au lieu des
+     * degats. Elle pose a COUP SUR (le zero passe a `djStatutPose`) — les 15 % sont le
+     * tirage d'une ATTAQUE, et une graine qu'on depense ne se rate pas, sinon on la perd
+     * sans rien a en apprendre. C'est deja la regle du piege a nuee. */
+    var dP = djDelta(a.dir);
+    var cP = djActeurEn(e, a.x + dP[0], a.y + dP[1]);
+    if (cP && cP.pv > 0 && cP.k !== a.k && !djNeutre(cP)) {
+      djCoup(e, cP, f.col, Date.now());
+      // ON N'EN CUMULE JAMAIS DEUX : sur un ennemi deja marque, elle ne fait rien — et
+      // c'est a dire, sinon le joueur croit a une graine qui ne marche pas.
+      if (!djStatutPose(e, cP, 'para', 0)) {
+        djDit(e, f.nom + ' éclate sur ' + cP.nom + ', sans rien y changer.', '');
+      }
+    } else {
+      djDit(e, f.nom + ' éclate dans le vide.', '');
+    }
   } else if (o.t === 'bombe') {
     var d = djDelta(a.dir);
     var c = djActeurEn(e, a.x + d[0], a.y + d[1]);
@@ -3263,13 +3353,13 @@ function djUtilise(e, a, i) {
       c.touche = Date.now();
       djCoup(e, c, f.col, Date.now());
       djFlotte(e, c, '-' + pts, '#ff9d8a');
-      djDit(e, 'La Graine Bombe éclate sur ' + c.nom + '. -' + pts + ' PV.', 'bien');
+      djDit(e, f.nom + ' éclate sur ' + c.nom + '. -' + pts + ' PV.', 'bien');
       if (c.pv <= 0) {
         djDit(e, c.nom + ' est vaincu.', 'bien');
         if (c.k === 'ennemi' && a.k === 'joueur') djXp(e, a, c);
       }
     } else {
-      djDit(e, 'La Graine Bombe éclate dans le vide.', '');
+      djDit(e, f.nom + ' éclate dans le vide.', '');
     }
   } else if (o.t === 'vol') {
     var places = [{ x: e.escalier.x, y: e.escalier.y }]
@@ -3355,7 +3445,11 @@ function djPrix(o) {
   // rende des PP, et un etal ou l'on s'en paie quatre pour le prix d'un orbe ferait du
   // budget de PP une formalite. Elle se paie donc comme un orbe, moins le quart.
   if (f.f === 'baie') return o.t === 'lechi' ? 200 : (o.t === 'sitrus' ? 120 : 60);
-  if (f.f === 'graine') return 90;
+  /* LA REANIGRAINE SE PAIE SEPAREMENT DE SA FAMILLE, comme la Lechi : c'est une
+   * descente sauvee, pas un effet de tour. A 90 P on en garderait trois en permanence
+   * et tomber ne voudrait plus rien dire — or c'est la chute qui donne son prix au
+   * reste (`djPerte` : le sac entier, et l'argent avec). */
+  if (f.f === 'graine') return o.t === 'reani' ? 400 : 90;
   if (f.f === 'orbe') return 260;
   return 350;                                   // un objet tenu se garde, il se paie
 }

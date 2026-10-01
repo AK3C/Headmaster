@@ -1128,3 +1128,66 @@ A lire avant de toucher a `public/jeu/*.js`.
     sur `reste <= 0` : quatre cases mortes, et rien qui dise qu'un geste reste.
     `djPlusDePP` pose une ligne de journal **a l'instant exact** ou la derniere case se
     vide — et une seule fois, la branche `attaque` ne repassant plus ensuite.
+
+- **LES BULLES DE TEXTE — DE QUOI RACONTER QUELQUE CHOSE** (1er octobre 2026). Le donjon
+  savait DIRE des choses — le journal, trois lignes grises en pied de vue — mais il ne
+  savait pas faire PARLER quelqu'un. Le cadre retenu est celui d'**Explorers of Sky**
+  (double liseré crème, portrait à cheval sur le coin, languette de nom, ▼ ambre), et il
+  prend **toute la largeur** de la vue. Tout tient dans `e.bulle` (`donjon-regles.js`),
+  `djBulleRend` (`donjon-rendu.js`) et `#djBulle` (`donjon.css`).
+  - **L'HISTOIRE EST UN ETAT DE LA PARTIE, PAS UN AFFICHAGE.** C'est la seule decision
+    qui compte, et tout le reste en decoule : `e` voyage deja dans le bulletin a chaque
+    tour, donc l'ami voit la meme page que nous **sans un canal de plus**. Ecrite dans la
+    page, il aurait fallu un second tuyau et deux verites a tenir d'accord.
+  - **PAS DE FONCTION DE RAPPEL.** Une fonction ne traverse pas le JSON du bulletin : un
+    `onRepond` marcherait en local et serait perdu en ligne — soit le genre de difference
+    qu'on ne decouvre qu'a deux, un soir, sans savoir pourquoi. `djBullePose` prend un
+    `id`, la reponse se depose dans **`e.bulleRep`** (`{ id, i, texte }`), le scenario l'y
+    lira.
+  - **LE MONDE S'ARRETE** (`djGele`), comme pour la ceremonie et pour « laquelle
+    oublier ? ». En live un tour tombe toutes les 500 ms : sans le gel, une repartie de
+    deux pages se lirait sous quatre attaques. **Et `gele()` de `lib/duo.js` est une
+    SECONDE liste a tenir a jour** — elle duplique `djGele` cote salon ; l'oublier
+    laisserait le monde tourner sous le texte pour l'ami seul.
+  - **PASSER UNE PAGE N'APPARTIENT A PERSONNE, REPONDRE APPARTIENT A QUELQU'UN.** Le
+    premier qui tape tourne la page pour les deux — exactement ce qu'on a decide pour la
+    ceremonie d'evolution, et pour la meme raison : c'est un seul monde qui repart. Une
+    question, elle, porte le numero de son joueur et `djBulleRepond` le reverifie : deux
+    doigts qui repondent le contraire sur le meme tour ne sont pas un choix.
+  - **LA QUESTION NE S'OUVRE QU'A LA DERNIERE PAGE**, et seulement une fois le texte
+    ECRIT. Ouverte avant, on repond a une phrase qu'on n'a pas fini de lire. Et sur une
+    question, **pas de ▼** : il promettrait qu'un doigt sur le decor suffit, alors que
+    `djBullePasse` refuse (c'est la meme regle que pour « laquelle oublier ? » — elle a
+    ses boutons).
+  - **LA MACHINE A ECRIRE EST LOCALE, ET CE N'EST PAS UN DETAIL.** On aurait compte les
+    lettres depuis `b.t0`, qui voyage — mais `t0` est pose par l'horloge du SALON et lu
+    par celle de l'iPad : deux secondes d'ecart, et la page arrive **deja ecrite en
+    entier, ou jamais**. `DJ_BULLE_VU` date donc l'instant ou CET ecran a vu la page.
+    Corollaire assume : le premier tap **acheve** la page (geste du jeu d'origine), et
+    cet achevement-la ne regarde que celui qui tape — sinon un doigt impatient ferait
+    sauter la page que l'autre n'a pas lue.
+  - **EN DOM, PAS DANS LE CANVAS** — contrairement a la ceremonie. La premiere raison
+    suffit : le RETOUR A LA LIGNE. Une phrase de cent caracteres dans un cadre dont la
+    largeur depend de l'ecran se decoupe toute seule en CSS et se decoupe a la main en
+    canvas, mot par mot, a chaque image.
+  - **UNE BOITE DESSINEE DANS `donjon-rendu.js` NE DOIT RIEN DEVOIR A LA PAGE QUI
+    L'ACCUEILLE.** `arcade.html` remet les boutons a plat (`button{background:none}`),
+    **`duo.html` non** : la fenetre de choix serait arrivee chez l'ami avec le chrome gris
+    du navigateur — fond clair, bord en relief, texte creme dessus, illisible. Le banc ne
+    lit pas le CSS ; c'est une capture au navigateur d'essai qui l'a montre.
+  - **DEUX CLASSES ET NON UNE** : `nu` = personne ne parle (narration), `sansport` = on
+    sait qui parle, on n'a pas son visage. Confondues, toute espece dont SpriteCollab n'a
+    pas le portrait perdait AUSSI sa languette — quelqu'un parlait, et plus rien ne disait
+    qui.
+  - **UN MONDE GELE DOIT TOUJOURS REPARTIR** (`DJ_BULLE_DELAI`, 60 s) : lecon deja payee
+    sur « laquelle oublier ? ». `djBulleAvance` tourne dans la boucle locale **et** dans
+    `evolue()` du salon — le salon ne dessine rien, donc si personne ne fait tourner cette
+    horloge-la, deux ecrans fermes laissent le donjon arrete pour l'eternite.
+  - **LE PREMIER DIALOGUE DU JEU EST LE DORMEUR QU'ON REVEILLE.** Il n'invente rien : la
+    boite porte le texte qui partait deja dans le journal, avec le portrait de celui dont
+    il parle. Le scenario posera les siens par le meme appel.
+  - **PIEGE DE BANC, paye sur-le-champ** : le `ok` de `test/arcade.js` prend un **VERDICT**
+    en troisieme argument, pas une valeur attendue — celui de `test/duo.js` compare. Dix
+    controles ecrits a la mode du second passaient au vert quoi qu'il arrive dans le
+    premier (`ok('…', etat.tour, tourAvant)` : un nombre non nul est vrai). Les seuls qui
+    ont rougi sont ceux dont la valeur attendue etait `false`.
