@@ -1133,16 +1133,13 @@ function djPas(e) {
    * ne pas intimider un mort. */
   djIntimide(e);
   e.tour++;
-  // La faim de Donjon Mystere, en plus doux : on ne meurt pas de faim, on cesse de se
-  // soigner. Sans cette usure, rester plante a se regenerer serait toujours la bonne
-  // reponse, et il n'y aurait plus de raison de descendre.
-  joueurs.forEach(function (a) {
-    // le GRELOT DE SOIN raccourcit cette periode de moitie — c'est le seul objet tenu
-    // qui agisse ailleurs que dans les degats, et c'est ici qu'il se lit.
-    var pas = (typeof djTenuRegen === 'function') ? djTenuRegen(a) : DJ_REGEN;
-    if (e.tour % pas === 0 && a.pv > 0 && a.pv < a.pvMax) a.pv = Math.min(a.pvMax, a.pv + 1);
-  });
-  /* LES STATUTS S'USENT ICI, a cote de la regeneration, et pour TOUT LE MONDE — un
+  /* AUCUN PV NE REVIENT AVEC LE TEMPS. Un point tous les douze tours, c'etait un soin
+   * qu'on obtenait en ATTENDANT : la bonne reponse a une equipe entamee etait de se
+   * planter dans un couloir vide et de passer le tour trente fois. Ca ne se joue pas,
+   * et ca retirait tout son sens au sac — baies, Grelot, boutique. Le repos est
+   * desormais l'ESCALIER et lui seul (`djRepos`, appele par `djPose`) : on se refait en
+   * DESCENDANT, pas en patientant. */
+  /* LES STATUTS S'USENT ICI, pour TOUT LE MONDE — un
    * ennemi empoisonne doit perdre ses PV comme nous, sinon le poison est un bouton
    * « gagner » reserve au joueur. Jamais en dessous d'un point de vie. */
   e.acteurs.forEach(function (a) { if (a.statut) djStatutUse(e, a); });
@@ -1967,7 +1964,8 @@ function djFlotte(e, a, texte, couleur, quand, dy, gros) {
  * `quand` peut etre dans le futur : c'est ainsi que les coups d'un meme tour se jouent
  * l'un apres l'autre au lieu de tous ensemble.
  */
-var DJ_REGEN = 12;          // un point de vie tous les douze tours, sans objet tenu
+var DJ_REPOS_PV = 0.20;     // l'escalier rend 20 % de la vie max, sans objet tenu
+var DJ_REPOS_PP = 0.20;     // ... et 20 % des PP de CHAQUE attaque
 var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
 var DJ_CADENCE = 280;       // ce qui separe deux coups d'un meme tour
 var DJ_ATTENTE = 900;       // ... et ce qu'on ne depasse jamais, quel que soit le nombre
@@ -3977,9 +3975,12 @@ function djTenuDefense(c) {
   var o = c && c.tenu;
   return (o && o.t === 'ceinture') ? 0.9 : 1;
 }
-/** Tous les combien ce heros reprend un point de vie. */
-function djTenuRegen(a) {
-  return (a && a.tenu && a.tenu.t === 'grelot') ? 6 : DJ_REGEN;
+/* QUELLE PART DE SA VIE MAX L'ESCALIER REND A CE HEROS. Le GRELOT DE SOIN la DOUBLE —
+ * c'est le seul objet tenu qui agisse ailleurs que dans les degats, et il tenait son
+ * sens de la regeneration au tour, qui n'existe plus. Le porter revient donc a descendre
+ * un etage de plus par palier, ce qui est exactement ce qu'il valait avant. */
+function djTenuRepos(a) {
+  return (a && a.tenu && a.tenu.t === 'grelot') ? DJ_REPOS_PV * 2 : DJ_REPOS_PV;
 }
 
 /* ================================================ L'ARGENT ET LA BOUTIQUE ===
