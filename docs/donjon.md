@@ -1433,3 +1433,41 @@ A lire avant de toucher a `public/jeu/*.js`.
   - **DEUX TEMPS DEPUIS LE BOURG** : `/api/partie` ouvre la PLACE, `/api/hub {quoi:'part'}`
     emmene sous terre. Un banc qui ne ferait que le premier mesurerait la ville en croyant
     mesurer le donjon — c'est exactement ce qui a rougi dans `test/duo.js`.
+
+- **LE BOURG, DEUXIEME DESSIN : UNE GRAND-RUE** (1er octobre 2026). Le premier plan
+  posait quatre blocs identiques aux quatre coins d'une pelouse. On y marchait, et ca ne
+  ressemblait a rien — c'etait un plan de masse, pas un village. **Trois plans ont ete
+  dessines et PHOTOGRAPHIES cote a cote** (la croisee, la place en anneau, la grand-rue),
+  et la comparaison dit une chose qu'on ne voit pas sur le papier : **une rue qu'on
+  REMONTE raconte quelque chose, un carrefour non**. Les trois boutiques s'alignent donc
+  du meme cote, on passe devant l'une pour aller a l'autre, et la guilde est AU BOUT.
+  C'est la forme du bourg Tresor.
+  - **LA RUE EST UNE MATIERE, PAS UNE TEINTE** (`e.chemin`, `djTerre`). De la terre
+    battue : sol lisse la ou l'herbe est faite de nappes qui se chevauchent, ornieres
+    dans le sens de la marche, cailloux fixes. Et ses **bords sont ronges par l'herbe**,
+    du cote ou il y en a vraiment — une rue aux aretes droites se lit comme un carrelage,
+    ce sont les touffes qui debordent dessus qui en font un chemin que des pieds ont
+    creuse. Elle ne change RIEN au jeu : on y marche comme sur l'herbe.
+  - **CHAQUE MAISON PORTE SON ENSEIGNE** (`e.enseignes`, `djEnseignesRend`). Quatre
+    facades de pierre identiques ne disent pas chez qui l'on entre : il fallait marcher
+    dans quelqu'un pour l'apprendre, ce qui est le contraire d'une rue qu'on lit. Le
+    panneau est pose sur la case de facade qui touche la porte, il porte la couleur du
+    service et son mot (BAZAR, DEPOT, POSTE, GUILDE). **Sous 26 px de case on ne garde
+    que la couleur** : sur le plus petit cran d'arcade une case fait 12 px, « GUILDE » y
+    tiendrait sur trois pixels de haut — une pastille qui ne se lit pas vaut mieux qu'un
+    mot illisible qui salit la facade.
+  - **LE TENANCIER TOURNE LE DOS A SA MAISON** : `djVillePose` regarde si le mur est
+    au-dessus ou en dessous de lui et pose `a.dir` en consequence — sinon la moitie des
+    marchands regardaient leur propre facade.
+  - **DES TAILLES DIFFERENTES.** La guilde fait huit cases sur trois contre cinq sur deux
+    aux boutiques, et elle est seule de son cote de la rue : c'est le batiment ou l'on
+    part a l'aventure, il doit se voir du bout du village. Quatre rectangles identiques
+    se lisent comme un plan de masse — c'etait exactement le defaut du premier plan.
+  - **PIEGE DE CAPTURE, paye deux fois.** Photographier le bourg au navigateur d'essai
+    demande trois precautions qui ne se devinent pas : `fetch` sur `file://` est bloque
+    meme avec `--allow-file-access-from-files` (on charge le monde par une balise
+    `<script>` qui pose un `var`), les sprites doivent etre **tires d'avance** dans le
+    cache (`/api/pmd/f/sprite/...`) sinon tout le monde s'affiche en pastille de repli, et
+    **`DJ_EFFETS` doit etre coupe** : les passes plein ecran (bloom, flou) font tenir une
+    image en quelques centaines de millisecondes, et le budget de temps virtuel expire
+    avant la capture — le navigateur rendait la main sans jamais ecrire le PNG.

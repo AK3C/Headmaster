@@ -1509,16 +1509,21 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       // LA FONTAINE EST DU DECOR QU'ON NE TRAVERSE PAS : c'est elle qui fait voir une
       // PLACE et non une cour.
       ok('... et la mare ne se traverse pas',
-        'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 16, 8),
-        v.liquide.size === 15 && ctx.djPassable(v, 16, 8) === false);
+        'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 5, 8),
+        v.liquide.size === 15 && ctx.djPassable(v, 5, 8) === false);
       /* LA RUE, ET LES ENSEIGNES. C'est tout ce qui separe quatre batiments d'un
        * VILLAGE : un chemin qu'on suit, et un panneau qui dit chez qui l'on entre avant
        * qu'on y soit. Ni l'un ni l'autre ne change le jeu — on marche sur la terre
        * battue comme sur l'herbe —, et c'est pour ca qu'il faut les controler ici :
        * rien d'autre ne les regarderait. */
-      ok('la rue traverse le bourg, et elle est praticable',
+      ok('la grand-rue traverse le bourg, et elle est praticable',
         'terre ' + v.chemin.size + ' · passable ' + ctx.djPassable(v, 15, 6),
-        v.chemin.size > 60 && ctx.djPassable(v, 15, 6) === true);
+        v.chemin.size > 25 && ctx.djPassable(v, 15, 6) === true);
+      // CHAQUE PORTE DONNE SUR LA RUE : une maison qu'on n'atteint pas est un decor.
+      ok('... et chaque porte y donne par une allee',
+        pnjs.map((a) => a.pnj + ':' + (v.chemin.has(a.x + ',' + (a.dir === 0 ? a.y + 1 : a.y - 1))
+          ? 'oui' : 'non')).join(' '),
+        pnjs.every((a) => v.chemin.has(a.x + ',' + (a.dir === 0 ? a.y + 1 : a.y - 1))));
       ok('... chaque maison porte son enseigne, sur sa facade',
         Object.keys(v.enseignes).length + ' enseignes · '
           + Object.keys(v.enseignes).map((c) => v.enseignes[c].mot).sort().join('/'),

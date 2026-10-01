@@ -2948,10 +2948,17 @@ function djReveille(e, qui, d) {
  * qu'on sache ou est Kecleon sans regarder. C'est tout ce qui distingue un lieu d'un
  * decor.
  */
-/* LE PLAN — UNE RUE, PAS QUATRE CARRES AUTOUR D'UN TROU. La premiere version posait
- * quatre blocs identiques aux quatre coins d'une pelouse : on y marchait, et ca ne
- * ressemblait a rien. Ce qui fait un village dans les vrais jeux n'est ni le nombre de
- * batiments ni leur taille, ce sont trois choses, et elles sont toutes ici :
+/* LE PLAN — UNE GRAND-RUE, PAS QUATRE CARRES AUTOUR D'UN TROU. La premiere version
+ * posait quatre blocs identiques aux quatre coins d'une pelouse : on y marchait, et ca ne
+ * ressemblait a rien. Trois plans ont ete dessines et photographies cote a cote (la
+ * croisee, la place en anneau, la grand-rue) ; c'est la troisieme qui se lit comme un
+ * village, et pour une raison qu'on ne voit qu'en les comparant : **une rue qu'on
+ * REMONTE raconte quelque chose, un carrefour non**. Les trois boutiques s'alignent du
+ * meme cote, on passe devant l'une pour aller a l'autre, et la guilde est AU BOUT —
+ * c'est la forme du bourg Tresor.
+ *
+ * Ce qui fait un village n'est ni le nombre de batiments ni leur taille, ce sont trois
+ * choses, et elles sont toutes ici :
  *
  *   — UNE RUE. Deux voies de terre battue (`=`) qui traversent le bourg, et une allee
  *     qui monte de chaque porte jusqu'a elles. On ne traverse plus une prairie en
@@ -2961,13 +2968,14 @@ function djReveille(e, qui, d) {
  *     a sa facade. Les quatre blocs d'avant n'appartenaient a personne — on entrait
  *     dans le premier venu, ce qui est exactement ce qu'on vient de corriger cote
  *     comptoir.
- *   — DES TAILLES DIFFERENTES. La guilde fait sept cases de large contre cinq aux
- *     boutiques : c'est le batiment ou l'on part a l'aventure, il doit se voir du bout
- *     de la rue. Quatre rectangles identiques se lisent comme un plan de masse.
+ *   — DES TAILLES DIFFERENTES. La guilde fait HUIT cases de large sur TROIS de haut
+ *     contre cinq sur deux aux boutiques, et elle est seule de son cote de la rue :
+ *     c'est le batiment ou l'on part a l'aventure, il doit se voir du bout du village.
+ *     Quatre rectangles identiques se lisent comme un plan de masse.
  *
- * ET LA MARE EST AU MILIEU, entre les deux voies : elle occupe le centre que personne
- * n'habite, et c'est elle qu'on contourne — un village s'organise autour de son point
- * d'eau.
+ * ET LA MARE EST EN CONTREBAS, de l'autre cote de la rue : elle occupe le coin que
+ * personne n'habite et donne au village un dehors — sans elle, la moitie basse du plan
+ * n'etait qu'une pelouse qu'on traverse.
  *
  *   #  mur (facade, cloture)      =  terre battue (la rue)      ~  l'eau
  *   .  herbe                      @  la ou l'equipe arrive
@@ -2976,19 +2984,19 @@ function djReveille(e, qui, d) {
 var DJ_BOURG_PLAN = [
   '###############################',
   '#.............................#',
-  '#..#####..........#####.......#',
-  '#..#####..........#####.......#',
-  '#....k..............p.........#',
-  '#....=..............=.........#',
+  '#..#####....#####....#####....#',
+  '#..#####....#####....#####....#',
+  '#....k........g........p......#',
+  '#....=........=........=......#',
   '#=============================#',
-  '#....=........~~~~~.=.........#',
-  '#....=...@....~~~~~.=.........#',
-  '#....=........~~~~~.=.........#',
-  '#=============================#',
-  '#....=..............=.........#',
-  '#....g..............w.........#',
-  '#..#####.........#######......#',
-  '#..#####.........#######......#',
+  '#.....@...............=.......#',
+  '#..~~~~~..............=.......#',
+  '#..~~~~~..............w.......#',
+  '#..~~~~~...........########...#',
+  '#..................########...#',
+  '#..................########...#',
+  '#.............................#',
+  '#.............................#',
   '#.............................#',
   '###############################',
 ];

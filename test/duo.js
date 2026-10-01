@@ -210,9 +210,9 @@ function jsonAmont(chemin) {
    * pour laquelle l'ami s'y promene sans une ligne de reseau de plus. On le verifie
    * ici, sur le vrai salon, parce que c'est le seul endroit qui le prouve. */
   ok('on arrive au bourg, et c est un etage comme un autre', e1.vu.etage.ville, 1);
-  ok('... la place fait 25 x 15 et porte sa fontaine',
+  ok('... le bourg fait 31 x 17 et porte sa mare',
     [e1.vu.etage.carte.w, e1.vu.etage.carte.h, (e1.vu.etage.liquide || []).length],
-    [25, 15, 9]);
+    [31, 17, 15]);
   ok('... les quatre comptoirs y tiennent boutique',
     (e1.vu.etage.acteurs || []).filter((a) => a.pnj).map((a) => a.pnj).sort(),
     ['boutique', 'depart', 'missions', 'stock']);
