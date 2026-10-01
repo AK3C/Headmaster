@@ -1544,3 +1544,22 @@ A lire avant de toucher a `public/jeu/*.js`.
   se met a PARLER tombait alors sur `e.journal` absent, **en emportant le banc entier**
   (872 controles qui ne s'executent plus, pour une ligne de journal). Le journal se cree,
   il ne se suppose pas.
+
+- **AU BOURG, LE TOUR VA DEUX FOIS PLUS VITE** (`DJ_VILLE_PART`, 1er octobre 2026). Les
+  deux cadences du donjon — 400 ms au calme, 1 500 en combat — sont reglees pour qu'on ait
+  le TEMPS DE VOIR : un coup qui part, un ennemi qui avance, un piege qui se declenche.
+  Sur une place ou rien de tout cela n'arrive, ce meme temps devient de l'attente : il y a
+  trente cases entre Kecleon et la guilde, et chacune coutait un demi-tour de donjon.
+  - **C'est un PLANCHER qu'on abaisse, pas une animation qu'on accelere.** Le pas glisse
+    sur la duree du tour (`djGlisse` lit `djCadence`, qui lit `djPlancher` ou
+    `djLiveDelai`) : la marche suit donc toute seule et reste aussi lisse. Rien d'autre a
+    toucher — et surtout pas `DJ_GLISSE_PART`, qui aurait donne un personnage qui arrive
+    avant son tour.
+  - **ET LE SALON SUIT SANS UNE LIGNE** : `plancher()` et `delaiLive()` de `lib/duo.js`
+    delegent aux regles. Le bourg en ligne va donc a la meme vitesse que celui de
+    l'arcade, ce qui est la moindre des choses pour un lieu que les deux joueurs
+    traversent ensemble.
+  - **LA BRANCHE `djDanger` RESTE ECRITE POUR LE BOURG** alors qu'il n'y a pas d'ennemi a
+    y croiser : le jour ou il s'y passera quelque chose, c'est cette ligne-la qui devra
+    decider, et une ville qui garderait sa cadence de promenade pendant un evenement
+    serait un defaut qu'on mettrait longtemps a nommer.

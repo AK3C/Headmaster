@@ -941,11 +941,33 @@ var DJ_PAS_CALME = 400;      // un tour, quand personne n'est en vue
  * le meme empilement qu'on venait de defaire. */
 var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
 
+/* AU BOURG, LE TOUR VA DEUX FOIS PLUS VITE. Les deux cadences du donjon sont reglees
+ * pour qu'on ait le TEMPS DE VOIR : un coup qui part, un ennemi qui avance, un piege qui
+ * se declenche. Sur une place ou il ne se passe rien de tout cela, ce meme temps devient
+ * de l'attente — on traverse trente cases pour aller de Kecleon a la guilde, et chacune
+ * coute un demi-tour de donjon.
+ *
+ * C'est un PLANCHER qu'on abaisse, pas une animation qu'on accelere : le pas glisse sur
+ * la duree du tour (`djGlisse` lit `djCadence`), donc la marche suit toute seule et reste
+ * aussi lisse. Rien d'autre a toucher.
+ *
+ * La branche `djDanger` reste ecrite pour le bourg alors qu'il n'y a pas d'ennemi a y
+ * croiser : le jour ou il s'y passera quelque chose — une scene, une alerte —, c'est
+ * cette ligne-la qui devra decider, et une ville qui garderait sa cadence de promenade
+ * pendant un evenement serait un defaut qu'on mettrait longtemps a nommer. */
+var DJ_VILLE_PART = 0.5;
+
 /** Le plus court qu'un tour puisse durer, ici et maintenant. */
-function djPlancher(e) { return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME; }
+function djPlancher(e) {
+  if (djEnVille(e) && !djDanger(e)) return Math.round(DJ_PAS_CALME * DJ_VILLE_PART);
+  return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME;
+}
 
 /** Le temps d'un battement, ici et maintenant. */
-function djLiveDelai(e) { return djDanger(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME; }
+function djLiveDelai(e) {
+  if (djEnVille(e) && !djDanger(e)) return Math.round(DJ_LIVE_CALME * DJ_VILLE_PART);
+  return djDanger(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME;
+}
 
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {

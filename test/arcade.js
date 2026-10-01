@@ -1556,6 +1556,22 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       // ET LA PORTE EST SUR SA MAISON : c'est elle que le dessin encadre.
       ok('... et la porte tombe bien sur sa facade',
         v.maisons.every((m) => m.porte >= m.x && m.porte < m.x + m.w), true);
+
+      /* ET LE TOUR Y VA DEUX FOIS PLUS VITE. Les cadences du donjon sont reglees pour
+       * qu'on ait le TEMPS DE VOIR — un coup qui part, un ennemi qui avance. Sur une
+       * place ou rien de tout cela n'arrive, ce meme temps est de l'attente : trente
+       * cases de Kecleon a la guilde, chacune a un demi-tour de donjon. */
+      ok('au bourg, le tour va deux fois plus vite',
+        'plancher ' + ctx.djPlancher(v) + ' · battement ' + ctx.djLiveDelai(v),
+        ctx.djPlancher(v) === Math.round(ctx.DJ_PAS_CALME / 2)
+          && ctx.djLiveDelai(v) === Math.round(ctx.DJ_LIVE_CALME / 2));
+      /* ET LE DONJON N'A PAS BOUGE : c'est le bourg qu'on accelere, pas le jeu. Sur un
+       * etage NU — pas d'ennemi en vue, pas de coup recent —, sinon on mesurerait la
+       * cadence de combat et le controle passerait au vert pour la mauvaise raison. */
+      const nu = { acteurs: [], tour: 0 };
+      ok('... et le donjon garde la sienne',
+        'plancher ' + ctx.djPlancher(nu) + ' · battement ' + ctx.djLiveDelai(nu),
+        ctx.djPlancher(nu) === ctx.DJ_PAS_CALME && ctx.djLiveDelai(nu) === ctx.DJ_LIVE_CALME);
       // ON RENTRE SOIGNE : revenir d'une descente a trois PV et devoir y retourner ainsi
       // serait une punition de plus apres celle qu'on vient de prendre.
       ok('... on rentre soigne et les PP refaits',
@@ -6867,10 +6883,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + ' · sur Water : ' + sec({ tenu: { t: 'echarpe', ty: 'Water' } }),
         Math.abs(sec({ tenu: { t: 'echarpe', ty: 'Fire' } }) / nu - 1.2) < 0.04
           && sec({ tenu: { t: 'echarpe', ty: 'Water' } }) === nu);
-      ok('le grelot de soin ramene la regeneration de douze tours a six',
-        ctx.djTenuRegen({}) + ' -> ' + ctx.djTenuRegen({ tenu: { t: 'grelot' } }),
-        ctx.djTenuRegen({}) === ctx.DJ_REGEN
-          && ctx.djTenuRegen({ tenu: { t: 'grelot' } }) === 6);
+      /* LE GRELOT A CHANGE DE SENS EN MEME TEMPS QUE LE REPOS (1er octobre 2026). Il
+       * raccourcissait la REGENERATION AU TOUR, qui n'existe plus ; il double maintenant
+       * ce que l'escalier rend. Le controle suit la regle, pas son ancien nom —
+       * `djTenuRegen` n'existe plus et ce banc l'appelait encore, ce qui le faisait
+       * tomber tout entier. */
+      ok('le grelot de soin double ce que l escalier rend',
+        ctx.djTenuRepos({}) + ' -> ' + ctx.djTenuRepos({ tenu: { t: 'grelot' } }),
+        ctx.djTenuRepos({}) === ctx.DJ_REPOS_PV
+          && Math.abs(ctx.djTenuRepos({ tenu: { t: 'grelot' } }) - ctx.DJ_REPOS_PV * 2) < 1e-9);
     }
 
     /* LES DEUX QU'ON NE DISTRIBUE PAS, ET POURQUOI. Les lunettes (« ne ratent plus »)
