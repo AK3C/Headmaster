@@ -167,6 +167,10 @@ function duoApplique(b, complet) {
    * que `djVilleSuit` lit pour lever la fenetre, et il ne doit se lever qu'une fois (la
    * signature contient `t0`). */
   e.ville = b.ville ? 1 : 0;
+  // L'ARENE ET SON COFFRE : deux champs, et le reste du bulletin fait le travail — la
+  // salle du gardien est une carte comme une autre, c'est bien tout l'interet.
+  e.arene = b.arene ? 1 : 0;
+  e.coffre = b.coffre || null;
   if (b.comptoir) { e.comptoir = b.comptoir; e.comptoir.t0 = ici - (b.comptoir.age || 0); }
   else e.comptoir = null;
   e.flottants = duoDate(b.flottants, ici);

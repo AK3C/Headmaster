@@ -2705,6 +2705,11 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
       var ob = (typeof djSolEn === 'function') ? djSolEn(e, x, y) : null;
       if (ob) djObjetRend(g, ob, ox + x * t, oy + y * t, t, vis);
       if (x === e.escalier.x && y === e.escalier.y) djEscalier(g, ox + x * t, oy + y * t, t, vis);
+      // LE COFFRE DU GARDIEN, a la place des marches : dans l'arene il n'y en a pas, et
+      // c'est lui qu'on cherche des yeux une fois le combat fini.
+      if (e.coffre && !e.coffre.pris && e.coffre.x === x && e.coffre.y === y) {
+        djCoffreRend(g, ox + x * t, oy + y * t, t, vis);
+      }
     }
   }
   if (mares.length) djMare(g, e, P, mares, ox, oy, t);
@@ -2991,6 +2996,47 @@ function djMaisonRend(g, m, ox, oy, t, hh) {
     g.lineTo(mx, my2 - t * 0.26);
     g.closePath(); g.fill();
   });
+  g.restore();
+}
+
+/**
+ * LE COFFRE DU GARDIEN. Il remplace l'escalier dans l'arene — c'est la sortie —, donc il
+ * doit se voir de l'autre bout de la salle et par-dessus le combat qui vient de s'y
+ * dérouler : un halo doré, une caisse cerclée, un fermoir.
+ *
+ * IL RESPIRE. Un objet pose sur une case se confond avec le decor au bout de trois
+ * secondes ; ce qu'on cherche des yeux doit BOUGER. Le battement vient de `DJ_ANIM`,
+ * c'est-a-dire du dessin : aucune horloge a tenir d'accord avec le salon.
+ */
+function djCoffreRend(g, px, py, t, vis) {
+  var b = Math.sin(DJ_ANIM * 0.08) * 0.5 + 0.5;
+  var cx = px + t / 2, cy = py + t * 0.58;
+  g.save();
+  // LE HALO : c'est lui qu'on voit de loin, avant la caisse elle-meme.
+  var h = g.createRadialGradient(cx, cy, 0, cx, cy, t * (0.75 + b * 0.12));
+  h.addColorStop(0, 'rgba(255,214,110,' + (vis ? 0.4 + b * 0.18 : 0.12) + ')');
+  h.addColorStop(1, 'rgba(255,190,70,0)');
+  g.fillStyle = h;
+  g.beginPath(); g.arc(cx, cy, t * (0.75 + b * 0.12), 0, 6.3); g.fill();
+  var l = t * 0.56, ht = t * 0.4;
+  var x0 = cx - l / 2, y0 = cy - ht * 0.62 - b * t * 0.03;
+  // l'ombre portee : sans elle la caisse flotte
+  g.fillStyle = 'rgba(0,0,0,.35)';
+  g.beginPath(); g.ellipse(cx, py + t * 0.86, l * 0.5, t * 0.1, 0, 0, 6.3); g.fill();
+  // le corps, puis le couvercle bombe
+  g.fillStyle = vis ? '#8a5a2e' : '#4a3320';
+  g.fillRect(x0, y0 + ht * 0.34, l, ht * 0.66);
+  g.fillStyle = vis ? '#a06a36' : '#563b26';
+  g.beginPath();
+  g.moveTo(x0, y0 + ht * 0.38);
+  g.quadraticCurveTo(cx, y0 - ht * 0.22, x0 + l, y0 + ht * 0.38);
+  g.closePath(); g.fill();
+  // LES CERCLES D'OR, et le fermoir : c'est ce qui en fait un coffre et non une caisse.
+  g.fillStyle = vis ? '#e8c33c' : '#7a6726';
+  g.fillRect(x0, y0 + ht * 0.3, l, Math.max(1, t * 0.05));
+  g.fillRect(x0 + l * 0.42, y0 + ht * 0.12, l * 0.16, ht * 0.62);
+  g.fillStyle = vis ? '#5a4a18' : '#3a3012';
+  g.fillRect(x0 + l * 0.46, y0 + ht * 0.36, l * 0.08, ht * 0.14);
   g.restore();
 }
 

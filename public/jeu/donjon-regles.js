@@ -1194,6 +1194,14 @@ function djAgit(e, a, choix) {
     // `djPassable` et non `djLibre` : on voit par-dessus une mare, on ne marche pas
     // dedans. Sans cette distinction, les heros traversaient la lave.
     if (!djPassable(e, nx, ny)) return;
+    /* LE COFFRE S'OUVRE EN MARCHANT DEDANS, comme tout le reste du jeu — le dormeur,
+     * Kecleon, les comptoirs du bourg, l'attaque normale. Il n'est pas un acteur, d'ou ce
+     * test a part, et il passe AVANT celui des acteurs : rien ne se tient dessus, mais
+     * l'ordre dit ce qui compte. */
+    if (e.coffre && !e.coffre.pris && e.coffre.x === nx && e.coffre.y === ny) {
+      djCoffreOuvre(e, a);
+      return;
+    }
     var la = djActeurEn(e, nx, ny);
     if (la) {
       // MARCHER DANS UN DORMEUR LE REVEILLE, et c'est le seul geste pour le faire : on
@@ -1608,9 +1616,12 @@ function djFrappe(e, a, c, mv) {
     // endroit ou un ennemi tombe sous un coup de l'equipe, des deux cotes du reseau.
     if (recolte) djMissionTue(e, c);
     if (c.boss) {
-      e.fini = 'gagne';
-      djDit(e, 'Le gardien de l\'étage est tombé. Le donjon est bouclé !', 'bien');
-      djSolde(e, true);
+      /* IL TOMBE, ET LA DESCENTE N'EST PAS FINIE. Elle l'etait dans la seconde : l'ecran
+       * de fin surgissait sur le dernier coup, et le tresor du donjon n'existait pas. Un
+       * coffre s'ouvre maintenant la ou il se tenait, et c'est LUI la sortie — on repart
+       * avec ce qu'on etait venu chercher, ou l'on reste souffler dans la salle. */
+      djDit(e, 'Le gardien de l\'étage est tombé !', 'bien');
+      djCoffrePose(e, c);
     }
   }
 }
@@ -3452,14 +3463,31 @@ function djSolde(e, gagne) {
      * mission « retrouver » sur deux le rend recrutable, et c'est `djPerdu` qui l'ecrit
      * sur lui — cette boucle-la n'a pas la mission sous la main. */
     if (a.perdu && !a.garde) return;
-    if (av && av.n >= a.niveau) return;
+    /* L'EXPERIENCE SE GARDE MEME QUAND LE NIVEAU N'A PAS BOUGE, et c'est un trou qu'on
+     * ne voyait pas : la condition etait `av.n >= a.niveau`, donc une descente entiere
+     * bouclee SANS passer de niveau n'ecrivait RIEN — ni le niveau (le meme), ni les
+     * deux cents points d'experience gagnes en chemin. Plus on monte, plus les paliers
+     * sont longs (`djSeuil` est en puissance 1,55) et plus ce cas devient le cas
+     * ORDINAIRE : au niveau 30 on peut boucler deux donjons sans voir le compteur
+     * changer, et l'on repartait a chaque fois de l'experience d'avant.
+     *
+     * On n'ecrase donc que ce qui est MOINS AVANCE : un niveau plus haut gagne, et a
+     * niveau egal c'est l'experience qui tranche. Un Pokemon repris plus bas (on peut
+     * redescendre un vieux donjon depuis le bourg) ne redescend jamais. */
+    if (av && (av.n > a.niveau
+      || (av.n === a.niveau && (av.xp || 0) >= (a.xp || 0)))) return;
+    var monte = !av || a.niveau > av.n;
     eq[a.espece] = { n: a.niveau, xp: a.xp || 0, s: (a.shiny || (av && av.s)) ? 1 : 0 };
     /* LE DORMEUR REVEILLE S'INSCRIT ICI, et pas ailleurs : c'est le seul moment ou l'on
      * sait que le donjon est boucle. Il est annonce comme une RECRUE et non comme un
      * niveau pris — « rejoint l'équipe » et « niv. 12 → 14 » ne se lisent pas pareil, et
      * c'est la ligne qu'on cherche sur la carte de fin. */
     if (a.recrue) e.gains.recrues.push({ i: a.espece, nom: a.nom, n: a.niveau, neuf: !av });
-    else e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
+    // LA CARTE DE FIN NE LISTE QUE CE QUI A MONTE : une ligne « niv. 14 → 14 » pour dire
+    // qu'on a garde son experience serait du bruit sur l'ecran qu'on lit le plus.
+    else if (monte) {
+      e.gains.niveaux.push({ i: a.espece, nom: a.nom, n: a.niveau, avant: av ? av.n : 0 });
+    }
   });
   /* LE SAC SE GARDE QUAND ON BOUCLE — et il est VIDE quand on tombe, `djPerteEncaisse`
    * s'en etant charge dans la branche du dessus. Jusqu'a l'objectif 10 cette ligne n'etait
@@ -5426,7 +5454,191 @@ function djToutJoignable(e, depart) {
 function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 10); }
 function djProfondeur(palier) { return 1 + (Math.max(1, palier || 1) - 1) * 3; }
 
+/* ============================================= L'ARENE DU GARDIEN ============
+ * L'ETAGE DU GARDIEN N'EST PAS UN ETAGE. Il etait fabrique comme les autres — sept
+ * salles, des couloirs, neuf habitants, des pieges, un marchand — et le gardien attendait
+ * quelque part dedans : on arrivait au bout d'un donjon de dix etages pour refaire une
+ * onzieme fois la meme chose, chercher la derniere salle, et tomber sur le boss par
+ * hasard au detour d'un couloir. Dans les vrais jeux, la derniere porte donne sur UNE
+ * SALLE, et il est en face.
+ *
+ * CE QU'ELLE N'A PAS, et c'est la moitie de ce qui la fait : pas de couloirs, pas de
+ * pieges, pas d'objets au sol, pas de tas de Poke, pas de marchand, pas de dormeur, pas
+ * de salle monstre, pas d'escalier — et **aucun habitant** en dehors du gardien et de
+ * ses sbires. Un seul de ces oublis et l'arene redevient un etage ou le boss habite.
+ *
+ * ELLE EST ECLAIREE D'UN COUP (`e.vu.fill(1)`). On n'explore pas une arene : on y entre,
+ * on le voit, on sait ce qu'on a a faire. Le brouillard aurait rendu les trois premiers
+ * tours a chercher ou il se tient — exactement ce qu'on vient de supprimer.
+ *
+ * ET LA SORTIE EST LE COFFRE, pas un escalier : on ne quitte pas la salle du gardien par
+ * une trappe, on repart avec ce qu'on est venu chercher (`djCoffre*`).
+ */
+var DJ_ARENE_L = 15;       // la salle, en cases, murs non compris
+var DJ_ARENE_H = 11;
+
+/** CET ETAGE EST-IL CELUI DU GARDIEN ? La question etait ecrite en toutes lettres a
+ *  l'endroit ou l'on posait le boss ; elle se pose maintenant AVANT de fabriquer la
+ *  carte, donc elle a besoin d'un nom. */
+function djEstBoss(e, etage) {
+  if (!e) return false;
+  return e.dernier ? etage >= e.dernier : (etage % 12 === 0);
+}
+
+function djArene(e, etage) {
+  var graine = e.graine + etage * 7919;
+  var l = DJ_ARENE_L, h = DJ_ARENE_H, w = l + 4, ht = h + 4;
+  var mur = new Uint8Array(w * ht);
+  mur.fill(1);
+  var sx = 2, sy = 2;
+  for (var y = sy; y < sy + h; y++) {
+    for (var x = sx; x < sx + l; x++) mur[y * w + x] = 0;
+  }
+  e.carte = { w: w, h: ht, mur: mur, salles: [{ x: sx, y: sy, w: l, h: h }] };
+  e.vu = new Uint8Array(w * ht);
+  e.vu.fill(1);
+  e.etage = etage;
+  e.descend = false;
+  e.arene = 1;
+  e.flottants = []; e.coups = []; e.traits = [];
+  e.biome = djBiome(e.palier || 1);
+  e.meteo = djMeteoDe(e.graine, etage);
+  e.liquide = new Set();
+  e.pieges = {};
+  e.sol = {};
+  e.sous = {};
+  e.boutique = null;
+  e.salleMonstre = null;
+  e.coffre = null;
+  e.murTombe = 0;
+  e.revele = true;
+  // PAS D'ESCALIER : la sortie est le coffre. Hors de la carte, donc `djFinEtage` ne
+  // trouvera jamais personne dessus — c'est lui qui fait descendre, et on ne descend plus.
+  e.escalier = { x: -9, y: -9 };
+  djEquipe(e).forEach(function (a) { a.statut = null; djCransRaz(a); djTalentRaz(a); });
+  djFeux(e);
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
+  e.acteurs = joueurs;
+  // L'EQUIPE ENTRE PAR LE BAS, le gardien attend EN HAUT : on se fait face, et la
+  // distance qui les separe est la seule chose qu'on ait a parcourir.
+  var ex = sx + Math.floor(l / 2), ey = sy + h - 1;
+  joueurs.forEach(function (a, i) {
+    var places = [{ x: ex, y: ey }]
+      .concat(djAutour(e.carte, ex, ey).filter(function (q) { return djPassable(e, q.x, q.y); }));
+    var p = places[Math.min(i, places.length - 1)];
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.choix = null;
+  });
+  djRepos(e, etage);
+  e.sac = e.sac || [];
+  e.argent = e.argent || 0;
+  e.boss = null;
+  var b = djBoss(e, etage);
+  if (b) {
+    b.x = ex; b.y = sy + 1; b.ax = b.x; b.ay = b.y;
+    b.dir = 0;                       // il regarde la porte par ou l'on arrive
+    e.acteurs.push(b);
+    e.boss = b;
+    /* SES SBIRES, un de plus tous les quatre paliers — et c'est la SEULE exception a
+     * « il est seul ». Ils se posent en demi-cercle devant lui : dans un couloir on les
+     * prenait un par un, dans une arene il faut que leur position dise qu'ils le
+     * protegent, sinon ce sont des ennemis de plus poses au hasard. */
+    var gardes = djBossForce(e.palier).gardes;
+    var places2 = [];
+    for (var gy = sy; gy < sy + h; gy++) {
+      for (var gx = sx; gx < sx + l; gx++) {
+        if (!djPassable(e, gx, gy) || djActeurEn(e, gx, gy)) continue;
+        if (gy > b.y + 3) continue;             // devant lui, pas au fond de la salle
+        places2.push({ x: gx, y: gy, d: djD2(gx, gy, b.x, b.y) });
+      }
+    }
+    places2.sort(function (u, v) { return u.d - v.d; });
+    places2.forEach(function (q) {
+      if (gardes <= 0 || djActeurEn(e, q.x, q.y)) return;
+      var g = djEnnemi(e, 1);        // a hauteur du PREMIER etage : ce sont des sbires
+      if (!g) { gardes = 0; return; }
+      g.x = q.x; g.y = q.y; g.ax = q.x; g.ay = q.y;
+      g.garde = true;
+      e.acteurs.push(g); gardes--;
+    });
+  }
+  return e;
+}
+
+/* ================================================ LE COFFRE DU GARDIEN =======
+ * ON NE REPART PAS LES MAINS VIDES. Le gardien tombait et la descente se concluait dans
+ * la seconde : l'ecran de fin surgissait sur le dernier coup, et le tresor du donjon
+ * n'existait pas — on rentrait avec ce qu'on avait ramasse en chemin, exactement comme
+ * si l'on avait pris l'escalier. Dans les vrais jeux, la salle du gardien garde quelque
+ * chose, et c'est ce qu'on etait venu chercher.
+ *
+ * LE COFFRE EST LA SORTIE. Il apparait la ou le gardien se tenait, on marche dedans —
+ * comme on reveille un dormeur, comme on paie Kecleon, comme on aborde un comptoir : le
+ * donjon entier se joue au pas —, et c'est CE geste-la qui boucle la descente. Tant
+ * qu'on ne l'a pas pris, la salle reste ouverte : on peut ramasser ce qui traine et
+ * souffler.
+ */
+var DJ_COFFRE_BASE = 180;      // ce que rapporte le coffre au palier 1
+var DJ_COFFRE_PALIER = 70;     // ... et par palier de plus
+var DJ_COFFRE_OBJETS = 2;      // combien d'objets il contient
+
+/** CE QU'IL Y A DEDANS. Tire sur la graine de la descente, donc identique des deux cotes
+ *  du reseau — un coffre qui ne rendrait pas la meme chose aux deux joueurs serait la
+ *  pire des pannes, celle ou les deux ecrans ne racontent plus la meme partie. */
+function djCoffreTresor(e) {
+  var p = Math.max(1, Math.round((e && e.palier) || 1));
+  var alea = djGraine(((e && e.graine) || 7) + 60013 + p);
+  var objets = [];
+  for (var i = 0; i < DJ_COFFRE_OBJETS; i++) {
+    objets.push(DJ_TIRAGE[Math.floor(alea() * DJ_TIRAGE.length)]);
+  }
+  return { argent: DJ_COFFRE_BASE + DJ_COFFRE_PALIER * (p - 1), objets: objets };
+}
+
+/** LE COFFRE S'OUVRE A LA PLACE DU GARDIEN, a l'instant ou il tombe. */
+function djCoffrePose(e, b) {
+  if (!e || e.coffre) return false;
+  var x = b ? b.x : 0, y = b ? b.y : 0;
+  if (!djPassable(e, x, y)) {
+    var s = (e.carte.salles && e.carte.salles[0]) || { x: 1, y: 1, w: 1, h: 1 };
+    var c = djCentre(s);
+    x = c.x; y = c.y;
+  }
+  e.coffre = { x: x, y: y, t0: Date.now() };
+  djDit(e, 'Un coffre est apparu là où il se tenait.', 'bien');
+  return true;
+}
+
+/**
+ * ON L'OUVRE EN MARCHANT DEDANS, et ca conclut la descente. L'argent et les objets
+ * entrent AVANT `djSolde` : c'est lui qui recopie le sac et l'argent dans la sauvegarde,
+ * poses apres, le tresor serait reste dans la partie qu'on vient de quitter.
+ */
+function djCoffreOuvre(e, a) {
+  if (!e || !e.coffre || e.coffre.pris) return false;
+  e.coffre.pris = 1;
+  var t = djCoffreTresor(e);
+  e.argent = Math.max(0, Math.round(e.argent || 0)) + t.argent;
+  var noms = [];
+  t.objets.forEach(function (id) {
+    var o = djObjetNeuf(id);
+    if (!o) return;
+    // SAC PLEIN, L'OBJET N'EST PAS PERDU : il n'y a plus d'etage apres celui-ci, le
+    // laisser au sol reviendrait a le jeter. Il part au stockage avec le reste.
+    if ((e.sac || []).length < DJ_SAC_CASES) { e.sac.push(o); noms.push(djObjetNom(o)); }
+    else { e.horsSac = (e.horsSac || []).concat([o]); noms.push(djObjetNom(o) + ' (gardé)'); }
+  });
+  djDit(e, 'Le trésor du donjon : ' + t.argent + ' P'
+    + (noms.length ? ' et ' + noms.join(', ') : '') + '.', 'bien');
+  if (a) djFlotte(e, a, '+' + t.argent + ' P', '#ffd166', Date.now(), -0.4, 1);
+  e.fini = 'gagne';
+  djDit(e, 'Le donjon est bouclé — retour au bourg.', 'bien');
+  djSolde(e, true);
+  return true;
+}
+
 function djPose(e, etage) {
+  // L'ETAGE DU GARDIEN N'EST PAS UN ETAGE : il a sa salle, et rien d'autre dedans.
+  if (djEstBoss(e, etage)) return djArene(e, etage);
   var graine = e.graine + etage * 7919;
   var c = djCarte(graine, 46, 34);
   e.carte = c;
@@ -5491,72 +5703,12 @@ function djPose(e, etage) {
   djSousPose(e, etage, alea);
   e.salleMonstre = null;
   e.boss = null;
-  // LE DOUZIEME ETAGE EST UNE FIN : un boss, seul dans la derniere salle, et rien
-  // d'autre a y faire que le battre. Les etages ordinaires, eux, se peuplent au hasard.
-  // LE DERNIER ETAGE D'UNE DESCENTE EST UNE FIN. En crawler, `dernier` dit lequel :
-  // le donjon a une longueur, et son boss l'attend au bout. Sans lui (mode libre), on
-  // retombe sur la roue des douze.
-  if (e.dernier ? etage >= e.dernier : etage % 12 === 0) {
-    var b = djBoss(e, etage);
-    if (b) {
-      /* OU IL SE TIENT. Au centre de sa salle, un cran a cote si l'escalier y est —
-       * mais ce cran pouvait tomber sur un mur, et le gardien etait alors abandonne
-       * SANS UN MOT : une descente sur quatre se terminait sans combat final (mesure :
-       * 15 etages finaux sur 20 en avaient un). On balaie donc la salle jusqu'a trouver
-       * une place, et l'on n'y renonce que si elle est pleine. */
-      var sb = c.salles[c.salles.length - 1] || c.salles[0];
-      var cb = djCentre(sb);
-      var place = null;
-      for (var by = sb.y; by < sb.y + sb.h && !place; by++) {
-        for (var bx = sb.x; bx < sb.x + sb.w && !place; bx++) {
-          // on garde la case libre la plus proche du centre
-          if (bx === e.escalier.x && by === e.escalier.y) continue;
-          if (!djPassable(e, bx, by) || djActeurEn(e, bx, by)) continue;
-          if (!place || djD2(bx, by, cb.x, cb.y) < djD2(place.x, place.y, cb.x, cb.y)) {
-            place = { x: bx, y: by };
-          }
-        }
-      }
-      b.x = place ? place.x : cb.x; b.y = place ? place.y : cb.y;
-      b.ax = b.x; b.ay = b.y;
-      if (place) {
-        e.acteurs.push(b); e.boss = b;
-        /* SES GARDES, un de plus tous les quatre paliers. C'est Team Skull — Skuntank
-         * ne se bat jamais seul, ses deux Smogogo font la moitie du probleme — puis
-         * Dusknoir et ses QUATRE Sableye en haut de la Tour du Temps. Ils sont poses
-         * AUTOUR de lui, dans sa salle : ailleurs ils ne seraient que des ennemis de
-         * plus sur un etage qui en compte deja neuf.
-         *
-         * Ce sont des SBIRES, pas des seconds : ils naissent au niveau du PREMIER etage
-         * du donjon, celui qu'on dominait en arrivant. Mesure faite, quatre ennemis a la
-         * hauteur de l'equipe autour d'un gardien tuent en UN tour — ce n'est plus un
-         * combat. A hauteur de pietaille, on tient deux tours au contact de tout le
-         * monde, ce qui veut dire qu'on gagne en ne restant pas au contact de tout le
-         * monde : on les prend dans le couloir, un par un, comme dans le vrai jeu. */
-        var gardes = djBossForce(e.palier).gardes;
-        /* Les places de la salle, de la plus proche du gardien a la plus lointaine. Se
-         * limiter a ses huit voisines en perdait un ou deux des qu'il se tenait pres
-         * d'un mur : ils doivent etre AUTOUR de lui, pas colles a lui. */
-        var places = [];
-        for (var gy = sb.y; gy < sb.y + sb.h; gy++) {
-          for (var gx = sb.x; gx < sb.x + sb.w; gx++) {
-            if (gx === e.escalier.x && gy === e.escalier.y) continue;
-            if (!djPassable(e, gx, gy) || djActeurEn(e, gx, gy)) continue;
-            places.push({ x: gx, y: gy, d: djD2(gx, gy, b.x, b.y) });
-          }
-        }
-        places.sort(function (u, v) { return u.d - v.d; });
-        places.forEach(function (q) {
-          if (gardes <= 0 || djActeurEn(e, q.x, q.y)) return;
-          var g = djEnnemi(e, 1);          // ... d'ou le `1` : le niveau du premier etage
-          if (!g) { gardes = 0; return; }
-          g.x = q.x; g.y = q.y; g.ax = q.x; g.ay = q.y;
-          g.garde = true;
-          e.acteurs.push(g); gardes--;
-        });
-      }
-    }
-  }
+  /* LE GARDIEN N'EST PLUS POSE ICI. Il l'etait, au fond de la derniere salle d'un etage
+   * ordinaire — avec ses pieges, son marchand et ses neuf habitants autour. Depuis le
+   * 1er octobre 2026 son etage est une ARENE (`djArene`), fabriquee avant celui-ci :
+   * `djPose` lui rend la main en tete de fonction, et tout ce qui suit ne tourne donc que
+   * sur un etage ordinaire. */
+  e.boss = null;
   var combien = Math.min(3 + etage, 9);
   for (var i = 0; i < combien && DJ_MONDE; i++) {
     var salle = c.salles[1 + Math.floor(alea() * Math.max(1, c.salles.length - 1))];
