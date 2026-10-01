@@ -148,6 +148,71 @@ A lire avant de toucher a `public/jeu/*.js`.
   sinon elle serait un coup dans le vide. Et un tir de plus d'une case pose un TRAIT
   (`djTrait` / `e.traits`) qui court du tireur a sa cible : l'elan du lanceur ne se voit
   pas a six cases, l'impact eclosait sans qu'on sache d'ou il venait.
+- **SEPT GESTES, ET C'EST LA PORTEE QUI CHOISIT.** Les 262 attaques partageaient UN
+  effet : un anneau qui s'ouvre et six eclats a la couleur du type. Charge,
+  Lance-Flammes, Seisme et Danse-Lames se jouaient donc exactement pareil — la couleur
+  changeait, le geste jamais —, et la seule chose qui disait ce qui venait de frapper
+  etait la ligne de journal, qui defile. Le choix se lit sur **`mv.portee`**, pas sur le
+  type : elle est deja dans la table, elle est deja ce qui explique la puissance d'une
+  attaque, et c'est elle qu'on voit a l'ecran. Le mappage n'a donc coute aucune donnee a
+  saisir (`djGesteLance` / `djGesteImpact`, `donjon-regles.js`). Le type ne departage
+  que les coups au CONTACT, ou il ne reste rien d'autre pour le faire.
+
+  | ce qui PART du lanceur | quand |
+  |---|---|
+  | **cone** | `FLANCS`, et le contact d'un type qui souffle (Feu, Glace, Poison, Eau, Dragon, Fee, Spectre) |
+  | **rayon** | `LIGNE`, `DEUX` — en zigzag recalcule 11 fois par seconde si le type est Electrik |
+  | **onde** | `SALLE`, `SALLETOUS`, `VOISINS` |
+  | rien | le contact : l'elan du sprite suffit, un effet de depart sur la case d'a cote ferait double emploi |
+
+  | ce qui ARRIVE sur la cible | quand |
+  |---|---|
+  | **griffure** | un coup physique au contact — trois balafres decalees de 50 ms |
+  | **onde au sol** | Roche, Sol, Acier : deux anneaux ecrases a hauteur de l'ombre, et des eclats qui sautent |
+  | **spirale** | `cat === 'sta'` : elle MONTE en or, DESCEND en rouge pale, et se joue **sur soi** |
+  | **eclat** | le defaut — l'effet d'avant, pour les coups speciaux a distance |
+
+  Quatre choses qui ne se devinent pas :
+  - **deux couches, et c'est ce qui evite de dessiner huit fois la meme chose.** Ce qui
+    PART est pose une fois par attaque (`djLance`, appele depuis `djAgit` — le seul
+    endroit qui connait TOUTES les cibles) ; ce qui ARRIVE est pose par cible, dans
+    `djFrappe`. Une Seisme a donc UNE onde et cinq impacts, et non cinq ondes
+    superposees. C'est aussi pour cela qu'un cone va jusqu'a la cible la plus LOIN :
+    s'arreter a la premiere montrerait un souffle plus court que ce qu'il vient de
+    bruler ;
+  - **l'onde BALAIE**, et les impacts sont echelonnes a sa vitesse (`djImpactQuand`,
+    `DJ_ONDE_PAS`) : la case collee au lanceur s'allume tout de suite, le fond de la
+    salle quand l'onde lui arrive dessus. Huit impacts allumes ensemble ne disent pas
+    d'ou ils viennent — c'etait tout le defaut. `c.touche` suit l'impact et non le
+    depart du coup, sinon le fond de la piece clignote un quart de seconde trop tot ;
+  - **tout voyage en ligne sans toucher a `lib/duo.js`.** `e.coups` est deja diffuse, et
+    `vieillit` / `duoDate` recopient les champs un a un : un geste ajoute arrive chez
+    l'ami tel quel. C'est la raison pour laquelle l'onde est rangee dans `e.coups` (sur
+    la case du lanceur) au lieu d'avoir sa propre liste — une liste neuve aurait demande
+    deux fichiers de plus. La file est passee de 12 a **16** : une attaque de salle pose
+    une onde et jusqu'a neuf impacts, et a douze l'onde du coup suivant chassait les
+    impacts du precedent (des cibles qui clignotent sans que rien ne les touche) ;
+  - **la spirale se joue MEME SUR SOI**, et c'est tout son interet. Le `djCoup` d'avant
+    etait saute quand la cible etait le lanceur — a juste titre, un impact sur sa propre
+    case se lit comme un coup encaisse. Une Danse-Lames etait donc un tour ou il ne se
+    passait rien a l'ecran. Une spirale, elle, ne ressemble pas a un coup. Le
+    CLIGNOTEMENT, lui, reste reserve a ce qu'on encaisse.
+
+  Le **critique** n'est pas un huitieme geste : il se pose PAR-DESSUS celui qu'on joue
+  (`djCritRend`) — un eclair blanc tres court et neuf fractures qui filent. Il ne se
+  voyait qu'a la couleur du nombre, et deux ors voisins (le sien, celui du « super
+  efficace ») ne se distinguent pas au-dessus d'une tete de quarante pixels.
+
+  **Ou ca se verifie** : le mappage et l'echelonnement dans `test/duo.js` (il charge
+  deja les deux fichiers dans la meme portee que le salon), le DESSIN dans
+  `test/gestes-attaque.html` — une page qui appelle le vrai `djGesteRend` sur des coups
+  fabriques, avec un `t0` pose dans le passe pour choisir l'image a photographier
+  (chrome-headless-shell n'execute aucun `rAF`). `test/maquettes-attaques.html`, lui,
+  est l'ATELIER : les huit propositions d'origine, qui ne tournent pas dans le jeu.
+  Piege du canvas, verrouille par le banc : chaque geste pose `globalAlpha`, `lineCap`,
+  des rotations — un `save()`/`restore()` encadre chacun, et une seule valeur laissee
+  derriere repeint la moitie de l'etage en translucide.
+
 - **LES DEGATS SUIVENT LA FORMULE DE DONJON MYSTERE, pas celle des jeux principaux.**
   Celle d'Explorers of Sky, telle que la rendent les demonteurs de la ROM :
 
