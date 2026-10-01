@@ -150,6 +150,11 @@ function duoApplique(b, complet) {
    * cette ligne, le monde serait gele chez le joueur concerne sans que rien ne s'ouvre
    * pour le degeler. */
   if (b.oubli) { e.oubli = b.oubli; e.oubli.t0 = ici - (b.oubli.age || 0); } else e.oubli = null;
+  /* LE DIALOGUE — meme traitement encore. Son `t0` ne sert qu'au delai de secours (le
+   * texte avance seul si personne ne tape) ; la machine a ecrire, elle, est datee
+   * LOCALEMENT par `djBulleRend`, et c'est voulu : une page arrivee avec deux secondes
+   * d'horloge en travers s'afficherait deja ecrite en entier, ou jamais. */
+  if (b.bulle) { e.bulle = b.bulle; e.bulle.t0 = ici - (b.bulle.age || 0); } else e.bulle = null;
   e.flottants = duoDate(b.flottants, ici);
   e.coups = duoDate(b.coups, ici);
   e.traits = duoDate(b.traits, ici);
