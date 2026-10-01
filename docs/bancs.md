@@ -54,6 +54,31 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   que **PUT** depuis Chrome 111 (en GET il rend une phrase d'erreur en texte brut, et
   `JSON.parse` meurt dessus), il faut `--no-sandbox` ici, et `WebSocket` est un global de
   Node depuis la 22 — rien a installer.
+- **`bin/clic.js` SUR LA VRAIE PAGE ECRIT DANS LE VRAI ETAT.** C'est un outil de
+  verification, pas un banc : la page qu'il ouvre est celle d'Antoine, et tout ce qu'on y
+  evalue arrive pour de bon. Paye le 1er octobre 2026 — pour prouver qu'un dormeur
+  recrute entre bien dans la grille de choix, un `djSolde(DJ, true)` a ete lance sur
+  `https://localhost:8787/arcade.html`. La sauvegarde du donjon n'est PAS dans le
+  navigateur : c'est `~/.claude/phone_director/donjon-sauve.json`, une seule pour
+  l'arcade et pour le salon (voir `docs/donjon.md`). Antoine a donc trouve dans sa
+  selection un Larvibule qu'il n'avait jamais croise, un palier de plus et une descente
+  bouclee qui n'avait pas eu lieu — et, le salon ayant encore son ancienne copie en
+  memoire, les deux jeux semblaient desynchronises alors qu'ils ne l'etaient pas.
+
+  Trois regles, dans cet ordre :
+  - **ne JAMAIS appeler sur la vraie page une fonction qui ECRIT** — `djSolde`,
+    `djSauveEcrit`, `djLance` sur une partie en cours, tout ce qui finit par un
+    `POST /api/…`. Lire (`djCatalogue()`, `djJouables()`, le DOM rendu) ne coute rien ;
+  - pour prouver un ENCHAINEMENT, passer par le `vm` des bancs (`test/arcade.js` monte
+    les memes fonctions sans serveur ni fichier) ou par une instance d'essai :
+    `HOME=/tmp/<essai> node server.js --port 8899 --http --no-watch`, qui deplace tout
+    l'etat avec elle. C'est la meme precaution que pour les agents, et pour la meme
+    raison : le `STATE_DIR` est code en dur ;
+  - si l'ecriture a quand meme eu lieu, **la reparation se calcule** : relire ce que la
+    fonction fait exactement (ici `djSolde` : `equipe[espece]`, `palier +1`, `finis +1`,
+    `descentes +1`) et defaire ces champs-la, pas « remettre un etat plausible ». Et
+    garder une copie du fichier AVANT d'y toucher.
+
 - **`--virtual-time-budget` N'AVANCE PAS LES TRANSITIONS CSS.** Une capture prise ainsi
   montre les elements animes a leur etat de DEPART, pas a leur etat final : une jauge de
   PV posee a `width:15%` mais declaree `transition:width .25s` se photographie PLEINE,
