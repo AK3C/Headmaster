@@ -443,6 +443,8 @@ async function route(req, res) {
       niveauUn: DUO.niveauDe(P.sauve, un) || 10,
       niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
       xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
+      // LE REPERTOIRE CHOISI redescend avec l equipe, comme les niveaux et le sac.
+      movesUn: DUO.movesDe(P.sauve, un), movesDeux: DUO.movesDe(P.sauve, deux),
       shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
       /* ON REPART AVEC CE QU'ON AVAIT RAPPORTE : le sac, l'argent, le carnet. Ils sont
        * dans la sauvegarde du salon comme les niveaux, et pour la meme raison — sans
@@ -482,6 +484,8 @@ async function route(req, res) {
         niveauUn: DUO.niveauDe(P.sauve, un) || 10,
         niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
         xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
+        // LE REPERTOIRE CHOISI redescend avec l'equipe, comme les niveaux et le sac.
+        movesUn: DUO.movesDe(P.sauve, un), movesDeux: DUO.movesDe(P.sauve, deux),
         shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
       });
       etagePrecedent = P.e.etage;

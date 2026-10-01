@@ -2312,6 +2312,62 @@ function djGain(niveau) { return Math.round(6 * Math.max(1, niveau) + 4); }
  * regle « le niveau decide » tient toujours : on recoit ses attaques les plus PRECOCES,
  * pas les plus fortes. Un Salameche de niveau 7 n'aura jamais Deflagration.
  */
+/* ============================== CE QU'ON GARDE DES ATTAQUES ==================
+ * LE REPERTOIRE ETAIT REFABRIQUE A CHAQUE DESCENTE, et rien de ce qu'on en faisait ne
+ * survivait : l'ordre choisi (objectif 15), les cases COUPEES, et surtout la reponse a
+ * « laquelle oublier ? » — on sacrifiait une attaque pour en apprendre une autre, on
+ * bouclait le donjon, et le Pokemon repartait avec les quatre que `djMovesDe` tire du
+ * tableau d'apprentissage. La seule decision durable du jeu de combat etait effacee par
+ * l'ecran de fin.
+ *
+ * CE QU'ON GARDE EST UNE LISTE D'IDENTIFIANTS, PAS DES FICHES. Les attaques sont
+ * refabriquees au niveau du JOUR (puissance, PP, precision viennent de la table) : garder
+ * la fiche entiere, c'est figer dans la sauvegarde des chiffres qu'on rectifiera un jour
+ * dans `lib/moves-pmd.json`, et les retrouver six mois plus tard sans savoir d'ou ils
+ * sortent.
+ *
+ * LES PP, EUX, NE SE GARDENT PAS, et c'est voulu : le bourg est le REPOS. On y rentre,
+ * on y dort, on repart avec ses quatre attaques pleines — c'est ce que fait `djVillePose`
+ * (`m.reste = m.pp`) et c'est ce que fait le jeu d'origine. Les PP sont une ressource de
+ * DESCENTE, que l'escalier ne rend qu'au cinquieme (`DJ_REPOS_PP`) ; les porter d'un
+ * donjon a l'autre reviendrait a punir deux fois la meme depense.
+ */
+
+/** CE QU'ON ECRIT : l'identifiant de chaque attaque, DANS L'ORDRE, et les coupees. */
+function djMovesGarde(a) {
+  var l = [];
+  ((a && a.moves) || []).forEach(function (m) {
+    if (m && m.id) l.push(m.off ? { i: m.id, off: 1 } : { i: m.id });
+  });
+  return l;
+}
+
+/** ... ET CE QU'ON EN REPREND. On ne restaure pas une liste figee : on REFABRIQUE chaque
+ *  attaque depuis le tableau d'apprentissage (donc aux chiffres du jour) en suivant
+ *  l'ordre garde, et l'on y repose les coupures.
+ *
+ *  UNE ATTAQUE GARDEE QUE L'ESPECE NE CONNAIT PLUS EST SAUTEE — le tableau peut changer —
+ *  et si rien ne subsiste on rend le repertoire du jour plutot qu'un Pokemon sans un
+ *  seul coup. C'est la meme mefiance que pour le sac et le carnet : la sauvegarde est un
+ *  fichier, n'importe quoi a pu l'ecrire. */
+function djMovesReprend(a, garde, tout) {
+  if (!a || !Array.isArray(garde) || !garde.length) return a;
+  var table = tout || DJ_APPRIS[a.espece] || [];
+  var par = {};
+  table.forEach(function (m) { if (m && m.i) par[m.i] = m; });
+  var l = [];
+  garde.forEach(function (g) {
+    var id = g && (g.i || g);
+    if (!id || !par[id] || l.length >= 4) return;
+    if (l.filter(function (m) { return m.id === id; }).length) return;
+    var f = djMoveFiche(par[id]);
+    if (g && g.off) f.off = 1;
+    l.push(f);
+  });
+  if (l.length) a.moves = l;
+  return a;
+}
+
 function djMovesDe(id, niveau) {
   var tout = DJ_APPRIS[id] || [];
   var dispo = tout.filter(function (m) { return m.n <= niveau; });
@@ -3552,7 +3608,12 @@ function djSolde(e, gagne) {
     if (av && (av.n > a.niveau
       || (av.n === a.niveau && (av.xp || 0) >= (a.xp || 0)))) return;
     var monte = !av || a.niveau > av.n;
-    eq[a.espece] = { n: a.niveau, xp: a.xp || 0, s: (a.shiny || (av && av.s)) ? 1 : 0 };
+    /* ET LE REPERTOIRE AVEC. C'est la seule decision durable du jeu de combat — l'ordre
+     * choisi, les cases coupees, et la reponse a « laquelle oublier ? » — et elle etait
+     * effacee par l'ecran de fin : `djMovesDe` refabriquait les quatre attaques du
+     * tableau d'apprentissage au depart suivant. */
+    eq[a.espece] = { n: a.niveau, xp: a.xp || 0, s: (a.shiny || (av && av.s)) ? 1 : 0,
+      m: djMovesGarde(a) };
     /* LE DORMEUR REVEILLE S'INSCRIT ICI, et pas ailleurs : c'est le seul moment ou l'on
      * sait que le donjon est boucle. Il est annonce comme une RECRUE et non comme un
      * niveau pris — « rejoint l'équipe » et « niv. 12 → 14 » ne se lisent pas pareil, et

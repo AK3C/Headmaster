@@ -1661,3 +1661,31 @@ A lire avant de toucher a `public/jeu/*.js`.
   la regle « un retour plus bas n'ecrase rien » (on peut redescendre un vieux donjon
   depuis le bourg). La carte de fin, elle, ne liste toujours que ce qui a MONTE : une
   ligne « niv. 14 → 14 » serait du bruit sur l'ecran qu'on lit le plus.
+
+- **LE REPERTOIRE NE SE GARDAIT PAS** (`djMovesGarde` / `djMovesReprend`, 1er octobre
+  2026). La sauvegarde portait le niveau, l'experience et la couleur — **pas les
+  attaques**. `djMovesDe` refabriquait donc les quatre cases depuis le tableau
+  d'apprentissage a chaque depart, et tout ce qu'on en avait fait disparaissait avec
+  l'ecran de fin : l'ORDRE choisi, les cases COUPEES (objectif 15), et surtout la reponse
+  a **« laquelle oublier ? »** — on sacrifie une attaque pour en apprendre une autre, on
+  boucle le donjon, et le Pokemon repart avec les quatre que la table lui donne. C'etait
+  la seule decision durable du jeu de combat, et elle etait effacee a chaque retour.
+  - **ON GARDE DES IDENTIFIANTS, PAS DES FICHES.** Les attaques sont refabriquees au
+    niveau du JOUR — puissance, PP et precision viennent de `lib/moves-pmd.json` : garder
+    la fiche entiere figerait dans la sauvegarde des chiffres qu'on rectifiera un jour, et
+    on les retrouverait six mois plus tard sans savoir d'ou ils sortent. On ne remet donc
+    que le CHOIX : l'ordre, et les coupures.
+  - **UN IDENTIFIANT INCONNU EST SAUTE**, et l'on ne rend jamais un Pokemon sans un seul
+    coup : le tableau d'apprentissage peut changer, et la sauvegarde est un fichier que
+    n'importe quoi a pu ecrire. Meme mefiance que pour le sac et le carnet.
+  - **LES PP, EUX, NE SE GARDENT PAS, ET C'EST VOULU.** Le bourg est le REPOS : on y
+    rentre, on y dort, on repart avec ses quatre attaques pleines (`djVillePose` fait
+    `m.reste = m.pp`), exactement comme dans le jeu d'origine. Les PP sont une ressource
+    de DESCENTE — l'escalier n'en rend qu'un cinquieme (`DJ_REPOS_PP`) — et les porter
+    d'un donjon a l'autre reviendrait a punir deux fois la meme depense.
+  - **QUATRE ENDROITS A SERVIR, et les oublier se voit tard** : `djLance` et
+    `djVilleEntre` a l'arcade (la plaque du bourg doit montrer les attaques gardees, pas
+    celles de la table), `nouvelle` et `bourg` dans `lib/duo.js`. Plus les deux relecteurs
+    de sauvegarde, qui ont chacun le leur (`djMovesRelus` cote ecran, `movesRelus` cote
+    salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
+    jamais — la lecon de l'objectif 9, qui vaut toujours.

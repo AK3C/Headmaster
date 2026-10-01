@@ -273,6 +273,21 @@ function djSauveNeuve() {
   };
 }
 
+/** LE REPERTOIRE RELU DU DISQUE — la FORME seule. Les identifiants sont verifies plus
+ *  tard, contre le tableau d'apprentissage de l'espece (`djMovesReprend`) : ici on ne
+ *  connait ni l'espece ni ce qu'elle apprend, on borne donc a quatre cases et a des
+ *  identifiants d'allure raisonnable. */
+function djMovesRelus(v) {
+  if (!Array.isArray(v)) return [];
+  var l = [];
+  v.forEach(function (g) {
+    var id = g && typeof g === 'object' ? g.i : g;
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || l.length >= 4) return;
+    l.push(g && g.off ? { i: id, off: 1 } : { i: id });
+  });
+  return l;
+}
+
 /** UN OBJET RELU DU DISQUE. C'est du localStorage : n'importe quoi a pu l'ecrire, et un
  *  identifiant inconnu ne doit pas arriver jusqu'au rendu, qui afficherait « ? ». */
 function djObjetRelu(o) {
@@ -332,7 +347,7 @@ function djSauveDe(v) {
         // `s` : le chromatique, relu comme le niveau. Sans lui, un Pokemon decroche
         // chromatique redevenait ordinaire au premier rechargement de la page.
         s.equipe[String(id)] = { n: Math.min(100, n), xp: Math.max(0, Math.round(+m.xp || 0)),
-          s: m.s ? 1 : 0 };
+          s: m.s ? 1 : 0, m: djMovesRelus(m.m) };
       });
     }
     if (v.choix && v.choix[1] && v.choix[2]) s.choix = { 1: String(v.choix[1]), 2: String(v.choix[2]) };
@@ -547,6 +562,11 @@ async function djLance(palier) {
   h1.shiny = djShinyDe(un); h2.shiny = djShinyDe(deux);
   h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
   h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
+  /* ET LE REPERTOIRE QU'ON AVAIT CHOISI. Les attaques sont refabriquees au niveau du jour
+   * par `djActeur` ; on remet ensuite celles qu'on avait gardees, dans l'ordre, avec
+   * leurs coupures. Les PP, eux, repartent pleins : le bourg est le repos. */
+  djMovesReprend(h1, (sv.equipe[un] || {}).m);
+  djMovesReprend(h2, (sv.equipe[deux] || {}).m);
   DJ = {
     graine: (Date.now() & 0xffff) || 7, etage: f0, tour: 0, journal: [], flottants: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
@@ -681,6 +701,10 @@ async function djVilleEntre() {
   h1.shiny = djShinyDe(un); h2.shiny = djShinyDe(deux);
   h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
   h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
+  // LE REPERTOIRE CHOISI SE VOIT DES LE BOURG : la plaque du bas y montre les quatre
+  // attaques, et elle doit montrer celles qu'on a gardees, pas celles du tableau.
+  djMovesReprend(h1, (sv.equipe[un] || {}).m);
+  djMovesReprend(h2, (sv.equipe[deux] || {}).m);
   DJ = {
     graine: 7, etage: 0, tour: 0, journal: [], flottants: [], coups: [], traits: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,

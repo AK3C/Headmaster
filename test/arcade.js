@@ -2901,6 +2901,44 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'niv. ' + (relue.equipe.pousse || {}).n + ' xp ' + (relue.equipe.pousse || {}).xp,
         (relue.equipe.pousse || {}).n === heros.niveau
           && (relue.equipe.pousse || {}).xp === heros.xp);
+      /* ET LE REPERTOIRE AVEC (1er octobre 2026). C'etait la seule decision durable du
+       * jeu de combat — l'ordre choisi, les cases coupees, la reponse a « laquelle
+       * oublier ? » — et elle etait effacee par l'ecran de fin : `djMovesDe` refabriquait
+       * les quatre attaques du tableau d'apprentissage au depart suivant. */
+      ok('... ET LE REPERTOIRE : l ordre choisi et les cases coupees',
+        JSON.stringify((relue.equipe.pousse || {}).m),
+        Array.isArray((relue.equipe.pousse || {}).m)
+          && (relue.equipe.pousse || {}).m.length === heros.moves.length
+          && (relue.equipe.pousse || {}).m[0].i === heros.moves[0].id);
+      /* ET ON LE REPREND : `djMovesReprend` refabrique chaque attaque au niveau du JOUR
+       * (puissance, PP et precision viennent de la table) et ne remet que le CHOIX.
+       * Garder la fiche entiere figerait dans la sauvegarde des chiffres qu'on
+       * rectifiera un jour dans `lib/moves-pmd.json`. */
+      {
+        const neuf = perso('pousse', 17, 'joueur', 1);
+        const avant = neuf.moves.map((m) => m.id).join(',');
+        // on garde le repertoire A L'ENVERS, avec la premiere coupee : deux choses que
+        // `djMovesDe` ne produirait jamais toute seule.
+        const garde = neuf.moves.map((m) => ({ i: m.id })).reverse();
+        garde[0].off = 1;
+        ctx.djMovesReprend(neuf, garde, ctx.DJ_APPRIS.pousse);
+        ok('... et on le reprend : l ordre, et la coupure',
+          avant + '  ->  ' + neuf.moves.map((m) => (m.off ? '×' : '') + m.id).join(','),
+          neuf.moves.map((m) => m.id).join(',') === garde.map((g) => g.i).join(',')
+            && neuf.moves[0].off === 1);
+        // LES PP REPARTENT PLEINS : le bourg est le repos, et les porter d'un donjon a
+        // l'autre reviendrait a punir deux fois la meme depense.
+        ok('... avec ses PP pleins — le bourg est le repos',
+          neuf.moves.map((m) => m.reste + '/' + m.pp).join(' '),
+          neuf.moves.every((m) => m.reste === m.pp));
+        // UNE ATTAQUE QUE L ESPECE NE CONNAIT PLUS EST SAUTEE, et l on ne rend jamais un
+        // Pokemon sans un seul coup : le tableau d apprentissage peut changer.
+        const vide = perso('pousse', 17, 'joueur', 1);
+        const combien = vide.moves.length;
+        ctx.djMovesReprend(vide, [{ i: 'attaque-qui-n-existe-pas' }], ctx.DJ_APPRIS.pousse);
+        ok('... et un identifiant inconnu ne le laisse pas sans attaque',
+          vide.moves.length + ' attaques', vide.moves.length === combien);
+      }
       // ET LE TRESOR EST DEDANS : l'argent du coffre a suivi dans la sauvegarde.
       ok('... avec le tresor du coffre', ctx.DJ_SAUVE.argent + ' P',
         ctx.DJ_SAUVE.argent >= ctx.DJ_COFFRE_BASE);
