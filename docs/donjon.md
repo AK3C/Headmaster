@@ -1504,38 +1504,41 @@ A lire avant de toucher a `public/jeu/*.js`.
     image en quelques centaines de millisecondes, et le budget de temps virtuel expire
     avant la capture — le navigateur rendait la main sans jamais ecrire le PNG.
 
-- **CHACUN SA MAISON, ET A SON IMAGE** (1er octobre 2026). Les quatre batiments etaient
+- **CHACUN SA TENTE, ET SA TETE DESSUS** (1er octobre 2026). Les quatre batiments etaient
   quatre rectangles de pierre identiques avec une pancarte dessus : une rue de bureaux.
-  Dans les vrais jeux on reconnait l'etal de Kecleon a son **auvent raye** et la guilde a
-  la **tete de Wigglytuff qui sert de porche**, avant d'avoir lu un mot — on y va parce
-  qu'on a RECONNU, pas parce qu'on a lu. `e.maisons` (pose par `djVillePose`) et
-  `djMaisonsRend` / `djMaisonRend` (`donjon-rendu.js`).
-  - **ON REPEINT PAR-DESSUS LE MUR, ON NE LE REMPLACE PAS.** Le bloc garde son relief,
-    ses coins arrondis et son ombre portee — tout ce que `djMur` sait deja faire — et la
-    maison n'ajoute que ce qui la distingue : la couleur du toit, la facade, et UN detail.
-    Un second renderer de mur aurait double le travail pour un resultat qui ne se serait
-    jamais recale sur le premier.
+  Une **capture du vrai jeu** a tranche le sujet en une seconde — la banque de Skelenox
+  est une masse ronde surmontee de son MASQUE, la boutique de Kecleon est une TENTE
+  rayee. Aucun des deux n'est une boite. `e.maisons` (pose par `djVillePose`) et
+  `djMaisonsRend` / `djMaisonRend` / `djPortraitIm` (`donjon-rendu.js`).
+  - **TROIS CHOSES FONT LA TENTE, et il les faut toutes les trois.** Une SILHOUETTE qui
+    n'est pas carree — une cloche, large au sol, qui se resserre en montant : c'est elle
+    qu'on reconnait a l'autre bout de la rue, avant la couleur et bien avant le mot. Des
+    RAYURES verticales avec un feston en bas, qui disent « toile » et non « planche ». Et
+    la TETE, en haut.
+  - **LA TETE N'EST PAS UN DESSIN A NOUS : c'est le PORTRAIT du tenancier**, celui-la
+    meme que la bulle de dialogue affiche quand il parle (`/api/pmd/f/portrait/...`,
+    `djPortraitIm`). Un visage redessine a la main aurait diverge du sien au premier
+    changement d'espece, et il aurait fallu en dessiner un par tenancier a venir. Un
+    portrait absent — SpriteCollab ne les a pas tous — laisse le medaillon plein de la
+    couleur de la tente, jamais un trou.
+  - **LES RAYURES SONT CALEES SUR LA CASE**, pas sur la largeur du batiment : deux tentes
+    de tailles differentes doivent avoir la meme toile, pas le meme nombre de bandes.
+  - **ON EFFACE LA PIERRE SOUS LA TOILE.** Le bloc de mur reste — c'est lui qui barre le
+    passage —, mais une tente ne se pose pas sur un cube de granit : la toile se resserre
+    en montant, donc les coins hauts du bloc depassaient de chaque cote et l'on voyait
+    quatre tentes plantees sur des caisses grises. `djMaisonsRend` repeint donc le SOL
+    sous l'emprise (`djSol`, celui de partout) avant de dessiner, et la tente se pose
+    comme un objet du village.
   - **LE RECTANGLE EST CHERCHE, PAS ECRIT** (`djBlocDe`) : on part de la case de facade et
     on suit la pierre de proche en proche. Les maisons sont des ilots separes de la
     cloture, donc le parcours s'arrete tout seul. Une liste ecrite a cote du plan se
     serait desynchronisee au premier batiment qu'on agrandit — et le plan a change deux
     fois dans la journee.
-  - **DEUX FACONS DE VOIR UNE MAISON**, et c'est la geometrie du jeu qui l'impose : un
-    bloc montre sa FACE quand on est dessous (`djMur` la peint entre `py + t − h` et
-    `py + t`) et son TOIT quand on est dessus. Le detail se pose donc sur la face pour les
-    trois boutiques, qu'on aborde par le bas, et sur le TOIT pour la guilde, qu'on aborde
-    par le haut. Toujours au meme endroit, la tete de Wigglytuff aurait ete dessinee sur
-    un mur que personne ne voit.
-  - **ET L'ENSEIGNE A DU DESCENDRE** : a `0,12 t`, le panneau de la guilde tombait en
-    travers de la bouche du visage — on avait dessine une tete et colle une etiquette
-    dessus. Sur un toit, le panneau va **sous** le detail (`0,78 t`).
-  - **QUATRE FORMES, QUATRE GESTES**, et chacun doit se lire a douze pixels de case comme
-    a soixante : ce sont des aplats et des arcs, jamais un trait fin qui disparaitrait au
-    premier cran d'arcade. `etal` (auvent raye a feston + deux cageots — les rayures sont
-    calees sur la CASE et non sur la largeur du batiment, sinon deux etals de tailles
-    differentes n'ont pas la meme toile), `depot` (porte en arche, linteau, soupiraux),
-    `poste` (casiers a lettres et fente jaune), `guilde` (la grande tete et deux fanions,
-    calee sur la PORTE et non sur le milieu du batiment — c'est l'entree qu'elle encadre).
+  - **LE MOT EST DESSINE PAR LA MAISON**, et plus par case. Il vivait dans une passe a
+    part (`djEnseignesRend`), posee sur la case de facade : sur une TENTE, la case ne veut
+    plus rien dire — le panneau se place par rapport a la PORTE et a la hauteur de la
+    toile, c'est-a-dire par rapport au batiment. La passe a disparu avec `e.enseignes`.
+
 - **UNE REGLE NE CASSE PAS SUR UN ETAT FABRIQUE A LA MAIN** (`djDit`, 1er octobre 2026).
   Les bancs montent des parties minimales — une carte, deux acteurs — et toute regle qui
   se met a PARLER tombait alors sur `e.journal` absent, **en emportant le banc entier**

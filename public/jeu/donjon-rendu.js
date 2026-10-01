@@ -2735,7 +2735,7 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
    *
    * Le MOT est dessine avec elle (`djMaisonRend`) et non plus par case : sur une tente,
    * la case ne veut plus rien dire — le panneau se place par rapport a la PORTE. */
-  if (e.maisons) djMaisonsRend(g, e, ox, oy, t, voit);
+  if (e.maisons) djMaisonsRend(g, e, P, ox, oy, t, voit);
 
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
@@ -2855,10 +2855,21 @@ function djPortraitIm(num, forme) {
   return o;
 }
 
-function djMaisonsRend(g, e, ox, oy, t, voit) {
+function djMaisonsRend(g, e, P, ox, oy, t, voit) {
   var hh = t * DJ_HAUT;
   (e.maisons || []).forEach(function (m) {
     if (!voit(m.x + Math.floor(m.w / 2), m.y + Math.floor(m.h / 2))) return;
+    /* ON EFFACE LA PIERRE D'ABORD. Le bloc de mur est toujours la — c'est lui qui barre
+     * le passage, et il doit le rester — mais une TENTE ne se pose pas sur un cube de
+     * granit : la toile se resserre en montant, donc les coins hauts du bloc depassaient
+     * de chaque cote, et l'on voyait quatre tentes plantees sur des caisses grises. On
+     * repeint donc le SOL sous l'emprise, exactement comme ailleurs (`djSol`), et la
+     * tente s'y pose comme un objet du village. */
+    for (var yy = m.y; yy < m.y + m.h; yy++) {
+      for (var xx = m.x; xx < m.x + m.w; xx++) {
+        djSol(g, e, P, xx, yy, ox + xx * t, oy + yy * t, t, voit(xx, yy));
+      }
+    }
     djMaisonRend(g, m, ox, oy, t, hh);
   });
 }
