@@ -309,6 +309,22 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // demande un ami en face.
   ok('... et le jeu a deux en ligne ferme la marche des Pokemon',
     (el('rliste').children[5] || {}).id, 'romDuo');
+  /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
+   * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
+   * salon est complete pour les DEUX places, elle est servie en HTTPS sur l'adresse
+   * publique, et elle ne demande pas Tailscale — deux ordinateurs quelconques suffisent,
+   * a condition d'avoir les deux liens.
+   *
+   * `?j=1` est le seul qui COMMANDE (ecran de choix, depart). Sans le parametre on est le
+   * joueur 2, et deux joueurs 2 attendraient un joueur 1 qui n'existe pas : c'est tout ce
+   * que ce controle protege. */
+  {
+    const deux = ctx.duoLiens('https://exemple/duo/secret');
+    ok('la cartouche du jeu a deux donne les DEUX liens',
+      deux.replace(/\n/g, ' | '),
+      /\?j=1/.test(deux) && deux.split('\n').length === 2
+        && deux.split('\n')[1].indexOf('?j=') < 0);
+  }
   // VIRAGES est le seul du rayon qui ne soit pas un Pokemon : il se range apres eux,
   // et il s'ouvre dans un cadre a nous — pas de cartouche a poser, rien a telecharger.
   ok('... et Virages ferme le rayon', (el('rliste').children[6] || {}).id, 'romVirages');

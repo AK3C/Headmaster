@@ -11,6 +11,23 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
   2026 il ecoute sur le **443** avec un certificat Let's Encrypt, et c'est le seul port
   de cette machine ouvert sur Internet avec quelque chose derriere. Le 8787 reste ferme
   et ne passe que par `tailscale0`. Details d'infrastructure dans le RUNBOOK.
+  - **DEUX LIENS, ET LE MEME SALON** (1er octobre 2026). La page du salon est complete
+    pour les DEUX places — `DUO_PLACE` commande l'ecran de choix, la descente, la moitie
+    d'ecran et le heros qu'on pilote — et `?j=1` suffit a la prendre :
+
+        joueur 1 (il choisit l'equipe et lance)  https://<hote>/duo/<secret>?j=1
+        joueur 2                                 https://<hote>/duo/<secret>
+
+    **Aucun Tailscale n'est necessaire** : le 443 est public, le certificat est un vrai
+    Let's Encrypt, et `ufw` l'ouvre a tout le monde (c'est le seul port de la machine dans
+    ce cas). Deux ordinateurs quelconques, n'importe ou, suffisent donc — l'arcade n'est
+    plus un passage oblige, elle ouvre d'ailleurs ce meme lien dans son cadre
+    (`duoOuvre`, deja en `?j=1`).
+    **`?j=1` est le seul qui COMMANDE** : sans le parametre on est le joueur 2, et deux
+    joueurs 2 attendraient un joueur 1 qui n'existe pas. L'appui long sur la cartouche
+    copie donc les deux lignes (`duoLiens`), et non plus celle de l'ami seule.
+    **Le lien EST le mot de passe**, et les deux le partagent : qui a l'un peut se
+    presenter a l'une ou l'autre place. C'est la meme contrepartie qu'ailleurs, assumee.
   - **On y entre par une CARTOUCHE** (`carteDuo` dans `arcade.html`, id `romDuo`) : un
     tap ouvre la page du salon en place 1 dans un cadre plein ecran (`#duo`), un appui
     long copie le lien de l'ami. Le cadre est **vide** a la fermeture (`about:blank`) et

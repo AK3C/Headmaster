@@ -362,7 +362,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="duoBarre">
     <span id="duoQui">joueur 1</span>
     <span class="sp"></span>
-    <button id="duoLien">copier le lien de l'ami</button>
+    <button id="duoLien">copier les deux liens</button>
     <!-- « FERMER » ET NON « QUITTER », et le mot compte. Ce bouton-ci referme la
          CARTOUCHE et rend le rayon ; la page du salon a le sien, en haut a droite, qui
          abandonne la DESCENTE et revient au choix des Pokemon. Les deux disaient
@@ -697,7 +697,7 @@ function carteDuo() {
   nom.className = 'nom'; nom.textContent = 'Donjon Mystère — À deux, en ligne';
   const pied = document.createElement('small');
   pied.className = 'pied';
-  pied.textContent = 'ton ami sur son PC · appui long : copier son lien';
+  pied.textContent = 'ton ami sur son PC · appui long : copier les deux liens';
   nom.appendChild(pied);
   const go = document.createElement('span');
   go.className = 'go'; go.textContent = '▶';
@@ -738,16 +738,35 @@ function duoFerme() {
   $('#rayon').classList.remove('off');
 }
 
+/**
+ * LES DEUX LIENS, ET NON UN SEUL. On ne copiait que celui de l'ami, parce qu'on partait
+ * du principe que le joueur 1 serait TOUJOURS sur cet iPad-la — l'arcade ouvre d'ailleurs
+ * le salon avec `?j=1` dans son propre cadre. Mais rien n'y oblige : la page du salon est
+ * complete pour les deux places (`DUO_PLACE` commande l'ecran de choix, la descente, la
+ * moitie d'ecran et le heros qu'on pilote), elle est servie en HTTPS sur l'adresse
+ * publique, et **elle ne demande pas Tailscale**. Deux ordinateurs quelconques suffisent
+ * donc, a condition d'avoir les deux liens — d'ou ces deux lignes.
+ *
+ * `?j=1` EST LE SEUL QUI COMMANDE : il ouvre l'ecran de choix et lance la descente. Sans
+ * le parametre on est le joueur 2, et deux joueurs 2 attendraient un joueur 1 qui
+ * n'existe pas.
+ */
+function duoLiens(u) {
+  return 'Joueur 1 (il choisit l\'équipe et lance) : ' + u + '?j=1\n'
+    + 'Joueur 2 : ' + u;
+}
+
 async function duoCopie() {
   const u = await duoAdresse();
   if (!u) return bulle('le salon ne repond pas — service duo arrete ?', 2600);
+  const t = duoLiens(u);
   try {
-    await navigator.clipboard.writeText(u);
-    bulle('lien de l\'ami copié', 2200);
+    await navigator.clipboard.writeText(t);
+    bulle('les deux liens copiés — joueur 1 et joueur 2', 2600);
   } catch (e) {
     // Safari refuse le presse-papier hors geste direct : plutot que de ne rien dire, on
-    // montre le lien — il se recopie a la main, et au moins il est sous les yeux.
-    bulle(u, 6000);
+    // montre les liens — ils se recopient a la main, et au moins ils sont sous les yeux.
+    bulle(t, 9000);
   }
 }
 
