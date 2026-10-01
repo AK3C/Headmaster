@@ -301,12 +301,17 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * Les deux cartouches DUMPEES restent : elles viennent du serveur, pas de cette
    * fonction-la. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 3);
-  ok('... et le seul lanceur ajoute par la page est Dungeon Crawler',
-    (el('rliste').children[2] || {}).id, 'romDonjon');
-  ok('... plus de Showdown, de mode histoire, de cartouche « en ligne » ni de Virages',
+    el('rliste').children.length === 4);
+  /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
+   * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
+   * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
+  ok('... Final en tete, Dungeon Crawler juste dessous',
+    [(el('rliste').children[2] || {}).id, (el('rliste').children[3] || {}).id].join(' + '),
+    (el('rliste').children[2] || {}).id === 'romFinal'
+      && (el('rliste').children[3] || {}).id === 'romDonjon');
+  ok('... plus de Showdown, de mode histoire ni de Virages',
     el('rliste').children.map((c) => c.id).join(' · '),
-    !el('rliste').children.some((c) => /romShowdown|romDonjonHistoire|romDuo|romVirages/.test(c.id || '')));
+    !el('rliste').children.some((c) => /romShowdown|romDonjonHistoire|romVirages/.test(c.id || '')));
   /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
    * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
    * salon est complete pour les DEUX places, elle est servie en HTTPS sur l'adresse
@@ -317,11 +322,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * joueur 2, et deux joueurs 2 attendraient un joueur 1 qui n'existe pas : c'est tout ce
    * que ce controle protege. */
   {
-    const deux = ctx.duoLiens('https://exemple/duo/secret');
-    ok('la cartouche du jeu a deux donne les DEUX liens',
-      deux.replace(/\n/g, ' | '),
-      /\?j=1/.test(deux) && deux.split('\n').length === 2
-        && deux.split('\n')[1].indexOf('?j=') < 0);
+    const trois = ctx.duoLiens('https://exemple/duo/secret');
+    /* TROIS LIENS DEPUIS QUE LA TROISIEME PLACE EXISTE, et chacun dit ce qu'il fait : on
+     * ne devine pas qu'un `?j=` change le joueur qu'on tient. Le 1 commande, le 2
+     * remplace la machine, le 3 joue Goinfrex et n'ouvre qu'une fois le 2 en place. */
+    ok('la cartouche Final donne les TROIS liens, chacun avec son role',
+      trois.replace(/\n/g, ' | '),
+      trois.split('\n').length === 3 && /\?j=1/.test(trois) && /\?j=2/.test(trois)
+        && /\?j=3/.test(trois) && /Goinfrex/.test(trois));
   }
   // VIRAGES est le seul du rayon qui ne soit pas un Pokemon : il se range apres eux,
   // et il s'ouvre dans un cadre a nous — pas de cartouche a poser, rien a telecharger.
@@ -342,9 +350,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et c est bien lui qui referme le cadre',
     /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html),
     /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html));
-  ok('... et le lanceur vient APRES les cartouches, sans voler la tete a la reprise',
+  ok('... et les lanceurs viennent APRES les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
-    el('rliste').children[2].id === 'romDonjon');
+    el('rliste').children[2].id === 'romFinal');
   ok('la cartouche jouee en dernier est en tete',
     el('rliste').children[0]._cls.has('reprise') ? 'liseré de reprise' : 'sans liseré',
     el('rliste').children[0]._cls.has('reprise'));

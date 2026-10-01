@@ -362,7 +362,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <div id="duoBarre">
     <span id="duoQui">joueur 1</span>
     <span class="sp"></span>
-    <button id="duoLien">copier les deux liens</button>
+    <button id="duoLien">copier les trois liens</button>
     <!-- « FERMER » ET NON « QUITTER », et le mot compte. Ce bouton-ci referme la
          CARTOUCHE et rend le rayon ; la page du salon a le sien, en haut a droite, qui
          abandonne la DESCENTE et revient au choix des Pokemon. Les deux disaient
@@ -687,17 +687,28 @@ function carteShowdown() {
  * le lien de l'ami dans le presse-papier — c'est la seule chose qu'on ait a lui
  * envoyer, et elle ne change jamais.
  */
+/**
+ * FINAL — la cartouche qu'on lance. C'etait « Donjon Mystere — A deux, en ligne », et ce
+ * nom disait le CONTRAIRE de ce qu'elle est devenue : on n'y joue pas forcement a deux,
+ * on y joue a un, a deux ou a trois selon qui se connecte, et c'est la partie qui le
+ * decide. « A deux, en ligne » obligeait a se demander avec qui avant de pouvoir lancer.
+ *
+ * ELLE N'EST PAS « LE DONJON EN RESEAU » : c'est la MEME partie que Dungeon Crawler, mais
+ * tenue par le salon au lieu de l'onglet — donc atteignable. C'est toute la difference, et
+ * c'est elle qui rend les trois places possibles. Dungeon Crawler reste ce qu'il est : le
+ * donjon hors ligne, dans cette page, sans personne d'autre.
+ */
 function carteDuo() {
   const b = document.createElement('button');
   b.className = 'rom';
-  b.id = 'romDuo';
+  b.id = 'romFinal';
   const vig = document.createElement('span');
   vig.className = 'vig'; vig.style.background = '#2f7fd6';
   const nom = document.createElement('span');
-  nom.className = 'nom'; nom.textContent = 'Donjon Mystère — À deux, en ligne';
+  nom.className = 'nom'; nom.textContent = 'Final';
   const pied = document.createElement('small');
   pied.className = 'pied';
-  pied.textContent = 'ton ami sur son PC · appui long : copier les deux liens';
+  pied.textContent = 'seul, à deux ou à trois · appui long : copier les trois liens';
   nom.appendChild(pied);
   const go = document.createElement('span');
   go.className = 'go'; go.textContent = '▶';
@@ -753,7 +764,8 @@ function duoFerme() {
  */
 function duoLiens(u) {
   return 'Joueur 1 (il choisit l\'équipe et lance) : ' + u + '?j=1\n'
-    + 'Joueur 2 : ' + u;
+    + 'Joueur 2 (il remplace la machine) : ' + u + '?j=2\n'
+    + 'Joueur 3 (Goinfrex, une fois le 2 en place) : ' + u + '?j=3';
 }
 
 async function duoCopie() {
@@ -762,7 +774,7 @@ async function duoCopie() {
   const t = duoLiens(u);
   try {
     await navigator.clipboard.writeText(t);
-    bulle('les deux liens copiés — joueur 1 et joueur 2', 2600);
+    bulle('les trois liens copiés', 2600);
   } catch (e) {
     // Safari refuse le presse-papier hors geste direct : plutot que de ne rien dire, on
     // montre les liens — ils se recopient a la main, et au moins ils sont sous les yeux.
@@ -880,7 +892,13 @@ function poseSansDump(l, q) {
    * supprime — les trois fonctions qui les posaient sont intactes, les routes aussi, et
    * une ligne ici les ramene. Les cartouches dumpees, elles, n'ont jamais ete posees par
    * cette fonction (voir `poseRayon`) et ne sont pas concernees. */
-  if (!q || 'donjon mystere pokemon dungeon crawler joueurs en ligne'.includes(q)) {
+  /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
+   * reste juste dessous — meme jeu, mais tenu par l'onglet : personne ne peut l'y
+   * rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
+  if (!q || 'final donjon mystere pokemon joueurs en ligne trois'.includes(q)) {
+    l.appendChild(carteDuo());
+  }
+  if (!q || 'donjon mystere pokemon dungeon crawler hors ligne solo'.includes(q)) {
     l.appendChild(carteDonjon('crawler'));
   }
 }

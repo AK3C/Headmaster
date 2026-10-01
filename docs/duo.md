@@ -39,7 +39,15 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     chaque requete : `no-store` ne coute rien, et il n'a jamais rien eu a cacher.
     **Le symptome a retenir** : « le salon n'a pas pris les dernieres modifications »
     alors que `curl` montre le bon fichier servi — c'est le navigateur, pas le serveur.
-  - **On y entre par une CARTOUCHE** (`carteDuo` dans `arcade.html`, id `romDuo`) : un
+  - **ELLE S'APPELLE « FINAL »** (1er octobre 2026 ; `carteDuo` dans `arcade.html`, id
+    `romFinal`). Elle s'appelait « Donjon Mystere — A deux, en ligne », et ce nom disait le
+    CONTRAIRE de ce qu'elle est devenue : on n'y joue pas forcement a deux, on y joue a un,
+    a deux ou a trois selon qui se connecte. « A deux » obligeait a se demander avec qui
+    avant de pouvoir lancer. Elle n'est pas « le donjon en reseau » non plus : c'est la
+    MEME partie que Dungeon Crawler, mais tenue par le SALON au lieu de l'onglet — donc
+    atteignable, et c'est toute la difference. Dungeon Crawler reste en dessous d'elle dans
+    le rayon : le meme jeu hors ligne, que personne ne peut rejoindre.
+  - **On y entre par une CARTOUCHE** : un
     tap ouvre la page du salon en place 1 dans un cadre plein ecran (`#duo`), un appui
     long copie le lien de l'ami. Le cadre est **vide** a la fermeture (`about:blank`) et
     pas seulement cache : une page laissee dans un iframe garde son flux ouvert, et le
