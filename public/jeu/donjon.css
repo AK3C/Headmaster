@@ -84,11 +84,18 @@
   background:#0c1428;box-shadow:inset 0 0 0 2px #fbf6e8,0 3px 9px rgba(0,0,0,.6);
   overflow:hidden;display:flex;align-items:center;justify-content:center}
 #djBulle .port img{width:40px;height:40px;image-rendering:pixelated}
-/* SANS PORTRAIT, LE TEXTE REPREND SA PLACE : c'est alors un bandeau de narration —
-   personne ne parle — et un retrait de 48 px pour un cadre vide se lirait comme un
-   defaut d'affichage. */
-#djBulle.nu{padding-left:22px}
-#djBulle.nu .port,#djBulle.nu .nom{display:none}
+/* SANS PORTRAIT, LE TEXTE REPREND SA PLACE : un retrait de 48 px devant un cadre vide
+   se lirait comme un defaut d'affichage.
+
+   MAIS LE NOM, LUI, RESTE. Les deux cas se confondaient en une seule classe, et une
+   espece dont SpriteCollab n'a pas le portrait — il en manque, c'est l'oeuvre d'une
+   communaute — perdait AUSSI sa languette : quelqu'un parlait, et plus rien ne disait
+   qui. `nu` dit « personne ne parle » (narration), `sansport` dit « on sait qui parle,
+   on n'a pas son visage ». */
+#djBulle.sansport{padding-left:22px}
+#djBulle.sansport .port{display:none}
+#djBulle.sansport .nom{left:14px}
+#djBulle.nu .nom{display:none}
 #djBulle .nom{position:absolute;left:44px;top:-9px;padding:2px 9px;border-radius:7px;
   background:#0c1428;box-shadow:inset 0 0 0 2px #fbf6e8;
   font:800 9.5px/1.5 var(--mono);letter-spacing:.09em;color:var(--ambre);white-space:nowrap}
@@ -116,9 +123,14 @@
 #djBulleChoix .qui{padding:1px 9px 4px;font:800 8.5px/1.3 var(--mono);letter-spacing:.1em;
   color:var(--bleu)}
 #djBulleChoix.j2 .qui{color:var(--vio)}
+/* LE BOUTON SE SUFFIT A LUI-MEME. `arcade.html` remet les boutons a plat
+   (`button{background:none;border:0}`), `duo.html` NON — et la fenetre de choix serait
+   donc arrivee chez l'ami avec le chrome gris du navigateur : fond clair, bord en relief
+   et texte creme dessus, c'est-a-dire illisible. Une boite dessinee dans
+   `donjon-rendu.js` ne doit rien devoir a la page qui l'accueille. */
 #djBulleChoix button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
-  padding:6px 10px;border-radius:7px;font:700 12.5px/1.2 var(--mono);letter-spacing:.03em;
-  color:#fbf6e8}
+  padding:6px 10px;border:0;border-radius:7px;background:none;appearance:none;
+  font:700 12.5px/1.2 var(--mono);letter-spacing:.03em;color:#fbf6e8}
 #djBulleChoix button .cu{width:9px;color:var(--ambre)}
 #djBulleChoix button.on{background:rgba(210,153,34,.22);box-shadow:inset 0 0 0 1.5px var(--ambre)}
 /* LE JOURNAL S'EFFACE SOUS LA BOITE. Il vit au meme endroit — en pied de vue — et ses

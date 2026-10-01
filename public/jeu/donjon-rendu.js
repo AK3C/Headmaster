@@ -400,12 +400,14 @@ function djBulleRend() {
   var img = n.querySelector('.port img');
   var src = b.num
     ? api('/api/pmd/f/portrait/' + djSpriteChemin(b.num, b.forme, 0) + '/Normal.png') : '';
-  n.classList.toggle('nu', !b.num);
+  // `nu` = PERSONNE NE PARLE (narration). `sansport` = on sait qui parle, on n'a pas son
+  // visage. Les confondre faisait perdre la languette du nom a toute espece dont
+  // SpriteCollab n'a pas le portrait — et quelqu'un parlait sans que rien ne dise qui.
+  n.classList.toggle('nu', !b.nom);
+  n.classList.toggle('sansport', !b.num);
   if (img && img.getAttribute('data-src') !== src) {
     img.setAttribute('data-src', src);
-    // UNE ESPECE SANS PORTRAIT NE LAISSE PAS UN CADRE VIDE : SpriteCollab est l'oeuvre
-    // d'une communaute et tous les portraits n'existent pas. On retombe sur le bandeau.
-    img.onerror = function () { n.classList.add('nu'); };
+    img.onerror = function () { n.classList.add('sansport'); };
     if (src) img.src = src;
   }
   var nom = n.querySelector('.nom');
@@ -2370,25 +2372,9 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
   });
 
   /* L'IMPACT, puis le NOMBRE. Dans cet ordre : on voit le coup porter, et le chiffre
-   * monte de la tete du Pokemon touche. */
-  (e.coups || []).forEach(function (k) {
-    var age = Date.now() - k.t0;
-    if (age < 0 || age > DJ_ELAN) return;
-    var p = age / DJ_ELAN;
-    var cx = ox + k.x * t + t / 2, cy = oy + k.y * t + t * 0.1;
-    g.globalAlpha = (1 - p) * 0.9;
-    g.strokeStyle = k.col;
-    g.lineWidth = Math.max(2, t * 0.1 * (1 - p));
-    g.beginPath(); g.arc(cx, cy, t * (0.12 + p * 0.5), 0, 6.3); g.stroke();
-    g.fillStyle = k.col;
-    for (var i = 0; i < 6; i++) {
-      var a2 = k.a + i * 1.047, d2 = t * (0.1 + p * 0.62);
-      g.beginPath();
-      g.arc(cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2, Math.max(1, t * 0.07 * (1 - p)), 0, 6.3);
-      g.fill();
-    }
-    g.globalAlpha = 1;
-  });
+   * monte de la tete du Pokemon touche. Le GESTE (`k.g`) dit lequel des sept : voir
+   * `djGesteLance` / `djGesteImpact` dans `donjon-regles.js`. */
+  (e.coups || []).forEach(function (k) { djGesteRend(g, k, ox, oy, t); });
 
   /* LE NOMBRE DE DEGATS, AU-DESSUS DE LA TETE de celui qui les prend. Il vivait neuf
    * dixiemes de seconde et montait vite : le temps de le lire, il etait parti. Une
