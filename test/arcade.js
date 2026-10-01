@@ -2323,18 +2323,72 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'etage 11 : ' + (ord.boss ? ord.boss.nom : 'aucun') + ' | etage 12 : '
         + (fin.boss ? fin.boss.nom : 'aucun'),
       !ord.boss && !!fin.boss);
+    /* ET SON ETAGE N'EST PAS UN ETAGE (1er octobre 2026). Il etait fabrique comme les
+     * autres — sept salles, des couloirs, neuf habitants, des pieges, un marchand — et le
+     * gardien attendait quelque part dedans : on arrivait au bout d'un donjon de dix
+     * etages pour refaire une onzieme fois la meme chose et tomber sur lui par hasard au
+     * detour d'un couloir. C'est une ARENE : une salle, lui en face, rien d'autre. */
+    ok('l etage du gardien est une arene : UNE salle, et c est tout',
+      'arene ' + fin.arene + ' · ' + fin.carte.w + 'x' + fin.carte.h
+        + ' · ' + fin.carte.salles.length + ' salle(s)',
+      fin.arene === 1 && fin.carte.salles.length === 1);
+    // ON LA VOIT D'UN COUP : on n'explore pas une arene, on y entre et on sait ce qu'on a
+    // a faire. Trois tours a chercher ou il se tient, c'est ce qu'on vient de supprimer.
+    ok('... eclairee d un coup, et sans escalier — la sortie sera le coffre',
+      'vu : ' + (Array.prototype.every.call(fin.vu, (v) => v === 1) ? 'tout' : 'partiel')
+        + ' · escalier en ' + fin.escalier.x + ',' + fin.escalier.y,
+      Array.prototype.every.call(fin.vu, (v) => v === 1) && fin.escalier.x < 0);
+    /* ET IL EST SEUL — sauf ses sbires, qui sont la seule exception. Un seul habitant
+     * ordinaire et l'arene redevient un etage ou le boss habite. */
+    const dedans = fin.acteurs.filter((a) => a.k === 'ennemi');
+    ok('... et il y est seul, sauf ses sbires',
+      dedans.map((a) => (a.boss ? 'gardien' : a.garde ? 'sbire' : 'INTRUS')).join(' ') || 'personne',
+      dedans.every((a) => a.boss || a.garde));
+    ok('... sans piege, sans objet au sol, sans marchand, sans tas de Poke',
+      'pieges ' + Object.keys(fin.pieges || {}).length + ' · sol '
+        + Object.keys(fin.sol || {}).length + ' · boutique ' + !!fin.boutique
+        + ' · sous ' + Object.keys(fin.sous || {}).length,
+      !Object.keys(fin.pieges || {}).length && !Object.keys(fin.sol || {}).length
+        && !fin.boutique && !Object.keys(fin.sous || {}).length);
+    // ON SE FAIT FACE : l'equipe entre par le bas, il attend en haut. La distance qui les
+    // separe est la seule chose qu'on ait a parcourir.
+    if (fin.boss) {
+      const h0 = fin.acteurs.filter((a) => a.k === 'joueur')[0];
+      ok('... l equipe entre par le bas, le gardien attend en haut',
+        'equipe en y=' + h0.y + ', gardien en y=' + fin.boss.y,
+        fin.boss.y < h0.y);
+    }
     if (fin.boss) {
       const ordinaire = ctx.djEnnemi(fin, 12);
       ok('... et il est d un autre calibre que la piétaille',
         'boss niveau ' + fin.boss.niveau + ' / ' + fin.boss.pvMax + ' PV, ordinaire niveau '
           + (ordinaire ? ordinaire.niveau : '?') + ' / ' + (ordinaire ? ordinaire.pvMax : '?'),
         !ordinaire || (fin.boss.niveau > ordinaire.niveau && fin.boss.pvMax > ordinaire.pvMax * 1.5));
-      // le battre gagne la partie
+      /* LE BATTRE NE TERMINE PLUS LA PARTIE (1er octobre 2026) : elle se concluait dans
+       * la seconde, l'ecran de fin surgissait sur le dernier coup, et le tresor du donjon
+       * n'existait pas. Un COFFRE s'ouvre la ou il se tenait, et c'est lui la sortie. */
       const tueur = fin.acteurs.find((a) => a.k === 'joueur');
+      const ou = { x: fin.boss.x, y: fin.boss.y };
       fin.boss.pv = 1;
       ctx.djFrappe(fin, tueur, fin.boss, tueur.moves[0]);
-      ok('... et le battre termine la partie',
-        'fini : ' + (fin.fini || '(rien)'), fin.fini === 'gagne');
+      ok('... et le battre ouvre un coffre a sa place, sans conclure',
+        'fini : ' + (fin.fini || '(rien)') + ' · coffre : '
+          + (fin.coffre ? fin.coffre.x + ',' + fin.coffre.y : 'aucun'),
+        !fin.fini && !!fin.coffre && fin.coffre.x === ou.x && fin.coffre.y === ou.y);
+      /* ET C'EST LE COFFRE QUI CONCLUT, en marchant dedans — comme on reveille un
+       * dormeur, comme on paie Kecleon. On repart avec ce qu'on etait venu chercher. */
+      const sacAvant = (fin.sac || []).length, sousAvant = fin.argent || 0;
+      tueur.x = ou.x - 1; tueur.y = ou.y;
+      ctx.DJ = fin;
+      ctx.djAgit(fin, tueur, { t: 'pas', dx: 1, dy: 0 });
+      ok('... marcher dans le coffre rapporte le tresor et boucle la descente',
+        'fini : ' + (fin.fini || '(rien)') + ' · ' + sousAvant + ' -> ' + fin.argent
+          + ' P · sac ' + sacAvant + ' -> ' + (fin.sac || []).length,
+        fin.fini === 'gagne' && fin.argent > sousAvant && (fin.sac || []).length > sacAvant);
+      // ET ON NE LE PREND PAS DEUX FOIS : le coffre reste a l'ecran, vide.
+      const sous2 = fin.argent;
+      ctx.djCoffreOuvre(fin, tueur);
+      ok('... et il ne se rouvre pas', fin.argent + ' P, inchange', fin.argent === sous2);
     }
 
     // CE QU'ON CROISE SUIT LE NIVEAU DE L'EQUIPE. C'est la seule facon d'avoir une
@@ -2729,17 +2783,54 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('le gardien attend au DERNIER etage du donjon, pas au douzieme',
       'etage 5, dernier 5 : ' + (course.boss ? course.boss.nom : 'aucun'), !!course.boss);
     if (course.boss) {
-      // l'un dessus, l'autre colle — et non les deux sur la meme case, qui n'existe pas
-      const eq = course.acteurs.filter((a) => a.k === 'joueur');
-      eq[0].x = course.escalier.x; eq[0].y = course.escalier.y;
-      eq[1].x = course.escalier.x; eq[1].y = course.escalier.y + 1;
+      /* IL N'Y A PLUS D'ESCALIER A BARRER (1er octobre 2026) : l'arene n'en a pas, la
+       * sortie est le COFFRE. Ce qui se verifie ici est donc l'inverse de ce qu'on
+       * verifiait — qu'on ne peut PAS descendre, jamais, et que la descente ne se conclut
+       * qu'en prenant le tresor. */
       ctx.djFinEtage(course);
-      ok('... et il barre l escalier tant qu il est debout',
-        'descend : ' + course.descend, !course.descend);
-      course.boss.pv = 0;
-      ctx.djFinEtage(course);
-      ok('... une fois tombe, les marches se rouvrent',
-        'descend : ' + course.descend, course.descend === true);
+      ok('... l arene n a pas d escalier : on n en sort pas en marchant',
+        'descend : ' + course.descend + ' · escalier ' + course.escalier.x,
+        !course.descend && course.escalier.x < 0);
+
+      /* ET MAINTENANT, BOUT EN BOUT : on abat le gardien, on marche dans le coffre, et
+       * l'on relit LA SAUVEGARDE. C'est le seul controle qui dise que boucler un donjon
+       * ecrit vraiment ce qu'on a gagne — le niveau ET l'experience —, et c'est
+       * exactement ce qu'Antoine a demande de verifier. */
+      neuve();
+      const heros = course.acteurs.filter((a) => a.k === 'joueur')[0];
+      heros.niveau = 17; heros.xp = 333;
+      const b0 = course.boss;
+      b0.pv = 1;
+      ctx.DJ = course;
+      ctx.djFrappe(course, heros, b0, heros.moves[0]);
+      ok('bout en bout : le gardien tombe et le coffre s ouvre',
+        'fini ' + (course.fini || '(rien)') + ' · coffre ' + !!course.coffre,
+        !course.fini && !!course.coffre);
+      heros.x = course.coffre.x - 1; heros.y = course.coffre.y;
+      ctx.djAgit(course, heros, { t: 'pas', dx: 1, dy: 0 });
+      ok('... la descente se conclut sur le tresor',
+        'fini : ' + (course.fini || '(rien)'), course.fini === 'gagne');
+      /* ON COMPARE A CE QUE LE HEROS PORTE A LA FIN, et non au chiffre de depart :
+       * abattre le gardien RAPPORTE de l'experience (`djXp`), donc les 333 points du
+       * depart sont devenus davantage entre-temps. Figer la valeur attendue aurait fait
+       * rougir le banc pour la seule raison que le jeu fonctionne. */
+      ok('... ET LA SAUVEGARDE PORTE LE NIVEAU **ET** L EXPERIENCE',
+        'heros niv. ' + heros.niveau + ' xp ' + heros.xp + ' -> sauvegarde niv. '
+          + (ctx.DJ_SAUVE.equipe.pousse || {}).n + ' xp '
+          + (ctx.DJ_SAUVE.equipe.pousse || {}).xp,
+        (ctx.DJ_SAUVE.equipe.pousse || {}).n === heros.niveau
+          && (ctx.DJ_SAUVE.equipe.pousse || {}).xp === heros.xp
+          && heros.xp > 333);
+      // ... ET ELLE SE RELIT DU DISQUE, pas de la copie en memoire : c'est le seul moyen
+      // de savoir qu'elle a bien ete ECRITE.
+      const relue = ctx.djSauveLit();
+      ok('... et on la retrouve telle quelle au prochain lancement',
+        'niv. ' + (relue.equipe.pousse || {}).n + ' xp ' + (relue.equipe.pousse || {}).xp,
+        (relue.equipe.pousse || {}).n === heros.niveau
+          && (relue.equipe.pousse || {}).xp === heros.xp);
+      // ET LE TRESOR EST DEDANS : l'argent du coffre a suivi dans la sauvegarde.
+      ok('... avec le tresor du coffre', ctx.DJ_SAUVE.argent + ' P',
+        ctx.DJ_SAUVE.argent >= ctx.DJ_COFFRE_BASE);
     }
 
     // SOLDER : gagne, tout s'ecrit ; perdu, rien.
@@ -2757,6 +2848,40 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et la sauvegarde se relit telle quelle au prochain lancement',
       'palier ' + ctx.djSauveLit().palier + ' · pousse niv. ' + ctx.djNiveauDe('pousse'),
       ctx.djSauveLit().palier === 2 && ctx.djNiveauDe('pousse') === 19);
+
+    /* L'EXPERIENCE SE GARDE MEME SANS NIVEAU PRIS, et c'etait un trou qu'on ne voyait
+     * pas : la regle sautait l'ecriture des que la sauvegarde avait DEJA ce niveau-la,
+     * donc une descente entiere bouclee sans passer de niveau n'ecrivait RIEN — ni le
+     * niveau (le meme), ni les deux cents points gagnes en chemin. Plus on monte, plus
+     * les paliers sont longs (`djSeuil` est en puissance 1,55) et plus ce cas devient le
+     * cas ORDINAIRE. */
+    {
+      const memeNiv = boite(5, 5);
+      memeNiv.acteurs[0].niveau = 19;          // le niveau que la sauvegarde a deja
+      memeNiv.acteurs[0].xp = 420;
+      const avant = ctx.DJ_SAUVE.equipe.pousse.xp || 0;
+      ctx.djSolde(memeNiv, true);
+      ok('l experience se garde meme quand le niveau n a pas bouge',
+        'xp ' + avant + ' -> ' + ctx.DJ_SAUVE.equipe.pousse.xp
+          + ' · niv. ' + ctx.DJ_SAUVE.equipe.pousse.n,
+        ctx.DJ_SAUVE.equipe.pousse.xp === 420 && ctx.DJ_SAUVE.equipe.pousse.n === 19);
+      // ET ON NE REDESCEND JAMAIS : un vieux donjon rejoue depuis le bourg ramene une
+      // equipe plus basse, elle ne doit pas ecraser ce qu'on a acquis depuis.
+      const plusBas = boite(5, 5);
+      plusBas.acteurs[0].niveau = 12;
+      plusBas.acteurs[0].xp = 3;
+      ctx.djSolde(plusBas, true);
+      ok('... mais un retour plus bas n ecrase rien',
+        'niv. ' + ctx.DJ_SAUVE.equipe.pousse.n + ' · xp ' + ctx.DJ_SAUVE.equipe.pousse.xp,
+        ctx.DJ_SAUVE.equipe.pousse.n === 19 && ctx.DJ_SAUVE.equipe.pousse.xp === 420);
+      // ... ET A NIVEAU EGAL, MOINS D'EXPERIENCE NE PASSE PAS NON PLUS.
+      const moinsXp = boite(5, 5);
+      moinsXp.acteurs[0].niveau = 19;
+      moinsXp.acteurs[0].xp = 10;
+      ctx.djSolde(moinsXp, true);
+      ok('... ni une experience plus maigre au meme niveau',
+        'xp ' + ctx.DJ_SAUVE.equipe.pousse.xp, ctx.DJ_SAUVE.equipe.pousse.xp === 420);
+    }
 
     /* UN DONJON PERDU N'ECRIT AUCUN ACQUIS. On ne compare plus la sauvegarde ENTIERE
      * — depuis l'objectif 10 une defaite ecrit une chose, la note a payer — mais tout
@@ -4435,6 +4560,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         avantPv + ' -> ' + h.pv + ' sur ' + h.pvMax
           + ' (attendu +' + Math.round(h.pvMax * ctx.DJ_REPOS_PV) + ')',
         h.pv - avantPv === Math.round(h.pvMax * ctx.DJ_REPOS_PV));
+
+      /* ET LE NOMBRE MONTE AU-DESSUS DU HEROS, SUR SA NOUVELLE CASE. `djRepos` est
+       * appele APRES le placement pour cette seule raison : avant, `a.x`/`a.y` sont
+       * encore ceux de l'escalier de l'etage QU'ON VIENT DE QUITTER, et le « +28 »
+       * partait d'une case au hasard de la carte neuve. */
+      ok('... et le nombre monte au-dessus du heros, sur sa case d arrivee',
+        'flottant ' + (e.flottants[0] || {}).x + ',' + (e.flottants[0] || {}).y
+          + ' · heros ' + h.x + ',' + h.y,
+        e.flottants.some((f) => f.x === h.x && f.y === h.y && /^\+\d+$/.test(f.t)));
 
       // ... ET IL LE DIT. Un soin muet se lit comme un bug de degats a l'envers.
       ok('... et le journal le dit, avec les PV rendus',

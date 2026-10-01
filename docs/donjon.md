@@ -324,6 +324,13 @@ A lire avant de toucher a `public/jeu/*.js`.
     ce qui manque rendrait beaucoup a une attaque vide et rien a une attaque entamee,
     soit l'inverse de ce qu'on veut ; et l'arrondi monte a **1 au minimum**, sans quoi
     une attaque a 5 PP (Seisme, Ultralaser) ne reprendrait **jamais** rien.
+  - **`djRepos` S'APPELLE APRES LE PLACEMENT, ET LA REPRISE DU K.O. VIT DEDANS.** Il
+    fait monter un nombre au-dessus de chaque heros soigne (`djFlotte` lit `a.x`/`a.y`) :
+    appele avant la boucle qui pose l'equipe, ces coordonnees sont encore celles de
+    l'escalier de l'etage **qu'on vient de quitter**, et le « +28 » part d'une case au
+    hasard de la carte neuve. La reprise a 30 % a donc demenage dans `djRepos` avec lui,
+    ce qui est mieux : les deux regles sont **exclusives** et se lisent cote a cote, on
+    ne peut plus les appliquer toutes les deux par accident.
   - **LE MULTIJOUEUR N'A PAS UNE LIGNE A ECRIRE.** `lib/duo.js` charge
     `donjon-regles.js` tel quel et appelle le meme `djPose` a la descente ; `pv` et
     `moves` (donc `m.reste`) voyagent **a chaque tour** dans `acteur()`. Toute regle
