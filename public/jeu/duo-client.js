@@ -534,11 +534,25 @@ function duoEcran() { djPlaqueRend(); }
  *  `PRÊT` est la seule chose qui dise « on t'attend » quand l'autre a choisi avant nous. */
 function djMotPlaque(n, a) {
   return {
-    mot: n === DUO_PLACE ? 'toi' : 'en face',
+    mot: djPlaqueQui(n) === DUO_PLACE ? 'toi' : 'en face',
     pret: !!(a && a.pv > 0 && a.choix),
     ia: false,
   };
 }
+
+/**
+ * A LA TROISIEME PLACE, LE DEUXIEME PANNEAU EST LE SIEN.
+ *
+ * La plaque du bas montre deux Pokemon : le panneau 1 pour le joueur 1, le 2 pour le
+ * joueur 2 — partout, et c'etait vrai tant qu'il n'y avait que deux places. Le renfort
+ * voyait donc les quatre attaques du joueur 2 : un repertoire qu'il ne peut pas lancer,
+ * et pas le sien. Il garde le panneau 1 (le chef de l'equipe, qu'on suit des yeux) et
+ * reprend le second pour GOINFREX.
+ *
+ * Tout ce qui part d'un numero de PANNEAU passe par la (`djPlaqueRend`, `djSacOuvre`,
+ * `djMovOuvre`) : sans quoi le sac s'ouvrirait au nom du Pokemon d'a cote.
+ */
+function djPlaqueQui(n) { return (DUO_PLACE === 3 && n === 2) ? 3 : n; }
 
 /**
  * OU L'ON EN EST, en une ligne — la meme qu'en solo, et pour la meme raison : c'est la

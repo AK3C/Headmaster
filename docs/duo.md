@@ -420,6 +420,28 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     salon repondait a l'ami « quelqu'un tient deja la deuxieme place » — en parlant de
     lui-meme, qui venait de recharger. On ecrit donc un octet (une ligne de commentaire
     SSE, invisible du client) avant de compter : la socket morte se retire toute seule.
+  - **LE DEUXIEME PANNEAU DE LA PLAQUE EST LE SIEN** (`djPlaqueQui`, accroche posee dans
+    `donjon-rendu.js` et redefinie par `duo-client.js`). La plaque du bas montre deux
+    Pokemon : panneau 1 pour le joueur 1, panneau 2 pour le joueur 2 — vrai partout tant
+    qu'il n'y avait que deux places. Le renfort voyait donc les quatre attaques du JOUEUR
+    2 : un repertoire qu'il ne peut pas lancer, et pas le sien. Il garde le panneau 1 (le
+    chef, qu'on suit des yeux) et reprend le second pour Goinfrex. **Tout ce qui part d'un
+    numero de PANNEAU doit passer par cette accroche** — la plaque, `djSacOuvre`,
+    `djMovOuvre` —, sinon le sac s'ouvre au nom du Pokemon d'a cote.
+  - **ET IL A SA COLONNE DES QU'IL S'ELOIGNE** (`djGroupes`, `djDessine`). L'ecran se
+    coupait entre les DEUX heros de depart et la troisieme place n'avait pas de moitie :
+    le renfort n'etait visible que s'il se trouvait dans la vue d'un autre, donc il
+    disparaissait de l'ecran des deux autres des qu'il partait de son cote — on jouait a
+    trois en n'en voyant que deux. On ne coupe plus « en deux » mais **par GROUPE** : les
+    Pokemon assez proches pour tenir dans la meme vue en partagent une, et chaque groupe
+    prend sa colonne. A deux, ca rend exactement ce que ca rendait ; a trois, une, deux ou
+    trois colonnes selon qui s'eloigne de qui. Trois precautions : le seuil reste celui de
+    `djSepare` (**hysteresis comprise**, sinon l'ecran clignote sur la limite) ; la recrue
+    ne compte QUE si quelqu'un la tient (`djTrioOuvert`) — tenue par la machine elle suit
+    le chef, lui donner un ecran couperait la vue pour un Pokemon qui ne decide de rien ;
+    et `djDessine` pose le decoupage sur la partie (`DJ.cols`) parce que **la scene
+    d'evolution en a besoin** : elle se calait sur une moitie supposee, et a trois
+    colonnes elle tombait a cheval sur deux ecrans dont aucun n'etait le bon.
   - **LE GARDE-FOU DES 60 ms EST PAR PLACE** depuis qu'un ecran peut en commander deux :
     global, le stylet et le clavier se mangeaient l'un l'autre dans la meme demi-seconde,
     et l'intention disparaissait sans rien a l'ecran pour le dire.

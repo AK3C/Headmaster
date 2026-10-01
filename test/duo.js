@@ -1274,6 +1274,21 @@ function jsonAmont(chemin) {
       page.DUO_PLACE = 3;
       ok('... et le renfort n a plus personne a inviter',
         page.djReglages().map((r) => r.nom).join(' · ').indexOf('LIEN DU') < 0, true);
+
+      /* LE DEUXIEME PANNEAU EST LE SIEN. La plaque montre deux Pokemon : panneau 1 pour
+       * le joueur 1, panneau 2 pour le joueur 2 — partout, et c'etait vrai tant qu'il n'y
+       * avait que deux places. Le renfort voyait donc les quatre attaques du joueur 2 :
+       * un repertoire qu'il ne peut pas lancer, et pas le sien. Tout ce qui part d'un
+       * numero de PANNEAU passe par `djPlaqueQui` — la plaque, le sac, le rangement. */
+      ok('a la troisieme place, le second panneau montre GOINFREX',
+        [page.djPlaqueQui(1), page.djPlaqueQui(2)], [1, 3]);
+      page.djSacOuvre(2);
+      ok('... et le sac s ouvre a SON nom, pas a celui du joueur 2',
+        page.DJ_SAC_QUI, 3);
+      page.djSacFerme();
+      page.DUO_PLACE = 2;
+      ok('... ailleurs, un panneau est le numero qu il porte',
+        [page.djPlaqueQui(1), page.djPlaqueQui(2)], [1, 2]);
       page.DUO_PLACE = moi;
       page.DJ.trio = 0;
     }

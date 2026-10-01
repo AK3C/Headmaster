@@ -188,6 +188,54 @@ function djTeinte(a) {
     : a.joueur === 2 ? DJ_TEINTES.joueur2 : DJ_TEINTES.joueur3;
 }
 
+/**
+ * QUI REGARDE AVEC QUI — un ecran par groupe, et c'est ce qui donne sa colonne au
+ * troisieme joueur.
+ *
+ * L'ecran se coupait entre les DEUX heros de depart, et la troisieme place n'avait pas de
+ * moitie : le renfort etait dessine comme n'importe quel acteur, donc visible seulement
+ * s'il se trouvait dans la vue de quelqu'un d'autre. Des qu'il partait de son cote, il
+ * disparaissait de l'ecran des deux autres — on jouait a trois en n'en voyant que deux.
+ *
+ * On ne coupe donc plus « en deux », on coupe PAR GROUPE : les Pokemon assez proches pour
+ * tenir dans la meme vue en partagent une, et chaque groupe prend sa colonne. A deux ca
+ * rend exactement ce que ca rendait (une vue, ou deux) ; a trois ca rend une, deux ou
+ * trois colonnes selon qui s'eloigne de qui.
+ *
+ * LE SEUIL EST CELUI DE `djSepare`, hysteresis comprise : c'est lui qui empeche l'ecran de
+ * clignoter quand on marche sur la limite, et il n'y a aucune raison d'en avoir deux.
+ */
+function djGroupes(l, demi, deja) {
+  var g = (l || []).map(function (a) { return [a]; });
+  var bouge = true;
+  while (bouge) {
+    bouge = false;
+    for (var i = 0; i < g.length && !bouge; i++) {
+      for (var k = i + 1; k < g.length && !bouge; k++) {
+        var proche = false;
+        for (var x = 0; x < g[i].length && !proche; x++) {
+          for (var y = 0; y < g[k].length && !proche; y++) {
+            if (!djSepare(g[i][x].x, g[i][x].y, g[k][y].x, g[k][y].y, demi, deja)) proche = true;
+          }
+        }
+        if (!proche) continue;
+        g[i] = g[i].concat(g[k]);
+        g.splice(k, 1);
+        bouge = true;
+      }
+    }
+  }
+  return g;
+}
+
+/** Le centre d'un groupe : la moyenne des positions INTERPOLEES, pour que la camera suive
+ *  le pas et non la case. Un groupe d'un seul, c'est lui. */
+function djGroupeCentre(q) {
+  var sx = 0, sy = 0;
+  q.forEach(function (a) { var o = djOu(a); sx += o[0]; sy += o[1]; });
+  return [sx / q.length, sy / q.length];
+}
+
 function djDessine() {
   /* LA QUESTION « LAQUELLE OUBLIER ? » S'OUVRE TOUTE SEULE. Elle n'appartient a aucun
    * geste : elle nait d'une montee de niveau, donc c'est le dessin qui doit s'en
@@ -234,29 +282,54 @@ function djDessine() {
    * par `duo-client.js` quand il tient la place 3 ; partout ailleurs elle rend `null` et
    * rien ne change. */
   var seul = (typeof djVueSuit === 'function') ? djVueSuit() : null;
-  DJ.coupe = (!seul && vivants.length === 2)
-    ? djSepare(j1.x, j1.y, j2.x, j2.y, Math.min(demi, DJ_SEUIL), DJ.coupe) : false;
+  /* LE RENFORT COMPTE DANS LE DECOUPAGE QUAND QUELQU'UN LE TIENT. Tenu par la machine, il
+   * suit le chef et n'a aucune raison d'avoir sa colonne ; tenu par un JOUEUR, il part ou
+   * il veut — et il disparaissait alors de l'ecran des deux autres des qu'il s'eloignait,
+   * puisque l'ecran ne se coupait qu'entre les deux heros de depart. */
+  var trois = (typeof djTrioOuvert === 'function' && djTrioOuvert(DJ) && typeof djJoueur === 'function')
+    ? djJoueur(3) : null;
+  var regarde = vivants.slice();
+  if (trois && trois.pv > 0 && regarde.indexOf(trois) < 0) regarde.push(trois);
+  var groupes = (!seul && regarde.length > 1)
+    ? djGroupes(regarde, Math.min(demi, DJ_SEUIL), DJ.coupe)
+    : [regarde.length ? regarde : js];
+  DJ.coupe = !seul && groupes.length > 1;
+  // CE QUE CHAQUE COLONNE OCCUPE, pose sur la partie : la scene d'evolution s'en sert
+  // pour tomber sur la colonne du Pokemon qui evolue, et non sur une moitie supposee.
+  DJ.cols = null;
 
   if (seul) {
     var as = djOu(seul);
     djVueRend(g, 0, 0, W, H, as[0], as[1], tPlein, [seul]);
-  } else if (!DJ.coupe) {
-    var cx = (j1.pv > 0 ? j1 : j2), cy = (j2 && j2.pv > 0 ? j2 : j1);
+  } else if (groupes.length <= 1) {
     // LA CAMERA SUIT LE PAS, PAS LA CASE. `djOu` rend la position interpolee : sans
     // elle, le decor sautait d'une case a l'autre sous un personnage qui, lui, glissait.
-    var a1 = djOu(cx), a2 = djOu(cy);
-    djVueRend(g, 0, 0, W, H, (a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2, tPlein,
-      vivants.length ? vivants : js);
+    var c0 = djGroupeCentre(groupes[0].length ? groupes[0] : js);
+    djVueRend(g, 0, 0, W, H, c0[0], c0[1], tPlein, groupes[0].length ? groupes[0] : js);
   } else {
-    var lv = Math.floor(W / 2);
-    // Ecran coupe : chaque moitie est deux fois plus etroite, donc c'est la LARGEUR qui
-    // redevient la contrainte. Meme fonction que la vue pleine — c'est tout l'interet.
-    var t2 = djTuileTaille(W, H, true);
-    var o1 = djOu(j1), o2 = djOu(j2);
-    djVueRend(g, 0, 0, lv - 1, H, o1[0], o1[1], t2, [j1], j2);
-    djVueRend(g, lv + 1, 0, W - lv - 1, H, o2[0], o2[1], t2, [j2], j1);
-    g.fillStyle = '#1e2a3a';
-    g.fillRect(lv - 1, 0, 2, H);
+    /* UNE COLONNE PAR GROUPE. Chacune est plus etroite que l'ecran, donc c'est la LARGEUR
+     * qui redevient la contrainte — meme fonction que la vue pleine, c'est tout
+     * l'interet. */
+    var n = groupes.length;
+    var t2 = djTuileTaille(W, H, n);
+    var larg = Math.floor(W / n);
+    DJ.cols = [];
+    groupes.forEach(function (q, i) {
+      var x0 = i * larg + (i ? 1 : 0);
+      var fin = (i === n - 1) ? W : (i + 1) * larg - 1;
+      var w = Math.max(1, fin - x0);
+      var c = djGroupeCentre(q);
+      /* L'« ABSENT » EST CELUI QUE LA FLECHE DU BORD DESIGNE : quelqu'un des NOTRES qu'on
+       * ne voit pas d'ici. On prend le premier du groupe voisin — a deux c'est exactement
+       * ce que faisait l'ancien code (l'autre heros), a trois c'est au moins quelqu'un. */
+      var voisin = groupes[(i + 1) % n][0];
+      djVueRend(g, x0, 0, w, H, c[0], c[1], t2, q, voisin);
+      DJ.cols.push({ x: x0, w: w, js: q.map(function (a) { return a.joueur; }) });
+      if (i < n - 1) {
+        g.fillStyle = '#1e2a3a';
+        g.fillRect((i + 1) * larg - 1, 0, 2, H);
+      }
+    });
   }
   djPasseFinale(g, cv, W, H, djPalette(DJ));
   // LA SCENE D'EVOLUTION PAR-DESSUS TOUT, et apres la passe finale : elle a ses propres
@@ -845,7 +918,9 @@ var DJ_SAC_JETTE = false;
 var DJ_SAC_POUR = 0;
 
 function djSacOuvre(n) {
-  DJ_SAC_QUI = n;
+  // LE NUMERO DU PANNEAU N'EST PAS CELUI DU HEROS a la troisieme place : on garde le
+  // HEROS, parce que tout ce qui suit (`djJoueur(DJ_SAC_QUI)`) parle de lui.
+  DJ_SAC_QUI = djPlaqueQui(n);
   DJ_SAC_VEND = false;      // on rouvre toujours en mode « utiliser »
   DJ_SAC_JETTE = false;     // ... et jamais en mode « jeter », qui laisse l'objet au sol
   DJ_SAC_POUR = 0;          // ... et toujours pour soi
@@ -1176,9 +1251,10 @@ var DJ_MOV_LONG = 0;     // un appui long vient de partir : le clic qui suit ne 
 
 function djMovOuvre(n) {
   if (DJ_MOV_Q) return;                     // une question en cours n'est pas un rangement
-  var a = (typeof djJoueur === 'function') ? djJoueur(n) : null;
+  var qui = djPlaqueQui(n);
+  var a = (typeof djJoueur === 'function') ? djJoueur(qui) : null;
   if (!a || djTenuParIA(a)) return;         // on ne range pas les attaques du Pokemon d'en face
-  DJ_MOV_QUI = n;
+  DJ_MOV_QUI = qui;
   if (typeof djSacFerme === 'function') djSacFerme();
   djMovMontre();
 }
@@ -1952,6 +2028,20 @@ function djMotPlaque(n, a) {
   return { mot: '', pret: !!(a && a.pv > 0 && a.choix), ia: false };
 }
 
+/**
+ * QUEL HEROS MONTRE LE PANNEAU `n` ? Par defaut le sien : le panneau 1 montre le joueur
+ * 1, le 2 le joueur 2. C'est vrai partout sauf a la TROISIEME PLACE, ou le deuxieme
+ * panneau montre GOINFREX — celui qu'on y joue. Sans cette indirection, le renfort
+ * regardait les quatre attaques du joueur 2 : il voyait un repertoire qu'il ne pouvait
+ * pas lancer, et pas le sien.
+ *
+ * C'est une accroche, comme `djTenuParIA` et `djPoseChoix` : `duo-client.js` la redefinit
+ * quand il tient la place 3, et partout ailleurs elle ne fait rien. Tout ce qui part d'un
+ * NUMERO DE PANNEAU doit passer par elle — la plaque, le sac, le rangement des attaques —
+ * sinon l'un des trois ouvrirait le Pokemon d'a cote.
+ */
+function djPlaqueQui(n) { return n; }
+
 function djPlaqueRend() {
   var pan1 = $('#djP1');
   var rang = djPlaqueRang(pan1 && pan1.clientWidth);
@@ -1964,7 +2054,7 @@ function djPlaqueRend() {
     }
   });
   [1, 2].forEach(function (n) {
-    var a = (typeof djJoueur === 'function') ? djJoueur(n) : null;
+    var a = (typeof djJoueur === 'function') ? djJoueur(djPlaqueQui(n)) : null;
     var pan = $('#djP' + n);
     if (pan && pan.classList) pan.classList.toggle('ko', !a || a.pv <= 0);
     var nom = $('#djN' + n);
@@ -2644,17 +2734,22 @@ function djVueCases() {
   return (typeof DJ !== 'undefined' && DJ && DJ.ville) ? DJ_VUE_VILLE : DJ_VUE;
 }
 
+/* `coupe` peut etre un NOMBRE : c'est le nombre de colonnes. `true` en vaut deux — la
+ * forme d'avant la troisieme place, et tout le code qui l'appelait ainsi marche encore. */
+function djColonnes(coupe) { return coupe === true ? 2 : Math.max(1, Math.round(+coupe || 1)); }
+
 function djTuileTaille(W, H, coupe) {
+  var cols = djColonnes(coupe);
   /* LE DONJON N'A PAS BOUGE D'UN PIXEL, et c'est volontaire : sa fenetre de onze cases,
    * son plancher de 16 px et sa demi-largeur ont ete regles une fois sur de vrais
    * ecrans. Le bourg a sa propre branche — melanger les deux aurait change le donjon
    * pour un decor qui n'est pas lui. */
   if (djVueCases() !== DJ_VUE) {
-    if (!coupe) return Math.max(12, Math.floor(Math.min(W / DJ_VUE_VILLE, H / 11)));
-    return Math.max(10, Math.floor(Math.min(Math.floor(W / 2) / 11, H / 11)));
+    if (cols < 2) return Math.max(12, Math.floor(Math.min(W / DJ_VUE_VILLE, H / 11)));
+    return Math.max(10, Math.floor(Math.min(Math.floor(W / cols) / 11, H / 11)));
   }
-  if (!coupe) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
-  return Math.max(14, Math.floor(Math.min(Math.floor(W / 2) / 8, H / 8)));
+  if (cols < 2) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
+  return Math.max(14, Math.floor(Math.min(Math.floor(W / cols) / 8, H / 8)));
 }
 
 /**
@@ -4423,10 +4518,19 @@ function djEvoRend(g, W, H) {
    * posee sur toute la largeur recouvrirait les deux. */
   var x0 = 0, larg = W;
   if (e.coupe) {
-    var lv = Math.floor(W / 2);
-    var js = djHeros(e);
-    var second = js[1] && js[1].joueur === evo.joueur;
-    if (second) { x0 = lv + 1; larg = W - lv - 1; } else { larg = lv - 1; }
+    /* LA COLONNE DU CONCERNE, et il y en a parfois TROIS depuis que le renfort a la
+     * sienne. On la lit sur le decoupage que `djDessine` vient de poser (`e.cols`) au
+     * lieu de supposer deux moities : a trois colonnes, la scene tombait a cheval sur
+     * deux ecrans dont aucun n'etait le bon. */
+    var col = (e.cols || []).filter(function (c) {
+      return (c.js || []).indexOf(evo.joueur) >= 0;
+    })[0];
+    if (col) { x0 = col.x; larg = col.w; } else {
+      var lv = Math.floor(W / 2);
+      var js = djHeros(e);
+      var second = js[1] && js[1].joueur === evo.joueur;
+      if (second) { x0 = lv + 1; larg = W - lv - 1; } else { larg = lv - 1; }
+    }
   }
   var cx = x0 + larg / 2, cy = H / 2;
   /* LE RAYON SE MESURE SUR LE PLUS PETIT COTE, et il reste DEDANS : la fenetre de

@@ -6283,6 +6283,66 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et elle arrive avec lui, pile sur la case',
       'arrivee ' + arrivee[0], arrivee[0] === pose[0] + 1);
 
+    /* ------------------------------ UNE COLONNE PAR GROUPE, DONC UNE POUR LE RENFORT
+     *
+     * L'ecran se coupait entre les DEUX heros de depart, et la troisieme place n'avait
+     * pas de moitie : le renfort n'etait visible que s'il se trouvait dans la vue d'un
+     * autre. Des qu'il partait de son cote, il disparaissait de l'ecran des deux — on
+     * jouait a trois en n'en voyant que deux. On ne coupe plus « en deux » mais PAR
+     * GROUPE, et ces controles figent les trois cas. */
+    {
+      const vues = [];
+      ctx.djVueRend = (g, vx, vy, vw, vh, cx, cy, t, sources) => {
+        vues.push({ x: vx, w: vw, qui: (sources || []).map((a) => a.joueur).join('') });
+      };
+      const trois = perso('fougere', 5, 'joueur', 3);
+      trois.recrue = true;
+      const pose = (a, x, y) => { a.x = x; a.y = y; a.ax = x; a.ay = y; a.at = 0; };
+      ctx.DJ.acteurs = [un, deux, trois];
+      ctx.DJ.trio = 1;
+      ctx.DJ.coupe = false;
+
+      // TOUS ENSEMBLE : une seule vue, et les trois dedans.
+      pose(un, c0.x, c0.y); pose(deux, c0.x + 1, c0.y); pose(trois, c0.x, c0.y + 1);
+      vues.length = 0;
+      ctx.djDessine();
+      ok('a trois et ensemble, l ecran reste entier',
+        vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | '),
+        vues.length === 1 && vues[0].qui === '123');
+
+      // LE RENFORT S'ELOIGNE : deux colonnes, et il a la sienne.
+      pose(trois, c0.x + 40, c0.y);
+      vues.length = 0;
+      ctx.djDessine();
+      ok('... le renfort qui s eloigne prend sa colonne',
+        vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | '),
+        vues.length === 2 && vues.map((v) => v.qui).sort().join(' ') === '12 3');
+
+      // LES TROIS CHACUN DE SON COTE : trois colonnes, et elles se partagent la largeur.
+      pose(deux, c0.x + 20, c0.y + 14);
+      vues.length = 0;
+      ctx.djDessine();
+      ok('... et chacun de son cote, l ecran se coupe en TROIS',
+        vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | ')
+          + ' · largeurs ' + vues.map((v) => v.w).join(','),
+        vues.length === 3 && vues.every((v) => v.w > 200 && v.w < 290)
+          && vues.map((v) => v.qui).sort().join('') === '123');
+      ok('... et la partie sait ou est la colonne de chacun, pour la scene d evolution',
+        JSON.stringify((ctx.DJ.cols || []).map((c) => c.js.join(''))),
+        (ctx.DJ.cols || []).length === 3);
+
+      /* LA MACHINE NE PREND PAS DE COLONNE. Tenue par elle, la recrue suit le chef : lui
+       * donner un ecran couperait la vue en deux pour un Pokemon qui ne decide de rien. */
+      ctx.DJ.trio = 0;
+      vues.length = 0;
+      ctx.djDessine();
+      ok('... mais une recrue tenue par la machine n a pas de colonne',
+        vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | '),
+        vues.length === 2 && vues.map((v) => v.qui).sort().join(' ') === '1 2');
+      ctx.DJ.trio = 0;
+      ctx.DJ.acteurs = [un, deux];
+    }
+
     ctx.djVueRend = vueVraie; ctx.djPasseFinale = finVraie;
     ctx.DJ = DJ0; ctx.DJ_DOIGT = DOIGT0; delete cv.getContext;
   }
