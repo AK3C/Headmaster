@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8">
+<title>Les sept gestes, dessines par le VRAI code du jeu</title>
+<style>html,body{margin:0;background:#070b11}canvas{display:block}</style>
+<script>
+/* LES STUBS D'ABORD. `donjon-rendu.js` emprunte `$` et `api` a la page (arcade.html les
+ * publie) : sans eux, le fichier ne se charge pas. Rien d'autre n'est necessaire — on
+ * n'appelle ici QUE les fonctions de geste, qui ne touchent qu'a un contexte 2D. */
+window.$ = function () { return null; };
+window.api = function (p) { return p; };
+</script>
+<script src="../public/jeu/donjon-regles.js"></script>
+<script src="../public/jeu/donjon-rendu.js"></script>
+<canvas id="C"></canvas>
+<script>
+/* CE BANC DESSINE LE JEU, PAS UNE MAQUETTE. `test/maquettes-attaques.html` proposait les
+ * designs ; celui-ci appelle `djGesteRend` — la fonction qui tourne vraiment dans le
+ * donjon — sur des coups fabriques a la main, a trois instants. C'est la seule facon de
+ * voir une animation sans iPad : chrome-headless-shell n'execute aucun rAF, donc on pose
+ * `t0` dans le PASSE pour choisir l'image qu'on veut photographier. */
+var T = 50, INK = '#e7eef7', INK2 = '#8fa3bb';
+var LIGNES = [
+  { n: 'griffe', s: 'Charge, Poing-Eclair — physique au contact',
+    k: function (t0) { return { g: 'griffe', x: 2, y: 2, sx: 1, sy: 2, col: djCouleurType('Normal'), t0: t0, a: 1 }; } },
+  { n: 'sol', s: 'Eboulement, Seisme — Roche, Sol, Acier',
+    k: function (t0) { return { g: 'sol', x: 2, y: 2, sx: 1, sy: 2, col: djCouleurType('Rock'), t0: t0, a: .4 }; } },
+  { n: 'cone', s: 'Lance-Flammes, Laser Glace — les types qui soufflent',
+    k: function (t0) { return { g: 'cone', x: 4, y: 2, sx: 1, sy: 2, col: djCouleurType('Fire'), t0: t0, a: .8 }; } },
+  { n: 'rayon (Electrik : en zigzag)', s: 'Tonnerre, Tranch Herbe — les portees droites',
+    k: function (t0) { return { g: 'rayon', x: 5, y: 2, sx: 1, sy: 2, zig: 1, col: djCouleurType('Electric'), t0: t0, a: .2 }; } },
+  { n: 'onde + impacts echelonnes', s: 'Seisme, Vibrobscur — la salle, balayee',
+    k: function (t0) { return { g: 'onde', x: 1, y: 2, col: djCouleurType('Ground'), t0: t0, a: 0 }; },
+    plus: function (t0) {
+      return [[3, 1], [4, 2], [2, 3], [5, 1]].map(function (c) {
+        return { g: 'sol', x: c[0], y: c[1], sx: 1, sy: 2, col: djCouleurType('Ground'), a: c[0],
+          t0: t0 + djEcart({ x: 1, y: 2 }, { x: c[0], y: c[1] }) * DJ_ONDE_PAS };
+      });
+    } },
+  { n: 'spirale, un cran qui MONTE', s: 'Danse-Lames — et elle se joue sur soi',
+    k: function (t0) { return { g: 'spirale', x: 2, y: 2, col: '#ffd166', bas: 0, t0: t0, a: 0 }; } },
+  { n: 'spirale, un cran qui DESCEND', s: 'Rugissement, Grobisous',
+    k: function (t0) { return { g: 'spirale', x: 2, y: 2, col: '#ff9d8a', bas: 1, t0: t0, a: 0 }; } },
+  { n: 'eclat + critique', s: 'le defaut, et le flash qui se pose par-dessus',
+    k: function (t0) { return { g: 'eclat', x: 2, y: 2, sx: 1, sy: 2, crit: 1, col: djCouleurType('Psychic'), t0: t0, a: 2 }; } },
+];
+var VW = 310, VH = 215, LBL = 44, PADX = 22, TITRE = 76;
+var cv = document.getElementById('C'), W = PADX * 2 + VW * 3 + 16;
+var H = TITRE + LIGNES.length * (LBL + VH + 20);
+cv.width = W; cv.height = H;
+var g = cv.getContext('2d');
+g.fillStyle = '#070b11'; g.fillRect(0, 0, W, H);
+g.textAlign = 'left';
+g.fillStyle = INK; g.font = '800 30px ui-sans-serif,system-ui,sans-serif';
+g.fillText('Les sept gestes — djGesteRend, le code du jeu', PADX, 40);
+g.fillStyle = INK2; g.font = '500 19px ui-sans-serif,system-ui,sans-serif';
+g.fillText('trois instants d’un meme coup', PADX, 64);
+var MS = [70, 200, 360], MSO = [120, 300, 480];
+LIGNES.forEach(function (d, r) {
+  var top = TITRE + r * (LBL + VH + 20);
+  g.fillStyle = INK; g.font = '800 23px ui-sans-serif,system-ui,sans-serif';
+  g.fillText(d.n, PADX, top + 18);
+  g.fillStyle = INK2; g.font = '500 17px ui-sans-serif,system-ui,sans-serif';
+  g.fillText(d.s, PADX, top + 39);
+  (d.plus ? MSO : MS).forEach(function (ms, c) {
+    var x = PADX + c * (VW + 8), y = top + LBL;
+    g.save(); g.beginPath(); g.rect(x, y, VW, VH); g.clip();
+    g.fillStyle = '#0b1017'; g.fillRect(x, y, VW, VH);
+    for (var cy = 0; cy < Math.ceil(VH / T); cy++) for (var cx = 0; cx < Math.ceil(VW / T); cx++) {
+      g.fillStyle = (cx + cy) % 2 ? '#141d28' : '#111923';
+      g.fillRect(x + cx * T, y + cy * T, T, T);
+    }
+    var t0 = Date.now() - ms;
+    djGesteRend(g, d.k(t0), x, y, T);
+    (d.plus ? d.plus(t0) : []).forEach(function (k) { djGesteRend(g, k, x, y, T); });
+    g.restore();
+    g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1;
+    g.strokeRect(x + .5, y + .5, VW - 1, VH - 1);
+    g.fillStyle = 'rgba(7,11,17,.78)'; g.fillRect(x + 1, y + VH - 20, 54, 19);
+    g.fillStyle = INK2; g.font = '600 13px ui-monospace,monospace';
+    g.fillText(ms + ' ms', x + 7, y + VH - 6);
+  });
+});
+window.PRET = 1;
+</script>
