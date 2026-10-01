@@ -1262,7 +1262,7 @@ function djAgit(e, a, choix) {
     // CE QUI PART, UNE FOIS POUR TOUTE L'ATTAQUE : ici, et pas dans `djFrappe`, parce
     // que c'est le seul endroit qui connait TOUTES les cibles — un souffle doit aller
     // jusqu'a la plus loin, et une onde de salle ne se pose qu'une fois.
-    djLance(e, a, mv, cibles, a.frappeT);
+    djLanceGeste(e, a, mv, cibles, a.frappeT);
     cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
   }
 }
@@ -1525,7 +1525,7 @@ function djFrappe(e, a, c, mv) {
   var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
   // AU-DELA D'UNE CASE, on montre le trajet avant l'impact : l'impact s'ouvre alors au
   // bout du trajet, et non de nulle part. Le rayon, le cone et l'onde le montrent deja
-  // (`djLance`) ; le trait nu ne sert plus qu'a ce qu'aucun d'eux ne couvre.
+  // (`djLanceGeste`) ; le trait nu ne sert plus qu'a ce qu'aucun d'eux ne couvre.
   var loin = djEcart(a, c) > 1;
   if (loin && !djGesteLance(mv)) djTrait(e, a, c, col, quand);
   // LE CLIGNOTEMENT DE LA CIBLE SUIT L'IMPACT, et non le depart du coup : sous une onde
@@ -1983,8 +1983,8 @@ function djTrait(e, a, c, couleur, quand) {
  * faire. Le mappage est donc gratuit : aucune donnee a saisir sur 262 lignes.
  *
  * DEUX COUCHES, et c'est ce qui evite de dessiner huit fois la meme chose. CE QUI PART
- * est pose UNE FOIS par attaque (`djLance`, depuis `djAgit` qui connait toutes les
- * cibles) : le cone, le rayon, l'onde. CE QUI ARRIVE est pose par cible, dans
+ * est pose UNE FOIS par attaque (`djLanceGeste`, depuis `djAgit` qui connait toutes
+ * les cibles) : le cone, le rayon, l'onde. CE QUI ARRIVE est pose par cible, dans
  * `djFrappe` : la griffure, l'onde au sol, l'eclat, la spirale d'un cran. Une Seisme a
  * donc UNE onde et cinq impacts, et non cinq ondes superposees.
  *
@@ -2039,7 +2039,12 @@ function djImpactQuand(mv, a, c) {
 }
 
 /** CE QUI PART, pose une fois pour toute l'attaque. */
-function djLance(e, a, mv, cibles, quand) {
+/* LE NOM NE PEUT PAS ETRE `djLance` : `donjon-ecran.js` en a deja une — celle qui
+ * DEMARRE LA PARTIE —, les trois scripts partagent une seule portee globale, et c'est
+ * l'ecran qui est charge en DERNIER. Chaque tir, chaque Seisme appelait donc le
+ * lanceur de partie au lieu de poser son geste : rien ne partait a l'ecran en local
+ * (en ligne ca marchait, le salon ne chargeant jamais `donjon-ecran.js`). */
+function djLanceGeste(e, a, mv, cibles, quand) {
   var g = djGesteLance(mv);
   if (!g) return;
   var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');

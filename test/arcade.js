@@ -1289,8 +1289,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
     /* ET LE GESTE PART DANS UN VRAI TOUR. `test/duo.js` verrouille le mappage et le
      * reseau ; ce qui se verifie ICI, c'est le chemin complet du jeu LOCAL —
-     * `djAgit` → `djLance` → `djFrappe` —, le seul endroit ou `cibles` est vraiment
-     * calcule. Un `djLance` oublie dans `djAgit` passerait tous les bancs d'unite et ne
+     * `djAgit` → `djLanceGeste` → `djFrappe` —, le seul endroit ou `cibles` est
+     * vraiment calcule. Un `djLanceGeste` oublie dans `djAgit` passerait tous les bancs
      * dessinerait jamais rien dans l'arcade. */
     ok('un pas dans l ennemi pose une GRIFFURE, pas un anneau',
       (etat.coups || []).slice(-1)[0].g, 'griffe');
@@ -1307,28 +1307,37 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     const gardeMv = hero.moves[0];
     hero.moves[0] = seisme;
     etat.coups = [];
-    const vraiLance = ctx.djLance; let vuLance = 0;
-    ctx.djLance = function (...A) {
-      vuLance++;
-      const avant = (A[0].coups || []).length;
-      const r = vraiLance.apply(null, A);
-      console.log('  [diag] djLance: e===etat', A[0] === etat, '| geste', ctx.djGesteLance(A[2]),
-        '| coups', avant, '->', (A[0].coups || []).length, '| DJ_G_ONDE', ctx.DJ_G_ONDE);
-      return r;
-    };
     ctx.djAgit(etat, hero, { t: 'attaque', i: 0 });
-    ctx.djLance = vraiLance;
     const gestes = (etat.coups || []).map((k) => k.g);
-    console.log('  [diag] djLance appele', vuLance, 'fois · coups =', JSON.stringify(etat.coups.map(k=>[k.g,k.x,k.y])));
     ok('une attaque de salle pose UNE onde et des impacts',
-      gestes.join(',') + ' | SALLE=' + ctx.DJ_P_SALLE + ' lance=' + ctx.djGesteLance(seisme)
-      + ' cibles=' + ctx.djCibles(etat, hero, seisme).length,
+      gestes.join(','),
       gestes.filter((g) => g === 'onde').length === 1 && gestes.includes('sol'));
-    // L'ONDE BALAIE : le voisin s'allume avant celui du fond de la salle.
-    const impacts = (etat.coups || []).filter((k) => k.g === 'sol');
-    ok('... et l impact du fond de la salle attend que l onde y arrive',
-      impacts.length > 1 ? Math.max(...impacts.map((k) => k.t0)) > Math.min(...impacts.map((k) => k.t0)) : 'une seule cible',
-      impacts.length > 1 ? true : 'une seule cible');
+    // L'ONDE PART DE LA CASE DU LANCEUR : c'est de la qu'elle s'ouvre, et c'est ce qui
+    // permet au dessin de la faire courir sans rien savoir de l'attaque.
+    const onde = (etat.coups || []).find((k) => k.g === 'onde');
+    ok('... et l onde part de la case du lanceur',
+      `${onde.x},${onde.y}`, `${hero.x},${hero.y}`);
+    /* AUCUN NOM DE `donjon-regles.js` NE DOIT ETRE REDEFINI AILLEURS. Les trois scripts
+     * du jeu partagent UNE portee globale et sont charges dans l'ordre : une fonction
+     * des regles redefinie par l'ecran est ecrasee en LOCAL et pas en LIGNE — le salon
+     * ne charge jamais `donjon-ecran.js`. C'est exactement ce qui est arrive le
+     * 1er octobre 2026 : le geste d'attaque s'appelait `djLance`, comme la fonction qui
+     * DEMARRE la partie, et chaque tir appelait le lanceur de partie au lieu de poser
+     * son onde. En ligne tout marchait, en local rien ne partait, et les bancs d'unite
+     * passaient tous. Les collisions rendu ↔ ecran, elles, sont VOULUES : c'est le
+     * motif des deux fonctions que chaque ecran redefinit (`djTenuParIA`,
+     * `djPoseChoix`) et de leurs voisines. */
+    const declare = (f) => {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'jeu', f), 'utf8');
+      return new Set([...src.matchAll(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm)]
+        .map((m) => m[1]));
+    };
+    const desRegles = declare('donjon-regles.js');
+    const voles = ['donjon-rendu.js', 'donjon-son.js', 'donjon-ecran.js']
+      .flatMap((f) => [...declare(f)].filter((n) => desRegles.has(n)).map((n) => `${n} (${f})`));
+    ok('aucune fonction des REGLES n est redefinie par un autre script du jeu',
+      voles.join(', ') || 'aucune', 'aucune');
+
     hero.moves[0] = gardeMv;
     etat.acteurs.splice(etat.acteurs.indexOf(loin), 1);
     etat.coups = [];
@@ -2966,9 +2975,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       /* LE CLAVIER. Sans garde, entree DESCENDAIT depuis la boutique : la partie partait
        * derriere une fenetre d'achat, avec l'argent qu'on etait en train de depenser. */
       el('djChoix').classList.add('on');
-      const vraiLance = ctx.djLance;
+      const vraiLance = ctx.djLanceGeste;
       let partis = 0;
-      ctx.djLance = () => { partis++; };
+      ctx.djLanceGeste = () => { partis++; };
       const tape = (code) => (ECOUTE.keydown || []).forEach((fn) => fn({
         code, key: code === 'Enter' ? 'Enter' : 'Escape', preventDefault() {}, target: {},
       }));
@@ -2984,7 +2993,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       tape('Enter');
       ok('... et entree redescend une fois le comptoir ferme',
         'departs : ' + partis, partis === 1);
-      ctx.djLance = vraiLance;
+      ctx.djLanceGeste = vraiLance;
       el('djChoix').classList.remove('on');
       neuve();
     }

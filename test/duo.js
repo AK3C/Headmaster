@@ -543,7 +543,7 @@ function jsonAmont(chemin) {
 
     const lanceur = { x: 5, y: 5 };
     const zone = { coups: [] };
-    page.djLance(zone, lanceur, att({ type: 'Ground', portee: page.DJ_P_SALLE }),
+    page.djLanceGeste(zone, lanceur, att({ type: 'Ground', portee: page.DJ_P_SALLE }),
       [{ x: 6, y: 5 }, { x: 9, y: 5 }, { x: 5, y: 11 }], 1000);
     ok('une Seisme sur trois cibles ne pose QU UNE onde', zone.coups.length, 1);
     ok('... posee sur la case du lanceur, d ou elle part', `${zone.coups[0].x},${zone.coups[0].y}`, '5,5');
@@ -555,7 +555,7 @@ function jsonAmont(chemin) {
       quand({ x: 6, y: 6 }), quand({ x: 6, y: 5 }));
 
     const tir = { coups: [] };
-    page.djLance(tir, lanceur, att({ type: 'Fire', cat: 'spe', portee: page.DJ_P_LIGNE }),
+    page.djLanceGeste(tir, lanceur, att({ type: 'Fire', cat: 'spe', portee: page.DJ_P_LIGNE }),
       [{ x: 7, y: 5 }, { x: 11, y: 5 }], 1000);
     ok('un rayon va jusqu a la cible la PLUS LOIN', tir.coups[0].x, 11);
     ok('... et se souvient d ou il part', `${tir.coups[0].sx},${tir.coups[0].sy}`, '5,5');

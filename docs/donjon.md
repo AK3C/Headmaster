@@ -174,7 +174,7 @@ A lire avant de toucher a `public/jeu/*.js`.
 
   Quatre choses qui ne se devinent pas :
   - **deux couches, et c'est ce qui evite de dessiner huit fois la meme chose.** Ce qui
-    PART est pose une fois par attaque (`djLance`, appele depuis `djAgit` — le seul
+    PART est pose une fois par attaque (`djLanceGeste`, appele depuis `djAgit` — le seul
     endroit qui connait TOUTES les cibles) ; ce qui ARRIVE est pose par cible, dans
     `djFrappe`. Une Seisme a donc UNE onde et cinq impacts, et non cinq ondes
     superposees. C'est aussi pour cela qu'un cone va jusqu'a la cible la plus LOIN :
@@ -202,6 +202,22 @@ A lire avant de toucher a `public/jeu/*.js`.
   (`djCritRend`) — un eclair blanc tres court et neuf fractures qui filent. Il ne se
   voyait qu'a la couleur du nombre, et deux ors voisins (le sien, celui du « super
   efficace ») ne se distinguent pas au-dessus d'une tete de quarante pixels.
+
+  **LE NOM D'UNE FONCTION DE REGLE NE PEUT PAS ETRE DEJA PRIS PAR L'ECRAN.** Le geste
+  s'est appele `djLance` pendant une heure — or `donjon-ecran.js` en a deja une, celle
+  qui DEMARRE la partie. Les trois scripts partagent une seule portee globale et
+  l'ecran est charge en DERNIER : chaque tir, chaque Seisme appelait donc le lanceur de
+  partie au lieu de poser son onde. Et le defaut etait **invisible la moitie du temps** —
+  en LIGNE tout marchait (le salon ne charge jamais `donjon-ecran.js`), en LOCAL rien ne
+  partait, et les bancs d'unite passaient tous puisqu'ils appellent la fonction par son
+  nom sans charger l'ecran. D'ou deux choses :
+  - un controle dans `test/arcade.js` : **aucune fonction de `donjon-regles.js` ne doit
+    etre redefinie** par le rendu, le son ou l'ecran. Les collisions **rendu ↔ ecran**,
+    elles, sont voulues — c'est le motif des fonctions que chaque ecran redefinit
+    (`djTenuParIA`, `djPoseChoix`, `djCadence`) ;
+  - la regle generale : une verification qui ne passe que par le vm des bancs ne prouve
+    rien sur le jeu LOCAL. `test/arcade.js` joue de vrais tours (`djAgit`), c'est la
+    qu'un geste se verifie bout en bout.
 
   **Ou ca se verifie** : le mappage et l'echelonnement dans `test/duo.js` (il charge
   deja les deux fichiers dans la meme portee que le salon), le DESSIN dans
