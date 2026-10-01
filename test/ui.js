@@ -97,6 +97,9 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
   'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
+  // le temoin d'inclinaison du stylet : ses noeuds doivent etre STABLES, le banc
+  // relit ce que `penPaint` y a ecrit
+  'penTilt', 'ptDeg', 'ptAz', 'ptP', 'ptSrc', 'ptNeedle',
   'safeTop']) byId[id] = new El();
 
 // Les deux cadres parlent a leur page par `postMessage`. Le harnais garde ce qui part :
@@ -2593,3 +2596,60 @@ setTimeout(() => {
     ctx.closeWsBar();
   }
 }, 8600);
+
+// --- 75. L'INCLINAISON DU STYLET ---
+// Deux sources disent la meme chose et aucune n'est garantie : c'est tout le sujet.
+setTimeout(() => {
+  const r = (x) => (x === null ? null : Math.round(x));
+
+  let a = ctx.penAngles({ tiltX: 0, tiltY: 0 });
+  console.log('75a. mine droite : 0 d ecart a la verticale :', r(a.incl) + ' deg',
+    r(a.incl) === 0 ? 'OK' : 'KO');
+
+  a = ctx.penAngles({ tiltX: 60, tiltY: 0 });
+  console.log('75b. penche de 60 vers la droite :', r(a.incl) + ' deg, cap ' + r(a.cap),
+    r(a.incl) === 60 && r(a.cap) === 90 ? 'OK' : 'KO');
+
+  a = ctx.penAngles({ tiltX: 0, tiltY: -45 });
+  console.log('75c. penche vers le HAUT de l ecran : cap 0 :', r(a.incl) + ' deg, cap ' + r(a.cap),
+    r(a.incl) === 45 && r(a.cap) === 0 ? 'OK' : 'KO');
+
+  a = ctx.penAngles({ tiltX: 90, tiltY: 0 });
+  console.log('75d. couche a plat : la tangente infinie ne casse rien :', r(a.incl) + ' deg',
+    r(a.incl) === 90 ? 'OK' : 'KO');
+
+  // les champs modernes passent AVANT les vieux, et ils sont en radians
+  a = ctx.penAngles({ altitudeAngle: Math.PI / 4, azimuthAngle: Math.PI / 2, tiltX: 0, tiltY: 0 });
+  console.log('75e. altitudeAngle l emporte sur tiltX/Y :', r(a.incl) + ' deg, cap ' + r(a.cap)
+    + ', ' + a.src, r(a.incl) === 45 && r(a.cap) === 180 && a.src === 'altitudeAngle' ? 'OK' : 'KO');
+
+  // ni l'un ni l'autre : on ne REND PAS zero, un 0 invente se lirait comme une mesure
+  console.log('75f. aucun champ : pas de mesure, pas de 0 invente :', ctx.penAngles({}),
+    ctx.penAngles({}) === null ? 'OK' : 'KO');
+
+  ctx.penPaint({ pointerType: 'pen', tiltX: 60, tiltY: 0, pressure: 0.42 });
+  console.log('75g. le temoin ecrit l angle, le cap et la pression :',
+    byId.ptDeg.textContent + ' / ' + byId.ptAz.textContent + ' / ' + byId.ptP.textContent,
+    byId.ptDeg.textContent === '60°' && byId.ptAz.textContent === '90°'
+      && byId.ptP.textContent === '0.42' ? 'OK' : 'KO');
+  console.log('75h. ... et s allume :', 'on=' + byId.penTilt._cls.has('on'),
+    byId.penTilt._cls.has('on') ? 'OK' : 'KO');
+  console.log('75i. ... l aiguille pointe le cap, sa longueur dit l inclinaison :',
+    byId.ptNeedle.style.transform,
+    /rotate\(90\.0deg\) scaleY\(0\.7/.test(byId.ptNeedle.style.transform) ? 'OK' : 'KO');
+
+  // un appareil qui ne dit rien doit se VOIR : c'est l'interet du temoin
+  ctx.penPaint({ pointerType: 'pen', pressure: 0 });
+  console.log('75j. appareil muet : le temoin le dit au lieu d afficher 0 :',
+    byId.ptDeg.textContent + ' / ' + byId.ptSrc.textContent,
+    byId.ptDeg.textContent === '--' && /pas d inclinaison/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+
+  // le barrel roll du Pencil Pro : une fois vu, la ligne reste
+  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, twist: 128 });
+  console.log('75k. un twist non nul fait apparaitre le roll :', byId.ptSrc.textContent,
+    /roll 128/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+
+  ctx.penCache();
+  console.log('75l. deux secondes sans crayon, le temoin s efface :',
+    'on=' + byId.penTilt._cls.has('on'), !byId.penTilt._cls.has('on') ? 'OK' : 'KO');
+}, 8700);

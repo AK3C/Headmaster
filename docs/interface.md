@@ -17,6 +17,22 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   sur la conversation retarderait le defilement a un doigt, qui est ce qu'on y fait tout
   le temps.
 
+- **L'INCLINAISON DU STYLET S'AFFICHE EN DIRECT** sur la conversation (`#penTilt`,
+  `penAngles` / `penPaint`) : l'angle a la verticale en grand, le cap, la pression, et
+  une aiguille qui montre vers ou le crayon penche. Trois choses a ne pas defaire. La
+  mesure a **deux sources** et aucune n'est garantie : `altitudeAngle`/`azimuthAngle`
+  (radians, Safari 16.4+) d'abord, `tiltX`/`tiltY` derives sinon — par la formule de la
+  spec Pointer Events, qui ne se devine pas (`altitude = atan(1 / hypot(tan tiltX, tan
+  tiltY))`). Quand l'evenement ne porte **ni l'un ni l'autre**, on rend `null` et le
+  temoin l'ecrit : un 0° invente se lirait comme « crayon droit », donc comme une mesure.
+  Et il se nourrit du **survol** autant que du contact — poser la mine sur la
+  conversation ouvre le carnet (`penOuvre`), on ne lirait l'angle qu'un clignement.
+  L'affichage passe par un `requestAnimationFrame` : un Pencil Pro envoie 240 evenements
+  par seconde, et autant d'ecritures dans le DOM. Ce qui reste **hors de portee d'une
+  page web** : le pincement, le double-tap, le retour haptique — `UIPencilInteraction`
+  est UIKit. Le `twist` (barrel roll), lui, s'affiche des qu'il dit autre chose que zero :
+  c'est le temoin qui tranchera si WebKit le remplit.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

@@ -668,6 +668,23 @@
     background:var(--panel);border-left:1px solid var(--line);min-width:0;position:relative;
     overflow:hidden}
   #v2 header{display:none}
+
+  /* Le temoin d'inclinaison du stylet. En ABSOLU et `pointer-events:none` : il se pose
+     PAR-DESSUS la conversation sans lui prendre un pixel de hauteur, et il n'intercepte
+     pas la mine qu'il est justement en train de mesurer. A GAUCHE, parce qu'un droitier
+     couvre la droite de l'ecran avec la main qui tient le crayon. */
+  #penTilt{position:absolute;left:10px;bottom:76px;z-index:7;pointer-events:none;
+    display:flex;align-items:center;gap:9px;padding:6px 11px 6px 6px;
+    background:#0c131dee;border:1px solid var(--line);border-radius:13px;
+    box-shadow:0 6px 18px #0009;opacity:0;transform:translateY(6px);
+    transition:opacity .18s,transform .18s}
+  #penTilt.on{opacity:1;transform:none}
+  #penTilt svg{display:block;flex:0 0 auto}
+  #ptNeedle{transform-box:view-box;transform-origin:22px 22px;transition:transform .06s linear}
+  #penTilt .vals{font:600 10px var(--mono);color:var(--dim);line-height:1.5;white-space:nowrap}
+  #penTilt .vals b{color:var(--txt);font-weight:700}
+  #penTilt .deg{font:700 18px var(--mono);color:var(--accent);line-height:1.1}
+  #penTilt .src{color:#4a5a70;font-size:9px;letter-spacing:.04em}
   #agentHead{display:none;align-items:center;gap:8px;padding:8px 10px 9px;flex:0 0 auto;
     border-bottom:1px solid var(--line);min-height:44px}
   #v2 #agentHead{display:flex}
@@ -1581,6 +1598,22 @@
     <!-- Le flux d'un agent sans panneau attend ici, hors ecran : rien n'est perdu quand
          on le referme, et le rouvrir remet simplement son bloc dans la grille. -->
     <div id="stash" hidden></div>
+    <!-- L'inclinaison du stylet, en direct. Le cadran montre VERS OU le crayon penche
+         (aiguille) et DE COMBIEN (sa longueur) ; voir `penAngles` dans le script. -->
+    <div id="penTilt">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="19" fill="none" stroke="#1a2436"/>
+        <circle cx="22" cy="22" r="10" fill="none" stroke="#141d2b"/>
+        <line id="ptNeedle" x1="22" y1="22" x2="22" y2="4.5" stroke="#4f8be3"
+              stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="22" cy="22" r="2.4" fill="#e8edf5"/>
+      </svg>
+      <div class="vals">
+        <div><span class="deg" id="ptDeg">--</span></div>
+        <div>cap <b id="ptAz">--</b> &#183; p <b id="ptP">--</b></div>
+        <div class="src" id="ptSrc">stylet</div>
+      </div>
+    </div>
     <div id="composer">
       <div id="thumbs"></div>
       <div class="row">
@@ -7555,6 +7588,123 @@ function penOuvre(ev) {
 for (const id of ['#feed', '#empty']) {
   const el = $(id);
   if (el && el.addEventListener) el.addEventListener('pointerdown', penOuvre);
+}
+
+/**
+ * L'INCLINAISON DU STYLET, EN DIRECT, par-dessus la conversation.
+ *
+ * La mine ne donne pas que sa position et sa pression : elle dit aussi COMMENT on tient
+ * le crayon — de combien il penche, et vers ou. Personne ne regardait ces deux
+ * champs-la.
+ *
+ * Deux sources disent la meme chose et AUCUNE n'est garantie : `altitudeAngle` /
+ * `azimuthAngle` (radians, Safari 16.4+) d'un cote, les vieux `tiltX` / `tiltY`
+ * (degres) de l'autre. On prend les premiers quand ils sont la, on DERIVE les seconds
+ * sinon — la formule est celle de la spec Pointer Events, et elle ne se devine pas :
+ *
+ *     altitude = atan(1 / hypot(tan tiltX, tan tiltY))
+ *     azimut   = atan2(tan tiltY, tan tiltX)
+ *
+ * Quand l'evenement ne porte NI l'un NI l'autre, on rend `null` plutot que zero : un 0°
+ * invente se lit comme « crayon parfaitement droit », c'est-a-dire comme une mesure,
+ * alors que c'est l'absence de mesure. C'est tout l'interet du temoin — savoir ce que
+ * l'appareil expose vraiment.
+ *
+ * Fonction PURE, et declaree au premier niveau : c'est la seule facon qu'un banc puisse
+ * l'appeler.
+ */
+function penAngles(ev) {
+  if (!ev) return null;
+  const nb = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  let alt = nb(ev.altitudeAngle);
+  let az = nb(ev.azimuthAngle);
+  let src = 'altitudeAngle';
+  if (alt === null || az === null) {
+    const tx = nb(ev.tiltX), ty = nb(ev.tiltY);
+    if (tx === null || ty === null) return null;
+    src = 'tiltX/Y';
+    if (Math.abs(tx) >= 90 || Math.abs(ty) >= 90) {
+      // ±90° : la tangente part a l'infini. Le crayon est couche a plat sur l'ecran.
+      alt = 0;
+      az = Math.atan2(ty, tx);
+    } else {
+      const sx = Math.tan(tx * Math.PI / 180), sy = Math.tan(ty * Math.PI / 180);
+      // sx = sy = 0 → hypot nul → 1/0 = Infinity → atan rend pile π/2 : la mine est
+      // droite, et le cas limite se traite tout seul.
+      alt = Math.atan(1 / Math.hypot(sx, sy));
+      az = Math.atan2(sy, sx);
+    }
+  }
+  const deg = (r) => r * 180 / Math.PI;
+  // `incl` est l'ecart a la VERTICALE (0° = mine droite, 90° = crayon couche) : c'est ce
+  // qu'on appelle incliner un crayon. L'altitude de la spec, elle, compte depuis le PLAN
+  // de l'ecran — l'inverse de l'intuition, et un temoin se lit sans mode d'emploi.
+  // `cap` se lit comme une boussole : 0° en haut de l'ecran, croissant dans le sens
+  // horaire. L'azimut de la spec part de la DROITE (+X), d'ou le quart de tour.
+  const cap = ((deg(az) + 90) % 360 + 360) % 360;
+  return { incl: 90 - deg(alt), cap, src };
+}
+
+/** `twist` n'a dit autre chose que zero qu'une fois le crayon TOURNE : une fois vu, on
+ *  garde la ligne a l'ecran, sinon elle clignote au gre du poignet. */
+var PEN_ROLL = false;
+let PEN_LAST = null, PEN_RAF = 0, PEN_OFF = 0;
+
+/**
+ * Peindre le temoin. Separe de l'ecoute pour deux raisons : un Pencil Pro envoie
+ * jusqu'a 240 evenements par seconde — on n'ecrit dans le DOM qu'une fois par image —
+ * et une fonction qu'on appelle a la main se verifie.
+ */
+function penPaint(ev) {
+  const el = $('#penTilt');
+  if (!el || !ev) return;
+  const a = penAngles(ev);
+  const txt = (id, v) => { const n = $(id); if (n) n.textContent = v; };
+  txt('#ptDeg', a ? Math.round(a.incl) + '°' : '--');
+  txt('#ptAz', a ? Math.round(a.cap) + '°' : '--');
+  const p = typeof ev.pressure === 'number' && isFinite(ev.pressure) ? ev.pressure : 0;
+  txt('#ptP', p.toFixed(2));
+  const tw = typeof ev.twist === 'number' && isFinite(ev.twist) ? ev.twist : null;
+  if (tw) PEN_ROLL = true;
+  txt('#ptSrc', (a ? a.src : 'pas d inclinaison')
+    + (PEN_ROLL ? ' · roll ' + Math.round(tw || 0) + '°' : ''));
+  const n = $('#ptNeedle');
+  if (n && n.style) {
+    // l'aiguille montre VERS OU le crayon penche, sa longueur dit DE COMBIEN : mine
+    // droite, elle se replie sur le centre ; crayon couche, elle touche le cadran.
+    const k = a ? Math.max(0, Math.min(1, a.incl / 90)) : 0;
+    n.style.transform = 'rotate(' + (a ? a.cap.toFixed(1) : '0') + 'deg) scaleY('
+      + (0.12 + 0.88 * k).toFixed(3) + ')';
+    n.style.opacity = a ? '1' : '.25';
+  }
+  el.classList.add('on');
+}
+
+function penCache() { const el = $('#penTilt'); if (el) el.classList.remove('on'); }
+
+/**
+ * Le crayon est vu — pose, ou SURVOLANT l'ecran. C'est le survol qui compte : un iPad
+ * detecte le Pencil quelques millimetres avant le contact, et la mine POSEE sur la
+ * conversation ouvre le carnet (`penOuvre`) — on ne lirait l'inclinaison que le temps
+ * d'un clignement. Le temoin s'efface deux secondes apres le dernier signe de vie.
+ */
+function penVu(ev) {
+  if (!ev || ev.pointerType !== 'pen') return;
+  PEN_LAST = ev;
+  if (!PEN_RAF) PEN_RAF = requestAnimationFrame(() => { PEN_RAF = 0; penPaint(PEN_LAST); });
+  clearTimeout(PEN_OFF);
+  PEN_OFF = setTimeout(penCache, 2000);
+}
+
+{
+  // sur la COLONNE entiere : la conversation la remplit, et le crayon qui arrive par le
+  // bord ne doit pas avoir a viser une ligne de flux pour etre mesure
+  const r = $('#right');
+  if (r && r.addEventListener) {
+    for (const t of ['pointerover', 'pointermove', 'pointerdown', 'pointerup']) {
+      r.addEventListener(t, penVu, { passive: true });
+    }
+  }
 }
 
 /*
