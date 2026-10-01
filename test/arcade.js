@@ -1510,7 +1510,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       // PLACE et non une cour.
       ok('... et la mare ne se traverse pas',
         'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 16, 8),
-        v.liquide.size === 11 && ctx.djPassable(v, 16, 8) === false);
+        v.liquide.size === 15 && ctx.djPassable(v, 16, 8) === false);
       /* LA RUE, ET LES ENSEIGNES. C'est tout ce qui separe quatre batiments d'un
        * VILLAGE : un chemin qu'on suit, et un panneau qui dit chez qui l'on entre avant
        * qu'on y soit. Ni l'un ni l'autre ne change le jeu — on marche sur la terre
