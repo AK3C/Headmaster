@@ -1608,7 +1608,7 @@
     <div id="stash" hidden></div>
     <!-- L'inclinaison du stylet, en direct. Le cadran montre VERS OU le crayon penche
          (aiguille) et DE COMBIEN (sa longueur) ; voir `penAngles` dans le script. -->
-    <div id="penTilt">
+    <div id="penTilt" title="pose la mine pour mesurer, tape du doigt pour le banc">
       <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r="19" fill="none" stroke="#1a2436"/>
         <circle cx="22" cy="22" r="10" fill="none" stroke="#141d2b"/>
@@ -7778,6 +7778,25 @@ function penArme() {
   if (!PEN_RAF) PEN_RAF = requestAnimationFrame(() => { PEN_RAF = 0; penPaint(PEN_LAST, PEN_KIND); });
   clearTimeout(PEN_OFF);
   PEN_OFF = setTimeout(penCache, 2000);
+}
+
+/**
+ * LE DOIGT SUR LA PASTILLE OUVRE LE BANC (`/stylet.html`).
+ *
+ * La mine, elle, MESURE — c'est pour ca que la pastille accepte le contact. Les deux
+ * gestes ne se marchent pas dessus : on ne pose pas un doigt pour lire une inclinaison,
+ * et on ne pose pas la mine pour changer de page. Le banc est la page qui montre les
+ * champs bruts, hors de l'app, donc sans le carnet qui s'ouvre sous la main.
+ */
+function penBanc(ev) {
+  if (!ev || ev.pointerType === 'pen') return;
+  try { if (!window.open('/stylet.html', '_blank')) location.href = '/stylet.html'; }
+  catch (e) { location.href = '/stylet.html'; }
+}
+
+{
+  const b = $('#penTilt');
+  if (b && b.addEventListener) b.addEventListener('pointerup', penBanc);
 }
 
 {

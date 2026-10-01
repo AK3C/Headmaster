@@ -2672,6 +2672,15 @@ setTimeout(() => {
   console.log('75m2. ... et pas de « roll 0 » la ou le champ n existe pas :',
     byId.ptSrc.textContent, !/roll/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
 
+  // le doigt sur la pastille ouvre le banc, la mine ne l'ouvre pas : elle MESURE
+  ctx.location.href = '';
+  ctx.penBanc({ pointerType: 'pen' });
+  console.log('75o. la mine ne quitte pas l app :', '"' + ctx.location.href + '"',
+    ctx.location.href === '' ? 'OK' : 'KO');
+  ctx.penBanc({ pointerType: 'touch' });
+  console.log('75p. ... le doigt ouvre le banc du stylet :', ctx.location.href,
+    ctx.location.href === '/stylet.html' ? 'OK' : 'KO');
+
   ctx.penCache();
   console.log('75n. deux secondes sans crayon, le temoin s efface :',
     'on=' + byId.penTilt._cls.has('on'), !byId.penTilt._cls.has('on') ? 'OK' : 'KO');
