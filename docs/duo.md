@@ -298,3 +298,26 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
       `OBJECTIFS-DONJON.md`.
   - Banc : `node test/duo.js` (214 controles) — il lance un vrai salon et joue une vraie
     partie. Il a besoin de l'app sur 8787 pour les especes ; sans elle il sort en 0.
+
+- **UN DRAPEAU N'EST PAS UN AFFICHAGE** (1er octobre 2026). Le hub en ligne (objectif 44)
+  a ete livre avec tout ce qu'il fallait — les trois accroches, la sauvegarde dans le
+  bulletin, les gestes par `/api/hub` — et il ne s'affichait PAS : **`duo.html` n'avait ni
+  `#djVille` ni `#djHub`**. Le balisage entier manquait, `djVilleRend` et `djHubRend`
+  cherchaient des noeuds absents, et marcher dans Wigglytuff ne levait qu'une bulle de
+  dialogue : le joueur 1 ne pouvait pas partir en exploration.
+  - **LE BANC DISAIT VERT**, et c'est la vraie lecon : le controle lisait
+    `page.djVilleOuvert()`, c'est-a-dire un BOOLEEN pose par la fonction qu'on teste. Il
+    serait reste vert sur une page vide. On compte desormais les LIGNES rendues
+    (`els['#djVilleC'].kids`) — pour la boutique et pour la guilde — et les elements de la
+    rangee du hub. Regle generale : quand un controle verifie qu'une fenetre s'ouvre, il
+    doit lire ce qu'elle CONTIENT.
+  - **ET LE BALISAGE DES DEUX PAGES SE RELIT ENSEMBLE.** `donjon-rendu.js` dessine pour
+    les deux ecrans, donc tout noeud qu'il cherche doit exister dans `arcade.html` **et**
+    dans `duo.html`. C'est la troisieme fois que ce fichier-la prend du retard (la barre
+    d'experience, la couleur de la vie, l'anneau de type la premiere fois).
+  - **Au passage, deux defauts du meme chantier** : le bouton de l'ecran de choix disait
+    encore « DESCENDRE » alors qu'il mene au BOURG depuis que `/api/partie` ouvre la
+    place ; et la signature de `djVilleSuit` portait `c.t0`, qui voyage en AGE et que le
+    client repose sur SON horloge a chaque bulletin — la fenetre se reconstruisait donc
+    sous le doigt toutes les quatre cents millisecondes, et un bouton rebati n'attrape pas
+    le clic. `quoi#joueur` suffit, le comptoir etant remis a `null` entre deux visites.

@@ -543,7 +543,7 @@ function duoFin(fini) {
   duoLignes(gagne ? duoGains(g) : duoCause().concat(duoPerte(g)));
   duoPalierRend();
   var b = $('#attGo');
-  if (b) b.textContent = 'REDESCENDRE';
+  if (b) b.textContent = 'RETOUR AU BOURG';
   // L'equipe a change : niveaux pris, recrues. La grille du choix doit s'en apercevoir
   // avant qu'on la rouvre.
   duoChoixLit();
@@ -980,12 +980,12 @@ function duoDescend() {
     // s'offrir le palier 60 en une requete.
     body: JSON.stringify({ un: DJ_CHOIX[1], deux: DJ_CHOIX[2] }),
   }).then(function (r) { return r.json(); }).then(function (d) {
-    if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
+    if (b) { b.disabled = false; b.textContent = 'AU BOURG'; }
     // Le refus s'affiche sur l'ecran d'attente, qui est derriere le choix : on y
     // revient, sinon le message serait ecrit sous une grille qui le recouvre.
     if (d && d.error) duoAttente(true, 'Le donjon n\'a pas voulu', d.error);
   }).catch(function () {
-    if (b) { b.disabled = false; b.textContent = 'DESCENDRE'; }
+    if (b) { b.disabled = false; b.textContent = 'AU BOURG'; }
     duoAttente(true, 'Le salon ne répond pas', 'Réessaie dans un instant.');
   });
 }
@@ -1050,7 +1050,7 @@ function duoBranche() {
         + ' — la descente est perdue, mais le salon tient toujours.')
         : 'On attend la suivante.');
     var b = $('#attGo');
-    if (b) b.textContent = 'REDESCENDRE';
+    if (b) b.textContent = 'RETOUR AU BOURG';
   });
 
   /* UN TOUR SAUTE N'EST PLUS UNE FIN DE PARTIE. Le salon reessaie, et nous dit qu'il y

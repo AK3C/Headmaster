@@ -5526,7 +5526,13 @@ var DJ_VILLE_SRC = '';   // la signature du comptoir deja applique
 function djVilleSuit() {
   if (typeof DJ === 'undefined' || !DJ) return;
   var c = DJ.comptoir;
-  var sig = c && djVilleAMoi(c) ? (c.quoi + '#' + c.joueur + '#' + (c.t0 || 0)) : '';
+  /* LA SIGNATURE NE PORTE PAS L'INSTANT, et c'est une correction : `t0` voyage en AGE et
+   * le client le repose sur SON horloge a chaque bulletin, donc il bougeait d'une
+   * milliseconde ou deux a chaque tour. La fenetre se reconstruisait alors sous le doigt
+   * tous les quatre cents millisecondes — un bouton rebati n'attrape pas le clic. Le
+   * comptoir est remis a `null` entre deux visites : `quoi#joueur` suffit a distinguer
+   * deux ouvertures. */
+  var sig = c && djVilleAMoi(c) ? (c.quoi + '#' + c.joueur) : '';
   if (sig === DJ_VILLE_SRC) return;
   DJ_VILLE_SRC = sig;
   if (!sig) { if (DJ_VILLE) djVilleFerme(); return; }

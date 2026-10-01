@@ -1336,6 +1336,20 @@ function jsonAmont(chemin) {
         els['#djHub'].classList.contains('on'), true);
       page.djVilleOuvre('boutique');
       ok('... et le comptoir s ouvre', page.djVilleOuvert(), true);
+      /* ET IL S'AFFICHE VRAIMENT. Le controle d'au-dessus ne lit qu'un DRAPEAU, et il
+       * passait au vert sur une page ou la fenetre n'existait pas : `duo.html` n'avait ni
+       * `#djVille` ni `#djHub` — le balisage entier manquait. Marcher dans Wigglytuff ne
+       * levait donc qu'une bulle de dialogue, et le joueur 1 ne pouvait pas partir en
+       * exploration. Un drapeau n'est pas un affichage : on compte les lignes. */
+      ok('... et il se REMPLIT : l etal de Kecleon, pas une fenetre vide',
+        (els['#djVilleC'].kids || []).length > 0, true);
+      page.djHubRend();
+      ok('... et la rangee du hub porte l argent et les quatre comptoirs',
+        (els['#djHub'].kids || []).length >= 5, true);
+      // LA GUILDE EST CELLE QUI COMPTE : sans elle, pas de depart en exploration.
+      page.djVilleOuvre('depart');
+      ok('... et la guilde liste les donjons ouverts',
+        (els['#djVilleC'].kids || []).length > 0, true);
       /* LA FENETRE N'APPARTIENT QU'A CELUI QUI A MARCHE DEDANS. A l'arcade les deux
        * joueurs sont devant le meme ecran, donc l'accroche rend toujours vrai ; ici
        * chacun n'ouvre que la sienne, sinon l'achat de l'un leverait une fenetre sur la

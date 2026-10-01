@@ -130,14 +130,32 @@
   <div id="djChoix">
     <div class="ch">
       <div class="pal" id="djPal"></div>
+      <!-- LE HUB (objectif 44). Il MANQUAIT, et c'est tout ce qui manquait : les accroches
+           etaient posees, la sauvegarde arrivait dans le bulletin, les gestes partaient
+           par `/api/hub` — mais `djHubRend` et `djVilleRend` cherchent des noeuds qui
+           n'existaient pas ici. L'argent et les comptoirs ne s'affichaient donc nulle
+           part, et marcher dans Wigglytuff ne levait qu'une bulle de dialogue : on ne
+           pouvait pas partir en exploration depuis cet ecran-la. -->
+      <div class="hub" id="djHub"></div>
       <div class="duo">
         <div class="vedette j1" id="djV1"></div>
         <div class="vedette j2" id="djV2"></div>
       </div>
       <div class="grille" id="djG"></div>
     </div>
-    <button id="djGo">DESCENDRE</button>
+    <!-- AU BOURG, et non plus droit dans le donjon : depuis le 1er octobre 2026 ce bouton
+         ouvre la PLACE (`/api/partie`), et c'est a la guilde qu'on choisit son donjon. -->
+    <button id="djGo">AU BOURG</button>
   </div>
+  <!-- LE COMPTOIR DU BOURG. Meme balisage qu'a l'arcade au caractere pres : `djVilleRend`
+       vit dans `donjon-rendu.js` et dessine ici ce qu'elle dessine la-bas. C'est la
+       fenetre de Kecleon, de Kangaskhan, de Pelipper et de la guilde. -->
+  <div id="djVille"><div class="dedans">
+    <div class="haut"><span id="djVilleT"></span></div>
+    <div class="ong" id="djVilleO"></div>
+    <div class="corps" id="djVilleC"></div>
+    <div class="dit" id="djVilleD"></div>
+  </div></div>
   <div id="djBas">
   <!-- LA FENETRE DU SAC. Huit cases partagees par l'equipe ; `djSacRend` (dans le RENDU)
      la remplit, donc l'ami voit exactement la meme. Elle recouvre la plaque du bas et
