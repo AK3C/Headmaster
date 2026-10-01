@@ -1338,6 +1338,95 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('l attaque normale tape environ trois fois moins fort qu une vraie',
         cb + ' contre ' + vraie, cb * 2 < vraie);
     }
+
+    /* ------------------------------------------------- LES BULLES DE TEXTE ----
+     * L'HISTOIRE EST UN ETAT DE LA PARTIE, pas un affichage : c'est toute la raison
+     * pour laquelle elle marche en ligne sans une ligne de reseau en plus, et c'est
+     * donc ici — sur les regles nues — qu'elle se verifie.
+     *
+     * PIEGE DU BANC, paye sur-le-champ : `ok` prend un VERDICT en troisieme argument, pas
+     * une valeur attendue. `ok('…', etat.tour, tourAvant)` passe au vert quel que soit
+     * l'etat du jeu — un nombre non nul est vrai. Tout controle ecrit ici finit donc par
+     * une comparaison explicite. */
+    etat.bulle = null; etat.bulleFile = null; etat.bulleRep = null;
+    ctx.djBullePose(etat, { id: 'essai', nom: 'SALAMÈCHE', num: 4,
+      pages: ['Première page.', 'Deuxième page.'] });
+    ok('un dialogue pose arrete le monde', 'gele : ' + ctx.djGele(etat),
+      ctx.djGele(etat) === true);
+    // ET LE TOUR NE PART PAS. Sans ce controle, le gel serait une couleur a l'ecran : en
+    // live un tour tombe toutes les 500 ms, et une repartie de deux pages se lirait sous
+    // quatre attaques.
+    const tourAvant = etat.tour;
+    ctx.djPas(etat);
+    ok('... et le tour ne part pas pendant qu on lit',
+      tourAvant + ' -> ' + etat.tour, etat.tour === tourAvant);
+    const p1 = ctx.djBullePasse(etat);
+    ok('passer la page avance sans fermer la boite',
+      'rendu ' + p1 + ', page ' + (etat.bulle && etat.bulle.page),
+      p1 === true && !!etat.bulle && etat.bulle.page === 1);
+    const p2 = ctx.djBullePasse(etat);
+    ok('... et la derniere page la ferme', 'rendu ' + p2 + ', bulle ' + !!etat.bulle,
+      p2 === true && !etat.bulle);
+
+    /* UNE QUESTION NE SE CONGEDIE PAS D'UN DOIGT SUR LE DECOR. C'est la meme regle que
+     * pour « laquelle oublier ? » : elle a ses boutons, et un tap sur la vue ne doit pas
+     * valoir reponse — sans quoi on repond en voulant tourner la page. */
+    ctx.djBullePose(etat, { id: 'q', nom: 'SALAMÈCHE', num: 4, pages: ['Un mot.', 'On y va ?'],
+      choix: { joueur: 1, options: ['Oui', 'Non'] } });
+    ok('la question ne s ouvre PAS avant la derniere page',
+      'question : ' + !!ctx.djBulleQuestion(etat), ctx.djBulleQuestion(etat) === null);
+    ctx.djBullePasse(etat);
+    ok('... et s ouvre dessus', 'question : ' + !!ctx.djBulleQuestion(etat),
+      !!ctx.djBulleQuestion(etat));
+    const p3 = ctx.djBullePasse(etat);
+    ok('... le tap sur le decor ne la passe pas',
+      'rendu ' + p3 + ', bulle ' + !!etat.bulle, p3 === false && !!etat.bulle);
+    const vise = ctx.djBulleVise(etat, 1, 1);
+    ok('... la viser deplace le curseur',
+      'rendu ' + vise + ', i ' + ctx.djBulleQuestion(etat).i,
+      vise === true && ctx.djBulleQuestion(etat).i === 1);
+    // A DEUX, CHACUN REPOND POUR SOI : sans ce test, un client bavard trancherait
+    // l'histoire de l'autre.
+    const vol = ctx.djBulleRepond(etat, 2, 0);
+    ok('... un autre joueur ne repond pas a sa place',
+      'rendu ' + vol + ', bulle ' + !!etat.bulle, vol === false && !!etat.bulle);
+    const rep = ctx.djBulleRepond(etat, 1, 1);
+    ok('... et la reponse se depose pour le scenario',
+      'rendu ' + rep + ' ' + JSON.stringify(etat.bulleRep),
+      rep === true && etat.bulleRep && etat.bulleRep.id === 'q' && etat.bulleRep.i === 1);
+    ok('... la boite refermee, le monde repart', 'gele : ' + ctx.djGele(etat),
+      ctx.djGele(etat) === false);
+
+    /* DEUX DANS LE MEME TOUR FONT LA QUEUE, et un monde gele doit TOUJOURS repartir :
+     * c'est la lecon deja payee sur « laquelle oublier ? » — si celui qui doit repondre
+     * a pose sa tablette, l'autre regarde un donjon arrete pour de bon. */
+    ctx.djBullePose(etat, { id: 'un', pages: ['Un.'] });
+    ctx.djBullePose(etat, { id: 'deux', pages: ['Deux.'] });
+    ok('deux dialogues dans le meme tour font la queue',
+      etat.bulle.id + ', puis ' + (etat.bulleFile || []).length + ' en attente',
+      etat.bulle.id === 'un' && (etat.bulleFile || []).length === 1);
+    const tot = ctx.djBulleAvance(etat, Date.now());
+    ok('sans un geste, rien ne bouge avant le delai', 'rendu ' + tot, tot === false);
+    ctx.djBulleAvance(etat, Date.now() + ctx.DJ_BULLE_DELAI + 1);
+    ok('... et passe le delai le texte avance tout seul',
+      'bulle : ' + (etat.bulle && etat.bulle.id), !!etat.bulle && etat.bulle.id === 'deux');
+    ctx.djBulleAvance(etat, Date.now() + ctx.DJ_BULLE_DELAI + 1);
+    ok('... jusqu a rendre le monde', 'gele : ' + ctx.djGele(etat), ctx.djGele(etat) === false);
+
+    // LE PREMIER DIALOGUE DU JEU : le dormeur qui se reveille. Il n'invente rien — c'est
+    // le texte qui partait deja dans le journal —, il lui donne un visage.
+    {
+      const dort = perso('spododo', 6, 'ennemi', 0);
+      dort.dormeur = true;
+      dort.x = etat.acteurs[0].x + 1; dort.y = etat.acteurs[0].y + 1;
+      etat.acteurs.push(dort);
+      etat.bulle = null; etat.bulleFile = null;
+      ctx.djReveille(etat, etat.acteurs[0], dort);
+      ok('reveiller le dormeur ouvre une bulle a son nom',
+        etat.bulle ? etat.bulle.nom + ' / ' + etat.bulle.num : 'aucune bulle',
+        !!etat.bulle && etat.bulle.nom === dort.nom && etat.bulle.num === dort.num);
+      etat.bulle = null;
+    }
   }
 
   /* 9. L'ESCALIER SE PREND A DEUX — L'UN DESSUS, L'AUTRE COLLE. Descendre seul, c'est
@@ -6020,6 +6109,78 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... sans traverser la carte en glissant',
         'at = ' + un.at + ' · depart recale en ' + un.ax + ',' + un.ay,
         un.at === 0 && un.ax === un.x && un.ay === un.y);
+    }
+
+    /* ------------------------------------------------ la baie lechi, la seule a PP
+     *
+     * ELLE VISE SANS SOUS-MENU, donc tout tient a la case qu'elle CHOISIT : si elle
+     * prenait la premiere de la plaque, elle rechargerait une attaque pleine une fois
+     * sur deux et personne ne saurait pourquoi la sienne est restee vide. Et elle est
+     * la seule chose du jeu qui rende des PP — une erreur ici ne se voit qu'au neuvieme
+     * etage, le jour ou les quatre cases sont a zero. */
+    {
+      const e = neuf();
+      const moi = perso('pikachu', 12, 'joueur', 1);
+      e.acteurs.push(moi);
+      moi.moves = [
+        { id: 'a', nom: 'Charge', pp: 20, reste: 18, off: 0 },
+        { id: 'b', nom: 'Eclair', pp: 20, reste: 3, off: 0 },
+        { id: 'c', nom: 'Vive-Attaque', pp: 20, reste: 20, off: 0 },
+      ];
+      e.sac = [{ t: 'lechi' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('la baie lechi recharge LA PLUS ENTAMEE, pas la premiere de la plaque',
+        moi.moves.map((m) => m.nom + ' ' + m.reste + '/' + m.pp).join(' · '),
+        moi.moves[1].reste === 13 && moi.moves[0].reste === 18 && moi.moves[2].reste === 20);
+      ok('... et elle part du sac comme n importe quelle baie',
+        'sac : ' + (e.sac.map((o) => o.t).join() || 'vide'), e.sac.length === 0);
+
+      // ELLE NE DEPASSE PAS LE PLAFOND : dix PP verses dans une case a qui il en manque
+      // trois rendraient 23/20, et la plaque afficherait un chiffre impossible.
+      moi.moves[1].reste = 17;
+      e.sac = [{ t: 'lechi' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('... sans jamais depasser le plafond de l attaque',
+        moi.moves[1].nom + ' : ' + moi.moves[1].reste + '/' + moi.moves[1].pp,
+        moi.moves[1].reste === 20);
+
+      /* UNE ATTAQUE COUPEE N'EST PAS UN TROU A BOUCHER. Le joueur l'a grisee lui-meme :
+       * y verser la baie, c'est la perdre sur la seule case dont il a dit qu'il ne se
+       * servirait pas — et il ne le verrait meme pas, la case restant grise. */
+      moi.moves[0].reste = 2; moi.moves[0].off = 1;
+      moi.moves[2].reste = 15;
+      e.sac = [{ t: 'lechi' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('... et elle saute les attaques coupees',
+        moi.moves.map((m) => m.nom + ' ' + m.reste + (m.off ? ' (coupee)' : '')).join(' · '),
+        moi.moves[0].reste === 2 && moi.moves[2].reste === 20);
+
+      // RIEN A RECHARGER : elle se croque quand meme — c'est la regle de la graine bombe
+      // qui eclate dans le vide — mais le journal le DIT, sinon le tour semble avale.
+      moi.moves.forEach((m) => { m.reste = m.pp; m.off = 0; });
+      e.sac = [{ t: 'lechi' }];
+      e.journal = [];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('... a plaque pleine elle se croque quand meme, et le journal le dit',
+        'sac : ' + e.sac.length + ' · ' + (e.journal[e.journal.length - 1] || {}).t,
+        e.sac.length === 0
+          && /rien à recharger/.test((e.journal[e.journal.length - 1] || {}).t || ''));
+
+      /* RARE, ET CA SE LIT A DEUX ENDROITS. Un jeton comme un orbe, et le prix d'un
+       * orbe moins le quart : une baie a PP qu'on ramasse comme une Oran, ou qu'on
+       * s'achete par quatre, rendrait le budget de PP decoratif — et c'est lui qui
+       * fait choisir ses coups. */
+      const jetons = ctx.DJ_TIRAGE.filter((t) => t === 'lechi').length;
+      ok('la lechi est RARE : un jeton, comme un orbe',
+        jetons + ' jeton(s) sur ' + ctx.DJ_TIRAGE.length
+          + ' · oran en a ' + ctx.DJ_TIRAGE.filter((t) => t === 'oran').length,
+        jetons === 1 && jetons === ctx.DJ_TIRAGE.filter((t) => t === 'ovision').length);
+      ok('... et elle se paie comme un orbe, moins le quart',
+        'lechi ' + ctx.djPrix({ t: 'lechi' }) + ' P · sitrus '
+          + ctx.djPrix({ t: 'sitrus' }) + ' P · orbe ' + ctx.djPrix({ t: 'ovision' }) + ' P',
+        ctx.djPrix({ t: 'lechi' }) === 200
+          && ctx.djPrix({ t: 'lechi' }) > ctx.djPrix({ t: 'sitrus' })
+          && ctx.djPrix({ t: 'lechi' }) < ctx.djPrix({ t: 'ovision' }));
     }
 
     // ------------------------------------------------ ce qu'un objet tenu change

@@ -612,11 +612,24 @@ A lire avant de toucher a `public/jeu/*.js`.
   Vive-Attaque, par ordre alphabetique.
 
 - **LE SAC EST D'EQUIPE, HUIT CASES, ET IL COUTE LE TOUR** (objectifs 2 et 6). Le
-  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : trois baies, trois graines, trois
-  orbes, quatre objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
+  catalogue est `DJ_OBJETS` dans `donjon-regles.js` : quatre baies, trois graines, trois
+  orbes, six objets tenus. On ramasse **en marchant dessus** (`djRamasse`, appele par
   `djAgit` juste AVANT `djDeclenche` — un piege peut teleporter, et l'objet de la case
   qu'on vient de quitter serait perdu sans qu'on l'ait vu) ; sac plein, on ne ramasse
   pas et **le journal le dit**, sinon on croit avoir pris.
+  - **LA BAIE LECHI EST LA SEULE CHOSE QUI RENDE DES PP**, et elle VISE TOUTE SEULE
+    (`djLechiCase`, `DJ_LECHI_PP` = 10). Rien n'en rendait : les PP d'une descente
+    etaient le stock du depart, le seul amortisseur etant l'attaque normale. Trois
+    decisions tiennent ensemble. **Pas de sous-menu** — utiliser un objet est deja UN
+    choix, en demander un second pour designer la case serait le seul geste du donjon
+    qui en coute deux ; elle prend donc **la plus entamee**, a egalite la premiere de la
+    plaque. **Elle saute les attaques coupees** (`off`) : le joueur les a grisees
+    lui-meme, y verser dix PP perd la baie sans qu'il le voie. **Elle est RARE** — un
+    jeton sur dix-huit comme un orbe, 200 P chez Kecleon (la seule baie qui echappe au
+    prix de sa famille dans `djPrix`) — parce que l'attaque normale doit rester le vrai
+    fond de sac : une baie a PP qu'on a toujours en poche rend le budget de PP
+    decoratif, et c'est lui qui fait choisir ses coups. Plaque pleine, elle se croque
+    quand meme et le journal le dit, comme la Graine Bombe qui eclate dans le vide.
   - **Utiliser est un CHOIX** (`{t:'objet', i}`), pas un geste d'ecran : il passe par
     `djAgit` comme une attaque, donc il part par `/api/choix` et le jeu en ligne marche
     sans une ligne de reseau en plus. C'est la seule facon de faire, et elle est

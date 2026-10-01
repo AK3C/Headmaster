@@ -1246,6 +1246,10 @@ function djAgit(e, a, choix) {
       a.dir = djLigne(Math.sign(vise.x - a.x), Math.sign(vise.y - a.y));
     }
     a.frappeT = Date.now() + (e.retard || 0); a.frappeD = a.dir;
+    // CE QUI PART, UNE FOIS POUR TOUTE L'ATTAQUE : ici, et pas dans `djFrappe`, parce
+    // que c'est le seul endroit qui connait TOUTES les cibles — un souffle doit aller
+    // jusqu'a la plus loin, et une onde de salle ne se pose qu'une fois.
+    djLance(e, a, mv, cibles, a.frappeT);
     cibles.forEach(function (c) { djFrappe(e, a, c, mv); });
   }
 }
@@ -1505,13 +1509,19 @@ function djFrappe(e, a, c, mv) {
    * frappe qui. `e.retard`, pose par `djPas`, echelonne les coups d'un tour ; et le
    * nombre, lui, n'apparait qu'une fois l'elan arrive au contact. */
   var quand = Date.now() + (e.retard || 0);
-  c.touche = quand;
   var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
   // AU-DELA D'UNE CASE, on montre le trajet avant l'impact : l'impact s'ouvre alors au
-  // bout du trait, et non de nulle part.
-  var loin = Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) > 1;
-  if (loin) djTrait(e, a, c, col, quand);
-  djCoup(e, c, col, quand + DJ_ELAN * (loin ? 0.62 : 0.45));
+  // bout du trajet, et non de nulle part. Le rayon, le cone et l'onde le montrent deja
+  // (`djLance`) ; le trait nu ne sert plus qu'a ce qu'aucun d'eux ne couvre.
+  var loin = djEcart(a, c) > 1;
+  if (loin && !djGesteLance(mv)) djTrait(e, a, c, col, quand);
+  // LE CLIGNOTEMENT DE LA CIBLE SUIT L'IMPACT, et non le depart du coup : sous une onde
+  // de salle, le fond de la piece encaissait un quart de seconde avant que l'onde ne
+  // l'atteigne.
+  var tImp = quand + djImpactQuand(mv, a, c);
+  c.touche = tImp;
+  djCoup(e, c, col, tImp, { g: djGesteImpact(mv), sx: a.x, sy: a.y,
+    crit: (r.crit && r.pts > 0) ? 1 : 0 });
   var dit = r.eff === 0 ? 'Ça ne lui fait rien.'
     : r.eff > 1 ? "C'est super efficace !" : r.eff < 1 ? "Ce n'est pas très efficace…" : '';
   // UN CRITIQUE INVISIBLE N'EST QU'UN DEGAT QUI VARIE : il se DIT, et le nombre qui
@@ -1524,7 +1534,7 @@ function djFrappe(e, a, c, mv) {
    * voisins ne se distinguent pas au-dessus d'une tete de quarante pixels. */
   djFlotte(e, c, (r.crit ? '!' : '') + '−' + r.pts,
     r.crit ? '#fff3a0' : (r.eff > 1 ? '#ffd166' : '#ff9d8a'),
-    quand + DJ_ELAN * 0.5, 0, r.crit ? 1 : 0);
+    tImp + DJ_ELAN * 0.06, 0, r.crit ? 1 : 0);
   /* LE STATUT SE POSE APRES LES DEGATS, et seulement sur qui tient encore debout :
    * empoisonner un Pokemon qui vient de tomber n'a pas de sens, et la ligne de journal
    * arriverait apres celle du K.O. */
@@ -1584,14 +1594,22 @@ function djFrappeCrans(e, a, c, mv) {
   var quand = Date.now() + (e.retard || 0);
   var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
   djDit(e, a.nom + ' utilise ' + mv.nom + '.', a.k === 'joueur' ? 'j' + a.joueur : 'mal');
-  // L'ELAN, MAIS PAS L'IMPACT SUR SOI : un `djCoup` sur sa propre case ferait clignoter
-  // le lanceur comme s'il venait d'encaisser quelque chose.
+  /* LA SPIRALE SE JOUE MEME SUR SOI — c'est tout l'interet : une Danse-Lames est un
+   * tour ou il ne se passait RIEN a l'ecran, et le `djCoup` d'avant etait saute sur sa
+   * propre case parce qu'un impact sur soi se lit comme un coup encaisse. Une spirale,
+   * elle, ne ressemble pas a un coup : elle monte (or) ou elle descend (rouge pale),
+   * comme les fleches qui partent juste apres. Le CLIGNOTEMENT, lui, reste reserve a ce
+   * qu'on encaisse. */
+  var somme = 0, nb = 0;
+  for (var kc in (mv.crans || {})) { if (!DJ_CRANS[kc]) continue; somme += mv.crans[kc]; nb++; }
+  var monte = nb ? somme > 0 : false;
+  var tImp = quand + djImpactQuand(mv, a, c);
   if (c !== a) {
-    c.touche = quand;
-    var loin = Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) > 1;
-    if (loin) djTrait(e, a, c, col, quand);
-    djCoup(e, c, col, quand + DJ_ELAN * (loin ? 0.62 : 0.45));
+    c.touche = tImp;
+    if (djEcart(a, c) > 1 && !djGesteLance(mv)) djTrait(e, a, c, col, quand);
   }
+  djCoup(e, c, nb ? (monte ? DJ_CRAN_HAUT : DJ_CRAN_BAS) : col, tImp,
+    { g: DJ_G_SPIRALE, bas: monte ? 0 : 1 });
   var rang = 0;
   for (var k in (mv.crans || {})) {
     if (!DJ_CRANS[k]) continue;
@@ -1601,7 +1619,7 @@ function djFrappeCrans(e, a, c, mv) {
     // meme instant sur la meme case ne se lisent pas.
     djFlotte(e, c, djCranFleches(bouge) + ' ' + DJ_CRANS[k].court,
       bouge > 0 ? DJ_CRAN_HAUT : DJ_CRAN_BAS,
-      quand + DJ_ELAN * 0.5 + rang * 220);
+      tImp + DJ_ELAN * 0.06 + rang * 220);
     rang++;
   }
   /* ET LE STATUT S'IL EN PORTE UN. Rien dans la table n'interdit a une attaque de statut
@@ -1935,11 +1953,102 @@ function djTrait(e, a, c, couleur, quand) {
   if (e.traits.length > 8) e.traits.shift();
 }
 
-function djCoup(e, c, couleur, quand) {
+/* ================================= LE GESTE D'UNE ATTAQUE ====================
+ * Les 262 attaques partageaient UN effet : un anneau qui s'ouvre et six eclats, a la
+ * couleur du type. Charge, Lance-Flammes, Seisme et Danse-Lames se jouaient donc tous
+ * de la meme facon — la couleur changeait, le geste jamais. On ne voyait pas la
+ * difference entre un coup de griffe et un souffle de six cases, et la seule chose qui
+ * la disait etait la ligne de journal, qui defile.
+ *
+ * CE QUI DECIDE DU GESTE, C'EST LA PORTEE, pas le type. Elle est deja dans la table
+ * (`mv.portee`), elle est deja ce qui explique la puissance d'une attaque, et c'est
+ * elle qu'on lit a l'ecran : un coup de salle ne RESSEMBLE pas a un coup d'en face. Le
+ * type ne departage que les coups au contact, ou il ne reste rien d'autre pour le
+ * faire. Le mappage est donc gratuit : aucune donnee a saisir sur 262 lignes.
+ *
+ * DEUX COUCHES, et c'est ce qui evite de dessiner huit fois la meme chose. CE QUI PART
+ * est pose UNE FOIS par attaque (`djLance`, depuis `djAgit` qui connait toutes les
+ * cibles) : le cone, le rayon, l'onde. CE QUI ARRIVE est pose par cible, dans
+ * `djFrappe` : la griffure, l'onde au sol, l'eclat, la spirale d'un cran. Une Seisme a
+ * donc UNE onde et cinq impacts, et non cinq ondes superposees.
+ *
+ * Tout voyage en ligne sans qu'on touche a `lib/duo.js` : `e.coups` est deja diffuse,
+ * et `vieillit`/`duoDate` recopient les champs un a un — un geste ajoute ici arrive
+ * chez l'ami tel quel. C'est la raison pour laquelle l'onde est rangee dans `e.coups`
+ * (sur la case du LANCEUR) au lieu d'avoir sa propre liste.
+ */
+var DJ_G_CONE = 'cone', DJ_G_RAYON = 'rayon', DJ_G_ONDE = 'onde';       // ce qui part
+var DJ_G_GRIFFE = 'griffe', DJ_G_SOL = 'sol', DJ_G_ECLAT = 'eclat',     // ce qui arrive
+  DJ_G_SPIRALE = 'spirale';
+// Les types qui SOUFFLENT : leur coup au contact s'ouvre en cone au lieu de griffer.
+var DJ_SOUFFLE = { Fire: 1, Ice: 1, Poison: 1, Water: 1, Dragon: 1, Fairy: 1, Ghost: 1 };
+// Les types LOURDS : leur impact se lit au sol, pas en l'air.
+var DJ_LOURD = { Rock: 1, Ground: 1, Steel: 1 };
+var DJ_ONDE_PAS = 58;        // ms par case : la vitesse de l'onde d'une attaque de zone
+var DJ_ONDE_PORTEE = 7;      // jusqu'ou elle court avant de s'eteindre
+
+/** L'ecart en cases, a la facon du donjon : la diagonale vaut un pas. */
+function djEcart(a, c) { return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)); }
+
+/** CE QUI PART DU LANCEUR — '' quand il n'y a rien a montrer (un coup au contact : son
+ *  elan suffit, et un effet de depart sur la case d'a cote ferait double emploi). */
+function djGesteLance(mv) {
+  if (!mv) return '';
+  var p = mv.portee || DJ_P_DEVANT;
+  if (p === DJ_P_MOI) return '';
+  if (p === DJ_P_SALLE || p === DJ_P_SALLETOUS || p === DJ_P_VOISINS) return DJ_G_ONDE;
+  if (p === DJ_P_LIGNE || p === DJ_P_DEUX) return DJ_G_RAYON;
+  if (p === DJ_P_FLANCS) return DJ_G_CONE;
+  return DJ_SOUFFLE[mv.type] ? DJ_G_CONE : '';
+}
+
+/** CE QUI ARRIVE SUR LA CIBLE. L'eclat — l'effet d'avant — reste le defaut : il va a
+ *  tout ce qui n'est ni un coup de patte, ni un coup lourd, ni un cran de stat. */
+function djGesteImpact(mv) {
+  if (!mv) return DJ_G_ECLAT;
+  if (mv.cat === 'sta') return DJ_G_SPIRALE;
+  if (DJ_LOURD[mv.type]) return DJ_G_SOL;
+  var p = mv.portee || DJ_P_DEVANT;
+  var pres = p === DJ_P_DEVANT || p === DJ_P_COIN || p === DJ_P_VOISINS || p === DJ_P_FLANCS;
+  return (pres && mv.cat === 'phy') ? DJ_G_GRIFFE : DJ_G_ECLAT;
+}
+
+/** QUAND L'IMPACT S'OUVRE, compte depuis le depart du coup. Une onde de salle BALAIE :
+ *  la cible collee au lanceur s'allume tout de suite, celle du fond de la salle quand
+ *  l'onde lui arrive dessus. C'est tout ce qui distingue un balayage de huit impacts
+ *  simultanes — et avec huit impacts simultanes, on ne voit pas d'ou ca vient. */
+function djImpactQuand(mv, a, c) {
+  if (djGesteLance(mv) === DJ_G_ONDE) return djEcart(a, c) * DJ_ONDE_PAS;
+  return DJ_ELAN * (djEcart(a, c) > 1 ? 0.62 : 0.45);
+}
+
+/** CE QUI PART, pose une fois pour toute l'attaque. */
+function djLance(e, a, mv, cibles, quand) {
+  var g = djGesteLance(mv);
+  if (!g) return;
+  var col = (typeof djCouleurType === 'function' ? djCouleurType(mv.type) : '#fff');
+  if (g === DJ_G_ONDE) { djCoup(e, a, col, quand, { g: g }); return; }
+  // LE CONE ET LE RAYON VONT JUSQU'A LA CIBLE LA PLUS LOIN : s'arreter a la premiere
+  // montrerait un souffle plus court que ce qu'il vient de bruler.
+  var loin = null;
+  (cibles || []).forEach(function (c) {
+    if (!loin || djEcart(a, c) > djEcart(a, loin)) loin = c;
+  });
+  if (!loin || loin === a) return;
+  djCoup(e, loin, col, quand, { g: g, sx: a.x, sy: a.y, zig: mv.type === 'Electric' ? 1 : 0 });
+}
+
+function djCoup(e, c, couleur, quand, opt) {
   e.coups = e.coups || [];
-  e.coups.push({ x: c.x, y: c.y, col: couleur || '#fff', t0: quand || Date.now(),
-    a: Math.random() * 6.28 });
-  if (e.coups.length > 12) e.coups.shift();
+  var k = { x: c.x, y: c.y, col: couleur || '#fff', t0: quand || Date.now(),
+    a: Math.random() * 6.28 };
+  if (opt) for (var o in opt) if (opt[o] !== undefined && opt[o] !== '') k[o] = opt[o];
+  e.coups.push(k);
+  // SEIZE ET NON DOUZE : une attaque de salle pose une onde et jusqu'a neuf impacts, et
+  // deux coups peuvent se chevaucher dans un meme tour. A douze, l'onde du second
+  // chassait les impacts du premier — des cibles qui clignotent sans que rien ne les
+  // touche.
+  if (e.coups.length > 16) e.coups.shift();
 }
 
 /* ------------------------------------------------------------- fabriquer un etage ---*/
@@ -2921,7 +3030,7 @@ function djSolde(e, gagne) {
  *
  * Huit cases, partagees par l'equipe. Pas seize ni quarante-huit comme dans Explorers :
  * un sac qu'on ne lit plus est un sac qu'on n'ouvre plus, et l'ecran fait la moitie
- * d'une DS. Quatre familles, treize objets — au-dela, c'est un menu.
+ * d'une DS. Quatre familles, seize objets — au-dela, c'est un menu.
  *
  * PLUS AUCUN ABSENT. Deux objets tenus ont ete ecrits ici sans etre distribues, faute
  * d'une mecanique a laquelle s'accrocher — les LUNETTES (« ne rate plus jamais »)
@@ -2929,6 +3038,12 @@ function djSolde(e, gagne) {
  * ramasser. La precision (objectif 12) et la boutique (objectif 3) les ont fait entrer
  * le meme jour. La regle qui les tenait dehors vaut pour la suite : un objet qu'on
  * equipe et qui ne fait RIEN est pire que pas d'objet du tout.
+ *
+ * LE SEIZIEME EST LE PREMIER QUI RENDE DES PP. Rien n'en rendait : les PP d'une descente
+ * etaient le stock du depart, et le seul amortisseur l'attaque normale. La BAIE LECHI
+ * est donc entree RARE — un jeton sur dix-huit, comme un orbe — parce que l'attaque
+ * normale doit rester le vrai fond de sac : une baie a PP qu'on a toujours en poche
+ * rendrait le budget de PP decoratif, et c'est ce budget qui fait choisir ses coups.
  */
 var DJ_SAC_CASES = 8;
 
@@ -2937,6 +3052,8 @@ var DJ_OBJETS = {
   oran: { f: 'baie', nom: 'Baie Oran', col: '#6fbf5a', d: 'rend 30 % des PV' },
   sitrus: { f: 'baie', nom: 'Baie Sitrus', col: '#3f9a34', d: 'rend 60 % des PV' },
   pecha: { f: 'baie', nom: 'Baie Pecha', col: '#e88ab5', d: 'réveille et guérit' },
+  // la seule qui rende des PP, et la seule baie qui se paie comme un orbe.
+  lechi: { f: 'baie', nom: 'Baie Léchi', col: '#d94f6a', d: 'rend 10 PP à l’attaque la plus vide' },
   // LES GRAINES : un effet, tout de suite, sur celui qui croque ou sur ce qu'il vise.
   bombe: { f: 'graine', nom: 'Graine Bombe', col: '#d0603a', d: 'frappe la case d’en face' },
   reveil: { f: 'graine', nom: 'Graine Réveil', col: '#e0c24a', d: 'réveille l’équipe' },
@@ -2970,9 +3087,11 @@ function djObjetNom(o) {
 /* CE QU'ON TROUVE, ET A QUELLE FREQUENCE. Les baies portent la moitie du tirage parce
  * qu'elles sont la seule reponse aux degats qu'on prend : sans soin, un donjon sans
  * ventre n'a plus aucune ressource a gerer. Les orbes sont rares parce qu'un effet de
- * salle qu'on a toujours en poche cesse d'etre un moment. */
+ * salle qu'on a toujours en poche cesse d'etre un moment — et la LECHI l'est pour la
+ * meme raison, un jeton comme eux : elle est la seule reponse aux PP, et une reponse
+ * qu'on a toujours sous la main n'est plus une ressource, c'est un bouton. */
 var DJ_TIRAGE = [
-  'oran', 'oran', 'oran', 'sitrus', 'pecha',
+  'oran', 'oran', 'oran', 'sitrus', 'pecha', 'lechi',
   'bombe', 'reveil', 'vol',
   'bandeau', 'ceinture', 'echarpe', 'grelot', 'lunettes', 'piece',
   'osommeil', 'orappel', 'ovision',
@@ -3061,6 +3180,30 @@ function djTeleporte(a, x, y) {
   a.x = x; a.y = y; a.ax = x; a.ay = y; a.at = 0;
 }
 
+var DJ_LECHI_PP = 10;   // la moitie d'une attaque, qui en porte une vingtaine
+
+/**
+ * LA BAIE LECHI VISE TOUTE SEULE, et c'est la decision de conception.
+ *
+ * Utiliser un objet est deja UN choix (`{t:'objet', i}`) ; demander ensuite LAQUELLE des
+ * quatre cases recharger serait le seul geste du donjon qui en demande deux, et il
+ * faudrait un sous-menu sur une plaque qui se dispute deja ses deux cents pixels. Elle
+ * prend donc LA PLUS ENTAMEE — le plus gros manque, a egalite la premiere de la plaque.
+ *
+ * ELLE SAUTE LES ATTAQUES COUPEES (`off`). Celles-la, le joueur les a grisees lui-meme :
+ * y verser dix PP, c'est perdre la baie sur la seule case dont il a dit qu'il ne s'en
+ * servirait pas — et il ne le verrait meme pas, la case restant grise.
+ */
+function djLechiCase(a) {
+  var m = (a && a.moves) || [], choisie = null, pire = 0;
+  for (var i = 0; i < m.length; i++) {
+    if (!m[i] || m[i].off) continue;
+    var manque = (m[i].pp || 0) - (m[i].reste || 0);
+    if (manque > pire) { pire = manque; choisie = m[i]; }
+  }
+  return choisie;
+}
+
 /**
  * UTILISER UNE CASE DU SAC. Le geste coute le tour, comme une attaque — c'est ce qui
  * fait qu'on choisit entre frapper et se soigner au lieu de faire les deux.
@@ -3090,6 +3233,19 @@ function djUtilise(e, a, i) {
     a.pv = Math.min(a.pvMax, a.pv + gain);
     djFlotte(e, a, '+' + (a.pv - avantPv), '#7ee07a');
     djDit(e, a.nom + ' croque ' + f.nom + '. +' + (a.pv - avantPv) + ' PV.', 'bien');
+  } else if (o.t === 'lechi') {
+    /* RIEN A RECHARGER ET ON LA CROQUE QUAND MEME : c'est deja la regle de la Graine
+     * Bombe qui eclate dans le vide. Un objet qui refuse de partir laisserait croire au
+     * tour perdu, et les PP se lisent sur la plaque — personne ne la gaspille a l'aveugle. */
+    var vide = djLechiCase(a);
+    if (vide) {
+      var rend = Math.min(DJ_LECHI_PP, vide.pp - vide.reste);
+      vide.reste += rend;
+      djFlotte(e, a, '+' + rend + ' PP', f.col);
+      djDit(e, a.nom + ' croque ' + f.nom + '. ' + vide.nom + ' retrouve ' + rend + ' PP.', 'bien');
+    } else {
+      djDit(e, a.nom + ' croque ' + f.nom + ' — rien à recharger.', '');
+    }
   } else if (o.t === 'pecha') {
     a.dort = 0;
     // l'objectif 4 posera `a.statut` : la baie le guerira sans qu'on y revienne
@@ -3195,7 +3351,10 @@ var DJ_REVENTE = 0.5;       // ce qu'il rachete : la moitie, comme partout
 function djPrix(o) {
   var f = djObjet(o);
   if (!f) return 0;
-  if (f.f === 'baie') return o.t === 'sitrus' ? 120 : 60;
+  // LA LECHI EST UNE BAIE PAR LA FAMILLE, PAS PAR LE PRIX : elle est la seule chose qui
+  // rende des PP, et un etal ou l'on s'en paie quatre pour le prix d'un orbe ferait du
+  // budget de PP une formalite. Elle se paie donc comme un orbe, moins le quart.
+  if (f.f === 'baie') return o.t === 'lechi' ? 200 : (o.t === 'sitrus' ? 120 : 60);
   if (f.f === 'graine') return 90;
   if (f.f === 'orbe') return 260;
   return 350;                                   // un objet tenu se garde, il se paie
