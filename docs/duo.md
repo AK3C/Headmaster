@@ -28,6 +28,17 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     copie donc les deux lignes (`duoLiens`), et non plus celle de l'ami seule.
     **Le lien EST le mot de passe**, et les deux le partagent : qui a l'un peut se
     presenter a l'une ou l'autre place. C'est la meme contrepartie qu'ailleurs, assumee.
+  - **LA PAGE DU SALON PARTAIT SANS EN-TETE DE CACHE** (1er octobre 2026), et c'est la
+    panne la plus trompeuse du chantier : les fichiers de `/jeu/` ont `no-store` depuis
+    toujours — ce sont nos sources —, mais `duo.html` n'avait RIEN. Un navigateur sans
+    consigne en invente une : il garde la reponse pour un dixieme de son age. L'ami
+    rouvrait donc son lien et retrouvait le `duo.html` d'il y a trois jours — sans le
+    comptoir du bourg, sans les tentes, sans la troisieme place — **tout en recevant un
+    `donjon-rendu.js` tout neuf**. Deux moities de version differentes dans la meme page,
+    et l'on cherche dans le code ce qui est dans l'en-tete. Le salon relit le fichier a
+    chaque requete : `no-store` ne coute rien, et il n'a jamais rien eu a cacher.
+    **Le symptome a retenir** : « le salon n'a pas pris les dernieres modifications »
+    alors que `curl` montre le bon fichier servi — c'est le navigateur, pas le serveur.
   - **On y entre par une CARTOUCHE** (`carteDuo` dans `arcade.html`, id `romDuo`) : un
     tap ouvre la page du salon en place 1 dans un cadre plein ecran (`#duo`), un appui
     long copie le lien de l'ami. Le cadre est **vide** a la fermeture (`about:blank`) et

@@ -52,7 +52,7 @@ function demande(methode, chemin, corps) {
         const txt = Buffer.concat(bouts).toString('utf8');
         let json = null;
         try { json = JSON.parse(txt); } catch (e) {}
-        resolve({ status: res.statusCode, txt, json });
+        resolve({ status: res.statusCode, txt, json, entetes: res.headers });
       });
     });
     req.on('error', reject);
@@ -185,6 +185,14 @@ function jsonAmont(chemin) {
   // noire sans rien dire.
   const page = await demande('GET', BASE);
   ok('la page repond', page.status, 200);
+  /* ET ELLE NE SE MET PAS EN CACHE. Les fichiers du jeu l'ont depuis toujours — ce sont
+   * nos sources —, mais la PAGE partait sans le moindre en-tete, et un navigateur sans
+   * consigne en invente une : il garde la reponse pour un dixieme de son age. L'ami
+   * rouvrait son lien et retrouvait le `duo.html` d'il y a trois jours (sans le comptoir
+   * du bourg, sans les tentes, sans la troisieme place) tout en recevant un
+   * `donjon-rendu.js` tout neuf — deux moities de version differentes dans la meme page.
+   * C'est le genre de panne ou l'on cherche dans le code ce qui est dans l'en-tete. */
+  ok('... et elle ne se met pas en cache', (page.entetes || {})['cache-control'], 'no-store');
   ok('plus aucun gabarit dans la page', page.txt.includes('__BASE__'), false);
   ok('les scripts du jeu sont adresses au salon',
     page.txt.includes(`${BASE}/jeu/donjon-regles.js`) && page.txt.includes(`${BASE}/jeu/duo-client.js`));

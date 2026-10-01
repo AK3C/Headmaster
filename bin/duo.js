@@ -359,7 +359,18 @@ async function route(req, res) {
   if (req.method === 'GET' && (p === '/' || p === '')) {
     const html = fs.readFileSync(path.join(RACINE, 'public', 'duo.html'), 'utf8')
       .replace(/__BASE__/g, BASE);
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    /* `no-store`, ET IL MANQUAIT. Les fichiers du jeu l'ont depuis toujours — ce sont nos
+     * sources, pas une bibliotheque de `/vendor/` — mais la PAGE partait sans le moindre
+     * en-tete de cache, et un navigateur sans consigne en invente une : il garde la
+     * reponse pour un dixieme de son age. L'ami rouvrait donc son lien et retrouvait le
+     * `duo.html` d'il y a trois jours, c'est-a-dire sans le comptoir du bourg, sans les
+     * tentes et sans la troisieme place — tout en recevant, lui, un `donjon-rendu.js`
+     * tout neuf. Deux moities de version differentes dans la meme page : le genre de
+     * panne ou l'on cherche dans le code ce qui est dans l'en-tete.
+     *
+     * Le salon relit le fichier a CHAQUE requete (`readFileSync` juste au-dessus) : le
+     * cout d'un `no-store` est donc nul, et il n'a jamais rien eu a cacher. */
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(html);
   }
 
