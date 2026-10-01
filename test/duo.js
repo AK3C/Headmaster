@@ -1740,6 +1740,20 @@ function jsonAmont(chemin) {
         [{ t: 'objet', i: 2 }, { t: 'vendre', i: 7 }, { t: 'objet', i: 0 }]);
       ok('... et jette toujours ce qu il ne connait pas',
         DUO.propre({ t: 'voler', i: 0 }, e4.acteurs[0], 8), { t: 'attend' });
+      /* ET LES DEUX GESTES AJOUTES LE MEME JOUR, pour la meme raison : ils passent par
+       * `djAgit` comme le reste, donc ils doivent passer la liste blanche, sinon ils
+       * marchent a l'arcade et retombent sur « attend » en ligne. POSER un objet au sol
+       * (sac plein, on ne ramasse plus rien) et EQUIPER le partenaire joue par la
+       * machine — c'est `pour` qui porte son numero. */
+      ok('le salon accepte « jeter », borne au sac comme les autres',
+        [DUO.propre({ t: 'jette', i: 3 }, e4.acteurs[0], 8),
+          DUO.propre({ t: 'jette', i: 99 }, e4.acteurs[0], 8)],
+        [{ t: 'jette', i: 3 }, { t: 'jette', i: 7 }]);
+      ok('... et « pour qui » ne peut designer que l un des deux joueurs',
+        [DUO.propre({ t: 'objet', i: 0, pour: 2 }, e4.acteurs[0], 8),
+          DUO.propre({ t: 'objet', i: 0, pour: 7 }, e4.acteurs[0], 8),
+          DUO.propre({ t: 'jette', i: 0, pour: 2 }, e4.acteurs[0], 8)],
+        [{ t: 'objet', i: 0, pour: 2 }, { t: 'objet', i: 0 }, { t: 'jette', i: 0 }]);
 
       const h = DUO.heros(e4, 1);
       h.pv = Math.max(1, h.pvMax - 25);

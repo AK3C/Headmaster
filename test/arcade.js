@@ -1524,11 +1524,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         pnjs.map((a) => a.pnj + ':' + (v.chemin.has(a.x + ',' + (a.dir === 0 ? a.y + 1 : a.y - 1))
           ? 'oui' : 'non')).join(' '),
         pnjs.every((a) => v.chemin.has(a.x + ',' + (a.dir === 0 ? a.y + 1 : a.y - 1))));
-      ok('... chaque maison porte son enseigne, sur sa facade',
-        Object.keys(v.enseignes).length + ' enseignes · '
-          + Object.keys(v.enseignes).map((c) => v.enseignes[c].mot).sort().join('/'),
-        Object.keys(v.enseignes).length === 4
-          && Object.keys(v.enseignes).every((c) => !ctx.djLibre(v.carte, +c.split(',')[0], +c.split(',')[1])));
+      ok('... chaque maison porte son mot et le visage de son tenancier',
+        v.maisons.map((m) => m.mot + ':' + m.num).sort().join(' '),
+        v.maisons.length === 4 && v.maisons.every((m) => m.mot && m.num > 0));
       // ET LE TENANCIER REGARDE SA RUE, dos a sa facade : la maison est derriere lui.
       ok('... et le tenancier tourne le dos a sa maison',
         pnjs.map((a) => a.dir).join(','),
@@ -3327,6 +3325,36 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('... et c est bien l autre qui descend quand on va dans l autre donjon',
           'au palier 5 : ' + (e5.missions.map((m) => m.id).join(', ') || 'aucune'),
           e5.missions.length === 1 && e5.missions[0].id === 'ailleurs');
+
+        /* ET LE CARNET S'ANNONCE EN ARRIVANT. Tant que TOUTES les missions descendaient,
+         * le silence n'existait pas : on finissait par tomber sur « X attend a cet
+         * etage ». Depuis qu'une mission appartient a un donjon, ne rien voir de toute
+         * une descente est un etat NORMAL — et il se lit exactement comme une panne.
+         * Signale en jouant le jour meme : mission acceptee, descente entiere, pas un
+         * mot. C'est le controle qui tient cette phrase-la. */
+        const dit = (e2) => (e2.journal || []).map((l) => l.t).join(' | ');
+        const e3b = { graine: 4242, dernier: 20, palier: 3, acteurs: [], journal: [] };
+        /* UNE « RAPPORTER » PORTE UN RANG, donc un ETAGE : c'est le chiffre qu'on vient
+         * lire. Une « abattre » n'en a pas — elle se remplit partout — et sa ligne n'en
+         * invente pas. */
+        ctx.djMissionsPose(e3b, carnet.concat([{ id: 'ici2', k: 'rapporter', objet: 'oran',
+          nom: 'Baie Oran', rang: 2, paie: 90, palier: 3 }]));
+        ok('le carnet s annonce en arrivant : ce qui descend, et a quel etage',
+          dit(e3b),
+          /Carnet : Abattre 2 Mousse/.test(dit(e3b))
+            && /Carnet : Rapporter Baie Oran.* — étage \d/.test(dit(e3b))
+            && /2 autre\(s\) au carnet/.test(dit(e3b)));
+        /* LE CAS QUI SE LIT COMME UN BUG, et le seul qui ait besoin d'une phrase
+         * entiere : on porte des missions, on descend, et rien n'arrivera. */
+        const e9 = { graine: 4242, dernier: 40, palier: 9, acteurs: [], journal: [] };
+        ctx.djMissionsPose(e9, carnet);
+        ok('... et quand aucune n est de ce donjon, il le DIT au lieu de se taire',
+          dit(e9) || '(silence)',
+          /aucune mission dans ce donjon/.test(dit(e9)) && /3 en attente ailleurs/.test(dit(e9)));
+        const vide = { graine: 4242, dernier: 20, palier: 3, acteurs: [], journal: [] };
+        ctx.djMissionsPose(vide, []);
+        ok('... mais un carnet vide ne dit rien : il n y a rien a expliquer',
+          dit(vide) || '(silence)', (vide.journal || []).length === 0);
       }
 
       /* RAPPORTER. L'objet est SEME par `djPose` a l'etage de la mission, marque a son
@@ -6718,6 +6746,105 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... les trois se paient le prix de leur famille, 260 P',
         [ 'obuldi', 'opanique', 'odemine' ].map((t) => ctx.djPrix({ t })).join(' · '),
         [ 'obuldi', 'opanique', 'odemine' ].every((t) => ctx.djPrix({ t }) === 260));
+    }
+
+    /* ----------------------------------------- POSER UN OBJET AU SOL, ET LE REPRENDRE
+     *
+     * Huit cases et rien pour en liberer une : le sac plein, `djRamasse` laisse l'objet
+     * au sol en le disant — on finit la descente a ramasser des refus. Le geste coute le
+     * tour comme utiliser, et il POSE : l'objet se reprend en marchant dessus. */
+    {
+      const e = neuf();
+      const moi = perso('pikachu', 12, 'joueur', 1);
+      moi.x = 4; moi.y = 2; moi.ax = 4; moi.ay = 2;
+      e.acteurs.push(moi);
+      e.sac = [{ t: 'oran' }, { t: 'echarpe', ty: 'Fire' }];
+      ctx.djAgit(e, moi, { t: 'jette', i: 1 });
+      ok('jeter pose l objet A SES PIEDS et libere la case du sac',
+        'sac : ' + e.sac.map((o) => o.t).join() + ' · sol en 4,2 : '
+          + JSON.stringify(e.sol['4,2'] || null),
+        e.sac.length === 1 && !!e.sol['4,2'] && e.sol['4,2'].t === 'echarpe'
+          && e.sol['4,2'].ty === 'Fire');
+      // SA CASE D'ABORD, LES VOISINES ENSUITE : on pose a ses pieds, et on ne remplace
+      // jamais ce qui est deja au sol.
+      e.sac = [{ t: 'sitrus' }];
+      ctx.djAgit(e, moi, { t: 'jette', i: 0 });
+      const ailleurs = Object.keys(e.sol).filter((k) => e.sol[k].t === 'sitrus');
+      ok('... et si la case est prise, il va juste a cote',
+        'sitrus en ' + (ailleurs[0] || 'nulle part'),
+        ailleurs.length === 1 && ailleurs[0] !== '4,2');
+      /* UN OBJET NON PAYE REDEVIENT UN OBJET A VENDRE. Sans cette ligne, le poser dans la
+       * boutique l'effaçait de l'ardoise (`djDoit` ne lit que le SAC) : on sortait sans
+       * payer ET sans l'objet — un vol qui ne profite a personne. */
+      e.sol = {};
+      e.sac = [{ t: 'ovision', du: 260 }];
+      ok('un objet non paye dans le sac, c est une ardoise', ctx.djDoit(e), 260);
+      ctx.djAgit(e, moi, { t: 'jette', i: 0 });
+      ok('... le reposer le rend a l etalage, prix compris',
+        'ardoise : ' + ctx.djDoit(e) + ' · au sol : ' + JSON.stringify(e.sol['4,2']),
+        ctx.djDoit(e) === 0 && e.sol['4,2'].prix === 260 && !e.sol['4,2'].du);
+      // ET L'OBJET D'UNE MISSION PREVIENT : quitter l'etage sans lui, c'est la mission
+      // perdue pour cette descente, et ca ne doit pas se decouvrir a la sortie.
+      e.sol = {}; e.journal = [];
+      e.sac = [{ t: 'sitrus', m: 'tr' }];
+      ctx.djAgit(e, moi, { t: 'jette', i: 0 });
+      ok('... et poser l objet d une mission previent',
+        (e.journal[e.journal.length - 1] || {}).t || '(rien)',
+        /mission perdue/.test((e.journal[e.journal.length - 1] || {}).t || ''));
+    }
+
+    /* ------------------------------------ EQUIPER LE PARTENAIRE JOUE PAR LA MACHINE
+     *
+     * Le sac est d'EQUIPE, mais un objet tenu n'a de sens que sur quelqu'un : quand le
+     * second heros est joue par la machine, personne ne pouvait l'equiper et son Bandeau
+     * restait en case jusqu'a la sortie. Le TOUR est celui qui ouvre le sac, l'effet est
+     * pour l'autre. */
+    {
+      const e = neuf();
+      const un = perso('pikachu', 12, 'joueur', 1);
+      const deux = perso('totodile', 12, 'joueur', 2);
+      un.x = 3; un.y = 2; deux.x = 3; deux.y = 3;
+      e.acteurs.push(un, deux);
+      e.sac = [{ t: 'bandeau' }];
+      ctx.djAgit(e, un, { t: 'objet', i: 0, pour: 2 });
+      ok('on equipe le partenaire sans depenser SON tour',
+        'joueur 1 : ' + (un.tenu ? un.tenu.t : 'rien') + ' · joueur 2 : '
+          + (deux.tenu ? deux.tenu.t : 'rien'),
+        !un.tenu && deux.tenu && deux.tenu.t === 'bandeau');
+      ok('... et le journal dit qui equipe qui',
+        (e.journal[e.journal.length - 1] || {}).t || '(rien)',
+        /équipe .*de Bandeau/.test((e.journal[e.journal.length - 1] || {}).t || ''));
+      // UNE BAIE SUIT LA MEME VISEE : soigner l'autre est exactement le meme geste.
+      deux.pv = 10;
+      e.sac = [{ t: 'sitrus' }];
+      ctx.djAgit(e, un, { t: 'objet', i: 0, pour: 2 });
+      ok('... une baie donnee soigne l autre, pas soi',
+        'pv 2 : ' + deux.pv + ' · pv 1 : ' + un.pv + '/' + un.pvMax,
+        deux.pv > 10 && un.pv === un.pvMax);
+      /* UN NUMERO QUI NE DESIGNE PERSONNE RETOMBE SUR CELUI QUI OUVRE. C'est la seule
+       * sortie possible : le choix vient de l'ecran, et un joueur peut etre tombe entre
+       * le moment ou l'on ouvre le sac et celui ou l'on tape. */
+      deux.pv = 0;
+      un.pv = Math.max(1, un.pvMax - 30);
+      const avant = un.pv;
+      e.sac = [{ t: 'oran' }];
+      ctx.djAgit(e, un, { t: 'objet', i: 0, pour: 2 });
+      ok('... et viser quelqu un qui est tombe soigne celui qui a ouvert le sac',
+        'pv 1 : ' + avant + ' -> ' + un.pv + ' · pv 2 : ' + deux.pv,
+        un.pv > avant && deux.pv === 0);
+      /* CE QUI NE SUIT PAS, ET C'EST VOULU : une graine part de la case que REGARDE celui
+       * qui la croque, un orbe de la salle ou il se trouve. Les rediriger n'aurait aucun
+       * sens — on perdrait l'objet a essayer. */
+      deux.pv = deux.pvMax;
+      const cible = perso('gnark', 8, 'ennemi', 0);
+      cible.x = un.x + 1; cible.y = un.y; cible.ax = cible.x; cible.ay = cible.y;
+      e.acteurs.push(cible);
+      un.dir = 2;
+      const pvCible = cible.pv;
+      e.sac = [{ t: 'bombe' }];
+      ctx.djAgit(e, un, { t: 'objet', i: 0, pour: 2 });
+      ok('... mais une graine part toujours de celui qui la croque',
+        'ennemi devant le joueur 1 : ' + pvCible + ' -> ' + cible.pv, cible.pv < pvCible);
     }
 
     // ------------------------------------------------ ce qu'un objet tenu change

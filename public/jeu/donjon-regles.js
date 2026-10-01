@@ -3161,12 +3161,11 @@ function djVillePose(e, sv) {
     djCransRaz(a); djTalentRaz(a);
     (a.moves || []).forEach(function (m) { if (m) m.reste = m.pp; });
   });
-  /* ET CHAQUE MAISON PORTE UNE ENSEIGNE. Quatre facades de pierre identiques ne disent
-   * pas chez qui l'on entre : il fallait marcher dans quelqu'un pour l'apprendre. Le
-   * panneau est pose sur la case de FACADE qui touche la porte — au-dessus du tenancier
-   * s'il regarde vers le bas, en dessous s'il regarde vers le haut — et il porte la
-   * couleur du service et son initiale. On lit la rue de loin, comme dans les vrais. */
-  e.enseignes = {};
+  /* ET CHACUN A SA TENTE. Quatre facades identiques ne disent pas chez qui l'on entre :
+   * il fallait marcher dans quelqu'un pour l'apprendre, ce qui est le contraire d'une
+   * rue qu'on lit. Le batiment est trouve a partir de la case de FACADE qui touche la
+   * porte — au-dessus du tenancier s'il regarde vers le bas, en dessous s'il regarde
+   * vers le haut — et c'est le rendu qui en fait une toile rayee coiffee de sa TETE. */
   e.maisons = [];
   pnjs.forEach(function (p) {
     var f = DJ_BOURG_PNJ[p.c];
@@ -3183,14 +3182,14 @@ function djVillePose(e, sv) {
     e.acteurs.push(a);
     var fy = hautMur ? p.y - 1 : p.y + 1;
     if (!djLibre(e.carte, p.x, fy)) {
-      e.enseignes[p.x + ',' + fy] = { col: f.col, mot: f.mot, haut: hautMur ? 1 : 0 };
-      /* ET LA MAISON QUI VA AVEC. Le rendu la repeint en entier — toit, facade, et le
-       * detail qui la fait reconnaitre — et c'est la seule chose qui separe un village
-       * d'une rangee de hangars avec des pancartes. */
       var b = djBlocDe(e, p.x, fy);
       if (b) {
         b.quoi = f.quoi; b.forme = f.forme; b.toit = f.toit;
-        b.facade = f.facade; b.col = f.col;
+        b.facade = f.facade; b.col = f.col; b.mot = f.mot;
+        // CE QU'IL FAUT POUR POSER SA TETE SUR LE TOIT : l'espece et sa forme, le
+        // rendu ira chercher le portrait avec. C'est le meme chemin que la bulle de
+        // dialogue — on ne fabrique pas une deuxieme facon de demander un visage.
+        b.num = a.num; b.forme2 = a.forme || '';
         // DE QUEL COTE ON LA VOIT : la facade est en bas quand on l'aborde par le bas.
         b.bas = hautMur ? 1 : 0;
         b.porte = p.x;

@@ -2728,10 +2728,14 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
    * posent SUR la facade ; avant la lumiere parce qu'un panneau peint doit prendre le
    * jour comme le reste du village, sinon il flotte au-dessus de la scene comme un
    * element d'interface. */
-  /* LES MAISONS AVANT LES ENSEIGNES : le panneau se pose SUR la facade qu'on vient de
-   * repeindre, sinon la peinture du batiment l'effacerait. */
+  /* LES MAISONS, APRES LES MURS ET AVANT LA LUMIERE. Apres les murs parce que la toile
+   * se pose PAR-DESSUS le bloc de pierre ; avant la lumiere parce qu'une tente peinte
+   * doit prendre le jour comme le reste du village, sinon elle flotte au-dessus de la
+   * scene comme un element d'interface.
+   *
+   * Le MOT est dessine avec elle (`djMaisonRend`) et non plus par case : sur une tente,
+   * la case ne veut plus rien dire — le panneau se place par rapport a la PORTE. */
   if (e.maisons) djMaisonsRend(g, e, ox, oy, t, voit);
-  if (e.enseignes) djEnseignesRend(g, e, ox, oy, t, voit);
 
   djLumiere(g, e, P, ox, oy, t, sources, vx, vy, vw, vh);
   if (P.rayons && DJ_EFFETS) djRayons(g, vx, vy, vw, vh);
@@ -2807,210 +2811,175 @@ function djVueRend(g, vx, vy, vw, vh, camx, camy, t, sources, absent) {
  * deux. Le `% 26` qui suit rendait alors un nombre negatif, et `arc()` recevait un rayon
  * negatif : exception, rendu coupe net, ecran noir. Toujours `>>>` sur un hachage. */
 /* ================================================= LES MAISONS DU BOURG ======
- * CHACUN SA MAISON, ET A SON IMAGE. C'est ce que font les vrais jeux, et ce n'est pas de
- * la decoration : au bourg Tresor on reconnait l'etal de Kecleon a son auvent raye et la
- * guilde a la TETE de Wigglytuff qui sert de porche, avant d'avoir lu un seul mot.
- * Quatre facades de pierre identiques avec une pancarte dessus, c'est une rue de
- * bureaux — on y va parce qu'on a lu, pas parce qu'on a reconnu.
+ * PAS DES BOITES : DES TENTES, ET LA TETE DU POKEMON DESSUS. C'est la forme du bourg
+ * Tresor, et une capture du vrai jeu l'a tranchee : la banque de Skelenox est une masse
+ * ronde surmontee de son MASQUE, la boutique de Kecleon est une TENTE rayee. Aucun des
+ * deux n'est un rectangle avec une pancarte — et c'est exactement ce qu'on avait
+ * dessine : une rue de bureaux.
  *
- * ON REPEINT PAR-DESSUS LE MUR, on ne le remplace pas. Le bloc garde donc son relief,
- * ses coins arrondis et son ombre portee — tout ce que `djMur` sait faire —, et la
- * maison n'ajoute que ce qui la distingue : la couleur de son toit, sa facade, et UN
- * detail. Un deuxieme renderer de mur aurait doublé le travail pour un resultat qui ne
- * se serait jamais recale sur le premier.
+ * TROIS CHOSES FONT LA TENTE, et il les faut toutes les trois :
  *
- * DEUX FACONS DE VOIR UNE MAISON, et c'est la geometrie du jeu qui l'impose : un bloc
- * montre sa FACE quand on est dessous (`djMur` la peint entre `py + t − h` et `py + t`)
- * et son TOIT quand on est dessus. Le detail se pose donc sur la face pour les trois
- * boutiques, qu'on aborde par le bas, et sur le toit pour la guilde, qu'on aborde par le
- * haut. Le poser toujours au meme endroit aurait dessine la tete de Wigglytuff sur un
- * mur qu'on ne voit pas.
+ *   1. UNE SILHOUETTE QUI N'EST PAS CARREE. Une cloche : large au sol, qui se resserre
+ *      en montant. C'est elle qu'on reconnait a l'autre bout de la rue, avant la
+ *      couleur et bien avant le mot.
+ *   2. DES RAYURES VERTICALES, calees sur la CASE et non sur la largeur du batiment —
+ *      deux tentes de tailles differentes doivent avoir la meme toile, pas le meme
+ *      nombre de bandes. Et un FESTON en bas : c'est ce qui dit « toile » et non
+ *      « planche ».
+ *   3. LA TETE, EN HAUT. Et ce n'est pas un dessin a nous : c'est le PORTRAIT du
+ *      tenancier, celui-la meme que la bulle de dialogue affiche quand il parle
+ *      (`/api/pmd/f/portrait/...`). Un visage redessine a la main aurait diverge du
+ *      sien au premier changement d'espece, et il aurait fallu en dessiner un par
+ *      tenancier a venir.
+ *
+ * LE MOT EST DESSINE ICI AUSSI, sur la toile au-dessus de la porte. Il vivait dans une
+ * passe a part (`djEnseignesRend`), posee par case : sur une tente, la case ne veut plus
+ * rien dire — le panneau doit se placer par rapport a la PORTE et a la hauteur de la
+ * toile, c'est-a-dire par rapport au batiment.
  */
+var DJ_PORTRAITS = {};
+
+/** LE VISAGE D'UNE ESPECE, demande une fois puis garde. Meme route que la bulle de
+ *  dialogue : un portrait absent (SpriteCollab ne les a pas tous) ne laisse pas de trou,
+ *  la tente garde alors sa pointe nue. */
+function djPortraitIm(num, forme) {
+  var cle = String(num) + '/' + (forme || '');
+  if (DJ_PORTRAITS[cle]) return DJ_PORTRAITS[cle];
+  var o = { pret: false, img: null };
+  DJ_PORTRAITS[cle] = o;
+  if (typeof Image !== 'function' || !num) return o;
+  var im = new Image();
+  im.onload = function () { o.img = im; o.pret = true; };
+  im.onerror = function () { o.pret = false; };
+  im.src = api('/api/pmd/f/portrait/' + djSpriteChemin(num, forme, 0) + '/Normal.png');
+  return o;
+}
+
 function djMaisonsRend(g, e, ox, oy, t, voit) {
   var hh = t * DJ_HAUT;
   (e.maisons || []).forEach(function (m) {
     if (!voit(m.x + Math.floor(m.w / 2), m.y + Math.floor(m.h / 2))) return;
-    var rx = ox + m.x * t, ry = oy + m.y * t, rw = m.w * t + 1, rh = m.h * t;
-    g.save();
-    // 1. LE TOIT. C'est lui qu'on voit de loin, et la seule chose qui distingue les
-    // quatre maisons a l'autre bout de la rue.
-    g.globalAlpha = 0.9;
-    g.fillStyle = m.toit;
-    g.fillRect(rx, ry - hh, rw, rh);
-    g.globalAlpha = 1;
-    // les rangees de tuiles : deux traits par case, et la lumiere qui prend l'arete
-    g.fillStyle = 'rgba(0,0,0,.16)';
-    for (var i = 1; i < m.h * 2; i++) g.fillRect(rx, ry - hh + (rh * i) / (m.h * 2), rw, Math.max(1, t * 0.035));
-    g.fillStyle = 'rgba(255,255,255,.20)';
-    g.fillRect(rx, ry - hh, rw, Math.max(1, t * 0.09));
-    // 2. LA FACADE, et le detail dessus — ou sur le toit quand c'est lui qu'on voit.
-    var fy = m.bas ? ry + rh - hh : ry - hh + t * 0.1;
-    var fh = m.bas ? hh : hh * 0.9;
-    if (m.bas) {
-      g.fillStyle = m.facade;
-      g.fillRect(rx, fy, rw, fh);
-      g.fillStyle = 'rgba(0,0,0,.22)';
-      g.fillRect(rx, fy + fh - Math.max(1, t * 0.05), rw, Math.max(1, t * 0.05));
-    }
-    djMaisonRend(g, m, rx, fy, rw, fh, ox, oy, t, hh);
-    g.restore();
+    djMaisonRend(g, m, ox, oy, t, hh);
   });
 }
 
-/** LE DETAIL QUI FAIT LA MAISON. Quatre formes, quatre gestes — et chacun doit se lire a
- *  douze pixels de case comme a soixante : ce sont des aplats et des arcs, jamais un
- *  trait fin, qui disparaitrait au premier cran d'arcade. */
-function djMaisonRend(g, m, rx, fy, rw, fh, ox, oy, t, hh) {
-  var px = ox + m.porte * t;         // la colonne de la porte
-  if (m.forme === 'etal') {
-    /* L'AUVENT RAYE, et il ne se confond avec rien d'autre dans le village. Les rayures
-     * sont calees sur la CASE et non sur la largeur du batiment : deux etals de tailles
-     * differentes doivent avoir la meme toile, pas le meme nombre de bandes. */
-    var lb = t * 0.34;
-    for (var b = 0; b * lb < rw; b++) {
-      g.fillStyle = (b & 1) ? m.toit : '#f6efdc';
-      g.fillRect(rx + b * lb, fy, Math.min(lb, rw - b * lb), fh * 0.56);
-    }
-    // le feston du bas : c'est lui qui dit « toile » et non « planche »
-    g.fillStyle = 'rgba(0,0,0,.18)';
-    for (var d = 0; d * lb < rw; d++) {
-      g.beginPath();
-      g.arc(rx + d * lb + lb / 2, fy + fh * 0.56, lb * 0.5, 0, Math.PI);
-      g.fill();
-    }
-    // DEUX CAGEOTS contre la porte : un etal sans marchandise est une baraque.
-    for (var c = 0; c < 2; c++) {
-      var cx = px + (c ? t * 0.58 : -t * 0.42), cy = fy + fh * 0.62;
-      g.fillStyle = '#9a6b3c';
-      g.fillRect(cx, cy, t * 0.34, fh * 0.36);
-      g.fillStyle = 'rgba(0,0,0,.25)';
-      g.fillRect(cx, cy + fh * 0.16, t * 0.34, Math.max(1, t * 0.04));
-    }
-    return;
-  }
-  if (m.forme === 'depot') {
-    // LA PORTE EN ARCHE ET SON LINTEAU : un entrepot, pas une boutique. On y entre avec
-    // des caisses, l'ouverture est plus haute que large.
-    g.fillStyle = 'rgba(28,20,12,.78)';
-    g.beginPath();
-    g.moveTo(px + t * 0.16, fy + fh);
-    g.lineTo(px + t * 0.16, fy + fh * 0.42);
-    g.quadraticCurveTo(px + t * 0.5, fy + fh * 0.04, px + t * 0.84, fy + fh * 0.42);
-    g.lineTo(px + t * 0.84, fy + fh);
-    g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.16)';
-    g.fillRect(px + t * 0.08, fy + fh * 0.3, t * 0.84, Math.max(1, t * 0.06));
-    // LES SOUPIRAUX, de part et d'autre : c'est ce qui donne l'echelle du batiment.
-    g.fillStyle = 'rgba(28,20,12,.55)';
-    [-1, 1].forEach(function (s) {
-      var sx = px + s * t * 1.15 + t * 0.5;
-      if (sx < rx || sx > rx + rw) return;
-      g.beginPath(); g.arc(sx, fy + fh * 0.46, t * 0.13, 0, 6.3); g.fill();
-    });
-    return;
-  }
-  if (m.forme === 'poste') {
-    // LES CASIERS A LETTRES : six cases, deux rangees. C'est le mur d'un bureau de poste,
-    // et ca ne ressemble a aucune des trois autres facades.
-    var cw = t * 0.26, ch = fh * 0.3;
-    for (var r = 0; r < 2; r++) {
-      for (var k = 0; k < 6; k++) {
-        var qx = rx + rw * 0.08 + k * (cw * 1.25);
-        if (qx + cw > rx + rw * 0.94) continue;
-        g.fillStyle = r ? 'rgba(20,34,52,.5)' : 'rgba(20,34,52,.34)';
-        g.fillRect(qx, fy + fh * 0.16 + r * (ch * 1.2), cw, ch);
-      }
-    }
-    // LA FENTE a la porte, en jaune postal : le detail qu'on cherche des yeux.
-    g.fillStyle = '#e8c33c';
-    g.fillRect(px + t * 0.2, fy + fh * 0.58, t * 0.6, Math.max(2, fh * 0.14));
-    return;
-  }
-  if (m.forme === 'guilde') {
-    /* LA GRANDE TETE AU-DESSUS DE L'ENTREE. C'est l'image du bourg Tresor, et c'est a
-     * ca qu'on reconnait la guilde d'un bout a l'autre de la rue : deux yeux, une
-     * bouche large, et deux fanions. Elle est posee sur le TOIT parce que la guilde
-     * s'aborde par le haut (`m.bas` vaut 0) — sur la face, on ne la verrait jamais.
-     *
-     * Elle est calee sur la PORTE et non sur le milieu du batiment : c'est l'entree
-     * qu'elle encadre, et la porte n'est pas forcement au centre. */
-    var cy = fy + fh * 0.62, r2 = t * 0.5;
-    g.fillStyle = 'rgba(255,255,255,.88)';
-    g.beginPath(); g.ellipse(px + t * 0.5, cy, r2 * 1.9, r2 * 1.25, 0, 0, 6.3); g.fill();
-    g.fillStyle = m.toit;
-    g.beginPath(); g.ellipse(px + t * 0.5, cy, r2 * 1.72, r2 * 1.08, 0, 0, 6.3); g.fill();
-    // les yeux
-    g.fillStyle = '#20242e';
-    [-1, 1].forEach(function (s) {
-      g.beginPath(); g.ellipse(px + t * 0.5 + s * r2 * 0.8, cy - r2 * 0.22, r2 * 0.2, r2 * 0.3, 0, 0, 6.3);
-      g.fill();
-    });
-    // la bouche, large et ouverte : c'est la PORTE de la guilde
-    g.fillStyle = '#2a1820';
-    g.beginPath();
-    g.moveTo(px + t * 0.5 - r2 * 0.9, cy + r2 * 0.2);
-    g.quadraticCurveTo(px + t * 0.5, cy + r2 * 1.1, px + t * 0.5 + r2 * 0.9, cy + r2 * 0.2);
-    g.closePath(); g.fill();
-    // DEUX FANIONS, aux coins du toit : ils disent « on part d'ici ».
-    [0.12, 0.88].forEach(function (q) {
-      var mx = rx + rw * q;
-      g.strokeStyle = 'rgba(60,46,40,.9)';
-      g.lineWidth = Math.max(1, t * 0.06);
-      g.beginPath(); g.moveTo(mx, fy - t * 0.1); g.lineTo(mx, fy - t * 0.62); g.stroke();
-      g.fillStyle = m.col;
-      g.beginPath();
-      g.moveTo(mx, fy - t * 0.62); g.lineTo(mx + t * 0.42, fy - t * 0.48);
-      g.lineTo(mx, fy - t * 0.34); g.closePath(); g.fill();
-    });
-  }
-}
-
 /**
- * LES ENSEIGNES DU BOURG. Quatre facades de pierre identiques ne disent pas chez qui
- * l'on entre — il fallait marcher dans quelqu'un pour l'apprendre, ce qui est le
- * contraire d'une rue qu'on lit. Un bandeau de couleur sur la facade, le mot en toutes
- * lettres, et l'on sait ou aller du bout du village.
- *
- * LE MOT EST ECRIT EN DUR A LA TAILLE DE LA CASE, et il retrecit avec elle : sur le
- * plus petit cran d'arcade une case fait 12 px, « GUILDE » y tiendrait sur trois pixels
- * de haut. En dessous d'un seuil on ne garde donc que la COULEUR — une pastille qui ne
- * se lit pas vaut mieux qu'un mot qu'on ne lit pas non plus et qui salit la facade.
+ * UNE TENTE. Les mesures ne sont pas libres : la toile doit couvrir LE BLOC DE PIERRE
+ * qu'il y a dessous (sinon on voit un coin de mur depasser et la tente a l'air posee sur
+ * une caisse), donc elle part du bas du bloc et monte au-dessus de son toit.
  */
-function djEnseignesRend(g, e, ox, oy, t, voit) {
-  var petit = t < 26;
+function djMaisonRend(g, m, ox, oy, t, hh) {
+  var rx = ox + m.x * t, rw = m.w * t;
+  var bas = oy + (m.y + m.h) * t;            // le pied de la toile, au sol
+  var haut = oy + m.y * t - hh - t * 0.55;   // la pointe, au-dessus du toit du bloc
+  var cx = rx + rw / 2;
+  var lx = rx - t * 0.12, lw = rw + t * 0.24;   // la toile deborde un peu du bloc
+  var px = ox + m.porte * t;                  // la colonne de la porte
+
   g.save();
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (var cle in e.enseignes) {
-    var v = cle.split(','), x = +v[0], y = +v[1];
-    if (!voit(x, y)) continue;
-    var f = e.enseignes[cle];
-    var px = ox + x * t, py = oy + y * t;
-    /* SUR LA FACADE QU'ON VOIT : en bas de la case quand la porte est dessous, en haut
-     * quand elle est dessus — pose du mauvais cote, le panneau serait sur le toit.
-     *
-     * ET PLUS BAS QU'ON NE CROIT quand on voit le TOIT (`haut` faux) : c'est le cas de
-     * la guilde, dont la grande tete occupe justement le haut de la toiture. A 0,12 le
-     * panneau tombait en travers de sa bouche — on avait dessine un visage et colle une
-     * etiquette dessus. */
-    var hy = f.haut ? py + t * 0.62 : py + t * 0.78;
-    var lw = t * 0.9, lh = Math.max(5, t * 0.26);
-    var lx = px + (t - lw) / 2;
-    // L'OMBRE PORTEE D'ABORD : un panneau pose a plat sur la pierre n'a pas d'epaisseur,
-    // et c'est elle qui le decolle de la facade.
-    g.fillStyle = 'rgba(0,0,0,.35)';
-    g.fillRect(lx, hy + 2, lw, lh);
-    g.fillStyle = f.col;
-    g.fillRect(lx, hy, lw, lh);
-    // le liseré clair du haut : la planche prend le jour
-    g.fillStyle = 'rgba(255,255,255,.18)';
-    g.fillRect(lx, hy, lw, Math.max(1, lh * 0.22));
-    if (!petit) {
-      g.fillStyle = 'rgba(255,250,235,.96)';
-      g.font = '800 ' + Math.round(lh * 0.6) + 'px ui-monospace,monospace';
-      g.fillText(f.mot, px + t / 2, hy + lh * 0.56);
-    }
+  // 1. LA CLOCHE. Deux courbes qui montent du sol vers la pointe : large en bas, serree
+  // en haut. Un trapeze droit aurait rendu une tente de cirque en carton.
+  var toile = function () {
+    g.beginPath();
+    g.moveTo(lx, bas);
+    g.quadraticCurveTo(lx + lw * 0.06, bas - (bas - haut) * 0.62, cx - lw * 0.1, haut + t * 0.1);
+    g.quadraticCurveTo(cx, haut - t * 0.12, cx + lw * 0.1, haut + t * 0.1);
+    g.quadraticCurveTo(lx + lw * 0.94, bas - (bas - haut) * 0.62, lx + lw, bas);
+    g.closePath();
+  };
+  toile();
+  g.fillStyle = m.facade;
+  g.fill();
+  // 2. LES RAYURES, calees sur la case. Clippees dans la toile : elles suivent donc sa
+  // courbe au lieu de deborder en rectangle.
+  g.save();
+  toile();
+  g.clip();
+  var pas = t * 0.46;
+  for (var b = 0; lx + b * pas < lx + lw; b++) {
+    if (b & 1) continue;
+    g.fillStyle = m.toit;
+    g.fillRect(lx + b * pas, haut - t * 0.2, pas, bas - haut + t * 0.4);
   }
+  // l'ombre du pli : la toile n'est pas plate
+  var om = g.createLinearGradient(0, haut, 0, bas);
+  om.addColorStop(0, 'rgba(255,255,255,.18)');
+  om.addColorStop(0.55, 'rgba(0,0,0,0)');
+  om.addColorStop(1, 'rgba(0,0,0,.30)');
+  g.fillStyle = om;
+  g.fillRect(lx, haut - t * 0.2, lw, bas - haut + t * 0.4);
+  g.restore();
+  g.strokeStyle = 'rgba(40,28,20,.45)';
+  g.lineWidth = Math.max(1, t * 0.05);
+  toile();
+  g.stroke();
+
+  // 3. LE FESTON du bas : c'est lui qui dit « toile ».
+  var fr = pas * 0.5;
+  g.fillStyle = m.toit;
+  for (var d = 0; lx + d * pas < lx + lw; d++) {
+    g.beginPath();
+    g.arc(Math.min(lx + d * pas + fr, lx + lw), bas - fr * 0.2, fr, 0, Math.PI);
+    g.fill();
+  }
+
+  // 4. LA PORTE : une arche sombre sous la toile, large comme une case et demie.
+  g.fillStyle = 'rgba(26,18,14,.82)';
+  g.beginPath();
+  g.moveTo(px - t * 0.22, bas);
+  g.lineTo(px - t * 0.22, bas - t * 0.52);
+  g.quadraticCurveTo(px + t * 0.5, bas - t * 1.18, px + t * 1.22, bas - t * 0.52);
+  g.lineTo(px + t * 1.22, bas);
+  g.closePath();
+  g.fill();
+
+  // 5. LE MOT, sur la toile juste au-dessus de la porte.
+  var lh = Math.max(5, t * 0.3), lw2 = Math.max(t * 1.2, (m.mot || '').length * t * 0.19);
+  var my = bas - t * 1.5;
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.fillRect(px + t * 0.5 - lw2 / 2, my + 2, lw2, lh);
+  g.fillStyle = m.col;
+  g.fillRect(px + t * 0.5 - lw2 / 2, my, lw2, lh);
+  g.fillStyle = 'rgba(255,255,255,.18)';
+  g.fillRect(px + t * 0.5 - lw2 / 2, my, lw2, Math.max(1, lh * 0.22));
+  if (t >= 26) {
+    g.fillStyle = 'rgba(255,250,235,.96)';
+    g.font = '800 ' + Math.round(lh * 0.6) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(m.mot || '', px + t * 0.5, my + lh * 0.56);
+  }
+
+  // 6. LA TETE, EN HAUT — le portrait du tenancier, dans un medaillon.
+  var r = t * 0.62, hy = haut - r * 0.55;
+  var po = djPortraitIm(m.num, m.forme2);
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.beginPath(); g.arc(cx, hy + 3, r, 0, 6.3); g.fill();
+  g.fillStyle = m.toit;
+  g.beginPath(); g.arc(cx, hy, r, 0, 6.3); g.fill();
+  if (po && po.pret && po.img) {
+    g.save();
+    g.beginPath(); g.arc(cx, hy, r * 0.86, 0, 6.3); g.clip();
+    g.drawImage(po.img, cx - r * 0.86, hy - r * 0.86, r * 1.72, r * 1.72);
+    g.restore();
+  }
+  g.strokeStyle = '#f6efdc';
+  g.lineWidth = Math.max(2, t * 0.08);
+  g.beginPath(); g.arc(cx, hy, r * 0.9, 0, 6.3); g.stroke();
+
+  // 7. DEUX FANIONS, aux epaules de la tente : ils disent qu'on habite ici.
+  [0.1, 0.9].forEach(function (q) {
+    var mx = lx + lw * q, my2 = bas - (bas - haut) * 0.72;
+    g.strokeStyle = 'rgba(60,46,40,.9)';
+    g.lineWidth = Math.max(1, t * 0.06);
+    g.beginPath(); g.moveTo(mx, my2); g.lineTo(mx, my2 - t * 0.5); g.stroke();
+    g.fillStyle = m.col;
+    g.beginPath();
+    g.moveTo(mx, my2 - t * 0.5);
+    g.lineTo(mx + (q < 0.5 ? -1 : 1) * t * 0.38, my2 - t * 0.38);
+    g.lineTo(mx, my2 - t * 0.26);
+    g.closePath(); g.fill();
+  });
   g.restore();
 }
 

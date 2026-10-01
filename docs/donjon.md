@@ -779,6 +779,38 @@ A lire avant de toucher a `public/jeu/*.js`.
     fond de sac : une baie a PP qu'on a toujours en poche rend le budget de PP
     decoratif, et c'est lui qui fait choisir ses coups. Plaque pleine, elle se croque
     quand meme et le journal le dit, comme la Graine Bombe qui eclate dans le vide.
+  - **LE CARNET S'ANNONCE EN ARRIVANT** (`djMissionsDit`, appelee par `djMissionsPose`),
+    et c'est un garde-fou, pas un confort. Tant que TOUTES les missions descendaient, le
+    silence n'existait pas : on finissait toujours par tomber sur « X attend a cet
+    etage ». Depuis qu'une mission appartient a un donjon, **ne rien voir de toute une
+    descente est un etat NORMAL** — celui ou l'on porte trois contrats pour trois autres
+    donjons — et il se lit exactement comme une panne. Signale en jouant le jour meme :
+    mission acceptee, descente entiere, pas un mot. Le journal dit donc des la premiere
+    seconde ce qui descend (et a quel etage, quand la mission porte un rang), combien
+    attendent ailleurs, et — le cas qui compte — **« aucune mission dans ce donjon »**
+    quand rien ne descend. Dans la meme veine, un perdu que `djMissionsSeme` n'arrive pas
+    a poser (pas une case libre, ou une espece que le dex ne sert plus) **le dit** : les
+    deux sorties etaient muettes, et l'on fouillait l'etage annonce de bout en bout.
+  - **ON PEUT POSER UN OBJET AU SOL** (`djJette`, choix `{t:'jette', i}`, interrupteur
+    POSER dans la fenetre du sac). Huit cases et rien pour en liberer une : le sac plein,
+    `djRamasse` laisse l'objet au sol en le disant, et l'on finit la descente a ramasser
+    des refus. Trois points : on **pose**, on ne detruit pas (l'objet se reprend en
+    marchant dessus, a ses pieds d'abord puis sur une case voisine, jamais sur
+    l'escalier) ; un objet **non paye redevient un objet a vendre** (`o.du` → `o.prix`),
+    sans quoi le poser dans la boutique l'effaçait de l'ardoise — `djDoit` ne lit que le
+    SAC — et l'on sortait sans payer ET sans l'objet ; et l'objet d'une **mission
+    previent**, parce que quitter l'etage sans lui, c'est la mission perdue pour cette
+    descente.
+  - **ON PEUT EQUIPER LE PARTENAIRE JOUE PAR LA MACHINE** (`{t:'objet', i, pour}`,
+    `djPourQui`, bouton POUR). Le sac est d'equipe, mais un objet tenu n'a de sens que
+    sur quelqu'un : quand le second heros est joue par la machine, **personne** ne pouvait
+    l'equiper et son Bandeau de Puissance restait en case jusqu'a la sortie. Le TOUR est
+    celui qui ouvre le sac, l'effet est pour l'autre. Le bouton n'apparait **que** dans ce
+    cas-la (a deux joueurs, chacun ouvre le sien), un numero qui ne designe personne de
+    vivant retombe sur celui qui a ouvert, et **seuls les objets qui visent quelqu'un
+    suivent** : une graine part de la case que regarde celui qui la croque, un orbe de la
+    salle ou il se trouve — les rediriger n'aurait aucun sens, et on perdrait l'objet a
+    essayer.
   - **Utiliser est un CHOIX** (`{t:'objet', i}`), pas un geste d'ecran : il passe par
     `djAgit` comme une attaque, donc il part par `/api/choix` et le jeu en ligne marche
     sans une ligne de reseau en plus. C'est la seule facon de faire, et elle est
