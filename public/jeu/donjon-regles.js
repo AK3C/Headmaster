@@ -3013,7 +3013,7 @@ function djVillePose(e, sv) {
    * noir avec une lampe de poche. */
   e.vu.fill(1);
   e.ville = 1;
-  e.biome = 'prairie';      // de l'herbe et du grand jour : on remonte a la surface
+  e.biome = 'bourg';        // de l'herbe, de la pierre et du grand jour : on est chez soi
   e.meteo = '';
   e.etage = 0;
   e.escalier = { x: -9, y: -9 };

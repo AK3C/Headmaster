@@ -1694,10 +1694,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           && /while \(pot\.length < BOSS_ASSEZ && seuil > BOSS_BAS\)/.test(src));
     }
 
+    /* DIX DONJONS, ET UN DECOR QUI N'EN EST PAS UN. `bourg` est entre dans `DJ_BIOMES` le
+     * 1er octobre 2026 : ce n'est pas une etape de la roue — on n'y descend pas — mais il
+     * a besoin d'une palette comme les autres, puisque c'est le meme moteur qui le
+     * dessine. On l'ecarte donc du compte, et l'on continue d'exiger qu'aucune palette de
+     * DONJON ne soit orpheline. */
     ok('... et chaque biome de la roue a sa palette, aucune n est orpheline',
       ctx.DJ_ROUE.filter((b) => !ctx.DJ_BIOMES[b]).join(',') || 'les dix y sont',
       ctx.DJ_ROUE.every((b) => !!ctx.DJ_BIOMES[b])
-        && Object.keys(ctx.DJ_BIOMES).length === 10);
+        && Object.keys(ctx.DJ_BIOMES).filter((b) => b !== 'bourg').length === 10);
+    ok('... et le bourg a la sienne, sans etre une etape de la roue',
+      'dans la roue : ' + (ctx.DJ_ROUE.indexOf('bourg') >= 0)
+        + ' · herbe + pierre : ' + ctx.DJ_BIOMES.bourg.style + '/' + ctx.DJ_BIOMES.bourg.murStyle,
+      ctx.DJ_ROUE.indexOf('bourg') < 0 && ctx.DJ_BIOMES.bourg.style === 'foret'
+        && ctx.DJ_BIOMES.bourg.murStyle === 'pierre');
     ok('... et TOUS les etages d une meme descente ont le meme',
       (() => {
         const vus = [];

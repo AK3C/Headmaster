@@ -2563,9 +2563,16 @@ function djVueCases() {
 }
 
 function djTuileTaille(W, H, coupe) {
-  var vue = djVueCases(), haut = vue === DJ_VUE_VILLE ? 11 : 8;
-  if (!coupe) return Math.max(12, Math.floor(Math.min(W / vue, H / haut)));
-  return Math.max(10, Math.floor(Math.min(Math.floor(W / 2) / (vue * 0.55), H / haut)));
+  /* LE DONJON N'A PAS BOUGE D'UN PIXEL, et c'est volontaire : sa fenetre de onze cases,
+   * son plancher de 16 px et sa demi-largeur ont ete regles une fois sur de vrais
+   * ecrans. Le bourg a sa propre branche — melanger les deux aurait change le donjon
+   * pour un decor qui n'est pas lui. */
+  if (djVueCases() !== DJ_VUE) {
+    if (!coupe) return Math.max(12, Math.floor(Math.min(W / DJ_VUE_VILLE, H / 11)));
+    return Math.max(10, Math.floor(Math.min(Math.floor(W / 2) / 11, H / 11)));
+  }
+  if (!coupe) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
+  return Math.max(14, Math.floor(Math.min(Math.floor(W / 2) / 8, H / 8)));
 }
 
 /**
