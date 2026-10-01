@@ -2628,9 +2628,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('une sauvegarde neuve ne donne que Pikachu et Wushours',
       Object.keys(s0.equipe).join(', ') + ' · palier ' + s0.palier,
       s0.palier === 1 && Object.keys(s0.equipe).sort().join(',') === 'kubfu,pikachu');
-    ok('... les huit autres starters sont VISIBLES mais pas jouables',
-      ctx.djCatalogue().length + ' cartes, ' + ctx.djJouables().length + ' jouables',
-      ctx.djCatalogue().length > ctx.djJouables().length
+    /* PLUS AUCUNE CARTE GRISEE : la grille ne montre QUE ce qu'on possede. Elle
+     * affichait les dix starters, huit d'entre eux verrouilles et marques « A TROUVER » —
+     * une liste de courses, alors qu'on ne debloque pas une liste : le dormeur d'une
+     * descente est tire dans le pot du biome, donc parmi les mille cent trente-neuf
+     * especes. Ce que la grille montre et ce qu'on peut jouer sont desormais la meme
+     * chose, et ce controle-la est tout l'interet de ces deux fonctions. */
+    ok('... et la grille ne montre QUE ce qu on possede : plus rien de grise',
+      ctx.djCatalogue().join(',') + ' · jouables : ' + ctx.djJouables().join(','),
+      ctx.djCatalogue().sort().join(',') === ctx.djJouables().sort().join(',')
         && ctx.djJouables().sort().join(',') === 'kubfu,pikachu');
     ok('... et un donjon de palier 1 commence en haut, court',
       'etages ' + ctx.djProfondeur(1) + ' a ' + (ctx.djProfondeur(1) + ctx.djLongueur(1) - 1),
@@ -3559,6 +3565,30 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         JSON.stringify(g2.recrues.map((x) => x.i + ':' + x.n)),
         g2.recrues.length === 1 && g2.recrues[0].i === recrue.espece
           && g2.recrues[0].n === 14 && g2.recrues[0].neuf === true);
+      /* ET ELLE ENTRE DANS LA GRILLE DE CHOIX — c'est la seule chose qui compte pour le
+       * joueur : reveiller puis boucler, et le trouver a sa place au depart suivant.
+       * Ce n'est PAS un starter (`djDormeur` tire dans le pot du biome) : la liste
+       * s'ouvre bien sur toutes les especes, pas sur les dix du depart. */
+      ok('... et elle prend sa place dans la grille de choix, starter ou pas',
+        recrue.espece + ' · starter : ' + (ctx.DJ_STARTERS.indexOf(recrue.espece) >= 0)
+          + ' · grille : ' + ctx.djCatalogue().join(','),
+        ctx.djCatalogue().indexOf(recrue.espece) >= 0
+          && ctx.DJ_STARTERS.indexOf(recrue.espece) < 0);
+      // ET PERDUE, ELLE NE S'INSCRIT PAS : c'est le pari du crawler, et il tient aux
+      // deux bouts. Une descente ratee ne doit rien ouvrir.
+      {
+        neuve();
+        const rate = boite(5, 5);
+        const d2 = ctx.djDormeur(rate, 3);
+        d2.x = 3; d2.y = 3;
+        rate.acteurs.push(d2);
+        ctx.djReveille(rate, ctx.djHeros(rate)[0], d2);
+        ctx.djSolde(rate, false);
+        ok('... mais tomber en chemin la perd : elle n entre pas dans la grille',
+          d2.espece + ' · grille : ' + ctx.djCatalogue().join(','),
+          ctx.djCatalogue().indexOf(d2.espece) < 0
+            && ctx.djJouables().indexOf(d2.espece) < 0);
+      }
 
       /* ON NE COMPARE PLUS LA SAUVEGARDE ENTIERE : depuis l'objectif 8, une descente ratee
        * en ecrit une ligne — le compteur de retours, qui renouvelle le tableau des

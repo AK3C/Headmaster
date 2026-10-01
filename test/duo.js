@@ -1277,12 +1277,16 @@ function jsonAmont(chemin) {
         els['#djChoix'].classList.contains('on') && els['#att'].classList.contains('off'), true);
       ok('... il ne propose QUE ce qu on possede',
         page.djJouables().slice().sort(), ['kubfu', 'machop', 'pikachu']);
-      // le catalogue montre les dix starters — pour qu'on voie ce qu'il reste a
-      // decrocher — mais sept sont ETEINTS : c'est tout l'interet du palier.
+      /* LA GRILLE NE MONTRE QUE CE QU'ON POSSEDE — trois cartes ici, pas dix. Elle
+       * affichait les dix starters, huit verrouilles et marques « A TROUVER » : une
+       * liste de courses, alors qu'on debloque ce qu'on CROISE (le dormeur est tire
+       * dans le pot du biome, donc parmi toutes les especes). Ce qu'elle montre et ce
+       * qu'on peut jouer sont desormais la meme chose, des deux cotes du reseau. */
       const cartes = els['#djG'].kids;
-      ok('la grille montre les dix starters plus la recrue', cartes.length, 11);
-      ok('... et sept sont a trouver',
-        cartes.filter((c) => / off$/.test(c.className)).length, 8);
+      ok('la grille montre les deux starters et la recrue, et rien d autre',
+        cartes.length, 3);
+      ok('... et plus aucune carte n est grisee',
+        cartes.filter((c) => / ?off$/.test(c.className)).length, 0);
       ok('... le palier est ecrit en tete', /PALIER 3/.test(
         (els['#djPal'].kids || []).map((k) => k.textContent).join(' ')), true);
 
@@ -1295,9 +1299,10 @@ function jsonAmont(chemin) {
       const carteDe = (id) => els['#djG'].kids[page.djCatalogue().indexOf(id)];
       carteDe('machop').onclick();
       ok('... et la grille la remplit', page.DJ_CHOIX, { 1: 'pikachu', 2: 'machop' });
-      // une carte qu'on ne possede pas ne se prend pas, meme en tapant dessus
-      carteDe('froakie').onclick();
-      ok('un Pokemon pas encore trouve ne se choisit pas', page.DJ_CHOIX[2], 'machop');
+      // UN POKEMON PAS ENCORE TROUVE N'EST PLUS DANS LA GRILLE DU TOUT : il n'y a plus
+      // de carte a taper, donc plus de refus a montrer.
+      ok('un Pokemon pas encore trouve n a pas de carte',
+        page.djCatalogue().indexOf('froakie') < 0 && carteDe('froakie') === undefined, true);
       // les fleches restent au joueur 2, comme en local
       page.djChoixFleche(1, 0, 4);
       ok('les fleches deplacent la marque du joueur 2',
@@ -1313,18 +1318,13 @@ function jsonAmont(chemin) {
         JSON.parse(envoi.o.body), { un: 'machop', deux: 'kubfu' });
       ok('... a la route du salon', /\/api\/partie$/.test(envoi.u), true);
 
-      /* ET PAS DE HUB ICI (objectif 9). Le hub — l'argent, la boutique, le stockage —
-       * n'existe qu'en local : en ligne on entre directement dans la descente, et le
-       * salon n'a rien a garder entre deux. Ce n'est PAS ecrit dans un `if` sur le nom de
-       * l'ecran : `djHubSauve()` rend `null` dans `donjon-rendu.js` et `duo-client.js` ne
-       * la redefinit pas — d'ou une rangee qui reste vide et un comptoir qui ne s'ouvre
-       * pas. Un `if` se serait oublie a la deuxieme fonction. */
-      /* ... ET LE HUB EXISTE DESORMAIS CHEZ L'AMI (objectif 44, 1er octobre 2026). La
+      /* LE HUB EXISTE DESORMAIS CHEZ L'AMI (objectif 44, 1er octobre 2026). La
        * phrase d'avant disait le contraire — « en ligne on entre directement dans la
        * descente, le salon n'a rien a garder entre deux » — et elle a cesse d'etre vraie
        * le jour ou le salon a tenu une sauvegarde. C'est toujours la MEME accroche qui
        * decide, `djHubSauve` : elle rend `null` par defaut et `duo-client.js` la
        * redefinit. Sans resume, donc, toujours rien. */
+      page.DUO_SAUVE = null;
       ok('sans resume, la cinquieme accroche ne rend toujours rien',
         page.djHubSauve(), null);
       page.DUO_SAUVE = { palier: 3, premier: 7, dernier: 11, combien: 2, equipe: {},
@@ -1340,9 +1340,10 @@ function jsonAmont(chemin) {
        * joueurs sont devant le meme ecran, donc l'accroche rend toujours vrai ; ici
        * chacun n'ouvre que la sienne, sinon l'achat de l'un leverait une fenetre sur la
        * partie de l'autre. L'ami tient la place 2. */
-      ok('le comptoir du joueur 1 ne s ouvre pas chez l ami',
-        page.djVilleAMoi({ joueur: 1 }), false);
-      ok('... et le sien, si', page.djVilleAMoi({ joueur: 2 }), true);
+      const moi = page.DUO_PLACE, lautre = moi === 1 ? 2 : 1;
+      ok('le comptoir de l autre ne s ouvre pas chez soi',
+        page.djVilleAMoi({ joueur: lautre }), false);
+      ok('... et le sien, si', page.djVilleAMoi({ joueur: moi }), true);
       page.djVilleFerme();
       /* NI TABLEAU DES MISSIONS (objectif 8), et par la meme accroche : `djMissionsRend`
        * EXISTE chez l'ami — elle vit dans `donjon-rendu.js` comme la boutique —, mais le
@@ -1886,13 +1887,24 @@ function jsonAmont(chemin) {
     ok('... et la forme du donjon qui attend',
       [vu.bonjour.sauve.premier, vu.bonjour.sauve.dernier], [7, 13]);
 
-    await new Promise((r) => {
-      const d = Buffer.from(JSON.stringify({ un: 'pikachu', deux: 'kubfu' }));
-      const q = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}/api/partie`, method: 'POST',
+    /* DEUX TEMPS DEPUIS LE BOURG (1er octobre 2026) : `/api/partie` ouvre la PLACE, et
+     * c'est la guilde — `/api/hub {quoi:'part'}` — qui emmene sous terre. Le bourg est
+     * un etage comme un autre, donc le premier bulletin est celui de la place ; sans ce
+     * second appel, on mesurerait la ville en croyant mesurer le donjon. */
+    const poste = (chemin, corps2) => new Promise((r) => {
+      const d = Buffer.from(JSON.stringify(corps2));
+      const q = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}${chemin}`, method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': d.length } }, (res) => { res.resume(); res.on('end', r); });
       q.on('error', r); q.write(d); q.end();
     });
-    await jusqua('la descente reprise arrive', () => vu.etage);
+    const partir = async () => {
+      await poste('/api/partie', { un: 'pikachu', deux: 'kubfu' });
+      await jusqua('le bourg arrive', () => vu.etage && vu.etage.ville === 1);
+      vu.etage = null;
+      await poste('/api/hub', { j: 1, quoi: 'part' });
+    };
+    await partir();
+    await jusqua('la descente reprise arrive', () => vu.etage && !vu.etage.ville);
     ok('on repart a l etage du palier, pas au premier', vu.etage.etage, 7);
     ok('... et avec les niveaux gardes',
       (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau), [14, 11]);
@@ -1916,13 +1928,8 @@ function jsonAmont(chemin) {
       argent: 1500, sac: [{ t: 'sitrus' }],
     }));
     vu.etage = null;
-    await new Promise((r) => {
-      const d = Buffer.from(JSON.stringify({ un: 'pikachu', deux: 'kubfu' }));
-      const q = http.request({ host: '127.0.0.1', port: port2, path: `${BASE}/api/partie`, method: 'POST',
-        headers: { 'content-type': 'application/json', 'content-length': d.length } }, (res) => { res.resume(); res.on('end', r); });
-      q.on('error', r); q.write(d); q.end();
-    });
-    await jusqua('la descente suivante arrive', () => vu.etage);
+    await partir();
+    await jusqua('la descente suivante arrive', () => vu.etage && !vu.etage.ville);
     ok('une descente faite dans l arcade est reprise par le salon, sans redemarrage',
       [vu.etage.etage, (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau),
         vu.etage.argent, (vu.etage.sac || []).map((o) => o.t)],

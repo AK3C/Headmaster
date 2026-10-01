@@ -2395,6 +2395,27 @@ var DJ_BIOMES = {
   /* PRAIRIE — la Route 1, les plaines de Sinnoh. C'est le donjon le plus CLAIR des dix,
    * et c'est voulu : il accueille le Normal et tout ce qui ne rentre nulle part, donc
    * les especes les plus banales du dex. Ce qu'on lui donne, c'est le plein jour. */
+  /* LE BOURG — et c'est le seul « biome » qui ne soit pas un donjon. De l'HERBE sous les
+   * pieds (on est dehors, en plein jour) et de la PIERRE autour (ce sont des maisons) :
+   * c'est tout l'objet de `murStyle`, qui n'existe que pour lui. Avec le style de la
+   * prairie seul, les quatre boutiques rendaient en masses de feuillage et le village
+   * ressemblait a un bosquet — on ne voyait pas qu'on entrait quelque part.
+   *
+   * ET IL FAIT GRAND JOUR : `nuit` a 1, pas de torches, pas de vignette. Une place de
+   * village eclairee a la torche redevient un donjon, ce qui est exactement ce qu'on ne
+   * veut pas entre deux descentes. */
+  bourg: {
+    nom: 'Bourg', style: 'foret', murStyle: 'pierre', ciel: true,
+    sol: [112, 176, 80], terre: [138, 106, 62], mur: [128, 112, 92], face: [206, 190, 162],
+    eau: [62, 176, 208], eauClair: [200, 246, 252], ecume: 'rgba(240,255,255,.84)',
+    fondEau: [142, 130, 90],
+    lueur: 'rgba(255,252,214,.10)', eclat: 'rgba(255,255,226,.10)',
+    ambiance: 'rgba(18,30,16,.06)', nuit: 1, torche: 'rgba(255,250,200,.10)',
+    fond: '#23401f', vignette: 0.12,
+    voile: [[0, 'rgba(224,244,160,.16)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(66,104,48,.10)']],
+    rayons: true,
+  },
+
   prairie: {
     nom: 'Prairie', style: 'foret', ciel: true,
     sol: [106, 168, 74], terre: [130, 100, 58], mur: [60, 110, 50], face: [138, 194, 90],
@@ -2531,9 +2552,20 @@ function djFlou(src, w, h, d) {
  * le heros deux cases a cote, et maintenir le stylet ne faisait plus rien du tout.
  * Deux copies d'une meme formule, c'est une seule question : laquelle va etre oubliee.
  */
+/* LE BOURG SE REGARDE DE PLUS LOIN. Un donjon se decouvre case par case — onze de large,
+ * c'est la fenetre qu'on veut quand un Carabaffe peut sortir d'un couloir. Une PLACE, au
+ * contraire, doit se voir en entier : a onze cases sur vingt-cinq on n'en voyait pas la
+ * moitie, on ne savait plus ou etait Kecleon, et le hub redevenait un labyrinthe. */
+var DJ_VUE_VILLE = 19;
+
+function djVueCases() {
+  return (typeof DJ !== 'undefined' && DJ && DJ.ville) ? DJ_VUE_VILLE : DJ_VUE;
+}
+
 function djTuileTaille(W, H, coupe) {
-  if (!coupe) return Math.max(16, Math.floor(Math.min(W / DJ_VUE, H / 8)));
-  return Math.max(14, Math.floor(Math.min(Math.floor(W / 2) / 8, H / 8)));
+  var vue = djVueCases(), haut = vue === DJ_VUE_VILLE ? 11 : 8;
+  if (!coupe) return Math.max(12, Math.floor(Math.min(W / vue, H / haut)));
+  return Math.max(10, Math.floor(Math.min(Math.floor(W / 2) / (vue * 0.55), H / haut)));
 }
 
 /**
@@ -3416,12 +3448,17 @@ function djFeuillage(g, e, P, x, y, px, py, t, vis) {
 }
 
 function djMur(g, e, P, x, y, px, py, t, vis) {
-  if (P.style === 'foret') return djFeuillage(g, e, P, x, y, px, py, t, vis);
+  /* LE MUR PEUT AVOIR UNE AUTRE FAMILLE QUE LE SOL (`murStyle`), et il n'y a qu'un
+   * endroit du jeu ou c'est vrai : le BOURG. On y veut de l'herbe sous les pieds et de
+   * la PIERRE autour — ce sont des maisons. Avec le seul `style`, le bourg herbeux
+   * rendait ses boutiques en masses de feuillage : un village qui ressemble a un
+   * bosquet, et l'on ne voyait pas qu'on entrait quelque part. */
+  if ((P.murStyle || P.style) === 'foret') return djFeuillage(g, e, P, x, y, px, py, t, vis);
   // AU PILIER CELESTE, LE MUR N'EXISTE PAS. Ce qui borde la plate-forme est le CIEL —
   // c'est-a-dire `P.fond`, deja peint par la vue. On ne dessine donc RIEN, et c'est le
   // seul biome dans ce cas : une roche bleue serait une grotte repeinte, un vide est un
   // vide. Le bord se dessine du cote du SOL (`djBordVide`), ou il y a de la matiere.
-  if (P.style === 'pilier') return;
+  if ((P.murStyle || P.style) === 'pilier') return;
   var n = djH2(x, y), v = (n % 11) - 5, h = t * DJ_HAUT;
   var N = !djLibre(e.carte, x, y - 1), S = !djLibre(e.carte, x, y + 1);
   var E = !djLibre(e.carte, x + 1, y), W = !djLibre(e.carte, x - 1, y);
@@ -4648,10 +4685,14 @@ function djStarters() {
 }
 
 /**
- * CE QU'ON PEUT JOUER, et c'est le nerf du mode crawler : les huit autres starters sont
- * VISIBLES MAIS GRISES. On commence avec Pikachu et Wushours, et le reste se gagne en
- * descendant — un Pokemon ne devient jouable qu'apres l'avoir croise et recrute. Une
- * liste ou tout est ouvert des le premier jour n'a rien a raconter.
+ * CE QU'ON PEUT JOUER, et c'est le nerf du mode crawler : on commence avec Pikachu et
+ * Wushours, et le reste se gagne en descendant — un Pokemon ne devient jouable qu'apres
+ * l'avoir endormi, reveille, et ramene en BOUCLANT le donjon (`djSolde`). Une liste ou
+ * tout est ouvert des le premier jour n'a rien a raconter.
+ *
+ * N'IMPORTE QUELLE ESPECE, et pas seulement les dix starters : le dormeur passe par
+ * `djEnnemi`, donc par le pot du biome, et `djSolde` ecrit `equipe[espece]` sans rien
+ * demander a personne. La liste s'ouvre sur les mille cent trente-neuf.
  */
 function djJouables() {
   if (!DJ_MONDE || !DJ_MONDE.especes) return [];
@@ -4666,21 +4707,33 @@ function djJouables() {
 }
 
 /**
- * CE QUE LA GRILLE MONTRE : les dix starters — pour qu'on voie ce qu'il reste a
- * decrocher — puis les recrues, rangees par numero de Pokedex. Cacher ce qu'on ne
- * possede pas rendrait la grille muette : on ne saurait pas qu'il y a autre chose.
+ * CE QUE LA GRILLE MONTRE : CE QU'ON POSSEDE, et rien d'autre.
+ *
+ * Elle montrait les dix starters quoi qu'il arrive, huit d'entre eux grises et marques
+ * « A TROUVER » — une liste de courses. Mais on ne debloque pas une liste : on debloque
+ * ce qu'on CROISE, et le dormeur d'une descente est tire dans le pot du biome, donc
+ * parmi les mille cent trente-neuf especes. Les huit cartes grisees promettaient donc
+ * neuf places la ou il y en a mille, et elles les promettaient a l'envers : on ne
+ * « decroche » pas Grenousse, on tombe sur qui dort a l'etage sept.
+ *
+ * Les starters possedes gardent leur ordre (c'est l'ordre des generations, et on les
+ * connait par coeur) ; les recrues suivent, rangees par numero de Pokedex.
  */
 function djCatalogue() {
   if (!DJ_MONDE || !DJ_MONDE.especes) return [];
-  var l = djStarters();
-  if (!djCrawler()) return l;
-  var sup = Object.keys(djPoche()).filter(function (id) {
+  if (!djCrawler()) return djStarters();
+  var poche = djPoche();
+  var l = djStarters().filter(function (id) { return !!poche[id]; });
+  var sup = Object.keys(poche).filter(function (id) {
     return l.indexOf(id) < 0 && DJ_MONDE.especes[id];
   });
   sup.sort(function (a, b) {
     return (DJ_MONDE.especes[a].n || 0) - (DJ_MONDE.especes[b].n || 0);
   });
-  return l.concat(sup);
+  l = l.concat(sup);
+  // SAUVEGARDE VIDE OU ILLISIBLE : on retombe sur les starters, comme `djJouables`. Une
+  // grille vide n'est pas un etat du jeu, c'est un ecran casse.
+  return l.length ? l : djStarters();
 }
 
 /**
@@ -4776,13 +4829,14 @@ function djChoixRend() {
   var g = $('#djG');
   if (!g) return;
   g.textContent = '';
-  var libres = djJouables();
+  /* PLUS AUCUNE CARTE GRISEE : la grille ne montre que ce qu'on possede (`djCatalogue`),
+   * donc tout ce qui s'y trouve se choisit. Le `off`, le « A TROUVER » et la bulle de
+   * refus sont partis avec les huit starters verrouilles. */
   djCatalogue().forEach(function (id) {
     var fi = DJ_MONDE.especes[id];
     var b = document.createElement('b');
     var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
-    var libre = libres.indexOf(id) >= 0;
-    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '') + (libre ? '' : ' off');
+    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '');
     var marques = document.createElement('span');
     marques.className = 'marques';
     if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
@@ -4803,17 +4857,11 @@ function djChoixRend() {
     // LE NIVEAU EST SUR LA CARTE. C'est la seule chose qui distingue une recrue croisee
     // au quinzieme etage d'un starter laisse au niveau 5 — et c'est ce qui decide.
     var em = document.createElement('em');
-    em.textContent = libre
-      ? (djShinyDe(id) ? '✦ ' : '') + 'NIV. ' + (djNiveauDe(id) || DJ_DEPART)
-      : 'À TROUVER';
+    em.textContent = (djShinyDe(id) ? '✦ ' : '') + 'NIV. ' + (djNiveauDe(id) || DJ_DEPART);
     b.append(marques, im2, s2, t2, em);
     // UN TAP REMPLIT LA VEDETTE VISEE — celle du joueur 1 par defaut, celle du joueur 2
     // si on l'a tapee. Les fleches, elles, restent a l'autre joueur.
     b.onclick = function () {
-      if (!libre) {
-        if (typeof bulle === 'function') bulle(fi.m + ' — croise-le dans le donjon et recrute-le pour le jouer.');
-        return;
-      }
       DJ_CHOIX[DJ_CIBLE] = id; djChoixGarde(); djChoixRend();
     };
     g.appendChild(b);

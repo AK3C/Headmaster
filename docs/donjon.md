@@ -349,7 +349,24 @@ A lire avant de toucher a `public/jeu/*.js`.
     montrent) ;
   - **il ne se garde qu'en BOUCLANT le donjon.** `djSolde` l'inscrit dans la liste des
     jouables au niveau ou il en sort, et l'annonce dans `gains.recrues` (« rejoint
-    l'equipe ») et non dans `gains.niveaux`. Tomber en chemin, c'est le perdre.
+    l'equipe ») et non dans `gains.niveaux`. Tomber en chemin, c'est le perdre. Il entre
+    alors dans la GRILLE DE CHOIX du depart suivant, **starter ou pas** : `djSolde`
+    ecrit `equipe[espece]` sans rien demander a personne, et `djJouables` prend toutes
+    les cles de la poche — la liste s'ouvre sur les mille cent trente-neuf especes, pas
+    sur les dix du depart.
+- **PLUS AUCUNE CARTE GRISEE DANS LA GRILLE DE CHOIX** (octobre 2026). Elle montrait les
+  dix starters quoi qu'il arrive, huit d'entre eux verrouilles et marques « A TROUVER » :
+  une liste de courses. Mais **on ne debloque pas une liste** — le dormeur d'une descente
+  est tire dans le pot du BIOME (`djDormeur` passe par `djEnnemi`), donc parmi toutes les
+  especes. Les huit cartes promettaient neuf places la ou il y en a mille, et elles les
+  promettaient a l'envers : on ne « decroche » pas Grenousse, on tombe sur qui dort a
+  l'etage sept. `djCatalogue` rend donc exactement ce que rend `djJouables` — ce qu'on
+  possede, starters possedes dans l'ordre des generations puis recrues par numero de
+  Pokedex —, et le `off`, le « A TROUVER », la bulle de refus et leur CSS sont partis
+  avec. Ce que la grille montre et ce qu'on peut jouer sont desormais **la meme chose**,
+  et c'est ce que verrouille le banc (`test/arcade.js`, les deux listes comparees). Les
+  deux fonctions restent separees : `djJouables` sert aussi aux fleches du joueur 2 et au
+  bouton AU HASARD, `djCatalogue` a l'ordre d'affichage.
 - **UN ENNEMI ABATTU DONNE TOUJOURS DE L'EXPERIENCE — ET IL FAUT QUE CA SE VOIE.** La
   regle n'avait jamais bouge : retirer le recrutement n'a touche qu'a `djRecrute`, et la
   mesure le confirme (58 points au tueur, 35 au partenaire, par ennemi de niveau 9).

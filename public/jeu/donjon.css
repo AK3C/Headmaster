@@ -536,15 +536,13 @@
 #djChoix .pal b{font:800 12px/1 var(--mono);color:#ffd166}
 #djChoix .pal span{opacity:.82;font-weight:700}
 /* --- ce qu'on ne possede pas encore : visible, mais eteint --- */
-#djChoix .grille b.off{opacity:.42;filter:grayscale(1);cursor:default}
-#djChoix .grille b.off img{opacity:.7}
+
 /* Le niveau est un BANDEAU EN PIED DE CARTE, pas une pastille posee dessus : en absolu
    il debordait de la carte et recouvrait le type. Une carte fait 88 px, on ne pose rien
    par-dessus. */
 #djChoix .grille em{margin-top:1px;width:100%;box-sizing:border-box;text-align:center;
   font-style:normal;font:800 6px/1.25 var(--mono);letter-spacing:0;padding:3px 1px;
   border-radius:4px;background:#17233a;color:#ffd166;overflow:hidden}
-#djChoix .grille b.off em{background:#9a9384;color:#f6f3ec}
 #djChoix .vedette .niv{font:800 8px/1 var(--mono);color:#7a6a45;letter-spacing:.06em;margin-left:6px}
 /* --- LE HUB (objectif 9) : la rangee, puis le comptoir ---
    LA RANGEE est sous le palier, dans le meme papier sombre que lui : les deux disent OU
