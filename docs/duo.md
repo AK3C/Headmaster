@@ -399,6 +399,27 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     tenues — ca ne vient pas de `etat()`, les regles ne connaissent pas les connexions.
     Place 2 libre : la machine, ou le clavier de cet ecran-ci. Place 2 prise : c'est son
     Pokemon, le clavier n'a plus rien a commander.
+  - **ENCORE FALLAIT-IL QUE LE JOUEUR 1 L'APPRENNE.** `tenues` ne voyage que dans un
+    BULLETIN, et le salon n'en diffusait aucun a l'arrivee d'un flux : le joueur 1 ne
+    decouvrait la place 2 prise qu'au TOUR suivant — c'est-a-dire **jamais hors du mode
+    live**. Au bourg, en tour par tour, dans un menu, le monde n'avance pas : aucun
+    bulletin ne part, les deux ecrans commandent le MEME Pokemon, l'ami tape dans le vide
+    et se croit mal connecte. Une arrivee et un depart de place 2 ou 3 diffusent donc
+    maintenant, **apres** le `bonjour` et l'`etage` du nouveau venu (un bulletin de tour
+    n'emporte pas la carte : recu en premier, il ferait dessiner une partie sans decor).
+    Et l'intention deja posee pour sa place est **annulee** — resoudre le tour avec le
+    choix que le clavier du joueur 1 venait de donner, c'est jouer a la place de celui
+    qui vient de s'asseoir. Cote ecran, le journal le DIT (« un deuxieme joueur est en
+    ligne : il reprend son Pokemon ») : quatre cases de la plaque qui s'eteignent sans un
+    mot se lisent comme une panne.
+  - **UN SIEGE N'EST TENU QUE PAR QUELQU'UN QUI EST VRAIMENT LA** (`nettoie`, appelee par
+    `refus`). `P.clients` se vide sur `req.on('close')`, ce qui marche quand le navigateur
+    ferme proprement — et pas quand la connexion meurt en silence : telephone qui change
+    de reseau, couvercle rabattu, relais qui coupe. Le flux mort restait alors dans la
+    liste jusqu'au battement suivant, **vingt secondes**, et pendant ces vingt secondes le
+    salon repondait a l'ami « quelqu'un tient deja la deuxieme place » — en parlant de
+    lui-meme, qui venait de recharger. On ecrit donc un octet (une ligne de commentaire
+    SSE, invisible du client) avant de compter : la socket morte se retire toute seule.
   - **LE GARDE-FOU DES 60 ms EST PAR PLACE** depuis qu'un ecran peut en commander deux :
     global, le stylet et le clavier se mangeaient l'un l'autre dans la meme demi-seconde,
     et l'intention disparaissait sans rien a l'ecran pour le dire.

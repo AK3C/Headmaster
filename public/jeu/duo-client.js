@@ -200,7 +200,26 @@ function duoApplique(b, complet) {
   // proposer ses quatre attaques sur un monde arrete.
   // QUI TIENT QUELLE PLACE. Le client s'en sert pour UNE chose : savoir s'il doit tenir
   // le deuxieme Pokemon (place 2 libre = la machine, ou le clavier de cet ecran-ci).
-  if (Array.isArray(b.tenues)) DUO_TENUES = b.tenues;
+  if (Array.isArray(b.tenues)) {
+    var avantDeux = duoDeuxEnLigne();
+    DUO_TENUES = b.tenues;
+    /* UN VRAI JOUEUR 2 REPREND SON POKEMON, ET CA SE DIT. Le clavier de cet ecran-ci
+     * menait le deuxieme ; il le lache — `duoTientDeux()` le fait deja tout seul — mais
+     * SANS UN MOT, quatre cases de la plaque s'eteignent d'un coup et l'on croit a une
+     * panne. On le dit donc, et l'on repose le siege : s'il repart, la premiere touche
+     * fera rasseoir le clavier, comme au debut. */
+    if (!avantDeux && duoDeuxEnLigne() && DUO_CLAVIER2) {
+      DUO_CLAVIER2 = false;
+      if (typeof djDit === 'function' && DJ) {
+        djDit(DJ, 'Un deuxième joueur est en ligne : il reprend son Pokémon.', 'bien');
+      }
+    }
+    // ... ET QUAND IL PART, LE CLAVIER NE REPREND PAS TOUT SEUL : la machine mene, et la
+    // premiere touche de jeu rasseoit quelqu'un. C'est l'etat du depart, et il est juste.
+    if (avantDeux && !duoDeuxEnLigne() && typeof djDit === 'function' && DJ) {
+      djDit(DJ, 'Le deuxième joueur a quitté — la machine reprend son Pokémon.', '');
+    }
+  }
   e.trio = b.trio ? 1 : 0;
   e.pause = b.pause ? 1 : 0;
   e.arene = b.arene ? 1 : 0;
@@ -985,6 +1004,9 @@ window.addEventListener('keydown', function (ev) {
    * commander : c'est lui qui tient ce Pokemon-la. */
   if (DUO_PLACE === 1 && !duoDeuxEnLigne() && !DUO_CLAVIER2) {
     DUO_CLAVIER2 = true;
+    if (typeof djDit === 'function' && DJ) {
+      djDit(DJ, 'Deuxième joueur au clavier — il mène le second Pokémon.', 'bien');
+    }
     if (typeof djRendBas === 'function') djRendBas();
   }
   // POUR QUI PART CETTE TOUCHE : le second Pokemon si cet ecran le tient, le sien sinon.

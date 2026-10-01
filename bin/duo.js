@@ -134,6 +134,28 @@ const P = {
  *  revient. Sans ce delai, une partie s'arretait des qu'un ami fermait son couvercle. */
 const ABSENT = 10000;
 
+/**
+ * BALAYER LES FLUX MORTS, AVANT DE COMPTER LES PLACES.
+ *
+ * Un siege n'est tenu que par quelqu'un qui est VRAIMENT la. `P.clients` se vide sur
+ * `req.on('close')`, ce qui marche quand le navigateur ferme proprement — et pas quand
+ * la connexion meurt en silence : telephone qui change de reseau, couvercle rabattu,
+ * relais qui coupe. Le flux reste alors dans la liste jusqu'au battement suivant, VINGT
+ * SECONDES plus tard, et pendant ces vingt secondes le salon repond a l'ami « quelqu'un
+ * tient deja la deuxieme place » — en parlant de lui-meme, qui vient de recharger.
+ *
+ * On ecrit donc un octet avant de compter : une ligne de commentaire SSE, invisible du
+ * client, qui echoue sur une socket morte et nous la fait retirer. C'est la seule facon
+ * de savoir si quelqu'un est encore au bout, et ca ne coute que les octets qu'on ecrit
+ * deja toutes les vingt secondes.
+ */
+function nettoie() {
+  for (const c of [...P.clients]) {
+    if (!c.res || c.res.destroyed || c.res.writableEnded) { P.clients.delete(c); continue; }
+    try { c.res.write(': .\n\n'); } catch (e) { P.clients.delete(c); }
+  }
+}
+
 function places() {
   const dedans = new Set();
   for (const c of P.clients) dedans.add(c.j);
@@ -198,6 +220,8 @@ function troisSiBesoin() {
  * double les commandes de quelqu'un d'autre. Rend `''` quand c'est bon, sinon la raison.
  */
 function refus(n) {
+  // ON BALAYE D'ABORD : un siege tenu par une socket morte n'est pas tenu.
+  nettoie();
   if (n === 2) {
     const tenue = [...P.clients].some((c) => c.j === 2);
     if (tenue) return 'quelqu’un tient déjà la deuxième place.';
@@ -547,6 +571,28 @@ async function route(req, res) {
       place: j, partie: !!P.e, live: P.live, sauve: DUO.resume(P.ctx, P.sauve),
     });
     if (P.e) envoie(c, 'etage', DUO.etat(P.e, true, DUO.resume(P.ctx, P.sauve)));
+    /* UN JOUEUR QUI ARRIVE, CA SE DIT AUX AUTRES — tout de suite, et pas au prochain
+     * tour. `tenues` ne voyage que dans un bulletin, et c'est LUI qui dit a l'ecran du
+     * joueur 1 de lacher le deuxieme Pokemon : place 2 libre, c'est la machine ou le
+     * clavier de cet ecran-la ; un vrai joueur 2 arrive, il le lui reprend. Sans ce
+     * bulletin, l'ecran du joueur 1 ne l'apprenait qu'au tour suivant — c'est-a-dire
+     * JAMAIS hors du mode live : au bourg, en tour par tour ou dans un menu, le monde
+     * n'avance pas, aucun bulletin ne part, et les deux ecrans continuaient de commander
+     * le meme Pokemon. L'ami tapait dans le vide et se croyait mal connecte.
+     *
+     * APRES `bonjour` ET `etage`, JAMAIS AVANT : un bulletin de tour n'emporte pas la
+     * carte (elle ne part qu'a l'arrivee d'un etage), et l'ecran qui le recevrait en
+     * premier dessinerait une partie sans decor.
+     *
+     * ET ON ANNULE L'INTENTION DEJA POSEE POUR SA PLACE. Le clavier du joueur 1 a pu
+     * repondre pour le deuxieme il y a une seconde : resoudre le tour avec ce choix-la,
+     * c'est jouer a la place de celui qui vient de s'asseoir, et pour lui c'est un tour
+     * qui part sans qu'il ait rien touche. */
+    if (j === 2 || j === 3) {
+      const sien = P.e ? DUO.heros(P.e, j) : null;
+      if (sien) sien.choix = null;
+      diffuse(false);
+    }
     const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (e) {} }, 20000);
     req.on('close', () => {
       clearInterval(battement);
@@ -560,6 +606,11 @@ async function route(req, res) {
       if (j === 3 && P.e && P.e.trio && ![...P.clients].some((k) => k.j === 3)) {
         P.ctx.DJ = P.e;
         P.ctx.djTrio(P.e, false);
+        diffuse(false);
+      } else if (j === 2) {
+        /* ET SON DEPART AUSSI. Meme raison exactement, dans l'autre sens : tant que
+         * l'ecran du joueur 1 croit la place 2 tenue, il ne reprend pas le deuxieme
+         * Pokemon au clavier — et personne ne le mene. */
         diffuse(false);
       }
     });

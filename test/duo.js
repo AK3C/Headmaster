@@ -482,6 +482,49 @@ function jsonAmont(chemin) {
   const parti = await jusqua('l absent est remplace par la machine', () => e1.vu.tour.tour > avantAbsence, 14000);
   ok('la descente reprend sans lui', parti);
 
+  /* ------------------------- UN JOUEUR QUI ARRIVE, CA SE DIT TOUT DE SUITE --------
+   *
+   * `tenues` ne voyage que dans un BULLETIN, et c'est lui qui dit a l'ecran du joueur 1
+   * de lacher le deuxieme Pokemon : place 2 libre, c'est la machine — ou le clavier de
+   * cet ecran-la ; un vrai joueur 2 arrive, il le lui reprend. Or le salon ne diffusait
+   * rien a l'arrivee d'un flux : le joueur 1 ne l'apprenait qu'au TOUR suivant,
+   * c'est-a-dire jamais hors du mode live — au bourg, en tour par tour, dans un menu, le
+   * monde n'avance pas. Les deux ecrans commandaient alors le meme Pokemon, l'ami tapait
+   * dans le vide et se croyait mal connecte.
+   *
+   * ON MESURE DONC AVEC LE MONDE ARRETE : c'est la seule facon de prouver que le
+   * bulletin part de l'ARRIVEE et pas d'un tour qui serait tombe au bon moment.
+   */
+  {
+    await demande('POST', `${BASE}/api/live`, { on: false });
+    await dort(250);
+    const avantArrivee = e1.vu.tours;
+    const e2b = ecran(2);
+    await jusqua('le second ecran revient', () => e2b.vu.bonjour);
+    const dit = await jusqua('... et le joueur 1 l apprend sans attendre un tour',
+      () => e1.vu.tours > avantArrivee && (e1.vu.tour.tenues || []).indexOf(2) >= 0, 3000);
+    ok('un joueur qui arrive, le salon le dit tout de suite — monde arrete compris', dit);
+    ok('... et le bulletin nomme les places tenues',
+      (e1.vu.tour.tenues || []).join(','), '1,2');
+    /* ET SON DEPART AUSSI, dans l'autre sens : tant que l'ecran du joueur 1 croit la
+     * place 2 tenue, il ne reprend pas le deuxieme Pokemon — et personne ne le mene. */
+    const avantDepart = e1.vu.tours;
+    e2b.ferme();
+    const rendu = await jusqua('... et son depart de meme',
+      () => e1.vu.tours > avantDepart && (e1.vu.tour.tenues || []).indexOf(2) < 0, 3000);
+    ok('... et quand il part, le salon le dit aussi', rendu);
+    /* UN SIEGE N'EST TENU QUE PAR QUELQU'UN QUI EST VRAIMENT LA. `P.clients` se vide sur
+     * la fermeture de la connexion, ce qui marche quand le navigateur ferme proprement —
+     * et pas quand la connexion meurt en silence. `nettoie()` ecrit un octet avant de
+     * compter : la socket morte se retire, et l'ami qui recharge sa page ne se refuse
+     * plus lui-meme. */
+    const reprise = await demande('GET', `${BASE}?j=2`);
+    ok('la place liberee se reprend aussitot : un flux mort ne tient pas un siege',
+      reprise.txt.includes('djVille') && !/PAS ENCORE/.test(reprise.txt), true);
+    await demande('POST', `${BASE}/api/live`, { on: true });
+    await dort(200);
+  }
+
   /* ------------------------------------------------- LE RENDU DE L'AMI ---------- */
 
   // Le seul endroit ou l'ECRAN du joueur 2 est verifie. `test/arcade.js` joue le donjon
