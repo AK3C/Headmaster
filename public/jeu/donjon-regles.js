@@ -1184,6 +1184,11 @@ function djAgit(e, a, choix) {
       // ON PAIE EN MARCHANT DEDANS, comme on reveille un dormeur : le donjon entier se
       // joue au pas, un ecran de caisse serait la seule chose qui n'en soit pas.
       if (la.marchand) { djPaie(e, a); return; }
+      /* ET C'EST LE MEME GESTE AU BOURG. Kecleon, Kangaskhan, Pelipper et Wigglytuff
+       * s'abordent en marchant dedans — pas en visant un bouton qui flotterait au-dessus
+       * de leur tete. Quatrieme usage de la meme regle ; c'est ce qui fait qu'elle se
+       * devine sans qu'on l'explique. */
+      if (la.pnj) { djVilleAborde(e, a, la); return; }
       /* ON NE TRAVERSE PAS : marcher dans un ennemi, c'est le frapper — de l'ATTAQUE
        * NORMALE, celle qui ne coute pas de PP et qu'on garde jusqu'au bout de la
        * descente. C'etait `a.moves[0]` : la premiere case de la plaque partait donc
@@ -2840,7 +2845,10 @@ function djDormeurEtage(e) {
  * corrections dont une oubliee — celle-la meme qu'on aurait mis une heure a trouver,
  * puisqu'un marchand qu'on abat ne dit rien : il tombe, et la boutique n'existe plus.
  */
-function djNeutre(c) { return !!(c && (c.dormeur || c.marchand)); }
+/** NI CIBLE NI OBSTACLE : on ne frappe pas un neutre, on marche dedans. Les PNJ du
+ *  bourg en sont — sans cette ligne, marcher vers Kecleon pour acheter une baie lui
+ *  mettrait un coup de museau, `la.k !== a.k` en faisant un ennemi. */
+function djNeutre(c) { return !!(c && (c.dormeur || c.marchand || c.pnj)); }
 
 function djDormeur(e, etage) {
   var m = djEnnemi(e, etage);
@@ -2907,6 +2915,229 @@ function djReveille(e, qui, d) {
   d.at = 0;
   d.ax = d.x; d.ay = d.y;
   return true;
+}
+
+/* ========================================================== LE BOURG ==========
+ * UNE PLACE OU L'ON MARCHE, ET NON UN MENU. Le hub existait deja — une rangee de
+ * boutons sous l'ecran de choix, une fenetre par comptoir — et il disait tout ce qu'il
+ * fallait sans jamais donner l'impression d'un LIEU. Or le bourg de Donjon Mystere n'est
+ * pas une page de reglages : c'est une place qu'on traverse, des marchands qu'on va
+ * voir, une guilde d'ou l'on part. C'est entre deux descentes que le jeu respire.
+ *
+ * LA DECISION QUI PORTE TOUT : LA VILLE EST UN ETAGE COMME UN AUTRE. Meme `e.carte`,
+ * meme rendu, meme camera, meme pas, meme ecran scinde, meme mini-carte — et donc, en
+ * ligne, meme bulletin. Il n'y a pas une ligne de reseau a ecrire pour que l'ami voie la
+ * place et s'y promene : `e` voyage deja a chaque tour. Une ville dessinee a part aurait
+ * demande un second moteur, une seconde camera et un second canal, pour un resultat
+ * moins bon.
+ *
+ * ET LES BOUTIQUES SONT DES PNJ DANS LESQUELS ON MARCHE. C'est la grammaire du jeu,
+ * ecrite trois fois deja : on reveille le dormeur en poussant le museau contre lui, on
+ * paie Kecleon en marchant dedans, on frappe en marchant dans un ennemi. « Le donjon
+ * entier se joue au pas, un ecran de caisse serait la seule chose qui n'en soit pas. »
+ * Un bouton flottant au-dessus d'une tete aurait ete une quatrieme facon de faire.
+ *
+ * QUATRE COMPTOIRS, PRIS CHEZ EUX :
+ *   — KECLEON tient la boutique, comme dans le donjon et comme a la Place Pokemon ;
+ *   — KANGASKHAN garde le stockage, c'est son role dans toute la serie ;
+ *   — PELIPPER apporte le courrier, donc le tableau des missions (Poste Pelipper) ;
+ *   — WIGGLYTUFF tient la guilde, donc le DEPART : c'est lui qui envoie en exploration.
+ *
+ * LE PLAN EST ECRIT A LA MAIN, et ce n'est pas un renoncement : un bourg genere au
+ * hasard serait un etage de plus. On veut que la place soit LA MEME a chaque retour —
+ * qu'on sache ou est Kecleon sans regarder. C'est tout ce qui distingue un lieu d'un
+ * decor.
+ */
+var DJ_BOURG_PLAN = [
+  '#########################',
+  '#.......................#',
+  '#..#####.......#####....#',
+  '#..#####.......#####....#',
+  '#....k...........p......#',
+  '#.......................#',
+  '#..........~~~..........#',
+  '#....@.....~~~..........#',
+  '#..........~~~..........#',
+  '#.......................#',
+  '#..#####.......#####....#',
+  '#..#####.......#####....#',
+  '#....g...........w......#',
+  '#.......................#',
+  '#########################',
+];
+
+/* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
+ * journal — on vient de marcher vers quelqu'un, il repond. */
+var DJ_BOURG_PNJ = {
+  k: { quoi: 'boutique', id: 'kecleon', dit: 'Bienvenue ! Tout ce qui est sur l’étal est à vendre.' },
+  g: { quoi: 'stock', id: 'kangaskhan', dit: 'Confie-moi ce que tu ne veux pas risquer en bas.' },
+  p: { quoi: 'missions', id: 'pelipper', dit: 'Du courrier pour vous ! Des gens ont besoin d’aide.' },
+  w: { quoi: 'depart', id: 'wigglytuff', dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
+};
+
+/** Les quatre comptoirs, dans l'ordre ou le bourg les presente. */
+function djBourgQuoi(c) { return (DJ_BOURG_PNJ[c] || {}).quoi || ''; }
+
+/**
+ * POSER LE BOURG. Il remplace l'etage : meme forme d'etat, donc tout ce qui lit `e`
+ * continue de marcher — y compris le bulletin du salon, qui n'a pas une ligne a changer.
+ *
+ * CE QU'IL N'A PAS, ET C'EST LA MOITIE DU TRAVAIL : pas d'escalier (on ne descend pas
+ * d'une place), pas de pieges, pas d'objets au sol, pas de tas de Poke, pas de meteo,
+ * pas de gardien, et surtout AUCUN ennemi. Les oublier aurait donne un donjon avec des
+ * marchands dedans.
+ */
+function djVillePose(e, sv) {
+  var plan = DJ_BOURG_PLAN;
+  var w = plan[0].length, h = plan.length;
+  var mur = new Uint8Array(w * h);
+  var liquide = new Set();
+  var pnjs = [], depart = { x: 2, y: 2 };
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var c = plan[y][x];
+      mur[y * w + x] = c === '#' ? 1 : 0;
+      // L'EAU EST DU DECOR QU'ON NE TRAVERSE PAS : `djPassable` la refuse deja, et le
+      // biome la dessine. Une fontaine au milieu de la place pour rien de plus — mais
+      // c'est elle qui fait qu'on voit une PLACE et non une cour.
+      if (c === '~') liquide.add(x + ',' + y);
+      if (c === '@') depart = { x: x, y: y };
+      if (DJ_BOURG_PNJ[c]) pnjs.push({ c: c, x: x, y: y });
+    }
+  }
+  e.carte = { w: w, h: h, mur: mur, salles: [{ x: 1, y: 1, w: w - 2, h: h - 2 }] };
+  e.liquide = liquide;
+  e.vu = new Uint8Array(w * h);
+  /* LA PLACE EST ECLAIREE D'UN COUP, et c'est le seul endroit du jeu ou ce soit vrai :
+   * on ne DECOUVRE pas le bourg, on y habite. Sans ca, on arriverait chez soi dans le
+   * noir avec une lampe de poche. */
+  e.vu.fill(1);
+  e.ville = 1;
+  e.biome = 'prairie';      // de l'herbe et du grand jour : on remonte a la surface
+  e.meteo = '';
+  e.etage = 0;
+  e.escalier = { x: -9, y: -9 };
+  e.descend = false;
+  e.fini = '';
+  e.dernier = 0;
+  e.boss = null;
+  e.salleMonstre = null;
+  e.pieges = {};
+  e.feux = [];
+  e.sol = {};
+  e.sous = {};
+  e.boutique = null;
+  e.flottants = []; e.coups = []; e.traits = [];
+  e.comptoir = null;
+  e.revele = true;
+  e.tour = 0;
+  // CE QU'ON PORTE RESTE A LA MAISON : le sac et l'argent du bourg sont ceux de la
+  // SAUVEGARDE, pas d'une descente. On ne se promene pas sur la place avec l'inventaire
+  // d'un etage qu'on vient de quitter.
+  e.sac = [];
+  e.argent = 0;
+  e.sauveVille = sv || null;
+
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && !a.recrue; });
+  e.acteurs = joueurs;
+  joueurs.forEach(function (a, i) {
+    var places = [{ x: depart.x, y: depart.y }]
+      .concat(djAutour(e.carte, depart.x, depart.y).filter(function (q) {
+        return djPassable(e, q.x, q.y);
+      }));
+    var p = places[Math.min(i, places.length - 1)];
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y; a.at = 0; a.choix = null;
+    // ON RENTRE SOIGNE. Le bourg est le repos : revenir d'une descente a trois points de
+    // vie et devoir y retourner ainsi serait une punition de plus apres celle qu'on a
+    // deja prise.
+    a.pv = a.pvMax;
+    a.statut = null;
+    djCransRaz(a); djTalentRaz(a);
+    (a.moves || []).forEach(function (m) { if (m) m.reste = m.pp; });
+  });
+  pnjs.forEach(function (p) {
+    var f = DJ_BOURG_PNJ[p.c];
+    var a = djActeur(f.id, 20, 'pnj', 0);
+    if (!a) return;
+    a.pnj = f.quoi;
+    a.dit = f.dit;
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
+    a.dir = 0;                 // tourne vers le bas : ils regardent la place
+    a.pv = a.pvMax;
+    e.acteurs.push(a);
+  });
+  return e;
+}
+
+/** Est-on au bourg ? Une seule question, posee de partout. */
+function djEnVille(e) { return !!(e && e.ville); }
+
+/**
+ * ABORDER UN COMPTOIR — en marchant dedans, comme on reveille un dormeur. Il POSE l'etat
+ * (`e.comptoir`) et ne dessine rien : c'est ce qui le fait marcher en ligne, l'ecran de
+ * chacun ouvrant sa fenetre en lisant le bulletin.
+ *
+ * LA FENETRE APPARTIENT A CELUI QUI A MARCHE. A deux, l'autre continue de se promener :
+ * le bourg n'est pas gele — on n'arrete pas le monde parce que quelqu'un fait ses
+ * courses, et c'est la difference avec un dialogue d'histoire.
+ */
+function djVilleAborde(e, a, p) {
+  if (!e || !a || !p || !p.pnj) return false;
+  e.comptoir = { quoi: p.pnj, joueur: a.joueur || 1, nom: p.nom, num: p.num, t0: Date.now() };
+  // IL PARLE. La bulle est deja la, elle sait poser un portrait et un nom : un comptoir
+  // qui s'ouvre en silence serait le seul endroit du jeu ou personne ne dit bonjour.
+  if (typeof djBullePose === 'function') {
+    djBullePose(e, { id: 'bourg:' + p.pnj, nom: p.nom, num: p.num, forme: p.forme,
+      pages: [p.dit || ''] });
+  }
+  return true;
+}
+
+/** Refermer le comptoir. C'est un geste comme un autre — donc il passe par l'arbitre en
+ *  ligne, sinon la fenetre resterait ouverte chez l'autre. */
+function djVilleQuitte(e, joueur) {
+  if (!e || !e.comptoir) return false;
+  if (joueur !== undefined && joueur !== null && +joueur !== +e.comptoir.joueur) return false;
+  e.comptoir = null;
+  return true;
+}
+
+/**
+ * LES DONJONS OUVERTS. Un par palier atteint, et le palier courant au bout — c'est lui
+ * qu'on n'a pas encore boucle. On peut donc REDESCENDRE dans un donjon deja fait : c'est
+ * ce que Donjon Mystere a toujours permis, et c'est la seule facon de se refaire une
+ * equipe ou un sac sans buter sur le palier d'apres.
+ *
+ * Le nom vient du biome, et il est fixe : « Forêt de Jade », pas « donjon 1 ». On y
+ * retourne parce qu'on s'en souvient.
+ */
+var DJ_BOURG_NOMS = {
+  foret: 'Forêt de Jade', prairie: 'Plaines de Vertu', marais: 'Marais de Vastaquatre',
+  grotte: 'Mont Sélénite', lac: 'Grotte Azurée', ruines: 'Ruines d’Alpha',
+  congere: 'Antre Glacial', centrale: 'Centrale Abandonnée', volcan: 'Mont Braise',
+  pilier: 'Pilier Céleste',
+};
+
+function djDonjonNom(palier) {
+  var b = (typeof djBiome === 'function') ? djBiome(palier) : 'grotte';
+  var n = DJ_BOURG_NOMS[b] || 'Donjon';
+  /* LE TOUR DE ROUE SE DIT. Dix donjons, puis la roue recommence : au palier 11 on
+   * retourne dans la foret, et deux lignes identiques dans la liste ne se distingueraient
+   * pas. « Forêt de Jade II » dit a la fois ou l'on va et qu'on y est deja alle. */
+  var tour = Math.floor((Math.max(1, Math.round(palier || 1)) - 1) / 10);
+  return tour ? n + ' ' + ['', 'II', 'III', 'IV', 'V', 'VI'][Math.min(5, tour)] : n;
+}
+
+function djDonjonsOuverts(sv) {
+  var haut = Math.max(1, Math.round((sv && sv.palier) || 1));
+  var l = [];
+  for (var p = 1; p <= haut; p++) {
+    l.push({ palier: p, biome: djBiome(p), nom: djDonjonNom(p),
+      profond: djProfondeur(p), long: djLongueur(p), neuf: p === haut });
+  }
+  // LE DERNIER EN TETE : c'est celui qu'on vient ouvrir, et la liste s'allonge a chaque
+  // descente — a trente paliers, le donjon du jour serait en bas d'un rouleau.
+  return l.reverse();
 }
 
 /* ================================================ LA DEFAITE QUI COUTE ===
@@ -3042,7 +3273,12 @@ function djSolde(e, gagne) {
    * ensuite : c'est le total qu'on lira sur la carte de fin. */
   djMissionsPaie(DJ_SAUVE, e.gains.missions);
   e.gains.argent = DJ_SAUVE.argent;
-  DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
+  /* LE PALIER N'AVANCE QUE SUR LA FRONTIERE. Depuis qu'on choisit son donjon au bourg,
+   * on peut redescendre dans un donjon deja boucle — pour se refaire une equipe, un sac,
+   * ou simplement parce qu'on l'aimait bien. Sans ce test, finir la Forêt de Jade au
+   * palier 7 aurait pousse la sauvegarde au palier 8 : on debloquerait la suite en
+   * rejouant le plus facile. */
+  if ((e.palier || 1) >= DJ_SAUVE.palier) DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
   DJ_SAUVE.descentes = djMissionDescentes(DJ_SAUVE) + 1;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
@@ -3113,7 +3349,7 @@ var DJ_OBJETS = {
   ovision: { f: 'orbe', nom: 'Orbe de Vision', col: '#d9d2b0', d: 'révèle l’étage' },
   // LE BULDIZORBE GARDE SON NOM DE CHEZ EUX, les trois premiers le leur : on ne renomme
   // pas trois orbes pour l'harmonie d'une liste que personne ne lit en entier.
-  obuldi: { f: 'orbe', nom: 'Buldizorbe', col: '#4cc2ff', d: 'repousse la salle contre les murs' },
+  obuldi: { f: 'orbe', nom: 'Buldizorbe', col: '#4cc2ff', d: 'abat tous les murs de l’étage' },
   // SA COULEUR EST CELLE DE LA CONFUSION (`DJ_STATUTS.confus`), comme la griffe porte
   // celle du nombre critique : l'orbe dit ce qu'il pose avant qu'on le ramasse.
   opanique: { f: 'orbe', nom: 'Orbe de Panique', col: '#f76f88', d: 'rend la salle confuse' },
@@ -3278,7 +3514,46 @@ function djReanime(e, c) {
   return false;
 }
 
-var DJ_BULDI_PAS = 4;   // quatre cases au plus : de quoi se degager, pas de quoi vider la salle
+/**
+ * LE BULDIZORBE : L'ETAGE ENTIER DEVIENT UNE SEULE SALLE.
+ *
+ * C'est l'orbe de chez eux, et c'est le plus brutal du jeu : plus un mur, donc plus un
+ * couloir ou s'embusquer, plus un detour pour atteindre l'escalier — et plus un endroit
+ * ou se cacher non plus, puisque tout le monde se voit. On le prend ENTIER, parce qu'un
+ * orbe qui abattrait « quelques murs » ne serait plus un evenement, juste du bruit.
+ *
+ * TROIS CHOSES QUI NE SE DEVINENT PAS.
+ *
+ *   1. LE POURTOUR RESTE. On abat l'interieur (1..w-2, 1..h-2) : la bordure est ce qui
+ *      tient l'etage dans son tableau, et un acteur pousse dehors sortirait de `mur`.
+ *   2. `carte.salles` EST REECRIT. Ce n'est pas de la decoration : `djSalleDe` lit ce
+ *      tableau, et tout ce qui parle de SALLE en depend — la portee des orbes, la salle
+ *      monstre, le champ des attaques de salle. Abattre les murs sans le dire laisserait
+ *      un etage ouvert ou les orbes continueraient de s'arreter a des cloisons qui
+ *      n'existent plus.
+ *   3. ELLE EST IDEMPOTENTE, et c'est ce qui la rend reseau-compatible : la carte ne
+ *      voyage qu'a l'arrivee d'un etage (bulletin complet), donc en ligne c'est un simple
+ *      BOOLEEN qui part (`murTombe`) et chacun refait la meme demolition chez soi. La
+ *      rejouer dix fois doit rendre exactement le meme etage. Meme famille de probleme
+ *      que `e.revele` et `e.vu`.
+ */
+function djMursTombent(e) {
+  var c = e && e.carte;
+  if (!c || !c.mur) return 0;
+  var n = 0;
+  for (var y = 1; y < c.h - 1; y++) {
+    for (var x = 1; x < c.w - 1; x++) {
+      var i = y * c.w + x;
+      if (!c.mur[i]) continue;
+      c.mur[i] = 0;
+      n++;
+    }
+  }
+  c.salles = [{ x: 1, y: 1, w: c.w - 2, h: c.h - 2 }];
+  e.murTombe = 1;
+  return n;
+}
+
 var DJ_LECHI_PP = 10;   // la moitie d'une attaque, qui en porte une vingtaine
 
 /**
@@ -3409,31 +3684,15 @@ function djUtilise(e, a, i) {
     vise.forEach(function (c) { c.dort = 4; });
     djDit(e, 'L’Orbe de Sommeil endort ' + (vise.length || 'aucun') + ' ennemi(s).', 'bien');
   } else if (o.t === 'obuldi') {
-    /* LE BULDIZORBE POUSSE DEPUIS CELUI QUI L'UTILISE : chacun part DROIT DEVANT par
-     * rapport a lui, jusqu'au mur, a un autre corps ou a quatre cases. C'est l'orbe de
-     * repli — on ne blesse personne, on fait de la place. Lui donner des degats en
-     * ferait un doublon de l'Explograine, et un orbe qui tue n'aurait plus de raison
-     * d'etre rare : il serait obligatoire.
-     *
-     * IL REPOSE, IL NE FAIT PAS GLISSER (`djTeleporte`). `djOu` interpole entre `ax/ay`
-     * et `x/y` : quatre cases d'un coup se joueraient comme une traversee de la salle,
-     * exactement le piege de la Graine de Vol et du teleporteur. */
-    var pousses = 0;
-    djOrbeCibles(e, a, true).forEach(function (c) {
-      var dx = Math.sign(c.x - a.x), dy = Math.sign(c.y - a.y);
-      if (!dx && !dy) return;
-      var nx = c.x, ny = c.y, bouge = 0;
-      for (var k = 0; k < DJ_BULDI_PAS; k++) {
-        var tx = nx + dx, ty = ny + dy;
-        if (!djPassable(e, tx, ty) || djActeurEn(e, tx, ty)) break;
-        nx = tx; ny = ty; bouge++;
-      }
-      if (!bouge) return;
-      djTeleporte(c, nx, ny);
-      pousses++;
-    });
-    djDit(e, 'Le Buldizorbe balaie la salle — ' + (pousses || 'aucun')
-      + ' ennemi(s) repoussé(s).', 'bien');
+    /* IL NE TOUCHE A PERSONNE, il change le TERRAIN — et c'est pour ca qu'il vaut une
+     * case de sac : les ennemis sont toujours la, mais l'etage n'a plus de couloir ou
+     * l'on se fait coincer, ni de detour entre nous et l'escalier. La contrepartie est
+     * entiere : eux non plus n'ont plus de mur, et les orbes d'apres portent desormais
+     * sur TOUT l'etage, qui n'est plus qu'une salle. */
+    var abattus = djMursTombent(e);
+    djDit(e, abattus
+      ? ('Le Buldizorbe pulvérise ' + abattus + ' murs — l’étage n’est plus qu’une salle.')
+      : 'Le Buldizorbe gronde : il ne reste plus un mur à abattre.', abattus ? 'bien' : '');
   } else if (o.t === 'opanique') {
     /* A COUP SUR, comme la Petrigraine : les 15 % de `DJ_STATUT_CHANCE` sont le tirage
      * d'une ATTAQUE. Un orbe a 260 P qui affole une salle une fois sur sept serait une

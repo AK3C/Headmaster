@@ -2975,15 +2975,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       /* LE CLAVIER. Sans garde, entree DESCENDAIT depuis la boutique : la partie partait
        * derriere une fenetre d'achat, avec l'argent qu'on etait en train de depenser. */
       el('djChoix').classList.add('on');
-      const vraiLance = ctx.djLanceGeste;
+      /* ET CE QU'ENTREE FAIT A CHANGE LE 1er OCTOBRE 2026 : elle ne descend plus, elle
+       * mene au BOURG — on choisit son equipe, on rentre chez soi, et c'est a la guilde
+       * qu'on decide ou aller. Le garde-fou, lui, est le meme : depuis un comptoir
+       * ouvert, elle ne doit rien declencher du tout. */
+      const vraiLance = ctx.djVilleEntre;
       let partis = 0;
-      ctx.djLanceGeste = () => { partis++; };
+      ctx.djVilleEntre = () => { partis++; };
       const tape = (code) => (ECOUTE.keydown || []).forEach((fn) => fn({
         code, key: code === 'Enter' ? 'Enter' : 'Escape', preventDefault() {}, target: {},
       }));
       ctx.djVilleOuvre('boutique');
       tape('Enter');
-      ok('entree ne descend pas depuis un comptoir ouvert',
+      ok('entree ne mene pas au bourg depuis un comptoir ouvert',
         'departs : ' + partis + ' · comptoir : ' + ctx.djVilleOuvert(),
         partis === 0 && ctx.djVilleOuvert());
       tape('Escape');
@@ -2991,9 +2995,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'comptoir : ' + ctx.djVilleOuvert() + ' · rendu a l app : ' + PINCE.length,
         !ctx.djVilleOuvert());
       tape('Enter');
-      ok('... et entree redescend une fois le comptoir ferme',
+      ok('... et entree mene au bourg une fois le comptoir ferme',
         'departs : ' + partis, partis === 1);
-      ctx.djLanceGeste = vraiLance;
+      ctx.djVilleEntre = vraiLance;
       el('djChoix').classList.remove('on');
       neuve();
     }
@@ -5839,18 +5843,27 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
 
     {
-      // LE TRAIT : un coup a six cases doit montrer d'ou il part.
+      /* UN COUP A SIX CASES DOIT MONTRER D'OU IL PART — et depuis les sept gestes, ce
+       * n'est plus le trait nu qui le fait : une portee droite pose un RAYON
+       * (`djLanceGeste`), qui part du tireur, le dit en zigzag si le type est Electrik,
+       * et se retire. Le trait reste en place comme repli — `djFrappe` ne le pose que
+       * si AUCUN geste de depart ne couvre le trajet — et il n'y a aujourd'hui aucune
+       * portee dans ce cas : c'est voulu, et c'est ce que ces deux controles disent. */
       const e = etat();
       const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
       const loin = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
       const colle = pose(e, perso('gnark', 10, 'ennemi', 0), 3, 2);
+      ctx.djLanceGeste(e, moi, coup(ctx.DJ_P_LIGNE), [loin], Date.now());
+      ok('un tir pose un rayon qui part du tireur et va jusqu a sa cible',
+        JSON.stringify(e.coups[0] || {}),
+        e.coups.length === 1 && e.coups[0].g === 'rayon'
+          && e.coups[0].sx === 2 && e.coups[0].x === 8);
       ctx.djFrappe(e, moi, loin, coup(ctx.DJ_P_LIGNE));
-      ok('un tir laisse un trait qui part du tireur et va jusqu a sa cible',
-        JSON.stringify((e.traits[0] || {})),
-        e.traits.length === 1 && e.traits[0].x0 === 2 && e.traits[0].x1 === 8);
-      ctx.djFrappe(e, moi, colle, coup(ctx.DJ_P_DEVANT));
-      ok('... un coup au contact n en laisse pas : l elan le dit deja',
-        'traits : ' + e.traits.length, e.traits.length === 1);
+      ok('... et le trait nu ne double pas le rayon : un seul trajet a l ecran',
+        'traits : ' + e.traits.length, e.traits.length === 0);
+      ctx.djLanceGeste(e, moi, coup(ctx.DJ_P_DEVANT), [colle], Date.now());
+      ok('... un coup au contact ne fait rien partir : l elan le dit deja',
+        'coups : ' + e.coups.length, e.coups.length === 2);
     }
 
     {
@@ -6351,31 +6364,56 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       e.acteurs.push(moi, ami, lui, autre);
       lui.at = Date.now();
 
-      e.sac = [{ t: 'obuldi' }];
-      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
-      /* CHACUN PART DANS SON AXE, celui qui va de l'utilisateur a lui : l'ennemi colle
-       * file plein est sur quatre cases, celui qui est en biais part en DIAGONALE et le
-       * mur du fond l'arrete au bout d'une. C'est voulu — une poussee qui remettrait
-       * tout le monde en ligne droite serait un rangement, pas un souffle. */
-      ok('le buldizorbe repousse chacun dans son axe, jusqu a quatre cases ou au mur',
-        'colle en 4,2 -> ' + lui.x + ',' + lui.y + ' · en biais 5,3 -> '
-          + autre.x + ',' + autre.y,
-        lui.x === 8 && lui.y === 2 && autre.x === 6 && autre.y === 4);
-      /* ET IL REPOSE, IL NE FAIT PAS GLISSER : `djOu` interpole entre `ax/ay` et `x/y`,
-       * donc quatre cases se joueraient comme une traversee de la salle. */
-      ok('... en reposant, pas en glissant — meme piege que la graine de vol',
-        'at = ' + lui.at + ' · depart recale en ' + lui.ax + ',' + lui.ay,
-        lui.at === 0 && lui.ax === lui.x && lui.ay === lui.y);
-      ok('... et l ami, lui, n a pas bouge : un orbe hostile ne vise que les ennemis',
-        'ami en ' + ami.x + ',' + ami.y, ami.x === 3 && ami.y === 3);
-
-      // UN CORPS SUR LE CHEMIN ARRETE LA POUSSEE : on repousse, on ne traverse pas.
-      pose2(lui, 4, 2); pose2(autre, 6, 2);
-      e.sac = [{ t: 'obuldi' }];
-      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
-      ok('... un corps sur le chemin arrete la poussee',
-        'colle -> ' + lui.x + ',' + lui.y + ' · celui de devant -> ' + autre.x + ',' + autre.y,
-        lui.x === 5 && autre.x === 10);
+      /* LE BULDIZORBE ABAT L'ETAGE, il ne touche a personne. Deux salles et un couloir
+       * au depart : 12 murs interieurs, le pourtour qui tient la carte dans son tableau,
+       * et `carte.salles` qui doit SUIVRE — sans ca les orbes d'apres continueraient de
+       * s'arreter a des cloisons qui n'existent plus. */
+      const plan = { w: 14, h: 6, mur: new Uint8Array(14 * 6).fill(1) };
+      const creuse = (x0, y0, w0, h0) => {
+        for (let x = x0; x < x0 + w0; x++) for (let y = y0; y < y0 + h0; y++) plan.mur[y * 14 + x] = 0;
+      };
+      creuse(1, 1, 4, 4); creuse(9, 1, 4, 4); creuse(5, 2, 4, 1);
+      plan.salles = [{ x: 1, y: 1, w: 4, h: 4 }, { x: 9, y: 1, w: 4, h: 4 }];
+      const eB = neuf();
+      eB.carte = plan;
+      const chef = perso('pikachu', 14, 'joueur', 1);
+      chef.x = 2; chef.y = 2; chef.ax = 2; chef.ay = 2;
+      eB.acteurs.push(chef);
+      eB.sac = [{ t: 'obuldi' }];
+      ctx.djAgit(eB, chef, { t: 'objet', i: 0 });
+      let dedans = 0;
+      for (let y = 1; y < 5; y++) for (let x = 1; x < 13; x++) dedans += plan.mur[y * 14 + x];
+      ok('le buldizorbe abat TOUS les murs de l etage',
+        'murs interieurs restants : ' + dedans + ' · dernier journal : '
+          + (eB.journal[eB.journal.length - 1] || {}).t,
+        dedans === 0 && /pulvérise 12 murs/.test((eB.journal[eB.journal.length - 1] || {}).t || ''));
+      // LE POURTOUR RESTE : c'est lui qui tient l'etage dans son tableau, un acteur
+      // pousse dehors sortirait de `mur`.
+      let bord = 0;
+      for (let x = 0; x < 14; x++) bord += plan.mur[x] + plan.mur[5 * 14 + x];
+      for (let y = 0; y < 6; y++) bord += plan.mur[y * 14] + plan.mur[y * 14 + 13];
+      ok('... mais pas le pourtour, qui tient la carte dans son tableau',
+        'bordure encore pleine : ' + bord + ' cases', bord === 2 * 14 + 2 * 6);
+      /* ET `carte.salles` SUIT. `djSalleDe` lit ce tableau, et tout ce qui parle de SALLE
+       * en depend : la portee des orbes, la salle monstre, les attaques de salle. */
+      ok('... l etage devient UNE salle, et djSalleDe le sait',
+        'salles : ' + JSON.stringify(eB.carte.salles) + ' · en 6,4 : '
+          + JSON.stringify(ctx.djSalleDe(eB, { x: 6, y: 4 })),
+        eB.carte.salles.length === 1 && !!ctx.djSalleDe(eB, { x: 6, y: 4 }));
+      ok('... donc un orbe joue APRES porte sur tout l etage',
+        'de 2,2 jusqu a 12,4 : ' + ctx.djOrbeDans(eB, chef, 12, 4),
+        ctx.djOrbeDans(eB, chef, 12, 4) === true);
+      /* IDEMPOTENTE, ET CE N'EST PAS UN DETAIL : en ligne, la carte ne voyage qu'a
+       * l'arrivee d'un etage — seul le drapeau `murTombe` part, et le client REFAIT la
+       * demolition chez lui, a chaque tour. La rejouer doit rendre le meme etage. */
+      const copie = Array.from(plan.mur);
+      eB.sac = [{ t: 'obuldi' }];
+      ctx.djAgit(eB, chef, { t: 'objet', i: 0 });
+      ok('... et la rejouer ne change plus rien : le drapeau suffit au reseau',
+        'abattus : ' + ctx.djMursTombent(eB) + ' · carte identique : '
+          + Array.from(plan.mur).every((v, k) => v === copie[k]),
+        ctx.djMursTombent(eB) === 0 && Array.from(plan.mur).every((v, k) => v === copie[k])
+          && eB.murTombe === 1);
 
       /* LA PANIQUE POSE A COUP SUR — les 15 % sont le tirage d'une ATTAQUE, un orbe a
        * 260 P ne se rate pas — et ne touche QUE les ennemis. */
@@ -6792,6 +6830,31 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djBatTic();
       ok('... tandis que la carte laisse le temps passer : on peut agir, le tour part',
         'tour ' + tour0 + ' -> ' + e.tour, e.tour > tour0);
+
+      /* LA FENETRE REPLIEE EST UNE PAUSE. L'app replie la console sur sa poignee et le
+       * cadre n'est pas vide pour autant — seule la FERMETURE coupe la page. En live le
+       * tour part tout seul toutes les deux secondes : on repliait pour s'occuper
+       * d'autre chose et l'equipe descendait sans nous. Le message vient de l'app, la
+       * garde est dans `djBatTic`, et elle REPOUSSE le battement au lieu d'arreter le
+       * minuteur — donc la jauge repart de zero au depli, sans rien a redemarrer. */
+      const plie = (on) => (ECOUTE.message || []).forEach((fn) => fn({ data: { pd: 'plie', on } }));
+      ok('console depliee, le jeu n est pas en pause',
+        'pause : ' + ctx.djEnPause(), ctx.djEnPause() === false);
+      plie(true);
+      const tour1 = e.tour;
+      e.bat = Date.now() - 99999;
+      ctx.djBatTic();
+      ok('repliee, le tour ne part plus : c est la pause',
+        'pause : ' + ctx.djEnPause() + ' · tour ' + tour1 + ' -> ' + e.tour,
+        ctx.djEnPause() === true && e.tour === tour1);
+      ok('... et la barre du tour est revenue a zero, elle ne se remplit plus',
+        Math.round(ctx.djLivePart(e, Date.now()) * 100) + ' %',
+        ctx.djLivePart(e, Date.now()) < 0.05);
+      plie(false);
+      e.bat = Date.now() - 99999;
+      ctx.djBatTic();
+      ok('... et deplier rend le temps au donjon',
+        'tour ' + tour1 + ' -> ' + e.tour, e.tour > tour1);
       ctx.DJ_LIVE = LIVE0;
     }
 

@@ -690,6 +690,29 @@ function jsonAmont(chemin) {
       partie.etage = 1;
     }
 
+    /* ----------------------------------- LE BULDIZORBE PASSE PAR UN BOOLEEN ------
+     * Il abat tous les murs de l'etage EN PLEIN ETAGE, or la carte ne voyage qu'a
+     * l'arrivee (bulletin complet) : l'ami aurait continue de jouer sur des cloisons
+     * disparues, et son ecran n'aurait rien montre. Renvoyer la carte entiere a chaque
+     * tour couterait deux kilo-octets par tour toute la descente — c'est donc le drapeau
+     * `murTombe` qui part, et le client REFAIT la demolition chez lui (`djMursTombent`
+     * est pure et idempotente). Meme famille de probleme que `revele` et `vu`. */
+    {
+      page.duoApplique(DUO.etat(partie, true), true);
+      const plan = page.DJ.carte;
+      plan.mur[12 * 46 + 12] = 1; plan.mur[12 * 46 + 13] = 1; plan.mur[13 * 46 + 12] = 1;
+      const avant = plan.mur.reduce((n, v) => n + v, 0);
+      partie.murTombe = 1;
+      page.duoApplique(DUO.etat(partie, false), false);
+      const reste = page.DJ.carte.mur.reduce((n, v) => n + v, 0);
+      ok('le buldizorbe traverse le reseau en un seul booleen',
+        'murs chez l ami : ' + avant + ' -> ' + reste, 'murs chez l ami : 3 -> 0');
+      ok('... et l etage de l ami devient une salle, lui aussi',
+        JSON.stringify(page.DJ.carte.salles), '[{"x":1,"y":1,"w":44,"h":32}]');
+      partie.murTombe = 0;
+      page.DJ.carte.salles = [];
+    }
+
     /* ------------------------------------------- LE MENU DE PAUSE (objectif 38) --
      * L'ami a le meme menu, et pour la meme raison que la plaque : le dessin vit dans
      * `donjon-rendu.js`. Ce qui se verifie ICI et nulle part ailleurs, c'est qu'il y

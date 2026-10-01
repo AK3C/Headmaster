@@ -703,13 +703,20 @@ A lire avant de toucher a `public/jeu/*.js`.
     couloir). Elle a ete sortie de `djOrbeCibles` le jour ou l'Orbe de Deminage est
     arrive : lui vise des **cases**, les autres des **acteurs**, et deux ecritures de la
     meme regle finissent toujours par diverger d'une case sans que personne le voie.
-  - **LE BULDIZORBE REPOUSSE, IL NE BLESSE PAS** : chaque ennemi de la salle part dans
-    **son** axe — celui qui va du lanceur a lui, diagonale comprise — jusqu'au mur, a un
-    autre corps, ou a quatre cases (`DJ_BULDI_PAS`). C'est l'orbe de repli ; lui donner
-    des degats en ferait un doublon de l'Explograine, et un orbe qui tue cesse d'etre
-    rare, il devient obligatoire. Il **repose** (`djTeleporte`) et ne fait pas glisser :
-    `djOu` interpole entre `ax/ay` et `x/y`, quatre cases d'un coup se joueraient comme
-    une traversee de la salle. Meme piege que la Graine de Vol.
+  - **LE BULDIZORBE ABAT TOUS LES MURS DE L'ETAGE** (`djMursTombent`) : l'etage entier
+    devient UNE salle, comme chez eux. Il ne touche a personne — c'est le TERRAIN qui
+    change : plus un couloir ou se faire coincer, plus un detour vers l'escalier, mais
+    plus un endroit ou se cacher non plus, et les orbes joues ensuite portent sur tout
+    l'etage. Trois points qui ne se devinent pas. **Le pourtour reste** (on abat
+    `1..w-2`, `1..h-2`) : c'est lui qui tient l'etage dans son tableau. **`carte.salles`
+    est reecrit** — `djSalleDe` lit ce tableau, et tout ce qui parle de salle en depend
+    (portee des orbes, salle monstre, attaques de salle) ; abattre les murs sans le dire
+    laisserait des cloisons invisibles dans les regles. **Elle est IDEMPOTENTE**, et
+    c'est ce qui la fait passer en ligne : la carte ne voyage qu'avec l'etage (bulletin
+    complet), donc seul le drapeau **`murTombe`** part a chaque tour et `duoApplique`
+    REFAIT la demolition chez l'ami — renvoyer la carte entiere pour un orbe joue une
+    fois par descente couterait deux kilo-octets par tour toute la partie. Meme famille
+    de probleme que `revele` et `e.vu`, et `test/duo.js` le verrouille.
   - **L'ORBE DE PANIQUE POSE LA CONFUSION A COUP SUR** sur toute la salle, comme la
     Petrigraine : les 15 % de `DJ_STATUT_CHANCE` sont le tirage d'une ATTAQUE, pas d'un
     objet a 260 P qu'on depense. Sa couleur est celle du statut (`DJ_STATUTS.confus`),

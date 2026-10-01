@@ -113,6 +113,13 @@ function duoApplique(b, complet) {
     // temps d'un tour et le ciel se degageait au bulletin suivant.
     e.meteo = avant.meteo;
   }
+  /* LE BULDIZORBE ABAT LES MURS EN PLEIN ETAGE, et la carte ne voyage qu'a l'arrivee :
+   * seul le drapeau `murTombe` arrive, et on refait la demolition ICI. `djMursTombent`
+   * est idempotente — la rejouer a chaque tour ne change plus rien une fois les murs a
+   * terre —, et c'est ce qui permet au bulletin de n'en dire qu'un booleen. Elle doit
+   * tomber APRES la reprise de `avant.carte` : c'est cette carte-la qu'elle reecrit. */
+  if (b.murTombe && e.carte && typeof djMursTombent === 'function') djMursTombent(e);
+
   /* LA CARTE DECOUVERTE EST A NOUS, comme la coupure. `e.vu` n'est rempli que par le
    * dessin (`djVueRend`), et le salon ne dessine pas : il n'a rien a en dire. On garde
    * donc la notre d'un tour a l'autre — sinon l'exploration s'effaçait a chaque
