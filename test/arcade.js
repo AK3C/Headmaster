@@ -292,23 +292,21 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 (async () => {
   /* ------------------------------------------------------------- LE RAYON */
   await attendre(20);
-  // Deux cartouches du serveur, PLUS celles que la page ajoute elle-meme — Showdown et
-  // le Donjon : elles se lancent comme des cartouches, elles se rangent comme telles.
-  // (Le compte etait reste a trois quand le Donjon est arrive : le banc disait rouge
-  // pour un rayon parfaitement juste.)
-  // deux cartouches posees + Showdown + les deux modes du donjon + le jeu a deux en
-  // ligne + Virages (le jeu de circuit, ecrit ici lui aussi)
+  /* UN SEUL LANCEUR : DUNGEON CRAWLER (1er octobre 2026). Le rayon en portait cinq, et
+   * le donjon y figurait TROIS FOIS — histoire, crawler, et « a deux en ligne » : il
+   * fallait choisir entre trois portes avant de savoir ce qu'il y avait derriere, alors
+   * que c'est le MEME jeu. On y joue seul, a deux ou a trois selon qui se connecte, et
+   * c'est la partie qui le decide.
+   *
+   * Les deux cartouches DUMPEES restent : elles viennent du serveur, pas de cette
+   * fonction-la. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 7);
-  ok('... et le donjon est LA EN DEUX MODES, storyline et dungeon crawler',
-    [el('rliste').children[3].id, el('rliste').children[4].id].join(' + '),
-    el('rliste').children[3].id === 'romDonjonHistoire'
-      && el('rliste').children[4].id === 'romDonjon');
-  // LE JEU A DEUX EN LIGNE EST UNE CARTOUCHE, pas un reglage cache : il se lance, donc
-  // il se range dans le rayon — et EN DERNIER, apres les deux modes locaux, parce qu'il
-  // demande un ami en face.
-  ok('... et le jeu a deux en ligne ferme la marche des Pokemon',
-    (el('rliste').children[5] || {}).id, 'romDuo');
+    el('rliste').children.length === 3);
+  ok('... et le seul lanceur ajoute par la page est Dungeon Crawler',
+    (el('rliste').children[2] || {}).id, 'romDonjon');
+  ok('... plus de Showdown, de mode histoire, de cartouche « en ligne » ni de Virages',
+    el('rliste').children.map((c) => c.id).join(' · '),
+    !el('rliste').children.some((c) => /romShowdown|romDonjonHistoire|romDuo|romVirages/.test(c.id || '')));
   /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
    * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
    * salon est complete pour les DEUX places, elle est servie en HTTPS sur l'adresse
@@ -344,9 +342,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et c est bien lui qui referme le cadre',
     /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html),
     /\$\('#duoFerme'\)\.onclick = duoFerme;/.test(html));
-  ok('... et Showdown vient apres les cartouches, sans voler la tete a la reprise',
+  ok('... et le lanceur vient APRES les cartouches, sans voler la tete a la reprise',
     (el('rliste').children[2].children[1] || {}).textContent,
-    el('rliste').children[2].id === 'romShowdown');
+    el('rliste').children[2].id === 'romDonjon');
   ok('la cartouche jouee en dernier est en tete',
     el('rliste').children[0]._cls.has('reprise') ? 'liseré de reprise' : 'sans liseré',
     el('rliste').children[0]._cls.has('reprise'));
@@ -2241,7 +2239,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'question : ' + !!e8.oubli + ' · cases : ' + r8.moves.map((m) => m.id).join(','),
       !e8.oubli && r8.moves.some((m) => m.id === 'botte'));
 
-    // DEUX DANS LE MEME TOUR FONT LA QUEUE, comme les evolutions.
+    /* DEUX DANS LE MEME TOUR FONT LA QUEUE, comme les evolutions. A DEUX JOUEURS : depuis
+     * qu'on demarre seul (1er octobre 2026), le heros 2 est tenu par la machine par
+     * defaut, et `djOubliDemande` tranche alors tout de suite pour lui au lieu de poser
+     * la question — il n'y aurait donc jamais deux questions a mettre en file. */
+    const solo9 = ctx.DJ_SOLO;
+    ctx.DJ_SOLO = false;
     const h9 = perso('pousse', 10, 'joueur', 1);
     const k9 = perso('pousse', 10, 'joueur', 2);
     const e9 = { acteurs: [h9, k9], journal: [], flottants: [], tour: 0 };
@@ -2251,6 +2254,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'posee : joueur ' + e9.oubli.joueur + ' · en attente : ' + (e9.oubliFile || []).length,
       e9.oubli.joueur === 1 && (e9.oubliFile || []).length === 1);
     ctx.djOubliRepond(e9, 1, 0);
+    ctx.DJ_SOLO = solo9;
     ok('... et la seconde arrive quand la premiere est repondue',
       'posee : joueur ' + (e9.oubli && e9.oubli.joueur),
       !!e9.oubli && e9.oubli.joueur === 2);
@@ -4104,13 +4108,37 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'J1 ' + ctx.DJ_CHOIX[1] + ' · J2 ' + ctx.DJ_CHOIX[2],
       ctx.DJ_CHOIX[1] === 'pikachu' && ctx.DJ_CHOIX[2] === 'kubfu');
 
-    /* DIX, ET PAS MILLE. Le casting entier reste disponible au jeu, mais le PROPOSER en
-     * bloc transformait le depart en catalogue. Ce qui se verifie : la liste fait bien
-     * dix, elle contient les deux imposes, et elle ne propose rien que le casting n'ait
-     * dessine — une carte sans portrait au milieu de neuf autres se remarque. */
-    ok('la liste des heros fait exactement dix noms',
+    /* ON COMMENCE SEUL, ET LE CLAVIER FAIT BASCULER A DEUX (1er octobre 2026). Il
+     * « suivait le stylet » a un joueur — les fleches commandaient le heros 1, par
+     * confort — et c'etait une impasse : quelqu'un qui s'asseyait a cote et prenait le
+     * clavier ne jouait pas, il DOUBLAIT les commandes du premier, et il fallait aller
+     * chercher un reglage pour comprendre pourquoi. */
+    {
+      const av = ctx.DJ_SOLO;
+      ctx.DJ_SOLO = true;
+      ok('une touche de jeu fait asseoir le deuxieme joueur',
+        'solo ' + ctx.DJ_SOLO + ' -> ' + (ctx.djDeuxJoueurs(), ctx.DJ_SOLO),
+        ctx.DJ_SOLO === false);
+      // ... ET SEULEMENT UNE TOUCHE DE JEU : `tab`, `echap` ou une lettre perdue ne
+      // doivent pas faire asseoir quelqu'un a la table.
+      ok('... mais seules les touches de JEU comptent',
+        'fleche ' + ctx.djClavierJoue('ArrowUp', '') + ' · case 2 '
+          + ctx.djClavierJoue('Digit2', '2') + ' · echap ' + ctx.djClavierJoue('Escape', '')
+          + ' · tab ' + ctx.djClavierJoue('Tab', ''),
+        ctx.djClavierJoue('ArrowUp', '') === true && ctx.djClavierJoue('Digit2', '2') === true
+          && !ctx.djClavierJoue('Escape', '') && !ctx.djClavierJoue('Tab', ''));
+      ctx.DJ_SOLO = av;
+    }
+
+    /* DIX STARTERS ET GOINFREX. Le casting entier reste disponible au jeu, mais le
+     * PROPOSER en bloc transformait le depart en catalogue — d'ou les dix. Le onzieme
+     * n'est pas la par gout : c'est le Pokemon du TROISIEME joueur, toujours le meme, et
+     * il doit etre jouable comme les autres pour que `djSolde` ecrive son niveau. Un
+     * Pokemon qu'on joue et dont la progression ne se garde pas ne se joue qu'une fois. */
+    ok('la liste des heros : les dix starters, plus Goinfrex pour le troisieme joueur',
       ctx.DJ_STARTERS.length + ' : ' + ctx.DJ_STARTERS.join(', '),
-      ctx.DJ_STARTERS.length === 10);
+      ctx.DJ_STARTERS.length === 11
+        && ctx.DJ_STARTERS[10] === ctx.DJ_TROIS && ctx.DJ_TROIS === 'munchlax');
     ok('... Pikachu et Wushours en sont',
       'pikachu ' + (ctx.DJ_STARTERS.indexOf('pikachu') >= 0)
         + ' · kubfu ' + (ctx.DJ_STARTERS.indexOf('kubfu') >= 0),

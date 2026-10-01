@@ -366,3 +366,45 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     salon**, et il annonce le prix au lieu de le faire decouvrir — la progression est
     commune aux deux jeux (meme sauvegarde), mais la DESCENTE en cours s'arrete. Au bourg
     ou sur l'ecran de choix, elle ne coute rien : d'ou les deux libelles.
+
+- **UN SEUL LANCEUR, ET CE SONT LES PLACES QUI DISENT COMMENT ON JOUE** (1er octobre
+  2026). Le rayon portait cinq cartouches, et le donjon y figurait **trois fois** —
+  histoire, crawler, « a deux en ligne » : il fallait choisir entre trois portes avant de
+  savoir ce qu'il y avait derriere, alors que c'est le MEME jeu. Il n'en reste qu'une,
+  **Dungeon Crawler**, et c'est la partie qui decide du nombre de joueurs selon qui se
+  connecte. (Showdown, le mode histoire et Virages ne sont plus poses par
+  `poseSansDump` ; rien n'est supprime, une ligne les ramene. Les cartouches dumpees
+  viennent du serveur et ne sont pas concernees.)
+  - **ON PART A UN JOUEUR** (`DJ_SOLO` vaut `true` au depart) : le second Pokemon est mene
+    par la machine. On demarrait a deux, donc avec un coequipier plante au milieu du
+    couloir tant que personne ne touchait le clavier, et rien pour dire pourquoi.
+    **Piege paye sur-le-champ** : la ligne qui relit le reglage faisait `=== '1'`, donc une
+    cartouche jamais reglee (clef absente) repassait a DEUX — exactement le defaut qu'on
+    venait de retirer. On ne quitte le solo que si quelqu'un l'a demande une fois.
+  - **LE CLAVIER FAIT ASSEOIR LE DEUXIEME**, tout seul, et des deux cotes (`djDeuxJoueurs`
+    a l'arcade, `DUO_CLAVIER2` au salon). Il « suivait le stylet » : les fleches
+    commandaient le heros 1, par confort. C'etait une impasse — quelqu'un qui s'asseyait a
+    cote et prenait le clavier ne jouait pas, il DOUBLAIT les commandes du premier, et il
+    fallait aller chercher un reglage pour comprendre pourquoi. Seules les touches de JEU
+    comptent : `tab` ou `echap` ne font asseoir personne.
+  - **ET UN VRAI JOUEUR 2 LE REPREND.** `b.tenues` dit au client quelles places sont
+    tenues — ca ne vient pas de `etat()`, les regles ne connaissent pas les connexions.
+    Place 2 libre : la machine, ou le clavier de cet ecran-ci. Place 2 prise : c'est son
+    Pokemon, le clavier n'a plus rien a commander.
+  - **LE GARDE-FOU DES 60 ms EST PAR PLACE** depuis qu'un ecran peut en commander deux :
+    global, le stylet et le clavier se mangeaient l'un l'autre dans la meme demi-seconde,
+    et l'intention disparaissait sans rien a l'ecran pour le dire.
+  - **LA TROISIEME PLACE EST GOINFREX** (`DJ_TROIS`, nomme dans les REGLES), et elle
+    s'ouvre toute seule a l'arrivee : plus de reglage a basculer, plus de pause a attendre.
+    S'il y a deja un troisieme membre — le dormeur reveille —, le renfort prend ses
+    commandes ; sinon Goinfrex est fabrique et pose a cote du premier heros. Il est entre
+    dans `DJ_STARTERS` pour une raison precise : `djSolde` n'ecrit le niveau que des
+    especes qu'on joue, et un Pokemon dont la progression ne se garde pas ne se joue
+    qu'une fois.
+  - **ET LE REFUS S'EXPLIQUE** (`refus`, `pageRefus`). La place etait seulement BORNEE :
+    `?j=3` sur une partie a deux rendait la place 1, et le curieux se retrouvait a
+    commander le heros de quelqu'un d'autre **sans le savoir**. Une place silencieusement
+    echangee est la pire des reponses. La page dit pourquoi, rappelle a quoi servent les
+    trois liens, et **se recharge toute seule** : la raison est presque toujours
+    temporaire, et demander a quelqu'un de rafraichir pour savoir si c'est son tour, c'est
+    lui demander de deviner.

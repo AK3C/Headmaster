@@ -880,6 +880,12 @@ function djAllieIA(a) { return !!(a && a.recrue); }
  * pendant deux cent quarante tours. La pause est une REGLE et non un ecran : elle doit
  * valoir pour l'arbitre, qui ne dessine rien.
  */
+/** L'ESPECE DU TROISIEME JOUEUR, et elle est nommee DANS LES REGLES — pas dans l'ecran.
+ *  Trois endroits la demandent : le salon pour fabriquer son heros, la grille pour
+ *  l'afficher parmi les jouables, et `djSolde` pour ecrire son niveau sous ce nom-la. Une
+ *  seule verite, et c'est le jeu qui la tient, pas la page. */
+var DJ_TROIS = 'munchlax';      // Goinfrex
+
 function djTrioOuvert(e) { return !!(e && e.trio); }
 
 /** Ce heros est-il tenu par la machine ? La recrue l'est — sauf si quelqu'un s'est assis
@@ -913,6 +919,43 @@ function djTrio(e, on) {
   djDit(e, veut ? 'Troisième place ouverte — le jeu attend un renfort.'
     : 'Troisième place refermée.', 'bien');
   return true;
+}
+
+/**
+ * LE HEROS DU TROISIEME JOUEUR — TOUJOURS GOINFREX. Il arrive par son lien et prend cette
+ * espece-la : c'est ce qui en fait une PLACE et non un Pokemon de plus a choisir.
+ *
+ * S'IL Y A DEJA UN TROISIEME MEMBRE, ON LE LUI DONNE. L'equipe peut en compter un — le
+ * dormeur reveille dans le donjon —, et lui en ajouter un quatrieme ferait une equipe que
+ * le jeu n'a jamais eue. Le renfort prend donc les commandes de celui qui est la, et
+ * Goinfrex n'est fabrique que si la place est vide.
+ *
+ * ON LE POSE A COTE DU PREMIER HEROS, pas au milieu de la carte : il « arrive » au sens
+ * du jeu, et une case libre collee a l'equipe est la seule qui ne le fasse pas naitre
+ * dans un mur ou de l'autre cote d'un couloir.
+ */
+function djTroisPose(e, niveau) {
+  if (!e) return null;
+  var deja = djEquipe(e).filter(function (a) { return a.joueur === 3; })[0];
+  if (deja) return deja;
+  var chef = djEquipe(e).filter(function (a) { return a.joueur === 1; })[0] || djEquipe(e)[0];
+  var niv = Math.max(1, Math.round(niveau || (chef ? chef.niveau : DJ_DEPART) || DJ_DEPART));
+  var a = djActeur(DJ_TROIS, niv, 'joueur', 3);
+  if (!a) return null;
+  a.recrue = true;
+  var p = null;
+  if (chef) {
+    var tour = djAutour(e.carte, chef.x, chef.y).filter(function (q) {
+      return djPassable(e, q.x, q.y) && !djActeurEn(e, q.x, q.y);
+    });
+    p = tour[0] || null;
+  }
+  if (!p) p = chef ? { x: chef.x, y: chef.y } : { x: 1, y: 1 };
+  a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
+  a.pv = a.pvMax;
+  e.acteurs.push(a);
+  djDit(e, a.nom + ' rejoint l\'équipe — le troisième joueur est là.', 'bien');
+  return a;
 }
 
 /** QUELQU'UN S'EST ASSIS : le monde repart. Appele quand la place 3 se presente. */

@@ -869,18 +869,19 @@ function dessineRayon() {
  * n'offre rien a lancer alors que trois choses sont jouables est un ecran faux.
  */
 function poseSansDump(l, q) {
-  if (!q || 'showdown pokemon combat en ligne'.includes(q)) l.appendChild(carteShowdown());
-  if (!q || 'donjon mystere pokemon storyline histoire aventure'.includes(q)) {
-    l.appendChild(carteDonjon('histoire'));
-  }
-  if (!q || 'donjon mystere pokemon dungeon crawler deux joueurs'.includes(q)) {
+  /* UN SEUL LANCEUR : DUNGEON CRAWLER (1er octobre 2026). Le rayon en portait cinq — le
+   * donjon y figurait meme TROIS FOIS (histoire, crawler, et « a deux en ligne »), ce
+   * qui obligeait a choisir entre trois portes avant de savoir ce qu'il y avait
+   * derriere. Or c'est le MEME jeu : on y joue seul, a deux ou a trois selon qui se
+   * connecte, et c'est la partie qui le decide — pas une carte qu'on choisit au depart.
+   *
+   * CE QUI DISPARAIT DU RAYON, et il faut le dire parce que ca ne se devine pas : le
+   * client Showdown, le mode histoire, la cartouche « en ligne » et Virages. Rien n'est
+   * supprime — les trois fonctions qui les posaient sont intactes, les routes aussi, et
+   * une ligne ici les ramene. Les cartouches dumpees, elles, n'ont jamais ete posees par
+   * cette fonction (voir `poseRayon`) et ne sont pas concernees. */
+  if (!q || 'donjon mystere pokemon dungeon crawler joueurs en ligne'.includes(q)) {
     l.appendChild(carteDonjon('crawler'));
-  }
-  if (!q || 'donjon mystere en ligne a deux ami multijoueur reseau'.includes(q)) {
-    l.appendChild(carteDuo());
-  }
-  if (!q || 'virages moto circuit carole montlhery ecuyers speed 400 course'.includes(q)) {
-    l.appendChild(carteVirages());
   }
 }
 

@@ -156,6 +156,65 @@ function place(v) {
   return 1;
 }
 
+/**
+ * QUI A LE DROIT D'ENTRER, ET POURQUOI PAS. C'est le coeur de la refonte du 1er octobre
+ * 2026 : il n'y a plus qu'un lanceur et une partie, et ce sont les PLACES qui disent
+ * comment on y joue — seul, a deux, a trois — selon qui se connecte.
+ *
+ *   — la place 1 est toujours ouverte : c'est elle qui tient l'equipe et lance ;
+ *   — la place 2 remplace l'IA, et une seule personne peut la tenir ;
+ *   — la place 3 n'existe QUE si un deuxieme joueur est la. A deux on est deux ; le
+ *     troisieme vient en renfort d'une equipe, pas d'un joueur seul.
+ *
+ * ET LE REFUS S'EXPLIQUE. Un lien qui ouvre une page noire, ou pire qui donne SILENCIEUSEMENT
+ * une autre place que celle demandee, est la pire des reponses : on croit jouer et l'on
+ * double les commandes de quelqu'un d'autre. Rend `''` quand c'est bon, sinon la raison.
+ */
+function refus(n) {
+  if (n === 2) {
+    const tenue = [...P.clients].some((c) => c.j === 2);
+    if (tenue) return 'quelqu’un tient déjà la deuxième place.';
+    return '';
+  }
+  if (n === 3) {
+    const deux = [...P.clients].some((c) => c.j === 2);
+    if (!deux) return 'la troisième place n’ouvre que lorsqu’un deuxième joueur est là.';
+    const trois = [...P.clients].some((c) => c.j === 3);
+    if (trois) return 'quelqu’un tient déjà la troisième place.';
+    return '';
+  }
+  return '';
+}
+
+/** LA PAGE QUI EXPLIQUE. Meme encre que le jeu, et elle se RECHARGE toute seule : la
+ *  raison du refus est presque toujours temporaire — le deuxieme joueur arrive, le
+ *  troisieme se deconnecte — et demander a quelqu'un de rafraichir une page pour savoir
+ *  si c'est son tour, c'est lui demander de deviner. */
+function pageRefus(n, pourquoi) {
+  return `<!doctype html><html lang=fr><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Place ${n} — pas encore</title>
+<style>
+html,body{margin:0;height:100%;background:#05070c;color:#dfe7f2;display:grid;place-items:center;
+  font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.b{max-width:30rem;padding:2rem;text-align:center}
+h1{font:800 1.05rem/1.3 ui-monospace,monospace;letter-spacing:.12em;color:#d29922;margin:0 0 1rem}
+p{margin:0 0 1rem;color:#aab6c8}
+code{font:0.85rem ui-monospace,monospace;color:#4cc2ff}
+.a{margin-top:1.5rem;font-size:.85rem;color:#55627a}
+</style>
+<div class=b>
+<h1>PLACE ${n} — PAS ENCORE</h1>
+<p>${pourquoi}</p>
+<p>Cette page se recharge toute seule : laisse-la ouverte, elle entrera dans la partie
+dès que la place sera libre.</p>
+<p class=a>Place&nbsp;1 : <code>?j=1</code> — elle tient l’équipe et lance la descente.<br>
+Place&nbsp;2 : <code>?j=2</code> — elle remplace la machine.<br>
+Place&nbsp;3 : <code>?j=3</code> — elle joue Goinfrex, une fois les deux autres en place.</p>
+</div>
+<script>setTimeout(function(){location.reload();},4000);</script>`;
+}
+
 function absents() {
   const ici = places();
   const t = Date.now();
@@ -252,6 +311,12 @@ function envoie(c, nom, donnees) {
  *  etage, ou a un ecran qui vient d'ouvrir le lien. */
 function diffuse(complet) {
   const b = DUO.etat(P.e, !!complet, DUO.resume(P.ctx, P.sauve));
+  /* QUI TIENT QUELLE PLACE. Ca ne vient pas de `etat()` — les regles ne connaissent pas
+   * les connexions —, mais le client en a besoin pour UNE chose precise : savoir s'il
+   * doit tenir le deuxieme Pokemon. Place 2 libre, c'est la machine qui le mene ; un
+   * clavier s'y pose, c'est l'ecran du joueur 1 qui le prend ; un vrai joueur 2 arrive,
+   * il le lui reprend. Sans ce champ, chacun devrait le deviner. */
+  if (b) b.tenues = [...P.clients].map((c) => c.j).filter((v, i, t) => t.indexOf(v) === i).sort();
   for (const c of P.clients) envoie(c, complet ? 'etage' : 'tour', b);
 }
 
@@ -357,6 +422,16 @@ async function route(req, res) {
   p = p.slice(BASE.length) || '/';
 
   if (req.method === 'GET' && (p === '/' || p === '')) {
+    /* LA PLACE SE VERIFIE AVANT DE SERVIR LE JEU. Elle etait seulement BORNEE : `?j=3`
+     * sur une partie a deux rendait la place 1, et le curieux se retrouvait a commander
+     * le heros de quelqu'un d'autre sans le savoir. Un refus explique vaut mieux qu'une
+     * place silencieusement echangee. */
+    const veut = Math.round(+u.searchParams.get('j') || 1);
+    const pourquoi = (veut === 2 || veut === 3) ? refus(veut) : '';
+    if (pourquoi) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(pageRefus(veut, pourquoi));
+    }
     const html = fs.readFileSync(path.join(RACINE, 'public', 'duo.html'), 'utf8')
       .replace(/__BASE__/g, BASE);
     /* `no-store`, ET IL MANQUAIT. Les fichiers du jeu l'ont depuis toujours — ce sont nos
@@ -420,13 +495,19 @@ async function route(req, res) {
     const c = { res, j };
     P.clients.add(c);
     P.vus[j] = Date.now();
-    /* LE RENFORT EST LA : LE MONDE REPART. La pause attend quelqu'un, pas une horloge —
-     * c'est l'arrivee de la place 3 qui la leve, et rien d'autre. Diffuse plus bas avec
-     * l'etage, donc les deux autres ecrans l'apprennent dans la foulee. */
-    if (j === 3 && P.e && P.ctx.djTrioPrend && P.ctx.djTrioPrend(P.e)) {
+    /* LE RENFORT ARRIVE, ET IL S'ASSIED TOUT SEUL. On ouvrait la place par un reglage et
+     * le monde attendait en pause : c'etait une ceremonie de trop. Le lien suffit — s'il
+     * est servi, c'est que `refus()` a dit oui, donc qu'un deuxieme joueur est la. On
+     * ouvre la place, on fabrique Goinfrex s'il n'y a pas deja un troisieme membre, et
+     * l'on repart. */
+    if (j === 3 && P.e && !P.e.trio) {
+      P.ctx.DJ = P.e;
+      P.ctx.djTrio(P.e, true);
+      P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, P.ctx.DJ_TROIS) || 0);
+      P.ctx.djTrioPrend(P.e);
       P.e.bat = Date.now();
       rythme();
-      diffuse(false);
+      diffuse(true);
     }
     // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
     // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
@@ -440,7 +521,21 @@ async function route(req, res) {
     });
     if (P.e) envoie(c, 'etage', DUO.etat(P.e, true, DUO.resume(P.ctx, P.sauve)));
     const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (e) {} }, 20000);
-    req.on('close', () => { clearInterval(battement); P.clients.delete(c); P.vus[j] = Date.now(); });
+    req.on('close', () => {
+      clearInterval(battement);
+      P.clients.delete(c);
+      P.vus[j] = Date.now();
+      /* LA TROISIEME PLACE SE REFERME QUAND ELLE PART. Laissee ouverte, le tour
+       * attendrait un joueur qui n'est plus la : `comble` finirait par decider pour lui
+       * au bout du delai d'absence, mais entre les deux le donjon ralentit sans raison.
+       * Son Pokemon reste dans l'equipe et repasse a la machine, ce qui est exactement
+       * ce qu'il etait avant qu'on s'y asseye. */
+      if (j === 3 && P.e && P.e.trio && ![...P.clients].some((k) => k.j === 3)) {
+        P.ctx.DJ = P.e;
+        P.ctx.djTrio(P.e, false);
+        diffuse(false);
+      }
+    });
     return undefined;
   }
 

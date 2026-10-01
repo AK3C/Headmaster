@@ -29,6 +29,23 @@
 
 var DJ_DISTANT = true;
 var DUO_PLACE = 2;              // la page de l'ami EST le joueur 2
+/* LES PLACES TENUES PAR QUELQU'UN, telles que le salon les voit. Sert a decider qui mene
+ * le deuxieme Pokemon : personne a la place 2, c'est la machine — ou le CLAVIER de cet
+ * ecran-ci, si quelqu'un s'y pose (`DUO_CLAVIER2`). */
+var DUO_TENUES = [];
+/* QUELQU'UN A PRIS LE CLAVIER ICI. Meme idee qu'a l'arcade : on part a un joueur, et la
+ * premiere touche de jeu fait asseoir le second — sauf si un vrai joueur 2 est deja
+ * connecte, auquel cas le clavier n'a rien a commander. */
+var DUO_CLAVIER2 = false;
+
+/** La place 2 est-elle tenue par un VRAI joueur ? */
+function duoDeuxEnLigne() { return DUO_TENUES.indexOf(2) >= 0; }
+
+/** Cet ecran mene-t-il aussi le deuxieme Pokemon ? Seulement le joueur 1, seulement si
+ *  personne ne tient la place 2, et seulement si quelqu'un a pris le clavier. */
+function duoTientDeux() {
+  return DUO_PLACE === 1 && !duoDeuxEnLigne() && DUO_CLAVIER2;
+}
 var DUO_FLUX = null;
 var DUO_DERNIER = 0;            // l'heure du dernier bulletin
 var DUO_ECART = 900;            // ce qui separe deux tours, mesure
@@ -181,6 +198,9 @@ function duoApplique(b, complet) {
   // salle du gardien est une carte comme une autre, c'est bien tout l'interet.
   // LA TROISIEME PLACE ET LA PAUSE : deux drapeaux, et sans eux l'ecran continuerait de
   // proposer ses quatre attaques sur un monde arrete.
+  // QUI TIENT QUELLE PLACE. Le client s'en sert pour UNE chose : savoir s'il doit tenir
+  // le deuxieme Pokemon (place 2 libre = la machine, ou le clavier de cet ecran-ci).
+  if (Array.isArray(b.tenues)) DUO_TENUES = b.tenues;
   e.trio = b.trio ? 1 : 0;
   e.pause = b.pause ? 1 : 0;
   e.arene = b.arene ? 1 : 0;
@@ -415,9 +435,18 @@ function duoBulle(d) {
   }).catch(function () {});
 }
 
-/** L'ADRESSE DE CETTE PAGE, place 3. Toujours la meme : c'est le salon ou l'on est deja,
- *  avec `?j=3`. On la fabrique depuis `location` plutot que de la demander — la page est
- *  SERVIE par le salon, elle connait donc son adresse mieux que quiconque. */
+/** L'ADRESSE DE CETTE PAGE POUR UNE AUTRE PLACE. Toujours la meme : c'est le salon ou
+ *  l'on est deja, avec `?j=<n>`. On la fabrique depuis `location` plutot que de la
+ *  demander — la page est SERVIE par le salon, elle connait donc son adresse mieux que
+ *  quiconque. */
+function duoLienDe(n) { return duoLien3().replace(/\?j=3$/, '?j=' + n); }
+
+function duoLienCopie(n) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(duoLienDe(n)).catch(function () {});
+  }
+}
+
 function duoLien3() {
   /* TOLERANTE A UN `location` INCOMPLET : le faux DOM des bancs n'en a pas de vrai, et
    * une fonction de l'ecran qui jette emporte la liste des reglages avec elle. On
@@ -625,10 +654,23 @@ function duoGains(g) {
  * ecran elle dessine : on lui dit ici qui n'est pas jouable (le Pokemon d'en face) et
  * ou part un choix (sur le reseau). En local, `donjon-ecran.js` definit les memes deux
  * fonctions autrement — le dernier script charge gagne, comme pour `djCadence`. */
-function djTenuParIA(a) { return !a || a.joueur !== DUO_PLACE; }
+/* CE POKEMON EST-IL TENU PAR LA MACHINE *DE CE POINT DE VUE* ? C'est l'accroche qui dit
+ * a la plaque du bas lesquelles de ses cases sont vivantes. Le sien, toujours ; et le
+ * SECOND quand on a pris le clavier et que personne ne tient la place 2 — c'est le jeu a
+ * deux en local, mais sur la partie du salon. */
+function djTenuParIA(a) {
+  if (!a) return true;
+  if (a.joueur === DUO_PLACE) return false;
+  return !(a.joueur === 2 && duoTientDeux());
+}
 function djPoseChoix(a, choix) {
-  if (!a || a.joueur !== DUO_PLACE) return;
-  duoEnvoie(choix);
+  if (!a) return;
+  /* ON REPOND POUR LE SIEN — ET POUR LE SECOND quand cet ecran le tient (deux joueurs sur
+   * le meme clavier, sur la partie du salon). Sans cette seconde moitie, les quatre cases
+   * du deuxieme Pokemon s'allumaient (`djTenuParIA` les declare vivantes) et ne
+   * lancaient rien : une plaque qui repond au doigt et ne fait rien. */
+  if (a.joueur === DUO_PLACE) return duoEnvoie(choix);
+  if (a.joueur === 2 && duoTientDeux()) return duoEnvoie(choix, 2);
 }
 
 /* RANGER SES ATTAQUES PASSE PAR L'ARBITRE, comme tout le reste. La plaque est
@@ -696,16 +738,20 @@ function djReglages() {
    * LE LIEN EST TOUJOURS LE MEME — c'est l'adresse du salon avec `?j=3`. Il ne s'active
    * pas, il devient VALIDE : le salon refuse la place 3 tant qu'elle n'est pas ouverte,
    * et sert alors la place 1. C'est la meme idee que les deux autres liens. */
+  /* LES LIENS DES AUTRES PLACES. Ce n'est plus un interrupteur : la place s'ouvre TOUTE
+   * SEULE quand quelqu'un arrive par son lien (le salon verifie qu'il a le droit avant
+   * de servir le jeu, `refus()`). Il ne reste donc qu'a donner l'adresse — et a dire
+   * dans quel ordre : la troisieme n'existe que lorsqu'un deuxieme joueur est la.
+   *
+   * ON LA MONTRE AUSSI A LA PLACE 2 : c'est souvent elle qui a quelqu'un a cote. Pas a la
+   * 3, qui n'a plus personne a inviter. */
   if (DUO_PLACE !== 3) {
-    var ouvert = !!(DJ && DJ.trio);
-    l.push({ nom: '3 JOUEURS',
-      val: ouvert ? (DJ && DJ.pause ? 'en pause — on attend le renfort' : 'la place est prise')
-        : 'ouvrir la place et donner le lien',
-      fait: function () { duoTrioBascule(); } });
-    if (ouvert) {
-      l.push({ nom: 'LIEN DU 3e JOUEUR', val: duoLien3(),
-        fait: function () { duoLien3Copie(); } });
-    }
+    l.push({ nom: 'LIEN DU 2e JOUEUR', val: duoLienDe(2),
+      fait: function () { duoLienCopie(2); } });
+    l.push({ nom: 'LIEN DU 3e JOUEUR',
+      val: (DJ && DJ.trio) ? duoLienDe(3) + '  ·  en place'
+        : duoLienDe(3) + '  ·  dès qu’un 2e joueur est là',
+      fait: function () { duoLienCopie(3); } });
   }
   /* QUITTER N'APPARTIENT QU'AU JOUEUR 1, et seulement pendant une descente : lui seul
    * possede l'equipe, lui seul peut en relancer une, et l'ecran de choix n'existe que
@@ -725,15 +771,28 @@ function djMenuChange() {
   if (typeof duoDoigtArrete === 'function') duoDoigtArrete();
 }
 
-function duoEnvoie(choix) {
+/**
+ * UNE INTENTION PART AU SALON. `place` dit POUR QUI : la sienne par defaut, et la DEUXIEME
+ * quand cet ecran tient aussi le second Pokemon (deux joueurs sur le meme clavier, sur la
+ * partie du salon). Sans ce parametre, le clavier du joueur 1 commandait son propre
+ * heros — deux commandes pour un Pokemon et aucune pour l'autre.
+ *
+ * LE GARDE-FOU DES 60 ms EST PAR PLACE. Il etait global : a deux sur le meme ecran, le
+ * stylet et le clavier se mangeaient l'un l'autre — celui qui jouait le second dans la
+ * meme demi-seconde voyait son intention disparaitre sans rien a l'ecran pour le dire.
+ */
+var DUO_ENVOIS = {};
+function duoEnvoie(choix, place) {
   if (!DJ || DJ.fini || !DUO_PARTIE) return;
+  var j = place || DUO_PLACE;
   var t = Date.now();
-  if (t - DUO_ENVOI < 60) return;
+  if (t - (DUO_ENVOIS[j] || 0) < 60) return;
+  DUO_ENVOIS[j] = t;
   DUO_ENVOI = t;
   fetch(DUO_BASE + '/api/choix', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ j: DUO_PLACE, choix: choix }),
+    body: JSON.stringify({ j: j, choix: choix }),
   }).catch(function () {});
 }
 
@@ -918,14 +977,22 @@ window.addEventListener('keydown', function (ev) {
   if (typeof djMenuCouvre === 'function' && djMenuCouvre()) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');
   if (!chiffre && /^[1-4]$/.test(ev.key || '')) chiffre = [null, ev.key];
-  if (chiffre) { ev.preventDefault(); return duoEnvoie({ t: 'attaque', i: +chiffre[1] - 1 }); }
-  // `djTouche` vit dans les regles : les memes touches ici et sur l'iPad, y compris le
-  // pave numerique et les diagonales.
   var d = typeof djTouche === 'function' ? djTouche(ev.code || '') : null;
-  if (!d) return;
+  if (!chiffre && !d) return;
+  /* LE CLAVIER FAIT ASSEOIR LE DEUXIEME JOUEUR, ici comme a l'arcade. On part a un, le
+   * second Pokemon est mene par la machine, et la premiere touche de JEU dit que
+   * quelqu'un est la. Tant qu'un vrai joueur 2 est connecte, le clavier n'a rien a
+   * commander : c'est lui qui tient ce Pokemon-la. */
+  if (DUO_PLACE === 1 && !duoDeuxEnLigne() && !DUO_CLAVIER2) {
+    DUO_CLAVIER2 = true;
+    if (typeof djRendBas === 'function') djRendBas();
+  }
+  // POUR QUI PART CETTE TOUCHE : le second Pokemon si cet ecran le tient, le sien sinon.
+  var pour = duoTientDeux() ? 2 : DUO_PLACE;
   ev.preventDefault();
-  if (!d[0] && !d[1]) return duoEnvoie({ t: 'attend' });
-  duoEnvoie({ t: 'pas', dx: d[0], dy: d[1] });
+  if (chiffre) return duoEnvoie({ t: 'attaque', i: +chiffre[1] - 1 }, pour);
+  if (!d[0] && !d[1]) return duoEnvoie({ t: 'attend' }, pour);
+  duoEnvoie({ t: 'pas', dx: d[0], dy: d[1] }, pour);
 });
 
 /* --------------------------------------------------------------------- le flux --- */

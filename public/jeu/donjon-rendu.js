@@ -2564,11 +2564,16 @@ function djLiquide(e, x, y) { return !!(e && e.liquide && e.liquide.has(x + ',' 
 function djPassable(e, x, y) { return djLibre(e.carte, x, y) && !djLiquide(e, x, y); }
 
 var DJ_EFFETS = true;          // le commutateur « beau / rapide »
-/* UN OU DEUX JOUEURS. A un seul, le heros reste au STYLET et le second Pokemon passe a
- * la machine : c'est le mode par defaut de Donjon Mystere, et c'est ce qui rend la
- * cartouche jouable quand on est seul devant l'iPad. Le reglage tient d'une partie a
- * l'autre — on ne le redemande pas a chaque ouverture. */
-var DJ_SOLO = false;
+/* UN OU DEUX JOUEURS, ET L'ON COMMENCE SEUL. A un joueur, le heros reste au STYLET et le
+ * second Pokemon passe a la machine : c'est le mode par defaut de Donjon Mystere, et
+ * c'est ce qui rend la cartouche jouable quand on est seul devant l'iPad.
+ *
+ * C'EST DESORMAIS LE DEPART (1er octobre 2026). On demarrait a deux, donc avec un second
+ * Pokemon qui ne bougeait pas tant que personne ne touchait le clavier — un coequipier
+ * plante au milieu du couloir, et rien pour dire pourquoi. On part a UN, et le clavier
+ * fait basculer a deux DE LUI-MEME des qu'on l'effleure (`djClavierJoueur2`) : le reglage
+ * reste, mais on n'a plus a le trouver avant de pouvoir jouer a deux. */
+var DJ_SOLO = true;
 var DJ_POUSSIERE = [];
 var DJ_BRAISES = [];
 
@@ -5054,7 +5059,14 @@ var DJ_STARTERS = [
   'rowlet',      // G7 — Brindibou
   'kubfu',       // G8 — Wushours
   'sprigatito',  // G9 — Poussacha
+  /* GOINFREX, ET IL N'EST PAS LA PAR GOUT. C'est le Pokemon du TROISIEME joueur : il
+   * rejoint par son lien (`?j=3`) et prend cette espece-la, toujours la meme. Il doit
+   * donc etre jouable comme les dix autres — c'est-a-dire figurer dans la grille et,
+   * surtout, voir son niveau ECRIT par `djSolde` quand on boucle. Un Pokemon qu'on joue
+   * et dont la progression ne se garde pas est un Pokemon qu'on ne joue qu'une fois. */
+  DJ_TROIS,      // Goinfrex — la place du troisieme joueur, nommee dans les REGLES
 ];
+
 
 /** Les dix, moins celles que le casting n'a pas dessinees. */
 function djStarters() {

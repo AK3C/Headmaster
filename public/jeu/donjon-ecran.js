@@ -931,7 +931,14 @@ addEventListener('keydown', function (ev) {
   }
 });
 
-try { DJ_SOLO = localStorage.getItem('pd_dj_solo') === '1'; } catch (err) {}
+/* ON COMMENCE SEUL, ET LE REGLAGE RELU NE DOIT PAS L'EMPORTER SUR RIEN. La ligne lisait
+ * `=== '1'`, donc une cartouche jamais reglee (clef absente, `null`) repassait a DEUX —
+ * exactement le defaut qu'on vient de retirer. On ne quitte le solo que si quelqu'un l'a
+ * EXPLICITEMENT demande une fois. */
+try {
+  var sv0 = localStorage.getItem('pd_dj_solo');
+  if (sv0 !== null) DJ_SOLO = sv0 === '1';
+} catch (err) {}
 function djSoloMaj() {
   var b = $('#djSolo');
   // Des points, pas des emoji : la silhouette 👤 se dessine en carre vide sur tout ce
@@ -946,6 +953,25 @@ function djSoloMaj() {
   if (DJ_MONDE) djChoixRend();
   if (DJ) djRendBas();
 }
+/** CETTE TOUCHE EST-ELLE UNE TOUCHE DE JEU ? Une direction ou une case d'attaque, et
+ *  rien d'autre : `tab`, `echap` ou une lettre perdue ne doivent pas faire asseoir
+ *  quelqu'un a la table. */
+function djClavierJoue(code, touche) {
+  if (/^Digit[1-4]$/.test(code) || /^[1-4]$/.test(touche)) return true;
+  var d = djTouche(code);
+  return !!d;
+}
+
+/** PASSER A DEUX PARCE QUE QUELQU'UN A PRIS LE CLAVIER. Meme bascule que le reglage, le
+ *  mot en plus : sans lui, le coequipier cesse d'avancer tout seul et l'on ne sait pas
+ *  pourquoi. */
+function djDeuxJoueurs() {
+  if (!DJ_SOLO) return false;
+  djSoloBascule();
+  if (DJ) djDit(DJ, 'Clavier détecté — deuxième joueur en place.', 'bien');
+  return true;
+}
+
 function djSoloBascule() {
   DJ_SOLO = !DJ_SOLO;
   try { localStorage.setItem('pd_dj_solo', DJ_SOLO ? '1' : '0'); } catch (err) {}
@@ -1325,8 +1351,14 @@ window.addEventListener('keydown', function (ev) {
   // ON NE JOUE PAS EN LISANT SA FICHE. La carte, elle, laisse la plaque libre : les
   // touches y restent vivantes, comme les cases d'attaque.
   if (djMenuCouvre()) return;
-  // A UN JOUEUR, LE CLAVIER SUIT LE STYLET. Il n'y a personne a commander de l'autre
-  // cote : laisser les fleches mortes serait perdre un confort pour rien.
+  /* LE CLAVIER FAIT BASCULER A DEUX, TOUT SEUL. Il « suivait le stylet » a un joueur —
+   * les fleches commandaient le heros 1, par confort. C'etait une impasse : quelqu'un qui
+   * s'asseyait a cote et prenait le clavier ne jouait PAS, il doublait les commandes du
+   * premier, et il fallait aller chercher un reglage pour comprendre pourquoi.
+   *
+   * La touche dit maintenant ce qu'elle veut dire : quelqu'un est la. On passe a deux, et
+   * c'est ce meme appui qui commande le second Pokemon — pas le suivant. */
+  if (DJ_SOLO && djClavierJoue(ev.code || '', ev.key || '')) djDeuxJoueurs();
   var a = djJoueur(DJ_SOLO ? 1 : 2);
   if (!a) return;
   var chiffre = /^Digit([1-4])$/.exec(ev.code || '');

@@ -207,6 +207,32 @@ function jsonAmont(chemin) {
   const e2 = ecran(2);
   await jusqua('les deux ecrans sont accueillis', () => e1.vu.bonjour && e2.vu.bonjour);
   ok('chacun sait quelle place il tient', [e1.vu.bonjour.place, e2.vu.bonjour.place], [1, 2]);
+
+  /* ------------------------------------------- QUI A LE DROIT D'ENTRER ------------
+   *
+   * Depuis le 1er octobre 2026 il n'y a plus qu'un lanceur et une partie : ce sont les
+   * PLACES qui disent comment on y joue — seul, a deux, a trois — selon qui se connecte.
+   * La place etait seulement BORNEE : `?j=3` sur une partie a deux rendait la place 1, et
+   * le curieux se retrouvait a commander le heros de quelqu'un d'autre sans le savoir.
+   *
+   * UN REFUS EXPLIQUE VAUT MIEUX QU'UNE PLACE SILENCIEUSEMENT ECHANGEE, et c'est tout ce
+   * que ces controles protegent.
+   */
+  {
+    const deux = await demande('GET', `${BASE}?j=2`);
+    ok('la deuxieme place est prise : le lien explique au lieu de servir le jeu',
+      /PLACE 2 — PAS ENCORE/.test(deux.txt) && !deux.txt.includes('djVille'), true);
+    ok('... et la page de refus se recharge toute seule',
+      /location\.reload/.test(deux.txt), true);
+    // LA TROISIEME, ELLE, EST OUVERTE : un deuxieme joueur est la.
+    const trois = await demande('GET', `${BASE}?j=3`);
+    ok('la troisieme place s ouvre des qu un deuxieme joueur est la',
+      trois.txt.includes('djVille') && !/PAS ENCORE/.test(trois.txt), true);
+    // ET LA PREMIERE N'EST JAMAIS REFUSEE : c'est elle qui tient l'equipe.
+    const un = await demande('GET', `${BASE}?j=1`);
+    ok('... et la premiere place n est jamais refusee',
+      un.txt.includes('djVille') && !/PAS ENCORE/.test(un.txt), true);
+  }
   ok('aucune partie avant qu on la lance', e1.vu.bonjour.partie, false);
 
   const lance = await demande('POST', `${BASE}/api/partie`, { un: 'pikachu', deux: 'kubfu', palier: 1 });
@@ -1129,29 +1155,51 @@ function jsonAmont(chemin) {
      * distance : halos, rayons et particules sont dessines par CE navigateur. L'ami etait
      * donc le seul a ne pas pouvoir les couper, c'est-a-dire celui dont on ne connait pas
      * la machine. */
-    ok('la liste de l ami : son, rythme, image, 3 joueurs, quitter',
+    ok('la liste de l ami : son, rythme, image, les deux liens, quitter',
       page.djReglages().map((r) => r.nom).join(' · '),
-      'SON · RYTHME · IMAGE · 3 JOUEURS · QUITTER LA DESCENTE');
-    /* LA TROISIEME PLACE : le bouton est la, et le LIEN n'apparait qu'une fois la place
-     * ouverte. Une ligne qui montrerait une adresse avant qu'elle serve, c'est une
-     * promesse qu'on ne tient pas — le salon refuse `j=3` tant que la place est fermee. */
+      'SON · RYTHME · IMAGE · LIEN DU 2e JOUEUR · LIEN DU 3e JOUEUR · QUITTER LA DESCENTE');
+    /* LES LIENS NE SONT PLUS UN INTERRUPTEUR (1er octobre 2026). La place s'ouvre TOUTE
+     * SEULE quand quelqu'un arrive par son lien — le salon verifie qu'il a le droit avant
+     * de servir le jeu. Il ne reste qu'a donner l'adresse, et a dire dans quel ordre : la
+     * troisieme n'existe que lorsqu'un deuxieme joueur est la. */
     {
-      const noms = () => page.djReglages().map((r) => r.nom).join(' · ');
-      ok('... et le lien du 3e n apparait qu une fois la place ouverte',
-        noms().indexOf('LIEN DU 3e JOUEUR') < 0, true);
+      const ligne = (n) => page.djReglages().filter((r) => r.nom === n)[0] || {};
+      ok('... et chacun porte SON adresse',
+        /\?j=2$/.test(ligne('LIEN DU 2e JOUEUR').val || '')
+          && /\?j=3/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
+      // LA TROISIEME DIT CE QU'ELLE ATTEND : une adresse qui ne marche pas encore et qui
+      // ne le dit pas, c'est une promesse qu'on ne tient pas.
+      page.DJ.trio = 0;
+      ok('... et la troisieme annonce qu elle attend un deuxieme joueur',
+        /2e joueur/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
       page.DJ.trio = 1;
-      ok('... place ouverte, il s affiche',
-        noms().indexOf('LIEN DU 3e JOUEUR') >= 0, true);
-      const lien = page.djReglages().filter((r) => r.nom === 'LIEN DU 3e JOUEUR')[0].val;
-      ok('... et c est TOUJOURS le meme : le salon ou l on est, en ?j=3',
-        /\?j=3$/.test(lien), true);
-      /* ET LA TROISIEME PLACE NE SE VOIT PAS LA LIGNE : elle se leverait de table en
-       * emportant la chaise. Le salon rend 403, mais un bouton qu'on ne peut pas presser
-       * n'a pas a etre affiche. */
+      ok('... puis qu elle est prise',
+        /en place/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
+      /* LE CLAVIER FAIT ASSEOIR LE DEUXIEME JOUEUR, ICI AUSSI (1er octobre 2026). On part
+       * a un joueur, le second Pokemon est mene par la machine, et la premiere touche de
+       * JEU dit que quelqu'un est la. Tant qu'un vrai joueur 2 est connecte, le clavier
+       * n'a rien a commander : c'est lui qui tient ce Pokemon-la. */
+      {
+        const place0 = page.DUO_PLACE, tenues0 = page.DUO_TENUES, clav0 = page.DUO_CLAVIER2;
+        page.DUO_PLACE = 1; page.DUO_TENUES = [1]; page.DUO_CLAVIER2 = false;
+        const h2 = { joueur: 2 };
+        ok('place 2 libre et clavier au repos : le second Pokemon est a la machine',
+          page.djTenuParIA(h2), true);
+        page.DUO_CLAVIER2 = true;
+        ok('... le clavier s en empare, et la plaque du second s allume',
+          page.djTenuParIA(h2), false);
+        // ... MAIS UN VRAI JOUEUR 2 LE REPREND : c'est sa place, pas celle du clavier.
+        page.DUO_TENUES = [1, 2];
+        ok('... et un vrai joueur 2 le reprend',
+          page.djTenuParIA(h2) === true && page.duoTientDeux() === false, true);
+        page.DUO_PLACE = place0; page.DUO_TENUES = tenues0; page.DUO_CLAVIER2 = clav0;
+      }
+
+      /* ET LA TROISIEME PLACE NE VOIT PAS LES LIENS : elle n'a plus personne a inviter. */
       const moi = page.DUO_PLACE;
       page.DUO_PLACE = 3;
-      ok('... et le renfort ne peut pas refermer sa propre place',
-        page.djReglages().map((r) => r.nom).join(' · ').indexOf('3 JOUEURS') < 0, true);
+      ok('... et le renfort n a plus personne a inviter',
+        page.djReglages().map((r) => r.nom).join(' · ').indexOf('LIEN DU') < 0, true);
       page.DUO_PLACE = moi;
       page.DJ.trio = 0;
     }
