@@ -2641,10 +2641,14 @@ setTimeout(() => {
   // UN APPAREIL MUET REND 0, et c'est indiscernable d'un crayon droit : `tiltX`/`tiltY`
   // existent toujours et valent 0 par defaut. Seule la ligne de diagnostic tranche.
   ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: 0 }, 'pointer');
-  console.log('75j. survol muet : le 0 porte un ? et la ligne dit d ou il vient :',
+  console.log('75j. un survol n affiche pas 0 : il ne mesure rien :',
     byId.ptDeg.textContent + ' / ' + byId.ptSrc.textContent,
-    byId.ptDeg.textContent === '0°?'
+    byId.ptDeg.textContent === '--'
       && /pointer survol alt - az - t 0\/0/.test(byId.ptSrc.textContent) ? 'OK' : 'KO');
+  // AU CONTACT, un 0 peut etre une vraie mine droite : on le montre, avec son doute
+  ctx.penPaint({ pointerType: 'pen', tiltX: 0, tiltY: 0, pressure: .5 }, 'pointer');
+  console.log('75j1. ... au contact, le 0 s affiche avec son ? :', byId.ptDeg.textContent,
+    byId.ptDeg.textContent === '0°?' ? 'OK' : 'KO');
   // une vraie mesure, elle, ne porte pas de ? : c'est tout l'interet de la marque
   ctx.penPaint({ pointerType: 'pen', tiltX: 30, tiltY: 0, pressure: .4 }, 'pointer');
   console.log('75j2. ... et une vraie mesure n en porte pas :', byId.ptDeg.textContent,

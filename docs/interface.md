@@ -30,8 +30,30 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   L'affichage passe par un `requestAnimationFrame` : un Pencil Pro envoie 240 evenements
   par seconde, et autant d'ecritures dans le DOM. Ce qui reste **hors de portee d'une
   page web** : le pincement, le double-tap, le retour haptique — `UIPencilInteraction`
-  est UIKit. Le `twist` (barrel roll), lui, s'affiche des qu'il dit autre chose que zero :
-  c'est le temoin qui tranchera si WebKit le remplit.
+  est UIKit. Le `twist` (barrel roll) **reste a zero** sur l'iPad d'Antoine (2 668
+  evenements releves) : WebKit ne l'expose pas, le temoin ne l'affiche donc jamais.
+
+- **CE QUE L'IPAD DONNE VRAIMENT** (releve du 1er octobre 2026, iPad Air + Pencil Pro,
+  Safari 26.5, 2 668 evenements — `~/.claude/phone_director/stylet.json`). Trois faits
+  mesures, qui dispensent de redeviner :
+  **au contact**, la vraie inclinaison arrive des le `pointerdown` (47°, puis 20°), sur
+  les deux familles d'evenements, et elle monte a 70° quand on couche le crayon ;
+  **au survol**, `altitudeAngle` vaut π/2 PILE dans 260 cas sur 262 — la valeur par
+  defaut de la spec, donc aucune mesure : un survol n'affiche plus « 0° » mais « -- » ;
+  **`twist` ne bouge pas** (0 partout), le barrel roll du Pencil Pro n'arrive pas
+  jusqu'a la page. A noter : `azimuthAngle` est rendu NEGATIF par Safari (-1,28 a 1,05)
+  la ou la spec le veut dans [0, 2π) — le cap se normalise, ne pas s'y fier brut.
+
+- **COUCHER LE CRAYON GOMME, DANS LE CARNET** (`outilPour` / `crayonCouche` /
+  `effacePoint` dans `public/notes.html`). Passe **60°** d'ecart a la verticale, le
+  stylo efface au lieu d'ecrire — et il efface **sous la mine** en coupant le trait en
+  deux, la ou la gomme d'outil (`efface`) emporte le trait entier ; les deux usages
+  existent. Trois choses a ne pas defaire : le **surligneur n'y est pas soumis** (on
+  surligne justement crayon couche, il effacerait ce qu'on vient de marquer) ; le geste
+  se decide **a la pose**, ce que le releve autorise (l'inclinaison est juste des le
+  `pointerdown`) ; et `effacePoint` coupe aussi quand c'est le **segment** qui passe
+  sous la gomme — un trait rapide a des points si espaces que la gomme passerait entre
+  deux sans rien toucher.
 
 - **LE BANC DU STYLET est une page a part : `/stylet.html`** (`public/stylet.html`,
   route dans `server.js`, releve poste sur `POST /api/stylet` →

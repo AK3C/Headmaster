@@ -2406,6 +2406,70 @@ setTimeout(async()=>{
     PAGES[0].traits = []; dessine(0); await sauve(0);
   }
 
+  /* ======================= LE CRAYON COUCHE GOMME =======================
+   * Passe 60 degres d'ecart a la verticale, le stylo efface SOUS LA MINE au lieu
+   * d'ecrire — et il coupe le trait en deux au lieu de l'emporter. Ca ne se verifie
+   * qu'avec de vrais `PointerEvent` portant une inclinaison : le navigateur derive
+   * `altitudeAngle` de `tiltX`/`tiltY`, exactement comme l'iPad.
+   */
+  if (typeof PAGES !== 'undefined' && PAGES[0] && PAGES[0].cv) {
+    const pg = PAGES[0];
+    const garde = JSON.stringify(pg.traits);
+    const outilAvant = OUTIL;
+    pg.traits = [];
+    const rr = pg.cv.getBoundingClientRect();
+    // un trait DROIT, mine verticale (tiltX 0) : il doit s'ecrire comme avant
+    const mine = (t, x, y, tilt) => pg.cv.dispatchEvent(new PointerEvent(t, {
+      clientX: x, clientY: y, pointerType: 'pen', pressure: 0.6, isPrimary: true,
+      bubbles: true, pointerId: 7, width: 2, height: 2, tiltX: tilt, tiltY: 0 }));
+    OUTIL = 'stylo';
+    mine('pointerdown', rr.left + 40, rr.top + 60, 0);
+    for (let k = 1; k <= 40; k++) mine('pointermove', rr.left + 40 + k * 6, rr.top + 60, 0);
+    mine('pointerup', rr.left + 280, rr.top + 60, 0);
+    const n1 = pg.traits.length, pts1 = (pg.traits[0] || { p: [] }).p.length;
+    dit('mine droite : le stylo ecrit', n1 === 1 && pts1 > 20, n1 + ' trait, ' + pts1 + ' points');
+
+    // le MEME stylo, couche a 75 degres, repasse AU MILIEU du trait
+    mine('pointerdown', rr.left + 160, rr.top + 60, 75);
+    mine('pointerup', rr.left + 160, rr.top + 60, 75);
+    const n2 = pg.traits.length;
+    const pts2 = pg.traits.reduce((a, t) => a + t.p.length, 0);
+    dit('couche a 75 deg, il gomme au lieu d ecrire', n2 >= 1 && pts2 < pts1,
+      n2 + ' trait(s), ' + pts2 + ' points (etaient ' + pts1 + ')');
+    dit('... il COUPE le trait, il ne l emporte pas', n2 === 2,
+      n2 + ' morceaux apres la gomme');
+    dit('... et les deux morceaux restent de part et d autre du trou', (() => {
+      if (n2 !== 2) return false;
+      const xs = pg.traits.map((t) => t.p.map((q) => q[0]));
+      const g = Math.max(...xs[0]), d = Math.min(...xs[1]);
+      return d > g;   // un vrai trou, pas deux morceaux qui se chevauchent
+    })(), pg.traits.map((t) => t.p.length + 'pts').join(' + '));
+
+    // LE SURLIGNEUR NON : on surligne justement crayon couche
+    pg.traits = [];
+    OUTIL = 'surl';
+    mine('pointerdown', rr.left + 40, rr.top + 100, 75);
+    for (let k = 1; k <= 20; k++) mine('pointermove', rr.left + 40 + k * 6, rr.top + 100, 75);
+    mine('pointerup', rr.left + 160, rr.top + 100, 75);
+    dit('le surligneur couche surligne, il n efface pas',
+      pg.traits.length === 1 && pg.traits[0].o === 'surl',
+      pg.traits.length + ' trait, outil ' + (pg.traits[0] || {}).o);
+
+    // un SURVOL ne vaut jamais 60 degres : Safari y rend la valeur par defaut (0)
+    dit('un survol sans inclinaison n est pas un crayon couche',
+      crayonCouche({ pointerType: 'pen', altitudeAngle: Math.PI / 2 }) === false
+      && crayonCouche({ pointerType: 'pen' }) === false, 'survol ignore');
+    dit('le seuil est bien a 60 degres',
+      crayonCouche({ altitudeAngle: (31 * Math.PI) / 180 }) === false
+      && crayonCouche({ altitudeAngle: (29 * Math.PI) / 180 }) === true,
+      '59 deg non, 61 deg oui');
+
+    OUTIL = outilAvant;
+    pg.traits = JSON.parse(garde);
+    dessine(0);
+  }
+
+
   // ZOOMER NE DOIT PAS DEPLACER DANS LE DOCUMENT. Le point garde sous les doigts etait
   // repere en fraction de la hauteur TOTALE — or les 16 px entre deux feuilles et les
   // marges ne grandissent pas avec le zoom : sur 147 pages, deux mille pixels qui ne

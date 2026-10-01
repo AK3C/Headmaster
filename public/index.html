@@ -7668,11 +7668,17 @@ function penPaint(ev, kind) {
   if (!el || !ev) return;
   const a = penAngles(ev);
   const txt = (id, v) => { const n = $(id); if (n) n.textContent = v; };
-  txt('#ptDeg', a ? Math.round(a.incl) + '°' + (penDefaut(ev) ? '?' : '') : '--');
-  txt('#ptAz', a ? Math.round(a.cap) + '°' : '--');
   // un `Touch` WebKit dit `force`, un `PointerEvent` dit `pressure` : la meme chose
   const p = typeof ev.pressure === 'number' && isFinite(ev.pressure) ? ev.pressure
     : (typeof ev.force === 'number' && isFinite(ev.force) ? ev.force : 0);
+  /* LE SURVOL NE MESURE RIEN, et ce n'est plus une supposition : sur l'iPad d'Antoine,
+     260 evenements de survol sur 262 portent `altitudeAngle` = π/2 PILE — la valeur par
+     defaut de la spec. Au contact, la vraie inclinaison arrive des le `pointerdown`.
+     Un survol affiche donc « -- » et pas « 0° », qui se lirait comme une mine droite. */
+  const contact = !!(ev.buttons || p > 0);
+  const muet = penDefaut(ev) && !contact;
+  txt('#ptDeg', muet || !a ? '--' : Math.round(a.incl) + '°' + (penDefaut(ev) ? '?' : ''));
+  txt('#ptAz', muet || !a ? '--' : Math.round(a.cap) + '°');
   txt('#ptP', p.toFixed(2));
   const tw = typeof ev.twist === 'number' && isFinite(ev.twist) ? ev.twist : null;
   if (tw) PEN_ROLL = true;

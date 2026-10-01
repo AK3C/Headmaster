@@ -2548,7 +2548,59 @@ function majNumero() {
  * choisir.
  */
 function outilPour(ev) {
-  return ev.pointerType === 'pen' ? OUTIL : null;
+  if (ev.pointerType !== 'pen') return null;
+  // COUCHE, LE STYLO GOMME. Le surligneur non : on surligne justement crayon couche,
+  // et il effacerait le trait qu'on vient de poser.
+  if (OUTIL === 'stylo' && crayonCouche(ev)) return 'gommept';
+  return OUTIL;
+}
+
+/**
+ * COUCHER LE CRAYON GOMME — et gomme SOUS LA MINE, pas le trait entier.
+ *
+ * Le geste vient du papier : on retourne le crayon pour effacer. Ici on le couche.
+ * Passe 60 degres d'ecart a la verticale, le stylo devient une gomme ponctuelle
+ * (`effacePoint`) ; la gomme d'outil, elle, continue d'emporter le trait entier. Les
+ * deux usages existent : enlever un mot d'un geste, ou raboter la barre d'un A.
+ *
+ * Les trois chiffres viennent d'une MESURE sur l'iPad d'Antoine, pas d'une intuition
+ * (releve du 1er octobre 2026, page `/stylet.html`, 2 668 evenements) :
+ *   — AU CONTACT, Safari donne la vraie inclinaison DES le `pointerdown` (47°, puis
+ *     20° au contact suivant). Le geste peut donc se decider a la pose : il n'y a rien
+ *     a rattraper au premier mouvement ;
+ *   — AU SURVOL, `altitudeAngle` vaut π/2 PILE dans 260 cas sur 262 — la valeur par
+ *     defaut de la spec, pas une mesure. Un survol vaut donc 0° et ne peut jamais
+ *     basculer en gomme par megarde ;
+ *   — l'inclinaison observee monte a 70°. Le seuil a 60 est atteignable, mais seulement
+ *     en couchant franchement le crayon : c'est ce qu'on demande d'un geste qui efface.
+ */
+const COUCHE = 60;
+
+/**
+ * L'ecart a la VERTICALE, en degres : 0 = mine droite, 90 = crayon a plat.
+ *
+ * Deux sources, et aucune n'est garantie : `altitudeAngle` (radians) quand le
+ * navigateur le remplit, les vieux `tiltX`/`tiltY` derives sinon — par la formule de la
+ * spec Pointer Events, qui ne se devine pas. `null` quand il n'y a rien a lire : un 0
+ * invente ferait croire a une mine parfaitement droite.
+ */
+function inclinaisonDe(ev) {
+  if (!ev) return null;
+  const nb = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  let alt = nb(ev.altitudeAngle);
+  if (alt === null) {
+    const tx = nb(ev.tiltX), ty = nb(ev.tiltY);
+    if (tx === null || ty === null) return null;
+    if (Math.abs(tx) >= 90 || Math.abs(ty) >= 90) alt = 0;   // la tangente part a l'infini
+    else alt = Math.atan(1 / Math.hypot(Math.tan(tx * Math.PI / 180), Math.tan(ty * Math.PI / 180)));
+  }
+  return 90 - alt * 180 / Math.PI;
+}
+
+/** Le crayon est-il assez couche pour gommer ? */
+function crayonCouche(ev) {
+  const d = inclinaisonDe(ev);
+  return d !== null && d > COUCHE;
 }
 
 /**
@@ -2706,6 +2758,8 @@ function bindInk(i) {
     if (SEL) laisseSel();
     if (o === 'sel') { LASSO = { i, pts: [[pt.x, pt.y]] }; return; }
     if (o === 'gomme') { pousseUndo(i); return efface(i, pt); }
+    // le stylo couche : une gomme sous la mine, qui ne commence aucun trait
+    if (o === 'gommept') { pousseUndo(i); return effacePoint(i, pt); }
     pousseUndo(i);
     TRACE = {
       i, o, c: COULEUR,
@@ -2751,7 +2805,12 @@ function bindInk(i) {
       peintSuite(i, avant);         // la suite du trait, pas toute la page
       return;
     }
-    if (!CLAVIER && OUTIL === 'gomme' && ev.buttons && outilPour(ev) === 'gomme') efface(i, pos(ev, p));
+    if (!CLAVIER && ev.buttons) {
+      // la gomme d'outil emporte le trait, le stylo couche rabote sous la mine
+      const g = outilPour(ev);
+      if (g === 'gomme' && OUTIL === 'gomme') efface(i, pos(ev, p));
+      else if (g === 'gommept') effacePoint(i, pos(ev, p));
+    }
   });
   const fin = () => {
     if (GLISSE) { GLISSE = null; sauveSoon(i); majSel(); return; }
@@ -2857,6 +2916,47 @@ function efface(i, pt) {
   // reviendrait au prochain affichage, ce qui serait pire que de ne rien faire)
   const reste = p.traits.filter((t) => t.auto || !toucheAuPoint(t, pt, r));
   if (reste.length !== p.traits.length) { p.traits = reste; dessine(i); sauveSoon(i); }
+}
+
+/**
+ * LA GOMME SOUS LA MINE — celle du crayon couche.
+ *
+ * Elle retire les points qu'elle touche et COUPE le trait en deux morceaux, la ou
+ * `efface` emporte le trait entier. Deux details qui ne se devinent pas :
+ *
+ *   — un trait rapide a des points TRES espaces : passer la gomme entre deux d'entre
+ *     eux ne toucherait aucun point, et le trait resterait intact sous la gomme. On
+ *     coupe donc aussi quand c'est le SEGMENT qui passe dessous (`distSegment`) ;
+ *   — un morceau d'UN SEUL point ne survit pas : un trait a un point est un point
+ *     d'encre pose, et il en resterait un de chaque cote de la coupure.
+ *
+ * Le texte du document (`t.auto`) n'est pas de l'encre : la gomme ne l'emporte pas.
+ */
+function effacePoint(i, pt, r) {
+  const p = PAGES[i];
+  const rr = r || 0.012;
+  const out = [];
+  let avant = 0, apres = 0;
+  for (const t of p.traits) {
+    avant += (t.p || []).length;
+    if (t.auto || !toucheAuPoint(t, pt, rr)) { out.push(t); apres += (t.p || []).length; continue; }
+    // le surligneur est une barre large : sa demi-epaisseur compte, comme dans `efface`
+    const dr = rr + (t.o === 'surl' ? (t.e || 0) / 2 : 0);
+    const pts = t.p || [];
+    let bout = [];
+    const pousse = () => {
+      if (bout.length > 1) { out.push(Object.assign({}, t, { p: bout })); apres += bout.length; }
+      bout = [];
+    };
+    for (let k = 0; k < pts.length; k++) {
+      const q = pts[k];
+      if (Math.hypot(q[0] - pt.x, q[1] - pt.y) < dr) { pousse(); continue; }
+      if (k && bout.length && distSegment(pt.x, pt.y, pts[k - 1], q) < dr) pousse();
+      bout.push(q);
+    }
+    pousse();
+  }
+  if (apres !== avant) { p.traits = out; dessine(i); sauveSoon(i); }
 }
 
 // La page ou la main a travaille en dernier. C'est elle qu'« annuler » vise — pas celle
