@@ -6183,6 +6183,102 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           && ctx.djPrix({ t: 'lechi' }) < ctx.djPrix({ t: 'ovision' }));
     }
 
+    /* ------------------------------------------- l explograine, la petrigraine, la reani
+     *
+     * Les trois branchent une mecanique qui existait deja — la paralysie, la chute, le
+     * critique — et c'est exactement la ou ca casse en silence : une graine qui pose un
+     * statut une fois sur sept (le tirage d'une ATTAQUE) se croit juste, et la
+     * Reanigraine ne se verifie qu'au moment ou l'on tombe, c'est-a-dire jamais en
+     * jouant dix minutes. */
+    {
+      const e = neuf();
+      const moi = perso('pikachu', 14, 'joueur', 1);
+      const lui = perso('gnark', 10, 'ennemi', 0);
+      moi.x = 3; moi.y = 2; moi.ax = 3; moi.ay = 2; moi.dir = 2;   // vers l'est
+      lui.x = 4; lui.y = 2; lui.ax = 4; lui.ay = 2;
+      e.acteurs.push(moi, lui);
+
+      e.sac = [{ t: 'petri' }];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('la petrigraine paralyse la case d en face, et A COUP SUR',
+        'statut : ' + JSON.stringify(lui.statut),
+        !!lui.statut && lui.statut.t === 'para' && e.sac.length === 0);
+
+      // ON N'EN CUMULE JAMAIS DEUX, et une graine qui ne fait rien doit le DIRE : sans
+      // la ligne de journal, elle se lit comme une graine qui ne marche pas.
+      e.sac = [{ t: 'petri' }]; e.journal = [];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('... sur un ennemi deja marque elle ne cumule pas, et le journal le dit',
+        (e.journal[e.journal.length - 1] || {}).t || '(rien)',
+        /sans rien y changer/.test((e.journal[e.journal.length - 1] || {}).t || ''));
+
+      /* LA REANIGRAINE NE SE CROQUE PAS. Elle agit depuis le sac au moment de la chute :
+       * la donner a manger a un vivant la perdrait pour rien, donc le geste est REFUSE
+       * et elle reste en case. */
+      e.sac = [{ t: 'reani' }]; e.journal = [];
+      ctx.djAgit(e, moi, { t: 'objet', i: 0 });
+      ok('la reanigraine refuse d etre croquee, et reste dans le sac',
+        'sac : ' + e.sac.length + ' · ' + ((e.journal[e.journal.length - 1] || {}).t || ''),
+        e.sac.length === 1 && /agit toute seule/.test((e.journal[e.journal.length - 1] || {}).t || ''));
+
+      // ... ET ELLE PART TOUTE SEULE QUAND ON TOMBE, a pleine vie et sans son statut.
+      moi.pv = 0; moi.statut = { t: 'brulure', reste: 4 }; moi.dort = 3;
+      const releve = ctx.djReanime(e, moi);
+      ok('... mais elle releve a PLEINE VIE celui qui tombe, statut efface',
+        'releve : ' + releve + ' · pv ' + moi.pv + '/' + moi.pvMax
+          + ' · statut ' + (moi.statut ? moi.statut.t : 'aucun') + ' · sac ' + e.sac.length,
+        releve && moi.pv === moi.pvMax && !moi.statut && !moi.dort && e.sac.length === 0);
+
+      // SANS GRAINE AU SAC, RIEN NE SE PASSE — et surtout pas une resurrection gratuite.
+      moi.pv = 0;
+      ok('... et sans graine au sac, on reste a terre',
+        'releve : ' + ctx.djReanime(e, moi) + ' · pv ' + moi.pv, moi.pv === 0);
+
+      /* ELLE NE SAUVE QUE L'EQUIPE. Le sac est a nous : un ennemi releve par notre
+       * graine serait une punition pour l'avoir ramassee. */
+      e.sac = [{ t: 'reani' }];
+      lui.pv = 0;
+      ok('... et elle ne releve pas un ennemi, meme la graine en poche',
+        'releve : ' + ctx.djReanime(e, lui) + ' · sac ' + e.sac.length,
+        ctx.djReanime(e, lui) === false && e.sac.length === 1);
+    }
+
+    /* ------------------------------------------------- la griffe rasoir double le crit
+     * Un objet tenu qui AJOUTERAIT cinq points ferait 17 % : trois descentes pour s'en
+     * apercevoir. Elle double — un coup sur quatre au lieu d'un sur huit —, et c'est le
+     * seul objet du jeu qui touche au hasard et non aux degats. */
+    {
+      ok('la griffe rasoir double la chance de critique',
+        'nu : ' + ctx.djCritChance({}) + ' · griffe : '
+          + ctx.djCritChance({ tenu: { t: 'griffe' } }),
+        ctx.djCritChance({}) === ctx.DJ_CRIT
+          && Math.abs(ctx.djCritChance({ tenu: { t: 'griffe' } }) - ctx.DJ_CRIT * 2) < 1e-9);
+      ok('... et un tirage entre les deux seuils ne passe QUE pour elle',
+        'a 0,20 — nu : ' + ctx.djCritique(0.2) + ' · griffe : '
+          + ctx.djCritique(0.2, { tenu: { t: 'griffe' } }),
+        ctx.djCritique(0.2) === false
+          && ctx.djCritique(0.2, { tenu: { t: 'griffe' } }) === true);
+      // LE VIEUX SEUIL TIENT TOUJOURS : `djCritique(r)` sans porteur est appelee par le
+      // banc de la formule, et c'est la meme fonction qui sert au jeu.
+      ok('... sans rien changer au seuil de tout le monde',
+        'a 0,11 : ' + ctx.djCritique(0.11) + ' · a 0,13 : ' + ctx.djCritique(0.13),
+        ctx.djCritique(0.11) === true && ctx.djCritique(0.13) === false);
+    }
+
+    /* ------------------------------------------------- l explograine a repris son nom
+     * C'est la Blast Seed, elle l'a toujours ete. Ce qui ne doit PAS bouger, c'est
+     * l'identifiant : il est ecrit dans les sauvegardes de tout le monde. */
+    {
+      ok('la graine bombe s appelle Explograine, et garde son identifiant',
+        'bombe -> ' + ctx.djObjetNom({ t: 'bombe' }),
+        ctx.djObjetNom({ t: 'bombe' }) === 'Explograine' && !!ctx.DJ_OBJETS.bombe);
+      ok('... et les trois neuves se paient chacune a leur place',
+        'petri ' + ctx.djPrix({ t: 'petri' }) + ' · reani ' + ctx.djPrix({ t: 'reani' })
+          + ' · griffe ' + ctx.djPrix({ t: 'griffe' }),
+        ctx.djPrix({ t: 'petri' }) === 90 && ctx.djPrix({ t: 'reani' }) === 400
+          && ctx.djPrix({ t: 'griffe' }) === 350);
+    }
+
     // ------------------------------------------------ ce qu'un objet tenu change
     {
       const st = { atk: 40, def: 40, spa: 40, spd: 40 };
