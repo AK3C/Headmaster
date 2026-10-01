@@ -258,6 +258,9 @@ function djDessine() {
   // LA BULLE EST EN DOM, DONC HORS DU CANVAS : elle se pose apres, a chaque image, et
   // c'est elle qui se retire toute seule quand il n'y a plus rien a dire.
   if (typeof djBulleRend === 'function') djBulleRend();
+  // LE COMPTOIR AUSSI EST EN DOM, et il s'ouvre parce qu'on a MARCHE dedans : l'ecran
+  // suit l'etat des regles au lieu d'attendre un clic.
+  if (typeof djVilleSuit === 'function') djVilleSuit();
 }
 
 /* ======================================================= LA PLAQUE DU BAS ===
@@ -4861,6 +4864,9 @@ var DJ_VILLE_VEND = false; // dans le stockage : ranger, ou vendre
 function djVilleComptoirs() {
   var l = [{ cle: 'boutique', nom: 'BOUTIQUE' }, { cle: 'stock', nom: 'STOCKAGE' }];
   if (typeof djMissionsRend === 'function') l.push({ cle: 'missions', nom: 'MISSIONS' });
+  // LA GUILDE EN DERNIER, parce qu'elle est la SORTIE : on fait ses courses, on prend
+  // ses missions, puis on part. L'ordre des onglets est l'ordre des gestes.
+  l.push({ cle: 'depart', nom: 'GUILDE' });
   return l;
 }
 
@@ -4877,6 +4883,14 @@ function djVilleOuvre(cle) {
 function djVilleFerme() {
   if (!DJ_VILLE) return;
   DJ_VILLE = '';
+  DJ_VILLE_SRC = '';
+  /* REFERMER EST UN GESTE, pas un etat d'ecran — des lors qu'on a marche dans un
+   * comptoir pour l'ouvrir. Sans ca, `e.comptoir` resterait pose cote regles : la
+   * fenetre se rouvrirait a l'image suivante (`djVilleSuit` la retrouve), et en ligne
+   * l'autre ecran continuerait de voir quelqu'un au comptoir. */
+  if (typeof DJ !== 'undefined' && DJ && DJ.comptoir) {
+    djVilleGeste({ quoi: 'quitte', joueur: DJ.comptoir.joueur });
+  }
   djVilleRend();
   djHubRend();
 }
@@ -5016,6 +5030,123 @@ function djVilleStock(boite, sv) {
   });
 }
 
+/* ===================================================== LE BOURG, A L'ECRAN ====
+ * LA FENETRE DU COMPTOIR S'OUVRE PARCE QU'ON A MARCHE DEDANS, et non parce qu'on a tape
+ * un bouton : l'etat est dans les regles (`e.comptoir`), l'ecran le SUIT. C'est ce qui
+ * la fait s'ouvrir en ligne sans une ligne de reseau — le bulletin porte deja `e`.
+ *
+ * ELLE N'APPARTIENT QU'A CELUI QUI A MARCHE. A deux, l'autre continue de se promener sur
+ * la place : on n'arrete pas le monde parce que quelqu'un fait ses courses. D'ou
+ * `djVilleAMoi` — la sixieme accroche, et la derniere : a l'arcade les deux joueurs sont
+ * devant le meme ecran, donc elle rend toujours vrai ; en ligne, chacun n'ouvre que la
+ * sienne.
+ */
+function djVilleAMoi(c) { return !!c; }
+
+var DJ_VILLE_SRC = '';   // la signature du comptoir deja applique
+
+/** SUIVRE L'ETAT. Appelee a chaque image, elle ne fait quelque chose que lorsque
+ *  `e.comptoir` CHANGE : redessiner la fenetre soixante fois par seconde la rendrait
+ *  intapable — un bouton reconstruit sous le doigt ne recoit pas le clic. */
+function djVilleSuit() {
+  if (typeof DJ === 'undefined' || !DJ) return;
+  var c = DJ.comptoir;
+  var sig = c && djVilleAMoi(c) ? (c.quoi + '#' + c.joueur + '#' + (c.t0 || 0)) : '';
+  if (sig === DJ_VILLE_SRC) return;
+  DJ_VILLE_SRC = sig;
+  if (!sig) { if (DJ_VILLE) djVilleFerme(); return; }
+  djVilleOuvre(c.quoi);
+}
+
+/* L'ACCROCHE DES GESTES DU BOURG. Chaque comptoir ECRIT — dans la sauvegarde pour un
+ * achat, dans la partie pour un depart — et ces deux choses ne vivent pas au meme endroit
+ * selon l'ecran : en local la sauvegarde est un `localStorage` et la partie est dans la
+ * page ; en ligne les deux sont sur le VPS. C'est le seul endroit ou l'on a le droit de
+ * diverger, et il n'en faut qu'un — exactement comme `djPoseChoix` pour les choix de
+ * tour. `duo-client.js` redefinit ces trois fonctions, et rien d'autre.
+ */
+function djVilleGeste(d) {
+  if (!d) return;
+  if (d.quoi === 'quitte') {
+    if (typeof DJ !== 'undefined' && DJ) djVilleQuitte(DJ, d.joueur);
+    return;
+  }
+  if (d.quoi === 'part') { if (typeof djLance === 'function') djLance(d.palier); }
+}
+
+/** PARTIR EN EXPLORATION. Le bouton de la guilde — et le seul endroit du jeu ou l'on
+ *  choisit SON donjon. */
+function djVillePart(palier) {
+  djVilleGeste({ quoi: 'part', palier: palier });
+}
+
+/**
+ * LA GUILDE — LE TABLEAU DES DEPARTS. Un donjon par palier atteint, le plus recent en
+ * tete, et l'on peut redescendre dans un donjon deja boucle : c'est ce que Donjon Mystere
+ * a toujours permis, et c'est la seule facon de se refaire une equipe ou un sac sans
+ * buter sur le palier d'apres. `djSolde` sait depuis qu'il ne faut alors pas creder le
+ * palier.
+ *
+ * CE QUE CHAQUE LIGNE DIT, et pourquoi : le NOM (on y retourne parce qu'on s'en
+ * souvient), les ETAGES (ce que ca va couter en temps), et la PROFONDEUR de depart —
+ * c'est le seul chiffre qui dit la difficulte, les habitants montant avec elle.
+ */
+function djDepartRend(boite, sv) {
+  if (!boite || !sv) return;
+  var t = document.createElement('div');
+  t.className = 't';
+  t.textContent = 'EXPLORATIONS OUVERTES';
+  boite.appendChild(t);
+  djDonjonsOuverts(sv).forEach(function (d) {
+    var r = document.createElement('div');
+    r.className = 'rang';
+    // LA PASTILLE PREND LA COULEUR DU DONJON — celle de ses murs eclaires. Le vert de
+    // la foret, le bleu du lac : on reconnait la ligne avant d'en lire le nom.
+    var pal = DJ_BIOMES[d.biome] || null;
+    if (r.style) r.style.setProperty('--o', pal ? djRgb(pal.face, 30) : '#8fb3ff');
+    var g = document.createElement('div');
+    g.className = 'g';
+    var n = document.createElement('span');
+    n.className = 'n';
+    // LE DONJON NEUF SE VOIT. Sur quinze lignes identiques, celui qu'on n'a jamais
+    // boucle est le seul qui compte — et c'est lui qui fait avancer le palier.
+    n.textContent = (d.neuf ? '★ ' : '') + d.nom;
+    var s = document.createElement('span');
+    s.className = 'd';
+    s.textContent = (pal ? pal.nom + '  ·  ' : '') + d.long + ' étages  ·  à partir du B'
+      + d.profond + (d.neuf ? '  ·  jamais bouclé' : '');
+    g.append(n, s);
+    r.appendChild(g);
+    (function (p) {
+      r.appendChild(djVilleBouton('PARTIR', d.neuf ? 'go neuf' : 'go', function () {
+        djVillePart(p);
+      }));
+    }(d.palier));
+    boite.appendChild(r);
+  });
+  /* CHANGER D'EQUIPE SE FAIT ICI, et seulement ici. C'est la guilde qui compose les
+   * equipes d'exploration, et c'est surtout le SEUL chemin du bourg vers l'ecran de
+   * choix : sans lui, on ne pourrait plus jamais changer de Pokemon sans fermer la
+   * cartouche. Il n'existe que la ou il veut dire quelque chose — chez l'ami, l'equipe
+   * appartient au joueur 1, et `djVilleEquipe` n'y est pas definie. */
+  if (typeof djVilleEquipe === 'function') {
+    var q = document.createElement('div');
+    q.className = 'rang';
+    var qg = document.createElement('div');
+    qg.className = 'g';
+    var qn = document.createElement('span');
+    qn.className = 'n';
+    qn.textContent = 'Composer l’équipe';
+    var qd = document.createElement('span');
+    qd.className = 'd';
+    qd.textContent = 'retourner au tableau des explorateurs';
+    qg.append(qn, qd);
+    q.appendChild(qg);
+    q.appendChild(djVilleBouton('CHANGER', '', function () { djVilleEquipe(); }));
+    boite.appendChild(q);
+  }
+}
+
 function djVilleRend() {
   var d = $('#djVille');
   if (d && d.classList) d.classList.toggle('on', !!DJ_VILLE);
@@ -5057,6 +5188,7 @@ function djVilleRend() {
     boite.textContent = '';
     if (DJ_VILLE === 'boutique') djVilleBoutique(boite, sv);
     else if (DJ_VILLE === 'stock') djVilleStock(boite, sv);
+    else if (DJ_VILLE === 'depart') djDepartRend(boite, sv);
     else if (typeof djMissionsRend === 'function') djMissionsRend(boite, sv);
   }
   var dit = $('#djVilleD');

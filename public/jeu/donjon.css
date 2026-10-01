@@ -621,6 +621,12 @@
 /* PRISE : le bouton reste, eteint. Retirer la ligne du tableau la ferait disparaitre sous
    le doigt au moment ou l'on tape. */
 #djVille .rang button:disabled{opacity:.5;cursor:default}
+/* LE DEPART. `go` est le bouton de la guilde — plus large que les autres, parce qu'il
+   lance une descente de dix etages et non un achat de soixante Poke. `neuf` est celui du
+   donjon jamais boucle : c'est le seul de la liste qui fasse avancer le palier, et sur
+   quinze lignes identiques il faut qu'il saute aux yeux. */
+#djVille .rang button.go{min-width:76px;background:#17233a;color:#fbf6e8;border-color:#fbf6e8}
+#djVille .rang button.go.neuf{background:#d29922;color:#1a1206;border-color:#fff3c4}
 /* LE DERNIER MOT DU COMPTOIR. Un refus doit se LIRE : « il manque 40 P » est une
    information, un bouton qui ne reagit pas est un bug. */
 #djVille .dit{flex:none;display:none;padding:5px 7px;border-radius:6px;background:#17233a;

@@ -517,7 +517,7 @@ async function djOuvre(mode) {
  * et le donjon ne commence plus au premier etage mais a la profondeur du palier. C'est
  * la meme phrase dite deux fois : on reprend la ou on s'etait arrete.
  */
-async function djLance() {
+async function djLance(palier) {
   var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
   djChoixGarde();
   // LE COMPTOIR NE SURVIT PAS AU DEPART : reste ouvert, il se retrouverait par-dessus le
@@ -535,7 +535,12 @@ async function djLance() {
    * copie qui a vieilli. Deux cents octets, une fois par descente. */
   await djSauveCharge();
   var sv = DJ_SAUVE || djSauveLit();
-  var f0 = djProfondeur(sv.palier);
+  /* LE DONJON SE CHOISIT A LA GUILDE. Avant le bourg il n'y en avait qu'un — celui du
+   * palier — et ce parametre n'existait pas. On peut desormais redescendre dans un
+   * donjon deja boucle ; il est borne au palier atteint, parce que la liste vient de
+   * l'ecran et que l'ecran n'est pas une source sure. */
+  var cible = Math.max(1, Math.min(Math.round(+palier || sv.palier), Math.max(1, sv.palier)));
+  var f0 = djProfondeur(cible);
   var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
   var h2 = djActeur(deux, djNiveauDe(deux) || DJ_DEPART, 'joueur', 2);
   // LA COULEUR VIENT DE LA POCHE, pas d'un tirage : un chromatique decroche le reste.
@@ -545,7 +550,7 @@ async function djLance() {
   DJ = {
     graine: (Date.now() & 0xffff) || 7, etage: f0, tour: 0, journal: [], flottants: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
-    palier: sv.palier, dernier: f0 + djLongueur(sv.palier) - 1, recrues: {}, solde: '',
+    palier: cible, dernier: f0 + djLongueur(cible) - 1, recrues: {}, solde: '',
     acteurs: [h1, h2],
     /* LE SAC REPART D'OU IL S'EST ARRETE. Il est garde par `djSolde` a la seule
      * condition d'avoir BOUCLE la descente — tomber le perd. C'est l'ecran qui le
@@ -559,7 +564,7 @@ async function djLance() {
    * premier etage si c'est la que la mission les attend. */
   djMissionsPose(DJ, sv.missions || []);
   djPose(DJ, f0);
-  djDit(DJ, 'Palier ' + sv.palier + ' — ' + djLongueur(sv.palier) + ' étages, le gardien attend au '
+  djDit(DJ, djDonjonNom(cible) + ' — ' + djLongueur(cible) + ' étages, le gardien attend au '
     + DJ.dernier + 'e.', 'bien');
   // Les sprites sont l'oeuvre de la communaute PMDCollab, sous CC BY-NC : le credit se
   // porte, il ne se cache pas dans un commentaire du code.
@@ -652,8 +657,53 @@ function djFinRend() {
   suite.focus && suite.focus();
 }
 
-/** Repartir : on rend la main a l'ecran de choix, avec l'equipe telle qu'elle est
- *  desormais — une recrue faite a la descente precedente doit y etre jouable. */
+/**
+ * ENTRER AU BOURG. C'est desormais la maison : on y arrive apres avoir choisi son
+ * equipe, on y revient apres chaque descente, et c'est de la guilde qu'on repart.
+ *
+ * LA VILLE EST UNE PARTIE COMME UNE AUTRE — meme `DJ`, meme boucle, meme plaque du bas,
+ * meme battement. Les deux seules differences tiennent dans `djVillePose` : il n'y a ni
+ * ennemis ni escalier. Tout le reste (camera, pas, ecran scinde, mini-carte, bulles)
+ * marche parce qu'il n'a rien a apprendre.
+ */
+async function djVilleEntre() {
+  var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
+  djChoixGarde();
+  djVilleFerme();
+  $('#djChoix').classList.remove('on');
+  var fin0 = $('#djFin');
+  if (fin0) fin0.classList.remove('on');
+  await Promise.all([djApprendCharge(un), djApprendCharge(deux)]);
+  await djSauveCharge();
+  var sv = DJ_SAUVE || djSauveLit();
+  var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
+  var h2 = djActeur(deux, djNiveauDe(deux) || DJ_DEPART, 'joueur', 2);
+  h1.shiny = djShinyDe(un); h2.shiny = djShinyDe(deux);
+  h1.xp = (sv.equipe[un] && sv.equipe[un].xp) || 0;
+  h2.xp = (sv.equipe[deux] && sv.equipe[deux].xp) || 0;
+  DJ = {
+    graine: 7, etage: 0, tour: 0, journal: [], flottants: [], coups: [], traits: [],
+    types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
+    palier: sv.palier, recrues: {}, solde: '', acteurs: [h1, h2],
+  };
+  djVillePose(DJ, sv);
+  djDit(DJ, 'Le bourg. Marchez dans quelqu’un pour lui parler.', '');
+  djRendBas();
+  djRendHaut();
+  djLiveMaj();
+  djBoucle();
+}
+
+/** CHANGER D'EQUIPE. Le seul chemin du bourg vers l'ecran de choix : sans lui, on ne
+ *  pourrait plus jamais changer de Pokemon sans fermer la cartouche. */
+function djVilleEquipe() {
+  djVilleFerme();
+  DJ = null;
+  $('#djChoix').classList.add('on');
+  djChoixRend();
+}
+
+/** Repartir : on rentre au BOURG, et non a l'ecran de choix. */
 function djRejoue() {
   djDoigtArrete();
   djBatArrete();
@@ -668,8 +718,9 @@ function djRejoue() {
   [1, 2].forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
-  $('#djChoix').classList.add('on');
-  djChoixRend();
+  // ON RENTRE AU BOURG, et non a l'ecran de choix : c'est ce qu'un hub veut dire —
+  // entre deux descentes, on est quelque part, et on y retrouve ses marchands.
+  djVilleEntre();
 }
 
 function djFerme() {
@@ -853,7 +904,9 @@ function djSoloBascule() {
   }
 }
 djSoloMaj();
-if ($('#djGo')) $('#djGo').onclick = function () { djLance(); };
+// LE BOUTON DE L'ECRAN DE CHOIX MENE AU BOURG, et non plus droit dans le donjon : on
+// choisit son equipe, on rentre chez soi, et c'est a la guilde qu'on decide ou aller.
+if ($('#djGo')) $('#djGo').onclick = function () { djVilleEntre(); };
 
 /* LA PLAQUE SE REMESURE QUAND LA FENETRE CHANGE DE TAILLE. L'arcade a quatre crans et
  * se deplace : sa largeur change SANS que la fenetre du navigateur bouge, un
@@ -893,7 +946,7 @@ addEventListener('keydown', function (ev) {
   if (t) { ev.preventDefault(); return djChoixFleche(t[0], t[1], par); }
   if (ev.code === 'Enter' || ev.code === 'NumpadEnter' || ev.code === 'Space') {
     ev.preventDefault();
-    djLance();
+    djVilleEntre();
   }
 });
 /**
@@ -990,6 +1043,21 @@ function djDoigtDu(e, a, maintenant, depuis) {
   return (maintenant - (depuis || 0)) >= djDoigtDelai(e);
 }
 
+/**
+ * LE JEU EST-IL EN PAUSE ? Repliee sur sa poignee, la fenetre de l'arcade reste a
+ * l'ecran mais on ne la regarde plus — et son cadre, lui, n'est pas vide : seule la
+ * FERMETURE coupe la page. En mode live le tour part tout seul toutes les deux
+ * secondes ; sans cette garde, replier revenait a laisser l'equipe descendre seule.
+ *
+ * C'est la page de l'arcade qui tient la reponse (`window.arcadePliee`, pose a la
+ * reception du message de l'app) : le jeu n'a rien a savoir de la fenetre qui le
+ * porte, et ouvert SEUL — `/arcade.html` dans un onglet — il n'y a pas de fenetre du
+ * tout, donc jamais de pause.
+ */
+function djEnPause() {
+  return typeof arcadePliee === 'function' && !!arcadePliee();
+}
+
 function djDoigtArrete() {
   if (DJ_DOIGT && DJ_DOIGT.minuteur) clearInterval(DJ_DOIGT.minuteur);
   DJ_DOIGT = null;
@@ -998,6 +1066,9 @@ function djDoigtArrete() {
 function djDoigtPas() {
   if (!DJ_DOIGT) return;
   if (!DJ || !$('#dj').classList.contains('on')) return djDoigtArrete();
+  // LE STYLET EST UNE HORLOGE LUI AUSSI — il pose un pas toutes les `djDoigtDelai`. On
+  // ne le relache pas (le doigt est peut-etre encore sur la vitre), on cesse d'avancer.
+  if (djEnPause()) return;
   var t = Date.now();
   if (!djDoigtDu(DJ, djJoueur(1), t, DJ_DOIGT.dernier)) return;
   DJ_DOIGT.dernier = t;
@@ -1123,6 +1194,11 @@ function djBatTic() {
    * suspendre la reviendrait a offrir une pause gratuite a qui laisse un plan affiche.
    * Le `bat` repousse a chaque tic, donc la jauge repart de zero en sortant. */
   if (djMenuCouvre()) { DJ.bat = Date.now(); return; }
+  /* ET LA FENETRE REPLIEE, pour la meme raison et de la meme facon : on repousse le
+   * battement au lieu d'arreter le minuteur, donc la jauge repart de zero au depli et
+   * rien n'a besoin d'etre redemarre. Arreter `DJ_BAT` demanderait de savoir le
+   * relancer, et depuis quel etat. */
+  if (djEnPause()) { DJ.bat = Date.now(); return; }
   if (!djLiveDu(DJ, Date.now())) return;
   djTourForce();
 }

@@ -466,7 +466,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
       </div>
       <div class="grille" id="djG"></div>
     </div>
-    <button id="djGo">DESCENDRE</button>
+    <button id="djGo">AU BOURG</button>
   </div>
   <!-- LE COMPTOIR DU HUB. Meme papier, meme rangee d'onglets et meme « fermer » que le sac
        et le menu de pause : on ne fabrique pas une quatrieme grammaire de fenetre. Il se
@@ -2598,9 +2598,26 @@ $('#pQuitter').onclick = async () => {
  * zoom et le repli, parce que c'est un reglage de FENETRE et non de jeu. Elle nous dit
  * ce qu'elle veut, on l'applique ici : le volume appartient au coeur, qui vit de ce
  * cote-ci du cadre. */
+/* REPLIEE, LA CONSOLE EST EN PAUSE. L'app nous dit quand sa fenetre se replie sur sa
+ * poignee : le cadre n'est pas vide pour autant (c'est la FERMETURE qui coupe, et elle
+ * seule), donc cette page continuait de jouer. En mode live le donjon fait partir un
+ * tour toutes les deux secondes, tout seul : on repliait pour s'occuper d'autre chose
+ * et on retrouvait l'equipe deux etages plus bas, a terre.
+ *
+ * Ce qu'on suspend tient en UNE chose : l'horloge qui fait avancer le tour. Pas de
+ * drapeau « pause » a promener dans le jeu, pas d'etat a restaurer — ce qui avance tout
+ * seul cesse d'avancer, et tout le reste (le dessin, les sons, la plaque) reste
+ * exactement comme on l'a laisse. Au depli, le battement repart de ZERO, comme apres un
+ * menu : le tour ne doit pas partir dans la milliseconde ou l'on rouvre. */
+var ARC_PLIE = false;
+function arcPlie(on) { ARC_PLIE = !!on; }
+/** Publiee : `donjon-ecran.js` est un script a part et ne verrait pas un `const`. */
+window.arcadePliee = function () { return ARC_PLIE; };
+
 window.addEventListener('message', (e) => {
   if (!e || !e.data) return;
   if (e.data.pd === 'son') return son(!!e.data.on);
+  if (e.data.pd === 'plie') return arcPlie(!!e.data.on);
   if (e.data.pd !== 'ferme') return;
   /* L'APP VA VIDER CE CADRE. C'est notre dernier instant : la pile de la cartouche —
    * ce que le jeu ecrit lui-meme quand on sauvegarde dedans — n'est deposee sur le

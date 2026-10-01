@@ -2361,6 +2361,22 @@ setTimeout(() => {
     ctx.localStorage.getItem('pd_arcade'),
     /"min":true/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
 
+  /* REPLIER MET LE JEU EN PAUSE, et c'est le CADRE qui doit l'apprendre : repliee, la
+   * console reste a l'ecran et sa page continue de tourner — en mode live le donjon
+   * jouait ses tours derriere une poignee de trente pixels, et on le retrouvait deux
+   * etages plus bas, l'equipe a terre. Seule la FERMETURE vide le cadre ; le repli, lui,
+   * se dit. */
+  ARCSON.length = 0;
+  ctx.arcReplie(false);
+  console.log('72m2. deplier le dit au cadre :',
+    'dit : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
+    ARCSON.some((m) => m.pd === 'plie' && m.on === false) ? 'OK' : 'KO');
+  ARCSON.length = 0;
+  ctx.arcReplie(true);
+  console.log('72m3. ... et replier aussi, c est la pause :',
+    'dit : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
+    ARCSON.some((m) => m.pd === 'plie' && m.on === true) ? 'OK' : 'KO');
+
   /* REPLIEE, ELLE LE RESTE. Un seul geste plie et deplie : le bouton du repli.
    *
    * Tout le reste la laissait s'ouvrir toute seule, et c'est le DEPLACEMENT qui en

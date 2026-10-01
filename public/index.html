@@ -8022,11 +8022,31 @@ function arcDisSon() {
   try { f.contentWindow.postMessage({ pd: 'son', on: ARC.son !== false }, '*'); } catch (e) {}
 }
 
+/** ... ET LE PLI, pour la meme raison et par le meme canal. Repliee, la console reste a
+ *  l'ecran — c'est ce qui la distingue d'une fenetre fermee — mais sa page CONTINUAIT
+ *  de tourner : en mode live, le donjon jouait ses tours derriere une poignee de trente
+ *  pixels de haut, et on le retrouvait deux etages plus bas, l'equipe a terre. Replier
+ *  est le geste qu'on fait pour s'occuper d'autre chose ; c'est donc une PAUSE.
+ *
+ *  Elle n'arrete pas le cadre (on ne met pas en pause le script d'un autre document
+ *  depuis l'exterieur, et c'est la fermeture qui coupe) : elle dit son etat a la page,
+ *  qui suspend ce qui avance tout seul. */
+function arcDisPli() {
+  const f = $('#arcadeFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ pd: 'plie', on: !!ARCADE_MIN }, '*'); } catch (e) {}
+}
+
+/** Tout ce que la page du cadre doit savoir en naissant. Elle nait plusieurs fois dans
+ *  une session : la console se ferme et se rouvre. */
+function arcDisEtat() { arcDisSon(); arcDisPli(); }
+
 /** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
  *  qui la distingue d'une couche qu'on ferme — on sait toujours qu'elle est la. */
 function arcReplie(on) {
   ARCADE_MIN = on === undefined ? !ARCADE_MIN : !!on;
   if (ARCADE_MIN && ARCADE_CLAV) arcClavier(false);
+  arcDisPli();
   arcPose(); arcEcris();
 }
 
@@ -8208,7 +8228,7 @@ function dansArcade(n) {
   // chargement, et pas seulement au premier : la console se ferme et se rouvre, donc
   // cette page-la naitra plusieurs fois dans une session.
   const cadre = $('#arcadeFrame');
-  if (cadre) cadre.onload = arcDisSon;
+  if (cadre) cadre.onload = arcDisEtat;
 
   // Un doigt pose DANS la console lui donne le clavier ; pose ailleurs, il le rend.
   // En phase de capture : sans cela, un clic sur un bouton de l'app qui arrete la

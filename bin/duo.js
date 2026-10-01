@@ -409,8 +409,27 @@ async function route(req, res) {
     return undefined;
   }
 
-  // UNE DESCENTE COMMENCE. C'est le joueur 1 qui la lance — il a la sauvegarde, les
-  // niveaux et le palier ; le second rejoint une partie qui existe deja.
+  /* FABRIQUER LA DESCENTE. Extraite de `/api/partie` le 1er octobre 2026 : ce n'est plus
+   * ce bouton-la qui descend — il mene au BOURG — mais la guilde, par `/api/hub`. Les
+   * deux chemins doivent fabriquer la MEME descente, sinon celle du bourg repartirait
+   * sans le sac ou sans le carnet. */
+  function descente(un, deux, palier) {
+    return DUO.nouvelle(P.ctx, {
+      un, deux, palier,
+      niveauUn: DUO.niveauDe(P.sauve, un) || 10,
+      niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
+      xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
+      shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
+      /* ON REPART AVEC CE QU'ON AVAIT RAPPORTE : le sac, l'argent, le carnet. Ils sont
+       * dans la sauvegarde du salon comme les niveaux, et pour la meme raison — sans
+       * eux, la descente en ligne recommencait les mains vides et une defaite ne coutait
+       * rien (objectifs 3 et 10). */
+      sac: P.sauve.sac, argent: P.sauve.argent, missions: P.sauve.missions,
+    });
+  }
+
+  // ON ENTRE AU BOURG. C'est le joueur 1 qui ouvre la partie — il a la sauvegarde, les
+  // niveaux et le palier ; le second rejoint une place qui existe deja.
   if (req.method === 'POST' && p === '/api/partie') {
     const d = await corps(req);
     try {
@@ -429,29 +448,72 @@ async function route(req, res) {
        * client : ils sont dans la sauvegarde, et c'est le salon qui la tient. Un ecran
        * qui les enverrait pourrait s'offrir le palier 60 en une requete. */
       P.ctx.DJ_CHOIX = { 1: un, 2: deux };      // `djSolde` garde le dernier duo joue
-      P.e = DUO.nouvelle(P.ctx, {
-        un, deux, palier: P.sauve.palier,
+      P.duo = { un, deux };
+      /* ON ARRIVE AU BOURG, PAS DANS LE DONJON. C'est la meme bascule qu'a l'arcade le
+       * 1er octobre 2026 : on choisit son equipe, on rentre chez soi, et c'est a la
+       * guilde qu'on decide ou aller. L'ami s'y promene avec nous — la place est un etage
+       * comme un autre, elle voyage dans le bulletin sans une ligne de reseau de plus. */
+      P.e = DUO.bourg(P.ctx, {
+        un, deux, palier: P.sauve.palier, sauve: P.sauve,
         niveauUn: DUO.niveauDe(P.sauve, un) || 10,
         niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
         xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
         shinyUn: DUO.shinyDe(P.sauve, un), shinyDeux: DUO.shinyDe(P.sauve, deux),
-        /* ON REPART AVEC CE QU'ON AVAIT RAPPORTE : le sac, l'argent, le carnet. Ils sont
-         * dans la sauvegarde du salon comme les niveaux, et pour la meme raison — sans
-         * eux, la descente en ligne recommencait les mains vides et une defaite ne
-         * coutait rien (objectifs 3 et 10). */
-        sac: P.sauve.sac, argent: P.sauve.argent, missions: P.sauve.missions,
       });
       etagePrecedent = P.e.etage;
-      // LE BATTEMENT PART AVEC LA PARTIE : pose ici, il compte a partir de l'instant ou
-      // l'etage s'affiche et non de celui ou le bouton a ete tape.
       P.e.bat = Date.now();
       rythme();
       diffuse(true);
-      return envoieJson(res, 200, { ok: true, etage: P.e.etage });
+      return envoieJson(res, 200, { ok: true, etage: P.e.etage, ville: 1 });
     } catch (e) {
       return envoieJson(res, 500, { error: String(e.message || e) });
     }
   }
+
+  /* LE BOURG : les comptoirs et le depart. Comme `/api/attaques` et `/api/bulle`, ce
+   * n'est pas une intention de tour — ca n'avance rien, ca ecrit dans la SAUVEGARDE, et
+   * ca marche pendant qu'on se promene. La regle appelee est la MEME qu'a l'arcade
+   * (`djHubAchete`, `djHubVend`, `djMissionPrend`) : elles prennent la sauvegarde en
+   * parametre et ne lisent aucun global, c'est tout ce qu'il fallait pour qu'elles
+   * servent des deux cotes. */
+  if (req.method === 'POST' && p === '/api/hub') {
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    const d = await corps(req);
+    const j = +d.j === 2 ? 2 : 1;
+    P.vus[j] = Date.now();
+    try {
+      if (d.quoi === 'part') {
+        // LE DEPART EST AU JOUEUR 1. Il possede l'equipe et la sauvegarde, et c'est deja
+        // lui qui lançait la descente : donner a l'ami le pouvoir d'emmener l'equipe de
+        // l'autre sous terre serait un cadeau douteux.
+        if (j !== 1) return envoieJson(res, 403, { error: 'le depart est au joueur 1' });
+        if (!DUO.gele(P.ctx, P.e)) {
+          const un2 = (P.duo && P.duo.un) || 'pikachu';
+          const deux2 = (P.duo && P.duo.deux) || 'kubfu';
+          // LE PALIER VIENT DU CLIENT, DONC IL EST BORNE : la guilde ne propose que des
+          // donjons ouverts, mais une requete forgee s'offrirait le palier 60.
+          const cible = Math.max(1, Math.min(Math.round(+d.palier || P.sauve.palier),
+            Math.max(1, P.sauve.palier)));
+          P.e = descente(un2, deux2, cible);
+          etagePrecedent = P.e.etage;
+          P.e.bat = Date.now();
+          rythme();
+          diffuse(true);
+          return envoieJson(res, 200, { ok: true, etage: P.e.etage });
+        }
+        return envoieJson(res, 200, { ok: true, saute: true });
+      }
+      if (DUO.hub(P.ctx, P.e, P.sauve, j, d)) {
+        DUO.sauveEcrit(SAUVE, P.sauve);
+        diffuse(false);
+      } else diffuse(false);
+    } catch (e) {
+      const rendue = casse('le bourg', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
+    }
+    return envoieJson(res, 200, { ok: true });
+  }
+
 
   // UNE INTENTION. Le tour part quand les deux places ont choisi — ou quand la place
   // vide est comblee par la machine, plus bas.
