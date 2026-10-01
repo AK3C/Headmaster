@@ -594,6 +594,35 @@ function jsonAmont(chemin) {
     page.djGesteRend(vieux, { g: 'eclat', x: 1, y: 1, col: '#fff', a: 0, t0: Date.now() - 9000 }, 0, 0, 40);
     ok('... et un coup fini non plus', vieux.traits, 0);
 
+    /* ET LE GESTE TRAVERSE LE RESEAU. En ligne, les regles tournent dans le SALON : les
+     * gestes y sont poses, et l'ami ne voit que ce que le bulletin emporte. Les champs
+     * neufs (`g`, `sx`, `sy`, `crit`) voyagent parce que `vieillit` et `duoDate`
+     * recopient un a un — c'est la raison pour laquelle l'onde est rangee dans
+     * `e.coups` plutot que dans une liste a elle. Ce controle le verrouille : une liste
+     * neuve passerait les bancs d'unite et n'arriverait jamais chez l'ami. */
+    partie.coups = [
+      { x: 5, y: 5, col: '#d97845', a: 1, g: 'onde', t0: Date.now() },
+      { x: 9, y: 5, col: '#d97845', a: 2, g: 'sol', sx: 5, sy: 5, crit: 1,
+        t0: Date.now() + 230 },
+    ];
+    page.duoApplique(DUO.etat(partie, false), false);
+    const recu = page.DJ.coups || [];
+    ok('le geste d une attaque arrive chez l ami', recu.map((k) => k.g).join(','), 'onde,sol');
+    ok('... avec la case d ou le coup part', `${recu[1].sx},${recu[1].sy}`, '5,5');
+    ok('... et le drapeau du critique', recu[1].crit, 1);
+    /* L'IMPACT ECHELONNE RESTE DANS LE FUTUR. C'est tout ce qui fait qu'une onde BALAIE
+     * au lieu d'allumer la salle d'un bloc — et un `Math.max(0, …)` quelque part sur le
+     * chemin suffirait a les ramener tous a l'instant du bulletin. */
+    ok('... et l impact qui n a pas encore eu lieu reste a venir', recu[1].t0 > Date.now(), true);
+    partie.coups = [];
+
+    // LE SON NE SONNE QUE CE QUI ARRIVE : `e.coups` porte aussi ce qui PART depuis les
+    // sept gestes, et un tir jouait un coup de plus que le nombre de Pokemon frappes.
+    ok('un cone, un rayon, une onde sont des departs',
+      ['cone', 'rayon', 'onde'].every((g) => page.djGesteDepart(g)), true);
+    ok('... et une griffure, un eclat, une spirale n en sont pas',
+      ['griffe', 'sol', 'eclat', 'spirale', undefined].some((g) => page.djGesteDepart(g)), false);
+
     /* ------------------------------------------------------- LA MINI-CARTE ------ */
 
     // Elle vit dans un canevas a part que personne ne regarde : quand elle se retire ou

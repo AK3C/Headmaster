@@ -253,6 +253,12 @@ function djSonVeille(e) {
   if (n > DJ_SON_ETAT.coup) {
     for (var i = DJ_SON_ETAT.coup; i < n; i++) {
       var c = e.coups[i];
+      /* ON NE SONNE QUE CE QUI ARRIVE. Depuis les sept gestes, `e.coups` porte aussi ce
+       * qui PART — le cone, le rayon, l'onde d'une attaque de zone —, pose une fois par
+       * attaque sur la case du lanceur. Sans ce filtre, chaque tir et chaque Seisme
+       * jouait un coup de PLUS que le nombre de Pokemon frappes, et ce coup-la sonnait
+       * avant les autres, sur une case ou il ne se passait rien. */
+      if (c && djGesteDepart(c.g)) continue;
       var retard = Math.max(0, ((c && c.t0) || 0) - Date.now()) / 1000;
       // le son suit l'IMPACT, pas la decision : les coups d'un tour se suivent a
       // l'ecran, ils doivent se suivre a l'oreille.
