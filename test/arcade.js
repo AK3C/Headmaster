@@ -1581,6 +1581,63 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'plancher ' + ctx.djPlancher(v) + ' · battement ' + ctx.djLiveDelai(v),
         ctx.djPlancher(v) === Math.round(ctx.DJ_PAS_CALME / 2)
           && ctx.djLiveDelai(v) === Math.round(ctx.DJ_LIVE_CALME / 2));
+      /* ------------------------------------------- LA TROISIEME PLACE ----------
+       * L'equipe a toujours eu trois places — la troisieme etant tenue par la machine.
+       * Y asseoir quelqu'un ne demande donc pas un troisieme heros : ca demande de
+       * RENDRE LES COMMANDES. C'est tout ce que `e.trio` fait, et c'est ce qu'on
+       * verifie ici, sur les regles nues. */
+      {
+        const t3 = { acteurs: [perso('pousse', 10, 'joueur', 1), perso('braise', 10, 'joueur', 2)],
+          journal: [], flottants: [], coups: [], traits: [], types: {}, tour: 0,
+          // le minimum pour qu'un VRAI tour tourne : `djPas` conclut par `djFinEtage`,
+          // qui lit l'escalier, et par `djVole`, qui lit la carte.
+          carte: { w: 12, h: 12, mur: new Uint8Array(144), salles: [] },
+          liquide: new Set(), escalier: { x: -9, y: -9 } };
+        const r3 = perso('spododo', 8, 'joueur', 3);
+        r3.recrue = true;
+        t3.acteurs.push(r3);
+        ctx.DJ = t3;
+        // FERMEE, LA RECRUE EST A LA MACHINE : l'attendre suspendrait le tour pour
+        // toujours, personne n'allant jamais poser son choix.
+        t3.acteurs[0].choix = { t: 'attend' };
+        t3.acteurs[1].choix = { t: 'attend' };
+        ok('place fermee, le tour part sans attendre la recrue',
+          'pret : ' + ctx.djPret(t3), ctx.djPret(t3) === true);
+        // OUVRIR MET EN PAUSE, et rend son choix a la recrue : celui que la machine
+        // venait de poser partirait au premier tour, et le renfort verrait son Pokemon
+        // faire un pas qu'il n'a pas demande.
+        r3.choix = { t: 'pas', dx: 1, dy: 0 };
+        const ouvre = ctx.djTrio(t3, true);
+        ok('ouvrir la troisieme place met le monde en pause',
+          'rendu ' + ouvre + ' · trio ' + t3.trio + ' · pause ' + t3.pause
+            + ' · choix de la recrue ' + JSON.stringify(r3.choix),
+          ouvre === true && t3.trio === 1 && t3.pause === 1 && r3.choix === null);
+        ok('... et en pause, rien ne part', 'pret : ' + ctx.djPret(t3),
+          ctx.djPret(t3) === false);
+        // LE RENFORT ARRIVE : le monde repart, mais il est MAINTENANT attendu.
+        ok('le renfort arrive et la pause tombe',
+          'rendu ' + ctx.djTrioPrend(t3) + ' · pause ' + t3.pause, t3.pause === 0);
+        ok('... et le tour attend desormais la troisieme place',
+          'pret : ' + ctx.djPret(t3), ctx.djPret(t3) === false);
+        r3.choix = { t: 'attend' };
+        ok('... il choisit, le tour part', 'pret : ' + ctx.djPret(t3),
+          ctx.djPret(t3) === true);
+        /* ET `djPas` NE DECIDE PLUS A SA PLACE. C'est l'autre moitie du drapeau : sans
+         * elle, la machine reecrirait le choix du renfort a chaque tour. */
+        r3.choix = null;
+        t3.acteurs[0].choix = { t: 'attend' };
+        t3.acteurs[1].choix = { t: 'attend' };
+        ctx.djPas(t3);
+        ok('... et la machine ne decide plus a sa place',
+          'choix apres le tour : ' + JSON.stringify(r3.choix), r3.choix === null);
+        // REFERMER REND LA RECRUE A LA MACHINE **ET** LEVE LA PAUSE : sans ca on
+        // resterait arrete pour toujours apres avoir renonce.
+        ctx.djTrio(t3, false);
+        ok('refermer rend la recrue a la machine et leve la pause',
+          'trio ' + t3.trio + ' · pause ' + t3.pause + ' · tenue machine : '
+            + ctx.djTenuMachine(t3, r3),
+          !t3.trio && !t3.pause && ctx.djTenuMachine(t3, r3) === true);
+      }
       /* ET LE DONJON N'A PAS BOUGE : c'est le bourg qu'on accelere, pas le jeu. Sur un
        * etage NU — pas d'ennemi en vue, pas de coup recent —, sinon on mesurerait la
        * cadence de combat et le controle passerait au vert pour la mauvaise raison. */
@@ -7557,9 +7614,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.djMenuOnglet('reglages');
     {
       const l = ctx.djReglages();
-      ok('les cinq boutons du coin sont devenus cinq lignes, la derniere en rouge',
+      /* SIX LIGNES DEPUIS LA TROISIEME PLACE (1er octobre 2026), et QUITTER ferme
+       * toujours la marche en rouge : c'est la seule qui detruise quelque chose, elle
+       * doit rester la derniere qu'on lit. */
+      ok('les boutons du coin sont devenus des lignes, la derniere en rouge',
         l.map((r) => r.nom).join(' · '),
-        l.length === 5 && l[4].rouge === true && /QUITTER/.test(l[4].nom));
+        l.length === 6 && l[5].rouge === true && /QUITTER/.test(l[5].nom));
+      /* ET « 3 JOUEURS » DIT CE QU'ELLE COUTE. En local la partie vit dans la page :
+       * personne d'autre ne peut l'atteindre, une troisieme personne joue forcement par
+       * le salon. La ligne annonce donc le prix — la descente en cours s'arrete —
+       * plutot que de le faire decouvrir. */
+      ok('... et « 3 JOUEURS » annonce qu on passe en ligne',
+        (l.filter((r) => r.nom === '3 JOUEURS')[0] || {}).val,
+        /en ligne/.test((l.filter((r) => r.nom === '3 JOUEURS')[0] || {}).val || ''));
       ok('... et chacune dit son ETAT, ce qu un bouton a bascule ne faisait pas',
         l.map((r) => r.val).join(' | '),
         l.every((r) => typeof r.val === 'string' && r.val.length > 0));
@@ -7570,7 +7637,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djReglages().find((r) => r.nom === 'SON').fait();
       const boite = el('djMenuC');
       ok('... et le panneau pose bien une ligne par reglage',
-        boite.children.length + ' lignes', boite.children.length === 5);
+        boite.children.length + ' lignes', boite.children.length === 6);
     }
 
     // ------------------------------------------------ LA CARTE

@@ -321,3 +321,37 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     client repose sur SON horloge a chaque bulletin — la fenetre se reconstruisait donc
     sous le doigt toutes les quatre cents millisecondes, et un bouton rebati n'attrape pas
     le clic. `quoi#joueur` suffit, le comptoir etant remis a `null` entre deux visites.
+
+- **LA TROISIEME PLACE** (`e.trio`, `djTrio`, `/api/trio` ; 1er octobre 2026). L'equipe a
+  TOUJOURS eu trois places — deux heros et le Pokemon reveille dans le donjon
+  (`djEquipe` n'est pas `djHeros`) — mais la troisieme etait **tenue par la machine**
+  (`djPartenaire` decidait pour elle a chaque tour). Y asseoir quelqu'un ne demande donc
+  pas un troisieme heros : **ca demande de rendre les commandes**. C'est pour ca que la
+  fonctionnalite tient dans un drapeau.
+  - **DEUX LIGNES, ET LA PLACE EXISTE** : `djTenuMachine` cesse de repondre oui pour la
+    recrue (donc `djPas` ne decide plus a sa place) et `djPret` se met a l'attendre (donc
+    le tour ne part plus sans elle). Un troisieme acteur, une troisieme camera et une
+    troisieme moitie d'ecran auraient ete le meme jeu en trois fois plus de code.
+  - **LA PAUSE EST UNE REGLE, PAS UN ECRAN** (`e.pause`, lu par `djPret` et par
+    `pretsSauf`). Ouvrir la place sans arreter le tour condamnerait la recrue a ne rien
+    faire pendant les deux minutes ou le renfort ouvre son lien — en live, deux cent
+    quarante tours plantee sous les coups. Elle doit donc valoir pour l'arbitre, qui ne
+    dessine rien. **Elle ne se leve pas toute seule** : c'est l'ARRIVEE de la place 3
+    (`djTrioPrend`, appele quand son flux se connecte) qui la leve, pas une horloge.
+  - **LE LIEN EST TOUJOURS LE MEME** : celui du salon, en `?j=3`. Il ne « s'active » pas,
+    il devient VALIDE — `place()` dans `bin/duo.js` refuse la place 3 tant qu'elle est
+    fermee et sert alors la place 1, sans quoi un curieux jouerait le Pokemon de la
+    machine au milieu d'une partie a deux.
+  - **N'IMPORTE LAQUELLE DES DEUX PLACES PEUT INVITER** — ce n'est pas une decision de
+    chef, c'est inviter quelqu'un. **La troisieme ne peut pas se refermer elle-meme**
+    (403) : elle se leverait de table en emportant la chaise.
+  - **LE RENFORT N'A PAS DE MOITIE D'ECRAN.** L'ecran se coupe entre les deux HEROS
+    (`djSepare`) ; la recrue n'a pas de cote. D'ou `djVueSuit`, une accroche de plus dans
+    `donjon-rendu.js` : elle rend `null` partout, et son propre Pokemon a la place 3, qui
+    regarde alors la vue pleine. **Et la VISEE doit suivre la meme camera que le dessin**,
+    sinon on tape a cote — c'est la faute deja payee une fois sur `djTuileTaille`.
+  - **EN LOCAL, IL N'Y A PAS DE DEMI-MESURE.** La partie de l'arcade vit dans la page :
+    personne d'autre ne peut l'atteindre. Le reglage « 3 JOUEURS » y emmene donc **au
+    salon**, et il annonce le prix au lieu de le faire decouvrir — la progression est
+    commune aux deux jeux (meme sauvegarde), mais la DESCENTE en cours s'arrete. Au bourg
+    ou sur l'ecran de choix, elle ne coute rien : d'ou les deux libelles.

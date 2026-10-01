@@ -833,6 +833,17 @@ function djReglages() {
     { nom: 'IMAGE',
       val: DJ_EFFETS ? 'beau — halos et bloom' : 'rapide',
       fait: function () { djBeauBascule(); } },
+    /* LA TROISIEME PLACE, ET IL FAUT DIRE CE QU'ELLE COUTE ICI. En local la partie vit
+     * dans CETTE page : personne d'autre ne peut l'atteindre, et il n'y a pas de demi-
+     * mesure — une troisieme personne joue forcement par le salon. Le bouton y emmene
+     * donc, et il annonce le prix plutot que de le faire decouvrir : la PROGRESSION est
+     * commune aux deux jeux (meme sauvegarde), mais la descente en cours, elle, s'arrete.
+     * Au bourg ou sur l'ecran de choix, elle ne coute rien du tout — d'ou les deux
+     * libelles. */
+    { nom: '3 JOUEURS',
+      val: (DJ && !DJ.ville && !DJ.fini) ? 'en ligne — la descente en cours s’arrête'
+        : 'en ligne — ouvrir le salon à trois',
+      fait: function () { djMenuFerme(); djTrioEnLigne(); } },
     /* QUITTER N'EST PAS UN REGLAGE : il DETRUIT la descente en cours, d'ou la ligne
      * rouge. Pas de confirmation — c'est deja la regle du jeu a deux, et le palier n'est
      * credite qu'a l'arrivee (`djSolde`) : abandonner ne perd rien de ce qui est acquis. */
@@ -852,6 +863,25 @@ function djReglages() {
  *     couverte (`djBatTic`), et sans ce recalage le tour partirait dans la milliseconde
  *     qui suit la fermeture : un coup vole.
  */
+/**
+ * PASSER A TROIS DEPUIS L'ARCADE. Il n'y a pas d'autre chemin : en local la partie vit
+ * dans cette page, et une troisieme personne — qui est forcement sur une autre machine —
+ * ne peut la rejoindre que par le salon.
+ *
+ * ON NE PERD PAS LA PROGRESSION. Les deux jeux partagent une seule sauvegarde
+ * (`donjon-sauve.json`) : niveaux, palier, sac, argent et carnet sont les memes de part
+ * et d'autre. Ce qui s'arrete, c'est la DESCENTE en cours — et c'est tout ce que le
+ * libelle du reglage annonce.
+ *
+ * `duoOuvre` vit dans `arcade.html` : c'est elle qui pose le salon dans son cadre, deja
+ * en `?j=1`. D'ou le `typeof` — la meme precaution que partout ailleurs entre l'ecran du
+ * donjon et la page qui l'accueille.
+ */
+function djTrioEnLigne() {
+  djFerme();
+  if (typeof duoOuvre === 'function') duoOuvre();
+}
+
 function djMenuChange() {
   djDoigtArrete();
   if (DJ && !djMenuCouvre()) DJ.bat = Date.now();

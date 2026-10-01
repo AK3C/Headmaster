@@ -140,10 +140,26 @@ function places() {
   return dedans;
 }
 
+/* UNE PLACE EST 1, 2 OU 3. La troisieme ne compte que lorsqu'elle est OUVERTE
+ * (`e.trio`) : sinon le salon attendrait un joueur qui n'existe pas et le tour ne
+ * partirait plus jamais. C'est le seul endroit ou le nombre de places se decide. */
+function quelles() {
+  return (P.e && P.e.trio) ? [1, 2, 3] : [1, 2];
+}
+
+/** La place demandee par un client, bornee : un corps bavard ne s'offre pas la place 3
+ *  quand elle est fermee — il jouerait le Pokemon de la machine. */
+function place(v) {
+  const n = Math.round(+v || 0);
+  if (n === 2) return 2;
+  if (n === 3 && P.e && P.e.trio) return 3;
+  return 1;
+}
+
 function absents() {
   const ici = places();
   const t = Date.now();
-  return [1, 2].filter((n) => !ici.has(n) && t - (P.vus[n] || 0) > ABSENT);
+  return quelles().filter((n) => !ici.has(n) && t - (P.vus[n] || 0) > ABSENT);
 }
 
 /* -------------------------------------------------------------------- le monde --- */
@@ -383,7 +399,7 @@ async function route(req, res) {
   // cote serveur — Node le parle nativement — et que le sens montant, une intention
   // toutes les quelques secondes, tient largement dans un POST.
   if (req.method === 'GET' && p === '/api/flux') {
-    const j = u.searchParams.get('j') === '2' ? 2 : 1;
+    const j = place(u.searchParams.get('j'));
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
@@ -393,6 +409,14 @@ async function route(req, res) {
     const c = { res, j };
     P.clients.add(c);
     P.vus[j] = Date.now();
+    /* LE RENFORT EST LA : LE MONDE REPART. La pause attend quelqu'un, pas une horloge —
+     * c'est l'arrivee de la place 3 qui la leve, et rien d'autre. Diffuse plus bas avec
+     * l'etage, donc les deux autres ecrans l'apprennent dans la foulee. */
+    if (j === 3 && P.e && P.ctx.djTrioPrend && P.ctx.djTrioPrend(P.e)) {
+      P.e.bat = Date.now();
+      rythme();
+      diffuse(false);
+    }
     // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
     // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
     /* L'ECRAN D'ATTENTE DIT OU L'ON EN EST — donc il doit le relire. Entre deux parties en
@@ -479,7 +503,7 @@ async function route(req, res) {
   if (req.method === 'POST' && p === '/api/hub') {
     if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
     const d = await corps(req);
-    const j = +d.j === 2 ? 2 : 1;
+    const j = place(d.j);
     P.vus[j] = Date.now();
     try {
       if (d.quoi === 'part') {
@@ -519,7 +543,7 @@ async function route(req, res) {
   // vide est comblee par la machine, plus bas.
   if (req.method === 'POST' && p === '/api/choix') {
     const d = await corps(req);
-    const j = +d.j === 2 ? 2 : 1;
+    const j = place(d.j);
     P.vus[j] = Date.now();
     if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
     try {
@@ -539,7 +563,7 @@ async function route(req, res) {
    * vient de repondre doit se refermer. */
   if (req.method === 'POST' && p === '/api/attaques') {
     const d = await corps(req);
-    const j = +d.j === 2 ? 2 : 1;
+    const j = place(d.j);
     P.vus[j] = Date.now();
     if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
     try {
@@ -584,7 +608,7 @@ async function route(req, res) {
     if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
     let d = {};
     try { d = await corps(req); } catch (e) { d = {}; }
-    const j = +d.j === 2 ? 2 : 1;
+    const j = place(d.j);
     P.vus[j] = Date.now();
     try {
       if (DUO.bulle(P.ctx, P.e, j, d)) diffuse(false);
@@ -593,6 +617,28 @@ async function route(req, res) {
       return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
     }
     return envoieJson(res, 200, { ok: true });
+  }
+
+  /* LA TROISIEME PLACE. Comme `/api/bulle` et `/api/hub` : ce n'est pas une intention de
+   * tour, ca marche monde arrete, et on diffuse tout de suite — les deux autres ecrans
+   * doivent voir la pause tomber a la seconde ou elle tombe.
+   *
+   * N'IMPORTE LAQUELLE DES DEUX PLACES PEUT INVITER : ce n'est pas une decision de chef.
+   * La troisieme, elle, ne peut pas se refermer toute seule (403) — elle se leverait de
+   * table en emportant la chaise. */
+  if (req.method === 'POST' && p === '/api/trio') {
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    const d = await corps(req);
+    const j = place(d.j);
+    P.vus[j] = Date.now();
+    if (j === 3) return envoieJson(res, 403, { error: 'la troisieme place ne se referme pas elle-meme' });
+    try {
+      if (DUO.trio(P.ctx, P.e, j, d)) { rythme(); diffuse(false); }
+    } catch (e) {
+      const rendue = casse('la troisieme place', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
+    }
+    return envoieJson(res, 200, { ok: true, trio: !!P.e.trio });
   }
 
   // LE RYTHME SE CHANGE A DEUX. N'importe lequel des deux ecrans peut repasser en tour

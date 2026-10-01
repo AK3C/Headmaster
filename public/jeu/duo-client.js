@@ -58,6 +58,9 @@ var DUO_FIN_ATTENTE = 2500;
 (function () {
   var q = new URLSearchParams(location.search);
   if (q.get('j') === '1') DUO_PLACE = 1;
+  // LA TROISIEME PLACE : le renfort tient la RECRUE, celle que la machine menait jusqu'ici.
+  // Le salon refuse `j=3` tant qu'elle n'est pas ouverte, et sert alors la place 1.
+  else if (q.get('j') === '3') DUO_PLACE = 3;
 }());
 
 /* ------------------------------------------------------------------ l'arrivee ---- */
@@ -176,6 +179,10 @@ function duoApplique(b, complet) {
   e.ville = b.ville ? 1 : 0;
   // L'ARENE ET SON COFFRE : deux champs, et le reste du bulletin fait le travail — la
   // salle du gardien est une carte comme une autre, c'est bien tout l'interet.
+  // LA TROISIEME PLACE ET LA PAUSE : deux drapeaux, et sans eux l'ecran continuerait de
+  // proposer ses quatre attaques sur un monde arrete.
+  e.trio = b.trio ? 1 : 0;
+  e.pause = b.pause ? 1 : 0;
   e.arene = b.arene ? 1 : 0;
   e.coffre = b.coffre || null;
   if (b.comptoir) { e.comptoir = b.comptoir; e.comptoir.t0 = ici - (b.comptoir.age || 0); }
@@ -405,6 +412,39 @@ function duoBulle(d) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(Object.assign({ j: DUO_PLACE }, d)),
+  }).catch(function () {});
+}
+
+/** L'ADRESSE DE CETTE PAGE, place 3. Toujours la meme : c'est le salon ou l'on est deja,
+ *  avec `?j=3`. On la fabrique depuis `location` plutot que de la demander — la page est
+ *  SERVIE par le salon, elle connait donc son adresse mieux que quiconque. */
+function duoLien3() {
+  /* TOLERANTE A UN `location` INCOMPLET : le faux DOM des bancs n'en a pas de vrai, et
+   * une fonction de l'ecran qui jette emporte la liste des reglages avec elle. On
+   * retombe alors sur le chemin du salon, qui est la meme adresse a l'origine pres. */
+  var l = (typeof location !== 'undefined' && location) || {};
+  var base = String(l.origin || '') + String(l.pathname || '').replace(/\/$/, '');
+  return (base || DUO_BASE || '') + '?j=3';
+}
+
+/** TAPER LA LIGNE COPIE LE LIEN. Rien a dire en retour : il est DEJA sous les yeux,
+ *  c'est la valeur de la ligne qu'on vient de taper. Un message qui repete ce qu'on lit
+ *  est du bruit, et sur un refus du presse-papier (Safari hors geste direct) le lien
+ *  reste de toute facon affiche — il se recopie a la main. */
+function duoLien3Copie() {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(duoLien3()).catch(function () {});
+  }
+}
+
+/** OUVRIR OU REFERMER LA TROISIEME PLACE. C'est le salon qui decide : les trois ecrans
+ *  doivent voir la pause tomber ensemble, et la recrue changer de main au meme instant. */
+function duoTrioBascule() {
+  if (!DUO_PARTIE || !DJ) return;
+  fetch(DUO_BASE + '/api/trio', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ j: DUO_PLACE, on: !DJ.trio }),
   }).catch(function () {});
 }
 
@@ -648,6 +688,25 @@ function djReglages() {
       val: (typeof DJ_EFFETS !== 'undefined' && DJ_EFFETS) ? 'beau — halos et bloom' : 'rapide',
       fait: function () { duoBeauBascule(); } },
   ];
+  /* LA TROISIEME PLACE. N'IMPORTE LAQUELLE DES DEUX PEUT INVITER — ce n'est pas une
+   * decision de chef, c'est inviter quelqu'un. La troisieme, elle, ne se voit pas la
+   * ligne : elle se leverait de table en emportant la chaise (le salon rend 403, mais un
+   * bouton qu'on ne peut pas presser n'a pas a etre affiche).
+   *
+   * LE LIEN EST TOUJOURS LE MEME — c'est l'adresse du salon avec `?j=3`. Il ne s'active
+   * pas, il devient VALIDE : le salon refuse la place 3 tant qu'elle n'est pas ouverte,
+   * et sert alors la place 1. C'est la meme idee que les deux autres liens. */
+  if (DUO_PLACE !== 3) {
+    var ouvert = !!(DJ && DJ.trio);
+    l.push({ nom: '3 JOUEURS',
+      val: ouvert ? (DJ && DJ.pause ? 'en pause — on attend le renfort' : 'la place est prise')
+        : 'ouvrir la place et donner le lien',
+      fait: function () { duoTrioBascule(); } });
+    if (ouvert) {
+      l.push({ nom: 'LIEN DU 3e JOUEUR', val: duoLien3(),
+        fait: function () { duoLien3Copie(); } });
+    }
+  }
   /* QUITTER N'APPARTIENT QU'AU JOUEUR 1, et seulement pendant une descente : lui seul
    * possede l'equipe, lui seul peut en relancer une, et l'ecran de choix n'existe que
    * chez lui. Le donner a l'ami serait lui donner le pouvoir de finir la partie de
@@ -706,17 +765,26 @@ function duoVise(cx, cy) {
   var px = cx - r.left, py = cy - r.top;
   var t, ox, oy;
   if (!DJ.coupe) {
-    var js = (DJ.acteurs || []).filter(function (k) { return k.k === 'joueur'; });
-    var b = js[1] && js[1].pv > 0 ? js[1] : js[0];
     t = djTuileTaille(W, H, false);
-    ox = W / 2 - ((js[0].x + b.x) / 2) * t - t / 2;
-    oy = H / 2 - ((js[0].y + b.y) / 2) * t - t / 2;
+    /* LA VISEE SUIT LA MEME CAMERA QUE LE DESSIN, sans quoi on tape a cote. A la
+     * troisieme place elle est calee sur SON Pokemon (vue pleine, pas de moitie) ; aux
+     * deux autres, au milieu des deux heros, comme a l'arcade. */
+    if (DUO_PLACE === 3) {
+      ox = W / 2 - a.x * t - t / 2;
+      oy = H / 2 - a.y * t - t / 2;
+    } else {
+      var js = (DJ.acteurs || []).filter(function (k) { return k.k === 'joueur'; });
+      var b = js[1] && js[1].pv > 0 ? js[1] : js[0];
+      ox = W / 2 - ((js[0].x + b.x) / 2) * t - t / 2;
+      oy = H / 2 - ((js[0].y + b.y) / 2) * t - t / 2;
+    }
   } else {
     // ECRAN COUPE : chacun sa moitie, et on ne vise que dans la sienne. Pointer chez
     // l'autre ferait partir son propre heros dans une direction tiree d'une camera qui
     // n'est pas la sienne.
     var lv = Math.floor(W / 2);
     var mienne = DUO_PLACE === 1 ? px <= lv : px > lv;
+    if (DUO_PLACE === 3) mienne = true;   // elle n'a pas de moitie : tout l'ecran est a elle
     if (!mienne) return;
     t = djTuileTaille(W, H, true);
     ox = (DUO_PLACE === 1 ? (lv - 1) / 2 : lv + 1 + (W - lv - 1) / 2) - a.x * t - t / 2;
@@ -728,6 +796,11 @@ function duoVise(cx, cy) {
   var d = djDirVers(vx, vy);
   duoEnvoie({ t: 'pas', dx: d[0], dy: d[1] });
 }
+
+/* LA TROISIEME PLACE REGARDE SON PROPRE POKEMON, en vue pleine : l'ecran se coupe entre
+ * les deux HEROS, et le renfort tient la recrue — il n'a pas de cote. L'accroche vit dans
+ * `donjon-rendu.js` et rend `null` partout ailleurs. */
+function djVueSuit() { return DUO_PLACE === 3 ? duoMoi() : null; }
 
 /** Le heros de cette page. */
 function duoMoi() {

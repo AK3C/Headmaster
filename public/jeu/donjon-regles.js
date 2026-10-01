@@ -861,6 +861,68 @@ function djHeros(e) {
 }
 function djAllieIA(a) { return !!(a && a.recrue); }
 
+/* ================================================= LA TROISIEME PLACE ========
+ * A TROIS. L'equipe a toujours eu trois places — deux heros et le Pokemon reveille dans
+ * le donjon (`djEquipe` n'est pas `djHeros`) — mais la troisieme etait TENUE PAR LA
+ * MACHINE : `djPartenaire` decidait pour elle a chaque tour. Y asseoir quelqu'un ne
+ * demande donc pas un troisieme heros, ca demande de RENDRE LES COMMANDES.
+ *
+ * C'est tout ce que `e.trio` veut dire, et c'est pour ca qu'il tient en un drapeau :
+ *   — `djTenuMachine` cesse de repondre oui pour la recrue, donc `djPas` ne decide plus
+ *     a sa place ;
+ *   — `djPret` se met a l'attendre, donc le tour ne part plus sans elle.
+ * Deux lignes, et la place existe. Un troisieme acteur, une troisieme camera et une
+ * troisieme moitie d'ecran auraient ete le meme jeu en trois fois plus de code.
+ *
+ * ET LE MONDE S'ARRETE EN ATTENDANT (`e.pause`). Ouvrir la place pendant une descente
+ * sans arreter le tour, c'est condamner la recrue a ne rien faire pendant les deux
+ * minutes ou le troisieme ouvre son lien — en live, elle resterait plantee sous les coups
+ * pendant deux cent quarante tours. La pause est une REGLE et non un ecran : elle doit
+ * valoir pour l'arbitre, qui ne dessine rien.
+ */
+function djTrioOuvert(e) { return !!(e && e.trio); }
+
+/** Ce heros est-il tenu par la machine ? La recrue l'est — sauf si quelqu'un s'est assis
+ *  a sa place. C'est la seule question, et elle se pose avec l'etat sous la main : les
+ *  deux appelants l'ont, et `djAllieIA(a)` seule ne pouvait pas y repondre. */
+function djTenuMachine(e, a) { return djAllieIA(a) && !djTrioOuvert(e); }
+
+/** LE MONDE EST-IL EN PAUSE ? Posee par la troisieme place le temps qu'on nous rejoigne,
+ *  et par rien d'autre : le menu de l'arcade, lui, n'arrete que SON ecran. */
+function djEnPause(e) { return !!(e && e.pause); }
+
+/**
+ * OUVRIR OU REFERMER LA TROISIEME PLACE. Ouvrir met en pause ; refermer rend la recrue a
+ * la machine ET relache la pause — sinon on resterait arrete pour toujours apres avoir
+ * renonce. C'est le salon qui appelle ca sur demande d'un ecran, et c'est l'arcade qui
+ * l'appelle sur elle-meme quand elle joue en local.
+ */
+function djTrio(e, on) {
+  if (!e) return false;
+  var veut = !!on;
+  if (!!e.trio === veut) return false;
+  e.trio = veut ? 1 : 0;
+  /* LA PAUSE NE SE LEVE PAS TOUTE SEULE A L'OUVERTURE : elle attend que quelqu'un soit
+   * la (`djTrioPrend`). A la fermeture elle tombe, puisque plus personne n'est attendu. */
+  e.pause = veut ? 1 : 0;
+  // LA RECRUE REND SON CHOIX EN CHANGEANT DE MAIN : celui que la machine venait de poser
+  // partirait au premier tour d'apres, et le troisieme joueur verrait son Pokemon faire
+  // un pas qu'il n'a pas demande.
+  var r = djEquipe(e).filter(function (a) { return djAllieIA(a); })[0];
+  if (r) r.choix = null;
+  djDit(e, veut ? 'Troisième place ouverte — le jeu attend un renfort.'
+    : 'Troisième place refermée.', 'bien');
+  return true;
+}
+
+/** QUELQU'UN S'EST ASSIS : le monde repart. Appele quand la place 3 se presente. */
+function djTrioPrend(e) {
+  if (!e || !e.trio || !e.pause) return false;
+  e.pause = 0;
+  djDit(e, 'Le renfort est là — la partie reprend à trois.', 'bien');
+  return true;
+}
+
 /** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
  *  d'un pas de fuite et d'un coup a la fois, donc le moment exact ou chaque case compte.
  *  Au-dela, le ralenti ne protege de rien et ne fait qu'allonger la marche. */
@@ -976,8 +1038,11 @@ function djPret(e) {
    * tenue par la machine : l'attendre ici suspendrait le tour pour toujours, personne
    * n'allant jamais poser son choix. C'est `djPas` qui decide pour elle, au moment ou le
    * tour part — donc sur l'etat d'avant le tour, comme un second joueur. */
+  // EN PAUSE, RIEN NE PART. C'est une regle et non un ecran : la troisieme place ouverte
+  // arrete le monde pour tout le monde, y compris pour l'arbitre qui ne dessine rien.
+  if (djEnPause(e)) return false;
   var vivants = e.acteurs.filter(function (a) {
-    return a.k === 'joueur' && a.pv > 0 && !djAllieIA(a);
+    return a.k === 'joueur' && a.pv > 0 && !djTenuMachine(e, a);
   });
   if (!vivants.length) return false;
   return vivants.every(function (a) { return !!a.choix; });
@@ -1111,7 +1176,7 @@ function djPas(e) {
    * sur l'etat d'AVANT le tour, comme un second joueur — pas apres avoir vu jouer le
    * heros. */
   joueurs.forEach(function (a) {
-    if (a.choix || !djAllieIA(a)) return;
+    if (a.choix || !djTenuMachine(e, a)) return;
     a.choix = djPartenaire(e, a);
   });
   djEchange(e);

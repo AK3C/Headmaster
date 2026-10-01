@@ -1121,9 +1121,32 @@ function jsonAmont(chemin) {
      * distance : halos, rayons et particules sont dessines par CE navigateur. L'ami etait
      * donc le seul a ne pas pouvoir les couper, c'est-a-dire celui dont on ne connait pas
      * la machine. */
-    ok('la liste de l ami : son, rythme, image, quitter',
+    ok('la liste de l ami : son, rythme, image, 3 joueurs, quitter',
       page.djReglages().map((r) => r.nom).join(' · '),
-      'SON · RYTHME · IMAGE · QUITTER LA DESCENTE');
+      'SON · RYTHME · IMAGE · 3 JOUEURS · QUITTER LA DESCENTE');
+    /* LA TROISIEME PLACE : le bouton est la, et le LIEN n'apparait qu'une fois la place
+     * ouverte. Une ligne qui montrerait une adresse avant qu'elle serve, c'est une
+     * promesse qu'on ne tient pas — le salon refuse `j=3` tant que la place est fermee. */
+    {
+      const noms = () => page.djReglages().map((r) => r.nom).join(' · ');
+      ok('... et le lien du 3e n apparait qu une fois la place ouverte',
+        noms().indexOf('LIEN DU 3e JOUEUR') < 0, true);
+      page.DJ.trio = 1;
+      ok('... place ouverte, il s affiche',
+        noms().indexOf('LIEN DU 3e JOUEUR') >= 0, true);
+      const lien = page.djReglages().filter((r) => r.nom === 'LIEN DU 3e JOUEUR')[0].val;
+      ok('... et c est TOUJOURS le meme : le salon ou l on est, en ?j=3',
+        /\?j=3$/.test(lien), true);
+      /* ET LA TROISIEME PLACE NE SE VOIT PAS LA LIGNE : elle se leverait de table en
+       * emportant la chaise. Le salon rend 403, mais un bouton qu'on ne peut pas presser
+       * n'a pas a etre affiche. */
+      const moi = page.DUO_PLACE;
+      page.DUO_PLACE = 3;
+      ok('... et le renfort ne peut pas refermer sa propre place',
+        page.djReglages().map((r) => r.nom).join(' · ').indexOf('3 JOUEURS') < 0, true);
+      page.DUO_PLACE = moi;
+      page.DJ.trio = 0;
+    }
     /* ET LA BASCULE EST BIEN CELLE DU RENDU : c'est `DJ_EFFETS` qu'elle retourne, celui
      * que `djDessine` lit a chaque image — pas une copie locale qui ne piloterait rien. */
     {
@@ -1486,6 +1509,56 @@ function jsonAmont(chemin) {
     for (let i = 0; i < 10; i++) dix.push(c2.djIA(e2, monstre));
     ok('avec de quoi frapper, il frappe', dix.every((d) => d.t === 'attaque'), true);
     ok('... et jamais avec une attaque vide', dix.every((d) => d.i === 1), true);
+  }
+
+  /* ------------------------------------------- LA TROISIEME PLACE, EN LIGNE ------
+   *
+   * Le salon est le seul a pouvoir en decider : les trois ecrans doivent voir la pause
+   * tomber ensemble et la recrue changer de main au meme instant. Ce qui se verifie ici,
+   * et nulle part ailleurs : qui a le droit d'ouvrir, ce que le bulletin en dit, et que
+   * la place 3 ne compte QUE lorsqu'elle est ouverte.
+   */
+  {
+    const DUO4 = require('../lib/duo');
+    const c4 = DUO4.charge();
+    const e4 = {
+      carte: { w: 12, h: 12, mur: new Uint8Array(144), salles: [] },
+      liquide: new Set(), acteurs: [], journal: [], flottants: [], coups: [], traits: [],
+      tour: 0, etage: 1, escalier: { x: -9, y: -9 },
+    };
+    const h = (n, recrue) => ({ k: 'joueur', joueur: n, pv: 20, pvMax: 20, x: n, y: 1,
+      nom: 'H' + n, espece: 'pousse', moves: [], recrue: !!recrue });
+    e4.acteurs = [h(1), h(2), h(3, true)];
+    c4.DJ = e4;
+    // FERMEE, LA TROISIEME PLACE N'EST PAS ATTENDUE : la recrue est a la machine.
+    e4.acteurs[0].choix = { t: 'attend' };
+    e4.acteurs[1].choix = { t: 'attend' };
+    ok('place fermee, le salon ne l attend pas', DUO4.pretsSauf(e4, []), true);
+    // N'IMPORTE LAQUELLE DES DEUX PEUT INVITER : ce n'est pas une decision de chef.
+    ok('le joueur 2 peut ouvrir la place', DUO4.trio(c4, e4, 2, { on: true }), true);
+    ok('... le monde est en pause', [e4.trio, e4.pause], [1, 1]);
+    ok('... et en pause, personne n est pret', DUO4.pretsSauf(e4, []), false);
+    // LA TROISIEME NE SE REFERME PAS ELLE-MEME : elle se leverait de table en emportant
+    // la chaise. Le salon rend 403 sur la route ; la regle, elle, refuse tout court.
+    ok('la troisieme place ne se referme pas elle-meme',
+      DUO4.trio(c4, e4, 3, { on: false }), false);
+    c4.djTrioPrend(e4);
+    ok('le renfort arrive, la pause tombe et il est attendu',
+      [e4.pause, DUO4.pretsSauf(e4, [])], [0, false]);
+    e4.acteurs[2].choix = { t: 'attend' };
+    ok('... il choisit, le tour peut partir', DUO4.pretsSauf(e4, []), true);
+    // ABSENT, IL EST COMBLE PAR LA MACHINE comme les deux autres : une place ouverte que
+    // personne ne tient ne doit pas suspendre le donjon.
+    e4.acteurs[2].choix = null;
+    ok('... et absent, il est compte comme absent', DUO4.pretsSauf(e4, [3]), true);
+    /* ET LE BULLETIN LE PORTE. Deux drapeaux, et sans eux un ecran continuerait de
+     * proposer ses quatre attaques sur un monde arrete, sans savoir pourquoi plus rien
+     * ne bouge. */
+    const b4 = DUO4.etat(e4, false, null);
+    ok('la troisieme place et la pause voyagent', [b4.trio, b4.pause], [1, 0]);
+    DUO4.trio(c4, e4, 1, { on: false });
+    ok('refermer rend la recrue a la machine et leve la pause',
+      [e4.trio, e4.pause, DUO4.pretsSauf(e4, [])], [0, 0, true]);
   }
 
   /* --------------------------------------------- LES BULLES DE TEXTE EN LIGNE ----

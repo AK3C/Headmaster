@@ -228,10 +228,19 @@ function djDessine() {
   var tPlein = djTuileTaille(W, H, false);
   var demi = Math.max(5, Math.floor(W / tPlein / 2) - 1);
   var vivants = js.filter(function (a) { return a.pv > 0; });
-  DJ.coupe = (vivants.length === 2)
+  /* LA TROISIEME PLACE N'A PAS DE MOITIE D'ECRAN. L'ecran se coupe entre les deux heros
+   * (`djSepare`) : le renfort, lui, est la recrue — il n'a pas de cote. Il regarde donc
+   * la vue PLEINE, calee sur son propre Pokemon. C'est l'accroche `djVueSuit`, redefinie
+   * par `duo-client.js` quand il tient la place 3 ; partout ailleurs elle rend `null` et
+   * rien ne change. */
+  var seul = (typeof djVueSuit === 'function') ? djVueSuit() : null;
+  DJ.coupe = (!seul && vivants.length === 2)
     ? djSepare(j1.x, j1.y, j2.x, j2.y, Math.min(demi, DJ_SEUIL), DJ.coupe) : false;
 
-  if (!DJ.coupe) {
+  if (seul) {
+    var as = djOu(seul);
+    djVueRend(g, 0, 0, W, H, as[0], as[1], tPlein, [seul]);
+  } else if (!DJ.coupe) {
     var cx = (j1.pv > 0 ? j1 : j2), cy = (j2 && j2.pv > 0 ? j2 : j1);
     // LA CAMERA SUIT LE PAS, PAS LA CASE. `djOu` rend la position interpolee : sans
     // elle, le decor sautait d'une case a l'autre sous un personnage qui, lui, glissait.
@@ -279,6 +288,11 @@ function djDessine() {
 /** Par defaut tout est jouable et rien ne part : chaque ecran redefinit ces deux-la. */
 function djTenuParIA() { return false; }
 function djPoseChoix() {}
+
+/** DE QUI CET ECRAN SUIT-IL LE PAS ? `null` = les deux heros, comme a l'arcade — c'est la
+ *  reponse partout sauf a la troisieme place, qui n'a pas de moitie d'ecran et regarde
+ *  donc la vue pleine calee sur son propre Pokemon. */
+function djVueSuit() { return null; }
 
 /**
  * TAPER L'ECRAN PENDANT UNE CEREMONIE LA PASSE — et c'est une ACCROCHE, comme les deux
