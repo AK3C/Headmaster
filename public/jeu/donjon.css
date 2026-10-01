@@ -707,14 +707,24 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
   background:linear-gradient(180deg,#f3ebd8 0%,#e3d9c0 100%);border:3px solid #17233a;
   border-radius:12px;padding:6px 8px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
 #djSac .haut{display:flex;align-items:center;gap:8px;flex:none}
-#djSac .haut span{font:800 11px/1 var(--mono);letter-spacing:.1em;color:#17233a;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* LE TITRE PREND LA PLACE QUI RESTE, et c'est ce qui tient la rangee : les boutons du
+   haut vont et viennent (« vendre » n'existe qu'au comptoir, « pour » qu'avec un
+   partenaire joue par la machine), et un `margin-left:auto` pose sur l'un d'eux sautait
+   avec lui. */
+#djSac .haut span{flex:1 1 auto;min-width:0;font:800 11px/1 var(--mono);letter-spacing:.1em;
+  color:#17233a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #djSac .haut button{flex:none;height:24px;padding:0 10px;border-radius:7px;
   border:2px solid #17233a;background:#fbf6e8;color:#17233a;
   font:700 10px/1 var(--mono);cursor:pointer}
-#djSac .haut #djSacV{margin-left:auto;letter-spacing:.08em}
+#djSac .haut #djSacV{letter-spacing:.08em}
 #djSac .haut #djSacV.vend{background:#e0c24a}
-#djSac .haut #djSacV[hidden]{display:none}
+#djSac .haut button[hidden]{display:none}
+/* JETER EST LE SEUL GESTE DU SAC QUI LAISSE QUELQUE CHOSE DERRIERE SOI : arme, il est
+   ROUGE, comme la modale qui detruit. On ne confond pas « poser » et « croquer » au
+   moment ou le doigt tombe sur la case. */
+#djSac .haut #djSacJ.on{background:#c0433a;border-color:#8e2f2f;color:#fbf6e8}
+/* ... et « pour le partenaire » prend le violet du dormeur — celui qu'on va chercher. */
+#djSac .haut #djSacP.on{background:#8a7ad6;border-color:#6b5bb5;color:#fbf6e8}
 /* L'ARDOISE, en haut a droite de la case. Un objet non paye ressemble a un objet paye :
    c'est ce qui fait qu'on sort de la boutique sans y penser, et qu'on se retrouve
    poursuivi par un Kecleon de niveau equipe + 5 sans comprendre pourquoi. */
