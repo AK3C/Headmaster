@@ -1964,8 +1964,9 @@ function djFinEtage(e) {
 
 /* ============================================== LE REPOS DE L'ESCALIER =====
  * LE SEUL ENDROIT OU L'ON SE REFAIT. Il n'y a plus un point de vie qui revienne avec
- * les tours : descendre un etage rend **20 % de la vie max** et **20 % des PP de
- * CHAQUE attaque** (`DJ_REPOS_PV`, `DJ_REPOS_PP`). Trois choses que ca change, et
+ * les tours : descendre un etage rend **10 % de la vie max** — 20 % au porteur du
+ * Grelot de Soin, qui double cette part — et **20 % des PP de CHAQUE attaque**
+ * (`DJ_REPOS_PV`, `DJ_REPOS_PP`, `djTenuRepos`). Trois choses que ca change, et
  * c'est pour elles qu'on l'a fait :
  *   - le soin se MERITE. On ne l'obtient plus en se plantant dans un couloir vide a
  *     passer le tour trente fois, mais en descendant — c'est-a-dire en prenant le
@@ -1978,7 +1979,7 @@ function djFinEtage(e) {
  *
  * TROIS PIEGES, tous payes une fois :
  *   - ON NE SOIGNE PAS UN MORT. Un heros tombe remonte a 30 % (plus bas dans `djPose`)
- *     parce qu'il est K.O. ; lui ajouter 20 % AVANT le ferait passer a `pv > 0` et il
+ *     parce qu'il est K.O. ; lui ajouter sa part AVANT le ferait passer a `pv > 0` et il
  *     perdrait sa reprise — soit un K.O. moins bien traite qu'une egratignure. Le repos
  *     ne regarde que ceux qui tiennent debout.
  *   - LE PREMIER ETAGE N'EST PAS UN REPOS. `djPose` fabrique aussi l'etage d'ARRIVEE,
@@ -2052,7 +2053,16 @@ function djFlotte(e, a, texte, couleur, quand, dy, gros) {
  * `quand` peut etre dans le futur : c'est ainsi que les coups d'un meme tour se jouent
  * l'un apres l'autre au lieu de tous ensemble.
  */
-var DJ_REPOS_PV = 0.20;     // l'escalier rend 20 % de la vie max, sans objet tenu
+/* L'ESCALIER REND 10 % DE LA VIE MAX — et 20 % au porteur du Grelot, qui DOUBLE cette
+ * part (`djTenuRepos`). C'etait 20 % a l'ecriture du repos (1er octobre 2026), ramene a
+ * 10 le meme jour : a 20 %, cinq etages rendaient une barre de vie entiere et l'on
+ * arrivait au gardien plein a chaque fois — le repos effacait l'etage qu'on venait de
+ * jouer au lieu de l'adoucir. A 10 %, un donjon de dix etages rend neuf fois 10 % : de
+ * quoi encaisser la longueur sans annuler les degats pris.
+ * LES PP RESTENT A 20 % : ce n'est pas la meme monnaie. La vie se rachete au sac
+ * (baies, boutique), les PP ne se rechargent que par la Baie Lechi, qui est rare — un
+ * repertoire vide est une impasse, pas une blessure. */
+var DJ_REPOS_PV = 0.10;     // l'escalier rend 10 % de la vie max, 20 % avec le Grelot
 var DJ_REPOS_PP = 0.20;     // ... et 20 % des PP de CHAQUE attaque
 var DJ_ELAN = 420;          // la duree d'un coup, en millisecondes
 var DJ_CADENCE = 280;       // ce qui separe deux coups d'un meme tour
@@ -3592,7 +3602,7 @@ var DJ_OBJETS = {
   bandeau: { f: 'tenu', nom: 'Bandeau de Puissance', col: '#c0433a', d: '+10 % de dégâts donnés' },
   ceinture: { f: 'tenu', nom: 'Ceinture de Défense', col: '#4a7fb5', d: '−10 % de dégâts reçus' },
   echarpe: { f: 'tenu', nom: 'Écharpe', col: '#d29922', d: '+20 % sur un type' },
-  grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: 'double les PV rendus à l’escalier' },
+  grelot: { f: 'tenu', nom: 'Grelot de Soin', col: '#8fbf8a', d: '20 % de PV à l’escalier au lieu de 10' },
   // SA COULEUR EST CELLE DU NOMBRE CRITIQUE (`#fff3a0`, dans `djFrappe`) : on reconnait
   // l'objet au ras du sol a ce qu'il fait, sans avoir a marcher dessus pour le lire.
   griffe: { f: 'tenu', nom: 'Griffe Rasoir', col: '#fff3a0', d: 'deux fois plus de critiques' },

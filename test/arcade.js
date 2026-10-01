@@ -4535,8 +4535,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
 
     /* ======================================= LE REPOS DE L'ESCALIER ====
-     * Plus un point de vie ne revient avec les tours : descendre rend 20 % de la vie max
-     * et 20 % des PP de chaque attaque. On mesure les deux sur un vrai `djPose`, et
+     * Plus un point de vie ne revient avec les tours : descendre rend 10 % de la vie max
+     * (20 % avec le Grelot) et 20 % des PP de chaque attaque. Les deux parts se lisent
+     * dans `DJ_REPOS_PV` / `DJ_REPOS_PP`, et les controles de COMPORTEMENT les relisent
+     * au lieu de recopier leur valeur : la part de vie a deja bouge une fois (20 % ->
+     * 10 % le 1er octobre 2026, le jour meme de son ecriture), et un banc qui l'ecrirait
+     * en dur partout tomberait en dix endroits au prochain reglage sans rien apprendre.
+     * Les deux chiffres sont donc epingles UNE SEULE FOIS, juste en dessous — c'est un
+     * choix d'Antoine, pas une consequence du code, et c'est a ce titre qu'il merite un
+     * fil de detente plutot qu'une deduction. Pour le reste on mesure la REGLE — et
      * surtout les deux bords qui annuleraient la regle sans qu'on le voie — le mort
      * qu'on soignerait a la place de le relever, et l'attaque a 5 PP qui ne reprendrait
      * jamais rien par l'arrondi.
@@ -4546,6 +4553,17 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       const e = { graine: 71, etage: 2, tour: 0, journal: [], flottants: [], coups: [],
         traits: [], types: {}, palier: 1, acteurs: [h] };
       ctx.djPose(e, 2);
+      /* LES DEUX CHIFFRES, EPINGLES ICI ET NULLE PART AILLEURS. 10 % de vie — 20 % avec
+       * le Grelot, qui double — et 20 % de PP. A 20 % de base, cinq etages rendaient une
+       * barre entiere et l'on arrivait plein au gardien : le repos effacait l'etage au
+       * lieu de l'adoucir. */
+      ok('l escalier rend 10 % de la vie max et 20 % des PP',
+        'vie ' + Math.round(ctx.DJ_REPOS_PV * 100) + ' % · PP '
+          + Math.round(ctx.DJ_REPOS_PP * 100) + ' % · avec le grelot '
+          + Math.round(ctx.djTenuRepos({ tenu: { t: 'grelot' } }) * 100) + ' %',
+        Math.abs(ctx.DJ_REPOS_PV - 0.10) < 1e-9 && Math.abs(ctx.DJ_REPOS_PP - 0.20) < 1e-9
+          && Math.abs(ctx.djTenuRepos({ tenu: { t: 'grelot' } }) - 0.20) < 1e-9);
+
       // ON N'ATTEND PLUS SON SOIN : trente tours plantes dans un couloir ne rendent rien.
       h.pv = 20;
       const assis = h.pv;
@@ -4556,7 +4574,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       h.pv = Math.max(1, h.pvMax - 60);
       const avantPv = h.pv;
       ctx.djPose(e, 3);
-      ok('un etage neuf rend 20 % de la vie max',
+      ok('un etage neuf rend la part de vie max de DJ_REPOS_PV',
         avantPv + ' -> ' + h.pv + ' sur ' + h.pvMax
           + ' (attendu +' + Math.round(h.pvMax * ctx.DJ_REPOS_PV) + ')',
         h.pv - avantPv === Math.round(h.pvMax * ctx.DJ_REPOS_PV));
@@ -4581,14 +4599,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... mais il ne depasse jamais la vie max',
         h.pv + ' / ' + h.pvMax, h.pv === h.pvMax);
 
-      /* LES PP : 20 % DU MAXIMUM DE CHAQUE ATTAQUE, un au minimum. Une attaque a 5 PP
+      /* LES PP : LA PART DU MAXIMUM DE CHAQUE ATTAQUE, un au minimum. Une attaque a 5 PP
        * (Seisme, Ultralaser) donne 1 par arrondi ; sans le plancher elle rendrait 0 et
        * ne reprendrait JAMAIS rien. */
       h.pv = h.pvMax - 1;
       h.moves = [{ nom: 'Charge', pp: 35, reste: 0 }, { nom: 'Séisme', pp: 5, reste: 0 },
         { nom: 'Vive-Attaque', pp: 30, reste: 30 }];
       ctx.djPose(e, 5);
-      ok('un etage neuf rend 20 % des PP de CHAQUE attaque',
+      ok('un etage neuf rend la part de PP de CHAQUE attaque',
         h.moves.map((m) => m.nom + ' ' + m.reste + '/' + m.pp).join(' · '),
         h.moves[0].reste === Math.round(35 * ctx.DJ_REPOS_PP) && h.moves[1].reste === 1
           && h.moves[2].reste === 30);
@@ -4604,7 +4622,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       h.tenu = null;
 
       /* ON NE SOIGNE PAS UN MORT : il remonte a 30 %, ce qui est PLUS que le repos. Lui
-       * donner ses 20 % d'abord le ferait passer a `pv > 0` et il perdrait sa reprise —
+       * donner sa part d'abord le ferait passer a `pv > 0` et il perdrait sa reprise —
        * un K.O. moins bien traite qu'une egratignure. */
       h.pv = 0;
       ctx.djPose(e, 7);

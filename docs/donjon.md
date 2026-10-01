@@ -305,15 +305,24 @@ A lire avant de toucher a `public/jeu/*.js`.
   **attendant**. La bonne reponse a une equipe entamee etait donc de se planter dans un
   couloir vide et de passer le tour trente fois — ca ne se joue pas, et ca retirait son
   sens a tout le sac (baies, Grelot, boutique). Descendre un etage rend desormais
-  **20 % de la vie max** et **20 % des PP de CHAQUE attaque**. Trois effets, et c'est
+  **10 % de la vie max** — 20 % au porteur du Grelot, qui double cette part — et
+  **20 % des PP de CHAQUE attaque**. Trois effets, et c'est
   pour eux qu'on l'a fait : le soin se **merite** (il se paie d'un etage de plus, donc
   d'un risque) ; les PP redeviennent un budget d'**etage** et non de descente, donc on
   peut depenser sa grosse attaque sans la regretter pendant huit etages ; et un donjon
   **long** n'est plus une mort lente, ou la seule courbe possible descendait.
+  **LA PART DE VIE A ETE 20 % PENDANT UNE HEURE**, le temps de la mesurer : cinq etages
+  rendaient alors une barre ENTIERE, on arrivait plein au gardien, et le repos effacait
+  l'etage qu'on venait de jouer au lieu de l'adoucir. A 10 %, dix etages rendent neuf
+  fois 10 % — de quoi encaisser la longueur sans annuler les degats pris.
+  **ET LES PP, EUX, SONT RESTES A 20 %** : ce n'est pas la meme monnaie. La vie se
+  rachete au sac (baies, boutique) ; les PP ne se rechargent que par la **Baie Lechi**,
+  qui est rare — un repertoire vide est une impasse, pas une blessure, et une impasse ne
+  se dose pas, elle se debloque. Les deux chiffres ne bougeront donc jamais ensemble.
   Quatre pieges, tous payes une fois :
   - **ON NE SOIGNE PAS UN MORT.** Un heros tombe remonte a **30 %** plus bas dans
-    `djPose` ; lui donner ses 20 % AVANT le ferait passer a `pv > 0`, la reprise ne se
-    declencherait plus, et il repartirait a 20 % — un K.O. moins bien traite qu'une
+    `djPose` ; lui donner sa part AVANT le ferait passer a `pv > 0`, la reprise ne se
+    declencherait plus, et il repartirait a 10 % — un K.O. moins bien traite qu'une
     egratignure. `djRepos` ne regarde que ceux qui tiennent debout.
   - **LE PREMIER ETAGE N'EST PAS UN REPOS.** `djPose` fabrique aussi l'etage d'ARRIVEE,
     ou l'on debarque soigne. Le plancher a `pv < pvMax` suffit cote chiffres, mais le
@@ -858,7 +867,7 @@ A lire avant de toucher a `public/jeu/*.js`.
     coup et rien sur un gros, comme pour le type et la meteo. Le **Grelot de Soin** a
     change de sens le 1er octobre 2026 en meme temps que le repos : il raccourcissait la
     regeneration au tour, qui n'existe plus, et il **double** desormais la part de vie
-    que l'escalier rend (40 % au lieu de 20). Un objet dont la mecanique disparait doit
+    que l'escalier rend (20 % au lieu de 10). Un objet dont la mecanique disparait doit
     en recevoir une autre le jour meme — sinon il reste au tirage et ne fait RIEN, ce que
     la feuille d'objectifs interdit nommement.
   - **`e.sac` et `e.sol` voyagent a CHAQUE tour**, pas dans le bulletin complet : ils
