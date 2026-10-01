@@ -2649,6 +2649,55 @@ window.addEventListener('message', (e) => {
   try { Promise.resolve(deposePile(false)).then(rendu, rendu); } catch (err) { rendu(); }
 });
 
+/* COUCHER LE CRAYON REPLIE LA CONSOLE.
+ *
+ * Meme geste que dans le carnet, ou le stylo couche gomme : passe 60 degres d'ecart a
+ * la verticale, le contact ne JOUE plus, il range la fenetre — et comme replier met le
+ * jeu en pause (voir plus haut), on repose la manette d'un seul mouvement, sans viser
+ * le trait de trente pixels du bandeau.
+ *
+ * Trois points qui ne se devinent pas :
+ *   — en phase de CAPTURE, et le geste est avale (`stopPropagation`) : sinon le donjon
+ *     recoit le meme contact et joue un coup au moment ou l'on range ;
+ *   — l'inclinaison n'arrive qu'AU CONTACT (au survol, Safari rend π/2 pile, soit la
+ *     valeur par defaut de la spec, soit rien) : c'est donc bien au `pointerdown`
+ *     qu'on decide, et un crayon promene au-dessus de l'ecran ne replie rien ;
+ *   — ouverte SEULE (`/arcade.html` dans un onglet), il n'y a pas de fenetre a
+ *     replier : on ne touche a rien, et surtout on n'avale pas le geste de jeu.
+ */
+const ARC_COUCHE = 60;
+
+/** L'ecart a la VERTICALE en degres : 0 = mine droite, 90 = crayon a plat. Deux
+ *  sources, aucune garantie — `altitudeAngle` quand le navigateur le remplit, les
+ *  vieux `tiltX`/`tiltY` derives sinon (formule de la spec Pointer Events). */
+function arcInclinaison(ev) {
+  if (!ev) return null;
+  const nb = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  let alt = nb(ev.altitudeAngle);
+  if (alt === null) {
+    const tx = nb(ev.tiltX), ty = nb(ev.tiltY);
+    if (tx === null || ty === null) return null;
+    if (Math.abs(tx) >= 90 || Math.abs(ty) >= 90) alt = 0;
+    else alt = Math.atan(1 / Math.hypot(Math.tan(tx * Math.PI / 180), Math.tan(ty * Math.PI / 180)));
+  }
+  return 90 - alt * 180 / Math.PI;
+}
+
+/** Ce contact-la range-t-il la console ? */
+function arcCrayonCouche(ev) {
+  if (!ev || ev.pointerType !== 'pen') return false;
+  const d = arcInclinaison(ev);
+  return d !== null && d > ARC_COUCHE;
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (window.parent === window) return;        // page ouverte seule : aucune fenetre
+  if (!arcCrayonCouche(e)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  try { window.parent.postMessage({ pd: 'arcade-plie' }, '*'); } catch (err) {}
+}, true);
+
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if ($('#pause').classList.contains('on')) return;   // echap ferme d'abord la pause

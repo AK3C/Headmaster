@@ -8070,6 +8070,46 @@ function arcReplie(on) {
   arcPose(); arcEcris();
 }
 
+/**
+ * REPLIER PARCE QU'ON A COUCHE LE CRAYON — demande par le cadre, ou vue ici.
+ *
+ * Declaree a part pour deux raisons : le cadre la demande par `postMessage` (son
+ * contact ne nous parvient pas, un iframe garde ses evenements), et une fonction
+ * nommee se verifie, la ou un `window.addEventListener('message')` ne s'appelle pas
+ * depuis un banc.
+ *
+ * Elle ne BASCULE pas : elle replie. Coucher le crayon est le geste de celui qui range
+ * sa manette — rouvrir se fait a la poignee, comme avant.
+ */
+function arcPliDemande() {
+  if (!ARCADE_MIN) arcReplie(true);
+}
+
+/** L'ecart a la VERTICALE en degres (0 = mine droite, 90 = crayon a plat), pour le
+ *  geste ci-dessus quand le crayon se pose sur la console HORS du cadre — son bandeau,
+ *  ses bords. La page du jeu a la sienne (`arcInclinaison`) : deux documents, deux
+ *  copies, et c'est `docs/arcade.md` qui tient les deux ensemble. */
+function arcInclinaisonDe(ev) {
+  if (!ev || ev.pointerType !== 'pen') return null;
+  const nb = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  let alt = nb(ev.altitudeAngle);
+  if (alt === null) {
+    const tx = nb(ev.tiltX), ty = nb(ev.tiltY);
+    if (tx === null || ty === null) return null;
+    if (Math.abs(tx) >= 90 || Math.abs(ty) >= 90) alt = 0;
+    else alt = Math.atan(1 / Math.hypot(Math.tan(tx * Math.PI / 180), Math.tan(ty * Math.PI / 180)));
+  }
+  return 90 - alt * 180 / Math.PI;
+}
+
+/** Le crayon pose sur la console, bien couche : on range. */
+function arcCoucheIci(ev) {
+  const d = arcInclinaisonDe(ev);
+  if (d === null || d <= 60) return false;
+  arcPliDemande();
+  return true;
+}
+
 /** Donner le clavier a la console, ou le reprendre. */
 function arcClavier(on) {
   ARCADE_CLAV = !!on;
@@ -8256,6 +8296,9 @@ function dansArcade(n) {
   if (document.addEventListener) {
     document.addEventListener('pointerdown', (e) => {
       const dedans = dansArcade(e.target);
+      // le crayon couche pose SUR la console la replie — le bandeau et les bords, le
+      // cadre ayant le sien (il nous l'annonce par `postMessage`)
+      if (dedans && arcCoucheIci(e)) return;
       if (dedans && !ARCADE_CLAV) arcClavier(true);
       else if (!dedans && ARCADE_CLAV) arcClavier(false);
     }, true);
@@ -8265,6 +8308,9 @@ function dansArcade(n) {
     window.addEventListener('message', (e) => {
       if (!e || !e.data) return;
       if (e.data.pd === 'arcade-rend') arcClavier(false);
+      // le crayon s'est pose COUCHE dans le jeu : on range la fenetre, donc on met le
+      // jeu en pause — c'est le bouton « replier », demande d'un geste au lieu d'un clic
+      if (e.data.pd === 'arcade-plie') arcPliDemande();
       // elle a depose la sauvegarde de la cartouche : on peut vider le cadre
       if (e.data.pd === 'arcade-fermee' && ARC_FERME) arcVideCadre();
     });

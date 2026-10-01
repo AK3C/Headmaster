@@ -62,6 +62,19 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     depli, et rien n'a besoin d'etre redemarre : arreter `DJ_BAT` demanderait de savoir
     le relancer, et depuis quel etat.
 
+  **COUCHER LE CRAYON REPLIE LA CONSOLE** (octobre 2026) : passe **60 degres** d'ecart
+  a la verticale, le contact ne joue plus, il range la fenetre — et comme replier met
+  le jeu en pause, on repose la manette d'un seul geste au lieu de viser le trait de
+  trente pixels du bandeau. C'est le meme geste que dans le carnet, ou le stylo couche
+  gomme. Quatre points : la detection vit dans **les deux documents** (`arcCrayonCouche`
+  dans `arcade.html` pour le jeu, `arcCoucheIci` dans `index.html` pour le bandeau et
+  les bords — un iframe garde ses evenements, le cadre DEMANDE le pli par
+  `{pd:'arcade-plie'}`) ; elle est posee en **capture** et **avale le geste**
+  (`stopPropagation`), sans quoi le donjon joue un coup au moment ou l'on range ; elle
+  **replie sans basculer** (`arcPliDemande`), rouvrir reste un geste a la poignee ; et
+  elle ne lit l'inclinaison qu'**au contact**, le survol ne mesurant rien (voir le
+  releve dans `docs/interface.md`).
+
   Ouverte SEULE — `/arcade.html` dans un onglet —, il n'y a pas de fenetre qui la porte :
   `arcadePliee` n'existe pas et il n'y a jamais de pause. C'est pour cela que le jeu ne
   lit pas le DOM du parent.

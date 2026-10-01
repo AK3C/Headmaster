@@ -2594,3 +2594,48 @@ setTimeout(() => {
   }
 }, 8600);
 
+// --- 75. COUCHER LE CRAYON RANGE LA CONSOLE ---
+// Le meme geste que dans le carnet (ou il gomme) : passe 60 degres, le contact ne joue
+// plus, il replie la fenetre de l'arcade — donc il met le jeu en pause.
+setTimeout(() => {
+  const dernierPli = () => {
+    for (let i = ARCSON.length - 1; i >= 0; i--) if (ARCSON[i] && ARCSON[i].pd === 'plie') return ARCSON[i];
+    return null;
+  };
+  ARCSON.length = 0;
+
+  const mine = (t) => ({ pointerType: 'pen', tiltX: t, tiltY: 0 });
+  console.log('75a. mine droite : la console ne bouge pas :',
+    ctx.arcCoucheIci(mine(10)) + ', ' + ARCSON.length + ' message(s)',
+    ctx.arcCoucheIci(mine(10)) === false && !dernierPli() ? 'OK' : 'KO');
+
+  console.log('75b. un doigt ne range rien non plus :',
+    ctx.arcCoucheIci({ pointerType: 'touch' }),
+    ctx.arcCoucheIci({ pointerType: 'touch' }) === false ? 'OK' : 'KO');
+
+  const pris = ctx.arcCoucheIci(mine(75));
+  console.log('75c. crayon couche a 75 deg : la console se replie :',
+    'avale=' + pris + ', ' + JSON.stringify(dernierPli()),
+    pris === true && dernierPli() && dernierPli().on === true ? 'OK' : 'KO');
+
+  // la page du jeu, elle, n'envoie pas de contact : elle DEMANDE, par postMessage
+  ctx.arcReplie(false);
+  ARCSON.length = 0;
+  ctx.arcPliDemande();
+  console.log('75d. le cadre peut le demander depuis sa page :', JSON.stringify(dernierPli()),
+    dernierPli() && dernierPli().on === true ? 'OK' : 'KO');
+
+  // elle REPLIE, elle ne bascule pas : un second crayon couche ne doit pas rouvrir
+  ARCSON.length = 0;
+  ctx.arcPliDemande();
+  console.log('75e. ... et un second geste ne la rouvre pas :',
+    (dernierPli() ? JSON.stringify(dernierPli()) : 'aucun message'),
+    !dernierPli() ? 'OK' : 'KO');
+  ctx.arcReplie(false);
+
+  // le seuil, aux deux bords
+  console.log('75f. le seuil est a 60 degres :',
+    '59 -> ' + ctx.arcCoucheIci(mine(59)) + ', 61 -> ' + ctx.arcCoucheIci(mine(61)),
+    ctx.arcCoucheIci(mine(59)) === false && ctx.arcCoucheIci(mine(61)) === true ? 'OK' : 'KO');
+  ctx.arcReplie(false);
+}, 8700);
