@@ -510,6 +510,29 @@ async function route(req, res) {
     return envoieJson(res, 200, { ok: true });
   }
 
+  /* LE DIALOGUE. Comme `/api/evo` : ce n'est pas une intention de tour, ca marche MONDE
+   * GELE, et on diffuse tout de suite — l'ecran de celui qui vient de taper resterait
+   * sinon sur la meme page jusqu'au tour suivant, c'est-a-dire pour toujours, le monde
+   * etant arrete.
+   *
+   * SANS CORPS, C'EST LA PAGE SUIVANTE, et elle tourne pour les DEUX. Avec `vise` ou
+   * `rep`, c'est la question : la PLACE vient du corps et `djBulleRepond` la reverifie
+   * contre la question en cours — un client bavard ne repond pas a la place de l'autre. */
+  if (req.method === 'POST' && p === '/api/bulle') {
+    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
+    let d = {};
+    try { d = await corps(req); } catch (e) { d = {}; }
+    const j = +d.j === 2 ? 2 : 1;
+    P.vus[j] = Date.now();
+    try {
+      if (DUO.bulle(P.ctx, P.e, j, d)) diffuse(false);
+    } catch (e) {
+      const rendue = casse('le dialogue', e);
+      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
+    }
+    return envoieJson(res, 200, { ok: true });
+  }
+
   // LE RYTHME SE CHANGE A DEUX. N'importe lequel des deux ecrans peut repasser en tour
   // par tour : c'est une partie entre amis, pas un match — celui qui veut souffler doit
   // pouvoir le demander sans passer par l'autre.

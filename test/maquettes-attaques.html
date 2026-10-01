@@ -72,14 +72,19 @@ D.push({ n: '1 · LA GRIFFURE', s: 'physique au contact — trois balafres decal
   mon(g, ax + elan(g,p), ay, '#3d6a9c'); mon(g, cx, py(L,2), '#8a4150');
   var col = TYPE.Normal;
   for (var i = 0; i < 3; i++) {
-    var q = (p - i * .13) / .55; if (q <= 0 || q >= 1) continue;
-    var tire = Math.min(1, q * 2.2), dec = (i - 1) * T * .26;
-    g.save(); g.translate(cx + dec * .5, cy + dec * .8); g.rotate(-.9);
-    g.globalAlpha = (1 - q) * .95; g.strokeStyle = i === 1 ? '#fff' : col;
-    g.lineCap = 'round'; g.lineWidth = Math.max(1.5, T * .11 * (1 - q * .6));
-    g.beginPath(); g.moveTo(-T * .55, T * .18);
-    g.quadraticCurveTo(0, -T * .1 * tire, -T * .55 + T * 1.1 * tire, T * .18 - T * .36 * tire);
-    g.stroke(); g.restore();
+    var q = (p - i * .12) / .52; if (q <= 0 || q >= 1) continue;
+    var tire = Math.min(1, q * 2.4), dec = (i - 1) * T * .2;
+    g.save(); g.translate(cx + dec * .75, cy + dec * .55); g.rotate(-1.05);
+    g.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {       // un halo sombre dessous : sur un corps
+      g.globalAlpha = (1 - q) * (pass ? .95 : .5);   // clair, un trait clair disparait
+      g.strokeStyle = pass ? (i === 1 ? '#fff' : '#e7eef7') : col;
+      g.lineWidth = Math.max(2, T * (pass ? .13 : .24) * (1 - q * .45));
+      g.beginPath(); g.moveTo(-T * .58, T * .4);
+      g.quadraticCurveTo(-T * .14, 0, -T * .58 + T * 1.16 * tire, T * .4 - T * .8 * tire);
+      g.stroke();
+    }
+    g.restore();
   }
   g.globalAlpha = 1; g.lineCap = 'butt';
 }});
@@ -178,7 +183,7 @@ D.push({ n: '5 · LA DEFLAGRATION DE SALLE', s: 'Seisme, Vibrobscur — l\'onde 
   f: function (g, p, L) {
   var ax = px(L,1), ay = py(L,2);
   var cib = [[3,1],[4,2],[2,3],[5,1],[3,3]];
-  var col = TYPE.Ground, R = T * 5.4 * amorti(p);
+  var col = TYPE.Ground, R = T * 3.6 * amorti(p);
   g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
   g.strokeStyle = col; g.globalAlpha = (1 - p) * .9; g.lineWidth = Math.max(2, T * .16 * (1 - p));
   g.beginPath(); g.ellipse(ax, ay + T * .2, R, R * .5, 0, 0, 6.3); g.stroke();
@@ -191,10 +196,14 @@ D.push({ n: '5 · LA DEFLAGRATION DE SALLE', s: 'Seisme, Vibrobscur — l\'onde 
     var d = Math.hypot(x - ax, (y - ay) * 2);
     mon(g, x, y, '#8a4150');
     if (d > R) continue;                    // pas encore atteint : rien du tout
-    var q = Math.min(1, (R - d) / (T * 2.2));
+    var q = Math.min(1, (R - d) / (T * 1.5));
     g.globalAlpha = (1 - q) * .95; g.strokeStyle = col;
-    g.lineWidth = Math.max(1.5, T * .09 * (1 - q));
-    g.beginPath(); g.arc(x, y - T * .2, T * (.1 + q * .42), 0, 6.3); g.stroke();
+    g.lineWidth = Math.max(2, T * .12 * (1 - q));
+    g.beginPath(); g.arc(x, y - T * .2, T * (.12 + q * .46), 0, 6.3); g.stroke();
+    g.fillStyle = col;
+    for (var k = 0; k < 5; k++) { var a2 = rnd(k + i * 3) * 6.28, dd = T * (.12 + q * .55);
+      g.beginPath(); g.arc(x + Math.cos(a2) * dd, y - T * .2 + Math.sin(a2) * dd,
+        Math.max(1, T * .06 * (1 - q)), 0, 6.3); g.fill(); }
     g.globalAlpha = 1;
   }
 }});
@@ -222,8 +231,9 @@ D.push({ n: '6 · LA SPIRALE DE STATUT', s: 'crans de stats — elle MONTE (or) 
   g.font = '800 ' + Math.round(T * .5) + 'px ui-monospace,monospace'; g.textAlign = 'center';
   g.globalAlpha = p < .7 ? 1 : (1 - (p - .7) / .3);
   g.lineWidth = 3; g.strokeStyle = 'rgba(6,10,16,.85)';
-  g.strokeText('▲▲ ATQ', cx, cy - T * .55 - p * T * .5);
-  g.fillStyle = TYPE.Or; g.fillText('▲▲ ATQ', cx, cy - T * .55 - p * T * .5);
+  var tx = cx + T * .95, ty = cy - T * .3 - p * T * .55;
+  g.strokeText('▲▲ ATQ', tx, ty);
+  g.fillStyle = TYPE.Or; g.fillText('▲▲ ATQ', tx, ty);
   g.globalAlpha = 1;
 }});
 
@@ -232,7 +242,7 @@ D.push({ n: '7 · LE CRITIQUE QUI CASSE L\'ECRAN', s: 'par-dessus n\'importe que
   var ax = px(L,1), ay = py(L,2), cx = px(L,2), cy = py(L,2) - T * .2;
   mon(g, ax + elan(g,p), ay, '#3d6a9c'); mon(g, cx, py(L,2), '#8a4150');
   g.save(); g.beginPath(); g.rect(L.x, L.y, L.w, L.h); g.clip();
-  if (p < .18) { g.globalAlpha = (1 - p / .18) * .8; g.fillStyle = '#fff';
+  if (p < .24) { g.globalAlpha = (1 - p / .24) * .85; g.fillStyle = '#fff';
     g.fillRect(L.x, L.y, L.w, L.h); }
   g.globalAlpha = Math.max(0, 1 - p) * .95; g.strokeStyle = '#fff'; g.lineCap = 'round';
   for (var i = 0; i < 9; i++) {               // les fractures, longues et droites
@@ -285,5 +295,11 @@ function planche(cv, liste, titre){
 }
 planche(document.getElementById('A'), D.slice(0, 4), 'Animations d’attaque — contact et distance');
 planche(document.getElementById('B'), D.slice(4), 'Animations d’attaque — zone, statut, critique');
+/* ?p=A ou ?p=B : une seule planche a l'ecran. La capture se prend a la taille exacte du
+ * canvas — une page coupee en bas perd le dernier design, et ca ne se voit pas. */
+var veut = (location.search.match(/p=([AB])/) || [])[1];
+if (veut) ['A','B'].forEach(function (k) {
+  if (k !== veut) document.getElementById(k).style.display = 'none';
+});
 window.PRET = 1;
 </script>
