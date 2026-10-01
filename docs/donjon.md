@@ -1604,3 +1604,51 @@ A lire avant de toucher a `public/jeu/*.js`.
     y croiser : le jour ou il s'y passera quelque chose, c'est cette ligne-la qui devra
     decider, et une ville qui garderait sa cadence de promenade pendant un evenement
     serait un defaut qu'on mettrait longtemps a nommer.
+
+- **L'ETAGE DU GARDIEN N'EST PAS UN ETAGE — C'EST UNE ARENE** (`djArene`, `djEstBoss` ;
+  1er octobre 2026). Il etait fabrique comme les autres : sept salles, des couloirs, neuf
+  habitants, des pieges, un marchand — et le gardien attendait quelque part dedans. On
+  arrivait au bout d'un donjon de dix etages pour refaire une onzieme fois la meme chose,
+  chercher la derniere salle, et tomber sur lui par hasard au detour d'un couloir. Dans
+  les vrais jeux, la derniere porte donne sur UNE SALLE et il est en face.
+  - **CE QU'ELLE N'A PAS fait la moitie de ce qu'elle est** : pas de couloirs, pas de
+    pieges, pas d'objets au sol, pas de tas de Poke, pas de marchand, pas de dormeur, pas
+    de salle monstre, **pas d'escalier**, et aucun habitant en dehors du gardien et de ses
+    sbires. Un seul de ces oublis et l'arene redevient un etage ou le boss habite — c'est
+    pour ca que le banc les enumere un par un.
+  - **ELLE EST ECLAIREE D'UN COUP** (`e.vu.fill(1)`). On n'explore pas une arene : on y
+    entre, on le voit, on sait ce qu'on a a faire. **Et il a fallu l'allumer DEUX FOIS** :
+    le brouillard ne traverse jamais le reseau — chacun decouvre ce qu'il affiche —, donc
+    l'arbitre a beau l'allumer chez lui, l'ami serait entre dans le noir et aurait cherche
+    le gardien a la lampe de poche pendant que l'autre le voyait deja. `duo-client.js`
+    remplit donc `e.vu` sur le drapeau `arene` du bulletin (meme chose pour le bourg).
+  - **LE PLACEMENT DIT LE COMBAT** : l'equipe entre par le bas, le gardien attend en
+    haut, ses sbires en demi-cercle DEVANT lui (`gy > b.y + 3` les ecarte du fond). Dans
+    un couloir on les prenait un par un ; dans une arene, leur position doit dire qu'ils
+    le protegent, sinon ce sont des ennemis de plus poses au hasard.
+- **ON NE REPART PAS LES MAINS VIDES : LE COFFRE** (`djCoffrePose`, `djCoffreOuvre`).
+  Abattre le gardien concluait la descente **dans la seconde** — l'ecran de fin surgissait
+  sur le dernier coup, et le tresor du donjon n'existait pas : on rentrait avec ce qu'on
+  avait ramasse en chemin, exactement comme si l'on avait pris l'escalier.
+  - **LE COFFRE EST LA SORTIE.** Il s'ouvre la ou le gardien se tenait, et **on marche
+    dedans** — comme on reveille un dormeur, comme on paie Kecleon, comme on aborde un
+    comptoir : le donjon entier se joue au pas. C'est CE geste qui boucle la descente.
+    Tant qu'on ne l'a pas pris, la salle reste ouverte : on souffle, on range son sac.
+  - **IL N'EST PAS UN ACTEUR**, d'ou un test a part dans `djAgit`, place AVANT celui des
+    acteurs. Rien ne se tient dessus — l'ordre dit seulement ce qui compte.
+  - **SON CONTENU EST TIRE SUR LA GRAINE**, jamais sur l'heure : un coffre qui ne rendrait
+    pas la meme chose aux deux joueurs serait la pire des pannes, celle ou les deux ecrans
+    ne racontent plus la meme partie.
+  - **SAC PLEIN, L'OBJET N'EST PAS PERDU** (`e.horsSac`) : il n'y a plus d'etage apres
+    celui-ci, le laisser au sol reviendrait a le jeter.
+- **L'EXPERIENCE SE GARDAIT SEULEMENT QUAND LE NIVEAU MONTAIT** — et c'est un trou qu'on
+  ne voyait pas (`djSolde`, 1er octobre 2026). La condition etait `av.n >= a.niveau` :
+  une descente entiere bouclee **sans passer de niveau n'ecrivait RIEN**, ni le niveau
+  (le meme), ni les deux cents points gagnes en chemin. Plus on monte, plus les paliers
+  sont longs (`djSeuil` est en puissance 1,55) et plus ce cas devient le cas ORDINAIRE :
+  au niveau 30 on peut boucler deux donjons sans voir le compteur changer, et l'on
+  repartait a chaque fois de l'experience d'avant. On n'ecrase desormais que ce qui est
+  MOINS AVANCE — niveau plus haut, et a niveau egal l'experience tranche —, ce qui garde
+  la regle « un retour plus bas n'ecrase rien » (on peut redescendre un vieux donjon
+  depuis le bourg). La carte de fin, elle, ne liste toujours que ce qui a MONTE : une
+  ligne « niv. 14 → 14 » serait du bruit sur l'ecran qu'on lit le plus.

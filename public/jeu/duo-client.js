@@ -134,6 +134,13 @@ function duoApplique(b, complet) {
   } else {
     e.vu = (avant && avant.vu) || (e.carte ? new Uint8Array(e.carte.w * e.carte.h) : null);
   }
+  /* L'ARENE DU GARDIEN EST ECLAIREE D'UN COUP, ICI COMME A L'ARCADE. Le brouillard
+   * (`e.vu`) ne traverse JAMAIS le reseau — chacun decouvre ce qu'il affiche —, donc
+   * l'arbitre a beau l'allumer chez lui, l'ami serait entre dans le noir et aurait
+   * cherche le gardien a la lampe de poche pendant que l'autre le voyait deja. C'est le
+   * seul endroit du jeu ou les deux ecrans doivent montrer la MEME chose sans l'avoir
+   * explore, et c'est `arene` qui le dit. Meme chose pour le bourg, qu'on habite. */
+  if (e.vu && (b.arene || b.ville)) e.vu.fill(1);
   // LA COUPURE EST A NOUS. `djDessine` la decide a chaque image, d'apres la largeur de
   // CET ecran, et `djSepare` s'appuie sur la valeur precedente pour ne pas clignoter a
   // la limite. Repartir de zero a chaque bulletin, c'est effacer cette memoire vingt
