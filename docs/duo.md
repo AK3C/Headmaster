@@ -246,6 +246,19 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
       l'objectif 9 a la lettre : un champ absent de la sauvegarde neuve est un champ qu'on
       oublie de relire. Le catalogue des objets, lui, vit dans le `vm` : `sauveLit` ne
       verifie que la forme, c'est `poseSauve` qui jette un identifiant inconnu.
+    - **LE CARNET DE MISSIONS NE SE RELISAIT PAS — et le salon l'EFFAÇAIT.** Exactement la
+      meme lecon, un cran plus bas et six semaines plus tard : `missions` etait bien dans
+      `sauveNeuve` (donc on le croyait traite), mais **`sauvePropre` ne le recopiait nulle
+      part**. Deux degats, et le second est le pire. Une mission prise au bourg en ligne
+      disparaissait a la relecture suivante — `relis()` tourne avant chaque entree au
+      bourg, et a chaque redemarrage du salon. Surtout, **les deux jeux partagent un seul
+      fichier** (`donjon-sauve.json`) : le salon le REECRIT apres chaque geste de hub et
+      chaque victoire, il y reposait donc un carnet **vide**, et les missions prises sur
+      l'iPad etaient effacees par la premiere partie en ligne. Regle generale : *ce qu'on
+      ne relit pas d'une sauvegarde partagee, on l'efface.* Le partage des roles est celui
+      du sac — `sauvePropre` verifie la FORME (`missionRelue`, qui exige desormais le
+      `palier`, c'est-a-dire le donjon), `poseSauve` jette au CATALOGUE avec
+      `djMissionRelue`, qui seule connait les trois formes et les objets.
     - **Un echec reseau se gravait dans le repertoire des especes.** `poseChargeur`
       ecrivait `[]` dans `DJ_APPRIS` sur une erreur : le cache le rendait ensuite au
       premier test, la requete n'etait plus jamais tentee, et le salon tourne des semaines

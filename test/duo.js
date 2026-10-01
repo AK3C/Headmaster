@@ -1926,6 +1926,16 @@ function jsonAmont(chemin) {
       equipe: { pikachu: { n: 40, xp: 0 }, kubfu: { n: 38, xp: 0 }, machop: { n: 21, xp: 0 } },
       choix: { 1: 'pikachu', 2: 'kubfu' },
       argent: 1500, sac: [{ t: 'sitrus' }],
+      /* LE CARNET VIENT DU MEME FICHIER QUE LE RESTE, et il ne se relisait pas : le champ
+       * etait dans `sauveNeuve` — donc on le croyait traite — mais `sauvePropre` ne le
+       * recopiait nulle part. Le salon reecrivant CE fichier, il y reposait un carnet
+       * vide : les missions prises sur l'iPad etaient effacees au premier geste en ligne.
+       * Les deux missions ci-dessous visent deux donjons differents, et c'est le second
+       * point : seule celle du donjon ou l'on descend doit DESCENDRE. */
+      missions: [
+        { id: 'enligne6', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90, palier: 6 },
+        { id: 'enligne3', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 2, paie: 90, palier: 3 },
+      ],
     }));
     vu.etage = null;
     await partir();
@@ -1936,6 +1946,16 @@ function jsonAmont(chemin) {
       [16, [40, 38], 1500, ['sitrus']]);
     ok('... et le resume qu il annonce est celui du fichier, pas celui du boot',
       vu.etage.sauve && [vu.etage.sauve.palier, vu.etage.sauve.combien], [6, 3]);
+    /* LE CARNET ARRIVE EN LIGNE, ET SEULE LA MISSION DE CE DONJON-LA DESCEND. Les deux
+     * moities du meme controle : `sauvePropre` relit `missions` (sans quoi le salon
+     * efface le carnet de l'arcade en reecrivant le fichier), et `djMissionsPose` filtre
+     * sur `m.palier` (sans quoi une mission de la Forêt se semerait dans le Mont Braise). */
+    ok('le carnet traverse le fichier et arrive en ligne',
+      (vu.etage.sauve.missions || []).map((m) => m.id + '@' + m.palier).join(', '),
+      'enligne6@6, enligne3@3');
+    ok('... mais seule la mission de CE donjon descend avec l equipe',
+      (vu.etage.missions || []).map((m) => m.id + '@' + m.palier).join(', ') || 'aucune',
+      'enligne6@6');
 
     req.destroy();
     try { s2.kill('SIGKILL'); } catch (e) {}
