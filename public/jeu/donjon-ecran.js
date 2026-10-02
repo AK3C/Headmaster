@@ -899,7 +899,6 @@ function djBoucle() {
  * UN CRAN TOUTES LES `DJ_PAS_CALME` : la meme cadence qu'un pas de heros, donc le
  * rapport de trois contre un (`DJ_VILLE_PAS`) vaut aussi bien quand on marche que quand
  * on regarde. */
-var DJ_VILLE_T = 0;
 function djVilleVeille() {
   if (!DJ || !DJ.ville || DJ.fini) return;
   // CE QUI ARRETE LE MONDE L'ARRETE POUR TOUT LE MONDE : une ceremonie, la fenetre
@@ -907,10 +906,8 @@ function djVilleVeille() {
   // l'impression que la scene n'a pas pris la main.
   if (typeof djGele === 'function' && djGele(DJ)) return;
   if (typeof djEnPause === 'function' && djEnPause()) return;
-  var t = Date.now();
-  if (t - DJ_VILLE_T < DJ_PAS_CALME) return;
-  DJ_VILLE_T = t;
-  djVilleVie(DJ);
+  // la cadence vit dans les regles (`djVilleVie`), pas ici : le salon appelle la meme
+  djVilleVie(DJ, Date.now());
 }
 
 /**

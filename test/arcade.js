@@ -1655,16 +1655,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             ok('... le tour du heros ne les fait plus avancer',
               bds.map((b) => b.x + ',' + b.y).join('|') === avant ? 'immobiles' : 'ils ont bouge',
               bds.map((b) => b.x + ',' + b.y).join('|') === avant);
-            let bougent = 0;
-            for (let k = 0; k < 12; k++) if (ctx.djVilleVie(v2)) bougent++;
+            // l'horloge vit dans `djVilleVie` : on lui donne l'heure, elle decide
+            let bougent = 0, t0 = 1000000;
+            for (let k = 0; k < 12; k++) {
+              if (ctx.djVilleVie(v2, t0 + k * ctx.djPlancher(v2))) bougent++;
+            }
             ok('... mais l horloge du village, oui',
               bougent + ' crans sur 12 ont deplace quelqu un · tic ' + v2.villeTic,
-              bougent >= 3 && v2.villeTic === 12);
+              bougent >= 2 && v2.villeTic === 12);
+            // ... et elle REFUSE un cran demande trop tot : l'ecran l'appelle a chaque
+            // image, le salon toutes les 400 ms — la cadence ne peut pas vivre chez eux
+            const tic = v2.villeTic;
+            ctx.djVilleVie(v2, t0 + 11 * ctx.djPlancher(v2) + 10);
+            ok('... et deux appels trop rapproches ne font qu un cran',
+              'tic ' + v2.villeTic + ' (il etait a ' + tic + ')', v2.villeTic === tic);
           }
 
           const b0 = bds[0];
           let horsPas = 0, pas = 0;
-          v2.villeTic = 0;
+          v2.villeTic = 0; v2.villeT = 0;
           for (let t = 1; t <= 12; t++) {
             v2.villeTic = t;
             const ax = b0.x, ay = b0.y;
@@ -1676,7 +1685,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           }
           // LE HEROS VA TROIS FOIS PLUS VITE QU'EUX : c'est le rapport des vrais jeux —
           // on traverse la place pendant qu'un Pokemon fait deux pas.
-          ok('... il n avance qu un cran sur trois',
+          ok('... il n avance qu un cran sur ' + ctx.DJ_VILLE_PAS,
             pas + ' pas en 12 crans, dont ' + horsPas + ' hors cadence',
             horsPas === 0 && pas >= 1 && pas <= 4);
           ok('... et il ne quitte jamais sa route',
@@ -1837,9 +1846,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * plus rapide, du 1er au 2 octobre 2026 : on traversait la place en courant, et
        * un lieu ou l'on flane se parcourait plus vite qu'un couloir sombre. Une seule
        * allure pour se deplacer, le danger seul la change. */
-      ok('au bourg, on marche a la vitesse du donjon au calme',
-        'plancher ' + ctx.djPlancher(v) + ' · battement ' + ctx.djLiveDelai(v),
-        ctx.djPlancher(v) === ctx.DJ_PAS_CALME && ctx.djLiveDelai(v) === ctx.DJ_LIVE_CALME);
+      /* AU BOURG ON MARCHE DEUX FOIS PLUS LENTEMENT. Allonger l'animation d'un pas
+       * sans allonger le tour est impossible — un pas plus long que le tour deborde
+       * sur le suivant —, donc c'est le TOUR qu'on ralentit et l'animation suit. */
+      ok('au bourg, le pas prend deux fois le temps du donjon',
+        'plancher ' + ctx.djPlancher(v) + ' ms (donjon ' + ctx.DJ_PAS_CALME + ')',
+        ctx.djPlancher(v) === ctx.DJ_PAS_CALME * 2);
 
       /* ET EN LIVE AUSSI — c'est la que le village courait. Trois pieces justes
        * separement : le stylet maintenu est une horloge a 50 ms (`djDoigtPas`), son

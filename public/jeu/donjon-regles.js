@@ -1061,8 +1061,20 @@ var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
  * jour ou il s'y passera quelque chose, la cadence de combat s'y appliquera d'elle-meme,
  * sans qu'on ait une ligne a ecrire pour la ville. */
 
+/* AU VILLAGE ON MARCHE DEUX FOIS PLUS LENTEMENT (2 octobre 2026). Le pas glisse sur la
+ * duree du tour (`djGlisse` lit `djCadence`) : allonger l'animation d'un deplacement
+ * sans allonger le tour est impossible — un pas plus long que le tour deborde sur le
+ * suivant et le personnage n'arrive jamais. On ralentit donc le TOUR, et l'animation
+ * suit toute seule : 328 ms de glissement sont devenues 656.
+ *
+ * Et c'est le bon sens de la mesure : on traverse un donjon, on FLANE sur une place. Le
+ * village a eu deux fois la vitesse du donjon le 1er octobre, la meme le 2 au matin, et
+ * la moitie le 2 au soir — cette fois en ayant joue avec a chaque etape. */
+var DJ_VILLE_LENT = 2;       // ce que le pas du village coute, en pas de donjon
+
 /** Le plus court qu'un tour puisse durer, ici et maintenant. */
 function djPlancher(e) {
+  if (djEnVille(e) && !djDanger(e)) return DJ_PAS_CALME * DJ_VILLE_LENT;
   return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME;
 }
 
@@ -3508,9 +3520,12 @@ var DJ_BOURG_PNJ = {
   g: { quoi: 'stock', id: 'kangaskhan', col: '#c98b3a', mot: 'DÉPÔT', forme: 'depot',
     toit: '#9c6b3a', facade: '#b9a98c',
     dit: 'Confie-moi ce que tu ne veux pas risquer en bas.' },
-  p: { quoi: 'missions', id: 'pelipper', col: '#4a8fd6', mot: 'POSTE', forme: 'poste',
+  /* BEQUIPAN NE TIENT PLUS LES MISSIONS — le tableau de la guilde les porte depuis que la
+   * guilde existe, et deux endroits pour le meme service, c'est un endroit de trop. Il
+   * fait ce que fait un Pokemon facteur : il distribue le COURRIER. */
+  p: { quoi: 'courrier', id: 'pelipper', col: '#4a8fd6', mot: 'POSTE', forme: 'poste',
     toit: '#3f6fa8', facade: '#dfe6ee',
-    dit: 'Du courrier pour vous ! Des gens ont besoin d’aide.' },
+    dit: 'La tournée est faite ! Voyons ce qu’il y a pour vous.' },
   w: { quoi: 'depart', id: 'wigglytuff', col: '#d4557f', mot: 'GUILDE', forme: 'guilde',
     toit: '#e08aa8', facade: '#f2d7de',
     dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
@@ -3829,8 +3844,14 @@ function djVillePose(e, sv, nom, arrivee) {
  * qui tient le monde quand on joue a deux. Une vie de village ecrite dans la page aurait
  * donne une place animee chez soi et morte chez l'ami.
  */
-function djVilleVie(e) {
+function djVilleVie(e, maintenant) {
   if (!e || !e.ville || e.fini) return false;
+  /* L'HORLOGE EST ICI, PAS CHEZ L'APPELANT. L'ecran l'appelle a chaque image, l'arbitre
+   * toutes les 400 ms : si chacun portait sa cadence, le village irait a deux vitesses
+   * selon qu'on joue seul ou a deux, et la changer demanderait de penser aux deux. */
+  var t = maintenant || Date.now();
+  if (t - (e.villeT || 0) < djPlancher(e)) return false;
+  e.villeT = t;
   var avant = (e.acteurs || []).map(function (a) { return a.badaud ? a.x + ',' + a.y : ''; }).join('|');
   e.villeTic = (e.villeTic || 0) + 1;
   djVilleBadauds(e);
@@ -3855,7 +3876,12 @@ function djEnVille(e) { return !!(e && e.ville); }
  *
  * Tout reste AU TOUR, rien a l'horloge : les deux ecrans d'une partie a deux voient la
  * meme place bouger pareil, et c'est deja ce qui avait fait choisir le tour. */
-var DJ_VILLE_PAS = 3;        // un pas de badaud tous les trois pas du heros
+/* UN PAS DE BADAUD TOUTES LES QUATRE SECONDES. C'etait un cran sur trois (1,2 s) et
+ * c'etait encore une fourmiliere : dans les vrais villages, on croise des Pokemon qui
+ * font deux pas pendant qu'on traverse la place, pas des promeneurs pressés. Cinq crans
+ * de village, soit 4 s — et le heros, qui marche a 800 ms, en fait cinq dans le meme
+ * temps. */
+var DJ_VILLE_PAS = 5;        // un pas de badaud tous les cinq pas du heros
 var DJ_VILLE_HALTE = 4;      // ce qu'il reste plante au bout de sa route avant de repartir
 var DJ_VILLE_ROUTE = 7;      // la longueur visee d'une route, en cases
 
@@ -4037,6 +4063,209 @@ function djVilleDort(e) {
  * le bourg n'est pas gele — on n'arrete pas le monde parce que quelqu'un fait ses
  * courses, et c'est la difference avec un dialogue d'histoire.
  */
+/* ======================================================= LE COURRIER ===
+ *
+ * Bequipan tenait les missions. Le tableau de la guilde les tient depuis que la guilde
+ * existe, et deux portes pour le meme service, c'est une porte de trop : il distribue
+ * donc le COURRIER — ce que fait un Pokemon facteur.
+ *
+ * UNE LETTRE N'EST PAS UN TEXTE QU'ON INVENTE. Les anecdotes de `lib/courrier.json` sont
+ * de vraies fiches : l'entree officielle d'un jeu NOMME, l'etymologie du nom, la
+ * difference entre le male et la femelle, la taille au decimetre et le poids a
+ * l'hectogramme. Elles sont relevees par `bin/courrier.js` sur Poképédia et le Pokedex
+ * officiel, et pas un mot n'en est reecrit. C'est tout l'interet : ce qu'on apprend par
+ * la poste est VRAI, et verifiable a la source.
+ *
+ * ELLE ARRIVE QUAND ON RENTRE — une par retour de descente, `sv.poste` retenant le
+ * compte de retours de la derniere tournee. Le courrier est une raison de repasser a la
+ * poste, pas un distributeur qu'on secoue : rouvrir la fenetre dix fois ne fait rien
+ * venir. Et une lettre sur six porte un COLIS, parce qu'un cadeau qu'on attend n'est
+ * plus un cadeau.
+ *
+ * LE TIRAGE VIENT DU COMPTE DE RETOURS, jamais de l'heure : les deux ecrans d'une partie
+ * a deux doivent recevoir la meme lettre, du meme expediteur, avec le meme colis.
+ */
+var DJ_COURRIER = null;         // les fiches, servies par `/api/pmd/courrier`
+var DJ_POSTE_BOITE = 12;        // la boite garde les douze dernieres lettres
+var DJ_POSTE_COLIS = 6;         // une lettre sur six porte un colis
+/* CE QUE PEUT CONTENIR UN COLIS : de quoi se depanner, jamais de quoi se passer de la
+ * boutique. Un courrier qui rendrait Kecleon inutile ferait fermer un comptoir. */
+var DJ_POSTE_DONS = ['oran', 'pecha', 'sitrus', 'reveil', 'lechi', 'griffe'];
+
+function djCourrierPret() {
+  return !!(DJ_COURRIER && Object.keys(DJ_COURRIER).length);
+}
+
+/** Les especes dont la poste sait quelque chose. */
+function djCourrierClefs() {
+  return djCourrierPret() ? Object.keys(DJ_COURRIER) : [];
+}
+
+/** La fiche d'une espece, ou `null` — une sauvegarde peut citer une espece retiree du
+ *  relevé, et une lettre vide vaut mieux qu'une page blanche. */
+function djLettreFiche(l) {
+  return (l && DJ_COURRIER && DJ_COURRIER[l.e]) || null;
+}
+
+/**
+ * TOUTES LES LETTRES QU'UNE ESPECE PEUT DONNER. Quatre sortes, et elles ne se ressemblent
+ * pas : trois entrees de Pokedex (chacune de son jeu), l'etymologie du nom, la difference
+ * male/femelle quand il y en a une, et la fiche chiffree. Une espece en rend donc cinq ou
+ * six — soixante-dix especes font plus de quatre cents lettres, qu'on ne reverra jamais
+ * deux fois.
+ */
+function djLettresDe(id) {
+  var f = DJ_COURRIER && DJ_COURRIER[id];
+  if (!f) return [];
+  var l = [];
+  (f.d || []).forEach(function (x, j) { l.push({ e: id, k: 'dex', j: j }); });
+  if (f.e) l.push({ e: id, k: 'ety', j: 0 });
+  if (f.s) l.push({ e: id, k: 'sexe', j: 0 });
+  l.push({ e: id, k: 'fiche', j: 0 });
+  return l;
+}
+
+/** L'identite d'une lettre. Elle sert a ne pas livrer deux fois la meme. */
+function djLettreCle(l) { return l ? l.e + ':' + l.k + ':' + l.j : ''; }
+
+/** La boite aux lettres de la sauvegarde, creee a la demande : une partie d'avant la
+ *  poste n'a pas le champ. */
+function djCourrierBoite(sv) {
+  if (!sv) return [];
+  if (!Array.isArray(sv.lettres)) sv.lettres = [];
+  return sv.lettres;
+}
+
+/** Combien de lettres pas encore ouvertes — le chiffre sur le bouton de la poste. */
+function djCourrierNeufs(sv) {
+  return djCourrierBoite(sv).filter(function (l) { return !l.lu; }).length;
+}
+
+/**
+ * LA TOURNEE. Appelee en arrivant au bourg, elle ne depose quelque chose que si l'on a
+ * descendu depuis la derniere fois. Deux lettres au tout premier passage : une boite
+ * vide le jour ou l'on decouvre la poste ne donne aucune raison d'y revenir.
+ */
+function djCourrierTournee(sv) {
+  if (!sv || !djCourrierPret()) return 0;
+  var n = Math.max(0, Math.round(sv.descentes || 0));
+  if (sv.poste === n) return 0;
+  var premier = (typeof sv.poste !== 'number' || sv.poste < 0);
+  sv.poste = n;
+  var boite = djCourrierBoite(sv);
+  var vus = {};
+  boite.forEach(function (l) { vus[djLettreCle(l)] = 1; });
+  var pool = [];
+  var clefs = djCourrierClefs();
+  clefs.forEach(function (id) {
+    djLettresDe(id).forEach(function (l) { if (!vus[djLettreCle(l)]) pool.push(l); });
+  });
+  if (!pool.length) return 0;
+  var alea = djGraine(n * 104173 + 7);
+  var combien = premier ? 2 : 1, mis = 0;
+  for (var i = 0; i < combien && pool.length; i++) {
+    var l = pool.splice(Math.floor(alea() * pool.length), 1)[0];
+    l.lu = 0;
+    /* ET QUELQU'UN L'A ECRITE. Un expediteur tire au sort parmi les memes especes —
+     * jamais celle dont la lettre parle : « Pikachu vous ecrit au sujet de Pikachu » se
+     * lit comme un bug, meme quand c'en est un de notre part. */
+    for (var t = 0; t < 8; t++) {
+      l.de = clefs[Math.floor(alea() * clefs.length)];
+      if (l.de !== l.e) break;
+    }
+    if (Math.floor(alea() * DJ_POSTE_COLIS) === 0) {
+      l.don = DJ_POSTE_DONS[Math.floor(alea() * DJ_POSTE_DONS.length)];
+    }
+    boite.unshift(l);
+    mis++;
+  }
+  while (boite.length > DJ_POSTE_BOITE) boite.pop();
+  return mis;
+}
+
+/** 0.4 → « 0,4 ». Une taille en metres s'ecrit avec une virgule, et c'est le genre de
+ *  detail qui fait lire « vraie fiche » ou « donnee brute ». */
+function djVirgule(x) {
+  return String(Math.round(Number(x) * 10) / 10).replace('.', ',');
+}
+
+function djLettreNom(l) {
+  var f = djLettreFiche(l);
+  return (f && f.m) || (l && l.e) || '';
+}
+
+/** Qui l'a ecrite, en clair. */
+function djLettreDe(l) {
+  var f = DJ_COURRIER && DJ_COURRIER[l && l.de];
+  return (f && f.m) || 'Un correspondant';
+}
+
+/** LE SUJET — ce qu'on lit dans la boite sans ouvrir l'enveloppe. */
+function djLettreSujet(l) {
+  if (!l) return '';
+  var n = djLettreNom(l);
+  return l.k === 'ety' ? 'D’où vient le nom de ' + n
+    : l.k === 'sexe' ? n + ' : mâle ou femelle ?'
+      : l.k === 'fiche' ? 'La fiche de ' + n
+        : 'À propos de ' + n;
+}
+
+/** CE QU'ELLE DIT. Pas un mot de nous, sauf la mise en phrase de la fiche chiffree. */
+function djLettreTexte(l) {
+  var f = djLettreFiche(l);
+  if (!f || !l) return '';
+  if (l.k === 'ety') return f.e || '';
+  if (l.k === 'sexe') return f.s || '';
+  if (l.k === 'fiche') {
+    return f.m + ', n° ' + f.n + (f.g ? ' — ' + f.g : '') + '. '
+      + djVirgule(f.t) + ' m pour ' + djVirgule(f.p) + ' kg. '
+      + 'Taux de capture ' + f.c + ', ' + f.o + ' cycles d’éclosion.';
+  }
+  var d = (f.d || [])[l.j || 0];
+  return d ? d[1] : '';
+}
+
+/** D'OU ELLE LE TIENT. Une anecdote sans source est une rumeur — et celles-la ont une
+ *  source, c'est leur seul interet par rapport a du texte qu'on aurait ecrit. */
+function djLettreSource(l) {
+  var f = djLettreFiche(l);
+  if (!f || !l) return '';
+  if (l.k === 'dex') {
+    var d = (f.d || [])[l.j || 0];
+    return d ? 'Pokédex · ' + d[0] : '';
+  }
+  if (l.k === 'ety') return 'Bureau des noms de la guilde';
+  if (l.k === 'sexe') return 'Carnet d’observation';
+  return 'Pokédex n° ' + f.n;
+}
+
+/** OUVRIR UNE LETTRE. Rien de plus : elle cesse d'etre neuve. */
+function djLettreOuvre(sv, i) {
+  var b = djCourrierBoite(sv);
+  if (!b[i] || b[i].lu) return false;
+  b[i].lu = 1;
+  return true;
+}
+
+/**
+ * PRENDRE LE COLIS. Il va au DEPOT et non dans le sac : on est au bourg, le sac est
+ * celui de la descente, et un cadeau pose dans un sac qu'on videra avant de partir est un
+ * cadeau perdu. Le depot plein, on le dit — le colis reste dans la lettre.
+ */
+function djColisPrend(sv, i) {
+  var b = djCourrierBoite(sv);
+  var l = b[i];
+  if (!l || !l.don || l.pris) return { ok: false, dit: '' };
+  var st = djHubStock(sv);
+  if (st.length >= DJ_STOCK_CASES) {
+    return { ok: false, dit: 'Le dépôt est plein — faites une place chez Kangaskhan.' };
+  }
+  var o = djObjetNeuf(l.don, djGraine(i * 7919 + 3));
+  st.push(o);
+  l.pris = 1;
+  return { ok: true, dit: djObjetNom(o) + ' rejoint le dépôt.' };
+}
+
 /**
  * CE QU'UN TENANCIER DIT AUJOURD'HUI. Une boutique n'est pas un panneau : elle repond a
  * CE QU'ON APPORTE. Kecleon voit le sac plein, Kangaskhan sait qu'on ne lui a jamais rien
@@ -4063,8 +4292,14 @@ function djVilleDit(e, p) {
     }
     return p.dit;
   }
-  if (p.pnj === 'missions') {
-    if (nuit) return 'Plus de courrier à cette heure-ci. Repassez au matin.';
+  if (p.pnj === 'courrier') {
+    /* IL DIT CE QU'IL A, et c'est la seule chose qu'on veut savoir en marchant vers lui.
+     * « Du courrier pour vous ! » sur une boite vide est un mensonge, et on l'ouvre pour
+     * rien. */
+    if (nuit) return 'La tournée est finie depuis longtemps. Repassez au matin.';
+    var neufs = sv ? djCourrierNeufs(sv) : 0;
+    if (neufs) return neufs + ' lettre(s) qui n’attendent que vous !';
+    if (sv && djCourrierBoite(sv).length) return 'Rien de neuf. Mais relisez donc.';
     return p.dit;
   }
   if (p.pnj === 'depart') {

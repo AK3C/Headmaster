@@ -159,7 +159,12 @@ async function fiche(id) {
     let m;
     while ((m = re.exec(h))) {
       const jeu = texte(m[1]), t = texte(m[2]);
-      if (jeu && t) paires.push([jeu, t]);
+      /* LE WIKI NOTE AUSSI LES ABSENCES — « En l'absence de Pokedex national, ce Pokemon
+       * n'a pas de description dans ces jeux. » C'est une ligne juste et c'est une
+       * anecdote vide : recue par la poste, elle se lit comme une lettre blanche. */
+      if (jeu && t && !/n.a pas de description|absence de Pokédex|aucune description/i.test(t)) {
+        paires.push([jeu, t]);
+      }
     }
     out.d = troisDistinctes(paires);
   }
@@ -186,7 +191,10 @@ async function fiche(id) {
   const iSex = ou(/le\/femelle/);
   if (iSex) {
     const t = texte(await section(nom, iSex)).replace(/^Différences mâle\/femelle\s*/, '');
-    if (t && !/^Aucune/i.test(t)) out.s = t.split(/(?<=\.)\s/).slice(0, 2).join(' ');
+    /* ET IL NOTE AUSSI LES NON-DIFFERENCES (« Il n'y a aucune difference entre les
+     * individus males et femelles de cette espece ») : vrai, et sans interet a recevoir
+     * par la poste. Les deux tournures sont rejetees. */
+    if (t && !/^Aucune|aucune différence/i.test(t)) out.s = t.split(/(?<=\.)\s/).slice(0, 2).join(' ');
   }
   return out;
 }
@@ -209,7 +217,10 @@ async function fiche(id) {
   const vides = Object.keys(out).filter((k) => !out[k].d.length);
   if (vides.length) process.stderr.write('SANS ANECDOTE : ' + vides.join(' ') + '\n');
   fs.writeFileSync(SORTIE, JSON.stringify(out) + '\n');
-  const n = (c) => Object.keys(out).reduce((s, k) => s + (out[k][c] ? (out[k][c].length || 1) : 0), 0);
+  /* ON COMPTE DES LETTRES POSSIBLES, pas des caracteres : `.length` sur une chaine
+   * rendait « 5624 etymologies » pour soixante-dix especes. */
+  const n = (c) => Object.keys(out).reduce((s, k) => s
+    + (!out[k][c] ? 0 : (Array.isArray(out[k][c]) ? out[k][c].length : 1)), 0);
   process.stderr.write(Object.keys(out).length + ' especes · ' + n('d') + ' entrees de Pokedex · '
     + n('e') + ' etymologies · ' + n('s') + ' differences male/femelle · '
     + Math.round(fs.statSync(SORTIE).size / 1024) + ' ko → lib/courrier.json\n');
