@@ -1703,7 +1703,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
            * comme une bille, ce qu'on venait justement de defaire. */
           b0.etape = b0.route.length - 1;
           b0.sens = 1; b0.halte = 0; b0.phase = 0;
-          v2.tour = 3; ctx.djVilleBadauds(v2);
+          /* L'HORLOGE DU VILLAGE, PAS LE TOUR DU HEROS. Ce controle poussait `v2.tour`,
+           * qui ne commande plus rien depuis que les badauds suivent `villeTic` : le pas
+           * ne partait pas, et le demi-tour n'etait plus verifie du tout. Le cran doit
+           * tomber SUR la cadence, sinon `djVilleBadauds` rend la main sans rien faire. */
+          v2.villeTic = ctx.DJ_VILLE_PAS; ctx.djVilleBadauds(v2);
           ok('... arrive au bout, il fait demi-tour et marque une halte',
             'sens ' + b0.sens + ', halte ' + b0.halte,
             b0.sens === -1 && b0.halte === ctx.DJ_VILLE_HALTE);
@@ -3441,10 +3445,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       void q;
     }
 
-    ok('une sauvegarde neuve donne Pikachu, Wushours et Carapuce',
+    /* TROIS PROFILS, PAS TROIS VISAGES. Pikachu est sorti de la poche de depart le
+     * 2 octobre 2026 : il etait le visage de la serie, pas un profil de jeu, et une
+     * grille de depart doit faire CHOISIR. Restent un cogneur rapide (Wushours), un
+     * encaisseur (Carapuce) et un mur (Goinfrex, qui etait deja l'espece du troisieme
+     * joueur). */
+    ok('une sauvegarde neuve donne Wushours, Carapuce et Goinfrex',
       Object.keys(s0.equipe).join(', ') + ' · palier ' + s0.palier,
       s0.palier === 1
-        && Object.keys(s0.equipe).sort().join(',') === 'kubfu,pikachu,squirtle');
+        && Object.keys(s0.equipe).sort().join(',') === 'kubfu,munchlax,squirtle');
     /* PLUS AUCUNE CARTE GRISEE : la grille ne montre QUE ce qu'on possede. Elle
      * affichait les dix starters, huit d'entre eux verrouilles et marques « A TROUVER » —
      * une liste de courses, alors qu'on ne debloque pas une liste : le dormeur d'une
@@ -3454,7 +3463,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et la grille ne montre QUE ce qu on possede : plus rien de grise',
       ctx.djCatalogue().join(',') + ' · jouables : ' + ctx.djJouables().join(','),
       ctx.djCatalogue().sort().join(',') === ctx.djJouables().sort().join(',')
-        && ctx.djJouables().sort().join(',') === 'kubfu,pikachu');
+        && ctx.djJouables().sort().join(',') === 'kubfu,munchlax,squirtle');
     ok('... et un donjon de palier 1 commence en haut, court',
       'etages ' + ctx.djProfondeur(1) + ' a ' + (ctx.djProfondeur(1) + ctx.djLongueur(1) - 1),
       ctx.djProfondeur(1) === 1 && ctx.djLongueur(1) === 5);
@@ -4886,11 +4895,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('la liste se limite a ce que le casting a dessine',
       JSON.stringify(ctx.djStarters()), ctx.djStarters().length === 0);
     const vraiMonde = ctx.DJ_MONDE;
-    ctx.DJ_MONDE = { especes: { pikachu: { n: 25, f: '', m: 'Pikachu', t: ['Electric'], r: 0 },
+    ctx.DJ_MONDE = { especes: { munchlax: { n: 446, f: '', m: 'Goinfrex', t: ['Normal'], r: 0 },
       kubfu: { n: 891, f: '', m: 'Wushours', t: ['Fighting'], r: 0 } }, types: {}, biomes: {}, boss: {} };
+    // Wushours est le huitieme de la liste, Goinfrex le dernier : l'ordre du dex les
+    // mettrait dans l'autre sens (446 avant 891)
     ok('... et elle garde l ordre de la liste, pas celui du dex',
       JSON.stringify(ctx.djStarters()),
-      JSON.stringify(ctx.djStarters()) === JSON.stringify(['pikachu', 'kubfu']));
+      JSON.stringify(ctx.djStarters()) === JSON.stringify(['kubfu', 'munchlax']));
 
     // UN CHOIX GARDE HORS DES DIX ne doit pas rester affiche : on ne pourrait plus le
     // reprendre apres en avoir change, et la carte n'existerait nulle part dans la

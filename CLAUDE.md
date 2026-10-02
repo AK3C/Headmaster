@@ -53,7 +53,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | tu touches | tu lis d'abord |
 |---|---|
 | `public/jeu/*.js` (le donjon) | [`docs/donjon.md`](docs/donjon.md) |
-| le bourg, la guilde, l histoire | [`docs/histoire.md`](docs/histoire.md) |
+| le bourg, la guilde, l histoire | [`docs/histoire/`](docs/histoire/README.md) |
 | `public/jeu/virages/` (le jeu de circuit) | [`docs/arcade.md`](docs/arcade.md) |
 | `bin/duo.js`, `lib/duo.js`, `duo.html`, `duo-client.js` | [`docs/duo.md`](docs/duo.md) |
 | `public/arcade.html`, le cadre `#arcade` | [`docs/arcade.md`](docs/arcade.md) |
