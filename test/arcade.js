@@ -2849,6 +2849,104 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * encaisseur. Le reste se gagne en descendant — c'est tout le mode crawler —, mais
      * partir avec deux profils identiques ne donnait aucun choix a faire le premier
      * jour. Carapuce a la plus grosse reserve de vie des douze cartes. */
+    /* ===================== LE REPERE : FERMER LA CONSOLE, ET REVENIR =============
+     *
+     * Trente etages, c'est une heure et demie — et une descente ne s'ecrivait qu'a
+     * l'ARRIVEE : fermer la console au vingtieme, c'etait tout perdre. C'est pour ca que
+     * le plafond etait a dix. Le repere leve l'obstacle : on le pose au quinzieme, on
+     * ferme, on revient. Rien de tout ca ne se voit en jouant dix minutes.
+     */
+    {
+      ok('un donjon peut desormais faire trente etages, et pas dix',
+        [1, 6, 26, 40].map((p2) => p2 + ' -> ' + ctx.djLongueur(p2)).join(' · '),
+        ctx.djLongueur(6) === 10 && ctx.djLongueur(26) === 30 && ctx.djLongueur(40) === 30);
+
+      // LE RANG, ET NON LE NUMERO : les etages sont numerotes en profondeur absolue (B16
+      // au palier 6), le repere compte « le quinzieme qu'on traverse ».
+      const au = (palier, rang) => ({ palier, etage: ctx.djProfondeur(palier) + rang - 1 });
+      ok('le repere se propose au quinzieme ETAGE TRAVERSE, quel que soit le palier',
+        [1, 6].map((p2) => p2 + ' : ' + ctx.djRepereIci(au(p2, 15))).join(' · '),
+        ctx.djRepereIci(au(1, 15)) === true && ctx.djRepereIci(au(6, 15)) === true
+          && ctx.djRepereIci(au(6, 14)) === false);
+      ok('... jamais au bourg, et jamais deux fois',
+        'ville : ' + ctx.djRepereIci(Object.assign(au(1, 15), { ville: 1 }))
+          + ' · deja vu : ' + ctx.djRepereIci(Object.assign(au(1, 15), { repereVu: 1 })),
+        !ctx.djRepereIci(Object.assign(au(1, 15), { ville: 1 }))
+          && !ctx.djRepereIci(Object.assign(au(1, 15), { repereVu: 1 })));
+
+      /* L'ALLER-RETOUR. Ce qu'on garde se REFABRIQUE : la carte est une fonction de la
+       * graine et du numero d'etage, donc garder la graine suffit a retrouver le meme
+       * etage au mur pres. On ne garde que ce qui ne se recalcule pas. */
+      const partie = {
+        graine: 4242, etage: ctx.djProfondeur(12) + 14, palier: 12, tour: 0, journal: [],
+        flottants: [], coups: [], traits: [], types: {}, recrues: { mousse: 1 },
+        dernier: ctx.djProfondeur(12) + ctx.djLongueur(12) - 1, dormeurPris: 1,
+        argent: 640, sac: [{ t: 'oran' }, { t: 'echarpe', ty: 'Fire' }],
+        acteurs: [perso('pousse', 14, 'joueur', 1), perso('braise', 12, 'joueur', 2)],
+        missions: [{ id: 'm1', k: 'battre', espece: 'mousse', nom: 'Mousse', n: 3,
+          paie: 90, palier: 12, fait: 2, suit: 0 }],
+      };
+      partie.acteurs[0].pv = 20;
+      partie.acteurs[0].tenu = { t: 'bandeau' };
+      partie.acteurs[0].moves[0].reste = 3;
+      partie.acteurs[0].moves[0].off = 1;
+      const r = ctx.djRepereDe(partie);
+      ok('le repere garde de quoi refaire la descente, pas une photo de l etage',
+        Object.keys(r).sort().join(','),
+        !!r.graine && r.etage === partie.etage && r.palier === 12 && r.equipe.length === 2
+          && r.sac.length === 2 && r.argent === 640 && r.missions[0].fait === 2
+          && r.dormeurPris === 1 && !('carte' in r));
+
+      const reprise = ctx.djRepereOuvre(r);
+      ok('... et on le rouvre a l etage ou l on etait, avec son sac et son argent',
+        'etage ' + reprise.etage + ' · ' + reprise.argent + ' P · sac '
+          + reprise.sac.map((o) => o.t).join() + ' · ' + ctx.djEquipe(reprise).length + ' heros',
+        reprise.etage === partie.etage && reprise.argent === 640
+          && reprise.sac.length === 2 && ctx.djEquipe(reprise).length === 2);
+      const chef = ctx.djEquipe(reprise).filter((a) => a.joueur === 1)[0] || {};
+      ok('... les points de vie, le niveau et l objet tenu sont ceux qu on avait',
+        'pv ' + chef.pv + ' · niv ' + chef.niveau + ' · tenu ' + (chef.tenu || {}).t,
+        chef.pv === 20 && chef.niveau === 14 && (chef.tenu || {}).t === 'bandeau');
+      ok('... l avancement des missions aussi : on ne recompte pas les tetes',
+        JSON.stringify((reprise.missions || []).map((m) => m.id + ':' + m.fait)),
+        (reprise.missions || [])[0] && reprise.missions[0].fait === 2);
+      /* ET L'ETAGE EST LE MEME, AU MUR PRES — c'est la graine qui le dit. Sans elle, on
+       * reprendrait dans un etage inconnu, ce qui n'est pas « reprendre ». */
+      const temoin = { graine: 4242, etage: partie.etage, palier: 12, tour: 0, journal: [],
+        flottants: [], coups: [], traits: [], types: {}, recrues: {}, acteurs: [],
+        dernier: partie.dernier };
+      ctx.djPose(temoin, partie.etage);
+      ok('... et c est le MEME etage : la graine suffit a le refaire',
+        'murs identiques : ' + (String(temoin.carte.mur) === String(reprise.carte.mur)),
+        String(temoin.carte.mur) === String(reprise.carte.mur));
+      ok('... on ne repropose pas le repere en reprenant : il est derriere nous',
+        'repereVu : ' + reprise.repereVu, reprise.repereVu === 1);
+
+      // UN REPERE ABIME NE SE REPREND PAS : c'est du localStorage, n'importe quoi a pu
+      // l'ecrire, et une partie a moitie refabriquee serait pire que pas de reprise.
+      ok('un repere sans equipe, sans palier ou sans etage est jete',
+        [ctx.djRepereRelu({ palier: 3, etage: 9, equipe: [] }),
+          ctx.djRepereRelu({ etage: 9, equipe: [{ espece: 'pousse' }] }),
+          ctx.djRepereRelu(null)].map((x) => String(!!x)).join(','),
+        !ctx.djRepereRelu({ palier: 3, etage: 9, equipe: [] })
+          && !ctx.djRepereRelu({ etage: 9, equipe: [{ espece: 'pousse' }] })
+          && !ctx.djRepereRelu(null));
+
+      /* LA QUESTION SE POSE TOUTE SEULE EN ARRIVANT, et c'est un CHOIX : un jeu qui
+       * enregistre tout seul au quinzieme ferait de la descente une suite de tronçons. */
+      const quinze = { graine: 7, etage: ctx.djProfondeur(12) + 14, palier: 12, tour: 0,
+        journal: [], flottants: [], coups: [], traits: [], types: {}, recrues: {},
+        dernier: ctx.djProfondeur(12) + ctx.djLongueur(12) - 1,
+        acteurs: [perso('pousse', 9, 'joueur', 1)] };
+      ctx.djPose(quinze, quinze.etage);
+      const q = ctx.djBulleQuestion(quinze) || (quinze.bulle && quinze.bulle.choix);
+      ok('en arrivant au quinzieme, le jeu DEMANDE si l on pose un repere',
+        quinze.bulle ? quinze.bulle.id + ' · ' + (quinze.bulle.choix || {}).options : 'aucune bulle',
+        !!quinze.bulle && quinze.bulle.id === 'repere'
+          && (quinze.bulle.choix || {}).options.length === 2);
+      void q;
+    }
+
     ok('une sauvegarde neuve donne Pikachu, Wushours et Carapuce',
       Object.keys(s0.equipe).join(', ') + ' · palier ' + s0.palier,
       s0.palier === 1

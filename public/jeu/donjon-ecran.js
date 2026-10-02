@@ -276,6 +276,9 @@ function djSauveNeuve() {
      * lecon de l'objectif 9 vaut a la lettre : un champ absent de la sauvegarde neuve est
      * un champ qu'on oublie de relire. */
     missions: [], descentes: 0,
+    /* ET LE REPERE, ecrit ici meme a vide : la lecon vaut a la lettre depuis l'objectif 9
+     * — un champ absent de la sauvegarde neuve est un champ qu'on oublie de relire. */
+    repere: null,
   };
 }
 
@@ -374,6 +377,11 @@ function djSauveDe(v) {
       });
     }
     if (+v.descentes > 0) s.descentes = Math.round(+v.descentes);
+    /* LE REPERE SE RELIT, sinon il n'existe que le temps d'une session — c'est-a-dire
+     * jamais, puisque tout son objet est de survivre a la fermeture de la console.
+     * `djRepereRelu` le jette s'il ne porte pas de quoi refabriquer une partie. */
+    var rep = (typeof djRepereRelu === 'function') ? djRepereRelu(v.repere) : null;
+    if (rep) s.repere = rep;
   }
   return s;
 }
@@ -544,6 +552,50 @@ async function djOuvre(mode) {
  * et le donjon ne commence plus au premier etage mais a la profondeur du palier. C'est
  * la meme phrase dite deux fois : on reprend la ou on s'etait arrete.
  */
+/**
+ * LA REPONSE AU REPERE, ENCAISSEE PAR L'ECRAN.
+ *
+ * Les regles posent la question (`djPose` → `djBullePose`) et deposent la reponse dans
+ * `e.bulleRep` ; ECRIRE la sauvegarde, en revanche, n'appartient qu'a l'ecran — le salon
+ * n'a pas de `DJ_SAUVE`, et c'est la meme frontiere que partout ailleurs.
+ *
+ * `repereVu` est pose QUOI QU'ON REPONDE : la question ne se repose pas, meme si l'on a
+ * dit non. On ne la revoit qu'a la descente suivante.
+ */
+function djRepereVeille() {
+  if (!DJ || !DJ.bulleRep) return;
+  /* LA REPRISE : on garde la partie telle quelle, ou l'on abandonne — et abandonner se
+   * solde comme une chute, par les regles qui savent deja le faire. Le repere part dans
+   * les deux cas : repris, il a servi ; abandonne, il n'a plus d'objet. */
+  if (DJ.bulleRep.id === 'reprise') {
+    var abandon = DJ.bulleRep.i !== 0;
+    DJ.bulleRep = null;
+    if (DJ_SAUVE) DJ_SAUVE.repere = null;
+    if (!abandon) {
+      djDit(DJ, 'On repart d’ici.', 'bien');
+      if (typeof djSauveEcrit === 'function') djSauveEcrit();
+      return;
+    }
+    /* `djSolde(e, false)` fait tout : la facture, l'encaissement sur la sauvegarde et le
+     * compteur de retours. On passe par lui et non par `djPerteEncaisse` a la main — c'est
+     * la meme sortie que n'importe quelle descente perdue, et elle n'a aucune raison
+     * d'avoir deux chemins. */
+    djSolde(DJ, false);
+    DJ.fini = 'perdu';
+    djFinRend();
+    return;
+  }
+  if (DJ.bulleRep.id !== 'repere') return;
+  var i = DJ.bulleRep.i;
+  DJ.bulleRep = null;
+  DJ.repereVu = 1;
+  if (i !== 0) { djDit(DJ, 'Pas de repère : la descente se joue d’une traite.', ''); return; }
+  if (!DJ_SAUVE) return;
+  DJ_SAUVE.repere = djRepereDe(DJ);
+  djSauveEcrit();
+  djDit(DJ, 'Repère posé. Tu peux fermer la console : on reprendra d’ici.', 'bien');
+}
+
 async function djLance(palier) {
   var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
   djChoixGarde();
@@ -792,6 +844,9 @@ function djBoucle() {
     // ne tourne la page arrete le donjon pour de bon, et le gel n'est acceptable que
     // parce qu'il finit tout seul.
     if (djBulleAvance(DJ, Date.now())) { djRendBas(); djRendHaut(); }
+    // ET LA REPONSE AU REPERE S'ENCAISSE ICI : ecrire la sauvegarde appartient a l'ECRAN,
+    // les regles ne font que poser la question et deposer la reponse.
+    djRepereVeille();
     djDessine();
     // LE SON SUIT LE DESSIN, et pour la meme raison : en ligne, les decisions sont
     // prises sur le VPS — seul l'ecran voit ce qui arrive, seul lui peut le sonner.

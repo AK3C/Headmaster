@@ -3640,6 +3640,11 @@ function djSolde(e, gagne) {
    * Le `typeof` d'abord : il est le seul a ne pas jeter sur un nom inconnu. */
   if (typeof DJ_MODE === 'undefined' || typeof DJ_SAUVE === 'undefined') return e.gains;
   if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
+  /* LA DESCENTE EST FINIE, LE REPERE AUSSI — gagnee ou perdue. C'est ce qui l'empeche
+   * d'etre une seconde vie : mourir au vingtieme etage ne renvoie pas au quinzieme, ca
+   * renvoie au bourg, les mains vides. Le repere sert a FERMER LA CONSOLE, pas a
+   * recommencer. */
+  DJ_SAUVE.repere = null;
   /* PERDU : rien de ce qu'on a gagne, mais la note a payer. Le stockage n'est pas
    * touche — `djPerteEncaisse` ne connait que `sac` et `argent`. */
   if (!gagne) {
@@ -5697,10 +5702,149 @@ function djToutJoignable(e, depart) {
 /** LA FORME DU DONJON AU PALIER p : combien d'etages, et a quelle profondeur il
  *  commence. Les paliers se CHEVAUCHENT — le deuxieme donjon reprend au quatrieme etage
  *  quand le premier s'arretait au cinquieme : on ne recommence pas de zero, mais on ne
- *  saute pas non plus dans le vide. Dix etages est un plafond : au-dela, une descente
- *  demande plus d'une heure et la sauvegarde ne tient qu'a la fin. */
-function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 10); }
+ *  saute pas non plus dans le vide.
+ *
+ *  LE PLAFOND EST A TRENTE depuis le 2 octobre 2026, et il etait a DIX pour une seule
+ *  raison : « au-dela, une descente demande plus d'une heure et la sauvegarde ne tient
+ *  qu'a la fin ». C'est le REPERE qui leve cet obstacle (`DJ_REPERE`) — on pose un point
+ *  de reprise au quinzieme etage, on ferme la console, on revient. Les vrais donjons de
+ *  fin de jeu font vingt a cinquante etages ; a dix, aucun n'avait de ventre. */
+function djLongueur(palier) { return Math.min(4 + Math.max(1, palier || 1), 30); }
 function djProfondeur(palier) { return 1 + (Math.max(1, palier || 1) - 1) * 3; }
+
+/* ====================================== LE REPERE : FERMER, ET REVENIR ============
+ *
+ * Trente etages, c'est une heure et demie. Personne ne joue une heure et demie d'affilee
+ * sur un iPad, et jusqu'ici une descente ne s'ecrivait qu'a l'ARRIVEE : fermer la console
+ * au vingtieme, c'etait tout perdre. Le donjon ne pouvait donc pas s'allonger.
+ *
+ * ON POSE DONC UN REPERE AU QUINZIEME ETAGE. C'est le « quicksave » de chez eux, et il en
+ * garde la regle essentielle : ce n'est pas une seconde vie. On le pose, on ferme ; en
+ * revenant, on REPREND a cet etage-la, ou l'on ABANDONNE — et abandonner coute ce que
+ * coute une chute (`djPerte` : l'argent porte et le sac entier). Mourir pour de vrai
+ * l'efface : sans ca, le repere transformerait chaque mort en reessai, et la descente
+ * n'aurait plus d'enjeu.
+ *
+ * CE QU'IL GARDE SE REFABRIQUE, il ne se photographie pas. La carte d'un etage est une
+ * fonction de la GRAINE et du NUMERO d'etage (`djPose`) : garder la graine suffit a
+ * retrouver le meme etage, au mur pres. On ne garde donc que ce qui ne se recalcule pas —
+ * qui est la, dans quel etat, avec quoi dans le sac — et l'etage se refait tout seul. Deux
+ * cents octets au lieu de trente kilos.
+ */
+var DJ_REPERE = 15;          // le RANG de l'etage ou l'on peut poser un repere
+
+/** LE RANG DE L'ETAGE DANS LA DESCENTE : 1 au premier, quel que soit le palier. Les
+ *  etages sont numerotes en profondeur absolue (B16 au palier 6), le repere compte en
+ *  rang — « le quinzieme qu'on traverse », pas « le quinzieme sous terre ». */
+function djRang(e) {
+  return Math.max(1, (e && e.etage ? e.etage : 1) - djProfondeur((e && e.palier) || 1) + 1);
+}
+
+/** EST-ON SUR L'ETAGE DU REPERE ? Une seule fois par descente : `e.repereVu` est pose des
+ *  qu'on a repondu, et il voyage avec la partie. */
+function djRepereIci(e) {
+  return !!e && !e.repereVu && !e.ville && djRang(e) === DJ_REPERE;
+}
+
+/** CE QU'ON GARDE D'UN HEROS : son etat, pas son sprite. Les attaques gardent leurs PP et
+ *  leurs cases coupees — reprendre avec un repertoire plein serait un soin deguise. */
+function djRepereActeur(a) {
+  return {
+    espece: a.espece, joueur: a.joueur || 0, niveau: a.niveau, xp: a.xp || 0,
+    pv: Math.max(0, a.pv), tenu: a.tenu ? djObjetCopie(a.tenu) : null,
+    recrue: a.recrue ? 1 : 0, garde: a.garde ? 1 : 0, perdu: a.perdu || '',
+    moves: (a.moves || []).map(function (m) {
+      return { i: m.id, reste: Math.max(0, m.reste || 0), off: m.off ? 1 : 0 };
+    }),
+  };
+}
+
+/** LE REPERE D'UNE PARTIE — de quoi la refabriquer a cet etage. */
+function djRepereDe(e) {
+  if (!e) return null;
+  return {
+    palier: e.palier || 1, etage: e.etage || 1, graine: e.graine || 7,
+    argent: Math.max(0, Math.round(e.argent || 0)),
+    sac: (e.sac || []).map(djObjetCopie),
+    missions: (e.missions || []).map(function (m) {
+      var c = djMissionCopie(m);
+      c.fait = m.fait || 0; c.suit = m.suit || 0;
+      if (m.etage) c.etage = m.etage;
+      return c;
+    }),
+    recrues: e.recrues || {},
+    dormeurPris: e.dormeurPris ? 1 : 0,
+    equipe: djEquipe(e).map(djRepereActeur),
+    quand: Date.now(),
+  };
+}
+
+/** UN REPERE RELU, en se mefiant de lui comme du sac : c'est du `localStorage`. Il doit
+ *  au moins porter un palier, un etage et quelqu'un pour le jouer. */
+function djRepereRelu(v) {
+  if (!v || typeof v !== 'object') return null;
+  var eq = Array.isArray(v.equipe) ? v.equipe.filter(function (a) {
+    return a && typeof a.espece === 'string' && djFiche(a.espece);
+  }) : [];
+  if (!eq.length || !(+v.palier > 0) || !(+v.etage > 0)) return null;
+  return v;
+}
+
+/**
+ * REFABRIQUER LA PARTIE DEPUIS LE REPERE. C'est `djLance` en plus court : les acteurs
+ * renaissent de leur espece et de leur niveau, on leur repose ce que le repere avait
+ * garde, et `djPose` refait l'etage — identique, puisque la graine est la meme.
+ */
+function djRepereOuvre(v) {
+  var r = djRepereRelu(v);
+  if (!r) return null;
+  var e = {
+    graine: r.graine, etage: r.etage, tour: 0, journal: [], flottants: [], coups: [],
+    traits: [], types: (DJ_MONDE && DJ_MONDE.types) || {}, coupe: false, fini: '',
+    descend: false, palier: r.palier,
+    dernier: djProfondeur(r.palier) + djLongueur(r.palier) - 1,
+    recrues: r.recrues || {}, solde: '', acteurs: [],
+    sac: (r.sac || []).slice(0, DJ_SAC_CASES), argent: r.argent || 0,
+    dormeurPris: r.dormeurPris ? 1 : 0,
+    // ON NE REPOSE PAS LE REPERE AU MEME ENDROIT : il a deja servi, et le quinzieme etage
+    // est derriere nous. Sans ce drapeau, revenir le reproposerait a chaque reprise.
+    repereVu: 1,
+    // ON NE SE REPOSE PAS EN REVENANT : `djPose` lirait l'arrivee comme un franchissement
+    // d'escalier et rendrait 10 % de la vie. Le drapeau ne sert qu'a cet instant-la.
+    reprise: 1,
+  };
+  (r.equipe || []).forEach(function (a) {
+    var h = djActeur(a.espece, a.niveau, a.joueur ? 'joueur' : 'dormeur', a.joueur || 0);
+    if (!h) return;
+    h.xp = a.xp || 0;
+    h.pv = Math.max(0, Math.min(h.pvMax, a.pv));
+    if (a.tenu) h.tenu = a.tenu;
+    if (a.recrue) h.recrue = true;
+    if (a.garde) h.garde = true;
+    if (a.perdu) h.perdu = a.perdu;
+    /* LES PP ET LES CASES COUPEES SE REPOSENT quand le repertoire arrive : il est charge
+     * en differe (`djApprendCharge`), donc on ne peut pas le faire maintenant. Meme
+     * mecanique que l'evolution, qui garde ses PP a travers un changement d'espece. */
+    var garde = {};
+    (a.moves || []).forEach(function (m) { garde[m.i] = m; });
+    djApprendCharge(a.espece).then(function () {
+      h.moves = djMovesDe(a.espece, h.niveau);
+      h.moves.forEach(function (m) {
+        var g = garde[m.id];
+        if (!g) return;
+        m.reste = Math.min(m.pp, g.reste);
+        m.off = g.off ? 1 : 0;
+      });
+    });
+    e.acteurs.push(h);
+  });
+  if (!e.acteurs.length) return null;
+  e.missions = (r.missions || []).map(function (m) { return m; });
+  djPose(e, r.etage);
+  delete e.reprise;
+  djDit(e, 'On reprend au ' + r.etage + 'e étage — le repère tient.', 'bien');
+  return e;
+}
 
 /* ============================================= L'ARENE DU GARDIEN ============
  * L'ETAGE DU GARDIEN N'EST PAS UN ETAGE. Il etait fabrique comme les autres — sept
@@ -5929,7 +6073,12 @@ function djPose(e, etage) {
    * et avant cette boucle ces coordonnees sont encore celles de l'ESCALIER DE L'ETAGE
    * QU'ON VIENT DE QUITTER. Le « +28 » serait parti d'une case au hasard de la carte
    * neuve, loin de l'equipe. */
-  djRepos(e, etage);
+  /* REPRENDRE N'EST PAS DESCENDRE. `djPose` refabrique l'etage aussi bien quand on
+   * franchit les marches que quand on rouvre un repere — mais le repos de l'escalier
+   * (10 % de la vie, 20 % des PP) recompense le FRANCHISSEMENT. Donne a la reprise, il
+   * rendrait l'etat de celui qui ferme la console meilleur que celui qu'il a quitte : on
+   * poserait un repere a trois points de vie, on fermerait, et l'on reviendrait soigne. */
+  if (!e.reprise) djRepos(e, etage);
   djPieges(e, etage, depart);
   /* LE SAC APPARTIENT A LA DESCENTE, LES OBJETS AU SOL A L'ETAGE. D'ou le `|| []` : il
    * se pose au premier etage et se garde jusqu'au dernier, alors que `e.sol` se refait
@@ -6009,6 +6158,21 @@ function djPose(e, etage) {
    * efface sans un mot — et le dormeur doit avoir choisi sa case avant que le Pokemon
    * perdu cherche la sienne. */
   djMissionsSeme(e, etage, alea);
+  /* LE REPERE SE PROPOSE EN ARRIVANT, et c'est un CHOIX — pas un enregistrement
+   * automatique. Un jeu qui ecrit tout seul au quinzieme etage ferait de la descente une
+   * suite de tronçons ; celui qui demande laisse decider : on pose si l'on sent qu'on va
+   * s'arreter. La question passe par la bulle, donc par le meme tuyau que tout le reste
+   * et sans une ligne de reseau de plus — l'ami la voit, et c'est le joueur 1 qui repond
+   * (c'est lui qui tient la sauvegarde). */
+  if (djRepereIci(e)) {
+    djBullePose(e, {
+      id: 'repere',
+      nom: 'REPÈRE',
+      pages: ['Quinzième étage. On peut poser un repère ici : la console fermée, '
+        + 'on reprendra d’ici — ou l’on abandonnera le donjon.'],
+      choix: { joueur: 1, options: ['Poser un repère', 'Continuer sans'] },
+    });
+  }
   // ELLE S'ANNONCE. Une meteo qu'on ne lit nulle part est un bug de degats : on tape,
   // ca ne rend pas ce que ca devrait, et rien ne l'explique.
   if (e.meteo && DJ_METEOS[e.meteo]) djDit(e, DJ_METEOS[e.meteo].dit, 'bien');
