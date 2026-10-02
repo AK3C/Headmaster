@@ -1276,6 +1276,12 @@ function duoBoucle() {
   fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
     .then(function (m) { DJ_MONDE = m; duoRemplit(); })
     .catch(function () {});
+  /* ET LE RELEVE DU COURRIER, pour la meme raison que le monde : l'ami peut marcher dans
+   * Bequipan, et c'est SON ecran qui dessine la lettre. Sans le relevé il ouvrirait des
+   * enveloppes vides. */
+  fetch(api('/api/pmd/courrier')).then(function (r) { return r.json(); })
+    .then(function (c) { DJ_COURRIER = c || null; })
+    .catch(function () {});
   // DEUX BOUTONS, DEUX GESTES. Celui de l'ecran d'attente — apres une descente — rouvre
   // le choix des heros ; celui du choix lance la partie.
   var go = $('#attGo');

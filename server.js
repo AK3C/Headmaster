@@ -6227,6 +6227,16 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/pmd/monde') {
     return send(res, 200, await pmdMonde(), { 'cache-control': 'public, max-age=3600' });
   }
+  /* LE COURRIER DU BOURG — le relevé d'anecdotes que distribue Bequipan. Un fichier a
+   * part et non un champ du monde : 50 ko que seul le village ouvre, quand le monde part
+   * a chaque descente. Fabrique par `bin/courrier.js` (Poképédia + Pokedex officiel),
+   * donc servi tel quel : rien a recalculer. */
+  if (req.method === 'GET' && p === '/api/pmd/courrier') {
+    try {
+      const j = fs.readFileSync(path.join(__dirname, 'lib', 'courrier.json'), 'utf8');
+      return send(res, 200, JSON.parse(j), { 'cache-control': 'public, max-age=86400' });
+    } catch (e) { return send(res, 200, {}); }
+  }
   // Le tableau d'apprentissage d'UNE espece, demande a la volee : les listes completes
   // pesent deux megaoctets, et une partie n'en croise qu'une vingtaine.
   if (req.method === 'GET' && p === '/api/pmd/apprend') {

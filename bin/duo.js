@@ -115,6 +115,7 @@ const P = {
   clients: new Set(), // les flux SSE ouverts
   vus: { 1: 0, 2: 0 },// derniere fois qu'on a eu des nouvelles de chaque place
   monde: null,
+  courrier: null,
   appris: new Set(),
   // LIVE PAR DEFAUT EN LIGNE. Le tour par tour strict donne a chacun le pouvoir
   // d'arreter le jeu de l'autre : une hesitation en face, et l'on regarde un donjon
@@ -350,6 +351,17 @@ async function prepare() {
     const r = await amont('/api/pmd/monde');
     P.monde = JSON.parse(r.corps.toString('utf8'));
     DUO.poseMonde(P.ctx, P.monde);
+  }
+  /* ET LE RELEVE DU COURRIER (50 ko), demande au meme endroit : c'est la REGLE qui
+   * choisit la lettre d'une tournee, donc le salon en a besoin pour que l'ami arrive au
+   * bourg avec le meme courrier que nous. Un echec ne coute qu'une poste muette — on ne
+   * prive personne de descente pour une lettre. */
+  if (!P.courrier) {
+    try {
+      const c = await amont('/api/pmd/courrier');
+      P.courrier = JSON.parse(c.corps.toString('utf8'));
+      DUO.poseCourrier(P.ctx, P.courrier);
+    } catch (e) { P.courrier = null; }
   }
   return P.ctx;
 }

@@ -551,6 +551,14 @@ async function djOuvre(mode) {
     DJ_MONDE = await fetch(api('/api/pmd/monde')).then(function (r) { return r.json(); })
       .catch(function () { return null; });
   }
+  /* LE RELEVE DU COURRIER, a cote du monde et SANS attendre : la poste du bourg peut
+   * rester muette une seconde, le donjon ne doit pas. Il ne se demande qu'une fois par
+   * ouverture de la cartouche (50 ko, cache un jour cote serveur). */
+  if (!DJ_COURRIER) {
+    fetch(api('/api/pmd/courrier')).then(function (r) { return r.json(); })
+      .then(function (c) { DJ_COURRIER = c || null; })
+      .catch(function () {});
+  }
   if (!DJ_MONDE || !DJ_MONDE.especes || !Object.keys(DJ_MONDE.especes).length) {
     DJ = null;
     var j = $('#djJournal');
