@@ -663,6 +663,9 @@
   .pg canvas{display:block}
   .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
 
+  /* La rangee du bas pendant une partie : elle est la, mais elle ne repond plus. */
+  #composer.off{opacity:.42;pointer-events:none}
+
   /* --- colonne conversation --- */
   #right{display:flex;flex-direction:column;
     background:var(--panel);border-left:1px solid var(--line);min-width:0;position:relative;
@@ -2391,8 +2394,18 @@ function applyFilter() {
   $('#btnFilter').textContent = a ? a.name : 'AUCUN';
   $('#empty').hidden = paneIds().length > 0;
   const t = $('#txt');
-  t.placeholder = a ? `Consigne a ${a.name}…` : 'Choisis un agent en haut';
-  t.disabled = !a;
+  /* CONSOLE DEPLOYEE : LE CHAMP EST INERTE. Dans cette fenetre les touches JOUENT —
+   * un champ qui garde le focus les avale, et sur une tablette il fait monter le
+   * clavier virtuel par-dessus le jeu. Il le DIT, en toutes lettres : un champ grise
+   * sans raison se lit comme une panne, et on cherche la panne. */
+  const jeu = ARC_GARDE;
+  t.placeholder = jeu ? 'console ouverte — replie-la pour ecrire'
+    : (a ? `Consigne a ${a.name}…` : 'Choisis un agent en haut');
+  t.disabled = !a || jeu;
+  // la rangee entiere s'eteint : le champ seul grise, a cote de trois boutons vifs, se
+  // lit comme un champ casse plutot que comme une rangee rangee
+  const comp = $('#composer');
+  if (comp && comp.classList) comp.classList.toggle('off', jeu);
   majRelance(a);
   renderWeb();   // les pages citees sont celles de la conversation affichee
 }
@@ -8272,6 +8285,7 @@ function arcGarde(on) {
     if (veut) document.addEventListener(t, arcAvale, true);
     else if (document.removeEventListener) document.removeEventListener(t, arcAvale, true);
   }
+  applyFilter();        // le champ des consignes s'eteint avec elle, et se rallume
 }
 
 /** Le pointeur est-il dans la console ? Sert a savoir s'il faut lui rendre le clavier. */

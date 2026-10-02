@@ -78,6 +78,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   n'arrete pas un voisin pose sur le MEME noeud et que l'ordre des deux depend de
   l'instant ou l'on ouvre la fenetre. Repliee, elle rend le crayon : le jeu est en
   pause, l'app redevient l'app.
+  **ET LE CHAMP DES CONSIGNES S'ETEINT AVEC** (`applyFilter`, classe `off` sur
+  `#composer`) : dans cette fenetre les touches JOUENT, un champ qui garde le focus les
+  avale, et sur une tablette il fait monter le clavier virtuel par-dessus le jeu. Il le
+  **dit** — « console ouverte — replie-la pour ecrire » —, un champ grise sans raison se
+  lit comme une panne et l'on cherche la panne. Consequence a connaitre : la console
+  etant ouverte PAR DEFAUT, qui la laisse deployee n'a plus de champ ; replier la rend.
+  Cote banc, `test/ui.js` la replie des le controle 7 — sans quoi tout ce qui parle a un
+  agent echouerait pour une raison sans rapport — et les blocs 72, 75 et 76 la deploient
+  eux-memes.
 
   **COUCHER LE CRAYON REPLIE LA CONSOLE** (octobre 2026) : passe **70 degres** d'ecart
   a la verticale, le contact ne joue plus, il range la fenetre — et comme replier met

@@ -81,6 +81,8 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'dlgFolder', 'fPath', 'fCrumbs', 'fList', 'fCancel', 'fAdd', 'fNext', 'fBack',
   'dlgFolderSkills', 'fsPath', 'stash', 'dlgConfirm', 'cTitle', 'cSub', 'cYes', 'cNo',
   'btnProjects', 'dlgProjects', 'allProjects', 'allClose', 'pSearch', 'fSearch', 'fSkills', 'pColors',
+  // la rangee du bas s'eteint pendant une partie : le banc relit sa classe
+  'composer',
   'drop', 'dlgTerm', 'tOut', 'tCmd', 'tCwd', 'tHint', 'tSug', 'nEngines',
   'dlgRam', 'rPct', 'rGo', 'rSeg', 'rKeys', 'rGraph', 'rHint',
   'v2', 'wsrail', 'wsitems', 'wschip', 'wsscrim', 'wsaway', 'wtools', 'treeFoot', 'botbar', 'toolsDrawer', 'toolsTab', 'toolsRow', 'wtTerm', 'tree', 'treeHead', 'treeName', 'treeMeta', 'treeBody',
@@ -263,6 +265,12 @@ console.log('4. rien affiche tant qu aucun agent choisi :', shown(), shown() ===
 cards()[0].onclick();
 console.log('5. agent-1 ouvert -> ses 2 lignes seulement :', shown(), shown() === 2 ? 'OK' : 'KO');
 console.log('6. bandeau =', byId.btnFilter.textContent, byId.btnFilter.textContent === 'agent-1' ? 'OK' : 'KO');
+/* La console d'arcade est OUVERTE par defaut, et deployee elle eteint le champ des
+   consignes : dans sa fenetre les touches jouent. Tout ce qui suit parle a un agent,
+   on la replie donc une fois pour toutes — le bloc 72 la mesure plus tard, et le 76 la
+   deploie lui-meme. Replier est aussi ce qu'Antoine fait pour ecrire : l'etat teste
+   est le vrai. */
+ctx.arcReplie(true);
 console.log('7. zone vide masquee, champ actif               ',
   byId.empty.hidden === true && byId.txt.disabled === false ? 'OK' : 'KO');
 
@@ -2221,6 +2229,9 @@ setTimeout(() => {
    *  verifier tient en deux points — elle est TOUJOURS la, et elle ne prend le
    *  clavier que lorsqu'on le lui donne.
    * =================================================================== */
+  // le banc l'a repliee pour pouvoir parler aux agents (voir le controle 7) : on la
+  // deplie le temps de la mesurer, et on la replie en sortant
+  ctx.arcReplie(false);
   console.log('72a. la console est dans la page des le chargement :',
     String(byId.arcadeFrame.src).split('?')[0],
     /^\/arcade\.html/.test(String(byId.arcadeFrame.src)) ? 'OK' : 'KO');
@@ -2453,6 +2464,8 @@ setTimeout(() => {
    * on ne jouait pas. La vignette ARCADE du bandeau l'ouvre et la FERME — fermer veut
    * dire vider le cadre, puisqu'on ne met pas en pause le script d'un autre document.
    */
+
+  ctx.arcReplie(true);   // on rend le champ des consignes a la suite du banc
   {
     ctx.renderWs();
     const tuiles = byId.wsitems.children;
@@ -2607,6 +2620,9 @@ setTimeout(() => {
     for (let i = ARCSON.length - 1; i >= 0; i--) if (ARCSON[i] && ARCSON[i].pd === 'plie') return ARCSON[i];
     return null;
   };
+  // le banc garde la console repliee pour pouvoir parler aux agents : ici on teste
+  // justement le geste qui la REPLIE, elle doit donc etre deployee
+  ctx.arcReplie(false);
   ARCSON.length = 0;
 
   const mine = (t) => ({ pointerType: 'pen', tiltX: t, tiltY: 0 });
@@ -2673,6 +2689,21 @@ setTimeout(() => {
   ctx.arcMontre(true);
   console.log('76e. console deployee : la garde est posee :', 'garde=' + garde(),
     garde() === true ? 'OK' : 'KO');
+  /* ... ET LE CHAMP DES CONSIGNES S'ETEINT. Dans cette fenetre les touches JOUENT : un
+   * champ qui garde le focus les avale, et sur une tablette il fait monter le clavier
+   * virtuel par-dessus le jeu. Il le DIT — un champ grise sans raison se lit comme une
+   * panne. */
+  console.log('76e1. ... et le champ des consignes s eteint :',
+    'disabled=' + byId.txt.disabled + ', « ' + byId.txt.placeholder + ' »',
+    byId.txt.disabled === true && /replie/.test(byId.txt.placeholder) ? 'OK' : 'KO');
+  ctx.arcReplie(true);
+  // (sans agent actif le champ reste eteint pour une TOUTE AUTRE raison — c'est le
+  //  controle 7 qui couvre celle-la. Ici on verifie que la console l'a bien lache.)
+  console.log('76e2. ... repliee, elle rend la rangee du bas :',
+    '« ' + byId.txt.placeholder + ' », rangee '
+      + (byId.composer._cls.has('off') ? 'eteinte' : 'allumee'),
+    !/replie/.test(byId.txt.placeholder) && !byId.composer._cls.has('off') ? 'OK' : 'KO');
+  ctx.arcReplie(false);
 
   let stop = 0;
   const ev = (cible, type) => ({ target: cible, pointerType: type, cancelable: true,
