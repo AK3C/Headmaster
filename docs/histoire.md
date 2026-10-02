@@ -189,7 +189,7 @@ d'effort — des habitants qui deambulent, un deuxieme lieu atteignable par le b
 l'interieur de la guilde. Les points 5 et 9 ne valent que quand il y a deja du monde a
 faire rentrer le soir.
 
-## Dix points : comment leur HISTOIRE fonctionne
+## Trente points : comment leur HISTOIRE fonctionne
 
 1. **Le chapitre est l'unite, pas le donjon.** Un chapitre = une scene au village → un
    donjon → un combat ou une revelation → une scene du soir. Le donjon n'est qu'un des
@@ -226,6 +226,83 @@ faire rentrer le soir.
     comme une table lisible (un fichier par chapitre), on en ajoute dix sans toucher au
     moteur — et le salon les joue sans une ligne de reseau en plus, puisque la bulle voyage
     deja dans le bulletin.
+
+**Les vingt suivants** ont ete releves le 2 octobre 2026 en relisant l'histoire des **cinq**
+jeux — *Red/Blue Rescue Team* et son remake *DX*, *Explorers of Time/Darkness/Sky*, la
+trilogie WiiWare *Adventure Squad*, *Gates to Infinity*, *Super Mystery Dungeon*. Les dix
+premiers disent comment une histoire est MONTEE ; ceux-la disent ce qu'elle RACONTE, et
+c'est la qu'est la matiere.
+
+11. **Le jeu commence par une question, pas par un menu.** Le questionnaire de
+    personnalite choisit l'espece du heros avant la premiere ligne de dialogue — on ne
+    choisit pas son personnage, on repond a des questions et le jeu decide. Chez nous
+    l'ecran de choix des heros existe : il peut poser trois questions au lieu d'une
+    grille.
+12. **Le heros est un humain, et il l'a oublie.** L'enigme de fond n'est pas la menace,
+    c'est « qui suis-je » — et les quatre jeux principaux la gardent fermee jusqu'aux
+    trois quarts. Une histoire de Donjon Mystere a DEUX fils : le monde, et toi.
+13. **Le vrai coupable n'est jamais celui qu'on poursuit.** Les cinq jeux ont la meme
+    bascule a mi-parcours : celui qu'on chassait avait raison, et celui qui nous aidait
+    ment. C'est le moteur du milieu de jeu, et ca ne coute pas une mecanique — seulement
+    l'ordre dans lequel on apprend les choses.
+14. **Le monde est MALADE avant d'etre menace.** Catastrophes naturelles, temps qui
+    s'arrete, Pokemon changes en pierre : la crise se voit dans le decor et dans la
+    meteo bien avant qu'on sache d'ou elle vient. Chez nous la meteo existe deja
+    (objectif 5) — c'est elle qui doit porter le chapitre, gratuitement.
+15. **La ville se retourne contre le heros.** Au milieu du jeu on est accuse, chasse,
+    ou soupconne ; le hub ne change pas de decor, il change de TON. C'est le meilleur
+    rendement de toute la liste : les memes PNJ, aux memes places, avec d'autres
+    phrases.
+16. **La trahison vient d'un familier, jamais d'un inconnu.** Celui qui heberge, celui
+    qui guide, celui qui a confie la mission. Un monstre inconnu ne trahit personne —
+    il faut avoir dormi chez lui.
+17. **La recompense d'un chapitre est un LIEU.** Pas un objet, pas un niveau : un
+    endroit nouveau sur la carte, ou une boutique qui ouvre. On VOIT qu'on a avance, et
+    c'est ce que notre plage (`portes.P.ouvert`) fait deja une fois.
+18. **La fin separe.** Les quatre jeux principaux se terminent par une disparition — le
+    heros s'efface du monde qu'il vient de sauver, ou c'est le partenaire qui part. Un
+    Donjon Mystere ne finit pas sur une victoire, il finit sur une perte.
+19. **Et l'apres-generique la defait.** Le heros revient, ramene par le dieu qu'il a
+    aide ou par le voeu du partenaire. La vraie fin est APRES le generique : il faut
+    donc que notre mode histoire sache qu'il reste quelque chose a jouer quand il
+    s'arrete.
+20. **Le post-game est un deuxieme jeu, plus dur que le premier.** Et il est plus long.
+    L'histoire est la porte, pas le batiment : vingt chapitres pour vingt-cinq heures,
+    puis cent heures de donjons. Notre donjon est deja le batiment — l'histoire lui
+    manque, pas l'inverse.
+21. **On joue quelqu'un d'autre.** Les Episodes Speciaux de *Sky* donnent la main a un
+    PNJ — l'apprenti timide, le maitre de la guilde enfant, le rival — avec son equipe
+    et son donjon. Meme moteur, autre point de vue : c'est la facon la moins chere de
+    rendre un habitant reel, et chez nous le choix d'equipe le permet deja.
+22. **Le rival de la guilde est un lache, pas une menace.** Il revient trois ou quatre
+    fois, triche, perd, et fait rire. Sans lui, la montee vers le dieu n'a aucun palier
+    comique — et c'est ce qui la rend supportable.
+23. **La legende est racontee avant d'etre vecue.** Un conte, une fresque, un vieux qui
+    raconte : on apprend la prophetie au tiers du jeu et on la traverse a la fin. Le
+    plaisir n'est pas la surprise, c'est la RECONNAISSANCE.
+24. **Le reve est le seul canal surnaturel.** Visions, cauchemars, souvenirs qui
+    reviennent par morceaux : c'est par le sommeil que le heros apprend ce qu'aucun PNJ
+    ne peut lui dire. Chez nous on dort deja au dortoir (`djVilleDort`) — le reve a sa
+    place toute faite.
+25. **Un objet du premier chapitre ouvre le dernier donjon.** Le caillou sans valeur
+    ramasse a la plage, l'echarpe qu'on porte depuis le debut. Poser l'objet de la fin
+    dans la premiere scene coute une ligne et paye vingt heures plus tard.
+26. **Tous les dieux ne se combattent pas.** Certains reparent, certains donnent, l'un
+    se rachete. Le pantheon n'est pas une rangee de boss : un dieu qui AIDE vaut autant
+    qu'un dieu qu'on abat, et il coute moins cher a ecrire.
+27. **Il y a un donjon qu'on doit PERDRE.** Une fuite, une capture, un combat ou le jeu
+    triche. C'est le moment dont tout le monde se souvient — et chez nous la regle de
+    chute (objectif 10) sait deja faire rentrer au village les mains vides.
+28. **Quelque part, le monde est fige.** Un lieu ou le temps s'est arrete, ou tout est
+    de pierre : on y va, on en revient, et l'on sait desormais ce qu'on risque. Montrer
+    la fin du monde une fois vaut mieux que la raconter dix fois.
+29. **Le dialogue des habitants EST le journal du jeu.** Ils annoncent la rumeur avant
+    l'evenement et la commentent apres. Un chapitre ne doit pas d'abord changer le
+    decor : il doit changer ce que les badauds disent.
+30. **Le ton est leger jusqu'a ce qu'il ne le soit plus.** Les WiiWare tiennent toute
+    une histoire sur une dispute autour d'un chocolat ; les gros jeux ouvrent pareil,
+    sur des querelles de village, et c'est ce contraste qui rend la suite grave. Ne pas
+    commencer serieux.
 
 Deux contraintes a garder en tete le jour ou l'on s'y met : la cartouche **Histoire**
 existe deja comme second mode (`DJ_MODE`), donc la place est prete ; et le point dur sera
