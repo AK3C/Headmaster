@@ -388,10 +388,43 @@ exactement au moment ou elle sert. Le bon critere est l'**objectif** :
 C'est aussi ce qui rend la regle lisible pour le joueur : ce n'est pas le donjon qui est
 ferme, c'est **la mission** qui impose son equipage.
 
-**Ce qui existe deja** : la troisieme place est deja tenue par Goinfrex et par personne
-d'autre (`DJ_TROIS` dans `donjon-regles.js`), et la sauvegarde neuve part avec ces
-trois-la. Ce qui manque est un seul drapeau sur la descente — « celle-ci sert un
+**Attention, ca vient de bouger** : la troisieme place etait tenue d'office par Goinfrex
+(`DJ_TROIS`), elle est **libre depuis le 2 octobre 2026** — l'ecran de selection a trois
+vedettes (`DJ_PLACES`, `DJ_CHOIX`) et `DJ_TROIS` n'est plus qu'un defaut. L'imposition
+doit donc etre portee par le **mode**, pour les trois places a la fois, et non par une
+constante. Ce qui manque tient en un drapeau sur la descente — « celle-ci sert un
 chapitre » — lu par la grille de choix des heros, par le dormeur, et par rien d'autre.
+
+## Ce qui manque avant le premier chapitre (etat au 2 octobre 2026)
+
+Inventaire fait a la demande d'Antoine. **Ce qui est pret** : le bourg et ses quatre
+lieux, la boite de dialogue (`djBullePose` : pages, portraits, et `choix.joueur` qui dit
+QUI repond — c'etait le point dur du jeu a deux, il est resolu), le generateur, la courbe
+de force du gardien (`djBossForce`), l'arene, la regle de chute, et la cartouche
+**Storyline** qui existe sur l'etagere.
+
+**Ce qui manque**, et aucun de ces points n'est gros tout seul :
+
+1. **la cartouche ne fait rien d'autre** que lancer le meme moteur que le crawler
+   (`djOuvre('histoire')` ne change que `DJ_MODE`). Son pied dit « en chantier », et il
+   dit vrai ;
+2. **aucune variable de chapitre** n'existe nulle part — c'est le point 6 de la liste, et
+   tout en decoule. Elle doit traverser `sauvePropre` (`lib/duo.js`), sinon la premiere
+   partie en ligne l'efface ;
+3. **les scenes n'existent pas comme donnees** (point 29 de la liste) : pas de fichier de
+   chapitre, pas de liste de pas, pas de moteur qui les joue ;
+4. **le gardien ne peut pas etre impose** : `djBoss` prend le plus fort du pot du biome
+   qui tienne sous le plafond. Un chapitre n'a aucun moyen de dire QUI attend — c'est la
+   seule piece qui manque a l'echelle des mechants ;
+5. **l'equipage impose n'est pas implemente**, et il vient de reculer (voir juste
+   au-dessus) ;
+6. **une descente d'histoire ne garde RIEN** : `djSolde` rend la main des que
+   `DJ_MODE !== 'crawler'` — ni niveaux, ni recrues, ni argent, ni palier. Question a
+   trancher avant d'ecrire le chapitre 1 : l'histoire doit-elle faire monter l'equipe ?
+   Dans les vrais jeux, **oui**, et c'est meme la qu'on prend ses premiers niveaux ;
+7. **le dormeur ne se coupe pas par mode**, alors que l'equipage impose l'exige ;
+8. **les voix des trois heros ne sont branchees nulle part** (voir
+   [`personnages.md`](personnages.md)) : les repliques sont ecrites, rien ne les appelle.
 
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
