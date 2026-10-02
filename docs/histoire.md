@@ -214,3 +214,88 @@ Deux contraintes a garder en tete le jour ou l'on s'y met : la cartouche **Histo
 existe deja comme second mode (`DJ_MODE`), donc la place est prete ; et le point dur sera
 le jeu **a deux** — une scene qui attend une reponse doit dire QUI repond, exactement comme
 la bulle le fait deja avec `choix.joueur`.
+
+## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
+
+Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la
+fin. Elle n'est pas une impression — elle se mesure, et les quatre jeux la montent de la
+meme facon. Releve sur les tables de boss de la Mystery Dungeon Franchise Wiki (niveau et
+PV sont ceux du jeu). Bulbapedia est derriere un mur anti-robot depuis ce VPS, les pages
+Fandom rendent 402 : passer par `mysterydungeonwiki.com`, qui repond.
+
+### Les six crans, et ils sont les memes partout
+
+1. **LE CHAPARDEUR — on ne perd pas un combat, on perd un OBJET.** Koffing et Zubat
+   volent le Fragment au deuxieme ecran d'*Explorers* : **niveau 3 et 6**, 15 et 27 PV,
+   soit la force d'un ennemi ordinaire du premier etage. Gurdurr et Scraggy rackettent au
+   niveau 10 dans *Gates*, Skarmory enleve un Taupiqueur au niveau 10 dans *Rescue Team*.
+   Le premier mechant d'un Donjon Mystere **n'est pas un mur** : c'est une humiliation
+   qu'on repare dans les cinq minutes.
+2. **LE HORS-LA-LOI LOCAL — il a un nom, une tete, et une prime.** Drowzee (**niveau 12**,
+   100 PV, Mt. Bristle) enleve un enfant en se faisant passer pour un guide ; le gang
+   Mankey (niveau 11) tient une foret. C'est la que le tableau des missions prend son
+   sens : un avis de recherche est une affiche, pas une scene.
+3. **LA BANDE RIVALE — elle ne vole pas un objet, elle vole ta PLACE.** Team Skull
+   (Skuntank et ses deux comparses), la Team Meanies de *Rescue Team* (niveau 15), Purugly
+   et Toxicroak dans *Gates* (niveau 23 a 25). Ils **reviennent trois ou quatre fois**,
+   perdent, trichent, et finissent par etre dangereux. Un mechant qui ne revient pas
+   n'existe pas.
+4. **LA BETE DU LIEU — un proprietaire, pas un criminel.** Le Groudon de la Grotte Vapeur
+   (**niveau 30**, 480 PV), Electrike puis Manectric sur la meme plaine (18 puis 33),
+   Mesprit (42, 350 PV), Spiritomb (37), Kabutops (42) ; les trois oiseaux de *Rescue
+   Team* (25, 32, 33). Ils defendent un endroit ou sont rendus fous par le desordre du
+   monde. **C'est le cran le plus long** : la moitie des combats d'un jeu sont la.
+5. **LE RIVAL QUI A RAISON.** Grovyle (**44**, 500 PV) et Dusknoir (**45**, 550 PV,
+   escorte de quatre Sableye) : on les combat une histoire entiere avant d'apprendre que
+   leur plan etait le bon. C'est le cran qu'on oublie en recopiant la liste, et c'est lui
+   qui tient tout — sans lui on passe du voyou au dieu sans transition.
+6. **LE DIEU.** Dialga Primal (**48**, 700 PV), Rayquaza (35), Kyurem (40) puis le
+   Bittercold (50), Dark Matter. Et **au-dessus de la fin**, le post-game : Palkia 48,
+   Regigigas 49, **Darkrai 53 et 800 PV**. Le dernier mechant de l'histoire n'est jamais
+   le plus fort du jeu.
+
+### Trois choses que la courbe dit, et qu'on n'aurait pas devinees
+
+- **L'ecart de bout en bout est de x8** (6 → 48 dans *Explorers*, x16 si l'on compte
+  Darkrai). Notre gardien, lui, est toujours a `niveau de l'equipe + 2 a 6` : il monte
+  AVEC nous et ne raconte donc aucune histoire. Une echelle de mechants a besoin que
+  certains soient **largement en dessous** de ce qu'on sait faire.
+- **La courbe n'est pas monotone, et il ne faut surtout pas la lisser.** *Rescue Team*
+  redescend de 33 (Articuno) a **11** (le gang Mankey) puis 27 (Groudon) avant Rayquaza.
+  Un boss faible apres un fort ne casse rien tant qu'il **change de registre** — une
+  bagarre de rue au milieu d'une fuite n'est pas un combat de fin de donjon. Ce qui monte
+  sans jamais redescendre, c'est l'ENJEU, pas le niveau.
+- **Un dieu ne se fabrique pas avec des points.** Rayquaza ne vaut que deux niveaux de
+  plus que Moltres ; ce qui en fait un dieu, c'est le meteore derriere lui et la moitie du
+  jeu passee a monter vers lui. Le seul outil mecanique qui marque vraiment la marche,
+  c'est **l'escorte** (Dusknoir et ses quatre Sableye) — ce que `djBossForce` fait deja
+  avec ses `gardes`.
+
+### Ce qu'il manque chez nous, et c'est une seule chose
+
+`djBoss` tire **le plus fort du pot du biome qui tienne sous le plafond** : un gardien
+anonyme, choisi par sa fiche de stats. Tout le reste de l'echelle existe deja —
+`djBossForce` donne +2 a +6 niveaux, x1,6 a x2,2 de vie et 0 a 4 gardes du palier 1 au
+palier 20, et `DJ_MODE` a sa cartouche **Histoire**. Ce qui manque, c'est que **le
+chapitre puisse dire QUI attend** (une espece imposee, son niveau, son escorte), et que
+l'echelle ci-dessous remplace le tirage dans ce mode-la.
+
+| cran | palier | qui attend | ce que le combat coute |
+|---|---|---|---|
+| chapardeur | 1-2 | deux petits, en dessous de l'equipe | un objet vole, repris sur place |
+| hors-la-loi | 3-5 | un seul, +2 niveaux, une prime | une mission du tableau |
+| bande rivale | 5-10 | trois, et **les memes a chaque fois** | on perd la premiere fois |
+| bete du lieu | 8-14 | un gros, +4 niveaux, deux gardes | la moitie des descentes |
+| rival | 15-18 | un seul, +6 niveaux, quatre gardes | on le bat et on a tort |
+| dieu | 19-20+ | vie x2,2, pas d'escorte — il est seul | la fin |
+
+Deux regles qui tombent du releve, et qu'on ecrira dans le mode histoire :
+**un mechant qui ne revient pas n'existe pas** (la bande rivale se bat trois fois, et
+perd deux fois) ; et **un cran peut redescendre en niveau s'il change de registre** — ce
+n'est pas une erreur d'equilibrage, c'est ce qui donne sa respiration a la montee.
+
+Sources : `mysterydungeonwiki.com` (tables de boss d'*Explorers of Sky*, *Rescue Team* et
+*Gates to Infinity*). Les niveaux des boss de *Super Mystery Dungeon* ne sont pas publies
+sur une source atteignable d'ici — seul l'ordre l'est (Gabite, Beedrill, Poliwrath,
+Giratina, Magmortar, Entei, Ombres du Vide, Beheeyem, Nuzleaf et Yveltal, puis Dark
+Matter), et il suit exactement les six crans.
