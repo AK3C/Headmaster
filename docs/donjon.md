@@ -290,6 +290,44 @@ A lire avant de toucher a `public/jeu/*.js`.
   rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. Dans le vrai
   jeu, les premiers donjons ont des especes faibles ET de bas niveau : les deux vont
   ensemble.
+- **TRENTE ETAGES, ET UN REPERE AU QUINZIEME** (2 octobre 2026 ; `DJ_REPERE`, `djRang`,
+  `djRepereIci`, `djRepereDe`, `djRepereOuvre`, `djRepereRelu`, plus `djRepereVeille` dans
+  l'ECRAN). Le plafond etait a dix, et son commentaire disait pourquoi : « au-dela, une
+  descente demande plus d'une heure et la sauvegarde ne tient qu'a la fin ». C'est donc le
+  point de reprise qu'il fallait ecrire, pas le plafond qu'il fallait lever : les deux
+  vont ensemble.
+  - **CE N'EST PAS UNE SECONDE VIE**, et c'est la decision qui tient tout le reste. On
+    pose un repere au quinzieme etage traverse, on FERME la console, on revient : le jeu
+    demande alors si l'on reprend d'ici ou si l'on **abandonne** — et abandonner coute ce
+    que coute une chute (`djSolde(e, false)` : l'argent porte et le sac entier). Mourir
+    pour de vrai l'efface (`djSolde` le met a `null`, gagne comme perdu) : sans ca, chaque
+    mort deviendrait un reessai et la descente n'aurait plus d'enjeu.
+  - **IL SE REFABRIQUE, IL NE SE PHOTOGRAPHIE PAS.** La carte d'un etage est une fonction
+    de la GRAINE et du NUMERO d'etage : garder la graine suffit a retrouver le meme etage,
+    au mur pres (le banc le verifie en comparant les murs). On ne garde donc que ce qui ne
+    se recalcule pas — qui est la, dans quel etat, avec quoi dans le sac, ou en sont les
+    missions. **Deux cents octets au lieu de trente kilos.**
+  - **LE RANG, PAS LE NUMERO.** Les etages sont numerotes en profondeur absolue (B16 au
+    palier 6) ; le repere compte « le quinzieme qu'on TRAVERSE » (`djRang`). Un seuil pose
+    sur le numero ne se serait jamais declenche dans les premiers donjons et deux fois
+    dans les derniers.
+  - **REPRENDRE N'EST PAS DESCENDRE** : `djPose` refabrique l'etage dans les deux cas,
+    mais le repos de l'escalier (10 % de la vie, 20 % des PP) recompense le
+    FRANCHISSEMENT. Donne a la reprise, il rendrait l'etat de celui qui ferme la console
+    meilleur que celui qu'il a quitte — on poserait un repere a trois points de vie, et
+    l'on reviendrait soigne. D'ou le drapeau `e.reprise`, qui ne vit que le temps d'un
+    `djPose`.
+  - **C'EST UN CHOIX, PAS UN ENREGISTREMENT AUTOMATIQUE.** La question passe par la bulle
+    (`djBullePose`, id `repere`), donc par le meme tuyau que tout le reste et sans une
+    ligne de reseau de plus ; l'ECRAN encaisse la reponse (`djRepereVeille`), parce
+    qu'ecrire la sauvegarde ne lui appartient qu'a lui. `repereVu` est pose **quoi qu'on
+    reponde** : la question ne se repose pas dans la meme descente.
+  - **ET LE CHAMP TRAVERSE LES DEUX SAUVEGARDES.** `djSauveNeuve` et `sauveNeuve` le
+    declarent a vide, `djSauveLit` le relit avec `djRepereRelu`, et **`sauvePropre` du
+    salon le fait traverser meme s'il ne s'en sert pas** : les deux jeux partagent un
+    fichier et le salon le REECRIT — ne pas relire ce champ, c'est effacer le repere pose
+    sur l'iPad des la premiere partie en ligne. C'est la lecon du carnet de missions, mot
+    pour mot.
 - **LES STATISTIQUES ET LES REPERTOIRES VIENNENT DE LA ROM** (2 octobre 2026 ;
   `bin/stats-pmd.js` → `lib/stats-pmd.json`, 530 especes). On avait pris leurs PUISSANCES
   et garde les STATISTIQUES de Showdown : c'etait la moitie de la conversion, et c'est ce
