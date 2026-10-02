@@ -62,6 +62,23 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     depli, et rien n'a besoin d'etre redemarre : arreter `DJ_BAT` demanderait de savoir
     le relancer, et depuis quel etat.
 
+  **DEPLOYEE, LE STYLET N'EXISTE QUE DANS LA CONSOLE** (octobre 2026) : elle ne couvre
+  qu'un neuvieme de l'ecran, et les huit autres repondaient au Pencil — une mine posee
+  a cote ouvrait le carnet, tapait une carte d'agent ou suivait un lien. `arcGarde`
+  pose donc, le temps de la partie, une garde en capture sur le document (`arcAvale`)
+  qui avale tout ce qui vient du stylet hors de la console. Cinq points : le **`click`**
+  est avale lui aussi (le navigateur le fabrique a partir des evenements natifs, pas
+  des notres — bloquer `pointerdown` n'empeche pas un bouton de s'activer) ; les
+  **TouchEvents** le sont aussi (`touchType === 'stylus'`, ce sont eux que lisent les
+  gestes de la conversation) ; le **doigt passe toujours**, c'est la sortie de secours —
+  fermer la console ou changer d'espace reste faisable, mais a la main ; la garde n'est
+  posee que **pendant la partie**, un `touchmove` non passif laisse en permanence sur le
+  document retarderait le defilement a un doigt ; et l'ecouteur qui donne le clavier a
+  la console **la consulte lui-meme** (`ARC_GARDE`), parce que `stopPropagation`
+  n'arrete pas un voisin pose sur le MEME noeud et que l'ordre des deux depend de
+  l'instant ou l'on ouvre la fenetre. Repliee, elle rend le crayon : le jeu est en
+  pause, l'app redevient l'app.
+
   **COUCHER LE CRAYON REPLIE LA CONSOLE** (octobre 2026) : passe **70 degres** d'ecart
   a la verticale, le contact ne joue plus, il range la fenetre — et comme replier met
   le jeu en pause, on repose la manette d'un seul geste au lieu de viser le trait de
