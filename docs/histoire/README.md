@@ -356,6 +356,43 @@ existe deja comme second mode (`DJ_MODE`), donc la place est prete ; et le point
 le jeu **a deux** — une scene qui attend une reponse doit dire QUI repond, exactement comme
 la bulle le fait deja avec `choix.joueur`.
 
+## L'equipe d'histoire est IMPOSEE (decide le 2 octobre 2026)
+
+**Dans un donjon d'histoire, on joue les trois heros, et eux seuls** :
+
+| place | qui | pourquoi lui |
+|---|---|---|
+| J1 | **Carapuce** | le pilote (voir [`personnages.md`](personnages.md)) |
+| J2 | **Wushours** | c'est le nom du jeu ; **Shifours** est ce qu'il devient |
+| J3 | **Goinfrex** | deja impose partout ailleurs par `DJ_TROIS` |
+
+**Les Pokemon recrutes ne servent QUE dans un donjon refait sans objectif d'histoire.**
+Un chapitre ne peut pas etre joue par une equipe inconnue : c'est le point 5 de la liste
+(le partenaire porte toute l'emotion, donc il faut savoir QUI il est), et c'est aussi la
+seule facon de regler la difficulte d'un chapitre — on ne calibre pas un combat contre
+une equipe qu'on ne connait pas. Consequence directe : **pas de recrutement pendant une
+descente d'histoire**, donc **le dormeur n'y nait pas**. Il occuperait la troisieme
+place, qui appartient a Goinfrex.
+
+**Le declencheur n'est pas « la premiere fois qu'on y va ».** La question se pose
+naturellement, et la reponse est non : on peut **tomber** au fond d'un donjon d'histoire,
+et la regle de chute (objectif 10) nous renvoie au village les mains vides. Avec « la
+premiere visite » pour critere, la deuxieme tentative — celle qui compte, celle ou l'on a
+appris le donjon — se ferait avec les recrues, et l'equipe imposee s'evaporerait
+exactement au moment ou elle sert. Le bon critere est l'**objectif** :
+
+> un donjon est un donjon d'histoire **tant que le chapitre qui l'a ouvert n'est pas
+> boucle**. Une fois le chapitre fini, on y redescend librement, equipe complete et
+> recrues comprises.
+
+C'est aussi ce qui rend la regle lisible pour le joueur : ce n'est pas le donjon qui est
+ferme, c'est **la mission** qui impose son equipage.
+
+**Ce qui existe deja** : la troisieme place est deja tenue par Goinfrex et par personne
+d'autre (`DJ_TROIS` dans `donjon-regles.js`), et la sauvegarde neuve part avec ces
+trois-la. Ce qui manque est un seul drapeau sur la descente — « celle-ci sert un
+chapitre » — lu par la grille de choix des heros, par le dormeur, et par rien d'autre.
+
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
 Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la

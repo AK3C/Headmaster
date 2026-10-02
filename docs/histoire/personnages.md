@@ -3,6 +3,11 @@
 Fiche soeur de [`README.md`](README.md), qui dit comment une histoire de Donjon Mystere est
 montee. Celle-ci dit **qui l'habite**. A lire avant d'ecrire une seule ligne de dialogue.
 
+**Ces trois-la sont l'equipage de l'histoire, et il est impose** : dans un donjon qui
+sert un chapitre, on joue Carapuce, Wushours et Goinfrex, jamais une recrue — la regle et
+son declencheur sont dans [`README.md`](README.md), section « L'equipe d'histoire est
+IMPOSEE ».
+
 **Un personnage n'est pas une description, c'est une VOIX.** « Carapuce est joyeux » ne
 s'ecrit nulle part dans le jeu et ne se voit jamais ; ce qui se voit, c'est qu'il ramene
 la conversation aux courses pour la troisieme fois en dix minutes. Chaque fiche ci-dessous
