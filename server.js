@@ -4855,6 +4855,101 @@ function pmdTalentsDe(s) {
   return t;
 }
 
+/* ============================ LES STATISTIQUES VIENNENT DE LA ROM, PAS DE SHOWDOWN ===
+ *
+ * On avait pris les PUISSANCES d'attaque de Donjon Mystere (`lib/moves-pmd.json` : Charge
+ * vaut 6 et non 40) et garde les STATISTIQUES des jeux principaux. C'etait la moitie de la
+ * conversion, et c'est ce qui rendait le casting injouable : au palier 25, Pikachu mettait
+ * DIX-SEPT coups a abattre un Ronflex qui en mettait DEUX.
+ *
+ * Mesure : chez eux, Pikachu vaut PV 20 / Atq 3 / Def 3 et Ronflex PV 30 / Atq 5 / Def 3 —
+ * une vie et demie, et la MEME defense. Chez Showdown : 35/55/40 contre 160/110/65. Ce ne
+ * sont pas les memes chiffres a l'echelle pres, ce sont d'AUTRES chiffres : la correlation
+ * entre les deux tables, mesuree sur les 487 especes communes, est de 0,2. Caterpie frappe
+ * plus fort qu'un Ronflex chez eux. On ne pouvait donc pas « compresser » Showdown, il
+ * fallait leur table.
+ *
+ * ET POUR LES ESPECES QU'ILS N'ONT PAS (Explorateurs du Ciel s'arrete a la generation 4,
+ * soit 530 de nos 1139), ON MAPPE PAR RANG. Le 80e centile d'attaque chez Showdown recoit
+ * le 80e centile d'attaque chez eux : l'ordre des especes qu'ils ne connaissent pas est
+ * celui de Showdown, mais l'ECHELLE est la leur. Une regression lineaire aurait tasse
+ * toute la variance (r = 0,2) ; le mapping par rang garde la forme de leur distribution,
+ * donc la meme etendue, la meme mediane et les memes extremes.
+ */
+let PMD_STATS = null;
+function pmdStatsTable() {
+  if (PMD_STATS) return PMD_STATS;
+  try { PMD_STATS = require('./lib/stats-pmd.json').table || {}; }
+  catch (e) { PMD_STATS = {}; }
+  return PMD_STATS;
+}
+
+/** Les echelles de rang, fabriquees une fois : pour chaque stat, les valeurs PMD triees. */
+let PMD_ECHELLE = null;
+function pmdEchelle() {
+  if (PMD_ECHELLE) return PMD_ECHELLE;
+  const t = pmdStatsTable();
+  PMD_ECHELLE = {};
+  for (const k of ['hp', 'atk', 'def', 'spa', 'spd']) {
+    PMD_ECHELLE[k] = Object.values(t).map((v) => v[k] || 0).filter((v) => v > 0).sort((a, b) => a - b);
+  }
+  return PMD_ECHELLE;
+}
+
+/** Les valeurs Showdown triees, stat par stat — l'autre moitie du mapping par rang. */
+let PS_ECHELLE = null;
+function psEchelle(dex) {
+  if (PS_ECHELLE) return PS_ECHELLE;
+  PS_ECHELLE = {};
+  const tout = Object.values(dex).filter((s) => s && s.baseStats);
+  for (const k of ['hp', 'atk', 'def', 'spa', 'spd']) {
+    PS_ECHELLE[k] = tout.map((s) => s.baseStats[k === 'atk' ? 'atk' : k] || 0).sort((a, b) => a - b);
+  }
+  return PS_ECHELLE;
+}
+
+/** Le rang d'une valeur dans une echelle triee, en fraction (0 = le plus faible). */
+function pmdRang(echelle, v) {
+  if (!echelle.length) return 0.5;
+  let bas = 0, haut = echelle.length;
+  while (bas < haut) { const m = (bas + haut) >> 1; if (echelle[m] < v) bas = m + 1; else haut = m; }
+  return bas / Math.max(1, echelle.length - 1);
+}
+
+/**
+ * LES STATS D'UNE ESPECE, A L'ECHELLE DE DONJON MYSTERE. Les leurs quand ils l'ont, sinon
+ * les notres passees par le rang. `spe` n'existe pas chez eux — la vitesse y est une
+ * facon de se deplacer, pas un nombre — mais notre tour de jeu la lit : on la laisse donc
+ * telle quelle, elle ne touche ni aux degats ni a la vie.
+ */
+function pmdStatsDe(id, s, dex) {
+  /* LA VITESSE PASSE PAR LE RANG DANS TOUS LES CAS, et il a fallu s'en apercevoir : chez
+   * eux la vitesse n'est pas un nombre — c'est une facon de se deplacer — donc leur table
+   * n'en a pas. Laisser celle de Showdown (5 a 180) a cote de stats qui valent 3 a 25
+   * aurait fait du TOTAL une mesure de la seule vitesse : `djTotalDe` additionne les cinq,
+   * et c'est ce total qui choisit les ennemis d'un etage. On aurait trie le donjon par
+   * vitesse sans jamais s'en rendre compte. Elle est donc ramenee a la meme echelle que
+   * les autres — l'ordre des especes ne bouge pas, leur poids dans la somme si. */
+  const rangSpe = () => {
+    const e = pmdEchelle().def || [];
+    const r = pmdRang(psEchelle(dex).spe || [], (s.baseStats && s.baseStats.spe) || 50);
+    return e.length ? e[Math.min(e.length - 1, Math.round(r * (e.length - 1)))] : 5;
+  };
+  const vrai = pmdStatsTable()[id];
+  if (vrai) {
+    return { hp: vrai.hp, atk: vrai.atk, def: vrai.def, spa: vrai.spa, spd: vrai.spd,
+      spe: rangSpe(), pmd: 1 };
+  }
+  const pmdE = pmdEchelle(), psE = psEchelle(dex), out = {};
+  for (const k of ['hp', 'atk', 'def', 'spa', 'spd']) {
+    const e = pmdE[k] || [];
+    const r = pmdRang(psE[k] || [], (s.baseStats && s.baseStats[k]) || 50);
+    out[k] = e.length ? e[Math.min(e.length - 1, Math.round(r * (e.length - 1)))] : 10;
+  }
+  out.spe = rangSpe();
+  return out;
+}
+
 /* LE MONDE. Un objet compact — les cles sont courtes parce qu'il y a mille especes et
  * que ca voyage jusqu'a un iPad en 4G.
  *   n num national · f sous-dossier de forme · m nom francais · t types · s stats
@@ -4884,7 +4979,7 @@ async function pmdMonde() {
     const evo = evoId && dex[evoId] ? { i: evoId, n: dex[evoId].evoLevel || 0 } : null;
     const talents = pmdTalentsDe(s);
     especes[id] = {
-      n: s.num, f: sous, t: s.types || ['Normal'], s: s.baseStats,
+      n: s.num, f: sous, t: s.types || ['Normal'], s: pmdStatsDe(id, s, dex),
       // `a` N'EST POSE QUE S'IL Y A QUELQUE CHOSE : huit especes sur dix n'ont aucun
       // talent implemente, et un tableau vide leur couterait cinq octets chacune.
       ...(talents.length ? { a: talents } : {}),

@@ -2312,9 +2312,35 @@ var DJ_APPRIS = {};            // espece -> tableau d'apprentissage, demande une
 
 function djFiche(id) { return (DJ_MONDE && DJ_MONDE.especes && DJ_MONDE.especes[id]) || null; }
 
-/** Les statistiques a un niveau donne. La vie monte plus vite que le reste : sans ca, un
- *  echange au niveau 5 se joue en un coup et l'on meurt sans avoir compris. */
-function djStat(base, niveau) { return Math.max(1, Math.round(base * niveau / 40 + 4)); }
+/* ================ LA CROISSANCE, A L'ECHELLE DE DONJON MYSTERE (2 octobre 2026) ===
+ *
+ * Les statistiques ne sont plus celles de Showdown mais celles de la ROM (`server.js`,
+ * `pmdStatsDe`) : Pikachu nait avec 3 d'attaque et 20 de vie, pas 55 et 35. L'ancienne
+ * formule — `base x niveau / 40 + 4` — etait reglee sur des bases de 50 a 150 ; appliquee
+ * a des bases de 3 a 25, elle rendait un Pikachu de niveau 40 a 7 d'attaque.
+ *
+ * ON POUSSE DONC EN DEUX MORCEAUX, et c'est tout le sujet : une part FIXE, la meme pour
+ * tout le monde, et une part PROPORTIONNELLE a ce qu'on est. La part fixe est ce qui
+ * rapproche les especes a mesure qu'on monte — c'est exactement ce que fait Donjon
+ * Mystere, et c'est pour ca qu'un Ronflex n'y ecrase pas un Pikachu : l'ecart de depart
+ * (x1,7) se dilue dans quarante niveaux de croissance commune et tombe a x1,3.
+ *
+ * MESURE, avec le vrai tirage d'ennemis et les vrais repertoires : il faut 5 a 6 coups
+ * pour abattre un ennemi de son etage et il en faut 6 a 7 pour nous abattre, du niveau 5
+ * au niveau 40 — soit, au coup pres, ce que rendait l'ancienne echelle. Le jeu n'a pas
+ * change de rythme, il a change d'echelle. Et Pikachu contre Ronflex passe de x8,5 a
+ * x1,7.
+ */
+var DJ_POUSSE = 0.41;        // ce que tout le monde prend par niveau
+var DJ_POUSSE_PART = 0.082;  // ... plus cette part de ce qu'on vaut deja
+var DJ_PV_PAS = 1.84;        // la vie, meme principe
+var DJ_PV_PART = 0.061;
+
+/** Les statistiques a un niveau donne. */
+function djStat(base, niveau) {
+  var n = Math.max(1, niveau || 1);
+  return Math.max(1, Math.round(base + (n - 1) * (DJ_POUSSE + base * DJ_POUSSE_PART)));
+}
 
 /**
  * LA VIE VAUT PRESQUE LE DOUBLE DE CE QU'ELLE DISAIT, et c'est ce qui rend un echange
@@ -2336,8 +2362,9 @@ function djStat(base, niveau) { return Math.max(1, Math.round(base * niveau / 40
  */
 var DJ_VIE = 1.8;
 function djPvMax(base, niveau) {
-  return Math.max(5, Math.round(((base && base.hp ? base.hp : 50) * niveau / 25
-    + niveau * 1.5 + 12) * DJ_VIE));
+  var h = (base && base.hp) ? base.hp : 25;
+  var n = Math.max(1, niveau || 1);
+  return Math.max(5, Math.round((h + (n - 1) * (DJ_PV_PAS + h * DJ_PV_PART)) * DJ_VIE));
 }
 /** Ce qu'il faut d'experience pour passer au niveau suivant. */
 function djSeuil(niveau) { return Math.round(12 * Math.pow(Math.max(1, niveau), 1.55)); }
@@ -5341,7 +5368,12 @@ function djTotalEquipe(e, niveau) {
  * le deuxieme donjon d'Explorers of Sky, celui ou le jeu commence vraiment — quatre
  * attaques apprises plutot qu'une ou deux, de quoi choisir. A cinq, la plaque du bas
  * etait a moitie vide et l'on tapait faute de mieux. */
-var DJ_DEPART = 10;
+/* LE NIVEAU DE DEPART EST CELUI DE CHEZ EUX : CINQ. On partait au 10 parce que les
+ * statistiques de Showdown ne donnaient rien d'utilisable plus bas — quatre attaques
+ * apprises et des degats de deux points. Avec la table de la ROM, le niveau 5 est
+ * exactement ce qu'il est dans Explorateurs du Ciel : le heros et son partenaire y
+ * commencent la, et les premiers etages sont calibres pour ca. */
+var DJ_DEPART = 5;
 
 var DJ_MARGE = 0.95;        // un ennemi ordinaire : jamais plus fort que l'equipe
 var DJ_PLANCHER = 0.82;     // ... et pas plus de dix-huit pour cent en dessous : pas un sac de frappe

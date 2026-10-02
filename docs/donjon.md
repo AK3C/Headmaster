@@ -290,10 +290,51 @@ A lire avant de toucher a `public/jeu/*.js`.
   rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. Dans le vrai
   jeu, les premiers donjons ont des especes faibles ET de bas niveau : les deux vont
   ensemble.
-- **ON COMMENCE AU NIVEAU 10** (`DJ_DEPART`), et non 5 : c'est le niveau ou l'on entre
-  dans le deuxieme donjon d'Explorers of Sky, celui ou le jeu commence vraiment. A cinq,
-  la plaque du bas etait a moitie vide — une ou deux attaques apprises — et l'on tapait
-  faute de mieux.
+- **LES STATISTIQUES ET LES REPERTOIRES VIENNENT DE LA ROM** (2 octobre 2026 ;
+  `bin/stats-pmd.js` → `lib/stats-pmd.json`, 530 especes). On avait pris leurs PUISSANCES
+  et garde les STATISTIQUES de Showdown : c'etait la moitie de la conversion, et c'est ce
+  qui rendait le casting injouable. Mesure avant : au palier 25, **Pikachu mettait 17
+  coups a abattre un Ronflex qui en mettait 2** — et l'ecart GRANDISSAIT avec les niveaux
+  (x3,7 au niveau 5, x8,5 au 25), l'ancienne croissance etant lineaire en stat de base.
+  - **CE NE SONT PAS LES MEMES CHIFFRES A L'ECHELLE PRES, CE SONT D'AUTRES CHIFFRES.**
+    Chez eux, au niveau 1 : Pikachu PV 20 / Atq 3 / Def 3, Ronflex PV 30 / Atq 5 / **Def
+    3** — une vie et demie, et la MEME defense. Chez Showdown : 35/55/40 contre
+    160/110/65. La correlation entre les deux tables, mesuree sur les 487 especes
+    communes, est de **0,2** : Caterpie frappe plus fort qu'un Ronflex chez eux. On ne
+    pouvait donc pas « compresser » Showdown — il fallait leur table.
+  - **POUR LES ESPECES QU'ILS N'ONT PAS** (Explorateurs du Ciel s'arrete a la generation
+    4 : 530 de nos 1139), on mappe **par rang** (`pmdStatsDe` dans `server.js`) : le 80e
+    centile d'attaque chez Showdown recoit le 80e centile chez eux. L'ordre de ces
+    especes-la reste celui de Showdown, mais l'ECHELLE est la leur. Une regression
+    lineaire aurait tasse toute la variance (r = 0,2) ; le mapping par rang garde leur
+    distribution — meme etendue, meme mediane, memes extremes.
+  - **LA VITESSE AUSSI PASSE PAR LE RANG**, et il a fallu s'en apercevoir : chez eux la
+    vitesse n'est pas un nombre (c'est une facon de se deplacer), donc leur table n'en a
+    pas. Laisser celle de Showdown (5 a 180) a cote de stats qui valent 3 a 25 aurait
+    fait du TOTAL une mesure de la seule vitesse — or c'est `djTotalDe` qui choisit les
+    ennemis d'un etage. On aurait trie le donjon par vitesse sans le voir.
+  - **LA CROISSANCE EST EN DEUX MORCEAUX** (`DJ_POUSSE`, `DJ_POUSSE_PART`, `DJ_PV_PAS`,
+    `DJ_PV_PART`) : une part FIXE, la meme pour tout le monde, et une part
+    proportionnelle a ce qu'on vaut deja. La part fixe est ce qui RAPPROCHE les especes a
+    mesure qu'on monte — c'est exactement ce que fait Donjon Mystere, et c'est pour ca
+    qu'un Ronflex n'y ecrase pas un Pikachu : l'ecart de depart (x1,7) se dilue dans
+    quarante niveaux de croissance commune. Mesure apres, avec le vrai tirage d'ennemis :
+    **5 a 7 coups pour abattre un ennemi de son etage, 6 a 7 pour nous abattre, du niveau
+    5 au niveau 40** — soit, au coup pres, ce que rendait l'ancienne echelle. Le jeu n'a
+    pas change de rythme, il a change d'echelle. Et Pikachu contre Ronflex passe de
+    **x8,5 a x1,7**.
+  - **LE REPERTOIRE AUSSI EST LE LEUR**, et c'est la premiere source de `lib/moveset.js`
+    (avant la feuille des 40 especes, avant Showdown). Pikachu apprend Eclair au **26** et
+    Fatal-Foudre au **45**, Vive-Attaque au 13 — pas l'echelle mediane qu'on calculait.
+    Ce que la ROM donne et que le moteur ne sait pas jouer (une attaque de statut qui ne
+    bouge aucun cran) est ECARTE, jamais remplace : le repertoire est le sien, moins ce
+    qui n'existe pas ici.
+- **ON COMMENCE AU NIVEAU 5** (`DJ_DEPART`), comme chez eux. On etait passe au 10 parce
+  que les statistiques de Showdown ne donnaient rien d'utilisable plus bas — deux points
+  de degats et une plaque a moitie vide. Avec la table de la ROM, le niveau 5 est
+  exactement ce qu'il est dans Explorateurs du Ciel : le heros et son partenaire y
+  commencent la, ils connaissent deja trois ou quatre attaques, et les premiers etages
+  sont calibres pour ca.
 - **LA VIE VAUT 1,8 FOIS CE QU'ELLE DISAIT** (`DJ_VIE`). Les degats de Donjon Mystere ne
   dependent PAS des PV (attaque, defense, niveau, puissance) : la reserve de vie est donc
   le seul reglage qui allonge un combat sans deformer la formule ni l'equilibre des

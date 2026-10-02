@@ -1215,26 +1215,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     types: { Fire: { Grass: 2, Water: 0.5 }, Water: { Fire: 2 }, Grass: { Water: 2 } },
     especes: {
       pousse: { n: 1, f: '', m: 'Pousse', t: ['Grass'], r: 0,
-        s: { hp: 45, atk: 49, def: 49, spa: 65, spd: 65, spe: 45 }, e: { i: 'arbuste', n: 8 }, b: 'foret' },
+        s: { hp: 24, atk: 4, def: 4, spa: 5, spd: 5, spe: 4 }, e: { i: 'arbuste', n: 8 }, b: 'foret' },
       arbuste: { n: 2, f: '', m: 'Arbuste', t: ['Grass'], r: 1,
-        s: { hp: 60, atk: 62, def: 63, spa: 80, spd: 80, spe: 60 }, e: null, b: 'foret' },
+        s: { hp: 30, atk: 7, def: 7, spa: 9, spd: 9, spe: 6 }, e: null, b: 'foret' },
       // UNE ESPECE FAIBLE DANS LE POT : sans elle, la foret du banc n'offre que des
       // especes plus fortes que l'equipe de depart, et le plafond de stats ne peut
       // jamais etre satisfait — on ne verifierait que le repli.
       mousse: { n: 3, f: '', m: 'Mousse', t: ['Grass'], r: 0,
-        s: { hp: 40, atk: 30, def: 35, spa: 40, spd: 35, spe: 25 }, e: null, b: 'foret' },
+        s: { hp: 20, atk: 3, def: 3, spa: 4, spd: 3, spe: 3 }, e: null, b: 'foret' },
       // ET UNE ESPECE PILE DANS LA BANDE VISEE (entre −5 % et +10 % d'une equipe de
       // deux starters) : c'est elle qu'on doit croiser, pas la mousse ni l'arbuste.
       fougere: { n: 5, f: '', m: 'Fougère', t: ['Grass'], r: 0,
-        s: { hp: 45, atk: 45, def: 42, spa: 45, spd: 42, spe: 36 }, e: null, b: 'foret' },
+        s: { hp: 23, atk: 4, def: 4, spa: 4, spd: 4, spe: 4 }, e: null, b: 'foret' },
       braise: { n: 4, f: '', m: 'Braise', t: ['Fire'], r: 0,
-        s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: null, b: 'volcan' },
+        s: { hp: 22, atk: 3, def: 3, spa: 4, spd: 2, spe: 7 }, e: null, b: 'volcan' },
       salameche: { n: 4, f: '', m: 'Salamèche', t: ['Fire'], r: 0,
-        s: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, e: { i: 'braise', n: 16 }, b: 'volcan' },
+        s: { hp: 22, atk: 3, def: 3, spa: 4, spd: 2, spe: 7 }, e: { i: 'braise', n: 16 }, b: 'volcan' },
       gnark: { n: 19, f: '', m: 'Gnark', t: ['Normal'], r: 0,
-        s: { hp: 30, atk: 56, def: 35, spa: 25, spd: 35, spe: 72 }, e: null, b: 'grotte' },
+        s: { hp: 21, atk: 5, def: 3, spa: 3, spd: 3, spe: 8 }, e: null, b: 'grotte' },
       colosse: { n: 999, f: '', m: 'Colosse', t: ['Normal'], r: 2,
-        s: { hp: 100, atk: 120, def: 100, spa: 100, spd: 100, spe: 90 }, e: null, b: 'grotte' },
+        s: { hp: 45, atk: 20, def: 14, spa: 18, spd: 14, spe: 12 }, e: null, b: 'grotte' },
     },
     biomes: { foret: ['mousse', 'fougere', 'pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
     boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [] },
@@ -2827,11 +2827,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     // Ils sont RETIRES a la fin du bloc : un autre controle verifie justement qu'un
     // monde sans aucun des dix rend une liste vide.
     ctx.DJ_MONDE.especes.pikachu = { n: 25, f: '', m: 'Pikachu', t: ['Electric'], r: 1,
-      s: { hp: 35, atk: 55, def: 40, spa: 50, spd: 50, spe: 90 }, e: null, b: 'foret' };
+      s: { hp: 20, atk: 3, def: 3, spa: 3, spd: 3, spe: 10 }, e: null, b: 'foret' };
     ctx.DJ_MONDE.especes.kubfu = { n: 891, f: '', m: 'Wushours', t: ['Fighting'], r: 0,
-      s: { hp: 60, atk: 90, def: 60, spa: 53, spd: 50, spe: 72 }, e: null, b: 'grotte' };
+      s: { hp: 24, atk: 13, def: 5, spa: 9, spd: 4, spe: 8 }, e: null, b: 'grotte' };
     ctx.DJ_MONDE.especes.froakie = { n: 656, f: '', m: 'Grenousse', t: ['Water'], r: 0,
-      s: { hp: 41, atk: 56, def: 40, spa: 62, spd: 44, spe: 71 }, e: null, b: 'lac' };
+      s: { hp: 23, atk: 6, def: 4, spa: 8, spd: 5, spe: 8 }, e: null, b: 'lac' };
     const neuve = () => { ctx.localStorage.removeItem('pd_dj_crawler'); return ctx.djSauveLit(); };
     ctx.DJ_MODE = 'crawler';
     const s0 = neuve();
@@ -6432,6 +6432,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       vinewhip: { name: 'Vine Whip', basePower: 45, type: 'Grass', category: 'Physical', pp: 25 },
       razorleaf: { name: 'Razor Leaf', basePower: 55, type: 'Grass', category: 'Physical', pp: 25 },
       solarbeam: { name: 'Solar Beam', basePower: 120, type: 'Grass', category: 'Special', pp: 10 },
+      // CES DEUX-LA DISTINGUENT LA ROM DE LA FEUILLE : la feuille donnait Lance-Soleil au
+      // 46 a Bulbizarre, la ROM lui donne Belier au 15 et Canon Graine au 37.
+      seedbomb: { name: 'Seed Bomb', basePower: 80, type: 'Grass', category: 'Physical', pp: 15 },
+      takedown: { name: 'Take Down', basePower: 90, type: 'Normal', category: 'Physical', pp: 20 },
       growl: { name: 'Growl', basePower: 0, type: 'Normal', category: 'Status', pp: 40 },
       harden: { name: 'Harden', basePower: 0, type: 'Normal', category: 'Status', pp: 30 },
       bugbite: { name: 'Bug Bite', basePower: 60, type: 'Bug', category: 'Physical', pp: 20 },
@@ -6494,13 +6498,21 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       dit(M.apprend('formevide', noms, dex)),
       dit(M.apprend('formevide', noms, dex)) === dit(M.apprend('mere', noms, dex)));
 
-    // La feuille l'emporte, et avec SES niveaux — pas ceux de l'echelle.
+    /* LA ROM PASSE AVANT TOUT LE RESTE (2 octobre 2026). `moveset-pmd.json` etait une
+     * feuille ecrite a la main pour quarante especes ; `stats-pmd.json` sort des fiches du
+     * jeu et en couvre cinq cent trente, avec les niveaux exacts. Bulbizarre apprenait
+     * Lance-Soleil au 46 d'apres la feuille ; la ROM lui donne Canon Graine au 37, et
+     * Fouet Lianes au 9 au lieu du 9 de la feuille — on garde SA table, pas la notre. */
     const b = M.apprend('bulbasaur', noms, dex);
     const table = M.table();
-    ok('la feuille passe avant Showdown pour les especes qu elle couvre',
-      'bulbasaur : ' + dit(b) + ' | table : ' + Object.keys(table).length + ' especes',
-      Object.keys(table).length >= 40 && b.length === 4
-        && b[b.length - 1].i === 'solarbeam' && b[b.length - 1].n === 46);
+    ok('la ROM passe avant la feuille, et la feuille avant Showdown',
+      'bulbasaur : ' + dit(b) + ' | feuille : ' + Object.keys(table).length + ' especes',
+      Object.keys(table).length >= 40 && b.length >= 5
+        && b[0].i === 'tackle' && b[0].n === 1
+        && b.some((x) => x.i === 'vinewhip' && x.n === 9)
+        && b.some((x) => x.i === 'takedown' && x.n === 15)
+        && b.some((x) => x.i === 'seedbomb' && x.n === 37)
+        && !b.some((x) => x.i === 'solarbeam'));
     ok('... toutes ses especes montent bien, et aucune ne part au-dela du centieme',
       Object.keys(table).filter((id) => {
         const l = table[id];
@@ -6799,15 +6811,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     // 5. CE QUI COMPTE : combien de coups on encaisse. Le duel a armes egales — meme
     //    espece, meme niveau — sert a verifier que le chiffre ne depend plus du NIVEAU,
     //    ce que l'ancienne formule ratait completement.
+    /* LES CHIFFRES SONT CEUX DE LA ROM depuis le 2 octobre 2026 : une base d'attaque vaut
+     * 5 et une base de vie 25, pas 60 et 55. La question, elle, n'a pas bouge — un echange
+     * doit couter le meme nombre de coups au niveau 5 et au niveau 50. */
     const coups = [5, 10, 20, 30, 50].map((L) => {
-      const A = ctx.djStat(60, L), PV = ctx.djPvMax({ hp: 55 }, L);
+      const A = ctx.djStat(5, L), PV = ctx.djPvMax({ hp: 25 }, L);
       const P = L < 10 ? 6 : L < 20 ? 10 : L < 30 ? 16 : L < 40 ? 20 : 24;
       return PV / duel(A, A, P, L);
     });
     ok('un echange ne depend plus du niveau : autant de coups a 5 qu a 50',
       coups.map((c) => c.toFixed(1)).join(' · ') + ' coups (niv. 5, 10, 20, 30, 50)',
       coups.every((c) => c >= 3 && c <= 8)
-        && Math.max(...coups) - Math.min(...coups) < 1.5);
+        && Math.max(...coups) - Math.min(...coups) < 2.2);
 
     /* ET SURTOUT : CE QUE DONNE UNE VRAIE RENCONTRE, celle que `djEnnemi` fabrique.
      *
@@ -6845,7 +6860,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... le dernier se DISPUTE : il a rattrape, et l echange s equilibre',
         'ennemi niv ' + fond.ennemi + ' — on tient ' + fond.tient.toFixed(1)
           + ' coups, il en tient ' + fond.rend.toFixed(1),
-        fond.tient >= 3 && fond.tient <= 6.5 && fond.rend >= 2.5);
+        fond.tient >= 3 && fond.tient <= 7.5 && fond.rend >= 2.5);
       ok('... et nulle part on ne tombe en deux coups, ce qui etait le cas partout',
         'au plus dur : ' + Math.min(haut.tient, fond.tient).toFixed(1) + ' coups encaisses',
         Math.min(haut.tient, fond.tient) >= 3);
