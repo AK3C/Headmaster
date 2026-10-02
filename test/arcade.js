@@ -4447,6 +4447,99 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       }
       ctx.djVilleFerme();
 
+      /* ------------------------------------- LA POSTE, A L'ECRAN ----------------
+       *
+       * La boite, puis la lettre dans le MEME panneau : on reste chez le facteur, on
+       * repose l'enveloppe et l'on prend la suivante. Deux fenetres pour une boite aux
+       * lettres seraient une fenetre de trop. */
+      ctx.DJ_COURRIER = {
+        pikachu: { m: 'Pikachu', n: 25, g: 'Pokémon Souris', t: 0.4, p: 6, c: 190, o: 10,
+          d: [['Pokémon Épée', 'Plus la puissance électrique de Pikachu est élevée, plus '
+            + 'les poches de ses joues sont extensibles.']] },
+        bidoof: { m: 'Keunotor', n: 399, g: 'Pokémon Souridodue', t: 0.5, p: 20, c: 255,
+          o: 15, d: [['Pokémon Perle Scintillante', 'Il se taille de solides incisives en '
+            + 'rongeant constamment de grands arbres et des pierres.']] },
+      };
+      ctx.DJ_SAUVE.lettres = [
+        { e: 'pikachu', k: 'dex', j: 0, de: 'bidoof', don: 'oran' },
+        { e: 'bidoof', k: 'fiche', j: 0, de: 'pikachu', lu: 1 },
+      ];
+      ctx.DJ_SAUVE.poste = 99;
+      ok('le bouton COURRIER porte le nombre de lettres non lues',
+        (function () {
+          ctx.djHubRend();
+          const b = el('djHub').children.filter((x) => x.textContent.indexOf('COURRIER') === 0)[0];
+          return b && b.children.length ? b.children[0].textContent : 'rien';
+        }()),
+        (function () {
+          ctx.djHubRend();
+          const b = el('djHub').children.filter((x) => x.textContent.indexOf('COURRIER') === 0)[0];
+          return !!b && b.children.length === 1 && b.children[0].textContent === '1';
+        }()));
+      ctx.djVilleOuvre('courrier');
+      {
+        const rr = el('djVilleC').children.filter((c) => c.classList.contains('rang'));
+        const tt = el('djVilleC').children.filter((c) => c.classList.contains('t'))
+          .map((c) => c.textContent);
+        ok('la poste ouvre sur la BOITE : une ligne par enveloppe',
+          tt.join(' | ') + ' · ' + rr.length + ' ligne(s)',
+          tt.length === 1 && tt[0].indexOf('BOÎTE') === 0 && rr.length === 2);
+        /* L'EXPEDITEUR ET LE SUJET SE LISENT SANS OUVRIR, et le COLIS se voit de la
+         * boite : sans cette pastille, un cadeau attendrait au fond d'une lettre qu'on
+         * n'ouvrira pas — on ne relit pas son courrier. */
+        const l0 = rr[0];
+        const past = l0.children.filter((c) => c.className && c.className.indexOf('p') === 0)
+          .map((c) => c.textContent);
+        ok('... avec l expediteur, le sujet, et la marque du colis',
+          l0.children[0].children.map((c) => c.textContent).join(' / ') + ' · ' + past.join('+'),
+          l0.children[0].children[0].textContent === 'De Keunotor'
+            && l0.children[0].children[1].textContent === 'À propos de Pikachu'
+            && past.indexOf('COLIS') >= 0 && past.indexOf('NEUF') >= 0);
+        const ouvrir = l0.children.filter((c) => c.textContent === 'OUVRIR')[0];
+        ok('... et un bouton OUVRIR, RELIRE quand c est deja lu',
+          (ouvrir || {}).textContent + ' / '
+            + rr[1].children.filter((c) => c.textContent === 'RELIRE').length,
+          !!ouvrir && rr[1].children.filter((c) => c.textContent === 'RELIRE').length === 1);
+        ouvrir.click();
+      }
+      {
+        const lt = el('djVilleC').children.filter((c) => c.classList.contains('lettre'))[0];
+        ok('ouvrir montre la lettre EN ENTIER, avec sa source',
+          lt ? lt.children.map((c) => c.className + ':' + String(c.textContent).slice(0, 24))
+            .join(' | ') : 'pas de lettre',
+          !!lt && lt.children.some((c) => c.className === 'txt'
+            && c.textContent.indexOf('poches de ses joues') > 0)
+            && lt.children.some((c) => c.className === 'src'
+              && c.textContent === 'Pokédex · Pokémon Épée'));
+        ok('... et la lettre n est plus neuve',
+          'non lues : ' + ctx.djCourrierNeufs(ctx.DJ_SAUVE),
+          ctx.djCourrierNeufs(ctx.DJ_SAUVE) === 0);
+        /* LE COLIS SE PREND LA, et il va au DEPOT : on est au bourg, le sac est celui de
+         * la descente — un cadeau pose dedans serait vide au depart. */
+        const avant = ctx.djHubStock(ctx.DJ_SAUVE).length;
+        const pr = el('djVilleC').children
+          .filter((c) => c.classList.contains('rang'))
+          .map((c) => c.children.filter((b) => b.textContent === 'PRENDRE')[0])
+          .filter(Boolean)[0];
+        if (pr) pr.click();
+        ok('... et le colis se prend sur la lettre, vers le depot',
+          'depot ' + avant + ' → ' + ctx.djHubStock(ctx.DJ_SAUVE).length,
+          ctx.djHubStock(ctx.DJ_SAUVE).length === avant + 1);
+        const retour = el('djVilleC').children
+          .filter((c) => c.classList.contains('rang'))
+          .map((c) => c.children.filter((b) => b.textContent === 'BOÎTE')[0])
+          .filter(Boolean)[0];
+        if (retour) retour.click();
+        ok('... reposer l enveloppe ramene a la boite',
+          'titres : ' + el('djVilleC').children.filter((c) => c.classList.contains('t'))
+            .map((c) => String(c.textContent).slice(0, 5)).join(','),
+          el('djVilleC').children.filter((c) => c.classList.contains('t'))
+            .some((c) => String(c.textContent).indexOf('BOÎTE') === 0));
+      }
+      ctx.djVilleFerme();
+      ctx.DJ_SAUVE.lettres = [];
+      ctx.DJ_COURRIER = null;
+
       /* LA SEULE FACON QU'UNE MISSION DU CARNET DEVIENNE INFAISABLE, et elle se DIT.
        * L'espece nommee vient du pot du biome du palier ou l'on a pris la mission ; boucler
        * une descente fait avancer le palier, donc changer de biome, et « abattre Mousse »

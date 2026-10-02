@@ -149,6 +149,53 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
   `rituel` sont declares dans les deux sauvegardes neuves et relus des deux cotes — le
   salon reecrit le fichier, ne pas relire un champ c'est l'effacer.
 
+## La poste de Bequipan — du courrier, pas des missions (2 octobre 2026)
+
+Bequipan tenait les missions. Le tableau de la guilde les tient depuis que la guilde
+existe, et deux portes pour le meme service, c'est une porte de trop. Il fait donc ce que
+fait un Pokemon facteur : il distribue le **courrier**.
+
+- **UNE LETTRE N'EST PAS UN TEXTE QU'ON INVENTE.** Les anecdotes viennent de
+  `lib/courrier.json` : l'entree officielle d'un jeu **nomme**, l'etymologie du nom, la
+  difference male/femelle quand il y en a une, et la fiche chiffree (numero, categorie,
+  taille au decimetre, poids a l'hectogramme, taux de capture, cycles d'eclosion). Pas un
+  mot n'est reecrit, et **la source est ecrite sous la lettre** — c'est tout ce qui separe
+  une anecdote d'une rumeur. 70 especes, 207 entrees, **358 lettres possibles**.
+- **OU ELLES SONT PRISES, ET POURQUOI PAS BULBAPEDIA** (qui etait demande) : Bulbapedia est
+  derriere un mur anti-robot (Cloudflare — « Just a moment… », 403 sur l'API comme sur les
+  pages, verifie depuis ce VPS **et** par le recuperateur d'Anthropic : ce n'est pas une
+  question d'adresse IP). On prend son equivalent francais, **Poképédia** — meme moteur
+  MediaWiki, meme niveau de detail, et les textes officiels **deja en francais**, la ou
+  Bulbapedia les aurait donnes en anglais. Les nombres viennent de `pokeapi.co`.
+  `bin/courrier.js` fait le relevé (`node bin/courrier.js`, 4 minutes).
+- **LES SECTIONS SE LISENT EN HTML, PAS EN WIKITEXTE** : en wikitexte le jeu est un code
+  (`{{Jeu|Ec}}`) qu'il faudrait traduire a la main pour quarante versions, et une table de
+  codes ecrite a cote d'un wiki se desynchronise. Le wiki sait deja les deplier — on
+  demande la section rendue et l'on y lit « Pokémon Écarlate ».
+- **LA TOURNEE PASSE QUAND ON RENTRE** (`djCourrierTournee`, appelee par `djVillePose`) :
+  une lettre par retour de descente, deux au tout premier passage — une boite vide le jour
+  ou l'on decouvre la poste ne donne aucune raison d'y revenir. `sv.poste` retient le
+  compte de retours de la derniere tournee : rouvrir la fenetre dix fois ne fait rien
+  venir. La boite garde les douze dernieres (`DJ_POSTE_BOITE`).
+- **UNE LETTRE SUR SIX PORTE UN COLIS** (`DJ_POSTE_COLIS`, mesure : 16,7 % sur 400
+  tournees) — un cadeau qu'on attend n'est plus un cadeau. Il va au **depot** et non dans
+  le sac : on est au bourg, le sac est celui de la descente, un cadeau pose dedans serait
+  vide au depart. Depot plein, le colis **reste dans la lettre**.
+- **LE TIRAGE VIENT DU COMPTE DE RETOURS**, jamais de l'heure : les deux ecrans d'une
+  partie a deux doivent recevoir la meme lettre, du meme expediteur, avec le meme colis.
+  Et l'expediteur n'est jamais celui dont la lettre parle — « Pikachu vous ecrit au sujet
+  de Pikachu » se lit comme un bug.
+- **LA TOURNEE S'ECRIT TOUT DE SUITE** (`djSauveEcrit` au bout de `djCourrierTournee`).
+  Sans ca, recharger la page relivrait la meme tournee (le tirage est stable) mais
+  perdrait `lu` et `pris` : un colis deja pris redeviendrait a prendre, autant de fois
+  qu'on recharge. `lettres` et `poste` sont declares dans les **deux** sauvegardes neuves
+  et relus des deux cotes (`lettresRelues`) — le salon reecrit le fichier, ne pas relire un
+  champ c'est l'effacer. Quatrieme fois que cette lecon se paie.
+- **LE RELEVE SE DEMANDE A PART** (`GET /api/pmd/courrier`, 48 ko, cache un jour) et **sans
+  bloquer** : la poste peut etre muette une seconde, le donjon ne doit pas. Les regles
+  choisissent la lettre, donc le relevé est pose partout ou elles tournent — l'arcade,
+  l'ecran de l'ami, et le salon (`poseCourrier`).
+
 ## Dix points : ce qui rend leurs villages VIVANTS
 
 1. **Ce n'est pas une place, c'est un reseau de lieux.** Carrefour → Place du Tresor →
