@@ -39,10 +39,11 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
   tremblent sur place — personne ne marche au hasard dans son village, on va quelque
   part et l'on en revient. Chacun recoit donc a la pose du lieu une route **tracee une
   fois**, qu'il parcourt en aller-retour. Quatre choses a ne pas defaire :
-  - **un pas tous les TROIS crans** (`DJ_VILLE_PAS`), et chacun sur son pied (`phase`) —
-    sans le decalage, les quatre badauds de la place avancent au meme tour, ce qui fait
-    un defile. Le heros va donc trois fois plus vite qu'eux : c'est le rapport des vrais
-    jeux, on traverse la place pendant qu'un Pokemon fait deux pas ;
+  - **un pas toutes les QUATRE SECONDES** (`DJ_VILLE_PAS`, cinq crans de 800 ms), et
+    chacun sur son pied (`phase`) — sans le decalage, les quatre badauds de la place
+    avancent au meme cran, ce qui fait un defile. C'etait 1,2 s au premier essai, et
+    c'etait encore une fourmiliere : dans les vrais villages on croise des Pokemon qui
+    font deux pas pendant qu'on traverse la place, pas des promeneurs presses ;
   - **une halte a chaque bout** (`DJ_VILLE_HALTE`), sinon il rebondit sur l'extremite de
     sa route comme une bille — exactement ce qu'on venait de defaire ;
   - **la route est DROITE** : les diagonales sont ecartees au trace, une route en
@@ -84,6 +85,19 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
     `@`, donc le premier pas vers la droite en rentrant au village lisait l'ecriteau.
   La **lanterne s'allume quand le jour tombe** (elle lit `e.heure`) et pose un halo :
   l'heure se voit mieux par deux lumieres que par un voile de plus sur toute la carte.
+
+- **AU VILLAGE, ON MARCHE DEUX FOIS PLUS LENTEMENT** (`DJ_VILLE_LENT`, 2 octobre 2026).
+  La demande etait « que l'animation d'un deplacement d'une case a l'autre prenne deux
+  fois plus de temps », et elle ne s'exauce pas directement : **le pas glisse sur la
+  duree du tour** (`djGlisse` lit `djCadence`), et un glissement plus long que le tour
+  deborde sur le suivant — le personnage n'arrive jamais. C'est donc le TOUR qu'on
+  ralentit (800 ms au lieu de 400), et l'animation suit : 328 ms de glissement sont
+  devenues 656, exactement le double. Deux consequences a connaitre : **le heros marche
+  deux fois moins vite au village** — c'est le bon sens de la mesure, on traverse un
+  donjon et l'on flane sur une place —, et **le plafond du glissement monte avec**
+  (`DJ_GLISSE_MAX x 2` en ville), sans quoi il aurait rogne la moitie du ralentissement
+  demande. Le village a eu deux fois la vitesse du donjon le 1er octobre, la meme le 2
+  au matin, la moitie le 2 au soir : chaque etape a ete jouee avant d'etre tranchee.
 
 - **LE VILLAGE A SON HORLOGE — IL VIT MEME QUAND ON NE BOUGE PAS** (`djVilleVie`,
   `e.villeTic` ; 2 octobre 2026). Les badauds marchaient AU TOUR, pour que les deux

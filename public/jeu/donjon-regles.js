@@ -3833,6 +3833,10 @@ function djVillePose(e, sv, nom, arrivee) {
   }
   djDit(e, djVilleArrivee(e), '');
   djVilleRituel(e, sv);
+  /* LA TOURNEE DE BEQUIPAN. Elle ne depose rien si l'on n'a pas descendu depuis la
+   * derniere fois (`sv.poste`), donc l'appeler a chaque pose de lieu ne coute rien et
+   * garantit qu'une lettre attend des qu'on rentre, par quelle porte qu'on entre. */
+  if (sv) djCourrierTournee(sv);
   return e;
 }
 
