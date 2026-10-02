@@ -290,6 +290,24 @@ A lire avant de toucher a `public/jeu/*.js`.
   rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. Dans le vrai
   jeu, les premiers donjons ont des especes faibles ET de bas niveau : les deux vont
   ensemble.
+- **LE POT DES GARDIENS SE PREND AU RANG, ET L'ARENE A TOUJOURS UNE SORTIE** (2 octobre
+  2026). Les gardiens etaient tires au-dessus d'un seuil en POINTS — 520, plancher a 450 —
+  et ces deux nombres ont cesse de vouloir dire quoi que ce soit le jour ou les
+  statistiques sont passees a l'echelle de la ROM : les totaux vont desormais de **40 a
+  131**, donc aucune espece ne franchissait 450. **Les dix pots sont devenus vides**,
+  `djBoss` a rendu `null`, et comme l'arene n'a pas d'escalier — la sortie est le coffre,
+  et le coffre n'apparait qu'a la chute du gardien — la salle du fond n'avait plus aucune
+  issue. On arrivait au bout d'une descente et l'on y restait. Signale en jouant, deux
+  jours apres la conversion.
+  - **UN SEUIL ABSOLU NE SURVIT PAS A UN CHANGEMENT D'ECHELLE ; UN RANG, SI.** On prend
+    les vingt-cinq plus forts de chaque biome (quarante au plus), et plus aucun nombre de
+    points n'est ecrit en dur. Le banc le verifie sur la SOURCE : il exige le tri par
+    total et l'absence de `BOSS_HAUT`/`BOSS_BAS`.
+  - **ET L'ARENE POSE UN COFFRE VIDE QUAND IL N'Y A PAS DE GARDIEN** (`djArene`,
+    `e.coffre.vide`). C'est un FILET, pas une regle de jeu : il ne rend rien — on ne paie
+    pas le prix d'un combat qui n'a pas eu lieu — mais il rend la sortie. Si ce filet se
+    declenche, c'est que le monde est mal fabrique ; il ne doit jamais couter une descente
+    a celui qui joue.
 - **EN PAUSE, LA JAUGE DU TOUR RESTE A ZERO** (`djBatGele`, 2 octobre 2026). Les trois
   pauses — l'ecran de choix, une ceremonie (`djGele`), le menu quand il COUVRE la plaque,
   et la console repliee — repoussaient `DJ.bat` a chaque tic de 50 ms. Ca suffit a

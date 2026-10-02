@@ -5952,6 +5952,20 @@ function djArene(e, etage) {
       g.garde = true;
       e.acteurs.push(g); gardes--;
     });
+  } else {
+    /* PAS DE GARDIEN, MAIS UNE SORTIE QUAND MEME — et c'est un FILET, pas une regle de
+     * jeu. L'arene n'a pas d'escalier : la sortie est le coffre, et le coffre n'apparait
+     * que lorsque le gardien tombe. Le jour ou le pot des gardiens d'un biome s'est
+     * retrouve vide (les seuils en points n'ont pas survecu au passage des statistiques a
+     * l'echelle de la ROM), `djBoss` a rendu `null` et la salle du fond n'avait plus
+     * aucune issue : on arrivait au bout d'une descente de vingt etages et l'on y restait.
+     *
+     * Un coffre VIDE s'y pose donc : on ne repart pas avec un tresor qu'aucun gardien n'a
+     * garde, mais on repart. Si ce filet se declenche, c'est que le monde est mal
+     * fabrique — il ne doit jamais couter une descente a celui qui joue. */
+    djCoffrePose(e, { x: ex, y: sy + 1 });
+    if (e.coffre) e.coffre.vide = 1;
+    djDit(e, 'La salle est vide : un coffre sans rien dedans marque la sortie.', '');
   }
   return e;
 }
@@ -6008,6 +6022,15 @@ function djCoffrePose(e, b) {
 function djCoffreOuvre(e, a) {
   if (!e || !e.coffre || e.coffre.pris) return false;
   e.coffre.pris = 1;
+  /* LE COFFRE VIDE NE REND RIEN, et c'est tout ce qui le distingue : il n'est la que pour
+   * qu'une arene sans gardien ait une sortie (voir `djArene`). Lui donner le tresor
+   * reviendrait a payer le prix d'un combat qui n'a pas eu lieu. */
+  if (e.coffre.vide) {
+    djDit(e, 'Le coffre est vide. On rentre au bourg.', '');
+    e.fini = 'gagne';
+    djSolde(e, true);
+    return true;
+  }
   var t = djCoffreTresor(e);
   e.argent = Math.max(0, Math.round(e.argent || 0)) + t.argent;
   var noms = [];

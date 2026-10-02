@@ -5027,16 +5027,24 @@ async function pmdMonde() {
    * bougent pas d'une espece — ils satisfont le seuil du premier coup.
    * Apres : marais 29, prairie 33, et les autres inchanges. */
   const boss = {};
-  const BOSS_HAUT = 520, BOSS_BAS = 450, BOSS_ASSEZ = 25;
+  const BOSS_ASSEZ = 25, BOSS_MAX = 40;
   for (const b of Object.keys(biomes)) {
     const fixes = biomes[b].filter((id) => !especes[id].e);
-    const total = (id) => Object.values(especes[id].s).reduce((a, v) => a + v, 0);
-    let seuil = BOSS_HAUT, pot = fixes.filter((id) => total(id) >= seuil);
-    while (pot.length < BOSS_ASSEZ && seuil > BOSS_BAS) {
-      seuil -= 20;
-      pot = fixes.filter((id) => total(id) >= seuil);
-    }
-    boss[b] = pot.slice(0, 40);
+    const total = (id) => Object.entries(especes[id].s)
+      .reduce((a, [k, v]) => a + (k === 'pmd' ? 0 : v), 0);
+    /* LE HAUT DU PANIER, ET NON UN SEUIL EN POINTS. Il y avait deux nombres ecrits en dur
+     * — 520 points, 450 au plancher — et ils ont cesse de vouloir dire quelque chose le
+     * jour ou les statistiques sont passees a l'echelle de la ROM : les totaux vont
+     * desormais de 40 a 131, donc AUCUNE espece ne franchissait 450. Les dix pots de
+     * gardiens sont devenus vides, `djBoss` a rendu `null`, et l'arene n'avait plus ni
+     * gardien ni coffre — c'est-a-dire plus de sortie. Un seuil absolu ne survit pas a un
+     * changement d'echelle ; un RANG, si. On prend donc les vingt-cinq plus forts de
+     * chaque biome, quarante au plus. */
+    boss[b] = fixes
+      .map((id) => ({ id, t: total(id) }))
+      .sort((x, y) => y.t - x.t)
+      .slice(0, Math.min(BOSS_MAX, Math.max(BOSS_ASSEZ, Math.round(fixes.length * 0.2))))
+      .map((x) => x.id);
   }
   PMD_MONDE = { types: pmdTypes(), especes, biomes, boss };
   return PMD_MONDE;

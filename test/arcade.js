@@ -1835,13 +1835,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         rates.length ? rates.map(([t, b]) => t.join('/') + ' -> ' + ou(t) + ' (voulu ' + b + ')').join(' · ')
           : cas.map(([t]) => t.join('/') + '→' + ou(t)).join(' '),
         rates.length === 0);
-      /* DEUX BIOMES ETAIENT PAUVRES EN GARDIENS — le Marais en rendait DIX et la Prairie
-       * ONZE contre 39 a 55 ailleurs, soit le meme gardien tous les trois passages dans
-       * deux donjons sur dix. Le seuil descend donc quand le pot est trop maigre. */
-      ok('le seuil des gardiens descend quand le biome est pauvre, et jamais sous 450',
-        (/BOSS_HAUT = (\d+), BOSS_BAS = (\d+), BOSS_ASSEZ = (\d+)/.exec(src) || []).slice(1).join(' / '),
-        /BOSS_HAUT = 520/.test(src) && /BOSS_BAS = 450/.test(src)
-          && /while \(pot\.length < BOSS_ASSEZ && seuil > BOSS_BAS\)/.test(src));
+      /* LE POT DES GARDIENS SE PREND AU RANG, PAS A UN SEUIL EN POINTS. Il y avait deux
+       * nombres ecrits en dur — 520 points, 450 au plancher — et ils ont cesse de vouloir
+       * dire quoi que ce soit le jour ou les statistiques sont passees a l'echelle de la
+       * ROM : les totaux vont de 40 a 131, donc aucune espece ne franchissait 450. Les
+       * DIX pots sont devenus vides, `djBoss` a rendu `null`, et l'arene n'avait plus ni
+       * gardien ni coffre — c'est-a-dire plus de sortie. Un seuil absolu ne survit pas a
+       * un changement d'echelle ; un rang, si. */
+      ok('le pot des gardiens se prend au RANG : aucun nombre de points en dur',
+        (/BOSS_ASSEZ = (\d+), BOSS_MAX = (\d+)/.exec(src) || []).slice(1).join(' / '),
+        /BOSS_ASSEZ = 25/.test(src) && /BOSS_MAX = 40/.test(src)
+          && /sort\(\(x, y\) => y\.t - x\.t\)/.test(src)
+          && !/BOSS_HAUT|BOSS_BAS/.test(src));
     }
 
     /* DIX DONJONS, ET UN DECOR QUI N'EN EST PAS UN. `bourg` est entre dans `DJ_BIOMES` le
@@ -2433,6 +2438,28 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'vu : ' + (Array.prototype.every.call(fin.vu, (v) => v === 1) ? 'tout' : 'partiel')
         + ' · escalier en ' + fin.escalier.x + ',' + fin.escalier.y,
       Array.prototype.every.call(fin.vu, (v) => v === 1) && fin.escalier.x < 0);
+    /* UNE ARENE SANS GARDIEN A QUAND MEME UNE SORTIE, et c'est un FILET. L'arene n'a pas
+     * d'escalier : la sortie est le coffre, et le coffre n'apparait que lorsque le gardien
+     * tombe. Le jour ou les pots de gardiens se sont retrouves vides (les seuils en points
+     * n'ont pas survecu au passage des statistiques a l'echelle de la ROM), `djBoss` a
+     * rendu `null` et la salle du fond n'avait plus aucune issue : on arrivait au bout
+     * d'une descente de vingt etages et l'on y restait. Signale en jouant. */
+    {
+      const potGarde = ctx.DJ_MONDE.boss.foret;
+      ctx.DJ_MONDE.boss.foret = [];
+      const vide = fabrique(12);
+      ctx.DJ_MONDE.boss.foret = potGarde;
+      ok('sans gardien, l arene pose un coffre VIDE : on peut rentrer',
+        'gardien ' + (vide.boss ? vide.boss.nom : 'aucun') + ' · coffre '
+          + (vide.coffre ? (vide.coffre.vide ? 'vide' : 'plein') : 'aucun'),
+        !vide.boss && !!vide.coffre && vide.coffre.vide === 1);
+      const avantArgent = vide.argent || 0;
+      ctx.djCoffreOuvre(vide, null);
+      ok('... et il ne rend rien : on ne paie pas le prix d un combat qui n a pas eu lieu',
+        'argent ' + avantArgent + ' -> ' + vide.argent + ' · fini : ' + vide.fini,
+        vide.argent === avantArgent && vide.fini === 'gagne');
+    }
+
     /* ET IL EST SEUL — sauf ses sbires, qui sont la seule exception. Un seul habitant
      * ordinaire et l'arene redevient un etage ou le boss habite. */
     const dedans = fin.acteurs.filter((a) => a.k === 'ennemi');
