@@ -479,3 +479,14 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     trois liens, et **se recharge toute seule** : la raison est presque toujours
     temporaire, et demander a quelqu'un de rafraichir pour savoir si c'est son tour, c'est
     lui demander de deviner.
+
+## Un banc qui echoue une fois sur six, et ce n'est pas toi
+
+`un seul joueur ne fait pas avancer le monde` (`test/duo.js`, bloc « un tour part a
+DEUX ») tombe **environ une fois sur six**, sur ce VPS, et le tombait deja avant qu'on
+touche au village — mesure : six passages avant modification, six apres, un echec de
+chaque cote. Le controle pose un choix pour le joueur 1, dort **250 ms** et verifie que
+le tour n'a pas bouge ; quand la machine est chargee, l'arbitre a eu le temps de battre.
+
+Ne pars donc pas chercher une regression dans la simultaneite sur ce seul echec :
+**relance le banc**. S'il tombe deux fois de suite, la, c'est autre chose.

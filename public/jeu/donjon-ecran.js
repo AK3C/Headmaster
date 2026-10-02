@@ -128,6 +128,20 @@ function djChoisit(a, choix) {
     var co = djJoueur(2);
     if (co && co.pv > 0) co.choix = djPartenaire(DJ, co);
   }
+  /* AU VILLAGE, LE PAS PART TOUT DE SUITE — et il le FAUT depuis que le bourg n'a plus de
+   * battement (point 10 : son temps n'est pas celui du donjon). En live, c'est l'horloge
+   * qui resolvait les tours ; en la coupant au village, plus rien ne les resolvait et
+   * l'on ne pouvait plus marcher du tout. Signale en jouant, dans l'heure.
+   *
+   * Ce n'est pas un rattrapage : c'est ce qu'on veut. Une place ou l'on attend un
+   * battement pour avancer d'une case n'est pas une place, c'est une file. Le coequipier
+   * decide dans la foulee — il n'y a personne a surprendre. */
+  if (DJ.ville) {
+    var co2 = djJoueur(a.joueur === 1 ? 2 : 1);
+    if (co2 && co2.pv > 0 && !co2.choix) co2.choix = djPartenaire(DJ, co2);
+    djResout();
+    return;
+  }
   // EN LIVE, C'EST L'HORLOGE QUI TRANCHE : le choix est note, rien de plus. On peut en
   // changer jusqu'au battement, et c'est tout l'interet du mode.
   if (!DJ_LIVE && djPret(DJ)) djResout();

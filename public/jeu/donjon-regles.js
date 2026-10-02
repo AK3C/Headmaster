@@ -1046,31 +1046,28 @@ var DJ_PAS_CALME = 400;      // un tour, quand personne n'est en vue
  * le meme empilement qu'on venait de defaire. */
 var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
 
-/* AU BOURG, LE TOUR VA DEUX FOIS PLUS VITE. Les deux cadences du donjon sont reglees
- * pour qu'on ait le TEMPS DE VOIR : un coup qui part, un ennemi qui avance, un piege qui
- * se declenche. Sur une place ou il ne se passe rien de tout cela, ce meme temps devient
- * de l'attente — on traverse trente cases pour aller de Kecleon a la guilde, et chacune
- * coute un demi-tour de donjon.
+/* LE BOURG VA A LA VITESSE DU DONJON AU CALME — et il a eu, du 1er au 2 octobre 2026,
+ * une cadence a lui, deux fois plus rapide (`DJ_VILLE_PART = 0.5`). L'idee se tenait sur
+ * le papier : il ne s'y passe rien, donc le temps d'un tour y est du temps d'attente.
+ * A l'usage, non — on traverse la place en courant, le pas glissant sur un tour deux
+ * fois plus court, et un lieu ou l'on flane se parcourait plus vite qu'un couloir
+ * sombre. Antoine l'a demandee ralentie le 2 octobre 2026 : UNE SEULE allure pour se
+ * deplacer, le danger seul la change.
  *
- * C'est un PLANCHER qu'on abaisse, pas une animation qu'on accelere : le pas glisse sur
- * la duree du tour (`djGlisse` lit `djCadence`), donc la marche suit toute seule et reste
- * aussi lisse. Rien d'autre a toucher.
- *
- * La branche `djDanger` reste ecrite pour le bourg alors qu'il n'y a pas d'ennemi a y
- * croiser : le jour ou il s'y passera quelque chose — une scene, une alerte —, c'est
- * cette ligne-la qui devra decider, et une ville qui garderait sa cadence de promenade
- * pendant un evenement serait un defaut qu'on mettrait longtemps a nommer. */
-var DJ_VILLE_PART = 0.5;
+ * Ce qu'il faut retenir si l'envie revient : ce serait un PLANCHER qu'on abaisse, pas
+ * une animation qu'on accelere (le pas glisse sur la duree du tour, `djGlisse` lit
+ * `djCadence`) — et surtout pas `DJ_GLISSE_PART`, qui donnerait un personnage arrivant
+ * avant son tour. Et le bourg reste couvert par la branche `djDanger` ci-dessous : le
+ * jour ou il s'y passera quelque chose, la cadence de combat s'y appliquera d'elle-meme,
+ * sans qu'on ait une ligne a ecrire pour la ville. */
 
 /** Le plus court qu'un tour puisse durer, ici et maintenant. */
 function djPlancher(e) {
-  if (djEnVille(e) && !djDanger(e)) return Math.round(DJ_PAS_CALME * DJ_VILLE_PART);
   return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME;
 }
 
 /** Le temps d'un battement, ici et maintenant. */
 function djLiveDelai(e) {
-  if (djEnVille(e) && !djDanger(e)) return Math.round(DJ_LIVE_CALME * DJ_VILLE_PART);
   return djDanger(e) ? DJ_LIVE_COMBAT : DJ_LIVE_CALME;
 }
 
@@ -3323,23 +3320,21 @@ function djReveille(e, qui, d) {
  *      porte la carte — rien de neuf a envoyer.
  */
 var DJ_VILLE_PLACE = [
-  '###############################',
-  '#.............................#',
-  '#..#####....#####....#####....#',
-  '#..#####....#####....#####....#',
-  '#....k........g........p......#',
-  '#....=........=........=......#',
-  '#=============================#',
-  '#.....@...............=.......#',
-  '#..~~~~~..............=.......#',
-  '#..~~~~~..............G.......#',
-  '#..~~~~~...........########...#',
-  '#..................########...#',
-  '#..................########...#',
-  '#.............................#',
-  '#=============================P',
-  '#.............................#',
-  '###############################',
+  '#######################',
+  '#.....................#',
+  '#..####...####...####.#',
+  '#..####...####...####.#',
+  '#...k......g......p...#',
+  '#...=......=......=...#',
+  '#=====================#',
+  '#..@......=....=......#',
+  '#.~~~~~...=....=......#',
+  '#.~~~~~...G....=......#',
+  '#.~~~~~#######.=......#',
+  '#......#######.=......#',
+  '#......#######.=======P',
+  '#.....................#',
+  '#######################',
 ];
 
 /* LA GUILDE, EN DEDANS. C'est le coeur du village dans les vrais jeux, et chez nous
@@ -3347,49 +3342,44 @@ var DJ_VILLE_PLACE = [
  * maintenant : le tableau des missions est cloue au mur a gauche (`T`), le maitre attend
  * au fond (`w`), Cornebre fait les cent pas, et l'escalier descend au dortoir (`v`). */
 var DJ_VILLE_GUILDE = [
-  '#########################',
-  '#.......................#',
-  '#..T.................w..#',
-  '#..=.................=..#',
-  '#..=====...........=====#',
-  '#......=...........=....#',
-  '#......=============....#',
-  '#......=................#',
-  '#..v...=................#',
-  '#......=................#',
-  '#......S................#',
-  '#.......................#',
-  '#########################',
+  '#################',
+  '#...............#',
+  '#..T........w...#',
+  '#..=........=...#',
+  '#..==========...#',
+  '#.......=.......#',
+  '#..v....=.......#',
+  '#.......=.......#',
+  '#.......S.......#',
+  '#...............#',
+  '#################',
 ];
 
 /* LE DORTOIR. Deux lits de paille, une table, et rien a y faire — c'est tout l'interet :
  * un endroit sans fonction de jeu est un endroit ou l'on EST. Dormir dans son lit fait
  * passer l'heure, et c'est la seule facon de la faire passer. */
 var DJ_VILLE_DORTOIR = [
-  '###################',
-  '#.................#',
-  '#..LL.......LL....#',
-  '#..LL.......LL....#',
-  '#.................#',
-  '#....=========....#',
-  '#....=............#',
-  '#....^............#',
-  '#.................#',
-  '###################',
+  '#############',
+  '#...........#',
+  '#..LL...LL..#',
+  '#..LL...LL..#',
+  '#...........#',
+  '#..=====....#',
+  '#..^........#',
+  '#############',
 ];
 
 /* LA PLAGE. Elle ne sert a RIEN, et elle s'ouvre quand on a boucle un donjon : un lieu
  * qui apparait vaut dix lignes de dialogue — on VOIT qu'on a avance. */
 var DJ_VILLE_PLAGE = [
-  '###########################',
-  '#.........................#',
-  'S.........................#',
-  '#.........................#',
-  '#....b..............b.....#',
-  '#.........................#',
-  '#~~~~~~~~~~~~~~~~~~~~~~~~~#',
-  '#~~~~~~~~~~~~~~~~~~~~~~~~~#',
-  '###########################',
+  '###################',
+  'S.................#',
+  '#.................#',
+  '#...b.......b.....#',
+  '#.................#',
+  '#~~~~~~~~~~~~~~~~~#',
+  '#~~~~~~~~~~~~~~~~~#',
+  '###################',
 ];
 
 /**

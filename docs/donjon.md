@@ -1832,3 +1832,24 @@ A lire avant de toucher a `public/jeu/*.js`.
     de sauvegarde, qui ont chacun le leur (`djMovesRelus` cote ecran, `movesRelus` cote
     salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
     jamais — la lecon de l'objectif 9, qui vaut toujours.
+
+## Au village, le pas part tout de suite — et il le FAUT
+
+Le bourg n'a pas de battement : son temps n'est pas celui du donjon, et rester plante
+devant une vitrine ne doit pas faire avancer les badauds tout seuls. D'ou, dans
+`djBatTic`, un retour sec quand `DJ.ville` — et `djBatGele()` qui garde la jauge a zero.
+
+**Ce retour a coute le deplacement entier** (2 octobre 2026) : en mode LIVE, le choix
+d'un joueur est seulement NOTE, et c'est l'horloge qui resout le tour. En coupant
+l'horloge au village, on a coupe la seule chose qui resolvait les tours — un pas etait
+enregistre et ne se jouait jamais. « Je ne peux plus me deplacer. » En tour-par-tour tout
+marchait, ce qui brouillait la piste.
+
+Le village resout donc **a la seconde ou l'on choisit**, des deux cotes et quel que soit
+le mode : `djChoisit` (arcade) et `choisit` (`lib/duo.js`) appellent `djResout` tout de
+suite quand `e.ville`. Ce n'est pas un rattrapage : une place ou l'on attend un battement
+pour avancer d'une case n'est pas une place, c'est une file. Le coequipier decide dans la
+foulee — il n'y a personne a surprendre, le bourg n'a pas un seul ennemi.
+
+**Regle generale** : couper une horloge coupe tout ce qui en dependait, y compris ce
+qu'on ne lui demandait pas. Chercher qui l'appelait AVANT de la couper.

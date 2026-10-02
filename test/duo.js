@@ -244,9 +244,13 @@ function jsonAmont(chemin) {
    * pour laquelle l'ami s'y promene sans une ligne de reseau de plus. On le verifie
    * ici, sur le vrai salon, parce que c'est le seul endroit qui le prouve. */
   ok('on arrive au bourg, et c est un etage comme un autre', e1.vu.etage.ville, 1);
-  ok('... le bourg fait 31 x 17 et porte sa mare',
-    [e1.vu.etage.carte.w, e1.vu.etage.carte.h, (e1.vu.etage.liquide || []).length],
-    [31, 17, 15]);
+  /* SA TAILLE EXACTE EST L'AFFAIRE DE L'ARCADE — le plan a change trois fois en deux
+   * jours. Ce qui se prouve ICI, et nulle part ailleurs : la place arrive ENTIERE a
+   * l'ecran de l'ami, sa mare comprise. */
+  ok('... le bourg arrive entier, sa mare comprise',
+    [e1.vu.etage.carte.w > 0 && e1.vu.etage.carte.h > 0,
+      (e1.vu.etage.liquide || []).length > 0],
+    [true, true]);
   /* TROIS TENANCIERS SUR LA PLACE, ET LE QUATRIEME DANS SA GUILDE. Le maitre attendait
    * DEHORS, devant une porte qu'on ne franchissait jamais : il est a l'interieur depuis
    * que le village a des lieux, et c'est la porte qui le remplace sur la place. */

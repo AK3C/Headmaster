@@ -1555,7 +1555,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ctx.djAgit(v2, h2, { t: 'pas', dx: 0, dy: -1 });
         ok('marcher dans la porte de la guilde y fait entrer',
           'lieu ' + v2.lieu + ' · ' + v2.carte.w + 'x' + v2.carte.h,
-          v2.lieu === 'guilde' && v2.carte.w === 25);
+          v2.lieu === 'guilde' && v2.carte.w === ctx.DJ_VILLE_GUILDE[0].length);
         ok('... et le tableau des missions y est un objet du decor',
           'tableau ' + (v2.tableau ? v2.tableau.size : 0) + ' case(s)',
           !!v2.tableau && v2.tableau.size === 1);
@@ -1616,7 +1616,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
       ok('le bourg est une carte comme une autre',
         v.carte.w + 'x' + v.carte.h + ' · ville ' + v.ville,
-        v.carte.w === 31 && v.carte.h === 17 && v.ville === 1);
+        v.carte.w === ctx.DJ_VILLE_PLACE[0].length && v.carte.h === ctx.DJ_VILLE_PLACE.length && v.ville === 1);
       // CE QU'IL N'A PAS, et les oublier aurait donne un donjon avec des marchands
       // dedans : pas d'escalier, pas de gardien, pas un seul ennemi.
       ok('... sans escalier, sans gardien, sans un seul ennemi',
@@ -1664,10 +1664,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * depuis la facade. Une liste ecrite a cote du plan se serait desynchronisee au
        * premier batiment qu'on agrandit — et c'est justement arrive au plan lui-meme,
        * qui a change deux fois en une journee. */
+      const plan = ctx.DJ_VILLE_PLACE;
+      const pierre = (m) => {
+        for (let y = m.y; y < m.y + m.h; y++) {
+          for (let x = m.x; x < m.x + m.w; x++) if (plan[y][x] !== '#') return false;
+        }
+        return true;
+      };
       ok('... et son rectangle est trouve par le plan, pas ecrit a cote',
         v.maisons.map((m) => m.w + 'x' + m.h).sort().join(' '),
-        v.maisons.filter((m) => m.forme === 'guilde')[0].w === 8
-          && v.maisons.filter((m) => m.forme === 'etal')[0].w === 5);
+        v.maisons.every(pierre)
+          && v.maisons.filter((m) => m.forme === 'guilde')[0].w
+            > v.maisons.filter((m) => m.forme === 'etal')[0].w);
       // LE PARCOURS NE SORT PAS DU BLOC : les maisons sont des ilots separes de la
       // cloture, donc il s'arrete tout seul. Sans ca, une maison ferait toute la carte.
       ok('... sans deborder sur la cloture du bourg',
@@ -1677,14 +1685,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et la porte tombe bien sur sa facade',
         v.maisons.every((m) => m.porte >= m.x && m.porte < m.x + m.w), true);
 
-      /* ET LE TOUR Y VA DEUX FOIS PLUS VITE. Les cadences du donjon sont reglees pour
-       * qu'on ait le TEMPS DE VOIR — un coup qui part, un ennemi qui avance. Sur une
-       * place ou rien de tout cela n'arrive, ce meme temps est de l'attente : trente
-       * cases de Kecleon a la guilde, chacune a un demi-tour de donjon. */
-      ok('au bourg, le tour va deux fois plus vite',
+      /* ET IL VA A LA VITESSE DU DONJON AU CALME. Il a eu une cadence a lui, deux fois
+       * plus rapide, du 1er au 2 octobre 2026 : on traversait la place en courant, et
+       * un lieu ou l'on flane se parcourait plus vite qu'un couloir sombre. Une seule
+       * allure pour se deplacer, le danger seul la change. */
+      ok('au bourg, on marche a la vitesse du donjon au calme',
         'plancher ' + ctx.djPlancher(v) + ' · battement ' + ctx.djLiveDelai(v),
-        ctx.djPlancher(v) === Math.round(ctx.DJ_PAS_CALME / 2)
-          && ctx.djLiveDelai(v) === Math.round(ctx.DJ_LIVE_CALME / 2));
+        ctx.djPlancher(v) === ctx.DJ_PAS_CALME && ctx.djLiveDelai(v) === ctx.DJ_LIVE_CALME);
       /* ------------------------------------------- LA TROISIEME PLACE ----------
        * L'equipe a toujours eu trois places — la troisieme etant tenue par la machine.
        * Y asseoir quelqu'un ne demande donc pas un troisieme heros : ca demande de
@@ -1742,11 +1749,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             + ctx.djTenuMachine(t3, r3),
           !t3.trio && !t3.pause && ctx.djTenuMachine(t3, r3) === true);
       }
-      /* ET LE DONJON N'A PAS BOUGE : c'est le bourg qu'on accelere, pas le jeu. Sur un
-       * etage NU — pas d'ennemi en vue, pas de coup recent —, sinon on mesurerait la
-       * cadence de combat et le controle passerait au vert pour la mauvaise raison. */
+      /* ET LE DONJON NON PLUS N'A PAS BOUGE. Sur un etage NU — pas d'ennemi en vue, pas
+       * de coup recent —, sinon on mesurerait la cadence de combat et le controle
+       * passerait au vert pour la mauvaise raison. */
       const nu = { acteurs: [], tour: 0 };
-      ok('... et le donjon garde la sienne',
+      ok('... et le donjon garde la meme',
         'plancher ' + ctx.djPlancher(nu) + ' · battement ' + ctx.djLiveDelai(nu),
         ctx.djPlancher(nu) === ctx.DJ_PAS_CALME && ctx.djLiveDelai(nu) === ctx.DJ_LIVE_CALME);
       // ON RENTRE SOIGNE : revenir d'une descente a trois PV et devoir y retourner ainsi
@@ -6399,6 +6406,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... il decide au battement, et le tour part avec les deux',
       'tour ' + e4.tour, e4.tour === 1);
     ctx.DJ_SOLO = false;
+
+    /* MAIS AU VILLAGE, LE PAS PART TOUT DE SUITE — et ce controle est la pour une
+     * regression precise (2 octobre 2026). Le bourg n'a plus de battement : son temps
+     * n'est pas celui du donjon, et rester plante devant une vitrine ne doit pas faire
+     * avancer les badauds. Sauf qu'en LIVE, le choix n'est que NOTE et c'est l'horloge
+     * qui resout — l'horloge coupee, plus rien ne resolvait : un pas etait enregistre et
+     * ne se jouait jamais. « Je ne peux plus me deplacer. » En tour-par-tour tout
+     * marchait, ce qui brouillait la piste. */
+    const dj0 = ctx.DJ;
+    const ev = neuf();
+    ctx.DJ = ev;
+    ctx.djVillePose(ev, { finis: 0, descentes: 0 }, 'place');
+    const hv = ctx.djHeros(ev)[0];
+    const ou0 = hv.x + ',' + hv.y;
+    ctx.djChoisit(hv, { t: 'pas', dx: 1, dy: 0 });
+    ok('en live, un pas au village se joue a la seconde ou on le choisit',
+      'tour ' + ev.tour + ' | ' + ou0 + ' -> ' + hv.x + ',' + hv.y,
+      ev.tour === 1 && hv.x + ',' + hv.y !== ou0);
+    ctx.DJ = dj0;
 
     /* LA POINTE MAINTENUE NE PORTE PLUS LA CADENCE. Deux horloges l'une sur l'autre
      * donneraient un pas toutes les 0,9 s la ou le mode en promet un toutes les 0,5 s —

@@ -10,15 +10,22 @@ Episodes Speciaux ; chaque chapitre tient en quatre temps, et le donjon n'en est
 
 ## Ce que le bourg a (2 octobre 2026 — les dix points sont faits)
 
-**Avant** : une seule place de 31 x 17, quatre batiments, une mare, personne d'autre, et
+**Avant** : une seule place, quatre batiments, une mare, personne d'autre, et
 l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
 
-- **QUATRE LIEUX, RELIES PAR DES PORTES** (`DJ_VILLE_LIEUX`) : la place (31x17), la guilde
-  (25x13), le dortoir (19x10) et la plage (27x9). Un lieu est un PLAN, exactement comme un
+- **QUATRE LIEUX, RELIES PAR DES PORTES** (`DJ_VILLE_LIEUX`) : la place (23x15), la guilde
+  (17x11), le dortoir (13x8) et la plage (19x8). Un lieu est un PLAN, exactement comme un
   etage est une carte : changer de lieu, c'est reposer (`djVillePose(e, sv, nom, arrivee)`).
   On franchit une porte **en marchant dedans**, comme tout le reste du jeu, et l'on arrive
   sur la case **nommee** par la porte — jamais une case calculee : « au centre » mettrait
   l'equipe dans la mare le jour ou l'on deplace un batiment.
+  **Les plans sont SERRES, et c'est voulu** (2 octobre 2026) : les premiers etaient une
+  demi-fois plus grands (31x17 pour la place) et l'on traversait des rangees entieres de
+  vide entre deux batiments. Un village se mesure en PAS, pas en cases : trois pas d'un
+  comptoir a l'autre font une place, douze font un terrain vague. Regle pour qui redessine
+  un plan : aucune rangee ne doit etre vide sur toute sa longueur, et un batiment ne touche
+  jamais la cloture — `djBlocDe` suit la pierre de proche en proche et sortirait du
+  batiment pour faire le tour du plan (vu : une maison de 23 de large).
 - **LE MAITRE EST DANS SA GUILDE.** Wigglytuff attendait DEHORS, devant une porte qu'on ne
   franchissait jamais. La porte a garde sa maison (`portes.G.maison`), peinte comme celle
   d'un tenancier — sans quoi le plus gros batiment de la place serait un bloc anonyme.
