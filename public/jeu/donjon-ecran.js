@@ -1354,10 +1354,37 @@ function djBatTic() {
 /** LE BATTEMENT, VU DE L'ARCADE : l'horloge est ici, dans la page (`DJ.bat`), et le delai
  *  se recalcule a chaque image parce qu'il DOUBLE des qu'un ennemi approche. Le dessin de
  *  la jauge, lui, est dans `donjon-rendu.js` — l'ami montre la meme. */
+/**
+ * LE MONDE EST-IL ARRETE ? Trois choses l'arretent, et elles repoussaient toutes `DJ.bat`
+ * a chaque tic (50 ms) : l'ecran de choix, une ceremonie (`djGele` : evolution, question
+ * « laquelle oublier », bulle) et le menu quand il COUVRE la plaque.
+ *
+ * Repousser suffit a suspendre le TOUR, pas a arreter la JAUGE : dessinee soixante fois
+ * par seconde entre deux tics, elle montrait les cinquante millisecondes ecoulees depuis
+ * le dernier — elle se remplissait, retombait a zero, se remplissait. Une barre qui bat
+ * en pause dit exactement le contraire de ce qui se passe.
+ */
+function djBatGele() {
+  if (!DJ) return false;
+  if ($('#djChoix') && $('#djChoix').classList.contains('on')) return true;
+  if (typeof djGele === 'function' && djGele(DJ)) return true;
+  /* DEUX PAUSES, ET DEUX NOMS QUI N'EN FONT QU'UN. `djEnPause` existe DEUX FOIS : dans les
+   * regles elle lit `e.pause` — la pause que pose la troisieme place le temps qu'on nous
+   * rejoigne —, et ici elle dit si la console de l'app est REPLIEE. Le dernier fichier
+   * charge gagne, donc dans cette page c'est la seconde : appeler `djEnPause(DJ)` ne
+   * poserait pas la question qu'on croit. On lit donc le champ a la main pour l'une, et
+   * la fonction sans argument pour l'autre. */
+  if (DJ.pause) return true;
+  if (typeof djEnPause === 'function' && djEnPause()) return true;
+  return typeof djMenuCouvre === 'function' && djMenuCouvre();
+}
+
 function djBattement() {
   return {
     on: !!(DJ_LIVE && DJ && !DJ.fini),
-    part: djLivePart(DJ, Date.now()),
+    // ARRETEE, ELLE RESTE A ZERO — et c'est la verite : en sortant de pause le battement
+    // repart du debut (`DJ.bat` repousse a chaque tic), donc il ne reste rien a montrer.
+    part: djBatGele() ? 0 : djLivePart(DJ, Date.now()),
     chaud: !!(DJ && djDanger(DJ)),
   };
 }

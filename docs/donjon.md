@@ -290,6 +290,19 @@ A lire avant de toucher a `public/jeu/*.js`.
   rendrait par l'espece la difficulte qu'on vient de retirer par le niveau. Dans le vrai
   jeu, les premiers donjons ont des especes faibles ET de bas niveau : les deux vont
   ensemble.
+- **EN PAUSE, LA JAUGE DU TOUR RESTE A ZERO** (`djBatGele`, 2 octobre 2026). Les trois
+  pauses — l'ecran de choix, une ceremonie (`djGele`), le menu quand il COUVRE la plaque,
+  et la console repliee — repoussaient `DJ.bat` a chaque tic de 50 ms. Ca suffit a
+  suspendre le TOUR, pas a arreter la JAUGE : dessinee soixante fois par seconde entre
+  deux tics, elle montrait les cinquante millisecondes ecoulees depuis le dernier — elle
+  se remplissait, retombait a zero, se remplissait. Une barre qui bat en pause dit
+  exactement le contraire de ce qui se passe. Elle rend donc **zero** tant que le monde
+  est arrete, ce qui est aussi la verite : en sortant, le battement repart du debut.
+  **PIEGE DE NOM AU PASSAGE** : `djEnPause` existe **deux fois** — dans les REGLES elle lit
+  `e.pause` (la pause que pose la troisieme place), dans l'ECRAN elle dit si la console de
+  l'app est repliee —, et le dernier fichier charge gagne. Dans la page c'est donc la
+  seconde : `djEnPause(DJ)` ne pose pas la question qu'on croit. `djBatGele` lit le champ
+  a la main pour l'une et appelle la fonction sans argument pour l'autre.
 - **TRENTE ETAGES, ET UN REPERE AU QUINZIEME** (2 octobre 2026 ; `DJ_REPERE`, `djRang`,
   `djRepereIci`, `djRepereDe`, `djRepereOuvre`, `djRepereRelu`, plus `djRepereVeille` dans
   l'ECRAN). Le plafond etait a dix, et son commentaire disait pourquoi : « au-dela, une

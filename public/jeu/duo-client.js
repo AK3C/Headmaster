@@ -337,9 +337,16 @@ function duoLivePart() {
  *  au moment ou il passe de 500 ms a deux secondes qu'un ennemi est la. Le dessin est
  *  partage (`djBatRend`, dans `donjon-rendu.js`). */
 function djBattement() {
+  /* ARRETEE, ELLE RESTE A ZERO — meme regle qu'a l'arcade, et il y a une pause de plus
+   * ici : celle que pose la troisieme place le temps qu'on nous rejoigne (`e.pause`). Le
+   * salon n'envoie plus de battement pendant ce temps-la, mais `DUO_BAT` reste a sa
+   * derniere valeur : la jauge, elle, continuait de se remplir jusqu'au bout. */
+  var gel = !!(DJ && ((typeof djGele === 'function' && djGele(DJ))
+    || (typeof djEnPause === 'function' && djEnPause(DJ))
+    || (typeof djMenuCouvre === 'function' && djMenuCouvre())));
   return {
     on: !!(DUO_LIVE && DJ && !DJ.fini && DUO_PARTIE),
-    part: duoLivePart(),
+    part: gel ? 0 : duoLivePart(),
     chaud: DUO_DELAI >= 1000,
   };
 }

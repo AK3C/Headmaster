@@ -6327,6 +6327,33 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         + ' | chaud : ' + el('djBat').classList.contains('chaud'),
       el('djBat').classList.contains('on') === true
         && el('djBat').classList.contains('chaud') === false);
+    /* ARRETEE, LA JAUGE RESTE A ZERO. Les trois pauses repoussent `DJ.bat` a chaque tic
+     * (50 ms), ce qui suffit a suspendre le TOUR mais pas a arreter la JAUGE : dessinee
+     * soixante fois par seconde entre deux tics, elle montrait les cinquante
+     * millisecondes ecoulees depuis le dernier — elle se remplissait, retombait a zero,
+     * se remplissait. Une barre qui bat en pause dit le contraire de ce qui se passe. */
+    {
+      ctx.DJ.bat = Date.now() - 400;          // on est a mi-chemin du prochain tour
+      /* ON MESURE `djBattement()` ET NON LA LARGEUR DESSINEE : le faux DOM ne parse pas
+       * `innerHTML`, donc la jauge n'a pas d'enfant ou ecrire une largeur. C'est de toute
+       * facon la bonne cible — ce qu'on verifie est la REGLE, pas le pixel. */
+      const large = () => Math.round((ctx.djBattement() || {}).part * 100);
+      ok('en marche, la jauge avance avec le temps', large() + ' %', large() > 5);
+      /* LA CEREMONIE (`djGele` : evolution, « laquelle oublier ? », bulle) ARRETE LE
+       * MONDE : la jauge doit s'arreter avec lui. */
+      ctx.DJ.bulle = { id: 'x', nom: '', pages: ['…'], page: 0, t0: Date.now(), choix: null };
+      ok('... une ceremonie l arrete net, elle ne bat plus', large() + ' %', large() === 0);
+      delete ctx.DJ.bulle;
+      /* ET LA PAUSE DU MONDE AUSSI (`e.pause`) — celle que pose la troisieme place le
+       * temps qu'on nous rejoigne, et celle de la console repliee. ATTENTION au nom :
+       * `djEnPause` existe DEUX fois — dans les regles elle lit `e.pause`, dans l'ecran
+       * elle dit si la console de l'app est repliee —, et le dernier fichier charge
+       * gagne. C'est pour ca que `djBatGele` lit le champ a la main. */
+      ctx.DJ.pause = 1;
+      ok('... la pause de la troisieme place aussi', large() + ' %', large() === 0);
+      delete ctx.DJ.pause;
+      ok('... et elle repart quand le monde repart', large() + ' %', large() > 5);
+    }
     ctx.DJ_LIVE = false;
     ctx.djBatRend();
     ctx.DJ = null;
