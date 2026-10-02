@@ -965,6 +965,24 @@ setInterval(() => {
   }
 }, 1000);
 
+/* LE VILLAGE VIT MEME QUAND PERSONNE NE MARCHE.
+ *
+ * Son horloge est a part des deux autres : le battement du live ne tourne pas au
+ * village (il n'y en a pas), et la boucle d'une seconde est faite pour les absents.
+ * Celle-ci ne fait qu'une chose — pousser les badauds d'un cran — et ne diffuse que si
+ * quelque chose a bouge : une place animee ne doit pas couter un bulletin toutes les
+ * 400 ms quand tout le monde est a l'arret.
+ *
+ * PERSONNE NE REGARDE, RIEN NE BOUGE : meme garde-fou que le battement, et pour la meme
+ * raison — une partie oubliee ne doit pas tourner dans le vide. */
+setInterval(() => {
+  if (!P.e || P.e.fini || !P.e.ville) return;
+  if (!P.clients.size) return;
+  if (DUO.gele(P.ctx, P.e)) return;
+  try { if (DUO.villeVie(P.ctx, P.e)) diffuse(false); }
+  catch (e) { casse('la vie du village', e); }
+}, 400);
+
 /**
  * TLS QUAND IL Y A UN CERTIFICAT, ET PAS AVANT.
  *

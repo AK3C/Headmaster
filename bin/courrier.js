@@ -108,7 +108,14 @@ function troisDistinctes(liste) {
   });
   const mots = (t) => new Set(t.toLowerCase().match(/[a-zà-ÿ]{4,}/g) || []);
   const pris = [];
-  uniq.sort((a, b) => b[1].length - a[1].length);
+  /* LA SERIE PRINCIPALE D'ABORD. En triant sur la seule longueur, Pikachu rendait trois
+   * entrees tirees de GO, de New Pokemon Snap et de Pokopia — vraies, mais personne ne
+   * reconnait la source, et une anecdote dont on ne reconnait pas la source se lit comme
+   * une invention. On relegue donc les jeux annexes, sans les jeter : il y a des especes
+   * qui n'ont rien d'autre. */
+  const ANNEXE = /GO|Masters|Snap|Sleep|Pokopia|Rumble|Café|Unite|Shuffle|Duel|Picross|Ranger|Conquête|Colosseum|XD|Stadium|Trozei|Channel|Dash|Box|Donjon/i;
+  uniq.sort((a, b) => (ANNEXE.test(a[0]) ? 1 : 0) - (ANNEXE.test(b[0]) ? 1 : 0)
+    || b[1].length - a[1].length);
   uniq.forEach((e) => {
     if (pris.length >= 3) return;
     const m = mots(e[1]);
@@ -151,7 +158,7 @@ async function fiche(id) {
     const re = /<dt>([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g;
     let m;
     while ((m = re.exec(h))) {
-      const jeu = texte(m[1]).replace(/^Pokémon /, ''), t = texte(m[2]);
+      const jeu = texte(m[1]), t = texte(m[2]);
       if (jeu && t) paires.push([jeu, t]);
     }
     out.d = troisDistinctes(paires);
@@ -165,8 +172,12 @@ async function fiche(id) {
   if (iEty) {
     const h = await section(nom, iEty);
     const li = h.split(/<li>/).map((x) => texte(x.split('</li>')[0]));
-    const f = li.filter((x) => /^Fran[cç]ais\s*:/.test(x))[0];
-    if (f) out.e = f.replace(/^Fran[cç]ais\s*:\s*/, '');
+    /* LA LIGNE FRANCAISE N'EST PAS TOUJOURS SEULE : quand un nom est le meme dans
+     * plusieurs langues, le wiki les groupe (« Français, anglais, allemand, japonais : »).
+     * Un ancrage sur « Français : » laissait donc Pikachu sans etymologie — et c'est le
+     * premier nom qu'on aurait verifie. */
+    const f = li.filter((x) => /^[^:]{0,80}[Ff]ran[cç]ais[^:]{0,80}:/.test(x))[0];
+    if (f) out.e = f.replace(/^[^:]*:\s*/, '');
   }
 
   /* LA DIFFERENCE MALE / FEMELLE. L'encoche en coeur au bout de la queue d'une Pikachu

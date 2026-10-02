@@ -39,7 +39,7 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
   tremblent sur place — personne ne marche au hasard dans son village, on va quelque
   part et l'on en revient. Chacun recoit donc a la pose du lieu une route **tracee une
   fois**, qu'il parcourt en aller-retour. Quatre choses a ne pas defaire :
-  - **un pas tous les TROIS tours** (`DJ_VILLE_PAS`), et chacun sur son pied (`phase`) —
+  - **un pas tous les TROIS crans** (`DJ_VILLE_PAS`), et chacun sur son pied (`phase`) —
     sans le decalage, les quatre badauds de la place avancent au meme tour, ce qui fait
     un defile. Le heros va donc trois fois plus vite qu'eux : c'est le rapport des vrais
     jeux, on traverse la place pendant qu'un Pokemon fait deux pas ;
@@ -84,6 +84,26 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
     `@`, donc le premier pas vers la droite en rentrant au village lisait l'ecriteau.
   La **lanterne s'allume quand le jour tombe** (elle lit `e.heure`) et pose un halo :
   l'heure se voit mieux par deux lumieres que par un voile de plus sur toute la carte.
+
+- **LE VILLAGE A SON HORLOGE — IL VIT MEME QUAND ON NE BOUGE PAS** (`djVilleVie`,
+  `e.villeTic` ; 2 octobre 2026). Les badauds marchaient AU TOUR, pour que les deux
+  ecrans d'une partie a deux voient la meme place. Mais le village n'a pas de battement
+  (point 10) : le tour n'y tombe que si l'on marche. Des qu'on s'arretait pour lire une
+  pancarte, quatre Pokemon se figeaient au milieu de la place — **un village ou rien ne
+  bouge quand on s'arrete est un decor**. Trois points :
+  - **le tour du heros ne les pousse plus** : deux horloges sur le meme pas feraient
+    sauter deux cases a chaque fois qu'on marche. C'est `e.villeTic` qui compte, et lui
+    seul ;
+  - **UNE SEULE horloge tourne a la fois**, et c'est la structure qui le garantit :
+    `djVilleVeille` vit dans `donjon-ecran.js`, que **le salon ne charge pas**
+    (`duo.html` prend `duo-client.js`). En ligne, c'est l'arbitre qui pousse les crans
+    (`DUO.villeVie`, boucle de 400 ms dans `bin/duo.js`) et qui diffuse — **seulement si
+    quelqu'un a bouge**, sinon une place animee couterait un bulletin toutes les 400 ms
+    pour rien, et **seulement s'il reste un client** : une partie oubliee ne tourne pas
+    dans le vide ;
+  - **le pas glisse quand meme** : `djCadence` rendait zero au village des que personne
+    ne touchait l'ecran, donc les badauds sautaient d'une case a l'autre au plancher du
+    glissement. Au village elle rend desormais `djPlancher`.
 
 - **L'HEURE PASSE EN DORMANT** (`djVilleDort`, `sv.heure`), et c'est le seul geste qui la
   fasse avancer : jour → soir → nuit. Lire l'horloge de la machine aurait rendu le village

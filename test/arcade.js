@@ -1645,10 +1645,28 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             bds.every((b) => b.route.every((c, i) => !i
               || Math.abs(c[0] - b.route[i - 1][0]) + Math.abs(c[1] - b.route[i - 1][1]) === 1)));
 
+          /* LE VILLAGE A SON HORLOGE, ET LE TOUR DU HEROS N'EN EST PLUS UNE. Les
+           * badauds marchaient au tour — et le village n'a pas de battement, donc des
+           * qu'on s'arretait pour lire, quatre Pokemon se figeaient au milieu de la
+           * place. Un village ou rien ne bouge quand on s'arrete est un decor. */
+          {
+            const avant = bds.map((b) => b.x + ',' + b.y).join('|');
+            for (let t = 1; t <= 12; t++) { v2.tour = t; ctx.djPas && 0; }
+            ok('... le tour du heros ne les fait plus avancer',
+              bds.map((b) => b.x + ',' + b.y).join('|') === avant ? 'immobiles' : 'ils ont bouge',
+              bds.map((b) => b.x + ',' + b.y).join('|') === avant);
+            let bougent = 0;
+            for (let k = 0; k < 12; k++) if (ctx.djVilleVie(v2)) bougent++;
+            ok('... mais l horloge du village, oui',
+              bougent + ' crans sur 12 ont deplace quelqu un · tic ' + v2.villeTic,
+              bougent >= 3 && v2.villeTic === 12);
+          }
+
           const b0 = bds[0];
           let horsPas = 0, pas = 0;
+          v2.villeTic = 0;
           for (let t = 1; t <= 12; t++) {
-            v2.tour = t;
+            v2.villeTic = t;
             const ax = b0.x, ay = b0.y;
             ctx.djVilleBadauds(v2);
             if (b0.x !== ax || b0.y !== ay) {
@@ -1658,8 +1676,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           }
           // LE HEROS VA TROIS FOIS PLUS VITE QU'EUX : c'est le rapport des vrais jeux —
           // on traverse la place pendant qu'un Pokemon fait deux pas.
-          ok('... il n avance qu un tour sur trois',
-            pas + ' pas en 12 tours, dont ' + horsPas + ' hors cadence',
+          ok('... il n avance qu un cran sur trois',
+            pas + ' pas en 12 crans, dont ' + horsPas + ' hors cadence',
             horsPas === 0 && pas >= 1 && pas <= 4);
           ok('... et il ne quitte jamais sa route',
             'en ' + b0.x + ',' + b0.y,
