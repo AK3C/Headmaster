@@ -5052,7 +5052,14 @@ var DJ_GLISSE_MAX = 520;     // ... et au-dela, un pas qui traine n'est plus une
 var DJ_GLISSE_PART = 0.82;   // la part du tour qu'on donne au deplacement
 
 /** Combien de temps dure le glissement d'un pas, ici et maintenant. */
-function djGlisse() {
+function djGlisse(a) {
+  /* AU BOURG, LA DUREE EST ECRITE : 400 ms pour un joueur, 600 pour un habitant. Elle ne
+   * se deduit plus de la cadence du tour — c'est elle qui separe quelqu'un qui traverse
+   * la place de quelqu'un qui y passe sa journee, et une place ou tout le monde glisse a
+   * la meme vitesse n'a qu'un seul habitant repete. */
+  if (typeof DJ !== 'undefined' && DJ && DJ.ville) {
+    return (a && a.k === 'joueur') ? DJ_VILLE_TOUR : DJ_VILLE_GLISSE;
+  }
   var d = (typeof djCadence === 'function' && typeof DJ !== 'undefined') ? djCadence(DJ) : 0;
   if (!d) return DJ_GLISSE_MIN;
   // le plancher ne doit JAMAIS depasser le tour qu'il remplit : sur une cadence tres
@@ -5082,7 +5089,7 @@ function djAdouci(k) {
  */
 function djOu(a) {
   if (!a || a.ax === undefined) return [a ? a.x : 0, a ? a.y : 0];
-  var gl = djGlisse();
+  var gl = djGlisse(a);
   var age = Date.now() - (a.at || 0);
   if (!(age >= 0 && age < gl)) return [a.x, a.y];
   var k = djAdouci(age / gl);
@@ -5093,7 +5100,7 @@ function djActeurRend(g, a, ox, oy, t) {
   var ou = djOu(a);
   var px = ox + ou[0] * t + t / 2, py = oy + ou[1] * t + t / 2;
   var age = Date.now() - (a.at || 0);
-  var gl = djGlisse();
+  var gl = djGlisse(a);
   /* LE COUP : un elan vers la cible, plutot qu'une planche d'attaque par espece. Il
    * durait deux dixiemes de seconde — a l'ecran, un sursaut qu'on rate en clignant des
    * yeux. `DJ_ELAN` le porte a un peu plus de quatre, et l'elan MONTE puis REDESCEND :

@@ -4018,6 +4018,49 @@ var DJ_VILLE_TIC = 800;      // le temps d'un cran de village
 var DJ_VILLE_HALTE = 4;      // ce qu'il reste plante au bout de sa route avant de repartir
 var DJ_VILLE_ROUTE = 7;      // la longueur visee d'une route, en cases
 
+/* LE PAS DU JOUEUR AU BOURG — 400 ms, et c'est a la fois SA CADENCE et SA DUREE.
+ *
+ * Le bourg n'a plus de battement (son temps n'est pas celui du donjon) et le tour y part
+ * des qu'on choisit. Ce qui a disparu avec le battement, c'est la seule chose qui BORNAIT
+ * la vitesse : un appui clavier, un tap, et le tour se resolvait sur-le-champ — on
+ * traversait la place en quatre dixiemes de seconde, sans qu'aucune animation ait le
+ * temps de se jouer. « On va beaucoup trop vite dans le bourg. »
+ *
+ * Le pas du bourg a donc sa propre cadence, portee par les REGLES et non par un ecran :
+ * `djVilleDu` dit si le prochain tour est du, et les deux cotes la posent la meme question
+ * (l'arcade a chaque image, l'arbitre toutes les 400 ms). Un choix pose trop tot n'est pas
+ * perdu — il attend son tour.
+ *
+ * ET LA DUREE DU GLISSEMENT EST CELLE DU PAS : 400 ms pleines, pas les 82 % qu'un tour de
+ * donjon concede pour laisser respirer le suivant (`djGlisse`). Au bourg rien ne se
+ * presse derriere. */
+var DJ_VILLE_TOUR = 400;     // un pas de joueur au bourg : la cadence, et l'animation
+/* ET CELUI DES HABITANTS EST PLUS LONG — 600 ms. Ils ne marchent pas a notre vitesse :
+ * un pas pose vaut mieux qu'un pas vif pour quelqu'un qui n'a nulle part a aller, et
+ * c'est ce decalage qui fait qu'on se sent pressé au milieu de gens qui ne le sont pas.
+ * Il tient largement dans les quatre secondes qui separent deux pas de badaud. */
+var DJ_VILLE_GLISSE = 600;   // l'animation d'un pas d'habitant
+
+/**
+ * LE PROCHAIN PAS DU BOURG EST-IL DU ? C'est la cadence du village, et elle est ICI pour
+ * que les deux cotes jouent la meme : l'arcade le demande a chaque image, l'arbitre
+ * toutes les 400 ms. Sans elle, le bourg n'avait plus aucune limite de vitesse depuis
+ * qu'on y a coupe le battement.
+ *
+ * `e.bat` est l'instant du dernier tour, pose par `djResout` d'un cote et par `resout` de
+ * l'autre : on ne fabrique pas une deuxieme horloge pour la meme chose.
+ */
+function djVilleDu(e, maintenant) {
+  if (!e || !e.ville || e.fini) return false;
+  // CE QUI ARRETE LE MONDE L'ARRETE AUSSI ICI : une ceremonie, une question, la pause.
+  if (typeof djGele === 'function' && djGele(e)) return false;
+  var quelquun = (e.acteurs || []).some(function (a) {
+    return a && a.k === 'joueur' && a.pv > 0 && a.choix;
+  });
+  if (!quelquun) return false;
+  return ((maintenant || Date.now()) - (e.bat || 0)) >= DJ_VILLE_TOUR;
+}
+
 /** Une case ou un habitant a le droit de poser le pied : ni l'eau, ni une porte, ni un
  *  lit, ni le tableau des missions. Les acteurs, eux, se testent au moment du pas —
  *  ils bougent, la route ne bouge pas. */

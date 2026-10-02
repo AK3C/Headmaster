@@ -139,7 +139,11 @@ function djChoisit(a, choix) {
   if (DJ.ville) {
     var co2 = djJoueur(a.joueur === 1 ? 2 : 1);
     if (co2 && co2.pv > 0 && !co2.choix) co2.choix = djPartenaire(DJ, co2);
-    djResout();
+    /* MAIS PAS PLUS VITE QUE LA CADENCE DU BOURG (`djVilleDu`, 400 ms). Le tour partait
+     * SUR-LE-CHAMP : au clavier ou au tap, on traversait la place en quelques dixiemes de
+     * seconde et aucune animation n'avait le temps de se jouer. Un choix pose trop tot
+     * n'est pas perdu — il attend, et `djVilleVeille` le fait partir a l'heure. */
+    if (djVilleDu(DJ, Date.now())) djResout();
     return;
   }
   // EN LIVE, C'EST L'HORLOGE QUI TRANCHE : le choix est note, rien de plus. On peut en
@@ -939,6 +943,10 @@ function djVilleVeille() {
   // l'impression que la scene n'a pas pris la main.
   if (typeof djGele === 'function' && djGele(DJ)) return;
   if (typeof djEnPause === 'function' && djEnPause()) return;
+  /* LE PAS EN ATTENTE PART A L'HEURE. C'est l'autre moitie de la cadence du bourg : le
+   * choix est pose par `djChoisit`, et si la cadence n'etait pas echue il reste la.
+   * Personne d'autre ne le ferait partir — il n'y a pas de battement au village. */
+  if (djVilleDu(DJ, Date.now())) djResout();
   // la cadence vit dans les regles (`djVilleVie`), pas ici : le salon appelle la meme
   djVilleVie(DJ, Date.now());
 }
