@@ -623,6 +623,29 @@
 #djVille .rang i.p{flex:none;padding:0 6px;height:22px;line-height:22px;border-radius:5px;
   background:#ece3cd;color:#5b6b83;font:800 9px/22px var(--mono);letter-spacing:.04em}
 #djVille .rang i.p.fait{background:#3f9a34;color:#fbf6e8}
+/* LA POSTE. Une lettre NEUVE porte l'ambre de ce qui attend, et son liseré dit de quelle
+   sorte elle est (entree de Pokedex, etymologie, male/femelle, fiche chiffree). */
+#djVille .rang i.p.neuf{background:#e0c24a;color:#17233a}
+/* UNE LETTRE OUVERTE. Le seul bloc de cette fenetre ou le texte se REPLIE : partout
+   ailleurs une ligne se tronque, ici c'est tout ce qu'on vient lire. Le papier est plus
+   clair que les rangs — on voit qu'on tient une feuille, pas une ligne de liste. */
+#djVille .lettre{flex:none;position:relative;display:flex;flex-direction:column;gap:3px;
+  padding:9px 10px 8px 14px;border:2px solid #17233a;border-radius:7px;background:#fffdf4;
+  overflow:hidden}
+#djVille .lettre::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;
+  background:var(--o,#4a8fd6)}
+/* LE VISAGE DE L'EXPEDITEUR, en haut a droite comme un timbre — et c'est bien ce qu'il
+   fait : on reconnait qui ecrit avant d'avoir lu son nom. */
+#djVille .lettre img.face{position:absolute;right:7px;top:7px;width:38px;height:38px;
+  image-rendering:pixelated;border:2px solid #17233a;border-radius:6px;background:#ece3cd}
+#djVille .lettre b.de{font:800 10px/1.1 var(--mono);color:#17233a;padding-right:46px}
+#djVille .lettre i.su{font:700 8px/1.2 var(--mono);color:#5b6b83;letter-spacing:.04em;
+  padding-right:46px}
+#djVille .lettre p.txt{margin:4px 0 2px;font:700 9.5px/1.45 var(--mono);color:#17233a}
+/* LA SOURCE. Elle est petite et elle y est TOUJOURS : une anecdote sans source est une
+   rumeur, et c'est la seule chose qui distingue ce courrier d'un texte qu'on aurait
+   ecrit. */
+#djVille .lettre i.src{font:700 7.5px/1.2 var(--mono);color:#8a8674;letter-spacing:.04em}
 /* PRISE : le bouton reste, eteint. Retirer la ligne du tableau la ferait disparaitre sous
    le doigt au moment ou l'on tape. */
 #djVille .rang button:disabled{opacity:.5;cursor:default}
