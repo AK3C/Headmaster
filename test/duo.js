@@ -253,10 +253,13 @@ function jsonAmont(chemin) {
     [true, true]);
   /* TROIS TENANCIERS SUR LA PLACE, ET LE QUATRIEME DANS SA GUILDE. Le maitre attendait
    * DEHORS, devant une porte qu'on ne franchissait jamais : il est a l'interieur depuis
-   * que le village a des lieux, et c'est la porte qui le remplace sur la place. */
+   * que le village a des lieux, et c'est la porte qui le remplace sur la place.
+   *
+   * BEQUIPAN TIENT LE COURRIER et non plus les missions : le tableau de la guilde les
+   * porte, et deux portes pour le meme service, c'etait une porte de trop. */
   ok('... les tenanciers y tiennent boutique, le maitre dans sa guilde',
     (e1.vu.etage.acteurs || []).filter((a) => a.pnj).map((a) => a.pnj).sort(),
-    ['boutique', 'missions', 'stock']);
+    ['boutique', 'courrier', 'stock']);
   // ET L'AMI VOIT LE MEME LIEU QUE NOUS : c'est le bulletin qui le porte.
   ok('... et le lieu voyage : l ami est dans la meme piece',
     [e1.vu.etage.lieu, e2.vu.etage.lieu], ['place', 'place']);
@@ -1557,9 +1560,9 @@ function jsonAmont(chemin) {
        * EXISTE chez l'ami — elle vit dans `donjon-rendu.js` comme la boutique —, mais le
        * comptoir entier est ferme faute de sauvegarde. C'est le contraire qui serait un
        * bug : un onglet MISSIONS ouvrable sans carnet a remplir. */
-      ok('... et la guilde est le quatrieme comptoir',
+      ok('... et la guilde est le dernier comptoir',
         page.djVilleComptoirs().map((o) => o.cle).join('/'),
-        'boutique/stock/missions/depart');
+        'boutique/stock/courrier/missions/depart');
       /* CHANGER D'EQUIPE N'EXISTE PAS EN LIGNE, et ce n'est pas un oubli : l'equipe
        * appartient au joueur 1, qui la compose sur son ecran de choix. `djVilleEquipe`
        * vit dans `donjon-ecran.js`, que l'ami ne charge pas — le bouton disparait donc
