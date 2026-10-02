@@ -4922,6 +4922,23 @@ function pmdRang(echelle, v) {
  * facon de se deplacer, pas un nombre — mais notre tour de jeu la lit : on la laisse donc
  * telle quelle, elle ne touche ni aux degats ni a la vie.
  */
+/**
+ * CE QUE LE RANG NE SAIT PAS DIRE, ET QU'ON CORRIGE A LA MAIN.
+ *
+ * Les especes posterieures a Explorateurs du Ciel passent par le rang (`pmdStatsDe`), et
+ * c'est juste en moyenne — mais faux pour les STARTERS. La ROM place les siens tout en bas
+ * de sa distribution d'attaque (Pikachu, Salameche et Arcko valent 3) ; le rang, lui,
+ * place une espece a son centile Showdown, et un starter de generation 8 est au milieu du
+ * dex. Wushours sortait donc a 13 d'attaque contre 3 a Pikachu — trois fois plus a niveau
+ * egal, sur une grille ou l'on choisit les deux au hasard.
+ *
+ * Une table nommee, donc, et pas une regle de plus : ce sont des cas, pas une loi.
+ */
+const PMD_MAIN = {
+  // Wushours, le starter de la generation 8 : le profil d'un Pikachu, legerement physique.
+  kubfu: { hp: 21, atk: 4, def: 3, spa: 2, spd: 2 },
+};
+
 function pmdStatsDe(id, s, dex) {
   /* LA VITESSE PASSE PAR LE RANG DANS TOUS LES CAS, et il a fallu s'en apercevoir : chez
    * eux la vitesse n'est pas un nombre — c'est une facon de se deplacer — donc leur table
@@ -4935,6 +4952,11 @@ function pmdStatsDe(id, s, dex) {
     const r = pmdRang(psEchelle(dex).spe || [], (s.baseStats && s.baseStats.spe) || 50);
     return e.length ? e[Math.min(e.length - 1, Math.round(r * (e.length - 1)))] : 5;
   };
+  const main = PMD_MAIN[id];
+  if (main) {
+    return { hp: main.hp, atk: main.atk, def: main.def, spa: main.spa, spd: main.spd,
+      spe: rangSpe() };
+  }
   const vrai = pmdStatsTable()[id];
   if (vrai) {
     return { hp: vrai.hp, atk: vrai.atk, def: vrai.def, spa: vrai.spa, spd: vrai.spd,
