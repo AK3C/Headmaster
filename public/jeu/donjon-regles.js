@@ -880,11 +880,13 @@ function djAllieIA(a) { return !!(a && a.recrue); }
  * pendant deux cent quarante tours. La pause est une REGLE et non un ecran : elle doit
  * valoir pour l'arbitre, qui ne dessine rien.
  */
-/** L'ESPECE DU TROISIEME JOUEUR, et elle est nommee DANS LES REGLES — pas dans l'ecran.
- *  Trois endroits la demandent : le salon pour fabriquer son heros, la grille pour
- *  l'afficher parmi les jouables, et `djSolde` pour ecrire son niveau sous ce nom-la. Une
- *  seule verite, et c'est le jeu qui la tient, pas la page. */
-var DJ_TROIS = 'munchlax';      // Goinfrex
+/** L'ESPECE PAR DEFAUT DU TROISIEME JOUEUR — et ce n'est plus qu'un DEFAUT. Elle etait
+ *  imposee : le renfort arrivait toujours en Goinfrex, ce qui en faisait une place et non
+ *  un Pokemon. On choisit desormais les trois heros a l'ecran de selection
+ *  (`DJ_CHOIX[3]`), et celle-ci ne sert plus qu'a remplir la troisieme vedette la premiere
+ *  fois. Elle reste nommee dans les REGLES parce que `djSolde` et la grille la demandent
+ *  avant qu'un ecran ait pu dire quoi que ce soit. */
+var DJ_TROIS = 'munchlax';      // Goinfrex, par defaut
 
 function djTrioOuvert(e) { return !!(e && e.trio); }
 
@@ -922,25 +924,38 @@ function djTrio(e, on) {
 }
 
 /**
- * LE HEROS DU TROISIEME JOUEUR — TOUJOURS GOINFREX. Il arrive par son lien et prend cette
- * espece-la : c'est ce qui en fait une PLACE et non un Pokemon de plus a choisir.
+ * LE HEROS DU TROISIEME JOUEUR — CELUI QU'ON A CHOISI POUR LUI. C'etait toujours Goinfrex,
+ * « ce qui en fait une place et non un Pokemon de plus a choisir » : l'argument etait bon
+ * et la consequence mauvaise — on ne pouvait pas inviter quelqu'un a jouer le Pokemon
+ * qu'il voulait. L'espece se choisit donc a l'ecran de selection, comme les deux autres,
+ * et elle se RETIENT meme quand personne ne vient : la troisieme place existe avant son
+ * occupant, et c'est ce qui permet de l'avoir prete quand il arrive.
+ *
+ * L'ESPECE ARRIVE EN PARAMETRE, et ce n'est pas un detail : `DJ_CHOIX` appartient a
+ * l'ECRAN (la page en local, le salon en ligne), et les regles ne lisent pas l'ecran.
+ * L'appelant la passe ; sans elle, on retombe sur `DJ_TROIS`.
  *
  * S'IL Y A DEJA UN TROISIEME MEMBRE, ON LE LUI DONNE. L'equipe peut en compter un — le
  * dormeur reveille dans le donjon —, et lui en ajouter un quatrieme ferait une equipe que
- * le jeu n'a jamais eue. Le renfort prend donc les commandes de celui qui est la, et
- * Goinfrex n'est fabrique que si la place est vide.
+ * le jeu n'a jamais eue. Le renfort prend donc les commandes de celui qui est la, et son
+ * Pokemon n'est fabrique que si la place est vide.
  *
  * ON LE POSE A COTE DU PREMIER HEROS, pas au milieu de la carte : il « arrive » au sens
  * du jeu, et une case libre collee a l'equipe est la seule qui ne le fasse pas naitre
  * dans un mur ou de l'autre cote d'un couloir.
  */
-function djTroisPose(e, niveau) {
+function djTroisPose(e, niveau, espece) {
   if (!e) return null;
   var deja = djEquipe(e).filter(function (a) { return a.joueur === 3; })[0];
   if (deja) return deja;
   var chef = djEquipe(e).filter(function (a) { return a.joueur === 1; })[0] || djEquipe(e)[0];
   var niv = Math.max(1, Math.round(niveau || (chef ? chef.niveau : DJ_DEPART) || DJ_DEPART));
-  var a = djActeur(DJ_TROIS, niv, 'joueur', 3);
+  var a = djActeur(espece || DJ_TROIS, niv, 'joueur', 3);
+  /* UNE ESPECE QUE LE DEX NE CONNAIT PAS NE DOIT PAS COUTER LA TROISIEME PLACE : le choix
+   * vient d'un ecran, donc d'un endroit ou l'on peut se tromper. On retombe sur Goinfrex
+   * plutot que de renvoyer `null`, qui laisserait le monde en pause avec un renfort assis
+   * et aucun Pokemon a commander. */
+  if (!a && espece) a = djActeur(DJ_TROIS, niv, 'joueur', 3);
   if (!a) return null;
   a.recrue = true;
   var p = null;
@@ -4744,7 +4759,11 @@ function djSolde(e, gagne) {
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
   // global de l'ecran ne se lit sans `typeof` » doit valoir a la LIGNE pres, sinon elle
   // ne se controle pas a la machine (`test/duo.js`).
-  if (typeof DJ_CHOIX !== 'undefined') DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2] };
+  /* LES TROIS CHOIX, et le troisieme meme si personne ne l'a joue : c'est tout l'interet
+   * de le retenir — la place est prete quand quelqu'un arrive. */
+  if (typeof DJ_CHOIX !== 'undefined') {
+    DJ_SAUVE.choix = { 1: DJ_CHOIX[1], 2: DJ_CHOIX[2], 3: DJ_CHOIX[3] || DJ_TROIS };
+  }
   e.gains.palier = DJ_SAUVE.palier;
   if (typeof djSauveEcrit === 'function') djSauveEcrit();
   return e.gains;
