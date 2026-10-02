@@ -1773,6 +1773,140 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           .filter((k) => v2.portes[k].vers === 'plage')[0]]);
         ok('... et elle s ouvre quand on en a boucle un',
           'avec deux boucles : ' + v2.lieu, v2.lieu === 'plage');
+
+        /* ------------------------------------------- LA POSTE DE BEQUIPAN ---------
+         *
+         * Il tenait les missions ; le tableau de la guilde les tient. Il distribue le
+         * COURRIER : une anecdote VRAIE sur un Pokemon, parfois un colis.
+         *
+         * LE RELEVE EST UNE FIXTURE ICI, et le vrai fichier est controle a part (plus
+         * bas) : la logique de la tournee ne doit pas dependre de ce que soixante-dix
+         * pages de wiki ont rendu le jour ou on les a lues. */
+        ctx.DJ_COURRIER = {
+          pikachu: { m: 'Pikachu', n: 25, g: 'Pokémon Souris', t: 0.4, p: 6, c: 190, o: 10,
+            d: [['Pokémon Épée', 'Plus la puissance électrique de Pikachu est élevée, plus '
+              + 'les poches de ses joues sont extensibles.']],
+            e: 'Pikachu vient de pikapika et de chūchū.',
+            s: 'Les Pikachu femelles ont au bout de la queue une encoche en V.' },
+          bidoof: { m: 'Keunotor', n: 399, g: 'Pokémon Souridodue', t: 0.5, p: 20, c: 255,
+            o: 15, d: [['Pokémon Perle Scintillante', 'Il se taille de solides incisives '
+              + 'en rongeant de grands arbres.']],
+            e: 'Keunotor pourrait venir de quenotte et de castor.' },
+        };
+        const po = { palier: 1, finis: 0, descentes: 0, poste: -1, lettres: [],
+          argent: 0, sac: [], stock: [], missions: [], equipe: {} };
+        /* DEUX LETTRES AU TOUT PREMIER PASSAGE. Une boite vide le jour ou l'on decouvre
+         * la poste ne donne aucune raison d'y revenir. */
+        const t1 = ctx.djCourrierTournee(po);
+        ok('la premiere arrivee au bourg apporte deja du courrier',
+          t1 + ' lettre(s), boite ' + po.lettres.length + ', poste a ' + po.poste,
+          t1 === 2 && po.lettres.length === 2 && po.poste === 0);
+        /* ET RIEN DE PLUS TANT QU'ON N'EST PAS REDESCENDU : le courrier est une raison de
+         * repasser a la poste, pas un distributeur qu'on secoue. Rouvrir la fenetre dix
+         * fois ne fait rien venir. */
+        ok('... et rien de neuf tant qu on n est pas redescendu',
+          'tournee : ' + ctx.djCourrierTournee(po) + ' lettre(s)',
+          ctx.djCourrierTournee(po) === 0 && po.lettres.length === 2);
+        po.descentes = 1;
+        ctx.djCourrierTournee(po);
+        ok('... une de plus a chaque retour de descente',
+          'boite ' + po.lettres.length, po.lettres.length === 3);
+        /* UNE LETTRE NE REVIENT JAMAIS DEUX FOIS. Le relevé de la fixture n'en porte que
+         * sept : on vide le stock, et la tournee doit s'arreter au lieu de redistribuer. */
+        for (let d = 2; d < 20; d++) { po.descentes = d; ctx.djCourrierTournee(po); }
+        const cles = po.lettres.map((l) => ctx.djLettreCle(l));
+        ok('... et jamais la meme lettre deux fois',
+          po.lettres.length + ' lettres, ' + new Set(cles).size + ' distinctes',
+          new Set(cles).size === po.lettres.length);
+        /* L'EXPEDITEUR N'EST JAMAIS CELUI DONT LA LETTRE PARLE. « Pikachu vous ecrit au
+         * sujet de Pikachu » se lit comme un bug, meme quand c'en est un de notre part. */
+        ok('... et personne ne vous ecrit a son propre sujet',
+          po.lettres.map((l) => l.de + '→' + l.e).join(' '),
+          po.lettres.every((l) => l.de !== l.e));
+        /* LE TEXTE VIENT DU RELEVE, ET IL PORTE SA SOURCE. C'est tout ce qui separe une
+         * anecdote d'une rumeur : sans la source, autant l'avoir inventee. */
+        const lp = po.lettres.filter((l) => l.k === 'dex')[0];
+        ok('une lettre dit une vraie fiche, et d ou elle la tient',
+          ctx.djLettreSource(lp) + ' | ' + ctx.djLettreTexte(lp).slice(0, 40),
+          /^Pokédex · Pokémon /.test(ctx.djLettreSource(lp))
+            && ctx.djLettreTexte(lp).length > 40);
+        const lf = { e: 'pikachu', k: 'fiche', j: 0 };
+        ok('... et la fiche chiffree se lit en francais, virgule comprise',
+          ctx.djLettreTexte(lf),
+          ctx.djLettreTexte(lf).indexOf('0,4 m pour 6 kg') > 0
+            && ctx.djLettreTexte(lf).indexOf('n° 25') > 0);
+        /* UNE ESPECE SANS DIFFERENCE MALE/FEMELLE N'EN REND PAS DE LETTRE : Keunotor en a
+         * une dans le vrai relevé, pas dans la fixture — c'est le cas qu'on controle. */
+        ok('... et une espece ne rend que les lettres qu elle peut tenir',
+          ctx.djLettresDe('bidoof').map((l) => l.k).join('/'), 'dex/ety/fiche');
+        /* OUVRIR : la lettre cesse d'etre neuve, et une seule fois. */
+        const neufs0 = ctx.djCourrierNeufs(po);
+        ok('ouvrir une lettre la retire des non lues',
+          neufs0 + ' → ' + (ctx.djLettreOuvre(po, 0) ? ctx.djCourrierNeufs(po) : 'refus'),
+          ctx.djCourrierNeufs(po) === neufs0 - 1 && ctx.djLettreOuvre(po, 0) === false);
+        /* LE COLIS VA AU DEPOT, PAS DANS LE SAC : on est au bourg, et le sac est celui de
+         * la descente — un cadeau pose dedans serait vide au depart. */
+        const ic = po.lettres.findIndex((l) => l.don);
+        if (ic >= 0) {
+          const r1 = ctx.djColisPrend(po, ic);
+          ok('un colis rejoint le depot, et une seule fois',
+            r1.dit + ' | depot ' + po.stock.length + ' | deux fois : '
+              + ctx.djColisPrend(po, ic).ok,
+            r1.ok === true && po.stock.length === 1
+              && ctx.djColisPrend(po, ic).ok === false);
+          /* ET LE DEPOT PLEIN LE REFUSE SANS LE PERDRE : la lettre garde son colis, on
+           * fait une place et l'on revient. */
+          const id2 = po.lettres.findIndex((l) => l.don && !l.pris);
+          if (id2 >= 0) {
+            po.stock = new Array(ctx.DJ_STOCK_CASES).fill({ t: 'oran' });
+            const r2 = ctx.djColisPrend(po, id2);
+            ok('... et le depot plein le refuse sans le perdre',
+              r2.dit + ' | colis encore la : ' + !po.lettres[id2].pris,
+              r2.ok === false && /dépôt est plein/.test(r2.dit) && !po.lettres[id2].pris);
+          }
+        }
+        /* BEQUIPAN DIT CE QU'IL A. « Du courrier pour vous ! » sur une boite vide est un
+         * mensonge, et l'on ouvre la fenetre pour rien. */
+        const bq = { pnj: 'courrier', dit: 'La tournée est faite !' };
+        const vq = { heure: 'jour', sauveVille: po };
+        ok('le facteur annonce ce qu il a, pas une formule',
+          ctx.djVilleDit(vq, bq),
+          /lettre\(s\)|Rien de neuf/.test(ctx.djVilleDit(vq, bq)));
+        vq.heure = 'nuit';
+        ok('... et la nuit, la tournee est finie',
+          ctx.djVilleDit(vq, bq), /matin/.test(ctx.djVilleDit(vq, bq)));
+        /* LA TOURNEE NE DEPOSE RIEN SANS RELEVE, et surtout elle ne plante pas : il se
+         * demande au serveur sans bloquer, donc la poste peut etre muette une seconde. */
+        ctx.DJ_COURRIER = null;
+        const sr = { descentes: 5, poste: -1, lettres: [] };
+        ok('sans releve, la poste est muette — elle ne plante pas',
+          'tournee ' + ctx.djCourrierTournee(sr) + ' · pret ' + ctx.djCourrierPret(),
+          ctx.djCourrierTournee(sr) === 0 && ctx.djCourrierPret() === false);
+
+        /* ET LE VRAI RELEVE, celui qu'on sert (`lib/courrier.json`). Il est fabrique par
+         * `bin/courrier.js` depuis Poképédia et le Pokedex officiel : une page de wiki qui
+         * change de forme rendrait des fiches creuses, et personne ne s'en apercevrait
+         * avant d'ouvrir une lettre blanche au bourg. C'est le seul controle qui le
+         * regarde, et il regarde la FORME, pas le contenu — on ne verifie pas Nintendo. */
+        {
+          const vrai = JSON.parse(fs.readFileSync(
+            path.join(__dirname, '..', 'lib', 'courrier.json'), 'utf8'));
+          const ids = Object.keys(vrai);
+          const pleine = (f) => f && f.m && f.n > 0 && f.t > 0 && f.p > 0
+            && Array.isArray(f.d) && f.d.length
+            && f.d.every((x) => x[0] && x[1] && x[1].length > 40);
+          const creuses = ids.filter((k) => !pleine(vrai[k]));
+          ok('le releve servi au bourg tient debout',
+            ids.length + ' especes, ' + ids.reduce((n, k) => n + vrai[k].d.length, 0)
+              + ' entrees de Pokedex' + (creuses.length ? ' · CREUSES : ' + creuses : ''),
+            ids.length >= 60 && !creuses.length);
+          ctx.DJ_COURRIER = vrai;
+          let lettres = 0;
+          ids.forEach((k) => { lettres += ctx.djLettresDe(k).length; });
+          ok('... et il porte de quoi ecrire des centaines de lettres',
+            lettres + ' lettres possibles', lettres >= 300);
+          ctx.DJ_COURRIER = null;
+        }
         ctx.DJ = v;
       }
 
@@ -1786,8 +1920,17 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + ' · ennemis ' + v.acteurs.filter((a) => a.k === 'ennemi').length,
         v.escalier.x < 0 && !v.boss && v.acteurs.filter((a) => a.k === 'ennemi').length === 0);
       const pnjs = v.acteurs.filter((a) => a.pnj);
-      ok('... quatre comptoirs y tiennent boutique',
-        pnjs.map((a) => a.pnj).sort().join('/'), 'boutique/depart/missions/stock');
+      /* TROIS COMPTOIRS SUR LA PLACE, et le quatrieme dans sa guilde. Bequipan tient le
+       * COURRIER depuis que le tableau de la guilde porte les missions : deux portes pour
+       * le meme service, c'etait une porte de trop.
+       *
+       * CE CONTROLE NE POUVAIT PAS ECHOUER : il etait ecrit `ok(titre, lu, 'boutique/…')`,
+       * et le troisieme argument d'`ok` est une CONDITION — une chaine non vide est vraie.
+       * Il annoncait donc « OK » en lisant `boutique/courrier/stock` contre une attente
+       * qui disait autre chose. Toute attente se compare a la main ici. */
+      ok('... trois comptoirs tiennent boutique sur la place',
+        pnjs.map((a) => a.pnj).sort().join('/'),
+        pnjs.map((a) => a.pnj).sort().join('/') === 'boutique/courrier/stock');
       // LA FONTAINE EST DU DECOR QU'ON NE TRAVERSE PAS : c'est elle qui fait voir une
       // PLACE et non une cour.
       ok('... et la mare ne se traverse pas',
