@@ -4138,15 +4138,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.DJ_SOLO = av;
     }
 
-    /* DIX STARTERS ET GOINFREX. Le casting entier reste disponible au jeu, mais le
-     * PROPOSER en bloc transformait le depart en catalogue — d'ou les dix. Le onzieme
-     * n'est pas la par gout : c'est le Pokemon du TROISIEME joueur, toujours le meme, et
-     * il doit etre jouable comme les autres pour que `djSolde` ecrive son niveau. Un
-     * Pokemon qu'on joue et dont la progression ne se garde pas ne se joue qu'une fois. */
-    ok('la liste des heros : les dix starters, plus Goinfrex pour le troisieme joueur',
+    /* LES STARTERS, ET GOINFREX EN DERNIER. Le casting entier reste disponible au jeu,
+     * mais le PROPOSER en bloc transformait le depart en catalogue — d'ou la poignee. Le
+     * dernier n'est pas la par gout : c'est le Pokemon du TROISIEME joueur, toujours le
+     * meme, et il doit etre jouable comme les autres pour que `djSolde` ecrive son
+     * niveau. Un Pokemon qu'on joue et dont la progression ne se garde pas ne se joue
+     * qu'une fois. On compte donc la POSITION de Goinfrex, pas un total fige : la liste
+     * s'allonge quand on veut (Carapuce, le 2 octobre 2026). */
+    ok('la liste des heros : les starters, plus Goinfrex pour le troisieme joueur',
       ctx.DJ_STARTERS.length + ' : ' + ctx.DJ_STARTERS.join(', '),
-      ctx.DJ_STARTERS.length === 11
-        && ctx.DJ_STARTERS[10] === ctx.DJ_TROIS && ctx.DJ_TROIS === 'munchlax');
+      ctx.DJ_STARTERS.length >= 11
+        && ctx.DJ_STARTERS[ctx.DJ_STARTERS.length - 1] === ctx.DJ_TROIS
+        && ctx.DJ_TROIS === 'munchlax'
+        && ctx.DJ_STARTERS.indexOf('squirtle') > 0);
     ok('... Pikachu et Wushours en sont',
       'pikachu ' + (ctx.DJ_STARTERS.indexOf('pikachu') >= 0)
         + ' · kubfu ' + (ctx.DJ_STARTERS.indexOf('kubfu') >= 0),

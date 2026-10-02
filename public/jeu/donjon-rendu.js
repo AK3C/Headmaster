@@ -5142,19 +5142,22 @@ function djPalierInfo() { return null; }
 function djCrawler() { return typeof DJ_MODE === 'undefined' || DJ_MODE === 'crawler'; }
 
 /**
- * DIX, ET PAS MILLE. Le casting entier est disponible — mille cent trente-neuf especes —
+ * ONZE, ET PAS MILLE. Le casting entier est disponible — mille cent trente-neuf especes —
  * mais le proposer en bloc transformait le depart en catalogue : on cherchait dix
- * minutes avant de descendre. Dix cartes se lisent d'un coup d'oeil, et a deux sur un
- * ecran c'est ce qui compte : on choisit en meme temps que l'autre, pas a tour de role.
+ * minutes avant de descendre. Une poignee de cartes se lit d'un coup d'oeil, et a deux
+ * sur un ecran c'est ce qui compte : on choisit en meme temps que l'autre, pas a tour de
+ * role.
  *
  * Un starter par generation, celui que les joueurs citent en premier — et la generation
- * 8 est representee par Wushours, qui n'est pas un starter mais qui est demande. Les
+ * 8 est representee par Wushours, qui n'est pas un starter mais qui est demande. La
+ * premiere en a DEUX : Pikachu est le visage de la serie, et Carapuce est demande. Les
  * types sont repartis autant que les favoris le permettent : Feu, Eau et Plante
  * reviennent, l'Electrik et le Combat sont les deux imposes.
  */
 var DJ_STARTERS = [
   'pikachu',     // le visage de la serie
   'charmander',  // G1 — Salameche
+  'squirtle',    // G1 — Carapuce
   'totodile',    // G2 — Kaiminus
   'treecko',     // G3 — Arcko
   'chimchar',    // G4 — Ouisticram
