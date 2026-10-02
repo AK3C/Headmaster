@@ -950,12 +950,13 @@ function djTroisPose(e, niveau, espece) {
   if (deja) return deja;
   var chef = djEquipe(e).filter(function (a) { return a.joueur === 1; })[0] || djEquipe(e)[0];
   var niv = Math.max(1, Math.round(niveau || (chef ? chef.niveau : DJ_DEPART) || DJ_DEPART));
-  var a = djActeur(espece || DJ_TROIS, niv, 'joueur', 3);
-  /* UNE ESPECE QUE LE DEX NE CONNAIT PAS NE DOIT PAS COUTER LA TROISIEME PLACE : le choix
-   * vient d'un ecran, donc d'un endroit ou l'on peut se tromper. On retombe sur Goinfrex
-   * plutot que de renvoyer `null`, qui laisserait le monde en pause avec un renfort assis
-   * et aucun Pokemon a commander. */
-  if (!a && espece) a = djActeur(DJ_TROIS, niv, 'joueur', 3);
+  /* UNE ESPECE QUE LE DEX NE CONNAIT PAS RETOMBE SUR GOINFREX, et le test se fait ICI :
+   * `djActeur` ne rend jamais `null` — elle fabrique un Pokemon de secours (Pikachu,
+   * 50 partout) sous le nom demande. Un `trois` forge dans la requete aurait donc donne
+   * un acteur nomme « nexistepas » avec des statistiques qui ne sont celles de personne.
+   * On interroge donc le dex, puisque c'est lui qui sait. */
+  var id = (espece && djFiche(espece)) ? espece : DJ_TROIS;
+  var a = djActeur(id, niv, 'joueur', 3);
   if (!a) return null;
   a.recrue = true;
   var p = null;

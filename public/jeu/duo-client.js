@@ -1094,7 +1094,14 @@ function duoAttente(on, titre, texte, depart) {
  */
 function djPoche() { return (DUO_SAUVE && DUO_SAUVE.equipe) || {}; }
 
-function djChoixQui(n) { return n === 1 ? 'TOI · DOIGT' : 'TON AMI · CLAVIER'; }
+function djChoixQui(n) {
+  if (n === 1) return 'TOI · DOIGT';
+  /* LA TROISIEME PLACE ARRIVE PAR SON LIEN, et elle est souvent vide : son libelle le dit
+   * plutot que de laisser chercher comment la prendre en main. Le choix sert quand meme —
+   * il est pret au moment ou quelqu'un se connecte. */
+  if (n === 3) return 'JOUEUR 3 · SON LIEN';
+  return 'TON AMI · CLAVIER';
+}
 
 function djPalierInfo() {
   if (!DUO_SAUVE) return null;
@@ -1116,12 +1123,17 @@ function duoChoixLit() {
   var v = null;
   try { v = JSON.parse(localStorage.getItem('pd_duo_heros') || 'null'); } catch (e) {}
   if (!v || !v[1] || !v[2]) v = (DUO_SAUVE && DUO_SAUVE.choix) || null;
-  if (v && v[1] && v[2]) DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]) };
+  /* LE TROISIEME EST FACULTATIF DANS CE QUI EST DEJA GARDE : rien de ce qui a ete ecrit
+   * avant la troisieme vedette n'en a, et jeter l'ensemble ferait reprendre les deux
+   * premiers au hasard. */
+  if (v && v[1] && v[2]) {
+    DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]), 3: String(v[3] || DJ_TROIS) };
+  }
   // Un choix qu'on ne POSSEDE plus — descente perdue, sauvegarde repartie de zero — ne
   // doit pas rester affiche : on ne pourrait plus le reprendre apres en avoir change.
   var a = djJouables();
   if (!a.length) return;
-  [1, 2].forEach(function (n) {
+  DJ_PLACES.forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
 }
@@ -1177,7 +1189,11 @@ function duoDescend() {
     // Le palier et les niveaux ne partent PAS d'ici : ils sont dans la sauvegarde du
     // salon, qui seul peut dire ou l'on en est. Un ecran qui les enverrait pourrait
     // s'offrir le palier 60 en une requete.
-    body: JSON.stringify({ un: DJ_CHOIX[1], deux: DJ_CHOIX[2] }),
+    /* LES TROIS CHOIX PARTENT ENSEMBLE. Le troisieme ne sert peut-etre a personne — la
+     * place peut rester vide toute la descente —, mais il faut que le salon l'ait AVANT :
+     * le renfort s'assied au milieu d'un etage, et son Pokemon se fabrique sur-le-champ,
+     * sans pouvoir attendre un aller-retour. */
+    body: JSON.stringify({ un: DJ_CHOIX[1], deux: DJ_CHOIX[2], trois: DJ_CHOIX[3] }),
   }).then(function (r) { return r.json(); }).then(function (d) {
     if (b) { b.disabled = false; b.textContent = 'AU BOURG'; }
     // Le refus s'affiche sur l'ecran d'attente, qui est derriere le choix : on y

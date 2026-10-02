@@ -200,7 +200,12 @@ function troisSiBesoin() {
   if (![...P.clients].some((c) => c.j === 3)) return false;
   P.ctx.DJ = P.e;
   P.ctx.djTrio(P.e, true);
-  P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, P.ctx.DJ_TROIS) || 0);
+  /* L'ESPECE DU RENFORT EST CELLE QU'ON A CHOISIE POUR LUI (troisieme vedette de l'ecran
+   * de selection), et non plus Goinfrex impose. Elle arrive avec la partie et vit dans
+   * `P.duo.trois` ; sa table d'apprentissage a ete tiree au meme moment, ce qui est la
+   * condition pour qu'il naisse avec ses attaques — cette fonction est SYNCHRONE. */
+  const trois = (P.duo && P.duo.trois) || P.ctx.DJ_TROIS;
+  P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, trois) || 0, trois);
   P.ctx.djTrioPrend(P.e);
   P.e.bat = Date.now();
   return true;
@@ -352,17 +357,6 @@ async function prepare() {
     P.monde = JSON.parse(r.corps.toString('utf8'));
     DUO.poseMonde(P.ctx, P.monde);
   }
-  /* LES ATTAQUES DE GOINFREX, DEMANDEES D'AVANCE. Le renfort s'assied au milieu d'une
-   * descente (`troisSiBesoin`), et cette fonction-la est SYNCHRONE : elle fabrique le
-   * heros sur-le-champ, sans pouvoir attendre un aller-retour reseau. Sans cette ligne,
-   * `djActeur` naissait donc sans table d'apprentissage, et le troisieme joueur se
-   * retrouvait avec un repertoire de secours au lieu de ses quatre attaques — « le j3
-   * n'a pas ses capacites qui se chargent correctement ».
-   *
-   * UNE SEULE ESPECE A PREVOIR, et c'est pour ca que ca marche : la troisieme place est
-   * TOUJOURS Goinfrex (`DJ_TROIS`), c'est ce qui en fait une place et non un Pokemon de
-   * plus a choisir. Un appel par partie. */
-  try { await apprend(P.ctx.DJ_TROIS); } catch (e) {}
   /* ET LE RELEVE DU COURRIER (50 ko), demande au meme endroit : c'est la REGLE qui
    * choisit la lettre d'une tournee, donc le salon en a besoin pour que l'ami arrive au
    * bourg avec le meme courrier que nous. Un echec ne coute qu'une poste muette — on ne
@@ -687,12 +681,18 @@ async function route(req, res) {
       relis();
       const un = espece(d.un) || 'pikachu';
       const deux = espece(d.deux) || 'kubfu';
-      await apprend(un); await apprend(deux);
+      /* ET LE TROISIEME, meme si personne ne tient la place : c'est tout l'interet de le
+       * retenir. Sa table d'apprentissage est tiree ICI parce que `troisSiBesoin` est
+       * SYNCHRONE — le renfort s'assied au milieu d'un etage et son Pokemon se fabrique
+       * sur-le-champ. Sans ce `apprend`, il naissait avec un repertoire de secours. */
+      const trois = espece(d.trois) || P.ctx.DJ_TROIS;
+      await apprend(un); await apprend(deux); await apprend(trois);
       /* ON REPREND OU L'ON S'ETAIT ARRETE. Le palier et les niveaux ne viennent PAS du
        * client : ils sont dans la sauvegarde, et c'est le salon qui la tient. Un ecran
        * qui les enverrait pourrait s'offrir le palier 60 en une requete. */
-      P.ctx.DJ_CHOIX = { 1: un, 2: deux };      // `djSolde` garde le dernier duo joue
-      P.duo = { un, deux };
+      // `djSolde` garde le dernier trio joue — le troisieme compris, qu'il ait servi ou non
+      P.ctx.DJ_CHOIX = { 1: un, 2: deux, 3: trois };
+      P.duo = { un, deux, trois };
       /* ON ARRIVE AU BOURG, PAS DANS LE DONJON. C'est la meme bascule qu'a l'arcade le
        * 1er octobre 2026 : on choisit son equipe, on rentre chez soi, et c'est a la
        * guilde qu'on decide ou aller. L'ami s'y promene avec nous — la place est un etage

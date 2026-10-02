@@ -235,7 +235,10 @@ function jsonAmont(chemin) {
   }
   ok('aucune partie avant qu on la lance', e1.vu.bonjour.partie, false);
 
-  const lance = await demande('POST', `${BASE}/api/partie`, { un: 'pikachu', deux: 'kubfu', palier: 1 });
+  /* LE TROISIEME CHOIX PART AVEC LA PARTIE, et on en prend un qui n'est PAS Goinfrex :
+   * c'est exactement ce qu'on veut prouver — le renfort n'est plus une espece imposee. */
+  const lance = await demande('POST', `${BASE}/api/partie`,
+    { un: 'pikachu', deux: 'kubfu', trois: 'squirtle', palier: 1 });
   ok('la partie demarre', lance.status, 200);
   await jusqua('la carte arrive aux deux ecrans', () => e1.vu.etage && e2.vu.etage);
 
@@ -325,8 +328,14 @@ function jsonAmont(chemin) {
     ok('il entre a la TROISIEME place, pas a la premiere', e3.vu.bonjour.place, 3);
     await jusqua('... et la partie lui arrive', () => e3.vu.etage);
     const trois = (e3.vu.etage.acteurs || []).filter((a) => a.k === 'joueur' && a.joueur === 3)[0];
-    ok('... Goinfrex est dans l equipe, a la troisieme place',
-      !!trois && trois.espece === 'munchlax' && trois.recrue === true, true);
+    /* ET C'EST LE POKEMON QU'ON A CHOISI POUR LUI, pas Goinfrex. L'espece etait imposee
+     * dans les regles (`DJ_TROIS`) : « ce qui en fait une place et non un Pokemon de plus
+     * a choisir ». L'argument etait bon et la consequence mauvaise — on ne pouvait pas
+     * inviter quelqu'un a jouer ce qu'il voulait. La troisieme vedette de l'ecran de
+     * selection le dit, et elle le dit AVANT que quiconque se connecte. */
+    ok('... et il prend le Pokemon choisi pour la troisieme place, pas Goinfrex',
+      [!!trois, trois && trois.espece, trois && trois.recrue],
+      [true, 'squirtle', true]);
     ok('... et la place est ouverte dans le bulletin', e3.vu.etage.trio, 1);
     /* ET IL ARRIVE AVEC SES ATTAQUES. `troisSiBesoin` est SYNCHRONE — le renfort s'assied
      * au milieu d'une descente, on ne peut pas attendre un aller-retour reseau pour
@@ -334,11 +343,15 @@ function jsonAmont(chemin) {
      * Elle ne l'etait pas : le salon ne demandait que celles des deux heros choisis, et le
      * troisieme joueur heritait d'un repertoire de secours. Elle est maintenant tiree dans
      * `prepare()`, avec le monde : une espece, toujours la meme, un appel par partie. */
+    /* ET AVEC SES VRAIES ATTAQUES. `troisSiBesoin` est SYNCHRONE — le renfort s'assied au
+     * milieu d'une descente, on ne peut pas attendre un aller-retour reseau pour
+     * fabriquer son heros —, donc la table d'apprentissage de SON espece doit etre deja
+     * la. Elle est tiree avec la partie, en meme temps que celles des deux autres. Sans
+     * ca, il heritait d'un repertoire de secours. Carapuce apprend ces trois-la au
+     * niveau 5 : c'est son vrai repertoire, pas un repli. */
     const movs = (trois && trois.moves) || [];
     ok('... et il arrive avec ses vraies attaques, pas un repertoire de secours',
-      [movs.length >= 2, movs.every((m) => m && m.nom && m.pp > 0),
-        movs.some((m) => m.nom === 'Boul’Armure')],
-      [true, true, true]);
+      movs.map((m) => m && m.nom).join(', '), 'Charge, Mimi-Queue, Écume');
     // ET UN QUATRIEME NE RENTRE PAS : la place est prise, et on le lui dit.
     const quatre = await demande('GET', `${BASE}?j=3`);
     ok('... un second renfort est refuse, et la page le dit',
@@ -1581,7 +1594,44 @@ function jsonAmont(chemin) {
         els['#djV2'].classList.contains('vise') && !els['#djV1'].classList.contains('vise'), true);
       const carteDe = (id) => els['#djG'].kids[page.djCatalogue().indexOf(id)];
       carteDe('machop').onclick();
-      ok('... et la grille la remplit', page.DJ_CHOIX, { 1: 'pikachu', 2: 'machop' });
+      ok('... et la grille la remplit', page.DJ_CHOIX,
+        { 1: 'pikachu', 2: 'machop', 3: 'machop' });
+
+      /* ------------------------------- LA TROISIEME VEDETTE ---------------------
+       *
+       * Le renfort arrivait TOUJOURS en Goinfrex : l'espece etait imposee dans les
+       * regles, « ce qui en fait une place et non un Pokemon de plus a choisir ». On ne
+       * pouvait donc pas inviter quelqu'un a jouer ce qu'il voulait. Elle se choisit
+       * comme les deux autres, et — c'est tout l'interet — elle se choisit AVANT que
+       * quiconque se connecte : la place existe avant son occupant. */
+      els['#djV3'].onclick();
+      ok('la troisieme vedette se vise comme les deux autres',
+        [els['#djV3'].classList.contains('vise'),
+          els['#djV2'].classList.contains('vise')],
+        [true, false]);
+      carteDe('pikachu').onclick();
+      ok('... et la grille remplit la place du renfort',
+        page.DJ_CHOIX, { 1: 'pikachu', 2: 'machop', 3: 'pikachu' });
+      /* SON LIBELLE DIT QU'ELLE EST EN RESERVE. Sans ca, on chercherait comment prendre
+       * ce Pokemon en main, et la reponse serait « on ne peut pas » : la troisieme place
+       * se joue par son lien, pas sur cet ecran. */
+      ok('... et elle dit qu elle attend quelqu un',
+        /JOUEUR 3/.test(page.djChoixQui(3)), true);
+      /* ET LA CARTE PORTE LES TROIS MARQUES quand les trois places prennent le meme
+       * Pokemon : rien ne l'interdit, et l'interdire serait une regle de plus pour rien.
+       * Il faut alors que ca se VOIE — deux marques sur trois invisibles, et l'on croit
+       * s'etre trompe de vedette. */
+      page.DJ_CIBLE = 2;
+      carteDe('pikachu').onclick();
+      const kp = carteDe('pikachu');
+      ok('un Pokemon pris par les trois places porte les trois marques',
+        [(kp.kids[0].kids || []).map((u) => u.textContent).join(''), kp.className],
+        ['J1J2J3', 'p1 p2 p3']);
+      // ... et l'on remet le trio du banc en etat pour la suite
+      page.DJ_CIBLE = 2;
+      carteDe('machop').onclick();
+      page.DJ_CHOIX[3] = 'machop';
+      page.DJ_CIBLE = 1;
       // UN POKEMON PAS ENCORE TROUVE N'EST PLUS DANS LA GRILLE DU TOUT : il n'y a plus
       // de carte a taper, donc plus de refus a montrer.
       ok('un Pokemon pas encore trouve n a pas de carte',
@@ -2066,7 +2116,10 @@ function jsonAmont(chemin) {
     ok('... le palier monte', neuve.palier, 2);
     ok('... les niveaux des deux heros sont gardes',
       [neuve.equipe.pikachu.n, neuve.equipe.kubfu.n], [12, 12]);
-    ok('... et le duo joue aussi', neuve.choix, { 1: 'pikachu', 2: 'kubfu' });
+    /* LE TRIO, et le troisieme meme s'il n'a pas joue : la place du renfort se retient
+     * pour qu'elle soit prete quand quelqu'un arrive. */
+    ok('... et le trio joue aussi, troisieme place comprise',
+      neuve.choix, { 1: 'pikachu', 2: 'kubfu', 3: 'munchlax' });
     ok('... ce qui est ecrit sur le disque, et pas seulement en memoire',
       DUO.sauveLit(fichier).palier, 2);
     ok('... la fin dit ce qu elle a garde',

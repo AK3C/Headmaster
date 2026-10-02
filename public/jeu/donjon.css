@@ -477,23 +477,34 @@
 #djChoix .ch::after{content:'';position:absolute;inset:2px;border:2px solid #fbf6e8;
   border-radius:8px;pointer-events:none}
 #djChoix .ch > *{position:relative;z-index:1}
-/* --- les deux choix en cours --- */
-#djChoix .duo{display:flex;gap:8px}
-#djChoix .vedette{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;
+/* --- les trois choix en cours ---
+   ELLES SE REPLIENT. A deux, les vedettes tenaient cote a cote sur n'importe quelle
+   largeur ; a trois, sur un telephone, chacune aurait eu de quoi afficher un portrait et
+   rien d'autre. `flex-wrap` et un socle de 190 px : deux par ligne sur un telephone,
+   trois de front sur une tablette. */
+#djChoix .duo{display:flex;gap:8px;flex-wrap:wrap}
+#djChoix .vedette{flex:1 1 190px;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;
   border-radius:9px;background:#fbf6e8;border:2px solid #17233a;min-height:54px}
 #djChoix .vedette{cursor:pointer}
 #djChoix .vedette.j1{box-shadow:inset 0 0 0 2px #2f6f9e}
 #djChoix .vedette.j2{box-shadow:inset 0 0 0 2px #6b4aa0}
+#djChoix .vedette.j3{box-shadow:inset 0 0 0 2px #2f7f5b}
 /* LA VEDETTE VISEE. Un tap sur la grille remplit CELLE-LA : sans marque, on ne saurait
    pas laquelle des deux on est en train de changer. Un liseré plus epais, pas une
    couleur de plus — les deux teintes de joueur sont deja prises. */
 #djChoix .vedette.vise.j1{box-shadow:inset 0 0 0 4px #2f6f9e}
 #djChoix .vedette.vise.j2{box-shadow:inset 0 0 0 4px #6b4aa0}
+#djChoix .vedette.vise.j3{box-shadow:inset 0 0 0 4px #2f7f5b}
 #djChoix .vedette img{width:42px;height:42px;border-radius:8px;border:2px solid #17233a;
   background:#d8dfe9;object-fit:cover;flex:none}
 #djChoix .vedette .bloc{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 #djChoix .vedette .qui{font:800 8.5px/1 var(--mono);letter-spacing:.09em}
 #djChoix .vedette.j1 .qui{color:#2f6f9e} #djChoix .vedette.j2 .qui{color:#6b4aa0}
+#djChoix .vedette.j3 .qui{color:#2f7f5b}
+/* LA TROISIEME PLACE EST SOUVENT VIDE, et sa vedette doit le dire sans s'eteindre : on
+   choisit son Pokemon pour quand quelqu'un arrivera. D'ou le papier legerement retire,
+   mais le portrait et le nom pleins. */
+#djChoix .vedette.j3{background:#f6f2e4}
 #djChoix .vedette .n{font:800 13px/1.1 var(--mono);color:#17233a;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 #djChoix .vedette .t{display:flex;gap:4px}
@@ -517,18 +528,31 @@
 #djChoix .grille .tt{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
 #djChoix .grille .tt i{font:800 6.5px/1 var(--mono);letter-spacing:.04em;padding:2px 3px;
   border-radius:3px;color:#fff;font-style:normal;text-shadow:0 1px 0 rgba(0,0,0,.35)}
-/* LES DEUX MARQUES. Une carte peut porter les deux : rien n'interdit de choisir le meme
-   Pokemon, et il faut alors que ca se voie. */
-#djChoix .grille .marques{position:absolute;top:3px;left:3px;right:3px;display:flex;gap:3px;
-  pointer-events:none}
+/* LES TROIS MARQUES. Une carte peut en porter plusieurs : rien n'interdit que deux ou
+   trois joueurs prennent le meme Pokemon, et il faut alors que ca se voie. Elles sont
+   serrees sur la meme ligne, la carte ne faisant que 88 px. */
+#djChoix .grille .marques{position:absolute;top:3px;left:3px;right:3px;display:flex;gap:2px;
+  justify-content:center;pointer-events:none}
 #djChoix .grille .marques u{text-decoration:none;font:800 7px/1 var(--mono);letter-spacing:.04em;
-  padding:2px 4px;border-radius:4px;color:#fff}
-#djChoix .grille .marques u.a{background:#2f6f9e} #djChoix .grille .marques u.b{background:#6b4aa0}
-#djChoix .grille .marques u.b{margin-left:auto}
+  padding:2px 3px;border-radius:4px;color:#fff}
+#djChoix .grille .marques u.a{background:#2f6f9e}
+#djChoix .grille .marques u.b{background:#6b4aa0}
+/* LA TROISIEME TEINTE : un vert sombre. Il ne pouvait pas etre un bleu ni un violet de
+   plus — les deux premieres places les tiennent —, et le rouge est la couleur de ce qui
+   fait mal partout ailleurs dans le jeu. */
+#djChoix .grille .marques u.c{background:#2f7f5b}
 #djChoix .grille b.p1{border-color:#2f6f9e;background:#e7f1f8}
 #djChoix .grille b.p2{border-color:#6b4aa0;background:#efe9f8}
+#djChoix .grille b.p3{border-color:#2f7f5b;background:#e6f2ec}
+/* DEUX PLACES SUR LA MEME CARTE : les deux fonds se partagent la case en biais. Trois,
+   et l'on garde le liseré sombre — un degrade a trois bandes sur 88 px ne se lit plus. */
 #djChoix .grille b.p1.p2{border-color:#17233a;
   background:linear-gradient(110deg,#e7f1f8 0 50%,#efe9f8 50% 100%)}
+#djChoix .grille b.p1.p3{border-color:#17233a;
+  background:linear-gradient(110deg,#e7f1f8 0 50%,#e6f2ec 50% 100%)}
+#djChoix .grille b.p2.p3{border-color:#17233a;
+  background:linear-gradient(110deg,#efe9f8 0 50%,#e6f2ec 50% 100%)}
+#djChoix .grille b.p1.p2.p3{border-color:#17233a;background:#f4efe2}
 /* --- le bandeau de palier --- */
 #djChoix .pal{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;
   border-radius:8px;background:#17233a;color:#fff4c4;font:800 9px/1.3 var(--mono);

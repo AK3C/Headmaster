@@ -544,3 +544,37 @@ qui en fait une place et non un Pokemon de plus a choisir. Un appel par partie.
 Corollaire : **tout heros fabrique en dehors du chemin asynchrone** (`/api/partie`,
 `/api/hub` → `part`) a le meme probleme. Si un jour une recrue se joint autrement, sa
 table se tire dans `prepare()` elle aussi.
+
+## La troisieme place se CHOISIT (2 octobre 2026)
+
+Le renfort arrivait toujours en Goinfrex. L'espece etait ecrite dans les regles
+(`DJ_TROIS`), avec un argument qui se tenait — « c'est ce qui en fait une PLACE et non un
+Pokemon de plus a choisir » — et une consequence qui ne tenait pas : on ne pouvait pas
+inviter quelqu'un a jouer ce qu'il voulait.
+
+L'ecran de selection a donc **trois vedettes** (`DJ_PLACES = [1, 2, 3]`, une seule liste
+lue par le rendu, les bornes de possession et les marques de la grille). On remplit celle
+qu'on a **visee** (`DJ_CIBLE`), comme avant ; les fleches restent au joueur 2.
+
+Trois points qui ne se devinent pas :
+
+- **le troisieme choix se garde meme quand personne ne vient**, et c'est tout son interet :
+  la place existe avant son occupant, donc elle est **prete** au moment ou quelqu'un se
+  connecte. Il voyage dans `choix[3]` (les deux `sauveNeuve`, `sauvePropre`, `resume`,
+  `djSolde`) et dans le `localStorage` des deux ecrans. Il est **facultatif** partout ou on
+  le relit : rien de ce qui a ete ecrit avant n'en a, et jeter l'ensemble pour ca ferait
+  reprendre les deux premiers au hasard ;
+- **l'espece arrive en PARAMETRE de `djTroisPose(e, niveau, espece)`.** `DJ_CHOIX`
+  appartient a l'ECRAN — la page en local, le salon en ligne — et les regles ne lisent pas
+  l'ecran. Le salon la tient dans `P.duo.trois` et tire **sa table d'apprentissage avec la
+  partie** : `troisSiBesoin` est synchrone, le renfort s'assied au milieu d'un etage et son
+  Pokemon se fabrique sur-le-champ ;
+- **`djActeur` ne rend JAMAIS `null`.** Elle fabrique un Pokemon de secours (Pikachu, 50
+  partout) **sous le nom demande** : un `trois` forge dans la requete donnait donc un
+  acteur nomme « nexistepas » avec des statistiques qui ne sont celles de personne. C'est
+  le **dex** qu'on interroge (`djFiche`), et l'on retombe sur `DJ_TROIS` s'il ne connait
+  pas. A verifier pour tout endroit qui fabrique un acteur a partir d'un nom venu d'un
+  ecran.
+
+A deux joueurs, rien ne change : `troisSiBesoin()` ne fait rien tant qu'aucun client ne
+tient la place 3 — le Pokemon n'est pas fabrique, seul le choix est retenu.

@@ -285,7 +285,10 @@ function djSauveNeuve() {
      * ou l'on equilibre, c'est ici qu'il faut revenir : trois cartes dont une domine ne
      * font pas un choix, elles font une bonne reponse et deux mauvaises. */
     equipe: { kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 }, munchlax: { n: 5, xp: 0 } },
-    choix: { 1: 'kubfu', 2: 'squirtle' },
+    /* LES TROIS CHOIX, le troisieme compris : la place du renfort se retient meme quand
+     * personne ne vient, et un champ absent de la sauvegarde neuve est un champ qu'on
+     * oublie de relire. */
+    choix: { 1: 'kubfu', 2: 'squirtle', 3: 'munchlax' },
     /* LES TROIS CHAMPS DU HUB, ecrits ici meme vides : `argent` et `sac` existaient deja
      * (`djSolde` les pose), mais ne figuraient dans AUCUNE des deux fonctions de
      * sauvegarde — donc `djSauveLit` les jetait, et une descente bouclee avec 900 P
@@ -513,7 +516,12 @@ function djPossede(id) { return !!djPoche()[id]; }
 function djChoixLit() {
   try {
     var v = JSON.parse(localStorage.getItem('pd_dj_heros') || 'null');
-    if (v && v[1] && v[2]) DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]) };
+    /* LE TROISIEME EST FACULTATIF DANS CE QUI EST DEJA ECRIT : une cartouche d'avant la
+     * troisieme vedette n'en a pas, et jeter l'ensemble pour ca ferait reprendre les deux
+     * premiers au hasard. On retombe sur Goinfrex. */
+    if (v && v[1] && v[2]) {
+      DJ_CHOIX = { 1: String(v[1]), 2: String(v[2]), 3: String(v[3] || DJ_TROIS) };
+    }
   } catch (e) {}
 }
 function djChoixGarde() {
@@ -528,6 +536,11 @@ function djChoixGarde() {
  * comme pour `djCadence`. */
 function djChoixQui(n) {
   if (n === 1) return DJ_SOLO ? 'TOI · STYLET' : 'JOUEUR 1 · STYLET';
+  /* LA TROISIEME PLACE NE SE JOUE PAS SUR CETTE TABLETTE : elle arrive par un lien, et
+   * elle est souvent vide. Son libelle le DIT — « EN RÉSERVE » — sinon on chercherait
+   * comment la prendre en main, et la reponse serait « on ne peut pas ». Le choix, lui,
+   * sert : il est pret quand quelqu'un se connecte. */
+  if (n === 3) return 'JOUEUR 3 · EN RÉSERVE';
   return DJ_SOLO ? 'COÉQUIPIER · IA' : 'JOUEUR 2 · FLÈCHES';
 }
 
@@ -581,7 +594,7 @@ async function djOuvre(mode) {
   // Un choix garde qu'on ne POSSEDE plus — sauvegarde effacee, casting change — ne doit
   // pas rester affiche : on ne pourrait plus le reprendre apres en avoir change.
   var a = djJouables();
-  [1, 2].forEach(function (n) {
+  DJ_PLACES.forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
   $('#djChoix').classList.add('on');
@@ -849,7 +862,7 @@ function djRejoue() {
   djSauveLit();
   djSauveCharge().then(function () { if ($('#djChoix').classList.contains('on')) djChoixRend(); });
   var a = djJouables();
-  [1, 2].forEach(function (n) {
+  DJ_PLACES.forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
   // ON RENTRE AU BOURG, et non a l'ecran de choix : c'est ce qu'un hub veut dire —

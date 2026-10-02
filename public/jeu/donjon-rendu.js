@@ -5358,7 +5358,15 @@ function djTrioRend() {
  *   djChoixQui(n)   ce qui est ecrit sous le portrait (« JOUEUR 2 · FLECHES », « TON AMI »)
  *   djPalierInfo()  ou l'on en est : palier, premier et dernier etage, especes possedees
  */
-var DJ_CHOIX = { 1: 'kubfu', 2: 'squirtle' };
+/* LES TROIS CHOIX. Le troisieme est celui du renfort, et il se garde meme quand personne
+ * ne vient : la place existe avant son occupant, et c'est ce qui permet de l'avoir prete
+ * — on invite quelqu'un en sachant deja avec quel Pokemon il jouera. */
+var DJ_CHOIX = { 1: 'kubfu', 2: 'squirtle', 3: 'munchlax' };
+
+/** Les trois vedettes, dans l'ordre ou l'on les remplit. Une seule liste, lue par le
+ *  rendu, les fleches et les marques de la grille : trois endroits qui ne doivent pas
+ *  pouvoir se contredire. */
+var DJ_PLACES = [1, 2, 3];
 
 /* LA VEDETTE QUE REMPLIT UN TAP SUR LA GRILLE. Elle vaut 1 par defaut — le stylet pose
  * la marque du joueur 1, les fleches celle du joueur 2, c'est le partage d'origine. Mais
@@ -5381,7 +5389,7 @@ function djShinyDe(id) {
   return !!(m && m.s);
 }
 function djChoixGarde() {}
-function djChoixQui(n) { return n === 1 ? 'JOUEUR 1' : 'JOUEUR 2'; }
+function djChoixQui(n) { return 'JOUEUR ' + n; }
 function djPalierInfo() { return null; }
 
 /** En aventure ecrite, les dix sont ouverts d'emblee ; le mode est pose par l'ecran. */
@@ -5521,7 +5529,7 @@ function djChoixRend() {
   // LE HUB S'ENROULE AUTOUR DE CET ECRAN, il ne le remplace pas : la rangee se redessine
   // avec la grille, et reste absente la ou `djHubSauve()` ne rend rien (chez l'ami).
   djHubRend();
-  [1, 2].forEach(function (n) {
+  DJ_PLACES.forEach(function (n) {
     var f = djFiche(DJ_CHOIX[n]);
     var v = $('#djV' + n);
     if (!v) return;
@@ -5580,12 +5588,19 @@ function djChoixRend() {
   djCatalogue().forEach(function (id) {
     var fi = DJ_MONDE.especes[id];
     var b = document.createElement('b');
-    var p1 = id === DJ_CHOIX[1], p2 = id === DJ_CHOIX[2];
-    b.className = (p1 ? 'p1' : '') + (p2 ? ' p2' : '');
+    /* LES TROIS MARQUES. Une carte peut en porter plusieurs — rien n'interdit que les
+     * trois joueurs prennent le meme Pokemon, et l'interdire serait une regle de plus
+     * pour rien. */
+    var pris = DJ_PLACES.filter(function (n) { return id === DJ_CHOIX[n]; });
+    b.className = pris.map(function (n) { return 'p' + n; }).join(' ');
     var marques = document.createElement('span');
     marques.className = 'marques';
-    if (p1) { var u1 = document.createElement('u'); u1.className = 'a'; u1.textContent = 'J1'; marques.appendChild(u1); }
-    if (p2) { var u2 = document.createElement('u'); u2.className = 'b'; u2.textContent = 'J2'; marques.appendChild(u2); }
+    pris.forEach(function (n) {
+      var u = document.createElement('u');
+      u.className = ['a', 'b', 'c'][n - 1] || 'a';
+      u.textContent = 'J' + n;
+      marques.appendChild(u);
+    });
     var im2 = document.createElement('img');
     im2.loading = 'lazy';
     im2.src = djPortrait(fi.n, fi.f, djShinyDe(id));

@@ -4871,11 +4871,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 
     /* LES STARTERS, ET GOINFREX EN DERNIER. Le casting entier reste disponible au jeu,
      * mais le PROPOSER en bloc transformait le depart en catalogue — d'ou la poignee. Le
-     * dernier n'est pas la par gout : c'est le Pokemon du TROISIEME joueur, toujours le
-     * meme, et il doit etre jouable comme les autres pour que `djSolde` ecrive son
-     * niveau. Un Pokemon qu'on joue et dont la progression ne se garde pas ne se joue
-     * qu'une fois. On compte donc la POSITION de Goinfrex, pas un total fige : la liste
-     * s'allonge quand on veut (Carapuce, le 2 octobre 2026). */
+     * dernier est le DEFAUT de la troisieme place (`DJ_TROIS`) : il l'etait d'office
+     * jusqu'au 2 octobre 2026 — le renfort arrivait toujours en Goinfrex —, et depuis
+     * que les trois heros se choisissent a l'ecran, il n'est plus que ce qui remplit la
+     * troisieme vedette la premiere fois. Il doit rester jouable comme les autres pour
+     * que `djSolde` ecrive son niveau : un Pokemon qu'on joue et dont la progression ne
+     * se garde pas ne se joue qu'une fois. On compte donc sa POSITION, pas un total fige :
+     * la liste s'allonge quand on veut (Carapuce, le 2 octobre 2026). */
     ok('la liste des heros : les starters, plus Goinfrex pour le troisieme joueur',
       ctx.DJ_STARTERS.length + ' : ' + ctx.DJ_STARTERS.join(', '),
       ctx.DJ_STARTERS.length >= 11
@@ -4908,10 +4910,57 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     // grille. On le ramene dans la liste.
     ctx.DJ_CHOIX[1] = 'rattata';
     const dix = ctx.djStarters();
-    [1, 2].forEach((k) => { if (dix.indexOf(ctx.DJ_CHOIX[k]) < 0) ctx.DJ_CHOIX[k] = dix[k - 1] || dix[0]; });
+    ctx.DJ_PLACES.forEach((k) => { if (dix.indexOf(ctx.DJ_CHOIX[k]) < 0) ctx.DJ_CHOIX[k] = dix[k - 1] || dix[0]; });
     ok('un choix garde hors des dix revient dans les dix',
       'J1 ' + ctx.DJ_CHOIX[1], dix.indexOf(ctx.DJ_CHOIX[1]) >= 0);
     ctx.DJ_MONDE = vraiMonde;
+
+    /* ------------------------- LA TROISIEME PLACE SE CHOISIT ---------------------
+     *
+     * Le renfort arrivait TOUJOURS en Goinfrex : l'espece etait ecrite dans les regles,
+     * « ce qui en fait une place et non un Pokemon de plus a choisir ». L'argument etait
+     * bon et la consequence mauvaise — on ne pouvait pas inviter quelqu'un a jouer ce
+     * qu'il voulait. Elle arrive donc en PARAMETRE de `djTroisPose` : `DJ_CHOIX`
+     * appartient a l'ecran, et les regles ne lisent pas l'ecran.
+     *
+     * TROIS VEDETTES, et la troisieme se garde meme vide : c'est tout son interet. */
+    ok('l ecran de selection a trois places, pas deux',
+      ctx.DJ_PLACES.join(','), ctx.DJ_PLACES.join(',') === '1,2,3');
+    {
+      const e3 = ctx.djPose({ graine: 11, palier: 1, acteurs: [perso('pikachu', 5, 'joueur', 1)],
+        journal: [], flottants: [], coups: [], traits: [], types: {}, recrues: {} }, 1);
+      ctx.DJ = e3;
+      // UNE ESPECE QUE LE MONDE DU BANC CONNAIT : c'est le DEX qui borne le choix, donc
+      // prendre un nom du vrai jeu ici ne prouverait que le repli.
+      const r3 = ctx.djTroisPose(e3, 7, 'braise');
+      ok('le renfort prend l espece qu on a choisie pour lui',
+        r3 ? r3.espece + ' niv. ' + r3.niveau + ' · joueur ' + r3.joueur + ' · recrue '
+          + !!r3.recrue : 'personne',
+        !!r3 && r3.espece === 'braise' && r3.joueur === 3 && r3.recrue === true);
+      /* ET IL ARRIVE A COTE DE L'EQUIPE, pas au milieu de la carte : il « arrive » au sens
+       * du jeu, et une case collee a l'equipe est la seule qui ne le fasse pas naitre
+       * dans un mur. */
+      const chef3 = ctx.djHeros(e3)[0];
+      ok('... a cote de l equipe, et sur une case ou l on peut se tenir',
+        'a ' + (Math.abs(r3.x - chef3.x) + Math.abs(r3.y - chef3.y)) + ' case(s)',
+        Math.abs(r3.x - chef3.x) + Math.abs(r3.y - chef3.y) <= 2
+          && ctx.djPassable(e3, r3.x, r3.y));
+      // ON NE LE POSE PAS DEUX FOIS : la place est tenue, le renfort reprend celui qui est la.
+      ok('... et une deuxieme pose rend le meme, pas un quatrieme membre',
+        ctx.djEquipe(e3).filter((a) => a.joueur === 3).length,
+        ctx.djTroisPose(e3, 7, 'pousse') === r3
+          && ctx.djEquipe(e3).filter((a) => a.joueur === 3).length === 1);
+      /* UNE ESPECE QUE LE DEX NE CONNAIT PAS RETOMBE SUR LE DEFAUT. `djActeur` ne rend
+       * JAMAIS `null` — elle fabrique un Pokemon de secours sous le nom demande —, donc
+       * un `trois` forge dans une requete aurait donne un acteur nomme « nexistepas »
+       * avec des statistiques qui ne sont celles de personne. C'est le DEX qu'on
+       * interroge, puisque c'est lui qui sait. */
+      e3.acteurs = e3.acteurs.filter((a) => a.joueur !== 3);
+      const faux = ctx.djTroisPose(e3, 7, 'nexistepas');
+      ok('... et une espece inventee retombe sur Goinfrex, sans costume',
+        faux ? faux.espece : 'personne', faux && faux.espece === ctx.DJ_TROIS);
+      ctx.DJ = null;
+    }
   }
 
   /* LES FLECHES DU JOUEUR 2 sur la grille COMMUNE. Le tour de roue est ce qui compte :
