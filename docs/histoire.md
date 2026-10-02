@@ -8,12 +8,50 @@ bourg (`djVillePose`, `DJ_BOURG_PLAN`, `DJ_BOURG_PNJ`) ou d'ouvrir le mode `hist
 Ce que la structure reelle donne comme repere : **vingt chapitres**, un post-game, et des
 Episodes Speciaux ; chaque chapitre tient en quatre temps, et le donjon n'en est qu'un.
 
-## Ce que le bourg a aujourd'hui (2 octobre 2026)
+## Ce que le bourg a (2 octobre 2026 — les dix points sont faits)
 
-Une seule place de **31 x 17**, quatre batiments — Bazar (Kecleon), Depot (Kangaskhan),
-Poste (Pelipper), Guilde (Wigglytuff) —, une mare, une rue pavee, et **personne d'autre**.
-On ouvre un comptoir en marchant dans son tenancier ; les quatre ouvrent le meme genre de
-fenetre. Le bourg tourne sur l'horloge du donjon.
+**Avant** : une seule place de 31 x 17, quatre batiments, une mare, personne d'autre, et
+l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
+
+- **QUATRE LIEUX, RELIES PAR DES PORTES** (`DJ_VILLE_LIEUX`) : la place (31x17), la guilde
+  (25x13), le dortoir (19x10) et la plage (27x9). Un lieu est un PLAN, exactement comme un
+  etage est une carte : changer de lieu, c'est reposer (`djVillePose(e, sv, nom, arrivee)`).
+  On franchit une porte **en marchant dedans**, comme tout le reste du jeu, et l'on arrive
+  sur la case **nommee** par la porte — jamais une case calculee : « au centre » mettrait
+  l'equipe dans la mare le jour ou l'on deplace un batiment.
+- **LE MAITRE EST DANS SA GUILDE.** Wigglytuff attendait DEHORS, devant une porte qu'on ne
+  franchissait jamais. La porte a garde sa maison (`portes.G.maison`), peinte comme celle
+  d'un tenancier — sans quoi le plus gros batiment de la place serait un bloc anonyme.
+- **DES BADAUDS** (`DJ_VILLE_BADAUDS`) : quatre dehors de jour, un la nuit, deux dedans.
+  Ils ne vendent rien et ne donnent aucune quete — c'est exactement pour ca qu'ils sont la.
+  Ils marchent **au TOUR**, une case sur deux, jamais sur une porte ni un lit : un badaud
+  qui bougerait a l'horloge de l'ecran avancerait chez l'un et pas chez l'autre.
+- **L'HEURE PASSE EN DORMANT** (`djVilleDort`, `sv.heure`), et c'est le seul geste qui la
+  fasse avancer : jour → soir → nuit. Lire l'horloge de la machine aurait rendu le village
+  impraticable a qui joue le soir, et surtout ca ne se decide pas. La lumiere suit
+  (`djHeureVoile`, un voile ambre le soir, bleu la nuit, **dehors seulement**), les badauds
+  rentrent, et les tenanciers changent de phrase.
+- **LES TENANCIERS REPONDENT AU CONTEXTE** (`djVilleDit`) : sac plein, bourse vide, rien en
+  depot, palier atteint, nuit tombee. Trois lignes par tenancier au plus — dix variantes
+  qu'on lit une fois chacune ne se remarquent pas.
+- **LE TABLEAU DES MISSIONS EST UN OBJET DU DECOR**, cloue au mur de la guilde : on marche
+  dedans, il ouvre le meme panneau. Ce n'est plus un menu qu'on ouvre, c'est un endroit ou
+  l'on va.
+- **ON A UN CHEZ-SOI** : le dortoir et ses quatre lits de paille. Aucune fonction de jeu
+  sauf dormir — et c'est le genre d'endroit qui fait qu'on EST quelque part.
+- **LE VILLAGE GRANDIT** : la plage n'existe qu'une fois un donjon boucle
+  (`portes.P.ouvert`). Un lieu ferme n'est pas annonce — sa porte ne mene simplement nulle
+  part, et l'on tombe dessus en revenant.
+- **LE RITUEL DU MATIN** (`djVilleRituel`) : en entrant a la guilde, de jour, une fois par
+  retour de descente (`sv.rituel` retient le compteur de retours). L'appel de Cornebre et
+  la devise. Une habitude qu'on subit a chaque passage de porte cesse d'etre une habitude :
+  elle devient un peage.
+- **LE TEMPS DU VILLAGE N'EST PAS CELUI DU DONJON** : plus de battement, plus de jauge, pas
+  de tour qui tombe tout seul (`djBatGele`, `djBatTic`). On marche, on s'arrete, on lit.
+- **ET TOUT CA VOYAGE** : `lieu`, `lieuNom`, `dehors` et `heure` partent dans le bulletin,
+  donc l'ami est dans la MEME piece que nous, au meme moment de la journee. `heure` et
+  `rituel` sont declares dans les deux sauvegardes neuves et relus des deux cotes — le
+  salon reecrit le fichier, ne pas relire un champ c'est l'effacer.
 
 ## Dix points : ce qui rend leurs villages VIVANTS
 

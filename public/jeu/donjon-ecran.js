@@ -279,6 +279,9 @@ function djSauveNeuve() {
     /* ET LE REPERE, ecrit ici meme a vide : la lecon vaut a la lettre depuis l'objectif 9
      * — un champ absent de la sauvegarde neuve est un champ qu'on oublie de relire. */
     repere: null,
+    /* L'HEURE DU VILLAGE ET LE RITUEL — deux champs de rien du tout, declares ici parce
+     * qu'un champ absent de la sauvegarde neuve est un champ qu'on oublie de relire. */
+    heure: 'jour', rituel: -1,
   };
 }
 
@@ -382,6 +385,12 @@ function djSauveDe(v) {
      * `djRepereRelu` le jette s'il ne porte pas de quoi refabriquer une partie. */
     var rep = (typeof djRepereRelu === 'function') ? djRepereRelu(v.repere) : null;
     if (rep) s.repere = rep;
+    // L'HEURE DU VILLAGE : trois valeurs, rien d'autre n'est accepte — c'est elle qui
+    // decide de la lumiere et de qui est dehors.
+    if (typeof DJ_VILLE_HEURES !== 'undefined' && DJ_VILLE_HEURES.indexOf(v.heure) >= 0) {
+      s.heure = v.heure;
+    }
+    if (+v.rituel >= 0) s.rituel = Math.round(+v.rituel);
   }
   return s;
 }
@@ -774,8 +783,11 @@ async function djVilleEntre() {
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
     palier: sv.palier, recrues: {}, solde: '', acteurs: [h1, h2],
   };
-  djVillePose(DJ, sv);
-  djDit(DJ, 'Le bourg. Marchez dans quelqu’un pour lui parler.', '');
+  /* ON RENTRE PAR LA PLACE, TOUJOURS. Le village a plusieurs lieux depuis le 2 octobre
+   * 2026 ; rentrer dans celui qu'on avait quitte serait se reveiller dans la guilde apres
+   * une descente, sans savoir comment on y est arrive. */
+  djVillePose(DJ, sv, 'place');
+  djDit(DJ, 'Marchez dans quelqu’un pour lui parler, dans une porte pour entrer.', '');
   djRendBas();
   djRendHaut();
   djLiveMaj();
@@ -1341,6 +1353,9 @@ function djBatTic() {
    * suspendre la reviendrait a offrir une pause gratuite a qui laisse un plan affiche.
    * Le `bat` repousse a chaque tic, donc la jauge repart de zero en sortant. */
   if (djMenuCouvre()) { DJ.bat = Date.now(); return; }
+  // ET LE VILLAGE N'A PAS DE TOUR QUI TOMBE : on y fait des pas, pas des tours. Sans ca,
+  // rester plante devant une vitrine faisait avancer les badauds tout seuls.
+  if (DJ.ville) { DJ.bat = Date.now(); return; }
   /* ET LA FENETRE REPLIEE, pour la meme raison et de la meme facon : on repousse le
    * battement au lieu d'arreter le minuteur, donc la jauge repart de zero au depli et
    * rien n'a besoin d'etre redemarre. Arreter `DJ_BAT` demanderait de savoir le
@@ -1366,6 +1381,10 @@ function djBatTic() {
  */
 function djBatGele() {
   if (!DJ) return false;
+  /* LE TEMPS DU VILLAGE N'EST PAS CELUI DU DONJON. Pas de tour qui tombe, pas de jauge qui
+   * court : on marche, on s'arrete, on lit. Le bourg tournait encore sur l'horloge du
+   * donjon — c'est ce qui faisait qu'on s'y sentait EN PAUSE plutot que QUELQUE PART. */
+  if (DJ.ville) return true;
   if ($('#djChoix') && $('#djChoix').classList.contains('on')) return true;
   if (typeof djGele === 'function' && djGele(DJ)) return true;
   /* DEUX PAUSES, ET DEUX NOMS QUI N'EN FONT QU'UN. `djEnPause` existe DEUX FOIS : dans les

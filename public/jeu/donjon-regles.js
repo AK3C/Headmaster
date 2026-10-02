@@ -1223,6 +1223,13 @@ function djPas(e) {
     a.choix = djPartenaire(e, a);
   });
   djEchange(e);
+  /* LES BADAUDS FONT UN PAS, ET C'EST TOUT CE QU'ILS FONT. Ils marchent au TOUR comme
+   * tout le monde : un badaud qui bougerait a l'horloge de l'ecran avancerait chez l'un
+   * et pas chez l'autre, et les deux moities d'une partie a deux ne montreraient plus la
+   * meme place. Ils ne traversent ni l'eau, ni une porte, ni un lit — ils tournent chez
+   * eux —, et un badaud sur deux reste ou il est : une place ou tout le monde marche en
+   * permanence est un manege, pas un village. */
+  if (e.ville) djVilleBadauds(e);
   /* L'ordre est fige AU DEBUT du tour : un ennemi qu'une alarme fait accourir en plein
    * tour ne joue pas le tour ou il arrive, et un acteur tombe entre-temps ne joue plus —
    * d'ou le `pv > 0` relu au moment d'agir. */
@@ -1310,6 +1317,21 @@ function djAgit(e, a, choix) {
       djCoffreOuvre(e, a);
       return;
     }
+    /* LE DECOR DANS LEQUEL ON MARCHE : une porte, un lit, le tableau des missions. Rien
+     * ne se tient dessus — ce ne sont pas des acteurs —, donc le test passe AVANT celui
+     * des acteurs, comme le coffre. C'est le meme geste que tout le reste du jeu : on
+     * avance dedans. */
+    if (e.ville) {
+      var pt = e.portes && e.portes[nx + ',' + ny];
+      if (pt) { djVilleVa(e, pt); return; }
+      if (e.lits && e.lits.has(nx + ',' + ny)) { djVilleDort(e); return; }
+      if (e.tableau && e.tableau.has(nx + ',' + ny)) {
+        e.comptoir = { quoi: 'missions', joueur: a.joueur || 1, nom: 'TABLEAU DES MISSIONS',
+          num: 0, t0: Date.now() };
+        djDit(e, 'Le tableau des missions. Des gens ont besoin d’aide.', '');
+        return;
+      }
+    }
     var la = djActeurEn(e, nx, ny);
     if (la) {
       // MARCHER DANS UN DORMEUR LE REVEILLE, et c'est le seul geste pour le faire : on
@@ -1323,7 +1345,7 @@ function djAgit(e, a, choix) {
        * s'abordent en marchant dedans — pas en visant un bouton qui flotterait au-dessus
        * de leur tete. Quatrieme usage de la meme regle ; c'est ce qui fait qu'elle se
        * devine sans qu'on l'explique. */
-      if (la.pnj) { djVilleAborde(e, a, la); return; }
+      if (la.pnj || la.badaud) { djVilleAborde(e, a, la); return; }
       /* ON NE TRAVERSE PAS : marcher dans un ennemi, c'est le frapper — de l'ATTAQUE
        * NORMALE, celle qui ne coute pas de PP et qu'on garde jusqu'au bout de la
        * descente. C'etait `a.moves[0]` : la premiere case de la plaque partait donc
@@ -3279,7 +3301,28 @@ function djReveille(e, qui, d) {
  *   .  herbe                      @  la ou l'equipe arrive
  *   k g p w  les quatre tenanciers (voir DJ_BOURG_PNJ)
  */
-var DJ_BOURG_PLAN = [
+/* ====================================== LE BOURG : PLUSIEURS LIEUX ================
+ *
+ * Il y avait UNE place de 31 x 17 avec quatre batiments, une mare et personne d'autre.
+ * Les vrais jeux n'ont jamais une place : ils ont un RESEAU de lieux — carrefour, place,
+ * guilde, plage, la chambre ou l'on dort — qu'on relie par les BORDS, chacun avec une
+ * fonction et une ambiance. Vouloir tout tenir sur un ecran est ce qui aplatissait le
+ * notre : on voyait les quatre portes d'un coup, donc il n'y avait rien a decouvrir.
+ *
+ * TROIS CHOSES QUI TIENNENT TOUT LE RESTE.
+ *
+ *   1. UN LIEU EST UN PLAN, exactement comme un etage est une carte : `djVillePose` le
+ *      pose au lieu de poser « le bourg ». Changer de lieu, c'est reposer. Les acteurs du
+ *      lieu (tenanciers, badauds) naissent avec lui et meurent avec lui — personne ne
+ *      traverse une porte, sauf l'equipe.
+ *   2. ON PASSE PAR UNE PORTE, EN MARCHANT DEDANS. Meme geste que tout le reste du jeu —
+ *      le dormeur, le coffre, les comptoirs. Une porte est une case du plan (`>`), et la
+ *      table du lieu dit ou elle mene et par ou l'on arrive.
+ *   3. LE LIEU VOYAGE DANS LA PARTIE (`e.lieu`). En ligne, l'ami doit se retrouver dans la
+ *      meme piece que nous : c'est l'arbitre qui pose le lieu, et le bulletin complet
+ *      porte la carte — rien de neuf a envoyer.
+ */
+var DJ_VILLE_PLACE = [
   '###############################',
   '#.............................#',
   '#..#####....#####....#####....#',
@@ -3289,15 +3332,101 @@ var DJ_BOURG_PLAN = [
   '#=============================#',
   '#.....@...............=.......#',
   '#..~~~~~..............=.......#',
-  '#..~~~~~..............w.......#',
+  '#..~~~~~..............G.......#',
   '#..~~~~~...........########...#',
   '#..................########...#',
   '#..................########...#',
   '#.............................#',
-  '#.............................#',
+  '#=============================P',
   '#.............................#',
   '###############################',
 ];
+
+/* LA GUILDE, EN DEDANS. C'est le coeur du village dans les vrais jeux, et chez nous
+ * Wigglytuff attendait DEHORS, devant une porte qu'on ne franchissait jamais. On entre
+ * maintenant : le tableau des missions est cloue au mur a gauche (`T`), le maitre attend
+ * au fond (`w`), Cornebre fait les cent pas, et l'escalier descend au dortoir (`v`). */
+var DJ_VILLE_GUILDE = [
+  '#########################',
+  '#.......................#',
+  '#..T.................w..#',
+  '#..=.................=..#',
+  '#..=====...........=====#',
+  '#......=...........=....#',
+  '#......=============....#',
+  '#......=................#',
+  '#..v...=................#',
+  '#......=................#',
+  '#......S................#',
+  '#.......................#',
+  '#########################',
+];
+
+/* LE DORTOIR. Deux lits de paille, une table, et rien a y faire — c'est tout l'interet :
+ * un endroit sans fonction de jeu est un endroit ou l'on EST. Dormir dans son lit fait
+ * passer l'heure, et c'est la seule facon de la faire passer. */
+var DJ_VILLE_DORTOIR = [
+  '###################',
+  '#.................#',
+  '#..LL.......LL....#',
+  '#..LL.......LL....#',
+  '#.................#',
+  '#....=========....#',
+  '#....=............#',
+  '#....^............#',
+  '#.................#',
+  '###################',
+];
+
+/* LA PLAGE. Elle ne sert a RIEN, et elle s'ouvre quand on a boucle un donjon : un lieu
+ * qui apparait vaut dix lignes de dialogue — on VOIT qu'on a avance. */
+var DJ_VILLE_PLAGE = [
+  '###########################',
+  '#.........................#',
+  'S.........................#',
+  '#.........................#',
+  '#....b..............b.....#',
+  '#.........................#',
+  '#~~~~~~~~~~~~~~~~~~~~~~~~~#',
+  '#~~~~~~~~~~~~~~~~~~~~~~~~~#',
+  '###########################',
+];
+
+/**
+ * LES LIEUX, ET CE QUI LES RELIE. Chaque porte dit vers OU elle mene et sur quelle case
+ * d'arrivee elle depose — la case est nommee, jamais calculee : une porte qui deposerait
+ * « au centre » mettrait l'equipe dans la mare le jour ou l'on deplace un batiment.
+ *
+ * `ouvert` dit quand le lieu existe. C'est le point 9 des vrais villages, en une ligne :
+ * la plage s'ouvre quand on a boucle un donjon, et jusque-la le chemin se termine sur
+ * rien. On ne l'annonce pas — on la trouve.
+ */
+var DJ_VILLE_LIEUX = {
+  place: {
+    nom: 'la place', plan: DJ_VILLE_PLACE, biome: 'bourg', dehors: 1,
+    portes: {
+      /* LA GUILDE A GARDE SA MAISON, et c'est une porte qu'on FRANCHIT desormais au lieu
+       * d'un tenancier plante devant. `maison` dit comment la peindre : sans elle, le plus
+       * gros batiment de la place serait le seul bloc de pierre anonyme. */
+      G: { vers: 'guilde', ou: 'S',
+        maison: { quoi: 'depart', forme: 'guilde', mot: 'GUILDE', col: '#d4557f',
+          toit: '#e08aa8', facade: '#f2d7de', id: 'wigglytuff' } },
+      P: { vers: 'plage', ou: 'S', ouvert: function (sv) { return (sv && sv.finis > 0); } },
+    },
+  },
+  guilde: {
+    nom: 'la guilde', plan: DJ_VILLE_GUILDE, biome: 'bourg', dehors: 0,
+    portes: { S: { vers: 'place', ou: 'G' }, v: { vers: 'dortoir', ou: '^' } },
+  },
+  dortoir: {
+    nom: 'le dortoir', plan: DJ_VILLE_DORTOIR, biome: 'bourg', dehors: 0,
+    portes: { '^': { vers: 'guilde', ou: 'v' } },
+  },
+  plage: {
+    nom: 'la plage', plan: DJ_VILLE_PLAGE, biome: 'lac', dehors: 1,
+    portes: { S: { vers: 'place', ou: 'P' } },
+  },
+};
 
 /* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
  * journal — on vient de marcher vers quelqu'un, il repond. */
@@ -3328,6 +3457,42 @@ var DJ_BOURG_PNJ = {
     toit: '#e08aa8', facade: '#f2d7de',
     dit: 'Alors ? Où est-ce qu’on explore, aujourd’hui ?' },
 };
+
+/* LES BADAUDS. Ils ne vendent rien, ne donnent aucune quete, et c'est exactement pour ca
+ * qu'ils sont la : dans les vrais villages, les trois quarts des Pokemon qu'on croise ne
+ * servent a RIEN. Ils deambulent, ils disent une phrase, et c'est ce qui fait qu'un decor
+ * devient un endroit. Le jour, ils sont dehors ; la nuit, ils rentrent.
+ *
+ * ILS MARCHENT AU TOUR, comme tout le monde. Pas de minuteur a part : le bourg a des tours
+ * puisqu'on y fait des pas, et un badaud qui bougerait a l'horloge de l'ecran avancerait
+ * chez l'un et pas chez l'autre. */
+var DJ_VILLE_BADAUDS = [
+  { id: 'bidoof', dit: 'Hein ? Oh, bonjour ! Je m’entraîne, moi aussi.' },
+  { id: 'sunflora', dit: 'Oh mon dieu ! Vous revenez d’en bas ?' },
+  { id: 'loudred', dit: 'JE CRIE PAS ! JE PARLE FORT !' },
+  { id: 'corphish', dit: 'Hé hé ! Y a du monde sur la place aujourd’hui.' },
+  { id: 'diglett', dit: 'Je surveille l’entrée. On ne passe pas sans que je le dise.' },
+  { id: 'chatot', dit: 'Un explorateur se lève TÔT. Notez-le quelque part.' },
+];
+
+/** CE QUE DIT L'HORLOGE DU VILLAGE. Trois moments, pas vingt-quatre heures : c'est ce
+ *  qu'on peut DESSINER et ce qu'on peut jouer. Il est pose sur la PARTIE et non lu a
+ *  chaque image — sinon les deux ecrans d'une partie a deux ne seraient pas au meme
+ *  moment de la journee. */
+var DJ_VILLE_HEURES = ['jour', 'soir', 'nuit'];
+
+function djVilleHeureDe(sv) {
+  var h = (sv && sv.heure) || '';
+  return DJ_VILLE_HEURES.indexOf(h) >= 0 ? h : 'jour';
+}
+
+/** DORMIR FAIT PASSER L'HEURE, et c'est la SEULE facon de la faire passer. Lire l'horloge
+ *  de la machine aurait rendu le village impraticable a qui joue le soir — et surtout, ca
+ *  ne se decide pas : ici, on choisit d'aller se coucher. */
+function djVilleHeureSuivante(h) {
+  var i = DJ_VILLE_HEURES.indexOf(h);
+  return DJ_VILLE_HEURES[(i < 0 ? 0 : i + 1) % DJ_VILLE_HEURES.length];
+}
 
 /**
  * LE BATIMENT D'UN TENANCIER — le bloc de mur sur lequel donne sa porte. On le trouve en
@@ -3374,8 +3539,31 @@ function djBourgQuoi(c) { return (DJ_BOURG_PNJ[c] || {}).quoi || ''; }
  * pas de gardien, et surtout AUCUN ennemi. Les oublier aurait donne un donjon avec des
  * marchands dedans.
  */
-function djVillePose(e, sv) {
-  var plan = DJ_BOURG_PLAN;
+/** LE LIEU D'UN NOM, et le repli sur la place : un nom inconnu — une sauvegarde d'avant
+ *  les lieux, un bulletin abime — ne doit pas rendre un village vide. */
+function djVilleLieu(nom) {
+  return DJ_VILLE_LIEUX[nom] || DJ_VILLE_LIEUX.place;
+}
+
+/** CE LIEU EST-IL OUVERT ? Le village GRANDIT : la plage n'existe qu'une fois un donjon
+ *  boucle. Un lieu ferme n'est pas annonce — sa porte ne mene simplement nulle part. */
+function djVilleOuvert(nom, sv) {
+  var l = DJ_VILLE_LIEUX[nom];
+  if (!l) return false;
+  var portes = DJ_VILLE_LIEUX;
+  var fermee = false;
+  Object.keys(portes).forEach(function (k) {
+    Object.keys(portes[k].portes || {}).forEach(function (c) {
+      var pt = portes[k].portes[c];
+      if (pt.vers === nom && typeof pt.ouvert === 'function' && !pt.ouvert(sv)) fermee = true;
+    });
+  });
+  return !fermee;
+}
+
+function djVillePose(e, sv, nom, arrivee) {
+  var lieu = djVilleLieu(nom || 'place');
+  var plan = lieu.plan;
   var w = plan[0].length, h = plan.length;
   var mur = new Uint8Array(w * h);
   var liquide = new Set();
@@ -3384,6 +3572,7 @@ function djVillePose(e, sv) {
   // yeux, et c'est elle qui transforme quatre batiments en village.
   var chemin = new Set();
   var pnjs = [], depart = { x: 2, y: 2 };
+  var portes = {}, lits = new Set(), tableau = new Set(), bancs = [];
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       var c = plan[y][x];
@@ -3395,18 +3584,38 @@ function djVillePose(e, sv) {
       if (c === '~') liquide.add(x + ',' + y);
       if (c === '@') depart = { x: x, y: y };
       if (DJ_BOURG_PNJ[c]) pnjs.push({ c: c, x: x, y: y });
+      // LES PORTES, LES LITS, LE TABLEAU : trois choses du DECOR dans lesquelles on
+      // marche, comme on marche dans un dormeur ou dans un coffre. Elles ne sont pas des
+      // acteurs — rien ne se tient dessus — d'ou ces trois tables a part.
+      if (lieu.portes && lieu.portes[c]) portes[x + ',' + y] = lieu.portes[c];
+      if (c === 'L') lits.add(x + ',' + y);
+      if (c === 'T') tableau.add(x + ',' + y);
+      if (c === 'b') bancs.push({ x: x, y: y });
+      if (arrivee && c === arrivee) depart = { x: x, y: y };
     }
   }
   e.carte = { w: w, h: h, mur: mur, salles: [{ x: 1, y: 1, w: w - 2, h: h - 2 }] };
   e.liquide = liquide;
   e.chemin = chemin;
+  e.lieu = lieu === DJ_VILLE_LIEUX.place ? 'place' : (nom || 'place');
+  e.lieuNom = lieu.nom;
+  e.dehors = lieu.dehors ? 1 : 0;
+  e.portes = portes;
+  e.lits = lits;
+  e.tableau = tableau;
+  /* L'HEURE APPARTIENT A LA SAUVEGARDE, PAS A LA MACHINE. Elle ne bouge qu'en dormant —
+   * c'est le seul geste qui la fasse avancer —, et elle voyage avec la partie pour que
+   * les deux ecrans d'un jeu a deux soient au meme moment de la journee. */
+  e.heure = djVilleHeureDe(sv);
   e.vu = new Uint8Array(w * h);
   /* LA PLACE EST ECLAIREE D'UN COUP, et c'est le seul endroit du jeu ou ce soit vrai :
    * on ne DECOUVRE pas le bourg, on y habite. Sans ca, on arriverait chez soi dans le
    * noir avec une lampe de poche. */
   e.vu.fill(1);
   e.ville = 1;
-  e.biome = 'bourg';        // de l'herbe, de la pierre et du grand jour : on est chez soi
+  // LE BIOME EST CELUI DU LIEU : la place et la guilde sont du bourg, la plage emprunte
+  // la palette du lac. Un interieur ne se peint pas comme une place.
+  e.biome = lieu.biome || 'bourg';
   e.meteo = '';
   e.etage = 0;
   e.escalier = { x: -9, y: -9 };
@@ -3454,6 +3663,31 @@ function djVillePose(e, sv) {
    * porte — au-dessus du tenancier s'il regarde vers le bas, en dessous s'il regarde
    * vers le haut — et c'est le rendu qui en fait une toile rayee coiffee de sa TETE. */
   e.maisons = [];
+  /* LES MAISONS SANS TENANCIER — la guilde, et tout ce qu'on ajoutera. Meme traitement
+   * que les autres : on part de la case de FACADE qui touche la porte et l'on prend le
+   * bloc de pierre. */
+  Object.keys(portes).forEach(function (cle) {
+    var pt = portes[cle];
+    if (!pt.maison) return;
+    var xy = cle.split(','), px = +xy[0], py = +xy[1];
+    var fy2 = !djLibre(e.carte, px, py - 1) ? py - 1 : py + 1;
+    if (djLibre(e.carte, px, fy2)) return;
+    var bm = djBlocDe(e, px, fy2);
+    if (!bm) return;
+    bm.quoi = pt.maison.quoi; bm.forme = pt.maison.forme; bm.toit = pt.maison.toit;
+    bm.facade = pt.maison.facade; bm.col = pt.maison.col; bm.mot = pt.maison.mot;
+    bm.porte = px;
+    // MEME CHEMIN QUE LES AUTRES pour le visage du toit : `num` et `forme2`, le rendu ira
+    // chercher le portrait avec. Deux noms de champs pour la meme chose seraient deux
+    // facons de se tromper.
+    /* MEME REPLI QUE `djActeur` : une espece que le dex n'a pas (le banc, un monde qui
+     * n'a pas fini d'arriver) doit quand meme donner une maison — sans visage plutot que
+     * sans maison. Le plus gros batiment de la place ne peut pas dependre d'une fiche. */
+    var fm = (pt.maison.id && djFiche(pt.maison.id)) || { n: 25, f: '' };
+    bm.num = fm.n; bm.forme2 = fm.f || '';
+    bm.bas = fy2 < py ? 1 : 0;
+    e.maisons.push(bm);
+  });
   pnjs.forEach(function (p) {
     var f = DJ_BOURG_PNJ[p.c];
     var a = djActeur(f.id, 20, 'pnj', 0);
@@ -3484,11 +3718,135 @@ function djVillePose(e, sv) {
       }
     }
   });
+  /* LES BADAUDS, ET LE RITUEL. Deux choses que le village n'avait pas, et qui sont 80 %
+   * de ce qui le rend vivant : des gens qui n'ont rien a vendre, et une chose qui se
+   * repete. Ils ne sortent que DEHORS et de JOUR — la nuit, le village est a nous. */
+  var combien = (lieu.dehors && e.heure === 'jour') ? 4 : (lieu.dehors ? 1 : 2);
+  var libres = [];
+  for (var by = 1; by < h - 1; by++) {
+    for (var bx = 1; bx < w - 1; bx++) {
+      if (!djPassable(e, bx, by) || djActeurEn(e, bx, by)) continue;
+      if (portes[bx + ',' + by] || lits.has(bx + ',' + by) || tableau.has(bx + ',' + by)) continue;
+      if (Math.abs(bx - depart.x) + Math.abs(by - depart.y) < 3) continue;
+      libres.push({ x: bx, y: by });
+    }
+  }
+  var alea = djGraine((sv && sv.descentes ? sv.descentes : 0) * 7919 + w * 31 + h);
+  for (var k = 0; k < combien && libres.length; k++) {
+    var q = libres.splice(Math.floor(alea() * libres.length), 1)[0];
+    var f = DJ_VILLE_BADAUDS[(k + Math.floor(alea() * DJ_VILLE_BADAUDS.length))
+      % DJ_VILLE_BADAUDS.length];
+    var bb = djActeur(f.id, 15, 'pnj', 0);
+    if (!bb) continue;
+    bb.badaud = 1;
+    bb.dit = f.dit;
+    bb.x = q.x; bb.y = q.y; bb.ax = q.x; bb.ay = q.y;
+    bb.pv = bb.pvMax;
+    e.acteurs.push(bb);
+  }
+  djDit(e, djVilleArrivee(e), '');
+  djVilleRituel(e, sv);
   return e;
 }
 
 /** Est-on au bourg ? Une seule question, posee de partout. */
 function djEnVille(e) { return !!(e && e.ville); }
+
+/** UN PAS DE BADAUD. Au hasard, une case sur deux, et jamais sur ce qui compte : ni une
+ *  porte, ni un lit, ni le tableau, ni la case de quelqu'un. Le tirage vient du TOUR, donc
+ *  les deux ecrans d'une partie a deux voient la meme place bouger pareil. */
+function djVilleBadauds(e) {
+  var r = djGraine((e.tour || 0) * 104729 + 17);
+  (e.acteurs || []).forEach(function (a) {
+    if (!a || !a.badaud) return;
+    if (r() < 0.5) return;
+    var d = djDelta(Math.floor(r() * 8));
+    var nx = a.x + d[0], ny = a.y + d[1];
+    if (!djPassable(e, nx, ny) || djActeurEn(e, nx, ny)) return;
+    if ((e.portes && e.portes[nx + ',' + ny]) || (e.lits && e.lits.has(nx + ',' + ny))
+      || (e.tableau && e.tableau.has(nx + ',' + ny))) return;
+    a.ax = a.x; a.ay = a.y; a.at = Date.now();
+    a.x = nx; a.y = ny;
+    a.dir = djLigne(d[0], d[1]);
+  });
+}
+
+/**
+ * LE RITUEL DU MATIN. Tout le monde se range, Cornebre fait l'appel, on crie la devise, et
+ * chacun part travailler. C'est la REPETITION qui est l'effet recherche : ce n'est pas une
+ * scene, c'est une habitude — et une habitude est ce qui fait exister les journees.
+ *
+ * UNE FOIS PAR RETOUR DE DESCENTE, et seulement de JOUR : `sv.rituel` retient le compteur
+ * de retours (`descentes`) auquel on l'a deja entendu. Sans ce garde-fou, il repartirait a
+ * chaque fois qu'on passe la porte — et une habitude qu'on subit dix fois d'affilee cesse
+ * d'etre une habitude, elle devient un peage.
+ */
+function djVilleRituel(e, sv) {
+  if (!e || e.lieu !== 'guilde' || e.heure !== 'jour' || !sv) return false;
+  var n = Math.max(0, Math.round(sv.descentes || 0));
+  if (sv.rituel === n) return false;
+  sv.rituel = n;
+  if (typeof djBullePose !== 'function') return false;
+  djBullePose(e, {
+    id: 'rituel', nom: 'CORNÈBRE', num: (djFiche('chatot') || {}).n || 441,
+    pages: [
+      'Tout le monde en rang ! L’appel du matin !',
+      'Un ! Ne fuis jamais ! Deux ! Travaille dur ! Trois ! Reste calme !',
+      'Bien ! Au travail, les apprentis !',
+    ],
+  });
+  return true;
+}
+
+/** CE QU'ON LIT EN ARRIVANT QUELQUE PART — le nom du lieu et le moment de la journee.
+ *  Une ligne, et c'est elle qui dit qu'on a change d'endroit : sans elle, deux plans se
+ *  ressemblent assez pour qu'on se demande si la porte a marche. */
+function djVilleArrivee(e) {
+  var quand = e.heure === 'nuit' ? ', la nuit'
+    : e.heure === 'soir' ? ', le soir' : '';
+  return (e.lieuNom || 'le bourg') + quand + '.';
+}
+
+/**
+ * FRANCHIR UNE PORTE. On repose le lieu d'en face et l'on depose l'equipe sur la case
+ * NOMMEE par la porte (`ou`) — jamais une case calculee : « au centre » mettrait tout le
+ * monde dans la mare le jour ou l'on deplace un batiment.
+ *
+ * LA SAUVEGARDE SUIT, parce que `djVillePose` en a besoin pour savoir ce qui est ouvert et
+ * quelle heure il est. Elle est gardee sur la partie depuis le premier jour du bourg
+ * (`e.sauveVille`) : le salon n'a pas de `DJ_SAUVE`, et c'est ce qui fait marcher le
+ * village en ligne.
+ */
+function djVilleVa(e, porte) {
+  if (!e || !porte || !porte.vers) return false;
+  var sv = e.sauveVille || null;
+  if (typeof porte.ouvert === 'function' && !porte.ouvert(sv)) {
+    djDit(e, 'Le chemin ne mène nulle part pour l’instant.', '');
+    return false;
+  }
+  e.comptoir = null;
+  djVillePose(e, sv, porte.vers, porte.ou || '');
+  return true;
+}
+
+/**
+ * DORMIR. Le seul geste qui fasse passer l'heure, et il n'a aucune autre consequence :
+ * c'est un endroit ou l'on EST, pas une mecanique. Le village au matin n'est pas le
+ * village du soir — qui est dehors, ce qu'il dit, la lumiere — et c'est tout ce qu'on
+ * demande a une journee.
+ */
+function djVilleDort(e) {
+  if (!e || !e.ville) return false;
+  var sv = e.sauveVille || null;
+  var apres = djVilleHeureSuivante(e.heure);
+  if (sv) sv.heure = apres;
+  e.heure = apres;
+  djVillePose(e, sv, e.lieu, '^');
+  djDit(e, apres === 'jour' ? 'On a dormi jusqu’au matin.'
+    : apres === 'soir' ? 'La journée passe. Le soir tombe.'
+      : 'La nuit tombe sur le bourg.', 'bien');
+  return true;
+}
 
 /**
  * ABORDER UN COMPTOIR — en marchant dedans, comme on reveille un dormeur. Il POSE l'etat
@@ -3499,14 +3857,62 @@ function djEnVille(e) { return !!(e && e.ville); }
  * le bourg n'est pas gele — on n'arrete pas le monde parce que quelqu'un fait ses
  * courses, et c'est la difference avec un dialogue d'histoire.
  */
+/**
+ * CE QU'UN TENANCIER DIT AUJOURD'HUI. Une boutique n'est pas un panneau : elle repond a
+ * CE QU'ON APPORTE. Kecleon voit le sac plein, Kangaskhan sait qu'on ne lui a jamais rien
+ * confie, la poste n'a rien a donner la nuit — et le maitre de guilde regarde le palier.
+ *
+ * Trois lignes par tenancier au plus : ce qui change doit se remarquer, et dix variantes
+ * qu'on lit une fois chacune ne se remarquent pas.
+ */
+function djVilleDit(e, p) {
+  var sv = (e && e.sauveVille) || null;
+  var nuit = e && e.heure === 'nuit';
+  if (p.pnj === 'boutique') {
+    if (nuit) return 'L’étal est rangé… mais pour vous, je rouvre une caisse.';
+    if (sv && (sv.sac || []).length >= (typeof DJ_SAC_CASES === 'number' ? DJ_SAC_CASES : 8)) {
+      return 'Votre sac déborde ! Videz-le chez Kangaskhan avant de descendre.';
+    }
+    if (sv && djHubArgent(sv) < 100) return 'Pas grand-chose en poche ? Je fais crédit à personne.';
+    return p.dit;
+  }
+  if (p.pnj === 'stock') {
+    if (sv && !(sv.stock || []).length) return 'Vous ne m’avez encore rien confié. Ça viendra.';
+    if (sv && (sv.stock || []).length) {
+      return 'J’ai ' + sv.stock.length + ' chose(s) à vous. Tout est là, rien n’a bougé.';
+    }
+    return p.dit;
+  }
+  if (p.pnj === 'missions') {
+    if (nuit) return 'Plus de courrier à cette heure-ci. Repassez au matin.';
+    return p.dit;
+  }
+  if (p.pnj === 'depart') {
+    if (sv && sv.palier > 1) return 'Déjà ' + sv.palier + ' donjons ouverts. On y retourne ?';
+    return p.dit;
+  }
+  return p.dit;
+}
+
 function djVilleAborde(e, a, p) {
   if (!e || !a || !p || !p.pnj) return false;
+  /* UN BADAUD N'OUVRE PAS DE COMPTOIR. Il n'a rien a vendre : il dit sa phrase et l'on
+   * passe son chemin. C'est la moitie de ce qui fait un village — des gens a qui l'on
+   * parle pour rien. */
+  if (p.badaud) {
+    if (typeof djBullePose === 'function') {
+      djBullePose(e, { id: 'badaud:' + p.espece, nom: p.nom, num: p.num, forme: p.forme,
+        pages: [p.dit || '…'] });
+    }
+    return true;
+  }
+  if (!p.pnj) return false;
   e.comptoir = { quoi: p.pnj, joueur: a.joueur || 1, nom: p.nom, num: p.num, t0: Date.now() };
   // IL PARLE. La bulle est deja la, elle sait poser un portrait et un nom : un comptoir
   // qui s'ouvre en silence serait le seul endroit du jeu ou personne ne dit bonjour.
   if (typeof djBullePose === 'function') {
     djBullePose(e, { id: 'bourg:' + p.pnj, nom: p.nom, num: p.num, forme: p.forme,
-      pages: [p.dit || ''] });
+      pages: [djVilleDit(e, p)] });
   }
   return true;
 }

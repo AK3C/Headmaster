@@ -247,9 +247,15 @@ function jsonAmont(chemin) {
   ok('... le bourg fait 31 x 17 et porte sa mare',
     [e1.vu.etage.carte.w, e1.vu.etage.carte.h, (e1.vu.etage.liquide || []).length],
     [31, 17, 15]);
-  ok('... les quatre comptoirs y tiennent boutique',
+  /* TROIS TENANCIERS SUR LA PLACE, ET LE QUATRIEME DANS SA GUILDE. Le maitre attendait
+   * DEHORS, devant une porte qu'on ne franchissait jamais : il est a l'interieur depuis
+   * que le village a des lieux, et c'est la porte qui le remplace sur la place. */
+  ok('... les tenanciers y tiennent boutique, le maitre dans sa guilde',
     (e1.vu.etage.acteurs || []).filter((a) => a.pnj).map((a) => a.pnj).sort(),
-    ['boutique', 'depart', 'missions', 'stock']);
+    ['boutique', 'missions', 'stock']);
+  // ET L'AMI VOIT LE MEME LIEU QUE NOUS : c'est le bulletin qui le porte.
+  ok('... et le lieu voyage : l ami est dans la meme piece',
+    [e1.vu.etage.lieu, e2.vu.etage.lieu], ['place', 'place']);
   ok('... et pas un seul ennemi sur la place',
     (e1.vu.etage.acteurs || []).filter((a) => a.k === 'ennemi').length, 0);
   // ET L'AMI VOIT LA MEME PLACE : c'est le bulletin qui la porte, pas un second moteur.

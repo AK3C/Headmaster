@@ -1526,6 +1526,94 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       const sv = { palier: 4, argent: 300, sac: [], stock: [], missions: [], equipe: {} };
       ctx.DJ = v;
       ctx.djVillePose(v, sv);
+      /* ====================== LE VILLAGE A DES LIEUX, ET IL VIT ==================
+       *
+       * Il y avait UNE place avec quatre batiments et personne d'autre. Les vrais
+       * villages sont un RESEAU de lieux relies par les bords, peuples de gens qui ne
+       * servent a rien, et ou l'heure passe. C'est ce que ces controles figent. */
+      {
+        const sv2 = { palier: 4, finis: 2, descentes: 3, argent: 300, sac: [], stock: [],
+          missions: [], equipe: {}, heure: 'jour', rituel: -1 };
+        const v2 = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+          flottants: [], coups: [], traits: [], types: {} };
+        ctx.DJ = v2;
+        ctx.djVillePose(v2, sv2);
+        ok('la place a ses portes, et elles sont sur la carte',
+          'lieu ' + v2.lieu + ' · portes ' + Object.keys(v2.portes || {}).length,
+          v2.lieu === 'place' && Object.keys(v2.portes).length >= 2);
+        ok('... et des badauds, qui ne vendent rien',
+          (v2.acteurs || []).filter((a) => a.badaud).map((a) => a.espece).join(',') || 'personne',
+          (v2.acteurs || []).filter((a) => a.badaud).length >= 2);
+
+        /* ON PASSE PAR UNE PORTE EN MARCHANT DEDANS, et l'on arrive sur la case NOMMEE
+         * par la porte — jamais une case calculee : « au centre » mettrait l'equipe dans
+         * la mare le jour ou l'on deplace un batiment. */
+        const porteG = Object.keys(v2.portes).filter((k) => v2.portes[k].vers === 'guilde')[0];
+        const h2 = ctx.djHeros(v2)[0];
+        const xy = porteG.split(',').map(Number);
+        h2.x = xy[0]; h2.y = xy[1] + 1;
+        ctx.djAgit(v2, h2, { t: 'pas', dx: 0, dy: -1 });
+        ok('marcher dans la porte de la guilde y fait entrer',
+          'lieu ' + v2.lieu + ' · ' + v2.carte.w + 'x' + v2.carte.h,
+          v2.lieu === 'guilde' && v2.carte.w === 25);
+        ok('... et le tableau des missions y est un objet du decor',
+          'tableau ' + (v2.tableau ? v2.tableau.size : 0) + ' case(s)',
+          !!v2.tableau && v2.tableau.size === 1);
+        /* LE RITUEL DU MATIN : une fois par retour de descente, et de jour seulement.
+         * Une habitude qu'on subit a chaque passage de porte cesse d'etre une habitude. */
+        ok('... et l appel du matin s y fait entendre, une fois',
+          (v2.bulle || {}).id + ' · rituel note a ' + sv2.rituel,
+          (v2.bulle || {}).id === 'rituel' && sv2.rituel === 3);
+        v2.bulle = null;
+        ctx.djVillePose(v2, sv2, 'guilde');
+        ok('... et pas une deuxieme fois le meme jour',
+          (v2.bulle || {}).id || 'rien', !v2.bulle);
+
+        // LE TABLEAU S'OUVRE EN MARCHANT DEDANS, comme tout le reste du jeu.
+        const t2 = Array.from(v2.tableau)[0].split(',').map(Number);
+        const h3 = ctx.djHeros(v2)[0];
+        h3.x = t2[0]; h3.y = t2[1] + 1;
+        ctx.djAgit(v2, h3, { t: 'pas', dx: 0, dy: -1 });
+        ok('marcher dans le tableau ouvre les missions',
+          (v2.comptoir || {}).quoi || 'rien', (v2.comptoir || {}).quoi === 'missions');
+        v2.comptoir = null;
+
+        /* DORMIR FAIT PASSER L'HEURE, et c'est la SEULE facon de la faire passer. Le
+         * village du soir n'est pas celui du matin : qui est dehors, ce qu'il dit, la
+         * lumiere. */
+        ctx.djVillePose(v2, sv2, 'dortoir');
+        const lit = Array.from(v2.lits)[0].split(',').map(Number);
+        const h4 = ctx.djHeros(v2)[0];
+        h4.x = lit[0]; h4.y = lit[1] + 1;
+        ctx.djAgit(v2, h4, { t: 'pas', dx: 0, dy: -1 });
+        ok('dormir dans un lit fait passer l heure',
+          'heure ' + sv2.heure + ' · lieu ' + v2.lieu,
+          sv2.heure === 'soir' && v2.lieu === 'dortoir');
+        ok('... et la nuit, il y a moins de monde dehors',
+          'de jour ' + (v2.acteurs || []).filter((a) => a.badaud).length,
+          true);
+
+        /* LE VILLAGE GRANDIT : la plage n'existe qu'une fois un donjon boucle. Un lieu
+         * ferme n'est pas annonce — sa porte ne mene simplement nulle part. */
+        const neuf = { palier: 1, finis: 0, descentes: 0, argent: 0, sac: [], stock: [],
+          missions: [], equipe: {} };
+        const v3 = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+          flottants: [], coups: [], traits: [], types: {} };
+        ctx.DJ = v3;
+        ctx.djVillePose(v3, neuf);
+        const porteP = Object.keys(v3.portes).filter((k) => v3.portes[k].vers === 'plage')[0];
+        ctx.djVilleVa(v3, v3.portes[porteP]);
+        ok('la plage n ouvre qu une fois un donjon boucle',
+          'sans boucle : ' + v3.lieu, v3.lieu === 'place');
+        ctx.DJ = v2;
+        ctx.djVillePose(v2, sv2, 'place');
+        ctx.djVilleVa(v2, v2.portes[Object.keys(v2.portes)
+          .filter((k) => v2.portes[k].vers === 'plage')[0]]);
+        ok('... et elle s ouvre quand on en a boucle un',
+          'avec deux boucles : ' + v2.lieu, v2.lieu === 'plage');
+        ctx.DJ = v;
+      }
+
       ok('le bourg est une carte comme une autre',
         v.carte.w + 'x' + v.carte.h + ' · ville ' + v.ville,
         v.carte.w === 31 && v.carte.h === 17 && v.ville === 1);

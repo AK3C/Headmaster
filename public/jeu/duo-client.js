@@ -194,6 +194,12 @@ function duoApplique(b, complet) {
    * que `djVilleSuit` lit pour lever la fenetre, et il ne doit se lever qu'une fois (la
    * signature contient `t0`). */
   e.ville = b.ville ? 1 : 0;
+  // LE LIEU ET L'HEURE : l'ami est dans la meme piece que nous, et au meme moment de la
+  // journee. Le rendu lit `dehors` et `heure` pour la lumiere, `lieuNom` pour le bandeau.
+  e.lieu = b.lieu || '';
+  e.lieuNom = b.lieuNom || '';
+  e.dehors = b.dehors ? 1 : 0;
+  e.heure = b.heure || 'jour';
   // L'ARENE ET SON COFFRE : deux champs, et le reste du bulletin fait le travail — la
   // salle du gardien est une carte comme une autre, c'est bien tout l'interet.
   // LA TROISIEME PLACE ET LA PAUSE : deux drapeaux, et sans eux l'ecran continuerait de

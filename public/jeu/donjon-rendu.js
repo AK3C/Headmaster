@@ -3154,7 +3154,50 @@ function djCoffreRend(g, px, py, t, vis) {
   g.restore();
 }
 
+/* LE MOBILIER DU VILLAGE — une porte, un lit, un tableau. Trois choses dans lesquelles
+ * on MARCHE, donc trois choses qu'il faut VOIR : un lieu qui ne montre pas ses sorties
+ * est un couloir ou l'on cherche le mur qui s'ouvre. Dessinees a plat sur la case, comme
+ * la terre battue : ce sont des cases de sol, pas des acteurs. */
+function djVilleDecor(g, e, x, y, px, py, t) {
+  var cle = x + ',' + y;
+  if (e.portes && e.portes[cle]) {
+    // UNE PORTE : un seuil clair, borde de sombre, et une marche. On la reconnait de loin.
+    g.fillStyle = '#2a1d12';
+    g.fillRect(px + t * 0.12, py + t * 0.08, t * 0.76, t * 0.84);
+    g.fillStyle = '#c9a227';
+    g.fillRect(px + t * 0.2, py + t * 0.16, t * 0.6, t * 0.68);
+    g.fillStyle = '#2a1d12';
+    g.fillRect(px + t * 0.62, py + t * 0.46, Math.max(1, t * 0.08), Math.max(1, t * 0.08));
+    return true;
+  }
+  if (e.lits && e.lits.has(cle)) {
+    // UN LIT DE PAILLE : deux teintes et un coussin. On y dort, donc il doit faire envie.
+    g.fillStyle = '#8a6b3a';
+    g.fillRect(px + t * 0.08, py + t * 0.12, t * 0.84, t * 0.76);
+    g.fillStyle = '#d9c08a';
+    g.fillRect(px + t * 0.16, py + t * 0.2, t * 0.68, t * 0.6);
+    g.fillStyle = '#f2e7cf';
+    g.fillRect(px + t * 0.2, py + t * 0.24, t * 0.3, t * 0.22);
+    return true;
+  }
+  if (e.tableau && e.tableau.has(cle)) {
+    // LE TABLEAU : un panneau de bois avec ses feuilles. C'est un ENDROIT ou l'on va, pas
+    // un menu qu'on ouvre — il fallait donc qu'il ait une place sur la carte.
+    g.fillStyle = '#6b4a28';
+    g.fillRect(px + t * 0.06, py + t * 0.1, t * 0.88, t * 0.8);
+    g.fillStyle = '#efe6d2';
+    g.fillRect(px + t * 0.16, py + t * 0.2, t * 0.3, t * 0.26);
+    g.fillRect(px + t * 0.54, py + t * 0.22, t * 0.3, t * 0.24);
+    g.fillRect(px + t * 0.2, py + t * 0.56, t * 0.3, t * 0.24);
+    return true;
+  }
+  return false;
+}
+
 function djSol(g, e, P, x, y, px, py, t, vis) {
+  // LE MOBILIER DU VILLAGE PASSE AVANT TOUT : une porte dessinee sous la terre battue ne
+  // se verrait pas, et c'est elle qu'on cherche des yeux en arrivant quelque part.
+  if (vis && e.ville && djVilleDecor(g, e, x, y, px, py, t)) return undefined;
   // LA TERRE BATTUE PASSE AVANT LA FAMILLE DU BIOME : une rue est une rue, qu'elle
   // traverse de l'herbe ou de la pierre. Elle n'existe qu'au bourg.
   if (e.chemin && e.chemin.has(x + ',' + y)) return djTerre(g, e, P, x, y, px, py, t, vis);
@@ -4330,6 +4373,14 @@ function djEnteteTexte(e) {
    * L'ARDOISE se montre a cote, et en toutes lettres : c'est le seul chiffre du jeu
    * qui declenche un combat si on l'oublie. */
   var du = (typeof djDoit === 'function') ? djDoit(e) : 0;
+  /* AU VILLAGE, L'ENTETE DIT L'ENDROIT ET L'HEURE — pas « ETAGE 0 », qui ne voulait rien
+   * dire et qui etait la seule chose qu'on lisait en arrivant. Un village a plusieurs
+   * lieux a besoin qu'on sache ou l'on est sans compter les portes. */
+  if (e.ville) {
+    var quand = e.heure === 'nuit' ? 'NUIT' : e.heure === 'soir' ? 'SOIR' : 'JOUR';
+    return String(e.lieuNom || 'LE BOURG').toUpperCase() + ' · ' + quand
+      + ' · ' + Math.round((e.sauveVille && e.sauveVille.argent) || e.argent || 0) + ' P';
+  }
   return 'ÉTAGE ' + e.etage
     + (e.boss && e.boss.pv > 0 ? ' · ' + String(e.boss.nom).toUpperCase() : '')
     + (m ? ' · ' + m.nom.toUpperCase() : '')
@@ -4701,7 +4752,31 @@ function djEvoBandeau(g, x0, larg, H, texte, u, jauge) {
   g.restore();
 }
 
+/* L'HEURE SE VOIT, SINON ELLE N'EXISTE PAS. Trois moments, trois lumieres : le plein jour
+ * ne touche a rien, le soir passe un voile ambre, la nuit un bleu profond. C'est une seule
+ * couche posee sur toute la vue — pas une repeinte des cases — et c'est ce qui fait que le
+ * village du soir N'EST PAS celui du matin, ce qui est tout l'interet d'avoir une heure.
+ *
+ * ELLE NE S'APPLIQUE QU'AU VILLAGE, et seulement DEHORS : un dortoir eclaire a la bougie
+ * n'a pas de ciel, et un donjon n'a pas d'heure — on n'y voit jamais le jour. */
+var DJ_HEURE_VOILE = {
+  soir: 'rgba(214,122,52,0.18)',
+  nuit: 'rgba(22,34,78,0.42)',
+};
+
+function djHeureVoile(g, W, H) {
+  var e = (typeof DJ !== 'undefined') ? DJ : null;
+  if (!e || !e.ville || !e.dehors) return;
+  var v = DJ_HEURE_VOILE[e.heure];
+  if (!v) return;
+  g.save();
+  g.fillStyle = v;
+  g.fillRect(0, 0, W, H);
+  g.restore();
+}
+
 function djPasseFinale(g, cv, W, H, P) {
+  djHeureVoile(g, W, H);
   if (!DJ_EFFETS) return;
   var p = djFlou(cv, W, H, 7);
   g.save();
