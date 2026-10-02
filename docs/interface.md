@@ -90,6 +90,10 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
 
 ## La regle — les devoirs en ligne (`public/notes.html`, section Moodle de `server.js`)
 
+Le jeton qui ouvre tout ca se recolte a la main, une fois : la procedure, les fausses
+pistes (le QR, la clef RSS) et le piege de la casse sont dans
+[`moodle-jeton.md`](moodle-jeton.md).
+
 Les QCM du semestre sur un axe de temps, dans la bibliotheque des carnets. Ce qui a
 coute du temps, et qu'on ne redevine pas :
 
