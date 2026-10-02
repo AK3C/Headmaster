@@ -1658,7 +1658,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             // l'horloge vit dans `djVilleVie` : on lui donne l'heure, elle decide
             let bougent = 0, t0 = 1000000;
             for (let k = 0; k < 12; k++) {
-              if (ctx.djVilleVie(v2, t0 + k * ctx.djPlancher(v2))) bougent++;
+              if (ctx.djVilleVie(v2, t0 + k * ctx.DJ_VILLE_TIC)) bougent++;
             }
             ok('... mais l horloge du village, oui',
               bougent + ' crans sur 12 ont deplace quelqu un · tic ' + v2.villeTic,
@@ -1666,10 +1666,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             // ... et elle REFUSE un cran demande trop tot : l'ecran l'appelle a chaque
             // image, le salon toutes les 400 ms — la cadence ne peut pas vivre chez eux
             const tic = v2.villeTic;
-            ctx.djVilleVie(v2, t0 + 11 * ctx.djPlancher(v2) + 10);
+            ctx.djVilleVie(v2, t0 + 11 * ctx.DJ_VILLE_TIC + 10);
             ok('... et deux appels trop rapproches ne font qu un cran',
               'tic ' + v2.villeTic + ' (il etait a ' + tic + ')', v2.villeTic === tic);
           }
+
+          ok('... et l horloge des badauds ne suit pas le pas du joueur',
+            'cran ' + ctx.DJ_VILLE_TIC + ' ms · pas du joueur ' + ctx.djPlancher(v2) + ' ms'
+              + ' · un badaud bouge toutes les ' + (ctx.DJ_VILLE_TIC * ctx.DJ_VILLE_PAS) + ' ms',
+            ctx.DJ_VILLE_TIC * ctx.DJ_VILLE_PAS >= 4000);
 
           const b0 = bds[0];
           let horsPas = 0, pas = 0;
@@ -1846,12 +1851,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * plus rapide, du 1er au 2 octobre 2026 : on traversait la place en courant, et
        * un lieu ou l'on flane se parcourait plus vite qu'un couloir sombre. Une seule
        * allure pour se deplacer, le danger seul la change. */
-      /* AU BOURG ON MARCHE DEUX FOIS PLUS LENTEMENT. Allonger l'animation d'un pas
-       * sans allonger le tour est impossible — un pas plus long que le tour deborde
-       * sur le suivant —, donc c'est le TOUR qu'on ralentit et l'animation suit. */
-      ok('au bourg, le pas prend deux fois le temps du donjon',
-        'plancher ' + ctx.djPlancher(v) + ' ms (donjon ' + ctx.DJ_PAS_CALME + ')',
-        ctx.djPlancher(v) === ctx.DJ_PAS_CALME * 2);
+      /* LE JOUEUR MARCHE PARTOUT A LA MEME ALLURE — y compris au village, qui a eu
+       * deux fois puis la moitie de cette vitesse avant qu'on tranche. Ce qui est
+       * lent, c'est le village AUTOUR : les badauds ont leur propre horloge. */
+      ok('au bourg, le joueur garde son pas de 400 ms',
+        'plancher ' + ctx.djPlancher(v) + ' ms · cran de village ' + ctx.DJ_VILLE_TIC + ' ms',
+        ctx.djPlancher(v) === ctx.DJ_PAS_CALME && ctx.DJ_VILLE_TIC > ctx.DJ_PAS_CALME);
 
       /* ET EN LIVE AUSSI — c'est la que le village courait. Trois pieces justes
        * separement : le stylet maintenu est une horloge a 50 ms (`djDoigtPas`), son

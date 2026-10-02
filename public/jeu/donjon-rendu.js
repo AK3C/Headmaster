@@ -5058,13 +5058,7 @@ function djGlisse() {
   // le plancher ne doit JAMAIS depasser le tour qu'il remplit : sur une cadence tres
   // courte, un pas plus long que le tour deborde sur le suivant et le personnage
   // n'arrive jamais nulle part.
-  /* AU VILLAGE LE PLAFOND MONTE AVEC LE RESTE. `DJ_GLISSE_MAX` existe pour qu'un pas
-   * qui traine cesse d'etre une marche — c'est vrai dans un donjon ou le tour dure
-   * 1,5 s. Au village, le tour dure 800 ms et le pas doit prendre son temps : laisser
-   * le plafond a 520 aurait rendu la moitie du ralentissement demande. */
-  var max = (typeof djEnVille === 'function' && typeof DJ !== 'undefined' && djEnVille(DJ))
-    ? DJ_GLISSE_MAX * 2 : DJ_GLISSE_MAX;
-  return Math.min(d, Math.max(DJ_GLISSE_MIN, Math.min(max, d * DJ_GLISSE_PART)));
+  return Math.min(d, Math.max(DJ_GLISSE_MIN, Math.min(DJ_GLISSE_MAX, d * DJ_GLISSE_PART)));
 }
 
 /** LE DEPART ET L'ARRIVEE SE POSENT, LE MILIEU FILE. Un pas parfaitement lineaire

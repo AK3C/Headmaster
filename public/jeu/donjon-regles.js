@@ -1061,20 +1061,20 @@ var DJ_PAS_COMBAT = 1500;    // un tour quand un ennemi est a portee
  * jour ou il s'y passera quelque chose, la cadence de combat s'y appliquera d'elle-meme,
  * sans qu'on ait une ligne a ecrire pour la ville. */
 
-/* AU VILLAGE ON MARCHE DEUX FOIS PLUS LENTEMENT (2 octobre 2026). Le pas glisse sur la
- * duree du tour (`djGlisse` lit `djCadence`) : allonger l'animation d'un deplacement
- * sans allonger le tour est impossible — un pas plus long que le tour deborde sur le
- * suivant et le personnage n'arrive jamais. On ralentit donc le TOUR, et l'animation
- * suit toute seule : 328 ms de glissement sont devenues 656.
+/* LE JOUEUR MARCHE PARTOUT A LA MEME ALLURE, village compris : 400 ms par pas.
  *
- * Et c'est le bon sens de la mesure : on traverse un donjon, on FLANE sur une place. Le
- * village a eu deux fois la vitesse du donjon le 1er octobre, la meme le 2 au matin, et
- * la moitie le 2 au soir — cette fois en ayant joue avec a chaque etape. */
-var DJ_VILLE_LENT = 2;       // ce que le pas du village coute, en pas de donjon
+ * Le village a eu deux fois cette vitesse (1er octobre), puis la moitie (2 octobre au
+ * soir, pour allonger l'animation d'un pas) — et les deux ont ete jouees avant d'etre
+ * rendues. Ce qui reste de l'essai : **l'animation ne s'allonge pas toute seule**, le
+ * pas glisse sur la duree du tour et un glissement plus long que le tour deborde sur le
+ * suivant. Ralentir le pas du joueur pour allonger son animation, c'est donc payer en
+ * confort de marche ce qu'on gagne en douceur — et le confort gagne.
+ *
+ * CE QUI RESTE LENT, C'EST LE VILLAGE AUTOUR (`DJ_VILLE_TIC`) : les badauds ont leur
+ * horloge, independante de celle du joueur. C'etait tout l'enjeu. */
 
 /** Le plus court qu'un tour puisse durer, ici et maintenant. */
 function djPlancher(e) {
-  if (djEnVille(e) && !djDanger(e)) return DJ_PAS_CALME * DJ_VILLE_LENT;
   return djDanger(e) ? DJ_PAS_COMBAT : DJ_PAS_CALME;
 }
 
@@ -3854,7 +3854,7 @@ function djVilleVie(e, maintenant) {
    * toutes les 400 ms : si chacun portait sa cadence, le village irait a deux vitesses
    * selon qu'on joue seul ou a deux, et la changer demanderait de penser aux deux. */
   var t = maintenant || Date.now();
-  if (t - (e.villeT || 0) < djPlancher(e)) return false;
+  if (t - (e.villeT || 0) < DJ_VILLE_TIC) return false;
   e.villeT = t;
   var avant = (e.acteurs || []).map(function (a) { return a.badaud ? a.x + ',' + a.y : ''; }).join('|');
   e.villeTic = (e.villeTic || 0) + 1;
@@ -3885,7 +3885,14 @@ function djEnVille(e) { return !!(e && e.ville); }
  * font deux pas pendant qu'on traverse la place, pas des promeneurs pressés. Cinq crans
  * de village, soit 4 s — et le heros, qui marche a 800 ms, en fait cinq dans le meme
  * temps. */
-var DJ_VILLE_PAS = 5;        // un pas de badaud tous les cinq pas du heros
+var DJ_VILLE_PAS = 5;        // un pas de badaud tous les cinq crans de village
+/* LE CRAN DU VILLAGE, EN MILLISECONDES — et il ne suit PAS le pas du joueur. Les deux
+ * ont ete lies un moment, et le jour ou l'on a rendu au joueur ses 400 ms, les badauds
+ * auraient repris les leurs avec : or c'est l'inverse qu'on voulait. Cinq crans de
+ * 800 ms font un pas de badaud toutes les quatre secondes, et les phases les decalent
+ * de 800 ms les uns des autres — quatre Pokemon qui avancent au meme instant font un
+ * defile, pas une place. */
+var DJ_VILLE_TIC = 800;      // le temps d'un cran de village
 var DJ_VILLE_HALTE = 4;      // ce qu'il reste plante au bout de sa route avant de repartir
 var DJ_VILLE_ROUTE = 7;      // la longueur visee d'une route, en cases
 

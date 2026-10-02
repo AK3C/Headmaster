@@ -86,18 +86,21 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
   La **lanterne s'allume quand le jour tombe** (elle lit `e.heure`) et pose un halo :
   l'heure se voit mieux par deux lumieres que par un voile de plus sur toute la carte.
 
-- **AU VILLAGE, ON MARCHE DEUX FOIS PLUS LENTEMENT** (`DJ_VILLE_LENT`, 2 octobre 2026).
-  La demande etait « que l'animation d'un deplacement d'une case a l'autre prenne deux
-  fois plus de temps », et elle ne s'exauce pas directement : **le pas glisse sur la
-  duree du tour** (`djGlisse` lit `djCadence`), et un glissement plus long que le tour
-  deborde sur le suivant — le personnage n'arrive jamais. C'est donc le TOUR qu'on
-  ralentit (800 ms au lieu de 400), et l'animation suit : 328 ms de glissement sont
-  devenues 656, exactement le double. Deux consequences a connaitre : **le heros marche
-  deux fois moins vite au village** — c'est le bon sens de la mesure, on traverse un
-  donjon et l'on flane sur une place —, et **le plafond du glissement monte avec**
-  (`DJ_GLISSE_MAX x 2` en ville), sans quoi il aurait rogne la moitie du ralentissement
-  demande. Le village a eu deux fois la vitesse du donjon le 1er octobre, la meme le 2
-  au matin, la moitie le 2 au soir : chaque etape a ete jouee avant d'etre tranchee.
+- **LE JOUEUR MARCHE PARTOUT A LA MEME ALLURE, LE VILLAGE AUTOUR EST LENT.** Deux
+  horloges, et il a fallu trois essais pour comprendre qu'elles devaient etre
+  INDEPENDANTES : le village a eu deux fois la vitesse du donjon (1er octobre), la meme
+  (2 au matin), la moitie (2 au soir, pour allonger l'animation d'un pas), puis de
+  nouveau la meme — chaque etape jouee avant d'etre tranchee. Ce qui reste :
+  - **l'animation d'un pas ne s'allonge pas toute seule** : le pas glisse sur la duree
+    du tour (`djGlisse` lit `djCadence`), et un glissement plus long que le tour deborde
+    sur le suivant — le personnage n'arrive jamais. Allonger l'animation du joueur, donc,
+    c'est le ralentir ; on paie en confort de marche ce qu'on gagne en douceur, et le
+    confort gagne ;
+  - **ce qui est lent, c'est le village autour** (`DJ_VILLE_TIC` = 800 ms le cran,
+    `DJ_VILLE_PAS` = 5 crans, soit **un pas de badaud toutes les quatre secondes**). Le
+    cran ne suit PAS `djPlancher` : les deux ont ete lies un moment, et le jour ou l'on
+    a rendu ses 400 ms au joueur, les badauds auraient repris les leurs avec — or c'est
+    exactement l'inverse qu'on voulait.
 
 - **LE VILLAGE A SON HORLOGE — IL VIT MEME QUAND ON NE BOUGE PAS** (`djVilleVie`,
   `e.villeTic` ; 2 octobre 2026). Les badauds marchaient AU TOUR, pour que les deux
