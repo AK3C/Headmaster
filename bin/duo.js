@@ -228,8 +228,19 @@ function refus(n) {
     return '';
   }
   if (n === 3) {
-    const deux = [...P.clients].some((c) => c.j === 2);
-    if (!deux) return 'la troisième place n’ouvre que lorsqu’un deuxième joueur est là.';
+    /* « UN DEUXIEME JOUEUR EST LA » NE VEUT PAS DIRE « UN DEUXIEME FLUX EST OUVERT ». Le
+     * second peut jouer au CLAVIER de l'ecran du premier — c'est le cas le plus courant,
+     * deux personnes devant le meme iPad — et il n'a alors aucune connexion a lui. Le
+     * renfort se voyait refuser la porte alors qu'ils etaient bien deux a jouer.
+     *
+     * On le lit sur ce qui est deja la : `P.vus[2]`, l'instant du dernier geste venu de
+     * la place 2, que `/api/choix` tient a jour quel que soit l'ecran qui l'envoie. C'est
+     * la MEME mesure de presence que partout ailleurs dans le salon (`ABSENT`), celle qui
+     * decide qu'un absent ne fait plus attendre les autres. */
+    const deux = [...P.clients].some((c) => c.j === 2)
+      || (Date.now() - (P.vus[2] || 0) < ABSENT);
+    if (!deux) return 'la troisième place n’ouvre que lorsqu’un deuxième joueur est là — '
+      + 'une connexion, ou le clavier de l’écran du joueur 1.';
     const trois = [...P.clients].some((c) => c.j === 3);
     if (trois) return 'quelqu’un tient déjà la troisième place.';
     return '';

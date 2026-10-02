@@ -460,6 +460,15 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     place est-elle LIBRE ? » — et `place()` ne sert plus qu'aux actions — « est-elle
     OUVERTE ? ». Un flux refuse rend **409 avec la raison**, jamais une autre place en
     silence.
+  - **« UN DEUXIEME JOUEUR EST LA » N'EST PAS « UN DEUXIEME FLUX EST OUVERT ».** La
+    troisieme place n'ouvre que lorsqu'ils sont deux — le renfort vient en renfort d'une
+    EQUIPE, pas d'un joueur seul —, et `refus(3)` comptait les connexions. Or le cas le
+    plus courant est deux personnes devant le meme iPad : le second joue au CLAVIER de
+    l'ecran du premier et n'a aucune connexion a lui. Le renfort se voyait refuser la
+    porte alors qu'ils etaient bien deux a jouer. On le lit desormais sur ce qui est deja
+    la — **`P.vus[2]`**, l'instant du dernier geste venu de la place 2, que `/api/choix`
+    tient a jour quel que soit l'ecran qui l'envoie — avec la meme mesure de presence
+    (`ABSENT`, dix secondes) que partout ailleurs dans le salon.
   - **ET IL S'ASSIED AUSSI QUAND LA PARTIE NAIT** (`troisSiBesoin`, appele aux deux
     naissances) : quelqu'un qui attend deja sur son lien avant le depart n'aurait jamais
     recu de Pokemon.

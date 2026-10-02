@@ -521,6 +521,22 @@ function jsonAmont(chemin) {
     const reprise = await demande('GET', `${BASE}?j=2`);
     ok('la place liberee se reprend aussitot : un flux mort ne tient pas un siege',
       reprise.txt.includes('djVille') && !/PAS ENCORE/.test(reprise.txt), true);
+
+    /* ET LE RENFORT ENTRE MEME QUAND LE DEUXIEME JOUE AU CLAVIER DU PREMIER. « Un
+     * deuxieme joueur est la » ne veut pas dire « un deuxieme FLUX est ouvert » : le cas
+     * le plus courant, c'est deux personnes devant le meme iPad, et le second n'a alors
+     * aucune connexion a lui. On le lit sur `P.vus[2]`, l'instant du dernier geste venu
+     * de la place 2 — la meme mesure de presence que partout ailleurs. */
+    {
+      /* ON NE MESURE PAS ICI LE REFUS : la place 2 vient d'etre tenue par un flux, donc
+       * elle compte comme presente pendant encore dix secondes, et faire dormir le banc
+       * dix secondes pour le prouver couterait plus que ca ne rapporte. Le refus a deja
+       * son controle, plus haut, sur un salon ou personne n'a jamais pris la place 2. */
+      await demande('POST', `${BASE}/api/choix`, { j: 2, choix: { t: 'attend' } });
+      const auClavier = await demande('GET', `${BASE}?j=3`);
+      ok('un geste du clavier pour la place 2 ouvre la porte au renfort',
+        auClavier.txt.includes('djVille') && !/PAS ENCORE/.test(auClavier.txt), true);
+    }
     await demande('POST', `${BASE}/api/live`, { on: true });
     await dort(200);
   }
