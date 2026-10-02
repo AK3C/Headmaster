@@ -490,3 +490,57 @@ le tour n'a pas bouge ; quand la machine est chargee, l'arbitre a eu le temps de
 
 Ne pars donc pas chercher une regression dans la simultaneite sur ce seul echec :
 **relance le banc**. S'il tombe deux fois de suite, la, c'est autre chose.
+
+## « Tout s'est mis en local mais pas en ligne » — les deux listes ecrites a la main
+
+C'est **la** faute structurelle du salon, et elle s'est repetee quatre fois. Les regles
+sont partagees (`donjon-regles.js` tourne dans le `vm` du salon ET dans le navigateur) :
+ce qui diverge, c'est **ce qui voyage**. Et ce qui voyage est decrit par deux listes de
+champs ecrites a la main, dans `lib/duo.js`, loin de l'endroit ou les champs naissent :
+
+| la liste | ce qu'elle porte | ce qui s'y est oublie |
+|---|---|---|
+| `etat(e, complet, sauve)` | l'etage : carte, acteurs, decor | la mare (`liquide`), le lieu et l'heure, puis **tout le decor du bourg** |
+| `resume(ctx, s)` | la sauvegarde que les comptoirs lisent | l'argent et le sac (objectif 44), puis **la boite aux lettres** |
+
+Le symptome est toujours le meme et il ne ressemble pas a un bug de reseau : a l'arcade on
+se promene dans un village, en ligne l'ami voit **une dalle grise avec des Pokemon
+dessus** ; a l'arcade la poste deborde, en ligne elle s'ouvre sur « rien pour vous ».
+
+### Ce qui a ete fait : le village voyage en UN champ
+
+`djVilleEmballe(e)` / `djVilleDeballe(e, p)` vivent dans **les regles**, a trois lignes de
+`djVillePose` qui remplit ces champs — c'est la seule place ou l'on puisse penser a
+completer la liste. `djVillePose` pose le paquet sur `e.villePaquet`, `etat()` l'envoie
+tel quel avec la carte, `duoApplique` le deballe **avec la meme fonction**. Le salon n'a
+plus rien a savoir du village.
+
+Trois formes, parce que JSON n'en connait qu'une : les `Set` de cases (`chemin`, `lits`,
+`tableau`) deviennent des tableaux — **un `Set` serialise rend `{}`**, c'est exactement ce
+qui avait rendu la mare invisible et praticable —, les tables de cases (`deco`, `mots`)
+partent telles quelles, et les **portes** perdent leur fonction `ouvert(sv)` et leur
+maison : l'ecran n'en dessine que le seuil, donc on n'envoie que le nom du lieu ou elles
+menent.
+
+Le paquet ne part qu'avec la **carte** (il ne change pas entre deux pas), donc
+`duoApplique` doit le **reprendre** de l'etat precedent dans le bulletin de tour — sans
+cette ligne, le village perdait son decor au premier pas. Et il s'**efface** quand on
+descend : un decor qui survit a un changement de carte se dessine par-dessus les murs.
+
+**Regle pour la suite** : tout ce qu'une fonction de pose ecrit sur `e` et que le rendu
+lit doit entrer dans le paquet de son domaine, pas dans `etat()`.
+
+## Le troisieme joueur arrivait sans ses attaques
+
+`troisSiBesoin()` est **synchrone** — le renfort s'assied au milieu d'une descente, on ne
+peut pas attendre un aller-retour reseau pour fabriquer son heros. Or `djActeur` lit la
+table d'apprentissage de l'espece (`DJ_APPRIS`), et le salon ne demandait que celles des
+**deux heros choisis** : Goinfrex naissait donc avec un repertoire de secours.
+
+La table est maintenant tiree dans `prepare()`, avec le monde. Une seule espece a prevoir,
+et c'est pour ca que ca marche : la troisieme place est **toujours** `DJ_TROIS`, c'est ce
+qui en fait une place et non un Pokemon de plus a choisir. Un appel par partie.
+
+Corollaire : **tout heros fabrique en dehors du chemin asynchrone** (`/api/partie`,
+`/api/hub` → `part`) a le meme probleme. Si un jour une recrue se joint autrement, sa
+table se tire dans `prepare()` elle aussi.
