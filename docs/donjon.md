@@ -1755,6 +1755,34 @@ A lire avant de toucher a `public/jeu/*.js`.
   duree. Lecon generale : **couper une horloge oblige a regarder ce qui comptait sur
   elle pour se retenir**, pas seulement ce qu'elle faisait avancer.
 
+- **KECLEON EST AU NIVEAU 99, IL SUIT, ET IL JOUE DEUX FOIS** (`DJ_KECLEON_NIV`,
+  `djKecleonSuit`, `a.actions` ; 2 octobre 2026). Il valait le niveau de l'equipe au
+  comptoir et ce niveau **plus cinq** une fois fache : a l'equipe de depart, 36 points
+  de vie et six d'attaque — il tombait en deux coups. Une punition qu'on encaisse en
+  deux tours est un peage. Quatre choses, et elles ne se separent pas :
+  - **99 des le comptoir**, comme la ROM. La table de Donjon Mystere donne a sa fiche
+    des stats de base a **UN** (hp, atk, def, spa, spd) — seule avec celle de son petit
+    frere sur 530 : ce sont des PNJ, le jeu ne lit pas ces chiffres-la. Chez nous la
+    formule de niveau ajoute une constante par cran, donc 99 rend **588 PV et 85
+    d'attaque** sans qu'on touche aux donnees ;
+  - **il SUIT d'un etage a l'autre** (`e.kecleonSuit`, drapeau de la DESCENTE et non de
+    l'etage) : prendre l'escalier etait la parade, on volait et la dette disparaissait
+    avec l'etage. Il revient **meme abattu** — ce n'est pas un ennemi, c'est une
+    consequence ; chez eux non plus on ne « gagne » pas contre Kecleon ;
+  - **il arrive dans la salle la PLUS LOIN** de l'equipe, et non « la premiere a six
+    cases ou plus » : ce seuil etait une condition, donc sur une carte ou aucune salle
+    ne l'atteignait il ne venait pas du tout — une poursuite qui s'evanouit en silence
+    selon la forme de l'etage ;
+  - **deux actions par tour** (`a.actions`, relu par la boucle de `djPas`) : la vitesse
+    ne donne pas d'action en plus dans ce jeu, c'est donc un champ porte par l'acteur.
+    On relit `pv` et `fini` entre les deux — un ennemi tombe entre ses deux coups ne
+    joue pas le second.
+
+  **Piege de banc** : `djKecleonSuit` POSE un acteur. L'appeler une fois pour l'affichage
+  du controle et une fois pour son verdict en pose deux, et le second echoue sur une
+  carte a une seule salle — le banc accusait le code d'un defaut qu'il venait de
+  fabriquer.
+
 - **LE BOURG VA A LA VITESSE DU DONJON AU CALME — et il a eu la sienne pendant un
   jour** (`DJ_VILLE_PART`, 1er octobre 2026 ; retire le 2). L'idee se tenait sur le
   papier : il ne s'y passe ni coup ni piege, donc le temps d'un tour y est du temps

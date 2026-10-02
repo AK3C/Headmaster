@@ -1266,6 +1266,17 @@ function djPas(e) {
       djAgit(e, a, c);
     } else if (a.k === 'ennemi') {
       djAgit(e, a, djIA(e, a));
+      /* DEUX ACTIONS, ET C'EST KECLEON QUI LES A. La vitesse ne donne pas d'action en
+       * plus dans ce jeu — un tour est un tour pour tout le monde —, donc le champ est
+       * porte par l'acteur. On relit `pv` et `fini` entre les deux : un ennemi tombe
+       * entre ses deux coups ne joue pas le second, et une equipe a terre ne recoit pas
+       * le coup de grace d'un tour deja gagne. */
+      for (var na = 1; na < (a.actions || 1); na++) {
+        if (a.pv <= 0 || e.fini) break;
+        rangCoup++;
+        e.retard = Math.min(DJ_ATTENTE, rangCoup * DJ_CADENCE);
+        djAgit(e, a, djIA(e, a));
+      }
     }
     // UN DORMEUR NE JOUE PAS, et il ne se defend pas non plus : il dort. Le faire passer
     // par `djIA` en aurait fait un ennemi de plus, chasseur et immobile a la fois.
@@ -5316,7 +5327,25 @@ function djTenuRepos(a) {
 var DJ_SOUS_MIN = 18;       // le plus petit tas qu'on ramasse
 var DJ_SOUS_MAX = 90;       // le plus gros
 var DJ_BOUTIQUE_OBJETS = 5; // ce que le marchand etale sur son tapis
-var DJ_VOL_NIVEAUX = 5;     // ce que le Kecleon fache a de plus que l'equipe
+/* KECLEON EST AU NIVEAU 99, ET IL L'EST DES LE COMPTOIR (2 octobre 2026).
+ *
+ * Il valait le niveau de l'equipe au comptoir, et ce niveau PLUS CINQ une fois fache :
+ * mesure a l'equipe de depart, ca donnait 36 points de vie et six d'attaque — il
+ * tombait en deux coups de Wushours. Une punition qu'on encaisse en deux tours n'est
+ * pas une punition, c'est un peage.
+ *
+ * C'est aussi ce que fait la ROM : le marchand y est au niveau 99 en permanence, et la
+ * table de Donjon Mystere le dit a sa facon — sa fiche porte des stats de base a UN
+ * (hp, atk, def, spa, spd), seule avec celle de son petit frere sur 530. Le jeu ne les
+ * utilise pas : ce sont des PNJ, leurs chiffres viennent d'ailleurs. Chez nous la
+ * formule de niveau ajoute une constante par cran, donc 99 rend 337 points de vie et
+ * 49 d'attaque meme sur une base de 1 — l'echelle est bonne sans toucher aux donnees.
+ *
+ * Trois choses vont ensemble et ne se separent pas : le niveau, la POURSUITE d'un etage
+ * a l'autre (`e.kecleonSuit`) et les DEUX ACTIONS par tour (`a.actions`). Voler devient
+ * une decision, et c'est tout ce qu'on lui demande. */
+var DJ_KECLEON_NIV = 99;    // au comptoir comme en colere : il ne monte pas, il EST la
+var DJ_KECLEON_ACTIONS = 2; // ce qu'il joue par tour une fois fache
 var DJ_REVENTE = 0.5;       // ce qu'il rachete : la moitie, comme partout
 
 /** Le prix d'un objet, tire de sa famille : une baie se remplace, un orbe se trouve. */
@@ -5350,11 +5379,51 @@ function djBoutiqueEtage(e) {
  *  marche dedans pour payer. */
 function djMarchand(e, x, y) {
   if (!DJ_MONDE || !DJ_MONDE.especes || !DJ_MONDE.especes.kecleon) return null;
-  var m = djActeur('kecleon', Math.max(5, djNiveauEquipe(e)), 'marchand', 0);
+  var m = djActeur('kecleon', DJ_KECLEON_NIV, 'marchand', 0);
   if (!m) return null;
   m.marchand = true;
   m.x = x; m.y = y; m.ax = x; m.ay = y;
   return m;
+}
+
+/**
+ * IL NOUS SUIT. Pose a chaque etage tant que `e.kecleonSuit` tient — c'est-a-dire
+ * jusqu'a la fin de la descente : rien ne l'eteint, ni l'escalier, ni sa mort.
+ *
+ * POURQUOI MEME S'IL EST TOMBE : on l'abat a l'etage sept, on prend les marches, et
+ * l'etage huit en remet un. C'est voulu — ce n'est pas un ennemi, c'est une consequence.
+ * Chez eux non plus on ne « gagne » pas contre Kecleon : on fuit le donjon ou l'on paie.
+ *
+ * Il arrive dans la salle la PLUS LOIN de nous : sur les marches memes, il frapperait
+ * avant qu'on ait vu l'etage, et deux actions par tour sur une equipe qui n'a pas encore
+ * la main n'est plus une punition, c'est une embuscade.
+ */
+function djKecleonSuit(e) {
+  if (!e || !e.kecleonSuit || !DJ_MONDE || !DJ_MONDE.especes || !DJ_MONDE.especes.kecleon) return null;
+  var h = djHeros(e)[0];
+  var salles = (e.carte && e.carte.salles) || [];
+  var k = djActeur('kecleon', DJ_KECLEON_NIV, 'ennemi', 0);
+  if (!k) return null;
+  k.actions = DJ_KECLEON_ACTIONS;
+  k.pv = k.pvMax;
+  djApprendCharge('kecleon').then(function () { k.moves = djMovesDe('kecleon', k.niveau); });
+  /* LA SALLE LA PLUS LOIN, et non « la premiere a six cases ou plus ». Le seuil etait
+   * une condition : sur une carte ou aucune salle ne l'atteint, il ne venait PAS — une
+   * poursuite qui s'evanouit en silence selon la forme de l'etage. On prend donc le
+   * maximum de ce qui existe, avec deux cases pour plancher : colle au heros, il
+   * frapperait deux fois avant qu'on ait vu l'etage. */
+  var mieux = null, loin = -1;
+  for (var i = 0; i < salles.length; i++) {
+    var c = djCentre(salles[i]);
+    if (!djPassable(e, c.x, c.y) || djActeurEn(e, c.x, c.y)) continue;
+    var d = h ? Math.abs(c.x - h.x) + Math.abs(c.y - h.y) : 99;
+    if (d > loin) { loin = d; mieux = c; }
+  }
+  if (!mieux || loin < 2) return null;
+  k.x = mieux.x; k.y = mieux.y; k.ax = mieux.x; k.ay = mieux.y;
+  e.acteurs.push(k);
+  djDit(e, 'KECLEON vous a suivis jusqu’ici.', 'mal');
+  return k;
 }
 
 /** Ce qu'on doit au marchand, tout compris. */
@@ -5430,11 +5499,20 @@ function djVole(e) {
      * tranquillement le vol qu'on est en train de commettre. */
     c.marchand = false;
     c.k = 'ennemi';
-    c.niveau = djNiveauEquipe(e) + DJ_VOL_NIVEAUX;
+    c.niveau = DJ_KECLEON_NIV;
+    // IL JOUE DEUX FOIS PAR TOUR. Dans la ROM il est si rapide qu'on ne le distance
+    // pas ; ici la vitesse ne donne pas d'action en plus, c'est donc un champ a lui que
+    // la boucle du tour relit (`djPas`).
+    c.actions = DJ_KECLEON_ACTIONS;
     djStats(c);
     c.pv = c.pvMax;
     djApprendCharge(c.espece).then(function () { c.moves = djMovesDe(c.espece, c.niveau); });
   });
+  /* ET IL SUIT A L'ETAGE SUIVANT. Prendre l'escalier etait la parade : on volait, on
+   * courait aux marches, et la dette disparaissait avec l'etage. `e.kecleonSuit` vit sur
+   * la DESCENTE — pas sur l'etage —, donc il repart avec nous a chaque fois
+   * (`djKecleonSuit`, pose par `djPose`). */
+  e.kecleonSuit = 1;
   djDit(e, 'KECLEON A TOUT VU ! Il se jette sur vous.', 'mal');
   return true;
 }
@@ -7145,6 +7223,7 @@ function djPose(e, etage) {
     if (!djPassable(e, m.x, m.y) || djActeurEn(e, m.x, m.y)) continue;
     e.acteurs.push(m);
   }
+  djKecleonSuit(e);
   djSalleMonstre(e, etage);
   /* LE DORMEUR DE LA DESCENTE. Un seul, sur un seul etage, et seulement si l'equipe a
    * encore une place et n'en a pas deja reveille un (`e.dormeurPris`, pose par

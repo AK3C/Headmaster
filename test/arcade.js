@@ -8407,11 +8407,52 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + ' · ennemis : ' + e.acteurs.filter((z) => z.k === 'ennemi').length,
         e.acteurs.filter((z) => z.marchand).length === 0
           && e.acteurs.filter((z) => z.k === 'ennemi').length === 1);
-      ok('... de cinq niveaux au-dessus de l equipe',
-        kec.niveau + ' contre ' + ctx.djNiveauEquipe(e),
-        kec.niveau === ctx.djNiveauEquipe(e) + ctx.DJ_VOL_NIVEAUX);
+      /* AU NIVEAU 99, ET IL L'ETAIT DEJA AU COMPTOIR. Il valait le niveau de l'equipe
+       * plus cinq : 36 points de vie, six d'attaque, deux coups de Wushours et c'etait
+       * fini. Une punition qu'on encaisse en deux tours est un peage, pas une
+       * punition — et la ROM, elle, le met a 99 en permanence. */
+      ok('... au niveau 99, comme dans la ROM',
+        kec.niveau + ' · ' + kec.pvMax + ' PV · attaque ' + kec.stats.atk,
+        kec.niveau === 99 && kec.niveau === ctx.DJ_KECLEON_NIV);
+      ok('... et il joue DEUX fois par tour',
+        'actions : ' + kec.actions, kec.actions === ctx.DJ_KECLEON_ACTIONS
+          && ctx.DJ_KECLEON_ACTIONS === 2);
+      /* PRENDRE L'ESCALIER N'EFFACE PLUS LA DETTE : c'etait la parade — on volait, on
+       * courait aux marches, et l'etage suivant repartait propre. Le drapeau vit sur la
+       * DESCENTE, pas sur l'etage. */
+      ok('... et sa colere suit la descente, pas l etage',
+        'kecleonSuit : ' + e.kecleonSuit, e.kecleonSuit === 1);
       ok('... et on ne se fache qu une fois',
         'deuxieme sortie : ' + ctx.djVole(e), ctx.djVole(e) === false);
+      /* IL ARRIVE LOIN DU DEPART : sur les marches memes, deux actions par tour sur une
+       * equipe qui n'a pas encore la main ne sont plus une punition mais une embuscade. */
+      {
+        // le marchand du banc est un 'gnark' : pour la poursuite il faut la vraie fiche
+        ctx.DJ_MONDE.especes.kecleon = { n: 352, f: '', m: 'Kecleon', t: ['Normal'], r: 0,
+          s: { hp: 1, atk: 1, def: 1, spa: 1, spd: 1, spe: 8 }, e: null, b: 'foret' };
+        const h0 = ctx.djHeros(e)[0];
+        const suivi = ctx.djKecleonSuit(e);
+        ok('... il nous attend a l etage suivant, et pas sur les marches',
+          suivi ? ('niveau ' + suivi.niveau + ' · ' + suivi.actions + ' actions · a '
+            + (Math.abs(suivi.x - h0.x) + Math.abs(suivi.y - h0.y)) + ' cases') : 'personne',
+          !!suivi && suivi.niveau === 99 && suivi.actions === 2 && suivi.k === 'ennemi'
+            && Math.abs(suivi.x - h0.x) + Math.abs(suivi.y - h0.y) >= 2);
+        // ... et il revient TANT QUE la descente dure : on ne « gagne » pas contre lui
+        /* UN SEUL APPEL PAR CONTROLE : la fonction POSE un acteur, donc l'appeler une
+         * fois pour l'affichage et une fois pour le verdict, c'est en poser deux — et
+         * le second echoue, la seule salle de cette carte etant alors occupee. Le banc
+         * accusait le code d'un defaut qu'il venait de fabriquer. */
+        e.acteurs = e.acteurs.filter((z) => z !== suivi);
+        const revenu = ctx.djKecleonSuit(e);
+        ok('... et il revient meme une fois abattu : c est une consequence, pas un ennemi',
+          revenu ? 'il revient' : 'plus personne', !!revenu);
+        e.acteurs = e.acteurs.filter((z) => z !== revenu);
+        e.kecleonSuit = 0;
+        const sansVol = ctx.djKecleonSuit(e);
+        ok('... mais seulement si on a vole',
+          sansVol === null ? 'rien sans vol' : 'il vient pour rien', sansVol === null);
+        e.kecleonSuit = 1;
+      }
     }
 
     /* LES NEUTRES NE SONT LA CIBLE DE PERSONNE, et c'est un seul predicat depuis que
