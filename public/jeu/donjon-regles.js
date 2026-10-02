@@ -4184,6 +4184,12 @@ function djCourrierTournee(sv) {
     mis++;
   }
   while (boite.length > DJ_POSTE_BOITE) boite.pop();
+  /* ET ON L'ECRIT TOUT DE SUITE. Sans ca, recharger la page relivrait la meme tournee
+   * (le tirage vient du compte de retours, il est stable) mais perdrait `lu` et `pris` :
+   * un colis deja pris redeviendrait a prendre, autant de fois qu'on recharge. Meme
+   * accroche que `djSolde` — `djSauveEcrit` appartient a l'ecran, et le salon la pose
+   * aussi (`poseSauve`), donc les deux cotes gardent la tournee. */
+  if (mis && typeof djSauveEcrit === 'function') djSauveEcrit();
   return mis;
 }
 

@@ -296,6 +296,10 @@ function djSauveNeuve() {
     /* L'HEURE DU VILLAGE ET LE RITUEL — deux champs de rien du tout, declares ici parce
      * qu'un champ absent de la sauvegarde neuve est un champ qu'on oublie de relire. */
     heure: 'jour', rituel: -1,
+    /* LA BOITE AUX LETTRES, et le compte de retours de la derniere tournee. `poste: -1`
+     * et non 0 : a zero, la premiere arrivee au bourg ne declencherait rien (on n'a pas
+     * encore descendu) et la poste s'ouvrirait vide le jour ou on la decouvre. */
+    lettres: [], poste: -1,
   };
 }
 
