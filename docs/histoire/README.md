@@ -1,5 +1,10 @@
 # Le village et l'histoire — deux plans
 
+**Ce dossier** : ce fichier (le village, les vingt-neuf points, l'echelle des mechants),
+[`personnages.md`](personnages.md) (qui parle chez nous, et comment) et
+[`jeux.md`](jeux.md) (ce que raconte chacun des cinq jeux, avec les chiffres et les
+sources — **il spoile tout, Antoine ne doit rien en voir**).
+
 Deux listes relevees sur les vrais jeux (Explorateurs du Temps / des Tenebres / du Ciel) et
 rapportees a ce que notre donjon fait deja. **Rien de tout ca n'est ecrit** : ce sont des
 plans, et ils vivent ici pour qu'on n'ait pas a les refaire. A lire avant de toucher au
