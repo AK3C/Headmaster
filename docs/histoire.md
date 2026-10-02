@@ -1,0 +1,99 @@
+# Le village et l'histoire — deux plans
+
+Deux listes relevees sur les vrais jeux (Explorateurs du Temps / des Tenebres / du Ciel) et
+rapportees a ce que notre donjon fait deja. **Rien de tout ca n'est ecrit** : ce sont des
+plans, et ils vivent ici pour qu'on n'ait pas a les refaire. A lire avant de toucher au
+bourg (`djVillePose`, `DJ_BOURG_PLAN`, `DJ_BOURG_PNJ`) ou d'ouvrir le mode `histoire`.
+
+Ce que la structure reelle donne comme repere : **vingt chapitres**, un post-game, et des
+Episodes Speciaux ; chaque chapitre tient en quatre temps, et le donjon n'en est qu'un.
+
+## Ce que le bourg a aujourd'hui (2 octobre 2026)
+
+Une seule place de **31 x 17**, quatre batiments — Bazar (Kecleon), Depot (Kangaskhan),
+Poste (Pelipper), Guilde (Wigglytuff) —, une mare, une rue pavee, et **personne d'autre**.
+On ouvre un comptoir en marchant dans son tenancier ; les quatre ouvrent le meme genre de
+fenetre. Le bourg tourne sur l'horloge du donjon.
+
+## Dix points : ce qui rend leurs villages VIVANTS
+
+1. **Ce n'est pas une place, c'est un reseau de lieux.** Carrefour → Place du Tresor →
+   Guilde → Plage → la falaise ou l'on dort. On passe de l'un a l'autre **par les bords de
+   l'ecran**, et chaque lieu a UNE fonction et une ambiance. Vouloir tout tenir sur un
+   ecran est ce qui aplatit le notre.
+2. **La guilde est un interieur, et il a des etages.** La grille qui identifie a l'entree,
+   le rez avec les apprentis, le sous-sol avec le refectoire et le dortoir, le bureau du
+   maitre au fond. Y descendre est deja une petite exploration — et c'est le meme moteur
+   de carte que le reste.
+3. **Des habitants qui ne servent a rien.** Des badauds qui deambulent, se croisent,
+   s'arretent. Ils ne vendent rien et ne donnent aucune quete : ils disent une phrase qui
+   change selon le chapitre et l'heure. **C'est 80 % de la sensation de vie, et ca ne
+   demande aucune mecanique.**
+4. **Les boutiques sont des PERSONNES, pas des panneaux.** Les freres Kecleon cote a cote,
+   Kangaskhan devant son coffre, Duskull a sa banque. On leur parle, et ils repondent
+   **differemment selon ce qu'on apporte** — sac plein, ardoise impayee, premier passage.
+5. **L'heure passe.** Jour, soir, nuit : la lumiere change, les habitants rentrent,
+   certaines boutiques ferment, la guilde dort. Que le village ne soit PAS le meme a deux
+   moments suffit a lui donner une vie propre.
+6. **Le tableau des missions est un objet du decor.** Cloue au mur a l'entree de la guilde,
+   on se plante devant, et d'autres equipes font la queue. Ce n'est pas un menu qu'on
+   ouvre : c'est un endroit ou l'on va.
+7. **Un rituel qui revient.** Le matin, tout le monde se range en ligne, Cornebre fait
+   l'appel, on crie la devise, chacun part travailler. La repetition EST l'effet : c'est
+   elle qui fait exister les journees.
+8. **On a un chez-soi.** Une chambre, un lit, une vue. Aucun interet de jeu — on y dort et
+   on y parle — et c'est precisement la que se jouent les scenes du soir.
+9. **Le village grandit avec l'histoire.** Le cafe ouvre au chapitre 6, le village Shaymin
+   au post-game, la carte marque de nouveaux points. Un lieu qui apparait vaut dix lignes
+   de dialogue : **on VOIT qu'on a avance.**
+10. **Le temps du village n'est pas celui du donjon.** Pas de tour, pas de battement, pas
+    de jauge : on marche, on s'arrete, on lit. Notre bourg tourne encore sur l'horloge du
+    donjon — c'est ce qui fait qu'on s'y sent *en pause* plutot que *quelque part*.
+
+**Ordre de valeur pour commencer** : **3, 1 et 2** rapportent le plus pour le moins
+d'effort — des habitants qui deambulent, un deuxieme lieu atteignable par le bord, puis
+l'interieur de la guilde. Les points 5 et 9 ne valent que quand il y a deja du monde a
+faire rentrer le soir.
+
+## Dix points : comment leur HISTOIRE fonctionne
+
+1. **Le chapitre est l'unite, pas le donjon.** Un chapitre = une scene au village → un
+   donjon → un combat ou une revelation → une scene du soir. Le donjon n'est qu'un des
+   quatre temps ; chez nous la descente est tout, il manque l'avant et l'apres.
+2. **Tout passe par la meme boite de dialogue.** Portrait a gauche, nom, texte page par
+   page, on avance en tapant. Aucune cinematique : les scenes sont jouees par des Pokemon
+   qui entrent, parlent et sortent sur une carte normale. **On a deja exactement ca**
+   (`djBullePose` : pages, portraits, choix) — la brique centrale est ecrite.
+3. **Le hub est le theatre.** La Guilde EST le decor narratif : memes lieux, memes PNJ aux
+   memes places, et c'est leur dialogue qui change selon l'avancement. Un chapitre doit
+   surtout changer **ce que disent les habitants**, pas le decor.
+4. **Le rythme est une journee.** Reveil, briefing, travail, repas, nuit — et la nuit porte
+   toujours une scene courte : le partenaire doute, le heros reve. C'est ce battement qui
+   donne l'impression d'une vie, pas la longueur du texte.
+5. **Le heros est muet, le partenaire parle.** Toute l'emotion passe par le second
+   personnage. Chez nous, le partenaire narratif doit etre **le Pokemon de la place 2**,
+   quel que soit qui le tient (un joueur, le clavier, la machine).
+6. **La progression est UNE seule variable.** Un numero de chapitre, et tout en decoule :
+   dialogues, lieux ouverts, donjons accessibles. Rien n'est debloque separement. Chez
+   nous : un champ dans la sauvegarde, a cote du palier — et qui traverse `sauvePropre`
+   du salon, sinon la premiere partie en ligne l'efface.
+7. **Les donjons d'histoire sont scenarises, pas aleatoires.** Meme generateur, mais
+   longueur fixe, gardien impose, equipe imposee (pas de recrutement pendant l'histoire),
+   et une scene obligatoire a l'arrivee. C'est exactement notre arene : il suffit que le
+   chapitre dise QUI y attend.
+8. **Echouer ne fait pas reculer l'histoire.** On perd l'argent et le sac, on rentre au
+   village, le chapitre reste au meme point. C'est deja notre regle de chute : compatible
+   telle quelle.
+9. **Les missions optionnelles vivent A COTE.** Le tableau tourne en parallele et sert a
+   monter de niveau entre deux chapitres. Il ne faut surtout pas les melanger : l'histoire
+   ne se prend pas au tableau.
+10. **Les scenes sont des DONNEES, pas du code.** Un chapitre est une liste de pas :
+    « parler, deplacer tel PNJ, ouvrir tel donjon, attendre la victoire, parler ». Ecrit
+    comme une table lisible (un fichier par chapitre), on en ajoute dix sans toucher au
+    moteur — et le salon les joue sans une ligne de reseau en plus, puisque la bulle voyage
+    deja dans le bulletin.
+
+Deux contraintes a garder en tete le jour ou l'on s'y met : la cartouche **Histoire**
+existe deja comme second mode (`DJ_MODE`), donc la place est prete ; et le point dur sera
+le jeu **a deux** — une scene qui attend une reponse doit dire QUI repond, exactement comme
+la bulle le fait deja avec `choix.joueur`.
