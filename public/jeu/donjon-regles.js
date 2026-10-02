@@ -3548,6 +3548,23 @@ var DJ_VILLE_BADAUDS = [
   { id: 'chatot', dit: 'Un explorateur se lève TÔT. Notez-le quelque part.' },
 ];
 
+/* RACAILLOU, ET IL EST TOUJOURS LA. Les quatre badauds sont tires au sort a chaque
+ * arrivee ; lui est une FIGURE du bourg — on le reconnait, on sait ou le trouver, et
+ * c'est la difference entre « des gens » et « des habitants ».
+ *
+ * IL EST SOCIABLE, ET CA NE SE DIT PAS DANS UNE BULLE : ca se VOIT. Un badaud ordinaire
+ * suit un trace pose a la naissance du lieu ; lui choisit un habitant, va le voir,
+ * s'arrete le temps d'une conversation, puis repart vers QUELQU'UN D'AUTRE. Sa
+ * destination est toujours quelqu'un — c'est tout ce qu'il faut, et ca ne coute ni
+ * animation ni bulle au-dessus de la tete. */
+var DJ_VILLE_SOCIABLE = {
+  id: 'geodude',
+  dit: 'Salut, toi ! Je fais le tour, je dis bonjour à tout le monde.',
+  seul: 'Y a personne dehors… Bon ! Tu tombes bien, alors.',
+  cause: 'Je disais justement à %s que c’est une belle journée.',
+};
+var DJ_VILLE_CAUSE = 3;      // ce qu'il reste plante a discuter avant de repartir
+
 /** CE QUE DIT L'HORLOGE DU VILLAGE. Trois moments, pas vingt-quatre heures : c'est ce
  *  qu'on peut DESSINER et ce qu'on peut jouer. Il est pose sur la PARTIE et non lu a
  *  chaque image — sinon les deux ecrans d'une partie a deux ne seraient pas au meme
@@ -3815,6 +3832,21 @@ function djVillePose(e, sv, nom, arrivee) {
     }
   }
   var alea = djGraine((sv && sv.descentes ? sv.descentes : 0) * 7919 + w * 31 + h);
+  /* LE SOCIABLE EN PREMIER, ET IL N'EST PAS TIRE AU SORT. Il ne compte pas non plus dans
+   * les quatre : c'est un habitant de plus, pas un habitant a la place d'un autre. La
+   * nuit il est encore dehors — celui qui parle a tout le monde est le dernier a rentrer. */
+  if (lieu.dehors && libres.length) {
+    var qs = libres.splice(Math.floor(alea() * libres.length), 1)[0];
+    var rb = djActeur(DJ_VILLE_SOCIABLE.id, 15, 'pnj', 0);
+    if (rb) {
+      rb.badaud = 1; rb.social = 1;
+      rb.dit = DJ_VILLE_SOCIABLE.dit;
+      rb.x = qs.x; rb.y = qs.y; rb.ax = qs.x; rb.ay = qs.y;
+      rb.pv = rb.pvMax;
+      rb.etape = 0; rb.sens = 1; rb.halte = 0; rb.bloque = 0; rb.phase = 0;
+      e.acteurs.push(rb);
+    }
+  }
   for (var k = 0; k < combien && libres.length; k++) {
     var q = libres.splice(Math.floor(alea() * libres.length), 1)[0];
     var f = DJ_VILLE_BADAUDS[(k + Math.floor(alea() * DJ_VILLE_BADAUDS.length))
@@ -3958,11 +3990,15 @@ function djVilleRoute(e, depart, alea) {
 function djVilleBadauds(e) {
   var tour = e.villeTic || 0;
   (e.acteurs || []).forEach(function (a) {
-    if (!a || !a.badaud || !a.route || a.route.length < 2) return;
+    if (!a || !a.badaud) return;
     /* IL VA DOUCEMENT, ET CHACUN SUR SON PIED : sans la phase, les quatre badauds de la
      * place avancent au meme tour, tous ensemble — un defile, pas une place. */
     if (((tour + (a.phase || 0)) % DJ_VILLE_PAS) !== 0) return;
     if (a.halte > 0) { a.halte--; return; }
+    /* LE SOCIABLE N'A PAS DE ROUTE — il a des gens (`djVilleSocial`). Ce garde-la vivait
+     * sur la meme ligne que `badaud`, donc il le rejetait avant meme d'arriver ici. */
+    if (a.social) { djVilleSocial(e, a); return; }
+    if (!a.route || a.route.length < 2) return;
     var i = (a.etape || 0) + (a.sens || 1);
     if (i < 0 || i >= a.route.length) {
       /* AU BOUT, ON SE RETOURNE ET ON SOUFFLE. Sans la halte, le badaud rebondit sur
@@ -3986,6 +4022,69 @@ function djVilleBadauds(e) {
     a.x = c[0]; a.y = c[1];
     a.etape = i;
   });
+}
+
+/**
+ * QUI IL VA VOIR — le plus proche des habitants, SAUF celui qu'il vient de quitter.
+ *
+ * L'exclusion n'est pas un detail : sans elle, Racaillou fait l'aller-retour entre les
+ * deux memes voisins et l'on voit une bille, pas un bavard. Mais s'il ne reste QUE
+ * celui-la, on y retourne — un sociable immobile au milieu de la place serait pire que
+ * deux habitants qui se reparlent.
+ */
+function djVilleCauseur(e, a) {
+  var cherche = function (sauf) {
+    var mieux = null, d0 = Infinity;
+    (e.acteurs || []).forEach(function (q) {
+      if (!q || q === a || (!q.badaud && !q.pnj)) return;
+      if (sauf && q.espece === sauf) return;
+      var d = Math.abs(q.x - a.x) + Math.abs(q.y - a.y);
+      if (d < d0) { d0 = d; mieux = q; }
+    });
+    return mieux;
+  };
+  return cherche(a.cause) || cherche(null);
+}
+
+/**
+ * UN PAS DE RACAILLOU — vers quelqu'un, jamais le long d'un trace.
+ *
+ * Arrive a cote de son interlocuteur, il s'arrete le temps d'une conversation
+ * (`DJ_VILLE_CAUSE`), et sa phrase NOMME celui a qui il vient de parler : c'est ce qui
+ * fait croire a une conversation qu'on n'a pas ecrite. Puis il repart vers un autre.
+ *
+ * ON NE CHERCHE PAS DE CHEMIN. Une place est ouverte ; un habitant qui contournerait une
+ * maison en quatre coups calcules se lirait comme un calcul. Il pousse sur l'axe ou
+ * l'ecart est le plus grand, prend l'autre axe quand c'est bouche, et change
+ * d'interlocuteur quand les deux le sont.
+ */
+function djVilleSocial(e, a) {
+  var cible = djVilleCauseur(e, a);
+  if (!cible) { a.dit = DJ_VILLE_SOCIABLE.seul; return; }
+  var sg = function (n) { return n > 0 ? 1 : (n < 0 ? -1 : 0); };
+  var dx = cible.x - a.x, dy = cible.y - a.y;
+  if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+    a.dir = djLigne(dx, dy);
+    a.halte = DJ_VILLE_CAUSE;
+    a.cause = cible.espece;
+    a.dit = DJ_VILLE_SOCIABLE.cause.replace('%s', cible.nom || 'quelqu’un');
+    return;
+  }
+  var essais = Math.abs(dx) >= Math.abs(dy)
+    ? [[sg(dx), 0], [0, sg(dy)]]
+    : [[0, sg(dy)], [sg(dx), 0]];
+  for (var i = 0; i < essais.length; i++) {
+    var ex = essais[i][0], ey = essais[i][1];
+    if (!ex && !ey) continue;
+    var nx = a.x + ex, ny = a.y + ey;
+    if (!djVilleMarchable(e, nx, ny) || djActeurEn(e, nx, ny)) continue;
+    a.ax = a.x; a.ay = a.y; a.at = Date.now();
+    a.dir = djLigne(ex, ey);
+    a.x = nx; a.y = ny;
+    a.dit = DJ_VILLE_SOCIABLE.dit;
+    return;
+  }
+  a.cause = cible.espece;      // bouche des deux cotes : il ira voir quelqu'un d'autre
 }
 
 /**

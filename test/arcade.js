@@ -1635,7 +1635,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
          * hasard a chaque tour, une case sur deux : vu de l'ecran, des billes qui
          * tremblent sur place plutot que des habitants qui vaquent. */
         {
-          const bds = (v2.acteurs || []).filter((a) => a.badaud);
+          /* RACAILLOU N'EST PAS DE CEUX-LA : il n'a pas de route, il a des gens. Il a son
+           * propre bloc juste en dessous. */
+          const bds = (v2.acteurs || []).filter((a) => a.badaud && !a.social);
           ok('... chacun a une route tracee a l avance',
             bds.map((b) => (b.route || []).length + ' cases').join(' · '),
             bds.every((b) => b.route && b.route.length >= 2));
@@ -1705,6 +1707,44 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           ok('... arrive au bout, il fait demi-tour et marque une halte',
             'sens ' + b0.sens + ', halte ' + b0.halte,
             b0.sens === -1 && b0.halte === ctx.DJ_VILLE_HALTE);
+        }
+
+        /* RACAILLOU, LA FIGURE DU BOURG. Il n'est pas tire au sort, il n'a pas de route,
+         * et sa destination est toujours QUELQU'UN : c'est tout ce qui le rend sociable,
+         * donc c'est tout ce qu'il y a a verifier. */
+        {
+          const soc = (v2.acteurs || []).filter((a) => a.social);
+          ok('racaillou est sur la place, en plus des badauds tires au sort',
+            soc.map((a) => a.espece + ' en ' + a.x + ',' + a.y).join(' · ') || 'absent',
+            soc.length === 1 && soc[0].espece === ctx.DJ_VILLE_SOCIABLE.id && !!soc[0].badaud);
+          const r0 = soc[0];
+          ok('... et il n a pas de route : il suit les gens, pas un trace',
+            r0.route ? r0.route.length + ' cases' : 'aucune route', !r0.route);
+          const vise = ctx.djVilleCauseur(v2, r0);
+          ok('... sa destination est toujours quelqu un',
+            vise ? vise.nom + ' a ' + (Math.abs(vise.x - r0.x) + Math.abs(vise.y - r0.y)) + ' cases' : 'personne',
+            !!vise);
+          let bouges = 0, arrets = 0, colle = 0;
+          for (let t = 1; t <= 24; t++) {
+            v2.villeTic = t;
+            const ax = r0.x, ay = r0.y;
+            ctx.djVilleBadauds(v2);
+            if (r0.x !== ax || r0.y !== ay) bouges++;
+            if (r0.halte > 0) {
+              arrets++;
+              if ((v2.acteurs || []).some((q) => q !== r0 && (q.badaud || q.pnj)
+                && Math.abs(q.x - r0.x) <= 1 && Math.abs(q.y - r0.y) <= 1)) colle++;
+            }
+          }
+          ok('... il marche vers les gens, et ne s arrete qu une fois colle a quelqu un',
+            bouges + ' pas en 24 crans · ' + arrets + ' crans de conversation, dont ' + colle + ' a cote de quelqu un',
+            bouges > 0 && (arrets === 0 || colle > 0));
+          /* SA PHRASE NOMME CELUI A QUI IL VIENT DE PARLER : c'est ce qui fait croire a
+           * une conversation qu'on n'a pas ecrite. */
+          const ami = (v2.acteurs || []).filter((q) => q.espece === r0.cause)[0];
+          ok('... et quand il cause, il dit avec QUI',
+            r0.dit || 'rien',
+            !r0.cause || (!!ami && (r0.dit || '').indexOf(ami.nom) >= 0));
         }
 
         /* ON PASSE PAR UNE PORTE EN MARCHANT DEDANS, et l'on arrive sur la case NOMMEE

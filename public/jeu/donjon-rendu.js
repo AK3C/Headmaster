@@ -5358,7 +5358,7 @@ function djTrioRend() {
  *   djChoixQui(n)   ce qui est ecrit sous le portrait (« JOUEUR 2 · FLECHES », « TON AMI »)
  *   djPalierInfo()  ou l'on en est : palier, premier et dernier etage, especes possedees
  */
-var DJ_CHOIX = { 1: 'pikachu', 2: 'kubfu' };
+var DJ_CHOIX = { 1: 'kubfu', 2: 'squirtle' };
 
 /* LA VEDETTE QUE REMPLIT UN TAP SUR LA GRILLE. Elle vaut 1 par defaut — le stylet pose
  * la marque du joueur 1, les fleches celle du joueur 2, c'est le partage d'origine. Mais
@@ -5400,8 +5400,10 @@ function djCrawler() { return typeof DJ_MODE === 'undefined' || DJ_MODE === 'cra
  * types sont repartis autant que les favoris le permettent : Feu, Eau et Plante
  * reviennent, l'Electrik et le Combat sont les deux imposes.
  */
+/* PIKACHU N'EST PLUS DE LA LISTE (2 octobre 2026) : il etait le visage de la serie, pas
+ * un profil de jeu — et une grille de depart doit faire CHOISIR. Les trois de la poche
+ * neuve sont desormais trois profils : un cogneur rapide, un encaisseur, un mur. */
 var DJ_STARTERS = [
-  'pikachu',     // le visage de la serie
   'charmander',  // G1 — Salameche
   'squirtle',    // G1 — Carapuce
   'totodile',    // G2 — Kaiminus

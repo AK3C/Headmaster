@@ -270,14 +270,18 @@ var DJ_SAUVE = null;
 function djSauveNeuve() {
   return {
     palier: 1, finis: 0,
-    /* TROIS DANS LA POCHE AU DEPART. On en avait deux — Pikachu et Wushours —, et le
-     * reste se gagne en descendant : un Pokemon devient jouable apres l'avoir endormi,
-     * reveille et ramene en BOUCLANT le donjon. Carapuce entre dans ce premier carre
-     * parce qu'il manquait un profil ENCAISSEUR a cote des deux rapides : il a la plus
-     * grosse reserve de vie des douze cartes (30 de base contre 20) pour une attaque de
-     * starter. Les trois premieres parties se jouent avec ces trois-la. */
-    equipe: { pikachu: { n: 5, xp: 0 }, kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 } },
-    choix: { 1: 'pikachu', 2: 'kubfu' },
+    /* TROIS DANS LA POCHE AU DEPART — Wushours, Carapuce, Goinfrex (2 octobre 2026).
+     * Le reste se gagne en descendant : un Pokemon devient jouable apres l'avoir
+     * endormi, reveille et ramene en BOUCLANT le donjon.
+     *
+     * PIKACHU EN EST SORTI, et ce n'est pas une punition : il etait le visage de la
+     * serie, pas un profil. Les trois qui restent en sont trois — un cogneur rapide
+     * (Wushours), un encaisseur (Carapuce, la plus grosse reserve de vie des douze
+     * cartes), et un mur lent (Goinfrex) —, et c'est ce qui fait qu'on CHOISIT au lieu
+     * de prendre le premier. Goinfrex etait deja jouable comme espece du troisieme
+     * joueur : il entre maintenant dans la poche de depart. */
+    equipe: { kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 }, munchlax: { n: 5, xp: 0 } },
+    choix: { 1: 'kubfu', 2: 'squirtle' },
     /* LES TROIS CHAMPS DU HUB, ecrits ici meme vides : `argent` et `sac` existaient deja
      * (`djSolde` les pose), mais ne figuraient dans AUCUNE des deux fonctions de
      * sauvegarde — donc `djSauveLit` les jetait, et une descente bouclee avec 900 P
