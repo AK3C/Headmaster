@@ -5653,6 +5653,7 @@ function djHubSauve() { return null; }
 var DJ_VILLE = '';        // '' = ferme ; sinon l'onglet : 'boutique' | 'stock'
 var DJ_VILLE_DIT = '';    // le dernier mot du comptoir — un refus doit se LIRE
 var DJ_VILLE_VEND = false; // dans le stockage : ranger, ou vendre
+var DJ_LETTRE = -1;       // a la poste : la lettre ouverte, -1 = la boite
 
 /** LES COMPTOIRS. Le tableau des missions (objectif 8) s'ajoutera ici et nulle part
  *  ailleurs : `djVilleOnglets` et `djVilleRend` lisent cette liste, et le panneau
@@ -5671,6 +5672,9 @@ var DJ_VILLE_VEND = false; // dans le stockage : ranger, ou vendre
  */
 function djVilleComptoirs() {
   var l = [{ cle: 'boutique', nom: 'BOUTIQUE' }, { cle: 'stock', nom: 'STOCKAGE' }];
+  /* LA POSTE. Elle a pris la place des missions chez Bequipan — le tableau de la guilde
+   * les porte —, et elle garde le meme rang dans la table : c'est la meme maison. */
+  l.push({ cle: 'courrier', nom: 'COURRIER' });
   if (typeof djMissionsRend === 'function') l.push({ cle: 'missions', nom: 'MISSIONS' });
   // LA GUILDE EN DERNIER, parce qu'elle est la SORTIE : on fait ses courses, on prend
   // ses missions, puis on part.
@@ -5706,6 +5710,9 @@ function djVilleOuvre(cle) {
   DJ_VILLE = cle || 'boutique';
   DJ_VILLE_DIT = '';
   DJ_VILLE_VEND = false;
+  // ON ENTRE SUR LA BOITE, pas sur la derniere lettre lue : rouvrir la poste et tomber
+  // sur une enveloppe deja decachetee donne l'impression qu'il n'y a rien d'autre.
+  DJ_LETTRE = -1;
   djVilleRend();
 }
 
@@ -5713,6 +5720,7 @@ function djVilleFerme() {
   if (!DJ_VILLE) return;
   DJ_VILLE = '';
   DJ_VILLE_SRC = '';
+  DJ_LETTRE = -1;
   /* REFERMER EST UN GESTE, pas un etat d'ecran — des lors qu'on a marche dans un
    * comptoir pour l'ouvrir. Sans ca, `e.comptoir` resterait pose cote regles : la
    * fenetre se rouvrirait a l'image suivante (`djVilleSuit` la retrouve), et en ligne
@@ -5770,7 +5778,10 @@ function djHubRend() {
     var n = o.cle === 'stock' ? (djHubStock(sv).length + '/' + DJ_STOCK_CASES)
       // ... et celui du carnet sur le bouton MISSIONS, meme raison : « MISSIONS 2/3 » dit
       // qu'il reste une place sans qu'on ouvre le comptoir pour le decouvrir.
-      : o.cle === 'missions' ? (djMissionsPrises(sv).length + '/' + DJ_MISSION_PORTE) : '';
+      : o.cle === 'missions' ? (djMissionsPrises(sv).length + '/' + DJ_MISSION_PORTE)
+        /* ET LE NOMBRE DE LETTRES NON OUVERTES sur le bouton COURRIER. C'est le seul
+         * chiffre qui donne envie d'ouvrir une fenetre : rien a signaler, rien a lire. */
+        : o.cle === 'courrier' ? (djCourrierNeufs(sv) ? String(djCourrierNeufs(sv)) : '') : '';
     b.textContent = o.nom;
     if (n) {
       var i = document.createElement('i');
@@ -6055,6 +6066,7 @@ function djVilleRend() {
     boite.textContent = '';
     if (DJ_VILLE === 'boutique') djVilleBoutique(boite, sv);
     else if (DJ_VILLE === 'stock') djVilleStock(boite, sv);
+    else if (DJ_VILLE === 'courrier') djCourrierRend(boite, sv);
     else if (DJ_VILLE === 'depart') djDepartRend(boite, sv);
     else if (typeof djMissionsRend === 'function') djMissionsRend(boite, sv);
   }
@@ -6063,6 +6075,158 @@ function djVilleRend() {
     dit.textContent = DJ_VILLE_DIT;
     if (dit.classList) dit.classList.toggle('on', !!DJ_VILLE_DIT);
   }
+}
+
+/* ========================================================= LA POSTE ===
+ *
+ * Le comptoir de Bequipan. Il tenait les missions ; le tableau de la guilde les tient, et
+ * lui distribue le courrier — une anecdote VRAIE sur un Pokemon, parfois un colis.
+ *
+ * DEUX ECRANS DANS LE MEME PANNEAU, et c'est une boite aux lettres : la BOITE (une ligne
+ * par enveloppe, l'expediteur et le sujet) puis, quand on en tape une, LA LETTRE en
+ * entier. Pas deux fenetres — on reste chez le facteur, on repose l'enveloppe et l'on
+ * prend la suivante.
+ *
+ * LE TEXTE N'EST PAS DE NOUS : il vient de `lib/courrier.json`, releve sur Poképédia et
+ * le Pokedex officiel, et la SOURCE est ecrite sous la lettre. C'est tout ce qui separe
+ * une anecdote d'une rumeur, et c'est pour ca qu'elle y est.
+ */
+function djCourrierRend(boite, sv) {
+  if (!boite || !sv) return;
+  var lettres = djCourrierBoite(sv);
+  /* LA POSTE PEUT ETRE MUETTE UNE SECONDE : le relevé se demande en meme temps que le
+   * monde et sans bloquer (50 ko). Le dire valait mieux qu'une boite vide, qu'on aurait
+   * lue comme « rien pour moi ». */
+  if (!djCourrierPret()) {
+    var att = document.createElement('div');
+    att.className = 'rien';
+    att.textContent = 'la tournée arrive…';
+    boite.appendChild(att);
+    return;
+  }
+  if (DJ_LETTRE >= 0 && lettres[DJ_LETTRE]) { djLettreRend(boite, sv, DJ_LETTRE); return; }
+  var neufs = djCourrierNeufs(sv);
+  var titre = document.createElement('div');
+  titre.className = 't';
+  titre.textContent = 'BOÎTE  ·  ' + (neufs ? neufs + ' NON LUE(S)' : 'TOUT EST LU');
+  boite.appendChild(titre);
+  if (!lettres.length) {
+    var rien = document.createElement('div');
+    rien.className = 'rien';
+    rien.textContent = 'rien pour vous — la tournée passe après chaque descente';
+    boite.appendChild(rien);
+    return;
+  }
+  lettres.forEach(function (l, i) {
+    var r = document.createElement('div');
+    r.className = 'rang';
+    if (r.style) r.style.setProperty('--o', DJ_LETTRE_COL[l.k] || '#4a8fd6');
+    var g = document.createElement('div');
+    g.className = 'g';
+    var n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = 'De ' + djLettreDe(l);
+    var d = document.createElement('span');
+    d.className = 'd';
+    d.textContent = djLettreSujet(l);
+    g.append(n, d);
+    r.appendChild(g);
+    /* UN COLIS SE VOIT DE LA BOITE. Sans cette pastille, un cadeau attendrait au fond
+     * d'une lettre qu'on n'ouvrira pas — on ne relit pas son courrier. */
+    if (l.don && !l.pris) {
+      var c = document.createElement('i');
+      c.className = 'p fait';
+      c.textContent = 'COLIS';
+      r.appendChild(c);
+    }
+    if (!l.lu) {
+      var p = document.createElement('i');
+      p.className = 'p neuf';
+      p.textContent = 'NEUF';
+      r.appendChild(p);
+    }
+    r.appendChild(djVilleBouton(l.lu ? 'RELIRE' : 'OUVRIR', l.lu ? '' : 'achat',
+      (function (k) {
+        return function () {
+          DJ_LETTRE = k;
+          /* OUVRIR EST UN GESTE DE LA REGLE — donc il passe par l'arbitre en ligne, comme
+           * un achat : la boite appartient a l'equipe, et l'ami doit voir que la lettre
+           * est lue. */
+          djHubAgit({ quoi: 'lettre', i: k }, function () {
+            return { ok: djLettreOuvre(sv, k), dit: '' };
+          });
+          djVilleRend();
+        };
+      }(i))));
+    boite.appendChild(r);
+  });
+}
+
+/** LA COULEUR D'UNE SORTE DE LETTRE. Quatre sortes, quatre liserés : on reconnait une
+ *  fiche chiffree d'une etymologie sans lire le sujet. */
+var DJ_LETTRE_COL = { dex: '#4a8fd6', ety: '#c9a227', sexe: '#d4557f', fiche: '#6fbf5a' };
+
+/** UNE LETTRE OUVERTE. L'expediteur avec son portrait, le texte EN ENTIER — c'est la
+ *  seule chose qu'on vient lire, donc elle ne se tronque pas —, la source dessous, et le
+ *  colis s'il y en a un. */
+function djLettreRend(boite, sv, i) {
+  var l = djCourrierBoite(sv)[i];
+  if (!l) { DJ_LETTRE = -1; return; }
+  var t = document.createElement('div');
+  t.className = 't';
+  t.textContent = 'LETTRE  ·  ' + (i + 1) + '/' + djCourrierBoite(sv).length;
+  boite.appendChild(t);
+  var d = document.createElement('div');
+  d.className = 'lettre';
+  if (d.style) d.style.setProperty('--o', DJ_LETTRE_COL[l.k] || '#4a8fd6');
+  /* LE VISAGE DE L'EXPEDITEUR. Le dex du monde donne le numero et le dossier de forme
+   * (`djFiche`), le relevé du courrier ne porte que le numero : c'est la meme route de
+   * portrait que partout ailleurs, on n'en fabrique pas une deuxieme. */
+  var f = (typeof djFiche === 'function' && l.de) ? djFiche(l.de) : null;
+  if (f && f.n) {
+    var im = document.createElement('img');
+    im.className = 'face';
+    im.alt = '';
+    im.src = djPortrait(f.n, f.f, 0);
+    im.onerror = function () { im.remove(); };
+    d.appendChild(im);
+  }
+  var de = document.createElement('b');
+  de.className = 'de';
+  de.textContent = 'De ' + djLettreDe(l);
+  d.appendChild(de);
+  var su = document.createElement('i');
+  su.className = 'su';
+  su.textContent = djLettreSujet(l);
+  d.appendChild(su);
+  var co = document.createElement('p');
+  co.className = 'txt';
+  co.textContent = djLettreTexte(l);
+  d.appendChild(co);
+  var sr = document.createElement('i');
+  sr.className = 'src';
+  sr.textContent = djLettreSource(l);
+  d.appendChild(sr);
+  boite.appendChild(d);
+  if (l.don && !l.pris) {
+    var o = { t: l.don };
+    boite.appendChild(djVilleRang(o, [djVilleBouton('PRENDRE', 'achat', function () {
+      djHubAgit({ quoi: 'colis', i: i }, function () { return djColisPrend(sv, i); });
+      djVilleRend();
+    })]));
+  }
+  var r = document.createElement('div');
+  r.className = 'rang';
+  if (r.style) r.style.setProperty('--o', '#5b6b83');
+  var g2 = document.createElement('div');
+  g2.className = 'g';
+  var n2 = document.createElement('span');
+  n2.className = 'n';
+  n2.textContent = 'Reposer l’enveloppe';
+  g2.appendChild(n2);
+  r.appendChild(g2);
+  r.appendChild(djVilleBouton('BOÎTE', '', function () { DJ_LETTRE = -1; djVilleRend(); }));
+  boite.appendChild(r);
 }
 
 /* ================================================ LE TABLEAU DES MISSIONS ===
