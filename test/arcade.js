@@ -1545,6 +1545,92 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           (v2.acteurs || []).filter((a) => a.badaud).map((a) => a.espece).join(',') || 'personne',
           (v2.acteurs || []).filter((a) => a.badaud).length >= 2);
 
+        /* ON PARLE A TOUT LE MONDE — ET SEULS LES VRAIS JOUEURS PARLENT.
+         *
+         * Les badauds etaient MUETS : le garde de `djVilleAborde` exigeait `pnj`, qu'un
+         * badaud n'a jamais, et son propre bloc trois lignes plus bas etait donc
+         * inatteignable. Et le pas de la MACHINE ne doit rien ouvrir : le partenaire
+         * colle au heros, dans une place peuplee il bute sans arret dans quelqu'un.
+         * Le critere n'est pas qui marche, c'est qui a DECIDE (`choix.ia`). */
+        {
+          const bd = (v2.acteurs || []).filter((a) => a.badaud)[0];
+          const h1 = ctx.djJoueur(1);
+          v2.bulle = null;
+          ctx.djVilleAborde(v2, h1, bd);
+          ok('on parle a un badaud, et il repond',
+            (v2.bulle && (v2.bulle.pages || [])[0] || 'rien').slice(0, 34),
+            !!(v2.bulle && v2.bulle.pages && v2.bulle.pages.length));
+
+          // LE MEME PAS, DECIDE PAR LA MACHINE : aucune bulle.
+          v2.bulle = null;
+          /* ON LE POSE SUR UNE CASE VOISINE VRAIMENT LIBRE : la premiere version le
+           * mettait a droite du heros, c'est-a-dire sur le panneau d'arrivee — et
+           * `djAgit` lit l'ecriteau avant de regarder qui se tient la. Le banc
+           * mesurait donc le panneau en croyant mesurer le badaud. */
+          let vd = null;
+          for (const d of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1]]) {
+            const cx = h1.x + d[0], cy = h1.y + d[1];
+            if (!ctx.djPassable(v2, cx, cy)) continue;
+            if ((v2.mots || {})[cx + ',' + cy] || (v2.portes || {})[cx + ',' + cy]) continue;
+            if (ctx.djActeurEn(v2, cx, cy)) continue;
+            vd = d; break;
+          }
+          bd.x = h1.x + vd[0]; bd.y = h1.y + vd[1]; bd.ax = bd.x; bd.ay = bd.y;
+          ctx.djAgit(v2, h1, { t: 'pas', dx: vd[0], dy: vd[1], ia: 1 });
+          ok('... mais le pas de la machine n ouvre rien',
+            v2.bulle ? 'une bulle s est ouverte' : 'rien ne s ouvre',
+            !v2.bulle);
+          // ... et le meme pas, decide par une personne, parle
+          v2.bulle = null;
+          ctx.djAgit(v2, h1, { t: 'pas', dx: vd[0], dy: vd[1] });
+          ok('... et le pas d un joueur, lui, parle',
+            (v2.bulle && (v2.bulle.pages || [])[0] || 'rien').slice(0, 34),
+            !!(v2.bulle && v2.bulle.pages));
+          // tout ce que `djPartenaire` rend porte la marque, ou qu'il soit assis
+          const co = ctx.djJoueur(2) || h1;
+          const vu = ctx.djPartenaire(v2, co);
+          ok('... et la machine marque TOUT ce qu elle decide',
+            JSON.stringify(vu), !!(vu && vu.ia === 1));
+        }
+
+        /* LE DECOR : chaque signe du plan pose un motif. Deux familles, et la
+         * difference n'est pas decorative — on marche sur l'herbe, on contourne un
+         * arbre. Les durs ne sont PAS des murs : `djBlocDe` suit la pierre pour trouver
+         * les batiments, et un arbre isole pris pour une maison recevrait un toit. */
+        {
+          const types = {};
+          Object.keys(v2.deco || {}).forEach((k) => { types[v2.deco[k]] = (types[v2.deco[k]] || 0) + 1; });
+          ok('la place a du decor, et de plusieurs sortes',
+            Object.keys(types).map((t) => t + ' x' + types[t]).join(' · ') || 'rien',
+            Object.keys(types).length >= 6);
+          const dur = Object.keys(v2.deco).filter((k) => ctx.DJ_VILLE_DUR[v2.deco[k]]);
+          ok('... on contourne un arbre, on marche sur l herbe',
+            dur.length + ' obstacles, ' + (Object.keys(v2.deco).length - dur.length) + ' cases ou l on marche',
+            dur.length >= 3 && dur.every((k) => {
+              const c = k.split(',');
+              return ctx.djPassable(v2, +c[0], +c[1]) === false;
+            }));
+          ok('... et aucun n est un MUR (il deviendrait une maison)',
+            'murs du plan : ' + dur.filter((k) => {
+              const c = k.split(',');
+              return !ctx.djLibre(v2.carte, +c[0], +c[1]);
+            }).length,
+            dur.every((k) => {
+              const c = k.split(',');
+              return ctx.djLibre(v2.carte, +c[0], +c[1]) === true;
+            }));
+          // UN PANNEAU SE LIT EN MARCHANT DEDANS : il doit donc rester PASSABLE, sinon
+          // le pas s'arrete avant d'arriver au texte (`djAgit` teste la passabilite en
+          // premier).
+          const pan = Object.keys(v2.mots || {});
+          ok('... un panneau porte un texte et reste passable',
+            pan.length + ' panneau(x) : ' + pan.map((k) => (v2.mots[k] || '').slice(0, 18)).join(' | '),
+            pan.length >= 2 && pan.every((k) => {
+              const c = k.split(',');
+              return ctx.djPassable(v2, +c[0], +c[1]) === true && v2.mots[k];
+            }));
+        }
+
         /* ILS ONT UNE ROUTE, ET ILS LA SUIVENT LENTEMENT. Ils tiraient une direction au
          * hasard a chaque tour, une case sur deux : vu de l'ecran, des billes qui
          * tremblent sur place plutot que des habitants qui vaquent. */

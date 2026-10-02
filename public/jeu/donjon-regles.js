@@ -1322,6 +1322,12 @@ function djAgit(e, a, choix) {
       var pt = e.portes && e.portes[nx + ',' + ny];
       if (pt) { djVilleVa(e, pt); return; }
       if (e.lits && e.lits.has(nx + ',' + ny)) { djVilleDort(e); return; }
+      if (e.mots && e.mots[nx + ',' + ny]) {
+        /* UN PANNEAU SE LIT EN MARCHANT DEDANS. Meme geste que le tableau des missions,
+         * que le comptoir et que le dormeur : le village entier s'utilise au pas. */
+        djDit(e, e.mots[nx + ',' + ny], '');
+        return;
+      }
       if (e.tableau && e.tableau.has(nx + ',' + ny)) {
         e.comptoir = { quoi: 'missions', joueur: a.joueur || 1, nom: 'TABLEAU DES MISSIONS',
           num: 0, t0: Date.now() };
@@ -1342,7 +1348,16 @@ function djAgit(e, a, choix) {
        * s'abordent en marchant dedans — pas en visant un bouton qui flotterait au-dessus
        * de leur tete. Quatrieme usage de la meme regle ; c'est ce qui fait qu'elle se
        * devine sans qu'on l'explique. */
-      if (la.pnj || la.badaud) { djVilleAborde(e, a, la); return; }
+      if (la.pnj || la.badaud) {
+        /* ET C'EST UN GESTE DE JOUEUR, PAS DE MACHINE. Le coequipier tenu par l'IA suit
+         * le heros de pres ; dans une place peuplee il bute sans arret dans quelqu'un,
+         * et chaque bute ouvrait une bulle que PERSONNE n'avait demandee — on lisait le
+         * bonjour de Keunotor parce que la machine avait vise la case d'a cote. Parler
+         * est une intention : seul un siege tenu par une personne en a une. */
+        if (choix.ia) return;
+        djVilleAborde(e, a, la);
+        return;
+      }
       /* ON NE TRAVERSE PAS : marcher dans un ennemi, c'est le frapper — de l'ATTAQUE
        * NORMALE, celle qui ne coute pas de PP et qu'on garde jusqu'au bout de la
        * descente. C'etait `a.moves[0]` : la premiere case de la plaque partait donc
@@ -1957,7 +1972,23 @@ function djChemin(e, ax, ay, bx, by) {
   return { dx: qx - ax, dy: qy - ay };
 }
 
+/**
+ * CE QUE LA MACHINE DECIDE PORTE SA MARQUE (`choix.ia`).
+ *
+ * « L'IA ne doit pas lancer une conversation en marchant vers un PNJ » : la question
+ * n'est pas QUI marche, c'est QUI A DECIDE le pas. Le critere « cet acteur est-il tenu
+ * par la machine ? » (`djTenuMachine`) ne couvre que la RECRUE — en solo, le partenaire
+ * de la place 2 est pilote lui aussi, et c'est justement celui qui colle au heros dans
+ * une place peuplee. On marque donc la decision a la source : tout ce qui sort d'ici
+ * est de la machine, ou que ce soit assis.
+ */
 function djPartenaire(e, a) {
+  var c = djPartenaireVeut(e, a);
+  if (c) c.ia = 1;
+  return c;
+}
+
+function djPartenaireVeut(e, a) {
   /* LE CHEF SE CHERCHE DANS CET ETAGE-LA. Il se demandait a `djJoueur(1)`, qui lit la
    * partie GLOBALE : l'arbitre du jeu a deux doit donc reposer `ctx.DJ` avant chaque
    * appel, et un banc qui fait tourner deux etats a la fois suivait le mauvais heros.
@@ -3321,19 +3352,19 @@ function djReveille(e, qui, d) {
  */
 var DJ_VILLE_PLACE = [
   '#######################',
-  '#.....................#',
-  '#..####...####...####.#',
-  '#..####...####...####.#',
+  '#,",,,,,,,,;,,,,,,,",,#',
+  '#,,####,,,####,,,####,#',
+  '#,,####,,,####,,,####,#',
   '#...k......g......p...#',
-  '#...=......=......=...#',
+  '#,,,=,,,,,,=,,,,,,=,,,#',
   '#=====================#',
-  '#..@......=....=......#',
-  '#.~~~~~...=....=......#',
-  '#.~~~~~...G....=......#',
-  '#.~~~~~#######.=......#',
-  '#......#######.=......#',
-  '#......#######.=======P',
-  '#.....................#',
+  '#,,@,,1,,,=,,,,=!,,,,,#',
+  '#,~~_~~,!,=,,,,=,,,,t,#',
+  '#,~~_~~,,,G3,,,=,,,,,,#',
+  '#,~~_~~#######,=,,,,;,#',
+  '#,,,,C,#######,=,,,t,,#',
+  '#,oOo,,#######,=======P',
+  '#,t,,;,,,,,,,,,,2,,",,#',
   '#######################',
 ];
 
@@ -3344,11 +3375,11 @@ var DJ_VILLE_PLACE = [
 var DJ_VILLE_GUILDE = [
   '#################',
   '#...............#',
-  '#..T........w...#',
+  '#.CT1.......w.C.#',
   '#..=........=...#',
   '#..==========...#',
   '#.......=.......#',
-  '#..v....=.......#',
+  '#..vb...=...b...#',
   '#.......=.......#',
   '#.......S.......#',
   '#...............#',
@@ -3361,11 +3392,11 @@ var DJ_VILLE_GUILDE = [
 var DJ_VILLE_DORTOIR = [
   '#############',
   '#...........#',
-  '#..LL...LL..#',
+  '#..LL.C.LL..#',
   '#..LL...LL..#',
   '#...........#',
   '#..=====....#',
-  '#..^........#',
+  '#..^......C.#',
   '#############',
 ];
 
@@ -3373,10 +3404,10 @@ var DJ_VILLE_DORTOIR = [
  * qui apparait vaut dix lignes de dialogue — on VOIT qu'on a avance. */
 var DJ_VILLE_PLAGE = [
   '###################',
-  'S.................#',
-  '#.................#',
-  '#...b.......b.....#',
-  '#.................#',
+  'S,1,,,,,,,,,,,,t,,#',
+  '#,,,,,,,ooo,,,,,,,#',
+  '#,,,bt,,,,,,b,,,;,#',
+  '#,,o,,,,,,,,oo,,,,#',
   '#~~~~~~~~~~~~~~~~~#',
   '#~~~~~~~~~~~~~~~~~#',
   '###################',
@@ -3391,9 +3422,42 @@ var DJ_VILLE_PLAGE = [
  * la plage s'ouvre quand on a boucle un donjon, et jusque-la le chemin se termine sur
  * rien. On ne l'annonce pas — on la trouve.
  */
+/* LE VOCABULAIRE DU DECOR (2 octobre 2026). Une carte de village est un tableau de
+ * caracteres : chaque signe de plus est un motif de plus, pose a la main, sans toucher
+ * au moteur. C'est ce qui separe quatre batiments poses sur une dalle grise d'un endroit
+ * ou l'on a envie de trainer — et dans les vrais jeux, c'est 90 % de ce qu'on voit.
+ *
+ * DEUX FAMILLES, et la difference n'est pas decorative :
+ *   — on MARCHE DESSUS : herbe, fleurs, galets, planches de pont. Elles ne changent rien
+ *     au jeu, seulement a l'oeil ;
+ *   — on les CONTOURNE : arbre, buisson, lanterne, puits, caisses (`DJ_VILLE_DUR`).
+ *     Elles ne sont PAS des murs — `djBlocDe` suit la pierre de proche en proche pour
+ *     trouver les batiments, et un arbre isole pris pour une maison lui ferait peindre
+ *     un toit dessus. Elles passent donc par `djPassable`, comme l'eau.
+ *
+ * Les PANNEAUX sont a part : ils s'ecrivent `1` a `9` dans le plan et leur texte vit
+ * dans `mots` du lieu. Ils sont PASSABLES — on les lit en marchant dedans, comme le
+ * tableau des missions, et `djAgit` teste la passabilite avant le decor. */
+var DJ_VILLE_DECO = {
+  ',': 'herbe', '"': 'fleurs', 'o': 'galets', '_': 'pont',
+  't': 'arbre', ';': 'buisson', '!': 'lanterne', 'O': 'puits', 'C': 'caisses',
+};
+var DJ_VILLE_DUR = { arbre: 1, buisson: 1, lanterne: 1, puits: 1, caisses: 1 };
+
+/** Ce decor-la barre le passage — sans etre un mur, qui ferait de lui une maison. */
+function djDecoDur(e, x, y) {
+  var d = e && e.deco && e.deco[x + ',' + y];
+  return !!(d && DJ_VILLE_DUR[d]);
+}
+
 var DJ_VILLE_LIEUX = {
   place: {
     nom: 'la place', plan: DJ_VILLE_PLACE, biome: 'bourg', dehors: 1,
+    /* CE QUE DISENT LES PANNEAUX. Le plan ne porte qu'un chiffre : une table de
+     * coordonnees mentirait des qu'on redessine une carte, et l'on redessine. */
+    mots: ['↑ BAZAR · DÉPÔT · POSTE — les comptoirs sont en haut de la place',
+      'PLAGE → (elle n’ouvre qu’après un premier donjon bouclé)',
+      'GUILDE DE WIGGLYTUFF — entrez, c’est ouvert'],
     portes: {
       /* LA GUILDE A GARDE SA MAISON, et c'est une porte qu'on FRANCHIT desormais au lieu
        * d'un tenancier plante devant. `maison` dit comment la peindre : sans elle, le plus
@@ -3406,6 +3470,7 @@ var DJ_VILLE_LIEUX = {
   },
   guilde: {
     nom: 'la guilde', plan: DJ_VILLE_GUILDE, biome: 'bourg', dehors: 0,
+    mots: ['TABLEAU DES MISSIONS — prenez ce que vous pouvez porter'],
     portes: { S: { vers: 'place', ou: 'G' }, v: { vers: 'dortoir', ou: '^' } },
   },
   dortoir: {
@@ -3414,6 +3479,7 @@ var DJ_VILLE_LIEUX = {
   },
   plage: {
     nom: 'la plage', plan: DJ_VILLE_PLAGE, biome: 'lac', dehors: 1,
+    mots: ['LA PLAGE — on dit que les bulles de Krabby brillent au crépuscule'],
     portes: { S: { vers: 'place', ou: 'P' } },
   },
 };
@@ -3563,6 +3629,7 @@ function djVillePose(e, sv, nom, arrivee) {
   var chemin = new Set();
   var pnjs = [], depart = { x: 2, y: 2 };
   var portes = {}, lits = new Set(), tableau = new Set(), bancs = [];
+  var deco = {}, mots = {};
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       var c = plan[y][x];
@@ -3581,6 +3648,14 @@ function djVillePose(e, sv, nom, arrivee) {
       if (c === 'L') lits.add(x + ',' + y);
       if (c === 'T') tableau.add(x + ',' + y);
       if (c === 'b') bancs.push({ x: x, y: y });
+      if (DJ_VILLE_DECO[c]) deco[x + ',' + y] = DJ_VILLE_DECO[c];
+      // UN PANNEAU DIT OU L'ON VA : son texte vit dans le lieu, le plan ne porte que son
+      // numero. Sans ca il faudrait une table de coordonnees, qui ment des qu'on
+      // redessine une carte.
+      if (c >= '1' && c <= '9') {
+        deco[x + ',' + y] = 'panneau';
+        mots[x + ',' + y] = (lieu.mots || [])[+c - 1] || '';
+      }
       if (arrivee && c === arrivee) depart = { x: x, y: y };
     }
   }
@@ -3593,6 +3668,8 @@ function djVillePose(e, sv, nom, arrivee) {
   e.portes = portes;
   e.lits = lits;
   e.tableau = tableau;
+  e.deco = deco;
+  e.mots = mots;
   /* L'HEURE APPARTIENT A LA SAUVEGARDE, PAS A LA MACHINE. Elle ne bouge qu'en dormant —
    * c'est le seul geste qui la fasse avancer —, et elle voyage avec la partie pour que
    * les deux ecrans d'un jeu a deux soient au meme moment de la journee. */
@@ -3967,7 +4044,11 @@ function djVilleDit(e, p) {
 }
 
 function djVilleAborde(e, a, p) {
-  if (!e || !a || !p || !p.pnj) return false;
+  /* UN BADAUD N'A PAS DE `pnj` — il n'a que `badaud`. Ce garde-la les rejetait donc
+   * TOUS, avant meme d'atteindre leur bloc trois lignes plus bas : on marchait dans un
+   * habitant, il ne disait rien, et les quatre Pokemon cense faire « 80 % de la vie du
+   * village » etaient muets depuis qu'ils existent. */
+  if (!e || !a || !p || (!p.pnj && !p.badaud)) return false;
   /* UN BADAUD N'OUVRE PAS DE COMPTOIR. Il n'a rien a vendre : il dit sa phrase et l'on
    * passe son chemin. C'est la moitie de ce qui fait un village — des gens a qui l'on
    * parle pour rien. */

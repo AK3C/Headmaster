@@ -49,6 +49,42 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
     escalier se lit comme une erreur de calcul et non comme une promenade ;
   - **bloque deux fois, il fait demi-tour** : le heros se gare volontiers au milieu d'une
     place, et sans ca il immobilise un habitant pour le reste de la visite.
+- **ON PARLE A TOUT LE MONDE — ET SEULS LES VRAIS JOUEURS PARLENT** (2 octobre 2026).
+  Deux defauts d'un coup, et le premier etait invisible :
+  - **les badauds etaient MUETS depuis qu'ils existent.** `djVilleAborde` ouvrait sur
+    `if (!p.pnj) return false`, et un badaud n'a que `badaud` — son propre bloc, trois
+    lignes plus bas, etait donc inatteignable. On marchait dans un habitant, il ne
+    disait rien. Les quatre Pokemon censes faire « 80 % de la vie du village » ne
+    faisaient rien du tout ;
+  - **le pas de la MACHINE n'ouvre plus de bulle.** Le partenaire colle au heros ; dans
+    une place peuplee il bute sans arret dans quelqu'un, et chaque bute ouvrait un
+    dialogue que personne n'avait demande. Le critere n'est pas **qui marche** mais
+    **qui a decide** : `djPartenaire` marque desormais tout ce qu'il rend (`choix.ia`),
+    et `djAgit` s'y fie. `djTenuMachine` n'aurait pas suffi — il ne couvre que la
+    recrue, alors qu'en solo c'est le partenaire de la place 2 qui est pilote.
+
+- **LE VOCABULAIRE DU DECOR** (`DJ_VILLE_DECO`, `djDecoDur`, `djVilleDecor` dans
+  `donjon-rendu.js`). Une carte de village est un tableau de caracteres : chaque signe
+  de plus est un motif de plus, pose a la main, sans toucher au moteur. Neuf signes
+  aujourd'hui — `,` herbe, `"` fleurs, `o` galets, `_` pont, `t` arbre, `;` buisson,
+  `!` lanterne, `O` puits, `C` caisses — plus les panneaux `1` a `9`. Quatre choses a
+  savoir :
+  - **deux familles** : on MARCHE sur l'herbe, les fleurs, les galets et les planches ;
+    on CONTOURNE l'arbre, le buisson, la lanterne, le puits et les caisses
+    (`DJ_VILLE_DUR`) ;
+  - **un obstacle de decor n'est PAS un mur**, et c'est la raison d'etre de
+    `djDecoDur` : `djBlocDe` suit la pierre de proche en proche pour trouver les
+    batiments, et un arbre isole pris pour une maison recevrait un toit. Il se refuse
+    donc dans `djPassable`, exactement comme l'eau ;
+  - **un panneau reste PASSABLE** : on le lit en marchant dedans, comme le tableau des
+    missions, et `djAgit` teste la passabilite avant le decor. Son texte vit dans `mots`
+    du lieu, le plan ne porte qu'un chiffre — une table de coordonnees mentirait des
+    qu'on redessine une carte, et l'on redessine ;
+  - **ne pas le coller au point d'arrivee** : le premier panneau etait a une case du
+    `@`, donc le premier pas vers la droite en rentrant au village lisait l'ecriteau.
+  La **lanterne s'allume quand le jour tombe** (elle lit `e.heure`) et pose un halo :
+  l'heure se voit mieux par deux lumieres que par un voile de plus sur toute la carte.
+
 - **L'HEURE PASSE EN DORMANT** (`djVilleDort`, `sv.heure`), et c'est le seul geste qui la
   fasse avancer : jour → soir → nuit. Lire l'horloge de la machine aurait rendu le village
   impraticable a qui joue le soir, et surtout ca ne se decide pas. La lumiere suit

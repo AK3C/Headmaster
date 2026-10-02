@@ -2651,7 +2651,13 @@ function djLiquide(e, x, y) { return !!(e && e.liquide && e.liquide.has(x + ',' 
  * sert au DEPLACEMENT. Confondre les deux donnait soit des heros qui traversent la lave,
  * soit une mare qui bouche la ligne de mire.
  */
-function djPassable(e, x, y) { return djLibre(e.carte, x, y) && !djLiquide(e, x, y); }
+/* Un arbre, un puits, des caisses : du decor qu'on contourne. Ils ne sont pas des murs
+ * (`djBlocDe` en ferait des maisons et leur peindrait un toit), ils se refusent ici,
+ * exactement comme l'eau. */
+function djPassable(e, x, y) {
+  return djLibre(e.carte, x, y) && !djLiquide(e, x, y)
+    && !(typeof djDecoDur === 'function' && djDecoDur(e, x, y));
+}
 
 var DJ_EFFETS = true;          // le commutateur « beau / rapide »
 /* UN OU DEUX JOUEURS, ET L'ON COMMENCE SEUL. A un joueur, le heros reste au STYLET et le
@@ -3179,6 +3185,171 @@ function djVilleDecor(g, e, x, y, px, py, t) {
     g.fillStyle = '#f2e7cf';
     g.fillRect(px + t * 0.2, py + t * 0.24, t * 0.3, t * 0.22);
     return true;
+  }
+  /* LE DECOR DU VILLAGE. Chaque signe du plan a son motif : c'est lui qui transforme
+   * quatre batiments poses sur une dalle grise en un endroit ou l'on traine.
+   *
+   * Tout est dessine, rien n'est une image : le reste du jeu l'est aussi, et deux styles
+   * cote a cote se voient tout de suite. Les motifs sont FIXES par case (`djH2`) — un
+   * buisson qui scintille d'une image a l'autre est le defaut qu'on remarque en premier.
+   */
+  var d = e.deco && e.deco[cle];
+  if (d) {
+    var nh = djH2(x, y);
+    var al = ((nh >>> 3) % 100) / 100, bl = ((nh >>> 9) % 100) / 100;
+    if (d === 'herbe') {
+      // DES TOUFFES, pas un aplat vert : c'est le decoupage du bord qui fait l'herbe.
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#4f8540';
+      for (var i = 0; i < 5; i++) {
+        var hx = px + (((nh >>> (i * 5)) % 100) / 100) * t * 0.86;
+        var hy = py + (((nh >>> (i * 7 + 2)) % 100) / 100) * t * 0.8;
+        var hh = t * (0.18 + (((nh >>> (i * 3)) % 40) / 100) * 0.22);
+        g.fillRect(hx, hy, Math.max(1, t * 0.09), hh);
+      }
+      return true;
+    }
+    if (d === 'fleurs') {
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      // trois fleurs, trois teintes tirees de la case : un parterre n'est pas monochrome
+      var tons = ['#e8d44f', '#e2718f', '#d9e3f0'];
+      for (var f = 0; f < 3; f++) {
+        var fx = px + t * (0.22 + ((nh >>> (f * 6)) % 55) / 100);
+        var fy = py + t * (0.2 + ((nh >>> (f * 8 + 1)) % 55) / 100);
+        g.fillStyle = '#4f8540';
+        g.fillRect(fx, fy, Math.max(1, t * 0.06), t * 0.2);
+        g.fillStyle = tons[(nh >>> (f * 4)) % 3];
+        g.beginPath(); g.arc(fx + t * 0.03, fy, Math.max(1.2, t * 0.1), 0, 6.3); g.fill();
+      }
+      return true;
+    }
+    if (d === 'galets') {
+      g.fillStyle = '#8d8578';
+      g.fillRect(px, py, t + 1, t + 1);
+      for (var q = 0; q < 6; q++) {
+        var gx = px + (((nh >>> (q * 5)) % 100) / 100) * t;
+        var gy = py + (((nh >>> (q * 7)) % 100) / 100) * t;
+        g.fillStyle = q % 2 ? '#a79f91' : '#756e63';
+        g.beginPath(); g.arc(gx, gy, Math.max(1.2, t * 0.11), 0, 6.3); g.fill();
+      }
+      return true;
+    }
+    if (d === 'pont') {
+      // DES PLANCHES EN TRAVERS, et deux madriers : on voit le sens du passage.
+      g.fillStyle = '#7a5733';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#6a4a2b';
+      for (var pl = 0; pl < 4; pl++) {
+        g.fillRect(px, py + t * (pl * 0.25 + 0.03), t + 1, Math.max(1, t * 0.05));
+      }
+      g.fillStyle = '#8b6540';
+      g.fillRect(px + t * 0.1, py, Math.max(1, t * 0.07), t + 1);
+      g.fillRect(px + t * 0.83, py, Math.max(1, t * 0.07), t + 1);
+      return true;
+    }
+    if (d === 'arbre') {
+      // LE TRONC D'ABORD, LA COURONNE PAR-DESSUS, et elle DEBORDE sur le haut de la
+      // case : un arbre contenu dans son carre est un buisson.
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#5a3f26';
+      g.fillRect(px + t * 0.44, py + t * 0.5, Math.max(2, t * 0.14), t * 0.45);
+      var cx2 = px + t * 0.5, cy2 = py + t * 0.38;
+      g.fillStyle = '#2f5a2b';
+      g.beginPath(); g.arc(cx2, cy2, t * 0.42, 0, 6.3); g.fill();
+      g.fillStyle = '#3d7336';
+      g.beginPath(); g.arc(cx2 - t * 0.12, cy2 - t * 0.1, t * 0.3, 0, 6.3); g.fill();
+      g.fillStyle = '#4b8a3f';
+      g.beginPath(); g.arc(cx2 + t * 0.1, cy2 - t * 0.16, t * 0.19, 0, 6.3); g.fill();
+      return true;
+    }
+    if (d === 'buisson') {
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#35632f';
+      g.beginPath(); g.arc(px + t * 0.36, py + t * 0.6, t * 0.28, 0, 6.3); g.fill();
+      g.beginPath(); g.arc(px + t * 0.64, py + t * 0.56, t * 0.26, 0, 6.3); g.fill();
+      g.fillStyle = '#477a3c';
+      g.beginPath(); g.arc(px + t * 0.5, py + t * 0.44, t * 0.26, 0, 6.3); g.fill();
+      // trois baies rouges une fois sur deux : le hasard FIXE de la case, pas de l'image
+      if (nh & 1) {
+        g.fillStyle = '#c0433a';
+        for (var ba = 0; ba < 3; ba++) {
+          g.beginPath();
+          g.arc(px + t * (0.3 + ba * 0.2), py + t * (0.5 + (ba % 2) * 0.14),
+            Math.max(1, t * 0.06), 0, 6.3);
+          g.fill();
+        }
+      }
+      return true;
+    }
+    if (d === 'lanterne') {
+      // ELLE S'ALLUME QUAND LE JOUR TOMBE. L'heure est deja dans l'etat : une lanterne
+      // qui brille en plein midi est le genre de detail qui defait tout le reste.
+      var nuit = e.heure && e.heure !== 'jour';
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#403527';
+      g.fillRect(px + t * 0.44, py + t * 0.34, Math.max(2, t * 0.12), t * 0.6);
+      g.fillStyle = '#2a2219';
+      g.fillRect(px + t * 0.28, py + t * 0.12, t * 0.44, t * 0.3);
+      g.fillStyle = nuit ? '#ffd98a' : '#8e8c83';
+      g.fillRect(px + t * 0.34, py + t * 0.17, t * 0.32, t * 0.2);
+      if (nuit) {
+        // le halo : il dit l'heure mieux qu'un voile de plus sur toute la carte
+        var ha = g.createRadialGradient(px + t * 0.5, py + t * 0.27, t * 0.1,
+          px + t * 0.5, py + t * 0.27, t * 1.1);
+        ha.addColorStop(0, 'rgba(255,208,120,.34)');
+        ha.addColorStop(1, 'rgba(255,208,120,0)');
+        g.fillStyle = ha;
+        g.fillRect(px - t, py - t, t * 3, t * 3);
+      }
+      return true;
+    }
+    if (d === 'puits') {
+      g.fillStyle = '#8d8578';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#6e665b';
+      g.beginPath(); g.arc(px + t * 0.5, py + t * 0.56, t * 0.38, 0, 6.3); g.fill();
+      g.fillStyle = '#15202c';
+      g.beginPath(); g.arc(px + t * 0.5, py + t * 0.56, t * 0.24, 0, 6.3); g.fill();
+      g.fillStyle = '#5a3f26';          // les deux montants et le toit
+      g.fillRect(px + t * 0.16, py + t * 0.08, Math.max(1, t * 0.08), t * 0.5);
+      g.fillRect(px + t * 0.76, py + t * 0.08, Math.max(1, t * 0.08), t * 0.5);
+      g.fillRect(px + t * 0.1, py + t * 0.02, t * 0.8, Math.max(2, t * 0.1));
+      return true;
+    }
+    if (d === 'caisses') {
+      g.fillStyle = '#8d8578';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#8a6b3a';
+      g.fillRect(px + t * 0.08, py + t * 0.32, t * 0.48, t * 0.56);
+      g.fillStyle = '#a07f48';
+      g.fillRect(px + t * 0.5, py + t * 0.18, t * 0.42, t * 0.7);
+      g.fillStyle = '#6b5128';
+      g.fillRect(px + t * 0.08, py + t * 0.56, t * 0.48, Math.max(1, t * 0.06));
+      g.fillRect(px + t * 0.5, py + t * 0.48, t * 0.42, Math.max(1, t * 0.06));
+      return true;
+    }
+    if (d === 'panneau') {
+      // UNE PLANCHE SUR UN PIQUET, et deux lignes d'ecriture suggerees. On ne peut pas
+      // lire trois mots dans vingt pixels : ce qui compte est qu'on RECONNAISSE un
+      // panneau de loin et qu'on aille marcher dedans.
+      g.fillStyle = '#3e6b35';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#5a3f26';
+      g.fillRect(px + t * 0.46, py + t * 0.42, Math.max(2, t * 0.1), t * 0.5);
+      g.fillStyle = '#9c7340';
+      g.fillRect(px + t * 0.12, py + t * 0.16, t * 0.76, t * 0.34);
+      g.fillStyle = '#6b4a28';
+      g.fillRect(px + t * 0.12, py + t * 0.16, t * 0.76, Math.max(1, t * 0.05));
+      g.fillStyle = '#4a3418';
+      g.fillRect(px + t * 0.2, py + t * 0.26, t * 0.6, Math.max(1, t * 0.05));
+      g.fillRect(px + t * 0.2, py + t * 0.36, t * 0.42, Math.max(1, t * 0.05));
+      return true;
+    }
   }
   if (e.tableau && e.tableau.has(cle)) {
     // LE TABLEAU : un panneau de bois avec ses feuilles. C'est un ENDROIT ou l'on va, pas
