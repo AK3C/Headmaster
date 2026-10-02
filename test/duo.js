@@ -1910,9 +1910,14 @@ function jsonAmont(chemin) {
     const fichier = path.join(os.tmpdir(), 'pd-duo-solde-' + process.pid + '.json');
     try { fs.unlinkSync(fichier); } catch (e) {}
 
+    /* ON COMPTE LA POCHE DE DEPART, PAS UN NOMBRE FIGE. Elle a grossi le jour ou
+     * Carapuce y est entre (2 octobre 2026), et un « 2 » en dur aurait fait rougir trois
+     * controles qui ne parlent pas de lui — ils parlent de « ce qu'on a sans avoir
+     * joue ». C'est `sauveNeuve()` qui le dit, des deux cotes du reseau. */
+    const DEPART = Object.keys(DUO.sauveNeuve().equipe).length;
     const neuve = DUO.sauveLit(fichier);
-    ok('sans fichier, on part du palier 1 avec les deux de depart',
-      [neuve.palier, Object.keys(neuve.equipe).length], [1, 2]);
+    ok('sans fichier, on part du palier 1 avec la poche de depart',
+      [neuve.palier, Object.keys(neuve.equipe).length], [1, DEPART]);
 
     const ctx = DUO.charge();
     DUO.poseMonde(ctx, await jsonAmont('/api/pmd/monde'));
@@ -1937,7 +1942,7 @@ function jsonAmont(chemin) {
     perdue.acteurs[0].tenu = { t: 'ceinture' };
     ctx.DJ = perdue; ctx.djFinEtage(perdue);
     ok('une descente perdue ne garde aucun ACQUIS',
-      [perdue.fini, neuve.palier, Object.keys(neuve.equipe).length], ['perdu', 1, 2]);
+      [perdue.fini, neuve.palier, Object.keys(neuve.equipe).length], ['perdu', 1, DEPART]);
     ok('... mais elle encaisse la note, et le stockage n y passe pas',
       [neuve.argent, neuve.sac.length, neuve.stock.length, fs.existsSync(fichier)],
       [0, 0, 1, true]);
@@ -2206,8 +2211,15 @@ function jsonAmont(chemin) {
       [vu.etage.etage, (vu.etage.acteurs || []).filter((a) => a.k === 'joueur').map((a) => a.niveau),
         vu.etage.argent, (vu.etage.sac || []).map((o) => o.t)],
       [16, [40, 38], 1500, ['sitrus']]);
+    /* `combien` COMPTE LA POCHE, et la poche de depart est TOUJOURS donnee : `sauvePropre`
+     * part de `sauveNeuve()` et pose le fichier dessus, donc une sauvegarde ecrite avant
+     * l'arrivee de Carapuce le recoit a la relecture. C'est voulu — un Pokemon de depart
+     * n'a pas a se meriter —, et ca se compte : les trois du fichier, plus ceux de la
+     * poche qui n'y etaient pas. */
+    const pocheDepart = Object.keys(require('../lib/duo').sauveNeuve().equipe);
+    const attendus = new Set(['pikachu', 'kubfu', 'machop'].concat(pocheDepart)).size;
     ok('... et le resume qu il annonce est celui du fichier, pas celui du boot',
-      vu.etage.sauve && [vu.etage.sauve.palier, vu.etage.sauve.combien], [6, 3]);
+      vu.etage.sauve && [vu.etage.sauve.palier, vu.etage.sauve.combien], [6, attendus]);
     /* LE CARNET ARRIVE EN LIGNE, ET SEULE LA MISSION DE CE DONJON-LA DESCEND. Les deux
      * moities du meme controle : `sauvePropre` relit `missions` (sans quoi le salon
      * efface le carnet de l'arcade en reecrivant le fichier), et `djMissionsPose` filtre

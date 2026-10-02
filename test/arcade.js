@@ -2835,9 +2835,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     const neuve = () => { ctx.localStorage.removeItem('pd_dj_crawler'); return ctx.djSauveLit(); };
     ctx.DJ_MODE = 'crawler';
     const s0 = neuve();
-    ok('une sauvegarde neuve ne donne que Pikachu et Wushours',
+    /* TROIS DANS LA POCHE AU DEPART (2 octobre 2026) : les deux rapides et un
+     * encaisseur. Le reste se gagne en descendant — c'est tout le mode crawler —, mais
+     * partir avec deux profils identiques ne donnait aucun choix a faire le premier
+     * jour. Carapuce a la plus grosse reserve de vie des douze cartes. */
+    ok('une sauvegarde neuve donne Pikachu, Wushours et Carapuce',
       Object.keys(s0.equipe).join(', ') + ' · palier ' + s0.palier,
-      s0.palier === 1 && Object.keys(s0.equipe).sort().join(',') === 'kubfu,pikachu');
+      s0.palier === 1
+        && Object.keys(s0.equipe).sort().join(',') === 'kubfu,pikachu,squirtle');
     /* PLUS AUCUNE CARTE GRISEE : la grille ne montre QUE ce qu'on possede. Elle
      * affichait les dix starters, huit d'entre eux verrouilles et marques « A TROUVER » —
      * une liste de courses, alors qu'on ne debloque pas une liste : le dormeur d'une

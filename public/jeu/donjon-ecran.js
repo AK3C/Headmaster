@@ -256,7 +256,13 @@ var DJ_SAUVE = null;
 function djSauveNeuve() {
   return {
     palier: 1, finis: 0,
-    equipe: { pikachu: { n: 5, xp: 0 }, kubfu: { n: 5, xp: 0 } },
+    /* TROIS DANS LA POCHE AU DEPART. On en avait deux — Pikachu et Wushours —, et le
+     * reste se gagne en descendant : un Pokemon devient jouable apres l'avoir endormi,
+     * reveille et ramene en BOUCLANT le donjon. Carapuce entre dans ce premier carre
+     * parce qu'il manquait un profil ENCAISSEUR a cote des deux rapides : il a la plus
+     * grosse reserve de vie des douze cartes (30 de base contre 20) pour une attaque de
+     * starter. Les trois premieres parties se jouent avec ces trois-la. */
+    equipe: { pikachu: { n: 5, xp: 0 }, kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 } },
     choix: { 1: 'pikachu', 2: 'kubfu' },
     /* LES TROIS CHAMPS DU HUB, ecrits ici meme vides : `argent` et `sac` existaient deja
      * (`djSolde` les pose), mais ne figuraient dans AUCUNE des deux fonctions de
@@ -419,8 +425,14 @@ async function djSauveCharge() {
  *  piece — n'importe lequel des quatre suffit a dire « il y a quelque chose a garder ». */
 function djSauveCommencee(s) {
   if (!s) return false;
+  /* « PLUS QUE CE QU'ON A AU DEPART », ET NON « PLUS DE DEUX ». Le nombre etait fige, et
+   * la poche de depart a grossi le jour ou Carapuce y est entre : toute partie neuve se
+   * serait declaree commencee, donc poussee au serveur — un fichier ecrit pour dire qu'il
+   * n'y a rien a dire, et qui ECRASE celui d'un autre appareil. On lit donc la poche
+   * neuve, qui est la seule verite sur ce qu'on possede sans avoir joue. */
+  var depart = Object.keys(djSauveNeuve().equipe || {}).length;
   return (s.palier || 1) > 1 || (s.finis || 0) > 0
-    || Object.keys(s.equipe || {}).length > 2 || (s.argent || 0) > 0;
+    || Object.keys(s.equipe || {}).length > depart || (s.argent || 0) > 0;
 }
 
 function djSauveMiroirEcrit() {
