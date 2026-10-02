@@ -272,6 +272,15 @@ function jsonAmont(chemin) {
      * besoin que du seuil a dessiner — le nom du lieu ou elle mene. */
     ok('... et une porte ne voyage qu en seuil, pas en fonction',
       Object.values(vp.portes).every((x) => typeof x === 'string'), true);
+    /* ET LA BOITE AUX LETTRES ARRIVE AUSSI. `resume()` est l'autre liste de champs ecrite
+     * a la main — celle que les comptoirs lisent —, et la poste de Bequipan s'y ouvrait
+     * VIDE chez l'ami pendant qu'elle debordait a l'arcade. La tournee, elle, tourne cote
+     * salon : `djVillePose` l'appelle, donc l'ami arrive au bourg avec son courrier. */
+    const boite = ((e1.vu.etage.sauve || {}).lettres) || [];
+    ok('... et la boite aux lettres arrive chez l ami, pleine',
+      [Array.isArray(boite), boite.length > 0,
+        boite.every((l) => !!l.e && !!l.k)],
+      [true, true, true]);
   }
 
   /* TROIS TENANCIERS SUR LA PLACE, ET LE QUATRIEME DANS SA GUILDE. Le maitre attendait
