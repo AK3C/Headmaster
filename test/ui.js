@@ -2595,7 +2595,7 @@ setTimeout(() => {
 }, 8600);
 
 // --- 75. COUCHER LE CRAYON RANGE LA CONSOLE ---
-// Le meme geste que dans le carnet (ou il gomme) : passe 60 degres, le contact ne joue
+// Le meme geste que dans le carnet (ou il gomme) : passe 70 degres, le contact ne joue
 // plus, il replie la fenetre de l'arcade — donc il met le jeu en pause.
 setTimeout(() => {
   const dernierPli = () => {
@@ -2634,8 +2634,8 @@ setTimeout(() => {
   ctx.arcReplie(false);
 
   // le seuil, aux deux bords
-  console.log('75f. le seuil est a 60 degres :',
-    '59 -> ' + ctx.arcCoucheIci(mine(59)) + ', 61 -> ' + ctx.arcCoucheIci(mine(61)),
-    ctx.arcCoucheIci(mine(59)) === false && ctx.arcCoucheIci(mine(61)) === true ? 'OK' : 'KO');
+  console.log('75f. le seuil est a 70 degres :',
+    '69 -> ' + ctx.arcCoucheIci(mine(69)) + ', 71 -> ' + ctx.arcCoucheIci(mine(71)),
+    ctx.arcCoucheIci(mine(69)) === false && ctx.arcCoucheIci(mine(71)) === true ? 'OK' : 'KO');
   ctx.arcReplie(false);
 }, 8700);

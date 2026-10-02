@@ -8105,7 +8105,9 @@ function arcInclinaisonDe(ev) {
 /** Le crayon pose sur la console, bien couche : on range. */
 function arcCoucheIci(ev) {
   const d = arcInclinaisonDe(ev);
-  if (d === null || d <= 60) return false;
+  // le MEME seuil que `ARC_COUCHE` dans `arcade.html` et `COUCHE` dans `notes.html` :
+  // c'est un seul geste pour qui le fait, il ne peut pas valoir 70 ici et 60 la-bas
+  if (d === null || d <= 70) return false;
   arcPliDemande();
   return true;
 }

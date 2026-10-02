@@ -62,7 +62,7 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     depli, et rien n'a besoin d'etre redemarre : arreter `DJ_BAT` demanderait de savoir
     le relancer, et depuis quel etat.
 
-  **COUCHER LE CRAYON REPLIE LA CONSOLE** (octobre 2026) : passe **60 degres** d'ecart
+  **COUCHER LE CRAYON REPLIE LA CONSOLE** (octobre 2026) : passe **70 degres** d'ecart
   a la verticale, le contact ne joue plus, il range la fenetre — et comme replier met
   le jeu en pause, on repose la manette d'un seul geste au lieu de viser le trait de
   trente pixels du bandeau. C'est le meme geste que dans le carnet, ou le stylo couche

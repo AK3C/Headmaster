@@ -2670,7 +2670,7 @@ window.addEventListener('message', (e) => {
 
 /* COUCHER LE CRAYON REPLIE LA CONSOLE.
  *
- * Meme geste que dans le carnet, ou le stylo couche gomme : passe 60 degres d'ecart a
+ * Meme geste que dans le carnet, ou le stylo couche gomme : passe 70 degres d'ecart a
  * la verticale, le contact ne JOUE plus, il range la fenetre — et comme replier met le
  * jeu en pause (voir plus haut), on repose la manette d'un seul mouvement, sans viser
  * le trait de trente pixels du bandeau.
@@ -2684,7 +2684,7 @@ window.addEventListener('message', (e) => {
  *   — ouverte SEULE (`/arcade.html` dans un onglet), il n'y a pas de fenetre a
  *     replier : on ne touche a rien, et surtout on n'avale pas le geste de jeu.
  */
-const ARC_COUCHE = 60;
+const ARC_COUCHE = 70;
 
 /** L'ecart a la VERTICALE en degres : 0 = mine droite, 90 = crayon a plat. Deux
  *  sources, aucune garantie — `altitudeAngle` quand le navigateur le remplit, les

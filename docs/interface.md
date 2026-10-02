@@ -45,7 +45,8 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   la ou la spec le veut dans [0, 2π) — le cap se normalise, ne pas s'y fier brut.
 
 - **COUCHER LE CRAYON GOMME, DANS LE CARNET** (`outilPour` / `crayonCouche` /
-  `effacePoint` dans `public/notes.html`). Passe **60°** d'ecart a la verticale, le
+  `effacePoint` dans `public/notes.html`). Passe **70°** d'ecart a la verticale (60°
+  jusqu'au 2 octobre 2026 : trop peu, une ecriture penchee l'atteignait), le
   stylo efface au lieu d'ecrire — et il efface **sous la mine** en coupant le trait en
   deux, la ou la gomme d'outil (`efface`) emporte le trait entier ; les deux usages
   existent. Trois choses a ne pas defaire : le **surligneur n'y est pas soumis** (on

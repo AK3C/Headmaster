@@ -2559,7 +2559,7 @@ function outilPour(ev) {
  * COUCHER LE CRAYON GOMME — et gomme SOUS LA MINE, pas le trait entier.
  *
  * Le geste vient du papier : on retourne le crayon pour effacer. Ici on le couche.
- * Passe 60 degres d'ecart a la verticale, le stylo devient une gomme ponctuelle
+ * Passe 70 degres d'ecart a la verticale, le stylo devient une gomme ponctuelle
  * (`effacePoint`) ; la gomme d'outil, elle, continue d'emporter le trait entier. Les
  * deux usages existent : enlever un mot d'un geste, ou raboter la barre d'un A.
  *
@@ -2571,10 +2571,11 @@ function outilPour(ev) {
  *   — AU SURVOL, `altitudeAngle` vaut π/2 PILE dans 260 cas sur 262 — la valeur par
  *     defaut de la spec, pas une mesure. Un survol vaut donc 0° et ne peut jamais
  *     basculer en gomme par megarde ;
- *   — l'inclinaison observee monte a 70°. Le seuil a 60 est atteignable, mais seulement
- *     en couchant franchement le crayon : c'est ce qu'on demande d'un geste qui efface.
+ *   — l'inclinaison observee monte a 70° sur une courte session. Le seuil etait a 60,
+ *     il est a 70 depuis le 2 octobre 2026 : c'est volontairement un geste EXTREME —
+ *     le crayon presque pose a plat —, pour qu'aucune ecriture penchee ne l'atteigne.
  */
-const COUCHE = 60;
+const COUCHE = 70;
 
 /**
  * L'ecart a la VERTICALE, en degres : 0 = mine droite, 90 = crayon a plat.

@@ -2407,7 +2407,7 @@ setTimeout(async()=>{
   }
 
   /* ======================= LE CRAYON COUCHE GOMME =======================
-   * Passe 60 degres d'ecart a la verticale, le stylo efface SOUS LA MINE au lieu
+   * Passe 70 degres d'ecart a la verticale, le stylo efface SOUS LA MINE au lieu
    * d'ecrire — et il coupe le trait en deux au lieu de l'emporter. Ca ne se verifie
    * qu'avec de vrais `PointerEvent` portant une inclinaison : le navigateur derive
    * `altitudeAngle` de `tiltX`/`tiltY`, exactement comme l'iPad.
@@ -2429,7 +2429,7 @@ setTimeout(async()=>{
     const n1 = pg.traits.length, pts1 = (pg.traits[0] || { p: [] }).p.length;
     dit('mine droite : le stylo ecrit', n1 === 1 && pts1 > 20, n1 + ' trait, ' + pts1 + ' points');
 
-    // le MEME stylo, couche a 75 degres, repasse AU MILIEU du trait
+    // le MEME stylo, couche a 75 degres (au-dela du seuil), repasse AU MILIEU du trait
     mine('pointerdown', rr.left + 160, rr.top + 60, 75);
     mine('pointerup', rr.left + 160, rr.top + 60, 75);
     const n2 = pg.traits.length;
@@ -2455,14 +2455,14 @@ setTimeout(async()=>{
       pg.traits.length === 1 && pg.traits[0].o === 'surl',
       pg.traits.length + ' trait, outil ' + (pg.traits[0] || {}).o);
 
-    // un SURVOL ne vaut jamais 60 degres : Safari y rend la valeur par defaut (0)
+    // un SURVOL ne vaut jamais 70 degres : Safari y rend la valeur par defaut (0)
     dit('un survol sans inclinaison n est pas un crayon couche',
       crayonCouche({ pointerType: 'pen', altitudeAngle: Math.PI / 2 }) === false
       && crayonCouche({ pointerType: 'pen' }) === false, 'survol ignore');
-    dit('le seuil est bien a 60 degres',
-      crayonCouche({ altitudeAngle: (31 * Math.PI) / 180 }) === false
-      && crayonCouche({ altitudeAngle: (29 * Math.PI) / 180 }) === true,
-      '59 deg non, 61 deg oui');
+    dit('le seuil est bien a 70 degres',
+      crayonCouche({ altitudeAngle: (21 * Math.PI) / 180 }) === false
+      && crayonCouche({ altitudeAngle: (19 * Math.PI) / 180 }) === true,
+      '69 deg non, 71 deg oui');
 
     OUTIL = outilAvant;
     pg.traits = JSON.parse(garde);
