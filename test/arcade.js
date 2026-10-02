@@ -1545,6 +1545,50 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           (v2.acteurs || []).filter((a) => a.badaud).map((a) => a.espece).join(',') || 'personne',
           (v2.acteurs || []).filter((a) => a.badaud).length >= 2);
 
+        /* ILS ONT UNE ROUTE, ET ILS LA SUIVENT LENTEMENT. Ils tiraient une direction au
+         * hasard a chaque tour, une case sur deux : vu de l'ecran, des billes qui
+         * tremblent sur place plutot que des habitants qui vaquent. */
+        {
+          const bds = (v2.acteurs || []).filter((a) => a.badaud);
+          ok('... chacun a une route tracee a l avance',
+            bds.map((b) => (b.route || []).length + ' cases').join(' · '),
+            bds.every((b) => b.route && b.route.length >= 2));
+          ok('... et une route DROITE, sans diagonale',
+            'plus long ecart : ' + Math.max(...bds.map((b) => Math.max(...b.route.map((c, i) =>
+              (i ? Math.abs(c[0] - b.route[i - 1][0]) + Math.abs(c[1] - b.route[i - 1][1]) : 1))))),
+            bds.every((b) => b.route.every((c, i) => !i
+              || Math.abs(c[0] - b.route[i - 1][0]) + Math.abs(c[1] - b.route[i - 1][1]) === 1)));
+
+          const b0 = bds[0];
+          let horsPas = 0, pas = 0;
+          for (let t = 1; t <= 12; t++) {
+            v2.tour = t;
+            const ax = b0.x, ay = b0.y;
+            ctx.djVilleBadauds(v2);
+            if (b0.x !== ax || b0.y !== ay) {
+              pas++;
+              if ((t + (b0.phase || 0)) % ctx.DJ_VILLE_PAS !== 0) horsPas++;
+            }
+          }
+          // LE HEROS VA TROIS FOIS PLUS VITE QU'EUX : c'est le rapport des vrais jeux —
+          // on traverse la place pendant qu'un Pokemon fait deux pas.
+          ok('... il n avance qu un tour sur trois',
+            pas + ' pas en 12 tours, dont ' + horsPas + ' hors cadence',
+            horsPas === 0 && pas >= 1 && pas <= 4);
+          ok('... et il ne quitte jamais sa route',
+            'en ' + b0.x + ',' + b0.y,
+            b0.route.some((c) => c[0] === b0.x && c[1] === b0.y));
+
+          /* AU BOUT, IL SE RETOURNE ET IL SOUFFLE — sinon il rebondit sur l'extremite
+           * comme une bille, ce qu'on venait justement de defaire. */
+          b0.etape = b0.route.length - 1;
+          b0.sens = 1; b0.halte = 0; b0.phase = 0;
+          v2.tour = 3; ctx.djVilleBadauds(v2);
+          ok('... arrive au bout, il fait demi-tour et marque une halte',
+            'sens ' + b0.sens + ', halte ' + b0.halte,
+            b0.sens === -1 && b0.halte === ctx.DJ_VILLE_HALTE);
+        }
+
         /* ON PASSE PAR UNE PORTE EN MARCHANT DEDANS, et l'on arrive sur la case NOMMEE
          * par la porte — jamais une case calculee : « au centre » mettrait l'equipe dans
          * la mare le jour ou l'on deplace un batiment. */

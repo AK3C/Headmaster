@@ -31,8 +31,24 @@ l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
   d'un tenancier — sans quoi le plus gros batiment de la place serait un bloc anonyme.
 - **DES BADAUDS** (`DJ_VILLE_BADAUDS`) : quatre dehors de jour, un la nuit, deux dedans.
   Ils ne vendent rien et ne donnent aucune quete — c'est exactement pour ca qu'ils sont la.
-  Ils marchent **au TOUR**, une case sur deux, jamais sur une porte ni un lit : un badaud
-  qui bougerait a l'horloge de l'ecran avancerait chez l'un et pas chez l'autre.
+  Ils marchent **au TOUR**, jamais sur une porte ni un lit : un badaud qui bougerait a
+  l'horloge de l'ecran avancerait chez l'un et pas chez l'autre.
+  **CHACUN SUIT UNE ROUTE, ET IL LA SUIT LENTEMENT** (`djVilleRoute`, `DJ_VILLE_PAS`,
+  2 octobre 2026). Ils tiraient une direction au hasard a chaque tour, une case sur
+  deux : vu de l'ecran, ce ne sont pas des habitants qui vaquent, ce sont des billes qui
+  tremblent sur place — personne ne marche au hasard dans son village, on va quelque
+  part et l'on en revient. Chacun recoit donc a la pose du lieu une route **tracee une
+  fois**, qu'il parcourt en aller-retour. Quatre choses a ne pas defaire :
+  - **un pas tous les TROIS tours** (`DJ_VILLE_PAS`), et chacun sur son pied (`phase`) —
+    sans le decalage, les quatre badauds de la place avancent au meme tour, ce qui fait
+    un defile. Le heros va donc trois fois plus vite qu'eux : c'est le rapport des vrais
+    jeux, on traverse la place pendant qu'un Pokemon fait deux pas ;
+  - **une halte a chaque bout** (`DJ_VILLE_HALTE`), sinon il rebondit sur l'extremite de
+    sa route comme une bille — exactement ce qu'on venait de defaire ;
+  - **la route est DROITE** : les diagonales sont ecartees au trace, une route en
+    escalier se lit comme une erreur de calcul et non comme une promenade ;
+  - **bloque deux fois, il fait demi-tour** : le heros se gare volontiers au milieu d'une
+    place, et sans ca il immobilise un habitant pour le reste de la visite.
 - **L'HEURE PASSE EN DORMANT** (`djVilleDort`, `sv.heure`), et c'est le seul geste qui la
   fasse avancer : jour → soir → nuit. Lire l'horloge de la machine aurait rendu le village
   impraticable a qui joue le soir, et surtout ca ne se decide pas. La lumiere suit

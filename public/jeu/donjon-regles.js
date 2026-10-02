@@ -3715,8 +3715,7 @@ function djVillePose(e, sv, nom, arrivee) {
   var libres = [];
   for (var by = 1; by < h - 1; by++) {
     for (var bx = 1; bx < w - 1; bx++) {
-      if (!djPassable(e, bx, by) || djActeurEn(e, bx, by)) continue;
-      if (portes[bx + ',' + by] || lits.has(bx + ',' + by) || tableau.has(bx + ',' + by)) continue;
+      if (!djVilleMarchable(e, bx, by) || djActeurEn(e, bx, by)) continue;
       if (Math.abs(bx - depart.x) + Math.abs(by - depart.y) < 3) continue;
       libres.push({ x: bx, y: by });
     }
@@ -3732,6 +3731,10 @@ function djVillePose(e, sv, nom, arrivee) {
     bb.dit = f.dit;
     bb.x = q.x; bb.y = q.y; bb.ax = q.x; bb.ay = q.y;
     bb.pv = bb.pvMax;
+    // sa route, tracee une fois pour toutes, et son pied de depart
+    bb.route = djVilleRoute(e, q, alea);
+    bb.etape = 0; bb.sens = 1; bb.halte = 0; bb.bloque = 0;
+    bb.phase = k % DJ_VILLE_PAS;
     e.acteurs.push(bb);
   }
   djDit(e, djVilleArrivee(e), '');
@@ -3742,22 +3745,101 @@ function djVillePose(e, sv, nom, arrivee) {
 /** Est-on au bourg ? Une seule question, posee de partout. */
 function djEnVille(e) { return !!(e && e.ville); }
 
-/** UN PAS DE BADAUD. Au hasard, une case sur deux, et jamais sur ce qui compte : ni une
- *  porte, ni un lit, ni le tableau, ni la case de quelqu'un. Le tirage vient du TOUR, donc
- *  les deux ecrans d'une partie a deux voient la meme place bouger pareil. */
+/* UNE ROUTE, PAS UNE ERRANCE — ET ON LA SUIT LENTEMENT (2 octobre 2026).
+ *
+ * Les badauds tiraient une direction au hasard a chaque tour, une case sur deux. Vu de
+ * l'ecran, ca ne donne pas des habitants qui vaquent : ca donne des billes qui tremblent
+ * sur place. Personne ne marche au hasard dans son village — on va QUELQUE PART, et l'on
+ * en revient.
+ *
+ * Chacun recoit donc une route a la pose du lieu : une suite de cases, tracee UNE FOIS,
+ * qu'il parcourt en aller-retour sans fin. Et il avance d'une case tous les TROIS tours,
+ * avec une halte a chaque bout — le heros marche trois fois plus vite qu'eux, ce qui est
+ * le rapport qu'on voit dans les vrais villages du jeu : on traverse la place pendant
+ * qu'un Pokemon fait deux pas.
+ *
+ * Tout reste AU TOUR, rien a l'horloge : les deux ecrans d'une partie a deux voient la
+ * meme place bouger pareil, et c'est deja ce qui avait fait choisir le tour. */
+var DJ_VILLE_PAS = 3;        // un pas de badaud tous les trois pas du heros
+var DJ_VILLE_HALTE = 4;      // ce qu'il reste plante au bout de sa route avant de repartir
+var DJ_VILLE_ROUTE = 7;      // la longueur visee d'une route, en cases
+
+/** Une case ou un habitant a le droit de poser le pied : ni l'eau, ni une porte, ni un
+ *  lit, ni le tableau des missions. Les acteurs, eux, se testent au moment du pas —
+ *  ils bougent, la route ne bouge pas. */
+function djVilleMarchable(e, x, y) {
+  if (!djPassable(e, x, y)) return false;
+  var k = x + ',' + y;
+  if (e.portes && e.portes[k]) return false;
+  if (e.lits && e.lits.has && e.lits.has(k)) return false;
+  if (e.tableau && e.tableau.has && e.tableau.has(k)) return false;
+  return true;
+}
+
+/**
+ * TRACER UNE ROUTE depuis une case, une fois pour toutes.
+ *
+ * On marche DROIT — les diagonales de `djDelta` (indices impairs) sont ecartees : une
+ * route en escalier se lit comme une erreur de calcul, pas comme une promenade. On
+ * tourne quand ca ne passe plus, et l'on ne repasse pas sur ses propres cases, sinon la
+ * route se referme en boucle de trois cases autour d'un coin de mur.
+ */
+function djVilleRoute(e, depart, alea) {
+  var route = [[depart.x, depart.y]];
+  var vus = {};
+  vus[depart.x + ',' + depart.y] = 1;
+  var x = depart.x, y = depart.y;
+  var dir = Math.floor(alea() * 4) * 2;      // 0 2 4 6 : bas, droite, haut, gauche
+  for (var n = 0; n < DJ_VILLE_ROUTE; n++) {
+    var pose = false;
+    // tout droit d'abord, puis a droite, puis a gauche — jamais le demi-tour, qui
+    // repasserait sur la case d'ou l'on vient
+    for (var essai = 0; essai < 3 && !pose; essai++) {
+      var nd = (dir + [0, 2, 6][essai]) % 8;
+      var d = djDelta(nd);
+      var nx = x + d[0], ny = y + d[1];
+      if (vus[nx + ',' + ny] || !djVilleMarchable(e, nx, ny)) continue;
+      dir = nd; x = nx; y = ny;
+      vus[x + ',' + y] = 1;
+      route.push([x, y]);
+      pose = true;
+    }
+    if (!pose) break;      // cul-de-sac : la route s'arrete la, l'aller-retour suffit
+  }
+  return route;
+}
+
+/** UN PAS DE BADAUD — le long de SA route, et un tour sur trois. */
 function djVilleBadauds(e) {
-  var r = djGraine((e.tour || 0) * 104729 + 17);
+  var tour = e.tour || 0;
   (e.acteurs || []).forEach(function (a) {
-    if (!a || !a.badaud) return;
-    if (r() < 0.5) return;
-    var d = djDelta(Math.floor(r() * 8));
-    var nx = a.x + d[0], ny = a.y + d[1];
-    if (!djPassable(e, nx, ny) || djActeurEn(e, nx, ny)) return;
-    if ((e.portes && e.portes[nx + ',' + ny]) || (e.lits && e.lits.has(nx + ',' + ny))
-      || (e.tableau && e.tableau.has(nx + ',' + ny))) return;
+    if (!a || !a.badaud || !a.route || a.route.length < 2) return;
+    /* IL VA DOUCEMENT, ET CHACUN SUR SON PIED : sans la phase, les quatre badauds de la
+     * place avancent au meme tour, tous ensemble — un defile, pas une place. */
+    if (((tour + (a.phase || 0)) % DJ_VILLE_PAS) !== 0) return;
+    if (a.halte > 0) { a.halte--; return; }
+    var i = (a.etape || 0) + (a.sens || 1);
+    if (i < 0 || i >= a.route.length) {
+      /* AU BOUT, ON SE RETOURNE ET ON SOUFFLE. Sans la halte, le badaud rebondit sur
+       * l'extremite comme une bille — exactement ce qu'on venait de defaire. */
+      a.sens = -(a.sens || 1);
+      a.halte = DJ_VILLE_HALTE;
+      return;
+    }
+    var c = a.route[i];
+    if (!djVilleMarchable(e, c[0], c[1]) || djActeurEn(e, c[0], c[1])) {
+      /* QUELQU'UN LUI BARRE LA ROUTE — le heros plante au milieu, le plus souvent. Il
+       * attend deux fois, puis fait demi-tour : sans ca, un joueur qui se gare sur une
+       * route immobilise son habitant pour le reste de la visite. */
+      a.bloque = (a.bloque || 0) + 1;
+      if (a.bloque >= 2) { a.sens = -(a.sens || 1); a.bloque = 0; }
+      return;
+    }
+    a.bloque = 0;
     a.ax = a.x; a.ay = a.y; a.at = Date.now();
-    a.x = nx; a.y = ny;
-    a.dir = djLigne(d[0], d[1]);
+    a.dir = djLigne(c[0] - a.x, c[1] - a.y);
+    a.x = c[0]; a.y = c[1];
+    a.etape = i;
   });
 }
 
