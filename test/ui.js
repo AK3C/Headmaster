@@ -166,6 +166,11 @@ const document = {
   },
   createElement: (t) => new El(t),
   addEventListener: (t, fn) => { docListeners[t] = [...(docListeners[t] || []), fn]; },
+  // la garde du stylet se LEVE aussi (console repliee ou fermee) : sans ce retrait, le
+  // banc verrait un ecouteur encore branche la ou le vrai navigateur n'en a plus
+  removeEventListener: (t, fn) => {
+    docListeners[t] = (docListeners[t] || []).filter((f) => f !== fn);
+  },
 };
 
 const listeners = {};
@@ -2639,3 +2644,85 @@ setTimeout(() => {
     ctx.arcCoucheIci(mine(69)) === false && ctx.arcCoucheIci(mine(71)) === true ? 'OK' : 'KO');
   ctx.arcReplie(false);
 }, 8700);
+
+// --- 76. CONSOLE DEPLOYEE : LE STYLET N'EXISTE QUE DEDANS ---
+// On joue au Pencil et la console ne couvre qu'un neuvieme de l'ecran : une mine posee
+// a cote ouvrait le carnet ou tapait une carte d'agent.
+setTimeout(() => {
+  const garde = () => (docListeners.pointerdown || []).includes(ctx.arcAvale);
+  const touche = (type) => ({ changedTouches: [{ touchType: type }] });
+
+  console.log('76a. un PointerEvent de stylet est reconnu :',
+    ctx.vientDuStylet({ pointerType: 'pen' }) + ' / doigt ' + ctx.vientDuStylet({ pointerType: 'touch' }),
+    ctx.vientDuStylet({ pointerType: 'pen' }) === true
+      && ctx.vientDuStylet({ pointerType: 'touch' }) === false ? 'OK' : 'KO');
+  // un contact Pencil emet AUSSI des TouchEvents, et ce sont eux que lisent les gestes
+  console.log('76b. ... le Touch de WebKit aussi :',
+    ctx.vientDuStylet(touche('stylus')) + ' / doigt ' + ctx.vientDuStylet(touche('direct')),
+    ctx.vientDuStylet(touche('stylus')) === true
+      && ctx.vientDuStylet(touche('direct')) === false ? 'OK' : 'KO');
+  // un clic venu du CLAVIER n'a pas de pointerType : il ne doit pas etre pris pour une mine
+  console.log('76c. ... un clic clavier n est pas un stylet :',
+    ctx.vientDuStylet({ pointerType: '' }),
+    ctx.vientDuStylet({ pointerType: '' }) === false ? 'OK' : 'KO');
+
+  // la garde suit l'etat VISIBLE de la console
+  ctx.arcMontre(false);
+  console.log('76d. console fermee : aucun ecouteur sur le document :', 'garde=' + garde(),
+    garde() === false ? 'OK' : 'KO');
+  ctx.arcMontre(true);
+  console.log('76e. console deployee : la garde est posee :', 'garde=' + garde(),
+    garde() === true ? 'OK' : 'KO');
+
+  let stop = 0;
+  const ev = (cible, type) => ({ target: cible, pointerType: type, cancelable: true,
+    stopPropagation: () => { stop++; }, preventDefault: () => {} });
+
+  stop = 0;
+  const horsJeu = ctx.arcAvale(ev(byId.feed, 'pen'));
+  console.log('76f. la mine posee sur la conversation est avalee :',
+    'avale=' + horsJeu + ', stopPropagation x' + stop,
+    horsJeu === true && stop === 1 ? 'OK' : 'KO');
+
+  stop = 0;
+  const dedans = ctx.arcAvale(ev(byId.arcHead, 'pen'));
+  console.log('76g. ... mais pas celle posee DANS la console :',
+    'avale=' + dedans + ', stopPropagation x' + stop,
+    dedans === false && stop === 0 ? 'OK' : 'KO');
+
+  stop = 0;
+  const doigt = ctx.arcAvale(ev(byId.feed, 'touch'));
+  console.log('76h. le doigt passe toujours — c est la sortie de secours :',
+    'avale=' + doigt, doigt === false && stop === 0 ? 'OK' : 'KO');
+
+  // REPLIEE, la console rend le crayon : le jeu est en pause, l'app redevient l'app
+  ctx.arcReplie(true);
+  console.log('76i. repliee, elle rend le crayon a l app :', 'garde=' + garde(),
+    garde() === false ? 'OK' : 'KO');
+  ctx.arcReplie(false);
+  console.log('76j. ... et le reprend au depli :', 'garde=' + garde(),
+    garde() === true ? 'OK' : 'KO');
+  /* LE CLAVIER NE DOIT PAS CHANGER DE MAIN non plus. C'est le seul effet qui survivait
+   * a la garde : deux ecouteurs de capture vivent sur le document, et `stopPropagation`
+   * n'arrete pas son voisin. Une mine posee a cote de la fenetre reprenait donc le
+   * clavier au jeu. */
+  ctx.arcMontre(true);
+  ctx.arcClavier(true);
+  const posee = (cible, type) => {
+    for (const fn of (docListeners.pointerdown || [])) {
+      fn({ target: cible, pointerType: type, cancelable: true,
+        stopPropagation() {}, stopImmediatePropagation() {}, preventDefault() {} });
+    }
+  };
+  posee(byId.feed, 'pen');
+  console.log('76l. la mine posee a cote ne vole pas le clavier au jeu :',
+    'clavier=' + byId.arcade._cls.has('clav'), byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+  // le DOIGT, lui, le rend : c'est la sortie de secours, et elle doit marcher
+  posee(byId.feed, 'touch');
+  console.log('76m. ... le doigt pose a cote le rend :',
+    'clavier=' + byId.arcade._cls.has('clav'), !byId.arcade._cls.has('clav') ? 'OK' : 'KO');
+
+  ctx.arcMontre(false);
+  console.log('76k. fermee, plus rien ne reste branche :', 'garde=' + garde(),
+    garde() === false ? 'OK' : 'KO');
+}, 8800);

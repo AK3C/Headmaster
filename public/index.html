@@ -8066,6 +8066,7 @@ function arcDisEtat() { arcDisSon(); arcDisPli(); }
 function arcReplie(on) {
   ARCADE_MIN = on === undefined ? !ARCADE_MIN : !!on;
   if (ARCADE_MIN && ARCADE_CLAV) arcClavier(false);
+  arcGarde(ARCADE_ON && !ARCADE_MIN);   // repliee, la console rend le crayon a l'app
   arcDisPli();
   arcPose(); arcEcris();
 }
@@ -8203,6 +8204,7 @@ function arcMontre(on) {
     }
     arcEcris();
   }
+  arcGarde(ARCADE_ON && !ARCADE_MIN);
   arcPose();
   renderWs();                 // la vignette s'allume, ou s'eteint
 }
@@ -8212,6 +8214,64 @@ function arcMontre(on) {
 function toggleArcade() {
   if (!ARCADE_ON) { arcMontre(true); return arcClavier(true); }
   arcClavier(!ARCADE_CLAV);
+}
+
+/**
+ * CONSOLE DEPLOYEE : LE STYLET N'EXISTE QUE DANS LA CONSOLE.
+ *
+ * On joue au Pencil, et la console ne couvre qu'un neuvieme de l'ecran : les huit
+ * autres neuviemes sont l'app, et tout ce qui y traine repond au stylet — une mine
+ * posee a cote de la fenetre ouvrait le carnet, tapait une carte d'agent ou suivait un
+ * lien. Pendant une partie, le crayon n'appartient donc plus qu'au jeu : hors de la
+ * console, il est AVALE.
+ *
+ * Quatre points qui ne se devinent pas :
+ *   — le `click` doit etre avale LUI AUSSI : le navigateur le fabrique a partir des
+ *     evenements natifs, pas des notres. Bloquer `pointerdown` n'empeche pas un bouton
+ *     de s'activer ;
+ *   — un contact Pencil emet AUSSI des TouchEvents (`touchType === 'stylus'`), et ce
+ *     sont eux que lisent les gestes de la conversation (glisser, pincer) ;
+ *   — le DOIGT passe toujours. C'est la sortie de secours : fermer la console, changer
+ *     d'espace, repondre a un agent — tout reste faisable, mais a la main ;
+ *   — les ecouteurs ne sont poses QUE pendant la partie (`arcGarde`). Un `touchmove`
+ *     non passif laisse en permanence sur le document retarderait le defilement a un
+ *     doigt, qui est ce qu'on fait tout le temps — meme console fermee.
+ *
+ * Repliee, la console rend le crayon : le jeu est en pause, l'app redevient l'app.
+ */
+function vientDuStylet(ev) {
+  if (!ev) return false;
+  if (ev.pointerType) return ev.pointerType === 'pen';
+  const l = ev.changedTouches || ev.touches;
+  if (l && l.length) {
+    for (let i = 0; i < l.length; i++) if (l[i] && l[i].touchType === 'stylus') return true;
+  }
+  return false;
+}
+
+var ARC_AVALE = ['pointerdown', 'pointermove', 'pointerup', 'pointerover', 'click',
+  'touchstart', 'touchmove', 'touchend'];
+var ARC_GARDE = false;
+
+function arcAvale(ev) {
+  if (!ev || dansArcade(ev.target)) return false;
+  if (!vientDuStylet(ev)) return false;
+  if (ev.stopPropagation) ev.stopPropagation();
+  // ... et ses voisins sur le document meme : `stopPropagation` ne les arrete pas
+  if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+  if (ev.preventDefault && ev.cancelable !== false) ev.preventDefault();
+  return true;
+}
+
+/** Poser la garde, ou la lever. Appelee des que l'etat VISIBLE de la console change. */
+function arcGarde(on) {
+  const veut = !!on;
+  if (veut === ARC_GARDE || !document.addEventListener) return;
+  ARC_GARDE = veut;
+  for (const t of ARC_AVALE) {
+    if (veut) document.addEventListener(t, arcAvale, true);
+    else if (document.removeEventListener) document.removeEventListener(t, arcAvale, true);
+  }
 }
 
 /** Le pointeur est-il dans la console ? Sert a savoir s'il faut lui rendre le clavier. */
@@ -8238,6 +8298,8 @@ function dansArcade(n) {
   // d'un jeu. FERMEE, rien n'est charge du tout — c'est tout l'interet du bouton, et
   // l'etat se retient : fermee hier, elle ne repart pas ce matin.
   if (ARCADE_ON) arcCharge();
+  // ouverte au chargement : le crayon appartient deja au jeu
+  arcGarde(ARCADE_ON && !ARCADE_MIN);
   arcPose();
   renderWs();
 
@@ -8298,6 +8360,13 @@ function dansArcade(n) {
   if (document.addEventListener) {
     document.addEventListener('pointerdown', (e) => {
       const dedans = dansArcade(e.target);
+      /* LA GARDE PASSE AVANT, et on ne peut pas compter sur l'ordre pour ca :
+       * `stopPropagation` n'arrete pas les ecouteurs poses sur le MEME noeud, et la
+       * garde est tantot posee avant celui-ci (console ouverte au chargement), tantot
+       * apres (on l'ouvre en cours de route). Sans cette ligne, une mine posee a cote
+       * de la fenetre reprenait le clavier au jeu — le seul effet qui restait, et le
+       * plus genant de tous. */
+      if (ARC_GARDE && !dedans && vientDuStylet(e)) return;
       // le crayon couche pose SUR la console la replie — le bandeau et les bords, le
       // cadre ayant le sien (il nous l'annonce par `postMessage`)
       if (dedans && arcCoucheIci(e)) return;

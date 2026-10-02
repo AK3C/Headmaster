@@ -1236,8 +1236,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       colosse: { n: 999, f: '', m: 'Colosse', t: ['Normal'], r: 2,
         s: { hp: 45, atk: 20, def: 14, spa: 18, spd: 14, spe: 12 }, e: null, b: 'grotte' },
     },
-    biomes: { foret: ['mousse', 'fougere', 'pousse', 'arbuste'], grotte: ['gnark', 'colosse'], lac: [], volcan: ['braise'] },
-    boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [] },
+    /* LES DIX BIOMES, ET PAS QUATRE. `djBiome` fait tourner la roue des dix a chaque
+     * palier : avec quatre biomes peuples, six paliers sur dix tombaient sur un pot VIDE,
+     * et tout ce qui se decide sur l'espece y repliait en silence (une mission de
+     * sauvetage devenait une mission de rapport, faute de quelqu'un a nommer). Le banc
+     * mesurait alors un monde qui n'existe pas. Les six autres partagent les memes
+     * especes : ce qu'on verifie ici n'est pas le casting, c'est la regle. */
+    biomes: { foret: ['mousse', 'fougere', 'pousse', 'arbuste'], grotte: ['gnark', 'colosse'],
+      lac: ['fougere'], volcan: ['braise'], prairie: ['mousse', 'fougere'],
+      marais: ['mousse', 'gnark'], ruines: ['gnark', 'fougere'], congere: ['mousse', 'braise'],
+      centrale: ['gnark', 'mousse'], pilier: ['fougere', 'gnark'] },
+    boss: { foret: [], grotte: ['colosse'], lac: [], volcan: [], prairie: [], marais: [],
+      ruines: [], congere: [], centrale: [], pilier: [] },
   };
   /* LES PUISSANCES SONT A L'ECHELLE DE DONJON MYSTERE — 1 a 60, Charge vaut 6 —, et
    * non a celle de Showdown. Elles etaient a 40/45/55/120 : la formule d'Explorers
@@ -3450,16 +3460,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et un autre au retour de la descente suivante',
         'descentes 0 -> 1',
         JSON.stringify(ctx.djMissionsEtal({ palier: 1, descentes: 1 })) !== JSON.stringify(etal));
-      /* UNE SEULE « RETROUVER » PAR TABLEAU : l'equipe plafonne a trois, il n'y a qu'une
-       * place de suiveur. Deux offres qu'on ne peut pas prendre ensemble se liraient comme
-       * un bug — on verifie sur trente tableaux, le tirage n'en pose pas forcement. */
-      let pires = 0;
+      /* UN SEUL SAUVETAGE PAR DONJON, ET NON PLUS UN SEUL EN TOUT. La place de suiveur
+       * est unique, mais elle ne l'est que PENDANT une descente : deux perdus dans deux
+       * donjons differents ne se croisent jamais, puisque seules les missions du donjon
+       * ou l'on descend descendent. Deux offres de sauvetage dans LE MEME donjon, elles,
+       * ne peuvent pas se prendre ensemble — et deux lignes qu'on ne peut pas accepter
+       * toutes les deux se lisent comme un bug. */
+      let pires = 0, sauvetages = 0, offres = 0;
       for (let d = 0; d < 30; d++) {
         const l = ctx.djMissionsEtal({ palier: 1 + (d % 6), descentes: d });
-        if (l.filter((m) => m.k === 'retrouver').length > 1) pires++;
+        const r = l.filter((m) => m.k === 'retrouver');
+        const paliers = r.map((m) => m.palier);
+        if (new Set(paliers).size !== paliers.length) pires++;
+        sauvetages += r.length; offres += l.length;
       }
-      ok('... jamais deux « retrouver » sur le meme tableau : il n y a qu une place de suiveur',
+      ok('... jamais deux sauvetages dans le MEME donjon : il n y a qu une place de suiveur',
         pires + ' tableau(x) fautif(s) sur 30', pires === 0);
+      /* ET LA MOITIE DU TABLEAU EST RESERVEE AUX SAUVETAGES. C'est la seule forme qui
+       * RAMENE quelqu'un — le perdu suit, ressort avec l'equipe et devient jouable une
+       * fois sur deux —, donc la seule qui fasse grandir le rayon. A une offre sur trois
+       * tiree au hasard, on ouvrait le tableau trois fois de suite sans en voir une. */
+      ok('... et la moitie du tableau leur est reservee',
+        Math.round(100 * sauvetages / offres) + ' % de sauvetages sur ' + offres + ' offres',
+        sauvetages / offres >= 0.33);
       /* L'ESPECE NOMMEE EST CELLE QU'ON VA CROISER. Une mission qui designerait une espece
        * absente du biome serait impossible a remplir, et rien ne le dirait — on la
        * chercherait douze etages. */
@@ -3531,10 +3554,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djMissionPrend(sv, mP);
       // LE REFUS DE LA SECONDE « RETROUVER » SE VERIFIE AVANT QUE LE CARNET SOIT PLEIN,
       // sinon c'est l'autre refus qu'on lit et le controle ne prouve rien.
+      /* UN SEUL SAUVETAGE PAR DONJON AU CARNET. Celui qu'on vient de prendre (`mP`) est
+       * du donjon 1 : un second pour le MEME donjon est refuse — il n'y a qu'une place de
+       * suiveur dans une descente —, mais un sauvetage dans un AUTRE donjon s'accepte, et
+       * c'est ce qui permet au tableau d'en offrir la moitie. */
       const deuxP = ctx.djMissionPrend(sv, { id: 'tp2', k: 'retrouver', espece: 'mousse',
-        nom: 'Mousse', rang: 3, paie: 180 });
-      ok('... une SEULE « retrouver » au carnet : il n y a qu une place dans l equipe',
+        nom: 'Mousse', rang: 3, paie: 180, palier: 1 });
+      ok('... un seul sauvetage par donjon au carnet : il n y a qu une place dans l equipe',
         deuxP.dit, !deuxP.ok && /une place/.test(deuxP.dit));
+      const ailleurs = ctx.djMissionPrend(sv, { id: 'tp3', k: 'retrouver', espece: 'mousse',
+        nom: 'Mousse', rang: 3, paie: 180, palier: 4 });
+      ok('... mais un sauvetage dans un AUTRE donjon, oui : les deux ne se croiseront jamais',
+        ailleurs.dit, ailleurs.ok === true);
+      ctx.djMissionLache(sv, 'tp3');
       ctx.djMissionPrend(sv, mR);
       const quatre = ctx.djMissionPrend(sv, { id: 'tb2', k: 'battre', espece: 'mousse',
         nom: 'Mousse', n: 2, paie: 100 });

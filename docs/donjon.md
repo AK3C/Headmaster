@@ -1318,11 +1318,23 @@ A lire avant de toucher a `public/jeu/*.js`.
     `sv.missions` (donc dans le `localStorage`, relu par `djMissionRelue` avec la mefiance
     du sac) ; l'avancement vit sur la PARTIE (`e.missions`, pose par `djMissionsPose`) et
     tombe avec le sac. La mission se reprend au tour suivant, elle ne se re-accepte pas.
-  - **UNE SEULE « RETROUVER » A LA FOIS**, et le plafond n'est pas arbitraire : l'equipe
-    plafonne a trois (`djPlaceLibre`), donc il n'y a qu'**une** place de suiveur. Le
-    tableau n'en offre jamais deux et `djMissionPrend` refuse la seconde en le disant —
-    accepter deux missions dont une seule peut se remplir, c'est une promesse qu'aucune
-    regle ne permet de tenir.
+  - **UN SEUL SAUVETAGE PAR DONJON — et la MOITIE du tableau leur est reservee**
+    (`DJ_MISSION_SAUVE`, 2 octobre 2026). Le plafond n'est pas arbitraire : l'equipe
+    plafonne a trois (`djPlaceLibre`), donc il n'y a qu'**une** place de suiveur. Mais
+    elle n'est unique que **pendant une descente** : depuis qu'une mission appartient a un
+    donjon, deux perdus dans deux donjons differents ne se croisent jamais, puisque seules
+    les missions du donjon ou l'on descend descendent. Le plafond porte donc sur le
+    DONJON, pas sur le carnet — `djMissionPrend` refuse le second sauvetage **du meme
+    donjon** et accepte celui d'un autre, et `djMissionsPose` garde un filet (un seul
+    descend, quoi qu'un vieux carnet raconte).
+    C'est ce qui a permis d'en faire la **moitie du tableau** : « retrouver » est la seule
+    forme qui RAMENE quelqu'un — le perdu suit, ressort avec l'equipe et devient jouable
+    une fois sur deux —, donc la seule qui fasse grandir le rayon, et a une offre sur
+    trois tiree au hasard on ouvrait le tableau trois fois de suite sans en voir une. Le
+    tableau est passe de **trois a six offres** du meme coup : mesure sur le vrai monde,
+    **47 %** des offres sont des sauvetages et il y en a au moins deux par tableau des le
+    palier 3. Au palier 1 il n'y en a qu'un, et c'est juste : un seul donjon est ouvert,
+    donc une seule place de suiveur a promettre.
   - **LE POKEMON PERDU REUTILISE TOUTE LA MACHINERIE DU DORMEUR** (`dormeur: true`, donc
     `djNeutre`, donc personne ne le vise, un rayon lui passe par-dessus, `djPas` ne le joue
     pas, et `djAgit` le fait SUIVRE au lieu de le frapper) — mais **trois differences

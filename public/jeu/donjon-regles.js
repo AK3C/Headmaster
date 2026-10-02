@@ -4671,8 +4671,20 @@ function djHubBouge(sv, ou, i) {
  *    accepter deux serait promettre une mission qu'aucune regle ne permet de remplir.
  */
 
-var DJ_MISSIONS = 3;          // ce que le tableau affiche
+var DJ_MISSIONS = 6;          // ce que le tableau affiche
 var DJ_MISSION_PORTE = 3;     // ... et ce qu'on emporte au plus, tableau apres tableau
+/* UNE SUR DEUX EST UN SAUVETAGE. C'est la seule forme qui RAMENE quelqu'un — le perdu
+ * suit, ressort avec l'equipe et devient jouable une fois sur deux —, donc la seule qui
+ * fasse grandir le rayon. A une offre sur trois tirée au hasard, on pouvait ouvrir le
+ * tableau trois fois de suite sans en voir une.
+ *
+ * ET C'EST POSSIBLE DEPUIS QU'UNE MISSION APPARTIENT A UN DONJON. La regle d'avant — une
+ * seule « retrouver » au carnet — venait de la place de suiveur, qui est UNIQUE : deux
+ * perdus a escorter dans la meme descente, c'est une promesse qu'aucune regle ne peut
+ * tenir. Mais deux perdus dans DEUX donjons differents ne se croisent jamais, puisque
+ * seules les missions du donjon ou l'on descend descendent (`djMissionsPose`). Le plafond
+ * porte donc sur le DONJON, pas sur le carnet. */
+var DJ_MISSION_SAUVE = 0.5;   // la part du tableau reservee aux sauvetages
 
 /* LES TROIS FORMES. La couleur est celle de la pastille du rang, et elle est reprise a
  * ce qui existe : le saumon des ennemis pour ABATTRE, le vert des baies pour RAPPORTER,
@@ -4768,8 +4780,12 @@ function djMissionsEtal(sv) {
   var p = Math.max(1, Math.round((sv && sv.palier) || 1));
   var d = djMissionDescentes(sv);
   var alea = djGraine(p * 7919 + d * 104729 + 29);
-  var l = [], retrouve = 0;
-  var formes = ['battre', 'rapporter', 'retrouver'];
+  var l = [], formes = ['battre', 'rapporter', 'retrouver'];
+  /* LES DONJONS QUI ONT DEJA LEUR SAUVETAGE. Un par donjon : deux offres de sauvetage
+   * dans le meme donjon ne pourraient pas se prendre ensemble, et deux lignes qu'on ne
+   * peut pas accepter toutes les deux se lisent comme un bug. */
+  var sauves = {};
+  var combienSauve = Math.round(DJ_MISSIONS * DJ_MISSION_SAUVE);
   for (var i = 0; i < DJ_MISSIONS; i++) {
     /* CHAQUE OFFRE EST CELLE D'UN DONJON, ET D'UN SEUL — tire parmi les OUVERTS, jamais
      * au-dela : une mission dans un donjon qu'on ne peut pas atteindre est une ligne
@@ -4781,20 +4797,24 @@ function djMissionsEtal(sv) {
      * invitent a redescendre ailleurs, ce qui est tout l'interet d'avoir rouvert les
      * anciens donjons. */
     var mp = i === 0 ? p : 1 + Math.floor(alea() * p);
+    /* LE SAUVETAGE PASSE AVANT LE TIRAGE pour les premieres offres — et seulement si ce
+     * donjon-la n'a pas deja le sien. Au tout debut, un seul donjon est ouvert : il n'y
+     * aura donc qu'un sauvetage, et c'est juste — il n'y a qu'une place de suiveur. */
+    var veutSauver = Object.keys(sauves).length < combienSauve && !sauves[mp];
     /* ET TOUT LE RESTE SE LIT SUR CE DONJON-LA : l'espece vient du pot de SON biome, le
      * rang de SA longueur, la paie de SON palier. C'est ce qui fait disparaitre le
      * « hors de ce donjon » qu'on affichait sur une mission devenue infaisable — elle ne
      * peut plus l'etre, puisqu'elle ne descend que la ou elle a ete ecrite. */
     var especes = djMissionEspeces(mp);
     var long = Math.max(2, djLongueur(mp));
-    var k = formes[Math.floor(alea() * formes.length)];
-    // UNE SEULE « RETROUVER » PAR TABLEAU : il n'y a qu'une place de suiveur dans
-    // l'equipe, et deux offres qu'on ne peut pas prendre ensemble se lisent comme un bug.
-    if (k === 'retrouver' && retrouve) k = alea() < 0.5 ? 'battre' : 'rapporter';
+    var k = veutSauver ? 'retrouver' : formes[Math.floor(alea() * formes.length)];
+    // UN SEUL SAUVETAGE PAR DONJON : il n'y a qu'une place de suiveur, et deux offres
+    // qu'on ne peut pas prendre ensemble se lisent comme un bug.
+    if (k === 'retrouver' && sauves[mp]) k = alea() < 0.5 ? 'battre' : 'rapporter';
     // SANS DEX, PAS D'ESPECE A NOMMER : on retombe sur la seule forme qui n'en demande
     // pas. C'est le cas du banc, et celui d'un monde qui n'a pas fini d'arriver.
     if ((k === 'battre' || k === 'retrouver') && !especes.length) k = 'rapporter';
-    if (k === 'retrouver') retrouve = 1;
+    if (k === 'retrouver') sauves[mp] = 1;
     var m = { id: 'm' + p + '.' + d + '.' + i, k: k, palier: mp };
     if (k === 'battre') {
       m.espece = especes[Math.floor(alea() * especes.length)];
@@ -4869,8 +4889,15 @@ function djMissionPrend(sv, m) {
   if (l.length >= DJ_MISSION_PORTE) {
     return { ok: false, dit: DJ_MISSION_PORTE + ' missions à la fois, pas plus.' };
   }
-  if (m.k === 'retrouver' && l.some(function (x) { return x.k === 'retrouver'; })) {
-    return { ok: false, dit: 'Une seule à retrouver : il n’y a qu’une place dans l’équipe.' };
+  /* UN SEUL SAUVETAGE PAR DONJON, et non plus un seul en tout. La place de suiveur est
+   * unique, mais elle ne l'est que PENDANT une descente : deux perdus dans deux donjons
+   * differents ne se croisent jamais, puisque seules les missions du donjon ou l'on
+   * descend descendent. Le carnet peut donc en porter plusieurs — un par donjon. */
+  if (m.k === 'retrouver' && l.some(function (x) {
+    return x.k === 'retrouver' && +x.palier === +m.palier;
+  })) {
+    return { ok: false,
+      dit: 'Un seul à retrouver par donjon : il n’y a qu’une place dans l’équipe.' };
   }
   l.push(djMissionCopie(m));
   return { ok: true, dit: djMissionTitre(m) + ' — acceptée.' };
@@ -4915,8 +4942,18 @@ function djMissionsPose(e, liste) {
   var haut = djProfondeur(ici);
   var fond = djFond(e);
   var plafond = fond > haut ? fond - 1 : haut;
+  /* ET UN SEUL SAUVETAGE DESCEND, quoi qu'il arrive. Le tableau n'en offre qu'un par
+   * donjon et `djMissionPrend` refuse le second, donc le cas ne devrait pas exister —
+   * mais le carnet vient du disque, et il a pu etre ecrit par une version d'avant. Deux
+   * perdus a escorter dans la meme descente, c'est une promesse qu'aucune regle ne peut
+   * tenir : il n'y a qu'UNE place de suiveur. */
+  var sauve = 0;
   e.missions = (liste || []).filter(function (m) {
-    return !!m && Math.max(1, Math.round(m.palier || 0)) === ici && !!m.palier;
+    if (!m || !m.palier || Math.max(1, Math.round(m.palier)) !== ici) return false;
+    if (m.k !== 'retrouver') return true;
+    if (sauve) return false;
+    sauve = 1;
+    return true;
   }).map(function (m) {
     var c = djMissionCopie(m);
     c.fait = 0;
