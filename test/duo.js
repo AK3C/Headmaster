@@ -251,6 +251,29 @@ function jsonAmont(chemin) {
     [e1.vu.etage.carte.w > 0 && e1.vu.etage.carte.h > 0,
       (e1.vu.etage.liquide || []).length > 0],
     [true, true]);
+  /* LE DECOR DU BOURG VOYAGE, EN UN SEUL CHAMP. Trois fois le village a gagne quelque
+   * chose — la mare, le lieu et l'heure, puis la terre battue, les panneaux, les portes,
+   * les lits, le tableau et les maisons — et trois fois le bulletin, qui est une liste de
+   * champs ecrite a la main dans un AUTRE fichier, ne l'a pas suivi : en ligne l'ami
+   * voyait une dalle grise avec des Pokemon dessus. Les regles emballent desormais tout
+   * ca (`djVilleEmballe`), l'ecran deballe avec la meme fonction, et le salon n'a plus
+   * rien a savoir du village. */
+  {
+    const vp = e1.vu.etage.villePaquet || null;
+    ok('... et le decor du bourg voyage avec la carte, en un seul champ',
+      vp ? Object.keys(vp).sort().join(',') : 'rien',
+      'chemin,deco,lits,maisons,mots,portes,tableau');
+    ok('... la terre battue, les maisons et les portes y sont vraiment',
+      [vp.chemin.length > 10, vp.maisons.length >= 3,
+        Object.values(vp.portes).indexOf('guilde') >= 0],
+      [true, true, true]);
+    /* ET LES PORTES PERDENT LEUR FONCTION EN ROUTE. Une porte porte un `ouvert(sv)` et sa
+     * maison : JSON n'en ferait rien, ou pire, enverrait la maison en double. L'ecran n'a
+     * besoin que du seuil a dessiner — le nom du lieu ou elle mene. */
+    ok('... et une porte ne voyage qu en seuil, pas en fonction',
+      Object.values(vp.portes).every((x) => typeof x === 'string'), true);
+  }
+
   /* TROIS TENANCIERS SUR LA PLACE, ET LE QUATRIEME DANS SA GUILDE. Le maitre attendait
    * DEHORS, devant une porte qu'on ne franchissait jamais : il est a l'interieur depuis
    * que le village a des lieux, et c'est la porte qui le remplace sur la place.
@@ -296,6 +319,17 @@ function jsonAmont(chemin) {
     ok('... Goinfrex est dans l equipe, a la troisieme place',
       !!trois && trois.espece === 'munchlax' && trois.recrue === true, true);
     ok('... et la place est ouverte dans le bulletin', e3.vu.etage.trio, 1);
+    /* ET IL ARRIVE AVEC SES ATTAQUES. `troisSiBesoin` est SYNCHRONE — le renfort s'assied
+     * au milieu d'une descente, on ne peut pas attendre un aller-retour reseau pour
+     * fabriquer son heros —, donc la table d'apprentissage de Goinfrex doit etre DEJA la.
+     * Elle ne l'etait pas : le salon ne demandait que celles des deux heros choisis, et le
+     * troisieme joueur heritait d'un repertoire de secours. Elle est maintenant tiree dans
+     * `prepare()`, avec le monde : une espece, toujours la meme, un appel par partie. */
+    const movs = (trois && trois.moves) || [];
+    ok('... et il arrive avec ses vraies attaques, pas un repertoire de secours',
+      [movs.length >= 2, movs.every((m) => m && m.nom && m.pp > 0),
+        movs.some((m) => m.nom === 'Boul’Armure')],
+      [true, true, true]);
     // ET UN QUATRIEME NE RENTRE PAS : la place est prise, et on le lui dit.
     const quatre = await demande('GET', `${BASE}?j=3`);
     ok('... un second renfort est refuse, et la page le dit',
@@ -872,6 +906,45 @@ function jsonAmont(chemin) {
         JSON.stringify(page.DJ.carte.salles), '[{"x":1,"y":1,"w":44,"h":32}]');
       partie.murTombe = 0;
       page.DJ.carte.salles = [];
+    }
+
+    /* ------------------------------------- LE DECOR DU BOURG CHEZ L'AMI -----------
+     *
+     * L'autre moitie du voyage. Le salon envoie le paquet, et c'est ICI qu'on verifie
+     * qu'il redevient du decor : la terre battue et les lits en `Set` (un `Set` qui
+     * traverse JSON rend `{}` — c'est ce qui avait rendu la mare invisible ET praticable),
+     * les maisons et les panneaux en tables.
+     *
+     * ET QU'IL RESTE ENTRE DEUX TOURS : il ne voyage qu'avec la carte, donc le bulletin
+     * d'un pas n'en dit rien. Sans la reprise, le village se depeuplait de son decor au
+     * premier pas — une dalle grise, exactement ce qu'on venait de corriger. */
+    {
+      const bourg = DUO.bourg(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1,
+        sauve: DUO.sauveNeuve() });
+      page.duoApplique(DUO.etat(bourg, true), true);
+      const d = page.DJ;
+      ok('le decor du bourg se deballe chez l ami',
+        [d.chemin instanceof Set, d.lits instanceof Set, d.tableau instanceof Set,
+          d.chemin.size > 10, (d.maisons || []).length >= 3,
+          Object.keys(d.portes || {}).length > 0],
+        [true, true, true, true, true, true]);
+      /* LES PANNEAUX AUSSI : ils se lisent en marchant dedans, et c'est une table de
+       * cases — donc elle traverse telle quelle. */
+      ok('... les panneaux de la place avec lui',
+        Object.keys(d.mots || {}).length > 0, true);
+      // UN PAS PLUS TARD, le bulletin ne porte plus le paquet : le decor doit RESTER.
+      bourg.tour++;
+      page.duoApplique(DUO.etat(bourg, false), false);
+      ok('... et il reste la au pas suivant, quand le bulletin n en dit plus rien',
+        ['villePaquet' in DUO.etat(bourg, false), page.DJ.chemin instanceof Set,
+          page.DJ.chemin.size > 10, (page.DJ.maisons || []).length >= 3],
+        [false, true, true, true]);
+      /* ET IL S'EFFACE QUAND ON DESCEND : la terre battue du bourg n'a rien a faire dans
+       * un donjon, et un decor qui survit a un changement de carte est un decor qu'on
+       * dessine par-dessus les murs. */
+      page.duoApplique(DUO.etat(partie, true), true);
+      ok('... mais il s efface des qu on descend',
+        [!page.DJ.chemin, !page.DJ.maisons, !page.DJ.portes], [true, true, true]);
     }
 
     /* ------------------------------------------- LE MENU DE PAUSE (objectif 38) --

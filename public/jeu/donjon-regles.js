@@ -3863,6 +3863,9 @@ function djVillePose(e, sv, nom, arrivee) {
     bb.phase = k % DJ_VILLE_PAS;
     e.acteurs.push(bb);
   }
+  /* ET L'ON EMBALLE LE DECOR POUR LE RESEAU, ICI, au bout de la fonction qui le pose.
+   * C'est la seule place ou l'on puisse y penser — voir `djVilleEmballe`. */
+  e.villePaquet = djVilleEmballe(e);
   djDit(e, djVilleArrivee(e), '');
   djVilleRituel(e, sv);
   /* LA TOURNEE DE BEQUIPAN. Elle ne depose rien si l'on n'a pas descendu depuis la
@@ -3892,6 +3895,66 @@ function djVilleVie(e, maintenant) {
   e.villeTic = (e.villeTic || 0) + 1;
   djVilleBadauds(e);
   return (e.acteurs || []).map(function (a) { return a.badaud ? a.x + ',' + a.y : ''; }).join('|') !== avant;
+}
+
+/**
+ * LE DECOR DU VILLAGE, EMBALLE POUR LE RESEAU — ET C'EST LA REPONSE A UNE ERREUR QUI S'EST
+ * REPETEE TROIS FOIS.
+ *
+ * Le bulletin du salon (`etat`, dans `lib/duo.js`) est une LISTE DE CHAMPS ecrite a la
+ * main. Chaque fois que le bourg a gagne quelque chose, il a fallu penser a l'ajouter la,
+ * dans un autre fichier, et trois fois on n'y a pas pense : la mare (`liquide`), puis le
+ * lieu et l'heure, puis la terre battue, les panneaux, les portes, les lits, le tableau
+ * et les MAISONS. Resultat, en ligne l'ami voyait une dalle grise avec des Pokemon
+ * dessus, pendant qu'a l'arcade on se promenait dans un village. « Tout s'est mis en
+ * local mais pas en ligne. »
+ *
+ * La liste vit donc ICI, a trois lignes de `djVillePose` qui la remplit, et elle voyage
+ * en UN champ (`e.villePaquet`). Le salon n'a plus rien a savoir du village — il envoie
+ * le paquet —, et l'ecran de l'ami le deballe avec la MEME fonction. Ajouter du decor au
+ * bourg, c'est ajouter une ligne a `djVillePose` et une a celle-ci, dans le meme ecran.
+ *
+ * TROIS FORMES, parce que JSON n'en connait qu'une : les `Set` de cases deviennent des
+ * tableaux (un `Set` serialise rend `{}` — c'est exactement ce qui avait rendu la mare
+ * invisible et praticable), les tables de cases partent telles quelles, et les PORTES
+ * perdent leur fonction `ouvert` et leur maison : l'ecran n'en dessine que le seuil.
+ */
+function djVilleEmballe(e) {
+  if (!e || !e.ville) return null;
+  var p = { chemin: [], lits: [], tableau: [], portes: {},
+    deco: e.deco || {}, mots: e.mots || {}, maisons: e.maisons || [] };
+  if (e.chemin) e.chemin.forEach(function (c) { p.chemin.push(c); });
+  if (e.lits) e.lits.forEach(function (c) { p.lits.push(c); });
+  if (e.tableau) e.tableau.forEach(function (c) { p.tableau.push(c); });
+  Object.keys(e.portes || {}).forEach(function (c) {
+    p.portes[c] = (e.portes[c] && e.portes[c].vers) || '';
+  });
+  return p;
+}
+
+/** DEBALLER LE DECOR DU VILLAGE sur un etat qui arrive du reseau. L'inverse exact de
+ *  `djVilleEmballe`, et au meme endroit que lui : deux fonctions qui doivent se suivre ne
+ *  vivent pas dans deux fichiers. Sans paquet, on efface — on vient d'arriver dans un
+ *  donjon, et la terre battue du bourg n'y a rien a faire. */
+function djVilleDeballe(e, p) {
+  if (!e) return false;
+  e.villePaquet = p || null;
+  if (!p) {
+    e.chemin = null; e.lits = null; e.tableau = null;
+    e.portes = null; e.deco = null; e.mots = null; e.maisons = null;
+    return false;
+  }
+  e.chemin = new Set(p.chemin || []);
+  e.lits = new Set(p.lits || []);
+  e.tableau = new Set(p.tableau || []);
+  e.deco = p.deco || {};
+  e.mots = p.mots || {};
+  e.maisons = p.maisons || [];
+  e.portes = {};
+  Object.keys(p.portes || {}).forEach(function (c) {
+    e.portes[c] = { vers: p.portes[c] || '' };
+  });
+  return true;
 }
 
 /** Est-on au bourg ? Une seule question, posee de partout. */

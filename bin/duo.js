@@ -352,6 +352,17 @@ async function prepare() {
     P.monde = JSON.parse(r.corps.toString('utf8'));
     DUO.poseMonde(P.ctx, P.monde);
   }
+  /* LES ATTAQUES DE GOINFREX, DEMANDEES D'AVANCE. Le renfort s'assied au milieu d'une
+   * descente (`troisSiBesoin`), et cette fonction-la est SYNCHRONE : elle fabrique le
+   * heros sur-le-champ, sans pouvoir attendre un aller-retour reseau. Sans cette ligne,
+   * `djActeur` naissait donc sans table d'apprentissage, et le troisieme joueur se
+   * retrouvait avec un repertoire de secours au lieu de ses quatre attaques — « le j3
+   * n'a pas ses capacites qui se chargent correctement ».
+   *
+   * UNE SEULE ESPECE A PREVOIR, et c'est pour ca que ca marche : la troisieme place est
+   * TOUJOURS Goinfrex (`DJ_TROIS`), c'est ce qui en fait une place et non un Pokemon de
+   * plus a choisir. Un appel par partie. */
+  try { await apprend(P.ctx.DJ_TROIS); } catch (e) {}
   /* ET LE RELEVE DU COURRIER (50 ko), demande au meme endroit : c'est la REGLE qui
    * choisit la lettre d'une tournee, donc le salon en a besoin pour que l'ami arrive au
    * bourg avec le meme courrier que nous. Un echec ne coute qu'une poste muette — on ne

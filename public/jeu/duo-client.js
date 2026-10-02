@@ -119,6 +119,12 @@ function duoApplique(b, complet) {
     e.liquide = new Set(b.liquide || []);
     e.pieges = b.pieges || {};
     e.feux = b.feux || [];
+    /* LE DECOR DU BOURG — la terre battue, les panneaux, les portes, les lits, le
+     * tableau, les maisons. Il arrive en UN champ et se deballe par la fonction des
+     * REGLES (`djVilleDeballe`), celle-la meme qui l'a emballe : c'est ce qui fait que le
+     * village d'ici est le village de l'arcade, et non une copie a maintenir.
+     * Sans paquet, on efface — on vient d'arriver dans un donjon. */
+    if (typeof djVilleDeballe === 'function') djVilleDeballe(e, b.villePaquet || null);
   } else if (avant) {
     e.carte = avant.carte;
     e.liquide = avant.liquide;
@@ -132,6 +138,10 @@ function duoApplique(b, complet) {
     // ... et la METEO, qui ne part qu'avec l'etage : sans cette ligne, il pleuvait le
     // temps d'un tour et le ciel se degageait au bulletin suivant.
     e.meteo = avant.meteo;
+    /* ... et LE DECOR DU BOURG, pour la meme raison exactement : il voyage avec la carte,
+     * donc le bulletin d'un tour n'en dit rien et `e` serait nu. On le reprend tel qu'on
+     * l'avait — un village ne change pas entre deux pas. */
+    if (typeof djVilleDeballe === 'function') djVilleDeballe(e, avant.villePaquet || null);
   }
   /* LE BULDIZORBE ABAT LES MURS EN PLEIN ETAGE, et la carte ne voyage qu'a l'arrivee :
    * seul le drapeau `murTombe` arrive, et on refait la demolition ICI. `djMursTombent`
