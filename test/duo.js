@@ -919,7 +919,11 @@ function jsonAmont(chemin) {
      * d'un pas n'en dit rien. Sans la reprise, le village se depeuplait de son decor au
      * premier pas — une dalle grise, exactement ce qu'on venait de corriger. */
     {
-      const bourg = DUO.bourg(ctx, { un: 'pikachu', deux: 'kubfu', palier: 1,
+      /* UN COTE SALON A SOI. Le village doit etre POSE par les regles du salon et
+       * deballe par la page : c'est le voyage qu'on verifie, pas la pose. */
+      const salon = DUO.charge();
+      DUO.poseMonde(salon, await jsonAmont('/api/pmd/monde'));
+      const bourg = DUO.bourg(salon, { un: 'pikachu', deux: 'kubfu', palier: 1,
         sauve: DUO.sauveNeuve() });
       page.duoApplique(DUO.etat(bourg, true), true);
       const d = page.DJ;
