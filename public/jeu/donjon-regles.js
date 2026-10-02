@@ -1226,7 +1226,9 @@ function djPas(e) {
    * meme place. Ils ne traversent ni l'eau, ni une porte, ni un lit — ils tournent chez
    * eux —, et un badaud sur deux reste ou il est : une place ou tout le monde marche en
    * permanence est un manege, pas un village. */
-  if (e.ville) djVilleBadauds(e);
+  /* LE TOUR NE LES FAIT PLUS AVANCER : le village a son horloge (`djVilleBadauds`), et
+   * deux horloges sur le meme pas donneraient un badaud qui saute deux cases chaque fois
+   * qu'on marche. */
   /* L'ordre est fige AU DEBUT du tour : un ennemi qu'une alarme fait accourir en plein
    * tour ne joue pas le tour ou il arrive, et un acteur tombe entre-temps ne joue plus —
    * d'ou le `pv > 0` relu au moment d'agir. */
@@ -3819,6 +3821,22 @@ function djVillePose(e, sv, nom, arrivee) {
   return e;
 }
 
+/**
+ * L'HORLOGE DU VILLAGE AVANCE D'UN CRAN. Rend `true` si quelque chose a bouge — c'est ce
+ * qui dit au salon s'il faut diffuser, et a l'ecran s'il faut repeindre.
+ *
+ * Elle vit dans les REGLES et non dans l'ecran : le salon n'a pas d'ecran, et c'est lui
+ * qui tient le monde quand on joue a deux. Une vie de village ecrite dans la page aurait
+ * donne une place animee chez soi et morte chez l'ami.
+ */
+function djVilleVie(e) {
+  if (!e || !e.ville || e.fini) return false;
+  var avant = (e.acteurs || []).map(function (a) { return a.badaud ? a.x + ',' + a.y : ''; }).join('|');
+  e.villeTic = (e.villeTic || 0) + 1;
+  djVilleBadauds(e);
+  return (e.acteurs || []).map(function (a) { return a.badaud ? a.x + ',' + a.y : ''; }).join('|') !== avant;
+}
+
 /** Est-on au bourg ? Une seule question, posee de partout. */
 function djEnVille(e) { return !!(e && e.ville); }
 
@@ -3886,9 +3904,22 @@ function djVilleRoute(e, depart, alea) {
   return route;
 }
 
-/** UN PAS DE BADAUD — le long de SA route, et un tour sur trois. */
+/**
+ * UN PAS DE BADAUD — le long de SA route, et un tic sur trois.
+ *
+ * ILS SUIVENT L'HORLOGE DU VILLAGE, PLUS LE TOUR DU HEROS (2 octobre 2026). Ils
+ * marchaient au tour, pour que les deux ecrans d'une partie a deux voient la meme place
+ * bouger pareil. Mais le village n'a pas de battement — le tour n'y tombe que si l'on
+ * marche —, donc des qu'on s'arretait pour lire, TOUT s'arretait : quatre Pokemon
+ * immobiles au milieu d'une place, et c'est l'inverse de ce qu'on cherche. Un village ou
+ * rien ne bouge quand on s'arrete est un decor.
+ *
+ * `e.villeTic` est donc l'horloge du lieu, poussee par l'ecran (`djVilleVie`, arcade) ou
+ * par l'arbitre (`bin/duo.js`, salon) — jamais par les deux : la page du salon ne charge
+ * pas `donjon-ecran.js`, c'est ce qui garantit qu'une seule horloge tourne.
+ */
 function djVilleBadauds(e) {
-  var tour = e.tour || 0;
+  var tour = e.villeTic || 0;
   (e.acteurs || []).forEach(function (a) {
     if (!a || !a.badaud || !a.route || a.route.length < 2) return;
     /* IL VA DOUCEMENT, ET CHACUN SUR SON PIED : sans la phase, les quatre badauds de la

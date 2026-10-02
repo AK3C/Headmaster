@@ -873,6 +873,9 @@ function djBoucle() {
     // ET LA REPONSE AU REPERE S'ENCAISSE ICI : ecrire la sauvegarde appartient a l'ECRAN,
     // les regles ne font que poser la question et deposer la reponse.
     djRepereVeille();
+    // LE VILLAGE VIT MEME QUAND ON NE BOUGE PAS. Son horloge est ici, dans la boucle de
+    // dessin : elle ne tourne donc que fenetre ouverte, comme le reste.
+    djVilleVeille();
     djDessine();
     // LE SON SUIT LE DESSIN, et pour la meme raison : en ligne, les decisions sont
     // prises sur le VPS — seul l'ecran voit ce qui arrive, seul lui peut le sonner.
@@ -880,6 +883,34 @@ function djBoucle() {
     djBatRend();
     djBoucle();
   });
+}
+
+/* L'HORLOGE DU VILLAGE, COTE ARCADE.
+ *
+ * Le village n'a pas de battement — le tour n'y tombe que si l'on marche —, et les
+ * badauds marchaient au tour : des qu'on s'arretait pour lire une pancarte, quatre
+ * Pokemon se figeaient au milieu de la place. Un village ou rien ne bouge quand on
+ * s'arrete est un decor.
+ *
+ * Elle ne tourne QUE dans cette page : `donjon-ecran.js` n'est pas charge par le salon
+ * (`duo.html` prend `duo-client.js` a la place), et c'est ce qui garantit qu'une seule
+ * horloge pousse les badauds — en ligne, c'est l'arbitre qui s'en charge et qui diffuse.
+ *
+ * UN CRAN TOUTES LES `DJ_PAS_CALME` : la meme cadence qu'un pas de heros, donc le
+ * rapport de trois contre un (`DJ_VILLE_PAS`) vaut aussi bien quand on marche que quand
+ * on regarde. */
+var DJ_VILLE_T = 0;
+function djVilleVeille() {
+  if (!DJ || !DJ.ville || DJ.fini) return;
+  // CE QUI ARRETE LE MONDE L'ARRETE POUR TOUT LE MONDE : une ceremonie, la fenetre
+  // repliee. Des badauds qui continuent leur ronde derriere une evolution donneraient
+  // l'impression que la scene n'a pas pris la main.
+  if (typeof djGele === 'function' && djGele(DJ)) return;
+  if (typeof djEnPause === 'function' && djEnPause()) return;
+  var t = Date.now();
+  if (t - DJ_VILLE_T < DJ_PAS_CALME) return;
+  DJ_VILLE_T = t;
+  djVilleVie(DJ);
 }
 
 /**
@@ -1227,6 +1258,10 @@ function djCadence(e) {
   var live = typeof DJ_LIVE !== 'undefined' && DJ_LIVE && !djVilleLive(e);
   if (live) return djLiveDelai(e);
   if (DJ_DOIGT) return djDoigtDelai(e);
+  /* AU VILLAGE IL RESTE UNE HORLOGE meme quand personne ne touche l'ecran : celle des
+   * badauds (`djVilleVeille`). Sans cette ligne leur pas se jouait au plancher du
+   * glissement — un saut sec entre deux cases, la ou tout le reste du jeu glisse. */
+  if (djVilleLive(e)) return djPlancher(e);
   return 0;
 }
 
