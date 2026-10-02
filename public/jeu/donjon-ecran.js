@@ -275,11 +275,15 @@ function djSauveNeuve() {
      * endormi, reveille et ramene en BOUCLANT le donjon.
      *
      * PIKACHU EN EST SORTI, et ce n'est pas une punition : il etait le visage de la
-     * serie, pas un profil. Les trois qui restent en sont trois — un cogneur rapide
-     * (Wushours), un encaisseur (Carapuce, la plus grosse reserve de vie des douze
-     * cartes), et un mur lent (Goinfrex) —, et c'est ce qui fait qu'on CHOISIT au lieu
-     * de prendre le premier. Goinfrex etait deja jouable comme espece du troisieme
-     * joueur : il entre maintenant dans la poche de depart. */
+     * serie, pas un profil. Goinfrex etait deja jouable comme espece du troisieme
+     * joueur : il entre maintenant dans la poche de depart.
+     *
+     * CE QUE LES CHIFFRES DISENT, AU NIVEAU 5 (mesure le 2 octobre 2026) : Wushours
+     * frappe a 15 avec 60 PV, Carapuce a 8,6 avec 80, Goinfrex a 15,1 avec 80 — et les
+     * trois ont la MEME vitesse. Goinfrex n'est donc pas un troisieme profil, c'est le
+     * meilleur des trois a tous les postes ; Carapuce ne tient que par ses PV. Le jour
+     * ou l'on equilibre, c'est ici qu'il faut revenir : trois cartes dont une domine ne
+     * font pas un choix, elles font une bonne reponse et deux mauvaises. */
     equipe: { kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 }, munchlax: { n: 5, xp: 0 } },
     choix: { 1: 'kubfu', 2: 'squirtle' },
     /* LES TROIS CHAMPS DU HUB, ecrits ici meme vides : `argent` et `sac` existaient deja
