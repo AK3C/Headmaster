@@ -1738,6 +1738,23 @@ A lire avant de toucher a `public/jeu/*.js`.
   (872 controles qui ne s'executent plus, pour une ligne de journal). Le journal se cree,
   il ne se suppose pas.
 
+- **AU VILLAGE, LE MODE LIVE N'EXISTE PAS** (`djVilleLive`, `djDoigtDelai`, `djCadence`
+  dans `donjon-ecran.js` ; 2 octobre 2026). « On va beaucoup trop vite dans le hub » —
+  et la cause n'etait dans aucune des fonctions qu'on regardait, parce que les trois
+  pieces sont justes separement :
+  - le **stylet maintenu est une horloge** qui tourne toutes les **50 ms**
+    (`djDoigtPas`) et ne pose un pas que si `djDoigtDelai` est ecoule ;
+  - **en live ce delai vaut ZERO**, a dessein : c'est le battement qui donne la cadence,
+    et deux horloges l'une sur l'autre donneraient un pas tous les 0,9 s ;
+  - mais depuis que **le village resout tout de suite** (`djChoisit` : le bourg n'a plus
+    de battement, son temps n'est pas celui du donjon), plus rien ne retient ces pas.
+    Resultat : une case par tic, **vingt cases par seconde**.
+
+  Le village reprend donc la cadence du stylet, battement ou pas — c'est la seule
+  horloge qui lui reste —, et `djCadence` suit pour que le pas glisse sur la bonne
+  duree. Lecon generale : **couper une horloge oblige a regarder ce qui comptait sur
+  elle pour se retenir**, pas seulement ce qu'elle faisait avancer.
+
 - **LE BOURG VA A LA VITESSE DU DONJON AU CALME — et il a eu la sienne pendant un
   jour** (`DJ_VILLE_PART`, 1er octobre 2026 ; retire le 2). L'idee se tenait sur le
   papier : il ne s'y passe ni coup ni piege, donc le temps d'un tour y est du temps

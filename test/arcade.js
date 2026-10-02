@@ -1692,6 +1692,30 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('au bourg, on marche a la vitesse du donjon au calme',
         'plancher ' + ctx.djPlancher(v) + ' · battement ' + ctx.djLiveDelai(v),
         ctx.djPlancher(v) === ctx.DJ_PAS_CALME && ctx.djLiveDelai(v) === ctx.DJ_LIVE_CALME);
+
+      /* ET EN LIVE AUSSI — c'est la que le village courait. Trois pieces justes
+       * separement : le stylet maintenu est une horloge a 50 ms (`djDoigtPas`), son
+       * delai vaut ZERO en live (le battement commande), et le village RESOUT TOUT DE
+       * SUITE depuis qu'il n'a plus de battement. Ensemble : une case toutes les 50 ms,
+       * vingt par seconde. Le village n'a pas de mode live — il n'a pas de battement a
+       * suivre —, donc le stylet y garde sa cadence. */
+      {
+        const liveAvant = ctx.DJ_LIVE, doigtAvant = ctx.DJ_DOIGT;
+        ctx.DJ_LIVE = true;
+        ok('en live, le stylet maintenu garde sa cadence AU VILLAGE',
+          ctx.djDoigtDelai(v) + ' ms entre deux pas',
+          ctx.djDoigtDelai(v) === ctx.DJ_PAS_CALME);
+        const nuLive = { acteurs: [], tour: 0 };
+        ok('... alors que dans le donjon c est le battement qui commande',
+          ctx.djDoigtDelai(nuLive) + ' ms (le battement prend la suite)',
+          ctx.djDoigtDelai(nuLive) === 0);
+        // ce que le RENDU etale le pas sur : au village, la cadence du stylet
+        ctx.DJ_DOIGT = { x: 0, y: 0, minuteur: 0, dernier: 0 };
+        ok('... et le pas glisse sur cette cadence-la, pas sur le battement',
+          'village ' + ctx.djCadence(v) + ' ms · donjon ' + ctx.djCadence(nuLive) + ' ms',
+          ctx.djCadence(v) === ctx.DJ_PAS_CALME && ctx.djCadence(nuLive) === ctx.DJ_LIVE_CALME);
+        ctx.DJ_LIVE = liveAvant; ctx.DJ_DOIGT = doigtAvant;
+      }
       /* ------------------------------------------- LA TROISIEME PLACE ----------
        * L'equipe a toujours eu trois places — la troisieme etant tenue par la machine.
        * Y asseoir quelqu'un ne demande donc pas un troisieme heros : ca demande de

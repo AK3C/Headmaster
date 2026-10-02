@@ -1189,11 +1189,29 @@ function djDoigtPeut(e, a) {
  * ecran-la. Le battement doit battre pareil des deux cotes. */
 
 
-/** Le temps que doit durer un tour, stylet maintenu. EN LIVE il n'y en a pas : le
- *  battement donne la cadence, la pointe ne fait plus que viser. Deux horloges l'une
- *  sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet un toutes les
- *  0,5 s. */
-function djDoigtDelai(e) { return DJ_LIVE ? 0 : djPlancher(e); }
+/**
+ * AU VILLAGE, LE MODE LIVE N'EXISTE PAS — il n'y a pas de battement a y suivre.
+ *
+ * C'est la cause d'un « on va beaucoup trop vite dans le hub » signale le 2 octobre
+ * 2026, et elle ne se devine pas en lisant une seule fonction. Trois morceaux justes
+ * pris separement donnent, ensemble, vingt cases par seconde :
+ *   — le stylet maintenu est une horloge qui tourne toutes les **50 ms**
+ *     (`djDoigtPas`), et ne pose un pas que si `djDoigtDelai` est ecoule ;
+ *   — EN LIVE ce delai vaut **zero**, parce que c'est le battement qui donne la
+ *     cadence et que deux horloges l'une sur l'autre se marcheraient dessus ;
+ *   — mais depuis que le village RESOUT TOUT DE SUITE (`djChoisit`, le bourg n'ayant
+ *     plus de battement), plus rien ne retient ces pas : chaque tic du minuteur devient
+ *     une case.
+ * Le village reprend donc la cadence du stylet, battement ou pas : c'est la seule
+ * horloge qui lui reste.
+ */
+function djVilleLive(e) { return typeof djEnVille === 'function' && djEnVille(e); }
+
+/** Le temps que doit durer un tour, stylet maintenu. EN LIVE il n'y en a pas, HORS
+ *  VILLE : le battement donne la cadence, la pointe ne fait plus que viser. Deux
+ *  horloges l'une sur l'autre donneraient un pas tous les 0,9 s la ou le mode en promet
+ *  un toutes les 0,5 s. */
+function djDoigtDelai(e) { return (DJ_LIVE && !djVilleLive(e)) ? 0 : djPlancher(e); }
 
 /**
  * COMBIEN DE TEMPS DURE LE TOUR EN COURS — la seule chose que le rendu a besoin de
@@ -1205,7 +1223,9 @@ function djDoigtDelai(e) { return DJ_LIVE ? 0 : djPlancher(e); }
  * plancher et s'arrete.
  */
 function djCadence(e) {
-  if (typeof DJ_LIVE !== 'undefined' && DJ_LIVE) return djLiveDelai(e);
+  // au village, pas de battement : la cadence est celle du stylet, comme hors live
+  var live = typeof DJ_LIVE !== 'undefined' && DJ_LIVE && !djVilleLive(e);
+  if (live) return djLiveDelai(e);
   if (DJ_DOIGT) return djDoigtDelai(e);
   return 0;
 }
