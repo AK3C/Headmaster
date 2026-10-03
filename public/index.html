@@ -371,11 +371,12 @@
   #arcGrip{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;
     touch-action:none;background:
       linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
-  /* L'ecart avant le carnet : il est TOUJOURS le dernier, et il ne se confond pas avec
-     les projets. Sur grand ecran un vide de 26 px suffit ; sous 900 px le meme element
-     prend toute la largeur et force le retour a la ligne — la vignette s'affiche alors
-     seule, sous les projets. */
-  .wsgap{flex:0 0 26px;align-self:stretch}
+  /* LA COUPURE ENTRE LES PROJETS ET LES UNIVERS. Carnet, atelier et arcade ne sont pas
+     des projets : ils vivent sur une rangee A PART, sous les autres, et c'est cet
+     element seul qui la cree — pleine largeur, hauteur nulle, il force le retour a la
+     ligne. Il l'a longtemps fait sous 900 px seulement, et au-dela les trois vignettes
+     finissaient la rangee des projets, ou l'on ne les distinguait plus. */
+  .wsgap{flex:0 0 100%;height:0;margin:-4px 0}
   /* l'interrupteur du « le stylet ouvre le carnet », en pied de bandeau */
   /* `visibility` EN PLUS DE `opacity`, ET C'EST TOUT L'INTERET. Un element plein ecran
      en `opacity:0` avec une transition d'opacite est promu en COUCHE DE COMPOSITING en
@@ -938,9 +939,6 @@
     /* `#v2.noedit` (236px) est plus specifique que `#v2` : sans le nommer ici, un
        workspace qui a des fichiers mais aucun d'ouvert gardait la colonne de l'arbre
        sur le telephone — une bande noire vide sur la moitie gauche de l'ecran. */
-    /* le carnet passe a la ligne : sur un telephone, une vignette de plus au bout de la
-       rangee se serait perdue au milieu des projets */
-    .wsgap{flex:0 0 100%;height:0;margin:-4px 0}
     #v2,#v2.solo,#v2.noedit{grid-template-columns:0px minmax(0,0fr) minmax(0,1fr) minmax(0,0fr)}
     /* Un document ouvert prend l'ecran : sur une tablette en portrait, le PDF et la
        conversation ne se partagent pas 800 px. Le « ‹ » de la barre ramene l'agent, et
@@ -2660,10 +2658,17 @@ function applyWs(cwd, want, dir) {
  * les fleches ne repondaient plus, et aucune erreur n'etait visible a l'ecran.
  */
 const WS_CODE = 'atelier:';
-/* La CONSOLE est posee par-dessus l'app, en permanence : elle n'est pas un espace de
- * travail et n'entre donc dans aucune file. Son etat est declare ICI, en haut, parce
- * que le rendu du bandeau tourne des le chargement — un `let` pose 5 000 lignes plus
- * bas serait en ZONE MORTE a cet instant, et le script s'arreterait net. */
+/**
+ * La CONSOLE est un cran de la file depuis le 3 octobre 2026 — un de plus, comme
+ * l'atelier, et pour la meme raison : on doit pouvoir la viser au geste et au chiffre.
+ * Elle reste la seule du bandeau ou VISER N'EST PAS Y ALLER (`wsBarVa`) : la console
+ * couvre l'app et sa page tourne, on ne l'allume pas en passant le curseur dessus. Elle
+ * s'ouvre a la validation — entree, un chiffre, ou un tap.
+ */
+const WS_ARCADE = 'arcade:';
+/* Son etat est declare ICI, en haut, parce que le rendu du bandeau tourne des le
+ * chargement — un `let` pose 5 000 lignes plus bas serait en ZONE MORTE a cet instant,
+ * et le script s'arreterait net. */
 let ARCADE_MIN = false;      // repliee sur sa poignee ?
 let ARCADE_CLAV = false;     // a-t-elle le clavier ?
 /* OUVERTE OU FERMEE — et fermee veut dire ETEINTE. La console n'a longtemps eu que deux
@@ -5517,6 +5522,35 @@ function wsBarMove(dir) {
 }
 
 /**
+ * LES TROIS UNIVERS SE PRENNENT PAR LE BAS. Ils ferment la file — carnet, atelier,
+ * arcade — et les atteindre a la fleche demandait de traverser tous les projets : sept
+ * pressions pour ouvrir un carnet. Ils sont donc poses sur une RANGEE A PART (`.wsgap`),
+ * et le glisse a deux doigts vers le bas y descend le curseur tout droit.
+ *
+ * Descendre quand on y est deja passe au SUIVANT : trois crans pour trois vignettes,
+ * sans avoir a viser. Vers le haut on remonte aux projets — a celui d'ou l'on venait
+ * quand c'en est un, sinon au premier qui se vise.
+ */
+function wsBarBas(dir) {
+  const list = wsBarList();
+  const bas = list.filter(estSpecial);
+  if (!bas.length) return;
+  const ici = list[WSPICK];
+  if (dir > 0) {
+    // `indexOf` rend -1 quand on vient du haut : -1 + 1 = 0, donc le premier univers
+    const cwd = bas[(bas.indexOf(ici) + 1) % bas.length];
+    WSPICK = list.indexOf(cwd);
+    return void wsBarVa(cwd, 1);
+  }
+  if (!estSpecial(ici)) return;        // deja en haut : rien a remonter
+  const haut = list.filter((c) => !estSpecial(c) && wsVisable(c));
+  const cwd = haut.includes(WSFROM) ? WSFROM : haut[0];
+  if (!cwd) return;
+  WSPICK = list.indexOf(cwd);
+  wsBarVa(cwd, -1);
+}
+
+/**
  * Peut-on s'arreter la a la fleche ?
  *
  * Les PROJETS sans agent sont sautes : on tient la fleche pour retrouver une
@@ -5529,7 +5563,7 @@ function wsBarMove(dir) {
  * sauter revenait a ne jamais pouvoir y entrer autrement qu'au doigt ou a la lettre.
  */
 function wsVisable(cwd) {
-  if (estNotes(cwd) || cwd === WS_CODE) return true;
+  if (estSpecial(cwd)) return true;
   return AGENTS.some((a) => wsKey(a) === cwd);
 }
 
@@ -5539,6 +5573,11 @@ function wsVisable(cwd) {
  * qui distingue les deux.
  */
 function wsBarVa(cwd, dir) {
+  // LA CONSOLE EST LE SEUL CRAN OU VISER N'EST PAS Y ALLER : elle couvre l'app et sa
+  // page tourne. L'allumer (ou l'eteindre) au passage du curseur serait un effet enorme
+  // pour un coup d'oeil — elle attend la validation. Le rendu, lui, doit bien avoir lieu :
+  // rien d'autre ne le declenche ici, et le curseur se serait pose sans que ca se voie.
+  if (cwd === WS_ARCADE) return void renderWs();
   if (cwd === WS_CODE) {
     // un seul univers a l'ecran : venir du carnet a la fleche doit le refermer, sinon
     // ses pages restent posees SOUS l'atelier et reapparaissent en le quittant
@@ -5561,6 +5600,9 @@ function wsBarEnter(i) {
   if (i !== undefined && cwd) WSPICK = i;
   closeWsBar();
   if (!cwd) return;
+  // la console, elle, n'a pas ete ouverte en la visant : c'est ici qu'elle s'allume —
+  // meme geste que le tap sur sa vignette, donc meme bascule
+  if (cwd === WS_ARCADE) return void arcMontre();
   // l'atelier est deja la si l'on vient de le viser a la fleche : `showCode` est sans
   // effet, mais le chiffre, lui, y saute depuis n'importe ou
   if (cwd === WS_CODE) return void showCode(true);
@@ -5722,8 +5764,16 @@ function brancheGestes(z) {
     // pincer pour dezoomer, ou tirer le bandeau vers le bas : deux gestes, un resultat.
     // Ils agissent PENDANT le contact — on tire, le bandeau vient.
     const pince = r < PINCE_PART;
-    const tire = r > PINCE_STABLE && dy > GLISSE_BAS && Math.abs(dy) > Math.abs(dx) * GLISSE_PART;
-    if (pince || tire) { fait = true; if (!WSBAR) openWsBar(); }
+    const vert = r > PINCE_STABLE && Math.abs(dy) > GLISSE_BAS
+      && Math.abs(dy) > Math.abs(dx) * GLISSE_PART;
+    if (pince) { fait = true; if (!WSBAR) openWsBar(); return; }
+    if (!vert) return;
+    // bandeau ferme : seul le BAS l'ouvre — on tire le bandeau par le haut, le geste
+    // inverse ne veut rien dire tant qu'il n'est pas la
+    if (!WSBAR) { if (dy > 0) { fait = true; openWsBar(); } return; }
+    // bandeau ouvert : le vertical change de RANGEE, les univers etant en bas
+    fait = true;
+    wsBarBas(dy > 0 ? 1 : -1);
   }, { passive: false });
   z.addEventListener('touchend', () => {
     const part = c0, der = cL, deja = fait, ok = dep;
@@ -7778,14 +7828,20 @@ window.addEventListener('message', (ev) => {
  * tourner derriere, le flux SSE n'est pas coupe, et revenir ne recharge rien.
  */
 /**
- * La file que parcourt le bandeau : les espaces, puis l'atelier qui la ferme.
+ * La file que parcourt le bandeau : les espaces, puis les UNIVERS qui la ferment —
+ * l'atelier, puis l'arcade. Le carnet est deja le dernier de `wsList()`.
  *
- * Separee de `wsList()` a dessein — celle-la dit les espaces de travail, et l'atelier
- * n'en est pas un. Tout ce qui filtre des agents (`visibleIds`, les bandeaux, les
- * fleches d'agent) continue donc de lire `wsList()` sans rien savoir de l'atelier.
+ * Separee de `wsList()` a dessein — celle-la dit les espaces de travail, et ni l'atelier
+ * ni la console n'en sont. Tout ce qui filtre des agents (`visibleIds`, les bandeaux,
+ * les fleches d'agent) continue donc de lire `wsList()` sans rien savoir d'eux.
  */
 function wsBarList() {
-  return wsList().concat([WS_CODE]);
+  return wsList().concat([WS_CODE, WS_ARCADE]);
+}
+
+/** Les trois vignettes de la rangee du BAS : ce ne sont pas des projets. */
+function estSpecial(c) {
+  return c === WS_NOTES || c === WS_CODE || c === WS_ARCADE;
 }
 
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?
@@ -7929,23 +7985,27 @@ renderWs = function () {
 };
 
 /**
- * La vignette ARCADE, la derniere de la rangee. Elle OUVRE et FERME la console : c'est
- * le seul geste au doigt qui l'eteint vraiment, et le seul qui la rallume une fois
+ * La vignette ARCADE, la derniere de la rangee du bas. Elle OUVRE et FERME la console :
+ * c'est le seul geste au doigt qui l'eteint vraiment, et le seul qui la rallume une fois
  * eteinte — `j` demande un clavier, et un iPad n'en a pas toujours un.
  *
- * Elle est posee APRES coup, comme CARNETS et ATELIER, mais pour une raison de plus :
- * la console n'est pas une PLACE. Lui donner un `data-ws` et un chiffre la ferait viser
- * par les fleches du bandeau, qui promettent toutes d'emmener quelque part.
+ * Elle porte un `data-ws` et un chiffre depuis le 3 octobre 2026 : sans eux le curseur
+ * ne pouvait pas s'y poser, et le glisse vers le bas n'atteignait que deux des trois
+ * univers. Ce que ca ne change pas : **viser n'est pas y aller** — `wsBarVa` la laisse
+ * tranquille, seule la validation l'allume (voir `WS_ARCADE`).
  */
 const _renderWsV3 = renderWs;
 renderWs = function () {
   _renderWsV3();
   const box = $('#wsitems');
   if (!box || !document.createElement) return;
+  const i = wsBarList().indexOf(WS_ARCADE);
   const el = document.createElement('div');
-  el.className = 'wi arcade' + (ARCADE_ON ? ' on' : '');
+  el.className = 'wi arcade' + (ARCADE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
   el.title = ARCADE_ON ? 'fermer la console — elle cesse de tourner' : 'ouvrir la console';
+  el.dataset.ws = WS_ARCADE;
   el.innerHTML = '<div class="th"><u class="h"></u><u class="b"></u></div>'
+    + (i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '')
     + '<div class="cap"><em class="wn">ARCADE</em></div>';
   el.onclick = () => { closeWsBar(); arcMontre(); };
   box.appendChild(el);

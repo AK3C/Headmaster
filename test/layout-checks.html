@@ -136,9 +136,18 @@ setTimeout(async () => {
       && document.querySelector('#notes').hidden,
       'atelier=' + (document.querySelector('#code').hidden ? 'cache' : 'affiche')
       + ' carnet=' + (document.querySelector('#notes').hidden ? 'cache' : 'affiche'));
+    // un cran de plus : l'ARCADE, qu'on vise sans l'ouvrir — puis le projet
+    const arcAv = document.querySelector('#arcade').hidden;
     touche('ArrowRight');
     await dors(120);
-    R('et le cran suivant fait sortir des deux', WS === '/p'
+    R('un cran de plus : l arcade, visee sans etre ouverte',
+      document.querySelector('#arcade').hidden === arcAv
+        && !!document.querySelector('#wsitems .wi.arcade.pick'),
+      'console=' + (arcAv ? 'fermee' : 'ouverte')
+        + ' visee=' + !!document.querySelector('#wsitems .wi.arcade.pick'));
+    touche('ArrowRight');
+    await dors(120);
+    R('et le cran suivant fait sortir des trois', WS === '/p'
       && document.querySelector('#code').hidden, 'ws=' + WS);
     touche('Escape');
     await dors(60);
@@ -192,6 +201,20 @@ setTimeout(async () => {
           && Math.abs(ra.width - rt.width) < 1 && Math.abs(ra.height - rt.height) < 1,
         arc ? Math.round(ra.width) + 'x' + Math.round(ra.height) + ' contre '
           + Math.round(rt.width) + 'x' + Math.round(rt.height) + ' pour l atelier' : 'absente');
+      /* LES TROIS UNIVERS SONT SUR UNE RANGEE SOUS LES PROJETS. C'est `.wsgap` qui la
+         cree — pleine largeur, hauteur nulle — et ca ne se verifie QU'ICI : le faux DOM
+         de `ui.js` n'a pas de geometrie, et sa surcharge du carnet ne pose meme pas le
+         separateur. Avant le 3 octobre 2026 les trois finissaient la rangee des projets
+         sur grand ecran, ou l'on ne les distinguait plus. */
+      const UNIV = ['carnets:', 'atelier:', 'arcade:'];
+      const bas = rangee.filter((e) => UNIV.includes(e.dataset.ws));
+      const haut = rangee.filter((e) => !UNIV.includes(e.dataset.ws));
+      const basT = bas.length ? Math.min(...bas.map((e) => e.getBoundingClientRect().top)) : 0;
+      const hautB = haut.length ? Math.max(...haut.map((e) => e.getBoundingClientRect().bottom)) : 0;
+      R('les trois univers sont sur une rangee sous les projets',
+        bas.length === 3 && haut.length > 0 && basT >= hautB - 1,
+        bas.length + ' en bas (a ' + Math.round(basT) + 'px), '
+          + haut.length + ' en haut (finis a ' + Math.round(hautB) + 'px)');
       // ... et elle se tape : rien ne doit la couvrir dans le bandeau
       const dessus = arc && document.elementFromPoint(ra.left + ra.width / 2, ra.top + ra.height / 2);
       R('... et rien ne la couvre', !!dessus && dessus.closest('.wi.arcade') !== null, qui(dessus));

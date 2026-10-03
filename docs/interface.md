@@ -13,7 +13,12 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   geste dit ce qu'il fait, on tire le bandeau par le haut —, et **pincer pour dezoomer**
   l'ouvre toujours, c'est le geste du multitache d'iPadOS ; **bandeau ouvert**, le glisse
   a plat n'appartient plus aux agents, il **alterne entre les espaces** (`wsBarMove`,
-  comme la fleche) ; **taper a un doigt hors du bandeau** (`#wsscrim`) **valide** —
+  comme la fleche), et le glisse **vertical** change de RANGEE : vers le bas il descend le
+  curseur sur les trois univers qui ferment la file (`wsBarBas` — carnet, atelier,
+  arcade, un par cran), vers le haut il remonte aux projets. C'est tout l'objet du
+  changement : les atteindre a la fleche demandait de traverser tous les projets, sept
+  pressions pour ouvrir un carnet ; **taper a un doigt hors du bandeau** (`#wsscrim`)
+  **valide** —
   `closeWsBar`, on garde l'espace ou le glisse nous a menes : c'est entree, au doigt, et
   annuler reste echap (`wsBarCancel`) ou le glisse en sens inverse.
   Cinq choses a ne pas defaire. L'ecoute est posee sur **`#v2`**, plus sur `#feed` : le
@@ -35,6 +40,22 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   glisse. Le prix est assume : chaque `touchmove` a un doigt passe par le handler, mais
   il en sort sur une comparaison. `test/ui.js` verifie les deux cotes — deux doigts
   retiennent, un doigt seul ne se fait rien retenir.
+
+- **LES TROIS UNIVERS VIVENT SUR LA RANGEE DU BAS** du bandeau des espaces — carnet,
+  atelier, arcade —, separes des projets par `.wsgap` : pleine largeur, hauteur nulle,
+  il force le retour a la ligne. Il ne le faisait que sous 900 px jusqu'au 3 octobre
+  2026, et au-dela les trois finissaient la rangee des projets, ou l'on ne les
+  distinguait plus. Le « + » reste en haut : il appartient aux projets. Deux choses a
+  savoir. **L'ARCADE est un cran de la file** (`wsBarList`) depuis la meme date — sans
+  `data-ws` ni chiffre, le curseur ne pouvait pas s'y poser et le glisse vers le bas
+  n'atteignait que deux univers sur trois ; mais c'est le **seul cran ou viser n'est pas
+  y aller** (`wsBarVa` sort tout de suite), parce que la console couvre l'app et que sa
+  page tourne : on ne l'allume pas pour un coup d'oeil, elle attend la validation
+  (`wsBarEnter` → `arcMontre`). Et ce `wsBarVa` doit tout de meme **redessiner** : rien
+  d'autre ne le fait pour l'arcade, et le curseur s'y posait sans que ca se voie.
+  La rangee elle-meme se verifie dans `test/layout.js` et nulle part ailleurs : le faux
+  DOM de `ui.js` n'a pas de geometrie, et sa surcharge du carnet n'y pose meme pas le
+  separateur.
 
 - **L'INCLINAISON DU STYLET S'AFFICHE EN DIRECT** sur la conversation (`#penTilt`,
   `penAngles` / `penPaint`) : l'angle a la verticale en grand, le cap, la pression, et
