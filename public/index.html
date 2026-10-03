@@ -2820,6 +2820,13 @@ document.addEventListener('keydown', (e) => {
       wsBarMove(k === 'ArrowLeft' ? -1 : 1);
       return;
     }
+    // HAUT/BAS CHANGENT DE RANGEE, comme le glisse vertical a deux doigts : l'horizontale
+    // ne sort plus de la sienne, les univers ne s'atteindraient donc plus au clavier
+    if (k === 'ArrowDown' || k === 'ArrowUp') {
+      e.preventDefault();
+      wsBarBas(k === 'ArrowUp' ? -1 : 1);
+      return;
+    }
     // le chiffre ecrit sur la vignette : on y saute sans passer par les voisines. Sans
     // shift sur un AZERTY — `&` vaut 1, `é` vaut 2 (voir `digitKey`).
     const n = digitKey(e);
@@ -5507,18 +5514,33 @@ function closeWsBar() {
 function wsBarMove(dir) {
   const list = wsBarList();
   if (!list.length) return;
-  let i = WSPICK;
-  for (let n = 0; n < list.length; n++) {
-    i = ((i + dir) % list.length + list.length) % list.length;
-    if (!wsVisable(list[i])) continue;
-    WSPICK = i;
+  /*
+   * L'HORIZONTALE RESTE DANS SA RANGEE, et c'est tout l'ecart avec la version d'avant.
+   * Les trois univers sont affiches SOUS les projets depuis le 3 octobre 2026 : une file
+   * unique faisait boucler la fleche droite, depuis le premier projet, jusqu'a l'arcade —
+   * en bas a DROITE de l'ecran — tandis que la fleche gauche partait vers le carnet, en
+   * bas a gauche. Le geste et ce qu'on voyait ne disaient plus la meme chose (« les
+   * controles sont inverses entre gauche et droite »). Deux rangees, deux axes : changer
+   * de rangee, c'est le VERTICAL (`wsBarBas`).
+   */
+  const ici = list[WSPICK] || list[0];
+  const rangee = wsRangee(ici);
+  if (!rangee.length) return;
+  let j = rangee.indexOf(ici);
+  if (j < 0) j = 0;
+  for (let n = 0; n < rangee.length; n++) {
+    j = ((j + dir) % rangee.length + rangee.length) % rangee.length;
+    const cwd = rangee[j];
+    if (!wsVisable(cwd)) continue;
+    WSPICK = list.indexOf(cwd);
     // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
     // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on
     // vient — sans quoi il faudrait valider pour seulement REGARDER a cote.
-    wsBarVa(list[i], dir);
+    wsBarVa(cwd, dir);
     return;
   }
-  // aucun autre espace visable : on ne bouge pas plutot que de tourner dans le vide
+  // aucun autre espace visable dans la rangee : on ne bouge pas plutot que de tourner
+  // dans le vide. Les univers restent a un cran du VERTICAL, et au chiffre.
 }
 
 /**
@@ -7842,6 +7864,15 @@ function wsBarList() {
 /** Les trois vignettes de la rangee du BAS : ce ne sont pas des projets. */
 function estSpecial(c) {
   return c === WS_NOTES || c === WS_CODE || c === WS_ARCADE;
+}
+
+/**
+ * La RANGEE d'une vignette : les projets, ou les trois univers. C'est l'unite dans
+ * laquelle se deplace l'horizontale — voir `wsBarMove`.
+ */
+function wsRangee(cwd) {
+  const list = wsBarList();
+  return estSpecial(cwd) ? list.filter(estSpecial) : list.filter((c) => !estSpecial(c));
 }
 
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?

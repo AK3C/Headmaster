@@ -1382,17 +1382,19 @@ setTimeout(async () => {
   key('Tab'); key('ArrowRight'); key('Enter');
   console.log('62h. un cran plus loin : gamma :', noms(),
     noms() === 'g4' ? 'OK' : 'KO');
-  // le carnet ferme la file : il n'a pas d'agents et se vise quand meme, sinon on ne
-  // pourrait y aller qu'au doigt ou au chiffre
-  key('Tab'); key('ArrowRight');
-  console.log('62i0. un cran de plus : le carnet :',
+  // LES TROIS UNIVERS SONT UNE RANGEE A PART : l'horizontale n'en sort pas, c'est la
+  // VERTICALE qui y descend (fleche bas, ou deux doigts vers le bas). Ils n'ont pas
+  // d'agents et se visent quand meme, sinon on ne pourrait y aller qu'au doigt ou au
+  // chiffre.
+  key('Tab'); key('ArrowDown');
+  console.log('62i0. un cran VERS LE BAS : le carnet :',
     'couche=' + (byId.notes.hidden ? 'cachee' : 'affichee') + ' agents=' + noms(),
     byId.notes.hidden === false && noms() === '' ? 'OK' : 'KO');
-  // et un cran de plus : l'ATELIER ferme la file. Il n'a pas d'agent non plus, et la
-  // fleche doit s'y arreter quand meme — c'est l'autre moitie de l'app, pas un dossier
-  // vide. Elle le sautait, et on ne pouvait y entrer qu'a la lettre ou au doigt.
+  // et un cran a droite DANS LA RANGEE DU BAS : l'ATELIER. Il n'a pas d'agent non plus,
+  // et la fleche doit s'y arreter quand meme — c'est l'autre moitie de l'app, pas un
+  // dossier vide. Elle le sautait, et on ne pouvait y entrer qu'a la lettre ou au doigt.
   key('ArrowRight');
-  console.log('62i0b. un cran de plus : l atelier :',
+  console.log('62i0b. un cran a droite : l atelier :',
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee')
     + ' carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false && byId.notes.hidden === true ? 'OK' : 'KO');
@@ -1406,8 +1408,19 @@ setTimeout(async () => {
   console.log('62i0c. un cran de plus : l arcade, visee sans etre ouverte :',
     'pick=' + vignArc()._cls.has('pick') + ' console=' + (byId.arcade.hidden ? 'fermee' : 'ouverte'),
     vignArc()._cls.has('pick') && byId.arcade.hidden === arcAvant ? 'OK' : 'KO');
+  // la rangee du bas boucle sur elle-meme : un cran de plus ramene au carnet, et c'est
+  // la VERTICALE qui rend les projets
+  key('ArrowRight');
+  console.log('62i0d. ... et la rangee du bas boucle sur le carnet :',
+    'carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
+    byId.notes.hidden === false ? 'OK' : 'KO');
+  // la verticale rend l'espace d'ou l'on venait — gamma, d'ou le tour de piste est
+  // parti —, puis la rangee des projets boucle sur alpha
+  key('ArrowUp');
+  console.log('62i0e. la verticale rend l espace d ou l on venait :', noms(),
+    noms() === 'g4' ? 'OK' : 'KO');
   key('ArrowRight'); key('Enter');
-  console.log('62i. et la file boucle sur alpha :', noms(),
+  console.log('62i. et la rangee des projets boucle sur alpha :', noms(),
     noms() === 'g1,g3' ? 'OK' : 'KO');
   console.log('62i1. la couche du carnet est refermee en sortant :',
     byId.notes.hidden ? 'cachee' : 'affichee', byId.notes.hidden === true ? 'OK' : 'KO');
@@ -1417,26 +1430,25 @@ setTimeout(async () => {
 
   // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
   cards().find((c) => c.dataset.agent === 'g1').onclick();
-  // six crans pour revenir : alpha, beta, gamma, puis les trois univers qui ferment la
-  // file — le carnet, l'atelier, l'arcade
-  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight');
-  key('ArrowRight'); key('ArrowRight'); key('Enter');
+  // trois crans pour revenir : la rangee des projets boucle sur elle-meme (alpha, beta,
+  // gamma), les univers ne sont plus sur le chemin
+  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
   console.log('62i3. et le nouveau choix survit au tour de piste :',
     'actif=' + byId.btnFilter.textContent,
     byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
 
   // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
   // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  // en reculant depuis le premier projet on rencontre les trois univers a l'envers :
-  // l'ARCADE d'abord (elle ferme la file), puis l'ATELIER, puis le CARNET
-  key('Tab'); key('ArrowLeft'); key('ArrowLeft');
-  console.log('62j0. la fleche gauche passe par l atelier :',
+  // la VERTICALE descend aux univers, et l'horizontale les parcourt a l'envers aussi :
+  // depuis le carnet, une fleche gauche rend l'ARCADE (la rangee boucle)
+  key('Tab'); key('ArrowDown'); key('ArrowLeft'); key('ArrowLeft');
+  console.log('62j0. la fleche gauche recule dans la rangee du bas, jusqu a l atelier :',
     'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.code.hidden === false ? 'OK' : 'KO');
   key('ArrowLeft');
-  console.log('62j0b. ... puis par le carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
+  console.log('62j0b. ... puis revient au carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
     ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
-  key('ArrowLeft'); key('Enter');
+  key('ArrowUp'); key('ArrowLeft'); key('Enter');
   console.log('62j. la fleche gauche vise l espace precedent :',
     noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
     ctx.localStorage.getItem('pd_ws') === '/p/gamma' && noms() === 'g4' ? 'OK' : 'KO');
@@ -1497,7 +1509,10 @@ setTimeout(async () => {
       : w === 'arcade:' ? 'arcade' : (w || '?');
   };
   key('Tab'); key('ArrowRight');
-  console.log('62j8. seul projet peuple : la fleche passe au carnet :', vise2Nom(),
+  console.log('62j8. seul projet peuple : l horizontale ne sort pas de sa rangee :',
+    vise2Nom(), vise2() === 0 ? 'OK' : 'KO');
+  key('ArrowDown');
+  console.log('62j8a. ... c est la verticale qui donne le carnet :', vise2Nom(),
     vise2Nom() === 'carnet' ? 'OK' : 'KO');
   key('ArrowRight');
   console.log('62j8b. ... puis a l atelier :', vise2Nom(),
@@ -1505,8 +1520,8 @@ setTimeout(async () => {
   key('ArrowRight');
   console.log('62j8c. ... puis a l arcade :', vise2Nom(),
     vise2Nom() === 'arcade' ? 'OK' : 'KO');
-  key('ArrowRight');
-  console.log('62j8d. ... et la file boucle sur le projet :', vise2Nom(),
+  key('ArrowUp');
+  console.log('62j8d. ... et la verticale ramene au projet :', vise2Nom(),
     vise2() === 0 ? 'OK' : 'KO');
   key('Escape');
   // on remet les quatre agents pour la suite
@@ -2002,8 +2017,8 @@ setTimeout(() => {
     'carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee')
     + ' atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
     byId.notes.hidden === true && byId.code.hidden === false ? 'OK' : 'KO');
-  key('ArrowRight'); key('ArrowRight');   // l'arcade, puis un vrai projet
-  console.log('70g2. ... et deux crans de plus rendent un vrai projet :', 'ws=' + ws(),
+  key('ArrowUp');   // la verticale rend les projets : l'horizontale tourne en bas
+  console.log('70g2. ... et la verticale rend un vrai projet :', 'ws=' + ws(),
     ws() !== 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
   key('Escape');
 
@@ -2706,6 +2721,29 @@ setTimeout(() => {
       viseNom() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
       viseNom() === '/p/alpha' && ctx.localStorage.getItem('pd_ws') === '/p/alpha'
         ? 'OK' : 'KO');
+    // APRES UN ALLER-RETOUR VERTICAL, gauche et droite gardent leur sens : le curseur
+    // doit viser la MEME vignette qu'avec un glisse direct, sans detour par le bas.
+    duo(-120);
+    const apresAR = viseNom();
+    key('Escape'); key('Tab');
+    duo(-120);
+    const direct = viseNom();
+    console.log('74q5. ... et le sens de gauche/droite ne s inverse pas au passage :',
+      'avec detour : ' + apresAR + ', sans : ' + direct,
+      apresAR === direct ? 'OK' : 'KO');
+    /* EN BAS, L'HORIZONTALE RESTE EN BAS, et dans le sens de l'ecran : la rangee est
+       carnet | atelier | arcade, de gauche a droite. Glisser vers la GAUCHE pousse donc
+       vers l'atelier. Une file unique faisait boucler l'horizontale d'un bout de l'ecran
+       a l'autre — c'est ce qui se lisait comme « les controles sont inverses ». */
+    key('Escape'); key('Tab');
+    duo(0, 90);
+    duo(-120);
+    const bas1 = viseNom();
+    duo(120);
+    const bas2 = viseNom();
+    console.log('74q6. en bas, l horizontale suit l ecran et n en sort pas :',
+      'a gauche → ' + bas1 + ', retour → ' + bas2,
+      bas1 === 'atelier' && bas2 === 'carnet' ? 'OK' : 'KO');
     key('Escape');
     // ... et un pincement ouvre toujours : le geste du multitache etait deja la
     pince(1.3);

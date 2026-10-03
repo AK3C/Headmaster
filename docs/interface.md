@@ -14,8 +14,8 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   l'ouvre toujours, c'est le geste du multitache d'iPadOS ; **bandeau ouvert**, le glisse
   a plat n'appartient plus aux agents, il **alterne entre les espaces** (`wsBarMove`,
   comme la fleche), et le glisse **vertical** change de RANGEE : vers le bas il descend le
-  curseur sur les trois univers qui ferment la file (`wsBarBas` — carnet, atelier,
-  arcade, un par cran), vers le haut il remonte aux projets. C'est tout l'objet du
+  curseur sur les trois univers (`wsBarBas` — carnet, atelier, arcade, un par cran), vers
+  le haut il remonte aux projets — a celui d'ou l'on venait. C'est tout l'objet du
   changement : les atteindre a la fleche demandait de traverser tous les projets, sept
   pressions pour ouvrir un carnet ; **taper a un doigt hors du bandeau** (`#wsscrim`)
   **valide** —
@@ -56,6 +56,17 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   La rangee elle-meme se verifie dans `test/layout.js` et nulle part ailleurs : le faux
   DOM de `ui.js` n'a pas de geometrie, et sa surcharge du carnet n'y pose meme pas le
   separateur.
+
+- **DEUX RANGEES, DEUX AXES** (`wsRangee`, `wsBarMove`, `wsBarBas`) — au doigt comme au
+  clavier, et c'est la correction du 3 octobre 2026 : **l'horizontale ne sort pas de sa
+  rangee**, la **verticale** change de rangee (fleche haut/bas, ou deux doigts). Pendant
+  quelques heures la file etait unique : depuis le premier projet, la fleche DROITE
+  bouclait jusqu'a l'arcade — en bas a droite de l'ecran — et la fleche GAUCHE partait
+  vers le carnet, en bas a gauche. Le geste et ce qu'on voyait ne disaient plus la meme
+  chose (« les controles sont inverses entre gauche et droite »). Consequence assumee :
+  dans un bandeau ou un seul projet a des agents, l'horizontale ne bouge plus du tout —
+  les univers sont a un cran de la verticale, ou au chiffre. Et la rangee du bas
+  **boucle sur elle-meme** : carnet → atelier → arcade → carnet.
 
 - **L'INCLINAISON DU STYLET S'AFFICHE EN DIRECT** sur la conversation (`#penTilt`,
   `penAngles` / `penPaint`) : l'angle a la verticale en grand, le cap, la pression, et

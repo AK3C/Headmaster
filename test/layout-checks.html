@@ -147,7 +147,12 @@ setTimeout(async () => {
         + ' visee=' + !!document.querySelector('#wsitems .wi.arcade.pick'));
     touche('ArrowRight');
     await dors(120);
-    R('et le cran suivant fait sortir des trois', WS === '/p'
+    R('la rangee du bas boucle : un cran de plus revient au carnet', WS === 'carnets:',
+      'ws=' + WS);
+    // c'est la VERTICALE qui rend les projets : l'horizontale ne sort pas de sa rangee
+    touche('ArrowUp');
+    await dors(120);
+    R('et la verticale fait sortir des trois', WS === '/p'
       && document.querySelector('#code').hidden, 'ws=' + WS);
     touche('Escape');
     await dors(60);
@@ -241,12 +246,16 @@ setTimeout(async () => {
     }
     touche('Escape'); await dors(60);
 
-    // la regle qui vaut depuis toujours : un projet sans agent ne coute pas une
-    // pression de fleche — mais le carnet, lui, s'atteint
+    // la regle qui vaut depuis toujours : un projet sans agent ne coute pas une pression
+    // de fleche. Seul ici il n'y a nulle part ou aller a l'horizontale — les univers
+    // sont une rangee a part, la verticale y descend.
     applyWs('/p');
     touche('Tab'); await dors(60);
     touche('ArrowRight'); await dors(120);
-    R('la fleche saute le projet sans agent', WS === 'carnets:', 'ws=' + WS + ' (vide ignore)');
+    R('l horizontale ne quitte pas la rangee des projets', WS === '/p',
+      'ws=' + WS + ' (les univers sont en bas)');
+    touche('ArrowDown'); await dors(120);
+    R('... et la verticale descend au carnet', WS === 'carnets:', 'ws=' + WS);
     touche('Escape'); await dors(60);
 
     // LA PASTILLE DES WORKSPACES, dans l'app elle-meme. En V2 le `header` est masque a
