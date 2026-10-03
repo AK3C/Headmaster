@@ -5688,26 +5688,33 @@ function brancheGestes(z) {
   let c0 = null, cL = null, d0 = 0;
   let dep = false;    // le glisse HORIZONTAL avait-il le droit de partir d'ici ?
   let fait = false;   // ce contact a deja agi : il ne doit pas agir deux fois
-  // iOS ignore `maximum-scale` : laisse a lui-meme, le pincement zoome la PAGE. Seul un
-  // ecouteur NON passif le retient — mais un ecouteur pareil pose en permanence
-  // retarderait le defilement a un doigt, qui est ce qu'on fait tout le temps. Il n'est
-  // donc branche qu'une fois les DEUX doigts poses, et retire au relever.
-  const retient = (e) => { if ((e.touches || []).length === 2 && e.preventDefault) e.preventDefault(); };
-  // on ne rend la main qu'au DERNIER doigt leve : sinon le second, encore pose, zoomerait
-  const lache = (e) => {
-    c0 = null; cL = null; d0 = 0; dep = false; fait = false;
-    if (!e || !(e.touches || []).length) z.removeEventListener('touchmove', retient);
-  };
+  const lache = () => { c0 = null; cL = null; d0 = 0; dep = false; fait = false; };
   z.addEventListener('touchstart', (e) => {
     const ts = e.touches || [];
     if (ts.length !== 2) { c0 = null; d0 = 0; return; }   // un seul doigt : on lit, on tape
     c0 = cL = centreDoigts(ts); d0 = ecart(ts); fait = false;
     dep = glisseDepart(e.target, z);
-    z.addEventListener('touchmove', retient, { passive: false });
   }, { passive: true });
+  /*
+   * DEUX DOIGTS NE DOIVENT NI ZOOMER NI DEFILER. iOS ignore `maximum-scale`, et deux
+   * doigts qui descendent font defiler comme un seul : la conversation glissait donc
+   * sous le bandeau qu'on venait d'ouvrir. Seul un `preventDefault` les retient, donc un
+   * ecouteur NON passif.
+   *
+   * Et il doit etre la AVANT le premier `touchmove`. Branche dans le `touchstart` du
+   * geste en cours — ce qu'on faisait jusqu'au 3 octobre 2026 pour epargner le
+   * defilement a un doigt —, Safari ne le voit pas : il a deja decide que cette cible
+   * laissait defiler. C'etait sans consequence tant qu'il ne servait qu'a retenir le
+   * zoom (une autre decision, prise plus tard), ca ne l'est plus des qu'on glisse.
+   *
+   * Le prix est assume : chaque `touchmove` a un doigt passe maintenant par ce
+   * handler — mais il en sort sur une comparaison, avant tout calcul.
+   */
   z.addEventListener('touchmove', (e) => {
     const ts = e.touches || [];
-    if (ts.length !== 2 || !c0 || !d0) { if (ts.length !== 2) c0 = null; return; }
+    if (ts.length !== 2) { c0 = null; return; }
+    if (e.preventDefault && e.cancelable !== false) e.preventDefault();
+    if (!c0 || !d0) return;
     cL = centreDoigts(ts);
     if (fait) return;
     const r = ecart(ts) / d0;
@@ -5717,10 +5724,10 @@ function brancheGestes(z) {
     const pince = r < PINCE_PART;
     const tire = r > PINCE_STABLE && dy > GLISSE_BAS && Math.abs(dy) > Math.abs(dx) * GLISSE_PART;
     if (pince || tire) { fait = true; if (!WSBAR) openWsBar(); }
-  }, { passive: true });
-  z.addEventListener('touchend', (e) => {
+  }, { passive: false });
+  z.addEventListener('touchend', () => {
     const part = c0, der = cL, deja = fait, ok = dep;
-    lache(e);
+    lache();
     if (!part || !der || deja || !ok) return;
     const dx = der.x - part.x, dy = der.y - part.y;
     if (Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;

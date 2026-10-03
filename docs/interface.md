@@ -25,10 +25,16 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   (`glisseAgent`) — au clavier le « VIDE » est un cran qu'on vise, au doigt c'est un
   ecran blanc obtenu en voulant tourner une page. Le filtre `glisseDepart` ne vaut que
   pour l'**horizontale** (un bloc qui deborde defile lui aussi a plat) : tirer vers le
-  bas et pincer partent de partout, ils n'entrent en concurrence avec rien. Et
-  l'ecouteur qui retient le zoom natif de Safari n'est branche qu'**une fois les deux
-  doigts poses**, retire au dernier leve — un `touchmove` non passif laisse en
-  permanence retarderait le defilement a un doigt.
+  bas et pincer partent de partout, ils n'entrent en concurrence avec rien. Enfin
+  **le `touchmove` est NON PASSIF en permanence** : deux doigts qui descendent font
+  defiler comme un seul sur iOS, donc la conversation glissait sous le bandeau qu'on
+  venait d'ouvrir. Un ecouteur branche dans le `touchstart` du geste en cours — ce qu'on
+  faisait pour epargner le defilement a un doigt — **n'est pas vu par Safari**, qui a
+  deja decide que cette cible laissait defiler ; c'etait sans consequence tant qu'il ne
+  servait qu'a retenir le zoom (decision prise plus tard), ca ne l'est plus des qu'on
+  glisse. Le prix est assume : chaque `touchmove` a un doigt passe par le handler, mais
+  il en sort sur une comparaison. `test/ui.js` verifie les deux cotes — deux doigts
+  retiennent, un doigt seul ne se fait rien retenir.
 
 - **L'INCLINAISON DU STYLET S'AFFICHE EN DIRECT** sur la conversation (`#penTilt`,
   `penAngles` / `penPaint`) : l'angle a la verticale en grand, le cap, la pression, et

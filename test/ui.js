@@ -2561,9 +2561,9 @@ setTimeout(() => {
       byId.v2.dispatch('touchend', { touches: [], changedTouches: [bouge[1]], preventDefault: pd });
     };
     const solo = (dx, dy = 0, cible = fond) => {
-      byId.v2.dispatch('touchstart', { touches: [dt(400, 300)], target: cible });
-      byId.v2.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible });
-      byId.v2.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)] });
+      byId.v2.dispatch('touchstart', { touches: [dt(400, 300)], target: cible, preventDefault: pd });
+      byId.v2.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible, preventDefault: pd });
+      byId.v2.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)], preventDefault: pd });
     };
     const pince = (r) => {
       byId.v2.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond, preventDefault: pd });
@@ -2622,6 +2622,17 @@ setTimeout(() => {
     duo(0, 90);
     console.log('74k. deux doigts vers le bas ouvrent les espaces :',
       'ouvert=' + byId.v2._cls.has('wsopen'), byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    // ... ET LA PAGE NE DESCEND PAS AVEC EUX. Deux doigts font defiler comme un sur
+    // iOS : sans ce refus, la conversation glissait sous le bandeau qu'on ouvrait.
+    console.log('74k2. ... et le defilement est retenu pendant le geste :',
+      retenus + ' fois retenu', retenus > 0 ? 'OK' : 'KO');
+    // en revanche un doigt seul ne doit RIEN se faire retenir : c'est la lecture
+    ctx.closeWsBar();
+    retenus = 0;
+    solo(0, 120);
+    console.log('74k3. ... alors qu un doigt seul defile librement :',
+      retenus + ' fois retenu', retenus === 0 ? 'OK' : 'KO');
+    key('Tab');
     // bandeau descendu, le glisse appartient aux espaces : changer d'agent SOUS lui
     // reviendrait a deplacer ce qu'on est en train de choisir
     const vise0 = vise();
