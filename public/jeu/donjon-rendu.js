@@ -954,17 +954,35 @@ function djSacRend() {
   if (!boite) return;
   boite.textContent = '';
   var e = (typeof DJ !== 'undefined') ? DJ : null;
-  var sac = (e && e.sac) || [];
+  /* AU BOURG, LE SAC MONTRE CELUI DE LA SAUVEGARDE — et il ne s'y touche pas.
+   *
+   * `djVillePose` vide `e.sac` : ce qu'on porte reste a la maison, le sac est celui d'une
+   * DESCENTE. Consequence a l'ecran : on ouvrait son sac sur la place et il annonçait
+   * « le sac est vide — on descend les mains nues » alors qu'il debordait au depot. Un
+   * cul-de-sac que rien n'expliquait. On montre donc ce qu'on possede vraiment, en
+   * LECTURE SEULE : les gestes (ranger, vendre, utiliser) appartiennent au comptoir de
+   * Kangaskhan, et c'est la ligne du haut qui le dit. */
+  var ville = !!(e && e.ville);
+  var svs = (ville && typeof djHubSauve === 'function') ? djHubSauve() : null;
+  var sac = ville ? ((svs && typeof djHubSac === 'function') ? djHubSac(svs) : [])
+    : ((e && e.sac) || []);
   var a = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;
   var ami = djSacPartenaire(DJ_SAC_QUI);
   if (!ami) DJ_SAC_POUR = 0;
   var pour = (DJ_SAC_POUR && ami) ? ami : a;
   var comptoir = !!(a && typeof djAuComptoir === 'function' && djAuComptoir(e, a));
   if (!comptoir) DJ_SAC_VEND = false;
+  // AU BOURG, AUCUN DES TROIS INTERRUPTEURS n'a de sens : on ne vend pas, on ne jette pas
+  // par terre, et l'on n'equipe personne avant de descendre.
+  if (ville) { DJ_SAC_VEND = false; DJ_SAC_JETTE = false; DJ_SAC_POUR = 0; }
   var titre = $('#djSacT');
   if (titre) {
-    titre.textContent = (a ? ('SAC — ' + a.nom) : 'SAC')
-      + '  ·  ' + Math.round((e && e.argent) || 0) + ' P';
+    /* AU BOURG, LE TITRE DIT OU SONT LES GESTES. Et l'argent est celui de la SAUVEGARDE :
+     * `e.argent` vaut zero au village (il appartient a la descente), et un sac qui annonce
+     * « 0 P » a cote d'une bourse pleine se lit comme une perte. */
+    titre.textContent = ville
+      ? ('SAC AU DÉPÔT  ·  ' + djHubArgent(svs) + ' P  ·  chez Kangaskhan pour y toucher')
+      : ((a ? ('SAC — ' + a.nom) : 'SAC') + '  ·  ' + Math.round((e && e.argent) || 0) + ' P');
   }
   // L'INTERRUPTEUR N'EXISTE QU'AU COMPTOIR : ailleurs, « vendre » n'aurait personne a
   // qui vendre, et un bouton qui ne fait rien est pire qu'un bouton absent.
@@ -1013,6 +1031,9 @@ function djSacRend() {
     var b = document.createElement('button');
     if (!o) { b.className = 'vide'; b.disabled = true; boite.appendChild(b); continue; }
     var f = djObjet(o);
+    // EN LECTURE SEULE AU BOURG : la case se voit, elle ne se tape pas. Un bouton qui ne
+    // fait rien est pire qu'un bouton eteint — on tape trois fois avant de comprendre.
+    if (ville) b.disabled = true;
     var pas = document.createElement('i');
     pas.className = 'p';
     if (b.style) b.style.setProperty('--o', (f && f.col) || '#888');
@@ -3331,6 +3352,104 @@ function djVilleDecor(g, e, x, y, px, py, t) {
       g.fillStyle = '#6b5128';
       g.fillRect(px + t * 0.08, py + t * 0.56, t * 0.48, Math.max(1, t * 0.06));
       g.fillRect(px + t * 0.5, py + t * 0.48, t * 0.42, Math.max(1, t * 0.06));
+      return true;
+    }
+    /* ------------------------------ LE MOBILIER DES INTERIEURS ----------------
+     *
+     * La guilde et le dortoir etaient DEUX CAISSES pour cent soixante cases de sol nu,
+     * quand la place en portait cent cinquante-deux : deux pieces vides au milieu d'un
+     * village meuble. Un interieur se reconnait a ses MEUBLES — les murs sont tous en
+     * pierre. Cinq motifs, le meme vocabulaire que le reste : tout est dessine, rien
+     * n'est une image, et le dessin est FIXE par case (`nh`) pour qu'aucun meuble ne
+     * scintille d'une image a l'autre.
+     *
+     * LE PLANCHER D'ABORD : a l'interieur, le biome peint une dalle de pierre. Un meuble
+     * pose dessus sans fond donne l'impression de flotter, d'ou l'aplat de bois sous
+     * chacun d'eux. */
+    if (d === 'tapis') {
+      // UN TAPIS SE MARCHE DESSUS — c'est tout ce qu'il fait, et c'est ce qui dit « on
+      // mange ici » ou « on se tient ici » sans un mot.
+      g.fillStyle = '#7a4a3c';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#8f5848';
+      g.fillRect(px + t * 0.06, py + t * 0.06, t * 0.88, t * 0.88);
+      g.fillStyle = '#c08a5c';
+      g.fillRect(px + t * 0.2, py + t * 0.2, t * 0.6, t * 0.6);
+      g.fillStyle = '#8f5848';
+      g.fillRect(px + t * 0.36, py + t * 0.36, t * 0.28, t * 0.28);
+      return true;
+    }
+    if (d === 'banc') {
+      /* UN BANC — ET IL ETAIT INVISIBLE. Le symbole `b` etait dans les plans depuis le
+       * premier jour du village (deux dans la guilde, deux sur la plage) : `djVillePose`
+       * les ramassait dans une variable locale que PERSONNE ne lisait, et l'on marchait
+       * sur quatre bancs qui ne se dessinaient pas. On s'y assied vraiment depuis
+       * (`DJ_VILLE_ASSIS`) : un habitant qui passe dessus y reste. */
+      g.fillStyle = '#6e6356';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#5a3f26';
+      g.fillRect(px + t * 0.12, py + t * 0.62, Math.max(1, t * 0.1), t * 0.26);
+      g.fillRect(px + t * 0.78, py + t * 0.62, Math.max(1, t * 0.1), t * 0.26);
+      g.fillStyle = '#9c7340';
+      g.fillRect(px + t * 0.06, py + t * 0.46, t * 0.88, t * 0.2);
+      g.fillStyle = '#b98b50';
+      g.fillRect(px + t * 0.06, py + t * 0.46, t * 0.88, Math.max(1, t * 0.07));
+      g.fillStyle = '#7a5a30';
+      g.fillRect(px + t * 0.06, py + t * 0.24, t * 0.88, t * 0.14);
+      return true;
+    }
+    if (d === 'etagere') {
+      // UNE ETAGERE CONTRE LE MUR, et ce qu'il y a dessus : c'est le desordre qui fait
+      // qu'on voit un rangement et non une planche.
+      g.fillStyle = '#6e6356';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#5a3f26';
+      g.fillRect(px + t * 0.08, py + t * 0.1, t * 0.84, t * 0.8);
+      g.fillStyle = '#8a6b3a';
+      g.fillRect(px + t * 0.12, py + t * 0.14, t * 0.76, t * 0.3);
+      g.fillRect(px + t * 0.12, py + t * 0.52, t * 0.76, t * 0.3);
+      var nh2 = djH2(x, y);
+      g.fillStyle = '#cdb98a';
+      g.fillRect(px + t * 0.18 + ((nh2 % 3) * t * 0.08), py + t * 0.18, t * 0.14, t * 0.22);
+      g.fillStyle = '#a7c08a';
+      g.fillRect(px + t * 0.56, py + t * 0.56, t * 0.16, t * 0.22);
+      return true;
+    }
+    if (d === 'foyer') {
+      // UN FOYER QUI BRULE. La flamme ne s'anime pas — un meuble qui clignote d'une image
+      // a l'autre est le defaut qu'on remarque en premier — mais sa forme est tiree de la
+      // case, donc deux foyers ne brulent pas pareil.
+      g.fillStyle = '#4a433a';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#3a342c';
+      g.fillRect(px + t * 0.08, py + t * 0.2, t * 0.84, t * 0.7);
+      g.fillStyle = '#6b5128';
+      g.fillRect(px + t * 0.2, py + t * 0.6, t * 0.6, t * 0.18);
+      var nh3 = djH2(x + 7, y + 3);
+      var hf = t * (0.28 + ((nh3 >>> 4) % 10) / 100);
+      g.fillStyle = '#e06a2a';
+      g.fillRect(px + t * 0.3, py + t * 0.58 - hf, t * 0.4, hf);
+      g.fillStyle = '#f2b23a';
+      g.fillRect(px + t * 0.38, py + t * 0.56 - hf * 0.7, t * 0.24, hf * 0.7);
+      g.fillStyle = '#fff0b0';
+      g.fillRect(px + t * 0.44, py + t * 0.54 - hf * 0.35, t * 0.12, hf * 0.35);
+      return true;
+    }
+    if (d === 'marmite') {
+      // LA MARMITE DU REFECTOIRE : un chaudron, un couvercle, et la vapeur. C'est elle
+      // qui dit a quoi sert la piece avant qu'on ait lu le panneau.
+      g.fillStyle = '#6e6356';
+      g.fillRect(px, py, t + 1, t + 1);
+      g.fillStyle = '#9aa3ae';
+      g.fillRect(px + t * 0.3, py + t * 0.1, t * 0.08, t * 0.2);
+      g.fillRect(px + t * 0.62, py + t * 0.1, t * 0.08, t * 0.2);
+      g.fillStyle = '#3c4249';
+      g.fillRect(px + t * 0.14, py + t * 0.34, t * 0.72, t * 0.52);
+      g.fillStyle = '#596270';
+      g.fillRect(px + t * 0.14, py + t * 0.34, t * 0.72, t * 0.1);
+      g.fillStyle = '#d9c08a';
+      g.fillRect(px + t * 0.3, py + t * 0.18, t * 0.12, t * 0.1);
+      g.fillRect(px + t * 0.56, py + t * 0.14, t * 0.1, t * 0.12);
       return true;
     }
     if (d === 'panneau') {

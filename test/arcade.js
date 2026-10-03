@@ -1818,6 +1818,177 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('... et elle s ouvre quand on en a boucle un',
           'avec deux boucles : ' + v2.lieu, v2.lieu === 'plage');
 
+        /* ------------------------- LES DIX MANQUES DU BOURG (3 octobre 2026) --------
+         *
+         * Un releve avait mesure ce qui manquait au village. Ce bloc garde chacune des
+         * reponses : sans lui, elles se re-perdent une par une, comme la premiere fois. */
+
+        /* 1. LES INTERIEURS ETAIENT DES PIECES VIDES. Deux caisses pour cent soixante
+         * cases de sol nu dans la guilde et le dortoir, quand la place en portait cent
+         * cinquante-deux. On compte le DECOR par lieu, pas un total : c'est le contraste
+         * qui se voyait a l'ecran. */
+        {
+          const decoDe = (nom) => {
+            const z = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+              flottants: [], coups: [], traits: [], types: {} };
+            ctx.DJ = z;
+            ctx.djVillePose(z, sv2, nom);
+            return z;
+          };
+          const g2 = decoDe('guilde'), d2 = decoDe('dortoir');
+          ok('la guilde et le dortoir sont meubles, plus des pieces vides',
+            'guilde ' + Object.keys(g2.deco).length + ' · dortoir '
+              + Object.keys(d2.deco).length + ' objets de decor',
+            Object.keys(g2.deco).length >= 15 && Object.keys(d2.deco).length >= 10);
+          /* 2. LES BANCS ETAIENT MORTS : ramasses par `djVillePose` dans une variable
+           * locale que personne ne lisait, jamais dessines. Ils sont du DECOR (donc
+           * dessines) ET une liste (donc on s'y assied). */
+          ok('... et les bancs existent vraiment, en decor et en liste',
+            g2.bancs.size + ' banc(s) · ' + Array.from(g2.bancs)
+              .filter((c) => g2.deco[c] === 'banc').length + ' dessine(s)',
+            g2.bancs.size >= 2
+              && Array.from(g2.bancs).every((c) => g2.deco[c] === 'banc'));
+          ok('... et un banc se marche dessus, contrairement a une caisse',
+            'banc : ' + ctx.djPassable(g2, ...Array.from(g2.bancs)[0].split(',').map(Number)),
+            ctx.djPassable(g2, ...Array.from(g2.bancs)[0].split(',').map(Number)) === true
+              && ctx.DJ_VILLE_DUR.banc === undefined && ctx.DJ_VILLE_DUR.caisses === 1);
+
+          /* 10. LA GUILDE A UN ETAGE DE PLUS : le refectoire. « La guilde est un
+           * interieur, et il a des etages » — elle en avait un et demi. */
+          ok('la guilde descend au dortoir ET au refectoire',
+            Object.values(g2.portes).map((x) => x.vers).sort().join('/'),
+            Object.values(g2.portes).map((x) => x.vers).sort().join('/')
+              === 'dortoir/place/refectoire');
+          const rf = decoDe('refectoire');
+          /* ET IL A UNE HOTESSE QUI NE VEND RIEN. Ni tenanciere (pas de comptoir) ni
+           * badaude (elle ne deambule pas) : elle tient un POSTE, ce qui est la moitie de
+           * ce qui fait un lieu. */
+          const hote = (rf.acteurs || []).filter((a) => a.hote)[0];
+          ok('... et le refectoire a sa marmite et son hotesse',
+            'marmite : ' + Object.values(rf.deco).filter((x) => x === 'marmite').length
+              + ' · hotesse : ' + (hote ? hote.espece : 'personne'),
+            Object.values(rf.deco).indexOf('marmite') >= 0
+              && !!hote && !hote.pnj && hote.badaud === 1);
+          // UN HOTE NE DEAMBULE PAS : c'est ce qui le distingue d'un badaud.
+          const ou0 = hote.x + ',' + hote.y;
+          rf.villeTic = 0;
+          for (let i = 0; i < 40; i++) { rf.villeTic = i; ctx.djVilleBadauds(rf); }
+          ok('... et elle ne bouge pas de son poste',
+            ou0 + ' -> ' + hote.x + ',' + hote.y, hote.x + ',' + hote.y === ou0);
+
+          /* 7. LES BADAUDS PARLAIENT DE LA PLACE OU QU'ILS SOIENT. La liste etait plate :
+           * Ecrapince disait « Y a du monde sur la place » depuis le dortoir. */
+          const mots = (rf.acteurs || []).filter((a) => a.badaud && !a.hote)
+            .map((a) => a.dit);
+          ok('un habitant parle de l endroit ou il se tient',
+            mots.join(' | ').slice(0, 60),
+            mots.length > 0 && mots.every((m) => !/sur la place/.test(m)));
+          ok('... et c est la table qui le dit, lieu par lieu',
+            ctx.djVilleMot(ctx.DJ_VILLE_BADAUDS[3], 'dortoir') + ' / '
+              + ctx.djVilleMot(ctx.DJ_VILLE_BADAUDS[3], 'place'),
+            ctx.djVilleMot(ctx.DJ_VILLE_BADAUDS[3], 'dortoir')
+              !== ctx.djVilleMot(ctx.DJ_VILLE_BADAUDS[3], 'place')
+              && ctx.djVilleMot({ dit: 'rien de plus' }, 'cafe') === 'rien de plus');
+
+          /* 9. LE VILLAGE NE GRANDISSAIT QU'UNE FOIS. Grandir une seule fois n'est pas
+           * grandir : c'est etre livre en deux morceaux. Le cafe ouvre au troisieme. */
+          const jeune = { palier: 1, finis: 1, descentes: 0, argent: 0, sac: [], stock: [],
+            missions: [], equipe: {} };
+          const vj = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+            flottants: [], coups: [], traits: [], types: {} };
+          ctx.DJ = vj;
+          ctx.djVillePose(vj, jeune);
+          const pc = Object.keys(vj.portes).filter((k) => vj.portes[k].vers === 'cafe')[0];
+          ctx.djVilleVa(vj, vj.portes[pc]);
+          ok('le cafe n ouvre qu au troisieme donjon boucle',
+            'a 1 boucle : ' + vj.lieu, vj.lieu === 'place');
+          ctx.DJ = v2;
+          ctx.djVillePose(v2, sv2, 'place');
+          sv2.finis = ctx.DJ_VILLE_CAFE_FINIS;
+          ctx.djVilleVa(v2, v2.portes[Object.keys(v2.portes)
+            .filter((k) => v2.portes[k].vers === 'cafe')[0]]);
+          ok('... et il ouvre quand on y arrive',
+            'a ' + sv2.finis + ' boucles : ' + v2.lieu, v2.lieu === 'cafe');
+          const spinda = (v2.acteurs || []).filter((a) => a.hote)[0];
+          ok('... avec Spinda derriere son comptoir, qui ne vend rien',
+            spinda ? spinda.espece + ' · comptoir : ' + !!spinda.pnj : 'personne',
+            !!spinda && spinda.espece === 'spinda' && !spinda.pnj);
+          ctx.djVillePose(v2, sv2, 'place');
+        }
+
+        /* 4. LA NUIT NE FERMAIT RIEN. Les comptoirs DISAIENT « l'etal est rangé » puis
+         * servaient quand meme, les trois tenanciers etaient a leur etal a trois heures du
+         * matin, et la guilde ne dormait jamais (deux badauds dedans, quelle que soit
+         * l'heure). */
+        {
+          const nuitDe = (nom, heure) => {
+            const z = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+              flottants: [], coups: [], traits: [], types: {} };
+            ctx.DJ = z;
+            ctx.djVillePose(z, Object.assign({}, sv2, { heure: heure, rituel: 99 }), nom);
+            return z;
+          };
+          const pj = nuitDe('place', 'jour'), pn = nuitDe('place', 'nuit');
+          ok('la nuit, le bazar et la poste rentrent chez eux',
+            'de jour : ' + pj.acteurs.filter((a) => a.pnj).map((a) => a.pnj).sort().join('/')
+              + ' · la nuit : '
+              + (pn.acteurs.filter((a) => a.pnj).map((a) => a.pnj).sort().join('/') || 'personne'),
+            pj.acteurs.filter((a) => a.pnj).length === 3
+              && pn.acteurs.filter((a) => a.pnj).map((a) => a.pnj).join('/') === 'stock');
+          const gj = nuitDe('guilde', 'jour'), gn = nuitDe('guilde', 'nuit');
+          ok('... et la guilde dort : plus personne a deambuler dedans',
+            'de jour ' + gj.acteurs.filter((a) => a.badaud).length + ' · la nuit '
+              + gn.acteurs.filter((a) => a.badaud).length,
+            gj.acteurs.filter((a) => a.badaud).length === 2
+              && gn.acteurs.filter((a) => a.badaud).length === 0);
+          // ... MAIS LE MAITRE RESTE : une nuit sans depart serait une nuit sans rien a faire.
+          ok('... tandis que le maitre de guilde, lui, reste',
+            gn.acteurs.filter((a) => a.pnj).map((a) => a.pnj).join('/'),
+            gn.acteurs.filter((a) => a.pnj).map((a) => a.pnj).join('/') === 'depart');
+        }
+
+        /* 5. L'HEURE ET LE RITUEL N'ETAIENT JAMAIS ECRITS. Les deux vivaient dans la
+         * sauvegarde EN MEMOIRE et n'etaient sauves que par accident — au prochain achat.
+         * Dormir puis fermer la page, et il faisait jour a nouveau : la seule chose qui
+         * fasse passer l'heure ne survivait pas a la console qu'on referme. */
+        {
+          let ecrits = 0;
+          const vrai = ctx.djSauveEcrit;
+          ctx.djSauveEcrit = function () { ecrits++; };
+          const sv9 = Object.assign({}, sv2, { heure: 'jour', rituel: -1, descentes: 7 });
+          const z = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+            flottants: [], coups: [], traits: [], types: {} };
+          ctx.DJ = z;
+          ctx.djVillePose(z, sv9, 'dortoir');
+          ecrits = 0;
+          ctx.djVilleDort(z);
+          ok('dormir ecrit l heure, il ne la garde pas en memoire',
+            'heure ' + sv9.heure + ' · ecritures ' + ecrits,
+            sv9.heure === 'soir' && ecrits >= 1);
+          ctx.djVillePose(z, sv9, 'guilde');
+          z.heure = 'jour'; sv9.heure = 'jour'; sv9.rituel = -1;
+          ecrits = 0;
+          ctx.djVilleRituel(z, sv9);
+          ok('... et l appel du matin s ecrit aussi, sinon il rejoue au rechargement',
+            'rituel ' + sv9.rituel + ' · ecritures ' + ecrits,
+            sv9.rituel === 7 && ecrits >= 1);
+          ctx.djSauveEcrit = vrai;
+        }
+
+        /* 6. `djVilleOuvert` EXISTAIT EN DOUBLE. Les regles en declaraient une (« ce lieu
+         * est-il ouvert ? »), le rendu une autre (« une fenetre est-elle ouverte ? »), et
+         * le rendu est charge APRES : la premiere etait masquee, inappelable, et qui
+         * l'aurait appelee aurait recu la reponse a l'autre question. */
+        ok('un nom par question : le lieu ouvert ne masque plus la fenetre ouverte',
+          'djLieuOuvert ' + typeof ctx.djLieuOuvert + ' · djVilleOuvert() '
+            + ctx.djVilleOuvert(),
+          typeof ctx.djLieuOuvert === 'function'
+            && ctx.djLieuOuvert('cafe', { finis: 0 }) === false
+            && ctx.djLieuOuvert('cafe', { finis: 9 }) === true
+            && ctx.djLieuOuvert('place', { finis: 0 }) === true);
+        ctx.DJ = v2;
+        ctx.djVillePose(v2, sv2, 'place');
+
         /* ------------------------------------------- LA POSTE DE BEQUIPAN ---------
          *
          * Il tenait les missions ; le tableau de la guilde les tient. Il distribue le
@@ -1916,9 +2087,19 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('le facteur annonce ce qu il a, pas une formule',
           ctx.djVilleDit(vq, bq),
           /lettre\(s\)|Rien de neuf/.test(ctx.djVilleDit(vq, bq)));
-        vq.heure = 'nuit';
-        ok('... et la nuit, la tournee est finie',
-          ctx.djVilleDit(vq, bq), /matin/.test(ctx.djVilleDit(vq, bq)));
+        /* ET LA NUIT, IL N'EST PLUS LA DU TOUT. Il DISAIT « la tournee est finie,
+         * repassez au matin » et son comptoir s'ouvrait quand meme : la poste et le bazar
+         * ferment desormais pour de bon (`djVilleTenancierLa`), et c'est ce qui fait
+         * sentir la nuit — annoncer une fermeture puis servir etait la pire des deux
+         * reponses. Le depot et la guilde, eux, restent. */
+        ok('... et la nuit, le bazar et la poste ferment pour de bon',
+          ['boutique', 'courrier', 'stock', 'depart']
+            .map((q) => q + ':' + ctx.djVilleTenancierLa(q, 'nuit')).join(' '),
+          ctx.djVilleTenancierLa('boutique', 'nuit') === false
+            && ctx.djVilleTenancierLa('courrier', 'nuit') === false
+            && ctx.djVilleTenancierLa('stock', 'nuit') === true
+            && ctx.djVilleTenancierLa('depart', 'nuit') === true
+            && ctx.djVilleTenancierLa('boutique', 'jour') === true);
         /* LA TOURNEE NE DEPOSE RIEN SANS RELEVE, et surtout elle ne plante pas : il se
          * demande au serveur sans bloquer, donc la poste peut etre muette une seconde. */
         ctx.DJ_COURRIER = null;
@@ -5323,6 +5504,54 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         traits: [], acteurs: [perso('pousse', 12, 'joueur', 1)] });
       ok('... et apres djSonOublie, la premiere image est muette',
         SONS.length + ' son(s)', SONS.length === 0);
+
+      /* ------------------------------- LE BOURG ETAIT MUET ----------------------
+       *
+       * La veille ne surveillait que l'etage, les coups, les K.O., les niveaux et
+       * l'evolution. Or au village `e.etage` vaut 0 et ne change JAMAIS : aucun de ces
+       * cinq evenements n'arrive, et le bourg n'emettait donc PAS UN SON — ni une porte,
+       * ni une cloche de comptoir, ni rien quand on dort. Trois mesures de plus, et les
+       * trois voyagent deja dans le bulletin : l'ami entend la meme porte que nous. */
+      {
+        const bourg = (lieu, heure, comptoir) => ({ etage: 0, tour: 1, ville: 1,
+          lieu: lieu, heure: heure, comptoir: comptoir ? { quoi: comptoir } : null,
+          journal: [], flottants: [], coups: [], traits: [],
+          acteurs: [perso('pousse', 12, 'joueur', 1)] });
+        ctx.djSonOublie();
+        /* LA PREMIERE IMAGE EST MUETTE : « inconnu, on note sans sonner ». C'est pour ca
+         * que les trois memoires partent a `null` et non a `''` — une chaine vide est une
+         * valeur CONNUE, et arriver au bourg aurait fait grincer une porte. */
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('place', 'jour', ''));
+        ok('arriver au bourg ne fait pas grincer de porte',
+          SONS.length + ' son(s)', SONS.length === 0);
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('guilde', 'jour', ''));
+        ok('... mais franchir une porte s entend',
+          SONS.length + ' son(s)', SONS.length > 0);
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('guilde', 'jour', 'depart'));
+        ok('... aborder un comptoir aussi, a l ouverture',
+          SONS.length + ' son(s)', SONS.length > 0);
+        // ... ET PAS A LA FERMETURE : on referme dix fois pour une fois qu'on entre.
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('guilde', 'jour', ''));
+        ok('... et refermer ne sonne pas',
+          SONS.length + ' son(s)', SONS.length === 0);
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('guilde', 'soir', ''));
+        ok('... et l heure qui passe s entend, c est le geste de dormir',
+          SONS.length + ' son(s)', SONS.length > 0);
+        /* ET L'ON OUBLIE EN DESCENDANT : revenir au bourg apres une descente ne doit pas
+         * faire grincer la porte du lieu qu'on avait quitte avant de partir. */
+        ctx.djSonVeille({ etage: 3, tour: 1, journal: [], flottants: [], coups: [],
+          traits: [], acteurs: [perso('pousse', 12, 'joueur', 1)] });
+        SONS.length = 0;
+        ctx.djSonVeille(bourg('place', 'jour', ''));
+        ok('... tandis que descendre efface l ardoise du village',
+          SONS.length + ' son(s) au retour', SONS.length === 0);
+        ctx.djSonOublie();
+      }
     }
 
     // LE CRI EST UN FICHIER, RELAYE COMME LES SPRITES — et l'adresse est la seule chose

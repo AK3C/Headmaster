@@ -173,6 +173,26 @@ function djSon(nom) {
       djBip(784, 784, 0.08, 'square', 0.06, 0.16);
       djBip(1046, 1046, 0.20, 'square', 0.07, 0.24);
       break;
+    /* ------------------------------- LE BOURG AVAIT ZERO SON ----------------------
+     *
+     * La veille ne surveillait que l'etage, les coups, les K.O., les montees de niveau et
+     * l'evolution. Or au village `e.etage` vaut 0 et ne change JAMAIS : aucun de ces
+     * cinq evenements n'arrive, et le bourg etait donc entierement muet — pas une porte,
+     * pas une cloche, rien en dormant. Trois timbres pour les trois choses qu'on y fait,
+     * et aucun n'est une musique : le reste du jeu n'en a pas non plus. */
+    case 'porte':                             // on change de lieu : deux notes basses, un grincement
+      djSouffle(0.16, 900, 0.07);
+      djBip(196, 147, 0.18, 'triangle', 0.06);
+      djBip(147, 110, 0.22, 'triangle', 0.05, 0.10);
+      break;
+    case 'comptoir':                           // on aborde un tenancier : une clochette d'etal
+      djBip(1046, 1046, 0.07, 'triangle', 0.05);
+      djBip(1318, 1318, 0.16, 'triangle', 0.05, 0.06);
+      break;
+    case 'dort':                               // l'heure passe : un souffle long qui descend
+      djBip(392, 196, 1.1, 'sine', 0.05);
+      djSouffle(0.9, 400, 0.04, 0.05);
+      break;
     case 'evoDebut':                          // l'avertissement : une note qui monte, longue
       djBip(220, 660, 1.6, 'triangle', 0.05);
       break;
@@ -224,10 +244,16 @@ function djCri(espece) {
 /* CE QU'ON A DEJA SONNE. La memoire est remise a plat quand la partie change d'etage ou
  * qu'elle disparait : sans ca, revenir sur un etage rejouerait tout ce qui s'y etait
  * passe, et un bulletin complet du duo sonnerait l'etage entier d'un coup. */
-var DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null };
+/* `lieu`, `heure` ET `comptoir` SONT A `null` ET NON A `''` : la regle de cette veille est
+ * « INCONNU, on note sans sonner ; CONNU, on sonne la difference », et `''` est une valeur
+ * connue — la premiere arrivee au bourg aurait fait grincer une porte qu'on n'a pas
+ * franchie. */
+var DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null,
+  lieu: null, heure: null, comptoir: null };
 
 function djSonOublie() {
-  DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null };
+  DJ_SON_ETAT = { coup: 0, etage: -1, pv: {}, niveau: {}, evo: '', partie: null,
+    lieu: null, heure: null, comptoir: null };
 }
 
 /**
@@ -260,6 +286,30 @@ function djSonVeille(e) {
    * `djSonOublie()` reste, pour l'ecran qui veut vraiment faire silence.
    * ================================================================================= */
   DJ_SON_ETAT.partie = e;
+
+  /* ------------------------------ LE BOURG -----------------------------------
+   *
+   * Trois mesures, et la MEME regle que partout ici : inconnue, on la note sans sonner ;
+   * connue, on sonne la difference. Elles valent en ligne sans une ligne de plus — `lieu`,
+   * `heure` et `comptoir` sont trois champs du bulletin, donc l'ami entend la meme porte
+   * que nous au meme instant. */
+  if (e.ville) {
+    var lieu0 = e.lieu || 'place';
+    if (DJ_SON_ETAT.lieu !== null && DJ_SON_ETAT.lieu !== lieu0) djSon('porte');
+    DJ_SON_ETAT.lieu = lieu0;
+    var h0 = e.heure || 'jour';
+    if (DJ_SON_ETAT.heure !== null && DJ_SON_ETAT.heure !== h0) djSon('dort');
+    DJ_SON_ETAT.heure = h0;
+    // LE COMPTOIR : on sonne l'OUVERTURE et non la fermeture — une clochette quand on
+    // repart serait un adieu, et l'on referme dix fois pour une fois qu'on entre.
+    var cq = (e.comptoir && e.comptoir.quoi) || '';
+    if (DJ_SON_ETAT.comptoir !== null && DJ_SON_ETAT.comptoir !== cq && cq) djSon('comptoir');
+    DJ_SON_ETAT.comptoir = cq;
+  } else {
+    // HORS VILLE, ON OUBLIE : revenir au bourg apres une descente ne doit pas faire
+    // grincer la porte du lieu qu'on avait quitte avant de descendre.
+    DJ_SON_ETAT.lieu = null; DJ_SON_ETAT.heure = null; DJ_SON_ETAT.comptoir = null;
+  }
 
   // L'ETAGE : trois notes, et le cri du premier heros. On ne crie qu'ICI et a
   // l'evolution — un cri par coup rendrait le donjon invivable.

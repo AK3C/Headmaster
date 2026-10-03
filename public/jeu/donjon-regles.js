@@ -3405,7 +3405,7 @@ var DJ_VILLE_PLACE = [
   '#,~~_~~#######,=,,,,;,#',
   '#,,,,C,#######,=,,,t,,#',
   '#,oOo,,#######,=======P',
-  '#,tK,;,,,,,,,,,,2,,",,#',
+  '#4tK,;,,,,,,,,,,2,,",,#',
   '#######################',
 ];
 
@@ -3544,7 +3544,8 @@ var DJ_VILLE_LIEUX = {
      * coordonnees mentirait des qu'on redessine une carte, et l'on redessine. */
     mots: ['↑ BAZAR · DÉPÔT · POSTE — les comptoirs sont en haut de la place',
       'PLAGE → (elle n’ouvre qu’après un premier donjon bouclé)',
-      'GUILDE DE WIGGLYTUFF — entrez, c’est ouvert'],
+      'GUILDE DE WIGGLYTUFF — entrez, c’est ouvert',
+      'CAFÉ → (il n’ouvre qu’après trois donjons bouclés)'],
     portes: {
       /* LA GUILDE A GARDE SA MAISON, et c'est une porte qu'on FRANCHIT desormais au lieu
        * d'un tenancier plante devant. `maison` dit comment la peindre : sans elle, le plus
@@ -3606,9 +3607,14 @@ var DJ_VILLE_CAFE_FINIS = 3;
  * Techniquement ce sont des badauds immobiles (`badaud: 1`, pas de route), ce qui leur
  * donne la bulle et la phrase sans une ligne de code de plus.
  */
+/* DEUX ESPECES QUI NE SONT PAS DEJA DANS LA RUE. Le cafe avait Pijako et le refectoire
+ * Heliatronc — deux especes qui sont AUSSI des badauds : on tombait sur deux Heliatronc
+ * dans la meme piece, l'une qui deambule et l'autre a son poste, et l'on cherchait
+ * laquelle etait la vraie. Celles-ci sont par ailleurs les bonnes : c'est Spinda qui tient
+ * le cafe dans *Explorateurs*, et Carillon qui s'occupe de la table. */
 var DJ_VILLE_HOTES = {
-  c: { id: 'chatot', dit: 'Un café ? Asseyez-vous, je raconte les donjons à qui écoute.' },
-  n: { id: 'sunflora', dit: 'La marmite est chaude ! Mangez avant de redescendre.' },
+  c: { id: 'spinda', dit: 'Un café ? Asseyez-vous, je raconte les donjons à qui écoute.' },
+  n: { id: 'chimecho', dit: 'La marmite est chaude ! Mangez avant de redescendre.' },
 };
 
 /* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
@@ -4133,11 +4139,12 @@ function djVilleVie(e, maintenant) {
  */
 function djVilleEmballe(e) {
   if (!e || !e.ville) return null;
-  var p = { chemin: [], lits: [], tableau: [], portes: {},
+  var p = { chemin: [], lits: [], tableau: [], bancs: [], portes: {},
     deco: e.deco || {}, mots: e.mots || {}, maisons: e.maisons || [] };
   if (e.chemin) e.chemin.forEach(function (c) { p.chemin.push(c); });
   if (e.lits) e.lits.forEach(function (c) { p.lits.push(c); });
   if (e.tableau) e.tableau.forEach(function (c) { p.tableau.push(c); });
+  if (e.bancs) e.bancs.forEach(function (c) { p.bancs.push(c); });
   Object.keys(e.portes || {}).forEach(function (c) {
     p.portes[c] = (e.portes[c] && e.portes[c].vers) || '';
   });
@@ -4152,13 +4159,14 @@ function djVilleDeballe(e, p) {
   if (!e) return false;
   e.villePaquet = p || null;
   if (!p) {
-    e.chemin = null; e.lits = null; e.tableau = null;
+    e.chemin = null; e.lits = null; e.tableau = null; e.bancs = null;
     e.portes = null; e.deco = null; e.mots = null; e.maisons = null;
     return false;
   }
   e.chemin = new Set(p.chemin || []);
   e.lits = new Set(p.lits || []);
   e.tableau = new Set(p.tableau || []);
+  e.bancs = new Set(p.bancs || []);
   e.deco = p.deco || {};
   e.mots = p.mots || {};
   e.maisons = p.maisons || [];
@@ -4751,8 +4759,13 @@ function djColisPrend(sv, i) {
 function djVilleDit(e, p) {
   var sv = (e && e.sauveVille) || null;
   var nuit = e && e.heure === 'nuit';
+  /* LES DEUX BRANCHES « NUIT » DU BAZAR ET DE LA POSTE ONT DISPARU D'ICI, et c'est le
+   * point : elles disaient « l'etal est rangé » et « la tournee est finie », puis le
+   * comptoir s'ouvrait et l'on achetait quand meme. Ces deux-la FERMENT maintenant pour de
+   * bon — `djVilleTenancierLa` ne pose plus leur tenancier la nuit —, donc il n'y a plus
+   * personne a faire parler : annoncer une fermeture et servir quand meme etait la pire
+   * des deux reponses. */
   if (p.pnj === 'boutique') {
-    if (nuit) return 'L’étal est rangé… mais pour vous, je rouvre une caisse.';
     if (sv && (sv.sac || []).length >= (typeof DJ_SAC_CASES === 'number' ? DJ_SAC_CASES : 8)) {
       return 'Votre sac déborde ! Videz-le chez Kangaskhan avant de descendre.';
     }
@@ -4760,6 +4773,8 @@ function djVilleDit(e, p) {
     return p.dit;
   }
   if (p.pnj === 'stock') {
+    // ET CELUI-LA RESTE LA NUIT : un depot est un coffre, pas un commerce. Il le dit.
+    if (nuit) return 'Le dépôt ne ferme jamais. Posez, reprenez, à n’importe quelle heure.';
     if (sv && !(sv.stock || []).length) return 'Vous ne m’avez encore rien confié. Ça viendra.';
     if (sv && (sv.stock || []).length) {
       return 'J’ai ' + sv.stock.length + ' chose(s) à vous. Tout est là, rien n’a bougé.';
@@ -4770,13 +4785,16 @@ function djVilleDit(e, p) {
     /* IL DIT CE QU'IL A, et c'est la seule chose qu'on veut savoir en marchant vers lui.
      * « Du courrier pour vous ! » sur une boite vide est un mensonge, et on l'ouvre pour
      * rien. */
-    if (nuit) return 'La tournée est finie depuis longtemps. Repassez au matin.';
     var neufs = sv ? djCourrierNeufs(sv) : 0;
     if (neufs) return neufs + ' lettre(s) qui n’attendent que vous !';
     if (sv && djCourrierBoite(sv).length) return 'Rien de neuf. Mais relisez donc.';
     return p.dit;
   }
   if (p.pnj === 'depart') {
+    /* ET LE MAITRE RESTE LA NUIT, parce que c'est par lui qu'on part : une nuit ou l'on ne
+     * pourrait plus descendre serait une nuit ou l'on n'a rien a faire — on dormirait pour
+     * la passer, ce qui n'est pas un choix. */
+    if (nuit) return 'La guilde dort… mais un donjon, ça n’attend pas. On y va ?';
     if (sv && sv.palier > 1) return 'Déjà ' + sv.palier + ' donjons ouverts. On y retourne ?';
     return p.dit;
   }

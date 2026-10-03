@@ -265,7 +265,7 @@ function jsonAmont(chemin) {
     const vp = e1.vu.etage.villePaquet || null;
     ok('... et le decor du bourg voyage avec la carte, en un seul champ',
       vp ? Object.keys(vp).sort().join(',') : 'rien',
-      'chemin,deco,lits,maisons,mots,portes,tableau');
+      'bancs,chemin,deco,lits,maisons,mots,portes,tableau');
     ok('... la terre battue, les maisons et les portes y sont vraiment',
       [vp.chemin.length > 10, vp.maisons.length >= 3,
         Object.values(vp.portes).indexOf('guilde') >= 0],
