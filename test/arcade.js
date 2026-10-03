@@ -6946,9 +6946,37 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     const hv = ctx.djHeros(ev)[0];
     const ou0 = hv.x + ',' + hv.y;
     ctx.djChoisit(hv, { t: 'pas', dx: 1, dy: 0 });
-    ok('en live, un pas au village se joue a la seconde ou on le choisit',
+    ok('en live, un pas au village se joue sans attendre de battement',
       'tour ' + ev.tour + ' | ' + ou0 + ' -> ' + hv.x + ',' + hv.y,
       ev.tour === 1 && hv.x + ',' + hv.y !== ou0);
+    /* MAIS PAS PLUS VITE QUE LA CADENCE DU BOURG. Le tour partait SUR-LE-CHAMP, et le
+     * village n'avait donc plus aucune limite de vitesse depuis qu'on y a coupe le
+     * battement : au clavier ou au tap, on traversait la place en quelques dixiemes de
+     * seconde. Un choix pose trop tot n'est pas perdu — il attend son tour. */
+    const ou1 = hv.x + ',' + hv.y;
+    ctx.djChoisit(hv, { t: 'pas', dx: 1, dy: 0 });
+    ok('... mais pas deux pas dans la meme fraction de seconde',
+      'tour ' + ev.tour + ' · choix en attente : ' + !!hv.choix + ' · ' + ou1 + ' -> '
+        + hv.x + ',' + hv.y,
+      ev.tour === 1 && !!hv.choix && hv.x + ',' + hv.y === ou1);
+    // ... ET IL PART A L'HEURE : la cadence echue, la veille du village le fait partir.
+    ev.bat = Date.now() - ctx.DJ_VILLE_TOUR - 1;
+    ok('... et il part a l heure, pousse par l horloge du village',
+      'du : ' + ctx.djVilleDu(ev, Date.now()),
+      ctx.djVilleDu(ev, Date.now()) === true);
+    ctx.djVilleVeille();
+    ok('... ce qui le joue vraiment',
+      'tour ' + ev.tour + ' · ' + ou1 + ' -> ' + hv.x + ',' + hv.y,
+      ev.tour === 2 && hv.x + ',' + hv.y !== ou1);
+    /* LES DEUX DUREES DU BOURG : 400 ms pour nous, 600 pour les habitants. C'est ce
+     * decalage qui fait qu'on se sent pressé au milieu de gens qui ne le sont pas, et il
+     * ne se deduit PAS de la cadence du tour — il est ecrit. */
+    const bad = (ev.acteurs || []).filter((a) => a.badaud)[0];
+    ok('au bourg, le joueur glisse en 400 ms et l habitant en 600',
+      ctx.djGlisse(hv) + ' ms / ' + (bad ? ctx.djGlisse(bad) : '-') + ' ms',
+      ctx.djGlisse(hv) === ctx.DJ_VILLE_TOUR && ctx.DJ_VILLE_TOUR === 400
+        && !!bad && ctx.djGlisse(bad) === ctx.DJ_VILLE_GLISSE
+        && ctx.DJ_VILLE_GLISSE === 600);
     ctx.DJ = dj0;
 
     /* LA POINTE MAINTENUE NE PORTE PLUS LA CADENCE. Deux horloges l'une sur l'autre

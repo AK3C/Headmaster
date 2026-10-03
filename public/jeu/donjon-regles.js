@@ -3405,7 +3405,7 @@ var DJ_VILLE_PLACE = [
   '#,~~_~~#######,=,,,,;,#',
   '#,,,,C,#######,=,,,t,,#',
   '#,oOo,,#######,=======P',
-  '#,t,,;,,,,,,,,,,2,,",,#',
+  '#,tK,;,,,,,,,,,,2,,",,#',
   '#######################',
 ];
 
@@ -3415,15 +3415,15 @@ var DJ_VILLE_PLACE = [
  * au fond (`w`), Cornebre fait les cent pas, et l'escalier descend au dortoir (`v`). */
 var DJ_VILLE_GUILDE = [
   '#################',
-  '#...............#',
+  '#E.............E#',
   '#.CT1.......w.C.#',
-  '#..=........=...#',
+  '#..=..uuuuu.=...#',
   '#..==========...#',
-  '#.......=.......#',
-  '#..vb...=...b...#',
-  '#.......=.......#',
-  '#.......S.......#',
-  '#...............#',
+  '#.b....=....b..!#',
+  '#..v...=...R....#',
+  '#.b....=....b...#',
+  '#!.....S.......C#',
+  '#...uu.....uu...#',
   '#################',
 ];
 
@@ -3432,12 +3432,45 @@ var DJ_VILLE_GUILDE = [
  * passer l'heure, et c'est la seule facon de la faire passer. */
 var DJ_VILLE_DORTOIR = [
   '#############',
-  '#...........#',
-  '#..LL.C.LL..#',
-  '#..LL...LL..#',
-  '#...........#',
-  '#..=====....#',
-  '#..^......C.#',
+  '#F....!....E#',
+  '#.LL.C.LL..b#',
+  '#.LL...LL...#',
+  '#....uuu....#',
+  '#.b.=====.C.#',
+  '#!.^.......b#',
+  '#############',
+];
+
+/* LE REFECTOIRE — le deuxieme etage de la guilde, et c'est le point 2 des vrais villages :
+ * « la guilde est un interieur, et il a des etages ». On n'y achete rien, on n'y prend
+ * aucune mission : on y mange, et c'est tout ce qu'on lui demande. Un endroit sans
+ * fonction de jeu est un endroit ou l'on EST. */
+var DJ_VILLE_REFECTOIRE = [
+  '###############',
+  '#M...!.....E.E#',
+  '#.b.........b.#',
+  '#..uuuuuuuuu..#',
+  '#.b....n....b.#',
+  '#..uuuuuuuuu..#',
+  '#.b....U....b.#',
+  '#C....!......C#',
+  '###############',
+];
+
+/* LE CAFE — ET IL N'OUVRE QU'APRES TROIS DONJONS BOUCLES. C'est le point 9, celui qui
+ * manquait encore : le village ne grandissait QU'UNE FOIS (la plage, apres le premier
+ * donjon), et un village qui grandit une seule fois n'a pas grandi, il a ete livre en
+ * deux morceaux. Un lieu qui apparait vaut dix lignes de dialogue — on VOIT qu'on a
+ * avance — et il en faut donc plusieurs, echelonnes. */
+var DJ_VILLE_CAFE = [
+  '#############',
+  '#E.........E#',
+  '#..uuuuuuu..#',
+  '#.b..c....b.#',
+  '#..uuuuuuu..#',
+  '#.b.......b.#',
+  '#F..!...!..C#',
+  '#.....A.....#',
   '#############',
 ];
 
@@ -3482,8 +3515,21 @@ var DJ_VILLE_PLAGE = [
 var DJ_VILLE_DECO = {
   ',': 'herbe', '"': 'fleurs', 'o': 'galets', '_': 'pont',
   't': 'arbre', ';': 'buisson', '!': 'lanterne', 'O': 'puits', 'C': 'caisses',
+  /* LE MOBILIER DES INTERIEURS (3 octobre 2026). La guilde et le dortoir etaient DEUX
+   * CAISSES pour cent soixante cases de sol nu, quand la place en portait cent
+   * cinquante-deux : deux pieces vides au milieu d'un village meuble. Un interieur se
+   * reconnait a ses meubles, pas a ses murs — ils sont tous en pierre.
+   *
+   * `b` ETAIT DEJA DANS LES PLANS ET NE DESSINAIT RIEN : `djVillePose` ramassait les
+   * bancs dans une variable locale qui n'etait jamais posee sur l'etat, et personne ne
+   * les lisait. Quatre cases (deux dans la guilde, deux sur la plage) ou l'on marchait
+   * sur un banc invisible. Il entre ici, ou il aurait du etre depuis le debut. */
+  b: 'banc', u: 'tapis', E: 'etagere', F: 'foyer', M: 'marmite',
 };
-var DJ_VILLE_DUR = { arbre: 1, buisson: 1, lanterne: 1, puits: 1, caisses: 1 };
+/* CE DECOR-LA BARRE LE PASSAGE — sans etre un mur, qui en ferait une maison. Le BANC et le
+ * TAPIS n'y sont pas : on s'assied sur l'un et l'on marche sur l'autre. */
+var DJ_VILLE_DUR = { arbre: 1, buisson: 1, lanterne: 1, puits: 1, caisses: 1,
+  etagere: 1, foyer: 1, marmite: 1 };
 
 /** Ce decor-la barre le passage — sans etre un mur, qui ferait de lui une maison. */
 function djDecoDur(e, x, y) {
@@ -3507,22 +3553,62 @@ var DJ_VILLE_LIEUX = {
         maison: { quoi: 'depart', forme: 'guilde', mot: 'GUILDE', col: '#d4557f',
           toit: '#e08aa8', facade: '#f2d7de', id: 'wigglytuff' } },
       P: { vers: 'plage', ou: 'S', ouvert: function (sv) { return (sv && sv.finis > 0); } },
+      /* LE CAFE OUVRE AU TROISIEME DONJON BOUCLE. Le village ne grandissait qu'UNE fois
+       * — la plage, au premier — et grandir une seule fois n'est pas grandir, c'est etre
+       * livre en deux morceaux. Un deuxieme palier, plus loin, pour qu'on retrouve la
+       * sensation une seconde fois. */
+      K: { vers: 'cafe', ou: 'A',
+        ouvert: function (sv) { return !!(sv && sv.finis >= DJ_VILLE_CAFE_FINIS); } },
     },
   },
   guilde: {
     nom: 'la guilde', plan: DJ_VILLE_GUILDE, biome: 'bourg', dehors: 0,
     mots: ['TABLEAU DES MISSIONS — prenez ce que vous pouvez porter'],
-    portes: { S: { vers: 'place', ou: 'G' }, v: { vers: 'dortoir', ou: '^' } },
+    /* TROIS PORTES : la place, le dortoir, et le REFECTOIRE. « La guilde est un interieur,
+     * et il a des etages » — elle n'en avait qu'un et demi. */
+    portes: { S: { vers: 'place', ou: 'G' }, v: { vers: 'dortoir', ou: '^' },
+      R: { vers: 'refectoire', ou: 'U' } },
   },
   dortoir: {
     nom: 'le dortoir', plan: DJ_VILLE_DORTOIR, biome: 'bourg', dehors: 0,
+    mots: ['DORTOIR DES APPRENTIS — on dort dans son lit, et l’heure passe'],
     portes: { '^': { vers: 'guilde', ou: 'v' } },
+  },
+  refectoire: {
+    nom: 'le réfectoire', plan: DJ_VILLE_REFECTOIRE, biome: 'bourg', dehors: 0,
+    mots: ['RÉFECTOIRE — la marmite tourne toute la journée'],
+    portes: { U: { vers: 'guilde', ou: 'R' } },
+  },
+  cafe: {
+    nom: 'le café', plan: DJ_VILLE_CAFE, biome: 'bourg', dehors: 0,
+    mots: ['CAFÉ DU BOURG — ouvert depuis que les explorateurs reviennent'],
+    portes: { A: { vers: 'place', ou: 'K' } },
   },
   plage: {
     nom: 'la plage', plan: DJ_VILLE_PLAGE, biome: 'lac', dehors: 1,
     mots: ['LA PLAGE — on dit que les bulles de Krabby brillent au crépuscule'],
     portes: { S: { vers: 'place', ou: 'P' } },
   },
+};
+
+/* COMBIEN DE DONJONS BOUCLES OUVRENT LE CAFE. Trois : la plage arrive au premier, et deux
+ * ouvertures coup sur coup se liraient comme une seule. */
+var DJ_VILLE_CAFE_FINIS = 3;
+
+/**
+ * LES HABITANTS A POSTE FIXE — ceux qui ne vendent rien et ne bougent pas. Le tenancier du
+ * cafe derriere son comptoir, la cuisiniere devant sa marmite. Ils ne sont NI des
+ * tenanciers (pas de comptoir : on ne leur achete rien) NI des badauds (ils ne deambulent
+ * pas) : ils sont la, a leur place, et ils repondent quand on marche dedans.
+ *
+ * C'est le point 3 des vrais villages pousse d'un cran : « des habitants qui ne servent a
+ * rien » — ceux-la ont en plus un ENDROIT, ce qui est la moitie de ce qui fait un lieu.
+ * Techniquement ce sont des badauds immobiles (`badaud: 1`, pas de route), ce qui leur
+ * donne la bulle et la phrase sans une ligne de code de plus.
+ */
+var DJ_VILLE_HOTES = {
+  c: { id: 'chatot', dit: 'Un café ? Asseyez-vous, je raconte les donjons à qui écoute.' },
+  n: { id: 'sunflora', dit: 'La marmite est chaude ! Mangez avant de redescendre.' },
 };
 
 /* QUI TIENT QUOI. `dit` est ce qu'il dit quand on l'aborde : une bulle, pas une ligne de
@@ -3566,14 +3652,61 @@ var DJ_BOURG_PNJ = {
  * ILS MARCHENT AU TOUR, comme tout le monde. Pas de minuteur a part : le bourg a des tours
  * puisqu'on y fait des pas, et un badaud qui bougerait a l'horloge de l'ecran avancerait
  * chez l'un et pas chez l'autre. */
+/**
+ * ET ILS PARLENT DE L'ENDROIT OU ILS SONT. Chaque badaud n'avait qu'UNE phrase, et la
+ * liste etait tiree sans regarder le lieu : Ecrapince disait « Y a du monde sur la place
+ * aujourd'hui » depuis le dortoir, Taupiqueur « Je surveille l'entree » depuis la plage.
+ * Une phrase qui ne colle pas a l'endroit est pire qu'un silence — elle dit que personne
+ * n'habite ici.
+ *
+ * `dit` est le defaut (la place, et tout ce qu'on ajoutera) ; `ou` porte la phrase des
+ * lieux ou elle differe. `djVilleMot` choisit, et retombe sur `dit`.
+ */
 var DJ_VILLE_BADAUDS = [
-  { id: 'bidoof', dit: 'Hein ? Oh, bonjour ! Je m’entraîne, moi aussi.' },
-  { id: 'sunflora', dit: 'Oh mon dieu ! Vous revenez d’en bas ?' },
-  { id: 'loudred', dit: 'JE CRIE PAS ! JE PARLE FORT !' },
-  { id: 'corphish', dit: 'Hé hé ! Y a du monde sur la place aujourd’hui.' },
-  { id: 'diglett', dit: 'Je surveille l’entrée. On ne passe pas sans que je le dise.' },
-  { id: 'chatot', dit: 'Un explorateur se lève TÔT. Notez-le quelque part.' },
+  { id: 'bidoof', dit: 'Hein ? Oh, bonjour ! Je m’entraîne, moi aussi.',
+    ou: { dortoir: 'Je dormais… enfin, je faisais semblant. Bonjour !',
+      refectoire: 'J’ai repris trois fois de la soupe. Ne le dites pas à Cornèbre.',
+      guilde: 'J’attends mon tour pour le tableau. Après vous, après vous !',
+      cafe: 'Je ne bois pas de café. Mais j’aime bien l’odeur.',
+      plage: 'Les vagues, ça fait du bruit, hein ? J’aime bien.' } },
+  { id: 'sunflora', dit: 'Oh mon dieu ! Vous revenez d’en bas ?',
+    ou: { dortoir: 'Oh mon dieu, il est déjà cette heure-ci ?',
+      refectoire: 'Oh mon dieu, ça sent BON ! Vous avez faim aussi ?',
+      guilde: 'Oh mon dieu ! Vous avez vu le tableau de ce matin ?',
+      cafe: 'Oh mon dieu, un vrai café ! Au bourg ! Vous imaginez ?',
+      plage: 'Oh mon dieu, le coucher de soleil… je viens tous les soirs.' } },
+  { id: 'loudred', dit: 'JE CRIE PAS ! JE PARLE FORT !',
+    ou: { dortoir: 'JE CHUCHOTE ! ÇA S’ENTEND PAS, HEIN ?',
+      refectoire: 'LA SOUPE EST CHAUDE ! JE PRÉVIENS, C’EST TOUT !',
+      guilde: 'LE TABLEAU EST LÀ ! JUSTE LÀ ! JE MONTRE !',
+      cafe: 'DEUX CAFÉS ! NON, UN ! J’HÉSITE !',
+      plage: 'LA MER EST PLUS BRUYANTE QUE MOI ! VOILÀ !' } },
+  { id: 'corphish', dit: 'Hé hé ! Y a du monde sur la place aujourd’hui.',
+    ou: { dortoir: 'Hé hé ! J’ai pris le lit du fond. Le meilleur.',
+      refectoire: 'Hé hé ! Je passe en cuisine, moi. On me donne les restes.',
+      guilde: 'Hé hé ! Les missions du matin partent vite, vous savez.',
+      cafe: 'Hé hé ! On raconte de bonnes histoires, ici.',
+      plage: 'Hé hé ! Chez moi, ça. Enfin, presque.' } },
+  { id: 'diglett', dit: 'Je surveille l’entrée. On ne passe pas sans que je le dise.',
+    ou: { dortoir: 'Je monte la garde. D’ici. Sous la paille.',
+      refectoire: 'Je surveille la marmite. C’est un poste de confiance.',
+      guilde: 'Je surveille l’entrée. Vous, vous pouvez passer.',
+      cafe: 'Je surveille la porte. Et je bois mon café. Les deux.',
+      plage: 'Je surveille le sable. Il y a des choses, dessous.' } },
+  { id: 'chatot', dit: 'Un explorateur se lève TÔT. Notez-le quelque part.',
+    ou: { dortoir: 'Extinction des feux dans un instant ! Enfin… quand je le dirai.',
+      refectoire: 'On mange, puis on travaille. Dans cet ordre. Notez-le.',
+      guilde: 'Le tableau ! L’appel ! La devise ! Dans cet ordre, toujours.',
+      cafe: 'Je viens pour le calme. Et pour entendre ce qui se dit.',
+      plage: 'Un explorateur se repose aussi. Mais pas longtemps.' } },
 ];
+
+/** CE QU'UN HABITANT DIT ICI. Sa phrase du lieu s'il en a une, la sienne sinon : une
+ *  phrase qui ne colle pas a l'endroit dit que personne n'habite la. */
+function djVilleMot(f, lieu) {
+  if (!f) return '…';
+  return (f.ou && lieu && f.ou[lieu]) || f.dit || '…';
+}
 
 /* RACAILLOU, ET IL EST TOUJOURS LA. Les quatre badauds sont tires au sort a chaque
  * arrivee ; lui est une FIGURE du bourg — on le reconnait, on sait ou le trouver, et
@@ -3662,9 +3795,18 @@ function djVilleLieu(nom) {
   return DJ_VILLE_LIEUX[nom] || DJ_VILLE_LIEUX.place;
 }
 
-/** CE LIEU EST-IL OUVERT ? Le village GRANDIT : la plage n'existe qu'une fois un donjon
- *  boucle. Un lieu ferme n'est pas annonce — sa porte ne mene simplement nulle part. */
-function djVilleOuvert(nom, sv) {
+/**
+ * CE LIEU EST-IL OUVERT ? Le village GRANDIT : la plage s'ouvre au premier donjon boucle,
+ * le cafe au troisieme. Un lieu ferme n'est pas annonce — sa porte ne mene nulle part.
+ *
+ * ELLE S'APPELAIT `djVilleOuvert`, ET ELLE ETAIT MORTE. Le rendu declare une fonction du
+ * MEME NOM qui repond a une tout autre question — « une fenetre de comptoir est-elle
+ * ouverte ? » — et il est charge APRES les regles : celle-ci etait donc masquee, des deux
+ * cotes du reseau, et inappelable. Personne ne l'appelait (le verrou de la plage passe
+ * par le `ouvert(sv)` de la porte), mais qui l'aurait appelee aurait recu la reponse a
+ * l'autre question, sans rien pour le lui dire. Un nom par question.
+ */
+function djLieuOuvert(nom, sv) {
   var l = DJ_VILLE_LIEUX[nom];
   if (!l) return false;
   var portes = DJ_VILLE_LIEUX;
@@ -3690,7 +3832,7 @@ function djVillePose(e, sv, nom, arrivee) {
   var chemin = new Set();
   var pnjs = [], depart = { x: 2, y: 2 };
   var portes = {}, lits = new Set(), tableau = new Set(), bancs = [];
-  var deco = {}, mots = {};
+  var deco = {}, mots = {}, hotes = [];
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       var c = plan[y][x];
@@ -3708,7 +3850,15 @@ function djVillePose(e, sv, nom, arrivee) {
       if (lieu.portes && lieu.portes[c]) portes[x + ',' + y] = lieu.portes[c];
       if (c === 'L') lits.add(x + ',' + y);
       if (c === 'T') tableau.add(x + ',' + y);
-      if (c === 'b') bancs.push({ x: x, y: y });
+      /* LES BANCS SONT DU DECOR *ET* UNE LISTE. Du decor parce qu'ils se dessinent — ils
+       * ne se dessinaient pas, et l'on marchait sur quatre bancs invisibles —, et une
+       * liste parce qu'un habitant qui passe dessus s'y ASSIED : c'est la seule chose au
+       * village qui donne a une promenade une raison de s'arreter quelque part. */
+      if (c === 'b') bancs.push(x + ',' + y);
+      /* ET LES HOTES, ceux qui ne vendent rien et ne bougent pas : le tenancier du cafe,
+       * la cuisiniere du refectoire. Techniquement des badauds immobiles — ils ont la
+       * bulle et la phrase sans une ligne de plus. */
+      if (DJ_VILLE_HOTES[c]) hotes.push({ c: c, x: x, y: y });
       if (DJ_VILLE_DECO[c]) deco[x + ',' + y] = DJ_VILLE_DECO[c];
       // UN PANNEAU DIT OU L'ON VA : son texte vit dans le lieu, le plan ne porte que son
       // numero. Sans ca il faudrait une table de coordonnees, qui ment des qu'on
@@ -3731,6 +3881,8 @@ function djVillePose(e, sv, nom, arrivee) {
   e.tableau = tableau;
   e.deco = deco;
   e.mots = mots;
+  // LES BANCS, en Set : `djVilleBadauds` demande « y a-t-il un banc ici ? » a chaque pas.
+  e.bancs = new Set(bancs);
   /* L'HEURE APPARTIENT A LA SAUVEGARDE, PAS A LA MACHINE. Elle ne bouge qu'en dormant —
    * c'est le seul geste qui la fasse avancer —, et elle voyage avec la partie pour que
    * les deux ecrans d'un jeu a deux soient au meme moment de la journee. */
@@ -3818,6 +3970,19 @@ function djVillePose(e, sv, nom, arrivee) {
   });
   pnjs.forEach(function (p) {
     var f = DJ_BOURG_PNJ[p.c];
+    /* LA NUIT, LES BOUTIQUES FERMENT POUR DE BON — et les tenanciers rentrent chez eux.
+     *
+     * Elles le DISAIENT deja (« L'étal est rangé… », « Repassez au matin ») et servaient
+     * quand meme : trois Pokemon debout a leur etal a trois heures du matin, et un
+     * comptoir qui s'ouvrait pendant qu'il annonçait sa fermeture. C'est le point 5 des
+     * vrais villages — « les habitants rentrent, certaines boutiques ferment » — et c'est
+     * le seul qui fasse sentir la nuit : sans lui, l'heure ne changeait qu'une teinte.
+     *
+     * LE MAITRE DE GUILDE RESTE : c'est par lui qu'on part en exploration, et une nuit ou
+     * l'on ne peut plus descendre serait une nuit ou l'on ne peut rien faire — on
+     * dormirait pour la passer, ce qui n'est pas un choix. Kangaskhan reste aussi : un
+     * depot est un coffre, pas un commerce. */
+    if (!djVilleTenancierLa(f.quoi, e.heure)) return;
     var a = djActeur(f.id, 20, 'pnj', 0);
     if (!a) return;
     a.pnj = f.quoi;
@@ -3849,7 +4014,12 @@ function djVillePose(e, sv, nom, arrivee) {
   /* LES BADAUDS, ET LE RITUEL. Deux choses que le village n'avait pas, et qui sont 80 %
    * de ce qui le rend vivant : des gens qui n'ont rien a vendre, et une chose qui se
    * repete. Ils ne sortent que DEHORS et de JOUR — la nuit, le village est a nous. */
-  var combien = (lieu.dehors && e.heure === 'jour') ? 4 : (lieu.dehors ? 1 : 2);
+  /* ET LA NUIT, LA GUILDE DORT. Dedans, c'etait DEUX badauds quelle que soit l'heure :
+   * la guilde ne dormait jamais, et deux apprentis faisaient les cent pas au refectoire a
+   * trois heures du matin. Dehors de jour quatre, dehors la nuit un (le veilleur), dedans
+   * de jour deux, dedans la nuit personne. */
+  var nuitLa = e.heure === 'nuit';
+  var combien = lieu.dehors ? (e.heure === 'jour' ? 4 : 1) : (nuitLa ? 0 : 2);
   var libres = [];
   for (var by = 1; by < h - 1; by++) {
     for (var bx = 1; bx < w - 1; bx++) {
@@ -3881,7 +4051,7 @@ function djVillePose(e, sv, nom, arrivee) {
     var bb = djActeur(f.id, 15, 'pnj', 0);
     if (!bb) continue;
     bb.badaud = 1;
-    bb.dit = f.dit;
+    bb.dit = djVilleMot(f, e.lieu);
     bb.x = q.x; bb.y = q.y; bb.ax = q.x; bb.ay = q.y;
     bb.pv = bb.pvMax;
     // sa route, tracee une fois pour toutes, et son pied de depart
@@ -3893,6 +4063,21 @@ function djVillePose(e, sv, nom, arrivee) {
   /* ET L'ON EMBALLE LE DECOR POUR LE RESEAU, ICI, au bout de la fonction qui le pose.
    * C'est la seule place ou l'on puisse y penser — voir `djVilleEmballe`. */
   e.villePaquet = djVilleEmballe(e);
+  /* LES HOTES, POSES APRES LES BADAUDS pour qu'aucun promeneur ne naisse sur leur case.
+   * Ils n'ont NI route NI envie de parler a quelqu'un (`social`) : ils tiennent un poste,
+   * et c'est justement ce qui les distingue de ceux qui deambulent. */
+  hotes.forEach(function (p) {
+    var f = DJ_VILLE_HOTES[p.c];
+    var a = djActeur(f.id, 20, 'pnj', 0);
+    if (!a) return;
+    a.badaud = 1;
+    a.hote = 1;
+    a.dit = f.dit;
+    a.x = p.x; a.y = p.y; a.ax = p.x; a.ay = p.y;
+    a.pv = a.pvMax;
+    e.acteurs = e.acteurs.filter(function (q) { return !(q.badaud && q.x === p.x && q.y === p.y); });
+    e.acteurs.push(a);
+  });
   djDit(e, djVilleArrivee(e), '');
   djVilleRituel(e, sv);
   /* LA TOURNEE DE BEQUIPAN. Elle ne depose rien si l'on n'a pas descendu depuis la
@@ -3984,6 +4169,23 @@ function djVilleDeballe(e, p) {
   return true;
 }
 
+/**
+ * CE TENANCIER EST-IL A SON POSTE A CETTE HEURE ? La nuit, le BAZAR et la POSTE ferment —
+ * le marchand et le facteur rentrent chez eux, et leur case redevient du sol. Le DEPOT
+ * reste (c'est un coffre, pas un commerce) et le MAITRE DE GUILDE reste (c'est par lui
+ * qu'on part : une nuit sans depart serait une nuit sans rien a faire).
+ *
+ * C'est la seule porte d'entree de la question : `djVillePose` ne pose pas l'acteur, et
+ * `djVilleDit` n'a donc personne a faire parler. Fermer pour de bon vaut mieux que
+ * d'annoncer une fermeture et servir quand meme.
+ */
+var DJ_VILLE_NUIT_FERME = { boutique: 1, courrier: 1 };
+
+function djVilleTenancierLa(quoi, heure) {
+  if (heure !== 'nuit') return true;
+  return !DJ_VILLE_NUIT_FERME[quoi];
+}
+
 /** Est-on au bourg ? Une seule question, posee de partout. */
 function djEnVille(e) { return !!(e && e.ville); }
 
@@ -4016,6 +4218,10 @@ var DJ_VILLE_PAS = 5;        // un pas de badaud tous les cinq crans de village
  * defile, pas une place. */
 var DJ_VILLE_TIC = 800;      // le temps d'un cran de village
 var DJ_VILLE_HALTE = 4;      // ce qu'il reste plante au bout de sa route avant de repartir
+/* ET CE QU'IL RESTE ASSIS SUR UN BANC — plus longtemps qu'une halte de bout de route :
+ * on s'assied pour rester, pas pour reprendre son souffle. Huit crans de badaud, soit une
+ * trentaine de secondes. */
+var DJ_VILLE_ASSIS = 8;
 var DJ_VILLE_ROUTE = 7;      // la longueur visee d'une route, en cases
 
 /* LE PAS DU JOUEUR AU BOURG — 400 ms, et c'est a la fois SA CADENCE et SA DUREE.
@@ -4124,6 +4330,9 @@ function djVilleBadauds(e) {
   var tour = e.villeTic || 0;
   (e.acteurs || []).forEach(function (a) {
     if (!a || !a.badaud) return;
+    // UN HOTE TIENT UN POSTE : il ne deambule pas, c'est ce qui en fait un habitant du
+    // LIEU et non du village.
+    if (a.hote) return;
     /* IL VA DOUCEMENT, ET CHACUN SUR SON PIED : sans la phase, les quatre badauds de la
      * place avancent au meme tour, tous ensemble — un defile, pas une place. */
     if (((tour + (a.phase || 0)) % DJ_VILLE_PAS) !== 0) return;
@@ -4154,6 +4363,11 @@ function djVilleBadauds(e) {
     a.dir = djLigne(c[0] - a.x, c[1] - a.y);
     a.x = c[0]; a.y = c[1];
     a.etape = i;
+    /* ET S'IL TOMBE SUR UN BANC, IL S'Y ASSIED. C'est la seule chose au village qui donne
+     * a une promenade une RAISON de s'arreter quelque part : sans elle, un banc n'est
+     * qu'un motif de plus sur le sol. Le banc etait d'ailleurs invisible et inerte —
+     * ramasse par `djVillePose` dans une variable que personne ne lisait. */
+    if (e.bancs && e.bancs.has(a.x + ',' + a.y)) a.halte = DJ_VILLE_ASSIS;
   });
 }
 
@@ -4235,6 +4449,11 @@ function djVilleRituel(e, sv) {
   var n = Math.max(0, Math.round(sv.descentes || 0));
   if (sv.rituel === n) return false;
   sv.rituel = n;
+  /* ET ON L'ECRIT, pour la meme raison que l'heure : `sv.rituel` retient le retour auquel
+   * on a deja entendu l'appel du matin, et il n'etait ecrit que par accident. On rechargeait
+   * la page et l'appel rejouait — une habitude qu'on subit deux fois cesse d'etre une
+   * habitude. */
+  if (typeof djSauveEcrit === 'function') djSauveEcrit();
   if (typeof djBullePose !== 'function') return false;
   djBullePose(e, {
     id: 'rituel', nom: 'CORNÈBRE', num: (djFiche('chatot') || {}).n || 441,
@@ -4290,6 +4509,12 @@ function djVilleDort(e) {
   var apres = djVilleHeureSuivante(e.heure);
   if (sv) sv.heure = apres;
   e.heure = apres;
+  /* ET ON L'ECRIT. L'heure vivait dans la sauvegarde EN MEMOIRE et n'etait ecrite que par
+   * accident — au prochain achat, ou a la fin d'une descente. Dormir puis fermer la page,
+   * et il faisait jour a nouveau : la seule chose qui fasse passer l'heure ne survivait
+   * pas a la console qu'on referme. Meme accroche que `djSolde` et la tournee du
+   * courrier — `djSauveEcrit` appartient a l'ecran, et le salon la pose aussi. */
+  if (sv && typeof djSauveEcrit === 'function') djSauveEcrit();
   djVillePose(e, sv, e.lieu, '^');
   djDit(e, apres === 'jour' ? 'On a dormi jusqu’au matin.'
     : apres === 'soir' ? 'La journée passe. Le soir tombe.'
