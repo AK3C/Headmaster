@@ -1033,7 +1033,7 @@ function djSacRend() {
     var f = djObjet(o);
     // EN LECTURE SEULE AU BOURG : la case se voit, elle ne se tape pas. Un bouton qui ne
     // fait rien est pire qu'un bouton eteint — on tape trois fois avant de comprendre.
-    if (ville) b.disabled = true;
+
     var pas = document.createElement('i');
     pas.className = 'p';
     if (b.style) b.style.setProperty('--o', (f && f.col) || '#888');
@@ -1065,7 +1065,11 @@ function djSacRend() {
       b.appendChild(du);
     }
     b.append(pas, nom, d2);
-    b.disabled = !a || a.pv <= 0 || djTenuParIA(a) || (DJ_SAC_VEND && !!o.du);
+    /* AU BOURG, LA CASE SE VOIT ET NE SE TAPE PAS. Un bouton qui ne fait rien est pire
+     * qu'un bouton eteint — on tape trois fois avant de comprendre. Le test est ICI et non
+     * plus haut : cette ligne-la REECRIT `disabled`, et un `true` pose avant elle etait
+     * efface sans bruit. */
+    b.disabled = ville || !a || a.pv <= 0 || djTenuParIA(a) || (DJ_SAC_VEND && !!o.du);
     (function (idx) {
       b.onclick = function () {
         var h = (typeof djJoueur === 'function') ? djJoueur(DJ_SAC_QUI) : null;

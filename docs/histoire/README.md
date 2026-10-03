@@ -18,7 +18,7 @@ Episodes Speciaux ; chaque chapitre tient en quatre temps, et le donjon n'en est
 **Avant** : une seule place, quatre batiments, une mare, personne d'autre, et
 l'horloge du donjon. **Apres** : quatre lieux, des habitants, une heure du jour.
 
-- **QUATRE LIEUX, RELIES PAR DES PORTES** (`DJ_VILLE_LIEUX`) : la place (23x15), la guilde
+- **SIX LIEUX, RELIES PAR DES PORTES** (`DJ_VILLE_LIEUX`) : la place (23x15), la guilde
   (17x11), le dortoir (13x8) et la plage (19x8). Un lieu est un PLAN, exactement comme un
   etage est une carte : changer de lieu, c'est reposer (`djVillePose(e, sv, nom, arrivee)`).
   On franchit une porte **en marchant dedans**, comme tout le reste du jeu, et l'on arrive
@@ -200,6 +200,91 @@ fait un Pokemon facteur : il distribue le **courrier**.
   bloquer** : la poste peut etre muette une seconde, le donjon ne doit pas. Les regles
   choisissent la lettre, donc le relevé est pose partout ou elles tournent — l'arcade,
   l'ecran de l'ami, et le salon (`poseCourrier`).
+
+## Les dix manques du bourg, corriges (3 octobre 2026)
+
+Un releve avait mesure ce qui manquait. Chaque reponse est gardee par un controle du banc
+arcade — sans eux elles se re-perdent une par une, comme la premiere fois.
+
+**ET D'ABORD LA CADENCE, qui n'etait pas dans la liste et qui genait le plus.** Le bourg
+n'a plus de battement (son temps n'est pas celui du donjon) et le tour y part des qu'on
+choisit. Ce qui a disparu avec le battement, c'est la seule chose qui BORNAIT la vitesse :
+un appui clavier, un tap, et le tour se resolvait sur-le-champ — on traversait la place en
+quatre dixiemes de seconde. Le pas du bourg a donc sa cadence, portee par les REGLES
+(`djVilleDu`, `DJ_VILLE_TOUR` = 400 ms) et posee par les deux cotes : l'arcade la demande
+a chaque image (`djVilleVeille`), l'arbitre toutes les 400 ms (`villeVie`). Un choix pose
+trop tot n'est pas perdu, il attend son tour. Et **les deux durees d'animation sont
+ECRITES** : 400 ms pour un joueur, **600 pour un habitant** (`DJ_VILLE_GLISSE`,
+`djGlisse(a)` prend l'acteur). Elles ne se deduisent plus de la cadence du tour — c'est ce
+decalage qui fait qu'on se sent presse au milieu de gens qui ne le sont pas.
+
+1. **LES INTERIEURS ETAIENT DES PIECES VIDES.** Deux caisses pour cent soixante cases de
+   sol nu dans la guilde et le dortoir, contre cent cinquante-deux objets de decor sur la
+   place. Cinq meubles neufs (`DJ_VILLE_DECO`) : `b` banc, `u` tapis, `E` etagere,
+   `F` foyer, `M` marmite. Le banc et le tapis se marchent dessus, les trois autres
+   barrent (`DJ_VILLE_DUR`). Un interieur se reconnait a ses meubles — les murs sont tous
+   en pierre.
+2. **LES BANCS ETAIENT MORTS.** Le symbole `b` etait dans les plans depuis le premier jour
+   du village (deux dans la guilde, deux sur la plage) : `djVillePose` les ramassait dans
+   une variable locale **jamais posee sur l'etat**, et personne ne les lisait. On marchait
+   sur quatre bancs invisibles. Ils sont du decor (donc dessines) **et** une liste
+   (`e.bancs`) : un habitant qui passe dessus **s'y assied** (`DJ_VILLE_ASSIS`, huit crans
+   — on s'assied pour rester, pas pour reprendre son souffle). C'est la seule chose au
+   village qui donne a une promenade une raison de s'arreter quelque part.
+3. **LE BOURG N'EMETTAIT PAS UN SON.** La veille ne surveillait que l'etage, les coups, les
+   K.O., les niveaux et l'evolution — or au village `e.etage` vaut 0 et ne change JAMAIS.
+   Trois timbres (`porte`, `comptoir`, `dort`) et trois mesures dans `djSonVeille`, avec la
+   meme regle que le reste : **inconnu, on note sans sonner**. Les trois memoires partent a
+   `null` et non a `''` — une chaine vide est une valeur connue, et arriver au bourg aurait
+   fait grincer une porte qu'on n'a pas franchie. Elles valent **en ligne sans une ligne de
+   plus** : `lieu`, `heure` et `comptoir` sont trois champs du bulletin.
+4. **LA NUIT NE FERMAIT RIEN.** Les comptoirs DISAIENT « l'étal est rangé », « repassez au
+   matin » — puis s'ouvraient et servaient quand meme ; trois tenanciers debout a leur etal
+   a trois heures du matin ; et deux badauds dedans quelle que soit l'heure, la guilde ne
+   dormant jamais. Le **bazar et la poste ferment pour de bon** (`djVilleTenancierLa` ne
+   pose plus leur tenancier la nuit), **la guilde dort** (zero badaud dedans la nuit), et
+   les deux lignes « nuit » de `djVilleDit` ont disparu avec eux. **Le depot reste** (un
+   coffre n'est pas un commerce) et **le maitre reste** : une nuit ou l'on ne pourrait plus
+   descendre serait une nuit ou l'on n'a rien a faire — on dormirait pour la passer, ce
+   qui n'est pas un choix.
+5. **L'HEURE ET LE RITUEL N'ETAIENT JAMAIS ECRITS.** `djVilleDort` posait `sv.heure` et
+   `djVilleRituel` `sv.rituel`, et aucun des deux n'appelait `djSauveEcrit` : les deux ne
+   survivaient que par accident, au prochain achat. Dormir puis fermer la page, et il
+   faisait jour a nouveau — la seule chose qui fasse passer l'heure ne survivait pas a la
+   console qu'on referme, et l'appel du matin rejouait.
+6. **`djVilleOuvert` EXISTAIT EN DOUBLE.** Les regles en declaraient une (« ce lieu est-il
+   ouvert ? »), le rendu une autre (« une fenetre de comptoir est-elle ouverte ? »), et le
+   rendu est charge APRES : la premiere etait masquee, inappelable, **des deux cotes du
+   reseau**. Personne ne l'appelait, mais qui l'aurait fait aurait recu la reponse a l'autre
+   question sans rien pour le lui dire. Elle s'appelle `djLieuOuvert`. **Un nom par
+   question.**
+7. **LES BADAUDS PARLAIENT DE LA PLACE OU QU'ILS SOIENT.** La liste etait plate : Ecrapince
+   disait « Y a du monde sur la place aujourd'hui » depuis le dortoir, Taupiqueur « Je
+   surveille l'entree » depuis la plage. Chaque badaud a desormais une phrase **par lieu**
+   (`ou`, et `dit` en defaut ; `djVilleMot` choisit). Une phrase qui ne colle pas a
+   l'endroit est pire qu'un silence : elle dit que personne n'habite ici.
+8. **LE SAC AU BOURG ETAIT UN CUL-DE-SAC.** `djVillePose` vide `e.sac` (ce qu'on porte
+   reste a la maison), donc on l'ouvrait sur la place et il annonçait « le sac est vide »
+   pendant qu'il debordait au depot. Il montre ce qu'on possede vraiment, **en lecture
+   seule**, et le titre dit ou sont les gestes. Piege paye au passage : la ligne qui calcule
+   `b.disabled` est **plus bas** dans la boucle et REECRIT tout ce qu'on a pose avant elle.
+9. **LE VILLAGE NE GRANDISSAIT QU'UNE FOIS** — la plage, au premier donjon boucle. Grandir
+   une seule fois n'est pas grandir : c'est etre livre en deux morceaux. **Le cafe ouvre au
+   troisieme** (`DJ_VILLE_CAFE_FINIS`), Spinda derriere son comptoir — c'est lui qui le
+   tient dans *Explorateurs* —, et un panneau de la place l'annonce comme il annonce la
+   plage.
+10. **LA GUILDE N'AVAIT PAS D'ETAGES.** Un et demi : la salle et le dortoir. Elle descend
+    maintenant aussi au **refectoire** (la marmite, les tables, six bancs), ou Carillon
+    tient la table. **Le bureau du maitre n'est volontairement PAS ajoute** : le comptoir de
+    depart est le plus utilise du village, et l'enterrer une piece plus loin se paierait a
+    chaque descente.
+
+**LES HOTES, une categorie neuve** (`DJ_VILLE_HOTES`) : ni tenanciers (pas de comptoir, on
+ne leur achete rien) ni badauds (ils ne deambulent pas). Ils tiennent un POSTE, ce qui est
+la moitie de ce qui fait un lieu. Techniquement des badauds immobiles (`badaud: 1`,
+`hote: 1`) : ils ont la bulle et la phrase sans une ligne de code de plus. Leur espece ne
+doit pas etre deja dans la rue — le cafe avait Pijako et le refectoire Heliatronc, qui sont
+AUSSI des badauds, et l'on tombait sur deux Heliatronc dans la meme piece.
 
 ## Dix points : ce qui rend leurs villages VIVANTS
 

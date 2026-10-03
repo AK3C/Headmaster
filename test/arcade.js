@@ -5543,13 +5543,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('... et l heure qui passe s entend, c est le geste de dormir',
           SONS.length + ' son(s)', SONS.length > 0);
         /* ET L'ON OUBLIE EN DESCENDANT : revenir au bourg apres une descente ne doit pas
-         * faire grincer la porte du lieu qu'on avait quitte avant de partir. */
-        ctx.djSonVeille({ etage: 3, tour: 1, journal: [], flottants: [], coups: [],
-          traits: [], acteurs: [perso('pousse', 12, 'joueur', 1)] });
-        SONS.length = 0;
-        ctx.djSonVeille(bourg('place', 'jour', ''));
+         * faire grincer la porte du lieu qu'on avait quitte avant de partir.
+         *
+         * ON COMPARE DEUX RETOURS plutot que de compter des sons : revenir au bourg sonne
+         * de toute facon l'arrivee d'etage (0 apres 3) et le cri du heros, et le banc ne
+         * retient que « un oscillateur de plus » — pas lequel. Si la memoire du village
+         * survivait a la descente, rentrer dans un AUTRE lieu que celui qu'on a quitte
+         * ferait un son de plus que rentrer dans le meme. Les deux doivent etre egaux. */
+        const retourA = (lieu) => {
+          ctx.djSonOublie();
+          ctx.djSonVeille(bourg('place', 'jour', ''));
+          ctx.djSonVeille({ etage: 3, tour: 1, journal: [], flottants: [], coups: [],
+            traits: [], acteurs: [perso('pousse', 12, 'joueur', 1)] });
+          SONS.length = 0;
+          ctx.djSonVeille(bourg(lieu, 'jour', ''));
+          return SONS.length;
+        };
+        const memeLieu = retourA('place'), autreLieu = retourA('guilde');
         ok('... tandis que descendre efface l ardoise du village',
-          SONS.length + ' son(s) au retour', SONS.length === 0);
+          'retour au meme lieu ' + memeLieu + ' son(s) · a un autre ' + autreLieu,
+          memeLieu === autreLieu);
         ctx.djSonOublie();
       }
     }
@@ -9099,6 +9112,41 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djSacOuvre(1);
       e.sac = [];
       void h;
+
+      /* ------------------------- LE SAC AU BOURG -------------------------------
+       *
+       * `djVillePose` vide `e.sac` : ce qu'on porte reste a la maison, le sac est celui
+       * d'une DESCENTE. A l'ecran, on ouvrait donc son sac sur la place et il annonçait
+       * « le sac est vide — on descend les mains nues » pendant qu'il debordait au depot,
+       * et rien n'expliquait ce cul-de-sac. Il montre maintenant ce qu'on possede
+       * vraiment, EN LECTURE SEULE : les gestes appartiennent au comptoir de Kangaskhan,
+       * et le titre le dit. */
+      {
+        const avant = ctx.DJ;
+        const sauve = ctx.DJ_SAUVE;
+        ctx.DJ_SAUVE = { palier: 1, finis: 0, descentes: 0, heure: 'jour', rituel: 99,
+          argent: 1234, sac: [{ t: 'oran' }, { t: 'sitrus' }], stock: [], missions: [],
+          equipe: {}, lettres: [], poste: 0 };
+        const vb = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [],
+          flottants: [], coups: [], traits: [], types: {} };
+        ctx.DJ = vb;
+        ctx.djVillePose(vb, ctx.DJ_SAUVE, 'place');
+        ctx.djSacOuvre(1);
+        const cases = el('djSacC').children.filter((b) => b.className !== 'vide');
+        ok('au bourg, le sac montre celui du depot et son argent',
+          el('djSacT').textContent,
+          /DÉPÔT/.test(el('djSacT').textContent)
+            && /1234 P/.test(el('djSacT').textContent)
+            && cases.length === 2);
+        ok('... et il ne s y touche pas : les gestes sont au comptoir',
+          'cases tapables : ' + cases.filter((b) => !b.disabled).length
+            + ' · vendre ' + ctx.DJ_SAC_VEND + ' · jeter ' + ctx.DJ_SAC_JETTE,
+          cases.every((b) => b.disabled === true)
+            && ctx.DJ_SAC_VEND === false && ctx.DJ_SAC_JETTE === false);
+        ctx.djSacFerme();
+        ctx.DJ_SAUVE = sauve;
+        ctx.DJ = avant;
+      }
     }
 
     // ------------------------------------------------ ce qui passe devant
