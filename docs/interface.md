@@ -13,9 +13,9 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   geste dit ce qu'il fait, on tire le bandeau par le haut —, et **pincer pour dezoomer**
   l'ouvre toujours, c'est le geste du multitache d'iPadOS ; **bandeau ouvert**, le glisse
   a plat n'appartient plus aux agents, il **alterne entre les espaces** (`wsBarMove`,
-  comme la fleche) ; **taper a un doigt hors du bandeau** (`#wsscrim`) **annule**
-  (`wsBarCancel`) et ramene a l'espace d'ou l'on venait — valider, c'est taper une
-  vignette.
+  comme la fleche) ; **taper a un doigt hors du bandeau** (`#wsscrim`) **valide** —
+  `closeWsBar`, on garde l'espace ou le glisse nous a menes : c'est entree, au doigt, et
+  annuler reste echap (`wsBarCancel`) ou le glisse en sens inverse.
   Cinq choses a ne pas defaire. L'ecoute est posee sur **`#v2`**, plus sur `#feed` : le
   bandeau ouvert, ce sont le voile et les vignettes qui recoivent les doigts, et le
   geste doit marcher « n'importe ou » — **une seule** zone, aussi, sans quoi un geste

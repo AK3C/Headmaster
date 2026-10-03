@@ -2631,13 +2631,22 @@ setTimeout(() => {
       vise() !== vise0 && byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
     console.log('74m. ... et il ne zoome pas la page au passage :',
       retenus + ' fois retenu', retenus > 0 ? 'OK' : 'KO');
-    // TAPER HORS DU BANDEAU ANNULE : on revient d'ou l'on venait, comme echap — garder
-    // l'espace ou un glisse nous a menes ferait d'un coup d'oeil un demenagement
+    // TAPER HORS DU BANDEAU VALIDE : le glisse a deja emmene la ou l'on regarde, et
+    // c'est bien cet espace-la qu'on voulait — un tap n'est pas un echap
     byId.wsscrim.onclick();
-    console.log('74n. taper hors du bandeau annule et ramene au depart :',
+    console.log('74n. taper hors du bandeau valide l espace ou l on est :',
       'ws=' + ctx.localStorage.getItem('pd_ws') + ' ouvert=' + byId.v2._cls.has('wsopen'),
-      !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/alpha'
+      !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/beta'
         ? 'OK' : 'KO');
+    // ... et echap, lui, annule toujours. Le glisse doit avoir VRAIMENT bouge entre
+    // les deux, sinon le controle serait vrai sans rien prouver.
+    key('Tab'); duo(-120);
+    const passe = ctx.localStorage.getItem('pd_ws');
+    key('Escape');
+    console.log('74n2. ... alors qu echap ramene d ou l on venait :',
+      'passe par ' + passe + ', fini a ' + ctx.localStorage.getItem('pd_ws'),
+      passe !== '/p/beta' && ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
+    ctx.applyWs('/p/alpha');   // on rend l'espace de depart aux sections suivantes
     // ... et un pincement ouvre toujours : le geste du multitache etait deja la
     pince(1.3);
     console.log('74o. ecarter deux doigts n ouvre pas le bandeau :',

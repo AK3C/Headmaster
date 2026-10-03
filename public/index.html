@@ -5582,9 +5582,10 @@ function wsBarCancel() {
    touche tab : un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste
    que le centre de controle, et le seul bord encore libre. */
 $('#wschip').onclick = () => (WSBAR ? closeWsBar() : openWsBar());
-// taper hors du bandeau ANNULE : on ne garde pas l'espace ou le glisse nous a menes, on
-// revient d'ou l'on venait. C'est echap, au doigt — valider, c'est taper une vignette.
-$('#wsscrim').onclick = () => wsBarCancel();
+// taper hors du bandeau VALIDE : le glisse a deja emmene a l'espace qu'on regarde, et
+// c'est bien celui-la qu'on voulait — un tap n'est pas un echap. Pour revenir en
+// arriere il reste echap au clavier (`wsBarCancel`), et le glisse en sens inverse.
+$('#wsscrim').onclick = () => closeWsBar();
 (() => {
   const v = $('#v2');
   if (!v || !v.addEventListener) return;
@@ -5624,8 +5625,9 @@ $('#wsscrim').onclick = () => wsBarCancel();
  *     les espaces**, comme la fleche — et de n'importe ou, pas seulement sur la
  *     conversation, puisque le bandeau couvre l'ecran. D'ou l'ecoute posee sur `#v2` et
  *     non sur `#feed` ;
- *   - **taper a un doigt hors du bandeau** (le voile) **annule** : on revient a
- *     l'espace d'ou l'on venait, comme echap. Valider, c'est taper sa vignette.
+ *   - **taper a un doigt hors du bandeau** (le voile) **valide** : on garde l'espace ou
+ *     le glisse nous a menes et le bandeau remonte. C'est entree, au doigt — annuler
+ *     reste echap, ou le glisse en sens inverse.
  *
  * Tout est en ecoute PASSIVE, a une exception pres et le temps d'un contact a deux
  * doigts : rien ici ne doit retenir le defilement, qui est ce qu'on fait le plus souvent.
