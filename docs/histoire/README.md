@@ -218,6 +218,23 @@ ECRITES** : 400 ms pour un joueur, **600 pour un habitant** (`DJ_VILLE_GLISSE`,
 `djGlisse(a)` prend l'acteur). Elles ne se deduisent plus de la cadence du tour — c'est ce
 decalage qui fait qu'on se sent presse au milieu de gens qui ne le sont pas.
 
+0. **LE TROISIEME JOUEUR DISPARAISSAIT EN FRANCHISSANT UNE PORTE** (signale le 3 octobre
+   2026 : « entrer dans la guilde ne fonctionne pas en mode 3j »). `djVillePose` ecartait
+   les **recrues** (`!a.recrue`) en reposant les acteurs — juste tant qu'une recrue etait
+   un dormeur reveille au fond d'un donjon, faux depuis que la troisieme place existe :
+   `djTroisPose` pose `recrue: true`, et un dormeur reveille prend la **meme place**
+   (`joueur: 3`). Les deux ont exactement la meme forme, et rien ne les distingue.
+   Entrer dans la guilde effaçait donc le heros du joueur 3 : son ecran se retrouvait sans
+   personnage, et le monde cessait meme de l'attendre (`djPret` n'attend que ceux qui sont
+   la). Tous les joueurs suivent desormais, recrue comprise.
+   **Et le cas que le filtre protegeait ne peut pas arriver** : on n'entre jamais au bourg
+   depuis un etage — `djVilleEntre` (arcade) et `bourg()` (salon) fabriquent un etat NEUF
+   avec les deux heros, et `djVillePose` ne revoit ensuite que les acteurs qu'elle a
+   elle-meme poses. La seule recrue presente au moment d'un changement de lieu est donc le
+   troisieme joueur, ou son Pokemon rendu a la machine quand il s'en va — qui **reste dans
+   l'equipe** et doit donc rester sur la place avec elle.
+   *Piege de banc au passage* : `djHeros` ne compte que les joueurs 1 et 2, c'est
+   `djEquipe` qui porte les trois places (« djEquipe n'est pas djHeros »).
 1. **LES INTERIEURS ETAIENT DES PIECES VIDES.** Deux caisses pour cent soixante cases de
    sol nu dans la guilde et le dortoir, contre cent cinquante-deux objets de decor sur la
    place. Cinq meubles neufs (`DJ_VILLE_DECO`) : `b` banc, `u` tapis, `E` etagere,

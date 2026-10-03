@@ -1823,6 +1823,51 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
          * Un releve avait mesure ce qui manquait au village. Ce bloc garde chacune des
          * reponses : sans lui, elles se re-perdent une par une, comme la premiere fois. */
 
+        /* 0. LE TROISIEME JOUEUR DISPARAISSAIT EN FRANCHISSANT UNE PORTE DU BOURG.
+         *
+         * `djVillePose` ecartait les RECRUES (`!a.recrue`) : juste tant qu'une recrue
+         * etait un dormeur reveille au fond d'un donjon, faux depuis que la troisieme
+         * place existe — `djTroisPose` pose `recrue: true`, et un dormeur reveille prend
+         * la meme place (`joueur: 3`). Les deux ont la meme forme. Entrer dans la guilde
+         * effaçait donc le heros du joueur 3 : son ecran se retrouvait sans personnage, et
+         * le monde cessait meme de l'attendre. */
+        {
+          const t3 = { acteurs: [perso('pousse', 10, 'joueur', 1),
+            perso('braise', 10, 'joueur', 2)], journal: [], flottants: [], coups: [],
+            traits: [], types: {}, recrues: {} };
+          ctx.DJ = t3;
+          ctx.djVillePose(t3, sv2, 'place');
+          ctx.djTrio(t3, true);
+          const r3 = ctx.djTroisPose(t3, 7, 'braise');
+          ctx.djTrioPrend(t3);
+          /* `djHeros` NE COMPTE QUE LES DEUX PREMIERS — c'est `djEquipe` qui porte les
+           * trois places (« djEquipe n'est pas djHeros »). C'est donc elle qu'on compte
+           * ici, et `djJoueur(3)` qui dit si le renfort est bien la. */
+          ok('la troisieme place tient debout sur la place',
+            ctx.djEquipe(t3).map((a) => 'j' + a.joueur).join('/'),
+            ctx.djEquipe(t3).length === 3 && !!r3 && r3.recrue === true
+              && !!ctx.djJoueur(3));
+          const pg3 = Object.keys(t3.portes).filter((k) => t3.portes[k].vers === 'guilde')[0];
+          ctx.djVilleVa(t3, t3.portes[pg3]);
+          ok('... et elle SURVIT a la porte de la guilde',
+            'lieu ' + t3.lieu + ' · ' + ctx.djEquipe(t3).map((a) => 'j' + a.joueur).join('/'),
+            t3.lieu === 'guilde' && ctx.djEquipe(t3).length === 3
+              && !!ctx.djJoueur(3));
+          /* ET SON POKEMON RESTE QUAND IL S'EN VA. Le salon referme la place a son depart
+           * (`djTrio(e, false)`) et rend la recrue a la machine : « son Pokemon reste dans
+           * l'equipe », donc il reste sur la place avec elle. Un critere du genre « jeter
+           * ce que personne ne tient » aurait fait disparaitre ce Pokemon-la a la porte
+           * suivante. */
+          ctx.djTrio(t3, false);
+          ctx.djVilleVa(t3, t3.portes[Object.keys(t3.portes)
+            .filter((k) => t3.portes[k].vers === 'dortoir')[0]]);
+          ok('... et le Pokemon de la place rendue a la machine reste lui aussi',
+            'lieu ' + t3.lieu + ' · ' + ctx.djEquipe(t3).length + ' dans l equipe',
+            t3.lieu === 'dortoir' && ctx.djEquipe(t3).length === 3);
+          ctx.DJ = v2;
+          ctx.djVillePose(v2, sv2, 'place');
+        }
+
         /* 1. LES INTERIEURS ETAIENT DES PIECES VIDES. Deux caisses pour cent soixante
          * cases de sol nu dans la guilde et le dortoir, quand la place en portait cent
          * cinquante-deux. On compte le DECOR par lieu, pas un total : c'est le contraste

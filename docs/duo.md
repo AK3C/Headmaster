@@ -578,3 +578,20 @@ Trois points qui ne se devinent pas :
 
 A deux joueurs, rien ne change : `troisSiBesoin()` ne fait rien tant qu'aucun client ne
 tient la place 3 — le Pokemon n'est pas fabrique, seul le choix est retenu.
+
+## Le troisieme joueur a la MEME FORME qu'un dormeur recrute
+
+`djTroisPose` fabrique son heros avec `recrue: true` et `joueur: 3` — et un dormeur
+reveille au fond d'un donjon prend **exactement** la meme place (`djReveille` : `k`
+`joueur`, `joueur: 3`, `recrue: true`). C'est voulu — la troisieme place est une place, et
+l'un ou l'autre l'occupe — mais ca veut dire que **`a.recrue` ne distingue pas « le
+renfort » de « le Pokemon ramasse en bas »**.
+
+Toute regle ecrite avec `!a.recrue` est donc suspecte. Celle-la a coute l'entree dans la
+guilde a trois (3 octobre 2026) : `djVillePose` ecartait les recrues en reposant les
+acteurs, donc franchir une porte du bourg effaçait le heros du joueur 3 — ecran sans
+personnage, et le monde qui ne l'attend meme plus.
+
+Les bonnes questions, quand on veut vraiment trier : **`a.joueur`** (quelle place), et
+**`djTenuMachine(e, a)`** (quelqu'un la tient-il ?). Pas `recrue`, qui ne dit que « ce
+n'est pas un des deux heros de depart ».

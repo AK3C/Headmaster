@@ -3926,7 +3926,26 @@ function djVillePose(e, sv, nom, arrivee) {
   e.argent = 0;
   e.sauveVille = sv || null;
 
-  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur' && !a.recrue; });
+  /* TOUS LES JOUEURS SUIVENT, RECRUE COMPRISE — ET C'EST UNE CORRECTION.
+   *
+   * Ce filtre ecartait les recrues (`!a.recrue`), ce qui etait juste tant qu'une recrue
+   * etait un dormeur reveille au fond d'un donjon : il n'a rien a faire sur la place, il
+   * rejoint l'equipe a la fin de la descente. Mais le TROISIEME JOUEUR est une recrue lui
+   * aussi — `djTroisPose` pose `recrue: true`, et un dormeur reveille prend la meme place
+   * (`joueur: 3`) : les deux ont exactement la meme forme.
+   *
+   * Consequence, signalee le 3 octobre 2026 : franchir n'importe quelle porte du bourg
+   * effaçait le heros du joueur 3. Son ecran se retrouvait sans personnage, et le monde
+   * cessait meme de l'attendre — « entrer dans la guilde ne fonctionne pas en mode 3j ».
+   *
+   * ET LE CAS QUE LE FILTRE PROTEGEAIT NE PEUT PAS ARRIVER : on n'entre jamais au bourg
+   * depuis un etage. Les deux chemins (`djVilleEntre` a l'arcade, `bourg()` au salon)
+   * fabriquent un etat NEUF avec les deux heros, et `djVillePose` ne revoit ensuite que
+   * les acteurs qu'elle a elle-meme poses. La seule recrue qui puisse etre la au moment
+   * d'un changement de lieu est donc le troisieme joueur — ou son Pokemon rendu a la
+   * machine quand il s'en va, qui reste dans l'equipe et doit rester sur la place avec
+   * elle. */
+  var joueurs = e.acteurs.filter(function (a) { return a.k === 'joueur'; });
   e.acteurs = joueurs;
   joueurs.forEach(function (a, i) {
     var places = [{ x: depart.x, y: depart.y }]
