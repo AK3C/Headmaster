@@ -3,19 +3,32 @@
 Ce que `CLAUDE.md` renvoyait ici : les gestes du doigt sur la conversation, et l'arbre
 de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html`.
 
-- **DEUX GESTES DU DOIGT SUR LA CONVERSATION**, pour une tablette ou un telephone, ou
-  `tab` n'existe pas et ou le bandeau des agents est hors de portee du pouce
-  (`brancheGestes`, pose sur `#feed` et `#empty`) : **glisser a plat** passe a l'agent
-  suivant (vers la gauche, comme on tourne une page) ou au precedent, **pincer pour
-  dezoomer** fait descendre le bandeau des espaces — le geste du multitache d'iPadOS
-  pour une vue d'ensemble. Trois choses a ne pas defaire : le glisse emprunte
-  `focusSide` MOINS son dernier cran (`glisseAgent`) — au clavier le « VIDE » est un
-  cran qu'on vise, au doigt c'est un ecran blanc obtenu en voulant tourner une page ; il
-  ne part pas d'un bloc qui deborde (`glisseDepart`), lequel defile lui aussi a
-  l'horizontale ; et l'ecouteur qui retient le zoom natif de Safari n'est branche
-  qu'**une fois les deux doigts poses** — un `touchmove` non passif laisse en permanence
-  sur la conversation retarderait le defilement a un doigt, qui est ce qu'on y fait tout
-  le temps.
+- **LES GESTES DU DOIGT SE FONT A DEUX DOIGTS** (3 octobre 2026), pour une tablette ou
+  un telephone, ou `tab` n'existe pas et ou le bandeau des agents est hors de portee du
+  pouce (`brancheGestes`). **Un doigt ne sert plus qu'a lire et a taper** : c'est le
+  geste le plus frequent de l'ecran, et le lui reprendre faisait tourner la page a qui
+  voulait seulement defiler. Quatre gestes :
+  **glisser a plat** passe a l'agent suivant (vers la gauche, comme on tourne une page)
+  ou au precedent ; **glisser vers le bas** fait descendre le bandeau des espaces — le
+  geste dit ce qu'il fait, on tire le bandeau par le haut —, et **pincer pour dezoomer**
+  l'ouvre toujours, c'est le geste du multitache d'iPadOS ; **bandeau ouvert**, le glisse
+  a plat n'appartient plus aux agents, il **alterne entre les espaces** (`wsBarMove`,
+  comme la fleche) ; **taper a un doigt hors du bandeau** (`#wsscrim`) **annule**
+  (`wsBarCancel`) et ramene a l'espace d'ou l'on venait — valider, c'est taper une
+  vignette.
+  Cinq choses a ne pas defaire. L'ecoute est posee sur **`#v2`**, plus sur `#feed` : le
+  bandeau ouvert, ce sont le voile et les vignettes qui recoivent les doigts, et le
+  geste doit marcher « n'importe ou » — **une seule** zone, aussi, sans quoi un geste
+  serait compte deux fois en remontant. C'est le **centre** des deux doigts qui glisse
+  (`centreDoigts`), et il se lit au dernier `touchmove` : `touchend` ne porte que le
+  doigt qu'on vient de lever. Le glisse emprunte `focusSide` MOINS son dernier cran
+  (`glisseAgent`) — au clavier le « VIDE » est un cran qu'on vise, au doigt c'est un
+  ecran blanc obtenu en voulant tourner une page. Le filtre `glisseDepart` ne vaut que
+  pour l'**horizontale** (un bloc qui deborde defile lui aussi a plat) : tirer vers le
+  bas et pincer partent de partout, ils n'entrent en concurrence avec rien. Et
+  l'ecouteur qui retient le zoom natif de Safari n'est branche qu'**une fois les deux
+  doigts poses**, retire au dernier leve — un `touchmove` non passif laisse en
+  permanence retarderait le defilement a un doigt.
 
 - **L'INCLINAISON DU STYLET S'AFFICHE EN DIRECT** sur la conversation (`#penTilt`,
   `penAngles` / `penPaint`) : l'angle a la verticale en grand, le cap, la pression, et

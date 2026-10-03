@@ -5582,7 +5582,9 @@ function wsBarCancel() {
    touche tab : un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste
    que le centre de controle, et le seul bord encore libre. */
 $('#wschip').onclick = () => (WSBAR ? closeWsBar() : openWsBar());
-$('#wsscrim').onclick = () => closeWsBar();
+// taper hors du bandeau ANNULE : on ne garde pas l'espace ou le glisse nous a menes, on
+// revient d'ou l'on venait. C'est echap, au doigt — valider, c'est taper une vignette.
+$('#wsscrim').onclick = () => wsBarCancel();
 (() => {
   const v = $('#v2');
   if (!v || !v.addEventListener) return;
@@ -5602,25 +5604,42 @@ $('#wsscrim').onclick = () => closeWsBar();
 })();
 
 /*
- * LES DEUX GESTES DU DOIGT SUR LA CONVERSATION. Sur une tablette il n'y a pas de touche
- * `tab`, et le bandeau des agents est tout en haut de la dalle — hors de portee du
- * pouce, et large de quelques millimetres par carte. D'ou deux gestes faits la ou l'on
- * lit deja :
+ * LES GESTES DU DOIGT, SUR TOUT L'ECRAN. Sur une tablette il n'y a pas de touche `tab`,
+ * et le bandeau des agents est tout en haut de la dalle — hors de portee du pouce, et
+ * large de quelques millimetres par carte. D'ou des gestes faits la ou l'on lit deja.
  *
- *   - **glisser a plat**, un doigt : l'agent suivant (vers la GAUCHE, comme on tourne
+ * TOUT SE FAIT A DEUX DOIGTS (3 octobre 2026). Un doigt ne sert plus qu'a lire et a
+ * taper : c'est le geste le plus frequent de l'ecran, et le lui reprendre pour changer
+ * d'agent faisait tourner la page a qui voulait seulement defiler. Deux doigts, c'est
+ * une intention.
+ *
+ *   - **glisser a plat**, deux doigts : l'agent suivant (vers la GAUCHE, comme on tourne
  *     une page) ou le precedent. C'est `focusSide`, la fleche du clavier, a un detail
  *     pres — voir `glisseAgent` ;
- *   - **pincer pour DEZOOMER**, deux doigts : le bandeau des espaces descend, comme
- *     `tab`. C'est le geste du multitache d'iPadOS, et ce bandeau est deja une vue
- *     d'ensemble : on s'eloigne d'un agent, on voit les projets.
+ *   - **glisser vers le BAS**, deux doigts : le bandeau des espaces descend, comme
+ *     `tab`. Le geste dit ce qu'il fait — on tire le bandeau par le haut. **Pincer pour
+ *     dezoomer** l'ouvre aussi, c'est le geste du multitache d'iPadOS et il etait deja
+ *     la ;
+ *   - **bandeau ouvert**, le glisse a plat ne change plus d'agent : il **alterne entre
+ *     les espaces**, comme la fleche — et de n'importe ou, pas seulement sur la
+ *     conversation, puisque le bandeau couvre l'ecran. D'ou l'ecoute posee sur `#v2` et
+ *     non sur `#feed` ;
+ *   - **taper a un doigt hors du bandeau** (le voile) **annule** : on revient a
+ *     l'espace d'ou l'on venait, comme echap. Valider, c'est taper sa vignette.
  *
- * Tout est en ecoute PASSIVE, a une exception pres et le temps d'un pincement : rien
- * ici ne doit retenir le defilement de la conversation, qui est ce qu'on y fait le plus
- * souvent.
+ * Tout est en ecoute PASSIVE, a une exception pres et le temps d'un contact a deux
+ * doigts : rien ici ne doit retenir le defilement, qui est ce qu'on fait le plus souvent.
  */
-const GLISSE_MIN = 56;     // px parcourus : en deca, c'est un doigt qui hesite
+const GLISSE_MIN = 56;     // px parcourus : en deca, ce sont des doigts qui hesitent
 const GLISSE_PART = 1.7;   // ... et il faut que le geste soit franchement horizontal
+const GLISSE_BAS = 48;     // deux doigts descendus d'autant : le bandeau tombe
 const PINCE_PART = 0.72;   // les doigts se sont rapproches d'un bon quart
+const PINCE_STABLE = 0.82; // ... au-dela l'ecart tient : ce n'est pas un pincement
+
+/** Le point ENTRE les deux doigts : c'est lui qui glisse, aucun des deux pris a part. */
+function centreDoigts(t) {
+  return { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 };
+}
 
 /**
  * Le glisse ne fait QUE changer d'agent : arrive au bout de la file, il ne vide pas
@@ -5640,15 +5659,21 @@ function glisseAgent(dir) {
 }
 
 /**
- * D'ou le glisse a le droit de partir. Un bloc de code qui deborde defile lui aussi a
- * l'horizontale : le doigt pose dessus veut le lire, pas changer d'agent. Et ce qui
- * repond deja au doigt (bouton, lien, vignette) garde son geste.
+ * D'ou le glisse A PLAT a le droit de partir. Un bloc de code qui deborde defile lui
+ * aussi a l'horizontale : les doigts poses dessus veulent le lire, pas changer d'agent.
+ * Et ce qui repond deja au doigt (bouton, lien, vignette) garde son geste.
+ *
+ * Ce filtre ne vaut QUE pour l'horizontale : le glisse vers le bas et le pincement
+ * n'entrent en concurrence avec rien, ils partent de partout.
+ *
+ * La remontee s'arrete a la zone ecoutee (`z`) : depuis que c'est `#v2`, aller jusqu'a
+ * `body` ferait dependre le geste d'un debordement a l'autre bout de la page.
  */
-function glisseDepart(t) {
+function glisseDepart(t, z) {
   if (!t) return false;
   if (t.closest && t.closest('button,a,input,textarea,.card,.thumb,.att,.chip')) return false;
   let el = t;
-  for (let n = 0; el && n < 12 && el !== feed; n++, el = el.parentNode) {
+  for (let n = 0; el && n < 12 && el !== feed && el !== z; n++, el = el.parentNode) {
     if (el.scrollWidth > el.clientWidth + 4) return false;
   }
   return true;
@@ -5656,45 +5681,58 @@ function glisseDepart(t) {
 
 function brancheGestes(z) {
   if (!z || !z.addEventListener) return;
-  let x0 = null, y0 = 0, d0 = 0;
+  // le centre des deux doigts a la pose, puis le dernier connu : `touchend` ne porte
+  // plus que le doigt leve, le centre ne s'y lit donc pas
+  let c0 = null, cL = null, d0 = 0;
+  let dep = false;    // le glisse HORIZONTAL avait-il le droit de partir d'ici ?
+  let fait = false;   // ce contact a deja agi : il ne doit pas agir deux fois
   // iOS ignore `maximum-scale` : laisse a lui-meme, le pincement zoome la PAGE. Seul un
-  // ecouteur NON passif le retient — mais un ecouteur pareil pose en permanence sur la
-  // conversation retarderait le defilement a un doigt, qui est ce qu'on y fait tout le
-  // temps. Il n'est donc branche qu'une fois les DEUX doigts poses, et retire au relever.
+  // ecouteur NON passif le retient — mais un ecouteur pareil pose en permanence
+  // retarderait le defilement a un doigt, qui est ce qu'on fait tout le temps. Il n'est
+  // donc branche qu'une fois les DEUX doigts poses, et retire au relever.
   const retient = (e) => { if ((e.touches || []).length === 2 && e.preventDefault) e.preventDefault(); };
   // on ne rend la main qu'au DERNIER doigt leve : sinon le second, encore pose, zoomerait
   const lache = (e) => {
-    x0 = null; d0 = 0;
+    c0 = null; cL = null; d0 = 0; dep = false; fait = false;
     if (!e || !(e.touches || []).length) z.removeEventListener('touchmove', retient);
   };
   z.addEventListener('touchstart', (e) => {
     const ts = e.touches || [];
-    if (ts.length === 2) {
-      x0 = null; d0 = ecart(ts);
-      z.addEventListener('touchmove', retient, { passive: false });
-      return;
-    }
-    d0 = 0;
-    x0 = (ts.length === 1 && glisseDepart(e.target)) ? ts[0].clientX : null;
-    y0 = ts.length === 1 ? ts[0].clientY : 0;
+    if (ts.length !== 2) { c0 = null; d0 = 0; return; }   // un seul doigt : on lit, on tape
+    c0 = cL = centreDoigts(ts); d0 = ecart(ts); fait = false;
+    dep = glisseDepart(e.target, z);
+    z.addEventListener('touchmove', retient, { passive: false });
   }, { passive: true });
   z.addEventListener('touchmove', (e) => {
     const ts = e.touches || [];
-    if (ts.length !== 1) x0 = null;          // un deuxieme doigt annule le glisse
-    if (ts.length !== 2 || !d0) return;
-    if (ecart(ts) / d0 < PINCE_PART) { d0 = 0; if (!WSBAR) openWsBar(); }
+    if (ts.length !== 2 || !c0 || !d0) { if (ts.length !== 2) c0 = null; return; }
+    cL = centreDoigts(ts);
+    if (fait) return;
+    const r = ecart(ts) / d0;
+    const dx = cL.x - c0.x, dy = cL.y - c0.y;
+    // pincer pour dezoomer, ou tirer le bandeau vers le bas : deux gestes, un resultat.
+    // Ils agissent PENDANT le contact — on tire, le bandeau vient.
+    const pince = r < PINCE_PART;
+    const tire = r > PINCE_STABLE && dy > GLISSE_BAS && Math.abs(dy) > Math.abs(dx) * GLISSE_PART;
+    if (pince || tire) { fait = true; if (!WSBAR) openWsBar(); }
   }, { passive: true });
   z.addEventListener('touchend', (e) => {
-    const t = (e.changedTouches || [])[0];
-    const dx = (x0 !== null && t) ? t.clientX - x0 : 0;
-    const dy = (x0 !== null && t) ? t.clientY - y0 : 0;
+    const part = c0, der = cL, deja = fait, ok = dep;
     lache(e);
-    if (WSBAR || Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;
-    glisseAgent(dx < 0 ? 1 : -1);
+    if (!part || !der || deja || !ok) return;
+    const dx = der.x - part.x, dy = der.y - part.y;
+    if (Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;
+    const dir = dx < 0 ? 1 : -1;
+    // bandeau ouvert, le glisse appartient aux espaces : changer d'agent SOUS lui
+    // reviendrait a deplacer ce qu'on est en train de choisir
+    if (WSBAR) wsBarMove(dir); else glisseAgent(dir);
   }, { passive: true });
   z.addEventListener('touchcancel', lache, { passive: true });
 }
-for (const id of ['#feed', '#empty']) brancheGestes($(id));
+// `#v2` et non `#feed` : bandeau ouvert, ce sont le voile et les vignettes qui recoivent
+// les doigts, et le geste doit marcher « n'importe ou ». Une seule zone, aussi, pour
+// qu'un geste ne soit pas compte deux fois en remontant.
+brancheGestes($('#v2'));
 
 /** Changer de workspace : le filtre des agents ET l'arbre suivent. */
 function pickWs(cwd) {

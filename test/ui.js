@@ -1453,7 +1453,7 @@ setTimeout(async () => {
   console.log('62j4. et elle ouvre le bandeau :', byId.v2._cls.has('wsopen'),
     byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
   byId.wsscrim.onclick();
-  console.log('62j5. le voile le referme :', !byId.v2._cls.has('wsopen'),
+  console.log('62j5. taper hors du bandeau le referme :', !byId.v2._cls.has('wsopen'),
     !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
 
   // la fleche saute les projets ou personne ne travaille : on la tient pour retrouver
@@ -2524,6 +2524,10 @@ setTimeout(() => {
    *  LES GESTES DU DOIGT — sur une tablette, changer d'agent et voir les
    *  espaces sans remonter au bandeau du haut.
    *
+   *  TOUT SE FAIT A DEUX DOIGTS. Un doigt ne sert plus qu'a lire et a taper :
+   *  c'est le geste le plus frequent de l'ecran, et le lui reprendre faisait
+   *  tourner la page a qui voulait seulement defiler.
+   *
    *  Le glisse emprunte `focusSide` a la fleche du clavier, MOINS son dernier
    *  cran : la fleche finit sur un « VIDE » qu'on vise, le doigt tomberait
    *  dessus en voulant seulement tourner une page.
@@ -2533,81 +2537,114 @@ setTimeout(() => {
       { id: 'd1', name: 'doigt-1', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
       { id: 'd2', name: 'doigt-2', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
       { id: 'd3', name: 'doigt-3', cwd: '/p/alpha', status: 'idle', turns: 0, costUsd: 0 },
+      // un agent ailleurs : sans lui le bandeau n'a aucun espace voisin a viser
+      { id: 'd4', name: 'doigt-4', cwd: '/p/beta', status: 'idle', turns: 0, costUsd: 0 },
     ]);
     ctx.applyWs('/p/alpha');
     const actif = () => byId.btnFilter.textContent;
+    const vise = () => byId.wsitems.children.findIndex((w) => w._cls.has('pick'));
     const dt = (x, y) => ({ clientX: x, clientY: y });
     // une cible qui ne repond a rien et ne deborde pas : le fond de la conversation
     const fond = { closest: () => null, scrollWidth: 0, clientWidth: 0, parentNode: null };
-    const glisse = (dx, dy = 0, cible = fond) => {
-      byId.feed.dispatch('touchstart', { touches: [dt(400, 300)], target: cible });
-      byId.feed.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible });
-      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)] });
-    };
     // le pincement zoomerait la page si on le laissait faire : le harnais compte les
     // fois ou le code retient le navigateur
     let retenus = 0;
     const pd = () => { retenus++; };
+
+    /* DEUX DOIGTS : c'est le CENTRE qui glisse. `touchend` ne porte plus que le doigt
+       leve, donc le dernier `touchmove` est seul a dire ou le geste a fini. */
+    const duo = (dx, dy = 0, cible = fond) => {
+      const bouge = [dt(360 + dx, 300 + dy), dt(440 + dx, 300 + dy)];
+      byId.v2.dispatch('touchstart', { touches: [dt(360, 300), dt(440, 300)], target: cible, preventDefault: pd });
+      byId.v2.dispatch('touchmove', { touches: bouge, target: cible, preventDefault: pd });
+      byId.v2.dispatch('touchend', { touches: [bouge[1]], changedTouches: [bouge[0]], preventDefault: pd });
+      byId.v2.dispatch('touchend', { touches: [], changedTouches: [bouge[1]], preventDefault: pd });
+    };
+    const solo = (dx, dy = 0, cible = fond) => {
+      byId.v2.dispatch('touchstart', { touches: [dt(400, 300)], target: cible });
+      byId.v2.dispatch('touchmove', { touches: [dt(400 + dx, 300 + dy)], target: cible });
+      byId.v2.dispatch('touchend', { touches: [], changedTouches: [dt(400 + dx, 300 + dy)] });
+    };
     const pince = (r) => {
-      byId.feed.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond, preventDefault: pd });
-      byId.feed.dispatch('touchmove', { touches: [dt(400 - 100 * r, 300), dt(400 + 100 * r, 300)], target: fond, preventDefault: pd });
-      byId.feed.dispatch('touchend', { touches: [dt(400, 300)], changedTouches: [dt(400, 300)], preventDefault: pd });
-      byId.feed.dispatch('touchend', { touches: [], changedTouches: [dt(400, 300)], preventDefault: pd });
+      byId.v2.dispatch('touchstart', { touches: [dt(300, 300), dt(500, 300)], target: fond, preventDefault: pd });
+      byId.v2.dispatch('touchmove', { touches: [dt(400 - 100 * r, 300), dt(400 + 100 * r, 300)], target: fond, preventDefault: pd });
+      byId.v2.dispatch('touchend', { touches: [dt(400, 300)], changedTouches: [dt(400, 300)], preventDefault: pd });
+      byId.v2.dispatch('touchend', { touches: [], changedTouches: [dt(400, 300)], preventDefault: pd });
     };
 
     ctx.select('d1');
-    glisse(-120);
-    console.log('74a. glisser vers la gauche : l agent suivant :', actif(),
+    duo(-120);
+    console.log('74a. deux doigts vers la gauche : l agent suivant :', actif(),
       actif() === 'doigt-2' ? 'OK' : 'KO');
-    glisse(120);
+    duo(120);
     console.log('74b. ... et vers la droite, le precedent :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
 
+    // UN SEUL DOIGT NE FAIT PLUS RIEN : c'est la lecture et le tap, rien d'autre
+    duo(-120);
+    solo(-120);
+    console.log('74c. un seul doigt ne change plus d agent :', actif(),
+      actif() === 'doigt-2' ? 'OK' : 'KO');
+    duo(120);
+
     // LE BOUT DE LA FILE. La fleche y deselectionne — c'est un cran qu'on vise au
     // clavier ; le doigt, lui, ne doit pas rendre un ecran blanc a qui tournait une page.
-    glisse(120);
-    console.log('74c. au bout de la file, le glisse ne vide pas l ecran :', actif(),
+    duo(120);
+    console.log('74d. au bout de la file, le glisse ne vide pas l ecran :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
     ctx.focusSide(-1);
-    console.log('74d. ... alors que la fleche, elle, y deselectionne :', actif(),
+    console.log('74e. ... alors que la fleche, elle, y deselectionne :', actif(),
       actif() === 'AUCUN' ? 'OK' : 'KO');
     // et depuis la vue vide le geste rattrape un bout de la file, comme la fleche
-    glisse(-120);
-    console.log('74e. depuis la vue vide, le glisse rattrape un agent :', actif(),
+    duo(-120);
+    console.log('74f. depuis la vue vide, le glisse rattrape un agent :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
 
-    glisse(-40);
-    console.log('74f. un glisse trop court ne change rien :', actif(),
+    duo(-40);
+    console.log('74g. un glisse trop court ne change rien :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
-    // le geste le plus frequent de cette zone est le DEFILEMENT : il ne doit jamais
-    // emporter l'agent avec lui
-    glisse(-70, 200);
-    console.log('74g. un geste surtout vertical reste un defilement :', actif(),
-      actif() === 'doigt-1' ? 'OK' : 'KO');
+    // vers le HAUT, deux doigts ne disent rien : ni agent, ni bandeau
+    duo(-70, -200);
+    console.log('74h. un geste surtout vertical ne change pas d agent :',
+      actif() + ' ouvert=' + byId.v2._cls.has('wsopen'),
+      actif() === 'doigt-1' && !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
     // un bloc de code qui deborde defile lui aussi a l'horizontale : c'est lui qu'on
-    // bouge quand on pose le doigt dessus
-    glisse(-120, 0, { closest: () => null, scrollWidth: 900, clientWidth: 300, parentNode: null });
-    console.log('74h. ... et un bloc de code qui deborde garde son defilement :', actif(),
+    // bouge quand on pose les doigts dessus
+    duo(-120, 0, { closest: () => null, scrollWidth: 900, clientWidth: 300, parentNode: null });
+    console.log('74i. ... et un bloc de code qui deborde garde son defilement :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
-    glisse(-120, 0, { closest: (s) => (/button/.test(s) ? {} : null), parentNode: null });
-    console.log('74i. ... un bouton aussi garde son geste :', actif(),
+    duo(-120, 0, { closest: (s2) => (/button/.test(s2) ? {} : null), parentNode: null });
+    console.log('74j. ... un bouton aussi garde son geste :', actif(),
       actif() === 'doigt-1' ? 'OK' : 'KO');
 
-    // PINCER POUR DEZOOMER : le bandeau des espaces descend, comme `tab`.
-    pince(1.3);
-    console.log('74j. ecarter deux doigts n ouvre pas le bandeau :',
-      'ouvert=' + byId.v2._cls.has('wsopen'), !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    // TIRER LE BANDEAU VERS LE BAS, a deux doigts : le geste dit ce qu'il fait
     retenus = 0;
-    pince(0.5);
-    console.log('74k. pincer pour dezoomer ouvre les espaces, comme tab :',
+    duo(0, 90);
+    console.log('74k. deux doigts vers le bas ouvrent les espaces :',
       'ouvert=' + byId.v2._cls.has('wsopen'), byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
     // bandeau descendu, le glisse appartient aux espaces : changer d'agent SOUS lui
     // reviendrait a deplacer ce qu'on est en train de choisir
-    glisse(-120);
-    console.log('74l. bandeau ouvert, le glisse ne change plus d agent :', actif(),
-      actif() === 'doigt-1' ? 'OK' : 'KO');
-    console.log('74m. ... et le pincement ne zoome pas la page au passage :',
+    const vise0 = vise();
+    duo(-120);
+    console.log('74l. bandeau ouvert, le glisse alterne entre les espaces :',
+      'vise ' + vise0 + ' puis ' + vise() + ', agent ' + actif(),
+      vise() !== vise0 && byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    console.log('74m. ... et il ne zoome pas la page au passage :',
       retenus + ' fois retenu', retenus > 0 ? 'OK' : 'KO');
+    // TAPER HORS DU BANDEAU ANNULE : on revient d'ou l'on venait, comme echap — garder
+    // l'espace ou un glisse nous a menes ferait d'un coup d'oeil un demenagement
+    byId.wsscrim.onclick();
+    console.log('74n. taper hors du bandeau annule et ramene au depart :',
+      'ws=' + ctx.localStorage.getItem('pd_ws') + ' ouvert=' + byId.v2._cls.has('wsopen'),
+      !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/alpha'
+        ? 'OK' : 'KO');
+    // ... et un pincement ouvre toujours : le geste du multitache etait deja la
+    pince(1.3);
+    console.log('74o. ecarter deux doigts n ouvre pas le bandeau :',
+      'ouvert=' + byId.v2._cls.has('wsopen'), !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
+    pince(0.5);
+    console.log('74p. pincer pour dezoomer l ouvre encore, comme tab :',
+      'ouvert=' + byId.v2._cls.has('wsopen'), byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
     ctx.closeWsBar();
   }
 }, 8600);
