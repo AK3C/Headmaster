@@ -65,6 +65,19 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   l'ouverture** : un champ present mais fige entre 0 et 0 est la reponse qu'on cherche,
   et elle ne se lit pas sur une valeur instantanee. Elle poste son releve toutes les
   cinq secondes : trente nombres ne se recopient pas a la main depuis un iPad.
+  **Depuis le 3 octobre 2026 il ecoute aussi TOUT LE RESTE** (`mouchard`), pour le
+  squeeze du Pencil Pro : ce geste n'a aucune API web — il est capte par UIKit
+  (`UIPencilInteraction`) —, donc s'il arrive jusqu'a la page, c'est sous un nom qu'on
+  ne connait pas, et on ne peut pas ecouter un nom qu'on ignore. Les types sont donc
+  pris par **introspection** : tous les `on*` de `window` et de `document` (158 sur
+  l'iPad), plus une poignee de noms ecrits a la main pour un evenement qui n'aurait pas
+  d'attribut. Deux details qui decident de la lisibilite : le journal ne garde que les
+  evenements **rares** — `pointer*`, `touch*`, `scroll` et les **capteurs**
+  (`devicemotion` a 60 Hz) sont comptes mais jamais journalises, sinon la ligne qu'on
+  cherche est couverte en une seconde —, et on ecoute en **capture** sans rien annuler.
+  Le squeeze peut aussi n'etre qu'un bit de `buttons` sur un pointeur `pen` (c'est la
+  forme qu'ont les boutons de stylet) : d'ou la consigne du pied de page, cinq pressions
+  **sans toucher l'ecran** puis cinq **mine posee**.
   **Pointer Events v3 donne des valeurs PAR DEFAUT** a ces champs (`altitudeAngle` =
   π/2, `azimuthAngle` et les `tilt` = 0) : un appareil muet et une mine verticale
   ecrivent donc le meme 0. On ne peut pas les departager — le temoin de l'app marque

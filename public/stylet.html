@@ -52,6 +52,13 @@
   button{font:700 11px var(--mono);color:var(--txt);background:#131c29;
     border:1px solid var(--line);border-radius:10px;padding:10px 14px}
   button:active{background:#1b2735}
+  #jbox{position:fixed;left:8px;right:8px;z-index:3;pointer-events:none;
+    bottom:calc(max(8px,env(safe-area-inset-bottom)) + 52px);max-height:38vh;overflow:hidden}
+  #jT{font:600 11px var(--mono);line-height:1.55}
+  #jT .j{display:flex;gap:7px;color:var(--dim);white-space:nowrap}
+  #jT .j b{color:var(--txt);font-weight:700}
+  #jT .j i{font-style:normal;color:#52627a;overflow:hidden;text-overflow:ellipsis}
+  #jT .j:first-child b{color:var(--ok)}
   #gros{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;
     text-align:center;pointer-events:none}
   #gros b{display:block;font:800 64px var(--mono);color:var(--accent);line-height:1}
@@ -71,6 +78,14 @@
     <h2>TOUCH EVENT <em id="tN">0</em></h2>
     <table id="tT"></table>
   </div>
+  <div class="box">
+    <h2>TOUT LE RESTE <em id="aN">0</em></h2>
+    <table id="aT"></table>
+  </div>
+</div>
+<div id="jbox" class="box">
+  <h2>JOURNAL <em id="jN">rien d'autre que le crayon</em></h2>
+  <div id="jT"></div>
 </div>
 <div id="foot">
   <div id="msg">gribouille ici — pose la mine, incline, tourne le crayon</div>
@@ -149,6 +164,7 @@ function peintSoon() {
     dessineTable('touch', $('#tT'));
     $('#pN').textContent = VU.pointer;
     $('#tN').textContent = VU.touch;
+    dessineAutres();
     const d = DERNIER ? incl(DERNIER) : null;
     $('#grosV').textContent = d === null ? '--' : Math.round(d) + '°';
   });
@@ -207,6 +223,107 @@ for (const t of ['touchstart', 'touchmove', 'touchend']) {
   }, { passive: true });
 }
 
+/* --- LE MOUCHARD : tout le reste, pour un geste qui n'a aucune API ---
+ *
+ * Le squeeze du Pencil Pro n'existe dans aucune spec web : il est capte par UIKit
+ * (`UIPencilInteraction`), pas par le navigateur. S'il arrive quand meme jusqu'ici,
+ * c'est donc sous un nom qu'on ne connait pas — et on ne peut pas ecouter un nom qu'on
+ * ignore. D'ou l'INTROSPECTION : tous les `on*` de `window` et de `document` sont
+ * branches, sans exception. Un evenement propre a WebKit porte un attribut, donc il
+ * entre dans la liste sans qu'on ait eu a le deviner.
+ *
+ * Les quelques noms ecrits a la main ci-dessous sont ceux qui n'auraient PAS
+ * d'attribut : un evenement tout neuf peut etre expose sans `onxxx`.
+ *
+ * Rien n'est annule (`passive`), et on ecoute en CAPTURE : un evenement arrete par la
+ * page elle-meme doit tout de meme etre compte.
+ */
+const DEVINES = ['pencilsqueeze', 'pencilsqueezebegan', 'pencilsqueezeended', 'squeeze',
+  'squeezestart', 'squeezeend', 'pencildoubletap', 'penbuttonpress', 'barrelroll',
+  'gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'beforeinput',
+  'webkitmouseforcewillbegin', 'webkitmouseforcedown', 'webkitmouseforcechanged',
+  'webkitmouseforceup'];
+
+/* Ce qui arrive par centaines : compte, mais jamais journalise — sinon le journal defile
+   trop vite pour qu'on y lise la ligne qu'on cherche. Les familles deja tenues par les
+   ecouteurs dedies en font partie, pour ne pas compter deux fois. */
+const BRUIT = new Set(['pointermove', 'pointerrawupdate', 'pointerover', 'pointerout',
+  'pointerenter', 'pointerleave', 'pointerdown', 'pointerup', 'pointercancel',
+  'touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousemove', 'mouseover',
+  'mouseout', 'mouseenter', 'mouseleave', 'scroll', 'selectionchange', 'wheel',
+  // les capteurs tournent a 60 Hz des qu'ils sont autorises : journalises, ils
+  // couvriraient la ligne qu'on cherche en une seconde
+  'deviceorientation', 'deviceorientationabsolute', 'devicemotion']);
+
+const AUTRES = {};            // type -> { n, der } : combien, et quand pour la derniere fois
+let JOURNAL = [];             // les evenements RARES, dans l'ordre, avec leur horodatage
+const T0 = performance.now();
+
+function cibleDe(ev) {
+  const t = ev && ev.target;
+  if (!t || t === window) return 'window';
+  if (t === document) return 'document';
+  if (!t.tagName) return String(t.constructor && t.constructor.name || '?');
+  return t.tagName.toLowerCase() + (t.id ? '#' + t.id : '');
+}
+
+function mouchard(type, ev) {
+  const a = AUTRES[type] || (AUTRES[type] = { n: 0, der: 0 });
+  a.n++; a.der = Math.round(performance.now() - T0);
+  if (!BRUIT.has(type)) {
+    JOURNAL.unshift({ ms: a.der, type, cible: cibleDe(ev) });
+    if (JOURNAL.length > 80) JOURNAL.pop();
+  }
+  peintSoon();
+}
+
+(function brancheTout() {
+  const noms = new Set(DEVINES);
+  for (const o of [window, document]) {
+    for (const k in o) if (k.length > 2 && k.slice(0, 2) === 'on') noms.add(k.slice(2));
+  }
+  for (const n of noms) {
+    // `unload`/`beforeunload` ne disent rien du crayon et desactivent la mise en cache
+    if (n === 'unload' || n === 'beforeunload') continue;
+    try {
+      window.addEventListener(n, (ev) => mouchard(n, ev), { capture: true, passive: true });
+    } catch {}
+  }
+  if (window.visualViewport) {
+    for (const n of ['resize', 'scroll']) {
+      try {
+        visualViewport.addEventListener(n, () => mouchard('visualViewport.' + n, null));
+      } catch {}
+    }
+  }
+  // la consigne tient en une ligne, et elle compte : le squeeze peut n'arriver QUE
+  // pendant un contact (comme le bouton d'un stylet, qui vit dans `buttons`)
+  $('#msg').textContent = noms.size + ' types ecoutes — presse le crayon : 5 fois sans toucher, 5 fois mine posee';
+})();
+
+function dessineAutres() {
+  // les plus recents d'abord : ce qui vient d'arriver est ce qu'on cherche
+  const l = Object.keys(AUTRES).sort((a, b) => AUTRES[b].der - AUTRES[a].der).slice(0, 14);
+  let h = '', n = 0;
+  for (const k of Object.keys(AUTRES)) n += AUTRES[k].n;
+  for (const k of l) {
+    const a = AUTRES[k];
+    h += '<tr class="' + (BRUIT.has(k) ? 'mort' : 'vit') + '">'
+      + '<td class="k">' + k.slice(0, 22) + '</td>'
+      + '<td class="v">' + a.n + '</td>'
+      + '<td class="r">' + (a.der / 1000).toFixed(1) + 's</td></tr>';
+  }
+  $('#aT').innerHTML = h || '<tr class="mort"><td class="k">rien</td><td class="v">0</td><td class="r"></td></tr>';
+  $('#aN').textContent = n;
+  let j = '';
+  for (const e of JOURNAL.slice(0, 12)) {
+    j += '<div class="j"><span>' + (e.ms / 1000).toFixed(2) + 's</span>'
+      + '<b>' + e.type + '</b><i>' + e.cible + '</i></div>';
+  }
+  $('#jT').innerHTML = j;
+  $('#jN').textContent = JOURNAL.length ? JOURNAL.length + ' hors crayon' : "rien d'autre que le crayon";
+}
+
 /* --- le releve part au serveur : trente nombres ne se recopient pas a la main --- */
 async function envoie(auto) {
   const corps = {
@@ -214,12 +331,13 @@ async function envoie(auto) {
     ecran: { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio },
     maxTouchPoints: navigator.maxTouchPoints,
     types: TYPES, vus: VU, stat: STAT, echantillon: ECH,
+    autres: AUTRES, journal: JOURNAL,
   };
   try {
     const r = await fetch('/api/stylet', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify(corps) });
     $('#msg').textContent = (r.ok ? 'releve envoye' : 'refus du serveur ' + r.status)
-      + ' · ' + VU.pointer + ' pointer, ' + VU.touch + ' touch';
+      + ' · ' + VU.pointer + ' pointer, ' + VU.touch + ' touch, ' + JOURNAL.length + ' hors crayon';
   } catch (e) {
     $('#msg').textContent = 'envoi impossible : ' + e;
   }
@@ -228,12 +346,14 @@ $('#bEnvoi').addEventListener('click', () => envoie(false));
 $('#bRaz').addEventListener('click', () => {
   STAT.pointer = {}; STAT.touch = {}; VU.pointer = 0; VU.touch = 0; ECH = [];
   for (const k of Object.keys(TYPES)) delete TYPES[k];
+  for (const k of Object.keys(AUTRES)) delete AUTRES[k];
+  JOURNAL = [];
   cx.clearRect(0, 0, cv.width, cv.height);
   $('#msg').textContent = 'remis a zero';
   peintSoon();
 });
 // toutes les cinq secondes, sans y penser : on cherche justement a ne rien avoir a faire
-setInterval(() => { if (VU.pointer + VU.touch) envoie(true); }, 5000);
+setInterval(() => { if (VU.pointer + VU.touch + JOURNAL.length) envoie(true); }, 5000);
 peintSoon();
 </script>
 </body>
