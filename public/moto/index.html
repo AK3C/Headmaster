@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#040404">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Virages">
+<link rel="apple-touch-icon" href="/moto/icon-180.png">
+<link rel="manifest" href="/moto/manifest.webmanifest">
+<title>Virages</title>
+<link rel="stylesheet" href="/moto/maplibre-gl.css">
+<link rel="stylesheet" href="/moto/app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Le panneau flottant, en haut a gauche : la carte reste libre partout ailleurs. -->
+<section id="panel">
+  <div class="p-grab"></div>
+  <header class="p-head">
+    <h1>Itinéraire</h1>
+    <button id="p-fold" title="Replier">&#9662;</button>
+  </header>
+  <div class="p-body">
+    <div class="seg" id="modes">
+      <button data-mode="rapide">Rapide</button>
+      <button data-mode="calme">Sans voie rapide</button>
+      <button data-mode="virages" class="on">Virages</button>
+    </div>
+
+    <div id="wp"></div>
+
+    <div id="search" hidden>
+      <input id="q" type="search" placeholder="Rechercher un lieu" autocomplete="off" enterkeyhint="search">
+      <button id="q-x">&#10005;</button>
+      <div id="results"></div>
+    </div>
+
+    <div class="pills">
+      <button id="pill-dirt">Chemins de terre</button>
+      <button id="pill-poi" class="on">Lieux</button>
+      <button id="pill-spots">Spots</button>
+    </div>
+
+    <div id="panel-routes"></div>
+  </div>
+</section>
+
+<div id="fabs">
+  <button id="f-me" title="Ma position">&#10148;</button>
+  <button id="f-north" title="Nord">&#9650;</button>
+  <button id="f-wake" title="Écran allumé" class="off">&#9728;</button>
+</div>
+
+<!-- Carte du point touche : rien ne s'ajoute a l'itineraire par accident. -->
+<div id="pick" hidden>
+  <div id="pk-photo" hidden>
+    <img id="pk-img" alt="">
+    <div id="pk-src"></div>
+  </div>
+  <div class="pk-n" id="pk-n"></div>
+  <div class="pk-d" id="pk-d"></div>
+  <div class="pk-b">
+    <button id="pk-stop">Étape</button>
+    <button id="pk-dest">Destination</button>
+    <button id="pk-x">&#10005;</button>
+  </div>
+</div>
+
+<div id="legend">
+  <span data-g="vue"><i></i>Vues</span>
+  <span data-g="eau"><i></i>Eau</span>
+  <span data-g="pont"><i></i>Ponts</span>
+  <span data-g="moto"><i></i>Moto</span>
+  <span data-g="essence"><i></i>Essence</span>
+</div>
+
+<div id="toast"></div>
+
+<section id="nav" hidden>
+  <div id="nav-top">
+    <button id="nav-mode" title="Notes de rallye">&#9635;</button>
+    <div id="nav-arrow">&#8593;</div>
+    <div><div id="nav-dist">—</div><div id="nav-street">en attente du GPS</div></div>
+  </div>
+  <div id="nav-warn" hidden>
+    <div class="ic">&#9888;</div>
+    <div><div class="w1" id="warn-t"></div><div class="w2" id="warn-s"></div></div>
+  </div>
+  <div id="nav-card">
+    <div class="ttl">SECTION EN COURS</div>
+    <div class="big" id="nav-sec"></div>
+    <div class="row"><span>Virage</span><b id="nav-turn">—</b></div>
+    <div class="row"><span>Restant</span><b id="nav-left">—</b></div>
+    <div id="nav-dirt" class="dirt-note" hidden></div>
+  </div>
+  <div id="nav-lean">
+    <div class="v" id="lean-v">—</div><div class="u">ANGLE MAX</div>
+    <div class="v2" id="lean-n">0</div><div class="u">VIRAGES PRIS</div>
+  </div>
+  <div id="nav-bot">
+    <div><div class="big" id="nav-eta">—</div><div class="sm">arrivée</div></div>
+    <div><div class="big" id="nav-rem">—</div><div class="sm">restant</div></div>
+    <div><div class="big" id="nav-km">—</div><div class="sm">distance</div></div>
+    <button id="nav-stop">Fin</button>
+  </div>
+</section>
+
+<!-- MODE PACENOTES — le guidage visuel, porte depuis l'application d'Antoine.
+     Fond noir, aucune carte de fond : le trace seul, tourne pour que la route monte,
+     et trois notes de rallye qui defilent en bas. -->
+<section id="pn" hidden>
+  <canvas id="pn-map"></canvas>
+  <!-- compteur : vitesse sur limite en vigueur, en haut a droite de la toile -->
+  <svg id="pn-gauge" viewBox="0 0 176 150"></svg>
+  <div id="pn-banner" hidden><span>HORS TRAJET</span></div>
+  <div id="pn-cards"><div id="pn-track"></div></div>
+  <div id="pn-street"></div>
+  <div id="pn-foot">
+    <span id="pn-eta">--</span>
+    <span id="pn-remain">--</span>
+    <button id="pn-mode" class="ghost">CARTE</button>
+    <button id="pn-quit" class="ghost">QUITTER</button>
+  </div>
+</section>
+
+
+<script src="/moto/maplibre-gl.js"></script>
+<script src="/moto/marques.js"></script>
+<script src="/moto/pacenotes.js"></script>
+<script src="/moto/sinuosite.js"></script>
+<script src="/moto/app.js"></script>
+</body>
+</html>

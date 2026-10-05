@@ -1,0 +1,26 @@
+{
+  "_lisezmoi": [
+    "Corrections de concessions, appliquees A LA LECTURE : aucun remoissonnage n'est",
+    "necessaire, le fichier est relu toutes les minutes.",
+    "",
+    "  corrige : rattache des marques a un lieu DEJA present dans OpenStreetMap.",
+    "            `pres` est le point de reference, `rayon` en metres, `nom` un",
+    "            fragment du nom (facultatif, insensible a la casse).",
+    "  ajoute  : cree un lieu qu'OpenStreetMap ne connait pas du tout.",
+    "",
+    "`marques` accepte plusieurs valeurs : la premiere donne la pastille, les autres",
+    "s'ecrivent dans le nom. Cles possibles : honda yamaha suzuki kawasaki bmw ducati",
+    "ktm triumph harley aprilia piaggio guzzi enfield husqvarna mv benelli indian",
+    "zontes cfmoto voge vespa."
+  ],
+  "corrige": [
+    {
+      "nom": "motoshopping",
+      "pres": [48.6383, 2.2769],
+      "rayon": 2000,
+      "marques": ["kawasaki", "triumph"],
+      "_pourquoi": "Antoine, 2026-10-04 : concessions Kawasaki et Triumph a Montlhery. OpenStreetMap ne porte aucun tag brand sur ce magasin."
+    }
+  ],
+  "ajoute": []
+}

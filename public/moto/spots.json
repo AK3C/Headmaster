@@ -1,0 +1,335 @@
+[
+{
+"id": "d91",
+"name": "Route des 17 Tournants",
+"ref": "D91",
+"area": "Dampierre-en-Yvelines",
+"type": "route",
+"start": [
+48.7108,
+1.9901
+],
+"end": [
+48.709,
+2.0016
+]
+},
+{
+"id": "chevreuse",
+"name": "Vallée de Chevreuse",
+"ref": "D91 / D46",
+"area": "Chevreuse → Cernay",
+"type": "route",
+"start": [
+48.7052,
+2.04
+],
+"end": [
+48.6456,
+1.936
+]
+},
+{
+"id": "vaucouleurs",
+"name": "Vallée de la Vaucouleurs",
+"ref": "D42",
+"area": "Septeuil → Mantes",
+"type": "route",
+"start": [
+48.91,
+1.69
+],
+"end": [
+48.83,
+1.72
+]
+},
+{
+"id": "ronde",
+"name": "Route Ronde",
+"ref": "D301",
+"area": "Forêt de Fontainebleau",
+"type": "route",
+"start": [
+48.405,
+2.66
+],
+"end": [
+48.38,
+2.61
+]
+},
+{
+"id": "pignons",
+"name": "Les Trois Pignons",
+"ref": "D16 / D63",
+"area": "Milly-la-Forêt",
+"type": "route",
+"start": [
+48.405,
+2.47
+],
+"end": [
+48.365,
+2.53
+]
+},
+{
+"id": "essonne",
+"name": "Vallée de l'Essonne",
+"ref": "D449",
+"area": "La Ferté-Alais → Maisse",
+"type": "route",
+"start": [
+48.479,
+2.354
+],
+"end": [
+48.39,
+2.38
+]
+},
+{
+"id": "juine",
+"name": "Vallée de la Juine",
+"ref": "D17",
+"area": "Étampes → Méréville",
+"type": "route",
+"start": [
+48.435,
+2.16
+],
+"end": [
+48.32,
+2.08
+]
+},
+{
+"id": "rambouillet",
+"name": "Forêt de Rambouillet",
+"ref": "D936",
+"area": "Rambouillet → Poigny",
+"type": "route",
+"start": [
+48.64,
+1.83
+],
+"end": [
+48.57,
+1.77
+]
+},
+{
+"id": "epte",
+"name": "Vallée de l'Epte",
+"ref": "D146",
+"area": "Vexin",
+"type": "route",
+"start": [
+49.2,
+1.7
+],
+"end": [
+49.08,
+1.76
+]
+},
+{
+"id": "carole",
+"name": "Circuit Carole",
+"ref": "",
+"area": "Tremblay-en-France",
+"type": "circuit",
+"start": [
+48.968,
+2.516
+],
+"end": [
+48.968,
+2.516
+]
+},
+{
+"id": "montlhery",
+"name": "Autodrome de Montlhéry",
+"ref": "",
+"area": "Linas",
+"type": "circuit",
+"start": [
+48.629,
+2.235
+],
+"end": [
+48.629,
+2.235
+]
+},
+{
+"id": "alpes-nord-col-de-l-iseran",
+"name": "Col de l'Iseran",
+"ref": "alt. 2764 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2764,
+"point": [
+45.417113,
+7.030851
+]
+},
+{
+"id": "alpes-nord-col-du-galibier",
+"name": "Col du Galibier",
+"ref": "alt. 2642 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2642,
+"point": [
+45.064138,
+6.407857
+]
+},
+{
+"id": "alpes-nord-colle-del-nivolet",
+"name": "Colle del Nivolet",
+"ref": "alt. 2612 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2612,
+"point": [
+45.47921,
+7.142321
+]
+},
+{
+"id": "alpes-nord-col-du-grand-saint-bernard",
+"name": "Col du Grand Saint-Bernard",
+"ref": "alt. 2469 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2469,
+"point": [
+45.869053,
+7.170409
+]
+},
+{
+"id": "alpes-nord-col-de-la-loze",
+"name": "Col de la Loze",
+"ref": "alt. 2304 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2304,
+"point": [
+45.407619,
+6.602645
+]
+},
+{
+"id": "alpes-nord-col-du-petit-saint-bernard",
+"name": "Col du Petit-Saint-Bernard",
+"ref": "alt. 2188 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2188,
+"point": [
+45.679249,
+6.88294
+]
+},
+{
+"id": "alpes-nord-colle-delle-finestre",
+"name": "Colle delle Finestre",
+"ref": "alt. 2176 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2176,
+"point": [
+45.072031,
+7.053339
+]
+},
+{
+"id": "alpes-nord-col-du-sabot",
+"name": "Col du Sabot",
+"ref": "alt. 2130 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2130,
+"point": [
+45.190585,
+6.109114
+]
+},
+{
+"id": "alpes-nord-col-du-mont-cenis",
+"name": "Col du Mont Cenis",
+"ref": "alt. 2083 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2083,
+"point": [
+45.259828,
+6.900884
+]
+},
+{
+"id": "alpes-nord-col-de-la-croix-de-fer",
+"name": "Col de la Croix-de-Fer",
+"ref": "alt. 2067 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2067,
+"point": [
+45.22749,
+6.203331
+]
+},
+{
+"id": "alpes-nord-col-du-lautaret",
+"name": "Col du Lautaret",
+"ref": "alt. 2058 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 2058,
+"point": [
+45.035231,
+6.405109
+]
+},
+{
+"id": "alpes-nord-col-de-sarenne",
+"name": "Col de Sarenne",
+"ref": "alt. 1999 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 1999,
+"point": [
+45.08753,
+6.149057
+]
+},
+{
+"id": "alpes-nord-col-de-la-madeleine",
+"name": "Col de la Madeleine",
+"ref": "alt. 1993 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 1993,
+"point": [
+45.434952,
+6.375522
+]
+},
+{
+"id": "alpes-nord-col-du-joly",
+"name": "Col du Joly",
+"ref": "alt. 1989 m",
+"area": "Alpes du Nord",
+"type": "col",
+"ele": 1989,
+"point": [
+45.783917,
+6.674014
+]
+}
+]

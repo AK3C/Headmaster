@@ -5252,6 +5252,265 @@ function recoitFichier(req, dest, max) {
   });
 }
 
+/* Un magasin de moto n'est pas l'autre : une concession de marque, une enseigne
+ * d'equipement et un garage de quartier ne rendent pas le meme service. Les concessions
+ * portent la couleur et les initiales de leur marque — pas son logo, qui est une marque
+ * deposee et serait de toute facon illisible dans vingt pixels. */
+// L'ordre de cette liste ne decide rien (voir `classeMoto`) : c'est la POSITION du
+// mot-cle dans le texte qui tranche.
+const MARQUES_MOTO = [
+  ['harley-davidson','harley'], ['harley davidson','harley'], ['harley','harley'],
+  ['royal enfield','enfield'], ['enfield','enfield'],
+  ['moto guzzi','guzzi'], ['guzzi','guzzi'], ['mv agusta','mv'], ['agusta','mv'],
+  ['bmw motorrad','bmw'], ['motorrad','bmw'], ['bmw','bmw'],
+  ['husqvarna','husqvarna'], ['kawasaki','kawasaki'], ['triumph','triumph'],
+  ['yamaha','yamaha'], ['honda','honda'], ['suzuki','suzuki'], ['ducati','ducati'],
+  ['aprilia','aprilia'], ['vespa','vespa'], ['piaggio','piaggio'], ['indian','indian'],
+  ['benelli','benelli'], ['cf moto','cfmoto'], ['cfmoto','cfmoto'], ['zontes','zontes'],
+  ['voge','voge'], ['ktm','ktm'],
+];
+
+/* Deux tiers des magasins n'ont aucun tag `brand` : la marque n'est souvent que dans le
+ * nom. Et quand `brand` existe il n'est pas normalise (« Yamaha Motor France ») ni
+ * unique (« KTM; Triumph »). On cherche donc le mot-cle A L'INTERIEUR des champs utiles.
+ *
+ * Deux regles de depart, apprises sur « KTM Joinville » (brand « KTM; Triumph »), qui
+ * s'affichait en Triumph :
+ *   - les champs sont lus l'un apres l'autre, `name` EN TETE : le nom est ce qui est
+ *     ecrit sur la facade, il prime sur `brand` ;
+ *   - a l'interieur d'un champ on retient le mot-cle le plus a GAUCHE, pas le premier
+ *     de notre liste — sinon l'ordre arbitraire d'un tableau de code decidait de
+ *     l'enseigne d'un magasin, et sur un multimarque il tombait au hasard. A egalite de
+ *     position, le plus long gagne (« bmw motorrad » avant « bmw »).
+ * Doit rester identique a `classe_moto` de `app-moto/maquette/build_lieux.py` : c'est
+ * le moissonneur qui classe les lieux du fonds, celle-ci ne sert qu'au repli Overpass. */
+function classeMoto(t) {
+  const champs = ['name', 'brand', 'operator', 'official_name']
+    .map((k) => String(t[k] || '').toLowerCase());
+  if (champs.some((c) => c.includes('dafy'))) return 'dafy';
+  for (const champ of champs) {
+    let best = null;
+    for (const [mot, cle] of MARQUES_MOTO) {
+      const i = champ.indexOf(mot);
+      if (i < 0) continue;
+      if (!best || i < best[0] || (i === best[0] && mot.length > best[1])) best = [i, mot.length, cle];
+    }
+    if (best) return 'concess:' + best[2];
+  }
+  return 'moto';
+}
+
+/* LE FONDS LOCAL DE LIEUX.
+ *
+ * Interroger Overpass a chaque deplacement de carte etait lent (10 a 60 s) et fragile :
+ * des zones entieres restaient vides parce que l'instance publique repondait 504 au
+ * mauvais moment. On moissonne donc la France une fois pour toutes (voir
+ * `app-moto/maquette/build_lieux.py`, une cellule d'un degre par fichier) et on filtre
+ * ici en memoire. Plus aucun appel reseau a l'usage : l'affichage est immediat.
+ *
+ * Le fonds se recharge tout seul quand le moissonneur depose de nouvelles cellules. */
+const LIEUX_DIR = path.join(SKILL_DIR, 'cache-lieux');
+const LIEUX_LAT0 = 41.0, LIEUX_LON0 = -5.5;      // origine EXACTE du moissonneur
+let lieuxParCellule = null, lieuxVu = 0;
+
+/* ATTENTION a la grille : le moissonneur part de 41,0 en latitude mais de -5,5 en
+ * longitude, donc ses cellules tombent sur des demis en longitude (… 0,5 ; 1,5 ; 2,5 …).
+ * Calculer la cle avec un simple `floor` des deux cotes ne tombait jamais juste : le
+ * fonds n'etait jamais reconnu et chaque affichage repartait vers Overpass. */
+const cleCellule = (lat, lon) =>
+  (Math.floor(lat - LIEUX_LAT0) + LIEUX_LAT0).toFixed(1) + '_'
+  + (Math.floor(lon - LIEUX_LON0) + LIEUX_LON0).toFixed(1);
+
+function cellulesDuCadre(s, w, n, e) {
+  const out = [];
+  for (let y = Math.floor(s - LIEUX_LAT0); y <= Math.floor(n - LIEUX_LAT0); y++) {
+    for (let x = Math.floor(w - LIEUX_LON0); x <= Math.floor(e - LIEUX_LON0); x++) {
+      out.push((y + LIEUX_LAT0).toFixed(1) + '_' + (x + LIEUX_LON0).toFixed(1));
+    }
+  }
+  return out;
+}
+
+/* Le fonds est indexe PAR CELLULE et non mis a plat : une requete ne lit alors que les
+ * une a quatre cellules du cadre, pas les trois cent mille lieux de France. */
+function chargeLieux() {
+  const maintenant = Date.now();
+  if (lieuxParCellule && maintenant - lieuxVu < 60000) return;
+  lieuxVu = maintenant;
+  const index = new Map();
+  try {
+    for (const f of fs.readdirSync(LIEUX_DIR)) {
+      if (!f.endsWith('.json')) continue;
+      try { index.set(f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(LIEUX_DIR, f), 'utf8'))); }
+      catch (e) { /* cellule en cours d'ecriture */ }
+    }
+  } catch (e) { /* pas encore de fonds */ }
+  lieuxParCellule = index;
+}
+
+/* Reprise de Pacenotes : un service lent ne doit bloquer personne.
+ *
+ * L'endpoint des lieux attendait jusqu'a trois minutes qu'Overpass veuille bien
+ * repondre, en gardant la connexion du telephone ouverte. Mieux vaut rendre ce qu'on a
+ * tout de suite : la carte s'affiche, et la prochaine requete retentera. */
+function avecDelai(promesse, ms, defaut, quoi) {
+  let minuteur;
+  return Promise.race([
+    promesse.finally(() => clearTimeout(minuteur)),
+    new Promise((ok) => {
+      minuteur = setTimeout(() => {
+        console.warn(`${quoi} : delai de ${ms / 1000} s depasse, on s'en passe`);
+        ok(defaut);
+      }, ms);
+    }),
+  ]);
+}
+
+/* CORRECTIONS DE CONCESSIONS.
+ *
+ * OpenStreetMap ne sait pas tout : a Montlhery, les deux seuls magasins de moto
+ * recenses portent `brand=Indian Motorcycle` pour l'un et aucun tag de marque pour
+ * l'autre — les concessions Kawasaki et Triumph n'y figurent nulle part. Aucun
+ * classement, aussi fin soit-il, ne peut deviner ce qui n'est pas dans la donnee.
+ *
+ * D'ou ce fichier de corrections, applique A LA LECTURE : rattacher une marque ou
+ * ajouter un magasin ne demande pas de remoissonner, le fichier est relu chaque minute.
+ * Il accepte PLUSIEURS marques par magasin — un multimarque est la regle, pas
+ * l'exception : la premiere donne la pastille, les autres s'ecrivent dans le nom. */
+const CORRECTIONS_FILE = path.join(SKILL_DIR, 'public', 'moto', 'corrections-marques.json');
+let corrections = null, correctionsVu = 0;
+
+function chargeCorrections() {
+  if (corrections && Date.now() - correctionsVu < 60000) return corrections;
+  correctionsVu = Date.now();
+  try { corrections = JSON.parse(fs.readFileSync(CORRECTIONS_FILE, 'utf8')); }
+  catch (e) { corrections = { corrige: [], ajoute: [] }; }
+  return corrections;
+}
+
+const metres = (aLat, aLon, bLat, bLon) =>
+  Math.hypot((aLat - bLat) * 111320,
+             (aLon - bLon) * 111320 * Math.cos((aLat * Math.PI) / 180));
+
+function nomMarque(cles) {
+  const jolis = { honda: 'Honda', yamaha: 'Yamaha', suzuki: 'Suzuki', kawasaki: 'Kawasaki',
+    bmw: 'BMW', ducati: 'Ducati', ktm: 'KTM', triumph: 'Triumph', harley: 'Harley-Davidson',
+    aprilia: 'Aprilia', piaggio: 'Piaggio', guzzi: 'Moto Guzzi', enfield: 'Royal Enfield',
+    husqvarna: 'Husqvarna', mv: 'MV Agusta', benelli: 'Benelli', indian: 'Indian',
+    zontes: 'Zontes', cfmoto: 'CFMoto', voge: 'Voge', vespa: 'Vespa' };
+  return cles.map((c) => jolis[c] || c).join(', ');
+}
+
+function appliqueCorrections(liste, s, w, n, e) {
+  const c = chargeCorrections();
+  const out = liste.slice();
+  for (const r of c.corrige || []) {
+    if (!r.marques || !r.marques.length || !r.pres) continue;
+    const [la, lo] = r.pres;
+    const rayon = r.rayon || 1000;
+    for (const x of out) {
+      if (r.nom && !String(x.n || '').toLowerCase().includes(String(r.nom).toLowerCase())) continue;
+      if (metres(x.lat, x.lon, la, lo) > rayon) continue;
+      x.g = 'concess';
+      x.b = r.marques[0];
+      x.ico = 'ico-concess-' + r.marques[0];
+      x.n = String(x.n || '').replace(/\s+—.*$/, '') + ' — ' + nomMarque(r.marques);
+    }
+  }
+  for (const a of c.ajoute || []) {
+    if (!a.marques || !a.marques.length) continue;
+    if (a.lat < s || a.lat > n || a.lon < w || a.lon > e) continue;
+    out.push({ g: 'concess', b: a.marques[0], ico: 'ico-concess-' + a.marques[0],
+               n: (a.n || nomMarque(a.marques)) + (a.marques.length > 1 ? ' — ' + nomMarque(a.marques) : ''),
+               lat: a.lat, lon: a.lon, _s: 0 });
+  }
+  return out;
+}
+
+// On sert le fonds des qu'UNE cellule du cadre existe : exiger la couverture complete
+// revenait a n'avoir rien du tout tant que les 176 cellules n'etaient pas moissonnees.
+function fondsCouvre(s, w, n, e) {
+  if (!lieuxParCellule || !lieuxParCellule.size) return false;
+  return cellulesDuCadre(s, w, n, e).some((c) => lieuxParCellule.has(c));
+}
+
+function lieuxDuCadre(s, w, n, e) {
+  const out = [];
+  for (const c of cellulesDuCadre(s, w, n, e)) {
+    const l = lieuxParCellule.get(c);
+    if (!l) continue;
+    for (const x of l) {
+      if (x.lat >= s && x.lat <= n && x.lon >= w && x.lon <= e) out.push(x);
+    }
+  }
+  return out;
+}
+
+/* LES POINTS DE VUE — comment on choisit, et pourquoi on en garde moins.
+ *
+ * La premiere version ne choisissait rien : tout `tourism=viewpoint` d'OSM atterrissait
+ * sur la carte. Resultat, onze pastilles dans une seule vue, toutes nommees « Point de
+ * vue », dont des bancs face a un etang et des trouees en foret.
+ *
+ * On les note donc sur ce que la base sait d'eux. Un point de vue que quelqu'un a pris la
+ * peine de nommer, d'orienter, ou de relier a une fiche Wikipedia, est presque toujours
+ * celui qui vaut l'arret ; un noeud nu pose sans un tag ne l'est presque jamais. */
+function noteVue(t) {
+  let n = 0;
+  if (t.name) n += 2;                                   // quelqu'un l'a juge digne d'un nom
+  if (t.wikidata || t.wikipedia) n += 2;                // il existe hors d'OSM
+  if (t.viewpoint === 'panorama' || t.panorama === 'yes') n += 1.5;
+  if (t.direction) n += 0.6;                            // on sait ou ca regarde
+  if (t.ele) n += 0.5;                                  // altitude : souvent un belvedere
+  if (t.image || t.wikimedia_commons) n += 0.8;
+  if (t.tourism === 'attraction' || t.man_made === 'tower') n += 1;
+  if (t.access === 'private' || t.access === 'no') n -= 3;   // inatteignable
+  return n;
+}
+
+/* Deux filtres, decides sur mesure (echantillon de 200 points de vue, distance a la
+ * route calculee par Valhalla) :
+ *
+ *  - la NOTE : au moins un tag utile. Sur 8 000 points de vue moissonnes, plus de la
+ *    moitie n'en portent aucun — ni nom, ni direction, ni altitude, ni photo. Ce filtre
+ *    seul enleve 62 % ;
+ *  - l'ACCES : a moins de 150 m d'une route carrossable (champ `r`). Il n'enleve que
+ *    18 % de plus — la mediane est a 23 m, les points de vue d'OSM sont massivement en
+ *    bord de route — mais il ecarte les belvederes de randonnee, inatteignables en moto.
+ *
+ * Ensemble : -69 %. L'eclaircie a 400 m reste, elle supprime les doublons purs. Le
+ * plafond de 35 % qui coupait entre egaux a disparu : le tri se fait desormais sur des
+ * criteres, plus sur un rang.
+ *
+ * Un point de vue dont la distance a la route n'est pas encore mesuree est GARDE : on ne
+ * cache pas ce qu'on n'a pas verifie. */
+const VUE_NOTE_MIN = 0.5;
+const VUE_ROUTE_MAX = 150;
+
+const sansNote = (x) => ({ g: x.g, n: x.n, lat: x.lat, lon: x.lon,
+                           ico: x.ico || ('ico-' + x.g), b: x.b || undefined });
+
+function trieVues(liste) {
+  const vues = liste.filter((x) => x.g === 'vue');
+  const reste = liste.filter((x) => x.g !== 'vue');
+  if (!vues.length) return liste.map(sansNote);
+
+  const retenus = vues.filter((v) => (v._s || 0) >= VUE_NOTE_MIN
+    && (v.r === undefined || v.r === null || v.r <= VUE_ROUTE_MAX));
+  retenus.sort((a, b) => (b._s || 0) - (a._s || 0));
+
+  const gardes = [];
+  for (const v of retenus) {
+    const proche = gardes.some((g) => {
+      const dy = (g.lat - v.lat) * 111320;
+      const dx = (g.lon - v.lon) * 111320 * Math.cos((v.lat * Math.PI) / 180);
+      return Math.hypot(dx, dy) < 400;
+    });
+    if (!proche) gardes.push(v);
+  }
+  return reste.concat(gardes).map(sansNote);
+}
+
 const JEU_TYPES = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -5306,6 +5565,382 @@ async function handle(req, res, url) {
         JSON.stringify(body).slice(0, 400000));
     } catch {}
     return send(res, 200, JSON.stringify({ ok: true }), { 'content-type': 'application/json' });
+  }
+
+  /* VIRAGES — l'app de navigation moto, servie a `/moto`. Meme regime que l'arcade :
+   * une page autonome qu'on pose sur l'ecran d'accueil, servie AVANT le controle du
+   * token (elle ne fait que dessiner), tout ce qui touche au reseau passant par
+   * `/moto/api/`. Ces routes-la sont des PROXYS vers des services publics (Valhalla
+   * pour le routage, Nominatim pour la recherche) : les passer par le serveur evite
+   * trois ennuis d'un coup — le CORS, l'en-tete `User-Agent` que Nominatim exige, et
+   * le fait que le service worker ne peut mettre en cache que notre propre origine. */
+  const MOTO_TYPES = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.png': 'image/png', '.svg': 'image/svg+xml',
+  };
+  if (req.method === 'GET' && (p === '/moto' || p === '/moto/')) {
+    const f = path.join(SKILL_DIR, 'public', 'moto', 'index.html');
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
+    });
+  }
+  if (req.method === 'GET' && /^\/moto\/[a-z0-9._-]+$/i.test(p) && !p.includes('..')) {
+    const dossier = path.join(SKILL_DIR, 'public', 'moto');
+    const f = path.join(dossier, p.slice('/moto/'.length));
+    if (!f.startsWith(dossier + path.sep)) return send(res, 400, { error: 'chemin hors du dossier' });
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'piece absente' });
+    const ext = path.extname(f).toLowerCase();
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': MOTO_TYPES[ext] || 'application/octet-stream',
+      // maplibre ne bouge qu'a une montee de version ; nos sources changent tout le temps.
+      'cache-control': /maplibre|icon-/.test(f) ? 'public, max-age=604800' : 'no-cache',
+    });
+  }
+  if (p.startsWith('/moto/api/')) {
+    const amont = {
+      '/moto/api/route': 'https://valhalla1.openstreetmap.de/route',
+      '/moto/api/trace': 'https://valhalla1.openstreetmap.de/trace_attributes',
+    }[p];
+    try {
+      if (amont && req.method === 'POST') {
+        // readBody rend un OBJET deja analyse : le repasser tel quel a fetch
+        // enverrait la chaine « [object Object] », et Valhalla repond 400.
+        const corps = await readBody(req);
+        const r = await fetch(amont, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'user-agent': 'virages-perso/1.0' },
+          body: JSON.stringify(corps),
+        });
+        const txt = await r.text();
+        return send(res, r.status, txt, { 'content-type': 'application/json; charset=utf-8' });
+      }
+      /* LE MODE VIRAGES.
+       *
+       * Un routeur ne sait pas chercher des virages, et le simple fait d'interdire les
+       * voies rapides ne suffit pas : sur 40 km de banlieue, « sans autoroute » et
+       * « sinueux » rendent le meme trace. Mesure faite, toutes les variantes laterales
+       * retombaient entre 3,3 et 3,5 de sinuosite — le detour rallonge sans rien ajouter.
+       *
+       * Ce qu'il faut, c'est aller chercher les BONNES ROUTES du couloir et passer par
+       * elles. Cette route-ci rend ce classement : Overpass dans un couloir autour du
+       * trace de base, recollage des troncons OSM par numero (une departementale sort en
+       * vingt morceaux), mesure, puis tri sur la longueur reellement en virage.
+       * C'est long (~30 s) et lourd (plusieurs Mo) : mis en cache par trace. */
+      if (p === '/moto/api/curvy' && req.method === 'POST') {
+        const corps = await readBody(req);
+        const pts = corps.points;            // [[lon,lat], ...] deja simplifie par le client
+        if (!Array.isArray(pts) || pts.length < 2) return send(res, 400, { error: 'trace manquant' });
+        const rayon = Math.min(Math.max(Number(corps.rayon) || 4000, 1000), 8000);
+        const cle = require('crypto').createHash('md5')
+          .update(rayon + '|' + pts.map((q) => q[0].toFixed(3) + ',' + q[1].toFixed(3)).join(';'))
+          .digest('hex').slice(0, 16);
+        const dossier = path.join(SKILL_DIR, 'cache-poi');
+        fs.mkdirSync(dossier, { recursive: true });
+        const fichier = path.join(dossier, 'curvy-' + cle + '.json');
+        if (fs.existsSync(fichier) && Date.now() - fs.statSync(fichier).mtimeMs < 30 * 864e5) {
+          return send(res, 200, fs.readFileSync(fichier), { 'content-type': 'application/json' });
+        }
+        const autour = pts.map((q) => q[1].toFixed(4) + ',' + q[0].toFixed(4)).join(',');
+        const q = `[out:json][timeout:120];way(around:${rayon},${autour})`
+          + `["highway"~"^(secondary|tertiary|unclassified)$"];out geom;`;
+        /* PIEGE : overpass.osm.ch repond vite et rend du JSON valide, mais ne sert
+         * qu'un extrait SUISSE — avec lui, « aucun lieu » en France sans la moindre
+         * erreur. Un miroir qui repond n'est pas un miroir qui couvre. */
+        const eps = ['https://overpass.kumi.systems/api/interpreter',
+                     'https://overpass-api.de/api/interpreter',
+                     'https://overpass.private.coffee/api/interpreter'];
+        let brut = null;
+        for (const ep of eps) {
+          try {
+            const r = await fetch(ep, {
+              method: 'POST',
+              headers: { 'content-type': 'application/x-www-form-urlencoded',
+                         'user-agent': 'virages-perso/1.0' },
+              body: 'data=' + encodeURIComponent(q),
+              signal: AbortSignal.timeout(150000),
+            });
+            if (r.ok) { brut = await r.json(); break; }
+          } catch (e) { /* miroir suivant */ }
+        }
+        if (!brut) {
+          if (fs.existsSync(fichier)) return send(res, 200, fs.readFileSync(fichier), { 'content-type': 'application/json' });
+          return send(res, 200, []);
+        }
+        const Fusion = require(path.join(SKILL_DIR, 'public', 'moto', 'fusion.js'));
+        const liste = Fusion.candidats(brut.elements || []).slice(0, 40);
+        const json = JSON.stringify(liste);
+        fs.writeFileSync(fichier, json);
+        return send(res, 200, json, { 'content-type': 'application/json' });
+      }
+
+      /* Les lieux affiches sur la carte : points de vue, plans d'eau nommes, grands
+       * ponts, garages et parkings moto, stations. Overpass est lent et partage, donc
+       * la reponse est mise en cache sur disque par cadre arrondi : se promener sur la
+       * carte ne doit pas declencher une requete par pixel. */
+      if (p === '/moto/api/poi' && req.method === 'GET') {
+        const n = (k) => Number(url.searchParams.get(k));
+        const s0 = n('s'), w0 = n('w'), n0 = n('n'), e0 = n('e');
+        if (![s0, w0, n0, e0].every(Number.isFinite)) return send(res, 400, { error: 'cadre invalide' });
+        // (le garde-fou « cadre trop large » ne vaut que pour la requete en direct : il
+        // est applique plus bas, juste avant Overpass. Sur le fonds local, lire deux
+        // cellules coute une milliseconde — et c'est lui qui vidait la carte des qu'on
+        // s'eloignait un peu.)
+        /* Grille de ~2 km, arrondie VERS L'EXTERIEUR. Avec un simple `round`, un cadre
+         * serre (zoom 15 : 0,005 deg de cote) retombait sur s == n : Overpass recevait
+         * une boite vide et rendait zero lieu. On ne voyait donc aucun lieu des qu'on
+         * zoomait — exactement quand ils servent. */
+        /* Grille de ~11 km. Elle etait a 2 km : un cadre de telephone en couvre une
+         * quinzaine, donc le moindre deplacement fabriquait une nouvelle cle et une
+         * nouvelle requete. Overpass est un service communautaire — c'est ce flot qui
+         * nous faisait jeter, pas le poids des requetes. Large, on prefetche le voisinage
+         * et un panoramique de 10 km ne coute plus rien. */
+        const bas = (x) => Math.floor(x * 10) / 10, haut = (x) => Math.ceil(x * 10) / 10;
+        const r2 = (x) => x;                      // garde la lisibilite des lignes suivantes
+        const S2 = bas(s0), W2 = bas(w0), N2 = haut(n0), E2 = haut(e0);
+        const cle = [S2, W2, N2, E2].join('_');
+        const dossier = path.join(SKILL_DIR, 'cache-poi');
+        fs.mkdirSync(dossier, { recursive: true });
+        const fichier = path.join(dossier, cle + '.json');
+        /* D'abord le fonds local : s'il couvre le cadre, on repond sans toucher au
+         * reseau — c'est ce qui rend l'affichage instantane.
+         *
+         * Et AVANT le cache de reponses, pas apres. Ce cache a sept jours de duree de
+         * vie : place devant, il figeait autour de Paris une vieille reponse Overpass
+         * d'avant le fonds — 375 lieux au lieu de 2 900, aucune concession reconnue,
+         * aucun filtre de vues. On servait ce fossile pendant une semaine alors que le
+         * fonds repond en dix millisecondes. Le cache ne protege donc plus que l'appel
+         * reseau, qui est la seule chose couteuse. */
+        chargeLieux();
+        if (fondsCouvre(s0, w0, n0, e0)) {
+          /* Les parkings 2RM ne sont plus affiches : les laisser dans la reponse, c'etait
+           * les deux tiers du poids transmis pour rien — et c'est ce poids qui faisait
+           * attendre quand on se deplace loin. */
+          let dedans = lieuxDuCadre(s0, w0, n0, e0)
+            .filter((x) => x.g !== 'parking')
+            .map((x) => Object.assign({ _s: x.s || 0 }, x));
+          /* Plafond : sur une vue large on renverrait des dizaines de milliers de points
+           * que la carte jetterait de toute facon faute de place. On garde d'abord ce qui
+           * se voit de loin (vues, eau, ponts, concessions), les parkings en dernier. */
+          const PLAFOND = 4000;
+          if (dedans.length > PLAFOND) {
+            const rang = { vue: 0, eau: 1, pont: 1, concess: 2, dafy: 2, moto: 3, essence: 4 };
+            dedans.sort((a, b) => (rang[a.g] ?? 9) - (rang[b.g] ?? 9) || (b._s || 0) - (a._s || 0));
+            dedans = dedans.slice(0, PLAFOND);
+          }
+          return send(res, 200, trieVues(appliqueCorrections(dedans, s0, w0, n0, e0)),
+                      { 'content-type': 'application/json' });
+        }
+
+        // Hors du fonds seulement : la reponse d'Overpass, elle, merite d'etre gardee.
+        if (fs.existsSync(fichier) && Date.now() - fs.statSync(fichier).mtimeMs < 7 * 864e5) {
+          return send(res, 200, fs.readFileSync(fichier), { 'content-type': 'application/json' });
+        }
+
+        // Au-dela, Overpass mettrait une minute pour un resultat illisible.
+        if ((n0 - s0) > 0.7 || (e0 - w0) > 0.9) return send(res, 200, []);
+
+        const bb = `${S2},${W2},${N2},${E2}`;
+        const q = `[out:json][timeout:40];(
+          nwr(${bb})["tourism"="viewpoint"];
+          nwr(${bb})["shop"~"^(motorcycle|motorcycle_repair|motorcycle_parts)$"];
+          nwr(${bb})["amenity"="motorcycle_parking"];
+          nwr(${bb})["amenity"="fuel"]["fuel:octane_98"!="no"];
+          way(${bb})["natural"="water"]["name"];
+          way(${bb})["man_made"="bridge"];
+        );out tags center bb 400;`;
+        /* PIEGE : overpass.osm.ch repond vite et rend du JSON valide, mais ne sert
+         * qu'un extrait SUISSE — avec lui, « aucun lieu » en France sans la moindre
+         * erreur. Un miroir qui repond n'est pas un miroir qui couvre. */
+        const eps = ['https://overpass.kumi.systems/api/interpreter',
+                     'https://overpass-api.de/api/interpreter',
+                     'https://overpass.private.coffee/api/interpreter'];
+        let brut = null;
+        for (const ep of eps) {
+          try {
+            // Overpass est parfois sature : sans delai de garde, l'app attendrait
+            // indefiniment des lieux qui ne sont qu'un bonus.
+            const r = await avecDelai(fetch(ep, {
+              method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded',
+                                         'user-agent': 'virages-perso/1.0' },
+              body: 'data=' + encodeURIComponent(q),
+              signal: AbortSignal.timeout(25000),
+            }), 25000, null, 'lieux en direct');
+            if (r && r.ok) { brut = await r.json(); break; }
+          } catch (e) { /* on essaie le miroir suivant */ }
+        }
+        /* Overpass est un service communautaire : il refuse du monde aux heures pleines.
+         * Plutot qu'une carte vide, on ressert le cache meme perime — des points de vue
+         * vieux d'un mois valent mieux que rien, ils ne bougent pas. */
+        if (!brut) {
+          if (fs.existsSync(fichier)) {
+            return send(res, 200, fs.readFileSync(fichier), { 'content-type': 'application/json' });
+          }
+          // 503 et non « zero lieu » : une carte vide par echec reseau ressemble trait
+          // pour trait a une carte vide parce qu'il n'y a rien, et on cherche le bug
+          // du mauvais cote pendant une heure.
+          return send(res, 503, { error: 'service OSM saturé' });
+        }
+        const vus = new Set();
+        const liste = [];
+        for (const el of brut.elements || []) {
+          const t = el.tags || {};
+          /* Piege Overpass : demander `bb` fait disparaitre `center` de la reponse.
+           * On recalcule donc le centre a partir du cadre, sans quoi toutes les surfaces
+           * (lacs, ponts) sont silencieusement jetees. */
+          const b = el.bounds;
+          const c = el.center || (b ? { lat: (b.minlat + b.maxlat) / 2,
+                                        lon: (b.minlon + b.maxlon) / 2 } : el);
+          if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+          let genre = null;
+          if (t.tourism === 'viewpoint') genre = 'vue';
+          else if (t.natural === 'water') genre = 'eau';
+          else if (t.man_made === 'bridge' || t.bridge === 'yes') genre = 'pont';
+          else if (String(t.shop || '').startsWith('motorcycle')) genre = classeMoto(t);
+          else if (t.amenity === 'motorcycle_parking') continue;   // non affiche
+          else if (t.amenity === 'fuel') genre = 'essence';   // SP98 uniquement, filtre dans la requete
+          if (!genre) continue;
+          /* Taille minimale, sinon la carte se couvre de mares et de ponceaux : on veut
+           * « le lac » et « le grand pont », pas chaque bassin d'orage. Le cadre rendu
+           * par Overpass (`bb`) suffit a trancher — 250 m pour l'eau, 120 m pour un pont. */
+          if (genre === 'eau' || genre === 'pont') {
+            if (!b) continue;
+            const m = (b.maxlat - b.minlat) * 111320;
+            const mx = (b.maxlon - b.minlon) * 111320 * Math.cos(b.minlat * Math.PI / 180);
+            const taille = Math.max(m, mx);
+            if (genre === 'eau' && taille < 250) continue;
+            if (genre === 'pont' && taille < 120) continue;
+          }
+          let marque = null;
+          if (genre.startsWith('concess:')) { marque = genre.slice(8); genre = 'concess'; }
+          const nom = t.name || { vue: 'Point de vue', essence: 'Station SP98',
+                                  moto: 'Garage moto', pont: 'Pont', eau: 'Plan d\'eau',
+                                  parking: 'Parking 2RM', dafy: 'Dafy Moto',
+                                  concess: 'Concession' }[genre];
+          const k = genre + '|' + nom + '|' + c.lat.toFixed(3) + '|' + c.lon.toFixed(3);
+          if (vus.has(k)) continue;
+          vus.add(k);
+          liste.push({ g: genre, n: nom, lat: c.lat, lon: c.lon });
+        }
+        const json = JSON.stringify(trieVues(liste));
+        // Un resultat vide n'est pas une reponse : on ne le grave pas pour sept jours.
+        if (liste.length) fs.writeFileSync(fichier, json);
+        return send(res, 200, json, { 'content-type': 'application/json' });
+      }
+      /* Nom du point touche sur la carte. La FINESSE depend du zoom : de loin, pointer
+       * un pixel ne designe pas une rue mais une region — on rend donc la commune.
+       * De pres, on rend la voie, parce que c'est elle qu'on vise. Sans ce reglage,
+       * un appui a l'echelle d'un departement baptisait l'etape d'un nom de chemin
+       * forestier tombe au hasard sous le doigt. */
+      /* PHOTO D'UN POINT DE VUE.
+       *
+       * Les tags `image` d'OSM sont inutilisables : quatorze points de vue sur six mille
+       * en portent un. Wikimedia Commons, lui, publie des photos GEOLOCALISEES, et la
+       * recherche par coordonnees en trouve pour environ trois points de vue sur quatre
+       * (mesure sur un echantillon de seize).
+       *
+       * Reserve a dire a l'utilisateur : une photo PRES du point n'est pas une photo
+       * DEPUIS le point. On peut tomber sur le panneau du belvedere plutot que sur le
+       * panorama — d'ou la distance affichee a cote de la source.
+       *
+       * Mise en cache sur disque : une photo ne bouge pas, et Commons rend des 429 des
+       * qu'on insiste. */
+      if (p === '/moto/api/photo' && req.method === 'GET') {
+        const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return send(res, 400, { error: 'point invalide' });
+        const dossier = path.join(SKILL_DIR, 'cache-photos');
+        fs.mkdirSync(dossier, { recursive: true });
+        const cle = lat.toFixed(4) + '_' + lon.toFixed(4) + '.json';
+        const fichier = path.join(dossier, cle);
+        if (fs.existsSync(fichier)) {
+          return send(res, 200, fs.readFileSync(fichier), { 'content-type': 'application/json' });
+        }
+        const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json'
+          + '&generator=geosearch&ggscoord=' + lat + '%7C' + lon
+          + '&ggsradius=250&ggslimit=10&ggsnamespace=6'
+          + '&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=360';
+        let j = null;
+        try {
+          const r = await avecDelai(fetch(u, { headers: { 'user-agent': 'virages-perso/1.0 (usage personnel)' } }),
+                                    12000, null, 'photo Commons');
+          if (r && r.ok) j = await r.json();
+        } catch (e) { /* pas de photo : ce n'est pas une erreur */ }
+        const pages = Object.values((j && j.query && j.query.pages) || {});
+        const bons = pages
+          .filter((x) => x.imageinfo && x.imageinfo[0] && !/\.svg$/i.test(x.title))
+          .sort((a, b) => (a.index || 0) - (b.index || 0));
+        if (!bons.length) {
+          const vide = JSON.stringify({ photo: null });
+          fs.writeFileSync(fichier, vide);     // on grave aussi l'absence : inutile de redemander
+          return send(res, 200, vide, { 'content-type': 'application/json' });
+        }
+        const ii = bons[0].imageinfo[0];
+        const em = ii.extmetadata || {};
+        const nettoie = (v) => String(v || '').replace(/<[^>]*>/g, '').trim().slice(0, 70);
+        const rep = JSON.stringify({ photo: {
+          url: ii.thumburl || ii.url,
+          page: ii.descriptionurl || null,
+          titre: nettoie(bons[0].title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '')),
+          auteur: nettoie((em.Artist || {}).value),
+          licence: nettoie((em.LicenseShortName || {}).value) || 'Wikimedia Commons',
+        } });
+        fs.writeFileSync(fichier, rep);
+        return send(res, 200, rep, { 'content-type': 'application/json' });
+      }
+
+      if (p === '/moto/api/rev' && req.method === 'GET') {
+        const lon = Number(url.searchParams.get('lon')), lat = Number(url.searchParams.get('lat'));
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) return send(res, 400, { error: 'point invalide' });
+        const z = Math.min(Math.max(Number(url.searchParams.get('z')) || 16, 8), 18);
+        const brut = lat.toFixed(4) + ', ' + lon.toFixed(4);
+        const u = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${z}`
+          + `&accept-language=fr&lat=${lat}&lon=${lon}`;
+        let j = null;
+        try {
+          const r = await fetch(u, { headers: { 'user-agent': 'virages-perso/1.0 (usage personnel)' },
+                                     signal: AbortSignal.timeout(12000) });
+          if (r.ok) j = await r.json();
+        } catch (e) { /* on rendra les coordonnees */ }
+        if (!j) return send(res, 200, { name: brut, detail: '', precis: false });
+        const a = j.address || {};
+        const commune = a.city || a.town || a.village || a.municipality || a.hamlet || '';
+        // On rend aussi les coordonnees de l'objet trouve : quand on designe une commune,
+        // le marqueur doit se poser SUR la commune, pas la ou le doigt est tombe.
+        const lat2 = Number(j.lat), lon2 = Number(j.lon);
+        const centre = (Number.isFinite(lat2) && Number.isFinite(lon2)) ? { lat: lat2, lon: lon2 } : null;
+        if (z <= 13) {
+          const nom = commune || String(j.display_name || '').split(',')[0] || brut;
+          const ou = a.county || a.state || '';
+          return send(res, 200, { name: nom, detail: ou && ou !== nom ? ou : '',
+                                  precis: false, genre: 'commune', centre: centre });
+        }
+        const nom = a.road || commune || String(j.display_name || '').split(',')[0] || brut;
+        return send(res, 200, { name: nom, detail: commune && commune !== nom ? commune : '',
+                                precis: !!a.road, genre: a.road ? 'route' : 'lieu', centre: null });
+      }
+      if (p === '/moto/api/geo' && req.method === 'GET') {
+        const q = (url.searchParams.get('q') || '').slice(0, 120);
+        if (!q) return send(res, 400, { error: 'requete vide' });
+        // `viewbox` sans `bounded` : on PRIVILEGIE les environs sans s'y enfermer.
+        const lon = Number(url.searchParams.get('lon')), lat = Number(url.searchParams.get('lat'));
+        const near = Number.isFinite(lon) && Number.isFinite(lat)
+          ? `&viewbox=${lon - 1.2},${lat + 0.9},${lon + 1.2},${lat - 0.9}` : '';
+        const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8`
+          + `&accept-language=fr&countrycodes=fr&q=${encodeURIComponent(q)}${near}`;
+        const r = await fetch(u, { headers: { 'user-agent': 'virages-perso/1.0 (usage personnel)' } });
+        if (!r.ok) return send(res, r.status, { error: 'recherche indisponible' });
+        const liste = (await r.json()).map((x) => ({
+          name: String(x.display_name || '').split(',')[0],
+          detail: String(x.display_name || '').split(',').slice(1, 4).join(',').trim(),
+          lat: Number(x.lat), lon: Number(x.lon),
+        }));
+        return send(res, 200, liste);
+      }
+      return send(res, 404, { error: 'route inconnue' });
+    } catch (e) {
+      return send(res, 502, { error: String(e.message || e) });
+    }
   }
 
   /* LE DONJON MYSTERE vit dans `public/jeu/` et non dans la page : le rayon, le coeur
