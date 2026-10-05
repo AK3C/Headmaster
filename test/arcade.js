@@ -5202,9 +5202,23 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * qu'il voulait. Elle arrive donc en PARAMETRE de `djTroisPose` : `DJ_CHOIX`
      * appartient a l'ecran, et les regles ne lisent pas l'ecran.
      *
-     * TROIS VEDETTES, et la troisieme se garde meme vide : c'est tout son interet. */
-    ok('l ecran de selection a trois places, pas deux',
-      ctx.DJ_PLACES.join(','), ctx.DJ_PLACES.join(',') === '1,2,3');
+     * DEUX VEDETTES EN LOCAL, TROIS DANS LE SALON (5 octobre 2026). `DJ_PLACES` vaut
+     * `[1, 2, 3]` dans `donjon-rendu.js` — la troisieme vedette se choisit avant que son
+     * occupant arrive, et c'est tout son interet — mais `donjon-ecran.js` la ramene a
+     * `[1, 2]` : la partie locale vit dans la page, personne d'autre ne peut l'atteindre,
+     * et proposer de composer une place que rien ne peut tenir n'avait pas de sens. Ce
+     * banc charge l'arcade, donc il voit deux. */
+    ok('l ecran de selection LOCAL a deux places : la partie vit dans la page',
+      ctx.DJ_PLACES.join(','), '1,2');
+    /* ET LE SALON EN GARDE TROIS. On le lit dans la SOURCE du rendu, puisque l'ecran
+     * vient de l'ecraser dans ce contexte-ci : sans ce controle, ramener la grille a deux
+     * partout passerait inapercu et le troisieme joueur perdrait le choix de son
+     * Pokemon. */
+    ok('... et la grille du salon en garde trois',
+      (fs.readFileSync(path.join(__dirname, '..', 'public', 'jeu', 'donjon-rendu.js'), 'utf8')
+        .match(/var DJ_PLACES = \[[^\]]*\]/) || [''])[0],
+      /var DJ_PLACES = \[1, 2, 3\]/.test(fs.readFileSync(
+        path.join(__dirname, '..', 'public', 'jeu', 'donjon-rendu.js'), 'utf8')));
     {
       const e3 = ctx.djPose({ graine: 11, palier: 1, acteurs: [perso('pikachu', 5, 'joueur', 1)],
         journal: [], flottants: [], coups: [], traits: [], types: {}, recrues: {} }, 1);
@@ -9052,19 +9066,23 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ctx.djMenuOnglet('reglages');
     {
       const l = ctx.djReglages();
-      /* SIX LIGNES DEPUIS LA TROISIEME PLACE (1er octobre 2026), et QUITTER ferme
-       * toujours la marche en rouge : c'est la seule qui detruise quelque chose, elle
-       * doit rester la derniere qu'on lit. */
+      /* CINQ LIGNES, et QUITTER ferme la marche en rouge : c'est la seule qui detruise
+       * quelque chose, elle doit rester la derniere qu'on lit. */
       ok('les boutons du coin sont devenus des lignes, la derniere en rouge',
         l.map((r) => r.nom).join(' · '),
-        l.length === 6 && l[5].rouge === true && /QUITTER/.test(l[5].nom));
-      /* ET « 3 JOUEURS » DIT CE QU'ELLE COUTE. En local la partie vit dans la page :
-       * personne d'autre ne peut l'atteindre, une troisieme personne joue forcement par
-       * le salon. La ligne annonce donc le prix — la descente en cours s'arrete —
-       * plutot que de le faire decouvrir. */
-      ok('... et « 3 JOUEURS » annonce qu on passe en ligne',
-        (l.filter((r) => r.nom === '3 JOUEURS')[0] || {}).val,
-        /en ligne/.test((l.filter((r) => r.nom === '3 JOUEURS')[0] || {}).val || ''));
+        l.length === 5 && l[4].rouge === true && /QUITTER/.test(l[4].nom));
+      /* ET AUCUNE LIGNE NE MENE A UN AUTRE JEU (5 octobre 2026). Il y en a eu une,
+       * « 3 JOUEURS » : elle detruisait la descente en cours et chargeait `duo.html` dans
+       * un cadre — une AUTRE page, avec son menu, ses reglages et son chemin de retour.
+       * Antoine : « un bouton qui recharge la page et entre dans un mode different du
+       * 2 joueurs, avec plein de problemes ». Une cartouche = un jeu, et aucune ne se
+       * transforme en une autre au milieu d'une partie. Ce controle tient la
+       * SUPPRESSION : un reglage qui ferme la partie pour en ouvrir une autre est en
+       * trop, quel que soit son nom. */
+      ok('... et aucun reglage ne quitte ce jeu pour un autre',
+        l.map((r) => r.nom).filter((n) => /JOUEURS|LIGNE|SALON|TRIO/.test(n)).join(', ')
+          || 'aucun',
+        l.filter((r) => /3 JOUEURS|EN LIGNE|SALON|TRIO/.test(r.nom)).length === 0);
       ok('... et chacune dit son ETAT, ce qu un bouton a bascule ne faisait pas',
         l.map((r) => r.val).join(' | '),
         l.every((r) => typeof r.val === 'string' && r.val.length > 0));
@@ -9074,8 +9092,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'son : ' + son0 + ' -> ' + ctx.DJ_SON, ctx.DJ_SON === !son0);
       ctx.djReglages().find((r) => r.nom === 'SON').fait();
       const boite = el('djMenuC');
+      // UNE LIGNE PAR REGLAGE, et c'est `djReglages()` qui dit combien : les compter en
+      // dur ici reviendrait a payer deux fois chaque ligne ajoutee ou retiree.
       ok('... et le panneau pose bien une ligne par reglage',
-        boite.children.length + ' lignes', boite.children.length === 6);
+        boite.children.length + ' lignes pour ' + ctx.djReglages().length + ' reglages',
+        boite.children.length === ctx.djReglages().length);
     }
 
     // ------------------------------------------------ LA CARTE
