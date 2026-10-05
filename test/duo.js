@@ -2467,8 +2467,12 @@ function jsonAmont(chemin) {
      * compte — sans lui, l'histoire serait une fonction qui marche dans un `vm`. */
     const bulleDe = () => (vu.tour && vu.tour.bulle) || (vu.etage && vu.etage.bulle) || null;
     await jusqua('la scene d ouverture se pose au bourg en ligne', () => !!bulleDe(), 6000);
+    /* LA SCENE S'OUVRE SUR SA DIDASCALIE — personne ne la dit, elle raconte le decor — et
+     * elle voyage dans le bulletin comme une replique : meme boite, meme file, un `nom`
+     * vide en moins. C'est ce qui a permis d'ajouter la narration sans toucher au reseau. */
     ok('l histoire se joue EN LIGNE, et c est l arbitre qui la pousse',
-      (bulleDe() || {}).nom, 'CARAPUCE');
+      [(bulleDe() || {}).nom, /bourg/.test(((bulleDe() || {}).pages || [])[0] || '')],
+      ['', true]);
     /* ET ON TOURNE LES PAGES COMME UN JOUEUR. `DJ_BULLE_DELAI` vaut une MINUTE : le texte
      * n'avance tout seul que si personne ne touche l'ecran (c'est un filet, pas un
      * rythme). Un banc qui attend le fera donc en vain — il faut taper. */
@@ -2494,6 +2498,9 @@ function jsonAmont(chemin) {
     ok('... les trois voix parlent, l une apres l autre',
       dites.length >= 6
         && ['CARAPUCE', 'WUSHOURS', 'GOINFREX'].every((n) => dites.some((d) => d.startsWith(n))));
+    // ET LES DIDASCALIES AUSSI : elles arrivent sans nom, donc en « — » dans ce releve.
+    ok('... et les didascalies arrivent avec elles, sans personne pour les dire',
+      dites.filter((d) => d.startsWith(' — ')).length >= 2);
     /* LE NOM DU DONJON EST SUBSTITUE AVEC LE VRAI MONDE, pas avec une chaine en dur : la
      * replique porte `{donjon}` dans la table, et c'est `djDonjonNom` qui le remplit. */
     ok('... et la replique nomme le vrai donjon, pas un gabarit',

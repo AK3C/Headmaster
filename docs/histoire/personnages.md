@@ -18,7 +18,13 @@ donne donc quatre choses, et rien d'autre : **de quoi il parle**, **comment il p
 `public/jeu/donjon-histoire.js` porte les trois voix, douze repliques chacun, et le
 chapitre 1 les fait entendre l'une apres l'autre. Les repliques ci-dessous sont celles que
 cette fiche ecrit mot pour mot ; celles du code qui n'y figurent pas sont dans la meme
-voix, et **on en ajoute dans `DJ_VOIX`, jamais ailleurs**. Deux regles tombees de la mise
+voix, et **on en ajoute dans `DJ_VOIX`, jamais ailleurs**.
+
+**ET CE QU'ILS NE DISENT PAS SE RACONTE** : depuis le 5 octobre 2026 une scene peut porter
+des **didascalies** (`{ scene: '…' }`, voir [`README.md`](README.md)) — ce qu'on voit, ce
+qui a change hors champ, et ou aller ensuite. C'est a la narration de dire les gestes :
+faire commenter une action par un personnage qui vient de la subir, c'est lui preter la
+voix d'un narrateur, et les trois voix ci-dessous sont trop marquees pour ca. Deux regles tombees de la mise
 en oeuvre : une replique ne depasse pas **90 caracteres** (deux lignes de la bulle du
 telephone — le banc le verifie), et une replique se tire **sans hasard**
 (`djVoixReplique(espece, n)`), sinon les deux ecrans d'une partie a deux entendraient deux

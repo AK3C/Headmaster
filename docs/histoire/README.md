@@ -575,6 +575,26 @@ cotes — `djBoss`, `djPose` et `djSolde` n'ont pas ete dupliques.
   coup dans `djBullePose`, qui a deja une file : elle les sert l'une apres l'autre, et
   c'est le joueur qui avance a son rythme. Rien n'a ete ecrit cote dialogue — et comme la
   bulle VOYAGE deja dans le bulletin, le jeu a deux n'a rien coute.
+- **DES DIDASCALIES, ET ELLES NE SONT PAS UN ORNEMENT** (5 octobre 2026). Une ligne de pas
+  est soit `{ qui, texte }` — une REPLIQUE, avec nom et portrait — soit `{ scene }` — une
+  DIDASCALIE : personne ne parle, et la bulle passe en italique sur une encre plus froide
+  (`#djBulle.nu .txt`, dans `donjon.css` ; la classe `.nu` existait deja et ne faisait que
+  masquer la languette du nom).
+  **Le defaut qu'elles corrigent, signale par Antoine** : « dans la scene d'ouverture on
+  n'a pas compris direct que le Rattata prenait la plaque ». Et pour cause — le vol
+  n'etait raconte NULLE PART. La scene s'ouvrait sur « Merci ! » et il fallait le deviner.
+  Une scene sans narration ne peut dire que ce que les personnages DISENT, or ce qui
+  ARRIVE, personne ne le dit : c'est la limite du dialogue pur, pas un oubli d'ecriture.
+  Le vol se raconte donc en trois temps — l'ombre qui file, la patte vide, la fuite avec
+  la plaque entre les dents — et le « Merci ! » n'arrive qu'apres, comme une insulte.
+  **Trois emplois, et il n'y en a pas d'autre** : ce qu'on VOIT (un geste, une entree, une
+  fuite), ce qui a CHANGE hors champ (« le chapardeur a lache la plaque et file »), et
+  **OU ALLER ensuite** — « la guilde, c'est le grand batiment rose », « le dortoir est
+  dans la guilde, en bas ». Ce dernier est le seul guidage de tout le mode, et une phrase
+  de decor vaut mieux qu'une fleche : on la lit comme un indice, pas comme une consigne.
+  **Chaque scene en porte au moins une** (le banc le verifie), et aucune ne depasse
+  90 caracteres : ce sont elles qui invitent le plus a expliquer, et c'est justement ce
+  qu'il ne faut pas en faire.
 - **LE GARDIEN EST NOMME PAR LE CHAPITRE**, et c'etait la seule piece qui manquait a
   l'echelle des mechants. Son `niveau` est un **ECART sur l'equipe**, jamais un niveau
   absolu : au chapitre 1 il vaut **-1**, donc le chapardeur est EN DESSOUS de nous — ce
@@ -608,7 +628,7 @@ cotes — `djBoss`, `djPose` et `djSolde` n'ont pas ete dupliques.
   et le palier. Ce sont les deux seules choses qu'on veuille savoir avant de reprendre, et
   c'est ce qui remplace la seconde cartouche.
 
-### Sept pieges payes en l'ecrivant
+### Huit pieges payes en l'ecrivant
 
 - **UN CHAPITRE SANS PAS `fin` NE SE BOUCLE JAMAIS**, et le curseur doit passer DERRIERE
   le dernier pas, pas dessus. Pose sur le `fin` lui-meme, l'etat se declarait « pas fini »
@@ -639,6 +659,12 @@ cotes — `djBoss`, `djPose` et `djSolde` n'ont pas ete dupliques.
   `ok(titre, ce_qu_on_affiche, booleen)` ; dans `test/duo.js` c'est
   `ok(titre, obtenu, attendu)` — et avec un seul argument, un simple test de verite.
   Ecrire l'un dans l'autre compare une phrase a un booleen, donc echoue toujours.
+- **UNE SCENE QUI S'OUVRE SUR SA DIDASCALIE CASSE TOUT BANC QUI LIT `bulle.nom`.** La
+  premiere bulle d'un pas n'est plus une replique : son `nom` est vide, par construction.
+  Deux controles qui cherchaient « WIGGLYTUFF » ou « CARAPUCE » au premier plan sont
+  devenus rouges d'un coup. On lit donc le nom dans la FILE (`bulle` + `bulleFile`), pas
+  dans la bulle affichee — c'est la forme de toutes les scenes depuis : le decor d'abord,
+  la replique apres.
 - **UN SALON DE BANC QUI FUIT FAIT ROUGIR LE BANC SUIVANT.** Un `bin/duo.js --port 8794`
   reste vivant apres un lancement interrompu, et le banc d'apres mesure SON etat : palier
   6 la ou la fixture dit 3, « le second salon demarre — jamais arrive ». Verifier avant de

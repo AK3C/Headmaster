@@ -96,6 +96,14 @@
 #djBulle.sansport .port{display:none}
 #djBulle.sansport .nom{left:14px}
 #djBulle.nu .nom{display:none}
+/* LA NARRATION NE SE LIT PAS COMME UNE REPLIQUE, et il faut que ca se VOIE : une
+   didascalie posee dans la meme encre que du dialogue se prend pour une phrase dite par
+   celui qui vient de parler. Signale le 5 octobre 2026 sur la scene d'ouverture — « on
+   n'a pas compris direct que le Rattata prenait la plaque », parce que le vol etait
+   raconte nulle part et que seul « Merci ! » l'annoncait.
+   L'italique et l'encre plus froide suffisent : la languette du nom a deja disparu
+   (`.nu`), donc personne ne parle — ce qui reste a dire, c'est que quelqu'un RACONTE. */
+#djBulle.nu .txt{font-style:italic;color:#c3cde0}
 #djBulle .nom{position:absolute;left:44px;top:-9px;padding:2px 9px;border-radius:7px;
   background:#0c1428;box-shadow:inset 0 0 0 2px #fbf6e8;
   font:800 9.5px/1.5 var(--mono);letter-spacing:.09em;color:var(--ambre);white-space:nowrap}

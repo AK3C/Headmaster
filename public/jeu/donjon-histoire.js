@@ -211,23 +211,40 @@ var DJ_CHAPITRES = [
       /* 1 — LA SCENE D'OUVERTURE. Elle ne demande rien au joueur : elle fait entendre les
        * trois voix l'une apres l'autre, dans leur ordre naturel — Carapuce se vante,
        * Wushours rectifie, Goinfrex desamorce. Si l'on ne comprend pas qui est qui au bout
-       * de ces neuf bulles, le reste du chapitre ne rattrapera rien. */
+       * de ces bulles, le reste du chapitre ne rattrapera rien.
+       *
+       * ET ELLE MONTRE L'OBJET AVANT QU'ON LE PERDE. La plaque doit etre VUE — en main,
+       * brandie, nommee — sinon le vol du pas suivant ne vole rien : on ne peut pas
+       * regretter un objet dont on ignorait l'existence. */
       { ou: 'place', dit: [
+        { scene: 'Le bourg s’éveille. Sur la place, Carapuce brandit une plaque de métal.' },
         { qui: 'squirtle', texte: 'Belle journée ! Franchement. Belle journée.' },
         { qui: 'squirtle', texte: 'Et j’ai la plaque. Tu l’as vue, la plaque ?' },
+        { scene: 'Il la tend à bout de pattes. C’est la quatrième fois depuis le matin.' },
         { qui: 'kubfu', texte: 'Tu l’as montrée trois fois depuis le pont.' },
         { qui: 'kubfu', texte: 'Quatre. Celle du puits compte.' },
         { qui: 'munchlax', texte: 'Elle est bien, ta plaque. On avance ?' },
         { qui: 'squirtle', texte: 'Numéro 14. La saison du podium. Je dis ça, je dis rien.' },
+        { scene: 'Gravé dans le métal : un 14, et une éraflure en travers.' },
       ] },
       /* 2 — LE VOL, et c'est le premier combat du jeu sans qu'un seul coup soit echange.
+       *
+       * TROIS DIDASCALIES AVANT LA PREMIERE REPLIQUE, et c'est le defaut qu'elles
+       * corrigent (signale par Antoine le 5 octobre 2026) : la scene s'ouvrait sur
+       * « Merci ! » et il fallait DEVINER qu'un Rattata venait de prendre la plaque.
+       * L'ombre, la patte vide, la fuite : le vol se raconte en trois temps, et le
+       * « Merci ! » n'arrive qu'apres, comme une insulte.
+       *
        * RATTATA : une espece qui n'est le gardien de RIEN dans la saga. La regle vient de
        * `docs/histoire/jeux.md` — Antoine ne veut pas connaitre les boss des vrais jeux,
        * et ca vaut aussi pour les notres : on ne nomme jamais une espece qui en soit un
        * quelque part. La substitution est deja celle employee pour le chapardeur
        * d'ouverture, elle se garde. */
       { ou: 'place', dit: [
+        { scene: 'Une ombre violette file au ras du sol, entre leurs pattes.' },
+        { scene: 'Carapuce baisse les yeux. Sa patte est vide.' },
         { qui: 'rattata', nom: 'RATTATA', texte: 'Merci !' },
+        { scene: 'Le Rattata détale vers la sortie du bourg, la plaque entre les dents.' },
         { qui: 'squirtle', texte: '…' },
         { qui: 'squirtle', texte: 'LA PLAQUE.' },
         { qui: 'munchlax', texte: 'Respire.' },
@@ -235,16 +252,23 @@ var DJ_CHAPITRES = [
         { qui: 'squirtle', texte: 'JE SAIS CE QU’IL A DIT.' },
         { qui: 'munchlax', texte: 'Il est parti vers {donjon}. Je l’ai vu.' },
         { qui: 'munchlax', texte: 'On va la chercher. Va voir le maître d’abord.' },
+        /* ET ON DIT OU ALLER. C'est la deuxieme raison d'etre des didascalies : le pas
+         * suivant attend la GUILDE, et rien sur la carte ne dit lequel des quatre
+         * batiments c'est. Une phrase de decor vaut mieux qu'une fleche — on la lit comme
+         * un indice, pas comme une consigne. */
+        { scene: 'La guilde, c’est le grand bâtiment rose, de l’autre côté de la place.' },
       ] },
       /* 3 — LA GUILDE. Le pas attend son lieu : rien n'indique le chemin, rien ne presse,
        * et la scene est la quand on arrive. Le maitre n'est pas un donneur de quete — il
        * est le decor narratif (point 3), et il ne change que ce qu'il DIT. */
       { ou: 'guilde', dit: [
+        { scene: 'Dans la guilde, Wigglytuff lève le nez de son registre.' },
         { qui: 'wigglytuff', nom: 'WIGGLYTUFF', texte: 'Une plaque volée ! Voilà une vraie première mission.' },
         { qui: 'wigglytuff', nom: 'WIGGLYTUFF', texte: 'Vous trois. Pas de renfort. C’est votre affaire.' },
         { qui: 'kubfu', texte: 'Nous sommes trois. C’est exact.' },
         { qui: 'squirtle', texte: 'On y va MAINTENANT ?' },
         { qui: 'munchlax', texte: 'On y va maintenant.' },
+        { scene: 'Le comptoir des départs est ici même : la mission est en tête de liste.' },
       ] },
       /* 4 — LA DESCENTE. Trois etages : c'est court, et c'est voulu. Le donjon n'est qu'un
        * des quatre temps du chapitre (point 1), et une premiere descente de dix etages
@@ -252,13 +276,17 @@ var DJ_CHAPITRES = [
       { donjon: { palier: 1, etages: 3,
         gardien: { espece: 'rattata', nom: 'RATTATA', niveau: -1, gardes: 1 } } },
       /* 5 — LE RETOUR. Il se joue sur la place, donc au retour de la descente : on rentre
-       * toujours par la place (`djVilleEntre`), la scene y est. */
+       * toujours par la place (`djVilleEntre`), la scene y est. La premiere didascalie dit
+       * ce qui s'est passe au fond du donjon — on a gagne, mais le jeu ne raconte pas ce
+       * que le combat a change. */
       { ou: 'place', dit: [
+        { scene: 'Le chapardeur a lâché la plaque et filé. Retour sur la place du bourg.' },
         { qui: 'squirtle', texte: 'La plaque. LA PLAQUE.' },
         { qui: 'squirtle', texte: 'Elle est rayée. C’est encore mieux.' },
         { qui: 'kubfu', texte: 'Elle était déjà rayée hier.' },
         { qui: 'squirtle', texte: 'Pas là. Regarde.' },
         { qui: 'munchlax', texte: 'Elle est bien. On rentre.' },
+        { scene: 'Le dortoir est dans la guilde, en bas. On y dort, et l’heure passe.' },
       ] },
       /* 6 — LA SCENE DU SOIR, au dortoir (point 4 : la nuit porte toujours une scene
        * courte, le partenaire doute, le heros reve). C'est aussi la que la LEGENDE se
@@ -268,13 +296,17 @@ var DJ_CHAPITRES = [
        *
        * `heure: 'nuit'` : le pas attend que l'heure soit tombee, et la seule chose qui la
        * fasse tomber est de DORMIR (`djVilleDort`). Le joueur ferme donc son chapitre en
-       * allant se coucher, ce que personne n'a besoin de lui dire. */
+       * allant se coucher, ce que la didascalie du pas precedent lui a dit. */
       { ou: 'dortoir', heure: 'nuit', dit: [
+        { scene: 'La nuit est tombée. Trois lits de paille, une lucarne, et le vent.' },
         { qui: 'kubfu', texte: 'Il ne l’a pas volée pour la vendre. Elle ne vaut rien.' },
         { qui: 'squirtle', texte: 'Elle vaut quelque chose.' },
         { qui: 'kubfu', texte: 'Pour toi. Pas pour lui. C’est ça qui est bizarre.' },
         { qui: 'munchlax', texte: 'On verra demain. Dors.' },
-        { qui: 'kubfu', texte: 'Les vieux du bourg disent qu’on rend ce qu’on prend, ici. Un jour ou l’autre.' },
+        { scene: 'Carapuce s’endort la plaque serrée contre lui.' },
+        { qui: 'kubfu', texte: 'Les vieux du bourg disent qu’on rend ce qu’on prend, ici.' },
+        { qui: 'kubfu', texte: 'Un jour ou l’autre.' },
+        { scene: 'Personne ne répond. Fin du premier chapitre.' },
       ] },
       { fin: 1 },
     ],
@@ -372,13 +404,23 @@ function djHistoireJoue(e, sv) {
   var pose = 0;
   (h.pas.dit || []).forEach(function (l) {
     if (!l) return;
-    var p = djVoixPortrait(l.qui);
-    var pages = (Array.isArray(l.texte) ? l.texte : [l.texte]).map(function (t) {
+    /* DEUX SORTES DE LIGNES, ET UNE SEULE BOITE. `{ qui, texte }` est une REPLIQUE — nom,
+     * portrait, encre claire ; `{ scene }` est une DIDASCALIE — personne ne parle, la
+     * bulle se met en italique (`.nu`, voir `donjon.css`) et raconte ce qui arrive.
+     *
+     * POURQUOI IL EN FALLAIT : sans narration, une scene ne peut dire que ce que les
+     * personnages disent — et le vol d'ouverture, personne ne le dit. On lisait « Merci ! »
+     * et il fallait deviner qu'un Rattata venait de prendre la plaque. Trois mots en
+     * italique le racontent, et c'est aussi la ou l'on indique OU aller ensuite. */
+    var scene = l.scene !== undefined && l.scene !== null;
+    var brut = scene ? l.scene : l.texte;
+    var p = scene ? { nom: '', num: 0, forme: '' } : djVoixPortrait(l.qui);
+    var pages = (Array.isArray(brut) ? brut : [brut]).map(function (t) {
       return djHistoireTexte(t, h.ch, h.pas);
     });
     if (typeof djBullePose === 'function') {
       djBullePose(e, { id: 'hist:' + h.n + ':' + h.i + ':' + pose,
-        nom: l.nom || p.nom, num: p.num, forme: p.forme, pages: pages });
+        nom: scene ? '' : (l.nom || p.nom), num: p.num, forme: p.forme, pages: pages });
     }
     pose++;
   });

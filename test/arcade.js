@@ -9255,18 +9255,36 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... et son dernier pas est un « fin » : sans lui le chapitre ne se boucle jamais',
         'fin : ' + !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin,
         !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin);
-      /* AUCUNE REPLIQUE NE DEPASSE DEUX LIGNES. C'est la regle de l'ecran, pas un gout :
-       * `djBullePose` pagine, et trois pages pour une blague tuent la blague. 90
-       * caracteres, c'est deux lignes de la bulle du telephone. */
+      /* AUCUNE LIGNE NE DEPASSE DEUX LIGNES DE BULLE — repliques ET didascalies. C'est la
+       * regle de l'ecran, pas un gout : `djBullePose` pagine, et trois pages pour une
+       * blague tuent la blague. 90 caracteres, c'est deux lignes de la bulle du telephone.
+       * Les didascalies sont les plus exposees : on a envie d'y expliquer, et c'est
+       * justement ce qu'il ne faut pas en faire. */
       {
-        const longues = [];
+        const lignes = [];
         (ctx.djChapitre(1).pas || []).forEach((x) => {
           (x.dit || []).forEach((l) => {
-            [].concat(l.texte).forEach((t) => { if (String(t).length > 90) longues.push(t); });
+            [].concat(l.scene !== undefined ? l.scene : l.texte)
+              .forEach((t) => lignes.push(String(t)));
           });
         });
-        ok('... aucune replique ne depasse deux lignes de bulle',
-          longues.length ? longues[0] : 'aucune', longues.length === 0);
+        const longues = lignes.filter((t) => t.length > 90);
+        ok('... aucune ligne ne depasse deux lignes de bulle, didascalies comprises',
+          lignes.length + ' lignes · ' + (longues.length ? longues[0] : 'aucune trop longue'),
+          longues.length === 0);
+      }
+      /* ET LE CHAPITRE EST RACONTE, pas seulement dialogue. C'est la correction du
+       * 5 octobre 2026 : la scene d'ouverture s'ouvrait sur « Merci ! » et il fallait
+       * DEVINER qu'un Rattata venait de prendre la plaque — le vol n'etait raconte nulle
+       * part. Une scene du village sans une seule didascalie ne peut dire que ce que les
+       * personnages disent, et ce qui ARRIVE, personne ne le dit. */
+      {
+        const scenes = (ctx.djChapitre(1).pas || [])
+          .filter((x) => x.dit)
+          .map((x) => (x.dit || []).filter((l) => l.scene !== undefined).length);
+        ok('chaque scene du chapitre porte des didascalies : on lit ce qui ARRIVE',
+          scenes.join(' · ') + ' par scene',
+          scenes.length > 0 && scenes.every((k) => k >= 1));
       }
 
       // --------------------------------------------------- LA PROGRESSION, UNE SEULE
@@ -9314,6 +9332,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           ctx.djHistoireTic(v, sv) + ' · bulle : ' + ((v.bulle || {}).nom || 'aucune')
             + ' · file ' + (v.bulleFile || []).length,
           !!v.bulle && (v.bulleFile || []).length >= 3);
+        /* LA DIDASCALIE EST POSEE SANS NOM ET SANS PORTRAIT, et c'est ce qui la fait
+         * basculer en narration a l'ecran (`.nu` dans `donjon.css`, italique, encre plus
+         * froide). Un nom pose par megarde la rendrait indistinguable d'une replique de
+         * celui qui vient de parler — le defaut qu'on vient de corriger, a l'envers. */
+        ok('... et la premiere ligne est une DIDASCALIE : personne ne la dit',
+          '« ' + (v.bulle.pages || [])[0] + ' » · nom « ' + v.bulle.nom
+            + ' » · portrait ' + v.bulle.num,
+          !v.bulle.nom && !v.bulle.num && /bourg/.test((v.bulle.pages || [])[0] || ''));
+        /* ET LA REPLIQUE QUI SUIT PORTE LE SIEN. Les deux sortes doivent cohabiter dans la
+         * MEME file de bulles — sinon il faudrait deux boites, et la boite est deja la. */
+        ok('... et la replique qui suit a son nom et son portrait',
+          ((v.bulleFile || [])[0] || {}).nom + ' · portrait '
+            + ((v.bulleFile || [])[0] || {}).num,
+          ((v.bulleFile || [])[0] || {}).nom === 'CARAPUCE');
         ok('... et le curseur a avance d UN pas, ecrit tout de suite',
           'chapitre ' + sv.chapitre + ' · pas ' + sv.chapPas,
           sv.chapitre === 1 && sv.chapPas === 1);
@@ -9347,10 +9379,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           'rituel : ' + ((g.bulle || {}).id || 'aucun') + ' · scene prete : '
             + ctx.djHistoirePret(g, sv), ctx.djHistoirePret(g, sv) === false);
         g.bulle = null; g.bulleFile = [];
+        /* LA SCENE S'OUVRE SUR SA DIDASCALIE, le maitre parle ensuite : on cherche donc le
+         * nom dans la FILE et non dans la bulle au premier plan. C'est la forme de toutes
+         * les scenes depuis le 5 octobre — le decor d'abord, la replique apres. */
+        const joue = ctx.djHistoireTic(g, sv);
+        const noms = [g.bulle].concat(g.bulleFile || []).map((x) => (x || {}).nom);
         ok('... et la scene se joue des qu on entre a la guilde',
-          'pret : ' + ctx.djHistoirePret(g, sv) + ' · ' + (ctx.djHistoireTic(g, sv)
-            ? (g.bulle || {}).nom : 'rien'),
-          !!g.bulle && /WIGGLY/.test(g.bulle.nom || ''));
+          'jouee : ' + joue + ' · ' + noms.join(' / '),
+          !!g.bulle && noms.some((x) => /WIGGLY/.test(x || '')));
       }
 
       // --------------------------------------------------- LE DONJON DU CHAPITRE
