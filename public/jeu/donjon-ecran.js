@@ -1098,17 +1098,6 @@ function djReglages() {
     { nom: 'IMAGE',
       val: DJ_EFFETS ? 'beau — halos et bloom' : 'rapide',
       fait: function () { djBeauBascule(); } },
-    /* LA TROISIEME PLACE, ET IL FAUT DIRE CE QU'ELLE COUTE ICI. En local la partie vit
-     * dans CETTE page : personne d'autre ne peut l'atteindre, et il n'y a pas de demi-
-     * mesure — une troisieme personne joue forcement par le salon. Le bouton y emmene
-     * donc, et il annonce le prix plutot que de le faire decouvrir : la PROGRESSION est
-     * commune aux deux jeux (meme sauvegarde), mais la descente en cours, elle, s'arrete.
-     * Au bourg ou sur l'ecran de choix, elle ne coute rien du tout — d'ou les deux
-     * libelles. */
-    { nom: '3 JOUEURS',
-      val: (DJ && !DJ.ville && !DJ.fini) ? 'en ligne — la descente en cours s’arrête'
-        : 'en ligne — ouvrir le salon à trois',
-      fait: function () { djMenuFerme(); djTrioEnLigne(); } },
     /* QUITTER N'EST PAS UN REGLAGE : il DETRUIT la descente en cours, d'ou la ligne
      * rouge. Pas de confirmation — c'est deja la regle du jeu a deux, et le palier n'est
      * credite qu'a l'arrivee (`djSolde`) : abandonner ne perd rien de ce qui est acquis. */
@@ -1128,24 +1117,26 @@ function djReglages() {
  *     couverte (`djBatTic`), et sans ce recalage le tour partirait dans la milliseconde
  *     qui suit la fermeture : un coup vole.
  */
-/**
- * PASSER A TROIS DEPUIS L'ARCADE. Il n'y a pas d'autre chemin : en local la partie vit
- * dans cette page, et une troisieme personne — qui est forcement sur une autre machine —
- * ne peut la rejoindre que par le salon.
+/* IL Y AVAIT ICI UN BOUTON « 3 JOUEURS », ET IL A ETE SUPPRIME (5 octobre 2026).
  *
- * ON NE PERD PAS LA PROGRESSION. Les deux jeux partagent une seule sauvegarde
- * (`donjon-sauve.json`) : niveaux, palier, sac, argent et carnet sont les memes de part
- * et d'autre. Ce qui s'arrete, c'est la DESCENTE en cours — et c'est tout ce que le
- * libelle du reglage annonce.
+ * CE QU'IL FAISAIT : `djFerme()` puis `duoOuvre()` — il DETRUISAIT la descente en cours et
+ * chargeait `duo.html` dans un cadre, c'est-a-dire une AUTRE PAGE, avec son propre menu,
+ * ses propres reglages et son propre chemin de retour. Le libelle annoncait bien le prix
+ * (« la descente en cours s'arrete »), mais pas la nature de ce qu'on trouvait derriere.
  *
- * `duoOuvre` vit dans `arcade.html` : c'est elle qui pose le salon dans son cadre, deja
- * en `?j=1`. D'ou le `typeof` — la meme precaution que partout ailleurs entre l'ecran du
- * donjon et la page qui l'accueille.
+ * CE QU'ANTOINE EN A DIT, et il a raison : « un bouton qui recharge la page et entre dans
+ * un mode different du 2 joueurs, avec plein de problemes… Je pensais que le mode 3
+ * joueurs standalone etait supprime et juste un ajout d'un joueur au mode 2 joueurs, pas
+ * charger une page differente avec des fonctionnalites differentes. »
+ *
+ * CE QU'IL Y A A LA PLACE : rien, et c'est le point. Une cartouche = un jeu, et aucune ne
+ * se transforme en une autre au milieu d'une partie. Le jeu LOCAL se joue a un ou deux sur
+ * un ecran (stylet + clavier) et c'est tout ce qu'il sait faire — il n'a pas de serveur,
+ * donc une troisieme personne ne peut pas l'atteindre. Le jeu du SALON (cartouche
+ * « Final », deja dans le rayon, « seul, a deux ou a trois ») se joue a un, deux ou trois :
+ * le troisieme s'assied par son lien, sans mode a ouvrir et sans recharger les deux
+ * autres. Qui veut jouer a trois prend cette cartouche DES LE DEPART.
  */
-function djTrioEnLigne() {
-  djFerme();
-  if (typeof duoOuvre === 'function') duoOuvre();
-}
 
 function djMenuChange() {
   djDoigtArrete();
@@ -1212,6 +1203,14 @@ function djDeuxJoueurs() {
   if (DJ) djDit(DJ, 'Clavier détecté — deuxième joueur en place.', 'bien');
   return true;
 }
+
+/* DEUX PLACES EN LOCAL, ET PAS TROIS. `DJ_PLACES` vaut `[1, 2, 3]` dans
+ * `donjon-rendu.js` — c'est juste pour le SALON, ou la troisieme vedette se choisit avant
+ * que son occupant arrive. Ici elle n'avait aucun sens : la partie vit dans cette page,
+ * personne d'autre ne peut l'atteindre, et l'on proposait donc de composer une place que
+ * rien ne pouvait tenir. Ce fichier est charge APRES le rendu : l'affectation gagne, comme
+ * pour les autres accroches de l'ecran. */
+DJ_PLACES = [1, 2];
 
 function djSoloBascule() {
   DJ_SOLO = !DJ_SOLO;
