@@ -891,7 +891,7 @@ function poseSansDump(l, q) {
    * connecte, et c'est la partie qui le decide — pas une carte qu'on choisit au depart.
    *
    * CE QUI DISPARAIT DU RAYON, et il faut le dire parce que ca ne se devine pas : le
-   * client Showdown, le mode histoire, la cartouche « en ligne » et Virages. Rien n'est
+   * client Showdown, la cartouche « en ligne » et Virages. Rien n'est
    * supprime — les trois fonctions qui les posaient sont intactes, les routes aussi, et
    * une ligne ici les ramene. Les cartouches dumpees, elles, n'ont jamais ete posees par
    * cette fonction (voir `poseRayon`) et ne sont pas concernees. */
@@ -903,6 +903,13 @@ function poseSansDump(l, q) {
   }
   if (!q || 'donjon mystere pokemon dungeon crawler hors ligne solo'.includes(q)) {
     l.appendChild(carteDonjon('crawler'));
+  }
+  /* ET STORYLINE REVIENT (objectif 45, 5 octobre 2026). Elle avait quitte le rayon parce
+   * qu'elle ne faisait rien : une cartouche eteinte dans une etagere de trois est une
+   * place perdue. Elle joue maintenant son premier chapitre — equipage impose, gardien
+   * nomme, scenes au village — et son pied dit ou l'on en est. */
+  if (!q || 'donjon mystere pokemon histoire storyline aventure chapitre'.includes(q)) {
+    l.appendChild(carteDonjon('histoire'));
   }
 }
 
@@ -2757,6 +2764,7 @@ window.api = api;
 <script src="/jeu/donjon-regles.js"></script>
 <script src="/jeu/donjon-rendu.js"></script>
 <script src="/jeu/donjon-son.js"></script>
+<script src="/jeu/donjon-histoire.js"></script>
 <script src="/jeu/donjon-ecran.js"></script>
 
 <script>

@@ -6111,6 +6111,16 @@ function djVillePart(palier) {
  */
 function djDepartRend(boite, sv) {
   if (!boite || !sv) return;
+  /* EN HISTOIRE, LE COMPTOIR N'OFFRE QU'UNE LIGNE : celle du chapitre (objectif 45). Ce
+   * n'est pas une restriction, c'est ce que le mode VEUT dire — « Les donjons d'histoire
+   * sont scenarises, pas aleatoires » (point 7), et c'est la mission qui impose son
+   * equipage. Proposer a cote les dix donjons du crawler, c'est proposer de ne pas jouer
+   * l'histoire depuis l'ecran de l'histoire.
+   *
+   * Et quand le chapitre n'attend PAS de descente — on en est a une scene du village —, le
+   * comptoir le dit au lieu d'ouvrir un donjon : partir maintenant sauterait la scene qui
+   * ouvre le chapitre. */
+  if (!djCrawler()) { djDepartHistoire(boite, sv); return; }
   var t = document.createElement('div');
   t.className = 't';
   t.textContent = 'EXPLORATIONS OUVERTES';
@@ -6147,7 +6157,7 @@ function djDepartRend(boite, sv) {
    * choix : sans lui, on ne pourrait plus jamais changer de Pokemon sans fermer la
    * cartouche. Il n'existe que la ou il veut dire quelque chose — chez l'ami, l'equipe
    * appartient au joueur 1, et `djVilleEquipe` n'y est pas definie. */
-  if (typeof djVilleEquipe === 'function') {
+  if (typeof djVilleEquipe === 'function' && djCrawler()) {
     var q = document.createElement('div');
     q.className = 'rang';
     var qg = document.createElement('div');
@@ -6163,6 +6173,70 @@ function djDepartRend(boite, sv) {
     q.appendChild(djVilleBouton('CHANGER', '', function () { djVilleEquipe(); }));
     boite.appendChild(q);
   }
+}
+
+/**
+ * LE COMPTOIR DE DEPART EN MODE HISTOIRE. Une seule ligne, et c'est le chapitre qui la
+ * dicte : son titre, le donjon ou il envoie, sa longueur. Rien d'autre n'est ouvert.
+ *
+ * TROIS ETATS, ET LE TROISIEME EST LE PLUS IMPORTANT :
+ *   — le chapitre attend une descente : on part ;
+ *   — le chapitre attend une SCENE (on doit aller parler a quelqu'un, quelque part) : le
+ *     comptoir dit OU, et ne propose rien. C'est la seule aide a la navigation de tout le
+ *     mode, et elle est volontairement maigre : un marqueur sur la carte ferait du village
+ *     une liste de taches, alors que c'est un endroit ou l'on habite ;
+ *   — il n'y a plus de chapitre ecrit : on le dit franchement. Une histoire qui s'arrete
+ *     en silence se lit comme une panne.
+ */
+function djDepartHistoire(boite, sv) {
+  var h = (typeof djHistoireEtat === 'function') ? djHistoireEtat(sv) : null;
+  var t = document.createElement('div');
+  t.className = 't';
+  t.textContent = h ? 'CHAPITRE ' + h.n + ' — ' + h.ch.titre.toUpperCase() : 'L’AVENTURE';
+  boite.appendChild(t);
+  var r = document.createElement('div');
+  r.className = 'rang';
+  var g = document.createElement('div');
+  g.className = 'g';
+  var n = document.createElement('span');
+  n.className = 'n';
+  var d = document.createElement('span');
+  d.className = 'd';
+  var mission = h && h.pas && h.pas.donjon;
+  if (mission) {
+    var pal = DJ_BIOMES[djBiome(mission.palier)] || null;
+    if (r.style) r.style.setProperty('--o', pal ? djRgb(pal.face, 30) : '#8a6bbf');
+    n.textContent = '★ ' + djDonjonNom(mission.palier);
+    d.textContent = (pal ? pal.nom + '  ·  ' : '') + (mission.etages || 3)
+      + ' étages  ·  l’équipage est imposé';
+    g.append(n, d);
+    r.appendChild(g);
+    r.appendChild(djVilleBouton('PARTIR', 'go neuf', function () {
+      djVillePart(mission.palier);
+    }));
+  } else if (h && !h.fini && h.pas) {
+    n.textContent = 'Rien à explorer pour l’instant';
+    d.textContent = h.pas.ou
+      ? 'le chapitre continue — ' + djLieuDit(h.pas.ou)
+        + (h.pas.heure === 'nuit' ? ', la nuit' : '')
+      : 'le chapitre continue au bourg';
+    g.append(n, d);
+    r.appendChild(g);
+  } else {
+    n.textContent = 'L’histoire s’arrête ici';
+    d.textContent = 'le chapitre suivant n’est pas encore écrit';
+    g.append(n, d);
+    r.appendChild(g);
+  }
+  boite.appendChild(r);
+}
+
+/** LE NOM D'UN LIEU, dit comme on le dirait a quelqu'un : « a la guilde », « au dortoir ».
+ *  `djVilleLieu` porte deja le nom avec son article (« la guilde ») — on ne le refabrique
+ *  pas ici, une deuxieme table de noms divergerait au premier lieu ajoute. */
+function djLieuDit(ou) {
+  var l = (typeof djVilleLieu === 'function') ? djVilleLieu(ou) : null;
+  return l ? 'rendez-vous ' + (l.dehors ? 'sur ' : 'dans ') + l.nom : 'au bourg';
 }
 
 function djVilleRend() {

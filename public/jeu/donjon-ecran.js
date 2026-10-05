@@ -315,6 +315,17 @@ function djSauveNeuve() {
      * et non 0 : a zero, la premiere arrivee au bourg ne declencherait rien (on n'a pas
      * encore descendu) et la poste s'ouvrirait vide le jour ou on la decouvre. */
     lettres: [], poste: -1,
+    /* LA PROGRESSION DE L'HISTOIRE, et c'est UNE SEULE variable (point 6 des vingt-neuf,
+     * `docs/histoire/README.md`) : tout en decoule — ce que disent les habitants, les
+     * lieux ouverts, les donjons accessibles. Rien ne se debloque separement.
+     *   `chapitre: 0` = l'histoire n'a pas commence. 1 = on joue le premier.
+     *   `chapPas` n'est PAS une seconde progression : c'est le curseur de REPRISE a
+     *   l'interieur du chapitre en cours (quelle scene a deja ete jouee), pour qu'une
+     *   console refermee au milieu d'une scene ne rejoue pas le briefing du matin.
+     * Les deux traversent `sauvePropre` (`lib/duo.js`) : un champ que le salon ne relit
+     * pas est un champ qu'il EFFACE au premier bulletin — la lecon est payee quatre fois
+     * (missions, sac, heure, lettres), elle ne se repaiera pas une cinquieme. */
+    chapitre: 0, chapPas: 0,
   };
 }
 
@@ -424,6 +435,11 @@ function djSauveDe(v) {
       s.heure = v.heure;
     }
     if (+v.rituel >= 0) s.rituel = Math.round(+v.rituel);
+    /* LE CHAPITRE, borne au dernier ecrit : une sauvegarde qui annonce le chapitre 400
+     * ouvrirait un `DJ_CHAPITRES[400]` qui n'existe pas, et l'histoire se tairait sans
+     * qu'on sache pourquoi. `djChapMax` dit combien on en a ecrit. */
+    if (+v.chapitre > 0) s.chapitre = Math.min(djChapMax(), Math.round(+v.chapitre));
+    if (+v.chapPas > 0) s.chapPas = Math.min(999, Math.round(+v.chapPas));
   }
   return s;
 }
@@ -601,8 +617,46 @@ async function djOuvre(mode) {
   DJ_PLACES.forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
+  /* EN HISTOIRE, L'ECRAN DE CHOIX NE S'OUVRE PAS DU TOUT (objectif 45). L'equipage est
+   * impose — Carapuce, Wushours, Goinfrex — et montrer une grille de onze vedettes dont
+   * trois seules sont prenables serait proposer un choix qui n'existe pas. On tombe donc
+   * directement dans le bourg, ce qui est aussi la facon dont les vrais jeux ouvrent : on
+   * se reveille dans le village, on ne compose pas une equipe.
+   *
+   * Le drapeau est pose sur la DESCENTE (`e.histoire`), pas sur le mode : une fois le
+   * chapitre boucle on redescend le meme donjon librement, et l'equipe redevient la
+   * sienne. C'est la decision du 2 octobre 2026, et le critere est l'OBJECTIF, jamais
+   * « la premiere fois qu'on y va » — on peut tomber au fond d'un donjon d'histoire, et
+   * la deuxieme tentative est justement celle qui compte. */
+  if (DJ_MODE === 'histoire') {
+    djHistoireCasting();
+    djVilleEntre();
+    return;
+  }
   $('#djChoix').classList.add('on');
   djChoixRend();
+}
+
+/**
+ * POSER L'EQUIPAGE IMPOSE SUR LES TROIS PLACES, et l'INSCRIRE dans la poche au besoin.
+ * Les trois sont la poche de depart de toute sauvegarde (`djSauveNeuve`), mais une
+ * sauvegarde de crawler a pu etre jouee longtemps : rien ne garantit que les trois y
+ * soient encore au niveau ou l'histoire les attend, et rien ne garantit meme qu'ils y
+ * soient — une partie peut avoir ete relue d'un fichier qui n'en portait qu'un.
+ *
+ * On ne les RAMENE PAS A 5 pour autant : une equipe montee dans le crawler garde ses
+ * niveaux, c'est la meme poche et c'est le meme jeu. On n'ajoute que ce qui manque.
+ */
+function djHistoireCasting() {
+  var sv = DJ_SAUVE || djSauveLit();
+  var trio = djHistoireEquipe();
+  var ecrit = false;
+  trio.forEach(function (id, i) {
+    DJ_CHOIX[i + 1] = id;
+    if (!sv.equipe[id]) { sv.equipe[id] = { n: DJ_DEPART, xp: 0 }; ecrit = true; }
+  });
+  if (ecrit && typeof djSauveEcrit === 'function') djSauveEcrit();
+  djChoixGarde();
 }
 
 /**
@@ -679,7 +733,21 @@ async function djLance(palier) {
    * donjon deja boucle ; il est borne au palier atteint, parce que la liste vient de
    * l'ecran et que l'ecran n'est pas une source sure. */
   var cible = Math.max(1, Math.min(Math.round(+palier || sv.palier), Math.max(1, sv.palier)));
+  /* LE CHAPITRE CHOISIT SON DONJON, ET SA LONGUEUR (objectif 45, point 7 des vingt-neuf).
+   * Meme generateur, meme biome, meme gardien au fond — mais longueur FIXE et ecrite dans
+   * le chapitre, parce qu'un donjon d'histoire n'est pas un donjon : c'est UN des quatre
+   * temps d'un chapitre, et le premier fait trois etages. Rendu a `djLongueur`, il en
+   * aurait fait cinq au palier 1 et trente-quatre au palier 30 — on aurait oublie pourquoi
+   * on descendait.
+   *
+   * Et le palier n'est PAS borne par celui de la sauvegarde ici : c'est le chapitre qui le
+   * nomme, pas l'ecran. La liste du comptoir reste bornee, elle (`djDonjonsOuverts`) ;
+   * celle-ci ne vient pas d'un tap sur un bouton mais d'une table ecrite a la main. */
+  var mission = (DJ_MODE === 'histoire' && typeof djHistoireDescente === 'function')
+    ? djHistoireDescente(sv) : null;
+  if (mission) cible = Math.max(1, Math.round(mission.palier || 1));
   var f0 = djProfondeur(cible);
+  var long = mission ? Math.max(1, Math.round(mission.etages || 3)) : djLongueur(cible);
   var h1 = djActeur(un, djNiveauDe(un) || DJ_DEPART, 'joueur', 1);
   var h2 = djActeur(deux, djNiveauDe(deux) || DJ_DEPART, 'joueur', 2);
   // LA COULEUR VIENT DE LA POCHE, pas d'un tirage : un chromatique decroche le reste.
@@ -694,8 +762,14 @@ async function djLance(palier) {
   DJ = {
     graine: (Date.now() & 0xffff) || 7, etage: f0, tour: 0, journal: [], flottants: [],
     types: DJ_MONDE.types || {}, coupe: false, fini: '', descend: false,
-    palier: cible, dernier: f0 + djLongueur(cible) - 1, recrues: {}, solde: '',
+    palier: cible, dernier: f0 + long - 1, recrues: {}, solde: '',
     acteurs: [h1, h2],
+    /* LE DRAPEAU DE LA DESCENTE, et il ne vaut que pour celle-ci : « cette descente-ci
+     * sert un chapitre ». Trois choses le lisent, et rien d'autre — le dormeur (qui ne
+     * nait pas), `djBoss` (qui prend le gardien nomme), et `djSolde` (qui franchit le pas
+     * du chapitre). Un chapitre boucle, la meme descente repart sans lui. */
+    histoire: mission ? 1 : 0,
+    gardien: (mission && mission.gardien) || null,
     /* LE SAC REPART D'OU IL S'EST ARRETE. Il est garde par `djSolde` a la seule
      * condition d'avoir BOUCLE la descente — tomber le perd. C'est l'ecran qui le
      * ressert, parce que c'est l'ecran qui tient la sauvegarde : le salon, lui, n'a ni
@@ -708,7 +782,7 @@ async function djLance(palier) {
    * premier etage si c'est la que la mission les attend. */
   djMissionsPose(DJ, sv.missions || []);
   djPose(DJ, f0);
-  djDit(DJ, djDonjonNom(cible) + ' — ' + djLongueur(cible) + ' étages, le gardien attend au '
+  djDit(DJ, djDonjonNom(cible) + ' — ' + long + ' étages, le gardien attend au '
     + DJ.dernier + 'e.', 'bien');
   // Les sprites sont l'oeuvre de la communaute PMDCollab, sous CC BY-NC : le credit se
   // porte, il ne se cache pas dans un commentaire du code.
@@ -949,6 +1023,14 @@ function djVilleVeille() {
   if (djVilleDu(DJ, Date.now())) djResout();
   // la cadence vit dans les regles (`djVilleVie`), pas ici : le salon appelle la meme
   djVilleVie(DJ, Date.now());
+  /* ET L'HISTOIRE AVANCE ICI, dans la meme veille et pour la meme raison : UNE SEULE
+   * horloge tourne a la fois, et c'est la structure qui le garantit — cette fonction vit
+   * dans `donjon-ecran.js`, que le salon ne charge pas. Deux horloges sur la meme scene la
+   * joueraient deux fois, et le joueur verrait chaque replique en double.
+   *
+   * APRES `djVilleVie`, jamais avant : un pas en attente part au tour qui vient, et une
+   * scene posee avant lui arreterait le monde sur un pas que le joueur a deja choisi. */
+  if (typeof djHistoireTic === 'function') djHistoireTic(DJ, DJ_SAUVE || djSauveLit());
 }
 
 /**
@@ -957,13 +1039,17 @@ function djVilleVeille() {
  * « je reprends ma descente » et « je reprends l'histoire » ne sont pas la meme chose et
  * ne doivent pas se ressembler.
  *
- * STORYLINE est posee mais EN CHANTIER : la montrer eteinte dit ce qui arrive, la cacher
- * ne dirait rien. Elle ne lance pas de partie a moitie faite.
+ * STORYLINE S'ALLUME (objectif 45, 5 octobre 2026). Elle a passe trois jours eteinte avec
+ * « en chantier » sous son nom, et c'etait vrai : elle ne faisait que poser `DJ_MODE`. Son
+ * pied dit maintenant OU EN EST L'HISTOIRE — le numero du chapitre et son titre —, parce
+ * que c'est la seule chose qu'on veuille savoir avant de reprendre : « je reprends ma
+ * descente » et « je reprends l'histoire » ne sont pas la meme chose, et un rayon ou les
+ * deux cartouches se ressemblent ne propose pas deux parties, il en propose une.
  */
 function carteDonjon(mode) {
   var histoire = mode === 'histoire';
   var b = document.createElement('button');
-  b.className = 'rom' + (histoire ? ' bientot' : '');
+  b.className = 'rom';
   b.id = histoire ? 'romDonjonHistoire' : 'romDonjon';
   var vig = document.createElement('span');
   vig.className = 'vig'; vig.style.background = histoire ? '#8a6bbf' : '#2f9e6e';
@@ -973,7 +1059,14 @@ function carteDonjon(mode) {
   var pied = document.createElement('small');
   pied.className = 'pied';
   if (histoire) {
-    pied.textContent = 'l\'aventure, chapitre par chapitre · en chantier';
+    var svh = DJ_SAUVE || djSauveLit();
+    var hh = djHistoireEtat(svh);
+    // CE QU'ON LIT AVANT DE REPRENDRE : le chapitre et son titre. « Chapitre 1 » tout
+    // seul ne dit pas si l'on a joue — le titre, si : on le reconnait ou on ne l'a
+    // jamais vu.
+    pied.textContent = hh
+      ? 'chapitre ' + hh.n + ' · ' + hh.ch.titre + (svh.chapitre ? '' : ' · à commencer')
+      : 'l\'aventure, chapitre par chapitre';
   } else {
     var sv = DJ_SAUVE || djSauveLit();
     pied.textContent = 'palier ' + sv.palier + ' · ' + Object.keys(sv.equipe).length
@@ -983,13 +1076,7 @@ function carteDonjon(mode) {
   var go = document.createElement('span');
   go.className = 'go'; go.textContent = histoire ? '·' : '▶';
   b.append(vig, nom, go);
-  b.onclick = function () {
-    if (histoire) {
-      bulle('Storyline — en chantier. Le mode Dungeon Crawler, lui, est jouable.', 2600);
-      return;
-    }
-    djOuvre('crawler');
-  };
+  b.onclick = function () { djOuvre(histoire ? 'histoire' : 'crawler'); };
   return b;
 }
 

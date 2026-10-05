@@ -4975,7 +4975,17 @@ function djSolde(e, gagne) {
    * l'avant-dernier tour, sans qu'on ait vu ce qui nous avait tues.
    * Le `typeof` d'abord : il est le seul a ne pas jeter sur un nom inconnu. */
   if (typeof DJ_MODE === 'undefined' || typeof DJ_SAUVE === 'undefined') return e.gains;
-  if (DJ_MODE !== 'crawler' || !DJ_SAUVE) return e.gains;
+  /* UNE DESCENTE D'HISTOIRE GARDE CE QU'ELLE GAGNE (objectif 45). Elle ne gardait RIEN :
+   * cette ligne rendait la main des que `DJ_MODE !== 'crawler'` — ni niveaux, ni recrues,
+   * ni argent, ni sac. C'etait la question laissee ouverte dans `docs/histoire/README.md`
+   * (« l'histoire doit-elle faire monter l'equipe ? »), et les quatre jeux repondent OUI
+   * sans ambiguite : c'est meme dans l'histoire qu'on prend ses premiers niveaux, le
+   * tableau des missions ne servant qu'a monter ENTRE deux chapitres (point 9). Une
+   * histoire dont on ressort au meme niveau qu'on y est entre n'est pas une progression,
+   * c'est une galerie.
+   *
+   * Le `plan` reste dehors, lui : lecture seule, rien a solder. */
+  if (!DJ_SAUVE || (DJ_MODE !== 'crawler' && DJ_MODE !== 'histoire')) return e.gains;
   /* LA DESCENTE EST FINIE, LE REPERE AUSSI — gagnee ou perdue. C'est ce qui l'empeche
    * d'etre une seconde vie : mourir au vingtieme etage ne renvoie pas au quinzieme, ca
    * renvoie au bourg, les mains vides. Le repere sert a FERMER LA CONSOLE, pas a
@@ -5059,8 +5069,25 @@ function djSolde(e, gagne) {
    * ou simplement parce qu'on l'aimait bien. Sans ce test, finir la Forêt de Jade au
    * palier 7 aurait pousse la sauvegarde au palier 8 : on debloquerait la suite en
    * rejouant le plus facile. */
-  if ((e.palier || 1) >= DJ_SAUVE.palier) DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
+  /* ET LE PALIER N'AVANCE PAS DU TOUT EN MODE HISTOIRE. Il est la progression du
+   * CRAWLER — la liste des donjons ouverts au comptoir de depart —, or en histoire c'est
+   * le chapitre qui dit ou l'on va, et la progression est UNE SEULE variable (point 6 des
+   * vingt-neuf). Sans ce test, trois chapitres joues auraient ouvert trois donjons de
+   * crawler que personne n'a demandes, et un chapitre qui redescend un donjon deja fait
+   * aurait quand meme pousse le palier : on debloquerait la suite d'un mode en jouant
+   * l'autre. `finis` monte, lui : c'est un compteur de descentes bouclees, et c'est lui
+   * qui ouvre la plage et le cafe — le village grandit avec l'histoire (point 16). */
+  if (DJ_MODE === 'crawler' && (e.palier || 1) >= DJ_SAUVE.palier) {
+    DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
+  }
   DJ_SAUVE.finis++;
+  /* LE PAS DU CHAPITRE EST FRANCHI ICI, et seulement sur une descente GAGNEE : echouer ne
+   * fait pas reculer l'histoire (point 8), mais ne la fait pas avancer non plus — on perd
+   * l'argent et le sac, on rentre au village, le chapitre reste au meme pas. C'est le seul
+   * endroit du code qui sache qu'un donjon d'histoire est bel et bien fini. */
+  if (DJ_MODE === 'histoire' && e.histoire && typeof djHistoireAvance === 'function') {
+    djHistoireAvance(DJ_SAUVE);
+  }
   DJ_SAUVE.descentes = djMissionDescentes(DJ_SAUVE) + 1;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
   // global de l'ecran ne se lit sans `typeof` » doit valoir a la LIGNE pres, sinon elle
@@ -6942,7 +6969,32 @@ function djBossForce(palier) {
  * contre un dans un goulet, ce qui est exactement le contraire de ce qu'on veut a deux.
  */
 function djBoss(e, etage) {
+  /* LE CHAPITRE PEUT DIRE QUI ATTEND (objectif 45). C'etait la SEULE piece qui manquait a
+   * l'echelle des mechants : tout le reste existait deja — `djBossForce` monte le niveau,
+   * la vie et l'escorte du palier 1 au palier 20 —, mais le gardien, lui, etait toujours
+   * « le plus fort du pot du biome qui tienne sous le plafond ». Un gardien choisi par sa
+   * fiche de stats ne raconte rien : il monte AVEC nous, et une histoire a besoin que
+   * certains mechants soient LARGEMENT en dessous de ce qu'on sait faire (le chapardeur
+   * d'ouverture est au niveau 3, face a une equipe de 5).
+   *
+   * Le niveau reste RELATIF a l'equipe (`djHistoireGardien` l'applique) : un niveau absolu
+   * aurait ete juste au chapitre 1 et faux des qu'on redescend le meme donjon plus tard.
+   * Et la vie passe par le meme `djBossForce` que les autres — c'est de la VIE qu'un
+   * gardien tient sa stature, imposé ou pas. */
+  var impose = (typeof djHistoireGardien === 'function') ? djHistoireGardien(e) : null;
   var pool = (DJ_MONDE && DJ_MONDE.boss && DJ_MONDE.boss[e.biome]) || [];
+  if (impose && djFiche(impose.espece)) {
+    var fi = djBossForce(e.palier);
+    var bi = djActeur(impose.espece, impose.niveau, 'ennemi', 0);
+    djApprendCharge(impose.espece).then(function () {
+      bi.moves = djMovesDe(impose.espece, bi.niveau);
+    });
+    bi.boss = true;
+    if (impose.nom) bi.nom = impose.nom;
+    bi.pvMax = Math.round(bi.pvMax * fi.vie);
+    bi.pv = bi.pvMax;
+    return bi;
+  }
   if (!pool.length) return null;
   var f = djBossForce(e.palier);
   // Cale sur `djNiveauCible`, qui vaut desormais une PART de l'equipe, il serait retombe
@@ -7341,7 +7393,12 @@ function djArene(e, etage) {
      * « il est seul ». Ils se posent en demi-cercle devant lui : dans un couloir on les
      * prenait un par un, dans une arene il faut que leur position dise qu'ils le
      * protegent, sinon ce sont des ennemis de plus poses au hasard. */
-    var gardes = djBossForce(e.palier).gardes;
+    /* L'ESCORTE AUSSI VIENT DU CHAPITRE quand il en impose une. C'est le seul outil
+     * mecanique qui marque vraiment une marche dans l'echelle — un dieu ne se fabrique pas
+     * avec des points —, donc c'est le seul chiffre que le chapitre a besoin de regler a
+     * la main. Sans gardien impose, c'est le palier qui decide, comme avant. */
+    var gi = (typeof djHistoireGardien === 'function') ? djHistoireGardien(e) : null;
+    var gardes = gi ? gi.gardes : djBossForce(e.palier).gardes;
     var places2 = [];
     for (var gy = sy; gy < sy + h; gy++) {
       for (var gx = sx; gx < sx + l; gx++) {
@@ -7556,7 +7613,13 @@ function djPose(e, etage) {
    * deuxieme). Il se couche dans une salle qui n'est NI celle du depart — on le
    * trouverait sans avoir marche — ni sur les marches. */
   var dormeur = null;
-  if (!e.dormeurPris && djPlaceLibre(e) && etage === djDormeurEtage(e) && DJ_MONDE) {
+  /* PAS DE DORMEUR DANS UNE DESCENTE QUI SERT UN CHAPITRE (decide le 2 octobre 2026). Il
+   * occuperait la TROISIEME PLACE, qui appartient a Goinfrex : l'equipage d'histoire est
+   * impose pour les trois places a la fois, et un Pokemon reveille en chemin le defairait
+   * au milieu du donjon. Le critere est `e.histoire` — le drapeau de la DESCENTE — et non
+   * le mode : une fois le chapitre boucle on redescend le meme donjon librement, en mode
+   * histoire, et le dormeur y revient. */
+  if (!e.dormeurPris && !e.histoire && djPlaceLibre(e) && etage === djDormeurEtage(e) && DJ_MONDE) {
     var d = djDormeur(e, etage);
     if (d) {
       var places = [];

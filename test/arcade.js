@@ -292,16 +292,18 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 (async () => {
   /* ------------------------------------------------------------- LE RAYON */
   await attendre(20);
-  /* UN SEUL LANCEUR : DUNGEON CRAWLER (1er octobre 2026). Le rayon en portait cinq, et
-   * le donjon y figurait TROIS FOIS — histoire, crawler, et « a deux en ligne » : il
-   * fallait choisir entre trois portes avant de savoir ce qu'il y avait derriere, alors
-   * que c'est le MEME jeu. On y joue seul, a deux ou a trois selon qui se connecte, et
-   * c'est la partie qui le decide.
+  /* LE RAYON EN PORTAIT CINQ le 1er octobre 2026, et le donjon y figurait TROIS FOIS —
+   * histoire, crawler, et « a deux en ligne » : il fallait choisir entre trois portes
+   * avant de savoir ce qu'il y avait derriere, alors que les deux dernieres sont le MEME
+   * jeu (on y joue seul, a deux ou a trois selon qui se connecte, et c'est la partie qui
+   * le decide). STORYLINE, elle, a ete retiree parce qu'elle ne faisait RIEN.
    *
-   * Les deux cartouches DUMPEES restent : elles viennent du serveur, pas de cette
-   * fonction-la. */
+   * ELLE EST REVENUE LE 5 OCTOBRE (objectif 45) : elle joue son premier chapitre, et une
+   * cartouche qui joue a sa place dans l'etagere. Le rayon en porte donc trois, plus les
+   * deux cartouches DUMPEES — celles-la viennent du serveur et non de cette fonction.
+   * Ce que ce controle protege n'a pas change : Showdown et Virages restent dehors. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 4);
+    el('rliste').children.length === 5);
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -309,9 +311,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     [(el('rliste').children[2] || {}).id, (el('rliste').children[3] || {}).id].join(' + '),
     (el('rliste').children[2] || {}).id === 'romFinal'
       && (el('rliste').children[3] || {}).id === 'romDonjon');
-  ok('... plus de Showdown, de mode histoire ni de Virages',
+  ok('... Storyline juste apres, et toujours ni Showdown ni Virages',
     el('rliste').children.map((c) => c.id).join(' · '),
-    !el('rliste').children.some((c) => /romShowdown|romDonjonHistoire|romVirages/.test(c.id || '')));
+    (el('rliste').children[4] || {}).id === 'romDonjonHistoire'
+      && !el('rliste').children.some((c) => /romShowdown|romVirages/.test(c.id || '')));
   /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
    * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
    * salon est complete pour les DEUX places, elle est servie en HTTPS sur l'adresse
@@ -1365,7 +1368,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         .map((m) => m[1]));
     };
     const desRegles = declare('donjon-regles.js');
-    const voles = ['donjon-rendu.js', 'donjon-son.js', 'donjon-ecran.js']
+    const voles = ['donjon-rendu.js', 'donjon-son.js', 'donjon-histoire.js', 'donjon-ecran.js']
       .flatMap((f) => [...declare(f)].filter((n) => desRegles.has(n)).map((n) => `${n} (${f})`));
     ok('aucune fonction des REGLES n est redefinie par un autre script du jeu',
       voles.join(', ') || 'aucune', 'aucune');
@@ -9192,6 +9195,299 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ctx.DJ_SAUVE = sauve;
         ctx.DJ = avant;
       }
+    }
+
+    /* ============================== L'HISTOIRE, CHAPITRE PAR CHAPITRE (obj. 45) ===
+     *
+     * La cartouche Storyline a passe trois jours a ne poser que `DJ_MODE`. Ce que ces
+     * controles figent, c'est la COUCHE DE DONNEES : un chapitre est une liste de pas, le
+     * pas attend son lieu, et trois choses changent dans une descente qui sert un
+     * chapitre. Le plan entier est dans `docs/histoire/` — ces controles ne le resument
+     * pas, ils verifient qu'il est applique.
+     *
+     * POURQUOI ICI ET PAS DANS UN BANC A PART : le moteur de scenes ne touche a rien
+     * d'autre que la bulle, le village et le solde, qui sont tous les trois couverts
+     * trente lignes plus haut. Un banc de plus aurait recolle la meme page pour lire les
+     * memes fonctions. */
+    {
+      const avant = { mode: ctx.DJ_MODE, sauve: ctx.DJ_SAUVE, dj: ctx.DJ };
+      const svNeuf = () => ({ palier: 1, finis: 0, descentes: 0, argent: 0, sac: [],
+        stock: [], missions: [], equipe: {}, heure: 'jour', rituel: -1, lettres: [],
+        poste: -1, chapitre: 0, chapPas: 0 });
+      const bourg = (sv, ou) => {
+        const v = { acteurs: [perso('pousse', 10, 'joueur', 1)], journal: [], flottants: [],
+          coups: [], traits: [], types: {} };
+        ctx.DJ = v;
+        ctx.djVillePose(v, sv, ou || 'place');
+        return v;
+      };
+
+      // --------------------------------------------------- LA TABLE DES CHAPITRES
+      ok('un chapitre est ECRIT, et c est une liste de pas',
+        ctx.djChapMax() + ' chapitre(s) · ' + (ctx.djChapitre(1) || {}).titre
+          + ' · ' + (ctx.djChapitre(1) || { pas: [] }).pas.length + ' pas',
+        ctx.djChapMax() >= 1 && !!ctx.djChapitre(1)
+          && ctx.djChapitre(1).pas.length >= 5);
+      ok('... le chapitre 0 n en est pas un : c est « l histoire n a pas commence »',
+        '' + ctx.djChapitre(0), ctx.djChapitre(0) === null);
+      /* LE DERNIER PAS EST UN `fin`, et c'est lui qui pose le chapitre suivant. Un
+       * chapitre qui n'en porte pas ne se boucle JAMAIS : on resterait sur sa derniere
+       * scene en la rejouant a chaque passage, ce qui est exactement ce qu'on croirait
+       * etre « l'histoire est bloquee ». */
+      ok('... et son dernier pas est un « fin » : sans lui le chapitre ne se boucle jamais',
+        'fin : ' + !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin,
+        !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin);
+      /* AUCUNE REPLIQUE NE DEPASSE DEUX LIGNES. C'est la regle de l'ecran, pas un gout :
+       * `djBullePose` pagine, et trois pages pour une blague tuent la blague. 90
+       * caracteres, c'est deux lignes de la bulle du telephone. */
+      {
+        const longues = [];
+        (ctx.djChapitre(1).pas || []).forEach((x) => {
+          (x.dit || []).forEach((l) => {
+            [].concat(l.texte).forEach((t) => { if (String(t).length > 90) longues.push(t); });
+          });
+        });
+        ok('... aucune replique ne depasse deux lignes de bulle',
+          longues.length ? longues[0] : 'aucune', longues.length === 0);
+      }
+
+      // --------------------------------------------------- LA PROGRESSION, UNE SEULE
+      ok('le chapitre traverse la sauvegarde de l arcade',
+        JSON.stringify(((v) => ({ c: v.chapitre, p: v.chapPas }))(
+          ctx.djSauveDe({ chapitre: 1, chapPas: 3 }))),
+        ctx.djSauveDe({ chapitre: 1, chapPas: 3 }).chapitre === 1
+          && ctx.djSauveDe({ chapitre: 1, chapPas: 3 }).chapPas === 3);
+      /* BORNE AU DERNIER CHAPITRE ECRIT : une sauvegarde qui annonce le chapitre 400
+       * ouvrirait un chapitre inexistant, et l'histoire se tairait sans qu'on sache
+       * pourquoi — la panne la plus couteuse a diagnostiquer, parce qu'elle ne leve rien. */
+      ok('... et un chapitre qui n existe pas est borne au dernier ecrit',
+        'chapitre 400 relu : ' + ctx.djSauveDe({ chapitre: 400 }).chapitre,
+        ctx.djSauveDe({ chapitre: 400 }).chapitre === ctx.djChapMax());
+      /* ET IL TRAVERSE LE SALON. C'est la lecon payee quatre fois (missions, sac, heure,
+       * lettres) : le salon REECRIT le meme fichier, et un champ qu'il ne relit pas est un
+       * champ qu'il EFFACE. `sauvePropre` vit dans `lib/duo.js`, hors du `vm` — on
+       * l'appelle donc pour de vrai. */
+      {
+        const duo = require(path.join(__dirname, '..', 'lib', 'duo.js'));
+        const r = duo.sauvePropre({ chapitre: 1, chapPas: 4, palier: 2 });
+        ok('... et il traverse le SALON : ne pas relire un champ, c est l effacer',
+          'chapitre ' + r.chapitre + ' · pas ' + r.chapPas,
+          r.chapitre === 1 && r.chapPas === 4);
+      }
+
+      // --------------------------------------------------- OU EN EST L HISTOIRE
+      {
+        const sv = svNeuf();
+        const h = ctx.djHistoireEtat(sv);
+        /* LE CHAPITRE 1 S'OUVRE TOUT SEUL : `chapitre: 0` veut dire « jamais joue », et
+         * avoir choisi la cartouche Storyline EST la permission. Rien n'est ecrit pour
+         * autant — ouvrir la cartouche pour la refermer ne commence pas une histoire. */
+        ok('une sauvegarde neuve ouvre le chapitre 1 au premier pas',
+          'chapitre ' + h.n + ' · pas ' + h.i + ' · ecrit dans la sauvegarde : ' + sv.chapitre,
+          h.n === 1 && h.i === 0 && sv.chapitre === 0);
+      }
+
+      // --------------------------------------------------- LE PAS ATTEND SON LIEU
+      {
+        const sv = svNeuf();
+        ctx.DJ_MODE = 'histoire';
+        ctx.DJ_SAUVE = sv;
+        const v = bourg(sv, 'place');
+        ok('la scene d ouverture se joue sur la place, et elle parle',
+          ctx.djHistoireTic(v, sv) + ' · bulle : ' + ((v.bulle || {}).nom || 'aucune')
+            + ' · file ' + (v.bulleFile || []).length,
+          !!v.bulle && (v.bulleFile || []).length >= 3);
+        ok('... et le curseur a avance d UN pas, ecrit tout de suite',
+          'chapitre ' + sv.chapitre + ' · pas ' + sv.chapPas,
+          sv.chapitre === 1 && sv.chapPas === 1);
+        /* LE MONDE ARRETE ARRETE AUSSI LA SCENE. Poser une scene par-dessus la bulle qui
+         * se lit, c'est faire parler trois Pokemon derriere une fenetre que personne ne
+         * regarde — et les quatre repliques suivantes partiraient dans le vide. */
+        ok('... et rien ne se pose par-dessus une bulle en cours de lecture',
+          'pret : ' + ctx.djHistoirePret(v, sv), ctx.djHistoirePret(v, sv) === false);
+        v.bulle = null; v.bulleFile = [];
+        /* LE DEUXIEME PAS EST SUR LA PLACE AUSSI : il se joue donc tout de suite. C'est
+         * voulu — le vol arrive dans la foulee de la vantardise, c'est la meme scene en
+         * deux temps. */
+        ctx.djHistoireTic(v, sv);
+        ok('le vol enchaine sur la meme place, et il nomme le donjon',
+          (v.bulleFile || []).map((b) => b.pages[0]).filter((t) => /Forêt|Grotte|Lac|Plaine|Marais|Ruines|Congère|Centrale|Pilier|Volcan/.test(t))[0] || 'aucun nom',
+          (v.bulleFile || []).some((b) => /\{donjon\}/.test(b.pages[0])) === false
+            && (v.bulleFile || []).some((b) => /[A-ZÉÈ]/.test(b.pages[0])));
+        v.bulle = null; v.bulleFile = [];
+        /* ET LE TROISIEME ATTEND LA GUILDE. Aucune fleche, aucun marqueur, aucune quete :
+         * le joueur marche, et la scene est la quand il arrive. C'est tout le mecanisme du
+         * mode, et c'est ce controle-la qui le tient. */
+        ok('le pas suivant ATTEND son lieu : rien ne se joue sur la place',
+          'pret sur la place : ' + ctx.djHistoirePret(v, sv),
+          ctx.djHistoirePret(v, sv) === false);
+        const g = bourg(sv, 'guilde');
+        /* L APPEL DU MATIN PASSE D ABORD, et c est juste : `djVilleRituel` pose sa bulle
+         * en entrant a la guilde de jour, donc le monde est arrete — une scene posee
+         * par-dessus parlerait derriere une fenetre que personne ne regarde. On la lit,
+         * puis la scene du chapitre vient. C'est l'ordre qu'aura le joueur. */
+        ok('... l appel du matin tient la guilde le temps qu on le lise',
+          'rituel : ' + ((g.bulle || {}).id || 'aucun') + ' · scene prete : '
+            + ctx.djHistoirePret(g, sv), ctx.djHistoirePret(g, sv) === false);
+        g.bulle = null; g.bulleFile = [];
+        ok('... et la scene se joue des qu on entre a la guilde',
+          'pret : ' + ctx.djHistoirePret(g, sv) + ' · ' + (ctx.djHistoireTic(g, sv)
+            ? (g.bulle || {}).nom : 'rien'),
+          !!g.bulle && /WIGGLY/.test(g.bulle.nom || ''));
+      }
+
+      // --------------------------------------------------- LE DONJON DU CHAPITRE
+      {
+        const sv = svNeuf();
+        sv.chapitre = 1;
+        sv.chapPas = 3;                     // le pas `donjon` du chapitre 1
+        ctx.DJ_SAUVE = sv;
+        const m = ctx.djHistoireDescente(sv);
+        ok('le chapitre dit ou l on descend, pour combien d etages, et QUI attend',
+          m ? 'palier ' + m.palier + ' · ' + m.etages + ' étages · ' + m.gardien.espece
+            + ' niv. ' + m.gardien.niveau + ' · ' + m.gardien.gardes + ' garde(s)' : 'aucune',
+          !!m && m.palier === 1 && m.etages === 3 && m.gardien.espece === 'rattata'
+            && m.gardien.niveau < 0);
+        /* UN PAS `donjon` NE SE JOUE PAS AU VILLAGE : il s'acheve a la VICTOIRE. Sans ce
+         * garde, la scene du village aurait pose zero bulle et avance le curseur quand
+         * meme — le chapitre aurait sauté sa propre descente en traversant la place. */
+        const v = bourg(sv, 'place');
+        ok('... et ce pas-la ne se joue pas au village : il s acheve a la victoire',
+          'pret : ' + ctx.djHistoirePret(v, sv) + ' · curseur ' + sv.chapPas,
+          ctx.djHistoirePret(v, sv) === false && sv.chapPas === 3);
+      }
+
+      // --------------------------------------------------- LA SCENE DU SOIR
+      {
+        const sv = svNeuf();
+        sv.chapitre = 1;
+        sv.chapPas = 5;                     // la scene du dortoir, `heure: 'nuit'`
+        ctx.DJ_SAUVE = sv;
+        const d = bourg(sv, 'dortoir');
+        ok('la scene du soir attend la NUIT, et le jour ne la joue pas',
+          'de jour : ' + ctx.djHistoirePret(d, sv), ctx.djHistoirePret(d, sv) === false);
+        sv.heure = 'nuit';
+        const d2 = bourg(sv, 'dortoir');
+        ok('... et elle se joue des qu on a dormi',
+          'de nuit : ' + ctx.djHistoirePret(d2, sv) + ' · '
+            + (ctx.djHistoireTic(d2, sv) ? (d2.bulle || {}).nom : 'rien'),
+          !!d2.bulle);
+        /* LE CHAPITRE SE BOUCLE SUR SON `fin`, et c'est la SEULE chose qui pose le
+         * chapitre suivant : une progression, une variable (point 6 des vingt-neuf). */
+        ok('... et le chapitre se boucle : le suivant s ouvre, ou l on reste au dernier ecrit',
+          'chapitre ' + sv.chapitre + ' · pas ' + sv.chapPas + ' · fini : '
+            + ctx.djHistoireEtat(sv).fini,
+          ctx.djChapMax() > 1 ? sv.chapitre === 2 : ctx.djHistoireEtat(sv).fini === true);
+      }
+
+      // --------------------------------------------------- L EQUIPAGE EST IMPOSE
+      ok('l equipage d histoire est impose, et dans l ordre des places',
+        ctx.djHistoireEquipe().join(' · '),
+        ctx.djHistoireEquipe().join(',') === 'squirtle,kubfu,munchlax');
+      /* LES TROIS VOIX EXISTENT ET ELLES ONT DE QUOI PARLER. Avec trois repliques on les
+       * connait en une visite et le personnage meurt — la fiche en demande une vingtaine,
+       * on tient le plancher a dix. */
+      {
+        const maigres = ctx.djHistoireEquipe()
+          .filter((id) => (ctx.djVoix(id) || { repliques: [] }).repliques.length < 10);
+        ok('... et chacun a de quoi parler : dix repliques au moins',
+          ctx.djHistoireEquipe().map((id) => ctx.djVoix(id).nom + ' '
+            + ctx.djVoix(id).repliques.length).join(' · '), maigres.length === 0);
+      }
+      /* LA REPLIQUE EST TIREE SANS HASARD : la meme entree rend la meme phrase. C'est ce
+       * qui permet aux DEUX ecrans d'une partie a deux d'entendre la meme chose — un
+       * `Math.random()` ici ferait dire a Carapuce deux phrases differentes dans la meme
+       * bulle, chez l'un et chez l'autre. */
+      ok('... et une replique se tire SANS hasard : les deux ecrans entendent la meme',
+        ctx.djVoixReplique('squirtle', 7) === ctx.djVoixReplique('squirtle', 7)
+          ? 'stable' : 'instable',
+        ctx.djVoixReplique('squirtle', 7) === ctx.djVoixReplique('squirtle', 7)
+          && ctx.djVoixReplique('squirtle', 7) !== '');
+
+      // --------------------------------------------------- CE QUE LA DESCENTE CHANGE
+      {
+        /* LE GARDIEN IMPOSE. Le niveau est un ECART sur l'equipe, et c'est tout le sujet
+         * du cran 1 de l'echelle : le chapardeur d'ouverture est EN DESSOUS de nous, ce
+         * qu'aucune descente ordinaire ne fait jamais (`djBossForce` donne +2 a +6). Un
+         * niveau absolu aurait ete juste au chapitre 1 et faux pour toujours. */
+        const e2 = { acteurs: [perso('pousse', 20, 'joueur', 1)], journal: [], flottants: [],
+          coups: [], traits: [], types: {}, palier: 1, biome: 'grotte',
+          gardien: { espece: 'gnark', nom: 'RATTATA', niveau: -1, gardes: 9 } };
+        const gi = ctx.djHistoireGardien(e2);
+        ok('le gardien impose est RELATIF a l equipe, et son escorte est bornee',
+          gi.espece + ' niv. ' + gi.niveau + ' (equipe '
+            + Math.round(ctx.djNiveauEquipe(e2)) + ') · ' + gi.gardes + ' gardes',
+          gi.niveau === Math.round(ctx.djNiveauEquipe(e2)) - 1 && gi.gardes === 4);
+        const b = ctx.djBoss(e2, 1);
+        ok('... et `djBoss` le prend LUI, au lieu du plus fort du pot du biome',
+          (b || {}).espece + ' · ' + (b || {}).nom + ' · boss : ' + (b || {}).boss,
+          !!b && b.espece === 'gnark' && b.nom === 'RATTATA' && b.boss === true);
+        /* SANS GARDIEN IMPOSE, RIEN NE CHANGE. Le pot du biome reprend la main : une
+         * descente ordinaire ne doit pas avoir change de comportement. */
+        delete e2.gardien;
+        const b2 = ctx.djBoss(e2, 1);
+        /* Le pot du biome, ou son repli sur le biome ORDINAIRE quand aucun gardien ne tient
+         * sous le plafond de stats : les deux sont la regle d'avant, et c'est elle qu'on
+         * verifie — pas l'espece, qui depend de l'equipe du banc. Ce qui ne doit SURTOUT
+         * pas arriver, c'est qu'un gardien efface porte encore le nom du chapitre. */
+        ok('... et sans gardien impose, le pot du biome reprend la main',
+          (b2 || {}).espece + ' · nom ' + (b2 || {}).nom,
+          !!b2 && ['gnark', 'colosse'].indexOf(b2.espece) >= 0 && b2.nom !== 'RATTATA');
+      }
+      {
+        /* PAS DE DORMEUR DANS UNE DESCENTE D HISTOIRE. Il occuperait la TROISIEME place,
+         * qui appartient a Goinfrex. Le critere est le drapeau de la DESCENTE et non le
+         * mode : chapitre boucle, on redescend le meme donjon librement et il revient. */
+        const compte = (hist) => {
+          const e3 = { acteurs: [perso('pousse', 5, 'joueur', 1)], journal: [], flottants: [],
+            coups: [], traits: [], types: {}, palier: 1, graine: 7, histoire: hist,
+            sac: [], argent: 0, recrues: {} };
+          ctx.djPose(e3, ctx.djDormeurEtage(e3));
+          return (e3.acteurs || []).filter((a) => a.dormeur).length;
+        };
+        ok('une descente d histoire n a pas de dormeur : la 3e place est a Goinfrex',
+          'histoire : ' + compte(1) + ' · ordinaire : ' + compte(0),
+          compte(1) === 0 && compte(0) === 1);
+      }
+      {
+        /* UNE DESCENTE D HISTOIRE GARDE CE QU ELLE GAGNE. Elle ne gardait RIEN : `djSolde`
+         * rendait la main des que `DJ_MODE !== 'crawler'`. Les quatre jeux repondent OUI
+         * sans ambiguite — c'est dans l'histoire qu'on prend ses premiers niveaux. */
+        const sv = svNeuf();
+        sv.chapitre = 1;
+        sv.chapPas = 3;
+        sv.palier = 4;
+        ctx.DJ_MODE = 'histoire';
+        ctx.DJ_SAUVE = sv;
+        const e4 = { acteurs: [perso('pousse', 12, 'joueur', 1)], journal: [], flottants: [],
+          coups: [], traits: [], types: {}, palier: 1, histoire: 1, sac: [], argent: 450,
+          recrues: {}, missions: [], solde: '' };
+        ctx.djSolde(e4, true);
+        ok('une descente d histoire garde ses niveaux et son argent',
+          'Pousse niv. ' + ((sv.equipe.pousse || {}).n || 0) + ' · ' + sv.argent + ' P',
+          (sv.equipe.pousse || {}).n === 12 && sv.argent === 450);
+        /* ET ELLE NE POUSSE PAS LE PALIER. Il est la progression du CRAWLER : trois
+         * chapitres joues auraient ouvert trois donjons que personne n'a demandes, et l'on
+         * debloquerait la suite d'un mode en jouant l'autre. */
+        ok('... et elle ne pousse PAS le palier : le chapitre est la seule progression',
+          'palier ' + sv.palier + ' · finis ' + sv.finis, sv.palier === 4 && sv.finis === 1);
+        ok('... mais elle franchit le pas du chapitre : le donjon est fait',
+          'pas ' + sv.chapPas, sv.chapPas === 4);
+        /* ECHOUER NE FAIT PAS RECULER L HISTOIRE — ni avancer (point 8). On perd l argent
+         * et le sac, on rentre au village, le chapitre reste au meme pas. */
+        const e5 = { acteurs: [perso('pousse', 12, 'joueur', 1)], journal: [], flottants: [],
+          coups: [], traits: [], types: {}, palier: 1, histoire: 1, sac: [], argent: 300,
+          recrues: {}, missions: [], solde: '' };
+        sv.chapPas = 3;
+        ctx.djSolde(e5, false);
+        ok('... tomber ne fait ni reculer ni avancer l histoire',
+          'pas ' + sv.chapPas + ' · argent ' + sv.argent,
+          sv.chapPas === 3 && sv.argent === 0);
+      }
+
+      ctx.DJ_MODE = avant.mode;
+      ctx.DJ_SAUVE = avant.sauve;
+      ctx.DJ = avant.dj;
     }
 
     // ------------------------------------------------ ce qui passe devant

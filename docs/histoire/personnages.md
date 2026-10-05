@@ -14,6 +14,16 @@ la conversation aux courses pour la troisieme fois en dix minutes. Chaque fiche 
 donne donc quatre choses, et rien d'autre : **de quoi il parle**, **comment il parle**,
 **ce qu'il fait aux deux autres**, et un **stock de repliques** prêt a brancher.
 
+**ILS SONT BRANCHES DEPUIS LE 5 OCTOBRE 2026** : `DJ_VOIX` dans
+`public/jeu/donjon-histoire.js` porte les trois voix, douze repliques chacun, et le
+chapitre 1 les fait entendre l'une apres l'autre. Les repliques ci-dessous sont celles que
+cette fiche ecrit mot pour mot ; celles du code qui n'y figurent pas sont dans la meme
+voix, et **on en ajoute dans `DJ_VOIX`, jamais ailleurs**. Deux regles tombees de la mise
+en oeuvre : une replique ne depasse pas **90 caracteres** (deux lignes de la bulle du
+telephone — le banc le verifie), et une replique se tire **sans hasard**
+(`djVoixReplique(espece, n)`), sinon les deux ecrans d'une partie a deux entendraient deux
+phrases differentes dans la meme bulle.
+
 Regle commune, imposee par l'ecran : **une replique = une bulle = une idee**, deux lignes
 au plus. Le telephone n'a pas la place d'un paragraphe, et `djBullePose` pagine — trois
 pages pour une blague tuent la blague.
