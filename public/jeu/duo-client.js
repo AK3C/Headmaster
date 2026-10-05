@@ -57,11 +57,6 @@ var DUO_DURE = 0;               // ce qu'a VRAIMENT dure le dernier tour, mesure
 var DUO_SAUVE = null;           // ou l'on en est : palier, equipe, niveaux
 var DUO_FIN_T = 0;              // le minuteur de l'ecran de fin
 var DUO_SOUCI = 0;              // l'instant du dernier tour saute, s'il y en a eu un
-/* LE MODE, pour l'ecran de choix partage : en ligne il n'y a que la descente sans fin.
- * `djJouables` le lit pour savoir si les dix starters sont ouverts d'emblee ou s'il faut
- * les gagner — et c'est bien ici qu'il faut les gagner. */
-var DJ_MODE = 'crawler';
-
 /* LE TEMPS QU'ON LAISSE AU DERNIER COUP. L'ecran de fin arrivait avec le bulletin qui
  * portait le coup fatal : il le recouvrait dans la meme image. On voyait donc « votre
  * equipe est tombee » sans avoir vu QUI avait frappe, ni combien on avait pris — le

@@ -252,8 +252,10 @@ function djVise(cx, cy) {
 /* ================================================== LE CARNET DE MARCHE ======
  * DEUX MODES, UNE SEULE CARTOUCHE DEDOUBLEE. « Storyline » est l'aventure ecrite ;
  * « Dungeon Crawler » est la descente sans fin, celle qui avance ici. Les deux lancent
- * le meme moteur : ce qui change tient dans DJ_MODE et dans ce qui est garde entre deux
- * parties.
+ * le meme moteur. Il y a eu un second MODE (`DJ_MODE`, valeurs « crawler » et
+ * « histoire ») le temps d'une matinee : il est parti le 5 octobre 2026, avec la
+ * cartouche qui le portait. L'histoire n'est pas un autre jeu, c'est ce qu'on fait dans
+ * celui-la — et un mode a part coupait la progression en deux.
  *
  * CE QUI SE GARDE, EN CRAWLER. Un donjon fini leve le PALIER : le suivant commence plus
  * BAS, donc avec des ennemis plus hauts (leur niveau suit l'equipe ET l'etage). Ce qui
@@ -262,7 +264,6 @@ function djVise(cx, cy) {
  * qui fait qu'on hesite a descendre un etage de plus, et sans ce risque la progression
  * n'en serait pas une.
  */
-var DJ_MODE = 'crawler';
 var DJ_SAUVE = null;
 /* `DJ_DEPART` est le NIVEAU de depart, et il vit dans les regles (10). Une liste des
  * deux especes de depart portait le meme nom ici — donc l'ecrasait, ce fichier etant
@@ -579,8 +580,7 @@ function djPalierInfo() {
   };
 }
 
-async function djOuvre(mode) {
-  DJ_MODE = mode === 'histoire' ? 'histoire' : 'crawler';
+async function djOuvre() {
   // LE MIROIR D'ABORD, pour que l'ecran de choix ait quelque chose a montrer tout de
   // suite ; la VERITE ensuite, avant qu'on puisse descendre (plus bas, apres le monde).
   djSauveLit();
@@ -617,45 +617,31 @@ async function djOuvre(mode) {
   DJ_PLACES.forEach(function (n) {
     if (a.indexOf(DJ_CHOIX[n]) < 0) DJ_CHOIX[n] = a[n - 1] || a[0];
   });
-  /* EN HISTOIRE, L'ECRAN DE CHOIX NE S'OUVRE PAS DU TOUT (objectif 45). L'equipage est
-   * impose — Carapuce, Wushours, Goinfrex — et montrer une grille de onze vedettes dont
-   * trois seules sont prenables serait proposer un choix qui n'existe pas. On tombe donc
-   * directement dans le bourg, ce qui est aussi la facon dont les vrais jeux ouvrent : on
-   * se reveille dans le village, on ne compose pas une equipe.
-   *
-   * Le drapeau est pose sur la DESCENTE (`e.histoire`), pas sur le mode : une fois le
-   * chapitre boucle on redescend le meme donjon librement, et l'equipe redevient la
-   * sienne. C'est la decision du 2 octobre 2026, et le critere est l'OBJECTIF, jamais
-   * « la premiere fois qu'on y va » — on peut tomber au fond d'un donjon d'histoire, et
-   * la deuxieme tentative est justement celle qui compte. */
-  if (DJ_MODE === 'histoire') {
-    djHistoireCasting();
-    djVilleEntre();
-    return;
-  }
   $('#djChoix').classList.add('on');
   djChoixRend();
 }
 
 /**
  * POSER L'EQUIPAGE IMPOSE SUR LES TROIS PLACES, et l'INSCRIRE dans la poche au besoin.
- * Les trois sont la poche de depart de toute sauvegarde (`djSauveNeuve`), mais une
- * sauvegarde de crawler a pu etre jouee longtemps : rien ne garantit que les trois y
- * soient encore au niveau ou l'histoire les attend, et rien ne garantit meme qu'ils y
- * soient — une partie peut avoir ete relue d'un fichier qui n'en portait qu'un.
  *
- * On ne les RAMENE PAS A 5 pour autant : une equipe montee dans le crawler garde ses
- * niveaux, c'est la meme poche et c'est le meme jeu. On n'ajoute que ce qui manque.
+ * ON NE L'IMPOSE QU'AU MOMENT DE PARTIR EN MISSION, jamais a l'ouverture du jeu : on
+ * compose son equipe comme d'habitude, on va au bourg avec elle, et c'est en tapant
+ * PARTIR sur la ligne du chapitre qu'elle cede la place aux trois heros. C'est la
+ * formulation exacte de la decision du 2 octobre : « ce n'est pas le donjon qui est
+ * ferme, c'est la MISSION qui impose son equipage ».
+ *
+ * Les trois sont la poche de depart de toute sauvegarde (`djSauveNeuve`), mais une partie
+ * a pu etre jouee longtemps : rien ne garantit qu'ils y soient encore. On n'ajoute que ce
+ * qui MANQUE, et on ne les ramene pas a 5 — une equipe montee garde ses niveaux, c'est la
+ * meme poche et c'est le meme jeu.
  */
 function djHistoireCasting() {
   var sv = DJ_SAUVE || djSauveLit();
-  var trio = djHistoireEquipe();
-  var ecrit = false;
-  trio.forEach(function (id, i) {
-    DJ_CHOIX[i + 1] = id;
-    if (!sv.equipe[id]) { sv.equipe[id] = { n: DJ_DEPART, xp: 0 }; ecrit = true; }
-  });
-  if (ecrit && typeof djSauveEcrit === 'function') djSauveEcrit();
+  // L'INSCRIPTION DANS LA POCHE VIT DANS LES REGLES D'HISTOIRE (`djHistoirePoche`), pas
+  // ici : le salon en a besoin aussi, et deux versions auraient donne deux niveaux de
+  // depart pour le meme Pokemon sur la meme sauvegarde.
+  if (djHistoirePoche(sv) && typeof djSauveEcrit === 'function') djSauveEcrit();
+  djHistoireEquipe().forEach(function (id, i) { DJ_CHOIX[i + 1] = id; });
   djChoixGarde();
 }
 
@@ -710,7 +696,15 @@ function djRepereVeille() {
   djDit(DJ, 'Repère posé. Tu peux fermer la console : on reprendra d’ici.', 'bien');
 }
 
-async function djLance(palier) {
+async function djLance(palier, hist) {
+  /* UNE DESCENTE QUI SERT UN CHAPITRE IMPOSE SON EQUIPAGE, et elle l'impose ICI — au
+   * moment de partir, pas a l'ouverture du jeu. On compose son equipe normalement, on
+   * arrive au bourg avec elle, et c'est le bouton PARTIR de la ligne du chapitre qui
+   * appelle les trois heros. Ce qu'on avait choisi n'est pas perdu : `djChoixGarde` a
+   * ecrit le trio courant avant qu'on le remplace, et `sv.choix` le rend au retour. */
+  var mission = hist && typeof djHistoireDescente === 'function'
+    ? djHistoireDescente(DJ_SAUVE || djSauveLit()) : null;
+  if (mission) djHistoireCasting();
   var un = DJ_CHOIX[1], deux = DJ_CHOIX[2];
   djChoixGarde();
   // LE COMPTOIR NE SURVIT PAS AU DEPART : reste ouvert, il se retrouverait par-dessus le
@@ -733,18 +727,17 @@ async function djLance(palier) {
    * donjon deja boucle ; il est borne au palier atteint, parce que la liste vient de
    * l'ecran et que l'ecran n'est pas une source sure. */
   var cible = Math.max(1, Math.min(Math.round(+palier || sv.palier), Math.max(1, sv.palier)));
-  /* LE CHAPITRE CHOISIT SON DONJON, ET SA LONGUEUR (objectif 45, point 7 des vingt-neuf).
-   * Meme generateur, meme biome, meme gardien au fond — mais longueur FIXE et ecrite dans
-   * le chapitre, parce qu'un donjon d'histoire n'est pas un donjon : c'est UN des quatre
+  /* LE CHAPITRE CHOISIT SON DONJON, ET SA LONGUEUR (point 7 des vingt-neuf). Meme
+   * generateur, meme biome, meme gardien au fond — mais longueur FIXE et ecrite dans le
+   * chapitre, parce qu'un donjon d'histoire n'est pas un donjon : c'est UN des quatre
    * temps d'un chapitre, et le premier fait trois etages. Rendu a `djLongueur`, il en
    * aurait fait cinq au palier 1 et trente-quatre au palier 30 — on aurait oublie pourquoi
    * on descendait.
    *
-   * Et le palier n'est PAS borne par celui de la sauvegarde ici : c'est le chapitre qui le
+   * Et son palier n'est PAS borne par celui de la sauvegarde : c'est le chapitre qui le
    * nomme, pas l'ecran. La liste du comptoir reste bornee, elle (`djDonjonsOuverts`) ;
-   * celle-ci ne vient pas d'un tap sur un bouton mais d'une table ecrite a la main. */
-  var mission = (DJ_MODE === 'histoire' && typeof djHistoireDescente === 'function')
-    ? djHistoireDescente(sv) : null;
+   * celle-ci ne vient pas d'un tap sur un bouton mais d'une table ecrite a la main — et
+   * c'est aussi pourquoi le geste ne porte PAS de palier quand il porte `hist`. */
   if (mission) cible = Math.max(1, Math.round(mission.palier || 1));
   var f0 = djProfondeur(cible);
   var long = mission ? Math.max(1, Math.round(mission.etages || 3)) : djLongueur(cible);
@@ -1034,49 +1027,48 @@ function djVilleVeille() {
 }
 
 /**
- * LES DEUX CARTOUCHES DU DONJON — meme moteur, deux modes, et donc deux cartouches
- * plutot qu'un reglage a l'interieur. Ce qu'on choisit dans un rayon, c'est une partie :
- * « je reprends ma descente » et « je reprends l'histoire » ne sont pas la meme chose et
- * ne doivent pas se ressembler.
+ * LA CARTOUCHE DU DONJON — UNE SEULE, et c'est la correction du 5 octobre 2026.
  *
- * STORYLINE S'ALLUME (objectif 45, 5 octobre 2026). Elle a passe trois jours eteinte avec
- * « en chantier » sous son nom, et c'etait vrai : elle ne faisait que poser `DJ_MODE`. Son
- * pied dit maintenant OU EN EST L'HISTOIRE — le numero du chapitre et son titre —, parce
- * que c'est la seule chose qu'on veuille savoir avant de reprendre : « je reprends ma
- * descente » et « je reprends l'histoire » ne sont pas la meme chose, et un rayon ou les
- * deux cartouches se ressemblent ne propose pas deux parties, il en propose une.
+ * Il y en a eu DEUX pendant une matinee : « Dungeon Crawler » et « Storyline », deux
+ * modes, deux ids, deux couleurs. C'etait une erreur, et la raison est simple : les deux
+ * menaient au MEME bourg, avec la MEME equipe et la MEME sauvegarde. Un rayon qui demande
+ * de choisir entre deux portes avant de savoir ce qu'il y a derriere ne propose pas deux
+ * parties ; et surtout, deux cartouches laissaient croire a deux progressions, alors
+ * qu'il n'y en a qu'une — le palier et le chapitre vivent dans le meme fichier.
+ *
+ * L'HISTOIRE EST DONC DANS LE JEU, pas a cote : on ouvre la cartouche, on compose son
+ * equipe, on arrive au bourg, et la mission du chapitre est la premiere ligne du comptoir
+ * de la guilde (`djDepartHistoire`). C'est exactement ou l'on va chercher « qu'est-ce que
+ * je fais maintenant ».
+ *
+ * SON PIED PORTE LES DEUX PROGRESSIONS : le chapitre ou l'on en est, et le palier. Ce
+ * sont les deux seules choses qu'on veuille savoir avant de reprendre.
  */
-function carteDonjon(mode) {
-  var histoire = mode === 'histoire';
+function carteDonjon() {
   var b = document.createElement('button');
   b.className = 'rom';
-  b.id = histoire ? 'romDonjonHistoire' : 'romDonjon';
+  b.id = 'romDonjon';
   var vig = document.createElement('span');
-  vig.className = 'vig'; vig.style.background = histoire ? '#8a6bbf' : '#2f9e6e';
+  vig.className = 'vig'; vig.style.background = '#2f9e6e';
   var nom = document.createElement('span');
   nom.className = 'nom';
-  nom.textContent = histoire ? 'Donjon Mystère — Storyline' : 'Donjon Mystère — Dungeon Crawler';
+  nom.textContent = 'Donjon Mystère';
   var pied = document.createElement('small');
   pied.className = 'pied';
-  if (histoire) {
-    var svh = DJ_SAUVE || djSauveLit();
-    var hh = djHistoireEtat(svh);
-    // CE QU'ON LIT AVANT DE REPRENDRE : le chapitre et son titre. « Chapitre 1 » tout
-    // seul ne dit pas si l'on a joue — le titre, si : on le reconnait ou on ne l'a
-    // jamais vu.
-    pied.textContent = hh
-      ? 'chapitre ' + hh.n + ' · ' + hh.ch.titre + (svh.chapitre ? '' : ' · à commencer')
-      : 'l\'aventure, chapitre par chapitre';
-  } else {
-    var sv = DJ_SAUVE || djSauveLit();
-    pied.textContent = 'palier ' + sv.palier + ' · ' + Object.keys(sv.equipe).length
-      + ' Pokémon · à deux sur un écran · stylet + clavier';
-  }
+  var sv = DJ_SAUVE || djSauveLit();
+  var h = (typeof djHistoireEtat === 'function') ? djHistoireEtat(sv) : null;
+  // « Chapitre 1 » tout seul ne dit pas si l'on a joue — le titre, si : on le reconnait,
+  // ou on ne l'a jamais vu.
+  var ch = h && !h.fini
+    ? 'chapitre ' + h.n + ' · ' + h.ch.titre + (sv.chapitre ? '' : ' · à commencer')
+    : 'histoire terminée';
+  pied.textContent = ch + '  ·  palier ' + sv.palier + ' · '
+    + Object.keys(sv.equipe).length + ' Pokémon';
   nom.appendChild(pied);
   var go = document.createElement('span');
-  go.className = 'go'; go.textContent = histoire ? '·' : '▶';
+  go.className = 'go'; go.textContent = '▶';
   b.append(vig, nom, go);
-  b.onclick = function () { djOuvre(histoire ? 'histoire' : 'crawler'); };
+  b.onclick = function () { djOuvre(); };
   return b;
 }
 

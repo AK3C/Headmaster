@@ -1211,7 +1211,7 @@ A lire avant de toucher a `public/jeu/*.js`.
     plus solide qu'une ligne de commentaire disant de ne pas y toucher.
   - **LA FACTURE SE DRESSE AVANT LES `typeof`**, et c'est la seule facon qu'elle arrive
     chez l'ami : les trois `return` du haut de `djSolde` sont justement ceux que prend le
-    salon, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. Ecrite plus bas, la punition n'aurait existe
+    salon quand il n'a pas de sauvegarde branchee. Ecrite plus bas, la punition n'aurait existe
     qu'en solo — et personne ne l'aurait vu, l'ecran de fin de `duo.html` n'etant pas celui
     qu'on regarde en developpant.
   - **UNE DEFAITE ECRIT SUR LE DISQUE**, ce qui n'etait jamais arrive : `djSauveEcrit` est

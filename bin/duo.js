@@ -649,9 +649,17 @@ async function route(req, res) {
    * ce bouton-la qui descend — il mene au BOURG — mais la guilde, par `/api/hub`. Les
    * deux chemins doivent fabriquer la MEME descente, sinon celle du bourg repartirait
    * sans le sac ou sans le carnet. */
-  function descente(un, deux, palier) {
+  function descente(un, deux, palier, mission) {
     return DUO.nouvelle(P.ctx, {
       un, deux, palier,
+      /* LA MISSION D'UN CHAPITRE, quand c'est elle qui envoie : longueur fixe, gardien
+       * nomme, et le drapeau que lisent le dormeur et `djSolde`. Elle vient de la TABLE
+       * DES CHAPITRES relue ici (`djHistoireDescente`), jamais du client — un palier
+       * envoye par un ecran s'offrirait le palier 60, et c'est deja la raison pour
+       * laquelle la ligne d'a cote est bornee. */
+      etages: mission ? mission.etages : 0,
+      gardien: mission ? mission.gardien : null,
+      histoire: mission ? 1 : 0,
       niveauUn: DUO.niveauDe(P.sauve, un) || 10,
       niveauDeux: DUO.niveauDe(P.sauve, deux) || 10,
       xpUn: DUO.xpDe(P.sauve, un), xpDeux: DUO.xpDe(P.sauve, deux),
@@ -737,13 +745,41 @@ async function route(req, res) {
         // l'autre sous terre serait un cadeau douteux.
         if (j !== 1) return envoieJson(res, 403, { error: 'le depart est au joueur 1' });
         if (!DUO.gele(P.ctx, P.e)) {
-          const un2 = (P.duo && P.duo.un) || 'pikachu';
-          const deux2 = (P.duo && P.duo.deux) || 'kubfu';
+          /* PARTIR EN MISSION, OU PARTIR EXPLORER. Le client n'envoie qu'un drapeau
+           * (`hist`) : tout le reste — le donjon, sa longueur, le gardien — est relu dans
+           * la table des chapitres par le salon lui-meme. C'est la meme discipline que le
+           * palier juste en dessous, et pour la meme raison. */
+          const mission = (d.hist && typeof P.ctx.djHistoireDescente === 'function')
+            ? P.ctx.djHistoireDescente(P.sauve) : null;
+          let un2 = (P.duo && P.duo.un) || 'pikachu';
+          let deux2 = (P.duo && P.duo.deux) || 'kubfu';
+          /* L'EQUIPAGE EST IMPOSE PAR LA MISSION, pas par le donjon : « ce n'est pas le
+           * donjon qui est ferme, c'est la mission qui impose son equipage » (decide le
+           * 2 octobre 2026). Les trois heros prennent les trois places, et leurs tables
+           * d'apprentissage sont tirees AVANT la descente — sans ca ils naissent avec un
+           * repertoire de secours, `descente` etant synchrone. */
+          if (mission && typeof P.ctx.djHistoireEquipe === 'function') {
+            const trio = P.ctx.djHistoireEquipe();
+            un2 = trio[0] || un2;
+            deux2 = trio[1] || deux2;
+            await apprend(un2); await apprend(deux2); await apprend(trio[2]);
+            /* ET ILS ENTRENT DANS LA POCHE S'ILS N'Y SONT PAS, par la MEME fonction que
+             * l'arcade (`djHistoirePoche`, dans les regles d'histoire) : sans elle ils
+             * naitraient au niveau 10 par defaut en ligne et au niveau 5 en local, sur la
+             * meme sauvegarde. */
+            if (P.ctx.djHistoirePoche && P.ctx.djHistoirePoche(P.sauve)) {
+              DUO.sauveEcrit(SAUVE, P.sauve);
+            }
+            P.duo = { un: un2, deux: deux2, trois: trio[2] };
+            P.ctx.DJ_CHOIX = { 1: un2, 2: deux2, 3: trio[2] };
+          }
           // LE PALIER VIENT DU CLIENT, DONC IL EST BORNE : la guilde ne propose que des
           // donjons ouverts, mais une requete forgee s'offrirait le palier 60.
-          const cible = Math.max(1, Math.min(Math.round(+d.palier || P.sauve.palier),
-            Math.max(1, P.sauve.palier)));
-          P.e = descente(un2, deux2, cible);
+          const cible = mission
+            ? Math.max(1, Math.round(mission.palier || 1))
+            : Math.max(1, Math.min(Math.round(+d.palier || P.sauve.palier),
+              Math.max(1, P.sauve.palier)));
+          P.e = descente(un2, deux2, cible, mission);
           // SI LE RENFORT ATTEND DEJA SUR SON LIEN, il s'assied avec la partie : sans ca,
       // quelqu'un connecte AVANT le depart n'aurait jamais de Pokemon.
       troisSiBesoin();

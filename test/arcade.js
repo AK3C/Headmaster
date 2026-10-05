@@ -292,18 +292,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
 (async () => {
   /* ------------------------------------------------------------- LE RAYON */
   await attendre(20);
-  /* LE RAYON EN PORTAIT CINQ le 1er octobre 2026, et le donjon y figurait TROIS FOIS —
-   * histoire, crawler, et « a deux en ligne » : il fallait choisir entre trois portes
-   * avant de savoir ce qu'il y avait derriere, alors que les deux dernieres sont le MEME
-   * jeu (on y joue seul, a deux ou a trois selon qui se connecte, et c'est la partie qui
-   * le decide). STORYLINE, elle, a ete retiree parce qu'elle ne faisait RIEN.
+  /* DEUX LANCEURS, ET DEUX SEULEMENT (5 octobre 2026). Le rayon en portait cinq le
+   * 1er octobre et le donjon y figurait TROIS FOIS — histoire, crawler, et « a deux en
+   * ligne » : il fallait choisir entre trois portes avant de savoir ce qu'il y avait
+   * derriere, alors que c'est le MEME jeu. Restent « Final » (en ligne) et « Donjon
+   * Mystere » (l'onglet), plus les deux cartouches DUMPEES — celles-la viennent du
+   * serveur et non de cette fonction.
    *
-   * ELLE EST REVENUE LE 5 OCTOBRE (objectif 45) : elle joue son premier chapitre, et une
-   * cartouche qui joue a sa place dans l'etagere. Le rayon en porte donc trois, plus les
-   * deux cartouches DUMPEES — celles-la viennent du serveur et non de cette fonction.
-   * Ce que ce controle protege n'a pas change : Showdown et Virages restent dehors. */
+   * ET SURTOUT PLUS DE « STORYLINE ». Elle a existe le temps d'une matinee, allumee par
+   * l'objectif 45 et retiree le meme jour : deux cartouches qui menent au meme bourg avec
+   * la meme sauvegarde laissent croire a DEUX progressions, alors qu'il n'y en a qu'une.
+   * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
+   * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 5);
+    el('rliste').children.length === 4);
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -311,10 +313,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     [(el('rliste').children[2] || {}).id, (el('rliste').children[3] || {}).id].join(' + '),
     (el('rliste').children[2] || {}).id === 'romFinal'
       && (el('rliste').children[3] || {}).id === 'romDonjon');
-  ok('... Storyline juste apres, et toujours ni Showdown ni Virages',
+  ok('... ni Showdown, ni Virages, ni cartouche d histoire a part',
     el('rliste').children.map((c) => c.id).join(' · '),
-    (el('rliste').children[4] || {}).id === 'romDonjonHistoire'
-      && !el('rliste').children.some((c) => /romShowdown|romVirages/.test(c.id || '')));
+    !el('rliste').children.some((c) => /romShowdown|romVirages|romDonjonHistoire/.test(c.id || '')));
+  /* ET LA CARTOUCHE PORTE LES DEUX PROGRESSIONS. C'est ce qui remplace la seconde
+   * cartouche : on lit ou l'on en est de l'histoire ET le palier, sur la meme ligne,
+   * avant d'entrer. */
+  {
+    /* LE PIED SE LIT SUR SON PROPRE NOEUD. Le faux DOM rend `_txt` DES QU'IL EST POSE et
+     * ignore alors les enfants (`get textContent`) : le vrai navigateur concatene les
+     * deux, celui-ci non. On descend donc au `<small>` plutot que de lire le bouton —
+     * c'est le piege general du banc, et il valait ici un controle qui semblait faux sur
+     * un rendu parfaitement juste. */
+    const bouton = el('rliste').children[3] || new El();
+    const nomCarte = bouton.children[1] || new El();
+    const piedCarte = nomCarte.children[0] || new El();
+    ok('... et son pied porte le chapitre ET le palier',
+      piedCarte.textContent,
+      /chapitre 1/.test(piedCarte.textContent || '')
+        && /palier/.test(piedCarte.textContent || ''));
+  }
   /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
    * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
    * salon est complete pour les DEUX places, elle est servie en HTTPS sur l'adresse
@@ -9210,7 +9228,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
      * trente lignes plus haut. Un banc de plus aurait recolle la meme page pour lire les
      * memes fonctions. */
     {
-      const avant = { mode: ctx.DJ_MODE, sauve: ctx.DJ_SAUVE, dj: ctx.DJ };
+      const avant = { sauve: ctx.DJ_SAUVE, dj: ctx.DJ };
       const svNeuf = () => ({ palier: 1, finis: 0, descentes: 0, argent: 0, sac: [],
         stock: [], missions: [], equipe: {}, heure: 'jour', rituel: -1, lettres: [],
         poste: -1, chapitre: 0, chapPas: 0 });
@@ -9290,7 +9308,6 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       // --------------------------------------------------- LE PAS ATTEND SON LIEU
       {
         const sv = svNeuf();
-        ctx.DJ_MODE = 'histoire';
         ctx.DJ_SAUVE = sv;
         const v = bourg(sv, 'place');
         ok('la scene d ouverture se joue sur la place, et elle parle',
@@ -9380,6 +9397,62 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           ctx.djChapMax() > 1 ? sv.chapitre === 2 : ctx.djHistoireEtat(sv).fini === true);
       }
 
+      // --------------------------------------------------- UN SEUL COMPTOIR POUR LES DEUX
+      {
+        /* LA MISSION DU CHAPITRE ET LES EXPLORATIONS SONT AU MEME COMPTOIR (5 octobre
+         * 2026). Il y a eu une cartouche « Storyline » a part le temps d'une matinee :
+         * deux portes vers le meme bourg, avec la meme sauvegarde, donc deux progressions
+         * apparentes pour une seule reelle. Ce controle garde la correction — on doit lire
+         * la mission EN TETE et les donjons ouverts DESSOUS, dans le meme panneau. */
+        const sv = svNeuf();
+        sv.palier = 3;
+        // AU PAS DU DONJON : c'est le seul etat ou la ligne porte un bouton. Aux autres
+        // pas le chapitre attend une SCENE, et le comptoir dit OU sans rien proposer —
+        // partir maintenant sauterait la scene qui ouvre la mission.
+        sv.chapitre = 1; sv.chapPas = 3;
+        const boite = new El();
+        ctx.djDepartRend(boite, sv);
+        const titres = boite.children.filter((c) => c.className === 't')
+          .map((c) => c.textContent);
+        ok('le comptoir de la guilde porte la mission du chapitre ET les explorations',
+          titres.join(' | '),
+          titres.length === 2 && /CHAPITRE 1/.test(titres[0])
+            && /EXPLORATIONS/.test(titres[1]));
+        /* ET LE GESTE DE LA MISSION NE PORTE PAS DE PALIER : `hist: 1` suffit, l'arbitre
+         * relit la table des chapitres lui-meme. Un palier venu du client s'offrirait le
+         * palier 60 — c'est deja la raison pour laquelle la ligne d'a cote est bornee. */
+        const gestes = [];
+        const vraiGeste = ctx.djVilleGeste;
+        ctx.djVilleGeste = function (d) { gestes.push(d); };
+        const rangs = boite.children.filter((c) => c.className === 'rang');
+        const btn = (rangs[0].children || []).filter((c) => /PARTIR/.test(c.textContent || ''))[0];
+        // `djVilleBouton` branche `onclick =`, pas `addEventListener` : c'est la propriete
+        // qu'on appelle, pas `_on`.
+        if (btn && typeof btn.onclick === 'function') btn.onclick({});
+        ctx.djVilleGeste = vraiGeste;
+        ok('... et PARTIR en mission n envoie qu un drapeau, jamais un palier',
+          JSON.stringify(gestes[0] || null),
+          !!gestes[0] && gestes[0].hist === 1 && !gestes[0].palier);
+        /* HISTOIRE FINIE, LA SECTION DISPARAIT : une ligne morte en tete du panneau qu'on
+         * ouvre a chaque descente serait pire que pas de ligne du tout. */
+        const sv2 = svNeuf();
+        sv2.chapitre = 1; sv2.chapPas = 999;
+        const boite2 = new El();
+        ctx.djDepartRend(boite2, sv2);
+        /* ET L'AUTRE ETAT : le chapitre attend une scene, la ligne le dit et ne propose
+         * rien. C'est la seule aide a la navigation de toute l'histoire. */
+        const svS = svNeuf();
+        const boiteS = new El();
+        ctx.djDepartRend(boiteS, svS);
+        const rangS = boiteS.children.filter((c) => c.className === 'rang')[0];
+        ok('... au pas d une scene, la ligne dit OU et ne propose rien',
+          rangS.textContent,
+          !(rangS.children || []).some((c) => /PARTIR/.test(c.textContent || '')));
+        ok('... et quand l histoire est finie, la section disparait',
+          boite2.children.filter((c) => c.className === 't').map((c) => c.textContent).join(' | '),
+          boite2.children.filter((c) => c.className === 't').length === 1);
+      }
+
       // --------------------------------------------------- L EQUIPAGE EST IMPOSE
       ok('l equipage d histoire est impose, et dans l ordre des places',
         ctx.djHistoireEquipe().join(' · '),
@@ -9457,7 +9530,6 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         sv.chapitre = 1;
         sv.chapPas = 3;
         sv.palier = 4;
-        ctx.DJ_MODE = 'histoire';
         ctx.DJ_SAUVE = sv;
         const e4 = { acteurs: [perso('pousse', 12, 'joueur', 1)], journal: [], flottants: [],
           coups: [], traits: [], types: {}, palier: 1, histoire: 1, sac: [], argent: 450,
@@ -9466,10 +9538,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('une descente d histoire garde ses niveaux et son argent',
           'Pousse niv. ' + ((sv.equipe.pousse || {}).n || 0) + ' · ' + sv.argent + ' P',
           (sv.equipe.pousse || {}).n === 12 && sv.argent === 450);
-        /* ET ELLE NE POUSSE PAS LE PALIER. Il est la progression du CRAWLER : trois
-         * chapitres joues auraient ouvert trois donjons que personne n'a demandes, et l'on
-         * debloquerait la suite d'un mode en jouant l'autre. */
-        ok('... et elle ne pousse PAS le palier : le chapitre est la seule progression',
+        /* ET LE PALIER AVANCE COMME POUR LES AUTRES, depuis qu'il n'y a plus qu'un jeu
+         * (5 octobre 2026). Il a ete garde a part le temps d'une matinee — un mode
+         * `histoire` qui ne creditait pas le palier — et c'etait l'erreur en petit : on
+         * aurait debloque la suite d'un mode en jouant l'autre. Ici la descente est au
+         * palier 1 et la sauvegarde au palier 4 : c'est la regle de la FRONTIERE qui
+         * s'applique, celle de tout le monde — on ne credite pas un donjon deja boucle. */
+        ok('... et le palier suit la regle de tous : pas de credit sur un donjon deja fait',
           'palier ' + sv.palier + ' · finis ' + sv.finis, sv.palier === 4 && sv.finis === 1);
         ok('... mais elle franchit le pas du chapitre : le donjon est fait',
           'pas ' + sv.chapPas, sv.chapPas === 4);
@@ -9485,7 +9560,6 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           sv.chapPas === 3 && sv.argent === 0);
       }
 
-      ctx.DJ_MODE = avant.mode;
       ctx.DJ_SAUVE = avant.sauve;
       ctx.DJ = avant.dj;
     }

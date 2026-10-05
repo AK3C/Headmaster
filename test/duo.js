@@ -700,7 +700,9 @@ function jsonAmont(chemin) {
       },
       Date, Math, JSON, Set, Uint8Array, Object,
     });
-    for (const f of ['donjon-regles.js', 'donjon-rendu.js', 'duo-client.js']) {
+    // `donjon-histoire.js` comme dans `duo.html` : l'ecran de l'ami affiche la mission du
+    // chapitre, il doit donc la connaitre (voir la balise de la page).
+    for (const f of ['donjon-regles.js', 'donjon-rendu.js', 'donjon-histoire.js', 'duo-client.js']) {
       vm.runInContext(fs.readFileSync(path.join(JEU, f), 'utf8'), page, { filename: f });
     }
 
@@ -1734,7 +1736,13 @@ function jsonAmont(chemin) {
     const propre = (f) => fs.readFileSync(path.join(JEU, f), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
     const ecran = propre('donjon-ecran.js');
-    const dehors = propre('donjon-regles.js') + '\n' + propre('donjon-rendu.js');
+    /* `donjon-histoire.js` EST DEDANS depuis le 5 octobre 2026 : le salon le charge
+     * (`lib/duo.js charge()`), il tombe donc sous la meme regle que les regles et le
+     * rendu — aucun global de l'ecran lu sans `typeof`. Il en lit deux (`DJ_COURRIER`
+     * pour les anecdotes vraies, `djSauveEcrit` pour ecrire le curseur), et c'est
+     * exactement ce que ce controle protege. */
+    const dehors = propre('donjon-regles.js') + '\n' + propre('donjon-rendu.js')
+      + '\n' + propre('donjon-histoire.js');
     const declares = (src, re) => {
       const out = new Set();
       for (const m of src.matchAll(re)) out.add(m[1] || m[2]);
@@ -2270,6 +2278,15 @@ function jsonAmont(chemin) {
     const fichier = path.join(os.tmpdir(), 'pd-duo-reprise-' + process.pid + '.json');
     fs.writeFileSync(fichier, JSON.stringify({
       palier: 3, finis: 2,
+      /* L'HISTOIRE EST DERRIERE NOUS DANS CETTE SAUVEGARDE, et il faut le dire : ce bloc
+       * mesure la REPRISE d'une progression, pas l'histoire. Une sauvegarde qui n'en dit
+       * rien vaut `chapitre: 0` — donc « chapitre 1, scene d'ouverture » —, et arriver au
+       * bourg y poserait aussitot six repliques : le monde est alors GELE (`djGele`), et
+       * `/api/hub {quoi:'part'}` refuse de descendre tant que quelqu'un parle. C'est le
+       * bon comportement du jeu (on ne part pas au milieu d'une phrase) et c'est ce qui a
+       * fait rougir six controles d'un coup le 5 octobre 2026. `chapPas: 999` dit « plus
+       * rien a jouer » sans nommer un numero de pas qui vieillirait au chapitre suivant. */
+      chapitre: 1, chapPas: 999,
       equipe: { pikachu: { n: 14, xp: 3 }, kubfu: { n: 11, xp: 0 } },
       choix: { 1: 'pikachu', 2: 'kubfu' },
       // CE QU'ON AVAIT RAPPORTE : il doit redescendre avec l'equipe, comme les niveaux.
@@ -2341,7 +2358,7 @@ function jsonAmont(chemin) {
      * cette copie perimee, et les deux jeux ne seraient lies que dans un sens.
      */
     fs.writeFileSync(fichier, JSON.stringify({
-      palier: 6, finis: 5,
+      palier: 6, finis: 5, chapitre: 1, chapPas: 999,
       equipe: { pikachu: { n: 40, xp: 0 }, kubfu: { n: 38, xp: 0 }, machop: { n: 21, xp: 0 } },
       choix: { 1: 'pikachu', 2: 'kubfu' },
       argent: 1500, sac: [{ t: 'sitrus' }],
@@ -2385,6 +2402,122 @@ function jsonAmont(chemin) {
 
     req.destroy();
     try { s2.kill('SIGKILL'); } catch (e) {}
+    try { fs.unlinkSync(fichier); } catch (e) {}
+  }
+
+  /* ============ L'HISTOIRE SE JOUE AUSSI EN LIGNE (5 octobre 2026) ===============
+   *
+   * C'est la demande d'Antoine, mot pour mot : « tout doit etre dispo dans les modes
+   * multijoueur local et multijoueur, avec la progression synced entre les deux ». Il y a
+   * eu une cartouche « Storyline » a part le temps d'une matinee — un mode `DJ_MODE`, un
+   * ecran, une progression apparente de plus — et c'etait l'inverse de ce qu'il fallait.
+   *
+   * CE QUI LE REND POSSIBLE SANS UNE LIGNE DE RESEAU : la bulle voyage deja dans le
+   * bulletin, le bourg est un etage comme un autre, et les deux jeux partagent UN fichier
+   * de sauvegarde. Il n'a fallu que charger `donjon-histoire.js` dans le `vm` du salon et
+   * donner un cran a l'horloge du village (`villeVie`).
+   *
+   * ON LE VERIFIE BOUT EN BOUT, sur un vrai salon et une vraie sauvegarde : une scene qui
+   * se joue dans le `vm` ne prouve pas qu'elle arrive a l'ecran de l'ami.
+   */
+  {
+    const fichier = path.join(os.tmpdir(), 'pd-duo-hist-' + process.pid + '.json');
+    // UNE SAUVEGARDE NEUVE : `chapitre: 0` veut dire « l'histoire n'a pas commence », et
+    // c'est l'etat de toutes celles qui existent aujourd'hui.
+    fs.writeFileSync(fichier, JSON.stringify({ palier: 1, finis: 0, chapitre: 0, chapPas: 0,
+      equipe: { kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 }, munchlax: { n: 5, xp: 0 } } }));
+    const port3 = PORT + 4;
+    const s3 = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(port3)], {
+      env: { ...process.env, PD_DUO_SECRET: SECRET, PD_DUO_SAUVE: fichier },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const j3 = [];
+    s3.stdout.on('data', (d) => j3.push(d.toString()));
+    s3.stderr.on('data', (d) => j3.push(d.toString()));
+    await jusqua('le salon d histoire demarre', () => j3.join('').includes('salon duo sur'), 8000);
+
+    const vu = {};
+    const req = http.request({ host: '127.0.0.1', port: port3, path: `${BASE}/api/flux?j=1`, method: 'GET' }, (res) => {
+      let tampon = '';
+      res.on('data', (d) => {
+        tampon += d.toString('utf8');
+        let i;
+        while ((i = tampon.indexOf('\n\n')) >= 0) {
+          const bloc = tampon.slice(0, i); tampon = tampon.slice(i + 2);
+          const nom = (bloc.match(/^event: (.+)$/m) || [])[1];
+          const data = (bloc.match(/^data: (.+)$/m) || [])[1];
+          if (nom && data !== undefined) { try { vu[nom] = JSON.parse(data); } catch (e) {} }
+        }
+      });
+    });
+    req.on('error', () => {});
+    req.end();
+    const poste3 = (chemin, corps2) => new Promise((r) => {
+      const d = Buffer.from(JSON.stringify(corps2));
+      const q = http.request({ host: '127.0.0.1', port: port3, path: `${BASE}${chemin}`, method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': d.length } },
+        (res) => { res.resume(); res.on('end', r); });
+      q.on('error', r); q.write(d); q.end();
+    });
+
+    await poste3('/api/partie', { un: 'squirtle', deux: 'kubfu' });
+    await jusqua('le bourg en ligne arrive', () => vu.etage && vu.etage.ville === 1);
+    /* LA SCENE SE POSE TOUTE SEULE : personne n'a rien demande, c'est l'horloge du village
+     * de l'arbitre qui la joue (`villeVie` → `djHistoireTic`). C'est le controle qui
+     * compte — sans lui, l'histoire serait une fonction qui marche dans un `vm`. */
+    const bulleDe = () => (vu.tour && vu.tour.bulle) || (vu.etage && vu.etage.bulle) || null;
+    await jusqua('la scene d ouverture se pose au bourg en ligne', () => !!bulleDe(), 6000);
+    ok('l histoire se joue EN LIGNE, et c est l arbitre qui la pousse',
+      (bulleDe() || {}).nom, 'CARAPUCE');
+    /* ET ON TOURNE LES PAGES COMME UN JOUEUR. `DJ_BULLE_DELAI` vaut une MINUTE : le texte
+     * n'avance tout seul que si personne ne touche l'ecran (c'est un filet, pas un
+     * rythme). Un banc qui attend le fera donc en vain — il faut taper. */
+    const dites = [];
+    let creux = 0;
+    for (let i = 0; i < 80 && creux < 8; i++) {
+      const b = bulleDe();
+      if (!b || !b.pages) {
+        /* UN CREUX ENTRE DEUX PAS N'EST PAS LA FIN. Le pas suivant du chapitre ne part
+         * qu'au prochain cran de l'horloge du village (400 ms) : une boucle qui s'arrete
+         * au premier silence ne lit que la premiere scene — et c'est exactement ce qui a
+         * fait rougir trois controles. */
+        creux++;
+        await dort(250);
+        continue;
+      }
+      creux = 0;
+      const l = b.nom + ' — ' + b.pages[b.page || 0];
+      if (dites[dites.length - 1] !== l) dites.push(l);
+      await poste3('/api/bulle', { j: 1 });
+      await dort(80);
+    }
+    ok('... les trois voix parlent, l une apres l autre',
+      dites.length >= 6
+        && ['CARAPUCE', 'WUSHOURS', 'GOINFREX'].every((n) => dites.some((d) => d.startsWith(n))));
+    /* LE NOM DU DONJON EST SUBSTITUE AVEC LE VRAI MONDE, pas avec une chaine en dur : la
+     * replique porte `{donjon}` dans la table, et c'est `djDonjonNom` qui le remplit. */
+    ok('... et la replique nomme le vrai donjon, pas un gabarit',
+      dites.some((d) => /parti vers .+\./.test(d) && !/\{donjon\}/.test(d)));
+    /* LA PROGRESSION EST ECRITE DANS LE FICHIER PARTAGE, et c'est ce qui lie les deux
+     * jeux : `donjon-sauve.json` est le MEME que celui de l'arcade (`/api/dj/sauve`). Une
+     * scene jouee a deux avance donc l'histoire de l'iPad, et l'inverse. */
+    await dort(200);
+    const apres = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+    ok('... et la progression s ecrit dans le fichier PARTAGE avec l arcade',
+      [apres.chapitre, apres.chapPas >= 2], [1, true]);
+    /* ET L'ECRAN DE L'AMI VOIT OU L'ON EN EST. Deux entiers dans le resume, et c'est ce
+     * qui fait que le comptoir de la guilde propose la MEME mission des deux cotes —
+     * sinon il dit « rien a explorer » a l'un et ouvre un donjon a l'autre. */
+    /* ON VERIFIE LE CHAMP, pas sa valeur : un bulletin COMPLET ne part qu'aux moments qui
+     * le demandent (`diffuse(true)`), donc celui qu'on a sous la main peut dater de
+     * l'arrivee au bourg, quand le chapitre valait encore zero. Ce qui doit etre vrai en
+     * permanence, c'est que le resume PORTE le chapitre — sans ce champ, le comptoir de la
+     * guilde dirait « rien a explorer » chez l'ami et ouvrirait un donjon chez nous. */
+    ok('... et le bulletin porte le chapitre, pour que l ami voie la meme mission',
+      typeof (vu.etage && vu.etage.sauve || {}).chapitre, 'number');
+
+    req.destroy();
+    try { s3.kill('SIGKILL'); } catch (e) {}
     try { fs.unlinkSync(fichier); } catch (e) {}
   }
 

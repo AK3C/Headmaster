@@ -69,8 +69,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 .rom .go{color:var(--bleu);font-size:17px;flex:none;padding:0 4px}
 /* Une cartouche EN CHANTIER reste lisible mais ne se prend pas pour jouable :
    elle est la pour dire ce qui arrive, pas pour lancer une partie a moitie faite. */
-.rom.bientot{opacity:.56}
-.rom.bientot .go{color:var(--ink3)}
 #rvide{padding:28px 20px;color:var(--ink2);font-size:14px;line-height:1.7}
 #rvide code{color:var(--bleu);font-size:12.5px;word-break:break-all}
 #rpied{display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
@@ -891,7 +889,10 @@ function poseSansDump(l, q) {
    * connecte, et c'est la partie qui le decide — pas une carte qu'on choisit au depart.
    *
    * CE QUI DISPARAIT DU RAYON, et il faut le dire parce que ca ne se devine pas : le
-   * client Showdown, la cartouche « en ligne » et Virages. Rien n'est
+   * client Showdown, la cartouche « en ligne » et Virages. L'HISTOIRE, elle, n'a jamais
+   * eu a y figurer : elle a eu sa cartouche le temps d'une matinee le 5 octobre 2026, et
+   * elle est depuis dans le jeu lui-meme — la mission du chapitre est la premiere ligne
+   * du comptoir de la guilde, dans les DEUX cartouches. Rien n'est
    * supprime — les trois fonctions qui les posaient sont intactes, les routes aussi, et
    * une ligne ici les ramene. Les cartouches dumpees, elles, n'ont jamais ete posees par
    * cette fonction (voir `poseRayon`) et ne sont pas concernees. */
@@ -901,15 +902,8 @@ function poseSansDump(l, q) {
   if (!q || 'final donjon mystere pokemon joueurs en ligne trois'.includes(q)) {
     l.appendChild(carteDuo());
   }
-  if (!q || 'donjon mystere pokemon dungeon crawler hors ligne solo'.includes(q)) {
-    l.appendChild(carteDonjon('crawler'));
-  }
-  /* ET STORYLINE REVIENT (objectif 45, 5 octobre 2026). Elle avait quitte le rayon parce
-   * qu'elle ne faisait rien : une cartouche eteinte dans une etagere de trois est une
-   * place perdue. Elle joue maintenant son premier chapitre — equipage impose, gardien
-   * nomme, scenes au village — et son pied dit ou l'on en est. */
-  if (!q || 'donjon mystere pokemon histoire storyline aventure chapitre'.includes(q)) {
-    l.appendChild(carteDonjon('histoire'));
+  if (!q || 'donjon mystere pokemon dungeon crawler histoire aventure chapitre hors ligne solo'.includes(q)) {
+    l.appendChild(carteDonjon());
   }
 }
 

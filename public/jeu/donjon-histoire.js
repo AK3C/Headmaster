@@ -420,15 +420,20 @@ function djHistoireAvance(sv) {
 }
 
 /**
- * LE BATTEMENT DE L'HISTOIRE. Appele par la veille du village (`djVilleVeille`) et par
- * elle seule : UNE horloge a la fois, et c'est la structure qui le garantit — `djVilleVeille`
- * vit dans `donjon-ecran.js`, que le salon ne charge pas. Deux horloges sur la meme scene
- * la joueraient deux fois.
+ * LE BATTEMENT DE L'HISTOIRE, et il y en a UN PAR CARTOUCHE — jamais deux a la fois.
+ *
+ * En local c'est la veille du village qui l'appelle (`djVilleVeille`, dans
+ * `donjon-ecran.js`) ; en ligne c'est l'arbitre (`villeVie` dans `lib/duo.js`, pousse
+ * toutes les 400 ms par `bin/duo.js`). Les deux ne tournent jamais ensemble : l'arcade
+ * ne charge pas le salon, et le salon ne charge pas `donjon-ecran.js`. C'est la MEME
+ * structure qui garantit deja qu'une seule horloge fait marcher les badauds, et c'est
+ * elle qui garantit ici qu'une replique ne se pose pas deux fois.
+ *
+ * Il n'y a plus de test de mode : il y avait un `DJ_MODE !== 'histoire'` ici le temps
+ * d'une matinee, et c'est justement ce qui empechait l'histoire de se jouer dans les deux
+ * cartouches.
  */
-function djHistoireTic(e, sv) {
-  if (typeof DJ_MODE !== 'undefined' && DJ_MODE !== 'histoire') return false;
-  return djHistoireJoue(e, sv);
-}
+function djHistoireTic(e, sv) { return djHistoireJoue(e, sv); }
 
 /* ====================================== CE QUE L'HISTOIRE IMPOSE ==================
  *
@@ -458,13 +463,38 @@ function djHistoireDescente(sv) {
   return (h && h.pas && h.pas.donjon) ? h.pas.donjon : null;
 }
 
-/** L'EQUIPAGE IMPOSE, dans l'ordre des places. Lu par la grille de choix des heros et par
- *  le depart ; `DJ_VOIX` est la seule liste, et `place` y dit le rang — deux listes
- *  finiraient par se contredire. */
+/** L'EQUIPAGE IMPOSE, dans l'ordre des places. Lu par le depart, en local comme en ligne ;
+ *  `DJ_VOIX` est la seule liste, et `place` y dit le rang — deux listes finiraient par se
+ *  contredire. */
 function djHistoireEquipe() {
   return Object.keys(DJ_VOIX).sort(function (a, b) {
     return DJ_VOIX[a].place - DJ_VOIX[b].place;
   });
+}
+
+/**
+ * INSCRIRE LES TROIS HEROS DANS LA POCHE, et c'est ici plutot que dans l'ecran parce que
+ * les DEUX cartouches en ont besoin : l'arcade avant `djLance`, le salon avant sa
+ * descente. Ecrite une fois ailleurs, elle aurait donne un Carapuce de niveau 5 en local
+ * et de niveau 10 en ligne (le defaut du salon), sur la MEME sauvegarde.
+ *
+ * Les trois sont la poche de depart de toute sauvegarde (`djSauveNeuve`), mais une partie
+ * a pu etre jouee longtemps et relue d'un fichier qui n'en portait qu'un. On n'ajoute donc
+ * que ce qui MANQUE, et on ne ramene personne a 5 : une equipe montee garde ses niveaux,
+ * c'est la meme poche et c'est le meme jeu.
+ *
+ * Rend `true` quand elle a ecrit — c'est a l'appelant d'enregistrer, les deux cotes ne
+ * sauvegardant pas de la meme facon.
+ */
+function djHistoirePoche(sv) {
+  if (!sv) return false;
+  sv.equipe = sv.equipe || {};
+  var depart = (typeof DJ_DEPART !== 'undefined') ? DJ_DEPART : 5;
+  var ecrit = false;
+  djHistoireEquipe().forEach(function (id) {
+    if (!sv.equipe[id]) { sv.equipe[id] = { n: depart, xp: 0 }; ecrit = true; }
+  });
+  return ecrit;
 }
 
 /**

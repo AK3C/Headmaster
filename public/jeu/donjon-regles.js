@@ -4960,32 +4960,29 @@ function djSolde(e, gagne) {
   e.gains = { niveaux: [], recrues: [], palier: 0, missions: [] };
   /* LA FACTURE SE DRESSE AVANT TOUTE LECTURE DE LA SAUVEGARDE, et c'est la seule facon
    * qu'elle arrive aussi chez l'ami : les trois `return` qui suivent sont justement ceux
-   * que prend le salon, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. Ecrite plus bas, la punition
+   * que prend le salon quand il n'a pas de sauvegarde branchee. Ecrite plus bas, la punition
    * n'aurait existe qu'en solo. */
   if (!gagne) e.gains.perte = djPerte(e);
   /* LES MISSIONS REMPLIES SE DRESSENT ICI, pour la meme raison que la facture juste
    * au-dessus : au-dessus des trois `return` que prend le salon. Perdue, la descente ne
    * paie rien — la liste reste vide, et c'est justement ce qu'on veut dire. */
   else e.gains.missions = djMissionsFaites(e);
-  /* LA SAUVEGARDE APPARTIENT A L'ECRAN. `DJ_MODE`, `DJ_SAUVE` et `DJ_CHOIX` sont
+  /* LA SAUVEGARDE APPARTIENT A L'ECRAN. `DJ_SAUVE` et `DJ_CHOIX` sont
    * declares dans `donjon-ecran.js` : en ligne, il n'y a ni ecran ni sauvegarde, et
-   * lire ces globals levait `ReferenceError: DJ_MODE is not defined` a l'instant
+   * lire ces globals levait `ReferenceError: DJ_SAUVE is not defined` a l'instant
    * precis ou l'equipe tombait. Le dernier bulletin — le coup fatal, le « K.O. »,
    * la ligne du journal — ne partait donc JAMAIS : l'ecran de fin surgissait sur
    * l'avant-dernier tour, sans qu'on ait vu ce qui nous avait tues.
    * Le `typeof` d'abord : il est le seul a ne pas jeter sur un nom inconnu. */
-  if (typeof DJ_MODE === 'undefined' || typeof DJ_SAUVE === 'undefined') return e.gains;
-  /* UNE DESCENTE D'HISTOIRE GARDE CE QU'ELLE GAGNE (objectif 45). Elle ne gardait RIEN :
-   * cette ligne rendait la main des que `DJ_MODE !== 'crawler'` — ni niveaux, ni recrues,
-   * ni argent, ni sac. C'etait la question laissee ouverte dans `docs/histoire/README.md`
-   * (« l'histoire doit-elle faire monter l'equipe ? »), et les quatre jeux repondent OUI
-   * sans ambiguite : c'est meme dans l'histoire qu'on prend ses premiers niveaux, le
-   * tableau des missions ne servant qu'a monter ENTRE deux chapitres (point 9). Une
-   * histoire dont on ressort au meme niveau qu'on y est entre n'est pas une progression,
-   * c'est une galerie.
-   *
-   * Le `plan` reste dehors, lui : lecture seule, rien a solder. */
-  if (!DJ_SAUVE || (DJ_MODE !== 'crawler' && DJ_MODE !== 'histoire')) return e.gains;
+  if (typeof DJ_SAUVE === 'undefined' || !DJ_SAUVE) return e.gains;
+  /* IL Y AVAIT UN TEST DE MODE ICI (`DJ_MODE !== 'crawler'`), et il faisait qu'une
+   * descente d'histoire ne gardait RIEN — ni niveaux, ni recrues, ni argent, ni sac. Le
+   * mode a disparu le 5 octobre 2026 avec la cartouche qui le portait, et la question
+   * laissee ouverte dans `docs/histoire/README.md` (« l'histoire doit-elle faire monter
+   * l'equipe ? ») se repond d'elle-meme : il n'y a qu'un jeu, donc qu'une progression.
+   * Les quatre vrais jeux disent la meme chose — c'est dans l'histoire qu'on prend ses
+   * premiers niveaux, le tableau des missions ne servant qu'a monter ENTRE deux
+   * chapitres (point 9 des vingt-neuf). */
   /* LA DESCENTE EST FINIE, LE REPERE AUSSI — gagnee ou perdue. C'est ce qui l'empeche
    * d'etre une seconde vie : mourir au vingtieme etage ne renvoie pas au quinzieme, ca
    * renvoie au bourg, les mains vides. Le repere sert a FERMER LA CONSOLE, pas a
@@ -5069,25 +5066,20 @@ function djSolde(e, gagne) {
    * ou simplement parce qu'on l'aimait bien. Sans ce test, finir la Forêt de Jade au
    * palier 7 aurait pousse la sauvegarde au palier 8 : on debloquerait la suite en
    * rejouant le plus facile. */
-  /* ET LE PALIER N'AVANCE PAS DU TOUT EN MODE HISTOIRE. Il est la progression du
-   * CRAWLER — la liste des donjons ouverts au comptoir de depart —, or en histoire c'est
-   * le chapitre qui dit ou l'on va, et la progression est UNE SEULE variable (point 6 des
-   * vingt-neuf). Sans ce test, trois chapitres joues auraient ouvert trois donjons de
-   * crawler que personne n'a demandes, et un chapitre qui redescend un donjon deja fait
-   * aurait quand meme pousse le palier : on debloquerait la suite d'un mode en jouant
-   * l'autre. `finis` monte, lui : c'est un compteur de descentes bouclees, et c'est lui
-   * qui ouvre la plage et le cafe — le village grandit avec l'histoire (point 16). */
-  if (DJ_MODE === 'crawler' && (e.palier || 1) >= DJ_SAUVE.palier) {
-    DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
-  }
+  /* LA DESCENTE D'UN CHAPITRE POUSSE LE PALIER COMME LES AUTRES, et c'est la consequence
+   * directe du jeu unique : un seul fichier, une seule progression. Elle a ete gardee a
+   * part pendant une matinee — le temps d'un mode `histoire` — et c'etait deja l'erreur
+   * en petit : on aurait debloque la suite d'un mode en jouant l'autre. Dans les vrais
+   * jeux, les donjons de l'histoire SONT la progression. */
+  if ((e.palier || 1) >= DJ_SAUVE.palier) DJ_SAUVE.palier = Math.min(60, DJ_SAUVE.palier + 1);
   DJ_SAUVE.finis++;
   /* LE PAS DU CHAPITRE EST FRANCHI ICI, et seulement sur une descente GAGNEE : echouer ne
    * fait pas reculer l'histoire (point 8), mais ne la fait pas avancer non plus — on perd
    * l'argent et le sac, on rentre au village, le chapitre reste au meme pas. C'est le seul
-   * endroit du code qui sache qu'un donjon d'histoire est bel et bien fini. */
-  if (DJ_MODE === 'histoire' && e.histoire && typeof djHistoireAvance === 'function') {
-    djHistoireAvance(DJ_SAUVE);
-  }
+   * endroit du code qui sache qu'un donjon de chapitre est bel et bien fini, et il vaut
+   * pour les DEUX cartouches : `djSolde` tourne aussi dans le salon, qui a sa sauvegarde
+   * branchee (`poseSauve`). */
+  if (e.histoire && typeof djHistoireAvance === 'function') djHistoireAvance(DJ_SAUVE);
   DJ_SAUVE.descentes = djMissionDescentes(DJ_SAUVE) + 1;
   // Les deux derniers noms de l'ecran, gardes comme les autres : la regle « aucun
   // global de l'ecran ne se lit sans `typeof` » doit valoir a la LIGNE pres, sinon elle
@@ -6559,7 +6551,7 @@ function djMissionFinie(e, m) {
 
 /** LES MISSIONS REMPLIES, en clair, AVANT toute lecture de la sauvegarde : c'est la meme
  *  precaution que la facture de la defaite (`djPerte`), et pour la meme raison — elle doit
- *  pouvoir arriver chez l'ami, qui n'a ni `DJ_MODE` ni `DJ_SAUVE`. */
+ *  pouvoir arriver chez l'ami, qui n'a pas de `DJ_SAUVE`. */
 function djMissionsFaites(e) {
   var l = [];
   ((e && e.missions) || []).forEach(function (m) {

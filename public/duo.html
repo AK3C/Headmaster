@@ -231,6 +231,12 @@
 <script src="__BASE__/jeu/donjon-regles.js"></script>
 <script src="__BASE__/jeu/donjon-rendu.js"></script>
 <script src="__BASE__/jeu/donjon-son.js"></script>
+<!-- L'HISTOIRE : l'ecran de l'ami en a besoin pour que le comptoir de la guilde y
+     affiche la MEME mission de chapitre que chez le joueur 1 (`djDepartHistoire` lit
+     `djHistoireEtat`). Il ne la JOUE pas — c'est l'arbitre qui pousse les scenes — mais
+     un comptoir qui propose une mission a l'un et « rien a explorer » a l'autre se lit
+     comme deux parties differentes. -->
+<script src="__BASE__/jeu/donjon-histoire.js"></script>
 <script src="__BASE__/jeu/duo-client.js"></script>
 </body>
 </html>

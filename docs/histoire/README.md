@@ -10,11 +10,23 @@ rapportees a ce que notre donjon fait deja. Elles vivent ici pour qu'on n'ait pa
 refaire. A lire avant de toucher au bourg (`djVillePose`, `DJ_BOURG_PLAN`,
 `DJ_BOURG_PNJ`) ou au mode `histoire` (`public/jeu/donjon-histoire.js`).
 
-**LE PREMIER CHAPITRE EST ECRIT ET IL SE JOUE** (5 octobre 2026, objectif 45) — jusqu'au
-3 octobre, tout ce fichier etait un plan et rien n'en etait code. Ce qui existe
-maintenant, et ou : voir **« Le moteur d'histoire, ce qui est code »** plus bas. Ce qui
-reste du plan reste du plan : les chapitres 2 a 20, le jeu a deux, et les points 11 a 29
-de la liste.
+**LE PREMIER CHAPITRE EST ECRIT, ET IL SE JOUE DANS LES DEUX CARTOUCHES** (5 octobre
+2026, objectif 45) — jusqu'au 3 octobre, tout ce fichier etait un plan et rien n'en etait
+code. Ce qui existe maintenant, et ou : voir **« Le moteur d'histoire, ce qui est code »**
+plus bas.
+
+**IL N'Y A PAS DE MODE HISTOIRE, ET C'EST LA DECISION QUI COMPTE.** Le mode a existe une
+matinee — une cartouche « Storyline » a cote de « Dungeon Crawler », un `DJ_MODE` a deux
+valeurs — et Antoine l'a fait retirer le jour meme : « tout doit etre dispo dans les modes
+multijoueur local et multijoueur, avec la progression synced entre les deux ». Il avait
+raison, et la raison tient en une phrase : les deux cartouches menaient au **meme bourg**,
+avec la **meme equipe** et le **meme fichier de sauvegarde** — deux portes laissaient donc
+croire a deux progressions quand il n'y en a qu'une. **L'histoire n'est pas un autre jeu,
+c'est ce qu'on fait dans celui-la.** Tout ce fichier doit se lire avec ca en tete : quand
+il dit « le mode histoire », il parle de la COUCHE d'histoire du jeu unique.
+
+Ce qui reste du plan reste du plan : les chapitres 2 a 20, et les points 11 a 29 de la
+liste.
 
 Ce que la structure reelle donne comme repere : **vingt chapitres**, un post-game, et des
 Episodes Speciaux ; chaque chapitre tient en quatre temps, et le donjon n'en est qu'un.
@@ -459,10 +471,11 @@ c'est la qu'est la matiere.
     sur des querelles de village, et c'est ce contraste qui rend la suite grave. Ne pas
     commencer serieux.
 
-Deux contraintes a garder en tete le jour ou l'on s'y met : la cartouche **Histoire**
-existe deja comme second mode (`DJ_MODE`), donc la place est prete ; et le point dur sera
-le jeu **a deux** — une scene qui attend une reponse doit dire QUI repond, exactement comme
-la bulle le fait deja avec `choix.joueur`.
+Deux contraintes qui etaient a garder en tete, et qui sont levees : il n'y a **pas de
+cartouche d'histoire** — elle a existe une matinee le 5 octobre 2026 et c'etait une erreur
+(voir l'en-tete), l'histoire est une couche du jeu unique ; et le jeu **a deux**, qu'on
+croyait etre le point dur, n'a rien coute : la bulle voyageait deja dans le bulletin, et
+une scene qui attend une reponse sait deja dire QUI repond (`choix.joueur`).
 
 ## L'equipe d'histoire est IMPOSEE (decide le 2 octobre 2026)
 
@@ -506,9 +519,40 @@ chapitre » — lu par la grille de choix des heros, par le dormeur, et par rien
 ## Le moteur d'histoire, ce qui est code (5 octobre 2026 — objectif 45)
 
 Les huit manques releves le 2 octobre sont corriges. Tout tient dans **un fichier neuf**,
-`public/jeu/donjon-histoire.js` (490 lignes), plus cinq accroches dans les fichiers qui
-existaient. Trente-et-un controles le gardent dans `test/arcade.js` — section
-« L'HISTOIRE, CHAPITRE PAR CHAPITRE ».
+`public/jeu/donjon-histoire.js`, plus une poignee d'accroches dans les fichiers qui
+existaient. Les controles qui le gardent : `test/arcade.js` (section « L'HISTOIRE,
+CHAPITRE PAR CHAPITRE ») et `test/duo.js` (section « L'HISTOIRE SE JOUE AUSSI EN LIGNE »).
+
+### Un seul jeu, deux cartouches, une progression
+
+**Le rayon n'a que deux lanceurs** : *Final* (en ligne, par le salon) et *Donjon Mystere*
+(l'onglet, a deux sur un ecran). L'histoire est dans les deux, et elle n'a pas de
+cartouche : la **mission du chapitre est la premiere ligne du comptoir de la guilde**
+(`djDepartHistoire`), juste au-dessus des explorations ouvertes. C'est exactement ou l'on
+va chercher « qu'est-ce que je fais maintenant », et ca dit au passage la bonne chose :
+les missions du tableau vivent **a cote** de l'histoire (point 9), pas a sa place.
+
+**Ce qui lie les deux cartouches n'est pas un mecanisme, c'est un fichier.** `chapitre` et
+`chapPas` vivent dans `donjon-sauve.json` — le MEME que le palier, l'equipe et le sac, lu
+par l'arcade via `GET/POST /api/dj/sauve` et par le salon directement. Une scene jouee a
+deux avance donc l'histoire de l'iPad, et l'inverse. Il n'y a **aucun code de
+synchronisation** et il n'en faut pas : c'est la meme decision qui fait que le bourg est
+un etage comme un autre.
+
+**Et il n'y a qu'une horloge a la fois.** Le moteur de scenes est pousse par la veille du
+village : `djVilleVeille` a l'arcade (`donjon-ecran.js`), `villeVie` au salon
+(`lib/duo.js`, un cran toutes les 400 ms depuis `bin/duo.js`). Les deux ne tournent jamais
+ensemble — l'arcade ne charge pas le salon, et le salon ne charge pas `donjon-ecran.js`.
+C'est la **meme structure** qui garantit deja qu'un badaud ne fait pas deux pas par tour,
+et c'est elle qui garantit ici qu'une replique ne se pose pas deux fois.
+
+**Le salon n'a pas une ligne d'histoire a lui** : `charge()` ajoute
+`donjon-histoire.js` a son `vm` (a cote des regles et du rendu), `resume()` porte les deux
+entiers du chapitre pour que l'ecran de l'ami affiche la meme mission, et `nouvelle()`
+accepte `etages` / `gardien` / `histoire`. Les regles, elles, sont les memes des deux
+cotes — `djBoss`, `djPose` et `djSolde` n'ont pas ete dupliques.
+
+### Ce que le moteur apporte
 
 - **UNE SEULE VARIABLE DE PROGRESSION** (point 6), `chapitre`, a cote du palier. Elle est
   dans les **deux** sauvegardes neuves (`djSauveNeuve`, `sauveNeuve`) et relue des deux
@@ -521,49 +565,50 @@ existaient. Trente-et-un controles le gardent dans `test/arcade.js` — section
   exactement comme pour les tailles du sac.
 - **LES SCENES SONT DES DONNEES** (point 10) : `DJ_CHAPITRES`, une liste de pas par
   chapitre. Un verbe de plus se pose ici et nulle part ailleurs.
-- **LE PAS ATTEND SON LIEU, et c'est tout le mecanisme du mode.** Un pas porte
-  `ou: 'guilde'` et ne se joue que lorsqu'on y est : « va voir le maitre » n'a donc besoin
-  d'aucune fleche, d'aucun marqueur et d'aucune quete — le joueur marche, la scene est la
-  quand il arrive. `heure: 'nuit'` fait de meme pour la scene du soir, et la seule chose
-  qui fasse tomber la nuit est d'aller DORMIR : le chapitre se ferme par un geste que
-  personne n'a eu besoin d'annoncer.
-- **TOUT PASSE PAR LA BOITE QUI EXISTAIT** (point 2). Les repliques d'un pas partent
-  d'un coup dans `djBullePose`, qui a deja une file : elle les sert l'une apres l'autre,
-  et c'est le joueur qui avance a son rythme. Rien n'a ete ecrit cote dialogue — et comme
-  la bulle VOYAGE deja dans le bulletin, le jeu a deux ne demandera pas de reseau en plus.
+- **LE PAS ATTEND SON LIEU, et c'est tout le mecanisme.** Un pas porte `ou: 'guilde'` et
+  ne se joue que lorsqu'on y est : « va voir le maitre » n'a donc besoin d'aucune fleche,
+  d'aucun marqueur et d'aucune quete — le joueur marche, et la scene est la quand il
+  arrive. `heure: 'nuit'` fait de meme pour la scene du soir, et la seule chose qui fasse
+  tomber la nuit est d'aller DORMIR : le chapitre se ferme par un geste que personne n'a
+  eu besoin d'annoncer.
+- **TOUT PASSE PAR LA BOITE QUI EXISTAIT** (point 2). Les repliques d'un pas partent d'un
+  coup dans `djBullePose`, qui a deja une file : elle les sert l'une apres l'autre, et
+  c'est le joueur qui avance a son rythme. Rien n'a ete ecrit cote dialogue — et comme la
+  bulle VOYAGE deja dans le bulletin, le jeu a deux n'a rien coute.
 - **LE GARDIEN EST NOMME PAR LE CHAPITRE**, et c'etait la seule piece qui manquait a
   l'echelle des mechants. Son `niveau` est un **ECART sur l'equipe**, jamais un niveau
   absolu : au chapitre 1 il vaut **-1**, donc le chapardeur est EN DESSOUS de nous — ce
   qu'aucune descente ordinaire ne fait jamais (`djBossForce` donne +2 a +6). Un chiffre
   absolu aurait ete juste au chapitre 1 et faux des qu'on redescend le meme donjon monte.
-- **L'EQUIPAGE EST IMPOSE** (Carapuce, Wushours, Goinfrex), et **l'ecran de choix ne
-  s'ouvre pas du tout** : montrer onze vedettes dont trois seules sont prenables serait
-  proposer un choix qui n'existe pas. On tombe directement dans le bourg, ce qui est aussi
-  la facon dont les vrais jeux ouvrent. Le drapeau est pose sur la **descente**
-  (`e.histoire`) et non sur le mode — chapitre boucle, on redescend le meme donjon
-  librement, equipe complete. Trois choses le lisent, et rien d'autre : le dormeur (qui ne
-  nait pas), `djBoss`, et `djSolde`.
-- **UNE DESCENTE D'HISTOIRE GARDE CE QU'ELLE GAGNE.** La question laissee ouverte
-  (« l'histoire doit-elle faire monter l'equipe ? ») est tranchee par les quatre jeux :
-  **oui**, et c'est meme la qu'on prend ses premiers niveaux. Elle garde niveaux, recrues,
-  argent, sac et missions ; elle **ne pousse pas le palier**, qui est la progression du
-  CRAWLER — sinon trois chapitres joues auraient ouvert trois donjons que personne n'a
-  demandes, et l'on debloquerait la suite d'un mode en jouant l'autre. `finis` monte, lui :
-  c'est lui qui ouvre la plage et le cafe, donc **le village grandit avec l'histoire**
-  (point 16) sans une ligne de plus.
-- **LE COMPTOIR DE DEPART N'OFFRE QU'UNE LIGNE** en mode histoire (`djDepartHistoire`) :
-  celle du chapitre. Et quand le chapitre attend une SCENE et non une descente, il dit OU
-  — c'est la seule aide a la navigation de tout le mode, et elle est volontairement
-  maigre : un marqueur sur la carte ferait du village une liste de taches.
+- **L'EQUIPAGE EST IMPOSE PAR LA MISSION, PAS PAR LE DONJON.** On compose son equipe comme
+  d'habitude, on arrive au bourg avec elle, et c'est le bouton PARTIR de la ligne du
+  chapitre qui appelle les trois heros (`djHistoireCasting` a l'arcade, le meme trio cote
+  salon). C'est la formulation exacte de la decision du 2 octobre : « ce n'est pas le
+  donjon qui est ferme, c'est la MISSION qui impose son equipage ». Le drapeau vit sur la
+  **descente** (`e.histoire`) : chapitre boucle, on redescend le meme donjon librement,
+  recrues comprises. Trois regles le lisent et rien d'autre — le dormeur (qui ne nait pas,
+  la troisieme place etant a Goinfrex), `djBoss`, et `djSolde`.
+- **L'INSCRIPTION DES TROIS HEROS DANS LA POCHE VIT DANS LES REGLES** (`djHistoirePoche`)
+  et non dans l'ecran : les deux cartouches en ont besoin. Ecrite une seule fois a
+  l'arcade, elle aurait donne un Carapuce de niveau 5 en local et de niveau 10 en ligne (le
+  defaut du salon), sur la MEME sauvegarde.
+- **UNE DESCENTE DE CHAPITRE GARDE CE QU'ELLE GAGNE, ET POUSSE LE PALIER COMME LES
+  AUTRES.** La question laissee ouverte (« l'histoire doit-elle faire monter l'equipe ? »)
+  se repond d'elle-meme des lors qu'il n'y a qu'un jeu : oui. Les quatre vrais jeux disent
+  la meme chose — c'est dans l'histoire qu'on prend ses premiers niveaux. Le palier a ete
+  garde a part le temps d'une matinee, et c'etait l'erreur en petit : on aurait debloque
+  la suite d'un mode en jouant l'autre. `finis` monte aussi, donc **le village grandit avec
+  l'histoire** (point 16) sans une ligne de plus.
 - **LES TROIS VOIX SONT BRANCHEES** (`DJ_VOIX`, douze repliques chacun) et le chapitre 1
   les fait entendre l'une apres l'autre dans leur ordre naturel — Carapuce se vante,
   Wushours rectifie, Goinfrex desamorce. Une replique se tire **sans hasard**
   (`djVoixReplique(espece, n)`) : la meme entree rend la meme phrase, et c'est la condition
   pour que les deux ecrans d'une partie a deux entendent la meme chose.
-- **LA CARTOUCHE EST REVENUE DANS LE RAYON** (`arcade.html`), avec son chapitre et son
-  titre sous son nom : elle en avait ete retiree justement parce qu'elle ne faisait rien.
+- **LA CARTOUCHE PORTE LES DEUX PROGRESSIONS** sous son nom : le chapitre ou l'on en est,
+  et le palier. Ce sont les deux seules choses qu'on veuille savoir avant de reprendre, et
+  c'est ce qui remplace la seconde cartouche.
 
-### Quatre pieges payes en l'ecrivant
+### Sept pieges payes en l'ecrivant
 
 - **UN CHAPITRE SANS PAS `fin` NE SE BOUCLE JAMAIS**, et le curseur doit passer DERRIERE
   le dernier pas, pas dessus. Pose sur le `fin` lui-meme, l'etat se declarait « pas fini »
@@ -578,25 +623,38 @@ existaient. Trente-et-un controles le gardent dans `test/arcade.js` — section
 - **UN PAS `donjon` NE SE JOUE PAS AU VILLAGE.** Sans ce garde, la scene du village posait
   zero bulle et avancait le curseur quand meme : le chapitre sautait sa propre descente en
   traversant la place.
-- **LA CARTOUCHE N'ETAIT PLUS DANS LE RAYON**, et on peut chercher longtemps pourquoi le
-  clic ne fait rien : `poseRayon` (dans `arcade.html`) l'avait retiree le jour ou elle a
-  ete declaree « en chantier ». Le commentaire disait « une ligne ici les ramene » — il
-  disait vrai, mais encore faut-il aller le lire.
+- **UNE SCENE EN COURS EMPECHE DE PARTIR EN EXPLORATION**, et c'est le bon comportement
+  (on ne part pas au milieu d'une phrase) : `/api/hub {quoi:'part'}` sort sur `DUO.gele`.
+  Mais ca se paie au banc — six controles de `test/duo.js` sont devenus rouges d'un coup
+  le 5 octobre, sur un jeu parfaitement juste, parce que leurs sauvegardes d'essai ne
+  disaient rien du chapitre (donc « chapitre 1, scene d'ouverture »). Une fixture de banc
+  qui ne veut pas d'histoire doit l'ecrire : `chapitre: 1, chapPas: 999` dit « plus rien a
+  jouer » sans nommer un numero de pas qui vieillirait au chapitre suivant.
+- **`DJ_BULLE_DELAI` VAUT UNE MINUTE**, et c'est un filet, pas un rythme : le texte
+  n'avance tout seul que si personne ne touche l'ecran. Un banc qui ATTEND la suite d'une
+  scene attendra donc en vain — il faut taper (`POST /api/bulle`). Et un banc qui s'arrete
+  au premier silence ne lit que la premiere scene : le pas suivant ne part qu'au prochain
+  cran de l'horloge du village.
+- **`ok()` N'A PAS LA MEME SIGNATURE DANS LES DEUX BANCS.** A l'arcade c'est
+  `ok(titre, ce_qu_on_affiche, booleen)` ; dans `test/duo.js` c'est
+  `ok(titre, obtenu, attendu)` — et avec un seul argument, un simple test de verite.
+  Ecrire l'un dans l'autre compare une phrase a un booleen, donc echoue toujours.
+- **UN SALON DE BANC QUI FUIT FAIT ROUGIR LE BANC SUIVANT.** Un `bin/duo.js --port 8794`
+  reste vivant apres un lancement interrompu, et le banc d'apres mesure SON etat : palier
+  6 la ou la fixture dit 3, « le second salon demarre — jamais arrive ». Verifier avant de
+  soupconner le code : `pgrep -af "[d]uo.js"`, et ne tuer que les `--port` (le salon de
+  production n'en a pas).
 
 ### Ce qui reste du plan
 
 Les chapitres **2 a 20**, et c'est maintenant de l'ecriture : le moteur ne demande plus
-rien. Plus trois chantiers, dans cet ordre de valeur :
+rien. Plus deux chantiers :
 
-1. **le jeu A DEUX.** Le moteur de scenes ne tourne que dans `djVilleVeille`
-   (`donjon-ecran.js`), que le salon ne charge pas — c'est ce qui garantit qu'UNE horloge
-   joue la scene, mais c'est aussi ce qui fait que l'ami ne la voit pas. Le point dur est
-   deja resolu par ailleurs (`choix.joueur` dit QUI repond) : il faut un cran dans
-   `DUO.villeVie` et les deux champs du chapitre dans le bulletin ;
-2. **une question dans une scene** : `djBulleRepond` depose deja la reponse dans
-   `e.bulleRep`, aucun pas ne la lit encore. C'est la brique du point 5 (le partenaire
+1. **une question dans une scene** : `djBulleRepond` depose deja la reponse dans
+   `e.bulleRep`, et `choix.joueur` dit QUI repond — le point dur du jeu a deux est resolu
+   depuis longtemps. Aucun pas ne la lit encore. C'est la brique du point 5 (le partenaire
    porte l'emotion) et elle coute un verbe ;
-3. **ce que les habitants DISENT selon le chapitre** (points 3 et 28 — « le dialogue des
+2. **ce que les habitants DISENT selon le chapitre** (points 3 et 28 — « le dialogue des
    habitants EST le journal du jeu »). C'est le meilleur rendement de toute la liste : les
    memes PNJ, aux memes places, avec d'autres phrases. `djVilleMot` est le seul endroit a
    toucher.

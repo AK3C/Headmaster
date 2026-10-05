@@ -892,19 +892,34 @@ cinq accroches. Ce qu'il livre :
 
 Ne depend d'aucun autre objectif, et ne croise ni la chaine du sac ni celle du combat.
 
-**Livre le 5 octobre 2026 — le moteur entier et le premier chapitre.** Un fichier neuf,
-`public/jeu/donjon-histoire.js`, et cinq accroches ailleurs. Ce qui a tout rendu simple :
-**le pas attend son lieu** — un pas de chapitre porte `ou: 'guilde'` et ne se joue que
-lorsqu'on y est, donc « va voir le maitre » ne demande ni fleche, ni marqueur, ni quete.
-Chapitre 1, « La plaque numero 14 » : six scenes, trois etages, un chapardeur **en dessous
-de l'equipe**. 31 controles dans `test/arcade.js`.
+**Livre le 5 octobre 2026 — le moteur entier et le premier chapitre, DANS LES DEUX
+CARTOUCHES.** Un fichier neuf, `public/jeu/donjon-histoire.js`, et une poignee d'accroches
+ailleurs.
+
+**ET SURTOUT : IL N'Y A PAS DE MODE HISTOIRE.** Le premier jet en avait fait un — une
+cartouche « Storyline » a cote de « Dungeon Crawler », un `DJ_MODE` a deux valeurs — et
+Antoine l'a fait retirer le jour meme : « tout doit etre dispo dans les modes multijoueur
+local et multijoueur, avec la progression synced entre les deux ». Il avait raison : les
+deux cartouches menaient au **meme bourg**, avec la **meme equipe** et le **meme fichier
+de sauvegarde**, donc deux portes laissaient croire a deux progressions quand il n'y en a
+qu'une. `DJ_MODE` et `djCrawler()` ont disparu avec la cartouche.
+
+Ce que ca donne : la **mission du chapitre est la premiere ligne du comptoir de la
+guilde**, au-dessus des explorations ouvertes, a l'arcade comme en ligne. Et ce qui lie
+les deux n'est pas un mecanisme mais un fichier — `chapitre` et `chapPas` vivent dans
+`donjon-sauve.json`, le meme que le palier.
+
+Ce qui a tout rendu simple : **le pas attend son lieu** — un pas de chapitre porte
+`ou: 'guilde'` et ne se joue que lorsqu'on y est, donc « va voir le maitre » ne demande ni
+fleche, ni marqueur, ni quete. Chapitre 1, « La plaque numero 14 » : six scenes, trois
+etages, un chapardeur **en dessous de l'equipe**. 36 controles dans `test/arcade.js`, 5
+dans `test/duo.js` (dont la scene jouee bout en bout sur un vrai salon).
 
 **Il reste les chapitres 2 a 20, et c'est de l'ecriture** : le moteur ne demande plus
-rien. Trois chantiers a cote, par ordre de valeur — le jeu **a deux** (le moteur ne tourne
-que dans `djVilleVeille`, que le salon ne charge pas), une **question** dans une scene
-(`e.bulleRep` est deja deposee, aucun pas ne la lit), et **ce que les habitants disent
-selon le chapitre** (le meilleur rendement de la liste : memes PNJ, memes places, autres
-phrases). Le detail, les pieges payes et la suite sont dans
+rien. Deux chantiers a cote — une **question** dans une scene (`e.bulleRep` est deja
+deposee, aucun pas ne la lit) et **ce que les habitants disent selon le chapitre** (le
+meilleur rendement de la liste : memes PNJ, memes places, autres phrases). Le detail, les
+sept pieges payes et la suite sont dans
 [`docs/histoire/README.md`](docs/histoire/README.md), section « Le moteur d'histoire, ce
 qui est code ».
 

@@ -379,8 +379,13 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
   2026). Le rayon portait cinq cartouches, et le donjon y figurait **trois fois** —
   histoire, crawler, « a deux en ligne » : il fallait choisir entre trois portes avant de
   savoir ce qu'il y avait derriere, alors que c'est le MEME jeu. Il n'en reste qu'une,
-  **Dungeon Crawler**, et c'est la partie qui decide du nombre de joueurs selon qui se
-  connecte. (Showdown, le mode histoire et Virages ne sont plus poses par
+  **Donjon Mystere**, et c'est la partie qui decide du nombre de joueurs selon qui se
+  connecte. **L'HISTOIRE N'A PAS DE CARTOUCHE NON PLUS**, et pour exactement la meme
+  raison : elle en a eu une le temps d'une matinee le 5 octobre 2026 (« Storyline »), et
+  deux portes vers le meme bourg laissaient croire a deux progressions quand il n'y en a
+  qu'une. La mission du chapitre est la premiere ligne du comptoir de la guilde, ici comme
+  a l'arcade, et le chapitre vit dans le meme fichier de sauvegarde que le palier — voir
+  [`docs/histoire/README.md`](histoire/README.md). (Showdown et Virages ne sont plus poses par
   `poseSansDump` ; rien n'est supprime, une ligne les ramene. Les cartouches dumpees
   viennent du serveur et ne sont pas concernees.)
   - **ON PART A UN JOUEUR** (`DJ_SOLO` vaut `true` au depart) : le second Pokemon est mene
