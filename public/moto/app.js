@@ -835,6 +835,7 @@ async function calcul() {
       ? b.sin.enVirage - a.sin.enVirage : a.time - b.time);
     S.sel = 0;
     renderRoutes(); drawRoutes(); fitRoute(); checkSurface(S.routes[0]);
+    mesureVille(S.routes);
     if (S.mode === 'virages') chercheLesBellesRoutes(S.routes[0], opts);
   } catch (e) {
     $('#panel-routes').innerHTML = `<div class="sub">Itinéraire impossible : ${esc(e.message)}</div>`;
@@ -875,7 +876,9 @@ function renderRoutes() {
     return `<div class="route ${i === S.sel ? 'sel' : ''}" data-i="${i}">
       <div class="tt">${fmtDur(r.time)}${r.parVirages ? ' <span class="etoile">&#9733;</span>' : ''}
         <span class="s2">${eta(r.time)} · ${fmtKm(r.dist)} · ${r.sin.turns.length} vir.</span></div>
-      <div class="tag">&#8767; ${km} km${hp ? ` · ${hp} épingle${hp > 1 ? 's' : ''}` : ''}</div>
+      <div class="tag">&#8767; ${km} km${hp ? ` · ${hp} épingle${hp > 1 ? 's' : ''}` : ''}${
+        r.ville ? `<span class="ville">${r.ville.km >= 500
+          ? (r.ville.km / 1000).toFixed(1) + ' km en ville' : 'hors agglomération'}</span>` : ''}</div>
       ${r.parQuoi ? `<div class="par">par ${esc(r.parQuoi)}</div>` : ''}
       <div class="sb">${bars}</div><div class="dirtslot"></div>
       <button class="go" data-go="${i}">Y aller</button></div>`;
@@ -970,6 +973,43 @@ function fitRoute() {
     { padding: { top: haut, bottom: 110, left: 28, right: 28 }, duration: 700 });
 }
 
+
+/* ---------- la traversee urbaine ----------
+ *
+ * « Eviter les grandes villes a tout prix » n'a pas d'option chez Valhalla, et les deux
+ * leviers qui en approchent ont ete mesures et ecartes : `exclude_polygons` plafonne a
+ * 10 km de perimetre CUMULE (de quoi masquer un seul carre de 2,4 km de cote — rien a
+ * l'echelle d'un trajet), et `exclude_locations` ne bloque que les quelques aretes du
+ * point donne, sans effet visible sur l'itineraire.
+ *
+ * Ce qui marche : MESURER. On releve l'urbanite le long de chaque variante, on l'ecrit
+ * sur la fiche, et dans les modes « sans voie rapide » et « virages » on s'en sert pour
+ * trier — a temps comparable, celle qui traverse le moins de ville passe devant. Le reste
+ * du travail est fait en amont, par la note des portions, qui jette les virages de ville.
+ */
+async function mesureVille(routes) {
+  const demandes = routes.map(async (r) => {
+    try {
+      const pts = Sin.resample(r.pts, 400).map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]);
+      r.ville = await post('/urbain', { points: pts });
+    } catch (e) { /* une mesure manquante ne doit pas empecher de rouler */ }
+  });
+  await Promise.all(demandes);
+  if (S.mode !== 'rapide') {
+    /* Un kilometre de ville coute une minute et demie dans le classement : c'est assez
+     * pour departager deux variantes voisines, pas assez pour faire preferer un detour
+     * de vingt minutes. */
+    const cout = (r) => r.time + ((r.ville && r.ville.km) || 0) / 1000 * 90;
+    const avant = S.routes[S.sel];
+    S.routes.sort((a, b) => S.mode === 'virages'
+      ? (b.sin.enVirage - ((b.ville && b.ville.km) || 0) * 0.5)
+        - (a.sin.enVirage - ((a.ville && a.ville.km) || 0) * 0.5)
+      : cout(a) - cout(b));
+    const i = S.routes.indexOf(avant);
+    S.sel = i < 0 ? 0 : i;
+  }
+  renderRoutes();
+}
 /* ---------- le mode Virages ----------
  *
  * Interdire les voies rapides ne suffit pas : mesure faite, « sans voie rapide » et
@@ -1007,8 +1047,14 @@ async function chercheLesBellesRoutes(base, opts) {
 
   const dest = S.pts.map((pp) => ({ lat: pp.lat, lon: pp.lon }));
   const depart = { lat: S.me[1], lon: S.me[0] };
-  // Liaisons rapides : ce qui compte, c'est d'arriver vite dans les virages.
-  const liaison = Object.assign({}, opts, { use_highways: 0.6 });
+  /* Liaisons : ce qui compte, c'est d'arriver vite dans les virages. On autorise donc
+   * franchement la voie rapide — mais bridee a 115 km/h, qui est la vitesse de croisiere
+   * reelle d'une 400 monocylindre. Mesure sur Villejuif → Orleans : 96,7 min sans bride,
+   * 101,1 min a 115, 137 min a 90. La bride coute quatre minutes et rend l'heure d'arrivee
+   * honnete ; a 90 on perdrait quarante minutes pour rien.
+   * Les grandes routes ont un second merite ici : elles contournent les villes par
+   * construction, ce qu'aucune option de Valhalla ne sait demander. */
+  const liaison = Object.assign({}, opts, { use_highways: 1, top_speed: 115 });
 
   async function essaie(liste) {
     const vias = [];
@@ -1038,8 +1084,21 @@ async function chercheLesBellesRoutes(base, opts) {
     const ax = (B[0] - A[0]) * k, ay = B[1] - A[1], n2 = (ax * ax + ay * ay) || 1;
     proj = (p) => (((p[0] - A[0]) * k) * ax + (p[1] - A[1]) * ay) / n2;
 
-    const pool = cands.filter((c) => { const t = proj(c.mid); return t > 0.05 && t < 0.95; })
-                      .slice(0, 8).map((c) => ({ c: c, t: proj(c.mid) }));
+    /* Etalement. Les candidats arrivent tries par note, et les meilleurs se tiennent
+     * souvent dans le meme massif : on prenait huit routes du meme coin et le reste du
+     * trajet restait plat. On n'en garde donc que deux par cinquieme du couloir. */
+    const parCinquieme = new Map();
+    const pool = [];
+    for (const c of cands) {
+      const t = proj(c.mid);
+      if (t <= 0.05 || t >= 0.95) continue;
+      const k = Math.min(4, Math.floor(t * 5));
+      const n = parCinquieme.get(k) || 0;
+      if (n >= 2) continue;
+      parCinquieme.set(k, n + 1);
+      pool.push({ c: c, t: t });
+      if (pool.length >= 8) break;
+    }
     if (!pool.length) { note.remove(); return; }
 
     /* Reference equitable : le MEME squelette rapide, sans aucune belle route. Comparer
@@ -1095,6 +1154,7 @@ async function chercheLesBellesRoutes(base, opts) {
     if (courant.sin.qualite > base.sin.qualite) {
       courant.parVirages = true;
       courant.parQuoi = pris.sort((p, q) => p.t - q.t).map((x) => x.c.ref || x.c.n).join(' · ');
+      courant.notes = pris.map((x) => x.c.note);
       S.routes.unshift(courant); S.sel = 0;
       renderRoutes(); drawRoutes(); fitRoute(); checkSurface(courant);
     }

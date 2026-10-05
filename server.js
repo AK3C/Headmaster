@@ -5309,6 +5309,94 @@ function classeMoto(t) {
  * ici en memoire. Plus aucun appel reseau a l'usage : l'affichage est immediat.
  *
  * Le fonds se recharge tout seul quand le moissonneur depose de nouvelles cellules. */
+
+/* L'URBANITE D'UN POINT.
+ *
+ * Un virage en ville ne vaut rien : c'est un angle de rue entre deux feux. Pour pouvoir
+ * le dire, il faut savoir ou est la ville. Source : les 35 000 communes de France avec
+ * leur population et leur centre (`app-moto/maquette/build_communes.py`, une requete a
+ * geo.api.gouv.fr). Pas Overpass : c'est deja lui qui fait attendre le mode Virages, et
+ * il est en panne un jour sur deux.
+ *
+ * Modele : l'aire d'une agglomeration croit avec sa population, donc son rayon croit en
+ * RACINE. 1 000 hab -> 300 m, 20 000 -> 1,3 km, 200 000 -> 4,2 km, Paris -> 13,7 km.
+ * L'urbanite vaut 1 au centre et decroit jusqu'a 0 a deux rayons et demi.
+ *
+ * Les grosses villes sont balayees une par une (il y en a trois cents, c'est gratuit) :
+ * leur rayon d'influence depasse la maille de l'index, une recherche par cellule les
+ * raterait depuis la banlieue — exactement la ou la question se pose. */
+const COMMUNES_F = path.join(SKILL_DIR, 'cache-communes.json');
+const COM_CELL = 0.1;                 // ~11 km de cote
+const COM_GROSSE = 30000;             // au-dela, balayage lineaire
+let comGrille = null, comGrosses = null, comVu = 0;
+
+const rayonVille = (pop) => 300 * Math.sqrt(pop / 1000);
+/* Traverser un village n'est pas « etre en ville » — c'est meme ce qu'on cherche. Le
+ * poids d'une commune monte donc avec sa population et n'atteint 1 qu'a 15 000 habitants :
+ * un bourg de 1 000 ames ne pese que 0,07, une sous-prefecture pese plein. */
+const poidsVille = (pop) => Math.min(1, pop / 15000);
+
+function chargeCommunes() {
+  if (comGrille && Date.now() - comVu < 36e5) return;
+  comVu = Date.now();
+  try {
+    const brut = JSON.parse(fs.readFileSync(COMMUNES_F, 'utf8'));
+    comGrille = new Map(); comGrosses = [];
+    for (const c of brut) {
+      if (c[2] >= COM_GROSSE) { comGrosses.push(c); continue; }
+      const cle = Math.floor(c[1] / COM_CELL) + '_' + Math.floor(c[0] / COM_CELL);
+      if (!comGrille.has(cle)) comGrille.set(cle, []);
+      comGrille.get(cle).push(c);
+    }
+  } catch (e) { comGrille = new Map(); comGrosses = []; }
+}
+
+const metresEntre = (lon1, lat1, lon2, lat2) =>
+  Math.hypot((lon2 - lon1) * 111320 * Math.cos((lat1 * Math.PI) / 180), (lat2 - lat1) * 110540);
+
+/** 0 = pleine campagne, 1 = centre d'agglomeration. */
+function urbanite(lon, lat) {
+  chargeCommunes();
+  let u = 0;
+  for (const c of comGrosses) {
+    const r = rayonVille(c[2]) * 2.5;
+    const d = metresEntre(lon, lat, c[0], c[1]);
+    if (d < r) u = Math.max(u, (1 - d / r) * poidsVille(c[2]));
+  }
+  const gy = Math.floor(lat / COM_CELL), gx = Math.floor(lon / COM_CELL);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const l = comGrille.get((gy + dy) + '_' + (gx + dx));
+      if (!l) continue;
+      for (const c of l) {
+        const r = rayonVille(c[2]) * 2.5;
+        const d = metresEntre(lon, lat, c[0], c[1]);
+        if (d < r) u = Math.max(u, (1 - d / r) * poidsVille(c[2]));
+      }
+    }
+  }
+  return Math.min(1, u);
+}
+
+/** Le plus gros village (< 1 500 hab) a portee, ou null. Sert a recompenser les coins perdus. */
+function villageProche(lon, lat, rayon) {
+  chargeCommunes();
+  const gy = Math.floor(lat / COM_CELL), gx = Math.floor(lon / COM_CELL);
+  let best = null;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const l = comGrille.get((gy + dy) + '_' + (gx + dx));
+      if (!l) continue;
+      for (const c of l) {
+        if (c[2] >= 1500) continue;
+        const d = metresEntre(lon, lat, c[0], c[1]);
+        if (d < rayon && (!best || d < best.d)) best = { d: d, nom: c[3], pop: c[2] };
+      }
+    }
+  }
+  return best;
+}
+
 const LIEUX_DIR = path.join(SKILL_DIR, 'cache-lieux');
 const LIEUX_LAT0 = 41.0, LIEUX_LON0 = -5.5;      // origine EXACTE du moissonneur
 let lieuxParCellule = null, lieuxVu = 0;
@@ -5633,8 +5721,11 @@ async function handle(req, res, url) {
         const pts = corps.points;            // [[lon,lat], ...] deja simplifie par le client
         if (!Array.isArray(pts) || pts.length < 2) return send(res, 400, { error: 'trace manquant' });
         const rayon = Math.min(Math.max(Number(corps.rayon) || 4000, 1000), 8000);
+        /* `v2` : le classement est passe de « la route entiere » a « la meilleure portion,
+         * notee aussi sur le rythme et sur l'urbanite ». Sans ce changement de version,
+         * un mois de reponses a l'ancien bareme serait reservi tel quel. */
         const cle = require('crypto').createHash('md5')
-          .update(rayon + '|' + pts.map((q) => q[0].toFixed(3) + ',' + q[1].toFixed(3)).join(';'))
+          .update('v2|' + rayon + '|' + pts.map((q) => q[0].toFixed(3) + ',' + q[1].toFixed(3)).join(';'))
           .digest('hex').slice(0, 16);
         const dossier = path.join(SKILL_DIR, 'cache-poi');
         fs.mkdirSync(dossier, { recursive: true });
@@ -5669,10 +5760,38 @@ async function handle(req, res, url) {
           return send(res, 200, []);
         }
         const Fusion = require(path.join(SKILL_DIR, 'public', 'moto', 'fusion.js'));
-        const liste = Fusion.candidats(brut.elements || []).slice(0, 40);
+        const liste = Fusion.candidats(brut.elements || [], { urbanite: urbanite }).slice(0, 40);
         const json = JSON.stringify(liste);
         fs.writeFileSync(fichier, json);
         return send(res, 200, json, { 'content-type': 'application/json' });
+      }
+
+      /* Combien de kilometres d'un itineraire passent en ville, et quels villages il
+       * traverse. Le client envoie son trace echantillonne ; on relit l'urbanite point par
+       * point. Sert a trier les variantes dans les modes « sans voie rapide » et
+       * « virages », ou l'on veut tout sauf la ville, et a l'ecrire sur la fiche. */
+      if (p === '/moto/api/urbain' && req.method === 'POST') {
+        const corps = await readBody(req);
+        const pts = corps.points;
+        if (!Array.isArray(pts) || pts.length < 2) return send(res, 400, { error: 'trace manquant' });
+        const SEUIL = 0.45;              // au-dela, on est en agglomeration
+        let km = 0, somme = 0, pire = 0;
+        const villages = new Map();
+        for (let i = 0; i < pts.length; i++) {
+          const u = urbanite(pts[i][0], pts[i][1]);
+          somme += u;
+          if (u > pire) pire = u;
+          if (i && u > SEUIL) {
+            km += metresEntre(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+          }
+          if (u < 0.25) {
+            const v = villageProche(pts[i][0], pts[i][1], 900);
+            if (v && !villages.has(v.nom)) villages.set(v.nom, v.pop);
+          }
+        }
+        return send(res, 200, { km: Math.round(km), u: +(somme / pts.length).toFixed(3),
+                                pire: +pire.toFixed(2),
+                                villages: [...villages.keys()].slice(0, 12) });
       }
 
       /* Les lieux affiches sur la carte : points de vue, plans d'eau nommes, grands
