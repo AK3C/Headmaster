@@ -231,8 +231,6 @@ function duoApplique(b, complet) {
       djDit(DJ, 'Le deuxième joueur a quitté — la machine reprend son Pokémon.', '');
     }
   }
-  e.trio = b.trio ? 1 : 0;
-  e.pause = b.pause ? 1 : 0;
   e.arene = b.arene ? 1 : 0;
   e.coffre = b.coffre || null;
   if (b.comptoir) { e.comptoir = b.comptoir; e.comptoir.t0 = ici - (b.comptoir.age || 0); }
@@ -348,12 +346,10 @@ function duoLivePart() {
  *  au moment ou il passe de 500 ms a deux secondes qu'un ennemi est la. Le dessin est
  *  partage (`djBatRend`, dans `donjon-rendu.js`). */
 function djBattement() {
-  /* ARRETEE, ELLE RESTE A ZERO — meme regle qu'a l'arcade, et il y a une pause de plus
-   * ici : celle que pose la troisieme place le temps qu'on nous rejoigne (`e.pause`). Le
-   * salon n'envoie plus de battement pendant ce temps-la, mais `DUO_BAT` reste a sa
-   * derniere valeur : la jauge, elle, continuait de se remplir jusqu'au bout. */
+  /* ARRETEE, ELLE RESTE A ZERO — meme regle qu'a l'arcade. Il y avait une pause de plus
+   * ici, celle que posait la troisieme place le temps qu'on nous rejoigne : elle a disparu
+   * le 5 octobre 2026 avec le mode qui la posait. */
   var gel = !!(DJ && ((typeof djGele === 'function' && djGele(DJ))
-    || (typeof djEnPause === 'function' && djEnPause(DJ))
     || (typeof djMenuCouvre === 'function' && djMenuCouvre())));
   return {
     on: !!(DUO_LIVE && DJ && !DJ.fini && DUO_PARTIE),
@@ -501,17 +497,6 @@ function duoLien3Copie() {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(duoLien3()).catch(function () {});
   }
-}
-
-/** OUVRIR OU REFERMER LA TROISIEME PLACE. C'est le salon qui decide : les trois ecrans
- *  doivent voir la pause tomber ensemble, et la recrue changer de main au meme instant. */
-function duoTrioBascule() {
-  if (!DUO_PARTIE || !DJ) return;
-  fetch(DUO_BASE + '/api/trio', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ j: DUO_PLACE, on: !DJ.trio }),
-  }).catch(function () {});
 }
 
 function duoLiveBascule() {
@@ -799,9 +784,11 @@ function djReglages() {
   if (DUO_PLACE !== 3) {
     l.push({ nom: 'LIEN DU 2e JOUEUR', val: duoLienDe(2),
       fait: function () { duoLienCopie(2); } });
-    l.push({ nom: 'LIEN DU 3e JOUEUR',
-      val: (DJ && DJ.trio) ? duoLienDe(3) + '  ·  en place'
-        : duoLienDe(3) + '  ·  dès qu’un 2e joueur est là',
+    /* LE TROISIEME LIEN S'OUVRE TOUT LE TEMPS depuis le 5 octobre 2026. Il disait « dès
+     * qu'un 2e joueur est là » : la place avait une condition d'ouverture, et un mode a
+     * declarer. Les trois sieges se valent — on copie le lien, on l'envoie, la personne
+     * arrive et joue. */
+    l.push({ nom: 'LIEN DU 3e JOUEUR', val: duoLienDe(3),
       fait: function () { duoLienCopie(3); } });
   }
   /* QUITTER N'APPARTIENT QU'AU JOUEUR 1, et seulement pendant une descente : lui seul

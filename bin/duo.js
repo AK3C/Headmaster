@@ -113,7 +113,18 @@ const P = {
   ctx: null,          // le contexte des regles, charge une fois
   e: null,            // la partie en cours, ou null
   clients: new Set(), // les flux SSE ouverts
-  vus: { 1: 0, 2: 0 },// derniere fois qu'on a eu des nouvelles de chaque place
+  /* LE DERNIER GESTE DE CHAQUE PLACE, et RIEN d'autre (precise le 5 octobre 2026). Ce
+   * n'est pas « la derniere fois qu'on a eu des nouvelles » : ouvrir un flux ou le fermer
+   * n'ecrit plus ici. Seuls les gestes le font — `/api/choix`, `/api/hub`, `/api/bulle`,
+   * `/api/attaques` —, et c'est ce qui rend la mesure utilisable pour les TROIS places :
+   *   — un siege qui a joue recemment est attendu, meme si son flux vient de tomber
+   *     (c'est le delai de grace : une coupure de deux secondes ne rend pas son Pokemon
+   *     a la machine) ;
+   *   — un siege qui n'a JAMAIS joue n'est pas attendu, meme si son flux est ouvert. Et
+   *     c'est le cas normal du troisieme joueur : il ouvre son lien et il s'installe.
+   *     Tant que la connexion comptait comme une presence, il figeait le tour pour
+   *     toujours — « entrer dans la guilde ne fonctionne pas en mode 3j ». */
+  vus: { 1: 0, 2: 0, 3: 0 },
   monde: null,
   courrier: null,
   appris: new Set(),
@@ -157,56 +168,48 @@ function nettoie() {
   }
 }
 
-function places() {
-  const dedans = new Set();
-  for (const c of P.clients) dedans.add(c.j);
-  return dedans;
-}
-
-/* UNE PLACE EST 1, 2 OU 3. La troisieme ne compte que lorsqu'elle est OUVERTE
- * (`e.trio`) : sinon le salon attendrait un joueur qui n'existe pas et le tour ne
- * partirait plus jamais. C'est le seul endroit ou le nombre de places se decide. */
+/* IL Y A TROIS PLACES, TOUJOURS. La troisieme ne comptait que « lorsqu'elle etait
+ * OUVERTE » (`e.trio`), et c'est ce mode-la qu'on a supprime le 5 octobre 2026 : un siege
+ * que personne ne tient est dans `absents()`, donc il ne fait attendre personne — et s'il
+ * n'y a pas encore de heros a cette place, `pretsSauf` repond pour lui. */
 function quelles() {
-  return (P.e && P.e.trio) ? [1, 2, 3] : [1, 2];
+  return [1, 2, 3];
 }
 
 /**
- * LA PLACE D'UN CORPS DE REQUETE, bornee : un client bavard ne s'offre pas la place 3
- * quand elle est fermee — il jouerait le Pokemon de la machine.
- *
- * ELLE NE SERT QU'AUX ACTIONS (`/api/choix`, `/api/hub`, …), et c'est une distinction
- * qu'il a fallu payer : appliquee a l'ARRIVEE, elle etait une impasse. Le flux demandait
- * `?j=3`, `place()` repondait « la troisieme n'est pas ouverte, prends la 1 », et la
- * troisieme ne s'ouvrait justement que lorsque quelqu'un la prenait. Le renfort se
- * retrouvait donc a commander le heros du joueur 1, et Goinfrex n'arrivait jamais.
- * Entrer et agir ne posent pas la meme question : `refus()` dit si la place est LIBRE,
- * `place()` dit si elle est OUVERTE.
+ * LA PLACE D'UN CORPS DE REQUETE. Trois places, et la troisieme ne demande plus qu'un mode
+ * soit ouvert : elle est servie telle quelle, comme la deuxieme. C'est `refus()` qui dit a
+ * l'ARRIVEE si le siege est libre ; ici on ne fait que borner un nombre venu du reseau.
  */
 function place(v) {
   const n = Math.round(+v || 0);
-  if (n === 2) return 2;
-  if (n === 3 && P.e && P.e.trio) return 3;
-  return 1;
+  return (n === 2 || n === 3) ? n : 1;
 }
 
 /**
- * LE RENFORT S'ASSIED : on ouvre la place et l'on fabrique Goinfrex s'il n'y a pas deja
- * un troisieme membre. Appele a deux endroits, et il faut les deux : quand la place 3 se
- * connecte (partie en cours), et quand une partie NAIT alors qu'elle est deja connectee —
- * sinon quelqu'un qui attend sur son lien avant le depart ne recevrait jamais de Pokemon.
+ * LE RENFORT S'ASSIED. Plus de ceremonie : on fabrique son Pokemon s'il n'y en a pas deja
+ * un a la troisieme place, et c'est tout — pas de mode a declarer, pas de monde a mettre
+ * en pause, pas de bulletin complet a diffuser. Appele a deux endroits, et il faut les
+ * deux : quand la place 3 se connecte (partie en cours), et quand une partie NAIT alors
+ * qu'elle est deja connectee — sinon quelqu'un qui attend sur son lien avant le depart ne
+ * recevrait jamais de Pokemon.
+ *
+ * S'IL Y A DEJA UN TROISIEME MEMBRE, ON NE FAIT RIEN : `djTroisPose` le rend tel quel, et
+ * le nouveau venu en prend les commandes du seul fait d'etre assis (`djTenuParIA` lit la
+ * liste des connectes). C'est le cas du dormeur reveille dans le donjon.
  */
 function troisSiBesoin() {
-  if (!P.e || P.e.trio) return false;
+  if (!P.e) return false;
   if (![...P.clients].some((c) => c.j === 3)) return false;
   P.ctx.DJ = P.e;
-  P.ctx.djTrio(P.e, true);
   /* L'ESPECE DU RENFORT EST CELLE QU'ON A CHOISIE POUR LUI (troisieme vedette de l'ecran
    * de selection), et non plus Goinfrex impose. Elle arrive avec la partie et vit dans
    * `P.duo.trois` ; sa table d'apprentissage a ete tiree au meme moment, ce qui est la
    * condition pour qu'il naisse avec ses attaques — cette fonction est SYNCHRONE. */
   const trois = (P.duo && P.duo.trois) || P.ctx.DJ_TROIS;
+  const deja = (P.e.acteurs || []).some((a) => a.k === 'joueur' && a.joueur === 3);
+  if (deja) return false;
   P.ctx.djTroisPose(P.e, DUO.niveauDe(P.sauve, trois) || 0, trois);
-  P.ctx.djTrioPrend(P.e);
   P.e.bat = Date.now();
   return true;
 }
@@ -234,19 +237,12 @@ function refus(n) {
     return '';
   }
   if (n === 3) {
-    /* « UN DEUXIEME JOUEUR EST LA » NE VEUT PAS DIRE « UN DEUXIEME FLUX EST OUVERT ». Le
-     * second peut jouer au CLAVIER de l'ecran du premier — c'est le cas le plus courant,
-     * deux personnes devant le meme iPad — et il n'a alors aucune connexion a lui. Le
-     * renfort se voyait refuser la porte alors qu'ils etaient bien deux a jouer.
-     *
-     * On le lit sur ce qui est deja la : `P.vus[2]`, l'instant du dernier geste venu de
-     * la place 2, que `/api/choix` tient a jour quel que soit l'ecran qui l'envoie. C'est
-     * la MEME mesure de presence que partout ailleurs dans le salon (`ABSENT`), celle qui
-     * decide qu'un absent ne fait plus attendre les autres. */
-    const deux = [...P.clients].some((c) => c.j === 2)
-      || (Date.now() - (P.vus[2] || 0) < ABSENT);
-    if (!deux) return 'la troisième place n’ouvre que lorsqu’un deuxième joueur est là — '
-      + 'une connexion, ou le clavier de l’écran du joueur 1.';
+    /* UNE SEULE QUESTION, LA MEME QUE POUR LA DEUXIEME : le siege est-il libre ? Il y
+     * avait une condition de plus — « la troisieme place n'ouvre que lorsqu'un deuxieme
+     * joueur est la » —, et elle a disparu avec le mode le 5 octobre 2026. Elle etait
+     * defendable (« le renfort vient d'une equipe, pas d'un joueur seul ») et elle coutait
+     * une porte fermee a expliquer, un delai de presence a mesurer, et une page de refus a
+     * recharger. Trois sieges, trois fois la meme regle. */
     const trois = [...P.clients].some((c) => c.j === 3);
     if (trois) return 'quelqu’un tient déjà la troisième place.';
     return '';
@@ -284,9 +280,30 @@ Place&nbsp;3 : <code>?j=3</code> — elle joue Goinfrex, une fois les deux autre
 }
 
 function absents() {
-  const ici = places();
   const t = Date.now();
-  return quelles().filter((n) => !ici.has(n) && t - (P.vus[n] || 0) > ABSENT);
+  /* « ABSENT » SE MESURE AU DERNIER GESTE, PAS A LA CONNEXION (5 octobre 2026).
+   *
+   * Il y avait `!ici.has(n) &&` en tete : une place dont le flux etait OUVERT n'etait
+   * jamais absente, quoi qu'elle fasse. Un troisieme joueur qui ouvre son lien et
+   * REGARDE — le cas normal, on invite quelqu'un et il s'installe — bloquait donc le
+   * tour pour toujours : `pretsSauf` attendait son choix, personne ne le posait, et plus
+   * rien ne bougeait ni au donjon ni au bourg. C'est exactement ce qu'Antoine decrivait
+   * (« entrer dans la guilde ne fonctionne pas en mode 3j ») : on poussait vers la porte
+   * et le village restait figé.
+   *
+   * Ca ne se voyait pas a deux parce que la place 2 a un SECOND conducteur — le clavier
+   * de l'ecran du joueur 1 — qui donne des gestes pendant ce temps-la. La place 3 n'en a
+   * pas.
+   *
+   * Le dernier geste suffit a tout dire, et il dit la meme chose pour les trois places :
+   *   — on joue : `P.vus[n]` est frais, on est attendu ;
+   *   — on regarde depuis dix secondes : la machine prend le relais, et l'on reprend la
+   *     main au geste suivant (`choisit` reecrit `P.vus[n]`) ;
+   *   — le flux tombe apres un vrai geste : le delai de grace joue, comme avant.
+   * Elle lisait la liste des flux ouverts ; plus personne n'en a besoin, et la fonction
+   * qui la rendait est partie avec. Qui est connecte se demande la ou ca compte vraiment
+   * — `refus()` pour savoir si un siege est libre, et nulle part ailleurs. */
+  return quelles().filter((n) => t - (P.vus[n] || 0) > ABSENT);
 }
 
 /* -------------------------------------------------------------------- le monde --- */
@@ -581,13 +598,21 @@ async function route(req, res) {
     });
     const c = { res, j };
     P.clients.add(c);
-    P.vus[j] = Date.now();
+    /* OUVRIR UN FLUX N'EST PAS UN GESTE. On ecrivait `P.vus[j]` ici, donc une place
+     * fraichement connectee passait pour en train de jouer : le tour l'attendait, et
+     * personne ne posait jamais son choix. Elle le sera au premier geste. */
     /* LE RENFORT ARRIVE, ET IL S'ASSIED TOUT SEUL. On ouvrait la place par un reglage et
      * le monde attendait en pause : c'etait une ceremonie de trop. Le lien suffit — s'il
-     * est servi, c'est que `refus()` a dit oui, donc qu'un deuxieme joueur est la. On
-     * ouvre la place, on fabrique Goinfrex s'il n'y a pas deja un troisieme membre, et
-     * l'on repart. */
-    if (j === 3 && troisSiBesoin()) { rythme(); diffuse(true); }
+     * est servi, c'est que `refus()` a dit oui, donc que le siege etait libre. On fabrique
+     * son Pokemon s'il n'y en a pas, et l'on repart.
+     *
+     * ET ON DIFFUSE UN BULLETIN PARTIEL, PAS UN COMPLET (5 octobre 2026). C'etait
+     * `diffuse(true)` : les deux autres ecrans se rebatissaient entierement — carte,
+     * acteurs, bandeau — au milieu de leurs pas, et c'est ce qu'Antoine a vu (« sans que
+     * les autres ne soient recharges »). Le bulletin partiel porte DEJA les acteurs
+     * (`etat()` les envoie a chaque tour), donc le troisieme Pokemon arrive a l'ecran sans
+     * que rien d'autre ne bouge. */
+    if (j === 3 && troisSiBesoin()) { rythme(); diffuse(false); }
     // L'ecran d'attente doit savoir OU L'ON EN EST avant meme qu'une descente commence :
     // le palier, la forme du donjon qui attend, et l'equipe qu'on a decrochee.
     /* L'ECRAN D'ATTENTE DIT OU L'ON EN EST — donc il doit le relire. Entre deux parties en
@@ -625,22 +650,22 @@ async function route(req, res) {
     req.on('close', () => {
       clearInterval(battement);
       P.clients.delete(c);
-      P.vus[j] = Date.now();
-      /* LA TROISIEME PLACE SE REFERME QUAND ELLE PART. Laissee ouverte, le tour
-       * attendrait un joueur qui n'est plus la : `comble` finirait par decider pour lui
-       * au bout du delai d'absence, mais entre les deux le donjon ralentit sans raison.
-       * Son Pokemon reste dans l'equipe et repasse a la machine, ce qui est exactement
-       * ce qu'il etait avant qu'on s'y asseye. */
-      if (j === 3 && P.e && P.e.trio && ![...P.clients].some((k) => k.j === 3)) {
-        P.ctx.DJ = P.e;
-        P.ctx.djTrio(P.e, false);
-        diffuse(false);
-      } else if (j === 2) {
-        /* ET SON DEPART AUSSI. Meme raison exactement, dans l'autre sens : tant que
-         * l'ecran du joueur 1 croit la place 2 tenue, il ne reprend pas le deuxieme
-         * Pokemon au clavier — et personne ne le mene. */
-        diffuse(false);
-      }
+      /* FERMER N'EST PAS UN GESTE NON PLUS — et surtout pas un signe de vie. On ecrivait
+       * `P.vus[j] = Date.now()` ICI, au moment ou le client s'en va : la place restait
+       * donc « presente » les dix secondes suivantes et le monde l'attendait, figé, pour
+       * quelqu'un qui venait de partir.
+       *
+       * LE DELAI DE GRACE SURVIT QUAND MEME, et c'est le point : il se mesure maintenant
+       * sur le dernier GESTE du joueur. Celui qui jouait et dont le flux tombe garde sa
+       * place quelques secondes — une coupure de reseau ne rend pas son Pokemon a la
+       * machine. Celui qui n'avait rien touche n'a rien a garder. */
+      /* UN SIEGE QUI SE LIBERE SE DIT TOUT DE SUITE, et c'est la MEME ligne pour les deux
+       * places depuis qu'il n'y a plus de mode a refermer. Tant que l'ecran du joueur 1
+       * croit la place tenue, il ne reprend pas ce Pokemon-la — et personne ne le mene.
+       * Le Pokemon reste dans l'equipe et repasse a la machine : c'est exactement ce
+       * qu'il etait avant qu'on s'y asseye, et `djTenuParIA` le sait du seul fait que la
+       * place a cesse d'etre connectee. */
+      if (j === 2 || j === 3) diffuse(false);
     });
     return undefined;
   }
@@ -881,28 +906,6 @@ async function route(req, res) {
       return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
     }
     return envoieJson(res, 200, { ok: true });
-  }
-
-  /* LA TROISIEME PLACE. Comme `/api/bulle` et `/api/hub` : ce n'est pas une intention de
-   * tour, ca marche monde arrete, et on diffuse tout de suite — les deux autres ecrans
-   * doivent voir la pause tomber a la seconde ou elle tombe.
-   *
-   * N'IMPORTE LAQUELLE DES DEUX PLACES PEUT INVITER : ce n'est pas une decision de chef.
-   * La troisieme, elle, ne peut pas se refermer toute seule (403) — elle se leverait de
-   * table en emportant la chaise. */
-  if (req.method === 'POST' && p === '/api/trio') {
-    if (!P.e) return envoieJson(res, 409, { error: 'pas de partie' });
-    const d = await corps(req);
-    const j = place(d.j);
-    P.vus[j] = Date.now();
-    if (j === 3) return envoieJson(res, 403, { error: 'la troisieme place ne se referme pas elle-meme' });
-    try {
-      if (DUO.trio(P.ctx, P.e, j, d)) { rythme(); diffuse(false); }
-    } catch (e) {
-      const rendue = casse('la troisieme place', e);
-      return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
-    }
-    return envoieJson(res, 200, { ok: true, trio: !!P.e.trio });
   }
 
   // LE RYTHME SE CHANGE A DEUX. N'importe lequel des deux ecrans peut repasser en tour

@@ -862,64 +862,59 @@ function djHeros(e) {
 function djAllieIA(a) { return !!(a && a.recrue); }
 
 /* ================================================= LA TROISIEME PLACE ========
- * A TROIS. L'equipe a toujours eu trois places — deux heros et le Pokemon reveille dans
- * le donjon (`djEquipe` n'est pas `djHeros`) — mais la troisieme etait TENUE PAR LA
- * MACHINE : `djPartenaire` decidait pour elle a chaque tour. Y asseoir quelqu'un ne
- * demande donc pas un troisieme heros, ca demande de RENDRE LES COMMANDES.
+ * A TROIS, ET SANS MODE A PART (refait le 5 octobre 2026, a la demande d'Antoine : « je
+ * voudrais supprimer le mode 3j, et que le mode 3j ne soit plus separe, juste le mode 2j
+ * ou un autre joueur revient »).
  *
- * C'est tout ce que `e.trio` veut dire, et c'est pour ca qu'il tient en un drapeau :
- *   — `djTenuMachine` cesse de repondre oui pour la recrue, donc `djPas` ne decide plus
- *     a sa place ;
- *   — `djPret` se met a l'attendre, donc le tour ne part plus sans elle.
- * Deux lignes, et la place existe. Un troisieme acteur, une troisieme camera et une
- * troisieme moitie d'ecran auraient ete le meme jeu en trois fois plus de code.
+ * CE QU'IL Y AVAIT, ET POURQUOI C'ETAIT TROP : un drapeau de partie (`e.trio`), une PAUSE
+ * du monde entier (`e.pause`) le temps que le renfort ouvre son lien, une route pour
+ * ouvrir et refermer la place (`/api/trio`), un bouton sur l'ecran, et un bulletin COMPLET
+ * diffuse a son arrivee — donc les deux autres ecrans rebatis pendant qu'ils jouaient. La
+ * troisieme place etait un MODE qu'on declarait, avec sa ceremonie.
  *
- * ET LE MONDE S'ARRETE EN ATTENDANT (`e.pause`). Ouvrir la place pendant une descente
- * sans arreter le tour, c'est condamner la recrue a ne rien faire pendant les deux
- * minutes ou le troisieme ouvre son lien — en live, elle resterait plantee sous les coups
- * pendant deux cent quarante tours. La pause est une REGLE et non un ecran : elle doit
- * valoir pour l'arbitre, qui ne dessine rien.
+ * CE QU'IL Y A MAINTENANT : un SIEGE, exactement comme le deuxieme. L'equipe a toujours eu
+ * trois places — deux heros et le Pokemon reveille dans le donjon (`djEquipe` n'est pas
+ * `djHeros`) —, et la seule question qui vaille est celle qu'on se pose deja pour la place
+ * 2 : **est-ce que quelqu'un la tient ?** Personne, c'est la machine qui joue
+ * (`djPartenaire`) ; quelqu'un, il joue. Cette question a deja son accroche, redefinie par
+ * chaque ecran et par l'arbitre : `djTenuParIA`. Il n'y a donc plus rien a declarer, rien
+ * a mettre en pause, et rien a recharger — on arrive, on s'assied, on joue.
+ *
+ * CE QUE CA CORRIGE AU PASSAGE : la pause et le bulletin complet etaient ce qui faisait
+ * que « entrer dans la guilde ne fonctionne pas » a trois. Le monde s'arretait a
+ * l'ouverture de la place, et le rechargement des deux autres ecrans tombait au milieu de
+ * leurs pas.
  */
-/** L'ESPECE PAR DEFAUT DU TROISIEME JOUEUR — et ce n'est plus qu'un DEFAUT. Elle etait
- *  imposee : le renfort arrivait toujours en Goinfrex, ce qui en faisait une place et non
- *  un Pokemon. On choisit desormais les trois heros a l'ecran de selection
- *  (`DJ_CHOIX[3]`), et celle-ci ne sert plus qu'a remplir la troisieme vedette la premiere
- *  fois. Elle reste nommee dans les REGLES parce que `djSolde` et la grille la demandent
- *  avant qu'un ecran ait pu dire quoi que ce soit. */
+/** L'ESPECE PAR DEFAUT DU TROISIEME JOUEUR — et ce n'est qu'un DEFAUT. Elle etait imposee :
+ *  le renfort arrivait toujours en Goinfrex, ce qui en faisait une place et non un Pokemon.
+ *  On choisit desormais les trois heros a l'ecran de selection (`DJ_CHOIX[3]`), et celle-ci
+ *  ne sert plus qu'a remplir la troisieme vedette la premiere fois. Elle reste nommee dans
+ *  les REGLES parce que `djSolde` et la grille la demandent avant qu'un ecran ait pu dire
+ *  quoi que ce soit. */
 var DJ_TROIS = 'munchlax';      // Goinfrex, par defaut
 
-function djTrioOuvert(e) { return !!(e && e.trio); }
-
-/** Ce heros est-il tenu par la machine ? La recrue l'est — sauf si quelqu'un s'est assis
- *  a sa place. C'est la seule question, et elle se pose avec l'etat sous la main : les
- *  deux appelants l'ont, et `djAllieIA(a)` seule ne pouvait pas y repondre. */
-function djTenuMachine(e, a) { return djAllieIA(a) && !djTrioOuvert(e); }
-
-/** LE MONDE EST-IL EN PAUSE ? Posee par la troisieme place le temps qu'on nous rejoigne,
- *  et par rien d'autre : le menu de l'arcade, lui, n'arrete que SON ecran. */
-function djEnPause(e) { return !!(e && e.pause); }
-
 /**
- * OUVRIR OU REFERMER LA TROISIEME PLACE. Ouvrir met en pause ; refermer rend la recrue a
- * la machine ET relache la pause — sinon on resterait arrete pour toujours apres avoir
- * renonce. C'est le salon qui appelle ca sur demande d'un ecran, et c'est l'arcade qui
- * l'appelle sur elle-meme quand elle joue en local.
+ * CE HEROS EST-IL JOUE PAR LA MACHINE ? Une seule question, et une seule reponse pour les
+ * TROIS places : celle de `djTenuParIA`, l'accroche que chaque ecran redefinit — l'arcade
+ * y met `DJ_SOLO` (la place 2 au clavier), le salon y met la liste des absents, et l'ecran
+ * de l'ami ne tient que la sienne.
+ *
+ * ELLE LISAIT `e.trio` AVANT, et c'est tout ce qui faisait de la troisieme place un mode :
+ * la recrue etait « toujours la machine » sauf si un drapeau de partie disait le
+ * contraire. Le drapeau est parti ; le siege repond pour lui-meme, comme le deuxieme.
+ *
+ * `djAllieIA` reste le repli pour qui n'a pas d'ecran du tout (un banc, un calcul nu) :
+ * sans personne pour tenir quoi que ce soit, une recrue est jouee par la machine.
  */
-function djTrio(e, on) {
-  if (!e) return false;
-  var veut = !!on;
-  if (!!e.trio === veut) return false;
-  e.trio = veut ? 1 : 0;
-  /* LA PAUSE NE SE LEVE PAS TOUTE SEULE A L'OUVERTURE : elle attend que quelqu'un soit
-   * la (`djTrioPrend`). A la fermeture elle tombe, puisque plus personne n'est attendu. */
-  e.pause = veut ? 1 : 0;
-  // LA RECRUE REND SON CHOIX EN CHANGEANT DE MAIN : celui que la machine venait de poser
-  // partirait au premier tour d'apres, et le troisieme joueur verrait son Pokemon faire
-  // un pas qu'il n'a pas demande.
-  var r = djEquipe(e).filter(function (a) { return djAllieIA(a); })[0];
-  if (r) r.choix = null;
-  djDit(e, veut ? 'Troisième place ouverte — le jeu attend un renfort.'
-    : 'Troisième place refermée.', 'bien');
+function djTenuMachine(a) {
+  /* LE GARDE-FOU D'ABORD, ET IL COMPTE : seuls les sieges « EN PLUS » peuvent tomber a la
+   * machine du point de vue des REGLES — la recrue, c'est-a-dire la troisieme place.
+   * Sans lui, `djTenuParIA` de l'arcade aurait repondu « machine » pour la place 2 des
+   * qu'on joue en solo (`DJ_SOLO`), et `djPret` aurait cesse d'attendre le deuxieme
+   * joueur : le tour partait sur le seul choix du premier. Ce n'est pas la question qu'on
+   * pose ici — « qui tient ce siege » ne doit changer que la TROISIEME place. */
+  if (!djAllieIA(a)) return false;
+  if (typeof djTenuParIA === 'function') return !!djTenuParIA(a);
   return true;
 }
 
@@ -972,14 +967,6 @@ function djTroisPose(e, niveau, espece) {
   e.acteurs.push(a);
   djDit(e, a.nom + ' rejoint l\'équipe — le troisième joueur est là.', 'bien');
   return a;
-}
-
-/** QUELQU'UN S'EST ASSIS : le monde repart. Appele quand la place 3 se presente. */
-function djTrioPrend(e) {
-  if (!e || !e.trio || !e.pause) return false;
-  e.pause = 0;
-  djDit(e, 'Le renfort est là — la partie reprend à trois.', 'bien');
-  return true;
 }
 
 /** A QUELLE DISTANCE UN ENNEMI MET LE JEU AU RALENTI. Quatre cases : c'est la portee
@@ -1102,15 +1089,13 @@ function djLiveDelai(e) {
 /** Le monde n'avance que lorsque tous les joueurs DEBOUT ont choisi. */
 function djPret(e) {
   if (!e || !e.acteurs) return false;
-  /* ON N'ATTEND QUE CEUX QUI ONT DES DOIGTS. La recrue reveillee dans le donjon est
-   * tenue par la machine : l'attendre ici suspendrait le tour pour toujours, personne
-   * n'allant jamais poser son choix. C'est `djPas` qui decide pour elle, au moment ou le
-   * tour part — donc sur l'etat d'avant le tour, comme un second joueur. */
-  // EN PAUSE, RIEN NE PART. C'est une regle et non un ecran : la troisieme place ouverte
-  // arrete le monde pour tout le monde, y compris pour l'arbitre qui ne dessine rien.
-  if (djEnPause(e)) return false;
+  /* ON N'ATTEND QUE CEUX QUI ONT DES DOIGTS, et c'est vrai des TROIS places depuis le
+   * 5 octobre 2026 : un siege que personne ne tient est joue par la machine (`djPas` le
+   * fait, a l'instant ou le tour part), donc l'attendre ici suspendrait le tour pour
+   * toujours. Il n'y a plus de pause a tester : la troisieme place n'arrete plus le monde
+   * en s'ouvrant, elle n'a plus rien a ouvrir. */
   var vivants = e.acteurs.filter(function (a) {
-    return a.k === 'joueur' && a.pv > 0 && !djTenuMachine(e, a);
+    return a.k === 'joueur' && a.pv > 0 && !djTenuMachine(a);
   });
   if (!vivants.length) return false;
   return vivants.every(function (a) { return !!a.choix; });
@@ -1244,7 +1229,7 @@ function djPas(e) {
    * sur l'etat d'AVANT le tour, comme un second joueur — pas apres avoir vu jouer le
    * heros. */
   joueurs.forEach(function (a) {
-    if (a.choix || !djTenuMachine(e, a)) return;
+    if (a.choix || !djTenuMachine(a)) return;
     a.choix = djPartenaire(e, a);
   });
   djEchange(e);
@@ -2018,7 +2003,7 @@ function djChemin(e, ax, ay, bx, by) {
  *
  * « L'IA ne doit pas lancer une conversation en marchant vers un PNJ » : la question
  * n'est pas QUI marche, c'est QUI A DECIDE le pas. Le critere « cet acteur est-il tenu
- * par la machine ? » (`djTenuMachine`) ne couvre que la RECRUE — en solo, le partenaire
+ * par la machine ? » (`djTenuMachine`) passait par la RECRUE — en solo, le partenaire
  * de la place 2 est pilote lui aussi, et c'est justement celui qui colle au heros dans
  * une place peuplee. On marque donc la decision a la source : tout ce qui sort d'ici
  * est de la machine, ou que ce soit assis.

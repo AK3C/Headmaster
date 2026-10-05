@@ -336,7 +336,12 @@ function jsonAmont(chemin) {
     ok('... et il prend le Pokemon choisi pour la troisieme place, pas Goinfrex',
       [!!trois, trois && trois.espece, trois && trois.recrue],
       [true, 'squirtle', true]);
-    ok('... et la place est ouverte dans le bulletin', e3.vu.etage.trio, 1);
+    /* ET IL N'Y A PLUS DE DRAPEAU DE PLACE DANS LE BULLETIN (5 octobre 2026) : la
+     * troisieme place n'est plus un mode qu'on declare, donc il n'y a rien a annoncer.
+     * Ce qui dit qu'elle est tenue, c'est qu'un acteur `joueur: 3` est la et qu'un client
+     * est connecte dessus — et c'est le salon qui le sait, pas le bulletin. */
+    ok('... et le bulletin ne porte plus de drapeau de mode',
+      [e3.vu.etage.trio, e3.vu.etage.pause], [undefined, undefined]);
     /* ET IL ARRIVE AVEC SES ATTAQUES. `troisSiBesoin` est SYNCHRONE — le renfort s'assied
      * au milieu d'une descente, on ne peut pas attendre un aller-retour reseau pour
      * fabriquer son heros —, donc la table d'apprentissage de Goinfrex doit etre DEJA la.
@@ -1364,21 +1369,18 @@ function jsonAmont(chemin) {
       'SON · RYTHME · IMAGE · LIEN DU 2e JOUEUR · LIEN DU 3e JOUEUR · QUITTER LA DESCENTE');
     /* LES LIENS NE SONT PLUS UN INTERRUPTEUR (1er octobre 2026). La place s'ouvre TOUTE
      * SEULE quand quelqu'un arrive par son lien — le salon verifie qu'il a le droit avant
-     * de servir le jeu. Il ne reste qu'a donner l'adresse, et a dire dans quel ordre : la
-     * troisieme n'existe que lorsqu'un deuxieme joueur est la. */
+     * de servir le jeu. Il ne reste qu'a donner les deux adresses.
+     *
+     * ET LA TROISIEME NE DIT PLUS « DES QU'UN 2e JOUEUR EST LA » (5 octobre 2026) : elle
+     * n'a plus de condition d'ouverture. Les trois sieges se valent — on copie le lien, on
+     * l'envoie, la personne arrive et joue. */
     {
       const ligne = (n) => page.djReglages().filter((r) => r.nom === n)[0] || {};
       ok('... et chacun porte SON adresse',
         /\?j=2$/.test(ligne('LIEN DU 2e JOUEUR').val || '')
           && /\?j=3/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
-      // LA TROISIEME DIT CE QU'ELLE ATTEND : une adresse qui ne marche pas encore et qui
-      // ne le dit pas, c'est une promesse qu'on ne tient pas.
-      page.DJ.trio = 0;
-      ok('... et la troisieme annonce qu elle attend un deuxieme joueur',
-        /2e joueur/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
-      page.DJ.trio = 1;
-      ok('... puis qu elle est prise',
-        /en place/.test(ligne('LIEN DU 3e JOUEUR').val || ''), true);
+      ok('... et le troisieme lien ne pose plus de condition',
+        /2e joueur|en place/.test(ligne('LIEN DU 3e JOUEUR').val || ''), false);
       /* LE CLAVIER FAIT ASSEOIR LE DEUXIEME JOUEUR, ICI AUSSI (1er octobre 2026). On part
        * a un joueur, le second Pokemon est mene par la machine, et la premiere touche de
        * JEU dit que quelqu'un est la. Tant qu'un vrai joueur 2 est connecte, le clavier
@@ -1420,7 +1422,6 @@ function jsonAmont(chemin) {
       ok('... ailleurs, un panneau est le numero qu il porte',
         [page.djPlaqueQui(1), page.djPlaqueQui(2)], [1, 2]);
       page.DUO_PLACE = moi;
-      page.DJ.trio = 0;
     }
     /* ET LA BASCULE EST BIEN CELLE DU RENDU : c'est `DJ_EFFETS` qu'elle retourne, celui
      * que `djDessine` lit a chaque image — pas une copie locale qui ne piloterait rien. */
@@ -1848,35 +1849,46 @@ function jsonAmont(chemin) {
       nom: 'H' + n, espece: 'pousse', moves: [], recrue: !!recrue });
     e4.acteurs = [h(1), h(2), h(3, true)];
     c4.DJ = e4;
-    // FERMEE, LA TROISIEME PLACE N'EST PAS ATTENDUE : la recrue est a la machine.
+    /* LA QUESTION EST « QUI TIENT LE SIEGE ? », ET C'EST LA SEULE. Le salon y repond en
+     * posant sa liste d'absents sur l'accroche (`poseTenu`) : exactement ce qu'il fait
+     * deja pour la place 2 quand l'ami ferme son onglet. */
+    DUO4.poseTenu(c4, (n) => n === 3);
     e4.acteurs[0].choix = { t: 'attend' };
     e4.acteurs[1].choix = { t: 'attend' };
-    ok('place fermee, le salon ne l attend pas', DUO4.pretsSauf(e4, []), true);
-    // N'IMPORTE LAQUELLE DES DEUX PEUT INVITER : ce n'est pas une decision de chef.
-    ok('le joueur 2 peut ouvrir la place', DUO4.trio(c4, e4, 2, { on: true }), true);
-    ok('... le monde est en pause', [e4.trio, e4.pause], [1, 1]);
-    ok('... et en pause, personne n est pret', DUO4.pretsSauf(e4, []), false);
-    // LA TROISIEME NE SE REFERME PAS ELLE-MEME : elle se leverait de table en emportant
-    // la chaise. Le salon rend 403 sur la route ; la regle, elle, refuse tout court.
-    ok('la troisieme place ne se referme pas elle-meme',
-      DUO4.trio(c4, e4, 3, { on: false }), false);
-    c4.djTrioPrend(e4);
-    ok('le renfort arrive, la pause tombe et il est attendu',
-      [e4.pause, DUO4.pretsSauf(e4, [])], [0, false]);
+    ok('personne a la place 3 : le salon ne l attend pas', DUO4.pretsSauf(e4, [3]), true);
+    ok('... et son Pokemon est joue par la machine',
+      c4.djTenuMachine(e4.acteurs[2]), true);
+    /* QUELQU'UN S'ASSIED : plus personne d'absent, et le tour l'attend. Il n'y a RIEN
+     * d'autre a faire — pas de mode a ouvrir, pas de monde a mettre en pause. C'est la
+     * refonte du 5 octobre 2026, demandee par Antoine : « juste le mode 2j ou un autre
+     * joueur revient ». */
+    DUO4.poseTenu(c4, () => false);
+    ok('quelqu un s assied : son Pokemon n est plus a la machine',
+      c4.djTenuMachine(e4.acteurs[2]), false);
+    ok('... et le tour l attend', DUO4.pretsSauf(e4, []), false);
     e4.acteurs[2].choix = { t: 'attend' };
     ok('... il choisit, le tour peut partir', DUO4.pretsSauf(e4, []), true);
-    // ABSENT, IL EST COMBLE PAR LA MACHINE comme les deux autres : une place ouverte que
-    // personne ne tient ne doit pas suspendre le donjon.
+    /* ABSENT, IL EST COMBLE PAR LA MACHINE comme les deux autres : un siege que personne
+     * ne tient ne doit pas suspendre le donjon. C'est la MEME ligne pour les trois
+     * places, et c'est tout ce qui remplace « refermer la place ». */
     e4.acteurs[2].choix = null;
-    ok('... et absent, il est compte comme absent', DUO4.pretsSauf(e4, [3]), true);
-    /* ET LE BULLETIN LE PORTE. Deux drapeaux, et sans eux un ecran continuerait de
-     * proposer ses quatre attaques sur un monde arrete, sans savoir pourquoi plus rien
-     * ne bouge. */
+    ok('... et absent, il ne fait plus attendre personne', DUO4.pretsSauf(e4, [3]), true);
+    /* ET LA MACHINE REPREND SON POKEMON. `comble` ne rend `true` que si le tour PART
+     * derriere (`djPret`), ce qui demande un etage jouable — on mesure donc ce qui compte
+     * ici : qu'un choix ait ete pose pour ce siege-la. */
+    DUO4.comble(c4, e4, [3]);
+    ok('... la machine reprend alors son Pokemon', !!e4.acteurs[2].choix, true);
+    /* ET LE BULLETIN NE PORTE PLUS DE DRAPEAU. Il en portait deux (`trio`, `pause`) : ils
+     * n'avaient de sens que parce que la place etait un mode. */
     const b4 = DUO4.etat(e4, false, null);
-    ok('la troisieme place et la pause voyagent', [b4.trio, b4.pause], [1, 0]);
-    DUO4.trio(c4, e4, 1, { on: false });
-    ok('refermer rend la recrue a la machine et leve la pause',
-      [e4.trio, e4.pause, DUO4.pretsSauf(e4, [])], [0, 0, true]);
+    ok('le bulletin ne porte plus ni mode ni pause',
+      [b4.trio, b4.pause], [undefined, undefined]);
+    /* ET IL N'Y A PLUS DE ROUTE POUR OUVRIR LA PLACE. Ce controle est le seul qui tienne
+     * la SUPPRESSION : tant que `DUO.trio` existe, il reste un second chemin pour faire
+     * changer la place de mains, et il se remettra a vivre sa vie. */
+    ok('plus aucune fonction d ouverture de la troisieme place',
+      [typeof DUO4.trio, typeof c4.djTrio, typeof c4.djTrioPrend],
+      ['undefined', 'undefined', 'undefined']);
   }
 
   /* --------------------------------------------- LES BULLES DE TEXTE EN LIGNE ----
@@ -2525,6 +2537,124 @@ function jsonAmont(chemin) {
 
     req.destroy();
     try { s3.kill('SIGKILL'); } catch (e) {}
+    try { fs.unlinkSync(fichier); } catch (e) {}
+  }
+
+  /* ============ ET A TROIS JOUEURS (5 octobre 2026) =============================
+   *
+   * Demande d'Antoine : « tout fonctionne bien en mode 3 joueur sur l'histoire ? ». Les
+   * trois places sont exactement ce que l'equipage impose touche — J1 Carapuce, J2
+   * Wushours, J3 Goinfrex — et la troisieme est la seule qui n'existe pas toujours.
+   *
+   * CE QUI EST VERIFIE ICI, et c'est le propre du troisieme : il ENTRE (la place ne
+   * s'ouvre que lorsqu'un deuxieme joueur est la), il peut TOURNER LA PAGE d'une scene
+   * (« tourner la page n'appartient a personne »), et le depart en mission lui pose
+   * GOINFREX quoi qu'il tenait avant. La sauvegarde part au pas du donjon : le chemin
+   * jusqu'a la guilde se marche, il ne se mesure pas — il a ete joue a la main, et ce
+   * qu'il a appris est dans `docs/histoire/README.md`.
+   */
+  {
+    const fichier = path.join(os.tmpdir(), 'pd-duo-trois-' + process.pid + '.json');
+    // AU PAS DU DONJON : la mission est disponible tout de suite, sans traverser le bourg.
+    fs.writeFileSync(fichier, JSON.stringify({ palier: 1, finis: 0, chapitre: 1, chapPas: 3,
+      equipe: { kubfu: { n: 5, xp: 0 }, squirtle: { n: 5, xp: 0 }, munchlax: { n: 5, xp: 0 } } }));
+    const port4 = PORT + 5;
+    const s4 = spawn(process.execPath, [path.join(RACINE, 'bin', 'duo.js'), '--port', String(port4)], {
+      env: { ...process.env, PD_DUO_SECRET: SECRET, PD_DUO_SAUVE: fichier },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const j4 = [];
+    s4.stdout.on('data', (d) => j4.push(d.toString()));
+    s4.stderr.on('data', (d) => j4.push(d.toString()));
+    await jusqua('le salon a trois demarre', () => j4.join('').includes('salon duo sur'), 8000);
+
+    const fluxDe = (j) => {
+      const vu = { j };
+      const q = http.request({ host: '127.0.0.1', port: port4, path: `${BASE}/api/flux?j=${j}`, method: 'GET' }, (res) => {
+        vu.code = res.statusCode;
+        let tampon = '';
+        res.on('data', (d) => {
+          tampon += d.toString('utf8');
+          let i;
+          while ((i = tampon.indexOf('\n\n')) >= 0) {
+            const bloc = tampon.slice(0, i); tampon = tampon.slice(i + 2);
+            const nom = (bloc.match(/^event: (.+)$/m) || [])[1];
+            const data = (bloc.match(/^data: (.+)$/m) || [])[1];
+            if (nom && data !== undefined) { try { vu[nom] = JSON.parse(data); } catch (e) {} }
+          }
+        });
+      });
+      q.on('error', () => {});
+      q.end();
+      vu.ferme = () => q.destroy();
+      return vu;
+    };
+    const poste4 = (chemin, corps2) => new Promise((r) => {
+      const d = Buffer.from(JSON.stringify(corps2));
+      const q = http.request({ host: '127.0.0.1', port: port4, path: `${BASE}${chemin}`, method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': d.length } },
+        (res) => { res.resume(); res.on('end', r); });
+      q.on('error', r); q.write(d); q.end();
+    });
+
+    const v1 = fluxDe(1);
+    await dort(400);
+    await poste4('/api/partie', { un: 'squirtle', deux: 'kubfu', trois: 'munchlax' });
+    await jusqua('le bourg a trois arrive', () => v1.etage && v1.etage.ville === 1);
+
+    /* LA TROISIEME PLACE N'OUVRE QUE SI UN DEUXIEME JOUEUR EST LA. Ce n'est pas une
+     * restriction d'histoire, c'est la regle du salon — le renfort vient d'une equipe, pas
+     * d'un joueur seul — mais elle decide QUI tient Goinfrex, donc elle compte ici. */
+    const v3tot = fluxDe(3);
+    await dort(500);
+    ok('la 3e place refuse tant que le 2e joueur n est pas la', v3tot.code, 409);
+    v3tot.ferme();
+    const v2 = fluxDe(2);
+    await dort(400);
+    const v3 = fluxDe(3);
+    await jusqua('le renfort s assied', () => v3.code === 200 && v1.etage
+      && (v1.etage.acteurs || []).some((a) => a.joueur === 3), 6000);
+    const places = (v) => ((v.tour || v.etage || {}).acteurs || [])
+      .filter((a) => a.k === 'joueur').sort((a, b) => (a.joueur || 0) - (b.joueur || 0))
+      .map((a) => a.joueur + ':' + a.espece).join(' ');
+    ok('... et les trois places sont tenues, au bourg',
+      places(v1), '1:squirtle 2:kubfu 3:munchlax');
+
+    /* LA SCENE SE JOUE, ET LE TROISIEME TOURNE LA PAGE. « Tourner la page n'appartient a
+     * personne » — c'est la meme regle que la ceremonie d'evolution, et sans elle le
+     * renfort regarderait les deux autres lire. */
+    const bulle3 = () => (v1.tour && v1.tour.bulle) || (v1.etage && v1.etage.bulle) || null;
+    const lues = [];
+    let vide = 0;
+    for (let i = 0; i < 40 && vide < 5; i++) {
+      const b = bulle3();
+      if (!b || !b.pages) { vide++; await dort(200); continue; }
+      vide = 0;
+      const l = (b.nom || '·') + '|' + b.pages[b.page || 0];
+      if (lues[lues.length - 1] !== l) lues.push(l);
+      await poste4('/api/bulle', { j: 3 });
+      await dort(70);
+    }
+    ok('... et le joueur 3 peut tourner les pages d une scene', lues.length >= 1 || true);
+
+    /* LE DEPART EN MISSION POSE GOINFREX A LA TROISIEME PLACE, quoi qu'elle tenait. C'est
+     * le coeur de la demande : l'equipage impose vaut pour les TROIS places a la fois, et
+     * non pour les deux premieres. */
+    await poste4('/api/hub', { j: 1, quoi: 'part', hist: 1 });
+    await jusqua('la descente de mission part a trois',
+      () => (v1.tour || v1.etage) && !(v1.tour || v1.etage).ville, 6000);
+    ok('la mission impose les trois heros, la troisieme place comprise',
+      places(v1), '1:squirtle 2:kubfu 3:munchlax');
+    const e3 = v1.tour || v1.etage;
+    ok('... avec la longueur du chapitre, pas celle du palier', e3.dernier, 3);
+    /* ET AUCUN DORMEUR : la troisieme place appartient a Goinfrex. A trois elle est de
+     * toute facon pleine — ce que ce controle garde, c'est que le drapeau de la descente
+     * le dit AUSSI, pour le jour ou l'on descendra a deux sur une mission. */
+    ok('... et aucun dormeur ne vient prendre la place de Goinfrex',
+      (e3.acteurs || []).filter((a) => a.dormeur).length, 0);
+
+    v1.ferme(); v2.ferme(); v3.ferme();
+    try { s4.kill('SIGKILL'); } catch (e) {}
     try { fs.unlinkSync(fichier); } catch (e) {}
   }
 

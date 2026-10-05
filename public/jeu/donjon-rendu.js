@@ -286,8 +286,11 @@ function djDessine() {
    * suit le chef et n'a aucune raison d'avoir sa colonne ; tenu par un JOUEUR, il part ou
    * il veut — et il disparaissait alors de l'ecran des deux autres des qu'il s'eloignait,
    * puisque l'ecran ne se coupait qu'entre les deux heros de depart. */
-  var trois = (typeof djTrioOuvert === 'function' && djTrioOuvert(DJ) && typeof djJoueur === 'function')
-    ? djJoueur(3) : null;
+  /* La question n'est plus « la troisieme place est-elle OUVERTE ? » (il n'y a plus de
+   * mode a ouvrir) mais « quelqu'un la TIENT-IL ? » — la meme que pour la place 2, et
+   * c'est `djTenuMachine` qui y repond via l'accroche de chaque ecran. */
+  var trois = (typeof djJoueur === 'function') ? djJoueur(3) : null;
+  if (trois && typeof djTenuMachine === 'function' && djTenuMachine(trois)) trois = null;
   var regarde = vivants.slice();
   if (trois && trois.pv > 0 && regarde.indexOf(trois) < 0) regarde.push(trois);
   var groupes = (!seul && regarde.length > 1)

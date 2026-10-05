@@ -1573,13 +1573,12 @@ function djBatGele() {
   if (DJ.ville) return true;
   if ($('#djChoix') && $('#djChoix').classList.contains('on')) return true;
   if (typeof djGele === 'function' && djGele(DJ)) return true;
-  /* DEUX PAUSES, ET DEUX NOMS QUI N'EN FONT QU'UN. `djEnPause` existe DEUX FOIS : dans les
-   * regles elle lit `e.pause` — la pause que pose la troisieme place le temps qu'on nous
-   * rejoigne —, et ici elle dit si la console de l'app est REPLIEE. Le dernier fichier
-   * charge gagne, donc dans cette page c'est la seconde : appeler `djEnPause(DJ)` ne
-   * poserait pas la question qu'on croit. On lit donc le champ a la main pour l'une, et
-   * la fonction sans argument pour l'autre. */
-  if (DJ.pause) return true;
+  /* IL N'Y A PLUS QU'UNE PAUSE, et c'est celle-ci : la console de l'app REPLIEE. Il y en
+   * avait deux portant le meme nom — `djEnPause` existait aussi dans les regles, ou elle
+   * lisait `e.pause`, la pause que posait la troisieme place le temps qu'on nous rejoigne.
+   * Le dernier fichier charge gagnait, donc il fallait lire le champ a la main pour l'une
+   * et appeler la fonction sans argument pour l'autre. La pause des regles est partie le
+   * 5 octobre 2026 avec le mode qui la posait, et la collision de noms avec elle. */
   if (typeof djEnPause === 'function' && djEnPause()) return true;
   return typeof djMenuCouvre === 'function' && djMenuCouvre();
 }

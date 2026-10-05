@@ -1858,9 +1858,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             traits: [], types: {}, recrues: {} };
           ctx.DJ = t3;
           ctx.djVillePose(t3, sv2, 'place');
-          ctx.djTrio(t3, true);
+          // PLUS DE MODE A OUVRIR : on pose le Pokemon de la troisieme place, point.
           const r3 = ctx.djTroisPose(t3, 7, 'braise');
-          ctx.djTrioPrend(t3);
           /* `djHeros` NE COMPTE QUE LES DEUX PREMIERS — c'est `djEquipe` qui porte les
            * trois places (« djEquipe n'est pas djHeros »). C'est donc elle qu'on compte
            * ici, et `djJoueur(3)` qui dit si le renfort est bien la. */
@@ -1874,12 +1873,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             'lieu ' + t3.lieu + ' · ' + ctx.djEquipe(t3).map((a) => 'j' + a.joueur).join('/'),
             t3.lieu === 'guilde' && ctx.djEquipe(t3).length === 3
               && !!ctx.djJoueur(3));
-          /* ET SON POKEMON RESTE QUAND IL S'EN VA. Le salon referme la place a son depart
-           * (`djTrio(e, false)`) et rend la recrue a la machine : « son Pokemon reste dans
-           * l'equipe », donc il reste sur la place avec elle. Un critere du genre « jeter
-           * ce que personne ne tient » aurait fait disparaitre ce Pokemon-la a la porte
-           * suivante. */
-          ctx.djTrio(t3, false);
+          /* ET SON POKEMON RESTE QUAND IL S'EN VA. Il n'y a plus de place a refermer : le
+           * siege se libere tout seul (`djTenuParIA` lit la liste des connectes) et la
+           * machine reprend le Pokemon — qui RESTE dans l'equipe, donc sur la place avec
+           * elle. Un critere du genre « jeter ce que personne ne tient » aurait fait
+           * disparaitre ce Pokemon-la a la porte suivante. */
           ctx.djVilleVa(t3, t3.portes[Object.keys(t3.portes)
             .filter((k) => t3.portes[k].vers === 'dortoir')[0]]);
           ok('... et le Pokemon de la place rendue a la machine reste lui aussi',
@@ -2316,10 +2314,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ctx.DJ_LIVE = liveAvant; ctx.DJ_DOIGT = doigtAvant;
       }
       /* ------------------------------------------- LA TROISIEME PLACE ----------
-       * L'equipe a toujours eu trois places — la troisieme etant tenue par la machine.
-       * Y asseoir quelqu'un ne demande donc pas un troisieme heros : ca demande de
-       * RENDRE LES COMMANDES. C'est tout ce que `e.trio` fait, et c'est ce qu'on
-       * verifie ici, sur les regles nues. */
+       * UN SIEGE, PAS UN MODE (refait le 5 octobre 2026). L'equipe a toujours eu trois
+       * places, la troisieme etant tenue par la machine ; y asseoir quelqu'un ne demande
+       * pas un troisieme heros, ca demande de RENDRE LES COMMANDES.
+       *
+       * CE QUI A DISPARU : le drapeau `e.trio`, la pause du monde (`e.pause`), les
+       * fonctions qui ouvraient et refermaient la place, et la route qui les appelait. Il
+       * ne reste qu'UNE question, et c'est celle qu'on se pose deja pour la place 2 :
+       * **est-ce que quelqu'un la tient ?** `djTenuParIA` y repond — l'arcade avec
+       * `DJ_SOLO`, le salon avec sa liste de connectes — et `djTenuMachine` la relaie aux
+       * deux seules regles qui en dependent : `djPret` (le tour l'attend-il ?) et `djPas`
+       * (la machine decide-t-elle pour lui ?).
+       *
+       * C'est donc `djTenuParIA` qu'on bascule ici, et rien d'autre : s'il reste un
+       * troisieme chemin pour faire changer la place de mains, il est en trop. */
       {
         const t3 = { acteurs: [perso('pousse', 10, 'joueur', 1), perso('braise', 10, 'joueur', 2)],
           journal: [], flottants: [], coups: [], traits: [], types: {}, tour: 0,
@@ -2331,46 +2339,70 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         r3.recrue = true;
         t3.acteurs.push(r3);
         ctx.DJ = t3;
-        // FERMEE, LA RECRUE EST A LA MACHINE : l'attendre suspendrait le tour pour
-        // toujours, personne n'allant jamais poser son choix.
+        const vraiTenu = ctx.djTenuParIA;
+        /* PERSONNE A LA PLACE 3 : c'est l'etat de l'arcade, ou il n'y a pas de troisieme
+         * ecran. Le Pokemon est a la machine, donc le tour ne l'attend pas — sans ca il
+         * serait suspendu pour toujours, personne n'allant jamais poser son choix. */
         t3.acteurs[0].choix = { t: 'attend' };
         t3.acteurs[1].choix = { t: 'attend' };
-        ok('place fermee, le tour part sans attendre la recrue',
-          'pret : ' + ctx.djPret(t3), ctx.djPret(t3) === true);
-        // OUVRIR MET EN PAUSE, et rend son choix a la recrue : celui que la machine
-        // venait de poser partirait au premier tour, et le renfort verrait son Pokemon
-        // faire un pas qu'il n'a pas demande.
-        r3.choix = { t: 'pas', dx: 1, dy: 0 };
-        const ouvre = ctx.djTrio(t3, true);
-        ok('ouvrir la troisieme place met le monde en pause',
-          'rendu ' + ouvre + ' · trio ' + t3.trio + ' · pause ' + t3.pause
-            + ' · choix de la recrue ' + JSON.stringify(r3.choix),
-          ouvre === true && t3.trio === 1 && t3.pause === 1 && r3.choix === null);
-        ok('... et en pause, rien ne part', 'pret : ' + ctx.djPret(t3),
+        ok('place 3 libre, le tour part sans l attendre',
+          'tenue machine : ' + ctx.djTenuMachine(r3) + ' · pret : ' + ctx.djPret(t3),
+          ctx.djTenuMachine(r3) === true && ctx.djPret(t3) === true);
+        /* ET LA MACHINE DECIDE POUR LUI, a l'instant ou le tour part. C'est le seul endroit
+         * qui vaille pour les deux ecrans et pour le salon : `djPret` ne l'attend pas,
+         * personne ne lui pose de choix, et sans cette ligne il passerait la descente
+         * immobile. */
+        /* ON ESPIONNE `djPartenaire` plutot que de relire `r3.choix` apres le tour : `djPas`
+         * CONSOMME les choix en resolvant, donc le champ est null dans les deux cas et le
+         * controle passerait au vert pour la mauvaise raison. Ce qu'on veut savoir, c'est
+         * si la machine a ete CONSULTEE pour ce Pokemon-la. */
+        const vraiPart = ctx.djPartenaire;
+        let pourQui = [];
+        ctx.djPartenaire = function (e2, a) { pourQui.push(a.joueur); return vraiPart(e2, a); };
+        r3.choix = null;
+        ctx.djPas(t3);
+        ok('... et la machine joue son Pokemon a sa place',
+          'consultee pour les places : ' + (pourQui.join(',') || 'aucune'),
+          pourQui.indexOf(3) >= 0);
+        /* QUELQU'UN S'ASSIED. Rien a declarer : c'est l'accroche de l'ecran qui change de
+         * reponse, exactement comme lorsque le deuxieme joueur pose sa premiere touche. */
+        ctx.djTenuParIA = function (a) { return !(a && a.joueur === 3); };
+        ok('quelqu un s assied a la place 3 : son Pokemon n est plus a la machine',
+          'tenue machine : ' + ctx.djTenuMachine(r3), ctx.djTenuMachine(r3) === false);
+        r3.choix = null;
+        t3.acteurs[0].choix = { t: 'attend' };
+        t3.acteurs[1].choix = { t: 'attend' };
+        ok('... et le tour l ATTEND desormais', 'pret : ' + ctx.djPret(t3),
           ctx.djPret(t3) === false);
-        // LE RENFORT ARRIVE : le monde repart, mais il est MAINTENANT attendu.
-        ok('le renfort arrive et la pause tombe',
-          'rendu ' + ctx.djTrioPrend(t3) + ' · pause ' + t3.pause, t3.pause === 0);
-        ok('... et le tour attend desormais la troisieme place',
-          'pret : ' + ctx.djPret(t3), ctx.djPret(t3) === false);
         r3.choix = { t: 'attend' };
         ok('... il choisit, le tour part', 'pret : ' + ctx.djPret(t3),
           ctx.djPret(t3) === true);
-        /* ET `djPas` NE DECIDE PLUS A SA PLACE. C'est l'autre moitie du drapeau : sans
+        /* ET `djPas` NE DECIDE PLUS A SA PLACE. C'est l'autre moitie de la question : sans
          * elle, la machine reecrirait le choix du renfort a chaque tour. */
         r3.choix = null;
         t3.acteurs[0].choix = { t: 'attend' };
         t3.acteurs[1].choix = { t: 'attend' };
+        pourQui = [];
         ctx.djPas(t3);
         ok('... et la machine ne decide plus a sa place',
-          'choix apres le tour : ' + JSON.stringify(r3.choix), r3.choix === null);
-        // REFERMER REND LA RECRUE A LA MACHINE **ET** LEVE LA PAUSE : sans ca on
-        // resterait arrete pour toujours apres avoir renonce.
-        ctx.djTrio(t3, false);
-        ok('refermer rend la recrue a la machine et leve la pause',
-          'trio ' + t3.trio + ' · pause ' + t3.pause + ' · tenue machine : '
-            + ctx.djTenuMachine(t3, r3),
-          !t3.trio && !t3.pause && ctx.djTenuMachine(t3, r3) === true);
+          'consultee pour les places : ' + (pourQui.join(',') || 'aucune'),
+          pourQui.indexOf(3) < 0);
+        ctx.djPartenaire = vraiPart;
+        /* IL S'EN VA : le siege se libere, la machine reprend. Un seul chemin, dans les
+         * deux sens, et c'est ce qui remplace « ouvrir » et « refermer ». */
+        ctx.djTenuParIA = vraiTenu;
+        ok('il part, la machine reprend son Pokemon — et le Pokemon RESTE dans l equipe',
+          'tenue machine : ' + ctx.djTenuMachine(r3) + ' · ' + ctx.djEquipe(t3).length
+            + ' dans l equipe',
+          ctx.djTenuMachine(r3) === true && ctx.djEquipe(t3).length === 3);
+        /* ET IL N'Y A PLUS DE MODE DU TOUT. Ce controle est le seul qui tienne la
+         * SUPPRESSION : tant que `djTrio` existe quelque part, la troisieme place a deux
+         * facons de changer de mains, et la seconde se remettra a vivre sa vie. */
+        ok('plus aucun mode « troisieme place » dans les regles',
+          ['djTrio', 'djTrioPrend', 'djTrioOuvert', 'djEnPause']
+            .filter((n) => typeof ctx[n] === 'function').join(', ') || 'aucun',
+          ['djTrio', 'djTrioPrend', 'djTrioOuvert']
+            .every((n) => typeof ctx[n] !== 'function'));
       }
       /* ET LE DONJON NON PLUS N'A PAS BOUGE. Sur un etage NU — pas d'ennemi en vue, pas
        * de coup recent —, sinon on mesurerait la cadence de combat et le controle
@@ -7346,15 +7378,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.DJ.bulle = { id: 'x', nom: '', pages: ['…'], page: 0, t0: Date.now(), choix: null };
       ok('... une ceremonie l arrete net, elle ne bat plus', large() + ' %', large() === 0);
       delete ctx.DJ.bulle;
-      /* ET LA PAUSE DU MONDE AUSSI (`e.pause`) — celle que pose la troisieme place le
-       * temps qu'on nous rejoigne, et celle de la console repliee. ATTENTION au nom :
-       * `djEnPause` existe DEUX fois — dans les regles elle lit `e.pause`, dans l'ecran
-       * elle dit si la console de l'app est repliee —, et le dernier fichier charge
-       * gagne. C'est pour ca que `djBatGele` lit le champ a la main. */
-      ctx.DJ.pause = 1;
-      ok('... la pause de la troisieme place aussi', large() + ' %', large() === 0);
-      delete ctx.DJ.pause;
-      ok('... et elle repart quand le monde repart', large() + ' %', large() > 5);
+      /* IL N'Y A PLUS QU'UNE PAUSE A TESTER. Il y en avait deux, portant le meme nom :
+       * celle que posait la troisieme place le temps qu'on nous rejoigne (`e.pause`, dans
+       * les regles) et celle de la console repliee (`djEnPause`, dans l'ecran). La
+       * premiere est partie le 5 octobre 2026 avec le mode qui la posait — la troisieme
+       * place n'arrete plus le monde, elle n'a plus rien a ouvrir —, et la collision de
+       * noms avec elle. */
+      ok('... et elle repart quand la ceremonie est passee', large() + ' %', large() > 5);
     }
     ctx.DJ_LIVE = false;
     ctx.djBatRend();
@@ -7467,8 +7497,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       trois.recrue = true;
       const pose = (a, x, y) => { a.x = x; a.y = y; a.ax = x; a.ay = y; a.at = 0; };
       ctx.DJ.acteurs = [un, deux, trois];
-      ctx.DJ.trio = 1;
       ctx.DJ.coupe = false;
+      /* QUELQU'UN TIENT LA PLACE 3, et c'est la SEULE facon de le dire depuis le 5 octobre
+       * 2026 : il y avait un drapeau de partie (`DJ.trio = 1`), il n'y a plus que la
+       * question « qui tient ce siege ? », posee a l'accroche de l'ecran. */
+      const tenuVrai = ctx.djTenuParIA;
+      ctx.djTenuParIA = function (a) { return !(a && a.joueur === 3); };
 
       // TOUS ENSEMBLE : une seule vue, et les trois dedans.
       pose(un, c0.x, c0.y); pose(deux, c0.x + 1, c0.y); pose(trois, c0.x, c0.y + 1);
@@ -7500,14 +7534,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         (ctx.DJ.cols || []).length === 3);
 
       /* LA MACHINE NE PREND PAS DE COLONNE. Tenue par elle, la recrue suit le chef : lui
-       * donner un ecran couperait la vue en deux pour un Pokemon qui ne decide de rien. */
-      ctx.DJ.trio = 0;
+       * donner un ecran couperait la vue en deux pour un Pokemon qui ne decide de rien.
+       * Le siege se libere en rendant l'accroche a sa vraie valeur — pas en reposant un
+       * drapeau. */
+      ctx.djTenuParIA = tenuVrai;
       vues.length = 0;
       ctx.djDessine();
       ok('... mais une recrue tenue par la machine n a pas de colonne',
         vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | '),
         vues.length === 2 && vues.map((v) => v.qui).sort().join(' ') === '1 2');
-      ctx.DJ.trio = 0;
       ctx.DJ.acteurs = [un, deux];
     }
 
@@ -9584,8 +9619,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           'palier ' + sv.palier + ' · finis ' + sv.finis, sv.palier === 4 && sv.finis === 1);
         ok('... mais elle franchit le pas du chapitre : le donjon est fait',
           'pas ' + sv.chapPas, sv.chapPas === 4);
+        /* ET A TROIS JOUEURS, LES TROIS SE GARDENT. `djEquipe` porte les trois places
+         * (`djHeros` n'en compte que deux — « djEquipe n'est pas djHeros », lecon du
+         * 3 octobre), donc Goinfrex doit ressortir de la descente avec ce qu'il a pris.
+         * Sans ca, la troisieme place serait la seule a jouer pour rien, et c'est elle
+         * que l'equipage d'histoire impose. */
+        const sv3 = svNeuf();
+        sv3.chapitre = 1; sv3.chapPas = 3; sv3.palier = 1;
+        ctx.DJ_SAUVE = sv3;
+        const trio3 = [perso('pousse', 9, 'joueur', 1), perso('braise', 8, 'joueur', 2),
+          perso('gnark', 7, 'joueur', 3)];
+        trio3[2].recrue = true;          // la 3e place est posee comme une recrue
+        const e6 = { acteurs: trio3, journal: [], flottants: [], coups: [], traits: [],
+          types: {}, palier: 1, histoire: 1, sac: [], argent: 0, recrues: {}, missions: [],
+          solde: '', trio: true };
+        ctx.djSolde(e6, true);
+        ok('a TROIS joueurs, la descente d histoire garde les trois places',
+          Object.entries(sv3.equipe).map(([k, m]) => k + ':' + m.n).sort().join(' '),
+          'braise:8 gnark:7 pousse:9');
+        ok('... et le pas du chapitre est franchi une seule fois, pas trois',
+          'pas ' + sv3.chapPas, sv3.chapPas === 4);
         /* ECHOUER NE FAIT PAS RECULER L HISTOIRE — ni avancer (point 8). On perd l argent
          * et le sac, on rentre au village, le chapitre reste au meme pas. */
+        ctx.DJ_SAUVE = sv;
         const e5 = { acteurs: [perso('pousse', 12, 'joueur', 1)], journal: [], flottants: [],
           coups: [], traits: [], types: {}, palier: 1, histoire: 1, sac: [], argent: 300,
           recrues: {}, missions: [], solde: '' };
