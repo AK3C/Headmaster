@@ -873,15 +873,15 @@ function renderRoutes() {
     const hp = r.sin.hairpins.length;
     const km = (r.sin.enVirage / 1000).toFixed(1);
     return `<div class="route ${i === S.sel ? 'sel' : ''}" data-i="${i}">
-      <div class="tt">${fmtDur(r.time)}${r.parVirages ? ' <span class="etoile">&#9733;</span>' : ''}</div>
-      <div class="s2">${eta(r.time)} · ${fmtKm(r.dist)} · ${r.sin.turns.length} virages</div>
-      <div class="tag">&#8767; ${km} km en virage${hp ? ` · ${hp} épingle${hp > 1 ? 's' : ''}` : ''}</div>
+      <div class="tt">${fmtDur(r.time)}${r.parVirages ? ' <span class="etoile">&#9733;</span>' : ''}
+        <span class="s2">${eta(r.time)} · ${fmtKm(r.dist)} · ${r.sin.turns.length} vir.</span></div>
+      <div class="tag">&#8767; ${km} km${hp ? ` · ${hp} épingle${hp > 1 ? 's' : ''}` : ''}</div>
       ${r.parQuoi ? `<div class="par">par ${esc(r.parQuoi)}</div>` : ''}
       <div class="sb">${bars}</div><div class="dirtslot"></div>
       <button class="go" data-go="${i}">Y aller</button></div>`;
   }).join('');
   $('#panel-routes').innerHTML =
-    `<div class="sub">Mode ${MODES[S.mode].label}${S.dirt ? ' · chemins acceptés' : ''}</div>` + html;
+    `<div class="sub">${MODES[S.mode].label}${S.dirt ? ' · terre' : ''}</div>` + html;
   $('#panel-routes').querySelectorAll('.route').forEach((el) => el.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-go]')) return;
     S.sel = +el.dataset.i; renderRoutes(); drawRoutes(); fitRoute(); checkSurface(S.routes[S.sel]);
@@ -993,11 +993,17 @@ let jeton = 0;
 
 async function chercheLesBellesRoutes(base, opts) {
   const moi = ++jeton;
-  const note = document.createElement('div');
-  note.className = 'sub';
-  note.textContent = 'Recherche des belles routes du coin…';
-  $('#panel-routes').prepend(note);
-  const dit = (t) => { if (note.isConnected) note.textContent = t; };
+  /* Une seule ligne d'etat. Avant, le nom du mode et l'avancement de la recherche
+   * occupaient deux lignes l'une sous l'autre pour dire une seule chose. Celle-ci porte
+   * les deux, et c'est aussi elle qui donne le nom des pictogrammes de mode. */
+  const etat = (t) => {
+    let el = $('#panel-routes').querySelector('.sub');
+    if (!el) { el = document.createElement('div'); el.className = 'sub'; $('#panel-routes').prepend(el); }
+    el.textContent = MODES[S.mode].label + (S.dirt ? ' · terre' : '') + (t ? ' · ' + t : '');
+  };
+  const dit = (t) => etat(t);
+  dit('recherche des belles routes…');
+  const note = { remove: () => etat('') };
 
   const dest = S.pts.map((pp) => ({ lat: pp.lat, lon: pp.lon }));
   const depart = { lat: S.me[1], lon: S.me[0] };
@@ -1040,7 +1046,7 @@ async function chercheLesBellesRoutes(base, opts) {
      * les essais au trajet « sans voie rapide » reviendrait a comparer des liaisons
      * rapides a des liaisons lentes — tout ressortait negatif et le mode ne retenait
      * jamais qu'une seule route. */
-    dit('Trajet de référence…');
+    dit('trajet de référence…');
     const ref = await essaie([]);
     if (moi !== jeton) return;
     const qRef = ref ? ref.sin.qualite : base.sin.qualite;
@@ -1050,7 +1056,7 @@ async function chercheLesBellesRoutes(base, opts) {
     const utiles = [];
     for (let i = 0; i < pool.length; i++) {
       if (moi !== jeton) return;
-      dit(`Essai des belles routes… ${i + 1}/${pool.length}`);
+      dit(`essai ${i + 1}/${pool.length}`);
       try {
         const r = await essaie([pool[i]]);
         if (r) {
@@ -1069,7 +1075,7 @@ async function chercheLesBellesRoutes(base, opts) {
     let mieux = null;
     for (const u of utiles.slice(1, 5)) {
       if (moi !== jeton) return;
-      dit('Essai d\'une deuxième route…');
+      dit('essai d\'une deuxième route…');
       try {
         const r = await essaie(pris.concat([u.x]));
         if (r) {

@@ -17,40 +17,51 @@ button,input{font:inherit;color:inherit}
 .maplibregl-ctrl-attrib a{color:#7A7D84!important}
 
 /* ---------- panneau flottant ---------- */
+/* Sur telephone le panneau occupait les deux tiers de l'ecran. Tout a ete resserre :
+   titre supprime, libelles de mode remplaces par des pictogrammes, lignes d'etapes et
+   fiches d'itineraire a hauteur reduite. On passe de ~620 a ~380 px. */
 #panel{position:fixed;left:10px;top:calc(var(--top) + 10px);
- width:min(362px, calc(100vw - 86px));z-index:12;
+ width:min(340px, calc(100vw - 80px));z-index:12;
  background:rgba(28,60,49,.93);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
- border:1px solid var(--grey2);border-radius:22px;padding:10px 14px 14px;
+ border:1px solid var(--grey2);border-radius:20px;padding:7px 11px 11px;
  box-shadow:0 14px 40px rgba(0,0,0,.55);
- max-height:68vh;display:flex;flex-direction:column}
-.p-grab{width:40px;height:5px;border-radius:3px;background:#5A7F6E;margin:0 auto 8px;flex:0 0 auto}
-.p-head{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto}
-.p-head h1{font-size:26px;font-weight:700;letter-spacing:-.5px}
-#p-fold{width:32px;height:32px;border:0;border-radius:50%;background:var(--black);
- color:var(--ink2);font-size:14px;transition:transform .18s}
+ /* Plafond assume : au-dela de deux fiches et demie, la liste defile. Le panneau prenait
+    les deux tiers de l'ecran, on ne voyait plus la carte qu'il sert a commenter. */
+ max-height:46vh;display:flex;flex-direction:column}
+/* La poignee est aussi le bouton de repli : zone tactile pleine largeur, trait visible
+   de 40 px au milieu. */
+.p-grab{display:block;width:100%;height:18px;border:0;background:transparent;padding:0;
+ margin:0 0 4px;flex:0 0 auto;position:relative}
+.p-grab::after{content:"";position:absolute;left:50%;top:6px;transform:translateX(-50%);
+ width:40px;height:5px;border-radius:3px;background:#5A7F6E;transition:background .18s}
+#panel.fold .p-grab::after{background:var(--blue)}
 #panel.fold .p-body{display:none}
-#panel.fold #p-fold{transform:rotate(-90deg)}
-.p-body{overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:10px}
+.p-body{overflow-y:auto;-webkit-overflow-scrolling:touch}
 
-.seg{display:flex;background:var(--black);border-radius:12px;padding:3px;gap:3px}
-.seg button{flex:1;border:0;background:transparent;color:var(--ink2);font-size:12.5px;
- font-weight:600;padding:10px 2px;border-radius:9px}
+.seg{display:flex;background:var(--black);border-radius:11px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--ink2);
+ padding:6px 2px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.seg button svg{width:19px;height:19px;display:block}
 .seg button.on{background:#41604F;color:var(--white)}
+/* Le trait de separation sous la barre oblique : il prend la couleur du FOND du bouton,
+   pas de l'encre, sinon l'eclair et sa barre se confondent en une seule tache. */
+.seg .gap{stroke:var(--black)}
+.seg button.on .gap{stroke:#41604F}
 
 /* liste d'etapes, dans l'esprit de la fiche Plans */
-#wp{background:var(--card);border-radius:14px;padding:2px 10px;margin-top:10px}
-.wp-row{display:flex;align-items:center;gap:11px;padding:11px 0;position:relative}
-.wp-row+.wp-row::before{content:"";position:absolute;left:11px;top:-13px;width:1px;height:14px;background:var(--grey2)}
+#wp{background:var(--card);border-radius:12px;padding:1px 9px;margin-top:8px}
+.wp-row{display:flex;align-items:center;gap:9px;padding:7px 0;position:relative}
+.wp-row+.wp-row::before{content:"";position:absolute;left:9px;top:-10px;width:1px;height:11px;background:var(--grey2)}
 .wp-row+.wp-row{border-top:1px solid #223B33}
-.wp-ic{width:23px;height:23px;border-radius:50%;flex:0 0 auto;display:flex;
+.wp-ic{width:19px;height:19px;border-radius:50%;flex:0 0 auto;display:flex;
  align-items:center;justify-content:center;font-size:11px;background:var(--grey2);color:var(--white)}
 .wp-ic.me{background:var(--blue);color:#fff}
 .wp-ic.dest{background:var(--orange);color:#241700}
 .wp-ic.add{background:var(--blue);color:#fff;font-weight:700}
-.wp-n{flex:1;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wp-n{flex:1;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wp-n.add{color:var(--blue)}
-.wp-x,.wp-h{border:0;background:transparent;color:#7E968A;font-size:15px;padding:6px 2px;flex:0 0 auto}
-.wp-h{cursor:grab;touch-action:none;font-size:17px;letter-spacing:-1px}
+.wp-x,.wp-h{border:0;background:transparent;color:#7E968A;font-size:13px;padding:5px 2px;flex:0 0 auto}
+.wp-h{cursor:grab;touch-action:none;font-size:15px;letter-spacing:-1px}
 .wp-row.drag{opacity:.5}
 .wp-row.over{box-shadow:inset 0 2px 0 var(--blue)}
 
@@ -63,27 +74,29 @@ button,input{font:inherit;color:inherit}
 #results .r{padding:10px 12px;border-radius:11px;background:var(--card);margin-bottom:5px;font-size:14.5px}
 #results .r small{display:block;color:var(--ink2);font-size:12px;margin-top:2px}
 
-.pills{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
+.pills{display:flex;gap:6px;margin-top:8px;flex-wrap:nowrap}
 .pills button{border:1px solid var(--grey2);background:var(--black);color:var(--ink2);
- border-radius:16px;padding:7px 12px;font-size:12.5px}
+ border-radius:13px;padding:5px 11px;font-size:11.5px;white-space:nowrap}
 .pills button.on{background:var(--orange);border-color:var(--orange);color:#241700;font-weight:700}
 #pill-poi.on{background:var(--blue);border-color:var(--blue);color:#fff}
 #pill-spots.on{background:var(--orange);border-color:var(--orange);color:#241700}
 
-#panel-routes{margin-top:10px}
-#panel-routes .sub{font-size:12.5px;color:var(--ink2);margin-bottom:8px}
-.route{background:var(--card);border:1px solid transparent;border-radius:14px;
- padding:11px 12px;margin-bottom:8px;position:relative}
+#panel-routes{margin-top:8px}
+#panel-routes .sub{font-size:11px;color:var(--ink2);margin-bottom:6px}
+.route{background:var(--card);border:1px solid transparent;border-radius:12px;
+ padding:7px 10px;margin-bottom:5px;position:relative}
 .route.sel{background:var(--sel);border-color:var(--orange)}
-.route .tt{font-size:21px;font-weight:700;letter-spacing:-.4px}
-.route .s2{font-size:12.5px;color:var(--ink2);margin-top:2px}
-.route .tag{font-size:12.5px;margin-top:6px;color:var(--magenta);font-weight:700}
-.sb{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:8px;gap:2px}
+/* Duree et details sur UNE ligne : ils se lisent ensemble de toute facon. */
+.route .tt{font-size:17px;font-weight:700;letter-spacing:-.4px;display:flex;
+ align-items:baseline;gap:6px;flex-wrap:wrap}
+.route .tt .s2{font-size:11.5px;font-weight:400;color:var(--ink2);letter-spacing:0}
+.route .tag{font-size:11.5px;margin-top:3px;color:var(--magenta);font-weight:700}
+.sb{display:flex;height:5px;border-radius:3px;overflow:hidden;margin-top:6px;gap:2px}
 .sb i{flex:1;background:var(--grey2)}
 .sb i.a{background:var(--orange)}
 .sb i.b{background:var(--magenta)}
-.go{position:absolute;right:10px;top:12px;background:var(--blue);color:#fff;
- border:0;border-radius:10px;padding:10px 13px;font-size:13px;font-weight:700}
+.go{position:absolute;right:8px;top:8px;background:var(--blue);color:#fff;
+ border:0;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700}
 .dirt-note{display:flex;gap:8px;align-items:center;background:rgba(200,160,20,.14);
  border:1px solid rgba(200,160,20,.5);border-radius:10px;padding:6px 8px;margin-top:8px}
 .dirt-note .dn{font-size:12.5px;font-weight:700;color:#E0C25A}
@@ -116,11 +129,11 @@ button,input{font:inherit;color:inherit}
 #pk-dest{background:var(--blue);color:#fff}
 #pk-x{flex:0 0 46px;background:var(--black);color:var(--ink2);font-weight:400}
 
-#legend{position:fixed;left:10px;bottom:calc(var(--bot) + 8px);display:flex;gap:6px;
- flex-wrap:wrap;z-index:11;max-width:calc(100vw - 110px)}
-#legend span{display:flex;align-items:center;gap:5px;background:rgba(24,41,37,.8);
- border:1px solid var(--grey2);border-radius:12px;padding:4px 9px;font-size:11px;color:var(--ink2)}
-#legend i{width:8px;height:8px;border-radius:50%;display:block}
+#legend{position:fixed;left:10px;bottom:calc(var(--bot) + 8px);display:flex;gap:5px;
+ flex-wrap:wrap;z-index:11;max-width:calc(100vw - 100px)}
+#legend span{display:flex;align-items:center;gap:4px;background:rgba(24,41,37,.8);
+ border:1px solid var(--grey2);border-radius:11px;padding:3px 7px;font-size:10px;color:var(--ink2)}
+#legend i{width:7px;height:7px;border-radius:50%;display:block}
 #legend [data-g=vue] i{background:#FFD60A}
 #legend [data-g=eau] i{background:#64D2FF}
 #legend [data-g=pont] i{background:var(--white)}
@@ -166,7 +179,7 @@ button,input{font:inherit;color:inherit}
 #nav-stop{margin-left:auto;width:52px;height:52px;border-radius:50%;border:0;
  background:var(--alerte);color:var(--white);font-weight:700;font-size:14px}
 .route .etoile{color:var(--orange);font-size:17px;vertical-align:4px}
-.route .par{font-size:11.5px;color:var(--ink2);margin-top:4px;overflow:hidden;
+.route .par{font-size:10.5px;color:var(--ink2);margin-top:3px;overflow:hidden;
  text-overflow:ellipsis;white-space:nowrap}
 
 /* --- epingle du lieu selectionne ---------------------------------------------------

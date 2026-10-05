@@ -18,16 +18,30 @@
 
 <!-- Le panneau flottant, en haut a gauche : la carte reste libre partout ailleurs. -->
 <section id="panel">
-  <div class="p-grab"></div>
-  <header class="p-head">
-    <h1>Itinéraire</h1>
-    <button id="p-fold" title="Replier">&#9662;</button>
-  </header>
+  <!-- La poignee EST le bouton de repli : un titre « Itineraire » et un chevron separe
+       prenaient quarante-cinq pixels pour dire ce que le panneau montre deja. -->
+  <button class="p-grab" id="p-fold" title="Replier" aria-label="Replier"></button>
   <div class="p-body">
+    <!-- Trois pictogrammes au lieu de trois libelles : « Sans voie rapide » passait sur
+         deux lignes et doublait la hauteur du selecteur. Le nom du mode actif reste ecrit
+         une fois, en petit, au-dessus des itineraires. -->
     <div class="seg" id="modes">
-      <button data-mode="rapide">Rapide</button>
-      <button data-mode="calme">Sans voie rapide</button>
-      <button data-mode="virages" class="on">Virages</button>
+      <button data-mode="rapide" title="Rapide" aria-label="Rapide"><svg viewBox="0 0 24 24">
+        <path d="M13.5 2 5.2 13.4h4.9L8.9 22l8.3-11.6h-4.9z" fill="currentColor"/>
+      </svg></button>
+      <!-- L'eclair barre, et non un panneau d'autoroute : a dix-neuf pixels un panneau
+           n'est qu'une tache, alors que « le contraire du mode rapide » se lit d'un coup.
+           Le trait croise l'eclair, il ne le longe pas — dans l'autre sens on voyait deux
+           barres paralleles. -->
+      <button data-mode="calme" title="Sans voie rapide" aria-label="Sans voie rapide"><svg viewBox="0 0 24 24">
+        <path d="M13.5 2 5.2 13.4h4.9L8.9 22l8.3-11.6h-4.9z" fill="currentColor"/>
+        <path class="gap" d="M4.2 3.4 19.8 20.6" stroke-width="5.2" stroke-linecap="round"/>
+        <path d="M4.2 3.4 19.8 20.6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+      </svg></button>
+      <button data-mode="virages" class="on" title="Virages" aria-label="Virages"><svg viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 21c0-3 7-3 7-6s-6-3-6-6 5-3 5-6"/>
+      </svg></button>
     </div>
 
     <div id="wp"></div>
@@ -39,7 +53,7 @@
     </div>
 
     <div class="pills">
-      <button id="pill-dirt">Chemins de terre</button>
+      <button id="pill-dirt">Terre</button>
       <button id="pill-poi" class="on">Lieux</button>
       <button id="pill-spots">Spots</button>
     </div>
