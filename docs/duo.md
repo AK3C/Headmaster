@@ -398,11 +398,24 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     `donjon-rendu.js` : elle rend `null` partout, et son propre Pokemon a la place 3, qui
     regarde alors la vue pleine. **Et la VISEE doit suivre la meme camera que le dessin**,
     sinon on tape a cote — c'est la faute deja payee une fois sur `djTuileTaille`.
-  - **EN LOCAL, IL N'Y A PAS DE DEMI-MESURE.** La partie de l'arcade vit dans la page :
-    personne d'autre ne peut l'atteindre. Le reglage « 3 JOUEURS » y emmene donc **au
-    salon**, et il annonce le prix au lieu de le faire decouvrir — la progression est
-    commune aux deux jeux (meme sauvegarde), mais la DESCENTE en cours s'arrete. Au bourg
-    ou sur l'ecran de choix, elle ne coute rien : d'ou les deux libelles.
+  - **UNE CARTOUCHE = UN JEU, ET AUCUNE NE SE TRANSFORME EN UNE AUTRE** (5 octobre 2026).
+    Il y a eu un reglage « 3 JOUEURS » dans le menu de pause de l'arcade : il faisait
+    `djFerme()` puis `duoOuvre()` — il DETRUISAIT la descente en cours et chargeait
+    `duo.html` dans un cadre, c'est-a-dire une autre page, avec son menu, ses reglages et
+    son chemin de retour. Le libelle annoncait bien le prix (« la descente en cours
+    s'arrete »), mais pas la nature de ce qu'on trouvait derriere.
+    **Antoine l'a fait retirer** : « un bouton qui recharge la page et entre dans un mode
+    different du 2 joueurs, avec plein de problemes… Je pensais que le mode 3 joueurs
+    standalone etait supprime et juste un ajout d'un joueur au mode 2 joueurs, pas charger
+    une page differente avec des fonctionnalites differentes. »
+    Il n'y a plus de pont. Le jeu LOCAL se joue a un ou deux sur un ecran (stylet +
+    clavier) et c'est tout ce qu'il sait faire : la partie vit dans la page, il n'a pas de
+    serveur, donc une troisieme personne ne peut pas l'atteindre — et l'ecran de selection
+    n'y montre plus que **deux** vedettes (`DJ_PLACES = [1, 2]`, pose par
+    `donjon-ecran.js`). Le jeu du SALON — cartouche « Final », deja dans le rayon, « seul,
+    a deux ou a trois » — se joue a un, deux ou trois : le troisieme s'assied par son lien,
+    sans mode a ouvrir et sans recharger les autres. **Qui veut jouer a trois prend cette
+    cartouche des le depart.**
 
 - **UN SEUL LANCEUR, ET CE SONT LES PLACES QUI DISENT COMMENT ON JOUE** (1er octobre
   2026). Le rayon portait cinq cartouches, et le donjon y figurait **trois fois** —
@@ -586,9 +599,17 @@ Le renfort arrivait toujours en Goinfrex. L'espece etait ecrite dans les regles
 Pokemon de plus a choisir » — et une consequence qui ne tenait pas : on ne pouvait pas
 inviter quelqu'un a jouer ce qu'il voulait.
 
-L'ecran de selection a donc **trois vedettes** (`DJ_PLACES = [1, 2, 3]`, une seule liste
-lue par le rendu, les bornes de possession et les marques de la grille). On remplit celle
-qu'on a **visee** (`DJ_CIBLE`), comme avant ; les fleches restent au joueur 2.
+L'ecran de selection du SALON a donc **trois vedettes** (`DJ_PLACES = [1, 2, 3]` dans
+`donjon-rendu.js`, une seule liste lue par le rendu, les bornes de possession et les
+marques de la grille). On remplit celle qu'on a **visee** (`DJ_CIBLE`), comme avant ; les
+fleches restent au joueur 2.
+
+**Celui de l'ARCADE n'en montre que deux** (`DJ_PLACES = [1, 2]`, pose par
+`donjon-ecran.js`, charge apres le rendu) : la partie locale vit dans la page, personne
+d'autre ne peut l'atteindre, et proposer de composer une place que rien ne peut tenir
+n'avait pas de sens. Un controle du banc arcade lit la SOURCE du rendu pour verifier que
+le salon en garde bien trois — sinon ramener la grille a deux partout passerait inapercu,
+et le troisieme joueur perdrait le choix de son Pokemon.
 
 Trois points qui ne se devinent pas :
 
