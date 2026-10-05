@@ -866,6 +866,34 @@ sont reduits a trois accroches dans `duo-client.js`. Le detail et les pieges son
 
 ---
 
+## 45 — L'histoire, chapitre par chapitre  ·  LONG  ·  PRIS — Manectric 05/10 12:11
+
+La cartouche **Storyline** existe sur l'etagere depuis le 2 octobre 2026 et ne lance
+rien : son pied dit « en chantier », et il dit vrai. Tout le PLAN est ecrit — les
+vingt-neuf points, l'echelle des mechants, les trois voix, l'equipage impose : voir
+[`docs/histoire/`](docs/histoire/README.md), qui tient le releve des cinq jeux et ne doit
+pas etre refait. **Rien n'en est code.**
+
+Ce chantier ne touche presque pas au moteur : il lui ajoute une **couche de donnees** et
+cinq accroches. Ce qu'il livre :
+
+- **une variable de progression**, `chapitre`, a cote du palier, dans les DEUX sauvegardes
+  et relue des deux cotes (`sauvePropre` comprise, sinon la premiere partie en ligne
+  l'efface) ;
+- **les scenes comme DONNEES** (point 10 des vingt-neuf) : un chapitre est une liste de
+  pas, pas du code, et l'on en ajoute dix sans toucher au moteur ;
+- **le gardien impose** : `djBoss` tire le plus fort du pot du biome, un chapitre doit
+  pouvoir dire QUI attend (espece, niveau, escorte) ;
+- **l'equipage impose** (Carapuce, Wushours, Goinfrex) et **pas de dormeur** dans une
+  descente qui sert un chapitre ;
+- **une descente d'histoire qui GARDE ce qu'elle gagne** : `djSolde` rend la main des que
+  `DJ_MODE !== 'crawler'` — dans les vrais jeux, c'est dans l'histoire qu'on prend ses
+  premiers niveaux.
+
+Ne depend d'aucun autre objectif, et ne croise ni la chaine du sac ni celle du combat.
+
+---
+
 ## Ordre de marche
 
 Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
