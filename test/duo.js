@@ -1873,11 +1873,17 @@ function jsonAmont(chemin) {
      * places, et c'est tout ce qui remplace « refermer la place ». */
     e4.acteurs[2].choix = null;
     ok('... et absent, il ne fait plus attendre personne', DUO4.pretsSauf(e4, [3]), true);
-    /* ET LA MACHINE REPREND SON POKEMON. `comble` ne rend `true` que si le tour PART
-     * derriere (`djPret`), ce qui demande un etage jouable — on mesure donc ce qui compte
-     * ici : qu'un choix ait ete pose pour ce siege-la. */
+    /* ET LA MACHINE REPREND SON POKEMON. On espionne `djPartenaire` plutot que de relire
+     * `choix` apres coup : `comble` RESOUT le tour derriere elle quand tout le monde a
+     * choisi, et `djPas` consomme les choix en resolvant — le champ est donc null dans les
+     * deux cas, et le controle passerait au vert pour la mauvaise raison. Ce qu'on veut
+     * savoir, c'est si la machine a ete consultee pour ce siege-la. */
+    const vraiPart4 = c4.djPartenaire;
+    const pourQui4 = [];
+    c4.djPartenaire = function (e5, a) { pourQui4.push(a.joueur); return vraiPart4(e5, a); };
     DUO4.comble(c4, e4, [3]);
-    ok('... la machine reprend alors son Pokemon', !!e4.acteurs[2].choix, true);
+    c4.djPartenaire = vraiPart4;
+    ok('... la machine reprend alors son Pokemon', pourQui4.indexOf(3) >= 0, true);
     /* ET LE BULLETIN NE PORTE PLUS DE DRAPEAU. Il en portait deux (`trio`, `pause`) : ils
      * n'avaient de sens que parce que la place etait un mode. */
     const b4 = DUO4.etat(e4, false, null);
@@ -2216,11 +2222,21 @@ function jsonAmont(chemin) {
        * personne ne peut y repondre, et le donjon restait gele vingt-cinq secondes
        * (`DJ_OUBLI_DELAI`) a chaque niveau qu'elle prenait.
        */
-      ok('le salon sait qu une recrue est tenue par la machine',
+      /* UNE RECRUE N'EST PLUS « TOUJOURS LA MACHINE » : c'est son SIEGE qui repond, comme
+       * pour la place 2 (refonte du 5 octobre 2026). Personne sur la 3, elle est a la
+       * machine ; quelqu'un dessus, il la joue. On pose donc la liste des absents, qui
+       * est exactement ce que fait le salon a chaque tour. */
+      DUO.poseTenu(ctx, (n) => n === 3);
+      ok('le salon sait qu une recrue dont la place est vide est tenue par la machine',
         ctx.djTenuParIA({ k: 'joueur', joueur: 3, recrue: true }), true);
+      DUO.poseTenu(ctx, () => false);
+      ok('... et qu elle ne l est plus des que quelqu un s assied a la place 3',
+        ctx.djTenuParIA({ k: 'joueur', joueur: 3, recrue: true }), false);
+      DUO.poseTenu(ctx, (n) => n === 3);
       ok('... qu un ennemi l est aussi', ctx.djTenuParIA({ k: 'ennemi', joueur: 0 }), true);
       ok('... et qu un heros present ne l est pas',
         ctx.djTenuParIA(DUO.heros(e4, 1)), false);
+      DUO.poseTenu(ctx, () => false);
       const recrue = Object.assign(ctx.djActeur('pikachu', 20, 'joueur', 0),
         { recrue: true, x: DUO.heros(e4, 1).x, y: DUO.heros(e4, 1).y + 1 });
       e4.acteurs.push(recrue);
@@ -2602,21 +2618,30 @@ function jsonAmont(chemin) {
     await poste4('/api/partie', { un: 'squirtle', deux: 'kubfu', trois: 'munchlax' });
     await jusqua('le bourg a trois arrive', () => v1.etage && v1.etage.ville === 1);
 
-    /* LA TROISIEME PLACE N'OUVRE QUE SI UN DEUXIEME JOUEUR EST LA. Ce n'est pas une
-     * restriction d'histoire, c'est la regle du salon — le renfort vient d'une equipe, pas
-     * d'un joueur seul — mais elle decide QUI tient Goinfrex, donc elle compte ici. */
-    const v3tot = fluxDe(3);
-    await dort(500);
-    ok('la 3e place refuse tant que le 2e joueur n est pas la', v3tot.code, 409);
-    v3tot.ferme();
-    const v2 = fluxDe(2);
-    await dort(400);
-    const v3 = fluxDe(3);
-    await jusqua('le renfort s assied', () => v3.code === 200 && v1.etage
-      && (v1.etage.acteurs || []).some((a) => a.joueur === 3), 6000);
+    /* LA TROISIEME PLACE S'OUVRE SANS CONDITION (5 octobre 2026). Elle demandait qu'un
+     * deuxieme joueur soit la — « le renfort vient d'une equipe, pas d'un joueur seul » —,
+     * et ca coutait une porte fermee a expliquer, un delai de presence a mesurer et une
+     * page de refus a recharger. Trois sieges, trois fois la meme regle : libre, on entre.
+     *
+     * ET SON ARRIVEE NE RECHARGE PERSONNE : le troisieme Pokemon arrive dans un bulletin
+     * PARTIEL (le `tour`), pas dans un complet. C'est la demande d'Antoine mot pour mot
+     * (« sans que les autres ne soient recharges »), et c'est ce que ce `jusqua` verifie
+     * sans le dire : il attend sur `tour`, et il n'y aurait rien a y voir si l'arrivee
+     * passait encore par un bulletin complet. */
     const places = (v) => ((v.tour || v.etage || {}).acteurs || [])
       .filter((a) => a.k === 'joueur').sort((a, b) => (a.joueur || 0) - (b.joueur || 0))
       .map((a) => a.joueur + ':' + a.espece).join(' ');
+    const v3seul = fluxDe(3);
+    await jusqua('la 3e place entre meme sans deuxieme joueur',
+      () => v3seul.code !== undefined, 6000);
+    ok('la 3e place n a plus de condition d ouverture', v3seul.code, 200);
+    v3seul.ferme();
+    await dort(300);
+    const v2 = fluxDe(2);
+    await dort(400);
+    const v3 = fluxDe(3);
+    await jusqua('le renfort s assied, sans bulletin complet',
+      () => v3.code === 200 && /3:/.test(places(v1)), 6000);
     ok('... et les trois places sont tenues, au bourg',
       places(v1), '1:squirtle 2:kubfu 3:munchlax');
 

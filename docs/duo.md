@@ -341,29 +341,58 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     sous le doigt toutes les quatre cents millisecondes, et un bouton rebati n'attrape pas
     le clic. `quoi#joueur` suffit, le comptoir etant remis a `null` entre deux visites.
 
-- **LA TROISIEME PLACE** (`e.trio`, `djTrio`, `/api/trio` ; 1er octobre 2026). L'equipe a
+- **LA TROISIEME PLACE EST UN SIEGE, PAS UN MODE** (refait le 5 octobre 2026). L'equipe a
   TOUJOURS eu trois places — deux heros et le Pokemon reveille dans le donjon
   (`djEquipe` n'est pas `djHeros`) — mais la troisieme etait **tenue par la machine**
   (`djPartenaire` decidait pour elle a chaque tour). Y asseoir quelqu'un ne demande donc
-  pas un troisieme heros : **ca demande de rendre les commandes**. C'est pour ca que la
-  fonctionnalite tient dans un drapeau.
-  - **DEUX LIGNES, ET LA PLACE EXISTE** : `djTenuMachine` cesse de repondre oui pour la
-    recrue (donc `djPas` ne decide plus a sa place) et `djPret` se met a l'attendre (donc
-    le tour ne part plus sans elle). Un troisieme acteur, une troisieme camera et une
-    troisieme moitie d'ecran auraient ete le meme jeu en trois fois plus de code.
-  - **LA PAUSE EST UNE REGLE, PAS UN ECRAN** (`e.pause`, lu par `djPret` et par
-    `pretsSauf`). Ouvrir la place sans arreter le tour condamnerait la recrue a ne rien
-    faire pendant les deux minutes ou le renfort ouvre son lien — en live, deux cent
-    quarante tours plantee sous les coups. Elle doit donc valoir pour l'arbitre, qui ne
-    dessine rien. **Elle ne se leve pas toute seule** : c'est l'ARRIVEE de la place 3
-    (`djTrioPrend`, appele quand son flux se connecte) qui la leve, pas une horloge.
-  - **LE LIEN EST TOUJOURS LE MEME** : celui du salon, en `?j=3`. Il ne « s'active » pas,
-    il devient VALIDE — `place()` dans `bin/duo.js` refuse la place 3 tant qu'elle est
-    fermee et sert alors la place 1, sans quoi un curieux jouerait le Pokemon de la
-    machine au milieu d'une partie a deux.
-  - **N'IMPORTE LAQUELLE DES DEUX PLACES PEUT INVITER** — ce n'est pas une decision de
-    chef, c'est inviter quelqu'un. **La troisieme ne peut pas se refermer elle-meme**
-    (403) : elle se leverait de table en emportant la chaise.
+  pas un troisieme heros : **ca demande de rendre les commandes**.
+  - **IL Y A EU UN MODE, ET C'ETAIT L'ERREUR.** Un drapeau de partie (`e.trio`), une
+    PAUSE du monde entier (`e.pause`) le temps que le renfort ouvre son lien, une route
+    pour ouvrir et refermer (`/api/trio`), un bouton sur l'ecran, deux champs dans le
+    bulletin, et un bulletin COMPLET diffuse a son arrivee. Antoine l'a fait retirer le
+    jour ou il a essaye de jouer a trois : « entrer dans la guilde ne fonctionne pas et
+    l'histoire non plus en mode 3j. Je voudrais supprimer le mode 3j […] juste le mode 2j
+    ou un autre joueur revient, sans que les autres ne soient recharges. »
+  - **IL NE RESTE QU'UNE QUESTION**, et c'est celle qu'on se posait deja pour la place 2 :
+    *est-ce que quelqu'un tient ce siege ?* Elle a deja son accroche, `djTenuParIA`, que
+    chaque ecran redefinit — l'arcade avec `DJ_SOLO`, le salon avec sa liste d'absents.
+    `djTenuMachine` la relaie aux **deux seules** regles qui en dependent : `djPret` (le
+    tour l'attend-il ?) et `djPas` (la machine decide-t-elle pour lui ?). Rien a declarer,
+    rien a mettre en pause, rien a recharger.
+  - **LE GARDE-FOU `djAllieIA` RESTE EN TETE DE `djTenuMachine`**, et il n'est pas
+    decoratif : seuls les sieges **en plus** (la recrue, donc la place 3) peuvent tomber a
+    la machine du point de vue des regles. Sans lui, `djTenuParIA` de l'arcade aurait
+    repondu « machine » pour la place 2 des qu'on joue en solo, et `djPret` aurait cesse
+    d'attendre le deuxieme joueur : le tour partait sur le seul choix du premier.
+  - **`P.vus[n]` NE NOTE QUE LES GESTES**, et c'est la correction qui fait tout marcher.
+    Il valait « derniere fois qu'on a eu des nouvelles » et il etait ecrit a la CONNEXION
+    et a la FERMETURE du flux. Deux consequences, et les deux figeaient le jeu :
+    - un troisieme joueur qui ouvre son lien et **regarde** — le cas normal, on invite
+      quelqu'un et il s'installe — passait pour present a jamais. `djPret` attendait son
+      choix, personne ne le posait, et plus rien ne bougeait ni au donjon ni au bourg.
+      C'est la panne qu'Antoine decrivait : on poussait vers la porte de la guilde et le
+      village restait fige. **Ca ne se voit pas a deux** parce que la place 2 a un second
+      conducteur — le clavier de l'ecran du joueur 1 — qui donne des gestes pendant ce
+      temps-la ;
+    - fermer son onglet ecrivait un signe de VIE : le monde attendait dix secondes
+      quelqu'un qui venait de partir. L'ancien code s'en sortait en REFERMANT la place a
+      la main, ce qui est le genre de rustine qu'on paie en mode a part.
+
+    Seuls `/api/choix`, `/api/hub`, `/api/bulle` et `/api/attaques` l'ecrivent desormais.
+    **Le delai de grace survit la ou il sert** : celui qui JOUAIT et dont le reseau tombe
+    garde sa place quelques secondes — une coupure de deux secondes ne rend pas son
+    Pokemon a la machine. Celui qui n'avait rien touche n'a rien a garder. Et `places()`
+    est partie avec : plus personne ne lisait la liste des flux ouverts.
+  - **LE LIEN EST TOUJOURS LE MEME** : celui du salon, en `?j=3`, et il est VALIDE tout le
+    temps. `refus(3)` ne pose plus qu'une question — le siege est-il libre ? —, la meme que
+    pour la deuxieme place. La condition « la troisieme n'ouvre que lorsqu'un deuxieme
+    joueur est la » a disparu avec le mode : elle etait defendable et elle coutait une
+    porte fermee a expliquer, un delai de presence a mesurer, et une page de refus a
+    recharger.
+  - **SON ARRIVEE NE RECHARGE PERSONNE** : `diffuse(false)`, pas `diffuse(true)`. Le
+    bulletin partiel porte DEJA les acteurs (`etat()` les envoie a chaque tour), donc le
+    troisieme Pokemon apparait sans que la carte, le bandeau et les plaques des deux
+    autres soient rebatis au milieu de leurs pas.
   - **LE RENFORT N'A PAS DE MOITIE D'ECRAN.** L'ecran se coupe entre les deux HEROS
     (`djSepare`) ; la recrue n'a pas de cote. D'ou `djVueSuit`, une accroche de plus dans
     `donjon-rendu.js` : elle rend `null` partout, et son propre Pokemon a la place 3, qui
@@ -450,30 +479,30 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
   - **LE GARDE-FOU DES 60 ms EST PAR PLACE** depuis qu'un ecran peut en commander deux :
     global, le stylet et le clavier se mangeaient l'un l'autre dans la meme demi-seconde,
     et l'intention disparaissait sans rien a l'ecran pour le dire.
-  - **LA TROISIEME PLACE EST GOINFREX** (`DJ_TROIS`, nomme dans les REGLES), et elle
-    s'ouvre toute seule a l'arrivee : plus de reglage a basculer, plus de pause a attendre.
+  - **LA TROISIEME PLACE EST GOINFREX PAR DEFAUT** (`DJ_TROIS`, nomme dans les REGLES —
+    l'espece se choisit depuis a l'ecran de selection), et le siege se prend a l'arrivee :
+    aucun reglage a basculer, aucune pause a attendre.
     S'il y a deja un troisieme membre — le dormeur reveille —, le renfort prend ses
     commandes ; sinon Goinfrex est fabrique et pose a cote du premier heros. Il est entre
     dans `DJ_STARTERS` pour une raison precise : `djSolde` n'ecrit le niveau que des
     especes qu'on joue, et un Pokemon dont la progression ne se garde pas ne se joue
     qu'une fois.
-  - **ENTRER ET AGIR NE POSENT PAS LA MEME QUESTION**, et les confondre a coute la
+  - **ENTRER ET AGIR NE POSAIENT PAS LA MEME QUESTION**, et les confondre a coute la
     fonctionnalite entiere (1er octobre 2026). `place()` ne rendait 3 que si le siege etait
     DEJA ouvert (`e.trio`) — et le siege ne s'ouvrait que lorsque quelqu'un prenait la
     place 3. Impasse parfaite : le renfort recevait la place 1, **il commandait le heros du
-    premier joueur**, et Goinfrex n'arrivait jamais. Le flux entre donc par `refus()` — « la
-    place est-elle LIBRE ? » — et `place()` ne sert plus qu'aux actions — « est-elle
-    OUVERTE ? ». Un flux refuse rend **409 avec la raison**, jamais une autre place en
-    silence.
-  - **« UN DEUXIEME JOUEUR EST LA » N'EST PAS « UN DEUXIEME FLUX EST OUVERT ».** La
-    troisieme place n'ouvre que lorsqu'ils sont deux — le renfort vient en renfort d'une
-    EQUIPE, pas d'un joueur seul —, et `refus(3)` comptait les connexions. Or le cas le
-    plus courant est deux personnes devant le meme iPad : le second joue au CLAVIER de
-    l'ecran du premier et n'a aucune connexion a lui. Le renfort se voyait refuser la
-    porte alors qu'ils etaient bien deux a jouer. On le lit desormais sur ce qui est deja
-    la — **`P.vus[2]`**, l'instant du dernier geste venu de la place 2, que `/api/choix`
-    tient a jour quel que soit l'ecran qui l'envoie — avec la meme mesure de presence
-    (`ABSENT`, dix secondes) que partout ailleurs dans le salon.
+    premier joueur**, et Goinfrex n'arrivait jamais. La distinction a survecu jusqu'au
+    5 octobre 2026, ou le mode a disparu : `place()` ne borne plus qu'un nombre venu du
+    reseau, et c'est `refus()` qui dit a l'ARRIVEE si le siege est libre. Un flux refuse
+    rend toujours **409 avec la raison**, jamais une autre place en silence.
+  - **« UN DEUXIEME JOUEUR EST LA » N'EST PAS « UN DEUXIEME FLUX EST OUVERT »**, et cette
+    lecon a survecu a la condition qui l'avait provoquee. `refus(3)` exigeait un deuxieme
+    joueur et comptait les CONNEXIONS ; or le cas le plus courant est deux personnes devant
+    le meme iPad, le second au CLAVIER de l'ecran du premier, sans connexion a lui. On a
+    donc appris a lire la presence sur **le dernier GESTE** (`P.vus[n]`) et non sur la
+    socket — et c'est precisement la mesure qui sert aujourd'hui a repondre « qui tient ce
+    siege ? », pour les trois places. La condition, elle, a disparu le 5 octobre 2026 avec
+    le mode : il n'y a plus de porte a ouvrir.
   - **ET IL S'ASSIED AUSSI QUAND LA PARTIE NAIT** (`troisSiBesoin`, appele aux deux
     naissances) : quelqu'un qui attend deja sur son lien avant le depart n'aurait jamais
     recu de Pokemon.
