@@ -190,6 +190,30 @@ sudo systemctl restart pd                # relance
 tailscale status                         # le tailnet est-il monte
 ```
 
+**IL Y A DEUX COPIES DU CODE, ET LA SYNCHRO NE VA QUE DANS UN SENS.** Le Mac a
+`~/Desktop/Projects/pd-cloud`, le VPS a `~/pd-cloud`, et la commande ci-dessous pousse le
+Mac VERS le VPS. Rien ne fait le trajet inverse tout seul — or c'est sur le VPS que les
+agents travaillent, et c'est de la que partent les commits vers `headmaster`.
+
+**Le symptome, paye le 5 octobre 2026** : « je ne vois pas les modifs dans l'arcade ».
+Tout etait pourtant juste — le fichier identique a `headmaster/main`, tous ses commits
+sur le remote, et le serveur du VPS servant bien la nouvelle version. Mais l'arcade qu'on
+regardait etait servie par le phone_director DU MAC, c'est-a-dire l'autre copie, restee ou
+elle etait. On cherche alors dans le deploiement ce qui est dans la geographie.
+
+**Comment trancher en dix secondes** : ouvrir l'arcade du VPS
+(`https://pd-cloud.tail39a2cc.ts.net:8787/arcade`) et comparer. Ou, sur n'importe quelle
+arcade, regarder le RAYON : deux cartouches (« Final », puis « Dungeon Crawler ») depuis
+le 5 octobre — s'il y en a trois, ou s'il reste une cartouche « Storyline », c'est une
+vieille copie.
+
+**Rapatrier le travail du VPS sur le Mac** (le sens qui manquait) :
+
+```bash
+# sur le Mac, si pd-cloud y est un clone du depot :
+cd ~/Desktop/Projects/pd-cloud && git pull headmaster main && pd restart
+```
+
 **Mettre le code a jour depuis le Mac** :
 
 ```bash
