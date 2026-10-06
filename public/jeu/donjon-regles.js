@@ -1345,6 +1345,28 @@ function djAgit(e, a, choix) {
      * des acteurs, comme le coffre. C'est le meme geste que tout le reste du jeu : on
      * avance dedans. */
     if (e.ville) {
+      /* ET TOUT CECI EST UN GESTE DE JOUEUR, PAS DE MACHINE (6 octobre 2026).
+       *
+       * La regle existait pour les PNJ trente lignes plus bas — « parler est une
+       * intention : seul un siege tenu par une personne en a une » — et elle valait
+       * exactement autant pour le reste du village, ou on n'avait pas pense a la poser.
+       * Le coequipier tenu par la machine colle au heros ; dans un bourg serre il bute
+       * sans arret dans le decor, et chaque bute DECLENCHAIT :
+       *   — une PORTE : il emmenait l'equipe entiere dans une autre piece. C'est ce
+       *     qu'Antoine a vu — « l'IA de l'allie ne doit pas pouvoir utiliser les tp » ;
+       *   — un LIT : il faisait DORMIR tout le monde, donc passer l'heure. Celle-la est
+       *     la pire des quatre et ne se voyait pas : l'heure est la seule chose qui ouvre
+       *     la scene du soir d'un chapitre, et le seul geste qui la fasse avancer etait
+       *     cense etre un choix ;
+       *   — un PANNEAU : il remplissait le journal d'ecriteaux que personne n'avait lus ;
+       *   — le TABLEAU des missions : un comptoir s'ouvrait sur l'ecran sans qu'on l'ait
+       *     demande.
+       *
+       * UN SEUL GARDE EN TETE DU BLOC, et non quatre : tout ce qui est ici est du decor
+       * qu'on utilise EN MARCHANT DEDANS, donc tout ce qui est ici demande une intention.
+       * Le pas est consomme et personne ne bouge — exactement ce que fait deja la bute
+       * dans un tenancier. */
+      if (choix.ia) return;
       var pt = e.portes && e.portes[nx + ',' + ny];
       if (pt) { djVilleVa(e, pt); return; }
       if (e.lits && e.lits.has(nx + ',' + ny)) { djVilleDort(e); return; }

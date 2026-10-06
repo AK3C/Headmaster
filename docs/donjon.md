@@ -1877,6 +1877,41 @@ A lire avant de toucher a `public/jeu/*.js`.
     salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
     jamais — la lecon de l'objectif 9, qui vaut toujours.
 
+## Le village entier demande une INTENTION (6 octobre 2026)
+
+Tout le bourg s'utilise en marchant dedans : une porte, un lit, un panneau, le tableau des
+missions, un tenancier, un badaud. C'est ce qui fait qu'on devine la regle sans qu'on
+l'explique — et c'est aussi ce qui la rend dangereuse, parce que **le coequipier tenu par
+la machine marche, lui aussi**. Il colle au heros ; dans un bourg serre il bute sans arret
+dans le decor.
+
+Le garde existait, et pour les PNJ seulement (`if (choix.ia) return`, dans le bloc des
+acteurs) : « parler est une intention, seul un siege tenu par une personne en a une ». Il
+manquait partout ailleurs. Mesure du 6 octobre 2026, un pas de machine dans chaque chose
+du village :
+
+- une **PORTE** → franchie, **l'equipe entiere change de piece**. C'est ce qu'Antoine a vu
+  (« l'IA de l'allie ne doit pas pouvoir utiliser les tp ») ;
+- un **LIT** → tout le monde dort, donc **l'heure passe**. La pire des quatre, et la seule
+  qui ne se voyait pas : l'heure est ce qui ouvre la scene du soir d'un chapitre, et le
+  seul geste qui la fasse avancer etait cense etre un choix ;
+- un **PANNEAU** → le journal se remplit d'ecriteaux que personne n'a lus ;
+- le **TABLEAU des missions** → un comptoir s'ouvre a l'ecran sans qu'on l'ait demande.
+
+**Un seul garde en tete du bloc `e.ville`, et non quatre.** Tout ce qui est la est du decor
+qu'on utilise en marchant dedans, donc tout ce qui est la demande une intention. Le pas est
+consomme et personne ne bouge — exactement ce que fait deja la bute dans un tenancier.
+
+**L'allie n'est pas laisse derriere pour autant** : quand le HEROS franchit une porte,
+`djVilleVa` → `djVillePose` repose **tous** les joueurs dans la nouvelle piece (lecon du
+3 octobre, « le troisieme joueur ne disparait plus en franchissant une porte »). L'allie
+est donc transporte par le transit du heros ; il n'a jamais besoin de passer la porte
+lui-meme.
+
+**Le banc mesure les DEUX SENS**, et le second compte autant que le premier : la machine ne
+declenche rien, un vrai joueur declenche tout. Fermer le bloc a tout le monde aurait rendu
+le village inutilisable, et seul ce controle-la s'en apercevrait.
+
 ## Au village, le pas part tout de suite — et il le FAUT
 
 Le bourg n'a pas de battement : son temps n'est pas celui du donjon, et rester plante

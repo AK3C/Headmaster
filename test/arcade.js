@@ -1614,6 +1614,76 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             JSON.stringify(vu), !!(vu && vu.ia === 1));
         }
 
+        /* ET LA REGLE VAUT POUR TOUT LE VILLAGE, PAS SEULEMENT POUR LES GENS
+         * (6 octobre 2026). Le garde existait pour les PNJ — « parler est une intention »
+         * — et nulle part ailleurs, alors que le bourg ENTIER s'utilise en marchant
+         * dedans. Le coequipier de la machine colle au heros ; dans un bourg serre il bute
+         * sans arret dans le decor, et chaque bute declenchait :
+         *   — une PORTE : il emmenait l'equipe dans une autre piece (« l'IA de l'allie ne
+         *     doit pas pouvoir utiliser les tp ») ;
+         *   — un LIT : il faisait dormir tout le monde, donc PASSER L'HEURE — la pire des
+         *     quatre, et invisible : l'heure est la seule chose qui ouvre la scene du soir
+         *     d'un chapitre ;
+         *   — un PANNEAU, le TABLEAU des missions : du journal et un comptoir que personne
+         *     n'avait demandes.
+         *
+         * Les six cas sont mesures dans les deux sens : la machine ne declenche RIEN, et
+         * un vrai joueur declenche TOUT. Le second sens compte autant que le premier —
+         * fermer le bloc a tout le monde aurait rendu le village inutilisable, et seul ce
+         * controle-la s'en apercevrait. */
+        {
+          const sv3 = { palier: 1, finis: 3, descentes: 0, argent: 0, sac: [], stock: [],
+            missions: [], equipe: {}, heure: 'jour', rituel: -1, lettres: [], poste: -1 };
+          /* UN BOURG NEUF PAR CAS : franchir une porte ou dormir change l'etat, et les
+           * cas s'empoisonneraient l'un l'autre. */
+          const bourgNeuf = (ou) => {
+            const w = { acteurs: [perso('pousse', 10, 'joueur', 1), perso('braise', 10, 'joueur', 2)],
+              journal: [], flottants: [], coups: [], traits: [], types: {} };
+            ctx.DJ = w;
+            ctx.djVillePose(w, sv3, ou);
+            return w;
+          };
+          /* ON COLLE L'ALLIE A GAUCHE DE LA CASE VISEE et l'on pousse vers la droite : la
+           * case d'a cote peut etre un mur, mais `djAgit` ne lit QUE la case d'arrivee. */
+          const pousse = (w, cle, ia) => {
+            const [x, y] = cle.split(',').map(Number);
+            const al = w.acteurs[1];
+            al.x = x - 1; al.y = y; al.ax = al.x; al.ay = al.y;
+            ctx.djAgit(w, al, ia ? { t: 'pas', dx: 1, dy: 0, ia: 1 } : { t: 'pas', dx: 1, dy: 0 });
+          };
+          const essais = [
+            ['une porte emmene l equipe', 'place',
+              (w) => Object.keys(w.portes)[0], (w) => w.lieu !== 'place'],
+            ['un lit fait passer l heure', 'dortoir',
+              (w) => [...w.lits][0], () => sv3.heure !== 'jour'],
+            ['un panneau se lit', 'place',
+              (w) => Object.keys(w.mots)[0], (w, n0) => w.journal.length > n0],
+            ['le tableau ouvre un comptoir', 'guilde',
+              (w) => [...w.tableau][0], (w) => !!w.comptoir],
+          ];
+          const machine = [], joueur = [];
+          essais.forEach(([quoi, ou, cible, arrive]) => {
+            [1, 0].forEach((ia) => {
+              sv3.heure = 'jour';
+              const w = bourgNeuf(ou);
+              const n0 = w.journal.length;
+              pousse(w, cible(w), ia);
+              (ia ? machine : joueur).push(quoi + ' : ' + (arrive(w, n0) ? 'OUI' : 'non'));
+            });
+          });
+          ok('le pas de la MACHINE ne declenche rien du decor du village',
+            machine.join(' | '), machine.every((x) => / : non$/.test(x)));
+          ok('... et le pas d un JOUEUR declenche tout',
+            joueur.join(' | '), joueur.every((x) => / : OUI$/.test(x)));
+          /* ON RESTITUE LA PARTIE QU'ON A EMPRUNTEE, SANS LA REPOSER. Un
+           * `djVillePose(v2, …)` ici repeuplerait la place de badauds neufs — donc sans
+           * leur route ni le souvenir de leur derniere conversation — et le controle d'a
+           * cote (« quand il cause, il dit avec QUI ») tombait sur un Racaillou qui
+           * venait de naitre. Ce bloc travaille sur ses propres etats : il n'y a que le
+           * global `DJ` a rendre. */
+          ctx.DJ = v2;
+        }
+
         /* LE DECOR : chaque signe du plan pose un motif. Deux familles, et la
          * difference n'est pas decorative — on marche sur l'herbe, on contourne un
          * arbre. Les durs ne sont PAS des murs : `djBlocDe` suit la pierre pour trouver
