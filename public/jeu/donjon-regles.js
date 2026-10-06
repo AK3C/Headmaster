@@ -1475,7 +1475,8 @@ function djAgit(e, a, choix) {
     if (a.k === 'joueur') {
       // ON RAMASSE AVANT DE DECLENCHER : un piege peut teleporter, et l'objet de la
       // case qu'on vient de quitter serait alors perdu sans qu'on l'ait vu.
-      djRamasse(e, a, nx, ny);
+      // ... MAIS CE QUI EST A VENDRE SE DEMANDE D'ABORD (voir `djEtalDemande`).
+      if (!djEtalDemande(e, a, nx, ny, choix)) djRamasse(e, a, nx, ny);
       djRamasseSous(e, a, nx, ny);
       djDeclenche(e, a, nx, ny);
       if (e.salleMonstre && !e.salleMonstre.vue) {
@@ -3089,9 +3090,14 @@ function djBulleRepond(e, joueur, i) {
   if (!q) return false;
   if (joueur !== undefined && joueur !== null && +joueur !== +q.joueur) return false;
   var k = Math.max(0, Math.min(q.options.length - 1, i === undefined || i === null ? q.i : +i));
+  var qui = q.joueur;
   var b = djBulleSuivante(e);
   e.bulleRep = { id: b.id || '', i: k, texte: q.options[k] };
   djDit(e, '▸ ' + q.options[k], 'j' + q.joueur);
+  /* ET LA REPONSE AGIT. C'est le seul endroit ou une reponse se fabrique, et il tourne des
+   * deux cotes du reseau : un lecteur pose ailleurs aurait demande une accroche dans
+   * chacune des deux boucles, et l'une des deux aurait fini par l'oublier. */
+  djBulleAgit(e, b.id || '', qui, k);
   return true;
 }
 
@@ -5313,6 +5319,78 @@ function djRamasse(e, a, x, y) {
    * continue a fouiller l'etage en le cherchant. */
   if (o.m) djDit(e, 'Mission : ' + djObjetNom(o) + ' est en poche — ressortez avec.', 'bien');
   return true;
+}
+
+/**
+ * CE QUI EST SUR LE TAPIS DE KECLEON NE SE RAMASSE PAS EN MARCHANT DESSUS (6 octobre
+ * 2026). Antoine : « marcher sur un objet des boutiques kecleon des donjon ne doit pas le
+ * prendre direct, il faut un hud avec le nom de l'objet, le prix et un bouton pour le
+ * prendre. »
+ *
+ * Il avait raison, et pas seulement pour le confort : ramasser un objet de la boutique
+ * pose une ARDOISE (`o.du`), et sortir de la salle sans payer rend Kecleon hostile pour le
+ * reste de la descente. On s'endettait donc en traversant une pièce, sans avoir rien
+ * demandé et sans savoir combien.
+ *
+ * LE PANNEAU EST UNE BULLE A CHOIX, et c'est tout ce qu'il fallait : la boite de dialogue
+ * sait deja le portrait, le nom, le texte et les options, elle VOYAGE dans le bulletin, et
+ * son `choix.joueur` fait que seul celui qui a marche dessus repond — a trois, c'est
+ * exactement ce qu'on veut. Zero ligne de rendu, zero ligne de reseau.
+ *
+ * ELLE ARRETE LE MONDE le temps qu'on reponde (`djGele`), et c'est juste : acheter est une
+ * decision, pas un reflexe. Et le gel finit tout seul — au bout d'une minute
+ * (`DJ_BULLE_DELAI`), `djBulleAvance` repond l'option VISEE pour qui a pose sa tablette, et
+ * l'option visee au depart est la PREMIERE. D'ou l'ordre : **LAISSER d'abord**, parce que
+ * c'est la reponse sans consequence. Mettre PRENDRE en tete aurait voulu dire qu'une
+ * partie oubliee s'endette toute seule aupres de Kecleon.
+ *
+ * LA MACHINE NE DECLENCHE RIEN DU TOUT — ni le panneau, ni l'achat. Meme regle que le
+ * decor du bourg : acheter est une intention, et un coequipier qui nous endette aupres de
+ * Kecleon en nous suivant serait la pire des surprises. Il marche sur le tapis, il ne
+ * prend rien, et le panneau ne s'ouvre pas (personne ne l'a demande).
+ *
+ * Rend `true` quand elle a pris la main — l'appelant ne ramasse alors pas.
+ */
+function djEtalDemande(e, a, x, y, choix) {
+  var o = djSolEn(e, x, y);
+  if (!o || !o.prix) return false;        // rien a vendre ici : ramassage ordinaire
+  if (choix && choix.ia) return true;     // la machine passe dessus sans rien prendre
+  if (e.bulle) return true;               // une bulle est deja ouverte : on ne la double pas
+  djBullePose(e, {
+    id: 'etal:' + x + ',' + y,
+    nom: 'KECLEON',
+    num: (djFiche('kecleon') || {}).n || 0,
+    forme: (djFiche('kecleon') || {}).f || '',
+    pages: [djObjetNom(o) + ' — ' + o.prix + ' P.'],
+    choix: { joueur: a.joueur || 1, options: ['LAISSER', 'PRENDRE'] },
+  });
+  return true;
+}
+
+/**
+ * CE QU'UNE REPONSE DECLENCHE. `djBulleRepond` depose la reponse dans `e.bulleRep` depuis
+ * le premier jour (« c'est la que le scenario ira la lire ») et PERSONNE n'allait la lire :
+ * c'est le premier lecteur.
+ *
+ * IL EST APPELE PAR `djBulleRepond` ELLE-MEME, et c'est voulu : elle est le SEUL endroit
+ * ou une reponse se fabrique, et elle tourne des deux cotes du reseau — l'arcade par son
+ * clavier, l'arbitre par `/api/bulle`. Un lecteur pose ailleurs aurait demande une
+ * accroche dans chacune des deux boucles, et l'une des deux aurait fini par l'oublier.
+ *
+ * L'identifiant porte ce qu'il faut pour agir (`etal:x,y`) : il n'y a pas d'etat a garder
+ * entre la question et la reponse, donc rien a desynchroniser.
+ */
+function djBulleAgit(e, id, joueur, i) {
+  if (!id || id.indexOf('etal:') !== 0) return false;
+  if (i !== 1) return false;                        // LAISSER, ou n'importe quoi d'autre
+  var xy = id.slice(5).split(',');
+  var x = +xy[0], y = +xy[1];
+  var qui = djEquipe(e).filter(function (c) { return c.joueur === joueur; })[0];
+  /* IL DOIT TOUJOURS ETRE DESSUS. Entre la question et la reponse, un piege a pu le
+   * teleporter, un allie a pu echanger sa place, un orbe a pu rappeler l'equipe — et
+   * ramasser de loin serait un bras de dix cases. */
+  if (!qui || qui.pv <= 0 || qui.x !== x || qui.y !== y) return false;
+  return djRamasse(e, qui, x, y);
 }
 
 /** LA PORTEE D'UN ORBE, EN UNE SEULE CONVENTION : la salle de celui qui l'utilise, ou

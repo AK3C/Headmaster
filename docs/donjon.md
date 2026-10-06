@@ -1877,6 +1877,43 @@ A lire avant de toucher a `public/jeu/*.js`.
     salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
     jamais — la lecon de l'objectif 9, qui vaut toujours.
 
+## Ce qui est a vendre se DEMANDE (6 octobre 2026)
+
+Marcher sur un objet du tapis de Kecleon le ramassait. Antoine : « marcher sur un objet des
+boutiques kecleon des donjon ne doit pas le prendre direct, il faut un hud avec le nom de
+l'objet, le prix et un bouton pour le prendre. »
+
+Ce n'etait pas qu'un confort : ramasser pose une **ardoise** (`o.du`), et sortir de la
+salle sans payer rend Kecleon hostile pour le reste de la descente. **On s'endettait en
+traversant une piece**, sans avoir rien demande et sans savoir combien.
+
+**LE PANNEAU EST UNE BULLE A CHOIX**, et c'est tout ce qu'il fallait. La boite de dialogue
+sait deja le portrait, le nom, le texte et les options ; elle **voyage dans le bulletin** ;
+et son `choix.joueur` fait que **seul celui qui a marche dessus repond** — a trois, c'est
+exactement ce qu'on veut. Zero ligne de rendu, zero ligne de reseau.
+
+Trois choses qui ne se devinent pas :
+
+- **LAISSER est la PREMIERE option**, et ce n'est pas un detail de presentation. Le gel du
+  monde finit tout seul : au bout d'une minute (`DJ_BULLE_DELAI`), `djBulleAvance` repond
+  l'option **visee**, et l'option visee au depart est la premiere. Mettre PRENDRE en tete
+  aurait voulu dire qu'une partie oubliee s'endette toute seule.
+- **LA MACHINE NE DECLENCHE RIEN** — ni le panneau, ni l'achat. Meme regle que le decor du
+  bourg : acheter est une intention, et un coequipier qui nous endette aupres de Kecleon en
+  nous suivant serait la pire des surprises. Il marche sur le tapis, il ne prend rien, et
+  le panneau ne s'ouvre pas (personne ne l'a demande).
+- **`djBulleAgit` EST LE PREMIER LECTEUR DE `e.bulleRep`.** La reponse d'une bulle s'y
+  deposait depuis le premier jour — « c'est la que le scenario ira la lire » — et personne
+  n'allait la lire. Il est appele par `djBulleRepond` **elle-meme**, et c'est voulu : elle
+  est le seul endroit ou une reponse se fabrique, et elle tourne des deux cotes du reseau
+  (l'arcade par son clavier, l'arbitre par `/api/bulle`). Un lecteur pose ailleurs aurait
+  demande une accroche dans chacune des deux boucles, et l'une des deux aurait fini par
+  l'oublier. L'identifiant porte ce qu'il faut pour agir (`etal:x,y`) : aucun etat a garder
+  entre la question et la reponse, donc rien a desynchroniser. **Et l'on reverifie qu'on est
+  toujours DESSUS** au moment de prendre : entre les deux, un piege a pu teleporter, un
+  allie echanger sa place, un orbe rappeler l'equipe — ramasser de loin serait un bras de
+  dix cases.
+
 ## Le village entier demande une INTENTION (6 octobre 2026)
 
 Tout le bourg s'utilise en marchant dedans : une porte, un lit, un panneau, le tableau des

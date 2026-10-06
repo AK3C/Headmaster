@@ -8946,11 +8946,51 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       e.acteurs.push(kec);
       e.sol['12,2'] = { t: 'oran', prix: 60 };
 
-      ok('un objet du tapis se ramasse comme un autre — avec son ardoise',
-        'apres le pas : ' + JSON.stringify(e.sac),
-        (ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 }), e.sac.length === 1
-          && e.sac[0].du === 60 && e.sac[0].prix === undefined));
+      /* CE QUI EST A VENDRE NE SE RAMASSE PLUS EN MARCHANT DESSUS (6 octobre 2026).
+       * Antoine : « marcher sur un objet des boutiques kecleon des donjon ne doit pas le
+       * prendre direct, il faut un hud avec le nom de l'objet, le prix et un bouton pour le
+       * prendre ». Et ce n'etait pas qu'un confort : ramasser pose une ARDOISE, et sortir
+       * de la salle sans payer rend Kecleon hostile pour le reste de la descente — on
+       * s'endettait en traversant une piece. */
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ok('marcher sur un objet du tapis ne le prend PAS, il demande',
+        'sac ' + e.sac.length + ' · bulle : '
+          + (e.bulle ? e.bulle.nom + ' « ' + e.bulle.pages[0] + ' »' : 'aucune'),
+        e.sac.length === 0 && !!e.bulle);
+      /* LE PANNEAU PORTE LE NOM, LE PRIX, ET DEUX BOUTONS — et il appartient a CELUI qui a
+       * marche dessus : a trois, le voisin ne repond pas a sa place. LAISSER est en
+       * premier, parce que le compte a rebours de la bulle repond pour qui a pose sa
+       * tablette : il doit repondre la chose sans consequence. */
+      ok('... et le panneau dit le nom, le prix, et a qui il est',
+        e.bulle.pages[0] + ' · joueur ' + e.bulle.choix.joueur + ' · '
+          + e.bulle.choix.options.join('/'),
+        /Oran/.test(e.bulle.pages[0]) && /60 P/.test(e.bulle.pages[0])
+          && e.bulle.choix.joueur === 1
+          && e.bulle.choix.options.join('/') === 'LAISSER/PRENDRE');
+      // LAISSER : on ne prend rien, et l'objet reste sur le tapis.
+      ctx.djBulleRepond(e, 1, 0);
+      ok('... LAISSER ne prend rien et laisse l objet au sol',
+        'sac ' + e.sac.length + ' · au sol : ' + !!e.sol['12,2'],
+        e.sac.length === 0 && !!e.sol['12,2']);
+      // ON REMARCHE DESSUS — on a change d'avis — et l'on PREND.
+      moi.x = 11; moi.y = 2;
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0 });
+      ctx.djBulleRepond(e, 1, 1);
+      ok('... et PRENDRE le met au sac, avec son ardoise',
+        'sac : ' + JSON.stringify(e.sac),
+        e.sac.length === 1 && e.sac[0].du === 60 && e.sac[0].prix === undefined);
       ok('... et ce qu on doit se compte', ctx.djDoit(e), 60);
+      /* LA MACHINE NE DECLENCHE RIEN : ni le panneau, ni l'achat. Un coequipier qui nous
+       * endette aupres de Kecleon en nous suivant serait la pire des surprises. */
+      e.sol['12,2'] = { t: 'oran', prix: 60 };
+      e.bulle = null;
+      moi.x = 11; moi.y = 2;
+      const sac0 = e.sac.length;
+      ctx.djAgit(e, moi, { t: 'pas', dx: 1, dy: 0, ia: 1 });
+      ok('... et le pas de la MACHINE ne prend rien et n ouvre rien',
+        'sac ' + e.sac.length + ' (etait ' + sac0 + ') · bulle : ' + !!e.bulle,
+        e.sac.length === sac0 && !e.bulle);
+      delete e.sol['12,2'];
 
       /* ON NE FRAPPE PAS LE MARCHAND : c'est un NEUTRE, comme le dormeur. Marcher
        * dedans paie. Sans ce partage, le seul geste du donjon — le pas — l'aurait
