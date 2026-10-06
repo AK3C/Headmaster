@@ -2645,6 +2645,100 @@ function jsonAmont(chemin) {
     ok('... et les trois places sont tenues, au bourg',
       places(v1), '1:squirtle 2:kubfu 3:munchlax');
 
+    /* ===== LES PORTES DU BOURG, VUES DE L'ECRAN (6 octobre 2026) ==================
+     *
+     * Antoine : « les zones de tp ne marchent pas, je ne peux pas sortir de la guilde
+     * rondoudou ». Il en sortait : le SERVEUR changeait bien de lieu — `e.lieu` passait a
+     * « guilde », et le bulletin le disait. Mais la CARTE, le decor, la mare et les pieges
+     * ne voyagent QUE dans le bulletin COMPLET, et `apresTour` ne le declenchait que sur un
+     * changement d'ETAGE. Au bourg `e.etage` vaut 0 et ne bouge jamais : les ecrans
+     * recevaient donc les nouvelles positions dessinees sur la piece d'avant.
+     *
+     * CE CONTROLE NE MESURE PAS L'ETAT DU SERVEUR, et c'est tout son objet — l'ancien banc
+     * lisait `etat.lieu`, qui etait DEJA juste, et passait au vert sur un jeu injouable.
+     * Il mesure ce que le CLIENT a recu : la carte de la nouvelle piece. Les tailles sont
+     * ecrites dans les plans (place 23x15, guilde 17x11), donc un changement de taille
+     * prouve qu'une carte neuve est arrivee. */
+    {
+      /* LA CARTE EST DANS LE DERNIER BULLETIN COMPLET, qui arrive en `event: etage` — les
+       * bulletins de tour (`event: tour`) ne la portent pas. On lit donc `v.etage`, que le
+       * client garde tel quel jusqu'au prochain complet : c'est exactement ce que le vrai
+       * ecran dessine. */
+      const JEU = path.join(RACINE, 'public', 'jeu');
+      const carteDe = (v) => ((v.etage && v.etage.carte)
+        ? v.etage.carte.w + 'x' + v.etage.carte.h : 'aucune');
+      ok('l ecran a la carte de la place en arrivant au bourg', carteDe(v1), '23x15');
+      /* ON MARCHE JUSQU'A LA PORTE, en evitant les obstacles. Le plan est dans les regles
+       * (il est statique) ; pousser « vers la porte » en ligne droite butait sur la mare,
+       * et surtout sur le PANNEAU de la place — un panneau se lit en marchant dedans et
+       * `djAgit` rend la main sans deplacer personne, donc il barre le chemin comme un
+       * mur. Les portes, les lits, le tableau et les tenanciers font de meme. */
+      const rvm = require('vm');
+      const rctx = rvm.createContext({});
+      for (const ff of ['donjon-regles.js', 'donjon-rendu.js']) {
+        rvm.runInContext(fs.readFileSync(path.join(JEU, ff), 'utf8'), rctx, { filename: ff });
+      }
+      const L = rctx.djVilleLieu('place');
+      const chG = Object.entries(L.portes || {})
+        .filter(([c, pp]) => (pp.vers || pp.lieu) === 'guilde').map(([c]) => c)[0];
+      let bx = -1, by = -1;
+      L.plan.forEach((li, y) => [...li].forEach((c, x) => { if (c === chG) { bx = x; by = y; } }));
+      const dur = (x, y) => {
+        const c = (L.plan[y] || '')[x];
+        if (c === undefined || c === '#' || c === '~') return true;
+        if (x === bx && y === by) return false;
+        if (/[0-9]/.test(c) || c === 'L' || c === 'T') return true;
+        if (Object.keys(L.portes || {}).includes(c)) return true;
+        if (Object.keys(rctx.DJ_BOURG_PNJ || {}).includes(c)) return true;
+        const n = (rctx.DJ_VILLE_DECO || {})[c];
+        return !!(n && (rctx.DJ_VILLE_DUR || {})[n]);
+      };
+      const route = (hx, hy) => {
+        const vus = new Map([[hx + ',' + hy, null]]);
+        const file = [[hx, hy]];
+        while (file.length) {
+          const [x, y] = file.shift();
+          if (x === bx && y === by) break;
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+            const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+            if (vus.has(k) || dur(nx, ny)) continue;
+            vus.set(k, [x, y]); file.push([nx, ny]);
+          }
+        }
+        if (!vus.has(bx + ',' + by)) return null;
+        const pas = []; let cur = [bx, by];
+        while (cur) {
+          const par = vus.get(cur[0] + ',' + cur[1]);
+          if (par) pas.unshift([cur[0] - par[0], cur[1] - par[1]]);
+          cur = par;
+        }
+        return pas;
+      };
+      const ici = () => (v1.tour || v1.etage || {});
+      const moi = () => (ici().acteurs || []).filter((a) => a.joueur === 1)[0] || {};
+      for (let essai = 0; essai < 8 && ici().lieu !== 'guilde'; essai++) {
+        const a = moi();
+        const pas = route(a.x, a.y);
+        if (!pas) break;
+        for (const [dx, dy] of pas) {
+          if (ici().lieu === 'guilde') break;
+          for (let k = 0; k < 3 && ici().lieu !== 'guilde'; k++) {
+            await poste4('/api/choix', { j: 1, choix: { t: 'pas', dx, dy } });
+            await dort(220);
+          }
+        }
+      }
+      ok('le serveur a bien change de lieu en franchissant la porte',
+        ici().lieu, 'guilde');
+      await dort(500);
+      ok('... ET L ECRAN RECOIT LA CARTE DE LA GUILDE', carteDe(v1), '17x11');
+      /* ET SON DECOR AVEC. Il voyage dans le meme bulletin complet (`villePaquet`) :
+       * sans lui l'ami visite un village sur une dalle grise — la faute a deja ete payee
+       * trois fois, elle a sa propre lecon dans `lib/duo.js`. */
+      ok('... et son decor avec, sinon la piece est nue',
+        !!(v1.etage && v1.etage.villePaquet), true);
+    }
+
     /* LA SCENE SE JOUE, ET LE TROISIEME TOURNE LA PAGE. « Tourner la page n'appartient a
      * personne » — c'est la meme regle que la ceremonie d'evolution, et sans elle le
      * renfort regarderait les deux autres lire. */

@@ -417,13 +417,38 @@ function diffuse(complet) {
 }
 
 let etagePrecedent = -1;
+/* ET LE LIEU DU BOURG, a cote de l'etage (6 octobre 2026). Les deux repondent a la MEME
+ * question — « la carte a-t-elle change ? » —, et seule la premiere etait posee : au bourg
+ * `e.etage` vaut 0 et ne bouge JAMAIS, donc franchir une porte ne declenchait aucun
+ * bulletin complet. Or la carte, le decor, la mare et les pieges ne voyagent QUE dans le
+ * bulletin complet. Le serveur reposait bien le nouveau lieu, les ecrans recevaient les
+ * nouvelles positions… et continuaient de dessiner la piece d'avant. Antoine : « les zones
+ * de tp ne marchent pas, je ne peux pas sortir de la guilde rondoudou » — il en sortait,
+ * son ecran ne le suivait pas. */
+let lieuPrecedent = '';
 
 /** Un tour vient d'etre resolu : si l'on a change d'etage, la carte n'est plus la meme
  *  et il faut la renvoyer entiere. C'est le seul moment ou elle repart. */
+/**
+ * LA CARTE A-T-ELLE CHANGE ? C'est la seule question qui decide d'un bulletin COMPLET, et
+ * elle a deux reponses possibles : on a change d'ETAGE (le donjon) ou on a change de LIEU
+ * (le bourg). La seconde manquait, et c'est tout le defaut des portes du village.
+ *
+ * Elle met les deux memoires a jour au passage : l'appeler deux fois pour le meme tour
+ * rendrait `false` la seconde fois, ce qui est exactement ce qu'on veut.
+ */
+function carteNeuve() {
+  const etage = P.e ? P.e.etage : -1;
+  const lieu = P.e ? (P.e.lieu || '') : '';
+  const neuf = etage !== etagePrecedent || lieu !== lieuPrecedent;
+  etagePrecedent = etage;
+  lieuPrecedent = lieu;
+  return neuf;
+}
+
 function apresTour() {
   CASSES = 0;                       // un tour abouti efface l'ardoise
-  const neuf = P.e && P.e.etage !== etagePrecedent;
-  etagePrecedent = P.e ? P.e.etage : -1;
+  const neuf = !!P.e && carteNeuve();
   if (P.e) {
     P.e.duoDure = P.dernierTour ? Date.now() - P.dernierTour : 0;
     P.dernierTour = Date.now();
@@ -460,7 +485,7 @@ function casse(ou, err) {
     return false;
   }
   for (const c of P.clients) envoie(c, 'fin', { raison: 'la partie a casse', detail });
-  P.e = null; etagePrecedent = -1; CASSES = 0;
+  P.e = null; etagePrecedent = -1; lieuPrecedent = ''; CASSES = 0;
   return true;
 }
 
@@ -742,7 +767,7 @@ async function route(req, res) {
       // SI LE RENFORT ATTEND DEJA SUR SON LIEN, il s'assied avec la partie : sans ca,
       // quelqu'un connecte AVANT le depart n'aurait jamais de Pokemon.
       troisSiBesoin();
-      etagePrecedent = P.e.etage;
+      carteNeuve();          // on vient de poser une carte neuve : on la note
       P.e.bat = Date.now();
       rythme();
       diffuse(true);
@@ -808,7 +833,7 @@ async function route(req, res) {
           // SI LE RENFORT ATTEND DEJA SUR SON LIEN, il s'assied avec la partie : sans ca,
       // quelqu'un connecte AVANT le depart n'aurait jamais de Pokemon.
       troisSiBesoin();
-      etagePrecedent = P.e.etage;
+      carteNeuve();          // on vient de poser une carte neuve : on la note
           P.e.bat = Date.now();
           rythme();
           diffuse(true);
@@ -925,7 +950,7 @@ async function route(req, res) {
   }
 
   if (req.method === 'POST' && p === '/api/stop') {
-    P.e = null; etagePrecedent = -1;
+    P.e = null; etagePrecedent = -1; lieuPrecedent = '';
     for (const c of P.clients) envoie(c, 'fin', { raison: 'arretee' });
     return envoieJson(res, 200, { ok: true });
   }
@@ -1041,7 +1066,11 @@ setInterval(() => {
   if (!P.e || P.e.fini || !P.e.ville) return;
   if (!P.clients.size) return;
   if (DUO.gele(P.ctx, P.e)) return;
-  try { if (DUO.villeVie(P.ctx, P.e)) diffuse(false); }
+  /* ET ELLE PEUT FAIRE FRANCHIR UNE PORTE. Cette horloge-ci fait partir le pas en attente
+   * (`djVilleDu` → `resout`), donc le changement de lieu tombe aussi ICI — pas seulement
+   * dans `/api/choix`. Un `diffuse(false)` code en dur laissait donc les ecrans sur la
+   * piece d'avant une fois sur deux, selon qui avait fait partir le tour. */
+  try { if (DUO.villeVie(P.ctx, P.e)) diffuse(carteNeuve()); }
   catch (e) { casse('la vie du village', e); }
 }, 400);
 

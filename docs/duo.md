@@ -527,6 +527,47 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     temporaire, et demander a quelqu'un de rafraichir pour savoir si c'est son tour, c'est
     lui demander de deviner.
 
+## Les portes du bourg ne s'ouvraient pas EN LIGNE (6 octobre 2026)
+
+Antoine : « les zones de tp ne marchent pas, je ne peux pas sortir de la guilde
+rondoudou ». Il en sortait pourtant. C'est son ECRAN qui ne le suivait pas.
+
+**IL Y A DEUX BULLETINS, ET LA CARTE N'EST QUE DANS L'UN DES DEUX.** Le bulletin de tour
+(`event: tour`) porte ce qui bouge — acteurs, journal, sac, sol, argent ; le bulletin
+COMPLET (`event: etage`) porte en plus la **carte**, le decor du bourg (`villePaquet`), la
+mare, les pieges, les feux et la meteo. C'est toute la raison d'etre du decoupage : les
+murs font deux kilo-octets en base64, on ne les renvoie pas soixante fois par minute.
+
+**ET LA DECISION SE PRENAIT SUR LE SEUL ETAGE.** `apresTour` posait
+`neuf = P.e.etage !== etagePrecedent`. Au bourg, `e.etage` vaut **0 et ne bouge JAMAIS** —
+changer de lieu n'est pas changer d'etage. Franchir une porte reposait donc une carte
+neuve cote serveur (`djVilleVa` → `djVillePose`) et n'envoyait qu'un bulletin de tour :
+les ecrans recevaient les nouvelles positions **dessinees sur la piece d'avant**. On
+poussait vers la sortie, le personnage se tenait n'importe ou dans une guilde qu'on avait
+quittee, et rien ne disait pourquoi.
+
+**La question n'est pas « a-t-on change d'etage » mais « la carte a-t-elle change ».** Elle
+a deux reponses — l'etage (le donjon) et le LIEU (le bourg) —, et c'est `carteNeuve()` qui
+les pose toutes les deux en mettant les deux memoires a jour. **Deux appelants, et il faut
+les deux** : `/api/choix` (le pas qu'on vient de poser) et la boucle du village, qui fait
+partir le pas en ATTENTE (`djVilleDu` → `resout`) — un `diffuse(false)` code en dur dans
+la seconde laissait les ecrans sur la piece d'avant une fois sur deux, selon qui avait
+fait partir le tour.
+
+**CE QUE LE BANC MESURAIT, ET POURQUOI IL ETAIT VERT.** Il lisait `etat.lieu` dans le
+bulletin — un champ qui voyage a chaque tour et qui etait **deja juste**. Le serveur
+changeait bien de lieu ; c'est la raison pour laquelle le controle « on entre dans la
+guilde a trois » passait sur un jeu injouable. Le controle mesure desormais ce que le
+CLIENT a recu : la taille de la carte (place 23x15, guilde 17x11, ecrit dans les plans).
+Remettre la panne expres fait rendre `23x15` la ou l'on attend `17x11` — c'est la seule
+preuve qu'un controle d'affichage vaut quelque chose.
+
+**La regle, pour la prochaine fois** : tout ce qui est pose par `djVillePose` ou `djPose`
+voyage dans le bulletin COMPLET, donc tout ce qui les appelle doit faire partir un
+bulletin complet. Il y a deja une lecon jumelle trois sections plus haut — le decor du
+bourg oublie trois fois dans `etat()` — et c'est la meme maladie : le village a ete ajoute
+dans un salon qui ne connaissait que des etages.
+
 ## Un banc qui echoue une fois sur six, et ce n'est pas toi
 
 `un seul joueur ne fait pas avancer le monde` (`test/duo.js`, bloc « un tour part a
