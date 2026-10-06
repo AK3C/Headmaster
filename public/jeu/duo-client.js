@@ -897,7 +897,6 @@ function duoVise(cx, cy) {
 /* LA TROISIEME PLACE REGARDE SON PROPRE POKEMON, en vue pleine : l'ecran se coupe entre
  * les deux HEROS, et le renfort tient la recrue — il n'a pas de cote. L'accroche vit dans
  * `donjon-rendu.js` et rend `null` partout ailleurs. */
-function djVueSuit() { return DUO_PLACE === 3 ? duoMoi() : null; }
 
 /** Le heros de cette page. */
 function duoMoi() {

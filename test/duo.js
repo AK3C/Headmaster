@@ -1414,6 +1414,16 @@ function jsonAmont(chemin) {
        * numero de PANNEAU passe par `djPlaqueQui` — la plaque, le sac, le rangement. */
       ok('a la troisieme place, le second panneau montre GOINFREX',
         [page.djPlaqueQui(1), page.djPlaqueQui(2)], [1, 3]);
+      /* ET SON ECRAN SE COUPE COMME LES AUTRES (6 octobre 2026). Il ne se coupait jamais :
+       * `djVueSuit` lui rendait son propre Pokemon, et le rendu lui donnait alors une vue
+       * PLEINE dont il etait la SEULE source — donc un ecran d'un seul tenant, et la carte
+       * revelee seulement autour de lui pendant que les deux autres en decouvraient deux
+       * fenetres. Antoine : « l'ecran ne se split pas pour le j3 » et « il ne revele pas la
+       * map » : c'etait la meme ligne. L'accroche a ete supprimee — une seule regle de
+       * camera pour les trois ecrans —, et ce controle tient la suppression : tant qu'elle
+       * existe quelque part, le chemin special se remettra a vivre sa vie. */
+      ok('... et son ecran n a plus de chemin de camera special',
+        typeof page.djVueSuit, 'undefined');
       page.djSacOuvre(2);
       ok('... et le sac s ouvre a SON nom, pas a celui du joueur 2',
         page.DJ_SAC_QUI, 3);

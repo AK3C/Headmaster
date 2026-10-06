@@ -5074,6 +5074,49 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ctx.djFinEtage(e);
       ok('... et debout, elle ne sauve pas une equipe a terre', e.fini, 'perdu');
 
+      /* MAIS UN JOUEUR ASSIS A LA TROISIEME PLACE, LUI, COMPTE (6 octobre 2026). Le
+       * filtre etait `djHeros` — les sieges 1 et 2 — et le joueur 3 ne pouvait donc PAS
+       * valider un escalier : il se tenait sur les marches et rien ne se passait. Antoine :
+       * « le j3 […] ne peut pas valider un escalier ».
+       *
+       * Le critere n'est pas le NUMERO du siege mais « quelqu'un le tient-il »
+       * (`djJoues` / `djTenuMachine`), et c'est ce qui garde les deux controles ci-dessus
+       * vrais : la recrue de la MACHINE ne barre toujours pas les marches et ne sauve
+       * toujours pas une equipe tombee. */
+      {
+        const vraiTenu = ctx.djTenuParIA;
+        ctx.djTenuParIA = function (a) { return !(a && a.joueur >= 1 && a.joueur <= 3); };
+        hs.forEach((a) => { a.pv = a.pvMax; });
+        e.fini = ''; e.solde = ''; e.descend = false;
+        // LUI SUR LES MARCHES, les deux autres colles : c'est la regle de tout le monde.
+        d.x = e.escalier.x; d.y = e.escalier.y;
+        hs[0].x = e.escalier.x + 1; hs[0].y = e.escalier.y;
+        hs[1].x = e.escalier.x; hs[1].y = e.escalier.y + 1;
+        ctx.djFinEtage(e);
+        ok('un joueur assis a la place 3 valide l escalier',
+          'descend : ' + e.descend, e.descend === true);
+        // ET IL NE SE LAISSE PAS DISTANCER : un JOUEUR qu'on abandonne barre les marches,
+        // la ou une recrue de la machine est emmenee par `djPose`.
+        e.descend = false;
+        d.x = 2; d.y = 2;
+        hs[0].x = e.escalier.x; hs[0].y = e.escalier.y;
+        ctx.djFinEtage(e);
+        ok('... et on ne descend pas en le laissant derriere',
+          'descend : ' + e.descend, e.descend === false);
+        /* ET IL SAUVE L'EQUIPE : les deux premiers a terre, lui debout, la descente
+         * continue — il y a quelqu'un pour la jouer, ce qui etait tout l'argument du
+         * filtre d'origine. */
+        hs.forEach((a) => { a.pv = 0; });
+        d.pv = d.pvMax;
+        e.fini = ''; e.solde = '';
+        ctx.djFinEtage(e);
+        ok('... et debout, LUI sauve une equipe a terre',
+          'fini : « ' + e.fini + ' »', e.fini === '');
+        ctx.djTenuParIA = vraiTenu;
+        hs.forEach((a) => { a.pv = a.pvMax; });
+        e.fini = ''; e.solde = '';
+      }
+
       /* ET ELLE NE SE GARDE QU'EN BOUCLANT LE DONJON : c'est la le pari du crawler. */
       neuve();
       const bout = boite(5, 5);
@@ -7010,6 +7053,63 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'joueur 1 en ' + un.x + ',' + un.y + ' | coequipier en ' + deux.x + ',' + deux.y,
         un.x === 5 && deux.x === 6);
       ctx.DJ_SOLO = solo;
+
+      /* ET LA TROISIEME PLACE ECHANGE COMME LES DEUX AUTRES (6 octobre 2026). Le filtre
+       * etait `djHeros` + « exactement deux » : le joueur 3 ne pouvait se croiser avec
+       * personne, et dans un couloir d'une case il restait derriere. Antoine : « le j3 […]
+       * ne peut pas […] echanger sa place avec un des autres joueurs ».
+       *
+       * La regle du CONSENTEMENT ne bouge pas — les deux doivent viser la case de
+       * l'autre —, c'est la paire qui n'est plus imposee. On verifie les deux paires qui
+       * manquaient (1↔3 et 2↔3) et, surtout, que la recrue de la MACHINE reste dehors :
+       * un coequipier qui pousse le joueur hors de sa case lui prendrait la main. */
+      {
+        const trois = perso('fougere', 10, 'joueur', 3);
+        trois.recrue = true;
+        e4.acteurs.push(trois);
+        const vraiTenu = ctx.djTenuParIA;
+        const place3 = () => {
+          un.x = 5; un.y = 5; un.ax = 5; un.ay = 5;
+          deux.x = 9; deux.y = 9; deux.ax = 9; deux.ay = 9;   // loin, il ne gene pas
+          trois.x = 6; trois.y = 5; trois.ax = 6; trois.ay = 5;
+          un.choix = null; deux.choix = null; trois.choix = null;
+        };
+        ctx.DJ_SOLO = false;
+        // PERSONNE A LA PLACE 3 : c'est la machine, elle ne pousse pas le joueur.
+        place3();
+        un.choix = { t: 'pas', dx: 1, dy: 0 };
+        trois.choix = { t: 'pas', dx: -1, dy: 0 };
+        ctx.djEchange(e4);
+        ok('place 3 tenue par la machine : elle n echange pas',
+          'joueur 1 en ' + un.x + ',' + un.y + ' | place 3 en ' + trois.x + ',' + trois.y,
+          un.x === 5 && trois.x === 6);
+        // QUELQU'UN S'Y ASSIED : l'echange 1↔3 devient possible.
+        ctx.djTenuParIA = function (a) { return !(a && (a.joueur === 1 || a.joueur === 3)); };
+        place3();
+        un.choix = { t: 'pas', dx: 1, dy: 0 };
+        trois.choix = { t: 'pas', dx: -1, dy: 0 };
+        const f13 = ctx.djEchange(e4);
+        ok('... un joueur assis a la place 3 echange avec le joueur 1',
+          'echange ' + f13 + ' : j1 en ' + un.x + ',' + un.y
+            + ' | j3 en ' + trois.x + ',' + trois.y,
+          f13 === true && un.x === 6 && trois.x === 5);
+        // ET AVEC LE JOUEUR 2 AUSSI : ce n'est pas « la paire 1-3 », c'est n'importe
+        // quelle paire qui se vise.
+        ctx.djTenuParIA = function (a) { return !(a && a.joueur >= 1 && a.joueur <= 3); };
+        place3();
+        deux.x = 7; deux.y = 5; deux.ax = 7; deux.ay = 5;     // colle a la place 3
+        un.choix = { t: 'attend' };
+        deux.choix = { t: 'pas', dx: -1, dy: 0 };
+        trois.choix = { t: 'pas', dx: 1, dy: 0 };
+        const f23 = ctx.djEchange(e4);
+        ok('... et avec le joueur 2, sans que le joueur 1 ait rien a dire',
+          'echange ' + f23 + ' : j2 en ' + deux.x + ',' + deux.y
+            + ' | j3 en ' + trois.x + ',' + trois.y,
+          f23 === true && deux.x === 6 && trois.x === 7);
+        ctx.djTenuParIA = vraiTenu;
+        ctx.DJ_SOLO = solo;
+        e4.acteurs.pop();
+      }
     }
 
     /* ------------------- LE COEQUIPIER SAIT CONTOURNER, L ENNEMI NON ---

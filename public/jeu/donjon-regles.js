@@ -859,6 +859,29 @@ function djEquipe(e) {
 function djHeros(e) {
   return djEquipe(e).filter(function (a) { return a.joueur === 1 || a.joueur === 2; });
 }
+
+/**
+ * LES POKEMON QU'UNE PERSONNE TIENT — les deux heros, PLUS la troisieme place quand
+ * quelqu'un y est assis (6 octobre 2026).
+ *
+ * `djHeros` ne compte que les sieges 1 et 2, et c'est juste pour ce qu'elle sert : la
+ * CAMERA et la DIFFICULTE se calent sur la paire de depart (voir `djNiveauEquipe`, qui ne
+ * doit surtout pas compter une recrue arrivee au tiers du donjon — elle ferait baisser la
+ * moyenne, donc les ennemis, juste apres qu'on se soit renforce).
+ *
+ * MAIS ELLE SERVAIT AUSSI A DECIDER CE QU'UN JOUEUR A LE DROIT DE FAIRE, et la c'etait
+ * faux. Antoine : « le j3 a plein de possibilites en moins par rapport aux autres : il ne
+ * revele pas la map, ne peut pas valider un escalier, ni echanger sa place avec un des
+ * autres joueurs. » Les trois sortaient du meme filtre.
+ *
+ * Le critere n'est pas le NUMERO du siege, c'est de savoir si quelqu'un le tient —
+ * exactement la question que `djTenuMachine` pose deja. Une recrue que la machine mene ne
+ * valide pas un escalier et ne barre pas les marches (c'etait la raison du filtre
+ * d'origine, et elle reste vraie) ; un joueur assis a la place 3, si.
+ */
+function djJoues(e) {
+  return djEquipe(e).filter(function (a) { return !djTenuMachine(a); });
+}
 function djAllieIA(a) { return !!(a && a.recrue); }
 
 /* ================================================= LA TROISIEME PLACE ========
@@ -1149,23 +1172,47 @@ function djVoit(c, x0, y0, x1, y1) {
  * L'echange consomme les deux tours — c'est un deplacement, pas un tour gratuit.
  */
 function djEchange(e) {
-  /* LES DEUX HEROS, et eux seuls : avec une recrue debout, un filtre sur « tout notre
-   * cote » en rendait trois et l'echange se taisait — le couloir d'une case redevenait
-   * infranchissable des qu'on avait reveille quelqu'un. */
-  var js = djHeros(e).filter(function (a) { return a.pv > 0; });
-  if (js.length !== 2) return false;
-  var un = js[0], deux = js[1];
+  /* N'IMPORTE QUELLE PAIRE DE JOUEURS, et non les deux premiers (6 octobre 2026). Le
+   * filtre etait `djHeros` + « exactement deux », donc la troisieme place ne pouvait
+   * echanger avec personne : dans un couloir d'une case, le joueur 3 restait derriere
+   * sans rien pour se croiser. C'etait l'une des trois choses qu'il ne pouvait pas faire.
+   *
+   * LA REGLE DU CONSENTEMENT NE BOUGE PAS, et c'est elle qui compte : les DEUX doivent
+   * avoir choisi d'aller sur la case de l'autre. On cherche donc la premiere paire qui se
+   * vise mutuellement — a deux il n'y en a qu'une, a trois il y en a trois possibles, et
+   * deux paires ne peuvent pas se viser en meme temps sans qu'un des deux soit dans les
+   * deux (il ne peut viser qu'une case).
+   *
+   * La recrue menee par la machine reste dehors : un coequipier qui pousse le joueur hors
+   * de sa case lui prendrait la main. */
+  var js = djJoues(e).filter(function (a) { return a.pv > 0; });
+  if (js.length < 2) return false;
   var vers = function (a, b) {
     return a.choix && a.choix.t === 'pas'
       && a.x + a.choix.dx === b.x && a.y + a.choix.dy === b.y;
   };
-  // le chef se cherche DANS CET ETAGE et non par `djJoueur`, qui lit la partie en cours :
-  // le banc fait tourner des etats qui ne sont pas la partie globale.
-  var chef = (un.joueur === 1) ? un : (deux.joueur === 1 ? deux : null);
-  var veut = DJ_SOLO
-    ? (!!chef && vers(chef, chef === un ? deux : un))
-    : (vers(un, deux) && vers(deux, un));
-  if (!veut) return false;
+  var un = null, deux = null;
+  /* A UN JOUEUR, LE CHEF DECIDE SEUL : le second Pokemon est tenu par la machine, lui
+   * demander son accord reviendrait a le demander a personne. Il n'est donc PAS dans
+   * `djJoues` — on le cherche dans l'equipe entiere, et c'est le seul cas ou l'on echange
+   * avec quelqu'un qui n'a pas consenti.
+   *
+   * Le chef se cherche DANS CET ETAGE et non par `djJoueur`, qui lit la partie en cours :
+   * le banc fait tourner des etats qui ne sont pas la partie globale. */
+  if (DJ_SOLO) {
+    var chef = js.filter(function (a) { return a.joueur === 1; })[0];
+    var autres = djEquipe(e).filter(function (a) { return a.pv > 0 && a !== chef; });
+    for (var k = 0; k < autres.length && !un; k++) {
+      if (chef && vers(chef, autres[k])) { un = chef; deux = autres[k]; }
+    }
+  } else {
+    for (var i = 0; i < js.length && !un; i++) {
+      for (var j = i + 1; j < js.length; j++) {
+        if (vers(js[i], js[j]) && vers(js[j], js[i])) { un = js[i]; deux = js[j]; break; }
+      }
+    }
+  }
+  if (!un || !deux) return false;
   [un, deux].forEach(function (a) { a.ax = a.x; a.ay = a.y; a.at = Date.now(); });
   var tx = un.x, ty = un.y;
   un.x = deux.x; un.y = deux.y;
@@ -2142,11 +2189,13 @@ function djMeilleure(e, a, cible) {
 
 /** L'escalier : l'un DESSUS, l'autre COLLE. On descend en equipe ou pas du tout. */
 function djFinEtage(e) {
-  /* LES DEUX HEROS, PAS LA RECRUE. Elle ne sauve pas une equipe tombee — ce serait une
-   * descente qui continue sans personne pour la jouer — et elle ne barre pas les
-   * marches : `djPose` l'emmene a l'etage suivant ou qu'elle se trouve, comme le jeu
-   * d'origine emmene une equipe entiere. */
-  var joueurs = djHeros(e);
+  /* LES SIEGES QU'UNE PERSONNE TIENT, et non la paire de depart. La recrue menee par la
+   * MACHINE est toujours exclue, et pour les deux raisons d'origine : elle ne sauve pas
+   * une equipe tombee — ce serait une descente qui continue sans personne pour la jouer —
+   * et elle ne barre pas les marches, `djPose` l'emmenant a l'etage suivant ou qu'elle se
+   * trouve. Mais un JOUEUR assis a la troisieme place valide l'escalier comme les deux
+   * autres : il ne pouvait pas, et c'etait l'une des trois choses qu'il ne pouvait pas. */
+  var joueurs = djJoues(e);
   if (joueurs.every(function (a) { return a.pv <= 0; })) { e.fini = 'perdu'; djSolde(e, false); return; }
   // LE GARDIEN BARRE L'ESCALIER. Sans cela, l'etage du boss se contournait en marchant
   // droit vers les marches — et le donjon n'avait pas de fin, donc pas de palier gagne.
