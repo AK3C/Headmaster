@@ -723,25 +723,40 @@ function jsonAmont(chemin) {
         { k: 'joueur', joueur: 2, pv: 20, pvMax: 20, x: 22, y: 10, num: 891, moves: [], types: ['Fighting'], espece: 'kubfu', nom: 'Wushours', niveau: 5 },
       ],
     };
-    // Un tour du vrai cycle : le salon fabrique le bulletin, la page l'applique, l'ecran
-    // se dessine — et c'est le dessin qui decide de la coupure.
+    /* UN TOUR DU VRAI CYCLE : le salon fabrique le bulletin, la page l'applique, l'ecran
+     * se dessine — et c'est le DESSIN qui decide de ce qu'on voit. On lit ce qu'il a
+     * reellement pose (`DJ.vues`), et non un drapeau : c'est la seule description de
+     * l'image depuis le 6 octobre 2026, et c'est elle que la visee lit aussi. */
     const tourDe = (distance, complet) => {
       partie.acteurs[1].x = 10 + distance;
       page.duoApplique(DUO.etat(partie, !!complet), !!complet);
       page.djDessine();
-      return page.DJ.coupe;
+      return (page.DJ.vues || []).filter((v) => v.inc).length;
     };
 
     ok('le bulletin ne dit pas comment couper l ecran', 'coupe' in DUO.etat(partie, false), false);
-    ok('l ecran de l ami se coupe quand les heros s eloignent', tourDe(12, true), true);
-    // L'HYSTERESIS : il faut dix cases pour couper, mais on RESTE coupe jusqu'a huit —
-    // sinon l'ecran clignote des qu'on marche sur la limite. Elle vit dans la valeur
-    // precedente : le bulletin la remettait a zero a chaque tour, et l'ecran de l'ami
-    // revenait en vue unique la ou celui du joueur 1 restait separe.
-    ok('... et il RESTE coupe a neuf cases', tourDe(9), true);
-    ok('... et a huit', tourDe(8), true);
-    ok('... mais se recolle quand on se rejoint vraiment', tourDe(7), false);
-    ok('... et se recoupe si l on repart', tourDe(12), true);
+    /* L'ECRAN DE L'AMI NE SE COUPE PLUS : IL INCRUSTE (6 octobre 2026, demande d'Antoine
+     * apres maquettes). « Plutot que de separer l'ecran en 2 ou 3, le joueur voie toujours
+     * la vue de son personnage en plein ecran, mais si les autres partent trop loin on voie
+     * leur pov dans un petit rectangle a gauche au milieu ». La coupure redimensionnait
+     * TOUT : les cases passaient de 44 a 26 px et la carte se recomposait sous les yeux de
+     * celui qui n'avait pas bouge. */
+    ok('l allie qui s eloigne prend une incrustation, et l ecran NE SE COUPE PAS',
+      [tourDe(12, true), page.DJ.coupe], [1, false]);
+    /* ET MA VUE GARDE TOUTE LA LARGEUR, c'est-a-dire sa taille de case : c'est tout
+     * l'objet du changement. La premiere vue posee est la mienne, les incrustations
+     * suivent. */
+    ok('... et ma vue garde toute la largeur, donc son echelle',
+      [page.DJ.vues[0].inc, page.DJ.vues[0].x, page.DJ.vues.length], [undefined, 0, 2]);
+    /* L'HYSTERESIS EST LA MEME QU'AVANT, et pour la meme raison : il faut dix cases pour
+     * se separer, mais on RESTE separe jusqu'a huit — sinon l'incrustation apparait et
+     * disparait des qu'on marche sur la limite. Elle vit DANS LE MODULE (`DJ_LOIN`) et non
+     * sur la partie : le bulletin fabrique un `DJ` neuf a chaque tour, et tout ce qu'on y
+     * poserait serait perdu — c'est exactement ce qui arrivait a `DJ.coupe`. */
+    ok('... et elle reste a neuf cases', tourDe(9), 1);
+    ok('... et a huit', tourDe(8), 1);
+    ok('... mais elle se referme quand on se rejoint vraiment', tourDe(7), 0);
+    ok('... et revient si l on repart', tourDe(12), 1);
 
     /* ======================= LES SEPT GESTES D'UNE ATTAQUE ====================
      * Le jeu n'avait qu'UN effet pour ses 262 attaques. Ce qui se verifie ICI, et
@@ -1220,18 +1235,28 @@ function jsonAmont(chemin) {
       page.fetch = (u, o) => { envois.push(u); return Promise.reject(new Error('banc')); };
       page.DUO_PLACE = 1;
       page.DUO_PARTIE = true;
+      /* ON DESSINE AVANT DE VISER, et c'est une dependance nouvelle qu'il faut dire : la
+       * visee ne recalcule plus la camera, elle LIT celle du dernier dessin (`DJ.vues`).
+       * Dans l'app la question ne se pose pas — `djDessine` tourne a chaque image, donc
+       * bien avant le moindre doigt. Au banc, un `duoVise` sans dessin prealable ne
+       * trouverait aucune vue et ne partirait pas : le controle passerait au vert pour la
+       * mauvaise raison. */
+      page.djDessine();
       page.DJ.evo = { joueur: 1, nom1: 'Wushours', t0: Date.now() };
-      // On vise dans SA moitie : l'ecran est reste coupe des controles du dessus, et
-      // pointer chez l'autre est deja un geste qui ne part pas.
-      page.duoVise(100, 60);
+      /* ON VISE DANS SA VUE A SOI, et c'est devenu une precaution plus large : depuis le
+       * 6 octobre 2026, l'allie lointain a une INCRUSTATION posee a gauche, et un doigt
+       * qui tombe dessus ne joue rien — on ne commande pas son Pokemon depuis la fenetre
+       * d'un autre. Le point d'avant (100, 60) etait dans la moitie gauche, donc
+       * aujourd'hui sous l'incrustation : on tape franchement a droite. */
+      page.duoVise(600, 200);
       ok('le doigt ne joue pas pendant une evolution', envois.length, 0);
       page.DJ.evo = null;
       page.DJ.oubli = { joueur: 2, nom: 'Wushours', neuve: { nom: 'Surf' }, t0: Date.now() };
-      page.duoVise(100, 60);
+      page.duoVise(600, 200);
       ok('... ni tant qu une question attend une reponse', envois.length, 0);
       page.DJ.oubli = null;
       page.DUO_ENVOI = 0;
-      page.duoVise(100, 60);
+      page.duoVise(600, 200);
       ok('... mais il joue des que le monde repart', envois.length, 1);
 
       /* EN REVANCHE, TAPER L'ECRAN PASSE LA SCENE — et c'est la meme accroche qu'a
@@ -1537,10 +1562,13 @@ function jsonAmont(chemin) {
         ['dormeur', true, false, 3, true]);
       page.duoApplique(b, true);
       page.djDessine();
-      /* LA COUPURE SE DECIDE SUR LES DEUX HEROS. Elle se lisait sur « tous les joueurs
-       * vivants » et exigeait qu'il y en ait exactement deux : une recrue debout en
-       * faisait trois, et l'ecran ne se separait PLUS JAMAIS. */
-      ok('un troisieme dans l equipe ne recolle pas l ecran separe', page.DJ.coupe, true);
+      /* UNE RECRUE DEBOUT NE FAIT PAS DISPARAITRE L'INCRUSTATION DE L'ALLIE LOINTAIN.
+       * C'est la meme lecon qu'avec la coupure : elle se lisait sur « tous les joueurs
+       * vivants » et exigeait qu'il y en ait exactement deux, donc une recrue debout en
+       * faisait trois et l'ecran ne se separait PLUS JAMAIS. Ici c'est l'incrustation du
+       * joueur 2 — parti a douze cases — qui doit tenir. */
+      ok('un troisieme dans l equipe ne fait pas disparaitre l incrustation',
+        (page.DJ.vues || []).filter((v) => v.inc).length, 1);
       ok('... et les deux heros restent les deux heros',
         [page.djHeros(page.DJ).map((x) => x.joueur), page.djEquipe(page.DJ).length],
         [[1, 2], 3]);

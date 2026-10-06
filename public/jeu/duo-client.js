@@ -858,40 +858,14 @@ function duoVise(cx, cy) {
   var cv = $('#djVue');
   if (!DJ || !a || a.pv <= 0 || !cv || !cv.getBoundingClientRect) return;
   var r = cv.getBoundingClientRect();
-  var W = r.width, H = r.height;
-  var px = cx - r.left, py = cy - r.top;
-  var t, ox, oy;
-  if (!DJ.coupe) {
-    t = djTuileTaille(W, H, false);
-    /* LA VISEE SUIT LA MEME CAMERA QUE LE DESSIN, sans quoi on tape a cote. A la
-     * troisieme place elle est calee sur SON Pokemon (vue pleine, pas de moitie) ; aux
-     * deux autres, au milieu des deux heros, comme a l'arcade. */
-    if (DUO_PLACE === 3) {
-      ox = W / 2 - a.x * t - t / 2;
-      oy = H / 2 - a.y * t - t / 2;
-    } else {
-      var js = (DJ.acteurs || []).filter(function (k) { return k.k === 'joueur'; });
-      var b = js[1] && js[1].pv > 0 ? js[1] : js[0];
-      ox = W / 2 - ((js[0].x + b.x) / 2) * t - t / 2;
-      oy = H / 2 - ((js[0].y + b.y) / 2) * t - t / 2;
-    }
-  } else {
-    // ECRAN COUPE : chacun sa moitie, et on ne vise que dans la sienne. Pointer chez
-    // l'autre ferait partir son propre heros dans une direction tiree d'une camera qui
-    // n'est pas la sienne.
-    var lv = Math.floor(W / 2);
-    var mienne = DUO_PLACE === 1 ? px <= lv : px > lv;
-    if (DUO_PLACE === 3) mienne = true;   // elle n'a pas de moitie : tout l'ecran est a elle
-    if (!mienne) return;
-    t = djTuileTaille(W, H, true);
-    ox = (DUO_PLACE === 1 ? (lv - 1) / 2 : lv + 1 + (W - lv - 1) / 2) - a.x * t - t / 2;
-    oy = H / 2 - a.y * t - t / 2;
-  }
-  var hx = ox + a.x * t + t / 2, hy = oy + a.y * t + t / 2;
-  var vx = px - hx, vy = py - hy;
-  if (Math.abs(vx) < t * DJ_MORT && Math.abs(vy) < t * DJ_MORT) return duoEnvoie({ t: 'attend' });
-  var d = djDirVers(vx, vy);
-  duoEnvoie({ t: 'pas', dx: d[0], dy: d[1] });
+  /* LA CAMERA DU DOIGT EST CELLE DU DESSIN. Toute la formule vivait ici — taille de case,
+   * moitie gauche ou droite, centre entre les deux heros — et elle a menti trois fois :
+   * a trois colonnes (elle supposait deux moities), a la place 3 (elle a garde un jour la
+   * formule d'une vue pleine qu'on venait de retirer du dessin), et elle n'aurait eu aucun
+   * moyen d'eviter une incrustation posee par-dessus. `djDessine` note ce qu'il dessine,
+   * `djViseVers` le lit, et c'est tout. */
+  var c = djViseVers(a, cx - r.left, cy - r.top);
+  if (c) duoEnvoie(c);
 }
 
 /* LA TROISIEME PLACE REGARDE SON PROPRE POKEMON, en vue pleine : l'ecran se coupe entre
@@ -899,6 +873,12 @@ function duoVise(cx, cy) {
  * `donjon-rendu.js` et rend `null` partout ailleurs. */
 
 /** Le heros de cette page. */
+/* MON POKEMON, DU POINT DE VUE DE CET ECRAN. C'est elle qui fait basculer le rendu en
+ * « vue pleine + incrustations » : un ecran du salon appartient a UNE personne, donc sa
+ * vue lui appartient. L'arcade ne la redefinit pas — un seul ecran y sert deux joueurs,
+ * et elle y garde ses colonnes. */
+function djVueMoi() { return duoMoi(); }
+
 function duoMoi() {
   return (DJ && DJ.acteurs || []).filter(function (x) {
     return x.k === 'joueur' && x.joueur === DUO_PLACE;

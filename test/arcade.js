@@ -7624,6 +7624,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       createLinearGradient: () => ({ addColorStop() {} }), getImageData: () => ({ data: [] }),
       putImageData() {}, translate() {}, rotate() {}, setTransform() {}, measureText: () => ({ width: 0 }),
       fillText() {}, strokeText() {}, rect() {}, quadraticCurveTo() {}, bezierCurveTo() {},
+      // le cadre des incrustations s'en sert : un pinceau de banc doit savoir faire tout
+      // ce que le rendu demande, sinon c'est le banc qui casse et non le code.
+      strokeRect() {},
     };
     const cv = el('djVue');
     cv.clientWidth = 820; cv.clientHeight = 440;
@@ -7713,9 +7716,67 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           + ' · largeurs ' + vues.map((v) => v.w).join(','),
         vues.length === 3 && vues.every((v) => v.w > 200 && v.w < 290)
           && vues.map((v) => v.qui).sort().join('') === '123');
-      ok('... et la partie sait ou est la colonne de chacun, pour la scene d evolution',
-        JSON.stringify((ctx.DJ.cols || []).map((c) => c.js.join(''))),
-        (ctx.DJ.cols || []).length === 3);
+      ok('... et la partie sait ou est la vue de chacun, pour la scene d evolution',
+        JSON.stringify((ctx.DJ.vues || []).map((c) => (c.js || []).join(''))),
+        (ctx.DJ.vues || []).length === 3);
+
+      /* ------------------- ET QUAND L'ECRAN M'APPARTIENT : VUE PLEINE + INCRUSTATIONS
+       *
+       * Demande d'Antoine le 6 octobre 2026 : « plutot que de separer l'ecran en 2 ou 3,
+       * le joueur voie toujours la vue de son personnage en plein ecran, mais si les
+       * autres partent trop loin on voie leur pov dans un petit rectangle a gauche au
+       * milieu ». La coupure redimensionnait TOUT : les cases passaient de 44 a 26 px et
+       * la carte se recomposait sous les yeux de celui qui n'avait pas bouge.
+       *
+       * Ca ne vaut que la ou un ecran appartient a UNE personne (le salon) : l'arcade a un
+       * seul ecran pour deux joueurs, et c'est l'accroche `djVueMoi` qui tranche. On la
+       * pose ici pour mesurer le mode, puis on la rend. */
+      {
+        const vraiMoi = ctx.djVueMoi;
+        ctx.djVueMoi = function () { return un; };          // cet ecran est au joueur 1
+        // TOUS ENSEMBLE : personne n'est loin, donc aucune incrustation.
+        pose(un, c0.x, c0.y); pose(deux, c0.x + 1, c0.y); pose(trois, c0.x, c0.y + 1);
+        vues.length = 0;
+        ctx.djDessine();
+        ok('ecran a moi, tout le monde pres : une seule vue, pleine',
+          vues.length + ' vue(s) · ' + vues.map((v) => v.qui).join(' | '),
+          vues.length === 1 && vues[0].qui === '123');
+        ok('... et elle prend toute la largeur, donc l echelle ne bouge pas',
+          'x ' + vues[0].x + ' · largeur ' + vues[0].w,
+          vues[0].x === 0 && vues[0].w > 400);
+        // UN ALLIE PART LOIN : ma vue ne bouge pas, il prend une fenetre.
+        pose(deux, c0.x + 40, c0.y);
+        vues.length = 0;
+        ctx.djDessine();
+        ok('... un allie trop loin prend une INCRUSTATION, ma vue reste pleine',
+          vues.length + ' vue(s) · ' + vues.map((v) => v.qui + '@' + v.x + 'x' + v.w).join(' | '),
+          vues.length === 2 && vues[0].qui === '13' && vues[0].x === 0
+            && vues[1].qui === '2' && vues[1].w < vues[0].w / 3);
+        // (`ok` de ce banc-ci est `(titre, ce_qu_on_affiche, booleen)` — pas `(obtenu,
+        //  attendu)` comme celui du salon. La lecon est deja ecrite, elle se repaie vite.)
+        ok('... et l ecran ne se declare PAS coupe',
+          'coupe : ' + ctx.DJ.coupe, ctx.DJ.coupe === false);
+        // LES DEUX PARTENT : deux fenetres, empilees, de meme taille.
+        pose(trois, c0.x + 20, c0.y + 14);
+        vues.length = 0;
+        ctx.djDessine();
+        const incs = (ctx.DJ.vues || []).filter((v) => v.inc);
+        ok('... deux allies loin : deux fenetres empilees, de meme taille',
+          incs.map((v) => v.js.join('') + '@' + v.x + ',' + v.y).join(' | '),
+          incs.length === 2 && incs[0].x === incs[1].x && incs[0].w === incs[1].w
+            && incs[1].y > incs[0].y);
+        /* ET LE DOIGT NE JOUE PAS DEPUIS LA FENETRE D'UN AUTRE. C'est la raison d'etre de
+         * `DJ.vues` : la visee lit ce qui a ete DESSINE au lieu de refaire le calcul, donc
+         * elle sait qu'un point tombe dans une incrustation. */
+        const dedans = { x: incs[0].x + incs[0].w / 2, y: incs[0].y + incs[0].h / 2 };
+        ok('... un doigt sur une incrustation ne commande rien',
+          JSON.stringify(ctx.djViseVers(un, dedans.x, dedans.y)),
+          ctx.djViseVers(un, dedans.x, dedans.y) === null);
+        ok('... et le meme doigt dans MA vue commande',
+          JSON.stringify(ctx.djViseVers(un, vues[0].w - 30, 40)),
+          !!ctx.djViseVers(un, vues[0].w - 30, 40));
+        ctx.djVueMoi = vraiMoi;
+      }
 
       /* LA MACHINE NE PREND PAS DE COLONNE. Tenue par elle, la recrue suit le chef : lui
        * donner un ecran couperait la vue en deux pour un Pokemon qui ne decide de rien.

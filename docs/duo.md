@@ -527,6 +527,63 @@ A lire avant de toucher a `bin/duo.js`, `lib/duo.js`, `public/duo.html` ou
     temporaire, et demander a quelqu'un de rafraichir pour savoir si c'est son tour, c'est
     lui demander de deviner.
 
+## Chacun sa vue, et les lointains s'incrustent (6 octobre 2026)
+
+Demande d'Antoine, apres maquettes : « plutot que de separer l'ecran en 2 ou 3, le joueur
+voie toujours la vue de son personnage en plein ecran, mais si les autres partent trop loin
+on voie leur pov dans un petit rectangle a gauche au milieu, un rectangle par allie trop
+loin, les uns en dessous des autres ».
+
+**CE QUE LA COUPURE COUTAIT** : elle redimensionne TOUT. Des que quelqu'un s'eloigne, les
+cases passent de 44 a 26 px et la carte entiere se recompose sous les yeux de celui qui n'a
+pas bouge. L'incrustation se pose PAR-DESSUS : la vue principale ne change jamais d'echelle.
+
+**CA NE VAUT QUE DANS LE SALON**, et c'est l'accroche `djVueMoi` qui tranche : elle rend mon
+Pokemon dans `duo-client.js` et `null` partout ailleurs. L'arcade a **un seul ecran pour deux
+personnes** (stylet + clavier) — « ta vue en plein ecran » n'y veut rien dire, et donner le
+plein ecran au joueur 1 ferait jouer le joueur 2 dans une vignette. Elle garde donc ses
+colonnes, et les deux presentations cohabitent dans la meme fonction.
+
+### `DJ.vues` : la seule description de l'image
+
+C'est la piece centrale, et elle corrige un defaut qui a mordu trois fois. `djDessine` NOTE
+ce qu'il vient de dessiner — pour chaque vue : son rectangle, sa taille de case, sa camera,
+et les places qu'elle montre. Tout ce qui a besoin de savoir « ou est quoi a l'ecran » le
+LIT au lieu de refaire le calcul :
+
+- **la visee** (`djViseVers`, partagee par `djVise` et `duoVise`). Les deux ecrans
+  recopiaient la formule de la camera, chacun dans son coin, et supposaient « deux
+  moities » : a TROIS colonnes ils tapaient a cote, et la place 3 a garde pendant un jour
+  la formule d'une vue pleine qu'on venait de retirer du dessin. La camera du doigt est
+  maintenant celle du dessin **par construction** ;
+- **la scene d'evolution**, qui cherchait sa colonne dans `DJ.cols` — remplace, c'etait la
+  meme chose en moins complet. Elle ne se joue **jamais dans une incrustation** : onze
+  cases de large, c'est illisible, et c'est l'ecran de quelqu'un d'autre. Elle passe en
+  grand sur la vue pleine.
+
+**La visee depend donc d'un dessin prealable.** Dans l'app la question ne se pose pas
+(`djDessine` tourne a chaque image, bien avant le moindre doigt) ; au banc, un `duoVise`
+sans dessin ne trouve aucune vue et ne part pas — un controle qui l'oublie passe au vert
+pour la mauvaise raison.
+
+### Quatre details qui ne se devinent pas
+
+- **UN DOIGT SUR UNE INCRUSTATION NE COMMANDE RIEN.** On cherche la vue **du dessus vers le
+  dessous** (les incrustations sont posees apres, donc plus loin dans la liste) et l'on
+  verifie qu'elle montre MA place. On ne joue pas depuis la fenetre d'un autre.
+- **LES TOMBES ONT UNE FENETRE AUSSI**, et c'est le moment ou elle sert le plus : elle dit
+  s'il faut courir le chercher. La liste des colonnes ne garde que les debout (une colonne
+  sur un Pokemon couche n'a rien a montrer) ; les incrustations prennent les sieges tels
+  qu'ils sont, et affichent « A TERRE » par-dessus.
+- **L'HYSTERESIS VIT DANS LE MODULE** (`DJ_LOIN`), pas sur la partie. Dans le salon, `DJ`
+  est un objet NEUF a chaque bulletin (`DJ = e`) : tout ce qu'on y poserait serait perdu au
+  tour suivant — c'est exactement ce qui arrive a `DJ.coupe`, dont la protection
+  anti-clignotement ne survit pas d'un tour a l'autre. Une table indexee par place survit.
+- **LE CADRE PORTE QUATRE CHOSES, ET PAS UNE DE PLUS** : le nom a sa couleur (on se cherche
+  a la couleur dans ce jeu), la vie (la seule raison pour laquelle on regarde vraiment), la
+  direction et la distance. La fenetre dit ce qui lui arrive, la fleche dit ou il est —
+  l'ancienne boussole de bord disait l'inverse, et seulement ca.
+
 ## Les portes du bourg ne s'ouvraient pas EN LIGNE (6 octobre 2026)
 
 Antoine : « les zones de tp ne marchent pas, je ne peux pas sortir de la guilde

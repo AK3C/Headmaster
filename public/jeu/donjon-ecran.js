@@ -215,30 +215,12 @@ function djVise(cx, cy) {
   // pendant qu'on lit une fiche est un doigt qui a rate le panneau, pas un ordre.
   if (djMenuCouvre()) return;
   var r = cv.getBoundingClientRect();
-  var W = r.width, H = r.height;
-  var px = cx - r.left, py = cy - r.top;
-  var t, ox, oy;
-  if (!DJ.coupe) {
-    var js = DJ.acteurs.filter(function (k) { return k.k === 'joueur'; });
-    var b = js[1] && js[1].pv > 0 ? js[1] : a;
-    t = djTuileTaille(W, H, false);
-    ox = W / 2 - ((a.x + b.x) / 2) * t - t / 2;
-    oy = H / 2 - ((a.y + b.y) / 2) * t - t / 2;
-  } else {
-    var lv = Math.floor(W / 2);
-    if (px > lv) return;                       // la moitie droite appartient au joueur 2
-    t = djTuileTaille(W, H, true);
-    ox = (lv - 1) / 2 - a.x * t - t / 2;
-    oy = H / 2 - a.y * t - t / 2;
-  }
-  // le heros a l'ecran, et le vecteur qui va de lui a la pointe
-  var hx = ox + a.x * t + t / 2, hy = oy + a.y * t + t / 2;
-  var vx2 = px - hx, vy2 = py - hy;
-  if (Math.abs(vx2) < t * DJ_MORT && Math.abs(vy2) < t * DJ_MORT) {
-    return djChoisit(a, { t: 'attend' });
-  }
-  var d = djDirVers(vx2, vy2);
-  djChoisit(a, { t: 'pas', dx: d[0], dy: d[1] });
+  /* LA CAMERA DU DOIGT EST CELLE DU DESSIN, et on ne la recalcule plus : `djDessine` note
+   * ce qu'il vient de dessiner et `djViseVers` le lit. La formule etait recopiee ici et
+   * dans `duo-client.js`, et les deux supposaient « deux moities » — donc tapaient a cote
+   * des qu'il y avait trois colonnes. */
+  var c = djViseVers(a, cx - r.left, cy - r.top);
+  if (c) djChoisit(a, c);
 }
 
 /* -------------------------------------------------------------- ouvrir, fermer ---*/

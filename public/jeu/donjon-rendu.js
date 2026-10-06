@@ -205,6 +205,44 @@ function djTeinte(a) {
  * LE SEUIL EST CELUI DE `djSepare`, hysteresis comprise : c'est lui qui empeche l'ecran de
  * clignoter quand on marche sur la limite, et il n'y a aucune raison d'en avoir deux.
  */
+/* ====================== L'INCRUSTATION : SA VUE, SANS COUPER LA MIENNE ==========
+ *
+ * Demande d'Antoine le 6 octobre 2026, apres avoir vu les maquettes : « plutot que de
+ * separer l'ecran en 2 ou 3, le joueur voie toujours la vue de son personnage en plein
+ * ecran, mais si les autres partent trop loin on voie leur pov dans un petit rectangle a
+ * gauche au milieu, un rectangle par allie trop loin, les uns en dessous des autres ».
+ *
+ * CE QUE CA CORRIGE : la coupure redimensionne TOUT. Des que quelqu'un s'eloigne, les
+ * cases passent de 44 a 26 px et la carte entiere se recompose sous les yeux de celui qui
+ * n'a pas bouge. L'incrustation, elle, se pose PAR-DESSUS : la vue principale ne change
+ * jamais d'echelle.
+ *
+ * ELLE NE VAUT QUE LA OU UN ECRAN APPARTIENT A UN JOUEUR, donc dans le salon. L'arcade a
+ * un seul ecran pour DEUX personnes (stylet + clavier) : « ta vue en plein ecran » n'y veut
+ * rien dire, et donner le plein ecran au joueur 1 ferait jouer le joueur 2 dans une
+ * vignette. C'est l'accroche `djVueMoi` qui tranche — elle rend mon Pokemon dans le salon
+ * et `null` partout ailleurs, et l'arcade garde ses colonnes.
+ *
+ * (Il a existe une accroche voisine, `djVueSuit`, supprimee la veille : elle donnait a la
+ * place 3 une vue pleine dont elle etait la SEULE source — donc un ecran qui ne se coupait
+ * jamais ET qui ne revelait rien. Celle-ci fait l'inverse : la vue pleine garde pour
+ * sources tous les allies PROCHES, et ceux qui sont loin ont leur propre fenetre.)
+ */
+var DJ_INC_W = 11;        // ce que l'incrustation montre, en cases de large
+var DJ_INC_H = 7;         // ... et de haut
+var DJ_INC_PART = 0.26;   // au plus un quart de l'ecran : elle informe, elle ne joue pas
+var DJ_INC_MARGE = 12;    // du bord gauche, et entre deux incrustations
+
+/* QUI EST LOIN, D'UNE IMAGE A L'AUTRE. L'hysteresis de `djSepare` a besoin de savoir si
+ * l'on etait DEJA separe — sans quoi l'incrustation apparait et disparait a chaque pas sur
+ * la limite, ce qui est la faute que `DJ.coupe` evite deja pour la coupure.
+ *
+ * ELLE VIT DANS LE MODULE ET NON SUR LA PARTIE, et c'est deliberе : dans le salon, `DJ` est
+ * un objet NEUF a chaque bulletin (`DJ = e` dans `duo-client.js`), donc tout ce qu'on y
+ * poserait serait perdu au tour suivant — `DJ.coupe` en souffre deja. Une table indexee par
+ * numero de place survit, et c'est tout ce qu'on lui demande. */
+var DJ_LOIN = {};
+
 function djGroupes(l, demi, deja) {
   var g = (l || []).map(function (a) { return [a]; });
   var bouge = true;
@@ -299,44 +337,101 @@ function djDessine() {
   if (trois && typeof djTenuMachine === 'function' && djTenuMachine(trois)) trois = null;
   var regarde = vivants.slice();
   if (trois && trois.pv > 0 && regarde.indexOf(trois) < 0) regarde.push(trois);
-  var groupes = (regarde.length > 1)
-    ? djGroupes(regarde, Math.min(demi, DJ_SEUIL), DJ.coupe)
-    : [regarde.length ? regarde : js];
-  DJ.coupe = groupes.length > 1;
-  // CE QUE CHAQUE COLONNE OCCUPE, pose sur la partie : la scene d'evolution s'en sert
-  // pour tomber sur la colonne du Pokemon qui evolue, et non sur une moitie supposee.
-  DJ.cols = null;
+  var seuil = Math.min(demi, DJ_SEUIL);
+  /* CE QUE L'ON VIENT DE DESSINER, et ou. Posee sur la partie a chaque image, cette liste
+   * est la SEULE verite de la camera : la visee (`djVise`, `duoVise`) et la scene
+   * d'evolution la lisent au lieu de refaire le calcul dans leur coin. C'est ce qui
+   * manquait — les deux visees recopiaient la formule et supposaient « deux moities »,
+   * donc tapaient a cote des qu'il y avait trois colonnes ou une vue pleine. */
+  DJ.vues = [];
 
-  if (groupes.length <= 1) {
-    // LA CAMERA SUIT LE PAS, PAS LA CASE. `djOu` rend la position interpolee : sans
-    // elle, le decor sautait d'une case a l'autre sous un personnage qui, lui, glissait.
-    var c0 = djGroupeCentre(groupes[0].length ? groupes[0] : js);
-    djVueRend(g, 0, 0, W, H, c0[0], c0[1], tPlein, groupes[0].length ? groupes[0] : js);
-  } else {
-    /* UNE COLONNE PAR GROUPE. Chacune est plus etroite que l'ecran, donc c'est la LARGEUR
-     * qui redevient la contrainte — meme fonction que la vue pleine, c'est tout
-     * l'interet. */
+  /* MOI, SI CET ECRAN EST LE MIEN. Il faut qu'il soit des NOTRES : un `djVueMoi` qui
+   * rendrait un Pokemon absent de la partie nous ferait dessiner une vue centree sur
+   * personne. */
+  var moi = (typeof djVueMoi === 'function') ? djVueMoi() : null;
+  if (!moi || moi.pv <= 0 || js.concat(trois ? [trois] : []).indexOf(moi) < 0) moi = null;
+
+  if (moi) {
+    /* ---------------------------------- VUE PLEINE + INCRUSTATIONS (le salon) ----
+     * Ma vue prend tout l'ecran et ne change JAMAIS d'echelle. Les allies assez proches
+     * pour y tenir l'eclairent avec moi ; ceux qui sont trop loin ont leur fenetre. */
+    var proches = [moi], loin = [];
+    var om = djOu(moi);
+    /* LES TOMBES COMPTENT AUSSI, et c'est le moment ou l'incrustation sert le plus : elle
+     * dit s'il faut courir le chercher. `regarde` ne garde que les debout — elle sert aux
+     * COLONNES, ou une fenetre sur un Pokemon couche n'aurait rien a montrer. Ici on prend
+     * les sieges tels qu'ils sont. */
+    js.concat(trois ? [trois] : []).forEach(function (a) {
+      if (a === moi) return;
+      var oa = djOu(a);
+      if (djSepare(om[0], om[1], oa[0], oa[1], seuil, !!DJ_LOIN[a.joueur])) {
+        DJ_LOIN[a.joueur] = 1; loin.push(a);
+      } else { DJ_LOIN[a.joueur] = 0; proches.push(a); }
+    });
+    DJ.coupe = false;
+    djVueRend(g, 0, 0, W, H, om[0], om[1], tPlein, proches);
+    DJ.vues.push({ x: 0, y: 0, w: W, h: H, t: tPlein, cx: om[0], cy: om[1],
+      js: proches.map(function (a) { return a.joueur; }) });
+
+    if (loin.length) {
+      /* LA TAILLE SE DECIDE EN CASES, pas en pourcentage : ce qu'on veut savoir d'un allie
+       * se compte en cases autour de lui, et deux incrustations de tailles differentes se
+       * compareraient mal. Le pourcentage ne sert que de PLAFOND, pour qu'elles ne mangent
+       * pas l'ecran sur une fenetre etroite. */
+      var ti = Math.max(9, Math.floor(Math.min(tPlein * 0.44,
+        (W * DJ_INC_PART) / DJ_INC_W, (H * 0.62) / (loin.length * DJ_INC_H))));
+      var iw = DJ_INC_W * ti, ih = DJ_INC_H * ti;
+      var total = loin.length * ih + (loin.length - 1) * DJ_INC_MARGE;
+      var iy = Math.round((H - total) / 2);        // centrees verticalement, empilees
+      loin.forEach(function (a, k) {
+        var y = iy + k * (ih + DJ_INC_MARGE);
+        var oa = djOu(a);
+        djVueRend(g, DJ_INC_MARGE, y, iw, ih, oa[0], oa[1], ti, [a]);
+        djIncCadre(g, DJ_INC_MARGE, y, iw, ih, a, moi);
+        DJ.vues.push({ x: DJ_INC_MARGE, y: y, w: iw, h: ih, t: ti, cx: oa[0], cy: oa[1],
+          js: [a.joueur], inc: true });
+      });
+    }
+  } else if (regarde.length > 1 && djGroupes(regarde, seuil, DJ.coupe).length > 1) {
+    /* ---------------------------------- UNE COLONNE PAR GROUPE (l'arcade) --------
+     * Chacune est plus etroite que l'ecran, donc c'est la LARGEUR qui redevient la
+     * contrainte — meme fonction que la vue pleine, c'est tout l'interet. */
+    var groupes = djGroupes(regarde, seuil, DJ.coupe);
+    DJ.coupe = true;
     var n = groupes.length;
     var t2 = djTuileTaille(W, H, n);
     var larg = Math.floor(W / n);
-    DJ.cols = [];
     groupes.forEach(function (q, i) {
       var x0 = i * larg + (i ? 1 : 0);
-      var fin = (i === n - 1) ? W : (i + 1) * larg - 1;
-      var w = Math.max(1, fin - x0);
+      var fin2 = (i === n - 1) ? W : (i + 1) * larg - 1;
+      var w = Math.max(1, fin2 - x0);
       var c = djGroupeCentre(q);
       /* L'« ABSENT » EST CELUI QUE LA FLECHE DU BORD DESIGNE : quelqu'un des NOTRES qu'on
        * ne voit pas d'ici. On prend le premier du groupe voisin — a deux c'est exactement
        * ce que faisait l'ancien code (l'autre heros), a trois c'est au moins quelqu'un. */
       var voisin = groupes[(i + 1) % n][0];
       djVueRend(g, x0, 0, w, H, c[0], c[1], t2, q, voisin);
-      DJ.cols.push({ x: x0, w: w, js: q.map(function (a) { return a.joueur; }) });
+      DJ.vues.push({ x: x0, y: 0, w: w, h: H, t: t2, cx: c[0], cy: c[1],
+        js: q.map(function (a) { return a.joueur; }) });
       if (i < n - 1) {
         g.fillStyle = '#1e2a3a';
         g.fillRect((i + 1) * larg - 1, 0, 2, H);
       }
     });
+  } else {
+    // LA CAMERA SUIT LE PAS, PAS LA CASE. `djOu` rend la position interpolee : sans
+    // elle, le decor sautait d'une case a l'autre sous un personnage qui, lui, glissait.
+    var seuls = regarde.length ? regarde : js;
+    DJ.coupe = false;
+    var c0 = djGroupeCentre(seuls);
+    djVueRend(g, 0, 0, W, H, c0[0], c0[1], tPlein, seuls);
+    DJ.vues.push({ x: 0, y: 0, w: W, h: H, t: tPlein, cx: c0[0], cy: c0[1],
+      js: seuls.map(function (a) { return a.joueur; }) });
   }
+  /* `DJ.cols` A ETE REMPLACE PAR `DJ.vues` : c'etait la meme chose en moins complet (x et
+   * largeur seulement), et deux descriptions de la meme image finissent par se contredire.
+   * La scene d'evolution lit la liste neuve. */
+
   djPasseFinale(g, cv, W, H, djPalette(DJ));
   // LA SCENE D'EVOLUTION PAR-DESSUS TOUT, et apres la passe finale : elle a ses propres
   // couleurs (le blanc du flash n'a pas a passer par l'etalonnage du biome, qui le
@@ -366,6 +461,12 @@ function djDessine() {
 
 /** Par defaut tout est jouable et rien ne part : chaque ecran redefinit ces deux-la. */
 function djTenuParIA() { return false; }
+
+/** MON POKEMON, DU POINT DE VUE DE CET ECRAN-CI — ou `null` quand l'ecran n'appartient a
+ *  personne en particulier. Le salon la redefinit (`duo-client.js`) ; l'arcade non, parce
+ *  qu'un seul ecran y sert DEUX joueurs. C'est elle, et elle seule, qui decide entre la
+ *  vue pleine + incrustations et les colonnes. */
+function djVueMoi() { return null; }
 function djPoseChoix() {}
 
 /** DE QUI CET ECRAN SUIT-IL LE PAS ? `null` = les deux heros, comme a l'arcade — c'est la
@@ -4866,21 +4967,22 @@ function djEvoRend(g, W, H) {
   /* SUR LA MOITIE DU CONCERNE, ecran coupe : c'est SON Pokemon qui evolue, et l'autre
    * joueur continue de voir son propre bout de donjon s'assombrir a cote. Une scene
    * posee sur toute la largeur recouvrirait les deux. */
+  /* LA VUE DU CONCERNE, telle que `djDessine` vient de la poser (`e.vues`). On la LIT au
+   * lieu de supposer deux moities : a trois colonnes, la scene tombait a cheval sur deux
+   * ecrans dont aucun n'etait le bon.
+   *
+   * ET JAMAIS DANS UNE INCRUSTATION. Une ceremonie dans une fenetre de onze cases est
+   * illisible, et c'est l'ecran de quelqu'un d'autre qu'elle couvrirait a moitie : si
+   * celui qui evolue n'a qu'une incrustation ici, la scene se joue en GRAND, sur la vue
+   * pleine — c'est mon ecran, et un Pokemon de l'equipe qui evolue est un evenement de
+   * l'equipe. */
   var x0 = 0, larg = W;
-  if (e.coupe) {
-    /* LA COLONNE DU CONCERNE, et il y en a parfois TROIS depuis que le renfort a la
-     * sienne. On la lit sur le decoupage que `djDessine` vient de poser (`e.cols`) au
-     * lieu de supposer deux moities : a trois colonnes, la scene tombait a cheval sur
-     * deux ecrans dont aucun n'etait le bon. */
-    var col = (e.cols || []).filter(function (c) {
-      return (c.js || []).indexOf(evo.joueur) >= 0;
+  var vues = (e.vues || []).filter(function (v) { return !v.inc; });
+  if (vues.length > 1) {
+    var col = vues.filter(function (v) {
+      return (v.js || []).indexOf(evo.joueur) >= 0;
     })[0];
-    if (col) { x0 = col.x; larg = col.w; } else {
-      var lv = Math.floor(W / 2);
-      var js = djHeros(e);
-      var second = js[1] && js[1].joueur === evo.joueur;
-      if (second) { x0 = lv + 1; larg = W - lv - 1; } else { larg = lv - 1; }
-    }
+    if (col) { x0 = col.x; larg = col.w; }
   }
   var cx = x0 + larg / 2, cy = H / 2;
   /* LE RAYON SE MESURE SUR LE PLUS PETIT COTE, et il reste DEDANS : la fenetre de
@@ -5415,6 +5517,118 @@ function djPastille(g, a, px, py, t) {
 }
 
 /** La fleche du bord : ou est l'autre, et a combien de cases. */
+/**
+ * OU VA LE DOIGT, SELON CE QU'ON VIENT DE DESSINER.
+ *
+ * LES DEUX ECRANS RECOPIAIENT LA FORMULE DE LA CAMERA, chacun dans son coin
+ * (`djVise` a l'arcade, `duoVise` au salon) : taille de case, moitie gauche ou droite,
+ * centre entre les deux heros. Trois conséquences, et toutes ont mordu :
+ *   — a TROIS colonnes, les deux visees supposaient encore « deux moities » et tapaient
+ *     a cote ;
+ *   — la place 3 a garde pendant un jour la formule d'une vue pleine qui n'existait plus,
+ *     parce qu'on avait change le dessin sans changer la visee ;
+ *   — et une incrustation posee par-dessus la vue n'aurait eu aucun moyen d'etre evitee.
+ *
+ * On ne recalcule donc plus rien : `djDessine` note ce qu'il a dessine (`DJ.vues`), et
+ * c'est cette liste qu'on lit. La camera du doigt est la camera du dessin, par
+ * construction — c'est la seule facon que ce soit vrai.
+ *
+ * ON CHERCHE DU DESSUS VERS LE DESSOUS : les incrustations sont posees APRES la vue
+ * pleine, donc plus loin dans la liste. Un doigt sur une incrustation tombe sur elle, et
+ * comme ce n'est pas ma vue, rien ne part — on ne joue pas depuis la fenetre d'un autre.
+ *
+ * Rend le choix a poser, ou `null` quand le doigt n'a rien a dire d'ici.
+ */
+function djViseVers(a, px, py) {
+  if (!a || a.pv <= 0 || !DJ || !DJ.vues || !DJ.vues.length) return null;
+  var v = null;
+  for (var i = DJ.vues.length - 1; i >= 0 && !v; i--) {
+    var q = DJ.vues[i];
+    if (px >= q.x && px < q.x + q.w && py >= q.y && py < q.y + q.h) v = q;
+  }
+  if (!v || (v.js || []).indexOf(a.joueur) < 0) return null;
+  var ox = v.x + v.w / 2 - v.cx * v.t - v.t / 2;
+  var oy = v.y + v.h / 2 - v.cy * v.t - v.t / 2;
+  // LA POSITION INTERPOLEE, comme la camera : pendant un glissement, la case et le
+  // personnage ne sont pas au meme endroit, et c'est le personnage qu'on vise.
+  var ou = djOu(a);
+  var hx = ox + ou[0] * v.t + v.t / 2, hy = oy + ou[1] * v.t + v.t / 2;
+  var dx = px - hx, dy = py - hy;
+  if (Math.abs(dx) < v.t * DJ_MORT && Math.abs(dy) < v.t * DJ_MORT) return { t: 'attend' };
+  var d = djDirVers(dx, dy);
+  return { t: 'pas', dx: d[0], dy: d[1] };
+}
+
+/**
+ * LE CADRE D'UNE INCRUSTATION : ce qui fait qu'elle se lit comme une fenetre sur quelqu'un
+ * d'autre et non comme un morceau de la carte.
+ *
+ * QUATRE CHOSES, ET PAS UNE DE PLUS. Le NOM (a sa couleur, celle de son anneau : on se
+ * cherche a la couleur dans ce jeu), sa VIE (c'est la seule raison pour laquelle on
+ * regarde vraiment), et la DIRECTION + la DISTANCE — parce que la fenetre dit ce qui lui
+ * arrive mais pas ou il est, et que l'ancienne fleche de bord (`djBoussole`) disait ou il
+ * est sans dire ce qui lui arrive. Les deux ensemble, sur le meme cadre.
+ *
+ * ET UN LISERE OPAQUE : posee sur un donjon noir, une fenetre sans bord se lit comme un
+ * trou dans la carte.
+ */
+function djIncCadre(g, x, y, w, h, a, moi) {
+  var col = djTeinte(a);
+  g.save();
+  // le liseré : deux traits, le clair par-dessus le sombre, comme les boites de l'app
+  g.lineWidth = 2;
+  g.strokeStyle = '#05080e';
+  g.strokeRect(x - 1.5, y - 1.5, w + 3, h + 3);
+  g.strokeStyle = col;
+  g.globalAlpha = 0.85;
+  g.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+  g.globalAlpha = 1;
+
+  // le bandeau du nom, en haut, sur un fond qui le detache du decor
+  var hb = Math.max(13, Math.round(h * 0.17));
+  g.fillStyle = 'rgba(5,8,14,.86)';
+  g.fillRect(x, y, w, hb);
+  g.fillStyle = col;
+  g.font = '800 ' + Math.max(8, Math.round(hb * 0.58)) + 'px ui-monospace,monospace';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText((a.nom || '').toUpperCase().slice(0, 12), x + 5, y + hb / 2);
+
+  /* LA DIRECTION ET LA DISTANCE, a droite du meme bandeau. La distance est celle qui
+   * decide si l'on peut encore se rejoindre, donc elle se lit en CASES — le meme chiffre
+   * que la boussole donnait. */
+  if (moi) {
+    var dx = a.x - moi.x, dy = a.y - moi.y;
+    var d = Math.max(Math.abs(dx), Math.abs(dy));
+    var fl = ['↖', '↑', '↗', '←', '', '→', '↙', '↓', '↘'][
+      (Math.sign(dy) + 1) * 3 + (Math.sign(dx) + 1)];
+    g.fillStyle = '#8593a8';
+    g.textAlign = 'right';
+    g.fillText(fl + ' ' + d, x + w - 5, y + hb / 2);
+  }
+
+  // LA VIE, EN BAS, SUR TOUTE LA LARGEUR : c'est la chose qu'on cherche des yeux.
+  var hv = Math.max(3, Math.round(h * 0.045));
+  var part = Math.max(0, Math.min(1, a.pvMax ? a.pv / a.pvMax : 0));
+  g.fillStyle = '#121a26';
+  g.fillRect(x, y + h - hv, w, hv);
+  g.fillStyle = part > 0.5 ? '#3fb950' : (part > 0.22 ? '#d29922' : '#c0433a');
+  g.fillRect(x, y + h - hv, w * part, hv);
+
+  /* A TERRE, ON LE DIT EN TOUTES LETTRES ET L'ON ETEINT LA FENETRE. C'est le moment ou
+   * l'incrustation sert le plus — elle dit s'il faut courir le chercher — et un Pokemon
+   * couche se distingue mal d'un Pokemon debout a cette taille. */
+  if (a.pv <= 0) {
+    g.fillStyle = 'rgba(5,8,14,.62)';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = '#c0433a';
+    g.font = '800 ' + Math.max(10, Math.round(h * 0.16)) + 'px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.fillText('À TERRE', x + w / 2, y + h / 2);
+  }
+  g.restore();
+}
+
 function djBoussole(g, vx, vy, vw, vh, moi, autre) {
   if (!moi || !autre) return;
   var dx = autre.x - moi.x, dy = autre.y - moi.y;
