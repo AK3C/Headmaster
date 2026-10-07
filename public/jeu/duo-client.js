@@ -266,7 +266,7 @@ function duoApplique(b, complet) {
   // LE RYTHME ARRIVE EN TEMPS RESTANT, pas en heure de depart : les deux horloges ne
   // sont pas a la meme heure, et une minute d'ecart aurait rempli la jauge d'un coup.
   // On la recale donc sur NOTRE horloge a chaque bulletin.
-  if (b.sauve) { DUO_SAUVE = b.sauve; duoPalierRend(); }
+  if (b.sauve) duoSauveRecoit(b.sauve);
   if (typeof b.live === 'boolean') DUO_LIVE = b.live;
   DUO_DELAI = b.delai || 0;
   // La duree REELLE du dernier tour : le battement n'est qu'un plafond, et quand les
@@ -449,6 +449,42 @@ function djBullePoseVise(joueur, i) {
  */
 function djHubSauve() { return DUO_SAUVE || null; }
 
+var DUO_SAUVE_SRC = '';   // la signature de la sauvegarde deja dessinee
+
+/**
+ * LA SAUVEGARDE ARRIVE, ET LES COMPTOIRS LA LISENT.
+ *
+ * Elle etait posee dans `DUO_SAUVE` et plus rien ne bougeait : la rangee du hub et la
+ * fenetre du comptoir continuaient d'afficher celle d'avant. Le symptome, signale le
+ * 7 octobre 2026 : « les boutons dans les commerces sur la place et sur le tableau des
+ * missions ne font rien ». Ils faisaient tout — le VPS rangeait l'objet, prenait la
+ * mission, debitait l'argent — mais l'ecran montrait l'etat d'avant le clic, et c'est
+ * indistinguable d'un bouton mort.
+ *
+ * ON NE REDESSINE QUE SI ELLE A CHANGE, et c'est la precaution qui compte : au bourg le
+ * salon diffuse toutes les 400 ms, et reconstruire les boutons a ce rythme les rendrait
+ * intapables — un bouton rebati sous le doigt n'attrape pas le clic. C'est la meme lecon
+ * que la signature de `djVilleSuit`, payee une premiere fois sur `t0`. Une sauvegarde ne
+ * change que lorsqu'on agit dessus : la comparaison suffit, et elle est franche.
+ */
+function duoSauveRecoit(sv) {
+  if (!sv) return;
+  DUO_SAUVE = sv;
+  duoPalierRend();
+  var sig = '';
+  try { sig = JSON.stringify(sv); } catch (e) { sig = ''; }
+  if (sig && sig === DUO_SAUVE_SRC) return;
+  if (typeof djHubRend === 'function') djHubRend();
+  if (typeof djVilleOuvert === 'function' && djVilleOuvert()
+    && typeof djVilleRend === 'function') djVilleRend();
+  /* LA SIGNATURE S'APPOSE APRES LE DESSIN, et ce n'est pas un detail : les comptoirs
+   * COMPLETENT la sauvegarde qu'ils lisent — la poste y pose une boite aux lettres vide
+   * si elle n'en trouve pas. Prise avant, la signature ne collait donc jamais avec celle
+   * du bulletin suivant, et le panneau se reconstruisait a chaque battement : les boutons
+   * redevenaient intapables, la panne qu'on vient de corriger, a l'envers. */
+  try { DUO_SAUVE_SRC = JSON.stringify(sv); } catch (e) { DUO_SAUVE_SRC = sig; }
+}
+
 function djVilleAMoi(c) { return !!c && +c.joueur === +DUO_PLACE; }
 
 function djVilleGeste(d) {
@@ -457,6 +493,16 @@ function djVilleGeste(d) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(Object.assign({ j: DUO_PLACE }, d)),
+  }).then(function (r) { return r.json(); }).then(function (r) {
+    /* LE MOT DU COMPTOIR, ET LUI SEUL. A l'arcade `djHubFait` le pose en meme temps
+     * qu'il ecrit ; ici il revient de la route, parce que c'est la-bas que la regle a
+     * tourne. Sans lui, un refus — sac plein, pas assez d'argent — ne laissait AUCUNE
+     * trace a l'ecran. L'etat, lui, n'est pas applique ici : il arrive par le bulletin
+     * complet, sinon la copie locale divergerait le temps d'un aller-retour. */
+    if (!r || typeof DJ_VILLE_DIT === 'undefined') return;
+    DJ_VILLE_DIT = r.dit || '';
+    if (typeof djVilleOuvert === 'function' && djVilleOuvert()
+      && typeof djVilleRend === 'function') djVilleRend();
   }).catch(function () {});
 }
 
@@ -1173,7 +1219,7 @@ function duoBranche() {
   DUO_FLUX.addEventListener('bonjour', function (m) {
     var d = JSON.parse(m.data || '{}');
     if (typeof d.live === 'boolean') { DUO_LIVE = d.live; duoMenuMaj(); }
-    if (d.sauve) { DUO_SAUVE = d.sauve; duoPalierRend(); duoRemplit(); }
+    if (d.sauve) { duoSauveRecoit(d.sauve); duoRemplit(); }
     if (!d.partie) {
       DUO_PARTIE = false;
       if (DUO_PLACE === 1) {

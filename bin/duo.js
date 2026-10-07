@@ -841,15 +841,24 @@ async function route(req, res) {
         }
         return envoieJson(res, 200, { ok: true, saute: true });
       }
-      if (DUO.hub(P.ctx, P.e, P.sauve, j, d)) {
+      const r = DUO.hub(P.ctx, P.e, P.sauve, j, d);
+      if (r.ok) {
         DUO.sauveEcrit(SAUVE, P.sauve);
-        diffuse(false);
+        /* ET UN BULLETIN COMPLET, c'est tout le bug (7 octobre 2026). Le comptoir ouvert
+         * LIT la sauvegarde — `djHubSauve()` chez l'ami rend le resume du bulletin — et
+         * seul le bulletin COMPLET porte `sauve`. Avec `diffuse(false)`, RANGER rangeait
+         * vraiment l'objet sur le VPS et le panneau continuait de l'afficher dans le
+         * sac : « les boutons dans les commerces ne font rien ». Un geste de comptoir est
+         * rare (on ne range pas trente fois par seconde), le bulletin complet est donc
+         * sans effet sur le rythme. */
+        diffuse(true);
       } else diffuse(false);
+      // ET LE MOT DU COMPTOIR REMONTE : un refus doit se LIRE sur l'ecran qui a tape.
+      return envoieJson(res, 200, { ok: r.ok, dit: r.dit });
     } catch (e) {
       const rendue = casse('le bourg', e);
       return envoieJson(res, rendue ? 500 : 200, rendue ? { error: 'la partie a casse' } : { ok: true, saute: true });
     }
-    return envoieJson(res, 200, { ok: true });
   }
 
 

@@ -1746,6 +1746,56 @@ function jsonAmont(chemin) {
        * par la meme mecanique que tout le reste, sans une condition ecrite nulle part. */
       ok('... et le bouton « changer d equipe » n existe pas chez l ami',
         typeof page.djVilleEquipe, 'undefined');
+
+      /* ==================== LE COMPTOIR OUVERT SUIT LA SAUVEGARDE ================
+       * « Les boutons dans les commerces sur la place et sur le tableau des missions
+       * buggent, genre le ranger ou choisir mission, ils ne font rien » (7 octobre 2026).
+       * Ils faisaient tout : le VPS rangeait l'objet, prenait la mission, debitait
+       * l'argent. C'est l'ECRAN qui ne suivait pas — la sauvegarde neuve etait posee dans
+       * `DUO_SAUVE` et aucune main ne redessinait le panneau ouvert. Un panneau qui montre
+       * l'etat d'avant le clic est indistinguable d'un bouton mort.
+       *
+       * ON MESURE LE REDESSIN, pas un drapeau : on glisse un temoin dans le panneau et
+       * l'on regarde s'il est balaye. C'est la lecon des portes du bourg — un controle qui
+       * lit la variable que le code vient d'ecrire passe au vert sur un jeu injouable. */
+      const avecOran = { palier: 3, premier: 7, dernier: 11, combien: 2, equipe: {},
+        argent: 820, sac: [{ t: 'oran' }], stock: [], missions: [], descentes: 0 };
+      page.djVilleOuvre('stock');
+      const temoin = () => { els['#djVilleC'].appendChild({ className: 'temoin', kids: [] }); };
+      const reste = () => (els['#djVilleC'].kids || []).some((k) => k.className === 'temoin');
+      // le premier bulletin est forcement neuf : il amorce la signature
+      page.duoSauveRecoit(avecOran);
+
+      temoin();
+      page.duoSauveRecoit(avecOran);
+      ok('une sauvegarde INCHANGEE ne reconstruit pas le comptoir', reste(), true);
+      /* ET C'EST LA PRECAUTION QUI COMPTE : au bourg le salon diffuse toutes les 400 ms.
+       * Redessiner a chaque bulletin rebatirait les boutons sous le doigt, et un bouton
+       * rebati n'attrape pas le clic — la panne qu'on vient de corriger, a l'envers. */
+      temoin();
+      page.duoSauveRecoit({ palier: 3, premier: 7, dernier: 11, combien: 2, equipe: {},
+        argent: 820, sac: [], stock: [{ t: 'oran' }], missions: [], descentes: 0 });
+      ok('... mais la baie qui passe au stockage le redessine', reste(), false);
+      ok('... et c est bien le SAC VIDE qui s affiche maintenant',
+        (els['#djVilleC'].textContent || '').indexOf('le sac est vide') >= 0, true);
+
+      /* LE MOT DU COMPTOIR REVIENT DE LA ROUTE, parce que c'est la-bas que la regle a
+       * tourne. A l'arcade `djHubFait` le pose en meme temps qu'il ecrit ; en ligne, sans
+       * lui, un refus — sac plein, pas assez d'argent — ne laissait AUCUNE trace. */
+      page.DUO_PARTIE = true;
+      let rep = null;
+      page.fetch = (u, o) => {
+        rep = { u, o };
+        return Promise.resolve({ json: () => Promise.resolve({ ok: false, dit: 'Il manque 20 P.' }) });
+      };
+      page.djVilleGeste({ quoi: 'achete', i: 0 });
+      ok('un geste de comptoir part a la route du bourg', /\/api\/hub$/.test(rep.u), true);
+      ok('... signe de sa place', JSON.parse(rep.o.body).j, page.DUO_PLACE);
+      await new Promise((r) => setImmediate(r));
+      ok('... et le refus du comptoir se LIT sur l ecran qui a tape',
+        page.DJ_VILLE_DIT, 'Il manque 20 P.');
+
+      page.djVilleFerme();
       page.DUO_SAUVE = null;
 
       // un etage qui arrive referme le choix : on ne joue pas derriere une grille

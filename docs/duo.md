@@ -625,6 +625,65 @@ bulletin complet. Il y a deja une lecon jumelle trois sections plus haut — le 
 bourg oublie trois fois dans `etat()` — et c'est la meme maladie : le village a ete ajoute
 dans un salon qui ne connaissait que des etages.
 
+## Les boutons des comptoirs « ne faisaient rien » (7 octobre 2026)
+
+Antoine : « les boutons dans les commerces sur la place et sur le tableau des missions
+buggent, genre le ranger ou choisir mission, ils ne font rien ». **Ils faisaient tout.**
+Mesure, sur un salon jetable : `POST /api/hub {quoi:'range'}` rendait `ok:true`, la baie
+passait du sac au stockage dans `donjon-sauve.json`, `mission` entrait au carnet, `achete`
+debitait l'argent. Rien ne manquait cote regle. C'est l'ECRAN qui restait sur l'etat
+d'avant le clic — et un panneau qui ne change pas apres qu'on l'a tape est
+**indistinguable d'un bouton mort**.
+
+C'est la MEME maladie que les portes du bourg, section precedente, et au meme endroit :
+**la sauvegarde ne voyage que dans le bulletin COMPLET**. Trois trous, decouverts l'un
+derriere l'autre :
+
+**1. Le serveur diffusait un bulletin de tour.** `/api/hub` finissait par `diffuse(false)`
+apres avoir ecrit la sauvegarde. Or `sauve` n'est QUE dans le bulletin complet — donc le
+VPS rangeait l'objet et n'en disait un mot a personne. `diffuse(true)` desormais, et ca ne
+coute rien : un geste de comptoir est un appui de bouton, pas un battement. Verifie
+qu'un bulletin complet est sans danger au bourg : il remet le brouillard a zero si
+l'etage ou la taille de la carte change — au bourg l'etage vaut 0 et `b.ville` rallume
+tout de toute facon.
+
+**2. La page recevait la sauvegarde et ne redessinait pas.** `if (b.sauve) { DUO_SAUVE =
+b.sauve; duoPalierRend(); }` : l'etat etait pose, la rangee du hub et le comptoir ouvert
+continuaient d'afficher le precedent. `djVilleSuit` ne redessine que lorsque
+**`e.comptoir` change** — et il ne change pas quand on achete. D'ou `duoSauveRecoit(sv)`,
+qui appelle `djHubRend()` et, si une fenetre est ouverte, `djVilleRend()`.
+
+**ON NE REDESSINE QUE SI ELLE A CHANGE**, et ce n'est pas une optimisation : au bourg le
+salon diffuse toutes les **400 ms**, et un bouton reconstruit sous le doigt n'attrape pas
+le clic — la panne qu'on vient de corriger, a l'envers. C'est la meme precaution que la
+signature de `djVilleSuit`, deja payee une fois sur `t0`.
+
+**ET LA SIGNATURE S'APPOSE APRES LE DESSIN.** Piege trouve au banc : les comptoirs
+**completent** la sauvegarde qu'ils lisent — la poste y pose une `lettres: []` si elle
+n'en trouve pas. Prise avant le rendu, la signature ne collait jamais avec celle du
+bulletin suivant, et l'on retombait dans le redessin perpetuel.
+
+**3. `hub()` ne connaissait pas la place 3.** `const j = +n === 2 ? 2 : 1` — ecrit quand le
+salon avait deux sieges, survivant a la refonte du troisieme joueur. Tout ce que le j3
+faisait au bourg etait attribue au j1 ; le geste ou ca se voit est `quitte`, qui compare
+le siege a `e.comptoir.joueur` : le j3 tapait « fermer » et sa fenetre restait collee.
+
+**Au passage, un refus se LIT maintenant.** La route rendait `{ok:true}` par politesse,
+quoi qu'ait dit la regle. `hub()` rend donc `{ok, dit}` (`rendu()` normalise les regles qui
+rendent un booleen) et `djVilleGeste` repose `dit` dans `DJ_VILLE_DIT`. Sans ca, taper
+PRENDRE avec un sac plein ne laissait **aucune trace** — le meme symptome que le bug, pour
+une autre raison. Mesure sur un salon jetable : sept achats, le septieme rend
+« Il manque 20 P. ».
+
+**Ce que le banc mesure** (`test/duo.js`, bloc du hub chez l'ami) : un **temoin** glisse
+dans `#djVilleC` et l'on regarde s'il est balaye. Une sauvegarde identique le laisse en
+place, la baie qui passe au stockage l'efface, et le panneau affiche alors « le sac est
+vide ». Un drapeau n'aurait rien prouve : c'est encore la lecon des portes du bourg.
+
+**A l'arcade, rien de tout ca n'existe** : `djHubAgit` y prend l'autre branche
+(`djSauveEcrit` existe) et `djHubFait` appelle `djVilleRend()` lui-meme. Les deux
+cartouches partagent les boutons, pas le chemin qui les fait vivre.
+
 ## Un banc qui echoue une fois sur six, et ce n'est pas toi
 
 `un seul joueur ne fait pas avancer le monde` (`test/duo.js`, bloc « un tour part a
