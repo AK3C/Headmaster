@@ -8857,8 +8857,244 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         + Object.keys(ctx.DJ_OBJETS).length + ' · en attente : '
         + (dormants.join(', ') || 'aucun'),
       ctx.DJ_TIRAGE.every((t) => !!ctx.DJ_OBJETS[t])
-        && Object.keys(ctx.DJ_OBJETS).every((t) => ctx.DJ_TIRAGE.includes(t))
+        /* LES SUPER NE SONT PAS DANS LE TIRAGE, ET C'EST VOULU (objectif 46) : ils ont une
+         * place GARANTIE sur le tapis de Kecleon, une par descente. Les mettre au tirage
+         * en ferait des objets de couloir, et il y en aurait zero ou cinq. Ils restent
+         * donc distribues — simplement par une autre porte. */
+        && Object.keys(ctx.DJ_OBJETS).every((t) => ctx.DJ_TIRAGE.includes(t)
+          || ctx.DJ_OBJETS[t].f === 'super')
         && ctx.DJ_TIRAGE.includes('lunettes') && ctx.DJ_TIRAGE.includes('piece'));
+    /* ET LES VINGT-DEUX SONT LA : dix-huit types et quatre nommes. Un type sans Super
+     * serait un Pokemon qui ne peut jamais rien utiliser — c'est ce qui serait arrive a
+     * la GLACE, absente de la liste d'Antoine. */
+    ok('les 22 Super couvrent les 18 types et les quatre nommes',
+      Object.keys(ctx.DJ_SUPER).length + ' objets · '
+        + Object.keys(ctx.DJ_SUPER).filter((k) => ctx.DJ_SUPER[k].ty).length + ' types',
+      Object.keys(ctx.DJ_SUPER).length === 22
+        && Object.keys(ctx.DJ_SUPER).filter((k) => ctx.DJ_SUPER[k].ty).length === 18);
+
+    /* ================== LES SUPER CAPACITES (objectif 46) =======================
+     *
+     * L'OBJET EST LA CONDITION : pas de jauge, rien a remplir. Ce qui se verifie ici est
+     * tout ce qui decide si la capacite PART — l'eligibilite, la case unique, le contrat —
+     * et le fait qu'un refus ne coute RIEN. Les effets eux-memes sont mesures plus bas,
+     * trois d'entre eux : ils se ressemblent assez pour que les dix-neuf autres suivent la
+     * meme forme.
+     */
+    {
+      const nouveau = () => {
+        const w = { acteurs: [], journal: [], flottants: [], coups: [], traits: [],
+          types: {}, sac: [], sol: {}, palier: 1, retard: 0,
+          carte: { w: 20, h: 20, mur: new Uint8Array(400), salles: [{ x: 1, y: 1, w: 17, h: 17 }] },
+          liquide: new Set(), escalier: { x: 18, y: 18 } };
+        ctx.DJ = w;
+        return w;
+      };
+      const heros = (esp, ty, n) => {
+        const h = perso(esp, 10, 'joueur', n || 1);
+        h.types = [ty];
+        h.x = 5; h.y = 5;
+        return h;
+      };
+
+      /* L'ELIGIBILITE : son TYPE, ou son ESPECE quand un Super porte son nom. Carapuce est
+       * donc eligible a DEUX — et il n'en porte qu'un, la case est unique. */
+      const cara = heros('pousse', 'Water');
+      cara.espece = 'squirtle';
+      ok('un Pokemon peut porter le Super de son TYPE et celui de son ESPECE',
+        ['super-eau', 'super-carapuce', 'super-feu', 'super-shifours']
+          .map((t) => t + ':' + (ctx.djSuperPeut(cara, { t: t }) ? 'oui' : 'non')).join(' '),
+        ctx.djSuperPeut(cara, { t: 'super-eau' })
+          && ctx.djSuperPeut(cara, { t: 'super-carapuce' })
+          && !ctx.djSuperPeut(cara, { t: 'super-feu' })
+          && !ctx.djSuperPeut(cara, { t: 'super-shifours' }));
+
+      /* ON NE L'EQUIPE PAS SUR N'IMPORTE QUI, et le refus REND L'OBJET AU SAC : un objet
+       * qui disparait en refusant serait pire que pas de refus du tout. */
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Grass');
+        w.acteurs.push(h);
+        w.sac = [{ t: 'super-feu' }];
+        ctx.djUtilise(w, h, 0);
+        ok('un Super du mauvais type ne s equipe pas, et il reste au sac',
+          'tenu : ' + (h.tenu ? h.tenu.t : 'rien') + ' · sac : ' + w.sac.length,
+          !h.tenu && w.sac.length === 1);
+        w.sac = [{ t: 'super-plante' }];
+        ctx.djUtilise(w, h, 0);
+        ok('... celui de son type, oui — et il prend la case de l objet TENU',
+          'tenu : ' + (h.tenu ? h.tenu.t : 'rien') + ' · sac : ' + w.sac.length,
+          !!h.tenu && h.tenu.t === 'super-plante' && w.sac.length === 0);
+      }
+
+      /* LE CONTRAT : cinq conditions, et le refus NE CONSOMME RIEN. C'est le controle qui
+       * compte le plus — perdre l'unique capacite de la descente sur un doigt mal pose est
+       * ce qu'on ne pardonne pas. */
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Fighting');
+        h.espece = 'kubfu';
+        w.acteurs.push(h);
+        h.tenu = { t: 'super-shifours' };
+        ok('la machine ne brise jamais un Super : une ultime est une INTENTION',
+          'rendu : ' + ctx.djSuper(w, h, { t: 'super', ia: 1 }) + ' · tenu : ' + !!h.tenu,
+          ctx.djSuper(w, h, { t: 'super', ia: 1 }) === false && !!h.tenu);
+        w.ville = 1;
+        ok('... ni au bourg', ctx.djSuper(w, h, {}) === false && !!h.tenu, true);
+        w.ville = 0;
+        h.dort = 2;
+        ok('... ni endormi', ctx.djSuper(w, h, {}) === false && !!h.tenu, true);
+        h.dort = 0;
+        /* ET SURTOUT : RIEN A FRAPPER, RIEN DE DEPENSE. Shifours sans personne autour de
+         * lui — c'est le cas qu'Antoine a nomme le premier (« si aucun adversaire autour
+         * du perso, rien ne se passe »). */
+        ok('rien a frapper : le geste est REFUSE, pas depense',
+          'rendu : ' + ctx.djSuper(w, h, {}) + ' · tenu : ' + (h.tenu ? h.tenu.t : 'perdu'),
+          ctx.djSuper(w, h, {}) === false && !!h.tenu);
+        // ... et avec quelqu'un a cote, il part, et l'objet est consomme.
+        const m = perso('gnark', 8, 'ennemi', 0);
+        m.x = 6; m.y = 5;
+        w.acteurs.push(m);
+        const pv0 = m.pv;
+        const parti = ctx.djSuper(w, h, {});
+        ok('... un ennemi collé, et il part — l objet est consommé',
+          'rendu : ' + parti + ' · ennemi ' + m.pv + '/' + pv0 + ' · tenu : '
+            + (h.tenu ? h.tenu.t : 'consommé'),
+          parti === true && m.pv < pv0 && !h.tenu);
+      }
+
+      /* LE PLAFOND DU GARDIEN : 30 % de ses PV max, pas un point de plus. Sans lui, une
+       * capacite « toujours super efficace, en critique » abattrait un boss en deux coups. */
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Fighting');
+        h.espece = 'kubfu';
+        h.tenu = { t: 'super-shifours' };
+        w.acteurs.push(h);
+        const b = perso('colosse', 40, 'ennemi', 0);
+        b.boss = true; b.x = 6; b.y = 5; b.pvMax = 1000; b.pv = 1000;
+        w.acteurs.push(b);
+        ctx.djSuper(w, h, {});
+        ok('sur un gardien, Shifours ne peut pas enlever plus de 30 % de sa vie',
+          'perdu ' + (1000 - b.pv) + ' sur 1000',
+          1000 - b.pv <= 300 && 1000 - b.pv > 0);
+      }
+
+      /* TROIS EFFETS, UN DE CHAQUE FAMILLE : celui qui soigne, celui qui prend l'etage
+       * entier, celui qui pose quelque chose sur le terrain. */
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Fairy');
+        h.pv = 3;
+        h.tenu = { t: 'super-fee' };
+        const ami = heros('braise', 'Fire', 2);
+        ami.pv = 4; ami.x = 7; ami.y = 5;
+        w.acteurs.push(h, ami);
+        ctx.djSuper(w, h, {});
+        ok('la Fée remet TOUTE l équipe sur pied',
+          h.pv + '/' + h.pvMax + ' et ' + ami.pv + '/' + ami.pvMax,
+          h.pv === h.pvMax && ami.pv === ami.pvMax);
+      }
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Electric');
+        h.tenu = { t: 'super-electrique' };
+        w.acteurs.push(h);
+        const loin = perso('gnark', 8, 'ennemi', 0);
+        loin.x = 17; loin.y = 17;                      // a l'autre bout : l'ETAGE entier
+        w.acteurs.push(loin);
+        ctx.djSuper(w, h, {});
+        ok('l Électrique paralyse l ETAGE, pas la salle',
+          'statut de l ennemi d en face : ' + ctx.djStatut(loin),
+          ctx.djStatut(loin) === 'para');
+      }
+      {
+        const w = nouveau();
+        const h = heros('pousse', 'Steel');
+        h.tenu = { t: 'super-metal' };
+        h.dir = ctx.djLigne(1, 0);
+        w.acteurs.push(h);
+        ctx.djSuper(w, h, {});
+        const mur = (w.acteurs || []).filter((c) => c.mur)[0];
+        ok('le Métal dresse un mur devant soi, avec des PV',
+          mur ? (mur.nom + ' en ' + mur.x + ',' + mur.y + ' · ' + mur.pv + ' PV') : 'aucun mur',
+          !!mur && mur.x === h.x + 1 && mur.y === h.y && mur.pv > 0);
+        /* ET IL NE SCELLE JAMAIS L ETAGE. Dans un couloir d une case, le mur couperait la
+         * route de l escalier : on le retire et l on refuse — un donjon dont la sortie se
+         * mure est une partie perdue sans qu on ait rien fait de mal. */
+        const c = nouveau();
+        c.carte = { w: 9, h: 5, mur: new Uint8Array(45).fill(1), salles: [] };
+        for (let x = 1; x < 8; x++) c.carte.mur[2 * 9 + x] = 0;   // un seul couloir
+        c.escalier = { x: 7, y: 2 };
+        const g = heros('pousse', 'Steel');
+        g.x = 2; g.y = 2; g.dir = ctx.djLigne(1, 0);
+        g.tenu = { t: 'super-metal' };
+        c.acteurs.push(g);
+        const rendu = ctx.djSuper(c, g, {});
+        ok('... mais jamais au point de sceller le seul passage',
+          'rendu : ' + rendu + ' · murs poses : ' + (c.acteurs || []).filter((q) => q.mur).length
+            + ' · tenu : ' + (g.tenu ? 'garde' : 'perdu'),
+          rendu === false && !(c.acteurs || []).some((q) => q.mur) && !!g.tenu);
+      }
+
+      /* LE GARDIEN EST ARME — pas immunise. Antoine : « le boss suffit, mais il doit
+       * toujours etre equippe de l'objet lui correspondant et il peut l'utiliser (a partir
+       * du 3e boss) ». */
+      {
+        const w = nouveau();
+        const b = perso('gnark', 20, 'ennemi', 0);
+        b.types = ['Normal'];
+        w.palier = 1;
+        ctx.djSuperArme(w, b);
+        ok('au premier palier, le gardien n est pas encore arme',
+          'tenu : ' + (b.tenu ? b.tenu.t : 'rien'), !b.tenu);
+        w.palier = 3;
+        ctx.djSuperArme(w, b);
+        ok('... au troisieme, il porte le Super de son type',
+          'tenu : ' + (b.tenu ? b.tenu.t : 'rien'), !!b.tenu && b.tenu.t === 'super-normal');
+        /* ET IL S EN SERT QUAND IL A ENCAISSE, pas au premier tour : au premier, le joueur
+         * n aurait rien vu venir ; a la moitie de sa vie, c est un deuxieme souffle. */
+        b.boss = true;
+        b.pv = b.pvMax;
+        ok('... et il ne le brise pas tant qu il est frais',
+          JSON.stringify(ctx.djSuperIA(w, b)), ctx.djSuperIA(w, b) === null);
+        b.pv = Math.round(b.pvMax * 0.4);
+        ok('... mais il le brise une fois entamé',
+          JSON.stringify(ctx.djSuperIA(w, b)),
+          !!ctx.djSuperIA(w, b) && ctx.djSuperIA(w, b).t === 'super');
+      }
+
+      /* ET LA BOUTIQUE EN POSE EXACTEMENT UN. Il n'est pas dans `DJ_TIRAGE` : au tirage il
+       * y en aurait zero ou cinq, et tout l'equilibre tient a ce qu'il y en ait UN par
+       * descente — il n'y a qu'une boutique (`djBoutiqueEtage`). */
+      {
+        const w = nouveau();
+        w.graine = 7;
+        w.sol = {};
+        /* DEUX SALLES, et c'est une condition de `djBoutiquePose` : elle saute la PREMIERE
+         * (on tomberait sur la boutique sans avoir marche) et celle de l'escalier. Avec une
+         * seule salle elle ne pose rien, et le controle mesurerait un etage vide. */
+        w.carte.salles = [{ x: 1, y: 1, w: 6, h: 5 }, { x: 9, y: 1, w: 8, h: 6 }];
+        w.escalier = { x: 2, y: 2 };
+        w.acteurs.push(heros('pousse', 'Grass'));
+        /* IL FAUT UN KECLEON DANS LE MONDE DU BANC : `djMarchand` le demande au dex et
+         * rend `null` sans lui — la boutique ne se pose alors PAS, et le controle
+         * mesurerait un etage vide en croyant mesurer un etal. */
+        const dexKec = ctx.DJ_MONDE.especes.kecleon;
+        ctx.DJ_MONDE.especes.kecleon = { n: 352, f: '', m: 'Kecleon', t: ['Normal'], r: 0,
+          s: { hp: 20, atk: 5, def: 5, spa: 5, spd: 5, spe: 5 }, e: null, b: 'foret' };
+        ctx.djBoutiquePose(w, ctx.djBoutiqueEtage(w), ctx.djGraine(3));
+        if (dexKec) ctx.DJ_MONDE.especes.kecleon = dexKec;
+        else delete ctx.DJ_MONDE.especes.kecleon;
+        const etal = Object.keys(w.sol).map((k) => w.sol[k]);
+        const sup = etal.filter((o) => ctx.DJ_OBJETS[o.t] && ctx.DJ_OBJETS[o.t].f === 'super');
+        ok('le tapis de Kecleon porte exactement UN Super, et il est a vendre',
+          etal.length + ' objets dont ' + sup.length + ' Super'
+            + (sup[0] ? ' (' + sup[0].t + ' a ' + sup[0].prix + ' P)' : ''),
+          sup.length === 1 && sup[0].prix === ctx.DJ_SUPER_PRIX);
+      }
+      ctx.DJ = null;
+    }
   }
 
   /* ====================================================== LA PRECISION (objectif 12) ===

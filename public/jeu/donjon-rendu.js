@@ -993,6 +993,32 @@ function djAttaquesRend(n, a) {
     bs.onclick = function () { djSacOuvre(num); };
   }(n));
   boite.appendChild(bs);
+
+  /* ET LA SUPER CAPACITE, quand il en porte une (objectif 46). Une rangee a elle, sous le
+   * sac, et elle ne ressemble PAS a une attaque : pas de PP, pas de type a comparer, pas
+   * de cible a viser. C'est tout ce qu'on a a dire d'elle — on la lit, on la tape, elle
+   * part. Elle n'apparait que si l'objet est equipe : un bouton grise en permanence sur
+   * une plaque de deux cents pixels serait une case perdue toute la descente.
+   *
+   * ELLE SE TAPE UNE SEULE FOIS, et l'objet disparait avec : d'ou le libelle en toutes
+   * lettres plutot qu'une icone. On ne brise pas par megarde quelque chose qu'on a paye
+   * neuf cents Poke. */
+  var sup = (typeof djSuperFiche === 'function') ? djSuperFiche(a.tenu) : null;
+  if (sup) {
+    var bsu = document.createElement('button');
+    bsu.className = 'sac super';
+    var lsu = document.createElement('span');
+    lsu.className = 'l';
+    lsu.textContent = sup.nom.toUpperCase();
+    var csu = document.createElement('span');
+    csu.className = 'c';
+    csu.textContent = 'BRISER';
+    bsu.append(lsu, csu);
+    bsu.setAttribute('title', sup.nom + ' — ' + sup.d);
+    bsu.disabled = a.pv <= 0 || djTenuParIA(a) || a.dort > 0;
+    bsu.onclick = function () { djPoseChoix(a, { t: 'super' }); };
+    boite.appendChild(bsu);
+  }
 }
 
 /* ============================================================ LA FENETRE DU SAC ===

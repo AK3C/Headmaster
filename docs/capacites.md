@@ -1,9 +1,14 @@
 # Les super capacités — l'objet, et ce qu'il déclenche
 
-**Rien de tout ça n'est code au 7 octobre 2026.** Cette fiche EST le chantier : elle a été
-dictée par Antoine en deux temps (la liste des capacités, puis l'objet qui les ouvre), et
-elle existe pour qu'on n'ait pas à refaire la conversation. L'objectif **46** d'
-[`OBJECTIFS-DONJON.md`](../OBJECTIFS-DONJON.md) la prend pour cahier des charges.
+**C'est codé depuis le 7 octobre 2026** (objectif **46**). Cette fiche a d'abord été le
+cahier des charges — dictée par Antoine en deux temps, la liste des capacités puis l'objet
+qui les ouvre — et elle dit maintenant ce que le jeu fait vraiment. Les **cinq écarts** par
+rapport au cahier sont nommés en fin de fiche : ce ne sont pas des oublis, ce sont des
+décisions, et chacune a sa raison.
+
+Le code vit dans `public/jeu/donjon-regles.js`, section « LES SUPER CAPACITES » : la table
+`DJ_SUPER` (les 22), `DJ_SUPER_FAIT` (les effets), et le contrat (`djSuperPret`,
+`djSuper`). Les contrôles sont dans `test/arcade.js`.
 
 Tout ce qui est marqué **mesuré** a été verifié dans le code : ce sont des contraintes, pas
 des avis.
@@ -138,9 +143,37 @@ marche sans être un chiffre de plus.
   l'arbitre possède : par exemple **toute case déjà visitée par l'équipe**, qu'il peut
   suivre lui-même. Sinon la capacité marchera en local et pas à deux.
 
-## Par où commencer
+## Les cinq écarts avec le cahier des charges
 
-**Cinq capacités ne demandent aucune mécanique neuve** — statuts, crans de stats et soins
+1. **IL Y EN A 22, PAS 21.** La liste d'Antoine couvrait 17 types — il manquait la
+   **Glace**. Un type sans Super, c'est un Pokémon qui ne peut jamais rien utiliser. J'ai
+   donc écrit `super-glace` dans l'esprit du type : elle **ralentit** l'étage entier
+   (Vitesse −2 crans), comme ses voisines de famille. **À confirmer avec lui.**
+2. **SÉCRÉTION NE CRÉE PAS UN CINQUIÈME STATUT.** La fiche annonçait qu'il en faudrait un ;
+   or sécrétion, dans ces jeux, c'est la **Vitesse qui tombe** — et le jeu sait déjà le
+   faire (`djCranPose`). Écrire un statut pour dire la même chose aurait ajouté une
+   pastille, une usure et une règle de cumul pour rien. Le Super Insecte passe donc par les
+   crans, et il reste distinct du Super Glace par son texte, pas par sa mécanique.
+3. **LE SUPER VOL NE CHOISIT PAS SA DESTINATION.** Viser une case demanderait un pointeur
+   de case qui n'existe pas, et la carte découverte ne traverse pas le réseau (voir les
+   contraintes). Il tire donc une case libre **à huit cases au moins**, dans une salle. Le
+   jour où un pointeur de case existera, c'est la seule ligne à changer.
+4. **LE SUPER PSY NE CHANGE PAS LE CAMP DE SA CIBLE.** Retourner un ennemi (`k`) casserait
+   le ciblage de tout le monde, le compte des K.O. et le solde de fin. C'est `c.charme` qui
+   est posé, et `djIA` lui fait chasser **les siens** pendant six tours. Conséquence
+   connue : nos attaques peuvent encore le toucher. Dans les faits on le laisse travailler.
+5. **LE MUR D'ACIER A FAIT CORRIGER `djChemin`.** Il est un *acteur* (pour pouvoir être
+   cassé), et `djChemin` ne bloquait que sur `k === 'ennemi'` : la garantie « il ne scelle
+   jamais l'étage » demandait donc la route à une fonction qui **traversait le mur** —
+   elle ne vérifiait rien. Un mur y bloque maintenant comme un mur.
+
+**Et une chose qui était déjà vraie, et qui soutient le choix d'Antoine sur le boss** : un
+statut posé sur un gardien dure **déjà la moitié du temps** (`djStatutPose`). Les quatre
+capacités « tout l'étage » ne l'épargnent donc pas, mais elles ne l'exécutent pas non plus.
+
+## Ce qui reste à faire
+
+**Cinq capacités ne demandaient aucune mécanique neuve** — statuts, crans de stats et soins
 existent : **Fée, Électrique, Poison, Dragon, Combat**. Elles suffisent à prouver tout le
 socle : la famille d'objets, la place garantie dans la boutique, la règle d'équipement, le
 bouton et la consommation. Les seize autres se posent ensuite une par une sans y retoucher.
@@ -150,6 +183,13 @@ un ennemi de camp), **Métal** (un mur à PV, et la garantie de ne jamais scelle
 **Insecte** (le cinquième statut). **Kecleon** et **Spectre** touchent au ciblage et à la
 vue, donc à ce que chaque écran dessine.
 
-**Et il faut une cinquième case sur la plaque.** Les quatre existantes sont des attaques ;
-celle-ci ne doit pas leur ressembler — pas de PP, pas de type à choisir, pas de cible à
-viser. C'est une décision d'écran autant que de règle.
+**La cinquième case de la plaque existe** : une rangée à elle, sous le sac, en or — la
+couleur de la famille. Elle n'apparaît **que** si un Super est équipé (un bouton grisé en
+permanence sur une plaque de deux cents pixels serait une case perdue toute la descente),
+elle dit le nom en toutes lettres et « BRISER », et elle porte la description en infobulle.
+
+**Ce qui reste, et c'est de l'usage** : jouer avec, et régler. Les trois nombres à surveiller
+sont le **prix** (900 P), la **part de Shifours sur un gardien** (30 %) et le **palier à
+partir duquel le gardien est armé** (3). Ils sont nommés en tête de la section du code
+(`DJ_SUPER_PRIX`, `DJ_SUPER_BOSS_PART`, `DJ_SUPER_BOSS_DES`) pour qu'on n'ait pas à les
+chercher.

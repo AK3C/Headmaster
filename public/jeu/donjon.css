@@ -304,7 +304,7 @@
    pas a faire la meme taille, et une cinquieme case pleine hauteur aurait pris un tiers
    de la plaque pour un bouton qu'on touche trois fois par etage. */
 .jr .atk{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;
-  grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;min-height:0}
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto auto;gap:5px;min-height:0}
 .jr .atk button.sac{grid-column:1 / -1;flex-direction:row;align-items:center;
   justify-content:center;gap:7px;padding:3px 8px;min-height:24px;
   background:linear-gradient(180deg,#fdfaf2 0%,#e8dfc8 100%);border:2px solid #17233a;
@@ -313,6 +313,14 @@
 .jr .atk button.sac .c{font:700 9px/1 var(--mono);color:#5b6b83;
   font-variant-numeric:tabular-nums}
 .jr.r0 .atk button.sac,.jr.r1 .atk button.sac{min-height:20px;padding:2px 6px}
+/* LA SUPER CAPACITE — meme forme que le sac (pleine largeur, rangee basse) et une autre
+   ENCRE : l'or de la famille. Elle ne doit ressembler ni a une attaque (qu'on compare) ni
+   au sac (qu'on ouvre) : c'est une chose qu'on brise une fois. */
+.jr .atk button.sac.super{background:linear-gradient(180deg,#f3dd93 0%,#d8ad32 100%);
+  border-color:#3a2c08}
+.jr .atk button.sac.super .l{color:#2b2106}
+.jr .atk button.sac.super .c{color:#6b5412;letter-spacing:.1em}
+.jr .atk button.sac.super:disabled{filter:grayscale(.7) brightness(.8)}
 /* UNE CASE D'ATTAQUE EST UN BOUTON, pas un rectangle colore. Le fond garde la couleur du
    type (`--t`, posee par `djAttaquesRend`) mais elle est BOMBEE : eclaircie en haut,
    assombrie en bas, avec un jonc clair sur l'arete superieure et une ombre sous

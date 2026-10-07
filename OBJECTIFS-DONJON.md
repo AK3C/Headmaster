@@ -925,7 +925,7 @@ qui est code ».
 
 ---
 
-## 46 — Les super capacités  ·  LONG  ·  LIBRE
+## 46 — Les super capacités  ·  LONG  ·  FAIT — les 22, l objet, et le gardien arme
 
 Vingt et une capacités d'exception — une par type, plus une pour chacun des quatre
 nommés — ouvertes par un **objet** qu'on trouve chez Kecleon, au fond des donjons.

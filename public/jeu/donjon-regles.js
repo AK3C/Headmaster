@@ -1350,6 +1350,13 @@ function djPas(e) {
    * ennemi empoisonne doit perdre ses PV comme nous, sinon le poison est un bouton
    * « gagner » reserve au joueur. Jamais en dessous d'un point de vie. */
   e.acteurs.forEach(function (a) { if (a.statut) djStatutUse(e, a); });
+  // LES CAPACITES QUI DURENT, au meme endroit et pour la meme raison : c'est le TOUR qui
+  // les use, pas l'horloge de l'ecran.
+  djSupPlanteTic(e);
+  djSupTic(e);
+  e.acteurs.forEach(function (a) { if (a.charme > 0 && --a.charme <= 0) {
+    djDit(e, a.nom + ' reprend ses esprits.', 'mal');
+  } });
   // LE VOL SE CONSTATE ICI, et pas au pas : un heros peut etre pousse hors de la
   // boutique par une trappe ou un Orbe de Rappel, et c'est un vol quand meme.
   djVole(e);
@@ -1370,6 +1377,13 @@ function djAgit(e, a, choix) {
   // consomme, et le compteur du statut descendra en fin de tour comme celui des autres.
   if (djStatutBloque(a)) {
     djDit(e, a.nom + ' est paralysé — il ne peut pas bouger.', a.k === 'joueur' ? 'mal' : '');
+    return;
+  }
+  /* CLOUE AU SOL (Super Sol) : le tour est consomme et rien ne part — meme forme que le
+   * sommeil, et le compteur descend en fin de tour avec les autres. */
+  if (a.bloque > 0) {
+    a.bloque--;
+    if (a.bloque <= 0) djDit(e, a.nom + ' s’arrache du sol.', '');
     return;
   }
   if (choix.t === 'attend') return;
@@ -1492,6 +1506,7 @@ function djAgit(e, a, choix) {
   /* UTILISER UN OBJET EST UN CHOIX COMME UN AUTRE, et c'est ce qui le fait marcher en
    * ligne sans une ligne de reseau en plus : il part par `/api/choix`, l'arbitre le
    * joue, et les deux ecrans voient le resultat dans le meme bulletin. */
+  if (choix.t === 'super') { djSuper(e, a, choix); return; }
   if (choix.t === 'objet') { djUtilise(e, a, choix.i, choix.pour); return; }
   // JETER EST UN CHOIX COMME UTILISER : meme tuyau, meme tour depense, et l'ami voit
   // l'objet apparaitre au sol dans le meme bulletin.
@@ -1785,7 +1800,13 @@ function djFrappe(e, a, c, mv) {
   }
   var crit = djCritique(undefined, a);
   var r = djDegats(a, c, mv, e.types, Math.random(), e.meteo, crit);
+  /* CE QUE LES SUPER CAPACITES CHANGENT, en un seul endroit (`djSupDegats`) : l'intangible
+   * et l'immunite au feu rendent zero, la carapace divise, le feu et le combat multiplient.
+   * Pose ICI et non dans `djDegats` : la formule des types est deja un empilement delicat,
+   * et ces cas-la ne viennent pas des types. */
+  r.pts = djSupDegats(e, a, c, mv, r.pts);
   c.pv = Math.max(0, c.pv - r.pts);
+  djSupFeuDeborde(e, a, c, r.pts);
   // UN HEROS QUI ENCAISSE RALENTIT LE TOUR SUIVANT, meme si le tireur est a six cases
   // ou deja mort : ce qui compte est qu'il vienne de nous arriver quelque chose.
   if (c.k === 'joueur' && r.pts > 0) djBlesse(e);
@@ -1954,11 +1975,23 @@ function djTirPossible(e, a, proie) {
  * jamais — ce n'est ni amusant ni credible a ce nombre de cases.
  */
 function djIA(e, a) {
+  /* LE GARDIEN BRISE SON SUPER, une fois, quand il a encaisse. Avant tout le reste : c'est
+   * une decision de tour comme une autre, et elle remplace son attaque. */
+  var sup = djSuperIA(e, a);
+  if (sup) return sup;
+  /* LES TENEBRES REDUISENT SA VUE A UNE CASE, jusqu'au bout de l'etage. Et un CHARME lui
+   * fait chercher les siens : il ne change pas de camp (le retourner casserait le ciblage,
+   * le compte des K.O. et le solde), il change de PROIE. */
+  var portee = (e.supFin && e.supFin.tenebres) ? 1 : DJ_PORTEE;
+  var chasse = a.charme > 0 ? 'ennemi' : 'joueur';
   var proie = null, mieux = 1e9;
   e.acteurs.forEach(function (j) {
-    if (j.k !== 'joueur' || j.pv <= 0) return;
+    if (j.k !== chasse || j.pv <= 0 || j === a) return;
+    // INVISIBLE : on ne le vise plus. Il reste dessine — on doit savoir ou l'on est — et
+    // il ne traverse pas les murs : c'est une capacite de fuite, pas un passe-muraille.
+    if (chasse === 'joueur' && djSupActif(e, 'kecleon') && djSupQui(e, 'kecleon') === j.joueur) return;
     var d = Math.max(Math.abs(j.x - a.x), Math.abs(j.y - a.y));
-    if (d < mieux && d <= DJ_PORTEE && djVoit(e.carte, a.x, a.y, j.x, j.y)) { mieux = d; proie = j; }
+    if (d < mieux && d <= portee && djVoit(e.carte, a.x, a.y, j.x, j.y)) { mieux = d; proie = j; }
   });
   if (!proie) {
     var libres = djAutour(e.carte, a.x, a.y).filter(function (p) {
@@ -2054,7 +2087,11 @@ function djChemin(e, ax, ay, bx, by) {
         // trouvait plus AUCUN chemin — il attendait la fin des temps a dix cases de la.
         // Un ami finit toujours par bouger ; un ennemi, lui, barre vraiment.
         var occ = djActeurEn(e, nx, ny);
-        if (!djPassable(e, nx, ny) || (occ && occ.k === 'ennemi')) continue;
+        /* UN MUR D'ACIER BARRE VRAIMENT (Super Métal, objectif 46). Il est un ACTEUR pour
+         * pouvoir etre casse, mais pour un chemin c'est un mur : sans cette ligne, la
+         * garantie « il ne scelle jamais l'etage » ne verifiait rien du tout — elle
+         * demandait la route a une fonction qui traversait le mur. */
+        if (!djPassable(e, nx, ny) || (occ && (occ.k === 'ennemi' || occ.mur))) continue;
         vus[j] = 1; pere[j] = i; file.push(j);
       }
     }
@@ -5615,7 +5652,24 @@ function djUtilise(e, a, i, pour) {
   }
   e.sac.splice(i, 1);
 
-  if (f.f === 'tenu') {
+  /* UN SUPER NE S'EQUIPE QUE SUR QUI PEUT S'EN SERVIR — son type, ou son espece quand un
+   * Super porte son nom. Et jamais sur un Pokemon tenu par la MACHINE : elle ne l'utilisera
+   * pas (c'est une intention), donc l'objet serait perdu. On refuse AVANT de le sortir du
+   * sac — il est deja retire ci-dessus, on le remet. */
+  if (f.f === 'super') {
+    if (!djSuperPeut(c, o)) {
+      e.sac.splice(i, 0, o);
+      djDit(e, c.nom + ' ne peut pas porter ' + f.nom + ' — ce n’est ni son type ni le sien.', '');
+      return false;
+    }
+    if (typeof djTenuMachine === 'function' && djTenuMachine(c)) {
+      e.sac.splice(i, 0, o);
+      djDit(e, c.nom + ' est mené par la machine — elle ne s’en servirait jamais.', '');
+      return false;
+    }
+  }
+
+  if (f.f === 'tenu' || f.f === 'super') {
     var avant = c.tenu;
     c.tenu = o;
     if (avant) e.sac.push(avant);
@@ -5833,6 +5887,9 @@ function djPrix(o) {
   // LA LECHI EST UNE BAIE PAR LA FAMILLE, PAS PAR LE PRIX : elle est la seule chose qui
   // rende des PP, et un etal ou l'on s'en paie quatre pour le prix d'un orbe ferait du
   // budget de PP une formalite. Elle se paie donc comme un orbe, moins le quart.
+  // UN SUPER COUTE UNE DESCENTE D'ECONOMIES, et c'est voulu : il y en a UN par descente,
+  // et le prendre doit se decider — on repart sans baies si on l'achete.
+  if (f.f === 'super') return DJ_SUPER_PRIX;
   if (f.f === 'baie') return o.t === 'lechi' ? 200 : (o.t === 'sitrus' ? 120 : 60);
   /* LA REANIGRAINE SE PAIE SEPAREMENT DE SA FAMILLE, comme la Lechi : c'est une
    * descente sauvee, pas un effet de tour. A 90 P on en garderait trois en permanence
@@ -5845,6 +5902,563 @@ function djPrix(o) {
 
 /** L'etage ou le marchand s'installe — un seul par descente, jamais celui du gardien.
  *  Tire sur la GRAINE, donc identique des deux cotes du reseau et rejouable au banc. */
+/* ====================================== LES SUPER CAPACITES (objectif 46) =======
+ *
+ * Le cahier des charges est dans `docs/capacites.md` — les 22 capacites, les cinq
+ * arbitrages d'Antoine et les contraintes mesurees. Ce qui suit l'applique.
+ *
+ * LA DECISION DE BASE : L'OBJET EST LA CONDITION. Pas de jauge, rien a remplir — on a
+ * l'objet equipe, on peut ; on ne l'a pas, on ne peut pas. C'est la version la plus
+ * simple qui tienne, et elle a une consequence heureuse : il n'y a qu'UNE boutique par
+ * descente (`djBoutiqueEtage`), donc a peu pres une capacite par descente.
+ *
+ * IL PREND LA CASE DE L'OBJET TENU, et c'est le cout du systeme : il n'y a qu'une case
+ * (`a.tenu`), deja disputee par sept objets. L'equiper, c'est renoncer a son bonus passif
+ * de toute la descente pour un seul coup.
+ */
+var DJ_SUPER_TOURS = 5;        // la duree par defaut, partout ou Antoine n'a pas fixe
+var DJ_SUPER_BOSS_PART = 0.30; // ce que Shifours enleve au plus a un gardien
+var DJ_SUPER_BOSS_DES = 3;     // le gardien porte et utilise le sien a partir de ce palier
+var DJ_SUPER_PRIX = 900;       // un par descente, et il coute une descente d'economies
+
+/* LES 22. Dix-huit types et quatre nommes. `ty` dit le type qui l'ouvre, `esp` les
+ * especes — Shifours se joue sous sa forme de base (`kubfu`) et garde son Super s'il
+ * evolue. */
+var DJ_SUPER = {
+  'super-normal': { ty: 'Normal', nom: 'Super Normal', d: 'un coup enorme sur la case d’en face' },
+  'super-feu': { ty: 'Fire', nom: 'Super Feu', d: '5 tours : +50 % de degats, et ils debordent sur les voisins' },
+  'super-eau': { ty: 'Water', nom: 'Super Eau', d: '5 tours : l’equipe est immunisee au feu' },
+  'super-electrique': { ty: 'Electric', nom: 'Super Électrique', d: 'paralyse tous les ennemis de l’etage' },
+  'super-plante': { ty: 'Grass', nom: 'Super Plante', d: '5 tours : vole la vie des ennemis colles' },
+  'super-glace': { ty: 'Ice', nom: 'Super Glace', d: 'la Vitesse de tous les ennemis de l’etage tombe de deux crans' },
+  'super-combat': { ty: 'Fighting', nom: 'Super Combat', d: '5 tours : les attaques physiques de l’equipe frappent deux fois plus fort' },
+  'super-poison': { ty: 'Poison', nom: 'Super Poison', d: 'empoisonne tous les ennemis de l’etage' },
+  'super-sol': { ty: 'Ground', nom: 'Super Sol', d: 'les ennemis a 6 cases ne bougent plus pendant 5 tours' },
+  'super-vol': { ty: 'Flying', nom: 'Super Vol', d: 'se teleporte ailleurs dans l’etage' },
+  'super-psy': { ty: 'Psychic', nom: 'Super Psy', d: 'contrôle un ennemi pendant 6 tours' },
+  'super-insecte': { ty: 'Bug', nom: 'Super Insecte', d: 'secretion : la Vitesse de l’etage entier tombe de deux crans' },
+  'super-roche': { ty: 'Rock', nom: 'Super Roche', d: '6 tours : une fois sur deux, un seul degat' },
+  'super-spectre': { ty: 'Ghost', nom: 'Super Spectre', d: '5 tours : intangible, plus rien ne le touche' },
+  'super-dragon': { ty: 'Dragon', nom: 'Super Dragon', d: 'toutes ses stats montent de deux crans' },
+  'super-tenebres': { ty: 'Dark', nom: 'Super Ténèbres', d: 'les ennemis ne voient plus qu’a une case, jusqu’au bout de l’etage' },
+  'super-metal': { ty: 'Steel', nom: 'Super Métal', d: 'dresse un mur d’acier devant soi' },
+  'super-fee': { ty: 'Fairy', nom: 'Super Fée', d: 'soigne toute l’equipe' },
+  'super-shifours': { esp: ['kubfu', 'urshifu'], nom: 'Super Shifours', d: 'un close combat super efficace, critique et confus' },
+  'super-carapuce': { esp: ['squirtle', 'wartortle', 'blastoise'], nom: 'Super Carapuce', d: 'une attaque d’eau de plus pour tous les allies' },
+  'super-goinfrex': { esp: ['munchlax', 'snorlax'], nom: 'Super Goinfrex', d: 'des baies plein le sol, et l’equipe soignee' },
+  'super-kecleon': { esp: ['kecleon'], nom: 'Super Kecleon', d: '5 tours : invisible, les ennemis ne le visent plus' },
+};
+
+/* ILS ENTRENT DANS LE CATALOGUE PAR BOUCLE, et non en vingt-deux lignes recopiees : le
+ * nom et la description vivent dans `DJ_SUPER`, qui est la seule table a tenir. Tout ce
+ * qui lit `DJ_OBJETS` — le sac, l'etal, le rangement, le prix — les voit alors sans une
+ * ligne de plus. L'OR pour tous : c'est une famille, et la couleur dit « rare » avant
+ * qu'on ait lu le nom. */
+Object.keys(DJ_SUPER).forEach(function (id) {
+  DJ_OBJETS[id] = { f: 'super', nom: DJ_SUPER[id].nom, col: '#e0c24a', d: DJ_SUPER[id].d };
+});
+
+/** La fiche d'un Super, ou rien. */
+function djSuperFiche(o) { return (o && DJ_SUPER[o.t]) || null; }
+
+/**
+ * CE POKEMON PEUT-IL PORTER CE SUPER ? Son TYPE, ou son ESPECE si un Super porte son nom.
+ * Carapuce est donc eligible a deux (`super-eau` et `super-carapuce`) — mais il n'en porte
+ * qu'un a la fois, c'est une case unique. Pour un double type, c'est le PREMIER qui compte.
+ */
+function djSuperPeut(a, o) {
+  var f = djSuperFiche(o);
+  if (!f || !a) return false;
+  if (f.esp) return f.esp.indexOf(a.espece) >= 0;
+  return ((a.types || [])[0] || '') === f.ty;
+}
+
+/**
+ * LE GARDIEN EST ARME (tranche par Antoine le 7 octobre 2026). Il n'a PAS d'immunite — sa
+ * vie (x1,6 a x2,2), ses niveaux (+2 a +6) et son escorte suffisent, et les statuts ne
+ * durent deja que la moitie sur lui. En echange, **il porte toujours le Super de son type
+ * et il s'en sert, a partir du troisieme palier**.
+ *
+ * C'est ce qui empeche la capacite d'etre un jouet de joueur : passe le troisieme gardien,
+ * on sait qu'en face aussi quelque chose peut tomber. Et c'est l'outil qui manquait a
+ * l'echelle des mechants — il marque la marche sans etre un chiffre de plus.
+ */
+function djSuperArme(e, b) {
+  if (!b || (e && e.palier && e.palier < DJ_SUPER_BOSS_DES)) return false;
+  var id = djSuperDeType((b.types || [])[0]);
+  if (!id) return false;
+  b.tenu = { t: id };
+  return true;
+}
+
+/** Le Super qu'un ennemi porterait : celui de son premier type. Sert au gardien arme. */
+function djSuperDeType(ty) {
+  var ids = Object.keys(DJ_SUPER);
+  for (var i = 0; i < ids.length; i++) if (DJ_SUPER[ids[i]].ty === ty) return ids[i];
+  return null;
+}
+
+/* ------------------------------------------- LES EFFETS QUI DURENT -------------
+ * `e.sup` compte les tours restants par effet, `e.supFin` ceux qui tiennent jusqu'a la
+ * fin de l'etage (donc remis a zero par `djPose`). Un seul compteur par effet : deux
+ * Super Feu a la fois ne cumulent pas, le second REPOSE la duree — c'est la regle des
+ * statuts, et pour la meme raison (deux usures invisibles l'une sur l'autre).
+ */
+function djSupPose(e, cle, tours, qui) {
+  if (!e) return false;
+  e.sup = e.sup || {};
+  e.sup[cle] = { t: Math.max(1, Math.round(tours || DJ_SUPER_TOURS)), qui: qui || 0 };
+  return true;
+}
+function djSupActif(e, cle) { return !!(e && e.sup && e.sup[cle] && e.sup[cle].t > 0); }
+function djSupQui(e, cle) { return (e && e.sup && e.sup[cle] && e.sup[cle].qui) || 0; }
+
+/**
+ * LE DRAIN DE LA PLANTE, a chaque tour tant qu'elle dure : les ennemis COLLES au lanceur
+ * perdent un peu de vie, et il la prend. C'est le seul effet qui travaille au tour plutot
+ * que de poser quelque chose une fois — d'ou sa propre fonction.
+ */
+function djSupPlanteTic(e) {
+  if (!djSupActif(e, 'plante')) return;
+  var qui = djSupQui(e, 'plante');
+  var a = (e.acteurs || []).filter(function (c) {
+    return c.k === 'joueur' && c.joueur === qui && c.pv > 0;
+  })[0];
+  if (!a) return;
+  var pris = 0;
+  djSupColles(e, a).forEach(function (c) {
+    var pts = Math.max(1, Math.round(c.pvMax * 0.08));
+    c.pv = Math.max(1, c.pv - pts);            // le drain ne TUE pas : il use
+    pris += pts;
+  });
+  if (!pris) return;
+  var avant = a.pv;
+  a.pv = Math.min(a.pvMax, a.pv + pris);
+  if (a.pv > avant) djFlotte(e, a, '+' + (a.pv - avant), '#5fbd58');
+}
+
+/**
+ * CE QUE LES CAPACITES CHANGENT AUX DEGATS. Une seule fonction, appelee une fois dans
+ * `djFrappe`, plutot que cinq tests semes dans la formule : les multiplicateurs de
+ * `djDegats` sont deja un empilement delicat, et y ajouter des cas qui ne viennent pas des
+ * types rendrait les deux illisibles.
+ *
+ * Rend le nombre de points a appliquer — zero quand le coup ne passe pas du tout.
+ */
+function djSupDegats(e, a, c, mv, pts) {
+  // INTANGIBLE : plus rien ne le touche. C'est la capacite la plus forte du lot, et la
+  // plus courte.
+  if (c.k === 'joueur' && djSupActif(e, 'spectre') && djSupQui(e, 'spectre') === c.joueur) {
+    djDit(e, c.nom + ' est intangible — le coup passe au travers.', 'bien');
+    return 0;
+  }
+  // IMMUNISE AU FEU : l'equipe entiere, tant que le voile tient.
+  if (c.k === 'joueur' && djSupActif(e, 'eau') && mv && mv.type === 'Fire') {
+    djDit(e, 'Le voile d’eau éteint ' + mv.nom + '.', 'bien');
+    return 0;
+  }
+  // LA CARAPACE DE PIERRE : une fois sur deux un seul degat, sinon la moitie.
+  if (c.k === 'joueur' && djSupActif(e, 'roche') && djSupQui(e, 'roche') === c.joueur) {
+    pts = Math.random() < 0.5 ? 1 : Math.max(1, Math.round(pts / 2));
+  }
+  if (a.k === 'joueur') {
+    if (djSupActif(e, 'feu')) pts = Math.round(pts * 1.5);
+    if (djSupActif(e, 'combat') && mv && mv.cat === 'phy') pts = Math.round(pts * 2);
+  }
+  return pts;
+}
+
+/**
+ * ET LE DEBORDEMENT DU FEU : le coup eclabousse les huit voisins de la cible, pour un
+ * tiers. Il est a part parce qu'il ne change pas un nombre, il en frappe d'AUTRES — et il
+ * ne touche jamais les notres, sinon la capacite serait un piege a soi-meme.
+ */
+function djSupFeuDeborde(e, a, c, pts) {
+  if (!djSupActif(e, 'feu') || a.k !== 'joueur' || pts <= 0) return;
+  var part = Math.max(1, Math.round(pts / 3));
+  djSupEnnemis(e).forEach(function (q) {
+    if (q === c) return;
+    if (Math.max(Math.abs(q.x - c.x), Math.abs(q.y - c.y)) > 1) return;
+    djSupBlesse(e, a, q, part, '#e8663d');
+  });
+}
+
+/** UN TOUR PASSE. Appelee par `djPas`, au meme endroit que l'usure des statuts. */
+function djSupTic(e) {
+  if (!e || !e.sup) return;
+  Object.keys(e.sup).forEach(function (k) {
+    e.sup[k].t--;
+    if (e.sup[k].t <= 0) {
+      delete e.sup[k];
+      djDit(e, DJ_SUP_FIN[k] || 'L’effet se dissipe.', '');
+    }
+  });
+}
+var DJ_SUP_FIN = {
+  feu: 'Les flammes retombent.',
+  eau: 'Le voile d’eau se dissipe.',
+  combat: 'La fougue retombe.',
+  roche: 'La carapace de pierre s’effrite.',
+  spectre: 'Le corps redevient solide.',
+  kecleon: 'On le revoit.',
+  plante: 'Les racines se retirent.',
+};
+
+/* ------------------------------------------- LE CONTRAT COMMUN -----------------
+ * Cinq conditions, et elles valent pour les 22. Elle NE CONSOMME RIEN : refuser est
+ * gratuit, c'est tout le propos — perdre l'unique capacite de la descente sur un doigt
+ * mal pose est ce qu'on ne pardonne pas.
+ */
+function djSuperPret(e, a, choix) {
+  if (!e || !a || a.pv <= 0) return false;
+  if (e.ville || e.fini) return false;                 // le bourg n'est pas un champ de bataille
+  if (typeof djGele === 'function' && djGele(e)) return false;
+  if (choix && choix.ia) return false;                 // une ultime est une INTENTION
+  if (a.dort > 0 || djStatutBloque(a)) return false;
+  return !!djSuperFiche(a.tenu);
+}
+
+/**
+ * UTILISER. Le contrat d'abord, l'effet ensuite, la consommation en dernier — et dans cet
+ * ordre : un effet qui ne peut rien faire rend `false` et l'objet RESTE equipe.
+ */
+function djSuper(e, a, choix) {
+  if (!djSuperPret(e, a, choix)) return false;
+  var o = a.tenu, f = djSuperFiche(o);
+  var fait = DJ_SUPER_FAIT[o.t];
+  if (!fait) return false;
+  djDit(e, a.nom + ' brise ' + f.nom + ' !', a.k === 'joueur' ? 'bien' : 'mal');
+  if (!fait(e, a)) return false;                       // refuse, pas depense
+  a.tenu = null;
+  return true;
+}
+
+/* ------------------------------------------- DE QUOI SE SERVENT LES EFFETS ----- */
+
+/**
+ * QUAND LE GARDIEN S'EN SERT : une seule fois, et seulement quand il a ENCAISSE. Au
+ * premier tour, le joueur n'aurait rien vu venir et ne pourrait rien y faire ; a la
+ * moitie de sa vie, c'est un deuxieme souffle, et c'est le moment ou un combat de boss
+ * doit changer de visage.
+ *
+ * Elle est appelee par `djPartenaire`/`djIA` — la decision d'un ennemi passe par la, et
+ * c'est le seul endroit qui vaille pour les deux ecrans et pour le salon.
+ */
+function djSuperIA(e, a) {
+  if (!a || !a.boss || !djSuperFiche(a.tenu)) return null;
+  if (a.pv > a.pvMax * 0.55) return null;
+  return { t: 'super' };
+}
+
+/** Les ennemis DEBOUT de l'etage. Un gardien en est un comme les autres. */
+function djSupEnnemis(e) {
+  return (e.acteurs || []).filter(function (c) { return c.k === 'ennemi' && c.pv > 0; });
+}
+/** Mes allies debout, moi compris. */
+function djSupAllies(e) {
+  return (typeof djEquipe === 'function' ? djEquipe(e) : [])
+    .filter(function (c) { return c.pv > 0; });
+}
+/** LE VECTEUR D'UNE DIRECTION — l'inverse de `djLigne`, dans le meme ordre. */
+var DJ_SUP_DIRS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+
+/**
+ * BLESSER, ET CONCLURE SI CA TUE. Les degats d'une capacite ne passent pas par `djFrappe`
+ * — il n'y a ni attaque, ni type, ni precision — mais ce qui suit un K.O. doit etre le
+ * MEME : la ligne du journal, l'experience, le compte d'une mission. C'est ici, une fois,
+ * plutot que recopie dans les quatre effets qui frappent.
+ */
+function djSupBlesse(e, a, c, pts, col, gros) {
+  c.pv = Math.max(0, c.pv - pts);
+  c.touche = Date.now() + (e.retard || 0);
+  djFlotte(e, c, '-' + pts, col || '#ff5a4e', c.touche, 0, !!gros);
+  if (c.pv > 0) return false;
+  var recolte = (c.k === 'ennemi' && a.k === 'joueur') ? djGain(c.niveau) : 0;
+  djDit(e, c.nom + ' est vaincu.' + (recolte ? ' +' + recolte + ' Exp.' : ''), 'bien');
+  if (recolte) { djXp(e, a, c); djMissionTue(e, c); }
+  return true;
+}
+
+/** Les ennemis colles a une case. */
+function djSupColles(e, a) {
+  return djSupEnnemis(e).filter(function (c) {
+    return Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) <= 1;
+  });
+}
+
+/* ------------------------------------------- LES 22 EFFETS -------------------- */
+var DJ_SUPER_FAIT = {
+
+  /* SHIFOURS — cran 1 de l'echelle, et le seul qui ait un plafond nomme par Antoine : sur
+   * un gardien, 30 % de ses PV max et pas un point de plus. Sans lui, une capacite qui
+   * frappe « toujours super efficace, en critique » abattrait un boss en deux coups. */
+  'super-shifours': function (e, a) {
+    var cibles = djSupColles(e, a);
+    if (!cibles.length) {
+      djDit(e, 'Personne à portée — le coup ne part pas.', '');
+      return false;
+    }
+    var c = cibles[0];
+    var pts = Math.round(djTotalDe(a.base, a.niveau) * 0.55);
+    if (c.boss) pts = Math.min(pts, Math.round(c.pvMax * DJ_SUPER_BOSS_PART));
+    djDit(e, a.nom + ' enchaîne ' + c.nom + ' — ' + pts + ' dégâts, et il titube.',
+      a.k === 'joueur' ? 'bien' : 'mal');
+    if (!djSupBlesse(e, a, c, pts, '#ce4069', true)) djStatutPose(e, c, 'confus', 0);
+    return true;
+  },
+
+  /* CARAPUCE — une attaque d'eau de plus POUR TOUS LES ALLIES. Elle frappe la case d'en
+   * face de chacun : c'est un coup offert a l'equipe, pas une zone. */
+  'super-carapuce': function (e, a) {
+    var n = 0;
+    djSupAllies(e).forEach(function (h) {
+      var cibles = djSupColles(e, h);
+      if (!cibles.length) return;
+      var c = cibles[0];
+      var pts = Math.max(1, Math.round(djTotalDe(h.base, h.niveau) * 0.22));
+      djSupBlesse(e, h, c, pts, '#4f8fd6');
+      n++;
+    });
+    djDit(e, n ? ('Une vague part de chaque allié — ' + n + ' coup' + (n > 1 ? 's' : '') + '.')
+      : 'La vague part dans le vide.', n ? 'bien' : '');
+    return true;
+  },
+
+  /* GOINFREX — des baies au sol autour de lui, et l'equipe soignee. Au SOL et non dans le
+   * sac : on est en pleine descente, le sac fait huit cases, et un cadeau qui le remplit
+   * d'un coup fait perdre ce qu'on portait. */
+  'super-goinfrex': function (e, a) {
+    var pose = 0;
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        var x = a.x + dx, y = a.y + dy;
+        if (!dx && !dy) continue;
+        if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+        if (e.sol && e.sol[x + ',' + y]) continue;
+        e.sol = e.sol || {};
+        e.sol[x + ',' + y] = djObjetNeuf(Math.random() < 0.5 ? 'oran' : 'sitrus');
+        pose++;
+      }
+    }
+    var soin = 0;
+    djSupAllies(e).forEach(function (h) {
+      var avant = h.pv;
+      h.pv = Math.min(h.pvMax, h.pv + Math.round(h.pvMax * 0.4));
+      if (h.pv > avant) { djFlotte(e, h, '+' + (h.pv - avant), '#7ee07a'); soin++; }
+    });
+    djDit(e, 'Les baies roulent partout — ' + pose + ' au sol, l’équipe se refait.', 'bien');
+    return pose > 0 || soin > 0;
+  },
+
+  /* KECLEON — invisible : les ennemis ne le VISENT plus. Il reste dessine (on doit savoir
+   * ou l'on est) et il ne traverse pas les murs : c'est une capacite de fuite, pas un
+   * passe-muraille. */
+  'super-kecleon': function (e, a) {
+    djSupPose(e, 'kecleon', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, a.nom + ' se fond dans le décor.', 'bien');
+    return true;
+  },
+
+  'super-eau': function (e, a) {
+    djSupPose(e, 'eau', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, 'Un voile d’eau couvre l’équipe — le feu ne l’atteint plus.', 'bien');
+    return true;
+  },
+
+  'super-feu': function (e, a) {
+    djSupPose(e, 'feu', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, 'L’air s’embrase : les coups frappent plus fort et débordent.', 'bien');
+    return true;
+  },
+
+  'super-combat': function (e, a) {
+    djSupPose(e, 'combat', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, 'L’équipe se cale — les coups physiques vont faire mal.', 'bien');
+    return true;
+  },
+
+  'super-roche': function (e, a) {
+    djSupPose(e, 'roche', 6, a.joueur || 0);
+    djDit(e, a.nom + ' se couvre de pierre.', 'bien');
+    return true;
+  },
+
+  'super-spectre': function (e, a) {
+    djSupPose(e, 'spectre', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, a.nom + ' devient intangible.', 'bien');
+    return true;
+  },
+
+  /* PLANTE — il ne pose rien sur les ennemis : c'est LUI qui draine, a chaque tour, ceux
+   * qui sont colles. D'ou un effet qui dure et un tour qui travaille (`djSupPlanteTic`). */
+  'super-plante': function (e, a) {
+    djSupPose(e, 'plante', DJ_SUPER_TOURS, a.joueur || 0);
+    djDit(e, 'Des racines sortent du sol autour de ' + a.nom + '.', 'bien');
+    return true;
+  },
+
+  'super-fee': function (e, a) {
+    var n = 0;
+    djSupAllies(e).forEach(function (h) {
+      var avant = h.pv;
+      h.pv = h.pvMax;
+      if (h.statut) { h.statut = null; }
+      if (h.pv > avant) { djFlotte(e, h, '+' + (h.pv - avant), '#ec8fe6'); n++; }
+    });
+    djDit(e, 'Une lumière passe — l’équipe est remise sur pied.', 'bien');
+    return true;
+  },
+
+  'super-dragon': function (e, a) {
+    ['atk', 'def', 'spa', 'spd', 'spe'].forEach(function (q) { djCranPose(e, a, q, 2); });
+    djDit(e, a.nom + ' rugit — tout monte d’un coup.', 'bien');
+    return true;
+  },
+
+  'super-normal': function (e, a) {
+    var cibles = djSupColles(e, a);
+    if (!cibles.length) { djDit(e, 'Personne à portée — le coup ne part pas.', ''); return false; }
+    var c = cibles[0];
+    var pts = Math.round(djTotalDe(a.base, a.niveau) * 0.7);
+    djDit(e, a.nom + ' frappe ' + c.nom + ' de toutes ses forces — ' + pts + ' dégâts.',
+      a.k === 'joueur' ? 'bien' : 'mal');
+    djSupBlesse(e, a, c, pts, '#e8edf5', true);
+    return true;
+  },
+
+  /* LES TROIS QUI PRENNENT L'ETAGE ENTIER. Le gardien n'y echappe PAS : Antoine a tranche
+   * qu'il n'avait pas besoin d'immunite — sa vie, ses niveaux et son escorte suffisent —
+   * et qu'en echange il porterait son propre Super. */
+  'super-poison': function (e, a) {
+    var n = 0;
+    djSupEnnemis(e).forEach(function (c) { if (djStatutPose(e, c, 'poison', 0)) n++; });
+    djDit(e, n ? ('Une brume verte prend l’étage — ' + n + ' empoisonné' + (n > 1 ? 's' : '') + '.')
+      : 'La brume se lève sur un étage vide.', n ? 'bien' : '');
+    return n > 0;
+  },
+  'super-electrique': function (e, a) {
+    var n = 0;
+    djSupEnnemis(e).forEach(function (c) { if (djStatutPose(e, c, 'para', 0)) n++; });
+    djDit(e, n ? ('L’étage crépite — ' + n + ' paralysé' + (n > 1 ? 's' : '') + '.')
+      : 'L’éclair part dans le vide.', n ? 'bien' : '');
+    return n > 0;
+  },
+  /* INSECTE — la secretion, c'est la VITESSE qui tombe, et le jeu sait deja faire ca
+   * (`djCranPose`). Ecrire un cinquieme statut pour dire la meme chose aurait ajoute une
+   * pastille, une usure et une regle de cumul pour rien. */
+  'super-insecte': function (e, a) {
+    var n = 0;
+    djSupEnnemis(e).forEach(function (c) { if (djCranPose(e, c, 'spe', -2)) n++; });
+    djDit(e, n ? ('Des fils collants couvrent l’étage — ' + n + ' ralenti' + (n > 1 ? 's' : '') + '.')
+      : 'Les fils retombent dans le vide.', n ? 'bien' : '');
+    return n > 0;
+  },
+  /* GLACE — le type que la liste d'Antoine n'avait pas. Elle fait ce que la glace fait
+   * dans ces jeux : elle RALENTIT, et sur l'etage entier comme ses voisines de famille.
+   * A confirmer avec lui (voir `docs/capacites.md`). */
+  'super-glace': function (e, a) {
+    var n = 0;
+    djSupEnnemis(e).forEach(function (c) { if (djCranPose(e, c, 'spe', -2)) n++; });
+    djDit(e, n ? ('Le sol gèle — ' + n + ' ennemi' + (n > 1 ? 's' : '') + ' pris dans la glace.')
+      : 'Le gel se répand sur un étage vide.', n ? 'bien' : '');
+    return n > 0;
+  },
+
+  /* SOL — six cases autour, cinq tours sans bouger ni agir. `c.bloque` est lu par
+   * `djAgit` : un ennemi bloque consomme son tour et ne fait rien, exactement comme un
+   * dormeur. */
+  'super-sol': function (e, a) {
+    var n = 0;
+    djSupEnnemis(e).forEach(function (c) {
+      if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) > 6) return;
+      c.bloque = DJ_SUPER_TOURS;
+      n++;
+    });
+    if (!n) { djDit(e, 'Le sol tremble pour personne.', ''); return false; }
+    djDit(e, 'Le sol se referme — ' + n + ' ennemi' + (n > 1 ? 's' : '') + ' cloué sur place.', 'bien');
+    return true;
+  },
+
+  /* TENEBRES — jusqu'a la fin de l'etage, et c'est pour ca que ca vit dans `e.supFin` :
+   * `djPose` le remet a zero en posant l'etage suivant. La portee de vue des ennemis
+   * tombe a une case (`djIA`). */
+  'super-tenebres': function (e, a) {
+    e.supFin = e.supFin || {};
+    e.supFin.tenebres = 1;
+    djDit(e, 'La lumière s’éteint — ils ne voient plus à un pas.', 'bien');
+    return true;
+  },
+
+  /* VOL — se poser ailleurs dans l'etage. LA DESTINATION N'EST PAS CHOISIE : viser une
+   * case demanderait un pointeur de case, qui n'existe pas (et la carte decouverte ne
+   * traverse pas le reseau — voir `docs/capacites.md`). On tire donc une case libre
+   * LOIN, dans une autre salle : c'est « ailleurs dans l'etage », sans l'ecran qu'il
+   * faudrait pour le dire. */
+  'super-vol': function (e, a) {
+    var salles = (e.carte && e.carte.salles) || [];
+    var cases = [];
+    salles.forEach(function (s) {
+      for (var y = s.y; y < s.y + s.h; y++) {
+        for (var x = s.x; x < s.x + s.w; x++) {
+          if (Math.max(Math.abs(x - a.x), Math.abs(y - a.y)) < 8) continue;
+          if (!djPassable(e, x, y) || djActeurEn(e, x, y)) continue;
+          cases.push({ x: x, y: y });
+        }
+      }
+    });
+    if (!cases.length) { djDit(e, 'Nulle part où se poser.', ''); return false; }
+    var p = cases[Math.floor(Math.random() * cases.length)];
+    djTeleporte(a, p.x, p.y);
+    djDit(e, a.nom + ' s’envole et se repose plus loin.', 'bien');
+    return true;
+  },
+
+  /* PSY — l'ennemi passe de notre cote pour six tours. Il garde son camp (`k`) : le
+   * retourner casserait le ciblage de tout le monde, le comptage des K.O. et le solde.
+   * C'est `c.charme` que lit `djIA` — il attaque alors les siens. */
+  'super-psy': function (e, a) {
+    var cibles = djSupEnnemis(e).filter(function (c) { return !c.boss && !c.charme; });
+    if (!cibles.length) { djDit(e, 'Aucun esprit à prendre.', ''); return false; }
+    cibles.sort(function (u, v) {
+      return (Math.abs(u.x - a.x) + Math.abs(u.y - a.y)) - (Math.abs(v.x - a.x) + Math.abs(v.y - a.y));
+    });
+    var c = cibles[0];
+    c.charme = 6;
+    djDit(e, c.nom + ' se retourne contre les siens.', 'bien');
+    return true;
+  },
+
+  /* METAL — un mur d'acier sur la case d'en face. Il est un ACTEUR : il occupe la case,
+   * donc `djPassable` le refuse deja par `djActeurEn`, et il tombe quand on le casse.
+   *
+   * IL NE DOIT JAMAIS SCELLER L'ETAGE. On le pose, on verifie que l'escalier reste
+   * joignable depuis chaque heros (`djChemin`), et on le retire sinon : un donjon dont la
+   * sortie se mure est une partie perdue sans qu'on ait rien fait de mal. */
+  'super-metal': function (e, a) {
+    var d = DJ_SUP_DIRS[a.dir] || [0, 1];
+    var x = a.x + d[0], y = a.y + d[1];
+    if (!djPassable(e, x, y) || djActeurEn(e, x, y)) {
+      djDit(e, 'Pas la place de dresser un mur ici.', '');
+      return false;
+    }
+    var pv = Math.max(60, Math.round(djTotalDe(a.base, a.niveau) * 1.6));
+    var mur = { k: 'mur', mur: true, joueur: 0, nom: 'Mur d’acier', espece: 'mur',
+      num: 0, forme: '', niveau: a.niveau, pv: pv, pvMax: pv, moves: [],
+      types: ['Steel'], base: a.base, x: x, y: y, ax: x, ay: y, dir: 0 };
+    e.acteurs.push(mur);
+    var bouche = djSupAllies(e).some(function (h) {
+      return h !== mur && e.escalier && !djChemin(e, h.x, h.y, e.escalier.x, e.escalier.y);
+    });
+    if (bouche) {
+      e.acteurs.splice(e.acteurs.indexOf(mur), 1);
+      djDit(e, 'Le mur fermerait le seul passage — il ne tient pas.', '');
+      return false;
+    }
+    djDit(e, 'Un mur d’acier sort du sol — ' + pv + ' PV.', 'bien');
+    return true;
+  },
+};
+
 function djBoutiqueEtage(e) {
   var haut = djProfondeur((e && e.palier) || 1);
   var fond = djFond(e);
@@ -6050,6 +6664,23 @@ function djBoutiquePose(e, etage, alea) {
   var m = djMarchand(e, cx, cy);
   if (!m) { e.boutique = null; return; }
   e.acteurs.push(m);
+  /* UNE PLACE GARANTIE POUR UN SUPER (objectif 46). Il n'est PAS dans `DJ_TIRAGE` : au
+   * tirage il y en aurait zero ou cinq, et l'equilibre de la capacite tient a ce qu'il y
+   * en ait exactement un par descente — il n'y a qu'une boutique (`djBoutiqueEtage`).
+   *
+   * LE TIRAGE EST VRAIMENT ALEATOIRE parmi les 22 (tranche par Antoine : « pas grave »).
+   * Une equipe de trois est eligible a six identifiants sur vingt-deux : sept boutiques sur
+   * dix offriront un Super que personne ne peut porter. C'est assume — c'est ce qui le rend
+   * precieux, et il reste revendable. */
+  var ids = Object.keys(DJ_SUPER);
+  for (var ks = 0; ks < 40; ks++) {
+    var sx = sal.x + Math.floor(r() * sal.w), sy = sal.y + Math.floor(r() * sal.h);
+    if (!djPassable(e, sx, sy) || djActeurEn(e, sx, sy) || e.sol[sx + ',' + sy]) continue;
+    var su = djObjetNeuf(ids[Math.floor(r() * ids.length)], r);
+    su.prix = djPrix(su);
+    e.sol[sx + ',' + sy] = su;
+    break;
+  }
   var poses = 0;
   for (var k = 0; k < 40 && poses < DJ_BOUTIQUE_OBJETS; k++) {
     var x = sal.x + Math.floor(r() * sal.w), y = sal.y + Math.floor(r() * sal.h);
@@ -7117,6 +7748,7 @@ function djBoss(e, etage) {
     });
     bi.boss = true;
     if (impose.nom) bi.nom = impose.nom;
+    djSuperArme(e, bi);
     bi.pvMax = Math.round(bi.pvMax * fi.vie);
     bi.pv = bi.pvMax;
     return bi;
@@ -7158,6 +7790,7 @@ function djBoss(e, etage) {
   var b = djActeur(id, niv, 'ennemi', 0);
   djApprendCharge(id).then(function () { b.moves = djMovesDe(id, b.niveau); });
   b.boss = true;
+  djSuperArme(e, b);
   b.pvMax = Math.round(b.pvMax * f.vie);
   b.pv = b.pvMax;
   return b;
@@ -7508,6 +8141,10 @@ function djArene(e, etage) {
   djRepos(e, etage);
   e.sac = e.sac || [];
   e.argent = e.argent || 0;
+  /* CE QUI TENAIT « JUSQU'A LA FIN DE L'ETAGE » S'ARRETE ICI — les Tenebres, et rien
+   * d'autre pour l'instant. Les effets qui se comptent en TOURS (`e.sup`), eux, suivent :
+   * cinq tours restent cinq tours quand on prend les marches. */
+  e.supFin = null;
   e.boss = null;
   var b = djBoss(e, etage);
   if (b) {
