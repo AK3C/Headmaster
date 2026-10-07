@@ -1142,9 +1142,17 @@ async function chercheLesBellesRoutes(base, opts) {
     /* Etalement. Les candidats arrivent tries par note, et les meilleurs se tiennent
      * souvent dans le meme massif : on prenait huit routes du meme coin et le reste du
      * trajet restait plat. On n'en garde donc que deux par cinquieme du couloir. */
+    /* Plancher de note. Sans lui on depensait huit calculs d'itineraire pour essayer des
+     * rues de banlieue : sur Vitry → Saclay, les quatre candidats du couloir notaient 19 a
+     * 45 avec un rayon minimal de 6 a 8 m — des ronds-points. L'echelle est calee sur les
+     * mesures de `test-fusion.js` : communale de campagne 571, departementale 476,
+     * nationale 171, peripherie 119, virages espaces 118. En dessous de 120 il n'y a rien
+     * a aller chercher, et mieux vaut filer direct. */
+    const NOTE_MIN = 120;
     const parCinquieme = new Map();
     const pool = [];
     for (const c of cands) {
+      if ((c.note || 0) < NOTE_MIN) continue;
       const t = proj(c.mid);
       if (t <= 0.05 || t >= 0.95) continue;
       const k = Math.min(4, Math.floor(t * 5));
@@ -1206,6 +1214,7 @@ async function chercheLesBellesRoutes(base, opts) {
 
     if (moi !== jeton) return;
     note.remove();
+    if (courant.sin.qualite <= base.sin.qualite) return replieRapide('les détours n\'apportent rien');
     if (courant.sin.qualite > base.sin.qualite) {
       courant.parVirages = true;
       courant.parQuoi = pris.sort((p, q) => p.t - q.t).map((x) => x.c.ref || x.c.n).join(' · ');
