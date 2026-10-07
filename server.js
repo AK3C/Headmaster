@@ -5750,7 +5750,10 @@ async function handle(req, res, url) {
               headers: { 'content-type': 'application/x-www-form-urlencoded',
                          'user-agent': 'virages-perso/1.0' },
               body: 'data=' + encodeURIComponent(q),
-              signal: AbortSignal.timeout(150000),
+              /* 150 s par miroir, trois miroirs : le client pouvait attendre sept minutes
+               * et demie avant d'apprendre qu'il n'y a rien. Quarante secondes suffisent —
+               * un miroir en forme repond en trois. */
+              signal: AbortSignal.timeout(40000),
             });
             if (r.ok) { brut = await r.json(); break; }
           } catch (e) { /* miroir suivant */ }

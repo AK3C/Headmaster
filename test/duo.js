@@ -303,10 +303,16 @@ function jsonAmont(chemin) {
   // ET L'AMI VOIT LA MEME PLACE : c'est le bulletin qui la porte, pas un second moteur.
   ok('... l ami voit la meme place', e2.vu.etage.ville, 1);
 
-  /* ON PART DE LA GUILDE. Le depart est au joueur 1 — il possede l'equipe et la
-   * sauvegarde —, et c'est la route du bourg qui l'emmene, pas celle de la partie. */
-  const vol = await demande('POST', `${BASE}/api/hub`, { j: 2, quoi: 'part', palier: 1 });
-  ok('l ami ne peut pas emmener l equipe sous terre', vol.status, 403);
+  /* ON PART DE LA GUILDE, ET DE N'IMPORTE QUELLE PLACE (7 octobre 2026). Il y avait ici
+   * « l ami ne peut pas emmener l equipe sous terre » : un 403 pour les sieges 2 et 3.
+   * Mesure sur la vraie page : la place 3 tapait PARTIR et ne voyait RIEN — « je ne peux
+   * pas partir dans un donjon, le bouton ne marche pas ». Les trois sieges partagent une
+   * equipe, une bourse et une sauvegarde, exactement comme aux comptoirs ; la guilde etait
+   * la seule exception, et elle condamnait la place qu'on donne a son telephone. */
+  /* ON PART DE LA GUILDE, et c'est la route du bourg qui emmene — pas celle de la partie.
+   * Que N'IMPORTE QUELLE PLACE puisse le faire se verifie dans le salon a trois, plus bas :
+   * ici un second `part` reposerait une descente neuve au milieu du banc, et un depart
+   * depuis la place 3 ferait attendre son choix pendant dix secondes. */
   const part = await demande('POST', `${BASE}/api/hub`, { j: 1, quoi: 'part', palier: 1 });
   ok('la descente part de la guilde', part.status, 200);
   await jusqua('le donjon arrive aux deux ecrans', () => e1.vu.etage && !e1.vu.etage.ville);
@@ -1795,6 +1801,21 @@ function jsonAmont(chemin) {
       ok('... et le refus du comptoir se LIT sur l ecran qui a tape',
         page.DJ_VILLE_DIT, 'Il manque 20 P.');
 
+      /* ET LE REFUS DU SALON AUSSI, pas seulement celui de la regle. `error` vient de la
+       * route (« pas de partie »), `dit` des regles : jeter le premier, c'est le bouton
+       * muet qu'on vient de corriger deux fois. */
+      page.fetch = () => Promise.resolve({
+        json: () => Promise.resolve({ error: 'pas de partie' }),
+      });
+      page.DUO_PARTIE = true;   // le bulletin de l ecran d attente l a remise a faux
+      page.djVilleGeste({ quoi: 'part', palier: 1 });
+      // DEUX TOURS DE BOUCLE : `djVilleGeste` enchaine deux `.then` (la reponse, puis son
+      // JSON), et un seul `setImmediate` lisait encore le mot d'avant.
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
+      ok('... et le refus du SALON se lit de la meme facon',
+        page.DJ_VILLE_DIT, 'pas de partie');
+
       page.djVilleFerme();
       page.DUO_SAUVE = null;
 
@@ -2697,7 +2718,9 @@ function jsonAmont(chemin) {
       const d = Buffer.from(JSON.stringify(corps2));
       const q = http.request({ host: '127.0.0.1', port: port4, path: `${BASE}${chemin}`, method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': d.length } },
-        (res) => { res.resume(); res.on('end', r); });
+        // ET IL REND LE CODE : un `part` refuse doit pouvoir se mesurer, pas seulement
+        // s'attendre. Les appelants qui l'ignorent ne changent pas de comportement.
+        (res) => { res.resume(); res.on('end', () => r(res.statusCode)); });
       q.on('error', r); q.write(d); q.end();
     });
 
@@ -2859,6 +2882,17 @@ function jsonAmont(chemin) {
      * le dit AUSSI, pour le jour ou l'on descendra a deux sur une mission. */
     ok('... et aucun dormeur ne vient prendre la place de Goinfrex',
       (e3.acteurs || []).filter((a) => a.dormeur).length, 0);
+
+    /* ET N'IMPORTE QUELLE PLACE PEUT EMMENER L'EQUIPE (7 octobre 2026). Il y avait un
+     * `403 le depart est au joueur 1` dans la route du bourg. Mesure sur la vraie page :
+     * la place 3 ouvrait la guilde, tapait PARTIR, et ne voyait RIEN — « je ne peux pas
+     * partir dans un donjon, le bouton ne marche pas ». Les trois sieges partagent une
+     * equipe, une bourse et une sauvegarde, comme aux comptoirs ; la guilde etait la
+     * seule exception, et elle condamnait la place qu'on donne a son telephone.
+     * C'est ici que ca se verifie : ce salon-la a vraiment trois places, et il meurt
+     * juste apres — une descente neuve n'y gene personne. */
+    const ami = await poste4('/api/hub', { j: 3, quoi: 'part', palier: 1 });
+    ok('la place 3 peut emmener l equipe sous terre, comme aux comptoirs', ami, 200);
 
     v1.ferme(); v2.ferme(); v3.ferme();
     try { s4.kill('SIGKILL'); } catch (e) {}

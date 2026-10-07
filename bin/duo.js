@@ -790,10 +790,22 @@ async function route(req, res) {
     P.vus[j] = Date.now();
     try {
       if (d.quoi === 'part') {
-        // LE DEPART EST AU JOUEUR 1. Il possede l'equipe et la sauvegarde, et c'est deja
-        // lui qui lançait la descente : donner a l'ami le pouvoir d'emmener l'equipe de
-        // l'autre sous terre serait un cadeau douteux.
-        if (j !== 1) return envoieJson(res, 403, { error: 'le depart est au joueur 1' });
+        /* LE DEPART EST A TOUT LE MONDE, comme les comptoirs (7 octobre 2026).
+         *
+         * Il y avait ici `if (j !== 1) return 403` — « donner a l'ami le pouvoir
+         * d'emmener l'equipe de l'autre sous terre serait un cadeau douteux ». Mesure sur
+         * la vraie page : le siege 3 ouvre la guilde, tape PARTIR, recoit
+         * `403 le depart est au joueur 1`, et RIEN ne s'affiche. Antoine, qui tenait la
+         * place 3 sur son telephone : « je ne peux pas partir dans un donjon, le bouton
+         * ne marche pas ».
+         *
+         * Le raisonnement d'origine visait un ami de passage. Mais les trois sieges
+         * partagent UNE equipe, UNE bourse et UNE sauvegarde — c'est deja la raison pour
+         * laquelle les comptoirs sont a tout le monde (« c'est une equipe, une bourse,
+         * et celui qui a marche dans Kecleon est celui qui achete »). La guilde etait la
+         * seule exception, et elle rendait le bourg inutilisable depuis la place qu'on
+         * donne a son telephone. L'equipe qui descend reste celle que la place 1 a
+         * composee : `P.duo` ne vient pas du client. */
         if (!DUO.gele(P.ctx, P.e)) {
           /* PARTIR EN MISSION, OU PARTIR EXPLORER. Le client n'envoie qu'un drapeau
            * (`hist`) : tout le reste — le donjon, sa longueur, le gardien — est relu dans

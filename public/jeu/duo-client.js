@@ -500,7 +500,12 @@ function djVilleGeste(d) {
      * trace a l'ecran. L'etat, lui, n'est pas applique ici : il arrive par le bulletin
      * complet, sinon la copie locale divergerait le temps d'un aller-retour. */
     if (!r || typeof DJ_VILLE_DIT === 'undefined') return;
-    DJ_VILLE_DIT = r.dit || '';
+    /* ET LE REFUS DE LA ROUTE COMPTE AUTANT QUE CELUI DE LA REGLE. `dit` vient des
+     * regles (« Il manque 20 P. »), `error` du salon (« pas de partie », « la partie a
+     * casse ») — et il etait jete. Le siege 3 qui tapait PARTIR recevait
+     * `403 le depart est au joueur 1` et ne voyait rien du tout : un bouton muet se lit
+     * comme un bouton mort, et c'est deux fois de suite qu'on l'a paye aujourd'hui. */
+    DJ_VILLE_DIT = r.dit || r.error || '';
     if (typeof djVilleOuvert === 'function' && djVilleOuvert()
       && typeof djVilleRend === 'function') djVilleRend();
   }).catch(function () {});

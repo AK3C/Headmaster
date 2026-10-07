@@ -880,6 +880,7 @@ function renderRoutes() {
         r.ville ? `<span class="ville">${r.ville.km >= 500
           ? (r.ville.km / 1000).toFixed(1) + ' km en ville' : 'hors agglomération'}</span>` : ''}</div>
       ${r.parQuoi ? `<div class="par">par ${esc(r.parQuoi)}</div>` : ''}
+      ${r.motif ? `<div class="par">${esc(r.motif)}</div>` : ''}
       <div class="sb">${bars}</div><div class="dirtslot"></div>
       <button class="go" data-go="${i}">Y aller</button></div>`;
   }).join('');
@@ -1001,10 +1002,13 @@ async function mesureVille(routes) {
      * de vingt minutes. */
     const cout = (r) => r.time + ((r.ville && r.ville.km) || 0) / 1000 * 90;
     const avant = S.routes[S.sel];
-    S.routes.sort((a, b) => S.mode === 'virages'
+    /* Le trajet direct du repli reste en tete : c'est LA reponse du mode quand il n'y a
+     * aucune belle route a aller chercher. Trie sur les virages, il tomberait en dernier
+     * et on relirait le classement a l'envers. */
+    S.routes.sort((a, b) => (b.direct ? 1 : 0) - (a.direct ? 1 : 0) || (S.mode === 'virages'
       ? (b.sin.enVirage - ((b.ville && b.ville.km) || 0) * 0.5)
         - (a.sin.enVirage - ((a.ville && a.ville.km) || 0) * 0.5)
-      : cout(a) - cout(b));
+      : cout(a) - cout(b)));
     const i = S.routes.indexOf(avant);
     S.sel = i < 0 ? 0 : i;
   }
@@ -1072,12 +1076,63 @@ async function chercheLesBellesRoutes(base, opts) {
     return j.trip ? prepare(j.trip) : null;
   }
 
+  /* ---------- le repli quand il n'y a rien a chercher ----------
+   *
+   * Regle du mode, enoncee par Antoine : mieux vaut filer vite par la voie rapide pour
+   * atteindre une zone qui vaut le coup que trainer sur des routes de ville en angle
+   * droit. Elle n'etait appliquee qu'ENTRE les belles routes. Quand le couloir n'en
+   * contient aucune, le mode restait sur son trajet de base — calcule, lui, avec
+   * `use_highways: 0` — et gardait le pire des deux : la lenteur de l'evitement et pas
+   * un virage digne de ce nom.
+   *
+   * Mesure sur Vitry → plateau de Saclay (le cas qui a revele le defaut) : 65 min contre
+   * 35, soit trente minutes de plus pour 1 149 m de courbe sur 24 km, et les 23 virages
+   * detectes tous en agglomeration, rayon median 60 m — des ronds-points.
+   *
+   * On ne replie que si le gain est franc : en dessous de cinq minutes ou de 12 %, la
+   * voie rapide n'apporte rien et le trajet tranquille reste preferable. */
+  const REPLI_MIN_MIN = 5 * 60, REPLI_MIN_PART = 0.12;
+
+  async function replieRapide(motif) {
+    if (moi !== jeton) return;          // une recherche plus recente a pris la main
+    note.remove();
+    try {
+      const j = await post('/route', {
+        locations: [depart].concat(dest),
+        costing: 'motorcycle', costing_options: { motorcycle: liaison },
+        directions_options: { units: 'kilometers', language: 'fr-FR' },
+      });
+      if (moi !== jeton || !j.trip) return;
+      const vite = prepare(j.trip);
+      const gain = base.time - vite.time;
+      if (gain < REPLI_MIN_MIN || gain < base.time * REPLI_MIN_PART) return;
+      vite.direct = true;
+      vite.motif = motif + ' · direct par voie rapide';
+      S.routes = [vite].concat(S.routes.filter((r) => r !== vite));
+      S.sel = 0;
+      renderRoutes(); drawRoutes(); fitRoute(); checkSurface(vite);
+      mesureVille(S.routes);
+    } catch (e) { /* le repli est un confort : s'il echoue, on garde l'existant */ }
+  }
+
+  /* La moisson des routes du couloir passe par Overpass, un service communautaire qui
+   * repond en trois secondes les bons jours et pas du tout les mauvais — le serveur
+   * essaie trois miroirs l'un apres l'autre avant d'abandonner. Sans delai ici, le mode
+   * restait suspendu plusieurs minutes sur le trajet lent, sans rien afficher d'autre.
+   * Vingt secondes : au-dela, on considere qu'il n'y a pas de belles routes a proposer
+   * et on rend la main au trajet direct. La recherche, elle, continue en coulisse et le
+   * resultat arrivera s'il arrive. */
+  const DELAI_CURVY = 20000;
+  const avecDelai = (promesse, ms) => Promise.race([promesse,
+    new Promise((ok) => setTimeout(() => ok(null), ms))]);
+
   let proj = () => 0;
   try {
     const simple = Sin.resample(base.pts, 1500).map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]);
-    const cands = await post('/curvy', { points: simple, rayon: 4000 });
+    const cands = await avecDelai(post('/curvy', { points: simple, rayon: 4000 }), DELAI_CURVY);
     if (moi !== jeton) return;
-    if (!cands.length) { note.remove(); return; }
+    if (!cands) return replieRapide('recherche indisponible');
+    if (!cands.length) return replieRapide('aucune belle route ici');
 
     const A = S.me, B = [S.pts[S.pts.length - 1].lon, S.pts[S.pts.length - 1].lat];
     const k = Math.cos(((A[1] + B[1]) / 2) * Math.PI / 180);
@@ -1099,7 +1154,7 @@ async function chercheLesBellesRoutes(base, opts) {
       pool.push({ c: c, t: t });
       if (pool.length >= 8) break;
     }
-    if (!pool.length) { note.remove(); return; }
+    if (!pool.length) return replieRapide('aucune belle route sur l\'axe');
 
     /* Reference equitable : le MEME squelette rapide, sans aucune belle route. Comparer
      * les essais au trajet « sans voie rapide » reviendrait a comparer des liaisons
@@ -1125,7 +1180,7 @@ async function chercheLesBellesRoutes(base, opts) {
       } catch (e) { /* une route qui ne se calcule pas n'est pas une raison d'arreter */ }
       await new Promise((z) => setTimeout(z, 700));
     }
-    if (!utiles.length) { note.remove(); return; }
+    if (!utiles.length) return replieRapide('aucun détour rentable');
 
     utiles.sort((p, q) => (q.dv / Math.max(q.dt, 1)) - (p.dv / Math.max(p.dt, 1)));
     let pris = [utiles[0].x], courant = utiles[0].r;
@@ -1158,7 +1213,7 @@ async function chercheLesBellesRoutes(base, opts) {
       S.routes.unshift(courant); S.sel = 0;
       renderRoutes(); drawRoutes(); fitRoute(); checkSurface(courant);
     }
-  } catch (e) { note.remove(); }
+  } catch (e) { return replieRapide('recherche en échec'); }
 }
 
 /* ---------- revetement ---------- */

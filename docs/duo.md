@@ -684,6 +684,51 @@ vide ». Un drapeau n'aurait rien prouve : c'est encore la lecon des portes du b
 (`djSauveEcrit` existe) et `djHubFait` appelle `djVilleRend()` lui-meme. Les deux
 cartouches partagent les boutons, pas le chemin qui les fait vivre.
 
+## La guilde refusait de partir, sans le dire (7 octobre 2026)
+
+Antoine : « je ne peux pas partir dans un donjon, le bouton ne marche pas ». Mesure sur la
+**vraie page**, avec `bin/clic.js` sur un salon jetable :
+
+```
+> DUO_PLACE                                    =>  3
+> djVilleOuvre("depart"); ...boutons           =>  "PARTIR,PARTIR"
+> ...find(x=>x.textContent==="PARTIR").click() =>  "clic"
+> la reponse du salon                          =>  403 {"error":"le depart est au joueur 1"}
+> DJ_VILLE_DIT                                 =>  ""
+> #djVilleD.textContent                        =>  ""
+```
+
+**Le bouton partait, le salon refusait, et l'ecran n'en disait pas un mot.** Deux defauts
+en un, et le second est le plus cher : un bouton muet se lit comme un bouton mort.
+
+**LE DEPART N'EST PLUS RESERVE A LA PLACE 1.** `/api/hub` portait
+`if (j !== 1) return 403` — « donner a l'ami le pouvoir d'emmener l'equipe de l'autre sous
+terre serait un cadeau douteux ». Le raisonnement visait un ami de passage ; il condamnait
+la place qu'on donne a **son propre telephone**. Et il etait deja contredit trois lignes
+plus bas : les comptoirs sont a tout le monde, explicitement — « c'est une equipe, une
+bourse, et celui qui a marche dans Kecleon est celui qui achete ». Les trois sieges
+partagent UNE equipe, UNE bourse, UNE sauvegarde : la guilde etait la seule exception.
+L'equipe qui descend reste celle que la place 1 a composee (`P.duo` ne vient pas du
+client), donc rien ne change sur ce point.
+
+**UN REFUS DE ROUTE SE LIT MAINTENANT.** `djVilleGeste` ne reposait que `dit` (le mot des
+regles). `error` — celui du salon : « pas de partie », « la partie a casse », et ce 403 —
+etait jete. C'est `r.dit || r.error || ''` desormais. **C'est la deuxieme fois le meme
+jour** qu'un bouton « ne faisait rien » parce que personne n'affichait sa reponse ; la
+regle generale : *tout ce qu'une route rend doit pouvoir arriver a l'ecran*.
+
+**Comment le banc le garde** : le controle vit dans le salon a **trois places** du bloc
+histoire, pas dans le flux principal. Deux raisons mesurees, chacune a coute un passage
+rouge :
+- un **second `part`** dans le flux principal repose une descente neuve au milieu du banc
+  et decale tous les numeros de tour qui suivent ;
+- partir **depuis la place 3** stampe `P.vus[3]`, donc le siege 3 devient attendu pendant
+  dix secondes — et le controle « le tour part quand les deux ont choisi » n'arrive jamais.
+
+Le salon a trois meurt juste apres : une descente neuve n'y gene personne. `poste4` rend
+desormais le **code HTTP** (il resolvait `undefined`) — sans quoi « 200 attendu, undefined
+obtenu », et l'on croit a une regression la ou le helper ne mesurait rien.
+
 ## Un banc qui echoue une fois sur six, et ce n'est pas toi
 
 `un seul joueur ne fait pas avancer le monde` (`test/duo.js`, bloc « un tour part a
