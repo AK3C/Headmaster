@@ -685,6 +685,71 @@ rien. Plus deux chantiers :
    memes PNJ, aux memes places, avec d'autres phrases. `djVilleMot` est le seul endroit a
    toucher.
 
+### La fiche de quete, dans les REGLAGES (7 octobre 2026)
+
+Antoine : « code dans les settings un endroit pour voir la mission histoire en cours et ce
+qu'on doit faire si on a oublie ». La demande est juste et le manque etait reel : **la
+seule aide a la navigation de toute l'histoire** etait une ligne au comptoir de la guilde.
+Trois defauts, cumules :
+
+- il faut **traverser le bourg** pour la lire ;
+- elle **n'existe pas sous terre** ;
+- au pas d'une scene elle dit « **Rien a explorer pour l'instant** » — soit l'inverse du
+  renseignement qu'on vient chercher.
+
+Reposer la console deux jours, revenir, et plus rien ne disait pourquoi la place etait
+muette.
+
+**`djHistoireConsigne(sv)` est une REGLE, pas un dessin.** On lui donne la sauvegarde,
+elle rend `{n, titre, pas, total, quoi, rappel}` — des chaines, aucun global lu. C'est la
+discipline de la maison (`djHubAchete`, `djMissionPrend`) et c'est ce qui la rend mesurable
+au banc sans ouvrir un menu. Quatre sortes de pas, quatre consignes :
+
+| le pas en cours | ce que `quoi` dit |
+|---|---|
+| une **scene** (`ou`) | « Va dans le dortoir : la scene s'y joue. » |
+| une scene a une **heure** (`heure`) | « … Il faut qu'il fasse nuit : dors 2 fois dans un lit. » |
+| une **descente** (`donjon`) | « Descends dans la Foret de Jade — 3 etages. Le depart se prend a la guilde, et l'equipage est impose. » |
+| `fin`, ou chapitre **boucle** | « Le chapitre se termine : rentre au bourg. » / « Chapitre termine. La suite n'est pas encore ecrite. » |
+
+**L'HEURE EST LE PIEGE DU CHAPITRE 1, et il n'etait dit nulle part.** Le dernier pas attend
+la nuit (`{ou:'dortoir', heure:'nuit'}`) ; rien a l'ecran ne l'expliquait, et l'on fait
+trois fois le tour du dortoir en croyant que le jeu est casse. **Dormir est la seule chose
+qui fasse passer l'heure** (`djVilleDort`) — on dit donc COMBIEN de fois, et le compte est
+un **modulo** sur `DJ_VILLE_HEURES` : de « jour » a « nuit » il y a deux sommeils, et de
+« nuit » a « soir » il y en a deux aussi, pas moins un.
+
+**`rappel` est la moitie de la demande** (« si on a oublie ») : la **derniere didascalie
+deja jouee**, remontee depuis le pas franchi le plus recent. Une replique ne fait pas un
+rappel — « Le chapardeur a lache la plaque et file » remet le monde en memoire, « Elle est
+rayee. C'est encore mieux. » ne remet rien. Au premier pas il n'y a rien a rappeler et la
+ligne **n'est pas posee** : une citation vide se lit comme un texte qui n'a pas charge.
+
+**POURQUOI LES REGLAGES et non un onglet de plus** : c'est le seul panneau qu'on ouvre
+quand on ne sait plus quoi faire, et les trois onglets du menu sont une rangee de boutons
+qui tient tout juste au petit cran de l'arcade. Un quatrieme les rendrait illisibles pour
+une fiche qu'on lit deux fois par partie.
+
+**ELLE EST LA DES DEUX COTES sans une ligne de reseau** : `djMenuHistoire` vit dans
+`donjon-rendu.js`, et `djHubSauve` rend la sauvegarde de l'arcade ou le resume du salon.
+Un sixieme champ a du etre ajoute a ce resume — **`heure`** — pour la meme raison que les
+cinq precedents : un panneau le LIT. Sans lui la fiche annoncait « dors 2 fois » a
+quelqu'un pour qui la nuit etait deja tombee. C'est la **sixieme fois** que ce resume est
+complete apres coup ; la regle tient toujours : *tout ce qu'un panneau lit doit y figurer.*
+
+**Deux faux rouges payes au banc**, et ils valent d'etre connus :
+
+- `... et le panneau pose bien une ligne par reglage` comptait **tous** les enfants de
+  `#djMenuC` : la fiche en ajoutait un, d'ou « 6 lignes pour 5 reglages » sur un panneau
+  juste. Il ne compte plus que les `.lig` ;
+- `aucun reglage ici` s'ecrivait **sous la fiche** chez l'ami (qui a trois reglages, mais
+  la liste peut etre vide) : annoncer le vide sous un texte qu'on vient de lire se lit comme
+  une panne. Le message ne sort plus que si le panneau est reellement vide.
+
+Verifie sur les **vraies pages** (`bin/clic.js`, pas le faux DOM) : l'arcade au premier pas
+(« Va sur la place : la scene s'y joue. », sans rappel) et le salon au pas du dortoir en
+plein jour (« dors 2 fois dans un lit », avec la didascalie du dortoir en rappel).
+
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
 Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la

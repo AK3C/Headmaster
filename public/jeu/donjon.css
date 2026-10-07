@@ -918,6 +918,24 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
   font:800 9.5px/1 var(--mono);letter-spacing:.05em;color:#17233a;text-align:left}
 #djMenuC .lig .d{margin-left:auto;font:700 8.5px/1 var(--mono);color:#5b6b83;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* --- OU EN EST L'HISTOIRE. Une fiche, pas une ligne de reglage : on la LIT, on ne la
+       tape pas — d'ou un fond plus sombre et pas de curseur. Le chapitre en or (la
+       couleur de l'onglet actif, deja celle de « ou l'on est »), la consigne a l'encre,
+       le rappel en gris italique : trois niveaux, trois graisses, aucune bordure de plus.
+       `grid` et non `flex` parce que l'etape se cale A DROITE du titre sur la meme ligne,
+       et que le titre doit pouvoir passer a la ligne sans la pousser dehors. --- */
+#djMenuC .quete{flex:none;display:grid;grid-template-columns:1fr auto;gap:3px 8px;
+  padding:8px 9px;border:2px solid #17233a;border-radius:7px;background:#17233a}
+#djMenuC .quete b{font:800 9.5px/1.3 var(--mono);letter-spacing:.05em;color:#ffd166}
+#djMenuC .quete i{font:700 8.5px/1.3 var(--mono);color:#7d8ea6;font-style:normal;
+  white-space:nowrap;align-self:start}
+#djMenuC .quete .q{grid-column:1/-1;font:700 9px/1.45 var(--mono);color:#fbf6e8}
+/* LE RAPPEL EST UNE CITATION, et il doit se lire comme tel : c'est une didascalie du
+   chapitre, pas une consigne. Sans la mise en retrait on le prenait pour la suite de la
+   consigne, et « Le chapardeur a lache la plaque » se lisait comme un ordre. */
+#djMenuC .quete .r{grid-column:1/-1;font:italic 400 8.5px/1.45 var(--mono);color:#8fa0b8;
+  padding-left:7px;border-left:2px solid #2a3a52}
+
 /* QUITTER DETRUIT : il ne ressemble pas aux autres. Meme regle que la modale rouge de
    l'app — une ligne qui defait ne doit pas se taper par distraction. */
 #djMenuC .lig.rouge{border-color:#a2342b;color:#a2342b;background:#fbf0ee}

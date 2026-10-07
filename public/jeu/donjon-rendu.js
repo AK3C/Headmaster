@@ -1888,14 +1888,72 @@ function djMenuEquipe(boite) {
 
 /* ---------------------------------------------------------------- REGLAGES ----- */
 
+/**
+ * OU EN EST L'HISTOIRE, EN TETE DES REGLAGES (7 octobre 2026).
+ *
+ * Antoine : « code dans les settings un endroit pour voir la mission histoire en cours et
+ * ce qu'on doit faire si on a oublie ». La seule trace de cette attente etait une ligne au
+ * comptoir de la GUILDE : il fallait traverser le bourg pour la lire, elle n'existait pas
+ * pendant une descente, et quand le pas en cours n'est pas un donjon elle disait « Rien a
+ * explorer pour l'instant » — soit l'inverse du renseignement qu'on venait chercher.
+ *
+ * POURQUOI LES REGLAGES et non un onglet de plus : c'est le seul panneau qu'on ouvre
+ * quand on ne sait plus quoi faire, et les trois onglets du menu sont une rangee de
+ * boutons qui tient tout juste au petit cran de l'arcade. Un quatrieme les rendrait
+ * illisibles pour une fiche qu'on lit deux fois par partie.
+ *
+ * TROIS LIGNES, DANS L'ORDRE OU L'ON Y PENSE : le chapitre et l'etape (ou l'on en est),
+ * ce qu'on doit faire, puis ce qui vient de se passer — « si on a oublie ». La phrase
+ * entiere vient de `djHistoireConsigne`, qui est une REGLE : elle prend la sauvegarde et
+ * rend des chaines, donc le banc la mesure sans dessiner quoi que ce soit.
+ *
+ * ET ELLE EST LA DES DEUX COTES sans une ligne de reseau : le dessin vit ici, et
+ * `djHubSauve` rend la sauvegarde de l'arcade ou le resume du salon — qui porte
+ * `chapitre` et `chapPas` depuis le 5 octobre, justement pour que la guilde dise la meme
+ * chose aux deux ecrans.
+ */
+function djMenuHistoire(boite) {
+  if (!boite || typeof djHistoireConsigne !== 'function') return;
+  var sv = (typeof djHubSauve === 'function') ? djHubSauve() : null;
+  if (!sv) return;
+  var c = null;
+  try { c = djHistoireConsigne(sv); } catch (err) { c = null; }
+  if (!c) return;
+  var d = document.createElement('div');
+  d.className = 'quete';
+  var h = document.createElement('b');
+  h.textContent = 'CHAPITRE ' + c.n + ' — ' + String(c.titre || '').toUpperCase();
+  var p = document.createElement('i');
+  p.textContent = 'étape ' + c.pas + '/' + c.total;
+  var q = document.createElement('span');
+  q.className = 'q';
+  q.textContent = c.quoi;
+  d.append(h, p, q);
+  /* LE RAPPEL N'EST PAS TOUJOURS LA — au premier pas, rien n'a encore ete joue — et une
+   * ligne vide se lit comme un texte qui n'a pas charge. On ne la pose que s'il y a
+   * quelque chose a rappeler. */
+  if (c.rappel) {
+    var r = document.createElement('span');
+    r.className = 'r';
+    r.textContent = '« ' + c.rappel + ' »';
+    d.appendChild(r);
+  }
+  boite.appendChild(d);
+}
+
 function djMenuReglages(boite) {
+  djMenuHistoire(boite);
   var l = [];
   try { l = djReglages() || []; } catch (err) { l = []; }
   if (!l.length) {
-    var v = document.createElement('div');
-    v.className = 'rien';
-    v.textContent = 'aucun réglage ici';
-    boite.appendChild(v);
+    /* « AUCUN REGLAGE ICI » NE SE DIT PLUS SI LA QUETE EST LA : le panneau n'est pas vide,
+     * et annoncer le vide sous une fiche qu'on vient de lire se lit comme une panne. */
+    if (!(boite.kids || boite.children || []).length) {
+      var v = document.createElement('div');
+      v.className = 'rien';
+      v.textContent = 'aucun réglage ici';
+      boite.appendChild(v);
+    }
     return;
   }
   l.forEach(function (r) {

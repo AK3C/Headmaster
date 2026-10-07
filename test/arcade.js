@@ -9599,11 +9599,16 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'son : ' + son0 + ' -> ' + ctx.DJ_SON, ctx.DJ_SON === !son0);
       ctx.djReglages().find((r) => r.nom === 'SON').fait();
       const boite = el('djMenuC');
-      // UNE LIGNE PAR REGLAGE, et c'est `djReglages()` qui dit combien : les compter en
-      // dur ici reviendrait a payer deux fois chaque ligne ajoutee ou retiree.
+      /* UNE LIGNE PAR REGLAGE, et c'est `djReglages()` qui dit combien : les compter en
+       * dur ici reviendrait a payer deux fois chaque ligne ajoutee ou retiree.
+       * ON NE COMPTE QUE LES `.lig` depuis le 7 octobre 2026 : la fiche de l'histoire se
+       * pose en tete du meme panneau (`.quete`), et compter TOUS les enfants rendait
+       * « 6 lignes pour 5 reglages » — un faux rouge sur un panneau juste. */
+      const lignes = boite.children.filter((c) => c.className === 'lig'
+        || /(^| )lig( |$)/.test(c.className || ''));
       ok('... et le panneau pose bien une ligne par reglage',
-        boite.children.length + ' lignes pour ' + ctx.djReglages().length + ' reglages',
-        boite.children.length === ctx.djReglages().length);
+        lignes.length + ' lignes pour ' + ctx.djReglages().length + ' reglages',
+        lignes.length === ctx.djReglages().length);
     }
 
     // ------------------------------------------------ LA CARTE
@@ -10050,6 +10055,95 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         ok('... et quand l histoire est finie, la section disparait',
           boite2.children.filter((c) => c.className === 't').map((c) => c.textContent).join(' | '),
           boite2.children.filter((c) => c.className === 't').length === 1);
+      }
+
+      {
+        /* ============ OU EN EST L'HISTOIRE, DANS LES REGLAGES (7 octobre 2026) ======
+         * « Code dans les settings un endroit pour voir la mission histoire en cours et ce
+         * qu'on doit faire si on a oublie. » Jusqu'ici la seule trace etait la ligne du
+         * comptoir de la guilde, juste au-dessus : il fallait traverser le bourg pour la
+         * lire, elle n'existait pas sous terre, et au pas d'une scene elle disait « Rien a
+         * explorer pour l'instant » — soit l'inverse du renseignement cherche.
+         *
+         * `djHistoireConsigne` est une REGLE : on lui donne la sauvegarde, elle rend des
+         * chaines. C'est ce qui permet de mesurer les quatre sortes de pas sans dessiner. */
+        const c0 = ctx.djHistoireConsigne(svNeuf());
+        ok('la consigne dit le chapitre, l etape, et ou aller',
+          'ch.' + c0.n + ' ' + c0.pas + '/' + c0.total + ' — ' + c0.quoi,
+          c0.n === 1 && c0.pas === 1 && c0.total === 7 && /sur la place/.test(c0.quoi));
+        /* RIEN A RAPPELER AU PREMIER PAS, et c'est voulu : une citation vide se lit comme
+         * un texte qui n'a pas charge. */
+        ok('... et au premier pas, aucun rappel a faire', JSON.stringify(c0.rappel), !c0.rappel);
+
+        // AU PAS D'UNE DESCENTE : le donjon, sa longueur, et OU se prend le depart.
+        const svD = svNeuf(); svD.chapitre = 1; svD.chapPas = 3;
+        const cD = ctx.djHistoireConsigne(svD);
+        ok('au pas du donjon, elle dit quoi descendre et ou partir',
+          cD.quoi,
+          /Descends dans/.test(cD.quoi) && /3 étages/.test(cD.quoi)
+            && /guilde/.test(cD.quoi) && /imposé/.test(cD.quoi));
+        /* ET LE RAPPEL EST LA DERNIERE DIDASCALIE JOUEE, pas la derniere replique : c'est
+         * elle qui porte l'etat du monde. Au pas 3, le vol vient d'avoir lieu. */
+        ok('... et le rappel est une didascalie deja jouee, jamais une replique',
+          cD.rappel,
+          !!cD.rappel && ctx.DJ_CHAPITRES[1].pas.slice(0, 3)
+            .some((pa) => (pa.dit || []).some((li) => li.scene === cD.rappel)));
+
+        /* L'HEURE EST LE PIEGE DU CHAPITRE 1 : le dernier pas attend la NUIT, et rien a
+         * l'ecran ne le disait — on fait trois fois le tour du dortoir en croyant que le
+         * jeu est casse. Dormir est la seule chose qui fasse passer l'heure, donc on dit
+         * COMBIEN de fois, et le compte est un modulo : de « jour » a « nuit » il y a deux
+         * sommeils, pas un. */
+        // LE PAS DU DORTOIR EST LE 5 ; le 6 est le `fin` du chapitre. Les sept pas :
+        // place, place, guilde, donjon, place, dortoir-la-nuit, fin.
+        const svN = svNeuf(); svN.chapitre = 1; svN.chapPas = 5; svN.heure = 'jour';
+        ok('un pas qui attend la nuit dit combien de fois dormir',
+          ctx.djHistoireConsigne(svN).quoi,
+          /dors 2 fois/.test(ctx.djHistoireConsigne(svN).quoi));
+        svN.heure = 'nuit';
+        ok('... et quand l heure est la, elle dit que c est le moment',
+          ctx.djHistoireConsigne(svN).quoi,
+          /c’est le moment/.test(ctx.djHistoireConsigne(svN).quoi));
+
+        const svF = svNeuf(); svF.chapitre = 1; svF.chapPas = 999;
+        const cF = ctx.djHistoireConsigne(svF);
+        ok('chapitre boucle, elle le dit au lieu de se taire',
+          cF.pas + '/' + cF.total + ' — ' + cF.quoi,
+          cF.pas === cF.total && /Chapitre terminé/.test(cF.quoi));
+
+        /* ET ELLE S'AFFICHE VRAIMENT DANS LE PANNEAU. Le controle d'au-dessus ne lit que
+         * des chaines : il passerait au vert sur un menu ou la fiche n'est pas posee —
+         * c'est exactement la faute des portes du bourg, un champ juste et un ecran muet.
+         * On compte donc le bloc dans `#djMenuC`. */
+        const vraiSauve = ctx.djHubSauve;
+        ctx.djHubSauve = function () { return svD; };
+        const m = new El();
+        ctx.djMenuReglages(m);
+        const quete = m.children.filter((x) => x.className === 'quete')[0];
+        ok('les REGLAGES portent la fiche de l histoire, en tete du panneau',
+          quete ? quete.textContent.slice(0, 44) : 'pas de fiche',
+          !!quete && m.children[0] === quete
+            && /CHAPITRE 1 — LA PLAQUE/.test(quete.textContent)
+            && /Descends dans/.test(quete.textContent));
+        /* ET « AUCUN REGLAGE ICI » NE S'ECRIT PLUS SOUS ELLE : le panneau n'est pas vide,
+         * et annoncer le vide sous une fiche qu'on vient de lire se lit comme une panne. */
+        const vraisRegl = ctx.djReglages;
+        ctx.djReglages = function () { return []; };
+        const m2 = new El();
+        ctx.djMenuReglages(m2);
+        ok('... et « aucun reglage ici » ne s ecrit plus sous elle',
+          m2.children.map((x) => x.className).join('|'),
+          !m2.children.some((x) => x.className === 'rien'));
+        /* SANS SAUVEGARDE, RIEN : chez l'ami avant son premier bulletin complet, et au
+         * banc, `djHubSauve` rend `null`. La fiche doit disparaitre, pas planter. */
+        ctx.djHubSauve = function () { return null; };
+        const m3 = new El();
+        ctx.djMenuReglages(m3);
+        ok('... et sans sauvegarde la fiche disparait, au lieu de casser le menu',
+          m3.children.map((x) => x.className).join('|'),
+          !m3.children.some((x) => x.className === 'quete'));
+        ctx.djHubSauve = vraiSauve;
+        ctx.djReglages = vraisRegl;
       }
 
       // --------------------------------------------------- L EQUIPAGE EST IMPOSE

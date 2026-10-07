@@ -343,6 +343,97 @@ function djHistoireEtat(sv) {
 }
 
 /**
+ * CE QU'ON DOIT FAIRE, EN UNE PHRASE (7 octobre 2026).
+ *
+ * Antoine : « code dans les settings un endroit pour voir la mission histoire en cours et
+ * ce qu'on doit faire si on a oublie ». Le probleme est reel et il n'avait aucune reponse :
+ * le chapitre attend qu'on se rende QUELQUE PART, parfois A UNE HEURE, et la seule trace
+ * de cette attente etait une ligne au comptoir de la guilde — qu'il faut traverser le
+ * bourg pour lire, et qui ne dit rien quand le pas en cours n'est pas une descente
+ * (« Rien a explorer pour l'instant »). On reposait la console deux jours, on revenait, et
+ * plus rien ne disait pourquoi la place etait muette.
+ *
+ * TROIS SORTES DE PAS, TROIS CONSIGNES, et c'est tout le contenu de cette fonction :
+ * une SCENE attend un lieu (et parfois la nuit), une DESCENTE attend qu'on parte de la
+ * guilde, un `fin` attend qu'on rentre. Le quatrieme cas est le chapitre termine.
+ *
+ * ELLE NE DESSINE RIEN et ne lit aucun global : on lui donne la sauvegarde, elle rend des
+ * chaines. C'est ce qui la rend mesurable au banc, et c'est la regle de la maison pour
+ * tout ce qui est une REGLE — `djHubAchete`, `djMissionPrend`, toutes prennent la
+ * sauvegarde en parametre.
+ *
+ * `quoi` dit ou aller, `rappel` dit ce qui vient de se passer. Le second est la moitie de
+ * la demande (« si on a oublie ») : c'est la derniere DIDASCALIE deja jouee, celle qui
+ * raconte l'etat du monde, et non une replique — « Le chapardeur a lache la plaque et
+ * file » remet en memoire, « Elle est rayee. C'est encore mieux. » ne remet rien.
+ */
+function djHistoireConsigne(sv) {
+  var h = djHistoireEtat(sv);
+  if (!h) return null;
+  var total = h.ch.pas.length;
+  var c = {
+    n: h.n, titre: h.ch.titre, total: total,
+    pas: Math.min(Math.max(1, h.i + 1), total),
+    quoi: '', rappel: djHistoireRappel(h),
+  };
+  if (h.fini) {
+    c.pas = total;
+    c.quoi = 'Chapitre terminé. La suite n’est pas encore écrite.';
+    return c;
+  }
+  var p = h.pas || {};
+  if (p.fin) { c.quoi = 'Le chapitre se termine : rentre au bourg.'; return c; }
+  if (p.donjon) {
+    var nom = (typeof djDonjonNom === 'function') ? djDonjonNom(p.donjon.palier) : 'le donjon';
+    c.quoi = 'Descends dans ' + nom + ' — ' + Math.max(1, Math.round(p.donjon.etages || 3))
+      + ' étages. Le départ se prend à la guilde, et l’équipage est imposé.';
+    return c;
+  }
+  /* LE LIEU SE DIT AVEC SON ARTICLE, et il vient de `djVilleLieu` : une deuxieme table de
+   * noms divergerait au premier lieu ajoute — la meme precaution que `djLieuDit`. */
+  var l = (typeof djVilleLieu === 'function') ? djVilleLieu(p.ou || 'place') : null;
+  c.quoi = 'Va ' + (l ? (l.dehors ? 'sur ' : 'dans ') + l.nom : 'au bourg')
+    + ' : la scène s’y joue.';
+  /* ET L'HEURE, QUI EST UN PIEGE SI ON NE LA DIT PAS. Un pas qui attend la nuit ne se
+   * declenche pas en plein jour, et rien a l'ecran ne l'explique : on fait trois fois le
+   * tour du dortoir en croyant que le jeu est casse. DORMIR est la SEULE chose qui fasse
+   * passer l'heure (`djVilleDort`), donc on le dit, et on dit COMBIEN de fois. */
+  if (p.heure) {
+    var reste = djHistoireNuits(sv, p.heure);
+    c.quoi += reste > 0
+      ? ' Il faut qu’il fasse ' + p.heure + ' : '
+        + (reste > 1 ? 'dors ' + reste + ' fois' : 'dors une fois') + ' dans un lit.'
+      : ' Il fait ' + p.heure + ' : c’est le moment.';
+  }
+  return c;
+}
+
+/** COMBIEN DE NUITS DE SOMMEIL AVANT L'HEURE DEMANDEE. Dormir avance d'un cran dans
+ *  `DJ_VILLE_HEURES` et boucle : la distance est donc un modulo, jamais une soustraction
+ *  (de « nuit » a « soir » il reste deux sommeils, pas moins un). */
+function djHistoireNuits(sv, veut) {
+  var t = (typeof DJ_VILLE_HEURES !== 'undefined' && DJ_VILLE_HEURES) || ['jour', 'soir', 'nuit'];
+  var ici = t.indexOf((sv && sv.heure) || 'jour');
+  var la = t.indexOf(veut);
+  if (ici < 0 || la < 0) return 0;
+  return (la - ici + t.length) % t.length;
+}
+
+/** LA DERNIERE DIDASCALIE DEJA JOUEE. On remonte les pas franchis — seuls ceux-la ont ete
+ *  lus — et dans chacun la derniere `{scene}`. Une replique ne fait pas un rappel : c'est
+ *  la didascalie qui porte l'etat du monde. Rien de joue, rien a rappeler. */
+function djHistoireRappel(h) {
+  if (!h || !h.ch) return '';
+  for (var i = Math.min(h.i, h.ch.pas.length) - 1; i >= 0; i--) {
+    var dit = (h.ch.pas[i] || {}).dit || [];
+    for (var j = dit.length - 1; j >= 0; j--) {
+      if (dit[j] && dit[j].scene) return String(dit[j].scene);
+    }
+  }
+  return '';
+}
+
+/**
  * LE PAS EN COURS EST-IL JOUABLE ICI ET MAINTENANT ?
  *
  * Trois conditions, et aucune n'est une quete : le LIEU (`ou`), l'HEURE (`heure`), et que
