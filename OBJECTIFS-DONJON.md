@@ -925,6 +925,35 @@ qui est code ».
 
 ---
 
+## 46 — Les super capacités  ·  LONG  ·  LIBRE
+
+Vingt et une capacités d'exception — une par type, plus une pour chacun des quatre
+nommés — ouvertes par un **objet** qu'on trouve chez Kecleon, au fond des donjons.
+
+**Le cahier des charges entier est dans [`docs/capacites.md`](docs/capacites.md)** : les
+21 capacités avec leur condition et leur garde-fou, les cinq arbitrages rendus par Antoine,
+et les quatre contraintes mesurées dans le code. Il est écrit pour qu'on puisse attaquer
+sans rien redemander — **le lire avant de poser une ligne**.
+
+Ce qui est à faire, dans l'ordre :
+
+1. **le socle**, avec les cinq capacités qui ne demandent aucune mécanique neuve (Fée,
+   Électrique, Poison, Dragon, Combat) : la famille d'objets, la place garantie sur le tapis
+   de Kecleon, la règle d'équipement (son type ou son espèce, un seul à la fois, dans la
+   case de l'objet TENU), la cinquième case de la plaque, et la consommation ;
+2. **le boss armé** : il porte toujours le Super de son type et s'en sert à partir du
+   troisième gardien ;
+3. **les seize autres**, une par une — elles ne retouchent plus au socle.
+
+Trois demandent une mécanique de base en plus, et peuvent attendre : **Psy** (changer un
+ennemi de camp), **Métal** (un mur à PV qui ne doit jamais sceller l'étage), **Insecte**
+(sécrétion, un cinquième statut).
+
+Ne dépend d'aucun autre objectif. Croise `djDegats` et les statuts — donc à ne pas mener en
+parallèle des objectifs 11, 12 et 13.
+
+---
+
 ## Ordre de marche
 
 Les dependances ne laissent pas beaucoup de choix. **La chaine du sac** d'abord, parce
