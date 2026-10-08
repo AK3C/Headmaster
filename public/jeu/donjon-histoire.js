@@ -250,7 +250,7 @@ var DJ_CHAPITRES = [
         { qui: 'munchlax', texte: 'Respire.' },
         { qui: 'kubfu', texte: 'Techniquement, il a dit merci.' },
         { qui: 'squirtle', texte: 'JE SAIS CE QU’IL A DIT.' },
-        { qui: 'munchlax', texte: 'Il est parti vers {donjon}. Je l’ai vu.' },
+        { qui: 'munchlax', texte: 'Il est parti. Direction {donjon}. Je l’ai vu.' },
         { qui: 'munchlax', texte: 'On va la chercher. Va voir le maître d’abord.' },
         /* ET ON DIT OU ALLER. C'est la deuxieme raison d'etre des didascalies : le pas
          * suivant attend la GUILDE, et rien sur la carte ne dit lequel des quatre
@@ -1887,6 +1887,12 @@ function djHistoirePret(e, sv) {
  * et elle a une raison : le nom du donjon d'un palier vient du BIOME (`djDonjonNom`), et
  * les biomes se sont deja reordonnes une fois. Un nom recopie en dur dans une replique
  * aurait menti au premier remaniement, dans un texte que personne ne relit.
+ *
+ * ET LE NOM ARRIVE SANS SON ARTICLE : « Foret de Jade », « Mont Selenite ». Une replique
+ * qui ecrit « parti vers {donjon} » rend donc « parti vers Foret de Jade », et y coller un
+ * « la » casserait au premier donjon masculin. La phrase doit se tourner SANS article —
+ * « Direction {donjon} », « {donjon}, trois etages » — et c'est a l'ecriture de le faire,
+ * pas a la substitution de le devenir.
  */
 function djHistoireTexte(t, ch, pas) {
   var s = String(t == null ? '' : t);

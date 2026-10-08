@@ -2639,9 +2639,17 @@ function jsonAmont(chemin) {
     ok('... et les didascalies arrivent avec elles, sans personne pour les dire',
       dites.filter((d) => d.startsWith(' — ')).length >= 2);
     /* LE NOM DU DONJON EST SUBSTITUE AVEC LE VRAI MONDE, pas avec une chaine en dur : la
-     * replique porte `{donjon}` dans la table, et c'est `djDonjonNom` qui le remplit. */
+     * replique porte `{donjon}` dans la table, et c'est `djDonjonNom` qui le remplit.
+     *
+     * ON MESURE LE GABARIT, PAS LA PHRASE. La version d'avant cherchait « parti vers … »,
+     * et elle est tombee le jour ou cette replique a ete retournee pour eviter un article
+     * (« parti vers Foret de Jade » — les noms de donjon arrivent sans « la »). Un controle
+     * qui epelle le texte d'une replique casse au premier mot qu'on relit : ce qui compte
+     * est qu'il ne reste AUCUN `{donjon}` dans ce qui s'affiche, et que le nom du donjon du
+     * chapitre 1 y soit. */
     ok('... et la replique nomme le vrai donjon, pas un gabarit',
-      dites.some((d) => /parti vers .+\./.test(d) && !/\{donjon\}/.test(d)));
+      !dites.some((d) => /\{donjon\}/.test(d))
+        && dites.some((d) => d.indexOf('Forêt de Jade') >= 0));
     /* LA PROGRESSION EST ECRITE DANS LE FICHIER PARTAGE, et c'est ce qui lie les deux
      * jeux : `donjon-sauve.json` est le MEME que celui de l'arcade (`/api/dj/sauve`). Une
      * scene jouee a deux avance donc l'histoire de l'iPad, et l'inverse. */

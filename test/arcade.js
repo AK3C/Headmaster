@@ -10024,6 +10024,59 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
             + (rates.length ? 'RATEES : ' + rates.slice(0, 3).join(' | ') : 'aucune ratee'),
           rates.length === 0 && joues >= 100);
       }
+      /* ========= LA DIDASCALIE ARRIVE COMME UNE DIDASCALIE, PAS COMME UNE REPLIQUE ===
+       * Antoine, le 8 octobre 2026 : « verifie si toute l'histoire fonctionne, avec les
+       * didascalies ». Le controle d'au-dessus prouve que les scenes se JOUENT ; celui-ci
+       * regarde ce qui sort de `djBullePose`, et c'est une autre question.
+       *
+       * TOUT TIENT A `nom` : le rendu fait `classList.toggle('nu', !b.nom)`, et c'est `nu`
+       * qui retire la languette du nom et met le texte en italique. Une didascalie qui
+       * partirait avec un nom s'afficherait donc comme une REPLIQUE — « Le bourg s'eveille »
+       * attribue a Carapuce —, et une replique sans nom deviendrait de la narration. Les
+       * deux fautes sont invisibles dans la table et evidentes a l'ecran.
+       *
+       * ET UNE BULLE = UNE PAGE. 90 caracteres au plus, donc `djBullePose` ne doit jamais
+       * paginer : deux pages pour une ligne, c'est un tap de plus par bulle, 886 fois.
+       * ========================================================================= */
+      {
+        const pb = [];
+        let dida = 0;
+        let repl = 0;
+        TOUS.forEach(([n, c]) => c.pas.forEach((p, i) => {
+          if (!p.dit) return;
+          const sv2 = { chapitre: n, chapPas: i, heure: p.heure || 'jour', equipe: {} };
+          const e2 = { ville: 1, lieu: p.ou || 'place', heure: p.heure || 'jour',
+            acteurs: [], journal: [], bulleFile: [], flottants: [], coups: [],
+            traits: [], types: {} };
+          ctx.djHistoireJoue(e2, sv2);
+          // L'ORDRE D'AFFICHAGE : la bulle courante, puis la file. C'est celui des lignes.
+          const tout = [].concat(e2.bulle ? [e2.bulle] : [], e2.bulleFile || []);
+          if (tout.length !== p.dit.length) {
+            pb.push(n + ':' + i + ' ' + tout.length + ' bulles pour ' + p.dit.length + ' lignes');
+            return;
+          }
+          tout.forEach((b, k) => {
+            const estDida = p.dit[k].scene !== undefined;
+            if (b.pages.length !== 1) pb.push(n + ':' + i + ':' + k + ' ' + b.pages.length + ' pages');
+            if (estDida) {
+              dida++;
+              if (b.nom) pb.push(n + ':' + i + ':' + k + ' didascalie nommee ' + b.nom);
+              if (b.num) pb.push(n + ':' + i + ':' + k + ' didascalie avec un portrait');
+            } else {
+              repl++;
+              if (!b.nom) pb.push(n + ':' + i + ':' + k + ' replique sans nom (' + p.dit[k].qui + ')');
+            }
+          });
+          /* LE DECOR D'ABORD, LA REPLIQUE APRES. Une scene qui ouvre sur une bulle de
+           * dialogue fait parler quelqu'un dans un endroit que le joueur n'a pas encore
+           * vu — c'est la faute du 5 octobre, quand l'ouverture commencait sur « Merci ! ». */
+          if (p.dit[0] && p.dit[0].scene === undefined) pb.push(n + ':' + i + ' ouvre sur une replique');
+        }));
+        ok('didascalies et repliques ne se confondent pas dans la bulle',
+          dida + ' didascalies sans nom ni portrait · ' + repl + ' repliques nommees · '
+            + (pb.length ? 'FAUTES : ' + pb.slice(0, 3).join(' | ') : 'une page chacune'),
+          pb.length === 0 && dida > 200 && repl > 500);
+      }
       /* UNE SAUVEGARDE QUI AVAIT FINI LE DERNIER CHAPITRE ECRIT ENTRE DANS LA SUITE.
        * Vecu le 8 octobre 2026 : la partie d'Antoine portait `chapitre 1, chapPas 7` —
        * elle avait consomme le `fin` du chapitre 1 a une epoque ou c'etait le dernier, donc

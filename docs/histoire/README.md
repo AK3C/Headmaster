@@ -922,6 +922,57 @@ quatre controles neufs s'y ajoutent :
   avance d'exactement un. 886 bulles posees, aucune ratee. C'est le seul controle qui
   prouve quelque chose : les autres lisent la table, celui-la la JOUE.
 
+### Ce qui a ete mesure, et comment (8 octobre 2026)
+
+Antoine : « verifie si toute l'histoire fonctionne, avec les didascalies ». Deux niveaux, et
+le second ne remplace pas le premier.
+
+**Au banc** (`test/arcade.js`, et ca tourne en une seconde) : on rejoue les **106 scenes**,
+chacune dans son lieu et a son heure, et l'on regarde ce qui sort de `djBullePose` —
+**886 bulles, 249 didascalies, 637 repliques, une page chacune**.
+
+Ce qui est garde, et pourquoi chaque ligne vaut quelque chose :
+
+- **la didascalie ne porte NI nom NI portrait.** Tout tient a `nom` : le rendu fait
+  `classList.toggle('nu', !b.nom)`, et c'est `nu` qui retire la languette du nom et met le
+  texte en italique. Une didascalie nommee s'afficherait comme une **replique** — « Le bourg
+  s'eveille » attribue a Carapuce —, et une replique sans nom deviendrait de la narration.
+  Les deux fautes sont **invisibles dans la table et evidentes a l'ecran** ;
+- **une bulle = une page.** 90 caracteres au plus, donc `djBullePose` ne doit jamais
+  paginer : deux pages par ligne, c'est un tap de plus 886 fois ;
+- **autant de bulles que de lignes**, dans l'ordre des lignes ;
+- **le decor d'abord** : aucune scene n'ouvre sur une replique. C'est la faute du 5 octobre,
+  quand l'ouverture commencait sur « Merci ! » et qu'il fallait deviner le vol.
+
+**Sur les vraies pages** (`bin/clic.js`, salon jetable sur une copie de la sauvegarde), et
+c'est la que se verifie ce qu'aucun banc ne peut voir : **le portrait**. Le banc tourne sur
+un releve du monde factice — `djVoixPortrait` y rend `num: 0` pour presque tout le monde,
+donc un numero de portrait n'y veut rien dire. On a donc deroule trois scenes bulle par
+bulle en lisant le DOM :
+
+| scene | ce qu'on a lu |
+|---|---|
+| ch. 1 pas 0 | `DIDASCALIE` sans nom ni portrait, puis CARAPUCE 0007, WUSHOURS 0891, GOINFREX 0446 |
+| ch. 15 pas 0 | les deux didascalies, puis le rival avec son portrait, et l'escorte nommee |
+| ch. 17 pas 2 | le traitre ET le rival dans la meme scene, chacun avec son portrait |
+
+Aucune replique ne porte la classe `sansport` : **les dix-huit locuteurs de l'histoire ont
+tous un visage**. C'est le controle a faire a chaque personnage ajoute — une espece dont
+SpriteCollab n'a pas le portrait parle avec un cadre vide, et on ne s'en apercoit qu'en
+jouant la scene.
+
+**Un defaut de langue trouve en mesurant** : `djHistoireTexte` remplace `{donjon}` par
+`djDonjonNom`, et **ce nom arrive sans son article** — « parti vers Foret de Jade ». Y coller
+un « la » casserait au premier donjon masculin (« la Mont Selenite »). La phrase a donc ete
+retournee pour n'avoir pas besoin d'article (« Direction {donjon} »), et la regle est ecrite
+a cote de la substitution : **c'est a l'ecriture d'eviter l'article, pas a la substitution de
+le deviner**.
+
+Et le controle du salon qui verifiait cette substitution **epelait la replique** — il est
+tombe au premier mot relu. Il mesure maintenant le gabarit : aucun `{donjon}` ne doit
+survivre dans ce qui s'affiche, et le nom du donjon du chapitre 1 doit y etre. Un banc qui
+recopie le texte d'un dialogue casse chaque fois qu'on relit ce dialogue.
+
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
 Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la
