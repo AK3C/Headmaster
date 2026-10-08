@@ -129,6 +129,21 @@ function djCentre(s) {
  *  distances, et il evite une racine dans une boucle qui balaie une salle. */
 function djD2(ax, ay, bx, by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
 
+/**
+ * QUI NAGE. Les types Eau, et eux seuls (8 octobre 2026, demande d'Antoine : « les types
+ * eau doivent etre les seuls a pouvoir aller sur l'eau »).
+ *
+ * `types` EST EN ANGLAIS : il vient du releve du monde (`suite.t`), comme la table des
+ * types et le STAB. Ecrire « Eau » ici aurait rendu faux pour tout le monde, en silence —
+ * et un predicat qui rend toujours faux ressemble a une mare ordinaire.
+ *
+ * ET ON REGARDE LES DEUX TYPES, pas seulement le premier. Un Eau/Vol nage ; `djSuperFiche`
+ * ne lit que `types[0]` parce qu'un objet Super s'equipe selon le type PRINCIPAL, ce qui
+ * est une autre question. Ici c'est la meme regle que le STAB : le type est present ou il
+ * ne l'est pas.
+ */
+function djNage(a) { return !!a && (a.types || []).indexOf('Water') >= 0; }
+
 function djLibre(c, x, y) {
   if (!c || x < 0 || y < 0 || x >= c.w || y >= c.h) return false;
   return c.mur[y * c.w + x] === 0;
@@ -1213,6 +1228,20 @@ function djEchange(e) {
     }
   }
   if (!un || !deux) return false;
+  /* ON NE POUSSE PERSONNE A L'EAU (8 octobre 2026). Depuis que les types Eau nagent,
+   * l'echange etait la seule porte derobee de l'etage : un nageur au milieu de la mare,
+   * son coequipier au bord, les deux se visent — et le second se retrouvait sur l'eau sans
+   * savoir nager, sur une case dont il ne pourrait plus sortir que par un second echange.
+   *
+   * ET ON NE REDEMANDE QUE LE LIQUIDE, pas tout `djPassable`. Les deux sont DEJA DEBOUT
+   * sur ces cases : les murs et le decor sont donc deja tranches, et les reinterroger
+   * refusait des echanges parfaitement legitimes — cinq controles du banc sont tombes
+   * dessus, sur des etats ou la carte n'est pas celle qui a pose les heros. Le seul risque
+   * que la nage introduit est le liquide ; c'est le seul qu'on verifie. */
+  var noie = function (qui, ou) {
+    return typeof djLiquide === 'function' && djLiquide(e, ou.x, ou.y) && !djNage(qui);
+  };
+  if (noie(un, deux) || noie(deux, un)) return false;
   [un, deux].forEach(function (a) { a.ax = a.x; a.ay = a.y; a.at = Date.now(); });
   var tx = un.x, ty = un.y;
   un.x = deux.x; un.y = deux.y;
@@ -1390,9 +1419,14 @@ function djAgit(e, a, choix) {
   if (choix.t === 'pas') {
     var nx = a.x + choix.dx, ny = a.y + choix.dy;
     if (choix.dx || choix.dy) { a.dir = djLigne(choix.dx, choix.dy); }
-    // `djPassable` et non `djLibre` : on voit par-dessus une mare, on ne marche pas
-    // dedans. Sans cette distinction, les heros traversaient la lave.
-    if (!djPassable(e, nx, ny)) return;
+    /* `djPassable` et non `djLibre` : on voit par-dessus une mare, on ne marche pas
+     * dedans. Sans cette distinction, les heros traversaient la lave.
+     *
+     * ET ON LUI DIT QUI MARCHE : un type Eau entre dans la mare, les autres la contournent
+     * (`djNage`). C'est le seul endroit ou le pas du JOUEUR est decide — l'equivalent pour
+     * la machine est dans `djIA`, et les deux doivent passer l'acteur, sinon le coequipier
+     * reste au bord d'une eau ou son chef vient d'entrer. */
+    if (!djPassable(e, nx, ny, a)) return;
     /* LE COFFRE S'OUVRE EN MARCHANT DEDANS, comme tout le reste du jeu — le dormeur,
      * Kecleon, les comptoirs du bourg, l'attaque normale. Il n'est pas un acteur, d'ou ce
      * test a part, et il passe AVANT celui des acteurs : rien ne se tient dessus, mais
@@ -1995,7 +2029,7 @@ function djIA(e, a) {
   });
   if (!proie) {
     var libres = djAutour(e.carte, a.x, a.y).filter(function (p) {
-      return djPassable(e, p.x, p.y) && !djActeurEn(e, p.x, p.y);
+      return djPassable(e, p.x, p.y, a) && !djActeurEn(e, p.x, p.y);
     });
     if (!libres.length || Math.random() < 0.4) return { t: 'attend' };
     var p = libres[Math.floor(Math.random() * libres.length)];
@@ -2020,7 +2054,7 @@ function djIA(e, a) {
      * et l'ennemi y a droit comme nous. Sans ca, un adversaire a court de PP redevenait
      * la statue collee au heros — la meme qu'on avait chassee, par l'autre bout. */
     var px = Math.sign(proie.x - a.x), py = Math.sign(proie.y - a.y);
-    if (!djPassable(e, a.x + px, a.y + py)) return { t: 'attend' };
+    if (!djPassable(e, a.x + px, a.y + py, a)) return { t: 'attend' };
     return { t: 'pas', dx: px, dy: py };
   }
   /* IL TIRE, S'IL SAIT TIRER. Sans ca la portee serait un bouton « gagner » reserve au
@@ -2030,9 +2064,9 @@ function djIA(e, a) {
   var tir = djTirPossible(e, a, proie);
   if (tir >= 0) return { t: 'attaque', i: tir };
   var dx = Math.sign(proie.x - a.x), dy = Math.sign(proie.y - a.y);
-  if (!djPassable(e, a.x + dx, a.y + dy) || djActeurEn(e, a.x + dx, a.y + dy)) {
-    if (djPassable(e, a.x + dx, a.y) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
-    else if (djPassable(e, a.x, a.y + dy) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
+  if (!djPassable(e, a.x + dx, a.y + dy, a) || djActeurEn(e, a.x + dx, a.y + dy)) {
+    if (djPassable(e, a.x + dx, a.y, a) && !djActeurEn(e, a.x + dx, a.y)) dy = 0;
+    else if (djPassable(e, a.x, a.y + dy, a) && !djActeurEn(e, a.x, a.y + dy)) dx = 0;
     else return { t: 'attend' };
   }
   return { t: 'pas', dx: dx, dy: dy };
@@ -2062,9 +2096,13 @@ function djIA(e, a) {
  * Un parcours en largeur sur la carte, arrete des qu'on touche le but. Quinze cents
  * cases au pire, une fois par tour et seulement en solo : ca ne se mesure pas.
  */
-function djChemin(e, ax, ay, bx, by) {
+/* `a` EST FACULTATIF, ET C'EST VOULU. Un chemin demande POUR QUELQU'UN passe par l'eau si
+ * celui-la nage ; un chemin demande sans personne reste pessimiste, et c'est exactement ce
+ * qu'il faut a la garantie « le mur d'acier ne scelle jamais l'etage » (`djSupMurPose`) :
+ * elle doit valoir pour celui qui ne nage pas, sinon elle ne garantit rien. */
+function djChemin(e, ax, ay, bx, by, a) {
   var c = e.carte, w = c.w, h = c.h;
-  if (!djPassable(e, bx, by) && !(bx === ax && by === ay)) {
+  if (!djPassable(e, bx, by, a) && !(bx === ax && by === ay)) {
     // le but est occupe ou infranchissable : on vise ses abords
   }
   var vus = new Uint8Array(w * h);
@@ -2091,7 +2129,7 @@ function djChemin(e, ax, ay, bx, by) {
          * pouvoir etre casse, mais pour un chemin c'est un mur : sans cette ligne, la
          * garantie « il ne scelle jamais l'etage » ne verifiait rien du tout — elle
          * demandait la route a une fonction qui traversait le mur. */
-        if (!djPassable(e, nx, ny) || (occ && (occ.k === 'ennemi' || occ.mur))) continue;
+        if (!djPassable(e, nx, ny, a) || (occ && (occ.k === 'ennemi' || occ.mur))) continue;
         vus[j] = 1; pere[j] = i; file.push(j);
       }
     }
@@ -2148,7 +2186,7 @@ function djPartenaireVeut(e, a) {
      * navette entre deux cases pendant que le heros l'attend sur les marches. Un
      * parcours en largeur ne se trompe pas de porte ; il coute quinze cents cases une
      * fois par tour, et seulement quand la machine tient le second Pokemon. */
-    var p = djChemin(e, a.x, a.y, x, y);
+    var p = djChemin(e, a.x, a.y, x, y, a);
     if (p) return { t: 'pas', dx: p.dx, dy: p.dy };
     // aucun chemin (le but est mure) : on tente quand meme le pas droit
     if (djPassable(e, a.x + dx, a.y + dy) && !djActeurEn(e, a.x + dx, a.y + dy)) {

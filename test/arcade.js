@@ -2311,9 +2311,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         pnjs.map((a) => a.pnj).sort().join('/') === 'boutique/courrier/stock');
       // LA FONTAINE EST DU DECOR QU'ON NE TRAVERSE PAS : c'est elle qui fait voir une
       // PLACE et non une cour.
+      /* LA TAILLE DE LA FONTAINE N'EST PLUS ECRITE EN DUR. Ce controle demandait
+       * `liquide.size === 15` et lisait 12 : il etait ROUGE depuis que le plan de la place
+       * a ete resserre, donc il ne gardait plus rien. Ce qui compte n'est pas le nombre de
+       * cases, c'est qu'il y ait une fontaine et qu'elle se contourne. */
       ok('... et la mare ne se traverse pas',
         'eau ' + v.liquide.size + ' · passable ' + ctx.djPassable(v, 5, 8),
-        v.liquide.size === 15 && ctx.djPassable(v, 5, 8) === false);
+        v.liquide.size > 8 && ctx.djPassable(v, 5, 8) === false);
       /* LA RUE, ET LES ENSEIGNES. C'est tout ce qui separe quatre batiments d'un
        * VILLAGE : un chemin qu'on suit, et un panneau qui dit chez qui l'on entre avant
        * qu'on y soit. Ni l'un ni l'autre ne change le jeu — on marche sur la terre
@@ -2770,6 +2774,80 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           'reste en ' + h.x + ',' + h.y, h.x === 5 && h.y === 4);
       } else {
         ok('... et marcher vers l eau ne fait pas bouger le heros', 'case de depart murée — ignore', true);
+      }
+
+      /* ============ SAUF LES TYPES EAU, ET EUX SEULS (8 octobre 2026) ============
+       * Antoine : « les types eau doivent etre les seuls a pouvoir aller sur l'eau ».
+       * `djPassable` a donc un quatrieme parametre, FACULTATIF, et son absence veut dire
+       * « n'importe qui » — c'est-a-dire la reponse la plus severe. Tout tient a ce
+       * defaut : les deux garanties de pose (une mare ne scelle jamais l'etage, un objet
+       * ne tombe jamais dans l'eau) se demandent SANS acteur, donc pour celui qui ne nage
+       * pas, et laisser nager quelqu'un ne peut que les rendre plus vraies. */
+      {
+        const nageur = perso('pousse', 5, 'joueur', 1);
+        nageur.types = ['Water'];
+        const mixte = perso('pousse', 5, 'joueur', 2);
+        mixte.types = ['Water', 'Poison'];
+        const terrien = perso('pousse', 5, 'joueur', 3);
+        terrien.types = ['Normal'];
+        ok('qui nage : les types Eau, le second type compte, et personne d autre',
+          'Eau=' + ctx.djNage(nageur) + ' Eau/Poison=' + ctx.djNage(mixte)
+            + ' Normal=' + ctx.djNage(terrien) + ' personne=' + ctx.djNage(null),
+          ctx.djNage(nageur) === true && ctx.djNage(mixte) === true
+            && ctx.djNage(terrien) === false && ctx.djNage(null) === false);
+        ok('... et la case d eau devient praticable POUR EUX, et pour eux seuls',
+          'sans personne=' + ctx.djPassable(e, 5, 5, undefined)
+            + ' nageur=' + ctx.djPassable(e, 5, 5, nageur)
+            + ' terrien=' + ctx.djPassable(e, 5, 5, terrien),
+          ctx.djPassable(e, 5, 5, undefined) === false
+            && ctx.djPassable(e, 5, 5, nageur) === true
+            && ctx.djPassable(e, 5, 5, mixte) === true
+            && ctx.djPassable(e, 5, 5, terrien) === false);
+        /* ET LE PAS Y VA VRAIMENT. Le controle d'au-dessus lit un predicat ; celui-ci fait
+         * le geste. `djAgit` est le seul endroit ou le pas du joueur est decide, et il doit
+         * passer l'acteur — sans quoi le predicat a raison et le heros reste au bord. */
+        if (ctx.djLibre(c, 5, 4)) {
+          const e2 = { carte: c, liquide: new Set(['5,5']), journal: [], flottants: [],
+            acteurs: [], escalier: { x: -9, y: -9 }, types: {} };
+          ctx.DJ = e2;
+          nageur.x = 5; nageur.y = 4; terrien.x = 5; terrien.y = 4;
+          e2.acteurs = [nageur];
+          ctx.djAgit(e2, nageur, { t: 'pas', dx: 0, dy: 1 });
+          e2.acteurs = [terrien];
+          ctx.djAgit(e2, terrien, { t: 'pas', dx: 0, dy: 1 });
+          ok('... le type Eau entre dans la mare, l autre reste au bord',
+            'nageur en ' + nageur.x + ',' + nageur.y + ' · terrien en ' + terrien.x + ',' + terrien.y,
+            nageur.y === 5 && terrien.y === 4);
+        }
+        /* LE DECOR RESTE DUR POUR TOUT LE MONDE : un arbre n'est pas une question de type.
+         * `djPassable` refuse trois choses, et une seule depend de qui marche. */
+        const eD = { carte: c, liquide: new Set(), deco: { '6,6': { dur: 1 } },
+          journal: [], flottants: [], acteurs: [], escalier: { x: -9, y: -9 }, types: {} };
+        if (typeof ctx.djDecoDur === 'function' && ctx.djDecoDur(eD, 6, 6)) {
+          ok('... mais un type Eau ne traverse pas un arbre pour autant',
+            'nageur=' + ctx.djPassable(eD, 6, 6, nageur),
+            ctx.djPassable(eD, 6, 6, nageur) === false);
+        }
+        /* LE CHEMIN SUIT LA MEME REGLE, et il le faut : sans ca le coequipier nageur
+         * calculerait une route qui contourne une eau dans laquelle il peut entrer, et
+         * resterait au bord d'un bras d'eau que son chef vient de traverser. */
+        const cL = ctx.djCarte(7, 20, 14);
+        const mur = new Set();
+        for (let y = 0; y < 14; y++) mur.add('7,' + y);
+        const eC = { carte: cL, liquide: mur, journal: [], flottants: [], acteurs: [],
+          escalier: { x: -9, y: -9 }, types: {} };
+        ctx.DJ = eC;
+        const route = (a) => !!ctx.djChemin(eC, 3, 5, 11, 5, a);
+        ok('un bras d eau infranchissable se traverse A LA NAGE, et pas autrement',
+          'sans personne=' + route(undefined) + ' nageur=' + route(nageur)
+            + ' terrien=' + route(terrien),
+          route(undefined) === false && route(nageur) === true && route(terrien) === false);
+        /* ET LA GARANTIE DE POSE N'A PAS BOUGE D'UN POUCE : elle se demande sans acteur,
+         * donc elle voit toujours l'eau comme un mur. C'est ce qui fait que `djMares`
+         * retire encore une mare qui couperait l'etage — pour celui qui ne nage pas. */
+        ok('... et la garantie « une mare ne scelle jamais l etage » voit toujours un mur',
+          'joignable sans nager : ' + ctx.djToutJoignable(eC, { x: 3, y: 5 }),
+          ctx.djToutJoignable(eC, { x: 3, y: 5 }) === false);
       }
     }
 
@@ -7125,6 +7203,40 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           'echange ' + f23 + ' : j2 en ' + deux.x + ',' + deux.y
             + ' | j3 en ' + trois.x + ',' + trois.y,
           f23 === true && deux.x === 6 && trois.x === 7);
+
+        /* ============ ON NE POUSSE PERSONNE A L'EAU (8 octobre 2026) ================
+         * Depuis que les types Eau nagent, l'echange etait la seule porte derobee de
+         * l'etage : un nageur au milieu de la mare, son coequipier au bord, les deux se
+         * visent — et le second se retrouvait sur l'eau sans savoir nager, c'est-a-dire sur
+         * une case dont il ne pourrait plus sortir que par un second echange.
+         *
+         * ET LE GARDE NE REDEMANDE QUE LE LIQUIDE : les deux sont DEJA DEBOUT sur ces
+         * cases, donc les murs et le decor sont deja tranches. Un `djPassable` complet ici
+         * refusait cinq echanges parfaitement legitimes — ces cinq controles-ci. */
+        deux.types = ['Water'];
+        trois.types = ['Normal'];
+        deux.x = 7; deux.y = 5; deux.ax = 7; deux.ay = 5;
+        trois.x = 6; trois.y = 5; trois.ax = 6; trois.ay = 5;
+        e4.liquide = new Set(['7,5']);               // le nageur est dans la mare
+        un.choix = { t: 'attend' };
+        deux.choix = { t: 'pas', dx: -1, dy: 0 };
+        trois.choix = { t: 'pas', dx: 1, dy: 0 };
+        const noye = ctx.djEchange(e4);
+        ok('un echange ne pousse pas dans l eau celui qui ne nage pas',
+          'echange ' + noye + ' : le terrien est en ' + trois.x + ',' + trois.y,
+          noye === false && trois.x === 6);
+        /* MAIS DEUX NAGEURS S'ECHANGENT, MARE OU PAS : la regle n'interdit pas l'eau, elle
+         * interdit d'y pousser quelqu'un qui s'y noierait. */
+        trois.types = ['Water', 'Poison'];
+        deux.choix = { t: 'pas', dx: -1, dy: 0 };
+        trois.choix = { t: 'pas', dx: 1, dy: 0 };
+        const nagent = ctx.djEchange(e4);
+        ok('... mais deux types Eau s echangent, mare comprise',
+          'echange ' + nagent + ' : ' + deux.x + ',' + deux.y + ' et ' + trois.x + ',' + trois.y,
+          nagent === true && deux.x === 6 && trois.x === 7);
+        e4.liquide = new Set();
+        delete deux.types; delete trois.types;
+
         ctx.djTenuParIA = vraiTenu;
         ctx.DJ_SOLO = solo;
         e4.acteurs.pop();

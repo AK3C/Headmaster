@@ -2893,9 +2893,18 @@ function djLiquide(e, x, y) { return !!(e && e.liquide && e.liquide.has(x + ',' 
 /* Un arbre, un puits, des caisses : du decor qu'on contourne. Ils ne sont pas des murs
  * (`djBlocDe` en ferait des maisons et leur peindrait un toit), ils se refusent ici,
  * exactement comme l'eau. */
-function djPassable(e, x, y) {
-  return djLibre(e.carte, x, y) && !djLiquide(e, x, y)
-    && !(typeof djDecoDur === 'function' && djDecoDur(e, x, y));
+/* ET DEPUIS LE 8 OCTOBRE 2026, ELLE SAIT QUI MARCHE. « Les types eau doivent etre les
+ * seuls a pouvoir aller sur l'eau » : `a` est FACULTATIF, et son absence veut dire
+ * « n'importe qui », donc la reponse la plus severe. C'est ce qui garde intactes les deux
+ * garanties de pose — une mare ne scelle jamais l'etage (`djToutJoignable`), un objet ne
+ * tombe jamais dans l'eau (`djPose`) : elles se demandent sans acteur, donc pour celui qui
+ * ne nage pas, et laisser nager quelqu'un ne peut que les rendre plus vraies.
+ *
+ * LE DECOR, LUI, RESTE DUR POUR TOUT LE MONDE : un arbre n'est pas une question de type. */
+function djPassable(e, x, y, a) {
+  if (!djLibre(e.carte, x, y)) return false;
+  if (djLiquide(e, x, y) && !(typeof djNage === 'function' && djNage(a))) return false;
+  return !(typeof djDecoDur === 'function' && djDecoDur(e, x, y));
 }
 
 var DJ_EFFETS = true;          // le commutateur « beau / rapide »

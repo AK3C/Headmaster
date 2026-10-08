@@ -1877,6 +1877,66 @@ A lire avant de toucher a `public/jeu/*.js`.
     salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
     jamais — la lecon de l'objectif 9, qui vaut toujours.
 
+## Les types Eau nagent, et eux seuls (8 octobre 2026)
+
+Antoine : « les types eau doivent etre les seuls a pouvoir aller sur l'eau ». La mare etait
+infranchissable pour tout le monde — c'est elle qui rend un etage different d'un autre, il
+faut contourner. Elle devient une **porte reservee a 14 % des especes** (160 sur les 1139
+du releve).
+
+**`djPassable(e, x, y, a)` A UN QUATRIEME PARAMETRE, ET IL EST FACULTATIF.** Son absence
+veut dire « n'importe qui », donc la reponse **la plus severe**. Tout le travail est dans
+ce defaut, parce que deux garanties de pose se demandent **sans acteur** et doivent le
+rester :
+
+- **une mare ne scelle jamais l'etage** (`djToutJoignable`, appelee par `djMares` qui
+  retire la mare entiere si le sol n'est plus joignable) ;
+- **un objet, un coffre, un escalier, un ennemi ne naissent jamais dans l'eau** (`djPose`,
+  `djCoffrePose`, `djArene`, `djTroisPose`).
+
+Les demander sans acteur, c'est les demander **pour celui qui ne nage pas** — et laisser
+nager quelqu'un ne peut que les rendre **plus** vraies. C'est la seule raison pour laquelle
+cette modification ne touche a aucune de ces fonctions.
+
+**QUI RECOIT L'ACTEUR, ET QUI NE LE RECOIT PAS.** Dix appels, et le partage est net :
+
+| appelant | acteur ? | pourquoi |
+|---|---|---|
+| `djAgit` (le pas du joueur) | **oui** | le seul endroit ou le pas d'une personne est decide |
+| `djIA` (trois appels) | **oui** | sinon le coequipier reste au bord d'une eau ou son chef vient d'entrer, et un ennemi Eau ne se sert pas de sa mare |
+| `djChemin` | **oui**, facultatif | un chemin demande POUR QUELQU'UN passe par l'eau s'il nage |
+| `djPose`, `djCoffrePose`, `djArene`, `djTroisPose`, `djToutJoignable` | **non** | ce sont les garanties : elles doivent valoir pour le plus faible |
+
+**`djChemin` SANS ACTEUR RESTE PESSIMISTE, ET C'EST INDISPENSABLE** : la garantie « le mur
+d'acier ne scelle jamais l'etage » (Super Metal) lui demande la route sans personne. Lui
+passer un nageur aurait rendu cette garantie creuse.
+
+**L'ECHANGE DE PLACES ETAIT LA SEULE PORTE DEROBEE.** `djEchange` ne demande aucun terrain —
+il ne traverse rien —, mais il POSE deux acteurs sur deux cases. Un nageur au milieu de la
+mare, son coequipier au bord, les deux se visent : le second se retrouvait sur l'eau sans
+savoir nager, sur une case dont il ne pourrait plus sortir que par un second echange. Il
+verifie donc **le liquide, et rien d'autre** : les deux sont DEJA DEBOUT sur ces cases, donc
+les murs et le decor sont deja tranches. Un `djPassable` complet y refusait **cinq echanges
+legitimes** — cinq controles du banc sont tombes dessus, sur des etats ou la carte n'est pas
+celle qui a pose les heros.
+
+**Le type se lit en ANGLAIS** (`types.indexOf('Water')`) : il vient du releve du monde,
+comme la table des types et le STAB. Ecrire « Eau » aurait rendu faux pour tout le monde,
+en silence — et un predicat qui rend toujours faux ressemble a une mare ordinaire. Et l'on
+regarde **les deux types** : un Eau/Vol nage. (`djSuperFiche` ne lit que `types[0]`, mais
+c'est une autre question — un objet Super s'equipe selon le type PRINCIPAL.)
+
+**Ce que ca change au jeu, et qu'il faut savoir** : dans l'equipage de l'histoire, **seul
+Carapuce nage**. Wushours est Combat, Goinfrex est Normal. Un chef qui entre dans une mare
+laisse donc ses deux coequipiers sur la berge, sans chemin pour le rejoindre — ils
+attendent. C'est le comportement des vrais jeux, et ce n'est pas un defaut ; mais c'est la
+premiere fois qu'une case du donjon separe l'equipe, et la premiere chose qu'on verra.
+
+**Un controle rouge a ete remis d'aplomb au passage** : « la mare ne se traverse pas »
+demandait `liquide.size === 15` et lisait 12 — rouge depuis que le plan de la place a ete
+resserre, donc il ne gardait plus rien. Ce qui compte n'est pas le nombre de cases, c'est
+qu'il y ait une fontaine et qu'elle se contourne.
+
 ## Le tir ami, et l'avertissement qui avait un trou (8 octobre 2026)
 
 Antoine : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Deux reponses, et
