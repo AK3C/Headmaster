@@ -1877,6 +1877,56 @@ A lire avant de toucher a `public/jeu/*.js`.
     salon) : un champ absent d'un relecteur est un champ qu'on ecrit et qu'on ne relit
     jamais — la lecon de l'objectif 9, qui vaut toujours.
 
+## Le tir ami, et l'avertissement qui avait un trou (8 octobre 2026)
+
+Antoine : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Deux reponses, et
+seule la seconde etait un defaut.
+
+**LE TIR AMI EST LA REGLE, ET IL EST VOULU.** La ROM le dit dans le NOM de ses portees —
+« Enemy in front », mais « **Pokemon** within a 10 tile range » — et c'est pour cela qu'on
+se place dans ces jeux. `djCibles` prend donc l'allie quand la portee le dit : `tous: 1` sur
+n'importe quelle portee, et `DJ_P_SALLETOUS` qui nettoie la salle entiere.
+
+**ET IL EST SYMETRIQUE** : mesure sur `djCibles`, le j2 se prend exactement la meme chose
+que le j3, recrue ou pas. Ce n'etait donc pas un defaut de la troisieme place — la question
+se posait, parce que tout ce qui touchait au j3 en octobre en a ete un.
+
+| portee | `tous` | l'allie devant |
+|---|---|---|
+| DEVANT, COIN, DEUX, LIGNE, VOISINS, FLANCS | 0 | **barre le tir sans le prendre** |
+| les memes | 1 | **prend le coup** |
+| SALLE | 0 | epargne |
+| SALLE | 1 | prend le coup |
+| SALLETOUS | — | **prend le coup, drapeau ou pas** |
+| MOI | — | hors sujet, la cible est le lanceur |
+
+**CE QUI N'ALLAIT PAS : L'AVERTISSEMENT.** Le petit plan de portee dans le bouton d'attaque
+vire au violet quand un allie est dans la trajectoire (`djPlanTouchAmi`, `.plan.ami`) — sauf
+qu'il commencait par `if (!mv.tous) return false`. Or **deux portees touchent les allies sans
+porter ce drapeau** : `SALLETOUS`, et `SALLE` avec `tous`. Mesure : un Seisme enlevait 10 PV
+au coequipier d'a cote et le plan du bouton restait **bleu**.
+
+Soit, exactement : **les attaques qui ramassent toute l'equipe etaient les seules a ne pas
+prevenir.** C'est ce qu'Antoine a declenche.
+
+La correction tient en une ligne retiree : `djCibles` repond deja a la question pour TOUTE
+attaque, dans les deux cartouches — on la lui pose, sans drapeau en tete pour lui couper la
+parole. Le raisonnement d'origine tient toujours : l'avertissement ne s'allume qu'au moment
+ou il faut hesiter, parce que `djCibles` lit l'etat COURANT. Pas un avertissement permanent
+sur les trente-cinq attaques concernees, qui ne voudrait rien dire.
+
+**Lecon, et c'est la deuxieme fois en deux jours** : un drapeau pose en tete d'une fonction
+pour lui eviter un calcul finit par ne plus decrire ce que le calcul repond. La veille,
+c'etait `mv.tous` ici ; le matin meme, `h.fini` dans la fiche de quete.
+
+**Et un piege de banc a connaitre** : vouloir reproduire ca par le reseau, sur un vrai
+salon, ne marche pas — une consigne envoyee avant que le tour precedent soit resolu **ecrase
+celle d'avant** (« un choix peut etre reecrit tant que l'autre n'a pas repondu »). Le pas qui
+devait orienter le heros n'avait donc jamais lieu, et l'on mesurait un tir dans le vide en
+croyant mesurer un tir ami. Il faut attendre que le numero de tour change entre deux
+consignes, ou mesurer `djCibles` et `djAgit` en isolation — ce qui suffit, puisque c'est la
+meme fonction dans les deux cartouches.
+
 ## Ce qui est a vendre se DEMANDE (6 octobre 2026)
 
 Marcher sur un objet du tapis de Kecleon le ramassait. Antoine : « marcher sur un objet des

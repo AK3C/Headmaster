@@ -811,9 +811,33 @@ function djCranDit(crans) {
   return out.length ? out.join(', ') : 'aucun effet';
 }
 
-/** Un allie se trouve-t-il MAINTENANT dans ce que cette attaque toucherait ? */
+/**
+ * UN ALLIE SE TROUVE-T-IL MAINTENANT DANS CE QUE CETTE ATTAQUE TOUCHERAIT ?
+ *
+ * ON NE DEMANDE PLUS LE DRAPEAU `tous` (8 octobre 2026). Antoine : « je peux attaquer le
+ * j3 en tant que j1 !! c'est quoi ca ». Le tir ami est bien la regle de la ROM — `djRayon`
+ * et `djCibles` prennent l'allie quand la portee le dit, « c'est pour cela qu'on se place
+ * dans ces jeux » — et il est symetrique : on touche le j2 exactement pareil. Ce n'etait
+ * donc pas un defaut de la troisieme place.
+ *
+ * MAIS L'AVERTISSEMENT AVAIT UN TROU, ET C'ETAIT LE PIRE POSSIBLE. Il commencait par
+ * `if (!mv.tous) return false`, alors que deux portees touchent les allies SANS porter ce
+ * drapeau : `DJ_P_SALLETOUS` prend la salle entiere, et `DJ_P_SALLE` avec `tous`. Mesure :
+ * un Seisme enlevait 10 PV au coequipier d'a cote et le petit plan du bouton restait BLEU.
+ * Exactement les attaques qui ramassent toute l'equipe, et les seules qui ne prevenaient
+ * pas.
+ *
+ * LA QUESTION EST DEJA POSEE AILLEURS ET BIEN POSEE : `djCibles` est la liste des cibles
+ * de TOUTE attaque, dans les deux cartouches. Il suffit de lui demander. Un drapeau en
+ * tete n'etait qu'une facon de lui couper la parole, et elle s'est trompee.
+ *
+ * Le raisonnement d'origine tient toujours : l'avertissement ne s'allume qu'au moment ou
+ * il faut hesiter, parce que `djCibles` est evaluee sur l'etat COURANT — pas un
+ * avertissement permanent sur les trente-cinq attaques concernees, qui ne voudrait rien
+ * dire.
+ */
 function djPlanTouchAmi(mv, a) {
-  if (!mv || !mv.tous || !a) return false;
+  if (!mv || !a) return false;
   var e = (typeof DJ !== 'undefined') ? DJ : null;
   if (!e || !e.acteurs || typeof djCibles !== 'function') return false;
   var vise = djCibles(e, a, mv) || [];

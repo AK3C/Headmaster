@@ -8068,6 +8068,38 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... degage de l axe, le tir repart',
         'cible : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] || {}).nom,
         ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] === cible);
+
+      /* ET IL SE VOIT AVANT DE PARTIR, POUR TOUTES LES PORTEES QUI LE FONT (8 octobre
+       * 2026). Antoine : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Le
+       * tir ami est la regle, et il est symetrique — le j2 se prend exactement la meme
+       * chose. Ce qui n'allait pas, c'est que l'avertissement du bouton commencait par
+       * `if (!mv.tous) return false` : DEUX portees touchent les allies SANS ce drapeau,
+       * `DJ_P_SALLETOUS` et `DJ_P_SALLE` avec `tous`. Mesure d'alors : un Seisme enlevait
+       * 10 PV au coequipier d'a cote et le petit plan du bouton restait BLEU — exactement
+       * les attaques qui ramassent toute l'equipe, et les seules qui ne prevenaient pas.
+       * `djCibles` repond deja a la question pour TOUTE attaque : on la lui pose. */
+      ami.x = 4; ami.y = 2; ami.ay = 2;          // de nouveau dans l'axe
+      ctx.DJ = e;
+      const previent = (portee, opt) => ctx.djPlanTouchAmi(coup(portee, opt || {}), moi);
+      const dit = [
+        ['DEVANT', previent(ctx.DJ_P_DEVANT)],
+        ['LIGNE+tous', previent(ctx.DJ_P_LIGNE, { tous: 1 })],
+        ['SALLETOUS', previent(ctx.DJ_P_SALLETOUS)],
+        ['SALLE+tous', previent(ctx.DJ_P_SALLE, { tous: 1 })],
+        ['MOI', previent(ctx.DJ_P_MOI)],
+      ];
+      ok('le tir ami s annonce sur le bouton pour CHAQUE portee qui le fait',
+        dit.map(([n2, v2]) => n2 + '=' + v2).join(' '),
+        // celles qui touchent l allie prevviennent, les deux autres se taisent
+        dit[1][1] === true && dit[2][1] === true && dit[3][1] === true
+          && dit[0][1] === false && dit[4][1] === false);
+      /* ET IL SE TAIT QUAND IL N'Y A PERSONNE A BLESSER : un avertissement permanent sur
+       * les trente-cinq attaques concernees ne voudrait rien dire. Il ne s'allume qu'au
+       * moment ou il faut hesiter, parce que `djCibles` lit l'etat COURANT. */
+      e.acteurs = e.acteurs.filter((x) => x !== ami);
+      ok('... et il se tait des que l allie n est plus dans la portee',
+        'SALLETOUS=' + previent(ctx.DJ_P_SALLETOUS) + ' LIGNE+tous=' + previent(ctx.DJ_P_LIGNE, { tous: 1 }),
+        previent(ctx.DJ_P_SALLETOUS) === false && previent(ctx.DJ_P_LIGNE, { tous: 1 }) === false);
     }
 
     {
