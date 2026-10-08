@@ -9816,13 +9816,43 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           && ctx.djChapitre(1).pas.length >= 5);
       ok('... le chapitre 0 n en est pas un : c est « l histoire n a pas commence »',
         '' + ctx.djChapitre(0), ctx.djChapitre(0) === null);
+      /* ====================== LES VINGT CHAPITRES, ET NON LE PREMIER ==============
+       * Les cinq controles qui suivent ne lisaient QUE le chapitre 1 — c'etait le seul
+       * ecrit. Les dix-neuf autres sont arrives le 8 octobre 2026, et une regle verifiee
+       * sur un chapitre sur vingt ne verifie rien : la ligne de 91 caracteres, la scene
+       * sans didascalie et le `fin` oublie se trouvent dans le chapitre qu'on vient
+       * d'ecrire, pas dans celui qu'on relit depuis trois jours. Tout est donc balaye.
+       * ========================================================================= */
+      const TOUS = [];
+      for (let n = 1; n <= ctx.djChapMax(); n++) TOUS.push([n, ctx.djChapitre(n)]);
+
       /* LE DERNIER PAS EST UN `fin`, et c'est lui qui pose le chapitre suivant. Un
        * chapitre qui n'en porte pas ne se boucle JAMAIS : on resterait sur sa derniere
        * scene en la rejouant a chaque passage, ce qui est exactement ce qu'on croirait
        * etre « l'histoire est bloquee ». */
-      ok('... et son dernier pas est un « fin » : sans lui le chapitre ne se boucle jamais',
-        'fin : ' + !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin,
-        !!(ctx.djChapitre(1).pas[ctx.djChapitre(1).pas.length - 1] || {}).fin);
+      {
+        const sans = TOUS.filter(([, c]) => !(c.pas[c.pas.length - 1] || {}).fin);
+        ok('... et le dernier pas de CHAQUE chapitre est un « fin »',
+          sans.length ? 'sans fin : ' + sans.map(([n]) => n).join(', ')
+            : ctx.djChapMax() + ' chapitres, tous bouclables',
+          sans.length === 0);
+        /* ET LE `fin` EST AU BOUT, pas au milieu : pose avant la derniere scene, il
+         * ouvrirait le chapitre suivant en laissant des pas derriere lui — injouables,
+         * et invisibles, ce qui est la pire des deux. */
+        const egares = TOUS.filter(([, c]) => c.pas.some((x, i) => x.fin && i !== c.pas.length - 1));
+        ok('... et aucun « fin » egare au milieu d un chapitre',
+          egares.length ? 'ch. ' + egares.map(([n]) => n).join(', ') : 'aucun',
+          egares.length === 0);
+      }
+      /* UNE DESCENTE PAR CHAPITRE, ET UNE SEULE. Zero : le chapitre se joue entierement au
+       * bourg et le comptoir de la guilde n'a rien a proposer. Deux : `djHistoireDescente`
+       * rend la premiere, la seconde ne se joue jamais — un donjon ecrit pour rien. */
+      {
+        const mauvais = TOUS.filter(([, c]) => c.pas.filter((x) => x.donjon).length !== 1);
+        ok('... et chaque chapitre porte exactement une descente',
+          mauvais.length ? 'ch. ' + mauvais.map(([n]) => n).join(', ') : ctx.djChapMax() + ' descentes',
+          mauvais.length === 0);
+      }
       /* AUCUNE LIGNE NE DEPASSE DEUX LIGNES DE BULLE — repliques ET didascalies. C'est la
        * regle de l'ecran, pas un gout : `djBullePose` pagine, et trois pages pour une
        * blague tuent la blague. 90 caracteres, c'est deux lignes de la bulle du telephone.
@@ -9830,16 +9860,30 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * justement ce qu'il ne faut pas en faire. */
       {
         const lignes = [];
-        (ctx.djChapitre(1).pas || []).forEach((x) => {
-          (x.dit || []).forEach((l) => {
-            [].concat(l.scene !== undefined ? l.scene : l.texte)
-              .forEach((t) => lignes.push(String(t)));
+        TOUS.forEach(([n, c]) => {
+          (c.pas || []).forEach((x) => {
+            (x.dit || []).forEach((l) => {
+              [].concat(l.scene !== undefined ? l.scene : l.texte)
+                .forEach((t) => lignes.push({ n: n, t: String(t) }));
+            });
           });
         });
-        const longues = lignes.filter((t) => t.length > 90);
+        const longues = lignes.filter((x) => x.t.length > 90);
         ok('... aucune ligne ne depasse deux lignes de bulle, didascalies comprises',
-          lignes.length + ' lignes · ' + (longues.length ? longues[0] : 'aucune trop longue'),
+          lignes.length + ' lignes · ' + (longues.length
+            ? 'ch.' + longues[0].n + ' (' + longues[0].t.length + ') ' + longues[0].t
+            : 'aucune trop longue'),
           longues.length === 0);
+        /* ET IL Y EN A VINGT FOIS LE PREMIER CHAPITRE. Antoine : « ecris tous les
+         * chapitres, au moins 20x ce que j'ai fait jusqu'a present ». Le chapitre 1 fait
+         * 44 lignes, donc le compte est 880. Ce controle n'est pas une statistique : il
+         * garde le volume commande le jour ou quelqu'un passera retailler des scenes. */
+        const ch1 = (ctx.djChapitre(1).pas || [])
+          .reduce((k, x) => k + (x.dit || []).length, 0);
+        ok('... et l histoire entiere fait vingt fois le premier chapitre',
+          lignes.length + ' lignes pour ' + ch1 + ' au chapitre 1 — x'
+            + (lignes.length / ch1).toFixed(2),
+          lignes.length >= ch1 * 20);
       }
       /* ET LE CHAPITRE EST RACONTE, pas seulement dialogue. C'est la correction du
        * 5 octobre 2026 : la scene d'ouverture s'ouvrait sur « Merci ! » et il fallait
@@ -9847,12 +9891,155 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * part. Une scene du village sans une seule didascalie ne peut dire que ce que les
        * personnages disent, et ce qui ARRIVE, personne ne le dit. */
       {
-        const scenes = (ctx.djChapitre(1).pas || [])
-          .filter((x) => x.dit)
-          .map((x) => (x.dit || []).filter((l) => l.scene !== undefined).length);
-        ok('chaque scene du chapitre porte des didascalies : on lit ce qui ARRIVE',
-          scenes.join(' · ') + ' par scene',
-          scenes.length > 0 && scenes.every((k) => k >= 1));
+        const muettes = [];
+        TOUS.forEach(([n, c]) => {
+          (c.pas || []).filter((x) => x.dit).forEach((x, i) => {
+            if (!(x.dit || []).some((l) => l.scene !== undefined)) muettes.push(n + ':' + i);
+          });
+        });
+        ok('chaque scene de chaque chapitre porte des didascalies : on lit ce qui ARRIVE',
+          muettes.length ? 'sans didascalie : ' + muettes.join(' ') : 'toutes racontees',
+          muettes.length === 0);
+      }
+      /* UN PAS DE SCENE ATTEND UN LIEU QUI EXISTE. Un `ou` mal orthographie ne leve aucune
+       * erreur : `djHistoirePret` compare la chaine au lieu courant, ne tombe jamais
+       * d'accord, et le chapitre attend pour toujours dans un bourg ou l'on a tout visite.
+       * C'est la panne la plus silencieuse que cette table puisse produire. */
+      {
+        const connus = Object.keys(ctx.DJ_VILLE_LIEUX || {});
+        const faux = [];
+        TOUS.forEach(([n, c]) => (c.pas || []).forEach((x) => {
+          if (x.dit && connus.indexOf(x.ou || 'place') < 0) faux.push(n + ':' + x.ou);
+          if (x.heure && ['soir', 'nuit'].indexOf(x.heure) < 0) faux.push(n + ':' + x.heure);
+        }));
+        ok('... et chaque scene attend un lieu et une heure qui existent',
+          faux.length ? faux.join(' ') : connus.length + ' lieux, toutes les scenes y mènent',
+          faux.length === 0);
+      }
+      /* TOUT CE QUI PARLE A UN NOM. Les trois voix le tirent de `DJ_VOIX` ; tous les autres
+       * — Pijako, Keunotor, Grodoudou, Noctunoir… — n'existent que dans le releve du monde,
+       * que le banc ne charge pas en entier. Une bulle sans nom au-dessus du texte ne se
+       * lit pas : on ne sait meme pas si c'est une replique ou une didascalie. La regle est
+       * donc : hors des trois voix, la ligne PORTE son nom. */
+      {
+        const anonymes = [];
+        TOUS.forEach(([n, c]) => (c.pas || []).forEach((x) => (x.dit || []).forEach((l) => {
+          if (l.scene !== undefined) return;
+          if (!ctx.djVoix(l.qui) && !l.nom) anonymes.push(n + ':' + l.qui);
+        })));
+        ok('... et tout ce qui parle hors des trois voix porte son nom',
+          anonymes.length ? anonymes.join(' ') : 'aucun anonyme',
+          anonymes.length === 0);
+      }
+      /* L'ECHELLE DES MECHANTS MONTE, ET LE PALIER AVEC ELLE. Le releve des cinq jeux dit
+       * deux choses contradictoires en apparence : la courbe des NIVEAUX n'est pas
+       * monotone (« un boss faible apres un fort ne casse rien tant qu'il change de
+       * registre »), mais ce qui monte sans jamais redescendre, c'est l'ENJEU. Le palier du
+       * donjon est la seule mesure objective de cet enjeu — on verifie donc qu'il croit, et
+       * surtout PAS que le niveau du gardien croisse. */
+      {
+        const paliers = TOUS.map(([, c]) => c.pas.find((x) => x.donjon).donjon.palier);
+        const croit = paliers.every((p, i) => i === 0 || p > paliers[i - 1]);
+        ok('l echelle des mechants : le palier monte a chaque chapitre, sans jamais redescendre',
+          paliers.join(' '), croit);
+        /* ET LES ECARTS DE NIVEAU RESTENT DANS LA FOURCHETTE DU RELEVE : de -1 (le
+         * chapardeur, EN DESSOUS de nous — ce qu'aucune descente ordinaire ne fait) a +6
+         * (le rival et le dieu, le chiffre de Dusknoir et de Dialga). Hors de ces bornes,
+         * ce n'est plus l'echelle relevee, c'est de l'equilibrage au doigt. */
+        const ecarts = TOUS.map(([, c]) => c.pas.find((x) => x.donjon).donjon.gardien.niveau);
+        ok('... et aucun ecart ne sort de la fourchette du releve, de -1 a +6',
+          'de ' + Math.min(...ecarts) + ' a +' + Math.max(...ecarts),
+          Math.min(...ecarts) >= -1 && Math.max(...ecarts) <= 6);
+        /* L'ESCORTE EST LE SEUL OUTIL QUI MARQUE UNE MARCHE (le releve : « le seul outil
+         * mecanique qui marque vraiment la marche, c'est l'escorte »), et `djHistoireGardien`
+         * la borne a 4. Un chapitre qui en demande cinq en obtiendrait quatre en silence. */
+        const gardes = TOUS.map(([, c]) => c.pas.find((x) => x.donjon).donjon.gardien.gardes);
+        ok('... et aucune escorte ne depasse les quatre que la regle sait poser',
+          'de ' + Math.min(...gardes) + ' a ' + Math.max(...gardes),
+          Math.min(...gardes) >= 0 && Math.max(...gardes) <= 4);
+      }
+      /* LA FICHE DE QUETE REPOND SUR CHAQUE PAS DE CHAQUE CHAPITRE. 146 pas : il suffit
+       * qu'un seul porte un `ou` qu'elle ne sait pas nommer pour qu'elle rende une phrase
+       * vide, et c'est precisement l'ecran qu'on ouvre quand on ne sait plus quoi faire. */
+      {
+        const vides = [];
+        TOUS.forEach(([n, c]) => c.pas.forEach((x, i) => {
+          const con = ctx.djHistoireConsigne({ chapitre: n, chapPas: i, heure: 'jour' });
+          if (!con || !con.quoi || con.quoi.length < 10) vides.push(n + ':' + i);
+        }));
+        ok('... et la fiche de quete sait quoi dire sur chacun des pas ecrits',
+          vides.length ? 'muette sur ' + vides.join(' ') : '146 pas, tous nommes',
+          vides.length === 0);
+      }
+      /* LA PROGRESSION VA DU PREMIER AU VINGTIEME, et elle s'arrete au bout. C'est le
+       * point 6 — « la progression est UNE seule variable » — mesure de bout en bout
+       * plutot que decrit : on avance pas a pas et l'on regarde ou l'on tombe. */
+      {
+        const sv2 = { chapitre: 0, chapPas: 0 };
+        let tours = 0;
+        while (tours++ < 400) {
+          const h = ctx.djHistoireEtat(sv2);
+          if (h.n >= ctx.djChapMax() && h.fini) break;
+          ctx.djHistoireAvance(sv2);
+        }
+        ok('la progression traverse les vingt chapitres et s arrete au dernier',
+          'chapitre ' + sv2.chapitre + ' en ' + tours + ' pas',
+          sv2.chapitre === ctx.djChapMax() && ctx.djHistoireEtat(sv2).fini && tours < 400);
+      }
+      /* ============ ON JOUE LES CENT SIX SCENES, POUR DE VRAI ====================
+       * C'est le seul controle qui prouve quelque chose sur les vingt chapitres : les
+       * precedents lisent la TABLE, celui-ci la JOUE. On se pose dans le lieu du pas, a
+       * l'heure du pas, et l'on verifie trois choses d'un coup — `djHistoirePret` dit oui,
+       * `djHistoireJoue` pose au moins une bulle, et le curseur avance d'exactement un.
+       *
+       * Ce qu'il attrape et qu'aucune lecture de table n'attraperait : un `ou` que le
+       * moteur n'accepte pas, un pas dont les trois conditions de `djHistoirePret` ne
+       * peuvent jamais etre vraies ensemble, une scene qui se joue sans rien poser. Chacun
+       * de ces trois cas donne le MEME symptome en jeu — un bourg muet — et aucun ne leve
+       * d'erreur.
+       * ========================================================================= */
+      {
+        const rates = [];
+        let joues = 0;
+        let bulles = 0;
+        TOUS.forEach(([n, c]) => c.pas.forEach((p, i) => {
+          if (!p.dit) return;
+          const sv2 = { chapitre: n, chapPas: i, heure: p.heure || 'jour', equipe: {} };
+          const e2 = { ville: 1, lieu: p.ou || 'place', heure: p.heure || 'jour',
+            acteurs: [], journal: [], bulleFile: [], flottants: [], coups: [],
+            traits: [], types: {} };
+          const compte = () => (e2.bulleFile || []).length + (e2.bulle ? 1 : 0);
+          if (!ctx.djHistoirePret(e2, sv2)) { rates.push(n + ':' + i + ' pas pret'); return; }
+          const avant = compte();
+          if (!ctx.djHistoireJoue(e2, sv2)) { rates.push(n + ':' + i + ' rien joue'); return; }
+          if (compte() <= avant) { rates.push(n + ':' + i + ' aucune bulle'); return; }
+          if (sv2.chapPas !== i + 1 && !(c.pas[i + 1] || {}).fin) {
+            rates.push(n + ':' + i + ' curseur a ' + sv2.chapPas); return;
+          }
+          joues++;
+          bulles += compte() - avant;
+        }));
+        ok('les scenes des vingt chapitres se jouent vraiment, chacune dans son lieu',
+          joues + ' scenes · ' + bulles + ' bulles · '
+            + (rates.length ? 'RATEES : ' + rates.slice(0, 3).join(' | ') : 'aucune ratee'),
+          rates.length === 0 && joues >= 100);
+      }
+      /* UNE SAUVEGARDE QUI AVAIT FINI LE DERNIER CHAPITRE ECRIT ENTRE DANS LA SUITE.
+       * Vecu le 8 octobre 2026 : la partie d'Antoine portait `chapitre 1, chapPas 7` —
+       * elle avait consomme le `fin` du chapitre 1 a une epoque ou c'etait le dernier, donc
+       * `djHistoireAvance` avait pris sa branche cul-de-sac. Les dix-neuf chapitres neufs
+       * auraient ete invisibles pour la seule partie qui avait fini le premier. */
+      {
+        const vieille = { chapitre: 1, chapPas: ctx.djChapitre(1).pas.length, heure: 'jour' };
+        ok('une partie qui avait fini le dernier chapitre ECRIT entre dans la suite',
+          'avant 1/' + vieille.chapPas + ' → ' + (ctx.djHistoireSuite(vieille), 'ch.' + vieille.chapitre + ' pas ' + vieille.chapPas),
+          vieille.chapitre === 2 && vieille.chapPas === 0);
+        /* ET ARRIVE AU BOUT, ELLE NE BOUGE PLUS : il n'y a rien derriere, et repartir au
+         * chapitre 1 se lirait comme « tu as tout perdu ». */
+        const bout = { chapitre: ctx.djChapMax(), chapPas: 99 };
+        ok('... et arrivee au bout de ce qui est ecrit, elle reste au bout',
+          'suite : ' + ctx.djHistoireSuite(bout) + ' · chapitre ' + bout.chapitre,
+          ctx.djHistoireSuite(bout) === false && bout.chapitre === ctx.djChapMax());
       }
 
       // --------------------------------------------------- LA PROGRESSION, UNE SEULE

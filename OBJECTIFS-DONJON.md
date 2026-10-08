@@ -866,7 +866,7 @@ sont reduits a trois accroches dans `duo-client.js`. Le detail et les pieges son
 
 ---
 
-## 45 — L'histoire, chapitre par chapitre  ·  LONG  ·  FAIT — 8242819 (le moteur + le chapitre 1)
+## 45 — L’histoire, chapitre par chapitre  ·  LONG  ·  FAIT — 8242819 (le moteur + le chapitre 1), puis les VINGT chapitres le 8 octobre 2026
 
 La cartouche **Storyline** existe sur l'etagere depuis le 2 octobre 2026 et ne lance
 rien : son pied dit « en chantier », et il dit vrai. Tout le PLAN est ecrit — les

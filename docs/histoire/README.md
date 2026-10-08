@@ -750,6 +750,141 @@ Verifie sur les **vraies pages** (`bin/clic.js`, pas le faux DOM) : l'arcade au 
 (« Va sur la place : la scene s'y joue. », sans rappel) et le salon au pas du dortoir en
 plein jour (« dors 2 fois dans un lit », avec la didascalie du dortoir en rappel).
 
+## LES VINGT CHAPITRES SONT ECRITS (8 octobre 2026)
+
+Antoine : « go, ecris tous les chapitres, au moins 20x ce que j'ai fait jusqu'a present ».
+Le chapitre 1 faisait 44 lignes ; l'histoire en fait **886**, en **20 chapitres** et
+**146 pas**, soit **20,14 fois** le premier. Le moteur n'a pas bouge d'une ligne — c'est
+exactement ce que la section precedente annoncait : « les chapitres 2 a 20, et c'est
+maintenant de l'ecriture ».
+
+### La carte des vingt chapitres
+
+Un chapitre = une scene de briefing, une complication, **une** descente, le retour, une
+scene du soir ou de nuit, un `fin`. Le palier du donjon **croit de 1 a 20** — c'est la
+seule mesure objective de l'enjeu, et le banc la garde.
+
+| ch | titre | palier | gardien | cran |
+|---|---|---|---|---|
+| 1 | La plaque numero 14 | 1 | RATTATA −1 ×1 | chapardeur |
+| 2 | Les provisions du refectoire | 2 | NOSFERAPTI −1 ×1 | chapardeur |
+| 3 | L'affiche du marais | 3 | SOPORIFIK +2 | hors-la-loi |
+| 4 | Celui qui tenait le mont | 4 | MACHOPEUR +2 ×1 | hors-la-loi |
+| 5 | La Team Moufflair | 5 | MOUFFLAIR +3 ×2 | bande rivale |
+| 6 | La fresque d'Alpha | 6 | SPIRITOMB +4 ×2 | bete du lieu |
+| 7 | Le froid qui n'etait pas prevu | 7 | ARTIKODIN +4 | bete du lieu |
+| 8 | La centrale qui s'est rallumee | 8 | ELECSPRINT +4 ×2 | bete du lieu |
+| 9 | Le retour de Moufflair | 9 | MOUFFLAIR +3 ×2 | bande rivale |
+| 10 | Le sommet du Pilier | 10 | CORBOSS +4 ×2 | bete du lieu |
+| 11 | Celui qui annonce | 11 | ABSOL +4 | bete du lieu |
+| 12 | Le bourg se retourne | 12 | CHAFFREUX +4 ×2 | bete du lieu |
+| 13 | Ce que Cradopaud a dit | 13 | COATOX +4 ×2 | bande rivale |
+| 14 | Le monde fige | 14 | METALOSSE +4 ×2 | bete du lieu |
+| 15 | Noctunoir | 15 | NOCTUNOIR +6 ×4 | **rival** |
+| 16 | Ce qu'Absol savait | 16 | NEITRAM +5 ×2 | bete du lieu |
+| 17 | La trahison de Pijako | 17 | NOCTUNOIR +6 ×4 | **rival** |
+| 18 | Le choix de Noctunoir | 18 | DIMORET +5 ×3 | rival |
+| 19 | Dialga | 19 | DIALGA +6 | **dieu** |
+| 20 | Le passager | 20 | RAYQUAZA +6 | **dieu** |
+
+### Le fil, et il etait deja dans la fiche du Pokemon
+
+**La reponse au point 11 — « le heros est un humain, et il l'a oublie » — n'a pas ete
+inventee : elle est dans le Pokedex de Motorizard**, releve dans `personnages.md` le
+2 octobre 2026. Trois lignes officielles, et elles font l'histoire entiere :
+
+- il **porte quelqu'un sur son dos depuis dix mille ans**, et *des fresques l'attestent* ;
+- il court a 120 km/h **avec un passager** ;
+- **la chaleur de son passager le rechauffe et lui donne de l'energie**.
+
+La fiche appelait la troisieme « la plus precieuse » : *un bon pilote ne dirige pas sa
+monture, il la RECHAUFFE*. Le passager, c'est **la main qui tient la console**. Carapuce
+parle de courses depuis le premier matin sans savoir qu'il parle de nous ; au chapitre 20
+il s'adresse directement a l'ecran, et c'est la seule fois du jeu. Point 17 — « un Donjon
+Mystere ne finit pas sur une victoire, il finit sur une perte » : celui qui part, c'est le
+joueur.
+
+**La plaque numero 14 ouvre la derniere porte** (point 24 : « poser l'objet de la fin dans
+la premiere scene coute une ligne et paye vingt heures plus tard »). Elle ne sert a rien
+pendant neuf chapitres ; elle **tiedit** au chapitre 10, elle **brule** au 15, elle
+**sonne** au 18 quand Noctunoir rend la seconde moitie, et elle franchit l'arche au 20. On
+a juste ecrit « une plaque de metal avec un 14 » le premier matin.
+
+**Qui trahit** (points 12 et 15) : **Pijako**, le secretaire qui donne les consignes depuis
+le chapitre 2, note les sorties, paie Moufflair, et **dort dans la meme rangee de lits**.
+Chacune de ses mesquineries des quinze premiers chapitres etait une preparation — aucune
+n'etait un indice gratuit. Et **Noctunoir, celui qu'on poursuit, avait raison** : il
+empechait le retour du passager parce que le retour casse un monde arrange autour de son
+absence. Il avait tort sur un seul point, et il le dit : il n'avait jamais demande leur
+avis.
+
+### Cinq decisions prises en ecrivant, et pourquoi
+
+1. **LE POINT 26 EST SERVI PAR LE RECIT, PAS PAR LA MECANIQUE.** « Il y a un donjon qu'on
+   doit PERDRE. » Le moteur ne sait pas faire echouer une descente reussie —
+   `djHistoireAvance` franchit le pas quand le donjon est boucle — et il n'a pas a
+   l'apprendre pour ca. Au chapitre 5 on descend, **on gagne en bas**, et la Team Moufflair
+   a signe le rapport pendant ce temps-la. La defaite est au tableau, pas au fond. C'est la
+   seule facon honnete de servir le point sans mentir au joueur sur ce qu'il vient de
+   reussir.
+2. **LA SCENE DE NUIT EST POSEE UNE FOIS SUR DEUX.** Le point 4 veut une scene de nuit a
+   chaque chapitre ; mecaniquement, `heure: 'nuit'` coute **deux sommeils** au joueur
+   (`djVilleDort` est le seul moyen de faire passer l'heure), soit quarante allers au
+   dortoir sur vingt chapitres. Le `soir` — **un** sommeil — sert de demi-mesure. Ce n'est
+   pas le plan qu'on trahit, c'est le pouce qu'on epargne.
+3. **LA COURBE DES NIVEAUX REDESCEND, ET C'EST LE RELEVE QUI L'ORDONNE.** Moufflair est a
+   +3 au chapitre 9, apres trois +4 : « un boss faible apres un fort ne casse rien tant
+   qu'il CHANGE DE REGISTRE ». Ce qui monte sans jamais redescendre, c'est **le palier** —
+   le banc verifie qu'il croit, et surtout **pas** que le niveau croisse.
+4. **TOUT CE QUI PARLE HORS DES TROIS VOIX PORTE SON `nom`.** `djVoixPortrait` rend le nom
+   du releve du monde pour n'importe quelle espece, mais le banc ne charge pas ce releve :
+   une ligne sans `nom` s'affiche alors **sans nom au-dessus du texte**, et l'on ne sait
+   plus si c'est une replique ou une didascalie. Le banc l'a attrape du premier coup, sur
+   une replique de Taupiqueur au chapitre 3.
+5. **LES VINGT CHAPITRES ONT ETE ECRITS COMME DES DONNEES VALIDEES, PUIS EMIS.** 900 lignes
+   tapees a la main dans un fichier de 138 ko, c'est une ligne de 91 caracteres ou une
+   didascalie oubliee qu'on ne voit qu'au banc. Elles ont ete ecrites en Python, verifiees
+   avant d'etre emises (90 caracteres, une didascalie par scene, un `fin` au bout, un lieu
+   qui existe, une espece que le releve connait), puis rendues en JS. Le JS est desormais
+   **la** source : le generateur etait un outil, pas un maillon.
+
+### Le piege qui attendait toute suite d'histoire
+
+**UNE PARTIE QUI AVAIT FINI LE DERNIER CHAPITRE ECRIT NE VOYAIT PAS LA SUITE.**
+`djHistoireAvance` a deux branches, et la seconde est un cul-de-sac volontaire : arrive au
+dernier chapitre ecrit, le curseur passe **derriere** son dernier pas plutot que de
+repartir au chapitre 1 (ce qui se lirait comme « tu as tout perdu »).
+
+Mais la suite arrive un jour. La partie d'Antoine portait `chapitre: 1, chapPas: 7` — elle
+avait consomme le `fin` du chapitre 1 a une epoque ou `djChapMax()` valait 1. **Les
+dix-neuf chapitres neufs auraient ete invisibles pour la seule partie qui avait fini le
+premier.** D'ou `djHistoireSuite(sv)`, appelee par le battement (`djHistoireTic`, qui tourne
+au bourg dans les deux cartouches et ecrit deja la progression) : chapitre courant fini et
+un chapitre apres, on y entre. Deux lignes, et elles valent pour **toutes** les suites a
+venir.
+
+Verifie sur un salon jetable avec une copie de la vraie sauvegarde : trois secondes au
+bourg et la fiche de quete passe de « Chapitre termine. La suite n'est pas encore ecrite. »
+a « CHAPITRE 2 — LES PROVISIONS DU REFECTOIRE · etape 1/7 · Va dans le refectoire ».
+
+### Ce que le banc garde maintenant (`test/arcade.js`)
+
+Les cinq controles de la table ne lisaient **que le chapitre 1** — c'etait le seul ecrit.
+Une regle verifiee sur un chapitre sur vingt ne verifie rien : la ligne de 91 caracteres et
+la scene sans didascalie sont dans le chapitre qu'on vient d'ecrire. Tout est balaye, et
+quatre controles neufs s'y ajoutent :
+
+- le palier croit a chaque chapitre, les ecarts restent dans **−1 a +6**, aucune escorte ne
+  depasse les **4** que `djHistoireGardien` sait poser ;
+- chaque scene attend un **lieu et une heure qui existent** — un `ou` mal orthographie ne
+  leve aucune erreur, il fait attendre le chapitre pour toujours dans un bourg ou l'on a
+  tout visite. C'est la panne la plus silencieuse que cette table puisse produire ;
+- la fiche de quete **sait quoi dire sur chacun des 146 pas** ;
+- et surtout : **on joue les 106 scenes pour de vrai**, chacune dans son lieu et a son
+  heure — `djHistoirePret` dit oui, `djHistoireJoue` pose au moins une bulle, le curseur
+  avance d'exactement un. 886 bulles posees, aucune ratee. C'est le seul controle qui
+  prouve quelque chose : les autres lisent la table, celui-la la JOUE.
+
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
 Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la
