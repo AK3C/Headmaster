@@ -780,10 +780,10 @@ seule mesure objective de l'enjeu, et le banc la garde.
 | 12 | Le bourg se retourne | 12 | CHAFFREUX +4 ×2 | bete du lieu |
 | 13 | Ce que Cradopaud a dit | 13 | COATOX +4 ×2 | bande rivale |
 | 14 | Le monde fige | 14 | METALOSSE +4 ×2 | bete du lieu |
-| 15 | Noctunoir | 15 | NOCTUNOIR +6 ×4 | **rival** |
+| 15 | Tutetekri | 15 | TUTETEKRI +6 ×4 | **rival** |
 | 16 | Ce qu'Absol savait | 16 | NEITRAM +5 ×2 | bete du lieu |
-| 17 | La trahison de Pijako | 17 | NOCTUNOIR +6 ×4 | **rival** |
-| 18 | Le choix de Noctunoir | 18 | DIMORET +5 ×3 | rival |
+| 17 | La trahison de Trousselin | 17 | TUTETEKRI +6 ×4 | **rival** |
+| 18 | Le choix de Tutetekri | 18 | GOLEMASTOC +5 ×3 | rival |
 | 19 | Dialga | 19 | DIALGA +6 | **dieu** |
 | 20 | Le passager | 20 | RAYQUAZA +6 | **dieu** |
 
@@ -807,16 +807,53 @@ joueur.
 **La plaque numero 14 ouvre la derniere porte** (point 24 : « poser l'objet de la fin dans
 la premiere scene coute une ligne et paye vingt heures plus tard »). Elle ne sert a rien
 pendant neuf chapitres ; elle **tiedit** au chapitre 10, elle **brule** au 15, elle
-**sonne** au 18 quand Noctunoir rend la seconde moitie, et elle franchit l'arche au 20. On
+**sonne** au 18 quand Tutetekri rend la seconde moitie, et elle franchit l'arche au 20. On
 a juste ecrit « une plaque de metal avec un 14 » le premier matin.
 
-**Qui trahit** (points 12 et 15) : **Pijako**, le secretaire qui donne les consignes depuis
-le chapitre 2, note les sorties, paie Moufflair, et **dort dans la meme rangee de lits**.
-Chacune de ses mesquineries des quinze premiers chapitres etait une preparation — aucune
-n'etait un indice gratuit. Et **Noctunoir, celui qu'on poursuit, avait raison** : il
+**Qui trahit** (points 12 et 15) : **Trousselin**, le secretaire qui donne les consignes
+depuis le chapitre 2, note les sorties, paie Moufflair, et **dort dans la meme rangee de
+lits**. Chacune de ses mesquineries des quinze premiers chapitres etait une preparation —
+aucune n'etait un indice gratuit. Et **Tutetekri, celui qu'on poursuit, avait raison** : il
 empechait le retour du passager parce que le retour casse un monde arrange autour de son
 absence. Il avait tort sur un seul point, et il le dit : il n'avait jamais demande leur
 avis.
+
+### Le traitre et le rival ont change de visage (8 octobre 2026)
+
+Antoine : « modifie qui est le traitre et qui fait le role de Noctunoir, je ne veux pas
+connaitre les poke ». **Les deux roles etaient recopies d'*Explorers of Sky* trait pour
+trait** — un Pijako secretaire de guilde qui note les sorties, un Noctunoir a +6 avec quatre
+Sableye d'escorte. Quiconque a joue ce jeu-la reconnaissait la bascule du point 12 **avant
+qu'elle arrive**, et un retournement devine n'en est plus un. L'hommage etait sympathique
+dans les PNJ de fond ; sur les deux roles qui portent toute la seconde moitie, c'etait une
+fuite.
+
+**Ce qui a change, et ce qui n'a pas bouge** : les chiffres du releve sont intacts — +6 et
+quatre d'escorte pour le rival, +5 et trois pour la derniere marche. Seuls les visages sont
+neufs, et ils ont ete choisis pour **dire quelque chose que les anciens ne disaient pas** :
+
+- le secretaire est un **Trousselin** (`klefki`), Pokemon Porte-cles. Tout le motif de la
+  cle devient litteral : le tiroir ferme a cle du chapitre 6, la cle posee au milieu de la
+  table au 17, celle que Grodoudou garde dans sa patte au 18, celle qu'on leur donne au 19
+  alors qu'il n'y a plus rien dedans. Il ne **detient** plus un secret, il **est** le
+  trousseau. Et un trousseau qui tremble TINTE — ce qui s'entend d'un bout de la salle ;
+- celui qui tenait le role de Noctunoir est un **Tutetekri** (`runerigus`), Pokemon Tombeau :
+  un bloc de pierre **peinte**. Celui qui cachait la fresque depuis dix mille ans EN EST
+  une. Il ne « disparait » plus, il **s'efface comme une peinture qu'on lave** ;
+- son escorte n'est plus faite de farceurs qui sourient mais de **Gringolem** (`golett`),
+  des automates anciens : ils n'attendent pas, ils executent, et ils n'ont pas de regard. Et
+  le gardien du chapitre 18 est devenu leur **grand frere evolue** (`golurk`) — l'ancien
+  n'avait aucun lien avec eux, et l'on ne gagne rien a changer un visage si le suivant ne
+  raconte pas d'ou il sort.
+
+Les quatre especes ont ete verifiees avant d'etre ecrites : presentes dans le releve du
+monde (donc un nom francais et une fiche), **sprite et portrait de bulle a 200** sur
+`/api/pmd/f/sprite/<n>/AnimData.xml` et `/api/pmd/f/portrait/<n>/Normal.png`. Une espece
+sans portrait affiche une bulle sans visage, et on ne s'en apercoit qu'en jouant la scene.
+
+Reste un emprunt assume au chapitre 3 (le faux guide qui propose des raccourcis) : il est
+cite comme tel dans son commentaire, il ne porte aucun retournement, et c'est un **type** de
+mechant plutot qu'un personnage.
 
 ### Cinq decisions prises en ecrivant, et pourquoi
 

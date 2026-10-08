@@ -334,15 +334,15 @@ var DJ_CHAPITRES = [
         { scene: 'Keunotor pose un torchon sur une table vide et ne dit plus rien.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Dans la guilde, Pijako punaise une feuille au tableau et l’aplatit deux fois.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Deux silhouettes. Une ronde, une qui vole. Direction les Plaines.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est une mission, pas une promenade. On note les sorties.' },
+        { scene: 'Dans la guilde, Trousselin punaise une feuille au tableau et l’aplatit deux fois.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Deux silhouettes. Une ronde, une qui vole. Direction les Plaines.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est une mission, pas une promenade. On note les sorties.' },
         { qui: 'kubfu', texte: 'Nosferapti ne vole pas droit. Il ne voit presque rien. Il suit les odeurs.' },
         { qui: 'squirtle', texte: 'Donc on sent le sel. Parfait. On a un circuit.' },
         { qui: 'kubfu', texte: 'Tu n’as pas de circuit. Tu as une direction.' },
         { qui: 'squirtle', texte: 'Une direction, c’est un circuit qu’on n’a pas encore mesuré.' },
         { qui: 'munchlax', texte: 'Elle est bien, cette phrase. Garde-la.' },
-        { scene: 'Pijako les regarde sortir, et vérifie la punaise une troisième fois.' },
+        { scene: 'Trousselin les regarde sortir, et vérifie la punaise une troisième fois.' },
       ] },
       { donjon: { palier: 2, etages: 3,
         gardien: { espece: 'zubat', nom: 'NOSFERAPTI', niveau: -1, gardes: 1 } } },
@@ -393,13 +393,13 @@ var DJ_CHAPITRES = [
     pas: [
       { ou: 'guilde', dit: [
         { scene: 'Une affiche neuve au tableau, plus grande que les autres. Un visage, et un chiffre.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Soporifik. Il propose des raccourcis aux jeunes. Trois ne sont pas rentrés.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Soporifik. Il propose des raccourcis aux jeunes. Trois ne sont pas rentrés.' },
         { qui: 'squirtle', texte: 'Un guide ! Moi aussi je guide. Enfin, j’emmène. C’est pareil en mieux.' },
         { qui: 'kubfu', texte: 'Ce n’est pas pareil. Lui, il emmène et il ne ramène pas.' },
         { qui: 'squirtle', texte: 'Dit comme ça.' },
         { scene: 'Le mot « prime » est écrit en rouge, et personne dans la salle ne regarde ailleurs.' },
         { qui: 'munchlax', texte: 'On y va. Pas pour la prime.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'La prime est quand même là. Je la note.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'La prime est quand même là. Je la note.' },
       ] },
       { ou: 'cafe', dit: [
         { scene: 'Au café, un Taupiqueur parle vite, trop vite, et s’arrête au milieu d’une phrase.' },
@@ -429,7 +429,7 @@ var DJ_CHAPITRES = [
         { qui: 'kubfu', texte: 'Tu dors neuf heures. Je t’ai compté. Deux fois.' },
         { qui: 'squirtle', texte: 'Tu m’as compté ? C’est flatteur, en fait.' },
         { qui: 'munchlax', texte: 'Il t’a compté parce que tu ronfles. Moi aussi je t’ai compté.' },
-        { scene: 'Pijako décroche l’affiche et la plie en quatre, soigneusement, sans la jeter.' },
+        { scene: 'Trousselin décroche l’affiche et la plie en quatre, soigneusement, sans la jeter.' },
         { scene: 'La prime est versée au réfectoire. Keunotor a commandé deux tonneaux.' },
       ] },
       { ou: 'refectoire', dit: [
@@ -544,7 +544,7 @@ var DJ_CHAPITRES = [
         { qui: 'kubfu', texte: 'Elle ne s’est pas abîmée. Elle a été décrochée. Le trou de punaise est en haut.' },
         { qui: 'skuntank', nom: 'MOUFFLAIR', texte: 'Il compte les trous. Adorable.' },
         { qui: 'munchlax', texte: 'Laisse. On descend quand même.' },
-        { scene: 'La bande sort en riant. Pijako regarde le tableau et ne corrige rien.' },
+        { scene: 'La bande sort en riant. Trousselin regarde le tableau et ne corrige rien.' },
       ] },
       { ou: 'place', dit: [
         { scene: 'Sur la place, Carapuce fait trois fois le tour de la fontaine sans s’arrêter.' },
@@ -559,11 +559,11 @@ var DJ_CHAPITRES = [
         gardien: { espece: 'skuntank', nom: 'MOUFFLAIR', niveau: 3, gardes: 2 } } },
       { ou: 'guilde', dit: [
         { scene: 'Le rapport est déjà au tableau. Trois signatures, et aucune n’est la nôtre.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est signé. Je ne peux rien faire contre une signature.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est signé. Je ne peux rien faire contre une signature.' },
         { qui: 'squirtle', texte: 'On les a battus EN BAS. Je les ai vus partir.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Battus en bas, signé en haut. C’est le haut qui compte.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Battus en bas, signé en haut. C’est le haut qui compte.' },
         { qui: 'kubfu', texte: 'Alors le tableau ne dit pas ce qui s’est passé. Il dit qui est remonté premier.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est exactement ce qu’il dit. Depuis toujours.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est exactement ce qu’il dit. Depuis toujours.' },
         { qui: 'munchlax', texte: 'Posez ça. On mange.' },
         { scene: 'Personne ne mange. La plaque numéro 14 reste sur la table du réfectoire.' },
       ] },
@@ -607,14 +607,14 @@ var DJ_CHAPITRES = [
     titre: 'La fresque d’Alpha',
     pas: [
       { ou: 'guilde', dit: [
-        { scene: 'Pijako trie des feuilles qui n’ont rien à voir avec le tableau, et vite.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Les Ruines d’Alpha. Un mur s’est effondré. Il y a une salle derrière.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'On relève, on note, on remonte. On ne lit rien. C’est la procédure.' },
+        { scene: 'Trousselin trie des feuilles qui n’ont rien à voir avec le tableau, et vite.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Les Ruines d’Alpha. Un mur s’est effondré. Il y a une salle derrière.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'On relève, on note, on remonte. On ne lit rien. C’est la procédure.' },
         { qui: 'kubfu', texte: 'Il n’y a pas de procédure pour lire. On lit ou on ne lit pas.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Alors ne lisez pas.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Alors ne lisez pas.' },
         { qui: 'squirtle', texte: 'Pourquoi il dit ça comme ça ?' },
         { qui: 'munchlax', texte: 'Je ne sais pas. Mais il l’a dit comme ça.' },
-        { scene: 'Pijako part avant la fin de la phrase, ses feuilles serrées contre lui.' },
+        { scene: 'Trousselin part avant la fin de la phrase, ses feuilles serrées contre lui.' },
       ] },
       { ou: 'cafe', dit: [
         { scene: 'Au café, Racaillou a déjà la nouvelle, et il a attendu quelqu’un pour la donner.' },
@@ -639,11 +639,11 @@ var DJ_CHAPITRES = [
         { scene: 'Personne ne s’assoit. La fresque est vieille de dix mille ans, et elle est nette.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Pijako prend le relevé, le lit, et ne pose aucune question sur la salle.' },
+        { scene: 'Trousselin prend le relevé, le lit, et ne pose aucune question sur la salle.' },
         { qui: 'squirtle', texte: 'Tu ne demandes pas ce qu’il y avait derrière le mur ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Vous avez relevé. J’ai noté. C’est fini.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Vous avez relevé. J’ai noté. C’est fini.' },
         { qui: 'kubfu', texte: 'Il y avait une silhouette sur le dos d’un Motorizard. Je peux la redessiner.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Ne la redessinez pas.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Ne la redessinez pas.' },
         { scene: 'Il range le relevé dans un tiroir qu’il ferme à clé, et il n’y a qu’un tiroir.' },
         { qui: 'munchlax', texte: 'Lui, je ne le connais pas. Je croyais que si.' },
         { scene: 'Au fond de la salle, Grodoudou n’a pas ouvert les yeux une seule fois.' },
@@ -700,9 +700,9 @@ var DJ_CHAPITRES = [
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Allez-y. Ne le combattez pas plus qu’il ne faut.' },
         { qui: 'kubfu', texte: 'Artikodin. Il n’attaque pas en premier. C’est dans toutes les fiches.' },
         { qui: 'squirtle', texte: 'Alors on n’attaque pas en premier non plus.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est un oiseau de légende. On ne monte pas voir une légende.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est un oiseau de légende. On ne monte pas voir une légende.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'On y est déjà monté. Toi, tu notais.' },
-        { scene: 'Pijako ne répond pas. Grodoudou se rassoit, et referme les yeux.' },
+        { scene: 'Trousselin ne répond pas. Grodoudou se rassoit, et referme les yeux.' },
       ] },
       { donjon: { palier: 7, etages: 5,
         gardien: { espece: 'articuno', nom: 'ARTIKODIN', niveau: 4, gardes: 0 } } },
@@ -754,11 +754,11 @@ var DJ_CHAPITRES = [
         { scene: 'Wushours a posé une feuille sur le tableau, par-dessus les missions.' },
         { qui: 'kubfu', texte: 'Trois surtensions par jour. Le matin, à midi, le soir. Comme des manches.' },
         { qui: 'kubfu', texte: 'Et une de plus tous les sept jours. Comme une finale.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Enlevez ça du tableau. Le tableau est pour les missions.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Enlevez ça du tableau. Le tableau est pour les missions.' },
         { qui: 'squirtle', texte: 'C’est un calendrier de championnat. C’est EXACTEMENT un calendrier.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est une coïncidence, et vous allez l’enlever.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est une coïncidence, et vous allez l’enlever.' },
         { qui: 'munchlax', texte: 'Il ne l’enlèvera pas.' },
-        { scene: 'La feuille reste. Pijako la regarde toute la journée sans rien faire.' },
+        { scene: 'La feuille reste. Trousselin la regarde toute la journée sans rien faire.' },
       ] },
       { ou: 'plage', dit: [
         { scene: 'Sur la plage, Carapuce ne trace plus de circuit. Il compte sur ses doigts.' },
@@ -815,7 +815,7 @@ var DJ_CHAPITRES = [
         { scene: '« JOLI DESSIN » — en gros, au crayon gras, et ça sent très fort.' },
         { qui: 'squirtle', texte: 'Ils sont revenus.' },
         { qui: 'kubfu', texte: 'Ils ne sont pas revenus. Ils ne sont jamais partis. L’encre est d’hier.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Je n’ai rien vu. Je note les sorties, pas les entrées.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Je n’ai rien vu. Je note les sorties, pas les entrées.' },
         { qui: 'munchlax', texte: 'Tu notes mal.' },
         { scene: 'Au bas de la feuille, les trois signatures de la Grotte Azurée, refaites à neuf.' },
       ] },
@@ -881,14 +881,14 @@ var DJ_CHAPITRES = [
     titre: 'Le sommet du Pilier',
     pas: [
       { ou: 'guilde', dit: [
-        { scene: 'Le tiroir de Pijako est ouvert, et il est vide. Le relevé des Ruines n’y est plus.' },
+        { scene: 'Le tiroir de Trousselin est ouvert, et il est vide. Le relevé des Ruines n’y est plus.' },
         { qui: 'squirtle', texte: 'Il est où ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Classé. Ailleurs. Les archives ne sont pas dans cette pièce.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Classé. Ailleurs. Les archives ne sont pas dans cette pièce.' },
         { qui: 'kubfu', texte: 'Il n’y a pas d’archives dans cette guilde. J’ai compté les pièces.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Vous comptez beaucoup de choses.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Vous comptez beaucoup de choses.' },
         { qui: 'kubfu', texte: 'Oui. C’est tout ce que je fais.' },
         { qui: 'munchlax', texte: 'Il ne mentait pas, avant. Maintenant il ment.' },
-        { scene: 'Grodoudou dort, ou laisse croire qu’il dort. Il ne défend pas Pijako.' },
+        { scene: 'Grodoudou dort, ou laisse croire qu’il dort. Il ne défend pas Trousselin.' },
       ] },
       { ou: 'plage', dit: [
         { scene: 'Sur la plage, la plaque numéro 14 est tiède. Elle n’a pas été au soleil.' },
@@ -918,9 +918,9 @@ var DJ_CHAPITRES = [
         { qui: 'kubfu', texte: 'La même. Treize piliers. Pas quatorze. Le quatorzième est tombé.' },
         { qui: 'squirtle', texte: 'Ou il n’a jamais été posé.' },
         { qui: 'kubfu', texte: 'Ou il n’a jamais été posé. Je ne sais pas laquelle des deux.' },
-        { scene: 'Corboss, avant de partir, a dit un mot : « Noctunoir ». Rien d’autre.' },
+        { scene: 'Corboss, avant de partir, a dit un mot : « Tutétékri ». Rien d’autre.' },
         { qui: 'munchlax', texte: 'Je ne connais pas ce nom.' },
-        { scene: 'Pijako, à la guilde, a entendu le mot depuis la porte. Il est sorti par l’arrière.' },
+        { scene: 'Trousselin, à la guilde, a entendu le mot depuis la porte. Il est sorti par l’arrière.' },
       ] },
       { ou: 'dortoir', heure: 'nuit', dit: [
         { scene: 'La nuit. La plaque est posée au milieu de la pièce, sur une pierre plate.' },
@@ -971,7 +971,7 @@ var DJ_CHAPITRES = [
         { scene: 'Il s’en va, et pour la première fois il ne va voir personne d’autre.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Pijako n’est pas là. Sa place est vide, et le tableau n’a pas été relevé.' },
+        { scene: 'Trousselin n’est pas là. Sa place est vide, et le tableau n’a pas été relevé.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Il est parti au nord. Il est revenu. Il est reparti.' },
         { qui: 'squirtle', texte: 'Tu le laisses faire ?' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Je laisse tout le monde faire. C’est comme ça qu’on voit les gens.' },
@@ -1034,11 +1034,11 @@ var DJ_CHAPITRES = [
       ] },
       { ou: 'guilde', dit: [
         { scene: 'Le tableau des missions a été vidé. Pas décroché : vidé, et rangé.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est moi qui l’ai vidé. Pour vous protéger.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est moi qui l’ai vidé. Pour vous protéger.' },
         { qui: 'squirtle', texte: 'De quoi ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Des gens qui liraient votre nom dessus.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Des gens qui liraient votre nom dessus.' },
         { qui: 'kubfu', texte: 'Tu as rangé les missions le jour où le bourg nous accuse. C’est une coïncidence.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Oui.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Oui.' },
         { qui: 'kubfu', texte: 'Je ne crois plus aux coïncidences depuis la centrale.' },
         { qui: 'munchlax', texte: 'Lui, je ne le connais plus du tout.' },
         { scene: 'Grodoudou n’est pas dans la grande salle. Pour la première fois, il est sorti.' },
@@ -1075,7 +1075,7 @@ var DJ_CHAPITRES = [
         { scene: 'La foule, sur la place, s’écarte encore. Mais plus de la même façon.' },
         { qui: 'squirtle', texte: 'On ne nous aime pas plus qu’avant.' },
         { qui: 'munchlax', texte: 'On ne nous aime pas moins. C’est déjà quelque chose.' },
-        { scene: 'Le tableau de la guilde reste vide. Pijako n’est pas rentré ce soir-là.' },
+        { scene: 'Le tableau de la guilde reste vide. Trousselin n’est pas rentré ce soir-là.' },
       ] },
       { fin: 1 },
     ],
@@ -1106,13 +1106,13 @@ var DJ_CHAPITRES = [
         { scene: 'Il s’en va vers le marais. Il n’a pas demandé à entrer.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Pijako est revenu. Il n’a pas enlevé la boue de ses pattes.' },
+        { scene: 'Trousselin est revenu. Il y a de la boue séchée entre ses anneaux.' },
         { qui: 'kubfu', texte: 'Le marais. Tu étais au marais cette nuit.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'J’étais où je devais être.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'J’étais où je devais être.' },
         { qui: 'squirtle', texte: 'Tu as payé Moufflair.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'J’ai payé des gens pour qu’il ne vous arrive rien de pire.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'J’ai payé des gens pour qu’il ne vous arrive rien de pire.' },
         { qui: 'kubfu', texte: 'Pire que se faire voler un rapport ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Beaucoup pire. Et je n’ai pas réussi, donc ne me remerciez pas.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Beaucoup pire. Et je n’ai pas réussi, donc ne me remerciez pas.' },
         { qui: 'munchlax', texte: 'Je ne te remercie pas.' },
         { scene: 'Il s’assoit, et il reste là, sans trier une seule feuille, toute la journée.' },
       ] },
@@ -1156,8 +1156,8 @@ var DJ_CHAPITRES = [
         { qui: 'skuntank', nom: 'MOUFFLAIR', texte: 'Il est parti sans moi. Lui, et l’autre, et tout le monde.' },
         { qui: 'squirtle', texte: 'Tu as volé notre rapport.' },
         { qui: 'skuntank', nom: 'MOUFFLAIR', texte: 'J’ai volé beaucoup de rapports. On me l’a demandé.' },
-        { qui: 'kubfu', texte: 'Pijako.' },
-        { qui: 'skuntank', nom: 'MOUFFLAIR', texte: 'Je ne connais pas de Pijako. Je connais un oiseau qui paie.' },
+        { qui: 'kubfu', texte: 'Trousselin.' },
+        { qui: 'skuntank', nom: 'MOUFFLAIR', texte: 'Je ne connais pas de Trousselin. Je connais un trousseau qui paie.' },
         { qui: 'munchlax', texte: 'Va-t’en. Pas parce que tu as volé. Parce que tu n’as rien décidé.' },
         { scene: 'Il part vers l’est, seul, et ce n’est pas la dernière fois qu’on en parlera.' },
         { scene: 'Au bourg, ce soir-là, personne ne s’écarte plus sur la place.' },
@@ -1196,9 +1196,9 @@ var DJ_CHAPITRES = [
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Ça s’est arrêté. Personne ne sait pourquoi, et tout le monde a dit merci.' },
         { qui: 'kubfu', texte: 'Ce n’est pas une réponse.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Non. C’est tout ce que j’ai.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Il faut fermer le mont. On ferme, on note, on attend.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Il faut fermer le mont. On ferme, on note, on attend.' },
         { qui: 'munchlax', texte: 'On descend.' },
-        { scene: 'Pijako ne discute pas. Il écrit la sortie sur le registre, et sa patte tremble.' },
+        { scene: 'Trousselin ne discute pas. Il écrit la sortie sur le registre, et ses clés tintent.' },
       ] },
       { ou: 'plage', dit: [
         { scene: 'Avant de descendre, Wushours s’assoit sur le sable et ne dit rien pendant longtemps.' },
@@ -1240,37 +1240,40 @@ var DJ_CHAPITRES = [
   /* ============================ CHAPITRE 15 ============================= */
   /* CRAN 5 — LE RIVAL, et c'est le cran que le releve designe comme celui « qu'on oublie en
    * recopiant la liste, et c'est lui qui tient tout : sans lui on passe du voyou au dieu sans
-   * transition ». Dusknoir dans Explorers est a +6 et quatre Sableye d'escorte ; on applique le
-   * chiffre tel quel — `niveau: 6, gardes: 4` — parce que l'escorte est le SEUL outil mecanique
-   * qui marque vraiment une marche.
+   * transition ». On garde les CHIFFRES du releve — `niveau: 6, gardes: 4`, parce que
+   * l'escorte est le seul outil mecanique qui marque vraiment une marche — et on change le
+   * VISAGE : Antoine, le 8 octobre 2026, « modifie qui est le traitre et qui fait le role de
+   * Noctunoir ». Le couple rival + escorte de quatre etait recopie d'Explorers trait pour
+   * trait, et quiconque y a joue reconnaissait la bascule avant qu'elle arrive. Un
+   * retournement devine n'en est plus un.
    *
    * ET ON LE BAT, ET ON A TORT. C'est tout le chapitre. Il ne dit pas pourquoi il nous chasse ;
    * il dira au 18 qu'il nous protegeait, et c'est la bascule du point 12 — « seulement l'ordre
    * dans lequel on apprend les choses ».
    */
   {
-    titre: 'Noctunoir',
+    titre: 'Tutétékri',
     pas: [
       { ou: 'place', dit: [
         { scene: 'Ils sont quatre sur la place, en demi-cercle, et ils n’ont pas frappé à l’entrée.' },
         { scene: 'Derrière eux, une silhouette qui tient la plaque numéro 14 sans l’avoir prise.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Je viens chercher ceci. Vous ne le remarquerez pas tout de suite.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Je viens chercher ceci. Vous ne le remarquerez pas tout de suite.' },
         { qui: 'squirtle', texte: 'Elle est dans mon sac.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Oui.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Oui.' },
         { qui: 'kubfu', texte: 'Il ne l’a pas prise. Il montre ce qu’il va prendre. Ce n’est pas la même chose.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Celui-là compte bien. Garde-le.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Celui-là compte bien. Garde-le.' },
         { qui: 'munchlax', texte: 'On ne garde personne. On est ensemble.' },
-        { scene: 'Les quatre Ténéfix ne bougent pas. Ils sourient, et ils ne clignent pas des yeux.' },
+        { scene: 'Les quatre Gringolem ne bougent pas. Ils attendent, et ils n’ont pas de regard.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Pijako est devant Noctunoir, et il ne le regarde pas. Il connaît déjà la pièce.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Je leur ai dit de ne pas monter. Trois fois. Au tableau et de vive voix.' },
+        { scene: 'Trousselin est devant Tutétékri, et il ne le regarde pas. Il connaît déjà la pièce.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Je leur ai dit de ne pas monter. Trois fois. Au tableau et de vive voix.' },
         { qui: 'squirtle', texte: 'C’est à LUI que tu rends des comptes ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est à lui que tout le monde rend des comptes depuis dix mille ans.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est à lui que tout le monde rend des comptes depuis dix mille ans.' },
         { qui: 'kubfu', texte: 'Dix mille ans. Comme les fresques.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Comme les fresques.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Comme les fresques.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Sors de ma guilde.' },
-        { scene: 'Grodoudou est debout. Noctunoir sort, sans se presser, et sans rien emporter.' },
+        { scene: 'Grodoudou est debout. Tutétékri sort, sans se presser, et sans rien emporter.' },
         { scene: 'Sur le seuil il dit un lieu : la Grotte Azurée. Et il dit : « seuls ».' },
       ] },
       { ou: 'dortoir', heure: 'nuit', dit: [
@@ -1285,17 +1288,17 @@ var DJ_CHAPITRES = [
         { scene: 'Carapuce sort la plaque du sac et la met à son cou, pour la première fois.' },
       ] },
       { donjon: { palier: 15, etages: 7,
-        gardien: { espece: 'dusknoir', nom: 'NOCTUNOIR', niveau: 6, gardes: 4 } } },
+        gardien: { espece: 'runerigus', nom: 'TUTÉTÉKRI', niveau: 6, gardes: 4 } } },
       { ou: 'place', dit: [
-        { scene: 'On l’a battu. Les quatre Ténéfix se sont dissous avant lui, un par un, sans un mot.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Vous avez gagné. Ça ne me surprend pas, et ça ne m’arrange pas.' },
+        { scene: 'On l’a battu. Les quatre Gringolem se sont arrêtés avant lui, un par un, sans un mot.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Vous avez gagné. Ça ne me surprend pas, et ça ne m’arrange pas.' },
         { qui: 'squirtle', texte: 'Pourquoi tu veux la plaque ?' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Pour qu’elle refroidisse. C’est tout ce que je voulais.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Pour qu’elle refroidisse. C’est tout ce que je voulais.' },
         { qui: 'kubfu', texte: 'Qu’est-ce qui chauffe, dans une plaque ?' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Ce qui attend. Demandez-le aux Ruines, puisque vous y allez.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Ce qui attend. Demandez-le aux Ruines, puisque vous y allez.' },
         { qui: 'munchlax', texte: 'Tu sais pour le gris du mont.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Je sais surtout combien de jours il vous reste. Ce n’est pas un an.' },
-        { scene: 'Il disparaît. Pijako n’est plus à la guilde, et son registre est resté ouvert.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Je sais surtout combien de jours il vous reste. Ce n’est pas un an.' },
+        { scene: 'Il s’efface comme une peinture qu’on lave. Le registre de Trousselin reste ouvert.' },
       ] },
       { ou: 'guilde', dit: [
         { scene: 'Le registre, resté ouvert, porte une colonne qu’on n’avait jamais remarquée.' },
@@ -1318,7 +1321,7 @@ var DJ_CHAPITRES = [
    * etait, et au 20 on la devient.
    *
    * NEITRAM GARDE L'ARCHIVE, IL NE LA CACHE PAS. Cran 4 finissant, +5 et deux gardes : il est
-   * en dessous de Noctunoir, et c'est voulu — ce chapitre ne se gagne pas par la force, il se
+   * en dessous de Tutétékri, et c'est voulu — ce chapitre ne se gagne pas par la force, il se
    * gagne en lisant un mur.
    */
   {
@@ -1381,7 +1384,7 @@ var DJ_CHAPITRES = [
         { qui: 'munchlax', texte: 'C’est la troisième fois que tu dis une chose qui ne veut rien dire.' },
         { qui: 'kubfu', texte: 'Oui. Et cette fois j’en suis sûr.' },
         { scene: 'La plaque, posée sur la pierre plate, a laissé une marque ronde dans la pierre.' },
-        { scene: 'Pijako n’est pas rentré. Son lit, au bout de la rangée, est fait depuis trois jours.' },
+        { scene: 'Trousselin n’est pas rentré. Son lit, au bout de la rangée, est fait depuis trois jours.' },
       ] },
       { fin: 1 },
     ],
@@ -1392,7 +1395,7 @@ var DJ_CHAPITRES = [
    * qui guide, celui qui a confie la mission. Un monstre inconnu ne trahit personne — il faut
    * avoir dormi chez lui. »
    *
-   * Pijako donne les consignes depuis le chapitre 2, note les sorties, paie Moufflair, ferme un
+   * Trousselin donne les consignes depuis le chapitre 2, note les sorties, paie Moufflair, ferme un
    * tiroir a clé, et il dort dans la meme rangee de lits. Chaque mesquinerie des quinze
    * chapitres precedents etait une preparation ; aucune n'etait un indice gratuit.
    *
@@ -1401,43 +1404,43 @@ var DJ_CHAPITRES = [
    * change, ce n'est pas lui, c'est ce qu'on sait de lui.
    */
   {
-    titre: 'La trahison de Pijako',
+    titre: 'La trahison de Trousselin',
     pas: [
       { ou: 'guilde', dit: [
-        { scene: 'Pijako est à sa place, à l’heure, comme si rien. Le registre est fermé.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Vous avez lu le mur. Je l’avais rangé pour que vous ne le lisiez pas.' },
+        { scene: 'Trousselin est à sa place, à l’heure, comme si rien. Le registre est fermé.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Vous avez lu le mur. Je l’avais rangé pour que vous ne le lisiez pas.' },
         { qui: 'squirtle', texte: 'Pourquoi ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Parce que celui qui lit le mur monte au Pilier. Et celui qui monte ne redescend pas.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Parce que celui qui lit le mur monte au Pilier. Et celui qui monte ne redescend pas.' },
         { qui: 'kubfu', texte: 'Nous sommes redescendus. Deux fois.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Oui. C’est bien ce qui m’inquiète depuis dix chapitres.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Oui. C’est bien ce qui m’inquiète depuis dix chapitres.' },
         { qui: 'munchlax', texte: 'Tu as payé des gens pour nous ralentir.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'J’ai payé des gens pour vous faire perdre du temps. Ce n’est pas pareil.' },
-        { scene: 'Il pose la clé du tiroir sur la table, bien au milieu, et recule d’un pas.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'J’ai payé des gens pour vous faire perdre du temps. Ce n’est pas pareil.' },
+        { scene: 'Il détache la clé du tiroir de son anneau et la pose au milieu de la table.' },
       ] },
       { ou: 'guilde', dit: [
         { scene: 'Grodoudou prend la clé. Il ne l’utilise pas. Il la garde dans sa patte.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Dis-leur qui t’a donné le calendrier.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Vous le savez.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Vous le savez.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Oui. Mais c’est à toi de le dire.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Noctunoir. Depuis toujours. Avant moi, c’était un autre Pijako.' },
-        { qui: 'kubfu', texte: 'Combien de Pijako ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Je ne sais pas. On ne nous dit pas ça.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Tutétékri. Depuis toujours. Avant moi, c’était un autre Trousselin.' },
+        { qui: 'kubfu', texte: 'Combien de Trousselin ?' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Je ne sais pas. On ne nous dit pas ça.' },
         { qui: 'squirtle', texte: 'Tu nous as mis des bâtons dans les roues pendant des mois.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Oui. Et j’ai noté chacune de vos sorties pour qu’on sache où aller vous chercher.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Oui. Et j’ai noté chacune de vos sorties pour qu’on sache où aller vous chercher.' },
       ] },
       { ou: 'place', dit: [
         { scene: 'Sur la place, personne ne s’écarte, et c’est maintenant qu’on aurait préféré.' },
-        { scene: 'Les quatre Ténéfix sont là. Et Pijako est debout à côté d’eux, pas devant nous.' },
+        { scene: 'Les quatre Gringolem sont là. Et Trousselin est à côté d’eux, pas devant nous.' },
         { qui: 'squirtle', texte: 'Alors c’est maintenant.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'C’est maintenant. Je suis désolé, et ça ne vous sert à rien.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'L’Antre Glacial. Je vous y attends. Vous viendrez, puisque vous venez toujours.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'C’est maintenant. Je suis désolé, et ça ne vous sert à rien.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'L’Antre Glacial. Je vous y attends. Vous viendrez, puisque vous venez toujours.' },
         { qui: 'kubfu', texte: 'Pourquoi là-haut ?' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Parce que là-haut, la plaque refroidit. C’est le seul endroit qui marche.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Parce que là-haut, la plaque refroidit. C’est le seul endroit qui marche.' },
         { qui: 'munchlax', texte: 'Alors on monte avec elle.' },
-        { scene: 'Absol, derrière, n’a rien dit. Il regarde Pijako, et Pijako ne le regarde pas.' },
+        { scene: 'Absol, derrière, n’a rien dit. Il regarde Trousselin, et Trousselin ne le regarde pas.' },
       ] },
       { ou: 'dortoir', dit: [
-        { scene: 'Avant de monter, les trois passent au dortoir. Le lit de Pijako est au bout.' },
+        { scene: 'Avant de monter, les trois passent au dortoir. Le lit de Trousselin est au bout.' },
         { qui: 'kubfu', texte: 'Il a dormi ici onze ans. À quatre lits du mien.' },
         { qui: 'squirtle', texte: 'Ça change quelque chose ?' },
         { qui: 'kubfu', texte: 'Oui. Un inconnu ne peut pas trahir. Il faut avoir dormi dans la même pièce.' },
@@ -1447,20 +1450,20 @@ var DJ_CHAPITRES = [
         { scene: 'Le lit est fait. Les draps sont tirés au carré, comme ceux de quelqu’un qui revient.' },
       ] },
       { donjon: { palier: 17, etages: 8,
-        gardien: { espece: 'dusknoir', nom: 'NOCTUNOIR', niveau: 6, gardes: 4 } } },
+        gardien: { espece: 'runerigus', nom: 'TUTÉTÉKRI', niveau: 6, gardes: 4 } } },
       { ou: 'place', dit: [
         { scene: 'On redescend de l’Antre. La plaque n’a pas refroidi. Elle a fondu la glace autour.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Deuxième fois. Je n’ai jamais perdu deux fois contre les mêmes.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Deuxième fois. Je n’ai jamais perdu deux fois contre les mêmes.' },
         { qui: 'squirtle', texte: 'Tu perdras une troisième si tu reviens.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Je ne reviendrai pas pour me battre. Je reviendrai pour parler.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Je ne reviendrai pas pour me battre. Je reviendrai pour parler.' },
         { qui: 'kubfu', texte: 'Parle maintenant.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Non. Maintenant vous avez gagné. On n’écoute pas quand on a gagné.' },
-        { scene: 'Il disparaît. Pijako est resté en haut, assis dans la neige, et il n’a pas suivi.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Non. Maintenant vous avez gagné. On n’écoute pas quand on a gagné.' },
+        { scene: 'Il s’efface. Trousselin est resté en haut, immobile au-dessus de la neige.' },
         { qui: 'munchlax', texte: 'On va le chercher ?' },
         { qui: 'squirtle', texte: 'Non. Il connaît le chemin. Il l’a noté.' },
       ] },
       { ou: 'refectoire', heure: 'soir', dit: [
-        { scene: 'Le soir, la place de Pijako au bout de la table est vide, et son assiette est servie.' },
+        { scene: 'Le soir, la place de Trousselin au bout de la table est vide, et son assiette est servie.' },
         { qui: 'bidoof', nom: 'KEUNOTOR', texte: 'Je sers qui s’assoit. S’il s’assoit, je sers.' },
         { qui: 'squirtle', texte: 'Il nous a vendus.' },
         { qui: 'bidoof', nom: 'KEUNOTOR', texte: 'Je sais. Il a mangé ici onze ans. Ça compte aussi.' },
@@ -1479,28 +1482,33 @@ var DJ_CHAPITRES = [
    * parce que le retour casse le monde arrange autour de son absence. Il avait raison, et il
    * avait tort sur un point : il ne nous avait jamais demande notre avis.
    *
-   * ET LE CRAN REDESCEND UNE DERNIERE FOIS (+5, trois gardes) : Dimoret agit sans ordre, et
-   * c'est la derniere escorte du jeu. Apres, il n'y a plus que des dieux, et un dieu est seul
-   * (le releve : « vie x2,2, pas d'escorte — il est seul »).
+   * ET LE CRAN REDESCEND UNE DERNIERE FOIS (+5, trois gardes) : celui qui tient la centrale
+   * agit sans ordre, et c'est la derniere escorte du jeu. Apres, il n'y a plus que des dieux,
+   * et un dieu est seul (le releve : « vie x2,2, pas d'escorte — il est seul »).
+   *
+   * ET C'EST L'ESCORTE EVOLUEE : les quatre automates des chapitres 15 et 17 et celui-ci
+   * sont de la meme famille, le grand ayant depasse les petits. Le gardien d'alors etait un
+   * Dimoret, qui n'avait aucun lien avec eux — on ne gagne rien a changer de visage si le
+   * suivant ne raconte pas d'ou il sort.
    */
   {
-    titre: 'Le choix de Noctunoir',
+    titre: 'Le choix de Tutétékri',
     pas: [
       { ou: 'place', dit: [
-        { scene: 'Noctunoir est au milieu de la place, en plein jour, et il n’a amené personne.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Je parle. Vous écoutez. Ensuite vous ferez ce que vous voulez.' },
+        { scene: 'Tutétékri est au milieu de la place, en plein jour, et il n’a amené personne.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Je parle. Vous écoutez. Ensuite vous ferez ce que vous voulez.' },
         { qui: 'squirtle', texte: 'On t’écoute.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Il y a eu une dernière manche. Quatorze partants. Treize sont rentrés.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Il y a eu une dernière manche. Quatorze partants. Treize sont rentrés.' },
         { qui: 'kubfu', texte: 'Et le quatorzième ?' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Il court encore. C’est pour ça que le temps s’arrête par morceaux.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Il court encore. C’est pour ça que le temps s’arrête par morceaux.' },
         { qui: 'squirtle', texte: 'Un tour qui n’a pas fini.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Un tour qui n’a pas fini. Et le monde entier attend l’arrivée.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Un tour qui n’a pas fini. Et le monde entier attend l’arrivée.' },
         { scene: 'Wushours s’assoit par terre. Il ne s’assoit jamais au milieu d’une conversation.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Dans la guilde, Grodoudou pose la clé du tiroir sur la table, devant Noctunoir.' },
+        { scene: 'Dans la guilde, Grodoudou pose la clé du tiroir sur la table, devant Tutétékri.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Tu as tenu ma guilde par un secrétaire pendant onze ans.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Oui. Et tu l’as su pendant onze ans.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Oui. Et tu l’as su pendant onze ans.' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Oui.' },
         { qui: 'squirtle', texte: 'QUOI ?' },
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Je l’ai su. Et j’ai laissé faire, parce que je ne savais pas faire mieux.' },
@@ -1520,17 +1528,17 @@ var DJ_CHAPITRES = [
         { scene: 'Il va voir quelqu’un d’autre. La salle, derrière lui, ne se remet pas à parler.' },
       ] },
       { donjon: { palier: 18, etages: 8,
-        gardien: { espece: 'weavile', nom: 'DIMORET', niveau: 5, gardes: 3 } } },
+        gardien: { espece: 'golurk', nom: 'GOLEMASTOC', niveau: 5, gardes: 3 } } },
       { ou: 'place', dit: [
-        { scene: 'Dimoret avait pris la centrale sans ordre. Noctunoir n’est pas venu l’aider.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Elle croyait me servir. Je ne sers plus à ça.' },
+        { scene: 'Golemastoc avait pris la centrale sans ordre. Tutétékri n’est pas venu l’aider.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Il croyait me servir. Je ne sers plus à ça.' },
         { qui: 'squirtle', texte: 'Et maintenant ?' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Maintenant je vous donne l’autre moitié, et je m’en vais quelque part.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Maintenant je vous donne l’autre moitié, et je m’en vais quelque part.' },
         { scene: 'Il pose une seconde plaque dans la patte de Carapuce. Froide, et elle porte un 14.' },
         { qui: 'kubfu', texte: 'Deux plaques. Le même numéro.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Une pour la monture, une pour le dos. On ne les a jamais remises ensemble.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Une pour la monture, une pour le dos. On ne les a jamais remises ensemble.' },
         { qui: 'squirtle', texte: 'C’est une clé.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'C’est une arrivée. Ce n’est pas la même chose, et vous allez l’apprendre.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'C’est une arrivée. Ce n’est pas la même chose, et vous allez l’apprendre.' },
         { scene: 'Les deux plaques, l’une contre l’autre, ne brûlent plus. Elles sonnent.' },
       ] },
       { ou: 'dortoir', heure: 'nuit', dit: [
@@ -1551,7 +1559,7 @@ var DJ_CHAPITRES = [
    * pas avec des points. Rayquaza ne vaut que deux niveaux de plus que Moltres ; ce qui en fait
    * un dieu, c'est le meteore derriere lui et la moitie du jeu passee a monter vers lui. »
    *
-   * DONC +6 ET AUCUNE ESCORTE (`gardes: 0`) : le meme ecart que Noctunoir, et il est seul. Ce
+   * DONC +6 ET AUCUNE ESCORTE (`gardes: 0`) : le meme ecart que Tutétékri, et il est seul. Ce
    * qui le separe du rival n'est pas une statistique, c'est que dix-huit chapitres ont parle de
    * lui sans le nommer — le gris du mont, les onze jours, le tour qui n'a pas fini.
    *
@@ -1579,17 +1587,17 @@ var DJ_CHAPITRES = [
         { qui: 'wigglytuff', nom: 'GRODOUDOU', texte: 'Alors j’aurai ouvert pour rien, et ça ne m’aura rien coûté.' },
         { qui: 'munchlax', texte: 'C’est la meilleure raison que j’aie entendue.' },
         { scene: 'Il leur donne la clé du tiroir. Il n’y a rien dedans, et c’est un cadeau quand même.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Je viens.' },
-        { scene: 'Personne ne l’avait vu rentrer. Il a de la neige jusqu’aux épaules.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Je viens.' },
+        { scene: 'Personne ne l’avait vu rentrer. La neige a gelé entre toutes ses clés.' },
       ] },
       { ou: 'place', dit: [
-        { scene: 'Sur la place, Pijako attend qu’on dise oui ou non. Il attend longtemps.' },
+        { scene: 'Sur la place, Trousselin attend qu’on dise oui ou non. Il attend longtemps.' },
         { qui: 'squirtle', texte: 'Tu nous as vendus.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Oui. Et j’ai noté chaque sortie pendant onze ans. Je connais tous les chemins.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Oui. Et j’ai noté chaque sortie pendant onze ans. Je connais tous les chemins.' },
         { qui: 'kubfu', texte: 'C’est vrai. Il n’y a pas de meilleure carte que son registre.' },
         { qui: 'squirtle', texte: 'Ce n’est pas une raison de pardonner.' },
         { qui: 'munchlax', texte: 'Non. C’est une raison de l’emmener. On pardonnera après, ou jamais.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Après, ou jamais. Ça me va très bien.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Après, ou jamais. Ça me va très bien.' },
         { scene: 'Il marche derrière, à la place qu’Absol occupait, et Absol marche devant.' },
       ] },
       { ou: 'refectoire', dit: [
@@ -1610,11 +1618,11 @@ var DJ_CHAPITRES = [
         { qui: 'kubfu', texte: 'Il est figé. Pas réparé. Figé.' },
         { qui: 'squirtle', texte: 'On a battu un dieu et on n’a rien réparé.' },
         { qui: 'absol', nom: 'ABSOL', texte: 'Vous avez arrêté l’horloge. Ce n’est pas la même chose que la remettre.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'Il faut finir le tour. Quelqu’un doit franchir l’arche.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'Il faut finir le tour. Quelqu’un doit franchir l’arche.' },
         { scene: 'Il est revenu. Personne ne lui demande depuis quand il est là.' },
         { qui: 'kubfu', texte: 'Il y a quatre arches. Antre Glacial, Pilier, Mont Sélénite, et la quatrième.' },
         { qui: 'squirtle', texte: 'La quatrième est en haut du Pilier Céleste.' },
-        { qui: 'dusknoir', nom: 'NOCTUNOIR', texte: 'La quatrième est l’arrivée. Les trois autres ne sont que des passages.' },
+        { qui: 'runerigus', nom: 'TUTÉTÉKRI', texte: 'La quatrième est l’arrivée. Les trois autres ne sont que des passages.' },
       ] },
       { ou: 'dortoir', heure: 'nuit', dit: [
         { scene: 'La dernière nuit. Les deux plaques sonnent assez fort pour qu’on les entende du couloir.' },
@@ -1674,15 +1682,15 @@ var DJ_CHAPITRES = [
         { scene: 'Les deux plaques, l’une contre l’autre, sonnent la même note que la mer.' },
       ] },
       { ou: 'guilde', dit: [
-        { scene: 'Au tableau, Pijako punaise une dernière feuille. Il l’aplatit deux fois.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Pilier Céleste. Sortie notée. Retour non noté.' },
+        { scene: 'Au tableau, Trousselin punaise une dernière feuille. Il l’aplatit deux fois.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Pilier Céleste. Sortie notée. Retour non noté.' },
         { qui: 'kubfu', texte: 'Pourquoi non noté ?' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Parce que je ne sais pas quoi écrire, et je refuse d’inventer.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Parce que je ne sais pas quoi écrire, et je refuse d’inventer.' },
         { qui: 'squirtle', texte: 'Écris « revenus ».' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'Je l’écrirai quand vous serez revenus. Pas avant.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'Je l’écrirai quand vous serez revenus. Pas avant.' },
         { qui: 'munchlax', texte: 'C’est bien. C’est la première chose bien que tu fais.' },
-        { qui: 'chatot', nom: 'PIJAKO', texte: 'La deuxième. J’ai noté onze ans de chemins, et ils vous ont servi hier.' },
-        { scene: 'Il garde la punaise dans sa patte, et il ne la lâche pas de toute la scène.' },
+        { qui: 'klefki', nom: 'TROUSSELIN', texte: 'La deuxième. J’ai noté onze ans de chemins, et ils vous ont servi hier.' },
+        { scene: 'Il accroche la punaise à son anneau, et il ne la lâche pas de toute la scène.' },
       ] },
       { donjon: { palier: 20, etages: 10,
         gardien: { espece: 'rayquaza', nom: 'RAYQUAZA', niveau: 6, gardes: 0 } } },
