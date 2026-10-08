@@ -332,6 +332,25 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       piedCarte.textContent,
       /chapitre 1/.test(piedCarte.textContent || '')
         && /palier/.test(piedCarte.textContent || ''));
+    /* ET IL NE DIT PAS « HISTOIRE TERMINEE » TANT QU'IL RESTE UN CHAPITRE (8 octobre
+     * 2026). C'est ici que le symptome se voyait : « je suis bloque a fini l'histoire ».
+     * La sauvegarde portait bien le chapitre suivant ; ce pied lisait l'etat BRUT, et un
+     * chapitre boucle s'y lisait comme un jeu fini — sur le RAYON, avant d'avoir lance la
+     * partie, avec dix-neuf chapitres en attente. Le basculement vers le suivant est une
+     * ECRITURE et n'a lieu qu'au bourg : tout ce qui DECRIT l'histoire doit donc passer
+     * par `djHistoireVu`, qui le resout en lecture. */
+    const svAvant = ctx.DJ_SAUVE;
+    const svFini = ctx.djSauveLit();
+    svFini.chapitre = 1;
+    svFini.chapPas = ctx.djChapitre(1).pas.length;
+    ctx.DJ_SAUVE = svFini;
+    // `carteDonjon` refait la cartouche a la demande : on la relit sans retracer le rayon.
+    const pied2 = (ctx.carteDonjon().children[1] || new El()).children[0] || new El();
+    ctx.DJ_SAUVE = svAvant;
+    ok('... et un chapitre BOUCLE n affiche pas « histoire terminee » : il reste la suite',
+      pied2.textContent,
+      !/histoire terminée/.test(pied2.textContent || '')
+        && /chapitre 2/.test(pied2.textContent || ''));
   }
   /* ET IL DONNE LES DEUX LIENS, pas un seul. On ne copiait que celui de l'ami : on
    * partait du principe que le joueur 1 serait toujours sur cet iPad-la. Or la page du
@@ -10278,11 +10297,27 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           JSON.stringify(gestes[0] || null),
           !!gestes[0] && gestes[0].hist === 1 && !gestes[0].palier);
         /* HISTOIRE FINIE, LA SECTION DISPARAIT : une ligne morte en tete du panneau qu'on
-         * ouvre a chaque descente serait pire que pas de ligne du tout. */
+         * ouvre a chaque descente serait pire que pas de ligne du tout.
+         *
+         * « FINIE » VEUT DIRE LE DERNIER CHAPITRE ECRIT, PAS N'IMPORTE LEQUEL (8 octobre
+         * 2026). Ce controle posait `chapitre 1, chapPas 999` et attendait que la section
+         * s'efface — ce qui etait juste quand le chapitre 1 etait le seul ecrit, et faux
+         * depuis qu'il y en a vingt : un chapitre boucle doit laisser voir le SUIVANT.
+         * C'est exactement le symptome qu'Antoine a vu, « je suis bloque a fini
+         * l'histoire », et le banc l'affirmait. */
         const sv2 = svNeuf();
-        sv2.chapitre = 1; sv2.chapPas = 999;
+        sv2.chapitre = ctx.djChapMax(); sv2.chapPas = 999;
         const boite2 = new El();
         ctx.djDepartRend(boite2, sv2);
+        /* ET UN CHAPITRE BOUCLE AU MILIEU LAISSE VOIR LE SUIVANT, sans attendre que le
+         * battement du bourg ait ecrit le basculement sur le disque. */
+        const svSuite = svNeuf();
+        svSuite.chapitre = 1; svSuite.chapPas = ctx.djChapitre(1).pas.length;
+        const boiteSuite = new El();
+        ctx.djDepartRend(boiteSuite, svSuite);
+        ok('... un chapitre boucle laisse voir le suivant, pas un panneau muet',
+          boiteSuite.children.filter((c) => c.className === 't').map((c) => c.textContent).join(' | '),
+          /CHAPITRE 2/.test(boiteSuite.textContent || ''));
         /* ET L'AUTRE ETAT : le chapitre attend une scene, la ligne le dit et ne propose
          * rien. C'est la seule aide a la navigation de toute l'histoire. */
         const svS = svNeuf();
@@ -10345,11 +10380,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
           ctx.djHistoireConsigne(svN).quoi,
           /c’est le moment/.test(ctx.djHistoireConsigne(svN).quoi));
 
-        const svF = svNeuf(); svF.chapitre = 1; svF.chapPas = 999;
+        /* LE DERNIER CHAPITRE ECRIT BOUCLE : la fiche le dit au lieu de se taire. Pour
+         * tout chapitre AUTRE que le dernier, elle doit au contraire annoncer le suivant —
+         * c'est le controle juste en dessous, et c'est la correction du 8 octobre. */
+        const svF = svNeuf(); svF.chapitre = ctx.djChapMax(); svF.chapPas = 999;
         const cF = ctx.djHistoireConsigne(svF);
-        ok('chapitre boucle, elle le dit au lieu de se taire',
+        ok('le dernier chapitre boucle, elle le dit au lieu de se taire',
           cF.pas + '/' + cF.total + ' — ' + cF.quoi,
           cF.pas === cF.total && /Chapitre terminé/.test(cF.quoi));
+        /* ET UN CHAPITRE BOUCLE AU MILIEU ANNONCE LE SUIVANT. `djHistoireSuite` fait bien
+         * entrer dans le chapitre d'apres, mais c'est une ECRITURE et elle n'a lieu qu'au
+         * bourg : entre les deux, tout ce qui DECRIT l'histoire lisait un chapitre fini et
+         * en concluait que le jeu l'etait. D'ou `djHistoireVu`, qui resout le basculement
+         * en LECTURE — et le rappel traverse alors la frontiere des chapitres, pour dire ce
+         * qui vient de se passer au moment ou l'on en a le plus besoin. */
+        const svM = svNeuf(); svM.chapitre = 3; svM.chapPas = ctx.djChapitre(3).pas.length;
+        const cM = ctx.djHistoireConsigne(svM);
+        ok('... mais un chapitre boucle au milieu annonce le SUIVANT',
+          'ch.' + cM.n + ' ' + cM.pas + '/' + cM.total + ' — ' + cM.quoi,
+          cM.n === 4 && cM.pas === 1 && !/pas encore écrite/.test(cM.quoi));
+        ok('... et son rappel vient du chapitre d avant, pas du vide',
+          cM.rappel,
+          !!cM.rappel && (ctx.djChapitre(3).pas || [])
+            .some((pa) => (pa.dit || []).some((li) => li.scene === cM.rappel)));
 
         /* ET ELLE S'AFFICHE VRAIMENT DANS LE PANNEAU. Le controle d'au-dessus ne lit que
          * des chaines : il passerait au vert sur un menu ou la fiche n'est pas posee —

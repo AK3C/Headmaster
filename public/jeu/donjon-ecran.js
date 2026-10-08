@@ -1038,7 +1038,12 @@ function carteDonjon() {
   var pied = document.createElement('small');
   pied.className = 'pied';
   var sv = DJ_SAUVE || djSauveLit();
-  var h = (typeof djHistoireEtat === 'function') ? djHistoireEtat(sv) : null;
+  /* L'ETAT VU, ET C'EST ICI QUE LE SYMPTOME SE VOYAIT. Ce pied disait « histoire
+   * terminee » des qu'un chapitre etait boucle — donc sur le RAYON, avant d'avoir lance la
+   * partie, alors que dix-neuf chapitres attendaient. Le basculement vers le suivant est
+   * une ecriture et n'a lieu qu'au bourg : tout ce qui DECRIT l'histoire doit donc lire
+   * `djHistoireVu`, qui le resout sans ecrire. */
+  var h = (typeof djHistoireVu === 'function') ? djHistoireVu(sv) : null;
   // « Chapitre 1 » tout seul ne dit pas si l'on a joue — le titre, si : on le reconnait,
   // ou on ne l'a jamais vu.
   var ch = h && !h.fini

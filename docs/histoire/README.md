@@ -973,6 +973,58 @@ tombe au premier mot relu. Il mesure maintenant le gabarit : aucun `{donjon}` ne
 survivre dans ce qui s'affiche, et le nom du donjon du chapitre 1 doit y etre. Un banc qui
 recopie le texte d'un dialogue casse chaque fois qu'on relit ce dialogue.
 
+### « Je suis bloque a fini l'histoire » — deux lectures de la progression (8 octobre 2026)
+
+Antoine : « comment continuer l'histoire ? Je suis bloque a "fini l'histoire" ». **Il ne
+l'etait pas** : sa sauvegarde portait deja `chapitre 2, chapPas 0`. C'est l'ECRAN qui disait
+le contraire, et a **trois endroits a la fois** :
+
+- le **pied de la cartouche**, sur le rayon : « histoire terminee » — donc avant meme
+  d'avoir lance la partie, avec dix-neuf chapitres en attente. C'est la qu'il l'a lu ;
+- la **fiche de quete** des reglages : « Chapitre termine. La suite n'est pas encore
+  ecrite. » ;
+- le **comptoir de la guilde**, qui faisait disparaitre sa section entiere.
+
+**LA CAUSE EST UN DECALAGE ENTRE DEUX INSTANTS.** `djHistoireSuite` fait bien entrer dans le
+chapitre suivant — mais c'est une **ECRITURE**, et elle n'a lieu que dans le battement, qui
+ne tourne **qu'au bourg**. Entre l'instant ou l'on boucle un chapitre et celui ou l'on remet
+un pied sur la place, tout ce qui DECRIT l'histoire lisait un chapitre fini et en concluait
+que le jeu l'etait.
+
+**D'ou deux lectures de la meme progression, et la distinction tient :**
+
+| | rend | qui s'en sert |
+|---|---|---|
+| `djHistoireEtat` | l'etat **BRUT**, celui qu'on ECRIT | `djHistoirePret`, `djHistoireJoue`, `djHistoireAvance`, `djHistoireSuite` — elles avancent un curseur, et un curseur ne se devine pas |
+| `djHistoireVu` | l'etat **VU**, le basculement resolu en lecture | la fiche de quete, le comptoir de la guilde, le pied de la cartouche, **et `djHistoireDescente`** |
+
+`djHistoireVu` n'ecrit rien : le chapitre suivant est deja la verite, le battement ne fait
+que la poser sur le disque une fraction de seconde plus tard.
+
+**`djHistoireDescente` EN FAIT PARTIE, ET CE N'EST PAS UN DETAIL** : c'est le comptoir de la
+guilde qui affiche cette descente, et c'est elle que le bouton PARTIR declenche. Si l'un lit
+l'etat vu et l'autre l'etat brut, **le bouton s'affiche et ne fait rien** — la faute payee
+deux fois en octobre, sur les comptoirs du bourg puis sur la guilde elle-meme.
+
+**Au passage, le rappel traverse la frontiere des chapitres.** Au premier pas d'un chapitre
+il n'y avait rien derriere soi, donc pas de citation — or c'est exactement l'instant ou l'on
+a le plus besoin qu'on nous rappelle ce qui vient de se passer : **on vient de boucler le
+precedent**. `djHistoireRappel` remonte donc au chapitre d'avant prendre sa derniere
+didascalie. Un chapitre 2 qui s'ouvre affiche « Personne ne repond. Fin du premier
+chapitre. »
+
+**Et le banc AFFIRMAIT la faute.** Deux controles posaient `chapitre 1, chapPas 999` et
+attendaient que la section de la guilde s'efface et que la fiche dise « Chapitre termine ».
+C'etait juste quand le chapitre 1 etait le seul ecrit, et faux depuis qu'il y en a vingt.
+Ils portent desormais sur `djChapMax()` — le seul chapitre pour lequel « termine » veut dire
+quelque chose —, et trois controles neufs gardent l'autre moitie : un chapitre boucle au
+milieu annonce le SUIVANT, son rappel vient du chapitre d'avant, et le pied de la cartouche
+ne dit plus « histoire terminee » tant qu'il reste de la suite.
+
+**Lecon generale, et c'est la troisieme fois du mois** : quand un etat est corrige par une
+ECRITURE differee, tout ce qui le LIT doit resoudre la correction lui-meme. Sinon l'ecran dit
+une chose, le disque en dit une autre, et c'est toujours l'ecran que le joueur croit.
+
 ## L'echelle des mechants — releve des quatre jeux (2 octobre 2026)
 
 Antoine veut **cette** progression : des petits voleurs du coin au debut, des dieux a la

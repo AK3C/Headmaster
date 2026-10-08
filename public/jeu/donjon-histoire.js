@@ -1795,8 +1795,41 @@ function djHistoireEtat(sv) {
  * raconte l'etat du monde, et non une replique — « Le chapardeur a lache la plaque et
  * file » remet en memoire, « Elle est rayee. C'est encore mieux. » ne remet rien.
  */
-function djHistoireConsigne(sv) {
+/**
+ * OU L'ON EN EST POUR CELUI QUI REGARDE (8 octobre 2026).
+ *
+ * Antoine : « comment continuer l'histoire ? Je suis bloque a "fini l'histoire" ». Il ne
+ * l'etait pas : sa sauvegarde portait deja `chapitre 2, chapPas 0`. C'est l'ECRAN qui
+ * disait le contraire, et a trois endroits a la fois — le pied de la cartouche (« histoire
+ * terminee »), la fiche de quete (« la suite n'est pas encore ecrite ») et le comptoir de
+ * la guilde, qui faisait disparaitre sa section.
+ *
+ * LA CAUSE EST UN DECALAGE ENTRE DEUX INSTANTS. `djHistoireSuite` fait entrer dans le
+ * chapitre suivant, mais c'est une ECRITURE : elle n'a lieu que dans le battement, qui ne
+ * tourne qu'au bourg. Entre le moment ou l'on boucle un chapitre et celui ou l'on remet un
+ * pied sur la place, tout ce qui DECRIT l'histoire lisait donc un chapitre fini et en
+ * concluait que le jeu etait fini — sur le rayon des cartouches, c'est-a-dire avant meme
+ * d'avoir lance la partie.
+ *
+ * D'OU DEUX LECTURES DE LA MEME PROGRESSION, et c'est une distinction qui tient :
+ *   — `djHistoireEtat` rend l'etat BRUT, celui qu'on ECRIT. `djHistoirePret`, `djHistoireJoue`,
+ *     `djHistoireAvance` et `djHistoireSuite` s'en servent : elles avancent un curseur, et un
+ *     curseur ne se devine pas ;
+ *   — `djHistoireVu` rend l'etat VU, le basculement resolu en lecture. Tout ce qui raconte
+ *     au joueur ou il en est passe par la — la fiche de quete, le comptoir de la guilde, le
+ *     pied de la cartouche, et la descente que le chapitre attend.
+ *
+ * Elle n'ecrit rien : le chapitre suivant est deja la verite, le battement ne fait que la
+ * poser sur le disque une fraction de seconde plus tard.
+ */
+function djHistoireVu(sv) {
   var h = djHistoireEtat(sv);
+  if (!h || !h.fini || h.n >= djChapMax()) return h;
+  return djHistoireEtat({ chapitre: h.n + 1, chapPas: 0 });
+}
+
+function djHistoireConsigne(sv) {
+  var h = djHistoireVu(sv);
   if (!h) return null;
   var total = h.ch.pas.length;
   var c = {
@@ -1852,8 +1885,20 @@ function djHistoireNuits(sv, veut) {
  *  la didascalie qui porte l'etat du monde. Rien de joue, rien a rappeler. */
 function djHistoireRappel(h) {
   if (!h || !h.ch) return '';
-  for (var i = Math.min(h.i, h.ch.pas.length) - 1; i >= 0; i--) {
-    var dit = (h.ch.pas[i] || {}).dit || [];
+  var dedans = djHistoireDerniereScene(h.ch, Math.min(h.i, h.ch.pas.length));
+  if (dedans) return dedans;
+  /* ET IL TRAVERSE LA FRONTIERE DES CHAPITRES. Au premier pas d'un chapitre il n'y a rien
+   * derriere soi — or c'est exactement l'instant ou l'on a le plus besoin qu'on nous
+   * rappelle ce qui vient de se passer : on vient de boucler le precedent. On remonte donc
+   * au chapitre d'avant, prendre sa derniere didascalie. */
+  var avant = djChapitre(h.n - 1);
+  return avant ? djHistoireDerniereScene(avant, avant.pas.length) : '';
+}
+
+/** LA DERNIERE DIDASCALIE AVANT LE PAS `jusqua`, dans ce chapitre-ci. */
+function djHistoireDerniereScene(ch, jusqua) {
+  for (var i = Math.min(jusqua, ch.pas.length) - 1; i >= 0; i--) {
+    var dit = (ch.pas[i] || {}).dit || [];
     for (var j = dit.length - 1; j >= 0; j--) {
       if (dit[j] && dit[j].scene) return String(dit[j].scene);
     }
@@ -2055,7 +2100,11 @@ function djHistoireSuite(sv) {
 /** LA DESCENTE QUE LE CHAPITRE ATTEND, ou rien. C'est elle qui porte le drapeau : le pas
  *  en cours est un pas `donjon`, donc cette descente-ci sert un chapitre. */
 function djHistoireDescente(sv) {
-  var h = djHistoireEtat(sv);
+  /* `djHistoireVu` ET NON `djHistoireEtat` : c'est le comptoir de la guilde qui affiche
+   * cette descente, et il lit l'etat VU. Les deux doivent dire la meme chose, sinon le
+   * bouton PARTIR s'affiche et ne fait rien — on a paye cette faute deux fois en octobre,
+   * sur les comptoirs du bourg puis sur la guilde elle-meme. */
+  var h = djHistoireVu(sv);
   return (h && h.pas && h.pas.donjon) ? h.pas.donjon : null;
 }
 

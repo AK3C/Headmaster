@@ -6493,7 +6493,13 @@ function djDepartRend(boite, sv) {
  * pas dans l'ecran), donc l'ami voit la mission en cours comme nous.
  */
 function djDepartHistoire(boite, sv) {
-  var h = (typeof djHistoireEtat === 'function') ? djHistoireEtat(sv) : null;
+  /* L'ETAT VU, PAS L'ETAT BRUT (8 octobre 2026). Avec `djHistoireEtat`, un chapitre
+   * boucle faisait disparaitre cette section entiere — « je suis bloque a fini l'histoire ».
+   * `djHistoireVu` resout le basculement en lecture, donc la mission du chapitre suivant
+   * est la AVANT que le battement du bourg l'ait ecrite sur le disque. Et c'est la MEME
+   * lecture que `djHistoireDescente`, celle que le bouton PARTIR declenche : les deux
+   * doivent s'accorder, sinon le bouton s'affiche et ne fait rien. */
+  var h = (typeof djHistoireVu === 'function') ? djHistoireVu(sv) : null;
   if (!h || h.fini) return;
   var t = document.createElement('div');
   t.className = 't';
