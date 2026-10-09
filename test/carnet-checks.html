@@ -1475,10 +1475,11 @@ setTimeout(async()=>{
   dit('la barre montre la palette du stylo',
     pastilles.map((i2) => i2.dataset.c).join(' ') === COULEURS.join(' '),
     pastilles.map((i2) => i2.dataset.c).join(' '));
-  // TROIS ENCRES, et des boutons qu'on vise a la mine, main en l'air : une pastille de
-  // 14 px se rate, un rond de 46 non.
-  dit('trois encres : bleu, noir, jaune', pastilles.length === 3
-    && COULEURS.join(' ') === '#1a53d0 #1b1f26 #ffe14d', pastilles.length + ' encres');
+  // QUATRE ENCRES, et des boutons qu'on vise a la mine, main en l'air : une pastille de
+  // 14 px se rate, un rond de 46 non. Le surligneur reste le DERNIER cran : les encres
+  // qui ecrivent d'abord, le jaune au bout.
+  dit('quatre encres : bleu, noir, rouge, jaune', pastilles.length === 4
+    && COULEURS.join(' ') === '#1a53d0 #1b1f26 #c0433a #ffe14d', pastilles.length + ' encres');
   {
     const rond = getComputedStyle(document.querySelector('#barre b'));
     dit('les boutons se visent au stylet', parseFloat(rond.width) >= 44,
