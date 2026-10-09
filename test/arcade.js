@@ -8164,54 +8164,91 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     }
 
     {
-      /* LE TIR AMI. La ROM le dit dans le NOM de la portee : « Enemy in front », mais
-       * « **Pokemon** within a 10 tile range ». Un rayon s'arrete sur le premier
-       * Pokemon de la ligne — et c'est pour ca qu'on se place dans ces jeux. */
+      /* ============ IL N'Y A PLUS DE TIR AMI, ET L'ALLIE EST TRANSPARENT ===========
+       * Antoine, le 8 octobre 2026 : « enleve le tir allie completement, les projectiles
+       * que j'envoie doivent traverser mes allies sans les toucher ».
+       *
+       * CE BLOC DISAIT LE CONTRAIRE, et c'etait la regle de la ROM — qui le note dans le
+       * NOM de ses portees : « Enemy in front », mais « **Pokemon** within a 10 tile
+       * range ». Elle est abandonnee, et deux comportements sont partis ensemble :
+       *   — l'allie n'est plus une CIBLE, quelle que soit la portee et quel que soit
+       *     `mv.tous` ;
+       *   — et il n'est plus un OBSTACLE. C'etait la moitie la plus agacante : sans `tous`,
+       *     un coequipier colle au chef ETEIGNAIT toutes ses attaques a distance
+       *     (`return []`) sans que rien ne le dise.
+       * ========================================================================= */
       const e = etat();
       const moi = pose(e, perso('pousse', 10, 'joueur', 1), 2, 2); moi.dir = EST;
       const ami = pose(e, perso('braise', 10, 'joueur', 2), 4, 2);
       const cible = pose(e, perso('gnark', 10, 'ennemi', 0), 8, 2);
-      ok('un allie sur la ligne de tir la BARRE, et prend le coup si la portee le dit',
-        'sans tir ami : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length
-          + ' | avec : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] || {}).nom,
-        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE)).length === 0
-          && ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] === ami);
+      ctx.DJ = e;
+
+      /* LE PROJECTILE TRAVERSE L'ALLIE ET ATTEINT CE QU'IL Y A DERRIERE. C'est la demande,
+       * mot pour mot, et c'est le controle qui compte : l'ami est EN (4,2), pile sur l'axe,
+       * et l'ennemi dix cases plus loin. Avant, cette ligne rendait zero cible. */
+      ok('un projectile traverse l allie et touche l ennemi derriere lui',
+        'cible : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] || {}).nom,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] === cible);
+      /* ET `tous` N'Y CHANGE RIEN : il ne voulait dire qu'une chose — « les allies comptent
+       * comme des cibles » — et il n'est plus lu. Le champ reste dans le releve de la ROM,
+       * qui note ainsi ses attaques de zone ; on ne reecrit pas un releve parce qu'on a
+       * change une regle. */
+      ok('... et le drapeau `tous` de la ROM ne le ramene pas',
+        'cible : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] || {}).nom,
+        ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE, { tous: 1 }))[0] === cible);
       ami.x = 4; ami.y = 3; ami.ay = 3;
-      ok('... degage de l axe, le tir repart',
+      ok('... degage de l axe, le tir porte toujours',
         'cible : ' + (ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] || {}).nom,
         ctx.djCibles(e, moi, coup(ctx.DJ_P_LIGNE))[0] === cible);
 
-      /* ET IL SE VOIT AVANT DE PARTIR, POUR TOUTES LES PORTEES QUI LE FONT (8 octobre
-       * 2026). Antoine : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Le
-       * tir ami est la regle, et il est symetrique — le j2 se prend exactement la meme
-       * chose. Ce qui n'allait pas, c'est que l'avertissement du bouton commencait par
-       * `if (!mv.tous) return false` : DEUX portees touchent les allies SANS ce drapeau,
-       * `DJ_P_SALLETOUS` et `DJ_P_SALLE` avec `tous`. Mesure d'alors : un Seisme enlevait
-       * 10 PV au coequipier d'a cote et le petit plan du bouton restait BLEU — exactement
-       * les attaques qui ramassent toute l'equipe, et les seules qui ne prevenaient pas.
-       * `djCibles` repond deja a la question pour TOUTE attaque : on la lui pose. */
-      ami.x = 4; ami.y = 2; ami.ay = 2;          // de nouveau dans l'axe
-      ctx.DJ = e;
-      const previent = (portee, opt) => ctx.djPlanTouchAmi(coup(portee, opt || {}), moi);
-      const dit = [
-        ['DEVANT', previent(ctx.DJ_P_DEVANT)],
-        ['LIGNE+tous', previent(ctx.DJ_P_LIGNE, { tous: 1 })],
-        ['SALLETOUS', previent(ctx.DJ_P_SALLETOUS)],
-        ['SALLE+tous', previent(ctx.DJ_P_SALLE, { tous: 1 })],
-        ['MOI', previent(ctx.DJ_P_MOI)],
-      ];
-      ok('le tir ami s annonce sur le bouton pour CHAQUE portee qui le fait',
-        dit.map(([n2, v2]) => n2 + '=' + v2).join(' '),
-        // celles qui touchent l allie prevviennent, les deux autres se taisent
-        dit[1][1] === true && dit[2][1] === true && dit[3][1] === true
-          && dit[0][1] === false && dit[4][1] === false);
-      /* ET IL SE TAIT QUAND IL N'Y A PERSONNE A BLESSER : un avertissement permanent sur
-       * les trente-cinq attaques concernees ne voudrait rien dire. Il ne s'allume qu'au
-       * moment ou il faut hesiter, parce que `djCibles` lit l'etat COURANT. */
-      e.acteurs = e.acteurs.filter((x) => x !== ami);
-      ok('... et il se tait des que l allie n est plus dans la portee',
-        'SALLETOUS=' + previent(ctx.DJ_P_SALLETOUS) + ' LIGNE+tous=' + previent(ctx.DJ_P_LIGNE, { tous: 1 }),
-        previent(ctx.DJ_P_SALLETOUS) === false && previent(ctx.DJ_P_LIGNE, { tous: 1 }) === false);
+      /* AUCUNE PORTEE NE TOUCHE UN ALLIE, AVEC OU SANS `tous`. Seize cas : les huit portees
+       * du jeu croisees avec le drapeau. On le balaye plutot que d'en choisir deux — c'est
+       * la troisieme fois ce mois-ci qu'une regle verifiee sur un cas sur huit laisse
+       * passer celui qu'on n'avait pas regarde (SALLETOUS, justement). */
+      {
+        /* MEME AXE QUE LE BLOC D'AU-DESSUS, et c'est volontaire : la rangee 2 est la seule
+         * dont on SAIT qu'elle est degagee dans la carte d'essai (`etat()`). Un axe choisi
+         * au hasard tombait sur de la roche, et seize controles rendaient alors « rien
+         * vise » — ce qui ressemble a « aucun allie touche », soit un vert mensonger. */
+        const e2 = etat();
+        const lui = pose(e2, perso('pousse', 10, 'joueur', 1), 2, 2); lui.dir = EST;
+        const copain = pose(e2, perso('braise', 10, 'joueur', 3), 3, 2);
+        const adv = pose(e2, perso('gnark', 10, 'ennemi', 0), 4, 2);
+        ctx.DJ = e2;
+        const portees = [['DEVANT', ctx.DJ_P_DEVANT], ['COIN', ctx.DJ_P_COIN],
+          ['DEUX', ctx.DJ_P_DEUX], ['LIGNE', ctx.DJ_P_LIGNE],
+          ['VOISINS', ctx.DJ_P_VOISINS], ['SALLE', ctx.DJ_P_SALLE],
+          ['SALLETOUS', ctx.DJ_P_SALLETOUS], ['FLANCS', ctx.DJ_P_FLANCS]];
+        const fautes = [];
+        portees.forEach(([nom, portee]) => [0, 1].forEach((t) => {
+          const vise = ctx.djCibles(e2, lui, coup(portee, { tous: t })) || [];
+          if (vise.indexOf(copain) >= 0) fautes.push(nom + ' tous=' + t);
+        }));
+        ok('aucune des huit portees ne touche un allie, drapeau `tous` compris',
+          fautes.length ? 'FAUTES : ' + fautes.join(', ') : '16 cas, aucun allie vise',
+          fautes.length === 0);
+        /* ET LE SOI-MEME N'EST PAS UN ALLIE : un renforcement se pose sur le lanceur, et
+         * c'est la seule portee du jeu dont la cible est de son propre camp. La confondre
+         * avec le tir ami ferait rater toutes les Danse-Lames du jeu. */
+        ok('... mais un renforcement se pose toujours sur le lanceur',
+          'cible : ' + (ctx.djCibles(e2, lui, coup(ctx.DJ_P_MOI))[0] || {}).nom,
+          ctx.djCibles(e2, lui, coup(ctx.DJ_P_MOI))[0] === lui);
+        /* ET L'ENNEMI RESTE ATTEIGNABLE PAR CHAQUE PORTEE QUI LE DOIT : retirer les siens
+         * ne doit pas avoir vide les attaques de leur objet. L'adversaire est a deux cases
+         * dans l'axe, derriere le copain. */
+        const touche = portees.filter(([, portee]) =>
+          (ctx.djCibles(e2, lui, coup(portee)) || []).indexOf(adv) >= 0).map(([n2]) => n2);
+        ok('... et l ennemi derriere lui reste atteignable par les portees longues',
+          touche.join(' '),
+          ['DEUX', 'LIGNE', 'SALLE', 'SALLETOUS'].every((n2) => touche.indexOf(n2) >= 0));
+        /* L'ENNEMI NON PLUS NE RAMASSE PLUS LES SIENS : la regle est la meme pour les deux
+         * camps, et c'est la seule facon de ne pas avoir a l'expliquer. */
+        const adv2 = pose(e2, perso('gnark', 10, 'ennemi', 0), 6, 2);
+        ok('... et un ennemi ne ramasse pas ses congeneres dans une attaque de salle',
+          'cibles : ' + (ctx.djCibles(e2, adv, coup(ctx.DJ_P_SALLETOUS)) || [])
+            .map((x) => x.k).join(','),
+          (ctx.djCibles(e2, adv, coup(ctx.DJ_P_SALLETOUS)) || []).indexOf(adv2) < 0);
+      }
     }
 
     {
@@ -8225,10 +8262,14 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         'cibles : ' + ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).length,
         ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).length === 2
           && ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLE)).indexOf(deux) >= 0);
+      /* ET CELLE QUI DISAIT « ALLIES COMPRIS » EPARGNE DESORMAIS LE COEQUIPIER (8 octobre
+       * 2026). Elle prenait les trois Pokemon de la piece, le coequipier avec — c'etait la
+       * regle de la ROM, retiree a la demande d'Antoine. `DJ_P_SALLE` et `DJ_P_SALLETOUS`
+       * ne se distinguent plus que par leur DESSIN dans le bouton. */
       const tout = ctx.djCibles(e, moi, coup(ctx.DJ_P_SALLETOUS, { tous: 1 }));
-      ok('... et celle qui dit « allies compris » n epargne pas le coequipier',
-        'cibles : ' + tout.length + ' | le lanceur est epargne : ' + (tout.indexOf(moi) < 0),
-        tout.length === 3 && tout.indexOf(ami) >= 0 && tout.indexOf(moi) < 0);
+      ok('... et celle qui disait « allies compris » epargne le coequipier et le lanceur',
+        'cibles : ' + tout.length + ' | l ami est epargne : ' + (tout.indexOf(ami) < 0),
+        tout.length === 2 && tout.indexOf(ami) < 0 && tout.indexOf(moi) < 0);
       ok('... et ses degats sont partages, comme le `Y` de la ROM le demande',
         'plein : ' + ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 1 }, {}, 0.5).pts
           + ' | partage : ' + ctx.djDegats(moi, un, { cat: 'phy', p: 20, type: 'Normal', y: 2 }, {}, 0.5).pts,
@@ -8328,32 +8369,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
         new Set([ctx.DJ_P_DEVANT, ctx.DJ_P_DEUX, ctx.DJ_P_LIGNE, ctx.DJ_P_FLANCS,
           ctx.DJ_P_VOISINS, ctx.DJ_P_SALLE].map(dessin)).size === 6);
 
-      /* LE TIR AMI NE S'ALLUME QUE QUAND IL EST VRAI. Trente-cinq attaques peuvent
-       * toucher un allie ; un avertissement permanent sur toutes ne voudrait rien
-       * dire. Celui-ci lit l'etat de la partie et ne se leve qu'au moment d'hesiter. */
-      const DJ0 = ctx.DJ;
-      const c2 = { w: 14, h: 5, mur: new Uint8Array(14 * 5).fill(1) };
-      for (let x = 1; x < 13; x++) for (let y = 1; y < 4; y++) c2.mur[y * 14 + x] = 0;
-      c2.salles = [{ x: 1, y: 1, w: 12, h: 3 }];
-      const moi2 = perso('pousse', 10, 'joueur', 1);
-      const ami2 = perso('braise', 10, 'joueur', 2);
-      moi2.x = 2; moi2.y = 2; moi2.dir = ctx.djLigne(1, 0);
-      ami2.x = 4; ami2.y = 2;
-      ctx.DJ = { carte: c2, acteurs: [moi2, ami2], types: {}, flottants: [], coups: [], traits: [] };
-      const tir = { portee: ctx.DJ_P_LIGNE, tous: 1 };
-      ok('le plan vire au violet quand un allie est VRAIMENT dans la trajectoire',
-        'allie sur l axe : ' + (plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''),
-        /ami/.test(plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''));
-      ami2.y = 3;
-      ok('... et redevient normal des qu il s ecarte',
-        'allie hors de l axe : « ' + (plan(ctx.DJ_P_LIGNE, tir, moi2).className || '') + ' »',
-        !/ami/.test(plan(ctx.DJ_P_LIGNE, tir, moi2).className || ''));
-      ami2.y = 2;
-      ok('... une attaque qui n atteint QUE les ennemis ne s en alarme jamais',
-        'meme place, sans tir ami : « '
-          + (plan(ctx.DJ_P_LIGNE, { portee: ctx.DJ_P_LIGNE }, moi2).className || '') + ' »',
-        !/ami/.test(plan(ctx.DJ_P_LIGNE, { portee: ctx.DJ_P_LIGNE }, moi2).className || ''));
-      ctx.DJ = DJ0;
+      /* L'AVERTISSEMENT DE TIR AMI N'EXISTE PLUS (8 octobre 2026). Trois controles
+       * vivaient ici : le plan du bouton virait au violet quand un allie etait dans la
+       * trajectoire, redevenait normal quand il s'ecartait, et se taisait pour une attaque
+       * qui n'atteint que les ennemis. Ils gardaient un avertissement, et un avertissement
+       * n'a de sens que devant un danger : les attaques ne touchent plus les siens et les
+       * traversent, donc `djPlanTouchAmi` et la classe `.ami` sont partis avec la regle.
+       *
+       * CE QUI LES REMPLACE EST PLUS HAUT et ne porte pas sur le dessin : « aucune des huit
+       * portees ne touche un allie », seize cas. Mesurer la regle vaut mieux que mesurer la
+       * couleur qui la signalait.
+       *
+       * Ce qui reste verifie ici, et qui n'a pas bouge : deux portees ne se dessinent jamais
+       * pareil (juste au-dessus) — c'est tout ce que ce plan doit encore faire.
+       */
     }
   }
 

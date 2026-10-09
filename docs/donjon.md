@@ -1937,55 +1937,92 @@ demandait `liquide.size === 15` et lisait 12 — rouge depuis que le plan de la 
 resserre, donc il ne gardait plus rien. Ce qui compte n'est pas le nombre de cases, c'est
 qu'il y ait une fontaine et qu'elle se contourne.
 
-## Le tir ami, et l'avertissement qui avait un trou (8 octobre 2026)
+## Le tir allie a ete RETIRE, et l'allie est transparent (8 octobre 2026)
 
-Antoine : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Deux reponses, et
-seule la seconde etait un defaut.
+Deux demandes d'Antoine le meme jour, et la seconde annule la premiere reponse.
 
-**LE TIR AMI EST LA REGLE, ET IL EST VOULU.** La ROM le dit dans le NOM de ses portees —
-« Enemy in front », mais « **Pokemon** within a 10 tile range » — et c'est pour cela qu'on
-se place dans ces jeux. `djCibles` prend donc l'allie quand la portee le dit : `tous: 1` sur
-n'importe quelle portee, et `DJ_P_SALLETOUS` qui nettoie la salle entiere.
+**D'abord** : « je peux attaquer le j3 en tant que j1 !! c'est quoi ca ». Reponse mesuree :
+c'etait la regle, la ROM la dit dans le NOM de ses portees — « Enemy in front », mais
+« **Pokemon** within a 10 tile range » —, elle etait **symetrique** (le j2 se prenait la
+meme chose), et l'avertissement du bouton avait un trou : il commencait par
+`if (!mv.tous) return false`, alors que `DJ_P_SALLETOUS` touche les allies **sans** ce
+drapeau. Un Seisme enlevait 10 PV au coequipier et le plan du bouton restait bleu.
 
-**ET IL EST SYMETRIQUE** : mesure sur `djCibles`, le j2 se prend exactement la meme chose
-que le j3, recrue ou pas. Ce n'etait donc pas un defaut de la troisieme place — la question
-se posait, parce que tout ce qui touchait au j3 en octobre en a ete un.
+**Ensuite** : « enleve le tir allie completement, les projectiles que j'envoie doivent
+traverser mes allies sans les toucher ». C'est ce qui est en place, et il a raison sur le
+fond : a trois sur un telephone, personne ne lit un plan de portee de vingt pixels avant
+chaque coup.
 
-| portee | `tous` | l'allie devant |
-|---|---|---|
-| DEVANT, COIN, DEUX, LIGNE, VOISINS, FLANCS | 0 | **barre le tir sans le prendre** |
-| les memes | 1 | **prend le coup** |
-| SALLE | 0 | epargne |
-| SALLE | 1 | prend le coup |
-| SALLETOUS | — | **prend le coup, drapeau ou pas** |
-| MOI | — | hors sujet, la cible est le lanceur |
+### Ce qui a change
 
-**CE QUI N'ALLAIT PAS : L'AVERTISSEMENT.** Le petit plan de portee dans le bouton d'attaque
-vire au violet quand un allie est dans la trajectoire (`djPlanTouchAmi`, `.plan.ami`) — sauf
-qu'il commencait par `if (!mv.tous) return false`. Or **deux portees touchent les allies sans
-porter ce drapeau** : `SALLETOUS`, et `SALLE` avec `tous`. Mesure : un Seisme enlevait 10 PV
-au coequipier d'a cote et le plan du bouton restait **bleu**.
+**DEUX comportements sont partis ensemble**, et le second etait le plus agacant des deux :
 
-Soit, exactement : **les attaques qui ramassent toute l'equipe etaient les seules a ne pas
-prevenir.** C'est ce qu'Antoine a declenche.
+- l'allie n'est plus une **CIBLE**, quelle que soit la portee et quel que soit `mv.tous` ;
+- l'allie n'est plus un **OBSTACLE**. Sans `tous`, `djRayon` faisait `return []` : un
+  coequipier colle au chef **eteignait** toutes ses attaques a distance, sans un mot pour
+  le dire. Le projectile lui passe desormais au travers, exactement comme au-dessus d'un
+  dormeur (`djNeutre`).
 
-La correction tient en une ligne retiree : `djCibles` repond deja a la question pour TOUTE
-attaque, dans les deux cartouches — on la lui pose, sans drapeau en tete pour lui couper la
-parole. Le raisonnement d'origine tient toujours : l'avertissement ne s'allume qu'au moment
-ou il faut hesiter, parce que `djCibles` lit l'etat COURANT. Pas un avertissement permanent
-sur les trente-cinq attaques concernees, qui ne voudrait rien dire.
+Il s'arrete toujours au premier adversaire : ce n'est pas un rayon qui **perce**, c'est un
+rayon qui **ignore les siens**. Deux questions differentes, et la seconde n'a pas ete posee.
 
-**Lecon, et c'est la deuxieme fois en deux jours** : un drapeau pose en tete d'une fonction
-pour lui eviter un calcul finit par ne plus decrire ce que le calcul repond. La veille,
-c'etait `mv.tous` ici ; le matin meme, `h.fini` dans la fiche de quete.
+**UNE SEULE LIGNE DIT TOUT, REPETEE CINQ FOIS DANS `djCibles` : `c.k !== a.k`.** Elle vaut
+pour les deux camps — un ennemi ne ramasse pas ses congeneres dans une attaque de salle non
+plus. C'est la meme regle pour tout le monde, la seule facon de ne pas avoir a l'expliquer.
 
-**Et un piege de banc a connaitre** : vouloir reproduire ca par le reseau, sur un vrai
-salon, ne marche pas — une consigne envoyee avant que le tour precedent soit resolu **ecrase
-celle d'avant** (« un choix peut etre reecrit tant que l'autre n'a pas repondu »). Le pas qui
-devait orienter le heros n'avait donc jamais lieu, et l'on mesurait un tir dans le vide en
-croyant mesurer un tir ami. Il faut attendre que le numero de tour change entre deux
-consignes, ou mesurer `djCibles` et `djAgit` en isolation — ce qui suffit, puisque c'est la
-meme fonction dans les deux cartouches.
+**`DJ_P_SALLE` et `DJ_P_SALLETOUS` ne se distinguent plus que par leur DESSIN** dans le
+bouton. Les deux prennent la piece entiere, adversaires seulement.
+
+**`mv.tous` N'EST PLUS LU, ET LE CHAMP RESTE.** Il ne voulait dire qu'une chose — « les
+allies comptent comme des cibles » — jamais « combien de cibles » : `djAutourDe` balayait
+les huit cases dans tous les cas, c'est le FILTRE qui changeait. Verifie avant d'y toucher,
+justement pour ne pas transformer une attaque a huit cibles en attaque a une. Le champ
+reste dans les donnees du repertoire (`lib/moveset.js`, `tous: m.tt ? 1 : 0`) : c'est le
+releve de la ROM, qui note ainsi ses attaques de zone, et **on ne reecrit pas un releve
+parce qu'on a change une regle**.
+
+**L'AVERTISSEMENT EST PARTI AVEC LA REGLE** : `djPlanTouchAmi` et les quatre regles CSS
+`.plan.ami` (le plan du bouton virait au violet). Un avertissement n'a de sens que devant
+un danger — et un style que plus personne ne pose est un piege pour qui le relira.
+
+### Ce que le banc garde, et ce qu'il gardait
+
+**Quatre controles affirmaient l'ancienne regle** et ont ete refaits ou retires : « un allie
+sur la ligne de tir la BARRE, et prend le coup si la portee le dit », « celle qui dit
+"allies compris" n'epargne pas le coequipier », et les trois du plan violet.
+
+Ce qui les remplace **mesure la regle, pas la couleur qui la signalait** :
+
+- **un projectile traverse l'allie et touche l'ennemi derriere lui** — la demande, mot pour
+  mot, et le controle qui compte : avant, cette ligne rendait zero cible ;
+- **aucune des huit portees ne touche un allie, `tous` compris** : seize cas balayes plutot
+  que deux choisis. C'est la troisieme fois ce mois-ci qu'une regle verifiee sur un cas sur
+  huit laisse passer celui qu'on n'avait pas regarde — et c'etait `SALLETOUS`, justement ;
+- **l'ennemi derriere lui reste atteignable** par DEUX, LIGNE, SALLE et SALLETOUS : retirer
+  les siens ne doit pas avoir vide les attaques de leur objet ;
+- **un renforcement se pose toujours sur le lanceur** (`DJ_P_MOI`) : c'est la seule portee
+  du jeu dont la cible est de son propre camp, et la confondre avec le tir allie ferait
+  rater toutes les Danse-Lames ;
+- **un ennemi n'epargne pas que lui** : il epargne les siens aussi.
+
+**Un piege de banc paye deux fois** : l'axe d'essai. La rangee 2 est la seule dont on SAIT
+qu'elle est degagee dans la carte d'`etat()`. Un axe choisi ailleurs tombe sur de la roche,
+les seize controles rendent « rien vise » — ce qui ressemble a « aucun allie touche », soit
+un **vert mensonger**.
+
+### La lecon, et c'est la troisieme fois en trois jours
+
+Un drapeau pose en tete d'une fonction pour lui eviter un calcul finit par ne plus decrire
+ce que le calcul repond :
+
+- `mv.tous` dans `djPlanTouchAmi` — l'avertissement taisait les attaques de salle ;
+- `h.fini` dans la fiche de quete — « la suite n'est pas encore ecrite » avec dix-neuf
+  chapitres ecrits ;
+- `!ici.has(n)` dans `absents()` — un siege connecte n'etait jamais absent, et le troisieme
+  joueur figeait le tour.
+
+Les trois fois, la bonne reponse a ete de **poser la question a la fonction qui sait y
+repondre** et de retirer le raccourci.
 
 ## Ce qui est a vendre se DEMANDE (6 octobre 2026)
 

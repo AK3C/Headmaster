@@ -381,8 +381,6 @@
 .jr .atk .plan i.on{background:var(--ink)}
 .jr .atk .plan i.moi{background:var(--ink);opacity:.4}
 /* LE TIR AMI, et seulement quand il est vrai : un allie est dans la trajectoire. */
-.jr .atk .plan.ami i.on{background:#bc8cff}
-.jr .atk .plan.ami i.moi{background:#bc8cff;opacity:.4}
 /* NOWRAP PARTOUT SUR CETTE LIGNE. Une pastille un peu longue (« ELECTRIC ») poussait la
    puissance et les PP a la ligne suivante, et la case se lisait sur deux etages. La
    pastille se laisse rogner, les chiffres jamais : ce sont eux qui servent a decider. */
@@ -994,8 +992,6 @@ body.djsolo .jr.j2 .tete{border-color:#4a5a44}
 #djMenuC .fmv .plan i{background:var(--chip,rgba(0,0,0,.3));border-radius:.5px}
 #djMenuC .fmv .plan i.on{background:var(--ink,#fdfaf2)}
 #djMenuC .fmv .plan i.moi{background:var(--ink,#fdfaf2);opacity:.4}
-#djMenuC .fmv .plan.ami i.on{background:#bc8cff}
-#djMenuC .fmv .plan.ami i.moi{background:#bc8cff;opacity:.4}
 #djMenuC .fmv.off{filter:grayscale(.6);opacity:.7}
 #djMenuC .fmv.off .n{text-decoration:line-through}
 #djMenuC .fmv.vide{background:rgba(23,35,58,.08);color:#5b6b83;border:2px dashed rgba(23,35,58,.3);

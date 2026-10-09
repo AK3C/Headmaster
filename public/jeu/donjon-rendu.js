@@ -811,51 +811,16 @@ function djCranDit(crans) {
   return out.length ? out.join(', ') : 'aucun effet';
 }
 
-/**
- * UN ALLIE SE TROUVE-T-IL MAINTENANT DANS CE QUE CETTE ATTAQUE TOUCHERAIT ?
- *
- * ON NE DEMANDE PLUS LE DRAPEAU `tous` (8 octobre 2026). Antoine : « je peux attaquer le
- * j3 en tant que j1 !! c'est quoi ca ». Le tir ami est bien la regle de la ROM — `djRayon`
- * et `djCibles` prennent l'allie quand la portee le dit, « c'est pour cela qu'on se place
- * dans ces jeux » — et il est symetrique : on touche le j2 exactement pareil. Ce n'etait
- * donc pas un defaut de la troisieme place.
- *
- * MAIS L'AVERTISSEMENT AVAIT UN TROU, ET C'ETAIT LE PIRE POSSIBLE. Il commencait par
- * `if (!mv.tous) return false`, alors que deux portees touchent les allies SANS porter ce
- * drapeau : `DJ_P_SALLETOUS` prend la salle entiere, et `DJ_P_SALLE` avec `tous`. Mesure :
- * un Seisme enlevait 10 PV au coequipier d'a cote et le petit plan du bouton restait BLEU.
- * Exactement les attaques qui ramassent toute l'equipe, et les seules qui ne prevenaient
- * pas.
- *
- * LA QUESTION EST DEJA POSEE AILLEURS ET BIEN POSEE : `djCibles` est la liste des cibles
- * de TOUTE attaque, dans les deux cartouches. Il suffit de lui demander. Un drapeau en
- * tete n'etait qu'une facon de lui couper la parole, et elle s'est trompee.
- *
- * Le raisonnement d'origine tient toujours : l'avertissement ne s'allume qu'au moment ou
- * il faut hesiter, parce que `djCibles` est evaluee sur l'etat COURANT — pas un
- * avertissement permanent sur les trente-cinq attaques concernees, qui ne voudrait rien
- * dire.
- */
-function djPlanTouchAmi(mv, a) {
-  if (!mv || !a) return false;
-  var e = (typeof DJ !== 'undefined') ? DJ : null;
-  if (!e || !e.acteurs || typeof djCibles !== 'function') return false;
-  var vise = djCibles(e, a, mv) || [];
-  for (var i = 0; i < vise.length; i++) {
-    if (vise[i] !== a && vise[i].k === a.k) return true;
-  }
-  return false;
-}
-
 /** Le plan d'une attaque, pret a poser dans son bouton. */
 function djPlanPortee(mv, a) {
   var g = document.createElement('span');
   g.className = 'plan';
-  // LE TIR AMI SE VOIT AVANT DE PARTIR, et seulement quand il est vrai : les cases
-  // allumees virent au violet du joueur 2 des qu'un allie est dans la trajectoire.
-  // Un avertissement permanent sur les trente-cinq attaques concernees ne voudrait
-  // rien dire — celui-ci ne s'allume qu'au moment ou il faut hesiter.
-  if (djPlanTouchAmi(mv, a)) g.className += ' ami';
+  /* IL N'Y A PLUS DE TIR AMI A ANNONCER (8 octobre 2026). Ce plan virait au violet quand
+   * un allie se trouvait dans la trajectoire (`djPlanTouchAmi`, partie avec la regle) :
+   * c'etait un avertissement, et un avertissement n'a de sens que devant un danger. Les
+   * attaques ne touchent plus les siens et les traversent, donc il n'y a plus rien a
+   * hesiter. La classe `.ami` est retiree de la feuille de style avec lui — un style que
+   * plus personne ne pose est un piege pour celui qui le relira. */
   var portee = (mv && mv.portee) || DJ_P_DEVANT;
   var plein = (portee === DJ_P_SALLE || portee === DJ_P_SALLETOUS);
   var cases = DJ_PLANS[portee] || DJ_PLANS[DJ_P_DEVANT];

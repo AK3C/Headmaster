@@ -1618,7 +1618,11 @@ var DJ_P_MOI = 9;
 var DJ_LIGNE_MAX = 10;      // « within a 10 tile range », le chiffre est le leur
 
 /** Les huit cases autour d'un acteur, en commencant par celle qu'il regarde. */
-function djAutourDe(e, a, tous) {
+/* `tous` A DISPARU DE CETTE SIGNATURE (8 octobre 2026) : il ne voulait dire qu'une chose —
+ * « les allies comptent comme des cibles » —, jamais « combien de cibles ». Les huit cases
+ * sont balayees dans tous les cas, et c'est le FILTRE qui changeait. Le tir allie etant
+ * retire, il ne restait rien a commander. */
+function djAutourDe(e, a) {
   var out = [];
   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
     if (!dx && !dy) continue;
@@ -1627,7 +1631,7 @@ function djAutourDe(e, a, tous) {
     // Pokemon roule en boule par terre, et le frapper en passant serait le seul moyen
     // de perdre la recrue du donjon sans l'avoir voulu.
     if (la && djNeutre(la)) continue;
-    if (la && la.pv > 0 && (tous ? la !== a : la.k !== a.k)) out.push(la);
+    if (la && la.pv > 0 && la.k !== a.k) out.push(la);
   }
   return out;
 }
@@ -1643,11 +1647,26 @@ function djSalleDe(e, a) {
 
 /**
  * LE RAYON. Il part de la case d'en face et avance tout droit ; il s'arrete au premier
- * MUR — une mare ne l'arrete pas, on tire par-dessus —, et au premier POKEMON, qu'il
- * touche. Allie compris quand la portee le dit : c'est pour cela qu'on se place dans
- * ces jeux, et la ROM le note dans le nom meme de la portee.
+ * MUR — une mare ne l'arrete pas, on tire par-dessus — et au premier ADVERSAIRE, qu'il
+ * touche.
+ *
+ * UN ALLIE EST TRANSPARENT (8 octobre 2026). Antoine : « enleve le tir allie
+ * completement, les projectiles que j'envoie doivent traverser mes allies sans les
+ * toucher ». Il y avait DEUX comportements et les deux sont partis :
+ *
+ *   — `tous` rendait l'allie CIBLE (`if (tous) return [la]`) : c'etait la regle de la ROM,
+ *     qui le dit dans le nom de ses portees — « **Pokemon** within a 10 tile range ». Elle
+ *     est abandonnee a la demande d'Antoine, et il a raison sur le fond : a trois sur un
+ *     telephone, on ne lit pas un petit plan de portee avant chaque coup ;
+ *   — et sans `tous`, l'allie ARRETAIT le tir sans le prendre (`return []`). C'etait la
+ *     moitie la plus agacante : le coequipier colle au chef eteignait toutes ses attaques
+ *     a distance sans que rien ne le dise. Le projectile lui passe desormais au travers,
+ *     exactement comme au-dessus d'un dormeur.
+ *
+ * Il s'arrete toujours au premier adversaire : ce n'est pas un rayon qui PERCE, c'est un
+ * rayon qui ignore les siens. Deux questions differentes, et la seconde n'a pas ete posee.
  */
-function djRayon(e, a, max, tous) {
+function djRayon(e, a, max) {
   var d = djDelta(a.dir);
   if (!d[0] && !d[1]) return [];
   for (var i = 1; i <= max; i++) {
@@ -1658,36 +1677,52 @@ function djRayon(e, a, max, tous) {
     // le rayon PASSE au-dessus d'un dormeur : ni cible, ni obstacle — sinon un Pokemon
     // endormi au milieu d'un couloir eteindrait toutes les attaques a distance
     if (djNeutre(la)) continue;
-    if (tous) return [la];
-    return la.k !== a.k ? [la] : [];      // un allie arrete le tir sans le prendre
+    // ... ET AU-DESSUS DES SIENS, pour la meme raison et depuis le 8 octobre 2026.
+    if (la.k === a.k) continue;
+    return [la];
   }
   return [];
 }
 
-/** Qui l'attaque touche, selon sa portee. */
+/**
+ * QUI L'ATTAQUE TOUCHE, SELON SA PORTEE — ET JAMAIS LES SIENS (8 octobre 2026).
+ *
+ * `mv.tous` n'est plus lu ici. Il ne voulait dire qu'une chose — « les allies comptent
+ * comme des cibles » — et le tir allie a ete retire a la demande d'Antoine. Le champ reste
+ * dans les donnees du repertoire : c'est le releve de la ROM, qui note ainsi ses attaques
+ * de zone, et on ne reecrit pas un releve parce qu'on a change une regle. Il ne commande
+ * simplement plus rien.
+ *
+ * UNE SEULE LIGNE DIT TOUT, ET ELLE EST REPETEE CINQ FOIS : `c.k !== a.k`. Elle vaut pour
+ * les deux camps — un ennemi ne ramasse pas ses congeneres dans un Seisme non plus. C'est
+ * la meme regle pour tout le monde, ce qui est la seule facon de ne pas avoir a l'expliquer.
+ */
 function djCibles(e, a, mv) {
   var portee = (mv && mv.portee) || DJ_P_DEVANT;
-  var tous = !!(mv && mv.tous);
   var d = djDelta(a.dir);
 
   // SOI-MEME : le lanceur, et lui seul. Rendu avant tout le reste — un buff n'a pas de
   // direction, et le chercher « devant » le ferait rater contre un mur.
   if (portee === DJ_P_MOI) return a.pv > 0 ? [a] : [];
 
-  if (portee === DJ_P_LIGNE) return djRayon(e, a, DJ_LIGNE_MAX, tous);
-  if (portee === DJ_P_DEUX) return djRayon(e, a, 2, tous);
+  if (portee === DJ_P_LIGNE) return djRayon(e, a, DJ_LIGNE_MAX);
+  if (portee === DJ_P_DEUX) return djRayon(e, a, 2);
 
-  if (portee === DJ_P_VOISINS) return djAutourDe(e, a, tous);
+  if (portee === DJ_P_VOISINS) return djAutourDe(e, a);
 
   if (portee === DJ_P_SALLE || portee === DJ_P_SALLETOUS) {
     var s = djSalleDe(e, a);
     // DANS UN COULOIR, une attaque de salle ne porte que sur ses voisins : il n'y a pas
     // de salle a nettoyer, et elle ne doit pas se transformer en coup dans le vide.
-    if (!s) return djAutourDe(e, a, portee === DJ_P_SALLETOUS || tous);
+    if (!s) return djAutourDe(e, a);
+    /* ET LA SALLE NE RAMASSE PLUS LES SIENS. `DJ_P_SALLETOUS` disait « tout ce qui est
+     * dans la piece, allies compris » ; les deux portees de salle ne se distinguent plus
+     * que par leur DESSIN dans le bouton. C'etaient les attaques les plus dangereuses de
+     * cette regle — un Seisme ramassait l'equipe entiere. */
     return e.acteurs.filter(function (c) {
       if (c === a || c.pv <= 0) return false;
       if (djNeutre(c)) return false;
-      if (portee === DJ_P_SALLE && !tous && c.k === a.k) return false;
+      if (c.k === a.k) return false;
       return c.x >= s.x && c.x < s.x + s.w && c.y >= s.y && c.y < s.y + s.h;
     });
   }
@@ -1700,7 +1735,7 @@ function djCibles(e, a, mv) {
       var q = djDelta(dir);
       return djActeurEn(e, a.x + q[0], a.y + q[1]);
     }).filter(function (c) {
-      return c && c.pv > 0 && !djNeutre(c) && (tous ? c !== a : c.k !== a.k);
+      return c && c.pv > 0 && !djNeutre(c) && c.k !== a.k;
     });
   }
 
@@ -1709,10 +1744,10 @@ function djCibles(e, a, mv) {
   // la ou l'on accepte le pas serait incoherent.
   var devant = djActeurEn(e, a.x + d[0], a.y + d[1]);
   if (devant && djNeutre(devant)) return [];
-  if (devant && devant.pv > 0 && (tous ? devant !== a : devant.k !== a.k)) return [devant];
+  if (devant && devant.pv > 0 && devant.k !== a.k) return [devant];
   // sinon le premier venu au contact : dans un donjon on est presque toujours colle, et
   // viser demanderait un geste de plus a chaque coup.
-  var colles = djAutourDe(e, a, tous);
+  var colles = djAutourDe(e, a);
   return colles.length ? [colles[0]] : [];
 }
 
