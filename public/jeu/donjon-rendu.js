@@ -333,8 +333,12 @@ function djDessine() {
   /* La question n'est plus « la troisieme place est-elle OUVERTE ? » (il n'y a plus de
    * mode a ouvrir) mais « quelqu'un la TIENT-IL ? » — la meme que pour la place 2, et
    * c'est `djTenuMachine` qui y repond via l'accroche de chaque ecran. */
+  /* `djSiegeTenu` ET NON `djTenuMachine` (9 octobre 2026) : la camera demande si quelqu'un
+   * est ASSIS la, pas si MOI je peux le jouer. Avec la seconde question, l'ecran du joueur 1
+   * declarait le joueur 3 « mene par la machine » — il n'est ni ma place ni la 2 — et son
+   * incrustation n'existait pour personne sauf pour lui-meme. */
   var trois = (typeof djJoueur === 'function') ? djJoueur(3) : null;
-  if (trois && typeof djTenuMachine === 'function' && djTenuMachine(trois)) trois = null;
+  if (trois && typeof djSiegeTenu === 'function' && !djSiegeTenu(3)) trois = null;
   var regarde = vivants.slice();
   if (trois && trois.pv > 0 && regarde.indexOf(trois) < 0) regarde.push(trois);
   var seuil = Math.min(demi, DJ_SEUIL);
@@ -461,6 +465,31 @@ function djDessine() {
 
 /** Par defaut tout est jouable et rien ne part : chaque ecran redefinit ces deux-la. */
 function djTenuParIA() { return false; }
+
+/**
+ * QUELQU'UN — N'IMPORTE QUI — TIENT-IL CE SIEGE ? (9 octobre 2026)
+ *
+ * CE N'EST PAS LA MEME QUESTION QUE `djTenuParIA`, et les confondre a coute l'incrustation
+ * du troisieme joueur. Antoine : « si le j3 s'eloigne on ne voit pas son POV contrairement
+ * au j2 ».
+ *
+ * Le meme nom repondait deux choses selon l'endroit ou il etait redefini :
+ *   — cote SALON (`poseTenu`, dans `lib/duo.js`), « personne ne tient ce siege » — la
+ *     question globale, celle qui decide si la machine joue ;
+ *   — cote PAGE (`duo-client.js`), « je ne peux pas le jouer » — la question du POINT DE
+ *     VUE, celle qui decide quelles cases de la plaque s'allument.
+ *
+ * La camera posait la seconde en croyant poser la premiere : depuis l'ecran du joueur 1, un
+ * joueur 3 bel et bien assis repondait « tenu par la machine » (il n'est ni ma place ni la
+ * 2), donc `trois` devenait `null`, donc aucune incrustation. Le joueur 2, lui, est dans
+ * `djHeros` sans condition — d'ou l'asymetrie, exactement celle qu'Antoine decrit.
+ *
+ * D'ou une accroche a part, qui ne prend QUE le numero du siege : il n'y a pas de point de
+ * vue dans « quelqu'un y est-il assis ». Par defaut, les deux premiers — a l'arcade les
+ * sieges 3 et 4 sont des recrues menees par la machine, et `duo-client.js` la redefinit sur
+ * la liste des places tenues que le bulletin porte deja.
+ */
+function djSiegeTenu(n) { return +n === 1 || +n === 2; }
 
 /** MON POKEMON, DU POINT DE VUE DE CET ECRAN-CI — ou `null` quand l'ecran n'appartient a
  *  personne en particulier. Le salon la redefinit (`duo-client.js`) ; l'arcade non, parce

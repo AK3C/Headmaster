@@ -750,6 +750,22 @@ function djTenuParIA(a) {
   if (a.joueur === DUO_PLACE) return false;
   return !(a.joueur === 2 && duoTientDeux());
 }
+
+/**
+ * ET QUI EST ASSIS, TOUTES PLACES CONFONDUES (9 octobre 2026). Autre question que
+ * `djTenuParIA` juste au-dessus, qui repond « puis-je le jouer, MOI » : celle-ci repond
+ * « quelqu'un le joue-t-il ». La camera a besoin de la seconde — sans quoi, depuis l'ecran
+ * du joueur 1, le joueur 3 passait pour une recrue et perdait son incrustation.
+ *
+ * `DUO_TENUES` est la liste des places tenues, et le bulletin la porte deja (`b.tenues`,
+ * pose par le salon qui seul connait les connexions). On y ajoute la place 2 quand c'est
+ * CE clavier qui la tient : elle n'a pas de client a elle, et pourtant une personne la joue.
+ */
+function djSiegeTenu(n) {
+  var v = +n;
+  if (v === 2 && duoTientDeux()) return true;
+  return (DUO_TENUES || []).indexOf(v) >= 0;
+}
 function djPoseChoix(a, choix) {
   if (!a) return;
   /* ON REPOND POUR LE SIEN — ET POUR LE SECOND quand cet ecran le tient (deux joueurs sur

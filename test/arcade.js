@@ -5142,12 +5142,32 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       ok('... la recrue a joue sans qu on lui ait rien pose',
         'choix consomme : ' + (d.choix === null), d.choix === null);
 
-      // TROIS, ET PAS QUATRE : la plaque montre deux Pokemon et le bandeau un jeton.
+      /* QUATRE, ET PAS CINQ (9 octobre 2026). Le plafond etait TROIS, et il datait du temps
+       * ou la troisieme place etait « la recrue » et non un siege. Antoine : « vu qu'on est
+       * deja 3 a jouer, on ne peut plus recruter dans les donjons… il faut qu'on puisse
+       * recruter et avoir un 4e joueur IA ». Une partie a trois personnes remplissait
+       * l'equipe avant d'avoir croise un seul dormeur : le geste central d'un Donjon
+       * Mystere devenait injouable precisement dans la configuration qu'il joue. */
       const second = ctx.djDormeur(e, etageDormeur);
       second.x = ctx.djHeros(e)[0].x; second.y = ctx.djHeros(e)[0].y;
-      ok('l equipe plafonne a trois',
-        'reveil refuse : ' + (ctx.djReveille(e, ctx.djHeros(e)[0], second) === false),
-        ctx.djReveille(e, ctx.djHeros(e)[0], second) === false);
+      ok('... un DEUXIEME dormeur se reveille : l equipe va jusqu a quatre',
+        'reveil : ' + ctx.djReveille(e, ctx.djHeros(e)[0], second)
+          + ' · siege ' + second.joueur,
+        second.joueur === 4 && ctx.djEquipe(e).length === 4);
+      ok('... et il est mene par la machine, comme le troisieme',
+        'recrue : ' + !!second.recrue + ' · tenu par la machine : ' + ctx.djTenuMachine(second),
+        second.recrue === true && ctx.djTenuMachine(second) === true);
+      /* ET LE CINQUIEME EST REFUSE, avec le bon chiffre dans la phrase : il disait « deja a
+       * trois » le jour ou le plafond est passe a quatre. Un message qui compte a la place
+       * du code finit toujours par mentir — d'ou `djEquipeMot`, qui le lit. */
+      const cinq = ctx.djDormeur(e, etageDormeur);
+      cinq.x = ctx.djHeros(e)[0].x; cinq.y = ctx.djHeros(e)[0].y;
+      ok('l equipe plafonne a quatre, et le refus dit le bon chiffre',
+        'reveil refuse : ' + (ctx.djReveille(e, ctx.djHeros(e)[0], cinq) === false)
+          + ' · « ' + ((e.journal || []).slice(-1)[0] || {}).t + ' »',
+        ctx.djReveille(e, ctx.djHeros(e)[0], cinq) === false
+          && /déjà à quatre/.test(((e.journal || []).slice(-1)[0] || {}).t || ''));
+      e.acteurs = e.acteurs.filter((a) => a !== second && a !== cinq && !a.dormeur);
       // ... et un etage repose n en couche pas un deuxieme
       ctx.djPose(e, etageDormeur);
       ok('... et un etage repose n en couche pas un second',
@@ -7821,6 +7841,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * question « qui tient ce siege ? », posee a l'accroche de l'ecran. */
       const tenuVrai = ctx.djTenuParIA;
       ctx.djTenuParIA = function (a) { return !(a && a.joueur === 3); };
+      /* ET QUI EST ASSIS, qui n'est PAS la meme question (9 octobre 2026). La camera demande
+       * « quelqu'un tient-il ce siege » et non « puis-je le jouer, moi » : trois personnes
+       * jouent ici, donc les trois sieges sont tenus. Sans cette ligne, le defaut par
+       * defaut (`n <= 2`) ferait disparaitre le troisieme de la camera — ce qui est juste a
+       * l'arcade, ou le siege 3 est une recrue menee par la machine. */
+      const assisVrai = ctx.djSiegeTenu;
+      ctx.djSiegeTenu = function (n) { return +n >= 1 && +n <= 3; };
 
       // TOUS ENSEMBLE : une seule vue, et les trois dedans.
       pose(un, c0.x, c0.y); pose(deux, c0.x + 1, c0.y); pose(trois, c0.x, c0.y + 1);
@@ -7913,6 +7940,59 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * donner un ecran couperait la vue en deux pour un Pokemon qui ne decide de rien.
        * Le siege se libere en rendant l'accroche a sa vraie valeur — pas en reposant un
        * drapeau. */
+      /* ============ LE DEFAUT QU'ANTOINE A VU, ET QU'AUCUN CONTROLE NE VOYAIT =======
+       * « Si le j3 s'eloigne on ne voit pas son POV contrairement au j2 » (9 octobre 2026).
+       *
+       * CE BLOC NE L'ATTRAPAIT PAS, et c'est la lecon : il posait `djTenuParIA` avec la
+       * semantique du SALON — « personne ne tient ce siege », la question globale. La PAGE
+       * (`duo-client.js`) lui en fait dire une autre : « je ne peux pas le jouer », la
+       * question du point de vue. Depuis l'ecran du joueur 1, un joueur 3 bel et bien assis
+       * repondait donc « tenu par la machine » (il n'est ni ma place ni la 2), la camera en
+       * concluait « recrue » et son incrustation n'existait pour personne sauf pour lui.
+       *
+       * On rejoue donc la semantique de la PAGE, et c'est la seule facon de garder la
+       * correction : `djSiegeTenu` est une accroche A PART, qui ne prend que le numero du
+       * siege — il n'y a pas de point de vue dans « quelqu'un y est-il assis ». */
+      {
+        ctx.djTenuParIA = function (a) { return !(a && a.joueur === 1); };   // l ecran du j1
+        ctx.djSiegeTenu = function (n) { return +n >= 1 && +n <= 3; };       // trois assis
+        ctx.djVueMoi = function () { return un; };
+        pose(un, c0.x, c0.y); pose(deux, c0.x + 1, c0.y); pose(trois, c0.x + 40, c0.y);
+        vues.length = 0;
+        ctx.djDessine();
+        const incs3 = (ctx.DJ.vues || []).filter((v) => v.inc);
+        ok('depuis l ecran du j1, le j3 qui s eloigne a SON incrustation',
+          (ctx.DJ.vues || []).map((v) => (v.inc ? 'inc' : 'pleine') + ':' + v.js.join('')).join(' | '),
+          incs3.length === 1 && incs3[0].js.join('') === '3');
+        /* ET LE j2 L'A TOUJOURS EUE : c'est l'asymetrie qu'Antoine decrit, et elle vient de
+         * `djHeros`, qui prend les sieges 1 et 2 sans condition. Les deux doivent desormais
+         * se comporter pareil. */
+        pose(trois, c0.x, c0.y + 1); pose(deux, c0.x + 40, c0.y);
+        vues.length = 0;
+        ctx.djDessine();
+        const incs2 = (ctx.DJ.vues || []).filter((v) => v.inc);
+        ok('... exactement comme le j2, qui l avait deja',
+          (ctx.DJ.vues || []).map((v) => (v.inc ? 'inc' : 'pleine') + ':' + v.js.join('')).join(' | '),
+          incs2.length === 1 && incs2[0].js.join('') === '2');
+        /* ET UNE RECRUE MENEE PAR LA MACHINE N'EN A PAS : elle suit le chef, elle n'a aucune
+         * raison d'avoir une fenetre — c'est le cas de l'arcade, et du quatrieme siege. */
+        ctx.djSiegeTenu = function (n) { return +n === 1 || +n === 2; };
+        pose(trois, c0.x + 40, c0.y + 10); pose(deux, c0.x + 1, c0.y);
+        vues.length = 0;
+        ctx.djDessine();
+        ok('... mais une recrue que la machine mene n a pas de fenetre',
+          (ctx.DJ.vues || []).map((v) => (v.inc ? 'inc' : 'pleine') + ':' + v.js.join('')).join(' | '),
+          (ctx.DJ.vues || []).filter((v) => v.inc).length === 0);
+        /* ON REND TOUT CE QU'ON A EMPRUNTE, et les POSITIONS avec. Le controle qui suit
+         * attend deux COLONNES — donc pas de proprietaire d'ecran (`djVueMoi`) et les deux
+         * heros separes. Les laisser comme mon bloc les avait mis lui faisait lire « une
+         * seule vue », ce qui ressemble a une regression de la camera. */
+        ctx.djVueMoi = vraiMoi;
+        pose(deux, c0.x + 20, c0.y + 14);
+        pose(trois, c0.x + 40, c0.y);
+      }
+
+      ctx.djSiegeTenu = assisVrai;
       ctx.djTenuParIA = tenuVrai;
       vues.length = 0;
       ctx.djDessine();

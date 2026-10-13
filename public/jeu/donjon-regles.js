@@ -3424,24 +3424,65 @@ function djDormeur(e, etage) {
   return m;
 }
 
-/** Y a-t-il de la place pour un troisieme ? */
-function djPlaceLibre(e) { return djEquipe(e).length < 3; }
+/* ============================== QUATRE, ET LE QUATRIEME EST A LA MACHINE =========
+ * Antoine, le 9 octobre 2026 : « vu qu'on est deja 3 a jouer, on ne peut plus recruter
+ * dans les donjons… il faut qu'on puisse recruter et avoir un 4e joueur IA ».
+ *
+ * LE PLAFOND ETAIT TROIS, ET IL DATAIT DU TEMPS OU LA TROISIEME PLACE ETAIT « LA
+ * RECRUE ». Depuis qu'elle est un SIEGE que quelqu'un peut tenir, une partie a trois
+ * personnes remplit l'equipe avant d'avoir croise un seul dormeur : le geste central d'un
+ * Donjon Mystere — reveiller un Pokemon et l'emmener — devenait injouable precisement
+ * dans la configuration qu'Antoine joue.
+ *
+ * LE QUATRIEME SIEGE N'EST PAS CONNECTABLE, ET C'EST CE QUI LE REND SIMPLE : `place()`
+ * dans `bin/duo.js` borne les places a 1, 2 ou 3. Personne ne peut donc s'y asseoir, donc
+ * `djTenuParIA` y rend toujours vrai, donc `djTenuMachine` aussi — il est mene par la
+ * machine sans qu'une seule ligne ne le dise, par la meme mecanique qui mene deja une
+ * recrue tant que personne n'est assis a la place 3.
+ */
+var DJ_EQUIPE_MAX = 4;
+
+/** Y a-t-il de la place pour un de plus ? */
+function djPlaceLibre(e) { return djEquipe(e).length < DJ_EQUIPE_MAX; }
+
+/** LE PREMIER SIEGE DE RENFORT LIBRE — 3, puis 4 —, ou 0 s'il n'y en a plus.
+ *
+ *  ON REGARDE LES ACTEURS, PAS LES CONNEXIONS, et ca suffit : un joueur qui ouvre son lien
+ *  recoit son Pokemon sur-le-champ (`troisSiBesoin`). Quand trois personnes jouent, le
+ *  siege 3 porte donc deja un acteur et le dormeur reveille prend le 4 — sans que les
+ *  regles aient a savoir combien de monde est connecte, ce qu'elles n'ont pas a savoir. */
+function djSiegeRenfort(e) {
+  for (var n = 3; n <= DJ_EQUIPE_MAX; n++) {
+    if (!djEquipe(e).some(function (a) { return a.joueur === n; })) return n;
+  }
+  return 0;
+}
 
 /**
  * LE REVEILLER. Un pas contre lui, et il se leve de notre cote pour le reste de la
  * descente. Le tour du heros est consomme par le geste — c'est un pas, pas un cadeau.
  */
+/** LE PLAFOND, EN LETTRES. Il etait ecrit « trois » dans la phrase du refus, et il y est
+ *  reste le jour ou l'equipe est passee a quatre : un message qui compte a la place du code
+ *  finit toujours par mentir. */
+function djEquipeMot() {
+  return DJ_EQUIPE_MAX === 4 ? 'quatre' : DJ_EQUIPE_MAX === 3 ? 'trois' : String(DJ_EQUIPE_MAX);
+}
+
 function djReveille(e, qui, d) {
   if (!e || !d || !d.dormeur) return false;
   if (!djPlaceLibre(e)) {
-    djDit(e, d.perdu ? d.nom + ' ne peut pas suivre — l\'équipe est déjà à trois.'
-      : d.nom + ' dort profondément — l\'équipe est déjà à trois.', '');
+    djDit(e, d.perdu ? d.nom + ' ne peut pas suivre — l\'équipe est déjà à ' + djEquipeMot() + '.'
+      : d.nom + ' dort profondément — l\'équipe est déjà à ' + djEquipeMot() + '.', '');
     return false;
   }
   d.dormeur = false;
   d.dort = 0;
   d.k = 'joueur';
-  d.joueur = 3;
+  /* LE SIEGE N'EST PLUS LE 3 EN DUR (9 octobre 2026) : il etait le seul renfort possible.
+   * A trois personnes il est deja pris, et la recrue l'ecrasait — elle prenait le Pokemon
+   * du troisieme joueur, ou plus exactement elle lui donnait le sien. */
+  d.joueur = djSiegeRenfort(e) || 3;
   d.recrue = true;
   /* LE PERDU D'UNE MISSION N'EST PAS LE DORMEUR (objectif 8), et les deux se croisent dans
    * cette fonction parce qu'ils se reveillent du meme geste — un pas contre eux. Deux
