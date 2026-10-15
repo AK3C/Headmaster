@@ -645,6 +645,59 @@ setTimeout(async () => {
     for (let z = 0; z < 30 && document.getElementById('boot'); z++) await dors(120);
     R('l ecran de demarrage a quitte le document', !document.getElementById('boot'),
       document.getElementById('boot') ? 'toujours la' : 'retire');
+    /* LE CODE D'UNE REPONSE EST UN BLOC, PAS UNE PHRASE.
+     *
+     * Il arrivait dans la police du texte, chaque ligne sur le fond gris du code EN
+     * LIGNE : `riche` ne connait que l'accent grave simple, donc une cloture a trois
+     * accents lui laissait ses accents a l'ecran et noyait la fonction entiere dans un
+     * seul `<code>`. Ce qui se verifie ici et nulle part ailleurs : le bloc occupe
+     * vraiment une largeur, sa police n'est pas celle de la phrase, et ses lignes ne se
+     * replient pas (`.ev.text` est en `pre-wrap`, un `<pre>` dedans doit y resister).
+     */
+    {
+      AGENTS = [{ id: 'g1', name: 'Pidgeot', cwd: '/p', status: 'idle', turns: 1, costUsd: 0 }];
+      PROJECTS = [{ cwd: '/p', skills: [], color: 'bleu' }];
+      applyWs('/p');
+      renderAgents();
+      select('g1');
+      await dors(80);
+      const f = '```';
+      addEvent({ agent: 'g1', seq: 9001, kind: 'text', ts: Date.now(),
+        text: 'Et le tri lui-meme :\n\n' + f + 'c\nvoid linked_list_sort(struct node **list)\n{\n  if (!list) return;   // 0 ou 1 element\n}\n' + f + '\nVoila.' });
+      await dors(80);
+      const bloc = document.querySelector('#feed .bloc');
+      R('le code d une reponse fait un bloc', !!bloc, bloc ? qui(bloc) : 'aucun bloc dans le flux');
+      if (bloc) {
+        const pre = bloc.querySelector('pre');
+        const ev = bloc.closest('.ev');
+        const cp = getComputedStyle(pre), ce = getComputedStyle(ev);
+        R('... large comme la colonne', rect(bloc).w > 200, 'bloc=' + rect(bloc).w + 'px');
+        // toute l'app est en chasse fixe : ce qui distingue le code de la phrase, ce
+        // n'est donc pas la police mais le CADRE — fond propre et liseré.
+        const cb = getComputedStyle(bloc);
+        R('... dans son cadre, fond et liseré a lui',
+          cb.backgroundColor !== ce.backgroundColor && parseFloat(cb.borderTopWidth) > 0,
+          'fond ' + cb.backgroundColor + ' sur ' + ce.backgroundColor
+            + ', liseré ' + cb.borderTopWidth);
+        R('... ses lignes ne se replient pas', cp.whiteSpace === 'pre',
+          'white-space=' + cp.whiteSpace + ' (la reponse est en ' + ce.whiteSpace + ')');
+        R('... son bandeau dit la langue et le moyen de le prendre',
+          bloc.querySelector('.bh em').textContent === 'c'
+            && bloc.querySelector('.bh s').textContent === 'COPIER',
+          bloc.querySelector('.bh').textContent);
+        R('... les mots-cles sont colores',
+          bloc.querySelector('pre span.k') && getComputedStyle(bloc.querySelector('pre span.k')).color
+            !== ce.color, bloc.querySelector('pre span.k') ? 'oui' : 'aucun span');
+        // les trois accents ne doivent plus etre a l'ecran, nulle part
+        R('... et les accents de cloture ont disparu du flux',
+          document.querySelector('#feed').textContent.indexOf(f) < 0,
+          document.querySelector('#feed').textContent.indexOf(f) < 0 ? 'aucun' : 'encore la');
+        // la phrase qui suit le bloc est de nouveau du texte : un bloc ne mange pas la fin
+        R('... la phrase qui suit reste du texte', /Voila\./.test(ev.textContent),
+          ev.textContent.slice(-12));
+      }
+    }
+
     /* LE CADRE DU JEU DOIT AVOIR UNE HAUTEUR.
      *
      * EmulatorJS se dimensionne en POURCENTAGE de son conteneur (`.ejs_parent` est en

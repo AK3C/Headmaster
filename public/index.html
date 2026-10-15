@@ -922,6 +922,26 @@
     border:1px solid #1c2836;border-radius:5px;padding:1px 5px}
   #feed .ev a.lk{color:var(--accent);text-decoration:none;border-bottom:1px dotted #2f6d8a;
     word-break:break-all;cursor:pointer}
+  /* LE CODE QUE L'AGENT DONNE. Il arrivait au fil du texte, dans la meme police que la
+     phrase qui le precede : on ne voyait pas ou il commencait, et le prendre voulait
+     dire le selectionner au doigt — sur un telephone, personne ne le fait. Il a donc
+     son bloc, et taper ce bloc le copie. C'est la meme piece que dans l'atelier
+     (`#ia .bloc` de `code.html`) : une correction d'un cote se recopie de l'autre.
+     `white-space:normal` est indispensable — `.ev.text` est en `pre-wrap`, et sans lui
+     les sauts de ligne du HTML du bloc s'ajoutent a ceux du `<pre>`. */
+  #feed .bloc{margin:7px 0;border:1px solid #22304a;border-radius:8px;overflow:hidden;
+    background:#0a0f17;cursor:pointer;white-space:normal;
+    -webkit-user-select:none;user-select:none}
+  #feed .bloc:active{border-color:#2f4468}
+  #feed .bloc .bh{display:flex;align-items:center;gap:8px;padding:6px 9px;
+    background:#0c131d;border-bottom:1px solid #16202e;
+    font:700 8.5px/1 var(--mono);letter-spacing:.7px;color:#56657a}
+  #feed .bloc .bh em{font-style:normal;color:#3d4753}
+  #feed .bloc .bh s{margin-left:auto;text-decoration:none;color:var(--accent)}
+  #feed .bloc.fait .bh s{color:var(--ok)}
+  #feed .bloc pre{margin:0;padding:8px 9px;overflow-x:auto;white-space:pre;
+    font:11.5px/1.55 var(--mono);color:var(--txt);
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
 
   @media (max-width:900px){
     /* En V2 le `header` est masque : c'est `#toprow` qui touche le bord haut de
@@ -3038,7 +3058,8 @@ function pendEl(it) {
   const n = (it.images || []).length;
   const joint = n ? ` <span class="sum">+${n} fichier${n > 1 ? 's' : ''}</span>` : '';
   el.innerHTML = `<div class="who"><b>Moi</b><span>en file</span></div>`
-    + riche(esc(it.text).replace(/\n/g, '<br>')) + joint;
+    + corps(it.text, true) + joint;
+  brancheBlocs(el);
   return el;
 }
 
@@ -3116,8 +3137,9 @@ function addEvent(ev) {
       // rien : c'est l'agent qui ouvre, pas la frappe
       if (noteLinks(ev.agent, ev.text) && ev.agent === CURRENT) renderWeb();
       const joints = (ev.images || []).map(attachHtml).join('');
-      el.innerHTML = who + riche(withLinks(esc(ev.text).replace(/\n/g, '<br>'), ev.text))
+      el.innerHTML = who + corps(ev.text, true)
         + (joints ? `<div class="atts">${joints}</div>` : '');
+      brancheBlocs(el);
       // La consigne precedente de cet agent est forcement finie : une seule barre court
       // par agent. Le depart est l'heure de la consigne, pas l'instant du rendu — sinon
       // l'historique relu au chargement repartirait de zero.
@@ -3135,7 +3157,8 @@ function addEvent(ev) {
       // a cote. Seulement en direct (`LIVE`) et seulement pour l'agent affiche —
       // relire l'historique au chargement rouvrirait la page d'avant-hier.
       const neuf = noteLinks(ev.agent, ev.text);
-      el.innerHTML = who + riche(withLinks(esc(ev.text), ev.text));
+      el.innerHTML = who + corps(ev.text);
+      brancheBlocs(el);
       if (neuf && ev.agent === CURRENT) { if (LIVE) citeWeb(neuf); else renderWeb(); }
       break;
     }
@@ -3703,6 +3726,123 @@ function riche(html) {
   t = t.replace(/\*\*([^*<>]+)\*\*/g, '<b>$1</b>');
   t = t.replace(/(^|[\s(>])\*([^*<>\n]+)\*/g, '$1<i>$2</i>');
   return t.replace(/\u0000(\d+)\u0000/g, (m, i) => gardes[Number(i)]);
+}
+
+/* ---------- LE CODE QUE L'AGENT DONNE ----------
+ * Une reponse melange des phrases et du code. Rendus de la meme facon, on ne voit pas
+ * ou l'un finit et ou l'autre commence — pire : `riche` ne connait que l'accent grave
+ * SIMPLE, donc une cloture a trois accents lui laissait ses accents a l'ecran et
+ * noyait la fonction entiere dans un seul `<code>`, chaque ligne sur son fond gris.
+ * C'est le meme traitement que dans l'atelier (`iaCorps` de `code.html`) : police a
+ * chasse fixe, coloration de l'editeur, et un tap qui copie.
+ *
+ * Le texte brut est garde a part (`BLOCS`) plutot que dans un attribut : ce qu'on copie
+ * doit etre EXACTEMENT ce que l'agent a ecrit — un aller-retour par du HTML echappe
+ * finirait par rendre `&amp;` la ou il y avait `&`.
+ */
+const BLOCS = [];
+
+/** Le code d'un bloc, tel que l'agent l'a ecrit. Le banc ne voit pas un `const`. */
+function blocBrut(n) { return BLOCS[Number(n)]; }
+
+/** Le HTML d'un bloc, le code brut mis de cote pour la copie. */
+function blocHtml(lang, code) {
+  const n = BLOCS.push(code) - 1;
+  return '<div class="bloc" data-bloc="' + n + '">'
+    + '<div class="bh"><em>' + esc(lang || 'code') + '</em><s>COPIER</s></div>'
+    + '<pre>' + code.split('\n').map((l) => color(l) || '&nbsp;').join('\n') + '</pre>'
+    + '</div>';
+}
+
+/**
+ * Le corps d'un message : les clotures deviennent des blocs, tout le reste reste du
+ * texte riche (gras, italique, code en ligne, adresses tapables).
+ *
+ * Deux details qui ne se devinent pas :
+ *
+ * - `.ev.text` est en `pre-wrap` : le saut de ligne qui precede une cloture et celui
+ *   qui la suit sont DEJA rendus par le bloc lui-meme. Sans les retirer, chaque bloc
+ *   se promene avec une ligne vide au-dessus et une en dessous ;
+ * - une cloture OUVERTE et jamais fermee (une reponse coupee, un tour interrompu) est
+ *   rendue comme un bloc quand meme. La laisser au texte, c'est revenir exactement a
+ *   ce qu'on corrige ici.
+ */
+function corps(texte, saut) {
+  const src = String(texte || '');
+  const phrase = (t) => {
+    const html = riche(withLinks(esc(t), t));
+    return saut ? html.replace(/\n/g, '<br>') : html;
+  };
+  const re = /```([A-Za-z0-9+#._-]*)[ \t]*\r?\n?([\s\S]*?)```[ \t]*(?:\r?\n)?/g;
+  let out = '', i = 0, m;
+  while ((m = re.exec(src))) {
+    out += phrase(src.slice(i, m.index).replace(/\r?\n[ \t]*$/, ''));
+    out += blocHtml(m[1], m[2].replace(/\r?\n$/, ''));
+    i = m.index + m[0].length;
+  }
+  const reste = src.slice(i);
+  const ouvert = /```([A-Za-z0-9+#._-]*)[ \t]*\r?\n?([\s\S]*)$/.exec(reste);
+  if (ouvert) {
+    return out + phrase(reste.slice(0, ouvert.index).replace(/\r?\n[ \t]*$/, ''))
+      + blocHtml(ouvert[1], ouvert[2].replace(/\r?\n$/, ''));
+  }
+  return out + phrase(reste);
+}
+
+/**
+ * COPIER SANS Y PENSER. `navigator.clipboard` demande un geste d'utilisateur — un tap
+ * en est un — et n'existe qu'en HTTPS ; l'app y est. La reprise par `execCommand` sert
+ * aux cas ou Safari refuse quand meme : le champ doit etre POSE DANS LA PAGE et
+ * selectionne par un `Range`, un `select()` sur un champ hors ecran ne copie rien sur
+ * iOS.
+ */
+async function copiePressePapier(txt) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(ta);
+    const r = document.createRange();
+    r.selectNodeContents(ta);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    ta.setSelectionRange(0, txt.length);
+    const ok = document.execCommand('copy');
+    sel.removeAllRanges();
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+async function copieBloc(el) {
+  const code = blocBrut(el.dataset.bloc);
+  if (code == null) return;
+  const ok = await copiePressePapier(code);
+  const mot = el.querySelector('.bh s');
+  if (mot) mot.textContent = ok ? 'COPIE' : 'ECHEC';
+  el.classList.toggle('fait', ok);
+  toast(ok ? 'code copie — colle-le ou tu veux' : 'copie refusee par le navigateur');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
+    if (mot) mot.textContent = 'COPIER';
+    el.classList.remove('fait');
+  }, 2000);
+}
+
+/** Taper un bloc le copie. Le faux DOM du banc n'a pas de `querySelectorAll` : on garde. */
+function brancheBlocs(el) {
+  if (!el || !el.querySelectorAll) return;
+  for (const b of el.querySelectorAll('.bloc')) {
+    b.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); copieBloc(b); };
+  }
 }
 
 function withLinks(html, text) {
@@ -6473,7 +6613,7 @@ function peauDe(p) {
   return 'code';
 }
 
-const KEYWORDS = /\b(function|const|let|var|return|if|else|for|while|class|new|import|from|export|async|await|try|catch|def|elif|with|as|in|not|and|or|None|True|False|null|true|false|this|self)\b/;
+const KEYWORDS = /\b(function|const|let|var|return|if|else|for|while|class|new|import|from|export|async|await|try|catch|def|elif|with|as|in|not|and|or|None|True|False|null|true|false|this|self|int|char|void|float|double|struct|typedef|sizeof|static|unsigned|include|define|switch|case|break|continue|enum|union|goto)\b/;
 
 /**
  * Coloration minimale, ligne par ligne. Une seule passe : on DECOUPE d'abord, on echappe

@@ -1922,6 +1922,56 @@ setTimeout(() => {
       r('3 * 4 = 12') === '3 * 4 = 12' ? 'OK' : 'KO');
   }
 
+  // LE CODE QUE L'AGENT DONNE. `riche` ne connait que l'accent grave SIMPLE : une
+  // cloture a trois accents lui laissait ses accents a l'ecran et noyait la fonction
+  // entiere dans un seul `<code>`. Elle devient un BLOC, comme dans l'atelier.
+  {
+    const f = '```';
+    const c = ctx.corps;
+    const un = c('Et le tri :\n\n' + f + 'c\nvoid tri(int *t)\n{\n  return;\n}\n' + f + '\n');
+    console.log('69o. une cloture devient un bloc :',
+      (/<div class="bloc"[^>]*>/.exec(un) || ['aucun'])[0],
+      /<div class="bloc" data-bloc="\d+">/.test(un) ? 'OK' : 'KO');
+    console.log('69p. ... les trois accents ne sont plus a l ecran :',
+      un.indexOf(f) < 0 ? 'aucun' : 'encore la', un.indexOf(f) < 0 ? 'OK' : 'KO');
+    console.log('69q. ... la langue titre le bloc :', /<em>c<\/em>/.test(un) ? 'c' : '?',
+      /<em>c<\/em>/.test(un) ? 'OK' : 'KO');
+    console.log('69r. ... le code est colore comme dans l editeur :',
+      /<span class="k">void<\/span>/.test(un) ? 'mots-cles' : 'brut',
+      /<span class="k">void<\/span>/.test(un) ? 'OK' : 'KO');
+    console.log('69s. ... et le texte autour reste du texte :',
+      /^Et le tri :/.test(un) ? 'garde' : 'perdu', /^Et le tri :/.test(un) ? 'OK' : 'KO');
+    // `.ev.text` est en pre-wrap : le saut de ligne qui precede la cloture est deja
+    // rendu par le bloc. Sans ce rognage, chaque bloc traine une ligne vide au-dessus.
+    console.log('69t. ... sans ligne vide collee au bloc :',
+      /:\n<div class="bloc"/.test(un) ? 'une seule' : 'deux',
+      /:\n<div class="bloc"/.test(un) ? 'OK' : 'KO');
+    // ce qu'on copie doit etre EXACTEMENT ce que l'agent a ecrit
+    const brut = ctx.blocBrut(/data-bloc="(\d+)"/.exec(un)[1]);
+    console.log('69u. le code brut est garde pour la copie :', JSON.stringify(brut.slice(0, 16)),
+      brut === 'void tri(int *t)\n{\n  return;\n}' ? 'OK' : 'KO');
+    // une reponse coupee en plein bloc ne doit pas revenir au defaut qu'on corrige
+    const coupe = c('voici :\n' + f + 'py\nx = 1\ny = 2\n');
+    console.log('69v. une cloture jamais fermee fait un bloc quand meme :',
+      /<div class="bloc"/.test(coupe) && coupe.indexOf(f) < 0 ? 'bloc' : 'texte',
+      /<div class="bloc"/.test(coupe) && coupe.indexOf(f) < 0 ? 'OK' : 'KO');
+    // sans langue, le bandeau dit « code » plutot que rien
+    const nu = c(f + '\nls -l\n' + f);
+    console.log('69w. sans langue, le bandeau dit code :', /<em>code<\/em>/.test(nu) ? 'code' : '?',
+      /<em>code<\/em>/.test(nu) ? 'OK' : 'KO');
+    // un accent grave SIMPLE reste du code en ligne : on n'a rien casse
+    console.log('69x. le code en ligne n a pas bouge :', c('tape `ls -l` ici'),
+      c('tape `ls -l` ici') === 'tape <code>ls -l</code> ici' ? 'OK' : 'KO');
+    // une consigne (`.ev.prompt`) n'est pas en pre-wrap : ses sauts de ligne sont des <br>
+    const consigne = c('deux\nlignes', true);
+    console.log('69y. une consigne garde ses sauts de ligne :', consigne,
+      consigne === 'deux<br>lignes' ? 'OK' : 'KO');
+    // le chevron d'un code C ne doit pas pouvoir ouvrir une balise
+    const sr = c(f + 'c\n#include <stdio.h>\n' + f);
+    console.log('69z. le code est echappe :', /&lt;stdio.h&gt;/.test(sr) ? 'echappe' : 'brut',
+      /&lt;stdio.h&gt;/.test(sr) && !/<stdio/.test(sr) ? 'OK' : 'KO');
+  }
+
   // UNE ALERTE, UNE SEULE NOTIFICATION. Il y en avait trois pour un meme tour fini : la
   // bulle de l'app, la notification systeme du navigateur, le push ntfy. Chacune a sa
   // raison d'etre, mais pas en meme temps.

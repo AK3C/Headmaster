@@ -148,6 +148,24 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   accepte la mine (`touch-action:none`) : elle est le seul endroit de la colonne ou la
   poser ne bascule pas dans le carnet.
 
+- **LE CODE D'UNE REPONSE EST UN BLOC, DANS LA CONVERSATION COMME DANS L'ATELIER**
+  (`corps`, `blocHtml`, `copieBloc` dans `index.html` ; `iaCorps` dans `code.html`).
+  `riche` ne connait que l'accent grave SIMPLE : une cloture a trois accents lui
+  laissait ses accents a l'ecran et noyait la fonction entiere dans un seul `<code>` —
+  chaque ligne sur le fond gris du code en ligne, aucune coloration, et le prendre
+  voulait dire le selectionner au doigt. Les clotures font donc un bloc : bandeau avec
+  la langue, coloration de l'editeur (`color`), et un tap qui COPIE. Trois choses a
+  savoir si l'on y touche : `.ev.text` est en `pre-wrap`, donc le bloc rogne le saut de
+  ligne qui le precede (sinon il traine une ligne vide) et son `<pre>` repose
+  `white-space:pre` ; une cloture **jamais fermee** (reponse coupee) fait un bloc quand
+  meme, sans quoi on retombe exactement sur le defaut qu'on corrige ; et le code brut
+  est garde a part (`BLOCS`, lu par `blocBrut`) parce que ce qu'on copie doit etre ce
+  que l'agent a ecrit, pas un aller-retour par du HTML echappe. Les mots-cles du C ont
+  ete ajoutes a `KEYWORDS` — mais **pas les mnemoniques assembleur** de l'atelier : ici
+  le meme `color` sert l'editeur, et teindre le `push` de chaque tableau JS serait un
+  recul. Verifie par `test/ui.js` (69o a 69z) et `test/layout.js` (82 a 89, le cadre et
+  la non-repliure, qu'un faux DOM ne peut pas voir).
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
