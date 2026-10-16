@@ -235,6 +235,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #vgBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #vgBarre button:active{background:#1d2a3a}
+/* LES ECHECS : meme chrome que Virages et que le duo — une page a nous, dans un cadre,
+ * qu'on referme pour revenir au rayon. La barre dit la seule chose qui ne se devine pas :
+ * les deux joueurs partagent cet ecran, et il BASCULE a chaque coup. */
+#ech{position:fixed;inset:0;display:none;background:#06090e}
+#ech.on{display:block}
+#echCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#06090e}
+#echBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#echBarre .sp{flex:1}
+#echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#echBarre button:active{background:#1d2a3a}
 
 #ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
@@ -380,6 +394,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span>fleches gauche/droite — ou la moitie de l'ecran, au doigt</span>
     <span class="sp"></span>
     <button id="vgFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
+<!-- LES ECHECS, A DEUX SUR CET ECRAN. Servi par nous (`/jeu/echecs/`), donc meme origine.
+     Vide a la fermeture comme les autres : la page garde sa partie dans le navigateur
+     (localStorage), c'est elle qui la retrouve a la reouverture — rien a sauver ici. -->
+<section id="ech">
+  <iframe id="echCadre" title="Échecs — deux joueurs sur le même écran"></iframe>
+  <div id="echBarre">
+    <span>tape ta pièce : ses coups s'allument — l'écran bascule pour l'autre joueur</span>
+    <span class="sp"></span>
+    <button id="echFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -819,6 +845,48 @@ function vgFerme() {
   $('#rayon').classList.remove('off');
 }
 
+/**
+ * LES ECHECS — un jeu ecrit ici, a deux sur le MEME ecran. Meme forme de carte que les
+ * autres : dans une liste, c'est la vignette qu'on reconnait avant le titre.
+ *
+ * C'est le premier du rayon qui ne se joue pas seul et qui ne demande pourtant personne
+ * en ligne : deux joueurs, une tablette posee entre eux, et l'ecran qui bascule de 180°
+ * a chaque coup. Rien a telecharger, rien a sauver sur le serveur — la partie vit dans
+ * le navigateur et se retrouve a la reouverture.
+ */
+function carteEchecs() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romEchecs';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#c7b9a4';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Échecs';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = '1 v 1 sur le même écran · les coups légaux s\'allument · bascule à 180°';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => echOuvre();
+  return b;
+}
+
+function echOuvre() {
+  $('#rayon').classList.add('off');
+  $('#ech').classList.add('on');
+  $('#echCadre').src = '/jeu/echecs/';
+}
+
+function echFerme() {
+  $('#ech').classList.remove('on');
+  // VIDER, pas cacher : meme regle que les autres cadres. Ici rien n'est perdu — la
+  // partie est gardee par la page elle-meme, qui la reprend a la reouverture.
+  $('#echCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
@@ -905,6 +973,13 @@ function poseSansDump(l, q) {
   if (!q || 'donjon mystere pokemon dungeon crawler histoire aventure chapitre hors ligne solo'.includes(q)) {
     l.appendChild(carteDonjon());
   }
+  /* LES ECHECS FERMENT LE RAYON. Ils y figurent EN PERMANENCE, contrairement a Virages et
+   * a Showdown : c'est le seul jeu qui se joue A DEUX DANS LA MEME PIECE, donc le seul
+   * qu'on lance sans l'avoir prevu — on ne cherche pas un nom dans un champ quand
+   * quelqu'un vient de s'asseoir en face. */
+  if (!q || 'echecs échecs chess roi dame 1v1 deux joueurs local face a face'.includes(q)) {
+    l.appendChild(carteEchecs());
+  }
 }
 
 async function retire(r) {
@@ -918,6 +993,7 @@ async function retire(r) {
 
 $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
+$('#echFerme').onclick = echFerme;
 $('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);
