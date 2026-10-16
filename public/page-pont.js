@@ -63,17 +63,24 @@
     var a;
     try { a = new URL(s, location.href); } catch (e) { return u; }
     if (a.protocol !== 'http:' && a.protocol !== 'https:') return u;
+    /* NOTRE PROPRE ORIGINE D'ABORD, ET L'ORDRE N'EST PAS UN DETAIL : l'app elle-meme
+     * s'ouvre parfois sur `http://127.0.0.1:8787`, qui est une adresse locale comme une
+     * autre. Teste apres `LOCAL`, un `/css/x.css` de la page repartait alors dans le
+     * relais vers NOTRE port au lieu de retomber dans sa base — une boucle qui ne se
+     * voit qu'en ouvrant l'app par son adresse de bouclage.
+     *
+     * Ce cas-ci est une adresse A LA RACINE que le navigateur vient de resoudre contre
+     * nous (`fetch('/api/etat')`). Elle appartient a la page, pas a phone_director : la
+     * laisser passer ferait repondre NOTRE API a sa place, ce qui est bien pire qu'une
+     * erreur reseau — la page recoit un JSON parfaitement valide qui ne parle pas
+     * d'elle. */
+    if (a.origin === location.origin) {
+      if (a.pathname === '/page-pont.js') return u;
+      if (a.pathname === BASE || a.pathname.indexOf(BASE + '/') === 0) return u;
+      return tok(BASE + a.pathname + a.search + a.hash);
+    }
     if (LOCAL.test(a.hostname)) {
       return tok('/vm/' + a.protocol.slice(0, -1) + '/' + a.host + a.pathname + a.search + a.hash);
-    }
-    /* NOTRE PROPRE ORIGINE, HORS DE NOTRE BASE : c'est une adresse A LA RACINE que le
-     * navigateur vient de resoudre contre nous (`fetch('/api/etat')`). Elle appartient
-     * a la page, pas a phone_director — la laisser passer ferait repondre NOTRE API a
-     * sa place, ce qui est bien pire qu'une erreur reseau : la page recoit un JSON
-     * parfaitement valide qui ne parle pas d'elle. */
-    if (a.origin === location.origin && a.pathname.indexOf(BASE + '/') !== 0 && a.pathname !== BASE) {
-      if (a.pathname === '/page-pont.js') return u;
-      return tok(BASE + a.pathname + a.search + a.hash);
     }
     return u;
   }
