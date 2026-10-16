@@ -119,7 +119,13 @@
     + '#pdArc .nom em{font-style:normal;opacity:.55;font-weight:500}'
     + '#pdArc.horsjeu .cr.sel{transform:scale(1);border-color:#2b3440}'
     + '#pdArc.horsjeu .nom{opacity:.25}'
-    + '@media (prefers-reduced-motion:reduce){#pdArc,#pdArc .cr{transition:none}}';
+    + '@media (prefers-reduced-motion:reduce){#pdArc,#pdArc .cr{transition:none}}'
+    /* LE DOIGT POSE NE DOIT RIEN SELECTIONNER. iOS decide de la selection de
+       texte vers 500 ms d'appui — AVANT notre seconde : sans cela, l'arc
+       s'ouvre sur un mot surligne et la loupe de Safari par-dessus. La regle
+       est posee des que le doigt tombe dans la bande, et retiree au relachement. */
+    + 'html.pdnosel,html.pdnosel *{-webkit-user-select:none!important;'
+    + 'user-select:none!important;-webkit-touch-callout:none!important}';
 
   var SVG = {
     agents: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5.2" r="2.3" fill="currentColor"/>'
@@ -202,9 +208,14 @@
     return x >= z.x && y >= z.y && y <= z.y + z.h;
   }
 
+  function nosel(on) {
+    try { document.documentElement.classList.toggle('pdnosel', !!on); } catch (e) {}
+  }
+
   function ferme() {
     if (ETAT && ETAT.mort) clearTimeout(ETAT.mort);
     if (racine) { racine.classList.remove('on'); racine.classList.remove('horsjeu'); }
+    nosel(false);
     ETAT = null;
   }
 
@@ -220,6 +231,12 @@
     pose(ETAT.x0, ETAT.y0, cur);
     montre(cur, cur, ETAT.x0, ETAT.y0);
     racine.classList.add('on');
+    // ceinture et bretelles : si une selection a tout de meme eu lieu (la regle CSS
+    // n'annule pas celle qui est deja faite), on la defait en ouvrant
+    try {
+      var sel = window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    } catch (e) {}
     // un retour haptique si la plateforme en a un ; iOS Safari n'en a pas, tant pis
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
   }
@@ -233,6 +250,8 @@
       id: ev.pointerId, x0: ev.clientX, y0: ev.clientY,
       cur: 0, sel: 0, ouvert: false, horsjeu: false, mort: null
     };
+    batis();        // la regle « rien ne se selectionne » doit exister AVANT l'appui
+    nosel(true);
     ETAT.mort = setTimeout(function () { if (ETAT && !ETAT.ouvert) ouvre(); }, TENUE);
   }
 
@@ -284,6 +303,12 @@
   window.addEventListener('touchmove', function (ev) {
     if (ETAT && ETAT.ouvert && ev.cancelable) ev.preventDefault();
   }, { passive: false, capture: true });
+
+  // La regle CSS ne suffit pas partout : certains navigateurs lancent la selection
+  // malgre elle. On refuse donc aussi l'evenement lui-meme, tant que le doigt est pose.
+  window.addEventListener('selectstart', function (ev) {
+    if (ETAT && ev.cancelable) ev.preventDefault();
+  }, true);
 
   window.addEventListener('blur', function () { if (ETAT) ferme(); });
 

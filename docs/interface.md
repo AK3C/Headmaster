@@ -202,9 +202,17 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   bande ne coute rien, mais une mine qui ouvrirait un menu couperait un trait. C'est
   aussi pourquoi on a renonce a un calque capteur dans la page mere : il aurait avale la
   bande entiere du carnet, stylet compris.
-  Enfin le `touchmove` qui retient le defilement est **branche en permanence** et sort
+  Le `touchmove` qui retient le defilement est **branche en permanence** et sort
   sur une comparaison : Safari decide du caractere passif a la premiere pose, un
   ecouteur ajoute au moment du geste n'est pas vu (meme piege que `brancheGestes`).
+  Enfin **l'appui long selectionnait du texte** : iOS decide de la selection vers
+  **500 ms**, donc AVANT notre seconde — l'arc s'ouvrait sur un mot surligne, avec la
+  loupe de Safari par-dessus. La parade est posee **des le `pointerdown`**, pas a
+  l'ouverture (a 1 s il est deja trop tard) : classe `pdnosel` sur `<html>`
+  (`user-select` et `-webkit-touch-callout` a `none`), `selectstart` refuse tant que le
+  doigt est pose, et la selection defaite a l'ouverture au cas ou — la regle CSS
+  n'annule pas une selection deja faite. Tout est retire au relachement : hors du
+  geste, la page se selectionne normalement.
 
 ## La regle — les devoirs en ligne (`public/notes.html`, section Moodle de `server.js`)
 

@@ -29,7 +29,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
 
-- `node test/arc.js` (31 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
+- `node test/arc.js` (38 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
   se verifie nulle part ailleurs : `ui.js` n'a aucune geometrie, et l'arc n'est rien
   d'autre qu'un geste. Le banc fabrique donc de vrais `PointerEvent` dans la vraie page
   — appui, maintien d'une seconde, glissement, relachement — et regarde ce que la page

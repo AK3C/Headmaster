@@ -65,6 +65,32 @@
     dit(!ouvert(), 'un doigt qui glisse avant 1 s n ouvre pas', ouvert() ? 'ouvert' : 'rien');
     ev('pointerup', fx, fy + 60); await dors(60);
 
+    // --- RIEN NE SE SELECTIONNE PENDANT L'APPUI ---
+    // iOS decide de la selection de texte vers 500 ms, avant notre seconde : l'arc
+    // s'ouvrait sur un mot surligne et la loupe de Safari par-dessus.
+    const html = document.documentElement;
+    dit(!html.classList.contains('pdnosel'), 'au repos, la selection reste permise',
+      html.className || '(aucune classe)');
+    ev('pointerdown', fx, fy); await dors(120);
+    dit(html.classList.contains('pdnosel'),
+      'des que le doigt se pose, plus rien ne se selectionne', html.className);
+    dit(getComputedStyle(document.body).webkitUserSelect === 'none',
+      'et la regle s applique vraiment au corps de la page',
+      getComputedStyle(document.body).webkitUserSelect);
+    // l evenement lui-meme est refuse, pas seulement la regle CSS
+    const se = new Event('selectstart', { bubbles: true, cancelable: true });
+    window.dispatchEvent(se);
+    dit(se.defaultPrevented, 'une tentative de selection est refusee',
+      se.defaultPrevented ? 'refusee' : 'passee');
+    await dors(1150);
+    dit(ouvert(), 'et l arc s ouvre quand meme normalement', 'ouvert');
+    ev('pointerup', fx, fy); await dors(120);
+    dit(!html.classList.contains('pdnosel'), 'doigt leve, la selection redevient permise',
+      html.className || '(aucune classe)');
+    const se2 = new Event('selectstart', { bubbles: true, cancelable: true });
+    window.dispatchEvent(se2);
+    dit(!se2.defaultPrevented, 'et plus rien n est refuse', 'permise');
+
     // --- l'appui tenu ouvre ---
     await tient(fx, fy);
     dit(ouvert(), 'tenu 1 s, l arc s ouvre', ouvert() ? 'ouvert' : 'rien');
