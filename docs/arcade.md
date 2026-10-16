@@ -167,9 +167,30 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     au bord bas se retrouverait colle au bord haut. Et elles sont toutes a la MEME
     echelle, celle du roi (92 % de la case) : mettre chaque sprite a 100 % de sa case les
     rendrait toutes de la meme taille, et un pion aussi haut qu'un roi ne se lit plus.
-  - **LE DAMIER EST NOIR ET BLANC**, le noir pose a `#3c3c3c` et non a `#000` : une piece
-    noire cernee de noir sur une case noire n'a plus de silhouette, et c'est la
-    silhouette qu'on lit de loin.
+  - **LE DAMIER EST EN BOIS**, erable `#e4be8d` et acajou `#683929`, **releves sur une
+    photo** donnee par Antoine (mediane des pixels clairs, mediane des pixels sombres —
+    deux couleurs choisies a l'oeil finissent toujours trop saturees). Il a ete noir et
+    blanc le temps d'une heure, parce que les pieces etaient alors des glyphes
+    recolories et dependaient du damier pour avoir une silhouette ; les sprites ont leur
+    propre trait noir, la question ne se pose plus. **Le dernier coup s'y marque en
+    JAUNE** : un voile bleu a 28 % sur de l'acajou ne donne pas du bleu, il donne du
+    GRIS — et une case grise au milieu du bois se lit comme un defaut d'affichage, pas
+    comme une information.
+  - **LES PIECES DEBORDENT SUR LA RANGEE DU DESSUS** (le roi fait 1,29 case de haut), et
+    c'est ce qui donne l'impression d'un plateau vu de face plutot que d'une maquette.
+    Trois consequences, et aucune ne se devine :
+    - le plateau passe en **`overflow:visible`** — `hidden` decapitait les dames de la
+      premiere rangee —, et `ecTaille` **reserve la marge au-dessus** du plateau, des
+      deux cotes puisqu'il se retourne ;
+    - le decalage qui pose le pied sur la case (`--d`) est ecrit **APRES** la rotation
+      dans la liste de transformations (`rotate(180deg) translateY(var(--d))`) : pose
+      avant, il enverrait les pieces vers le haut de leur case une fois sur deux. Et les
+      deux regles portent la **meme liste de fonctions** (`rotate(0deg)` cote endroit),
+      sinon le navigateur interpole des matrices et la rotation part dans le sens
+      qu'elle veut ;
+    - l'**empilement se calcule par rangee** (`z-index` pose au rendu, inverse quand le
+      plateau est retourne) : une piece doit couvrir celle qui est derriere elle, et
+      « derriere » change de sens a chaque coup. L'ordre du document ne suffit pas.
   - **LE MOTEUR EST DANS SON FICHIER** (`regles.js`), sans une ligne de DOM, et la page
     ne connait AUCUNE regle des echecs — pas un rang de promotion, pas une condition de
     roque. C'est ce qui rend les regles PROUVABLES : `test/echecs.js` compte les coups

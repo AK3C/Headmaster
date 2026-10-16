@@ -34,13 +34,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:#06090e;color:#e7edf5;
   font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 :root{
-  /* NOIR ET BLANC (16 octobre 2026). Le bois chaud d'avant rendait les pieces creme
-   * indistinctes de leurs cases claires : un pion blanc doit se lire comme BLANC. Le
-   * blanc est franc, le noir est pose a #3c3c3c et non a #000 — une piece noire cernee
-   * de noir sur une case noire n'a plus de silhouette, et c'est la silhouette qu'on
-   * lit de loin. */
-  --clair:#ffffff; --fonce:#3c3c3c;
-  --sel:#f0b429; --vise:#5bbd7a; --dernier:#3c7bd9; --echec:#c0433a;
+  /* LE BOIS D'UN VRAI PLATEAU (16 octobre 2026) : erable clair et acajou, RELEVES SUR
+   * UNE PHOTO donnee par Antoine — la mediane des pixels clairs et celle des pixels
+   * sombres, plutot que deux couleurs choisies a l'oeil qui finissent toujours trop
+   * saturees. Le noir et blanc d'avant tenait pendant que les pieces etaient des
+   * glyphes recolories ; les sprites ont leur propre trait noir, ils ne dependent plus
+   * du damier pour avoir une silhouette. */
+  --clair:#e4be8d; --fonce:#683929;
+  /* LE DERNIER COUP EST JAUNE, PAS BLEU. Un voile bleu a 28 % sur de l'acajou ne donne
+   * pas du bleu : il donne du GRIS, et une case grise au milieu du bois se lit comme un
+   * defaut d'affichage, pas comme une information. Le jaune est la seule teinte qui
+   * s'eclaircit sur les deux bois a la fois. */
+  --sel:#f0b429; --vise:#5bbd7a; --dernier:#f2d14b; --echec:#c0433a;
   --bord:#1e2a3a; --chip:#101825; --ink2:#94a3b5;
 }
 body{display:flex;flex-direction:column;
@@ -73,40 +78,54 @@ body{display:flex;flex-direction:column;
  * fait un neuvieme d'ecran en 2:3, et aucune regle CSS simple ne tient le carre le plus
  * grand possible dans une boite qui change de forme a la poignee. */
 #ecAire{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px}
+/* `overflow:visible`, ET C'EST OBLIGATOIRE DEPUIS QUE LES PIECES DEBORDENT. Une dame
+ * fait plus d'une case de haut : sur la premiere rangee, sa couronne sort du plateau —
+ * `overflow:hidden` la decapitait, et le rayon de 4 px qui l'accompagnait n'arrondissait
+ * que des coins qu'on ne regarde pas. `ecTaille` reserve la marge au-dessus. */
 #ecPlateau{position:relative;display:grid;grid-template-columns:repeat(8,1fr);
-  grid-template-rows:repeat(8,1fr);border-radius:4px;overflow:hidden;
+  grid-template-rows:repeat(8,1fr);overflow:visible;
   box-shadow:0 10px 30px rgba(0,0,0,.55);transition:transform .45s cubic-bezier(.4,0,.2,1)}
 #ecPlateau.pivot{transform:rotate(180deg)}
 
 .case{position:relative;display:flex;align-items:center;justify-content:center}
 .case.c{background:var(--clair)}
 .case.f{background:var(--fonce)}
-.case.dernier::after{content:"";position:absolute;inset:0;background:var(--dernier);opacity:.28}
+.case.dernier::after{content:"";position:absolute;inset:0;background:var(--dernier);opacity:.38}
 .case.echec::after{content:"";position:absolute;inset:0;
   background:radial-gradient(circle at center,var(--echec) 0%,transparent 72%);opacity:.75}
 /* LA CASE CHOISIE : un cadre, pas un fond. Un fond plein cache la piece qu'on vient de
  * prendre en main — exactement celle qu'on regarde. */
 .case.sel::before{content:"";position:absolute;inset:0;border:3px solid var(--sel);
-  border-radius:2px;z-index:2}
+  border-radius:2px;z-index:15}
 
 /* LA PIECE EST UN DESSIN, PLUS UN CARACTERE. `--px` est la taille d'un pixel D'ART,
  * posee sur le plateau par `ecTaille` : chaque sprite vaut alors `--l` sur `--h` pixels
  * d'art, et les douze gardent entre elles le rapport de hauteur d'un vrai jeu.
  * `pixelated` est le point qui compte : sans lui le navigateur lisse l'agrandissement
  * et le pixel art devient une tache floue. */
-.piece{position:absolute;left:50%;top:50%;z-index:1;
+.piece{position:absolute;left:50%;top:50%;
   width:calc(var(--px) * var(--l));height:calc(var(--px) * var(--h));
   background-repeat:no-repeat;background-size:100% 100%;
   image-rendering:pixelated;image-rendering:crisp-edges;
-  transform:translate(-50%,-50%);transition:transform .45s cubic-bezier(.4,0,.2,1)}
-/* CENTREE DANS SA CASE, et non posee sur le bas : la case tourne a chaque coup, et un
- * pied colle au bord bas se retrouverait colle au bord HAUT la seconde d'apres. Centree,
- * la bascule ne la deplace pas — elle la retourne sur elle-meme. */
-#ecPlateau.pivot .piece{transform:translate(-50%,-50%) rotate(180deg)}
+  /* LE PIED SUR SA CASE, LA TETE QUI DEBORDE. `--d` descend la piece depuis le centre
+   * jusqu'a ce que sa BASE touche le bas de la case (a 6 % pres) : les hautes montent
+   * alors sur la case du dessus, comme un vrai plateau vu de face, et les petites ne
+   * debordent de rien. */
+  --d:calc(var(--case) * 0.44 - var(--px) * var(--h) / 2);
+  transform:translate(-50%,-50%) rotate(0deg) translateY(var(--d));
+  transition:transform .45s cubic-bezier(.4,0,.2,1)}
+/* LA BASCULE GARDE LE PIED EN BAS DE L'ECRAN. `translateY` est pose APRES la rotation,
+ * donc dans le repere retourne : son `+d` devient un `-d` sur le plateau, et le plateau
+ * etant lui-meme retourne, la piece redescend a l'ecran. Ecrire le decalage AVANT la
+ * rotation enverrait les pieces vers le haut de leur case une fois sur deux. Et les
+ * deux regles portent la MEME liste de fonctions (`rotate(0deg)` cote endroit) : deux
+ * listes differentes forcent le navigateur a interpoler des matrices, et la rotation
+ * part alors dans le sens qu'elle veut. */
+#ecPlateau.pivot .piece{transform:translate(-50%,-50%) rotate(180deg) translateY(var(--d))}
 
 /* LES DESTINATIONS. Un POINT sur une case vide, un ANNEAU sur une prise : la difference
  * se lit sans legende, et c'est la seule chose qu'on cherche avant de poser le doigt. */
-.vise{position:absolute;z-index:3;border-radius:50%;background:var(--vise);opacity:.8;
+.vise{position:absolute;z-index:20;border-radius:50%;background:var(--vise);opacity:.8;
   width:30%;height:30%;pointer-events:none}
 .vise.prise{background:transparent;border:5px solid var(--vise);width:86%;height:86%;opacity:.85}
 .vise.roque{background:var(--dernier)}
@@ -186,6 +205,12 @@ var $ = function (s) { return document.querySelector(s); };
  * ecrit pourquoi (les glyphes Unicode dependaient de la police de l'appareil, et le
  * « blanc » y etait un noir recolorie). Ici on ne fait que les poser. */
 var EC_VALEUR = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+/* L'ECHELLE DES PIECES, EN CASES : le roi fait 1,29 case de haut (0,92 x 1,4 — elles
+ * tenaient entierement dans leur case, et le plateau faisait maquette). Ce qui depasse
+ * monte sur la rangee du dessus ; `EC_DEBORD` dit de combien, pour qu'`ecTaille` garde
+ * la place au-dessus du plateau. */
+var EC_ECHELLE = 1.288;
+var EC_DEBORD = EC_ECHELLE - 0.5;
 var EC_NOMS = { blanc: 'Joueur 1 — blancs', noir: 'Joueur 2 — noirs' };
 var EC_MEM = 'pd_echecs';
 
@@ -230,14 +255,19 @@ var CASES = [];
  * change de forme a la poignee et qu'on ne connait ni sa largeur ni son rapport. */
 function ecTaille() {
   var a = $('#ecAire');
-  var t = Math.max(80, Math.min(a.clientWidth, a.clientHeight) - 2);
+  /* LA HAUTEUR DISPONIBLE N'EST PLUS CELLE DU PLATEAU SEUL. Les pieces debordent sur la
+   * rangee du dessus, donc la premiere rangee deborde du PLATEAU — des deux cotes,
+   * puisqu'il se retourne. On garde cette marge, sans quoi la couronne de la dame
+   * passerait sous le bandeau. */
+  var t = Math.max(80, Math.min(a.clientWidth, a.clientHeight / (1 + 2 * EC_DEBORD / 8)) - 2);
   var p = $('#ecPlateau');
   p.style.width = t + 'px'; p.style.height = t + 'px';
-  /* LA PLUS HAUTE PIECE (le roi) OCCUPE 86 % DE SA CASE, et tout le reste suit le meme
-   * facteur : c'est ce qui donne au jeu ses proportions — un pion plus petit qu'une
-   * tour, une tour plus petite qu'une dame. Mettre chaque sprite a 100 % de sa case les
-   * rendrait tous de la meme taille, et un pion aussi haut qu'un roi ne se lit plus. */
-  p.style.setProperty('--px', (t / 8 * 0.92 / EC_PIECE_HAUT) + 'px');
+  /* LA PLUS HAUTE PIECE (le roi) FAIT 1,29 CASE, et tout le reste suit le meme facteur :
+   * c'est ce qui donne au jeu ses proportions — un pion plus petit qu'une tour, une tour
+   * plus petite qu'une dame. Mettre chaque sprite a la taille de sa case les rendrait
+   * toutes identiques, et un pion aussi haut qu'un roi ne se lit plus. */
+  p.style.setProperty('--case', (t / 8) + 'px');
+  p.style.setProperty('--px', (t / 8 * EC_ECHELLE / EC_PIECE_HAUT) + 'px');
 }
 window.addEventListener('resize', ecTaille);
 window.addEventListener('orientationchange', ecTaille);
@@ -254,7 +284,14 @@ function ecDessine() {
     d.classList.toggle('sel', SEL === i);
     d.classList.toggle('dernier', !!DERNIER && (DERNIER.de === i || DERNIER.vers === i));
     d.classList.toggle('echec', ISSUE !== 'pat' && ecEnEchec(ETAT) && p === ecPiece('K', ETAT.trait));
-    if (p) d.appendChild(ecDessinePiece(p));
+    if (p) {
+      var sp = ecDessinePiece(p);
+      /* QUI PASSE DEVANT QUI. Une piece deborde sur la case du dessus : celle d'en bas
+       * doit donc la couvrir, et « en bas » change de sens a chaque bascule. L'ordre du
+       * document ne suffit pas — il mettrait la rangee 8 devant une fois sur deux. */
+      sp.style.zIndex = (pivot ? 7 - ecRang(i) : ecRang(i)) + 1;
+      d.appendChild(sp);
+    }
   }
   /* UNE MARQUE PAR CASE, ET NON PAR COUP. Une promotion donne QUATRE coups vers la meme
    * case : quatre points empiles, un peu plus opaques que les autres, pour une case qui
