@@ -1,0 +1,291 @@
+'use strict';
+/* L'ADVERSAIRE, ET L'OEIL QUI NOTE LES COUPS.
+ *
+ * Un seul fichier pour les deux, parce que c'est le MEME calcul : jouer, c'est chercher
+ * le meilleur coup ; noter un coup joue, c'est chercher le meilleur coup a sa place et
+ * comparer. Le debrief ne coute donc pas une deuxieme machine.
+ *
+ * AUCUN DOM ICI, comme dans `regles.js` : ce fichier tourne dans un Web Worker (donc
+ * sans `document`) et dans Node pour le banc. Ce qui s'y ecrit se prouve.
+ *
+ * CE QUI FAIT QU'UNE IA D'ECHECS JOUE MAL, dans l'ordre ou on se fait avoir :
+ *   — PAS DE QUIESCENCE. On s'arrete a profondeur fixe, parfois au milieu d'un echange :
+ *     le moteur « gagne » une dame qu'il rendra au coup suivant et construit tout son
+ *     plan dessus. C'est l'erreur qui fait qu'une recherche profonde joue comme un
+ *     debutant, et elle ne se voit pas dans les chiffres — seulement sur l'echiquier ;
+ *   — PAS D'ORDRE DE COUPS. L'elagage alpha-beta ne coupe que si le bon coup passe en
+ *     premier : sans tri, on explore dix fois plus de positions pour le meme resultat ;
+ *   — UNE PROFONDEUR FIXE. Une position ouverte a trois fois plus de coups qu'une
+ *     finale : la meme profondeur y coute dix fois plus longtemps. On cherche donc par
+ *     approfondissements successifs, borne par le TEMPS, et l'on garde le resultat de la
+ *     derniere profondeur TERMINEE ;
+ *   — AUCUN HASARD A L'OUVERTURE. Deterministe, elle rejoue la meme partie a
+ *     l'identique, on l'apprend par coeur, et le jeu meurt au troisieme soir.
+ */
+
+/* Les valeurs sont en CENTIEMES DE PION — l'unite de tout le fichier, y compris des
+ * seuils du debrief. Le roi vaut une montagne : il n'est jamais pris, mais la valeur
+ * sert aux echanges ou il apparait dans une variante. */
+var EC_IA_VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+
+/* LES TABLES DE POSITION, du point de vue des BLANCS et ecrites rangee 8 en premier —
+ * c'est a dire dans l'ordre des index de `regles.js`. Un cavalier au centre vaut mieux
+ * qu'un cavalier dans un coin, un pion avance vaut mieux qu'un pion au depart : sans
+ * elles, le moteur deplace ses pieces au hasard tant que rien n'est a prendre.
+ * Pour une piece noire, on lit la table a la case MIROIR (`i ^ 56`). */
+var EC_IA_TAB = {
+  P: [0, 0, 0, 0, 0, 0, 0, 0,
+      50, 50, 50, 50, 50, 50, 50, 50,
+      10, 10, 20, 30, 30, 20, 10, 10,
+      5, 5, 10, 25, 25, 10, 5, 5,
+      0, 0, 0, 20, 20, 0, 0, 0,
+      5, -5, -10, 0, 0, -10, -5, 5,
+      5, 10, 10, -20, -20, 10, 10, 5,
+      0, 0, 0, 0, 0, 0, 0, 0],
+  N: [-50, -40, -30, -30, -30, -30, -40, -50,
+      -40, -20, 0, 0, 0, 0, -20, -40,
+      -30, 0, 10, 15, 15, 10, 0, -30,
+      -30, 5, 15, 20, 20, 15, 5, -30,
+      -30, 0, 15, 20, 20, 15, 0, -30,
+      -30, 5, 10, 15, 15, 10, 5, -30,
+      -40, -20, 0, 5, 5, 0, -20, -40,
+      -50, -40, -30, -30, -30, -30, -40, -50],
+  B: [-20, -10, -10, -10, -10, -10, -10, -20,
+      -10, 0, 0, 0, 0, 0, 0, -10,
+      -10, 0, 5, 10, 10, 5, 0, -10,
+      -10, 5, 5, 10, 10, 5, 5, -10,
+      -10, 0, 10, 10, 10, 10, 0, -10,
+      -10, 10, 10, 10, 10, 10, 10, -10,
+      -10, 5, 0, 0, 0, 0, 5, -10,
+      -20, -10, -10, -10, -10, -10, -10, -20],
+  R: [0, 0, 0, 0, 0, 0, 0, 0,
+      5, 10, 10, 10, 10, 10, 10, 5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      0, 0, 0, 5, 5, 0, 0, 0],
+  Q: [-20, -10, -10, -5, -5, -10, -10, -20,
+      -10, 0, 0, 0, 0, 0, 0, -10,
+      -10, 0, 5, 5, 5, 5, 0, -10,
+      -5, 0, 5, 5, 5, 5, 0, -5,
+      0, 0, 5, 5, 5, 5, 0, -5,
+      -10, 5, 5, 5, 5, 5, 0, -10,
+      -10, 0, 5, 0, 0, 0, 0, -10,
+      -20, -10, -10, -5, -5, -10, -10, -20],
+  /* DEUX TABLES POUR LE ROI, et c'est la seule piece qui en demande deux : au milieu de
+   * la partie il se cache derriere ses pions, en finale il doit MARCHER vers le centre —
+   * un roi reste au coin ne gagne pas une finale de pions gagnee. */
+  K: [-30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -20, -30, -30, -40, -40, -30, -30, -20,
+      -10, -20, -20, -20, -20, -20, -20, -10,
+      20, 20, 0, 0, 0, 0, 20, 20,
+      20, 30, 10, 0, 0, 10, 30, 20],
+  Kfin: [-50, -40, -30, -20, -20, -30, -40, -50,
+      -30, -20, -10, 0, 0, -10, -20, -30,
+      -30, -10, 20, 30, 30, 20, -10, -30,
+      -30, -10, 30, 40, 40, 30, -10, -30,
+      -30, -10, 30, 40, 40, 30, -10, -30,
+      -30, -10, 20, 30, 30, 20, -10, -30,
+      -30, -30, 0, 0, 0, 0, -30, -30,
+      -50, -30, -30, -30, -30, -30, -30, -50],
+};
+
+var EC_IA_MAT = 100000;      // un mat, moins le nombre de coups pour y arriver
+var EC_IA_INF = 1000000;
+
+/* L'EVALUATION, TOUJOURS DU POINT DE VUE DES BLANCS. Positif = les blancs sont mieux.
+ * C'est la convention de tout le fichier et du debrief : un seul sens evite les
+ * inversions de signe, qui sont ici le bug le plus cher a trouver. */
+function ecIaEval(e) {
+  var s = 0, k, p, t, grosses = 0;
+  for (k = 0; k < 64; k++) {
+    p = e.plateau[k];
+    if (!p || p.toUpperCase() === 'K' || p.toUpperCase() === 'P') continue;
+    grosses += EC_IA_VAL[p.toUpperCase()];
+  }
+  var finale = grosses < 2600;      // il reste moins que deux tours + deux fous par camp
+  for (k = 0; k < 64; k++) {
+    p = e.plateau[k];
+    if (!p) continue;
+    t = p.toUpperCase();
+    var blanc = p < 'a';
+    var tab = EC_IA_TAB[t === 'K' && finale ? 'Kfin' : t];
+    var pos = tab[blanc ? k : k ^ 56];
+    s += (blanc ? 1 : -1) * (EC_IA_VAL[t] + pos);
+  }
+  return s;
+}
+
+/* L'ORDRE DES COUPS — c'est lui qui fait tout le travail de l'elagage. Une prise se
+ * juge a la piece PRISE d'abord (prendre une dame avec un pion est presque toujours le
+ * bon coup a essayer en premier), la piece qui prend ensuite. */
+function ecIaTri(e, coups, dabord) {
+  var cle = {};
+  for (var k = 0; k < coups.length; k++) {
+    var c = coups[k], v = 0;
+    if (dabord && c.de === dabord.de && c.vers === dabord.vers && c.promo === dabord.promo) v = 1e6;
+    else {
+      if (c.prise) v = 10 * EC_IA_VAL[c.prise.toUpperCase()] - EC_IA_VAL[e.plateau[c.de].toUpperCase()];
+      if (c.promo) v += EC_IA_VAL[c.promo] * 8;
+    }
+    cle[k] = v;
+  }
+  var ordre = coups.map(function (c, i) { return i; });
+  ordre.sort(function (a, b) { return cle[b] - cle[a]; });
+  return ordre.map(function (i) { return coups[i]; });
+}
+
+/* LA QUIESCENCE : on ne s'arrete JAMAIS au milieu d'un echange. Arrive au bout de la
+ * profondeur, on continue tant qu'il reste des PRISES, et on s'arrete sur une position
+ * calme. `debout` (stand pat) est l'evaluation de la position telle quelle : on ne force
+ * personne a prendre, un camp a toujours le droit de ne rien faire. */
+/* LES PRISES SEULES, ET SANS PASSER PAR `ecCoups`. La quiescence represente la grosse
+ * moitie des positions visitees : lui faire generer TOUS les coups legaux pour n'en
+ * garder que les prises coutait huit fois le prix: `ecCoups` verifie la legalite de
+ * chaque coup tranquille (un clone de plateau chacun) avant qu'on les jette. On genere
+ * donc les pseudo-coups, on garde les prises, et on ne verifie la legalite que de
+ * celles-la. */
+function ecIaPrises(e) {
+  var tous = ecPseudo(e), out = [];
+  for (var k = 0; k < tous.length; k++) {
+    var c = tous[k];
+    if (!c.prise && !c.promo) continue;
+    if (!ecEnEchec(ecJoue(e, c), e.trait)) out.push(c);
+  }
+  return out;
+}
+
+function ecIaCalme(e, alpha, beta, ctx) {
+  ctx.noeuds++;
+  var sens = e.trait === 'blanc' ? 1 : -1;
+  var debout = sens * ecIaEval(e);
+  if (debout >= beta) return beta;
+  if (debout > alpha) alpha = debout;
+  var prises = ecIaTri(e, ecIaPrises(e), null);
+  for (var j = 0; j < prises.length; j++) {
+    var v = -ecIaCalme(ecJoue(e, prises[j]), -beta, -alpha, ctx);
+    if (v >= beta) return beta;
+    if (v > alpha) alpha = v;
+  }
+  return alpha;
+}
+
+function ecIaCherche(e, prof, alpha, beta, ctx, ply) {
+  if ((ctx.noeuds & 1023) === 0 && Date.now() > ctx.fin) { ctx.coupe = true; return 0; }
+  ctx.noeuds++;
+  var coups = ecCoups(e);
+  if (!coups.length) {
+    /* MAT OU PAT, et la nuance vaut la partie : un mat est la pire chose qui puisse
+     * arriver, un pat vaut exactement zero. Le mat est minore par la PROFONDEUR, sans
+     * quoi le moteur, trouvant plusieurs mats, choisit au hasard celui en six coups. */
+    return ecEnEchec(e) ? -(EC_IA_MAT - ply) : 0;
+  }
+  /* LA NULLE PAR REPETITION N'EST PAS CONNUE DE LA RECHERCHE : elle demanderait la
+   * liste des positions jouees. Le compteur des 50 coups, lui, est dans la position. */
+  if (e.demi >= 100) return 0;
+  if (prof <= 0) return ecIaCalme(e, alpha, beta, ctx);
+  coups = ecIaTri(e, coups, ply === 0 ? ctx.pv : null);
+  for (var k = 0; k < coups.length; k++) {
+    var v = -ecIaCherche(ecJoue(e, coups[k]), prof - 1, -beta, -alpha, ctx, ply + 1);
+    if (ctx.coupe) return 0;
+    if (v >= beta) return beta;
+    if (v > alpha) { alpha = v; if (ply === 0) ctx.meilleur = coups[k]; }
+  }
+  return alpha;
+}
+
+/* CHERCHER UN COUP — borne par le TEMPS, et non par la profondeur.
+ *
+ * `ms` est un budget, pas une promesse : on lance des profondeurs successives et on
+ * garde la derniere TERMINEE. Une profondeur interrompue en cours de route est jetee —
+ * son « meilleur coup » n'a ete compare qu'aux premiers coups de la liste.
+ */
+function ecIaCoup(e, ms, alea, profMax) {
+  var ctx = { fin: Date.now() + (ms || 500), noeuds: 0, coupe: false, meilleur: null, pv: null };
+  var coups = ecCoups(e);
+  if (!coups.length) return { coup: null, score: 0, prof: 0, noeuds: 0 };
+  var garde = coups[0], score = 0, prof = 0;
+  /* LA PROFONDEUR SE BRIDE AUSSI, et c'est ce qui fait les NIVEAUX. Brider par le temps
+   * seul ne donne pas un adversaire plus faible, il donne le meme adversaire sur une
+   * machine plus lente — et sur un telephone recent il reste trop fort. Deux plis, c'est
+   * un joueur qui voit la riposte immediate et rien de plus : exactement le debutant
+   * qu'on veut en face au niveau le plus bas. */
+  for (var d = 1; d <= (profMax || 24); d++) {
+    ctx.meilleur = null;
+    var v = ecIaCherche(e, d, -EC_IA_INF, EC_IA_INF, ctx, 0);
+    if (ctx.coupe) break;
+    if (ctx.meilleur) { garde = ctx.meilleur; ctx.pv = ctx.meilleur; }
+    score = v; prof = d;
+    if (Math.abs(v) > EC_IA_MAT - 100) break;     // mat trouve : inutile de creuser
+    if (Date.now() > ctx.fin) break;
+  }
+  /* LE HASARD DES PREMIERS COUPS. Au-dela du troisieme coup, plus rien n'est tire au
+   * sort : on ne joue pas un coup moins bon « pour varier » dans une vraie position. */
+  if (alea && e.coup <= 3) {
+    var proches = [];
+    for (var k = 0; k < coups.length; k++) {
+      var apres = -ecIaCalme(ecJoue(e, coups[k]), -EC_IA_INF, EC_IA_INF,
+        { noeuds: 0, fin: Date.now() + 50, coupe: false });
+      if (apres >= score - 35) proches.push(coups[k]);
+    }
+    if (proches.length) garde = proches[Math.floor(Math.random() * proches.length)];
+  }
+  return { coup: garde, score: score, prof: prof, noeuds: ctx.noeuds };
+}
+
+/* ANALYSER UNE POSITION : le meme calcul, sans hasard, et c'est le SCORE qui interesse
+ * le debrief autant que le coup. Il est rendu du point de vue des BLANCS (la convention
+ * du fichier), alors que la recherche travaille du point de vue du trait. */
+function ecIaAnalyse(e, ms) {
+  var r = ecIaCoup(e, ms || 300, false, 0);
+  return {
+    coup: r.coup, prof: r.prof, noeuds: r.noeuds,
+    score: (e.trait === 'blanc' ? 1 : -1) * r.score,
+  };
+}
+
+/* LA NOTE D'UN COUP. `perte` est en centiemes de pion, du point de vue de CELUI QUI A
+ * JOUE : la difference entre ce que valait la position avant son coup et ce qu'elle vaut
+ * apres. Les seuils sont ceux qu'on lit partout, et ils ont une logique : un demi-pion
+ * perdu est une imprecision, un pion et demi une erreur, trois pions une piece donnee.
+ *
+ * `memeCoup` passe avant tout le reste : si c'est exactement le coup que le moteur avait
+ * choisi, la perte est nulle par construction et dire « excellent » serait tiede. */
+function ecIaClasse(perte, memeCoup) {
+  if (memeCoup) return 'meilleur';
+  if (perte < 20) return 'excellent';
+  if (perte < 50) return 'bon';
+  if (perte < 120) return 'imprecision';
+  if (perte < 300) return 'erreur';
+  return 'gaffe';
+}
+
+/* LES TROIS NIVEAUX, et ce qu'ils valent vraiment : deux plis ne voient que la riposte
+ * immediate (il pend ses pieces des que la menace est en deux temps), quatre plis
+ * punissent toutes les fautes grossieres, six plis gagnent contre la plupart des
+ * joueurs du dimanche. Le temps est un plafond, pas une duree : en finale, la recherche
+ * finit avant. */
+var EC_IA_NIVEAUX = {
+  facile: { ms: 200, prof: 2, alea: true },
+  normal: { ms: 700, prof: 4, alea: true },
+  fort: { ms: 2500, prof: 6, alea: false },
+};
+
+var EC_IA_MOTS = {
+  meilleur: 'le meilleur coup', excellent: 'excellent', bon: 'bon',
+  imprecision: 'imprécision', erreur: 'erreur', gaffe: 'gaffe',
+};
+
+if (typeof module === 'object' && module.exports) {
+  module.exports = {
+    ecIaEval: ecIaEval, ecIaCoup: ecIaCoup, ecIaAnalyse: ecIaAnalyse,
+    ecIaClasse: ecIaClasse, ecIaCalme: ecIaCalme, EC_IA_MAT: EC_IA_MAT,
+    EC_IA_NIVEAUX: EC_IA_NIVEAUX,
+    EC_IA_MOTS: EC_IA_MOTS, EC_IA_VAL: EC_IA_VAL,
+  };
+}

@@ -5233,7 +5233,13 @@ function brancheShowdown(server) {
     const q = chemin.indexOf('?');
     const requete = q < 0 ? '' : chemin.slice(q + 1);
     if (q >= 0) chemin = chemin.slice(0, q);
-    if (chemin !== PS_CHEMIN) { socket.destroy(); return; }
+    /* ON NE TUE PLUS CE QUI N'EST PAS A NOUS. Node appelle TOUS les ecouteurs
+     * `upgrade` : ce `destroy()` coupait la poignee de main du relais `/vm/ws/`
+     * quelques microsecondes apres qu'il l'avait acceptee, et la websocket mourait
+     * sans un mot cote page. Chacun ignore ce qui ne le regarde pas ; c'est
+     * `brancheReste` qui ferme ce dont personne n'a voulu. */
+    if (chemin !== PS_CHEMIN) return;
+    socket.__pdPris = true;        // c'est a nous : `brancheReste` ne le fermera pas
     // le token, s'il y en a un : une mise a niveau n'est pas une requete ordinaire,
     // elle ne passe pas par `handle` et son controle d'acces
     if (TOKEN) {
@@ -5261,6 +5267,82 @@ function brancheShowdown(server) {
     socket.on('error', () => amont.destroy());
     socket.on('close', () => amont.destroy());
     amont.on('close', () => socket.destroy());
+  });
+}
+
+/**
+ * LES WEBSOCKETS DE LA PAGE LANCEE — `/vm/ws/<hote>/<chemin>`.
+ *
+ * Un jeu multijoueur parle en socket, et une `ws://localhost:3000` depuis une page
+ * `https` est refusee deux fois, pour les deux memes raisons que le reste (le
+ * `localhost` de l'iPad, le contenu mixte). On relaie donc la poignee de main telle
+ * quelle : les en-tetes de mise a niveau sont recopies mot pour mot — c'est tout ce
+ * qu'il y a a faire, le protocole ne nous concerne plus une fois les deux bouts
+ * raccordes.
+ *
+ * `net.connect` et non un client websocket : il n'y a rien a comprendre dans ce qui
+ * passe, et un client ajouterait une dependance pour recopier des octets.
+ */
+function brancheVm(server) {
+  const net = require('net');
+  server.on('upgrade', (req, socket, head) => {
+    let chemin = String(req.url || '');
+    const q = chemin.indexOf('?');
+    const requete = q < 0 ? '' : chemin.slice(q + 1);
+    if (q >= 0) chemin = chemin.slice(0, q);
+    if (!chemin.startsWith('/vm/ws/')) return;
+    socket.__pdPris = true;        // c'est a nous : `brancheReste` ne le fermera pas
+    if (TOKEN) {
+      const t = new URLSearchParams(requete).get('token');
+      if (t !== TOKEN) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return; }
+    }
+    const suite = chemin.slice('/vm/ws/'.length);
+    const hote = suite.split('/')[0] || '';
+    const sous = suite.slice(hote.length) || '/';
+    let cible;
+    try { cible = new URL('http://' + hote); } catch { socket.destroy(); return; }
+    if (!linkPrive(cible.hostname)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+    const port = Number(cible.port || 80);
+    const amont = net.connect(port, cible.hostname === 'localhost' ? '127.0.0.1' : cible.hostname, () => {
+      // La requete est RECOPIEE : meme chemin cote amont (sans notre prefixe), memes
+      // en-tetes, seul `host` change. Le `Sec-WebSocket-Key` doit passer intact, c'est
+      // lui que le serveur signe dans sa reponse.
+      let tete = `GET ${sous}${requete ? '?' + requete.replace(/(^|&)token=[^&]*/g, '').replace(/^&/, '') : ''} HTTP/1.1\r\n`;
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (k === 'host') continue;
+        tete += `${k}: ${Array.isArray(v) ? v.join(', ') : v}\r\n`;
+      }
+      tete += `host: ${hote}\r\n\r\n`;
+      amont.write(tete);
+      if (head && head.length) amont.write(head);
+      socket.pipe(amont);
+      amont.pipe(socket);
+    });
+    amont.on('error', (e) => {
+      log(`relais vm : ${hote} injoignable (${e.code || e.message})`);
+      try { socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch {}
+    });
+    socket.on('error', () => amont.destroy());
+    socket.on('close', () => amont.destroy());
+    amont.on('close', () => socket.destroy());
+  });
+}
+
+/**
+ * CE DONT PERSONNE N'A VOULU. Les deux relais ci-dessus ignorent ce qui ne leur
+ * appartient pas — c'est la seule facon de faire cohabiter deux ecouteurs `upgrade`,
+ * Node les appelant tous. Quelqu'un doit donc fermer la porte a la fin, sinon une
+ * mise a niveau vers un chemin inconnu laisse une prise ouverte pour toujours.
+ *
+ * Pose EN DERNIER : Node appelle les ecouteurs d'un evenement dans l'ordre ou ils ont
+ * ete poses, et de facon SYNCHRONE. Celui qui prend la prise la marque
+ * (`socket.__pdPris`) au moment ou il reconnait son chemin — pas au moment ou la
+ * liaison aboutit, qui vient bien plus tard : on ne peut pas attendre une connexion
+ * sortante pour decider si quelqu'un a repondu present.
+ */
+function brancheReste(server) {
+  server.on('upgrade', (req, socket) => {
+    if (!socket.__pdPris) socket.destroy();
   });
 }
 
@@ -5790,6 +5872,107 @@ const JEU_TYPES = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
 };
+
+/* =========================================================================
+ * LE RELAIS `/vm/` — la page lancee voit le `localhost` DE LA VM
+ * =========================================================================
+ *
+ * Une page de l'atelier qui appelle `http://localhost:3000` echouait deux fois, et
+ * aucune des deux ne se corrige dans la page : le `localhost` de l'iPad est celui de
+ * l'iPad, et une requete `http` partie d'une page `https` est refusee par le navigateur
+ * (contenu mixte). Resultat, un serveur Express lance sur la VM etait INVISIBLE de la
+ * seule fenetre depuis laquelle on voulait le voir.
+ *
+ * `/vm/<schema>/<hote>/<chemin>` va donc frapper a la porte DEPUIS LA VM et ressert la
+ * reponse sous notre origine. Trois differences avec `/api/local/`, qui fait un travail
+ * voisin pour la colonne navigateur et qu'on ne touche pas :
+ *
+ *   — TOUTES LES METHODES, et le corps avec. La colonne ne fait qu'afficher ; ici la
+ *     page JOUE, elle poste. Un relais en lecture seule transforme chaque action en
+ *     405 et l'on cherche le bug dans le jeu ;
+ *   — le pont est INJECTE dans la page (`/page-pont.js`) plutot que les adresses
+ *     seulement reecrites : une adresse fabriquee a l'execution (`'http://localhost:'
+ *     + port`, un `io()` de socket.io) n'apparait nulle part dans le HTML ;
+ *   — les WEBSOCKETS passent (`/vm/ws/<hote>/<chemin>`, via `upgrade`). Un jeu
+ *     multijoueur sans socket n'est pas un jeu multijoueur.
+ *
+ * MEME BARRIERE QUE LE RESTE : `linkPrive` n'accepte que les adresses locales. Ce n'est
+ * pas un relais vers Internet, et ce n'en sera jamais un — l'URL de l'app est sans
+ * jeton.
+ */
+const VM_PREFIXE = '/vm/';
+
+/** Decoupe `/vm/http/localhost:3000/api/etat` en ses trois morceaux. */
+function vmCible(p) {
+  const reste = p.slice(VM_PREFIXE.length);
+  const coupe = reste.indexOf('/');
+  if (coupe < 1) return null;
+  const scheme = reste.slice(0, coupe);
+  const suite = reste.slice(coupe + 1);
+  if (scheme !== 'http' && scheme !== 'https') return null;
+  const hote = suite.split('/')[0] || '';
+  if (!hote) return null;
+  return { scheme, hote, chemin: suite.slice(hote.length) || '/' };
+}
+
+/**
+ * Le pont, pose EN TETE de la page. Avant tout autre script : il doit avoir remplace
+ * `fetch` et `WebSocket` quand le premier script de la page s'execute, sinon le premier
+ * appel — souvent celui qui charge l'etat de depart — part sans lui.
+ *
+ * `<head>` n'est pas garanti : un fichier d'essai commence souvent par `<h1>`. On se
+ * rabat alors sur le tout debut du document, apres un eventuel `<!doctype>`.
+ */
+function vmInjecte(html) {
+  const s = String(html);
+  const balise = '<script src="' + localTok('/page-pont.js') + '"></script>';
+  if (/__pdPont/.test(s)) return s;                       // deja pose
+  const tete = /<head[^>]*>/i.exec(s);
+  if (tete) return s.slice(0, tete.index + tete[0].length) + balise + s.slice(tete.index + tete[0].length);
+  const doc = /<!doctype[^>]*>/i.exec(s);
+  if (doc) return s.slice(0, doc.index + doc[0].length) + balise + s.slice(doc.index + doc[0].length);
+  return balise + s;
+}
+
+// `http://localhost:3000`, `https://127.0.0.1:8080`, `http://0.0.0.0:5173` — ce qui
+// designe la machine elle-meme, avec ou sans port.
+const VM_ABSOLUE = /\bhttps?:\/\/(?:localhost|0\.0\.0\.0|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?/gi;
+
+/**
+ * Reecrire ce que le serveur VOIT. Le pont injecte s'occupe de ce qui est calcule a
+ * l'execution ; ici on reprend ce qui est ECRIT — attributs, et texte des scripts en
+ * ligne, ou une adresse en dur ne passe par aucune de nos enveloppes avant d'etre
+ * posee dans un `<img>`.
+ *
+ * `base` est la racine de CETTE page : `/page` quand on sert un fichier du disque (une
+ * adresse a la racine designe alors le dossier, comme le ferait `express.static`), et
+ * `/vm/<schema>/<hote>` quand elle vient d'un vrai serveur.
+ *
+ * L'ORDRE COMPTE, et c'est le piege deja paye par `localReecrit` : les adresses A LA
+ * RACINE d'abord, les absolues ENSUITE. L'inverse prefixe deux fois — une absolue
+ * devenue `/vm/http/localhost:3000/x` se fait aussitot reprendre par la regle de la
+ * racine.
+ */
+function vmReecrit(html, base) {
+  const vers = (m) => {
+    try {
+      const u = new URL(m + '/');
+      return '/vm/' + u.protocol.replace(':', '') + '/' + u.host;
+    } catch { return m; }
+  };
+  return String(html)
+    .replace(/\b(href|src|action|poster|data-src)=(["'])\/(?!\/)/gi, (m, a, q) => a + '=' + q + base + '/')
+    .replace(/\bsrcset=(["'])([^"']*)\1/gi, (m, q, v) => 'srcset=' + q
+      + v.split(',').map((x) => x.replace(/^(\s*)\/(?!\/)/, '$1' + base + '/')).join(',') + q)
+    .replace(VM_ABSOLUE, vers);
+}
+
+/** Les en-tetes qu'on ne repasse pas : elles parlent du voyage, pas du contenu — et
+ *  les deux premieres interdiraient precisement le cadre dans lequel on affiche. */
+const VM_TETES_MUETTES = new Set(['x-frame-options', 'content-security-policy',
+  'content-security-policy-report-only', 'strict-transport-security',
+  'content-encoding', 'content-length', 'transfer-encoding', 'connection',
+  'keep-alive', 'upgrade']);
 
 async function handle(req, res, url) {
   const p = url.pathname;
@@ -7148,12 +7331,112 @@ async function handle(req, res, url) {
     let st = null;
     try { st = fs.statSync(f); } catch {}
     if (!st || !st.isFile()) return send(res, 404, { error: 'piece absente' });
+    const type = PAGE_TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream';
+    // Le fichier est en train d'etre ECRIT : c'est tout l'interet de RUN. Un cache,
+    // meme d'une minute, montrerait la version d'avant la correction.
+    const entete = { 'content-type': type, 'cache-control': 'no-store' };
+    // LE HTML RECOIT LE PONT. Sans lui, la page voit le `localhost` de l'iPad — c'est
+    // a dire rien — la ou l'on veut qu'elle voie celui de la VM.
+    if (/text\/html/.test(type)) {
+      const html = vmInjecte(vmReecrit(fs.readFileSync(f, 'utf8'), '/page'));
+      return send(res, 200, html, entete);
+    }
+    return send(res, 200, fs.readFileSync(f), entete);
+  }
+
+  // Le pont, servi a part : c'est lui que `vmInjecte` pose en tete de chaque page
+  // relayee. Sans cache — il change avec le reste de nos sources.
+  if (req.method === 'GET' && p === '/page-pont.js') {
+    const f = path.join(SKILL_DIR, 'public', 'page-pont.js');
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'pont absent' });
     return send(res, 200, fs.readFileSync(f), {
-      'content-type': PAGE_TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream',
-      // Le fichier est en train d'etre ECRIT : c'est tout l'interet de RUN. Un cache,
-      // meme d'une minute, montrerait la version d'avant la correction.
-      'cache-control': 'no-store',
+      'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache',
     });
+  }
+
+  /**
+   * LE RELAIS `/vm/` : ce que la page demande a `localhost`, on va le chercher d'ici.
+   *
+   * Toutes les methodes, le corps transmis tel quel, la reponse rendue telle quelle —
+   * sauf le HTML, dans lequel on repose le pont et on reecrit ce qui est ecrit. C'est
+   * ce qui fait qu'un lien vers une autre page du serveur de dev reste DANS le relais
+   * au lieu de ramener le telephone chez lui.
+   */
+  if (p.startsWith(VM_PREFIXE)) {
+    // `/vm/ws/…` n'existe que pour la mise a niveau websocket (voir `brancheVm`). Y
+    // arriver en requete ordinaire veut dire que la poignee de main a echoue : le dire.
+    if (p.startsWith('/vm/ws/')) return send(res, 400, { error: 'ce chemin est une websocket' });
+    const c = vmCible(p);
+    if (!c) return send(res, 400, { error: 'adresse de relais invalide' });
+    let cible;
+    try { cible = new URL(c.scheme + '://' + c.hote + c.chemin + (url.search || '')); }
+    catch { return send(res, 400, { error: 'adresse invalide' }); }
+    if (!linkPrive(cible.hostname)) return send(res, 403, { error: 'le relais ne sert que le local' });
+    const base = '/vm/' + c.scheme + '/' + c.hote;
+    const mod = c.scheme === 'https' ? https : http;
+    // On recopie les en-tetes de la page, sauf celles qui parlent de NOTRE voyage.
+    // `accept-encoding: identity` : on doit pouvoir relire le HTML pour y poser le
+    // pont, et un flux gzip tronque ne se relit pas (voir `linkTexte`).
+    const tetes = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      const n = k.toLowerCase();
+      if (n === 'host' || n === 'connection' || n === 'upgrade' || n === 'accept-encoding') continue;
+      if (n === 'cookie' || n === 'authorization') { tetes[n] = v; continue; }
+      tetes[n] = v;
+    }
+    tetes.host = cible.host;
+    tetes['accept-encoding'] = 'identity';
+    const amont = mod.request(cible, {
+      method: req.method,
+      rejectUnauthorized: false,          // un serveur de dev signe lui-meme son certificat
+      headers: tetes,
+      timeout: 30000,
+    }, (r) => {
+      const sortantes = {};
+      for (const [k, v] of Object.entries(r.headers)) {
+        if (!VM_TETES_MUETTES.has(k.toLowerCase())) sortantes[k] = v;
+      }
+      sortantes['cache-control'] = 'no-store';
+      // Une redirection doit rester DANS le relais, sinon le telephone repart chez lui.
+      const loc = r.headers.location;
+      if (r.statusCode >= 300 && r.statusCode < 400 && loc) {
+        r.resume();
+        let vers = null;
+        try { vers = new URL(loc, cible); } catch {}
+        if (vers && linkPrive(vers.hostname)) {
+          sortantes.location = localTok('/vm/' + vers.protocol.replace(':', '') + '/'
+            + vers.host + vers.pathname + vers.search);
+        }
+        res.writeHead(r.statusCode, sortantes);
+        return res.end();
+      }
+      if (!/text\/html/i.test(String(r.headers['content-type'] || ''))) {
+        res.writeHead(r.statusCode || 200, sortantes);
+        return r.pipe(res);
+      }
+      const bouts = [];
+      let taille = 0;
+      r.on('data', (ch) => { taille += ch.length; if (taille <= 8e6) bouts.push(ch); });
+      r.on('end', () => {
+        const html = vmInjecte(vmReecrit(Buffer.concat(bouts).toString('utf8'), base));
+        res.writeHead(r.statusCode || 200, { ...sortantes, 'content-type': 'text/html; charset=utf-8' });
+        res.end(html);
+      });
+      r.on('error', () => { try { res.end(); } catch {} });
+    });
+    amont.on('timeout', () => amont.destroy());
+    // LE CAS LE PLUS FREQUENT, DE LOIN : le serveur de dev n'est pas lance. Le dire en
+    // clair — une page qui attend une reponse qui ne viendra jamais ressemble a un bug
+    // du jeu, et c'est la qu'on perd l'heure.
+    amont.on('error', (e) => {
+      const code = String(e.code || e.message);
+      const quoi = code === 'ECONNREFUSED'
+        ? 'rien n ecoute sur ' + cible.host + ' — ton serveur est-il lance ?' : code;
+      try { send(res, 502, { error: quoi }); } catch {}
+    });
+    if (req.method === 'GET' || req.method === 'HEAD') amont.end();
+    else req.pipe(amont);
+    return;
   }
 
   /* ------------------------------------------------------------------ SHOWDOWN */
@@ -8636,6 +8919,8 @@ function main() {
   }
 
   brancheShowdown(server);       // wss://<hote>:8787/api/ps → le simulateur, en local
+  brancheVm(server);             // wss://<hote>:8787/vm/ws/… → le localhost de la VM
+  brancheReste(server);          // ... et on ferme ce dont personne n'a voulu
 
   server.listen(PORT, '0.0.0.0', () => {
     const url = `${scheme}://${host}:${PORT}/` + (TOKEN ? `?token=${TOKEN}` : '');
