@@ -134,7 +134,9 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   dans un cadre cache continue de tourner, exactement comme pour le donjon a deux.
 
 - **LES ECHECS SE JOUENT A DEUX SUR LE MEME ECRAN** (`public/jeu/echecs/`, octobre
-  2026), et c'est le premier jeu du rayon qui ne demande ni cartouche, ni reseau, ni
+  2026) — et ce n'est que le premier des trois modes prevus : le mode IA avec debrief et
+  le tournoi a quatre appareils sont decrits dans **[`docs/echecs.md`](echecs.md)**, a
+  lire avant d'y toucher, et c'est le premier jeu du rayon qui ne demande ni cartouche, ni reseau, ni
   deuxieme appareil : une tablette posee entre deux joueurs. Quatre choses a savoir.
   - **ON TAPE SA PIECE, ON LIT SES COUPS.** Pas de case de depart a nommer : taper une
     piece allume ses destinations legales — un point sur une case vide, un anneau sur une
