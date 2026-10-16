@@ -305,7 +305,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 4);
+    el('rliste').children.length === 5);
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -316,6 +316,29 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... ni Showdown, ni Virages, ni cartouche d histoire a part',
     el('rliste').children.map((c) => c.id).join(' · '),
     !el('rliste').children.some((c) => /romShowdown|romVirages|romDonjonHistoire/.test(c.id || '')));
+  /* LES ECHECS FERMENT LE RAYON, ET ILS Y SONT TOUJOURS (16 octobre 2026). C'est le seul
+   * jeu du rayon qui se joue A DEUX DANS LA MEME PIECE : on ne le lance pas parce qu'on
+   * l'avait prevu, on le lance parce que quelqu'un vient de s'asseoir en face. Il ne
+   * depend donc pas d'un champ de recherche, contrairement a Virages et a Showdown —
+   * c'est tout ce que ce controle garde. */
+  ok('... et les Echecs ferment le rayon, sans rien a chercher',
+    (el('rliste').children[4] || {}).id, (el('rliste').children[4] || {}).id === 'romEchecs');
+  ok('... son cadre est vide a la fermeture, comme les autres',
+    /\$\('#echCadre'\)\.src = 'about:blank';/.test(html),
+    /\$\('#echCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#echFerme'\)\.onclick = echFerme;/.test(html)
+      && /\$\('#echCadre'\)\.src = '\/jeu\/echecs\/';/.test(html));
+  /* ET LES REGLES NE SONT PAS DANS LA PAGE. Le jeu se joue au doigt sur un plateau de
+   * 150 px : si cette page connaissait un rang de promotion ou une condition de roque,
+   * rien ne pourrait prouver ces regles — `test/echecs.js` le fait en comptant les coups
+   * (perft) sur les positions de reference, et il ne peut le faire que parce que le
+   * moteur vit dans `public/jeu/echecs/regles.js`, sans une ligne de DOM. */
+  {
+    const moteur = fs.readFileSync(path.join(__dirname, '..', 'public', 'jeu', 'echecs', 'regles.js'), 'utf8');
+    ok('le moteur d echecs ne touche jamais au document',
+      (moteur.match(/document|window|localStorage/g) || []).join(' ') || 'rien',
+      !/document|window|localStorage/.test(moteur));
+  }
   /* ET LA CARTOUCHE PORTE LES DEUX PROGRESSIONS. C'est ce qui remplace la seconde
    * cartouche : on lit ou l'on en est de l'histoire ET le palier, sur la meme ligne,
    * avant d'entrer. */
@@ -371,9 +394,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       trois.split('\n').length === 3 && /\?j=1/.test(trois) && /\?j=2/.test(trois)
         && /\?j=3/.test(trois) && /Goinfrex/.test(trois));
   }
-  // VIRAGES est le seul du rayon qui ne soit pas un Pokemon : il se range apres eux,
-  // et il s'ouvre dans un cadre a nous — pas de cartouche a poser, rien a telecharger.
-  ok('... et Virages ferme le rayon', (el('rliste').children[6] || {}).id, 'romVirages');
+  // VIRAGES n'est PLUS pose dans le rayon (sa fonction est intacte, une ligne la
+  // ramene) : on ne verifie donc que son cadre, qui doit etre vide a la fermeture.
+
   ok('... son cadre est vide a la fermeture, sinon la boucle de rendu tourne encore',
     /\$\('#vgCadre'\)\.src = 'about:blank';/.test(html),
     /\$\('#vgCadre'\)\.src = 'about:blank';/.test(html)
