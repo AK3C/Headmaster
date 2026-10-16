@@ -49,9 +49,33 @@ function verifieControles() {
   return null;
 }
 
-const faute = verifieControles();
+/**
+ * LA BALISE DOIT ETRE VIVANTE DANS LES TROIS PAGES.
+ *
+ * Vecu le 16 octobre 2026 : posee automatiquement « avant le premier `<script>` », elle
+ * a atterri dans `notes.html` AU MILIEU D'UN COMMENTAIRE — la premiere occurrence du
+ * mot y etait du texte explicatif. La page se chargeait sans rien dire, l'arc ne
+ * marchait simplement pas dans le carnet, et aucun controle ne pouvait le voir : le
+ * banc ne charge que la page mere. Un `grep` ne suffit donc pas, il faut verifier que
+ * l'occurrence n'est pas commentee.
+ */
+function verifiePages() {
+  const manque = [];
+  for (const nom of ['index.html', 'code.html', 'notes.html']) {
+    const src = fs.readFileSync(path.join(RACINE, 'public', nom), 'utf8');
+    const i = src.indexOf('<script src="/apps.js"');
+    if (i < 0) { manque.push(nom + ' : aucune balise'); continue; }
+    const avant = src.slice(0, i);
+    if (avant.lastIndexOf('<!--') > avant.lastIndexOf('-->')) {
+      manque.push(nom + ' : la balise est DANS UN COMMENTAIRE, donc inerte');
+    }
+  }
+  return manque.length ? manque.join(' ; ') : null;
+}
+
+const faute = verifieControles() || verifiePages();
 if (faute) {
-  console.log('  ECHEC  les controles ne se parsent pas : ' + faute);
+  console.log('  ECHEC  ' + faute);
   process.exit(1);
 }
 

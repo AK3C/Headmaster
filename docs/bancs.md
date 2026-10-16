@@ -29,7 +29,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
 
-- `node test/arc.js` (38 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
+- `node test/arc.js` (43 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
   se verifie nulle part ailleurs : `ui.js` n'a aucune geometrie, et l'arc n'est rien
   d'autre qu'un geste. Le banc fabrique donc de vrais `PointerEvent` dans la vraie page
   — appui, maintien d'une seconde, glissement, relachement — et regarde ce que la page
@@ -41,6 +41,10 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   apres les controles en ligne, et sans l'attente le banc meurt sur un indefini.
   Comme partout ici, les resultats partent par **`VRAI_FETCH`** : le bouchon
   (`layout-stub.html`) remplace `window.fetch`, et un `fetch` nu n'arrive jamais.
+  Il verifie en plus, **avant de lancer le navigateur**, que la balise `/apps.js` des
+  trois pages n'est pas **commentee** : une balise posee dans un commentaire se charge
+  sans rien dire, et le banc ne voit que la page mere — c'est ce qui a laissé l'arc
+  mort dans le carnet une demi-journee.
 
 - **`node test/echecs.js`** — les regles des echecs (`public/jeu/echecs/regles.js`), 25
   controles, aucune page ni navigateur. Il tient sur une idee : LES REGLES DES ECHECS NE

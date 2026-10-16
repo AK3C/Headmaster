@@ -29,7 +29,7 @@
     { id: 'agenda', nom: 'Agenda',  ico: 'agenda', bientot: true }
   ];
 
-  var TENUE = 1000;    // l'appui qui ouvre l'arc
+  var TENUE = 700;     // l'appui qui ouvre l'arc
   var BOUGE = 14;      // au-dela, avant l'ouverture, ce n'etait pas un appui tenu
   var PAS = 52;        // un cran = 52 px de glissement vertical
   var RAYON = 172;     // le rayon du demi-cercle
@@ -98,8 +98,17 @@
   /* --------------------------------- le dessin --------------------------------- */
 
   var CSS = ''
+    /* AU REPOS, IL NE DOIT RIEN PEINDRE DU TOUT — pas meme transparent.
+       Laisser un calque plein ecran en permanence avec `opacity:0` (et, pire,
+       `contain:strict`) donne sur Safari une COUCHE DE COMPOSITION qui se
+       voyait : une bande sombre a l'endroit de la zone, dans certaines apps.
+       `display:none` tant qu'il est ferme, et le probleme ne peut plus exister.
+       Le fondu marche quand meme : on affiche d'abord, on pose `.on` au tour
+       de boucle suivant (`setTimeout`, pas `rAF` — il ne tourne pas dans le
+       navigateur des bancs, voir docs/bancs.md). */
     + '#pdArc{position:fixed;inset:0;z-index:2147483000;pointer-events:none;'
-    + 'opacity:0;transition:opacity .16s ease;contain:strict}'
+    + 'display:none;opacity:0;transition:opacity .16s ease}'
+    + '#pdArc.la{display:block}'
     + '#pdArc.on{opacity:1}'
     + '#pdArc .voile{position:absolute;inset:0;background:radial-gradient('
     + 'circle at var(--fx) var(--fy),rgba(8,11,15,.72),rgba(8,11,15,.30) 55%,rgba(8,11,15,0) 78%)}'
@@ -212,9 +221,18 @@
     try { document.documentElement.classList.toggle('pdnosel', !!on); } catch (e) {}
   }
 
+  var EFFACE = null;
   function ferme() {
     if (ETAT && ETAT.mort) clearTimeout(ETAT.mort);
-    if (racine) { racine.classList.remove('on'); racine.classList.remove('horsjeu'); }
+    if (racine) {
+      racine.classList.remove('on');
+      racine.classList.remove('horsjeu');
+      // on le retire de la peinture APRES le fondu — sinon il disparaitrait d'un coup
+      if (EFFACE) clearTimeout(EFFACE);
+      EFFACE = setTimeout(function () {
+        if (!ETAT || !ETAT.ouvert) racine.classList.remove('la');
+      }, 200);
+    }
     nosel(false);
     ETAT = null;
   }
@@ -230,7 +248,8 @@
     racine.style.setProperty('--fy', ETAT.y0 + 'px');
     pose(ETAT.x0, ETAT.y0, cur);
     montre(cur, cur, ETAT.x0, ETAT.y0);
-    racine.classList.add('on');
+    racine.classList.add('la');
+    setTimeout(function () { if (ETAT && ETAT.ouvert) racine.classList.add('on'); }, 0);
     // ceinture et bretelles : si une selection a tout de meme eu lieu (la regle CSS
     // n'annule pas celle qui est deja faite), on la defait en ouvrant
     try {

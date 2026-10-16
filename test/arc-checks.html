@@ -54,10 +54,32 @@
     dit(!A().dansZone(W / 2, fy), 'le centre de l ecran n y est pas', (W / 2) + ',' + fy);
     dit(!A().dansZone(fx, 10), 'le haut du bord droit n y est pas non plus', fx + ',10');
 
+    // --- RIEN NE SE PEINT TANT QU ON N A RIEN DEMANDE ---
+    // Un calque plein ecran laisse en permanence (meme a `opacity:0`) donnait sur
+    // Safari une bande sombre a l'endroit de la zone.
+    {
+      const n0 = document.getElementById('pdArc');
+      dit(!n0 || getComputedStyle(n0).display === 'none',
+        'au repos, le calque ne peint rien (display:none)',
+        n0 ? getComputedStyle(n0).display : 'pas encore construit');
+    }
+
     // --- un appui bref n'ouvre rien ---
     ev('pointerdown', fx, fy); await dors(250); ev('pointerup', fx, fy);
     await dors(80);
     dit(!ouvert(), 'un appui bref n ouvre pas l arc', ouvert() ? 'ouvert' : 'rien');
+    dit(getComputedStyle(document.getElementById('pdArc')).display === 'none',
+      '... et il n a toujours rien peint',
+      getComputedStyle(document.getElementById('pdArc')).display);
+    // 0,4 s ne suffit pas, 0,7 s suffit : c'est le reglage demande
+    ev('pointerdown', fx, fy); await dors(400);
+    dit(!ouvert(), 'a 0,4 s l arc n est pas encore la', ouvert() ? 'ouvert' : 'rien');
+    await dors(400);
+    dit(ouvert(), 'a 0,8 s il est la : le seuil est bien a 0,7 s', 'ouvert');
+    ev('pointerup', fx, fy); await dors(300);
+    dit(getComputedStyle(document.getElementById('pdArc')).display === 'none',
+      'referme, le calque est retire de la peinture',
+      getComputedStyle(document.getElementById('pdArc')).display);
 
     // --- un doigt qui part avant la seconde n'ouvre rien ---
     ev('pointerdown', fx, fy); await dors(200); ev('pointermove', fx, fy + 60);

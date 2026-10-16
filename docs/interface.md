@@ -171,7 +171,7 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
 
 - **L'ARC — CHANGER D'UNIVERS AU POUCE, DEPUIS N'IMPORTE LEQUEL** (`public/apps.js`,
-  route `/apps.js`, banc `test/arc.js`). Un doigt tenu **1 s** dans une bande
+  route `/apps.js`, banc `test/arc.js`). Un doigt tenu **0,7 s** dans une bande
   **invisible** du bord droit (1/8 de la largeur, 1/3 de la hauteur, centree) ouvre un
   demi-cercle d'icones ; l'univers courant y est **a hauteur du doigt**, on glisse
   verticalement sans lever, on relache, on y est. Glisser vers le **centre** abandonne
@@ -205,6 +205,19 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   Le `touchmove` qui retient le defilement est **branche en permanence** et sort
   sur une comparaison : Safari decide du caractere passif a la premiere pose, un
   ecouteur ajoute au moment du geste n'est pas vu (meme piege que `brancheGestes`).
+  **Deux defauts payes le 16 octobre 2026, le jour meme de la pose.**
+  La balise, posee automatiquement « avant le premier `<script>` », a atterri dans
+  `notes.html` **au milieu d'un commentaire** — la premiere occurrence du mot y etait du
+  texte explicatif. La page se chargeait sans rien dire et l'arc ne marchait simplement
+  pas dans le carnet ; aucun controle ne pouvait le voir, le banc ne chargeant que la
+  page mere. `test/arc.js` verifie donc maintenant, AVANT de lancer le navigateur, que
+  la balise des trois pages n'est pas commentee — un `grep` ne suffit pas.
+  Et le calque etait laisse **en permanence dans la page** a `opacity:0` avec
+  `contain:strict` : sur Safari cela donne une couche de composition qui **se voyait**,
+  une bande sombre a l'endroit meme de la zone, qui doit etre invisible. Au repos il est
+  donc en `display:none` — rien n'est peint du tout —, `contain` a disparu, et le fondu
+  passe par une classe `la` posee avant `on` (au `setTimeout` suivant, pas au `rAF` :
+  il ne tourne pas dans le navigateur des bancs).
   Enfin **l'appui long selectionnait du texte** : iOS decide de la selection vers
   **500 ms**, donc AVANT notre seconde — l'arc s'ouvrait sur un mot surligne, avec la
   loupe de Safari par-dessus. La parade est posee **des le `pointerdown`**, pas a
