@@ -61,6 +61,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
 | `public/index.html`, `public/code.html` | [`docs/interface.md`](docs/interface.md) |
 | le jeton Moodle, les cours rapatries | [`docs/moodle-jeton.md`](docs/moodle-jeton.md) |
+| le lien Zeus, l emploi du temps | [`docs/zeus-edt.md`](docs/zeus-edt.md) |
 | un banc, une capture, `bin/clic.js` | [`docs/bancs.md`](docs/bancs.md) |
 | la machine, les secrets, le reseau | [`RUNBOOK.md`](RUNBOOK.md) |
 
