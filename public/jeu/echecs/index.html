@@ -34,8 +34,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#06090e;color:#e7edf5;
   font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 :root{
-  --clair:#c7b9a4; --fonce:#6d5c49;      /* le bois : deux tons chauds, pas du gris */
-  --blanche:#f6f1e7; --noire:#171b22;    /* les pieces : encre et ivoire */
+  /* NOIR ET BLANC (16 octobre 2026). Le bois chaud d'avant rendait les pieces creme
+   * indistinctes de leurs cases claires : un pion blanc doit se lire comme BLANC. Le
+   * blanc est franc, le noir est pose a #3c3c3c et non a #000 — une piece noire cernee
+   * de noir sur une case noire n'a plus de silhouette, et c'est la silhouette qu'on
+   * lit de loin. */
+  --clair:#ffffff; --fonce:#3c3c3c;
   --sel:#f0b429; --vise:#5bbd7a; --dernier:#3c7bd9; --echec:#c0433a;
   --bord:#1e2a3a; --chip:#101825; --ink2:#94a3b5;
 }
@@ -56,8 +60,10 @@ body{display:flex;flex-direction:column;
 .bandeau.echec .etat{color:var(--echec);font-weight:700}
 /* LES PIECES PRISES, en petit. Elles disent l'echange materiel sans qu'on recompte le
  * plateau — c'est la seule information qu'un joueur cherche hors de la position. */
-.bandeau .prises{font-size:15px;line-height:1;letter-spacing:-1px;opacity:.85;
-  max-width:42%;overflow:hidden;white-space:nowrap;direction:rtl}
+.bandeau .prises{display:flex;align-items:center;gap:1px;opacity:.9;
+  max-width:42%;overflow:hidden}
+.bandeau .prises i{display:block;height:20px;background-repeat:no-repeat;
+  background-size:100% 100%;image-rendering:pixelated}
 .bandeau button{padding:5px 9px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink2);font:inherit;font-size:11.5px}
 .bandeau button:active{background:#1d2a3a;color:#e7edf5}
@@ -83,10 +89,20 @@ body{display:flex;flex-direction:column;
 .case.sel::before{content:"";position:absolute;inset:0;border:3px solid var(--sel);
   border-radius:2px;z-index:2}
 
-.piece{position:relative;z-index:1;line-height:1;transition:transform .45s cubic-bezier(.4,0,.2,1)}
-#ecPlateau.pivot .piece{transform:rotate(180deg)}
-.piece.b{color:var(--blanche);text-shadow:0 1px 1px rgba(0,0,0,.45)}
-.piece.n{color:var(--noire);text-shadow:0 1px 0 rgba(255,255,255,.18)}
+/* LA PIECE EST UN DESSIN, PLUS UN CARACTERE. `--px` est la taille d'un pixel D'ART,
+ * posee sur le plateau par `ecTaille` : chaque sprite vaut alors `--l` sur `--h` pixels
+ * d'art, et les douze gardent entre elles le rapport de hauteur d'un vrai jeu.
+ * `pixelated` est le point qui compte : sans lui le navigateur lisse l'agrandissement
+ * et le pixel art devient une tache floue. */
+.piece{position:absolute;left:50%;top:50%;z-index:1;
+  width:calc(var(--px) * var(--l));height:calc(var(--px) * var(--h));
+  background-repeat:no-repeat;background-size:100% 100%;
+  image-rendering:pixelated;image-rendering:crisp-edges;
+  transform:translate(-50%,-50%);transition:transform .45s cubic-bezier(.4,0,.2,1)}
+/* CENTREE DANS SA CASE, et non posee sur le bas : la case tourne a chaque coup, et un
+ * pied colle au bord bas se retrouverait colle au bord HAUT la seconde d'apres. Centree,
+ * la bascule ne la deplace pas — elle la retourne sur elle-meme. */
+#ecPlateau.pivot .piece{transform:translate(-50%,-50%) rotate(180deg)}
 
 /* LES DESTINATIONS. Un POINT sur une case vide, un ANNEAU sur une prise : la difference
  * se lit sans legende, et c'est la seule chose qu'on cherche avant de poser le doigt. */
@@ -114,9 +130,10 @@ body{display:flex;flex-direction:column;
 .carte h2{margin:0 0 4px;font-size:16px}
 .carte p{margin:0 0 12px;font-size:12.5px;color:var(--ink2)}
 .carte .choix{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
-.carte .choix button{flex:1;padding:10px 0;font-size:30px;line-height:1;border-radius:10px;
-  background:#f6f1e7;border:1px solid #d9cdb8;color:#171b22}
-.carte .choix button.n{background:#1b222c;border-color:#2b3644;color:#f6f1e7}
+.carte .choix button{flex:1;height:58px;border-radius:10px;background:#ffffff;
+  border:1px solid #d7d7d7;background-repeat:no-repeat;background-position:center;
+  image-rendering:pixelated}
+.carte .choix button.n{background-color:#3c3c3c;border-color:#555}
 .carte .pied{display:flex;gap:8px}
 .carte .pied button{flex:1;padding:10px;border-radius:10px;background:var(--chip);
   border:1px solid var(--bord);color:#e7edf5;font:inherit}
@@ -159,15 +176,15 @@ body{display:flex;flex-direction:column;
   </div>
 </div>
 
+<script src="pieces.js"></script>
 <script src="regles.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
 
-/* LES GLYPHES SONT LES PLEINS DES DEUX COTES (♚♛♜♝♞♟), et la couleur fait la difference.
- * Les creux (♔♕♖) sont dessines en filaire : sur un bois clair ils disparaissent, et sur
- * un petit ecran ils se confondent avec leurs vis-a-vis. Aucune image a telecharger. */
-var EC_GLYPHE = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+/* LES PIECES SONT DANS `pieces.js` — douze sprites en data-URL, et c'est la qu'est
+ * ecrit pourquoi (les glyphes Unicode dependaient de la police de l'appareil, et le
+ * « blanc » y etait un noir recolorie). Ici on ne fait que les poser. */
 var EC_VALEUR = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 var EC_NOMS = { blanc: 'Joueur 1 — blancs', noir: 'Joueur 2 — noirs' };
 var EC_MEM = 'pd_echecs';
@@ -216,7 +233,11 @@ function ecTaille() {
   var t = Math.max(80, Math.min(a.clientWidth, a.clientHeight) - 2);
   var p = $('#ecPlateau');
   p.style.width = t + 'px'; p.style.height = t + 'px';
-  p.style.fontSize = Math.round(t / 8 * 0.78) + 'px';   // la piece suit la case
+  /* LA PLUS HAUTE PIECE (le roi) OCCUPE 86 % DE SA CASE, et tout le reste suit le meme
+   * facteur : c'est ce qui donne au jeu ses proportions — un pion plus petit qu'une
+   * tour, une tour plus petite qu'une dame. Mettre chaque sprite a 100 % de sa case les
+   * rendrait tous de la meme taille, et un pion aussi haut qu'un roi ne se lit plus. */
+  p.style.setProperty('--px', (t / 8 * 0.92 / EC_PIECE_HAUT) + 'px');
 }
 window.addEventListener('resize', ecTaille);
 window.addEventListener('orientationchange', ecTaille);
@@ -233,15 +254,16 @@ function ecDessine() {
     d.classList.toggle('sel', SEL === i);
     d.classList.toggle('dernier', !!DERNIER && (DERNIER.de === i || DERNIER.vers === i));
     d.classList.toggle('echec', ISSUE !== 'pat' && ecEnEchec(ETAT) && p === ecPiece('K', ETAT.trait));
-    if (p) {
-      var s = document.createElement('span');
-      s.className = 'piece ' + (ecCouleur(p) === 'blanc' ? 'b' : 'n');
-      s.textContent = EC_GLYPHE[p.toUpperCase()];
-      d.appendChild(s);
-    }
+    if (p) d.appendChild(ecDessinePiece(p));
   }
+  /* UNE MARQUE PAR CASE, ET NON PAR COUP. Une promotion donne QUATRE coups vers la meme
+   * case : quatre points empiles, un peu plus opaques que les autres, pour une case qui
+   * n'a rien de special a dire tant qu'on n'y est pas alle. */
+  var marquees = {};
   for (var j = 0; j < DESTS.length; j++) {
     var c = DESTS[j];
+    if (marquees[c.vers]) continue;
+    marquees[c.vers] = 1;
     var v = document.createElement('div');
     v.className = 'vise' + (c.prise ? ' prise' : '') + (c.roque ? ' roque' : '');
     CASES[c.vers].appendChild(v);
@@ -272,19 +294,41 @@ function ecBandeaux() {
   $('#ecBas').classList.toggle('echec', enEchec);
   $('#ecHaut').classList.remove('actif');
   $('#ecHaut').classList.toggle('echec', false);
-  $('#ecBasPrises').textContent = ecPrises(bas);
-  $('#ecHautPrises').textContent = ecPrises(haut);
+  ecPrises(bas, $('#ecBasPrises'));
+  ecPrises(haut, $('#ecHautPrises'));
   /* LES BOUTONS VIVENT DANS LE BANDEAU DU BAS, et c'est tout : le bandeau du bas est
    * TOUJOURS celui du joueur au trait (c'est le sens de la bascule). Ils tombent donc
    * sous la main de celui qui joue sans qu'on ait a les deplacer. */
   $('#ecAnnule').disabled = !PILE.length;
 }
 
-function ecPrises(camp) {
-  var l = PRISES[camp].slice().sort(function (a, b) { return EC_VALEUR[b] - EC_VALEUR[a]; });
-  var s = '';
-  for (var k = 0; k < l.length; k++) s += EC_GLYPHE[l[k]];
+/* UNE PIECE A POSER : le sprite, et sa taille EN PIXELS D'ART (`--l`, `--h`). La page ne
+ * connait pas ses dimensions, elle les lit dans la planche — ajouter un jeu de pieces ne
+ * demandera pas de revenir ici. */
+function ecDessinePiece(p) {
+  var s = document.createElement('span');
+  var d = EC_PIECES[(ecCouleur(p) === 'blanc' ? 'b' : 'n') + p.toUpperCase()];
+  s.className = 'piece';
+  s.style.setProperty('--l', d.l);
+  s.style.setProperty('--h', d.h);
+  s.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
   return s;
+}
+
+/* LES PIECES PRISES, par valeur decroissante : on cherche d'abord si une dame est
+ * tombee. Elles gardent leur proportion (une tour est plus large qu'un pion) a hauteur
+ * egale — c'est la seule facon de les reconnaitre a 17 px. */
+function ecPrises(camp, dans) {
+  dans.textContent = '';
+  var l = PRISES[camp].slice().sort(function (a, b) { return EC_VALEUR[b] - EC_VALEUR[a]; });
+  for (var k = 0; k < l.length; k++) {
+    var d = EC_PIECES[(camp === 'blanc' ? 'n' : 'b') + l[k]];
+    if (!d) continue;
+    var i = document.createElement('i');
+    i.style.width = Math.round(20 * d.l / d.h) + 'px';
+    i.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
+    dans.appendChild(i);
+  }
 }
 
 /* ---------------------------------------------------------------- jouer */
@@ -344,7 +388,9 @@ function ecDemandePromo(coups) {
     if (!c) return;
     var b = document.createElement('button');
     if (camp === 'noir') b.className = 'n';
-    b.textContent = EC_GLYPHE[t];
+    var d = EC_PIECES[(camp === 'blanc' ? 'b' : 'n') + t];
+    b.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
+    b.style.backgroundSize = Math.round(40 * d.l / d.h) + 'px 40px';
     b.onclick = function () { ecVoile(false); ecApplique(c); };
     ch.appendChild(b);
   });

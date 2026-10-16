@@ -148,6 +148,26 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     justement de rendre la position lisible. Le bandeau du haut est deja retourne au
     repos : il appartient a celui d'en face. Les deux transitions sont sur la MEME duree,
     sinon les pieces tournent sans leur plateau.
+  - **LES PIECES SONT DOUZE SPRITES** (`pieces.js`, 16 octobre 2026), plus des glyphes
+    Unicode (♚♛♜). Un glyphe depend de la POLICE de l'appareil — le meme roi n'a pas le
+    meme dessin sur l'iPad et dans le navigateur d'essai, et sur Linux il sort filaire ;
+    surtout, seuls les PLEINS sont lisibles en petit, donc les blancs etaient dessines
+    avec le glyphe des noirs et recolories : des pions blancs a l'ame grise, ce qui se
+    voit et se dit (« les pions blancs doivent etre blancs »). La planche vient d'Antoine.
+    Deux choses a refaire si on en change : **retirer le liseré blanc** — il ne s'enleve
+    pas par couleur, les pieces claires ayant des reflets blancs PURS dans la couronne ;
+    on remplit depuis le BORD de l'image a travers le fond ET le blanc qui lui touche, le
+    trait noir qui cerne chaque piece arretant le remplissage — et **revenir a la
+    resolution native** (l'art etait agrandi x4), le navigateur se chargeant de
+    l'agrandir en `image-rendering:pixelated`. Les douze tiennent alors en 7 ko de
+    data-URL, ce qui evite d'ouvrir la route `/jeu/` aux images. Elles sont **centrees**
+    dans leur case et non posees sur le bas : la case tourne a chaque coup, un pied colle
+    au bord bas se retrouverait colle au bord haut. Et elles sont toutes a la MEME
+    echelle, celle du roi (92 % de la case) : mettre chaque sprite a 100 % de sa case les
+    rendrait toutes de la meme taille, et un pion aussi haut qu'un roi ne se lit plus.
+  - **LE DAMIER EST NOIR ET BLANC**, le noir pose a `#3c3c3c` et non a `#000` : une piece
+    noire cernee de noir sur une case noire n'a plus de silhouette, et c'est la
+    silhouette qu'on lit de loin.
   - **LE MOTEUR EST DANS SON FICHIER** (`regles.js`), sans une ligne de DOM, et la page
     ne connait AUCUNE regle des echecs — pas un rang de promotion, pas une condition de
     roque. C'est ce qui rend les regles PROUVABLES : `test/echecs.js` compte les coups
