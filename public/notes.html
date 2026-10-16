@@ -8,8 +8,7 @@
   L'univers CARNET, servi a part et charge dans un <iframe> par `index.html`.
 
   Pourquoi un fichier separe plutot qu'un bloc de plus dans l'app : `index.html` fait
-  deja 6 700 lignes, son harnais de test en extrait le `<script src="/apps.js" defer></script>
-<script>` UNIQUE, et une app de
+  deja 6 700 lignes, son harnais de test en extrait le `<script>` UNIQUE, et une app de
   prise de notes n'a rien a partager avec le pilotage d'agents. Pourquoi un iframe
   plutot qu'une page : la bascule ne recharge rien, l'etat de chacun des deux univers
   survit, et le flux SSE reste ouvert dans la page mere — une seule connexion.
@@ -652,6 +651,7 @@
       </div>
     </div>
   </div>
+<script src="/apps.js" defer></script>
 <script>
 /**
  * Le pont vers la page mere. Trois messages sortants suffisent pour l'instant :

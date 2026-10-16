@@ -42,6 +42,20 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   Comme partout ici, les resultats partent par **`VRAI_FETCH`** : le bouchon
   (`layout-stub.html`) remplace `window.fetch`, et un `fetch` nu n'arrive jamais.
 
+- **`node test/echecs.js`** — les regles des echecs (`public/jeu/echecs/regles.js`), 25
+  controles, aucune page ni navigateur. Il tient sur une idee : LES REGLES DES ECHECS NE
+  SE VERIFIENT PAS EN JOUANT. Un roque qui traverse une case attaquee, un pion cloue qui
+  bouge, une prise en passant qui mange la mauvaise case — ca arrive une fois sur vingt
+  parties, et sur un ecran tactile on croit s'etre trompe soi-meme. Le COMPTE DE COUPS
+  (perft) sur les quatre positions de reference du domaine tranche en une seconde :
+  depart, « Kiwipete » (les quatre roques), la position de prise en passant sur la 5e
+  ligne, et celle des promotions des deux cotes. Si les douze chiffres tombent juste
+  jusqu'a la profondeur 3, la generation est bonne. Deux pieges deja payes en ECRIVANT ce
+  banc, et ils tiennent tous les deux a la position qu'on monte de tete : un pion cloue
+  SUR SA COLONNE avance tranquillement (le clouage qu'on veut tester est DIAGONAL), et un
+  roi noir pose en e8 BOUCHE la case de promotion du pion e7 — le controle rendait alors
+  zero coup pour une raison qui n'avait rien a voir avec la regle.
+
 - Un navigateur EST installe : `chs` (chrome-headless-shell, dans le PATH), et les
   quatre bancs qui en veulent un le trouvent seuls. La ou il manque, ils sortent en 0
   sans rien verifier. Pour en reposer un, sans root :

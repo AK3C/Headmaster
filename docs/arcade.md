@@ -133,6 +133,34 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   pas un) et son cadre `#vg` est **vide a la fermeture** — une boucle de rendu laissee
   dans un cadre cache continue de tourner, exactement comme pour le donjon a deux.
 
+- **LES ECHECS SE JOUENT A DEUX SUR LE MEME ECRAN** (`public/jeu/echecs/`, octobre
+  2026), et c'est le premier jeu du rayon qui ne demande ni cartouche, ni reseau, ni
+  deuxieme appareil : une tablette posee entre deux joueurs. Quatre choses a savoir.
+  - **ON TAPE SA PIECE, ON LIT SES COUPS.** Pas de case de depart a nommer : taper une
+    piece allume ses destinations legales — un point sur une case vide, un anneau sur une
+    prise —, et c'est le moteur qui les donne. Un coup illegal n'est pas REFUSE, il n'est
+    pas PROPOSE : personne n'a besoin de connaitre les regles pour jouer, et il n'y a
+    aucun message d'erreur a ecrire.
+  - **L'ECRAN BASCULE DE 180° A CHAQUE COUP**, pour que celui qui joue ait ses pieces en
+    bas, comme on tourne un plateau de bois. Ce sont le plateau et les bandeaux qui
+    tournent, PAS les pieces : elles se contre-tournent (`#ecPlateau.pivot .piece`) et
+    restent droites — un roi a l'envers ne se lit pas, et le but de la bascule est
+    justement de rendre la position lisible. Le bandeau du haut est deja retourne au
+    repos : il appartient a celui d'en face. Les deux transitions sont sur la MEME duree,
+    sinon les pieces tournent sans leur plateau.
+  - **LE MOTEUR EST DANS SON FICHIER** (`regles.js`), sans une ligne de DOM, et la page
+    ne connait AUCUNE regle des echecs — pas un rang de promotion, pas une condition de
+    roque. C'est ce qui rend les regles PROUVABLES : `test/echecs.js` compte les coups
+    (perft) sur les quatre positions de reference, en une seconde et sans navigateur. Un
+    roque qui traverse une case attaquee ou une prise en passant qui decouvre son roi ne
+    se voient pas en jouant — on croit s'etre trompe soi-meme.
+  - **SA CARTE EST TOUJOURS DANS LE RAYON**, contrairement a Virages et a Showdown qui
+    n'y sont plus poses : c'est le seul jeu qu'on lance SANS L'AVOIR PREVU — quelqu'un
+    vient de s'asseoir en face. Son cadre `#ech` est vide a la fermeture comme les
+    autres, mais rien n'y est perdu : la partie est gardee par la page elle-meme
+    (`localStorage`, `pd_echecs`, position + pile d'annulation) et reprend a la
+    reouverture. Il n'y a rien a mettre sur le serveur, c'est un jeu local.
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux

@@ -26,7 +26,7 @@ Points a ne jamais perdre de vue :
   'darwin'` : toute correction doit rester valable des deux cotes. Apres modification :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
   `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
-  `test/arc.js`.
+  `test/arc.js`, `test/echecs.js`.
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans
   [`docs/bancs.md`](docs/bancs.md)** : lis-la avant d'en ecrire un.
 - **Ne lance jamais un deuxieme `server.js` a la main pour essayer une route.** Le
@@ -59,6 +59,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | `public/jeu/virages/` (le jeu de circuit) | [`docs/arcade.md`](docs/arcade.md) |
 | `bin/duo.js`, `lib/duo.js`, `duo.html`, `duo-client.js` | [`docs/duo.md`](docs/duo.md) |
 | `public/arcade.html`, le cadre `#arcade` | [`docs/arcade.md`](docs/arcade.md) |
+| `public/jeu/echecs/` (les echecs a deux) | [`docs/arcade.md`](docs/arcade.md) |
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
 | `public/index.html`, `public/code.html` | [`docs/interface.md`](docs/interface.md) |
 | `public/apps.js`, l arc de bascule | [`docs/interface.md`](docs/interface.md) |
