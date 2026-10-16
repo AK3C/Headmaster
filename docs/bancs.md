@@ -29,6 +29,19 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
 
+- `node test/arc.js` (31 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
+  se verifie nulle part ailleurs : `ui.js` n'a aucune geometrie, et l'arc n'est rien
+  d'autre qu'un geste. Le banc fabrique donc de vrais `PointerEvent` dans la vraie page
+  — appui, maintien d'une seconde, glissement, relachement — et regarde ce que la page
+  DEVIENT (`#code.hidden`), pas ce que le code a l'air de faire. Il joue aussi le geste
+  **depuis l'interieur du cadre de l'atelier** et verifie l'aller-retour par
+  `postMessage` : c'est le seul chemin qui casse en silence. Deux contraintes propres a
+  lui : **pas de temps virtuel** (l'arc attend une vraie seconde) et les controles
+  doivent **attendre `__pdArc`**, `/apps.js` etant charge en `defer` — il s'execute
+  apres les controles en ligne, et sans l'attente le banc meurt sur un indefini.
+  Comme partout ici, les resultats partent par **`VRAI_FETCH`** : le bouchon
+  (`layout-stub.html`) remplace `window.fetch`, et un `fetch` nu n'arrive jamais.
+
 - Un navigateur EST installe : `chs` (chrome-headless-shell, dans le PATH), et les
   quatre bancs qui en veulent un le trouvent seuls. La ou il manque, ils sortent en 0
   sans rien verifier. Pour en reposer un, sans root :

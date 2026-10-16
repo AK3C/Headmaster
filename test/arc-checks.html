@@ -23,7 +23,22 @@
 
   async function tient(x, y) { ev('pointerdown', x, y); await dors(1250); }
 
+  // `/apps.js` est charge en `defer` : il ne s'execute qu'APRES l'analyse de la page,
+  // donc apres ces controles-ci, qui sont en ligne. On l'attend — sans quoi le banc
+  // meurt sur un `__pdArc` indefini, et un banc qui meurt ne dit pas pourquoi.
+  async function attendArc() {
+    for (let i = 0; i < 200; i++) {
+      if (window.__pdArc) return true;
+      await dors(25);
+    }
+    return false;
+  }
+
   (async function () {
+    if (!await attendArc()) {
+      R.push('ECHEC ~ apps.js se charge ~ __pdArc absent apres 5 s');
+      return void VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });
+    }
     const W = window.innerWidth, H = window.innerHeight;
     const z = A().zone();
     const fx = W - 12, fy = Math.round(H / 2);
@@ -118,6 +133,40 @@
       'relache sur l atelier, la couche de l atelier est posee',
       'hidden=' + document.getElementById('code').hidden);
 
+    // --- LE CAS QUI COMPTE : le geste DEPUIS L'INTERIEUR DU CADRE ---
+    // L'atelier est un iframe : les evenements qu'il recoit ne remontent pas a la page
+    // mere. C'est pour ca que `apps.js` est charge dans chaque document et repasse la
+    // consigne par `postMessage`. Si ce chemin-la casse, l'arc ne marche plus que
+    // depuis les agents — soit l'inverse de ce qu'on veut.
+    const cadre = document.getElementById('codeFrame');
+    let dedans = null;
+    for (let i = 0; i < 200; i++) {
+      try { if (cadre.contentWindow && cadre.contentWindow.__pdArc) { dedans = cadre.contentWindow; break; } } catch (e) {}
+      await dors(25);
+    }
+    dit(!!dedans, 'l arc est aussi charge DANS le cadre de l atelier',
+      dedans ? 'present' : 'absent apres 5 s');
+    if (dedans) {
+      dit(dedans.__pdArc.moi() === 'code', 'et il sait qu il est l atelier',
+        dedans.__pdArc.moi());
+      const W2 = dedans.innerWidth, H2 = dedans.innerHeight;
+      const gx = W2 - 12, gy = Math.round(H2 / 2);
+      const evd = (type, x, y) => dedans.dispatchEvent(new dedans.PointerEvent(type, {
+        pointerId: 9, pointerType: 'touch', isPrimary: true,
+        clientX: x, clientY: y, bubbles: true, cancelable: true
+      }));
+      evd('pointerdown', gx, gy); await dors(1250);
+      const arc2 = dedans.document.getElementById('pdArc');
+      dit(!!arc2 && arc2.classList.contains('on'), 'tenu 1 s DANS l atelier, l arc s ouvre',
+        arc2 ? arc2.className : 'pas d arc');
+      // depuis l'atelier (cran 1), remonter d'un cran vise « agents »
+      evd('pointermove', gx, gy - 52); await dors(40);
+      evd('pointerup', gx, gy - 52); await dors(350);
+      dit(document.getElementById('code').hidden === true,
+        'relache sur « agents » : le cadre se referme, on est revenu',
+        'hidden=' + document.getElementById('code').hidden);
+    }
+
     // --- et l'on en revient ---
     await tient(fx, fy);
     const cur2 = A().apps.findIndex((a) => a.id === A().moi());
@@ -131,7 +180,10 @@
     ev('pointerup', fx, fy + 52 * (iAg - cur2)); await dors(200);
     dit(!ouvert(), 'relache sur un univers « a venir » : l arc se ferme', 'ferme');
 
-    fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
-  })();
+    VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });
+  })().catch((e) => {
+    R.push('ECHEC ~ les controles vont au bout ~ ' + (e && e.message ? e.message : e));
+    VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });
+  });
 })();
 </script>

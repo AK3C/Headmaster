@@ -170,6 +170,42 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
 
+- **L'ARC — CHANGER D'UNIVERS AU POUCE, DEPUIS N'IMPORTE LEQUEL** (`public/apps.js`,
+  route `/apps.js`, banc `test/arc.js`). Un doigt tenu **1 s** dans une bande
+  **invisible** du bord droit (1/8 de la largeur, 1/3 de la hauteur, centree) ouvre un
+  demi-cercle d'icones ; l'univers courant y est **a hauteur du doigt**, on glisse
+  verticalement sans lever, on relache, on y est. Glisser vers le **centre** abandonne
+  (`horsjeu`) — on ne continue que tant que le doigt est dans la bande —, et il n'y a
+  **pas de boucle** : on bute sur le premier et sur le dernier.
+  Cinq choses a ne pas defaire.
+  **Le fichier est charge par les TROIS pages, et c'est la raison d'etre du geste.**
+  Les univers sont des documents distincts (`index.html`, et dans ses iframes
+  `code.html` et `notes.html`) : un calque pose dans la page mere ne recoit RIEN tant
+  qu'un cadre couvre l'ecran, les evenements d'un iframe ne remontant pas. Chaque
+  document ecoute donc pour lui-meme, et celui qui n'est pas la page mere passe la
+  consigne par `postMessage`. C'est le controle 26-29 du banc, et c'est le seul chemin
+  qui casse en silence : sans lui l'arc ne marcherait que depuis les agents.
+  **L'univers courant se LIT A L'ADRESSE du document** qui a recu le doigt — pas dans un
+  etat partage entre les cadres : un iframe affiche couvre l'ecran, donc le doigt tombe
+  forcement dans la page de l'univers qu'on regarde. Rien a synchroniser.
+  **Aucune des apps n'est modifiee** : la bascule emprunte les portes qui existent deja
+  (`showCode`, `showNotes`, `toggleNotes`, toutes globales parce que declarees en
+  `function`) et lit la visibilite de `#code` / `#notes` pour savoir ou l'on est. Les
+  trois pages n'ont qu'une balise `<script>` de plus.
+  **Les crans sont a pas VERTICAL constant (52 px), et c'est leur ABSCISSE qui suit le
+  cercle.** Les poser tous les deux sur l'arc donne des ecarts verticaux de 49, 41 puis
+  25 px : le meme centimetre de doigt ne vaudrait plus le meme cran, et viser
+  deviendrait un jeu d'adresse. Le demi-cercle reste pourtant vrai a l'oeil — c'est le
+  controle 11-14.
+  **Le stylet n'ouvre jamais l'arc** (`pointerType === 'pen'`) : dans le carnet, seul le
+  stylo dessine (`outilPour` rend `null` pour tout le reste), donc un doigt tenu dans la
+  bande ne coute rien, mais une mine qui ouvrirait un menu couperait un trait. C'est
+  aussi pourquoi on a renonce a un calque capteur dans la page mere : il aurait avale la
+  bande entiere du carnet, stylet compris.
+  Enfin le `touchmove` qui retient le defilement est **branche en permanence** et sort
+  sur une comparaison : Safari decide du caractere passif a la premiere pose, un
+  ecouteur ajoute au moment du geste n'est pas vu (meme piege que `brancheGestes`).
+
 ## La regle — les devoirs en ligne (`public/notes.html`, section Moodle de `server.js`)
 
 Le jeton qui ouvre tout ca se recolte a la main, une fois : la procedure, les fausses

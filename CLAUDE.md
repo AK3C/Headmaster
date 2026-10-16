@@ -25,7 +25,8 @@ Points a ne jamais perdre de vue :
 - **Le meme code que la version Mac**, avec un drapeau `MAC = process.platform ===
   'darwin'` : toute correction doit rester valable des deux cotes. Apres modification :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
-  `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`.
+  `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
+  `test/arc.js`.
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans
   [`docs/bancs.md`](docs/bancs.md)** : lis-la avant d'en ecrire un.
 - **Ne lance jamais un deuxieme `server.js` a la main pour essayer une route.** Le
@@ -60,6 +61,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | `public/arcade.html`, le cadre `#arcade` | [`docs/arcade.md`](docs/arcade.md) |
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
 | `public/index.html`, `public/code.html` | [`docs/interface.md`](docs/interface.md) |
+| `public/apps.js`, l arc de bascule | [`docs/interface.md`](docs/interface.md) |
 | le jeton Moodle, les cours rapatries | [`docs/moodle-jeton.md`](docs/moodle-jeton.md) |
 | le lien Zeus, l emploi du temps | [`docs/zeus-edt.md`](docs/zeus-edt.md) |
 | un banc, une capture, `bin/clic.js` | [`docs/bancs.md`](docs/bancs.md) |
