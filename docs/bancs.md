@@ -46,6 +46,19 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   sans rien dire, et le banc ne voit que la page mere — c'est ce qui a laissé l'arc
   mort dans le carnet une demi-journee.
 
+- **`node test/vm.js`** — le relais `/vm/`, qui fait voir a une page lancee dans
+  l'arcade le `localhost` DE LA VM (14 controles, pas de navigateur). Il monte **les
+  deux cotes pour de vrai** : une instance d'essai de phone_director (`HOME` deplace,
+  le `STATE_DIR` etant code en dur) et un faux serveur de dev — HTTP et websocket —
+  qui joue le role de l'Express d'Antoine. C'est voulu : ici il n'y a pas une regle a
+  prouver, il y a des octets qui doivent traverser (un POST et son corps, une poignee
+  de main websocket, un `x-frame-options` qui doit disparaitre), et rien de tout cela
+  ne se lit dans le code. Deux pieges payes en l'ECRIVANT : la poignee de main est du
+  TEXTE qui finit par une ligne vide et la trame qui suit est du BINAIRE — chercher
+  `\r\n\r\n` dans la seconde ne rend jamais rien, et le banc conclut a un echec sur un
+  echo parfaitement arrive ; et le serveur d'essai doit poser un `x-frame-options`,
+  sinon le controle qui verifie qu'on le retire passe sans rien verifier.
+
 - **`node test/echecs.js`** — les regles des echecs (`public/jeu/echecs/regles.js`), 25
   controles, aucune page ni navigateur. Il tient sur une idee : LES REGLES DES ECHECS NE
   SE VERIFIENT PAS EN JOUANT. Un roque qui traverse une case attaquee, un pion cloue qui

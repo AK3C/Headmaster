@@ -246,6 +246,58 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   Les controles **77a a 77f** de `test/ui.js` couvrent le decalage ; la page servie et le
   refus de `..` se verifient sur une instance d'essai (`HOME=/tmp/… --port 8899`).
 
+- **LA PAGE LANCEE VOIT LE `localhost` DE LA VM** (`/vm/`, `public/page-pont.js`,
+  16 octobre 2026). Une page d'atelier qui appelle `http://localhost:3000` echouait
+  **deux fois**, et aucune des deux ne se corrige dans la page : le `localhost` de
+  l'iPad est **celui de l'iPad** — le serveur de dev tourne sur la VM, a l'autre bout
+  du tailnet —, et une requete `http` partie d'une page `https` est refusee par le
+  navigateur (contenu mixte). Un Express lance sur la VM etait donc invisible de la
+  seule fenetre depuis laquelle on voulait le voir. Ce qu'on a mis :
+  - **UN RELAIS, `/vm/<schema>/<hote>/<chemin>`**, qui va frapper a la porte depuis la
+    VM. Il ressemble a `/api/local/` — celui de la colonne navigateur, qu'on n'a pas
+    touche — et en differe sur trois points : **toutes les methodes** et le corps avec
+    (la colonne ne fait qu'afficher ; ici la page JOUE, elle poste, et un relais en
+    lecture seule transforme chaque action en 405 qu'on cherche ensuite dans le jeu),
+    les **websockets** (`/vm/ws/<hote>/<chemin>`, par `upgrade` — un jeu multijoueur
+    sans socket n'est pas un jeu multijoueur), et le **pont injecte** plutot que les
+    seules adresses reecrites. Meme barriere que partout : `linkPrive`, donc rien
+    d'autre que le local ;
+  - **UN PONT POSE EN TETE DE LA PAGE** (`/page-pont.js`), qui remplace `fetch`,
+    `XMLHttpRequest`, `WebSocket`, `EventSource` et `sendBeacon`. **Il ne fait pas
+    double emploi avec la reecriture du HTML** : le serveur reecrit ce qu'il VOIT,
+    le pont attrape ce qui est **calcule** — `'http://localhost:' + port`, une
+    variable de configuration, un `io()` de socket.io qui se branche tout seul sur
+    `location.origin`. Un observateur ramasse en plus ce que la page fabrique apres
+    coup (`img.src = …`). Ce qu'il ne couvre PAS : un `Worker`, qui a son propre
+    contexte global ;
+  - **L'ORDRE DES DEUX TESTS DANS LE PONT**, qui ne se devine pas : **notre propre
+    origine D'ABORD**, l'adresse locale ensuite. L'app s'ouvre parfois sur
+    `http://127.0.0.1:8787`, qui est une adresse locale comme une autre — teste dans
+    l'autre sens, un `/css/x.css` de la page repartait dans le relais vers NOTRE port
+    au lieu de retomber dans sa base. Ca ne se voit qu'en ouvrant l'app par son
+    adresse de bouclage, donc jamais depuis l'iPad ;
+  - **CE QUE VEUT DIRE UNE ADRESSE A LA RACINE** depend d'ou vient la page. Servie
+    depuis `/page/` (un fichier du disque), `/css/x.css` designe la **racine du
+    dossier** — c'est ce que ferait `express.static`. Servie depuis `/vm/…`, elle
+    designe la racine **de ce serveur-la**. Dans les deux cas elle ne doit surtout pas
+    atteindre phone_director : notre API repondrait a sa place, et un JSON valide qui
+    ne parle pas de toi est bien pire qu'une erreur reseau ;
+  - **DEUX ECOUTEURS `upgrade` NE PEUVENT PAS SE TUER L'UN L'AUTRE.** Node les appelle
+    TOUS : le `socket.destroy()` que Showdown posait sur un chemin qui n'etait pas le
+    sien coupait la poignee de main du relais quelques microsecondes apres qu'il
+    l'avait acceptee, et la websocket mourait sans un mot cote page. Chacun marque
+    desormais la prise qu'il prend (`socket.__pdPris`, **au moment ou il reconnait son
+    chemin** — pas quand la liaison aboutit, qui vient bien plus tard), et
+    `brancheReste`, pose en dernier, ferme ce dont personne n'a voulu ;
+  - **« rien n ecoute sur localhost:3000 — ton serveur est-il lance ? »** est le cas de
+    loin le plus frequent, et il est dit en clair. Une page qui attend une reponse qui
+    ne viendra jamais ressemble a un bug du jeu : c'est la qu'on perd l'heure.
+
+  Le banc est **`node test/vm.js`** (14 controles, sans navigateur) : il monte les deux
+  cotes pour de vrai — une instance d'essai de phone_director et un faux serveur de dev,
+  HTTP et websocket — parce qu'ici tout est de la plomberie et que rien ne se lit dans
+  le code.
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux

@@ -46,7 +46,14 @@ function demande(chemin, opt = {}) {
   });
 }
 
-/** Une mise a niveau websocket brute : on veut la LIGNE DE STATUT, pas une bibliotheque. */
+/**
+ * Une mise a niveau websocket brute : on veut la LIGNE DE STATUT, pas une bibliotheque.
+ *
+ * Deux phases, et les melanger est le piege : la poignee de main est du TEXTE qui finit
+ * par une ligne vide, la trame qui suit est du BINAIRE. Chercher `\r\n\r\n` dans la
+ * seconde ne rend jamais rien, et le banc conclut a un echec sur un echo parfaitement
+ * arrive.
+ */
 function monte(chemin, message) {
   return new Promise((res) => {
     const s = net.connect(PORT_PD, '127.0.0.1', () => {
@@ -54,30 +61,32 @@ function monte(chemin, message) {
         + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
     });
     let brut = Buffer.alloc(0);
+    let ligne = '';
+    let phase = 'tete';
     let rendu = false;
     const fin = (quoi) => { if (rendu) return; rendu = true; s.destroy(); res(quoi); };
     s.on('data', (d) => {
       brut = Buffer.concat([brut, d]);
-      const txt = brut.toString('latin1');
-      if (!message) return fin({ ligne: txt.split('\r\n')[0], echo: '' });
-      // la poignee de main est passee : on envoie une trame texte masquee, comme un
-      // navigateur, et on lit ce qui revient
-      const coupe = txt.indexOf('\r\n\r\n');
-      if (coupe < 0) return;
-      if (!s.__envoye) {
-        s.__envoye = true;
+      if (phase === 'tete') {
+        const coupe = brut.indexOf('\r\n\r\n', 0, 'latin1');
+        if (coupe < 0) return;
+        ligne = brut.slice(0, coupe).toString('latin1').split('\r\n')[0];
+        if (!message || !/101/.test(ligne)) return fin({ ligne, echo: '' });
+        // la poignee de main est passee : on envoie une trame texte MASQUEE, comme un
+        // navigateur, et on lit ce qui revient
         const p = Buffer.from(message);
         const m = crypto.randomBytes(4);
         const x = Buffer.from(p); for (let i = 0; i < x.length; i++) x[i] ^= m[i % 4];
         s.write(Buffer.concat([Buffer.from([0x81, 0x80 | p.length]), m, x]));
-        brut = Buffer.alloc(0);
-        return;
+        brut = brut.slice(coupe + 4);
+        phase = 'corps';
       }
-      if (brut.length > 2) fin({ ligne: '101', echo: brut.slice(2).toString('utf8') });
+      // une trame serveur : deux octets d'en-tete, puis la charge, non masquee
+      if (phase === 'corps' && brut.length > 2) fin({ ligne, echo: brut.slice(2).toString('utf8') });
     });
-    s.on('close', () => fin({ ligne: brut.toString('latin1').split('\r\n')[0] || '(ferme sans reponse)', echo: '' }));
-    s.on('error', () => fin({ ligne: '(erreur)', echo: '' }));
-    setTimeout(() => fin({ ligne: brut.toString('latin1').split('\r\n')[0] || '(toujours ouverte)', echo: '' }), 2500);
+    s.on('close', () => fin({ ligne: ligne || '(ferme sans reponse)', echo: '' }));
+    s.on('error', () => fin({ ligne: ligne || '(erreur)', echo: '' }));
+    setTimeout(() => fin({ ligne: ligne || '(toujours ouverte)', echo: '' }), 2500);
   });
 }
 
