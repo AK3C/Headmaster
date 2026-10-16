@@ -3,8 +3,9 @@
 Ce que le jeu d'echecs de l'arcade doit devenir, et pourquoi chaque piece est posee la.
 A lire avant de toucher a `public/jeu/echecs/`.
 **Au 16 octobre 2026, seul le mode 1 existe** : le reste de cette fiche est une
-CONCEPTION, pas un releve. Ce qui est ecrit « decide » l'est ; ce qui est en
-**QUESTION OUVERTE** attend une reponse d'Antoine et ne doit pas etre code avant.
+CONCEPTION, pas un releve. **Les huit questions de conception ont ete tranchees par
+Antoine le 16 octobre 2026** et sont ecrites ici comme des decisions : ce qui suit se
+code tel quel, sans redemander.
 
 ---
 
@@ -93,14 +94,25 @@ du match fait attendre une minute devant un ecran vide. Le Worker a tout le temp
 travailler pendant que l'humain reflechit : chaque position est evaluee des qu'elle est
 jouee, le resultat est garde a cote du coup, et le debrief s'ouvre instantanement.
 
+**A LA FIN D'UNE PARTIE, UN SEUL BOUTON FAIT TOURNER TROIS VUES** (decide le 16 octobre
+2026) : **ma partie** (le plateau final, qu'on veut souvent relire), **l'autre partie**
+(le meme spectateur que pendant le jeu) et **l'analyse**. C'est le meme bouton que celui
+qui servait a aller voir l'autre plateau pendant la partie — il gagne juste une
+troisieme position quand la partie est finie. Trois vues sur un bouton valent mieux que
+trois boutons : sur un telephone, la barre du bas n'a pas la place, et l'ordre dit ce
+qu'on regarde en premier.
+
 Ce que le debrief montre, et rien de plus :
 - la **courbe d'avantage** le long de la partie (c'est elle qu'on regarde en premier) ;
 - la **liste des coups** en notation francaise, avec leur pastille de classe ;
 - en tapant un coup : la position a cet instant, et **le meilleur coup a la place** —
   dessine sur le plateau par une fleche, pas decrit en texte.
 
-**QUESTION OUVERTE (A)** — le debrief vaut-il aussi pour le 1 v 1 local et pour les
-parties du tournoi, ou seulement pour le mode IA ?
+**LE DEBRIEF VAUT POUR LES TROIS MODES** (decide le 16 octobre 2026), pas seulement
+contre l'ordinateur : une partie entre deux humains est exactement celle qu'on a envie de
+revoir. Consequence a tenir : le Worker d'analyse tourne donc AUSSI pendant une partie
+locale et pendant une partie de tournoi — toujours en tache de fond, position par
+position, jamais en bloc a la fin.
 
 ---
 
@@ -125,26 +137,42 @@ parties. La seconde ronde ne part que lorsque les DEUX demi-finales sont finies 
 une barriere, et elle a une consequence qu'il faut regarder en face : la paire qui finit
 en huit minutes attend celle qui en met trente.
 
-**QUESTION OUVERTE (B)** — pendant cette attente, que voit celui qui a fini ? Trois
-reponses possibles, et elles ne demandent pas le meme travail : l'arbre du tournoi avec
-l'etat des deux matchs ; **le plateau de l'autre partie en direct** (on regarde, on ne
-joue pas) ; ou un debrief de sa propre partie. Mon avis : le plateau de l'autre partie —
-c'est ce qu'on fait dans un vrai tournoi, et tout est deja la cote serveur.
+**ON PASSE SUR L'AUTRE PLATEAU QUAND ON VEUT, ET PAS SEULEMENT EN ATTENDANT** (decide
+le 16 octobre 2026). Un bouton, present **pendant toute sa propre partie**, bascule la
+vue sur l'autre match en SPECTATEUR ; on revient d'un second appui. L'attente entre les
+deux rondes n'a donc rien de special a prevoir : celui qui a fini appuie sur le meme
+bouton que depuis le debut.
 
-**QUESTION OUVERTE (C)** — faut-il une **pendule** ? Sans elle, trois personnes peuvent
-attendre un quatrieme qui reflechit vingt minutes, et rien ne permet de conclure une
-partie abandonnee. Avec elle, il faut choisir une cadence (5 min + 3 s par coup est le
-standard pour ce format) et accepter qu'une partie puisse finir au temps.
+Quatre points que ce bouton impose, et qu'on ne voit qu'en l'ecrivant :
+- **la vue spectateur est MORTE AU TOUCHER** : taper une piece n'y selectionne rien. Le
+  serveur refuserait le coup de toute facon (ce n'est pas ta partie), mais un plateau qui
+  repond en montrant des destinations pour finir par un refus est pire qu'un plateau qui
+  ne repond pas ;
+- **elle est orientee pour le spectateur, pas pour celui qui joue** : on regarde de
+  l'exterieur, le plateau ne bascule plus a chaque coup — il garde la couleur du joueur
+  qu'on regardait en entrant ;
+- **le bouton de retour doit DIRE que c'est a toi.** On part voir l'autre partie, l'autre
+  joue pendant ce temps, et rien ne le dit : une pastille sur le bouton de retour, et
+  c'est tout ce qu'il faut ;
+- **les deux parties arrivent donc a tout le monde.** Le serveur diffuse les deux a
+  chacun des quatre joueurs — deux FEN et deux listes de coups, on ne menage rien a ce
+  prix-la — plutot que de les demander au moment de la bascule : un plateau qui met une
+  seconde a s'afficher donne l'impression que la partie est figee.
+
+**PAS DE PENDULE** (decide le 16 octobre 2026) : on joue entre amis, personne ne perd
+une partie parce qu'il est alle chercher un verre. Ce que ca enleve, il faut le savoir :
+rien ne conclut plus une partie tout seul — ni l'absence, ni la lenteur. C'est
+**l'abandon** qui tient ce role, et lui seul (voir plus bas).
 
 ### Les liens
 
 **UN LIEN PAR JOUEUR**, comme le salon du donjon :
 
 ```
-  joueur 1   https://<hote>/echecs/<secret>?j=1
-  joueur 2   https://<hote>/echecs/<secret>?j=2
-  joueur 3   https://<hote>/echecs/<secret>?j=3
-  joueur 4   https://<hote>/echecs/<secret>?j=4
+  Antoine     https://<hote>/echecs/<secret>?j=1     (ou l'arcade, sans lien)
+  Maxime      https://<hote>/echecs/<secret>?j=2
+  Nathanael   https://<hote>/echecs/<secret>?j=3
+  Tristan     https://<hote>/echecs/<secret>?j=4
 ```
 
 Trois choses heritees du salon, et aucune n'est negociable :
@@ -157,10 +185,16 @@ Trois choses heritees du salon, et aucune n'est negociable :
   `duoLiens`, et il a fallu une correction pour qu'il les donne TOUS : on partait du
   principe que l'autre serait toujours sur cet iPad-la).
 
-**QUESTION OUVERTE (D)** — chaque joueur tape-t-il un **nom** en arrivant, ou en
-recoit-il un (le serveur sait deja tirer des noms de Pokemon sans doublon) ? L'arbre du
-tournoi n'est lisible que si les quatre places ont un nom ; « joueur 3 » ne se retient
-pas pendant vingt minutes.
+**LES QUATRE NOMS SONT FIXES** (decide le 16 octobre 2026) : **Antoine, Maxime,
+Nathanael, Tristan** — dans cet ordre, `?j=1` a `?j=4`. Personne ne tape son nom en
+arrivant, il n'y a pas d'ecran de saisie : ce sont toujours les memes quatre joueurs, et
+une place EST une personne. Le lien qu'on envoie a quelqu'un porte donc son nom
+(`?j=3` = Nathanael), ce qui fait d'une pierre deux coups — l'arbre du tournoi est
+lisible des la premiere seconde, et on sait a qui envoyer quel lien.
+
+La liste vit **a un seul endroit** du code, en constante. Le jour ou un cinquieme
+remplace quelqu'un, c'est une ligne — mais ce n'est pas un ecran de reglages, et ca ne
+doit pas en devenir un.
 
 ### L'animation de matchmaking
 
@@ -170,10 +204,11 @@ puis le plateau arrive. Ca dure deux secondes et ca fait trois choses a la fois 
 monde comprend qui joue contre qui, personne ne se demande si le quatrieme est arrive, et
 l'instant ou la partie commence est le MEME pour les deux adversaires.
 
-**QUESTION OUVERTE (E)** — les paires sont-elles **tirees au sort** (c'est ce que
-l'animation raconte, et c'est plus juste) ou fixees par l'ordre d'arrivee (J1 contre J2,
-J3 contre J4) ? Et **les couleurs** : tirees au sort aussi, ou le joueur de rang
-impair prend les blancs ?
+**LES PAIRES ET LES COULEURS SONT TIREES AU SORT** (decide le 16 octobre 2026). C'est
+ce que l'animation raconte — un melange qui s'arrete sur deux paires — et ce serait un
+mensonge de l'animer si l'ordre etait connu d'avance. Le tirage est fait **par le
+serveur** et une seule fois : quatre pages qui tireraient chacune de leur cote
+n'obtiendraient pas les memes paires.
 
 ### L'arbitre
 
@@ -190,9 +225,12 @@ ensemble : le tournoi vivra donc **dans ce processus-la**, sous `/echecs/`, en g
 charte — ni agents, ni `/api/shell`, ni fichiers hors `public/jeu`. C'est ce qui rend ce
 port ouvrable sans danger, et ca ne doit pas changer pour un jeu d'echecs.
 
-**QUESTION OUVERTE (F)** — d'accord pour loger le tournoi dans `duo.service` (donc un
-`systemctl restart duo.service` qui coupe une partie de donjon en cours lors d'un
-deploiement), ou preferes-tu un service a part et un reverse proxy devant le 443 ?
+**C'EST DECIDE : LE MEME PROCESSUS, LE MEME PORT** (16 octobre 2026). Le donjon a deux
+et le tournoi d'echecs ne tourneront pas en meme temps — ce sont les memes personnes —,
+donc un reverse proxy et un second service seraient deux pieces de plus a maintenir pour
+un conflit qui n'arrivera pas. Un `systemctl restart duo.service` coupe les deux : c'est
+la raison pour laquelle l'etat du tournoi est ecrit sur le disque a chaque coup (plus
+bas), et non une raison de separer les services.
 
 ### Ce qui casse, et ce qu'on en fait
 
@@ -200,16 +238,24 @@ deploiement), ou preferes-tu un service a part et un reverse proxy devant le 443
   (dix secondes sans flux et la place repasse a la machine). Aux echecs, la place NE DOIT
   PAS etre reprise par un automate : la partie attend, l'adversaire voit « deconnecte »,
   et le joueur retrouve sa partie en rouvrant son lien — c'est pour ca que l'etat vit
-  cote serveur. **QUESTION OUVERTE (G)** : au bout de combien de temps declare-t-on
-  forfait ? (Avec une pendule, la question se resout d'elle-meme : le temps court.)
+  cote serveur.
+  **AUCUN FORFAIT AUTOMATIQUE** (decide le 16 octobre 2026). Il n'y a pas de pendule, et
+  une partie n'est jamais perdue par absence : elle attend, meme une nuit. La seule
+  facon de terminer une partie autrement que sur l'echiquier est **le bouton ABANDONNER**
+  — petit, dans un coin, **avec une confirmation** (on ne clique pas « abandonner » par
+  megarde sur un ecran tactile ou l'on vise une case). Ce que ca implique et qu'il faut
+  assumer : si quelqu'un part sans abandonner, le tournoi attend indefiniment. C'est
+  voulu — les quatre joueurs sont dans la meme piece.
 - **LE SERVICE REDEMARRE** (un deploiement, un `restart`). Le donjon perd sa partie en
   cours ; un tournoi a quatre qui disparait parce qu'on a pousse du code est une autre
   affaire. L'etat du tournoi — l'arbre, les deux parties en FEN, les coups joues — doit
   donc etre **ecrit sur le disque a chaque coup** et relu au demarrage. Une FEN fait
   70 octets, il n'y a aucune raison de s'en priver.
-- **TROIS JOUEURS SEULEMENT.** **QUESTION OUVERTE (H)** : peut-on lancer a trois (l'IA
-  prend la quatrieme place — le mode 2 l'aura de toute facon), ou le tournoi attend-il
-  ses quatre humains ?
+- **TROIS JOUEURS SEULEMENT : ON ATTEND** (decide le 16 octobre 2026). Le tournoi ne
+  part qu'a **quatre humains** — l'IA ne bouche pas un trou. Un tournoi a trois humains
+  et un automate n'est pas le meme jeu, et le quatrieme arrive toujours. L'ecran
+  d'attente dit donc QUI MANQUE, par son nom (« on attend Tristan »), et non « 3/4
+  joueurs » : un nom se relance d'un message, un chiffre ne se relance pas.
 - **LA PAGE SERVIE SANS EN-TETE DE CACHE.** Deja paye au salon : `duo.html` partait sans
   consigne de cache, un navigateur en invente alors une, et l'ami recevait une page de
   trois jours avec un `donjon-rendu.js` tout neuf — deux moities de version dans la meme
@@ -227,11 +273,15 @@ deploiement), ou preferes-tu un service a part et un reverse proxy devant le 443
    ce qui arrive) — c'est ce qui rend le reste ajoutable sans rien casser ;
 2. l'**IA** (`ia.js` + Worker), mode 2 jouable sans debrief ;
 3. le **debrief** (il reutilise l'evaluation de l'IA, donc il vient apres, et pas avant) ;
-4. le **tournoi** : d'abord deux joueurs sur deux appareils (une seule partie en ligne),
-   ensuite seulement l'arbre a quatre et l'animation. Un tournoi a quatre qui ne sait pas
-   encore faire jouer DEUX personnes n'est pas debogable.
+4. le **tournoi**, et dans cet ordre : d'abord **deux joueurs sur deux appareils** (une
+   seule partie en ligne, l'arbitre, l'etat sur le disque), ensuite l'**arbre a quatre**
+   et l'animation de tirage, et **le spectateur en dernier** — il a besoin que les deux
+   parties existent pour avoir quelque chose a montrer. Un tournoi a quatre qui ne sait
+   pas encore faire jouer DEUX personnes n'est pas debogable.
 
 Chaque etape se termine par son banc : `test/echecs.js` pour les regles (il existe),
 un banc pour l'IA (elle doit trouver un mat en un, ne pas pendre sa dame, et finir dans
 le temps qu'on lui donne), et un banc d'arbitre pour le tournoi (un coup illegal est
-refuse, une partie finie fait avancer l'arbre, un redemarrage ne perd rien).
+refuse, **un coup envoye sur la partie des AUTRES est refuse aussi** — c'est la meme
+route, et le spectateur a le plateau sous les yeux —, une partie finie fait avancer
+l'arbre, un abandon la termine, un redemarrage ne perd rien).
