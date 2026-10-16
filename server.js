@@ -3490,6 +3490,139 @@ async function qcmSync() {
   return e;
 }
 
+
+/* ---------------------------------------------------------------- zeus ---
+ * L'emploi du temps de l'ecole (Zeus, ionis-it.com), rapatrie en direct.
+ *
+ * Zeus est un front Angular sur une API `/api/*` fermee par un SSO Microsoft : chaque
+ * route reclame un `Authorization: Bearer`, qui ne vit qu'une heure. Sauf UNE : le lien
+ * d'ABONNEMENT ICS (`/api/group/<id>/ics/<jeton>`), concu pour etre colle dans un agenda
+ * (Apple, Google), donc servi SANS Bearer — il porte un jeton perso, long, dans son
+ * chemin. C'est ce lien qu'on recolte une fois, qui vit dans `~/.zeus-env`, et que le
+ * serveur relit tout seul : pas de compte, pas de cout, pas d'agent reveille.
+ *
+ * L'emploi du temps bouge a la derniere minute : on le rafraichit plusieurs fois par
+ * jour (ZEUS_INTERVALLE) et au demarrage. La route `/api/zeus` ne touche a rien — elle
+ * rend ce qu'on a vu la derniere fois, donc elle repond hors ligne.
+ */
+const ZEUS_ENV = path.join(os.homedir(), '.zeus-env');
+const ZEUS_JSON = path.join(STATE_DIR, 'zeus.json');
+const ZEUS_INTERVALLE = 3 * 3600 * 1000;   // toutes les 3 h : bien plus que "1x/jour"
+let ZEUS_SYNC = null;
+
+/** Le lien ICS, s'il existe. Sans lui, tout l'univers Zeus est absent. */
+function zeusConf() {
+  const env = {};
+  try {
+    for (const l of String(fs.readFileSync(ZEUS_ENV, 'utf8')).split('\n')) {
+      const m = /^\s*([A-Z_]+)\s*=\s*(.*)$/.exec(l);
+      if (m) env[m[1]] = m[2].trim();
+    }
+  } catch {}
+  const url = process.env.PD_ZEUS_URL || env.ZEUS_ICS_URL || '';
+  if (!/^https?:\/\//.test(url)) return null;
+  return { url };
+}
+
+function zeusEtat() {
+  try {
+    const e = JSON.parse(fs.readFileSync(ZEUS_JSON, 'utf8'));
+    return { maj: e.maj || 0, events: Array.isArray(e.events) ? e.events : [] };
+  } catch { return { maj: 0, events: [] }; }
+}
+
+function zeusEcrit(e) {
+  try { fs.mkdirSync(STATE_DIR, { recursive: true }); ecrit(ZEUS_JSON, e); } catch {}
+}
+
+/**
+ * Deplier un .ics. Deux regles du format qu'on ne devine pas : une ligne trop longue est
+ * COUPEE et la suite commence par une espace (ou une tabulation) — il faut recoller avant
+ * de lire ; et les valeurs sont echappees (`\,` `\;` `\n` `\\`). On ne garde que les
+ * VEVENT, chacun reduit a ce qu'un emploi du temps montre : debut, fin, intitule, salle.
+ */
+function zeusDeplie(txt) {
+  const brut = String(txt).replace(/\r\n/g, '\n').split('\n');
+  const lignes = [];
+  for (const l of brut) {
+    if ((l[0] === ' ' || l[0] === '\t') && lignes.length) lignes[lignes.length - 1] += l.slice(1);
+    else lignes.push(l);
+  }
+  return lignes;
+}
+
+function zeusDesechappe(v) {
+  return String(v).replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+}
+
+/** `20261110T230000Z` ou `20261110` -> millisecondes. Le `Z` dit que c'est de l'UTC. */
+function zeusDate(val) {
+  const m = /(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/.exec(String(val));
+  if (!m) return 0;
+  const [, Y, Mo, D, h, mi, s, z] = m;
+  const a = [Number(Y), Number(Mo) - 1, Number(D), Number(h || 0), Number(mi || 0), Number(s || 0)];
+  return z || !h ? Date.UTC(...a) : new Date(...a).getTime();
+}
+
+function zeusParse(txt) {
+  const lignes = zeusDeplie(txt);
+  const events = [];
+  let cur = null;
+  for (const l of lignes) {
+    if (l === 'BEGIN:VEVENT') { cur = {}; continue; }
+    if (l === 'END:VEVENT') { if (cur && cur.start) events.push(cur); cur = null; continue; }
+    if (!cur) continue;
+    const i = l.indexOf(':');
+    if (i < 0) continue;
+    const cle = l.slice(0, i).split(';')[0].toUpperCase();
+    const val = l.slice(i + 1);
+    if (cle === 'DTSTART') cur.start = zeusDate(val);
+    else if (cle === 'DTEND') cur.end = zeusDate(val);
+    else if (cle === 'SUMMARY') cur.summary = zeusDesechappe(val);
+    else if (cle === 'LOCATION') cur.location = zeusDesechappe(val);
+    else if (cle === 'UID') cur.uid = val.trim();
+  }
+  events.sort((a, b) => a.start - b.start);
+  return events;
+}
+
+/** Aller chercher l'ICS et le ranger. Lecture pure : rien n'est envoye a l'ecole. */
+async function zeusSync() {
+  const conf = zeusConf();
+  if (!conf) throw new Error('aucun lien ICS sur cette machine (~/.zeus-env)');
+  const r = await moodleReq(conf.url, { timeout: 60000 });
+  if (r.error) throw new Error(r.error);
+  if (r.status !== 200) throw new Error('Zeus a repondu ' + r.status
+    + (r.status === 401 ? ' — le lien ICS a change ou a ete revoque' : ''));
+  const txt = r.buf.toString('utf8');
+  if (!/BEGIN:VCALENDAR/.test(txt)) throw new Error('ce n est pas un calendrier ICS');
+  const events = zeusParse(txt);
+  const e = { maj: Date.now(), events };
+  zeusEcrit(e);
+  return { maj: e.maj, n: events.length };
+}
+
+/** Pour l'affichage : ce qui va arriver, borne par une fenetre de jours. */
+function zeusResume(jours) {
+  const e = zeusEtat();
+  const maintenant = Date.now();
+  const fin = maintenant + (Number(jours) || 14) * 86400000;
+  const debut = maintenant - 12 * 3600 * 1000;   // on garde la journee en cours entiere
+  const events = e.events
+    .filter((v) => v.end >= debut && v.start <= fin)
+    .sort((a, b) => a.start - b.start);
+  return { actif: !!zeusConf(), maj: e.maj, encours: !!ZEUS_SYNC, total: e.events.length, events };
+}
+
+/** Rafraichir en tache de fond, sans jamais empiler deux recoltes. */
+function zeusRafraichit() {
+  if (ZEUS_SYNC || !zeusConf()) return;
+  ZEUS_SYNC = zeusSync()
+    .then((r) => log(`emploi du temps Zeus : ${r.n} cours`))
+    .catch((e) => log(`emploi du temps Zeus : ${(e && e.message) || e}`))
+    .finally(() => { ZEUS_SYNC = null; });
+}
+
 /* ------------------------------------------------------------------- git ---
  * Ce que l'atelier sait faire d'un depot : dire ou il en est, enregistrer, publier, et
  * creer le depot GitHub qui manque.
@@ -6325,6 +6458,14 @@ async function handle(req, res, url) {
     return send(res, 200, moodleResume());
   }
   /**
+   * L'emploi du temps vu la derniere fois. Route de LECTURE : elle ne joint pas Zeus,
+   * donc instantanee et valable hors ligne. `?jours=` borne la fenetre (14 par defaut).
+   */
+  if (req.method === 'GET' && p === '/api/zeus') {
+    const jours = Number(new URL(req.url, 'http://x').searchParams.get('jours')) || 14;
+    return send(res, 200, zeusResume(jours));
+  }
+  /**
    * La regle : les devoirs en ligne et leur etat, tels qu'on les a vus la derniere
    * fois. Route de LECTURE — elle ne touche pas a Moodle, donc elle repond
    * instantanement et marche hors ligne. C'est `/api/qcm/sync` qui va voir l'ecole.
@@ -8081,6 +8222,13 @@ async function handle(req, res, url) {
       try { return send(res, 200, await MOODLE_SYNC); }
       catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
     }
+    /** Forcer la relecture de l'emploi du temps Zeus (le serveur le fait seul 8x/jour). */
+    if (p === '/api/zeus/sync') {
+      if (ZEUS_SYNC) return send(res, 409, { error: 'une relecture est deja en cours' });
+      ZEUS_SYNC = zeusSync().finally(() => { ZEUS_SYNC = null; });
+      try { return send(res, 200, await ZEUS_SYNC); }
+      catch (e) { return send(res, 502, { error: String((e && e.message) || e) }); }
+    }
     /** Relire les devoirs sur Moodle. Douze appels de lecture, aucune ecriture. */
     if (p === '/api/qcm/sync') {
       if (QCM_SYNC) return send(res, 409, { error: 'une recherche est deja en cours' });
@@ -8386,6 +8534,14 @@ function main() {
       : 'push ntfy desactive');
     watchSources();
     if (agents.size) log(`${agents.size} agent(s) restaure(s) depuis l'etat precedent`);
+    // L'emploi du temps Zeus se rafraichit tout seul : au demarrage (apres 20 s, le
+    // temps que le reseau soit la) puis toutes les 3 h. L'ICS change a la derniere
+    // minute, et le lien d'abonnement ne coute rien a relire.
+    if (zeusConf()) {
+      setTimeout(zeusRafraichit, 20000).unref();
+      setInterval(zeusRafraichit, ZEUS_INTERVALLE).unref();
+      log('emploi du temps Zeus : lien ICS detecte, rafraichissement automatique arme');
+    }
     // L'URL ne bouge plus (pas de token) : inutile de reafficher un QR a chaque
     // demarrage. On ne le signale que si l'adresse a reellement change.
     const netFile = path.join(STATE_DIR, 'network.json');
