@@ -1,0 +1,300 @@
+/* L'ARC — passer d'un univers a l'autre au pouce, de n'importe lequel d'entre eux.
+ *
+ * Le geste : un doigt tenu 1 s dans une bande INVISIBLE du bord droit (1/8 de la
+ * largeur, 1/3 de la hauteur, centree) ouvre un demi-cercle d'icones ; l'univers
+ * courant y est A HAUTEUR DU DOIGT, les autres au-dessus et en dessous. On glisse
+ * verticalement sans lever, on relache, on y est. Glisser vers le CENTRE annule.
+ *
+ * Pourquoi ce fichier plutot qu'un bout de code dans chaque page : les quatre univers
+ * sont des documents distincts (`index.html` et, dans ses iframes, `code.html` et
+ * `notes.html`). Un calque pose dans la page mere ne recevrait RIEN tant qu'un iframe
+ * couvre l'ecran — les evenements d'un cadre ne remontent pas. Chaque document ecoute
+ * donc pour lui-meme, et celui qui n'est pas la page mere lui passe la consigne par
+ * `postMessage`.
+ *
+ * Et pourquoi aucune des apps n'est modifiee : la bascule emprunte les portes qui
+ * existent deja (`showCode`, `showNotes`, `toggleNotes`, toutes globales), et l'univers
+ * courant se lit a l'adresse du document qui a recu le doigt. Les pages n'ont qu'une
+ * balise <script> de plus.
+ */
+(function () {
+  'use strict';
+
+  /* Les univers, dans l'ordre de haut en bas. `bientot` = annonce mais pas encore la :
+     on la montre quand meme (elle dit ce qui vient) sans pouvoir s'y rendre. */
+  var APPS = [
+    { id: 'agents', nom: 'Agents',  ico: 'agents' },
+    { id: 'code',   nom: 'Atelier', ico: 'code' },
+    { id: 'notes',  nom: 'Carnet',  ico: 'notes' },
+    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', bientot: true }
+  ];
+
+  var TENUE = 1000;    // l'appui qui ouvre l'arc
+  var BOUGE = 14;      // au-dela, avant l'ouverture, ce n'etait pas un appui tenu
+  var PAS = 52;        // un cran = 52 px de glissement vertical
+  var RAYON = 172;     // le rayon du demi-cercle
+  var GRACE = 20;      // tolerance avant que « vers le centre » compte comme une sortie
+
+  /* QUEL UNIVERS SOMMES-NOUS ? Le document qui recoit le doigt le dit tout seul : un
+     iframe couvre l'ecran quand il est affiche, donc le doigt tombe forcement dans la
+     page de l'univers qu'on regarde. Pas d'etat a synchroniser entre les cadres. */
+  var MOI = (function () {
+    var p = String(location.pathname || '');
+    if (p.indexOf('notes') >= 0) return 'notes';
+    if (p.indexOf('code') >= 0) return 'code';
+    return 'agents';
+  })();
+  var DANS_CADRE = (function () { try { return window.parent !== window; } catch (e) { return false; } })();
+
+  /* --- la bascule, cote page mere : rien que des portes qui existent deja --- */
+  function va(id) {
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'arc', to: id }, '*'); } catch (e) {}
+      return;
+    }
+    appliqueIci(id);
+  }
+
+  function visible(sel) {
+    var n = document.getElementById(sel);
+    return !!n && n.hidden === false;
+  }
+
+  function appliqueIci(id) {
+    if (id === MOI_MERE()) return;
+    try {
+      if (id === 'code') {
+        if (visible('notes') && window.showNotes) window.showNotes(false);
+        if (window.showCode) window.showCode(true);
+        return;
+      }
+      if (id === 'notes') {
+        if (visible('code') && window.showCode) window.showCode(false);
+        if (!visible('notes') && window.toggleNotes) window.toggleNotes();
+        return;
+      }
+      if (id === 'agents') {
+        if (visible('code') && window.showCode) window.showCode(false);
+        if (visible('notes') && window.toggleNotes) window.toggleNotes();
+      }
+    } catch (e) {}
+  }
+
+  /** Vu de la page mere, l'univers a l'ecran se lit sur les deux sections. */
+  function MOI_MERE() {
+    if (visible('code')) return 'code';
+    if (visible('notes')) return 'notes';
+    return 'agents';
+  }
+
+  if (!DANS_CADRE) {
+    window.addEventListener('message', function (e) {
+      var d = e && e.data;
+      if (!d || d.pd !== 'arc' || typeof d.to !== 'string') return;
+      appliqueIci(d.to);
+    });
+  }
+
+  /* --------------------------------- le dessin --------------------------------- */
+
+  var CSS = ''
+    + '#pdArc{position:fixed;inset:0;z-index:2147483000;pointer-events:none;'
+    + 'opacity:0;transition:opacity .16s ease;contain:strict}'
+    + '#pdArc.on{opacity:1}'
+    + '#pdArc .voile{position:absolute;inset:0;background:radial-gradient('
+    + 'circle at var(--fx) var(--fy),rgba(8,11,15,.72),rgba(8,11,15,.30) 55%,rgba(8,11,15,0) 78%)}'
+    + '#pdArc .cr{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;'
+    + 'border-radius:50%;display:flex;align-items:center;justify-content:center;'
+    + 'background:#1b2430;border:1.5px solid #2b3440;'
+    + 'transition:transform .17s cubic-bezier(.2,.9,.3,1.3),background .14s,border-color .14s;'
+    + 'transform:scale(.55);opacity:.001}'
+    + '#pdArc.on .cr{opacity:1;transform:scale(1)}'
+    + '#pdArc .cr.sel{transform:scale(1.22);border-color:#fff}'
+    + '#pdArc .cr.off{opacity:.4}'
+    + '#pdArc .cr svg{width:24px;height:24px;display:block}'
+    + '#pdArc .nom{position:absolute;transform:translate(-100%,-50%);white-space:nowrap;'
+    + 'font:700 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
+    + 'color:#e8edf3;text-shadow:0 1px 3px rgba(0,0,0,.9);padding-right:14px;'
+    + 'transition:opacity .14s}'
+    + '#pdArc .nom em{font-style:normal;opacity:.55;font-weight:500}'
+    + '#pdArc.horsjeu .cr.sel{transform:scale(1);border-color:#2b3440}'
+    + '#pdArc.horsjeu .nom{opacity:.25}'
+    + '@media (prefers-reduced-motion:reduce){#pdArc,#pdArc .cr{transition:none}}';
+
+  var SVG = {
+    agents: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5.2" r="2.3" fill="currentColor"/>'
+      + '<circle cx="12" cy="12" r="2.3" fill="currentColor"/><circle cx="12" cy="18.8" r="2.3" fill="currentColor"/></svg>',
+    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" '
+      + 'stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5"/><path d="M15 7l5 5-5 5"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" '
+      + 'stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.2-4.2L16 5a2 2 0 013 3L8.2 18.8z"/>'
+      + '<path d="M14 7l3 3"/></svg>',
+    agenda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/>'
+      + '<path d="M8 3.2v4M16 3.2v4M3.5 10.5h17"/><rect x="7" y="13.5" width="3.4" height="3.2" rx=".7" '
+      + 'fill="currentColor" stroke="none"/></svg>'
+  };
+
+  var racine = null, crans = [], etiq = null;
+
+  function batis() {
+    if (racine) return;
+    var st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    racine = document.createElement('div');
+    racine.id = 'pdArc';
+    racine.setAttribute('aria-hidden', 'true');
+    var voile = document.createElement('div');
+    voile.className = 'voile';
+    racine.appendChild(voile);
+    crans = APPS.map(function (a) {
+      var d = document.createElement('div');
+      d.className = 'cr' + (a.bientot ? ' off' : '');
+      d.innerHTML = SVG[a.ico] || '';
+      racine.appendChild(d);
+      return d;
+    });
+    etiq = document.createElement('div');
+    etiq.className = 'nom';
+    racine.appendChild(etiq);
+    document.body.appendChild(racine);
+  }
+
+  /* Le demi-cercle. Les crans sont a PAS fixe en VERTICAL — c'est ce qui rend le
+     glissement regulier, un cran valant toujours le meme centimetre de doigt — et c'est
+     leur ABSCISSE qui suit le cercle. Prendre les deux sur l'arc donnerait des ecarts
+     verticaux de 49, 41 puis 25 px : le meme geste ne vaudrait plus le meme cran. */
+  function pose(fx, fy, cur) {
+    for (var k = 0; k < crans.length; k++) {
+      var dy = (k - cur) * PAS;
+      var dedans = Math.abs(dy) < RAYON;
+      var dx = dedans ? Math.sqrt(RAYON * RAYON - dy * dy) : 0;
+      crans[k].style.left = (fx - dx) + 'px';
+      crans[k].style.top = (fy + dy) + 'px';
+      crans[k].style.display = dedans ? '' : 'none';
+    }
+  }
+
+  function montre(sel, cur, fx, fy) {
+    for (var k = 0; k < crans.length; k++) crans[k].classList.toggle('sel', k === sel);
+    var a = APPS[sel];
+    var dy = (sel - cur) * PAS;
+    var dx = Math.abs(dy) < RAYON ? Math.sqrt(RAYON * RAYON - dy * dy) : 0;
+    etiq.style.left = (fx - dx - 30) + 'px';
+    etiq.style.top = (fy + dy) + 'px';
+    etiq.innerHTML = a.bientot
+      ? a.nom + ' <em>— a venir</em>'
+      : (a.id === APPS[cur].id ? a.nom + ' <em>— ici</em>' : a.nom);
+  }
+
+  /* ---------------------------------- le geste ---------------------------------- */
+
+  var ETAT = null;   // { id, x0, y0, cur, ouvert, mort, sel, horsjeu }
+
+  function zone() {
+    var w = window.innerWidth, h = window.innerHeight;
+    return { x: w - w / 8, y: (h - h / 3) / 2, h: h / 3, w: w / 8 };
+  }
+
+  function dansZone(x, y) {
+    var z = zone();
+    return x >= z.x && y >= z.y && y <= z.y + z.h;
+  }
+
+  function ferme() {
+    if (ETAT && ETAT.mort) clearTimeout(ETAT.mort);
+    if (racine) { racine.classList.remove('on'); racine.classList.remove('horsjeu'); }
+    ETAT = null;
+  }
+
+  function ouvre() {
+    batis();
+    var cur = 0;
+    for (var k = 0; k < APPS.length; k++) if (APPS[k].id === MOI) cur = k;
+    ETAT.cur = cur;
+    ETAT.sel = cur;
+    ETAT.ouvert = true;
+    racine.style.setProperty('--fx', ETAT.x0 + 'px');
+    racine.style.setProperty('--fy', ETAT.y0 + 'px');
+    pose(ETAT.x0, ETAT.y0, cur);
+    montre(cur, cur, ETAT.x0, ETAT.y0);
+    racine.classList.add('on');
+    // un retour haptique si la plateforme en a un ; iOS Safari n'en a pas, tant pis
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+  }
+
+  function debut(ev) {
+    if (ETAT) return;
+    if (ev.pointerType === 'pen') return;            // le stylet dessine, il n'ouvre rien
+    if (ev.isPrimary === false) return;
+    if (!dansZone(ev.clientX, ev.clientY)) return;
+    ETAT = {
+      id: ev.pointerId, x0: ev.clientX, y0: ev.clientY,
+      cur: 0, sel: 0, ouvert: false, horsjeu: false, mort: null
+    };
+    ETAT.mort = setTimeout(function () { if (ETAT && !ETAT.ouvert) ouvre(); }, TENUE);
+  }
+
+  function bouge(ev) {
+    if (!ETAT || ev.pointerId !== ETAT.id) return;
+    var dx = ev.clientX - ETAT.x0, dy = ev.clientY - ETAT.y0;
+    if (!ETAT.ouvert) {
+      // avant l'ouverture, un doigt qui part n'etait pas un appui tenu : on rend la
+      // main a la page sans avoir rien avale
+      if (Math.abs(dx) > BOUGE || Math.abs(dy) > BOUGE) ferme();
+      return;
+    }
+    // ON NE CONTINUE QUE TANT QUE LE DOIGT EST DANS LE BORD. Parti vers le centre, le
+    // geste est abandonne — mais l'arc reste a l'ecran, en retrait : revenir dans la
+    // bande le reprend, et lever le doigt dehors ne mene nulle part.
+    var z = zone();
+    ETAT.horsjeu = ev.clientX < z.x - GRACE;
+    racine.classList.toggle('horsjeu', ETAT.horsjeu);
+    var sel = ETAT.cur + Math.round(dy / PAS);
+    if (sel < 0) sel = 0;
+    if (sel > APPS.length - 1) sel = APPS.length - 1;   // pas de boucle : on bute
+    if (sel !== ETAT.sel) {
+      ETAT.sel = sel;
+      montre(sel, ETAT.cur, ETAT.x0, ETAT.y0);
+    }
+  }
+
+  function fin(ev) {
+    if (!ETAT || (ev && ev.pointerId !== ETAT.id)) return;
+    var ouvert = ETAT.ouvert, sel = ETAT.sel, horsjeu = ETAT.horsjeu;
+    ferme();
+    if (!ouvert || horsjeu) return;
+    var a = APPS[sel];
+    if (!a || a.bientot) return;
+    va(a.id);
+  }
+
+  window.addEventListener('pointerdown', debut, true);
+  window.addEventListener('pointermove', bouge, true);
+  window.addEventListener('pointerup', fin, true);
+  window.addEventListener('pointercancel', function (ev) {
+    if (ETAT && ev.pointerId === ETAT.id) ferme();
+  }, true);
+
+  /* L'arc OUVERT, le doigt ne doit plus faire defiler la page qui est dessous. On ne
+     peut le retenir que par un ecouteur NON PASSIF, et Safari decide du caractere
+     passif a la premiere pose : il est donc branche en permanence, et il en sort sur
+     une comparaison tant que l'arc est ferme. */
+  window.addEventListener('touchmove', function (ev) {
+    if (ETAT && ETAT.ouvert && ev.cancelable) ev.preventDefault();
+  }, { passive: false, capture: true });
+
+  window.addEventListener('blur', function () { if (ETAT) ferme(); });
+
+  /* Pour les bancs : la geometrie et le choix doivent se verifier sans doigt. */
+  window.__pdArc = {
+    apps: APPS, zone: zone, dansZone: dansZone,
+    cran: function (dy, cur) {
+      var s = cur + Math.round(dy / PAS);
+      return s < 0 ? 0 : (s > APPS.length - 1 ? APPS.length - 1 : s);
+    },
+    moi: function () { return MOI; },
+    etat: function () { return ETAT; }
+  };
+})();

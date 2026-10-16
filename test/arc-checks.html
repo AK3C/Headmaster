@@ -1,0 +1,137 @@
+<script>
+/* Les controles de L'ARC, joues dans la vraie page : on fabrique de vrais
+   PointerEvent et on regarde ce que la page devient. Un geste ne se verifie pas
+   autrement — c'est la lecon de `bin/clic.js` (aucun banc ne cliquait). */
+(function () {
+  const R = [];
+  const dit = (ok, quoi, vu) => R.push((ok ? 'OK' : 'ECHEC') + ' ~ ' + quoi + ' ~ ' + vu);
+  const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function ev(type, x, y, o) {
+    const d = Object.assign({
+      pointerId: 7, pointerType: 'touch', isPrimary: true,
+      clientX: x, clientY: y, bubbles: true, cancelable: true
+    }, o || {});
+    window.dispatchEvent(new PointerEvent(type, d));
+  }
+
+  const A = () => window.__pdArc;
+  const arc = () => document.getElementById('pdArc');
+  const ouvert = () => { const n = arc(); return !!n && n.classList.contains('on'); };
+  const crans = () => Array.from(document.querySelectorAll('#pdArc .cr'));
+  const choisi = () => { const i = crans().findIndex((c) => c.classList.contains('sel')); return i; };
+
+  async function tient(x, y) { ev('pointerdown', x, y); await dors(1250); }
+
+  (async function () {
+    const W = window.innerWidth, H = window.innerHeight;
+    const z = A().zone();
+    const fx = W - 12, fy = Math.round(H / 2);
+
+    // --- la zone ---
+    dit(Math.abs(z.w - W / 8) < 0.5, 'la bande fait 1/8 de la largeur',
+      z.w.toFixed(1) + ' px sur ' + W);
+    dit(Math.abs(z.h - H / 3) < 0.5, 'elle fait 1/3 de la hauteur',
+      z.h.toFixed(1) + ' px sur ' + H);
+    dit(Math.abs((z.y + z.h / 2) - H / 2) < 0.5, 'elle est centree en hauteur',
+      'milieu a ' + (z.y + z.h / 2).toFixed(0) + ', ecran a ' + (H / 2).toFixed(0));
+    dit(A().dansZone(fx, fy), 'le bord droit a mi-hauteur est dedans', fx + ',' + fy);
+    dit(!A().dansZone(W / 2, fy), 'le centre de l ecran n y est pas', (W / 2) + ',' + fy);
+    dit(!A().dansZone(fx, 10), 'le haut du bord droit n y est pas non plus', fx + ',10');
+
+    // --- un appui bref n'ouvre rien ---
+    ev('pointerdown', fx, fy); await dors(250); ev('pointerup', fx, fy);
+    await dors(80);
+    dit(!ouvert(), 'un appui bref n ouvre pas l arc', ouvert() ? 'ouvert' : 'rien');
+
+    // --- un doigt qui part avant la seconde n'ouvre rien ---
+    ev('pointerdown', fx, fy); await dors(200); ev('pointermove', fx, fy + 60);
+    await dors(900);
+    dit(!ouvert(), 'un doigt qui glisse avant 1 s n ouvre pas', ouvert() ? 'ouvert' : 'rien');
+    ev('pointerup', fx, fy + 60); await dors(60);
+
+    // --- l'appui tenu ouvre ---
+    await tient(fx, fy);
+    dit(ouvert(), 'tenu 1 s, l arc s ouvre', ouvert() ? 'ouvert' : 'rien');
+
+    const vus = crans().filter((c) => c.style.display !== 'none');
+    dit(vus.length === A().apps.length, 'un cran par univers',
+      vus.length + ' / ' + A().apps.length);
+
+    // --- geometrie : demi-cercle a gauche, pas vertical constant ---
+    const pos = crans().map((c) => ({ x: parseFloat(c.style.left), y: parseFloat(c.style.top) }));
+    dit(pos.every((p) => p.x < fx), 'toutes les icones sont a gauche du doigt',
+      'x max ' + Math.max.apply(null, pos.map((p) => p.x)).toFixed(0) + ' < ' + fx);
+    const ecarts = pos.slice(1).map((p, i) => Math.round(p.y - pos[i].y));
+    dit(new Set(ecarts).size === 1, 'l ecart vertical est le meme d un cran a l autre',
+      ecarts.join(', '));
+    // le courant est A HAUTEUR DU DOIGT
+    const cur = A().apps.findIndex((a) => a.id === A().moi());
+    dit(Math.abs(pos[cur].y - fy) < 1.5, 'l univers courant est a hauteur du doigt',
+      'cran ' + cur + ' a y=' + pos[cur].y.toFixed(0) + ', doigt a ' + fy);
+    // ... et c'est lui le plus a gauche : c'est ce qui fait le demi-cercle
+    const minx = Math.min.apply(null, pos.map((p) => p.x));
+    dit(Math.abs(pos[cur].x - minx) < 1.5, 'et c est le point le plus avance de l arc',
+      'x=' + pos[cur].x.toFixed(0) + ', mini ' + minx.toFixed(0));
+
+    // --- glisser d'un cran ---
+    ev('pointermove', fx, fy + 52); await dors(40);
+    dit(choisi() === cur + 1, 'glisser d un cran vers le bas selectionne le suivant',
+      'cran ' + choisi());
+    ev('pointermove', fx, fy + 52 * 2); await dors(40);
+    dit(choisi() === cur + 2, 'deux crans plus bas, deux univers plus loin', 'cran ' + choisi());
+
+    // --- pas de boucle ---
+    ev('pointermove', fx, fy + 52 * 9); await dors(40);
+    dit(choisi() === A().apps.length - 1, 'pas de boucle : on bute sur le dernier',
+      'cran ' + choisi() + ' / ' + (A().apps.length - 1));
+    ev('pointermove', fx, fy - 52 * 9); await dors(40);
+    dit(choisi() === 0, 'ni de boucle vers le haut', 'cran ' + choisi());
+
+    // --- glisser vers le centre met hors jeu ---
+    ev('pointermove', W / 2, fy); await dors(40);
+    dit(arc().classList.contains('horsjeu'), 'glisser vers le centre sort du jeu',
+      arc().className);
+    ev('pointerup', W / 2, fy); await dors(120);
+    dit(document.getElementById('code').hidden !== false,
+      'relache au centre, on ne change pas d univers',
+      document.getElementById('code').hidden === false ? 'parti dans l atelier' : 'reste');
+    dit(!ouvert(), 'et l arc s est referme', ouvert() ? 'ouvert' : 'ferme');
+
+    // --- le stylet n'ouvre rien ---
+    ev('pointerdown', fx, fy, { pointerType: 'pen' }); await dors(1250);
+    dit(!ouvert(), 'le stylet n ouvre pas l arc (il dessine)', ouvert() ? 'ouvert' : 'rien');
+    ev('pointerup', fx, fy, { pointerType: 'pen' }); await dors(60);
+
+    // --- hors de la bande, rien ---
+    ev('pointerdown', Math.round(W / 2), fy); await dors(1250);
+    dit(!ouvert(), 'un appui hors de la bande n ouvre rien', ouvert() ? 'ouvert' : 'rien');
+    ev('pointerup', Math.round(W / 2), fy); await dors(60);
+
+    // --- relacher sur un univers y va POUR DE VRAI ---
+    const iCode = A().apps.findIndex((a) => a.id === 'code');
+    await tient(fx, fy);
+    ev('pointermove', fx, fy + 52 * (iCode - cur)); await dors(40);
+    dit(choisi() === iCode, 'on vise l atelier', 'cran ' + choisi());
+    ev('pointerup', fx, fy + 52 * (iCode - cur)); await dors(300);
+    dit(document.getElementById('code').hidden === false,
+      'relache sur l atelier, la couche de l atelier est posee',
+      'hidden=' + document.getElementById('code').hidden);
+
+    // --- et l'on en revient ---
+    await tient(fx, fy);
+    const cur2 = A().apps.findIndex((a) => a.id === A().moi());
+    dit(cur2 === 0, 'depuis la page mere, le courant reste « agents »', 'cran ' + cur2);
+    ev('pointerup', fx, fy); await dors(80);
+
+    // --- « a venir » ne mene nulle part ---
+    const iAg = A().apps.findIndex((a) => a.bientot);
+    await tient(fx, fy);
+    ev('pointermove', fx, fy + 52 * (iAg - cur2)); await dors(40);
+    ev('pointerup', fx, fy + 52 * (iAg - cur2)); await dors(200);
+    dit(!ouvert(), 'relache sur un univers « a venir » : l arc se ferme', 'ferme');
+
+    fetch('/resultats', { method: 'POST', body: R.join(' @@ ') });
+  })();
+})();
+</script>

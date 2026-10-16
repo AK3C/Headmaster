@@ -5759,6 +5759,13 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'code.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  // L'ARC — le selecteur d'univers au pouce, partage par les trois pages. Servi avant
+  // le controle du token comme les pages qui le chargent : il ne fait que dessiner, et
+  // la bascule qu'il declenche reste dans le navigateur.
+  if (req.method === 'GET' && p === '/apps.js') {
+    const js = fs.readFileSync(path.join(SKILL_DIR, 'public', 'apps.js'));
+    return send(res, 200, js, { 'content-type': 'text/javascript; charset=utf-8' });
+  }
   // L'univers ARCADE — les jeux DS. Page autonome (elle n'est pas chargee en iframe par
   // l'app : on l'ouvre a son adresse et on la pose sur l'ecran d'accueil), servie comme
   // les autres AVANT le controle du token : la page ne fait que dessiner, tout ce qui
