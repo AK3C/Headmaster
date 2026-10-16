@@ -249,6 +249,22 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #echBarre button:active{background:#1d2a3a}
+/* LA PAGE LANCEE depuis l'atelier. Meme chrome que les autres cadres — une page a
+ * nous, qu'on referme pour revenir au rayon. La barre porte en plus le NOM du fichier :
+ * c'est la seule cartouche dont le contenu change d'un lancement a l'autre, et ne pas
+ * savoir laquelle on regarde serait le defaut evident. */
+#pg{position:fixed;inset:0;display:none;background:#06090e}
+#pg.on{display:block}
+#pgCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#fff}
+#pgBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#pgBarre .sp{flex:1}
+#pgBarre b{color:var(--ink);font-weight:600}
+#pgBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#pgBarre button:active{background:#1d2a3a}
 
 #ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
@@ -406,6 +422,22 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span>tape ta pièce : ses coups s'allument — l'écran bascule pour l'autre joueur</span>
     <span class="sp"></span>
     <button id="echFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
+<!-- LA PAGE LANCEE DEPUIS L'ATELIER. Servie par nous sous `/page/` — le DOSSIER du
+     fichier, pas le seul fichier : sans cela le `style.css` d'a cote manquerait. Vide a
+     la fermeture comme les autres, un script laisse dans un cadre cache continuant de
+     tourner (minuteurs, sockets, boucle de rendu). -->
+<section id="pg">
+  <iframe id="pgCadre" title="la page lancée depuis l'atelier"
+          allow="autoplay; fullscreen; microphone; camera; gamepad"></iframe>
+  <div id="pgBarre">
+    <b id="pgNom"></b>
+    <span id="pgQuoi">lancée depuis l'atelier</span>
+    <span class="sp"></span>
+    <button id="pgMaj" title="recharger la page">recharger</button>
+    <button id="pgFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -675,6 +707,7 @@ async function chargeRayon() {
     ROMS = d.roms || [];
     chargeRayon.dir = d.dir || '';
   } catch (e) { ROMS = []; }
+  await chargePage();
   dessineRayon();
 }
 
@@ -887,12 +920,105 @@ function echFerme() {
   $('#rayon').classList.remove('off');
 }
 
+/* ======================================================================
+ *  LA PAGE LANCEE DEPUIS L'ATELIER
+ * ======================================================================
+ *
+ *  RUN sur un `.html`, dans l'atelier, depose son chemin sur le serveur ; elle apparait
+ *  ici comme une cartouche de plus. IL N'Y EN A QU'UNE A LA FOIS — c'est un apercu de ce
+ *  qu'on est en train d'ecrire, pas une bibliotheque : lancer un autre `.html` remplace
+ *  celui-la, exactement comme RUN remplace la commande du terminal.
+ *
+ *  Sa carte est EN TETE du rayon, contrairement a Virages ou aux echecs qui le ferment :
+ *  on vient de la lancer, c'est la seule cartouche dont on sait deja qu'on la cherche.
+ */
+let PAGE = null;              // { path, nom, dir, at } ou null
+
+async function chargePage() {
+  try {
+    const r = await fetch(api('/api/page'));
+    PAGE = (await r.json()).page || null;
+  } catch (e) { PAGE = null; }
+}
+
+function cartePage() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romPage';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#3fb950';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = PAGE.nom;
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  // Le DOSSIER et non le chemin entier : deux pages peuvent porter le meme
+  // `index.html`, et c'est le projet qui les distingue.
+  const bouts = ['lancée depuis l’atelier', PAGE.dir.split('/').filter(Boolean).pop() || '/'];
+  if (PAGE.at) bouts.push(depuis(PAGE.at));
+  pied.textContent = bouts.join(' · ');
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => pgOuvre();
+  b.oncontextmenu = (e) => { e.preventDefault(); pgRetire(); };
+  return b;
+}
+
+function pgOuvre() {
+  if (!PAGE) return;
+  $('#pgNom').textContent = PAGE.nom;
+  $('#rayon').classList.add('off');
+  $('#pg').classList.add('on');
+  // `Date.now()` : le fichier est en train d'etre ECRIT, c'est tout l'interet de RUN.
+  // Sans cela, relancer apres une correction reaffiche la version d'avant.
+  $('#pgCadre').src = '/page/?v=' + Date.now();
+}
+
+function pgFerme() {
+  $('#pg').classList.remove('on');
+  // VIDER, pas cacher : meme regle que les autres cadres. Une page d'atelier a tout
+  // ce qu'il faut pour continuer a tourner derriere — minuteurs, sockets, rAF.
+  $('#pgCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+/** La retirer du rayon. Le FICHIER n'est pas touche : on range la cartouche, on ne
+ *  brule pas le code — c'est la difference avec `retire()`, qui supprime un dump. */
+async function pgRetire() {
+  if (!PAGE) return;
+  if (!confirm('Retirer ' + PAGE.nom + ' du rayon ? (le fichier n’est pas supprimé)')) return;
+  await fetch(api('/api/page/remove'), { method: 'POST' }).catch(() => {});
+  PAGE = null;
+  dessineRayon();
+}
+
+/**
+ * L'APP VIENT DE LANCER UNE PAGE. On la recharge, puis on l'affiche — MAIS SEULEMENT SI
+ * LE RAYON EST A L'ECRAN : une partie en cours ne se fait pas chasser par un apercu, et
+ * vider un cadre melonDS pour montrer un `index.html` serait le pire des echanges. Dans
+ * ce cas la cartouche est simplement posee, et on le dit.
+ */
+async function pageLancee() {
+  await chargePage();
+  dessineRayon();
+  if (!PAGE) return bulle('aucune page lancée');
+  if ($('#pg').classList.contains('on')) return pgOuvre();   // deja ouverte : on relance
+  if (!$('#rayon').classList.contains('off')) return pgOuvre();
+  bulle(PAGE.nom + ' est posée dans le rayon');
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
   $('#rnb').textContent = ROMS.length ? ROMS.length + (ROMS.length > 1 ? ' cartouches' : ' cartouche') : '';
   const l = $('#rliste');
   l.textContent = '';
+  // EN TETE, avant meme les dumps : c'est la seule cartouche dont on sait deja qu'on la
+  // cherche — on vient de taper RUN.
+  if (PAGE && (!q || PAGE.nom.toLowerCase().includes(q) || 'page atelier html'.includes(q))) {
+    l.appendChild(cartePage());
+  }
   if (!vus.length) {
     const v = document.createElement('div');
     v.id = 'rvide';
@@ -994,6 +1120,8 @@ async function retire(r) {
 $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
+$('#pgFerme').onclick = pgFerme;
+$('#pgMaj').onclick = () => pgOuvre();
 $('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);
@@ -2736,6 +2864,8 @@ window.addEventListener('message', (e) => {
   if (!e || !e.data) return;
   if (e.data.pd === 'son') return son(!!e.data.on);
   if (e.data.pd === 'plie') return arcPlie(!!e.data.on);
+  // RUN sur un `.html` dans l'atelier : la cartouche vient de changer
+  if (e.data.pd === 'page') return pageLancee();
   if (e.data.pd !== 'ferme') return;
   /* L'APP VA VIDER CE CADRE. C'est notre dernier instant : la pile de la cartouche —
    * ce que le jeu ecrit lui-meme quand on sauvegarde dedans — n'est deposee sur le

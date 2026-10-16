@@ -204,6 +204,48 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     (`localStorage`, `pd_echecs`, position + pile d'annulation) et reprend a la
     reouverture. Il n'y a rien a mettre sur le serveur, c'est un jeu local.
 
+- **RUN SUR UN `.html` LE POSE DANS LE RAYON** (16 octobre 2026). Dans l'atelier, RUN
+  ouvre un terminal pour un `.py` ou un `.c` ; sur un `.html` il repondait « rien a
+  lancer pour un HTML » — sur le seul fichier qui n'a justement rien d'autre a faire que
+  s'afficher. L'arcade sait deja poser une page dans un cadre a nous et lui rendre
+  l'ecran : la page lancee y devient une cartouche de plus, verte, **en tete du rayon**
+  (c'est la seule dont on sait deja qu'on la cherche — on vient de taper RUN).
+  Cinq points, et aucun ne se devine :
+  - **IL N'Y EN A QU'UNE A LA FOIS.** C'est un APERCU de ce qu'on ecrit, pas une
+    bibliotheque : lancer un autre `.html` remplace le precedent, exactement comme RUN
+    remplace la commande du terminal. Le serveur ne retient donc qu'un chemin, dans
+    `~/.claude/phone_director/page-lancee.json` — **sur le disque** et non en memoire,
+    le serveur se rechargeant a chaud dix fois par jour : la cartouche disparaitrait du
+    rayon a chaque fois sans que rien ne le dise. Elle disparait en revanche d'elle-meme
+    si le fichier a ete supprime ou renomme — une cartouche qui ouvre un cadre vide est
+    pire qu'une cartouche absente ;
+  - **C'EST LE DOSSIER QUI EST SERVI, PAS LE FICHIER.** `/page/` rend le `.html`,
+    `/page/<rel>` ce qui est a cote — `style.css`, `main.js`, les images. Servir le seul
+    fichier donnerait une page sans style et personne ne comprendrait pourquoi. Le
+    chemin est verifie **apres** resolution (`..` refuse deux fois, comme `/jeu/`) et
+    rendu **`no-store`** : le fichier est en train d'etre ecrit, c'est tout l'interet de
+    RUN, et un cache d'une minute montrerait la version d'avant la correction ;
+  - **UNE PARTIE EN COURS NE SE FAIT PAS CHASSER PAR UN APERCU.** La console decide
+    seule (`pageLancee` dans `arcade.html`) : elle n'ouvre la page que si **le rayon est
+    a l'ecran**, ou si l'apercu y est deja (on relance alors). Un cadre melonDS vide pour
+    montrer un `index.html` serait le pire des echanges — dans ce cas la cartouche est
+    posee, et on le dit ;
+  - **L'INTENTION ATTEND LE CHARGEMENT DU CADRE.** Quand on lance, la console est le
+    plus souvent FERMEE : `arcMontre(true)` ne fait que poser la `src`, et la page
+    n'existe pas encore a cet instant. `ARC_PAGE` (dans `index.html`) retient donc la
+    demande et c'est l'`onload` — `arcDisEtat`, le meme canal que le son et le pli — qui
+    la delivre, **une fois** : la console nait plusieurs fois dans une session, et une
+    intention restee posee rouvrirait l'apercu a chaque reouverture. Repliee, on la
+    deplie : on vient de demander a VOIR quelque chose ;
+  - **retirer la cartouche ne supprime pas le fichier** (appui long → `/api/page/remove`),
+    contrairement a `retire()` qui efface un dump et ses sauvegardes. On range la
+    cartouche, on ne brule pas le code.
+
+  Ouvert seul — `/code.html` dans un onglet —, l'atelier n'a pas de mere a qui parler :
+  il ouvre `/arcade.html` lui-meme, sinon le bouton aurait l'air de n'avoir rien fait.
+  Les controles **77a a 77f** de `test/ui.js` couvrent le decalage ; la page servie et le
+  refus de `..` se verifient sur une instance d'essai (`HOME=/tmp/… --port 8899`).
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux

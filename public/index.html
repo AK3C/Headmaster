@@ -8349,9 +8349,47 @@ function arcDisPli() {
   try { f.contentWindow.postMessage({ pd: 'plie', on: !!ARCADE_MIN }, '*'); } catch (e) {}
 }
 
+/**
+ * ... ET LA PAGE QU'ON VIENT DE LANCER. RUN sur un `.html` dans l'atelier depose son
+ * chemin sur le serveur, puis nous demande d'ouvrir la console dessus : c'est le seul
+ * message qui ne decrit pas un REGLAGE de fenetre mais une intention, et il ne vaut
+ * donc qu'une fois (`ARC_PAGE`).
+ *
+ * Il part au chargement du cadre et non a la demande, parce que la console est le plus
+ * souvent FERMEE quand on lance : `arcMontre(true)` ne fait que poser la `src`, et la
+ * page n'existe pas encore a cet instant-la.
+ */
+var ARC_PAGE = false;         // une page attend d'etre ouverte des que le cadre sera la
+// `var` et non `let` : un `let` n'est pas atteignable depuis le banc (voir `ARC_GARDE`).
+
+function arcDitPage() {
+  const f = $('#arcadeFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ pd: 'page' }, '*'); } catch (e) {}
+}
+
+/**
+ * RUN SUR UN `.html` : la page devient une cartouche, et la console s'ouvre dessus.
+ *
+ * Repliee, on la deplie : on vient de demander a VOIR quelque chose, le laisser
+ * derriere une poignee de trente pixels serait repondre a cote. Et c'est la console
+ * seule qui decide d'afficher la page ou de se contenter de la poser dans le rayon —
+ * une partie en cours ne se fait pas chasser par un apercu (voir `arcade.html`).
+ */
+function arcOuvrePage() {
+  const deja = ARCADE_CHARGEE;
+  arcMontre(true);
+  if (ARCADE_MIN) arcReplie(false);
+  if (deja) return arcDitPage();
+  ARC_PAGE = true;
+}
+
 /** Tout ce que la page du cadre doit savoir en naissant. Elle nait plusieurs fois dans
  *  une session : la console se ferme et se rouvre. */
-function arcDisEtat() { arcDisSon(); arcDisPli(); }
+function arcDisEtat() {
+  arcDisSon(); arcDisPli();
+  if (ARC_PAGE) { ARC_PAGE = false; arcDitPage(); }
+}
 
 /** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
  *  qui la distingue d'une couche qu'on ferme — on sait toujours qu'elle est la. */
@@ -8774,6 +8812,8 @@ window.addEventListener('message', (ev) => {
   // demander ici — on lui dit de se recharger plutot que de lui preter un agent, qui
   // reapparaitrait en carte et en espace de travail.
   if (m.pd === 'demande') return versCode({ pd: 'erreur', message: 'recharge la page : l atelier a son propre robot maintenant' });
+  // RUN sur un `.html` : il vient de le deposer sur le serveur, la console l'affiche
+  if (m.pd === 'arcade') return arcOuvrePage();
   if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
   if (m.pd !== 'key') return;
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();

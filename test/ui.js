@@ -2951,3 +2951,41 @@ setTimeout(() => {
   console.log('76k. fermee, plus rien ne reste branche :', 'garde=' + garde(),
     garde() === false ? 'OK' : 'KO');
 }, 8800);
+
+/* ====================================================================== 77 ===
+ * RUN SUR UN `.html` : LA PAGE VA DANS LA CONSOLE.
+ *
+ * Ce qui se verifie ici est le DECALAGE, et lui seul : quand on lance, la console est
+ * le plus souvent FERMEE — `arcMontre(true)` ne fait que poser la `src`, et la page du
+ * cadre n'existe pas encore. L'intention doit donc attendre son `onload` (`ARC_PAGE`),
+ * puis ne valoir QU'UNE FOIS : la console nait plusieurs fois dans une session, et une
+ * intention qui resterait posee rouvrirait l'apercu a chaque reouverture.
+ * ========================================================================== */
+setTimeout(() => {
+  ctx.arcMontre(false);
+  // La fermeture attend que la console ait range sa sauvegarde (1,5 s au pire) : sans
+  // ce coup de balai, le cadre compte encore comme CHARGE et le decalage qu'on teste
+  // ici n'aurait pas lieu.
+  ctx.arcVideCadre();
+  ctx.arcOuvrePage();
+  console.log('77a. console fermee : l intention attend le chargement du cadre :',
+    'ARC_PAGE=' + ctx.ARC_PAGE, ctx.ARC_PAGE === true ? 'OK' : 'KO');
+  ctx.arcDisEtat();                      // c'est ce que fait l'`onload` du cadre
+  console.log('77b. ... et le chargement la consomme :',
+    'ARC_PAGE=' + ctx.ARC_PAGE, ctx.ARC_PAGE === false ? 'OK' : 'KO');
+  ctx.arcDisEtat();
+  console.log('77c. ... une seule fois : la console rouverte ne rouvre pas l apercu :',
+    'ARC_PAGE=' + ctx.ARC_PAGE, ctx.ARC_PAGE === false ? 'OK' : 'KO');
+  // DEJA CHARGEE : rien a attendre, on parle au cadre tout de suite
+  ctx.arcOuvrePage();
+  console.log('77d. console deja chargee : rien ne reste en attente :',
+    'ARC_PAGE=' + ctx.ARC_PAGE, ctx.ARC_PAGE === false ? 'OK' : 'KO');
+  // REPLIEE, on deplie : on vient de demander a VOIR quelque chose
+  ctx.arcReplie(true);
+  ctx.arcOuvrePage();
+  console.log('77e. repliee, lancer la deplie :',
+    byId.arcade._cls.has('min') ? 'toujours repliee' : 'depliee',
+    !byId.arcade._cls.has('min') ? 'OK' : 'KO');
+  console.log('77f. ... et la console est bien a l ecran :',
+    'cachee=' + byId.arcade.hidden, byId.arcade.hidden === false ? 'OK' : 'KO');
+}, 9000);

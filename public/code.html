@@ -825,7 +825,8 @@
  *   ready    — « je suis charge », avec le projet que je regarde ;
  *   key      — une touche qui ne m'appartient pas (tab, c, echap) ;
  *   espaces  — « ouvre le bandeau des espaces » (la pastille) ;
- *   demande  — une question pour l'agent de CE projet.
+ *   demande  — une question pour l'agent de CE projet ;
+ *   arcade   — « j'ai lance un .html, ouvre la console dessus ».
  *
  * `'*'` pour cible : la mere est servie par le meme serveur, mais l'origine exacte
  * change avec l'adresse par laquelle on entre (nom Tailscale, IP du Wi-Fi, localhost).
@@ -2359,7 +2360,7 @@ function majEtat() {
   const l = $('#stLang');
   if (l) l.textContent = FILE_PATH ? langDe(FILE_PATH) : '—';
   const r = $('#bRun');
-  if (r) r.className = 'pill' + (courseDe(FILE_PATH) ? '' : ' ');
+  if (r) r.className = 'pill' + (lancable(FILE_PATH) ? '' : ' ');
 }
 
 async function saveFile(dire) {
@@ -3044,8 +3045,41 @@ function courseDe(chemin) {
   return null;
 }
 
+/**
+ * UN `.html` NE SE LANCE PAS DANS UN TERMINAL, IL SE REGARDE.
+ *
+ * RUN repondait « rien a lancer pour un HTML » — sur le seul fichier de l'atelier qui
+ * n'a justement rien d'autre a faire que s'afficher. L'arcade sait deja poser une page
+ * dans un cadre et lui rendre l'ecran : la page lancee y devient une cartouche.
+ *
+ * IL N'Y EN A QU'UNE A LA FOIS. Lancer un autre `.html` remplace le precedent, comme
+ * RUN remplace la commande du terminal : c'est un apercu de ce qu'on est en train
+ * d'ecrire, pas une bibliotheque qu'on accumule.
+ *
+ * Le serveur ne retient que le CHEMIN ; c'est lui qui sert ensuite le dossier entier
+ * sous `/page/`, sans quoi les `style.css` et les images d'a cote manqueraient.
+ */
+/** Ce que RUN sait faire de ce fichier : une commande, ou la console. */
+function lancable(chemin) {
+  return !!chemin && (/\.html?$/i.test(chemin) || !!courseDe(chemin));
+}
+
+async function lanceHtml() {
+  if (DIRTY) await saveFile(false);          // on lance ce qu'on voit, pas ce qui est sur le disque
+  const nom = base(FILE_PATH);
+  try { await post('/api/page', { path: FILE_PATH }); }
+  catch (e) { return toast(String((e && e.message) || e)); }
+  // Ouverte DANS l'app, c'est la console qui l'affiche. Ouverte seule — `/code.html`
+  // dans un onglet —, il n'y a pas de mere a qui parler : on ouvre l'arcade nous-memes,
+  // sinon le bouton aurait l'air de n'avoir rien fait.
+  if (window.parent && window.parent !== window) pont('arcade', { nom });
+  else window.open('/arcade.html', '_blank');
+  toast(nom + ' tourne dans l\u2019arcade');
+}
+
 async function lance() {
   if (!FILE_PATH) return toast('aucun fichier ouvert');
+  if (/\.html?$/i.test(FILE_PATH)) return lanceHtml();
   const cmd = courseDe(FILE_PATH);
   if (!cmd) return toast('rien a lancer pour un ' + langDe(FILE_PATH));
   if (DIRTY) await saveFile(false);          // on lance ce qu'on voit, pas ce qui est sur le disque

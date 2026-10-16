@@ -5321,6 +5321,60 @@ function romQuand(f, quoi) {
   try { return Math.round(fs.statSync(romSave(f, quoi)).mtimeMs); } catch { return 0; }
 }
 
+/* =========================================================================
+ * LA PAGE LANCEE — un `.html` de l'atelier, pose dans le rayon de l'arcade
+ * =========================================================================
+ *
+ * RUN sur un `.py` ouvre le terminal ; RUN sur un `.html` n'avait rien a ouvrir, et
+ * repondait « rien a lancer pour un HTML » — alors que c'est justement le seul fichier
+ * de l'atelier qui SE REGARDE. L'arcade sait deja poser une page dans un cadre et lui
+ * rendre l'ecran : une page lancee y devient une cartouche de plus.
+ *
+ * IL N'Y EN A QU'UNE A LA FOIS, et c'est voulu : ce n'est pas une bibliotheque, c'est
+ * un APERCU — « ce que je viens de lancer ». Lancer un autre `.html` remplace le
+ * precedent, comme RUN remplace la commande du terminal.
+ *
+ * Le chemin est garde sur le disque (`page-lancee.json`) et non en memoire : le serveur
+ * se recharge a chaud dix fois par jour, et la cartouche disparaitrait du rayon a chaque
+ * fois sans que rien ne le dise.
+ */
+const PAGE_ETAT = path.join(STATE_DIR, 'page-lancee.json');
+
+/** Ce qui est lance, ou `null`. Relu du disque : un rechargement a chaud ne l'oublie pas. */
+function pageLancee() {
+  let o = null;
+  try { o = JSON.parse(fs.readFileSync(PAGE_ETAT, 'utf8')); } catch { return null; }
+  if (!o || !o.path) return null;
+  // Le fichier a pu etre supprime ou renomme depuis : une cartouche qui ouvre un cadre
+  // vide est pire qu'une cartouche absente.
+  try { if (!fs.statSync(o.path).isFile()) return null; } catch { return null; }
+  return { path: o.path, nom: path.basename(o.path), dir: path.dirname(o.path), at: o.at || 0 };
+}
+
+function posePageLancee(f) {
+  const o = { path: f, at: Date.now() };
+  try { fs.writeFileSync(PAGE_ETAT, JSON.stringify(o)); } catch (e) { return { error: String(e) }; }
+  return pageLancee();
+}
+
+/**
+ * Les types que sert `/page/`. Plus large que `JEU_TYPES` : une page lancee depuis
+ * l'atelier est un vrai dossier de travail — images, polices, sons, un `.wasm` — et un
+ * type faux ne se voit pas, la page s'affiche juste sans son style.
+ */
+const PAGE_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.avif': 'image/avif', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.wasm': 'application/wasm',
+};
+
 /**
  * Les cartouches posees sur le serveur, la derniere touchee en tete. On trie sur la
  * SAUVEGARDE et non sur le fichier : une cartouche copiee une fois ne bouge plus jamais,
@@ -7039,6 +7093,67 @@ async function handle(req, res, url) {
     const r = await recoitFichier(req, dest, 64 * 1024 * 1024);
     if (r.error) return send(res, 400, { error: r.error });
     return send(res, 200, { ok: true, quoi, taille: r.taille, quand: romQuand(f, quoi) });
+  }
+
+  /* --- la page lancee depuis l'atelier ----------------------------------- */
+
+  // Ce que le rayon doit poser, s'il y a quelque chose. `null` et non une erreur :
+  // n'avoir rien lance n'est pas une panne.
+  if (req.method === 'GET' && p === '/api/page') {
+    return send(res, 200, { page: pageLancee() });
+  }
+
+  // RUN sur un `.html` : la page remplace celle d'avant. UNE SEULE a la fois — c'est un
+  // apercu, pas une bibliotheque.
+  if (req.method === 'POST' && p === '/api/page') {
+    const b = await readBody(req).catch(() => ({}));
+    const f = expandHome(String(b.path || ''));
+    if (!f || !path.isAbsolute(f)) return send(res, 400, { error: 'il faut un chemin absolu' });
+    if (!/\.html?$/i.test(f)) return send(res, 400, { error: 'seul un .html se lance dans l arcade' });
+    let st = null;
+    try { st = fs.statSync(f); } catch {}
+    if (!st || !st.isFile()) return send(res, 404, { error: 'introuvable', path: f });
+    const r = posePageLancee(f);
+    if (!r || r.error) return send(res, 500, { error: (r && r.error) || 'impossible de retenir la page' });
+    log(`arcade : page lancee depuis l'atelier — ${f}`);
+    return send(res, 200, { ok: true, page: r });
+  }
+
+  // La retirer du rayon. Le fichier, lui, n'est pas touche : on range la cartouche,
+  // on ne brule pas le code.
+  if (req.method === 'POST' && p === '/api/page/remove') {
+    try { fs.unlinkSync(PAGE_ETAT); } catch {}
+    return send(res, 200, { ok: true, page: null });
+  }
+
+  /**
+   * SERVIR LA PAGE ET CE QUI L'ENTOURE. `/page/` rend le `.html` lance, `/page/<rel>`
+   * rend un fichier a cote de lui — sa feuille de style, son script, ses images.
+   *
+   * C'est le chemin du DOSSIER qui fait l'enfermement, et il est verifie APRES
+   * resolution : `..` est refuse deux fois, comme pour `/jeu/`. Monter le dossier plutot
+   * que de lire le seul fichier est ce qui fait marcher les adresses relatives — une
+   * page d'atelier a toujours un `style.css` a cote, et un `file://` recopie dans un
+   * cadre ne les trouverait pas.
+   */
+  if (req.method === 'GET' && (p === '/page/' || p.startsWith('/page/'))) {
+    const page = pageLancee();
+    if (!page) return send(res, 404, { error: 'aucune page lancee' });
+    const rel = decodeURIComponent(p.slice('/page/'.length));
+    if (rel.includes('..')) return send(res, 400, { error: 'chemin hors du dossier' });
+    const f = rel ? path.join(page.dir, rel) : page.path;
+    if (f !== page.path && !f.startsWith(page.dir + path.sep)) {
+      return send(res, 400, { error: 'chemin hors du dossier' });
+    }
+    let st = null;
+    try { st = fs.statSync(f); } catch {}
+    if (!st || !st.isFile()) return send(res, 404, { error: 'piece absente' });
+    return send(res, 200, fs.readFileSync(f), {
+      'content-type': PAGE_TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream',
+      // Le fichier est en train d'etre ECRIT : c'est tout l'interet de RUN. Un cache,
+      // meme d'une minute, montrerait la version d'avant la correction.
+      'cache-control': 'no-store',
+    });
   }
 
   /* ------------------------------------------------------------------ SHOWDOWN */

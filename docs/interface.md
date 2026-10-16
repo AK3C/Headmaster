@@ -166,6 +166,14 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   recul. Verifie par `test/ui.js` (69o a 69z) et `test/layout.js` (82 a 89, le cadre et
   la non-repliure, qu'un faux DOM ne peut pas voir).
 
+- **RUN SUR UN `.html` OUVRE LA CONSOLE, PAS LE TERMINAL** (`lanceHtml`, 16 octobre
+  2026). `courseDe` sait compiler un `.c` et lancer un `.py`, mais une page n'a rien a
+  faire dans un flux de terminal : elle se REGARDE. RUN la depose donc sur le serveur
+  (`POST /api/page`) et demande a l'app d'ouvrir l'arcade dessus (`pont('arcade')`) — une
+  seule page a la fois, la suivante remplace la precedente. Tout le detail — le dossier
+  servi sous `/page/`, l'attente du chargement du cadre, la partie en cours qu'on ne
+  chasse pas — est dans [`docs/arcade.md`](arcade.md).
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
