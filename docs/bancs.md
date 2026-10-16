@@ -47,7 +47,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   mort dans le carnet une demi-journee.
 
 - **`node test/vm.js`** — le relais `/vm/`, qui fait voir a une page lancee dans
-  l'arcade le `localhost` DE LA VM (14 controles, pas de navigateur). Il monte **les
+  l'arcade le `localhost` DE LA VM (22 controles, pas de navigateur). Il monte **les
   deux cotes pour de vrai** : une instance d'essai de phone_director (`HOME` deplace,
   le `STATE_DIR` etant code en dur) et un faux serveur de dev — HTTP et websocket —
   qui joue le role de l'Express d'Antoine. C'est voulu : ici il n'y a pas une regle a
@@ -58,6 +58,15 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   `\r\n\r\n` dans la seconde ne rend jamais rien, et le banc conclut a un echec sur un
   echo parfaitement arrive ; et le serveur d'essai doit poser un `x-frame-options`,
   sinon le controle qui verifie qu'on le retire passe sans rien verifier.
+
+  Les huit derniers controles chargent **`page-pont.js` dans un faux global** et lui
+  posent les questions une par une, sans navigateur : c'est la que vit la decision, et
+  c'est la seule facon de couvrir ses DEUX bases (`/page` et `/vm/…`) dans le meme
+  banc. Ils ont ete ecrits apres coup, parce qu'un defaut y est passe en entier —
+  le pont rebasait une adresse DEJA relayee et la page recevait
+  `{"error":"piece absente"}`. Tous les controles serveur etaient verts : la
+  reecriture du HTML etait juste, c'est ce que le navigateur en faisait ENSUITE qui
+  ne l'etait pas.
 
 - **`node test/echecs.js`** — les regles des echecs (`public/jeu/echecs/regles.js`), 25
   controles, aucune page ni navigateur. Il tient sur une idee : LES REGLES DES ECHECS NE

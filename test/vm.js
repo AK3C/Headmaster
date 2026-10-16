@@ -216,6 +216,62 @@ function serveurDev() {
   ok('une mise a niveau inconnue est fermee', inconnu.ligne,
     /ferme sans reponse/.test(inconnu.ligne));
 
+  /* =====================================================================
+   *  LE PONT, SANS NAVIGATEUR
+   * =====================================================================
+   *
+   *  `page-pont.js` n'a besoin que de trois choses pour decider : `location`, `URL` et
+   *  le prefixe de sa base. On le charge donc dans un faux global et on lui pose les
+   *  questions une par une — c'est la ou vit la logique, et c'est la seule facon de
+   *  couvrir les DEUX bases (`/page` et `/vm/…`) dans le meme banc.
+   *
+   *  CE QUI A RENDU CE BLOC NECESSAIRE : le pont rebasait une adresse DEJA relayee
+   *  (`/vm/http/localhost:3000/api/etat` → `/page/vm/http/…`), et la page recevait
+   *  `{"error":"piece absente"}` — un JSON valide qui ne parle pas d'elle. Les
+   *  controles cote serveur passaient tous : la reecriture du HTML etait juste, c'est
+   *  ce que le navigateur en faisait ENSUITE qui ne l'etait pas.
+   */
+  function pontDe(href) {
+    const code = fs.readFileSync(path.join(RACINE, 'public', 'page-pont.js'), 'utf8');
+    const loc = new URL(href);
+    const faux = {
+      URL, Request: function () {}, location: loc, navigator: {}, MutationObserver: null,
+      document: { currentScript: { getAttribute: () => null }, documentElement: {} },
+    };
+    faux.window = faux;
+    require('vm').createContext(faux);
+    require('vm').runInContext(code, faux);
+    return { url: faux.__pdPontUrl, ws: faux.__pdPontWs };
+  }
+
+  const pageP = pontDe('https://pd.ts.net:8787/page/');
+  ok('le pont relaie une adresse absolue vers la machine',
+    pageP.url('http://localhost:3000/api/etat'),
+    pageP.url('http://localhost:3000/api/etat') === '/vm/http/localhost:3000/api/etat');
+  ok('... rebase une adresse a la racine sur le dossier servi',
+    pageP.url('/css/x.css'), pageP.url('/css/x.css') === '/page/css/x.css');
+  ok('... NE REBASE PAS ce qui est deja dans le relais',
+    pageP.url('/vm/http/localhost:3000/api/etat'),
+    pageP.url('/vm/http/localhost:3000/api/etat') === '/vm/http/localhost:3000/api/etat');
+  ok('... et laisse Internet tranquille',
+    pageP.url('https://exemple.fr/a.png'), pageP.url('https://exemple.fr/a.png') === 'https://exemple.fr/a.png');
+
+  /* L'APP OUVERTE PAR SON ADRESSE DE BOUCLAGE : `127.0.0.1` est une adresse locale
+   * comme une autre, et le pont doit reconnaitre NOTRE origine avant de relayer. */
+  const boucle = pontDe('http://127.0.0.1:8787/page/');
+  ok('ouverte sur 127.0.0.1, notre propre origine passe avant le relais',
+    boucle.url('/css/x.css'), boucle.url('/css/x.css') === '/page/css/x.css');
+
+  const relaye = pontDe('https://pd.ts.net:8787/vm/http/localhost:3000/jeu.html');
+  ok('page relayee : une adresse a la racine reste sur SON serveur',
+    relaye.url('/api/etat'), relaye.url('/api/etat') === '/vm/http/localhost:3000/api/etat');
+  ok('page relayee : une websocket sans hote repart vers son serveur',
+    relaye.ws('wss://pd.ts.net:8787/socket.io/'),
+    relaye.ws('wss://pd.ts.net:8787/socket.io/') === 'wss://pd.ts.net:8787/vm/ws/localhost:3000/socket.io/');
+  ok('une websocket vers la machine passe par le relais',
+    pageP.ws('ws://localhost:3000/partie'),
+    pageP.ws('ws://localhost:3000/partie') === 'wss://pd.ts.net:8787/vm/ws/localhost:3000/partie');
+
   console.log(`\n${n} controles`);
   pd.kill('SIGTERM');
   dev.close();

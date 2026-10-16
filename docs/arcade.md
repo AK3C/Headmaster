@@ -293,7 +293,16 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     loin le plus frequent, et il est dit en clair. Une page qui attend une reponse qui
     ne viendra jamais ressemble a un bug du jeu : c'est la qu'on perd l'heure.
 
-  Le banc est **`node test/vm.js`** (14 controles, sans navigateur) : il monte les deux
+  - **CE QUI EST DEJA PASSE PAR LE RELAIS N'Y REPASSE PAS.** Le serveur reecrit la
+    page AVANT que le pont ne soit pose : elle demande donc `/vm/http/localhost:3000/…`,
+    qui est bien une adresse a la racine de notre origine. Sans exception explicite, le
+    pont la rebasait en `/page/vm/http/localhost:3000/…`, c'est-a-dire un FICHIER a
+    chercher sur le disque — et la page recevait `{"error":"piece absente"}`, un JSON
+    parfaitement valide qui ne parle pas d'elle. C'est le piege de `localReecrit`
+    (prefixer deux fois) vu de l'autre cote, et aucun controle serveur ne pouvait le
+    voir : la reecriture du HTML etait juste, c'est la SUITE qui ne l'etait pas.
+
+  Le banc est **`node test/vm.js`** (22 controles, sans navigateur) : il monte les deux
   cotes pour de vrai — une instance d'essai de phone_director et un faux serveur de dev,
   HTTP et websocket — parce qu'ici tout est de la plomberie et que rien ne se lit dans
   le code.

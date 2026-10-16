@@ -75,6 +75,14 @@
      * erreur reseau — la page recoit un JSON parfaitement valide qui ne parle pas
      * d'elle. */
     if (a.origin === location.origin) {
+      /* CE QUI EST DEJA PASSE PAR LE RELAIS N'Y REPASSE PAS. Le serveur a reecrit ce
+       * qu'il voyait AVANT de nous poser : la page demande donc `/vm/http/localhost:3000/…`,
+       * qui est bien une adresse a la racine de notre origine — et sans cette ligne on
+       * la rebasait en `/page/vm/http/localhost:3000/…`, c'est-a-dire un FICHIER a
+       * chercher sur le disque. La page recevait alors `{"error":"piece absente"}` :
+       * un JSON parfaitement valide, qui ne parle pas d'elle. C'est exactement le
+       * piege de `localReecrit` — prefixer deux fois —, vu de l'autre cote. */
+      if (a.pathname.indexOf('/vm/') === 0) return u;
       if (a.pathname === '/page-pont.js') return u;
       if (a.pathname === BASE || a.pathname.indexOf(BASE + '/') === 0) return u;
       return tok(BASE + a.pathname + a.search + a.hash);
