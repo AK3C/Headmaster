@@ -1,0 +1,214 @@
+// LE RELAIS `/vm/` — le banc de la page lancee qui voit le `localhost` DE LA VM.
+//
+// CE QUI JUSTIFIE CE BANC : ici, tout est de la PLOMBERIE. Il n'y a pas une regle a
+// prouver, il y a des octets qui doivent traverser — une methode POST et son corps, une
+// poignee de main websocket, un en-tete `x-frame-options` qui doit disparaitre. Rien de
+// tout cela ne se lit dans le code : ca se constate en branchant les deux bouts.
+//
+// On monte donc les DEUX cotes pour de vrai : une instance d'essai de phone_director
+// (`HOME` deplace, le `STATE_DIR` etant code en dur — voir CLAUDE.md), et un petit
+// serveur qui joue le role du serveur de dev d'Antoine, HTTP et websocket. Aucun
+// navigateur : ce que le navigateur apporterait — le pont injecte — se verifie a part,
+// `test/code.js` chargeant la vraie page.
+'use strict';
+const { spawn } = require('child_process');
+const http = require('http');
+const net = require('net');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PORT_PD = 8896;            // l'instance d'essai
+const PORT_DEV = 8897;           // le « serveur d'Antoine »
+const PORT_MORT = 8898;          // personne, jamais : c'est le cas le plus frequent
+const RACINE = path.join(__dirname, '..');
+
+let n = 0;
+const ok = (titre, dit, va) => {
+  n++;
+  console.log(`${n}. ${titre} : ${dit}  ${va ? 'OK' : 'KO'}`);
+  if (!va) process.exitCode = 1;
+};
+
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function demande(chemin, opt = {}) {
+  return new Promise((res) => {
+    const q = http.request({ host: '127.0.0.1', port: PORT_PD, path: chemin,
+      method: opt.method || 'GET', headers: opt.headers || {} }, (r) => {
+      let b = '';
+      r.on('data', (d) => { b += d; });
+      r.on('end', () => res({ code: r.statusCode, tetes: r.headers, corps: b }));
+    });
+    q.on('error', (e) => res({ code: 0, tetes: {}, corps: String(e.message) }));
+    q.end(opt.corps);
+  });
+}
+
+/** Une mise a niveau websocket brute : on veut la LIGNE DE STATUT, pas une bibliotheque. */
+function monte(chemin, message) {
+  return new Promise((res) => {
+    const s = net.connect(PORT_PD, '127.0.0.1', () => {
+      s.write(`GET ${chemin} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
+        + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    });
+    let brut = Buffer.alloc(0);
+    let rendu = false;
+    const fin = (quoi) => { if (rendu) return; rendu = true; s.destroy(); res(quoi); };
+    s.on('data', (d) => {
+      brut = Buffer.concat([brut, d]);
+      const txt = brut.toString('latin1');
+      if (!message) return fin({ ligne: txt.split('\r\n')[0], echo: '' });
+      // la poignee de main est passee : on envoie une trame texte masquee, comme un
+      // navigateur, et on lit ce qui revient
+      const coupe = txt.indexOf('\r\n\r\n');
+      if (coupe < 0) return;
+      if (!s.__envoye) {
+        s.__envoye = true;
+        const p = Buffer.from(message);
+        const m = crypto.randomBytes(4);
+        const x = Buffer.from(p); for (let i = 0; i < x.length; i++) x[i] ^= m[i % 4];
+        s.write(Buffer.concat([Buffer.from([0x81, 0x80 | p.length]), m, x]));
+        brut = Buffer.alloc(0);
+        return;
+      }
+      if (brut.length > 2) fin({ ligne: '101', echo: brut.slice(2).toString('utf8') });
+    });
+    s.on('close', () => fin({ ligne: brut.toString('latin1').split('\r\n')[0] || '(ferme sans reponse)', echo: '' }));
+    s.on('error', () => fin({ ligne: '(erreur)', echo: '' }));
+    setTimeout(() => fin({ ligne: brut.toString('latin1').split('\r\n')[0] || '(toujours ouverte)', echo: '' }), 2500);
+  });
+}
+
+/** Le « serveur de dev d'Antoine » : trois routes et une websocket qui fait l'echo. */
+function serveurDev() {
+  const srv = http.createServer((q, r) => {
+    if (q.url === '/api/etat') {
+      // `x-frame-options` : un serveur de dev en pose souvent un, et c'est exactement
+      // ce qui rendrait la page inaffichable dans le cadre de la console.
+      r.writeHead(200, { 'content-type': 'application/json', 'x-frame-options': 'DENY' });
+      return r.end(JSON.stringify({ tour: 1 }));
+    }
+    if (q.url === '/api/action' && q.method === 'POST') {
+      let b = '';
+      q.on('data', (d) => { b += d; });
+      return q.on('end', () => {
+        r.writeHead(200, { 'content-type': 'application/json' });
+        r.end(JSON.stringify({ recu: b }));
+      });
+    }
+    if (q.url === '/') {
+      r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'SAMEORIGIN' });
+      return r.end('<!DOCTYPE html><html><head><title>Dev</title>'
+        + '<link rel="stylesheet" href="/style.css"></head><body>'
+        + '<a href="http://localhost:' + PORT_DEV + '/suite">suite</a></body></html>');
+    }
+    r.writeHead(404); r.end('non');
+  });
+  srv.on('upgrade', (req, sock) => {
+    const k = req.headers['sec-websocket-key'];
+    const a = crypto.createHash('sha1').update(k + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+      + 'Sec-WebSocket-Accept: ' + a + '\r\n\r\n');
+    sock.on('data', (b) => {
+      const len = b[1] & 127; let o = len === 126 ? 4 : len === 127 ? 10 : 2;
+      const m = b.slice(o, o + 4); o += 4;
+      const p = Buffer.from(b.slice(o)); for (let i = 0; i < p.length; i++) p[i] ^= m[i % 4];
+      const out = Buffer.from('echo:' + p.toString('utf8'));
+      sock.write(Buffer.concat([Buffer.from([0x81, out.length]), out]));
+    });
+  });
+  return new Promise((r) => srv.listen(PORT_DEV, '127.0.0.1', () => r(srv)));
+}
+
+(async () => {
+  const maison = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-banc-vm-'));
+  const projet = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-banc-page-'));
+  fs.writeFileSync(path.join(projet, 'index.html'),
+    '<!DOCTYPE html><html><head><title>Lancee</title>'
+    + '<link rel="stylesheet" href="/style.css"></head><body>'
+    + '<script>fetch("http://localhost:' + PORT_DEV + '/api/etat");</script>'
+    + '</body></html>');
+  fs.writeFileSync(path.join(projet, 'style.css'), 'body{color:red}');
+
+  const dev = await serveurDev();
+  const pd = spawn(process.execPath, ['server.js', '--port', String(PORT_PD), '--http', '--no-watch'],
+    { cwd: RACINE, env: { ...process.env, HOME: maison }, stdio: 'ignore' });
+
+  // le serveur met une seconde a se poser (certificat, projets, agents restaures)
+  for (let i = 0; i < 40; i++) {
+    const r = await demande('/api/page');
+    if (r.code) break;
+    await dors(250);
+  }
+
+  await demande('/api/page', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ path: path.join(projet, 'index.html') }) });
+
+  const page = await demande('/page/');
+  ok('le pont est pose en tete de la page lancee',
+    (page.corps.match(/<script src="\/page-pont\.js"><\/script>/) || ['absent'])[0],
+    /<head[^>]*><script src="\/page-pont\.js">/.test(page.corps));
+  ok('une adresse a la racine retombe dans le dossier servi',
+    (page.corps.match(/href="[^"]*style\.css"/) || [''])[0],
+    page.corps.includes('href="/page/style.css"'));
+  ok('une adresse absolue vers la machine part dans le relais',
+    (page.corps.match(/fetch\("[^"]*"\)/) || [''])[0],
+    page.corps.includes('fetch("/vm/http/localhost:' + PORT_DEV + '/api/etat")'));
+
+  const pont = await demande('/page-pont.js');
+  ok('le pont lui-meme est servi', pont.code + ' ' + (pont.tetes['content-type'] || ''),
+    pont.code === 200 && /javascript/.test(pont.tetes['content-type'] || ''));
+
+  const etat = await demande('/vm/http/localhost:' + PORT_DEV + '/api/etat');
+  ok('le relais atteint le serveur de dev', etat.code + ' ' + etat.corps,
+    etat.code === 200 && JSON.parse(etat.corps).tour === 1);
+  /* L'EN-TETE QUI REFUSE LE CADRE DOIT TOMBER. C'est le point qu'on ne voit pas : il
+   * passe inapercu en `curl` et rend la console BLANCHE, sans message. */
+  ok('... et l en-tete qui refuse le cadre est retire',
+    'x-frame-options=' + (etat.tetes['x-frame-options'] || 'absent'),
+    !etat.tetes['x-frame-options']);
+
+  const post = await demande('/vm/http/localhost:' + PORT_DEV + '/api/action',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, corps: '{"x":4}' });
+  ok('le POST passe, son corps compris', post.code + ' ' + post.corps,
+    post.code === 200 && JSON.parse(post.corps).recu === '{"x":4}');
+
+  const html = await demande('/vm/http/localhost:' + PORT_DEV + '/');
+  const base = '/vm/http/localhost:' + PORT_DEV;
+  ok('une page relayee recoit le pont a son tour', html.code + '',
+    html.corps.includes('<script src="/page-pont.js"></script>'));
+  ok('... et ses adresses a la racine restent DANS le relais',
+    (html.corps.match(/href="[^"]*style\.css"/) || [''])[0],
+    html.corps.includes('href="' + base + '/style.css"'));
+
+  const mort = await demande('/vm/http/localhost:' + PORT_MORT + '/x');
+  ok('un serveur eteint le dit en clair', mort.code + ' ' + mort.corps,
+    mort.code === 502 && /ton serveur est-il lance/.test(mort.corps));
+
+  const dehors = await demande('/vm/http/example.com/');
+  ok('le relais refuse ce qui n est pas local', dehors.code + ' ' + dehors.corps,
+    dehors.code === 403);
+
+  const ws = await monte('/vm/ws/localhost:' + PORT_DEV + '/partie', 'e2e4');
+  ok('la websocket traverse le relais', ws.ligne + ' ' + ws.echo,
+    /101/.test(ws.ligne) && ws.echo === 'echo:e2e4');
+
+  const wsDehors = await monte('/vm/ws/example.com/x');
+  ok('... et refuse elle aussi ce qui n est pas local', wsDehors.ligne,
+    /403/.test(wsDehors.ligne));
+
+  /* PERSONNE NE DOIT GARDER UNE PRISE DONT IL N'A PAS VOULU. Les deux relais `upgrade`
+   * s'ignorent l'un l'autre (Node appelle TOUS les ecouteurs) : c'est `brancheReste`
+   * qui ferme a la fin, et sans lui un chemin inconnu laissait la prise ouverte. */
+  const inconnu = await monte('/pas-un-relais');
+  ok('une mise a niveau inconnue est fermee', inconnu.ligne,
+    /ferme sans reponse/.test(inconnu.ligne));
+
+  console.log(`\n${n} controles`);
+  pd.kill('SIGTERM');
+  dev.close();
+  setTimeout(() => process.exit(process.exitCode || 0), 300);
+})();
