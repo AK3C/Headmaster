@@ -53,9 +53,12 @@ ok('un cavalier au centre vaut mieux qu un cavalier au coin',
   ok('mat du couloir : Ta8#', a.nom, a.nom === 'a1a8' && a.r.score > 99000);
   const b = joue('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
   ok('mat du berger : Dxf7#', b.nom, b.nom === 'h5f7' && b.r.score > 99000);
-  const c = joue('7k/6p1/8/8/8/8/5Q2/6K1 w - - 0 1');
-  ok('un mat en un existe et elle le trouve', c.nom + ' (score ' + c.r.score + ')',
-    c.r.score > 99000);
+  /* MAT DU COULOIR AVEC LA TOUR, roi noir en a8 enferme par son propre bord : Th8#.
+   * La position d'avant n'EN AVAIT PAS — le controle etait faux, pas le moteur, et un
+   * banc qui reclame un mat inexistant envoie corriger une IA qui va bien. */
+  const c = joue('k7/7R/1K6/8/8/8/8/8 w - - 0 1');
+  ok('mat par la tour, roi au bord : Th8#', c.nom + ' (score ' + c.r.score + ')',
+    c.nom === 'h7h8' && c.r.score > 99000);
 }
 
 /* UN MAT EN UN PASSE AVANT UN MAT EN TROIS. Sans le decompte de profondeur dans le
