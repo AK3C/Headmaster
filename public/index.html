@@ -5087,7 +5087,7 @@ const ENGINES = [
   // Mistral par le CLI `vibe`. « sans garde-fou » n'est pas une formule : le hook qui
   // demande ton accord avant un push est un hook claude, il ne s'applique pas ici.
   { id: 'vibe', name: 'MISTRAL', desc: '3.5 · en ligne · sans garde-fou' },
-  { id: 'vibe-code', name: 'MISTRALE VIBE CODE', desc: 'codestral · Vibe Code Usage · sans garde-fou' },
+  { id: 'vibe-code', name: 'MISTRALE VIBE CODE', desc: 'large 4 · reflexion max · 1 M de contexte · sans garde-fou' },
   { id: 'ollama-light', name: '', desc: 'local · 3B · 1,9 Go, rechargement rapide' },
   { id: 'ollama-think', name: '', desc: 'local · 4B · reflechit — plus juste, plus lent' },
 ];
@@ -5095,7 +5095,7 @@ const ENGINES = [
 /** Le modele derriere une tuile — c'est le serveur qui dit lequel il sert. */
 function engineModel(id) {
   if (id === 'vibe') return VIBE_MODEL;
-  if (id === 'vibe-code') return 'codestral-2508';
+  if (id === 'vibe-code') return 'mistral-large-4';
   if (id === 'ollama') return OLLAMA_MODEL;
   if (id === 'ollama-light') return OLLAMA_LIGHT;
   if (id === 'ollama-think') return OLLAMA_THINK;

@@ -1168,9 +1168,16 @@ const VIBE_BIN = process.env.PD_VIBE_BIN || path.join(os.homedir(), '.local', 'b
 const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-medium-3.5';
 /* L'ALIAS est ce qu'on impose a vibe (`VIBE_ACTIVE_MODEL`), le MODELE est ce qu'on
  * affiche sur la carte. L'alias doit exister dans `~/.vibe/config.toml` : sans bloc
- * `[[models]]` correspondant, vibe retombe sur son modele actif et on ne voit rien. */
-const VIBE_CODE_ALIAS = process.env.PD_VIBE_CODE_ALIAS || 'codestral';
-const VIBE_CODE_MODEL = process.env.PD_VIBE_CODE_MODEL || 'codestral-2508';
+ * `[[models]]` correspondant, vibe retombe sur son modele actif et on ne voit rien.
+ *
+ * CE MOTEUR TIRE SUR L'ENVELOPPE VIBE CODE — 255 €/mois contre 25,50 € pour l'API.
+ * La retenue n'y a pas de sens, donc on prend le plus gros du catalogue visible
+ * depuis la cle d'abonnement : `mistral-large-4`, 1 048 576 jetons de contexte (quatre
+ * fois les autres), raisonnement, outils et vision, et le bloc `vibe-code-max` le
+ * tient a `thinking = "max"`. Il n'apparait PAS dans le catalogue d'une cle API
+ * gratuite : c'est la cle qui ouvre le modele autant qu'elle ouvre l'enveloppe. */
+const VIBE_CODE_ALIAS = process.env.PD_VIBE_CODE_ALIAS || 'vibe-code-max';
+const VIBE_CODE_MODEL = process.env.PD_VIBE_CODE_MODEL || 'mistral-large-4';
 
 /**
  * LES CONSIGNES DU DEPOT — ce qu'un agent claude lit tout seul, et que Mistral ne lit

@@ -71,15 +71,55 @@ Trois pieges payes a l'installation :
   d'environnement. Une version l'a pose pendant des jours en croyant basculer de
   modele — le moteur tournait en fait sur celui de tout le monde.
 
-L'alias (`codestral`) doit exister comme bloc `[[models]]` dans
-`~/.vibe/config.toml` ; sans lui vibe retombe sur son modele actif **sans rien
-dire**. Verifier ce qui a vraiment tourne :
+L'alias doit exister comme bloc `[[models]]` dans `~/.vibe/config.toml` ; sans lui
+vibe retombe sur son modele actif **sans rien dire**. Verifier ce qui a vraiment
+tourne :
 
 ```bash
 python3 -c "import json,glob;print(json.load(open(sorted(glob.glob(
   '$HOME/.vibe/logs/session/unified/<id>/generations/*/runtime-state.json'))[-1]
   ))['session_metadata']['active_model'])"
 ```
+
+## Le moteur « Vibe Code » tourne au maximum
+
+255 €/mois contre 25,50 € : la retenue n'a pas de sens de ce cote-la. Le moteur prend
+donc **le plus gros du catalogue**, `mistral-large-4` — 1 048 576 jetons de contexte,
+soit quatre fois les 262 144 de tous les autres, avec raisonnement, outils et vision —
+a `thinking = "max"`.
+
+**Ce modele n'existe pas pour une cle API gratuite.** Le catalogue rendu par
+`GET /v1/models` depend de la cle : celui de la cle Free n'a ni `mistral-large-4` ni
+`mistral-large-latest`, d'ou le commentaire de `config.toml` qui les croyait retires
+du catalogue. La cle d'abonnement ouvre le modele autant qu'elle ouvre l'enveloppe —
+donc **relister les modeles apres chaque reconnexion** plutot que se fier a ce qu'on
+savait :
+
+```bash
+K=$(python3 -c "import json;print(json.load(open('$HOME/.claude/phone_director/vibe-code.json'))['key'])")
+curl -s -H "Authorization: Bearer $K" https://api.mistral.ai/v1/models \
+  | python3 -c "import sys,json;[print(m['id'], m.get('max_context_length')) for m in json.load(sys.stdin)['data']]"
+```
+
+`~/.vibe/config.toml` n'est **pas** dans le depot — c'est de l'etat machine. Le bloc a
+recreer apres une reinstallation :
+
+```toml
+[[models]]
+alias = "vibe-code-max"
+name = "mistral-large-4"
+provider = "mistral"
+display_name = "Mistral Large 4 (Vibe Code, reflexion max)"
+thinking = "max"
+max_context_length = 1048576
+supports_images = true
+```
+
+Un bloc maison qui ne declare pas `thinking_levels` recoit les cinq crans du CLI
+(`off, low, medium, high, max`), donc `"max"` y est valide et conserve — alors qu'un
+modele dont le CLI a **reduit** la liste (le defaut n'offre que `off` et `high`) voit
+son niveau ramene au plus proche, en silence. Se relire dans le `runtime-state` :
+`reasoning_effort` doit valoir `max`.
 
 ## Le moteur doit survivre au redemarrage
 
