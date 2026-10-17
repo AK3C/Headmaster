@@ -7356,6 +7356,98 @@ async function handle(req, res, url) {
     return;
   }
 
+  // PROXY POUR LES SITES EXTERNES QUI BLOQUENT LES IFRAMES
+  // Utilise pour afficher Mistral AI dans un iframe en contournant X-Frame-Options
+  if (req.method === 'GET' && p.startsWith('/api/proxy/')) {
+    const urlParam = url.searchParams.get('url');
+    if (!urlParam) return send(res, 400, { error: 'URL manquante' });
+    
+    let targetUrl;
+    try {
+      targetUrl = new URL(urlParam);
+    } catch {
+      return send(res, 400, { error: 'URL invalide' });
+    }
+    
+    // Sécurité : ne proxy que les sites autorisés (mistral.ai pour l'instant)
+    const allowedHosts = ['mistral.ai', 'www.mistral.ai'];
+    if (!allowedHosts.includes(targetUrl.hostname)) {
+      return send(res, 403, { error: 'Site non autorisé' });
+    }
+    
+    const mod = targetUrl.protocol === 'https:' ? https : http;
+    const proxyReq = mod.request(targetUrl, {
+      method: 'GET',
+      rejectUnauthorized: false,
+      headers: {
+        'user-agent': req.headers['user-agent'] || LINK_UA,
+        accept: req.headers.accept || '*/*',
+        'accept-language': req.headers['accept-language'] || 'fr,en;q=0.9',
+      },
+      timeout: 15000,
+    }, (proxyRes) => {
+      // Filtrer les en-têtes qui bloquent les iframes
+      const headers = { ...proxyRes.headers };
+      delete headers['x-frame-options'];
+      delete headers['content-security-policy'];
+      delete headers['frame-ancestors'];
+      delete headers['x-content-security-policy'];
+      
+      const type = String(headers['content-type'] || '');
+      
+      if (!/text\/html/i.test(type)) {
+        // Pour les ressources non-HTML (CSS, JS, images), on pipe directement
+        res.writeHead(proxyRes.statusCode || 200, headers);
+        return proxyRes.pipe(res);
+      }
+      
+      // Pour le HTML, on doit réécrire les liens pour qu'ils passent par le proxy
+      const chunks = [];
+      let size = 0;
+      proxyRes.on('data', (chunk) => {
+        size += chunk.length;
+        if (size <= 10e6) chunks.push(chunk); // Limite à 10 Mo
+      });
+      
+      proxyRes.on('end', () => {
+        let html = Buffer.concat(chunks).toString('utf8');
+        
+        // Réécrire les liens absolus pour qu'ils passent par le proxy
+        const baseUrl = targetUrl.protocol + '//' + targetUrl.hostname;
+        html = html.replace(
+          new RegExp(baseUrl + '/([^\"\'\s>]+)', 'g'),
+          (match, path) => `/api/proxy/?url=${encodeURIComponent(baseUrl + '/' + path)}`
+        );
+        
+        // Remplacer les src et href absolus
+        html = html.replace(
+          /(src|href|action)=["']https:\/\/mistral\.ai\/([^"']+)["']/g,
+          (match, attr, path) => `${attr}="/api/proxy/?url=${encodeURIComponent('https://mistral.ai/' + path)}"`
+        );
+        
+        // Remplacer les src et href relatifs à la racine
+        html = html.replace(
+          /(src|href|action)=["']\/([^"']+)["']/g,
+          (match, attr, path) => `${attr}="/api/proxy/?url=${encodeURIComponent(baseUrl + '/' + path)}"`
+        );
+        
+        res.writeHead(proxyRes.statusCode || 200, {
+          ...headers,
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        res.end(html);
+      });
+      
+      proxyRes.on('error', () => { try { res.end(); } catch {} });
+    });
+    
+    proxyReq.on('timeout', () => proxyReq.destroy());
+    proxyReq.on('error', (e) => send(res, 502, { error: String(e.code || e.message) }));
+    proxyReq.end();
+    return;
+  }
+
   if (req.method === 'GET' && p === '/api/stream') {
     res.writeHead(200, {
       'content-type': 'text/event-stream',

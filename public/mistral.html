@@ -9,6 +9,13 @@
   html, body { height: 100%; background: #06090e; color: #e7edf5; font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
   #container { position: absolute; inset: 0; display: flex; flex-direction: column; }
   #frame { flex: 1; border: 0; background: #fff; }
+  #loading { 
+    position: absolute; 
+    top: 50%; 
+    left: 50%; 
+    transform: translate(-50%, -50%);
+    color: #94a3b5;
+  }
   #error { 
     flex: 1; 
     display: flex; 
@@ -51,7 +58,8 @@
 <body>
 <div id="container">
   <button id="backBtn" onclick="parent.toggleMistral()">← Retour</button>
-  <iframe id="frame" src="about:blank"></iframe>
+  <iframe id="frame" src="about:blank" style="display:none;"></iframe>
+  <div id="loading">Chargement de Mistral AI...</div>
   <div id="error" style="display:none;">
     <h2>Mistral AI ne peut pas être affiché ici</h2>
     <p>Le site mistral.ai bloque l'affichage dans un cadre pour des raisons de sécurité.</p>
@@ -60,29 +68,42 @@
 </div>
 
 <script>
-// Vérifier si mistral.ai est frameable
-async function checkFrameable() {
+// Utiliser le proxy pour contourner X-Frame-Options
+async function loadMistralViaProxy() {
+  const loading = document.getElementById('loading');
+  const frame = document.getElementById('frame');
+  const error = document.getElementById('error');
+  
   try {
-    const response = await fetch('/api/link?url=' + encodeURIComponent('https://mistral.ai'));
-    const meta = await response.json();
+    // Essayer d'abord de charger via le proxy
+    frame.src = '/api/proxy/?url=' + encodeURIComponent('https://mistral.ai');
+    frame.style.display = 'block';
+    loading.style.display = 'none';
     
-    if (meta && meta.frameable !== false && !meta.error) {
-      // Le site est frameable, on l'affiche
-      document.getElementById('frame').src = 'https://mistral.ai';
-    } else {
-      // Le site bloque les iframes, on affiche l'erreur
-      document.getElementById('frame').style.display = 'none';
-      document.getElementById('error').style.display = 'flex';
-    }
+    // Attendre que l'iframe charge
+    let loaded = false;
+    frame.onload = function() {
+      loaded = true;
+      loading.style.display = 'none';
+    };
+    
+    // Timeout après 10 secondes
+    setTimeout(() => {
+      if (!loaded) {
+        frame.style.display = 'none';
+        error.style.display = 'flex';
+      }
+    }, 10000);
+    
   } catch (e) {
-    // Erreur de chargement, on affiche l'erreur
-    document.getElementById('frame').style.display = 'none';
-    document.getElementById('error').style.display = 'flex';
+    frame.style.display = 'none';
+    loading.style.display = 'none';
+    error.style.display = 'flex';
   }
 }
 
-// Démarrer la vérification
-checkFrameable();
+// Démarrer le chargement
+loadMistralViaProxy();
 </script>
 </body>
 </html>
