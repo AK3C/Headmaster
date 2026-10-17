@@ -7722,6 +7722,19 @@ function toggleNotes() {
 }
 
 /**
+ * Fermer le carnet PROPREMENT : revenir au workspace d'ou l'on venait, pour que
+ * `CURRENT` soit restaure. `showNotes(false)` ne fait que cacher la couche :
+ * `WS` reste `WS_NOTES` et l'agent actif reste celui du tuteur — d'ou un retour
+ * sur « agents » qui tombe sur l'agent du carnet au lieu de celui qu'on avait.
+ */
+function fermeNotes() {
+  const box = $('#notes');
+  if (!box || box.hidden) return;
+  if (estNotes(WS)) toggleNotes();   // revient au workspace d'origine, restaure CURRENT
+  else showNotes(false);            // cas anormal : on ferme sans changer de workspace
+}
+
+/**
  * Montrer ou cacher l'accueil. C'est une page vide avec le fond d'ecran : elle se
  * pose par-dessus la grille comme les autres univers, et la page n'est chargee
  * qu'a la premiere bascule.
@@ -7740,7 +7753,7 @@ function showHome(on) {
   // UN SEUL UNIVERS A L'ECRAN
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
-  if (on && !$('#notes').hidden) showNotes(false);
+  if (on) fermeNotes();
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -8205,7 +8218,7 @@ function showMistral(on) {
 function toggleMistral() {
   if (MISTRAL_ON) return showMistral(false);
   // Un seul univers a l'ecran
-  if (!$('#notes').hidden) showNotes(false);
+  fermeNotes();
   if (CODE_ON) showCode(false);
   if (HOME_ON) showHome(false);
   if (ARCADE_ON) arcMontre(false);
@@ -8294,7 +8307,7 @@ function toggleCode() {
   // n'importe ou — depuis un carnet comme depuis un espace vide. L'app ne lui impose
   // plus le projet qu'elle regarde ; elle le PROPOSE seulement, et seulement s'il
   // n'a encore rien d'ouvert (voir `pd === 'projet'` dans l'atelier).
-  if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
+  fermeNotes();   // un seul univers a l'ecran — et le carnet ferme PROPREMENT
   if (HOME_ON) showHome(false);
   showCode(true);
 }

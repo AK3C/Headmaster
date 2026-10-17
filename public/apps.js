@@ -67,13 +67,13 @@
     try {
       if (id === 'home') {
         if (visible('code') && window.showCode) window.showCode(false);
-        if (visible('notes') && window.showNotes) window.showNotes(false);
+        if (visible('notes') && window.fermeNotes) window.fermeNotes();
         if (window.showHome) window.showHome(true);
         return;
       }
       if (id === 'code') {
         if (visible('home') && window.showHome) window.showHome(false);
-        if (visible('notes') && window.showNotes) window.showNotes(false);
+        if (visible('notes') && window.fermeNotes) window.fermeNotes();
         if (window.showCode) window.showCode(true);
         return;
       }
@@ -86,7 +86,7 @@
       if (id === 'agents') {
         if (visible('home') && window.showHome) window.showHome(false);
         if (visible('code') && window.showCode) window.showCode(false);
-        if (visible('notes') && window.toggleNotes) window.toggleNotes();
+        if (visible('notes') && window.fermeNotes) window.fermeNotes();
       }
     } catch (e) {}
   }
