@@ -207,6 +207,36 @@ async function jeuEtroit(PROJET) {
       dis('... et son fil est pret a recevoir',
         (document.getElementById('iaFil').textContent || '').trim().slice(0, 24),
         !!document.getElementById('iaFil'));
+
+      /* ---------- LA BASCULE CLAUDE / MISTRAL ----------
+         Elle existe pour un cas precis : le jeton d'abonnement Claude s'epuise au
+         milieu d'un travail. Deux choses se verifient ici — l'etiquette suit le moteur
+         (un onglet qui dit CLAUDE pendant que Mistral repond serait le pire des
+         affichages), et le robot CHANGE vraiment, sans effacer l'autre conversation. */
+      const claudeId = ROBOT.id;
+      document.getElementById('iaBasc').click();
+      await jusqua(() => ROBOT && ROBOT.id !== claudeId, 9000);
+      dis('la bascule donne un AUTRE robot, celui de Mistral',
+        (ROBOT || {}).engine + ' ' + String((ROBOT || {}).id).slice(0, 6),
+        !!ROBOT && ROBOT.engine === 'vibe' && ROBOT.id !== claudeId);
+      dis('... et l etiquette dit le moteur, pas Claude',
+        document.getElementById('ongIa').textContent + ' · '
+          + document.getElementById('iaQ').placeholder,
+        document.getElementById('ongIa').textContent === 'MISTRAL'
+          && /Mistral/.test(document.getElementById('iaQ').placeholder));
+      /* CE QUI L'EMPECHE DE DEMARRER SE LIT DANS LE FIL. Sur le banc, `vibe` n'est pas
+         installe dans le HOME jetable : l'agent nait en erreur, et c'est exactement le
+         cas qu'Antoine rencontrera si la cle manque. La phrase doit etre a l'ecran. */
+      if ((ROBOT || {}).status === 'error') {
+        dis('... et ce qui l empeche de demarrer est ECRIT dans le fil',
+          (document.querySelector('#iaFil .m.err') || {}).textContent || 'rien',
+          /vibe|Mistral|cle/i.test((document.querySelector('#iaFil .m.err') || {}).textContent || ''));
+      }
+      document.getElementById('iaBasc').click();
+      await jusqua(() => ROBOT && ROBOT.id === claudeId, 9000);
+      dis('revenir retrouve le robot Claude, pas un neuf',
+        String((ROBOT || {}).id).slice(0, 6) + ' = ' + String(claudeId).slice(0, 6),
+        !!ROBOT && ROBOT.id === claudeId);
     }
 
     /* ---------- l'arbre ---------- */

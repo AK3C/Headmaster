@@ -499,6 +499,12 @@
   #ia .tete b.ong:hover{color:#8fa0b5}
   #ia .tete b.ong.on{color:var(--accent);border-bottom-color:var(--accent)}
   #ia .tete b.ong.asm.on{color:var(--cpu);border-bottom-color:var(--cpu)}
+  /* LA BASCULE DE MOTEUR. Elle n'est pas un onglet : elle ne change pas de panneau,
+     elle change de robot — d'ou le cadre plutot que le soulignement. */
+  #ia .tete .basc{flex:0 0 auto;font:700 8.5px/1 var(--mono);letter-spacing:.6px;
+    color:#56657a;border:1px solid #22304a;border-radius:6px;padding:5px 7px;cursor:pointer}
+  #ia .tete .basc:hover{color:var(--txt);border-color:#2f4468;background:#101a28}
+  #ia .tete .basc.mistral{color:#f0a05a;border-color:#5a3a1e}
   #ia .pan{flex:1;min-height:0;display:none;flex-direction:column}
   #ia .pan.on{display:flex}
 
@@ -779,11 +785,18 @@
              parle de Claude, qui continue de travailler meme quand on regarde la
              machine. -->
         <div class="tete" id="iaTete"><u></u>
+          <!-- LE NOM DE L'ONGLET EST CELUI DU MOTEUR. Il a dit « CLAUDE » tant qu'il
+               n'y en avait qu'un ; maintenant qu'on bascule, un onglet qui annonce
+               Claude pendant que Mistral repond serait le pire des affichages. -->
           <b class="ong on" id="ongIa">CLAUDE</b>
           <!-- L'onglet 68K n'existe que si le chantier contient de l'assembleur :
                `cherche68k()` le decide, et il nait cache. -->
           <b class="ong asm" id="ongAsm" hidden>68K</b>
           <s id="iaEtat"></s>
+          <!-- LA BASCULE DIT OU ELLE MENE, pas ou l'on est : « → MISTRAL » quand on est
+               sur Claude. Un interrupteur a deux etiquettes demande de chercher
+               laquelle est allumee ; celui-ci se lit comme un bouton. -->
+          <b class="basc" id="iaBasc" title="changer de moteur">&#8594; MISTRAL</b>
         </div>
         <div class="pan on" id="panIa">
           <div class="fil" id="iaFil"><div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div></div>
@@ -3380,13 +3393,63 @@ let ROBOT = null;        // { id, name, status }
 let ROBOT_ES = null;     // sa connexion au flux
 let ROBOT_SEQ = -1;      // le dernier evenement deja affiche (l'historique en donne le rang)
 
+/* ---------- LE MOTEUR DE L'ASSISTANT ----------
+ * CLAUDE ou MISTRAL, et la bascule existe pour une raison precise : le jeton
+ * d'abonnement Claude s'epuise, et l'atelier devient muet au milieu d'un travail.
+ * Mistral prend alors le relais.
+ *
+ * TROIS CHOSES A SAVOIR :
+ *  — IL Y A UN ROBOT PAR MOTEUR (le serveur les tient par couple dossier+moteur) :
+ *    basculer et revenir retrouve la conversation qu'on avait laissee, au lieu de
+ *    l'effacer. C'est ce qui rend la bascule utilisable au milieu d'un travail ;
+ *  — LE CHOIX SUIT LE CHANTIER, pas la page : il est garde (`cd_moteur`) et vaut pour
+ *    tous les projets — on bascule parce qu'un jeton est epuise, ce qui n'a rien a
+ *    voir avec le dossier ouvert ;
+ *  — MISTRAL DEMANDE SA CLE. Sans `MISTRAL_API_KEY` dans `~/.vibe/.env`, le serveur
+ *    fait naitre l'agent EN ERREUR avec la phrase qui dit quoi faire : on l'affiche
+ *    telle quelle dans le fil, sinon la colonne reste vide sans raison visible.
+ */
+let MOTEUR = 'claude';
+try { MOTEUR = localStorage.getItem('cd_moteur') === 'vibe' ? 'vibe' : 'claude'; } catch {}
+
+const MOTEURS = {
+  claude: { nom: 'CLAUDE', autre: 'vibe', champ: 'demande a Claude…' },
+  vibe: { nom: 'MISTRAL', autre: 'claude', champ: 'demande a Mistral…' },
+};
+
+function moteurDessine() {
+  const m = MOTEURS[MOTEUR];
+  $('#ongIa').textContent = m.nom;
+  $('#iaQ').placeholder = m.champ;
+  const b = $('#iaBasc');
+  b.innerHTML = '&#8594; ' + MOTEURS[m.autre].nom;
+  b.title = 'passer a ' + MOTEURS[m.autre].nom.toLowerCase();
+  b.classList.toggle('mistral', MOTEUR === 'vibe');
+}
+
+/** Changer de moteur : un autre robot, un autre fil. Rien n'est perdu de part et
+ *  d'autre — chaque moteur garde sa conversation. */
+async function moteurBascule() {
+  MOTEUR = MOTEURS[MOTEUR].autre;
+  try { localStorage.setItem('cd_moteur', MOTEUR); } catch {}
+  moteurDessine();
+  montreIa(true);
+  ROBOT = null;
+  await robotTire();
+}
+
 /** Le robot du projet ouvert : on le retrouve, ou le serveur le fait naitre. */
 async function robotTire() {
   if (!ROOT) { ROBOT = null; return null; }
-  const r = await api('/api/code/agent?dir=' + encodeURIComponent(ROOT)).catch(() => null);
+  const r = await api('/api/code/agent?dir=' + encodeURIComponent(ROOT)
+    + '&engine=' + MOTEUR).catch(() => null);
   ROBOT = r && r.id ? r : null;
   if (!ROBOT) { iaEtat('robot indisponible', false); return null; }
   await robotHistoire();
+  // CE QUI L'EMPECHE DE DEMARRER SE LIT DANS LE FIL. Un agent mistral sans cle nait en
+  // erreur : la phrase dit le fichier a remplir, elle n'a aucune raison de rester dans
+  // le journal du serveur.
+  if (ROBOT.status === 'error' && ROBOT.lastError) iaMsg('err', ROBOT.lastError);
   robotEcoute();
   return ROBOT;
 }
@@ -3406,7 +3469,9 @@ async function robotHistoire() {
     if (typeof ev.seq === 'number') ROBOT_SEQ = Math.max(ROBOT_SEQ, ev.seq);
     if (ev.kind === 'prompt') iaMsg('moi', ev.text || '');
     else if (ev.kind === 'text') iaMsg('lui', ev.text || '');
-    else if (ev.kind === 'error') iaMsg('err', ev.text || 'echec');
+    // UN EVENEMENT D'ERREUR PORTE `message`, PAS `text` (voir `Agent.emit`) : lire
+    // `text` seul affichait « echec » a la place de la phrase qui dit quoi faire.
+    else if (ev.kind === 'error') iaMsg('err', ev.text || ev.message || 'echec');
   }
   iaEtat(ROBOT.status === 'busy' ? 'il reflechit…' : '', ROBOT.status === 'busy');
 }
@@ -3439,7 +3504,7 @@ function robotEcoute() {
 
 function robotEvenement(ev) {
   if (ev.kind === 'text') { iaEtat('', false); return iaMsg('lui', ev.text || ''); }
-  if (ev.kind === 'error') { iaEtat('', false); return iaMsg('err', ev.text || 'echec'); }
+  if (ev.kind === 'error') { iaEtat('', false); return iaMsg('err', ev.text || ev.message || 'echec'); }
   if (ev.kind === 'image' && ev.name) {
     iaEtat('', false);
     return iaMsg('lui', '', '/charts/' + encodeURIComponent(ev.name));
@@ -3486,6 +3551,7 @@ async function iaEnvoie() {
 }
 
 $('#iaGo').onclick = iaEnvoie;
+$('#iaBasc').onclick = moteurBascule;
 $('#iaQ').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); iaEnvoie(); }
 });
@@ -4499,6 +4565,7 @@ montreTerm(false);
 montreArbre(!etroit());
 montreIa(!etroit(), true);      // `true` : ouvert d'office, donc sans prendre le clavier
 renderTabs();
+moteurDessine();          // l'etiquette dit le moteur retenu, des l'ouverture
 // LES ONGLETS AVANT LA SONDE : `termTire` ecrit dans celui qui est a l'ecran, et c'est
 // la liste du serveur qui dit s'il existe encore (un terminal perdu dans un
 // redemarrage laisserait sinon un onglet qui ne designe rien).

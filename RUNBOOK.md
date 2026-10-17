@@ -179,6 +179,50 @@ l'interface. Le rechargement a chaud s'applique (sortie 75 → systemd relance).
 **copies independantes** de celles du Mac ; rien ne les synchronise, et une machine
 detruite les perd. S'ils comptent, les mettre dans git.
 
+### Mistral (le CLI `vibe`) — le moteur de secours
+
+Installe le 17 octobre 2026, pour une raison simple : **le jeton d'abonnement Claude
+s'epuise**, et quand il s'epuise tout s'arrete. Mistral prend le relais — dans la zone
+agents (tuile MISTRAL du « + ») comme dans l'atelier (la bascule `→ MISTRAL` en tete de
+la colonne de l'assistant).
+
+```bash
+python3 -m venv ~/.vibe-venv
+~/.vibe-venv/bin/pip install mistral-vibe
+ln -sf ~/.vibe-venv/bin/vibe ~/.local/bin/vibe     # c'est ce chemin que le serveur appelle
+```
+
+La cle vit dans **`~/.vibe/.env`** (`MISTRAL_API_KEY=...`), jamais dans le depot. Le
+serveur ne la lit pas : il verifie seulement qu'elle existe (`vibeClePresente`) pour
+pouvoir refuser de demarrer en le DISANT, plutot que de laisser l'agent repondre
+« Error: Missing MISTRAL_API_KEY » au premier tour.
+
+Quatre choses apprises en l'installant, et aucune ne se devine :
+
+- **UNE CLE VALIDE NE VEUT PAS DIRE UN COMPTE QUI REPOND.** Au 17 octobre 2026,
+  `GET /v1/models` rend 200 et `POST /v1/chat/completions` rend **429
+  `rate_limited`** avec `x-ratelimit-limit-req-minute: 0` — la cle est bonne, le
+  **plan n'est pas active** (console.mistral.ai → Billing). Rien dans vibe ne le dit
+  clairement : il **reessaie dix-sept fois sur cinq minutes** et finit par sortir sans
+  un mot ;
+- d'ou **`--time-limit`** (`PD_VIBE_TIME_LIMIT`, 420 s par defaut) et **`vibeSouci()`**,
+  qui relit la fin de `~/.vibe/logs/vibe.log` pour nommer les deux cas reels (429 et
+  401). Un tour qui echoue doit rendre une phrase, pas « vibe a quitte (code 3) » ;
+- **vibe lit `AGENTS.md`, pas `CLAUDE.md`.** C'est sa convention, a la racine du dossier
+  de travail et dans `$VIBE_HOME`. `~/pd-cloud/AGENTS.md` est donc un **lien symbolique
+  vers `CLAUDE.md`** — une seule source, aucune divergence possible — et pour les
+  depots qui n'ont qu'un `CLAUDE.md`, le serveur le pose lui-meme en tete du premier
+  message (`vibeConsignesProjet`). Sans cela Mistral travaille dans le depot sans
+  connaitre une seule de ses regles ;
+- **les skills du workspace lui sont donnes** comme a un agent local : en tete du
+  PREMIER message de la session (`ollamaSkillPrompt`, budget 120 000 caracteres —
+  `phone_director` fait 56 ko et passe entier), puis le contexte les porte. Vibe a bien
+  son propre systeme de skills (`$VIBE_HOME/skills/`, meme format `SKILL.md`) : c'est
+  la bonne piste si le premier message devient trop lourd.
+
+Le modele n'est **pas** impose par le serveur : vibe suit son `active_model`
+(`mistral-medium-3-5`). `PD_VIBE_MODEL` ne change que l'etiquette affichee.
+
 ---
 
 ## 5. Exploitation courante

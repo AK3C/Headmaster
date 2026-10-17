@@ -174,6 +174,29 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   servi sous `/page/`, l'attente du chargement du cadre, la partie en cours qu'on ne
   chasse pas — est dans [`docs/arcade.md`](arcade.md).
 
+- **L'ATELIER BASCULE SUR MISTRAL** (17 octobre 2026, `#iaBasc`, `moteurBascule`). Le
+  jeton d'abonnement Claude s'epuise, et l'atelier devenait muet au milieu d'un
+  travail. L'en-tete de la colonne de l'assistant porte donc une bascule. Quatre
+  points :
+  - **UN ROBOT PAR (DOSSIER, MOTEUR)**, cote serveur (`/api/code/agent?dir=&engine=`).
+    Basculer et revenir retrouve la conversation qu'on avait laissee au lieu de
+    l'effacer — c'est ce qui rend la bascule utilisable au milieu d'un travail ;
+  - **L'ETIQUETTE DIT LE MOTEUR** : l'onglet affiche CLAUDE ou MISTRAL, et le champ
+    change de phrase. Un onglet qui annonce Claude pendant que Mistral repond serait
+    le pire des affichages. La bascule, elle, dit **ou elle mene** (`→ MISTRAL`) et non
+    ou l'on est : un interrupteur a deux etiquettes demande de chercher laquelle est
+    allumee ;
+  - **CE QUI L'EMPECHE DE DEMARRER EST ECRIT DANS LE FIL.** Un agent Mistral sans cle
+    (ou sans binaire) nait en erreur avec une phrase qui dit quoi faire ; la colonne
+    l'affiche. Attention : un evenement d'erreur porte **`message`**, pas `text` (voir
+    `Agent.emit`) — lire `text` seul affichait « echec » tout court ;
+  - **LE CHOIX SUIT ANTOINE, PAS LE CHANTIER** (`cd_moteur`) : on bascule parce qu'un
+    jeton est epuise, ce qui n'a rien a voir avec le dossier ouvert.
+
+  Ce que Mistral sait du depot et de ses skills est decrit dans le RUNBOOK (section 4,
+  « Mistral (le CLI `vibe`) ») : `AGENTS.md` et non `CLAUDE.md`, skills en tete du
+  premier message, et le 429 d'un compte sans plan actif.
+
 - **PLUSIEURS TERMINAUX DANS L'ATELIER** (17 octobre 2026). Il n'y en avait qu'UN pour
   tout le serveur : lancer `npm run dev` et vouloir compiler a cote rendait
   « 409 — une commande tourne deja », et il fallait couper le serveur pour taper une

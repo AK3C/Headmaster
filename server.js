@@ -1162,9 +1162,82 @@ const OLLAMA_MODEL = process.env.PD_OLLAMA_MODEL || 'pd-coder';
 // quelques secondes. Deuxieme tuile locale de la modale « + ».
 // Mistral, par son CLI `vibe` (mode programmatique, flux NDJSON).
 const VIBE_BIN = process.env.PD_VIBE_BIN || path.join(os.homedir(), '.local', 'bin', 'vibe');
-const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-3.5';
+// L'ETIQUETTE, PAS UN REGLAGE : le serveur ne passe aucun `--model` a vibe, qui suit
+// son `active_model` (par defaut `mistral-medium-3-5`). Annoncer autre chose sur la
+// carte de l'agent serait un mensonge d'affichage.
+const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-medium-3.5';
+
+/**
+ * LES CONSIGNES DU DEPOT — ce qu'un agent claude lit tout seul, et que Mistral ne lit
+ * pas forcement.
+ *
+ * `vibe` a sa propre convention : il lit `AGENTS.md` a la racine du dossier de travail.
+ * Un depot qui n'a qu'un `CLAUDE.md` — c'est le cas de presque tous ceux d'ici — le
+ * laisse donc sans la moindre idee de ce qu'il manipule : les regles de la maison, les
+ * pieges deja payes, la facon de lancer les bancs. On le lui donne alors dans son
+ * premier message. Si les deux fichiers existent (ou si `AGENTS.md` pointe sur l'autre,
+ * ce qui est le cas de `~/pd-cloud`), on ne dit RIEN : vibe l'a deja lu, et le
+ * repeter couterait le double pour une seconde lecture du meme texte.
+ */
+function vibeConsignesProjet(cwd) {
+  const agents = path.join(cwd, 'AGENTS.md');
+  if (fs.existsSync(agents)) return '';           // vibe le lit lui-meme
+  const claude = path.join(cwd, 'CLAUDE.md');
+  let txt = '';
+  try { txt = fs.readFileSync(claude, 'utf8'); } catch { return ''; }
+  if (!txt.trim()) return '';
+  // Le meme plafond que les skills : un CLAUDE.md de 400 ko ne doit pas manger le tour.
+  const coupe = txt.length > 40000 ? txt.slice(0, 40000) + '\n\n[coupe ici — lis '
+    + claude + ' pour la suite]' : txt;
+  return `# Les consignes de ce depot (${claude})\n\n`
+    + 'Elles valent pour tout ce que tu fais ici, exactement comme si tu les avais '
+    + `lues toi-meme.\n\n${coupe}`;
+}
+
+/**
+ * CE QUE VIBE A VRAIMENT RENCONTRE. Il ecrit ses deboires dans son journal, pas sur sa
+ * sortie d'erreur : un tour qui echoue rendait donc « vibe a quitte (code 3) » — exact
+ * et inutilisable. On relit la fin du journal pour nommer les deux cas qui arrivent
+ * vraiment, et on se tait sur le reste plutot que de deviner.
+ */
+function vibeSouci() {
+  const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'logs', 'vibe.log');
+  let fin = '';
+  try {
+    const fd = fs.openSync(f, 'r');
+    const taille = fs.fstatSync(fd).size;
+    const lu = Math.min(taille, 20000);
+    const buf = Buffer.alloc(lu);
+    fs.readSync(fd, buf, 0, lu, taille - lu);
+    fs.closeSync(fd);
+    fin = buf.toString('utf8');
+  } catch { return ''; }
+  if (/rate_limited|Rate limit exceeded|Status 429/.test(fin)) {
+    return 'Mistral refuse les requetes (429) : le quota est epuise, ou le plan n est pas '
+      + 'active sur le compte — console.mistral.ai, Billing. La cle, elle, est bonne.';
+  }
+  if (/Invalid API [Kk]ey|Status 401/.test(fin)) {
+    return 'cle Mistral refusee (401) — remplace MISTRAL_API_KEY dans ~/.vibe/.env';
+  }
+  return '';
+}
+
+/**
+ * LA CLE MISTRAL EST-ELLE A PORTEE ? `vibe` la lit dans son environnement ou dans
+ * `~/.vibe/.env` — on regarde les deux, et dans cet ordre. Le serveur ne la LIT pas :
+ * il verifie seulement qu'elle existe, pour pouvoir le dire avant le premier tour
+ * plutot que de laisser l'agent repondre « Error: Missing MISTRAL_API_KEY ».
+ */
+function vibeClePresente() {
+  if (process.env.MISTRAL_API_KEY) return true;
+  const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), '.env');
+  try { return /^\s*MISTRAL_API_KEY\s*=\s*\S/m.test(fs.readFileSync(f, 'utf8')); } catch { return false; }
+}
 // mistral n'est pas serre a 16 k comme un modele local : les skills passent en entier
 const VIBE_SKILL_BUDGET = 120000;
+// Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
+// attend. Vibe sort alors en 3 et le journal dit la cause.
+const VIBE_TIME_LIMIT = Number(process.env.PD_VIBE_TIME_LIMIT || 420);
 
 const OLLAMA_LIGHT_MODEL = process.env.PD_OLLAMA_LIGHT || 'pd-coder-3b';
 const OLLAMA_LIGHT_BASE = 'qwen2.5-coder:3b';
@@ -1957,7 +2030,19 @@ class VibeAgent extends Agent {
     this.stopping = false;
     this.setStatus('starting');
     if (!fs.existsSync(VIBE_BIN)) {
-      this.lastError = `vibe introuvable (${VIBE_BIN})`;
+      this.lastError = `vibe introuvable (${VIBE_BIN}) — installe-le : `
+        + `python3 -m venv ~/.vibe-venv && ~/.vibe-venv/bin/pip install mistral-vibe`;
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    /* LA CLE, AVANT LE PREMIER TOUR. Sans elle, `vibe -p` ecrit sa phrase sur la
+     * sortie d'erreur et sort en 0 : l'agent naissait « disponible », repondait a
+     * cote, et rien ne disait pourquoi. Mieux vaut un agent en erreur qui nomme le
+     * fichier a remplir. */
+    if (!vibeClePresente()) {
+      this.lastError = 'cle Mistral absente — pose MISTRAL_API_KEY dans ~/.vibe/.env '
+        + '(une cle se cree sur console.mistral.ai)';
       this.emit('error', { message: this.lastError });
       this.setStatus('error', this.lastError);
       return;
@@ -2014,10 +2099,15 @@ class VibeAgent extends Agent {
         // cwd lui faisait parcourir la chaine caractere par caractere, et Mistral
         // demarrait sans aucun skill.
         const sk = ollamaSkillPrompt(skillsForCwd(this.cwd), VIBE_SKILL_BUDGET);
-        const entete = [sk, CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
+        const entete = [sk, vibeConsignesProjet(this.cwd),
+          CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
         if (entete) text = `${entete}\n\n---\n\n${text}`;
       }
+      // `--time-limit` : sans lui, vibe REESSAIE un appel refuse pendant des minutes
+      // (dix-sept tentatives vues sur un 429) et le tour n'en finit pas. Au bout du
+      // compte il sort en 3, et c'est le journal qui dit pourquoi.
       const args = ['-p', text, '--output', 'streaming', '--auto-approve',
+        '--time-limit', String(VIBE_TIME_LIMIT),
         '--workdir', this.cwd, '--add-dir', UPLOADS_DIR, '--trust'];
       if (this.vibeSession) args.push('--resume', this.vibeSession);
       this.turnId = null;     // le tour d'avant ne doit pas servir de repere
@@ -2063,8 +2153,15 @@ class VibeAgent extends Agent {
       child.on('close', (code) => {
         this.child = null;
         if (this.stopping) return resolve();
-        const ok = code === 0;
-        this.finishTurn(ok, ok ? reply : (err.trim() || `vibe a quitte (code ${code})`), Date.now() - started);
+        // Un tour peut sortir en 0 sans un mot : c'est le cas quand le modele n'a
+        // jamais repondu. Le journal de vibe sait pourquoi — on le lit plutot que de
+        // rendre une bulle vide.
+        const ok = code === 0 && String(reply || '').trim();
+        const souci = ok ? '' : vibeSouci();
+        this.finishTurn(!!ok, ok ? reply
+          : (souci || err.trim() || (code === 3
+            ? `Mistral n a rien rendu en ${Math.round(VIBE_TIME_LIMIT / 60)} min`
+            : `vibe a quitte (code ${code})`)), Date.now() - started);
         resolve();
       });
     });
@@ -7205,18 +7302,43 @@ async function handle(req, res, url) {
    * ordinaires et ecoute le flux lui-meme : plus rien ne transite par la page mere, ou
    * une reponse se perdait des que le pont n'etait pas pret.
    */
+  /**
+   * LE ROBOT DE CE PROJET, POUR LE MOTEUR DEMANDE. Il y en a UN PAR (dossier, moteur)
+   * et non un par dossier : l'atelier sait basculer sur Mistral quand le jeton Claude
+   * est epuise, et les deux conversations doivent survivre a l'aller-retour — basculer
+   * et revenir ne doit pas effacer ce que l'autre a dit.
+   *
+   * Le moteur est verifie ici : un nom inconnu ferait naitre un agent claude sous
+   * l'etiquette d'un autre, et l'on chercherait longtemps pourquoi « Mistral » repond
+   * comme Claude.
+   */
   if (req.method === 'GET' && p === '/api/code/agent') {
     const dir = path.resolve(expandHome(url.searchParams.get('dir') || ''));
     if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
+    const moteur = ['claude', 'vibe', 'ollama'].includes(url.searchParams.get('engine'))
+      ? url.searchParams.get('engine') : 'claude';
     const nu = (c) => String(c || '').replace(/\/+$/, '');
-    let a = [...agents.values()].find((x) => x.atelier && nu(x.cwd) === nu(dir));
+    // Les robots d'avant ce changement n'ont pas d'etiquette : un agent claude sans
+    // moteur demande est celui-la, on ne lui en fabrique pas un second.
+    let a = [...agents.values()].find((x) => x.atelier && nu(x.cwd) === nu(dir)
+      && (x.engine || 'claude') === moteur);
     if (!a) {
-      a = makeAgent({ name: nextAgentName(), cwd: dir, engine: 'claude', model: 'opus', atelier: true });
+      a = makeAgent({
+        name: nextAgentName(), cwd: dir, atelier: true, engine: moteur,
+        model: moteur === 'vibe' ? VIBE_MODEL : moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
+      });
       agents.set(a.id, a);
       saveState();
       a.start();
-      log(`+ robot d'atelier ${a.name} (${a.id}) pour ${dir}`);
+      log(`+ robot d'atelier ${a.name} (${a.id}) — ${moteur} — pour ${dir}`);
       pushAgents();
+    } else if (!a.proc && a.status !== 'busy') {
+      // UN ROBOT RESTAURE DORT (le serveur a redemarre). Une consigne le reveillerait,
+      // mais l'atelier affiche son etat AVANT qu'on lui parle : le laisser « arrete »
+      // dans la colonne donne a croire que la bascule n'a rien fait — et ce qui
+      // l'empeche de demarrer (cle absente, binaire manquant) ne se dirait qu'au
+      // premier message perdu.
+      a.start();
     }
     return send(res, 200, a.toJSON());
   }
