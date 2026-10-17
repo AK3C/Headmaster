@@ -249,7 +249,6 @@ body{display:flex;flex-direction:column;
   <span class="sp"></span>
   <span class="prises" id="ecBasPrises"></span>
   <button id="ecAnnule" title="reprendre le dernier coup">annuler</button>
-  <button id="ecRecharge" title="recharger la partie (débloque l'IA)">🔄</button>
   <button id="ecNeuf" title="nouvelle partie">recommencer</button>
 </div>
 
@@ -589,15 +588,25 @@ function ecIaJoue() {
       if (resultat && resultat.coup && ISSUE === 'jeu' && ETAT.trait === 'noir') {
         // L'IA a trouvé un coup - on l'applique
 
-        // D'abord, on analyse le coup humain precedent pour le debrief.
-        // Cette analyse peut échouer (coach, notation...) : on ne veut PAS
-        // que ça empêche l'IA de jouer — d'où le try/catch.
-        try {
-          if (NOTES.length > 0) {
-            var dernierCoupHumain = NOTES[NOTES.length - 1];
-            var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
+        // Analyse du coup humain precedent pour le debrief.
+        // La NOTE DE BASE est toujours ajoutée (même si l'analyse échoue) ;
+        // le coach est optionnel (try/catch séparé).
+        if (NOTES.length > 0) {
+          var dernierCoupHumain = NOTES[NOTES.length - 1];
+          var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
 
-            if (etatAvantCoupHumain && typeof ecIaAnalyse === 'function') {
+          // Note de base — toujours présente
+          var analyse = {
+            coup: dernierCoupHumain,
+            score: 0,
+            meilleur: null,
+            classe: 'bon',
+            perte: 0,
+            coach: null
+          };
+
+          if (etatAvantCoupHumain && typeof ecIaAnalyse === 'function') {
+            try {
               // Analyser la position avant le coup humain
               var analyseAvant = ecIaAnalyse(etatAvantCoupHumain, 300);
               // Analyser la position après le coup humain (qui est ETAT avant le coup IA)
@@ -608,10 +617,13 @@ function ecIaJoue() {
               var classe = (typeof ecIaClasse === 'function' ? ecIaClasse(perte, false) : ecIaClasseLocal(perte, false));
               var meilleurCoup = analyseAvant.coup;
 
-              // Générer le commentaire du coach
-              var coach = null;
-              if (typeof ecIaCoach === 'function') {
-                // Trouver le coup joué (dernier coup dans PILE)
+              analyse.score = analyseApres.score;
+              analyse.meilleur = meilleurCoup ? ecNotation(etatAvantCoupHumain, meilleurCoup) : null;
+              analyse.classe = classe;
+              analyse.perte = perte;
+
+              // Coach (optionnel — une erreur ici ne doit pas empêcher le debrief)
+              try {
                 var coupJoue = null;
                 if (PILE.length > 0) {
                   var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
@@ -624,25 +636,22 @@ function ecIaJoue() {
                     }
                   }
                 }
-                coach = ecIaCoach(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
+                if (typeof ecIaCoach === 'function') {
+                  analyse.coach = ecIaCoach(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
+                }
+              } catch (e) {
+                console.error('Erreur coach (ignorée):', e);
               }
-
-              // Stocker pour le debrief
-              HISTO_ANALYSE.push({
-                coup: dernierCoupHumain,
-                score: analyseApres.score,
-                meilleur: meilleurCoup ? ecNotation(etatAvantCoupHumain, meilleurCoup) : null,
-                classe: classe,
-                perte: perte,
-                coach: coach
-              });
+            } catch (e) {
+              console.error('Erreur analyse (note de base conservée):', e);
             }
           }
-        } catch (e) {
-          console.error('Erreur analyse debrief (ignorée):', e);
+
+          // Stocker pour le debrief — toujours, même si l'analyse a partiellement échoué
+          HISTO_ANALYSE.push(analyse);
         }
 
-        // Appliquer le coup de l'IA — toujours, même si l'analyse a échoué
+        // Appliquer le coup de l'IA
         ecAppliqueIA(resultat.coup);
       }
     } catch (e) {
@@ -990,10 +999,6 @@ $('#ecAnnule').onclick = ecAnnule;
 $('#ecNeuf').onclick = function () {
   if (!NOTES.length || confirm('Abandonner la partie en cours ?')) ecNeuf();
 };
-/* RECHARGER — débloque l'IA si elle est coincée (ANALYSE_EN_COURS bloque),
-   sans confirmation : c'est le bouton de secours quand « IA réfléchit... »
-   ne bouge plus. */
-$('#ecRecharge').onclick = function () { ecNeuf(); };
 
 /* NOUVEAU : GESTION DU MENU DE MODE */
 $('#ecMode1v1').onclick = function() {
