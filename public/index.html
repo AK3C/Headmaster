@@ -5053,7 +5053,7 @@ const AGENT_PERM = 'bypassPermissions';
 // Le moteur, lui, se demande : `claude` (en ligne, outils complets, skills du projet)
 // ou un modele local servi par ollama, qui marche sans reseau ni compte. Le dernier
 // choix est garde — on ne rechoisit pas a chaque agent.
-let ENGINE = ['ollama', 'ollama-light', 'ollama-think'].includes(localStorage.getItem('pd_engine'))
+let ENGINE = ['ollama', 'ollama-light', 'ollama-think', 'vibe', 'vibe-code'].includes(localStorage.getItem('pd_engine'))
   ? localStorage.getItem('pd_engine') : 'claude';
 let VIBE_MODEL = 'mistral-3.5';          // remplaces par ce que dit le serveur
 let OLLAMA_MODEL = 'pd-coder';
@@ -5068,6 +5068,7 @@ const ENGINES = [
   // Mistral par le CLI `vibe`. « sans garde-fou » n'est pas une formule : le hook qui
   // demande ton accord avant un push est un hook claude, il ne s'applique pas ici.
   { id: 'vibe', name: 'MISTRAL', desc: '3.5 · en ligne · sans garde-fou' },
+  { id: 'vibe-code', name: 'MISTRALE VIBE CODE', desc: 'codestral · Vibe Code Usage · sans garde-fou' },
   { id: 'ollama-light', name: '', desc: 'local · 3B · 1,9 Go, rechargement rapide' },
   { id: 'ollama-think', name: '', desc: 'local · 4B · reflechit — plus juste, plus lent' },
 ];
@@ -5075,6 +5076,7 @@ const ENGINES = [
 /** Le modele derriere une tuile — c'est le serveur qui dit lequel il sert. */
 function engineModel(id) {
   if (id === 'vibe') return VIBE_MODEL;
+  if (id === 'vibe-code') return 'codestral-latest';
   if (id === 'ollama') return OLLAMA_MODEL;
   if (id === 'ollama-light') return OLLAMA_LIGHT;
   if (id === 'ollama-think') return OLLAMA_THINK;
@@ -5116,7 +5118,7 @@ function digitKey(e) {
  * les caracteres des deux dispositions pour les claviers qui ne renseignent pas `code`.
  */
 function engineKey(e) {
-  return ['claude', 'vibe', 'ollama-light', 'ollama-think'][digitKey(e) - 1] || '';
+  return ['claude', 'vibe', 'vibe-code', 'ollama-light', 'ollama-think'][digitKey(e) - 1] || '';
 }
 
 /** Choisit un moteur et le retient — le meme geste au doigt (tap) et au clavier. */
@@ -5272,7 +5274,8 @@ $('#nCreate').onclick = async () => {
   const r = await post('/api/agents', {
     model: engineModel(ENGINE),
     // le serveur ne connait qu'un moteur local : le gabarit se joue sur le modele
-    engine: ENGINE === 'vibe' ? 'vibe' : isLocalEngine(ENGINE) ? 'ollama' : 'claude',
+    engine: ENGINE === 'vibe' ? 'vibe' : ENGINE === 'vibe-code' ? 'vibe-code' :
+            isLocalEngine(ENGINE) ? 'ollama' : 'claude',
     permissionMode: AGENT_PERM, cwd: PICKED,
   });
   if (r.error) return toast('echec : ' + r.error);

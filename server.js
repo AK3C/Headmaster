@@ -2098,6 +2098,7 @@ class VibeAgent extends Agent {
     this.engine = 'vibe';
     this.model = cfg.model && cfg.model !== 'opus' ? cfg.model : VIBE_MODEL;
     this.vibeSession = cfg.vibeSession || null;   // rendu par vibe, sert au --resume
+    this.vibeAgent = cfg.vibeAgent || null;       // agent custom (ex: 'codestral')
   }
 
   toJSON() {
@@ -2193,6 +2194,7 @@ class VibeAgent extends Agent {
       // AVANT TOUT LE RESTE : c'est le seul harnais qui accepte `-p` avec `--resume`,
       // donc le seul ou une conversation a plus d'un message (voir `vibeLegacy`).
       if (vibeLegacy()) args.unshift('--legacy-harness');
+      if (this.vibeAgent) args.push('--agent', this.vibeAgent);
       if (this.vibeSession) args.push('--resume', this.vibeSession);
       this.turnId = null;     // le tour d'avant ne doit pas servir de repere
       // stdin FERME (`ignore`), et ce n'est pas un detail : vibe -p reste bloque
@@ -2348,6 +2350,10 @@ class VibeAgent extends Agent {
 function makeAgent(cfg) {
   if (cfg && cfg.engine === 'ollama') return new OllamaAgent(cfg);
   if (cfg && cfg.engine === 'vibe') return new VibeAgent(cfg);
+  if (cfg && cfg.engine === 'vibe-code') {
+    cfg.vibeAgent = 'codestral';
+    return new VibeAgent(cfg);
+  }
   return new Agent(cfg);
 }
 
@@ -7419,7 +7425,7 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/code/agent') {
     const dir = path.resolve(expandHome(url.searchParams.get('dir') || ''));
     if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
-    const moteur = ['claude', 'vibe', 'ollama'].includes(url.searchParams.get('engine'))
+    const moteur = ['claude', 'vibe', 'vibe-code', 'ollama'].includes(url.searchParams.get('engine'))
       ? url.searchParams.get('engine') : 'claude';
     const nu = (c) => String(c || '').replace(/\/+$/, '');
     // Les robots d'avant ce changement n'ont pas d'etiquette : un agent claude sans
@@ -7429,7 +7435,8 @@ async function handle(req, res, url) {
     if (!a) {
       a = makeAgent({
         name: nextAgentName(), cwd: dir, atelier: true, engine: moteur,
-        model: moteur === 'vibe' ? VIBE_MODEL : moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
+        model: moteur === 'vibe' ? VIBE_MODEL : moteur === 'vibe-code' ? 'codestral-latest' :
+                moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
       });
       agents.set(a.id, a);
       saveState();
@@ -8810,13 +8817,14 @@ async function handle(req, res, url) {
     }
 
     if (p === '/api/agents') {
-      const engine = ['ollama', 'vibe'].includes(body.engine) ? body.engine : 'claude';
+      const engine = ['ollama', 'vibe', 'vibe-code'].includes(body.engine) ? body.engine : 'claude';
       const agent = makeAgent({
         name: (body.name || '').trim() || nextAgentName(),
         cwd: body.cwd || (loadProjects()[0] || {}).cwd || DEFAULT_CWD,
         engine,
         model: body.model
-          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' ? VIBE_MODEL : 'opus'),
+          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' ? VIBE_MODEL :
+              engine === 'vibe-code' ? 'codestral-latest' : 'opus'),
         permissionMode: body.permissionMode || 'acceptEdits',
       });
       agents.set(agent.id, agent);
