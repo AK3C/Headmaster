@@ -300,6 +300,12 @@
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
   #v2.univ > #web, #v2.univ > #agents{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  /* L'univers HOME — l'accueil, juste le fond d'ecran. Meme couche que les autres,
+     mais SANS le padding de l'encoche : l'image doit couvrir TOUT l'ecran, encoche
+     comprise — c'est un fond d'ecran, pas une app. */
+  #home{position:absolute;inset:0;z-index:20;background:#000;display:flex}
+  #home[hidden]{display:none}
+  #home iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
      agents — on la reconnait sans lire son nom */
   .wi.notes{border-color:#2b4a2f}
