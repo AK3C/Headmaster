@@ -117,6 +117,20 @@
     await tient(fx, fy);
     dit(ouvert(), 'tenu 1 s, l arc s ouvre', ouvert() ? 'ouvert' : 'rien');
 
+    // --- chaque univers a SA teinte et SON picto ---
+    {
+      const cs = crans();
+      const teintes = cs.map((c) => c.style.getPropertyValue('--c').trim());
+      dit(new Set(teintes).size === cs.length && teintes.every(Boolean),
+        'chaque univers a sa propre teinte', teintes.join(' '));
+      const pictos = cs.map((c) => (c.innerHTML.match(/<path|<rect|<circle/g) || []).length);
+      dit(pictos.every((n) => n >= 2), 'chaque pastille porte un picto dessine',
+        pictos.join(', ') + ' formes');
+      const corps = cs.map((c) => c.innerHTML);
+      dit(new Set(corps).size === cs.length, '... et ce ne sont pas deux fois le meme',
+        new Set(corps).size + ' distincts sur ' + cs.length);
+    }
+
     const vus = crans().filter((c) => c.style.display !== 'none');
     dit(vus.length === A().apps.length, 'un cran par univers',
       vus.length + ' / ' + A().apps.length);

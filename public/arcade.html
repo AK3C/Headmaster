@@ -266,6 +266,37 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #pgBarre button:active{background:#1d2a3a}
 
+/* LOCAL PORTS : la liste de ce qui ECOUTE sur cette machine, puis la page du port
+ * choisi — dans le meme cadre, par le relais `/vm/`. Deux etats dans une seule
+ * section (`.vue` = on regarde un port), parce que c'est une seule chose : on entre
+ * par la liste, on en sort par « ‹ liste ». Meme chrome que les autres cartouches. */
+#lp{position:fixed;inset:0;display:none;background:#06090e}
+#lp.on{display:block}
+#lpListe{position:absolute;inset:0 0 34px 0;overflow-y:auto;touch-action:pan-y;
+  padding:calc(14px + env(safe-area-inset-top)) 16px 10px}
+#lp.vue #lpListe{display:none}
+#lpCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:none;background:#fff}
+#lp.vue #lpCadre{display:block}
+#lpTete{font-size:15px;letter-spacing:.14em;font-weight:700;margin:0 0 4px}
+#lpMot{font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:14px}
+#lpVide{padding:22px 4px;color:var(--ink2);font-size:14px;line-height:1.7}
+#lpVide code{color:var(--bleu);font-size:12.5px}
+/* UN PORT QUI NE REPOND PAS EN HTTP reste dans la liste, et reste tapable : la sonde
+ * a pu tomber pendant son demarrage, et le relais sait dire en clair ce qu'il trouve.
+ * Il est seulement en retrait — c'est une information, pas un refus. */
+.rom.muet{opacity:.52}
+.rom.muet .go{color:var(--ink3)}
+#lpBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#lpBarre .sp{flex:1}
+#lpBarre b{color:var(--ink);font-weight:600}
+#lpBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#lpBarre button:active{background:#1d2a3a}
+#lp:not(.vue) #lpRetour{display:none}
+
 #ps{position:fixed;inset:0;display:none;flex-direction:column;background:#06090e;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #ps.on{display:flex}
@@ -438,6 +469,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span class="sp"></span>
     <button id="pgMaj" title="recharger la page">recharger</button>
     <button id="pgFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
+<!-- LOCAL PORTS. Ce qui ecoute sur la VM, et la page de celui qu'on tape — servie par le
+     relais `/vm/`, donc sous NOTRE origine : pas de contenu mixte, pas de refus de cadre,
+     et le `localhost` qui compte est celui de la machine et non celui de l'iPad.
+     Vide a la fermeture comme les autres cadres. -->
+<section id="lp">
+  <div id="lpListe"></div>
+  <iframe id="lpCadre" title="la page d'un port local"
+          allow="autoplay; fullscreen; microphone; camera; gamepad"></iframe>
+  <div id="lpBarre">
+    <button id="lpRetour" title="revenir a la liste des ports">‹ liste</button>
+    <b id="lpNom">les ports de cette machine</b>
+    <span id="lpQuoi"></span>
+    <span class="sp"></span>
+    <!-- UN SEUL BOUTON POUR LES DEUX ETATS, et c'est le meme geste : recharger ce qu'on
+         a sous les yeux. Dans la liste il relit les ports, dans la page il la relit. -->
+    <button id="lpMaj" title="recharger">recharger</button>
+    <button id="lpFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -1008,6 +1059,181 @@ async function pageLancee() {
   bulle(PAGE.nom + ' est posée dans le rayon');
 }
 
+/* ======================================================================
+ *  LOCAL PORTS — ce qui ecoute sur la VM, et sa page
+ * ======================================================================
+ *
+ *  LE RELAIS `/vm/` SAVAIT DEJA ALLER CHERCHER `localhost:3000` ; ce qui manquait,
+ *  c'etait de SAVOIR QUE QUELQU'UN Y ECOUTE. Un serveur lance a la main — `node
+ *  serveur.js`, `vite`, `python -m http.server` — n'annonce son port a personne : il
+ *  fallait le retenir, le taper a la main, et se tromper d'un chiffre.
+ *
+ *  CE N'EST PAS UNE CARTOUCHE DE PLUS A COTE DE LA PAGE LANCEE, et la difference compte :
+ *  `/page/` sert un FICHIER du disque (RUN sur un `.html`), ici on parle a un SERVEUR qui
+ *  tourne — ses routes repondent, ses sockets s'ouvrent, son etat vit. Les deux passent
+ *  par le meme pont (`page-pont.js`), pose par le relais.
+ *
+ *  Quatre choses a savoir :
+ *   — LA LISTE SE RELIT TOUTE SEULE tant qu'elle est a l'ecran (4 s). On lance son
+ *     serveur APRES avoir ouvert la cartouche une fois sur deux : une liste qui ne
+ *     bouge pas se lit comme « mon serveur n'est pas vu » ;
+ *   — UN PORT QUI NE REPOND PAS EN HTTP reste tapable. La sonde du serveur a pu tomber
+ *     pendant un demarrage, et le relais, lui, dit en clair ce qu'il trouve ;
+ *   — ON OUVRE AVEC LE SCHEMA QUE LA SONDE A TROUVE (`http`/`https`) : un serveur de dev
+ *     en TLS ne repond pas en clair, et le relais a besoin du bon ;
+ *   — LE CADRE EST VIDE A LA FERMETURE, comme tous les autres : une page laissee dans un
+ *     cadre cache garde ses minuteurs, ses sockets et sa boucle de rendu.
+ */
+let LP = [];              // ce que le serveur a vu au dernier appel
+let LP_PORT = 0;          // le port ouvert ; 0 = on est dans la liste
+let LP_BAT = 0;           // le rappel qui relit la liste
+
+function carteLocalPorts() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romPorts';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#39c5cf';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Local ports';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'les serveurs lancés sur cette machine · node, vite, python…';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => lpOuvre();
+  return b;
+}
+
+function lpOuvre() {
+  $('#rayon').classList.add('off');
+  $('#lp').classList.add('on');
+  lpRetour();                 // on entre TOUJOURS par la liste
+  lpBat(true);
+}
+
+function lpFerme() {
+  lpBat(false);
+  $('#lp').classList.remove('on');
+  $('#lp').classList.remove('vue');
+  LP_PORT = 0;
+  // VIDER, pas cacher : c'est un vrai serveur au bout, la page continuerait de lui
+  // parler derriere.
+  $('#lpCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+/** Revenir a la liste depuis une page. Le cadre est vide ici aussi — on vient de
+ *  quitter la page, elle n'a plus rien a faire tourner. */
+function lpRetour() {
+  LP_PORT = 0;
+  $('#lp').classList.remove('vue');
+  $('#lpCadre').src = 'about:blank';
+  $('#lpNom').textContent = 'les ports de cette machine';
+  $('#lpQuoi').textContent = '';
+  lpRelit();
+}
+
+async function lpRelit() {
+  try {
+    const r = await fetch(api('/api/ports'));
+    const j = await r.json();
+    LP = j.ports || [];
+    lpDessine(j.error || '');
+  } catch (e) { lpDessine('le serveur n’a pas répondu'); }
+}
+
+function lpDessine(souci) {
+  const l = $('#lpListe');
+  l.textContent = '';
+  const t = document.createElement('h1');
+  t.id = 'lpTete'; t.textContent = 'LOCAL PORTS';
+  const mot = document.createElement('div');
+  mot.id = 'lpMot';
+  mot.textContent = souci
+    ? souci
+    : 'ce qui écoute sur cette machine · tape un port pour voir sa page';
+  l.append(t, mot);
+  if (!LP.length) {
+    const v = document.createElement('div');
+    v.id = 'lpVide';
+    v.innerHTML = 'Aucun serveur local pour l’instant.<br><br>'
+      + 'Lance-en un depuis l’atelier ou le terminal — <code>node serveur.js</code>, '
+      + '<code>npm run dev</code> — il apparaîtra ici tout seul.';
+    l.appendChild(v);
+    return;
+  }
+  LP.forEach((p) => {
+    const b = document.createElement('button');
+    b.className = 'rom' + (p.web ? '' : ' muet');
+    const vig = document.createElement('span');
+    vig.className = 'vig'; vig.style.background = teinte(String(p.port));
+    const nom = document.createElement('span');
+    nom.className = 'nom';
+    // LE PORT EST LE NOM, et le titre de la page vient dessous : c'est le port qu'on
+    // cherche quand on sait ce qu'on a lance, et le titre quand on ne sait plus.
+    nom.textContent = 'localhost:' + p.port;
+    const pied = document.createElement('small');
+    pied.className = 'pied';
+    const bouts = [];
+    if (p.titre) bouts.push(p.titre);
+    if (p.cmd) bouts.push(p.cmd);
+    else if (p.proc) bouts.push(p.proc);
+    if (!p.web) bouts.push(p.quoi || 'ne répond pas en HTTP');
+    else if (p.scheme === 'https') bouts.push('https');
+    pied.textContent = bouts.join(' · ');
+    nom.appendChild(pied);
+    const go = document.createElement('span');
+    go.className = 'go'; go.textContent = '▶';
+    b.append(vig, nom, go);
+    b.onclick = () => lpVa(p);
+    l.appendChild(b);
+  });
+}
+
+/** Ouvrir la page d'un port. Elle passe par le relais, donc sous NOTRE origine : rien
+ *  ne refuse le cadre, et le `localhost` qui compte est celui de la VM. */
+function lpVa(p) {
+  LP_PORT = p.port;
+  $('#lp').classList.add('vue');
+  $('#lpNom').textContent = 'localhost:' + p.port;
+  $('#lpQuoi').textContent = p.titre || '';
+  $('#lpCadre').src = api(lpUrl(p));
+}
+
+/** Le chemin de relais d'un port. A part, parce que c'est la seule regle de ce bloc
+ *  qui se prouve sans navigateur. */
+function lpUrl(p) {
+  return '/vm/' + (p && p.scheme === 'https' ? 'https' : 'http')
+    + '/localhost:' + (p && p.port) + '/';
+}
+
+/** « RECHARGER » RECHARGE CE QU'ON A SOUS LES YEUX : la liste dans la liste, la page
+ *  dans la page. Le cadre vient de notre origine (c'est le relais qui sert), donc on
+ *  peut vraiment le relire ; `src` reposee reste le filet. */
+function lpMaj() {
+  if (!LP_PORT) return lpRelit();
+  const c = $('#lpCadre');
+  try { c.contentWindow.location.reload(); return; } catch (e) {}
+  const p = LP.find((x) => x.port === LP_PORT) || { port: LP_PORT };
+  c.src = api(lpUrl(p));
+}
+
+/** LA LISTE SE RELIT TOUTE SEULE tant qu'elle est a l'ecran : on lance son serveur
+ *  apres avoir ouvert la cartouche une fois sur deux. Jamais pendant qu'on regarde une
+ *  page — rien n'y changerait, et sonder dix ports pour rien coute une seconde de VM. */
+function lpBat(on) {
+  clearInterval(LP_BAT);
+  LP_BAT = 0;
+  if (!on) return;
+  LP_BAT = setInterval(() => {
+    if (!$('#lp').classList.contains('on')) return lpBat(false);
+    if (!LP_PORT) lpRelit();
+  }, 4000);
+}
+
 function dessineRayon() {
   const q = $('#rcherche').value.trim().toLowerCase();
   const vus = ROMS.filter((r) => !q || joli(r.f).toLowerCase().includes(q));
@@ -1106,6 +1332,12 @@ function poseSansDump(l, q) {
   if (!q || 'echecs échecs chess roi dame 1v1 deux joueurs local face a face'.includes(q)) {
     l.appendChild(carteEchecs());
   }
+  /* LOCAL PORTS FERME LA LISTE : ce n'est pas un jeu, c'est l'outil qui montre ce qui
+   * tourne sur la machine. Il y figure en permanence — il ne depend d'aucun fichier, et
+   * la question « mon serveur repond-il ? » se pose a n'importe quel moment. */
+  if (!q || 'local ports port serveur localhost node vite dev page web'.includes(q)) {
+    l.appendChild(carteLocalPorts());
+  }
 }
 
 async function retire(r) {
@@ -1122,6 +1354,9 @@ $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
 $('#pgFerme').onclick = pgFerme;
 $('#pgMaj').onclick = () => pgOuvre();
+$('#lpFerme').onclick = lpFerme;
+$('#lpRetour').onclick = lpRetour;
+$('#lpMaj').onclick = lpMaj;
 $('#duoLien').onclick = duoCopie;
 
 $('#rcherche').addEventListener('input', dessineRayon);

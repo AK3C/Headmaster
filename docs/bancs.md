@@ -47,7 +47,8 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   mort dans le carnet une demi-journee.
 
 - **`node test/vm.js`** — le relais `/vm/`, qui fait voir a une page lancee dans
-  l'arcade le `localhost` DE LA VM (22 controles, pas de navigateur). Il monte **les
+  l'arcade le `localhost` DE LA VM, et `/api/ports` qui dit QUI ecoute (25 controles,
+  pas de navigateur). Il monte **les
   deux cotes pour de vrai** : une instance d'essai de phone_director (`HOME` deplace,
   le `STATE_DIR` etant code en dur) et un faux serveur de dev — HTTP et websocket —
   qui joue le role de l'Express d'Antoine. C'est voulu : ici il n'y a pas une regle a

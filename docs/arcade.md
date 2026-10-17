@@ -302,10 +302,54 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     (prefixer deux fois) vu de l'autre cote, et aucun controle serveur ne pouvait le
     voir : la reecriture du HTML etait juste, c'est la SUITE qui ne l'etait pas.
 
-  Le banc est **`node test/vm.js`** (22 controles, sans navigateur) : il monte les deux
+  Le banc est **`node test/vm.js`** (25 controles, sans navigateur) : il monte les deux
   cotes pour de vrai — une instance d'essai de phone_director et un faux serveur de dev,
   HTTP et websocket — parce qu'ici tout est de la plomberie et que rien ne se lit dans
   le code.
+
+- **LOCAL PORTS : CE QUI ECOUTE SUR LA VM, DANS UNE CARTOUCHE** (17 octobre 2026). Le
+  relais `/vm/` savait deja aller frapper a `localhost:3000` ; ce qui manquait, c'etait
+  de **savoir que quelqu'un y ecoute**. Un serveur lance a la main — `node serveur.js`,
+  `npm run dev`, `python -m http.server` — n'annonce son port a personne : il fallait
+  le retenir, le retaper, et se tromper d'un chiffre. La cartouche **Local ports**
+  (derniere du rayon, en permanence : ce n'est pas un jeu, c'est l'outil qui dit ce qui
+  tourne) ouvre la liste ; on tape un port, sa page s'affiche dans le cadre, et
+  **recharger** la relit. Six points :
+  - **C'EST LA SONDE QUI DECIDE DE CE QU'ON LIT, PAS `ss`.** Une base de donnees et un
+    serveur de dev ecoutent exactement de la meme facon : seule la REPONSE les
+    distingue. `GET /api/ports` frappe donc a chaque porte (1,2 s, toutes en parallele)
+    et en rapporte le `<title>` — c'est le nom du projet qui s'affiche sous le port, et
+    non un numero de plus. Un port qui n'a pas repondu reste dans la liste, en retrait
+    et **toujours tapable** : la sonde a pu tomber pendant un demarrage, et le relais,
+    lui, sait dire en clair ce qu'il trouve ;
+  - **ON OUVRE AVEC LE SCHEMA QUE LA SONDE A TROUVE.** `https` n'est tente que si le
+    dialogue en clair s'est mal passe AUTREMENT qu'en refus de connexion — parler HTTP
+    a un serveur TLS casse l'analyse de la reponse, et c'est exactement cette trace
+    qu'on suit. Sans ce schema-la dans l'adresse du relais, le cadre reste blanc et
+    muet ;
+  - **LA LISTE S'EFFACE ELLE-MEME.** Notre propre port y figure comme les autres, et
+    l'ouvrir afficherait l'app DANS l'app, a l'infini ; meme raison pour le **443**,
+    qui est `tailscale serve` et ne fait que nous ramener ici. Avec eux, `PORTS_MUETS` :
+    22, 53, 631 ne seront jamais une page ;
+  - **SEUL CE QUI REPOND SUR LA BOUCLE EST GARDE.** `ss` rend aussi les prises liees a
+    une seule adresse exterieure (un transfert ssh sur l'adresse Tailscale) : le relais
+    frappe sur `localhost`, il n'y arriverait jamais — et une carte qui ouvre un cadre
+    vide est pire qu'une carte absente ;
+  - **LA LISTE SE RELIT TOUTE SEULE** (4 s) tant qu'elle est a l'ecran, jamais pendant
+    qu'on regarde une page : on lance son serveur APRES avoir ouvert la cartouche une
+    fois sur deux, et une liste qui ne bouge pas se lit comme « mon serveur n'est pas
+    vu ». Le cadre est **vide** au retour comme a la fermeture : au bout, ce n'est pas
+    un fichier, c'est un serveur a qui la page continuerait de parler ;
+  - **« RECHARGER » RECHARGE CE QU'ON A SOUS LES YEUX** — les ports dans la liste, la
+    page dans la page. Un seul bouton, parce que c'est un seul geste. Le cadre vient de
+    NOTRE origine (c'est le relais qui sert), donc `contentWindow.location.reload()`
+    passe vraiment ; la `src` reposee reste le filet.
+
+  La difference avec la page lancee (`/page/`) tient en un mot : la, c'est un FICHIER du
+  disque qu'on affiche (RUN sur un `.html`) ; ici, c'est un SERVEUR qui tourne — ses
+  routes repondent, ses sockets s'ouvrent. Les deux recoivent le meme pont. Cote bancs :
+  `test/vm.js` monte un vrai port muet et verifie les trois regles de la liste,
+  `test/arcade.js` couvre le va-et-vient liste → page → liste et le chemin de relais.
 
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point

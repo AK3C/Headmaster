@@ -23,10 +23,10 @@
   /* Les univers, dans l'ordre de haut en bas. `bientot` = annonce mais pas encore la :
      on la montre quand meme (elle dit ce qui vient) sans pouvoir s'y rendre. */
   var APPS = [
-    { id: 'agents', nom: 'Agents',  ico: 'agents' },
-    { id: 'code',   nom: 'Atelier', ico: 'code' },
-    { id: 'notes',  nom: 'Carnet',  ico: 'notes' },
-    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', bientot: true }
+    { id: 'agents', nom: 'Agents',  ico: 'agents', col: '#4cc2ff' },
+    { id: 'code',   nom: 'Atelier', ico: 'code',   col: '#3fb950' },
+    { id: 'notes',  nom: 'Carnet',  ico: 'notes',  col: '#d29922' },
+    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff', bientot: true }
   ];
 
   var TENUE = 700;     // l'appui qui ouvre l'arc
@@ -112,21 +112,26 @@
     + '#pdArc.on{opacity:1}'
     + '#pdArc .voile{position:absolute;inset:0;background:radial-gradient('
     + 'circle at var(--fx) var(--fy),rgba(8,11,15,.72),rgba(8,11,15,.30) 55%,rgba(8,11,15,0) 78%)}'
+    /* UNE COULEUR PAR UNIVERS, et l'encre du picto SOMBRE par-dessus : la teinte
+       est posee en ligne (`--c`), pas en CSS, pour que la liste des univers reste
+       le seul endroit ou on les declare. Les pastilles etaient grises au depart —
+       quatre ronds identiques, ou seule la forme du picto distinguait. */
     + '#pdArc .cr{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;'
     + 'border-radius:50%;display:flex;align-items:center;justify-content:center;'
-    + 'background:#1b2430;border:1.5px solid #2b3440;'
-    + 'transition:transform .17s cubic-bezier(.2,.9,.3,1.3),background .14s,border-color .14s;'
-    + 'transform:scale(.55);opacity:.001}'
-    + '#pdArc.on .cr{opacity:1;transform:scale(1)}'
-    + '#pdArc .cr.sel{transform:scale(1.22);border-color:#fff}'
-    + '#pdArc .cr.off{opacity:.4}'
+    + 'background:var(--c,#1b2430);color:#10151b;border:0;opacity:.46;'
+    + 'transition:transform .17s cubic-bezier(.2,.9,.3,1.3),opacity .14s,box-shadow .14s;'
+    + 'transform:scale(.55)}'
+    + '#pdArc.on .cr{transform:scale(1)}'
+    /* le cran vise : pleine teinte, un peu plus gros, cercle blanc autour */
+    + '#pdArc .cr.sel{transform:scale(1.22);opacity:1;box-shadow:0 0 0 2px #fff}'
+    + '#pdArc .cr.off{opacity:.22}'
     + '#pdArc .cr svg{width:24px;height:24px;display:block}'
     + '#pdArc .nom{position:absolute;transform:translate(-100%,-50%);white-space:nowrap;'
     + 'font:700 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
     + 'color:#e8edf3;text-shadow:0 1px 3px rgba(0,0,0,.9);padding-right:14px;'
     + 'transition:opacity .14s}'
     + '#pdArc .nom em{font-style:normal;opacity:.55;font-weight:500}'
-    + '#pdArc.horsjeu .cr.sel{transform:scale(1);border-color:#2b3440}'
+    + '#pdArc.horsjeu .cr.sel{transform:scale(1);opacity:.46;box-shadow:none}'
     + '#pdArc.horsjeu .nom{opacity:.25}'
     + '@media (prefers-reduced-motion:reduce){#pdArc,#pdArc .cr{transition:none}}'
     /* LE DOIGT POSE NE DOIT RIEN SELECTIONNER. iOS decide de la selection de
@@ -136,14 +141,34 @@
     + 'html.pdnosel,html.pdnosel *{-webkit-user-select:none!important;'
     + 'user-select:none!important;-webkit-touch-callout:none!important}';
 
+  /* Les quatre pictos, choisis sur maquette A TAILLE REELLE (52 px de pastille,
+     24 px de picto) : c'est la seule taille qui decide. Les versions agrandies
+     mentaient — « trois pastilles empilees » pour les agents devenait un `⋮`,
+     soit le pictogramme d'un menu « plus d'options ». */
   var SVG = {
-    agents: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5.2" r="2.3" fill="currentColor"/>'
-      + '<circle cx="12" cy="12" r="2.3" fill="currentColor"/><circle cx="12" cy="18.8" r="2.3" fill="currentColor"/></svg>',
-    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" '
-      + 'stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5"/><path d="M15 7l5 5-5 5"/></svg>',
-    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" '
-      + 'stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.2-4.2L16 5a2 2 0 013 3L8.2 18.8z"/>'
-      + '<path d="M14 7l3 3"/></svg>',
+    // un ROBOT : tete carree, deux yeux, antenne. Deux yeux suffisent a faire un
+    // visage, et c'est ce qui survit a la reduction la ou les arcs d'un halo se
+    // collent en une tache.
+    agents: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round">'
+      + '<circle cx="12" cy="4.1" r="1.15" fill="currentColor" stroke="none"/>'
+      + '<path d="M12 5.1v2.8"/>'
+      + '<rect x="4.6" y="7.9" width="14.8" height="11.6" rx="3"/>'
+      + '<circle cx="9.2" cy="13.1" r="1.45" fill="currentColor" stroke="none"/>'
+      + '<circle cx="14.8" cy="13.1" r="1.45" fill="currentColor" stroke="none"/>'
+      + '<path d="M9.6 16.7h4.8"/></svg>',
+    // l'INVITE DE TERMINAL : un chevron et un curseur dans un cadre
+    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round">'
+      + '<rect x="4.2" y="5.7" width="15.6" height="12.6" rx="2.5"/>'
+      + '<path d="M7.6 9.5L10.7 12l-3.1 2.5"/><path d="M12.4 14.7h4"/></svg>',
+    // la PAGE ECRITE : deux lignes reglees et un trait d'encre
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round">'
+      + '<rect x="5.2" y="3.6" width="13.6" height="16.8" rx="1.8"/>'
+      + '<path d="M8.3 8.3h7.4M8.3 11.8h7.4"/>'
+      + '<path d="M8.3 16.4q1.2-2 2.4 0t2.4 0t2.4 0"/></svg>',
+    // le CALENDRIER : le seul des trois essais a survivre a la reduction
     agenda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
       + 'stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/>'
       + '<path d="M8 3.2v4M16 3.2v4M3.5 10.5h17"/><rect x="7" y="13.5" width="3.4" height="3.2" rx=".7" '
@@ -166,6 +191,7 @@
     crans = APPS.map(function (a) {
       var d = document.createElement('div');
       d.className = 'cr' + (a.bientot ? ' off' : '');
+      if (a.col) d.style.setProperty('--c', a.col);
       d.innerHTML = SVG[a.ico] || '';
       racine.appendChild(d);
       return d;

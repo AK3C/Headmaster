@@ -5974,6 +5974,143 @@ const VM_TETES_MUETTES = new Set(['x-frame-options', 'content-security-policy',
   'content-encoding', 'content-length', 'transfer-encoding', 'connection',
   'keep-alive', 'upgrade']);
 
+/* ======================================================================
+ *  LES PORTS LOCAUX — ce qui ECOUTE sur cette machine, et qui s'affiche
+ * ======================================================================
+ *
+ * LE RELAIS `/vm/` SAIT DEJA ALLER CHERCHER `localhost:3000` ; ce qui manquait, c'est
+ * de SAVOIR QUE QUELQU'UN Y ECOUTE. Un serveur lance a la main depuis un terminal — un
+ * `node serveur.js`, un `vite`, un `python -m http.server` — n'annonce son port a
+ * personne : il fallait le retenir, le taper, et se tromper d'un chiffre. La cartouche
+ * « Local ports » de l'arcade lit donc cette liste et la montre.
+ *
+ * TROIS CHOSES QUE CETTE ROUTE FAIT ET QUI NE SE DEVINENT PAS :
+ *
+ *  — ELLE NE GARDE QUE CE QUI EST ATTEIGNABLE SUR LA BOUCLE. `ss` rend aussi les
+ *    prises liees a une seule adresse exterieure (un transfert ssh sur l'adresse
+ *    Tailscale, par exemple) : le relais, qui frappe sur `localhost`, n'y arriverait
+ *    jamais. Une carte qui ouvre un cadre vide est pire qu'une carte absente ;
+ *  — ELLE SONDE CHAQUE PORT, et c'est ce qui rend la liste lisible : une base de
+ *    donnees et un serveur de dev ecoutent de la meme facon, seule la REPONSE les
+ *    distingue. On recupere au passage le `<title>` de la page d'accueil — le nom du
+ *    projet, donc, et non un numero ;
+ *  — ELLE S'EFFACE DE LA LISTE. Notre propre port s'y trouve comme les autres, et
+ *    l'ouvrir afficherait l'app DANS l'app, a l'infini. Meme raison pour le 443 :
+ *    c'est `tailscale serve`, qui ne fait que nous ramener ici.
+ */
+
+// Ce qui ne sera jamais une page : ssh, le resolveur DNS, l'imprimante. Et ce qui
+// ramene sur nous : notre port, et le 443 de `tailscale serve`.
+const PORTS_MUETS = new Set([22, 53, 631, 443]);
+
+/** Vrai si cette adresse d'ecoute repond quand on frappe sur la boucle locale. */
+function portSurBoucle(adr) {
+  const h = String(adr || '').replace(/%.*$/, '').replace(/^\[|\]$/g, '');
+  return h === '0.0.0.0' || h === '*' || h === '::' || h === '::1' || /^127\./.test(h);
+}
+
+/** La commande du processus, et non le seul nom du binaire : trois `node` dans la liste
+ *  ne disent rien, `node serveur.js` dit tout. Illisible pour un processus d'un autre
+ *  utilisateur — on retombe alors sur ce que `ss` donne. */
+function portCommande(pid) {
+  try {
+    const brut = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').filter(Boolean);
+    if (!brut.length) return '';
+    const bouts = [path.basename(brut[0])];
+    for (const a of brut.slice(1, 3)) if (!a.startsWith('-')) bouts.push(path.basename(a));
+    return bouts.join(' ').slice(0, 60);
+  } catch { return ''; }
+}
+
+/** Ce qui ecoute, lu de `ss`. Un port par entree, meme s'il est lie deux fois (IPv4 et
+ *  IPv6) : c'est UN serveur, il ne doit apparaitre qu'une fois. */
+function portsEcoutes() {
+  let brut = '';
+  try {
+    brut = execFileSync('ss', ['-ltnpH'], { encoding: 'utf8', timeout: 5000 });
+  } catch (e) {
+    return { error: 'ss est introuvable ou a echoue : ' + String(e.code || e.message) };
+  }
+  const vus = new Map();
+  for (const ligne of brut.split('\n')) {
+    const m = /^\s*LISTEN\s+\S+\s+\S+\s+(\S+)\s/.exec(ligne);
+    if (!m) continue;
+    const adr = m[1];
+    const coupe = adr.lastIndexOf(':');
+    if (coupe < 1) continue;
+    const port = Number(adr.slice(coupe + 1));
+    if (!port || PORTS_MUETS.has(port) || port === PORT) continue;
+    if (!portSurBoucle(adr.slice(0, coupe))) continue;
+    const q = /users:\(\("([^"]+)",pid=(\d+)/.exec(ligne);
+    const deja = vus.get(port);
+    // A egalite, on garde l'entree qui PORTE un processus : `ss` ne le donne que pour
+    // nos propres processus, et l'une des deux lignes d'un meme port peut l'ignorer.
+    if (deja && (deja.pid || !q)) continue;
+    vus.set(port, {
+      port,
+      pid: q ? Number(q[2]) : 0,
+      proc: q ? q[1] : '',
+      cmd: q ? portCommande(Number(q[2])) : '',
+    });
+  }
+  return { ports: [...vus.values()].sort((a, b) => a.port - b.port) };
+}
+
+/**
+ * FRAPPER A LA PORTE. Un port qui ecoute n'est pas forcement une page : on demande `/`
+ * et on regarde ce qui revient. `https` n'est tente que si le dialogue s'est mal passe
+ * AUTREMENT qu'en refus de connexion — parler HTTP a un serveur TLS casse l'analyse de
+ * la reponse, et c'est exactement la trace qu'on suit.
+ */
+function portSonde(port, scheme) {
+  const mod = scheme === 'https' ? https : http;
+  return new Promise((ok) => {
+    let rendu = false;
+    const fini = (q) => { if (!rendu) { rendu = true; ok(q); } };
+    let q;
+    try {
+      q = mod.request({
+        host: '127.0.0.1', port, path: '/', method: 'GET', timeout: 1200,
+        rejectUnauthorized: false,
+        headers: { host: 'localhost:' + port, 'user-agent': 'phone_director/ports',
+          accept: 'text/html,*/*', connection: 'close' },
+      }, (r) => {
+        const bouts = [];
+        let n = 0;
+        r.on('data', (ch) => { n += ch.length; if (n <= 65536) bouts.push(ch); else r.destroy(); });
+        const lu = () => {
+          const txt = Buffer.concat(bouts).toString('utf8');
+          const t = /<title[^>]*>([^<]{1,160})/i.exec(txt);
+          fini({
+            web: true, scheme, code: r.statusCode || 0,
+            titre: t ? t[1].replace(/\s+/g, ' ').trim() : '',
+            type: String(r.headers['content-type'] || '').split(';')[0],
+          });
+        };
+        r.on('end', lu);
+        r.on('close', lu);
+        r.on('error', () => fini({ web: true, scheme, code: r.statusCode || 0, titre: '', type: '' }));
+      });
+    } catch { return fini({ web: false, quoi: 'adresse invalide' }); }
+    q.on('timeout', () => { q.destroy(); fini({ web: false, quoi: 'ne répond pas' }); });
+    q.on('error', (e) => {
+      const code = String(e.code || e.message);
+      if (scheme === 'http' && code !== 'ECONNREFUSED') return portSonde(port, 'https').then(fini);
+      fini({ web: false, quoi: code === 'ECONNREFUSED' ? 'refuse la connexion' : 'ne parle pas HTTP' });
+    });
+    q.end();
+  });
+}
+
+/** La liste complete, sondee en parallele : vingt ports sondes l'un apres l'autre
+ *  tiendraient l'ecran une vingtaine de secondes. */
+async function portsLocaux() {
+  const l = portsEcoutes();
+  if (l.error) return { error: l.error, ports: [] };
+  const ports = await Promise.all(l.ports.map(async (p) => ({ ...p, ...(await portSonde(p.port, 'http')) })));
+  return { ports };
+}
+
 async function handle(req, res, url) {
   const p = url.pathname;
 
@@ -7352,6 +7489,18 @@ async function handle(req, res, url) {
     return send(res, 200, fs.readFileSync(f), {
       'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache',
     });
+  }
+
+  /**
+   * CE QUI ECOUTE SUR CETTE MACHINE. La cartouche « Local ports » de l'arcade s'en sert
+   * pour dresser sa liste : un serveur de dev lance a la main n'annonce son port a
+   * personne, et le relais `/vm/` ne sait pas tout seul ou frapper.
+   *
+   * La reponse est TOUJOURS 200, meme vide : n'avoir aucun serveur lance n'est pas une
+   * panne, c'est l'etat ordinaire de la machine.
+   */
+  if (req.method === 'GET' && p === '/api/ports') {
+    return send(res, 200, await portsLocaux());
   }
 
   /**

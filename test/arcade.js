@@ -131,6 +131,17 @@ const ROMSERVEUR = {
   dir: '/home/ubuntu/.claude/phone_director/roms',
 };
 
+/* LES PORTS DE LA VM, tels que `/api/ports` les rend. Un serveur de dev ordinaire, un
+ * en TLS, et un port qui ecoute sans parler HTTP — les trois cas que la liste doit
+ * savoir afficher differemment. */
+const PORTSERVEUR = {
+  ports: [
+    { port: 3000, pid: 11, proc: 'node', cmd: 'node serveur.js', web: true, scheme: 'http', code: 200, titre: 'Mon jeu' },
+    { port: 5432, pid: 12, proc: 'postgres', cmd: 'postgres', web: false, quoi: 'ne parle pas HTTP' },
+    { port: 8443, pid: 13, proc: 'node', cmd: 'node api.js', web: true, scheme: 'https', code: 200, titre: '' },
+  ],
+};
+
 const document = {
   querySelector: (s) => {
     if (s === '#jeu canvas') return document._canvas;
@@ -207,6 +218,7 @@ const ctx = {
     }
     if (s.includes('/api/ps/assertion')) return { ok: true, json: async () => ({ assertion: 'SIGNATURE' }) };
     if (s.includes('/api/roms')) return { ok: true, json: async () => ROMSERVEUR };
+    if (s.includes('/api/ports')) return { ok: true, json: async () => PORTSERVEUR };
     if (s.includes('/api/rom/save')) return { ok: true, arrayBuffer: async () => new Uint8Array([7, 7, 7]).buffer };
     // la cartouche : rendue SANS flux, pour emprunter le chemin de repli (un navigateur
     // sans `body.getReader` doit charger quand meme, sans progression)
@@ -305,7 +317,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 5);
+    el('rliste').children.length === 6);   // 2 cartouches + Final + Crawler + Echecs + Local ports
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -449,6 +461,52 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('un nom de fichier devient un titre', ctx.joli('Essai_du Jeu.nds'), ctx.joli('Essai_du Jeu.nds') === 'Essai du Jeu');
   ok('la couleur d une cartouche ne bouge pas', ctx.teinte('a.nds'), ctx.teinte('a.nds') === ctx.teinte('a.nds'));
   ok('le poids se lit', ctx.poids(134217728), ctx.poids(134217728) === '128 Mo');
+
+  /* ------------------------------------------------------- LOCAL PORTS
+   * Ce qui ECOUTE sur la VM, et la page du port qu'on tape. Deux choses se verifient
+   * ici et nulle part ailleurs : le chemin de relais construit pour un port (c'est le
+   * seul endroit ou un `http` mis a la place d'un `https` donne un cadre blanc muet),
+   * et le va-et-vient liste → page → liste, dont chaque retour doit VIDER le cadre —
+   * au bout, ce n'est pas un fichier, c'est un serveur a qui la page continuerait de
+   * parler. */
+  ok('la cartouche des ports ferme le rayon',
+    (el('rliste').children[el('rliste').children.length - 1] || {}).id,
+    (el('rliste').children[el('rliste').children.length - 1] || {}).id === 'romPorts');
+  await ctx.lpOuvre();
+  await ctx.lpRelit();
+  ok('l ouvrir quitte le rayon et dresse la liste',
+    el('rayon')._cls.has('off') && el('lp')._cls.has('on')
+      ? el('lpListe').children.length - 2 + ' port(s)' : 'le rayon est encore la',
+    el('rayon')._cls.has('off') && el('lp')._cls.has('on')
+      && el('lpListe').children.length === 5);          // titre + mot + 3 ports
+  // On descend au `<small>` : le faux DOM rend `_txt` OU les enfants, jamais les deux
+  // (voir le piege plus haut) — lire le bouton ne donnerait que le nom.
+  const piedPort = ((el('lpListe').children[2].children[1] || new El()).children[0] || new El());
+  ok('le port est le nom, la page et la commande viennent dessous',
+    el('lpListe').children[2].children[1].textContent + ' / ' + piedPort.textContent,
+    /localhost:3000/.test(el('lpListe').children[2].children[1].textContent)
+      && /Mon jeu/.test(piedPort.textContent) && /node serveur\.js/.test(piedPort.textContent));
+  /* UN PORT QUI NE PARLE PAS HTTP RESTE TAPABLE : la sonde a pu tomber pendant un
+   * demarrage, et le relais dit en clair ce qu'il trouve. Il est seulement en retrait. */
+  ok('... un port muet est en retrait, et reste tapable',
+    (el('lpListe').children[3]._cls.has('muet') ? 'en retrait' : 'comme les autres')
+      + (el('lpListe').children[3].onclick ? ', tapable' : ', inerte'),
+    el('lpListe').children[3]._cls.has('muet') && !!el('lpListe').children[3].onclick);
+  ok('le relais est appele avec le schema que la sonde a trouve',
+    ctx.lpUrl({ port: 8443, scheme: 'https' }),
+    ctx.lpUrl({ port: 3000, scheme: 'http' }) === '/vm/http/localhost:3000/'
+      && ctx.lpUrl({ port: 8443, scheme: 'https' }) === '/vm/https/localhost:8443/');
+  ctx.lpVa(PORTSERVEUR.ports[0]);
+  ok('taper un port ouvre sa page dans le cadre', el('lpCadre').src,
+    el('lp')._cls.has('vue') && el('lpCadre').src === '/vm/http/localhost:3000/');
+  await ctx.lpRetour();
+  ok('« ‹ liste » revient en VIDANT le cadre — au bout, c est un serveur',
+    el('lpCadre').src + (el('lp')._cls.has('vue') ? ' (encore la page)' : ''),
+    el('lpCadre').src === 'about:blank' && !el('lp')._cls.has('vue'));
+  ctx.lpFerme();
+  ok('... et fermer la cartouche rend le rayon, cadre vide',
+    el('lpCadre').src + (el('rayon')._cls.has('off') ? ' / rayon absent' : ' / rayon rendu'),
+    el('lpCadre').src === 'about:blank' && !el('rayon')._cls.has('off') && !el('lp')._cls.has('on'));
 
   /* -------------------------------------------------------------- L'ECRAN */
   await ctx.lance(vraies[0]);

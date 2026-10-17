@@ -22,6 +22,7 @@ const path = require('path');
 const PORT_PD = 8896;            // l'instance d'essai
 const PORT_DEV = 8897;           // le « serveur d'Antoine »
 const PORT_MORT = 8898;          // personne, jamais : c'est le cas le plus frequent
+const PORT_MUET = 8895;          // une prise qui accepte et ne dit rien : ni page, ni refus
 const RACINE = path.join(__dirname, '..');
 
 let n = 0;
@@ -215,6 +216,35 @@ function serveurDev() {
   const inconnu = await monte('/pas-un-relais');
   ok('une mise a niveau inconnue est fermee', inconnu.ligne,
     /ferme sans reponse/.test(inconnu.ligne));
+
+  /* =====================================================================
+   *  `/api/ports` — SAVOIR QUI ECOUTE
+   * =====================================================================
+   *
+   *  Le relais sait aller frapper ; cette route dit OU. Elle ne se verifie qu'ici :
+   *  elle lit `ss`, elle SONDE chaque port, et aucune des deux choses ne se lit dans
+   *  le code. On a justement les deux cas sous la main — le serveur de dev de ce banc,
+   *  et une prise qui accepte sans jamais repondre.
+   */
+  const muet = net.createServer(() => {});        // accepte, ne dit rien, ne ferme pas
+  await new Promise((r) => muet.listen(PORT_MUET, '127.0.0.1', r));
+  const pts = JSON.parse((await demande('/api/ports')).corps || '{}');
+  const liste = pts.ports || [];
+  const vu = liste.find((x) => x.port === PORT_DEV);
+  ok('la liste trouve le serveur de dev, avec le titre de sa page',
+    vu ? vu.port + ' « ' + vu.titre + ' » ' + vu.cmd : 'absent',
+    !!vu && vu.web === true && vu.titre === 'Dev');
+  /* UN PORT QUI ECOUTE N'EST PAS UNE PAGE, et c'est la sonde qui le dit : une base de
+   * donnees et un serveur de dev ecoutent de la meme facon. */
+  const sourd = liste.find((x) => x.port === PORT_MUET);
+  ok('... distingue un port qui ecoute sans parler HTTP',
+    sourd ? sourd.port + ' — ' + (sourd.quoi || 'repond') : 'absent',
+    !!sourd && sourd.web === false);
+  /* NOTRE PROPRE PORT S'EFFACE : l'ouvrir afficherait l'app DANS l'app, a l'infini. */
+  ok('... et s efface elle-meme de la liste',
+    liste.some((x) => x.port === PORT_PD) ? 'notre port y est encore' : 'absente',
+    !liste.some((x) => x.port === PORT_PD));
+  muet.close();
 
   /* =====================================================================
    *  LE PONT, SANS NAVIGATEUR
