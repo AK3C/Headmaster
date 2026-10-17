@@ -603,7 +603,7 @@ function ecIaJoue() {
               var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
               // Le coup joué est la différence entre etatAvant et ETAT
               // On peut le retrouver en cherchant dans les coups légaux
-              var coupsLegaux = ecLegaux(etatAvant);
+              var coupsLegaux = ecCoups(etatAvant);
               for (var ci = 0; ci < coupsLegaux.length; ci++) {
                 var etatTest = ecJoue(etatAvant, coupsLegaux[ci]);
                 if (ecCle(etatTest) === ecCle(ETAT)) {
