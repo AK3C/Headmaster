@@ -6,38 +6,22 @@
 <title>Chat Mistral AI</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #06090e; color: #e7edf5; font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-  #container { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  #frame { flex: 1; border: 0; background: #fff; }
-  #loading { 
-    position: absolute; 
-    top: 50%; 
-    left: 50%; 
-    transform: translate(-50%, -50%);
-    color: #94a3b5;
+  html, body { 
+    height: 100%; 
+    background: #06090e; 
+    color: #e7edf5; 
+    font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   }
-  #error { 
-    flex: 1; 
+  #container { 
+    position: absolute; 
+    inset: 0; 
     display: flex; 
     flex-direction: column; 
     align-items: center; 
-    justify-content: center; 
-    padding: 20px; 
+    justify-content: center;
+    padding: 20px;
     text-align: center;
   }
-  #error h2 { margin-bottom: 10px; color: #f0b429; }
-  #error p { color: #94a3b5; margin-bottom: 20px; }
-  #openBtn { 
-    padding: 12px 24px; 
-    background: #5bbd7a; 
-    color: #06090e; 
-    border: none; 
-    border-radius: 8px; 
-    font: inherit; 
-    font-weight: 600; 
-    cursor: pointer;
-  }
-  #openBtn:hover { background: #4a9d6a; }
   #backBtn { 
     position: absolute; 
     top: 10px; 
@@ -53,57 +37,38 @@
     z-index: 10;
   }
   #backBtn:hover { background: #1d2a3a; }
+  h2 { margin-bottom: 10px; color: #f0b429; }
+  p { color: #94a3b5; margin-bottom: 20px; max-width: 300px; }
+  #openBtn { 
+    padding: 14px 28px; 
+    background: #5bbd7a; 
+    color: #06090e; 
+    border: none; 
+    border-radius: 8px; 
+    font: inherit; 
+    font-weight: 600; 
+    font-size: 15px;
+    cursor: pointer;
+  }
+  #openBtn:hover { background: #4a9d6a; }
+  #openBtn:active { background: #3a8d5a; }
 </style>
 </head>
 <body>
 <div id="container">
   <button id="backBtn" onclick="parent.toggleMistral()">← Retour</button>
-  <iframe id="frame" src="about:blank" style="display:none;"></iframe>
-  <div id="loading">Chargement de Mistral AI...</div>
-  <div id="error" style="display:none;">
-    <h2>Mistral AI ne peut pas être affiché ici</h2>
-    <p>Le site mistral.ai bloque l'affichage dans un cadre pour des raisons de sécurité.</p>
-    <button id="openBtn" onclick="window.open('https://mistral.ai', '_blank')">Ouvrir dans un nouvel onglet</button>
-  </div>
+  <h2>Chat Mistral AI</h2>
+  <p>Le site mistral.ai ne peut pas être affiché dans un cadre.<br>Cliquez ci-dessous pour l'ouvrir dans un nouvel onglet.</p>
+  <button id="openBtn" onclick="window.open('https://mistral.ai', '_blank')">Ouvrir Chat Mistral AI</button>
 </div>
 
 <script>
-// Utiliser le proxy pour contourner X-Frame-Options
-async function loadMistralViaProxy() {
-  const loading = document.getElementById('loading');
-  const frame = document.getElementById('frame');
-  const error = document.getElementById('error');
-  
-  try {
-    // Essayer d'abord de charger via le proxy
-    frame.src = '/api/proxy/?url=' + encodeURIComponent('https://mistral.ai');
-    frame.style.display = 'block';
-    loading.style.display = 'none';
-    
-    // Attendre que l'iframe charge
-    let loaded = false;
-    frame.onload = function() {
-      loaded = true;
-      loading.style.display = 'none';
-    };
-    
-    // Timeout après 10 secondes
-    setTimeout(() => {
-      if (!loaded) {
-        frame.style.display = 'none';
-        error.style.display = 'flex';
-      }
-    }, 10000);
-    
-  } catch (e) {
-    frame.style.display = 'none';
-    loading.style.display = 'none';
-    error.style.display = 'flex';
-  }
+// Rediriger automatiquement après 2 secondes si on est dans un iframe
+if (window !== window.parent) {
+  setTimeout(() => {
+    window.open('https://mistral.ai', '_blank');
+  }, 2000);
 }
-
-// Démarrer le chargement
-loadMistralViaProxy();
 </script>
 </body>
 </html>
