@@ -23,6 +23,7 @@
   /* Les univers, dans l'ordre de haut en bas. `bientot` = annonce mais pas encore la :
      on la montre quand meme (elle dit ce qui vient) sans pouvoir s'y rendre. */
   var APPS = [
+    { id: 'home',   nom: 'Accueil', ico: 'home',   col: '#e8edf3' },
     { id: 'agents', nom: 'Agents',  ico: 'agents', col: '#4cc2ff' },
     { id: 'code',   nom: 'Atelier', ico: 'code',   col: '#3fb950' },
     { id: 'notes',  nom: 'Carnet',  ico: 'notes',  col: '#d29922' },
@@ -40,6 +41,7 @@
      page de l'univers qu'on regarde. Pas d'etat a synchroniser entre les cadres. */
   var MOI = (function () {
     var p = String(location.pathname || '');
+    if (p.indexOf('home') >= 0) return 'home';
     if (p.indexOf('notes') >= 0) return 'notes';
     if (p.indexOf('code') >= 0) return 'code';
     return 'agents';
@@ -63,25 +65,35 @@
   function appliqueIci(id) {
     if (id === MOI_MERE()) return;
     try {
+      if (id === 'home') {
+        if (visible('code') && window.showCode) window.showCode(false);
+        if (visible('notes') && window.showNotes) window.showNotes(false);
+        if (window.showHome) window.showHome(true);
+        return;
+      }
       if (id === 'code') {
+        if (visible('home') && window.showHome) window.showHome(false);
         if (visible('notes') && window.showNotes) window.showNotes(false);
         if (window.showCode) window.showCode(true);
         return;
       }
       if (id === 'notes') {
+        if (visible('home') && window.showHome) window.showHome(false);
         if (visible('code') && window.showCode) window.showCode(false);
         if (!visible('notes') && window.toggleNotes) window.toggleNotes();
         return;
       }
       if (id === 'agents') {
+        if (visible('home') && window.showHome) window.showHome(false);
         if (visible('code') && window.showCode) window.showCode(false);
         if (visible('notes') && window.toggleNotes) window.toggleNotes();
       }
     } catch (e) {}
   }
 
-  /** Vu de la page mere, l'univers a l'ecran se lit sur les deux sections. */
+  /** Vu de la page mere, l'univers a l'ecran se lit sur les sections. */
   function MOI_MERE() {
+    if (visible('home')) return 'home';
     if (visible('code')) return 'code';
     if (visible('notes')) return 'notes';
     return 'agents';
@@ -146,6 +158,13 @@
      mentaient — « trois pastilles empilees » pour les agents devenait un `⋮`,
      soit le pictogramme d'un menu « plus d'options ». */
   var SVG = {
+    // la MAISON : un toit pointu sur un carre, avec une porte. Le picto le plus
+    // universel qui soit — il se reconnait meme a 12 px.
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round">'
+      + '<path d="M4 11.5L12 4.5l8 7"/>'
+      + '<path d="M6 10v9.5h12V10"/>'
+      + '<path d="M10 19.5v-5h4v5"/></svg>',
     // un ROBOT : tete carree, deux yeux, antenne. Deux yeux suffisent a faire un
     // visage, et c'est ce qui survit a la reduction la ou les arcs d'un halo se
     // collent en une tache.

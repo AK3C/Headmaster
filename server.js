@@ -1348,6 +1348,40 @@ function vibeCodeCle() {
   } catch { return null; }
 }
 
+/* CE QUE VIBE SAIT RECONNAITRE DES EXTENSIONS D'IMAGE (`vibe/utils/images.py`). Lui
+ * donner le chemin d'un `.heic` ou d'un `.bmp` ne l'attacherait pas : il le prendrait
+ * pour un fichier a lire. */
+const VIBE_IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+/* Huit images par message, c'est la limite de vibe. Au-dela, mieux vaut laisser les
+ * surnumeraires en chemin nu — l'agent peut toujours les lire — que faire echouer le
+ * tour entier sur une preparation de prompt refusee. */
+const VIBE_IMAGES_MAX = 8;
+
+/**
+ * UNE PIECE JOINTE, ECRITE COMME VIBE L'ATTEND.
+ *
+ * Le chemin nu suffit pour un fichier texte : l'agent le lit avec `read_file`. Pour
+ * une IMAGE il ne suffit pas, et c'est tout le probleme — l'outil de lecture rend des
+ * octets, jamais une image, et le modele repondait « je n'ai pas de capacite de
+ * vision » devant une photo que `mistral-large-4` sait pourtant regarder.
+ *
+ * Ce qui attache vraiment une image, c'est la MENTION `@chemin` : vibe l'analyse
+ * avant le tour (`build_path_prompt_payload`), classe la cible par son extension et
+ * joint les images au message comme `image_url`. Les guillemets sont la pour les noms
+ * a espaces — les pieces jointes gardent leur nom d'origine, « cours.pdf · p.12.jpg »
+ * compris —, et le `@` doit etre precede d'un caractere non alphanumerique, ce que le
+ * « - » de la liste garantit. La mention est remplacee par le chemin nu dans le texte
+ * remis au modele : il ne voit pas la syntaxe, seulement l'image.
+ */
+function vibeJointes(liste) {
+  let images = 0;   // le quota ne compte QUE les images : huit textes d'affilee ne
+                    // doivent pas priver de mention la photo qui les suit
+  return (liste || []).map((p) => {
+    if (VIBE_IMAGE_EXT.test(p) && images < VIBE_IMAGES_MAX) { images++; return `- @"${p}"`; }
+    return `- ${p}`;
+  }).join('\n');
+}
+
 // mistral n'est pas serre a 16 k comme un modele local : les skills passent en entier
 const VIBE_SKILL_BUDGET = 120000;
 // Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
@@ -2225,7 +2259,7 @@ class VibeAgent extends Agent {
     return new Promise((resolve) => {
       let text = item.text;
       if (item.images.length) {
-        text += `\n\nFichiers joints :\n` + item.images.map((p) => `- ${p}`).join('\n');
+        text += `\n\nFichiers joints :\n${vibeJointes(item.images)}`;
       }
       // Les skills du projet : vibe n'a pas d'option « prompt systeme », on les met donc
       // en tete du PREMIER message de la session — ensuite le contexte les porte. Les
@@ -6450,6 +6484,18 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/mistral.html') {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'mistral.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
+  // L'univers HOME — l'accueil, juste le fond d'ecran en plein ecran. Meme regime
+  // que les autres univers charges en iframe : servi avant le controle du token.
+  if (req.method === 'GET' && p === '/home.html') {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'home.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
+  // Le fond d'ecran de l'accueil. Servi comme les icones, avant le controle du token.
+  if (req.method === 'GET' && p === '/wallpaper.jpg') {
+    const img = path.join(SKILL_DIR, 'public', 'wallpaper.jpg');
+    if (fs.existsSync(img)) return send(res, 200, fs.readFileSync(img), { 'content-type': 'image/jpeg' });
+    return send(res, 404, { error: 'pas de fond d ecran' });
   }
   // L'ARC — le selecteur d'univers au pouce, partage par les trois pages. Servi avant
   // le controle du token comme les pages qui le chargent : il ne fait que dessiner, et

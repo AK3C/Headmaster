@@ -232,7 +232,8 @@
     // --- et l'on en revient ---
     await tient(fx, fy);
     const cur2 = A().apps.findIndex((a) => a.id === A().moi());
-    dit(cur2 === 0, 'depuis la page mere, le courant reste « agents »', 'cran ' + cur2);
+    const iAgents = A().apps.findIndex((a) => a.id === 'agents');
+    dit(cur2 === iAgents, 'depuis la page mere, le courant reste « agents »', 'cran ' + cur2);
     ev('pointerup', fx, fy); await dors(80);
 
     // --- « a venir » ne mene nulle part ---

@@ -61,7 +61,7 @@ function verifieControles() {
  */
 function verifiePages() {
   const manque = [];
-  for (const nom of ['index.html', 'code.html', 'notes.html']) {
+  for (const nom of ['index.html', 'code.html', 'notes.html', 'home.html']) {
     const src = fs.readFileSync(path.join(RACINE, 'public', nom), 'utf8');
     const i = src.indexOf('<script src="/apps.js"');
     if (i < 0) { manque.push(nom + ' : aucune balise'); continue; }
@@ -104,11 +104,15 @@ const srv = http.createServer((req, res) => {
   // ces routes, l'iframe retombe sur le repli du bas — qui rend l'app entiere, controles
   // compris — et le banc se repond a lui-meme depuis son propre cadre (piege deja paye
   // dans `test/layout.js`).
-  for (const u of ['/code.html', '/notes.html', '/arcade.html']) {
+  for (const u of ['/code.html', '/notes.html', '/arcade.html', '/home.html']) {
     if (req.url.startsWith(u)) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(fs.readFileSync(path.join(RACINE, 'public', u.slice(1))));
     }
+  }
+  if (req.url.startsWith('/wallpaper.jpg')) {
+    res.writeHead(200, { 'content-type': 'image/jpeg' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'wallpaper.jpg')));
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(page);

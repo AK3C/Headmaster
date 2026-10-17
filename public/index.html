@@ -1677,6 +1677,7 @@
        chargee A LA PREMIERE BASCULE, pas au demarrage. -->
   <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
   <section id="code" hidden><iframe id="codeFrame" title="atelier de code"></iframe></section>
+  <section id="home" hidden><iframe id="homeFrame" title="accueil"></iframe></section>
   <section id="mistral" hidden>
     <iframe id="mistralFrame" title="Chat Mistral AI" src="mistral.html"></iframe>
   </section>
@@ -5775,6 +5776,7 @@ function wsBarVa(cwd, dir) {
   }
   if (CODE_ON) showCode(false);
   if (MISTRAL_ON) showMistral(false);
+  if (HOME_ON) showHome(false);
   applyWs(cwd, undefined, dir);
 }
 
@@ -5799,6 +5801,7 @@ function wsBarEnter(i) {
   if (cwd === WS_MISTRAL) return void showMistral(true);
   if (CODE_ON) showCode(false);
   if (MISTRAL_ON) showMistral(false);
+  if (HOME_ON) showHome(false);
   if (cwd !== WS) applyWs(cwd, undefined, sens);
 }
 
@@ -5811,6 +5814,7 @@ function wsBarCancel() {
   if (from === WS_MISTRAL) return void showMistral(true);
   if (CODE_ON) showCode(false);
   if (MISTRAL_ON) showMistral(false);
+  if (HOME_ON) showHome(false);
   if (from !== null && from !== WS) applyWs(from, undefined, sens);
 }
 
@@ -7644,6 +7648,9 @@ const estNotes = (w) => w === WS_NOTES;
 let NOTES_CHARGE = false;    // la page du carnet est-elle deja chargee ?
 let NOTES_DEPUIS = null;     // l'espace d'ou l'on vient, pour que `n` y ramene
 
+let HOME_ON = false;         // l'accueil est-il a l'ecran ?
+let HOME_CHARGE = false;     // sa page est-elle deja chargee ?
+
 /**
  * Montrer ou cacher la couche. Elle est POSEE PAR-DESSUS la grille, jamais demontee :
  * les agents continuent de tourner derriere, le flux SSE n'est pas coupe, et revenir
@@ -7654,7 +7661,7 @@ let NOTES_DEPUIS = null;     // l'espace d'ou l'on vient, pour que `n` y ramene
 function majUniv() {
   const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
-  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON;
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
 }
 
@@ -7676,6 +7683,7 @@ function showNotes(on) {
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
+  if (on && HOME_ON) showHome(false);
   majFocusNotes();
 }
 
@@ -7705,6 +7713,28 @@ function toggleNotes() {
   }
   NOTES_DEPUIS = WS;
   applyWs(WS_NOTES);
+}
+
+/**
+ * Montrer ou cacher l'accueil. C'est une page vide avec le fond d'ecran : elle se
+ * pose par-dessus la grille comme les autres univers, et la page n'est chargee
+ * qu'a la premiere bascule.
+ */
+function showHome(on) {
+  const box = $('#home');
+  if (!box) return;
+  if (on && !HOME_CHARGE) {
+    const f = $('#homeFrame');
+    if (f) f.src = '/home.html?v=' + Date.now();
+    HOME_CHARGE = true;
+  }
+  HOME_ON = !!on;
+  box.hidden = !on;
+  majUniv();
+  // UN SEUL UNIVERS A L'ECRAN
+  if (on && CODE_ON) showCode(false);
+  if (on && MISTRAL_ON) showMistral(false);
+  if (on && !$('#notes').hidden) showNotes(false);
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -8171,6 +8201,7 @@ function toggleMistral() {
   // Un seul univers a l'ecran
   if (!$('#notes').hidden) showNotes(false);
   if (CODE_ON) showCode(false);
+  if (HOME_ON) showHome(false);
   if (ARCADE_ON) arcMontre(false);
   showMistral(true);
 }
@@ -8258,6 +8289,7 @@ function toggleCode() {
   // plus le projet qu'elle regarde ; elle le PROPOSE seulement, et seulement s'il
   // n'a encore rien d'ouvert (voir `pd === 'projet'` dans l'atelier).
   if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
+  if (HOME_ON) showHome(false);
   showCode(true);
 }
 
@@ -8886,7 +8918,7 @@ window.addEventListener('message', (ev) => {
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
   if (m.key === 'c' || m.key === 'C') return toggleCode();
   if (m.key === 'm' || m.key === 'M') return toggleMistral();
-  if (m.key === 'Escape') return WSBAR ? closeWsBar() : (MISTRAL_ON ? showMistral(false) : showCode(false));
+  if (m.key === 'Escape') return WSBAR ? closeWsBar() : (HOME_ON ? showHome(false) : MISTRAL_ON ? showMistral(false) : showCode(false));
   if (!WSBAR) return;
   if (m.key === 'ArrowRight') return wsBarMove(1);
   if (m.key === 'ArrowLeft') return wsBarMove(-1);
@@ -8925,6 +8957,7 @@ applyWs = function (cwd, want, dir) {
   const r = _applyWsCode(cwd, want, dir);
   if (bouge && CODE_ON) showCode(false);
   if (bouge && MISTRAL_ON) showMistral(false);
+  if (bouge && HOME_ON) showHome(false);
   if (CODE_CHARGE) ditProjetAuCode(false);
   return r;
 };
@@ -8934,6 +8967,7 @@ const _pickWsCode = pickWs;
 pickWs = function (cwd) {
   if (CODE_ON) showCode(false);
   if (MISTRAL_ON) showMistral(false);
+  if (HOME_ON) showHome(false);
   return _pickWsCode(cwd);
 };
 
@@ -9314,6 +9348,7 @@ window.addEventListener('load', async () => {
   // espace precis, et l'ouvrir sous l'atelier reviendrait a l'ignorer.
   if (CODE_MEM && !asked) {
     if (!$('#notes').hidden) showNotes(false);   // un seul univers a l'ecran
+    if (HOME_ON) showHome(false);
     showCode(true);
   }
   renderWs();
