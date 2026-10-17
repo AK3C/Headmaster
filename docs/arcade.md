@@ -302,7 +302,7 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     (prefixer deux fois) vu de l'autre cote, et aucun controle serveur ne pouvait le
     voir : la reecriture du HTML etait juste, c'est la SUITE qui ne l'etait pas.
 
-  Le banc est **`node test/vm.js`** (25 controles, sans navigateur) : il monte les deux
+  Le banc est **`node test/vm.js`** (26 controles, sans navigateur) : il monte les deux
   cotes pour de vrai — une instance d'essai de phone_director et un faux serveur de dev,
   HTTP et websocket — parce qu'ici tout est de la plomberie et que rien ne se lit dans
   le code.
@@ -327,6 +327,11 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     a un serveur TLS casse l'analyse de la reponse, et c'est exactement cette trace
     qu'on suit. Sans ce schema-la dans l'adresse du relais, le cadre reste blanc et
     muet ;
+  - **L'ECRAN NOMME LA MACHINE** (`hote`, renvoye avec la liste) : « localhost » lu sur
+    un iPad se comprend comme le localhost DE L'IPAD, et c'est tout le malentendu que
+    cette cartouche doit lever — ces ports sont ceux de la VM, atteints par le relais
+    DEPUIS la VM. L'ecran vide le redit en toutes lettres : un serveur lance sur
+    l'ordinateur d'Antoine ne s'y verra jamais ;
   - **LA LISTE S'EFFACE ELLE-MEME.** Notre propre port y figure comme les autres, et
     l'ouvrir afficherait l'app DANS l'app, a l'infini ; meme raison pour le **443**,
     qui est `tailscale serve` et ne fait que nous ramener ici. Avec eux, `PORTS_MUETS` :

@@ -240,6 +240,8 @@ function serveurDev() {
   ok('... distingue un port qui ecoute sans parler HTTP',
     sourd ? sourd.port + ' — ' + (sourd.quoi || 'repond') : 'absent',
     !!sourd && sourd.web === false);
+  ok('... et nomme la machine dont elle parle', pts.hote || 'anonyme',
+    !!pts.hote && pts.hote === require('os').hostname());
   /* NOTRE PROPRE PORT S'EFFACE : l'ouvrir afficherait l'app DANS l'app, a l'infini. */
   ok('... et s efface elle-meme de la liste',
     liste.some((x) => x.port === PORT_PD) ? 'notre port y est encore' : 'absente',

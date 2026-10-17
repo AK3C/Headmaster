@@ -135,6 +135,7 @@ const ROMSERVEUR = {
  * en TLS, et un port qui ecoute sans parler HTTP — les trois cas que la liste doit
  * savoir afficher differemment. */
 const PORTSERVEUR = {
+  hote: 'vps-essai',
   ports: [
     { port: 3000, pid: 11, proc: 'node', cmd: 'node serveur.js', web: true, scheme: 'http', code: 200, titre: 'Mon jeu' },
     { port: 5432, pid: 12, proc: 'postgres', cmd: 'postgres', web: false, quoi: 'ne parle pas HTTP' },
@@ -482,6 +483,11 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   // On descend au `<small>` : le faux DOM rend `_txt` OU les enfants, jamais les deux
   // (voir le piege plus haut) — lire le bouton ne donnerait que le nom.
   const piedPort = ((el('lpListe').children[2].children[1] || new El()).children[0] || new El());
+  /* NOMMER LA MACHINE : sur un iPad, « localhost » se lit comme le localhost DE
+   * L'IPAD. C'est le malentendu que cette cartouche doit lever. */
+  ok('l ecran nomme la machine dont il montre les ports',
+    el('lpListe').children[1].textContent,
+    /vps-essai/.test(el('lpListe').children[1].textContent));
   ok('le port est le nom, la page et la commande viennent dessous',
     el('lpListe').children[2].children[1].textContent + ' / ' + piedPort.textContent,
     /localhost:3000/.test(el('lpListe').children[2].children[1].textContent)

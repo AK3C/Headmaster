@@ -6106,9 +6106,13 @@ function portSonde(port, scheme) {
  *  tiendraient l'ecran une vingtaine de secondes. */
 async function portsLocaux() {
   const l = portsEcoutes();
-  if (l.error) return { error: l.error, ports: [] };
+  // LE NOM DE LA MACHINE PART AVEC LA LISTE. « localhost » ne veut rien dire sur un
+  // iPad : c'est le localhost de l'iPad qu'on y lit, et c'est precisement le
+  // malentendu que cette cartouche doit lever — ces ports-la sont ceux de la VM.
+  const hote = require('os').hostname();
+  if (l.error) return { error: l.error, hote, ports: [] };
   const ports = await Promise.all(l.ports.map(async (p) => ({ ...p, ...(await portSonde(p.port, 'http')) })));
-  return { ports };
+  return { hote, ports };
 }
 
 async function handle(req, res, url) {

@@ -1085,6 +1085,7 @@ async function pageLancee() {
  *     cadre cache garde ses minuteurs, ses sockets et sa boucle de rendu.
  */
 let LP = [];              // ce que le serveur a vu au dernier appel
+let LP_HOTE = '';         // le nom de la machine : c'est la VM, pas l'iPad qui regarde
 let LP_PORT = 0;          // le port ouvert ; 0 = on est dans la liste
 let LP_BAT = 0;           // le rappel qui relit la liste
 
@@ -1131,7 +1132,7 @@ function lpRetour() {
   LP_PORT = 0;
   $('#lp').classList.remove('vue');
   $('#lpCadre').src = 'about:blank';
-  $('#lpNom').textContent = 'les ports de cette machine';
+  $('#lpNom').textContent = 'les ports de ' + (LP_HOTE || 'la VM');
   $('#lpQuoi').textContent = '';
   lpRelit();
 }
@@ -1141,6 +1142,7 @@ async function lpRelit() {
     const r = await fetch(api('/api/ports'));
     const j = await r.json();
     LP = j.ports || [];
+    LP_HOTE = j.hote || '';
     lpDessine(j.error || '');
   } catch (e) { lpDessine('le serveur n’a pas répondu'); }
 }
@@ -1152,16 +1154,21 @@ function lpDessine(souci) {
   t.id = 'lpTete'; t.textContent = 'LOCAL PORTS';
   const mot = document.createElement('div');
   mot.id = 'lpMot';
+  /* NOMMER LA MACHINE, ET NON « CETTE MACHINE ». Sur un iPad, « localhost » se lit
+   * comme le localhost DE L'IPAD — c'est exactement le malentendu que cette cartouche
+   * doit lever : ces ports sont ceux de la VM, atteints par le relais depuis la VM. */
   mot.textContent = souci
     ? souci
-    : 'ce qui écoute sur cette machine · tape un port pour voir sa page';
+    : 'les serveurs de ' + (LP_HOTE || 'la VM') + ' · tape un port pour voir sa page';
   l.append(t, mot);
   if (!LP.length) {
     const v = document.createElement('div');
     v.id = 'lpVide';
-    v.innerHTML = 'Aucun serveur local pour l’instant.<br><br>'
-      + 'Lance-en un depuis l’atelier ou le terminal — <code>node serveur.js</code>, '
-      + '<code>npm run dev</code> — il apparaîtra ici tout seul.';
+    v.innerHTML = 'Aucun serveur ne tourne sur <b>' + (LP_HOTE || 'la VM') + '</b> '
+      + 'pour l’instant.<br><br>Lance-en un depuis l’atelier ou le terminal — '
+      + '<code>node serveur.js</code>, <code>npm run dev</code> — il apparaîtra ici '
+      + 'tout seul.<br><br>Ce sont les ports de la <b>VM</b> : un serveur lancé sur '
+      + 'ton ordinateur ou sur l’iPad ne s’y verra pas.';
     l.appendChild(v);
     return;
   }
