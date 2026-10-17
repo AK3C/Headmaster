@@ -191,6 +191,22 @@ body{display:flex;flex-direction:column;
 #ecDebrief .actions{display:flex;gap:8px;justify-content:flex-end}
 #ecDebrief .actions button{padding:6px 12px;border-radius:6px;background:var(--chip);
   border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:11px}
+#ecDebrief .actions button#ecDebriefInfos{background:var(--vise);border-color:var(--vise);color:#06090e}
+
+/* MODALE D'ANALYSE DETAILEE */
+#ecInfosModal{position:fixed;inset:0;background:rgba(4,7,12,0.98);z-index:40;display:none;
+  flex-direction:column;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+#ecInfosModal.on{display:flex}
+#ecInfosModal .contenu{background:#0d141d;border:1px solid var(--bord);border-radius:14px;padding:20px;
+  max-width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#ecInfosModal h2{margin:0 0 15px;font-size:16px;text-align:center}
+#ecInfosModal .section{margin-bottom:15px}
+#ecInfosModal .section h3{margin:0 0 8px;font-size:13px;color:var(--vise);border-bottom:1px solid var(--bord);padding-bottom:4px}
+#ecInfosModal .section ul{margin:0;padding-left:20px;font-size:12px;color:var(--ink2)}
+#ecInfosModal .section li{margin-bottom:4px}
+#ecInfosModal .fermer{margin-top:15px;display:flex;justify-content:center}
+#ecInfosModal .fermer button{padding:8px 16px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:12px}
 
 @media (prefers-reduced-motion:reduce){
   #ecPlateau,.piece,.rep{transition:none!important}
@@ -241,7 +257,18 @@ body{display:flex;flex-direction:column;
   </div>
   <div class="suggestions" id="ecDebriefSuggestions"></div>
   <div class="actions">
+    <button id="ecDebriefInfos">ℹ️ Infos</button>
     <button id="ecDebriefAnnuler">← revenir en arrière</button>
+  </div>
+</div>
+
+<div id="ecInfosModal">
+  <div class="contenu">
+    <h2 id="ecInfosTitre">Analyse détaillée</h2>
+    <div id="ecInfosContenu"></div>
+    <div class="fermer">
+      <button id="ecInfosFermer">Fermer</button>
+    </div>
   </div>
 </div>
 
@@ -298,6 +325,9 @@ var ISSUE = 'jeu';
 
 /* NOUVEAU : HISTORIQUE DES ANALYSES POUR LE DEBRIEF */
 var HISTO_ANALYSE = [];  // {coup: ..., score: ..., meilleur: ..., classe: ...}
+
+/* NOUVEAU : ANALYSE DETAILEE POUR LE BOUTON INFOS */
+var ANALYSE_DETAILEE = null;  // Stocke l'analyse détaillée de la position actuelle
 
 /* ---------------------------------------------------------------- le dessin */
 
@@ -627,6 +657,15 @@ function ecAfficheDebrief(analyse) {
     suggestions.textContent = '';
   }
   
+  // Stocker l'analyse détaillée pour le bouton Infos
+  // On analyse la position AVANT le coup humain (qui est l'état actuel moins le dernier coup)
+  if (PILE.length > 0) {
+    var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
+    if (typeof ecIaAnalyseDetaillee === 'function') {
+      ANALYSE_DETAILEE = ecIaAnalyseDetaillee(etatAvant);
+    }
+  }
+  
   // Afficher le debrief
   $('#ecDebrief').classList.add('on');
   
@@ -634,6 +673,54 @@ function ecAfficheDebrief(analyse) {
   setTimeout(function() {
     $('#ecDebrief').classList.remove('on');
   }, 4000);
+}
+
+/* NOUVEAU : AFFICHER LA MODALE D'ANALYSE DETAILEE */
+function ecAfficheInfos() {
+  if (!ANALYSE_DETAILEE) {
+    $('#ecInfosContenu').textContent = 'Aucune analyse détaillée disponible.';
+    $('#ecInfosModal').classList.add('on');
+    return;
+  }
+  
+  var contenu = $('#ecInfosContenu');
+  contenu.innerHTML = '';
+  
+  // Score global
+  var scoreSection = document.createElement('div');
+  scoreSection.className = 'section';
+  scoreSection.innerHTML = '<h3>Évaluation globale</h3>' +
+    '<ul><li>Score: ' + (ANALYSE_DETAILEE.score / 100).toFixed(2) + ' pion' + 
+    (ANALYSE_DETAILEE.score > 0 ? ' (avantage blancs)' : ANALYSE_DETAILEE.score < 0 ? ' (avantage noirs)' : ' (équilibre)') + '</li></ul>';
+  contenu.appendChild(scoreSection);
+  
+  // Afficher chaque type de menace
+  ANALYSE_DETAILEE.menaces.forEach(function(menace) {
+    var section = document.createElement('div');
+    section.className = 'section';
+    var html = '<h3>' + menace.titre + '</h3><ul>';
+    menace.details.forEach(function(detail) {
+      html += '<li>' + detail + '</li>';
+    });
+    html += '</ul>';
+    section.innerHTML = html;
+    contenu.appendChild(section);
+  });
+  
+  // Si aucune menace, afficher un message
+  if (ANALYSE_DETAILEE.menaces.length === 0) {
+    var section = document.createElement('div');
+    section.className = 'section';
+    section.innerHTML = '<h3>Position stable</h3><ul><li>Aucune menace détectée</li></ul>';
+    contenu.appendChild(section);
+  }
+  
+  $('#ecInfosModal').classList.add('on');
+}
+
+/* NOUVEAU : FERMER LA MODALE D'ANALYSE DETAILEE */
+function ecFermerInfos() {
+  $('#ecInfosModal').classList.remove('on');
 }
 
 /* NOUVEAU : DEBRIEF FINAL A LA FIN DE LA PARTIE */
@@ -829,9 +916,12 @@ $('#ecModeIA').onclick = function() {
 
 /* NOUVEAU : BOUTONS DU DEBRIEF */
 $('#ecDebriefAnnuler').onclick = ecDebriefAnnuler;
+$('#ecDebriefInfos').onclick = ecAfficheInfos;
+$('#ecInfosFermer').onclick = ecFermerInfos;
 
 document.addEventListener('keydown', function (ev) {
   if (ev.key === 'Escape') {
+    if ($('#ecInfosModal').classList.contains('on')) { ecFermerInfos(); return; }
     if ($('#ecVoile').classList.contains('on') && ATTENTE) { ecVoile(false); ATTENTE = null; return; }
     SEL = null; DESTS = []; ecDessine();
   }

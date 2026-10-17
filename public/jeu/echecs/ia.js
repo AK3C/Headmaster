@@ -249,6 +249,349 @@ function ecIaAnalyse(e, ms) {
   };
 }
 
+/* ANALYSE DETAILEE POUR LE BOUTON INFOS - détecte les menaces et risques */
+function ecIaAnalyseDetaillee(e) {
+  var menaces = [];
+  var piecesNonProteger = [];
+  var piecesAttaquees = [];
+  var piecesAttaquant = [];
+  var camp = e.trait;
+  var adversaire = camp === 'blanc' ? 'noir' : 'blanc';
+  
+  // Parcourir toutes les cases
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p) continue;
+    
+    var couleur = ecCouleur(p);
+    var type = p.toUpperCase();
+    
+    // Vérifier si la pièce est attaquée par l'adversaire
+    var estAttaquee = ecIaCaseAttaquee(e, i, adversaire);
+    
+    if (couleur === camp) {
+      // Pièces du camp au trait
+      if (estAttaquee) {
+        piecesAttaquees.push({case: i, piece: p, nom: ecNom(i)});
+        
+        // Vérifier si la pièce est protégée
+        var estProteger = ecIaCaseProteger(e, i, camp);
+        if (!estProteger) {
+          piecesNonProteger.push({case: i, piece: p, nom: ecNom(i), valeur: EC_IA_VAL[type]});
+        }
+      }
+      
+      // Vérifier si la pièce attaque des pièces adverses
+      var tousCoups = ecPseudo(e, i);
+      for (var j = 0; j < tousCoups.length; j++) {
+        if (tousCoups[j].prise) {
+          piecesAttaquant.push({
+            case: i, 
+            piece: p, 
+            nom: ecNom(i),
+            attaque: tousCoups[j].vers,
+            prise: tousCoups[j].prise,
+            nomPrise: ecNom(tousCoups[j].vers)
+          });
+        }
+      }
+    }
+  }
+  
+  // Détecter les menaces spécifiques
+  // 1. Pièces non protégées (en prise)
+  if (piecesNonProteger.length > 0) {
+    menaces.push({
+      type: 'pieceNonProteger',
+      titre: 'Pièces en prise non protégées',
+      details: piecesNonProteger.map(function(p) {
+        return ecNom(p.case) + ' (' + (p.piece < 'a' ? p.piece.toUpperCase() : p.piece.toUpperCase()) + ') - valeur: ' + (p.valeur/100) + ' pion';
+      })
+    });
+  }
+  
+  // 2. Pièces attaquées
+  if (piecesAttaquees.length > 0) {
+    menaces.push({
+      type: 'pieceAttaquee',
+      titre: 'Pièces attaquées',
+      details: piecesAttaquees.map(function(p) {
+        return ecNom(p.case) + ' (' + (p.piece < 'a' ? p.piece.toUpperCase() : p.piece.toUpperCase()) + ')';
+      })
+    });
+  }
+  
+  // 3. Pièces qui attaquent
+  if (piecesAttaquant.length > 0) {
+    menaces.push({
+      type: 'pieceAttaquant',
+      titre: 'Pièces qui attaquent',
+      details: piecesAttaquant.map(function(p) {
+        return ecNom(p.case) + ' (' + (p.piece < 'a' ? p.piece.toUpperCase() : p.piece.toUpperCase()) + ') → ' + ecNom(p.attaque);
+      })
+    });
+  }
+  
+  // 4. Détecter les fourchettes potentielles
+  var fourchettes = ecIaDetecterFourchettes(e, camp);
+  if (fourchettes.length > 0) {
+    menaces.push({
+      type: 'fourchette',
+      titre: 'Fourchettes possibles',
+      details: fourchettes
+    });
+  }
+  
+  // 5. Détecter les clouages
+  var clouages = ecIaDetecterClouages(e, camp);
+  if (clouages.length > 0) {
+    menaces.push({
+      type: 'clouage',
+      titre: 'Pièces clouées',
+      details: clouages
+    });
+  }
+  
+  // 6. Détecter les menaces de mat
+  var menacesMat = ecIaMenaceMat(e, camp);
+  if (menacesMat.length > 0) {
+    menaces.push({
+      type: 'menaceMat',
+      titre: 'Menaces de mat',
+      details: menacesMat
+    });
+  }
+  
+  // 7. Évaluer la sécurité du roi
+  var securiteRoi = ecIaSecuriteRoi(e, camp);
+  if (securiteRoi) {
+    menaces.push({
+      type: 'securiteRoi',
+      titre: 'Sécurité du roi',
+      details: [securiteRoi]
+    });
+  }
+  
+  return {
+    menaces: menaces,
+    piecesNonProteger: piecesNonProteger,
+    piecesAttaquees: piecesAttaquees,
+    piecesAttaquant: piecesAttaquant,
+    score: ecIaEval(e)
+  };
+}
+
+/* Vérifier si une case est attaquée par un camp */
+function ecIaCaseAttaquee(e, caseIdx, parCamp) {
+  // Méthode simple : vérifier si une pièce adverse peut capturer sur cette case
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || ecCouleur(p) !== parCamp) continue;
+    
+    var coups = ecPseudo(e, i);
+    for (var j = 0; j < coups.length; j++) {
+      if (coups[j].vers === caseIdx) {
+        return true;
+      }
+    }
+  }
+  
+  return false;
+}
+
+/* Vérifier si une case est protégée par un camp */
+function ecIaCaseProteger(e, caseIdx, parCamp) {
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || ecCouleur(p) !== parCamp) continue;
+    
+    var coups = ecPseudoDe(e, i);
+    for (var j = 0; j < coups.length; j++) {
+      if (coups[j].vers === caseIdx) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/* Détecter les fourchettes */
+function ecIaDetecterFourchettes(e, camp) {
+  var fourchettes = [];
+  var adversaire = camp === 'blanc' ? 'noir' : 'blanc';
+  
+  // Parcourir les cavaliers et les pions (qui peuvent faire des fourchettes)
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || ecCouleur(p) !== camp) continue;
+    
+    var type = p.toUpperCase();
+    if (type !== 'N' && type !== 'P') continue;
+    
+    var tousCoups = ecPseudo(e, i);
+    var piecesAttaquees = [];
+    
+    for (var j = 0; j < tousCoups.length; j++) {
+      if (tousCoups[j].prise && e.plateau[tousCoups[j].vers]) {
+        piecesAttaquees.push({
+          case: tousCoups[j].vers,
+          piece: e.plateau[tousCoups[j].vers]
+        });
+      }
+    }
+    
+    // Si on attaque au moins 2 pièces, c'est une fourchette potentielle
+    if (piecesAttaquees.length >= 2) {
+      fourchettes.push(ecNom(i) + ' (' + (p < 'a' ? p.toUpperCase() : p.toUpperCase()) + ') menace ' + 
+        piecesAttaquees.map(function(p) { return ecNom(p.case); }).join(' et '));
+    }
+  }
+  
+  return fourchettes;
+}
+
+/* Détecter les clouages */
+function ecIaDetecterClouages(e, camp) {
+  var clouages = [];
+  var adversaire = camp === 'blanc' ? 'noir' : 'blanc';
+  
+  // Trouver le roi
+  var roiCase = -1;
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (p && p.toUpperCase() === 'K' && ecCouleur(p) === camp) {
+      roiCase = i;
+      break;
+    }
+  }
+  
+  if (roiCase === -1) return clouages;
+  
+  // Pour chaque pièce du camp, vérifier si elle est clouée
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || ecCouleur(p) !== camp || i === roiCase) continue;
+    
+    // Vérifier si la pièce est sur la même ligne/diagonale que le roi
+    var roiRang = ecRang(roiCase);
+    var roiCol = ecCol(roiCase);
+    var pieceRang = ecRang(i);
+    var pieceCol = ecCol(i);
+    
+    var memeLigne = roiRang === pieceRang;
+    var memeColonne = roiCol === pieceCol;
+    var memeDiagonale = Math.abs(roiRang - pieceRang) === Math.abs(roiCol - pieceCol);
+    
+    if (memeLigne || memeColonne || memeDiagonale) {
+      // Vérifier s'il y a une pièce adverse entre le roi et cette pièce
+      var entre = ecIaCasesEntre(roiCase, i);
+      var pieceClouante = null;
+      
+      for (var j = 0; j < entre.length; j++) {
+        var pEntre = e.plateau[entre[j]];
+        if (pEntre && ecCouleur(pEntre) === adversaire) {
+          pieceClouante = pEntre;
+          break;
+        }
+      }
+      
+      if (pieceClouante) {
+        // Vérifier si la pièce adverse peut capturer notre pièce
+        var tousCoupsAdversaire = ecPseudo(e, entre[0]); // Simplification
+        for (var k = 0; k < tousCoupsAdversaire.length; k++) {
+          if (tousCoupsAdversaire[k].vers === i) {
+            clouages.push(ecNom(i) + ' (' + (p < 'a' ? p.toUpperCase() : p.toUpperCase()) + ') est clouée par ' + 
+              ecNom(entre[0]) + ' (' + (pieceClouante < 'a' ? pieceClouante.toUpperCase() : pieceClouante.toUpperCase()) + ')');
+            break;
+          }
+        }
+      }
+    }
+  }
+  
+  return clouages;
+}
+
+/* Trouver les cases entre deux cases */
+function ecIaCasesEntre(de, vers) {
+  var cases = [];
+  var dr = ecRang(vers) - ecRang(de);
+  var dc = ecCol(vers) - ecCol(de);
+  
+  var pasR = dr === 0 ? 0 : (dr > 0 ? 1 : -1);
+  var pasC = dc === 0 ? 0 : (dc > 0 ? 1 : -1);
+  
+  var r = ecRang(de) + pasR;
+  var c = ecCol(de) + pasC;
+  
+  while (r !== ecRang(vers) || c !== ecCol(vers)) {
+    cases.push(ecIdx(r, c));
+    r += pasR;
+    c += pasC;
+  }
+  
+  return cases;
+}
+
+/* Détecter les menaces de mat */
+function ecIaMenaceMat(e, camp) {
+  var menaces = [];
+  var adversaire = camp === 'blanc' ? 'noir' : 'blanc';
+  
+  // Vérifier si l'adversaire peut mater en un coup
+  var coupsAdversaire = ecCoups(e);
+  for (var i = 0; i < coupsAdversaire.length; i++) {
+    var c = coupsAdversaire[i];
+    if (ecCouleur(e.plateau[c.de]) !== adversaire) continue;
+    
+    var etatApres = ecJoue(e, c);
+    if (ecEnEchec(etatApres) && !ecCoups(etatApres).length) {
+      menaces.push('Mat en 1 coup: ' + ecNom(c.de) + ' → ' + ecNom(c.vers));
+    }
+  }
+  
+  return menaces;
+}
+
+/* Évaluer la sécurité du roi */
+function ecIaSecuriteRoi(e, camp) {
+  var roiCase = -1;
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (p && p.toUpperCase() === 'K' && ecCouleur(p) === camp) {
+      roiCase = i;
+      break;
+    }
+  }
+  
+  if (roiCase === -1) return null;
+  
+  // Vérifier si le roi est attaqué
+  var enEchec = ecEnEchec(e);
+  if (enEchec) {
+    return 'Roi en ÉCHEC - doit parer immédiatement';
+  }
+  
+  // Compter les cases de fuite
+  var casesFuite = 0;
+  var tousCoupsRoi = ecPseudo(e, roiCase);
+  for (var i = 0; i < tousCoupsRoi.length; i++) {
+    var c = tousCoupsRoi[i];
+    var testEtat = ecJoue(e, c);
+    if (!ecEnEchec(testEtat)) {
+      casesFuite++;
+    }
+  }
+  
+  if (casesFuite === 0) {
+    return 'Roi sans case de fuite - attention au mat';
+  } else if (casesFuite <= 2) {
+    return 'Roi avec peu de cases de fuite (' + casesFuite + ')';
+  } else {
+    return 'Roi en sécurité avec ' + casesFuite + ' cases de fuite';
+  }
+}
+
 /* LA NOTE D'UN COUP. `perte` est en centiemes de pion, du point de vue de CELUI QUI A
  * JOUE : la difference entre ce que valait la position avant son coup et ce qu'elle vaut
  * apres. Les seuils sont ceux qu'on lit partout, et ils ont une logique : un demi-pion
@@ -290,6 +633,7 @@ if (typeof window !== 'undefined') {
   window.ecIaCoup = ecIaCoup;
   window.ecIaAnalyse = ecIaAnalyse;
   window.ecIaClasse = ecIaClasse;
+  window.ecIaAnalyseDetaillee = ecIaAnalyseDetaillee;
 }
 
 if (typeof module === 'object' && module.exports) {
