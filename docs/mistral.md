@@ -1,0 +1,95 @@
+# Les moteurs Mistral — et l'enveloppe qu'ils debitent
+
+Deux tuiles de la modale « nouvel agent » lancent le CLI `vibe` : **MISTRAL**
+(`engine: vibe`) et **MISTRALE VIBE CODE** (`engine: vibe-code`). Elles ne different
+pas par le modele seulement — elles ne tapent pas dans la meme poche.
+
+## Ce qui decide de la facture : la CLE, jamais le modele
+
+Mistral tient deux enveloppes mensuelles, visibles sur la page de facturation :
+
+| enveloppe | montant | ce qui la debite |
+|---|---|---|
+| Included **API** usage | 25,50 € | une cle Studio (`console.mistral.ai`) |
+| Included **Vibe Code** usage | 255 € | la cle de l'abonnement, obtenue par le flux de connexion du CLI |
+
+**On a cru pendant un moment que le modele choisissait l'enveloppe** — d'ou une
+premiere version de `vibe-code` qui se contentait d'epingler `codestral-2508`. Elle
+vidait les 25,50 € d'API pendant que les 255 € restaient a zero. Le depart se lit en
+une commande, et c'est le premier geste de tout diagnostic :
+
+```bash
+node bin/vibe-login.js etat
+```
+
+Une cle rendue `API/FREE` par le `/whoami` de la console debite l'enveloppe API, quel
+que soit le modele appele. Celle de l'abonnement rend `CHAT/INDIVIDUAL`.
+
+## Obtenir la cle « Vibe Code » sur une machine sans navigateur
+
+`vibe` sait se connecter en ouvrant un navigateur (PKCE, voir
+`vibe/setup/auth/browser_sign_in.py`). Ce VPS n'en a pas — mais le flux n'a besoin
+d'un navigateur **nulle part en particulier** : l'adresse s'ouvre sur le telephone.
+`bin/vibe-login.js` rejoue le flux a la main :
+
+```bash
+node bin/vibe-login.js            # affiche l'adresse, attend, echange, ecrit la cle
+node bin/vibe-login.js reprends   # rattrape un essai dont l'attente est morte
+node bin/vibe-login.js etat       # quelle cle est en place, et son plan
+```
+
+La cle atterrit dans `~/.claude/phone_director/vibe-code.json`, **hors du depot** —
+qui est prive mais part sur GitHub.
+
+Trois pieges payes a l'installation :
+
+- **La console limite le sondage.** A trois secondes d'intervalle elle rend des 429,
+  et un 429 compte pour une panne faisait abandonner l'attente au bout de neuf
+  secondes — bien avant que l'adresse ait ete ouverte. Le script espace (5 s, puis
+  doublement jusqu'a 20 s) et ne compte pas un 429 comme un echec. Ne pas sonder a
+  cote pendant qu'il tourne : les deux se partagent la meme limite.
+- **La fenetre dure cinq a dix minutes**, et le verificateur PKCE ne vit qu'en
+  memoire. Une attente tuee entre-temps rend la connexion inexploitable meme si elle
+  a reussi : il faut tout recommencer. D'ou `vibe-code-essai.json`, ecrit des la
+  creation, et la commande `reprends`.
+- **Lancer l'attente en tache de fond ne suffit pas** : `cmd &` meurt avec le shell
+  qui l'a lancee. `setsid nohup … < /dev/null &` la detache pour de bon.
+
+## Les deux variables, et pourquoi ce sont celles-la
+
+`VibeAgent` ne pose rien dans l'environnement du process `vibe` ordinaire. Pour
+`vibe-code` il en pose deux :
+
+- **`MISTRAL_API_KEY`** — la cle de l'abonnement. Posee dans l'environnement, elle
+  l'emporte sur `~/.vibe/.env` : `load_dotenv_values` ne recopie une ligne de son
+  fichier que si la variable est **absente** de l'environnement. Les agents mistral
+  ordinaires gardent donc la leur, sans qu'on ait a separer les `VIBE_HOME`.
+- **`VIBE_ACTIVE_MODEL`** — l'alias du modele. La couche de configuration de vibe lit
+  les variables prefixees `VIBE_` (`core/config/layers/environment.py`,
+  `env_prefix="VIBE_"`), `active_model` compris. **`ACTIVE_MODEL` ne veut rien dire
+  pour lui** : `/active_model` est un chemin de config, pas une variable
+  d'environnement. Une version l'a pose pendant des jours en croyant basculer de
+  modele — le moteur tournait en fait sur celui de tout le monde.
+
+L'alias (`codestral`) doit exister comme bloc `[[models]]` dans
+`~/.vibe/config.toml` ; sans lui vibe retombe sur son modele actif **sans rien
+dire**. Verifier ce qui a vraiment tourne :
+
+```bash
+python3 -c "import json,glob;print(json.load(open(sorted(glob.glob(
+  '$HOME/.vibe/logs/session/unified/<id>/generations/*/runtime-state.json'))[-1]
+  ))['session_metadata']['active_model'])"
+```
+
+## Le moteur doit survivre au redemarrage
+
+`VibeAgent` forcait `this.engine = 'vibe'` dans son constructeur. `toJSON` ecrivait
+donc `'vibe'` dans `state.json`, et au redemarrage du serveur un agent cree en
+« MISTRALE VIBE CODE » **renaissait en mistral ordinaire** — c'est-a-dire se
+remettait a debiter l'enveloppe API sans que rien ne le signale. Le moteur se garde
+tel quel, et c'est lui seul qui porte la distinction : `makeAgent` passe `cfg` au
+constructeur, qui en deduit `vibeCode`, l'alias et le modele.
+
+Corollaire assume : un agent `vibe-code` **sans cle refuse de demarrer** au lieu de
+retomber sur celle de `~/.vibe/.env`. Ce repli marcherait — et viderait l'enveloppe
+API en faisant croire le contraire.

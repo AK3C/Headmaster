@@ -62,6 +62,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | le relais `/vm/`, `public/page-pont.js` | [`docs/arcade.md`](docs/arcade.md) |
 | `public/jeu/echecs/` (les echecs : modes, IA, tournoi) | [`docs/echecs.md`](docs/echecs.md) |
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
+| les moteurs mistral, `vibe`, la cle Vibe Code | [`docs/mistral.md`](docs/mistral.md) |
 | `public/index.html`, `public/code.html` | [`docs/interface.md`](docs/interface.md) |
 | `public/apps.js`, l arc de bascule | [`docs/interface.md`](docs/interface.md) |
 | le jeton Moodle, les cours rapatries | [`docs/moodle-jeton.md`](docs/moodle-jeton.md) |
