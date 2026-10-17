@@ -272,6 +272,12 @@
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
   #notes[hidden]{display:none}
   #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  /* L'univers MISTRAL — Chat Mistral AI */
+  #mistral{position:absolute;inset:0;z-index:20;
+    padding-top:env(safe-area-inset-top);
+    background:var(--bg);display:flex}
+  #mistral[hidden]{display:none}
+  #mistral iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
      posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
      derriere et revenir ne recharge rien. */
@@ -311,6 +317,15 @@
   .wi.atelier .th u.c{width:44%;margin-left:18%}
   .wi.atelier .cap{background:#0a1018}
   .wi.atelier .wn{color:var(--accent)}
+  /* La vignette MISTRAL : meme forme que ATELIER */
+  .wi.mistral{border-color:#4a4068}
+  .wi.mistral .th{gap:3px;padding:8px 7px;flex-direction:column;justify-content:center}
+  .wi.mistral .th u{width:100%;height:3px;border-radius:1.5px;background:#4a4068}
+  .wi.mistral .th u.a{width:62%}
+  .wi.mistral .th u.b{width:86%;background:var(--accent)}
+  .wi.mistral .th u.c{width:44%;margin-left:18%}
+  .wi.mistral .cap{background:#0a1018}
+  .wi.mistral .wn{color:#a78bfa}
   /* La vignette ARCADE : meme forme que les deux autres, et l'or de la console. Elle
      montre DEUX ECRANS empiles — la DS se reconnait a sa silhouette avant qu'on ait lu
      le mot. Eteinte, l'apercu palit : la console n'est pas seulement absente de l'ecran,
@@ -1662,6 +1677,9 @@
        chargee A LA PREMIERE BASCULE, pas au demarrage. -->
   <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
   <section id="code" hidden><iframe id="codeFrame" title="atelier de code"></iframe></section>
+  <section id="mistral" hidden>
+    <iframe id="mistralFrame" title="Chat Mistral AI" src="mistral.html"></iframe>
+  </section>
 </div>
 
 <input type="file" id="file" multiple hidden>
@@ -2679,6 +2697,7 @@ function applyWs(cwd, want, dir) {
  * les fleches ne repondaient plus, et aucune erreur n'etait visible a l'ecran.
  */
 const WS_CODE = 'atelier:';
+const WS_MISTRAL = 'mistral:';
 /**
  * La CONSOLE est un cran de la file depuis le 3 octobre 2026 — un de plus, comme
  * l'atelier, et pour la meme raison : on doit pouvoir la viser au geste et au chiffre.
@@ -2858,11 +2877,11 @@ document.addEventListener('keydown', (e) => {
   // voulait pas.
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
-    // ... mais JAMAIS depuis l'atelier : la-bas tab est une touche d'editeur, et le
+    // ... mais JAMAIS depuis l'atelier ou Mistral : la-bas tab est une touche d'editeur, et le
     // curseur passe la journee dans du code. Le bandeau s'y prend a `alt+tab`, des deux
     // cotes de l'iframe — sans quoi la regle dependrait de l'endroit ou le curseur se
     // trouve, c'est-a-dire de rien qu'on voie.
-    if (!CODE_ON) openWsBar();
+    if (!CODE_ON && !MISTRAL_ON) openWsBar();
     return;
   }
   // `e` cree un agent : la meme modale que le « + », sur le cote selectionne
@@ -5755,6 +5774,7 @@ function wsBarVa(cwd, dir) {
     return void showCode(true);
   }
   if (CODE_ON) showCode(false);
+  if (MISTRAL_ON) showMistral(false);
   applyWs(cwd, undefined, dir);
 }
 
@@ -5776,7 +5796,9 @@ function wsBarEnter(i) {
   // l'atelier est deja la si l'on vient de le viser a la fleche : `showCode` est sans
   // effet, mais le chiffre, lui, y saute depuis n'importe ou
   if (cwd === WS_CODE) return void showCode(true);
+  if (cwd === WS_MISTRAL) return void showMistral(true);
   if (CODE_ON) showCode(false);
+  if (MISTRAL_ON) showMistral(false);
   if (cwd !== WS) applyWs(cwd, undefined, sens);
 }
 
@@ -5786,7 +5808,9 @@ function wsBarCancel() {
   const sens = wsBarList().indexOf(from) <= WSPICK ? -1 : 1;
   closeWsBar();
   if (from === WS_CODE) return void showCode(true);
+  if (from === WS_MISTRAL) return void showMistral(true);
   if (CODE_ON) showCode(false);
+  if (MISTRAL_ON) showMistral(false);
   if (from !== null && from !== WS) applyWs(from, undefined, sens);
 }
 
@@ -7630,7 +7654,7 @@ let NOTES_DEPUIS = null;     // l'espace d'ou l'on vient, pour que `n` y ramene
 function majUniv() {
   const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
-  const couvert = (!!n && n.hidden === false) || !!CODE_ON;
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON;
   v.classList.toggle('univ', couvert);
 }
 
@@ -7651,6 +7675,7 @@ function showNotes(on) {
   // regarde ; il ne le suit plus, c'est donc au carnet de lui laisser la place — sinon
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
   if (on && CODE_ON) showCode(false);
+  if (on && MISTRAL_ON) showMistral(false);
   majFocusNotes();
 }
 
@@ -8006,12 +8031,12 @@ window.addEventListener('message', (ev) => {
  * les fleches d'agent) continue donc de lire `wsList()` sans rien savoir d'eux.
  */
 function wsBarList() {
-  return wsList().concat([WS_CODE, WS_ARCADE]);
+  return wsList().concat([WS_CODE, WS_MISTRAL, WS_ARCADE]);
 }
 
-/** Les trois vignettes de la rangee du BAS : ce ne sont pas des projets. */
+/** Les vignettes speciales de la rangee du BAS : ce ne sont pas des projets. */
 function estSpecial(c) {
-  return c === WS_NOTES || c === WS_CODE || c === WS_ARCADE;
+  return c === WS_NOTES || c === WS_CODE || c === WS_MISTRAL || c === WS_ARCADE;
 }
 
 /**
@@ -8024,6 +8049,7 @@ function wsRangee(cwd) {
 }
 
 let CODE_ON = false;         // l'atelier est-il a l'ecran ?
+let MISTRAL_ON = false;      // Mistral est-il a l'ecran ?
 /**
  * ... ET Y ETAIT-ON AU DERNIER CHARGEMENT ?
  *
@@ -8129,8 +8155,28 @@ function majFocusCode() {
   }
 }
 
+/** Afficher/masquer Mistral */
+function showMistral(on) {
+  const box = $('#mistral');
+  if (!box) return;
+  box.hidden = !on;
+  MISTRAL_ON = !!on;
+  majUniv();
+  renderWs();
+}
+
+/** Basculer Mistral */
+function toggleMistral() {
+  if (MISTRAL_ON) return showMistral(false);
+  // Un seul univers a l'ecran
+  if (!$('#notes').hidden) showNotes(false);
+  if (CODE_ON) showCode(false);
+  if (ARCADE_ON) arcMontre(false);
+  showMistral(true);
+}
+
 /**
- * La vignette ATELIER, en bout de rangee, apres CARNETS. C'est la seule porte d'entree
+ * La vignette MISTRAL, en bout de rangee, apres ATELIER. C'est la seule porte d'entree
  * au doigt : `c` demande un clavier, et un iPad n'en a pas toujours un.
  *
  * Elle N'EST PAS un espace de travail — elle ne change ni `WS`, ni les agents affiches,
@@ -8178,6 +8224,20 @@ renderWs = function () {
   _renderWsV3();
   const box = $('#wsitems');
   if (!box || !document.createElement) return;
+  
+  // Vignette MISTRAL
+  const iMistral = wsBarList().indexOf(WS_MISTRAL);
+  const elMistral = document.createElement('div');
+  elMistral.className = 'wi mistral' + (MISTRAL_ON ? ' on' : '') + (WSBAR && WSPICK === iMistral ? ' pick' : '');
+  elMistral.title = MISTRAL_ON ? 'fermer Mistral' : 'ouvrir Chat Mistral AI';
+  elMistral.dataset.ws = WS_MISTRAL;
+  elMistral.innerHTML = '<div class="th"><u class="a"></u><u class="b"></u><u class="c"></u></div>'
+    + (iMistral < 9 ? '<span class="kn">' + (iMistral + 1) + '</span>' : '')
+    + '<div class="cap"><em class="wn">MISTRAL</em></div>';
+  elMistral.onclick = () => { closeWsBar(); if (!MISTRAL_ON) toggleMistral(); };
+  box.appendChild(elMistral);
+  
+  // Vignette ARCADE
   const i = wsBarList().indexOf(WS_ARCADE);
   const el = document.createElement('div');
   el.className = 'wi arcade' + (ARCADE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
@@ -8825,7 +8885,8 @@ window.addEventListener('message', (ev) => {
   if (m.pd !== 'key') return;
   if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
   if (m.key === 'c' || m.key === 'C') return toggleCode();
-  if (m.key === 'Escape') return WSBAR ? closeWsBar() : showCode(false);
+  if (m.key === 'm' || m.key === 'M') return toggleMistral();
+  if (m.key === 'Escape') return WSBAR ? closeWsBar() : (MISTRAL_ON ? showMistral(false) : showCode(false));
   if (!WSBAR) return;
   if (m.key === 'ArrowRight') return wsBarMove(1);
   if (m.key === 'ArrowLeft') return wsBarMove(-1);
@@ -8863,6 +8924,7 @@ applyWs = function (cwd, want, dir) {
   const bouge = cwd !== WS;
   const r = _applyWsCode(cwd, want, dir);
   if (bouge && CODE_ON) showCode(false);
+  if (bouge && MISTRAL_ON) showMistral(false);
   if (CODE_CHARGE) ditProjetAuCode(false);
   return r;
 };
@@ -8871,6 +8933,7 @@ applyWs = function (cwd, want, dir) {
 const _pickWsCode = pickWs;
 pickWs = function (cwd) {
   if (CODE_ON) showCode(false);
+  if (MISTRAL_ON) showMistral(false);
   return _pickWsCode(cwd);
 };
 

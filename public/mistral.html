@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat Mistral AI</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #06090e; color: #e7edf5; font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  #container { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  #frame { flex: 1; border: 0; background: #fff; }
+  #error { 
+    flex: 1; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center; 
+    justify-content: center; 
+    padding: 20px; 
+    text-align: center;
+  }
+  #error h2 { margin-bottom: 10px; color: #f0b429; }
+  #error p { color: #94a3b5; margin-bottom: 20px; }
+  #openBtn { 
+    padding: 12px 24px; 
+    background: #5bbd7a; 
+    color: #06090e; 
+    border: none; 
+    border-radius: 8px; 
+    font: inherit; 
+    font-weight: 600; 
+    cursor: pointer;
+  }
+  #openBtn:hover { background: #4a9d6a; }
+  #backBtn { 
+    position: absolute; 
+    top: 10px; 
+    left: 10px; 
+    padding: 8px 12px; 
+    background: #0d141d; 
+    border: 1px solid #1e2a3a; 
+    color: #e7edf5; 
+    border-radius: 8px; 
+    font: inherit; 
+    font-size: 11px; 
+    cursor: pointer; 
+    z-index: 10;
+  }
+  #backBtn:hover { background: #1d2a3a; }
+</style>
+</head>
+<body>
+<div id="container">
+  <button id="backBtn" onclick="parent.toggleMistral()">← Retour</button>
+  <iframe id="frame" src="about:blank"></iframe>
+  <div id="error" style="display:none;">
+    <h2>Mistral AI ne peut pas être affiché ici</h2>
+    <p>Le site mistral.ai bloque l'affichage dans un cadre pour des raisons de sécurité.</p>
+    <button id="openBtn" onclick="window.open('https://mistral.ai', '_blank')">Ouvrir dans un nouvel onglet</button>
+  </div>
+</div>
+
+<script>
+// Vérifier si mistral.ai est frameable
+async function checkFrameable() {
+  try {
+    const response = await fetch('/api/link?url=' + encodeURIComponent('https://mistral.ai'));
+    const meta = await response.json();
+    
+    if (meta && meta.frameable !== false && !meta.error) {
+      // Le site est frameable, on l'affiche
+      document.getElementById('frame').src = 'https://mistral.ai';
+    } else {
+      // Le site bloque les iframes, on affiche l'erreur
+      document.getElementById('frame').style.display = 'none';
+      document.getElementById('error').style.display = 'flex';
+    }
+  } catch (e) {
+    // Erreur de chargement, on affiche l'erreur
+    document.getElementById('frame').style.display = 'none';
+    document.getElementById('error').style.display = 'flex';
+  }
+}
+
+// Démarrer la vérification
+checkFrameable();
+</script>
+</body>
+</html>
