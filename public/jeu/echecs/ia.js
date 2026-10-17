@@ -979,6 +979,151 @@ function ecIaCoach(etatAvant, coupJoue, meilleurCoup, perte, campHumain) {
   return coach;
 }
 
+/* ANALYSE COMPLETE — les trois angles demandés par Antoine, en une fois :
+ *   1. TACTIQUE    — le POURQUOI immédiat (menace, clouage, pièce en prise)
+ *   2. STRATEGIQUE — le PLAN (centre, développement, attaque d'aile)
+ *   3. VARIANTE    — le « et si » sur 2-3 coups (meilleur coup + réponse adverse)
+ *
+ * Retourne { tactique, strategique, variante } — trois phrases, une par angle.
+ */
+function ecIaAnalyseComplete(etatAvant, coupJoue, meilleurCoup, perte, campHumain) {
+  var adv = campHumain === 'blanc' ? 'noir' : 'blanc';
+  var out = { tactique: '', strategique: '', variante: '' };
+
+  if (!coupJoue) { out.tactique = 'Aucun coup joué.'; return out; }
+
+  var etatApres = ecJoue(etatAvant, coupJoue);
+  var notCoup = ecNotation(etatAvant, coupJoue);
+  var notMeilleur = meilleurCoup ? ecNotation(etatAvant, meilleurCoup) : null;
+
+  // --- 1. TACTIQUE : qu'est-ce qui se passe MAINTENANT sur l'échiquier ? ---
+  var tactiqueParts = [];
+
+  // Pièces du camp humain attaquées et non défendues après le coup
+  var analyseApres = ecIaAnalyseDetaillee(etatApres);
+  if (analyseApres.piecesNonProteger && analyseApres.piecesNonProteger.length > 0) {
+    var pnp = analyseApres.piecesNonProteger[0];
+    var nomPnp = EC_IA_NOMS_FR[pnp.piece.toUpperCase()] || 'pièce';
+    tactiqueParts.push('ton ' + nomPnp + ' en ' + pnp.nom + ' est en prise et non défendu');
+  }
+
+  // Menaces créées par le coup joué (notre pièce attaque quelque chose)
+  var nosCoups = ecPseudo(etatApres, campHumain);
+  var menaces = [];
+  for (var i = 0; i < nosCoups.length; i++) {
+    if (nosCoups[i].prise) {
+      var cible = etatApres.plateau[nosCoups[i].vers];
+      if (cible) {
+        var nomCible = EC_IA_NOMS_FR[cible.toUpperCase()] || 'pièce';
+        menaces.push(nomCible + ' en ' + ecNom(nosCoups[i].vers));
+      }
+    }
+  }
+  if (menaces.length > 0) {
+    tactiqueParts.push('tu menaces ' + menaces.slice(0, 2).join(' et '));
+  }
+
+  // Le coup laisse le roi en échec ?
+  if (ecEnEchec(etatApres)) {
+    tactiqueParts.push('ton roi est en échec');
+  }
+
+  // Manque une prise évidente ?
+  var coupsAvant = ecCoups(etatAvant);
+  var prisesManquees = [];
+  for (var k = 0; k < coupsAvant.length; k++) {
+    if (coupsAvant[k].prise && coupsAvant[k].de !== coupJoue.de) {
+      var piecePrise = etatAvant.plateau[coupsAvant[k].vers];
+      if (piecePrise) {
+        var valPrise = EC_IA_VAL[piecePrise.toUpperCase()] || 0;
+        if (valPrise >= 300) {  // au moins un cavalier/fou
+          var nomPriseM = EC_IA_NOMS_FR[piecePrise.toUpperCase()] || 'pièce';
+          prisesManquees.push(nomPriseM + ' en ' + ecNom(coupsAvant[k].vers));
+        }
+      }
+    }
+  }
+  if (prisesManquees.length > 0 && !coupJoue.prise) {
+    tactiqueParts.push('tu aurais pu prendre ' + prisesManquees[0]);
+  }
+
+  if (tactiqueParts.length > 0) {
+    out.tactique = 'Après ' + notCoup + ', ' + tactiqueParts.join(', ') + '.';
+  } else {
+    out.tactique = 'Après ' + notCoup + ', aucune menace immédiate — le coup est solide tactiquement.';
+  }
+
+  // --- 2. STRATEGIQUE : à quoi sert ce coup dans le PLAN ? ---
+  var stratParts = [];
+  var pieceJouee = etatAvant.plateau[coupJoue.de];
+  var typePiece = pieceJouee ? pieceJouee.toUpperCase() : '?';
+
+  // Contrôle du centre
+  if (ecIaEstCentre(coupJoue.vers)) {
+    stratParts.push('occuper le centre (' + ecNom(coupJoue.vers) + ')');
+  }
+
+  // Développement
+  if ((typePiece === 'N' || typePiece === 'B') &&
+      ((campHumain === 'blanc' && coupJoue.de >= 48 && coupJoue.de <= 63) ||
+       (campHumain === 'noir' && coupJoue.de >= 0 && coupJoue.de <= 15))) {
+    stratParts.push('développer ton ' + (EC_IA_NOMS_FR[typePiece] || 'pièce'));
+  }
+
+  // Avance de pion central
+  if (typePiece === 'P' && (ecCol(coupJoue.vers) === 3 || ecCol(coupJoue.vers) === 4)) {
+    stratParts.push('pousser un pion central pour ouvrir le jeu');
+  }
+
+  // Rook
+  if (typePiece === 'K' && Math.abs(coupJoue.vers - coupJoue.de) === 2) {
+    stratParts.push('mettre ton roi en sécurité (roque)');
+  }
+
+  // Préparation d'attaque sur l'aile roi
+  if (campHumain === 'blanc' && ecRang(coupJoue.vers) >= 5 && ecCol(coupJoue.vers) >= 4) {
+    stratParts.push("se rapprocher de l'aile roi adverse");
+  }
+  if (campHumain === 'noir' && ecRang(coupJoue.vers) <= 2 && ecCol(coupJoue.vers) >= 4) {
+    stratParts.push("se rapprocher de l'aile roi adverse");
+  }
+
+  if (stratParts.length > 0) {
+    out.strategique = notCoup + ' sert à ' + stratParts.join(' et à ') + '.';
+  } else {
+    out.strategique = notCoup + ' améliore la position sans plan particulier — un coup de consolidation.';
+  }
+
+  // --- 3. VARIANTE : le « et si » sur 2-3 coups ---
+  if (meilleurCoup && (meilleurCoup.de !== coupJoue.de || meilleurCoup.vers !== coupJoue.vers)) {
+    var etatApresMeilleur = ecJoue(etatAvant, meilleurCoup);
+    // Réponse de l'adversaire (son meilleur coup)
+    var reponseAdv = ecIaCoup(etatApresMeilleur, 200, false, 2);
+    if (reponseAdv && reponseAdv.coup) {
+      var etatApresReponse = ecJoue(etatApresMeilleur, reponseAdv.coup);
+      var notReponse = ecNotation(etatApresMeilleur, reponseAdv.coup);
+      // Évaluer la position résultante
+      var evalApres = ecIaEval(etatApresReponse);
+      var evalActuelle = ecIaEval(etatApres);
+      var diff = (campHumain === 'blanc' ? 1 : -1) * (evalApres - evalActuelle);
+
+      var avantage = diff > 30 ? 'tu gagnes un avantage' :
+                      diff > 0 ? 'tu gardes un léger avantage' :
+                      diff > -30 ? 'la position reste équilibrée' :
+                      'tu perds un peu';
+
+      out.variante = 'Si tu avais joué ' + notMeilleur + ', l\'adversaire aurait répondu ' +
+        notReponse + ' — ' + avantage + ' (' + (diff / 100).toFixed(1).replace('.', ',') + ' pion).';
+    } else {
+      out.variante = 'Si tu avais joué ' + notMeilleur + ', tu aurais gardé l\'initiative.';
+    }
+  } else {
+    out.variante = notCoup + ' était le meilleur coup — aucune variante ne fait mieux.';
+  }
+
+  return out;
+}
+
 // Rendre les constantes et fonctions accessibles globalement pour index.html
 if (typeof window !== 'undefined') {
   window.EC_IA_MOTS = EC_IA_MOTS;
@@ -990,6 +1135,7 @@ if (typeof window !== 'undefined') {
   window.ecIaClasse = ecIaClasse;
   window.ecIaAnalyseDetaillee = ecIaAnalyseDetaillee;
   window.ecIaCoach = ecIaCoach;
+  window.ecIaAnalyseComplete = ecIaAnalyseComplete;
 }
 
 if (typeof module === 'object' && module.exports) {
@@ -999,5 +1145,6 @@ if (typeof module === 'object' && module.exports) {
     EC_IA_NIVEAUX: EC_IA_NIVEAUX,
     EC_IA_MOTS: EC_IA_MOTS, EC_IA_VAL: EC_IA_VAL,
     ecIaCoach: ecIaCoach, ecIaAnalyseDetaillee: ecIaAnalyseDetaillee,
+    ecIaAnalyseComplete: ecIaAnalyseComplete,
   };
 }

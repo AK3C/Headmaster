@@ -340,6 +340,7 @@ var HISTO_ANALYSE = [];  // {coup: ..., score: ..., meilleur: ..., classe: ...}
 /* NOUVEAU : ANALYSE DETAILEE POUR LE BOUTON INFOS */
 var ANALYSE_DETAILEE = null;  // Stocke l'analyse détaillée de la position actuelle
 var COACH_ACTUEL = null;      // Stocke le commentaire du coach pour le dernier coup
+var ANALYSE_COMPLETE = null;  // Stocke l'analyse complète (tactique + stratégique + variante)
 
 /* ---------------------------------------------------------------- le dessin */
 
@@ -622,25 +623,36 @@ function ecIaJoue() {
               analyse.classe = classe;
               analyse.perte = perte;
 
-              // Coach (optionnel — une erreur ici ne doit pas empêcher le debrief)
-              try {
-                var coupJoue = null;
-                if (PILE.length > 0) {
-                  var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
-                  var coupsLegaux = ecCoups(etatAvant);
-                  for (var ci = 0; ci < coupsLegaux.length; ci++) {
-                    var etatTest = ecJoue(etatAvant, coupsLegaux[ci]);
-                    if (ecCle(etatTest) === ecCle(ETAT)) {
-                      coupJoue = coupsLegaux[ci];
-                      break;
-                    }
+              // Trouver le coup joué (dernier coup dans PILE)
+              var coupJoue = null;
+              if (PILE.length > 0) {
+                var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
+                var coupsLegaux = ecCoups(etatAvant);
+                for (var ci = 0; ci < coupsLegaux.length; ci++) {
+                  var etatTest = ecJoue(etatAvant, coupsLegaux[ci]);
+                  if (ecCle(etatTest) === ecCle(ETAT)) {
+                    coupJoue = coupsLegaux[ci];
+                    break;
                   }
                 }
+              }
+
+              // Coach (optionnel — une erreur ici ne doit pas empêcher le debrief)
+              try {
                 if (typeof ecIaCoach === 'function') {
                   analyse.coach = ecIaCoach(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
                 }
               } catch (e) {
                 console.error('Erreur coach (ignorée):', e);
+              }
+
+              // Analyse complète (tactique + stratégique + variante) — optionnel aussi
+              try {
+                if (typeof ecIaAnalyseComplete === 'function') {
+                  analyse.complete = ecIaAnalyseComplete(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
+                }
+              } catch (e) {
+                console.error('Erreur analyse complète (ignorée):', e);
               }
             } catch (e) {
               console.error('Erreur analyse (note de base conservée):', e);
@@ -721,7 +733,10 @@ function ecAfficheDebrief(analyse) {
   
   // Stocker le coach pour le bouton Infos
   COACH_ACTUEL = analyse.coach || null;
-  
+
+  // Stocker l'analyse complète (tactique + stratégique + variante) pour le bouton Infos
+  ANALYSE_COMPLETE = analyse.complete || null;
+
   // Stocker l'analyse détaillée pour le bouton Infos (fallback si pas de coach)
   if (PILE.length > 0) {
     var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
@@ -743,7 +758,36 @@ function ecAfficheDebrief(analyse) {
 function ecAfficheInfos() {
   var contenu = $('#ecInfosContenu');
   contenu.innerHTML = '';
-  
+
+  // --- ANALYSE COMPLETE : les trois angles (tactique, stratégique, variante) ---
+  if (ANALYSE_COMPLETE) {
+    var ac = ANALYSE_COMPLETE;
+
+    // 1. Tactique — le POURQUOI immédiat
+    if (ac.tactique) {
+      var tactiqueSection = document.createElement('div');
+      tactiqueSection.className = 'section coach-tactique';
+      tactiqueSection.innerHTML = '<h3>⚔️ Tactique</h3><p>' + ac.tactique + '</p>';
+      contenu.appendChild(tactiqueSection);
+    }
+
+    // 2. Stratégique — le PLAN
+    if (ac.strategique) {
+      var stratSection = document.createElement('div');
+      stratSection.className = 'section coach-strategique';
+      stratSection.innerHTML = '<h3>🧭 Stratégie</h3><p>' + ac.strategique + '</p>';
+      contenu.appendChild(stratSection);
+    }
+
+    // 3. Variante — le « et si » sur 2-3 coups
+    if (ac.variante) {
+      var varianteSection = document.createElement('div');
+      varianteSection.className = 'section coach-variante';
+      varianteSection.innerHTML = '<h3>🔀 Variante</h3><p>' + ac.variante + '</p>';
+      contenu.appendChild(varianteSection);
+    }
+  }
+
   // Si on a un commentaire de coach, l'afficher
   if (COACH_ACTUEL) {
     var c = COACH_ACTUEL;
