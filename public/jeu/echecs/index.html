@@ -266,6 +266,22 @@ var EC_DEBORD = EC_ECHELLE - 0.5;
 var EC_NOMS = { blanc: 'Joueur 1 — blancs', noir: 'Joueur 2 — noirs' };
 var EC_MEM = 'pd_echecs';
 
+/* CONSTANTES POUR LE DEBRIEF - définies ici pour éviter les problèmes de scope */
+var EC_IA_MOTS = {
+  meilleur: 'le meilleur coup', excellent: 'excellent', bon: 'bon',
+  imprecision: 'imprécision', erreur: 'erreur', gaffe: 'gaffe',
+};
+
+/* FONCTION POUR LE DEBRIEF - définie ici au cas où ia.js ne serait pas accessible */
+function ecIaClasseLocal(perte, memeCoup) {
+  if (memeCoup) return 'meilleur';
+  if (perte < 20) return 'excellent';
+  if (perte < 50) return 'bon';
+  if (perte < 120) return 'imprecision';
+  if (perte < 300) return 'erreur';
+  return 'gaffe';
+}
+
 /* NOUVEAU : MODE IA */
 var MODE_IA = false;  // true = mode contre l'ordinateur
 var IA_COULEUR = 'noir';  // l'IA joue toujours les noirs
@@ -509,6 +525,13 @@ function ecIaJoue() {
   
   // On utilise setTimeout pour ne pas bloquer l'UI
   setTimeout(function() {
+    // Vérifier que les fonctions IA sont disponibles
+    if (typeof ecIaCoup !== 'function') {
+      console.error('ecIaCoup non disponible');
+      ANALYSE_EN_COURS = false;
+      return;
+    }
+    
     // Analyse de la position pour trouver le meilleur coup
     var resultat = ecIaCoup(ETAT, 700, false, 4);  // 700ms, profondeur max 4
     
@@ -520,7 +543,7 @@ function ecIaJoue() {
         var dernierCoupHumain = NOTES[NOTES.length - 1];
         var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
         
-        if (etatAvantCoupHumain) {
+        if (etatAvantCoupHumain && typeof ecIaAnalyse === 'function') {
           // Analyser la position avant le coup humain
           var analyseAvant = ecIaAnalyse(etatAvantCoupHumain, 300);
           // Analyser la position après le coup humain (qui est ETAT avant le coup IA)
@@ -528,7 +551,7 @@ function ecIaJoue() {
           
           // Calculer la perte (du point de vue des blancs, qui ont joué)
           var perte = analyseAvant.score - analyseApres.score;
-          var classe = ecIaClasse(perte, false);
+          var classe = (typeof ecIaClasse === 'function' ? ecIaClasse(perte, false) : ecIaClasseLocal(perte, false));
           var meilleurCoup = analyseAvant.coup;
           
           // Stocker pour le debrief
@@ -587,8 +610,9 @@ function ecAfficheDebrief(analyse) {
   var suggestions = $('#ecDebriefSuggestions');
   
   // Configurer la pastille de note
-  note.className = 'pastille ' + analyse.classe;
-  note.textContent = EC_IA_MOTS[analyse.classe] || analyse.classe;
+  var classe = analyse.classe || 'bon';
+  note.className = 'pastille ' + classe;
+  note.textContent = EC_IA_MOTS[classe] || classe;
   
   // Texte de la note
   var perteTexte = '';
