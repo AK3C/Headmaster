@@ -249,6 +249,7 @@ body{display:flex;flex-direction:column;
   <span class="sp"></span>
   <span class="prises" id="ecBasPrises"></span>
   <button id="ecAnnule" title="reprendre le dernier coup">annuler</button>
+  <button id="ecRecharge" title="recharger la partie (débloque l'IA)">🔄</button>
   <button id="ecNeuf" title="nouvelle partie">recommencer</button>
 </div>
 
@@ -559,79 +560,97 @@ function ecApplique(c) {
 function ecIaJoue() {
   if (ANALYSE_EN_COURS) return;
   ANALYSE_EN_COURS = true;
-  
+
   // On affiche "IA réfléchit..."
   ecDessine();
-  
+
+  // WATCHDOG : si l'IA ne joue pas en 8 s, on débloque (évite le blocage
+  // permanent sur « IA réfléchit... » si une erreur a interrompu le calcul)
+  var watchdog = setTimeout(function () {
+    if (ANALYSE_EN_COURS) {
+      console.error('IA bloquée — déblocage automatique');
+      ANALYSE_EN_COURS = false;
+      ecDessine();
+    }
+  }, 8000);
+
   // On utilise setTimeout pour ne pas bloquer l'UI
   setTimeout(function() {
-    // Vérifier que les fonctions IA sont disponibles
-    if (typeof ecIaCoup !== 'function') {
-      console.error('ecIaCoup non disponible');
-      ANALYSE_EN_COURS = false;
-      return;
-    }
-    
-    // Analyse de la position pour trouver le meilleur coup
-    var resultat = ecIaCoup(ETAT, 700, false, 4);  // 700ms, profondeur max 4
-    
-    if (resultat.coup && ISSUE === 'jeu' && ETAT.trait === 'noir') {
-      // L'IA a trouvé un coup - on l'applique
-      
-      // D'abord, on analyse le coup humain precedent pour le debrief
-      if (NOTES.length > 0) {
-        var dernierCoupHumain = NOTES[NOTES.length - 1];
-        var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
-        
-        if (etatAvantCoupHumain && typeof ecIaAnalyse === 'function') {
-          // Analyser la position avant le coup humain
-          var analyseAvant = ecIaAnalyse(etatAvantCoupHumain, 300);
-          // Analyser la position après le coup humain (qui est ETAT avant le coup IA)
-          var analyseApres = ecIaAnalyse(ETAT, 300);
-          
-          // Calculer la perte (du point de vue des blancs, qui ont joué)
-          var perte = analyseAvant.score - analyseApres.score;
-          var classe = (typeof ecIaClasse === 'function' ? ecIaClasse(perte, false) : ecIaClasseLocal(perte, false));
-          var meilleurCoup = analyseAvant.coup;
-          
-          // NOUVEAU : Générer le commentaire du coach
-          var coach = null;
-          if (typeof ecIaCoach === 'function') {
-            // Trouver le coup joué (dernier coup dans PILE)
-            var coupJoue = null;
-            if (PILE.length > 0) {
-              var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
-              // Le coup joué est la différence entre etatAvant et ETAT
-              // On peut le retrouver en cherchant dans les coups légaux
-              var coupsLegaux = ecCoups(etatAvant);
-              for (var ci = 0; ci < coupsLegaux.length; ci++) {
-                var etatTest = ecJoue(etatAvant, coupsLegaux[ci]);
-                if (ecCle(etatTest) === ecCle(ETAT)) {
-                  coupJoue = coupsLegaux[ci];
-                  break;
-                }
-              }
-            }
-            coach = ecIaCoach(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
-          }
-          
-          // Stocker pour le debrief
-          HISTO_ANALYSE.push({
-            coup: dernierCoupHumain,
-            score: analyseApres.score,
-            meilleur: meilleurCoup ? ecNotation(etatAvantCoupHumain, meilleurCoup) : null,
-            classe: classe,
-            perte: perte,
-            coach: coach  // NOUVEAU : le commentaire du coach
-          });
-        }
+    try {
+      // Vérifier que les fonctions IA sont disponibles
+      if (typeof ecIaCoup !== 'function') {
+        console.error('ecIaCoup non disponible');
+        return;
       }
-      
-      // Appliquer le coup de l'IA
-      ecAppliqueIA(resultat.coup);
+
+      // Analyse de la position pour trouver le meilleur coup
+      var resultat = ecIaCoup(ETAT, 700, false, 4);  // 700ms, profondeur max 4
+
+      if (resultat && resultat.coup && ISSUE === 'jeu' && ETAT.trait === 'noir') {
+        // L'IA a trouvé un coup - on l'applique
+
+        // D'abord, on analyse le coup humain precedent pour le debrief.
+        // Cette analyse peut échouer (coach, notation...) : on ne veut PAS
+        // que ça empêche l'IA de jouer — d'où le try/catch.
+        try {
+          if (NOTES.length > 0) {
+            var dernierCoupHumain = NOTES[NOTES.length - 1];
+            var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
+
+            if (etatAvantCoupHumain && typeof ecIaAnalyse === 'function') {
+              // Analyser la position avant le coup humain
+              var analyseAvant = ecIaAnalyse(etatAvantCoupHumain, 300);
+              // Analyser la position après le coup humain (qui est ETAT avant le coup IA)
+              var analyseApres = ecIaAnalyse(ETAT, 300);
+
+              // Calculer la perte (du point de vue des blancs, qui ont joué)
+              var perte = analyseAvant.score - analyseApres.score;
+              var classe = (typeof ecIaClasse === 'function' ? ecIaClasse(perte, false) : ecIaClasseLocal(perte, false));
+              var meilleurCoup = analyseAvant.coup;
+
+              // Générer le commentaire du coach
+              var coach = null;
+              if (typeof ecIaCoach === 'function') {
+                // Trouver le coup joué (dernier coup dans PILE)
+                var coupJoue = null;
+                if (PILE.length > 0) {
+                  var etatAvant = ecLitFen(PILE[PILE.length - 1].fen);
+                  var coupsLegaux = ecCoups(etatAvant);
+                  for (var ci = 0; ci < coupsLegaux.length; ci++) {
+                    var etatTest = ecJoue(etatAvant, coupsLegaux[ci]);
+                    if (ecCle(etatTest) === ecCle(ETAT)) {
+                      coupJoue = coupsLegaux[ci];
+                      break;
+                    }
+                  }
+                }
+                coach = ecIaCoach(etatAvantCoupHumain, coupJoue, meilleurCoup, perte, 'blanc');
+              }
+
+              // Stocker pour le debrief
+              HISTO_ANALYSE.push({
+                coup: dernierCoupHumain,
+                score: analyseApres.score,
+                meilleur: meilleurCoup ? ecNotation(etatAvantCoupHumain, meilleurCoup) : null,
+                classe: classe,
+                perte: perte,
+                coach: coach
+              });
+            }
+          }
+        } catch (e) {
+          console.error('Erreur analyse debrief (ignorée):', e);
+        }
+
+        // Appliquer le coup de l'IA — toujours, même si l'analyse a échoué
+        ecAppliqueIA(resultat.coup);
+      }
+    } catch (e) {
+      console.error('Erreur IA:', e);
+    } finally {
+      clearTimeout(watchdog);
+      ANALYSE_EN_COURS = false;
     }
-    
-    ANALYSE_EN_COURS = false;
   }, 10);
 }
 
@@ -923,6 +942,7 @@ function ecNeuf() {
   PRISES = { blanc: [], noir: [] };
   SEL = null; DESTS = []; DERNIER = null; ATTENTE = null; ISSUE = 'jeu';
   HISTO_ANALYSE = [];
+  ANALYSE_EN_COURS = false;   // débloque l'IA si elle était coincée
   ecVoile(false);
   ecDessine();
   ecGarde();
@@ -970,6 +990,10 @@ $('#ecAnnule').onclick = ecAnnule;
 $('#ecNeuf').onclick = function () {
   if (!NOTES.length || confirm('Abandonner la partie en cours ?')) ecNeuf();
 };
+/* RECHARGER — débloque l'IA si elle est coincée (ANALYSE_EN_COURS bloque),
+   sans confirmation : c'est le bouton de secours quand « IA réfléchit... »
+   ne bouge plus. */
+$('#ecRecharge').onclick = function () { ecNeuf(); };
 
 /* NOUVEAU : GESTION DU MENU DE MODE */
 $('#ecMode1v1').onclick = function() {
