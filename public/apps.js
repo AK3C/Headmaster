@@ -102,7 +102,13 @@
   if (!DANS_CADRE) {
     window.addEventListener('message', function (e) {
       var d = e && e.data;
-      if (!d || d.pd !== 'arc' || typeof d.to !== 'string') return;
+      if (!d) return;
+      // l'arc s'ouvre dans un cadre : l'arcade (z-index 30) passerait par-dessus
+      // l'iframe (z-index 20) et cacherait la roulette — on la passe SOUS l'iframe
+      // le temps du geste, sans la fermer (le jeu continue de tourner)
+      if (d.pd === 'arcOuvre') { if (window.arcadeSous) window.arcadeSous(); return; }
+      if (d.pd === 'arcFerme') { if (window.arcadeDessus) window.arcadeDessus(); return; }
+      if (d.pd !== 'arc' || typeof d.to !== 'string') return;
       appliqueIci(d.to);
     });
   }
@@ -278,6 +284,10 @@
         if (!ETAT || !ETAT.ouvert) racine.classList.remove('la');
       }, 200);
     }
+    // on rend l'arcade a la page mere (elle l'avait repliee pour nous laisser voir)
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'arcFerme' }, '*'); } catch (e) {}
+    }
     nosel(false);
     ETAT = null;
   }
@@ -295,6 +305,13 @@
     montre(cur, cur, ETAT.x0, ETAT.y0);
     racine.classList.add('la');
     setTimeout(function () { if (ETAT && ETAT.ouvert) racine.classList.add('on'); }, 0);
+    // DANS UN CADRE, l'arc vit dans l'iframe : la page mere ne le voit pas, et
+    // l'arcade (z-index 30) passerait PAR-DESSUS l'iframe (z-index 20) — la
+    // roulette serait cachee derriere la console. On previent la page mere :
+    // elle replie l'arcade le temps du geste.
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'arcOuvre' }, '*'); } catch (e) {}
+    }
     // ceinture et bretelles : si une selection a tout de meme eu lieu (la regle CSS
     // n'annule pas celle qui est deja faite), on la defait en ouvrant
     try {

@@ -7754,6 +7754,8 @@ function showHome(on) {
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
   if (on) fermeNotes();
+  // L'arcade reste ouverte : c'est le geste de l'arc (arcOuvre/arcFerme dans
+  // apps.js) qui la passe sous l'iframe le temps de la roulette.
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -8655,6 +8657,22 @@ function arcMontre(on) {
   arcGarde(ARCADE_ON && !ARCADE_MIN);
   arcPose();
   renderWs();                 // la vignette s'allume, ou s'eteint
+}
+
+/**
+ * Passer l'arcade SOUS les univers (z-index 20) — le temps de la roulette, qui vit
+ * dans un iframe et serait sinon cachee derriere la console (z-index 30).
+ * L'arcade N'EST PAS fermee : le jeu continue de tourner, l'IA continue de jouer.
+ */
+function arcadeSous() {
+  const el = $('#arcade');
+  if (el) el.style.zIndex = '10';
+}
+
+/** Remettre l'arcade au-dessus des univers (son z-index normal). */
+function arcadeDessus() {
+  const el = $('#arcade');
+  if (el) el.style.zIndex = '';
 }
 
 /** `j` : prendre le clavier, ou le rendre — et l'ouvrir si elle etait fermee, sinon la
