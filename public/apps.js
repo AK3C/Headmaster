@@ -33,7 +33,11 @@
   var TENUE = 700;     // l'appui qui ouvre l'arc
   var BOUGE = 14;      // au-dela, avant l'ouverture, ce n'etait pas un appui tenu
   var PAS = 52;        // un cran = 52 px de glissement vertical
-  var RAYON = 172;     // le rayon du demi-cercle
+  /* Le rayon du demi-cercle s'adapte au nombre d'univers : avec 5 apps, l'ecart
+     entre la premiere et la derniere vaut 4 x 52 = 208 px — un rayon fixe de 172
+     cachait l'agenda quand on etait sur home (et inversement). On prend le max
+     entre le rayon historique et ce que le nombre d'apps exige, plus une marge. */
+  var RAYON = Math.max(172, (APPS.length - 1) * PAS + 30);
   var GRACE = 20;      // tolerance avant que « vers le centre » compte comme une sortie
 
   /* QUEL UNIVERS SOMMES-NOUS ? Le document qui recoit le doigt le dit tout seul : un
