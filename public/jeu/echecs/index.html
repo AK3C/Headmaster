@@ -241,7 +241,6 @@ body{display:flex;flex-direction:column;
   </div>
   <div class="suggestions" id="ecDebriefSuggestions"></div>
   <div class="actions">
-    <button id="ecDebriefOk">OK</button>
     <button id="ecDebriefAnnuler">← revenir en arrière</button>
   </div>
 </div>
@@ -285,7 +284,6 @@ function ecIaClasseLocal(perte, memeCoup) {
 /* NOUVEAU : MODE IA */
 var MODE_IA = false;  // true = mode contre l'ordinateur
 var IA_COULEUR = 'noir';  // l'IA joue toujours les noirs
-var DEBRIEF_EN_COURS = false;  // un debrief est affiche
 var ANALYSE_EN_COURS = false;  // l'IA est en train de reflechir
 
 var ETAT = ecDepart();     // la position courante
@@ -459,7 +457,7 @@ function ecPrises(camp, dans) {
 /* ---------------------------------------------------------------- jouer */
 
 function ecTape(i) {
-  if (ISSUE !== 'jeu' || ATTENTE || DEBRIEF_EN_COURS) return;
+  if (ISSUE !== 'jeu' || ATTENTE) return;
   
   // EN MODE IA, SI CE N'EST PAS LE TOUR DES BLANCS, ON NE JOUE PAS
   if (MODE_IA && ETAT.trait === 'noir') return;
@@ -603,8 +601,7 @@ function ecAppliqueIA(c) {
 
 /* NOUVEAU : AFFICHER LE DEBRIEF POUR UN COUP */
 function ecAfficheDebrief(analyse) {
-  DEBRIEF_EN_COURS = true;
-  
+  // Le debrief ne bloque plus le jeu - il s'affiche et se ferme automatiquement
   var note = $('#ecDebriefNote');
   var noteTexte = $('#ecDebriefNoteTexte');
   var suggestions = $('#ecDebriefSuggestions');
@@ -632,13 +629,16 @@ function ecAfficheDebrief(analyse) {
   
   // Afficher le debrief
   $('#ecDebrief').classList.add('on');
+  
+  // Fermer automatiquement après 4 secondes
+  setTimeout(function() {
+    $('#ecDebrief').classList.remove('on');
+  }, 4000);
 }
 
 /* NOUVEAU : DEBRIEF FINAL A LA FIN DE LA PARTIE */
 function ecDebriefFinal() {
   if (HISTO_ANALYSE.length === 0) return;
-  
-  DEBRIEF_EN_COURS = true;
   
   var note = $('#ecDebriefNote');
   var noteTexte = $('#ecDebriefNoteTexte');
@@ -666,15 +666,9 @@ function ecDebriefFinal() {
   $('#ecDebrief').classList.add('on');
 }
 
-/* NOUVEAU : FERMER LE DEBRIEF */
-function ecFermerDebrief() {
-  DEBRIEF_EN_COURS = false;
-  $('#ecDebrief').classList.remove('on');
-}
-
 /* NOUVEAU : REVENIR EN ARRIERE D'UN COUP */
 function ecDebriefAnnuler() {
-  ecFermerDebrief();
+  $('#ecDebrief').classList.remove('on');
   ecAnnule();
   
   // Retirer la dernière analyse
@@ -834,13 +828,11 @@ $('#ecModeIA').onclick = function() {
 };
 
 /* NOUVEAU : BOUTONS DU DEBRIEF */
-$('#ecDebriefOk').onclick = ecFermerDebrief;
 $('#ecDebriefAnnuler').onclick = ecDebriefAnnuler;
 
 document.addEventListener('keydown', function (ev) {
   if (ev.key === 'Escape') {
     if ($('#ecVoile').classList.contains('on') && ATTENTE) { ecVoile(false); ATTENTE = null; return; }
-    if (DEBRIEF_EN_COURS) { ecFermerDebrief(); return; }
     SEL = null; DESTS = []; ecDessine();
   }
   if (ev.key === 'u' || ev.key === 'z') ecAnnule();
