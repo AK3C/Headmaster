@@ -1131,7 +1131,7 @@ async function jeuEtroit(PROJET) {
        fois. On ne tape PAS `cd` pour ca — une ligne de plus dans le deroule a chaque
        ouverture, et il faudrait que le terminal soit libre. */
     {
-      const ou = async () => ((await (await fetch('/api/shell')).json()).cwd || '');
+      const ou = async () => ((await (await fetch('/api/shell?sh=' + TERM_CUR)).json()).cwd || '');
       await termVaAuProjet();
       dis('le terminal de l atelier part du dossier du projet', await ou(),
         (await ou()) === PROJET);
@@ -1151,6 +1151,58 @@ async function jeuEtroit(PROJET) {
       await jusqua(async () => (await ou()) === PROJET, 8000);
       dis('... sorti du projet, il y revient en s ouvrant', await ou(),
         (await ou()) === PROJET);
+    }
+
+    /* ---------- PLUSIEURS TERMINAUX ----------
+       C'est la raison d'etre du changement : on compilait dans l'un pendant qu'un
+       `npm run dev` tenait l'autre, et le terminal unique rendait 409. Quatre choses
+       se verifient ici et nulle part ailleurs — l'ordre des onglets (GIT reste le
+       DERNIER), le fait que deux commandes tournent VRAIMENT en meme temps, le journal
+       qui suit son onglet, et le « × » qui n'existe que la ou il a un sens. */
+    {
+      const onglets = () => [...document.querySelectorAll('#bot .h b')]
+        .map((e) => e.textContent.trim()).join(' | ');
+      dis('au depart, un seul terminal et GIT en dernier', onglets(),
+        onglets() === 'TERMINAL | GIT');
+      dis('... et le terminal de l app ne se ferme pas',
+        document.getElementById('tFermeT').style.display === 'none' ? 'pas de ×' : 'un × propose',
+        document.getElementById('tFermeT').style.display === 'none');
+
+      document.getElementById('tPlus').click();
+      await jusqua(() => TERMS.length === 2, 8000);
+      dis('« + » ouvre un terminal de plus, GIT reste au bout', onglets(),
+        onglets() === 'TERMINAL | TERMINAL | GIT');
+      dis('... et c est le neuf qu on regarde', 'cur=' + TERM_CUR, TERM_CUR === '2');
+
+      /* DEUX COMMANDES EN MEME TEMPS. On lance un `sleep` ici, et on demande au
+         terminal d'a cote de travailler pendant ce temps : avant, il repondait 409. */
+      termLance('sleep 1; echo DE""UX');
+      await jusqua(() => /sleep 1/.test(document.getElementById('termOut').textContent), 8000);
+      const r = await fetch('/api/shell', { method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cmd: 'echo U""N', sh: '1' }) });
+      dis('un second terminal travaille pendant que le premier tourne',
+        'reponse ' + r.status, r.status === 200);
+
+      await jusqua(() => /DEUX/.test(document.getElementById('termOut').textContent), 9000);
+      dis('... et chacun garde SA sortie',
+        /DEUX/.test(document.getElementById('termOut').textContent) ? 'DEUX ici' : 'rien',
+        /DEUX/.test(document.getElementById('termOut').textContent)
+          && !/UN\b/.test(document.getElementById('termOut').textContent));
+
+      await termVa('1');
+      await jusqua(() => /UN/.test(document.getElementById('termOut').textContent), 9000);
+      dis('changer d onglet rejoue le journal de CELUI-LA',
+        document.getElementById('termOut').textContent.trim().split('\n').pop(),
+        /UN/.test(document.getElementById('termOut').textContent)
+          && !/DEUX/.test(document.getElementById('termOut').textContent));
+
+      await termVa('2');
+      document.getElementById('tFermeT').click();
+      await jusqua(() => TERMS.length === 1, 8000);
+      dis('le « × » ferme ce terminal-la, et rend le precedent',
+        onglets() + ' cur=' + TERM_CUR,
+        onglets() === 'TERMINAL | GIT' && TERM_CUR === '1');
     }
 
     /* ---------- le terminal ---------- */

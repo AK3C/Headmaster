@@ -174,6 +174,41 @@ de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html
   servi sous `/page/`, l'attente du chargement du cadre, la partie en cours qu'on ne
   chasse pas — est dans [`docs/arcade.md`](arcade.md).
 
+- **PLUSIEURS TERMINAUX DANS L'ATELIER** (17 octobre 2026). Il n'y en avait qu'UN pour
+  tout le serveur : lancer `npm run dev` et vouloir compiler a cote rendait
+  « 409 — une commande tourne deja », et il fallait couper le serveur pour taper une
+  ligne. Le bandeau du bas porte donc N onglets `TERMINAL`, puis **GIT en dernier** —
+  ce n'est pas un terminal, c'est un autre panneau dans le meme cadre —, un **+** qui
+  en ouvre un, et un **×** qui ferme celui qu'on regarde. Cinq points :
+  - **LE SERVEUR TIENT LA TABLE** (`shells`, `shellDe`, `shellNeuf`), la page ne fait
+    que la lire (`GET /api/shells`). Chaque requete dit duquel elle parle (`sh`), et
+    **un id inconnu rend 404** au lieu d'ouvrir un shell : sinon une page rechargee,
+    qui redemande ses vieux onglets, ressusciterait des terminaux vides a chaque fois.
+    Un terminal perdu dans un redemarrage du serveur doit disparaitre de la barre, pas
+    y rester comme une coquille ;
+  - **LE PREMIER (`1`) EST CELUI DE L'APP**, la touche `t`. Il ne se ferme pas — cette
+    fenetre-la n'a pas d'onglets et ne saurait pas se rabattre ailleurs —, et le `×`
+    n'apparait donc que sur les autres. C'est aussi pour cela que l'atelier le PARTAGE
+    plutot que d'en ouvrir un a lui : ce qu'on lance ici se relit la-bas, comme avant ;
+  - **CHAQUE MESSAGE PORTE SON TERMINAL** (`shellSay(sh, …)` pose `sh` dans l'evenement
+    SSE). Sans cette marque, la sortie d'un `make` lance dans l'atelier s'ecrivait dans
+    la fenetre de l'app au milieu d'une autre commande — d'ou le filtre en tete de
+    `termEvent` (`index.html`) ;
+  - **UN SEUL `#termOut` POUR TOUS.** Changer d'onglet le vide et rejoue le journal du
+    terminal choisi (le serveur en garde 400 messages). Garder un `<pre>` par terminal
+    demanderait de les tenir a jour tous ensemble, pour une sortie qu'on ne regarde que
+    pendant qu'elle defile. Corollaire : `termTire` jette ce qui revient d'un onglet
+    qu'on vient de quitter (`r.id !== TERM_CUR`) ;
+  - **FERMER TUE CE QUI TOURNE.** Le groupe de process part avec l'onglet : un onglet
+    ferme qui laisse un `npm run dev` derriere lui garde un port pris sans que rien ne
+    le dise. La pastille verte sur l'onglet dit lequel travaille — avec plusieurs
+    onglets portant le meme mot, c'est la seule chose qui les distingue.
+
+  Les controles sont dans `test/code-checks.html` (bloc « PLUSIEURS TERMINAUX ») : ils
+  verifient l'ordre des onglets, le `×` absent sur le principal, et surtout que **deux
+  commandes tournent VRAIMENT en meme temps** — c'est la seule raison d'etre du
+  changement, et un 409 la ferait disparaitre sans bruit.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

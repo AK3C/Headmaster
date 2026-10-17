@@ -399,6 +399,12 @@
   #bot .h b{font:700 9px/1 var(--mono);letter-spacing:.9px;color:#56657a;padding:10px 9px;
     cursor:pointer}
   #bot .h b.on{color:var(--txt);box-shadow:inset 0 -2px 0 var(--accent)}
+  /* UNE PASTILLE SUR L'ONGLET QUI TRAVAILLE. Avec plusieurs terminaux portant le meme
+     mot, c'est la seule chose qui distingue celui ou le `npm run dev` tourne de celui
+     qu'on vient d'ouvrir — et on la cherche sans la lire. */
+  #bot .h b i{display:inline-block;width:5px;height:5px;margin-left:5px;border-radius:50%;
+    background:var(--ok);vertical-align:1px}
+  #ongs{display:flex;align-items:center;gap:2px}
   #bot .h .x{margin-left:auto;display:flex;gap:7px;align-items:center}
   #bot .h .x i{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;
     color:#56657a;cursor:pointer}
@@ -741,9 +747,14 @@
       <div id="edBox"><div class="none">TAPE UN FICHIER DANS L'ARBRE</div></div>
       <section id="bot">
         <div class="h">
-          <b class="on" id="ongTerm">TERMINAL</b>
+          <!-- LES ONGLETS DES TERMINAUX, dessines par `termsDessine` : il y en a autant
+               qu'il y a de terminaux ouverts cote serveur. GIT reste le DERNIER — c'est
+               un onglet d'une autre nature, et les terminaux naissent avant lui. -->
+          <span id="ongs"></span>
           <b id="ongGit">GIT</b>
           <span class="x">
+            <i id="tPlus" title="un terminal de plus"></i>
+            <i id="tFermeT" title="fermer ce terminal"></i>
             <i id="tKill" title="arreter la commande"></i>
             <i id="tClear" title="vider"></i>
             <i id="tFold" class="chev" title="replier"></i>
@@ -886,10 +897,14 @@ const SVG = {
   up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   git: '<svg viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.4"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="9" r="2.4"/><path d="M7 8.4v7.2M17 11.4c0 3-3 3.6-10 4.2"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  croix: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 $('#rFiles').innerHTML = SVG.files;
 $('#rTerm').innerHTML = SVG.term;
 $('#rIa').innerHTML = SVG.spark;
+$('#tPlus').innerHTML = SVG.plus;
+$('#tFermeT').innerHTML = SVG.croix;
 $('#tKill').innerHTML = SVG.stop;
 $('#tClear').innerHTML = SVG.broom;
 $('#tFold').innerHTML = SVG.chev;
@@ -2911,18 +2926,114 @@ addEventListener('keydown', (e) => {
   }
 }, true);
 
-/* ================================================================= le terminal ===
- * Il s'appuie sur `/api/shell`, qui existe deja — et qui ne tient qu'UNE commande a la
- * fois pour tout le serveur : celle de l'atelier et celle du terminal de l'app sont la
- * meme. Un 409 le dit en clair plutot que de rester muet.
+/* ================================================================= les terminaux ===
+ * Il s'appuie sur `/api/shell`, qui existe deja. Un terminal ne tient qu'UNE commande a
+ * la fois — un 409 le dit en clair plutot que de rester muet —, mais IL Y EN A
+ * PLUSIEURS (17 octobre 2026) : on compilait dans l'un pendant qu'un `npm run dev`
+ * tenait l'autre, et il n'y en avait qu'un pour tout le monde.
+ *
+ * CE QU'IL FAUT SAVOIR AVANT D'Y TOUCHER :
+ *  — LE SERVEUR EST LA SEULE SOURCE. Les onglets sont dresses depuis `GET /api/shells`,
+ *    jamais depuis un souvenir du navigateur : un serveur redemarre a perdu ses
+ *    terminaux, et des onglets qui survivent a ce qu'ils designent ouvrent des 404 ;
+ *  — LE PREMIER ONGLET EST CELUI DE L'APP (`1`, la touche `t`). Il ne se ferme pas : la
+ *    fenetre de l'app n'a pas d'onglets et ne saurait pas se rabattre ailleurs. C'est
+ *    aussi pour cela que l'atelier le PARTAGE au lieu d'en ouvrir un a lui — ce qu'on
+ *    lance ici se relit la-bas, et c'etait deja le cas avant les onglets ;
+ *  — GIT RESTE LE DERNIER. Ce n'est pas un terminal, c'est un autre panneau dans le
+ *    meme cadre ; les terminaux naissent AVANT lui ;
+ *  — UN SEUL `#termOut` POUR TOUS. Changer d'onglet le vide et rejoue le journal du
+ *    terminal choisi (le serveur en garde 400 messages) : garder un `<pre>` par
+ *    terminal demanderait de les tenir a jour tous ensemble, pour une sortie qu'on ne
+ *    regarde que pendant qu'elle defile.
  *
  * Pas de second flux SSE : la page mere en tient un, et en ouvrir un deuxieme depuis un
- * iframe couterait une connexion permanente pour une sortie qu'on ne regarde que
- * pendant qu'elle defile. On interroge donc `GET /api/shell` tant qu'une commande
- * tourne, et une fois de plus a la fin.
+ * iframe couterait une connexion permanente. On interroge donc `GET /api/shell` tant
+ * qu'une commande tourne, et une fois de plus a la fin.
  */
 let TERM_T = null;
 let TERM_VU = 0;          // combien de messages du journal sont deja affiches
+let TERMS = [{ id: '1', running: false, principal: true }];
+let TERM_CUR = '1';       // l'onglet affiche
+
+try { TERM_CUR = localStorage.getItem('cd_term') || '1'; } catch {}
+
+/** La liste des terminaux, telle que le serveur la connait. Elle redresse l'onglet
+ *  courant : un terminal ferme ailleurs (ou perdu dans un redemarrage) ne doit pas
+ *  laisser un onglet qui ne designe rien. */
+async function termsTire() {
+  const r = await api('/api/shells').catch(() => null);
+  if (r && Array.isArray(r.shells) && r.shells.length) {
+    TERMS = r.shells.slice().sort((a, b) => Number(a.id) - Number(b.id));
+  }
+  if (!TERMS.some((t) => t.id === TERM_CUR)) termPose(TERMS[0].id);
+  termsDessine();
+  return TERMS;
+}
+
+function termPose(id) {
+  TERM_CUR = String(id);
+  try { localStorage.setItem('cd_term', TERM_CUR); } catch {}
+}
+
+/** Les onglets. GIT est dans la page, il reste donc a sa place : on ne dessine que ce
+ *  qui le precede. */
+function termsDessine() {
+  const box = $('#ongs');
+  if (!box) return;
+  const git = document.body.classList.contains('ongit');
+  box.textContent = '';
+  for (const t of TERMS) {
+    const b = document.createElement('b');
+    b.className = (!git && t.id === TERM_CUR) ? 'on' : '';
+    b.textContent = 'TERMINAL';
+    b.title = t.cwd || '';
+    b.dataset.sh = t.id;
+    if (t.running) b.appendChild(document.createElement('i'));
+    b.onclick = () => termVa(t.id);
+    box.appendChild(b);
+  }
+  // LE « × » NE S'AFFICHE QUE QUAND IL A UN SENS : sur GIT il n'y a rien a fermer, et
+  // le terminal de l'app ne se ferme pas. Un bouton grise qu'on tape sans effet se lit
+  // comme une panne.
+  const peut = !git && TERM_CUR !== '1';
+  $('#tFermeT').style.display = peut ? '' : 'none';
+}
+
+/** Changer d'onglet : on vide l'ecran et on rejoue le journal de celui-la. */
+async function termVa(id) {
+  if (document.body.classList.contains('ongit')) montreGit(false);
+  termPose(id);
+  $('#termOut').textContent = '';
+  TERM_VU = 0;
+  clearInterval(TERM_T); TERM_T = null;
+  termsDessine();
+  montreTerm(true);
+  const r = await termTire();
+  if (r && r.running) termSuit();
+  const i = $('#termCmd'); if (i) i.focus();
+}
+
+/** UN TERMINAL DE PLUS, ne dans le dossier du chantier ouvert. */
+async function termNeuf() {
+  const r = await post('/api/shell/new', { dir: ROOT || undefined })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  if (r.error) { montreTerm(true); termEcrit('✗ ' + esc(r.error) + '\n\n', 'err'); return; }
+  await termsTire();
+  await termVa(r.id);
+}
+
+/** FERMER CELUI-CI. Ce qui y tourne est tue avec lui : un onglet ferme qui laisse un
+ *  serveur derriere lui garde un port pris sans que rien ne le dise. */
+async function termFerme() {
+  if (TERM_CUR === '1') return;
+  const mort = TERM_CUR;
+  const i = TERMS.findIndex((t) => t.id === mort);
+  const r = await post('/api/shell/close', { sh: mort }).catch((e) => ({ error: String(e.message || e) }));
+  if (r && r.error) { termEcrit('✗ ' + esc(r.error) + '\n\n', 'err'); return; }
+  TERMS = TERMS.filter((t) => t.id !== mort);
+  await termVa((TERMS[Math.max(0, i - 1)] || TERMS[0] || { id: '1' }).id);
+}
 
 function montreTerm(on) {
   document.body.classList.toggle('sansterm', !on);
@@ -2948,11 +3059,11 @@ async function termVaAuProjet(siDehors) {
   // `siDehors` : on ne ramene au projet que si l'on en etait SORTI. Ouvrir le terminal
   // ne doit pas defaire un `cd` qu'on vient de taper dans un sous-dossier.
   if (siDehors) {
-    const e = await api('/api/shell').catch(() => null);
+    const e = await api('/api/shell?sh=' + encodeURIComponent(TERM_CUR)).catch(() => null);
     const ou = (e && e.cwd) || '';
     if (ou === ROOT || ou.startsWith(ROOT.replace(/\/+$/, '') + '/')) return;
   }
-  const r = await post('/api/shell/cd', { dir: ROOT }).catch(() => null);
+  const r = await post('/api/shell/cd', { dir: ROOT, sh: TERM_CUR }).catch(() => null);
   if (r && r.cwd) { const i = $('#termIn'); if (i) i.title = r.cwd; }
 }
 
@@ -2987,7 +3098,10 @@ function termMessage(m) {
 
 async function termTire() {
   let r;
-  try { r = await api('/api/shell'); } catch { return; }
+  try { r = await api('/api/shell?sh=' + encodeURIComponent(TERM_CUR)); } catch { return; }
+  // la sortie arrivee entre-temps appartient a l'onglet qu'on a demande : si l'on a
+  // change d'onglet pendant l'aller-retour, elle n'a plus rien a faire a l'ecran
+  if (r.id && r.id !== TERM_CUR) return r;
   const log = r.log || [];
   // Le journal est garde par le SERVEUR (400 derniers messages) : on n'affiche que ce
   // qu'on n'a pas encore vu. Le relire en entier a chaque tour ferait clignoter la
@@ -2998,6 +3112,8 @@ async function termTire() {
   const ps = $('#termIn .ps');
   if (ps) ps.textContent = r.running ? '●' : '$';
   if (r.cwd) $('#termIn').title = r.cwd;
+  const t = TERMS.find((x) => x.id === TERM_CUR);
+  if (t && !!t.running !== !!r.running) { t.running = !!r.running; termsDessine(); }
   if (!r.running) { clearInterval(TERM_T); TERM_T = null; }
   return r;
 }
@@ -3010,7 +3126,7 @@ function termSuit() {
 async function termLance(cmd) {
   if (!cmd) return;
   montreTerm(true);
-  const r = await post('/api/shell', { cmd }).catch((e) => ({ error: String((e && e.message) || e) }));
+  const r = await post('/api/shell', { cmd, sh: TERM_CUR }).catch((e) => ({ error: String((e && e.message) || e) }));
   if (r.error) {
     // 409 : une commande tourne deja, ici ou dans le terminal de l'app
     termEcrit('✗ ' + esc(r.error) + '\n\n', 'err');
@@ -3378,11 +3494,12 @@ $('#rIa').onclick = () => montreIa(document.body.classList.contains('sansia'));
 $('#rFiles').onclick = () => montreArbre(document.body.classList.contains('sansarbre'));
 $('#rTerm').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
 $('#tFold').onclick = () => montreTerm(document.body.classList.contains('sansterm'));
-$('#ongTerm').onclick = () => montreGit(false);
 $('#ongGit').onclick = () => montreGit(true);
+$('#tPlus').onclick = termNeuf;
+$('#tFermeT').onclick = termFerme;
 $('#tClear').onclick = () => { $('#termOut').textContent = ''; };
 $('#tKill').onclick = async () => {
-  await post('/api/shell/kill', {}).catch(() => null);
+  await post('/api/shell/kill', { sh: TERM_CUR }).catch(() => null);
   termTire();
 };
 $('#termCmd').addEventListener('keydown', (e) => {
@@ -3679,7 +3796,9 @@ let GIT = null;
 function montreGit(on) {
   document.body.classList.toggle('ongit', !!on);
   $('#ongGit').classList.toggle('on', !!on);
-  $('#ongTerm').classList.toggle('on', !on);
+  // les onglets terminaux se redessinent : c'est la que se decide lequel porte le
+  // liseré, et si le « × » a encore un sens
+  termsDessine();
   if (on) { montreTerm(true); gitTire(true); }
 }
 
@@ -4380,7 +4499,10 @@ montreTerm(false);
 montreArbre(!etroit());
 montreIa(!etroit(), true);      // `true` : ouvert d'office, donc sans prendre le clavier
 renderTabs();
-termTire();
+// LES ONGLETS AVANT LA SONDE : `termTire` ecrit dans celui qui est a l'ecran, et c'est
+// la liste du serveur qui dit s'il existe encore (un terminal perdu dans un
+// redemarrage laisserait sinon un onglet qui ne designe rien).
+termsTire().then(() => termTire());
 
 /* ---------- la bibliotheque, et les boutons qui la servent ---------- */
 $('#titre').onclick = () => montreChantiers();

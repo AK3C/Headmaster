@@ -2219,12 +2219,50 @@ function chartSweep() {
   }
 }
 setInterval(chartSweep, 2000).unref();
-// Le terminal de l'interface : une seule commande a la fois, un dossier courant qui
-// survit d'une commande a l'autre (sans quoi `cd` ne voudrait rien dire), et le
-// deroule des commandes passees — fermer la fenetre ne doit rien effacer, et une page
-// rechargee doit retrouver ce qui s'est dit.
-const shell = { proc: null, cwd: DEFAULT_CWD, log: [] };
+/* LES TERMINAUX. Un terminal = une commande a la fois, un dossier courant qui survit
+ * d'une commande a l'autre (sans quoi `cd` ne voudrait rien dire), et le deroule des
+ * commandes passees — fermer la fenetre ne doit rien effacer, et une page rechargee
+ * doit retrouver ce qui s'est dit.
+ *
+ * IL Y EN A PLUSIEURS (17 octobre 2026), et c'est le seul changement : on compilait
+ * dans l'un pendant qu'un `npm run dev` tenait l'autre, et le terminal unique rendait
+ * `409 — une commande tourne deja`. Le serveur en tient donc une TABLE, et chaque
+ * requete dit duquel elle parle (`sh`).
+ *
+ * DEUX REGLES QUI NE SE DEVINENT PAS :
+ *  — `1` EXISTE TOUJOURS et ne se ferme pas. C'est celui de l'app (la touche `t`), qui
+ *    n'a pas d'onglets et ne sait pas en choisir un : sans `sh`, c'est lui qu'on
+ *    sert, et tout ce qui a ete ecrit avant les onglets continue de marcher ;
+ *  — ON NE CREE PAS UN TERMINAL EN LE DEMANDANT. Un id inconnu rend 404 plutot que
+ *    d'ouvrir un shell : sinon une page rechargee, qui redemande ses vieux onglets,
+ *    ressusciterait des terminaux vides a chaque fois. C'est `/api/shell/new` qui
+ *    cree, et `GET /api/shells` qui dit ce qui existe vraiment.
+ */
+const SHELL_DEFAUT = '1';
+const shells = new Map([[SHELL_DEFAUT, { id: SHELL_DEFAUT, proc: null, cwd: DEFAULT_CWD, log: [] }]]);
 const SHELL_LOG_MAX = 400;      // messages gardes : de quoi relire, pas de quoi enfler
+
+/** Le terminal designe par une requete. `null` si l'id ne correspond a rien — et c'est
+ *  une reponse, pas un accident : voir la regle ci-dessus. */
+function shellDe(id) {
+  const k = String(id == null || id === '' ? SHELL_DEFAUT : id);
+  return shells.get(k) || null;
+}
+
+/** Un terminal de plus. L'id est un numero libre : les onglets se lisent de gauche a
+ *  droite, un identifiant au hasard ne dirait rien a personne. */
+function shellNeuf(dir) {
+  let n = 2;
+  while (shells.has(String(n))) n++;
+  const s = { id: String(n), proc: null, cwd: dir || DEFAULT_CWD, log: [] };
+  shells.set(s.id, s);
+  return s;
+}
+
+/** Ce qu'un terminal montre de lui-meme dans la liste des onglets. */
+function shellVu(s) {
+  return { id: s.id, cwd: s.cwd, running: !!s.proc, principal: s.id === SHELL_DEFAUT };
+}
 
 /**
  * Un `ls` nu ne dit pas ce qui est un dossier : la page ne peut donc ni les remonter en
@@ -2315,11 +2353,14 @@ function shellOptions(cmd, dir) {
   return items;
 }
 
-/** Un message du terminal : garde pour qui rouvrira, et pousse a qui regarde. */
-function shellSay(msg) {
-  shell.log.push(msg);
-  if (shell.log.length > SHELL_LOG_MAX) shell.log.splice(0, shell.log.length - SHELL_LOG_MAX);
-  broadcast('shell', msg);
+/** Un message du terminal : garde pour qui rouvrira, et pousse a qui regarde.
+ *  LE MESSAGE PORTE SON TERMINAL (`sh`) : deux terminaux parlent dans le meme flux, et
+ *  sans cette marque la sortie d'un `make` s'ecrirait dans l'onglet d'a cote. */
+function shellSay(sh, msg) {
+  const m = { ...msg, sh: sh.id };
+  sh.log.push(m);
+  if (sh.log.length > SHELL_LOG_MAX) sh.log.splice(0, sh.log.length - SHELL_LOG_MAX);
+  broadcast('shell', m);
 }
 const sseClients = new Set();
 // Pas de token par defaut : l'URL est nue, l'app s'installe sur l'ecran d'accueil.
@@ -7765,7 +7806,16 @@ async function handle(req, res, url) {
   }
 
   if (req.method === 'GET' && p === '/api/shell') {
-    return send(res, 200, { running: !!shell.proc, cwd: shell.cwd, log: shell.log });
+    const sh = shellDe(url.searchParams.get('sh'));
+    if (!sh) return send(res, 404, { error: 'terminal inconnu' });
+    return send(res, 200, { id: sh.id, running: !!sh.proc, cwd: sh.cwd, log: sh.log });
+  }
+
+  // LA LISTE DES TERMINAUX — c'est elle qui dresse les onglets de l'atelier. Le
+  // serveur est la seule source : une page rechargee (ou un serveur redemarre) doit
+  // retrouver ce qui existe VRAIMENT, pas ce que le navigateur croyait se rappeler.
+  if (req.method === 'GET' && p === '/api/shells') {
+    return send(res, 200, { shells: [...shells.values()].map(shellVu) });
   }
 
   if (req.method === 'GET' && p.startsWith('/api/agents/') && p.endsWith('/log')) {
@@ -8399,46 +8449,79 @@ async function handle(req, res, url) {
     // defaut du serveur. Le faire en tapant `cd` polluerait le deroule d'une ligne a
     // chaque fois, et exigerait que le terminal soit libre.
     if (p === '/api/shell/cd') {
-      if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
+      const sh = shellDe(body.sh);
+      if (!sh) return send(res, 404, { error: 'terminal inconnu' });
+      if (sh.proc) return send(res, 409, { error: 'une commande tourne deja' });
       const d = path.resolve(expandHome(String(body.dir || '')));
       let st = null;
       try { st = fs.statSync(d); } catch {}
       if (!st || !st.isDirectory()) return send(res, 400, { error: 'dossier introuvable' });
-      shell.cwd = d;
-      return send(res, 200, { ok: true, cwd: shell.cwd });
+      sh.cwd = d;
+      return send(res, 200, { ok: true, id: sh.id, cwd: sh.cwd });
+    }
+
+    // UN TERMINAL DE PLUS. Il nait dans le dossier qu'on lui donne — celui du chantier
+    // ouvert — et non dans le dossier par defaut du serveur : un onglet neuf qui tombe
+    // ailleurs se paie d'un `cd` a chaque fois.
+    if (p === '/api/shell/new') {
+      let d = DEFAULT_CWD;
+      if (body.dir) {
+        const v = path.resolve(expandHome(String(body.dir)));
+        try { if (fs.statSync(v).isDirectory()) d = v; } catch {}
+      }
+      if (shells.size >= 12) return send(res, 400, { error: '12 terminaux, c est deja beaucoup' });
+      const sh = shellNeuf(d);
+      return send(res, 200, { ok: true, ...shellVu(sh) });
+    }
+
+    /* FERMER UN TERMINAL. On tue ce qui y tourne — fermer l'onglet d'un `npm run dev`
+     * doit arreter le serveur, sinon il reste un port pris par un terminal qui n'est
+     * plus a l'ecran. Le principal ne se ferme pas : c'est celui de l'app, et il n'a
+     * pas d'onglet ou se rabattre. */
+    if (p === '/api/shell/close') {
+      const sh = shellDe(body.sh);
+      if (!sh) return send(res, 404, { error: 'terminal inconnu' });
+      if (sh.id === SHELL_DEFAUT) return send(res, 400, { error: 'le terminal principal ne se ferme pas' });
+      if (sh.proc) {
+        try { process.kill(-sh.proc.pid, 'SIGKILL'); } catch { try { sh.proc.kill('SIGKILL'); } catch {} }
+      }
+      shells.delete(sh.id);
+      return send(res, 200, { ok: true, ferme: sh.id });
     }
 
     if (p === '/api/shell') {
-      if (shell.proc) return send(res, 409, { error: 'une commande tourne deja' });
+      const sh = shellDe(body.sh);
+      if (!sh) return send(res, 404, { error: 'terminal inconnu' });
+      if (sh.proc) return send(res, 409, { error: 'une commande tourne deja' });
       const cmd = String(body.cmd || '').trim();
       if (!cmd) return send(res, 400, { error: 'commande vide' });
-      shell.cwd = fs.existsSync(shell.cwd) ? shell.cwd : DEFAULT_CWD;
-      const wrapped = `cd ${JSON.stringify(shell.cwd)} 2>/dev/null\n${shellLs(cmd)}\n`
+      sh.cwd = fs.existsSync(sh.cwd) ? sh.cwd : DEFAULT_CWD;
+      const wrapped = `cd ${JSON.stringify(sh.cwd)} 2>/dev/null\n${shellLs(cmd)}\n`
         + '__pd=$?\nprintf "\\n\\001%s\\002%s\\003" "$(pwd)" "$__pd"\n';
       // `detached` : la commande a son propre groupe de process, donc l'arret (echap)
       // emporte aussi ce qu'elle a lance — un `npm run dev` ne survit pas a son bash.
-      const proc = spawn('/bin/bash', ['-lc', wrapped], { cwd: shell.cwd, env: process.env, detached: true });
-      shell.proc = proc;
-      shellSay({ kind: 'start', cmd, cwd: shell.cwd });
+      const proc = spawn('/bin/bash', ['-lc', wrapped], { cwd: sh.cwd, env: process.env, detached: true });
+      sh.proc = proc;
+      shellSay(sh, { kind: 'start', cmd, cwd: sh.cwd });
       const onData = (err) => (buf) => {
         let s = buf.toString();
         // la queue \001<pwd>\002<code>\003 n'est pas de la sortie : c'est l'etat d'apres
         const m = /\001([^\002]*)\002([^\003]*)\003/.exec(s);
         // le saut de ligne qui precede la queue lui appartient : sans ca, chaque
         // commande laissait une ligne vide derriere elle
-        if (m) { shell.cwd = m[1] || shell.cwd; s = s.replace(m[0], '').replace(/\n$/, ''); }
+        if (m) { sh.cwd = m[1] || sh.cwd; s = s.replace(m[0], '').replace(/\n$/, ''); }
         // `err` distingue les deux flux : ce qui sort de stderr s'affiche en rouge, et
         // c'est souvent la seule ligne qu'on cherche dans une page de sortie.
-        if (s) shellSay({ kind: 'out', text: s.slice(0, 20000), err });
+        if (s) shellSay(sh, { kind: 'out', text: s.slice(0, 20000), err });
       };
       proc.stdout.on('data', onData(false));
       proc.stderr.on('data', onData(true));
       const t0 = Date.now();
       proc.on('close', (code, sig) => {
-        shell.proc = null;
-        shellSay({ kind: 'end', code, signal: sig, cwd: shell.cwd, ms: Date.now() - t0 });
+        sh.proc = null;
+        shellSay(sh, { kind: 'end', code, signal: sig, cwd: sh.cwd, ms: Date.now() - t0 });
       });
-      return send(res, 200, { started: true, cwd: shell.cwd });
+      return send(res, 200, { started: true, id: sh.id, cwd: sh.cwd });
     }
 
     // --- completion (tabulation) ---
@@ -8446,8 +8529,10 @@ async function handle(req, res, url) {
     // mot a completer passe par l'environnement, jamais par la ligne de commande — un
     // mot contenant `;` ou `$(…)` s'executerait sinon.
     if (p === '/api/shell/complete') {
+      const sh = shellDe(body.sh);
+      if (!sh) return send(res, 404, { error: 'terminal inconnu' });
       const word = String(body.word || '');
-      const dir = fs.existsSync(shell.cwd) ? shell.cwd : DEFAULT_CWD;
+      const dir = fs.existsSync(sh.cwd) ? sh.cwd : DEFAULT_CWD;
 
       // Un mot qui commence par `-` n'est ni un fichier ni une commande : c'est une
       // option, et personne ne les retient. On les lit dans l'aide de la commande —
@@ -8485,8 +8570,10 @@ async function handle(req, res, url) {
     }
 
     if (p === '/api/shell/kill') {
-      if (!shell.proc) return send(res, 200, { killed: false });
-      try { process.kill(-shell.proc.pid, 'SIGKILL'); } catch { try { shell.proc.kill('SIGKILL'); } catch {} }
+      const sh = shellDe(body.sh);
+      if (!sh) return send(res, 404, { error: 'terminal inconnu' });
+      if (!sh.proc) return send(res, 200, { killed: false });
+      try { process.kill(-sh.proc.pid, 'SIGKILL'); } catch { try { sh.proc.kill('SIGKILL'); } catch {} }
       return send(res, 200, { killed: true });
     }
 

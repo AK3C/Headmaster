@@ -4320,6 +4320,10 @@ function termWriteAnsi(text, base) {
 // `rejoue` : on relit le deroule garde par le serveur, l'etat en cours a deja ete pose
 // par `openTerm` — un vieux `end` ne doit pas dire que plus rien ne tourne.
 function termEvent(m, rejoue) {
+  // CE TERMINAL-CI, ET PAS UN AUTRE. L'atelier peut en ouvrir plusieurs (`sh`), et
+  // tous parlent dans le meme flux : sans ce filtre, la sortie d'un `make` lance
+  // la-bas s'ecrirait ici, au milieu d'une autre commande.
+  if (m.sh && m.sh !== '1') return;
   if (m.kind === 'start') {
     if (!rejoue) TERM_BUSY = true;
     TERM_BLOC = null;
