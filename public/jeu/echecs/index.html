@@ -27,6 +27,9 @@
   roque, pas un rang de promotion. C'est ce qui permet au banc `test/echecs.js` de
   prouver les regles sans navigateur (perft sur les positions de reference), et a cette
   page de n'etre qu'un dessin.
+
+  MODE IA : l'ecran ne tourne pas, l'IA joue l'adversaire (noirs).
+  Apres chaque coup humain, l'IA repond et un debrief s'affiche avec note et suggestions.
 -->
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -99,7 +102,7 @@ body{display:flex;flex-direction:column;
   border-radius:2px;z-index:15}
 
 /* LA PIECE EST UN DESSIN, PLUS UN CARACTERE. `--px` est la taille d'un pixel D'ART,
- * posee sur le plateau par `ecTaille` : chaque sprite vaut alors `--l` sur `--h` pixels
+ * pose sur le plateau par `ecTaille` : chaque sprite vaut alors `--l` sur `--h` pixels
  * d'art, et les douze gardent entre elles le rapport de hauteur d'un vrai jeu.
  * `pixelated` est le point qui compte : sans lui le navigateur lisse l'agrandissement
  * et le pixel art devient une tache floue. */
@@ -161,12 +164,48 @@ body{display:flex;flex-direction:column;
  * lui. Elle suit donc le meme pivot que le plateau. */
 #ecVoile.pivot .carte{transform:rotate(180deg)}
 
+/* LE MENU DE MODE AU DEMARRAGE */
+#ecMenu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;background:#06090e;z-index:20}
+#ecMenu.on{display:flex}
+#ecMenu.off{display:none}
+#ecMenu h1{margin:0 0 20px;font-size:18px;color:#e7edf5}
+#ecMenu .boutons{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#ecMenu button{padding:12px 24px;border-radius:10px;background:var(--chip);
+  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:14px;min-width:140px}
+#ecMenu button:hover{background:#1d2a3a}
+
+/* LE DEBRIEF APRES CHAQUE COUP EN MODE IA */
+#ecDebrief{position:fixed;bottom:0;left:0;right:0;background:#0b1018;
+  border-top:1px solid var(--bord);padding:10px;z-index:15;display:none}
+#ecDebrief.on{display:block}
+#ecDebrief .note{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#ecDebrief .note .pastille{padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700}
+#ecDebrief .note .pastille.meilleur{background:#5bbd7a;color:#06090e}
+#ecDebrief .note .pastille.excellent{background:#5bbd7a;color:#06090e}
+#ecDebrief .note .pastille.bon{background:#5bbd7a;color:#06090e}
+#ecDebrief .note .pastille.imprecision{background:#f0b429;color:#06090e}
+#ecDebrief .note .pastille.erreur{background:#f2d14b;color:#06090e}
+#ecDebrief .note .pastille.gaffe{background:#c0433a;color:#fff}
+#ecDebrief .suggestions{font-size:12px;color:var(--ink2);margin-bottom:8px}
+#ecDebrief .actions{display:flex;gap:8px;justify-content:flex-end}
+#ecDebrief .actions button{padding:6px 12px;border-radius:6px;background:var(--chip);
+  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:11px}
+
 @media (prefers-reduced-motion:reduce){
   #ecPlateau,.piece,.rep{transition:none!important}
 }
 </style>
 </head>
 <body>
+
+<div id="ecMenu" class="on">
+  <h1>Choisis ton mode</h1>
+  <div class="boutons">
+    <button id="ecMode1v1">1 v 1 sur le même écran</button>
+    <button id="ecModeIA">Contre l'ordinateur</button>
+  </div>
+</div>
 
 <div class="bandeau haut" id="ecHaut">
   <span class="qui" id="ecHautQui">Joueur 2 — noirs</span>
@@ -195,8 +234,21 @@ body{display:flex;flex-direction:column;
   </div>
 </div>
 
+<div id="ecDebrief">
+  <div class="note">
+    <span class="pastille" id="ecDebriefNote"></span>
+    <span id="ecDebriefNoteTexte"></span>
+  </div>
+  <div class="suggestions" id="ecDebriefSuggestions"></div>
+  <div class="actions">
+    <button id="ecDebriefOk">OK</button>
+    <button id="ecDebriefAnnuler">← revenir en arrière</button>
+  </div>
+</div>
+
 <script src="pieces.js"></script>
 <script src="regles.js"></script>
+<script src="ia.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -214,6 +266,12 @@ var EC_DEBORD = EC_ECHELLE - 0.5;
 var EC_NOMS = { blanc: 'Joueur 1 — blancs', noir: 'Joueur 2 — noirs' };
 var EC_MEM = 'pd_echecs';
 
+/* NOUVEAU : MODE IA */
+var MODE_IA = false;  // true = mode contre l'ordinateur
+var IA_COULEUR = 'noir';  // l'IA joue toujours les noirs
+var DEBRIEF_EN_COURS = false;  // un debrief est affiche
+var ANALYSE_EN_COURS = false;  // l'IA est en train de reflechir
+
 var ETAT = ecDepart();     // la position courante
 var PILE = [];             // les positions PRECEDENTES, en FEN — c'est « annuler »
 var CLES = [ecCle(ETAT)];  // pour la nulle par repetition
@@ -223,6 +281,9 @@ var SEL = null, DESTS = [];
 var DERNIER = null;        // le coup joue, pour l'eclairer
 var ATTENTE = null;        // promotion en cours : la liste des quatre coups
 var ISSUE = 'jeu';
+
+/* NOUVEAU : HISTORIQUE DES ANALYSES POUR LE DEBRIEF */
+var HISTO_ANALYSE = [];  // {coup: ..., score: ..., meilleur: ..., classe: ...}
 
 /* ---------------------------------------------------------------- le dessin */
 
@@ -273,9 +334,11 @@ window.addEventListener('resize', ecTaille);
 window.addEventListener('orientationchange', ecTaille);
 
 function ecDessine() {
-  var pivot = ETAT.trait === 'noir';
+  // EN MODE IA, LE PLATEAU NE BASCULE PAS
+  var pivot = MODE_IA ? false : (ETAT.trait === 'noir');
   $('#ecPlateau').classList.toggle('pivot', pivot);
   $('#ecVoile').classList.toggle('pivot', pivot);
+  
   for (var i = 0; i < 64; i++) {
     var d = CASES[i], p = ETAT.plateau[i];
     // on garde les reperes (ils sont poses une fois) et on refait le reste
@@ -319,15 +382,24 @@ function ecBandeaux() {
     'nulle-repetition': 'nulle (répétition)', 'nulle-materiel': 'nulle (matériel)',
   };
   var enEchec = !fin && ecEnEchec(ETAT);
-  $('#ecBasQui').textContent = EC_NOMS[bas];
-  $('#ecHautQui').textContent = EC_NOMS[haut];
+  
+  // EN MODE IA, ON AFFICHE "IA" POUR L'ADVERSAIRE
+  if (MODE_IA) {
+    $('#ecBasQui').textContent = 'Toi — blancs';
+    $('#ecHautQui').textContent = 'IA — noirs';
+  } else {
+    $('#ecBasQui').textContent = EC_NOMS[bas];
+    $('#ecHautQui').textContent = EC_NOMS[haut];
+  }
+  
   $('#ecBasEtat').textContent = fin
-    ? (ISSUE === 'mat' ? 'tu as perdu — ' + mots.mat : mots[ISSUE])
-    : (enEchec ? 'échec — à toi' : 'à toi');
+    ? (ISSUE === 'mat' ? (MODE_IA && ETAT.trait === 'noir' ? 'tu as gagné — ' + mots.mat : 'tu as perdu — ' + mots.mat) : mots[ISSUE])
+    : (enEchec ? 'échec — à toi' : (MODE_IA && ETAT.trait === 'noir' ? 'IA réfléchit...' : 'à toi'));
   $('#ecHautEtat').textContent = fin
-    ? (ISSUE === 'mat' ? 'tu gagnes — ' + mots.mat : mots[ISSUE])
+    ? (ISSUE === 'mat' ? (MODE_IA && ETAT.trait === 'blanc' ? 'tu as gagné — ' + mots.mat : 'tu as perdu — ' + mots.mat) : mots[ISSUE])
     : (NOTES.length ? NOTES[NOTES.length - 1] : 'les blancs commencent');
-  $('#ecBas').classList.toggle('actif', !fin);
+  
+  $('#ecBas').classList.toggle('actif', !fin && (MODE_IA ? ETAT.trait === 'blanc' : true));
   $('#ecBas').classList.toggle('echec', enEchec);
   $('#ecHaut').classList.remove('actif');
   $('#ecHaut').classList.toggle('echec', false);
@@ -371,7 +443,11 @@ function ecPrises(camp, dans) {
 /* ---------------------------------------------------------------- jouer */
 
 function ecTape(i) {
-  if (ISSUE !== 'jeu' || ATTENTE) return;
+  if (ISSUE !== 'jeu' || ATTENTE || DEBRIEF_EN_COURS) return;
+  
+  // EN MODE IA, SI CE N'EST PAS LE TOUR DES BLANCS, ON NE JOUE PAS
+  if (MODE_IA && ETAT.trait === 'noir') return;
+  
   /* UN COUP VERS CETTE CASE EST-IL PROPOSE ? On le cherche dans ce qu'on a AFFICHE, pas
    * dans les regles : l'interface ne joue que ce qu'elle a montre. */
   var vise = [];
@@ -410,7 +486,190 @@ function ecApplique(c) {
   ISSUE = ecIssue(ETAT, CLES);
   ecDessine();
   ecGarde();
+  
+  // EN MODE IA : ANALYSE ET DEBRIEF
+  if (MODE_IA && ISSUE === 'jeu' && ETAT.trait === 'noir') {
+    // C'est au tour de l'IA - on lance l'analyse en tache de fond
+    ecIaJoue();
+  } else if (MODE_IA && ISSUE !== 'jeu') {
+    // Partie finie - on affiche le debrief final
+    ecDebriefFinal();
+  }
+  
   if (ISSUE !== 'jeu') ecFin();
+}
+
+/* NOUVEAU : L'IA JOUE EN MODE IA */
+function ecIaJoue() {
+  if (ANALYSE_EN_COURS) return;
+  ANALYSE_EN_COURS = true;
+  
+  // On affiche "IA réfléchit..."
+  ecDessine();
+  
+  // On utilise setTimeout pour ne pas bloquer l'UI
+  setTimeout(function() {
+    // Analyse de la position pour trouver le meilleur coup
+    var resultat = ecIaCoup(ETAT, 700, false, 4);  // 700ms, profondeur max 4
+    
+    if (resultat.coup && ISSUE === 'jeu' && ETAT.trait === 'noir') {
+      // L'IA a trouvé un coup - on l'applique
+      
+      // D'abord, on analyse le coup humain precedent pour le debrief
+      if (NOTES.length > 0) {
+        var dernierCoupHumain = NOTES[NOTES.length - 1];
+        var etatAvantCoupHumain = PILE.length > 0 ? ecLitFen(PILE[PILE.length - 1].fen) : null;
+        
+        if (etatAvantCoupHumain) {
+          // Analyser la position avant le coup humain
+          var analyseAvant = ecIaAnalyse(etatAvantCoupHumain, 300);
+          // Analyser la position après le coup humain (qui est ETAT avant le coup IA)
+          var analyseApres = ecIaAnalyse(ETAT, 300);
+          
+          // Calculer la perte (du point de vue des blancs, qui ont joué)
+          var perte = analyseAvant.score - analyseApres.score;
+          var classe = ecIaClasse(perte, false);
+          var meilleurCoup = analyseAvant.coup;
+          
+          // Stocker pour le debrief
+          HISTO_ANALYSE.push({
+            coup: dernierCoupHumain,
+            score: analyseApres.score,
+            meilleur: meilleurCoup ? ecNotation(etatAvantCoupHumain, meilleurCoup) : null,
+            classe: classe,
+            perte: perte
+          });
+        }
+      }
+      
+      // Appliquer le coup de l'IA
+      ecAppliqueIA(resultat.coup);
+    }
+    
+    ANALYSE_EN_COURS = false;
+  }, 10);
+}
+
+/* NOUVEAU : APPLIQUER UN COUP DE L'IA */
+function ecAppliqueIA(c) {
+  PILE.push({
+    fen: ecVersFen(ETAT),
+    prises: { blanc: PRISES.blanc.slice(), noir: PRISES.noir.slice() },
+  });
+  NOTES.push(ecNotation(ETAT, c));
+  if (c.prise) PRISES[ETAT.trait].push(c.prise.toUpperCase());
+  DERNIER = { de: c.de, vers: c.vers };
+  ETAT = ecJoue(ETAT, c);
+  CLES.push(ecCle(ETAT));
+  SEL = null; DESTS = []; ATTENTE = null;
+  ISSUE = ecIssue(ETAT, CLES);
+  ecDessine();
+  ecGarde();
+  
+  if (ISSUE !== 'jeu') {
+    ecFin();
+    ecDebriefFinal();
+  } else {
+    // Afficher le debrief pour le coup humain precedent
+    if (HISTO_ANALYSE.length > 0) {
+      var dernièreAnalyse = HISTO_ANALYSE[HISTO_ANALYSE.length - 1];
+      ecAfficheDebrief(dernièreAnalyse);
+    }
+  }
+}
+
+/* NOUVEAU : AFFICHER LE DEBRIEF POUR UN COUP */
+function ecAfficheDebrief(analyse) {
+  DEBRIEF_EN_COURS = true;
+  
+  var note = $('#ecDebriefNote');
+  var noteTexte = $('#ecDebriefNoteTexte');
+  var suggestions = $('#ecDebriefSuggestions');
+  
+  // Configurer la pastille de note
+  note.className = 'pastille ' + analyse.classe;
+  note.textContent = EC_IA_MOTS[analyse.classe] || analyse.classe;
+  
+  // Texte de la note
+  var perteTexte = '';
+  if (analyse.perte > 0) {
+    perteTexte = ' (' + (analyse.perte / 100).toFixed(2) + ' pion)';
+  } else if (analyse.perte < 0) {
+    perteTexte = ' (gain de ' + (-analyse.perte / 100).toFixed(2) + ' pion)';
+  }
+  noteTexte.textContent = analyse.coup + perteTexte;
+  
+  // Suggestions
+  if (analyse.meilleur && analyse.meilleur !== analyse.coup) {
+    suggestions.textContent = 'Meilleur coup : ' + analyse.meilleur;
+  } else {
+    suggestions.textContent = '';
+  }
+  
+  // Afficher le debrief
+  $('#ecDebrief').classList.add('on');
+}
+
+/* NOUVEAU : DEBRIEF FINAL A LA FIN DE LA PARTIE */
+function ecDebriefFinal() {
+  if (HISTO_ANALYSE.length === 0) return;
+  
+  DEBRIEF_EN_COURS = true;
+  
+  var note = $('#ecDebriefNote');
+  var noteTexte = $('#ecDebriefNoteTexte');
+  var suggestions = $('#ecDebriefSuggestions');
+  
+  note.className = 'pastille';
+  note.textContent = 'Partie terminée';
+  noteTexte.textContent = ISSUE === 'mat' ? 'Échec et mat' : 'Partie nulle';
+  
+  // Résumé des notes
+  var compteur = {};
+  HISTO_ANALYSE.forEach(function(a) {
+    compteur[a.classe] = (compteur[a.classe] || 0) + 1;
+  });
+  
+  var résumé = [];
+  ['meilleur', 'excellent', 'bon', 'imprecision', 'erreur', 'gaffe'].forEach(function(classe) {
+    if (compteur[classe]) {
+      résumé.push(compteur[classe] + ' ' + (classe === 'meilleur' ? 'meilleur coup' : classe));
+    }
+  });
+  
+  suggestions.textContent = résumé.join(', ') || 'Aucune analyse';
+  
+  $('#ecDebrief').classList.add('on');
+}
+
+/* NOUVEAU : FERMER LE DEBRIEF */
+function ecFermerDebrief() {
+  DEBRIEF_EN_COURS = false;
+  $('#ecDebrief').classList.remove('on');
+}
+
+/* NOUVEAU : REVENIR EN ARRIERE D'UN COUP */
+function ecDebriefAnnuler() {
+  ecFermerDebrief();
+  ecAnnule();
+  
+  // Retirer la dernière analyse
+  if (HISTO_ANALYSE.length > 0) {
+    HISTO_ANALYSE.pop();
+  }
+  
+  // Si c'était un coup de l'IA qu'on annule, il faut aussi annuler le coup humain précédent
+  // et sauter le coup IA
+  if (MODE_IA && ETAT.trait === 'noir') {
+    // On vient d'annuler un coup IA, donc maintenant c'est au tour des blancs
+    // On doit aussi annuler le coup humain qui a précédé
+    if (PILE.length > 0) {
+      ecAnnule();
+      if (HISTO_ANALYSE.length > 0) {
+        HISTO_ANALYSE.pop();
+      }
+    }
+  }
 }
 
 function ecDemandePromo(coups) {
@@ -478,6 +737,7 @@ function ecNeuf() {
   ETAT = ecDepart(); PILE = []; CLES = [ecCle(ETAT)]; NOTES = [];
   PRISES = { blanc: [], noir: [] };
   SEL = null; DESTS = []; DERNIER = null; ATTENTE = null; ISSUE = 'jeu';
+  HISTO_ANALYSE = [];
   ecVoile(false);
   ecDessine();
   ecGarde();
@@ -492,6 +752,7 @@ function ecGarde() {
   try {
     localStorage.setItem(EC_MEM, JSON.stringify({
       fen: ecVersFen(ETAT), pile: PILE, cles: CLES, notes: NOTES, prises: PRISES,
+      modeIA: MODE_IA,
     }));
   } catch (e) { /* mode prive : on joue quand meme, on ne garde rien */ }
 }
@@ -506,6 +767,7 @@ function ecReprend() {
   PILE = (m.pile || []).filter(function (x) { return x && x.fen && x.prises; });
   CLES = m.cles || [ecCle(ETAT)]; NOTES = m.notes || [];
   PRISES = m.prises && m.prises.blanc ? m.prises : { blanc: [], noir: [] };
+  MODE_IA = m.modeIA || false;
   ISSUE = ecIssue(ETAT, CLES);
 }
 
@@ -523,9 +785,38 @@ $('#ecAnnule').onclick = ecAnnule;
 $('#ecNeuf').onclick = function () {
   if (!NOTES.length || confirm('Abandonner la partie en cours ?')) ecNeuf();
 };
+
+/* NOUVEAU : GESTION DU MENU DE MODE */
+$('#ecMode1v1').onclick = function() {
+  MODE_IA = false;
+  $('#ecMenu').classList.remove('on');
+  $('#ecMenu').classList.add('off');
+  
+  // Reprendre une partie existante ou en commencer une nouvelle
+  if (NOTES.length === 0) {
+    ecNeuf();
+  } else {
+    ecDessine();
+  }
+};
+
+$('#ecModeIA').onclick = function() {
+  MODE_IA = true;
+  $('#ecMenu').classList.remove('on');
+  $('#ecMenu').classList.add('off');
+  
+  // En mode IA, on commence toujours une nouvelle partie
+  ecNeuf();
+};
+
+/* NOUVEAU : BOUTONS DU DEBRIEF */
+$('#ecDebriefOk').onclick = ecFermerDebrief;
+$('#ecDebriefAnnuler').onclick = ecDebriefAnnuler;
+
 document.addEventListener('keydown', function (ev) {
   if (ev.key === 'Escape') {
     if ($('#ecVoile').classList.contains('on') && ATTENTE) { ecVoile(false); ATTENTE = null; return; }
+    if (DEBRIEF_EN_COURS) { ecFermerDebrief(); return; }
     SEL = null; DESTS = []; ecDessine();
   }
   if (ev.key === 'u' || ev.key === 'z') ecAnnule();
@@ -534,6 +825,14 @@ document.addEventListener('keydown', function (ev) {
 ecReprend();
 ecTaille();
 ecDessine();
+
+// Si on reprend une partie en mode IA, on cache le menu
+if (MODE_IA) {
+  $('#ecMenu').classList.remove('on');
+  $('#ecMenu').classList.add('off');
+}
+
+// Si on reprend une partie et qu'elle est finie, on affiche la fin
 if (ISSUE !== 'jeu') ecFin();
 </script>
 </body>

@@ -281,6 +281,17 @@ var EC_IA_MOTS = {
   imprecision: 'imprécision', erreur: 'erreur', gaffe: 'gaffe',
 };
 
+// Rendre les constantes et fonctions accessibles globalement pour index.html
+if (typeof window !== 'undefined') {
+  window.EC_IA_MOTS = EC_IA_MOTS;
+  window.EC_IA_NIVEAUX = EC_IA_NIVEAUX;
+  window.EC_IA_VAL = EC_IA_VAL;
+  window.EC_IA_MAT = EC_IA_MAT;
+  window.ecIaCoup = ecIaCoup;
+  window.ecIaAnalyse = ecIaAnalyse;
+  window.ecIaClasse = ecIaClasse;
+}
+
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     ecIaEval: ecIaEval, ecIaCoup: ecIaCoup, ecIaAnalyse: ecIaAnalyse,
