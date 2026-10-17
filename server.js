@@ -1195,23 +1195,90 @@ function vibeConsignesProjet(cwd) {
 }
 
 /**
+ * LE HARNAIS « LEGACY », ET POURQUOI ON Y TIENT.
+ *
+ * Depuis la 2.26, le lanceur `vibe` delegue a un harnais **Rust** qui REFUSE `-p`
+ * avec `--resume` : « the argument '--prompt' cannot be used with '--resume' ». Or
+ * c'est exactement notre facon de parler a Mistral — un tour = un `vibe -p`, et la
+ * conversation ne tient que par `--resume`. Resultat vu par Antoine : **seul le
+ * premier message d'une conversation passait**, les suivants mouraient en exit 2
+ * avant d'atteindre le modele. Le harnais Python, lui, accepte les deux ensemble et
+ * reprend la MEME session (verifie : il a rendu le nombre retenu au tour d'avant,
+ * alors que ce tour-la avait ete joue par le harnais Rust).
+ *
+ * On sonde le drapeau une fois, hors ligne (`--version`), plutot que de le poser en
+ * aveugle : le jour ou `--legacy-harness` disparaitra, chaque tour mourrait sur
+ * « unexpected argument » et personne ne ferait le lien.
+ */
+let VIBE_LEGACY = null;
+function vibeLegacy() {
+  if (VIBE_LEGACY !== null) return VIBE_LEGACY;
+  VIBE_LEGACY = false;
+  try {
+    const r = spawnSync(VIBE_BIN, ['--legacy-harness', '--version'],
+      { encoding: 'utf8', timeout: 20000 });
+    const dit = `${r.stdout || ''}${r.stderr || ''}`;
+    // Le lanceur sort en 0 meme sur un drapeau inconnu : c'est le TEXTE qui tranche.
+    VIBE_LEGACY = /vibe\s+\d/.test(dit) && !/unexpected argument/i.test(dit);
+  } catch {}
+  log(`vibe : harnais ${VIBE_LEGACY ? 'python (--legacy-harness)' : 'par defaut'}`);
+  return VIBE_LEGACY;
+}
+
+/**
+ * LE MODELE QUE VIBE VA VRAIMENT APPELER. Le serveur ne lui en impose aucun : vibe
+ * suit l'`active_model` de son `config.toml`, et la carte de l'agent affichait donc un
+ * nom choisi ici — c'est-a-dire un nom faux des qu'on touche a sa configuration.
+ *
+ * On lit le fichier a la main : trois lignes de TOML pour deux champs ne valent pas une
+ * dependance. `active_model` nomme un ALIAS ; le vrai nom est dans le bloc `[[models]]`
+ * qui porte cet alias, et a defaut l'alias lui-meme fait un nom lisible.
+ */
+function vibeModeleEffectif() {
+  const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'config.toml');
+  let t = '';
+  try { t = fs.readFileSync(f, 'utf8'); } catch { return ''; }
+  const actif = /^\s*active_model\s*=\s*["']([^"']+)["']/m.exec(t);
+  if (!actif) return '';
+  const alias = actif[1];
+  for (const bloc of t.split(/^\s*\[\[models\]\]\s*$/m).slice(1)) {
+    const corps = bloc.split(/^\s*\[/m)[0];
+    const a = /^\s*alias\s*=\s*["']([^"']+)["']/m.exec(corps);
+    const n = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(corps);
+    if (a && a[1] === alias && n) return n[1];
+  }
+  return alias;
+}
+
+/**
  * CE QUE VIBE A VRAIMENT RENCONTRE. Il ecrit ses deboires dans son journal, pas sur sa
  * sortie d'erreur : un tour qui echoue rendait donc « vibe a quitte (code 3) » — exact
  * et inutilisable. On relit la fin du journal pour nommer les deux cas qui arrivent
  * vraiment, et on se tait sur le reste plutot que de deviner.
  */
 function vibeSouci(depuis) {
-  const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'logs', 'vibe.log');
+  const dossier = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'logs');
+  // DEUX HARNAIS, DEUX JOURNAUX : `vibe.log` est celui du harnais Python, `vibe-rs.log`
+  // celui du Rust. Ne lire que le premier, c'etait ne rien lire des que le lanceur
+  // deleguait — la fonction rendait alors toujours la chaine vide, sans que ca se voie.
   let fin = '';
-  try {
-    const fd = fs.openSync(f, 'r');
-    const taille = fs.fstatSync(fd).size;
-    const lu = Math.min(taille, 20000);
-    const buf = Buffer.alloc(lu);
-    fs.readSync(fd, buf, 0, lu, taille - lu);
-    fs.closeSync(fd);
-    fin = buf.toString('utf8');
-  } catch { return ''; }
+  for (const nom of ['vibe.log', 'vibe-rs.log']) {
+    const f = path.join(dossier, nom);
+    try {
+      const st = fs.statSync(f);
+      // UN JOURNAL QUE CE TOUR N'A PAS TOUCHE N'A RIEN A EN DIRE. C'est aussi ce qui
+      // protege des lignes sans horodatage : elles ne comptent que dans un fichier
+      // ecrit pendant le tour.
+      if (depuis && st.mtimeMs < depuis) continue;
+      const fd = fs.openSync(f, 'r');
+      const lu = Math.min(st.size, 20000);
+      const buf = Buffer.alloc(lu);
+      fs.readSync(fd, buf, 0, lu, st.size - lu);
+      fs.closeSync(fd);
+      fin += buf.toString('utf8') + '\n';
+    } catch {}
+  }
+  if (!fin) return '';
   /* NE LIRE QUE CE QUI A ETE ECRIT PENDANT CE TOUR-CI. Le journal garde les deboires
    * de la semaine : sans ce filtre, un 429 d'avant-hier devient la cause de tous les
    * echecs suivants — et il masque la VRAIE erreur, qui est alors rangee derriere lui.
@@ -1220,7 +1287,9 @@ function vibeSouci(depuis) {
   if (depuis) {
     fin = fin.split('\n').filter((l) => {
       const m = /^(\d{4}-\d{2}-\d{2}T[\d:.]+(?:[+-]\d{2}:\d{2}|Z)?)/.exec(l);
-      return m && Date.parse(m[1]) >= depuis;
+      // Une ligne horodatee d'avant le tour est ecartee ; une ligne sans horodatage
+      // reste, son fichier ayant deja prouve qu'il a ete ecrit pendant le tour.
+      return !m || Date.parse(m[1]) >= depuis;
     }).join('\n');
   }
   if (/rate_limited|Rate limit exceeded|Status 429/.test(fin)) {
@@ -2060,6 +2129,11 @@ class VibeAgent extends Agent {
     }
     this.proc = { vibe: true };     // sentinelle : « l'agent est en marche »
     this.lastError = null;
+    // L'ETIQUETTE SE RELIT A CHAQUE DEMARRAGE. Le modele n'est pas un reglage de chez
+    // nous — vibe suit sa configuration —, donc la carte doit redire ce qu'elle y
+    // trouve, pas ce qu'on avait note la premiere fois.
+    const vrai = vibeModeleEffectif();
+    if (vrai && vrai !== this.model) { this.model = vrai; saveState(); }
     this.setStatus('idle', `mistral ${this.model}`);
     this.pump();
   }
@@ -2116,6 +2190,9 @@ class VibeAgent extends Agent {
       }
       const args = ['-p', text, '--output', 'streaming', '--auto-approve',
         '--workdir', this.cwd, '--add-dir', UPLOADS_DIR, '--trust'];
+      // AVANT TOUT LE RESTE : c'est le seul harnais qui accepte `-p` avec `--resume`,
+      // donc le seul ou une conversation a plus d'un message (voir `vibeLegacy`).
+      if (vibeLegacy()) args.unshift('--legacy-harness');
       if (this.vibeSession) args.push('--resume', this.vibeSession);
       this.turnId = null;     // le tour d'avant ne doit pas servir de repere
       // stdin FERME (`ignore`), et ce n'est pas un detail : vibe -p reste bloque
@@ -2176,7 +2253,14 @@ class VibeAgent extends Agent {
         // jamais repondu. Le journal de vibe sait pourquoi — on le lit plutot que de
         // rendre une bulle vide.
         const ok = code === 0 && String(reply || '').trim();
-        const souci = ok ? '' : vibeSouci(started);
+        /* UN DRAPEAU REFUSE EST UNE PANNE DE VERSION, PAS UNE PANNE DE MODELE. Le
+         * lanceur a deja change d'avis une fois (`--time-limit` accepte puis refuse,
+         * `-p` incompatible avec `--resume`) : quand il rejette nos options, le dire
+         * ainsi evite de chercher du cote de Mistral pendant une heure. */
+        const refus = /unexpected argument|cannot be used with/i.test(err)
+          ? 'vibe a refuse nos options (sa version a change) : ' + err.trim().split('\n')[0]
+          : '';
+        const souci = ok ? '' : (refus || vibeSouci(started));
         this.finishTurn(!!ok, ok ? reply
           : (souci || err.trim()
             || (Date.now() - started >= VIBE_TIME_LIMIT * 1000
