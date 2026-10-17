@@ -1166,6 +1166,11 @@ const VIBE_BIN = process.env.PD_VIBE_BIN || path.join(os.homedir(), '.local', 'b
 // son `active_model` (par defaut `mistral-medium-3-5`). Annoncer autre chose sur la
 // carte de l'agent serait un mensonge d'affichage.
 const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-medium-3.5';
+/* L'ALIAS est ce qu'on impose a vibe (`VIBE_ACTIVE_MODEL`), le MODELE est ce qu'on
+ * affiche sur la carte. L'alias doit exister dans `~/.vibe/config.toml` : sans bloc
+ * `[[models]]` correspondant, vibe retombe sur son modele actif et on ne voit rien. */
+const VIBE_CODE_ALIAS = process.env.PD_VIBE_CODE_ALIAS || 'codestral';
+const VIBE_CODE_MODEL = process.env.PD_VIBE_CODE_MODEL || 'codestral-2508';
 
 /**
  * LES CONSIGNES DU DEPOT — ce qu'un agent claude lit tout seul, et que Mistral ne lit
@@ -1234,13 +1239,16 @@ function vibeLegacy() {
  * dependance. `active_model` nomme un ALIAS ; le vrai nom est dans le bloc `[[models]]`
  * qui porte cet alias, et a defaut l'alias lui-meme fait un nom lisible.
  */
-function vibeModeleEffectif() {
+function vibeModeleEffectif(aliasImpose) {
   const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'config.toml');
   let t = '';
   try { t = fs.readFileSync(f, 'utf8'); } catch { return ''; }
-  const actif = /^\s*active_model\s*=\s*["']([^"']+)["']/m.exec(t);
-  if (!actif) return '';
-  const alias = actif[1];
+  let alias = aliasImpose || '';
+  if (!alias) {
+    const actif = /^\s*active_model\s*=\s*["']([^"']+)["']/m.exec(t);
+    if (!actif) return '';
+    alias = actif[1];
+  }
   for (const bloc of t.split(/^\s*\[\[models\]\]\s*$/m).slice(1)) {
     const corps = bloc.split(/^\s*\[/m)[0];
     const a = /^\s*alias\s*=\s*["']([^"']+)["']/m.exec(corps);
@@ -1313,6 +1321,26 @@ function vibeClePresente() {
   const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), '.env');
   try { return /^\s*MISTRAL_API_KEY\s*=\s*\S/m.test(fs.readFileSync(f, 'utf8')); } catch { return false; }
 }
+/**
+ * LA CLE QUI TIRE SUR L'ENVELOPPE « VIBE CODE », ET POURQUOI ELLE EST A PART.
+ *
+ * Mistral facture deux enveloppes distinctes : « Included API usage » (25,50 €/mois)
+ * et « Included Vibe Code usage » (255 €/mois). Ce n'est PAS le modele qui decide
+ * laquelle est debitee — on a longtemps cru l'inverse, et le moteur « vibe-code »
+ * epuisait l'enveloppe API en croyant taper dans l'autre. C'est la CLE : une cle
+ * Studio ordinaire (console.mistral.ai) rend `plan_type: API` au /whoami et debite
+ * l'enveloppe API, quel que soit le modele appele.
+ *
+ * La cle de Vibe Code s'obtient par le flux de connexion du CLI
+ * (`node bin/vibe-login.js`) et vit hors du depot — qui part sur GitHub.
+ */
+function vibeCodeCle() {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'vibe-code.json'), 'utf8'));
+    return (j && typeof j.key === 'string' && j.key) || null;
+  } catch { return null; }
+}
+
 // mistral n'est pas serre a 16 k comme un modele local : les skills passent en entier
 const VIBE_SKILL_BUDGET = 120000;
 // Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
@@ -2095,10 +2123,16 @@ class OllamaAgent extends Agent {
 class VibeAgent extends Agent {
   constructor(cfg) {
     super(cfg);
-    this.engine = 'vibe';
-    this.model = cfg.model && cfg.model !== 'opus' ? cfg.model : VIBE_MODEL;
+    /* LE MOTEUR SE GARDE TEL QUEL. Il etait force a 'vibe' ici, donc `toJSON` ecrivait
+     * 'vibe' dans `state.json` : au redemarrage du serveur, un agent cree en
+     * « MISTRALE VIBE CODE » renaissait en mistral ordinaire — et se remettait, sans
+     * rien dire, a debiter l'enveloppe API. */
+    this.engine = cfg.engine === 'vibe-code' ? 'vibe-code' : 'vibe';
+    this.vibeCode = this.engine === 'vibe-code';
+    this.model = cfg.model && cfg.model !== 'opus' ? cfg.model
+      : this.vibeCode ? VIBE_CODE_MODEL : VIBE_MODEL;
     this.vibeSession = cfg.vibeSession || null;   // rendu par vibe, sert au --resume
-    this.vibeAgent = cfg.vibeAgent || null;       // agent custom (ex: 'codestral')
+    this.vibeAgent = cfg.vibeAgent || (this.vibeCode ? VIBE_CODE_ALIAS : null);
   }
 
   toJSON() {
@@ -2121,7 +2155,17 @@ class VibeAgent extends Agent {
      * sortie d'erreur et sort en 0 : l'agent naissait « disponible », repondait a
      * cote, et rien ne disait pourquoi. Mieux vaut un agent en erreur qui nomme le
      * fichier a remplir. */
-    if (!vibeClePresente()) {
+    if (this.vibeCode && !vibeCodeCle()) {
+      /* On REFUSE de demarrer plutot que de retomber sur la cle de ~/.vibe/.env : ce
+       * repli marcherait — et viderait l'enveloppe API en faisant croire le
+       * contraire. C'est exactement la panne qu'on vient de corriger. */
+      this.lastError = 'cle « Vibe Code » absente — lance `node bin/vibe-login.js` et '
+        + 'connecte-toi avec le compte qui porte l abonnement';
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    if (!this.vibeCode && !vibeClePresente()) {
       this.lastError = 'cle Mistral absente — pose MISTRAL_API_KEY dans ~/.vibe/.env '
         + '(une cle se cree sur console.mistral.ai)';
       this.emit('error', { message: this.lastError });
@@ -2133,7 +2177,7 @@ class VibeAgent extends Agent {
     // L'ETIQUETTE SE RELIT A CHAQUE DEMARRAGE. Le modele n'est pas un reglage de chez
     // nous — vibe suit sa configuration —, donc la carte doit redire ce qu'elle y
     // trouve, pas ce qu'on avait note la premiere fois.
-    const vrai = vibeModeleEffectif();
+    const vrai = vibeModeleEffectif(this.vibeCode ? VIBE_CODE_ALIAS : null);
     if (vrai && vrai !== this.model) { this.model = vrai; saveState(); }
     this.setStatus('idle', `mistral ${this.model}`);
     this.pump();
@@ -2205,13 +2249,26 @@ class VibeAgent extends Agent {
         // Son propre nom, sinon `pd_chart.finish()` signe ses graphes au nom de qui a
         // lance le serveur (ou de personne) et l'image ne remonte jamais dans SA
         // conversation. Et `PYTHONPATH`, sans quoi `import pd_chart` echoue.
-        // ACTIVE_MODEL pour basculer sur codestral-2508 (Vibe Code Usage).
+        /* LES DEUX VARIABLES DU MOTEUR « VIBE CODE », ET POURQUOI CE SONT CELLES-LA.
+         *
+         * `MISTRAL_API_KEY` : c'est la CLE qui choisit l'enveloppe facturee, pas le
+         * modele. Posee ici, elle l'emporte sur `~/.vibe/.env` — vibe ne recopie une
+         * ligne de son fichier que si la variable est absente de l'environnement
+         * (`load_dotenv_values`), donc les agents mistral ordinaires gardent la leur.
+         *
+         * `VIBE_ACTIVE_MODEL` : la couche de configuration de vibe lit les `VIBE_*`
+         * (prefixe `env_prefix="VIBE_"`), `active_model` compris. L'ancien
+         * `ACTIVE_MODEL` ne voulait rien dire pour lui — `/active_model` est un chemin
+         * de config, pas une variable — et le moteur « vibe code » tournait donc avec
+         * le modele de tout le monde en plus de la mauvaise enveloppe. */
         env: {
           ...process.env,
           PHONE_DIRECTOR_AGENT: this.name,
           PHONE_DIRECTOR_AGENT_ID: this.id,
           PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':'),
-          ...(this.vibeAgent ? { ACTIVE_MODEL: 'codestral-2508' } : {}),
+          ...(this.vibeCode
+            ? { MISTRAL_API_KEY: vibeCodeCle(), VIBE_ACTIVE_MODEL: VIBE_CODE_ALIAS }
+            : {}),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -2350,11 +2407,7 @@ class VibeAgent extends Agent {
 
 function makeAgent(cfg) {
   if (cfg && cfg.engine === 'ollama') return new OllamaAgent(cfg);
-  if (cfg && cfg.engine === 'vibe') return new VibeAgent(cfg);
-  if (cfg && cfg.engine === 'vibe-code') {
-    cfg.vibeAgent = 'codestral';
-    return new VibeAgent(cfg);
-  }
+  if (cfg && (cfg.engine === 'vibe' || cfg.engine === 'vibe-code')) return new VibeAgent(cfg);
   return new Agent(cfg);
 }
 
@@ -7533,7 +7586,7 @@ async function handle(req, res, url) {
     if (!a) {
       a = makeAgent({
         name: nextAgentName(), cwd: dir, atelier: true, engine: moteur,
-        model: (moteur === 'vibe' || moteur === 'vibe-code') ? VIBE_MODEL :
+        model: moteur === 'vibe-code' ? VIBE_CODE_MODEL : moteur === 'vibe' ? VIBE_MODEL :
                 moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
       });
       agents.set(a.id, a);
@@ -8921,7 +8974,8 @@ async function handle(req, res, url) {
         cwd: body.cwd || (loadProjects()[0] || {}).cwd || DEFAULT_CWD,
         engine,
         model: body.model
-          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' || engine === 'vibe-code' ? VIBE_MODEL : 'opus'),
+          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe-code' ? VIBE_CODE_MODEL
+              : engine === 'vibe' ? VIBE_MODEL : 'opus'),
         permissionMode: body.permissionMode || 'acceptEdits',
       });
       agents.set(agent.id, agent);
