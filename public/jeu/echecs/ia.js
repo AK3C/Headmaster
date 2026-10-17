@@ -23,6 +23,22 @@
  *     l'identique, on l'apprend par coeur, et le jeu meurt au troisieme soir.
  */
 
+/* Dans Node (banc de test), on importe regles.js — dans le navigateur il est
+ * charge avant, toutes ses fonctions sont globales. */
+if (typeof module === 'object' && module.exports && typeof require === 'function') {
+  var R = require('./regles.js');
+  var ecCouleur = R.ecCouleur, ecNom = R.ecNom, ecNotation = R.ecNotation;
+  var ecPseudo = R.ecPseudo, ecLegaux = R.ecLegaux, ecJoue = R.ecJoue;
+  var ecApplique = R.ecApplique, ecLitFen = R.ecLitFen, ecCle = R.ecCle;
+  var ecCase = R.ecCase, ecRang = R.ecRang, ecCol = R.ecCol;
+  var ecIdx = R.ecIdx, ecEnEchec = R.ecEnEchec, ecCoups = R.ecCoups;
+  var ecCoupsDe = R.ecCoupsDe, ecAttaquee = R.ecAttaquee, ecRoi = R.ecRoi;
+  var ecDans = R.ecDans, ecPiece = R.ecPiece, ecVersFen = R.ecVersFen;
+  var ecDepart = R.ecDepart, ecIssue = R.ecIssue;
+  // `ecApplique` n'existe pas dans regles.js — c'est `ecJoue` qui applique un coup
+  var ecApplique = R.ecJoue;
+}
+
 /* Les valeurs sont en CENTIEMES DE PION — l'unite de tout le fichier, y compris des
  * seuils du debrief. Le roi vaut une montagne : il n'est jamais pris, mais la valeur
  * sert aux echanges ou il apparait dans une variante. */
@@ -405,7 +421,7 @@ function ecIaCaseProteger(e, caseIdx, parCamp) {
     var p = e.plateau[i];
     if (!p || ecCouleur(p) !== parCamp) continue;
     
-    var coups = ecPseudoDe(e, i);
+    var coups = ecCoupsDe(e, i);
     for (var j = 0; j < coups.length; j++) {
       if (coups[j].vers === caseIdx) {
         return true;
@@ -624,6 +640,345 @@ var EC_IA_MOTS = {
   imprecision: 'imprécision', erreur: 'erreur', gaffe: 'gaffe',
 };
 
+/* ================================================================
+ * LE COACH — analyse la position et explique en francais pourquoi
+ * un coup peut etre ameliore, et comment.
+ *
+ * `ecIaCoach(etatAvant, coupJoue, meilleurCoup, perte)` recoit la
+ * position AVANT le coup de l'humain, le coup qu'il a joue, le
+ * meilleur coup trouve par le moteur, et la perte en centiemes de
+ * pion. Il rend un objet avec cinq champs, tous en texte clair :
+ *
+ *   bilan       — une phrase qui resume le coup
+ *   forces      — tableau de points forts de la position
+ *   faiblesses  — tableau de points faibles
+ *   explication — pourquoi le meilleur coup est meilleur
+ *   conseil     — une recommandation pour la suite
+ *
+ * L'analyse porte sur des criteres simples et explicables : le
+ * controle du centre, le developpement des pieces, la securite du
+ * roi, l'activite des pieces, et les menaces materielles. Rien de
+ * technique — des phrases qu'un joueur comprend.
+ * ================================================================ */
+
+/* LES NOMS DES PIECES EN FRANCAIS, pour les phrases du coach. */
+var EC_IA_NOMS_FR = {
+  P: 'pion', N: 'cavalier', B: 'fou', R: 'tour', Q: 'dame', K: 'roi',
+};
+
+/* Le centre : les quatre cases centrales, plus les cases autour. */
+var EC_IA_CENTRE = [27, 28, 35, 36];  // d4, e4, d5, e5 (index 0-63, rang 0 = rang 8)
+var EC_IA_CENTRE_ETENDU = [19, 20, 21, 22, 27, 28, 29, 30, 35, 36, 37, 38, 43, 44, 45, 46];
+
+/* Verifier si une case est dans le centre. */
+function ecIaEstCentre(i) {
+  return EC_IA_CENTRE.indexOf(i) >= 0;
+}
+
+/* Compter combien de cases du centre sont controlees par un camp.
+ * « Controler » = une piece de ce camp peut aller sur cette case. */
+function ecIaControleCentre(e, camp) {
+  var controle = 0;
+  var coups = ecPseudo(e, camp);
+  var casesAtteintes = {};
+  for (var i = 0; i < coups.length; i++) {
+    casesAtteintes[coups[i].vers] = true;
+  }
+  for (var j = 0; j < EC_IA_CENTRE.length; j++) {
+    if (casesAtteintes[EC_IA_CENTRE[j]]) controle++;
+  }
+  return controle;
+}
+
+/* Compter les pieces developpees (cavaliers et fous sortis de leur case de depart).
+ * Index des cases : a1=56, b1=57, c1=58, d1=59, e1=60, f1=61, g1=62, h1=63
+ *                   a8=0,  b8=1,  c8=2,  d8=3,  e8=4,  f8=5,  g8=6,  h8=7 */
+function ecIaPiecesDeveloppees(e, camp) {
+  var dev = 0;
+  var casesDepart = camp === 'blanc'
+    ? { N: [57, 62], B: [58, 61] }   // b1, g1, c1, f1
+    : { N: [1, 6], B: [2, 5] };     // b8, g8, c8, f8
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || ecCouleur(p) !== camp) continue;
+    var t = p.toUpperCase();
+    if (t === 'N' || t === 'B') {
+      var estDepart = false;
+      var cases = casesDepart[t];
+      for (var j = 0; j < cases.length; j++) {
+        if (cases[j] === i) { estDepart = true; break; }
+      }
+      if (!estDepart) dev++;
+    }
+  }
+  return dev;
+}
+
+/* Verifier si le roi a roque (se trouve sur g1/c1 ou g8/c8). */
+function ecIaARoque(e, camp) {
+  var posRoi = -1;
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (p && p.toUpperCase() === 'K' && ecCouleur(p) === camp) { posRoi = i; break; }
+  }
+  if (posRoi < 0) return false;
+  // g1=6, c1=2, g8=62, c8=58
+  return posRoi === 6 || posRoi === 2 || posRoi === 62 || posRoi === 58;
+}
+
+/* Compter les pions du camp qui sont sur leur rangée de depart (non avances). */
+function ecIaPionsNonAvances(e, camp) {
+  var nb = 0;
+  var rangDepart = camp === 'blanc' ? 1 : 6; // rang 1 (index) = rang 7, rang 6 = rang 2
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (p && p.toUpperCase() === 'P' && ecCouleur(p) === camp) {
+      var rang = Math.floor(i / 8);
+      if (rang === rangDepart) nb++;
+    }
+  }
+  return nb;
+}
+
+/* Detecter les pions isoles (sans pion ami sur les colonnes voisines). */
+function ecIaPionsIsoles(e, camp) {
+  var isoles = [];
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || p.toUpperCase() !== 'P' || ecCouleur(p) !== camp) continue;
+    var col = i % 8;
+    var aVoisin = false;
+    // Chercher un pion ami sur les colonnes voisines
+    for (var j = 0; j < 64; j++) {
+      var p2 = e.plateau[j];
+      if (!p2 || p2.toUpperCase() !== 'P' || ecCouleur(p2) !== camp) continue;
+      var col2 = j % 8;
+      if (Math.abs(col2 - col) === 1) { aVoisin = true; break; }
+    }
+    if (!aVoisin) isoles.push(ecNom(i));
+  }
+  return isoles;
+}
+
+/* Compter les pieces actives (qui ont au moins un coup possible). */
+function ecIaPiecesActives(e, camp) {
+  var actives = 0;
+  var coups = ecPseudo(e, camp);
+  var piecesAvecCoups = {};
+  for (var i = 0; i < coups.length; i++) {
+    piecesAvecCoups[coups[i].de] = true;
+  }
+  for (var k in piecesAvecCoups) actives++;
+  return actives;
+}
+
+/* FONCTION PRINCIPALE DU COACH. */
+function ecIaCoach(etatAvant, coupJoue, meilleurCoup, perte, campHumain) {
+  var coach = {
+    bilan: '',
+    forces: [],
+    faiblesses: [],
+    explication: '',
+    conseil: '',
+  };
+
+  var adv = campHumain === 'blanc' ? 'noir' : 'blanc';
+  var notationJoue = coupJoue ? ecNotation(etatAvant, coupJoue) : '?';
+  var notationMeilleure = meilleurCoup ? ecNotation(etatAvant, meilleurCoup) : '?';
+
+  // --- 1. BILAN DU COUP ---
+  var pertePions = (perte / 100).toFixed(2).replace('.', ',');
+  if (perte <= 0) {
+    coach.bilan = 'Tu as joué ' + notationJoue + ' — un bon coup, tu ne perds rien.';
+  } else if (perte < 50) {
+    coach.bilan = 'Tu as joué ' + notationJoue + ' — un coup correct, tu perds ' + pertePions + ' pion.';
+  } else if (perte < 120) {
+    coach.bilan = 'Tu as joué ' + notationJoue + ' — une imprécision, tu perds ' + pertePions + ' pion.';
+  } else if (perte < 300) {
+    coach.bilan = 'Tu as joué ' + notationJoue + ' — une erreur, tu perds ' + pertePions + ' pion.';
+  } else {
+    coach.bilan = 'Tu as joué ' + notationJoue + ' — une gaffe, tu perds ' + pertePions + ' pion !';
+  }
+
+  // --- 2. FORCES DE LA POSITION ---
+  var controleCentre = ecIaControleCentre(etatAvant, campHumain);
+  if (controleCentre >= 3) {
+    coach.forces.push('Tu contrôles bien le centre (' + controleCentre + '/4 cases)');
+  } else if (controleCentre >= 2) {
+    coach.forces.push('Tu as une présence au centre (' + controleCentre + '/4 cases)');
+  }
+
+  var piecesDev = ecIaPiecesDeveloppees(etatAvant, campHumain);
+  if (piecesDev >= 3) {
+    coach.forces.push('Tes pièces sont bien développées (' + piecesDev + '/4 sorties)');
+  } else if (piecesDev >= 2) {
+    coach.forces.push('Tu as développé ' + piecesDev + ' pièces sur 4');
+  }
+
+  if (ecIaARoque(etatAvant, campHumain)) {
+    coach.forces.push('Ton roi est en sécurité (tu as roqué)');
+  }
+
+  var piecesActives = ecIaPiecesActives(etatAvant, campHumain);
+  if (piecesActives >= 10) {
+    coach.forces.push('Tes pièces sont actives (' + piecesActives + ' peuvent bouger)');
+  }
+
+  // Avantage matériel
+  var evalMat = ecIaEval(etatAvant);
+  var scoreAbs = Math.abs(evalMat);
+  if (scoreAbs > 100) {
+    var campAvantage = (evalMat > 0) === (campHumain === 'blanc') ? 'toi' : "l'adversaire";
+    coach.forces.push(campAvantage === 'toi'
+      ? 'Tu as un avantage matériel (' + (scoreAbs / 100).toFixed(1).replace('.', ',') + ' pion)'
+      : "L'adversaire a un avantage matériel (" + (scoreAbs / 100).toFixed(1).replace('.', ',') + ' pion)');
+  }
+
+  // --- 3. FAIBLESSES DE LA POSITION ---
+  var analyse = ecIaAnalyseDetaillee(etatAvant);
+
+  // Pièces en prise non protégées
+  if (analyse.piecesNonProteger && analyse.piecesNonProteger.length > 0) {
+    var pnp = analyse.piecesNonProteger[0];
+    var nomPiece = EC_IA_NOMS_FR[pnp.piece.toUpperCase()] || 'pièce';
+    coach.faiblesses.push('Ton ' + nomPiece + ' en ' + pnp.nom + ' est en prise et non défendu');
+  }
+
+  // Pièces attaquées
+  if (analyse.piecesAttaquees && analyse.piecesAttaquees.length > 0) {
+    var pa = analyse.piecesAttaquees[0];
+    var nomPiece2 = EC_IA_NOMS_FR[pa.piece.toUpperCase()] || 'pièce';
+    coach.faiblesses.push('Ton ' + nomPiece2 + ' en ' + pa.nom + ' est attaqué');
+  }
+
+  // Pions non avancés (développement lent)
+  var pionsNonAvances = ecIaPionsNonAvances(etatAvant, campHumain);
+  if (pionsNonAvances >= 6 && etatAvant.coup > 10) {
+    coach.faiblesses.push('Tu as encore ' + pionsNonAvances + ' pions sur leur case de départ');
+  }
+
+  // Pions isolés
+  var isoles = ecIaPionsIsoles(etatAvant, campHumain);
+  if (isoles.length > 0) {
+    coach.faiblesses.push('Tu as ' + isoles.length + ' pion(s) isolé(s) en ' + isoles.join(', '));
+  }
+
+  // Roi non roqué en milieu de partie
+  if (!ecIaARoque(etatAvant, campHumain) && etatAvant.coup > 8 && etatAvant.coup < 30) {
+    coach.faiblesses.push('Ton roi n\'a pas encore roqué, il est exposé au centre');
+  }
+
+  // Pièces non développées
+  if (piecesDev < 2 && etatAvant.coup > 6) {
+    coach.faiblesses.push('Tes cavaliers et fous ne sont pas encore sortis');
+  }
+
+  // --- 4. EXPLICATION : pourquoi le meilleur coup est meilleur ---
+  if (meilleurCoup && coupJoue && meilleurCoup.de === coupJoue.de && meilleurCoup.vers === coupJoue.vers) {
+    coach.explication = 'C\'est exactement le coup que je recommandais — rien à redire !';
+  } else if (meilleurCoup) {
+    // Analyser ce que fait le meilleur coup
+    var pieceJouee = etatAvant.plateau[meilleurCoup.de];
+    var typePiece = pieceJouee ? pieceJouee.toUpperCase() : '?';
+    var nomPieceM = EC_IA_NOMS_FR[typePiece] || 'pièce';
+    var caseArrivee = ecNom(meilleurCoup.vers);
+    var caseDepart = ecNom(meilleurCoup.de);
+
+    var explications = [];
+
+    // Le meilleur coup prend une pièce ?
+    if (meilleurCoup.prise) {
+      var piecePrise = etatAvant.plateau[meilleurCoup.vers];
+      var nomPrise = EC_IA_NOMS_FR[piecePrise ? piecePrise.toUpperCase() : '?'] || 'pièce';
+      explications.push('il capture ton ' + nomPrise + ' en ' + caseArrivee);
+    }
+
+    // Le meilleur coup va au centre ?
+    if (ecIaEstCentre(meilleurCoup.vers)) {
+      explications.push('il renforce ton contrôle du centre en ' + caseArrivee);
+    }
+
+    // Le meilleur coup développe une pièce ?
+    if ((typePiece === 'N' || typePiece === 'B') &&
+        ((campHumain === 'blanc' && meilleurCoup.de >= 0 && meilleurCoup.de <= 7) ||
+         (campHumain === 'noir' && meilleurCoup.de >= 56 && meilleurCoup.de <= 63))) {
+      explications.push('il développe ton ' + nomPieceM + ' de ' + caseDepart);
+    }
+
+    // Le meilleur coup attaque une pièce adverse ?
+    var coupsApres = ecPseudo(etatAvant, adv);
+    var attaque = false;
+    for (var i = 0; i < coupsApres.length; i++) {
+      if (coupsApres[i].de === meilleurCoup.vers) { attaque = true; break; }
+    }
+    // Vérifier si le meilleur coup attaque quelque chose
+    var etatApresMeilleur = ecApplique(etatAvant, meilleurCoup);
+    var coupsAdvApres = ecPseudo(etatApresMeilleur, adv);
+    var menaceTrouvee = false;
+    for (var j = 0; j < coupsAdvApres.length; j++) {
+      var cible = etatApresMeilleur.plateau[coupsAdvApres[j].vers];
+      if (cible && ecCouleur(cible) === campHumain) { menaceTrouvee = true; break; }
+    }
+    // En fait, on veut savoir si NOTRE meilleur coup crée une menace
+    var etatApres = ecApplique(etatAvant, meilleurCoup);
+    var nosCoups = ecPseudo(etatApres, campHumain);
+    for (var k = 0; k < nosCoups.length; k++) {
+      if (nosCoups[k].prise) {
+        explications.push('il menace de prendre en ' + ecNom(nosCoups[k].vers));
+        break;
+      }
+    }
+
+    if (explications.length > 0) {
+      // Retirer le "il" au début de chaque explication pour éviter "parce qu'il il"
+      var explNettoyees = explications.map(function(ex) {
+        return ex.replace(/^il /, '');
+      });
+      coach.explication = notationMeilleure + ' est meilleur parce qu\'il ' + explNettoyees.join(' et ') + '.';
+    } else {
+      coach.explication = notationMeilleure + ' est meilleur : il améliore ta position plus efficacement que ' + notationJoue + '.';
+    }
+  } else {
+    coach.explication = 'Continue comme ça, ce coup est solide.';
+  }
+
+  // --- 5. CONSEIL POUR LA SUITE ---
+  var conseils = [];
+
+  if (!ecIaARoque(etatAvant, campHumain) && etatAvant.coup < 20) {
+    conseils.push('Pense à roquer pour mettre ton roi en sécurité');
+  }
+
+  if (piecesDev < 3 && etatAvant.coup < 15) {
+    conseils.push('Développe tes cavaliers et fous, ils sont encore sur leur case de départ');
+  }
+
+  if (controleCentre < 2) {
+    conseils.push('Occupe le centre avec tes pions (d4, e4, d5, e5)');
+  }
+
+  if (analyse.piecesNonProteger && analyse.piecesNonProteger.length > 0) {
+    conseils.push('Protège tes pièces en prise ou déplace-les');
+  }
+
+  if (isoles.length > 0) {
+    conseils.push('Évite les pions isolés, ils sont difficiles à défendre');
+  }
+
+  // Conseil par défaut selon la phase de jeu
+  if (etatAvant.coup < 10) {
+    conseils.push('En ouverture : contrôle le centre, développe tes pièces, roque rapidement');
+  } else if (etatAvant.coup < 30) {
+    conseils.push('En milieu de jeu : améliore tes pièces, crée des menaces, protège ton roi');
+  } else {
+    conseils.push('En finale : active ton roi, pousse tes pions passés, centralise tes pièces');
+  }
+
+  coach.conseil = conseils.slice(0, 2).join('. ') + '.';
+
+  return coach;
+}
+
 // Rendre les constantes et fonctions accessibles globalement pour index.html
 if (typeof window !== 'undefined') {
   window.EC_IA_MOTS = EC_IA_MOTS;
@@ -634,6 +989,7 @@ if (typeof window !== 'undefined') {
   window.ecIaAnalyse = ecIaAnalyse;
   window.ecIaClasse = ecIaClasse;
   window.ecIaAnalyseDetaillee = ecIaAnalyseDetaillee;
+  window.ecIaCoach = ecIaCoach;
 }
 
 if (typeof module === 'object' && module.exports) {
@@ -642,5 +998,6 @@ if (typeof module === 'object' && module.exports) {
     ecIaClasse: ecIaClasse, ecIaCalme: ecIaCalme, EC_IA_MAT: EC_IA_MAT,
     EC_IA_NIVEAUX: EC_IA_NIVEAUX,
     EC_IA_MOTS: EC_IA_MOTS, EC_IA_VAL: EC_IA_VAL,
+    ecIaCoach: ecIaCoach, ecIaAnalyseDetaillee: ecIaAnalyseDetaillee,
   };
 }
