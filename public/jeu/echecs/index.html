@@ -33,23 +33,22 @@
 -->
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#06090e;color:#e7edf5;
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0a0a;color:#e8e8e8;
   font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 :root{
-  /* LE BOIS D'UN VRAI PLATEAU (16 octobre 2026) : erable clair et acajou, RELEVES SUR
-   * UNE PHOTO donnee par Antoine — la mediane des pixels clairs et celle des pixels
-   * sombres, plutot que deux couleurs choisies a l'oeil qui finissent toujours trop
-   * saturees. Le noir et blanc d'avant tenait pendant que les pieces etaient des
-   * glyphes recolories ; les sprites ont leur propre trait noir, ils ne dependent plus
-   * du damier pour avoir une silhouette. */
-  --clair:#e4be8d; --fonce:#683929;
-  /* LE DERNIER COUP EST JAUNE, PAS BLEU. Un voile bleu a 28 % sur de l'acajou ne donne
-   * pas du bleu : il donne du GRIS, et une case grise au milieu du bois se lit comme un
-   * defaut d'affichage, pas comme une information. Le jaune est la seule teinte qui
-   * s'eclaircit sur les deux bois a la fois. */
+  /* LE NOIR ET BLANC DE LA PHOTO DE REFERENCE (17 octobre 2026) : un damier tres
+   * contraste, releve sur l'image donnee par Antoine — cases claires en gris tres
+   * clair (RGB 210-240), cases sombres en noir profond (RGB 0-30). Le bois d'avant
+   * (érable #e4be8d / acajou #683929) est remplace par ce monochrome : les sprites
+   * gardent leur trait noir, ils se detachent aussi bien sur le blanc que sur le
+   * noir, et le plateau se lit comme une photo de journal. */
+  --clair:#e8e8e8; --fonce:#1a1a1a;
+  /* LE DERNIER COUP RESTE JAUNE, LA SELECTION AUSSI : sur du noir et blanc, une
+   * teinte chaude est la seule chose qui saute — un voile gris se confondrait avec
+   * une case sombre eclairee. Le vert des destinations reste lisible sur les deux. */
   --sel:#f0b429; --vise:#5bbd7a; --dernier:#f2d14b; --echec:#c0433a;
-  --bord:#1e2a3a; --chip:#101825; --ink2:#94a3b5;
+  --bord:#2a2a2a; --chip:#1a1a1a; --ink2:#888888;
 }
 body{display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -58,7 +57,7 @@ body{display:flex;flex-direction:column;
  * retourne. Ils portent le nom, l'etat (« à toi », « échec »), les pieces prises et —
  * cote joueur au trait seulement — les deux boutons. */
 .bandeau{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 10px;
-  background:#0b1018;border-bottom:1px solid var(--bord);min-height:38px}
+  background:#141414;border-bottom:1px solid var(--bord);min-height:38px}
 .bandeau.bas{border-bottom:0;border-top:1px solid var(--bord)}
 .bandeau.haut{transform:rotate(180deg)}
 .bandeau .qui{font-weight:700;font-size:12.5px;letter-spacing:.3px}
@@ -71,10 +70,10 @@ body{display:flex;flex-direction:column;
 .bandeau .prises{display:flex;align-items:center;gap:1px;opacity:.9;
   max-width:42%;overflow:hidden}
 .bandeau .prises i{display:block;height:20px;background-repeat:no-repeat;
-  background-size:100% 100%;image-rendering:pixelated}
+  background-size:100% 100%;image-rendering:pixelated;filter:grayscale(1) contrast(1.1)}
 .bandeau button{padding:5px 9px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink2);font:inherit;font-size:11.5px}
-.bandeau button:active{background:#1d2a3a;color:#e7edf5}
+.bandeau button:active{background:#2a2a2a;color:#e8e8e8}
 .bandeau button[disabled]{opacity:.35}
 
 /* L'AIRE. Le plateau est CARRE et dimensionne en JS (`ecTaille`) : la fenetre de l'arcade
@@ -110,6 +109,10 @@ body{display:flex;flex-direction:column;
   width:calc(var(--px) * var(--l));height:calc(var(--px) * var(--h));
   background-repeat:no-repeat;background-size:100% 100%;
   image-rendering:pixelated;image-rendering:crisp-edges;
+  /* MONOCHROME (17 octobre 2026) : les sprites passent en niveaux de gris, comme
+   * sur la photo de reference — le creme des blancs devient gris clair, le noir
+   * des noirs reste noir. `contrast(1.1)` garde le trait qui cerne chaque piece. */
+  filter:grayscale(1) contrast(1.1);
   /* LE PIED SUR SA CASE, LA TETE QUI DEBORDE. `--d` descend la piece depuis le centre
    * jusqu'a ce que sa BASE touche le bas de la case (a 6 % pres) : les hautes montent
    * alors sur la case du dessus, comme un vrai plateau vu de face, et les petites ne
@@ -139,26 +142,26 @@ body{display:flex;flex-direction:column;
 .rep.col{bottom:1px;right:2px}
 .rep.rang{top:1px;left:2px}
 #ecPlateau.pivot .rep{transform:rotate(180deg)}
-.case.c .rep{color:#4a3c2c}
-.case.f .rep{color:#e8dcc9}
+.case.c .rep{color:#666666}
+.case.f .rep{color:#999999}
 
 /* LA PROMOTION et LA FIN se posent SUR le plateau, pas a la place : on choisit sa piece
  * en regardant encore la position, et on relit le mat avant de recommencer. */
 #ecVoile{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
-  background:rgba(4,7,12,.72);z-index:10;padding:14px}
+  background:rgba(10,10,10,.72);z-index:10;padding:14px}
 #ecVoile.on{display:flex}
-.carte{background:#0d141d;border:1px solid var(--bord);border-radius:14px;padding:14px;
+.carte{background:#141414;border:1px solid var(--bord);border-radius:14px;padding:14px;
   max-width:300px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .carte h2{margin:0 0 4px;font-size:16px}
 .carte p{margin:0 0 12px;font-size:12.5px;color:var(--ink2)}
 .carte .choix{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
-.carte .choix button{flex:1;height:58px;border-radius:10px;background:#ffffff;
-  border:1px solid #d7d7d7;background-repeat:no-repeat;background-position:center;
-  image-rendering:pixelated}
-.carte .choix button.n{background-color:#3c3c3c;border-color:#555}
+.carte .choix button{flex:1;height:58px;border-radius:10px;background:#e8e8e8;
+  border:1px solid #cccccc;background-repeat:no-repeat;background-position:center;
+  image-rendering:pixelated;filter:grayscale(1) contrast(1.1)}
+.carte .choix button.n{background-color:#2a2a2a;border-color:#444444}
 .carte .pied{display:flex;gap:8px}
 .carte .pied button{flex:1;padding:10px;border-radius:10px;background:var(--chip);
-  border:1px solid var(--bord);color:#e7edf5;font:inherit}
+  border:1px solid var(--bord);color:#e8e8e8;font:inherit}
 /* LA PAGE TOURNEE AVEC LE PLATEAU : la carte de promotion appartient a celui qui joue,
  * et il est en bas — sauf quand c'est le joueur 2, auquel cas tout est a l'envers pour
  * lui. Elle suit donc le meme pivot que le plateau. */
@@ -166,38 +169,38 @@ body{display:flex;flex-direction:column;
 
 /* LE MENU DE MODE AU DEMARRAGE */
 #ecMenu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;background:#06090e;z-index:20}
+  justify-content:center;background:#0a0a0a;z-index:20}
 #ecMenu.on{display:flex}
 #ecMenu.off{display:none}
-#ecMenu h1{margin:0 0 20px;font-size:18px;color:#e7edf5}
+#ecMenu h1{margin:0 0 20px;font-size:18px;color:#e8e8e8}
 #ecMenu .boutons{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 #ecMenu button{padding:12px 24px;border-radius:10px;background:var(--chip);
-  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:14px;min-width:140px}
-#ecMenu button:hover{background:#1d2a3a}
+  border:1px solid var(--bord);color:#e8e8e8;font:inherit;font-size:14px;min-width:140px}
+#ecMenu button:hover{background:#2a2a2a}
 
 /* LE DEBRIEF APRES CHAQUE COUP EN MODE IA */
-#ecDebrief{position:fixed;bottom:0;left:0;right:0;background:rgba(11,16,24,0.95);
+#ecDebrief{position:fixed;bottom:0;left:0;right:0;background:rgba(20,20,20,0.95);
   border-top:1px solid var(--bord);padding:10px;z-index:30;display:none;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 #ecDebrief.on{display:block}
 #ecDebrief .note{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 #ecDebrief .note .pastille{padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700}
-#ecDebrief .note .pastille.meilleur{background:#5bbd7a;color:#06090e}
-#ecDebrief .note .pastille.excellent{background:#5bbd7a;color:#06090e}
-#ecDebrief .note .pastille.bon{background:#5bbd7a;color:#06090e}
-#ecDebrief .note .pastille.imprecision{background:#f0b429;color:#06090e}
-#ecDebrief .note .pastille.erreur{background:#f2d14b;color:#06090e}
+#ecDebrief .note .pastille.meilleur{background:#5bbd7a;color:#0a0a0a}
+#ecDebrief .note .pastille.excellent{background:#5bbd7a;color:#0a0a0a}
+#ecDebrief .note .pastille.bon{background:#5bbd7a;color:#0a0a0a}
+#ecDebrief .note .pastille.imprecision{background:#f0b429;color:#0a0a0a}
+#ecDebrief .note .pastille.erreur{background:#f2d14b;color:#0a0a0a}
 #ecDebrief .note .pastille.gaffe{background:#c0433a;color:#fff}
 #ecDebrief .suggestions{font-size:12px;color:var(--ink2);margin-bottom:8px}
 #ecDebrief .actions{display:flex;gap:8px;justify-content:flex-end}
 #ecDebrief .actions button{padding:6px 12px;border-radius:6px;background:var(--chip);
-  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:11px}
-#ecDebrief .actions button#ecDebriefInfos{background:var(--vise);border-color:var(--vise);color:#06090e}
+  border:1px solid var(--bord);color:#e8e8e8;font:inherit;font-size:11px}
+#ecDebrief .actions button#ecDebriefInfos{background:var(--vise);border-color:var(--vise);color:#0a0a0a}
 
 /* MODALE D'ANALYSE DETAILEE */
-#ecInfosModal{position:fixed;inset:0;background:rgba(4,7,12,0.98);z-index:40;display:none;
+#ecInfosModal{position:fixed;inset:0;background:rgba(10,10,10,0.98);z-index:40;display:none;
   flex-direction:column;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
 #ecInfosModal.on{display:flex}
-#ecInfosModal .contenu{background:#0d141d;border:1px solid var(--bord);border-radius:14px;padding:20px;
+#ecInfosModal .contenu{background:#141414;border:1px solid var(--bord);border-radius:14px;padding:20px;
   max-width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 #ecInfosModal h2{margin:0 0 15px;font-size:16px;text-align:center}
 #ecInfosModal .section{margin-bottom:15px}
@@ -206,7 +209,7 @@ body{display:flex;flex-direction:column;
 #ecInfosModal .section li{margin-bottom:4px}
 #ecInfosModal .fermer{margin-top:15px;display:flex;justify-content:center}
 #ecInfosModal .fermer button{padding:8px 16px;border-radius:8px;background:var(--chip);
-  border:1px solid var(--bord);color:#e7edf5;font:inherit;font-size:12px}
+  border:1px solid var(--bord);color:#e8e8e8;font:inherit;font-size:12px}
 
 @media (prefers-reduced-motion:reduce){
   #ecPlateau,.piece,.rep{transition:none!important}
