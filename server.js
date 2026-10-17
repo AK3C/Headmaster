@@ -7436,7 +7436,7 @@ async function handle(req, res, url) {
     if (!a) {
       a = makeAgent({
         name: nextAgentName(), cwd: dir, atelier: true, engine: moteur,
-        model: moteur === 'vibe' ? VIBE_MODEL : moteur === 'vibe-code' ? 'codestral-latest' :
+        model: (moteur === 'vibe' || moteur === 'vibe-code') ? VIBE_MODEL :
                 moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
       });
       agents.set(a.id, a);
@@ -8824,8 +8824,7 @@ async function handle(req, res, url) {
         cwd: body.cwd || (loadProjects()[0] || {}).cwd || DEFAULT_CWD,
         engine,
         model: body.model
-          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' ? VIBE_MODEL :
-              engine === 'vibe-code' ? 'codestral-latest' : 'opus'),
+          || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe' || engine === 'vibe-code' ? VIBE_MODEL : 'opus'),
         permissionMode: body.permissionMode || 'acceptEdits',
       });
       agents.set(agent.id, agent);
