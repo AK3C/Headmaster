@@ -1200,7 +1200,7 @@ function vibeConsignesProjet(cwd) {
  * et inutilisable. On relit la fin du journal pour nommer les deux cas qui arrivent
  * vraiment, et on se tait sur le reste plutot que de deviner.
  */
-function vibeSouci() {
+function vibeSouci(depuis) {
   const f = path.join(process.env.VIBE_HOME || path.join(os.homedir(), '.vibe'), 'logs', 'vibe.log');
   let fin = '';
   try {
@@ -1212,6 +1212,17 @@ function vibeSouci() {
     fs.closeSync(fd);
     fin = buf.toString('utf8');
   } catch { return ''; }
+  /* NE LIRE QUE CE QUI A ETE ECRIT PENDANT CE TOUR-CI. Le journal garde les deboires
+   * de la semaine : sans ce filtre, un 429 d'avant-hier devient la cause de tous les
+   * echecs suivants — et il masque la VRAIE erreur, qui est alors rangee derriere lui.
+   * C'est arrive le jour meme ou ce code a ete ecrit. Une ligne sans horodatage
+   * lisible ne compte pas : on prefere ne rien dire a dire faux. */
+  if (depuis) {
+    fin = fin.split('\n').filter((l) => {
+      const m = /^(\d{4}-\d{2}-\d{2}T[\d:.]+(?:[+-]\d{2}:\d{2}|Z)?)/.exec(l);
+      return m && Date.parse(m[1]) >= depuis;
+    }).join('\n');
+  }
   if (/rate_limited|Rate limit exceeded|Status 429/.test(fin)) {
     return 'Mistral refuse les requetes (429) : le quota est epuise, ou le plan n est pas '
       + 'active sur le compte — console.mistral.ai, Billing. La cle, elle, est bonne.';
@@ -2103,11 +2114,7 @@ class VibeAgent extends Agent {
           CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
         if (entete) text = `${entete}\n\n---\n\n${text}`;
       }
-      // `--time-limit` : sans lui, vibe REESSAIE un appel refuse pendant des minutes
-      // (dix-sept tentatives vues sur un 429) et le tour n'en finit pas. Au bout du
-      // compte il sort en 3, et c'est le journal qui dit pourquoi.
       const args = ['-p', text, '--output', 'streaming', '--auto-approve',
-        '--time-limit', String(VIBE_TIME_LIMIT),
         '--workdir', this.cwd, '--add-dir', UPLOADS_DIR, '--trust'];
       if (this.vibeSession) args.push('--resume', this.vibeSession);
       this.turnId = null;     // le tour d'avant ne doit pas servir de repere
@@ -2129,6 +2136,18 @@ class VibeAgent extends Agent {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       this.child = child;
+      /* LE TOUR EST BORNE ICI, PAS PAR UN DRAPEAU. `vibe` en a un (`--time-limit`),
+       * mais il appartient au harnais PYTHON : depuis que le lanceur delegue au
+       * harnais Rust, le meme drapeau fait sortir en 2 avec « unexpected argument »
+       * — c'est-a-dire que chaque tour mourait avant d'avoir commence. Un minuteur de
+       * notre cote marche avec les deux, et ne depend d'aucune version.
+       *
+       * Ce qu'il evite : un appel refuse (429) que vibe REESSAIE dix-sept fois sur
+       * cinq minutes, pendant lesquelles l'agent reste « au travail » sans un mot. */
+      const minuteur = setTimeout(() => {
+        if (this.child === child) { try { child.kill('SIGTERM'); } catch {} }
+      }, VIBE_TIME_LIMIT * 1000);
+      child.on('close', () => clearTimeout(minuteur));
       child.on('error', (e) => {
         this.child = null;
         if (this.stopping) return resolve();
@@ -2157,11 +2176,12 @@ class VibeAgent extends Agent {
         // jamais repondu. Le journal de vibe sait pourquoi — on le lit plutot que de
         // rendre une bulle vide.
         const ok = code === 0 && String(reply || '').trim();
-        const souci = ok ? '' : vibeSouci();
+        const souci = ok ? '' : vibeSouci(started);
         this.finishTurn(!!ok, ok ? reply
-          : (souci || err.trim() || (code === 3
-            ? `Mistral n a rien rendu en ${Math.round(VIBE_TIME_LIMIT / 60)} min`
-            : `vibe a quitte (code ${code})`)), Date.now() - started);
+          : (souci || err.trim()
+            || (Date.now() - started >= VIBE_TIME_LIMIT * 1000
+              ? `Mistral n a rien rendu en ${Math.round(VIBE_TIME_LIMIT / 60)} min`
+              : `vibe a quitte (code ${code})`)), Date.now() - started);
         resolve();
       });
     });
