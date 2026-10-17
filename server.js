@@ -2194,7 +2194,6 @@ class VibeAgent extends Agent {
       // AVANT TOUT LE RESTE : c'est le seul harnais qui accepte `-p` avec `--resume`,
       // donc le seul ou une conversation a plus d'un message (voir `vibeLegacy`).
       if (vibeLegacy()) args.unshift('--legacy-harness');
-      if (this.vibeAgent) args.push('--agent', this.vibeAgent);
       if (this.vibeSession) args.push('--resume', this.vibeSession);
       this.turnId = null;     // le tour d'avant ne doit pas servir de repere
       // stdin FERME (`ignore`), et ce n'est pas un detail : vibe -p reste bloque
@@ -2206,11 +2205,13 @@ class VibeAgent extends Agent {
         // Son propre nom, sinon `pd_chart.finish()` signe ses graphes au nom de qui a
         // lance le serveur (ou de personne) et l'image ne remonte jamais dans SA
         // conversation. Et `PYTHONPATH`, sans quoi `import pd_chart` echoue.
+        // ACTIVE_MODEL pour basculer sur codestral-2508 (Vibe Code Usage).
         env: {
           ...process.env,
           PHONE_DIRECTOR_AGENT: this.name,
           PHONE_DIRECTOR_AGENT_ID: this.id,
           PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':'),
+          ...(this.vibeAgent ? { ACTIVE_MODEL: 'codestral-2508' } : {}),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
