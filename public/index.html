@@ -205,8 +205,17 @@
   /* Les deux rails portent maintenant du TEXTE — le nom du projet a gauche, le nom de
      l'agent et ce sur quoi il travaille a droite : 46/44 px ne suffisaient qu'a une
      icone. */
-  #v2{flex:1 1 auto;display:grid;min-height:0;overflow:hidden;position:relative;
+  /* L'app AGENTS est aussi une fenetre 98% x 98% centree (18 oct 2026), comme le
+     carnet, l'atelier et Mistral : le fond d'ecran #home (z-index 10) reste visible
+     sur les bords de 1%. `position:absolute` sort #v2 du flux flex de body.
+     Fond opaque pour couvrir #home : on ne voit le wallpaper que sur les bords. */
+  #v2{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
+    display:grid;min-height:0;overflow:hidden;border-radius:12px;background:var(--bg);
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08);
     grid-template-columns:236px minmax(0,1.7fr) minmax(330px,1fr) minmax(0,0fr)}
+  /* Quand une app (carnet/atelier/mistral) est ouverte, #v2.univ a un fond transparent :
+     on voit le wallpaper #home a travers, sur les bords de la fenetre 98%. */
+  #v2.univ{background:transparent}
   /* La grille ne s'anime QUE si le contenu du workspace change sous nos yeux — un
      fichier qui naît, le dernier qui disparaît. Changer de workspace (tab, rail) doit
      arriver deja a la bonne taille : la classe n'est alors pas posee, donc rien ne
@@ -303,8 +312,13 @@
   /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
      DERNIERE les apps (z-index 20), pour que le fond reste visible sur les
      bords quand une app est ouverte en fenetre 98%. C'est un fond d'ecran,
-     pas une app : l'image couvre TOUT l'ecran, encoche comprise. */
-  #home{position:absolute;inset:0;z-index:10;background:#000;display:flex}
+     pas une app : l'image couvre TOUT l'ecran, encoche comprise.
+     Classe `plein` (z-index 22) : quand home est ouvert explicitement, il passe
+     PAR-DESSUS #v2 (z-index 20) pour couvrir tout l'ecran — mais reste sous le
+     bandeau des espaces (z-index 25/26). */
+  #home{position:absolute;inset:0;z-index:10;background:#000;display:flex;
+    pointer-events:none}   /* le fond ne capte pas les clics : ils passent a #v2 */
+  #home.plein{z-index:22;pointer-events:auto}   /* home plein ecran bloque les clics */
   #home[hidden]{display:none}
   #home iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
@@ -7664,13 +7678,14 @@ let HOME_CHARGE = false;     // sa page est-elle deja chargee ?
  * ne recharge rien. La page du carnet, elle, n'est chargee qu'a la premiere bascule —
  * personne ne doit payer un iframe pour ouvrir un fichier.
  */
-/** Un univers plein ecran est-il a l'ecran ? Alors on ne peint plus la grille dessous.
-    Verifie aussi #home directement : `montreFond()` l'affiche sans passer HOME_ON. */
+/** Une app (carnet/atelier/mistral) ou home-plein est-il a l'ecran ? Alors on ne
+    peint plus la grille dessous (#v2.unif = fond transparent, on voit #home a
+    travers). Le fond #home seul (montreFond) ne compte PAS : #v2 est une fenetre
+    98% par-dessus, le wallpaper se voit sur les bords. */
 function majUniv() {
-  const v = $('#v2'), n = $('#notes'), h = $('#home');
+  const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
-  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON
-    || !!HOME_ON || (!!h && h.hidden === false);
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
 }
 
@@ -7753,6 +7768,9 @@ function showHome(on) {
   }
   HOME_ON = !!on;
   box.hidden = !on;
+  // Classe `plein` : home passe par-dessus #v2 (z-index 22 > 20) pour couvrir
+  // tout l'ecran. Retiree a la fermeture : #home retombe sous #v2 (z-index 10).
+  if (box.classList) box.classList.toggle('plein', !!on);
   majUniv();
   // UN SEUL UNIVERS A L'ECRAN
   if (on && CODE_ON) showCode(false);
@@ -7763,10 +7781,11 @@ function showHome(on) {
 }
 
 /**
- * Montrer le FOND D'ECRAN sans fermer l'app ouverte. Appelee quand on ouvre
- * une app (carnet, atelier, mistral) : le fond reste visible sur les bords
- * de la fenetre 98% (z-index 10, sous l'app a z-index 20). Contrairement a
- * `showHome(true)`, ne ferme aucune app et ne change pas HOME_ON.
+ * Montrer le FOND D'ECRAN sans fermer l'app ouverte et sans cacher #v2.
+ * Appelee quand on ouvre une app (carnet, atelier, mistral) ET au chargement :
+ * le fond reste visible sur les bords de la fenetre 98% (z-index 10, sous
+ * l'app a z-index 20). Contrairement a `showHome(true)`, ne ferme aucune app,
+ * ne change pas HOME_ON, et n'appelle pas majUniv() — #v2 reste visible.
  */
 function montreFond() {
   const box = $('#home');
@@ -7777,7 +7796,6 @@ function montreFond() {
     HOME_CHARGE = true;
   }
   box.hidden = false;
-  majUniv();   // la grille #v2 ne peint plus sous le fond
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -9397,6 +9415,9 @@ setInterval(() => {
    milieu des tests changerait l'agent actif sous leurs pieds. */
 window.addEventListener('load', async () => {
   await new Promise((r) => setTimeout(r, 250));   // laisse arriver /api/projects
+  // Le fond d'ecran #home s'affiche derriere #v2 (fenetre 98%) : le wallpaper
+  // reste visible sur les bords de 1% quand on est sur l'app agents.
+  montreFond();
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
   // et c'est ce qui permet de verifier une disposition sans passer par le telephone
