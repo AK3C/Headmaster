@@ -220,7 +220,7 @@
   #v2{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     display:grid;min-height:0;overflow:hidden;border-radius:12px;background:var(--bg);
     padding-top:var(--fenTete);
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px var(--accent);
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.09);
     grid-template-columns:236px minmax(0,1.7fr) minmax(330px,1fr) minmax(0,0fr)}
   /* `display:flex` EST OBLIGATOIRE ICI, et c'est un piege de specificite : la barre
      des quatre fenetres est un `<header>`, or `#v2 header{display:none}` (plus bas)
@@ -239,6 +239,23 @@
   #v2 > .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
     cursor:nwse-resize;touch-action:none;z-index:5;
     background:linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
+  /* ON REDIMENSIONNE PAR N'IMPORTE QUEL BORD, pas seulement par le coin bas-droite.
+     Huit bandes invisibles posees par `rendFenetre` — quatre cotes, quatre coins. Elles
+     sont DEDANS et non a cheval sur le bord : les fenetres sont en `overflow:hidden`,
+     ce qui depasse n'est ni peint ni cliquable, une bande a moitie dehors n'aurait donc
+     que la moitie de sa prise. Elles couvrent 6 px de contenu, 14 aux coins — le prix a
+     payer, et c'est ce que font les gestionnaires de fenetres. Le coin bas-droite garde
+     en plus sa poignee VISIBLE (`.grip`) : sans un repere dessine, personne ne devine
+     qu'on peut tirer. */
+  .bord{position:absolute;z-index:6;touch-action:none}
+  .bord[data-dir="n"]{left:14px;right:14px;top:0;height:6px;cursor:ns-resize}
+  .bord[data-dir="s"]{left:14px;right:14px;bottom:0;height:6px;cursor:ns-resize}
+  .bord[data-dir="w"]{top:14px;bottom:14px;left:0;width:6px;cursor:ew-resize}
+  .bord[data-dir="e"]{top:14px;bottom:14px;right:0;width:6px;cursor:ew-resize}
+  .bord[data-dir="nw"]{left:0;top:0;width:14px;height:14px;cursor:nwse-resize}
+  .bord[data-dir="ne"]{right:0;top:0;width:14px;height:14px;cursor:nesw-resize}
+  .bord[data-dir="sw"]{left:0;bottom:0;width:14px;height:14px;cursor:nesw-resize}
+  .bord[data-dir="se"]{right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize}
   /* La grille ne s'anime QUE si le contenu du workspace change sous nos yeux — un
      fichier qui naît, le dernier qui disparaît. Changer de workspace (tab, rail) doit
      arriver deja a la bonne taille : la classe n'est alors pas posee, donc rien ne
@@ -304,7 +321,15 @@
   .fenetre{position:fixed;z-index:20;display:flex;flex-direction:column;
     top:1%;left:1%;width:98%;height:98%;
     background:var(--bg);border-radius:12px;overflow:hidden;
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px var(--accent)}
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.09)}
+  /* LE LISERE BLEU DIT QUI EST SELECTIONNE, ET IL N'Y EN A QU'UN.
+     Il etait permanent sur les quatre fenetres : avec la console ouverte, deux cadres
+     bleus a l'ecran, et le bleu ne voulait plus rien dire — c'est pourtant la seule
+     chose qui dise ou vont les touches (la console, elle, s'en sert depuis toujours :
+     `#arcade.clav`). L'anneau pale reste, pour qu'on voie le bord de la fenetre sur le
+     fond d'ecran ; le bleu ne se pose que sur celle qu'on pilote (`majLisere`). */
+  .fenetre.sel,#v2.sel{box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),
+    0 0 0 1px var(--accent)}
   .fenetre[hidden]{display:none}
   /* La barre de titre, commune aux quatre fenetres (`#v2` compris, qui la pose en
      absolu). `--fenTete` est la hauteur, et `FEN_TITRE_H` dans le script la recopie :
@@ -1589,6 +1614,65 @@
     opacity:0;visibility:hidden;transition:opacity .25s, visibility 0s linear .25s;
     pointer-events:none;z-index:99;max-width:90vw;text-align:center}
   #toast.on{opacity:1;visibility:visible;transition:opacity .25s, visibility 0s}
+
+  /* ================================================================ VUE SEMAINE
+     Grille 7 colonnes (Lun-Dim) plein ecran. Les cours Zeus sont des blocs colores
+     par matiere, les QCM Moodle des lignes avec leur heure de fermeture. */
+  #calview{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;
+    flex-direction:column}
+  #calview[hidden]{display:none}
+  #calHead{display:flex;align-items:center;gap:8px;padding:10px 14px;
+    padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);
+    border-bottom:1px solid var(--line);flex:0 0 auto}
+  #calTitle{flex:1;text-align:center;font:700 14px/1.2 var(--mono);color:var(--txt);
+    letter-spacing:.3px}
+  .calnav{background:none;border:1px solid var(--line);color:var(--dim);border-radius:8px;
+    min-width:36px;height:36px;font:600 16px/1 var(--mono);cursor:pointer;
+    display:grid;place-items:center;padding:0 8px}
+  .calnav:active{background:#1b2534;color:var(--txt)}
+  #calClose{margin-left:4px;color:var(--err)}
+  #calGrid{flex:1;display:grid;grid-template-columns:repeat(7,1fr);gap:1px;
+    background:var(--line);overflow:auto;-webkit-overflow-scrolling:touch}
+  .cal-day{background:var(--bg);display:flex;flex-direction:column;min-height:100%}
+  .cal-day.today{background:#0d1420}
+  .cal-dayhead{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line);
+    flex:0 0 auto;position:sticky;top:0;background:var(--panel);z-index:2}
+  .cal-day.today .cal-dayhead{background:#16202e}
+  .cal-dayname{font:700 10px/1 var(--mono);color:var(--dim);letter-spacing:1px;
+    text-transform:uppercase}
+  .cal-daynum{font:700 18px/1.2 var(--mono);color:var(--txt);margin-top:2px}
+  .cal-day.today .cal-daynum{color:var(--accent)}
+  .cal-daybody{flex:1;padding:4px;display:flex;flex-direction:column;gap:3px}
+  .cal-course{border-radius:6px;padding:5px 7px;font:600 10px/1.3 var(--mono);
+    color:#06101c;overflow:hidden;position:relative}
+  .cal-course .t{font-weight:700;display:block;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .cal-course .h{opacity:.75;font-size:9px;display:block;margin-top:1px}
+  .cal-course .l{opacity:.6;font-size:8.5px;display:block;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .cal-course.exam{color:#fff}
+  .cal-qcm{border-left:3px solid var(--busy);background:#1a1408;border-radius:0 6px 6px 0;
+    padding:5px 7px;font:600 9.5px/1.3 var(--mono);color:var(--txt);cursor:pointer}
+  .cal-qcm.urgent{border-left-color:var(--err);background:#1a0d0d}
+  .cal-qcm .t{font-weight:700;display:block;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .cal-qcm .m{color:var(--dim);font-size:8.5px;display:block}
+  .cal-qcm .dl{color:var(--busy);font-size:8.5px;display:block;margin-top:1px}
+  .cal-qcm.urgent .dl{color:var(--err)}
+  .cal-qcm.done{opacity:.45;border-left-color:var(--dim)}
+  .cal-qcm.done .dl{color:var(--dim)}
+  #calLegend{flex:0 0 auto;padding:8px 14px;background:var(--panel);
+    border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;
+    font:600 9px/1 var(--mono);color:var(--dim);overflow-x:auto}
+  #calLegend .lg{display:flex;align-items:center;gap:4px;white-space:nowrap}
+  #calLegend .dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+  #calLegend .qcmdot{width:8px;height:8px;border-radius:2px;background:#1a1408;
+    border-left:3px solid var(--busy)}
+  @media (max-width:700px){
+    #calGrid{grid-template-columns:repeat(7,minmax(80px,1fr))}
+    .cal-course{font-size:9px;padding:4px 5px}
+    .cal-qcm{font-size:8.5px;padding:4px 5px}
+  }
 </style>
 </head>
 <body>
@@ -1729,6 +1813,7 @@
         <button class="iconbtn" id="btnBell" title="notifications"></button>
         <button class="iconbtn" id="wtTerm" title="terminal"></button>
         <button class="iconbtn" id="wtWeb" title="pages web (b)"></button>
+        <button class="iconbtn" id="btnCal" title="semaine (cours + QCM)"></button>
       </div>
     </div>
   </section>
@@ -1758,6 +1843,22 @@
 
   <!-- Poignee de resize pour #v2 (fenetre flottante). `.titre` sert de barre de drag. -->
   <i class="grip" data-app="v2" title="redimensionner"></i>
+</div>
+
+<!-- VUE SEMAINE : grille 7 colonnes (Lun-Dim) avec les cours Zeus et les QCM Moodle.
+     Modale plein ecran, ouverte par le bouton calendrier. Les cours sont des blocs
+     colores par matiere, les QCM des lignes avec leur heure de fermeture. -->
+<div id="calview" hidden>
+  <header id="calHead">
+    <button class="calnav" id="calPrev" title="semaine precedente">&#8249;</button>
+    <div id="calTitle">—</div>
+    <button class="calnav" id="calNext" title="semaine suivante">&#8250;</button>
+    <button class="calnav" id="calToday" title="aujourd'hui">auj.</button>
+    <button class="calnav" id="calSync" title="rafraichir">&#10227;</button>
+    <button class="calnav" id="calClose" title="fermer">&#10005;</button>
+  </header>
+  <div id="calGrid"></div>
+  <div id="calLegend"></div>
 </div>
 
   <!-- L'univers CARNET. Fenetre flottante (drag + resize) comme l'arcade. La barre
@@ -6133,6 +6234,7 @@ const SVG = {
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="currentColor"/></svg>',
   again: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
 };
 const EXT_COLOR = {
   py: '#4f8be3', js: '#d9b53f', mjs: '#d9b53f', cjs: '#d9b53f',
@@ -7778,6 +7880,7 @@ function majUniv() {
   if (!v || !v.classList) return;
   const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
+  majLisere();   // le lisere bleu suit l'app a l'ecran
 }
 
 function showNotes(on) {
@@ -8620,6 +8723,8 @@ const FENETRES = {
   v2:      { x: null, y: null, w: null, h: null },
 };
 const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
+const FEN_MINW = 200;     // en dessous, une fenetre ne montre plus rien d'utile
+const FEN_MINH = 150;
 
 /**
  * LE PLAFOND : une fenetre ne peut pas monter plus haut que l'encoche.
@@ -8686,9 +8791,9 @@ const FEN_BORD = 48;   // ce qu'on garde toujours attrapable sur les cotes
 
 function fenBornes(s, W, H) {
   const d = fenDefaut(W, H);
-  const w = Math.max(200, Math.min(s.w === null ? d.w : s.w, W));
+  const w = Math.max(FEN_MINW, Math.min(s.w === null ? d.w : s.w, W));
   const y = fenY(s.y === null ? d.y : s.y, H);
-  const h = Math.max(150, Math.min(s.h === null ? d.h : s.h, H - y));
+  const h = Math.max(FEN_MINH, Math.min(s.h === null ? d.h : s.h, H - y));
   const x = Math.max(FEN_BORD - w, Math.min(s.x === null ? d.x : s.x, W - FEN_BORD));
   return { x, y, w, h };
 }
@@ -8732,6 +8837,9 @@ function fenetreRepose() {
  * tirait par `#toprow`, et un appui sur la pastille du projet ou sur une carte d'agent
  * decrochait la fenetre au lieu d'ouvrir ce qu'on visait.
  */
+/** Les huit prises de redimensionnement, posees une fois par fenetre. */
+const FEN_BORDS = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
+
 function rendFenetre(app) {
   const el = document.getElementById(app);
   if (!el) return;
@@ -8740,11 +8848,11 @@ function rendFenetre(app) {
   if (!titre) return;
   fenetreLis(app);
   fenetrePose(app);
-  let prise = null;   // { quoi: 'deplace'|'taille', x, y, ox, oy, ow, oh, bouge: false }
-  const debut = (quoi) => (e) => {
+  let prise = null;   // { dir, x, y, ox, oy, ow, oh, bouge: false }
+  const debut = (dir) => (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     const r = el.getBoundingClientRect();
-    prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width, oh: r.height, bouge: false };
+    prise = { dir, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width, oh: r.height, bouge: false };
     if (el.classList) el.classList.add('drag');
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
     if (e.preventDefault) e.preventDefault();
@@ -8759,10 +8867,29 @@ function rendFenetre(app) {
     prise.bouge = true;
     const s = FENETRES[app];
     const W = window.innerWidth || 1024, H = window.innerHeight || 768;
-    if (prise.quoi === 'deplace') {
+    const d = prise.dir;
+    if (d === 'deplace') {
       s.x = prise.ox + dx; s.y = prise.oy + dy;
     } else {
-      s.w = prise.ow + dx; s.h = prise.oh + dy;
+      /* TIRER UN BORD NE DEPLACE PAS LE BORD D'EN FACE. C'est toute la difficulte des
+       * cotes nord et ouest : on y change l'origine ET la taille, et il faut que la
+       * somme reste constante — sinon la fenetre glisse pendant qu'on la retrecit.
+       * On raisonne donc sur le bord OPPOSE, qu'on garde fixe, et la borne minimale
+       * s'applique a lui : sans ca, passe la taille minimale, la largeur se bloquait
+       * mais `x` continuait d'avancer et la fenetre partait en crabe. */
+      if (d.indexOf('e') >= 0) s.w = Math.max(FEN_MINW, prise.ow + dx);
+      if (d.indexOf('s') >= 0) s.h = Math.max(FEN_MINH, prise.oh + dy);
+      if (d.indexOf('w') >= 0) {
+        const droite = prise.ox + prise.ow;
+        s.x = Math.min(prise.ox + dx, droite - FEN_MINW);
+        s.w = droite - s.x;
+      }
+      if (d.indexOf('n') >= 0) {
+        const bas = prise.oy + prise.oh;
+        // le plafond vaut ici comme ailleurs : on ne passe pas sous la bande noire
+        s.y = Math.min(Math.max(fenHaut(), prise.oy + dy), bas - FEN_MINH);
+        s.h = bas - s.y;
+      }
     }
     // c'est `fenetrePose` qui borne, et lui seul : deux jeux de bornes, c'est deux
     // comportements a faire coincider a chaque changement
@@ -8785,11 +8912,51 @@ function rendFenetre(app) {
     fenetreEcris(app);
     fenetrePose(app);   // ce qu'on range est ce qu'on voit, bornes comprises
   };
-  for (const [n, fn] of [['pointerdown', debut('deplace')], ['pointermove', bouge],
-    ['pointerup', fin], ['pointercancel', fin]]) titre.addEventListener(n, fn);
-  if (grip) {
-    for (const [n, fn] of [['pointerdown', debut('taille')], ['pointermove', bouge],
-      ['pointerup', fin], ['pointercancel', fin]]) grip.addEventListener(n, fn);
+  const brancher = (cible, dir) => {
+    if (!cible || !cible.addEventListener) return;
+    for (const [n, fn] of [['pointerdown', debut(dir)], ['pointermove', bouge],
+      ['pointerup', fin], ['pointercancel', fin]]) cible.addEventListener(n, fn);
+  };
+  brancher(titre, 'deplace');
+  brancher(grip, 'se');          // la poignee dessinee du coin bas-droite
+  // ... et les huit bandes, posees ici plutot que dans le markup : c'est la meme
+  // chose pour les quatre fenetres, et les ecrire a la main serait quatre fois
+  // trente-deux attributs a tenir d'accord.
+  if (document.createElement && el.appendChild) {
+    for (const dir of FEN_BORDS) {
+      if (dir === 'se' && grip) continue;     // deja pris par la poignee visible
+      const b = document.createElement('i');
+      b.className = 'bord';
+      b.dataset.dir = dir;
+      b.title = 'redimensionner';
+      el.appendChild(b);
+      brancher(b, dir);
+    }
+  }
+}
+
+/**
+ * QUI PORTE LE LISERE BLEU — un seul a la fois.
+ *
+ * Il etait permanent sur les quatre fenetres : la console ouverte, on avait deux cadres
+ * bleus a l'ecran et le bleu ne voulait plus rien dire. C'est pourtant la seule chose
+ * qui dise ou vont les touches — la console s'en sert depuis toujours (`#arcade.clav`).
+ * La regle est donc : si la console a le clavier, c'est elle et personne d'autre ;
+ * sinon c'est l'app visible. L'accueil plein ecran n'en prend pas : il occupe tout
+ * l'ecran, un cadre n'y designerait rien.
+ */
+function majLisere() {
+  const visible = (id) => { const e = $('#' + id); return !!e && e.hidden === false; };
+  let actif = null;
+  if (typeof ARCADE_CLAV === 'undefined' || !ARCADE_CLAV) {
+    if (visible('notes')) actif = 'notes';
+    else if (visible('code')) actif = 'code';
+    else if (visible('mistral')) actif = 'mistral';
+    else if (!HOME_ON) actif = 'v2';
+  }
+  for (const id of ['v2', 'notes', 'code', 'mistral']) {
+    const e = $('#' + id);
+    if (e && e.classList) e.classList.toggle('sel', id === actif);
   }
 }
 
@@ -8945,6 +9112,7 @@ function arcClavier(on) {
   // le champ de saisie suit : il s'eteint quand la console prend le clavier, se
   // rallume quand elle le rend — sans ca, le rendre ne se voyait nulle part
   applyFilter();
+  majLisere();   // ... et le lisere bleu passe de l'app a la console, ou l'inverse
 }
 
 /* ================================================ OUVRIR ET FERMER LA CONSOLE ===
@@ -9437,10 +9605,226 @@ for (const dlg of document.querySelectorAll('dialog')) {
   // HTML, c'est ici que les icones arrivent.
   for (const [id, nom] of [['btnProjects', 'grid'], ['btnBell', 'bell'], ['wtWeb', 'globe'],
                            ['btnPhoto', 'cam'], ['btnMic', 'mic'], ['btnSend', 'send'],
-                           ['btnRelance', 'again'], ['btnStop', 'stop']]) {
+                           ['btnRelance', 'again'], ['btnStop', 'stop'], ['btnCal', 'cal']]) {
     const b = $('#' + id);
     if (b && !b.innerHTML.trim()) b.innerHTML = SVG[nom];
   }
+}
+
+/* ================================================================ VUE SEMAINE
+   Grille 7 colonnes (Lun-Dim) : les cours Zeus en blocs colores par matiere,
+   les QCM Moodle en lignes avec leur heure de fermeture. Navigation par semaine,
+   donnees chargees depuis /api/zeus et /api/qcm. */
+{
+  const view = $('#calview');
+  const grid = $('#calGrid');
+  const title = $('#calTitle');
+  const legend = $('#calLegend');
+  if (view && grid) {
+
+  // Semaine affichee : lundi de la semaine en cours, en millisecondes.
+  let calLundi = lundiDe(new Date());
+  let calCours = [];   // evenements Zeus
+  let calQcm = [];     // QCM Moodle
+  let calMatieres = {}; // matiere -> couleur
+
+  function lundiDe(d) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const j = (x.getDay() + 6) % 7; // 0 = lundi
+    x.setDate(x.getDate() - j);
+    return x.getTime();
+  }
+
+  const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+                'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+  function fmtHeure(ms) {
+    const d = new Date(ms);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function memeJour(a, b) {
+    const d1 = new Date(a), d2 = new Date(b);
+    return d1.getFullYear() === d2.getFullYear() &&
+           d1.getMonth() === d2.getMonth() &&
+           d1.getDate() === d2.getDate();
+  }
+
+  // Couleur d'une matiere : celle de Moodle si connue, sinon generee stablement.
+  function couleurMatiere(matiere) {
+    if (calMatieres[matiere]) return calMatieres[matiere];
+    // Palette fixe, choisie pour etre lisible sur fond sombre
+    const palette = ['#91cd6b', '#4f8be3', '#e0a33a', '#d9789a', '#6f8fb0',
+                     '#c77dff', '#fdf799', '#a1b1c2', '#e07b5a', '#5ac8a0'];
+    let h = 0;
+    for (let i = 0; i < matiere.length; i++) h = (h * 31 + matiere.charCodeAt(i)) >>> 0;
+    const c = palette[h % palette.length];
+    calMatieres[matiere] = c;
+    return c;
+  }
+
+  async function chargerDonnees() {
+    try {
+      const [rz, rq] = await Promise.all([
+        fetch('/api/zeus?jours=45').then(r => r.json()),
+        fetch('/api/qcm').then(r => r.json())
+      ]);
+      calCours = rz.events || [];
+      calQcm = rq.qcm || [];
+      // Recuperer les couleurs des QCM (elles ont la couleur de leur matiere)
+      for (const q of calQcm) {
+        if (q.matiere && q.couleur) calMatieres[q.matiere] = q.couleur;
+      }
+    } catch (e) {
+      console.error('cal: chargement echoue', e);
+    }
+  }
+
+  function renderSemaine() {
+    const maintenant = Date.now();
+
+    // Titre : "Semaine du 19 oct."
+    const d0 = new Date(calLundi);
+    title.textContent = 'Semaine du ' + d0.getDate() + ' ' + MOIS[d0.getMonth()];
+
+    // Vider la grille
+    grid.innerHTML = '';
+
+    // Generer les 7 colonnes
+    for (let i = 0; i < 7; i++) {
+      const jourMs = calLundi + i * 86400000;
+      const d = new Date(jourMs);
+      const estAujourdhui = memeJour(jourMs, maintenant);
+
+      const col = document.createElement('div');
+      col.className = 'cal-day' + (estAujourdhui ? ' today' : '');
+
+      const head = document.createElement('div');
+      head.className = 'cal-dayhead';
+      head.innerHTML = '<div class="cal-dayname">' + JOURS[i] + '</div>' +
+                       '<div class="cal-daynum">' + d.getDate() + '</div>';
+      col.appendChild(head);
+
+      const body = document.createElement('div');
+      body.className = 'cal-daybody';
+
+      // Cours de ce jour (Zeus)
+      const coursJour = calCours
+        .filter(e => memeJour(e.start, jourMs))
+        .sort((a, b) => a.start - b.start);
+
+      for (const c of coursJour) {
+        const estExamen = /exam|partiel|controle|ds/i.test(c.summary || '');
+        const matiere = c.summary || 'Cours';
+        const couleur = estExamen ? '#c0433a' : couleurMatiere(matiere);
+        const el = document.createElement('div');
+        el.className = 'cal-course' + (estExamen ? ' exam' : '');
+        el.style.background = couleur;
+        el.innerHTML = '<span class="t">' + matiere + '</span>' +
+                       '<span class="h">' + fmtHeure(c.start) + ' - ' + fmtHeure(c.end) + '</span>' +
+                       (c.location ? '<span class="l">' + c.location + '</span>' : '');
+        body.appendChild(el);
+      }
+
+      // QCM qui ferment ce jour
+      const qcmJour = calQcm
+        .filter(q => q.ferme && memeJour(q.ferme, jourMs))
+        .sort((a, b) => a.ferme - b.ferme);
+
+      for (const q of qcmJour) {
+        const fait = q.fait;
+        const fermeMs = q.ferme;
+        const resteMs = fermeMs - maintenant;
+        const urgent = !fait && resteMs > 0 && resteMs < 24 * 3600000;
+        const el = document.createElement('div');
+        el.className = 'cal-qcm' + (urgent ? ' urgent' : '') + (fait ? ' done' : '');
+        el.title = q.matiere + ' — ' + q.nom;
+        el.innerHTML = '<span class="t">◆ ' + q.nom + '</span>' +
+                       '<span class="m">' + q.matiere + '</span>' +
+                       '<span class="dl">' + (fait ? 'fait' : 'ferme ' + fmtHeure(fermeMs)) + '</span>';
+        if (q.url) el.onclick = () => window.open(q.url, '_blank');
+        body.appendChild(el);
+      }
+
+      col.appendChild(body);
+      grid.appendChild(col);
+    }
+
+    // Legende : les matieres presentes cette semaine
+    renderLegende();
+  }
+
+  function renderLegende() {
+    legend.innerHTML = '';
+    const vus = new Set();
+    // Cours de la semaine
+    for (const c of calCours) {
+      const dansSemaine = c.start >= calLundi && c.start < calLundi + 7 * 86400000;
+      if (dansSemaine && !/exam|partiel|controle|ds/i.test(c.summary || '')) {
+        const m = c.summary || 'Cours';
+        if (!vus.has(m)) {
+          vus.add(m);
+          const lg = document.createElement('span');
+          lg.className = 'lg';
+          lg.innerHTML = '<span class="dot" style="background:' + couleurMatiere(m) + '"></span>' + m;
+          legend.appendChild(lg);
+        }
+      }
+    }
+    // Examens
+    const aExamen = calCours.some(c => c.start >= calLundi && c.start < calLundi + 7 * 86400000
+                                       && /exam|partiel|controle|ds/i.test(c.summary || ''));
+    if (aExamen) {
+      const lg = document.createElement('span');
+      lg.className = 'lg';
+      lg.innerHTML = '<span class="dot" style="background:#c0433a"></span>Examen';
+      legend.appendChild(lg);
+    }
+    // QCM
+    const aQcm = calQcm.some(q => q.ferme && q.ferme >= calLundi && q.ferme < calLundi + 7 * 86400000);
+    if (aQcm) {
+      const lg = document.createElement('span');
+      lg.className = 'lg';
+      lg.innerHTML = '<span class="qcmdot"></span>QCM à rendre';
+      legend.appendChild(lg);
+    }
+  }
+
+  async function ouvrirCal() {
+    view.hidden = false;
+    await chargerDonnees();
+    renderSemaine();
+  }
+
+  function fermerCal() {
+    view.hidden = true;
+  }
+
+  // Navigation
+  const bPrev = $('#calPrev'); if (bPrev) bPrev.onclick = () => { calLundi -= 7 * 86400000; renderSemaine(); };
+  const bNext = $('#calNext'); if (bNext) bNext.onclick = () => { calLundi += 7 * 86400000; renderSemaine(); };
+  const bToday = $('#calToday'); if (bToday) bToday.onclick = () => { calLundi = lundiDe(new Date()); renderSemaine(); };
+  const bClose = $('#calClose'); if (bClose) bClose.onclick = fermerCal;
+  const bSync = $('#calSync'); if (bSync) bSync.onclick = async () => {
+    await Promise.all([
+      fetch('/api/zeus/sync', { method: 'POST' }).catch(() => {}),
+      fetch('/api/qcm/sync', { method: 'POST' }).catch(() => {})
+    ]);
+    await chargerDonnees();
+    renderSemaine();
+  };
+
+  // Bouton d'ouverture
+  const btn = $('#btnCal');
+  if (btn) btn.onclick = ouvrirCal;
+
+  // Echap ferme
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !view.hidden) fermerCal();
+  });
+
+  } // fin if (view && grid)
 }
 
 
@@ -9780,6 +10164,7 @@ window.addEventListener('load', async () => {
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('v2');
+  majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
   // et c'est ce qui permet de verifier une disposition sans passer par le telephone
