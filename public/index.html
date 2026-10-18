@@ -422,6 +422,13 @@
      le navigateur les pose dans sa couche du dessus, elles gagnent sans rien demander. */
   #safeTop{position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);
     pointer-events:none;visibility:hidden}
+  /* LA BANDE NOIRE DU HAUT — les 80 % de reserve qu'une fenetre ne peut pas atteindre.
+     Sa hauteur est posee par `fenHautPose()` et non en CSS : elle doit valoir
+     EXACTEMENT le plafond de `fenHaut()`, et deux `calc()` a tenir d'accord finissent
+     toujours par diverger. Au-dessus de l'arcade (30) pour couvrir l'encoche quoi qu'il
+     arrive, et `pointer-events:none` — rien ne vit la, elle ne doit rien intercepter. */
+  #fenHaut{position:fixed;left:0;right:0;top:0;height:0;z-index:40;
+    background:#000;pointer-events:none}
   #arcade{position:fixed;z-index:30;display:flex;flex-direction:column;
     background:#000;border:1px solid #2a3340;border-radius:12px;overflow:hidden;
     box-shadow:0 18px 44px rgba(0,0,0,.6);--arcTete:30px}
@@ -1784,6 +1791,8 @@
      porte, et le placement de la console la MESURE : sans elle, monter la fenetre tout
      en haut glisse sa poignee sous la barre d'etat, et il n'y a plus rien a attraper. -->
 <i id="safeTop"></i>
+<!-- La bande noire du haut : l'espace qu'aucune fenetre ne peut atteindre. -->
+<i id="fenHaut"></i>
 <section id="arcade">
   <header id="arcHead"><em>ARCADE</em><span class="sp"></span><button id="arcSon" title="couper le son"><i>&#9834;</i></button><button id="arcMin" title="replier">&#8211;</button></header>
   <!-- `allow` : sans lui, le cadre n'a le droit de RIEN demander. Une DS a un
@@ -8582,7 +8591,25 @@ const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
  * la page ne la rend pas non plus. `arcHaut()` mesure la sonde `#safeTop` (la seule qui
  * connaisse `env(safe-area-inset-top)`) et ajoute de quoi poser un doigt.
  */
-function fenHaut() { return arcHaut(); }
+/**
+ * ON REND 20 % DE L'ESPACE RESERVE EN HAUT, ET ON HABILLE LES 80 % QUI RESTENT.
+ *
+ * L'arcade s'interdit toute l'encoche (`arcHaut()` : la sonde `#safeTop`, plus un doigt).
+ * Pour les fenetres c'etait trop prudent — elles s'arretaient visiblement bas. Elles
+ * montent donc d'un cinquieme de cette reserve, et les quatre cinquiemes restants
+ * cessent d'etre un bout de fond d'ecran qu'on n'atteint jamais : `#fenHaut` les peint
+ * en noir, d'un bord a l'autre. La bande dit ou la zone morte s'arrete, et le haut de
+ * l'ecran se lit comme un bandeau d'appareil plutot que comme une marge ratee.
+ */
+const FEN_MONTE = 0.2;   // la part de la reserve qu'on rend aux fenetres
+
+function fenHaut() { return Math.round(arcHaut() * (1 - FEN_MONTE)); }
+
+/** La bande noire fait exactement la hauteur interdite : une seule source, `fenHaut`. */
+function fenHautPose() {
+  const b = document.getElementById('fenHaut');
+  if (b && b.style) b.style.height = fenHaut() + 'px';
+}
 
 /** Et le plancher : la barre de titre reste toujours entiere au-dessus du bord bas. */
 function fenY(y, H) { return Math.max(fenHaut(), Math.min(y, H - FEN_TITRE_H - 4)); }
@@ -8656,6 +8683,7 @@ function fenetrePose(app) {
 
 /** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
 function fenetreRepose() {
+  fenHautPose();   // l'encoche n'a pas la meme hauteur dans les deux sens
   for (const app of ['notes', 'code', 'mistral', 'v2']) fenetrePose(app);
 }
 /**
@@ -9679,6 +9707,7 @@ window.addEventListener('load', async () => {
   // full screen qu'un simple clic enregistrait avant le garde de `fin()`. Ce garde
   // est en place, et vider la memoire a chaque chargement revenait a ne jamais
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
+  fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('v2');
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,

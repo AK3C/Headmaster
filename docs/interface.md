@@ -26,6 +26,16 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `plein` qui dit que l'accueil est a l'ecran, sinon `MOI_MERE()` repond « home » quoi
   qu'on regarde et l'arc centre la mauvaise icone.
 
+- **ON REND 20 % DE LA RESERVE DU HAUT, ET UNE BANDE NOIRE PREND LE RESTE.** L'arcade
+  s'interdit toute l'encoche (`arcHaut()`) ; pour les fenetres c'etait trop prudent,
+  elles s'arretaient visiblement bas. Elles montent donc d'un cinquieme de cette reserve
+  (`FEN_MONTE`), et les quatre cinquiemes restants cessent d'etre un bout de fond
+  d'ecran qu'on n'atteint jamais : `#fenHaut` les peint en noir d'un bord a l'autre.
+  Sa hauteur est posee par **`fenHautPose()`, pas en CSS** — elle doit valoir exactement
+  le plafond de `fenHaut()`, et deux `calc()` a tenir d'accord finissent par diverger.
+  Elle est au-dessus de l'arcade (z 40 contre 30) et en `pointer-events:none` : rien ne
+  vit la, elle ne doit rien intercepter.
+
 - **UNE FENETRE PEUT DEBORDER SUR LES COTES, JAMAIS EN HAUT.** Sortir a droite ou a
   gauche n'est pas un probleme — on garde seulement `FEN_BORD` (48 px) de barre de titre
   a l'ecran, de quoi la rattraper. En haut, c'est interdit : sous la barre d'etat d'une
