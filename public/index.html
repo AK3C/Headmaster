@@ -587,12 +587,14 @@
     border-top:1px solid var(--line);background:#090d16}
   #botbar:empty{display:none}
 
-  /* la rangee du haut : pastille du projet, agents. Sert aussi de barre de drag
-     pour la fenetre flottante #v2 (voir rendFenetre('v2')). */
-  #toprow{display:flex;align-items:stretch;flex:0 0 auto;min-width:0;
-    border-bottom:1px solid var(--line);background:#090d16;
+  /* la rangee du haut : pastille du projet a gauche, commandes de l'app a droite.
+     Sert aussi de barre de drag pour la fenetre flottante #v2 (voir rendFenetre('v2')). */
+  #toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    flex:0 0 auto;min-width:0;border-bottom:1px solid var(--line);background:#090d16;
     cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
   #toprow:active{cursor:grabbing}
+  /* Les commandes de l'app en haut a droite : toujours visibles, jamais dans un tiroir. */
+  #toprow #wtoolsHome{display:flex;align-items:center;flex:0 0 auto}
   /* En V2 le `header` est masque A TOUTE LARGEUR (`#v2 header{display:none}`) : c'est
      `#toprow` qui touche le bord haut de l'ecran, et donc la pastille des workspaces.
      La marge de securite ne vivait que dans la requete « au plus 900 px » — un iPad
@@ -1108,12 +1110,13 @@
     #v2.web #right{opacity:0;pointer-events:none;width:0;border:none}
     .wi{width:88px;height:58px}
     .wi .wn{font-size:8.5px}
+    /* au pouce : les commandes de l'app en haut a droite se resserrent pour tenir
+       a cote de la pastille du projet sur 390 px */
+    #toprow{padding:0 6px;gap:6px}
+    #toprow .wtools{gap:4px}
+    #toprow .wtools .iconbtn{width:34px;height:34px;border-radius:9px;font-size:11px}
     #wschip{padding:0 7px;gap:5px}
-    #wschip .wn{max-width:74px;font-size:9px}
-    /* au pouce : les icones grossissent, elles sont maintenant en pied d'ecran */
-    .wtools{gap:9px}
-    /* le composer passe a 46 sous 900 px, les commandes suivent */
-    .wtools .iconbtn{width:46px;height:46px;border-radius:12px}
+    #wschip .wn{max-width:60px;font-size:9px}
     #botbar{padding:5px 9px max(7px,env(safe-area-inset-bottom))}
     #v2 #agents{padding:6px 5px}
     #v2 .card .top .nm{font-size:9.5px}
@@ -1791,6 +1794,18 @@
         <span class="cg"></span><em class="wn">&#8212;</em>
         <span class="away" id="wsaway" hidden></span><span class="chev">&#9662;</span>
       </div>
+      <!-- Les commandes de l'app en haut a droite : projets (▣), notifications (🔔),
+           terminal, navigateur, semaine, clavier. Toujours visibles. -->
+      <div id="wtoolsHome">
+        <div class="wtools" id="wtools">
+          <button class="iconbtn" id="btnProjects" title="projets et skills"></button>
+          <button class="iconbtn" id="btnBell" title="notifications"></button>
+          <button class="iconbtn" id="wtTerm" title="terminal"></button>
+          <button class="iconbtn" id="wtWeb" title="pages web (b)"></button>
+          <button class="iconbtn" id="btnCal" title="semaine (cours + QCM)"></button>
+          <button class="iconbtn" id="btnClav" title="clavier de l app"></button>
+        </div>
+      </div>
     </div>
     <!-- projets, ecrans et cloche vivent dans le rail de gauche : ce sont des
          commandes de l'app, pas de l'agent affiche. `renderWs` les y repose a chaque
@@ -1825,16 +1840,6 @@
          elles n'ont donc rien a faire dans le bandeau qui porte son nom — et le pouce
          les atteint mieux en pied d'ecran qu'en haut a droite. -->
     <div id="botbar"></div>
-    <div id="wtoolsHome" hidden>
-      <div class="wtools" id="wtools">
-        <button class="iconbtn" id="btnProjects" title="projets et skills"></button>
-        <button class="iconbtn" id="btnBell" title="notifications"></button>
-        <button class="iconbtn" id="wtTerm" title="terminal"></button>
-        <button class="iconbtn" id="wtWeb" title="pages web (b)"></button>
-        <button class="iconbtn" id="btnCal" title="semaine (cours + QCM)"></button>
-        <button class="iconbtn" id="btnClav" title="clavier de l app"></button>
-      </div>
-    </div>
   </section>
 
   <!-- La colonne navigateur : les pages dont l'agent parle s'ouvrent ICI, a droite de
@@ -6938,18 +6943,11 @@ let soloTimer = null;
  * porter des boutons qu'on doit pouvoir taper.
  */
 function placeTools() {
+  // Les commandes de l'app vivent en haut a droite, dans `#toprow` (via
+  // `#wtoolsHome`). Plus de deplacement : l'arbre a disparu, le tiroir aussi.
   const outils = $('#wtools');
-  const v = $('#v2');
-  if (!outils || !v) return;
-  // L'arbre de fichiers a disparu de l'app : les commandes ne vont plus jamais
-  // dans `#treeFoot` (cache avec l'arbre). Elles vivent dans le tiroir sous
-  // `#toprow`, ou dans `#botbar` en pied d'ecran.
-  const arbre = false;
-  const hote = $(arbre ? '#treeFoot' : '#toolsRow');
-  if (hote && outils.parentNode !== hote) hote.appendChild(outils);
-  const tab = $('#toolsTab');
-  if (tab) tab.hidden = arbre;
-  if (arbre) ouvrirOutils(false);
+  const home = $('#wtoolsHome');
+  if (outils && home && outils.parentNode !== home) home.appendChild(outils);
 }
 
 /** Le tiroir : `height:0` <-> hauteur mesuree, pour que la transition ait deux bornes. */
