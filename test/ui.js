@@ -10,6 +10,13 @@ const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
 class El {
   constructor(tag = 'div') {
     this.tagName = tag; this.children = []; this.dataset = {}; this.style = {};
+    /* `setProperty` EXISTE VRAIMENT : les variables CSS posees par le script
+       (`--clavH`, et tout ce qui suivra) passent par la, pas par une affectation —
+       sans ces trois lignes le code les pose dans le vide et le harnais ne peut pas
+       relire ce qu'il vient d'ecrire. */
+    this.style.setProperty = (k, v) => { this.style[k] = String(v); };
+    this.style.removeProperty = (k) => { delete this.style[k]; };
+    this.style.getPropertyValue = (k) => this.style[k] || '';
     this._cls = new Set(); this.hidden = false; this.value = ''; this.textContent = '';
     this.classList = {
       add: (c) => this._cls.add(c), remove: (c) => this._cls.delete(c),
@@ -98,6 +105,8 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'code', 'codeFrame',
   // l'univers agenda : la semaine, fenetre et cadre depuis le 18 octobre 2026
   'agenda', 'agendaFrame',
+  // le clavier de l'app : la zone de touches depliee du bas de la fenetre des agents
+  'clav',
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
   'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
@@ -2588,8 +2597,19 @@ setTimeout(() => {
 
     const avantWs = ws();
     ARCSON.length = 0;
+    /* LA VIGNETTE FAIT DEUX CHOSES, ET DANS CET ORDRE : la console DERRIERE, elle la
+     * ramene ; la console DEVANT, elle la ferme. Depuis que taper une app la fait
+     * passer par-dessus (18 octobre 2026), la console est derriere la plupart du
+     * temps — et c'est la seule porte qui reste quand une fenetre de 98 % l'a
+     * entierement couverte. Fermer du premier coup aurait tue la partie en cours de
+     * quelqu'un qui voulait seulement la regarder. */
+    ctx.appDevant();
     arc.onclick();
-    console.log('73c. la taper ferme la console : elle se retire, et demande a ranger :',
+    console.log('73b2. la vignette RAMENE une console passee derriere :',
+      'cachee=' + !!byId.arcade.hidden + ' z=' + (ctx.arcZ() || '30 (CSS)'),
+      byId.arcade.hidden === false && ctx.arcZ() === '' ? 'OK' : 'KO');
+    arc.onclick();
+    console.log('73c. ... et la retaper la ferme : elle se retire, et demande a ranger :',
       'cachee=' + !!byId.arcade.hidden + ' dit=' + JSON.stringify(ARCSON[ARCSON.length - 1] || null)
         + ' ws=' + ws(),
       byId.arcade.hidden === true && ARCSON.some((m) => m.pd === 'ferme')
@@ -3084,3 +3104,75 @@ setTimeout(() => {
   console.log('78l. ... referme, l app agents reparait :',
     'univ=' + byId.v2._cls.has('univ'), !byId.v2._cls.has('univ') ? 'OK' : 'KO');
 }, 9200);
+
+/* ====================================================================== 79 ===
+ * UNE FENETRE NE SORT PLUS DE L ECRAN — par aucun bord (18 octobre 2026). Elle avait
+ * le droit de deborder sur les cotes, on n'en gardait que 48 px attrapables ; Antoine
+ * le retire. L'ordre compte et c'est tout ce qui se verifie ici : la TAILLE d'abord,
+ * la POSITION ensuite — borner `y` avant de connaitre `h` laisse une fenetre haute
+ * sortir par le bas, et c'est exactement ce que faisait l'ancien `fenY`.
+ * ========================================================================== */
+setTimeout(() => {
+  const W = 1000, H = 800, plafond = ctx.fenHaut();
+  const b1 = ctx.fenBornes({ x: -500, y: 300, w: 400, h: 300 }, W, H);
+  console.log('79a. poussee a gauche, elle s arrete au bord :', 'x=' + b1.x,
+    b1.x === 0 ? 'OK' : 'KO');
+  const b2 = ctx.fenBornes({ x: 5000, y: 300, w: 400, h: 300 }, W, H);
+  console.log('79b. poussee a droite, elle rentre entiere :', 'x=' + b2.x + ' +w=' + (b2.x + b2.w),
+    b2.x + b2.w === W ? 'OK' : 'KO');
+  const b3 = ctx.fenBornes({ x: 10, y: 5000, w: 400, h: 300 }, W, H);
+  console.log('79c. poussee en bas, son BAS s arrete au bord, pas sa barre de titre :',
+    'y=' + b3.y + ' +h=' + (b3.y + b3.h), b3.y + b3.h === H ? 'OK' : 'KO');
+  const b4 = ctx.fenBornes({ x: 10, y: -500, w: 400, h: 300 }, W, H);
+  console.log('79d. ... et le plafond reste l encoche :', 'y=' + b4.y + ' plafond=' + plafond,
+    b4.y === plafond ? 'OK' : 'KO');
+  const b5 = ctx.fenBornes({ x: 10, y: 10, w: 9000, h: 9000 }, W, H);
+  console.log('79e. plus grande que l ecran, elle y rentre quand meme :',
+    'w=' + b5.w + ' h=' + b5.h + ' bas=' + (b5.y + b5.h),
+    b5.w <= W && b5.y + b5.h <= H ? 'OK' : 'KO');
+}, 9400);
+
+/* ====================================================================== 80 ===
+ * LE CLAVIER DE L APP. Ce qui se verifie ici est la REGLE, pas le dessin : ce qu'une
+ * touche fait du texte (`clavApplique`, pure, donc lisible sans navigateur), et le
+ * fait que la zone depliee pose son rembourrage sur `#v2` — sans quoi elle recouvrirait
+ * le champ qu'on est en train de remplir, ce qui est precisement le defaut du clavier
+ * d'iOS qu'elle remplace.
+ * ========================================================================== */
+setTimeout(() => {
+  const c1 = ctx.clavApplique('bonjou', 6, 6, 'r');
+  console.log('80a. une lettre s insere au curseur :', JSON.stringify(c1),
+    c1.val === 'bonjour' && c1.caret === 7 ? 'OK' : 'KO');
+  const c2 = ctx.clavApplique('bonjour', 3, 3, 'X');
+  console.log('80b. ... au curseur, pas a la fin :', JSON.stringify(c2),
+    c2.val === 'bonXjour' && c2.caret === 4 ? 'OK' : 'KO');
+  const c3 = ctx.clavApplique('bonjour', 7, 7, 'eff');
+  console.log('80c. effacer retire le caractere d avant :', JSON.stringify(c3),
+    c3.val === 'bonjou' && c3.caret === 6 ? 'OK' : 'KO');
+  const c4 = ctx.clavApplique('bonjour', 0, 3, 'eff');
+  console.log('80d. ... mais la SELECTION quand il y en a une :', JSON.stringify(c4),
+    c4.val === 'jour' && c4.caret === 0 ? 'OK' : 'KO');
+  const c5 = ctx.clavApplique('', 0, 0, 'eff');
+  console.log('80e. ... et rien du tout sur un champ vide :', JSON.stringify(c5),
+    c5.val === '' && c5.caret === 0 ? 'OK' : 'KO');
+  const c6 = ctx.clavApplique('un', 2, 2, 'esp');
+  console.log('80f. la barre d espace ecrit UNE ESPACE, pas son nom :', JSON.stringify(c6),
+    c6.val === 'un ' ? 'OK' : 'KO');
+  const c7 = ctx.clavApplique('bonjour', 99, 99, '!');
+  console.log('80g. un curseur hors du texte ne casse rien :', JSON.stringify(c7),
+    c7.val === 'bonjour!' ? 'OK' : 'KO');
+  // LA ZONE POUSSE LE CONTENU, elle ne le recouvre pas : c'est tout l'ecart avec celui
+  // du systeme, et ca se lit sur le rembourrage de `#v2`.
+  ctx.clavMontre(true);
+  console.log('80h. depliee, elle est marquee sur la fenetre :',
+    'clav=' + byId.v2._cls.has('clav'), byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  console.log('80i. ... et sa hauteur est posee par le script, pas par le CSS :',
+    'var=' + JSON.stringify(byId.v2.style['--clavH']),
+    /px$/.test(String(byId.v2.style['--clavH'] || '')) ? 'OK' : 'KO');
+  console.log('80j. ... bornee des deux cotes, une fenetre basse n est pas mangee :',
+    'courte=' + ctx.clavHauteur(200) + ' haute=' + ctx.clavHauteur(2000),
+    ctx.clavHauteur(200) >= 132 && ctx.clavHauteur(2000) <= 248 ? 'OK' : 'KO');
+  ctx.clavMontre(false);
+  console.log('80k. repliee, la fenetre reprend toute sa place :',
+    'clav=' + byId.v2._cls.has('clav'), !byId.v2._cls.has('clav') ? 'OK' : 'KO');
+}, 9600);

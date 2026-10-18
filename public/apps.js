@@ -126,6 +126,20 @@
     return 'agents';
   }
 
+  /* UN DOIGT POSE DANS UN CADRE RAMENE SON APP DEVANT LA CONSOLE.
+   *
+   * La page mere ne peut pas le voir — les evenements d'un iframe ne remontent pas —
+   * et c'est le meme mur que pour l'arcade, qui le resout de la meme facon. Comme ce
+   * fichier est charge par TOUS les univers, une seule ligne couvre le carnet,
+   * l'atelier, l'accueil et l'agenda ; la page mere, elle, a son propre ecouteur
+   * (`dedans ? arcDevant() : appDevant()`). On n'avale rien : le contact fait aussi ce
+   * pour quoi il etait pose. */
+  document.addEventListener('pointerdown', function () {
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'appDevant' }, '*'); } catch (e) {}
+    }
+  }, true);
+
   if (!DANS_CADRE) {
     window.addEventListener('message', function (e) {
       var d = e && e.data;

@@ -80,14 +80,24 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   bon. On touche cette fenetre cent fois plus souvent qu'on ne lance une partie ; le
   bouton ♪ de sa poignee rend le son, et le choix tient d'une session a l'autre.
 
-- **UNE FENETRE PEUT DEBORDER SUR LES COTES, JAMAIS EN HAUT.** Sortir a droite ou a
-  gauche n'est pas un probleme — on garde seulement `FEN_BORD` (48 px) de barre de titre
-  a l'ecran, de quoi la rattraper. En haut, c'est interdit : sous la barre d'etat d'une
+- **UNE FENETRE NE SORT PLUS DE L'ECRAN, PAR AUCUN BORD** (`fenBornes`, 18 octobre
+  2026 — la regle a tenu une journee dans l'autre sens). Elle avait eu le droit de
+  deborder sur les cotes : on n'en gardait que `FEN_BORD` (48 px) de barre de titre
+  attrapable, et « ca c'est pas un probleme ». Antoine le retire le soir meme —
+  « empeche les fenetres de sortir de l'ecran » : une fenetre a moitie dehors, c'est une
+  conversation coupee en deux et une poignee qu'on vise a l'aveugle, et sur une tablette
+  on ne pousse pas une fenetre de cote pour la ranger, on change d'univers.
+  **L'ordre compte : la TAILLE d'abord, la POSITION ensuite.** Borner `y` avant de
+  connaitre `h` laisse une fenetre haute sortir par le bas — c'est exactement ce que
+  faisait `fenY(y, H)`, qui ne gardait que la barre de titre a l'ecran, et c'est
+  pourquoi il a disparu. La hauteur est en plus bornee a ce qui reste **sous l'encoche**
+  (`fenHaut()`), sans quoi aucune position ne pourrait la contenir.
+  Le plafond, lui, n'a pas change et reste la vraie lecon : sous la barre d'etat d'une
   tablette, la barre de titre n'est plus attrapable et, la position etant memorisee,
-  recharger ne la rend pas non plus. Le plafond est `fenHaut()` (la sonde `#safeTop`,
-  seule a connaitre `env(safe-area-inset-top)`, plus un doigt) — **et il vaut aussi pour
-  la place de depart** : `top:1%` fait 10 px sur un iPad, donc l'app agents naissait
-  intouchable. C'est pourquoi `fenDefaut` existe au lieu du CSS.
+  recharger ne la rend pas non plus. `fenHaut()` mesure la sonde `#safeTop` (seule a
+  connaitre `env(safe-area-inset-top)`) plus un doigt — **et il vaut aussi pour la place
+  de depart** : `top:1%` fait 10 px sur un iPad, donc l'app agents naissait intouchable.
+  C'est pourquoi `fenDefaut` existe au lieu du CSS. Controles 79a-79e de `test/ui.js`.
 
 - **LA BARRE DE TITRE DE `#v2` EST POSEE EN ABSOLU**, avec un `padding-top` sur `#v2` :
   c'est une **grille** a quatre colonnes, un enfant de plus dans le flux y prendrait une
@@ -128,19 +138,55 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   **la vignette de la console ne la FERME plus quand elle est derriere** — elle la
   ramene. C'est le seul geste qui reste quand une fenetre de 98 % l'a entierement
   couverte, et la fermer aurait tue la partie en cours pour avoir voulu la regarder.
+  Il faut donc deux taps pour la fermer depuis sa vignette : le premier la ramene, le
+  second la ferme (controles 73b2-73c).
+  **ET L'APP DES AGENTS N'A PAS DE PORTE.** Premiere version : `appDevant` n'etait
+  appele que par les portes des univers (`showNotes`, `showCode`, `showAgenda`…) — or
+  `#v2` n'en a aucune, on y revient en FERMANT les autres, et le plus souvent on ne
+  vient meme pas d'ailleurs, on tape simplement dedans. La seule app qu'on regarde en
+  permanence etait la seule qu'on ne pouvait pas remonter. La regle est donc posee sur
+  le DOIGT, dans les deux sens, la ou elle l'etait deja a moitie : `dedans ? arcDevant()
+  : appDevant()`. Et comme les evenements d'un cadre ne remontent pas, `apps.js` —
+  charge par tous les univers — poste `{ pd: 'appDevant' }` depuis le carnet, l'atelier,
+  l'accueil et l'agenda : une ligne, quatre documents.
   Enfin la pile **ne se restaure pas** : les apps rouvertes au demarrage (`CODE_MEM`,
   `?ws=`) passent par les memes portes que le doigt, donc `arcDevant()` est repose a la
   fin du `load` — sans quoi la console, ouverte par defaut, naissait derriere une
   fenetre de 98 %, donc invisible, sans qu'on ait rien demande. Le choix de la pile
   appartient a un GESTE. Controles 78a-78l de `test/ui.js`.
 
-- **LE CLAVIER DU TELEPHONE RESTE A FAIRE** (demande du 18 octobre 2026, **non
-  realisee**, et c'est un choix). Celui d'iOS pose probleme dans les fenetres : ce qu'on
-  veut a la place, c'est une **zone de touches dessinee par nous**, qui se deplie depuis
-  le bas du cadre de l'agent quand on tape son champ de saisie — donc des touches
-  recodees, pas l'`input` du systeme. Antoine, le jour meme : « pour l'instant pour
-  l'atelier pas besoin, je serai oblige de prendre un vrai clavier bluetooth et c'est
-  pas grave ». A reprendre quand l'atelier se fera sans clavier physique.
+- **LE CLAVIER EST A NOUS, ET IL SE DEPLIE DU BAS DE LA FENETRE** (`#clav`,
+  `clavApplique` / `clavMontre` / `clavTape`, 18 octobre 2026). Celui d'iOS pose trois
+  problemes qu'aucun reglage ne corrige : il monte **par-dessus** la fenetre — donc
+  par-dessus la conversation qu'on lisait —, il emporte la mise en page avec lui, et il
+  n'arrive pas toujours quand le Pencil est en main. Celui-ci vit **dans `#v2`** : le
+  contenu se retrecit d'autant (`padding-bottom`), le champ reste visible juste au-dessus
+  des touches (mesure : bas du `#composer` et haut de `#clav` au meme pixel), et rien
+  n'est recouvert. AZERTY, cinq rangees, les accents en clair sur la rangee de commande
+  (`é è à ç` : c'est le quart de ce qu'on ecrit en francais, et les cacher derriere un
+  appui long demande de savoir qu'ils y sont), une page de symboles, `⇧` qui ne vaut que
+  **pour la touche suivante**, et `↵` qui envoie.
+  Cinq points qui ne se devinent pas :
+  **`inputmode="none"` sur `#txt` est ce qui empeche celui du systeme de monter** — et
+  rien d'autre : un clavier Bluetooth continue d'ecrire dedans normalement, l'attribut
+  ne parle qu'au clavier virtuel ;
+  **les touches travaillent au `pointerdown` et AVALENT le geste** (`preventDefault`) :
+  sans cela le champ perd le curseur a chaque frappe, on ne sait plus ou inserer ;
+  **la zone s'ouvre sur un doigt pose dans le champ, pas sur le focus** — la touche `a`
+  donne le curseur au champ pour taper sur un vrai clavier, dix rangees de touches n'ont
+  rien a y faire — et **se replie au `blur`** : le clavier appartient au champ qui l'a
+  demande, et la console qui prend le clavier desactive ce champ ;
+  **la hauteur est posee par `clavPose()`, pas en CSS** : elle doit valoir exactement le
+  `padding-bottom` de `#v2`, et deux `calc()` a tenir d'accord finissent par diverger
+  (lecon de `#fenHaut`, payee une fois). Elle est bornee a 132-248 px — une fenetre
+  retrecie ne doit pas etre entierement mangee par ses propres touches ;
+  **la touche `⌨` rend la main au clavier du systeme**, et elle existe parce que
+  `inputmode="none"` est pose en dur : si cette zone venait a ne plus repondre, un
+  telephone n'aurait plus aucun moyen d'ecrire une consigne.
+  `clavApplique(val, a, b, touche)` est **pure et declaree au premier niveau** — c'est
+  la seule facon de verifier la regle sans navigateur, et c'est la qu'est le detail qui
+  compte : effacer avec du texte selectionne efface **la selection**, pas le caractere
+  d'avant. Controles 80a-80k.
 
 - **L'AGENDA EST UNE FENETRE, PLUS UNE MODALE** (18 octobre 2026, `public/agenda.html`,
   `showAgenda`). La vue semaine etait un `#calview` plein ecran a **z-index 90** : pose
