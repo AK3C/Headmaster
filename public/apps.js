@@ -48,6 +48,7 @@
     if (p.indexOf('home') >= 0) return 'home';
     if (p.indexOf('notes') >= 0) return 'notes';
     if (p.indexOf('code') >= 0) return 'code';
+    if (p.indexOf('agenda') >= 0) return 'agenda';
     return 'agents';
   })();
   var DANS_CADRE = (function () { try { return window.parent !== window; } catch (e) { return false; } })();
@@ -75,13 +76,15 @@
   }
 
   function appliqueIci(id) {
+    /* CHOISIR UNE APP LA FAIT PASSER DEVANT LA CONSOLE, et c'est pose AVANT le depart
+       a vide : viser l'univers qu'on regarde deja ne change pas d'app, mais c'est
+       justement le geste qui le ramene au-dessus du jeu. */
+    try { if (window.appDevant) window.appDevant(); } catch (e) {}
     if (id === MOI_MERE()) return;
     try {
-      // Toute bascule vers une autre app ferme l'agenda s'il est ouvert
-      if (id !== 'agenda') {
-        var cal = document.getElementById('calview');
-        if (cal && cal.hidden === false && window.fermerCal) window.fermerCal();
-      }
+      // Toute bascule vers une autre app ferme l'agenda : c'est une fenetre comme les
+      // autres depuis le 18 octobre 2026, un seul univers reste a l'ecran.
+      if (id !== 'agenda' && visible('agenda') && window.showAgenda) window.showAgenda(false);
       if (id === 'home') {
         if (visible('code') && window.showCode) window.showCode(false);
         if (visible('notes') && window.fermeNotes) window.fermeNotes();
@@ -101,11 +104,8 @@
         return;
       }
       if (id === 'agenda') {
-        // L'agenda est une modale de l'app agents : on s'y rend d'abord,
-        // puis on ouvre la vue semaine.
-        if (visible('home') && window.showHome) window.showHome(false);
-        if (visible('code') && window.showCode) window.showCode(false);
-        if (visible('notes') && window.fermeNotes) window.fermeNotes();
+        // L'agenda est une FENETRE, pas une modale : on l'ouvre comme les autres, et
+        // c'est `showAgenda` qui range celles qui etaient a l'ecran.
         if (window.ouvrirCal) window.ouvrirCal();
         return;
       }
@@ -122,10 +122,7 @@
     if (visible('home')) return 'home';
     if (visible('code')) return 'code';
     if (visible('notes')) return 'notes';
-    // L'agenda est une modale de l'app agents : quand elle est ouverte, c'est
-    // elle qu'on voit, pas la liste des agents.
-    var cal = document.getElementById('calview');
-    if (cal && cal.hidden === false) return 'agenda';
+    if (visible('agenda')) return 'agenda';
     return 'agents';
   }
 

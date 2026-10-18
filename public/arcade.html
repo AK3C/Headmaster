@@ -3161,6 +3161,18 @@ function arcCrayonCouche(ev) {
   return d !== null && d > ARC_COUCHE;
 }
 
+/* UN DOIGT POSE DANS LE JEU RAMENE LA CONSOLE DEVANT L'APP.
+ *
+ * Depuis que choisir une app la fait passer par-dessus la console (z 20 contre 15,
+ * voir `appDevant` dans l'app), il faut le geste inverse — et la page mere ne peut pas
+ * le voir : les evenements d'un cadre ne remontent pas, elle ne recoit un `pointerdown`
+ * que sur nos trente pixels de bandeau et de bordure. C'est donc a nous de le dire.
+ * On n'avale rien et on ne previent rien : le contact joue son coup comme d'habitude. */
+document.addEventListener('pointerdown', () => {
+  if (window.parent === window) return;        // page ouverte seule : aucune fenetre
+  try { window.parent.postMessage({ pd: 'arcade-devant' }, '*'); } catch (err) {}
+}, true);
+
 document.addEventListener('pointerdown', (e) => {
   if (window.parent === window) return;        // page ouverte seule : aucune fenetre
   if (!arcCrayonCouche(e)) return;

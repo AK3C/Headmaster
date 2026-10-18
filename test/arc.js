@@ -61,9 +61,14 @@ function verifieControles() {
  */
 function verifiePages() {
   const manque = [];
-  for (const nom of ['index.html', 'code.html', 'notes.html', 'home.html']) {
+  for (const nom of ['index.html', 'code.html', 'notes.html', 'home.html', 'agenda.html']) {
     const src = fs.readFileSync(path.join(RACINE, 'public', nom), 'utf8');
-    const i = src.indexOf('<script src="/apps.js"');
+    // LA BALISE PORTE UN CACHE-BUSTER (`?v=...`) depuis le 18 octobre 2026 : chercher
+    // le guillemet fermant juste apres `/apps.js` ne trouvait plus rien, et ce banc
+    // echouait sur les CINQ pages a la fois en annoncant « aucune balise » — alors que
+    // l'arc marchait. Un controle qui ne survit pas a un numero de version n'en est pas
+    // un : on s'arrete au nom du fichier.
+    const i = src.indexOf('<script src="/apps.js');
     if (i < 0) { manque.push(nom + ' : aucune balise'); continue; }
     const avant = src.slice(0, i);
     if (avant.lastIndexOf('<!--') > avant.lastIndexOf('-->')) {

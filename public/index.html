@@ -1615,64 +1615,15 @@
     pointer-events:none;z-index:99;max-width:90vw;text-align:center}
   #toast.on{opacity:1;visibility:visible;transition:opacity .25s, visibility 0s}
 
-  /* ================================================================ VUE SEMAINE
-     Grille 7 colonnes (Lun-Dim) plein ecran. Les cours Zeus sont des blocs colores
-     par matiere, les QCM Moodle des lignes avec leur heure de fermeture. */
-  #calview{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;
-    flex-direction:column}
-  #calview[hidden]{display:none}
-  #calHead{display:flex;align-items:center;gap:8px;padding:10px 14px;
-    padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);
-    border-bottom:1px solid var(--line);flex:0 0 auto}
-  #calTitle{flex:1;text-align:center;font:700 14px/1.2 var(--mono);color:var(--txt);
-    letter-spacing:.3px}
-  .calnav{background:none;border:1px solid var(--line);color:var(--dim);border-radius:8px;
-    min-width:36px;height:36px;font:600 16px/1 var(--mono);cursor:pointer;
-    display:grid;place-items:center;padding:0 8px}
-  .calnav:active{background:#1b2534;color:var(--txt)}
-  #calClose{margin-left:4px;color:var(--err)}
-  #calGrid{flex:1;display:grid;grid-template-columns:repeat(7,1fr);gap:1px;
-    background:var(--line);overflow:auto;-webkit-overflow-scrolling:touch}
-  .cal-day{background:var(--bg);display:flex;flex-direction:column;min-height:100%}
-  .cal-day.today{background:#0d1420}
-  .cal-dayhead{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line);
-    flex:0 0 auto;position:sticky;top:0;background:var(--panel);z-index:2}
-  .cal-day.today .cal-dayhead{background:#16202e}
-  .cal-dayname{font:700 10px/1 var(--mono);color:var(--dim);letter-spacing:1px;
-    text-transform:uppercase}
-  .cal-daynum{font:700 18px/1.2 var(--mono);color:var(--txt);margin-top:2px}
-  .cal-day.today .cal-daynum{color:var(--accent)}
-  .cal-daybody{flex:1;padding:4px;display:flex;flex-direction:column;gap:3px}
-  .cal-course{border-radius:6px;padding:5px 7px;font:600 10px/1.3 var(--mono);
-    color:#06101c;overflow:hidden;position:relative}
-  .cal-course .t{font-weight:700;display:block;white-space:nowrap;overflow:hidden;
-    text-overflow:ellipsis}
-  .cal-course .h{opacity:.75;font-size:9px;display:block;margin-top:1px}
-  .cal-course .l{opacity:.6;font-size:8.5px;display:block;white-space:nowrap;
-    overflow:hidden;text-overflow:ellipsis}
-  .cal-course.exam{color:#fff}
-  .cal-qcm{border-left:3px solid var(--busy);background:#1a1408;border-radius:0 6px 6px 0;
-    padding:5px 7px;font:600 9.5px/1.3 var(--mono);color:var(--txt);cursor:pointer}
-  .cal-qcm.urgent{border-left-color:var(--err);background:#1a0d0d}
-  .cal-qcm .t{font-weight:700;display:block;white-space:nowrap;overflow:hidden;
-    text-overflow:ellipsis}
-  .cal-qcm .m{color:var(--dim);font-size:8.5px;display:block}
-  .cal-qcm .dl{color:var(--busy);font-size:8.5px;display:block;margin-top:1px}
-  .cal-qcm.urgent .dl{color:var(--err)}
-  .cal-qcm.done{opacity:.45;border-left-color:var(--dim)}
-  .cal-qcm.done .dl{color:var(--dim)}
-  #calLegend{flex:0 0 auto;padding:8px 14px;background:var(--panel);
-    border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;
-    font:600 9px/1 var(--mono);color:var(--dim);overflow-x:auto}
-  #calLegend .lg{display:flex;align-items:center;gap:4px;white-space:nowrap}
-  #calLegend .dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
-  #calLegend .qcmdot{width:8px;height:8px;border-radius:2px;background:#1a1408;
-    border-left:3px solid var(--busy)}
-  @media (max-width:700px){
-    #calGrid{grid-template-columns:repeat(7,minmax(80px,1fr))}
-    .cal-course{font-size:9px;padding:4px 5px}
-    .cal-qcm{font-size:8.5px;padding:4px 5px}
-  }
+  /* ================================================================ AGENDA
+     L'univers AGENDA — la semaine (cours Zeus + QCM Moodle) — vit dans SON PROPRE
+     document, `/agenda.html`, comme le carnet et l'atelier : c'est une fenetre, pas
+     une modale. Elle etait un `#calview` plein ecran a z-index 90, donc posee par
+     dessus TOUT — bandeau des espaces et arc compris — et la seule facon d'en sortir
+     etait sa croix. Sa grille, ses couleurs et ses appels (`/api/zeus`, `/api/qcm`)
+     ont suivi la page : il ne reste ici que la couche. */
+  #agenda{z-index:20}
+  #agenda[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -1845,22 +1796,6 @@
   <i class="grip" data-app="v2" title="redimensionner"></i>
 </div>
 
-<!-- VUE SEMAINE : grille 7 colonnes (Lun-Dim) avec les cours Zeus et les QCM Moodle.
-     Modale plein ecran, ouverte par le bouton calendrier. Les cours sont des blocs
-     colores par matiere, les QCM des lignes avec leur heure de fermeture. -->
-<div id="calview" hidden>
-  <header id="calHead">
-    <button class="calnav" id="calPrev" title="semaine precedente">&#8249;</button>
-    <div id="calTitle">—</div>
-    <button class="calnav" id="calNext" title="semaine suivante">&#8250;</button>
-    <button class="calnav" id="calToday" title="aujourd'hui">auj.</button>
-    <button class="calnav" id="calSync" title="rafraichir">&#10227;</button>
-    <button class="calnav" id="calClose" title="fermer">&#10005;</button>
-  </header>
-  <div id="calGrid"></div>
-  <div id="calLegend"></div>
-</div>
-
   <!-- L'univers CARNET. Fenetre flottante (drag + resize) comme l'arcade. La barre
        de titre `.titre` sert au deplacement, le `.grip` en bas a droite au resize.
        La page est chargee A LA PREMIERE BASCULE, pas au demarrage. -->
@@ -1873,6 +1808,11 @@
     <header class="titre" data-app="code"><em>ATELIER</em></header>
     <iframe id="codeFrame" title="atelier de code"></iframe>
     <i class="grip" data-app="code" title="redimensionner"></i>
+  </section>
+  <section id="agenda" class="fenetre" hidden>
+    <header class="titre" data-app="agenda"><em>AGENDA</em></header>
+    <iframe id="agendaFrame" title="agenda semaine"></iframe>
+    <i class="grip" data-app="agenda" title="redimensionner"></i>
   </section>
   <section id="home" hidden><iframe id="homeFrame" title="accueil"></iframe></section>
   <section id="mistral" class="fenetre" hidden>
@@ -2028,7 +1968,7 @@
   </div>
 </dialog>
 
-<script src="/apps.js?v=20261018b" defer></script>
+<script src="/apps.js?v=20261018c" defer></script>
 <script>
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -7878,7 +7818,8 @@ let HOME_CHARGE = false;     // sa page est-elle deja chargee ?
 function majUniv() {
   const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
-  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON || !!HOME_ON;
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON
+    || !!AGENDA_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
   majLisere();   // le lisere bleu suit l'app a l'ecran
 }
@@ -7895,12 +7836,17 @@ function showNotes(on) {
     NOTES_CHARGE = true;
   }
   box.hidden = !on;
+  // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
+  // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
+  // vignette, roulette, chiffre du bandeau y arrivent tous.
+  appDevant();
   majUniv();
   // UN SEUL UNIVERS A L'ECRAN. L'atelier se retirait parce qu'il suivait le projet
   // regarde ; il ne le suit plus, c'est donc au carnet de lui laisser la place — sinon
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
+  if (on && AGENDA_ON) showAgenda(false);
   // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
   if (on) montreFond();
   majFocusNotes();
@@ -7976,10 +7922,15 @@ function showHome(on) {
   // tout l'ecran. Retiree a la fermeture : #home retombe sous #v2 (z-index 10)
   // et redevient le simple fond d'ecran — il reste a l'ecran.
   if (box.classList) box.classList.toggle('plein', !!on);
+  // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
+  // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
+  // vignette, roulette, chiffre du bandeau y arrivent tous.
+  appDevant();
   majUniv();
   // UN SEUL UNIVERS A L'ECRAN
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
+  if (on && AGENDA_ON) showAgenda(false);
   if (on) fermeNotes();
   // L'arcade reste ouverte : c'est le geste de l'arc (arcOuvre/arcFerme dans
   // apps.js) qui la passe sous l'iframe le temps de la roulette.
@@ -8440,6 +8391,11 @@ function showCode(on) {
       if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
     }
   }
+  if (on && AGENDA_ON) showAgenda(false);   // un seul univers a l'ecran
+  // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
+  // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
+  // vignette, roulette, chiffre du bandeau y arrivent tous.
+  appDevant();
   majUniv();
   if (on) montreFond();             // le fond reste visible sur les bords de la fenetre
   if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
@@ -8479,7 +8435,12 @@ function showMistral(on) {
   if (!box) return;
   box.hidden = !on;
   MISTRAL_ON = !!on;
+  if (on && AGENDA_ON) showAgenda(false);   // un seul univers a l'ecran
   if (on) montreFond();   // le fond reste visible sur les bords de la fenetre 98%
+  // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
+  // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
+  // vignette, roulette, chiffre du bandeau y arrivent tous.
+  appDevant();
   majUniv();
   renderWs();
 }
@@ -8720,6 +8681,7 @@ const FENETRES = {
   notes:   { x: null, y: null, w: null, h: null },
   code:    { x: null, y: null, w: null, h: null },
   mistral: { x: null, y: null, w: null, h: null },
+  agenda:  { x: null, y: null, w: null, h: null },
   v2:      { x: null, y: null, w: null, h: null },
 };
 const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
@@ -8829,7 +8791,7 @@ function fenetrePose(app) {
 /** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
 function fenetreRepose() {
   fenHautPose();   // l'encoche n'a pas la meme hauteur dans les deux sens
-  for (const app of ['notes', 'code', 'mistral', 'v2']) fenetrePose(app);
+  for (const app of ['notes', 'code', 'mistral', 'agenda', 'v2']) fenetrePose(app);
 }
 /**
  * Rend une app fenetre flottante : drag sur `.titre`, resize sur `.grip`. Appelee au
@@ -8952,9 +8914,10 @@ function majLisere() {
     if (visible('notes')) actif = 'notes';
     else if (visible('code')) actif = 'code';
     else if (visible('mistral')) actif = 'mistral';
+    else if (visible('agenda')) actif = 'agenda';
     else if (!HOME_ON) actif = 'v2';
   }
-  for (const id of ['v2', 'notes', 'code', 'mistral']) {
+  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda']) {
     const e = $('#' + id);
     if (e && e.classList) e.classList.toggle('sel', id === actif);
   }
@@ -9176,6 +9139,10 @@ function arcDecharge() {
 
 /** Ouvrir la console, ou la fermer. Sans argument : l'inverse de ce qu'elle est. */
 function arcMontre(on) {
+  // ELLE EST OUVERTE MAIS DERRIERE : on la ramene, on ne la ferme pas. Sa vignette est
+  // le seul geste qui reste quand une app de 98 % l'a entierement couverte — la fermer
+  // la aurait tue la partie en cours pour avoir voulu la regarder.
+  if (on === undefined && ARCADE_ON && !ARC_DEVANT) return arcDevant();
   const veut = on === undefined ? !ARCADE_ON : !!on;
   if (veut !== ARCADE_ON) {
     ARCADE_ON = veut;
@@ -9186,25 +9153,72 @@ function arcMontre(on) {
     }
     arcEcris();
   }
+  if (ARCADE_ON) arcDevant();   // on vient de l'ouvrir (ou de la viser) : elle est devant
   arcGarde(ARCADE_ON && !ARCADE_MIN);
   arcPose();
   renderWs();                 // la vignette s'allume, ou s'eteint
 }
 
-/**
- * Passer l'arcade SOUS les univers (z-index 20) — le temps de la roulette, qui vit
- * dans un iframe et serait sinon cachee derriere la console (z-index 30).
- * L'arcade N'EST PAS fermee : le jeu continue de tourner, l'IA continue de jouer.
+/* ---------------------------------------------------------------- QUI EST DEVANT
+ *
+ * L'ARCADE FLOTTE AU-DESSUS DES APPS (z 30 contre 20), et c'est ce qu'on veut tant
+ * qu'on joue : elle est petite, posee dans un coin, une fenetre de 98 % l'avalerait.
+ * L'inverse arrive autant — on repose la manette, on va lire un agent, et la console
+ * reste plantee par-dessus le flux. La pile a donc deux etats, et un geste pour chacun :
+ *
+ *   — CHOISIR UNE APP la fait passer devant (`appDevant`, appele par l'arc et par les
+ *     portes des univers). L'arcade retombe a `ARC_Z_DESSOUS` : au-dessus du fond
+ *     d'ecran (10), sous les fenetres (20). Elle N'EST PAS fermee — le jeu tourne,
+ *     l'IA continue de jouer, la partie n'est pas perdue ;
+ *   — LA RETAPER la remet devant (`arcDevant`) : un doigt sur son bandeau, sur ses
+ *     bords, DANS le jeu lui-meme (sa page nous le dit par `postMessage` — les
+ *     evenements d'un cadre ne remontent pas), ou sa vignette dans le bandeau des
+ *     espaces, qui est le seul geste qui reste quand une app l'a entierement couverte.
+ *     C'est aussi pourquoi cette vignette ne la FERME plus dans ce cas.
+ *
+ * Deux choses a ne pas defaire. On ne MONTE pas les fenetres a la place : passe 25/26
+ * elles couvriraient le bandeau des espaces, qui doit rester par-dessus tout le monde.
+ * Et un seul endroit pose le `z-index` (`arcZPose`) : il y en avait deux, `arcadeSous`
+ * et `arcadeDessus`, et le `zIndex = ''` du second remettait la console devant quoi
+ * qu'on ait choisi — deux ecritures d'un meme style s'effacent l'une l'autre.
  */
-function arcadeSous() {
-  const el = $('#arcade');
-  if (el) el.style.zIndex = '10';
+const ARC_Z_DESSOUS = '15';    // sous les fenetres (20), sur le fond d'ecran (10)
+const ARC_Z_ROULETTE = '10';   // le temps de l'arc : sous le cadre qui porte la roulette
+let ARC_DEVANT = true;         // la console est-elle au-dessus des apps ?
+let ARC_ROULETTE = false;      // l'arc est-il ouvert en ce moment ?
+
+/** Le `z-index` que la console doit porter — la seule regle, et elle est pure. */
+function arcZ() {
+  if (ARC_ROULETTE) return ARC_Z_ROULETTE;
+  return ARC_DEVANT ? '' : ARC_Z_DESSOUS;   // '' = celui du CSS, 30
 }
 
-/** Remettre l'arcade au-dessus des univers (son z-index normal). */
-function arcadeDessus() {
+function arcZPose() {
   const el = $('#arcade');
-  if (el) el.style.zIndex = '';
+  if (el && el.style) el.style.zIndex = arcZ();
+}
+
+/**
+ * Passer l'arcade SOUS les univers — le temps de la roulette, qui vit dans un iframe et
+ * serait sinon cachee derriere la console. Elle n'est pas fermee pour autant.
+ */
+function arcadeSous() { ARC_ROULETTE = true; arcZPose(); }
+
+/** La roulette est refermee : on rend a la console la place qu'elle avait. */
+function arcadeDessus() { ARC_ROULETTE = false; arcZPose(); }
+
+/** La console passe devant les apps. */
+function arcDevant() { ARC_DEVANT = true; arcZPose(); }
+
+/**
+ * L'app passe devant la console. Sans effet si elle est fermee : il n'y a rien a
+ * depasser, et on ne veut pas qu'une bascule d'univers decide de la pile a l'avance
+ * pour la prochaine fois qu'on ouvrira le jeu.
+ */
+function appDevant() {
+  if (!ARCADE_ON || !ARC_DEVANT) return;
+  ARC_DEVANT = false;
+  arcZPose();
 }
 
 /** `j` : prendre le clavier, ou le rendre — et l'ouvrir si elle etait fermee, sinon la
@@ -9394,6 +9408,9 @@ function dansArcade(n) {
        * de la fenetre reprenait le clavier au jeu — le seul effet qui restait, et le
        * plus genant de tous. */
       if (ARC_GARDE && !dedans && vientDuStylet(e) && arcPresDeLaConsole(e)) return;
+      // un doigt pose sur la console la ramene DEVANT l'app, en meme temps qu'il lui
+      // rend le clavier : c'est le meme geste, il n'a pas a etre fait deux fois
+      if (dedans) arcDevant();
       // le crayon couche pose SUR la console la replie — le bandeau et les bords, le
       // cadre ayant le sien (il nous l'annonce par `postMessage`)
       if (dedans && arcCoucheIci(e)) return;
@@ -9406,6 +9423,10 @@ function dansArcade(n) {
     window.addEventListener('message', (e) => {
       if (!e || !e.data) return;
       if (e.data.pd === 'arcade-rend') arcClavier(false);
+      // un doigt pose DANS le jeu : les evenements d'un cadre ne remontent pas, c'est
+      // sa page qui nous le dit. Elle repasse devant l'app, comme si on avait tape son
+      // bandeau — sinon seuls ses trente pixels de bordure la ramenaient.
+      if (e.data.pd === 'arcade-devant') arcDevant();
       // le crayon s'est pose COUCHE dans le jeu : on range la fenetre, donc on met le
       // jeu en pause — c'est le bouton « replier », demande d'un geste au lieu d'un clic
       if (e.data.pd === 'arcade-plie') arcPliDemande();
@@ -9611,225 +9632,88 @@ for (const dlg of document.querySelectorAll('dialog')) {
   }
 }
 
-/* ================================================================ VUE SEMAINE
-   Grille 7 colonnes (Lun-Dim) : les cours Zeus en blocs colores par matiere,
-   les QCM Moodle en lignes avec leur heure de fermeture. Navigation par semaine,
-   donnees chargees depuis /api/zeus et /api/qcm. */
+/* ================================================================ AGENDA
+   La semaine — cours Zeus et QCM Moodle — est une FENETRE, pas une modale : sa
+   grille, ses couleurs et ses appels vivent dans `/agenda.html`. Elle etait un
+   `#calview` plein ecran a z-index 90 : posee par-dessus le bandeau des espaces et
+   l'arc lui-meme, on n'en sortait que par sa croix, et elle n'etait ni deplacable ni
+   redimensionnable alors que les quatre autres apps l'etaient. Il ne reste ici que la
+   porte : charger le cadre a la premiere ouverture, l'afficher, le ranger. */
+let AGENDA_ON = false;       // la semaine est-elle a l'ecran ?
+let AGENDA_CHARGE = false;   // sa page est-elle deja chargee ?
+
+function versAgenda(o) {
+  const f = $('#agendaFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(o, '*'); } catch {}
+}
+
+function showAgenda(on) {
+  const box = $('#agenda');
+  if (!box) return;
+  if (on && !AGENDA_CHARGE) {
+    const f = $('#agendaFrame');
+    // `?v=` comme les autres cadres : l'app est servie sans cache, mais un iframe garde
+    // volontiers sa page en memoire — et ses `fetch` appelleraient alors des routes
+    // qui n'existent plus.
+    if (f) f.src = '/agenda.html?v=' + Date.now();
+    AGENDA_CHARGE = true;
+  }
+  AGENDA_ON = !!on;
+  box.hidden = !on;
+  // INERTE quand elle est fermee. Meme piege que l'atelier et le fond d'ecran : un
+  // cadre affiche est focusable, et il reprend le curseur APRES coup — `hidden` ne
+  // suffit pas, le focus arrive plus tard.
+  const cadre = $('#agendaFrame');
+  if (cadre) {
+    try { cadre.inert = !on; } catch {}
+    if (cadre.setAttribute && cadre.removeAttribute) {
+      if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
+    }
+  }
+  // UN SEUL UNIVERS A L'ECRAN — comme le carnet, l'atelier et Mistral entre eux.
+  if (on) {
+    fermeNotes();
+    if (CODE_ON) showCode(false);
+    if (MISTRAL_ON) showMistral(false);
+    if (HOME_ON) showHome(false);
+    montreFond();   // le fond reste visible sur les bords de la fenetre
+  }
+  // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
+  // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
+  // vignette, roulette, chiffre du bandeau y arrivent tous.
+  appDevant();
+  majUniv();
+  renderWs();
+}
+
+/** Ouvrir la semaine. Deja chargee, on lui redemande ses donnees : un emploi du temps
+ *  qu'on rouvre doit etre a jour, c'est tout ce qu'on vient y chercher. */
+function ouvrirCal() {
+  const deja = AGENDA_CHARGE;
+  showAgenda(true);
+  if (deja) versAgenda({ pd: 'recharge' });
+}
+function fermerCal() { showAgenda(false); }
+
+/** `g` : la semaine, ou ce qu'il y avait avant. */
+function toggleAgenda() {
+  if (AGENDA_ON) return showAgenda(false);
+  ouvrirCal();
+}
+
+// Expose pour l'arc de bascule (apps.js) : choisir « Agenda » dans la roulette ouvre
+// cette fenetre, depuis n'importe quel univers — y compris depuis un autre cadre.
+window.ouvrirCal = ouvrirCal;
+window.fermerCal = fermerCal;
+window.showAgenda = showAgenda;
+// L'arc vit dans CHAQUE document : c'est lui qui dit « on a choisi une app », meme
+// quand la bascule ne change pas d'univers (on revisait celui qu'on regarde deja).
+window.appDevant = appDevant;
+
 {
-  const view = $('#calview');
-  const grid = $('#calGrid');
-  const title = $('#calTitle');
-  const legend = $('#calLegend');
-  if (view && grid) {
-
-  // Semaine affichee : lundi de la semaine en cours, en millisecondes.
-  let calLundi = lundiDe(new Date());
-  let calCours = [];   // evenements Zeus
-  let calQcm = [];     // QCM Moodle
-  let calMatieres = {}; // matiere -> couleur
-
-  function lundiDe(d) {
-    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const j = (x.getDay() + 6) % 7; // 0 = lundi
-    x.setDate(x.getDate() - j);
-    return x.getTime();
-  }
-
-  const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-                'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-
-  function fmtHeure(ms) {
-    const d = new Date(ms);
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-
-  function memeJour(a, b) {
-    const d1 = new Date(a), d2 = new Date(b);
-    return d1.getFullYear() === d2.getFullYear() &&
-           d1.getMonth() === d2.getMonth() &&
-           d1.getDate() === d2.getDate();
-  }
-
-  // Couleur d'une matiere : celle de Moodle si connue, sinon generee stablement.
-  function couleurMatiere(matiere) {
-    if (calMatieres[matiere]) return calMatieres[matiere];
-    // Palette fixe, choisie pour etre lisible sur fond sombre
-    const palette = ['#91cd6b', '#4f8be3', '#e0a33a', '#d9789a', '#6f8fb0',
-                     '#c77dff', '#fdf799', '#a1b1c2', '#e07b5a', '#5ac8a0'];
-    let h = 0;
-    for (let i = 0; i < matiere.length; i++) h = (h * 31 + matiere.charCodeAt(i)) >>> 0;
-    const c = palette[h % palette.length];
-    calMatieres[matiere] = c;
-    return c;
-  }
-
-  async function chargerDonnees() {
-    try {
-      const [rz, rq] = await Promise.all([
-        fetch('/api/zeus?jours=45').then(r => r.json()),
-        fetch('/api/qcm').then(r => r.json())
-      ]);
-      calCours = rz.events || [];
-      calQcm = rq.qcm || [];
-      // Recuperer les couleurs des QCM (elles ont la couleur de leur matiere)
-      for (const q of calQcm) {
-        if (q.matiere && q.couleur) calMatieres[q.matiere] = q.couleur;
-      }
-    } catch (e) {
-      console.error('cal: chargement echoue', e);
-    }
-  }
-
-  function renderSemaine() {
-    const maintenant = Date.now();
-
-    // Titre : "Semaine du 19 oct."
-    const d0 = new Date(calLundi);
-    title.textContent = 'Semaine du ' + d0.getDate() + ' ' + MOIS[d0.getMonth()];
-
-    // Vider la grille
-    grid.innerHTML = '';
-
-    // Generer les 7 colonnes
-    for (let i = 0; i < 7; i++) {
-      const jourMs = calLundi + i * 86400000;
-      const d = new Date(jourMs);
-      const estAujourdhui = memeJour(jourMs, maintenant);
-
-      const col = document.createElement('div');
-      col.className = 'cal-day' + (estAujourdhui ? ' today' : '');
-
-      const head = document.createElement('div');
-      head.className = 'cal-dayhead';
-      head.innerHTML = '<div class="cal-dayname">' + JOURS[i] + '</div>' +
-                       '<div class="cal-daynum">' + d.getDate() + '</div>';
-      col.appendChild(head);
-
-      const body = document.createElement('div');
-      body.className = 'cal-daybody';
-
-      // Cours de ce jour (Zeus)
-      const coursJour = calCours
-        .filter(e => memeJour(e.start, jourMs))
-        .sort((a, b) => a.start - b.start);
-
-      for (const c of coursJour) {
-        const estExamen = /exam|partiel|controle|ds/i.test(c.summary || '');
-        const matiere = c.summary || 'Cours';
-        const couleur = estExamen ? '#c0433a' : couleurMatiere(matiere);
-        const el = document.createElement('div');
-        el.className = 'cal-course' + (estExamen ? ' exam' : '');
-        el.style.background = couleur;
-        el.innerHTML = '<span class="t">' + matiere + '</span>' +
-                       '<span class="h">' + fmtHeure(c.start) + ' - ' + fmtHeure(c.end) + '</span>' +
-                       (c.location ? '<span class="l">' + c.location + '</span>' : '');
-        body.appendChild(el);
-      }
-
-      // QCM qui ferment ce jour
-      const qcmJour = calQcm
-        .filter(q => q.ferme && memeJour(q.ferme, jourMs))
-        .sort((a, b) => a.ferme - b.ferme);
-
-      for (const q of qcmJour) {
-        const fait = q.fait;
-        const fermeMs = q.ferme;
-        const resteMs = fermeMs - maintenant;
-        const urgent = !fait && resteMs > 0 && resteMs < 24 * 3600000;
-        const el = document.createElement('div');
-        el.className = 'cal-qcm' + (urgent ? ' urgent' : '') + (fait ? ' done' : '');
-        el.title = q.matiere + ' — ' + q.nom;
-        el.innerHTML = '<span class="t">◆ ' + q.nom + '</span>' +
-                       '<span class="m">' + q.matiere + '</span>' +
-                       '<span class="dl">' + (fait ? 'fait' : 'ferme ' + fmtHeure(fermeMs)) + '</span>';
-        if (q.url) el.onclick = () => window.open(q.url, '_blank');
-        body.appendChild(el);
-      }
-
-      col.appendChild(body);
-      grid.appendChild(col);
-    }
-
-    // Legende : les matieres presentes cette semaine
-    renderLegende();
-  }
-
-  function renderLegende() {
-    legend.innerHTML = '';
-    const vus = new Set();
-    // Cours de la semaine
-    for (const c of calCours) {
-      const dansSemaine = c.start >= calLundi && c.start < calLundi + 7 * 86400000;
-      if (dansSemaine && !/exam|partiel|controle|ds/i.test(c.summary || '')) {
-        const m = c.summary || 'Cours';
-        if (!vus.has(m)) {
-          vus.add(m);
-          const lg = document.createElement('span');
-          lg.className = 'lg';
-          lg.innerHTML = '<span class="dot" style="background:' + couleurMatiere(m) + '"></span>' + m;
-          legend.appendChild(lg);
-        }
-      }
-    }
-    // Examens
-    const aExamen = calCours.some(c => c.start >= calLundi && c.start < calLundi + 7 * 86400000
-                                       && /exam|partiel|controle|ds/i.test(c.summary || ''));
-    if (aExamen) {
-      const lg = document.createElement('span');
-      lg.className = 'lg';
-      lg.innerHTML = '<span class="dot" style="background:#c0433a"></span>Examen';
-      legend.appendChild(lg);
-    }
-    // QCM
-    const aQcm = calQcm.some(q => q.ferme && q.ferme >= calLundi && q.ferme < calLundi + 7 * 86400000);
-    if (aQcm) {
-      const lg = document.createElement('span');
-      lg.className = 'lg';
-      lg.innerHTML = '<span class="qcmdot"></span>QCM à rendre';
-      legend.appendChild(lg);
-    }
-  }
-
-  async function ouvrirCal() {
-    view.hidden = false;
-    await chargerDonnees();
-    renderSemaine();
-  }
-
-  function fermerCal() {
-    view.hidden = true;
-  }
-
-  // Expose pour l'arc de bascule (apps.js) : choisir « Agenda » dans la roulette
-  // ouvre cette vue, meme depuis une autre app.
-  window.ouvrirCal = ouvrirCal;
-  window.fermerCal = fermerCal;
-
-  // Navigation
-  const bPrev = $('#calPrev'); if (bPrev) bPrev.onclick = () => { calLundi -= 7 * 86400000; renderSemaine(); };
-  const bNext = $('#calNext'); if (bNext) bNext.onclick = () => { calLundi += 7 * 86400000; renderSemaine(); };
-  const bToday = $('#calToday'); if (bToday) bToday.onclick = () => { calLundi = lundiDe(new Date()); renderSemaine(); };
-  const bClose = $('#calClose'); if (bClose) bClose.onclick = fermerCal;
-  const bSync = $('#calSync'); if (bSync) bSync.onclick = async () => {
-    await Promise.all([
-      fetch('/api/zeus/sync', { method: 'POST' }).catch(() => {}),
-      fetch('/api/qcm/sync', { method: 'POST' }).catch(() => {})
-    ]);
-    await chargerDonnees();
-    renderSemaine();
-  };
-
-  // Bouton d'ouverture
   const btn = $('#btnCal');
-  if (btn) btn.onclick = ouvrirCal;
-
-  // Echap ferme
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !view.hidden) fermerCal();
-  });
-
-  } // fin if (view && grid)
+  if (btn) btn.onclick = () => ouvrirCal();
 }
 
 
@@ -10168,7 +10052,8 @@ window.addEventListener('load', async () => {
   // est en place, et vider la memoire a chaque chargement revenait a ne jamais
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
-  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('v2');
+  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
+  rendFenetre('agenda'); rendFenetre('v2');
   majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
@@ -10185,6 +10070,13 @@ window.addEventListener('load', async () => {
     if (HOME_ON) showHome(false);
     showCode(true);
   }
+  // LA PILE REPART COMME AU PREMIER JOUR : la console devant. Les apps restaurees au
+  // demarrage (`CODE_MEM`, `?ws=`, le carnet) passent par les memes portes que le
+  // doigt, elles ont donc pose `appDevant` sur elles-memes — et la console, ouverte
+  // par defaut, se serait retrouvee derriere une fenetre de 98 % des le chargement,
+  // donc invisible, sans qu'on ait rien demande. Le choix de la pile appartient a un
+  // GESTE, pas a une restauration.
+  arcDevant();
   renderWs();
   // `?file=<chemin>` ouvre un fichier tout de suite — pratique pour un lien, et c'est
   // ainsi qu'on verifie l'editeur sans passer par le telephone

@@ -103,6 +103,60 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Elles sont posees en absolu, donc elles echappaient a la liste des colonnes ; et
   `background:transparent` ne retire pas un `box-shadow`.
 
+- **CHOISIR UNE APP LA FAIT PASSER DEVANT LA CONSOLE — ET LA RETAPER LA RAMENE**
+  (18 octobre 2026, `arcZ` / `arcZPose` / `appDevant` / `arcDevant`). L'arcade flottait
+  au-dessus des apps en permanence (z 30 contre 20) : on reposait la manette, on allait
+  lire un agent, et elle restait plantee par-dessus le flux. La pile a donc deux etats.
+  Choisir une app la fait passer devant — l'arcade retombe a **15**, au-dessus du fond
+  d'ecran (10) et sous les fenetres (20) ; elle **n'est pas fermee**, le jeu tourne,
+  l'IA continue de jouer. La retaper la remet devant : un doigt sur son bandeau ou ses
+  bords, **dans le jeu lui-meme**, ou sa vignette du bandeau des espaces.
+  Quatre points qui ne se devinent pas :
+  **on ne monte pas les fenetres a la place** — passe 25/26 elles couvriraient le
+  bandeau des espaces, qui doit rester par-dessus tout le monde : c'est l'arcade qui
+  descend ;
+  **un seul endroit pose le `z-index`** (`arcZPose`, sur la regle pure `arcZ()`). Il y
+  en avait deux, `arcadeSous` et `arcadeDessus`, et le `zIndex = ''` du second — « son
+  z-index normal » — remettait la console devant **quelle que soit l'app qu'on venait
+  de choisir** : refermer la roulette defaisait le choix qu'on venait d'y faire. Deux
+  ecritures d'un meme style s'effacent l'une l'autre ;
+  **un doigt pose DANS le jeu, la page mere ne le voit pas** — les evenements d'un
+  cadre ne remontent pas, elle ne recoit un `pointerdown` que sur les trente pixels de
+  bandeau et de bordure. C'est `arcade.html` qui le dit (`postMessage
+  { pd: 'arcade-devant' }`), sans rien avaler : le contact joue son coup comme
+  d'habitude ;
+  **la vignette de la console ne la FERME plus quand elle est derriere** — elle la
+  ramene. C'est le seul geste qui reste quand une fenetre de 98 % l'a entierement
+  couverte, et la fermer aurait tue la partie en cours pour avoir voulu la regarder.
+  Enfin la pile **ne se restaure pas** : les apps rouvertes au demarrage (`CODE_MEM`,
+  `?ws=`) passent par les memes portes que le doigt, donc `arcDevant()` est repose a la
+  fin du `load` — sans quoi la console, ouverte par defaut, naissait derriere une
+  fenetre de 98 %, donc invisible, sans qu'on ait rien demande. Le choix de la pile
+  appartient a un GESTE. Controles 78a-78l de `test/ui.js`.
+
+- **LE CLAVIER DU TELEPHONE RESTE A FAIRE** (demande du 18 octobre 2026, **non
+  realisee**, et c'est un choix). Celui d'iOS pose probleme dans les fenetres : ce qu'on
+  veut a la place, c'est une **zone de touches dessinee par nous**, qui se deplie depuis
+  le bas du cadre de l'agent quand on tape son champ de saisie — donc des touches
+  recodees, pas l'`input` du systeme. Antoine, le jour meme : « pour l'instant pour
+  l'atelier pas besoin, je serai oblige de prendre un vrai clavier bluetooth et c'est
+  pas grave ». A reprendre quand l'atelier se fera sans clavier physique.
+
+- **L'AGENDA EST UNE FENETRE, PLUS UNE MODALE** (18 octobre 2026, `public/agenda.html`,
+  `showAgenda`). La vue semaine etait un `#calview` plein ecran a **z-index 90** : pose
+  par-dessus le bandeau des espaces et l'arc lui-meme, on n'en sortait que par sa croix,
+  et c'etait le seul univers qu'on ne pouvait ni deplacer ni redimensionner. Sa grille,
+  ses couleurs et ses appels (`/api/zeus`, `/api/qcm`) ont suivi la page ; il ne reste
+  dans `index.html` que la couche (`#agenda`, z 20) et la porte. Trois consequences :
+  la page porte `/apps.js` comme les autres, sinon le bord droit cesserait de repondre
+  des qu'elle est a l'ecran et on ne pourrait plus en sortir au pouce ; le serveur la
+  sert (`GET /agenda.html`) **et `test/layout.js` aussi** — c'est le piege de
+  `mistral.html` une quatrieme fois, un cadre sans route tombe sur le repli du bas, qui
+  rend l'APP ENTIERE dans l'iframe ; et `apps.js` ne lit plus `#calview` pour savoir ou
+  l'on est, mais la section, comme pour le carnet et l'atelier. Rouvrir la fenetre lui
+  **redemande ses donnees** (`{ pd: 'recharge' }`) : le cadre n'est charge qu'une fois,
+  et un emploi du temps qu'on rouvre est exactement ce qu'on vient y chercher.
+
 - **LA BANDE DE L'ARC EST CELLE DE L'ECRAN, PAS CELLE DU CADRE.** Chaque document ecoute
   pour lui-meme (un iframe affiche avale les evenements de la page mere), et chacun
   mesurait la bande sur son propre `innerWidth` : elle suivait donc la fenetre. Tant que
@@ -356,9 +410,9 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   (`horsjeu`) — on ne continue que tant que le doigt est dans la bande —, et il n'y a
   **pas de boucle** : on bute sur le premier et sur le dernier.
   Cinq choses a ne pas defaire.
-  **Le fichier est charge par les TROIS pages, et c'est la raison d'etre du geste.**
+  **Le fichier est charge par TOUTES les pages, et c'est la raison d'etre du geste.**
   Les univers sont des documents distincts (`index.html`, et dans ses iframes
-  `code.html` et `notes.html`) : un calque pose dans la page mere ne recoit RIEN tant
+  `code.html`, `notes.html`, `home.html` et `agenda.html`) : un calque pose dans la page mere ne recoit RIEN tant
   qu'un cadre couvre l'ecran, les evenements d'un iframe ne remontant pas. Chaque
   document ecoute donc pour lui-meme, et celui qui n'est pas la page mere passe la
   consigne par `postMessage`. C'est le controle 26-29 du banc, et c'est le seul chemin

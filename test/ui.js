@@ -96,6 +96,8 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'notes', 'notesFrame',
   // l'univers code : la couche de l'atelier et son cadre
   'code', 'codeFrame',
+  // l'univers agenda : la semaine, fenetre et cadre depuis le 18 octobre 2026
+  'agenda', 'agendaFrame',
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
   'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
@@ -3022,3 +3024,63 @@ setTimeout(() => {
   console.log('77f. ... et la console est bien a l ecran :',
     'cachee=' + byId.arcade.hidden, byId.arcade.hidden === false ? 'OK' : 'KO');
 }, 9000);
+
+/* ====================================================================== 78 ===
+ * QUI EST DEVANT — LA CONSOLE OU L APP.
+ *
+ * Deux etats, deux gestes : choisir une app la fait passer par-dessus la console
+ * (`appDevant`), retaper la console la ramene (`arcDevant`). Ce qui se verifie ici et
+ * qui ne se devine pas : la console reste OUVERTE quand elle passe derriere — la
+ * partie continue de tourner —, et la roulette, qui la descend encore d'un cran le
+ * temps du geste, rend la pile QU ON AVAIT et non celle du CSS. C'etait le defaut de
+ * l'ancien `arcadeDessus()` et de son `zIndex = ''` : il remettait la console devant
+ * quelle que soit l'app qu'on venait de choisir.
+ *
+ * `arcZ()` est une fonction PURE declaree au premier niveau, et c'est pour ca : les
+ * `let` (`ARC_DEVANT`, `ARC_ROULETTE`) n'existent pas sur le contexte du harnais.
+ * ========================================================================== */
+setTimeout(() => {
+  ctx.arcMontre(true);
+  ctx.arcDevant();
+  console.log('78a. la console ouverte est devant l app :', 'z=' + (ctx.arcZ() || '30 (CSS)'),
+    ctx.arcZ() === '' ? 'OK' : 'KO');
+  ctx.appDevant();
+  console.log('78b. choisir une app la fait passer devant la console :',
+    'z=' + ctx.arcZ() + ' pose=' + byId.arcade.style.zIndex,
+    (ctx.arcZ() === '15' && byId.arcade.style.zIndex === '15') ? 'OK' : 'KO');
+  console.log('78c. ... et la console reste OUVERTE, le jeu tourne toujours :',
+    'cachee=' + byId.arcade.hidden, byId.arcade.hidden === false ? 'OK' : 'KO');
+  ctx.arcadeSous();
+  console.log('78d. la roulette la descend encore d un cran :', 'z=' + ctx.arcZ(),
+    ctx.arcZ() === '10' ? 'OK' : 'KO');
+  ctx.arcadeDessus();
+  console.log('78e. ... refermee, elle rend la pile qu on avait, pas celle du CSS :',
+    'z=' + ctx.arcZ(), ctx.arcZ() === '15' ? 'OK' : 'KO');
+  ctx.arcMontre();
+  console.log('78f. retaper la console derriere la RAMENE, elle ne se ferme pas :',
+    'z=' + (ctx.arcZ() || '30 (CSS)') + ' cachee=' + byId.arcade.hidden,
+    (ctx.arcZ() === '' && byId.arcade.hidden === false) ? 'OK' : 'KO');
+  ctx.arcMontre();
+  console.log('78g. ... et une fois devant, le meme geste la ferme :',
+    'cachee=' + byId.arcade.hidden, byId.arcade.hidden === true ? 'OK' : 'KO');
+  ctx.appDevant();
+  console.log('78h. fermee, la pile ne se decide pas d avance :',
+    'z=' + (ctx.arcZ() || '30 (CSS)'), ctx.arcZ() === '' ? 'OK' : 'KO');
+  // LES PORTES DES UNIVERS S EN SERVENT. La primitive ne prouve rien toute seule :
+  // c'est son branchement qu'on verifie — une app ouverte a la touche, a la vignette
+  // ou a la roulette passe par `showNotes`/`showCode`/`showAgenda`.
+  ctx.arcMontre(true);
+  ctx.showNotes(true);
+  console.log('78i. ouvrir le carnet suffit a passer devant :', 'z=' + ctx.arcZ(),
+    ctx.arcZ() === '15' ? 'OK' : 'KO');
+  ctx.showNotes(false);
+  ctx.arcDevant();
+  ctx.showAgenda(true);
+  console.log('78j. ... l agenda aussi, c est une fenetre comme les autres :',
+    'z=' + ctx.arcZ(), ctx.arcZ() === '15' ? 'OK' : 'KO');
+  console.log('78k. ... et il couvre l app agents :',
+    'univ=' + byId.v2._cls.has('univ'), byId.v2._cls.has('univ') ? 'OK' : 'KO');
+  ctx.showAgenda(false);
+  console.log('78l. ... referme, l app agents reparait :',
+    'univ=' + byId.v2._cls.has('univ'), !byId.v2._cls.has('univ') ? 'OK' : 'KO');
+}, 9200);

@@ -6557,6 +6557,13 @@ async function handle(req, res, url) {
     const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'mistral.html'));
     return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
   }
+  // L'univers AGENDA — la semaine (cours Zeus + QCM Moodle). Meme regime que les
+  // autres univers charges en iframe : servi avant le controle du token, et il ne
+  // dessine rien qu'il n'ait pris sur /api/zeus et /api/qcm, qui restent protegees.
+  if (req.method === 'GET' && p === '/agenda.html') {
+    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'agenda.html'));
+    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+  }
   // L'univers HOME — l'accueil, juste le fond d'ecran en plein ecran. Meme regime
   // que les autres univers charges en iframe : servi avant le controle du token.
   if (req.method === 'GET' && p === '/home.html') {

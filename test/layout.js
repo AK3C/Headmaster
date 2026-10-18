@@ -135,6 +135,14 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(fs.readFileSync(path.join(RACINE, 'public', 'arcade.html')));
   }
+  // L'AGENDA, quatrieme fois le meme piege — il devient une fenetre le 18 octobre 2026
+  // et porte donc un cadre comme les autres. Sa `src` n'est posee qu'a l'ouverture,
+  // mais la roulette et le bandeau savent l'ouvrir : sans cette route, le cadre
+  // tomberait sur le repli du bas, qui rend l'APP ENTIERE.
+  if (req.url.startsWith('/agenda.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'agenda.html')));
+  }
   if (req.url.startsWith('/api/raw') && fs.existsSync(PDF)) {
     res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': fs.statSync(PDF).size });
     return res.end(fs.readFileSync(PDF));
