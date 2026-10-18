@@ -260,49 +260,49 @@
   /* le voile : il dit que le bandeau attend une reponse, et le fermer d'un tap ailleurs
      doit marcher au doigt comme au clavier */
   /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
-     on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord. */
-  /* `top` et non `inset:0` seul : la couche couvrait la barre d'etat, et un iframe ne
-     recoit AUCUNE marge de securite — `env()` y vaut zero quelle que soit l'encoche.
-     La pastille du carnet se retrouvait donc sous l'heure de l'iPad. C'est la page mere
-     qui connait l'encoche : c'est donc elle qui descend le cadre. */
-  #notes{position:absolute;inset:0;z-index:20;
-    padding-top:env(safe-area-inset-top);
-    background:var(--bg);display:flex}
+     on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord.
+     FENETRE 95% x 95% centree (18 oct 2026) : le fond d'ecran reste visible sur les
+     bords, l'app flotte au-dessus comme une fenetre macOS. Plus de padding pour
+     l'encoche : la fenetre est centree, la marge de 2.5% suffit. */
+  #notes{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
   #notes[hidden]{display:none}
   #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* L'univers MISTRAL — Chat Mistral AI */
-  #mistral{position:absolute;inset:0;z-index:20;
-    padding-top:env(safe-area-inset-top);
-    background:var(--bg);display:flex}
+  /* L'univers MISTRAL — Chat Mistral AI. Fenetre 95% x 95% centree comme le carnet. */
+  #mistral{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   #mistral[hidden]{display:none}
   #mistral iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
      posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
-     derriere et revenir ne recharge rien. */
-  #code{position:absolute;inset:0;z-index:20;
-    padding-top:env(safe-area-inset-top);
-    background:var(--bg);display:flex}
+     derriere et revenir ne recharge rien. Fenetre 95% x 95% centree comme le carnet. */
+  #code{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   #code[hidden]{display:none}
   /* L'APP SOUS UN UNIVERS N'EST PLUS PEINTE.
-     Le carnet et l'atelier sont poses PAR-DESSUS la grille (`inset:0`), et la grille
-     restait dessous, entiere et peinte : cinq colonnes, le flux et ses images, plus le
-     cadre de l'univers au-dessus. Safari compose donc deux pages completes l'une sur
-     l'autre, et quand la memoire graphique manque il abandonne des couches — le code de
-     l'editeur disparait alors que le curseur y clignote toujours, et l'app derriere
-     n'apparait qu'a moitie. Mesure d'Antoine, 27 septembre 2026 : `/code.html` SEUL
-     dans un onglet neuf s'affiche parfaitement, le meme atelier dans l'app noircit.
-     `visibility:hidden` et non `display:none` : la mise en page est conservee au pixel
-     (donc rien ne saute au retour, et les mesures des bancs restent vraies), l'etat vit,
-     le flux SSE n'est pas coupe — on cesse seulement de peindre ce que personne ne voit.
-     Le bandeau des espaces en est EXCLU : `tab` l'ouvre depuis l'atelier. */
+     Le carnet et l'atelier sont poses PAR-DESSUS la grille (fenetre 95% centree), et la
+     grille restait dessous, entiere et peinte : cinq colonnes, le flux et ses images,
+     plus le cadre de l'univers au-dessus. Safari compose donc deux pages completes
+     l'une sur l'autre, et quand la memoire graphique manque il abandonne des couches —
+     le code de l'editeur disparait alors que le curseur y clignote toujours, et l'app
+     derriere n'apparait qu'a moitie. Mesure d'Antoine, 27 septembre 2026 :
+     `/code.html` SEUL dans un onglet neuf s'affiche parfaitement, le meme atelier dans
+     l'app noircit. `visibility:hidden` et non `display:none` : la mise en page est
+     conservee au pixel (donc rien ne saute au retour, et les mesures des bancs restent
+     vraies), l'etat vit, le flux SSE n'est pas coupe — on cesse seulement de peindre ce
+     que personne ne voit. Le bandeau des espaces en est EXCLU : `tab` l'ouvre depuis
+     l'atelier. */
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
   #v2.univ > #web, #v2.univ > #agents{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* L'univers HOME — l'accueil, juste le fond d'ecran. Meme couche que les autres,
-     mais SANS le padding de l'encoche : l'image doit couvrir TOUT l'ecran, encoche
-     comprise — c'est un fond d'ecran, pas une app. */
+  /* L'univers HOME — l'accueil, juste le fond d'ecran. PLEIN ECRAN, contrairement
+     aux autres univers (fenetre 95% centree) : c'est un fond d'ecran, pas une app.
+     L'image couvre TOUT l'ecran, encoche comprise. */
   #home{position:absolute;inset:0;z-index:20;background:#000;display:flex}
   #home[hidden]{display:none}
   #home iframe{flex:1;border:0;width:100%;height:100%;display:block}

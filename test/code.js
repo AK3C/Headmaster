@@ -99,17 +99,20 @@ dis('... et la signature de version la couvre',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv) ? 'les trois pages' : 'l atelier manque',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv));
 
-// 5. LA COUCHE COUVRE TOUT L ECRAN. `top:env(safe-area-inset-top)` la faisait
-// commencer SOUS l'encoche : il restait une bande de l'app visible au-dessus — le haut
-// de l'espace qu'on venait de quitter, onglets de fichiers compris. C'est un PADDING
-// qui doit descendre le cadre, l'iframe ne connaissant pas l'encoche (env() y vaut 0).
-for (const quoi of ['#notes', '#code']) {
+// 5. LA COUCHE EST UNE FENETRE 95% x 95% CENTREE (18 oct 2026). Le fond d'ecran
+// reste visible sur les bords, l'app flotte au-dessus comme une fenetre macOS.
+// Coins arrondis + ombre portee, SANS barre de titre ni padding pour l'encoche :
+// la fenetre est centree, la marge de 2.5% suffit.
+for (const quoi of ['#notes', '#code', '#mistral']) {
   const r = new RegExp('\\' + quoi + '\\{([^}]*)\\}').exec(index);
   const regle = r ? r[1] : '';
-  dis('la couche ' + quoi + ' couvre tout l ecran',
-    /[;{\s]top:env\(safe-area-inset-top\)/.test(regle) ? 'commence sous l encoche' : 'inset:0 + padding',
-    /inset:0/.test(regle) && !/[;{\s]top:env\(safe-area-inset-top\)/.test(regle)
-      && /padding-top:env\(safe-area-inset-top\)/.test(regle));
+  dis('la couche ' + quoi + ' est une fenetre 95% centree',
+    /top:2\.5%/.test(regle) && /width:95%/.test(regle) ? 'fenetre 95% centree' : 'pas une fenetre 95%',
+    /top:2\.5%/.test(regle) && /left:2\.5%/.test(regle)
+      && /width:95%/.test(regle) && /height:95%/.test(regle)
+      && /border-radius:12px/.test(regle)
+      && /box-shadow/.test(regle)
+      && !/padding-top:env\(safe-area-inset-top\)/.test(regle));
 }
 
 /* ------------------------------------------------------------ la page vivante ---*/
