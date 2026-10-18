@@ -62,6 +62,24 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   rend l'app entiere, et cette seconde copie prend le curseur
   (`document.activeElement === 'mistralFrame'` des le chargement).
 
+- **L'APP NE FAIT AUCUN BRUIT, ET C'EST UNE REGLE.** Elle jouait un bip synthetise a
+  chaque fin de tour, erreur ou demande d'autorisation — et il COUPAIT LA MUSIQUE :
+  sur iOS, une page qui ouvre un `AudioContext` prend la session audio du systeme et
+  Spotify s'arrete. Pire, le contexte etait garde (`actx ||=`) et jamais referme, donc
+  un seul bip tenait la session pour le reste de la journee ; le symptome se lisait
+  comme un caprice (« des fois ca coupe ma musique »). On ne peut pas jouer un son sans
+  prendre cette session : la seule facon de ne pas couper la musique est de n'avoir
+  aucun son. Restent la bulle, la vibration (muette), la notification du systeme et le
+  push ntfy. **Ne pas reintroduire de `new AudioContext()` dans `index.html`.**
+
+  La console, elle, a le droit de chanter — mais **plus par defaut** (`ARC_DEF.son` et
+  `DJ_SON` a `false`). Elle est ouverte au demarrage de l'app, et `djSonReveille` est
+  branche sur le PREMIER `pointerdown` de son document : deplacer la fenetre suffisait a
+  ouvrir son contexte, qui declare en plus `audioSession.type = 'playback'` — la
+  declaration qui dit au systeme « c'est du contenu », et qui arrete la musique pour de
+  bon. On touche cette fenetre cent fois plus souvent qu'on ne lance une partie ; le
+  bouton ♪ de sa poignee rend le son, et le choix tient d'une session a l'autre.
+
 - **UNE FENETRE PEUT DEBORDER SUR LES COTES, JAMAIS EN HAUT.** Sortir a droite ou a
   gauche n'est pas un probleme — on garde seulement `FEN_BORD` (48 px) de barre de titre
   a l'ecran, de quoi la rattraper. En haut, c'est interdit : sous la barre d'etat d'une

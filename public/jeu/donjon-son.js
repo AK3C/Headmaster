@@ -29,12 +29,17 @@
  *    une heure un bug qui n'existe pas.
  * =========================================================================== */
 
-var DJ_SON = true;            // l'interrupteur, garde d'une partie a l'autre
+var DJ_SON = false;           // l'interrupteur, garde d'une partie a l'autre
 var DJ_AUDIO = null;          // l'AudioContext, cree au premier geste
 var DJ_SON_BRUIT = null;      // le tampon de bruit blanc, fabrique une fois
 var DJ_CRIS = {};             // les cris deja demandes : un `Audio` par espece
 
-try { DJ_SON = localStorage.getItem('pd_dj_son') !== '0'; } catch (e) {}
+/* MUET PAR DEFAUT (18 octobre 2026). Le jeu vit dans une console posee sur un ecran de
+ * travail, ouverte au demarrage de l'app : le premier doigt pose dedans reveillait le
+ * son, et `audioSession.type = 'playback'` arrete la musique du systeme. On touche
+ * cette fenetre pour la deplacer cent fois plus souvent qu'on ne lance une partie. Le
+ * bouton ♪ rend le son, et le choix tient d'une partie a l'autre. */
+try { DJ_SON = localStorage.getItem('pd_dj_son') === '1'; } catch (e) {}
 
 /**
  * LE CONTEXTE NAIT AU PREMIER GESTE. Appele par les ecouteurs poses plus bas, et par

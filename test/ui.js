@@ -2530,18 +2530,29 @@ setTimeout(() => {
     parseFloat(byId.arcade.style.top) <= 900 - 30 - 4 ? 'OK' : 'KO');
   ctx.arcPlace({ x: null, y: null });
 
+  /* LA CONSOLE NAIT MUETTE (18 octobre 2026). Elle est ouverte au demarrage de l'app,
+     et le premier doigt pose dedans reveillait son `AudioContext`, qui declare
+     `audioSession.type = 'playback'` : iOS arrete alors la musique en cours. On deplace
+     cette fenetre bien plus souvent qu'on ne joue. Le bouton part donc du silence, et
+     le premier appui REND le son au lieu de le couper. */
   ARCSON.length = 0;
+  // on lit la POIGNEE et ce qui est range : `ARC` est un `let`, donc hors de portee
+  // du harnais (voir docs/bancs.md)
+  console.log('72s0. la console nait muette :',
+    'poignee ' + (byId.arcade._cls.has('muet') ? 'barree' : 'vive')
+      + ', range ' + ctx.localStorage.getItem('pd_arcade'),
+    byId.arcade._cls.has('muet') ? 'OK' : 'KO');
   byId.arcSon.onclick();
-  console.log('72s. le bouton coupe le son :',
+  console.log('72s. le bouton rend le son :',
     'dit au cadre : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
-    ARCSON.length === 1 && ARCSON[0].pd === 'son' && ARCSON[0].on === false
-    && byId.arcade._cls.has('muet') ? 'OK' : 'KO');
+    ARCSON.length === 1 && ARCSON[0].pd === 'son' && ARCSON[0].on === true
+    && !byId.arcade._cls.has('muet') ? 'OK' : 'KO');
   console.log('72t. ... et le choix est retenu :', ctx.localStorage.getItem('pd_arcade'),
-    /"son":false/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
+    /"son":true/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
   byId.arcSon.onclick();
-  console.log('72u. ... et le bouton le rend :',
+  console.log('72u. ... et le bouton le coupe de nouveau :',
     'dit au cadre : ' + JSON.stringify(ARCSON[ARCSON.length - 1] || null),
-    ARCSON[ARCSON.length - 1].on === true && !byId.arcade._cls.has('muet') ? 'OK' : 'KO');
+    ARCSON[ARCSON.length - 1].on === false && byId.arcade._cls.has('muet') ? 'OK' : 'KO');
 
   /* ------------------------------------ OUVRIR ET FERMER LA CONSOLE ---
    * La console etait chargee au demarrage de l'app et tournait pour toute la session :

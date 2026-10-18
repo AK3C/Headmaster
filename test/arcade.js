@@ -5823,6 +5823,12 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       'contexte : ' + (ctx.DJ_AUDIO ? 'ouvert' : 'aucun') + ' — et rien ne casse',
       (ctx.djSon('coup'), SONS.length === 0));
 
+    /* LE SON EST MUET PAR DEFAUT depuis le 18 octobre 2026 — la console est ouverte au
+       demarrage de l'app, et reveiller son `AudioContext` coupe la musique du systeme
+       (`audioSession.type = 'playback'`). Il faut donc le DEMANDER avant de verifier
+       ce qu'il construit, et `djSonCoupe(true)` joue au passage sa note de preuve :
+       on remet le compteur a zero juste apres. */
+    ctx.djSonCoupe(true);
     ctx.djSonReveille();               // le premier geste ouvre le son
     SONS.length = 0;
     ctx.djSon('coup');

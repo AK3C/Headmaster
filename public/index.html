@@ -3467,8 +3467,8 @@ if ($('#btnScreens')) $('#btnScreens').onclick = async () => {
   toast(n + (n > 1 ? ' ecrans ouverts' : ' ecran ouvert'));
 };
 
-// La cloche est l'interrupteur unique : bip + vibration + banniere dans l'app,
-// ET le push ntfy qui arrive telephone verrouille.
+// La cloche est l'interrupteur unique : vibration + banniere dans l'app, ET le push
+// ntfy qui arrive telephone verrouille. Plus de bip — voir `alertUser`.
 let BELL = localStorage.getItem('pd_bell') !== 'off';
 function renderBell() { $('#btnBell').style.opacity = BELL ? 1 : 0.35; }
 $('#btnBell').onclick = async () => {
@@ -3484,20 +3484,24 @@ $('#btnBell').onclick = async () => {
 };
 renderBell();
 
-// petit "bip" synthetise : pas de fichier audio a charger
-let actx = null;
-function beep(kind) {
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.connect(g); g.connect(actx.destination);
-    o.frequency.value = kind === 'ask' ? 880 : kind === 'error' ? 220 : 620;
-    g.gain.setValueAtTime(0.0001, actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.25, actx.currentTime + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.35);
-    o.start(); o.stop(actx.currentTime + 0.36);
-  } catch {}
-}
+/* L'APP NE FAIT PLUS AUCUN BRUIT (18 octobre 2026).
+ *
+ * Il y avait ici un petit bip synthetise, joue a chaque fin de tour, erreur ou demande
+ * d'autorisation. Il COUPAIT LA MUSIQUE : sur iOS, une page qui ouvre un `AudioContext`
+ * prend la session audio du systeme, et Spotify s'arrete. Pire, le contexte etait
+ * garde (`actx ||=`) et jamais referme — un seul bip suffisait a tenir la session pour
+ * le reste de la session de travail, et l'app passait pour capricieuse (« des fois ca
+ * coupe ma musique »). On ne peut pas jouer un son sans prendre cette session ; la
+ * seule facon de ne pas couper la musique est donc de n'avoir aucun son.
+ *
+ * Ce qui reste pour prevenir : la bulle dans l'app, la vibration (muette), la
+ * notification du systeme quand la page est en arriere-plan, et le push ntfy quand
+ * elle est fermee — c'est-a-dire tout ce qui servait vraiment.
+ *
+ * NE PAS REINTRODUIRE un `new AudioContext()` dans cette page, sous quelque forme que
+ * ce soit. Le son du jeu, lui, vit dans le cadre de la console et s'allume a la
+ * demande (`djSonReveille`, muet par defaut).
+ */
 
 /**
  * UNE ALERTE, UNE SEULE NOTIFICATION.
@@ -3513,7 +3517,7 @@ function beep(kind) {
 function alertUser(title, message, kind) {
   if (!BELL) return;
   const vu = document.visibilityState === 'visible';
-  beep(kind);
+  // pas de son : il prendrait la session audio du systeme et couperait la musique
   if (navigator.vibrate) navigator.vibrate(kind === 'ask' ? [80, 60, 80, 60, 120] : [60, 40, 60]);
   toast(title);
   if (vu) return;                   // la bulle est sous les yeux : rien de plus
@@ -8493,7 +8497,12 @@ function toggleCode() {
  *  claire — `j`, ou un doigt pose dans la fenetre — et repris des qu'on touche
  *  l'app ailleurs. Le liseré bleu dit qui l'a, sinon on ne pourrait pas le savoir.
  * ====================================================================== */
-const ARC_DEF = { x: null, y: null, w: null, son: true, ouvert: true };  // w nul = la taille de depart
+/* `son: false` — LA CONSOLE NAIT MUETTE. Elle est ouverte au demarrage de l'app, et le
+ * premier doigt pose dedans reveillait son `AudioContext` (`djSonReveille`), qui
+ * declare `audioSession.type = 'playback'` : iOS arrete alors la musique en cours. On
+ * deplace la fenetre bien plus souvent qu'on ne joue. Le bouton ♪ de sa poignee la fait
+ * chanter quand on le veut, et le choix tient d'une session a l'autre. */
+const ARC_DEF = { x: null, y: null, w: null, son: false, ouvert: true };  // w nul = la taille de depart
 const ARC_TETE = 30;                             // la poignee, en pixels
 const ARC_MIN = 110;                             // plancher absolu : en dessous, on ne voit plus rien
 
