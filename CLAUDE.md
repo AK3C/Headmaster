@@ -16,6 +16,16 @@ Points a ne jamais perdre de vue :
   publique : `/api/shell` est un terminal et l'URL n'a pas de jeton.
 - Le service est `pd.service` (systemd). Le rechargement a chaud sort en code 75,
   `Restart=always` relance — il n'y a pas de `run.sh` ici.
+- **UN TOUR COUPE PAR UN REDEMARRAGE REPART TOUT SEUL** (18 octobre 2026). `saveState`
+  ecrit, pour chaque agent, le tour en cours (`lastSent`, efface seulement quand un tour
+  ABOUTIT) et sa file ; au demarrage, `reprendre()` les remet en tete et **relance
+  l'agent** — un agent restaure dormait jusqu'a la consigne suivante, c'est-a-dire
+  jusqu'a ce qu'un humain revienne, et la consigne sur laquelle il travaillait etait
+  perdue. Deux consequences a connaitre : la sauvegarde se fait **juste avant le
+  `exit`**, pas avant de tuer les agents (une consigne arrivee pendant les 400 ms de
+  grace serait sinon perdue) ; et `REPRISES_MAX` (2) borne la chose, sans quoi une
+  consigne qui fait tomber le serveur serait rejouee a chaque demarrage, en boucle et a
+  plein tarif. Au-dela, l'agent le DIT dans son flux et s'arrete.
 - Ne supprime jamais `~/.claude/phone_director/runs/` ni `charts/`.
 - **Le pare-feu** est actif (`ufw`) et le reste : `deny incoming`, `allow 22/tcp`,
   `allow in on tailscale0`, `allow 41641/udp`. Jusqu'au 20 septembre 2026 il n'y en avait
@@ -26,7 +36,7 @@ Points a ne jamais perdre de vue :
   'darwin'` : toute correction doit rester valable des deux cotes. Apres modification :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
   `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
-  `test/arc.js`, `test/echecs.js`, `test/vm.js`.
+  `test/arc.js`, `test/echecs.js`, `test/vm.js`, `test/reprise.js`.
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans
   [`docs/bancs.md`](docs/bancs.md)** : lis-la avant d'en ecrire un.
 - **Ne lance jamais un deuxieme `server.js` a la main pour essayer une route.** Le

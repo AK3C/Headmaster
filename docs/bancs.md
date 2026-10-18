@@ -69,6 +69,19 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   reecriture du HTML etait juste, c'est ce que le navigateur en faisait ENSUITE qui
   ne l'etait pas.
 
+- **`node test/reprise.js`** — LA REPRISE APRES COUPURE : un tour interrompu par un
+  redemarrage repart-il tout seul ? Six controles, pas de navigateur, mais **deux vrais
+  serveurs** lances l'un apres l'autre. C'est voulu : ce qui est en jeu n'est pas une
+  regle qu'on peut lire dans le code, c'est un ETAT qui doit traverser un
+  `process.exit` — `saveState` d'un cote, `Agent.reprendre()` de l'autre, et le fichier
+  entre les deux. Deux precautions qui ne se devinent pas : `HOME` est deplace (le
+  `STATE_DIR` est code en dur, une instance d'essai ecraserait `server.json` et le hook
+  d'autorisation repondrait « phone_director injoignable »), et le binaire `vibe` est
+  **bouchonne** par `PD_VIBE_BIN` — on ne verifie pas ce que Mistral repond, on verifie
+  que la consigne coupee REPART, et l'evenement `prompt` est emis avant le spawn. Un
+  piege paye en l'ecrivant : lire `events.jsonl` des que le JOURNAL annonce la reprise
+  rend un fichier encore vide, il faut attendre l'evenement lui-meme.
+
 - **`node test/echecs.js`** — les regles des echecs (`public/jeu/echecs/regles.js`), 25
   controles, aucune page ni navigateur. Il tient sur une idee : LES REGLES DES ECHECS NE
   SE VERIFIENT PAS EN JOUANT. Un roque qui traverse une case attaquee, un pion cloue qui

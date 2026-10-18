@@ -815,6 +815,9 @@ class Agent {
     this.stdoutBuf = '';
     this.seq = 0;
     this.qseq = 0;                  // numerote les consignes en file (evenements queued/prompt)
+    // Combien de fois ce tour-ci a deja ete repris apres une coupure. Remis a zero des
+    // qu'un tour aboutit : c'est le garde-fou contre la boucle (voir `reprendre`).
+    this.reprises = Number(cfg.reprises) || 0;
     this.events = [];               // ring memoire pour le snapshot
     this.logFile = path.join(RUNS_DIR, this.id, 'events.jsonl');
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
@@ -989,6 +992,21 @@ class Agent {
         if (this.lastSent) this.queue.unshift(this.lastSent); // le prompt perdu repart
         this.emit('status', { status: 'starting', note: 'session vide, nouveau depart' });
         this.start();
+      } else if (this.lastSent && this.reprises < REPRISES_MAX) {
+        /* IL EST MORT AU MILIEU D'UN TOUR : ON LE REPREND. Le cas le plus courant est
+         * le rechargement a chaud — un agent modifie le code, le serveur se relance et
+         * SIGTERM tout le monde — mais un process claude tue par le systeme (memoire,
+         * OOM) tombe exactement ici. Avant, l'agent passait en erreur et attendait
+         * qu'un humain retape la consigne ; `lastSent` etait pourtant encore la.
+         * Le compteur est le meme garde-fou que pour la reprise au demarrage : une
+         * consigne qui tue le process a tous les coups ne doit pas boucler. */
+        this.lastError = `process termine (code ${code}${signal ? ' ' + signal : ''})`;
+        this.reprises += 1;
+        this.queue.unshift(this.lastSent);
+        this.lastSent = null;
+        this.emit('status', { status: 'starting',
+          note: `${this.lastError} — reprise du tour` });
+        this.start();
       } else {
         this.lastError = `process termine (code ${code}${signal ? ' ' + signal : ''})`;
         this.emit('error', { message: this.lastError });
@@ -1021,6 +1039,51 @@ class Agent {
     if (!this.proc) this.start();
     else this.pump();
     return item;
+  }
+
+  /**
+   * CE QUI RESTE A FAIRE, pour que ca survive a un redemarrage.
+   *
+   * Le tour en cours (`lastSent`, efface seulement quand un tour ABOUTIT) puis la file.
+   * Sans ca, un rechargement a chaud — ou un `systemctl restart` — rendait un agent
+   * disponible et muet : la consigne sur laquelle il travaillait etait perdue, et il
+   * fallait la retaper. C'est ce que `restore()` relit au demarrage.
+   */
+  travauxEnCours() {
+    const tout = (this.lastSent ? [this.lastSent] : []).concat(this.queue);
+    if (!tout.length) return undefined;
+    return tout.map((it) => ({ text: it.text, images: it.images || [], at: it.at }));
+  }
+
+  /**
+   * ... ET ON LE REPREND TOUT SEUL.
+   *
+   * Appelee au demarrage pour chaque agent qui avait du travail en cours. Elle remet
+   * les consignes en tete de file et RELANCE l'agent — un agent restaure ne repart
+   * normalement qu'a la consigne suivante, ce qui veut dire : quand un humain revient.
+   *
+   * `REPRISES_MAX` est le garde-fou, et il n'est pas theorique : une consigne qui fait
+   * tomber le serveur serait rejouee a chaque demarrage, donc en boucle, a plein tarif.
+   * Au-dela, on le DIT dans le flux et on laisse la main — mieux vaut un agent arrete
+   * qu'un agent qui tourne en rond toute la nuit.
+   */
+  reprendre(items) {
+    if (!items || !items.length) return;
+    if (this.reprises >= REPRISES_MAX) {
+      this.reprises = 0;
+      this.emit('status', { status: this.status,
+        note: `tour abandonne apres ${REPRISES_MAX} reprises — relance-le toi-meme` });
+      return;
+    }
+    this.reprises += 1;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      this.queue.unshift({ text: String(it.text || ''), images: it.images || [],
+        at: it.at || nowIso(), qid: `${this.id}-r${++this.qseq}` });
+    }
+    this.emit('status', { status: 'starting',
+      note: `reprise du tour interrompu (${this.queue.length} consigne${this.queue.length > 1 ? 's' : ''})` });
+    if (!this.proc) this.start(); else this.pump();
   }
 
   /** Vide la file : les consignes en attente disparaissent du pied de flux. */
@@ -1114,7 +1177,7 @@ class Agent {
         return;
       }
       case 'result': {
-        if (!msg.is_error) { this.turns += 1; this.lastSent = null; }
+        if (!msg.is_error) { this.turns += 1; this.lastSent = null; this.reprises = 0; }
         if (typeof msg.total_cost_usd === 'number') this.costUsd = msg.total_cost_usd;
         this.emit('result', {
           ok: !msg.is_error,
@@ -1387,6 +1450,10 @@ const VIBE_SKILL_BUDGET = 120000;
 // Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
 // attend. Vibe sort alors en 3 et le journal dit la cause.
 const VIBE_TIME_LIMIT = Number(process.env.PD_VIBE_TIME_LIMIT || 420);
+/* Combien de fois un MEME tour est repris tout seul apres une coupure. Deux : de quoi
+ * passer un rechargement a chaud suivi d'un redemarrage, pas de quoi boucler. Remis a
+ * zero des qu'un tour aboutit — voir `Agent.reprendre`. */
+const REPRISES_MAX = Number(process.env.PD_REPRISES_MAX || 2);
 
 const OLLAMA_LIGHT_MODEL = process.env.PD_OLLAMA_LIGHT || 'pd-coder-3b';
 const OLLAMA_LIGHT_BASE = 'qwen2.5-coder:3b';
@@ -2122,7 +2189,7 @@ class OllamaAgent extends Agent {
 
   /** Fin de tour : meme evenement `result` qu'un agent claude, sans cout (c'est local). */
   finishTurn(ok, text, durationMs) {
-    if (ok) { this.turns += 1; this.lastSent = null; }
+    if (ok) { this.turns += 1; this.lastSent = null; this.reprises = 0; }
     else { this.lastError = text; }
     this.emit('result', {
       ok, subtype: ok ? 'success' : 'error',
@@ -2422,7 +2489,7 @@ class VibeAgent extends Agent {
 
   /** Meme fin de tour qu'ailleurs : le telephone ne voit pas la difference. */
   finishTurn(ok, text, durationMs) {
-    if (ok) { this.turns += 1; this.lastSent = null; }
+    if (ok) { this.turns += 1; this.lastSent = null; this.reprises = 0; }
     else { this.lastError = text; }
     const finalText = ok ? (text || '') : text;
     this.emit('result', {
@@ -2681,6 +2748,11 @@ function saveState() {
       permissionMode: a.permissionMode, sessionId: a.sessionId, createdAt: a.createdAt,
       // la session vibe : sans elle, un agent mistral repart de zero apres un redemarrage
       vibeSession: a.vibeSession || undefined,
+      // LE TOUR EN COURS ET LA FILE. Ce qui rend la reprise automatique possible : sans
+      // eux, un rechargement a chaud rendait un agent disponible et muet, la consigne
+      // sur laquelle il travaillait perdue (voir `travauxEnCours` / `reprendre`).
+      pending: a.travauxEnCours(),
+      reprises: a.reprises || undefined,
     })),
   };
   fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
@@ -9507,9 +9579,12 @@ function watchSources() {
     const busy = [...agents.values()].some((a) => a.status === 'busy' || a.queue.length);
     if (busy) return;                       // on repassera a la fin du tour
     log('code modifie — rechargement');
-    saveState();
     for (const a of agents.values()) a.stop(true);
-    setTimeout(() => process.exit(75), 400); // 75 = « relance-moi »
+    /* SAUVEGARDE A LA TOUTE FIN, pas avant les `stop`. Une consigne envoyee pendant ces
+       400 ms entre bien dans la file d'un agent — qu'on s'apprete a tuer : ecrite
+       avant, elle n'y serait pas, et elle disparaissait avec le process. Ce qui est sur
+       le disque au moment du `exit` est exactement ce que le serveur suivant reprendra. */
+    setTimeout(() => { saveState(); process.exit(75); }, 400); // 75 = « relance-moi »
   };
   reloadCheck = () => { if (pending) tryReload(); };
 
@@ -9589,11 +9664,17 @@ function main() {
   server.requestTimeout = 3600 * 1000;
   server.headersTimeout = 60 * 1000;   // les EN-TETES, elles, doivent arriver vite
 
-  // restauration des agents connus (process non relance : ils repartent au premier prompt)
+  /* Restauration des agents connus. Le process n'est pas relance : un agent sans
+     travail en cours dort jusqu'a la consigne suivante, et ne coute rien. CEUX QUI
+     TRAVAILLAIENT, EUX, REPARTENT TOUT SEULS — c'est `reprendre`, appelee une fois le
+     serveur en ecoute (plus bas). Avant, un rechargement a chaud les rendait
+     disponibles et muets, la consigne en cours perdue : il fallait la retaper. */
+  const aReprendre = [];
   for (const cfg of (readJson(STATE_FILE, {}).agents || [])) {
     const a = makeAgent(cfg);
     a.resumeNext = true;
     agents.set(a.id, a);
+    if (cfg.pending && cfg.pending.length) aReprendre.push([a, cfg.pending]);
   }
 
   brancheShowdown(server);       // wss://<hote>:8787/api/ps → le simulateur, en local
@@ -9618,6 +9699,20 @@ function main() {
       ? `push telephone (app fermee) : abonne-toi au sujet ntfy « ${ntfy.topic} »`
       : 'push ntfy desactive');
     watchSources();
+    /* ON REPREND APRES LE `listen`, pas avant : `reprendre` relance de vrais process et
+       ecrit dans le flux, et un client qui se reconnecte pendant ce temps doit trouver
+       un serveur qui repond. Un petit delai en plus pour laisser le telephone se
+       rebrancher — sinon la ligne « reprise du tour interrompu » n'arrive qu'a la
+       relecture de l'historique, et l'on croit que rien ne s'est passe. */
+    if (aReprendre.length) {
+      setTimeout(() => {
+        for (const [a, pending] of aReprendre) {
+          log(`${a.name} : reprise du tour interrompu (${pending.length})`);
+          try { a.reprendre(pending); } catch (e) { log(`${a.name} : reprise impossible — ${e.message}`); }
+        }
+        saveState();
+      }, 1500).unref();
+    }
     if (agents.size) log(`${agents.size} agent(s) restaure(s) depuis l'etat precedent`);
     // L'emploi du temps Zeus se rafraichit tout seul : au demarrage (apres 20 s, le
     // temps que le reseau soit la) puis toutes les 3 h. L'ICS change a la derniere
@@ -9643,7 +9738,7 @@ function main() {
 
   const bye = () => {
     log('arret des agents...');
-    saveState();
+    saveState();                 // le tour en cours part sur le disque AVANT les kills
     for (const a of agents.values()) a.stop(true);
     if (TMUX_BIN) tmux(['kill-server']); // ferme les fenetres de suivi
     setTimeout(() => process.exit(0), 300);
