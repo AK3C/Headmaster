@@ -8553,11 +8553,11 @@ function rendFenetre(app) {
   if (!titre) return;
   fenetreLis(app);
   fenetrePose(app);
-  let prise = null;   // { quoi: 'deplace'|'taille', x, y, ox, oy, ow, oh }
+  let prise = null;   // { quoi: 'deplace'|'taille', x, y, ox, oy, ow, oh, bouge: false }
   const debut = (quoi) => (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     const r = el.getBoundingClientRect();
-    prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width, oh: r.height };
+    prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width, oh: r.height, bouge: false };
     if (el.classList) el.classList.add('drag');
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
     if (e.preventDefault) e.preventDefault();
@@ -8565,22 +8565,30 @@ function rendFenetre(app) {
   const bouge = (e) => {
     if (!prise) return;
     const dx = e.clientX - prise.x, dy = e.clientY - prise.y;
+    // Un simple clic (sans mouvement) ne doit PAS enregistrer de position :
+    // sinon getBoundingClientRect() fige la taille actuelle en pixels et ecrase
+    // le CSS par defaut (98%) — la fenetre redevenait full screen au retour.
+    if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+    prise.bouge = true;
     const s = FENETRES[app];
     const W = window.innerWidth || 1024, H = window.innerHeight || 768;
     if (prise.quoi === 'deplace') {
       s.x = Math.max(0, Math.min(prise.ox + dx, W - 40));
       s.y = Math.max(0, Math.min(prise.oy + dy, H - FEN_TITRE_H));
     } else {
-      s.w = Math.max(200, Math.min(prise.ow + dx, W - s.x));
-      s.h = Math.max(150, Math.min(prise.oh + dy, H - s.y));
+      s.w = Math.max(200, Math.min(prise.ow + dx, W - (s.x || 0)));
+      s.h = Math.max(150, Math.min(prise.oh + dy, H - (s.y || 0)));
     }
     fenetrePose(app);
     if (e.preventDefault) e.preventDefault();
   };
   const fin = () => {
     if (!prise) return;
+    const aBouge = prise.bouge;
     prise = null;
     if (el.classList) el.classList.remove('drag');
+    // Sans mouvement reel, on ne sauvegarde rien : le CSS par defaut (98%) reste.
+    if (!aBouge) return;
     const r = el.getBoundingClientRect();
     const s = FENETRES[app];
     s.x = Math.round(r.left); s.y = Math.round(r.top);
@@ -9540,9 +9548,11 @@ window.addEventListener('load', async () => {
   // reste visible sur les bords de 1% quand on est sur l'app agents.
   montreFond();
   // Toutes les apps deviennent des fenetres flottantes (drag + resize).
-  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
-  // rendFenetre('v2') desactive temporairement pour debug
-  // rendFenetre('v2');
+  // Nettoyage : les anciennes sauvegardes full screen sont supprimees (bug fin()).
+  for (const app of ['notes', 'code', 'mistral', 'v2']) {
+    try { localStorage.removeItem('pd_fen_' + app); } catch (e) {}
+  }
+  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('v2');
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
   // et c'est ce qui permet de verifier une disposition sans passer par le telephone
