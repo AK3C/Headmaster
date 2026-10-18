@@ -2514,10 +2514,16 @@ setTimeout(() => {
    * redescendue, faute de quoi que ce soit a saisir. Le plancher est desormais
    * l'encoche (mesuree sur une sonde, `env()` n'existant qu'en CSS), et le plafond
    * laisse toujours la poignee entiere au-dessus du bord bas. */
+  /* LE PLAFOND EST CELUI DES FENETRES (`fenHaut`), soit 80 % de la reserve — on en a
+     rendu un cinquieme le 18 octobre 2026, et la bande noire `#fenHaut` occupe le
+     reste. Une encoche de 24 px donne une reserve de 32 (24 + le doigt) et un plafond
+     de 26. La console s'arretait a 32, plus bas que les apps, pour une marge que plus
+     rien n'occupait. */
   byId.safeTop._rect = { top: 0, left: 0, width: 0, height: 24 };   // une encoche de 24 px
   ctx.arcPlace({ x: 100, y: -200 });
-  console.log('72z. une fenetre poussee vers le haut reste sous l encoche :',
-    byId.arcade.style.top, byId.arcade.style.top === '32px' ? 'OK' : 'KO');
+  console.log('72z. une fenetre poussee vers le haut s arrete sous la bande noire :',
+    byId.arcade.style.top + ' (reserve ' + ctx.arcHaut() + ', plafond ' + ctx.fenHaut() + ')',
+    byId.arcade.style.top === ctx.fenHaut() + 'px' ? 'OK' : 'KO');
   ctx.arcPlace({ y: 99999 });
   console.log('72z2. ... et sa poignee ne passe jamais sous le bord bas :',
     byId.arcade.style.top + ' pour un ecran de 900px',
@@ -2883,13 +2889,29 @@ setTimeout(() => {
   ctx.arcMontre(true);
   console.log('76e. console deployee : la garde est posee :', 'garde=' + garde(),
     garde() === true ? 'OK' : 'KO');
-  /* ... ET LE CHAMP DES CONSIGNES S'ETEINT. Dans cette fenetre les touches JOUENT : un
-   * champ qui garde le focus les avale, et sur une tablette il fait monter le clavier
-   * virtuel par-dessus le jeu. Il le DIT — un champ grise sans raison se lit comme une
-   * panne. */
-  console.log('76e1. ... et le champ des consignes s eteint :',
-    'disabled=' + byId.txt.disabled + ', « ' + byId.txt.placeholder + ' »',
-    byId.txt.disabled === true && /replie/.test(byId.txt.placeholder) ? 'OK' : 'KO');
+  /* ... MAIS LE CHAMP DES CONSIGNES RESTE VIF. Il s'eteignait des que la console etait
+   * depliee, ce qui obligeait a ranger le jeu pour envoyer une consigne (« replie-la
+   * pour ecrire »). La console est une fenetre parmi les autres : c'est le CLAVIER qui
+   * decide, et il change de main d'un tap. La raison d'origine tient pour ce cas-la —
+   * dans cette fenetre les touches JOUENT, un champ qui garde le focus les avale, et
+   * sur une tablette il fait monter le clavier virtuel par-dessus le jeu. */
+  // On lit le LIBELLE et la rangee, pas `disabled` : sans agent actif le champ reste
+  // eteint pour une tout autre raison (controle 7), et `CURRENT` n'est pas atteignable
+  // d'ici — c'est un `let` (voir docs/bancs.md).
+  console.log('76e1. ... mais la rangee du bas reste allumee :',
+    '« ' + byId.txt.placeholder + ' », rangee '
+      + (byId.composer._cls.has('off') ? 'eteinte' : 'allumee'),
+    !/clavier|replie/.test(byId.txt.placeholder) && !byId.composer._cls.has('off') ? 'OK' : 'KO');
+  ctx.arcClavier(true);
+  console.log('76e1b. ... elle ne s eteint QUE quand la console a le clavier :',
+    '« ' + byId.txt.placeholder + ' », rangee '
+      + (byId.composer._cls.has('off') ? 'eteinte' : 'allumee'),
+    /clavier/.test(byId.txt.placeholder) && byId.composer._cls.has('off') ? 'OK' : 'KO');
+  ctx.arcClavier(false);
+  console.log('76e1c. ... et elle revient des qu elle le rend, console toujours ouverte :',
+    '« ' + byId.txt.placeholder + ' », ouverte=' + (byId.arcade.hidden === false),
+    !/clavier/.test(byId.txt.placeholder) && !byId.composer._cls.has('off')
+      && byId.arcade.hidden === false ? 'OK' : 'KO');
   ctx.arcReplie(true);
   // (sans agent actif le champ reste eteint pour une TOUTE AUTRE raison — c'est le
   //  controle 7 qui couvre celle-la. Ici on verifie que la console l'a bien lache.)

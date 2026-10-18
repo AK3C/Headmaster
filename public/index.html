@@ -2532,12 +2532,17 @@ function applyFilter() {
   $('#btnFilter').textContent = a ? a.name : 'AUCUN';
   $('#empty').hidden = paneIds().length > 0;
   const t = $('#txt');
-  /* CONSOLE DEPLOYEE : LE CHAMP EST INERTE. Dans cette fenetre les touches JOUENT —
-   * un champ qui garde le focus les avale, et sur une tablette il fait monter le
-   * clavier virtuel par-dessus le jeu. Il le DIT, en toutes lettres : un champ grise
-   * sans raison se lit comme une panne, et on cherche la panne. */
-  const jeu = ARC_GARDE;
-  t.placeholder = jeu ? 'console ouverte — replie-la pour ecrire'
+  /* LE CHAMP S'ETEINT QUAND LA CONSOLE A LE CLAVIER — plus quand elle est ouverte.
+   * La raison d'origine tient toujours : dans cette fenetre les touches JOUENT, un
+   * champ qui garde le focus les avale, et sur une tablette il fait monter le clavier
+   * virtuel par-dessus le jeu. Mais la condition etait trop large. La console est une
+   * fenetre parmi les autres : l'ouvrir ne doit pas eteindre l'app derriere, et
+   * « replie-la pour ecrire » obligeait a ranger le jeu pour envoyer une consigne.
+   * Le clavier change de main d'un simple tap (`arcClavier`), c'est donc lui qui
+   * decide — et le lisere bleu de la console dit a tout moment qui l'a.
+   * Il le DIT, en toutes lettres : un champ grise sans raison se lit comme une panne. */
+  const jeu = ARCADE_CLAV;
+  t.placeholder = jeu ? 'la console a le clavier — tape ici pour le reprendre'
     : (a ? `Consigne a ${a.name}…` : 'Choisis un agent en haut');
   t.disabled = !a || jeu;
   // la rangee entiere s'eteint : le champ seul grise, a cote de trois boutons vifs, se
@@ -7859,6 +7864,7 @@ function showHome(on) {
   }
   HOME_ON = !!on;
   if (on) montreFond();        // charge la page si besoin, et rend le fond visible
+  else majInertHome();         // redevenu decor : il rend le curseur
   // Classe `plein` : home passe par-dessus #v2 (z-index 22 > 20) pour couvrir
   // tout l'ecran. Retiree a la fermeture : #home retombe sous #v2 (z-index 10)
   // et redevient le simple fond d'ecran — il reste a l'ecran.
@@ -7881,13 +7887,34 @@ function showHome(on) {
  */
 function montreFond() {
   const box = $('#home');
-  if (!box || box.hidden === false) return;
+  if (!box) return;
+  majInertHome();
+  if (box.hidden === false) return;
   if (!HOME_CHARGE) {
     const f = $('#homeFrame');
     if (f) f.src = '/home.html?v=' + Date.now();
     HOME_CHARGE = true;
   }
   box.hidden = false;
+}
+
+/**
+ * LE FOND D'ECRAN NE PREND PAS LE CLAVIER.
+ *
+ * Depuis qu'il est permanent, son cadre est TOUJOURS dans la page — et un iframe
+ * affiche est focusable. Il raflait le curseur : `a` posait bien le focus dans le champ
+ * de saisie, le cadre du fond le reprenait dans la foulee, et plus une touche de l'app
+ * ne repondait. Meme remede que pour l'atelier : inerte tant qu'il n'est qu'un decor.
+ * `pointer-events:none` sur `#home` ne suffit pas — il arrete les doigts, pas le focus.
+ */
+function majInertHome() {
+  const f = $('#homeFrame');
+  if (!f) return;
+  try { f.inert = !HOME_ON; } catch (e) {}
+  if (f.setAttribute && f.removeAttribute) {
+    if (HOME_ON) f.removeAttribute('inert'); else f.setAttribute('inert', '');
+  }
+  if (!HOME_ON) { try { f.blur(); } catch (e) {} }
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -8540,14 +8567,17 @@ function arcPose() {
   // qui retrecit) remonte d'elle-meme. On ne peut QUE l'agrandir.
   const petite = arcPetite(W, H);
   const w = Math.max(petite, Math.min(ARC.w === null ? petite : ARC.w, W - 16));
-  const h = Math.min(Math.round(w * 1.5) + ARC_TETE, H - arcHaut() - 8);
+  // MEME PLAFOND QUE LES FENETRES (`fenHaut`, 18 octobre 2026) : la console
+  // s'interdisait toute l'encoche et s'arretait donc plus bas que les apps, pour une
+  // reserve que la bande noire `#fenHaut` occupe desormais. Elle monte jusqu'a elle.
+  const h = Math.min(Math.round(w * 1.5) + ARC_TETE, H - fenHaut() - 8);
   const x = ARC.x === null ? Math.max(8, W - w - 18) : Math.max(0, Math.min(ARC.x, W - w));
   // La poignee doit rester ATTRAPABLE. Bornee a zero, elle passait sous la barre d'etat
   // d'une tablette : la fenetre etait montee trop haut et plus rien ne permettait de la
   // redescendre. Le plancher est donc l'encoche, et le plafond laisse toujours la
   // poignee entiere au-dessus du bord bas.
-  const y = ARC.y === null ? Math.max(arcHaut(), H - h - 18)
-    : Math.max(arcHaut(), Math.min(ARC.y, H - ARC_TETE - 4));
+  const y = ARC.y === null ? Math.max(fenHaut(), H - h - 18)
+    : Math.max(fenHaut(), Math.min(ARC.y, H - ARC_TETE - 4));
   el.style.left = x + 'px'; el.style.top = y + 'px';
   el.style.width = w + 'px';
   el.style.height = ARCADE_MIN ? '' : h + 'px';
@@ -8594,9 +8624,10 @@ const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
 /**
  * ON REND 20 % DE L'ESPACE RESERVE EN HAUT, ET ON HABILLE LES 80 % QUI RESTENT.
  *
- * L'arcade s'interdit toute l'encoche (`arcHaut()` : la sonde `#safeTop`, plus un doigt).
- * Pour les fenetres c'etait trop prudent — elles s'arretaient visiblement bas. Elles
- * montent donc d'un cinquieme de cette reserve, et les quatre cinquiemes restants
+ * `arcHaut()` mesure la reserve du haut : la sonde `#safeTop`, plus un doigt. S'y tenir
+ * entierement etait trop prudent — fenetres comme console s'arretaient visiblement bas.
+ * Elles montent donc d'un cinquieme de cette reserve (`arcPose` prend le meme plafond),
+ * et les quatre cinquiemes restants
  * cessent d'etre un bout de fond d'ecran qu'on n'atteint jamais : `#fenHaut` les peint
  * en noir, d'un bord a l'autre. La bande dit ou la zone morte s'arrete, et le haut de
  * l'ecran se lit comme un bandeau d'appareil plutot que comme une marge ratee.
@@ -8902,6 +8933,9 @@ function arcClavier(on) {
     try { window.focus(); } catch (e) {}
   }
   arcPose();
+  // le champ de saisie suit : il s'eteint quand la console prend le clavier, se
+  // rallume quand elle le rend — sans ca, le rendre ne se voyait nulle part
+  applyFilter();
 }
 
 /* ================================================ OUVRIR ET FERMER LA CONSOLE ===
@@ -9040,9 +9074,37 @@ var ARC_AVALE = ['pointerdown', 'pointermove', 'pointerup', 'pointerover', 'clic
   'touchstart', 'touchmove', 'touchend'];
 var ARC_GARDE = false;
 
+/**
+ * LA GARDE NE COUVRE QUE LE POURTOUR DE LA CONSOLE, PAS TOUT L'ECRAN.
+ *
+ * Elle avale les evenements du stylet hors de la console, pour qu'une mine posee a cote
+ * de la fenetre pendant qu'on joue ne reprenne pas le clavier au jeu. Appliquee a
+ * l'ecran entier, elle rendait l'app INERTE au crayon des que la console etait
+ * depliee : on ne pouvait plus taper la fenetre des agents pour recuperer ses
+ * commandes, il fallait ranger le jeu. On ne garde donc que la marge ou le crayon
+ * derape vraiment — quelques pixels autour du cadre. Au-dela, c'est un geste vers
+ * l'app, et il doit arriver.
+ */
+const ARC_DERAPE = 28;   // la marge autour de la console ou le crayon est encore « dedans »
+
+function arcPresDeLaConsole(ev) {
+  // `$` et non `document.getElementById` : le faux DOM des controles n'a pas le second,
+  // et la garde est justement ce qu'ils exercent. Sans geometrie — faux DOM, ou un
+  // evenement sans point — on repond OUI : la garde d'avant avalait tout, mieux vaut
+  // trop garder que laisser passer une mine dans le jeu.
+  const el = $('#arcade');
+  if (!el || el.hidden || !el.getBoundingClientRect) return true;
+  const r = el.getBoundingClientRect();
+  const x = ev.clientX, y = ev.clientY;
+  if (typeof x !== 'number' || typeof y !== 'number') return true;   // sans point, on garde
+  return x >= r.left - ARC_DERAPE && x <= r.right + ARC_DERAPE
+    && y >= r.top - ARC_DERAPE && y <= r.bottom + ARC_DERAPE;
+}
+
 function arcAvale(ev) {
   if (!ev || dansArcade(ev.target)) return false;
   if (!vientDuStylet(ev)) return false;
+  if (!arcPresDeLaConsole(ev)) return false;
   if (ev.stopPropagation) ev.stopPropagation();
   // ... et ses voisins sur le document meme : `stopPropagation` ne les arrete pas
   if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
@@ -9077,7 +9139,7 @@ function dansArcade(n) {
   // d'etat d'une tablette, et il n'y avait plus aucun geste pour la rattraper : la
   // borner ne suffit pas, ca la collerait au plafond. On oublie la place gardee et
   // elle reprend son coin d'origine, en bas a droite.
-  if (ARC.y !== null && ARC.y < arcHaut()) { ARC.y = null; ARC.x = null; arcEcris(); }
+  if (ARC.y !== null && ARC.y < fenHaut()) { ARC.y = null; ARC.x = null; arcEcris(); }
   ARCADE_MIN = !!sauve.min;
   ARCADE_ON = sauve.ouvert !== false;
 
@@ -9154,7 +9216,7 @@ function dansArcade(n) {
        * apres (on l'ouvre en cours de route). Sans cette ligne, une mine posee a cote
        * de la fenetre reprenait le clavier au jeu — le seul effet qui restait, et le
        * plus genant de tous. */
-      if (ARC_GARDE && !dedans && vientDuStylet(e)) return;
+      if (ARC_GARDE && !dedans && vientDuStylet(e) && arcPresDeLaConsole(e)) return;
       // le crayon couche pose SUR la console la replie — le bandeau et les bords, le
       // cadre ayant le sien (il nous l'annonce par `postMessage`)
       if (dedans && arcCoucheIci(e)) return;

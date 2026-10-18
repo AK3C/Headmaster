@@ -115,6 +115,17 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(fs.readFileSync(path.join(RACINE, 'public', 'code.html')));
   }
+  // MISTRAL, et c'est le meme piege une troisieme fois — celui-la est reste en place.
+  // `#mistral` porte son `src` DANS LE MARKUP : son cadre se charge au demarrage de
+  // chaque banc, sans qu'on ait rien demande. Faute de cette route il tombait sur le
+  // repli du bas, qui rend l'APP ENTIERE : une seconde copie du banc tournait dans le
+  // cadre a chaque execution, et elle prenait le curseur (mesure du 18 octobre 2026 :
+  // `document.activeElement` valait `mistralFrame` des le chargement, et le clavier
+  // n'arrivait plus nulle part).
+  if (req.url.startsWith('/mistral.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(RACINE, 'public', 'mistral.html')));
+  }
   // L'ARCADE, et exactement le meme piege que ci-dessus — il s'est repose tel quel le
   // jour ou elle est devenue le troisieme univers. Sans cette route, la fleche qui
   // atteint sa vignette chargeait dans le cadre une SECONDE COPIE du banc, controles

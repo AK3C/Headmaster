@@ -36,6 +36,32 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Elle est au-dessus de l'arcade (z 40 contre 30) et en `pointer-events:none` : rien ne
   vit la, elle ne doit rien intercepter.
 
+- **LA CONSOLE NE BLOQUE L'APP QUE TANT QU'ELLE A LE CLAVIER.** Deux regles la liaient
+  a son simple etat OUVERT, et toutes deux etaient trop larges. (1) `applyFilter`
+  eteignait le champ des consignes des que la console etait depliee — « replie-la pour
+  ecrire » : il fallait ranger le jeu pour envoyer une consigne. (2) `arcGarde` avalait
+  **tout** evenement du stylet hors de la console (`stopImmediatePropagation` +
+  `preventDefault`), ce qui rendait l'app entierement inerte au crayon : on ne pouvait
+  meme pas taper la fenetre des agents pour recuperer ses commandes. Desormais le champ
+  suit `ARCADE_CLAV` (et `arcClavier` appelle `applyFilter`, sinon rendre le clavier ne
+  se voyait nulle part), et la garde ne couvre que `ARC_DERAPE` px autour du cadre — la
+  marge ou la mine derape vraiment, qui etait sa seule raison d'etre. La console et les
+  fenetres partagent aussi le meme plafond (`arcPose` prend `fenHaut()`).
+
+- **LE FOND D'ECRAN NE DOIT PAS PRENDRE LE CLAVIER.** Depuis qu'il est permanent, le
+  cadre de `#home` est toujours dans la page — et un iframe affiche est focusable. Il
+  raflait le curseur : `a` posait bien le focus dans le champ de saisie, le cadre du
+  fond le reprenait dans la foulee, et plus une touche de l'app ne repondait.
+  `majInertHome()` le rend **inerte** tant qu'il n'est qu'un decor, comme l'atelier
+  ferme. `pointer-events:none` ne suffit pas : il arrete les doigts, pas le focus.
+
+- **`mistral.html` DOIT ETRE SERVI PAR LES BANCS NAVIGATEUR.** C'est le piege deja paye
+  pour `notes.html`, `code.html` et `arcade.html`, et il etait reste ouvert pour celui-ci
+  — en pire, car `#mistral` porte son `src` **dans le markup** : son cadre se charge au
+  demarrage de chaque banc sans qu'on ait rien demande, tombe sur le repli du bas qui
+  rend l'app entiere, et cette seconde copie prend le curseur
+  (`document.activeElement === 'mistralFrame'` des le chargement).
+
 - **UNE FENETRE PEUT DEBORDER SUR LES COTES, JAMAIS EN HAUT.** Sortir a droite ou a
   gauche n'est pas un probleme — on garde seulement `FEN_BORD` (48 px) de barre de titre
   a l'ecran, de quoi la rattraper. En haut, c'est interdit : sous la barre d'etat d'une
