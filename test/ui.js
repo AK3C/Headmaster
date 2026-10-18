@@ -3206,3 +3206,58 @@ setTimeout(() => {
     'clav=' + byId.v2._cls.has('clav'), byId.v2._cls.has('clav') ? 'OK' : 'KO');
   ctx.clavMontre(false);
 }, 9600);
+
+/* ====================================================================== 81 ===
+ * TENIR UNE TOUCHE LA REPETE — et surtout celle qui efface : vider une consigne de
+ * deux lignes demandait quarante appuis. Deux regles se verifient ici, et ce sont les
+ * deux seules qui comptent.
+ *
+ * QUI a le droit de se repeter : celles qui ECRIVENT, aucune de celles qui DECIDENT.
+ * `go` tenu une seconde enverrait vingt fois la meme consigne a l'agent — vingt tours
+ * factures —, `sym` et `maj` feraient clignoter la disposition sous le doigt.
+ *
+ * ET CE QU'EFFACER DEVIENT quand on insiste : apres 1,6 s on passe au MOT entier.
+ * A dix-huit caracteres par seconde, vider deux cents signes prend onze secondes — on
+ * relache et on recommence avant la fin. Par mots, deux.
+ * ========================================================================== */
+setTimeout(() => {
+  const rep = (k) => ctx.clavRepetable(k);
+  console.log('81a. les touches qui ECRIVENT se repetent :',
+    'a=' + rep('a') + ' eff=' + rep('eff') + ' esp=' + rep('esp'),
+    rep('a') && rep('eff') && rep('esp') ? 'OK' : 'KO');
+  console.log('81b. ... celles qui DECIDENT, jamais — « go » tenu enverrait vingt fois :',
+    'go=' + rep('go') + ' maj=' + rep('maj') + ' sym=' + rep('sym') + ' pli=' + rep('pli')
+      + ' sys=' + rep('sys'),
+    !rep('go') && !rep('maj') && !rep('sym') && !rep('pli') && !rep('sys') ? 'OK' : 'KO');
+
+  const m1 = ctx.clavApplique('bonjour le monde', 16, 16, 'effmot');
+  console.log('81c. effacer par mots emporte le mot entier :', JSON.stringify(m1),
+    m1.val === 'bonjour le ' && m1.caret === 11 ? 'OK' : 'KO');
+  const m2 = ctx.clavApplique(m1.val, m1.caret, m1.caret, 'effmot');
+  console.log('81d. ... et l espace qui le precede AVEC, pas au coup d apres :',
+    JSON.stringify(m2), m2.val === 'bonjour ' && m2.caret === 8 ? 'OK' : 'KO');
+  const m3 = ctx.clavApplique('', 0, 0, 'effmot');
+  console.log('81e. ... rien a effacer, rien ne bouge :', JSON.stringify(m3),
+    m3.val === '' && m3.caret === 0 ? 'OK' : 'KO');
+  const m4 = ctx.clavApplique('abcdef', 2, 5, 'effmot');
+  console.log('81f. ... et une SELECTION l emporte sur le mot :', JSON.stringify(m4),
+    m4.val === 'abf' && m4.caret === 2 ? 'OK' : 'KO');
+
+  byId.txt.disabled = false;
+  byId.txt.value = '';
+  ctx.clavTient('a');
+  console.log('81g. tenir une touche ecrit tout de suite, et arme la boucle :',
+    'val=' + JSON.stringify(byId.txt.value) + ' boucle=' + ctx.clavEnBoucle(),
+    byId.txt.value === 'a' && ctx.clavEnBoucle() === true ? 'OK' : 'KO');
+  ctx.clavLache();
+  console.log('81h. ... relacher l arrete :', 'boucle=' + ctx.clavEnBoucle(),
+    ctx.clavEnBoucle() === false ? 'OK' : 'KO');
+  ctx.clavTient('maj');
+  console.log('81i. ... et une touche d etat n arme rien du tout :',
+    'boucle=' + ctx.clavEnBoucle(), ctx.clavEnBoucle() === false ? 'OK' : 'KO');
+  ctx.clavTient('z');
+  ctx.clavMontre(false);
+  console.log('81j. replier la zone coupe la boucle en vol :',
+    'boucle=' + ctx.clavEnBoucle(), ctx.clavEnBoucle() === false ? 'OK' : 'KO');
+  ctx.clavLache();
+}, 9800);

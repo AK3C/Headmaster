@@ -5348,13 +5348,34 @@ function clavApplique(val, a, b, touche) {
   const t = String(val === undefined || val === null ? '' : val);
   const d = Math.max(0, Math.min(a | 0, t.length));
   const f = Math.max(d, Math.min(b | 0, t.length));
-  if (touche === 'eff') {
+  if (touche === 'eff' || touche === 'effmot') {
     if (d !== f) return { val: t.slice(0, d) + t.slice(f), caret: d };
     if (d === 0) return { val: t, caret: 0 };
-    return { val: t.slice(0, d - 1) + t.slice(d), caret: d - 1 };
+    if (touche === 'eff') return { val: t.slice(0, d - 1) + t.slice(d), caret: d - 1 };
+    /* EFFACER UN MOT : les espaces qui precedent le curseur, PUIS le mot. Les deux
+     * dans le meme coup, sinon tenir la touche efface un mot, puis une espace, puis un
+     * mot — on voit le curseur hesiter, et effacer une ligne demande deux fois plus de
+     * temps qu'il n'en faut. C'est ce que fait le `⌥⌫` d'un vrai clavier. */
+    let i = d;
+    while (i > 0 && /\s/.test(t[i - 1])) i -= 1;
+    while (i > 0 && !/\s/.test(t[i - 1])) i -= 1;
+    return { val: t.slice(0, i) + t.slice(d), caret: i };
   }
   const c = touche === 'esp' ? ' ' : String(touche);
   return { val: t.slice(0, d) + c + t.slice(f), caret: d + c.length };
+}
+
+/**
+ * QUELLE TOUCHE A LE DROIT DE PARTIR EN BOUCLE.
+ *
+ * Toutes celles qui ECRIVENT, et aucune de celles qui DECIDENT. La distinction n'est
+ * pas une precaution de style : `go` tenu une seconde enverrait la meme consigne vingt
+ * fois a l'agent — vingt tours factures —, `pli` replierait et deplierait la zone a
+ * vingt hertz, `sym` et `maj` feraient clignoter la disposition sous le doigt. Une
+ * touche qui change d'ETAT ne se repete pas ; une touche qui ajoute un caractere, si.
+ */
+function clavRepetable(k) {
+  return !!k && k !== 'maj' && k !== 'sym' && k !== 'pli' && k !== 'sys' && k !== 'go';
 }
 
 /** La hauteur de la zone : une part de la fenetre, bornee des deux cotes. Une fenetre
@@ -5408,6 +5429,8 @@ function clavRend() {
 /** Deplier, ou replier. Le rembourrage de `#v2` suit : rien n'est recouvert. */
 function clavMontre(on) {
   const box = $('#v2');
+  // une touche tenue au moment ou la zone se range continuerait a ecrire dans le vide
+  if (typeof clavLache === 'function') clavLache();
   CLAV_ON = !!on;
   if (CLAV_ON) { clavPose(); clavRend(); }
   if (box && box.classList) box.classList.toggle('clav', CLAV_ON);
@@ -5496,6 +5519,63 @@ function clavBascule() {
   if (txt && !txt.disabled) { try { txt.focus(); } catch (e) {} }
 }
 
+/* ------------------------------------------- TENIR UNE TOUCHE LA REPETE ---
+ *
+ * Un clavier le fait depuis toujours, et on ne s'en apercoit qu'en s'en passant :
+ * effacer une consigne de deux lignes demandait quarante appuis. Les trois temps sont
+ * ceux d'un vrai clavier, et ils ne sont pas negociables a l'oreille — une attente
+ * courte part en boucle quand on hesite, une cadence rapide rend la touche
+ * incontrolable :
+ *
+ *   — `CLAV_ATTENTE` (420 ms) avant que la repetition commence. En dessous, un appui
+ *     normal un peu appuye double la lettre ;
+ *   — `CLAV_CADENCE` (55 ms), soit dix-huit caracteres par seconde ;
+ *   — et, POUR EFFACER SEULEMENT, on passe au MOT entier apres `CLAV_MOTS` (1,6 s de
+ *     repetition). C'est ce que fait iOS, pour une raison qu'on mesure : a dix-huit
+ *     caracteres par seconde, vider une consigne de deux cents signes prend onze
+ *     secondes — on relache et on recommence avant la fin. Par mots, deux secondes.
+ *
+ * La relache est ecoutee sur le DOCUMENT et non sur la touche : sans capture de
+ * pointeur, un doigt qui glisse hors du bouton avant de se lever ne rend jamais son
+ * `pointerup` a la touche — et la boucle continuerait toute seule, ce qui est le pire
+ * defaut possible pour une touche qui efface.
+ */
+const CLAV_ATTENTE = 420;
+const CLAV_CADENCE = 55;
+const CLAV_MOTS = 1600;
+
+let CLAV_BOUCLE = null;    // le minuteur en cours
+let CLAV_DEPUIS = 0;       // quand la repetition a commence
+
+/** Une touche est-elle en train de se repeter ? (lisible depuis le banc) */
+function clavEnBoucle() { return CLAV_BOUCLE !== null; }
+
+/** Relacher : plus aucun minuteur en vol. Appelee aussi quand la zone se replie. */
+function clavLache() {
+  if (CLAV_BOUCLE === null) return;
+  // un `setTimeout` relance le suivant a chaque coup plutot qu'un `setInterval` : la
+  // cadence change en cours de route (on passe aux mots), et un intervalle pose une
+  // fois pour toutes ne sait pas changer d'avis.
+  if (typeof clearTimeout === 'function') clearTimeout(CLAV_BOUCLE);
+  CLAV_BOUCLE = null;
+  CLAV_DEPUIS = 0;
+}
+
+/** Tenir une touche : une frappe tout de suite, puis la boucle apres l'attente. */
+function clavTient(k) {
+  clavLache();
+  clavTape(k);
+  if (!clavRepetable(k)) return;
+  if (typeof setTimeout !== 'function') return;
+  CLAV_BOUCLE = setTimeout(function rejoue() {
+    if (!CLAV_DEPUIS) CLAV_DEPUIS = Date.now();
+    // au bout d'un moment, effacer ne va plus caractere par caractere mais mot par mot
+    const long = Date.now() - CLAV_DEPUIS >= CLAV_MOTS;
+    clavTape(k === 'eff' && long ? 'effmot' : k);
+    CLAV_BOUCLE = setTimeout(rejoue, CLAV_CADENCE);
+  }, CLAV_ATTENTE);
+}
+
 {
   const b = $('#btnClav');
   if (b) b.onclick = clavBascule;
@@ -5510,8 +5590,18 @@ function clavBascule() {
       // AVALER LE GESTE : sans cela le champ perd le curseur a chaque frappe, et l'on
       // ne sait plus ou inserer. C'est aussi ce qui empeche iOS de selectionner.
       if (e.preventDefault) e.preventDefault();
-      clavTape(b.dataset ? b.dataset.k : null);
+      clavTient(b.dataset ? b.dataset.k : null);
     });
+  }
+  /* LA RELACHE EST SUR LE DOCUMENT. Un doigt qui glisse hors de la touche avant de se
+   * lever ne rend pas son `pointerup` au bouton (on ne capture pas le pointeur, la
+   * capture empecherait de glisser d'une touche a l'autre), et la boucle continuerait
+   * seule. `pointercancel` compte autant : iOS l'emet des qu'il decide que le geste
+   * appartient a autre chose. */
+  if (document.addEventListener) {
+    for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, clavLache);
+    // la fenetre qui perd la main pendant un appui : le doigt ne reviendra pas
+    if (window.addEventListener) window.addEventListener('blur', clavLache);
   }
   // LE DOIGT DANS LE CHAMP OUVRE LA ZONE — pas le focus. `a` donne le curseur au champ
   // pour taper sur un vrai clavier ; dix rangees de touches n'ont rien a y faire.

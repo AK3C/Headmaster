@@ -223,6 +223,38 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Au pied de l'arbre la colonne fait 236 px, cinq commandes y tenaient — la sixieme
   sortait du cadre et disparaissait sous la conversation, sans un mot.
 
+- **TENIR UNE TOUCHE LA REPETE** (`clavTient` / `clavLache` / `clavRepetable`, 18
+  octobre 2026). Un clavier le fait depuis toujours et l'on ne s'en apercoit qu'en s'en
+  passant : effacer une consigne de deux lignes demandait quarante appuis. Trois temps,
+  ceux d'un vrai clavier, et ils ne se reglent pas a l'oreille — **420 ms** avant que la
+  boucle parte (en dessous, un appui un peu appuye double la lettre), **55 ms** de
+  cadence, et **apres 1,6 s, effacer passe au MOT entier**. Ce dernier point se mesure :
+  a dix-huit caracteres par seconde, vider deux cents signes prend onze secondes, on
+  relache et on recommence avant la fin ; par mots, deux secondes. L'espace qui precede
+  le mot part **dans le meme coup** (comme `⌥⌫`), sinon le curseur hesite entre mot et
+  espace et l'on paie deux fois le temps.
+  Trois choses a ne pas defaire :
+  **seules les touches qui ECRIVENT se repetent, jamais celles qui DECIDENT.** `go`
+  tenu une seconde enverrait vingt fois la meme consigne a l'agent — vingt tours
+  factures —, `pli` replierait la zone a vingt hertz, `maj` et `sym` feraient clignoter
+  la disposition sous le doigt. C'est `clavRepetable`, et c'est la seule raison pour
+  laquelle elle existe ;
+  **la relache est ecoutee sur le DOCUMENT, pas sur la touche.** On ne capture pas le
+  pointeur (la capture empecherait de glisser d'une touche a l'autre), donc un doigt qui
+  quitte le bouton avant de se lever ne rend jamais son `pointerup` a la touche — et la
+  boucle continuerait seule, ce qui est le pire defaut imaginable pour une touche qui
+  efface. `pointercancel` compte autant : iOS l'emet des qu'il decide que le geste
+  appartient a autre chose ;
+  **replier la zone coupe la boucle** — une touche tenue au moment ou le champ perd le
+  curseur continuerait d'ecrire dans le vide.
+  C'est un `setTimeout` qui se relance et non un `setInterval` : la cadence change en
+  cours de route, un intervalle pose une fois pour toutes ne sait pas changer d'avis.
+  Controles 81a-81j.
+  **Piege d'essai, pas de produit** : un agent fabrique a la console disparait au
+  prochain `/api/state` (5 s), `applyFilter` desactive alors le champ, ce qui le
+  **blur** et replie la zone — une boucle qui s'arrete toute seule au bout de cinq
+  secondes au banc ne dit rien du produit.
+
 - **L'AGENDA EST UNE FENETRE, PLUS UNE MODALE** (18 octobre 2026, `public/agenda.html`,
   `showAgenda`). La vue semaine etait un `#calview` plein ecran a **z-index 90** : pose
   par-dessus le bandeau des espaces et l'arc lui-meme, on n'en sortait que par sa croix,
