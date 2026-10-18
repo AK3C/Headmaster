@@ -121,6 +121,38 @@ modele dont le CLI a **reduit** la liste (le defaut n'offre que `off` et `high`)
 son niveau ramene au plus proche, en silence. Se relire dans le `runtime-state` :
 `reasoning_effort` doit valoir `max`.
 
+## Les pieces jointes : un chemin ne suffit pas pour une IMAGE
+
+Les trois moteurs recoivent leurs pieces jointes de la meme facon — une liste de
+chemins collee sous la consigne. Pour un fichier texte, cela marche : l'agent le lit
+avec `read_file` (verifie). **Pour une image, non** : l'outil de lecture rend des
+octets, jamais une image, et le modele repond « je n'ai pas de capacite de vision »
+devant une photo que `mistral-large-4` sait pourtant regarder. On croit alors que le
+moteur ne voit pas, alors que c'est le chemin qui ne dit rien.
+
+Ce qui attache vraiment une image, c'est la **mention `@chemin`**. Vibe analyse le
+message avant le tour (`build_path_prompt_payload`), classe chaque cible par son
+extension et joint les images au message comme `image_url` — c'est la meme syntaxe
+que dans son interface. D'ou `vibeJointes()` : une image prend `- @"<chemin>"`, le
+reste garde son chemin nu.
+
+Quatre points qui ne se devinent pas :
+
+- **Les guillemets ne sont pas decoratifs.** Les pieces jointes gardent leur nom
+  d'origine, espaces compris (« cours.pdf · p.12.jpg »), et une mention nue s'arrete
+  au premier espace. `@"…"` est la forme que le parseur prevoit pour ca.
+- **Le `@` doit etre precede d'un caractere non alphanumerique** — le « - » de la
+  liste s'en charge, mais coller la mention a un mot la desactive en silence.
+- **L'extension seule decide.** Vibe ne reconnait que `.png .jpg .jpeg .gif .webp`
+  (`vibe/utils/images.py`). Un `.heic` ou un `.bmp` serait traite comme un fichier a
+  lire, donc invisible — `saveImages` pose deja une extension d'apres le type MIME,
+  c'est ce qui sauve la mise.
+- **Huit images par message**, c'est la limite de vibe. Les surnumeraires repassent en
+  chemin nu plutot que de faire echouer la preparation du prompt, donc le tour entier.
+
+Le detour par le modele de description (`core/vision/_describer.py`) ne sert qu'aux
+modeles **sans** vision : inutile ici, et ce serait un appel de plus par image.
+
 ## Le moteur doit survivre au redemarrage
 
 `VibeAgent` forcait `this.engine = 'vibe'` dans son constructeur. `toJSON` ecrivait
