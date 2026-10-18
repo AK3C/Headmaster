@@ -261,31 +261,31 @@
      doit marcher au doigt comme au clavier */
   /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
      on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord.
-     FENETRE 95% x 95% centree (18 oct 2026) : le fond d'ecran reste visible sur les
+     FENETRE 98% x 98% centree (18 oct 2026) : le fond d'ecran reste visible sur les
      bords, l'app flotte au-dessus comme une fenetre macOS. Plus de padding pour
-     l'encoche : la fenetre est centree, la marge de 2.5% suffit. */
-  #notes{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+     l'encoche : la fenetre est centree, la marge de 1% suffit. */
+  #notes{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
      couche resterait posee sur l'app en permanence — le meme piege que #edTools */
   #notes[hidden]{display:none}
   #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* L'univers MISTRAL — Chat Mistral AI. Fenetre 95% x 95% centree comme le carnet. */
-  #mistral{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+  /* L'univers MISTRAL — Chat Mistral AI. Fenetre 98% x 98% centree comme le carnet. */
+  #mistral{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   #mistral[hidden]{display:none}
   #mistral iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
      posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
-     derriere et revenir ne recharge rien. Fenetre 95% x 95% centree comme le carnet. */
-  #code{position:absolute;top:2.5%;left:2.5%;width:95%;height:95%;z-index:20;
+     derriere et revenir ne recharge rien. Fenetre 98% x 98% centree comme le carnet. */
+  #code{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
   #code[hidden]{display:none}
   /* L'APP SOUS UN UNIVERS N'EST PLUS PEINTE.
-     Le carnet et l'atelier sont poses PAR-DESSUS la grille (fenetre 95% centree), et la
+     Le carnet et l'atelier sont poses PAR-DESSUS la grille (fenetre 98% centree), et la
      grille restait dessous, entiere et peinte : cinq colonnes, le flux et ses images,
      plus le cadre de l'univers au-dessus. Safari compose donc deux pages completes
      l'une sur l'autre, et quand la memoire graphique manque il abandonne des couches —
@@ -300,10 +300,11 @@
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
   #v2.univ > #web, #v2.univ > #agents{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* L'univers HOME — l'accueil, juste le fond d'ecran. PLEIN ECRAN, contrairement
-     aux autres univers (fenetre 95% centree) : c'est un fond d'ecran, pas une app.
-     L'image couvre TOUT l'ecran, encoche comprise. */
-  #home{position:absolute;inset:0;z-index:20;background:#000;display:flex}
+  /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
+     DERNIERE les apps (z-index 20), pour que le fond reste visible sur les
+     bords quand une app est ouverte en fenetre 98%. C'est un fond d'ecran,
+     pas une app : l'image couvre TOUT l'ecran, encoche comprise. */
+  #home{position:absolute;inset:0;z-index:10;background:#000;display:flex}
   #home[hidden]{display:none}
   #home iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
@@ -7663,11 +7664,13 @@ let HOME_CHARGE = false;     // sa page est-elle deja chargee ?
  * ne recharge rien. La page du carnet, elle, n'est chargee qu'a la premiere bascule —
  * personne ne doit payer un iframe pour ouvrir un fichier.
  */
-/** Un univers plein ecran est-il a l'ecran ? Alors on ne peint plus la grille dessous. */
+/** Un univers plein ecran est-il a l'ecran ? Alors on ne peint plus la grille dessous.
+    Verifie aussi #home directement : `montreFond()` l'affiche sans passer HOME_ON. */
 function majUniv() {
-  const v = $('#v2'), n = $('#notes');
+  const v = $('#v2'), n = $('#notes'), h = $('#home');
   if (!v || !v.classList) return;
-  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON || !!HOME_ON;
+  const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON
+    || !!HOME_ON || (!!h && h.hidden === false);
   v.classList.toggle('univ', couvert);
 }
 
@@ -7689,7 +7692,8 @@ function showNotes(on) {
   // les deux couches se recouvrent et l'on ne sait plus laquelle on pilote.
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
-  if (on && HOME_ON) showHome(false);
+  // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
+  if (on) montreFond();
   majFocusNotes();
 }
 
@@ -7756,6 +7760,24 @@ function showHome(on) {
   if (on) fermeNotes();
   // L'arcade reste ouverte : c'est le geste de l'arc (arcOuvre/arcFerme dans
   // apps.js) qui la passe sous l'iframe le temps de la roulette.
+}
+
+/**
+ * Montrer le FOND D'ECRAN sans fermer l'app ouverte. Appelee quand on ouvre
+ * une app (carnet, atelier, mistral) : le fond reste visible sur les bords
+ * de la fenetre 98% (z-index 10, sous l'app a z-index 20). Contrairement a
+ * `showHome(true)`, ne ferme aucune app et ne change pas HOME_ON.
+ */
+function montreFond() {
+  const box = $('#home');
+  if (!box || box.hidden === false) return;
+  if (!HOME_CHARGE) {
+    const f = $('#homeFrame');
+    if (f) f.src = '/home.html?v=' + Date.now();
+    HOME_CHARGE = true;
+  }
+  box.hidden = false;
+  majUniv();   // la grille #v2 ne peint plus sous le fond
 }
 
 // la vignette du carnet ferme la liste : c'est elle que visent la derniere fleche et
@@ -8222,7 +8244,8 @@ function toggleMistral() {
   // Un seul univers a l'ecran
   fermeNotes();
   if (CODE_ON) showCode(false);
-  if (HOME_ON) showHome(false);
+  // Le fond d'ecran reste visible derriere la fenetre 98%
+  montreFond();
   if (ARCADE_ON) arcMontre(false);
   showMistral(true);
 }
@@ -8310,7 +8333,8 @@ function toggleCode() {
   // plus le projet qu'elle regarde ; elle le PROPOSE seulement, et seulement s'il
   // n'a encore rien d'ouvert (voir `pd === 'projet'` dans l'atelier).
   fermeNotes();   // un seul univers a l'ecran — et le carnet ferme PROPREMENT
-  if (HOME_ON) showHome(false);
+  // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
+  montreFond();
   showCode(true);
 }
 

@@ -99,17 +99,17 @@ dis('... et la signature de version la couvre',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv) ? 'les trois pages' : 'l atelier manque',
   /\['index\.html', 'notes\.html', 'code\.html'\]/.test(srv));
 
-// 5. LA COUCHE EST UNE FENETRE 95% x 95% CENTREE (18 oct 2026). Le fond d'ecran
+// 5. LA COUCHE EST UNE FENETRE 98% x 98% CENTREE (18 oct 2026). Le fond d'ecran
 // reste visible sur les bords, l'app flotte au-dessus comme une fenetre macOS.
 // Coins arrondis + ombre portee, SANS barre de titre ni padding pour l'encoche :
 // la fenetre est centree, la marge de 2.5% suffit.
 for (const quoi of ['#notes', '#code', '#mistral']) {
   const r = new RegExp('\\' + quoi + '\\{([^}]*)\\}').exec(index);
   const regle = r ? r[1] : '';
-  dis('la couche ' + quoi + ' est une fenetre 95% centree',
-    /top:2\.5%/.test(regle) && /width:95%/.test(regle) ? 'fenetre 95% centree' : 'pas une fenetre 95%',
-    /top:2\.5%/.test(regle) && /left:2\.5%/.test(regle)
-      && /width:95%/.test(regle) && /height:95%/.test(regle)
+  dis('la couche ' + quoi + ' est une fenetre 98% centree',
+    /top:1%/.test(regle) && /width:98%/.test(regle) ? 'fenetre 98% centree' : 'pas une fenetre 98%',
+    /top:1%/.test(regle) && /left:1%/.test(regle)
+      && /width:98%/.test(regle) && /height:98%/.test(regle)
       && /border-radius:12px/.test(regle)
       && /box-shadow/.test(regle)
       && !/padding-top:env\(safe-area-inset-top\)/.test(regle));
