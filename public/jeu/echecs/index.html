@@ -268,6 +268,7 @@ body{display:flex;flex-direction:column;
   </div>
   <div class="suggestions" id="ecDebriefSuggestions"></div>
   <div class="actions">
+    <button id="ecDebriefFermer" title="fermer l'analyse">✕</button>
     <button id="ecDebriefInfos">🎯 Coach</button>
     <button id="ecDebriefAnnuler">← revenir en arrière</button>
   </div>
@@ -745,13 +746,8 @@ function ecAfficheDebrief(analyse) {
     }
   }
   
-  // Afficher le debrief
+  // Afficher le debrief — il RESTE affiché jusqu'au prochain coup ou au clic sur ✕
   $('#ecDebrief').classList.add('on');
-  
-  // Fermer automatiquement après 4 secondes
-  setTimeout(function() {
-    $('#ecDebrief').classList.remove('on');
-  }, 4000);
 }
 
 /* AFFICHER LA MODALE DU COACH — analyse en texte clair */
@@ -996,6 +992,7 @@ function ecNeuf() {
   SEL = null; DESTS = []; DERNIER = null; ATTENTE = null; ISSUE = 'jeu';
   HISTO_ANALYSE = [];
   ANALYSE_EN_COURS = false;   // débloque l'IA si elle était coincée
+  $('#ecDebrief').classList.remove('on');   // ferme l'analyse affichée
   ecVoile(false);
   ecDessine();
   ecGarde();
@@ -1068,6 +1065,7 @@ $('#ecModeIA').onclick = function() {
 };
 
 /* NOUVEAU : BOUTONS DU DEBRIEF */
+$('#ecDebriefFermer').onclick = function () { $('#ecDebrief').classList.remove('on'); };
 $('#ecDebriefAnnuler').onclick = ecDebriefAnnuler;
 $('#ecDebriefInfos').onclick = ecAfficheInfos;
 $('#ecInfosFermer').onclick = ecFermerInfos;
