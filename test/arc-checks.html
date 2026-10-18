@@ -39,20 +39,29 @@
       R.push('ECHEC ~ apps.js se charge ~ __pdArc absent apres 5 s');
       return void VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });
     }
-    const W = window.innerWidth, H = window.innerHeight;
+    // LA BANDE SE MESURE SUR L'ECRAN, PAS SUR LE DOCUMENT QUI ECOUTE (18 octobre 2026).
+    // Chaque document ecoute pour lui-meme, et chacun prenait son propre `innerWidth` :
+    // la bande suivait donc la fenetre de l'app, qu'on peut maintenant deplacer. Elle
+    // est desormais unique, posee sur le bord droit de l'ecran — c'est `ecran()` qui
+    // donne la reference, et `dx/dy` l'ecart du document courant. Lire `innerWidth`
+    // ici verifierait le contrat d'avant (et le passait pour rien quand le navigateur
+    // du banc annonce 0 : `|0 - 0| < 0.5` est vrai et ne prouve rien).
+    const e = A().ecran();
+    const W = e.w, H = e.h;
     const z = A().zone();
-    const fx = W - 12, fy = Math.round(H / 2);
+    // les points d'essai sont en coordonnees du DOCUMENT : l'ecran moins son ecart
+    const fx = W - 12 - e.dx, fy = Math.round(H / 2) - e.dy;
 
     // --- la zone ---
-    dit(Math.abs(z.w - W / 8) < 0.5, 'la bande fait 1/8 de la largeur',
+    dit(Math.abs(z.w - W / 8) < 0.5, 'la bande fait 1/8 de la largeur de l ecran',
       z.w.toFixed(1) + ' px sur ' + W);
-    dit(Math.abs(z.h - H / 3) < 0.5, 'elle fait 1/3 de la hauteur',
+    dit(Math.abs(z.h - H / 3) < 0.5, 'elle fait 1/3 de sa hauteur',
       z.h.toFixed(1) + ' px sur ' + H);
-    dit(Math.abs((z.y + z.h / 2) - H / 2) < 0.5, 'elle est centree en hauteur',
-      'milieu a ' + (z.y + z.h / 2).toFixed(0) + ', ecran a ' + (H / 2).toFixed(0));
+    dit(Math.abs((z.y + e.dy + z.h / 2) - H / 2) < 0.5, 'elle est centree en hauteur',
+      'milieu a ' + (z.y + e.dy + z.h / 2).toFixed(0) + ', ecran a ' + (H / 2).toFixed(0));
     dit(A().dansZone(fx, fy), 'le bord droit a mi-hauteur est dedans', fx + ',' + fy);
-    dit(!A().dansZone(W / 2, fy), 'le centre de l ecran n y est pas', (W / 2) + ',' + fy);
-    dit(!A().dansZone(fx, 10), 'le haut du bord droit n y est pas non plus', fx + ',10');
+    dit(!A().dansZone(W / 2 - e.dx, fy), 'le centre de l ecran n y est pas', (W / 2 - e.dx) + ',' + fy);
+    dit(!A().dansZone(fx, 10 - e.dy), 'le haut du bord droit n y est pas non plus', fx + ',' + (10 - e.dy));
 
     // --- RIEN NE SE PEINT TANT QU ON N A RIEN DEMANDE ---
     // Un calque plein ecran laisse en permanence (meme a `opacity:0`) donnait sur

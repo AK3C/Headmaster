@@ -3,6 +3,64 @@
 Ce que `CLAUDE.md` renvoyait ici : les gestes du doigt sur la conversation, et l'arbre
 de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html`.
 
+## Les fenetres flottantes (18 octobre 2026)
+
+Les quatre apps — agents (`#v2`), carnet (`#notes`), atelier (`#code`), Mistral
+(`#mistral`) — sont des **fenetres** qu'on deplace par leur barre de titre (`.titre`) et
+qu'on redimensionne par leur poignee (`.grip`), comme l'arcade. Le fond d'ecran `#home`
+est **permanent**, pose dessous (z-index 10) : on le voit sur leurs bords. Une seule app
+a l'ecran a la fois ; l'arcade (z-index 30) flotte par-dessus.
+
+Tout le placement passe par **`fenetrePose`**, et rien ne vient du CSS : `fenDefaut`
+donne la place de depart, `fenBornes` rabat sur l'ecran courant, `fenetreRepose` rejoue
+le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>`.
+
+- **`#home` A DEUX ROLES, ET UN SEUL SE FERME.** Il est l'univers accueil (classe
+  `plein`, z-index 22) *et* le fond d'ecran permanent (z-index 10). `showHome(false)`
+  faisait `box.hidden = true` et defaisait les deux : on revenait des agents, le
+  wallpaper disparaissait, et la fenetre 98 % bordee de noir sur un `html` noir se lisait
+  comme un plein ecran — « #v2 est repasse full screen ». Il ne l'etait pas : mesure au
+  banc, `#v2` faisait toujours 1254x882 dans 1280x900, avant comme apres. Le carnet seul
+  y echappait, parce que `showNotes(true)` rappelle `montreFond()`. Corollaire pour
+  `apps.js` : `visible('home')` ne peut plus se lire sur `hidden` — c'est la classe
+  `plein` qui dit que l'accueil est a l'ecran, sinon `MOI_MERE()` repond « home » quoi
+  qu'on regarde et l'arc centre la mauvaise icone.
+
+- **UNE FENETRE PEUT DEBORDER SUR LES COTES, JAMAIS EN HAUT.** Sortir a droite ou a
+  gauche n'est pas un probleme — on garde seulement `FEN_BORD` (48 px) de barre de titre
+  a l'ecran, de quoi la rattraper. En haut, c'est interdit : sous la barre d'etat d'une
+  tablette, la barre de titre n'est plus attrapable et, la position etant memorisee,
+  recharger ne la rend pas non plus. Le plafond est `fenHaut()` (la sonde `#safeTop`,
+  seule a connaitre `env(safe-area-inset-top)`, plus un doigt) — **et il vaut aussi pour
+  la place de depart** : `top:1%` fait 10 px sur un iPad, donc l'app agents naissait
+  intouchable. C'est pourquoi `fenDefaut` existe au lieu du CSS.
+
+- **LA BARRE DE TITRE DE `#v2` EST POSEE EN ABSOLU**, avec un `padding-top` sur `#v2` :
+  c'est une **grille** a quatre colonnes, un enfant de plus dans le flux y prendrait une
+  colonne. Piege de specificite paye au passage : la barre est un `<header>`, or
+  `#v2 header{display:none}` masque les en-tetes de l'app — (1,0,1) l'emporte sur
+  `.titre` (0,1,0) et la barre disparaissait **sans un mot** (0x0 au banc, les colonnes
+  pourtant bien decalees de 30 px). Le selecteur d'id doit redeclarer `display:flex`.
+
+- **UNE FENETRE COUVERTE NE DOIT PLUS RIEN PEINDRE.** `#v2.univ` rendait le fond
+  transparent et masquait ses colonnes, mais **la barre de titre, la poignee et le
+  lisere bleu restaient** : on voyait depasser le haut de l'app agents au-dessus de
+  celle qu'on regardait, et son contour tout autour, comme une seconde fenetre vide.
+  Elles sont posees en absolu, donc elles echappaient a la liste des colonnes ; et
+  `background:transparent` ne retire pas un `box-shadow`.
+
+- **LA BANDE DE L'ARC EST CELLE DE L'ECRAN, PAS CELLE DU CADRE.** Chaque document ecoute
+  pour lui-meme (un iframe affiche avale les evenements de la page mere), et chacun
+  mesurait la bande sur son propre `innerWidth` : elle suivait donc la fenetre. Tant que
+  les apps occupaient 98 % de l'ecran les deux se confondaient ; depuis qu'on les
+  deplace, non — une fenetre poussee a droite emportait sa bande avec elle, l'arc
+  s'ouvrait en plein milieu du carnet, et le bord droit de l'ecran ne repondait plus.
+  `ecran()` (dans `apps.js`) donne la reference : les documents etant de la meme origine,
+  `frameElement` donne l'ecart et `parent` les dimensions. **Un banc qui lit son propre
+  `innerWidth` verifie le contrat d'avant** — et le passe pour rien quand le navigateur
+  d'essai annonce 0, `|0 - 0/8| < 0.5` etant vrai sans rien prouver. `__pdArc.ecran()`
+  est expose pour ca.
+
 - **LES GESTES DU DOIGT SE FONT A DEUX DOIGTS** (3 octobre 2026), pour une tablette ou
   un telephone, ou `tab` n'existe pas et ou le bandeau des agents est hors de portee du
   pouce (`brancheGestes`). **Un doigt ne sert plus qu'a lire et a taper** : c'est le

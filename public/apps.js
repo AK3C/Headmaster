@@ -63,7 +63,15 @@
 
   function visible(sel) {
     var n = document.getElementById(sel);
-    return !!n && n.hidden === false;
+    if (!n || n.hidden !== false) return false;
+    // `#home` EST TOUJOURS LA : c'est le fond d'ecran des quatre univers, pose sous
+    // les fenetres 98 % (z-index 10). Seule la classe `plein` dit qu'il est a l'ecran
+    // en tant qu'APP. Sans cette distinction, `visible('home')` repondait oui en
+    // permanence : chaque bascule commencait par `showHome(false)` — qui cachait alors
+    // le fond pour de bon — et `MOI_MERE()` croyait qu'on etait sur l'accueil quoi
+    // qu'on regarde, donc l'arc centrait la mauvaise icone sous le doigt.
+    if (sel === 'home') return !!(n.classList && n.classList.contains('plein'));
+    return true;
   }
 
   function appliqueIci(id) {
@@ -262,9 +270,38 @@
 
   var ETAT = null;   // { id, x0, y0, cur, ouvert, mort, sel, horsjeu }
 
+  /**
+   * LA ZONE EST CELLE DE L'ECRAN, PAS CELLE DU CADRE.
+   *
+   * Chaque document ecoute pour lui-meme (un iframe affiche avale les evenements de la
+   * page mere), et chacun mesurait la bande sur SON `innerWidth` : la zone suivait donc
+   * la fenetre. Tant que les apps occupaient 98 % de l'ecran, les deux se confondaient.
+   * Depuis qu'on les deplace, non : une fenetre poussee vers la droite emportait sa
+   * bande avec elle — l'arc s'ouvrait en plein milieu du carnet, et le bord droit de
+   * l'ecran, lui, ne repondait plus. Antoine, 18 octobre 2026 : « si je deplace une
+   * fenetre trop a droite elle devient incliquable ».
+   *
+   * La bande est donc UNE SEULE, posee sur le bord droit de l'ecran. Dans un cadre, on
+   * la calcule dans le repere de la page mere : les documents sont de la meme origine,
+   * donc `frameElement` donne l'ecart et `parent` les dimensions. Hors cadre, l'ecart
+   * est nul et c'est la mesure d'avant.
+   */
+  function ecran() {
+    if (DANS_CADRE) {
+      try {
+        var f = window.frameElement;
+        var r = f && f.getBoundingClientRect ? f.getBoundingClientRect() : null;
+        var pw = window.parent.innerWidth, ph = window.parent.innerHeight;
+        if (r && pw && ph) return { w: pw, h: ph, dx: r.left, dy: r.top };
+      } catch (e) {}   // cadre d'une autre origine : on retombe sur le cadre lui-meme
+    }
+    return { w: window.innerWidth, h: window.innerHeight, dx: 0, dy: 0 };
+  }
+
+  /** La bande, dans le repere du DOCUMENT COURANT — c'est la que tombent les doigts. */
   function zone() {
-    var w = window.innerWidth, h = window.innerHeight;
-    return { x: w - w / 8, y: (h - h / 3) / 2, h: h / 3, w: w / 8 };
+    var e = ecran();
+    return { x: e.w - e.w / 8 - e.dx, y: (e.h - e.h / 3) / 2 - e.dy, h: e.h / 3, w: e.w / 8 };
   }
 
   function dansZone(x, y) {
@@ -399,7 +436,10 @@
 
   /* Pour les bancs : la geometrie et le choix doivent se verifier sans doigt. */
   window.__pdArc = {
-    apps: APPS, zone: zone, dansZone: dansZone,
+    // `ecran` avec le reste : la bande se mesure desormais sur L'ECRAN, pas sur le
+    // document qui ecoute, et un banc qui lirait son propre `innerWidth` verifierait
+    // le contrat d'avant (voir `ecran()`).
+    apps: APPS, zone: zone, dansZone: dansZone, ecran: ecran,
     cran: function (dy, cur) {
       var s = cur + Math.round(dy / PAS);
       return s < 0 ? 0 : (s > APPS.length - 1 ? APPS.length - 1 : s);

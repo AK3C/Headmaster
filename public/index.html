@@ -18,6 +18,7 @@
   :root{
     --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
     --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b; --busy:#fdf799;
+    --fenTete:30px;   /* la barre de titre des fenetres — FEN_TITRE_H la recopie */
     --err:#f85149; --you:#c77dff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
     /* le rouge des reponses d'agent : plus sombre que --err, qui doit rester le rouge
        de l'echec — un liseré permanent ne doit pas crier comme une erreur */
@@ -211,13 +212,29 @@
      l'atelier et Mistral : le fond d'ecran #home (z-index 10) reste visible sur
      les bords. `position:absolute` dans body (qui couvre tout l'ecran). Fond
      opaque pour couvrir #home : on ne voit le wallpaper que sur les bords. */
+  /* `padding-top` ET UNE BARRE EN ABSOLU, et non un enfant de plus : `#v2` est une
+     GRILLE a quatre colonnes, et une barre posee dans le flux y aurait pris une
+     colonne — ou ouvert une seconde rangee. Le rembourrage reserve la hauteur dans la
+     boite (tout est en `border-box`, la fenetre fait toujours 98 %), la barre se pose
+     dedans. Le bandeau des espaces (z 26) continue de glisser PAR-DESSUS elle. */
   #v2{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     display:grid;min-height:0;overflow:hidden;border-radius:12px;background:var(--bg);
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08);
+    padding-top:var(--fenTete);
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px var(--accent);
     grid-template-columns:236px minmax(0,1.7fr) minmax(330px,1fr) minmax(0,0fr)}
+  /* `display:flex` EST OBLIGATOIRE ICI, et c'est un piege de specificite : la barre
+     des quatre fenetres est un `<header>`, or `#v2 header{display:none}` (plus bas)
+     masque les en-tetes de l'app — (1,0,1) l'emporte sur le `.titre` generique (0,1,0),
+     et la barre disparaissait sans un mot (0x0 au banc, les colonnes pourtant decalees
+     de 30 px par le rembourrage). Le selecteur d'id la rend. */
+  #v2 > .titre{position:absolute;left:0;right:0;top:0;z-index:4;display:flex}
   /* Quand une app (carnet/atelier/mistral) est ouverte, #v2.univ a un fond transparent :
-     on voit le wallpaper #home a travers, sur les bords de la fenetre 98%. */
-  #v2.univ{background:transparent}
+     on voit le wallpaper #home a travers, sur les bords de la fenetre 98%.
+     `box-shadow:none` AVEC : le fond avait beau etre transparent, le lisere bleu et les
+     ombres portees restaient peints — on lisait le contour de l'app agents autour de
+     celle qu'on regardait, comme une seconde fenetre vide. Une fenetre qui ne montre
+     plus rien ne doit plus rien dessiner, bordure comprise. */
+  #v2.univ{background:transparent;box-shadow:none}
   /* Poignee de resize pour #v2 (meme style que .fenetre .grip). */
   #v2 > .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
     cursor:nwse-resize;touch-action:none;z-index:5;
@@ -279,16 +296,24 @@
      `.titre` = barre de drag, `.grip` = poignee de resize en bas a droite.
      Position par defaut : 98% x 98% centree (top/left/width/height en %).
      Le JS ecrase ces valeurs quand l'utilisateur deplace ou resize. */
+  /* LE LISERE EST BLEU, et il l'est en permanence. Un anneau blanc a 8 % ne se voyait
+     pas sur le fond d'ecran : on ne savait pas ou finissait la fenetre et ou commencait
+     le wallpaper, et la bordure de 1 % passait pour un bord d'ecran. C'est le meme
+     anneau que celui de l'arcade (`#arcade.clav`), a ceci pres que la console s'en sert
+     pour dire qui a le clavier, et les fenetres pour dire ou elles s'arretent. */
   .fenetre{position:fixed;z-index:20;display:flex;flex-direction:column;
     top:1%;left:1%;width:98%;height:98%;
     background:var(--bg);border-radius:12px;overflow:hidden;
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
+    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px var(--accent)}
   .fenetre[hidden]{display:none}
-  .fenetre .titre{height:30px;flex:none;display:flex;align-items:center;padding:0 10px;
+  /* La barre de titre, commune aux quatre fenetres (`#v2` compris, qui la pose en
+     absolu). `--fenTete` est la hauteur, et `FEN_TITRE_H` dans le script la recopie :
+     c'est elle qu'on garde toujours attrapable sous le bord haut de l'ecran. */
+  .titre{height:var(--fenTete);flex:none;display:flex;align-items:center;padding:0 10px;
     background:#11161d;border-bottom:1px solid #1e2630;cursor:grab;touch-action:none;
     user-select:none;-webkit-user-select:none}
-  .fenetre .titre:active{cursor:grabbing}
-  .fenetre .titre em{font-style:normal;font-size:10px;letter-spacing:.16em;
+  .titre:active{cursor:grabbing}
+  .titre em{font-style:normal;font-size:10px;letter-spacing:.16em;
     color:#7f8ea3;font-weight:700}
   .fenetre .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
     cursor:nwse-resize;touch-action:none;
@@ -321,8 +346,13 @@
      vraies), l'etat vit, le flux SSE n'est pas coupe — on cesse seulement de peindre ce
      que personne ne voit. Le bandeau des espaces en est EXCLU : `tab` l'ouvre depuis
      l'atelier. */
+  /* LA BARRE DE TITRE ET LA POIGNEE EN FONT PARTIE. Elles sont posees en absolu, donc
+     elles echappaient a la liste des colonnes : quand une autre app etait a l'ecran, on
+     voyait depasser le haut de l'app agents au-dessus d'elle, et sa poignee en bas a
+     droite. Une seule app a l'ecran veut dire une seule, cadre compris. */
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
-  #v2.univ > #web, #v2.univ > #agents{visibility:hidden}
+  #v2.univ > #web, #v2.univ > #agents,
+  #v2.univ > .titre, #v2.univ > .grip{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
      DERNIERE les apps (z-index 20), pour que le fond reste visible sur les
@@ -1594,6 +1624,12 @@
 <!-- V2 : cinq colonnes. Les workspaces a gauche, les agents a droite, et entre les
      deux ce sur quoi ils travaillent : l'arbre, le code, la conversation. -->
 <div id="v2">
+  <!-- La barre de titre de l'app AGENTS. Elle est posee en ABSOLU (voir le CSS) :
+       `#v2` est une grille, un enfant de plus dans le flux y prendrait une colonne.
+       C'est elle qu'on attrape pour deplacer la fenetre — `#toprow` ne sert plus a
+       ca : il porte le nom du projet et les agents, et le moindre appui dessus
+       decrochait la fenetre au lieu d'ouvrir ce qu'on visait. -->
+  <header class="titre" data-app="v2"><em>AGENTS</em></header>
   <!-- Le bandeau des workspaces : il ne prend AUCUNE place au repos. Il descend du haut
        par-dessus l'app (tab, la pastille, ou un glisser depuis le bord haut), et se
        referme des qu'on a choisi. Il est place en absolu dans `#v2` : rien ne bouge
@@ -1713,7 +1749,7 @@
 
   <div id="agents"></div>
 
-  <!-- Poignee de resize pour #v2 (fenetre flottante). #toprow sert de barre de drag. -->
+  <!-- Poignee de resize pour #v2 (fenetre flottante). `.titre` sert de barre de drag. -->
   <i class="grip" data-app="v2" title="redimensionner"></i>
 </div>
 
@@ -5887,9 +5923,12 @@ $('#wsscrim').onclick = () => closeWsBar();
   let y0 = null;
   v.addEventListener('touchstart', (e) => {
     const t = (e.touches || [])[0];
-    // le geste ne part que du bord haut : ailleurs, il ferait concurrence au defilement
-    const surChip = e.target && e.target.closest && e.target.closest('#wschip');
-    y0 = (t && t.clientY < 26 && !WSBAR && !surChip) ? t.clientY : null;
+    // le geste ne part que du bord haut : ailleurs, il ferait concurrence au defilement.
+    // NI DEPUIS LA BARRE DE TITRE : un glisser vers le bas y DEPLACE la fenetre, et les
+    // deux gestes sont le meme. Au doigt, le bandeau s'ouvre par la pastille du projet
+    // (`#wschip`), qui est juste en dessous ; au clavier, par `tab`.
+    const hors = e.target && e.target.closest && e.target.closest('#wschip,.titre');
+    y0 = (t && t.clientY < 26 && !WSBAR && !hors) ? t.clientY : null;
   }, { passive: true });
   v.addEventListener('touchmove', (e) => {
     if (y0 === null) return;
@@ -7788,9 +7827,18 @@ function fermeNotes() {
 }
 
 /**
- * Montrer ou cacher l'accueil. C'est une page vide avec le fond d'ecran : elle se
- * pose par-dessus la grille comme les autres univers, et la page n'est chargee
- * qu'a la premiere bascule.
+ * Montrer ou cacher l'accueil.
+ *
+ * LE FOND D'ECRAN NE SE CACHE PLUS JAMAIS. `#home` a deux roles depuis que les apps
+ * sont des fenetres 98 % : il est l'UNIVERS accueil (classe `plein`, z-index 22,
+ * par-dessus tout) et il est le FOND D'ECRAN permanent (z-index 10, sous les
+ * fenetres, visible sur leurs bords). Fermer l'univers ne doit defaire que le
+ * premier role. `box.hidden = !on` defaisait les deux : on revenait des agents, le
+ * wallpaper disparaissait, et la fenetre 98 % bordee de noir sur un `html` noir se
+ * lisait comme un plein ecran — « #v2 est repasse full screen ». Mesure du 18 octobre
+ * 2026 : `#v2` faisait toujours 1254x882 dans un ecran de 1280x900, avant comme apres
+ * la bascule. Ce n'est pas la fenetre qui avait grandi, c'est le fond qui etait parti.
+ * Seul le carnet y echappait, parce que `showNotes(true)` rappelle `montreFond()`.
  */
 function showHome(on) {
   const box = $('#home');
@@ -7801,9 +7849,10 @@ function showHome(on) {
     HOME_CHARGE = true;
   }
   HOME_ON = !!on;
-  box.hidden = !on;
+  if (on) montreFond();        // charge la page si besoin, et rend le fond visible
   // Classe `plein` : home passe par-dessus #v2 (z-index 22 > 20) pour couvrir
-  // tout l'ecran. Retiree a la fermeture : #home retombe sous #v2 (z-index 10).
+  // tout l'ecran. Retiree a la fermeture : #home retombe sous #v2 (z-index 10)
+  // et redevient le simple fond d'ecran — il reste a l'ecran.
   if (box.classList) box.classList.toggle('plein', !!on);
   majUniv();
   // UN SEUL UNIVERS A L'ECRAN
@@ -8249,6 +8298,7 @@ function showCode(on) {
     }
   }
   majUniv();
+  if (on) montreFond();             // le fond reste visible sur les bords de la fenetre
   if (on) ditProjetAuCode(false);   // une PROPOSITION : l'atelier la prend ou l'ignore
   majFocusCode();
   renderWs();                       // la vignette ATELIER s'allume, ou s'eteint
@@ -8286,6 +8336,7 @@ function showMistral(on) {
   if (!box) return;
   box.hidden = !on;
   MISTRAL_ON = !!on;
+  if (on) montreFond();   // le fond reste visible sur les bords de la fenetre 98%
   majUniv();
   renderWs();
 }
@@ -8520,7 +8571,60 @@ const FENETRES = {
   mistral: { x: null, y: null, w: null, h: null },
   v2:      { x: null, y: null, w: null, h: null },
 };
-const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre le CSS)
+const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
+
+/**
+ * LE PLAFOND : une fenetre ne peut pas monter plus haut que l'encoche.
+ *
+ * Meme regle que l'arcade, et pour la meme raison vecue sur l'iPad : bornee a zero, la
+ * barre de titre glisse SOUS la barre d'etat du systeme — la fenetre est montee trop
+ * haut, plus rien ne permet de l'attraper, et comme la position est memorisee, recharger
+ * la page ne la rend pas non plus. `arcHaut()` mesure la sonde `#safeTop` (la seule qui
+ * connaisse `env(safe-area-inset-top)`) et ajoute de quoi poser un doigt.
+ */
+function fenHaut() { return arcHaut(); }
+
+/** Et le plancher : la barre de titre reste toujours entiere au-dessus du bord bas. */
+function fenY(y, H) { return Math.max(fenHaut(), Math.min(y, H - FEN_TITRE_H - 4)); }
+
+/**
+ * LA PLACE DE DEPART, ET C'EST LE SCRIPT QUI LA DONNE — plus le CSS.
+ *
+ * `top:1%` ignore l'encoche. Sur une tablette, 1 % de 1024 px fait 10 px : la barre de
+ * titre nait SOUS la barre d'etat du systeme, et l'app agents, qui s'ouvre la, est
+ * intouchable des le chargement — on ne peut ni la deplacer ni la redescendre. Antoine,
+ * 18 octobre 2026 : « il faut descendre la page agent, elle est trop haute et donc
+ * incliquable ». Le bord de 1 % reste la regle partout ailleurs ; en haut, c'est
+ * l'encoche qui l'emporte quand elle est plus basse, et la hauteur se reduit d'autant
+ * pour que le bas tombe au meme endroit.
+ */
+function fenDefaut(W, H) {
+  const mx = Math.round(W * 0.01), my = Math.round(H * 0.01);
+  const y = Math.max(my, fenHaut());
+  return { x: mx, y, w: W - mx * 2, h: H - y - my };
+}
+
+/**
+ * ... ET UNE FENETRE A LE DROIT DE DEBORDER SUR LES COTES.
+ *
+ * Elle avait ete bornee a l'ecran entier, facon arcade. C'est trop strict : poussee a
+ * droite ou a gauche, une fenetre doit pouvoir sortir du cadre et n'en montrer qu'une
+ * partie — « ca c'est pas un probleme » (Antoine, 18 octobre 2026). Le seul interdit
+ * est de la perdre : on garde toujours `FEN_BORD` pixels de barre de titre a l'ecran,
+ * de quoi la rattraper. En hauteur, en revanche, rien ne depasse — le plafond est
+ * l'encoche (sinon la barre passe sous la barre d'etat, et plus rien ne l'attrape) et
+ * le plancher garde la poignee de resize en vue.
+ */
+const FEN_BORD = 48;   // ce qu'on garde toujours attrapable sur les cotes
+
+function fenBornes(s, W, H) {
+  const d = fenDefaut(W, H);
+  const w = Math.max(200, Math.min(s.w === null ? d.w : s.w, W));
+  const y = fenY(s.y === null ? d.y : s.y, H);
+  const h = Math.max(150, Math.min(s.h === null ? d.h : s.h, H - y));
+  const x = Math.max(FEN_BORD - w, Math.min(s.x === null ? d.x : s.x, W - FEN_BORD));
+  return { x, y, w, h };
+}
 
 function fenetreLis(app) {
   try {
@@ -8531,24 +8635,39 @@ function fenetreLis(app) {
 function fenetreEcris(app) {
   try { localStorage.setItem('pd_fen_' + app, JSON.stringify(FENETRES[app])); } catch (e) {}
 }
-/** Poser la fenetre : applique le state sauvegarde (ou laisse le CSS par defaut). */
+/**
+ * Poser la fenetre. TOUT passe par ici — chargement, deplacement, resize, rotation —
+ * pour qu'il n'y ait qu'un endroit qui decide ou elle est, et les bornes y sont
+ * recalculees a chaque fois. Les valeurs rangees sont en pixels et survivent au
+ * rechargement : une fenetre reglee sur l'iPad en paysage, rouverte sur le telephone en
+ * portrait, serait plus large que l'ecran et sa barre de titre hors du cadre — donc
+ * impossible a ramener. Rien n'est jamais lu depuis le CSS : la place de depart vient
+ * de `fenDefaut`, qui connait l'encoche.
+ */
 function fenetrePose(app) {
   const el = document.getElementById(app);
   const s = FENETRES[app];
   if (!el || !el.style || !s) return;
-  if (s.x !== null) el.style.left = s.x + 'px';
-  if (s.y !== null) el.style.top = s.y + 'px';
-  if (s.w !== null) el.style.width = s.w + 'px';
-  if (s.h !== null) el.style.height = s.h + 'px';
+  const W = window.innerWidth || 1024, H = window.innerHeight || 768;
+  const b = fenBornes(s, W, H);
+  el.style.left = b.x + 'px'; el.style.top = b.y + 'px';
+  el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+}
+
+/** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
+function fenetreRepose() {
+  for (const app of ['notes', 'code', 'mistral', 'v2']) fenetrePose(app);
 }
 /**
- * Rend une app fenetre flottante : drag sur .titre (ou #toprow pour v2),
- * resize sur .grip. Appelle au chargement pour chaque app.
+ * Rend une app fenetre flottante : drag sur `.titre`, resize sur `.grip`. Appelee au
+ * chargement pour chaque app. `#v2` a desormais sa barre comme les autres — elle se
+ * tirait par `#toprow`, et un appui sur la pastille du projet ou sur une carte d'agent
+ * decrochait la fenetre au lieu d'ouvrir ce qu'on visait.
  */
 function rendFenetre(app) {
   const el = document.getElementById(app);
   if (!el) return;
-  const titre = el.querySelector('.titre') || (app === 'v2' ? document.getElementById('toprow') : null);
+  const titre = el.querySelector('.titre');
   const grip = el.querySelector('.grip');
   if (!titre) return;
   fenetreLis(app);
@@ -8573,12 +8692,13 @@ function rendFenetre(app) {
     const s = FENETRES[app];
     const W = window.innerWidth || 1024, H = window.innerHeight || 768;
     if (prise.quoi === 'deplace') {
-      s.x = Math.max(0, Math.min(prise.ox + dx, W - 40));
-      s.y = Math.max(0, Math.min(prise.oy + dy, H - FEN_TITRE_H));
+      s.x = prise.ox + dx; s.y = prise.oy + dy;
     } else {
-      s.w = Math.max(200, Math.min(prise.ow + dx, W - (s.x || 0)));
-      s.h = Math.max(150, Math.min(prise.oh + dy, H - (s.y || 0)));
+      s.w = prise.ow + dx; s.h = prise.oh + dy;
     }
+    // c'est `fenetrePose` qui borne, et lui seul : deux jeux de bornes, c'est deux
+    // comportements a faire coincider a chaque changement
+    Object.assign(s, fenBornes(s, W, H));
     fenetrePose(app);
     if (e.preventDefault) e.preventDefault();
   };
@@ -8591,9 +8711,11 @@ function rendFenetre(app) {
     if (!aBouge) return;
     const r = el.getBoundingClientRect();
     const s = FENETRES[app];
-    s.x = Math.round(r.left); s.y = Math.round(r.top);
+    const H = window.innerHeight || 768;
+    s.x = Math.round(r.left); s.y = fenY(Math.round(r.top), H);
     s.w = Math.round(r.width); s.h = Math.round(r.height);
     fenetreEcris(app);
+    fenetrePose(app);   // ce qu'on range est ce qu'on voit, bornes comprises
   };
   for (const [n, fn] of [['pointerdown', debut('deplace')], ['pointermove', bouge],
     ['pointerup', fin], ['pointercancel', fin]]) titre.addEventListener(n, fn);
@@ -9255,6 +9377,10 @@ setTimeout(() => { const b = $('#boot'); if (b && b.remove) b.remove(); }, 1800)
    quand il n'y a pas d'arbre. La largeur de la fenetre en decide, elle peut changer. */
 placeTools();
 window.addEventListener('resize', placeTools);
+// Les bornes d'une fenetre dependent de l'ecran : il change en tournant l'iPad, et une
+// fenetre reglee en paysage se retrouverait a cheval dehors en portrait.
+window.addEventListener('resize', fenetreRepose);
+window.addEventListener('orientationchange', () => setTimeout(fenetreRepose, 300));
 {
   const t = $('#toolsTab');
   if (t) { t.innerHTML = SVG.chev; t.onclick = bascOutils; }
@@ -9547,11 +9673,12 @@ window.addEventListener('load', async () => {
   // Le fond d'ecran #home s'affiche derriere #v2 (fenetre 98%) : le wallpaper
   // reste visible sur les bords de 1% quand on est sur l'app agents.
   montreFond();
-  // Toutes les apps deviennent des fenetres flottantes (drag + resize).
-  // Nettoyage : les anciennes sauvegardes full screen sont supprimees (bug fin()).
-  for (const app of ['notes', 'code', 'mistral', 'v2']) {
-    try { localStorage.removeItem('pd_fen_' + app); } catch (e) {}
-  }
+  // Toutes les apps deviennent des fenetres flottantes (drag + resize), chacune
+  // reposee ou on l'avait laissee (`pd_fen_<app>`). Le nettoyage force de ces clefs
+  // etait un echafaudage de debogage du 18 octobre 2026 : il cherchait les tailles
+  // full screen qu'un simple clic enregistrait avant le garde de `fin()`. Ce garde
+  // est en place, et vider la memoire a chaque chargement revenait a ne jamais
+  // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('v2');
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
