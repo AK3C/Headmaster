@@ -186,7 +186,42 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `clavApplique(val, a, b, touche)` est **pure et declaree au premier niveau** — c'est
   la seule facon de verifier la regle sans navigateur, et c'est la qu'est le detail qui
   compte : effacer avec du texte selectionne efface **la selection**, pas le caractere
-  d'avant. Controles 80a-80k.
+  d'avant. Controles 80a-80p.
+
+- **... ET LE CLAVIER BLUETOOTH GARDE LA MAIN** (meme jour, dans la foulee). Trois
+  choses lui manquaient, et deux etaient anterieures a la zone de touches.
+  **(1) ENTREE N'ENVOYAIT PAS SUR L'IPAD.** La condition portait
+  `!/Mobi/i.test(navigator.userAgent)` — vrai sur un Mac, faux sur la tablette, qui
+  s'annonce « Mobile » : la consigne ne partait pas, elle passait a la ligne. La raison
+  d'origine avait cesse d'etre vraie (sur un clavier tactile on ne peut pas faire
+  shift+entree, donc entree devait pouvoir aller a la ligne) : depuis que la zone de
+  touches est la notre, c'est son `↵` qui envoie, et un `keydown` Entree vient
+  forcement d'un clavier materiel. La condition saute ; shift+entree reste le retour
+  a la ligne.
+  **(2) LE REPLI ESTIMAIT UN CLAVIER QUI N'EXISTE PLUS.** Tout le mecanisme de
+  `visualViewport` existe parce que la tablette n'annonce pas le clavier du systeme :
+  faute de mesure, il l'ESTIME (361 px) et serre l'app d'autant. Avec
+  `inputmode="none"` ce clavier ne s'ouvre plus — l'app se repliait donc pour rien, la
+  barre de saisie et nos propres touches sortaient par le bas, avec un toast
+  « clavier estime a 361 px » pour l'annoncer. `replie()` sort desormais quand le champ
+  qui a le curseur porte `inputmode="none"` : on lit l'ATTRIBUT et non l'identite du
+  champ, la regle vaut donc pour tout champ qu'on declarera ainsi, et elle revient
+  toute seule quand la touche `⌨` repose `inputmode="text"`.
+  **(3) NOS TOUCHES SE RANGENT DES QU'UN VRAI CLAVIER PARLE** (`clavVraiClavier`) :
+  elles n'emettent aucun `keydown`, donc une touche qui arrive au champ vient d'un
+  clavier materiel — on replie, et on ne redeploie plus de la session. Les
+  modificateurs seuls ne comptent pas (poser la main sur un clavier enfonce souvent
+  shift sans rien ecrire). Rien n'est memorise d'une session a l'autre : on pose et on
+  reprend un clavier dix fois par jour.
+  D'ou le **bouton `⌨` dans les commandes de l'app** (`btnClav`, `clavBascule`), qui
+  n'est pas qu'un raccourci : c'est la seule facon de revenir en arriere — debrancher
+  le Bluetooth ne se voit pas depuis une page web —, et c'est aussi la seule chose a
+  l'ecran qui DISE que l'app a son clavier. Il efface `CLAV_VRAI`, deplie, et pose le
+  curseur dans le champ (nos touches ecrivent a la position du curseur ; un champ
+  jamais focalise les prendrait toutes au tout debut du texte).
+  Au passage : la rangee des commandes **passe a la ligne** (`.wtools{flex-wrap:wrap}`).
+  Au pied de l'arbre la colonne fait 236 px, cinq commandes y tenaient — la sixieme
+  sortait du cadre et disparaissait sous la conversation, sans un mot.
 
 - **L'AGENDA EST UNE FENETRE, PLUS UNE MODALE** (18 octobre 2026, `public/agenda.html`,
   `showAgenda`). La vue semaine etait un `#calview` plein ecran a **z-index 90** : pose

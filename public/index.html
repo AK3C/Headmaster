@@ -591,7 +591,12 @@
   #toprow #others:empty{display:block}
   /* Les boutons de l'app (projets, ecrans, cloche) : ils ne pilotent pas
      l'agent affiche. Ils vivaient dans le rail — ils suivent ici, a droite. */
-  .wtools{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+  /* ELLES PASSENT A LA LIGNE QUAND ELLES NE TIENNENT PLUS. Au pied de l'arbre la
+     colonne fait 236 px : cinq commandes y tenaient, la sixieme (le clavier) sortait
+     du cadre et disparaissait sous la conversation — sans un mot, une rangee en
+     `nowrap` deborde en silence. `wrap` fait deux rangees de trois plutot qu'une
+     rangee tronquee, et la prochaine commande ajoutee ne posera pas la question. */
+  .wtools{display:flex;align-items:center;gap:5px;flex:0 0 auto;flex-wrap:wrap}
   .wtools .iconbtn{width:40px;height:40px;padding:0;font-size:12px;border-radius:11px;
     display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--txt)}
   /* 19 et non 21 : les deux familles etaient bien a la meme taille de BOITE, mais
@@ -1804,6 +1809,7 @@
         <button class="iconbtn" id="wtTerm" title="terminal"></button>
         <button class="iconbtn" id="wtWeb" title="pages web (b)"></button>
         <button class="iconbtn" id="btnCal" title="semaine (cours + QCM)"></button>
+        <button class="iconbtn" id="btnClav" title="clavier de l app"></button>
       </div>
     </div>
   </section>
@@ -5244,13 +5250,27 @@ function histGo(delta) {
 }
 
 txt.addEventListener('keydown', (e) => {
+  /* UNE TOUCHE QUI ARRIVE ICI VIENT D'UN VRAI CLAVIER, et c'est la seule chose a
+   * savoir pour que le Bluetooth marche. Notre zone de touches n'emet AUCUN `keydown`
+   * — elle ecrit dans le champ et c'est tout —, et celui du systeme ne monte plus
+   * (`inputmode="none"`). Donc : on range nos touches, qui ne servent plus a rien et
+   * mangent un tiers de la fenetre, et on ne les redeploie plus de la session
+   * (`clavVraiClavier`). Rien n'est memorise d'une session a l'autre : on pose et on
+   * reprend un clavier dix fois par jour, un reglage garde serait a defaire a la main
+   * a chaque fois. */
+  if (typeof clavVraiClavier === 'function') clavVraiClavier(e);
   // Echap rend la main au clavier de la page : on ressort du champ (le texte est garde)
   // et les fleches redeviennent la navigation d'un agent a l'autre.
   if (e.key === 'Escape') { e.preventDefault(); txt.blur(); return; }
-  // Entree envoie ET ressort du champ : la consigne partie, on veut le plus souvent
-  // passer a un autre agent — les fleches et les lettres doivent redevenir la navigation
-  // sans avoir a taper echap d'abord. `a` remet le curseur dans le champ.
-  if (e.key === 'Enter' && !e.shiftKey && !/Mobi/i.test(navigator.userAgent)) {
+  /* ENTREE ENVOIE, ET ELLE ENVOIE AUSSI SUR UN IPAD. Elle en etait exclue
+   * (`!/Mobi/i.test(navigator.userAgent)`) pour une raison qui a cesse d'etre vraie :
+   * sur un clavier tactile on ne peut pas faire shift+entree, donc entree devait
+   * pouvoir passer a la ligne. Depuis que la zone de touches est la notre, c'est son
+   * `↵` qui envoie et rien d'autre ne lui ressemble — un `keydown` Entree vient
+   * forcement d'un clavier Bluetooth, ou l'on attend evidemment qu'il envoie. L'iPad
+   * de l'atelier s'annonce « Mobile » : la consigne ne partait pas, on la voyait
+   * s'ecrire sur une deuxieme ligne. Shift+entree reste le retour a la ligne. */
+  if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault(); sendPrompt(); txt.blur(); return;
   }
   if (e.key === 'ArrowUp' && caretOnFirstLine() && HISTORY.length) { if (histGo(1)) e.preventDefault(); return; }
@@ -5307,6 +5327,12 @@ const CLAV_PAGES = {
 const CLAV_ACCENTS = ['é', 'è', 'à', 'ç'];
 
 let CLAV_ON = false;      // la zone est-elle depliee ?
+/* UN VRAI CLAVIER A ETE VU : on cesse de deplier le notre. Il n'est pas « desactive »
+ * pour autant — la touche `⌨` et un nouveau chargement de page le ramenent —, mais on
+ * ne lui laisse plus prendre un tiers de la fenetre pour des touches qu'on n'utilise
+ * pas. Le drapeau NE SURVIT PAS a un rechargement, et c'est voulu : on pose et on
+ * reprend un clavier dix fois par jour, un reglage garde serait a defaire a la main. */
+let CLAV_VRAI = false;
 let CLAV_MAJ = false;     // majuscules ?
 let CLAV_PAGE = 'abc';    // lettres, ou symboles
 
@@ -5396,6 +5422,24 @@ function clavMontre(on) {
   }
 }
 
+/**
+ * UN VRAI CLAVIER VIENT DE PARLER.
+ *
+ * Notre zone n'emet aucun `keydown` (elle ecrit dans le champ, directement) et celui du
+ * systeme ne monte plus : une touche qui arrive au champ vient donc forcement d'un
+ * clavier materiel. On replie nos touches — elles mangent un tiers de la fenetre pour
+ * rien — et on ne les redeploie plus de la session.
+ *
+ * Les modificateurs seuls ne comptent pas : poser la main sur un clavier Bluetooth
+ * enfonce souvent shift ou cmd sans rien ecrire, et ce n'est pas une frappe.
+ */
+function clavVraiClavier(e) {
+  const k = e && e.key;
+  if (!k || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return;
+  if (!CLAV_VRAI) CLAV_VRAI = true;
+  if (CLAV_ON) clavMontre(false);
+}
+
 /** Ce que fait une touche. Les commandes d'abord, le texte ensuite. */
 function clavTape(k) {
   if (!k) return;
@@ -5409,6 +5453,7 @@ function clavTape(k) {
      champ doit etre refocalise APRES le changement d'attribut, c'est lui qui decide le
      clavier qu'iOS fait monter. */
   if (k === 'sys') {
+    CLAV_VRAI = true;   // on vient de demander un autre clavier : le notre se retire
     clavMontre(false);
     if (txt) {
       txt.setAttribute('inputmode', 'text');
@@ -5432,6 +5477,30 @@ function clavTape(k) {
   histIdx = -1;   // on tape : on sort de l'historique, comme avec un vrai clavier
 }
 
+/**
+ * LA PORTE DE LA ZONE DE TOUCHES, dans les commandes de l'app.
+ *
+ * Elle existe pour deux raisons. La premiere est qu'une zone qui ne s'ouvre qu'en
+ * tapant un champ ne se DIT nulle part : rien, a l'ecran, n'annonce que l'app a son
+ * clavier. La seconde est qu'elle est la seule facon de revenir en arriere — un vrai
+ * clavier vu une fois empeche le depli automatique pour le reste de la session, et
+ * debrancher le Bluetooth ne se voit pas depuis une page web. Ce bouton le dit a sa
+ * place : il efface `CLAV_VRAI` et redeplie.
+ */
+function clavBascule() {
+  if (CLAV_ON) return clavMontre(false);
+  CLAV_VRAI = false;
+  clavMontre(true);
+  // le curseur va dans le champ : nos touches y ecrivent a la position du curseur, et
+  // un champ jamais focalise les prendrait toutes au tout debut du texte.
+  if (txt && !txt.disabled) { try { txt.focus(); } catch (e) {} }
+}
+
+{
+  const b = $('#btnClav');
+  if (b) b.onclick = clavBascule;
+}
+
 {
   const z = $('#clav');
   if (z && z.addEventListener) {
@@ -5447,7 +5516,11 @@ function clavTape(k) {
   // LE DOIGT DANS LE CHAMP OUVRE LA ZONE — pas le focus. `a` donne le curseur au champ
   // pour taper sur un vrai clavier ; dix rangees de touches n'ont rien a y faire.
   if (txt && txt.addEventListener) {
-    txt.addEventListener('pointerdown', () => { if (!txt.disabled) clavMontre(true); });
+    // ... sauf si un vrai clavier s'est manifeste : il a la main, nos touches ne
+    // feraient que retrecir la conversation pour rien.
+    txt.addEventListener('pointerdown', () => {
+      if (!txt.disabled && !CLAV_VRAI) clavMontre(true);
+    });
     // ... et elle se replie avec le curseur : le clavier appartient au champ qui l'a
     // demande. La console qui prend le clavier desactive ce champ, donc le replie aussi.
     txt.addEventListener('blur', () => clavMontre(false));
@@ -6416,6 +6489,10 @@ const SVG = {
   stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="currentColor"/></svg>',
   again: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  // le clavier de l'app : un cadre et quatre touches, plus une barre d'espace. A
+  // 20 px, des touches dessinees une par une ne font qu'une grille grise ; trois
+  // points par rangee et une barre en bas, et on le reconnait.
+  clav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/></svg>',
 };
 const EXT_COLOR = {
   py: '#4f8be3', js: '#d9b53f', mjs: '#d9b53f', cjs: '#d9b53f',
@@ -9883,7 +9960,8 @@ for (const dlg of document.querySelectorAll('dialog')) {
   // HTML, c'est ici que les icones arrivent.
   for (const [id, nom] of [['btnProjects', 'grid'], ['btnBell', 'bell'], ['wtWeb', 'globe'],
                            ['btnPhoto', 'cam'], ['btnMic', 'mic'], ['btnSend', 'send'],
-                           ['btnRelance', 'again'], ['btnStop', 'stop'], ['btnCal', 'cal']]) {
+                           ['btnRelance', 'again'], ['btnStop', 'stop'], ['btnCal', 'cal'],
+                           ['btnClav', 'clav']]) {
     const b = $('#' + id);
     if (b && !b.innerHTML.trim()) b.innerHTML = SVG[nom];
   }
@@ -10138,6 +10216,17 @@ if (window.visualViewport) {
     // soupconnait de ne rien valoir sur cette tablette) : on retient le champ qui a pris
     // le curseur, et on l'oublie quand il le rend.
     if (!CURSEUR) return;
+    /* UN CHAMP QUI NE FAIT PAS MONTER DE CLAVIER N'A RIEN A DEGAGER.
+     *
+     * Tout ce repli existe parce que la tablette d'Antoine n'annonce pas le clavier du
+     * systeme : faute de mesure, on l'estime et on serre l'app d'autant. Depuis que le
+     * champ des consignes porte `inputmode="none"` (notre zone de touches le remplace),
+     * ce clavier-la NE S'OUVRE PLUS — et l'estimation retirait 361 px a l'app pour un
+     * clavier absent : la barre de saisie et nos propres touches sortaient par le bas,
+     * avec un toast pour l'annoncer. On lit l'attribut plutot que l'identite du champ :
+     * la regle vaut pour tout champ qu'on declarera ainsi, et elle revient toute seule
+     * quand la touche `⌨` rend la main au systeme (elle repose `inputmode="text"`). */
+    if (CURSEUR.getAttribute && CURSEUR.getAttribute('inputmode') === 'none') return;
     const mesure = Math.round(window.innerHeight - vv.height);
     // le curseur vient d'une TOUCHE et non d'un doigt : clavier externe, rien a degager.
     // Une vraie mesure, elle, l'emporte toujours — s'il occupe l'ecran, on le sait.

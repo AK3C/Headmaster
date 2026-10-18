@@ -105,8 +105,9 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'code', 'codeFrame',
   // l'univers agenda : la semaine, fenetre et cadre depuis le 18 octobre 2026
   'agenda', 'agendaFrame',
-  // le clavier de l'app : la zone de touches depliee du bas de la fenetre des agents
-  'clav',
+  // le clavier de l'app : la zone de touches depliee du bas de la fenetre des agents,
+  // et le bouton qui l'ouvre dans les commandes
+  'clav', 'btnClav',
   // LA CONSOLE : elle n'est pas un espace de travail, mais elle est TOUJOURS dans la
   // page — c'est tout l'ecart avec les deux univers, qu'on ouvre et qu'on ferme.
   'arcade', 'arcHead', 'arcMin', 'arcGrip', 'arcSon', 'arcadeFrame',
@@ -3175,4 +3176,33 @@ setTimeout(() => {
   ctx.clavMontre(false);
   console.log('80k. repliee, la fenetre reprend toute sa place :',
     'clav=' + byId.v2._cls.has('clav'), !byId.v2._cls.has('clav') ? 'OK' : 'KO');
+
+  /* UN VRAI CLAVIER A LA MAIN. Notre zone n'emet aucun `keydown` et celui du systeme ne
+   * monte plus (`inputmode="none"`) : une touche qui arrive au champ vient donc
+   * forcement d'un clavier Bluetooth. Elle replie nos touches — un tiers de la fenetre
+   * pris pour rien — et les empeche de revenir, le temps de la session. */
+  const doigtDansLeChamp = () => {
+    for (const fn of ((byId.txt._on || {}).pointerdown || [])) fn({});
+  };
+  ctx.clavMontre(false);
+  byId.txt.disabled = false;
+  // Le bouton des commandes de l'app : la porte visible de la zone, et la seule facon
+  // de revenir en arriere une fois qu'un vrai clavier a parle. Les controles qui
+  // precedent ont tape dans le champ, donc on en est deja la.
+  byId.btnClav.onclick();
+  console.log('80l. le bouton des commandes deplie la zone :',
+    'clav=' + byId.v2._cls.has('clav'), byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  ctx.clavVraiClavier({ key: 'Shift' });
+  console.log('80m. un modificateur seul n est pas une frappe :',
+    'clav=' + byId.v2._cls.has('clav'), byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  ctx.clavVraiClavier({ key: 'a' });
+  console.log('80n. ... une vraie touche, si : la zone se range :',
+    'clav=' + byId.v2._cls.has('clav'), !byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  doigtDansLeChamp();
+  console.log('80o. ... et le doigt dans le champ ne la ramene plus :',
+    'clav=' + byId.v2._cls.has('clav'), !byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  byId.btnClav.onclick();
+  console.log('80p. ... seul le bouton la ramene — le Bluetooth a pu etre debranche :',
+    'clav=' + byId.v2._cls.has('clav'), byId.v2._cls.has('clav') ? 'OK' : 'KO');
+  ctx.clavMontre(false);
 }, 9600);
