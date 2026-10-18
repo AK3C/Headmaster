@@ -221,7 +221,22 @@
     display:grid;min-height:0;overflow:hidden;border-radius:12px;background:var(--bg);
     padding-top:var(--fenTete);
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.09);
-    grid-template-columns:236px minmax(0,1.7fr) minmax(330px,1fr) minmax(0,0fr)}
+    grid-template-columns:180px minmax(330px,1fr) minmax(0,0fr)}
+  /* --- la colonne des agents (gauche) ---
+     Toujours visible, c'est la liste verticale des agents du workspace courant.
+     L'arbre de fichiers et l'editeur sont retires de l'app (`hidden` en HTML). */
+  #agentsCol{display:flex;flex-direction:column;background:#090d16;border-right:1px solid var(--line);
+    min-width:0;overflow:hidden}
+  #agentsCol #others{flex:1 1 auto;flex-direction:column;gap:6px;padding:8px;
+    overflow-y:auto;overflow-x:hidden;border-bottom:none;background:transparent}
+  #agentsCol .orow{max-width:none;width:100%;white-space:normal}
+  #agentsCol .orow.on{max-width:none}
+  #agentsCol .orow .det{white-space:normal}
+  /* Le « + » pour creer un agent reste en bas de la colonne. */
+  #agentsCol .orow.add{min-height:40px}
+  /* `hidden` ne suffit pas : `#editor` a un `display:flex` en CSS qui le surcharge.
+     Sans cette regle, l'editeur reste visible et prend la deuxieme colonne. */
+  #tree[hidden],#editor[hidden]{display:none!important}
   /* `display:flex` EST OBLIGATOIRE ICI, et c'est un piege de specificite : la barre
      des quatre fenetres est un `<header>`, or `#v2 header{display:none}` (plus bas)
      masque les en-tetes de l'app — (1,0,1) l'emporte sur le `.titre` generique (0,1,0),
@@ -945,14 +960,9 @@
   /* Des fichiers dans le dossier, mais aucun ouvert : l'arbre reste (il a quelque chose
      a montrer), l'editeur se referme et la conversation prend sa place. Un panneau qui
      dit « tape un fichier dans l'arbre » occupe la moitie de l'ecran pour ne rien dire. */
-  #v2.noedit{grid-template-columns:236px minmax(0,0fr) minmax(330px,1fr) minmax(0,0fr)}
-  #v2.noedit #editor{opacity:0;pointer-events:none;width:0;border:none;padding:0}
-  #v2.solo{grid-template-columns:0px minmax(0,0fr) minmax(330px,1fr) minmax(0,0fr)}
+  #v2.noedit{grid-template-columns:180px minmax(330px,1fr) minmax(0,0fr)}
+  #v2.solo{grid-template-columns:180px minmax(330px,1fr) minmax(0,0fr)}
   #v2.solo #right{border-left:none}
-  /* pas de `display:none` : un element retire du flux ne s'anime pas. On le vide par la
-     largeur, et son contenu s'efface un peu plus vite que la colonne ne se ferme. */
-  /* ceinture et bretelles : la piste vaut 0, et l'element ne peut pas la deborder */
-  #v2.solo #tree,#v2.solo #editor{opacity:0;pointer-events:none;width:0;border:none;padding:0}
 
   /* --- la colonne navigateur --- */
   /* Un agent qui cite une page la MONTRE : le lien s'ouvre a droite de la conversation,
@@ -960,9 +970,9 @@
      elle porte les MEMES types de piste que les autres etats, sans quoi la grille
      sauterait au lieu de glisser. Ces trois regles viennent APRES `solo`/`noedit` : a
      specificite egale, c'est la derniere qui gagne. */
-  #v2.web{grid-template-columns:236px minmax(0,1.7fr) minmax(330px,1fr) minmax(340px,1.05fr)}
-  #v2.web.noedit{grid-template-columns:236px minmax(0,0fr) minmax(330px,1fr) minmax(340px,1.05fr)}
-  #v2.web.solo{grid-template-columns:0px minmax(0,0fr) minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.web{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.web.noedit{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.web.solo{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
   #web{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
     padding-top:env(safe-area-inset-top);
     min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
@@ -1083,18 +1093,18 @@
     /* `#v2.noedit` (236px) est plus specifique que `#v2` : sans le nommer ici, un
        workspace qui a des fichiers mais aucun d'ouvert gardait la colonne de l'arbre
        sur le telephone — une bande noire vide sur la moitie gauche de l'ecran. */
-    #v2,#v2.solo,#v2.noedit{grid-template-columns:0px minmax(0,0fr) minmax(0,1fr) minmax(0,0fr)}
+    #v2,#v2.solo,#v2.noedit{grid-template-columns:72px minmax(0,1fr) minmax(0,0fr)}
     /* Un document ouvert prend l'ecran : sur une tablette en portrait, le PDF et la
        conversation ne se partagent pas 800 px. Le « ‹ » de la barre ramene l'agent, et
        une question posee au lasso le ramene toute seule — c'est la reponse qu'on
-       attend. */
-    #v2.doc,#v2.doc.solo,#v2.doc.noedit{grid-template-columns:0px minmax(0,1fr) minmax(0,0fr) minmax(0,0fr)}
+       attend. La colonne des agents reste visible. */
+    #v2.doc,#v2.doc.solo,#v2.doc.noedit{grid-template-columns:72px minmax(0,1fr) minmax(0,0fr)}
     #v2.doc #right{opacity:0;pointer-events:none;width:0;border:none}
     #docBack{display:block}
     /* 380 px ne se partagent pas : la page prend la place de la conversation, et la
-       croix la rend. */
+       croix la rend. La colonne des agents reste visible. */
     #v2.web,#v2.web.solo,#v2.web.noedit{
-      grid-template-columns:0px minmax(0,0fr) minmax(0,0fr) minmax(0,1fr)}
+      grid-template-columns:72px minmax(0,0fr) minmax(0,1fr)}
     #v2.web #right{opacity:0;pointer-events:none;width:0;border:none}
     .wi{width:88px;height:58px}
     .wi .wn{font-size:8.5px}
@@ -1108,7 +1118,6 @@
     #v2 #agents{padding:6px 5px}
     #v2 .card .top .nm{font-size:9.5px}
     #v2 .card .sum{font-size:8px}
-    #tree,#editor{opacity:0;pointer-events:none;width:0;border:none;padding:0}
     #right{border-left:none}
     /* trois colonnes sur 400 px : le titre part, le point de connexion suffit a dire
        que le flux est vivant, et les boutons doivent tenir sans pousser le reste dehors */
@@ -1126,6 +1135,16 @@
        serrent, pour qu'on en voie plus d'un coup d'oeil. */
     #others{padding:6px 6px;gap:5px}
     .orow{padding:5px 7px 6px}
+    /* Colonne agents etroite (72 px) : les cartes se resserrent — nom tronque,
+       point d'etat, pas de detail. */
+    #agentsCol{width:72px}
+    #agentsCol #others{padding:6px 5px;gap:5px}
+    #agentsCol .orow{padding:6px 4px;align-items:center;text-align:center}
+    #agentsCol .orow .l1{flex-direction:column;gap:3px;align-items:center}
+    #agentsCol .orow b{font-size:9px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #agentsCol .orow .stx,#agentsCol .orow .seg3,#agentsCol .orow .det{display:none}
+    #agentsCol .orow .tm{display:none}
+    #agentsCol .orow.add{min-height:36px;font-size:16px}
   }
 
   /* Changer d'espace remplace TOUT ce qui est a l'ecran d'un coup : sans un geste, on
@@ -1727,17 +1746,22 @@
       &nbsp; <s>n</s> carnet</div>
   </div>
 
-  <aside id="tree">
+  <!-- La colonne des agents : toujours visible, a gauche. C'est la liste verticale
+       des agents du workspace courant — nom, etat, projet — et le « + » pour en
+       creer un. L'arbre de fichiers et l'editeur disparaissent de l'app. -->
+  <aside id="agentsCol">
+    <div id="others"></div>
+  </aside>
+
+  <!-- L'arbre et l'editeur restent dans le document (le script les met encore a
+       jour), mais ils ne prennent plus aucune place : `display:none` en CSS. -->
+  <aside id="tree" hidden>
     <div id="treeHead"><b id="treeName">—</b><s id="treeMeta"></s></div>
     <div id="treeBody"></div>
-    <!-- Les commandes de l'app vivent ICI, tout en bas a gauche de l'ecran. Quand
-         l'arbre s'efface (telephone, ou workspace sans le moindre fichier), elles
-         redescendent sous le champ de saisie : `placeTools` les deplace, une colonne
-         masquee ne peut pas porter des boutons qu'on doit pouvoir taper. -->
     <div id="treeFoot"></div>
   </aside>
 
-  <main id="editor">
+  <main id="editor" hidden>
     <div id="edTabs"></div>
     <!-- La barre tactile : annuler, refaire, titre, gras… Une tablette n'a ni ⌘Z ni
          tabulation commode, et ce sont les gestes qu'on fait cent fois par heure. -->
@@ -1767,7 +1791,6 @@
         <span class="cg"></span><em class="wn">&#8212;</em>
         <span class="away" id="wsaway" hidden></span><span class="chev">&#9662;</span>
       </div>
-      <div id="others"></div>
     </div>
     <!-- projets, ecrans et cloche vivent dans le rail de gauche : ce sont des
          commandes de l'app, pas de l'agent affiche. `renderWs` les y repose a chaque
@@ -6918,11 +6941,10 @@ function placeTools() {
   const outils = $('#wtools');
   const v = $('#v2');
   if (!outils || !v) return;
-  const large = !window.matchMedia || !window.matchMedia('(max-width:900px)').matches;
-  const arbre = large && !(v.classList && v.classList.contains('solo'));
-  // Sans arbre, les commandes ne redescendent plus sous le champ de saisie : elles
-  // vont dans un tiroir replie sous la section haute. La languette n'apparait donc
-  // que dans ce cas — au pied de l'arbre, les icones sont deja visibles.
+  // L'arbre de fichiers a disparu de l'app : les commandes ne vont plus jamais
+  // dans `#treeFoot` (cache avec l'arbre). Elles vivent dans le tiroir sous
+  // `#toprow`, ou dans `#botbar` en pied d'ecran.
+  const arbre = false;
   const hote = $(arbre ? '#treeFoot' : '#toolsRow');
   if (hote && outils.parentNode !== hote) hote.appendChild(outils);
   const tab = $('#toolsTab');
