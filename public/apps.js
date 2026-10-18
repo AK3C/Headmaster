@@ -27,7 +27,7 @@
     { id: 'agents', nom: 'Agents',  ico: 'agents', col: '#4cc2ff' },
     { id: 'code',   nom: 'Atelier', ico: 'code',   col: '#3fb950' },
     { id: 'notes',  nom: 'Carnet',  ico: 'notes',  col: '#d29922' },
-    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff', bientot: true }
+    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff' }
   ];
 
   var TENUE = 700;     // l'appui qui ouvre l'arc
@@ -77,6 +77,11 @@
   function appliqueIci(id) {
     if (id === MOI_MERE()) return;
     try {
+      // Toute bascule vers une autre app ferme l'agenda s'il est ouvert
+      if (id !== 'agenda') {
+        var cal = document.getElementById('calview');
+        if (cal && cal.hidden === false && window.fermerCal) window.fermerCal();
+      }
       if (id === 'home') {
         if (visible('code') && window.showCode) window.showCode(false);
         if (visible('notes') && window.fermeNotes) window.fermeNotes();
@@ -95,6 +100,15 @@
         if (!visible('notes') && window.toggleNotes) window.toggleNotes();
         return;
       }
+      if (id === 'agenda') {
+        // L'agenda est une modale de l'app agents : on s'y rend d'abord,
+        // puis on ouvre la vue semaine.
+        if (visible('home') && window.showHome) window.showHome(false);
+        if (visible('code') && window.showCode) window.showCode(false);
+        if (visible('notes') && window.fermeNotes) window.fermeNotes();
+        if (window.ouvrirCal) window.ouvrirCal();
+        return;
+      }
       if (id === 'agents') {
         if (visible('home') && window.showHome) window.showHome(false);
         if (visible('code') && window.showCode) window.showCode(false);
@@ -108,6 +122,10 @@
     if (visible('home')) return 'home';
     if (visible('code')) return 'code';
     if (visible('notes')) return 'notes';
+    // L'agenda est une modale de l'app agents : quand elle est ouverte, c'est
+    // elle qu'on voit, pas la liste des agents.
+    var cal = document.getElementById('calview');
+    if (cal && cal.hidden === false) return 'agenda';
     return 'agents';
   }
 
@@ -335,8 +353,11 @@
 
   function ouvre() {
     batis();
+    // L'univers courant : dans la page mere, on le lit sur les sections (qui
+    // voit si l'agenda est ouvert) ; dans un cadre, c'est le chemin qui le dit.
+    var moi = DANS_CADRE ? MOI : MOI_MERE();
     var cur = 0;
-    for (var k = 0; k < APPS.length; k++) if (APPS[k].id === MOI) cur = k;
+    for (var k = 0; k < APPS.length; k++) if (APPS[k].id === moi) cur = k;
     ETAT.cur = cur;
     ETAT.sel = cur;
     ETAT.ouvert = true;

@@ -9801,6 +9801,11 @@ for (const dlg of document.querySelectorAll('dialog')) {
     view.hidden = true;
   }
 
+  // Expose pour l'arc de bascule (apps.js) : choisir « Agenda » dans la roulette
+  // ouvre cette vue, meme depuis une autre app.
+  window.ouvrirCal = ouvrirCal;
+  window.fermerCal = fermerCal;
+
   // Navigation
   const bPrev = $('#calPrev'); if (bPrev) bPrev.onclick = () => { calLundi -= 7 * 86400000; renderSemaine(); };
   const bNext = $('#calNext'); if (bNext) bNext.onclick = () => { calLundi += 7 * 86400000; renderSemaine(); };
