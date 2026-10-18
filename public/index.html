@@ -207,10 +207,10 @@
   /* Les deux rails portent maintenant du TEXTE — le nom du projet a gauche, le nom de
      l'agent et ce sur quoi il travaille a droite : 46/44 px ne suffisaient qu'a une
      icone. */
-  /* L'app AGENTS est aussi une fenetre 98% x 98% centree (18 oct 2026), comme le
-     carnet, l'atelier et Mistral : le fond d'ecran #home (z-index 10) reste visible
-     sur les bords de 1%. `position:absolute` sort #v2 du flux flex de body.
-     Fond opaque pour couvrir #home : on ne voit le wallpaper que sur les bords. */
+  /* L'app AGENTS est aussi une fenetre flottante (18 oct 2026), comme le carnet,
+     l'atelier et Mistral : le fond d'ecran #home (z-index 10) reste visible sur
+     les bords. `position:absolute` dans body (qui couvre tout l'ecran). Fond
+     opaque pour couvrir #home : on ne voit le wallpaper que sur les bords. */
   #v2{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
     display:grid;min-height:0;overflow:hidden;border-radius:12px;background:var(--bg);
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08);
@@ -218,6 +218,10 @@
   /* Quand une app (carnet/atelier/mistral) est ouverte, #v2.univ a un fond transparent :
      on voit le wallpaper #home a travers, sur les bords de la fenetre 98%. */
   #v2.univ{background:transparent}
+  /* Poignee de resize pour #v2 (meme style que .fenetre .grip). */
+  #v2 > .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
+    cursor:nwse-resize;touch-action:none;z-index:5;
+    background:linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
   /* La grille ne s'anime QUE si le contenu du workspace change sous nos yeux — un
      fichier qui naît, le dernier qui disparaît. Changer de workspace (tab, rail) doit
      arriver deja a la bonne taille : la classe n'est alors pas posee, donc rien ne
@@ -270,30 +274,39 @@
     transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out,visibility 0s}
   /* le voile : il dit que le bandeau attend une reponse, et le fermer d'un tap ailleurs
      doit marcher au doigt comme au clavier */
-  /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) —
-     on doit pouvoir ouvrir les espaces depuis le carnet sans en sortir d'abord.
-     FENETRE 98% x 98% centree (18 oct 2026) : le fond d'ecran reste visible sur les
-     bords, l'app flotte au-dessus comme une fenetre macOS. Plus de padding pour
-     l'encoche : la fenetre est centree, la marge de 1% suffit. */
-  #notes{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
-    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
+  /* FENETRE FLOTTANTE (18 oct 2026) : toutes les apps (carnet, atelier, mistral,
+     agents) sont des fenetres qu'on deplace et redimensionne comme l'arcade.
+     `.titre` = barre de drag, `.grip` = poignee de resize en bas a droite.
+     Position par defaut : 98% x 98% centree (top/left/width/height en %).
+     Le JS ecrase ces valeurs quand l'utilisateur deplace ou resize. */
+  .fenetre{position:fixed;z-index:20;display:flex;flex-direction:column;
+    top:1%;left:1%;width:98%;height:98%;
+    background:var(--bg);border-radius:12px;overflow:hidden;
     box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
-  /* `[hidden]` du navigateur perd contre un selecteur d'id : sans cette ligne, la
-     couche resterait posee sur l'app en permanence — le meme piege que #edTools */
+  .fenetre[hidden]{display:none}
+  .fenetre .titre{height:30px;flex:none;display:flex;align-items:center;padding:0 10px;
+    background:#11161d;border-bottom:1px solid #1e2630;cursor:grab;touch-action:none;
+    user-select:none;-webkit-user-select:none}
+  .fenetre .titre:active{cursor:grabbing}
+  .fenetre .titre em{font-style:normal;font-size:10px;letter-spacing:.16em;
+    color:#7f8ea3;font-weight:700}
+  .fenetre .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
+    cursor:nwse-resize;touch-action:none;
+    background:linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
+  .fenetre iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  /* Pendant un deplacement, le cadre ne doit plus rien recevoir : un iframe avale
+     les `pointermove`, et la fenetre se decrochait du doigt. */
+  .fenetre.drag iframe{pointer-events:none}
+  /* La couche CARNET : au-dessus des colonnes, sous le bandeau des espaces (z 25/26) */
+  #notes{z-index:20}
   #notes[hidden]{display:none}
-  #notes iframe{flex:1;border:0;width:100%;height:100%;display:block}
-  /* L'univers MISTRAL — Chat Mistral AI. Fenetre 98% x 98% centree comme le carnet. */
-  #mistral{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
-    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
+  /* L'univers MISTRAL — Chat Mistral AI */
+  #mistral{z-index:20}
   #mistral[hidden]{display:none}
-  #mistral iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers CODE — « l'atelier ». Meme couche que le carnet, pour les memes raisons :
      posee PAR-DESSUS la grille, jamais demontee, donc les agents continuent de tourner
-     derriere et revenir ne recharge rien. Fenetre 98% x 98% centree comme le carnet. */
-  #code{position:absolute;top:1%;left:1%;width:98%;height:98%;z-index:20;
-    background:var(--bg);display:flex;border-radius:12px;overflow:hidden;
-    box-shadow:0 30px 80px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
+     derriere et revenir ne recharge rien. Fenetre flottante comme le carnet. */
+  #code{z-index:20}
   #code[hidden]{display:none}
   /* L'APP SOUS UN UNIVERS N'EST PLUS PEINTE.
      Le carnet et l'atelier sont poses PAR-DESSUS la grille (fenetre 98% centree), et la
@@ -497,9 +510,12 @@
     border-top:1px solid var(--line);background:#090d16}
   #botbar:empty{display:none}
 
-  /* la rangee du haut : pastille du projet, agents */
+  /* la rangee du haut : pastille du projet, agents. Sert aussi de barre de drag
+     pour la fenetre flottante #v2 (voir rendFenetre('v2')). */
   #toprow{display:flex;align-items:stretch;flex:0 0 auto;min-width:0;
-    border-bottom:1px solid var(--line);background:#090d16}
+    border-bottom:1px solid var(--line);background:#090d16;
+    cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  #toprow:active{cursor:grabbing}
   /* En V2 le `header` est masque A TOUTE LARGEUR (`#v2 header{display:none}`) : c'est
      `#toprow` qui touche le bord haut de l'ecran, et donc la pastille des workspaces.
      La marge de securite ne vivait que dans la requete « au plus 900 px » — un iPad
@@ -1697,15 +1713,28 @@
 
   <div id="agents"></div>
 
-  <!-- L'univers CARNET. Il vit DANS `#v2` mais par-dessus la grille (position absolue) :
-       aucune colonne n'est demontee quand on bascule, et l'app derriere garde son etat
-       — les agents continuent de tourner, le flux SSE n'est jamais coupe. La page est
-       chargee A LA PREMIERE BASCULE, pas au demarrage. -->
-  <section id="notes" hidden><iframe id="notesFrame" title="carnets"></iframe></section>
-  <section id="code" hidden><iframe id="codeFrame" title="atelier de code"></iframe></section>
+  <!-- Poignee de resize pour #v2 (fenetre flottante). #toprow sert de barre de drag. -->
+  <i class="grip" data-app="v2" title="redimensionner"></i>
+</div>
+
+  <!-- L'univers CARNET. Fenetre flottante (drag + resize) comme l'arcade. La barre
+       de titre `.titre` sert au deplacement, le `.grip` en bas a droite au resize.
+       La page est chargee A LA PREMIERE BASCULE, pas au demarrage. -->
+  <section id="notes" class="fenetre" hidden>
+    <header class="titre" data-app="notes"><em>CARNET</em></header>
+    <iframe id="notesFrame" title="carnets"></iframe>
+    <i class="grip" data-app="notes" title="redimensionner"></i>
+  </section>
+  <section id="code" class="fenetre" hidden>
+    <header class="titre" data-app="code"><em>ATELIER</em></header>
+    <iframe id="codeFrame" title="atelier de code"></iframe>
+    <i class="grip" data-app="code" title="redimensionner"></i>
+  </section>
   <section id="home" hidden><iframe id="homeFrame" title="accueil"></iframe></section>
-  <section id="mistral" hidden>
+  <section id="mistral" class="fenetre" hidden>
+    <header class="titre" data-app="mistral"><em>MISTRAL</em></header>
     <iframe id="mistralFrame" title="Chat Mistral AI" src="mistral.html"></iframe>
+    <i class="grip" data-app="mistral" title="redimensionner"></i>
   </section>
 </div>
 
@@ -8479,6 +8508,93 @@ function arcPlace(o) {
   arcPose();
 }
 
+/* =========================================================================
+ *  FENETRES FLOTTANTES — toutes les apps (carnet, atelier, mistral, agents)
+ *  sont des fenetres qu'on deplace (barre .titre) et redimensionne (.grip),
+ *  comme l'arcade. Une seule app visible a la fois (sauf arcade, z-index 30).
+ *  Le fond d'ecran #home (z-index 10) reste visible derriere.
+ * ========================================================================= */
+const FENETRES = {
+  notes:   { x: null, y: null, w: null, h: null },
+  code:    { x: null, y: null, w: null, h: null },
+  mistral: { x: null, y: null, w: null, h: null },
+  v2:      { x: null, y: null, w: null, h: null },
+};
+const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre le CSS)
+
+function fenetreLis(app) {
+  try {
+    const s = JSON.parse(localStorage.getItem('pd_fen_' + app) || 'null');
+    if (s && typeof s === 'object') FENETRES[app] = Object.assign(FENETRES[app], s);
+  } catch (e) {}
+}
+function fenetreEcris(app) {
+  try { localStorage.setItem('pd_fen_' + app, JSON.stringify(FENETRES[app])); } catch (e) {}
+}
+/** Poser la fenetre : applique le state sauvegarde (ou laisse le CSS par defaut). */
+function fenetrePose(app) {
+  const el = document.getElementById(app);
+  const s = FENETRES[app];
+  if (!el || !el.style || !s) return;
+  if (s.x !== null) el.style.left = s.x + 'px';
+  if (s.y !== null) el.style.top = s.y + 'px';
+  if (s.w !== null) el.style.width = s.w + 'px';
+  if (s.h !== null) el.style.height = s.h + 'px';
+}
+/**
+ * Rend une app fenetre flottante : drag sur .titre (ou #toprow pour v2),
+ * resize sur .grip. Appelle au chargement pour chaque app.
+ */
+function rendFenetre(app) {
+  const el = document.getElementById(app);
+  if (!el) return;
+  const titre = el.querySelector('.titre') || (app === 'v2' ? document.getElementById('toprow') : null);
+  const grip = el.querySelector('.grip');
+  if (!titre) return;
+  fenetreLis(app);
+  fenetrePose(app);
+  let prise = null;   // { quoi: 'deplace'|'taille', x, y, ox, oy, ow, oh }
+  const debut = (quoi) => (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const r = el.getBoundingClientRect();
+    prise = { quoi, x: e.clientX, y: e.clientY, ox: r.left, oy: r.top, ow: r.width, oh: r.height };
+    if (el.classList) el.classList.add('drag');
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.preventDefault) e.preventDefault();
+  };
+  const bouge = (e) => {
+    if (!prise) return;
+    const dx = e.clientX - prise.x, dy = e.clientY - prise.y;
+    const s = FENETRES[app];
+    const W = window.innerWidth || 1024, H = window.innerHeight || 768;
+    if (prise.quoi === 'deplace') {
+      s.x = Math.max(0, Math.min(prise.ox + dx, W - 40));
+      s.y = Math.max(0, Math.min(prise.oy + dy, H - FEN_TITRE_H));
+    } else {
+      s.w = Math.max(200, Math.min(prise.ow + dx, W - s.x));
+      s.h = Math.max(150, Math.min(prise.oh + dy, H - s.y));
+    }
+    fenetrePose(app);
+    if (e.preventDefault) e.preventDefault();
+  };
+  const fin = () => {
+    if (!prise) return;
+    prise = null;
+    if (el.classList) el.classList.remove('drag');
+    const r = el.getBoundingClientRect();
+    const s = FENETRES[app];
+    s.x = Math.round(r.left); s.y = Math.round(r.top);
+    s.w = Math.round(r.width); s.h = Math.round(r.height);
+    fenetreEcris(app);
+  };
+  for (const [n, fn] of [['pointerdown', debut('deplace')], ['pointermove', bouge],
+    ['pointerup', fin], ['pointercancel', fin]]) titre.addEventListener(n, fn);
+  if (grip) {
+    for (const [n, fn] of [['pointerdown', debut('taille')], ['pointermove', bouge],
+      ['pointerup', fin], ['pointercancel', fin]]) grip.addEventListener(n, fn);
+  }
+}
+
 /**
  * Couper le son, ou le rendre.
  *
@@ -9423,6 +9539,10 @@ window.addEventListener('load', async () => {
   // Le fond d'ecran #home s'affiche derriere #v2 (fenetre 98%) : le wallpaper
   // reste visible sur les bords de 1% quand on est sur l'app agents.
   montreFond();
+  // Toutes les apps deviennent des fenetres flottantes (drag + resize).
+  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
+  // rendFenetre('v2') desactive temporairement pour debug
+  // rendFenetre('v2');
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,
   // et c'est ce qui permet de verifier une disposition sans passer par le telephone
