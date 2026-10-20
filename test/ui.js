@@ -38,6 +38,24 @@ class El {
     return c;
   }
   removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; }
+  /* LES ATTRIBUTS, qui manquaient. Un graphe du flux dort avec son adresse en reserve et
+     n'est charge qu'a son niveau (`imgSomnole`) : cela se dit en `setAttribute('src')` /
+     `removeAttribute('src')`, la seule facon de RETIRER une source — `src = ''` fait
+     redemander la page elle-meme a certains navigateurs. Sans ces trois lignes, le code
+     de la page jetait une exception ici et la regle n'etait couverte nulle part. */
+  setAttribute(k, v) {
+    this._attrs = this._attrs || {};
+    this._attrs[k] = String(v);
+    if (k === 'src') this.src = String(v);
+  }
+  getAttribute(k) {
+    if (this._attrs && k in this._attrs) return this._attrs[k];
+    return k === 'src' ? (this.src || null) : (this[k] === undefined ? null : this[k]);
+  }
+  removeAttribute(k) {
+    if (this._attrs) delete this._attrs[k];
+    if (k === 'src') this.src = '';
+  }
   insertBefore(node, ref) {
     if (node.parentNode) node.parentNode.children = node.parentNode.children.filter((x) => x !== node);
     node.parentNode = this;
@@ -187,6 +205,20 @@ const document = {
   },
 };
 
+/* L'OBSERVATEUR D'ENTREE DANS L'ECRAN. Les graphes du flux ne se chargent qu'a leur
+   niveau et rendent leurs pixels quand on les laisse loin derriere : sans cette classe,
+   le banc exercait le repli « pas d'observateur, on charge comme avant » et ne voyait
+   jamais la regle. `joue` fait ce que fait le navigateur quand un element entre a
+   l'ecran, ou en sort. */
+class FakeIO {
+  constructor(fn, opt) { this.fn = fn; this.opt = opt || {}; this.vus = []; FakeIO.tous.push(this); }
+  observe(el) { this.vus.push(el); }
+  unobserve(el) { this.vus = this.vus.filter((x) => x !== el); }
+  disconnect() { this.vus = []; }
+  joue(el, dedans) { this.fn([{ target: el, isIntersecting: dedans }]); }
+}
+FakeIO.tous = [];
+
 const listeners = {};
 class FakeES {
   constructor(url) { this.url = url; this.readyState = 1; FakeES.last = this; }
@@ -205,6 +237,7 @@ const ctx = {
   NOTIFS: [],
   window: { SpeechRecognition: null, webkitSpeechRecognition: null, addEventListener() {} },
   EventSource: FakeES,
+  IntersectionObserver: FakeIO,
   // deux projets pour la modale « nouvel agent » ; tout le reste repond comme avant
   fetch: async (u) => ({ json: async () => {
     const s = String(u);
@@ -3261,3 +3294,72 @@ setTimeout(() => {
     'boucle=' + ctx.clavEnBoucle(), ctx.clavEnBoucle() === false ? 'OK' : 'KO');
   ctx.clavLache();
 }, 9800);
+
+/* ====================== LES GRAPHES DU FLUX NE SE CHARGENT QU'A LEUR NIVEAU =====
+ * Trois regles, et chacune a coute des carres noirs sur l'iPad : une image qu'on n'a
+ * pas atteinte n'est pas telechargee, celle qu'on a laissee loin derriere rend ses
+ * pixels, et c'est la VERSION DU FLUX qui est demandee — pas le plein format, qui pese
+ * dix megaoctets decodes pour quatre cents pixels a l'ecran.
+ */
+setTimeout(() => {
+  listeners.agents({ data: JSON.stringify([
+    { id: 'g1', name: 'Snorlax', status: 'idle', queued: 0, turns: 1, costUsd: 0,
+      model: 'opus', cwd: '/p/alpha' },
+  ])});
+  ctx.select('g1');
+  listeners.event({ data: JSON.stringify({ agent: 'g1', agentName: 'Snorlax', seq: 400,
+    ts: '2026-10-20T10:00:00Z', kind: 'image', name: 'commits-par-jour.png' })});
+
+  const flux = ctx.feedOf('g1');
+  const bloque = flux.children[flux.children.length - 1];
+  // `createElement('a')` garde la casse donnee ici, le vrai DOM repond en majuscules
+  const tag = (c) => String(c.tagName || '').toLowerCase();
+  const lien = bloque.children.find((c) => tag(c) === 'a');
+  const img = lien && lien.children.find((c) => tag(c) === 'img');
+  console.log('82a. un graphe arrive ENDORMI : son adresse en reserve, aucune source :',
+    'data-src=' + String(img && img.dataset.src).slice(-24) + ' src=' + JSON.stringify(img && img.getAttribute('src')),
+    img && /flux=1$/.test(img.dataset.src) && !img.getAttribute('src') ? 'OK' : 'KO');
+  console.log('82b. ... et le tap ouvre le PLEIN format, pas la vignette :',
+    !/flux=1/.test(String(lien && lien.href)) ? 'OK' : 'KO');
+
+  // les deux observateurs, dans l'ordre ou la page les cree : charger, puis rendre
+  const oCharge = FakeIO.tous.find((o) => o.opt.rootMargin === '300px' && o.vus.includes(img));
+  const oRend = FakeIO.tous.find((o) => o.opt.rootMargin === '1800px' && o.vus.includes(img));
+  oCharge.joue(img, true);
+  console.log('82c. ... on arrive a son niveau, elle se charge :',
+    String(img.getAttribute('src')).slice(-6),
+    /flux=1/.test(String(img.getAttribute('src'))) ? 'OK' : 'KO');
+
+  // sa boite n'est pas encore connue : retirer la source ferait sauter la lecture
+  oRend.joue(img, false);
+  console.log('82d. ... sa boite inconnue, on ne retire rien :',
+    img.getAttribute('src') ? 'OK' : 'KO');
+
+  img.naturalWidth = 2100; img.naturalHeight = 1280;
+  img.onload();
+  console.log('82e. ... chargee, elle garde sa proportion :', img.style.aspectRatio,
+    img.style.aspectRatio === '2100 / 1280' ? 'OK' : 'KO');
+
+  oRend.joue(img, false);
+  console.log('82f. ... et loin derriere, elle rend ses pixels :',
+    JSON.stringify(img.getAttribute('src')),
+    !img.getAttribute('src') && /flux=1$/.test(img.dataset.src) ? 'OK' : 'KO');
+
+  oCharge.joue(img, true);
+  console.log('82g. ... on y revient, elle repart de sa reserve :',
+    /flux=1/.test(String(img.getAttribute('src'))) ? 'OK' : 'KO');
+
+  /* L'INSTANTANE NE VIDE QUE LES CONVERSATIONS QU'IL RAPPORTE. Il ne porte plus que les
+   * vivantes : tout vider effacerait celles qu'on est alle chercher a la carte, et il
+   * faudrait les redemander a chaque retour dans l'app. */
+  const avant = ctx.feedOf('g1').children.length;
+  listeners.snapshot({ data: JSON.stringify([
+    { agent: 'g2', agentName: 'Munchlax', seq: 1, ts: '2026-10-20T10:05:00Z',
+      kind: 'text', text: 'une autre conversation' },
+  ])});
+  console.log('82h. l instantane ne vide que ce qu il rapporte :',
+    'g1=' + ctx.feedOf('g1').children.length + ' (avant ' + avant + ')',
+    ctx.feedOf('g1').children.length === avant ? 'OK' : 'KO');
+  console.log('82i. ... et ce qu il rapporte, il le repose :',
+    ctx.feedOf('g2').children.length === 1 ? 'OK' : 'KO');
+}, 9850);

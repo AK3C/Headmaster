@@ -3,6 +3,74 @@
 Ce que `CLAUDE.md` renvoyait ici : les gestes du doigt sur la conversation, et l'arbre
 de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html`.
 
+## La memoire de l'iPad — les carres noirs (20 octobre 2026)
+
+Antoine : « il y a beaucoup trop de carres noirs dans l'app et de temps de chargement »,
+« surtout dans le carnet, des que je bouge ou que je zoome, gros rectangles noirs ou
+ecritures qui disparaissent ». Ce n'est pas un defaut de rendu : c'est **WebKit qui
+manque de place**. Sous la pression memoire il lache ses tuiles de compositing (les
+rectangles noirs) et **vide le tampon des canvas** (l'encre qui disparait) — sans un mot,
+sans evenement, et sans que rien ne redemande le dessin. Les cinq univers partagent **un
+seul process** : le carnet paie donc ce que la conversation et la console ont pris.
+
+Mesures prises ce jour-la, sur le serveur et dans un vrai navigateur :
+
+| ce qui prenait la place | combien |
+|---|---|
+| les 53 images de l'historique courant, une fois decodees | 311 Mo (41 Mo pour la plus grosse) |
+| les vignettes du sommaire d'un polycopie de 215 pages | 54 Mo — 161 Mo sur celui de 646 |
+| les canvas d'une feuille regardee (encre + fond, 2 px/pt) | 13 a 16 Mo chacun |
+| l'instantane des agents, a chaque connexion | 2,12 Mo, 5 231 evenements, 51 agents |
+| ce qui se retelechargeait a chaque ouverture | 5,7 Mo, sans compression ni cache |
+
+Ce qui a ete corrige, et la raison de chacun :
+
+- **UN CANVAS REPRIS PAR WEBKIT DOIT ETRE REPEINT** (`repeintTout`, `veilleCanvas` dans
+  `notes.html`). Rien n'ecoutait `contextlost` / `contextrestored` — les deux evenements
+  que Safari emet justement quand il reprend puis rend un contexte 2D —, ni le retour au
+  premier plan, ni le retour DANS le carnet. Le dessin ne vit pas dans le canvas, il vit
+  dans `p.traits` : repeindre ne coute qu'un `rendNet`, qui ne touche qu'aux pages
+  visibles. On n'annule PAS `contextlost` : l'annuler interdit au navigateur de restaurer
+  le contexte. Et la page mere envoie `{pd:'repeint'}` en rouvrant le carnet — son cadre
+  passe des minutes en `display:none` pendant qu'on lit ses agents, et **rien ne previent
+  un document cache**, qui est pourtant le premier a etre vide.
+- **LES GRAPHES DU FLUX DORMENT JUSQU'A LEUR NIVEAU** (`imgSomnole`). `loading="lazy"` ne
+  suffisait pas : WebKit charge tres en avance et garde les pixels decodes de tout ce
+  qu'il a vu. Deux observateurs — l'un pose la `src` quand l'image approche (300 px),
+  l'autre la RETIRE quand on l'a laissee loin derriere (1 800 px) — et la boite est tenue
+  par son `aspect-ratio`, mesure au premier chargement, pour que rendre une image ne
+  fasse pas sauter la lecture. Rien n'est dessine dedans : un cadre d'attente sombre
+  serait exactement le defaut qu'on corrige (voir le CSS de `.chart`).
+- **ET ILS ARRIVENT EN VERSION DE FLUX** (`?flux=1`, `vignetteFlux` dans `server.js`) :
+  borne en largeur **et en aire** — une capture de 1 640x6 540 ne gagne rien a n'etre
+  bornee qu'en largeur. 41 Mo decodes deviennent 8,4. Le plein format reste servi sans le
+  parametre : c'est lui qu'ouvre le tap.
+- **LES VIGNETTES DU SOMMAIRE NE SONT PEINTES QUE SI ON LES REGARDE, ET FERMER LES REND**
+  (`peintVignette`, `fermeSommaire`). Il se fermait en retirant une classe : `display:none`
+  epargne la peinture, **pas la memoire** — les vignettes restaient allouees pour le reste
+  de la session, juste avant qu'on retourne zoomer dans une feuille.
+- **L'INSTANTANE NE PORTE QUE LES CONVERSATIONS VIVANTES**, et c'est **la derniere
+  consigne** qui en decide, pas le dernier evenement : `restore()` pose un `status`
+  « reprise apres redemarrage » dans chaque flux au demarrage, donc au dernier evenement
+  les 51 agents venaient tous d'etre touches. Les endormies ne sont pas perdues — l'app va
+  chercher celle qu'on ouvre (`histoireDe`, `/api/agents/:id/log`) — et l'instantane ne
+  vide que les flux qu'il rapporte, sinon chaque retour au premier plan effacerait ce
+  qu'on est alle chercher a la carte.
+- **LES PIECES STATIQUES SONT COMPRESSEES ET REVALIDEES** (`envoieStatique`) : `etag` tire
+  du (taille, mtime), gzip garde en memoire par signature, et `PD_STAMP` a la place de
+  `?v=Date.now()` — qui interdisait tout cache **par construction**. `index.html` passe de
+  512 ko a 175, et a zero octet quand rien n'a change (`304`). La raison d'origine du `?v=`
+  tient toujours, et elle est mieux servie : la signature change des que le fichier change.
+- **pdf.js EST DETRUIT EN CHANGEANT DE CARNET** (`ouvreCarnet`) : `DOCPDF = null` laissait
+  vivre son transport, son worker et les caches de polices et d'images de chaque page
+  peinte. Et une feuille qui s'eloigne appelle `page.cleanup()` (`liberePage`).
+
+Deux choses qui n'ont PAS ete faites, volontairement : differer le chargement de la
+console (essaye, remis — la console refermee pendant le delai se rechargeait toute seule
+derriere, et `test/layout.js` tient a ce qu'elle soit la des le depart), et toucher a
+`AIRE_MAX` / `MARGE_VUE` / la finesse des canvas du carnet, qui restent les leviers de
+reglage si les carres noirs reviennent.
+
 ## Les fenetres flottantes (18 octobre 2026)
 
 Les quatre apps — agents (`#v2`), carnet (`#notes`), atelier (`#code`), Mistral

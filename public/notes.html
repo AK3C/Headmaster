@@ -1764,6 +1764,7 @@ async function rendFond(i) {
     if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
     const page = await doc.getPage(num);
     if (!PAGES[i] || PAGES[i] !== p || p.fondJeton !== jeton) return;
+    p.pdfPage = page;                     // pour la rendre quand la feuille s'eloigne
     const v1 = page.getViewport({ scale: 1 });
     // l'echelle est celle de la page entiere ; c'est le CADRE qui est petit
     const vp = page.getViewport({ scale: (p.el.clientWidth / v1.width) * f.e });
@@ -1963,6 +1964,15 @@ let DOCPDF = null;
 
 async function ouvreCarnet(id) {
   noteCarnet();          // la place du carnet QU'ON QUITTE, avant que tout soit refait
+  /* LE DOCUMENT QU'ON QUITTE EST DETRUIT, PAS SEULEMENT OUBLIE. `DOCPDF = null` laissait
+   * vivant tout ce que pdf.js garde derriere : son transport, son worker et les caches de
+   * polices et d'images de chaque page deja peinte. Un apres-midi a passer d'un polycopie
+   * a l'autre empilait donc un document complet par carnet ouvert, dans le process qui
+   * manque de place. */
+  if (DOCPDF) {
+    const vieux = DOCPDF;
+    Promise.resolve(vieux).then((d) => d && d.destroy && d.destroy()).catch(() => {});
+  }
   DOCPDF = null;
   ZOOM = 1;
   const c = await api('/api/notes/' + id).catch((e) => { dis('ouverture impossible — ' + e.message); return null; });
@@ -2308,6 +2318,53 @@ function rendNet() {
   }
 }
 
+/* ============================ QUAND WEBKIT REPREND UN CANVAS, IL FAUT LE REPEINDRE ===
+ * L'ENCRE QUI DISPARAIT ET LES GRANDS CARRES NOIRS ONT UNE CAUSE, ET ELLE NE SE VOIT
+ * NULLE PART DANS LE CODE : sous la pression memoire, WebKit VIDE le tampon d'un canvas
+ * (et jette les tuiles deja peintes) sans rien demander a personne. Reste a l'ecran un
+ * rectangle noir la ou il y avait un fond de PDF, et une page sans son encre — jusqu'au
+ * prochain changement de fenetre, puisque rien ne redemandait le dessin. C'est
+ * exactement ce qu'on voyait « des qu'on bouge ou qu'on zoome » : le zoom etait la seule
+ * facon de reclamer un redessin.
+ *
+ * Trois moments ou il faut repeindre, et aucun n'etait ecoute :
+ *
+ * - `contextlost` / `contextrestored` — les deux evenements que Safari emet justement
+ *   quand il reprend, puis rend, un contexte 2D. On n'annule PAS `contextlost` :
+ *   l'annuler interdit au navigateur de restaurer le contexte ;
+ * - le retour au premier plan (`visibilitychange`) : iOS vide volontiers les tampons
+ *   d'un onglet qu'on quitte, et l'app revient avec des pages blanches ;
+ * - le retour DANS le carnet (`{pd:'repeint'}`, envoye par la page mere) : l'univers
+ *   vit dans un cadre qu'on masque en `display:none` pendant qu'on lit ses agents. Rien
+ *   ne previent un document cache, et c'est pourtant le premier a etre vide.
+ *
+ * Repeindre ne coute presque rien — `rendNet` ne touche qu'aux pages VISIBLES — et c'est
+ * la seule chose a faire : le dessin ne vit pas dans le canvas, il vit dans `p.traits`.
+ */
+function repeintTout() {
+  if (!CARNET || !PAGES.length) return;
+  for (const p of PAGES) if (p.visible) { p.vue = null; p.fondFait = false; }
+  rendNet();
+}
+
+/** Les deux evenements de perte de contexte, sur les deux canvas d'une feuille. */
+function veilleCanvas(p, i) {
+  for (const cv of [p.cv, p.fond]) {
+    if (!cv || !cv.addEventListener) continue;
+    // sans `preventDefault` : le navigateur doit rester libre de rendre le contexte
+    cv.addEventListener('contextlost', () => { p.vue = null; p.fondFait = false; });
+    cv.addEventListener('contextrestored', () => {
+      if (PAGES[i] !== p || !p.visible) return;
+      p.vue = null;
+      dessine(i);
+      if (CARNET && CARNET.pdf && p.fond) { p.fondFait = false; rendFond(i); }
+    });
+  }
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) repeintTout(); });
+window.addEventListener('pageshow', () => repeintTout());
+
 function majZoom() {
   const el = $('#czoom');
   if (el) el.textContent = Math.round(ZOOM * 100) + ' %';
@@ -2392,6 +2449,7 @@ function rendPages() {
     const p = { id, el, cv, fond: el.querySelector('.fond'), txt: el.querySelector('.txt'),
       liens: el.querySelector('.liens'), traits: [], charge: false, undo: [], visible: false };
     PAGES.push(p);
+    veilleCanvas(p, i);
     bindInk(i);
   });
   // « + page » ferme le rouleau : c'est la ou l'on arrive quand on a fini d'ecrire
@@ -2500,6 +2558,9 @@ function liberePage(i) {
     p.fondVue = null;
   }
   p.montee = false;                       // le texte leve repartira au retour
+  // pdf.js garde, PAR PAGE, les polices et les images qu'il a decodees pour la peindre :
+  // sur un polycopie de slides c'est le gros de la memoire du document.
+  if (p.pdfPage) { try { p.pdfPage.cleanup(); } catch {} p.pdfPage = null; }
   if (p.txt) p.txt.innerHTML = '';        // quelques milliers de <span> par page, aussi
   if (p.liens) p.liens.innerHTML = '';
 }
@@ -5254,11 +5315,58 @@ function majDessine() {
 
 /* ---------- le sommaire ---------- */
 
+/* LES VIGNETTES NE SONT PEINTES QUE SI ON LES REGARDE, ET ELLES SONT RENDUES EN FERMANT.
+ *
+ * Un canvas de 210x297 pese 0,25 Mo : sur un polycopie de 215 pages le sommaire en
+ * allouait 54 Mo d'un coup, 161 Mo sur celui de 646 pages. Et il se fermait en retirant
+ * une classe — or `display:none` epargne la peinture, PAS la memoire : les vignettes
+ * restaient allouees pour le reste de la session, juste avant qu'on retourne zoomer dans
+ * une feuille. C'etait l'une des trois grandes causes des carres noirs.
+ *
+ * La cellule porte deja sa proportion et son fond de papier en CSS (`#somm .v`) : une
+ * vignette qu'on n'a pas atteinte ne laisse aucun trou.
+ */
+let SOMM_OBS = null;
+
+/** Une vignette : le papier, les caches, puis les traits. */
+function peintVignette(cv) {
+  const p = PAGES[Number(cv.dataset.i)];
+  if (!p) return;
+  if (cv.width !== 210) { cv.width = 210; cv.height = 297; }
+  const x = cv.getContext('2d');
+  x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
+  masquesDe(x, p.traits, 210, 297);
+  for (const t of p.traits) traceUn(x, t, 210, 297);
+}
+
+/** Fermer le sommaire REND SES PIXELS — c'est tout l'interet d'avoir une fonction. */
+function fermeSommaire() {
+  const s = $('#somm');
+  if (s) s.classList.remove('on');
+  if (SOMM_OBS) { try { SOMM_OBS.disconnect(); } catch {} SOMM_OBS = null; }
+  const g = $('#sommG');
+  if (!g) return;
+  // les pixels d'abord, le detachement ensuite : un canvas detache attend le ramasse-miettes
+  for (const cv of g.querySelectorAll('canvas')) { cv.width = 0; cv.height = 0; }
+  g.innerHTML = '';
+}
+
 async function ouvreSommaire() {
   const s = $('#somm');
-  s.classList.add('on');
   const g = $('#sommG');
+  for (const cv of g.querySelectorAll('canvas')) { cv.width = 0; cv.height = 0; }
   g.innerHTML = '';
+  s.classList.add('on');
+  if (SOMM_OBS) { try { SOMM_OBS.disconnect(); } catch {} SOMM_OBS = null; }
+  SOMM_OBS = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((es) => {
+      for (const e of es) {
+        const cv = e.target;
+        if (e.isIntersecting) peintVignette(cv);
+        else if (cv.width) { cv.width = 0; cv.height = 0; }
+      }
+    }, { root: s, rootMargin: '300px' })
+    : null;
   const vue = pageVue();
   for (let i = 0; i < PAGES.length; i++) {
     const p = PAGES[i];
@@ -5269,20 +5377,18 @@ async function ouvreSommaire() {
     const v = document.createElement('div');
     v.className = 'v' + (i === vue ? ' on' : '');
     const cv = document.createElement('canvas');
-    cv.width = 210; cv.height = 297;
+    cv.width = 0; cv.height = 0;        // peinte a son arrivee a l'ecran, pas avant
+    cv.dataset.i = String(i);
     v.appendChild(cv);
     const s2 = document.createElement('s'); s2.textContent = String(i + 1);
     v.appendChild(s2);
     g.appendChild(v);
-    const x = cv.getContext('2d');
-    x.fillStyle = '#f2efe9'; x.fillRect(0, 0, 210, 297);
-    masquesDe(x, p.traits, 210, 297);
-    for (const t of p.traits) traceUn(x, t, 210, 297);
+    if (SOMM_OBS) SOMM_OBS.observe(cv); else peintVignette(cv);
     v.onclick = async (ev) => {
       const a = ev.target.dataset ? ev.target.dataset.a : '';
       if (a) {
         ev.stopPropagation();
-        s.classList.remove('on');
+        fermeSommaire();
         if (a === 'sup' && PAGES.length > 1
           && await demande('RETIRER LA PAGE', `La page ${i + 1} quitte le carnet. `
             + 'Son fichier reste sur le disque.', 'RETIRER')) {
@@ -5292,7 +5398,7 @@ async function ouvreSommaire() {
         return;
       }
       vaPage(i);
-      s.classList.remove('on');
+      fermeSommaire();
     };
     const outils = document.createElement('div');
     outils.className = 'vo';
@@ -5302,9 +5408,9 @@ async function ouvreSommaire() {
   }
   const add = document.createElement('div');
   add.className = 'add'; add.textContent = '+ PAGE';
-  add.onclick = () => { s.classList.remove('on'); patch({ ajoute: true }); };
+  add.onclick = () => { fermeSommaire(); patch({ ajoute: true }); };
   g.appendChild(add);
-  s.onclick = (ev) => { if (ev.target === s) s.classList.remove('on'); };
+  s.onclick = (ev) => { if (ev.target === s) fermeSommaire(); };
 }
 
 /**
@@ -5572,6 +5678,9 @@ window.addEventListener('message', (e) => {
   if (m.pd === 'etat') etatTuteur(m.etat || '');
   if (m.pd === 'erreur') { etatTuteur(''); ajouteMsg('lui', m.message || 'echec'); }
   if (m.pd === 'carnet') faitCommande(m);
+  // On revient dans le carnet : WebKit a pu vider les canvas d'un cadre masque pendant
+  // qu'on lisait ses agents, et rien ne previent un document cache (voir `repeintTout`).
+  if (m.pd === 'repeint') repeintTout();
 });
 
 $('#pdf').addEventListener('change', (e) => {
@@ -5814,7 +5923,7 @@ $('#titre').onclick = () => ouvreBiblio();
 
 // la barre du haut du carnet porte le retour a la bibliotheque
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $('#somm').classList.contains('on')) { $('#somm').classList.remove('on'); return; }
+  if (e.key === 'Escape' && $('#somm').classList.contains('on')) { fermeSommaire(); return; }
   if (e.key === 'Escape' && CARNET) ouvreBiblio();
 });
 

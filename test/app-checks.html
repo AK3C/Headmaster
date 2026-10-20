@@ -35,8 +35,13 @@ const touche = (k) => document.body.dispatchEvent(
       !document.getElementById('code').hidden);
 
     const cadre = document.getElementById('codeFrame');
+    /* `?v=` PORTE LA SIGNATURE DE L'INTERFACE, plus un `Date.now()`. Un horodatage
+       interdisait tout cache par construction : chaque ouverture du carnet ou de la
+       console retelechargeait sa page entiere. La signature (`PD_V`) est posee par le
+       serveur a la place du jeton `__PD_STAMP__` — ce banc, qui sert la page BRUTE
+       depuis le disque, voit donc le jeton lui-meme, et c'est normal. */
     dis('... et le cadre recoit une adresse', String(cadre.getAttribute('src') || 'aucune'),
-      /^\/code\.html\?v=\d+/.test(cadre.getAttribute('src') || ''));
+      /^\/code\.html\?v=\w+$/.test(cadre.getAttribute('src') || ''));
 
     // l'iframe est servi par la meme origine : on peut regarder DEDANS, et c'est la
     // seule facon de savoir qu'il a vraiment charge plutot que d'etre reste noir

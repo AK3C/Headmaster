@@ -323,6 +323,58 @@ function chartPython() {
 }
 const CHART_PY = chartPython();
 
+/* ================================================= LA VERSION DU FLUX D'UN GRAPHE ===
+ * UN GRAPHE AFFICHE SUR 400 px NE DOIT PAS ARRIVER EN 2100x1280.
+ *
+ * Mesure du 20 octobre 2026 : les 53 images de l'historique courant pesent 311 Mo une
+ * fois DECODEES (la plus grosse du dossier, une capture de donjon, 41 Mo a elle seule) —
+ * et c'est de la memoire prise au meme process WebKit que le carnet. Quand le compte y
+ * est, WebKit lache ses tuiles : grands carres noirs, et l'encre du carnet qui
+ * disparait.
+ *
+ * `?flux=1` rend donc une version bornee en largeur ET EN AIRE : une capture tres haute
+ * (1640x6540) ne gagne rien a n'etre bornee qu'en largeur. Le plein format reste servi
+ * sans le parametre — c'est lui qu'ouvre le tap sur l'image.
+ *
+ * La vignette est gardee sur le disque, nommee avec le `mtime` de l'original : un graphe
+ * reecrit sous le meme nom rend donc une nouvelle vignette, sans qu'on ait rien a purger.
+ */
+const VIGNETTES_DIR = path.join(STATE_DIR, 'vignettes');
+const FLUX_LARGE = 1400;          // px de large, au plus
+const FLUX_AIRE = 2.2e6;          // px en tout, au plus (soit ~9 Mo decodes)
+const VIGNETTES = new Map();      // vignette -> le python en cours, s'il y en a un
+
+function vignetteFlux(src) {
+  let st;
+  try { st = fs.statSync(src); } catch { return Promise.resolve(null); }
+  const dst = path.join(VIGNETTES_DIR,
+    path.basename(src).replace(/\.png$/i, '') + '-' + Math.round(st.mtimeMs).toString(36) + '.png');
+  if (fs.existsSync(dst)) return Promise.resolve(dst);
+  if (VIGNETTES.has(dst)) return VIGNETTES.get(dst);
+  const py = [
+    'from PIL import Image',
+    'import sys',
+    's, d, L, A = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4])',
+    'im = Image.open(s)',
+    'w, h = im.size',
+    'k = min(1.0, L / w, (A / (w * h)) ** 0.5)',
+    'if k >= 0.999: sys.exit(3)',   // rien a gagner : on servira l'original
+    "im = im.convert('RGBA') if im.mode in ('P', 'LA') else im",
+    'im.resize((max(1, int(w * k)), max(1, int(h * k))), Image.LANCZOS).save(d, optimize=True)',
+  ].join('\n');
+  const promesse = new Promise((resolve) => {
+    try { fs.mkdirSync(VIGNETTES_DIR, { recursive: true }); } catch {}
+    const ps = spawn(CHART_PY, ['-c', py, src, dst, String(FLUX_LARGE), String(FLUX_AIRE)],
+      { stdio: 'ignore' });
+    const fini = () => { VIGNETTES.delete(dst); resolve(fs.existsSync(dst) ? dst : null); };
+    const minuteur = setTimeout(() => { try { ps.kill(); } catch {} }, 20000);
+    ps.on('error', () => { clearTimeout(minuteur); fini(); });
+    ps.on('close', () => { clearTimeout(minuteur); fini(); });
+  });
+  VIGNETTES.set(dst, promesse);
+  return promesse;
+}
+
 /** Le navigateur qui sait faire une capture, s'il y en a un. */
 function chromeBin() {
   const cands = [process.env.PD_CHROME,
@@ -4404,6 +4456,75 @@ function send(res, code, body, headers) {
   res.end(data);
 }
 
+/* ====================================================== LES PIECES STATIQUES ===
+ * COMPRESSEES, ET REVALIDEES AU LIEU D'ETRE RETELECHARGEES.
+ *
+ * Mesure du 20 octobre 2026 : ouvrir l'app telechargeait 5,7 Mo — `index.html` (512 ko),
+ * la console de l'arcade avec ses quatre fichiers de donjon (1 Mo), le fond d'ecran deux
+ * fois (1,4 Mo) et l'instantane des agents (2,1 Mo) — et les retelechargeait ENTIEREMENT
+ * a chaque ouverture : aucune reponse ne portait `etag` ni `content-encoding`, et les
+ * cadres etaient ouverts avec `?v=Date.now()`, ce qui interdit tout cache par
+ * construction. Sur un iPad en 4G c'est la moitie du temps de chargement, et chaque
+ * octet retelecharge est aussi un octet a decoder dans le meme process WebKit que le
+ * carnet — d'ou les carres noirs quand WebKit lache ses tuiles.
+ *
+ * `no-cache` n'est pas `no-store` : le navigateur GARDE la piece et demande seulement si
+ * elle a change. Tant que rien n'a bouge, la reponse est un `304` de zero octet.
+ *
+ * Le gzip est garde en memoire par signature : recompresser 512 ko a chaque ouverture
+ * couterait, sur les deux coeurs de ce VPS, plus que le reseau qu'on economise.
+ */
+const GZ_TEXTE = /^(?:text\/|application\/(?:javascript|json|manifest))/;
+const GZ_CACHE = new Map();      // fichier+signature -> gzip
+
+/**
+ * LA SIGNATURE DE L'INTERFACE SERVIE, posee dans les pages a la place de
+ * `?v=Date.now()`. Elle ne change que quand un fichier de `public/` change — et comme
+ * toute modification de `public/` relance le serveur (voir `watchSources`), la calculer
+ * au demarrage suffit.
+ */
+const PD_STAMP = (() => {
+  let n = 0;
+  try {
+    const d = path.join(SKILL_DIR, 'public');
+    for (const f of fs.readdirSync(d)) {
+      if (!/\.(?:html|js|css)$/.test(f)) continue;
+      const st = fs.statSync(path.join(d, f));
+      if (st.mtimeMs > n) n = st.mtimeMs;
+    }
+  } catch {}
+  return Math.round(n || Date.now()).toString(36);
+})();
+
+/**
+ * Un fichier servi avec son `etag` et son gzip. `remplace` : les quelques octets a
+ * reecrire au vol (la signature des cadres, dans `index.html`).
+ */
+function envoieStatique(req, res, file, type, remplace) {
+  let st;
+  try { st = fs.statSync(file); } catch { return send(res, 404, { error: 'piece absente' }); }
+  const sig = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+  const tetes = { 'content-type': type, etag: sig, 'cache-control': 'no-cache' };
+  if (String(req.headers['if-none-match'] || '').includes(sig)) {
+    res.writeHead(304, tetes);
+    return res.end();
+  }
+  let body = fs.readFileSync(file);
+  if (remplace) body = Buffer.from(String(body).split(remplace[0]).join(remplace[1]), 'utf8');
+  if (/gzip/.test(String(req.headers['accept-encoding'] || ''))
+      && body.length > 1400 && GZ_TEXTE.test(type)) {
+    const cle = file + sig;
+    let gz = GZ_CACHE.get(cle);
+    if (!gz) {
+      gz = require('zlib').gzipSync(body, { level: 6 });
+      if (GZ_CACHE.size > 12) GZ_CACHE.clear();   // le code a change : les vieux ne servent plus
+      GZ_CACHE.set(cle, gz);
+    }
+    return send(res, 200, gz, { ...tetes, 'content-encoding': 'gzip', vary: 'accept-encoding' });
+  }
+  return send(res, 200, body, tetes);
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -6530,66 +6651,92 @@ async function portsLocaux() {
   return { hote, ports };
 }
 
+/**
+ * UNE CONVERSATION VIVANTE : au travail, en attente d'un accord, ou touchee dans les
+ * quatre dernieres heures. C'est la meme regle que le pied de flux de l'app (`fresh`
+ * dans `index.html`) — ce que le serveur envoie et ce que l'app affiche doivent dire la
+ * meme chose, sinon on reconstruit du DOM pour des cartes masquees.
+ */
+const FRAIS_MS = 4 * 3600 * 1000;
+function estFrais(a) {
+  if (!a) return false;
+  if (a.status === 'busy' || a.awaiting || (a.queue && a.queue.length)) return true;
+  /* C'EST LA DERNIERE CONSIGNE QUI COMPTE, PAS LE DERNIER EVENEMENT. Mesure faite en
+   * ecrivant ceci : `restore()` pose un `status` « reprise apres redemarrage » dans
+   * CHAQUE flux au demarrage — donc, au dernier evenement, les 51 agents venaient d'etre
+   * touches et repassaient tous pour vivants. On remonte a rebours jusqu'a la premiere
+   * consigne, et on s'arrete des qu'on sort de la fenetre : les evenements sont
+   * chronologiques, une consigne plus ancienne ne peut plus rendre l'agent frais. */
+  const evs = a.events || [];
+  const limite = Date.now() - FRAIS_MS;
+  for (let i = evs.length - 1; i >= 0; i--) {
+    if (evs[i].kind === 'prompt') return true;
+    const t = Date.parse(evs[i].ts);
+    if (t && t < limite) return false;
+  }
+  return false;
+}
+
 async function handle(req, res, url) {
   const p = url.pathname;
 
   // --- statique ---
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'index.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'index.html'),
+      'text/html; charset=utf-8', ['__PD_STAMP__', PD_STAMP]);
   }
   // L'univers CARNET, charge dans un <iframe> par la page principale. Servi avant le
   // controle du token, comme les icones : un iframe n'a pas le token sous la main, et
   // la page qu'il contient ne fait rien d'autre que dessiner — tout ce qui touche au
   // disque passe par les routes /api, qui restent protegees.
   if (req.method === 'GET' && p === '/notes.html') {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'notes.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'notes.html'),
+      'text/html; charset=utf-8');
   }
   // L'univers CODE — « l'atelier ». Meme regime que le carnet, et pour les memes
   // raisons : un iframe n'a pas le token sous la main, et la page ne fait que dessiner.
   if (req.method === 'GET' && p === '/code.html') {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'code.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'code.html'),
+      'text/html; charset=utf-8');
   }
   // L'univers MISTRAL — Chat Mistral AI
   if (req.method === 'GET' && p === '/mistral.html') {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'mistral.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'mistral.html'),
+      'text/html; charset=utf-8');
   }
   // L'univers AGENDA — la semaine (cours Zeus + QCM Moodle). Meme regime que les
   // autres univers charges en iframe : servi avant le controle du token, et il ne
   // dessine rien qu'il n'ait pris sur /api/zeus et /api/qcm, qui restent protegees.
   if (req.method === 'GET' && p === '/agenda.html') {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'agenda.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'agenda.html'),
+      'text/html; charset=utf-8');
   }
   // L'univers HOME — l'accueil, juste le fond d'ecran en plein ecran. Meme regime
   // que les autres univers charges en iframe : servi avant le controle du token.
   if (req.method === 'GET' && p === '/home.html') {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'home.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'home.html'),
+      'text/html; charset=utf-8');
   }
   // Le fond d'ecran de l'accueil. Servi comme les icones, avant le controle du token.
   if (req.method === 'GET' && p === '/wallpaper.jpg') {
-    const img = path.join(SKILL_DIR, 'public', 'wallpaper.jpg');
-    if (fs.existsSync(img)) return send(res, 200, fs.readFileSync(img), { 'content-type': 'image/jpeg' });
-    return send(res, 404, { error: 'pas de fond d ecran' });
+    // 1600x1200, soit 7,3 Mo une fois decode, et il est demande DEUX fois (la page mere
+    // et `home.html`) : son `etag` est ce qui l'empeche de repartir a chaque ouverture.
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'wallpaper.jpg'), 'image/jpeg');
   }
   // L'ARC — le selecteur d'univers au pouce, partage par les trois pages. Servi avant
   // le controle du token comme les pages qui le chargent : il ne fait que dessiner, et
   // la bascule qu'il declenche reste dans le navigateur.
   if (req.method === 'GET' && p === '/apps.js') {
-    const js = fs.readFileSync(path.join(SKILL_DIR, 'public', 'apps.js'));
-    return send(res, 200, js, { 'content-type': 'text/javascript; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'apps.js'),
+      'text/javascript; charset=utf-8');
   }
   // L'univers ARCADE — les jeux DS. Page autonome (elle n'est pas chargee en iframe par
   // l'app : on l'ouvre a son adresse et on la pose sur l'ecran d'accueil), servie comme
   // les autres AVANT le controle du token : la page ne fait que dessiner, tout ce qui
   // touche au disque passe par les routes /api, qui restent protegees.
   if (req.method === 'GET' && (p === '/arcade.html' || p === '/arcade')) {
-    const html = fs.readFileSync(path.join(SKILL_DIR, 'public', 'arcade.html'));
-    return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8' });
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'arcade.html'),
+      'text/html; charset=utf-8');
   }
   /* LE BANC DU STYLET — une page a part, et c'est volontaire.
    *
@@ -7038,19 +7185,15 @@ async function handle(req, res, url) {
     const dossier = path.join(SKILL_DIR, 'public', 'jeu');
     const f = path.join(dossier, p.slice('/jeu/'.length));
     if (!f.startsWith(dossier + path.sep)) return send(res, 400, { error: 'chemin hors du dossier' });
-    if (!fs.existsSync(f)) return send(res, 404, { error: 'piece absente' });
-    return send(res, 200, fs.readFileSync(f), {
-      'content-type': JEU_TYPES[path.extname(f).toLowerCase()] || 'text/plain; charset=utf-8',
-      'cache-control': 'no-cache',
-    });
+    // Les quatre fichiers du donjon font 1 Mo a eux seuls, et la console se charge au
+    // demarrage de l'app : sans `etag` ni gzip, c'est 1 Mo a chaque ouverture.
+    return envoieStatique(req, res, f,
+      JEU_TYPES[path.extname(f).toLowerCase()] || 'text/plain; charset=utf-8');
   }
   // `/jeu/virages/` : l'adresse d'un jeu a son dossier, sans nommer sa page.
   if (req.method === 'GET' && /^\/jeu\/[a-z0-9-]+\/$/.test(p)) {
     const f = path.join(SKILL_DIR, 'public', 'jeu', p.slice('/jeu/'.length), 'index.html');
-    if (!fs.existsSync(f)) return send(res, 404, { error: 'jeu absent' });
-    return send(res, 200, fs.readFileSync(f), {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
-    });
+    return envoieStatique(req, res, f, 'text/html; charset=utf-8');
   }
   // Le manifeste veut son propre type MIME (`application/manifest+json`) : servi en
   // `application/json`, iOS le lit sans en tirer les icones et pose a la place la
@@ -7647,10 +7790,22 @@ async function handle(req, res, url) {
     // La profondeur est PAR AGENT, pas sur le tas melange : couper les 400 dernieres
     // lignes tous agents confondus donnait a chacun 400/n lignes — a six agents, on
     // remontait a peine un tour en arriere dans chaque conversation.
+    /* L'INSTANTANE NE PORTE QUE LES CONVERSATIONS VIVANTES.
+     *
+     * Mesure du 20 octobre 2026 : 2,12 Mo et 5 231 evenements pour 51 agents — dont DEUX
+     * avaient travaille dans les dernieres 24 heures. Tout le reste etait reconstruit en
+     * DOM a chaque connexion pour des cartes que l'app masque ensuite (`fresh`), et
+     * `connect()` est rappele a CHAQUE retour au premier plan : on payait donc plusieurs
+     * fois par jour, au moment precis ou WebKit manque de place.
+     *
+     * Les anciennes ne sont pas perdues : l'app va chercher celle qu'on ouvre
+     * (`/api/agents/:id/log`), et ne paie que la conversation regardee.
+     */
     const asked = Math.min(Number(url.searchParams.get('history') || 500), 2000);
+    const vivants = list.filter(estFrais);
     // garde-fou : un instantane part en un seul morceau, il ne doit pas peser une page
-    const per = Math.min(asked, Math.max(150, Math.floor(4000 / Math.max(1, list.length))));
-    const history = list
+    const per = Math.min(asked, Math.max(150, Math.floor(4000 / Math.max(1, vivants.length))));
+    const history = vivants
       .flatMap((a) => a.events.slice(-per))
       .sort((x, y) => (x.ts < y.ts ? -1 : x.ts > y.ts ? 1 : x.seq - y.seq));
     res.write(`event: snapshot\ndata: ${JSON.stringify(history)}\n\n`);
@@ -7670,7 +7825,11 @@ async function handle(req, res, url) {
     try { nom = decodeURIComponent(path.basename(p)); } catch { nom = path.basename(p); }
     const file = path.join(dir, nom);
     if (!fs.existsSync(file)) return send(res, 404, { error: 'introuvable' });
-    return send(res, 200, fs.readFileSync(file), { 'content-type': mimeOf(file) });
+    if (url.searchParams.get('flux') && /\.png$/i.test(nom)) {
+      const v = await vignetteFlux(file);
+      if (v) return envoieStatique(req, res, v, 'image/png');
+    }
+    return envoieStatique(req, res, file, mimeOf(file));
   }
 
   // La memoire du Mac, telle que la lit le Moniteur d'activite (touche `y`).

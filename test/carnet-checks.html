@@ -104,6 +104,47 @@ setTimeout(async()=>{
   ev('pointerup',r.left+220,r.top+80,'pen');
   dit('le stylet laisse un trait', PAGES[0].traits.length===1 && PAGES[0].traits[0].p.length>10,
     PAGES[0].traits.length+' trait, '+(PAGES[0].traits[0]||{p:[]}).p.length+' points');
+
+  /* LE SOMMAIRE REND SES VIGNETTES, ET N'EN PEINT QUE CE QU'ON REGARDE.
+   * Un canvas de 210x297 pese 0,25 Mo : un polycopie de 215 pages en allouait 54 Mo
+   * d'un coup, 161 Mo pour celui de 646 pages — et il se fermait en retirant une
+   * classe, or `display:none` epargne la peinture, PAS la memoire. Les vignettes
+   * restaient donc allouees pour le reste de la session, juste avant qu'on retourne
+   * zoomer dans une feuille. */
+  {
+    await ouvreSommaire();
+    await dors(300);
+    const vign = [...document.querySelectorAll('#sommG canvas')];
+    dit('le sommaire montre une vignette par page', vign.length === PAGES.length,
+      vign.length + ' vignette(s) pour ' + PAGES.length + ' page(s)');
+    dit('... celle qu on regarde est peinte', vign[0] && vign[0].width === 210,
+      vign[0] ? vign[0].width + 'x' + vign[0].height : 'aucune');
+    fermeSommaire();
+    dit('fermer le sommaire rend ses pixels',
+      document.querySelectorAll('#sommG canvas').length === 0
+      && !document.querySelector('#somm').classList.contains('on'),
+      document.querySelectorAll('#sommG canvas').length + ' canvas apres fermeture');
+  }
+
+  /* REPEINDRE CE QUE WEBKIT A REPRIS. Sous la pression memoire il vide le tampon d'un
+   * canvas sans rien dire : l'encre disparaissait, et les fonds revenaient en grands
+   * carres noirs, jusqu'au prochain changement de fenetre — seul moment ou quelque
+   * chose redemandait le dessin. */
+  {
+    const cv0 = PAGES[0].cv;
+    const large = cv0.width;
+    cv0.width = 0; cv0.height = 0;            // ce que fait WebKit, sans prevenir
+    PAGES[0].vue = null;
+    repeintTout();
+    await dors(200);
+    dit('un canvas vide par le navigateur est repeint', large > 0 && cv0.width === large,
+      large + ' px -> 0 -> ' + cv0.width + ' px');
+    cv0.width = 0; cv0.height = 0; PAGES[0].vue = null;
+    window.postMessage({ pd: 'repeint' }, '*');   // on revient dans le carnet
+    await dors(250);
+    dit('... et revenir dans le carnet le repeint aussi', cv0.width === large,
+      cv0.width + ' px');
+  }
   // LA PAUME QUI SE POSE AVANT LE STYLET : un contact large est refuse avant meme que
   // le defilement commence. Un bout de doigt, lui, passe.
   {

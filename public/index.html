@@ -2064,6 +2064,21 @@ if (qs.get('token')) {
   history.replaceState({}, '', location.pathname);
 }
 const auth = (p) => (TOKEN ? p + (p.includes('?') ? '&' : '?') + 'token=' + TOKEN : p);
+/**
+ * LA SIGNATURE DE L'INTERFACE SERVIE. Le serveur la pose a la place du jeton
+ * `__PD_STAMP__` (voir `envoieStatique`) ; elle ne change que quand un fichier de
+ * `public/` change.
+ *
+ * Les cadres etaient ouverts avec `?v=' + Date.now()`, ce qui interdit tout cache PAR
+ * CONSTRUCTION : chaque ouverture du carnet retelechargeait ses 268 ko, chaque ouverture
+ * de la console 1 Mo de donjon. Avec une signature stable, le navigateur garde la page
+ * et le serveur repond `304`. La raison d'origine du `?v=` tient toujours — une app
+ * posee sur l'ecran d'accueil garde volontiers une vieille page en memoire — et elle est
+ * mieux servie ainsi : la signature CHANGE des que le fichier change, donc la page
+ * perimee ne peut pas survivre, alors qu'un `Date.now()` ne distinguait rien.
+ */
+const PD_V = '__PD_STAMP__';
+
 const api = (p, opt) => fetch(auth(p), opt);
 const post = (p, body) => api(p, {
   method: 'POST', headers: { 'content-type': 'application/json' },
@@ -2631,6 +2646,8 @@ function renderPanes() {
   for (const [id, el] of FEEDS) if (!shown(id) && el.parentNode !== stash) stash.appendChild(el);
   applyFilter();
   restoreScrollSoon();
+  // un flux vide est une conversation endormie : on va la chercher, elle seule
+  for (const id of paneIds()) histoireDe(id);
 }
 
 /** Rend un agent actif sans toucher a la disposition. */
@@ -3350,6 +3367,77 @@ function memeQueLaPrecedente(box, texte) {
   return false;
 }
 
+/* ===================================== LES GRAPHES NE SE CHARGENT QU'A LEUR NIVEAU ===
+ * UNE IMAGE QU'ON N'A PAS ATTEINTE N'EST PAS TELECHARGEE, ET CELLE QU'ON A QUITTEE REND
+ * SES PIXELS.
+ *
+ * `loading="lazy"` ne suffisait pas : WebKit charge tres en avance et GARDE les pixels
+ * decodes de tout ce qu'il a vu. Un graphe de 2100x1280 pese 10 Mo une fois decode, une
+ * capture du donjon 41, et l'historique courant en porte 311 — pris au meme process que
+ * le carnet, puisque tous les univers y vivent. Quand le compte y est, WebKit lache ses
+ * tuiles de compositing : ce sont les GRANDS CARRES NOIRS, et l'encre du carnet qui
+ * disparait.
+ *
+ * Deux observateurs : l'un pose la `src` quand l'image approche, l'autre la RETIRE quand
+ * on l'a laissee loin derriere. La boite est alors gardee par son `aspect-ratio`, connu
+ * au premier chargement — sans lui, rendre une image ferait sauter la lecture. Rien n'est
+ * dessine dedans (voir le CSS de `.chart`) : une boite vide, pas un rectangle sombre.
+ */
+const IMG_CHARGE = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((es) => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      const im = e.target;
+      if (im.dataset.src && !im.getAttribute('src')) im.setAttribute('src', im.dataset.src);
+    }
+  }, { rootMargin: '300px' })
+  : null;
+const IMG_REND = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((es) => {
+    for (const e of es) {
+      const im = e.target;
+      // loin derriere, et sa place est connue : ses pixels ne servent plus a rien
+      if (!e.isIntersecting && im.getAttribute('src') && im.style.aspectRatio) {
+        im.removeAttribute('src');
+      }
+    }
+  }, { rootMargin: '1800px' })
+  : null;
+
+/** Une image du flux : endormie, et reveillee quand on arrive dessus. */
+function imgSomnole(img, url) {
+  img.dataset.src = url;
+  img.loading = 'lazy'; img.decoding = 'async';
+  if (IMG_CHARGE && IMG_REND) { IMG_CHARGE.observe(img); IMG_REND.observe(img); }
+  else img.setAttribute('src', url);     // pas d'observateur : on charge, comme avant
+}
+
+/* L'HISTORIQUE D'UNE CONVERSATION ENDORMIE, A LA DEMANDE.
+ *
+ * L'instantane ne porte plus que les conversations vivantes (voir `/api/stream`) : 2,12 Mo
+ * et 5 231 evenements pour 51 agents, dont deux avaient travaille dans la journee, et le
+ * tout reconstruit a CHAQUE retour au premier plan. Celle qu'on ouvre et dont le flux est
+ * vide, on va la chercher — une seule fois, et elle seule.
+ */
+const HIST_LUE = new Set();
+let SNAP_VU = false;
+async function histoireDe(id) {
+  if (!id || HIST_LUE.has(id) || !SNAP_VU) return;
+  const box = feedOf(id);
+  if (box.children.length) return;       // deja remplie par l'instantane
+  HIST_LUE.add(id);
+  try {
+    const r = await api('/api/agents/' + id + '/log?n=400').then((x) => x.json());
+    const evs = (r && r.events) || [];
+    if (!evs.length) return;
+    const avant = LIVE;
+    LIVE = false;                        // c'est un rejeu : rien ne doit s'ouvrir a droite
+    for (const ev of evs) addEvent(ev);
+    LIVE = avant;
+    if (shown(id)) poseScroll(box, box.scrollHeight);
+  } catch {}
+}
+
 function addEvent(ev) {
   const key = ev.agent + '#' + ev.seq;
   if (SEEN.has(key)) return;
@@ -3427,10 +3515,17 @@ function addEvent(ev) {
       // (des rectangles NOIRS) et les redessinait (le clignotement). `lazy` laisse dormir
       // celles qui sont hors de l'ecran — dont toutes celles des agents qu'on ne regarde
       // pas, leur bloc de flux etant hors cadre — et `async` sort le decodage du rendu.
-      img.loading = 'lazy'; img.decoding = 'async';
       // arrivee : si on lisait le bas du flux, on y recolle — elle vient de pousser le texte
-      img.onload = () => { if (atBottomOf(ev.agent)) restoreScrollSoon(ev.agent); };
-      img.src = url;   // le src EN DERNIER : pose avant `loading`, le chargement part quand meme
+      img.onload = () => {
+        // sa boite, gardee pour quand on rendra ses pixels (voir `imgSomnole`)
+        if (img.naturalWidth && img.naturalHeight) {
+          img.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
+        }
+        if (atBottomOf(ev.agent)) restoreScrollSoon(ev.agent);
+      };
+      // LA VERSION DU FLUX, pas le plein format : 10 Mo decodes pour 400 px a l'ecran,
+      // c'est ce qui remplit la memoire de l'iPad. Le tap ouvre l'original (`a.href`).
+      imgSomnole(img, url + (url.includes('?') ? '&' : '?') + 'flux=1');
       // Un graphe efface ne doit pas laisser une image cassee dans le flux.
       img.onerror = () => {
         const gone = document.createElement('div');
@@ -3843,13 +3938,22 @@ function connect() {
   // on retrouve exactement le meme historique.
   es.addEventListener('snapshot', (e) => {
     LIVE = false;   // le rejeu passe par les memes evenements que le direct
-    for (const el of FEEDS.values()) el.innerHTML = '';
-    SEEN.clear();
+    const snap = JSON.parse(e.data);
+    /* ON NE VIDE QUE LES CONVERSATIONS QUE L'INSTANTANE RAPPORTE. Il ne porte plus que
+     * les vivantes : vider TOUS les flux effacerait celles qu'on est alle chercher a la
+     * main (`histoireDe`), et il faudrait les redemander a chaque reconnexion — c'est-a-
+     * dire a chaque retour dans l'app. */
+    const dedans = new Set(snap.map((ev) => ev.agent));
+    for (const [id, el] of FEEDS) if (dedans.has(id)) el.innerHTML = '';
+    for (const k of [...SEEN]) if (dedans.has(k.slice(0, k.indexOf('#')))) SEEN.delete(k);
+    for (const id of dedans) HIST_LUE.delete(id);
     PENDING.clear();   // la file se reconstruit des evenements relus
-    for (const ev of JSON.parse(e.data)) addEvent(ev);
+    for (const ev of snap) addEvent(ev);
     LIVE = true;
+    SNAP_VU = true;
     renderWeb();
     renderPanes();   // un agent apparu entre-temps doit rejoindre la grille
+    for (const id of paneIds()) histoireDe(id);
   });
   es.addEventListener('event', (e) => addEvent(JSON.parse(e.data)));
   es.addEventListener('shell', (e) => termEvent(JSON.parse(e.data)));
@@ -8260,7 +8364,7 @@ function showNotes(on) {
     // `?v=` : l'app est servie sans cache, mais un iframe garde volontiers sa page en
     // memoire. Sans ce marqueur, une version ancienne du carnet pouvait tourner derriere
     // un serveur neuf — et ses boutons appelaient des routes qui n'existaient pas encore.
-    if (f) f.src = '/notes.html?v=' + Date.now();
+    if (f) f.src = '/notes.html?v=' + PD_V;
     NOTES_CHARGE = true;
   }
   box.hidden = !on;
@@ -8277,6 +8381,11 @@ function showNotes(on) {
   if (on && AGENDA_ON) showAgenda(false);
   // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
   if (on) montreFond();
+  // ON REVIENT DANS LE CARNET : il lui faut un redessin. Son cadre a passe des minutes
+  // en `display:none` pendant qu'on lisait les agents, et WebKit vide les canvas d'un
+  // document cache sans que rien ne l'en previenne — d'ou les pages qui revenaient
+  // noires, ou sans leur encre, tant qu'on n'avait pas zoome.
+  if (on) versCarnet({ pd: 'repeint' });
   majFocusNotes();
 }
 
@@ -8340,7 +8449,7 @@ function showHome(on) {
   if (!box) return;
   if (on && !HOME_CHARGE) {
     const f = $('#homeFrame');
-    if (f) f.src = '/home.html?v=' + Date.now();
+    if (f) f.src = '/home.html?v=' + PD_V;
     HOME_CHARGE = true;
   }
   HOME_ON = !!on;
@@ -8378,7 +8487,7 @@ function montreFond() {
   if (box.hidden === false) return;
   if (!HOME_CHARGE) {
     const f = $('#homeFrame');
-    if (f) f.src = '/home.html?v=' + Date.now();
+    if (f) f.src = '/home.html?v=' + PD_V;
     HOME_CHARGE = true;
   }
   box.hidden = false;
@@ -8799,7 +8908,7 @@ function showCode(on) {
       // toutes les touches restaient a l'app — ce qui se voyait surtout au retour d'un
       // rechargement, l'atelier s'ouvrant alors tout seul.
       f.onload = () => { if (CODE_ON) majFocusCode(); };
-      f.src = '/code.html?v=' + Date.now();
+      f.src = '/code.html?v=' + PD_V;
     }
     CODE_CHARGE = true;
   }
@@ -9541,7 +9650,7 @@ function arcCharge() {
   const f = $('#arcadeFrame');
   if (!f || ARCADE_CHARGEE) return;
   ARCADE_CHARGEE = true;
-  f.src = '/arcade.html?v=' + Date.now();
+  f.src = '/arcade.html?v=' + PD_V;
 }
 
 /** Vider le cadre pour de bon. Declaree, donc atteignable depuis le banc : c'est par
@@ -9768,10 +9877,17 @@ function dansArcade(n) {
   ARCADE_MIN = !!sauve.min;
   ARCADE_ON = sauve.ouvert !== false;
 
-  // OUVERTE, la page est chargee TOUT DE SUITE : la console est censee etre la, pas
-  // apparaitre au premier clic. Le coeur melonDS, lui, n'est telecharge qu'au lancement
-  // d'un jeu. FERMEE, rien n'est charge du tout — c'est tout l'interet du bouton, et
-  // l'etat se retient : fermee hier, elle ne repart pas ce matin.
+  /* OUVERTE, la page est chargee TOUT DE SUITE : la console est censee etre la, pas
+   * apparaitre au premier clic. Le coeur melonDS, lui, n'est telecharge qu'au lancement
+   * d'un jeu. FERMEE, rien n'est charge du tout — c'est tout l'interet du bouton, et
+   * l'etat se retient : fermee hier, elle ne repart pas ce matin.
+   *
+   * Ses 1 Mo de donjon ne sont plus un prix a payer a chaque ouverture : ils portent
+   * maintenant un `etag` et une signature stable (voir `PD_V`), donc le navigateur les
+   * garde et le serveur repond `304`. Le differer d'une demi-seconde a ete essaye le
+   * 20 octobre 2026 et REMIS : la console refermee pendant ce delai se rechargeait
+   * toute seule derriere, et le banc (`test/layout.js`, controles 36 a 38 et 90) tient
+   * justement a ce qu'elle soit la des le depart. */
   if (ARCADE_ON) arcCharge();
   // ouverte au chargement : le crayon appartient deja au jeu
   arcGarde(ARCADE_ON && !ARCADE_MIN);
@@ -10101,7 +10217,7 @@ function showAgenda(on) {
     // `?v=` comme les autres cadres : l'app est servie sans cache, mais un iframe garde
     // volontiers sa page en memoire — et ses `fetch` appelleraient alors des routes
     // qui n'existent plus.
-    if (f) f.src = '/agenda.html?v=' + Date.now();
+    if (f) f.src = '/agenda.html?v=' + PD_V;
     AGENDA_CHARGE = true;
   }
   AGENDA_ON = !!on;
