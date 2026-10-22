@@ -3164,6 +3164,31 @@ setTimeout(() => {
   console.log('79e. plus grande que l ecran, elle y rentre quand meme :',
     'w=' + b5.w + ' h=' + b5.h + ' bas=' + (b5.y + b5.h),
     b5.w <= W && b5.y + b5.h <= H ? 'OK' : 'KO');
+
+  /* ARRIVER SUR UNE APP LA REPOSE (22 octobre 2026). `fenetrePose` BORNE a l'ecran du
+     moment sans toucher a la place rangee : une seule pose faite sur un ecran etroit —
+     la largeur intermediaire qu'iOS annonce en tournant la tablette — laissait donc la
+     fenetre collee a gauche pour le reste de la session, et le premier pixel de
+     glissement la rendait d'un coup. C'est le symptome rapporte par Antoine, et il ne
+     pouvait pas se corriger seul : aucune porte d'univers ne reposait sa fenetre. */
+  const large = ctx.window.innerWidth, haut = ctx.window.innerHeight;
+  const vu = (id) => {
+    const n = ctx.document.querySelector('#' + id);
+    return n && n.style ? String(n.style.width || '') : '';
+  };
+  ctx.window.innerWidth = 600; ctx.window.innerHeight = 900;
+  ctx.showNotes(true);
+  const etroit = vu('notes');
+  console.log('79f. arrive sur une app, sa fenetre est posee a l ecran du moment :',
+    'w=' + etroit, etroit === '588px' ? 'OK' : 'KO');
+  ctx.showNotes(false);
+  ctx.window.innerWidth = 1280;
+  ctx.showNotes(true);
+  const rendu = vu('notes');
+  console.log('79g. ... et l ecran a change pendant qu elle dormait : elle le reprend :',
+    'w=' + rendu, rendu === '1254px' ? 'OK' : 'KO');
+  ctx.showNotes(false);
+  ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
 }, 9400);
 
 /* ====================================================================== 80 ===
