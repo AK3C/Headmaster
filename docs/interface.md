@@ -123,6 +123,25 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `majInertHome()` le rend **inerte** tant qu'il n'est qu'un decor, comme l'atelier
   ferme. `pointer-events:none` ne suffit pas : il arrete les doigts, pas le focus.
 
+- **UNE APP COUVERTE NE PEINT PLUS RIEN, ET CA NE SE VERIFIE PAS PAR UNE LISTE**
+  (22 octobre 2026). `#v2.univ` masque les colonnes de l'app agents **nommement**, par
+  leur id, en CSS. Chaque enfant ajoute a `#v2` depuis est donc reparu par-dessus l'app
+  qu'on regarde, et il a fallu le voir a l'oeil : la barre de titre et la poignee le
+  18 octobre, puis **`#agentsCol`** — la colonne des agents, fond opaque et bordure a
+  droite — le 22 : « l'appli agent s'affiche en partie derriere l'app active ». Trois
+  ajouts a la liste, et le troisieme n'etait pas visible : le **clavier de l'app**
+  (`#clav`, pose en absolu, donc hors de la liste des colonnes) restait affiche en bas du
+  carnet quand on l'avait deplie, et les **huit `.bord`** — les bandes de
+  redimensionnement posees par `rendFenetre` — ne peignent rien mais **avalaient le
+  doigt** au ras des bords de l'app qu'on regarde : tirer la bordure du carnet retaillait
+  la fenetre des agents, invisible, dessous. `visibility:hidden` leur retire aussi le
+  doigt. Deux details de specificite : `#v2.univ.clav #clav` doit venir **apres**
+  `#v2.clav #clav` (meme poids, c'est la derniere qui tranche), et le bandeau des espaces
+  (`#wsscrim`, `#wsrail`) reste **exclu** — `tab` doit pouvoir l'ouvrir depuis le carnet.
+  Le controle 49 de `layout-checks.html` **parcourt** les enfants de `#v2` au lieu de les
+  nommer : c'est lui qui a trouve les `.bord`, et c'est la seule forme qui couvre
+  l'enfant qu'on ajoutera demain.
+
 - **ARRIVER SUR UNE APP LA REPOSE, ET REVEILLE SON CADRE** (`fenetreMontre`,
   22 octobre 2026). Antoine : « souvent, l'app sur laquelle j'arrive par l'arc ne prend
   que la partie gauche de l'ecran, mais des que je la bouge d'un pixel elle reprend sa
