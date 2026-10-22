@@ -1,0 +1,92 @@
+<!doctype html><meta charset="utf-8"><title>V4</title>
+<link rel="stylesheet" href="s.css">
+<style>
+.col{width:304px;flex:0 0 auto;background:#0b1017;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.colh{padding:11px 12px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:baseline}
+.colh div{font-size:9.5px;letter-spacing:.18em;color:#5b6b80}
+.colh div b{display:block;font-size:16px;letter-spacing:0;color:#e6ecf5;font-weight:600;margin-top:2px}
+.colh div b.w{color:var(--busy)}.colh div b.g{color:var(--ok)}
+.gh{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.18em;color:#8b9bb0;padding:11px 12px 5px}
+.gh i{width:8px;height:8px;border-radius:2px;display:block}
+.gh .n{margin-left:auto;color:#3e4a5c;letter-spacing:.06em}
+.ag{padding:8px 12px 9px;position:relative;border-left:2px solid transparent}
+.ag.on{background:#121b29;border-left-color:#4f8be3}
+.ag.hot{background:#1b1507;border-left-color:#f2c94c}
+.ag .nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+.ag .nm .d{width:7px;height:7px;border-radius:50%;background:#2e3a4b}
+.ag.busy .nm .d{background:var(--busy)}.ag.free .nm .d{background:var(--ok)}.ag.hot .nm .d{background:var(--busy)}
+.ag .nm .co{margin-left:auto;font-size:10.5px;color:#55657a;font-weight:400}
+.ag .live{display:flex;gap:7px;align-items:center;margin-top:3px;font-size:11px;color:#8294aa;
+ font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden}
+.ag .live em{font-style:normal;color:var(--acc)}
+.ag.hot .live{color:#e3c477}
+.ag .live s{text-decoration:none;margin-left:auto;color:#4b5a6e}
+.ag .bar{height:2px;background:#141c28;border-radius:2px;margin-top:7px;overflow:hidden}
+.ag .bar i{display:block;height:2px;background:var(--busy)}
+.ag.free .live{color:#55657a}
+.wbtn{display:flex;gap:5px;margin-top:7px}
+.wbtn s{text-decoration:none;flex:1;text-align:center;padding:5px;border-radius:6px;font-size:10px;letter-spacing:.1em;
+ background:#1e2a1c;color:var(--ok);border:1px solid #2f4a2c}
+.wbtn s.n{background:#2a1a1a;color:#e98078;border-color:#4a2a28}
+.vide{padding:6px 12px 8px;color:#45536७;font-size:11px;display:flex}
+.vide b{margin-left:auto;color:#6d7f96}
+.foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px;color:#5b6b80;font-size:11.5px;display:flex}
+.foot span{margin-left:auto}
+</style>
+<div class="win">
+ <div class="tt"><i></i><i></i><i></i><b>AGENTS</b><span>&mdash; veille : tous les agents en direct</span></div>
+ <div class="body">
+  <div class="col">
+   <div class="colh"><div>AGENTS<b>8</b></div><div>AU TRAVAIL<b class="w">3</b></div><div>ACCORD<b class="w">1</b></div><div>AUJOURD'HUI<b class="g">2,14&nbsp;$</b></div></div>
+   <div style="flex:1;overflow:hidden">
+    <div class="gh"><i style="background:#e0574f"></i>PD-CLOUD<span class="n">4</span></div>
+    <div class="ag on busy"><div class="nm"><span class="d"></span>Lucario<span class="co">0,42&nbsp;$</span></div><div class="live"><em>modifie</em> index.html<s>1m04</s></div><div class="bar"><i style="width:62%"></i></div></div><div class="ag hot"><div class="nm"><span class="d"></span>Gengar<span class="co">1,07&nbsp;$</span></div><div class="live">git push headmaster main</div><div class="wbtn"><s>AUTORISER</s><s class="n">REFUSER</s></div></div><div class="ag free"><div class="nm"><span class="d"></span>Rayquaza<span class="co">0,08&nbsp;$</span></div><div class="live">rien depuis 14 min</div></div><div class="ag "><div class="nm"><span class="d"></span>Dracaufeu<span class="co">&mdash;</span></div><div class="live">arrete</div></div>
+    <div class="gh"><i style="background:#5aa7e0"></i>ASSET_01<span class="n">2</span></div>
+    <div class="ag busy"><div class="nm"><span class="d"></span>Scizor<span class="co">0,18&nbsp;$</span></div><div class="live"><em>lance</em> pytest -q<s>22 s</s></div><div class="bar"><i style="width:31%"></i></div></div><div class="ag busy"><div class="nm"><span class="d"></span>Heracross<span class="co">0,91&nbsp;$</span></div><div class="live"><em>ecrit</em> rapport.md<s>2 en file</s></div><div class="bar"><i style="width:88%"></i></div></div>
+    <div class="gh"><i style="background:#7bc96f"></i>NOTES<span class="n">1</span></div>
+    <div class="ag free"><div class="nm"><span class="d"></span>Mewtwo<span class="co">0,03&nbsp;$</span></div><div class="live">rien depuis 2 h</div></div>
+    <div class="gh"><i style="background:#e8b64c"></i>MOTO<span class="n">0</span></div>
+    <div class="vide">aucun agent <b>+</b></div>
+   </div>
+   <div class="foot">+&nbsp; nouvel agent <span>&#9638; projets</span></div>
+  </div>
+
+ <div class="main">
+  <div class="ah"><span class="pj"></span><h2>bandeau workspaces</h2><span class="f">Lucario &middot; ~/pd-cloud</span>
+   <div class="r"><span>tour <b>12</b></span><span><b>1m04</b></span><span><b>0,42&nbsp;$</b></span></div>
+   <div class="tools"><s>&#9638;</s><s>&#128276;</s><s>&#9002;_</s><s>&#127760;</s></div></div>
+  <div class="feed">
+   <div class="row moi"><div class="tm">12:04</div><div class="rail"><i></i></div><div class="bx">
+     <div class="bubble"><div class="who">MOI</div>reprends le bandeau des workspaces : les fleches sautent un cran quand un projet est vide<div class="pg"><i></i></div></div></div></div>
+   <div class="row"><div class="tm">12:04</div><div class="rail"><i></i></div><div class="bx">
+     <div class="steps">
+      <div class="sh"><b>7 etapes</b><span>4 fichiers &middot; 2 bancs</span><span class="t">48 s</span></div>
+      <div class="sl"><span class="v">cherche</span><span class="g">wsBarMove &mdash; public/index.html</span><span class="k">3</span></div>
+      <div class="sl"><span class="v">lit</span><span class="g">public/index.html &middot; 8412-8470</span><span class="k">&#10003;</span></div>
+      <div class="sl"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">+14 &#8722;6</span></div>
+      <div class="sl bad"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">&#10007; code 1</span></div>
+      <div class="sl"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">+2 &#8722;2</span></div>
+      <div class="sl"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">41 &#10003;</span></div>
+     </div></div></div>
+   <div class="row rep"><div class="tm">12:05</div><div class="rail"><i></i></div><div class="bx">
+     <div class="bubble"><div class="who">LUCARIO</div>Les fleches ne sautent plus : <code style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#8fc0f0">wsBarMove</code> avance d'un cran et ne saute un projet vide que si l'on vient d'en traverser un. Les deux bancs passent.</div></div></div>
+   <div class="end">tour fini &middot; 1m04 &middot; 0,042&nbsp;$</div>
+  </div>
+  <div class="cmp"><s>&#9679;</s><div class="fld">Consigne a Lucario&hellip;</div><s>&#127908;</s><s class="go">&#8593;</s></div>
+ </div>
+ </div>
+</div>
+<div class="ph">
+ <div class="colh" style="padding:16px 14px 11px"><div>AGENTS<b>8</b></div><div>TRAVAIL<b class="w">3</b></div><div>ACCORD<b class="w">1</b></div><div>AUJ.<b class="g">2,14&nbsp;$</b></div></div>
+ <div style="flex:1;overflow:hidden">
+  <div class="gh"><i style="background:#e0574f"></i>PD-CLOUD<span class="n">4</span></div>
+  <div class="ag on busy"><div class="nm"><span class="d"></span>Lucario<span class="co">0,42&nbsp;$</span></div><div class="live"><em>modifie</em> index.html<s>1m04</s></div><div class="bar"><i style="width:62%"></i></div></div><div class="ag hot"><div class="nm"><span class="d"></span>Gengar<span class="co">1,07&nbsp;$</span></div><div class="live">git push headmaster main</div><div class="wbtn"><s>AUTORISER</s><s class="n">REFUSER</s></div></div><div class="ag free"><div class="nm"><span class="d"></span>Rayquaza<span class="co">0,08&nbsp;$</span></div><div class="live">rien depuis 14 min</div></div><div class="ag "><div class="nm"><span class="d"></span>Dracaufeu<span class="co">&mdash;</span></div><div class="live">arrete</div></div>
+  <div class="gh"><i style="background:#5aa7e0"></i>ASSET_01<span class="n">2</span></div>
+  <div class="ag busy"><div class="nm"><span class="d"></span>Scizor<span class="co">0,18&nbsp;$</span></div><div class="live"><em>lance</em> pytest -q<s>22 s</s></div><div class="bar"><i style="width:31%"></i></div></div><div class="ag busy"><div class="nm"><span class="d"></span>Heracross<span class="co">0,91&nbsp;$</span></div><div class="live"><em>ecrit</em> rapport.md<s>2 en file</s></div><div class="bar"><i style="width:88%"></i></div></div>
+  <div class="gh"><i style="background:#7bc96f"></i>NOTES<span class="n">1</span></div>
+  <div class="ag free"><div class="nm"><span class="d"></span>Mewtwo<span class="co">0,03&nbsp;$</span></div><div class="live">rien depuis 2 h</div></div>
+  <div class="gh"><i style="background:#e8b64c"></i>MOTO<span class="n">0</span></div>
+  <div class="vide">aucun agent <b>+</b></div>
+ </div>
+ <div class="cmp"><s>&#9679;</s><div class="fld">Consigne a Lucario&hellip;</div><s class="go">&#8593;</s></div>
+</div>

@@ -1,0 +1,156 @@
+<!doctype html><meta charset="utf-8"><title>A</title>
+<style>
+:root{--bg:#05070a;--pan:#080c11;--line:#17202c;--txt:#c9d4e1;--dim:#5d6b7e;
+ --ok:#7ee787;--busy:#ffa657;--tool:#79c0ff;--moi:#d2a8ff;--err:#ff7b72;--mine:#f0883e}
+*{box-sizing:border-box;margin:0}
+body{background:#0a0a0c;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--txt);
+ padding:30px;display:flex;gap:30px;align-items:flex-start}
+.win{width:1000px;height:860px;background:var(--bg);border:1px solid #1e2835;border-radius:4px;
+ display:flex;flex-direction:column;overflow:hidden}
+.tt{height:26px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 10px;
+ background:#0b0f15;border-bottom:1px solid var(--line);font-size:10px;letter-spacing:.18em;color:var(--dim)}
+.tt b{color:#8b9bb0;font-weight:600}
+.dots{display:flex;gap:5px}.dots i{width:8px;height:8px;border-radius:0;background:#232e3c;display:block}
+.body{flex:1;display:flex;min-height:0}
+/* colonne agents */
+.col{width:216px;flex:0 0 auto;border-right:1px solid var(--line);background:var(--pan);
+ display:flex;flex-direction:column;min-height:0}
+.ws{padding:8px 10px;border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);
+ display:flex;align-items:center;gap:6px}
+.ws em{font-style:normal;color:#9fb0c4;letter-spacing:.08em}
+.ws .d{width:6px;height:6px;background:var(--ok);display:inline-block}
+.ags{flex:1;overflow:hidden;padding:4px 0}
+.ag{padding:7px 10px 6px;border-left:2px solid transparent;position:relative}
+.ag.on{background:#0e1620;border-left-color:var(--tool)}
+.ag .n{display:flex;justify-content:space-between;font-size:12px;color:#aebdce}
+.ag.on .n{color:#e6eef8}
+.ag .n b{font-weight:600}
+.ag .s{font-size:10px;color:var(--dim);letter-spacing:.06em;margin-top:2px}
+.ag.busy .s{color:var(--busy)}.ag.wait .s{color:var(--err)}.ag.free .s{color:#4f7f55}
+.ag .bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:#10161f}
+.ag .bar i{display:block;height:2px;background:var(--busy)}
+.ag .pr{color:#3f4b5c}
+.add{padding:7px 10px;color:#3f4b5c;border-top:1px solid var(--line);margin-top:auto;font-size:11px}
+/* flux */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.head{padding:7px 12px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:baseline;
+ font-size:11px;color:var(--dim);background:#070b10}
+.head b{color:#e6eef8;font-size:13px;letter-spacing:.06em}
+.head .sp{margin-left:auto}
+.ask{margin:8px 12px 0;border:1px solid #5a3a1a;background:#1a1105;padding:7px 10px;font-size:12px;
+ display:flex;align-items:center;gap:10px}
+.ask .t{color:var(--busy)}
+.ask .c{color:#e6eef8}
+.ask .b{margin-left:auto;display:flex;gap:6px}
+.ask .b s{text-decoration:none;border:1px solid #2b3848;padding:2px 9px;font-size:10px;letter-spacing:.1em;color:#9fb0c4}
+.ask .b s.y{border-color:#2e5c33;color:var(--ok)}
+.feed{flex:1;padding:10px 12px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.ln{display:flex;gap:10px}
+.ln .h{color:#2f3a49;flex:0 0 auto}
+.moi{border-left:2px solid var(--moi);padding:4px 0 5px 9px;margin:8px 0 6px -11px;position:relative}
+.moi .w{color:var(--moi);font-size:10px;letter-spacing:.12em}
+.moi .x{color:#dfe8f3}
+.moi .pg{height:2px;background:#1b1426;margin-top:6px}.moi .pg i{display:block;height:2px;width:62%;background:var(--moi);opacity:.75}
+.st{display:flex;gap:9px;color:#8fa3b8;padding:1px 0}
+.st .v{color:var(--tool);width:62px;flex:0 0 auto}
+.st .g{color:#67798e;flex:1;overflow:hidden;white-space:nowrap}
+.st .k{color:#3d6b45}
+.st.bad .k{color:var(--err)}
+.rep{border-left:2px solid var(--mine);padding:5px 0 6px 9px;margin:10px 0 0 -11px}
+.rep .w{color:var(--mine);font-size:10px;letter-spacing:.12em}
+.rep .x{color:#dde6f1;max-width:74ch}
+.fin{color:#2f3a49;font-size:11px;margin-top:8px}
+.cmp{flex:0 0 auto;border-top:1px solid var(--line);background:#070b10;padding:9px 12px;display:flex;gap:9px;align-items:center}
+.cmp .p{color:var(--ok)}
+.cmp .f{flex:1;color:#3f4b5c}
+.cmp s{text-decoration:none;border:1px solid #1e2835;width:26px;height:22px;display:flex;align-items:center;justify-content:center;color:#55657a;font-size:11px}
+/* telephone */
+.ph{width:390px;height:844px;background:var(--bg);border:9px solid #16181c;border-radius:36px;overflow:hidden;
+ display:flex;flex-direction:column;flex:0 0 auto}
+.ph .ws{padding:14px 12px 8px}
+.ph .chips{display:flex;gap:6px;padding:0 10px 8px;border-bottom:1px solid var(--line);overflow:hidden}
+.ph .chip{border:1px solid #1e2835;padding:4px 8px;font-size:10px;color:#7e8ea2;white-space:nowrap}
+.ph .chip.on{border-color:var(--tool);color:#dfe8f3;background:#0e1620}
+.ph .chip.ask{border-color:#5a3a1a;color:var(--busy)}
+.ph .feed{gap:1px;font-size:12px}
+.lab{position:absolute;top:8px;font-size:10px;letter-spacing:.3em;color:#49546a}
+
+.gl{padding:6px 10px 2px;font-size:10px;letter-spacing:.2em;color:#4a5a6e;display:flex;gap:7px;align-items:center;
+ border-top:1px solid #0f1620;margin-top:4px}
+.gl:first-child{border-top:none;margin-top:0}
+.gl b{color:#8b9bb0;font-weight:600;letter-spacing:.14em}
+.gl .n{margin-left:auto;color:#2f3a49}
+.gl .w{color:#ffa657;letter-spacing:0}
+.gl .sq{width:7px;height:7px;display:block}
+.col{width:244px}
+.ag .n b{letter-spacing:.06em}
+.vide{padding:5px 10px 6px;color:#2f3a49;font-size:11px}
+</style>
+<div class="win">
+ <div class="tt"><span class="dots"><i></i><i></i><i></i></span><b>AGENTS</b><span>— console, tous les projets</span></div>
+ <div class="body">
+  <div class="col">
+   <div class="ws"><span class="d"></span><em>TOUS LES AGENTS</em><span style="margin-left:auto;color:#3f4b5c">8</span></div>
+   <div class="ags">
+    <div class="gl"><span class="sq" style="background:#e0574f"></span><b>PD-CLOUD</b><span class="w">&#9650;1</span><span class="n">4</span></div>
+    <div class="ag on busy"><div class="n"><b>LUCARIO</b><span>0.42$</span></div><div class="s">au travail &middot; tour 12 &middot; 1m04</div><div class="bar"><i style="width:62%"></i></div></div>
+    <div class="ag wait"><div class="n"><b>GENGAR</b><span>1.07$</span></div><div class="s">accord ? git push</div></div>
+    <div class="ag free"><div class="n"><b>RAYQUAZA</b><span>0.08$</span></div><div class="s">disponible &middot; tour 3</div></div>
+    <div class="ag"><div class="n"><b>DRACAUFEU</b><span class="pr">&mdash;</span></div><div class="s">arrete</div></div>
+    <div class="gl"><span class="sq" style="background:#5aa7e0"></span><b>ASSET_01</b><span class="n">2</span></div>
+    <div class="ag busy"><div class="n"><b>SCIZOR</b><span>0.18$</span></div><div class="s">au travail &middot; tour 4</div><div class="bar"><i style="width:31%"></i></div></div>
+    <div class="ag busy"><div class="n"><b>HERACROSS</b><span>0.91$</span></div><div class="s">2 en file &middot; tour 9</div><div class="bar"><i style="width:88%"></i></div></div>
+    <div class="gl"><span class="sq" style="background:#7bc96f"></span><b>NOTES</b><span class="n">1</span></div>
+    <div class="ag free"><div class="n"><b>MEWTWO</b><span>0.03$</span></div><div class="s">disponible</div></div>
+    <div class="gl"><span class="sq" style="background:#e8b64c"></span><b>MOTO</b><span class="n">0</span></div>
+    <div class="vide">aucun agent &nbsp;&nbsp;+</div>
+   </div>
+   <div class="add">+ nouvel agent &nbsp;&middot;&nbsp; &#9638; projets</div>
+  </div>
+  <div class="main">
+   <div class="head"><b>bandeau workspaces</b><span>lucario</span><span>~/pd-cloud</span><span class="sp">tour 12</span><span>1m04</span><span>0.42$</span></div>
+   <div class="ask"><span class="t">▲ accord</span><span class="c">git push headmaster main</span><span style="color:#5d6b7e">gengar</span><span class="b"><s class="y">[O] OUI</s><s>[N] NON</s></span></div>
+   <div class="feed">
+    <div class="moi"><div class="w">MOI · 12:04</div><div class="x">reprends le bandeau des workspaces : les fleches sautent un cran quand un projet est vide</div><div class="pg"><i></i></div></div>
+    <div class="st"><span class="v">cherche</span><span class="g">wsBarMove — public/index.html</span><span class="k">✓ 3</span></div>
+    <div class="st"><span class="v">lit</span><span class="g">public/index.html · 8412-8470</span><span class="k">✓</span></div>
+    <div class="st"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">✓ +14 -6</span></div>
+    <div class="st"><span class="v">lance</span><span class="g">node test/ui.js</span><span class="k">✓ 206</span></div>
+    <div class="st bad"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">✗ code 1</span></div>
+    <div class="st"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">✓ +2 -2</span></div>
+    <div class="st"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">✓ 41</span></div>
+    <div class="rep"><div class="w">LUCARIO · reponse</div><div class="x">Les fleches ne sautent plus : <span style="color:#79c0ff">wsBarMove</span> avance d'un cran et ne saute un projet que s'il n'a aucun agent ET qu'on vient d'en traverser un. Les deux bancs passent.</div></div>
+    <div class="fin">tour fini · 1m04 · 0.042$ · 9 outils</div>
+   </div>
+   <div class="cmp"><span class="p">&#10095;</span><span class="f">consigne a lucario…</span><s>&#9679;</s><s>&#9660;</s><s>&#8593;</s></div>
+  </div>
+ </div>
+</div>
+<div class="ph">
+ <div class="ws"><span class="d"></span><em>PD-CLOUD</em><span style="margin-left:auto;color:#3f4b5c">4 agents</span></div>
+ <div class="chips" style="display:block;border-bottom:1px solid var(--line);padding:0 10px 8px">
+  <div class="gl" style="border-top:none;padding:4px 0 3px"><span class="sq" style="background:#e0574f"></span><b>PD-CLOUD</b><span class="w">&#9650;1</span><span class="n">4</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip on">LUCARIO 1m04</span><span class="chip ask">GENGAR &#9650;</span><span class="chip">RAYQUAZA</span><span class="chip">DRACAUFEU</span></div>
+  <div class="gl" style="padding:7px 0 3px"><span class="sq" style="background:#5aa7e0"></span><b>ASSET_01</b><span class="n">2</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">SCIZOR 31%</span><span class="chip">HERACROSS 2</span></div>
+  <div class="gl" style="padding:7px 0 3px"><span class="sq" style="background:#7bc96f"></span><b>NOTES</b><span class="n">1</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">MEWTWO</span></div>
+  <div class="gl" style="padding:7px 0 3px"><span class="sq" style="background:#e8b64c"></span><b>MOTO</b><span class="n">0</span><span style="color:#2f3a49">&nbsp;+</span></div>
+ </div>
+ <div class="ask" style="margin:8px 10px 0"><span class="t">▲</span><span class="c" style="font-size:11px">git push headmaster main</span><span class="b"><s class="y">OUI</s><s>NON</s></span></div>
+ <div class="feed" style="padding:10px">
+  <div class="moi"><div class="w">MOI · 12:04</div><div class="x">reprends le bandeau des workspaces : les fleches sautent un cran quand un projet est vide</div><div class="pg"><i></i></div></div>
+  <div class="st"><span class="v">cherche</span><span class="g">wsBarMove</span><span class="k">✓</span></div>
+  <div class="st"><span class="v">lit</span><span class="g">index.html</span><span class="k">✓</span></div>
+  <div class="st"><span class="v">modifie</span><span class="g">index.html</span><span class="k">✓</span></div>
+  <div class="st"><span class="v">lance</span><span class="g">test/ui.js</span><span class="k">✓ 206</span></div>
+  <div class="st bad"><span class="v">lance</span><span class="g">test/layout.js</span><span class="k">✗</span></div>
+  <div class="st"><span class="v">lance</span><span class="g">test/layout.js</span><span class="k">✓ 41</span></div>
+  <div class="rep"><div class="w">LUCARIO</div><div class="x">Les fleches ne sautent plus : wsBarMove avance d'un cran et ne saute un projet vide que si on vient d'en traverser un. Les deux bancs passent.</div></div>
+  <div class="fin">tour fini · 1m04 · 0.042$</div>
+  <div class="moi"><div class="w">MOI · 12:09</div><div class="x">verifie aussi que la pastille garde le point ambre</div><div class="pg"><i style="width:18%"></i></div></div>
+  <div class="st"><span class="v">lit</span><span class="g">index.html</span><span class="k">✓</span></div>
+  <div class="st"><span class="v">cherche</span><span class="g">wsaway</span><span class="k">…</span></div>
+ </div>
+ <div class="cmp"><span class="p">&#10095;</span><span class="f">consigne…</span><s>&#9679;</s><s>&#8593;</s></div>
+</div>
