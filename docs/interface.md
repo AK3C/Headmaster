@@ -123,6 +123,33 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `majInertHome()` le rend **inerte** tant qu'il n'est qu'un decor, comme l'atelier
   ferme. `pointer-events:none` ne suffit pas : il arrete les doigts, pas le focus.
 
+- **ARRIVER SUR UNE APP LA REPOSE, ET REVEILLE SON CADRE** (`fenetreMontre`,
+  22 octobre 2026). Antoine : « souvent, l'app sur laquelle j'arrive par l'arc ne prend
+  que la partie gauche de l'ecran, mais des que je la bouge d'un pixel elle reprend sa
+  taille ». Les deux moities du symptome nommaient chacune une cause, et les deux
+  tenaient au meme oubli : **aucune porte d'univers ne reposait sa fenetre** —
+  `fenetrePose` ne tournait qu'au chargement, au glissement et au `resize`.
+  (1) `fenetrePose` ne touche pas a la place rangee, elle la **borne a l'ecran du
+  moment** : une seule pose faite sur un ecran plus etroit — la largeur intermediaire
+  qu'iOS annonce en tournant la tablette, un demarrage en Split View — laissait la
+  fenetre collee a gauche pour le reste de la session, la taille memorisee valant
+  toujours 90 %, et le premier pixel de glissement (qui repasse par `fenBornes` avec le
+  bon ecran) la rendait d'un coup. (2) Le cadre d'une app a passe des minutes en
+  `display:none` : WebKit lui redonne sa place sans toujours refaire la mise en page du
+  document qu'il contient, et le contenu revient cale a gauche dans une fenetre qui,
+  elle, a la bonne taille — meme famille que les canvas du carnet qui revenaient noirs.
+  Un pas d'un pixel sur la largeur du cadre, avec une lecture d'`offsetWidth` entre les
+  deux pour forcer la mise en page, plus un `resize` envoye DANS le document (ses
+  propres ecouteurs savent se remesurer), et il reprend toute la place. Rien ne clignote :
+  tout se joue dans la meme image, le navigateur ne peint pas au milieu d'un script.
+  Trois details : `#v2` n'a **pas** de porte a lui (on y revient en fermant les autres),
+  c'est donc `majUniv` qui le repose quand plus rien ne le couvre ; il n'y passe **pas**
+  par `fenetreMontre`, son premier `iframe` etant celui du NAVIGATEUR integre et non une
+  app a reveiller ; et `FEN_PRET` interdit toute pose avant que les places rangees aient
+  ete relues, sans quoi revenir sur les agents pendant les 250 ms du demarrage les
+  mettrait a leur taille de depart pour se faire corriger juste apres. Controles 79f et
+  79g de `test/ui.js` — ils tombent tous les deux si l'appel est retire.
+
 - **`mistral.html` DOIT ETRE SERVI PAR LES BANCS NAVIGATEUR.** C'est le piege deja paye
   pour `notes.html`, `code.html` et `arcade.html`, et il etait reste ouvert pour celui-ci
   — en pire, car `#mistral` porte son `src` **dans le markup** : son cadre se charge au
