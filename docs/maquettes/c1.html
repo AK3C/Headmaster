@@ -1,0 +1,144 @@
+<!doctype html><meta charset="utf-8"><title>C1</title>
+<link rel="stylesheet" href="s.css">
+<style>
+.col{width:272px;flex:0 0 auto;background:#0b1017;border-right:1px solid var(--line);
+ display:flex;flex-direction:column;overflow:hidden}
+.colh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);
+ font-size:10px;letter-spacing:.22em;color:#5b6b80}
+.colh b{color:#aebdce;font-weight:600}
+.colh .p{margin-left:auto;background:#1b2433;border-radius:6px;padding:2px 7px;color:#8ea0b6;letter-spacing:.06em}
+.grp{padding:9px 10px 4px}
+.gh{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.17em;color:#8b9bb0;padding:0 2px 7px}
+.gh .sq{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;width:11px;height:11px;flex:0 0 auto}
+.gh .sq i{border-radius:1px}
+.gh .n{margin-left:auto;color:#4e5d72;letter-spacing:.06em}
+.gh .alert{color:#f2c94c;letter-spacing:0}
+.card{background:var(--pan);border:1px solid #1b2433;border-radius:10px;padding:8px 10px;margin-bottom:6px;display:flex;gap:9px;align-items:center}
+.card.on{border-color:#2f5d9e;background:#121b29}
+.card.wait{border-color:#6a4d14;background:#1b1507}
+.ring{width:26px;height:26px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(#1c2533 0 100%)}
+.ring:after{content:"";width:19px;height:19px;border-radius:50%;background:var(--pan)}
+.card.on .ring:after,.card.wait .ring:after{background:#121b29}
+.card.wait .ring:after{background:#1b1507}
+.card .tx{flex:1;min-width:0}
+.card .nm{font-size:13px;font-weight:600}
+.card .st{font-size:10.5px;color:var(--dim);margin-top:1px}
+.card.busy .st em,.card.wait .st em{color:var(--busy);font-style:normal}
+.card.free .st em{color:var(--ok);font-style:normal}
+.card .co{font-size:10.5px;color:#55657a}
+.cmdw{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#d9c48a;margin-top:4px}
+.wbtn{display:flex;gap:5px;margin-top:6px}
+.wbtn s{text-decoration:none;flex:1;text-align:center;padding:4px;border-radius:6px;font-size:10px;letter-spacing:.1em;
+ background:#1e2a1c;color:var(--ok);border:1px solid #2f4a2c}
+.wbtn s.n{background:#2a1a1a;color:#e98078;border-color:#4a2a28}
+.empt{display:flex;align-items:center;gap:8px;border:1px dashed #223047;border-radius:9px;padding:8px 10px;color:#4f5f74;font-size:11.5px;margin-bottom:6px}
+.empt b{margin-left:auto;color:#6d7f96;font-weight:600}
+.addall{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px;color:#5b6b80;font-size:11.5px}
+
+
+.cmp{padding:0;border-top:1px solid var(--line);background:#070b10;display:block}
+.cmpr{display:flex;align-items:center;gap:10px;padding:11px 14px}
+.cmp .p{color:#7bc96f;font-family:ui-monospace,Menlo,monospace;font-size:13px;flex:0 0 auto}
+.cmp .fld{flex:1;background:none;border:none;border-radius:0;padding:0;color:#4a5a6e;
+ font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.cmp s{width:30px;height:26px;border-radius:4px;background:none;border:1px solid #1e2835;color:#5c6c82;font-size:11.5px}
+.cmp s.go{background:none;border-color:#2f5d9e;color:#6ba4e8}
+
+
+.doc{flex:1;overflow:hidden;padding:18px 26px;display:flex;flex-direction:column}
+.turn{border-bottom:1px solid #141c27;padding-bottom:14px;margin-bottom:14px}
+.told{display:flex;align-items:center;gap:10px;font-size:11.5px;color:#55657a;padding:7px 0;
+ border-bottom:1px solid #141c27;margin-bottom:14px}
+.told b{color:#8b9bb0;font-weight:600}.told .ok{color:var(--ok)}.told .m{margin-left:auto;color:#3e4a5c}
+.q{border-left:2px solid var(--moi);padding:2px 0 2px 13px;margin-bottom:14px}
+.q .w{font-size:10px;letter-spacing:.16em;color:#b98cff;margin-bottom:2px}
+.q p{font-size:15px;color:#dfe7f2;max-width:74ch}
+.q .pg{height:2px;background:#241c3a;margin-top:9px;max-width:74ch}.q .pg i{display:block;height:2px;background:var(--moi);width:62%}
+.fold{display:flex;align-items:center;gap:10px;font-size:11.5px;color:#6d7f96;background:#0e141d;
+ border:1px solid #182130;border-radius:8px;padding:7px 11px;margin-bottom:14px;max-width:74ch}
+.fold b{color:#9cabbe;font-weight:600}.fold .ok{color:#4e7a4a}.fold .ko{color:var(--err)}
+.fold .ch{margin-left:auto;color:#44526a}
+.open{margin-bottom:14px;max-width:74ch}
+.open .fold{margin-bottom:0;border-radius:8px 8px 0 0;background:#111823}
+.open .li{display:flex;gap:11px;font-size:11.5px;padding:4px 11px;border-left:1px solid #182130;border-right:1px solid #182130}
+.open .li:last-child{border-bottom:1px solid #182130;border-radius:0 0 8px 8px;padding-bottom:7px}
+.open .li .v{color:var(--acc);width:52px}
+.open .li .g{color:#8294aa;font-family:ui-monospace,Menlo,monospace;flex:1;overflow:hidden;white-space:nowrap}
+.open .li .k{color:#4e7a4a}.open .li.bad .k{color:var(--err)}
+.rep .w{font-size:10px;letter-spacing:.16em;color:#eb7b70;margin-bottom:4px}
+.rep p{font-size:15.5px;line-height:1.62;color:#e9eff7;max-width:70ch}
+.rep p+p{margin-top:9px}
+.meta{font-size:11px;color:#3e4a5c;margin-top:12px}
+.now{display:flex;align-items:center;gap:10px;font-size:12px;color:#9cabbe;margin-top:2px}
+.now .d{width:7px;height:7px;border-radius:50%;background:var(--busy)}
+.now code{font-family:ui-monospace,Menlo,monospace;color:#8294aa;font-size:11.5px}
+.now .t{margin-left:auto;color:#55657a;font-size:11px}
+</style>
+<div class="win">
+ <div class="tt"><i></i><i></i><i></i><b>AGENTS</b><span>&mdash; conversation : document</span></div>
+ <div class="body">
+  <div class="col">
+   <div class="colh"><b>TOUS LES AGENTS</b><span class="p">8</span></div>
+   <div style="overflow:hidden;flex:1">
+   <div class="grp">
+    <div class="gh"><span class="sq"><i style="background:#e0574f"></i><i style="background:#e0574f"></i><i style="background:#e0574f"></i><i style="background:#e0574f"></i></span> PD-CLOUD <span class="alert">&#9650;1</span><span class="n">4</span></div>
+    <div class="card on busy"><div class="ring" style="background:conic-gradient(#f2c94c 0 62%,#1c2533 62% 100%)"></div><div class="tx"><div class="nm">Lucario</div><div class="st"><em>au travail &middot; tour 12</em></div></div><div class="co">0,42&nbsp;$</div></div><div class="card wait"><div class="ring" style="background:conic-gradient(#f2c94c 0 100%)"></div><div class="tx"><div class="nm">Gengar</div><div class="st"><em>attend ton accord</em></div><div class="cmdw">git push headmaster main</div><div class="wbtn"><s>AUTORISER</s><s class="n">REFUSER</s></div></div></div><div class="card free"><div class="ring" style="background:conic-gradient(#1c2533 0 100%)"></div><div class="tx"><div class="nm">Rayquaza</div><div class="st"><em>disponible &middot; tour 3</em></div></div><div class="co">0,08&nbsp;$</div></div><div class="card "><div class="ring" style="background:conic-gradient(#1c2533 0 100%)"></div><div class="tx"><div class="nm">Dracaufeu</div><div class="st"><em>arrete</em></div></div></div>
+   </div>
+   <div class="grp">
+    <div class="gh"><span class="sq"><i style="background:#5aa7e0"></i><i style="background:#5aa7e0"></i><i style="background:#5aa7e0"></i><i style="background:#5aa7e0"></i></span> ASSET_01 <span class="n">2</span></div>
+    <div class="card busy"><div class="ring" style="background:conic-gradient(#f2c94c 0 31%,#1c2533 31% 100%)"></div><div class="tx"><div class="nm">Scizor</div><div class="st"><em>au travail &middot; tour 4</em></div></div><div class="co">0,18&nbsp;$</div></div><div class="card busy"><div class="ring" style="background:conic-gradient(#4f8be3 0 100%)"></div><div class="tx"><div class="nm">Heracross</div><div class="st"><em>2 consignes en file</em></div></div><div class="co">0,91&nbsp;$</div></div>
+   </div>
+   <div class="grp">
+    <div class="gh"><span class="sq"><i style="background:#7bc96f"></i><i style="background:#7bc96f"></i><i style="background:#7bc96f"></i><i style="background:#7bc96f"></i></span> NOTES <span class="n">1</span></div>
+    <div class="card free"><div class="ring" style="background:conic-gradient(#1c2533 0 100%)"></div><div class="tx"><div class="nm">Mewtwo</div><div class="st"><em>disponible</em></div></div><div class="co">0,03&nbsp;$</div></div>
+   </div>
+   <div class="grp">
+    <div class="gh"><span class="sq"><i style="background:#e8b64c"></i><i style="background:#e8b64c"></i><i style="background:#e8b64c"></i><i style="background:#e8b64c"></i></span> MOTO <span class="n">0</span></div>
+    <div class="empt">aucun agent <b>+</b></div>
+   </div>
+   </div>
+   <div class="addall">+&nbsp; nouvel agent&nbsp;&nbsp;&middot;&nbsp;&nbsp;&#9638; projets</div>
+  </div>
+ <div class="main">
+  <div class="ah"><span class="pj"></span><h2>bandeau workspaces</h2><span class="f">Lucario &middot; ~/pd-cloud</span><div class="r"><span>tour <b>12</b></span><span><b>1m04</b></span><span><b>0,42&nbsp;$</b></span></div><div class="tools"><s>&#9638;</s><s>&#128276;</s><s>&#9002;_</s><s>&#127760;</s></div></div>
+  <div class="doc">
+   <div class="told"><b>TOUR 11</b><span>memoire de l iPad</span><span class="ok">&#10003;</span><span>5 etapes</span><span class="m">2m18 &middot; 0,09&nbsp;$ &nbsp;&#9662;</span></div>
+   <div class="turn">
+    <div class="q"><div class="w">MOI &middot; 12:04</div><p>reprends le bandeau des workspaces : les fleches sautent un cran quand un projet est vide</p></div>
+    <div class="open">
+     <div class="fold"><b>7 etapes</b><span>4 fichiers &middot; 2 bancs</span><span class="ko">1 echec</span><span class="ch">48 s &nbsp;&#9652;</span></div>
+     <div class="li"><span class="v">cherche</span><span class="g">wsBarMove &mdash; public/index.html</span><span class="k">3</span></div>
+     <div class="li"><span class="v">lit</span><span class="g">public/index.html &middot; 8412-8470</span><span class="k">&#10003;</span></div>
+     <div class="li"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">+14 &#8722;6</span></div>
+     <div class="li bad"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">&#10007; code 1</span></div>
+     <div class="li"><span class="v">lance</span><span class="g">node test/layout.js</span><span class="k">41 &#10003;</span></div>
+    </div>
+    <div class="rep"><div class="w">LUCARIO</div>
+     <p>Les fleches ne sautent plus : <code style="font-family:ui-monospace,Menlo,monospace;font-size:13.5px;color:#8fc0f0">wsBarMove</code> avance d'un cran et ne saute un projet vide que si l'on vient d'en traverser un.</p>
+     <p>Les deux bancs passent (206 et 41 controles). Le bandeau garde sa pastille ambre quand un agent d'un autre projet attend un accord.</p></div>
+    <div class="meta">tour 12 &middot; 1m04 &middot; 0,042&nbsp;$ &middot; 7 outils</div>
+   </div>
+   <div class="q"><div class="w">MOI &middot; 12:09</div><p>verifie aussi que la pastille garde le point ambre</p><div class="pg"><i style="width:18%"></i></div></div>
+   <div class="now"><span class="d"></span>lit <code>public/index.html</code><span class="t">12 s &middot; 2e etape</span></div>
+  </div>
+  <div class="cmp"><div class="cmpr"><span class="p">lucario&nbsp;&#10095;</span><div class="fld">consigne&hellip;</div><s>&#9679;</s><s>&#127908;</s><s class="go">&#8593;</s></div></div>
+ </div>
+ </div>
+</div>
+<div class="ph">
+ <div class="ah" style="padding:14px 12px 10px"><span class="pj"></span><h2 style="font-size:14px">bandeau workspaces</h2><div class="r"><span><b>1m04</b></span><span><b>0,42&nbsp;$</b></span></div></div>
+ <div class="doc" style="padding:12px 14px">
+  <div class="told"><b>TOUR 11</b><span class="ok">&#10003;</span><span class="m">2m18 &nbsp;&#9662;</span></div>
+  <div class="turn">
+   <div class="q"><div class="w">MOI &middot; 12:04</div><p style="font-size:14px">reprends le bandeau des workspaces : les fleches sautent un cran quand un projet est vide</p></div>
+   <div class="fold"><b>7 etapes</b><span class="ko">1 echec</span><span class="ch">48 s &nbsp;&#9662;</span></div>
+   <div class="rep"><div class="w">LUCARIO</div>
+    <p style="font-size:14.5px">Les fleches ne sautent plus : wsBarMove avance d'un cran et ne saute un projet vide que si l'on vient d'en traverser un.</p>
+    <p style="font-size:14.5px">Les deux bancs passent (206 et 41 controles).</p></div>
+   <div class="meta">1m04 &middot; 0,042&nbsp;$</div>
+  </div>
+  <div class="q"><div class="w">MOI &middot; 12:09</div><p style="font-size:14px">verifie aussi que la pastille garde le point ambre</p><div class="pg"><i style="width:18%"></i></div></div>
+  <div class="now"><span class="d"></span>lit <code>index.html</code><span class="t">12 s</span></div>
+ </div>
+ <div class="cmp"><div class="cmpr"><span class="p">&#10095;</span><div class="fld">consigne&hellip;</div><s>&#9679;</s><s class="go">&#8593;</s></div></div>
+</div>
