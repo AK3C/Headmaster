@@ -8,6 +8,7 @@ fois, avec tous leurs agents**, pour ne plus avoir a changer d'espace.
 | `v1.html` | sections — un en-tete par projet, cartes d'agents dessous |
 | `v2.html` | console — monospace dense, les 8 agents tiennent sans defiler |
 | `v3.html` | urgence — une seule liste triee par etat, le projet en etiquette |
+| `v5.html` | **retenu** — sections (v1) + barre de saisie monospace de la console |
 | `v4.html` | veille — groupe par projet, chaque agent montre son etape en cours |
 
 Ce sont des pages statiques : aucune ne touche a `public/index.html`. Chacune montre la
