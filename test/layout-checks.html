@@ -332,7 +332,6 @@ setTimeout(async () => {
       qui(dessus));
     touche('Escape'); await dors(60);
 
-
     // LA VISIONNEUSE D'IMAGE : sa croix doit etre DANS le cadre, et rien ne doit la
     // couvrir. Elle debordait du coin, et ce rattrapage ne vivait que dans la requete
     // « au plus 900 px » — un iPad a l'horizontale fait 1 194 px, elle repassait donc
@@ -782,6 +781,34 @@ setTimeout(async () => {
       psz.classList.remove('on');
     } else {
       R('le cadre du jeu a une hauteur', false, 'la console ne s est pas chargee');
+    }
+    /* UNE APP COUVERTE NE PEINT PLUS RIEN — ET CA NE SE VERIFIE PAS PAR UNE LISTE.
+       `#v2.univ` masque les colonnes de l'app agents NOMMEMENT, par leur id, en CSS :
+       chaque enfant ajoute a `#v2` depuis est donc reparu par-dessus l'app qu'on
+       regarde, et il a fallu le voir a l'oeil — la barre de titre et la poignee le
+       18 octobre 2026, la colonne des agents (`#agentsCol`, fond opaque et bordure) le
+       22. On PARCOURT donc les enfants au lieu de les nommer, pour que le prochain soit
+       couvert sans qu'on y pense ; c'est ainsi qu'on a trouve les huit `.bord`, qui ne
+       peignent rien mais avalaient le doigt au ras des bords de l'app du dessus. Le
+       bandeau des espaces est excepte : `tab` doit pouvoir l'ouvrir depuis le carnet.
+
+       EN DERNIER, ET DANS SON PROPRE BLOC : les controles du clavier qui precedent
+       dependent du focus et du viewport visuel, et pose au milieu d'eux celui-ci les
+       faisait vaciller (2 runs sur 3 au lieu d'un). Un controle qui change l'app a
+       l'ecran se met a la fin. */
+    {
+      showNotes(true); await dors(150);
+      const v2 = document.querySelector('#v2');
+      const restes = [...v2.children].filter((n) => {
+        if (n.id === 'wsscrim' || n.id === 'wsrail') return false;
+        const st = getComputedStyle(n);
+        if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }).map((n) => n.id || n.className || n.tagName);
+      R('le carnet a l ecran, rien de l app agents ne depasse', restes.length === 0,
+        restes.length ? 'encore peint : ' + restes.join(', ') : 'rien ne depasse');
+      showNotes(false);
     }
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));

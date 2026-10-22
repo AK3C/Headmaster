@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#080b10">
+<meta name="theme-color" content="#081a19">
 <!-- Le renard part avant tout le reste : c'est la seule image que l'ecran de demarrage
      attend, et une animation qui debute sur un cadre vide ne se rejoue pas. -->
 <link rel="preload" as="image" href="/logo.png" fetchpriority="high">
@@ -16,13 +16,13 @@
 <title>Headmaster</title>
 <style>
   :root{
-    --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
-    --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b; --busy:#fdf799;
+    --bg:#081a19; --panel:#0c2322; --panel2:#112c2a; --line:#1b3a37;
+    --txt:#dadfe5; --dim:#7e918f; --accent:#6f6bff; --ok:#9fb3b1; --busy:#6f6bff;
     --fenTete:30px;   /* la barre de titre des fenetres — FEN_TITRE_H la recopie */
-    --err:#f85149; --you:#c77dff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    --err:#f02c10; --you:#c135eb; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
     /* le rouge des reponses d'agent : plus sombre que --err, qui doit rester le rouge
        de l'echec — un liseré permanent ne doit pas crier comme une erreur */
-    --mine:#c0433a;
+    --mine:#93271a;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   /* Pas de zoom par double-tap : c'est une app, pas une page. Safari cesse alors
@@ -63,9 +63,9 @@
 
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:6px;pointer-events:none;text-align:center;letter-spacing:.6px;
-    color:#39434e;font:600 13px/1.5 var(--mono)}
+    color:#2e5957;font:600 13px/1.5 var(--mono)}
   #empty[hidden]{display:none}
-  #empty span{font-weight:400;font-size:11px;color:#2a323b}
+  #empty span{font-weight:400;font-size:11px;color:#224341}
 
   header{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;
     background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -75,7 +75,7 @@
   .conn.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
   .iconbtn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
     border-radius:9px;padding:7px 11px;font:600 13px/1 var(--mono);cursor:pointer}
-  .iconbtn:active{background:#141d2b}
+  .iconbtn:active{background:#122d2b}
 
   /* ---- bandeau agents ----
      Le bandeau suit la scission de l'ecran : une liste par cote, chacune ne montrant
@@ -89,8 +89,8 @@
   .card{flex:0 0 auto;min-width:150px;max-width:230px;background:var(--panel2);
     border:1.5px solid var(--line);border-radius:12px;padding:9px 11px;cursor:pointer;position:relative}
   /* affiche a l'ecran, mais ce n'est pas lui qui recoit ce qu'on ecrit */
-  .card.open{border-color:#2f4657;background:#131b22}
-  .card.sel{border-color:var(--accent);background:#101a28}
+  .card.open{border-color:#275f5c;background:#0f2625}
+  .card.sel{border-color:var(--accent);background:#102827}
   .card .top{display:flex;align-items:center;gap:7px}
   /* Le point ne dit plus l'etat mais le PROJET : d'un coup d'oeil on voit quel agent
      travaille sur quoi. L'etat reste lisible en toutes lettres sous le nom, et le
@@ -99,12 +99,12 @@
     box-shadow:0 0 0 1px #0006 inset}
   .dot.busy,.dot.starting{animation:pulse 1.1s infinite}
   .dot.stopped{opacity:.35}
-  .card .ws{font:400 9.5px/1 var(--mono);color:#63707d;letter-spacing:.3px;
+  .card .ws{font:400 9.5px/1 var(--mono);color:#518f8c;letter-spacing:.3px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:5px}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
   .card .nm{font:600 13px/1.2 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
   .card .act{margin-top:5px;font:11px/1.3 var(--mono);color:var(--dim);height:28px;overflow:hidden}
-  .card .meta{margin-top:4px;font:10px/1 var(--mono);color:#63707d;display:flex;gap:8px}
+  .card .meta{margin-top:4px;font:10px/1 var(--mono);color:#518f8c;display:flex;gap:8px}
   /* les trois mots du travail en cours n'existent que dans le rail vertical de la V2 */
   .card .sum{display:none}
   .badge{position:absolute;top:-6px;right:-6px;background:var(--busy);color:#000;
@@ -115,19 +115,19 @@
   /* ---- demandes d'autorisation ---- */
   #asks{flex:0 0 auto;padding:0 10px}
   #asks:not(:empty){padding:10px}
-  .ask{background:#2a1c0e;border:1.5px solid var(--busy);border-radius:12px;padding:11px 12px;
+  .ask{background:#102827;border:1.5px solid var(--busy);border-radius:12px;padding:11px 12px;
     margin-bottom:8px;animation:pop .25s}
   @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
   .ask .h{font:700 11px/1 var(--mono);letter-spacing:.6px;color:var(--busy);margin-bottom:7px}
   .ask code{display:block;background:#0009;border-radius:8px;padding:8px 9px;
-    font:12px/1.4 var(--mono);color:#ffd479;word-break:break-all;margin-bottom:9px}
+    font:12px/1.4 var(--mono);color:#f02c10;word-break:break-all;margin-bottom:9px}
   /* la fiche : ou ca atterrit et ce que ca emporte. Deux colonnes en chasse fixe —
      l'etiquette a largeur fixe aligne les valeurs, on lit la colonne de droite d'un
      seul mouvement des yeux. */
   .ask .det{background:#0007;border-radius:8px;padding:8px 10px;margin-bottom:9px;
-    font:11px/1.7 var(--mono);color:#c8bf98}
+    font:11px/1.7 var(--mono);color:#f02c10}
   .ask .det .k{color:var(--dim);display:inline-block;width:74px}
-  .ask .det .cm{color:#d8cfa6}
+  .ask .det .cm{color:#f02c10}
   .ask .det i{font-style:normal}
   .ask .det .moi{color:var(--ok)}
   .ask .det .part{color:var(--err);font-weight:700}
@@ -135,8 +135,8 @@
   .ask .btns{display:flex;gap:8px}
   .ask button{flex:1;padding:11px;border-radius:9px;border:none;
     font:700 12px/1 var(--mono);letter-spacing:.5px;cursor:pointer}
-  .ask .yes{background:var(--ok);color:#04140a}
-  .ask .no{background:#3a2020;color:var(--err)}
+  .ask .yes{background:var(--ok);color:#071111}
+  .ask .no{background:#1a403e;color:var(--err)}
 
   /* ---- flux : un panneau par cote ----
      Pas de scission : un seul panneau pleine largeur, sans cadre ni titre — exactement
@@ -158,15 +158,15 @@
      qu'une partie : le texte est coupe NET a mi-ligne et tout ce qui suit reste NOIR.
      C'est ce qu'on voyait dans l'assistant de l'atelier et derriere l'univers code. */
   .pf{flex:1 1 auto;overflow-y:auto;
-    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   /* colonne restee vide apres un deplacement : elle attend un agent */
   #feed .col.empty{border:1.5px dashed var(--line);border-radius:12px;
     align-items:center;justify-content:center;
-    font:600 10px/1 var(--mono);letter-spacing:1px;color:#3d4854}
+    font:600 10px/1 var(--mono);letter-spacing:1px;color:#31605d}
   /* cote vide mais selectionne (Shift+fleche) : il porte le liseré comme un panneau actif */
   #feed .col.empty.on{border-color:var(--accent);color:var(--accent)}
   #feed.multi .pane{border:1.5px solid var(--line);border-radius:12px;
-    background:#0e1216;overflow:hidden}
+    background:#0b1918;overflow:hidden}
   #feed.multi .pane.on{border-color:var(--accent);box-shadow:0 0 14px #4f8be322}
   #feed.multi .pane.on .ph{color:var(--accent)}
   #feed.multi .ph{display:flex}
@@ -225,7 +225,7 @@
   /* --- la colonne des agents (gauche) ---
      Toujours visible, c'est la liste verticale des agents du workspace courant.
      L'arbre de fichiers et l'editeur sont retires de l'app (`hidden` en HTML). */
-  #agentsCol{display:flex;flex-direction:column;background:#090d16;border-right:1px solid var(--line);
+  #agentsCol{display:flex;flex-direction:column;background:#0c2322;border-right:1px solid var(--line);
     min-width:0;overflow:hidden}
   #agentsCol #others{flex:1 1 auto;flex-direction:column;gap:6px;padding:8px;
     overflow-y:auto;overflow-x:hidden;border-bottom:none;background:transparent}
@@ -285,7 +285,7 @@
     border:none;background:none;color:var(--dim);font-size:13px;line-height:1;
     cursor:pointer;border-radius:5px;opacity:.45}
   #tree .tn .dl svg{width:13px;height:13px;stroke:currentColor;fill:none}
-  #tree .tn .dl:hover{opacity:1;color:var(--accent);background:#141d2b}
+  #tree .tn .dl:hover{opacity:1;color:var(--accent);background:#122d2b}
   #tree .tn .dl:active{transform:scale(.88)}
   #tree .tn.on .dl{opacity:.8}
   #v2.tw #tree,#v2.tw #editor{transition:opacity .2s ease-out}
@@ -298,7 +298,7 @@
      Au repos : zero pixel. Le projet courant se lit sur la pastille du bandeau des
      agents (`#wschip`), qui l'ouvre au doigt. */
   #wsrail{position:absolute;left:0;right:0;top:0;z-index:26;
-    background:rgba(9,12,17,.94);border-bottom:1px solid #2b3a4a;
+    background:rgba(9,12,17,.94);border-bottom:1px solid #225351;
     box-shadow:0 12px 28px rgba(0,0,0,.6);
     padding:max(9px,env(safe-area-inset-top)) 10px 9px;
     display:flex;flex-direction:row;align-items:flex-start;gap:9px;flex-wrap:wrap;
@@ -350,11 +350,11 @@
      absolu). `--fenTete` est la hauteur, et `FEN_TITRE_H` dans le script la recopie :
      c'est elle qu'on garde toujours attrapable sous le bord haut de l'ecran. */
   .titre{height:var(--fenTete);flex:none;display:flex;align-items:center;padding:0 10px;
-    background:#11161d;border-bottom:1px solid #1e2630;cursor:grab;touch-action:none;
+    background:#0d2120;border-bottom:1px solid #183635;cursor:grab;touch-action:none;
     user-select:none;-webkit-user-select:none}
   .titre:active{cursor:grabbing}
   .titre em{font-style:normal;font-size:10px;letter-spacing:.16em;
-    color:#7f8ea3;font-weight:700}
+    color:#889a99;font-weight:700}
   .fenetre .grip{position:absolute;right:0;bottom:0;width:18px;height:18px;
     cursor:nwse-resize;touch-action:none;
     background:linear-gradient(135deg,transparent 0 55%,#39445280 55% 65%,transparent 65% 75%,#39445280 75% 85%,transparent 85%)}
@@ -422,50 +422,50 @@
   #home iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* la vignette du carnet : elle montre des COUVERTURES la ou les autres montrent des
      agents — on la reconnait sans lire son nom */
-  .wi.notes{border-color:#2b4a2f}
+  .wi.notes{border-color:#225351}
   .wi.notes .th{gap:3px;padding:6px 5px}
   .wi.notes .th u{border-radius:1.5px}
-  .wi.notes .cap{background:#0b140f}
+  .wi.notes .cap{background:#091615}
   .wi.notes .wn{color:var(--ok)}
   /* La vignette de l'atelier : meme forme que CARNETS, autre couleur. Les deux
      univers ferment la rangee, apres l'ecart qui les separe des projets. */
-  .wi.atelier{border-color:#24405e}
+  .wi.atelier{border-color:#6f6bff}
   .wi.atelier .th{gap:3px;padding:8px 7px;flex-direction:column;justify-content:center}
-  .wi.atelier .th u{width:100%;height:3px;border-radius:1.5px;background:#24405e}
+  .wi.atelier .th u{width:100%;height:3px;border-radius:1.5px;background:#6f6bff}
   .wi.atelier .th u.a{width:62%}
   .wi.atelier .th u.b{width:86%;background:var(--accent)}
   .wi.atelier .th u.c{width:44%;margin-left:18%}
-  .wi.atelier .cap{background:#0a1018}
+  .wi.atelier .cap{background:#0a1817}
   .wi.atelier .wn{color:var(--accent)}
   /* La vignette MISTRAL : meme forme que ATELIER */
-  .wi.mistral{border-color:#4a4068}
+  .wi.mistral{border-color:#337572}
   .wi.mistral .th{gap:3px;padding:8px 7px;flex-direction:column;justify-content:center}
-  .wi.mistral .th u{width:100%;height:3px;border-radius:1.5px;background:#4a4068}
+  .wi.mistral .th u{width:100%;height:3px;border-radius:1.5px;background:#337572}
   .wi.mistral .th u.a{width:62%}
   .wi.mistral .th u.b{width:86%;background:var(--accent)}
   .wi.mistral .th u.c{width:44%;margin-left:18%}
-  .wi.mistral .cap{background:#0a1018}
-  .wi.mistral .wn{color:#a78bfa}
+  .wi.mistral .cap{background:#0a1817}
+  .wi.mistral .wn{color:#6f6bff}
   /* La vignette ARCADE : meme forme que les deux autres, et l'or de la console. Elle
      montre DEUX ECRANS empiles — la DS se reconnait a sa silhouette avant qu'on ait lu
      le mot. Eteinte, l'apercu palit : la console n'est pas seulement absente de l'ecran,
      elle ne TOURNE pas, et c'est ce qu'on vient verifier d'un coup d'oeil. */
-  .wi.arcade{border-color:#4a3a12}
+  .wi.arcade{border-color:#f02c10}
   .wi.arcade .th{gap:3px;padding:6px 14px;flex-direction:column;justify-content:center}
-  .wi.arcade .th u{flex:0 0 auto;height:11px;border-radius:2px;background:#1d1608;
-    border:1px solid #4a3a12}
-  .wi.arcade .th u.b{height:8px;background:#0f0c05}
-  .wi.arcade .cap{background:#14100a}
-  .wi.arcade .wn{color:#d29922}
+  .wi.arcade .th u{flex:0 0 auto;height:11px;border-radius:2px;background:#0b1a19;
+    border:1px solid #f02c10}
+  .wi.arcade .th u.b{height:8px;background:#060e0e}
+  .wi.arcade .cap{background:#091515}
+  .wi.arcade .wn{color:#f02c10}
   /* ALLUMEE, elle reste EN OR. La regle generale `.wi.on` repeint toute vignette ouverte
      en bleu d'accent : la console y perdait son identite, et l'on se retrouvait avec une
      vignette eteinte plus coloree que la meme allumee. Deux classes valent mieux qu'une
      seule ici — c'est la seule chose du bandeau qui TOURNE, elle doit se voir. */
-  .wi.arcade.on{border-color:#8a6a1e;box-shadow:0 0 0 1px rgba(210,153,34,.16)}
-  .wi.arcade.on .cap{background:#1d1608}
-  .wi.arcade.on .wn{color:#ffca4b}
+  .wi.arcade.on{border-color:#f02c10;box-shadow:0 0 0 1px rgba(210,153,34,.16)}
+  .wi.arcade.on .cap{background:#0b1a19}
+  .wi.arcade.on .wn{color:#f02c10}
   .wi.arcade:not(.on) .th{opacity:.42}
-  .wi.arcade:not(.on) .wn{color:#7c6733}
+  .wi.arcade:not(.on) .wn{color:#f02c10}
   /* LA CONSOLE — les jeux DS, en fenetre posee par-dessus l'app.
      `z-index:30` : au-dessus des trois colonnes ET des univers (20), en dessous du
      voile de depot (50), du menu de l'arbre (60) et des toasts (97-99) — un message
@@ -481,7 +481,7 @@
   #fenHaut{position:fixed;left:0;right:0;top:0;height:0;z-index:40;
     background:#000;pointer-events:none}
   #arcade{position:fixed;z-index:30;display:flex;flex-direction:column;
-    background:#000;border:1px solid #2a3340;border-radius:12px;overflow:hidden;
+    background:#000;border:1px solid #224847;border-radius:12px;overflow:hidden;
     box-shadow:0 18px 44px rgba(0,0,0,.6);--arcTete:30px}
   /* FERMEE, elle n'est plus la du tout — et son cadre est vide. Le meme piege que
      `#notes[hidden]` : `[hidden]` perd contre un selecteur d'id, sans cette ligne la
@@ -489,21 +489,21 @@
   #arcade[hidden]{display:none}
   #arcade.clav{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 18px 44px rgba(0,0,0,.6)}
   #arcHead{height:var(--arcTete);flex:none;display:flex;align-items:center;gap:8px;
-    padding:0 6px 0 10px;background:#11161d;border-bottom:1px solid #1e2630;
+    padding:0 6px 0 10px;background:#0d2120;border-bottom:1px solid #183635;
     cursor:grab;touch-action:none;user-select:none}
   #arcade.drag #arcHead{cursor:grabbing}
-  #arcHead em{font-style:normal;font-size:10px;letter-spacing:.16em;color:#7f8ea3;font-weight:700}
+  #arcHead em{font-style:normal;font-size:10px;letter-spacing:.16em;color:#889a99;font-weight:700}
   #arcHead .sp{flex:1}
-  #arcMin,#arcSon{width:24px;height:20px;border-radius:5px;color:#7f8ea3;
-    font-size:13px;line-height:1;background:#1a222c;border:1px solid #28323f;cursor:pointer}
+  #arcMin,#arcSon{width:24px;height:20px;border-radius:5px;color:#889a99;
+    font-size:13px;line-height:1;background:#143230;border:1px solid #204745;cursor:pointer}
   #arcMin:hover,#arcSon:hover{color:var(--ink)}
   /* Le son coupe se voit d'un trait en travers de la note — pas d'emoji : toutes les
      machines n'en ont pas les glyphes, et un carre tofu ne dit rien. */
   #arcSon{position:relative;display:flex;align-items:center;justify-content:center}
   #arcSon i{font-style:normal;line-height:1}
-  #arcade.muet #arcSon{color:#5b6675}
+  #arcade.muet #arcSon{color:#4a8683}
   #arcade.muet #arcSon::after{content:'';position:absolute;left:3px;right:3px;top:50%;
-    height:1.5px;background:#c0433a;transform:rotate(-38deg);border-radius:1px}
+    height:1.5px;background:#93271a;transform:rotate(-38deg);border-radius:1px}
   #arcade iframe{flex:1;border:0;width:100%;display:block;background:#000}
   /* Pendant un deplacement, le cadre ne doit plus rien recevoir : un iframe avale les
      `pointermove`, et la fenetre se decrochait du doigt des qu'il passait dessus. */
@@ -539,50 +539,50 @@
   }
   /* une vignette par projet : l'apercu de ses agents, puis la legende (carres de
      couleur, nom, nombre d'agents). Le chiffre en tete dit la touche qui y saute. */
-  .wi{width:104px;height:66px;border-radius:9px;background:#080b10;
+  .wi{width:104px;height:66px;border-radius:9px;background:#081a19;
     border:1.5px solid var(--line);display:flex;flex-direction:column;overflow:hidden;
     position:relative;cursor:pointer;flex:0 0 auto;min-width:0}
   .wi .th{flex:1;display:flex;gap:2px;padding:4px;min-height:0}
-  .wi .th u{flex:1;background:#141b24;border-radius:2px;display:block;text-decoration:none}
-  .wi .th u.run{background:#1d2b3a}
-  .wi .th u.wait{background:#2a2114}
-  .wi .th:empty::after{content:"";flex:1;border:1px dashed #1a222c;border-radius:2px}
+  .wi .th u{flex:1;background:#102827;border-radius:2px;display:block;text-decoration:none}
+  .wi .th u.run{background:#193e3c}
+  .wi .th u.wait{background:#122c2b}
+  .wi .th:empty::after{content:"";flex:1;border:1px dashed #143230;border-radius:2px}
   .wi .cap{display:flex;align-items:center;gap:5px;padding:3px 6px;flex:0 0 auto;
     border-top:1px solid var(--line);background:var(--panel);min-width:0}
   .wi .q{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;flex:0 0 auto}
   .wi .q i{width:4px;height:4px;border-radius:1px;display:block}
-  .wi .wn{font:600 9px/1.2 var(--mono);letter-spacing:.2px;color:#6f7e95;font-style:normal;
+  .wi .wn{font:600 9px/1.2 var(--mono);letter-spacing:.2px;color:#7e918f;font-style:normal;
     min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* la vignette VISEE au clavier : elle n'est pas encore le projet ouvert */
   .wi.pick{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88,166,255,.18)}
   .wi.on .wn{color:var(--accent)}
-  .wi.on .cap{background:#132029}
-  .wi.on{border-color:#2f5f86}
-  .wi .kn{position:absolute;left:4px;top:4px;font:700 7.5px/1 var(--mono);color:#3d4753}
+  .wi.on .cap{background:#112b29}
+  .wi.on{border-color:#6f6bff}
+  .wi .kn{position:absolute;left:4px;top:4px;font:700 7.5px/1 var(--mono);color:#315f5c}
   .wi b{margin-left:auto;min-width:13px;height:13px;border-radius:7px;flex:0 0 auto;
-    background:#1a1416;color:#ff9d94;font:700 8px/13px var(--mono);text-align:center}
-  .wi b.wait{background:#1d1710;color:var(--busy)}
+    background:#101e1d;color:#f02c10;font:700 8px/13px var(--mono);text-align:center}
+  .wi b.wait{background:#0d201f;color:var(--busy)}
   .wi.add{border-style:dashed;color:var(--dim);font:18px/66px var(--mono);text-align:center;
     display:block;width:44px}
   #wsrail .wsk{margin-left:auto;align-self:flex-end;flex:0 0 auto;text-align:right;
-    font:7.5px/1.8 var(--mono);color:#3d4753;white-space:nowrap;padding-bottom:2px}
-  #wsrail .wsk s{text-decoration:none;border:1px solid #2b3644;border-radius:3px;
-    padding:0 3px;color:#6f7e95}
+    font:7.5px/1.8 var(--mono);color:#315f5c;white-space:nowrap;padding-bottom:2px}
+  #wsrail .wsk s{text-decoration:none;border:1px solid #224d4b;border-radius:3px;
+    padding:0 3px;color:#7e918f}
 
   /* --- la pastille du projet courant, en tete du bandeau des agents ---
      Le rail parti, plus rien ne disait ou l'on est : cette pastille porte le nom du
      projet, ouvre le bandeau d'un tap, et vire a l'ambre quand un agent d'un AUTRE
      projet attend un accord — sans quoi il deviendrait invisible. */
   #wschip{display:flex;align-items:center;gap:6px;flex:0 0 auto;cursor:pointer;
-    padding:0 9px;border-right:1px solid var(--line);background:#090d16;min-width:0}
+    padding:0 9px;border-right:1px solid var(--line);background:#0c2322;min-width:0}
   #wschip .conn{display:inline-block;width:6px;height:6px;border-radius:50%;
     background:var(--err);flex:0 0 auto}
   #wschip .conn.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
   #wschip .q{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;flex:0 0 auto}
   #wschip .q i{width:4px;height:4px;border-radius:1px;display:block}
-  #wschip .wn{font:600 9.5px/1.2 var(--mono);color:#6f7e95;font-style:normal;
+  #wschip .wn{font:600 9.5px/1.2 var(--mono);color:#7e918f;font-style:normal;
     max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #wschip .chev{font-size:8px;color:#4a5561}
+  #wschip .chev{font-size:8px;color:#3c6f6c}
   #wschip .away{width:7px;height:7px;border-radius:50%;background:var(--busy);flex:0 0 auto;
     box-shadow:0 0 6px rgba(210,153,34,.6)}
   #v2.wsopen #wschip .wn{color:var(--accent)}
@@ -591,17 +591,17 @@
      est leur repli quand l'arbre n'est pas la (telephone, workspace vide) — vide, il ne
      prend pas un pixel. */
   #treeFoot{flex:0 0 auto;padding:6px 8px max(8px,env(safe-area-inset-bottom));
-    border-top:1px solid var(--line);background:#090d16}
+    border-top:1px solid var(--line);background:#0c2322}
   #treeFoot:empty{display:none}
   #botbar{display:flex;align-items:center;flex:0 0 auto;
     padding:5px 8px max(6px,env(safe-area-inset-bottom));
-    border-top:1px solid var(--line);background:#090d16}
+    border-top:1px solid var(--line);background:#0c2322}
   #botbar:empty{display:none}
 
   /* la rangee du haut : pastille du projet a gauche, commandes de l'app a droite.
      Sert aussi de barre de drag pour la fenetre flottante #v2 (voir rendFenetre('v2')). */
   #toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;
-    flex:0 0 auto;min-width:0;border-bottom:1px solid var(--line);background:#090d16;
+    flex:0 0 auto;min-width:0;border-bottom:1px solid var(--line);background:#0c2322;
     cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
   #toprow:active{cursor:grabbing}
   /* Les commandes de l'app en haut a droite : toujours visibles, jamais dans un tiroir. */
@@ -647,19 +647,19 @@
   #treeHead{display:flex;align-items:baseline;gap:7px;padding:9px 10px 8px;
     border-bottom:1px solid var(--line);flex:0 0 auto}
   #treeHead b{font:600 10px/1 var(--mono);letter-spacing:.3px;color:var(--txt)}
-  #treeHead s{margin-left:auto;text-decoration:none;font:8px/1 var(--mono);color:#3d4753}
+  #treeHead s{margin-left:auto;text-decoration:none;font:8px/1 var(--mono);color:#315f5c}
   #treeBody{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 44px;position:relative;
-    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
-    font:10.5px/1 var(--mono);color:#6f7e95;white-space:nowrap;cursor:pointer;position:relative}
-  .tn.d{color:#c3ccd6}
+    font:10.5px/1 var(--mono);color:#7e918f;white-space:nowrap;cursor:pointer;position:relative}
+  .tn.d{color:#c8d1d1}
   /* le nom PLIE plutot que d'elargir la ligne : `min-width:0` parce qu'un enfant de
      flex refuse de retrecir sous son contenu sans lui, et c'est ce refus qui poussait
      la colonne a defiler */
   .tn .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .tn.d .nm{font-weight:600}
-  .tn:hover{background:#141a21}
-  .tn.on{background:#101a28;color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
+  .tn:hover{background:#102524}
+  .tn.on{background:#102827;color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
   .tn.on .nm{color:var(--accent)}
   .tn .ic{width:13px;height:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
   .tn .ic svg,.tn .chev{width:13px;height:13px}
@@ -667,41 +667,41 @@
   .tn.f .chev{visibility:hidden}
   .tn .tag{margin-left:auto;font:700 7px/1 var(--mono);letter-spacing:.3px;padding:3px 4px;
     border-radius:4px;border:1px solid var(--line);background:var(--panel2);color:var(--dim)}
-  .tgd{position:absolute;width:1px;background:#1a2028}
+  .tgd{position:absolute;width:1px;background:#152d2c}
   /* le trait qui separe le depot de ce qui n'en fait pas partie */
-  .tsep{height:1px;background:#2b3541;margin:8px 9px 7px}
+  .tsep{height:1px;background:#224a48;margin:8px 9px 7px}
   #treeMenu{position:fixed;z-index:60;min-width:180px;background:var(--panel2);
     border:1px solid var(--line);border-radius:10px;padding:5px;
     box-shadow:0 12px 30px #0009}
   #treeMenu .mi{padding:8px 10px;border-radius:7px;font:11px/1 -apple-system,system-ui;
     color:var(--txt);cursor:pointer;white-space:nowrap}
-  #treeMenu .mi:hover{background:#101a28;color:var(--accent)}
-  .tn.more{color:#5d6b79;font-size:9.5px;letter-spacing:.3px}
+  #treeMenu .mi:hover{background:#102827;color:var(--accent)}
+  .tn.more{color:#4c8a87;font-size:9.5px;letter-spacing:.3px}
   .tn.more:hover{color:var(--accent)}
-  .tn.skill .nm{color:#a9b4c0}
-  .tn.skill .tag{color:var(--you);border-color:#4a3a5c;background:#1b1526}
+  .tn.skill .nm{color:#afbaba}
+  .tn.skill .tag{color:var(--you);border-color:#2e6865;background:#112a29}
 
   /* --- editeur --- */
-  #editor{display:flex;flex-direction:column;min-width:0;background:#080b10;
+  #editor{display:flex;flex-direction:column;min-width:0;background:#081a19;
     padding-top:env(safe-area-inset-top)}
   #edTabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line);
     flex:0 0 auto;overflow-x:auto;scrollbar-width:none}
   #edTabs::-webkit-scrollbar{display:none}
-  #edTabs .tab{padding:7px 11px;font:600 9.5px/1 var(--mono);color:#5d6b79;
+  #edTabs .tab{padding:7px 11px;font:600 9.5px/1 var(--mono);color:#4c8a87;
     border-right:1px solid var(--line);white-space:nowrap;cursor:pointer}
-  #edTabs .tab.on{color:var(--accent);background:#080b10;box-shadow:inset 0 -2px 0 var(--accent)}
+  #edTabs .tab.on{color:var(--accent);background:#081a19;box-shadow:inset 0 -2px 0 var(--accent)}
   /* la croix se tape au doigt : un glyphe de 9 px se vise mal, et le rater ouvre
      l'onglet au lieu de le fermer */
   #edTabs .tab{display:flex;align-items:center;gap:6px}
   #edTabs .tab .x{display:grid;place-items:center;width:28px;height:28px;flex:0 0 auto;
-    margin:-8px -6px -8px 0;border-radius:8px;color:#3d4753;font-size:14px;line-height:1}
-  #edTabs .tab .x:active{color:var(--err);background:#16202e}
+    margin:-8px -6px -8px 0;border-radius:8px;color:#315f5c;font-size:14px;line-height:1}
+  #edTabs .tab .x:active{color:var(--err);background:#14302f}
   /* L'interligne en PIXELS ENTIERS : `11px/1.7` fait 18,7 px, et WebKit arrondit cette
      hauteur a l'interieur d'un champ de saisie sans l'arrondir dans les blocs poses
      dessous. Le texte du champ derive alors d'une ligne toutes les soixante — curseur et
      selection compris. */
   #edBody{flex:1;overflow:auto;padding:0;font:11px/19px var(--mono);
-    white-space:pre;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+    white-space:pre;scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   /* Le code colore et le champ de saisie sont superposes au pixel pres : meme police,
      meme interligne, meme retrait. C'est ce qui permet de cliquer dans le code et
      d'ecrire sans que rien ne bouge — pas de bascule, pas de « mode edition ». */
@@ -711,7 +711,7 @@
      sans rien dessous, et le clic n'y pose plus de curseur. */
   #edCode{position:relative;min-height:100%;padding:8px 0;width:max-content;min-width:100%}
   #edGut{position:absolute;left:0;top:8px;width:44px;text-align:right;padding-right:10px;
-    color:#3d4753;user-select:none;pointer-events:none}
+    color:#315f5c;user-select:none;pointer-events:none}
   /* `tab-size` : par defaut une tabulation vaut 8 dans un `<pre>` et 2 dans le champ —
      une ligne indentee a la tabulation decalait donc le curseur de six caracteres. Meme
      raison que `font:inherit` juste a cote : ce qui est ecrit dessous doit occuper
@@ -737,24 +737,24 @@
     padding:0 14px 0 54px;margin:0;border:0;outline:0;resize:none;overflow:hidden;
     background:transparent;color:transparent;caret-color:var(--accent);
     font:inherit;white-space:pre;tab-size:2;pointer-events:auto;cursor:text}
-  #edText::selection{background:#2a4a63;color:transparent}
+  #edText::selection{background:#6f6bff;color:transparent}
   #edBody .ln{display:inline-block;width:34px;text-align:right;margin-right:12px;
-    color:#3d4753;user-select:none}
-  #edBody .l.hi{background:#101a14;box-shadow:inset 2px 0 0 #2f5d3f}
+    color:#315f5c;user-select:none}
+  #edBody .l.hi{background:#0d1d1d;box-shadow:inset 2px 0 0 #9fb3b1}
   #edact{}
   .edact{margin-left:auto;display:flex;gap:5px;align-items:center;padding:0 8px}
   .edact span{font:600 8.5px/1 var(--mono);letter-spacing:.5px;padding:6px 8px;border-radius:7px;
     border:1px solid var(--line);color:var(--dim);cursor:pointer;background:var(--panel2)}
   /* le seul bouton du bandeau : il n'apparait que s'il y a quelque chose a enregistrer */
-  .edact .save{color:var(--ok);border-color:#1d3d28;background:#12261a;cursor:pointer;
+  .edact .save{color:var(--ok);border-color:#1a403e;background:#102827;cursor:pointer;
     padding:7px 11px;letter-spacing:.7px}
-  .edact .save:active{background:#1a3a26;color:#fff}
-  .edact .undo{color:var(--err);border-color:#4a2020;background:#2a1416}
-  .edact .hint{border:none;background:none;color:#3d4753;letter-spacing:.4px}
+  .edact .save:active{background:#183c3a;color:#fff}
+  .edact .undo{color:var(--err);border-color:#1f4b49;background:#122c2b}
+  .edact .hint{border:none;background:none;color:#315f5c;letter-spacing:.4px}
 
-  #edBody .none{padding:22px 14px;color:#3d4854;font:600 10px/1.6 var(--mono);
+  #edBody .none{padding:22px 14px;color:#31605d;font:600 10px/1.6 var(--mono);
     letter-spacing:.6px;white-space:normal}
-  .k{color:#ff7b72}.s{color:#a5d6ff}.f{color:#d2a8ff}.c{color:#6e7781}.nu{color:#79c0ff}
+  .k{color:#f02c10}.s{color:#6f6bff}.f{color:#c135eb}.c{color:#5b9491}.nu{color:#6f6bff}
 
   /* La barre tactile de l'editeur : elle ne sert qu'au doigt, mais elle ne coute rien
      a la souris — les memes gestes, sans raccourci a connaitre. */
@@ -765,14 +765,14 @@
      vide laissait un bandeau gris au-dessus du fichier */
   #edTools[hidden]{display:none}
   #edTools b{font:600 8.5px/1 var(--mono);letter-spacing:.5px;color:var(--dim);cursor:pointer;
-    background:#131b27;border:1px solid #243040;border-radius:9px;padding:9px 11px;
+    background:#112928;border:1px solid #1d4745;border-radius:9px;padding:9px 11px;
     white-space:nowrap;user-select:none;-webkit-user-select:none}
-  #edTools b:active{background:#1b2534;color:var(--txt)}
+  #edTools b:active{background:#173836;color:var(--txt)}
 
   /* L'etat d'enregistrement a la place des anciens boutons : rien a taper, on lit. */
-  .edact .ok{color:var(--ok);border-color:#1d3d28;background:#12261a}
-  .edact .wip{color:var(--busy);border-color:#3d3a1d;background:#20200f}
-  .edact .ko{color:var(--err);border-color:#4a2020;background:#2a1416}
+  .edact .ok{color:var(--ok);border-color:#1a403e;background:#102827}
+  .edact .wip{color:var(--busy);border-color:#1a403e;background:#0e2120}
+  .edact .ko{color:var(--err);border-color:#1f4b49;background:#122c2b}
 
   /* La peau NOTES : on ecrit du francais, pas du code. Police de lecture, marges
      larges, retour a la ligne — et le `pre` et le champ partagent EXACTEMENT les memes
@@ -792,9 +792,9 @@
   #edBody.kind-notes .h1{font-size:1.5em}
   #edBody.kind-notes .h2{font-size:1.25em}
   #edBody.kind-notes .h3{font-size:1.1em}
-  #edBody.kind-notes .h4,#edBody.kind-notes .h5,#edBody.kind-notes .h6{font-weight:700;color:#c8d2df}
+  #edBody.kind-notes .h4,#edBody.kind-notes .h5,#edBody.kind-notes .h6{font-weight:700;color:#ced9d9}
   #edBody.kind-notes .b{font-weight:700;color:#fff}
-  #edBody.kind-notes .co{font-family:var(--mono);font-size:.85em;color:#a5d6ff}
+  #edBody.kind-notes .co{font-family:var(--mono);font-size:.85em;color:#6f6bff}
   #edBody.kind-notes .lk{color:var(--accent)}
   #edBody.kind-notes .pu{color:var(--accent)}
 
@@ -806,15 +806,15 @@
     font:600 9px/1 var(--mono);letter-spacing:.5px;color:var(--dim)}
   #docBar b{color:var(--txt);max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #docBar .grow{flex:1}
-  #docBar button{font:600 9px/1 var(--mono);color:var(--dim);background:#131b27;
-    border:1px solid #243040;border-radius:8px;padding:7px 9px;cursor:pointer}
-  #docBar button:active{background:#1b2534;color:var(--txt)}
+  #docBar button{font:600 9px/1 var(--mono);color:var(--dim);background:#112928;
+    border:1px solid #1d4745;border-radius:8px;padding:7px 9px;cursor:pointer}
+  #docBar button:active{background:#173836;color:var(--txt)}
   #docBack{display:none}                       /* la conversation est a cote : rien a ramener */
-  #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#05080d;
-    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#050d0c;
+    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   .pg{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 20px #000a}
   .pg canvas{display:block}
-  .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
+  .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#316865}
 
   /* La rangee du bas pendant une partie : elle est la, mais elle ne repond plus. */
   #composer.off{opacity:.42;pointer-events:none}
@@ -842,11 +842,11 @@
   #headInfo .st b{font-weight:400;color:var(--dim)}
   /* l'etat se lit a sa couleur avant meme d'etre lu : vert au travail, ambre en attente,
      gris a l'arret — un « arrete » ecrit en vert dit le contraire de ce qu'il montre */
-  #headInfo .st.stopped,#headInfo .st.starting{color:#5d6b79}
+  #headInfo .st.stopped,#headInfo .st.starting{color:#4c8a87}
   #headInfo .st.wait{color:var(--busy)}
   #headInfo .st.error{color:var(--err)}
-  #headInfo .rt{margin-left:auto;font:8.5px/1 var(--mono);color:#4a5561;flex:0 0 auto}
-  #headInfo .none{font:600 9px/1 var(--mono);letter-spacing:.6px;color:#3d4854}
+  #headInfo .rt{margin-left:auto;font:8.5px/1 var(--mono);color:#3c6f6c;flex:0 0 auto}
+  #headInfo .none{font:600 9px/1 var(--mono);letter-spacing:.6px;color:#31605d}
   #v2 header.v1{padding:6px 9px;gap:6px;border-bottom:1px solid var(--line)}
   #v2 header h1{font-size:10.5px;flex:0 0 auto;letter-spacing:.3px}
   /* le nom du projet est deja en tete de l'arbre : ici il ne ferait que chevaucher */
@@ -880,13 +880,13 @@
   #v2 .ev.step{display:flex;align-items:baseline;gap:7px;padding:1px 0;font:10px/1.55 var(--mono)}
   #v2 .ev.step svg{width:12px;height:12px;flex:0 0 auto;align-self:center}
   #v2 .ev.step .verbe{color:var(--txt);flex:0 0 auto}
-  #v2 .ev.step .cible{color:#5d6b79;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #v2 .ev.step .ck{margin-left:auto;color:#2f7a45;font-size:9px;flex:0 0 auto}
-  #v2 .ev.step.find svg{stroke:#6f7e95}
-  #v2 .ev.step.read svg{stroke:#79c0ff}
-  #v2 .ev.step.write svg{stroke:#91cd6b}
-  #v2 .ev.step.write .verbe{color:#8fdba4}
-  #v2 .ev.step.run svg{stroke:#fdf799}
+  #v2 .ev.step .cible{color:#4c8a87;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #v2 .ev.step .ck{margin-left:auto;color:#9fb3b1;font-size:9px;flex:0 0 auto}
+  #v2 .ev.step.find svg{stroke:#7e918f}
+  #v2 .ev.step.read svg{stroke:#6f6bff}
+  #v2 .ev.step.write svg{stroke:#9fb3b1}
+  #v2 .ev.step.write .verbe{color:#9fb3b1}
+  #v2 .ev.step.run svg{stroke:#6f6bff}
   #v2 .ev.bad{color:var(--err)}
   /* piece jointe qui n'est pas une image : l'icone de sa famille et son nom */
   .att{display:inline-flex;align-items:center;gap:6px;margin:6px 5px 0 0;padding:0 8px;height:30px;
@@ -900,7 +900,7 @@
   /* `overflow:hidden` n'est pas cosmetique : les lignes du pied sont en `nowrap`, et
      sans lui elles imposent leur largeur a toute la colonne — le rail d'agents partait
      alors hors de l'ecran sur un telephone. */
-  #others{flex:0 0 auto;border-bottom:1px solid var(--line);background:#090d16;
+  #others{flex:0 0 auto;border-bottom:1px solid var(--line);background:#0c2322;
     padding:7px 8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0}
   #others::-webkit-scrollbar{display:none}
   #others:empty{display:none}
@@ -908,15 +908,15 @@
   .orow{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;cursor:pointer;
     padding:5px 8px 6px;border-radius:9px;border:1.5px solid var(--line);background:var(--panel2);
     font:9px/1.2 var(--mono);color:var(--dim);white-space:nowrap;max-width:140px}
-  .orow.on{border-color:var(--accent);background:#101a28}
+  .orow.on{border-color:var(--accent);background:#102827}
   /* froide : plus de quatre heures sans consigne. On la voit toujours — elle est juste
      en retrait, pour que l'oeil tombe d'abord sur ce qui tourne aujourd'hui. */
   .orow.cold{opacity:.5}
   /* l'agent regarde s'elargit : c'est le seul qui porte son fichier et son cout */
   .orow.on{max-width:230px}
-  .orow .det{display:flex;gap:8px;align-items:baseline;font:8px/1.3 var(--mono);color:#5d6b79;
+  .orow .det{display:flex;gap:8px;align-items:baseline;font:8px/1.3 var(--mono);color:#4c8a87;
     padding-top:1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .orow .det span{margin-left:auto;color:#4a5561;flex:0 0 auto}
+  .orow .det span{margin-left:auto;color:#3c6f6c;flex:0 0 auto}
   .orow.cold.on{opacity:1}
   .orow.add{border-style:dashed;justify-content:center;align-items:center;color:var(--dim);
     min-width:32px;font-size:13px}
@@ -925,24 +925,24 @@
   .orow.on b{color:var(--accent)}
   .orow > span:not(.fd):not(.tm):not(.oact){overflow:hidden;text-overflow:ellipsis}
   .orow b{color:var(--txt);font-weight:400}
-  .orow .tm{margin-left:auto;font-size:8px;color:#4a5561}
-  .orow .stx{font-size:8px;color:#5d6b79;overflow:hidden;text-overflow:ellipsis}
+  .orow .tm{margin-left:auto;font-size:8px;color:#3c6f6c}
+  .orow .stx{font-size:8px;color:#4c8a87;overflow:hidden;text-overflow:ellipsis}
   .orow .tm.run{color:var(--you)}
   .orow .fd{width:5px;height:5px;border-radius:50%;flex:0 0 auto}
   .oact{font:600 7.5px/1 var(--mono);padding:3px 5px;border-radius:4px;margin-left:6px;
     border:1px solid var(--line);cursor:pointer}
-  .oact.yes{background:#12261a;color:var(--ok);border-color:#1d3d28}
-  .oact.no{background:#2a1416;color:var(--err);border-color:#4a2020}
+  .oact.yes{background:#102827;color:var(--ok);border-color:#1a403e}
+  .oact.no{background:#122c2b;color:var(--err);border-color:#1f4b49}
   /* trois crans, et trois seulement : reflechit / outils en cours / fini.
      Une barre lisse laisserait croire a une progression qu'on ne connait pas. */
   .seg3{display:flex;gap:3px;margin:0}
-  .seg3 i{flex:1;height:3px;border-radius:2px;background:#1a2028;display:block}
+  .seg3 i{flex:1;height:3px;border-radius:2px;background:#152d2c;display:block}
 
   /* --- rail des agents : remplace par la rangee en tete de la colonne ---
      Le rendu continue (le clavier et les tests s'en servent), il n'est plus dessine. */
   #v2 #agents{display:none}
   #v2 #agents.x{flex-direction:column;align-items:stretch;gap:5px;
-    padding:7px 6px;background:#090d16;border-left:1px solid var(--line);border-bottom:none;
+    padding:7px 6px;background:#0c2322;border-left:1px solid var(--line);border-bottom:none;
     overflow-y:auto;scrollbar-width:none}
   #v2 #agents::-webkit-scrollbar{display:none}
   #v2 #agents .rail{display:contents}
@@ -959,8 +959,8 @@
   /* deux lignes au plus : au-dela, le rail devient une colonne de texte qu'on ne lit
      plus d'un coup d'oeil */
   #v2 .card .sum{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-    overflow:hidden;font:8.5px/1.35 var(--mono);color:#5d6b79;letter-spacing:.1px}
-  #v2 .card.sel .sum,#v2 .card.open .sum{color:#7d8b99}
+    overflow:hidden;font:8.5px/1.35 var(--mono);color:#4c8a87;letter-spacing:.1px}
+  #v2 .card.sel .sum,#v2 .card.open .sum{color:#6aaca8}
   #v2 .card .sum:empty{display:none}
   #v2 .card .badge{top:-6px;left:-6px;right:auto;padding:2px 4px;font-size:9px}
   #v2 .card.add{height:30px;flex-direction:row;align-items:center;justify-content:center;font-size:15px}
@@ -986,7 +986,7 @@
   #v2.web{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
   #v2.web.noedit{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
   #v2.web.solo{grid-template-columns:180px minmax(330px,1fr) minmax(340px,1.05fr)}
-  #web{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
+  #web{display:flex;flex-direction:column;background:#081a19;border-left:1px solid var(--line);
     padding-top:env(safe-area-inset-top);
     min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
   #v2.web #web{opacity:1;pointer-events:auto;width:auto}
@@ -995,9 +995,9 @@
     border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
   #webHead b{font:600 10px/1 var(--mono);color:var(--txt);flex:0 0 auto;max-width:45%;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #webHead s{text-decoration:none;font:9px/1 var(--mono);color:#3d4753;flex:1;min-width:0;
+  #webHead s{text-decoration:none;font:9px/1 var(--mono);color:#315f5c;flex:1;min-width:0;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #webHead .wb{font:11px/1 var(--mono);color:#6f7e95;background:var(--panel2);cursor:pointer;
+  #webHead .wb{font:11px/1 var(--mono);color:#7e918f;background:var(--panel2);cursor:pointer;
     border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:0 0 auto}
   #webHead .wb:hover{color:var(--accent);border-color:var(--accent)}
   /* Les liens de la conversation, le plus recent en tete : une page qu'on vient de
@@ -1006,18 +1006,18 @@
     border-bottom:1px solid var(--line);scrollbar-width:none;background:var(--panel)}
   #webTabs::-webkit-scrollbar{display:none}
   #webTabs:empty{display:none}
-  #webTabs .lt{font:9px/1 var(--mono);color:#5d6b79;background:var(--panel2);flex:0 0 auto;
+  #webTabs .lt{font:9px/1 var(--mono);color:#4c8a87;background:var(--panel2);flex:0 0 auto;
     border:1px solid var(--line);border-radius:7px;padding:5px 7px;white-space:nowrap;cursor:pointer}
-  #webTabs .lt.on{color:var(--accent);border-color:var(--accent);background:#101a28}
+  #webTabs .lt.on{color:var(--accent);border-color:var(--accent);background:#102827}
   /* Deux etats : la GRILLE (l'accueil) et le DETAIL (une page en grand). La fleche de
      retour et les boutons de page n'existent que dans le second. */
   /* `align-items:start` : sans lui, une carte de deux lignes s'etire a la hauteur de sa
      voisine qui porte une photo, et la grille se remplit de vide. */
   #webGrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;
-    gap:8px;padding:9px;align-content:start;align-items:start;background:#080b10;
-    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+    gap:8px;padding:9px;align-content:start;align-items:start;background:#081a19;
+    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   #web.detail #webGrid,#web.detail #webTabs{display:none}
-  #webBody{display:none;flex:1;min-height:0;position:relative;background:#080b10}
+  #webBody{display:none;flex:1;min-height:0;position:relative;background:#081a19}
   #web.detail #webBody{display:block}
   /* la fleche de retour et les boutons de page n'ont de sens que sur une page ouverte */
   #webBack,#webRel,#webOut{display:none}
@@ -1032,42 +1032,42 @@
      et il n'y a pas de cadre vide a regarder */
   .pcard.plain .t{-webkit-line-clamp:4;padding-top:10px;font-size:10.5px}
   .pcard.bancal{opacity:.62}
-  .pcard.bancal .t{color:#6f7e95;font-weight:500}
+  .pcard.bancal .t{color:#7e918f;font-weight:500}
   .pcard .bg{display:inline-block;font:700 7.5px/1 var(--mono);letter-spacing:.4px;
     padding:3px 4px;border-radius:4px;margin-right:5px;vertical-align:1px}
-  .pcard .bg.mort{background:#2a1416;color:#f85149;border:1px solid #4a2020}
-  .pcard .bg.bloq{background:#1d1710;color:var(--busy);border:1px solid #453213}
+  .pcard .bg.mort{background:#122c2b;color:#f02c10;border:1px solid #1f4b49}
+  .pcard .bg.bloq{background:#0d201f;color:var(--busy);border:1px solid #f02c10}
   /* le prix en vert, la livraison sous lui : c'est la ligne qu'on compare d'une carte
      a l'autre, elle doit se lire sans lire le titre */
   .pcard .p{font:700 12px/1 var(--mono);color:var(--ok);padding:7px 8px 9px}
-  .pcard .p s{text-decoration:none;color:#3d4753;font:400 8.5px/1.3 var(--mono);
+  .pcard .p s{text-decoration:none;color:#315f5c;font:400 8.5px/1.3 var(--mono);
     display:block;margin-top:4px}
-  #webGrid .none{grid-column:1/-1;padding:20px 12px;color:#3d4854;
+  #webGrid .none{grid-column:1/-1;padding:20px 12px;color:#31605d;
     font:600 10px/1.6 var(--mono);letter-spacing:.6px}
   #webFrame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
   /* La fiche : ce qu'on affiche quand le site refuse le cadre (Amazon, Google et la
      plupart des boutiques). Elle porte l'essentiel — image, titre, resume — et le
      bouton qui ouvre vraiment la page. */
-  #webCard{position:absolute;inset:0;overflow:auto;background:#080b10;padding:0 0 18px;
-    display:flex;flex-direction:column;gap:11px;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  #webCard{position:absolute;inset:0;overflow:auto;background:#081a19;padding:0 0 18px;
+    display:flex;flex-direction:column;gap:11px;scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   #webCard img{width:100%;max-height:44vh;object-fit:contain;background:#fff;padding:10px}
   #webCard .px{font:700 16px/1 var(--mono);color:var(--ok);padding:2px 14px 0}
-  #webCard .px s{text-decoration:none;color:#5d6b79;font:400 10px/1 var(--mono)}
+  #webCard .px s{text-decoration:none;color:#4c8a87;font:400 10px/1 var(--mono)}
   #webCard .tt{font:600 13px/1.4 -apple-system,system-ui;color:var(--txt);padding:0 14px}
-  #webCard .ds{font:11.5px/1.6 -apple-system,system-ui;color:#6f7e95;padding:0 14px}
+  #webCard .ds{font:11.5px/1.6 -apple-system,system-ui;color:#7e918f;padding:0 14px}
   #webCard .go{margin:3px 14px 0;padding:12px;border-radius:11px;text-align:center;
-    font:700 10px/1 var(--mono);letter-spacing:.6px;color:#080b10;background:var(--accent);
+    font:700 10px/1 var(--mono);letter-spacing:.6px;color:#081a19;background:var(--accent);
     text-decoration:none;display:block}
-  #webCard .why{font:9px/1.5 var(--mono);color:#3d4753;padding:0 14px}
+  #webCard .why{font:9px/1.5 var(--mono);color:#315f5c;padding:0 14px}
   /* une adresse dans le flux se tape : elle s'ouvre dans la colonne, pas dans Safari */
   /* Le gras, l'italique et le code des reponses. Le gras est plus CLAIR et non plus
      epais : sur un fond sombre, une graisse de plus se voit a peine, une teinte plus
      franche saute aux yeux. */
   #feed .ev b{color:#fff;font-weight:600}
-  #feed .ev i{font-style:italic;color:#cfd8e6}
-  #feed .ev code{font-family:var(--mono);font-size:.92em;background:#0c131d;
-    border:1px solid #1c2836;border-radius:5px;padding:1px 5px}
-  #feed .ev a.lk{color:var(--accent);text-decoration:none;border-bottom:1px dotted #2f6d8a;
+  #feed .ev i{font-style:italic;color:#d5e0e0}
+  #feed .ev code{font-family:var(--mono);font-size:.92em;background:#112c2a;
+    border:1px solid #183a38;border-radius:5px;padding:1px 5px}
+  #feed .ev a.lk{color:var(--accent);text-decoration:none;border-bottom:1px dotted #6f6bff;
     word-break:break-all;cursor:pointer}
   /* LE CODE QUE L'AGENT DONNE. Il arrivait au fil du texte, dans la meme police que la
      phrase qui le precede : on ne voyait pas ou il commencait, et le prendre voulait
@@ -1076,19 +1076,19 @@
      (`#ia .bloc` de `code.html`) : une correction d'un cote se recopie de l'autre.
      `white-space:normal` est indispensable — `.ev.text` est en `pre-wrap`, et sans lui
      les sauts de ligne du HTML du bloc s'ajoutent a ceux du `<pre>`. */
-  #feed .bloc{margin:7px 0;border:1px solid #22304a;border-radius:8px;overflow:hidden;
-    background:#0a0f17;cursor:pointer;white-space:normal;
+  #feed .bloc{margin:7px 0;border:1px solid #1f4d4a;border-radius:8px;overflow:hidden;
+    background:#0a1717;cursor:pointer;white-space:normal;
     -webkit-user-select:none;user-select:none}
-  #feed .bloc:active{border-color:#2f4468}
+  #feed .bloc:active{border-color:#6f6bff}
   #feed .bloc .bh{display:flex;align-items:center;gap:8px;padding:6px 9px;
-    background:#0c131d;border-bottom:1px solid #16202e;
-    font:700 8.5px/1 var(--mono);letter-spacing:.7px;color:#56657a}
-  #feed .bloc .bh em{font-style:normal;color:#3d4753}
+    background:#112c2a;border-bottom:1px solid #14302f;
+    font:700 8.5px/1 var(--mono);letter-spacing:.7px;color:#458b87}
+  #feed .bloc .bh em{font-style:normal;color:#315f5c}
   #feed .bloc .bh s{margin-left:auto;text-decoration:none;color:var(--accent)}
   #feed .bloc.fait .bh s{color:var(--ok)}
   #feed .bloc pre{margin:0;padding:8px 9px;overflow-x:auto;white-space:pre;
     font:11.5px/1.55 var(--mono);color:var(--txt);
-    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
+    scrollbar-width:thin;scrollbar-color:#112826 transparent}
 
   @media (max-width:900px){
     /* En V2 le `header` est masque : c'est `#toprow` qui touche le bord haut de
@@ -1235,30 +1235,30 @@
   .pf::-webkit-scrollbar-track,.skills::-webkit-scrollbar-track,
   .folders::-webkit-scrollbar-track{background:transparent}
   .pf::-webkit-scrollbar-thumb,.skills::-webkit-scrollbar-thumb,
-  .folders::-webkit-scrollbar-thumb{background:#0c131d;border-radius:99px;
+  .folders::-webkit-scrollbar-thumb{background:#112c2a;border-radius:99px;
     border:3px solid transparent;background-clip:content-box}
   .pf:hover::-webkit-scrollbar-thumb,.skills:hover::-webkit-scrollbar-thumb,
-  .folders:hover::-webkit-scrollbar-thumb{background:#232b34;background-clip:content-box}
+  .folders:hover::-webkit-scrollbar-thumb{background:#1c3b39;background-clip:content-box}
   .pf::-webkit-scrollbar-thumb:hover,.skills::-webkit-scrollbar-thumb:hover,
-  .folders::-webkit-scrollbar-thumb:hover{background:#323d49;background-clip:content-box}
-  .pf::-webkit-scrollbar-thumb:active{background:#3e4c5a;background-clip:content-box}
-  .skills,.folders{scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  .folders::-webkit-scrollbar-thumb:hover{background:#285351;background-clip:content-box}
+  .pf::-webkit-scrollbar-thumb:active{background:#326664;background-clip:content-box}
+  .skills,.folders{scrollbar-width:thin;scrollbar-color:#112c2a transparent}
   .ev{margin-bottom:9px;font-size:13.5px;word-break:break-word}
   .ev .who{font:600 10px/1 var(--mono);letter-spacing:.6px;color:var(--dim);
     display:flex;gap:6px;align-items:center;margin-bottom:3px}
   .ev .who b{color:var(--accent);font-weight:700}
-  .ev.prompt{background:#1b1526;border-left:3px solid var(--you);padding:8px 10px;border-radius:0 10px 10px 0}
+  .ev.prompt{background:#112a29;border-left:3px solid var(--you);padding:8px 10px;border-radius:0 10px 10px 0}
   .ev.prompt .who b{color:var(--you)}
   /* l'avancement du tour, au bout du bandeau de la consigne : 2 px, il ne doit pas
      peser plus que l'heure a cote de laquelle il vit */
-  .ev .who .prog{flex:1;min-width:36px;height:2px;border-radius:2px;background:#2b2136;
+  .ev .who .prog{flex:1;min-width:36px;height:2px;border-radius:2px;background:#1a3d3b;
     overflow:hidden;margin-left:4px}
   .ev .who .prog i{display:block;height:100%;width:0;background:var(--you);
     transition:width .3s linear}
   /* Fini : la barre reste pleine, en violet eteint. Elle avait ete posee si sombre
-     (#4a3d5c sur un fond #2b2136, 2 px de haut) qu'un tour termine se lisait comme une
+     (#316865 sur un fond #1a3d3b, 2 px de haut) qu'un tour termine se lisait comme une
      barre vide — l'inverse de ce qu'elle disait. */
-  .ev .who .prog.done i{background:#8f6bc4;opacity:.75;transition:width .2s ease-out}
+  .ev .who .prog.done i{background:#c135eb;opacity:.75;transition:width .2s ease-out}
   /* Une reponse d'agent se repere au liseré rouge, comme une consigne au violet : dans
      un flux d'appels d'outils, ce sont les deux blocs qu'on cherche des yeux. */
   .ev.text{background:var(--panel);border-left:3px solid var(--mine);padding:9px 11px;
@@ -1272,9 +1272,9 @@
   /* … et seuls les DEUX derniers restent : le flux garde ses consignes et ses reponses,
      pas l'empilement des outils deja passes. */
   .ev.tool.old{display:none}
-  .ev.tool_result{font:11.5px/1.4 var(--mono);color:#5f6b77;padding-left:14px}
+  .ev.tool_result{font:11.5px/1.4 var(--mono);color:#4e8885;padding-left:14px}
   .ev.tool_result.bad{color:var(--err)}
-  .ev.thinking{font:12px/1.4 var(--mono);color:#5f6b77;font-style:italic}
+  .ev.thinking{font:12px/1.4 var(--mono);color:#4e8885;font-style:italic}
   .ev.result{font:11px/1 var(--mono);color:var(--ok);border-top:1px dashed var(--line);padding-top:7px}
   .ev.result.bad{color:var(--err)}
   .ev.status{font:11px/1 var(--mono);color:var(--busy)}
@@ -1313,7 +1313,7 @@
     border-radius:50%;border:1px solid #ffffff30;background:#0b1018e0;
     box-shadow:0 2px 10px #0008;
     color:#fff;font-size:17px;line-height:1;cursor:pointer;padding:0}
-  #shotClose:hover{background:var(--err);border-color:var(--err);color:#07090c}
+  #shotClose:hover{background:var(--err);border-color:var(--err);color:#060d0d}
   #shotClose:active{transform:scale(.9)}
   /* Un graphe pleine largeur est illisible sur un ecran d'ordinateur : les barres
      s'ecartent et l'oeil ne les compare plus. Sur telephone il faut au contraire toute
@@ -1321,7 +1321,7 @@
   .ev img.chart{max-width:100%;width:100%;border-radius:8px;margin-top:4px}
   /* PAS DE CADRE D'ATTENTE. Une image endormie a porte un instant un rectangle sombre au
      ratio d'un graphe, pour que le flux ne se decale pas a son arrivee. Sur l'iPad il
-     mesurait 875 x 492 en `#11161d` sur un fond `#0b0f14` : un demi-ecran de noir, soit
+     mesurait 875 x 492 en `#0d2120` sur un fond `#091615` : un demi-ecran de noir, soit
      EXACTEMENT le defaut qu'on etait en train de corriger. Reserver de la place se paie
      en surface noire ; le decalage, lui, ne coute qu'un saut de lecture, et il existait
      deja avant (un graphe arrive toujours apres le texte). */
@@ -1332,7 +1332,7 @@
      pas vue. D'ou le liseré pointille — meme violet que « Moi », mais eteint, et
      toujours en pied de flux. Alignee sur les autres blocs : l'alinea la decalait sans
      rien apprendre de plus que le pointille. */
-  .ev.pend{background:#171326;border-left:2px dashed var(--you);
+  .ev.pend{background:#112827;border-left:2px dashed var(--you);
     padding:7px 10px;border-radius:0 10px 10px 0;opacity:.72}
   .ev.pend .who b{color:var(--you)}
   .ev .gone{font:11.5px/1.4 var(--mono);color:var(--dim);padding:10px;border:1px dashed var(--line);
@@ -1353,7 +1353,7 @@
   /* L'arret occupe la MEME case que la relance — l'une ou l'autre, jamais les deux :
      tant que l'agent tourne on ne peut que le couper, une fois a l'arret on ne peut
      que le relancer. Rouge, parce qu'elle detruit le tour en cours. */
-  .relance.stop{color:var(--err);border-color:#4a2523;background:#241618}
+  .relance.stop{color:var(--err);border-color:#204d4b;background:#112927}
 
   /* Le tiroir des commandes de l'app. Replie il ne prend RIEN : le conteneur n'a pas
      de hauteur propre, la rangee est a `height:0`, et la languette est posee en absolu
@@ -1397,8 +1397,8 @@
   #clav{position:absolute;left:0;right:0;bottom:0;z-index:7;
     height:var(--clavH,232px);display:flex;flex-direction:column;gap:5px;
     padding:6px 6px calc(6px + env(safe-area-inset-bottom));
-    background:linear-gradient(180deg,#0d131c,#070a10);
-    border-top:1px solid #243041;box-shadow:0 -14px 34px rgba(0,0,0,.55);
+    background:linear-gradient(180deg,#0c1d1c,#071010);
+    border-top:1px solid #1d4846;box-shadow:0 -14px 34px rgba(0,0,0,.55);
     transform:translateY(102%);transition:transform .2s cubic-bezier(.2,.9,.3,1),
     visibility 0s linear .2s;visibility:hidden;
     touch-action:none;user-select:none;-webkit-user-select:none}
@@ -1413,28 +1413,28 @@
      dessein : les deux ont la meme specificite, c'est la derniere qui tranche. */
   #v2.univ.clav #clav{visibility:hidden}
   #clav .kr{display:flex;gap:5px;flex:1;min-height:0}
-  #clav button{flex:1;min-width:0;border:1px solid #27323f;border-radius:8px;
-    background:#19212c;color:var(--txt);font:600 16px/1 -apple-system,BlinkMacSystemFont,
+  #clav button{flex:1;min-width:0;border:1px solid #1f4745;border-radius:8px;
+    background:#143130;color:var(--txt);font:600 16px/1 -apple-system,BlinkMacSystemFont,
     "Segoe UI",sans-serif;cursor:pointer;padding:0;display:grid;place-items:center;
     touch-action:manipulation}
-  #clav button:active{background:#2b3744}
+  #clav button:active{background:#224d4b}
   /* les touches de commande se lisent comme telles : plus sombres, texte plus petit */
-  #clav button.cmd{background:#111822;color:var(--dim);font-size:12px;font-weight:700}
-  #clav button.cmd:active{background:#1d2735}
+  #clav button.cmd{background:#0f2423;color:var(--dim);font-size:12px;font-weight:700}
+  #clav button.cmd:active{background:#183a38}
   #clav button.w2{flex:1.6}
   #clav button.esp{flex:4.5}
-  #clav button.go{flex:1.8;background:#1b3350;border-color:#2f567f;color:#cfe3ff}
-  #clav button.maj.on{background:#2f4663;border-color:#4477aa;color:#dce9f8}
+  #clav button.go{flex:1.8;background:#6f6bff;border-color:#6f6bff;color:#6f6bff}
+  #clav button.maj.on{background:#6f6bff;border-color:#6f6bff;color:#e3f1f0}
   @media (prefers-reduced-motion:reduce){#clav{transition:none}}
 
   /* ---- composer ---- */
   /* ---- barre du bas ----
      Plus haute et plus aeree : c'est la zone qu'on touche le plus souvent, au pouce,
      souvent d'une main. Un liseré clair la decolle du flux plutot qu'un simple trait. */
-  #composer{flex:0 0 auto;position:relative;background:linear-gradient(180deg,#090d16,#0f1318);
+  #composer{flex:0 0 auto;position:relative;background:linear-gradient(180deg,#0c2322,#0c1b1a);
     padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
   #composer::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;
-    background:linear-gradient(90deg,transparent,#2c3540 18%,#2c3540 82%,transparent)}
+    background:linear-gradient(90deg,transparent,#234947 18%,#234947 82%,transparent)}
   #thumbs{display:flex;gap:7px;flex-wrap:wrap;padding-bottom:9px}
   #thumbs .th{position:relative}
   #thumbs img{width:54px;height:54px;object-fit:cover;border-radius:11px;border:1px solid var(--line)}
@@ -1442,8 +1442,8 @@
     width:18px;height:18px;font:700 11px/18px var(--mono);text-align:center;cursor:pointer}
   /* pastille d'un fichier non-image : etiquette de type + nom dessous */
   #thumbs .file{width:54px;height:54px;border-radius:11px;display:flex;align-items:center;
-    justify-content:center;background:color-mix(in srgb,var(--c) 16%,#0c131d);
-    border:1px solid color-mix(in srgb,var(--c) 45%,#1a2436)}
+    justify-content:center;background:color-mix(in srgb,var(--c) 16%,#112c2a);
+    border:1px solid color-mix(in srgb,var(--c) 45%,#1b3a37)}
   #thumbs .file span{font:700 12px/1 var(--mono);color:var(--c);letter-spacing:.5px}
   /* joint par son chemin, rien n'a transite : bordure pointillee + maillon */
   #thumbs .file.link{border-style:dashed;position:relative}
@@ -1464,21 +1464,21 @@
   .row{display:flex;gap:9px;align-items:flex-end}
   /* Le champ de consigne. Ecrite sans selecteur, cette regle atteignait aussi le champ
      de l'editeur : c'est son `max-height` qui le bridait a 130 px. */
-  #composer textarea,#txt{flex:1;background:#0c131d;border:1px solid #1a2436;border-radius:17px;
+  #composer textarea,#txt{flex:1;background:#112c2a;border:1px solid #1b3a37;border-radius:17px;
     color:var(--txt);padding:15px 16px;font:15.5px/1.4 inherit;resize:none;max-height:130px;
     min-height:52px;transition:border-color .15s,background .15s}
-  #composer textarea::placeholder,#txt::placeholder{color:#5b6774}
-  #composer textarea:focus,#txt:focus{outline:none;border-color:var(--accent);background:#1c242d}
+  #composer textarea::placeholder,#txt::placeholder{color:#4a8582}
+  #composer textarea:focus,#txt:focus{outline:none;border-color:var(--accent);background:#163331}
   /* carres arrondis plutot que ronds : ils s'alignent avec le champ et paraissent
      plus larges a toucher pour la meme place occupee */
-  .rnd{width:52px;height:52px;flex:0 0 auto;border-radius:17px;border:1px solid #1a2436;
-    background:#0c131d;color:var(--txt);font-size:20px;display:flex;align-items:center;
+  .rnd{width:52px;height:52px;flex:0 0 auto;border-radius:17px;border:1px solid #1b3a37;
+    background:#112c2a;color:var(--txt);font-size:20px;display:flex;align-items:center;
     justify-content:center;cursor:pointer;transition:background .12s,transform .08s}
   .rnd svg{width:21px;height:21px;stroke:currentColor;fill:none}
   .iconbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;vertical-align:-2px}
-  .rnd:active{background:#141d2b;transform:scale(.94)}
+  .rnd:active{background:#122d2b;transform:scale(.94)}
   .rnd.rec{background:var(--err);border-color:var(--err);animation:pulse .9s infinite}
-  .rnd.send{background:var(--accent);border-color:var(--accent);color:#04121b;font-weight:700;
+  .rnd.send{background:var(--accent);border-color:var(--accent);color:#091615;font-weight:700;
     box-shadow:0 4px 16px #4f8be333}
   .rnd:disabled{opacity:.35;box-shadow:none}
 
@@ -1487,7 +1487,7 @@
      de la meme famille de gris que le panneau */
   dialog{background:var(--panel);color:var(--txt);border:2px solid var(--accent);border-radius:18px;
     padding:20px;width:min(92vw,380px);
-    box-shadow:0 24px 60px #000a, 0 0 0 1px #080b10, 0 0 22px #4f8be333}
+    box-shadow:0 24px 60px #000a, 0 0 0 1px #081a19, 0 0 22px #4f8be333}
   dialog::backdrop{background:#000c;backdrop-filter:blur(3px)}
   dialog h2{margin:0 0 4px;font:600 15px/1 var(--mono);letter-spacing:.6px}
   dialog .sub{margin:0 0 16px;font:11px/1.4 var(--mono);color:var(--dim)}
@@ -1499,9 +1499,9 @@
   #dlgTerm{width:min(94vw,820px)}
   /* le dossier courant est l'information de tete : il dit ou la commande va tomber */
   #tCwd{margin:0 0 10px;color:var(--accent);font-size:11.5px}
-  #tOut{margin:0;height:min(52vh,420px);overflow:auto;background:#07090c;
+  #tOut{margin:0;height:min(52vh,420px);overflow:auto;background:#060d0d;
     border:1px solid var(--line);border-radius:11px;padding:12px 14px;
-    font:12.5px/1.6 var(--mono);color:#d7dee6;white-space:pre-wrap;word-break:break-word}
+    font:12.5px/1.6 var(--mono);color:#dbe2e2;white-space:pre-wrap;word-break:break-word}
   /* la ligne de commande rejouee : le `$` vert, la commande en clair et en gras — c'est
      le repere qu'on cherche des yeux en remontant une longue sortie */
   #tOut .tp{color:var(--ok);font-weight:700}
@@ -1520,8 +1520,8 @@
     border-radius:11px;background:var(--panel2);padding:4px}
   #tSug .s{display:flex;gap:10px;align-items:baseline;padding:7px 9px;border-radius:8px;
     cursor:pointer;font:12px/1.35 var(--mono)}
-  #tSug .s:hover{background:#1f2630}
-  #tSug .s.on{background:#1b3a52;outline:1px solid var(--accent)}
+  #tSug .s:hover{background:#193635}
+  #tSug .s.on{background:#6f6bff;outline:1px solid var(--accent)}
   #tSug .s b{color:var(--accent);font-weight:700;white-space:nowrap}
   #tSug .s i{color:var(--dim);font-style:normal;overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap}
@@ -1541,11 +1541,11 @@
   #rPct.warn{color:var(--busy)} #rPct.hot{color:var(--err)}
   #rGo{font:12.5px/1.4 var(--mono);color:var(--dim)}
   #rGo b{color:var(--txt);font-weight:700}
-  #rGraph{display:block;width:100%;height:150px;background:#07090c;
+  #rGraph{display:block;width:100%;height:150px;background:#060d0d;
     border:1px solid var(--line);border-radius:11px}
   /* la barre segmentee : une seule ligne qui dit d'ou vient la memoire prise */
   #rSeg{display:flex;height:12px;margin-top:12px;border-radius:6px;overflow:hidden;
-    background:#07090c;border:1px solid var(--line)}
+    background:#060d0d;border:1px solid var(--line)}
   #rSeg i{display:block;height:100%;transition:width .35s ease}
   #rKeys{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;
     font:11.5px/1.5 var(--mono);color:var(--dim)}
@@ -1555,15 +1555,15 @@
   #rHint{margin:10px 0 0}
   /* Quelle interface regarde-t-on ? Sur une tablette, rien ne le dit — et l'on corrige
      alors du code que personne ne charge. Cette ligne repond a la question. */
-  #rVers{margin:10px 0 0;color:#4a5561}
+  #rVers{margin:10px 0 0;color:#3c6f6c}
 
   /* Sans appearance:none, iOS et macOS imposent leur <select> gris a degrade :
      il jure avec le reste et n'est pas lisible sur fond sombre. */
   input,select{width:100%;appearance:none;-webkit-appearance:none;background:var(--panel2);
     border:1px solid var(--line);border-radius:11px;color:var(--txt);padding:12px 13px;
     font:14px/1.2 inherit;transition:border-color .15s,background .15s}
-  input::placeholder{color:#4c5866}
-  input:focus,select:focus{outline:none;border-color:var(--accent);background:#1b222b}
+  input::placeholder{color:#3e7472}
+  input:focus,select:focus{outline:none;border-color:var(--accent);background:#15312f}
   /* le chevron est dessine par nous, en SVG inline : aucune ressource externe */
   select{padding-right:34px;cursor:pointer;
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%238b98a5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
@@ -1577,36 +1577,36 @@
     padding:12px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
     transition:border-color .15s,background .15s}
   .proj:active{transform:scale(.97)}
-  .proj.sel{border-color:var(--accent);background:#16232c}
+  .proj.sel{border-color:var(--accent);background:#132f2d}
   .proj .glyph{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:26px;height:26px}
   /* les 4 carres portent la couleur du projet — c'est le meme repere que le point
      des cartes agent, il faut qu'on fasse le lien sans y penser */
-  .proj .glyph i{border-radius:2.5px;background:var(--c,#3a4552);box-shadow:0 0 0 1px #0006 inset}
+  .proj .glyph i{border-radius:2.5px;background:var(--c,#2f5d5b);box-shadow:0 0 0 1px #0006 inset}
   .proj .glyph i:nth-child(4){opacity:.45}   /* un carre en retrait : ca reste lisible */
   .proj .nm{font:600 10px/1.2 var(--mono);text-align:center;word-break:break-all;
     max-height:2.4em;overflow:hidden;color:var(--dim)}
   .proj.sel .nm{color:var(--txt)}
-  .proj .cnt{font:400 8.5px/1 var(--mono);color:#4c5866;letter-spacing:.3px}
+  .proj .cnt{font:400 8.5px/1 var(--mono);color:#3e7472;letter-spacing:.3px}
   .proj.add{border-style:dashed;justify-content:center;color:var(--dim);font:300 24px/1 var(--mono)}
   /* ---- moteur : claude (en ligne) ou modele local (hors ligne) ---- */
   .engines{display:grid;grid-template-columns:1fr 1fr;gap:9px}
   .engines button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:11px 12px;
     background:var(--panel2);border:1px solid var(--line);border-radius:12px;cursor:pointer;
     text-align:left;transition:border-color .15s,background .15s}
-  .engines button.on{border-color:var(--accent);background:#16232c}
+  .engines button.on{border-color:var(--accent);background:#132f2d}
   /* le choix se dit par le liseré bleu et rien d'autre : le cercle de focus du
      navigateur, sur ces tuiles, se lit comme un second choix */
   .engines button:focus,.engines button:focus-visible{outline:none}
   .engines .en{font:600 11px/1 var(--mono);color:var(--dim);letter-spacing:.4px}
   .engines button.on .en{color:var(--txt)}
-  .engines .ed{font:400 9px/1.3 var(--mono);color:#4c5866;letter-spacing:.2px}
+  .engines .ed{font:400 9px/1.3 var(--mono);color:#3e7472;letter-spacing:.2px}
   /* le chiffre qui choisit la tuile au clavier ; sur telephone il ne sert a rien mais
      ne gene pas — deux caracteres en gris devant le nom */
-  .engines .k{display:inline-block;min-width:11px;margin-right:6px;color:#4c5866;font-weight:400}
+  .engines .k{display:inline-block;min-width:11px;margin-right:6px;color:#3e7472;font-weight:400}
   .engines button.on .k{color:var(--accent)}
   /* le repere « hors ligne » sur la carte d'un agent local : le moteur n'est pas
      un detail, il change ce que l'agent sait faire */
-  .card .off{font:600 8px/1 var(--mono);color:#8b7a3d;border:1px solid #5c4f24;border-radius:4px;
+  .card .off{font:600 8px/1 var(--mono);color:#f02c10;border:1px solid #f02c10;border-radius:4px;
     padding:2px 3px;letter-spacing:.4px}
   .hintline{margin:12px 0 0;font:11px/1.5 var(--mono);color:var(--dim);min-height:1.5em}
   .hintline b{color:var(--accent);font-weight:600}
@@ -1617,7 +1617,7 @@
   .skills label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:10px 11px;
     background:var(--panel2);border:1px solid var(--line);border-radius:10px;cursor:pointer;
     font:400 12px/1.35 var(--mono);color:var(--txt);letter-spacing:0;text-transform:none}
-  .skills label.on{border-color:var(--accent);background:#16232c}
+  .skills label.on{border-color:var(--accent);background:#132f2d}
   .skills input{width:auto;margin:1px 0 0;accent-color:var(--accent);appearance:auto;-webkit-appearance:auto;
     flex:0 0 auto;padding:0}
   .skills .d{display:block;color:var(--dim);font-size:10.5px;margin-top:3px}
@@ -1634,17 +1634,17 @@
   .crumbs button{background:none;border:none;color:var(--accent);font:inherit;padding:4px 0;cursor:pointer}
 
   .dlg-row{display:flex;gap:8px;margin-top:20px}
-  .dlg-row button.danger{color:var(--err);border-color:#3a2226}
+  .dlg-row button.danger{color:var(--err);border-color:#1b413f}
   .dlg-row button{flex:1;padding:13px;border-radius:11px;border:1px solid var(--line);
     background:var(--panel2);color:var(--txt);font:600 12px/1 var(--mono);letter-spacing:.8px;cursor:pointer}
   .dlg-row button:active{transform:scale(.98)}
-  .dlg-row button.primary{background:var(--accent);color:#04121b;border-color:var(--accent);flex:1.4}
+  .dlg-row button.primary{background:var(--accent);color:#091615;border-color:var(--accent);flex:1.4}
   /* Une modale qui detruit quelque chose porte le rouge partout ou la bleue porte le
      bleu : liseré, halo, bouton d'action. On ne confirme pas une suppression sur un
      ecran qui ressemble a tous les autres. */
   dialog.danger{border-color:var(--err);
-    box-shadow:0 24px 60px #000a, 0 0 0 1px #080b10, 0 0 22px #f8514933}
-  .dlg-row button.primary.danger{background:var(--err);color:#1a0708;border-color:var(--err)}
+    box-shadow:0 24px 60px #000a, 0 0 0 1px #081a19, 0 0 22px #f8514933}
+  .dlg-row button.primary.danger{background:var(--err);color:#0a1717;border-color:var(--err)}
   #dlgConfirm .sub b{color:var(--txt);font-weight:700}
   .sheet button.danger{color:var(--err)}
   .sheet{display:flex;flex-direction:column;gap:8px}
@@ -1671,8 +1671,8 @@
   #dessous{position:fixed;left:0;right:0;bottom:0;z-index:97;display:none;
     align-items:flex-start;justify-content:center;background:transparent;cursor:pointer}
   #dessous.on{display:flex}
-  #dessous i{margin-top:10px;font:700 15px/1 var(--mono);color:#4a5561;
-    background:#0b1018cc;border:1px solid #22304a;border-radius:0 0 12px 12px;
+  #dessous i{margin-top:10px;font:700 15px/1 var(--mono);color:#3c6f6c;
+    background:#0b1018cc;border:1px solid #1f4d4a;border-radius:0 0 12px 12px;
     padding:6px 22px;font-style:normal}
   /* SOUS LA BARRE D'ETAT, ET ASSEZ HAUT POUR LE POUCE. Colle a `top:0`, il tombait
      derriere l'heure et la batterie de l'iPad : on le voyait sans pouvoir le toucher —
@@ -1682,7 +1682,7 @@
   #maj{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));
     transform:translateX(-50%);z-index:98;
     display:none;align-items:center;gap:8px;cursor:pointer;min-height:48px;
-    background:var(--accent);color:#06101c;border-radius:14px;
+    background:var(--accent);color:#0a1817;border-radius:14px;
     padding:0 18px;font:700 12px/1 var(--mono);letter-spacing:.4px;
     box-shadow:0 6px 20px #0009}
   #maj.on{display:flex}
@@ -2282,16 +2282,16 @@ const STATES = {
 // Les 6 couleurs de projet. Le noir a besoin d'un cercle clair autour de lui pour
 // exister sur fond sombre — c'est le seul qui ne se voit pas tout seul.
 const COLORS = {
-  rouge: '#ff5f56', jaune: '#ffd23f', bleu: '#4f8be3',
-  rose: '#ff7ad9', blanc: '#e8edf5', noir: '#080b10',
+  rouge: '#f02c10', jaune: '#f0998a', bleu: '#6f6bff',
+  rose: '#c135eb', blanc: '#dadfe5', noir: '#081a19',
 };
 const colorOf = (cwd) => {
   const p = PROJECTS.find((x) => x.cwd === cwd);
-  return COLORS[p && p.color] || '#5a6672';
+  return COLORS[p && p.color] || '#4a827f';
 };
 const dotStyle = (cwd) => {
   const c = colorOf(cwd);
-  return `background:${c}` + (c === COLORS.noir ? ';box-shadow:0 0 0 1.5px #4c5866' : '');
+  return `background:${c}` + (c === COLORS.noir ? ';box-shadow:0 0 0 1.5px #3e7472' : '');
 };
 function stateLabel(a) {
   if (a.awaiting) return 'attend ton accord';
@@ -4642,10 +4642,10 @@ function termColonnes(bloc) {
 // arrivent en sequences ANSI. Sans lecture, elles s'affichent en clair (`ESC[32m`) et
 // rendent la sortie illisible ; lues, elles la rendent PLUS lisible que le texte nu.
 const ANSI_FG = {
-  30: '#5c6a78', 31: '#f85149', 32: '#91cd6b', 33: '#fdf799', 34: '#4f8be3',
-  35: '#c77dff', 36: '#39c5cf', 37: '#e8edf5',
-  90: '#6f7e95', 91: '#ff7b72', 92: '#56d364', 93: '#e3b341', 94: '#79c0ff',
-  95: '#d2a8ff', 96: '#56d4dd', 97: '#ffffff',
+  30: '#4b8986', 31: '#f02c10', 32: '#9fb3b1', 33: '#6f6bff', 34: '#6f6bff',
+  35: '#c135eb', 36: '#6f6bff', 37: '#dadfe5',
+  90: '#7e918f', 91: '#f02c10', 92: '#9fb3b1', 93: '#f02c10', 94: '#6f6bff',
+  95: '#c135eb', 96: '#6f6bff', 97: '#ffffff',
 };
 
 /** Applique une suite de codes SGR a un style courant. Rend le style d'apres. */
@@ -4705,7 +4705,7 @@ function termEvent(m, rejoue) {
     TERM_BLOC.dataset.cmd = m.cmd || '';   // c'est la commande qui dit si sa sortie est une liste
     $('#tOut').appendChild(TERM_BLOC);
   } else if (m.kind === 'out') {
-    termWriteAnsi(m.text, m.err ? '#ff7b72' : null);
+    termWriteAnsi(m.text, m.err ? '#f02c10' : null);
   } else if (m.kind === 'end') {
     if (!rejoue) TERM_BUSY = false;
     termColonnes(TERM_BLOC);
@@ -4912,10 +4912,10 @@ let RAM_TIMER = null;
 // Chaque part de la memoire prise a sa couleur, et elle ne change jamais : c'est ce qui
 // permet de lire la barre sans relire la legende.
 const RAM_PARTS = [
-  { k: 'app', label: 'apps', color: '#4f8be3' },
-  { k: 'wired', label: 'systeme', color: '#fdf799' },
-  { k: 'comp', label: 'compressee', color: '#c77dff' },
-  { k: 'cache', label: 'cache', color: '#3d4956' },
+  { k: 'app', label: 'apps', color: '#6f6bff' },
+  { k: 'wired', label: 'systeme', color: '#6f6bff' },
+  { k: 'comp', label: 'compressee', color: '#c135eb' },
+  { k: 'cache', label: 'cache', color: '#31625f' },
 ];
 
 /** Des octets en gigaoctets lisibles : « 6,8 Go ». */
@@ -5007,7 +5007,7 @@ function ramDraw() {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height, pad = 6;
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = '#1b2027'; ctx.lineWidth = 2;
+  ctx.strokeStyle = '#162c2b'; ctx.lineWidth = 2;
   for (let i = 1; i < 4; i++) {
     const y = pad + (H - 2 * pad) * i / 4;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
@@ -5027,10 +5027,10 @@ function ramDraw() {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#4f8be355'); g.addColorStop(1, '#4f8be300');
   ctx.fillStyle = g; ctx.fill(aire);
-  ctx.strokeStyle = '#4f8be3'; ctx.lineWidth = 3;
+  ctx.strokeStyle = '#6f6bff'; ctx.lineWidth = 3;
   ctx.lineJoin = 'round'; ctx.stroke(trace);
   // le dernier point marque ou on en est : sans lui, la courbe semble s'arreter avant
-  ctx.fillStyle = '#4f8be3';
+  ctx.fillStyle = '#6f6bff';
   ctx.beginPath();
   ctx.arc(x(pts.length - 1), y(pts[pts.length - 1]), 4, 0, Math.PI * 2);
   ctx.fill();
@@ -5206,18 +5206,18 @@ function shrink(file) {
  * s'interprete pas, et le nom du fichier tient dessous.
  */
 const FILE_KINDS = [
-  { re: /\.pdf$/i, label: 'PDF', c: '#ff5f56' },
-  { re: /\.(csv|tsv|xlsx?|numbers)$/i, label: 'TAB', c: '#91cd6b' },
-  { re: /\.(json|ya?ml|toml|xml|ini|env)$/i, label: 'CFG', c: '#ffd23f' },
-  { re: /\.(js|mjs|ts|tsx|jsx|py|sh|zsh|rb|go|rs|java|c|h|cpp|php|html|css|sql)$/i, label: '&lt;/&gt;', c: '#c77dff' },
-  { re: /\.(md|txt|log|rtf|docx?|pages)$/i, label: 'TXT', c: '#6f7e95' },
-  { re: /\.(zip|tar|gz|tgz|7z|rar|dmg)$/i, label: 'ZIP', c: '#fdf799' },
-  { re: /\.(mp3|wav|m4a|aac|mov|mp4|mkv|avi)$/i, label: 'A/V', c: '#ff7ad9' },
+  { re: /\.pdf$/i, label: 'PDF', c: '#f02c10' },
+  { re: /\.(csv|tsv|xlsx?|numbers)$/i, label: 'TAB', c: '#9fb3b1' },
+  { re: /\.(json|ya?ml|toml|xml|ini|env)$/i, label: 'CFG', c: '#f0998a' },
+  { re: /\.(js|mjs|ts|tsx|jsx|py|sh|zsh|rb|go|rs|java|c|h|cpp|php|html|css|sql)$/i, label: '&lt;/&gt;', c: '#c135eb' },
+  { re: /\.(md|txt|log|rtf|docx?|pages)$/i, label: 'TXT', c: '#7e918f' },
+  { re: /\.(zip|tar|gz|tgz|7z|rar|dmg)$/i, label: 'ZIP', c: '#6f6bff' },
+  { re: /\.(mp3|wav|m4a|aac|mov|mp4|mkv|avi)$/i, label: 'A/V', c: '#c135eb' },
 ];
 function kindOf(name) {
   for (const k of FILE_KINDS) if (k.re.test(name || '')) return k;
   const ext = (String(name || '').split('.').pop() || '').toUpperCase();
-  return { label: ext && ext.length <= 4 ? esc(ext) : 'FIC', c: '#5a6672' };
+  return { label: ext && ext.length <= 4 ? esc(ext) : 'FIC', c: '#4a827f' };
 }
 
 function renderThumbs() {
@@ -5896,7 +5896,7 @@ function renderProjectGrid(box, mode) {
   for (const p of PROJECTS.filter((x) => !x.cache)) {
     const el = document.createElement('div');
     el.className = 'proj' + (mode === 'pick' && !PICK_ADD && p.cwd === PICKED ? ' sel' : '');
-    const c = COLORS[p.color] || '#5a6672';
+    const c = COLORS[p.color] || '#4a827f';
     el.innerHTML = `<span class="glyph" style="--c:${c}"><i></i><i></i><i></i><i></i></span>
          <span class="nm">${esc(base(p.cwd))}</span>
          <span class="cnt">${p.skills.length ? p.skills.length + ' skill' + (p.skills.length > 1 ? 's' : '') : 'aucun skill'}</span>`;
@@ -6733,20 +6733,20 @@ const SVG = {
   clav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/></svg>',
 };
 const EXT_COLOR = {
-  py: '#4f8be3', js: '#d9b53f', mjs: '#d9b53f', cjs: '#d9b53f',
-  ts: '#4c8fd9', tsx: '#4c8fd9', jsx: '#d9b53f',
-  html: '#c0433a', htm: '#c0433a', vue: '#91cd6b', xml: '#c0433a', svg: '#c77dff',
-  css: '#c77dff', scss: '#c77dff', less: '#c77dff',
-  json: '#d9b53f', yml: '#a1b1c2', yaml: '#a1b1c2', toml: '#a1b1c2', csv: '#91cd6b',
-  env: '#fdf799', ini: '#a1b1c2',
-  md: '#6f7e95', txt: '#7d8b99', rst: '#7d8b99', log: '#5d6b79',
-  sh: '#91cd6b', bash: '#91cd6b', zsh: '#91cd6b', sql: '#4f8be3',
-  png: '#c77dff', jpg: '#c77dff', jpeg: '#c77dff', gif: '#c77dff', webp: '#c77dff', ico: '#c77dff',
-  pdf: '#c0433a', zip: '#6f7e95', gz: '#6f7e95', db: '#4f8be3', sqlite: '#4f8be3',
-  heic: '#c77dff', avif: '#c77dff', bmp: '#c77dff', tiff: '#c77dff',
-  mp4: '#4f8be3', mov: '#4f8be3', webm: '#4f8be3', avi: '#4f8be3', mkv: '#4f8be3', m4v: '#4f8be3',
-  mp3: '#91cd6b', wav: '#91cd6b', m4a: '#91cd6b', aac: '#91cd6b', flac: '#91cd6b', ogg: '#91cd6b',
-  rb: '#c0433a', go: '#4f8be3', rs: '#fdf799', java: '#c0433a', swift: '#fdf799',
+  py: '#6f6bff', js: '#f02c10', mjs: '#f02c10', cjs: '#f02c10',
+  ts: '#6f6bff', tsx: '#6f6bff', jsx: '#f02c10',
+  html: '#93271a', htm: '#93271a', vue: '#9fb3b1', xml: '#93271a', svg: '#c135eb',
+  css: '#c135eb', scss: '#c135eb', less: '#c135eb',
+  json: '#f02c10', yml: '#a9bab9', yaml: '#a9bab9', toml: '#a9bab9', csv: '#9fb3b1',
+  env: '#6f6bff', ini: '#a9bab9',
+  md: '#7e918f', txt: '#6aaca8', rst: '#6aaca8', log: '#4c8a87',
+  sh: '#9fb3b1', bash: '#9fb3b1', zsh: '#9fb3b1', sql: '#6f6bff',
+  png: '#c135eb', jpg: '#c135eb', jpeg: '#c135eb', gif: '#c135eb', webp: '#c135eb', ico: '#c135eb',
+  pdf: '#93271a', zip: '#7e918f', gz: '#7e918f', db: '#6f6bff', sqlite: '#6f6bff',
+  heic: '#c135eb', avif: '#c135eb', bmp: '#c135eb', tiff: '#c135eb',
+  mp4: '#6f6bff', mov: '#6f6bff', webm: '#6f6bff', avi: '#6f6bff', mkv: '#6f6bff', m4v: '#6f6bff',
+  mp3: '#9fb3b1', wav: '#9fb3b1', m4a: '#9fb3b1', aac: '#9fb3b1', flac: '#9fb3b1', ogg: '#9fb3b1',
+  rb: '#93271a', go: '#6f6bff', rs: '#6f6bff', java: '#93271a', swift: '#6f6bff',
 };
 const extOf = (n) => (String(n).includes('.') ? String(n).split('.').pop().toLowerCase() : '');
 
@@ -6794,16 +6794,16 @@ const EXT_FAMILY = {
 const docIcon = (name) => {
   const e = extOf(name);
   const fam = EXT_FAMILY[e] || 'file';
-  const c = EXT_COLOR[e] || (fam === 'file' ? '#7d8b99' : '#6f7e95');
+  const c = EXT_COLOR[e] || (fam === 'file' ? '#6aaca8' : '#7e918f');
   return `<svg viewBox="0 0 16 16" fill="none" stroke="${c}" stroke-width="1.3" `
     + `stroke-linecap="round" stroke-linejoin="round">${FILE_ICONS[fam]}</svg>`;
 };
 const foldIcon = (open) => {
-  const c = open ? '#6f7e95' : '#6b7885';
+  const c = open ? '#7e918f' : '#589895';
   return `<svg viewBox="0 0 16 16" fill="${open ? 'none' : c + '22'}" stroke="${c}" stroke-width="1.3"><path d="M2 12.5V4h4l1.5 2H14v6.5z"/></svg>`;
 };
 const chevIcon = (open) =>
-  `<svg class="chev" viewBox="0 0 14 14" fill="none" stroke="#5d6b79" stroke-width="1.6"><path d="${open ? 'M4 6l3 3 3-3' : 'M6 4l3 3-3 3'}"/></svg>`;
+  `<svg class="chev" viewBox="0 0 14 14" fill="none" stroke="#4c8a87" stroke-width="1.6"><path d="${open ? 'M4 6l3 3 3-3' : 'M6 4l3 3-3 3'}"/></svg>`;
 
 /** dossier -> [{name, dir}] deja lus ; les dossiers deplies, par chemin absolu. */
 const TREE = new Map();
@@ -8202,13 +8202,13 @@ function renderHead() {
  * laisserait croire le contraire. Le temps affiche est celui qui s'est ECOULE.
  */
 function segsOf(a) {
-  const off = '#1a2028';
+  const off = '#152d2c';
   if (a.awaiting) return ['var(--busy)', 'var(--busy)', off];
   if (a.status === 'busy') {
-    return a.toolAt ? ['var(--accent)', 'var(--accent)', off] : ['#3a2c4a', off, off];
+    return a.toolAt ? ['var(--accent)', 'var(--accent)', off] : ['#235351', off, off];
   }
   if (a.status === 'error') return ['var(--err)', 'var(--err)', 'var(--err)'];
-  return ['#2f5d3f', '#2f5d3f', '#2f5d3f'];
+  return ['#9fb3b1', '#9fb3b1', '#9fb3b1'];
 }
 
 const mmss = (ms) => {
@@ -8577,7 +8577,7 @@ renderWs = function () {
   const siens = AGENTS.filter((a) => wsKey(a) === WS_NOTES);
   const attend = siens.some((a) => a.awaiting);
   tuile.innerHTML = '<div class="th">'
-    + ['#4f8be3', '#c0433a', '#91cd6b'].map((c) => `<u style="background:${c}"></u>`).join('')
+    + ['#6f6bff', '#93271a', '#9fb3b1'].map((c) => `<u style="background:${c}"></u>`).join('')
     + '</div>'
     + (i < 9 ? `<span class="kn">${i + 1}</span>` : '')
     + '<div class="cap"><em class="wn">CARNETS</em>'
@@ -8614,7 +8614,7 @@ renderWsChip = function () {
   const n = chip.querySelector('.wn');
   if (n) n.textContent = 'CARNETS';
   const g = chip.querySelector('.cg');
-  if (g) g.innerHTML = '<span class="q">' + ['#4f8be3', '#c0433a', '#91cd6b', '#fdf799']
+  if (g) g.innerHTML = '<span class="q">' + ['#6f6bff', '#93271a', '#9fb3b1', '#6f6bff']
     .map((c) => `<i style="background:${c}"></i>`).join('') + '</span>';
 };
 
