@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{--bg:#081A19;--pan:#0C2322;--pan2:#112C2A;--line:#1B3A37;--txt:#DADFE5;--dim:#7E918F;
+ --bleu:#1912EA;--bleuc:#6F6BFF;--mage:#C135EB;--rouge:#F02C10;--rougef:#93271A;--gris:#9FB3B1}
+*{box-sizing:border-box;margin:0}
+body{background:#040d0c;color:var(--txt);font:14px/1.5 -apple-system,"SF Pro Text",system-ui,sans-serif;padding:34px}
+h1{font-size:13px;letter-spacing:.26em;color:#5d7270;font-weight:600;margin-bottom:4px}
+h1 s{text-decoration:none;color:#36514e}
+.wrap{display:flex;gap:26px;margin-top:22px}
+.tbl{flex:1;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.r{display:flex;align-items:center;gap:16px;padding:11px 14px;border-bottom:1px solid #112926}
+.r:last-child{border-bottom:none}
+.sw{width:76px;height:38px;border-radius:7px;flex:0 0 auto;border:1px solid #1b3a37}
+.hx{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--txt);width:86px;flex:0 0 auto}
+.ro{font-size:13.5px}
+.ro b{font-weight:600}
+.ro em{font-style:normal;color:var(--dim);font-size:12px;display:block;margin-top:1px}
+.demo{width:430px;flex:0 0 auto;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:16px;align-self:flex-start}
+.demo .t{font-size:10px;letter-spacing:.2em;color:#4e6764;margin-bottom:12px}
+.q{border-left:2px solid var(--mage);padding-left:11px;margin-bottom:12px}
+.q .w{font-size:10px;letter-spacing:.16em;color:var(--mage)}
+.st{display:flex;gap:10px;font-size:12px;font-family:ui-monospace,Menlo,monospace;padding:2px 0}
+.st .v{color:var(--bleuc);width:56px}.st .g{color:#9fb3b1;flex:1}.st .k{color:var(--gris)}
+.st.bad .k,.st.bad .g{color:var(--rouge)}
+.rep{border-left:2px solid var(--rougef);padding-left:11px;margin:12px 0}
+.rep .w{font-size:10px;letter-spacing:.16em;color:#f0776a}
+.ask{border:1px solid #7a2416;background:#2a0c06;border-radius:9px;padding:9px 11px;margin-top:12px}
+.ask .n{font-size:12.5px;font-weight:600;color:var(--txt)}
+.ask .c{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#f0998a;margin-top:3px}
+.ask .b{display:flex;gap:6px;margin-top:8px}
+.ask .b s{text-decoration:none;flex:1;text-align:center;font-size:10px;letter-spacing:.1em;padding:5px;border-radius:6px;
+ border:1px solid #1b4a46;color:var(--gris)}
+.ask .b s.n{border-color:#7a2416;color:#f0776a}
+.go{display:flex;gap:8px;margin-top:14px;align-items:center}
+.go .f{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#4e6764;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.go s{text-decoration:none;width:34px;height:33px;border-radius:8px;background:var(--bleu);color:#fff;display:flex;align-items:center;justify-content:center}
+.note{margin-top:18px;font-size:12.5px;color:var(--dim);max-width:980px;line-height:1.6}
+.note b{color:var(--txt);font-weight:600}
+</style>
+<h1>APP AGENTS <s>— ROLES DE LA PALETTE</s></h1>
+<div class="wrap">
+ <div class="tbl">
+  <div class="r"><span class="sw" style="background:#081A19"></span><span class="hx">#081A19</span><span class="ro"><b>fond de l'app</b><em>la teinte verte donne aussi les panneaux, derives plus clairs</em></span></div>
+  <div class="r"><span class="sw" style="background:#0C2322"></span><span class="hx">#0C2322</span><span class="ro"><b>panneaux</b><em>cartes d'agent, blocs d'etapes, en-tetes de tour</em></span></div>
+  <div class="r"><span class="sw" style="background:#112C2A"></span><span class="hx">#112C2A</span><span class="ro"><b>champs et pastilles</b><em>boutons d'outils, etiquette du projet</em></span></div>
+  <div class="r"><span class="sw" style="background:#1B3A37"></span><span class="hx">#1B3A37</span><span class="ro"><b>filets</b><em>separations, bordures au repos</em></span></div>
+  <div class="r"><span class="sw" style="background:#DADFE5"></span><span class="hx">#DADFE5</span><span class="ro"><b>encre</b><em>noms d'agents, reponses, texte tape</em></span></div>
+  <div class="r"><span class="sw" style="background:#7E918F"></span><span class="hx">#7E918F</span><span class="ro"><b>encre attenuee</b><em>etats, durees, couts, horodatage</em></span></div>
+  <div class="r"><span class="sw" style="background:#1912EA"></span><span class="hx">#1912EA</span><span class="ro"><b>bleu plein</b><em>bouton d'envoi, bordure de l'agent actif — en aplat seulement</em></span></div>
+  <div class="r"><span class="sw" style="background:#6F6BFF"></span><span class="hx">#6F6BFF</span><span class="ro"><b>bleu clair <span style="color:#7E918F;font-weight:400">(derive)</span></b><em>verbes d'outils, « au travail » — le bleu plein n'est pas lisible sur ce fond</em></span></div>
+  <div class="r"><span class="sw" style="background:#C135EB"></span><span class="hx">#C135EB</span><span class="ro"><b>mes consignes</b><em>liseré « MOI », barre d'avancement du tour</em></span></div>
+  <div class="r"><span class="sw" style="background:#F02C10"></span><span class="hx">#F02C10</span><span class="ro"><b>alerte</b><em>echec d'un outil, agent qui attend ton accord</em></span></div>
+  <div class="r"><span class="sw" style="background:#93271A"></span><span class="hx">#93271A</span><span class="ro"><b>rouge sourd <span style="color:#7E918F;font-weight:400">(derive)</span></b><em>liseré des reponses d'agent — il ne doit pas crier comme un echec</em></span></div>
+  <div class="r"><span class="sw" style="background:#9FB3B1"></span><span class="hx">#9FB3B1</span><span class="ro"><b>gris-vert <span style="color:#7E918F;font-weight:400">(derive)</span></b><em>la palette n'a pas de vert : le succes se dit en gris, pas en couleur</em></span></div>
+ </div>
+ <div class="demo">
+  <div class="t">EN SITUATION</div>
+  <div class="q"><div class="w">MOI &middot; 12:04</div>reprends le bandeau des workspaces</div>
+  <div class="st"><span class="v">modifie</span><span class="g">public/index.html</span><span class="k">+14</span></div>
+  <div class="st bad"><span class="v">lance</span><span class="g">test/layout.js</span><span class="k">&#10007;</span></div>
+  <div class="st"><span class="v">lance</span><span class="g">test/layout.js</span><span class="k">41 &#10003;</span></div>
+  <div class="rep"><div class="w">LUCARIO</div>Les fleches ne sautent plus : les deux bancs passent.</div>
+  <div class="ask"><div class="n">Gengar attend ton accord</div><div class="c">git push headmaster main</div>
+   <div class="b"><s>AUTORISER</s><s class="n">REFUSER</s></div></div>
+  <div class="go"><div class="f">lucario &#10095; consigne&hellip;</div><s>&#8593;</s></div>
+ </div>
+</div>
+<div class="note"><b>Deux derives ont ete necessaires.</b> Le bleu <code style="font-family:ui-monospace">#1912EA</code> est trop sombre pour porter du texte sur un fond noir (contraste 2,1:1) : il garde les aplats, et une version eclaircie porte les mots. Et la palette ne contient aucun vert ni aucun ambre — « disponible » et les coches passent donc en gris-vert, tandis que <b>le rouge porte seul l'attention</b> : echec d'outil et accord a donner.</div>
