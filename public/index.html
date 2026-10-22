@@ -390,9 +390,20 @@
      elles echappaient a la liste des colonnes : quand une autre app etait a l'ecran, on
      voyait depasser le haut de l'app agents au-dessus d'elle, et sa poignee en bas a
      droite. Une seule app a l'ecran veut dire une seule, cadre compris. */
+  /* `#agentsCol` EST ARRIVE APRES CETTE LISTE (22 octobre 2026) et n'y etait pas :
+     la colonne des agents a son fond opaque et sa bordure, elle restait donc peinte a
+     gauche quand on lisait le carnet ou l'atelier — « l'appli agent s'affiche en partie
+     derriere l'app active ». C'est la MEME panne que `.titre` et `.grip` deux jours
+     plus tot : une liste nominative oublie ce qu'on ajoute. Le controle du banc, lui,
+     PARCOURT les enfants de `#v2` au lieu de les nommer (`layout-checks.html`), pour
+     que le prochain enfant soit couvert sans qu'on y pense — et c'est lui qui a trouve
+     les huit `.bord`, les bandes de redimensionnement posees par `rendFenetre`. Elles
+     ne peignent rien, donc personne ne les voyait : elles AVALAIENT le doigt au ras des
+     bords de l'app qu'on regarde, et tirer la bordure du carnet retaillait la fenetre
+     des agents, invisible, dessous. `visibility:hidden` leur retire aussi le doigt. */
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
-  #v2.univ > #web, #v2.univ > #agents,
-  #v2.univ > .titre, #v2.univ > .grip{visibility:hidden}
+  #v2.univ > #web, #v2.univ > #agents, #v2.univ > #agentsCol,
+  #v2.univ > .titre, #v2.univ > .grip, #v2.univ > .bord{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
      DERNIERE les apps (z-index 20), pour que le fond reste visible sur les
@@ -1396,6 +1407,11 @@
      repliee ne doit pas pour autant garder dix touches atteignables au clavier. */
   #v2.clav #clav{transform:none;visibility:visible;
     transition:transform .2s cubic-bezier(.2,.9,.3,1),visibility 0s}
+  /* ... SAUF si une autre app est a l'ecran. Le clavier est pose en absolu dans `#v2`,
+     il echappait donc a la liste des colonnes de `.univ`, et sa rangee de touches
+     restait affichee en bas du carnet. Cette regle vient APRES celle du dessus a
+     dessein : les deux ont la meme specificite, c'est la derniere qui tranche. */
+  #v2.univ.clav #clav{visibility:hidden}
   #clav .kr{display:flex;gap:5px;flex:1;min-height:0}
   #clav button{flex:1;min-width:0;border:1px solid #27323f;border-radius:8px;
     background:#19212c;color:var(--txt);font:600 16px/1 -apple-system,BlinkMacSystemFont,

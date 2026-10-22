@@ -332,6 +332,27 @@ setTimeout(async () => {
       qui(dessus));
     touche('Escape'); await dors(60);
 
+    /* UNE APP COUVERTE NE PEINT PLUS RIEN — ET ON NE LE VERIFIE PAS PAR UNE LISTE.
+       `#v2.univ` masque ses colonnes en CSS, nommement, par leur id. Chaque enfant
+       ajoute depuis a donc reparu par-dessus l'app qu'on regarde, et il a fallu le voir
+       a l'oeil : la barre de titre et la poignee le 18 octobre 2026, la colonne des
+       agents (`#agentsCol`, fond opaque et bordure) le 22 — « l'appli agent s'affiche
+       en partie derriere l'app active ». Ce controle PARCOURT les enfants de `#v2` au
+       lieu de les nommer, pour que le prochain soit couvert sans qu'on y pense. Le
+       bandeau des espaces est excepte : `tab` doit pouvoir l'ouvrir d'ici. */
+    {
+      const v2 = document.querySelector('#v2');
+      const restes = [...v2.children].filter((n) => {
+        if (n.id === 'wsscrim' || n.id === 'wsrail') return false;
+        const st = getComputedStyle(n);
+        if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }).map((n) => n.id || n.className || n.tagName);
+      R('le carnet a l ecran, rien de l app agents ne depasse', restes.length === 0,
+        restes.length ? 'encore peint : ' + restes.join(', ') : 'rien ne depasse');
+    }
+
     // LA VISIONNEUSE D'IMAGE : sa croix doit etre DANS le cadre, et rien ne doit la
     // couvrir. Elle debordait du coin, et ce rattrapage ne vivait que dans la requete
     // « au plus 900 px » — un iPad a l'horizontale fait 1 194 px, elle repassait donc
