@@ -466,6 +466,80 @@
 
   window.addEventListener('blur', function () { if (ETAT) ferme(); });
 
+  /* ---------------------------------- le clavier ---------------------------------- */
+
+  /* L'arc au CLAVIER : `tab` l'ouvre, les fleches haut/bas changent d'app,
+     `entree` valide, `echap` annule. C'est la meme roulette que le geste du
+     bord droit, ouverte au centre de l'ecran. */
+  var CLAVIER = null;   // { sel, cur } quand l'arc est ouvert au clavier
+
+  function ouvreClavier() {
+    if (CLAVIER || ETAT) return false;
+    batis();
+    var moi = DANS_CADRE ? MOI : MOI_MERE();
+    var cur = 0;
+    for (var k = 0; k < APPS.length; k++) if (APPS[k].id === moi) cur = k;
+    var e = ecran();
+    var fx = e.w / 2, fy = e.h / 2;
+    CLAVIER = { sel: cur, cur: cur };
+    racine.style.setProperty('--fx', fx + 'px');
+    racine.style.setProperty('--fy', fy + 'px');
+    pose(fx, fy, cur);
+    montre(cur, cur, fx, fy);
+    racine.classList.add('la');
+    setTimeout(function () { if (CLAVIER) racine.classList.add('on'); }, 0);
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'arcOuvre' }, '*'); } catch (e) {}
+    }
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+    return true;
+  }
+
+  function fermeClavier(valide) {
+    if (!CLAVIER) return false;
+    var sel = CLAVIER.sel;
+    var cur = CLAVIER.cur;
+    CLAVIER = null;
+    if (racine) {
+      racine.classList.remove('on');
+      racine.classList.remove('horsjeu');
+      if (EFFACE) clearTimeout(EFFACE);
+      EFFACE = setTimeout(function () {
+        if (!CLAVIER && (!ETAT || !ETAT.ouvert)) racine.classList.remove('la');
+      }, 200);
+    }
+    if (DANS_CADRE) {
+      try { window.parent.postMessage({ pd: 'arcFerme' }, '*'); } catch (e) {}
+    }
+    if (valide) {
+      var a = APPS[sel];
+      if (a && !a.bientot && a.id !== APPS[cur].id) va(a.id);
+    }
+    return true;
+  }
+
+  function navigueClavier(dir) {
+    if (!CLAVIER) return false;
+    var sel = CLAVIER.sel + dir;
+    if (sel < 0) sel = 0;
+    if (sel > APPS.length - 1) sel = APPS.length - 1;
+    if (sel === CLAVIER.sel) return false;
+    CLAVIER.sel = sel;
+    var e = ecran();
+    montre(sel, CLAVIER.cur, e.w / 2, e.h / 2);
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+    return true;
+  }
+
+  /* Expose sur window pour la page mere (index.html) : l'arc y est charge aussi,
+     et c'est elle qui recoit le clavier quand on est dans l'app agents. */
+  if (!DANS_CADRE) {
+    window.ouvreArcClavier = ouvreClavier;
+    window.fermeArcClavier = function (valide) { return fermeClavier(!!valide); };
+    window.navigueArcClavier = navigueClavier;
+    window.arcClavierOuvert = function () { return !!CLAVIER; };
+  }
+
   /* Pour les bancs : la geometrie et le choix doivent se verifier sans doigt. */
   window.__pdArc = {
     // `ecran` avec le reste : la bande se mesure desormais sur L'ECRAN, pas sur le
@@ -477,6 +551,10 @@
       return s < 0 ? 0 : (s > APPS.length - 1 ? APPS.length - 1 : s);
     },
     moi: function () { return MOI; },
-    etat: function () { return ETAT; }
+    etat: function () { return ETAT; },
+    clavier: function () { return CLAVIER; },
+    ouvreClavier: ouvreClavier,
+    fermeClavier: fermeClavier,
+    navigueClavier: navigueClavier
   };
 })();

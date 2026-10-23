@@ -1113,6 +1113,58 @@
     font:700 10px/1 var(--mono);letter-spacing:.6px;color:#080b10;background:var(--accent);
     text-decoration:none;display:block}
   #webCard .why{font:9px/1.5 var(--mono);color:#3d4753;padding:0 14px}
+
+  /* --- la colonne vocal --- */
+  /* Un vocal uploadé est transcrit (whisper) puis résumé par Vibe : les propositions
+     de modification s'ouvrent ICI, à droite, avec un bouton accepter/refuser pour
+     chacune. Même mécanique que le navigateur : une colonne repliée, mêmes types de
+     piste pour que la grille glisse. */
+  #v2.voice{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.voice.noedit{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.voice.solo{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  /* Le panneau vocal et le navigateur ne s'ouvrent jamais ensemble : chacun
+     prend la troisième colonne, l'autre est retiré de la grille. */
+  #v2.voice #web{display:none}
+  #v2.web #voice{display:none}
+  #voice{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
+    min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
+  #v2.voice #voice{opacity:1;pointer-events:auto;width:auto}
+  #v2.tw #voice{transition:opacity .2s ease-out}
+  #voiceHead{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:0 0 auto;
+    border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
+  #voiceHead b{font:600 10px/1 var(--mono);color:var(--txt);flex:0 0 auto}
+  #voiceHead span{font:9px/1 var(--mono);color:#6f7e95;flex:1;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #voiceHead .wb{font:11px/1 var(--mono);color:#6f7e95;background:var(--panel2);cursor:pointer;
+    border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:0 0 auto}
+  #voiceHead .wb:hover{color:var(--accent);border-color:var(--accent)}
+  #voiceTranscription{flex:0 0 auto;max-height:120px;overflow:auto;padding:8px 10px;
+    font:10px/1.5 var(--mono);color:#6f7e95;background:var(--panel);
+    border-bottom:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+  #voiceList{flex:1;min-height:0;overflow:auto;padding:9px;display:flex;flex-direction:column;gap:8px;
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  .vprop{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px}
+  .vprop.accepted{border-color:var(--ok);background:#0d1a12}
+  .vprop.refused{opacity:.5}
+  .vprop.refused .vt{text-decoration:line-through}
+  .vprop .vt{font:600 11px/1.4 -apple-system,system-ui;color:var(--txt);margin-bottom:4px}
+  .vprop .vd{font:10px/1.5 -apple-system,system-ui;color:#6f7e95;margin-bottom:8px}
+  .vprop .va{display:flex;gap:6px}
+  .vbtn{font:700 9px/1 var(--mono);letter-spacing:.4px;padding:7px 10px;border-radius:8px;
+    cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--txt)}
+  .vbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .vbtn.ok{color:var(--ok);border-color:#1d3a2a}
+  .vbtn.ok:hover{background:#0d1a12}
+  .vbtn.no{color:#f85149;border-color:#4a2020}
+  .vbtn.no:hover{background:#1d0d0f}
+  .vbtn.send{background:var(--accent);color:#080b10;border-color:var(--accent)}
+  .vbtn.send:disabled{opacity:.4;cursor:default}
+  .vbtn.send:disabled:hover{background:var(--accent);color:#080b10}
+  #voiceFoot{flex:0 0 auto;display:flex;gap:8px;padding:9px;border-top:1px solid var(--line);
+    background:var(--panel)}
+  #voiceFoot .vbtn{flex:1;text-align:center;padding:10px}
+
   /* une adresse dans le flux se tape : elle s'ouvre dans la colonne, pas dans Safari */
   /* Le gras, l'italique et le code des reponses. Le gras est plus CLAIR et non plus
      epais : sur un fond sombre, une graisse de plus se voit a peine, une teinte plus
@@ -1930,6 +1982,7 @@
           inputmode="none"></textarea>
         <button class="rnd" id="btnPhoto" data-svg title="image"></button>
         <button class="rnd" id="btnMic" data-svg title="dictee"></button>
+        <button class="rnd" id="btnVoice" title="vocal — importer ou enregistrer un audio">🎙️</button>
         <span class="sendwrap"><button class="relance" id="btnRelance" hidden
           title="continue, refait (r)"></button><button class="relance stop" id="btnStop" hidden
           title="interrompre le tour (q)"></button><button class="rnd send" id="btnSend" data-svg
@@ -1962,6 +2015,23 @@
       <iframe id="webFrame" referrerpolicy="no-referrer-when-downgrade"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
       <div id="webCard"></div>
+    </div>
+  </section>
+
+  <!-- La colonne VOCAL : les propositions extraites d'un vocal par Vibe, avec
+       pour chacune un bouton accepter / refuser. Les acceptées partent à Claude
+       dans ASSET_01. -->
+  <section id="voice" hidden>
+    <div id="voiceHead">
+      <b>🎙️ Vocal</b>
+      <span id="voiceStep">transcription…</span>
+      <button class="wb" id="voiceClose" title="fermer">&#10005;</button>
+    </div>
+    <div id="voiceTranscription" hidden></div>
+    <div id="voiceList"></div>
+    <div id="voiceFoot" hidden>
+      <button id="voiceAcceptAll" class="vbtn ok">Tout accepter</button>
+      <button id="voiceSend" class="vbtn send" disabled>Envoyer à Claude</button>
     </div>
   </section>
 
@@ -3167,7 +3237,8 @@ document.addEventListener('keydown', (e) => {
    */
   if (e.key === 'Tab' && e.altKey && !e.metaKey && !e.ctrlKey) {
     e.preventDefault();
-    if (WSBAR) closeWsBar(); else openWsBar();
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
     return;
   }
   /**
@@ -3191,32 +3262,17 @@ document.addEventListener('keydown', (e) => {
     versCode({ pd: 'onglet', pas: e.key === 'ArrowLeft' ? -1 : 1 });
     return;
   }
-  // Le bandeau des workspaces est ouvert : il prend le clavier. Tant qu'on n'a pas
-  // valide, le projet affiche derriere ne bouge pas — c'est toute la difference avec
-  // l'ancien tab, qui changeait d'espace a chaque pression.
-  if (WSBAR && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  // La roulette des apps est ouverte au clavier : elle prend le clavier. Les fleches
+  // haut/bas changent d'app, entree valide, echap annule, tab referme.
+  if (window.arcClavierOuvert && window.arcClavierOuvert() && !e.metaKey && !e.ctrlKey && !e.altKey) {
     const k = e.key;
-    if (k === 'Escape') { e.preventDefault(); wsBarCancel(); return; }
-    if (k === 'Enter') { e.preventDefault(); wsBarEnter(); return; }
-    // tab est un interrupteur : la meme touche qui l'a fait descendre le remonte, sans
-    // rien changer. Se deplacer dans la liste, c'est la fleche.
-    if (k === 'Tab') { e.preventDefault(); closeWsBar(); return; }
-    if (k === 'ArrowRight' || k === 'ArrowLeft') {
-      e.preventDefault();
-      wsBarMove(k === 'ArrowLeft' ? -1 : 1);
-      return;
-    }
-    // HAUT/BAS CHANGENT DE RANGEE, comme le glisse vertical a deux doigts : l'horizontale
-    // ne sort plus de la sienne, les univers ne s'atteindraient donc plus au clavier
-    if (k === 'ArrowDown' || k === 'ArrowUp') {
-      e.preventDefault();
-      wsBarBas(k === 'ArrowUp' ? -1 : 1);
-      return;
-    }
-    // le chiffre ecrit sur la vignette : on y saute sans passer par les voisines. Sans
-    // shift sur un AZERTY — `&` vaut 1, `é` vaut 2 (voir `digitKey`).
-    const n = digitKey(e);
-    if (n) { e.preventDefault(); wsBarEnter(n - 1); return; }
+    if (k === 'Escape') { e.preventDefault(); window.fermeArcClavier(false); return; }
+    if (k === 'Enter') { e.preventDefault(); window.fermeArcClavier(true); return; }
+    // tab est un interrupteur : la meme touche qui l'a ouverte la referme, sans
+    // rien changer. Se deplacer dans la roulette, c'est la fleche.
+    if (k === 'Tab') { e.preventDefault(); window.fermeArcClavier(false); return; }
+    if (k === 'ArrowDown') { e.preventDefault(); window.navigueArcClavier(1); return; }
+    if (k === 'ArrowUp') { e.preventDefault(); window.navigueArcClavier(-1); return; }
   }
   // tab : OUVRIR le bandeau, et rien de plus. Il changeait d'espace de un en un — on ne
   // voyait donc jamais la liste, et trois pressions passaient par deux projets qu'on ne
@@ -4068,6 +4124,11 @@ function connect() {
     const n = JSON.parse(e.data);
     if (n.kind !== 'ask') alertUser(n.title, n.message, n.kind); // les demandes alertent deja
   });
+  // --- les événements du traitement vocal ---
+  es.addEventListener('voice-status', (e) => voiceStatus(JSON.parse(e.data)));
+  es.addEventListener('voice-proposals', (e) => voiceProposals(JSON.parse(e.data)));
+  es.addEventListener('voice-sent', (e) => voiceSent(JSON.parse(e.data)));
+  es.addEventListener('voice-error', (e) => voiceError(JSON.parse(e.data)));
 }
 // ---------- la colonne navigateur (touche `b`) ----------
 // Ce dont l'agent parle s'ouvre a droite — mais pas une page a la fois : la colonne
@@ -4455,6 +4516,7 @@ function recallWeb(cwd) {
 function webIf(on) {
   const v = $('#v2');
   if (!v || !v.classList) return;
+  if (on && typeof closeVoice === 'function') closeVoice();   // exclusion mutuelle
   if (v.classList.contains('web') === !!on) return;
   v.classList.add('tw');
   clearTimeout(webTimer);
@@ -4576,6 +4638,194 @@ if (feedBox && feedBox.addEventListener) {
     openWeb(a.dataset && a.dataset.u);
   });
 }
+
+// ---------- la colonne vocal (bouton 🎙️) ----------
+// Un vocal est uploadé, transcrit par whisper, résumé par Vibe : les propositions
+// de modification arrivent ici, avec un bouton accepter/refuser pour chacune.
+// Les acceptées partent à Claude dans ASSET_01.
+
+let VOICE_CURRENT = null;      // { voiceId, transcription, proposals }
+let VOICE_REC = null;          // MediaRecorder en cours
+let VOICE_CHUNKS = [];
+let voiceTimer = null;
+
+/** Ouvre/ferme la colonne (même mécanique que le navigateur). */
+function voiceIf(on) {
+  const v = $('#v2');
+  if (!v || !v.classList) return;
+  if (on) closeWeb();   // le panneau vocal et le navigateur s'excluent
+  if (v.classList.contains('voice') === !!on) return;
+  v.classList.add('tw');
+  clearTimeout(voiceTimer);
+  voiceTimer = setTimeout(() => v.classList.remove('tw'), 420);
+  v.classList.toggle('voice', !!on);
+  const sec = $('#voice');
+  if (sec) sec.hidden = !on;
+}
+
+function closeVoice() { voiceIf(false); }
+
+/** Appelé à chaque étape du traitement (transcription, résumé). */
+function voiceStatus(data) {
+  voiceIf(true);
+  const step = $('#voiceStep');
+  if (step) step.textContent = data.step === 'transcription' ? 'transcription…'
+    : data.step === 'resume' ? 'résumé par Vibe…' : data.step;
+  if (data.step === 'resume' && data.transcription) {
+    const tr = $('#voiceTranscription');
+    if (tr) { tr.hidden = false; tr.textContent = '« ' + data.transcription + ' »'; }
+  }
+}
+
+/** Les propositions arrivent : on les affiche avec accepter/refuser. */
+function voiceProposals(data) {
+  VOICE_CURRENT = data;
+  voiceIf(true);
+  const step = $('#voiceStep');
+  if (step) step.textContent = data.proposals.length + ' proposition' + (data.proposals.length > 1 ? 's' : '');
+  const tr = $('#voiceTranscription');
+  if (tr && data.transcription) { tr.hidden = false; tr.textContent = '« ' + data.transcription + ' »'; }
+  renderVoiceList();
+}
+
+/** Affiche la liste des propositions. */
+function renderVoiceList() {
+  const list = $('#voiceList');
+  if (!list || !VOICE_CURRENT) return;
+  list.innerHTML = '';
+  if (!VOICE_CURRENT.proposals.length) {
+    list.innerHTML = '<div class="none" style="padding:20px 12px;color:#3d4854;font:600 10px/1.6 var(--mono);letter-spacing:.6px">AUCUNE PROPOSITION</div>';
+    $('#voiceFoot').hidden = true;
+    return;
+  }
+  $('#voiceFoot').hidden = false;
+  for (const p of VOICE_CURRENT.proposals) {
+    const el = document.createElement('div');
+    el.className = 'vprop' + (p.status === 'accepted' ? ' accepted' : p.status === 'refused' ? ' refused' : '');
+    el.dataset.id = p.id;
+    el.innerHTML = '<div class="vt">' + esc(p.titre) + '</div>'
+      + (p.description ? '<div class="vd">' + esc(p.description) + '</div>' : '')
+      + '<div class="va">'
+      + '<button class="vbtn ok" data-act="ok" ' + (p.status === 'accepted' ? 'disabled' : '') + '>Accepter</button>'
+      + '<button class="vbtn no" data-act="no" ' + (p.status === 'refused' ? 'disabled' : '') + '>Refuser</button>'
+      + '</div>';
+    list.appendChild(el);
+  }
+  // Délégation des clics sur les boutons
+  list.querySelectorAll('.vbtn').forEach((b) => {
+    b.onclick = () => {
+      const prop = b.closest('.vprop');
+      const id = prop && prop.dataset.id;
+      const act = b.dataset.act;
+      if (!id || !VOICE_CURRENT) return;
+      const p = VOICE_CURRENT.proposals.find((x) => x.id === id);
+      if (!p) return;
+      if (act === 'ok') p.status = 'accepted';
+      else if (act === 'no') p.status = 'refused';
+      renderVoiceList();
+      updateVoiceSend();
+    };
+  });
+  updateVoiceSend();
+}
+
+/** Active/désactive le bouton d'envoi selon les sélections. */
+function updateVoiceSend() {
+  const btn = $('#voiceSend');
+  if (!btn || !VOICE_CURRENT) return;
+  const n = VOICE_CURRENT.proposals.filter((p) => p.status === 'accepted').length;
+  btn.disabled = n === 0;
+  btn.textContent = n === 0 ? 'Envoyer à Claude' : 'Envoyer ' + n + ' modif' + (n > 1 ? 's' : '') + ' à Claude';
+}
+
+/** Envoie les propositions validées au serveur. */
+async function voiceSend() {
+  if (!VOICE_CURRENT) return;
+  const accepted = VOICE_CURRENT.proposals.filter((p) => p.status === 'accepted').map((p) => p.id);
+  const refused = VOICE_CURRENT.proposals.filter((p) => p.status === 'refused').map((p) => p.id);
+  if (!accepted.length) return toast('aucune proposition acceptée');
+  const btn = $('#voiceSend');
+  if (btn) { btn.disabled = true; btn.textContent = 'envoi…'; }
+  try {
+    const r = await api('/api/voice/validate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ voiceId: VOICE_CURRENT.voiceId, accepted, refused }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'erreur');
+  } catch (e) {
+    toast('erreur : ' + e.message);
+    if (btn) { btn.disabled = false; updateVoiceSend(); }
+  }
+}
+
+/** Confirmation d'envoi (SSE). */
+function voiceSent(data) {
+  if (!VOICE_CURRENT || data.voiceId !== VOICE_CURRENT.voiceId) return;
+  const step = $('#voiceStep');
+  if (step) step.textContent = 'envoyé à ' + (data.agentName || 'Claude');
+  toast(data.sent.length + ' modif' + (data.sent.length > 1 ? 's' : '') + ' envoyée' + (data.sent.length > 1 ? 's' : '') + ' à ' + (data.agentName || 'Claude'));
+  const btn = $('#voiceSend');
+  if (btn) { btn.disabled = true; btn.textContent = 'envoyé ✓'; }
+}
+
+/** Erreur de traitement (SSE). */
+function voiceError(data) {
+  voiceIf(true);
+  const step = $('#voiceStep');
+  if (step) step.textContent = 'erreur';
+  toast('vocal : ' + (data.error || 'erreur inconnue'));
+}
+
+/** Upload un fichier audio vers le serveur. */
+async function uploadVoice(file) {
+  if (!file) return;
+  voiceIf(true);
+  const step = $('#voiceStep');
+  if (step) step.textContent = 'upload…';
+  const tr = $('#voiceTranscription');
+  if (tr) tr.hidden = true;
+  const list = $('#voiceList');
+  if (list) list.innerHTML = '';
+  $('#voiceFoot').hidden = true;
+  const fd = new FormData();
+  fd.append('file', file, file.name || 'vocal.webm');
+  try {
+    const r = await fetch(auth('/api/voice?nom=' + encodeURIComponent(file.name || 'vocal.webm')), {
+      method: 'POST',
+      body: file,
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'upload échoué');
+    if (step) step.textContent = 'transcription…';
+  } catch (e) {
+    toast('upload vocal : ' + e.message);
+    if (step) step.textContent = 'erreur';
+  }
+}
+
+// Bouton 🎙️ : ouvre le sélecteur de fichier audio
+const btnVoice = $('#btnVoice');
+if (btnVoice) {
+  btnVoice.onclick = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg';
+    inp.onchange = () => { if (inp.files && inp.files[0]) uploadVoice(inp.files[0]); };
+    inp.click();
+  };
+}
+
+// Boutons du panneau
+const voiceClose = $('#voiceClose'); if (voiceClose) voiceClose.onclick = closeVoice;
+const btnVoiceSend = $('#voiceSend'); if (btnVoiceSend) btnVoiceSend.onclick = voiceSend;
+const voiceAcceptAll = $('#voiceAcceptAll');
+if (voiceAcceptAll) voiceAcceptAll.onclick = () => {
+  if (!VOICE_CURRENT) return;
+  for (const p of VOICE_CURRENT.proposals) if (p.status !== 'refused') p.status = 'accepted';
+  renderVoiceList();
+};
 
 // ---------- le terminal (touche `t`) ----------
 // Un depannage a une main, au centre de l'ecran : lancer une commande sans quitter
@@ -8358,11 +8608,11 @@ function agentCard(a) {
   el.className = 'acard ' + (a.awaiting ? 'wait' : a.status || '')
     + (a.id === CURRENT ? ' on' : '') + (fresh(a) ? '' : ' cold');
   el.dataset.agent = a.id;
-  el.title = a.name + ' — ' + stateLabel(a);
+  el.title = (a.pokemonName || a.name) + ' — ' + stateLabel(a);
   const suite = a.queued ? ` &middot; ${a.queued} en file`
     : (a.turns ? ` &middot; tour ${a.turns}` : '');
   el.innerHTML = `<span class="ring" style="--p:${r.p};--rc:${r.c}"></span>`
-    + `<div class="tx"><div class="nm">${esc(a.name)}</div>`
+    + `<div class="tx"><div class="nm">${esc(a.pokemonName || a.name)}</div>`
     + `<div class="sum">${esc(summaryOf(a.id))}</div>`
     + `<div class="st"><em>${esc(stateLabel(a))}</em>${a.awaiting ? '' : suite}</div></div>`
     + (a.awaiting ? '' : `<div class="co">${isOffline(a) ? 'hors ligne' : '$' + (a.costUsd || 0).toFixed(2)}</div>`);
@@ -8471,7 +8721,11 @@ setAgents = function (list) {
   // L'agent se nomme lui-meme : deux ou trois mots sur ce qu'il fait, poses en fin de
   // reponse et retires du texte par le serveur. Le nom Pokemon reste dessous — c'est
   // lui que portent tmux, `--resume` et le journal —, mais on ne le montre plus.
-  for (const a of (list || [])) if (a.title) a.name = a.title;
+  // On le garde quand meme dans `pokemonName` : la colonne de gauche veut les DEUX.
+  for (const a of (list || [])) {
+    if (!a.pokemonName) a.pokemonName = a.name;
+    if (a.title) a.name = a.title;
+  }
   _setAgentsV1(list); renderWs(); renderOthers(); renderHead();
 };
 

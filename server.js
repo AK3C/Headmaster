@@ -29,6 +29,10 @@ const SKILL_DIR = __dirname;
 const STATE_DIR = path.join(os.homedir(), '.claude', 'phone_director');
 const RUNS_DIR = path.join(STATE_DIR, 'runs');
 const UPLOADS_DIR = path.join(STATE_DIR, 'uploads');
+const VOICE_DIR = path.join(STATE_DIR, 'voice');
+const WHISPER_BIN = path.join(os.homedir(), '.local', 'bin', 'whisper');
+const WHISPER_MODEL = path.join(os.homedir(), '.local', 'share', 'whisper', 'models', 'ggml-base.bin');
+const VOICE_MAX = 25 * 1024 * 1024;   // 25 Mo par vocal
 const CERTS_DIR = path.join(STATE_DIR, 'certs');
 const CHARTS_DIR = path.join(STATE_DIR, 'charts');
 const LIB_DIR = path.join(SKILL_DIR, 'lib');
@@ -2608,6 +2612,7 @@ const CLAUDE_BIN = (() => {
 /** @type {Map<string, Agent>} */
 const agents = new Map();
 const seenCharts = new Set();   // graphes deja pousses au telephone
+const VOICE_PROPOSALS = new Map(); // id vocal -> { transcription, proposals, status }
 
 /**
  * Les graphes des agents NON claude. Le hook `PostToolUse` est un hook claude : un
@@ -6057,6 +6062,174 @@ function recoitFichier(req, dest, max) {
   });
 }
 
+/**
+ * Transcrit un fichier audio en texte avec whisper.cpp (installé dans
+ * ~/.local/bin/whisper, modèle base dans ~/.local/share/whisper/models/).
+ * Le fichier est d'abord converti en WAV 16 kHz mono par ffmpeg, que whisper
+ * attend — un m4a ou un webm direct donnerait une transcription vide.
+ */
+function transcribeAudio(filePath) {
+  return new Promise((resolve) => {
+    if (!fs.existsSync(WHISPER_BIN) || !fs.existsSync(WHISPER_MODEL)) {
+      return resolve({ error: 'whisper non installe — voir RUNBOOK.md § voix' });
+    }
+    const wav = filePath + '.wav';
+    // ffmpeg : conversion en WAV 16 kHz mono, le format attendu par whisper
+    const ff = spawn('ffmpeg', ['-y', '-i', filePath, '-ar', '16000', '-ac', '1', wav],
+      { stdio: ['ignore', 'ignore', 'pipe'] });
+    let ffErr = '';
+    ff.stderr.on('data', (c) => { ffErr += c.toString(); });
+    ff.on('close', (code) => {
+      if (code !== 0) return resolve({ error: 'ffmpeg a echoue : ' + ffErr.slice(-200) });
+      const child = spawn(WHISPER_BIN, [
+        '-m', WHISPER_MODEL, '-f', wav, '-l', 'fr', '-nt', '-np',
+      ], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '', err = '';
+      child.stdout.on('data', (c) => { out += c.toString(); });
+      child.stderr.on('data', (c) => { err += c.toString(); });
+      const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, 120000);
+      child.on('close', () => {
+        clearTimeout(timer);
+        try { fs.unlinkSync(wav); } catch {}
+        const text = out.trim();
+        if (!text) return resolve({ error: 'transcription vide — ' + err.slice(-200) });
+        resolve({ ok: true, text });
+      });
+      child.on('error', (e) => { clearTimeout(timer); resolve({ error: String(e.message || e) }); });
+    });
+    ff.on('error', (e) => resolve({ error: 'ffmpeg introuvable : ' + e.message }));
+  });
+}
+
+/**
+ * Extrait les propositions d'une réponse de Vibe. On lui demande un JSON strict,
+ * mais un modèle peut dévier : on cherche le premier bloc {…} contenant un
+ * tableau "propositions", sinon on découpe les lignes en titres.
+ */
+function parseProposals(text) {
+  const t = String(text || '');
+  // Essaie d'abord un JSON propre
+  const m = t.match(/\{[\s\S]*"propositions"[\s\S]*\}/);
+  if (m) {
+    try {
+      const j = JSON.parse(m[0]);
+      if (Array.isArray(j.propositions)) {
+        return j.propositions.map((p, i) => ({
+          id: 'p' + (i + 1),
+          titre: String(p.titre || p.title || p.action || '').slice(0, 120),
+          description: String(p.description || p.detail || p.desc || '').slice(0, 400),
+        })).filter((p) => p.titre);
+      }
+    } catch {}
+  }
+  // Repli : lignes non vides, tronquées
+  return t.split('\n').map((l) => l.replace(/^[-*•\d.]\s*/, '').trim())
+    .filter((l) => l.length > 3 && l.length < 200)
+    .slice(0, 10)
+    .map((l, i) => ({ id: 'p' + (i + 1), titre: l.slice(0, 120), description: '' }));
+}
+
+/** Trouve le cwd du workspace ASSET_01 dans les projets enregistrés. */
+function trouveCwdAsset() {
+  const list = loadProjects();
+  const p = list.find((x) => /ASSET_01/i.test(x.cwd || ''));
+  return p ? p.cwd : null;
+}
+
+/**
+ * Appelle `vibe -p` directement (sans passer par un agent) pour résumer un vocal.
+ * Retourne le texte de la réponse, ou une chaîne vide en cas d'erreur.
+ * Utilisé par le traitement des vocaux : pas besoin de garder un agent vivant
+ * pour une tâche ponctuelle.
+ */
+function appelleVibeResume(prompt, cwd) {
+  return new Promise((resolve) => {
+    if (!fs.existsSync(VIBE_BIN)) return resolve('');
+    const args = ['-p', prompt, '--output', 'streaming', '--auto-approve',
+      '--workdir', cwd || DEFAULT_CWD, '--add-dir', UPLOADS_DIR, '--trust'];
+    const child = spawn(VIBE_BIN, args, {
+      cwd: cwd || DEFAULT_CWD,
+      env: { ...process.env, PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':') },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let buf = '', reply = '', err = '';
+    child.stdout.on('data', (c) => {
+      buf += c.toString();
+      let nl;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith('{')) continue;
+        try {
+          const m = JSON.parse(line);
+          if (m.type === 'message' && m.role === 'assistant') {
+            const txt = (m.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+            if (txt) reply = txt;
+          }
+        } catch {}
+      }
+    });
+    child.stderr.on('data', (c) => { err += c.toString().slice(0, 500); });
+    const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, 180000);
+    child.on('close', () => { clearTimeout(timer); resolve(reply || ''); });
+    child.on('error', () => { clearTimeout(timer); resolve(''); });
+  });
+}
+
+/**
+ * Traitement complet d'un vocal : transcription (whisper) → résumé par Vibe →
+ * propositions envoyées au téléphone par SSE. Appelée en arrière-plan depuis
+ * la route /api/voice.
+ */
+async function traiteVocal(filePath) {
+  const voiceId = 'v-' + shortId();
+  // 1. Transcription
+  broadcast('voice-status', { voiceId, step: 'transcription', file: filePath });
+  const tr = await transcribeAudio(filePath);
+  if (tr.error) {
+    broadcast('voice-error', { voiceId, error: tr.error });
+    return;
+  }
+  const transcription = tr.text;
+  // 2. Demande à Vibe d'extraire les propositions (appel direct, pas d'agent)
+  broadcast('voice-status', { voiceId, step: 'resume', transcription });
+  const cwd = trouveCwdAsset() || DEFAULT_CWD;
+  const prompt = `Voici la transcription d'un message vocal d'Antoine, enregistré depuis son téléphone.
+
+Transcription :
+"""
+${transcription}
+"""
+
+Ta mission : extraire les demandes de modification à faire dans le projet ASSET_01 (un projet web Python/Flask).
+
+Réponds UNIQUEMENT avec un JSON de cette forme, sans texte avant ni après :
+{"propositions": [{"titre": "...", "description": "..."}]}
+
+Règles :
+- Une proposition = une modification concrète (fichier + changement).
+- Maximum 8 propositions, les plus importantes d'abord.
+- Si le vocal ne demande aucune modification, réponds {"propositions": []}.`;
+  const reponse = await appelleVibeResume(prompt, cwd);
+  // 3. Parse les propositions
+  const proposals = parseProposals(reponse);
+  // 4. Stocke et envoie au téléphone
+  VOICE_PROPOSALS.set(voiceId, {
+    id: voiceId,
+    transcription,
+    proposals: proposals.map((p) => ({ ...p, status: 'pending' })),
+    status: 'pending',
+    file: filePath,
+    createdAt: nowIso(),
+  });
+  broadcast('voice-proposals', {
+    voiceId,
+    transcription,
+    proposals: proposals.map((p) => ({ ...p, status: 'pending' })),
+  });
+  log(`vocal ${voiceId} : ${proposals.length} proposition(s) extraite(s)`);
+}
+
 /* Un magasin de moto n'est pas l'autre : une concession de marque, une enseigne
  * d'equipement et un garage de quartier ne rendent pas le meme service. Les concessions
  * portent la couleur et les initiales de leur marque — pas son logo, qui est une marque
@@ -8529,6 +8702,28 @@ async function handle(req, res, url) {
     return send(res, 200, { ok: true, path: dest, nom, taille: r.taille });
   }
 
+  /**
+   * Reçoit un vocal, le transcrit (whisper.cpp), et demande à Vibe d'en extraire
+   * les modifications à faire sur ASSET_01. Les propositions partent au téléphone
+   * par l'événement SSE `voice-proposals` — le panneau de validation s'ouvre tout
+   * seul. Le traitement est ASYNCHRONE : on répond tout de suite, le client verra
+   * la progression par SSE.
+   */
+  if (req.method === 'POST' && p === '/api/voice') {
+    const brut = String(url.searchParams.get('nom') || 'vocal').replace(/[/\\]/g, '_')
+      .replace(/^\.+/, '').slice(-90).trim();
+    const ext = (brut.includes('.') ? brut.split('.').pop() : 'webm').toLowerCase();
+    const nom = `${Date.now()}-${shortId()}.${ext}`;
+    const dest = path.join(VOICE_DIR, nom);
+    try { fs.mkdirSync(VOICE_DIR, { recursive: true }); } catch {}
+    const r = await recoitFichier(req, dest, VOICE_MAX);
+    if (r.error) return send(res, 413, { error: r.error });
+    log(`vocal recu : ${dest} (${r.taille} o)`);
+    // Traitement en arrière-plan : transcription + Vibe
+    traiteVocal(dest).catch((e) => log(`vocal : erreur ${e.message || e}`));
+    return send(res, 200, { ok: true, path: dest, taille: r.taille });
+  }
+
   if (req.method === 'POST') {
     const body = await readBody(req);
 
@@ -9673,6 +9868,49 @@ async function handle(req, res, url) {
         catch (e) { return send(res, 500, { error: String(e) }); }
         return send(res, 200, Object.assign({}, c, neuve ? { neuve } : {}));
       }
+    }
+
+    /**
+     * Validation des propositions vocales : les propositions acceptées sont
+     * envoyées à l'agent Claude du workspace ASSET_01 (créé si besoin), les
+     * refusées sont marquées. Un événement SSE `voice-sent` confirme l'envoi.
+     */
+    if (p === '/api/voice/validate') {
+      const voiceId = String(body.voiceId || '');
+      const accepted = Array.isArray(body.accepted) ? body.accepted : [];
+      const refused = Array.isArray(body.refused) ? body.refused : [];
+      const entry = VOICE_PROPOSALS.get(voiceId);
+      if (!entry) return send(res, 404, { error: 'vocal inconnu' });
+      // Marque les statuts
+      for (const prop of entry.proposals) {
+        if (accepted.includes(prop.id)) prop.status = 'accepted';
+        else if (refused.includes(prop.id)) prop.status = 'refused';
+      }
+      // Trouve ou crée l'agent Claude dans ASSET_01
+      const assetCwd = trouveCwdAsset();
+      if (!assetCwd) return send(res, 400, { error: 'workspace ASSET_01 introuvable' });
+      let claude = [...agents.values()].find((a) =>
+        a.cwd === assetCwd && a.engine !== 'vibe' && a.engine !== 'vibe-code' && a.engine !== 'ollama');
+      if (!claude) {
+        claude = makeAgent({ name: 'Claude', cwd: assetCwd, engine: 'claude', model: 'opus' });
+        agents.set(claude.id, claude);
+        saveState();
+        claude.start();
+        log(`+ agent ${claude.name} (${claude.id}) — créé pour les vocaux ASSET_01`);
+        pushAgents();
+      }
+      // Construit la consigne avec les propositions acceptées
+      const lignes = entry.proposals
+        .filter((p) => p.status === 'accepted')
+        .map((p) => `- ${p.titre}${p.description ? ' : ' + p.description : ''}`);
+      if (lignes.length) {
+        const texte = `Voici les modifications demandées par vocal (transcription : « ${entry.transcription.slice(0, 200)}… »).\n\nÀ faire dans ASSET_01 :\n${lignes.join('\n')}`;
+        claude.enqueue({ text: texte, images: [] });
+      }
+      entry.status = 'sent';
+      entry.sentTo = claude.id;
+      broadcast('voice-sent', { voiceId, sent: accepted, refused, agent: claude.id, agentName: claude.name });
+      return send(res, 200, { ok: true, sent: accepted, agent: claude.id });
     }
 
     if (p === '/api/prompt') {
