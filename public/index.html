@@ -351,32 +351,6 @@
      dans `#v2`, donc aucune colonne ne se decale et rien ne se recalcule sous les yeux.
      Au repos : zero pixel. Le projet courant se lit sur la pastille du bandeau des
      agents (`#wschip`), qui l'ouvre au doigt. */
-  #wsrail{position:absolute;left:0;right:0;top:0;z-index:26;
-    background:rgba(9,12,17,.94);border-bottom:1px solid #2b3a4a;
-    box-shadow:0 12px 28px rgba(0,0,0,.6);
-    padding:max(9px,env(safe-area-inset-top)) 10px 9px;
-    display:flex;flex-direction:row;align-items:flex-start;gap:9px;flex-wrap:wrap;
-    /* plus de defilement lateral : les vignettes passent a la ligne. On borne en
-       hauteur au cas ou il y aurait vraiment beaucoup de projets — le bandeau ne doit
-       pas manger l'ecran entier. */
-    max-height:min(62vh,420px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
-    /* Meme raison que pour le voile : un bandeau anime par `transform` et `opacity` est
-       promu en COUCHE en permanence, qu'il soit a l'ecran ou non — 1264x283, soit 1,4 Mo
-       ici et quatre fois plus sur un iPad. `visibility:hidden` l'en sort tant qu'il est
-       range, et ne revient qu'a la FIN du repli (.22s, la duree du glissement), sinon il
-       disparaitrait d'un coup au lieu de remonter. */
-    transform:translateY(-102%);opacity:0;visibility:hidden;pointer-events:none;
-    transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out,
-      visibility 0s linear .22s}
-  #wsrail::-webkit-scrollbar{display:none}
-  /* les vignettes vivent dans leur propre boite : sans `flex` ici, elles s'empilaient
-     en colonne au milieu d'un bandeau pourtant en rangee */
-  #wsitems{display:flex;flex-direction:row;flex-wrap:wrap;align-items:stretch;gap:9px;
-    min-width:0;flex:1 1 auto}
-  #v2.wsopen #wsrail{transform:none;opacity:1;visibility:visible;pointer-events:auto;
-    transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .16s ease-out,visibility 0s}
-  /* le voile : il dit que le bandeau attend une reponse, et le fermer d'un tap ailleurs
-     doit marcher au doigt comme au clavier */
   /* FENETRE FLOTTANTE (18 oct 2026) : toutes les apps (carnet, atelier, mistral,
      agents) sont des fenetres qu'on deplace et redimensionne comme l'arcade.
      `.titre` = barre de drag, `.grip` = poignee de resize en bas a droite.
@@ -583,14 +557,6 @@
      `visibility:hidden` le sort du rendu ; le `0s linear .18s` retarde son retour a
      l'invisibilite jusqu'a la fin du fondu, sinon le voile disparaitrait d'un coup au
      lieu de s'eteindre. */
-  #wsscrim{position:absolute;inset:0;z-index:25;background:rgba(3,5,8,.5);
-    opacity:0;visibility:hidden;pointer-events:none;
-    transition:opacity .18s ease-out, visibility 0s linear .18s}
-  #v2.wsopen #wsscrim{opacity:1;visibility:visible;pointer-events:auto;
-    transition:opacity .18s ease-out, visibility 0s}
-  @media (prefers-reduced-motion:reduce){
-    #wsrail,#wsscrim{transition:none}
-  }
   /* une vignette par projet : l'apercu de ses agents, puis la legende (carres de
      couleur, nom, nombre d'agents). Le chiffre en tete dit la touche qui y saute. */
   .wi{width:104px;height:66px;border-radius:9px;background:#080b10;
@@ -639,7 +605,6 @@
   #wschip .chev{font-size:8px;color:#4a5561}
   #wschip .away{width:7px;height:7px;border-radius:50%;background:var(--busy);flex:0 0 auto;
     box-shadow:0 0 6px rgba(210,153,34,.6)}
-  #v2.wsopen #wschip .wn{color:var(--accent)}
 
   /* Les commandes de l'app : en bas a gauche de l'ecran, au pied de l'arbre. `#botbar`
      est leur repli quand l'arbre n'est pas la (telephone, workspace vide) — vide, il ne
@@ -1884,17 +1849,6 @@
        ca : il porte le nom du projet et les agents, et le moindre appui dessus
        decrochait la fenetre au lieu d'ouvrir ce qu'on visait. -->
   <header class="titre" data-app="v2"><em>AGENTS</em></header>
-  <!-- Le bandeau des workspaces : il ne prend AUCUNE place au repos. Il descend du haut
-       par-dessus l'app (tab, la pastille, ou un glisser depuis le bord haut), et se
-       referme des qu'on a choisi. Il est place en absolu dans `#v2` : rien ne bouge
-       sous lui. -->
-  <div id="wsscrim"></div>
-  <div id="wsrail">
-    <div id="wsitems"></div>
-    <div class="wsk"><s>tab</s> ouvre &nbsp; <s>&#8592;</s><s>&#8594;</s> vise<br>
-      <s>1</s>&#8230;<s>9</s> direct &nbsp; <s>&#8629;</s> ouvre &nbsp; <s>esc</s> ferme
-      &nbsp; <s>n</s> carnet</div>
-  </div>
 
   <!-- La colonne des agents : toujours visible, a gauche. C'est la liste verticale
        des agents du workspace courant — nom, etat, projet — et le « + » pour en
@@ -3279,11 +3233,10 @@ document.addEventListener('keydown', (e) => {
   // voulait pas.
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
-    // ... mais JAMAIS depuis l'atelier ou Mistral : la-bas tab est une touche d'editeur, et le
-    // curseur passe la journee dans du code. Le bandeau s'y prend a `alt+tab`, des deux
-    // cotes de l'iframe — sans quoi la regle dependrait de l'endroit ou le curseur se
-    // trouve, c'est-a-dire de rien qu'on voie.
-    if (!CODE_ON && !MISTRAL_ON) openWsBar();
+    // Tab ouvre la roulette des apps partout — y compris dans l'atelier quand aucun
+    // fichier n'est en cours d'édition (l'atelier garde Tab pour l'indentation quand
+    // son éditeur a le focus, et envoie la touche ici autrement).
+    if (window.ouvreArcClavier) window.ouvreArcClavier();
     return;
   }
   // `e` cree un agent : la meme modale que le « + », sur le cote selectionne
@@ -6725,14 +6678,13 @@ $('#wschip').onclick = () => {
   else if (window.ouvreArcClavier) window.ouvreArcClavier();
 };
 
-/* La pastille ouvre le bandeau, le voile le referme. Sur un telephone il n'y a pas de
-   touche tab : un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste
-   que le centre de controle, et le seul bord encore libre. */
-$('#wschip').onclick = () => (WSBAR ? closeWsBar() : openWsBar());
-// taper hors du bandeau VALIDE : le glisse a deja emmene a l'espace qu'on regarde, et
-// c'est bien celui-la qu'on voulait — un tap n'est pas un echap. Pour revenir en
-// arriere il reste echap au clavier (`wsBarCancel`), et le glisse en sens inverse.
-$('#wsscrim').onclick = () => closeWsBar();
+/* La pastille ouvre la roulette des apps. Sur un telephone il n'y a pas de touche tab :
+   un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste que le centre
+   de controle, et le seul bord encore libre. */
+$('#wschip').onclick = () => {
+  if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+  else if (window.ouvreArcClavier) window.ouvreArcClavier();
+};
 (() => {
   const v = $('#v2');
   if (!v || !v.addEventListener) return;
@@ -6741,15 +6693,15 @@ $('#wsscrim').onclick = () => closeWsBar();
     const t = (e.touches || [])[0];
     // le geste ne part que du bord haut : ailleurs, il ferait concurrence au defilement.
     // NI DEPUIS LA BARRE DE TITRE : un glisser vers le bas y DEPLACE la fenetre, et les
-    // deux gestes sont le meme. Au doigt, le bandeau s'ouvre par la pastille du projet
+    // deux gestes sont le meme. Au doigt, la roulette s'ouvre par la pastille du projet
     // (`#wschip`), qui est juste en dessous ; au clavier, par `tab`.
     const hors = e.target && e.target.closest && e.target.closest('#wschip,.titre');
-    y0 = (t && t.clientY < 26 && !WSBAR && !hors) ? t.clientY : null;
+    y0 = (t && t.clientY < 26 && !hors) ? t.clientY : null;
   }, { passive: true });
   v.addEventListener('touchmove', (e) => {
     if (y0 === null) return;
     const t = (e.touches || [])[0];
-    if (t && t.clientY - y0 > 24) { y0 = null; openWsBar(); }
+    if (t && t.clientY - y0 > 24) { y0 = null; if (window.ouvreArcClavier) window.ouvreArcClavier(); }
   }, { passive: true });
   v.addEventListener('touchend', () => { y0 = null; }, { passive: true });
 })();
@@ -6869,19 +6821,22 @@ function brancheGestes(z) {
     if (fait) return;
     const r = ecart(ts) / d0;
     const dx = cL.x - c0.x, dy = cL.y - c0.y;
-    // pincer pour dezoomer, ou tirer le bandeau vers le bas : deux gestes, un resultat.
-    // Ils agissent PENDANT le contact — on tire, le bandeau vient.
+    // pincer pour dezoomer, ou tirer la roulette vers le bas : deux gestes, un resultat.
+    // Ils agissent PENDANT le contact — on tire, la roulette vient.
     const pince = r < PINCE_PART;
     const vert = r > PINCE_STABLE && Math.abs(dy) > GLISSE_BAS
       && Math.abs(dy) > Math.abs(dx) * GLISSE_PART;
-    if (pince) { fait = true; if (!WSBAR) openWsBar(); return; }
+    if (pince) { fait = true; if (window.ouvreArcClavier) window.ouvreArcClavier(); return; }
     if (!vert) return;
-    // bandeau ferme : seul le BAS l'ouvre — on tire le bandeau par le haut, le geste
-    // inverse ne veut rien dire tant qu'il n'est pas la
-    if (!WSBAR) { if (dy > 0) { fait = true; openWsBar(); } return; }
-    // bandeau ouvert : le vertical change de RANGEE, les univers etant en bas
+    // roulette fermee : seul le BAS l'ouvre — on tire la roulette par le haut, le geste
+    // inverse ne veut rien dire tant qu'elle n'est pas la
+    if (!window.arcClavierOuvert || !window.arcClavierOuvert()) {
+      if (dy > 0) { fait = true; if (window.ouvreArcClavier) window.ouvreArcClavier(); }
+      return;
+    }
+    // roulette ouverte : le vertical change d'app
     fait = true;
-    wsBarBas(dy > 0 ? 1 : -1);
+    if (window.navigueArcClavier) window.navigueArcClavier(dy > 0 ? 1 : -1);
   }, { passive: false });
   z.addEventListener('touchend', () => {
     const part = c0, der = cL, deja = fait, ok = dep;
@@ -6890,9 +6845,10 @@ function brancheGestes(z) {
     const dx = der.x - part.x, dy = der.y - part.y;
     if (Math.abs(dx) < GLISSE_MIN || Math.abs(dx) < Math.abs(dy) * GLISSE_PART) return;
     const dir = dx < 0 ? 1 : -1;
-    // bandeau ouvert, le glisse appartient aux espaces : changer d'agent SOUS lui
+    // roulette ouverte, le glisse appartient aux apps : changer d'agent SOUS elle
     // reviendrait a deplacer ce qu'on est en train de choisir
-    if (WSBAR) wsBarMove(dir); else glisseAgent(dir);
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) return;
+    glisseAgent(dir);
   }, { passive: true });
   z.addEventListener('touchcancel', lache, { passive: true });
 }
@@ -8708,7 +8664,7 @@ function showNotes(on) {
  */
 function majFocusNotes() {
   const f = $('#notesFrame');
-  const dedans = estNotes(WS) && !$('#notes').hidden && !WSBAR;
+  const dedans = estNotes(WS) && !$('#notes').hidden && !(window.arcClavierOuvert && window.arcClavierOuvert());
   if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
   // en sortant du carnet, le clavier revient a la page mere
   if (!dedans && f && document.activeElement === f) { try { f.blur(); } catch {} }
@@ -8841,53 +8797,29 @@ wsList = function () {
     .concat([WS_NOTES]);
 };
 
-/**
- * La vignette, redessinee apres coup : elle montre des COUVERTURES la ou les autres
- * montrent des agents, et elle passe DERRIERE le « + » (qui appartient aux projets),
- * separee par le vide qui la met a part.
- */
-const _renderWsV1 = renderWs;
-renderWs = function () {
-  _renderWsV1();
-  const box = $('#wsitems');
-  if (!box || !box.querySelectorAll) return;
-  const tuile = [...box.querySelectorAll('.wi')].find((el) => el.dataset && el.dataset.ws === WS_NOTES);
-  if (!tuile) return;
-  const i = wsList().indexOf(WS_NOTES);
-  tuile.className = 'wi notes' + (WS === WS_NOTES ? ' on' : '')
-    + (WSBAR && WSPICK === i ? ' pick' : '');
-  tuile.title = 'carnets de notes';
-  const siens = AGENTS.filter((a) => wsKey(a) === WS_NOTES);
-  const attend = siens.some((a) => a.awaiting);
-  tuile.innerHTML = '<div class="th">'
-    + ['#4f8be3', '#c0433a', '#91cd6b'].map((c) => `<u style="background:${c}"></u>`).join('')
-    + '</div>'
-    + (i < 9 ? `<span class="kn">${i + 1}</span>` : '')
-    + '<div class="cap"><em class="wn">CARNETS</em>'
-    + (siens.length ? `<b class="${attend ? 'wait' : ''}">${siens.length}</b>` : '') + '</div>';
-  const vide = document.createElement('div');
-  vide.className = 'wsgap';
-  box.appendChild(vide);
-  box.appendChild(tuile);      // appendChild DEPLACE : la vignette ferme la rangee
-};
-
 // le nom affiche par la pastille : `base('carnets:')` ne dirait rien de lisible
 /**
- * Le bandeau dit au carnet quand il est ouvert. Deux raisons : le carnet ne doit pas
- * garder le clavier pendant ce temps-la, et il doit lui repasser les fleches — qui lui
- * appartiendront plus tard, quand il aura des pages a parcourir.
+ * La roulette dit au carnet quand elle est ouverte. Deux raisons : le carnet ne doit
+ * pas garder le clavier pendant ce temps-la, et il doit lui repasser les fleches — qui
+ * lui appartiendront plus tard, quand il aura des pages a parcourir.
  */
 function ditBandeau() {
   const f = $('#notesFrame');
+  const ouvert = window.arcClavierOuvert ? window.arcClavierOuvert() : false;
   if (f && f.contentWindow && f.contentWindow.postMessage) {
-    try { f.contentWindow.postMessage({ pd: 'wsbar', open: !!WSBAR }, '*'); } catch {}
+    try { f.contentWindow.postMessage({ pd: 'wsbar', open: ouvert }, '*'); } catch {}
   }
   majFocusNotes();
 }
-const _openWsBarV1 = openWsBar;
-openWsBar = function () { const r = _openWsBarV1(); ditBandeau(); return r; };
-const _closeWsBarV1 = closeWsBar;
-closeWsBar = function () { const r = _closeWsBarV1(); ditBandeau(); return r; };
+// Wrappers : quand la roulette s'ouvre ou se ferme, on le dit au carnet pour qu'il
+// lui repasse (ou reprenne) les fleches. On les pose au chargement : apps.js est
+// charge en `defer`, donc `window.ouvreArcClavier` n'existe pas encore ici.
+window.addEventListener('load', () => {
+  const _ouvre = window.ouvreArcClavier;
+  window.ouvreArcClavier = function () { const r = _ouvre && _ouvre(); ditBandeau(); return r; };
+  const _ferme = window.fermeArcClavier;
+  window.fermeArcClavier = function (v) { const r = _ferme && _ferme(v); ditBandeau(); return r; };
+});
 
 const _renderWsChipV1 = renderWsChip;
 renderWsChip = function () {
@@ -9101,23 +9033,33 @@ window.addEventListener('message', (ev) => {
   const m = ev.data || {};
   if (m.pd === 'back') return toggleNotes();
   if (m.pd === 'demande') return demandeDuCarnet(m);
-  // la pastille du carnet, ou un glissement depuis son bord haut : le bandeau des
-  // espaces est le seul chemin qui marche au doigt, et il mene partout
-  if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
+  // la pastille du carnet, ou un glissement depuis son bord haut : la roulette des
+  // apps est le seul chemin qui marche au doigt, et elle mene partout
+  if (m.pd === 'espaces') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
+    return;
+  }
   // un graphe tape dans le tuteur : c'est la visionneuse de l'app qui l'ouvre en grand
   if (m.pd === 'image') return ouvrirImage(m.url, m.nom);
   if (m.pd !== 'key') return;
   // le clavier du carnet : seules les touches qui ne lui appartiennent pas remontent
-  if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.key === 'Tab') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
+    return;
+  }
   if (m.key === 'n' || m.key === 'N') return toggleNotes();
-  if (m.key === 'Escape') return closeWsBar();
-  // les fleches et entree ne valent QUE bandeau ouvert : autrement elles appartiennent
+  if (m.key === 'Escape') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) { window.fermeArcClavier(false); return; }
+    return;
+  }
+  // les fleches et entree ne valent QUE roulette ouverte : autrement elles appartiennent
   // au carnet, qui s'en servira pour tourner ses pages
-  if (!WSBAR) return;
-  if (m.key === 'ArrowRight') return wsBarMove(1);
-  if (m.key === 'ArrowLeft') return wsBarMove(-1);
-  if (m.key === 'Enter') return wsBarEnter();
-  if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
+  if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
+  if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
+  if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
+  if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
 
 /* ---------- l'univers code : l'atelier ---------- */
@@ -9256,7 +9198,7 @@ function showCode(on) {
  */
 function majFocusCode() {
   const f = $('#codeFrame');
-  const dedans = CODE_ON && !WSBAR;
+  const dedans = CODE_ON && !(window.arcClavierOuvert && window.arcClavierOuvert());
   if (dedans && f && f.contentWindow) { try { f.contentWindow.focus(); } catch {} }
   // On REPREND le clavier, sans condition. Tester `document.activeElement === f` ne
   // suffisait pas : l'atelier pose lui-meme le curseur dans son champ peu apres son
@@ -9303,81 +9245,6 @@ function toggleMistral() {
   if (ARCADE_ON) arcMontre(false);
   showMistral(true);
 }
-
-/**
- * La vignette MISTRAL, en bout de rangee, apres ATELIER. C'est la seule porte d'entree
- * au doigt : `c` demande un clavier, et un iPad n'en a pas toujours un.
- *
- * Elle N'EST PAS un espace de travail — elle ne change ni `WS`, ni les agents affiches,
- * ni le chiffre des autres vignettes. L'atelier a ses propres chantiers depuis qu'il est
- * un univers a part ; cette tuile ne fait que l'ouvrir. D'ou l'ajout APRES coup, hors de
- * `wsList()` : les fleches et les chiffres appartiennent aux projets.
- */
-const _renderWsV2 = renderWs;
-renderWs = function () {
-  _renderWsV2();
-  const box = $('#wsitems');
-  if (!box || !document.createElement) return;
-  // L'atelier a l'ecran, c'est LUI qu'on regarde : laisser la vignette du projet allumee
-  // a cote faisait croire qu'on etait encore dans l'espace — et donc que le taper ne
-  // servait a rien.
-  if (CODE_ON) {
-    for (const t of document.querySelectorAll('#wsitems .wi')) t.classList.remove('on');
-  }
-  const i = wsBarList().indexOf(WS_CODE);
-  const el = document.createElement('div');
-  // `pick` et `data-ws` comme les autres : sans eux, la fleche pouvait s'arreter ici
-  // sans que rien ne le montre — on visait une vignette invisiblement.
-  el.className = 'wi atelier' + (CODE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
-  el.title = "atelier de code (c)";
-  el.dataset.ws = WS_CODE;
-  el.innerHTML = '<div class="th"><u class="a"></u><u class="b"></u><u class="c"></u></div>'
-    + (i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '')
-    + '<div class="cap"><em class="wn">ATELIER</em></div>';
-  el.onclick = () => { closeWsBar(); if (!CODE_ON) toggleCode(); };
-  box.appendChild(el);
-};
-
-/**
- * La vignette ARCADE, la derniere de la rangee du bas. Elle OUVRE et FERME la console :
- * c'est le seul geste au doigt qui l'eteint vraiment, et le seul qui la rallume une fois
- * eteinte — `j` demande un clavier, et un iPad n'en a pas toujours un.
- *
- * Elle porte un `data-ws` et un chiffre depuis le 3 octobre 2026 : sans eux le curseur
- * ne pouvait pas s'y poser, et le glisse vers le bas n'atteignait que deux des trois
- * univers. Ce que ca ne change pas : **viser n'est pas y aller** — `wsBarVa` la laisse
- * tranquille, seule la validation l'allume (voir `WS_ARCADE`).
- */
-const _renderWsV3 = renderWs;
-renderWs = function () {
-  _renderWsV3();
-  const box = $('#wsitems');
-  if (!box || !document.createElement) return;
-  
-  // Vignette MISTRAL
-  const iMistral = wsBarList().indexOf(WS_MISTRAL);
-  const elMistral = document.createElement('div');
-  elMistral.className = 'wi mistral' + (MISTRAL_ON ? ' on' : '') + (WSBAR && WSPICK === iMistral ? ' pick' : '');
-  elMistral.title = MISTRAL_ON ? 'fermer Mistral' : 'ouvrir Chat Mistral AI';
-  elMistral.dataset.ws = WS_MISTRAL;
-  elMistral.innerHTML = '<div class="th"><u class="a"></u><u class="b"></u><u class="c"></u></div>'
-    + (iMistral < 9 ? '<span class="kn">' + (iMistral + 1) + '</span>' : '')
-    + '<div class="cap"><em class="wn">MISTRAL</em></div>';
-  elMistral.onclick = () => { closeWsBar(); if (!MISTRAL_ON) toggleMistral(); };
-  box.appendChild(elMistral);
-  
-  // Vignette ARCADE
-  const i = wsBarList().indexOf(WS_ARCADE);
-  const el = document.createElement('div');
-  el.className = 'wi arcade' + (ARCADE_ON ? ' on' : '') + (WSBAR && WSPICK === i ? ' pick' : '');
-  el.title = ARCADE_ON ? 'fermer la console — elle cesse de tourner' : 'ouvrir la console';
-  el.dataset.ws = WS_ARCADE;
-  el.innerHTML = '<div class="th"><u class="h"></u><u class="b"></u></div>'
-    + (i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '')
-    + '<div class="cap"><em class="wn">ARCADE</em></div>';
-  el.onclick = () => { closeWsBar(); arcMontre(); };
-  box.appendChild(el);
-};
 
 /** `c` : entrer dans l'atelier, ou en sortir. */
 function toggleCode() {
@@ -10460,27 +10327,38 @@ window.addEventListener('message', (ev) => {
   if (m.pd === 'demande') return versCode({ pd: 'erreur', message: 'recharge la page : l atelier a son propre robot maintenant' });
   // RUN sur un `.html` : il vient de le deposer sur le serveur, la console l'affiche
   if (m.pd === 'arcade') return arcOuvrePage();
-  if (m.pd === 'espaces') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.pd === 'espaces') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
+    return;
+  }
   if (m.pd !== 'key') return;
-  if (m.key === 'Tab') return WSBAR ? closeWsBar() : openWsBar();
+  if (m.key === 'Tab') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
+    return;
+  }
   if (m.key === 'c' || m.key === 'C') return toggleCode();
   if (m.key === 'm' || m.key === 'M') return toggleMistral();
-  if (m.key === 'Escape') return WSBAR ? closeWsBar() : (HOME_ON ? showHome(false) : MISTRAL_ON ? showMistral(false) : showCode(false));
-  if (!WSBAR) return;
-  if (m.key === 'ArrowRight') return wsBarMove(1);
-  if (m.key === 'ArrowLeft') return wsBarMove(-1);
-  if (m.key === 'Enter') return wsBarEnter();
-  if (/^[1-9]$/.test(m.key)) return wsBarEnter(Number(m.key) - 1);
+  if (m.key === 'Escape') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) { window.fermeArcClavier(false); return; }
+    return HOME_ON ? showHome(false) : MISTRAL_ON ? showMistral(false) : showCode(false);
+  }
+  if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
+  if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
+  if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
+  if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
 
-// Le bandeau des espaces parle aussi a l'atelier : il ne doit pas garder le clavier
-// pendant ce temps-la. Et changer de projet change ce que l'atelier affiche.
+// La roulette parle aussi a l'atelier : il ne doit pas garder le clavier pendant ce
+// temps-la. Et changer de projet change ce que l'atelier affiche.
 const _ditBandeauCode = ditBandeau;
 ditBandeau = function () {
   const r = _ditBandeauCode();
   const f = $('#codeFrame');
+  const ouvert = window.arcClavierOuvert ? window.arcClavierOuvert() : false;
   if (f && f.contentWindow) {
-    try { f.contentWindow.postMessage({ pd: 'wsbar', open: !!WSBAR }, '*'); } catch {}
+    try { f.contentWindow.postMessage({ pd: 'wsbar', open: ouvert }, '*'); } catch {}
   }
   majFocusCode();
   return r;

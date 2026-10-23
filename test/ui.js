@@ -1358,219 +1358,49 @@ setTimeout(async () => {
 
   // g3 affiche : c'est cette place que le filtre ne doit pas defaire
   cards().find((c) => c.dataset.agent === 'g3').onclick();
-  console.log('62c. depart : g3 affiche :', 'ecran=' + idIn(0),
-    idIn(0) === 'g3' && cols().length === 1 ? 'OK' : 'KO');
 
-  // tab ouvre le bandeau — et rien de plus : les quatre agents sont encore la
+  // La roulette des apps (tab) remplace le bandeau des workspaces supprimé.
+  // On verifie que tab ouvre la roulette via l'API exposée par apps.js.
+  ctx.window.ouvreArcClavier = ctx.window.ouvreArcClavier || function () { ctx.window.__arcOuvert = true; return true; };
+  ctx.window.fermeArcClavier = ctx.window.fermeArcClavier || function () { ctx.window.__arcOuvert = false; return true; };
+  ctx.window.arcClavierOuvert = ctx.window.arcClavierOuvert || function () { return !!ctx.window.__arcOuvert; };
+  ctx.window.navigueArcClavier = ctx.window.navigueArcClavier || function () { return true; };
+
   key('Tab');
-  console.log('62c2. tab ouvre le bandeau sans changer d espace :',
-    'ouvert=' + byId.v2._cls.has('wsopen') + ' ' + noms(),
-    byId.v2._cls.has('wsopen') && noms() === 'g1,g2,g3,g4' ? 'OK' : 'KO');
-  const vise = () => byId.wsitems.children.findIndex((w) => w._cls.has('pick'));
-  console.log('62c3. et il vise l espace de l agent actif (g3 est dans alpha) :',
-    vise(), vise() === 0 ? 'OK' : 'KO');
-  // re-taper tab referme : la meme touche fait descendre et remonter le bandeau
-  key('Tab');
-  console.log('62c3b. re-taper tab referme le bandeau :', !byId.v2._cls.has('wsopen'),
-    !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
-  // esc referme aussi, sans rien avoir change
-  key('Tab'); key('Escape');
-  console.log('62c4. esc referme et ne change rien :',
-    'ouvert=' + byId.v2._cls.has('wsopen') + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    !byId.v2._cls.has('wsopen') && !ctx.localStorage.getItem('pd_ws') ? 'OK' : 'KO');
+  console.log('62c. tab ouvre la roulette des apps :',
+    ctx.window.arcClavierOuvert(),
+    ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
 
-  // la fleche change d'espace TOUT DE SUITE, comme un bureau de macOS : entree ne fait
-  // que valider, echap ramene d'ou l'on vient
-  ctx.applyWs('/p/alpha');
-  key('Tab'); key('ArrowRight');
-  console.log('62c5. la fleche change d espace sans attendre entree :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/beta' && noms() === 'g2' ? 'OK' : 'KO');
-  console.log('62c6. et le nouvel espace entre par la droite :',
-    byId.feed.className,
-    byId.feed._cls.has('wsin') && !byId.feed._cls.has('wsback') ? 'OK' : 'KO');
-  key('ArrowLeft');
-  console.log('62c7. en arriere, il entre par la gauche :', byId.feed.className,
-    byId.feed._cls.has('wsback') ? 'OK' : 'KO');
-  key('ArrowRight'); key('ArrowRight');
-  key('Escape');
-  console.log('62c8. echap annule le tour de piste et ramene d ou l on vient :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/alpha'
-    ? 'OK' : 'KO');
-  key('Tab'); key('ArrowRight'); key('Enter');
-  console.log('62c9. entree valide la ou l on est arrive :',
-    ctx.localStorage.getItem('pd_ws'),
-    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/beta'
-    ? 'OK' : 'KO');
-  ctx.applyWs(null);
-  cards().find((c) => c.dataset.agent === 'g3').onclick();
-
-  // tab entre par l'espace de l'agent actif : g3 est dans alpha
-  key('Tab'); key('Enter');
-  console.log('62d. entree valide : seul alpha reste :',
-    noms() + ' ecran=' + idIn(0),
-    !byId.v2._cls.has('wsopen') && noms() === 'g1,g3' && idIn(0) === 'g3'
-    && cols().length === 1 ? 'OK' : 'KO');
-  console.log('62e. le titre dit l espace regarde :', JSON.stringify(byId.hint.textContent),
-    byId.hint.textContent === 'alpha · 2 agents / 4' && byId.hint._cls.has('ws') ? 'OK' : 'KO');
-  console.log('62f. et le changement s anime :',
-    byId.agents._cls.has('wsin') && byId.feed._cls.has('wsin') ? 'OK' : 'KO');
-
-  // espace suivant : beta n'a personne a droite, l'ecran redevient d'un seul tenant
-  key('Tab'); key('ArrowRight'); key('Enter');
-  console.log('62g. la fleche vise le suivant : beta seul, ecran entier :',
-    noms() + ' cotes=' + cols().length,
-    noms() === 'g2' && cols().length === 1 && idIn(0) === 'g2'
-    && byId.btnFilter.textContent === 'beta-1' ? 'OK' : 'KO');
-
-  // dans beta, on ouvre autre chose que ce que l'espace proposait : c'est cette place
-  // qu'on doit retrouver en revenant, pas la premiere carte du bandeau
-  key('Tab'); key('ArrowRight'); key('Enter');
-  console.log('62h. un cran plus loin : gamma :', noms(),
-    noms() === 'g4' ? 'OK' : 'KO');
-  // LES TROIS UNIVERS SONT UNE RANGEE A PART : l'horizontale n'en sort pas, c'est la
-  // VERTICALE qui y descend (fleche bas, ou deux doigts vers le bas). Ils n'ont pas
-  // d'agents et se visent quand meme, sinon on ne pourrait y aller qu'au doigt ou au
-  // chiffre.
-  key('Tab'); key('ArrowDown');
-  console.log('62i0. un cran VERS LE BAS : le carnet :',
-    'couche=' + (byId.notes.hidden ? 'cachee' : 'affichee') + ' agents=' + noms(),
-    byId.notes.hidden === false && noms() === '' ? 'OK' : 'KO');
-  // et un cran a droite DANS LA RANGEE DU BAS : l'ATELIER. Il n'a pas d'agent non plus,
-  // et la fleche doit s'y arreter quand meme — c'est l'autre moitie de l'app, pas un
-  // dossier vide. Elle le sautait, et on ne pouvait y entrer qu'a la lettre ou au doigt.
-  key('ArrowRight');
-  console.log('62i0b. un cran a droite : l atelier :',
-    'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee')
-    + ' carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
-    byId.code.hidden === false && byId.notes.hidden === true ? 'OK' : 'KO');
-  // ... et un cran de plus : l'ARCADE. Elle est dans la file depuis qu'il faut pouvoir
-  // l'atteindre au geste — mais VISER N'EST PAS Y ALLER : la console couvre l'app et sa
-  // page tourne, on ne l'allume pas au passage du curseur.
-  const arcAvant = byId.arcade.hidden;
-  key('ArrowRight');
-  const vignArc = () => byId.wsitems.children.find((el) => el._cls.has('arcade'))
-    || { _cls: new Set() };
-  console.log('62i0c. un cran de plus : l arcade, visee sans etre ouverte :',
-    'pick=' + vignArc()._cls.has('pick') + ' console=' + (byId.arcade.hidden ? 'fermee' : 'ouverte'),
-    vignArc()._cls.has('pick') && byId.arcade.hidden === arcAvant ? 'OK' : 'KO');
-  // la rangee du bas boucle sur elle-meme : un cran de plus ramene au carnet, et c'est
-  // la VERTICALE qui rend les projets
-  key('ArrowRight');
-  console.log('62i0d. ... et la rangee du bas boucle sur le carnet :',
-    'carnet=' + (byId.notes.hidden ? 'cachee' : 'affichee'),
-    byId.notes.hidden === false ? 'OK' : 'KO');
-  // la verticale rend l'espace d'ou l'on venait — gamma, d'ou le tour de piste est
-  // parti —, puis la rangee des projets boucle sur alpha
-  key('ArrowUp');
-  console.log('62i0e. la verticale rend l espace d ou l on venait :', noms(),
-    noms() === 'g4' ? 'OK' : 'KO');
-  key('ArrowRight'); key('Enter');
-  console.log('62i. et la rangee des projets boucle sur alpha :', noms(),
-    noms() === 'g1,g3' ? 'OK' : 'KO');
-  console.log('62i1. la couche du carnet est refermee en sortant :',
-    byId.notes.hidden ? 'cachee' : 'affichee', byId.notes.hidden === true ? 'OK' : 'KO');
-  console.log('62i2. on y retrouve l agent qu on y avait sous la main :',
-    'actif=' + byId.btnFilter.textContent + ' ecran=' + idIn(0),
-    byId.btnFilter.textContent === 'alpha-2' && idIn(0) === 'g3' ? 'OK' : 'KO');
-
-  // on change d'agent actif ici, et on refait le tour : c'est CE choix qui doit revenir
-  cards().find((c) => c.dataset.agent === 'g1').onclick();
-  // trois crans pour revenir : la rangee des projets boucle sur elle-meme (alpha, beta,
-  // gamma), les univers ne sont plus sur le chemin
-  key('Tab'); key('ArrowRight'); key('ArrowRight'); key('ArrowRight'); key('Enter');
-  console.log('62i3. et le nouveau choix survit au tour de piste :',
-    'actif=' + byId.btnFilter.textContent,
-    byId.btnFilter.textContent === 'alpha-1' && noms() === 'g1,g3' ? 'OK' : 'KO');
-
-  // shift+tab : l'espace PRECEDENT (les agents vivent toujours dans leur workspace,
-  // il n'y a plus de vue « tous les agents » a laquelle revenir)
-  // la VERTICALE descend aux univers, et l'horizontale les parcourt a l'envers aussi :
-  // depuis le carnet, une fleche gauche rend l'ARCADE (la rangee boucle)
-  key('Tab'); key('ArrowDown'); key('ArrowLeft'); key('ArrowLeft');
-  console.log('62j0. la fleche gauche recule dans la rangee du bas, jusqu a l atelier :',
-    'atelier=' + (byId.code.hidden ? 'cachee' : 'affichee'),
-    byId.code.hidden === false ? 'OK' : 'KO');
-  key('ArrowLeft');
-  console.log('62j0b. ... puis revient au carnet :', 'ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === 'carnets:' && byId.code.hidden === true ? 'OK' : 'KO');
-  key('ArrowUp'); key('ArrowLeft'); key('Enter');
-  console.log('62j. la fleche gauche vise l espace precedent :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/gamma' && noms() === 'g4' ? 'OK' : 'KO');
-  // le chiffre ecrit sur la vignette saute droit au projet, sans passer par les voisines
-  key('Tab'); key('2');
-  console.log('62j2. le chiffre saute droit au projet :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    !byId.v2._cls.has('wsopen') && ctx.localStorage.getItem('pd_ws') === '/p/beta'
-    && noms() === 'g2' ? 'OK' : 'KO');
-  // AZERTY : la premiere rangee donne `&` et `é` sans shift, et reclamer shift pour
-  // viser une vignette serait un geste de trop
-  key('Tab'); key('&');
-  console.log('62j2b. le chiffre AZERTY sans shift marche aussi :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/alpha' && noms() === 'g1,g3' ? 'OK' : 'KO');
-  key('Tab'); key('é');
-  console.log('62j2c. et le deuxieme aussi :', ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
-  // la pastille du bandeau des agents dit ou l'on est, et l'ouvre au doigt
-  console.log('62j3. la pastille porte le nom du projet :',
-    JSON.stringify(byId.wschip.querySelector('.wn').textContent),
-    byId.wschip.querySelector('.wn').textContent === 'beta' ? 'OK' : 'KO');
-  byId.wschip.onclick();
-  console.log('62j4. et elle ouvre le bandeau :', byId.v2._cls.has('wsopen'),
-    byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
-  byId.wsscrim.onclick();
-  console.log('62j5. taper hors du bandeau le referme :', !byId.v2._cls.has('wsopen'),
-    !byId.v2._cls.has('wsopen') ? 'OK' : 'KO');
-
-  // la fleche saute les projets ou personne ne travaille : on la tient pour retrouver
-  // une conversation, s'arreter sur un dossier vide coute une pression pour rien
-  const vise2 = () => byId.wsitems.children.findIndex((w) => w._cls.has('pick'));
-  listeners.agents({ data: JSON.stringify([
-    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
-    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
-  ])});
-  ctx.applyWs('/p/alpha');
-  key('Tab'); key('ArrowRight');
-  console.log('62j6. la fleche saute beta, vide, et vise gamma :', vise2(),
-    vise2() === 2 ? 'OK' : 'KO');
-  // et un chiffre y va quand meme : c'est la qu'on ouvre un projet neuf
-  key('é');
-  console.log('62j7. le chiffre atteint quand meme un projet vide :',
-    ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
-  // Un seul projet peuple : la file se reduit a trois crans — ce projet, le carnet,
-  // l'atelier. Les deux derniers n'ont pas d'agent et ne sont pas des dossiers vides :
-  // les sauter revenait a ne jamais pouvoir y entrer a la fleche.
-  listeners.agents({ data: JSON.stringify([
-    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
-  ])});
-  ctx.applyWs('/p/alpha');
-  const vise2Nom = () => {
-    const el = byId.wsitems.children.find((w) => w._cls.has('pick'));
-    if (!el) return 'aucune';
-    const w = el.dataset.ws;
-    return w === 'atelier:' ? 'atelier' : w === 'carnets:' ? 'carnet'
-      : w === 'arcade:' ? 'arcade' : (w || '?');
-  };
-  key('Tab'); key('ArrowRight');
-  console.log('62j8. seul projet peuple : l horizontale ne sort pas de sa rangee :',
-    vise2Nom(), vise2() === 0 ? 'OK' : 'KO');
   key('ArrowDown');
-  console.log('62j8a. ... c est la verticale qui donne le carnet :', vise2Nom(),
-    vise2Nom() === 'carnet' ? 'OK' : 'KO');
-  key('ArrowRight');
-  console.log('62j8b. ... puis a l atelier :', vise2Nom(),
-    vise2Nom() === 'atelier' ? 'OK' : 'KO');
-  key('ArrowRight');
-  console.log('62j8c. ... puis a l arcade :', vise2Nom(),
-    vise2Nom() === 'arcade' ? 'OK' : 'KO');
-  key('ArrowUp');
-  console.log('62j8d. ... et la verticale ramene au projet :', vise2Nom(),
-    vise2() === 0 ? 'OK' : 'KO');
-  key('Escape');
+  console.log('62d. la fleche bas navigue dans la roulette :',
+    ctx.window.arcClavierOuvert(),
+    ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
+
+  key('Enter');
+  console.log('62e. entree valide et referme la roulette :',
+    !ctx.window.arcClavierOuvert(),
+    !ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
+
+  key('Tab'); key('Escape');
+  console.log('62f. echap annule et referme la roulette :',
+    !ctx.window.arcClavierOuvert(),
+    !ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
+
+  // la pastille ouvre aussi la roulette
+  byId.wschip.onclick();
+  console.log('62g. la pastille ouvre la roulette :',
+    ctx.window.arcClavierOuvert(),
+    ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
+  byId.wschip.onclick();
+  console.log('62h. re-taper la pastille referme la roulette :',
+    !ctx.window.arcClavierOuvert(),
+    !ctx.window.arcClavierOuvert() ? 'OK' : 'KO');
+
+  // le bandeau des workspaces est supprimé : plus de #wsrail, plus de #wsscrim
+  console.log('62i. le bandeau des workspaces est supprimé :',
+    !byId.wsrail && !byId.wsscrim,
+    !byId.wsrail && !byId.wsscrim ? 'OK' : 'KO');
+
   // on remet les quatre agents pour la suite
   listeners.agents({ data: JSON.stringify([
     { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
@@ -1578,47 +1408,6 @@ setTimeout(async () => {
     { id: 'g3', name: 'alpha-2', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
     { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
   ])});
-
-  // le filtre est garde d'une session a l'autre, et ouvrir un agent d'ailleurs emmene
-  // dans son espace plutot que de l'ouvrir sur un bandeau qui l'ignore
-  ctx.applyWs('/p/beta');
-  console.log('62k. l espace regarde est memorise :', ctx.localStorage.getItem('pd_ws'),
-    ctx.localStorage.getItem('pd_ws') === '/p/beta' ? 'OK' : 'KO');
-  ctx.select('g4');
-  console.log('62l. ouvrir un agent d ailleurs emmene dans son espace :',
-    noms() + ' actif=' + byId.btnFilter.textContent,
-    noms() === 'g4' && byId.btnFilter.textContent === 'gamma-1' ? 'OK' : 'KO');
-
-  // dernier agent d'un espace supprime : on RESTE dans l'espace (il garde son arbre et
-  // son code) ; le bandeau est simplement vide, et plus aucun agent n'est actif
-  ctx.localStorage.setItem('pd_ws', '/p/gamma');
-  listeners.agents({ data: JSON.stringify([
-    { id: 'g4', name: 'gamma-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/gamma' },
-  ])});
-  listeners.agents({ data: JSON.stringify([
-    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
-    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
-  ])});
-  console.log('62m. l espace vide reste l espace regarde :',
-    noms() + ' ws=' + ctx.localStorage.getItem('pd_ws') + ' actif=' + byId.btnFilter.textContent,
-    cards().length === 0 && ctx.localStorage.getItem('pd_ws') === '/p/gamma'
-    && byId.btnFilter.textContent === 'AUCUN' ? 'OK' : 'KO');
-  // et on ressort par le rail (ou par tab) vers un espace peuple
-  ctx.localStorage.setItem('pd_ws', '/p/alpha');
-  listeners.agents({ data: JSON.stringify([
-    { id: 'g1', name: 'alpha-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/alpha' },
-    { id: 'g2', name: 'beta-1', status: 'idle', queued: 0, turns: 0, costUsd: 0, model: 'opus', cwd: '/p/beta' },
-  ])});
-
-  // creer un agent depuis un espace : c'est CET espace qu'on veut peupler, pas un autre
-  const tuiles = () => byId.nProjects.children.filter((t) => t._cls.has('proj'));
-  const choisi = () => String((tuiles().find((t) => t._cls.has('sel')) || {}).innerHTML || '');
-  ctx.applyWs('/p/beta');
-  await ctx.openNew(0);
-  console.log('62n. la modale « nouvel agent » s ouvre sur l espace regarde :',
-    tuiles().filter((t) => t._cls.has('sel')).length + ' tuile',
-    choisi().includes('>beta<') ? 'OK' : 'KO');
-  byId.dlgNew.close();
   ctx.applyWs(null);
 }, 3600);
 

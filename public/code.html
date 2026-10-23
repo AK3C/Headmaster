@@ -3715,9 +3715,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return supprimeSel(); }
     if (e.key === 'Escape') { e.preventDefault(); SEL = null; PRESSE = null; return marqueSel(); }
   }
-  // tab SEUL ne fait rien ici — surtout pas promener le curseur de bouton en bouton,
-  // ou la frappe suivante irait a celui qui l'a attrape au passage
-  if (e.key === 'Tab') { e.preventDefault(); return; }
+  // tab SEUL ouvre la roulette des apps (envoyée a la page mere) — sauf dans un
+  // champ de saisie, ou il fait l'indentation (on est sorti plus haut)
+  if (e.key === 'Tab') { e.preventDefault(); return pont('key', { key: 'Tab' }); }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); return montreArbre(document.body.classList.contains('sansarbre')); }
   if (e.key === 't' || e.key === 'T') { e.preventDefault(); return montreTerm(document.body.classList.contains('sansterm')); }
   if (e.key === 'i' || e.key === 'I') { e.preventDefault(); return montreIa(document.body.classList.contains('sansia')); }
