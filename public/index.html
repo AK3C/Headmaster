@@ -4872,7 +4872,7 @@ if (btnVoice) {
     if (voiceRecording) { stopVoiceRec(); return; }
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg';
+    inp.accept = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus,.oga,.flac,.aac';
     inp.onchange = () => { if (inp.files && inp.files[0]) uploadVoice(inp.files[0]); };
     inp.click();
   };
@@ -6694,35 +6694,9 @@ function wsGlyph(cwd) {
  * attend un accord), son nom, son nombre d'agents, et le chiffre qui y saute.
  */
 function renderWs() {
-  const box = $('#wsitems');
-  if (!box) return;
-  const cwds = wsList();
-  // la vignette VISEE au clavier : elle reste dans les bornes quand la liste bouge.
-  // `wsBarList()` et non `cwds` : l'ATELIER ferme la file et se vise comme les autres,
-  // borner ici sur les seuls projets le rendait inatteignable a la fleche.
-  if (WSPICK >= wsBarList().length) WSPICK = wsBarList().length - 1;
-  box.innerHTML = '';
-  cwds.forEach((cwd, i) => {
-    const mine = AGENTS.filter((a) => wsKey(a) === cwd);
-    const wait = mine.some((a) => a.awaiting);
-    const el = document.createElement('div');
-    el.className = 'wi' + (WS === cwd ? ' on' : '') + (WSBAR && i === WSPICK ? ' pick' : '');
-    el.title = cwd;
-    el.dataset.ws = cwd;
-    // quatre barres au plus : au-dela, l'apercu n'apprend plus rien
-    const apercu = mine.slice(0, 4)
-      .map((a) => `<u class="${a.awaiting ? 'wait' : (a.status === 'busy' ? 'run' : '')}"></u>`).join('');
-    el.innerHTML = `<div class="th">${apercu}</div>`
-      + (i < 9 ? `<span class="kn">${i + 1}</span>` : '')
-      + `<div class="cap">${wsGlyph(cwd)}<em class="wn">${esc(base(cwd))}</em>`
-      + (mine.length ? `<b class="${wait ? 'wait' : ''}">${mine.length}</b>` : '') + '</div>';
-    el.onclick = () => { closeWsBar(); pickWs(cwd); };
-    box.appendChild(el);
-  });
-  const add = document.createElement('div');
-  add.className = 'wi add'; add.textContent = '+';
-  add.onclick = () => { closeWsBar(); openFolder(); };
-  box.appendChild(add);
+  // Le bandeau des workspaces est supprimé : `tab` ouvre la roulette des apps.
+  // On garde cette fonction (appelee a plusieurs endroits) pour mettre a jour la
+  // pastille du projet courant.
   renderWsChip();
 }
 
@@ -6742,187 +6716,14 @@ function renderWsChip() {
   if (away) away.hidden = !AGENTS.some((a) => a.awaiting && wsKey(a) !== WS);
 }
 
-/* ---------- le bandeau : ouvrir, viser, choisir ---------- */
 
-let WSBAR = false;   // le bandeau est-il descendu ?
-let WSPICK = 0;      // la vignette visee au clavier (index dans `wsList()`)
-
-/** L'espace d'ou l'on vient : echap y ramene, comme un « annuler ». */
-let WSFROM = null;
-
-/** Ouvrir : la vignette visee est celle du projet courant, on ne change rien encore. */
-function openWsBar() {
-  const list = wsBarList();
-  if (!list.length) return false;
-  WSBAR = true;
-  // d'ou l'on vient, pour qu'echap y ramene : l'atelier en fait partie, sans quoi
-  // annuler un tour de piste commence depuis l'atelier retombait dans un projet
-  WSFROM = CODE_ON ? WS_CODE : WS;
-  // jamais entre dans un espace : on vise celui de l'agent actif, pas le premier de la
-  // liste — la premiere pression ne doit pas viser un projet qu'on ne regarde pas
-  const i = list.indexOf(CODE_ON ? WS_CODE : (WS === null ? wsOf(CURRENT) : WS));
-  WSPICK = i < 0 ? 0 : i;
-  const v = $('#v2'); if (v) v.classList.add('wsopen');
-  renderWs();
-  return true;
-}
-
-function closeWsBar() {
-  if (!WSBAR) return false;
-  WSBAR = false;
-  const v = $('#v2'); if (v) v.classList.remove('wsopen');
-  renderWs();
-  return true;
-}
-
-/**
- * Viser la vignette voisine. Tab n'AVANCE PLUS de workspace en workspace : il ouvre le
- * bandeau, et c'est ici qu'on se deplace — tant qu'on n'a pas valide, le projet affiche
- * derriere ne bouge pas.
- *
- * La fleche **saute les projets sans agent** : on la tient pour retrouver une
- * conversation, et s'arreter sur un dossier ou personne ne travaille coute une pression
- * pour rien. Ils restent atteignables au doigt et au chiffre — c'est la qu'on ouvre un
- * projet neuf.
- */
-function wsBarMove(dir) {
-  const list = wsBarList();
-  if (!list.length) return;
-  /*
-   * L'HORIZONTALE RESTE DANS SA RANGEE, et c'est tout l'ecart avec la version d'avant.
-   * Les trois univers sont affiches SOUS les projets depuis le 3 octobre 2026 : une file
-   * unique faisait boucler la fleche droite, depuis le premier projet, jusqu'a l'arcade —
-   * en bas a DROITE de l'ecran — tandis que la fleche gauche partait vers le carnet, en
-   * bas a gauche. Le geste et ce qu'on voyait ne disaient plus la meme chose (« les
-   * controles sont inverses entre gauche et droite »). Deux rangees, deux axes : changer
-   * de rangee, c'est le VERTICAL (`wsBarBas`).
-   */
-  const ici = list[WSPICK] || list[0];
-  const rangee = wsRangee(ici);
-  if (!rangee.length) return;
-  let j = rangee.indexOf(ici);
-  if (j < 0) j = 0;
-  for (let n = 0; n < rangee.length; n++) {
-    j = ((j + dir) % rangee.length + rangee.length) % rangee.length;
-    const cwd = rangee[j];
-    if (!wsVisable(cwd)) continue;
-    WSPICK = list.indexOf(cwd);
-    // on y va TOUT DE SUITE, comme un bureau de macOS : le nouvel espace entre par le
-    // cote vers lequel on pousse. Entree ne fait que valider, echap ramene d'ou l'on
-    // vient — sans quoi il faudrait valider pour seulement REGARDER a cote.
-    wsBarVa(cwd, dir);
-    return;
-  }
-  // aucun autre espace visable dans la rangee : on ne bouge pas plutot que de tourner
-  // dans le vide. Les univers restent a un cran du VERTICAL, et au chiffre.
-}
-
-/**
- * LES TROIS UNIVERS SE PRENNENT PAR LE BAS. Ils ferment la file — carnet, atelier,
- * arcade — et les atteindre a la fleche demandait de traverser tous les projets : sept
- * pressions pour ouvrir un carnet. Ils sont donc poses sur une RANGEE A PART (`.wsgap`),
- * et le glisse a deux doigts vers le bas y descend le curseur tout droit.
- *
- * Descendre quand on y est deja passe au SUIVANT : trois crans pour trois vignettes,
- * sans avoir a viser. Vers le haut on remonte aux projets — a celui d'ou l'on venait
- * quand c'en est un, sinon au premier qui se vise.
- */
-function wsBarBas(dir) {
-  const list = wsBarList();
-  const bas = list.filter(estSpecial);
-  if (!bas.length) return;
-  const ici = list[WSPICK];
-  if (dir > 0) {
-    // `indexOf` rend -1 quand on vient du haut : -1 + 1 = 0, donc le premier univers
-    const cwd = bas[(bas.indexOf(ici) + 1) % bas.length];
-    WSPICK = list.indexOf(cwd);
-    return void wsBarVa(cwd, 1);
-  }
-  if (!estSpecial(ici)) return;        // deja en haut : rien a remonter
-  const haut = list.filter((c) => !estSpecial(c) && wsVisable(c));
-  const cwd = haut.includes(WSFROM) ? WSFROM : haut[0];
-  if (!cwd) return;
-  WSPICK = list.indexOf(cwd);
-  wsBarVa(cwd, -1);
-}
-
-/**
- * Peut-on s'arreter la a la fleche ?
- *
- * Les PROJETS sans agent sont sautes : on tient la fleche pour retrouver une
- * conversation, et s'arreter sur un dossier ou personne ne travaille coute une pression
- * pour rien. Ils restent atteignables au doigt et au chiffre — c'est la qu'on ouvre un
- * projet neuf.
- *
- * Le CARNET et l'ATELIER, eux, se visent toujours : ce ne sont pas des projets vides,
- * ce sont les deux autres moities de l'app, et elles n'ont pas d'agent par nature. Les
- * sauter revenait a ne jamais pouvoir y entrer autrement qu'au doigt ou a la lettre.
- */
-function wsVisable(cwd) {
-  if (estSpecial(cwd)) return true;
-  return AGENTS.some((a) => wsKey(a) === cwd);
-}
-
-/**
- * Aller sur la vignette visee. L'ATELIER n'est pas un espace de travail : y aller, c'est
- * poser sa couche, pas changer `WS` — d'ou cet aiguillage, le seul endroit du bandeau
- * qui distingue les deux.
- */
-function wsBarVa(cwd, dir) {
-  // LA CONSOLE EST LE SEUL CRAN OU VISER N'EST PAS Y ALLER : elle couvre l'app et sa
-  // page tourne. L'allumer (ou l'eteindre) au passage du curseur serait un effet enorme
-  // pour un coup d'oeil — elle attend la validation. Le rendu, lui, doit bien avoir lieu :
-  // rien d'autre ne le declenche ici, et le curseur se serait pose sans que ca se voie.
-  if (cwd === WS_ARCADE) return void renderWs();
-  if (cwd === WS_CODE) {
-    // un seul univers a l'ecran : venir du carnet a la fleche doit le refermer, sinon
-    // ses pages restent posees SOUS l'atelier et reapparaissent en le quittant
-    if (!$('#notes').hidden) showNotes(false);
-    return void showCode(true);
-  }
-  if (CODE_ON) showCode(false);
-  if (MISTRAL_ON) showMistral(false);
-  if (HOME_ON) showHome(false);
-  applyWs(cwd, undefined, dir);
-}
-
-/**
- * Entree, ou le chiffre d'une vignette : on garde l'espace ou l'on est et le bandeau
- * remonte. Avec un chiffre, on y saute d'abord — c'est le seul moyen d'atteindre un
- * projet ou personne ne travaille, que la fleche saute.
- */
-function wsBarEnter(i) {
-  const list = wsBarList();
-  const cwd = list[i === undefined ? WSPICK : i];
-  const sens = i === undefined ? 1 : (i >= WSPICK ? 1 : -1);
-  if (i !== undefined && cwd) WSPICK = i;
-  closeWsBar();
-  if (!cwd) return;
-  // la console, elle, n'a pas ete ouverte en la visant : c'est ici qu'elle s'allume —
-  // meme geste que le tap sur sa vignette, donc meme bascule
-  if (cwd === WS_ARCADE) return void arcMontre();
-  // l'atelier est deja la si l'on vient de le viser a la fleche : `showCode` est sans
-  // effet, mais le chiffre, lui, y saute depuis n'importe ou
-  if (cwd === WS_CODE) return void showCode(true);
-  if (cwd === WS_MISTRAL) return void showMistral(true);
-  if (CODE_ON) showCode(false);
-  if (MISTRAL_ON) showMistral(false);
-  if (HOME_ON) showHome(false);
-  if (cwd !== WS) applyWs(cwd, undefined, sens);
-}
-
-/** Echap : on annule le tour de piste et on revient d'ou l'on venait. */
-function wsBarCancel() {
-  const from = WSFROM;
-  const sens = wsBarList().indexOf(from) <= WSPICK ? -1 : 1;
-  closeWsBar();
-  if (from === WS_CODE) return void showCode(true);
-  if (from === WS_MISTRAL) return void showMistral(true);
-  if (CODE_ON) showCode(false);
-  if (MISTRAL_ON) showMistral(false);
-  if (HOME_ON) showHome(false);
-  if (from !== null && from !== WS) applyWs(from, undefined, sens);
-}
+/* La pastille ouvre la roulette des apps. Sur un telephone il n'y a pas de touche tab :
+   un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste que le centre
+   de controle, et le seul bord encore libre. */
+$('#wschip').onclick = () => {
+  if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+  else if (window.ouvreArcClavier) window.ouvreArcClavier();
+};
 
 /* La pastille ouvre le bandeau, le voile le referme. Sur un telephone il n'y a pas de
    touche tab : un glisser depuis le bord HAUT de l'app l'ouvre aussi — le meme geste
