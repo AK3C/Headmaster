@@ -20,10 +20,6 @@
     --txt:#e8edf5; --dim:#6f7e95; --accent:#4f8be3; --ok:#91cd6b; --busy:#fdf799;
     --fenTete:30px;   /* la barre de titre des fenetres — FEN_TITRE_H la recopie */
     --err:#f85149; --you:#c77dff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
-    /* LE BLEU DE LA PALETTE NE PEUT PAS PORTER DE TEXTE : #1912EA sur #081A19 donne
-       2,1:1. Il tient les aplats (bordure de l'agent actif, bouton d'envoi) et
-       `--accent`, eclairci, ecrit les mots. */
-    --accent-plein:#1912ea;
     /* le rouge des reponses d'agent : plus sombre que --err, qui doit rester le rouge
        de l'echec — un liseré permanent ne doit pas crier comme une erreur */
     --mine:#c0433a;
@@ -162,7 +158,7 @@
      qu'une partie : le texte est coupe NET a mi-ligne et tout ce qui suit reste NOIR.
      C'est ce qu'on voyait dans l'assistant de l'atelier et derriere l'univers code. */
   .pf{flex:1 1 auto;overflow-y:auto;
-    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   /* colonne restee vide apres un deplacement : elle attend un agent */
   #feed .col.empty{border:1.5px dashed var(--line);border-radius:12px;
     align-items:center;justify-content:center;
@@ -241,51 +237,54 @@
   #agentsCol #others::-webkit-scrollbar{display:none}
   /* l'en-tete d'un projet : ses quatre carres, son nom, ce qui l'attend, son compte */
   .gh{display:flex;align-items:center;gap:6px;padding:12px 3px 6px;cursor:pointer;
-    font:600 9px/1.2 var(--mono);letter-spacing:.14em;color:#86a09d;min-width:0}
+    font:600 9px/1.2 var(--mono);letter-spacing:.14em;color:#7d8b99;min-width:0}
   .gh .sq{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;width:11px;height:11px;flex:0 0 auto}
   .gh .sq i{background:var(--c);border-radius:1px;display:block}
   .gh b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-  .gh .n{margin-left:auto;color:#4e6764;letter-spacing:.04em;flex:0 0 auto}
+  .gh .n{margin-left:auto;color:#4a5561;letter-spacing:.04em;flex:0 0 auto}
   .gh .alert{color:var(--err);letter-spacing:0;flex:0 0 auto}
   .gh.cur b{color:var(--txt)}
   /* une carte par agent. `--cbg` suit l'etat : l'anneau de progression est un
      conic-gradient, et son disque central doit etre peint du fond de SA carte. */
   .acard{display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:5px;
-    padding:7px 9px;border-radius:10px;border:1px solid #16302e;background:var(--cbg);
-    --cbg:#0c2322;position:relative}
-  .acard.on{--cbg:#0f2d2b;border-color:var(--accent-plein);box-shadow:0 0 0 1px #1912ea66}
-  .acard.wait{--cbg:#2a0c06;border-color:#7a2416;flex-wrap:wrap}
+    padding:7px 9px;border-radius:10px;border:1px solid var(--line);background:var(--cbg);
+    --cbg:#0c131d;position:relative}
+  .acard.on{--cbg:#101a28;border-color:var(--accent);box-shadow:0 0 0 1px #4f8be355}
+  .acard.wait{--cbg:#1f1708;border-color:#5a4214;flex-wrap:wrap}
   /* froide : plus de quatre heures sans consigne. On la voit toujours — elle est
      juste en retrait, pour que l'oeil tombe d'abord sur ce qui tourne aujourd'hui. */
   .acard.cold{opacity:.5}
   .acard.cold.on{opacity:1}
   .ring{width:24px;height:24px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;
-    background:conic-gradient(var(--rc) 0 calc(var(--p) * 1%),#16302e 0)}
+    background:conic-gradient(var(--rc) 0 calc(var(--p) * 1%),#1a2028 0)}
   .ring:after{content:'';width:17px;height:17px;border-radius:50%;background:var(--cbg)}
   .acard .tx{flex:1;min-width:0}
   .acard .nm{font:600 11.5px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
     color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .acard.on .nm{color:#f2f5f8}
+  .acard.on .nm{color:var(--accent)}
+  .acard .sum{font:8.5px/1.3 var(--mono);color:#5d6b79;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;margin-top:1px}
+  .acard .sum:empty{display:none}
   .acard .st{font:9px/1.3 var(--mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap;margin-top:1px}
   .acard.busy .st em,.acard.wait .st em{font-style:normal;color:var(--busy)}
-  .acard.wait .st em{color:var(--err)}
-  .acard .co{font:9px/1 var(--mono);color:#55706d;flex:0 0 auto}
+  .acard.wait .st em{color:var(--busy)}
+  .acard .co{font:9px/1 var(--mono);color:#4a5561;flex:0 0 auto}
   /* la commande soumise a ton accord, et les deux boutons : ils sont SUR la carte —
      repondre ne doit pas demander d'ouvrir l'agent d'abord */
-  .acard .cmdw{flex:0 0 100%;font:9px/1.35 var(--mono);color:#f0998a;margin-top:5px;
+  .acard .cmdw{flex:0 0 100%;font:9px/1.35 var(--mono);color:#d9c48a;margin-top:5px;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .acard .wbtn{flex:0 0 100%;display:flex;gap:5px;margin-top:6px}
   .acard .wbtn s{text-decoration:none;flex:1;text-align:center;padding:4px;border-radius:6px;
-    font:600 8px/1.2 var(--mono);letter-spacing:.1em;border:1px solid #1b4a46;color:var(--ok)}
-  .acard .wbtn s.no{border-color:#7a2416;color:#f0776a}
+    font:600 8px/1.2 var(--mono);letter-spacing:.1em;border:1px solid #1d3d28;color:var(--ok)}
+  .acard .wbtn s.no{border-color:#4a2020;color:var(--err)}
   /* un projet sans agent : une ligne, et le « + » qui en cree un LA */
   .vide{display:flex;align-items:center;gap:8px;margin-bottom:5px;padding:7px 9px;
-    border:1px dashed #1b3a37;border-radius:10px;font:9px/1 var(--mono);color:#4e6764;cursor:pointer}
-  .vide b{margin-left:auto;color:#7e918f;font-size:12px}
+    border:1px dashed var(--line);border-radius:10px;font:9px/1 var(--mono);color:#4a5561;cursor:pointer}
+  .vide b{margin-left:auto;color:var(--dim);font-size:12px}
   /* le pied : les deux gestes qui ne visent aucun agent en particulier */
   #agFoot{flex:0 0 auto;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);
-    padding:9px 10px;font:9px/1 var(--mono);color:#6b8481}
+    padding:9px 10px;font:9px/1 var(--mono);color:var(--dim)}
   #agFoot s{text-decoration:none;cursor:pointer}
   #agFoot s:last-child{margin-left:auto}
   #agFoot s:active{color:var(--accent)}
@@ -704,7 +703,7 @@
   #treeHead b{font:600 10px/1 var(--mono);letter-spacing:.3px;color:var(--txt)}
   #treeHead s{margin-left:auto;text-decoration:none;font:8px/1 var(--mono);color:#3d4753}
   #treeBody{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 44px;position:relative;
-    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .tn{display:flex;align-items:center;gap:6px;height:21px;padding-right:9px;
     font:10.5px/1 var(--mono);color:#6f7e95;white-space:nowrap;cursor:pointer;position:relative}
   .tn.d{color:#c3ccd6}
@@ -866,7 +865,7 @@
   #docBar button:active{background:#1b2534;color:var(--txt)}
   #docBack{display:none}                       /* la conversation est a cote : rien a ramener */
   #docPages{flex:1;min-height:0;overflow:auto;padding:14px 0 60px;background:#05080d;
-    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   .pg{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 20px #000a}
   .pg canvas{display:block}
   .pg .num{position:absolute;right:2px;bottom:-12px;font:600 8px var(--mono);color:#3d4a5c}
@@ -1070,7 +1069,7 @@
      voisine qui porte une photo, et la grille se remplit de vide. */
   #webGrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;
     gap:8px;padding:9px;align-content:start;align-items:start;background:#080b10;
-    scrollbar-width:thin;scrollbar-color:#112c2a transparent}
+    scrollbar-width:thin;scrollbar-color:#0c131d transparent}
   #web.detail #webGrid,#web.detail #webTabs{display:none}
   #webBody{display:none;flex:1;min-height:0;position:relative;background:#080b10}
   #web.detail #webBody{display:block}
@@ -1143,7 +1142,7 @@
   #feed .bloc.fait .bh s{color:var(--ok)}
   #feed .bloc pre{margin:0;padding:8px 9px;overflow-x:auto;white-space:pre;
     font:11.5px/1.55 var(--mono);color:var(--txt);
-    scrollbar-width:thin;scrollbar-color:#112826 transparent}
+    scrollbar-width:thin;scrollbar-color:#161c23 transparent}
 
   @media (max-width:900px){
     /* En V2 le `header` est masque : c'est `#toprow` qui touche le bord haut de
@@ -1502,7 +1501,7 @@
   /* LA SAISIE EST UNE LIGNE DE TERMINAL, pas un champ en pastille. Le chevron porte
      le nom de l'agent vise : avec huit agents sous les yeux, se tromper de
      destinataire est l'erreur qui coute le plus cher. La police est celle du flux. */
-  #composer{flex:0 0 auto;position:relative;background:#061312;
+  #composer{flex:0 0 auto;position:relative;background:#070b10;
     padding:0 0 env(safe-area-inset-bottom)}
   #composer::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;
     background:linear-gradient(90deg,transparent,#2c3540 18%,#2c3540 82%,transparent)}
@@ -1538,7 +1537,7 @@
   #composer .row{align-items:center;padding:9px 12px}
   #cprompt{flex:0 0 auto;font:600 12px/1.2 var(--mono);color:var(--ok);max-width:120px;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-  #cprompt em{font-style:normal;color:#4a8582}
+  #cprompt em{font-style:normal;color:#5b6774}
   #composer textarea,#txt{flex:1;background:none;border:none;border-radius:0;
     color:var(--txt);padding:0;font:13px/1.5 var(--mono);resize:none;max-height:120px;
     min-height:20px}
@@ -1546,20 +1545,20 @@
   #composer textarea:focus,#txt:focus{outline:none;border:none;background:none}
   /* les raccourcis sont ecrits : sur un clavier bluetooth, personne ne les devine */
   #chint{display:flex;gap:10px;padding:0 12px 7px;font:8.5px/1 var(--mono);
-    letter-spacing:.13em;color:#2f514f}
-  #chint b{color:#4a8582;font-weight:600}
+    letter-spacing:.13em;color:#3a4654}
+  #chint b{color:#5b6774;font-weight:600}
   /* carres arrondis plutot que ronds : ils s'alignent avec le champ et paraissent
      plus larges a toucher pour la meme place occupee */
-  .rnd{width:36px;height:32px;flex:0 0 auto;border-radius:7px;border:1px solid #1b3a37;
-    background:none;color:#6b8481;font-size:15px;display:flex;align-items:center;
+  .rnd{width:36px;height:32px;flex:0 0 auto;border-radius:7px;border:1px solid var(--line);
+    background:none;color:var(--dim);font-size:15px;display:flex;align-items:center;
     justify-content:center;cursor:pointer;transition:background .12s,transform .08s}
   .rnd svg{width:16px;height:16px;stroke:currentColor;fill:none}
   .iconbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;vertical-align:-2px}
   .rnd:active{background:#141d2b;transform:scale(.94)}
   .rnd.rec{background:var(--err);border-color:var(--err);animation:pulse .9s infinite}
-  .rnd.send{background:none;border-color:var(--accent-plein);color:var(--accent);font-weight:700;
+  .rnd.send{background:none;border-color:var(--accent);color:var(--accent);font-weight:700;
     box-shadow:none}
-  .rnd.send:active{background:var(--accent-plein);color:#fff}
+  .rnd.send:active{background:var(--accent);color:#0a0e14}
   .rnd:disabled{opacity:.35;box-shadow:none}
 
   /* ---- modale ---- */
@@ -8290,9 +8289,7 @@ function renderHead() {
  */
 function segsOf(a) {
   const off = '#1a2028';
-  // l'attente est ROUGE, pas ambre : la palette n'a pas d'ambre, et ce qui reclame
-  // une reponse humaine est la seule chose qui doive crier
-  if (a.awaiting) return ['var(--err)', 'var(--err)', off];
+  if (a.awaiting) return ['var(--busy)', 'var(--busy)', off];
   if (a.status === 'busy') {
     return a.toolAt ? ['var(--accent)', 'var(--accent)', off] : ['#3a2c4a', off, off];
   }
@@ -8338,7 +8335,7 @@ function wsGroups() {
 
 /** L'anneau d'une carte : la meme estimation que la barre d'une consigne. */
 function ringOf(a) {
-  if (a.awaiting) return { p: 100, c: 'var(--err)' };
+  if (a.awaiting) return { p: 100, c: 'var(--busy)' };
   if (a.status === 'busy') {
     const t = a.turnStartedAt ? Date.now() - new Date(a.turnStartedAt).getTime() : 0;
     return { p: Math.max(6, Math.round(progPct(t, progSamples(a.id)))), c: 'var(--busy)' };
@@ -8359,6 +8356,7 @@ function agentCard(a) {
     : (a.turns ? ` &middot; tour ${a.turns}` : '');
   el.innerHTML = `<span class="ring" style="--p:${r.p};--rc:${r.c}"></span>`
     + `<div class="tx"><div class="nm">${esc(a.name)}</div>`
+    + `<div class="sum">${esc(summaryOf(a.id))}</div>`
     + `<div class="st"><em>${esc(stateLabel(a))}</em>${a.awaiting ? '' : suite}</div></div>`
     + (a.awaiting ? '' : `<div class="co">${isOffline(a) ? 'hors ligne' : '$' + (a.costUsd || 0).toFixed(2)}</div>`);
   el.onclick = () => select(a.id);
