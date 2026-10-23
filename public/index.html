@@ -4646,7 +4646,11 @@ if (feedBox && feedBox.addEventListener) {
 
 let VOICE_CURRENT = null;      // { voiceId, transcription, proposals }
 let VOICE_REC = null;          // MediaRecorder en cours
-let VOICE_CHUNKS = [];
+let VOICE_CHUNKS = [];         // morceaux audio enregistrés
+let VOICE_REC_START = 0;       // heure du début d'enregistrement
+let VOICE_REC_TIMER = null;    // timer d'affichage du temps écoulé
+let voiceLongPress = null;     // timer de détection de l'appui long
+let voiceRecording = false;    // vrai pendant l'enregistrement
 let voiceTimer = null;
 
 /** Ouvre/ferme la colonne (même mécanique que le navigateur). */
@@ -4805,16 +4809,80 @@ async function uploadVoice(file) {
   }
 }
 
-// Bouton 🎙️ : ouvre le sélecteur de fichier audio
+/** Démarre l'enregistrement audio (MediaRecorder). */
+async function startVoiceRec() {
+  if (voiceRecording) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return toast('enregistrement non supporté sur ce navigateur');
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+      : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+    VOICE_REC = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    VOICE_CHUNKS = [];
+    VOICE_REC.ondataavailable = (e) => { if (e.data && e.data.size) VOICE_CHUNKS.push(e.data); };
+    VOICE_REC.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = VOICE_REC.mimeType || 'audio/webm';
+      const ext = type.includes('mp4') ? 'm4a' : 'webm';
+      const blob = new Blob(VOICE_CHUNKS, { type });
+      const file = new File([blob], 'vocal-' + Date.now() + '.' + ext, { type });
+      uploadVoice(file);
+    };
+    VOICE_REC.start();
+    voiceRecording = true;
+    VOICE_REC_START = Date.now();
+    const btn = $('#btnVoice');
+    if (btn) { btn.classList.add('rec'); btn.textContent = '■'; }
+    voiceIf(true);
+    const step = $('#voiceStep');
+    if (step) step.textContent = 'enregistrement…';
+    const tick = () => {
+      if (!voiceRecording) return;
+      const s = Math.floor((Date.now() - VOICE_REC_START) / 1000);
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      const el = $('#voiceStep');
+      if (el) el.textContent = 'enregistrement… ' + m + ':' + String(sec).padStart(2, '0');
+      VOICE_REC_TIMER = setTimeout(tick, 500);
+    };
+    tick();
+    toast('enregistrement — re-tape 🎙️ pour arrêter');
+  } catch (e) {
+    toast('micro refusé — autorise-le dans Safari');
+  }
+}
+
+/** Arrête l'enregistrement en cours. */
+function stopVoiceRec() {
+  if (!voiceRecording || !VOICE_REC) return;
+  voiceRecording = false;
+  clearTimeout(VOICE_REC_TIMER);
+  try { VOICE_REC.stop(); } catch {}
+  VOICE_REC = null;
+  const btn = $('#btnVoice');
+  if (btn) { btn.classList.remove('rec'); btn.textContent = '🎙️'; }
+}
+
+// Bouton 🎙️ : appui simple = sélecteur de fichier, appui long = enregistrement direct
 const btnVoice = $('#btnVoice');
 if (btnVoice) {
   btnVoice.onclick = () => {
+    if (voiceRecording) { stopVoiceRec(); return; }
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg';
     inp.onchange = () => { if (inp.files && inp.files[0]) uploadVoice(inp.files[0]); };
     inp.click();
   };
+  // Appui long (500 ms) : enregistrement direct
+  btnVoice.addEventListener('pointerdown', () => {
+    if (voiceRecording) return;
+    voiceLongPress = setTimeout(() => { startVoiceRec(); }, 500);
+  });
+  btnVoice.addEventListener('pointerup', () => { clearTimeout(voiceLongPress); });
+  btnVoice.addEventListener('pointerleave', () => { clearTimeout(voiceLongPress); });
 }
 
 // Boutons du panneau
