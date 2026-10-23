@@ -1,5 +1,11 @@
 # La palette d'Antoine appliquee a l'app des agents (22 octobre 2026)
 
+> **ESSAI ABANDONNE LE 23 OCTOBRE 2026.** Antoine a repris les couleurs d'origine :
+> l'app est revenue a `--bg:#080b10`, `--accent:#4f8be3`, l'ambre pour « au travail »
+> et le vert pour « disponible ». Ce dossier garde l'essai et ce qu'il a appris (les
+> trois derives ci-dessous, et les deux pieges de la passe de reteinte) ; il ne decrit
+> PAS l'habillage en vigueur.
+
 ```
 #1912EA   bleu plein      #F02C10   alerte
 #DADFE5   encre           #081A19   fond

@@ -8318,18 +8318,25 @@ function elapsedOf(a) {
 function wsGroups() {
   const out = [];
   const vus = new Set();
-  const pousse = (key, cwd) => {
-    if (!key || vus.has(key)) return;
+  const pousse = (key, cwd, nom) => {
+    if (vus.has(key)) return;
     vus.add(key);
     out.push({
       key,
       cwd,
-      nom: key === WS_NOTES ? 'carnets' : base(cwd),
+      nom: nom || (key === WS_NOTES ? 'carnets' : base(cwd)),
       c: colorOf(cwd),
     });
   };
-  for (const p of PROJECTS) pousse(wsKeyDe(p.cwd), p.cwd);
-  for (const id of orderedIds()) pousse(wsOf(id), (AGENTS.find((x) => x.id === id) || {}).cwd);
+  for (const p of PROJECTS) if (p.cwd) pousse(wsKeyDe(p.cwd), p.cwd);
+  // UN AGENT SANS DOSSIER A QUAND MEME SA SECTION. Son espace est la chaine vide —
+  // etat restaure incomplet, agent lance en scriptant sans `cwd` —, et une section de
+  // moins, c'est un agent qu'on ne peut plus ni ouvrir ni arreter.
+  for (const id of orderedIds()) {
+    const a = AGENTS.find((x) => x.id === id) || {};
+    const k = wsKey(a);
+    pousse(k, a.cwd, k ? null : 'sans projet');
+  }
   return out;
 }
 

@@ -1250,8 +1250,10 @@ setTimeout(async () => {
 // --- l'agent se nomme lui-meme : le titre remplace le nom Pokemon ---
 setTimeout(() => {
   // le nom affiche se lit dans la rangee des agents (`<b>` de chaque pastille)
+  // le nom vit dans `.nm` de la carte : les `<b>` de la colonne portent maintenant
+  // le nom des PROJETS (un en-tete par section), pas celui des agents
   const noms = () => byId.others.children
-    .map((c) => (String(c.innerHTML).match(/<b>([^<]*)<\/b>/) || [])[1])
+    .map((c) => (String(c.innerHTML).match(/<div class="nm">([^<]*)<\/div>/) || [])[1])
     .filter(Boolean).join(',');
   listeners.agents({ data: JSON.stringify([
     { id: 't1', name: 'Absol', title: 'bandeau workspaces', status: 'idle', queued: 0,
