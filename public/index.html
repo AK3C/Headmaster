@@ -4618,9 +4618,41 @@ function voiceIf(on) {
   v.classList.toggle('voice', !!on);
   const sec = $('#voice');
   if (sec) sec.hidden = !on;
+  rememberVoice();
 }
 
 function closeVoice() { voiceIf(false); }
+
+/** Mémorise l'état du panneau vocal (ouvert/fermé) pour le retrouver au rechargement. */
+function rememberVoice() {
+  const v = $('#v2');
+  const open = !!(v && v.classList && v.classList.contains('voice'));
+  try { localStorage.setItem('pd_voicemem', JSON.stringify({ open })); } catch {}
+}
+
+/** Rouvre le panneau vocal avec les dernières propositions connues (sans nouveau vocal). */
+async function recallVoice() {
+  // Si on a déjà des propositions en mémoire, on les réaffiche
+  if (VOICE_CURRENT && VOICE_CURRENT.proposals && VOICE_CURRENT.proposals.length) {
+    voiceIf(true);
+    renderVoiceList();
+    return;
+  }
+  // Sinon, on demande au serveur les propositions en cours
+  try {
+    const r = await api('/api/voice/current');
+    const j = await r.json();
+    if (j.current && j.current.proposals && j.current.proposals.length) {
+      VOICE_CURRENT = j.current;
+      voiceIf(true);
+      const step = $('#voiceStep');
+      if (step) step.textContent = j.current.proposals.length + ' proposition' + (j.current.proposals.length > 1 ? 's' : '');
+      const tr = $('#voiceTranscription');
+      if (tr && j.current.transcription) { tr.hidden = false; tr.textContent = '« ' + j.current.transcription + ' »'; }
+      renderVoiceList();
+    }
+  } catch {}
+}
 
 /** Appelé à chaque étape du traitement (transcription, résumé). */
 function voiceStatus(data) {
@@ -4820,11 +4852,20 @@ function stopVoiceRec() {
   if (btn) { btn.classList.remove('rec'); btn.textContent = '🎙️'; }
 }
 
-// Bouton 🎙️ : appui simple = sélecteur de fichier, appui long = enregistrement direct
+// Bouton 🎙️ : appui simple = rouvre le panneau s'il a des propositions, sinon sélecteur de fichier
+// Appui long = enregistrement direct
 const btnVoice = $('#btnVoice');
 if (btnVoice) {
   btnVoice.onclick = () => {
     if (voiceRecording) { stopVoiceRec(); return; }
+    // Si le panneau est fermé et qu'on a des propositions en cours, on le rouvre
+    const v = $('#v2');
+    const ferme = v && v.classList && !v.classList.contains('voice');
+    if (ferme && VOICE_CURRENT && VOICE_CURRENT.proposals && VOICE_CURRENT.proposals.length) {
+      recallVoice();
+      return;
+    }
+    // Sinon, sélecteur de fichier
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus,.oga,.flac,.aac';
@@ -5405,6 +5446,12 @@ connect();
 setInterval(refreshAgents, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
 window.addEventListener('pageshow', () => connect());
+
+// Restaure le panneau vocal s'il était ouvert au rechargement de la page
+try {
+  const vm = JSON.parse(localStorage.getItem('pd_voicemem') || '{}');
+  if (vm.open) setTimeout(() => recallVoice(), 800);   // attendre que la page soit prête
+} catch {}
 
 // ---------- images ----------
 $('#btnPhoto').onclick = () => $('#file').click();

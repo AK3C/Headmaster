@@ -39,6 +39,7 @@ const LIB_DIR = path.join(SKILL_DIR, 'lib');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const SERVER_FILE = path.join(STATE_DIR, 'server.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
+const VOICE_PROPOSALS_FILE = path.join(STATE_DIR, 'voice-proposals.json');
 /**
  * L'ATELIER A SES PROPRES CHANTIERS.
  *
@@ -2613,6 +2614,26 @@ const CLAUDE_BIN = (() => {
 const agents = new Map();
 const seenCharts = new Set();   // graphes deja pousses au telephone
 const VOICE_PROPOSALS = new Map(); // id vocal -> { transcription, proposals, status }
+
+/** Sauvegarde les propositions vocales sur disque (pour survivre au rechargement). */
+function saveVoiceProposals() {
+  try {
+    const arr = [...VOICE_PROPOSALS.values()].slice(-20); // garde les 20 derniers
+    fs.writeFileSync(VOICE_PROPOSALS_FILE, JSON.stringify(arr, null, 2));
+  } catch {}
+}
+
+/** Recharge les propositions vocales depuis le disque au démarrage. */
+function loadVoiceProposals() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(VOICE_PROPOSALS_FILE, 'utf8'));
+    if (Array.isArray(arr)) {
+      for (const v of arr) {
+        if (v && v.id && Array.isArray(v.proposals)) VOICE_PROPOSALS.set(v.id, v);
+      }
+    }
+  } catch {}
+}
 
 /**
  * Les graphes des agents NON claude. Le hook `PostToolUse` est un hook claude : un
@@ -6222,6 +6243,7 @@ Règles :
     file: filePath,
     createdAt: nowIso(),
   });
+  saveVoiceProposals();
   broadcast('voice-proposals', {
     voiceId,
     transcription,
@@ -7485,6 +7507,18 @@ async function handle(req, res, url) {
   if (TOKEN) {
     const token = url.searchParams.get('token') || (req.headers.authorization || '').replace(/^Bearer /, '');
     if (token !== TOKEN) return send(res, 401, { error: 'token invalide' });
+  }
+
+  /**
+   * Dernier vocal avec des propositions en attente (pour restaurer le panneau
+   * après un rechargement de la page). Ne renvoie que les vocaux non traités
+   * (status 'pending') ou le dernier traité s'il y en a un.
+   */
+  if (req.method === 'GET' && p === '/api/voice/current') {
+    const all = [...VOICE_PROPOSALS.values()].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const pending = all.find((v) => v.status === 'pending');
+    const current = pending || all[0] || null;
+    return send(res, 200, { current });
   }
 
   if (req.method === 'GET' && p === '/api/state') {
@@ -9909,6 +9943,7 @@ async function handle(req, res, url) {
       }
       entry.status = 'sent';
       entry.sentTo = claude.id;
+      saveVoiceProposals();
       broadcast('voice-sent', { voiceId, sent: accepted, refused, agent: claude.id, agentName: claude.name });
       return send(res, 200, { ok: true, sent: accepted, agent: claude.id });
     }
@@ -10080,6 +10115,7 @@ function main() {
     agents.set(a.id, a);
     if (cfg.pending && cfg.pending.length) aReprendre.push([a, cfg.pending]);
   }
+  loadVoiceProposals();   // propositions vocales en attente (pour le panneau après reload)
 
   brancheShowdown(server);       // wss://<hote>:8787/api/ps → le simulateur, en local
   brancheVm(server);             // wss://<hote>:8787/vm/ws/… → le localhost de la VM
