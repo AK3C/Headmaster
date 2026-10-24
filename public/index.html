@@ -4636,6 +4636,7 @@ function voiceStatus(data) {
 
 /** Les propositions arrivent : on les affiche avec accepter/refuser. */
 function voiceProposals(data) {
+  console.log('[voice] propositions reçues:', data.proposals.length, data);
   VOICE_CURRENT = data;
   voiceIf(true);
   const step = $('#voiceStep');
@@ -4643,6 +4644,7 @@ function voiceProposals(data) {
   const tr = $('#voiceTranscription');
   if (tr && data.transcription) { tr.hidden = false; tr.textContent = '« ' + data.transcription + ' »'; }
   renderVoiceList();
+  toast(data.proposals.length + ' proposition' + (data.proposals.length > 1 ? 's' : '') + ' de modif — panneau vocal ouvert');
 }
 
 /** Affiche la liste des propositions. */
