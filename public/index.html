@@ -8529,10 +8529,22 @@ function agentCard(a) {
  * de vue ce qu'on regardait. Taper un agent d'un autre projet nous emmene dans son
  * espace (`select` s'en charge), mais la liste, elle, ne bouge pas.
  */
+/* Le dernier agent pour lequel on a ramene la carte sous les yeux. Sans cette memoire,
+   `scrollIntoView` se rejouait a CHAQUE rendu — et il y en a un par evenement d'agent,
+   plus un toutes les cinq secondes : la liste revenait sur l'agent actif avant meme
+   qu'on ait fini de la faire defiler. Antoine, 25 octobre 2026 : « je ne peux pas
+   descendre ou monter dans la liste des agents, ca me ramene a l'agent actuel ». */
+let OTHERS_VU = null;
+
 function renderOthers() {
   const box = $('#others');
   if (!box) return;
   box.className = wsAnimClass().trim();
+  /* ON REPOSE LE DEFILEMENT. `innerHTML = ''` vide la boite : sa hauteur tombe a zero,
+     le navigateur ramene `scrollTop` a zero avec elle, et le remplir de nouveau ne le
+     rend pas. La liste repartait donc du haut a chaque evenement — l'autre moitie de la
+     meme panne. On le relit avant, on le repose apres. */
+  const vu = box.scrollTop || 0;
   box.innerHTML = '';
   const ids = orderedIds();
   for (const g of wsGroups()) {
@@ -8559,11 +8571,16 @@ function renderOthers() {
       box.appendChild(v);
     }
   }
-  // passe huit ou dix agents, celui qu'on vient d'ouvrir peut etre hors champ : on le
-  // ramene sous les yeux, sinon on croit qu'il a disparu
+  if (vu) { try { box.scrollTop = vu; } catch (e) { /* faux DOM */ } }
+  // passe huit ou dix agents, celui qu'on vient d'OUVRIR peut etre hors champ : on le
+  // ramene sous les yeux, sinon on croit qu'il a disparu. Une seule fois, au changement
+  // d'agent : rejoue a chaque rendu, c'est un defilement qu'on ne peut plus quitter.
   const on = box.querySelector('.acard.on');
-  if (on && on.scrollIntoView) {
-    try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* faux DOM */ }
+  if (CURRENT !== OTHERS_VU) {
+    OTHERS_VU = CURRENT;
+    if (on && on.scrollIntoView) {
+      try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* faux DOM */ }
+    }
   }
   renderPrompt();
 }

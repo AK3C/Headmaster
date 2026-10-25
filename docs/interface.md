@@ -107,6 +107,31 @@ rejouer la vraie page dans chrome-headless-shell (le harnais de `test/layout.js`
 lire `getComputedStyle(v2).gridTemplateRows`. Il rendait `512px 482px` — deux rangees,
 l'affaire etait close. Aucune lecture du CSS ne l'aurait montre.
 
+## La liste des agents qui ne se laisse pas defiler (25 octobre 2026)
+
+Antoine : « je ne peux pas descendre ou monter dans la liste des agents, ca me ramene a
+l'agent actuel ». Deux causes dans la meme fonction, `renderOthers`, et il fallait les
+deux pour que le defilement soit vraiment impossible :
+
+- **`scrollIntoView` etait rejoue a chaque rendu.** Il n'etait la que pour un cas juste
+  — passe dix agents, celui qu'on vient d'OUVRIR peut etre hors champ — mais la colonne
+  se redessine a chaque evenement d'agent (donc plusieurs fois par seconde quand un
+  agent travaille) et, de toute facon, toutes les cinq secondes. Il est desormais garde
+  par `OTHERS_VU` : on ne ramene la carte sous les yeux que lorsque `CURRENT` a
+  **change** ;
+- **`innerHTML = ''` remet `scrollTop` a zero.** La boite videe fait zero pixel de haut,
+  le navigateur borne le defilement avec elle, et la remplir de nouveau ne le rend pas.
+  La liste repartait donc du haut a chaque rendu, avant meme que `scrollIntoView` ne
+  s'en mele. On relit `scrollTop` avant de vider, on le repose apres avoir rempli.
+
+Regle generale : **toute boite qui defile et qu'on reconstruit par `innerHTML` doit
+reposer son `scrollTop`**, et tout recentrage automatique doit etre conditionne a ce qui
+l'a motive — sinon c'est un defilement dont l'utilisateur ne peut plus sortir.
+
+Mesure (harnais de `test/layout.js`, 60 agents dans une fenetre de 900x500) : avant,
+`scrollTop` pose a 300 retombait a 28 au premier rendu ; apres, il tient a 300 sur trois
+rendus et ne bouge qu'au changement d'agent (568, pour devoiler la carte visee).
+
 ## Les fenetres flottantes (18 octobre 2026)
 
 Les quatre apps — agents (`#v2`), carnet (`#notes`), atelier (`#code`), Mistral
