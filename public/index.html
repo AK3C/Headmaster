@@ -4020,6 +4020,7 @@ async function refreshAgents() {
     if (Array.isArray(st.permissions)) setAsks(st.permissions);
     // les modeles locaux sont ceux qu'a le Mac : c'est le serveur qui les nomme
     if (st.vibe && st.vibe.model) VIBE_MODEL = st.vibe.model;
+    if (st.gemini && st.gemini.model) GEMINI_MODEL = st.gemini.model;
     if (st.ollama && st.ollama.model) OLLAMA_MODEL = st.ollama.model;
     if (st.ollama && st.ollama.light) OLLAMA_LIGHT = st.ollama.light;
     if (st.ollama && st.ollama.think) OLLAMA_THINK = st.ollama.think;
@@ -6179,27 +6180,33 @@ function clavTient(k) {
 const AGENT_MODEL = 'opus';
 const AGENT_PERM = 'bypassPermissions';
 
-// Le moteur, lui, se demande : `claude` (en ligne, outils complets, skills du projet)
-// ou `vibe-code` (mistral large 4, sans garde-fou). Le dernier choix est garde — on ne
-// rechoisit pas a chaque agent. Les moteurs locaux (ollama) restent supportes pour les
-// agents existants, mais ne sont plus proposes a la creation.
-let ENGINE = localStorage.getItem('pd_engine') === 'vibe-code' ? 'vibe-code' : 'claude';
+// Le moteur, lui, se demande : `claude` (en ligne, outils complets, skills du projet),
+// `vibe-code` (mistral large 4, sans garde-fou) ou `gemini` (rapide, web search integre,
+// sans garde-fou). Le dernier choix est garde — on ne rechoisit pas a chaque agent. Les
+// moteurs locaux (ollama) restent supportes pour les agents existants, mais ne sont plus
+// proposes a la creation.
+let ENGINE = ['vibe-code', 'gemini'].includes(localStorage.getItem('pd_engine'))
+  ? localStorage.getItem('pd_engine') : 'claude';
 let VIBE_MODEL = 'mistral-3.5';          // remplaces par ce que dit le serveur
+let GEMINI_MODEL = 'gemini-2.5-flash';   // remplace par ce que dit le serveur
 let OLLAMA_MODEL = 'pd-coder';
 let OLLAMA_LIGHT = 'pd-coder-3b';
 let OLLAMA_THINK = 'pd-thinker';
 
-// Deux moteurs en ligne : claude (opus, avec garde-fou) et mistral vibe code (large 4,
-// sans garde-fou — le hook d'autorisation est un hook claude).
+// Trois moteurs en ligne : claude (opus, avec garde-fou), mistral vibe code (large 4,
+// sans garde-fou) et gemini (2.5 flash, rapide, web search integre, sans garde-fou —
+// le hook d'autorisation est un hook claude).
 const ENGINES = [
   { id: 'claude', name: 'CLAUDE', desc: 'opus · en ligne · skills du projet' },
   { id: 'vibe-code', name: 'MISTRAL VIBE CODE', desc: 'large 4 · reflexion max · 1 M de contexte · sans garde-fou' },
+  { id: 'gemini', name: 'GEMINI', desc: '2.5 flash · en ligne · web search · sans garde-fou' },
 ];
 
 /** Le modele derriere une tuile — c'est le serveur qui dit lequel il sert. */
 function engineModel(id) {
   if (id === 'vibe') return VIBE_MODEL;
   if (id === 'vibe-code') return 'mistral-large-4';
+  if (id === 'gemini') return GEMINI_MODEL;
   if (id === 'ollama') return OLLAMA_MODEL;
   if (id === 'ollama-light') return OLLAMA_LIGHT;
   if (id === 'ollama-think') return OLLAMA_THINK;
@@ -6241,7 +6248,7 @@ function digitKey(e) {
  * les caracteres des deux dispositions pour les claviers qui ne renseignent pas `code`.
  */
 function engineKey(e) {
-  return ['claude', 'vibe-code'][digitKey(e) - 1] || '';
+  return ['claude', 'vibe-code', 'gemini'][digitKey(e) - 1] || '';
 }
 
 /** Choisit un moteur et le retient — le meme geste au doigt (tap) et au clavier. */
@@ -6396,7 +6403,7 @@ $('#nCreate').onclick = async () => {
   $('#dlgNew').close();
   const r = await post('/api/agents', {
     model: engineModel(ENGINE),
-    engine: ENGINE === 'vibe-code' ? 'vibe-code' : 'claude',
+    engine: ENGINE,
     permissionMode: AGENT_PERM, cwd: PICKED,
   });
   if (r.error) return toast('echec : ' + r.error);

@@ -1299,6 +1299,17 @@ const VIBE_MODEL = process.env.PD_VIBE_MODEL || 'mistral-medium-3.5';
 const VIBE_CODE_ALIAS = process.env.PD_VIBE_CODE_ALIAS || 'vibe-code-max';
 const VIBE_CODE_MODEL = process.env.PD_VIBE_CODE_MODEL || 'mistral-large-4';
 
+/* Gemini, par son CLI `gemini` (mode programmatique, flux NDJSON). Troisieme moteur
+ * en ligne, apres claude et mistral : rapide (0,36 s au premier jeton), avec la
+ * recherche web integree (Google Search Grounding, active par defaut). */
+const GEMINI_BIN = process.env.PD_GEMINI_BIN || path.join(os.homedir(), '.local', 'bin', 'gemini');
+const GEMINI_MODEL = process.env.PD_GEMINI_MODEL || 'gemini-2.5-flash';
+// Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
+// attend. Gemini sort alors en erreur et on le dit.
+const GEMINI_TIME_LIMIT = Number(process.env.PD_GEMINI_TIME_LIMIT || 420);
+// Gemini a un contexte large : les skills passent en entier, comme pour vibe.
+const GEMINI_SKILL_BUDGET = 120000;
+
 /**
  * LES CONSIGNES DU DEPOT — ce qu'un agent claude lit tout seul, et que Mistral ne lit
  * pas forcement.
@@ -1507,6 +1518,41 @@ const VIBE_SKILL_BUDGET = 120000;
 // Un tour borne : au-dela, ce n'est plus une reponse lente, c'est une panne qu'on
 // attend. Vibe sort alors en 3 et le journal dit la cause.
 const VIBE_TIME_LIMIT = Number(process.env.PD_VIBE_TIME_LIMIT || 420);
+
+/**
+ * LA CLE GEMINI EST-ELLE A PORTEE ? `gemini` la lit dans son environnement ou dans
+ * `~/.gemini/.env` — on regarde les deux, et dans cet ordre. Le serveur ne la LIT pas :
+ * il verifie seulement qu'elle existe, pour pouvoir le dire avant le premier tour
+ * plutot que de laisser l'agent repondre « Error: Missing GEMINI_API_KEY ».
+ */
+function geminiClePresente() {
+  if (process.env.GEMINI_API_KEY) return true;
+  const f = path.join(os.homedir(), '.gemini', '.env');
+  try { return /^\s*GEMINI_API_KEY\s*=\s*\S/m.test(fs.readFileSync(f, 'utf8')); } catch { return false; }
+}
+
+/* CE QUE GEMINI SAIT RECONNAITRE DES EXTENSIONS D'IMAGE. Lui donner le chemin d'un
+ * `.heic` ou d'un `.bmp` ne l'attacherait pas : il le prendrait pour un fichier a lire. */
+const GEMINI_IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+/* Huit images par message, c'est une limite raisonnable. Au-dela, mieux vaut laisser
+ * les surnumeraires en chemin nu — l'agent peut toujours les lire — que faire echouer
+ * le tour entier sur une preparation de prompt refusee. */
+const GEMINI_IMAGES_MAX = 8;
+
+/**
+ * UNE PIECE JOINTE, ECRITE COMME GEMINI L'ATTEND.
+ *
+ * Gemini CLI accepte les mentions `@chemin` pour les images (comme vibe). Pour les
+ * fichiers texte, le chemin nu suffit : l'agent le lit avec son outil de lecture.
+ */
+function geminiJointes(liste) {
+  let images = 0;
+  return (liste || []).map((p) => {
+    if (GEMINI_IMAGE_EXT.test(p) && images < GEMINI_IMAGES_MAX) { images++; return `- @"${p}"`; }
+    return `- ${p}`;
+  }).join('\n');
+}
+
 /* Combien de fois un MEME tour est repris tout seul apres une coupure. Deux : de quoi
  * passer un rechargement a chaud suivi d'un redemarrage, pas de quoi boucler. Remis a
  * zero des qu'un tour aboutit — voir `Agent.reprendre`. */
@@ -2570,9 +2616,247 @@ class VibeAgent extends Agent {
   }
 }
 
+/**
+ * Agent Gemini — troisieme moteur en ligne, par le CLI `gemini` de Google.
+ *
+ * Meme architecture que VibeAgent : pas de process a maintenir en vie, un tour = un
+ * `gemini -p`, la conversation tient par `--resume`. Le flux est du NDJSON
+ * (`--output-format stream-json`), parse ligne par ligne dans `onGemini`.
+ *
+ * Ce qui le distingue : la recherche web est INTEGREE (Google Search Grounding,
+ * active par defaut) — l'agent cherche sur Google quand il en a besoin, avec
+ * citations. Et il est RAPIDE : 0,36 s au premier jeton pour gemini-2.5-flash.
+ *
+ * Comme vibe, il n'a PAS le garde-fou : le hook d'autorisation est un hook claude,
+ * et `gemini` ne le connait pas. Il pousse sans demander.
+ */
+class GeminiAgent extends Agent {
+  constructor(cfg) {
+    super(cfg);
+    this.engine = 'gemini';
+    this.model = cfg.model && cfg.model !== 'opus' ? cfg.model : GEMINI_MODEL;
+    this.geminiSession = cfg.geminiSession || null;   // rendu par gemini, sert au --resume
+  }
+
+  toJSON() {
+    return { ...super.toJSON(), geminiSession: this.geminiSession };
+  }
+
+  /** Pas de process a maintenir : on verifie que la commande existe, et c'est tout. */
+  async start() {
+    if (this.proc) return;
+    this.stopping = false;
+    this.setStatus('starting');
+    if (!fs.existsSync(GEMINI_BIN)) {
+      this.lastError = `gemini introuvable (${GEMINI_BIN}) — installe-le : `
+        + `npm install -g @google/gemini-cli`;
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    /* LA CLE, AVANT LE PREMIER TOUR. Sans elle, `gemini -p` ecrit sa phrase sur la
+     * sortie d'erreur et sort en 0 : l'agent naissait « disponible », repondait a
+     * cote, et rien ne disait pourquoi. Mieux vaut un agent en erreur qui nomme le
+     * fichier a remplir. */
+    if (!geminiClePresente()) {
+      this.lastError = 'cle Gemini absente — pose GEMINI_API_KEY dans ~/.gemini/.env '
+        + '(une cle se cree sur aistudio.google.com/apikey)';
+      this.emit('error', { message: this.lastError });
+      this.setStatus('error', this.lastError);
+      return;
+    }
+    this.proc = { gemini: true };     // sentinelle : « l'agent est en marche */
+    this.lastError = null;
+    this.setStatus('idle', `gemini ${this.model}`);
+    this.pump();
+  }
+
+  stop() {
+    this.stopping = true;
+    if (this.child) { try { this.child.kill('SIGTERM'); } catch {} this.child = null; }
+    this.proc = null;
+    this.turnStartedAt = null;
+    this.activity = '';
+    this.setStatus('stopped', 'arrete');
+    pushAgents();
+  }
+
+  interrupt() {
+    if (this.child) { try { this.child.kill('SIGTERM'); } catch {} }
+    this.queue = [];
+  }
+
+  pump() {
+    if (!this.proc || this.status === 'busy' || this.status === 'starting') return;
+    const item = this.queue.shift();
+    if (!item) return;
+    if (!item.sent) {
+      item.sent = true;
+      this.emit('prompt', { qid: item.qid, text: item.text, images: item.images, queued: this.queue.length });
+    }
+    this.lastSent = item;
+    this.turnStartedAt = Date.now();
+    this.toolAt = null;
+    this.activity = 'reflexion...';
+    this.setStatus('busy');
+    this.run(item).catch((err) => this.finishTurn(false, String(err && err.message || err)));
+  }
+
+  run(item) {
+    return new Promise((resolve) => {
+      let text = item.text;
+      if (item.images.length) {
+        text += `\n\nFichiers joints :\n${geminiJointes(item.images)}`;
+      }
+      // Les skills du projet : gemini n'a pas d'option « prompt systeme », on les met
+      // donc en tete du PREMIER message de la session — ensuite le contexte les porte.
+      // Les blocs imposes a tous les agents (graphes, reponses lisibles au telephone)
+      // suivent le meme chemin.
+      if (!this.geminiSession) {
+        const sk = ollamaSkillPrompt(skillsForCwd(this.cwd), GEMINI_SKILL_BUDGET);
+        const entete = [sk, vibeConsignesProjet(this.cwd),
+          CHART_PROMPT, REPLY_PROMPT, FILE_PROMPT, TITLE_PROMPT].filter(Boolean).join('\n\n');
+        if (entete) text = `${entete}\n\n---\n\n${text}`;
+      }
+      const args = ['-p', text, '--output-format', 'stream-json',
+        '--model', this.model, '--yolo'];
+      if (this.geminiSession) args.push('--resume', this.geminiSession);
+      this.turnId = null;     // le tour d'avant ne doit pas servir de repere
+      // stdin FERME (`ignore`) : gemini -p reste bloque indefiniment tant que son
+      // entree standard est un tuyau ouvert — meme piege que vibe.
+      const child = spawn(GEMINI_BIN, args, {
+        cwd: this.cwd,
+        env: {
+          ...process.env,
+          PHONE_DIRECTOR_AGENT: this.name,
+          PHONE_DIRECTOR_AGENT_ID: this.id,
+          PYTHONPATH: [LIB_DIR, process.env.PYTHONPATH].filter(Boolean).join(':'),
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      this.child = child;
+      /* LE TOUR EST BORNE ICI, PAS PAR UN DRAPEAU. Un minuteur de notre cote marche
+       * avec toutes les versions, et ne depend d'aucune option du CLI. */
+      const minuteur = setTimeout(() => {
+        if (this.child === child) { try { child.kill('SIGTERM'); } catch {} }
+      }, GEMINI_TIME_LIMIT * 1000);
+      child.on('close', () => clearTimeout(minuteur));
+      child.on('error', (e) => {
+        this.child = null;
+        if (this.stopping) return resolve();
+        this.finishTurn(false, `gemini : ${e.message}`, Date.now() - started);
+        resolve();
+      });
+      let buf = '', reply = '', err = '';
+      const started = Date.now();
+      child.stdout.on('data', (c) => {
+        buf += c.toString();
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith('{')) continue;
+          let m;
+          try { m = JSON.parse(line); } catch { continue; }
+          reply = this.onGemini(m) || reply;
+        }
+      });
+      child.stderr.on('data', (c) => { err += c.toString().slice(0, 2000); });
+      child.on('close', (code) => {
+        this.child = null;
+        if (this.stopping) return resolve();
+        // Un tour peut sortir en 0 sans un mot : c'est le cas quand le modele n'a
+        // jamais repondu. On rend une erreur plutot qu'une bulle vide.
+        const ok = code === 0 && String(reply || '').trim();
+        const souci = ok ? '' : (err.trim()
+          || (Date.now() - started >= GEMINI_TIME_LIMIT * 1000
+            ? `Gemini n a rien rendu en ${Math.round(GEMINI_TIME_LIMIT / 60)} min`
+            : `gemini a quitte (code ${code})`));
+        this.finishTurn(!!ok, ok ? reply : souci, Date.now() - started);
+        resolve();
+      });
+    });
+  }
+
+  /**
+   * Une ligne du flux gemini -> un evenement du telephone.
+   *
+   * `--resume` REJOUE toute la conversation avant de traiter la nouvelle consigne :
+   * reflexions, appels d'outils et reponses des tours precedents repassent dans le
+   * flux. Sans filtre, le telephone reaffichait a chaque consigne toutes les vieilles
+   * reponses.
+   *
+   * Ce qui distingue le rejeu : il arrive **sans `turnId`** — gemini ne rattache une
+   * entree a un tour que pour le tour vivant. On jette donc tout ce qui n'en a pas,
+   * puis on se cale sur le `turnId` de la consigne qu'on vient d'envoyer.
+   */
+  onGemini(m) {
+    // Le session_id rendu par gemini sert au --resume du tour suivant.
+    if (m.session_id && m.session_id !== this.geminiSession) {
+      this.geminiSession = m.session_id;
+      saveState();
+    }
+    // Les evenements sans turn_id sont le rejeu du --resume : on les jette.
+    if (!m.turn_id) return null;
+    if (m.type === 'message' && m.role === 'user') {
+      this.turnId = m.turn_id;              // c'est notre consigne : le tour commence ici
+      return null;
+    }
+    if (this.turnId && m.turn_id !== this.turnId) return null;
+    // Reflexion (thinking) — gemini peut emettre du raisonnement avant de repondre.
+    if (m.type === 'thinking' && m.text) {
+      this.activity = 'reflexion...';
+      this.emit('thinking', { text: String(m.text).trim() });
+      return null;
+    }
+    // Appel d'outil — gemini emet tool_call avec le nom et les arguments.
+    if (m.type === 'tool_call' || m.type === 'tool_use') {
+      const name = m.tool_name || m.name || 'outil';
+      const summary = String(m.summary || m.description || '').slice(0, 160);
+      if (!this.toolAt) this.toolAt = Date.now();
+      this.activity = summary ? `${name}: ${summary}` : name;
+      this.emit('tool', { name, summary, toolId: `${this.id}-t${this.seq + 1}` });
+      pushAgents();
+      return null;
+    }
+    // Reponse de l'assistant — le texte final du tour.
+    if (m.type === 'message' && m.role === 'assistant') {
+      const txt = String(m.content || m.text || '').trim();
+      if (txt) { this.activity = 'redaction'; this.emit('text', { text: txt }); return txt; }
+    }
+    return null;
+  }
+
+  /** Meme fin de tour qu'ailleurs : le telephone ne voit pas la difference. */
+  finishTurn(ok, text, durationMs) {
+    if (ok) { this.turns += 1; this.lastSent = null; this.reprises = 0; }
+    else { this.lastError = text; }
+    const finalText = ok ? (text || '') : text;
+    this.emit('result', {
+      ok, subtype: ok ? 'success' : 'error',
+      durationMs: durationMs || 0, costUsd: 0,
+      text: ok ? finalText : `echec : ${text}`,
+    });
+    this.lastMs = durationMs || (this.turnStartedAt ? Date.now() - this.turnStartedAt : this.lastMs);
+    this.turnStartedAt = null;
+    this.toolAt = null;
+    this.activity = '';
+    this.awaiting = false;
+    this.awaitingSince = null;
+    this.setStatus(this.proc ? 'idle' : 'stopped');
+    if (!this.queue.length) {
+      notify(ok ? `${this.name} a fini` : `${this.name} a echoue`,
+        (ok ? finalText : text) || (ok ? 'tour termine' : 'tour interrompu'), ok ? 'done' : 'error');
+    }
+    this.pump();
+    reloadCheck();
+  }
+}
+
 function makeAgent(cfg) {
   if (cfg && cfg.engine === 'ollama') return new OllamaAgent(cfg);
   if (cfg && (cfg.engine === 'vibe' || cfg.engine === 'vibe-code')) return new VibeAgent(cfg);
+  if (cfg && cfg.engine === 'gemini') return new GeminiAgent(cfg);
   return new Agent(cfg);
 }
 
@@ -7530,6 +7814,7 @@ async function handle(req, res, url) {
       claudeBin: CLAUDE_BIN,
       ollama: { model: OLLAMA_MODEL, light: OLLAMA_LIGHT_MODEL, think: OLLAMA_THINK_MODEL, host: OLLAMA_HOST },
       vibe: { model: VIBE_MODEL, bin: VIBE_BIN, available: fs.existsSync(VIBE_BIN) },
+      gemini: { model: GEMINI_MODEL, bin: GEMINI_BIN, available: fs.existsSync(GEMINI_BIN) },
       ntfy: { enabled: ntfy.enabled, topic: ntfy.topic },
     });
   }
@@ -8074,7 +8359,7 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && p === '/api/code/agent') {
     const dir = path.resolve(expandHome(url.searchParams.get('dir') || ''));
     if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: 'dossier introuvable' });
-    const moteur = ['claude', 'vibe', 'vibe-code', 'ollama'].includes(url.searchParams.get('engine'))
+    const moteur = ['claude', 'vibe', 'vibe-code', 'ollama', 'gemini'].includes(url.searchParams.get('engine'))
       ? url.searchParams.get('engine') : 'claude';
     const nu = (c) => String(c || '').replace(/\/+$/, '');
     // Les robots d'avant ce changement n'ont pas d'etiquette : un agent claude sans
@@ -8085,7 +8370,7 @@ async function handle(req, res, url) {
       a = makeAgent({
         name: nextAgentName(), cwd: dir, atelier: true, engine: moteur,
         model: moteur === 'vibe-code' ? VIBE_CODE_MODEL : moteur === 'vibe' ? VIBE_MODEL :
-                moteur === 'ollama' ? OLLAMA_MODEL : 'opus',
+                moteur === 'ollama' ? OLLAMA_MODEL : moteur === 'gemini' ? GEMINI_MODEL : 'opus',
       });
       agents.set(a.id, a);
       saveState();
@@ -9488,14 +9773,14 @@ async function handle(req, res, url) {
     }
 
     if (p === '/api/agents') {
-      const engine = ['ollama', 'vibe', 'vibe-code'].includes(body.engine) ? body.engine : 'claude';
+      const engine = ['ollama', 'vibe', 'vibe-code', 'gemini'].includes(body.engine) ? body.engine : 'claude';
       const agent = makeAgent({
         name: (body.name || '').trim() || nextAgentName(),
         cwd: body.cwd || (loadProjects()[0] || {}).cwd || DEFAULT_CWD,
         engine,
         model: body.model
           || (engine === 'ollama' ? OLLAMA_MODEL : engine === 'vibe-code' ? VIBE_CODE_MODEL
-              : engine === 'vibe' ? VIBE_MODEL : 'opus'),
+              : engine === 'vibe' ? VIBE_MODEL : engine === 'gemini' ? GEMINI_MODEL : 'opus'),
         permissionMode: body.permissionMode || 'acceptEdits',
       });
       agents.set(agent.id, agent);
@@ -9905,9 +10190,9 @@ async function handle(req, res, url) {
     }
 
     /**
-     * Validation des propositions vocales : les propositions acceptées sont
-     * envoyées à l'agent Claude du workspace ASSET_01 (créé si besoin), les
-     * refusées sont marquées. Un événement SSE `voice-sent` confirme l'envoi.
+     * Validation des propositions vocales : chaque proposition acceptée crée
+     * UN NOUVEL agent Claude dans ASSET_01, lancé avec sa tâche individuelle.
+     * Les refusées sont marquées. Un événement SSE `voice-sent` confirme l'envoi.
      */
     if (p === '/api/voice/validate') {
       const voiceId = String(body.voiceId || '');
@@ -9920,32 +10205,40 @@ async function handle(req, res, url) {
         if (accepted.includes(prop.id)) prop.status = 'accepted';
         else if (refused.includes(prop.id)) prop.status = 'refused';
       }
-      // Trouve ou crée l'agent Claude dans ASSET_01
       const assetCwd = trouveCwdAsset();
       if (!assetCwd) return send(res, 400, { error: 'workspace ASSET_01 introuvable' });
-      let claude = [...agents.values()].find((a) =>
-        a.cwd === assetCwd && a.engine !== 'vibe' && a.engine !== 'vibe-code' && a.engine !== 'ollama');
-      if (!claude) {
-        claude = makeAgent({ name: 'Claude', cwd: assetCwd, engine: 'claude', model: 'opus' });
-        agents.set(claude.id, claude);
-        saveState();
-        claude.start();
-        log(`+ agent ${claude.name} (${claude.id}) — créé pour les vocaux ASSET_01`);
-        pushAgents();
+      // Crée UN agent Claude PAR proposition acceptée, chacun avec sa tâche
+      const agentsCrees = [];
+      for (const prop of entry.proposals) {
+        if (prop.status !== 'accepted') continue;
+        const nomTache = prop.titre.slice(0, 30);
+        const agent = makeAgent({
+          name: `Vocal-${nomTache}`.slice(0, 40),
+          cwd: assetCwd,
+          engine: 'claude',
+          model: 'opus',
+        });
+        agents.set(agent.id, agent);
+        agent.start();
+        agentsCrees.push({ id: agent.id, name: agent.name, titre: prop.titre });
+        log(`+ agent ${agent.name} (${agent.id}) — créé pour la tâche vocale : ${prop.titre.slice(0, 60)}`);
+        // Consigne individuelle pour cet agent
+        const texte = `Tâche demandée par vocal (transcription : « ${entry.transcription.slice(0, 150)}… »).\n\nÀ faire dans ASSET_01 :\n${prop.titre}${prop.description ? '\n' + prop.description : ''}`;
+        agent.enqueue({ text: texte, images: [] });
       }
-      // Construit la consigne avec les propositions acceptées
-      const lignes = entry.proposals
-        .filter((p) => p.status === 'accepted')
-        .map((p) => `- ${p.titre}${p.description ? ' : ' + p.description : ''}`);
-      if (lignes.length) {
-        const texte = `Voici les modifications demandées par vocal (transcription : « ${entry.transcription.slice(0, 200)}… »).\n\nÀ faire dans ASSET_01 :\n${lignes.join('\n')}`;
-        claude.enqueue({ text: texte, images: [] });
-      }
+      saveState();
+      pushAgents();
       entry.status = 'sent';
-      entry.sentTo = claude.id;
+      entry.sentTo = agentsCrees.map((a) => a.id);
       saveVoiceProposals();
-      broadcast('voice-sent', { voiceId, sent: accepted, refused, agent: claude.id, agentName: claude.name });
-      return send(res, 200, { ok: true, sent: accepted, agent: claude.id });
+      broadcast('voice-sent', {
+        voiceId,
+        sent: accepted,
+        refused,
+        agents: agentsCrees,
+        count: agentsCrees.length,
+      });
+      return send(res, 200, { ok: true, sent: accepted, agents: agentsCrees });
     }
 
     if (p === '/api/prompt') {
@@ -10194,4 +10487,5 @@ if (require.main === module) main();
 module.exports = {
   Agent, OllamaAgent, makeAgent, agents, ntfy, OLLAMA_MODEL,
   ollamaToolCalls, ollamaSystemPrompt, ollamaSkillPrompt, skillsForCwd, VibeAgent,
+  GeminiAgent,
 };

@@ -1087,9 +1087,9 @@ setTimeout(() => {
   ctx.renderEngines();
   const tiles = () => byId.nEngines.children;
   const marked = () => tiles().filter((t) => t._cls.has('on'));
-  console.log('57c. deux moteurs proposes, claude par defaut :',
+  console.log('57c. trois moteurs proposes, claude par defaut :',
     tiles().length + ' tuiles, ' + marked().length + ' marquee',
-    tiles().length === 2 && marked().length === 1 && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
+    tiles().length === 3 && marked().length === 1 && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
 
   tiles()[1].onclick();
   console.log('57d. taper le moteur vibe code le marque, et lui seul :',
@@ -1097,6 +1097,11 @@ setTimeout(() => {
   console.log('57e. le choix est garde pour le prochain agent :',
     ctx.localStorage.getItem('pd_engine'),
     ctx.localStorage.getItem('pd_engine') === 'vibe-code' ? 'OK' : 'KO');
+
+  tiles()[2].onclick();
+  console.log('57f. taper le moteur gemini le marque, et lui seul :',
+    marked().length === 1 && tiles()[2]._cls.has('on')
+    && ctx.localStorage.getItem('pd_engine') === 'gemini' ? 'OK' : 'KO');
 
   listeners.agents({ data: JSON.stringify([
     { id: 'o1', name: 'agent-local', status: 'idle', activity: '', queued: 0, turns: 0,
@@ -1114,14 +1119,19 @@ setTimeout(async () => {
   byId.dlgNew.open = true;                    // la modale a le clavier
   const key = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, target: {} }));
   key('2');
-  // 2 = vibe-code depuis que l'ordre est claude, vibe-code
+  // 2 = vibe-code depuis que l'ordre est claude, vibe-code, gemini
   console.log('58a. la touche 2 prend vibe code :', ctx.localStorage.getItem('pd_engine'),
     ctx.localStorage.getItem('pd_engine') === 'vibe-code' && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
   key('1');
   console.log('58b. la touche 1 revient a claude :', ctx.localStorage.getItem('pd_engine'),
     ctx.localStorage.getItem('pd_engine') === 'claude' && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
+  key('3');
+  console.log('58h. la touche 3 prend gemini :', ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'gemini' && tiles()[2]._cls.has('on') ? 'OK' : 'KO');
+  key('1');
   console.log('58c. le chiffre est ecrit sur la tuile :',
-    tiles()[0].innerHTML.includes('>1<') && tiles()[1].innerHTML.includes('>2<') ? 'OK' : 'KO');
+    tiles()[0].innerHTML.includes('>1<') && tiles()[1].innerHTML.includes('>2<')
+    && tiles()[2].innerHTML.includes('>3<') ? 'OK' : 'KO');
 
   // AZERTY : la meme touche physique donne `&` et `é`. Demander shift pour choisir
   // entre deux tuiles serait un geste de trop.
@@ -1129,6 +1139,9 @@ setTimeout(async () => {
   azerty('é');
   console.log('58d. sur AZERTY, é prend le deuxieme moteur sans shift :',
     ctx.localStorage.getItem('pd_engine') === 'vibe-code' ? 'OK' : 'KO');
+  azerty('"');
+  console.log('58i. sur AZERTY, " prend le troisieme moteur (gemini) sans shift :',
+    ctx.localStorage.getItem('pd_engine') === 'gemini' ? 'OK' : 'KO');
   azerty('&');
   console.log('58e. et & revient a claude :',
     ctx.localStorage.getItem('pd_engine') === 'claude' ? 'OK' : 'KO');
