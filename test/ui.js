@@ -1087,16 +1087,16 @@ setTimeout(() => {
   ctx.renderEngines();
   const tiles = () => byId.nEngines.children;
   const marked = () => tiles().filter((t) => t._cls.has('on'));
-  console.log('57c. quatre moteurs proposes, claude par defaut :',
+  console.log('57c. deux moteurs proposes, claude par defaut :',
     tiles().length + ' tuiles, ' + marked().length + ' marquee',
-    tiles().length === 4 && marked().length === 1 && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
+    tiles().length === 2 && marked().length === 1 && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
 
   tiles()[1].onclick();
-  console.log('57d. taper le moteur local le marque, et lui seul :',
+  console.log('57d. taper le moteur vibe code le marque, et lui seul :',
     marked().length === 1 && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
   console.log('57e. le choix est garde pour le prochain agent :',
     ctx.localStorage.getItem('pd_engine'),
-    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+    ctx.localStorage.getItem('pd_engine') === 'vibe-code' ? 'OK' : 'KO');
 
   listeners.agents({ data: JSON.stringify([
     { id: 'o1', name: 'agent-local', status: 'idle', activity: '', queued: 0, turns: 0,
@@ -1114,9 +1114,9 @@ setTimeout(async () => {
   byId.dlgNew.open = true;                    // la modale a le clavier
   const key = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, target: {} }));
   key('2');
-  // 2 = mistral depuis que l'ordre est claude, mistral, 3B, 4B
-  console.log('58a. la touche 2 prend mistral :', ctx.localStorage.getItem('pd_engine'),
-    ctx.localStorage.getItem('pd_engine') === 'vibe' && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
+  // 2 = vibe-code depuis que l'ordre est claude, vibe-code
+  console.log('58a. la touche 2 prend vibe code :', ctx.localStorage.getItem('pd_engine'),
+    ctx.localStorage.getItem('pd_engine') === 'vibe-code' && tiles()[1]._cls.has('on') ? 'OK' : 'KO');
   key('1');
   console.log('58b. la touche 1 revient a claude :', ctx.localStorage.getItem('pd_engine'),
     ctx.localStorage.getItem('pd_engine') === 'claude' && tiles()[0]._cls.has('on') ? 'OK' : 'KO');
@@ -1128,7 +1128,7 @@ setTimeout(async () => {
   const azerty = (k) => docListeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, target: {} }));
   azerty('é');
   console.log('58d. sur AZERTY, é prend le deuxieme moteur sans shift :',
-    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+    ctx.localStorage.getItem('pd_engine') === 'vibe-code' ? 'OK' : 'KO');
   azerty('&');
   console.log('58e. et & revient a claude :',
     ctx.localStorage.getItem('pd_engine') === 'claude' ? 'OK' : 'KO');
@@ -1136,35 +1136,14 @@ setTimeout(async () => {
   // un clavier qui renseigne `code` est lu la, quelle que soit sa disposition
   docListeners.keydown.forEach((fn) => fn({ key: 'Dead', code: 'Digit2', preventDefault() {}, target: {} }));
   console.log('58f. le code physique suffit, quelle que soit la disposition :',
-    ctx.localStorage.getItem('pd_engine') === 'vibe' ? 'OK' : 'KO');
+    ctx.localStorage.getItem('pd_engine') === 'vibe-code' ? 'OK' : 'KO');
   console.log('58g. une touche modifiee ne change rien :',
     ctx.engineKey({ key: '1', metaKey: true }) === '' && ctx.engineKey({ key: 'x' }) === '' ? 'OK' : 'KO');
-
-  // Le 3B est une troisieme tuile, pas un reglage cache : meme geste, chiffre suivant.
-  key('3');
-  console.log('58h. la touche 3 prend le moteur local leger :', ctx.localStorage.getItem('pd_engine'),
-    ctx.localStorage.getItem('pd_engine') === 'ollama-light' && tiles()[2]._cls.has('on') ? 'OK' : 'KO');
-  console.log('58i. sur AZERTY, " le prend aussi sans shift :',
-    ctx.engineKey({ key: '"' }) === 'ollama-light' ? 'OK' : 'KO');
-  // les deux gabarits locaux naissent avec le meme moteur cote serveur : seul le
-  // modele change, sinon le serveur creerait un agent claude nomme « pd-coder-3b »
-  // Le 4B qui raisonne est la quatrieme tuile : meme geste encore, chiffre suivant.
-  key('4');
-  console.log('58h2. la touche 4 prend le moteur local qui raisonne :',
-    ctx.localStorage.getItem('pd_engine') === 'ollama-think' && tiles()[3]._cls.has('on') ? 'OK' : 'KO');
-  console.log('58i2. sur AZERTY, \' le prend aussi sans shift :',
-    ctx.engineKey({ key: "'" }) === 'ollama-think' ? 'OK' : 'KO');
-  console.log('58j. les trois tuiles locales sont bien locales :',
-    ctx.isLocalEngine('ollama') && ctx.isLocalEngine('ollama-light')
-      && ctx.isLocalEngine('ollama-think') && !ctx.isLocalEngine('claude') ? 'OK' : 'KO');
-  console.log('58k. chaque tuile porte son modele :',
-    new Set(['ollama', 'ollama-light', 'ollama-think'].map((i) => ctx.engineModel(i))).size === 3
-      && ctx.engineModel('claude') === 'opus' ? 'OK' : 'KO');
 
   // A l'ouverture, `showModal()` donne le clavier a la premiere tuile : elle se
   // retrouvait cerclee a cote de celle qui etait vraiment choisie — deux moteurs
   // selectionnes a l'oeil. Le dialogue garde le focus pour lui.
-  ctx.pickEngine('ollama-light');
+  ctx.pickEngine('vibe-code');
   byId.dlgNew._focused = false;
   await ctx.openNew(0);
   console.log('58l. a l ouverture, le focus reste au dialogue :',
