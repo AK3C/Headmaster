@@ -1094,7 +1094,16 @@
   #voice{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
     padding-top:env(safe-area-inset-top);
     min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
-  #v2.voice #voice{opacity:1;pointer-events:auto;width:auto}
+  /* FERME, IL SORT DE LA GRILLE — ET C'EST TOUT LE PROBLEME QU'IL A CAUSE.
+     `#v2` n'a que TROIS colonnes. Replie a `width:0`, le panneau vocal restait un
+     element de grille : quatrieme enfant dans le flux, il tombait sur une DEUXIEME
+     RANGEE, et les rangees automatiques se partagent la hauteur restante. Resultat
+     permanent, sur toutes les pages : une bande de fond `--bg` en bas de l'app, qu'on
+     prenait pour un defaut du clavier. `voiceIf` posait bien `hidden` sur la section,
+     mais la regle `#voice{display:flex}` l'emporte sur `[hidden]` — l'attribut ne
+     cachait rien. On le fait donc valoir, et le panneau ouvert reprend `flex`. */
+  #voice[hidden]{display:none}
+  #v2.voice #voice{display:flex;opacity:1;pointer-events:auto;width:auto}
   #v2.tw #voice{transition:opacity .2s ease-out}
   #voiceHead{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:0 0 auto;
     border-bottom:1px solid var(--line);background:var(--panel);min-width:0}

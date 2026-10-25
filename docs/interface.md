@@ -71,6 +71,42 @@ derriere, et `test/layout.js` tient a ce qu'elle soit la des le depart), et touc
 `AIRE_MAX` / `MARGE_VUE` / la finesse des canvas du carnet, qui restent les leviers de
 reglage si les carres noirs reviennent.
 
+## La bande noire en bas de l'app agents (25 octobre 2026)
+
+Antoine : « j'ai un gros espace noir en bas tout le temps ». Ce n'etait ni le clavier
+virtuel ni la fenetre mal dimensionnee — les deux premieres pistes, toutes deux fausses.
+
+`#v2` est une **grille a TROIS colonnes**, toujours (`232px`, la conversation, et la
+troisieme que se partagent le navigateur et le panneau vocal). Ses enfants dans le flux
+sont `#agentsCol`, `#right`, `#web` et `#voice` : **quatre pour trois cases**. Le
+panneau vocal tombait donc sur une **deuxieme rangee**, et les rangees automatiques se
+partagent la hauteur libre — d'ou une bande de fond `--bg` en bas, large comme la
+fenetre, presente **meme panneau ferme** (il etait replie par `width:0`, ce qui ne
+retire rien de la grille).
+
+`voiceIf` posait pourtant `sec.hidden = !on`, et l'intention etait la bonne. Mais
+**`#voice{display:flex}` l'emporte sur `[hidden]`** : l'attribut ne cachait rien du
+tout. Un `#voice[hidden]{display:none}` suffit, et le panneau ouvert reprend `flex` par
+`#v2.voice #voice`.
+
+Trois choses a retenir :
+
+- **`hidden` ne cache plus rien des qu'une regle pose `display` sur le meme element.**
+  Partout ou l'on ecrit `#x{display:flex}`, il faut son `#x[hidden]{display:none}` —
+  sinon le code qui pose l'attribut a l'air juste et ne fait rien ;
+- **un enfant de grille replie a `width:0` occupe toujours une case.** Pour le sortir de
+  la mise en page, c'est `display:none` — c'est d'ailleurs ce que fait deja
+  `#v2.web #voice` dans l'autre sens ;
+- la bande faisait **la moitie** de la hauteur sur une page vide et **un cinquieme** sur
+  celle d'Antoine : les rangees automatiques sont d'abord dimensionnees a leur contenu,
+  et une longue conversation laisse moins d'espace libre a partager. Une proportion qui
+  change d'un ecran a l'autre ne dit donc rien contre cette piste.
+
+Le geste de diagnostic qui a tranche, et qui vaut pour toute question de mise en page :
+rejouer la vraie page dans chrome-headless-shell (le harnais de `test/layout.js`) et
+lire `getComputedStyle(v2).gridTemplateRows`. Il rendait `512px 482px` — deux rangees,
+l'affaire etait close. Aucune lecture du CSS ne l'aurait montre.
+
 ## Les fenetres flottantes (18 octobre 2026)
 
 Les quatre apps — agents (`#v2`), carnet (`#notes`), atelier (`#code`), Mistral
