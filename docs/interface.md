@@ -783,12 +783,28 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   l'interrupteur **applique ce qui est ecrit** au lieu de l'inverser — l'inverser
   donnait l'action contraire de celle qu'on lisait.
 
-  **MONTREE, ELLE EST PAR-DESSUS L'APP ACTIVE.** Tout `pointerdown` hors de la
-  console la fait passer DERRIERE (`appDevant`, z 15) — et celui qui ouvre la
-  roulette en est un : sans rien pour la remonter, on l'allumait pour la voir
-  disparaitre sous le carnet qu'on regardait. C'est `arcMontre(true)` qui la remet
-  devant (`arcDevant`, z 30). Deux controles du banc le mesurent sur le
-  `z-index` **calcule**, pas sur l'intention du code.
+  **MONTREE, ELLE EST PAR-DESSUS L'APP ACTIVE — TOUJOURS** (4 novembre 2026). La
+  pile avait deux etats : taper une app faisait passer la console derriere
+  (`appDevant`, z 15), la retaper la ramenait (`arcDevant`, z 30). L'intention etait
+  bonne — on repose la manette, on va lire un agent, et la console reste plantee
+  par-dessus le flux — mais a l'usage c'est l'autre moitie qui gene : on l'allume
+  depuis la roulette POUR LA VOIR, on tape dans l'app d'a cote, et elle disparait
+  sous une fenetre de 98 %. Antoine : « si l'arcade est activee elle doit etre
+  toujours par-dessus l'app active meme si je clique sur l'app. » La pile n'a donc
+  plus qu'une regle : **montree, elle est devant ; cachee, elle n'est pas la**. Pour
+  la ranger, on la cache — c'est le glissement vers la gauche, et il remplace
+  l'ancien « passer derriere ». `ARC_DEVANT` et `ARC_Z_DESSOUS` ont disparu ;
+  `appDevant` est **conservee mais vide**, a dessein : un appelant oublie (les portes
+  des univers, `apps.js`, les `pointerdown` de la page — il y en a sept) ne doit pas
+  pouvoir reinstaller l'ancien comportement.
+
+  Le seul cran qui subsiste est `arcadeSous` / `ARC_ROULETTE` : la roulette ouverte
+  **dans un cadre** vit a z 20, la console a 30 la cacherait, donc elle passe sous
+  lui le temps du geste. Depuis la page mere il n'y a rien a descendre — la roulette
+  y est dans le meme document, a un z-index enorme. Cinq controles du banc mesurent
+  tout cela sur le `z-index` **calcule**, pas sur l'intention du code, et l'un d'eux
+  **clique dans l'app** apres avoir montre la console : c'est la demande, mot pour
+  mot.
 
   **IL N'Y A NI CARTE, NI PANNEAU, NI TITRE.** La version precedente posait une
   carte grise « CONTROLS » avec un interrupteur facon iOS : deux vocabulaires dans

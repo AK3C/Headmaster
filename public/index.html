@@ -9999,10 +9999,6 @@ function arcDecharge() {
 
 /** Ouvrir la console, ou la fermer. Sans argument : l'inverse de ce qu'elle est. */
 function arcMontre(on) {
-  // ELLE EST OUVERTE MAIS DERRIERE : on la ramene, on ne la ferme pas. Sa vignette est
-  // le seul geste qui reste quand une app de 98 % l'a entierement couverte — la fermer
-  // la aurait tue la partie en cours pour avoir voulu la regarder.
-  if (on === undefined && ARCADE_ON && !ARC_DEVANT) return arcDevant();
   const veut = on === undefined ? !ARCADE_ON : !!on;
   if (veut !== ARCADE_ON) {
     ARCADE_ON = veut;
@@ -10013,7 +10009,7 @@ function arcMontre(on) {
     }
     arcEcris();
   }
-  if (ARCADE_ON) arcDevant();   // on vient de l'ouvrir (ou de la viser) : elle est devant
+  if (ARCADE_ON) arcDevant();   // montree, elle est devant — et elle y reste
   arcGarde(ARCADE_ON && !ARCADE_MIN);
   arcPose();
   renderWs();                 // la vignette s'allume, ou s'eteint
@@ -10021,36 +10017,41 @@ function arcMontre(on) {
 
 /* ---------------------------------------------------------------- QUI EST DEVANT
  *
- * L'ARCADE FLOTTE AU-DESSUS DES APPS (z 30 contre 20), et c'est ce qu'on veut tant
- * qu'on joue : elle est petite, posee dans un coin, une fenetre de 98 % l'avalerait.
- * L'inverse arrive autant — on repose la manette, on va lire un agent, et la console
- * reste plantee par-dessus le flux. La pile a donc deux etats, et un geste pour chacun :
+ * MONTREE, LA CONSOLE EST PAR-DESSUS L'APP ACTIVE — TOUJOURS (4 novembre 2026).
  *
- *   — CHOISIR UNE APP la fait passer devant (`appDevant`, appele par l'arc et par les
- *     portes des univers). L'arcade retombe a `ARC_Z_DESSOUS` : au-dessus du fond
- *     d'ecran (10), sous les fenetres (20). Elle N'EST PAS fermee — le jeu tourne,
- *     l'IA continue de jouer, la partie n'est pas perdue ;
- *   — LA RETAPER la remet devant (`arcDevant`) : un doigt sur son bandeau, sur ses
- *     bords, DANS le jeu lui-meme (sa page nous le dit par `postMessage` — les
- *     evenements d'un cadre ne remontent pas), ou sa vignette dans le bandeau des
- *     espaces, qui est le seul geste qui reste quand une app l'a entierement couverte.
- *     C'est aussi pourquoi cette vignette ne la FERME plus dans ce cas.
+ * Il y avait deux etats et un geste pour chacun : choisir une app, ou simplement taper
+ * dedans, la faisait passer derriere (`appDevant`, z 15) ; la retaper la ramenait
+ * (`arcDevant`, z 30). L'intention etait bonne — on repose la manette, on va lire un
+ * agent, et la console reste plantee par-dessus le flux — mais a l'usage c'est l'autre
+ * moitie qui gene : Antoine l'allume depuis la roulette POUR LA VOIR, tape dans l'app
+ * d'a cote, et elle disparait sous une fenetre de 98 %. « Si l'arcade est activee elle
+ * doit etre toujours par-dessus l'app active meme si je clique sur l'app. »
  *
- * Deux choses a ne pas defaire. On ne MONTE pas les fenetres a la place : passe 25/26
- * elles couvriraient le bandeau des espaces, qui doit rester par-dessus tout le monde.
- * Et un seul endroit pose le `z-index` (`arcZPose`) : il y en avait deux, `arcadeSous`
- * et `arcadeDessus`, et le `zIndex = ''` du second remettait la console devant quoi
- * qu'on ait choisi — deux ecritures d'un meme style s'effacent l'une l'autre.
+ * La pile n'a donc plus qu'une regle, et c'est la console qui la porte : MONTREE elle
+ * est devant (z 30, celui du CSS), CACHEE elle n'est pas la. Pour la ranger, on la
+ * cache — la roulette le fait d'un glissement vers la gauche, et c'est le geste qui
+ * remplace l'ancien « passer derriere ». La partie n'est pas perdue pour autant :
+ * `arcMontre(false)` decharge le cadre, `arcMontre(true)` le recharge.
+ *
+ * `ARC_ROULETTE` reste, et c'est le seul cran qui subsiste : la roulette vit dans un
+ * iframe (z 20), donc la console doit passer SOUS lui le temps du geste, sans quoi elle
+ * cacherait le demi-cercle qu'on est en train de viser. C'est un repli d'une seconde,
+ * pas un etat.
+ *
+ * `appDevant` est conservee : elle est appelee par les portes des univers, par
+ * `apps.js` et par les pointerdown de la page. Elle ne fait plus rien, et c'est a
+ * dessein — un appelant oublie ne doit pas pouvoir reinstaller l'ancien comportement.
+ * Et un seul endroit pose le `z-index` (`arcZPose`, sur la regle pure `arcZ()`) : il y
+ * en avait deux, et le `zIndex = ''` du second remettait la console devant quoi qu'on
+ * ait choisi — deux ecritures d'un meme style s'effacent l'une l'autre.
  */
-const ARC_Z_DESSOUS = '15';    // sous les fenetres (20), sur le fond d'ecran (10)
 const ARC_Z_ROULETTE = '10';   // le temps de l'arc : sous le cadre qui porte la roulette
-let ARC_DEVANT = true;         // la console est-elle au-dessus des apps ?
 let ARC_ROULETTE = false;      // l'arc est-il ouvert en ce moment ?
 
 /** Le `z-index` que la console doit porter — la seule regle, et elle est pure. */
 function arcZ() {
   if (ARC_ROULETTE) return ARC_Z_ROULETTE;
-  return ARC_DEVANT ? '' : ARC_Z_DESSOUS;   // '' = celui du CSS, 30
+  return '';   // '' = celui du CSS, 30 : au-dessus des fenetres (20) et du fond (10)
 }
 
 function arcZPose() {
@@ -10064,22 +10065,18 @@ function arcZPose() {
  */
 function arcadeSous() { ARC_ROULETTE = true; arcZPose(); }
 
-/** La roulette est refermee : on rend a la console la place qu'elle avait. */
+/** La roulette est refermee : on rend a la console sa place, devant. */
 function arcadeDessus() { ARC_ROULETTE = false; arcZPose(); }
 
-/** La console passe devant les apps. */
-function arcDevant() { ARC_DEVANT = true; arcZPose(); }
+/** La console est devant — c'est desormais sa seule place quand elle est montree. */
+function arcDevant() { arcZPose(); }
 
 /**
- * L'app passe devant la console. Sans effet si elle est fermee : il n'y a rien a
- * depasser, et on ne veut pas qu'une bascule d'univers decide de la pile a l'avance
- * pour la prochaine fois qu'on ouvrira le jeu.
+ * NE FAIT PLUS RIEN, ET C'EST VOULU. Taper une app ne range plus la console : montree,
+ * elle est par-dessus l'app active, meme quand on clique dans l'app. On la range en la
+ * cachant (l'interrupteur de la roulette, vers la gauche).
  */
-function appDevant() {
-  if (!ARCADE_ON || !ARC_DEVANT) return;
-  ARC_DEVANT = false;
-  arcZPose();
-}
+function appDevant() {}
 
 /** `j` : prendre le clavier, ou le rendre — et l'ouvrir si elle etait fermee, sinon la
  *  touche ne ferait rien du tout et rien ne le dirait. */

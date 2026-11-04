@@ -461,6 +461,39 @@
       dit(zi('arcade') > zi('notes'),
         '... et elle revient AU-DESSUS de l app, pas derriere',
         'arcade z=' + zi('arcade') + ' / app z=' + zi('notes'));
+      /* ET ELLE Y RESTE QUAND ON CLIQUE DANS L APP. C est la demande du
+         4 novembre 2026, mot pour mot : « si l arcade est activee elle doit etre
+         toujours par-dessus l app active meme si je clique sur l app ». Tout
+         pointerdown hors de la console appelait `appDevant` et la faisait tomber a
+         z 15 — on l allumait donc pour la voir disparaitre au contact suivant. */
+      ev('pointerdown', Math.round(W / 3), Math.round(H / 2));
+      ev('pointerup', Math.round(W / 3), Math.round(H / 2));
+      await dors(120);
+      dit(zi('arcade') > zi('notes'),
+        'cliquer DANS l app ne la fait plus passer derriere',
+        'arcade z=' + zi('arcade') + ' / app z=' + zi('notes'));
+      // meme chose par la porte des univers : ouvrir une app ne range plus la console
+      if (window.showAgenda) window.showAgenda(true);
+      await dors(200);
+      dit(zi('arcade') > zi('agenda'),
+        'ouvrir un autre univers ne la range plus non plus',
+        'arcade z=' + zi('arcade') + ' / agenda z=' + zi('agenda'));
+      if (window.showAgenda) window.showAgenda(false);
+      await dors(150);
+      /* LA ROULETTE PASSE DEVANT LA CONSOLE, et c'est le seul plan qui compte
+         encore. Depuis la page mere elle vit dans le MEME document, a un z-index
+         enorme : elle couvre la console sans qu'on ait rien a descendre. Le repli
+         `arcadeSous` ne sert qu'a la roulette ouverte DANS UN CADRE (z 20), qui
+         serait sinon cachee derriere la console a 30 — c'est `arcOuvre`, poste par
+         le cadre, et ca se verifie au-dessus par le geste depuis l'atelier. */
+      await tient(fxm, fy);
+      dit(zi('pdArc') > zi('arcade'),
+        'la roulette de la page mere couvre la console sans la descendre',
+        'roulette z=' + zi('pdArc') + ' / arcade z=' + zi('arcade'));
+      ev('pointerup', fxm, fy); await dors(250);
+      dit(zi('arcade') > zi('notes'),
+        '... et la console garde son plan de devant',
+        'arcade z=' + zi('arcade') + ' / app z=' + zi('notes'));
     }
 
     VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });

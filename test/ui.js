@@ -2391,42 +2391,26 @@ setTimeout(() => {
 
   ctx.arcReplie(true);   // on rend le champ des consignes a la suite du banc
   {
-    ctx.renderWs();
-    const tuiles = byId.wsitems.children;
-    const arc = tuiles.find((el) => el._cls.has('arcade'));
-    const rang = (c) => tuiles.findIndex((el) => el._cls.has(c));
-    console.log('73a. le bandeau porte une vignette ARCADE, la derniere de la rangee :',
-      tuiles.map((el) => el.className.replace('wi ', '') || 'projet').join(' | '),
-      arc && /ARCADE/.test(arc.innerHTML) && rang('arcade') === tuiles.length - 1
-        && rang('arcade') > rang('atelier') ? 'OK' : 'KO');
-    // LA RANGEE DU BAS (les trois univers sous les projets) se mesure en PIXELS, donc
-    // dans `test/layout.js` : ici le faux DOM n'a pas de geometrie, et la surcharge du
-    // carnet n'y pose meme pas le separateur `.wsgap` — elle sort avant, faute de
-    // pouvoir retrouver sa tuile par `querySelectorAll`.
-    // Elle EST un cran de la file depuis le 3 octobre 2026 — sans `data-ws` ni chiffre,
-    // le curseur ne pouvait pas s'y poser et le glisse vers le bas n'atteignait que deux
-    // des trois univers. Ce qui la distingue encore : viser n'est pas y aller.
-    console.log('73b. ... et elle est un cran de la file, chiffre compris :',
-      'data-ws=' + JSON.stringify(arc && arc.dataset && arc.dataset.ws)
-        + ' liste=' + ctx.wsBarList().length + ' vignettes=' + tuiles.length,
-      arc && arc.dataset && arc.dataset.ws === 'arcade:'
-        && /class="kn"/.test(arc.innerHTML) ? 'OK' : 'KO');
-
+    /* LA VIGNETTE A DISPARU AVEC LE BANDEAU DES ESPACES — `tab` ouvre la roulette des
+       apps, et c'est son interrupteur qui montre et cache la console (voir `test/arc.js`,
+       qui le joue au doigt). Ces controles-ci passaient par la vignette : ils
+       mesuraient donc une tuile qui n'existe plus, `tuiles.find(...)` rendait
+       `undefined`, et le banc MOURAIT sur `arc.onclick()` — toutes les sections
+       suivantes, 78 comprise, ne tournaient plus du tout sans qu'une ligne le dise.
+       Ce qui compte n'etait pas la vignette mais ce qu'elle declenchait, et ca se
+       verifie directement : fermer veut dire VIDER LE CADRE, puisqu'on ne met pas en
+       pause le script d'un autre document. */
     const avantWs = ws();
     ARCSON.length = 0;
-    /* LA VIGNETTE FAIT DEUX CHOSES, ET DANS CET ORDRE : la console DERRIERE, elle la
-     * ramene ; la console DEVANT, elle la ferme. Depuis que taper une app la fait
-     * passer par-dessus (18 octobre 2026), la console est derriere la plupart du
-     * temps — et c'est la seule porte qui reste quand une fenetre de 98 % l'a
-     * entierement couverte. Fermer du premier coup aurait tue la partie en cours de
-     * quelqu'un qui voulait seulement la regarder. */
-    ctx.appDevant();
-    arc.onclick();
-    console.log('73b2. la vignette RAMENE une console passee derriere :',
+    ctx.arcMontre(true);
+    console.log('73a. la console montree tourne, et devant :',
       'cachee=' + !!byId.arcade.hidden + ' z=' + (ctx.arcZ() || '30 (CSS)'),
       byId.arcade.hidden === false && ctx.arcZ() === '' ? 'OK' : 'KO');
-    arc.onclick();
-    console.log('73c. ... et la retaper la ferme : elle se retire, et demande a ranger :',
+    console.log('73b. le bandeau des espaces, lui, n existe plus :',
+      'wsitems=' + (byId.wsitems ? byId.wsitems.children.length + ' tuiles' : 'absent'),
+      (!byId.wsitems || byId.wsitems.children.length === 0) ? 'OK' : 'KO');
+    ctx.arcMontre(false);
+    console.log('73c. « cacher » la retire, et demande a ranger :',
       'cachee=' + !!byId.arcade.hidden + ' dit=' + JSON.stringify(ARCSON[ARCSON.length - 1] || null)
         + ' ws=' + ws(),
       byId.arcade.hidden === true && ARCSON.some((m) => m.pd === 'ferme')
@@ -2439,10 +2423,6 @@ setTimeout(() => {
     ctx.arcVideCadre();        // la console repond « c'est range »
     console.log('73e. ... et sa reponse vide le cadre : elle cesse de tourner :',
       'cadre=' + byId.arcadeFrame.src, byId.arcadeFrame.src === 'about:blank' ? 'OK' : 'KO');
-    ctx.renderWs();
-    const eteinte = byId.wsitems.children.find((el) => el._cls.has('arcade'));
-    console.log('73f. ... la vignette s eteint avec elle :', eteinte.className,
-      !eteinte._cls.has('on') ? 'OK' : 'KO');
     console.log('73g. ... et l etat est retenu d une session a l autre :',
       String(ctx.localStorage.getItem('pd_arcade')),
       /"ouvert":false/.test(String(ctx.localStorage.getItem('pd_arcade'))) ? 'OK' : 'KO');
@@ -2454,10 +2434,6 @@ setTimeout(() => {
       'cachee=' + !!byId.arcade.hidden + ' cadre=' + byId.arcadeFrame.src,
       byId.arcade.hidden === false && /^\/arcade\.html\?v=/.test(String(byId.arcadeFrame.src))
         ? 'OK' : 'KO');
-    console.log('73i. ... et la vignette se rallume :',
-      (byId.wsitems.children.find((el) => el._cls.has('arcade')) || {}).className,
-      (byId.wsitems.children.find((el) => el._cls.has('arcade')) || { _cls: new Set() })
-        ._cls.has('on') ? 'OK' : 'KO');
     key('j');   // on rend le clavier a l'app
   }
 
@@ -2863,62 +2839,60 @@ setTimeout(() => {
 }, 9000);
 
 /* ====================================================================== 78 ===
- * QUI EST DEVANT — LA CONSOLE OU L APP.
+ * QUI EST DEVANT — ET IL N Y A PLUS DE QUESTION (4 novembre 2026).
  *
- * Deux etats, deux gestes : choisir une app la fait passer par-dessus la console
- * (`appDevant`), retaper la console la ramene (`arcDevant`). Ce qui se verifie ici et
- * qui ne se devine pas : la console reste OUVERTE quand elle passe derriere — la
- * partie continue de tourner —, et la roulette, qui la descend encore d'un cran le
- * temps du geste, rend la pile QU ON AVAIT et non celle du CSS. C'etait le defaut de
- * l'ancien `arcadeDessus()` et de son `zIndex = ''` : il remettait la console devant
- * quelle que soit l'app qu'on venait de choisir.
+ * Il y avait deux etats : taper une app faisait passer la console derriere (z 15), la
+ * retaper la ramenait (z 30). Antoine le retire — « si l arcade est activee elle doit
+ * etre toujours par-dessus l app active meme si je clique sur l app ». Ce qui se
+ * verifie ici, c est donc l absence de l ancien geste : `appDevant` ne range plus
+ * rien, les portes des univers non plus, et la console garde son plan tant qu elle est
+ * montree. Pour la ranger on la CACHE, et c est la roulette qui le fait.
  *
- * `arcZ()` est une fonction PURE declaree au premier niveau, et c'est pour ca : les
- * `let` (`ARC_DEVANT`, `ARC_ROULETTE`) n'existent pas sur le contexte du harnais.
+ * Le seul cran qui subsiste est `arcadeSous` : la roulette vit dans un iframe (z 20),
+ * la console doit passer sous lui LE TEMPS DU GESTE, sinon elle cache le demi-cercle
+ * qu on vise. C est un repli d une seconde, pas un etat — et refermee, elle rend bien
+ * le plan de devant.
+ *
+ * `arcZ()` est une fonction PURE declaree au premier niveau, et c est pour ca : le
+ * `let` (`ARC_ROULETTE`) n existe pas sur le contexte du harnais.
  * ========================================================================== */
 setTimeout(() => {
   ctx.arcMontre(true);
-  ctx.arcDevant();
-  console.log('78a. la console ouverte est devant l app :', 'z=' + (ctx.arcZ() || '30 (CSS)'),
+  console.log('78a. la console montree est devant l app :', 'z=' + (ctx.arcZ() || '30 (CSS)'),
     ctx.arcZ() === '' ? 'OK' : 'KO');
   ctx.appDevant();
-  console.log('78b. choisir une app la fait passer devant la console :',
-    'z=' + ctx.arcZ() + ' pose=' + byId.arcade.style.zIndex,
-    (ctx.arcZ() === '15' && byId.arcade.style.zIndex === '15') ? 'OK' : 'KO');
-  console.log('78c. ... et la console reste OUVERTE, le jeu tourne toujours :',
+  console.log('78b. taper une app ne la range PLUS derriere :',
+    'z=' + (ctx.arcZ() || '30 (CSS)') + ' pose=' + (byId.arcade.style.zIndex || '(vide)'),
+    (ctx.arcZ() === '' && !byId.arcade.style.zIndex) ? 'OK' : 'KO');
+  console.log('78c. ... et elle reste OUVERTE, le jeu tourne toujours :',
     'cachee=' + byId.arcade.hidden, byId.arcade.hidden === false ? 'OK' : 'KO');
   ctx.arcadeSous();
-  console.log('78d. la roulette la descend encore d un cran :', 'z=' + ctx.arcZ(),
+  console.log('78d. la roulette seule la descend, le temps du geste :', 'z=' + ctx.arcZ(),
     ctx.arcZ() === '10' ? 'OK' : 'KO');
   ctx.arcadeDessus();
-  console.log('78e. ... refermee, elle rend la pile qu on avait, pas celle du CSS :',
-    'z=' + ctx.arcZ(), ctx.arcZ() === '15' ? 'OK' : 'KO');
-  ctx.arcMontre();
-  console.log('78f. retaper la console derriere la RAMENE, elle ne se ferme pas :',
-    'z=' + (ctx.arcZ() || '30 (CSS)') + ' cachee=' + byId.arcade.hidden,
-    (ctx.arcZ() === '' && byId.arcade.hidden === false) ? 'OK' : 'KO');
-  ctx.arcMontre();
-  console.log('78g. ... et une fois devant, le meme geste la ferme :',
-    'cachee=' + byId.arcade.hidden, byId.arcade.hidden === true ? 'OK' : 'KO');
-  ctx.appDevant();
-  console.log('78h. fermee, la pile ne se decide pas d avance :',
+  console.log('78e. ... refermee, elle rend le plan de devant :',
     'z=' + (ctx.arcZ() || '30 (CSS)'), ctx.arcZ() === '' ? 'OK' : 'KO');
-  // LES PORTES DES UNIVERS S EN SERVENT. La primitive ne prouve rien toute seule :
-  // c'est son branchement qu'on verifie — une app ouverte a la touche, a la vignette
-  // ou a la roulette passe par `showNotes`/`showCode`/`showAgenda`.
+  // ON LA RANGE EN LA CACHANT — le geste qui remplace l ancien « passer derriere »
+  ctx.arcMontre(false);
+  console.log('78f. « cacher » la retire pour de bon :', 'cachee=' + byId.arcade.hidden,
+    byId.arcade.hidden === true ? 'OK' : 'KO');
   ctx.arcMontre(true);
+  console.log('78g. ... et « montrer » la rend, devant :',
+    'cachee=' + byId.arcade.hidden + ' z=' + (ctx.arcZ() || '30 (CSS)'),
+    (byId.arcade.hidden === false && ctx.arcZ() === '') ? 'OK' : 'KO');
+  // LES PORTES DES UNIVERS NE DECIDENT PLUS DE LA PILE. La primitive ne prouve rien
+  // toute seule : c est leur branchement qu on verifie, et il doit etre coupe.
   ctx.showNotes(true);
-  console.log('78i. ouvrir le carnet suffit a passer devant :', 'z=' + ctx.arcZ(),
-    ctx.arcZ() === '15' ? 'OK' : 'KO');
+  console.log('78h. ouvrir le carnet ne la range plus :', 'z=' + (ctx.arcZ() || '30 (CSS)'),
+    ctx.arcZ() === '' ? 'OK' : 'KO');
   ctx.showNotes(false);
-  ctx.arcDevant();
   ctx.showAgenda(true);
-  console.log('78j. ... l agenda aussi, c est une fenetre comme les autres :',
-    'z=' + ctx.arcZ(), ctx.arcZ() === '15' ? 'OK' : 'KO');
-  console.log('78k. ... et il couvre l app agents :',
+  console.log('78i. l agenda non plus :', 'z=' + (ctx.arcZ() || '30 (CSS)'),
+    ctx.arcZ() === '' ? 'OK' : 'KO');
+  console.log('78j. ... et il couvre toujours l app agents :',
     'univ=' + byId.v2._cls.has('univ'), byId.v2._cls.has('univ') ? 'OK' : 'KO');
   ctx.showAgenda(false);
-  console.log('78l. ... referme, l app agents reparait :',
+  console.log('78k. ... referme, l app agents reparait :',
     'univ=' + byId.v2._cls.has('univ'), !byId.v2._cls.has('univ') ? 'OK' : 'KO');
 }, 9200);
 

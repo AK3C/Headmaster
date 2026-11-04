@@ -29,7 +29,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
 
-- `node test/arc.js` (91 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
+- `node test/arc.js` (95 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
   se verifie nulle part ailleurs : `ui.js` n'a aucune geometrie, et l'arc n'est rien
   d'autre qu'un geste. Le banc fabrique donc de vrais `PointerEvent` dans la vraie page
   — appui, maintien d'une seconde, glissement, relachement — et regarde ce que la page
@@ -51,6 +51,19 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   etre ajoutee a la liste des routes, et les controles **refusent de jouer** hors du
   document du haut (`if (window.parent !== window) return`). Le second est le vrai :
   il n'y a rien a se rappeler.
+  **`test/ui.js` POURRIT QUAND UNE PIECE DISPARAIT DE L'APP, ET IL MEURT EN SILENCE.**
+  Le bandeau des espaces a ete retire (`tab` ouvre la roulette des apps) ; ses
+  controles, eux, sont restes. La section 73 cherchait la vignette ARCADE dans
+  `#wsitems`, `find(...)` rendait `undefined`, et le banc **tombait** sur
+  `arc.onclick()` — donc TOUTES les sections suivantes, 78 comprise, ne tournaient
+  plus, sans qu'une ligne le dise. La section 73 est reecrite sur ce qu'elle voulait
+  vraiment prouver (fermer la console VIDE son cadre, apres sa sauvegarde) ; la
+  **section 74 reste cassee** et c'est une vraie regression a traiter, pas du bruit :
+  les glisses a deux doigts qui changeaient d'agent, et `closeWsBar`, sont partis avec
+  le bandeau. Regle : retirer une piece de l'app veut dire **passer sur ses controles
+  dans le meme tour**, sinon le banc s'arrete au premier appel manquant et tout ce qui
+  suit cesse d'etre verifie.
+
   Autre piege du meme banc : **l'univers courant ne se lit pas sur `A().moi()`**, qui
   rend `MOI`, tire de l'ADRESSE du document — dans la page mere il repond « agents »
   quoi qu'on regarde. Des controles cales dessus comparaient leurs crans a un courant
