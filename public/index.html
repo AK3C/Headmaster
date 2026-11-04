@@ -3236,6 +3236,10 @@ document.addEventListener('keydown', (e) => {
     if (k === 'Tab') { e.preventDefault(); window.fermeArcClavier(false); return; }
     if (k === 'ArrowDown') { e.preventDefault(); window.navigueArcClavier(1); return; }
     if (k === 'ArrowUp') { e.preventDefault(); window.navigueArcClavier(-1); return; }
+    // fleche droite/gauche : pousser l'interrupteur de l'arcade, puis le ramener —
+    // le meme mouvement que le pouce vers le bord droit, en crans
+    if (k === 'ArrowRight') { e.preventDefault(); if (window.arcCtrlClavier) window.arcCtrlClavier(true); return; }
+    if (k === 'ArrowLeft') { e.preventDefault(); if (window.arcCtrlClavier) window.arcCtrlClavier(false); return; }
   }
   // tab : OUVRIR le bandeau, et rien de plus. Il changeait d'espace de un en un — on ne
   // voyait donc jamais la liste, et trois pressions passaient par deux projets qu'on ne
@@ -9134,6 +9138,8 @@ window.addEventListener('message', (ev) => {
   if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
   if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
   if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
+  if (m.key === 'ArrowRight') return window.arcCtrlClavier && window.arcCtrlClavier(true);
+  if (m.key === 'ArrowLeft') return window.arcCtrlClavier && window.arcCtrlClavier(false);
   if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
 
@@ -10422,6 +10428,8 @@ window.addEventListener('message', (ev) => {
   if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
   if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
   if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
+  if (m.key === 'ArrowRight') return window.arcCtrlClavier && window.arcCtrlClavier(true);
+  if (m.key === 'ArrowLeft') return window.arcCtrlClavier && window.arcCtrlClavier(false);
   if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
 
@@ -10594,6 +10602,11 @@ window.showAgenda = showAgenda;
 // L'arc vit dans CHAQUE document : c'est lui qui dit « on a choisi une app », meme
 // quand la bascule ne change pas d'univers (on revisait celui qu'on regarde deja).
 window.appDevant = appDevant;
+// La roulette des apps (apps.js) montre ou cache la console depuis son interrupteur :
+// elle emprunte cette porte, comme elle emprunte `ouvrirCal` pour l'agenda. Elle
+// appelle TOUJOURS avec un argument — `arcMontre()` nu inverse ce qu'il trouve, et
+// l'interrupteur, lui, a affiche un etat precis pendant tout le glissement.
+window.arcMontre = arcMontre;
 
 {
   const btn = $('#btnCal');

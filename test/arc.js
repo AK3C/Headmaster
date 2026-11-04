@@ -109,7 +109,13 @@ const srv = http.createServer((req, res) => {
   // ces routes, l'iframe retombe sur le repli du bas — qui rend l'app entiere, controles
   // compris — et le banc se repond a lui-meme depuis son propre cadre (piege deja paye
   // dans `test/layout.js`).
-  for (const u of ['/code.html', '/notes.html', '/arcade.html', '/home.html']) {
+  // `mistral.html` est le piege : son `src` est ECRIT DANS LA PAGE, donc il charge
+  // tout seul, avant tout le reste. Absent de cette liste, il retombait sur le repli
+  // du bas — qui rend l'app ENTIERE, controles compris : le banc se repondait a
+  // lui-meme depuis un cadre de 0 px, et toute la geometrie echouait sur `innerWidth`
+  // a zero. Une page ajoutee a l'app doit etre ajoutee ici.
+  for (const u of ['/code.html', '/notes.html', '/arcade.html', '/home.html',
+    '/agenda.html', '/mistral.html']) {
     if (req.url.startsWith(u)) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(fs.readFileSync(path.join(RACINE, 'public', u.slice(1))));

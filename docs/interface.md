@@ -746,6 +746,72 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   doigt est pose, et la selection defaite a l'ouverture au cas ou — la regle CSS
   n'annule pas une selection deja faite. Tout est retire au relachement : hors du
   geste, la page se selectionne normalement.
+  **MONTRER OU CACHER LA CONSOLE — POUSSER A DROITE, REVENIR A GAUCHE**
+  (4 novembre 2026). L'arcade n'est pas un univers : on ne s'y rend pas, on
+  l'affiche par-dessus celui qu'on regarde. Elle a donc le second axe de la
+  roulette. Le doigt deja pose **pousse vers le bord droit** (`POUSSE`, 22 px) : la
+  voie s'ouvre, les pastilles des univers s'effacent derriere (`#pdArc.voie`) et un
+  **interrupteur** entre par la droite, a hauteur du doigt. Au bout a droite il dit
+  « montrer », **recule de `RECUL`** (40 px) il dit « cacher » — la position du
+  bouton EST l'etat —, et **au-dela de `SORTIE`** (84 px) on quitte la voie : les
+  univers reviennent. Lacher applique ce que l'interrupteur montre. Au clavier,
+  **fleche droite** ouvre la voie sur « montrer », **gauche** ramene sur « cacher »
+  puis, une pression de plus, sort de la voie ; **entree** applique.
+
+  Cinq choses a ne pas defaire.
+
+  **LES SEUILS SONT PRIS SUR LE POINT DE DEPART DU DOIGT, PAS SUR LE BORD DE
+  L'ECRAN.** La premiere version armait la voie « a moins de 18 px du bord » : or la
+  bande ne fait qu'un **huitieme de la largeur** — 52 px sur un telephone —, donc ce
+  seuil tombe DEDANS. Le pouce qui ouvre la roulette au ras du bord, c'est-a-dire le
+  geste normal, se retrouvait dans la voie a l'instant ou elle apparaissait, et
+  **plus aucun univers ne pouvait etre choisi**. Au banc cela se lisait « on vise
+  l atelier : cran 1 » — le cran de depart, jamais quitte. On exige donc un vrai
+  mouvement vers la droite (`dx > 6`), avec un plafond pour que le seuil reste sur
+  l'ecran.
+
+  **DANS LA VOIE, ON N'EST JAMAIS « HORS JEU ».** La position « cacher » est a
+  gauche de l'entree de la voie et, sur un telephone, tombe juste au-dela du bord de
+  la bande : reculer pour cacher la console mettait le geste `horsjeu`, et lacher
+  n'appliquait rien. `SORTIE` est la seule porte par laquelle on revient aux
+  univers.
+
+  **ON DIT MONTRER OU CACHER, JAMAIS « BASCULER ».** `arcMontre()` sans argument
+  inverse ce qu'il trouve ; l'interrupteur, lui, a affiche un etat precis pendant
+  tout le glissement et doit obtenir **celui-la**. La consigne porte donc l'etat
+  (`va('arcade', on)` → `appliqueIci(id, on)` → `arcMontre(!!on)`), et taper
+  l'interrupteur **applique ce qui est ecrit** au lieu de l'inverser — l'inverser
+  donnait l'action contraire de celle qu'on lisait.
+
+  **MONTREE, ELLE EST PAR-DESSUS L'APP ACTIVE.** Tout `pointerdown` hors de la
+  console la fait passer DERRIERE (`appDevant`, z 15) — et celui qui ouvre la
+  roulette en est un : sans rien pour la remonter, on l'allumait pour la voir
+  disparaitre sous le carnet qu'on regardait. C'est `arcMontre(true)` qui la remet
+  devant (`arcDevant`, z 30). Deux controles du banc le mesurent sur le
+  `z-index` **calcule**, pas sur l'intention du code.
+
+  **IL N'Y A NI CARTE, NI PANNEAU, NI TITRE.** La version precedente posait une
+  carte grise « CONTROLS » avec un interrupteur facon iOS : deux vocabulaires dans
+  le meme calque. La roulette n'en a qu'un — pastilles rondes a encre sombre,
+  etiquette en gras a leur gauche, ombre portee — et l'interrupteur parle celui-la :
+  rail sombre, bouton rond **or** quand la console est montree, **ardoise** quand
+  elle est cachee, manette dessinee dedans, et l'etiquette des univers au caractere
+  pres.
+
+  **TAB OUVRE LA MEME ROULETTE, AU MEME ENDROIT, ET ELLE SE CLIQUE**
+  (4 novembre 2026). Elle s'ouvrait **au centre de l'ecran** : le demi-cercle
+  partait du milieu, la voie de l'arcade se trouvait a un demi-ecran de la, et les
+  deux chemins ne se ressemblaient plus du tout. Son foyer est desormais le milieu
+  de la bande du bord droit (`foyerClavier`), exactement ou le pouce l'ouvre. Et
+  comme elle **reste a l'ecran sans doigt pose**, elle prend aussi la souris : la
+  classe `clav` rend les crans et l'interrupteur cliquables, survoler un cran le
+  vise, le taper y va, taper **a cote** abandonne (le pendant du « glisser vers le
+  centre »), et approcher le bord droit a la souris ouvre la voie comme le doigt.
+  Deux precautions : le calque reste en `pointer-events:none` **pendant un
+  glissement** — un cran passant sous le doigt capterait le contact et le geste
+  deraperait en pleine course —, et `debut()` sort tout de suite si la roulette du
+  clavier est ouverte, sinon un doigt pose dans la bande armait un second geste par
+  en dessous et deux roulettes se disputaient le meme calque.
 
 ## La regle — les devoirs en ligne (`public/notes.html`, section Moodle de `server.js`)
 

@@ -29,7 +29,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   un personnage qui part a gauche quand on tire a droite, et il faut une cartouche et un
   iPad pour s'en apercevoir autrement).
 
-- `node test/arc.js` (43 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
+- `node test/arc.js` (91 controles) — **L'ARC**, le selecteur d'univers au pouce. Il ne
   se verifie nulle part ailleurs : `ui.js` n'a aucune geometrie, et l'arc n'est rien
   d'autre qu'un geste. Le banc fabrique donc de vrais `PointerEvent` dans la vraie page
   — appui, maintien d'une seconde, glissement, relachement — et regarde ce que la page
@@ -41,6 +41,21 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   apres les controles en ligne, et sans l'attente le banc meurt sur un indefini.
   Comme partout ici, les resultats partent par **`VRAI_FETCH`** : le bouchon
   (`layout-stub.html`) remplace `window.fetch`, et un `fetch` nu n'arrive jamais.
+  **UN CADRE OUBLIE REPOND A LA PLACE DE LA PAGE** (4 novembre 2026). Le repli du
+  serveur d'essai rend l'app ENTIERE — controles compris — pour toute adresse qu'il ne
+  connait pas. `mistral.html`, dont le `src` est **ecrit dans la page** et qui charge
+  donc tout seul, n'etait pas dans sa liste : le banc se repondait a lui-meme depuis un
+  cadre de **0 px** et POSTait ses resultats le premier. Toute la geometrie echouait
+  alors sur un `innerWidth` a zero, en annoncant « la bande fait 0 px sur 0 » — un banc
+  qui mesure du vide et le dit calmement. Deux verrous : la page ajoutee a l'app doit
+  etre ajoutee a la liste des routes, et les controles **refusent de jouer** hors du
+  document du haut (`if (window.parent !== window) return`). Le second est le vrai :
+  il n'y a rien a se rappeler.
+  Autre piege du meme banc : **l'univers courant ne se lit pas sur `A().moi()`**, qui
+  rend `MOI`, tire de l'ADRESSE du document — dans la page mere il repond « agents »
+  quoi qu'on regarde. Des controles cales dessus comparaient leurs crans a un courant
+  fige et echouaient des que le banc avait change d'univers en chemin. Il le lit donc
+  sur la page (`curApp`), comme `MOI_MERE`.
   Il verifie en plus, **avant de lancer le navigateur**, que la balise `/apps.js` des
   trois pages n'est pas **commentee** : une balise posee dans un commentaire se charge
   sans rien dire, et le banc ne voit que la page mere — c'est ce qui a laissé l'arc

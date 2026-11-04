@@ -3,6 +3,13 @@
    PointerEvent et on regarde ce que la page devient. Un geste ne se verifie pas
    autrement — c'est la lecon de `bin/clic.js` (aucun banc ne cliquait). */
 (function () {
+  /* ON NE JOUE QUE DANS LE DOCUMENT DU HAUT. Le repli du serveur d'essai rend l'app
+     ENTIERE — controles compris — pour toute adresse qu'il ne connait pas : un cadre
+     oublie dans sa liste (`mistral.html`, dont le `src` est ecrit dans la page) se
+     repondait donc a lui-meme depuis une boite de 0 px, et POSTait ses resultats le
+     premier. Toute la geometrie echouait alors sur un `innerWidth` a zero, en
+     annoncant « la bande fait 0 px sur 0 » — un banc qui mesure du vide. */
+  if (window.parent !== window) return;
   const R = [];
   const dit = (ok, quoi, vu) => R.push((ok ? 'OK' : 'ECHEC') + ' ~ ' + quoi + ' ~ ' + vu);
   const dors = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,6 +26,22 @@
   const arc = () => document.getElementById('pdArc');
   const ouvert = () => { const n = arc(); return !!n && n.classList.contains('on'); };
   const crans = () => Array.from(document.querySelectorAll('#pdArc .cr'));
+  /* L'UNIVERS COURANT SE LIT SUR LA PAGE. `A().moi()` rend `MOI`, tire de l'ADRESSE
+     du document : dans la page mere il repond « agents » quoi qu'on regarde. Des
+     controles cales dessus comparaient donc leurs crans a un courant fige, et
+     echouaient des que le banc avait change d'univers en chemin (ce qu'il fait :
+     l'univers « a venir » n'existe pas, le glissement butait sur l'accueil). */
+  const vu = (id) => {
+    const n = document.getElementById(id);
+    if (!n || n.hidden !== false) return false;
+    if (id === 'home') return n.classList.contains('plein');
+    return true;
+  };
+  const curApp = () => {
+    const id = vu('home') ? 'home' : vu('code') ? 'code' : vu('notes') ? 'notes'
+      : vu('agenda') ? 'agenda' : 'agents';
+    return window.__pdArc.apps.findIndex((a) => a.id === id);
+  };
   const choisi = () => { const i = crans().findIndex((c) => c.classList.contains('sel')); return i; };
 
   async function tient(x, y) { ev('pointerdown', x, y); await dors(1250); }
@@ -251,6 +274,194 @@
     ev('pointermove', fx, fy + 52 * (iAg - cur2)); await dors(40);
     ev('pointerup', fx, fy + 52 * (iAg - cur2)); await dors(200);
     dit(!ouvert(), 'relache sur un univers « a venir » : l arc se ferme', 'ferme');
+
+    // --- L'INTERRUPTEUR DE L'ARCADE : pousser a droite, revenir a gauche ---
+    // Le seuil est pris sur le POINT DE DEPART du doigt, pas sur le bord de l'ecran :
+    // la bande fait un huitieme de la largeur (52 px sur 420), donc un seuil absolu
+    // de 18 px tombait DEDANS — la voie etait ouverte a l'instant ou la roulette
+    // apparaissait, et plus aucun univers ne pouvait etre vise. C'est ce que disait
+    // « on vise l atelier : cran 1 » en rendant le cran de depart.
+    const fxm = Math.round(W - W / 8 + 6 - e.dx);   // tout a gauche de la bande
+    await tient(fxm, fy);
+    const curB = curApp();
+    const asw = () => document.querySelector('#pdArc .asw');
+    const lab = () => { const n = document.querySelector('#pdArc .asw .lab'); return n ? n.textContent : ''; };
+    const envoie = () => !!asw() && asw().classList.contains('on');
+    dit(!!asw() && !!document.querySelector('#pdArc .asw .rail')
+      && !!document.querySelector('#pdArc .asw .kn'),
+      'la roulette porte un interrupteur a rail et bouton', asw() ? asw().outerHTML.length + ' o' : 'absent');
+    dit(!document.querySelector('#pdArc .pan') && !document.querySelector('#pdArc .p-titre'),
+      'et plus aucune carte « Controls »',
+      document.querySelector('#pdArc .pan') ? 'encore la' : 'partie');
+    dit(!arc().classList.contains('voie'),
+      'la roulette s ouvre HORS de la voie, meme pres du bord', arc().className);
+    // un cran se vise toujours : c'est le defaut qu'on vient de corriger
+    ev('pointermove', fxm, fy + 52); await dors(40);
+    dit(choisi() === curB + 1, 'on choisit encore un univers dans la bande',
+      'cran ' + choisi() + ' (depart ' + curB + ')');
+    // pousser vers la droite ouvre la voie, sur « montrer »
+    ev('pointermove', fxm + 40, fy); await dors(60);
+    dit(arc().classList.contains('voie'), 'pousser vers la droite ouvre la voie de l arcade',
+      arc().className);
+    dit(envoie() && /montrer/.test(lab()), '... l interrupteur est sur « montrer »',
+      lab() + ' / ' + (asw() ? asw().className : ''));
+    dit(getComputedStyle(crans()[cur]).opacity < 0.2,
+      '... et les univers s effacent derriere', getComputedStyle(crans()[cur]).opacity);
+    // revenir un peu vers la gauche : « cacher »
+    ev('pointermove', fxm + 40 - 72, fy); await dors(60);
+    dit(!envoie() && /cacher/.test(lab()), 'revenir vers la gauche le met sur « cacher »',
+      lab() + ' / ' + (asw() ? asw().className : ''));
+    dit(arc().classList.contains('voie'), '... sans quitter la voie', arc().className);
+    // dans la voie, le haut/bas ne change plus d'univers
+    const selV = choisi();
+    ev('pointermove', fxm + 40 - 72, fy + 52 * 2); await dors(40);
+    dit(choisi() === selV, 'dans la voie, glisser en haut/bas ne change plus d app',
+      'cran ' + choisi() + ' (attendu ' + selV + ')');
+    // revenir franchement vers le centre sort de la voie et rend les univers
+    ev('pointermove', fxm + 40 - 150, fy); await dors(60);
+    dit(!arc().classList.contains('voie'), 'revenir franchement a gauche quitte la voie',
+      arc().className);
+    // ET DANS LA VOIE, ON N'EST JAMAIS HORS JEU : la position « cacher » tombe au-dela
+    // du bord de la bande sur un telephone, et le geste y mourait sans rien appliquer.
+    ev('pointermove', fxm + 40, fy); await dors(60);
+    ev('pointermove', fxm + 40 - 72, fy); await dors(60);
+    dit(!arc().classList.contains('horsjeu'),
+      'reculer jusqu a « cacher » ne met pas le geste hors jeu', arc().className);
+    // et on lache sur « cacher » : la console se cache POUR DE VRAI
+    dit(!envoie(), 'on repousse puis on recule : « cacher »', lab());
+    ev('pointerup', fxm + 40 - 72, fy); await dors(250);
+    dit(document.getElementById('arcade').hidden === true,
+      'lache sur « cacher », la console est cachee',
+      'hidden=' + document.getElementById('arcade').hidden);
+    dit(!ouvert(), '... et la roulette se referme', ouvert() ? 'ouvert' : 'ferme');
+    // et dans l'autre sens : lache au bout a droite, elle revient
+    await tient(fxm, fy);
+    ev('pointermove', fxm + 40, fy); await dors(60);
+    dit(envoie() && /montrer/.test(lab()), 'console cachee, l interrupteur propose « montrer »',
+      lab());
+    ev('pointerup', fxm + 40, fy); await dors(250);
+    dit(document.getElementById('arcade').hidden === false,
+      'lache sur « montrer », la console revient',
+      'hidden=' + document.getElementById('arcade').hidden);
+
+    // --- TAB OUVRE LA MEME ROULETTE, AU MEME ENDROIT ---
+    A().ouvreClavier();
+    await dors(80);
+    dit(ouvert(), 'tab ouvre la roulette au clavier', ouvert() ? 'ouvert' : 'ferme');
+    {
+      const f = A().foyerClavier();
+      dit(f.x > W - W / 8 - e.dx && f.x < W - e.dx,
+        'elle s ouvre DANS la bande du bord droit, pas au centre',
+        'foyer x=' + f.x.toFixed(0) + ' sur ' + W);
+      dit(A().dansZone(f.x, f.y), '... et son foyer est bien dans la zone du pouce',
+        f.x.toFixed(0) + ',' + f.y.toFixed(0));
+      const p2 = crans().map((c) => ({ x: parseFloat(c.style.left), y: parseFloat(c.style.top) }));
+      const c2 = curApp();
+      dit(Math.abs(p2[c2].y - f.y) < 1.5, 'le courant est a hauteur du foyer, comme au doigt',
+        'y=' + p2[c2].y.toFixed(0) + ' / ' + f.y.toFixed(0));
+      dit(p2.every((q) => q.x < f.x), 'le demi-cercle part toujours vers la gauche',
+        'x max ' + Math.max.apply(null, p2.map((q) => q.x)).toFixed(0));
+      dit(getComputedStyle(arc()).pointerEvents === 'none'
+        && getComputedStyle(crans()[0]).pointerEvents === 'auto',
+        'ouverte au clavier, les crans prennent le doigt', 'crans '
+        + getComputedStyle(crans()[0]).pointerEvents);
+    }
+    // les fleches : haut/bas comme au doigt
+    const curK = curApp();
+    A().navigueClavier(1);
+    dit(choisi() === curK + 1, 'fleche bas : le cran suivant', 'cran ' + choisi());
+    A().navigueClavier(-1);
+    dit(choisi() === curK, 'fleche haut : on revient', 'cran ' + choisi());
+    // les fleches droite/gauche poussent le MEME interrupteur, en trois crans
+    A().voie(true);
+    dit(arc().classList.contains('voie') && envoie(),
+      'fleche droite ouvre la voie sur « montrer »', lab() + ' / ' + arc().className);
+    A().voie(false);
+    dit(arc().classList.contains('voie') && !envoie(),
+      'fleche gauche le ramene sur « cacher », sans sortir', lab() + ' / ' + arc().className);
+    A().voie(false);
+    dit(!arc().classList.contains('voie'), 'une pression de plus sort de la voie',
+      arc().className);
+    // haut/bas dans la voie : rien, comme au doigt
+    A().voie(true);
+    const selK = choisi();
+    dit(A().navigueClavier(1) === false && choisi() === selK,
+      'dans la voie, la fleche bas ne change plus d app', 'cran ' + choisi());
+    // entree applique ce que l'interrupteur montre
+    A().voie(false);   // sur « cacher »
+    A().fermeClavier(true);
+    await dors(250);
+    dit(document.getElementById('arcade').hidden === true,
+      'entree dans la voie applique « cacher »',
+      'hidden=' + document.getElementById('arcade').hidden);
+    dit(!ouvert(), '... et la roulette se referme', ouvert() ? 'ouvert' : 'ferme');
+
+    // --- ET ELLE SE CLIQUE : taper un cran y va, taper a cote abandonne ---
+    A().ouvreClavier(); await dors(80);
+    {
+      const iN = A().apps.findIndex((a) => a.id === 'notes');
+      crans()[iN].dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+      dit(choisi() === iN, 'survoler un cran le vise', 'cran ' + choisi());
+      crans()[iN].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await dors(400);
+      dit(document.getElementById('notes').hidden === false,
+        'taper un cran ouvre son univers POUR DE VRAI',
+        'notes hidden=' + document.getElementById('notes').hidden);
+      dit(!ouvert(), '... et la roulette se referme', ouvert() ? 'ouvert' : 'ferme');
+    }
+    // taper a cote : on abandonne, rien ne bouge
+    A().ouvreClavier(); await dors(80);
+    document.querySelector('#pdArc .voile').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await dors(120);
+    dit(!ouvert(), 'taper a cote referme la roulette', ouvert() ? 'ouvert' : 'ferme');
+    dit(document.getElementById('notes').hidden === false,
+      '... sans changer d univers', 'notes hidden=' + document.getElementById('notes').hidden);
+    // et l'interrupteur se clique aussi
+    A().ouvreClavier(); await dors(80);
+    A().voie(true);   // sur « montrer »
+    dit(/montrer/.test(lab()), 'la voie s ouvre sur « montrer »', lab());
+    document.querySelector('#pdArc .asw').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await dors(300);
+    dit(document.getElementById('arcade').hidden === false,
+      'taper l interrupteur fait CE QU IL MONTRE : la console revient',
+      'hidden=' + document.getElementById('arcade').hidden);
+    dit(!ouvert(), '... et la roulette se referme', ouvert() ? 'ouvert' : 'ferme');
+
+    // --- MONTREE, LA CONSOLE EST PAR-DESSUS L APP ACTIVE ---
+    // Un pointerdown hors de la console la fait passer DERRIERE (`appDevant`), et
+    // c'est le cas de celui qui ouvre la roulette : si rien ne la remontait, on
+    // l allumait pour la voir disparaitre sous le carnet qu on regardait.
+    {
+      const zi = (id) => {
+        const v = getComputedStyle(document.getElementById(id)).zIndex;
+        return v === 'auto' ? 0 : parseInt(v, 10);
+      };
+      dit(document.getElementById('notes').hidden === false,
+        'le carnet est bien l app active pour ce controle',
+        'notes hidden=' + document.getElementById('notes').hidden);
+      dit(zi('arcade') > zi('notes'),
+        'console montree : son plan est AU-DESSUS de celui de l app',
+        'arcade z=' + zi('arcade') + ' / app z=' + zi('notes'));
+      // et par le doigt : le meme geste, le meme resultat. ON POUSSE D ABORD —
+      // « cacher » ne s atteint pas en partant vers la gauche, sans quoi le
+      // glissement qui ABANDONNE le geste cacherait la console au passage.
+      await tient(fxm, fy);
+      ev('pointermove', fxm + 40, fy); await dors(60);
+      ev('pointermove', fxm + 40 - 72, fy); await dors(60);
+      dit(arc().classList.contains('voie') && !envoie(),
+        'au doigt, on pousse puis on recule : « cacher »', lab());
+      ev('pointerup', fxm + 40 - 72, fy); await dors(300);
+      dit(document.getElementById('arcade').hidden === true,
+        'au doigt, « cacher » cache', 'hidden=' + document.getElementById('arcade').hidden);
+      await tient(fxm, fy);
+      ev('pointermove', fxm + 40, fy); await dors(60);
+      ev('pointerup', fxm + 40, fy); await dors(300);
+      dit(document.getElementById('arcade').hidden === false,
+        'au doigt, « montrer » montre', 'hidden=' + document.getElementById('arcade').hidden);
+      dit(zi('arcade') > zi('notes'),
+        '... et elle revient AU-DESSUS de l app, pas derriere',
+        'arcade z=' + zi('arcade') + ' / app z=' + zi('notes'));
+    }
 
     VRAI_FETCH('/resultats', { method: 'POST', body: R.join(' @@ ') });
   })().catch((e) => {
