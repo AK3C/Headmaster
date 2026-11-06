@@ -1403,6 +1403,76 @@ setTimeout(async () => {
   ctx.applyWs(null);
 }, 3600);
 
+/* ---- 62z. LA CARTE D'UN AGENT QUI ATTEND PORTE SA COMMANDE ET SES DEUX BOUTONS ----
+ *
+ * Rien ne couvrait cet endroit, et il etait mort DEUX FOIS (vu le 6 novembre 2026) :
+ *
+ *   — la demande se cherchait par `x.agentId`, un champ que `pendingList()` n'emet pas
+ *     (c'est `agent`) : le `find` rendait toujours `undefined`, donc la carte ne
+ *     portait jamais ni commande ni boutons ;
+ *   — et les boutons appelaient `answer(id, true/false)`, alors que `answer` ECRIT le
+ *     verdict dans l'URL et que la route n'accepte que `allow` ou `deny`. Un POST sur
+ *     `/api/permission/<id>/true` ne decide rien : l'agent restait gele neuf minutes.
+ *
+ * On ne s'en apercevait pas parce que le bandeau `#asks` du haut, lui, marche — d'ou
+ * « ca ne s'affiche que dans l'app agents ». Le controle verifie donc les deux bouts :
+ * ce que la carte PORTE, et ce que le bouton POSTE.
+ * ------------------------------------------------------------------------------- */
+setTimeout(() => {
+  const cartes = () => byId.agents.children.flatMap((r) => r.children)
+    .filter((c) => !c._cls.has('add') && !c._cls.has('ghost'));
+  const carteDe = (id) => cartes().find((x) => x.dataset.agent === id);
+  const vraiF = ctx.fetch;
+  const poses = [];
+  ctx.fetch = async (u, o) => {
+    if (o && o.method === 'POST' && String(u).includes('/api/permission/')) poses.push(String(u));
+    return vraiF(u, o);
+  };
+  ctx.setAgents([
+    { id: 'ask1', name: 'Gengar', cwd: '/p/alpha', status: 'idle', turns: 1, costUsd: 0,
+      awaiting: true },
+  ]);
+  ctx.applyWs('/p/alpha');
+  // LE CHAMP S'APPELLE `agent` — c'est ce que le serveur emet
+  ctx.setAsks([{ id: 'q9', agent: 'ask1', agentName: 'Gengar', tool: 'Bash',
+    label: 'rm -rf', command: 'rm -rf /tmp/x', cwd: '/p/alpha', createdAt: '' }]);
+  const c = carteDe('ask1');
+  const cmd = c && c.children.find((x) => x._cls.has('cmdw'));
+  console.log('62z1. la carte d un agent qui attend porte sa commande :',
+    cmd ? '« ' + cmd.textContent + ' »' : 'AUCUNE',
+    !!cmd && cmd.textContent === 'rm -rf' ? 'OK' : 'KO');
+  const row = c && c.children.find((x) => x._cls.has('wbtn'));
+  const btns = row ? row.children.map((b) => b.textContent) : [];
+  console.log('62z2. ... et ses deux boutons :', btns.join(' / ') || 'AUCUN',
+    btns.includes('AUTORISER') && btns.includes('REFUSER') ? 'OK' : 'KO');
+  // CE QUE LE BOUTON POSTE : la route ne connait que `allow` et `deny`
+  if (row) row.children.find((b) => b.textContent === 'AUTORISER').onclick({ stopPropagation() {} });
+  setTimeout(() => {
+    console.log('62z3. AUTORISER poste un verdict que la route reconnait :',
+      poses.join(' ') || 'RIEN',
+      poses.length === 1 && /\/api\/permission\/q9\/allow$/.test(poses[0]) ? 'OK' : 'KO');
+    poses.length = 0;
+    ctx.setAsks([{ id: 'q8', agent: 'ask1', agentName: 'Gengar', tool: 'Bash',
+      label: 'git push', command: 'git push', cwd: '/p/alpha', createdAt: '' }]);
+    const r2 = (carteDe('ask1') || { children: [] }).children.find((x) => x._cls.has('wbtn'));
+    if (r2) r2.children.find((b) => b.textContent === 'REFUSER').onclick({ stopPropagation() {} });
+    setTimeout(() => {
+      console.log('62z4. ... et REFUSER aussi :', poses.join(' ') || 'RIEN',
+        poses.length === 1 && /\/api\/permission\/q8\/deny$/.test(poses[0]) ? 'OK' : 'KO');
+      // UNE DEMANDE D'UN AUTRE AGENT NE S'AFFICHE PAS SUR CETTE CARTE
+      ctx.setAsks([{ id: 'q7', agent: 'autre', agentName: 'Lucario', tool: 'Bash',
+        label: 'npm publish', command: 'npm publish', cwd: '/p/alpha', createdAt: '' }]);
+      const c3 = carteDe('ask1');
+      const cmd3 = c3 && c3.children.find((x) => x._cls.has('cmdw'));
+      console.log('62z5. la demande d un AUTRE agent ne s affiche pas sur sa carte :',
+        cmd3 ? '« ' + cmd3.textContent + 
+ '»' : 'aucune commande', !cmd3 ? 'OK' : 'KO');
+      ctx.setAsks([]);
+      ctx.fetch = vraiF;
+    }, 10);
+  }, 10);
+}, 3380);
+
 // ---- 63. les rails parlent : nom du projet a gauche, trois mots par agent a droite ----
 setTimeout(() => {
   const cards = () => byId.agents.children.flatMap((r) => r.children)
