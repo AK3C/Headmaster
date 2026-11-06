@@ -3418,6 +3418,7 @@ function iaEtape(verbe, cible) {
 let ROBOT = null;        // { id, name, status }
 let ROBOT_ES = null;     // sa connexion au flux
 let ROBOT_SEQ = -1;      // le dernier evenement deja affiche (l'historique en donne le rang)
+let ROBOT_ASKS = [];     // ses demandes d'autorisation en attente
 
 /* ---------- LE MOTEUR DE L'ASSISTANT ----------
  * CLAUDE ou MISTRAL, et la bascule existe pour une raison precise : le jeton
@@ -3490,6 +3491,9 @@ async function robotHistoire() {
   const fil = $('#iaFil');
   if (fil) fil.innerHTML = '<div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div>';
   ROBOT_SEQ = -1;
+  // les demandes du robot PRECEDENT n'ont rien a faire sous celui qu'on vient d'ouvrir
+  ROBOT_ASKS = [];
+  renderRobotAsks();
   const r = await api('/api/agents/' + ROBOT.id + '/log?n=120').catch(() => null);
   for (const ev of (r && r.events) || []) {
     if (typeof ev.seq === 'number') ROBOT_SEQ = Math.max(ROBOT_SEQ, ev.seq);
@@ -3500,6 +3504,61 @@ async function robotHistoire() {
     else if (ev.kind === 'error') iaMsg('err', ev.text || ev.message || 'echec');
   }
   iaEtat(ROBOT.status === 'busy' ? 'il reflechit…' : '', ROBOT.status === 'busy');
+}
+
+/* ---------- SES DEMANDES D'AUTORISATION ----------
+ * ELLES S'AFFICHENT LA OU L'ON PARLE A L'AGENT (6 novembre 2026). Un `rm -rf` lance par
+ * le robot de l'atelier gelait l'agent et ne se voyait QUE dans l'app agents : on
+ * travaillait ici, le robot se taisait, et rien sur cette page ne disait pourquoi — il
+ * fallait savoir qu'il existait un bandeau ailleurs. La demande arrive donc dans le
+ * panneau de l'agent concerne, avec ses deux boutons.
+ *
+ * On ne filtre PAS sur le projet mais sur `q.agent === ROBOT.id` : plusieurs ateliers
+ * peuvent etre ouverts, et chacun ne doit porter que les demandes du SIEN. Et le champ
+ * s'appelle `agent`, pas `agentId` — c'est ce que `pendingList()` emet (le meme piege a
+ * tenu les boutons de la carte d'agent morts dans l'app, cote `index.html`).
+ *
+ * Rien a aller chercher a l'ouverture : `/api/stream` envoie `event: permissions` des
+ * la connexion, donc une demande deja en attente arrive avec le flux.
+ */
+function robotAsks(list) {
+  if (!ROBOT) { ROBOT_ASKS = []; return renderRobotAsks(); }
+  const avant = ROBOT_ASKS.map((q) => q.id).join(',');
+  ROBOT_ASKS = (list || []).filter((q) => q && q.agent === ROBOT.id);
+  renderRobotAsks();
+  // UNE DEMANDE NEUVE OUVRE LE PANNEAU S'IL EST REPLIE : l'agent attend, et la
+  // poignee seule ne dit pas qu'il attend. `auto` pour ne pas voler le curseur a
+  // l'editeur au passage.
+  if (ROBOT_ASKS.length && ROBOT_ASKS.map((q) => q.id).join(',') !== avant) {
+    if (document.body.classList.contains('sansia')) montreIa(true, true);
+  }
+}
+
+function renderRobotAsks() {
+  const box = $('#iaAsks');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const q of ROBOT_ASKS) {
+    const el = document.createElement('div');
+    el.className = 'ask';
+    el.innerHTML = '<div class="h">IL DEMANDE : '
+      + esc(String(q.label || 'commande').toUpperCase()) + '</div>'
+      + '<code>' + esc(q.command || '') + '</code>'
+      + '<div class="btns"><b class="no">REFUSER</b><b class="yes">AUTORISER</b></div>';
+    el.querySelector('.yes').onclick = () => robotRepond(q.id, 'allow');
+    el.querySelector('.no').onclick = () => robotRepond(q.id, 'deny');
+    box.appendChild(el);
+  }
+}
+
+/** La reponse part, et la demande quitte l'ecran tout de suite — le serveur rediffusera
+ *  la liste, mais attendre l'aller-retour laisse le bouton sous le doigt. */
+async function robotRepond(id, verdict) {
+  ROBOT_ASKS = ROBOT_ASKS.filter((q) => q.id !== id);
+  renderRobotAsks();
+  const r = await post('/api/permission/' + encodeURIComponent(id) + '/' + verdict, {})
+    .catch((e) => ({ error: (e && e.message) || 'echec' }));
+  if (r && r.error) iaMsg('err', r.error);
 }
 
 /** Son flux, en direct. Une seule connexion : on ferme la precedente en changeant de projet. */
@@ -3516,6 +3575,12 @@ function robotEcoute() {
     if (typeof ev.seq === 'number' && ev.seq <= ROBOT_SEQ) return;
     if (typeof ev.seq === 'number') ROBOT_SEQ = ev.seq;
     robotEvenement(ev);
+  });
+  // LA LISTE ENTIERE A CHAQUE FOIS, pour tous les agents : on garde la part du notre.
+  es.addEventListener('permissions', (e) => {
+    let list = null;
+    try { list = JSON.parse(e.data); } catch { return; }
+    robotAsks(list);
   });
   es.addEventListener('agents', (e) => {
     let list = null;

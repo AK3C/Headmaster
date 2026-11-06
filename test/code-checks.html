@@ -208,6 +208,72 @@ async function jeuEtroit(PROJET) {
         (document.getElementById('iaFil').textContent || '').trim().slice(0, 24),
         !!document.getElementById('iaFil'));
 
+      /* ---------- SES DEMANDES D'AUTORISATION S'AFFICHENT ICI ----------
+         Un `rm -rf` lance par le robot de l'atelier gelait l'agent et ne se voyait QUE
+         dans l'app agents : on travaillait ici, le robot se taisait, et rien sur cette
+         page ne disait pourquoi. On joue donc une vraie demande — `POST /api/permission`,
+         celui-la meme que poste le hook — et on la laisse OUVERTE, le serveur tenant la
+         reponse jusqu'au verdict. Ne pas l'attendre, sinon le banc s'arrete ici pour
+         neuf minutes. */
+      {
+        const asks = () => [...document.querySelectorAll('#iaAsks .ask')];
+        dis('le panneau de l agent a sa place pour les demandes',
+          document.getElementById('iaAsks') ? 'presente' : 'absente',
+          !!document.getElementById('iaAsks'));
+        dis('... et elle est vide au repos', asks().length + ' demande(s)', asks().length === 0);
+        let verdict = null;
+        const vraie = fetch('/api/permission', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            agentId: r1.id, tool: 'Bash', label: 'rm -rf',
+            command: 'rm -rf /tmp/essai-atelier', cwd: PROJET,
+          }),
+        }).then((x) => x.json()).then((j) => { verdict = j; }).catch(() => {});
+        // UNE DEMANDE POUR UN AUTRE AGENT NE DOIT PAS ATTERRIR ICI : plusieurs ateliers
+        // peuvent etre ouverts, chacun ne porte que celles du sien.
+        const autre = fetch('/api/permission', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            agentId: 'agent-qui-n-existe-pas', tool: 'Bash', label: 'git push',
+            command: 'git push origin main',
+          }),
+        }).then((x) => x.json()).catch(() => {});
+        await jusqua(() => asks().length > 0, 6000);
+        dis('une demande de CE robot s affiche dans son panneau',
+          asks().length + ' demande(s) : '
+            + ((asks()[0] || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 46),
+          asks().length === 1);
+        dis('... elle porte le label en tete',
+          ((document.querySelector('#iaAsks .ask .h') || {}).textContent || '').trim(),
+          /RM -RF/.test((document.querySelector('#iaAsks .ask .h') || {}).textContent || ''));
+        dis('... et la commande EXACTE, pas un resume',
+          ((document.querySelector('#iaAsks .ask code') || {}).textContent || '').slice(0, 40),
+          (document.querySelector('#iaAsks .ask code') || {}).textContent
+            === 'rm -rf /tmp/essai-atelier');
+        dis('... celle d un AUTRE agent ne s y affiche pas',
+          asks().length + ' demande(s) alors que 2 sont en attente', asks().length === 1);
+        dis('... et le panneau de l assistant s est ouvert tout seul',
+          'sansia=' + document.body.classList.contains('sansia'),
+          !document.body.classList.contains('sansia'));
+        /* LES DEUX BOUTONS DOIVENT REPONDRE POUR DE VRAI. C'est la moitie qui cassait
+           dans l'app : `answer(id, true)` y postait `/api/permission/<id>/true`, que la
+           route ne reconnait pas (elle n'accepte que `allow` ou `deny`). Un bouton qui
+           a l'air de marcher et ne decide rien laisse l'agent gele neuf minutes. */
+        document.querySelector('#iaAsks .ask .yes').click();
+        await jusqua(() => verdict !== null, 6000);
+        dis('AUTORISER rend un vrai accord au hook',
+          JSON.stringify(verdict), !!verdict && verdict.allow === true);
+        await jusqua(() => asks().length === 0, 4000);
+        dis('... et la demande quitte l ecran', asks().length + ' demande(s)',
+          asks().length === 0);
+        await vraie;
+        // on range celle de l autre agent, sinon elle reste en attente tout le banc
+        const rest = await (await fetch('/api/state')).json();
+        const perdu = (rest.permissions || []).find((q) => q.label === 'git push');
+        if (perdu) await fetch('/api/permission/' + perdu.id + '/deny', { method: 'POST' });
+        await autre;
+      }
+
       /* ---------- LA BASCULE CLAUDE / MISTRAL ----------
          Elle existe pour un cas precis : le jeton d'abonnement Claude s'epuise au
          milieu d'un travail. Deux choses se verifient ici — l'etiquette suit le moteur
