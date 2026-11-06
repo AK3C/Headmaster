@@ -8507,7 +8507,13 @@ function agentCard(a) {
   // double-clic = la confirmation de suppression, comme `suppr` au clavier
   el.ondblclick = (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); deleteAgent(a); };
   if (a.awaiting) {
-    const ask = ASKS.find((x) => x.agentId === a.id);
+    /* LA DEMANDE SE RETROUVE PAR `agent`, PAS PAR `agentId`. `pendingList()` (serveur)
+       emet `{id, agent, agentName, tool, command, label, cwd, createdAt, fiche}` : il
+       n'y a jamais eu de champ `agentId`, donc ce `find` rendait TOUJOURS `undefined`
+       et la carte d'un agent qui attend n'a jamais porte ni sa commande ni ses deux
+       boutons. On ne le voyait pas, le bandeau `#asks` du haut affichant la meme
+       demande — d'ou « ca ne s'affiche que dans l'app agents ». */
+    const ask = ASKS.find((x) => x.agent === a.id);
     if (ask) {
       // la commande ET les deux boutons sont SUR la carte : repondre depuis un autre
       // projet ne doit pas demander d'ouvrir l'agent d'abord
@@ -8516,10 +8522,14 @@ function agentCard(a) {
       cmd.textContent = ask.label || ask.command || 'commande';
       const row = document.createElement('div');
       row.className = 'wbtn';
+      /* `answer` ECRIT LE VERDICT DANS L'URL (`/api/permission/:id/:verdict`), et le
+         serveur n'accepte que `allow` ou `deny` — passer `true`/`false` postait
+         `/api/permission/<id>/true`, que la route ne reconnait pas. Les deux boutons
+         de la carte etaient donc morts deux fois. */
       const yes = document.createElement('s'); yes.textContent = 'AUTORISER';
-      yes.onclick = (ev) => { ev.stopPropagation(); answer(ask.id, true); };
+      yes.onclick = (ev) => { ev.stopPropagation(); answer(ask.id, 'allow'); };
       const no = document.createElement('s'); no.className = 'no'; no.textContent = 'REFUSER';
-      no.onclick = (ev) => { ev.stopPropagation(); answer(ask.id, false); };
+      no.onclick = (ev) => { ev.stopPropagation(); answer(ask.id, 'deny'); };
       row.append(yes, no);
       el.append(cmd, row);
     }

@@ -480,6 +480,29 @@
   #ia .ev s{text-decoration:none;color:#9fb0c4;overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap}
   #ia .vide{padding:14px 12px;font:10px/1.7 var(--mono);letter-spacing:.5px;color:#3d4753}
+  /* ---------- LA DEMANDE D'AUTORISATION ----------
+     Elle est POSEE ENTRE LE FIL ET LE CHAMP, pas dans le fil : l'agent est gele
+     jusqu'a la reponse, et une demande qu'on peut faire defiler hors de l'ecran est
+     une demande qu'on ne voit pas. Meme ambre que le bandeau de l'app (`.ask`), a la
+     largeur de la colonne : les deux boutons passent donc l'un sous l'autre plutot
+     que cote a cote. */
+  #ia .asks{flex:0 0 auto}
+  #ia .asks:not(:empty){padding:9px 9px 0;border-top:1px solid var(--line)}
+  #ia .ask{background:#2a1c0e;border:1.5px solid #d29922;border-radius:10px;
+    padding:9px 10px;margin-bottom:7px;animation:askpop .18s ease}
+  @keyframes askpop{from{opacity:0;transform:translateY(5px)}}
+  #ia .ask .h{font:700 9.5px/1.3 var(--mono);letter-spacing:.6px;color:#d29922;
+    margin-bottom:6px}
+  #ia .ask code{display:block;background:#0009;border-radius:7px;padding:7px 8px;
+    font:11px/1.45 var(--mono);color:#f0dcda;white-space:pre-wrap;word-break:break-all;
+    max-height:92px;overflow:auto;margin-bottom:8px}
+  #ia .ask .btns{display:flex;gap:6px}
+  #ia .ask .btns b{flex:1;text-align:center;padding:8px 0;border-radius:8px;
+    font:700 10px/1 var(--mono);letter-spacing:.7px;cursor:pointer;
+    -webkit-user-select:none;user-select:none}
+  #ia .ask .btns .yes{background:#d29922;color:#1a1206}
+  #ia .ask .btns .no{background:#2b2136;color:#cbb8e8;border:1px solid #3a2a52}
+  #ia .ask .btns b:active{opacity:.75}
   #ia .bas{flex:0 0 auto;display:flex;gap:7px;padding:9px;border-top:1px solid var(--line)}
   #ia .bas input{flex:1;background:var(--panel2);border:1px solid #22304a;border-radius:10px;
     padding:11px;color:var(--txt);font:12px -apple-system,system-ui;outline:none}
@@ -800,6 +823,9 @@
         </div>
         <div class="pan on" id="panIa">
           <div class="fil" id="iaFil"><div class="vide">DEMANDE QUELQUE CHOSE &mdash;<br>IL TRAVAILLE DANS CE PROJET</div></div>
+          <!-- LES DEMANDES D'AUTORISATION DE *CE* ROBOT. Hors du fil, pour qu'elles ne
+               puissent pas defiler hors de l'ecran : l'agent attend. -->
+          <div class="asks" id="iaAsks"></div>
           <div class="bas">
             <input id="iaQ" placeholder="demande a Claude…" autocapitalize="sentences">
             <button id="iaGo" title="envoyer"></button>
