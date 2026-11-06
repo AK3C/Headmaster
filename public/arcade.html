@@ -971,6 +971,64 @@ function echFerme() {
   $('#rayon').classList.remove('off');
 }
 
+/**
+ * POKESURVIVOR — LA SEULE CARTE DU RAYON QUI N'OUVRE PAS DE CADRE.
+ *
+ * C'est un jeu de quelqu'un d'autre (jptr78, `pokesurvivor.com`), sur le web, et il
+ * REFUSE D'ETRE ENCADRE — pas par accident : la page charge un `js/noframe.js` qui
+ * compare `window.top` a `window.self`, lit `location.ancestorOrigins`, et couvre le
+ * jeu d'un panneau « ce n'est pas le site officiel » des qu'elle se voit dans un cadre.
+ * La liste des origines autorisees y est VIDE. On ne contourne pas : l'auteur demande
+ * que son jeu ne se joue que chez lui, gratuit et sans publicite, et c'est son droit.
+ *
+ * Ce que la carte fait donc, et c'est tout ce qu'elle peut faire honnetement : ouvrir
+ * le vrai site dans un ONGLET A PART. Trois points qui ne se devinent pas :
+ *   — elle le DIT sur son pied et porte un `↗` au lieu du `▶` des autres : une carte
+ *     qui ressemble aux neuf voisines et qui quitte l'app est une carte qui ment ;
+ *   — c'est bien `window.open` et non `window.top.location` : emmener l'onglet entier
+ *     sur un site tiers ferait disparaitre l'app, les agents et la partie en cours ;
+ *   — un ouvre-fenetre refuse (navigateur en mode restreint) ne laisse pas la carte
+ *     muette — on affiche l'adresse, qui reste la seule chose utile a ce moment-la.
+ *
+ * Le rayon n'a rien a nettoyer apres elle : aucun cadre pose, aucun coeur demarre. La
+ * console reste exactement comme on l'a laissee, cartouche en cours comprise.
+ */
+var PSV_URL = 'https://pokesurvivor.com/';
+
+function cartePokeSurvivor() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romPsv';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#ffd84a';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'PokéSurvivor';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'le vrai site · s\'ouvre dans un onglet à part (il refuse le cadre)';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '↗';
+  b.append(vig, nom, go);
+  b.onclick = () => psvOuvre();
+  return b;
+}
+
+/* `noopener` N'EST PAS DANS LES OPTIONS, et c'est volontaire : pose la, la spec impose
+ * a `window.open` de rendre `null` — le test juste en dessous aurait donc TOUJOURS
+ * conclu « bloque » et affiche l'adresse par-dessus un onglet qui venait de s'ouvrir.
+ * On coupe le lien a la main sur la fenetre rendue, ce qui donne les deux : un retour
+ * qu'on peut lire, et aucune prise sur notre page depuis le site tiers. */
+function psvOuvre() {
+  let f = null;
+  try { f = window.open(PSV_URL, '_blank'); } catch (e) { f = null; }
+  if (f) {
+    try { f.opener = null; } catch (e) {}
+    return bulle('PokéSurvivor s\'ouvre dans un onglet', 2400);
+  }
+  bulle('ouvre-le à la main : ' + PSV_URL, 9000);
+}
+
 /* ======================================================================
  *  LA PAGE LANCEE DEPUIS L'ATELIER
  * ======================================================================
@@ -1338,6 +1396,12 @@ function poseSansDump(l, q) {
    * quelqu'un vient de s'asseoir en face. */
   if (!q || 'echecs échecs chess roi dame 1v1 deux joueurs local face a face'.includes(q)) {
     l.appendChild(carteEchecs());
+  }
+  /* POKESURVIVOR EST LE SEUL DU RAYON QUI N'EST PAS DE NOUS, et il ouvre un onglet au
+   * lieu d'un cadre (voir `cartePokeSurvivor`). Il est pose APRES les jeux d'ici : on le
+   * lance en sachant qu'on sort de l'app, ce n'est pas une carte sur laquelle on tombe. */
+  if (!q || 'pokesurvivor poke survivor pokemon survivors vampire survivors site officiel en ligne web'.includes(q)) {
+    l.appendChild(cartePokeSurvivor());
   }
   /* LOCAL PORTS FERME LA LISTE : ce n'est pas un jeu, c'est l'outil qui montre ce qui
    * tourne sur la machine. Il y figure en permanence — il ne depend d'aucun fichier, et

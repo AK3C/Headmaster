@@ -356,6 +356,29 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   `test/vm.js` monte un vrai port muet et verifie les trois regles de la liste,
   `test/arcade.js` couvre le va-et-vient liste → page → liste et le chemin de relais.
 
+- **POKESURVIVOR NE S'ENCADRE PAS, ET CE N'EST PAS UN ACCIDENT** (6 novembre 2026).
+  C'est le premier du rayon qui n'est pas de nous — un jeu de jptr78 sur
+  `pokesurvivor.com` —, et sa carte (`cartePokeSurvivor`, `psvOuvre`) est la seule qui
+  **n'ouvre aucun cadre** : elle ouvre le vrai site dans un **onglet a part**. Les
+  en-tetes ne disent rien (ni `x-frame-options`, ni `frame-ancestors` : c'est du GitHub
+  Pages), donc `/api/link` l'aurait declare encadrable — le refus est **dans la page**.
+  Elle charge un `js/noframe.js` qui compare `window.top` a `window.self`, lit
+  `location.ancestorOrigins`, et couvre le jeu d'un panneau « ce n'est pas le site
+  officiel » (en francais, il est traduit) des qu'elle se voit dans un cadre ; la liste
+  des origines autorisees y est **vide**. On ne contourne pas : l'auteur demande que son
+  jeu ne se joue que chez lui, gratuit et sans publicite. Corollaire a retenir avant de
+  retenter : **des en-tetes permissifs ne veulent pas dire encadrable**, un refus pose
+  en JavaScript ne se lit nulle part cote serveur. Trois points sur la carte :
+  - elle porte un **`↗`** et non le `▶` des autres, et son pied dit qu'elle sort de
+    l'app : une carte qui ressemble a ses neuf voisines et qui quitte l'application est
+    une carte qui ment ;
+  - c'est **`window.open`** et non `window.top.location` — emmener l'onglet entier sur
+    un site tiers ferait disparaitre l'app, les agents et la partie en cours ;
+  - **`noopener` n'est pas dans les options** de `window.open` : pose la, la spec impose
+    un retour `null`, et le test de secours concluait « bloque » a chaque ouverture
+    reussie. Le lien est coupe a la main sur la fenetre rendue (`f.opener = null`), ce
+    qui donne les deux. Un ouvre-fenetre refuse affiche l'adresse plutot que rien.
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux
