@@ -37,8 +37,21 @@ Puis dans `~/.claude/phone_director/charts/`, avec la marque `<image>.png.by` co
 ## AURORA — la palette a trois couleurs (15 novembre 2026)
 
 Demande d'Antoine : « a quoi l'app ressemblerait si on n'utilisait que Black, ice white,
-aurora green », dans le style d'une affiche d'horlogerie (fond noir, rubans d'aurore,
-serif a fort contraste, filets d'un pixel).
+aurora green », dans le style d'une affiche d'horlogerie (serif a fort contraste, filets
+d'un pixel). Puis, apres la premiere serie : **« plus 50 % noir et 50 % blanc, le vert ne
+vient que pour de petites touches »** — c'est l'etat actuel des fichiers.
+
+L'EQUILIBRE EST LE SUJET, pas la teinte. Premiere version : tout noir, la glace servait
+d'encre (9 % de la surface) et le vert faisait les accents — joli, mais c'etait une app
+sombre de plus. Version retenue : **le noir tient les colonnes et les commandes, la glace
+tient la lecture**, moitie-moitie, et le vert ne couvre AUCUNE surface — neuf touches
+comptees sur l'ecran de bureau. Deux consequences a connaitre :
+
+- **Deux verts, pas un.** `#2BE08C` sur le noir (il doit bruler), `#17C972` sur la glace
+  (le premier y passe a 1,6:1 de contraste, illisible). Une couleur qui traverse deux
+  surfaces en vaut toujours deux.
+- **Ce qui etait ambre devient NOIR.** Une demande d'accord sur la page claire est un bloc
+  noir pleine largeur : sans quatrieme teinte, c'est la surface qui crie, pas la couleur.
 
 - `aurora.css` — les trois encres et le fond d'aurore. **Aucune quatrieme teinte** : les
   niveaux de texte sont le meme blanc a 92 / 62 / 34 / 16 %, les bordures ce blanc a 13 %.
@@ -53,8 +66,12 @@ Deux choses apprises ici :
 
 - **Le fond d'aurore doit s'arreter avant la zone de lecture.** Les premiers rubans
   passaient au milieu de l'ecran : le texte y perdait son contraste et la palette devenait
-  un decor. Un voile noir radial (`.aur .vg`) ramene le noir au centre et laisse l'aurore
-  aux bords — c'est lui qui rend la chose utilisable, pas les rubans.
+  un decor. Un voile (`.aur .vg`) les repousse au PIED des colonnes noires — c'est lui qui
+  rend la chose utilisable, pas les rubans.
+- **`#col > *{position:relative}` tue le fond d'aurore**, et sans un mot : la regle a l'ID
+  l'emporte sur `.aur{position:absolute}`, le calque passe en relatif, `inset:0` ne veut
+  plus rien dire et il se replie sur zero. L'aurore etait dans le DOM, invisible, et on
+  cherchait la faute dans les gradients. Ecrire `#col > *:not(.aur)`.
 - **A trois couleurs, un etat ne se dit plus par la teinte.** Erreur, attente et file
   partageaient le rouge, l'ambre et le violet ; ils passent a la forme (point barre, point
   plein blanc, filet pointille). Ce qui se perd vraiment : la couleur par projet, qui

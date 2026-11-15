@@ -1,72 +1,66 @@
 /* ===========================================================================
-   AURORA — la palette a trois couleurs, et rien d'autre.
-   Noir, blanc de glace, vert aurore. Tout le reste (etats, erreurs, niveaux)
-   se dit par l'OPACITE et la FORME, jamais par une quatrieme teinte.
+   AURORA — trois couleurs, et un equilibre : MOITIE NOIR, MOITIE GLACE.
+   Le vert ne vient qu'en touches : un point, un filet, une coche, un bouton.
+   Il n'y a pas de quatrieme teinte — les niveaux sont la meme encre, moins
+   presente, et une bordure est cette encre a 12 %.
    =========================================================================== */
 :root{
-  --noir:#000000;          /* le fond, vraiment noir */
-  --glace:#E6F1EC;         /* ice white : blanc tres legerement froid */
-  --aurore:#2BE08C;        /* aurora green */
-  --aurore-haut:#9DFFD2;   /* la pointe de l'aurore, la ou elle brule */
-  --aurore-bas:#06321F;   /* l aurore eteinte, au ras du noir */
-  /* les niveaux : la MEME encre, moins presente */
-  --g1:rgba(230,241,236,.92);
-  --g2:rgba(230,241,236,.62);
-  --g3:rgba(230,241,236,.34);
-  --g4:rgba(230,241,236,.16);
-  --trait:rgba(230,241,236,.13);   /* hairline */
-  --trait2:rgba(230,241,236,.07);
-  --vert-voile:rgba(43,224,140,.10);
+  --noir:#000000;
+  --glace:#E6F1EC;
+  --aurore:#17C972;        /* aurora green — assombri de 2BE08C pour tenir sur la glace */
+  --aurore-clair:#2BE08C;  /* le meme, sur fond noir, ou il doit briller */
+  --aurore-haut:#9DFFD2;
+  /* l encre claire, sur le noir */
+  --d1:rgba(230,241,236,.95); --d2:rgba(230,241,236,.62);
+  --d3:rgba(230,241,236,.36); --d4:rgba(230,241,236,.17);
+  --dtrait:rgba(230,241,236,.14);
+  /* l encre noire, sur la glace */
+  --l1:rgba(0,0,0,.92); --l2:rgba(0,0,0,.58);
+  --l3:rgba(0,0,0,.34); --l4:rgba(0,0,0,.15);
+  --ltrait:rgba(0,0,0,.13);
   --mono:'PP Fraktion Mono','DejaVu Sans Mono',monospace;
   --sans:'PP Fraktion Sans','Liberation Sans',system-ui,sans-serif;
   --serif:'P052','Nimbus Roman',serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--noir);color:var(--g1);font:13px/1.5 var(--sans);
+body{background:var(--glace);color:var(--l1);font:13px/1.5 var(--sans);
   width:1500px;overflow:hidden;position:relative;display:flex;flex-direction:column}
-/* --- L'AURORE : deux voiles flous, poses derriere tout. C'est la seule
-       "image" de l'interface, et elle ne coute qu'un gradient. --- */
+/* --- les deux surfaces --- */
+.sombre{background:var(--noir);color:var(--d1);position:relative;overflow:hidden}
+.clair{background:var(--glace);color:var(--l1);position:relative;overflow:hidden}
+/* --- L AURORE : elle ne vit que DANS le noir, et jamais sous une ligne de texte.
+       Deux rubans flous au ras d un bord, c est tout ce qu il en reste. --- */
 .aur{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .aur i{position:absolute;display:block}
-/* Un RUBAN d aurore : une ellipse tres allongee, couchee, au coeur brulant et aux
-   bords eteints. Deux rubans croises suffisent — au-dela, le fond devient une soupe
-   verte et le noir, qui est la couleur principale, disparait. */
-.aur .r1{left:-22%;top:-26%;width:116%;height:58%;transform:rotate(-19deg);filter:blur(52px);
-  background:radial-gradient(60% 46% at 42% 50%,rgba(157,255,210,.50),rgba(43,224,140,.30) 38%,
-    rgba(43,224,140,.08) 62%,transparent 78%)}
-.aur .r2{left:-30%;top:4%;width:104%;height:40%;transform:rotate(-9deg);filter:blur(64px);
-  background:radial-gradient(56% 44% at 30% 50%,rgba(43,224,140,.34),rgba(43,224,140,.07) 55%,transparent 75%)}
-.aur .r3{left:-14%;bottom:-30%;width:120%;height:54%;transform:rotate(9deg);filter:blur(60px);
-  background:radial-gradient(58% 44% at 64% 50%,rgba(157,255,210,.34),rgba(43,224,140,.16) 42%,
-    rgba(43,224,140,.05) 66%,transparent 80%)}
-/* le voile noir : c est lui qui RAMENE le noir au centre, la ou on lit */
+.aur .r1{left:-30%;bottom:-34%;width:170%;height:56%;transform:rotate(-11deg);filter:blur(56px);
+  background:radial-gradient(58% 44% at 40% 50%,rgba(43,224,140,.52),rgba(43,224,140,.13) 52%,transparent 74%)}
+.aur .r2{left:-26%;bottom:-18%;width:150%;height:34%;transform:rotate(-5deg);filter:blur(44px);
+  background:radial-gradient(52% 44% at 58% 50%,rgba(157,255,210,.26),transparent 72%)}
 .aur .vg{position:absolute;inset:0;
-  background:radial-gradient(118% 86% at 52% 50%,rgba(0,0,0,.86) 16%,rgba(0,0,0,.62) 46%,rgba(0,0,0,.3) 74%,rgba(0,0,0,0) 100%)}
-/* --- la bande de titre de la maquette (elle n'est pas dans l'app) --- */
-#mq{position:relative;z-index:3;flex:0 0 auto;padding:18px 26px 15px;border-bottom:1px solid var(--trait2)}
-#mq .k{font:10px/1 var(--mono);letter-spacing:3.4px;color:var(--aurore);text-transform:uppercase}
-#mq h1{font:400 27px/1.15 var(--serif);letter-spacing:.4px;margin:9px 0 6px;color:var(--glace)}
-#mq h1 em{font-style:italic;color:var(--aurore-haut)}
-#mq p{font:12.5px/1.55 var(--sans);color:var(--g3);max-width:1120px}
-#mq .tag{float:right;font:9px/1 var(--mono);letter-spacing:2px;color:var(--g3);
-  border:1px solid var(--trait);border-radius:999px;padding:8px 13px;margin-top:2px}
+  background:linear-gradient(180deg,#000 0%,#000 52%,rgba(0,0,0,.84) 72%,rgba(0,0,0,.42) 90%,rgba(0,0,0,.26) 100%)}
 /* --- vocabulaire commun --- */
-.lab{font:9px/1 var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--g3)}
+.lab{font:9px/1 var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--l3)}
+.sombre .lab{color:var(--d3)}
 .lab.v{color:var(--aurore)}
-.ttl{font:400 17px/1.2 var(--serif);letter-spacing:.3px;color:var(--glace)}
-.ttl em{font-style:italic;color:var(--aurore-haut)}
-.hr{height:1px;background:var(--trait)}
-.btn{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--trait);
-  border-radius:999px;padding:9px 15px;font:10px/1 var(--mono);letter-spacing:2.2px;
-  text-transform:uppercase;color:var(--g2);background:transparent}
-.btn.on{border-color:rgba(43,224,140,.55);color:var(--aurore);
-  box-shadow:0 0 22px -8px rgba(43,224,140,.75)}
-.btn.plein{background:var(--aurore);border-color:var(--aurore);color:#001b0f}
+.sombre .lab.v{color:var(--aurore-clair)}
 .ic{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.5;
   stroke-linecap:round;stroke-linejoin:round}
 .ic.s{width:11px;height:11px;stroke-width:1.9}
 .ic.m{width:14px;height:14px;stroke-width:1.7}
-/* --- le cadre de l'app --- */
-#app{position:relative;z-index:2;flex:1;min-height:0;margin:16px 26px 22px;
-  border:1px solid var(--trait);border-radius:14px;overflow:hidden;background:rgba(0,0,0,.42);
-  backdrop-filter:blur(2px);display:grid}
+.btn{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--ltrait);
+  border-radius:999px;padding:9px 15px;font:10px/1 var(--mono);letter-spacing:2.2px;
+  text-transform:uppercase;color:var(--l2);background:transparent}
+.sombre .btn{border-color:var(--dtrait);color:var(--d2)}
+.btn.plein{background:var(--aurore);border-color:var(--aurore);color:#fff}
+.btn.on{border-color:var(--aurore);color:var(--aurore)}
+/* --- la bande de titre de la maquette (elle n est pas dans l app) --- */
+#mq{flex:0 0 auto;position:relative;z-index:3;padding:20px 26px 17px;
+  border-bottom:1px solid var(--ltrait);background:var(--glace)}
+#mq .k{font:10px/1 var(--mono);letter-spacing:3.4px;color:var(--aurore);text-transform:uppercase}
+#mq h1{font:400 28px/1.15 var(--serif);letter-spacing:.2px;margin:10px 0 7px;color:#000}
+#mq h1 em{font-style:italic;color:var(--aurore)}
+#mq p{font:12.5px/1.55 var(--sans);color:var(--l2);max-width:1120px}
+#mq .tag{float:right;font:9px/1 var(--mono);letter-spacing:2px;color:var(--l3);
+  border:1px solid var(--ltrait);border-radius:999px;padding:8px 13px;margin-top:2px}
+/* --- le cadre de l app : il remplit ce qui reste --- */
+#app{flex:1;min-height:0;position:relative;z-index:2;display:grid;overflow:hidden}

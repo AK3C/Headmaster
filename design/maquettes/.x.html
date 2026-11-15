@@ -2,162 +2,182 @@
 <title>AURORA — le système</title>
 <link rel="stylesheet" href="aurora.css">
 <style>
-body{height:850px}
-#app{background:rgba(0,0,0,.38);grid-template-columns:1fr 1fr 1fr;gap:0}
-.pan{padding:24px 26px;min-width:0;display:flex;flex-direction:column;gap:20px}
-.pan + .pan{border-left:1px solid var(--trait)}
-.pan > .hd{display:flex;align-items:baseline;justify-content:space-between}
-/* --- les trois encres --- */
-.encre{border:1px solid var(--trait);border-radius:12px;overflow:hidden;display:flex}
-.encre .sw{width:94px;flex:0 0 auto;border-right:1px solid var(--trait)}
-.encre .tx{padding:13px 14px;flex:1;min-width:0}
-.encre .tx b{display:block;font:400 18px/1 var(--serif);font-weight:400;color:var(--glace)}
-.encre .tx .hex{font:10px/1 var(--mono);letter-spacing:2px;color:var(--g3);margin-top:7px;display:block}
-.encre .tx p{font:11px/1.5 var(--sans);color:var(--g3);margin-top:9px}
-.sw.noir{background:#000}
-.sw.glace{background:var(--glace)}
-.sw.vert{background:var(--aurore);box-shadow:inset 0 0 40px -6px rgba(157,255,210,.9)}
-/* la part de chaque encre a l ecran */
-.part{display:flex;height:9px;border-radius:999px;overflow:hidden;border:1px solid var(--trait)}
+body{height:880px}
+#app{grid-template-columns:1fr 1fr}
+.moitie{display:flex;flex-direction:column;min-height:0}
+.moitie > *{position:relative;z-index:2}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+.pan{padding:22px 24px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.pan + .pan{border-left:1px solid var(--ltrait)}
+.hd{display:flex;align-items:baseline;justify-content:space-between}
+/* ============ MOITIE NOIRE ============ */
+#noir{padding:24px 26px}
+#noir .tt{font:400 26px/1.15 var(--serif);color:var(--glace);margin:12px 0 6px}
+#noir .tt em{font-style:italic;color:var(--aurore-clair)}
+#noir p.i{font:12.5px/1.6 var(--sans);color:var(--d2);max-width:560px}
+.encres{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.encre{display:flex;align-items:stretch;gap:16px;border-top:1px solid var(--dtrait);padding-top:12px}
+.encre .sw{width:104px;height:74px;flex:0 0 auto;border-radius:8px}
+.encre .sw.noir{background:#000;border:1px solid var(--dtrait)}
+.encre .sw.glace{background:var(--glace)}
+.encre .sw.vert{background:var(--aurore-clair)}
+.encre .tx b{display:block;font:400 19px/1 var(--serif);font-weight:400;color:var(--glace)}
+.encre .tx .hex{display:block;font:10px/1 var(--mono);letter-spacing:2px;color:var(--d3);margin:8px 0 9px}
+.encre .tx p{font:11.5px/1.55 var(--sans);color:var(--d2);max-width:420px}
+/* la part de chaque encre */
+.part{display:flex;height:28px;border-radius:6px;overflow:hidden;border:1px solid var(--dtrait)}
 .part i{display:block}
-.part .n{background:#000;flex:0 0 88%;border-right:1px solid var(--trait)}
-.part .b{background:var(--glace);flex:0 0 9%}
-.part .v{background:var(--aurore);flex:1}
-.leg3{display:flex;gap:16px}
-.leg3 span{display:flex;align-items:center;gap:7px;font:8px/1 var(--mono);letter-spacing:1.8px;
-  color:var(--g3);text-transform:uppercase}
-.leg3 i{width:7px;height:7px;border-radius:50%;display:block;border:1px solid var(--trait)}
-/* --- la table de bascule --- */
-.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--trait2)}
+.part .n{background:#000;flex:0 0 48%;border-right:1px solid var(--dtrait)}
+.part .b{background:var(--glace);flex:1}
+.part .v{background:var(--aurore-clair);flex:0 0 4%}
+.leg3{display:flex;gap:20px}
+.leg3 span{display:flex;align-items:center;gap:8px;font:9px/1 var(--mono);letter-spacing:2px;
+  color:var(--d3);text-transform:uppercase}
+.leg3 i{width:8px;height:8px;border-radius:50%;display:block;border:1px solid var(--dtrait)}
+.regle{margin-top:auto;border-top:1px solid var(--dtrait);padding-top:16px}
+.regle b{display:block;font:400 17px/1.3 var(--serif);font-weight:400;color:var(--aurore-clair);margin-bottom:9px}
+.regle p{font:12px/1.65 var(--sans);color:var(--d2);max-width:560px}
+.regle p + p{margin-top:9px;color:var(--d3)}
+/* ============ MOITIE CLAIRE ============ */
+.row{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid rgba(0,0,0,.08)}
 .row:first-of-type{border-top:0}
-.row .av{display:flex;align-items:center;gap:9px;width:134px;flex:0 0 auto}
+.row .av{display:flex;align-items:center;gap:9px;width:126px;flex:0 0 auto}
 .row .av i{width:11px;height:11px;border-radius:3px;display:block;flex:0 0 auto}
-.row .av s{text-decoration:none;font:9px/1 var(--mono);letter-spacing:1.2px;color:var(--g3)}
-.row .fl{color:var(--g4);font-size:11px}
-.row .ap{font:10px/1.4 var(--mono);letter-spacing:.6px;color:var(--g1);flex:1}
+.row .av s{text-decoration:none;font:9px/1.2 var(--mono);letter-spacing:1.1px;color:var(--l2)}
+.row .fl{color:var(--l3);font-size:11px}
+.row .ap{font:10px/1.4 var(--mono);letter-spacing:.5px;color:var(--l1);flex:1}
 .row .ap em{font-style:normal;color:var(--aurore)}
-/* --- les etats, sans teinte --- */
-.etats{display:flex;flex-direction:column;gap:11px;margin-bottom:auto}
-.et{display:flex;align-items:center;gap:13px}
-.et .m{width:26px;flex:0 0 auto;display:grid;place-items:center}
-.et .m i{width:9px;height:9px;border-radius:50%;display:block;border:1px solid var(--g3)}
-.et.busy .m i{background:var(--aurore);border-color:var(--aurore);box-shadow:0 0 12px rgba(43,224,140,.9)}
-.et.ask .m i{background:var(--glace);border-color:var(--glace);box-shadow:0 0 12px rgba(230,241,236,.55)}
-.et.bad .m i{border-color:var(--g2);
-  background:linear-gradient(45deg,transparent 42%,var(--g1) 42%,var(--g1) 58%,transparent 58%)}
-.et.file .m{border-left:1px dashed var(--g4);height:18px}
+.etats{display:flex;flex-direction:column;gap:10px}
+.et{display:flex;align-items:center;gap:12px}
+.et .m{width:24px;flex:0 0 auto;display:grid;place-items:center}
+.et .m i{width:9px;height:9px;border-radius:50%;display:block;border:1px solid var(--l3)}
+.et.busy .m i{background:var(--aurore);border-color:var(--aurore)}
+.et.ask .m i{background:#000;border-color:#000}
+.et.bad .m i{border-color:var(--l2);
+  background:linear-gradient(45deg,transparent 42%,#000 42%,#000 58%,transparent 58%)}
+.et.file .m{border-left:1px dashed var(--l4);height:18px}
 .et.file .m i{display:none}
 .et.stop .m i{border-style:dotted;opacity:.5}
-.et b{font:400 14px/1 var(--serif);font-weight:400;color:var(--g1);width:112px;flex:0 0 auto}
-.et s{text-decoration:none;font:10px/1.4 var(--sans);color:var(--g3)}
-/* --- typo --- */
-.typ{display:flex;flex-direction:column;gap:14px}
-.typ .l{display:flex;align-items:baseline;gap:14px;border-top:1px solid var(--trait2);padding-top:13px}
+.et b{font:400 14px/1 var(--serif);font-weight:400;color:#000;width:106px;flex:0 0 auto}
+.et s{text-decoration:none;font:10px/1.4 var(--sans);color:var(--l2)}
+.typ{display:flex;flex-direction:column;gap:12px}
+.typ .l{display:flex;align-items:baseline;gap:13px;border-top:1px solid rgba(0,0,0,.08);padding-top:11px}
 .typ .l:first-child{border-top:0;padding-top:0}
-.typ .l .n{font:8px/1.3 var(--mono);letter-spacing:1.6px;color:var(--g4);width:92px;flex:0 0 auto;
+.typ .l .n{font:8px/1.3 var(--mono);letter-spacing:1.6px;color:var(--l3);width:84px;flex:0 0 auto;
   text-transform:uppercase}
-.d1{font:400 30px/1 var(--serif);color:var(--glace)}
-.d1 em{font-style:italic;color:var(--aurore-haut)}
-.d2{font:400 17px/1 var(--serif);color:var(--g1)}
-.b1{font:13px/1.5 var(--sans);color:var(--g1)}
-.m1{font:11px/1 var(--mono);letter-spacing:.6px;color:var(--g2)}
+.d1{font:400 27px/1 var(--serif);color:#000}
+.d1 em{font-style:italic;color:var(--aurore)}
+.d2{font:400 16px/1 var(--serif);color:#000}
+.b1{font:13px/1.5 var(--sans);color:var(--l1)}
+.m1{font:11px/1 var(--mono);letter-spacing:.6px;color:var(--l2)}
 .l1{font:9px/1 var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--aurore)}
-/* --- boutons --- */
 .btns{display:flex;flex-wrap:wrap;gap:9px}
-/* --- la regle --- */
-.regle{margin-top:auto;border:1px solid rgba(43,224,140,.35);border-radius:12px;padding:14px 15px;
-  background:linear-gradient(135deg,rgba(43,224,140,.1),transparent 72%)}
-.regle b{display:block;font:400 15px/1.3 var(--serif);font-weight:400;color:var(--aurore-haut);margin-bottom:8px}
-.regle p{font:11.5px/1.6 var(--sans);color:var(--g2)}
-.mini{font:10px/1.6 var(--sans);color:var(--g3)}
+.compte{margin-top:auto;border-top:1px solid var(--ltrait);padding-top:14px}
+.compte b{display:block;font:400 16px/1.3 var(--serif);font-weight:400;color:#000;margin-bottom:8px}
+.compte p{font:11.5px/1.6 var(--sans);color:var(--l2)}
+.compte .t{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
+.compte .t s{text-decoration:none;font:8px/1 var(--mono);letter-spacing:1.6px;text-transform:uppercase;
+  border:1px solid var(--ltrait);border-radius:999px;padding:7px 10px;color:var(--l2)}
+.compte .t s.v{border-color:var(--aurore);color:var(--aurore)}
 </style>
-<div class="aur"><i class="r1"></i><i class="r2"></i><i class="r3"></i><div class="vg"></div></div>
 
 <div id="mq">
   <span class="tag">3 / 3 &nbsp;&middot;&nbsp; LE SYSTÈME</span>
-  <div class="k">Maquette &middot; palette à trois couleurs</div>
-  <h1>Trois encres, <em>et ce qu’elles remplacent</em></h1>
-  <p>L’app en compte aujourd’hui sept (bleu d’accent, violet des consignes, rouge sombre des réponses,
-     rouge vif des erreurs, vert des réussites, ambre de l’attente, gris des bordures). Voici à quoi
-     chacune devient, et comment un état se dit quand il ne reste plus de teinte pour le dire.</p>
+  <div class="k">Maquette &middot; moitié noir, moitié glace</div>
+  <h1>Deux surfaces, <em>et neuf touches de vert</em></h1>
+  <p>Le noir et la glace se partagent l’écran à parts égales : l’un porte les colonnes et les
+     commandes, l’autre la lecture. Le vert n’est jamais une surface &mdash; on peut le compter.
+     Voici ce que deviennent les sept couleurs d’aujourd’hui, et comment un état se dit quand il
+     ne reste plus de teinte pour le dire.</p>
 </div>
 
 <div id="app">
-  <section class="pan">
-    <div class="hd"><span class="lab v">Les trois encres</span><span class="lab">#000 · #E6F1EC · #2BE08C</span></div>
-    <div class="encre"><div class="sw noir"></div><div class="tx"><b>Noir</b>
-      <span class="hex">#000000</span>
-      <p>Le fond, et 88&nbsp;% de l’écran. Vrai noir : sur l’OLED du téléphone, les pixels sont éteints.</p></div></div>
-    <div class="encre"><div class="sw glace"></div><div class="tx"><b>Blanc de glace</b>
-      <span class="hex">#E6F1EC</span>
-      <p>Toute l’écriture, à quatre niveaux d’opacité (92 / 62 / 34 / 16&nbsp;%). Les bordures sont
-         ce blanc à 13&nbsp;%, jamais un gris à part.</p></div></div>
-    <div class="encre"><div class="sw vert"></div><div class="tx"><b>Vert aurore</b>
-      <span class="hex">#2BE08C</span>
-      <p>Une seule chose à la fois : l’agent ouvert, le tour qui avance, le bouton qui envoie.
-         Deux verts à l’écran et aucun ne se voit.</p></div></div>
+  <!-- ============ la moitié noire ============ -->
+  <section id="noir" class="sombre moitie">
+    <div class="aur"><i class="r1"></i><i class="r2"></i><div class="vg"></div></div>
+    <div class="hd"><span class="lab v">Les trois encres</span><span class="lab">48 / 48 / 4</span></div>
+    <div class="encres">
+      <div class="encre"><div class="sw noir"></div><div class="tx"><b>Noir</b>
+        <span class="hex">#000000</span>
+        <p>Les colonnes, les commandes, le champ du bas, les bandeaux. Vrai noir : sur l’OLED du
+           téléphone, ces pixels sont éteints.</p></div></div>
+      <div class="encre"><div class="sw glace"></div><div class="tx"><b>Blanc de glace</b>
+        <span class="hex">#E6F1EC</span>
+        <p>La lecture : la conversation, les pages, les graphes. L’encre y est noire, à quatre
+           niveaux (92 / 58 / 34 / 15 %) &mdash; jamais un gris à part.</p></div></div>
+      <div class="encre"><div class="sw vert"></div><div class="tx"><b>Vert aurore</b>
+        <span class="hex">#2BE08C &middot; #17C972 sur la glace</span>
+        <p>Un point, un filet, une coche, une barre, un bouton. Jamais un fond. Deux teintes du
+           même vert : le clair brûle sur le noir, le sombre tient le contraste sur la glace.</p></div></div>
+    </div>
     <div class="part"><i class="n"></i><i class="b"></i><i class="v"></i></div>
-    <div class="leg3"><span><i style="background:#000"></i>noir 88 %</span>
-      <span><i style="background:#E6F1EC;border-color:#E6F1EC"></i>glace 9 %</span>
-      <span><i style="background:#2BE08C;border-color:#2BE08C"></i>aurore 3 %</span></div>
-    <div class="regle"><b>L’aurore est une dépense, pas une décoration.</b>
-      <p>Elle n’apparaît que là où le regard doit aller. Un écran qui en porte trois taches
-         n’en porte plus aucune &mdash; c’est la règle qui fait tenir une palette à trois couleurs.</p></div>
+    <div class="leg3"><span><i style="background:#000"></i>noir 48 %</span>
+      <span><i style="background:#E6F1EC;border-color:#E6F1EC"></i>glace 48 %</span>
+      <span><i style="background:#2BE08C;border-color:#2BE08C"></i>aurore 4 %</span></div>
+    <div class="regle"><b>Le vert est une dépense, pas une décoration.</b>
+      <p>Il ne se pose que là où le regard doit aller : l’agent ouvert, le tour qui avance, la coche
+         d’un outil qui a réussi, le bouton qui envoie. Un écran qui en porte dix n’en porte plus aucun.</p>
+      <p>L’aurore du fond, elle, ne vit qu’au pied des colonnes noires &mdash; deux rubans flous,
+         une vingtaine de lignes de CSS, aucune image. Elle ne passe jamais sous une ligne de texte.</p></div>
   </section>
 
-  <section class="pan">
-    <div class="hd"><span class="lab v">Ce que chaque couleur devient</span><span class="lab">7 &rarr; 3</span></div>
-    <div>
-      <div class="row"><span class="av"><i style="background:#4f8be3"></i><s>accent bleu</s></span>
-        <span class="fl">&rarr;</span><span class="ap"><em>aurore</em> &mdash; agent ouvert, onglet actif, lien</span></div>
-      <div class="row"><span class="av"><i style="background:#c77dff"></i><s>violet · consigne</s></span>
-        <span class="fl">&rarr;</span><span class="ap">filet <b style="font-weight:400">blanc de glace</b> à gauche + sérif</span></div>
-      <div class="row"><span class="av"><i style="background:#c0433a"></i><s>rouge · réponse</s></span>
-        <span class="fl">&rarr;</span><span class="ap">filet <em>aurore</em> + voile vert à 7 %</span></div>
-      <div class="row"><span class="av"><i style="background:#f85149"></i><s>rouge vif · erreur</s></span>
-        <span class="fl">&rarr;</span><span class="ap">glace + la FORME : point barré, croix, rature</span></div>
-      <div class="row"><span class="av"><i style="background:#91cd6b"></i><s>vert · réussite</s></span>
-        <span class="fl">&rarr;</span><span class="ap"><em>aurore</em> &mdash; la coche en bout de ligne</span></div>
-      <div class="row"><span class="av"><i style="background:#d29922"></i><s>ambre · attente</s></span>
-        <span class="fl">&rarr;</span><span class="ap">point PLEIN blanc + cadre blanc pleine largeur</span></div>
-      <div class="row"><span class="av"><i style="background:#1a2436"></i><s>gris · bordures</s></span>
-        <span class="fl">&rarr;</span><span class="ap">glace à 13 % &mdash; un seul filet, partout</span></div>
-    </div>
-    <div class="hd"><span class="lab v">Les états, sans teinte</span><span class="lab">forme</span></div>
-    <div class="etats">
-      <div class="et busy"><span class="m"><i></i></span><b>au travail</b><s>point plein, et il bat</s></div>
-      <div class="et"><span class="m"><i></i></span><b>disponible</b><s>point creux</s></div>
-      <div class="et ask"><span class="m"><i></i></span><b>attend un accord</b><s>point plein BLANC &mdash; une question, pas un succès</s></div>
-      <div class="et bad"><span class="m"><i></i></span><b>erreur</b><s>point barré &mdash; il n’y a plus de rouge à dépenser</s></div>
-      <div class="et file"><span class="m"></span><b>en file</b><s>filet pointillé, en pied de conversation</s></div>
-      <div class="et stop"><span class="m"><i></i></span><b>arrêté</b><s>point en pointillé, carte à 42 %</s></div>
-    </div>
-  </section>
+  <!-- ============ la moitié claire ============ -->
+  <section class="clair moitie">
+    <div class="cols">
+      <div class="pan">
+        <div class="hd"><span class="lab v">Ce que chaque couleur devient</span><span class="lab">7 &rarr; 3</span></div>
+        <div>
+          <div class="row"><span class="av"><i style="background:#4f8be3"></i><s>accent bleu</s></span>
+            <span class="fl">&rarr;</span><span class="ap"><em>vert</em> &mdash; agent ouvert, onglet actif</span></div>
+          <div class="row"><span class="av"><i style="background:#c77dff"></i><s>violet · consigne</s></span>
+            <span class="fl">&rarr;</span><span class="ap">filet NOIR + sérif, sur la glace</span></div>
+          <div class="row"><span class="av"><i style="background:#c0433a"></i><s>rouge · réponse</s></span>
+            <span class="fl">&rarr;</span><span class="ap">filet <em>vert</em>, 2 px</span></div>
+          <div class="row"><span class="av"><i style="background:#f85149"></i><s>rouge vif · erreur</s></span>
+            <span class="fl">&rarr;</span><span class="ap">la FORME : point barré, croix, rature</span></div>
+          <div class="row"><span class="av"><i style="background:#91cd6b"></i><s>vert · réussite</s></span>
+            <span class="fl">&rarr;</span><span class="ap"><em>vert</em> &mdash; la coche en bout de ligne</span></div>
+          <div class="row"><span class="av"><i style="background:#d29922"></i><s>ambre · attente</s></span>
+            <span class="fl">&rarr;</span><span class="ap">bloc NOIR pleine largeur dans la page claire</span></div>
+          <div class="row"><span class="av"><i style="background:#1a2436"></i><s>gris · bordures</s></span>
+            <span class="fl">&rarr;</span><span class="ap">l’encre de la surface à 13 %</span></div>
+        </div>
+        <div class="hd"><span class="lab v">Les états, sans teinte</span><span class="lab">forme</span></div>
+        <div class="etats">
+          <div class="et busy"><span class="m"><i></i></span><b>au travail</b><s>point plein vert, et il bat</s></div>
+          <div class="et"><span class="m"><i></i></span><b>disponible</b><s>point creux</s></div>
+          <div class="et ask"><span class="m"><i></i></span><b>attend un accord</b><s>point plein NOIR</s></div>
+          <div class="et bad"><span class="m"><i></i></span><b>erreur</b><s>point barré &mdash; plus de rouge à dépenser</s></div>
+          <div class="et file"><span class="m"></span><b>en file</b><s>filet pointillé</s></div>
+          <div class="et stop"><span class="m"><i></i></span><b>arrêté</b><s>point en pointillé, carte à 40 %</s></div>
+        </div>
+      </div>
 
-  <section class="pan">
-    <div class="hd"><span class="lab v">La typographie</span><span class="lab">2 familles</span></div>
-    <div class="typ">
-      <div class="l"><span class="n">titre<br>sérif</span><span class="d1">Lucario <em>travaille</em></span></div>
-      <div class="l"><span class="n">nom d’agent<br>consigne</span><span class="d2">Trouve-moi une selle confort</span></div>
-      <div class="l"><span class="n">texte<br>sans</span><span class="b1">Quatre selles tiennent le délai, une seule est en gel.</span></div>
-      <div class="l"><span class="n">chemins<br>mono</span><span class="m1">docs / moto-spots.md · 214 lignes</span></div>
-      <div class="l"><span class="n">étiquette<br>mono espacé</span><span class="l1">attend ton accord</span></div>
+      <div class="pan">
+        <div class="hd"><span class="lab v">La typographie</span><span class="lab">2 familles</span></div>
+        <div class="typ">
+          <div class="l"><span class="n">titre<br>sérif</span><span class="d1">Lucario <em>travaille</em></span></div>
+          <div class="l"><span class="n">consigne</span><span class="d2">Trouve-moi une selle confort</span></div>
+          <div class="l"><span class="n">texte<br>sans</span><span class="b1">Quatre selles tiennent le délai, une seule est en gel.</span></div>
+          <div class="l"><span class="n">chemins<br>mono</span><span class="m1">docs / moto-spots.md · 214 lignes</span></div>
+          <div class="l"><span class="n">étiquette</span><span class="l1">attend ton accord</span></div>
+        </div>
+        <div class="hd"><span class="lab v">Les boutons</span><span class="lab">3 poids</span></div>
+        <div class="btns">
+          <span class="btn plein">envoyer <svg class="ic s" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+          <span class="btn on">autoriser</span>
+          <span class="btn">refuser</span>
+          <span class="btn">nouvel agent</span>
+        </div>
+        <div class="compte"><b>Les neuf touches de l’écran 1.</b>
+          <p>Tout le vert de l’écran de bureau, compté une à une. Au-delà, on ne les voit plus :
+             c’est la règle qui tient la palette.</p>
+          <div class="t"><s class="v">point de l’agent ouvert</s><s class="v">son temps</s>
+            <s class="v">pastille du projet</s><s class="v">onglet navigateur</s>
+            <s class="v">filet de la réponse</s><s class="v">barre d’avancement</s>
+            <s class="v">3 coches d’outil</s><s class="v">barre du graphe</s>
+            <s class="v">bouton envoyer</s></div></div>
+      </div>
     </div>
-    <div class="hd"><span class="lab v">Les boutons</span><span class="lab">3 poids</span></div>
-    <div class="btns">
-      <span class="btn plein">envoyer <svg class="ic s" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
-      <span class="btn on">autoriser</span>
-      <span class="btn">refuser</span>
-      <span class="btn">nouvel agent</span>
-      <span class="btn on"><svg class="ic s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.6 2.5 12.4 0 16M12 4c-2.5 2.6-2.5 12.4 0 16"/></svg> pages</span>
-    </div>
-    <div class="hd"><span class="lab v">L’aurore elle-même</span><span class="lab">fond</span></div>
-    <p class="mini">Deux rubans flous croisés, un voile noir par-dessus : aucune image, aucun fichier, une
-       trentaine de lignes de CSS. Il vit DERRIÈRE l’app et ne touche jamais la zone où l’on lit
-       &mdash; le centre reste noir, sinon le texte perd son contraste et la palette devient un décor.</p>
-    <div class="regle"><b>Ce qui se perd, honnêtement.</b>
-      <p>Le point de couleur qui identifie un projet d’un coup d’œil : à trois couleurs, deux projets
-         ne peuvent plus se distinguer par la teinte. Ils se distinguent par le nombre de points
-         pleins de leur vignette &mdash; c’est moins immédiat, et c’est le prix de la règle.</p></div>
   </section>
 </div>

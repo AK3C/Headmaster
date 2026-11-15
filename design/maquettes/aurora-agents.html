@@ -1,174 +1,140 @@
 <!doctype html><meta charset="utf8">
-<title>AURORA — l’ecran agents</title>
+<title>AURORA — l’écran agents</title>
 <link rel="stylesheet" href="aurora.css">
 <style>
 body{height:940px}
-#app{grid-template-columns:238px 1fr 392px;grid-template-rows:auto 1fr}
-/* --- bandeau de fenetre --- */
-#bar{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:11px 16px;
-  border-bottom:1px solid var(--trait)}
-#bar .feux{display:flex;gap:7px}
-#bar .feux i{width:9px;height:9px;border-radius:50%;border:1px solid var(--trait);display:block}
-#bar .feux i:first-child{background:var(--aurore);border-color:var(--aurore);
-  box-shadow:0 0 12px -2px rgba(43,224,140,.9)}
-#bar .nom{font:400 13px/1 var(--serif);letter-spacing:5.5px;color:var(--glace);text-transform:uppercase}
-#bar .grow{flex:1}
-/* --- colonne des agents --- */
-#col{border-right:1px solid var(--trait);display:flex;flex-direction:column;min-height:0}
-#col .hd{padding:16px 16px 12px;display:flex;align-items:center;justify-content:space-between}
-#col .list{flex:1;padding:0 10px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
-.ag{padding:11px 12px;border-radius:10px;border:1px solid transparent;
-  display:flex;flex-direction:column;gap:6px;position:relative}
-.ag .l1{display:flex;align-items:center;gap:8px}
-.ag .pt{width:6px;height:6px;border-radius:50%;flex:0 0 auto;
-  border:1px solid var(--g3)}
-.ag b{font:400 14px/1 var(--serif);letter-spacing:.3px;color:var(--g1);font-weight:400}
-.ag .tm{margin-left:auto;font:9px/1 var(--mono);letter-spacing:1.4px;color:var(--g4)}
-.ag .sm{font:10px/1.35 var(--sans);color:var(--g3);padding-left:14px;letter-spacing:.2px}
-/* l agent OUVERT : la seule tache de vert pleine de la colonne */
-.ag.on{border-color:rgba(43,224,140,.42);background:
-   linear-gradient(90deg,rgba(43,224,140,.14),rgba(43,224,140,.02));
-   box-shadow:0 0 28px -14px rgba(43,224,140,.9)}
-.ag.on b{color:var(--aurore-haut)}
-.ag.on .pt{background:var(--aurore);border-color:var(--aurore);
-  box-shadow:0 0 10px 0 rgba(43,224,140,.85)}
-.ag.on .tm{color:var(--aurore)}
-/* au travail : le point est plein, et il BAT (ici, son halo) */
-.ag.busy .pt{background:var(--aurore);border-color:var(--aurore)}
-/* attend un accord : point PLEIN BLANC — une forme, pas une couleur */
-.ag.ask .pt{background:var(--glace);border-color:var(--glace);
-  box-shadow:0 0 10px 0 rgba(230,241,236,.6)}
-.ag.ask .sm{color:var(--g2)}
-/* en erreur : le point est BARRE. Pas de rouge : il n existe pas ici. */
-.ag.bad .pt{border-color:var(--g2);background:
-  linear-gradient(45deg,transparent 42%,var(--g1) 42%,var(--g1) 58%,transparent 58%)}
-.ag.cold{opacity:.42}
-#col .ft{border-top:1px solid var(--trait);padding:12px 14px;display:flex;flex-direction:column;gap:9px}
-#col .ft s{text-decoration:none;display:flex;align-items:center;gap:9px;
-  font:10px/1 var(--mono);letter-spacing:2.2px;text-transform:uppercase;color:var(--g3)}
-/* --- conversation --- */
-#mid{display:flex;flex-direction:column;min-height:0;position:relative}
-#top{display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px solid var(--trait)}
-.ws{display:flex;align-items:center;gap:9px;border:1px solid var(--trait);border-radius:999px;
-  padding:8px 14px}
-.ws .cn{width:6px;height:6px;border-radius:50%;background:var(--aurore);
-  box-shadow:0 0 9px 0 rgba(43,224,140,.9)}
-.ws em{font-style:normal;font:10px/1 var(--mono);letter-spacing:2.4px;text-transform:uppercase;color:var(--g1)}
-.ws .chev{font-size:9px;color:var(--g3)}
+#app{grid-template-columns:268px 1fr 404px}
+/* ============ LA COLONNE DES AGENTS — NOIR ============ */
+#col{display:flex;flex-direction:column;min-height:0}
+#col > *:not(.aur){position:relative;z-index:2}
+#col .hd{padding:20px 18px 14px;display:flex;align-items:center;justify-content:space-between}
+#col .marque{font:400 13px/1 var(--serif);letter-spacing:5.5px;text-transform:uppercase;color:var(--glace)}
+#col .list{flex:1;padding:4px 10px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.ag{padding:12px 13px;border-radius:10px;border:1px solid transparent;
+  display:flex;flex-direction:column;gap:6px}
+.ag .l1{display:flex;align-items:center;gap:9px}
+.ag .pt{width:6px;height:6px;border-radius:50%;flex:0 0 auto;border:1px solid var(--d3)}
+.ag b{font:400 15px/1 var(--serif);font-weight:400;color:var(--d1)}
+.ag .tm{margin-left:auto;font:9px/1 var(--mono);letter-spacing:1.4px;color:var(--d4)}
+.ag .sm{font:10px/1.35 var(--sans);color:var(--d3);padding-left:15px}
+/* l agent ouvert : la touche de vert de cette colonne, et la seule */
+.ag.on{border-color:rgba(43,224,140,.45);background:rgba(43,224,140,.08)}
+.ag.on b{color:var(--glace)}
+.ag.on .pt{background:var(--aurore-clair);border-color:var(--aurore-clair);
+  box-shadow:0 0 10px rgba(43,224,140,.9)}
+.ag.on .tm{color:var(--aurore-clair)}
+.ag.busy .pt{background:var(--aurore-clair);border-color:var(--aurore-clair)}
+.ag.ask .pt{background:var(--glace);border-color:var(--glace)}
+.ag.bad .pt{border-color:var(--d2);
+  background:linear-gradient(45deg,transparent 42%,var(--d1) 42%,var(--d1) 58%,transparent 58%)}
+.ag.cold{opacity:.4}
+#col .ft{border-top:1px solid var(--dtrait);padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+#col .ft s{text-decoration:none;display:flex;align-items:center;gap:10px;
+  font:10px/1 var(--mono);letter-spacing:2.2px;text-transform:uppercase;color:var(--d3)}
+/* ============ LA CONVERSATION — GLACE ============ */
+#mid{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--ltrait)}
+#top{display:flex;align-items:center;gap:13px;padding:15px 22px;border-bottom:1px solid var(--ltrait)}
+.ws{display:flex;align-items:center;gap:9px;border:1px solid var(--ltrait);border-radius:999px;padding:8px 14px}
+.ws .cn{width:6px;height:6px;border-radius:50%;background:var(--aurore)}
+.ws em{font-style:normal;font:10px/1 var(--mono);letter-spacing:2.4px;text-transform:uppercase;color:var(--l1)}
+.ws .chev{font-size:9px;color:var(--l3)}
 #top .grow{flex:1}
-#top .tools{display:flex;gap:4px}
+#top .tools{display:flex;gap:3px}
 #top .tools button{width:33px;height:33px;border-radius:50%;border:1px solid transparent;
-  background:transparent;color:var(--g3);display:grid;place-items:center}
-#top .tools button.on{border-color:rgba(43,224,140,.45);color:var(--aurore)}
-/* le fil */
-#feed{flex:1;padding:20px 24px 8px;display:flex;flex-direction:column;gap:13px;overflow:hidden}
-.ev{max-width:760px}
-.who{display:flex;align-items:center;gap:9px;margin-bottom:6px}
+  background:transparent;color:var(--l3);display:grid;place-items:center}
+#top .tools button.on{border-color:var(--aurore);color:var(--aurore)}
+#feed{flex:1;padding:22px 26px 10px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.who{display:flex;align-items:center;gap:10px;margin-bottom:7px}
 .who b{font:9px/1 var(--mono);letter-spacing:2.6px;text-transform:uppercase;font-weight:400}
-.who .prog{flex:1;height:1px;background:var(--trait);max-width:210px}
-.who .prog i{display:block;height:100%;background:var(--aurore);
-  box-shadow:0 0 8px 0 rgba(43,224,140,.9)}
-/* MOI : l encre de glace, un filet a gauche */
-.moi{border-left:1px solid var(--glace);padding:3px 0 3px 15px}
-.moi .who b{color:var(--glace)}
-.moi p{font:400 15px/1.45 var(--serif);color:var(--glace);letter-spacing:.2px}
-/* LUI : le filet est l aurore */
-.lui{border-left:1px solid var(--aurore);padding:3px 0 3px 15px;
-  background:linear-gradient(90deg,rgba(43,224,140,.07),transparent 62%)}
+/* MOI : filet noir plein */
+.moi{border-left:2px solid #000;padding:2px 0 2px 16px}
+.moi .who b{color:#000}
+.moi p{font:400 16px/1.45 var(--serif);color:#000}
+/* LUI : filet vert — la touche */
+.lui{border-left:2px solid var(--aurore);padding:2px 0 2px 16px}
 .lui .who b{color:var(--aurore)}
-.lui p{font:13px/1.65 var(--sans);color:var(--g1);max-width:640px}
-.lui p+p{margin-top:7px;color:var(--g2)}
-/* LES ETAPES : verbe + cible + coche, une ligne */
-.step{display:flex;align-items:center;gap:10px;padding:2px 0 2px 16px;color:var(--g3);
-  font:11px/1.5 var(--mono);letter-spacing:.3px}
-.step .v{color:var(--g2);letter-spacing:1.6px;text-transform:uppercase;font-size:9px;width:62px;flex:0 0 auto}
-.step .c{color:var(--g2)}
+.lui p{font:13px/1.68 var(--sans);color:var(--l1);max-width:660px}
+.lui p+p{margin-top:7px;color:var(--l2)}
+.who .prog{flex:1;height:2px;background:var(--l4);max-width:200px}
+.who .prog i{display:block;height:100%;background:var(--aurore)}
+.who .pc{font:9px/1 var(--mono);letter-spacing:1.6px;color:var(--l3)}
+/* LES ETAPES : tout en encre noire, la coche seule est verte */
+.step{display:flex;align-items:center;gap:11px;padding:1px 0 1px 18px;color:var(--l2);
+  font:11px/1.55 var(--mono)}
+.step .v{color:var(--l1);letter-spacing:1.6px;text-transform:uppercase;font-size:9px;width:62px;flex:0 0 auto}
 .step .ok{margin-left:auto;color:var(--aurore);font-size:10px;letter-spacing:1.4px}
-.step svg{color:var(--g4)}
-.step.bad .ok{color:var(--glace)}
-.step.bad .c{color:var(--g1);text-decoration:line-through;text-decoration-color:var(--g4)}
-/* la consigne en file : pointilles */
-.pend{border-left:1px dashed var(--g4);padding:3px 0 3px 15px;opacity:.75}
-.pend .who b{color:var(--g3)}
-.pend p{font:13px/1.5 var(--sans);color:var(--g3)}
-/* un graphe remonte dans le fil : meme palette, barres en aurore, encre de glace */
-.graf{margin-left:16px;border:1px solid var(--trait);border-radius:12px;padding:14px 16px 12px;
-  max-width:540px;background:rgba(0,0,0,.45)}
-.graf .hd{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
-.graf .hd b{font:400 14px/1 var(--serif);color:var(--glace);font-weight:400}
-.graf .hd .h{margin-left:auto;font:400 22px/1 var(--serif);color:var(--aurore)}
-.graf .bars{display:flex;align-items:flex-end;gap:14px;height:74px}
-.graf .bars i{flex:1;display:block;background:linear-gradient(180deg,var(--aurore),rgba(43,224,140,.25));
-  border-radius:2px 2px 0 0}
-.graf .bars i.m{background:linear-gradient(180deg,var(--aurore-haut),rgba(157,255,210,.3));
-  box-shadow:0 0 20px -4px rgba(157,255,210,.8)}
-.graf .ax{display:flex;gap:14px;margin-top:8px;border-top:1px solid var(--trait);padding-top:7px}
+.step.bad .ok{color:#000}
+.step.bad .c{text-decoration:line-through;text-decoration-color:var(--l4)}
+.step svg{color:var(--l3)}
+/* un graphe : barres noires, UNE barre verte — celle qu on retient */
+.graf{margin-left:18px;border:1px solid var(--ltrait);border-radius:12px;padding:15px 17px 13px;max-width:560px}
+.graf .hd{display:flex;align-items:baseline;gap:10px;margin-bottom:13px}
+.graf .hd b{font:400 15px/1 var(--serif);font-weight:400;color:#000}
+.graf .hd .h{margin-left:auto;font:400 23px/1 var(--serif);color:var(--aurore)}
+.graf .bars{display:flex;align-items:flex-end;gap:15px;height:72px}
+.graf .bars i{flex:1;display:block;background:#000;border-radius:2px 2px 0 0}
+.graf .bars i.m{background:var(--aurore)}
+.graf .ax{display:flex;gap:15px;margin-top:9px;border-top:1px solid var(--ltrait);padding-top:8px}
 .graf .ax s{flex:1;text-decoration:none;text-align:center;font:8px/1 var(--mono);
-  letter-spacing:1.3px;color:var(--g4);text-transform:uppercase}
-/* --- le champ du bas --- */
-#bot{border-top:1px solid var(--trait);padding:13px 18px 11px}
-#bot .row{display:flex;align-items:center;gap:11px}
+  letter-spacing:1.3px;color:var(--l3);text-transform:uppercase}
+/* la file : pointilles noirs */
+.pend{border-left:1px dashed var(--l4);padding:2px 0 2px 17px}
+.pend .who b{color:var(--l3)}
+.pend p{font:13px/1.5 var(--sans);color:var(--l3)}
+/* la barre du bas */
+#bot{border-top:1px solid var(--ltrait);padding:14px 20px 12px}
+#bot .row{display:flex;align-items:center;gap:12px}
 #cp{font:10px/1 var(--mono);letter-spacing:2.2px;text-transform:uppercase;color:var(--aurore)}
-#bot input{flex:1;background:transparent;border:0;outline:0;color:var(--g1);
-  font:400 15px/1 var(--serif);letter-spacing:.3px}
-#bot .rnd{width:36px;height:36px;border-radius:50%;border:1px solid var(--trait);
-  color:var(--g3);display:grid;place-items:center;background:transparent}
-#bot .rnd.send{background:var(--aurore);border-color:var(--aurore);color:#001b0f;
-  box-shadow:0 0 26px -8px rgba(43,224,140,.95)}
-#bot .hint{display:flex;gap:17px;margin-top:10px}
-#bot .hint span{font:8px/1 var(--mono);letter-spacing:2.2px;color:var(--g4);text-transform:uppercase}
-#bot .hint b{color:var(--g3);font-weight:400}
-/* --- colonne navigateur --- */
-#web{border-left:1px solid var(--trait);display:flex;flex-direction:column;min-height:0}
-#wh{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--trait)}
-#wh .b{font:11px/1 var(--mono);letter-spacing:1.6px;color:var(--g1)}
-#wh s{text-decoration:none;font:9px/1 var(--mono);color:var(--g4);overflow:hidden;
+#bot input{flex:1;background:transparent;border:0;outline:0;color:#000;
+  font:400 16px/1 var(--serif)}
+#bot .rnd{width:36px;height:36px;border-radius:50%;border:1px solid var(--ltrait);
+  color:var(--l3);display:grid;place-items:center;background:transparent}
+#bot .rnd.send{background:var(--aurore);border-color:var(--aurore);color:#fff}
+#bot .hint{display:flex;gap:18px;margin-top:11px}
+#bot .hint span{font:8px/1 var(--mono);letter-spacing:2.2px;color:var(--l3);text-transform:uppercase}
+#bot .hint b{color:var(--l1);font-weight:400}
+/* ============ LE NAVIGATEUR — NOIR ============ */
+#web{display:flex;flex-direction:column;min-height:0}
+#web > *:not(.aur){position:relative;z-index:2}
+#wh{display:flex;align-items:center;gap:11px;padding:15px 16px;border-bottom:1px solid var(--dtrait)}
+#wh .b{font:11px/1 var(--mono);letter-spacing:1.6px;color:var(--d1)}
+#wh s{text-decoration:none;font:9px/1 var(--mono);color:var(--d4);overflow:hidden;
   white-space:nowrap;text-overflow:ellipsis;flex:1}
-#wh .x{color:var(--g3);font-size:11px}
-#wt{display:flex;gap:8px;padding:11px 14px 0}
+#wh .x{color:var(--d3);font-size:11px}
+#wt{display:flex;gap:9px;padding:12px 16px 0}
 #wt s{text-decoration:none;font:9px/1 var(--mono);letter-spacing:2.4px;text-transform:uppercase;
-  color:var(--g3);padding:0 0 8px;border-bottom:1px solid transparent}
-#wt s.on{color:var(--aurore);border-color:var(--aurore)}
-#wg{padding:13px 14px;display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.card{border:1px solid var(--trait);border-radius:11px;overflow:hidden}
-.card .im{height:86px;background:
-  radial-gradient(120% 90% at 30% 15%,rgba(43,224,140,.34),transparent 62%),
-  linear-gradient(160deg,rgba(230,241,236,.11),rgba(0,0,0,.2));
-  border-bottom:1px solid var(--trait2)}
-.card .tx{padding:9px 10px 11px}
-.card .tx b{display:block;font:400 12px/1.32 var(--serif);color:var(--g1);font-weight:400;
-  height:32px;overflow:hidden}
-.card .tx .pr{display:flex;align-items:baseline;gap:8px;margin-top:8px}
-.card .tx .pr em{font-style:normal;font:11px/1 var(--mono);letter-spacing:1px;color:var(--aurore)}
-.card .tx .pr s{text-decoration:none;font:8px/1 var(--mono);letter-spacing:1.3px;color:var(--g4);
+  color:var(--d3);padding-bottom:8px;border-bottom:1px solid transparent}
+#wt s.on{color:var(--aurore-clair);border-color:var(--aurore-clair)}
+#wg{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{border:1px solid var(--dtrait);border-radius:11px;overflow:hidden}
+.card .im{height:88px;background:linear-gradient(165deg,rgba(230,241,236,.17),rgba(230,241,236,.04));
+  border-bottom:1px solid var(--dtrait)}
+.card .tx{padding:10px 11px 12px}
+.card .tx b{display:block;font:400 12.5px/1.32 var(--serif);color:var(--d1);font-weight:400;
+  height:33px;overflow:hidden}
+.card .tx .pr{display:flex;align-items:baseline;gap:8px;margin-top:9px}
+.card .tx .pr em{font-style:normal;font:11px/1 var(--mono);letter-spacing:1px;color:var(--aurore-clair)}
+.card .tx .pr s{text-decoration:none;font:8px/1 var(--mono);letter-spacing:1.3px;color:var(--d4);
   margin-left:auto;text-transform:uppercase}
-.card.plain .tx b{height:auto}
-.card.mur{opacity:.55}
-.card.mur .im{background:repeating-linear-gradient(45deg,rgba(230,241,236,.07) 0 6px,transparent 6px 12px)}
-.card.mur .pr em{color:var(--g3)}
+.card.mur{opacity:.5}
+.card.mur .im{background:repeating-linear-gradient(45deg,rgba(230,241,236,.09) 0 6px,transparent 6px 12px)}
+.card.mur .pr em{color:var(--d3)}
 </style>
-<div class="aur"><i class="r1"></i><i class="r2"></i><i class="r3"></i><div class="vg"></div></div>
 
 <div id="mq">
   <span class="tag">1 / 3 &nbsp;&middot;&nbsp; BUREAU 1500&times;1000</span>
-  <div class="k">Maquette &middot; palette à trois couleurs</div>
+  <div class="k">Maquette &middot; moitié noir, moitié glace</div>
   <h1>L’écran <em>agents</em></h1>
-  <p>Noir, blanc de glace, vert aurore &mdash; et rien d’autre. L’aurore n’est pas une couleur de plus :
-     c’est le seul accent, donc elle ne sert qu’à UNE chose à la fois (l’agent ouvert, le tour qui
-     avance, le bouton qui envoie). Les états qui réclamaient une teinte &mdash; erreur, attente, file
-     d’attente &mdash; se disent désormais par la FORME : point barré, point plein blanc, filet pointillé.</p>
+  <p>L’écran est coupé en deux : le noir tient les colonnes (qui on est, ce qu’on regarde),
+     la glace tient la lecture (ce qu’on dit, ce qu’il répond). Le vert ne couvre aucune surface
+     &mdash; il n’est qu’un point, un filet, une coche, une barre. Comptez-les : il y en a neuf
+     sur tout cet écran.</p>
 </div>
 
 <div id="app">
-  <div id="bar">
-    <div class="feux"><i></i><i></i><i></i></div>
-    <span class="nom">Agents</span>
-    <div class="grow"></div>
-    <span class="lab">21:14 &nbsp;&middot;&nbsp; 6 agents &nbsp;&middot;&nbsp; 1 accord attendu</span>
-  </div>
-
-  <aside id="col">
-    <div class="hd"><span class="lab v">Équipe</span><span class="lab">6</span></div>
+  <aside id="col" class="sombre">
+    <div class="aur"><i class="r1"></i><i class="r2"></i><div class="vg"></div></div>
+    <div class="hd"><span class="marque">Agents</span><span class="lab">6</span></div>
     <div class="list">
       <div class="ag on busy"><div class="l1"><i class="pt"></i><b>Lucario</b><span class="tm">2m 14</span></div>
         <span class="sm">selle confort speed 400</span></div>
@@ -186,56 +152,45 @@ body{height:940px}
     <div class="ft"><s>__PLUS_M__ nouvel agent</s><s>__GRID_M__ projets</s></div>
   </aside>
 
-  <main id="mid">
+  <main id="mid" class="clair">
     <div id="top">
       <div class="ws"><i class="cn"></i><em>pd-cloud</em><span class="chev">&#9662;</span></div>
       <span class="lab">tour 14 &nbsp;&middot;&nbsp; 2m 14 &nbsp;&middot;&nbsp; 0,42 $</span>
       <div class="grow"></div>
-      <div class="tools">
-        <button>__GRID__</button><button>__BELL__</button><button>__SCR__</button>
-        <button class="on">__GLOBE__</button><button>__GEAR__</button>
-      </div>
+      <div class="tools"><button>__GRID__</button><button>__BELL__</button><button>__SCR__</button>
+        <button class="on">__GLOBE__</button><button>__GEAR__</button></div>
     </div>
-
     <div id="feed">
-      <div class="ev moi"><div class="who"><b>Moi</b><span class="lab">21:09</span></div>
+      <div class="moi"><div class="who"><b>Moi</b><span class="lab">21:09</span></div>
         <p>Trouve-moi une selle confort pour la Speed&nbsp;400, livrable avant samedi.</p></div>
-
-      <div class="ev step">__SEARCH_M__<span class="v">cherche</span><span class="c">sellegas selle speed 400</span><span class="ok">&#10003; 7 pages</span></div>
-      <div class="ev step">__GLOBE_M__<span class="v">ouvre</span><span class="c">sellegas.fr / speed-400-low-rider</span><span class="ok">&#10003;</span></div>
-      <div class="ev step">__FILES_M__<span class="v">lit</span><span class="c">docs / moto-spots.md</span><span class="ok">&#10003; 214 lignes</span></div>
-      <div class="ev step bad">__RUN_M__<span class="v">lance</span><span class="c">curl leboncoin.fr/selle</span><span class="ok">&#10007; 403 mur</span></div>
-      <div class="ev step">__PY_M__<span class="v">ecrit</span><span class="c">charts / selles-prix.png</span><span class="ok">&#10003;</span></div>
-
-      <div class="ev lui"><div class="who"><b>Lucario</b><span class="prog"><i style="width:68%"></i></span><span class="lab">68 %</span></div>
-        <p>Quatre selles tiennent le délai. La Sellegas Low&nbsp;Rider est la seule en gel + mousse haute
-           densité, et la seule livrée lundi.</p>
+      <div class="step">__SEARCH_M__<span class="v">cherche</span><span class="c">sellegas selle speed 400</span><span class="ok">&#10003; 7 pages</span></div>
+      <div class="step">__GLOBE_M__<span class="v">ouvre</span><span class="c">sellegas.fr / speed-400-low-rider</span><span class="ok">&#10003;</span></div>
+      <div class="step">__FILES_M__<span class="v">lit</span><span class="c">docs / moto-spots.md</span><span class="ok">&#10003; 214 lignes</span></div>
+      <div class="step bad">__RUN_M__<span class="v">lance</span><span class="c">curl leboncoin.fr/selle</span><span class="ok">&#10007; 403 mur</span></div>
+      <div class="lui"><div class="who"><b>Lucario</b><span class="prog"><i style="width:68%"></i></span><span class="pc">68 %</span></div>
+        <p>Quatre selles tiennent le délai. La Sellegas Low&nbsp;Rider est la seule en gel + mousse
+           haute densité, et la seule livrée lundi.</p>
         <p>Les trois autres sont dans la colonne de droite, prix aligné.</p></div>
-
-      <div class="ev graf"><div class="hd"><b>Prix des quatre selles</b><span class="lab">euros</span>
+      <div class="graf"><div class="hd"><b>Prix des quatre selles</b><span class="lab">euros</span>
           <span class="h">189</span></div>
         <div class="bars"><i class="m" style="height:62%"></i><i style="height:80%"></i>
           <i style="height:20%"></i><i style="height:44%"></i></div>
         <div class="ax"><s>low rider</s><s>biplace</s><s>surselle</s><s>origine</s></div></div>
-
-      <div class="ev pend"><div class="who"><b>En file</b><span class="lab">dans 1 tour</span></div>
+      <div class="pend"><div class="who"><b>En file</b><span class="lab">dans 1 tour</span></div>
         <p>Compare aussi la hauteur de selle : je ne veux pas perdre un pouce au sol.</p></div>
     </div>
-
     <div id="bot">
-      <div class="row">
-        <span id="cp">lucario &#10095;</span>
+      <div class="row"><span id="cp">lucario &#10095;</span>
         <input value="et la hauteur de selle ?" readonly>
-        <span class="rnd">__CAM_M__</span>
-        <span class="rnd">__CHIP_M__</span>
-        <span class="rnd send">__ARROW_M__</span>
-      </div>
+        <span class="rnd">__CAM_M__</span><span class="rnd">__CHIP_M__</span>
+        <span class="rnd send">__ARROW_M__</span></div>
       <div class="hint"><span><b>&#8629;</b> envoie</span><span><b>esc</b> sort</span>
-        <span><b>z</b> dictee</span><span><b>r</b> refait</span><span><b>tab</b> projets</span></div>
+        <span><b>z</b> dictée</span><span><b>r</b> refait</span><span><b>tab</b> projets</span></div>
     </div>
   </main>
 
-  <section id="web">
+  <section id="web" class="sombre">
+    <div class="aur"><i class="r1"></i><i class="r2"></i><div class="vg"></div></div>
     <div id="wh"><span class="x">&#8249;</span><span class="b">sellegas.fr</span>
       <s>/produits/selle-confort-speed-400-low-rider</s><span class="x">&#10227;</span><span class="x">&#10005;</span></div>
     <div id="wt"><s class="on">produits &middot; 4</s><s>pages &middot; 3</s></div>
