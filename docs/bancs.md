@@ -191,3 +191,18 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   permanence ne dit plus rien de ce qu'on vient de modifier. Il prend maintenant la
   premiere attaque **qui a de la puissance**. Regle : un banc ne choisit jamais une attaque
   par son RANG dans le moveset, toujours par ce qu'elle fait.
+
+## Une image ne remonte qu'UNE FOIS PAR CHEMIN (15 novembre 2026)
+
+Trois maquettes poussees dans le flux, corrigees, re-rendues **sous les memes noms** :
+rien n'est apparu, et aucune erreur nulle part. La marque `.by` etait bien consommee —
+le hook avait donc parle au serveur et le serveur avait repondu 200.
+
+C'est `seenCharts` (`server.js`, route `/api/chart`) : un `Set` de **chemins** garde pour
+toute la vie du process. Un chemin deja vu est ignore en silence, meme si le fichier a
+change depuis. Les trois entrees du flux pointaient toujours vers les trois chemins, dont
+le CONTENU etait la nouvelle version — autrement dit la correction etait bien a l'ecran,
+mais rien de neuf n'etait arrive dans la conversation, et c'est ce que l'on remarque.
+
+Regle : **une version = un nom de fichier**. `maquette-v2-xxx.png`, pas `maquette-xxx.png`
+reecrit. Ecraser un PNG deja pousse n'a aucun effet visible dans le flux.
