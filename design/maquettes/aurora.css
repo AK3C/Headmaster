@@ -1,0 +1,72 @@
+/* ===========================================================================
+   AURORA — la palette a trois couleurs, et rien d'autre.
+   Noir, blanc de glace, vert aurore. Tout le reste (etats, erreurs, niveaux)
+   se dit par l'OPACITE et la FORME, jamais par une quatrieme teinte.
+   =========================================================================== */
+:root{
+  --noir:#000000;          /* le fond, vraiment noir */
+  --glace:#E6F1EC;         /* ice white : blanc tres legerement froid */
+  --aurore:#2BE08C;        /* aurora green */
+  --aurore-haut:#9DFFD2;   /* la pointe de l'aurore, la ou elle brule */
+  --aurore-bas:#06321F;   /* l aurore eteinte, au ras du noir */
+  /* les niveaux : la MEME encre, moins presente */
+  --g1:rgba(230,241,236,.92);
+  --g2:rgba(230,241,236,.62);
+  --g3:rgba(230,241,236,.34);
+  --g4:rgba(230,241,236,.16);
+  --trait:rgba(230,241,236,.13);   /* hairline */
+  --trait2:rgba(230,241,236,.07);
+  --vert-voile:rgba(43,224,140,.10);
+  --mono:'PP Fraktion Mono','DejaVu Sans Mono',monospace;
+  --sans:'PP Fraktion Sans','Liberation Sans',system-ui,sans-serif;
+  --serif:'P052','Nimbus Roman',serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--noir);color:var(--g1);font:13px/1.5 var(--sans);
+  width:1500px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+/* --- L'AURORE : deux voiles flous, poses derriere tout. C'est la seule
+       "image" de l'interface, et elle ne coute qu'un gradient. --- */
+.aur{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.aur i{position:absolute;display:block}
+/* Un RUBAN d aurore : une ellipse tres allongee, couchee, au coeur brulant et aux
+   bords eteints. Deux rubans croises suffisent — au-dela, le fond devient une soupe
+   verte et le noir, qui est la couleur principale, disparait. */
+.aur .r1{left:-22%;top:-26%;width:116%;height:58%;transform:rotate(-19deg);filter:blur(52px);
+  background:radial-gradient(60% 46% at 42% 50%,rgba(157,255,210,.50),rgba(43,224,140,.30) 38%,
+    rgba(43,224,140,.08) 62%,transparent 78%)}
+.aur .r2{left:-30%;top:4%;width:104%;height:40%;transform:rotate(-9deg);filter:blur(64px);
+  background:radial-gradient(56% 44% at 30% 50%,rgba(43,224,140,.34),rgba(43,224,140,.07) 55%,transparent 75%)}
+.aur .r3{left:-14%;bottom:-30%;width:120%;height:54%;transform:rotate(9deg);filter:blur(60px);
+  background:radial-gradient(58% 44% at 64% 50%,rgba(157,255,210,.34),rgba(43,224,140,.16) 42%,
+    rgba(43,224,140,.05) 66%,transparent 80%)}
+/* le voile noir : c est lui qui RAMENE le noir au centre, la ou on lit */
+.aur .vg{position:absolute;inset:0;
+  background:radial-gradient(118% 86% at 52% 50%,rgba(0,0,0,.86) 16%,rgba(0,0,0,.62) 46%,rgba(0,0,0,.3) 74%,rgba(0,0,0,0) 100%)}
+/* --- la bande de titre de la maquette (elle n'est pas dans l'app) --- */
+#mq{position:relative;z-index:3;flex:0 0 auto;padding:18px 26px 15px;border-bottom:1px solid var(--trait2)}
+#mq .k{font:10px/1 var(--mono);letter-spacing:3.4px;color:var(--aurore);text-transform:uppercase}
+#mq h1{font:400 27px/1.15 var(--serif);letter-spacing:.4px;margin:9px 0 6px;color:var(--glace)}
+#mq h1 em{font-style:italic;color:var(--aurore-haut)}
+#mq p{font:12.5px/1.55 var(--sans);color:var(--g3);max-width:1120px}
+#mq .tag{float:right;font:9px/1 var(--mono);letter-spacing:2px;color:var(--g3);
+  border:1px solid var(--trait);border-radius:999px;padding:8px 13px;margin-top:2px}
+/* --- vocabulaire commun --- */
+.lab{font:9px/1 var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--g3)}
+.lab.v{color:var(--aurore)}
+.ttl{font:400 17px/1.2 var(--serif);letter-spacing:.3px;color:var(--glace)}
+.ttl em{font-style:italic;color:var(--aurore-haut)}
+.hr{height:1px;background:var(--trait)}
+.btn{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--trait);
+  border-radius:999px;padding:9px 15px;font:10px/1 var(--mono);letter-spacing:2.2px;
+  text-transform:uppercase;color:var(--g2);background:transparent}
+.btn.on{border-color:rgba(43,224,140,.55);color:var(--aurore);
+  box-shadow:0 0 22px -8px rgba(43,224,140,.75)}
+.btn.plein{background:var(--aurore);border-color:var(--aurore);color:#001b0f}
+.ic{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round}
+.ic.s{width:11px;height:11px;stroke-width:1.9}
+.ic.m{width:14px;height:14px;stroke-width:1.7}
+/* --- le cadre de l'app --- */
+#app{position:relative;z-index:2;flex:1;min-height:0;margin:16px 26px 22px;
+  border:1px solid var(--trait);border-radius:14px;overflow:hidden;background:rgba(0,0,0,.42);
+  backdrop-filter:blur(2px);display:grid}

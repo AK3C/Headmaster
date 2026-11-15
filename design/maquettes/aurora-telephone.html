@@ -1,0 +1,220 @@
+<!doctype html><meta charset="utf8">
+<title>AURORA — le téléphone</title>
+<link rel="stylesheet" href="aurora.css">
+<style>
+body{height:940px}
+#app{background:transparent;border:0;border-radius:0;backdrop-filter:none;
+  display:flex;align-items:center;justify-content:center;gap:56px;margin:0 26px}
+.slot{display:flex;flex-direction:column;align-items:center;gap:16px}
+/* --- le telephone --- */
+.tel{width:352px;height:716px;border-radius:40px;border:1px solid var(--trait);
+  background:rgba(0,0,0,.52);backdrop-filter:blur(3px);position:relative;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:0 0 80px -30px rgba(43,224,140,.55)}
+.tel .enc{position:absolute;left:50%;top:9px;transform:translateX(-50%);width:92px;height:20px;
+  border-radius:999px;background:#000;z-index:5}
+.sb{display:flex;align-items:center;padding:13px 22px 6px;height:38px}
+.sb .h{font:10px/1 var(--mono);letter-spacing:1.6px;color:var(--g2)}
+.sb .grow{flex:1}
+.sb .bat{width:20px;height:10px;border:1px solid var(--g3);border-radius:2px;position:relative}
+.sb .bat i{position:absolute;inset:1.5px;right:7px;background:var(--aurore);display:block;border-radius:1px}
+/* la pastille du projet + les commandes */
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 14px 12px}
+.ws{display:flex;align-items:center;gap:8px;border:1px solid var(--trait);border-radius:999px;padding:8px 13px}
+.ws .cn{width:6px;height:6px;border-radius:50%;background:var(--aurore);box-shadow:0 0 9px rgba(43,224,140,.9)}
+.ws em{font-style:normal;font:9px/1 var(--mono);letter-spacing:2.2px;text-transform:uppercase;color:var(--g1)}
+.ws .away{width:5px;height:5px;border-radius:50%;background:var(--glace)}
+.tbar .grow{flex:1}
+.tbar .ic{color:var(--g3)}
+.tbar .on{color:var(--aurore)}
+/* la rangee d agents, en pastilles */
+.chips{display:flex;gap:7px;padding:0 14px 12px;overflow:hidden}
+.chip{flex:0 0 auto;border:1px solid var(--trait);border-radius:999px;padding:7px 11px;
+  display:flex;align-items:center;gap:7px}
+.chip i{width:5px;height:5px;border-radius:50%;border:1px solid var(--g3);display:block}
+.chip b{font:400 12px/1 var(--serif);font-weight:400;color:var(--g2)}
+.chip s{text-decoration:none;font:8px/1 var(--mono);color:var(--g4);letter-spacing:1.2px}
+.chip.on{border-color:rgba(43,224,140,.5);background:rgba(43,224,140,.12);
+  box-shadow:0 0 22px -10px rgba(43,224,140,.9)}
+.chip.on b{color:var(--aurore-haut)}
+.chip.on i{background:var(--aurore);border-color:var(--aurore)}
+.chip.ask i{background:var(--glace);border-color:var(--glace)}
+.chip.ask{border-color:rgba(230,241,236,.4)}
+/* le fil */
+.fil{flex:1;min-height:0;padding:4px 16px 0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.moi{border-left:1px solid var(--glace);padding:2px 0 2px 13px}
+.moi .w{font:8px/1 var(--mono);letter-spacing:2.6px;color:var(--glace);text-transform:uppercase}
+.moi p{font:400 15px/1.4 var(--serif);color:var(--glace);margin-top:6px}
+.lui{border-left:1px solid var(--aurore);padding:2px 0 2px 13px;
+  background:linear-gradient(90deg,rgba(43,224,140,.08),transparent 70%)}
+.lui .w{font:8px/1 var(--mono);letter-spacing:2.6px;color:var(--aurore);text-transform:uppercase;
+  display:flex;align-items:center;gap:9px}
+.lui .w .prog{flex:1;height:1px;background:var(--trait)}
+.lui .w .prog i{display:block;height:100%;width:72%;background:var(--aurore)}
+.lui p{font:12.5px/1.6 var(--sans);color:var(--g1);margin-top:7px}
+.step{display:flex;align-items:center;gap:9px;font:10px/1.5 var(--mono);color:var(--g3);padding-left:14px}
+.step .v{font-size:8px;letter-spacing:1.6px;text-transform:uppercase;color:var(--g2);width:50px}
+.step .ok{margin-left:auto;color:var(--aurore);font-size:9px}
+.step.bad .ok{color:var(--glace)}
+.step svg{color:var(--g4)}
+/* un graphe, vu du telephone */
+.graf{border:1px solid var(--trait);border-radius:12px;padding:11px 12px 12px}
+.graf .gh{display:flex;align-items:baseline;gap:9px;margin-bottom:10px}
+.graf .gh b{font:400 12.5px/1 var(--serif);font-weight:400;color:var(--glace)}
+.graf .gh .hero{margin-left:auto;font:400 19px/1 var(--serif);color:var(--aurore)}
+.graf .bars{display:flex;align-items:flex-end;gap:11px;height:54px}
+.graf .bars i{flex:1;display:block;border-radius:2px 2px 0 0;
+  background:linear-gradient(180deg,var(--aurore),rgba(43,224,140,.25))}
+.graf .bars i.m{background:linear-gradient(180deg,var(--aurore-haut),rgba(157,255,210,.3))}
+/* la demande d accord : la seule chose qui prend TOUTE la largeur */
+.ask{border:1px solid var(--glace);border-radius:12px;padding:12px 13px;
+  background:rgba(230,241,236,.06)}
+.ask .t{font:8px/1 var(--mono);letter-spacing:2.6px;color:var(--glace);text-transform:uppercase}
+.ask .c{font:11px/1.4 var(--mono);color:var(--g1);margin:9px 0 11px}
+.ask .r{display:flex;gap:8px}
+.ask .r s{flex:1;text-decoration:none;text-align:center;border-radius:999px;padding:9px 0;
+  font:9px/1 var(--mono);letter-spacing:2.2px;text-transform:uppercase}
+.ask .r s.oui{background:var(--aurore);color:#001b0f}
+.ask .r s.non{border:1px solid var(--trait);color:var(--g2)}
+/* le champ du bas */
+.bot{border-top:1px solid var(--trait);padding:12px 14px 16px;display:flex;align-items:center;gap:9px}
+.bot .cp{font:9px/1 var(--mono);letter-spacing:2px;color:var(--aurore);text-transform:uppercase}
+.bot .ch{flex:1;font:400 14px/1 var(--serif);color:var(--g3)}
+.bot .rnd{width:33px;height:33px;border-radius:50%;border:1px solid var(--trait);color:var(--g3);
+  display:grid;place-items:center}
+.bot .rnd.send{background:var(--aurore);border-color:var(--aurore);color:#001b0f;
+  box-shadow:0 0 24px -8px rgba(43,224,140,.95)}
+/* --- le bandeau des projets, qui descend par-dessus --- */
+.nappe{position:absolute;left:0;right:0;top:38px;bottom:128px;z-index:4;
+  background:rgba(0,0,0,.90);backdrop-filter:blur(8px);border-bottom:1px solid var(--trait);
+  padding:16px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.nappe .h{display:flex;align-items:baseline;justify-content:space-between}
+.vig{border:1px solid var(--trait);border-radius:14px;padding:12px;display:flex;
+  flex-direction:column;gap:9px}
+.vig .pts{display:flex;gap:5px}
+.vig .pts i{width:7px;height:7px;border-radius:50%;border:1px solid var(--g3);display:block}
+.vig .pts i.f{background:var(--aurore);border-color:var(--aurore)}
+.vig .pts i.w{background:var(--glace);border-color:var(--glace)}
+.vig b{font:400 16px/1 var(--serif);font-weight:400;color:var(--g1)}
+.vig .m{display:flex;align-items:baseline;gap:9px}
+.vig .m s{text-decoration:none;font:8px/1 var(--mono);letter-spacing:1.8px;color:var(--g4);text-transform:uppercase}
+.vig .m .num{margin-left:auto;font:400 15px/1 var(--serif);color:var(--g3)}
+.vig.on{border-color:rgba(43,224,140,.5);background:linear-gradient(135deg,rgba(43,224,140,.15),transparent 70%);
+  box-shadow:0 0 34px -14px rgba(43,224,140,.9)}
+.vig.on b{color:var(--aurore-haut)}
+.vig.on .m .num{color:var(--aurore)}
+/* --- le navigateur plein ecran --- */
+.wgrid{flex:1;min-height:0;padding:4px 14px;display:grid;grid-template-columns:1fr 1fr;gap:11px;
+  align-content:start}
+.card{border:1px solid var(--trait);border-radius:12px;overflow:hidden}
+.card .im{height:92px;background:
+  radial-gradient(120% 90% at 28% 12%,rgba(43,224,140,.34),transparent 62%),
+  linear-gradient(160deg,rgba(230,241,236,.1),rgba(0,0,0,.22))}
+.card .tx{padding:9px 10px 11px}
+.card .tx b{display:block;font:400 12.5px/1.3 var(--serif);font-weight:400;color:var(--g1);height:33px;overflow:hidden}
+.card .tx .pr{display:flex;align-items:baseline;margin-top:8px}
+.card .tx em{font-style:normal;font:11px/1 var(--mono);color:var(--aurore);letter-spacing:1px}
+.card .tx s{text-decoration:none;margin-left:auto;font:8px/1 var(--mono);color:var(--g4);letter-spacing:1.2px;text-transform:uppercase}
+.wtabs{display:flex;gap:10px;padding:6px 16px 12px}
+.wtabs s{text-decoration:none;font:8px/1 var(--mono);letter-spacing:2.4px;text-transform:uppercase;
+  color:var(--g3);padding-bottom:7px;border-bottom:1px solid transparent}
+.wtabs s.on{color:var(--aurore);border-color:var(--aurore)}
+</style>
+<div class="aur"><i class="r1"></i><i class="r2"></i><i class="r3"></i><div class="vg"></div></div>
+
+<div id="mq">
+  <span class="tag">2 / 3 &nbsp;&middot;&nbsp; TÉLÉPHONE</span>
+  <div class="k">Maquette &middot; palette à trois couleurs</div>
+  <h1>Le <em>téléphone</em></h1>
+  <p>Sous 900&nbsp;px il ne reste que la conversation : le noir devient la quasi-totalité de l’écran,
+     l’aurore ne sert qu’à l’agent ouvert et au bouton qui envoie. Une demande d’accord est le seul
+     bloc qui prend toute la largeur &mdash; en blanc de glace, pas en vert : ce n’est pas un succès,
+     c’est une question.</p>
+</div>
+
+<div id="app">
+  <!-- 1. la conversation -->
+  <div class="slot"><div class="tel">
+    <div class="enc"></div>
+    <div class="sb"><span class="h">21:14</span><span class="grow"></span>
+      <span class="h">5G</span><span class="bat"><i></i></span></div>
+    <div class="tbar">
+      <div class="ws"><i class="cn"></i><em>pd-cloud</em><i class="away"></i></div>
+      <span class="grow"></span>__GRID_M__ __BELL_M__ <span class="on">__GLOBE_M__</span>
+    </div>
+    <div class="chips">
+      <div class="chip on"><i></i><b>Lucario</b><s>2m</s></div>
+      <div class="chip"><i></i><b>Rayquaza</b><s>8m</s></div>
+      <div class="chip ask"><i></i><b>Gengar</b></div>
+    </div>
+    <div class="fil">
+      <div class="moi"><div class="w">Moi</div>
+        <p>Une selle confort pour la Speed&nbsp;400, livrable avant samedi.</p></div>
+      <div class="step">__SEARCH_S__<span class="v">cherche</span><span>selle speed 400</span><span class="ok">&#10003; 7</span></div>
+      <div class="step">__GLOBE_S__<span class="v">ouvre</span><span>sellegas.fr</span><span class="ok">&#10003;</span></div>
+      <div class="step bad">__RUN_S__<span class="v">lance</span><span>curl leboncoin</span><span class="ok">&#10007;</span></div>
+      <div class="lui"><div class="w">Lucario <span class="prog"><i></i></span> 72 %</div>
+        <p>Quatre selles tiennent le délai. La Low&nbsp;Rider est la seule en gel, et la seule
+           livrée lundi.</p></div>
+      <div class="step">__PY_S__<span class="v">écrit</span><span>selles-prix.png</span><span class="ok">&#10003;</span></div>
+      <div class="graf"><div class="gh"><b>Prix des quatre selles</b><span class="hero">189</span></div>
+        <div class="bars"><i class="m" style="height:62%"></i><i style="height:80%"></i>
+          <i style="height:20%"></i><i style="height:44%"></i></div></div>
+      <div class="ask"><div class="t">Gengar demande un accord</div>
+        <div class="c">git push headmaster main</div>
+        <div class="r"><s class="oui">autoriser</s><s class="non">refuser</s></div></div>
+    </div>
+    <div class="bot"><span class="cp">lucario &#10095;</span><span class="ch">consigne…</span>
+      <span class="rnd">__CAM_S__</span><span class="rnd">__CHIP_S__</span>
+      <span class="rnd send">__ARROW_S__</span></div>
+    </div><span class="lab">la conversation</span>
+  </div>
+
+  <!-- 2. le bandeau des projets -->
+  <div class="slot"><div class="tel">
+    <div class="enc"></div>
+    <div class="sb"><span class="h">21:15</span><span class="grow"></span>
+      <span class="h">5G</span><span class="bat"><i></i></span></div>
+    <div class="nappe">
+      <div class="h"><span class="lab v">Projets</span><span class="lab">glisse du haut</span></div>
+      <div class="vig on"><div class="pts"><i class="f"></i><i class="f"></i><i></i><i></i></div>
+        <b>pd-cloud</b><div class="m"><s>6 agents &middot; 2 au travail</s><span class="num">1</span></div></div>
+      <div class="vig"><div class="pts"><i class="w"></i><i></i><i></i><i></i></div>
+        <b>ASSET_01</b><div class="m"><s>1 agent &middot; attend un accord</s><span class="num">2</span></div></div>
+      <div class="vig"><div class="pts"><i></i><i></i><i></i><i></i></div>
+        <b>notes</b><div class="m"><s>aucun agent</s><span class="num">3</span></div></div>
+      <div class="vig"><div class="pts"><i class="f"></i><i></i><i></i><i></i></div>
+        <b>Virages</b><div class="m"><s>1 agent &middot; endormi</s><span class="num">4</span></div></div>
+    </div>
+    <div class="fil" style="opacity:.25">
+      <div class="moi"><div class="w">Moi</div><p>Une selle confort pour la Speed&nbsp;400…</p></div>
+    </div>
+    <div class="bot"><span class="cp">lucario &#10095;</span><span class="ch">consigne…</span>
+      <span class="rnd">__CAM_S__</span><span class="rnd">__CHIP_S__</span>
+      <span class="rnd send">__ARROW_S__</span></div>
+    </div><span class="lab">les projets, par-dessus</span>
+  </div>
+
+  <!-- 3. le navigateur -->
+  <div class="slot"><div class="tel">
+    <div class="enc"></div>
+    <div class="sb"><span class="h">21:16</span><span class="grow"></span>
+      <span class="h">5G</span><span class="bat"><i></i></span></div>
+    <div class="tbar"><span class="ic" style="color:var(--g2)">&#8249;</span>
+      <div class="ws"><em>sellegas.fr</em></div><span class="grow"></span>
+      __GLOBE_M__ <span style="color:var(--g3)">&#10005;</span></div>
+    <div class="wtabs"><s class="on">produits &middot; 4</s><s>pages &middot; 3</s></div>
+    <div class="wgrid">
+      <div class="card"><div class="im"></div><div class="tx"><b>Selle Low Rider gel &mdash; Speed 400</b>
+        <div class="pr"><em>189 &euro;</em><s>lun. 17</s></div></div></div>
+      <div class="card"><div class="im"></div><div class="tx"><b>Selle confort biplace tout cuir</b>
+        <div class="pr"><em>245 &euro;</em><s>mer. 19</s></div></div></div>
+      <div class="card"><div class="im"></div><div class="tx"><b>Surselle gel universelle 25 mm</b>
+        <div class="pr"><em>62 &euro;</em><s>sam. 15</s></div></div></div>
+      <div class="card"><div class="im"></div><div class="tx"><b>Mousse confort découpée à la forme</b>
+        <div class="pr"><em>98 &euro;</em><s>jeu. 20</s></div></div></div>
+    </div>
+    <div class="bot"><span class="cp">lucario &#10095;</span><span class="ch">compare la hauteur</span>
+      <span class="rnd send">__ARROW_S__</span></div>
+    </div><span class="lab">les pages citées</span>
+  </div>
+</div>
