@@ -1893,9 +1893,53 @@ async function jeuEtroit(PROJET) {
       champ.dispatchEvent(ev);
       dis('tab ne sort plus du champ', 'defaultPrevented=' + ev.defaultPrevented,
         ev.defaultPrevented === true);
-      await dors(300);
       termSugFerme();
       pose('');
+    }
+
+    /* ---------- LA FLECHE DU HAUT REPREND LES COMMANDES (16 novembre 2026) ----------
+       L'historique n'est pas tenu par la page : il est RAMASSE dans le journal du
+       terminal, que le serveur garde et que la page rejoue de toute facon. D'ou les
+       trois proprietes verifiees ici — l'ordre (la derniere d'abord), le brouillon
+       rendu en redescendant, et surtout une commande lancee d'AILLEURS dans le meme
+       terminal, qui doit s'y retrouver. */
+    {
+      montreTerm(true);
+      const champ = document.querySelector('#termCmd');
+      const fleche = (k) => champ.dispatchEvent(new KeyboardEvent('keydown',
+        { key: k, bubbles: true, cancelable: true }));
+
+      /* On POSE deux lignes de journal au lieu de lancer deux commandes : c'est
+         exactement par la que l'historique se remplit (`termMessage` -> `termHistNote`),
+         et deux vraies commandes couteraient quelques secondes au banc — un terminal
+         n'en tient qu'UNE a la fois, il faut attendre la fin de la premiere sous peine
+         de 409. Qu'une commande REELLEMENT lancee y entre se verifie plus bas, sur
+         celle que le banc a postee lui-meme au serveur. */
+      termMessage({ kind: 'start', cmd: 'echo alpha', cwd: '/tmp' });
+      termMessage({ kind: 'start', cmd: 'echo beta', cwd: '/tmp' });
+
+      champ.value = 'a-moitie-ecrit';
+      fleche('ArrowUp');
+      dis('la fleche du haut rend la derniere commande', JSON.stringify(champ.value),
+        champ.value === 'echo beta');
+      fleche('ArrowUp');
+      dis('... et celle d avant au cran suivant', JSON.stringify(champ.value),
+        champ.value === 'echo alpha');
+      fleche('ArrowDown');
+      fleche('ArrowDown');
+      dis('... redescendre rend le brouillon, pas un champ vide', JSON.stringify(champ.value),
+        champ.value === 'a-moitie-ecrit');
+      dis('... et le curseur est en fin de ligne', 'caret=' + champ.selectionStart,
+        champ.selectionStart === champ.value.length);
+
+      // ce qui a ete lance d'ailleurs dans CE terminal (le banc l'a poste en direct a
+      // `/api/shell`, sans passer par la page) s'y retrouve aussi
+      dis('l historique vient du journal, pas de ce qu on a tape ici',
+        TERM_HIST.length + ' commande(s) sur le terminal ' + TERM_CUR,
+        TERM_HIST.some((c) => /^echo U"*N$/.test(c)));
+
+      champ.value = '';
+      TERM_HI = -1;
     }
 
   } catch (e) {

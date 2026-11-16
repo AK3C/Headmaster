@@ -3011,6 +3011,23 @@ addEventListener('keydown', (e) => {
  */
 let TERM_T = null;
 let TERM_VU = 0;          // combien de messages du journal sont deja affiches
+/**
+ * LES COMMANDES DEJA TAPEES, ET C'EST LE SERVEUR QUI LES A GARDEES.
+ *
+ * Antoine, 16 novembre 2026 : « appuyer sur fleche du haut dans le terminal doit
+ * permettre de reprendre les prompts precedents ». On ne tient pas une liste a part :
+ * le journal du terminal (400 messages cote serveur) porte deja chaque commande lancee,
+ * sous sa ligne `start`. On la ramasse en la rejouant — ce que la page fait de toute
+ * facon pour peindre la sortie. Trois consequences qu'une liste dans la page n'aurait
+ * pas donnees : elle SURVIT au rechargement (c'est la meme qu'avant de quitter), elle
+ * appartient a l'ONGLET qu'on regarde (chaque terminal a son dossier, donc ses
+ * commandes), et elle contient ce qui a ete lance d'AILLEURS dans le meme terminal —
+ * la fenetre de l'app partage le terminal `1`, et ce qu'on y a tape se reprend ici.
+ */
+let TERM_HIST = [];       // les commandes de l'onglet affiche, la plus ancienne d'abord
+let TERM_HI = -1;         // ou l'on en est dedans ; -1 = on n'y est pas
+let TERM_BROUILLON = '';  // ce qu'on etait en train d'ecrire avant de remonter
+const TERM_HIST_MAX = 200;
 let TERMS = [{ id: '1', running: false, principal: true }];
 let TERM_CUR = '1';       // l'onglet affiche
 
@@ -3062,6 +3079,9 @@ function termsDessine() {
 async function termVa(id) {
   if (document.body.classList.contains('ongit')) montreGit(false);
   termSugFerme();   // les propositions valaient pour le dossier de l'onglet qu'on quitte
+  // l'historique est celui du terminal affiche : il se reconstruit en rejouant son
+  // journal, juste en dessous (`termTire` -> `termMessage`)
+  TERM_HIST = []; TERM_HI = -1; TERM_BROUILLON = '';
   termPose(id);
   $('#termOut').textContent = '';
   TERM_VU = 0;
@@ -3136,10 +3156,47 @@ function termEcrit(html, cls) {
   out.scrollTop = out.scrollHeight;
 }
 
+/** Une commande de plus dans l'historique de l'onglet. Deux fois la meme a la suite ne
+ *  compte qu'une fois : on relance souvent `make` dix fois, et remonter dix crans pour
+ *  retrouver la commande d'avant n'a aucun interet. */
+function termHistNote(cmd) {
+  const c = String(cmd || '').trim();
+  if (!c || TERM_HIST[TERM_HIST.length - 1] === c) return;
+  TERM_HIST.push(c);
+  if (TERM_HIST.length > TERM_HIST_MAX) TERM_HIST.shift();
+}
+
+/**
+ * Remonter (`-1`) ou redescendre (`+1`) dans les commandes deja tapees.
+ *
+ * Le BROUILLON est garde : on remonte souvent pour verifier une commande d'avant, et
+ * redescendre doit rendre ce qu'on etait en train d'ecrire — pas un champ vide. Le
+ * curseur se pose en FIN de ligne, comme dans un shell : la ligne reprise se corrige
+ * par la fin neuf fois sur dix.
+ */
+function termHistVa(d) {
+  const champ = $('#termCmd');
+  if (!champ || !TERM_HIST.length) return;
+  if (TERM_HI < 0) {
+    if (d > 0) return;                       // en bas de la pile, rien sous le brouillon
+    TERM_BROUILLON = champ.value || '';
+    TERM_HI = TERM_HIST.length - 1;
+  } else {
+    const n = TERM_HI + d;
+    TERM_HI = n >= TERM_HIST.length ? -1 : Math.max(0, n);
+  }
+  champ.value = TERM_HI < 0 ? TERM_BROUILLON : TERM_HIST[TERM_HI];
+  const fin = champ.value.length;
+  if (champ.setSelectionRange) champ.setSelectionRange(fin, fin);
+}
+
 /** Un message du journal du serveur -> une ligne a l'ecran. */
 function termMessage(m) {
   if (!m) return;
-  if (m.kind === 'start') return termEcrit(esc(m.cwd || '') + ' $ ' + esc(m.cmd) + '\n', 'cmd');
+  if (m.kind === 'start') {
+    termHistNote(m.cmd);
+    return termEcrit(esc(m.cwd || '') + ' $ ' + esc(m.cmd) + '\n', 'cmd');
+  }
   if (m.kind === 'out') return termEcrit(esc(m.text || ''), m.err ? 'err' : '');
   if (m.kind === 'end') {
     const ok = !m.code;
@@ -3165,7 +3222,9 @@ async function termTire() {
   // Le journal est garde par le SERVEUR (400 derniers messages) : on n'affiche que ce
   // qu'on n'a pas encore vu. Le relire en entier a chaque tour ferait clignoter la
   // sortie et perdre la position de lecture.
-  if (log.length < TERM_VU) TERM_VU = 0;           // le journal a ete vide entre-temps
+  // le journal a ete vide entre-temps : on le rejoue EN ENTIER, donc on repart aussi
+  // d'un historique vide — sinon chaque commande y entrerait une deuxieme fois
+  if (log.length < TERM_VU) { TERM_VU = 0; TERM_HIST = []; TERM_HI = -1; }
   for (const m of log.slice(TERM_VU)) termMessage(m);
   TERM_VU = log.length;
   const ps = $('#termIn .ps');
@@ -3826,9 +3885,18 @@ $('#termCmd').addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); termSugFerme(); return; }
     if (e.key.length === 1 || e.key === 'Backspace') termSugFerme();   // le mot a change
   }
+  /* LES COMMANDES DEJA TAPEES, comme dans n'importe quel shell. Elles viennent du
+     journal du terminal affiche (`termHistNote`), donc elles survivent au rechargement
+     de la page et suivent l'onglet. Le brouillon en cours est garde : redescendre le
+     rend. */
+  if (e.key === 'ArrowUp' && TERM_HIST.length) { e.preventDefault(); termHistVa(-1); return; }
+  if (e.key === 'ArrowDown' && TERM_HI >= 0) { e.preventDefault(); termHistVa(1); return; }
   if (e.key !== 'Enter') return;
   const c = (e.target.value || '').trim();
   e.target.value = '';
+  // on ressort de l'historique : la prochaine fleche repart de la commande la plus
+  // recente, et non du milieu de la pile ou l'on s'etait arrete
+  TERM_HI = -1; TERM_BROUILLON = '';
   termSugFerme();
   if (c) termLance(c);
 });

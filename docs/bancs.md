@@ -74,6 +74,18 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   sans rien dire, et le banc ne voit que la page mere — c'est ce qui a laissé l'arc
   mort dans le carnet une demi-journee.
 
+- **`test/code.js` PEND UNE FOIS SUR TROIS, ET LE DIT MAL** (constate le 16 novembre
+  2026). Le `setTimeout` de 180 s n'est pas un budget de temps : c'est un **chien de
+  garde global**, arme une fois pour les trois passages, qui declare « aucun resultat en
+  180 s » et sort. Un banc complet prend **une trentaine de secondes** ; un banc qui met
+  trois minutes n'est donc pas un banc lent, c'est un banc **bloque** — et ce qu'on lit
+  alors est une liste d'echecs TRONQUEE, celle des passages qui avaient deja repondu.
+  Deux conclusions a en tirer : comparer un avant/apres sur un run qui a pendu ne prouve
+  rien (on compare des listes de longueurs differentes), et le blocage existe **sans
+  aucune modification** — il se reproduit sur un worktree de `HEAD`. Avant de conclure a
+  une regression, **relancer jusqu'a un run complet** (celui qui ne porte pas la ligne
+  « aucun resultat ») et diffuser les listes d'echecs de deux runs complets.
+
 - **`node test/vm.js`** — le relais `/vm/`, qui fait voir a une page lancee dans
   l'arcade le `localhost` DE LA VM, et `/api/ports` qui dit QUI ecoute (26 controles,
   pas de navigateur). Il monte **les

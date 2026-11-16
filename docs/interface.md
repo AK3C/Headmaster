@@ -758,6 +758,26 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `test/code.js` — dont le dernier ne regarde pas la completion mais le
   `defaultPrevented` de la touche : c'est la seule chose que l'atelier ne faisait pas.
 
+- **LA FLECHE DU HAUT REPREND LES COMMANDES, ET C'EST LE SERVEUR QUI LES A GARDEES**
+  (`termHistNote` / `termHistVa`, 16 novembre 2026). Antoine, le meme jour : « appuyer
+  sur fleche du haut dans le terminal doit permettre de reprendre les prompts
+  precedents ». La page ne tient aucune liste a part : le **journal du terminal** (400
+  messages cote serveur) porte deja chaque commande lancee, sous sa ligne `start`. On la
+  ramasse en la rejouant — ce que la page fait de toute facon pour peindre la sortie.
+  Trois proprietes qu'une liste tenue dans la page n'aurait pas eues : elle **survit au
+  rechargement** (c'est la meme qu'avant de quitter, alors qu'on recharge des qu'un agent
+  touche au code), elle appartient a l'**onglet** qu'on regarde (chaque terminal a son
+  dossier, donc ses commandes — d'ou la remise a zero dans `termVa`, le journal du
+  nouveau la reconstruisant aussitot), et elle contient ce qui a ete lance **d'ailleurs**
+  dans le meme terminal : la fenetre de l'app partage le terminal `1`, ce qu'on y a tape
+  se reprend ici. Deux details de confort, tous deux volés a bash : le **brouillon en
+  cours est garde** (redescendre le rend, au lieu d'un champ vide) et le curseur se pose
+  **en fin de ligne**, une ligne reprise se corrigeant par la fin neuf fois sur dix.
+  Deux fois la meme commande a la suite ne compte qu'une — on relance `make` dix fois.
+  Un piege : le journal peut **retrecir** (le serveur n'en garde que 400), auquel cas
+  `termTire` rejoue tout ; l'historique se vide alors avec `TERM_VU`, sinon chaque
+  commande y entrerait une seconde fois. Controles 258 a 262 de `test/code.js`.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
