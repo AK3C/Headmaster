@@ -1245,7 +1245,7 @@ async function ouvreProjet(cwd, skills) {
   if (memo) await rouvreOuverts(memo);
   gitTire(true);
   robotTire();          // un robot par projet : on retrouve le sien, ou il nait
-  termVaAuProjet();     // ... et son terminal part de son dossier
+  termVaAuProjet();     // ... et son terminal part de son dossier, s'il en etait sorti
   // Le chantier a change : l'onglet 68K du precedent n'a plus rien a dire ici. On le
   // retire TOUT DE SUITE, avant meme de savoir — le garder le temps d'un aller-retour,
   // c'est le montrer une demi-seconde sur un projet qui n'en veut pas.
@@ -3029,8 +3029,10 @@ let TERM_HI = -1;         // ou l'on en est dedans ; -1 = on n'y est pas
 let TERM_BROUILLON = '';  // ce qu'on etait en train d'ecrire avant de remonter
 const TERM_HIST_MAX = 200;
 let TERMS = [{ id: '1', running: false, principal: true }];
-let TERM_CUR = '1';       // l'onglet affiche
-
+/* L'ONGLET AFFICHE. Il est relu de `cd_term` : apres un rechargement on revient dans le
+   terminal ou l'on travaillait, pas sur le premier. `termsTire` le redresse ensuite si
+   le serveur ne le connait plus. */
+let TERM_CUR = '1';
 try { TERM_CUR = localStorage.getItem('cd_term') || '1'; } catch {}
 
 /** La liste des terminaux, telle que le serveur la connait. Elle redresse l'onglet
@@ -3118,7 +3120,7 @@ function montreTerm(on) {
   document.body.classList.toggle('sansterm', !on);
   $('#rTerm').classList.toggle('on', !!on);
   if (on) {
-    termVaAuProjet(true);   // sorti du projet ? on y revient. Sinon on ne touche a rien.
+    termVaAuProjet();   // sorti du projet ? on y revient. Sinon on ne touche a rien.
     setTimeout(() => { const i = $('#termCmd'); if (i) i.focus(); }, 60);
   }
 }
@@ -3133,14 +3135,28 @@ function montreTerm(on) {
  * sans rien lancer suffit, et elle se tait quand une commande tourne (409) — on ne
  * change pas le dossier sous les pieds d'un `make` en cours.
  */
-async function termVaAuProjet(siDehors) {
+async function termVaAuProjet() {
   if (!ROOT) return;
-  // `siDehors` : on ne ramene au projet que si l'on en etait SORTI. Ouvrir le terminal
-  // ne doit pas defaire un `cd` qu'on vient de taper dans un sous-dossier.
-  if (siDehors) {
-    const e = await api('/api/shell?sh=' + encodeURIComponent(TERM_CUR)).catch(() => null);
-    const ou = (e && e.cwd) || '';
-    if (ou === ROOT || ou.startsWith(ROOT.replace(/\/+$/, '') + '/')) return;
+  /* ON NE RAMENE AU PROJET QUE SI L'ON EN EST SORTI — jamais autrement.
+   *
+   * Antoine, 16 novembre 2026 : « recharger la page reset le cwd du terminal, alors
+   * que le terminal doit rester le meme lors d'un rechargement ». Le `cd` etait force
+   * a chaque `ouvreProjet`, et rouvrir le dernier chantier au demarrage en est un :
+   * on descendait dans `src/`, on rechargeait, on se retrouvait a la racine — un `cd`
+   * tape a la main ne survivait pas a la page. Le dossier courant vit cote SERVEUR
+   * (`sh.cwd`), il n'avait aucune raison de bouger ; c'est la page qui le defaisait.
+   *
+   * La regle « seulement si l'on est dehors » suffit aux deux besoins : changer de
+   * chantier fait bien partir le terminal vers le nouveau (son dossier appartient a
+   * l'ancien, donc il est dehors), et tout le reste — rechargement, ouverture du
+   * panneau, retour sur le meme projet — ne touche a rien. Il n'y a donc plus de
+   * variante qui force : elle ne pouvait que detruire ce qu'on venait de taper.
+   */
+  const e = await api('/api/shell?sh=' + encodeURIComponent(TERM_CUR)).catch(() => null);
+  const ou = (e && e.cwd) || '';
+  if (ou === ROOT || ou.startsWith(ROOT.replace(/\/+$/, '') + '/')) {
+    const i = $('#termIn'); if (i) i.title = ou;
+    return;
   }
   const r = await post('/api/shell/cd', { dir: ROOT, sh: TERM_CUR }).catch(() => null);
   if (r && r.cwd) { const i = $('#termIn'); if (i) i.title = r.cwd; }

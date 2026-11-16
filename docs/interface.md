@@ -778,6 +778,25 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   `termTire` rejoue tout ; l'historique se vide alors avec `TERM_VU`, sinon chaque
   commande y entrerait une seconde fois. Controles 258 a 262 de `test/code.js`.
 
+- **LE DOSSIER COURANT NE BOUGE PAS AU RECHARGEMENT** (`termVaAuProjet`, 16 novembre
+  2026). Antoine : « recharger la page reset le cwd du terminal, alors que le terminal
+  doit rester le meme lors d'un rechargement ». Le dossier courant vit **cote serveur**
+  (`sh.cwd`) : il n'avait aucune raison de bouger, c'est la **page** qui le defaisait.
+  `ouvreProjet` finissait par un `cd` **force** vers la racine du chantier, et rouvrir
+  le dernier chantier au demarrage (`cd_chantier`) est un `ouvreProjet` : on descendait
+  dans `src/`, on rechargeait — ce qu'on fait des qu'un agent touche au code — et on se
+  retrouvait a la racine. La variante qui force est **supprimee**, il n'en reste qu'une :
+  on ne ramene au projet que si le terminal en est **sorti**. Cette seule regle suffit
+  aux deux besoins — changer de chantier fait bien partir le terminal vers le nouveau
+  (son dossier appartient a l'ancien, donc il est dehors), et rechargement, ouverture du
+  panneau et retour sur le meme projet ne touchent a rien. L'onglet affiche, lui, etait
+  deja range dans `cd_term` et relu au demarrage : on revient dans le terminal ou l'on
+  travaillait, pas sur le premier.
+  Controles 263 a 265 de `test/code.js`, et le 264 ne vaut que parce qu'il **simule un
+  vrai rechargement** : rouvrir le projet DEJA ouvert ne prouve rien, `ouvreProjet` sort
+  aussitot quand le chantier ne change pas — il faut vider l'atelier avant de le rouvrir,
+  comme au demarrage. Verifie dans les deux sens : le controle echoue sur la page d'avant.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

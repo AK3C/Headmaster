@@ -1942,6 +1942,49 @@ async function jeuEtroit(PROJET) {
       TERM_HI = -1;
     }
 
+    /* ---------- LE TERMINAL RESTE OU IL EST (16 novembre 2026) ----------
+       Le dossier courant vit cote SERVEUR : il n'avait aucune raison de bouger quand on
+       recharge la page, et c'est pourtant ce qui arrivait — rouvrir le dernier chantier
+       forcait un `cd` vers sa racine, donc un `cd src` tape a la main ne survivait pas
+       au rechargement. `ouvreProjet(PROJET)` EST ce que fait un rechargement : c'est par
+       la que le dernier chantier se rouvre au demarrage. */
+    {
+      const libre = () => document.querySelector('#termIn .ps').textContent === '$';
+      const ouEst = async () => {
+        const r = await (await fetch('/api/shell?sh=' + encodeURIComponent(TERM_CUR))).json();
+        return r.cwd || '';
+      };
+      const attends = async (quoi) => {
+        for (let i = 0; i < 25; i++) { if (await ouEst() === quoi) return quoi; await dors(100); }
+        return ouEst();
+      };
+
+      await jusqua(libre, 9000);
+      await termLance('cd src');
+      dis('un « cd » deplace bien le terminal', await attends(PROJET + '/src'),
+        await ouEst() === PROJET + '/src');
+
+      /* LE RECHARGEMENT, pour de vrai. Rouvrir le projet DEJA ouvert ne ferait rien —
+         `ouvreProjet` sort aussitot quand le chantier ne change pas, et le controle ne
+         prouverait rien. On vide donc l'atelier avant de le rouvrir, ce qui est
+         exactement la sequence du demarrage (`cd_chantier` en main). */
+      await ouvreProjet(null, []);
+      await ouvreProjet(PROJET, []);
+      await jusqua(() => document.querySelectorAll('#treeBody .tn').length > 0, 9000);
+      await dors(500);                        // le temps qu'un `cd` de trop parte
+      dis('... et rouvrir le chantier ne le ramene pas a la racine', await ouEst(),
+        await ouEst() === PROJET + '/src');
+
+      // en revanche, s'il est DEHORS — c'est le cas quand on change de chantier —, il
+      // doit revenir : c'est la seule raison d'etre de ce `cd` automatique
+      await jusqua(libre, 9000);
+      await termLance('cd /tmp');
+      await attends('/tmp');
+      await termVaAuProjet();
+      dis('... mais sorti du projet, il y revient', await attends(PROJET),
+        await ouEst() === PROJET);
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }
