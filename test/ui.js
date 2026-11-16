@@ -4,6 +4,27 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+/* UNE SECTION QUI TOMBE N'EMPORTE PLUS LE BANC. Les controles sont des `setTimeout`
+   poses les uns apres les autres : une exception dans l'un d'eux tuait le process, et
+   TOUT CE QUI SUIVAIT ne tournait plus — en silence, puisqu'un banc mort ne compte pas
+   ses KO. C'est ainsi qu'une methode manquante du faux DOM a pu cacher la moitie des
+   controles pendant des semaines. L'exception se dit maintenant comme un echec parmi
+   les autres (c'est deja ce que fait `test/layout.js`) et la suite s'execute. */
+/* ET LE BANC DIT SON COMPTE. Sans total, un banc de 400 lignes se lit en diagonale et
+   une poignee de KO passe inapercue — c'est l'autre moitie de la meme lecon. */
+let OKN = 0, KON = 0;
+const dire = console.log.bind(console);
+console.log = (...a) => {
+  const l = a.join(' ');
+  if (/\bKO\b/.test(l)) KON++; else if (/\bOK\b/.test(l)) OKN++;
+  dire(...a);
+};
+process.on('exit', () => dire('\n— ' + OKN + ' OK, ' + KON + ' KO —'));
+
+process.on('uncaughtException', (e) => {
+  console.log('EXCEPTION hors controle : ' + ((e && e.message) || e), 'KO');
+});
+
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
 
@@ -38,6 +59,18 @@ class El {
     return c;
   }
   removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; }
+  /* `append`, QUI MANQUAIT — et le harnais mourait dessus. La page pose ses boutons
+     OUI/NON d'une seule main (`row.append(yes, no)`), et faute de cette methode le banc
+     jetait une exception au 61e controle : TOUT CE QUI SUIT ne tournait plus, fenetres
+     comprises. Un banc qui s'arrete en silence au milieu ne dit plus rien de la moitie
+     qu'il couvre. Elle prend plusieurs noeuds, et une chaine devient du texte. */
+  append(...noeuds) {
+    for (const n of noeuds) {
+      if (n === null || n === undefined) continue;
+      if (typeof n === 'string') this.textContent += n;
+      else this.appendChild(n);
+    }
+  }
   /* LES ATTRIBUTS, qui manquaient. Un graphe du flux dort avec son adresse en reserve et
      n'est charge qu'a son niveau (`imgSomnole`) : cela se dit en `setAttribute('src')` /
      `removeAttribute('src')`, la seule facon de RETIRER une source — `src = ''` fait
@@ -3215,3 +3248,41 @@ setTimeout(() => {
   console.log('82i. ... et ce qu il rapporte, il le repose :',
     ctx.feedOf('g2').children.length === 1 ? 'OK' : 'KO');
 }, 9850);
+
+/* ====================================================================== 83 ===
+ * UNE POSE FAITE PENDANT UNE TRANSITION NE DURE PAS (16 novembre 2026).
+ *
+ * Antoine : « quand je quitte et reviens sur cette app, la fenetre active se reduit
+ * souvent a la moitie gauche de l'ecran, et des que je la resize un peu elle reprend
+ * sa taille entiere ». `fenetrePose` borne a l'ecran du MOMENT sans toucher a la
+ * memoire : poser sur la largeur de transition qu'iOS annonce au retour d'arriere-plan
+ * laissait la fenetre rabotee pour le reste de la session, puisque plus rien ne
+ * reposait avant le prochain `resize`. On ne devine pas quelle mesure ment — on revient
+ * voir, et on repose si l'ecran a bouge depuis. Ce qui se verifie ici est justement ce
+ * que l'ancien code ne faisait pas : la fenetre se rend SANS qu'aucun `resize` n'ait
+ * ete envoye.
+ * ========================================================================== */
+setTimeout(() => {
+  const vu = (id) => {
+    const n = ctx.document.querySelector('#' + id);
+    return n && n.style ? String(n.style.width || '') : '';
+  };
+  const large = ctx.window.innerWidth, haut = ctx.window.innerHeight;
+  /* Le rattrapage se tait tant que les places rangees n'ont pas ete relues (`FEN_PRET`,
+     pose par `rendFenetre`) : sans ca il reposerait des tailles de depart. La page le
+     fait sur `load`, que le harnais n'envoie pas — on le fait donc ici. */
+  ctx.rendFenetre('notes');
+  ctx.window.innerWidth = 640; ctx.window.innerHeight = 900;
+  ctx.showNotes(true);            // on arrive pendant la transition
+  const transitoire = vu('notes');
+  ctx.window.innerWidth = 1280;   // l'ecran dit enfin vrai, et SANS evenement `resize`
+  console.log('83a. posee sur l ecran de transition, elle est rabotee :',
+    'w=' + transitoire, transitoire === '628px' ? 'OK' : 'KO');
+  setTimeout(() => {
+    const rendue = vu('notes');
+    console.log('83b. ... on revient voir, et elle reprend sa taille entiere :',
+      'w=' + rendue, rendue === '1254px' ? 'OK' : 'KO');
+    ctx.showNotes(false);
+    ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
+  }, 420);
+}, 10100);

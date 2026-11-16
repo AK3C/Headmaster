@@ -8702,7 +8702,7 @@ function majUniv() {
   // et c'est ici, le seul endroit qui sache qu'il est de nouveau a l'ecran. Pas de
   // `fenetreMontre` : son premier `iframe` est celui du NAVIGATEUR integre, pas une app
   // a reveiller, et lui n'a jamais ete cache (la classe `univ` masque ses colonnes).
-  if (!couvert && FEN_PRET) fenetrePose('v2');
+  if (!couvert && FEN_PRET) { fenetrePose('v2'); fenetreRattrape(); }
   majLisere();   // le lisere bleu suit l'app a l'ecran
 }
 
@@ -9493,6 +9493,10 @@ const FENETRES = {
    fenetres sont encore a `null` : poser l'une d'elles la mettrait a sa taille de
    depart, pour se faire corriger 250 ms plus tard — un sursaut au chargement. */
 let FEN_PRET = false;
+/* L'ecran sur lequel la derniere pose a ete faite. C'est lui que `fenetreRattrape`
+   compare a l'ecran du moment : une pose faite pendant une transition ne vaut que pour
+   la mesure qu'iOS annoncait a cet instant-la. */
+const FEN_VUE = { W: 0, H: 0 };
 const FEN_TITRE_H = 30;   // hauteur de la barre .titre (doit suivre --fenTete)
 const FEN_MINW = 200;     // en dessous, une fenetre ne montre plus rien d'utile
 const FEN_MINH = 150;
@@ -9523,7 +9527,7 @@ function fenHaut() { return Math.round(arcHaut() * (1 - FEN_MONTE)); }
 
 /** La bande noire fait exactement la hauteur interdite : une seule source, `fenHaut`. */
 function fenHautPose() {
-  const b = document.getElementById('fenHaut');
+  const b = fenEl('fenHaut');   // tolerant au faux DOM des bancs, comme les fenetres
   if (b && b.style) b.style.height = fenHaut() + 'px';
 }
 
@@ -9601,9 +9605,46 @@ function fenetrePose(app) {
   const s = FENETRES[app];
   if (!el || !el.style || !s) return;
   const W = window.innerWidth || 1024, H = window.innerHeight || 768;
+  FEN_VUE.W = W; FEN_VUE.H = H;   // l'ecran sur lequel cette pose a ete faite
   const b = fenBornes(s, W, H);
   el.style.left = b.x + 'px'; el.style.top = b.y + 'px';
   el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+}
+
+/**
+ * UNE POSE N'EST PLUS DEFINITIVE : ON REVIENT VOIR SI L'ECRAN DISAIT VRAI.
+ *
+ * Antoine, 16 novembre 2026 : « quand je quitte et reviens sur cette app, la fenetre
+ * active se reduit souvent a la moitie gauche de l'ecran, et des que je la resize un
+ * peu elle reprend sa taille entiere ». C'est la suite directe du 22 octobre, et la
+ * cause est la meme a un detail pres, qui est tout le probleme : `fenetrePose` BORNE a
+ * l'ecran du moment sans jamais toucher a la memoire. Poser pendant une transition —
+ * retour d'arriere-plan, bascule d'univers, rotation, Split View qui s'ouvre ou se
+ * referme — c'est poser sur une largeur qu'iOS annonce en chemin et qui ne sera plus
+ * vraie trois images plus tard. La fenetre reste alors rabotee pour le reste de la
+ * session : plus rien ne repose avant le prochain `resize` ou le prochain glissement,
+ * et c'est bien pour ca que « la resizer un peu » la rendait d'un coup.
+ *
+ * On ne cherche pas a deviner quelle mesure ment — on ne le peut pas. On revient
+ * simplement voir : trois rendez-vous apres chaque arrivee et chaque changement
+ * d'ecran, et si la mesure a bouge depuis la derniere pose, on repose. La memoire
+ * (`FENETRES`) n'etant jamais rabotee, reposer rend toujours la taille de depart ;
+ * c'est exactement le geste que faisait Antoine a la main. Et quand l'ecran ne bouge
+ * plus, la chaine s'arrete d'elle-meme : pas une ecriture DOM de plus que necessaire,
+ * donc rien qui puisse bousculer une fenetre qu'on est en train de glisser.
+ */
+const FEN_RATTRAPE = [60, 250, 700];   // les rendez-vous, en ms
+let FEN_MINUTEURS = [];
+
+function fenetreRattrape() {
+  for (const t of FEN_MINUTEURS) clearTimeout(t);
+  FEN_MINUTEURS = FEN_RATTRAPE.map((ms) => setTimeout(() => {
+    if (!FEN_PRET) return;
+    const W = window.innerWidth || 1024, H = window.innerHeight || 768;
+    if (W === FEN_VUE.W && H === FEN_VUE.H) return;   // l'ecran disait vrai
+    fenetreRepose();
+    fenetreRattrape();   // il a bouge une fois, il peut bouger encore
+  }, ms));
 }
 
 /**
@@ -9635,6 +9676,7 @@ function fenetrePose(app) {
  */
 function fenetreMontre(app) {
   fenetrePose(app);
+  fenetreRattrape();   // ... et on revient voir si l'ecran mesure disait vrai
   const el = fenEl(app);
   if (!el || !el.querySelector) return;
   const f = el.querySelector('iframe');
@@ -9668,7 +9710,7 @@ function fenetreRepose() {
 const FEN_BORDS = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
 function rendFenetre(app) {
-  const el = document.getElementById(app);
+  const el = fenEl(app);   // `getElementById` n'existe pas dans le faux DOM des bancs
   if (!el) return;
   const titre = el.querySelector('.titre');
   const grip = el.querySelector('.grip');
@@ -10655,8 +10697,17 @@ placeTools();
 window.addEventListener('resize', placeTools);
 // Les bornes d'une fenetre dependent de l'ecran : il change en tournant l'iPad, et une
 // fenetre reglee en paysage se retrouverait a cheval dehors en portrait.
-window.addEventListener('resize', fenetreRepose);
-window.addEventListener('orientationchange', () => setTimeout(fenetreRepose, 300));
+window.addEventListener('resize', () => { fenetreRepose(); fenetreRattrape(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { fenetreRepose(); fenetreRattrape(); }, 300));
+/* ON REVIENT DANS L'APP. Ici on ne repose PAS tout de suite, et c'est voulu : la mesure
+   de l'instant du retour est precisement celle dont on se mefie, et la fenetre qu'on a
+   quittee etait juste — reposer dessus ne pourrait que la casser le temps d'une image.
+   On se contente de prendre rendez-vous : si l'ecran a vraiment change pendant qu'on
+   etait ailleurs (rotation, Split View, un `resize` de transition recu hors champ), le
+   premier rendez-vous le verra 60 ms plus tard et reposera. Sinon, rien ne bouge. */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fenetreRattrape(); });
+window.addEventListener('pageshow', () => fenetreRattrape());
+window.addEventListener('focus', () => fenetreRattrape());
 {
   const t = $('#toolsTab');
   if (t) { t.innerHTML = SVG.chev; t.onclick = bascOutils; }

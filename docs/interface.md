@@ -230,6 +230,49 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   mettrait a leur taille de depart pour se faire corriger juste apres. Controles 79f et
   79g de `test/ui.js` — ils tombent tous les deux si l'appel est retire.
 
+- **UNE POSE N'EST PLUS DEFINITIVE : ON REVIENT VOIR SI L'ECRAN DISAIT VRAI**
+  (`fenetreRattrape`, 16 novembre 2026). Antoine : « quand je quitte et reviens sur
+  cette app, la fenetre active se reduit souvent a la moitie gauche de l'ecran, et des
+  que je la resize un peu elle reprend sa taille entiere d'origine ». C'est la suite
+  directe du 22 octobre : les portes reposent bien, mais **une pose vaut pour la mesure
+  de l'instant ou elle est faite**, et cet instant est justement une transition — retour
+  d'arriere-plan, bascule d'univers, rotation, Split View qui s'ouvre. iOS y annonce une
+  largeur de passage ; `fenBornes` rabote dessus ; plus rien ne repose avant le prochain
+  `resize` ou le prochain glissement. D'ou le symptome exact, qui est aussi son propre
+  aveu : la fenetre se rend des qu'on la touche, donc **la memoire etait juste depuis le
+  debut** — seule la pose etait fausse.
+  On ne cherche pas a reconnaitre la mesure qui ment, on ne le peut pas. On garde l'ecran
+  de la derniere pose (`FEN_VUE`, ecrit par `fenetrePose`) et on **revient voir** trois
+  fois — 60, 250 et 700 ms : si la mesure a bouge depuis, on repose, et on reprend
+  rendez-vous tant qu'elle bouge. Quand elle se stabilise, la chaine s'eteint d'elle-meme
+  et **pas une ecriture DOM de plus** n'a lieu : rien ne peut bousculer une fenetre qu'on
+  est en train de glisser (le glissement ne change pas l'ecran, donc aucun rattrapage ne
+  part). Le rattrapage est branche sur les quatre portes qui comptent : `fenetreMontre`,
+  `majUniv` (le retour sur les agents), le `resize`/`orientationchange`, et surtout
+  **`visibilitychange` / `pageshow` / `focus`** — on quitte l'app, iOS envoie son `resize`
+  de transition pendant qu'on est ailleurs, et au retour plus rien n'arrive : sans ces
+  trois-la, la fenetre reste rabotee par un evenement qu'on n'a jamais vu passer. Ces
+  trois portes-la **ne reposent pas tout de suite**, elles prennent seulement rendez-vous :
+  la mesure de l'instant du retour est justement celle dont on se mefie, et la fenetre
+  qu'on a quittee etait juste — reposer dessus ne pourrait que la casser le temps d'une
+  image.
+  Il se tait tant que `FEN_PRET` est faux, pour la raison du 22 octobre. Controles 83a et
+  83b de `test/ui.js` : la fenetre se rend **sans qu'aucun `resize` n'ait ete envoye**,
+  ce que l'ancien code ne savait pas faire.
+
+- **LE BANC MOURAIT AU 61e CONTROLE, EN SILENCE** (16 novembre 2026). `test/ui.js` est
+  une suite de `setTimeout` : une exception dans l'un d'eux tuait le process, et tout ce
+  qui suivait ne tournait plus — sans un mot, un banc mort ne comptant pas ses KO. Une
+  methode manquante du faux DOM (`append`, que la carte d'un agent qui attend un accord
+  utilise pour poser ses deux boutons) cachait ainsi **la moitie des controles**, dont
+  tous ceux des fenetres. Trois corrections, toutes dans le harnais : `El.append`,
+  un `uncaughtException` qui dit l'echec comme un KO ordinaire au lieu d'emporter la
+  suite (c'est deja ce que fait `test/layout.js`), et un **total en fin de banc**. Ce
+  qui etait cache est apparu : ~26 KO heritant de fonctions disparues de la page
+  (le bandeau des workspaces, `closeWsBar`) — chantier a part, aucun rapport avec les
+  fenetres. Lecon generale : un banc doit survivre a ses propres echecs et dire son
+  compte, sans quoi « il passe » ne veut rien dire.
+
 - **`mistral.html` DOIT ETRE SERVI PAR LES BANCS NAVIGATEUR.** C'est le piege deja paye
   pour `notes.html`, `code.html` et `arcade.html`, et il etait reste ouvert pour celui-ci
   — en pire, car `#mistral` porte son `src` **dans le markup** : son cadre se charge au
