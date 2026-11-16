@@ -418,8 +418,24 @@
   #termOut .cmd{color:var(--ok)}
   #termOut .err{color:#ff7b72}
   #termOut .end{color:#56657a}
-  #termIn{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 10px;
-    border-top:1px solid var(--line)}
+  #termIn{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:8px;
+    padding:7px 10px;border-top:1px solid var(--line)}
+  /* LES PROPOSITIONS DE LA TABULATION. Elles montent AU-DESSUS du champ : le terminal
+     est en pied d'ecran, une liste posee dessous tomberait hors de la fenetre. Elle
+     couvre la sortie le temps qu'on choisisse — on vient de taper tab, c'est la liste
+     qu'on regarde, pas les lignes d'avant. */
+  #tSug{position:absolute;left:8px;right:8px;bottom:100%;z-index:6;margin-bottom:4px;
+    max-height:min(42vh,210px);overflow:auto;border:1px solid var(--line);
+    border-radius:10px;background:var(--panel);padding:4px;
+    box-shadow:0 -10px 26px rgba(0,0,0,.55);scrollbar-width:thin;
+    scrollbar-color:#161c23 transparent}
+  #tSug .s{display:flex;gap:10px;align-items:baseline;padding:6px 8px;border-radius:7px;
+    cursor:pointer;font:11.5px/1.35 var(--mono)}
+  #tSug .s:hover{background:#101a28}
+  #tSug .s.on{background:#15314a;outline:1px solid var(--accent)}
+  #tSug .s b{color:var(--accent);font-weight:700;white-space:nowrap}
+  #tSug .s i{color:var(--dim);font-style:normal;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap}
   #termIn .ps{font:700 11px/1 var(--mono);color:var(--ok);flex:0 0 auto}
   #termIn input{flex:1;background:transparent;border:none;outline:none;color:var(--txt);
     font:11.5px/1 var(--mono);padding:6px 0}
@@ -792,6 +808,9 @@
         <pre id="termOut"></pre>
         <div id="gitBox"></div>
         <div id="termIn">
+          <!-- ce que la tabulation a trouve ; tapable au doigt, un telephone n'ayant
+               pas de touche tab -->
+          <div id="tSug" hidden></div>
           <span class="ps">$</span>
           <input id="termCmd" placeholder="une commande…" autocapitalize="off"
                  autocorrect="off" autocomplete="off" spellcheck="false">
@@ -3042,6 +3061,7 @@ function termsDessine() {
 /** Changer d'onglet : on vide l'ecran et on rejoue le journal de celui-la. */
 async function termVa(id) {
   if (document.body.classList.contains('ongit')) montreGit(false);
+  termSugFerme();   // les propositions valaient pour le dossier de l'onglet qu'on quitte
   termPose(id);
   $('#termOut').textContent = '';
   TERM_VU = 0;
@@ -3173,6 +3193,128 @@ async function termLance(cmd) {
   }
   await termTire();
   termSuit();
+}
+
+/**
+ * LA TABULATION COMPLETE, COMME DANS UN VRAI TERMINAL.
+ *
+ * Antoine, 16 novembre 2026 : « sur le terminal de l'atelier, appuyer sur tab doit
+ * permettre de completer les noms de fichiers si j'en tape le debut ». Elle ne faisait
+ * rien ici — pire : rien ne la prenant, le navigateur en faisait ce qu'il en fait
+ * toujours, sortir du champ pour aller au bouton suivant. Taper un chemin a la main au
+ * telephone, caractere par caractere, c'est ce qui decourage d'ouvrir ce terminal.
+ *
+ * On ne reecrit pas les regles de bash : `POST /api/shell/complete` passe le mot a
+ * `compgen`, qui EST la completion de bash (le terminal de l'app agents s'en sert
+ * depuis toujours). Deux choses propres a l'atelier :
+ *
+ *  — ON PASSE `sh`. Il y a ici autant de terminaux que d'onglets, chacun avec SON
+ *    dossier courant. Sans le dire, on completerait dans le dossier d'un autre onglet
+ *    et les noms proposes ne seraient pas ceux qu'on a sous les yeux.
+ *  — LA LISTE MONTE. Le terminal est en pied d'ecran : des propositions posees sous le
+ *    champ tomberaient hors de la fenetre.
+ */
+
+/** Le mot que la tabulation doit completer : celui ou se trouve le curseur. */
+function termWord(value, caret) {
+  const gauche = value.slice(0, caret);
+  const i = Math.max(gauche.lastIndexOf(' '), gauche.lastIndexOf('\t'));
+  const mot = gauche.slice(i + 1);
+  // premier mot de la ligne (ou d'un `|`, d'un `&&`) : c'est une commande qu'on attend
+  const avant = gauche.slice(0, i + 1).trim();
+  return { mot, debut: i + 1, first: !avant || /[|;&]$/.test(avant) };
+}
+
+/** Le plus long debut commun a toutes les propositions. */
+function termCommun(items) {
+  if (!items.length) return '';
+  let p = items[0];
+  for (const v of items) {
+    let i = 0;
+    while (i < p.length && i < v.length && p[i] === v[i]) i++;
+    p = p.slice(0, i);
+  }
+  return p;
+}
+
+// Les propositions en cours : ce que la tabulation a trouve, et ou l'inserer.
+let SUG = { items: [], debut: 0, fin: 0, i: -1 };
+
+function termSugFerme() {
+  SUG = { items: [], debut: 0, fin: 0, i: -1 };
+  const box = $('#tSug');
+  if (!box) return;
+  box.innerHTML = '';
+  box.hidden = true;
+}
+
+/** Pose la liste sous... au-dessus du champ, et tapable au doigt. */
+function termSugRend() {
+  const box = $('#tSug');
+  if (!box) return;
+  box.innerHTML = '';
+  box.hidden = !SUG.items.length;
+  SUG.items.slice(0, 80).forEach((it, i) => {
+    const el = document.createElement('div');
+    el.className = 's' + (i === SUG.i ? ' on' : '');
+    el.innerHTML = '<b>' + esc(it.v + (it.dir ? '/' : '')) + '</b><i>' + esc(it.desc || '') + '</i>';
+    // `pointerdown` : au doigt comme a la souris, un `click` arrive APRES le `blur` du
+    // champ, et la liste aurait le temps de se refermer sous le doigt.
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); termSugPrend(i); });
+    box.appendChild(el);
+    if (i === SUG.i && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+/** Insere la proposition choisie a la place du mot en cours. */
+function termSugPrend(i) {
+  const it = SUG.items[i];
+  if (!it) return;
+  const box = $('#termCmd');
+  // un dossier s'enchaine (`src/` puis la suite), un fichier se termine par une espace
+  const v = it.v + (it.dir ? '/' : ' ');
+  const val = box.value || '';
+  box.value = val.slice(0, SUG.debut) + v + val.slice(SUG.fin);
+  const pos = SUG.debut + v.length;
+  if (box.setSelectionRange) box.setSelectionRange(pos, pos);
+  termSugFerme();
+  box.focus();
+}
+
+/**
+ * Tabulation : on complete jusqu'au plus long debut commun et, s'il reste plusieurs
+ * candidats, on les AFFICHE — avec leur resume quand il y en a un (une option `-A` sans
+ * explication ne dit rien). Une deuxieme tabulation descend dans la liste affichee.
+ */
+async function termTab() {
+  const box = $('#termCmd');
+  const val = box.value || '';
+  const caret = typeof box.selectionStart === 'number' ? box.selectionStart : val.length;
+  if (SUG.items.length > 1) {   // deuxieme tab de suite : on descend dans la liste
+    SUG.i = (SUG.i + 1) % SUG.items.length;
+    termSugRend();
+    return;
+  }
+  const { mot, debut, first } = termWord(val, caret);
+  // le serveur n'a besoin du nom de la commande que pour lire ses options
+  const cmd = val.trim().split(/\s+/)[0] || '';
+  const r = await post('/api/shell/complete', { word: mot, first, cmd, sh: TERM_CUR })
+    .catch((e) => ({ error: String((e && e.message) || e) }));
+  // Un serveur plus vieux que la page ne connait pas cette route : le dire, plutot que
+  // de laisser croire que la tabulation ne fait rien.
+  if (r && r.error) { termEcrit('\ntab : ' + esc(r.error) + '\n', 'end'); return termSugFerme(); }
+  const items = (r && r.items) || [];
+  if (!items.length) return termSugFerme();
+  let ajout = termCommun(items.map((x) => x.v));
+  if (items.length === 1) ajout = items[0].v + (items[0].dir ? '/' : ' ');
+  let fin = caret;
+  if (ajout && ajout.length >= mot.length) {
+    box.value = val.slice(0, debut) + ajout + val.slice(caret);
+    fin = debut + ajout.length;
+    if (box.setSelectionRange) box.setSelectionRange(fin, fin);
+  }
+  if (items.length > 1) { SUG = { items, debut, fin, i: -1 }; termSugRend(); }
+  else termSugFerme();
 }
 
 /**
@@ -3660,9 +3802,34 @@ $('#tKill').onclick = async () => {
   termTire();
 };
 $('#termCmd').addEventListener('keydown', (e) => {
+  // tab appartient au champ : `alt+tab` (les espaces) et `ctrl+tab` (l'onglet voisin)
+  // sont pris plus haut, dans l'ecouteur du document, et n'arrivent donc jamais ici.
+  if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    termTab();
+    return;
+  }
+  /* Une liste ouverte prend les touches avant tout le monde : les fleches y descendent,
+     entree prend celle qui est en surbrillance — et n'envoie PAS la commande, on n'a pas
+     fini de l'ecrire —, echap la referme sans rien lancer. Rien de tout cela ne
+     s'applique quand la liste n'est pas la : echap rend alors le clavier a l'atelier,
+     comme dans n'importe quel champ. */
+  if (SUG.items.length) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      SUG.i = (SUG.i + d + SUG.items.length) % SUG.items.length;
+      termSugRend();
+      return;
+    }
+    if (e.key === 'Enter' && SUG.i >= 0) { e.preventDefault(); termSugPrend(SUG.i); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); termSugFerme(); return; }
+    if (e.key.length === 1 || e.key === 'Backspace') termSugFerme();   // le mot a change
+  }
   if (e.key !== 'Enter') return;
   const c = (e.target.value || '').trim();
   e.target.value = '';
+  termSugFerme();
   if (c) termLance(c);
 });
 $('#bRun').onclick = lance;

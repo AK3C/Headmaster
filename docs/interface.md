@@ -729,6 +729,35 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   commandes tournent VRAIMENT en meme temps** — c'est la seule raison d'etre du
   changement, et un 409 la ferait disparaitre sans bruit.
 
+- **TAB COMPLETE DANS LE TERMINAL DE L'ATELIER** (`termTab`, 16 novembre 2026). Antoine :
+  « sur le terminal de l'atelier, appuyer sur tab doit permettre de completer les noms de
+  fichiers si j'en tape le debut ». Elle n'y faisait rien — pire : personne ne la prenant,
+  le navigateur en faisait ce qu'il en fait toujours, sortir du champ pour le bouton
+  suivant. Taper un chemin entier au doigt est exactement ce qui decourage d'ouvrir ce
+  terminal. La route existait deja (`POST /api/shell/complete`, servie a la fenetre de
+  l'app depuis toujours) : on ne reecrit pas les regles de bash, `compgen` EST la
+  completion de bash. Trois choses propres a l'atelier :
+  - **ON PASSE `sh`**. Il y a ici autant de terminaux que d'onglets, chacun avec SON
+    dossier courant ; sans le dire, on compléterait dans le dossier d'un autre onglet et
+    les noms proposes ne seraient pas ceux qu'on a sous les yeux. C'est le seul ecart
+    avec le code de la fenetre de l'app, qui n'a qu'un terminal ;
+  - **LA LISTE MONTE** (`#tSug`, `bottom:100%`). Le terminal est en pied d'ecran :
+    des propositions posees SOUS le champ, comme dans l'app, tomberaient hors de la
+    fenetre. Elle couvre la sortie le temps qu'on choisisse, ce qui est bien ce qu'on
+    regarde a cet instant ;
+  - **UNE PROPOSITION SE PREND AU `pointerdown`**, pas au `click` : au doigt comme a la
+    souris, le `click` arrive apres le `blur` du champ, et la liste se refermerait sous
+    le doigt. Un telephone n'a pas de touche tab — c'est le seul chemin qui lui reste.
+
+  Le reste est calque sur la fenetre de l'app : un seul candidat se pose en entier (un
+  dossier suivi de `/`, pour enchainer ; un fichier d'une espace), plusieurs candidats
+  completent jusqu'au plus long debut commun et s'affichent, une deuxieme tabulation
+  descend dans la liste, echap la referme **sans** fermer le terminal ni lancer quoi que
+  ce soit. `alt+tab` (les espaces) et `ctrl+tab` (l'onglet voisin) sont pris plus haut,
+  dans l'ecouteur du document, et n'arrivent jamais au champ. Controles 251 a 257 de
+  `test/code.js` — dont le dernier ne regarde pas la completion mais le
+  `defaultPrevented` de la touche : c'est la seule chose que l'atelier ne faisait pas.
+
 - **L'arbre de l'atelier est une COPIE de celui de l'app.** C'est demande : il doit s'y
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.

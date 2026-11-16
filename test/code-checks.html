@@ -1831,6 +1831,73 @@ async function jeuEtroit(PROJET) {
       await openFile(PROJET + '/src/fft.c');
     }
 
+    /* ---------- LA TABULATION COMPLETE DANS LE TERMINAL (16 novembre 2026) ----------
+       Elle ne faisait rien ici : le navigateur, que personne ne contrariait, emmenait
+       le curseur au bouton suivant. Taper un chemin entier au doigt est justement ce
+       qui decourage d'ouvrir ce terminal. On appelle `termTab()` plutot que d'envoyer
+       une touche — ce que la touche declenche se verifie a part, a la fin. */
+    {
+      montreTerm(true);
+      // le terminal doit partir DU PROJET : sinon on complete dans un autre dossier et
+      // le banc ne prouve rien de ce qu'on voit a l'ecran
+      await termVaAuProjet();
+      const champ = document.querySelector('#termCmd');
+      const pose = (v) => {
+        champ.value = v;
+        champ.setSelectionRange(v.length, v.length);
+      };
+
+      pose('cat REA');
+      await termTab();
+      dis('tab complete un nom de fichier commence', JSON.stringify(champ.value),
+        champ.value === 'cat README.md ');
+
+      termSugFerme();
+      pose('ls sr');
+      await termTab();
+      dis('... un dossier s enchaine par « / », sans espace', JSON.stringify(champ.value),
+        champ.value === 'ls src/');
+
+      // plusieurs candidats : `.git`, `.github`, `.gitignore`
+      termSugFerme();
+      pose('cat .g');
+      await termTab();
+      const sug = document.querySelector('#tSug');
+      dis('plusieurs candidats : le plus long debut commun, et la liste',
+        JSON.stringify(champ.value) + ' — ' + sug.children.length + ' proposition(s)',
+        champ.value === 'cat .git' && !sug.hidden && sug.children.length >= 3);
+
+      await termTab();   // la deuxieme tabulation descend dans la liste affichee
+      dis('... une deuxieme tabulation y descend',
+        'surbrillance ' + SUG.i + ' sur ' + SUG.items.length,
+        SUG.i === 0 && sug.children[0].classList.contains('on'));
+
+      termSugPrend(SUG.i);
+      dis('... et la prendre l insere a la place du mot', JSON.stringify(champ.value),
+        champ.value === 'cat .git/' && sug.hidden);
+
+      // echap referme la liste SANS lancer la commande ni fermer le terminal
+      pose('cat .g');
+      await termTab();
+      champ.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Escape', bubbles: true, cancelable: true }));
+      dis('echap referme les propositions, et rien d autre',
+        'liste=' + (sug.hidden ? 'fermee' : 'ouverte')
+          + ' terminal=' + (document.body.classList.contains('sansterm') ? 'replie' : 'ouvert'),
+        sug.hidden && !document.body.classList.contains('sansterm'));
+
+      // ET LA TOUCHE ELLE-MEME : sans `preventDefault`, tab quitte le champ pour le
+      // bouton suivant — c'est tout ce que faisait l'atelier avant.
+      pose('cat REA');
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      champ.dispatchEvent(ev);
+      dis('tab ne sort plus du champ', 'defaultPrevented=' + ev.defaultPrevented,
+        ev.defaultPrevented === true);
+      await dors(300);
+      termSugFerme();
+      pose('');
+    }
+
   } catch (e) {
     R.push('ECHEC ~ le banc a plante ~ ' + (e && e.message ? e.message : String(e)));
   }
