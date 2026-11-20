@@ -6117,6 +6117,57 @@ function brancheShowdown(server) {
 }
 
 /**
+ * LE MULTIJOUEUR DE POLYTRACK — `/poly-api/<...>/multiplayer/host|join`, en websocket.
+ *
+ * Le bundle le fabrique avec la MEME chaine que ses appels de classement
+ * (`new WebSocket("https://vps.kodub.com/" + … )`, le navigateur acceptant le schema
+ * http(s) ici) : la reecriture de `polyPatchJs` la transforme donc en adresse relative,
+ * qui se resout contre notre origine et arrive ici. Sans ce branchement, `brancheReste`
+ * fermerait la prise et le menu multijoueur echouerait sans un mot.
+ *
+ * `tls.connect` et non `net.connect` comme `brancheVm` : on sort de la machine, le
+ * serveur est en 443. Le reste est identique — la poignee de main est RECOPIEE, et
+ * l'`Origin` du jeu posee a la main, ce serveur verifiant l'origine comme en HTTP.
+ */
+function branchePoly(server) {
+  const tls = require('tls');
+  server.on('upgrade', (req, socket, head) => {
+    let chemin = String(req.url || '');
+    const q = chemin.indexOf('?');
+    const requete = q < 0 ? '' : chemin.slice(q + 1);
+    if (q >= 0) chemin = chemin.slice(0, q);
+    if (!chemin.startsWith(POLY_API_PREFIXE)) return;
+    socket.__pdPris = true;        // c'est a nous : `brancheReste` ne le fermera pas
+    if (TOKEN) {
+      const t = new URLSearchParams(requete).get('token');
+      if (t !== TOKEN) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return; }
+    }
+    const sous = chemin.slice(POLY_API_PREFIXE.length - 1) || '/';
+    if (sous.includes('..')) { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
+    const amont = tls.connect(443, POLY_API_HOTE, { servername: POLY_API_HOTE }, () => {
+      let tete = `GET ${sous}${requete ? '?' + requete.replace(/(^|&)token=[^&]*/g, '').replace(/^&/, '') : ''} HTTP/1.1\r\n`;
+      for (const [k, v] of Object.entries(req.headers)) {
+        const n = k.toLowerCase();
+        if (n === 'host' || n === 'origin' || n === 'referer' || n === 'cookie') continue;
+        tete += `${k}: ${Array.isArray(v) ? v.join(', ') : v}\r\n`;
+      }
+      tete += `host: ${POLY_API_HOTE}\r\norigin: ${POLY_ORIGINE}\r\n\r\n`;
+      amont.write(tete);
+      if (head && head.length) amont.write(head);
+      socket.pipe(amont);
+      amont.pipe(socket);
+    });
+    amont.on('error', (e) => {
+      log(`relais poly : ${POLY_API_HOTE} injoignable (${e.code || e.message})`);
+      try { socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch {}
+    });
+    socket.on('error', () => amont.destroy());
+    socket.on('close', () => amont.destroy());
+    amont.on('close', () => socket.destroy());
+  });
+}
+
+/**
  * LES WEBSOCKETS DE LA PAGE LANCEE — `/vm/ws/<hote>/<chemin>`.
  *
  * Un jeu multijoueur parle en socket, et une `ws://localhost:3000` depuis une page
@@ -6988,6 +7039,211 @@ const VM_TETES_MUETTES = new Set(['x-frame-options', 'content-security-policy',
   'content-security-policy-report-only', 'strict-transport-security',
   'content-encoding', 'content-length', 'transfer-encoding', 'connection',
   'keep-alive', 'upgrade']);
+
+/* ======================================================================
+ *  LE RELAIS `/poly/` — POLYTRACK DANS UN CADRE A NOUS
+ * ======================================================================
+ *
+ * Demande par Antoine « en petit comme le jeu d'echecs », puis confirme apres le releve
+ * de ce qu'il faut contourner (voir `docs/arcade.md`). Trois protections de l'auteur se
+ * cumulent, et aucune ne se corrige cote page. Ce relais les prend dans l'ordre ou le
+ * navigateur les rencontre :
+ *
+ *   — `/poly/` REDIRIGE vers `/poly/<version>/`, la version etant lue dans l'iframe de
+ *     `kodub.com/apps/polytrack` — qui n'est qu'une coquille autour de
+ *     `app-polytrack.kodub.com/<version>/`. Elle est DANS le chemin pour deux raisons :
+ *     les adresses relatives de la page la portent alors toutes seules, et le cache du
+ *     navigateur se perime de lui-meme a la mise a jour du jeu. Sans cela il faudrait
+ *     tout servir en `no-store`, soit 1,8 Mo de bundle plus les `.bin` a chaque
+ *     ouverture — sur un iPad en 4G, c'est la difference entre jouer et attendre ;
+ *   — la reponse perd son `content-security-policy` (`VM_TETES_MUETTES`, deja ecrit
+ *     pour `/vm/`) : c'est lui qui nomme kodub.com et ses deux portails partenaires ;
+ *   — le HTML recoit `window.polytrackModConfiguration = {unblocked:true}`. Le jeu se
+ *     verifie LUI-MEME (`[/\.kodub\.com$/].some(r => r.test(location.hostname))` dans
+ *     `main.bundle.js`) et renvoie sinon vers CrazyGames ; ce drapeau est la porte
+ *     laissee aux versions moddees, et la poser coute un script de 60 octets la ou un
+ *     patch de regex minifiee casserait a la prochaine compilation. On ne pose NI
+ *     `modName` NI `author` : ces deux-la ensemble allument un bandeau « mod » qui
+ *     n'aurait rien a dire ici ;
+ *   — dans le bundle, `https://vps.kodub.com/` devient `/poly-api/`. Ce serveur rend
+ *     **403** des que l'`Origin` n'est pas celle du jeu : la requete repart donc d'ici,
+ *     avec cette origine posee a la main (`POLY_ORIGINE`). C'est le morceau qui usurpe,
+ *     et c'est lui qui rend les classements.
+ *
+ * CE RELAIS N'EST PAS UNE PORTE VERS INTERNET : deux hotes, nommes en dur, et rien
+ * d'autre n'est joignable. C'est la barriere de `linkPrive` ecrite dans l'autre sens.
+ *
+ * LA LIMITE A CONNAITRE, la meme que `/vm/` : avec `--token`, les sous-requetes de la
+ * page — relatives, emises par le navigateur — n'ont pas le jeton et tombent en 401.
+ * Ce relais ne sert donc une app qu'en acces libre, ce qui est le cas de ce VPS.
+ */
+const POLY_PREFIXE = '/poly/';
+const POLY_API_PREFIXE = '/poly-api/';
+const POLY_PAGE = 'https://www.kodub.com/apps/polytrack';
+const POLY_APP = 'app-polytrack.kodub.com';
+const POLY_API_HOTE = 'vps.kodub.com';
+const POLY_ORIGINE = 'https://app-polytrack.kodub.com';
+const POLY_VER_SECOURS = '0.6.3';
+/**
+ * NOTRE CSP A NOUS, pose a la place de celui qu'on vient de retirer.
+ *
+ * Il ne protege pas de tout et il faut le dire : servi sous notre origine, ce jeu est
+ * du code tiers qui PEUT atteindre `window.parent` et nos routes — c'est le prix du
+ * cadre, et l'iframe ne peut pas l'eviter (sans `allow-same-origin`, l'origine devient
+ * opaque et `window.localStorage`, que le jeu lit sans garde, leve une `SecurityError` :
+ * plus de sauvegarde, et sans doute plus de jeu).
+ *
+ * Ce qu'il ferme vraiment : **`connect-src 'self'`** — tout ce que le jeu appelle passe
+ * desormais par `/poly-api/`, donc une mise a jour qui se mettrait a poster ailleurs
+ * serait refusee par le navigateur. `wasm-unsafe-eval` est indispensable (la physique
+ * est en WebAssembly), `unsafe-inline` aussi : son index compile porte ses styles et
+ * notre drapeau en ligne.
+ */
+const POLY_CSP = "default-src 'self' data: blob:; "
+  + "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
+  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+  + "connect-src 'self'; media-src 'self' data: blob:; worker-src 'self' blob:; "
+  + "frame-ancestors 'self'";
+const POLY_VER_TTL = 6 * 3600e3;
+let POLY_VER = { v: '', at: 0 };
+
+/**
+ * Le numero de version du jeu, lu dans la coquille. Garde 6 h en memoire : c'est une
+ * requete sortante, et le jeu ne sort pas deux fois dans la journee.
+ *
+ * On ne tombe JAMAIS en panne sur cette lecture — `POLY_VER_SECOURS` prend le relais si
+ * kodub.com ne repond pas, et la derniere version connue passe avant lui. Une cartouche
+ * qui ouvre un cadre vide est pire qu'une cartouche absente.
+ */
+async function polyVersion() {
+  if (POLY_VER.v && Date.now() - POLY_VER.at < POLY_VER_TTL) return POLY_VER.v;
+  let v = '';
+  try {
+    const r = await linkGet(POLY_PAGE, 0);
+    const m = /app-polytrack\.kodub\.com\/([0-9][\w.-]{0,15})\//i.exec(String((r && r.body) || ''));
+    if (m) v = m[1];
+  } catch { v = ''; }
+  if (!v) v = POLY_VER.v || POLY_VER_SECOURS;
+  if (v !== POLY_VER.v) log(`relais poly : version ${v}`);
+  POLY_VER = { v, at: Date.now() };
+  return v;
+}
+
+/** Une version est un numero, pas un chemin : elle entre dans une URL sortante. */
+function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
+
+/* Le `<head>` du jeu existe toujours (c'est un index compile par webpack), mais on se
+ * rabat sur le debut du document comme `vmInjecte` : une page qu'on ne reconnait pas
+ * doit arriver quand meme, et sans le drapeau elle dira elle-meme qu'elle est bloquee. */
+function polyInjecte(html) {
+  const s = String(html);
+  const balise = '<script>window.polytrackModConfiguration={unblocked:true};</script>';
+  if (/polytrackModConfiguration=\{unblocked/.test(s)) return s;
+  const tete = /<head[^>]*>/i.exec(s);
+  if (tete) return s.slice(0, tete.index + tete[0].length) + balise + s.slice(tete.index + tete[0].length);
+  const doc = /<!doctype[^>]*>/i.exec(s);
+  if (doc) return s.slice(0, doc.index + doc[0].length) + balise + s.slice(doc.index + doc[0].length);
+  return balise + s;
+}
+
+/* Le bundle fait 1,8 Mo et le remplacement est le meme a chaque fois : on garde le
+ * resultat par (version, chemin). Un seul jeu, une seule version a la fois — la carte
+ * ne depasse pas quelques entrees, et elle part avec le rechargement a chaud. */
+const POLY_CACHE = new Map();
+
+/** `https://vps.kodub.com/` → `/poly-api/`, pour que l'appel reparte d'ici avec la
+ *  bonne `Origin`. Le WebSocket du multijoueur y passe aussi : la page le fabrique avec
+ *  la meme chaine, et une adresse relative se resout contre notre origine. */
+function polyPatchJs(js) {
+  return String(js).split('https://' + POLY_API_HOTE + '/').join(POLY_API_PREFIXE);
+}
+
+/**
+ * L'ALLER-RETOUR, commun aux deux routes. Ce qui les distingue tient en deux champs :
+ * `cle` — ou garder le resultat patche, vide pour l'API, dont un classement change a
+ * chaque course — et `origine`, l'`Origin` a poser, vide pour l'app.
+ *
+ * `accept-encoding: identity` comme `/vm/`, pour la meme raison : on doit pouvoir
+ * relire le texte pour y ecrire, et `VM_TETES_MUETTES` retire `content-encoding` —
+ * repasser un corps gzip sans son en-tete rendrait une bouillie.
+ *
+ * LES COOKIES NE TRAVERSENT NI DANS UN SENS NI DANS L'AUTRE. Les notres n'ont rien a
+ * faire chez un tiers, et un `set-cookie` de kodub pose sur notre origine serait un
+ * cookie de plus sur l'app qui porte `/api/shell`. Le jeu n'en a pas besoin : son
+ * compte tient dans un jeton qu'il garde lui-meme et qu'il envoie dans ses requetes.
+ */
+function polyRelais(req, res, cible, opt) {
+  const tetes = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    const n = k.toLowerCase();
+    if (n === 'host' || n === 'connection' || n === 'upgrade' || n === 'accept-encoding'
+      || n === 'origin' || n === 'referer' || n === 'cookie') continue;
+    tetes[n] = v;
+  }
+  tetes.host = cible.host;
+  tetes['accept-encoding'] = 'identity';
+  if (opt.origine) { tetes.origin = opt.origine; tetes.referer = opt.origine + '/'; }
+  const amont = https.request(cible, { method: req.method, headers: tetes, timeout: 30000 }, (r) => {
+    const sortantes = {};
+    for (const [k, v] of Object.entries(r.headers)) {
+      const n = k.toLowerCase();
+      // `access-control-*` : la reponse revient desormais de NOTRE origine, ces en-tetes
+      // ne designent plus personne et un navigateur strict s'en etonnerait.
+      if (VM_TETES_MUETTES.has(n) || n === 'set-cookie' || n.startsWith('access-control-')) continue;
+      sortantes[n] = v;
+    }
+    // Le CSP du jeu est tombe avec `VM_TETES_MUETTES` ; on repose le notre a la place.
+    if (opt.cle) sortantes['content-security-policy'] = POLY_CSP;
+    const type = String(r.headers['content-type'] || '');
+    const html = /text\/html/i.test(type);
+    const js = /javascript|ecmascript/i.test(type);
+    const loc = r.headers.location;
+    if ((r.statusCode || 0) >= 300 && (r.statusCode || 0) < 400 && loc) {
+      r.resume();
+      let vers = null;
+      try { vers = new URL(loc, cible); } catch {}
+      // Une redirection DANS le jeu reste dans le relais ; une redirection ailleurs
+      // n'est pas suivie — ce relais ne connait que deux hotes.
+      if (vers && vers.hostname === POLY_APP) {
+        const m = /^\/([^/]+)(\/.*)?$/.exec(vers.pathname) || [];
+        sortantes.location = localTok(POLY_PREFIXE + (m[1] || '') + (m[2] || '/') + vers.search);
+      }
+      res.writeHead(r.statusCode, sortantes);
+      return res.end();
+    }
+    if (!html && !js) {
+      // Les fichiers du jeu vivent sous un chemin qui porte sa version : ils sont donc
+      // immuables, et c'est ce qui evite de retelecharger le `.bin` a chaque ouverture.
+      sortantes['cache-control'] = opt.cle ? 'public, max-age=86400' : 'no-store';
+      res.writeHead(r.statusCode || 200, sortantes);
+      return r.pipe(res);
+    }
+    const bouts = [];
+    let taille = 0;
+    let trop = false;
+    r.on('data', (ch) => { taille += ch.length; if (taille > 24e6) trop = true; else bouts.push(ch); });
+    r.on('end', () => {
+      if (trop) return send(res, 502, { error: 'reponse trop grosse pour le relais' });
+      const brut = Buffer.concat(bouts).toString('utf8');
+      const corps = html ? polyInjecte(brut) : polyPatchJs(brut);
+      const cache = html ? 'no-store' : (opt.cle ? 'public, max-age=86400' : 'no-store');
+      const ctype = html ? 'text/html; charset=utf-8' : (type || 'text/javascript; charset=utf-8');
+      // On garde le JS patche : 1,8 Mo de remplacement a chaque rechargement de page,
+      // c'est tout ce qu'on gagne ici, mais c'est gratuit.
+      if (opt.cle && js && (r.statusCode || 200) === 200) {
+        POLY_CACHE.set(opt.cle, { corps, type: ctype, cache });
+      }
+      send(res, r.statusCode || 200, corps, { ...sortantes, 'content-type': ctype, 'cache-control': cache });
+    });
+    r.on('error', () => { try { res.end(); } catch {} });
+  });
+  amont.on('timeout', () => amont.destroy());
+  amont.on('error', (e) => {
+    try { send(res, 502, { error: 'kodub injoignable : ' + String(e.code || e.message) }); } catch {}
+  });
+  if (req.method === 'GET' || req.method === 'HEAD') amont.end();
+  else req.pipe(amont);
+}
 
 /* ======================================================================
  *  LES PORTS LOCAUX — ce qui ECOUTE sur cette machine, et qui s'affiche
@@ -8800,6 +9056,50 @@ async function handle(req, res, url) {
     return;
   }
 
+  /**
+   * LE RELAIS `/poly/` — le jeu, servi sous notre origine pour qu'il tienne dans un
+   * cadre de la console (voir le bloc de doc de `polyVersion`).
+   *
+   * `/poly/` seul redirige vers `/poly/<version>/` : c'est la seule adresse que la
+   * console connaisse, la version etant lue a chaud. Tout ce qui suit est relaye tel
+   * quel, sauf le HTML (qui recoit le drapeau) et le JavaScript (ou l'adresse du
+   * serveur de classement est reecrite).
+   */
+  if (p === '/poly' || p === POLY_PREFIXE || p.startsWith(POLY_PREFIXE)) {
+    const reste = p === '/poly' ? '' : p.slice(POLY_PREFIXE.length);
+    const ver = reste.split('/')[0] || '';
+    // Pas encore de version dans l'adresse : on la resout et on y renvoie. Le cache du
+    // navigateur se perime ainsi tout seul quand le jeu sort une version.
+    if (!polyVerOk(ver)) {
+      const v = await polyVersion();
+      res.writeHead(302, { location: localTok(POLY_PREFIXE + v + '/'), 'cache-control': 'no-store' });
+      return res.end();
+    }
+    const sous = reste.slice(ver.length) || '/';
+    if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
+    const cible = new URL('https://' + POLY_APP + '/' + ver + sous + (url.search || ''));
+    const cle = ver + sous;
+    const garde = POLY_CACHE.get(cle);
+    if (garde && req.method === 'GET') {
+      return send(res, 200, garde.corps, { 'content-type': garde.type, 'cache-control': garde.cache });
+    }
+    return polyRelais(req, res, cible, { cle, origine: '' });
+  }
+
+  /**
+   * `/poly-api/` — ce que le bundle appelait chez `vps.kodub.com`, et qui en revenait
+   * en **403** : ce serveur verifie l'`Origin` de la requete. Elle repart donc d'ici,
+   * avec celle du jeu posee a la main. Toutes les methodes : les classements se lisent
+   * en GET mais un temps se POSTe, et un relais en lecture seule rendrait un 405 qu'on
+   * irait chercher dans le jeu.
+   */
+  if (p === '/poly-api' || p.startsWith(POLY_API_PREFIXE)) {
+    const sous = p === '/poly-api' ? '/' : p.slice(POLY_API_PREFIXE.length - 1);
+    if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
+    const cible = new URL('https://' + POLY_API_HOTE + sous + (url.search || ''));
+    return polyRelais(req, res, cible, { cle: '', origine: POLY_ORIGINE });
+  }
+
   /* ------------------------------------------------------------------ SHOWDOWN */
 
   // La signature d'identite pour le serveur OFFICIEL. Le telephone ne peut pas la
@@ -10412,6 +10712,7 @@ function main() {
 
   brancheShowdown(server);       // wss://<hote>:8787/api/ps → le simulateur, en local
   brancheVm(server);             // wss://<hote>:8787/vm/ws/… → le localhost de la VM
+  branchePoly(server);           // wss://<hote>:8787/poly-api/… → le multijoueur de PolyTrack
   brancheReste(server);          // ... et on ferme ce dont personne n'a voulu
 
   server.listen(PORT, '0.0.0.0', () => {

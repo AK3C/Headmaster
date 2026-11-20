@@ -342,24 +342,51 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /\$\('#echCadre'\)\.src = 'about:blank';/.test(html)
       && /\$\('#echFerme'\)\.onclick = echFerme;/.test(html)
       && /\$\('#echCadre'\)\.src = '\/jeu\/echecs\/';/.test(html));
-  /* LES DEUX JEUX QUI NE SONT PAS DE NOUS SE TIENNENT COTE A COTE, ET AUCUN N'OUVRE DE
-   * CADRE. PokeSurvivor couvre le jeu d'un panneau des qu'il se voit encadre ; PolyTrack
-   * (demande le 20 novembre 2026, « en petit comme les echecs ») porte un CSP
-   * `frame-ancestors` qui nomme kodub.com et deux portails partenaires, et son serveur de
-   * classement rend 403 sur toute autre `Origin`. Les mettre dans un cadre a nous
-   * demanderait de retirer ce CSP au passage et d'usurper cette `Origin` : on ouvre le
-   * vrai site. Ce controle garde les trois choses qui le rendent honnete — la place des
-   * deux cartes, le `window.open` (et non `window.top.location`, qui emporterait l'app et
-   * la partie en cours), et l'absence de tout cadre a leur nom. */
-  ok('... PokeSurvivor et PolyTrack ferment les jeux, en onglet',
+  /* LES DEUX JEUX QUI NE SONT PAS DE NOUS SE TIENNENT COTE A COTE, ET ILS NE FONT PAS LA
+   * MEME CHOSE. PokeSurvivor couvre le jeu d'un panneau des qu'il se voit encadre — un
+   * refus pose en JavaScript, qu'aucun relais ne leve : sa carte ouvre un ONGLET.
+   * PolyTrack, lui, ne refusait le cadre que par des en-tetes et une verification de
+   * hostname, et il est relaye (`/poly/`) : sa carte ouvre un CADRE comme les jeux
+   * d'ici. Ce controle garde la place des deux et cette difference. */
+  ok('... PokeSurvivor puis PolyTrack ferment les jeux',
     [(el('rliste').children[5] || {}).id, (el('rliste').children[6] || {}).id].join(' + '),
     (el('rliste').children[5] || {}).id === 'romPsv'
       && (el('rliste').children[6] || {}).id === 'romPoly');
-  ok('... et aucun des deux n ouvre de cadre dans la console',
-    /window\.open\(POLY_URL/.test(html) ? 'window.open' : 'autre chose',
-    /window\.open\(POLY_URL, '_blank'\)/.test(html)
-      && /window\.open\(PSV_URL, '_blank'\)/.test(html)
-      && !/polyCadre|psvCadre/.test(html));
+  ok('... PokeSurvivor en onglet, PolyTrack dans un cadre',
+    /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
+    /window\.open\(PSV_URL, '_blank'\)/.test(html)
+      && !/psvCadre/.test(html)
+      && /\$\('#polyCadre'\)\.src = '\/poly\/';/.test(html));
+  /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
+   * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
+   * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse
+   * posee est `/poly/` SANS numero de version (c'est le serveur qui redirige vers celle
+   * qu'il vient de lire, sinon la cartouche ouvre un cadre vide le jour d'une mise a
+   * jour), le `sandbox` garde `allow-same-origin` (le jeu lit `localStorage` sans
+   * garde : en origine opaque il n'a ni sauvegarde ni demarrage) et refuse
+   * `allow-top-navigation` (sans quoi le jeu pourrait emmener l'onglet entier), et la
+   * barre garde un lien vers le vrai site — le seul recours quand le relais casse. */
+  ok('... son cadre est vide a la fermeture, et la barre garde le vrai site',
+    /\$\('#polyCadre'\)\.src = 'about:blank';/.test(html),
+    /\$\('#polyCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#polyFerme'\)\.onclick = polyFerme;/.test(html)
+      && /\$\('#polySite'\)\.onclick = polySiteOuvre;/.test(html)
+      && /sandbox="allow-scripts allow-same-origin/.test(html)
+      && !/allow-top-navigation/.test(html));
+  /* ET LA FENETRE REPLIEE LE RETIRE DU RENDU. Replier met le jeu en pause partout
+   * ailleurs en suspendant UNE horloge (`djEnPause`) ; ici c'est la page de quelqu'un
+   * d'autre, dont on ne connait pas la boucle. On lui retire son image (`display:none`
+   * sur le cadre) : le navigateur ne dessine pas une iframe qui n'est pas affichee,
+   * donc elle s'arrete d'elle-meme — et le document reste vivant, la course est la au
+   * depli. Sans cela une course continuerait de tourner derriere une poignee de 30 px. */
+  {
+    ctx.arcPlie(true);
+    const plie = el('polyCadre').style.display;
+    ctx.arcPlie(false);
+    ok('... et la console repliee retire PolyTrack du rendu',
+      'plie:' + (plie || '(vide)') + ' · deplie:' + (el('polyCadre').style.display || '(vide)'),
+      plie === 'none' && !el('polyCadre').style.display);
+  }
   /* ET LES REGLES NE SONT PAS DANS LA PAGE. Le jeu se joue au doigt sur un plateau de
    * 150 px : si cette page connaissait un rang de promotion ou une condition de roque,
    * rien ne pourrait prouver ces regles — `test/echecs.js` le fait en comptant les coups

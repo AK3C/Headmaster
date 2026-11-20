@@ -407,16 +407,69 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     `x-frame-options: SAMEORIGIN`. Encadrer la page d'un partenaire autorise, plutot que
     le jeu, ne marche pas non plus — c'est verifie, inutile d'y revenir.
 
-  Le cadre serait donc techniquement atteignable — un relais de plus a cote de `/vm/`,
-  qui serve `app-polytrack.kodub.com` sous notre origine **en jetant son CSP**, reecrive
-  `https://vps.kodub.com/` dans le bundle pour y usurper l'`Origin`, et neutralise la
-  verification de hostname du jeu. Tout est relatif dans cette page, le relais lui-meme
-  serait court. On ne le fait pas, pour la meme
-  raison que PokeSurvivor, et la lecon generale est la : **une cartouche web qui n'est pas
-  de nous s'ouvre dans un onglet**. Le rayon n'a que deux sortes de cartes, `▶` pour ce
-  qu'on heberge et `↗` pour ce qu'on ne fait que pointer ; il n'y a pas de troisieme
-  sorte. Les controles 7 et 8 de `test/arcade.js` gardent la place des deux cartes, le
-  `window.open`, et l'absence de tout cadre a leur nom.
+  La carte est donc nee en `↗`, comme PokeSurvivor. **Antoine a tranche l'inverse le
+  meme jour**, le chiffrage sous les yeux : le jeu est gratuit, l'app est privee
+  (tailnet, un seul utilisateur), et il voulait son cadre. D'ou **le relais `/poly/`**
+  — et la lecon du rayon s'ecrit maintenant dans l'autre sens : `▶` pour ce qu'on sert
+  (le notre, et ce qu'on relaie), `↗` pour ce qu'on ne fait que pointer.
+
+- **LE RELAIS `/poly/` — CE QU'IL FAUT POUR ENCADRER UN JEU QUI NE VEUT PAS**
+  (20 novembre 2026, `polyRelais` et `branchePoly` dans `server.js`). Cinq pieces, et
+  chacune repond a un des verrous releves ci-dessus :
+  - **`/poly/` redirige vers `/poly/<version>/`**, la version etant lue dans la coquille
+    (`polyVersion`, gardee 6 h, `POLY_VER_SECOURS` si kodub ne repond pas). Elle est
+    **dans le chemin** pour deux raisons qui ne se devinent pas : les adresses relatives
+    de la page la portent alors toutes seules — il n'y a RIEN a reecrire dans le HTML, ce
+    qui rend ce relais trois fois plus court que `/vm/` — et le cache du navigateur se
+    perime de lui-meme a la mise a jour du jeu. Sans ca, il faudrait tout servir en
+    `no-store` : 1,8 Mo de bundle plus les `.bin` a chaque ouverture ;
+  - **le CSP tombe avec `VM_TETES_MUETTES`**, deja ecrit pour `/vm/`, et **le notre est
+    pose a la place** (`POLY_CSP`). Il ne protege pas de tout — voir le point suivant —
+    mais `connect-src 'self'` ferme ce qui compte : tout ce que le jeu appelle passe par
+    `/poly-api/`, donc une version qui se mettrait a poster ailleurs serait refusee par
+    le navigateur. `wasm-unsafe-eval` est indispensable (la physique est en WebAssembly),
+    `unsafe-inline` aussi (son index compile porte ses styles) ;
+  - **le HTML recoit `window.polytrackModConfiguration = {unblocked:true}`**
+    (`polyInjecte`). C'est la porte que l'auteur laisse aux versions moddees, et elle
+    coute un script de 60 octets la ou un patch de la regex minifiee casserait a la
+    prochaine compilation. **On ne pose NI `modName` NI `author`** : ces deux-la ensemble
+    allument un bandeau « mod » qui n'aurait rien a dire ici ;
+  - **dans le bundle, `https://vps.kodub.com/` devient `/poly-api/`** (`polyPatchJs`,
+    13 remplacements, resultat garde en memoire par version), et cette route repart d'ici
+    avec l'`Origin` du jeu posee a la main. Son prefixe d'API est **`v6/`** et il est
+    dans le bundle, pas devinable : `/poly-api/v6/leaderboard?version=…` rend 200,
+    `/poly-api/leaderboard` rend 404 — un 404 sur ce relais ne veut donc pas dire qu'il
+    est casse ;
+  - **le multijoueur passe en websocket** (`branchePoly`, `tls.connect` et non
+    `net.connect` comme `brancheVm` : on sort de la machine, en 443). Le jeu le fabrique
+    avec la MEME chaine que ses appels de classement — la reecriture la transforme en
+    adresse relative, qui arrive donc chez nous. Sans ce branchement, `brancheReste`
+    fermerait la prise et le menu multijoueur echouerait sans un mot.
+
+  **CE QUE CE RELAIS COUTE, ET QU'IL FAUT ASSUMER** : servi sous notre origine, ce jeu
+  est du code tiers qui **peut atteindre `window.parent` et nos routes** — `/api/shell`
+  comprise. L'iframe ne peut pas l'eviter : sans `allow-same-origin` l'origine devient
+  opaque, et le jeu lit `window.localStorage` **sans garde** (verifie dans le bundle) —
+  plus de sauvegarde, et sans doute plus de demarrage. Ce qui reste du sandbox sert quand
+  meme : pas d'`allow-top-navigation`, donc le jeu ne peut pas emmener l'onglet entier
+  (son code sait renvoyer vers CrazyGames). Les deux autres bornes sont cote serveur :
+  **deux hotes nommes en dur** et rien d'autre de joignable, et **aucun cookie ne
+  traverse** dans un sens ni dans l'autre — les notres n'ont rien a faire chez un tiers,
+  et un `set-cookie` de kodub pose sur notre origine serait un cookie de plus sur l'app
+  qui porte le terminal.
+
+  **ET REPLIER LA FENETRE LE RETIRE DU RENDU** (`polyPli`) : on ne suspend pas l'horloge
+  d'un jeu dont on ne connait pas le code, mais un `display:none` sur son cadre suffit —
+  le navigateur ne donne pas d'image a une iframe qui n'est pas dessinee, donc la boucle
+  s'arrete d'elle-meme. Le document reste vivant, la course est la au depli.
+
+  La limite a connaitre, la meme que `/vm/` : **avec `--token`, les sous-requetes de la
+  page** — relatives, emises par le navigateur — n'ont pas le jeton et tombent en 401.
+  Ce relais ne sert donc une app qu'en acces libre, ce qui est le cas de ce VPS. Et le
+  recours quand tout cela casse est **dans la barre du cadre** : « site officiel ↗ »,
+  parce qu'on ne veut pas chercher l'adresse ce jour-la. Les controles 7 a 10 de
+  `test/arcade.js` gardent la place des cartes, l'adresse sans version, le sandbox, le
+  vidage a la fermeture et le pli.
 
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
