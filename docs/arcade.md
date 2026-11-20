@@ -394,10 +394,24 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     **403 Forbidden** avec une origine quelconque, et repond (avec
     `access-control-allow-origin`) a `https://app-polytrack.kodub.com`. Le bundle le
     nomme treize fois.
+  - **ET LE JEU SE VERIFIE LUI-MEME**, ce qu'aucun en-tete ne dit : `main.bundle.js`
+    porte `[/\.kodub\.com$/].some(r => r.test(location.hostname))` et, si l'hote ne
+    correspond pas, leve son drapeau « bloque » et renvoie vers
+    `crazygames.com/game/polytrack`. Il existe bien un `window.polytrackModConfiguration
+    .unblocked` qui le desarme — c'est une porte pour les versions moddees, pas pour
+    nous. Un relais seul ne donne donc PAS le jeu : il faudrait patcher le bundle a la
+    volee. Corollaire, le meme que pour PokeSurvivor dans l'autre sens : **le CSP n'etait
+    pas le dernier verrou**, il faut lire le bundle avant de conclure qu'un relais suffit.
+  - **ET AUCUN PORTAIL NE DONNE DE PORTE DE SORTIE** : `webgamer.io`, nomme dans le CSP,
+    et `crazygames.com`, ou l'auteur renvoie lui-meme, repondent tous les deux
+    `x-frame-options: SAMEORIGIN`. Encadrer la page d'un partenaire autorise, plutot que
+    le jeu, ne marche pas non plus — c'est verifie, inutile d'y revenir.
+
   Le cadre serait donc techniquement atteignable — un relais de plus a cote de `/vm/`,
-  qui serve `app-polytrack.kodub.com` sous notre origine **en jetant son CSP** et reecrive
-  `https://vps.kodub.com/` dans le bundle pour y usurper l'`Origin` au passage. Tout est
-  relatif dans cette page, le relais serait meme court. On ne le fait pas, pour la meme
+  qui serve `app-polytrack.kodub.com` sous notre origine **en jetant son CSP**, reecrive
+  `https://vps.kodub.com/` dans le bundle pour y usurper l'`Origin`, et neutralise la
+  verification de hostname du jeu. Tout est relatif dans cette page, le relais lui-meme
+  serait court. On ne le fait pas, pour la meme
   raison que PokeSurvivor, et la lecon generale est la : **une cartouche web qui n'est pas
   de nous s'ouvre dans un onglet**. Le rayon n'a que deux sortes de cartes, `▶` pour ce
   qu'on heberge et `↗` pour ce qu'on ne fait que pointer ; il n'y a pas de troisieme
