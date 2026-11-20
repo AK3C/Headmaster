@@ -249,22 +249,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #echBarre button:active{background:#1d2a3a}
-/* POLYTRACK : meme chrome que les autres cadres, mais ce qu'il porte n'est PAS de nous.
- * Le jeu arrive par le relais `/poly/` (voir `server.js`), donc sous notre origine —
- * c'est la seule facon de le mettre dans un cadre, son CSP ne nommant que kodub.com.
- * La barre porte en plus un lien vers le vrai site : le jour ou le relais casse (mise a
- * jour du jeu, verification de plus), c'est la seule chose utile a ce moment-la. */
-#poly{position:fixed;inset:0;display:none;background:#0a0d12}
-#poly.on{display:block}
-#polyCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
-  border:0;display:block;background:#0a0d12}
-#polyBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
-  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
-  font-size:11.5px;color:var(--ink2)}
-#polyBarre .sp{flex:1}
-#polyBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
-  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
-#polyBarre button:active{background:#1d2a3a}
 /* LA PAGE LANCEE depuis l'atelier. Meme chrome que les autres cadres — une page a
  * nous, qu'on referme pour revenir au rayon. La barre porte en plus le NOM du fichier :
  * c'est la seule cartouche dont le contenu change d'un lancement a l'autre, et ne pas
@@ -469,24 +453,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span>tape ta pièce : ses coups s'allument — l'écran bascule pour l'autre joueur</span>
     <span class="sp"></span>
     <button id="echFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
-  </div>
-</section>
-
-<!-- POLYTRACK, PAR LE RELAIS `/poly/`. Ce n'est pas une page de nous : le serveur va la
-     chercher chez kodub et la ressert sous notre origine, sans le CSP qui interdisait le
-     cadre (voir `server.js`, `polyRelais`). Le `sandbox` garde ce qu'on peut garder —
-     pas de navigation de l'onglet entier, pas de formulaire — et `allow-same-origin`
-     est la parce que le jeu lit `localStorage` sans garde : en origine opaque, il
-     n'aurait ni sauvegarde ni demarrage. Vide a la fermeture comme les autres. -->
-<section id="poly">
-  <iframe id="polyCadre" title="PolyTrack"
-    sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-popups allow-popups-to-escape-sandbox"
-    allow="autoplay; fullscreen; gamepad"></iframe>
-  <div id="polyBarre">
-    <span>WASD ou ← → · R pour recommencer · relayé depuis kodub.com</span>
-    <span class="sp"></span>
-    <button id="polySite" title="ouvrir le vrai site dans un onglet">site officiel ↗</button>
-    <button id="polyFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -1064,20 +1030,23 @@ function psvOuvre() {
 }
 
 /**
- * POLYTRACK — UN JEU QUI N'EST PAS DE NOUS, ET QUI S'OUVRE POURTANT DANS UN CADRE.
+ * POLYTRACK — LA SECONDE CARTE DU RAYON QUI OUVRE UN ONGLET, ET POUR LA MEME RAISON.
  *
- * Demande « en petit comme le jeu d'echecs », puis confirme une fois le prix connu :
- * c'est la seule carte du rayon qui montre une page TIERCE dans un cadre, et elle n'y
- * arrive que parce que le serveur la relaie (`/poly/`, voir `polyRelais` dans
- * `server.js`). Trois protections de l'auteur tombent au passage — le CSP
- * `frame-ancestors` qui ne nommait que kodub.com et deux portails, la verification de
- * `location.hostname` que le jeu porte dans son propre bundle, et l'`Origin` que son
- * serveur de classement exige. Le detail et la decision sont dans `docs/arcade.md`.
+ * Un jeu de quelqu'un d'autre (Kodub, `kodub.com/apps/polytrack`), demande par Antoine
+ * « en petit comme les echecs ». Il REFUSE LE CADRE, et pas par accident : la page
+ * d'accueil ET l'app elle-meme (`app-polytrack.kodub.com`) portent
+ * `content-security-policy: frame-ancestors https://kodub.com https://*.kodub.com
+ * https://webgamer.io` — chez lui, et deux portails partenaires nommes un par un. Son
+ * serveur de classement va plus loin : `vps.kodub.com` rend **403** des que l'`Origin`
+ * de la requete n'est pas celle du jeu. L'ouvrir dans un cadre a nous demanderait donc
+ * de relayer la page sous notre origine EN RETIRANT son CSP, puis d'usurper cette
+ * `Origin` pour que les classements repondent — deux protections posees a dessein par
+ * l'auteur. Meme reponse que pour PokeSurvivor juste au-dessus : on ne contourne pas.
  *
- * Ce que la carte doit faire malgre tout, et c'est ce que `POLY_URL` garde : donner
- * acces au VRAI site. Il est dans la barre du cadre (`#polySite`), pas seulement par
- * politesse — le jour ou une mise a jour casse le relais, c'est la seule chose qui
- * marchera encore, et on ne veut pas chercher l'adresse a ce moment-la.
+ * Elle porte donc le `↗` et non le `▶`, et son pied dit pourquoi : une carte qui
+ * ressemble aux dix voisines et qui quitte l'app est une carte qui ment. Rien a
+ * nettoyer derriere elle — aucun cadre pose, aucun coeur demarre, la cartouche en
+ * cours est intacte.
  */
 var POLY_URL = 'https://www.kodub.com/apps/polytrack';
 
@@ -1091,45 +1060,26 @@ function cartePolyTrack() {
   nom.className = 'nom'; nom.textContent = 'PolyTrack';
   const pied = document.createElement('small');
   pied.className = 'pied';
-  pied.textContent = 'course chrono · WASD ou ← → · relayé depuis kodub.com';
+  pied.textContent = 'le vrai site · s\'ouvre dans un onglet à part (il refuse le cadre)';
   nom.appendChild(pied);
   const go = document.createElement('span');
-  go.className = 'go'; go.textContent = '▶';
+  go.className = 'go'; go.textContent = '↗';
   b.append(vig, nom, go);
   b.onclick = () => polyOuvre();
   return b;
 }
 
-/* `/poly/` ET NON `/poly/<version>/` : le serveur redirige vers la version qu'il vient
- * de lire chez kodub. La console ne connait donc aucun numero — c'est ce qui evite la
- * cartouche qui ouvre un cadre vide le jour d'une mise a jour du jeu. */
+/* MEME PRECAUTION QUE `psvOuvre`, pour la meme raison : `noopener` n'est PAS dans les
+ * options — pose la, la spec impose a `window.open` de rendre `null`, et le test juste
+ * en dessous conclurait TOUJOURS « bloque » par-dessus un onglet qui vient de s'ouvrir.
+ * On coupe le lien a la main sur la fenetre rendue : un retour qu'on peut lire, et
+ * aucune prise sur notre page depuis le site tiers. */
 function polyOuvre() {
-  $('#rayon').classList.add('off');
-  $('#poly').classList.add('on');
-  $('#polyCadre').src = '/poly/';
-}
-
-function polyFerme() {
-  $('#poly').classList.remove('on');
-  // VIDER, pas cacher : meme regle que les autres cadres, et ici elle compte double —
-  // c'est une boucle de rendu WebGL, un moteur physique en WebAssembly et un jeu qui ne
-  // sait pas qu'il est dans une fenetre. Sa progression ne se perd pas : elle est dans
-  // le `localStorage` de notre origine, puisque c'est nous qui le servons.
-  $('#polyCadre').src = 'about:blank';
-  $('#rayon').classList.remove('off');
-}
-
-/* LE VRAI SITE, DEPUIS LA BARRE DU CADRE. Meme precaution que `psvOuvre`, et pour la
- * meme raison : `noopener` n'est PAS dans les options — pose la, la spec impose a
- * `window.open` de rendre `null`, et le test juste en dessous conclurait TOUJOURS
- * « bloque » par-dessus un onglet qui vient de s'ouvrir. On coupe le lien a la main sur
- * la fenetre rendue. */
-function polySiteOuvre() {
   let f = null;
   try { f = window.open(POLY_URL, '_blank'); } catch (e) { f = null; }
   if (f) {
     try { f.opener = null; } catch (e) {}
-    return bulle('le vrai site s\'ouvre dans un onglet', 2400);
+    return bulle('PolyTrack s\'ouvre dans un onglet', 2400);
   }
   bulle('ouvre-le à la main : ' + POLY_URL, 9000);
 }
@@ -1508,10 +1458,10 @@ function poseSansDump(l, q) {
   if (!q || 'pokesurvivor poke survivor pokemon survivors vampire survivors site officiel en ligne web'.includes(q)) {
     l.appendChild(cartePokeSurvivor());
   }
-  /* POLYTRACK JUSTE APRES. C'est le seul du rayon qui n'est pas de nous ET qui ouvre
-   * quand meme un cadre : il passe par le relais `/poly/`, qui le sert sous notre
-   * origine (voir `cartePolyTrack`). Il est pose a cote de PokeSurvivor parce que les
-   * deux viennent d'ailleurs — mais celui-la ne quitte pas l'app, d'ou son `▶`. */
+  /* POLYTRACK JUSTE APRES, parce que c'est la MEME carte : un jeu qui n'est pas de
+   * nous, qui refuse le cadre (CSP `frame-ancestors`, voir `cartePolyTrack`) et qui
+   * part donc dans un onglet. Les deux cartes a `↗` se tiennent cote a cote : on sait
+   * en arrivant la qu'on quitte l'app. */
   if (!q || 'polytrack poly track kodub course voiture circuit low poly chrono en ligne web'.includes(q)) {
     l.appendChild(cartePolyTrack());
   }
@@ -1535,8 +1485,6 @@ async function retire(r) {
 $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
-$('#polyFerme').onclick = polyFerme;
-$('#polySite').onclick = polySiteOuvre;
 $('#pgFerme').onclick = pgFerme;
 $('#pgMaj').onclick = () => pgOuvre();
 $('#lpFerme').onclick = lpFerme;
@@ -3276,23 +3224,7 @@ $('#pQuitter').onclick = async () => {
  * exactement comme on l'a laisse. Au depli, le battement repart de ZERO, comme apres un
  * menu : le tour ne doit pas partir dans la milliseconde ou l'on rouvre. */
 var ARC_PLIE = false;
-function arcPlie(on) {
-  ARC_PLIE = !!on;
-  polyPli(ARC_PLIE);
-}
-
-/**
- * ET POLYTRACK, QU'ON NE PEUT PAS METTRE EN PAUSE : c'est la page de quelqu'un
- * d'autre, on ne va pas suspendre l'horloge d'un jeu dont on ne connait pas le code.
- * Ce qu'on peut faire, c'est le RETIRER DU RENDU (`display:none` sur son cadre) : le
- * navigateur ne donne pas d'image a une iframe qui n'est pas dessinee, donc sa boucle
- * s'arrete d'elle-meme. Le document reste vivant — `display:none` ne recharge rien —,
- * la course et la progression sont donc exactement la au depli.
- */
-function polyPli(on) {
-  const c = $('#polyCadre');
-  if (c) c.style.display = on ? 'none' : '';
-}
+function arcPlie(on) { ARC_PLIE = !!on; }
 /** Publiee : `donjon-ecran.js` est un script a part et ne verrait pas un `const`. */
 window.arcadePliee = function () { return ARC_PLIE; };
 
