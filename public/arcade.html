@@ -1029,6 +1029,61 @@ function psvOuvre() {
   bulle('ouvre-le à la main : ' + PSV_URL, 9000);
 }
 
+/**
+ * POLYTRACK — LA SECONDE CARTE DU RAYON QUI OUVRE UN ONGLET, ET POUR LA MEME RAISON.
+ *
+ * Un jeu de quelqu'un d'autre (Kodub, `kodub.com/apps/polytrack`), demande par Antoine
+ * « en petit comme les echecs ». Il REFUSE LE CADRE, et pas par accident : la page
+ * d'accueil ET l'app elle-meme (`app-polytrack.kodub.com`) portent
+ * `content-security-policy: frame-ancestors https://kodub.com https://*.kodub.com
+ * https://webgamer.io` — chez lui, et deux portails partenaires nommes un par un. Son
+ * serveur de classement va plus loin : `vps.kodub.com` rend **403** des que l'`Origin`
+ * de la requete n'est pas celle du jeu. L'ouvrir dans un cadre a nous demanderait donc
+ * de relayer la page sous notre origine EN RETIRANT son CSP, puis d'usurper cette
+ * `Origin` pour que les classements repondent — deux protections posees a dessein par
+ * l'auteur. Meme reponse que pour PokeSurvivor juste au-dessus : on ne contourne pas.
+ *
+ * Elle porte donc le `↗` et non le `▶`, et son pied dit pourquoi : une carte qui
+ * ressemble aux dix voisines et qui quitte l'app est une carte qui ment. Rien a
+ * nettoyer derriere elle — aucun cadre pose, aucun coeur demarre, la cartouche en
+ * cours est intacte.
+ */
+var POLY_URL = 'https://www.kodub.com/apps/polytrack';
+
+function cartePolyTrack() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romPoly';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#4c9be8';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'PolyTrack';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'le vrai site · s\'ouvre dans un onglet à part (il refuse le cadre)';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '↗';
+  b.append(vig, nom, go);
+  b.onclick = () => polyOuvre();
+  return b;
+}
+
+/* MEME PRECAUTION QUE `psvOuvre`, pour la meme raison : `noopener` n'est PAS dans les
+ * options — pose la, la spec impose a `window.open` de rendre `null`, et le test juste
+ * en dessous conclurait TOUJOURS « bloque » par-dessus un onglet qui vient de s'ouvrir.
+ * On coupe le lien a la main sur la fenetre rendue : un retour qu'on peut lire, et
+ * aucune prise sur notre page depuis le site tiers. */
+function polyOuvre() {
+  let f = null;
+  try { f = window.open(POLY_URL, '_blank'); } catch (e) { f = null; }
+  if (f) {
+    try { f.opener = null; } catch (e) {}
+    return bulle('PolyTrack s\'ouvre dans un onglet', 2400);
+  }
+  bulle('ouvre-le à la main : ' + POLY_URL, 9000);
+}
+
 /* ======================================================================
  *  LA PAGE LANCEE DEPUIS L'ATELIER
  * ======================================================================
@@ -1402,6 +1457,13 @@ function poseSansDump(l, q) {
    * lance en sachant qu'on sort de l'app, ce n'est pas une carte sur laquelle on tombe. */
   if (!q || 'pokesurvivor poke survivor pokemon survivors vampire survivors site officiel en ligne web'.includes(q)) {
     l.appendChild(cartePokeSurvivor());
+  }
+  /* POLYTRACK JUSTE APRES, parce que c'est la MEME carte : un jeu qui n'est pas de
+   * nous, qui refuse le cadre (CSP `frame-ancestors`, voir `cartePolyTrack`) et qui
+   * part donc dans un onglet. Les deux cartes a `↗` se tiennent cote a cote : on sait
+   * en arrivant la qu'on quitte l'app. */
+  if (!q || 'polytrack poly track kodub course voiture circuit low poly chrono en ligne web'.includes(q)) {
+    l.appendChild(cartePolyTrack());
   }
   /* LOCAL PORTS FERME LA LISTE : ce n'est pas un jeu, c'est l'outil qui montre ce qui
    * tourne sur la machine. Il y figure en permanence — il ne depend d'aucun fichier, et

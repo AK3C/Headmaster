@@ -379,6 +379,31 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     reussie. Le lien est coupe a la main sur la fenetre rendue (`f.opener = null`), ce
     qui donne les deux. Un ouvre-fenetre refuse affiche l'adresse plutot que rien.
 
+- **POLYTRACK NON PLUS, ET LA LE REFUS EST DANS LES EN-TETES** (20 novembre 2026).
+  Antoine l'a demande « en petit comme le jeu d'echecs ». Il est ressorti en carte a
+  `↗` (`cartePolyTrack`, `polyOuvre`), a cote de PokeSurvivor, pour trois mesures qui se
+  cumulent et qu'aucun travail cote page ne corrige :
+  - **`https://www.kodub.com/apps/polytrack` n'est qu'une coquille** : le jeu vit dans un
+    iframe vers `https://app-polytrack.kodub.com/<version>/` — 0.6.3 au moment ou ceci
+    est ecrit, donc un numero de version a aller relire a chaque fois, et non une adresse
+    qu'on code ;
+  - **les DEUX portent le meme CSP** : `frame-ancestors https://kodub.com
+    https://*.kodub.com https://webgamer.io` (la coquille y ajoute kongregate). C'est une
+    liste nominative de partenaires, l'inverse d'un oubli ;
+  - **le serveur de classement verifie l'`Origin`** : `https://vps.kodub.com/…` rend
+    **403 Forbidden** avec une origine quelconque, et repond (avec
+    `access-control-allow-origin`) a `https://app-polytrack.kodub.com`. Le bundle le
+    nomme treize fois.
+  Le cadre serait donc techniquement atteignable — un relais de plus a cote de `/vm/`,
+  qui serve `app-polytrack.kodub.com` sous notre origine **en jetant son CSP** et reecrive
+  `https://vps.kodub.com/` dans le bundle pour y usurper l'`Origin` au passage. Tout est
+  relatif dans cette page, le relais serait meme court. On ne le fait pas, pour la meme
+  raison que PokeSurvivor, et la lecon generale est la : **une cartouche web qui n'est pas
+  de nous s'ouvre dans un onglet**. Le rayon n'a que deux sortes de cartes, `▶` pour ce
+  qu'on heberge et `↗` pour ce qu'on ne fait que pointer ; il n'y a pas de troisieme
+  sorte. Les controles 7 et 8 de `test/arcade.js` gardent la place des deux cartes, le
+  `window.open`, et l'absence de tout cadre a leur nom.
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux

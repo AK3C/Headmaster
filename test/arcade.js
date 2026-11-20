@@ -318,7 +318,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 6);   // 2 cartouches + Final + Crawler + Echecs + Local ports
+    el('rliste').children.length === 8);   // 2 cartouches + Final + Crawler + Echecs
+                                           // + PokeSurvivor + PolyTrack + Local ports
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -341,6 +342,24 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /\$\('#echCadre'\)\.src = 'about:blank';/.test(html)
       && /\$\('#echFerme'\)\.onclick = echFerme;/.test(html)
       && /\$\('#echCadre'\)\.src = '\/jeu\/echecs\/';/.test(html));
+  /* LES DEUX JEUX QUI NE SONT PAS DE NOUS SE TIENNENT COTE A COTE, ET AUCUN N'OUVRE DE
+   * CADRE. PokeSurvivor couvre le jeu d'un panneau des qu'il se voit encadre ; PolyTrack
+   * (demande le 20 novembre 2026, « en petit comme les echecs ») porte un CSP
+   * `frame-ancestors` qui nomme kodub.com et deux portails partenaires, et son serveur de
+   * classement rend 403 sur toute autre `Origin`. Les mettre dans un cadre a nous
+   * demanderait de retirer ce CSP au passage et d'usurper cette `Origin` : on ouvre le
+   * vrai site. Ce controle garde les trois choses qui le rendent honnete — la place des
+   * deux cartes, le `window.open` (et non `window.top.location`, qui emporterait l'app et
+   * la partie en cours), et l'absence de tout cadre a leur nom. */
+  ok('... PokeSurvivor et PolyTrack ferment les jeux, en onglet',
+    [(el('rliste').children[5] || {}).id, (el('rliste').children[6] || {}).id].join(' + '),
+    (el('rliste').children[5] || {}).id === 'romPsv'
+      && (el('rliste').children[6] || {}).id === 'romPoly');
+  ok('... et aucun des deux n ouvre de cadre dans la console',
+    /window\.open\(POLY_URL/.test(html) ? 'window.open' : 'autre chose',
+    /window\.open\(POLY_URL, '_blank'\)/.test(html)
+      && /window\.open\(PSV_URL, '_blank'\)/.test(html)
+      && !/polyCadre|psvCadre/.test(html));
   /* ET LES REGLES NE SONT PAS DANS LA PAGE. Le jeu se joue au doigt sur un plateau de
    * 150 px : si cette page connaissait un rang de promotion ou une condition de roque,
    * rien ne pourrait prouver ces regles — `test/echecs.js` le fait en comptant les coups
