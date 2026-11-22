@@ -3487,6 +3487,7 @@ const MIMES = {
   pdf: 'application/pdf', zip: 'application/zip',
   txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8',
   csv: 'text/csv; charset=utf-8', json: 'application/json',
+  glb: 'model/gltf-binary', gltf: 'model/gltf+json',   // les modeles d'un mod PolyTrack
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
@@ -7132,6 +7133,47 @@ async function polyVersion() {
 /** Une version est un numero, pas un chemin : elle entre dans une URL sortante. */
 function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
 
+/* ======================================================================
+ *  LES MODS — un fichier depose ici remplace celui du jeu
+ * ======================================================================
+ *
+ * Les modeles de PolyTrack ne sont PAS dans le bundle : ce sont des glTF binaires
+ * demandes un par un (`models/car.glb`, `road.glb`, `blocks.glb`, `signs.glb`…), plus
+ * des images (`images/clouds.jpg`). Ils passent donc tous par ce relais, et c'est le
+ * point d'entree d'un mod : **un fichier de meme nom depose dans `poly-mods/` est servi
+ * a sa place**, sans toucher une ligne du bundle minifie — qui serait reecrit a la
+ * prochaine version du jeu.
+ *
+ *   ~/.claude/phone_director/poly-mods/models/car.glb      ← remplace la voiture
+ *   ~/.claude/phone_director/poly-mods/images/clouds.jpg   ← remplace le ciel
+ *
+ * Hors du depot, comme les ROM : ce sont des donnees, et `git add -A` n'a pas a les
+ * ramasser. Retirer le fichier suffit a revenir au jeu d'origine — il n'y a rien a
+ * desinstaller.
+ *
+ * DEUX CHOSES A NE PAS FAIRE, et la premiere n'est pas une question de gout :
+ *   — **ne touche pas au maillage `Collision` de `car.glb`**, ni aux dimensions des
+ *     roues. La physique est deterministe et le jeu le VERIFIE (`determinismState`) :
+ *     une voiture qui ne roule plus pareil, ce sont des temps qui ne valent plus rien,
+ *     et un classement fausse pour les autres. On change ce qui se VOIT ;
+ *   — ne renomme pas les noeuds (`Body`, `Wheel0..11`, `Exhaust0..7`, `Suspension`) ni
+ *     les materiaux (`Main`, `AirIntake`, `Metal`, `BrakeLight`, `Tire`, `Rim`) : le jeu
+ *     les cherche par leur nom pour faire tourner les roues et poser les couleurs du
+ *     joueur. Un modele qui les perd s'affiche immobile, ou pas du tout.
+ */
+const POLY_MODS = path.join(STATE_DIR, 'poly-mods');
+
+/** Le fichier de mod pour ce chemin, s'il existe. Rend '' sinon. */
+function polyMod(sous) {
+  const rel = String(sous || '').replace(/^\/+/, '');
+  if (!rel || rel.includes('..')) return '';
+  const f = path.join(POLY_MODS, rel);
+  // Resolu, il doit rester DANS le dossier des mods : un nom forge ne sert pas le reste
+  // du disque par le relais d'un jeu.
+  if (!f.startsWith(POLY_MODS + path.sep)) return '';
+  try { return fs.statSync(f).isFile() ? f : ''; } catch { return ''; }
+}
+
 /* Le `<head>` du jeu existe toujours (c'est un index compile par webpack), mais on se
  * rabat sur le debut du document comme `vmInjecte` : une page qu'on ne reconnait pas
  * doit arriver quand meme, et sans le drapeau elle dira elle-meme qu'elle est bloquee. */
@@ -9134,6 +9176,16 @@ async function handle(req, res, url) {
     const sous = reste.slice(ver.length) || '/';
     if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
     const cible = new URL('https://' + POLY_APP + '/' + ver + sous + (url.search || ''));
+    // UN MOD D'ABORD, S'IL Y EN A UN. Avant le cache et avant kodub : c'est ce fichier
+    // qu'on veut voir, et il change pendant qu'on le met au point.
+    const mod = req.method === 'GET' ? polyMod(sous) : '';
+    if (mod) {
+      return send(res, 200, fs.readFileSync(mod), {
+        'content-type': mimeOf(mod),
+        'cache-control': 'no-store',          // on le remplace et on recharge, en boucle
+        'x-pd-mod': '1',
+      });
+    }
     const cle = ver + sous;
     const garde = POLY_CACHE.get(cle);
     if (garde && req.method === 'GET') {

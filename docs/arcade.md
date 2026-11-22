@@ -555,6 +555,45 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   l'adresse sans version, le sandbox, le vidage a la fermeture, le pli, le son et le
   clavier.
 
+- **ON PEUT LE MODDER, ET LE POINT D'ENTREE EST LE RELAIS** (22 novembre 2026,
+  `POLY_MODS`, `polyMod`). Les modeles de PolyTrack ne sont **pas dans le bundle** : ce
+  sont des glTF binaires demandes un par un — `models/car.glb` (119 ko), `road.glb`,
+  `blocks.glb`, `pillar.glb`, `signs.glb`, `planes.glb`, `wall_track.glb` — plus des
+  images (`images/clouds.jpg`). Ils passent donc tous par le relais, et **un fichier de
+  meme nom depose dans `~/.claude/phone_director/poly-mods/` est servi a leur place** :
+
+  ```
+  ~/.claude/phone_director/poly-mods/models/car.glb      ← la voiture
+  ~/.claude/phone_director/poly-mods/images/clouds.jpg   ← le ciel
+  ```
+
+  Hors du depot, comme les ROM. Retirer le fichier suffit a revenir au jeu d'origine
+  (verifie : 118 992 octets servis avec le mod, 119 008 sans). Le fichier est rendu en
+  `no-store` : on le remplace et on recharge, en boucle, sans vider de cache.
+
+  **CE QUE LE MODELE DOIT RESPECTER**, et ce n'est pas une question de gout :
+  - **ne touche pas au maillage `Collision` de `car.glb`**, ni aux dimensions des roues.
+    La physique est deterministe et le jeu le VERIFIE lui-meme (`determinismState`, qui
+    refuse jusqu'au multijoueur quand il n'est pas `Ok`) : une voiture qui ne roule plus
+    pareil, ce sont des temps qui ne valent rien et un classement fausse pour les
+    autres. **On change ce qui se VOIT** ;
+  - **les noms sont une interface** : noeuds `Body`, `Collision`, `Wheel0..11`,
+    `Exhaust0..7`, `Suspension` ; materiaux `Main`, `AirIntake`, `Metal`, `BrakeLight`,
+    `Tire`, `Rim`. Le jeu les cherche par leur nom pour faire tourner les roues et poser
+    les couleurs choisies par le joueur (`carStyle`, qu'on voit aussi dans les
+    classements). Un modele qui les perd s'affiche immobile, ou pas du tout ;
+  - le `.glb` d'origine sort de **Blender** (`Khronos glTF Blender I/O`), sans aucune
+    texture : tout l'aspect tient dans six materiaux. Les retoucher est donc du JSON —
+    le premier chunk d'un `.glb` est du glTF lisible, et c'est ce qu'a fait le mod de
+    demonstration (vernis sur `Main`, chrome sur `Metal`/`Rim`, gomme mate sur `Tire`,
+    `BrakeLight` emissif). **Il ne touche pas aux couleurs** : elles appartiennent au
+    joueur.
+
+  **LE PIEGE DU PBR, deja paye sur Virages** : mettre `metallicFactor` a 0,35 sur la
+  carrosserie l'a fait virer au **gris sombre** — un materiau metallique ne fait que
+  REFLETER, et sans carte d'environnement il n'a rien a refleter. Un vernis, c'est une
+  surface **lisse** (`roughness` bas, `metallic` a zero), pas du metal.
+
 - **CETTE CARTOUCHE N'A AUCUN CHROME** (22 novembre 2026). Elle a eu la barre des
   autres — les touches a utiliser, un bouton « site officiel », un bouton « fermer » —
   et Antoine l'a fait retirer en entier. Deux raisons, et la seconde ne se voit qu'en
