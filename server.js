@@ -7135,9 +7135,45 @@ function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
 /* Le `<head>` du jeu existe toujours (c'est un index compile par webpack), mais on se
  * rabat sur le debut du document comme `vmInjecte` : une page qu'on ne reconnait pas
  * doit arriver quand meme, et sans le drapeau elle dira elle-meme qu'elle est bloquee. */
+/**
+ * LE PONT DU SON — on ne commande pas le son d'un jeu qu'on n'a pas ecrit, SAUF qu'il
+ * est servi sous notre origine : la console peut donc appeler une fonction DANS sa
+ * page. C'est ce que ce pont expose (`__pdSon`), et il doit etre pose avant le bundle,
+ * sinon le contexte audio du jeu existe deja quand on l'enveloppe.
+ *
+ * Ce qu'il enveloppe : la CREATION des `AudioContext`. Il n'y a pas d'autre prise — il
+ * n'existe pas de « volume de la page », un `<iframe muted>` n'existe pas non plus, et
+ * `display:none` (ce que fait le pli pour arreter le rendu) n'arrete PAS le son : une
+ * boucle de rendu suspendue continue de jouer sa musique, et c'est exactement ce qu'on
+ * entendait dans l'app, console repliee.
+ *
+ * Deux details qui ne se devinent pas :
+ *   — l'etat de depart arrive par l'ADRESSE (`?muet=1`), pas par un message : la
+ *     console pose la `src` et le premier son peut partir avant que son `onload` ne
+ *     reponde. Un jeu qui demarre en musique alors que le bouton est coupe, c'est le
+ *     bug qu'on est en train de corriger ;
+ *   — `resume` est enveloppe lui aussi. Suspendre ne suffit pas : un jeu qui reprend
+ *     son contexte au premier geste (c'est la regle d'autoplay, ils le font tous)
+ *     rallumerait le son de lui-meme.
+ */
+const POLY_PONT = '(function(){var C=[],m=/(?:^|[?&])muet=1/.test(location.search);'
+  + 'window.__pdCtxs=C;'
+  + 'var A=window.AudioContext||window.webkitAudioContext;'
+  + 'if(A&&window.Reflect&&Reflect.construct){var W=function(){'
+  + 'var c=Reflect.construct(A,arguments);C.push(c);'
+  + 'var r=c.resume?c.resume.bind(c):null;'
+  + 'if(r)c.resume=function(){return m?Promise.resolve():r();};'
+  + 'if(m){try{c.suspend();}catch(e){}}return c;};'
+  + 'W.prototype=A.prototype;window.AudioContext=W;window.webkitAudioContext=W;}'
+  + 'window.__pdSon=function(on){m=!on;'
+  + 'for(var i=0;i<C.length;i++){try{on?C[i].resume():C[i].suspend();}catch(e){}}'
+  + 'var v=document.querySelectorAll("audio,video");'
+  + 'for(var j=0;j<v.length;j++){try{v[j].muted=!on;}catch(e){}}return C.length;};})()';
+
 function polyInjecte(html) {
   const s = String(html);
-  const balise = '<script>window.polytrackModConfiguration={unblocked:true};</script>';
+  const balise = '<script>window.polytrackModConfiguration={unblocked:true};'
+    + POLY_PONT + ';</script>';
   if (/polytrackModConfiguration=\{unblocked/.test(s)) return s;
   const tete = /<head[^>]*>/i.exec(s);
   if (tete) return s.slice(0, tete.index + tete[0].length) + balise + s.slice(tete.index + tete[0].length);
@@ -9072,7 +9108,11 @@ async function handle(req, res, url) {
     // navigateur se perime ainsi tout seul quand le jeu sort une version.
     if (!polyVerOk(ver)) {
       const v = await polyVersion();
-      res.writeHead(302, { location: localTok(POLY_PREFIXE + v + '/'), 'cache-control': 'no-store' });
+      // LA QUESTION SUIT. C'est par elle que la console dit si le son est coupe
+      // (`?muet=1`, lu par le pont) : la perdre ici, c'est un jeu qui demarre en
+      // musique une fois sur deux, et la cause est introuvable depuis la page.
+      const vers = POLY_PREFIXE + v + '/' + (url.search || '');
+      res.writeHead(302, { location: localTok(vers), 'cache-control': 'no-store' });
       return res.end();
     }
     const sous = reste.slice(ver.length) || '/';

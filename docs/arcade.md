@@ -463,6 +463,39 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   le navigateur ne donne pas d'image a une iframe qui n'est pas dessinee, donc la boucle
   s'arrete d'elle-meme. Le document reste vivant, la course est la au depli.
 
+  **`display:none` N'ARRETE PAS LE SON** (22 novembre 2026), et c'est ce qu'Antoine a
+  entendu : la musique de PolyTrack jouait dans l'app, console repliee, et le bouton son
+  de la fenetre ne la touchait pas — il parle au coeur melonDS et aux jeux d'ici, pas a
+  une page tierce. Il n'y a aucune prise cote navigateur : pas de volume de page, pas
+  d'`<iframe muted>`. Ce qui en donne une, c'est justement le relais — le jeu est servi
+  sous NOTRE origine, donc la console peut appeler une fonction dans sa page.
+  - **le pont est pose par le serveur** (`POLY_PONT`, injecte par `polyInjecte` avec le
+    drapeau `unblocked`) et enveloppe la **creation** des `AudioContext` : il faut etre
+    la AVANT le bundle, sinon le contexte existe deja quand on cherche a l'attraper. Le
+    jeu n'en cree qu'un, et `window.__pdCtxs` le tient ;
+  - **`resume` est enveloppe lui aussi.** Suspendre ne suffit pas : la regle d'autoplay
+    veut qu'un jeu reprenne son contexte au premier geste, ils le font tous — le son
+    serait revenu de lui-meme au premier appui sur une fleche. Enveloppe, il rend une
+    promesse resolue et ne reprend rien tant que la console dit muet (verifie) ;
+  - **l'etat de depart arrive par l'ADRESSE** (`/poly/?muet=1`, lu par le pont), pas par
+    un message : la console pose la `src` et la musique peut partir avant que l'`onload`
+    ne reponde. La redirection vers `/poly/<version>/` **garde la question** — la perdre
+    donnait un jeu qui demarre en musique une fois sur deux, pour une cause introuvable
+    depuis la page. L'etat est redit a l'`onload` par-dessus, la page naissant plusieurs
+    fois dans une session ;
+  - **trois endroits decident, et un seul sens compte** : `polyOuvre` (l'adresse),
+    `son()` (le bouton de la fenetre) et `polyPli` (le pli). Au depli on ne rend que ce
+    que le bouton autorise — `polySon(!on && !MUET)` —, sinon replier puis deplier
+    rallumerait un son qu'on venait de couper.
+
+  Le banc le prouve de bout en bout (controle 11 de `test/arcade.js` pour la regle, et
+  l'enchainement reel sur une instance d'essai : `running` → repli `suspended` → depli
+  `running` → bouton coupe `suspended` → repli/depli toujours `suspended`). **Pour le
+  verifier soi-meme, il faut lever la politique d'autoplay du navigateur d'essai** —
+  sans quoi le contexte reste `suspended` quoi qu'on fasse et l'on ne prouve rien :
+  `PD_CLIC_FLAGS='--autoplay-policy=no-user-gesture-required' node bin/clic.js …`
+  (le drapeau a ete ajoute a `bin/clic.js` pour cette mesure).
+
   La limite a connaitre, la meme que `/vm/` : **avec `--token`, les sous-requetes de la
   page** — relatives, emises par le navigateur — n'ont pas le jeton et tombent en 401.
   Ce relais ne sert donc une app qu'en acces libre, ce qui est le cas de ce VPS. Et le

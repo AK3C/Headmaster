@@ -73,7 +73,14 @@ const demande = (chemin, methode) => new Promise((res, rej) => {
      * manquants. C'est notre certificat et notre boucle locale, il n'y a rien a
      * verifier — et l'outil ne sert qu'a la main, sur cette machine. */
     '--ignore-certificate-errors',
-    '--window-size=' + (process.env.PD_CLIC_TAILLE || '900,700'), 'about:blank'],
+    '--window-size=' + (process.env.PD_CLIC_TAILLE || '900,700'),
+    /* DES DRAPEAUX EN PLUS, SEPARES PAR DES ESPACES (`PD_CLIC_FLAGS`). Ajoute pour une
+     * raison qui revient : certaines choses ne se mesurent pas dans un navigateur
+     * d'essai TANT QU'UNE POLITIQUE S'Y OPPOSE — un `AudioContext` reste `suspended`
+     * sans geste de l'utilisateur, donc on ne peut prouver ni qu'on coupe le son ni
+     * qu'on le rend (`--autoplay-policy=no-user-gesture-required`). */
+    ...String(process.env.PD_CLIC_FLAGS || '').split(/\s+/).filter(Boolean),
+    'about:blank'],
   { stdio: ['ignore', 'ignore', 'ignore'] });
   const fin = (code) => { try { chrome.kill(); } catch (e) {} process.exit(code); };
   try {

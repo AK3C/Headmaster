@@ -161,6 +161,13 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   que **PUT** depuis Chrome 111 (en GET il rend une phrase d'erreur en texte brut, et
   `JSON.parse` meurt dessus), il faut `--no-sandbox` ici, et `WebSocket` est un global de
   Node depuis la 22 — rien a installer.
+- **`PD_CLIC_FLAGS` AJOUTE DES DRAPEAUX AU NAVIGATEUR** de `bin/clic.js` (separes par
+  des espaces). Pose le 22 novembre 2026 pour une raison qui reviendra : certaines
+  choses ne se mesurent pas tant qu'une POLITIQUE du navigateur s'y oppose. Un
+  `AudioContext` reste `suspended` sans geste de l'utilisateur — impossible de prouver
+  qu'on coupe le son d'un jeu ni qu'on le rend, les deux etats etant identiques.
+  `PD_CLIC_FLAGS='--autoplay-policy=no-user-gesture-required'` et la mesure devient
+  lisible (`running` → `suspended` → `running`).
 - **`bin/clic.js` SUR LA VRAIE PAGE ECRIT DANS LE VRAI ETAT.** C'est un outil de
   verification, pas un banc : la page qu'il ouvre est celle d'Antoine, et tout ce qu'on y
   evalue arrive pour de bon. Paye le 1er octobre 2026 — pour prouver qu'un dormeur

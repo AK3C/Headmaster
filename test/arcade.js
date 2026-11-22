@@ -356,7 +356,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
       && !/psvCadre/.test(html)
-      && /\$\('#polyCadre'\)\.src = '\/poly\/';/.test(html));
+      && /c\.src = '\/poly\/' \+ \(MUET \? '\?muet=1' : ''\);/.test(html));
   /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
    * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
    * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse
@@ -386,6 +386,26 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et la console repliee retire PolyTrack du rendu',
       'plie:' + (plie || '(vide)') + ' · deplie:' + (el('polyCadre').style.display || '(vide)'),
       plie === 'none' && !el('polyCadre').style.display);
+  }
+  /* ET LA MUSIQUE S'ARRETE AVEC — `display:none` coupe le RENDU, pas le son, et on
+   * entendait donc PolyTrack jouer dans l'app console repliee (22 novembre 2026). Le
+   * jeu n'est pas de nous, mais le relais le sert sous notre origine : on peut appeler
+   * dans sa page (`__pdSon`, pose par le pont de `polyInjecte`). Ce controle garde les
+   * deux moments ou cela se decide — le pli, et le bouton son de la fenetre — et
+   * surtout le fait que DEPLIER NE RALLUME PAS un son qu'on avait coupe. */
+  {
+    const dits = [];
+    el('polyCadre').contentWindow = { __pdSon: (v) => dits.push(!!v) };
+    ctx.arcPlie(true);                 // on replie : silence
+    ctx.arcPlie(false);                // on deplie : le son revient
+    ctx.son(false);                    // on coupe au bouton
+    const coupe = dits.slice();
+    ctx.arcPlie(true); ctx.arcPlie(false);   // replier/deplier ne doit rien rallumer
+    ctx.son(true);                     // et le bouton le rend
+    ok('... et la musique du jeu suit le pli et le bouton son',
+      coupe.join(',') + ' | ' + dits.slice(coupe.length).join(','),
+      coupe.join(',') === 'false,true,false'
+        && dits.slice(coupe.length).join(',') === 'false,false,true');
   }
   /* ET LES REGLES NE SONT PAS DANS LA PAGE. Le jeu se joue au doigt sur un plateau de
    * 150 px : si cette page connaissait un rang de promotion ou une condition de roque,

@@ -1106,7 +1106,32 @@ function cartePolyTrack() {
 function polyOuvre() {
   $('#rayon').classList.add('off');
   $('#poly').classList.add('on');
-  $('#polyCadre').src = '/poly/';
+  const c = $('#polyCadre');
+  if (!c) return;
+  /* L'ETAT DU SON PART DANS L'ADRESSE, et pas seulement par le pont : le jeu peut
+   * attaquer sa musique avant que notre `onload` n'ait eu la main, et un jeu qui
+   * demarre en musique alors que le bouton est coupe n'est pas un retard, c'est une
+   * panne. On le REDIT quand meme a l'onload — la page nait plusieurs fois (fermer,
+   * rouvrir), et le bouton a pu changer entre-temps. */
+  c.onload = () => polySon(!MUET);
+  c.src = '/poly/' + (MUET ? '?muet=1' : '');
+}
+
+/**
+ * COUPER LE SON DU JEU DE QUELQU'UN D'AUTRE. Il n'y a pas de volume de page, pas
+ * d'`<iframe muted>`, et le `display:none` du pli arrete le RENDU mais pas le son : la
+ * musique continuait dans l'app, console repliee (vu le 22 novembre 2026). Ce qui rend
+ * la chose possible, c'est que le relais sert ce jeu sous NOTRE origine — on peut donc
+ * appeler une fonction dans sa page. Le pont (`__pdSon`, pose par `polyInjecte` cote
+ * serveur) enveloppe la creation de ses contextes audio et les suspend.
+ *
+ * Rend `false` quand il n'y a personne a qui parler — cadre vide, page pas encore la :
+ * c'est le cas normal, pas une erreur.
+ */
+function polySon(on) {
+  const c = $('#polyCadre');
+  if (!c || !c.contentWindow || typeof c.contentWindow.__pdSon !== 'function') return false;
+  try { c.contentWindow.__pdSon(!!on); return true; } catch (e) { return false; }
 }
 
 function polyFerme() {
@@ -2656,6 +2681,9 @@ function voixAudio() {
  */
 function son(on) {
   MUET = !on;
+  /* ET POLYTRACK AVEC. C'est un reglage de FENETRE : il ne s'arrete pas au bord du
+   * cadre sous pretexte que le jeu n'est pas de nous. */
+  polySon(on && !ARC_PLIE);
   const e = window.EJS_emulator;
   const v = on ? 1 : 0;
   let fait = false;
@@ -3292,6 +3320,10 @@ function arcPlie(on) {
 function polyPli(on) {
   const c = $('#polyCadre');
   if (c) c.style.display = on ? 'none' : '';
+  /* ET LE SON AVEC, parce que `display:none` ne l'arrete pas — c'est ce qu'on
+   * entendait dans l'app, console repliee. Au depli on ne rend que ce que le bouton
+   * autorise : replier puis deplier ne doit pas rallumer un son qu'on avait coupe. */
+  polySon(!on && !MUET);
 }
 /** Publiee : `donjon-ecran.js` est un script a part et ne verrait pas un `const`. */
 window.arcadePliee = function () { return ARC_PLIE; };
