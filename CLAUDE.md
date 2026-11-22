@@ -128,6 +128,17 @@ fin de chaque tour, avec la derniere consigne pour sujet. Commite donc toi-meme,
 vrai message qui dit *pourquoi* — sinon le hook ramassera ton travail sous un message
 automatique, ce qui marche mais se lit mal dans six mois.
 
+**ET NE LAISSE JAMAIS LE DEPOT DANS UN ETAT DE TRAVAIL** (22 novembre 2026) : ce hook
+commite ce qu'il TROUVE, et un tour peut etre coupe avant que tu ne remettes les choses
+en place. Un `git checkout HEAD~1 -- <fichiers>` pose le temps de verifier si un banc
+echouait deja, puis une coupure de session, et le commit automatique a enregistre le
+RETOUR EN ARRIERE : 300 lignes de relais annulees, et au tour suivant la fonction
+« ne marche plus » sans que rien n'explique pourquoi (une demi-heure, et c'est Antoine
+qui l'a vu avant moi). Pour comparer une version anterieure, passe par une copie hors du
+depot — `git worktree add /tmp/<essai> <commit>` — jamais par un aller-retour dans les
+fichiers surveilles. Meme regle pour `git stash` : rien ne doit dependre d'une commande
+que tu n'as pas encore tapee.
+
 Trois choses a savoir :
 
 - **ce dossier pousse sans rien demander** : `~/.claude/phone_director/ask-rules.json`
