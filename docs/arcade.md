@@ -549,10 +549,24 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   La limite a connaitre, la meme que `/vm/` : **avec `--token`, les sous-requetes de la
   page** — relatives, emises par le navigateur — n'ont pas le jeton et tombent en 401.
   Ce relais ne sert donc une app qu'en acces libre, ce qui est le cas de ce VPS. Et le
-  recours quand tout cela casse est **dans la barre du cadre** : « site officiel ↗ »,
-  parce qu'on ne veut pas chercher l'adresse ce jour-la. Les controles 7 a 10 de
-  `test/arcade.js` gardent la place des cartes, l'adresse sans version, le sandbox, le
-  vidage a la fermeture et le pli.
+  recours quand tout cela casse est l'adresse du vrai site, gardee dans `POLY_URL` et
+  juste au-dessus dans cette fiche — elle a eu son bouton dans le cadre, il est parti
+  avec la barre. Les controles 7 a 13 de `test/arcade.js` gardent la place des cartes,
+  l'adresse sans version, le sandbox, le vidage a la fermeture, le pli, le son et le
+  clavier.
+
+- **CETTE CARTOUCHE N'A AUCUN CHROME** (22 novembre 2026). Elle a eu la barre des
+  autres — les touches a utiliser, un bouton « site officiel », un bouton « fermer » —
+  et Antoine l'a fait retirer en entier. Deux raisons, et la seconde ne se voit qu'en
+  jouant : la console fait **un neuvieme de l'ecran**, ou 34 px de barre valent un
+  dixieme de la hauteur ; et **ce jeu porte deja son tableau de bord en BAS de son
+  image** (chrono, vitesse, ecart), que la barre coupait — pour annoncer des touches
+  qu'on apprend en une seconde. Ne reste que le geste qu'on ne peut pas prendre au jeu,
+  revenir au rayon : un **`✕` pose PAR-DESSUS** (`#polyQuitte`), dans le coin
+  **haut-droit** — le seul que PolyTrack laisse libre, Exit/Watch et le nom de la piste
+  tenant le haut-gauche —, pale tant qu'on ne le touche pas. Regle generale pour une
+  cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
+  et ne rien poser qu'on puisse lui laisser.
 
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point

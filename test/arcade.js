@@ -364,13 +364,20 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * qu'il vient de lire, sinon la cartouche ouvre un cadre vide le jour d'une mise a
    * jour), le `sandbox` garde `allow-same-origin` (le jeu lit `localStorage` sans
    * garde : en origine opaque il n'a ni sauvegarde ni demarrage) et refuse
-   * `allow-top-navigation` (sans quoi le jeu pourrait emmener l'onglet entier), et la
-   * barre garde un lien vers le vrai site — le seul recours quand le relais casse. */
-  ok('... son cadre est vide a la fermeture, et la barre garde le vrai site',
+   * `allow-top-navigation` (sans quoi le jeu pourrait emmener l'onglet entier).
+   *
+   * ET IL N'A AUCUNE BARRE (22 novembre 2026) : la console fait un neuvieme de l'ecran,
+   * 34 px de chrome y valent un dixieme de la hauteur, et ce jeu porte deja son tableau
+   * de bord en bas de son image — ma barre le coupait pour annoncer des touches qu'on
+   * apprend en une seconde. Ne reste que le geste qu'on ne peut pas prendre au jeu :
+   * revenir au rayon, par un `✕` pose PAR-DESSUS dans le coin que PolyTrack laisse
+   * libre. Ce controle garde l'absence de la barre autant que la presence du `✕`. */
+  ok('... son cadre est vide a la fermeture, et il n a aucune barre',
     /\$\('#polyCadre'\)\.src = 'about:blank';/.test(html),
     /\$\('#polyCadre'\)\.src = 'about:blank';/.test(html)
-      && /\$\('#polyFerme'\)\.onclick = polyFerme;/.test(html)
-      && /\$\('#polySite'\)\.onclick = polySiteOuvre;/.test(html)
+      && /\$\('#polyQuitte'\)\.onclick = polyFerme;/.test(html)
+      && !/polyBarre|polySite/.test(html)
+      && /#polyCadre\{position:absolute;inset:0;/.test(html)
       && /sandbox="allow-scripts allow-same-origin/.test(html)
       && !/allow-top-navigation/.test(html));
   /* ET LA FENETRE REPLIEE LE RETIRE DU RENDU. Replier met le jeu en pause partout

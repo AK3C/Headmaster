@@ -249,22 +249,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #echBarre button:active{background:#1d2a3a}
-/* POLYTRACK : meme chrome que les autres cadres, mais ce qu'il porte n'est PAS de nous.
- * Le jeu arrive par le relais `/poly/` (voir `server.js`), donc sous notre origine —
- * c'est la seule facon de le mettre dans un cadre, son CSP ne nommant que kodub.com.
- * La barre porte en plus un lien vers le vrai site : le jour ou le relais casse (mise a
- * jour du jeu, verification de plus), c'est la seule chose utile a ce moment-la. */
+/* POLYTRACK : PAS DE CHROME DU TOUT, contrairement aux autres cadres.
+ *
+ * Il en a eu un — la barre des autres cartouches, avec les touches a utiliser et un
+ * lien vers le vrai site. Retire le 22 novembre 2026 : la console fait un NEUVIEME de
+ * l'ecran, 34 px de barre y valent un dixieme de la hauteur, et ce jeu porte deja son
+ * propre tableau de bord en BAS de son image — chrono, vitesse, ecart. Ma barre le
+ * coupait pour dire des touches qu'on apprend en une seconde.
+ *
+ * Reste le seul geste qu'on ne peut pas prendre au jeu : REVENIR AU RAYON. Il est pose
+ * PAR-DESSUS, dans le coin haut-droit — le seul que PolyTrack laisse libre (Exit/Watch
+ * et le nom de la piste tiennent le haut-gauche, le tableau de bord tout le bas) — et
+ * il reste pale tant qu'on ne le touche pas. */
 #poly{position:fixed;inset:0;display:none;background:#0a0d12}
 #poly.on{display:block}
-#polyCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+#polyCadre{position:absolute;inset:0;width:100%;height:100%;
   border:0;display:block;background:#0a0d12}
-#polyBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
-  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
-  font-size:11.5px;color:var(--ink2)}
-#polyBarre .sp{flex:1}
-#polyBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
-  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
-#polyBarre button:active{background:#1d2a3a}
+#polyQuitte{position:absolute;top:6px;right:6px;width:26px;height:26px;line-height:24px;
+  border-radius:8px;background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.18);
+  color:#dfe7f2;font-size:13px;text-align:center;padding:0;opacity:.45}
+#polyQuitte:active{opacity:1;background:#1d2a3a}
 /* LA PAGE LANCEE depuis l'atelier. Meme chrome que les autres cadres — une page a
  * nous, qu'on referme pour revenir au rayon. La barre porte en plus le NOM du fichier :
  * c'est la seule cartouche dont le contenu change d'un lancement a l'autre, et ne pas
@@ -482,12 +486,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   <iframe id="polyCadre" title="PolyTrack"
     sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-popups allow-popups-to-escape-sandbox"
     allow="autoplay; fullscreen; gamepad"></iframe>
-  <div id="polyBarre">
-    <span>WASD ou ← → · R pour recommencer · relayé depuis kodub.com</span>
-    <span class="sp"></span>
-    <button id="polySite" title="ouvrir le vrai site dans un onglet">site officiel ↗</button>
-    <button id="polyFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
-  </div>
+  <button id="polyQuitte" title="refermer la cartouche et revenir au rayon">✕</button>
 </section>
 
 <!-- LA PAGE LANCEE DEPUIS L'ATELIER. Servie par nous sous `/page/` — le DOSSIER du
@@ -1074,10 +1073,10 @@ function psvOuvre() {
  * `location.hostname` que le jeu porte dans son propre bundle, et l'`Origin` que son
  * serveur de classement exige. Le detail et la decision sont dans `docs/arcade.md`.
  *
- * Ce que la carte doit faire malgre tout, et c'est ce que `POLY_URL` garde : donner
- * acces au VRAI site. Il est dans la barre du cadre (`#polySite`), pas seulement par
- * politesse — le jour ou une mise a jour casse le relais, c'est la seule chose qui
- * marchera encore, et on ne veut pas chercher l'adresse a ce moment-la.
+ * `POLY_URL` ne sert plus qu'a dire d'ou vient le jeu : le bouton « site officiel » a
+ * ete retire du cadre avec le reste de la barre (22 novembre 2026). Le jour ou une mise
+ * a jour casse le relais, l'adresse est ici et dans `docs/arcade.md` — mais elle ne vaut
+ * pas un bouton permanent dans une fenetre d'un neuvieme d'ecran.
  */
 var POLY_URL = 'https://www.kodub.com/apps/polytrack';
 
@@ -1200,21 +1199,6 @@ function polyFerme() {
   // le `localStorage` de notre origine, puisque c'est nous qui le servons.
   $('#polyCadre').src = 'about:blank';
   $('#rayon').classList.remove('off');
-}
-
-/* LE VRAI SITE, DEPUIS LA BARRE DU CADRE. Meme precaution que `psvOuvre`, et pour la
- * meme raison : `noopener` n'est PAS dans les options — pose la, la spec impose a
- * `window.open` de rendre `null`, et le test juste en dessous conclurait TOUJOURS
- * « bloque » par-dessus un onglet qui vient de s'ouvrir. On coupe le lien a la main sur
- * la fenetre rendue. */
-function polySiteOuvre() {
-  let f = null;
-  try { f = window.open(POLY_URL, '_blank'); } catch (e) { f = null; }
-  if (f) {
-    try { f.opener = null; } catch (e) {}
-    return bulle('le vrai site s\'ouvre dans un onglet', 2400);
-  }
-  bulle('ouvre-le à la main : ' + POLY_URL, 9000);
 }
 
 /* ======================================================================
@@ -1618,8 +1602,7 @@ async function retire(r) {
 $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
-$('#polyFerme').onclick = polyFerme;
-$('#polySite').onclick = polySiteOuvre;
+$('#polyQuitte').onclick = polyFerme;
 $('#pgFerme').onclick = pgFerme;
 $('#pgMaj').onclick = () => pgOuvre();
 $('#lpFerme').onclick = lpFerme;
