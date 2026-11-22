@@ -1555,6 +1555,21 @@ setTimeout(() => {
 
 // --- la colonne navigateur : ce dont l'agent parle s'ouvre a droite ---
 setTimeout(() => {
+  /* 64z. ELLE NE FAIT AUCUN BRUIT, et ce controle garde une journee entiere.
+   *
+   * La politique d'autoplay est HERITEE de la page qui encadre : l'app autorisant le
+   * son, toute page ouverte dans cette colonne pouvait demarrer sa musique toute seule.
+   * C'est arrive le 22 novembre 2026 — un agent (moi) cite une adresse locale dans une
+   * reponse, la colonne l'encadre (`linkPrive` accepte `.ts.net` et `127.`, et
+   * `/api/local/` retire le CSP), et c'etait le relais de PolyTrack : la musique du jeu
+   * jouait dans l'app en continu, console FERMEE, et `WEBMEM` la rouvrait a chaque
+   * demarrage. On ne regarde pas une page citee pour l'entendre. */
+  const srcUi = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const balise = (/<iframe id="webFrame"[\s\S]{0,400}?>/.exec(srcUi) || [''])[0];
+  console.log('64z. la colonne navigateur est muette :',
+    (/allow="[^"]*"/.exec(balise) || ['(pas d allow)'])[0],
+    /allow="autoplay 'none'/.test(balise) ? 'OK' : 'KO');
+
   console.log('64a. la ponctuation ne fait pas partie du lien :',
     ctx.trimUrl('https://a.fr/x.'), ctx.trimUrl('https://a.fr/x.') === 'https://a.fr/x'
     && ctx.trimUrl('https://fr.wikipedia.org/wiki/Moto_(film)') === 'https://fr.wikipedia.org/wiki/Moto_(film)'

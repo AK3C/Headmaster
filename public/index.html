@@ -1975,7 +1975,17 @@
          colonne — une page ne s'ouvre en grand que si on la tape. -->
     <div id="webGrid"></div>
     <div id="webBody">
+      <!-- `allow` MUET : une page citee par un agent ne doit pas faire de bruit.
+           La politique d'autoplay est HERITEE de la page qui encadre — sans cette
+           ligne, l'app autorisant le son, toute page ouverte ici pouvait demarrer sa
+           musique toute seule. C'est arrive : un agent cite une adresse locale (ici
+           `/poly/`, le relais de PolyTrack), la colonne l'encadre — `linkPrive`
+           accepte `.ts.net` et `127.`, et `/api/local/` retire le CSP — et la musique
+           du jeu jouait dans l'app en continu, console fermee, memorisee par `WEBMEM`
+           et donc rouverte a chaque demarrage. On ne regarde pas une page citee pour
+           l'entendre : `'none'` sur les trois choses qui parlent. -->
       <iframe id="webFrame" referrerpolicy="no-referrer-when-downgrade"
+        allow="autoplay 'none'; camera 'none'; microphone 'none'"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
       <div id="webCard"></div>
     </div>

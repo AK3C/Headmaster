@@ -1114,7 +1114,11 @@ function polyOuvre() {
    * panne. On le REDIT quand meme a l'onload — la page nait plusieurs fois (fermer,
    * rouvrir), et le bouton a pu changer entre-temps. */
   c.onload = () => { polySon(!MUET); polyFocus(); };
-  c.src = '/poly/' + (MUET ? '?muet=1' : '');
+  /* `?son=1` QUAND LE BOUTON L'AUTORISE, et rien sinon : le pont est muet par defaut.
+   * C'est ce qui rend la regle sure — cette page s'ouvre aussi par des chemins que la
+   * console ne connait pas (la colonne navigateur encadre toute adresse locale citee
+   * par un agent), et aucun d'eux ne demandera jamais le son. */
+  c.src = '/poly/' + (MUET ? '' : '?son=1');
 }
 
 /**

@@ -7148,10 +7148,17 @@ function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
  * entendait dans l'app, console repliee.
  *
  * Deux details qui ne se devinent pas :
- *   — l'etat de depart arrive par l'ADRESSE (`?muet=1`), pas par un message : la
- *     console pose la `src` et le premier son peut partir avant que son `onload` ne
- *     reponde. Un jeu qui demarre en musique alors que le bouton est coupe, c'est le
- *     bug qu'on est en train de corriger ;
+ *   — **LE SILENCE EST LE DEFAUT, ET C'EST LA REGLE LA PLUS IMPORTANTE** (22 novembre
+ *     2026). L'etat de depart arrive par l'ADRESSE — `?son=1`, pose par la console — et
+ *     non par un message : la console pose la `src` et le premier son peut partir avant
+ *     que son `onload` ne reponde. Mais surtout, **cette page s'ouvre par d'autres
+ *     chemins que la console** : la colonne navigateur de l'app encadre toute adresse
+ *     locale citee dans un flux d'agent (`linkPrive` accepte `.ts.net` et `127.`, et
+ *     `/api/local/` retire le CSP comme nous) — il a suffi que je cite
+ *     `https://127.0.0.1:8787/poly/0.6.3/` dans une reponse pour qu'Antoine ait la
+ *     musique « tout le temps, meme arcade fermee », a cote d'une console vide. Toute
+ *     ouverture que la console n'a pas demandee est donc MUETTE, et aucune liste de
+ *     chemins a tenir a jour ;
  *   — `resume` est enveloppe lui aussi. Suspendre ne suffit pas : un jeu qui reprend
  *     son contexte au premier geste (c'est la regle d'autoplay, ils le font tous)
  *     rallumerait le son de lui-meme ;
@@ -7163,7 +7170,7 @@ function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
  *     en arriere-plan, et ne reprend **que si le bouton son l'autorise** (`m`) : revenir
  *     dans l'app ne rallume pas un son qu'on avait coupe.
  */
-const POLY_PONT = '(function(){var C=[],m=/(?:^|[?&])muet=1/.test(location.search);'
+const POLY_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.search);'
   + 'window.__pdCtxs=C;'
   + 'var A=window.AudioContext||window.webkitAudioContext;'
   + 'if(A&&window.Reflect&&Reflect.construct){var W=function(){'

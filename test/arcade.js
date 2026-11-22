@@ -356,7 +356,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
       && !/psvCadre/.test(html)
-      && /c\.src = '\/poly\/' \+ \(MUET \? '\?muet=1' : ''\);/.test(html));
+      && /c\.src = '\/poly\/' \+ \(MUET \? '' : '\?son=1'\);/.test(html));
   /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
    * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
    * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse

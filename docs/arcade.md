@@ -488,6 +488,25 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     que le bouton autorise — `polySon(!on && !MUET)` —, sinon replier puis deplier
     rallumerait un son qu'on venait de couper.
 
+  **LE SILENCE EST LE DEFAUT, ET C'EST LA REGLE QUI COMPTE** (22 novembre 2026).
+  Antoine entendait la musique « tout le temps, meme arcade fermee » — console vide,
+  rien a replier, rien a couper. La cause n'etait pas la console : **cette page s'ouvre
+  par d'autres chemins**, et le premier est la **colonne navigateur de l'app**, qui
+  encadre toute adresse locale citee dans un flux d'agent (`linkPrive` accepte `.ts.net`
+  et `127.`, et `/api/local/` retire le CSP exactement comme nous). Il a suffi que je
+  cite `https://127.0.0.1:8787/poly/0.6.3/` dans une reponse pour que le jeu s'ouvre
+  dans cette colonne, musique comprise — et `WEBMEM` garde la colonne par projet, donc
+  elle rouvrait a chaque demarrage de l'app. Deux corrections, et la premiere suffirait :
+  - **le pont est muet par defaut** : il faut `?son=1` dans l'adresse, et seule la
+    console le pose (`polyOuvre`, quand le bouton l'autorise). Toute ouverture qu'elle
+    n'a pas demandee est silencieuse — il n'y a aucune liste de chemins a tenir a jour,
+    et un chemin qu'on n'a pas prevu sera muet lui aussi ;
+  - **la colonne navigateur ne fait plus de bruit du tout** (`allow="autoplay 'none';
+    camera 'none'; microphone 'none'"` sur `#webFrame`). La politique d'autoplay est
+    **heritee** de la page qui encadre : l'app autorisant le son, n'importe quelle page
+    citee pouvait demarrer sa musique. On ne regarde pas une page citee pour l'entendre
+    (controle 64z de `test/ui.js`).
+
   **ET LA VISIBILITE DE L'APP EN FAIT PARTIE** (22 novembre 2026) : « des que j'ouvre
   l'app il y a toujours une musique ». La console reste ouverte d'une session a l'autre,
   l'app installee n'est pas rechargee quand on y revient — le jeu laisse sur sa piste
