@@ -589,6 +589,28 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     `BrakeLight` emissif). **Il ne touche pas aux couleurs** : elles appartiennent au
     joueur.
 
+  **ET CE QUI N'EST DANS AUCUN FICHIER SE RETOUCHE DANS LE BUNDLE** (`polyMotifs`,
+  `poly-mods/bundle.json`). La couleur du terrain est un ENTIER dans le code du jeu —
+  `#355638` l'ete, `#a8a8a8` l'hiver, `#aa7642` le desert, et une seconde serie pour les
+  ombres (`#265143`, `#789dc9`, `#796f4f`). Un mod d'ambiance sans elles laisse des
+  collines vert pomme sous une route de nuit. Le fichier porte une liste
+  `[{de, vers, quoi}]` de remplacements de texte, et **une regle stricte : un motif qui
+  n'apparait pas EXACTEMENT UNE FOIS est ignore**, avec une ligne de journal. C'est ce
+  qui rend tenable un patch dans du minifie qu'on ne controle pas — a la prochaine
+  version du jeu, un motif ambigu ou disparu ne casse rien, il ne s'applique plus.
+  Toucher ce fichier vide le cache du bundle (`polyCacheSuit`), sinon on met une couleur
+  au point en rechargeant une page qui ne changera jamais.
+
+  **`bin/poly-theme.py` fait les deux d'un coup** : `python3 bin/poly-theme.py singer`
+  (ou `underground`, ou `rien` pour tout retirer). Deux themes y sont ecrits — le fond
+  d'ecran de l'app (911 noire laquee, jantes bronze, brique, ambre) et NFSU2 (bitume
+  mouille, neons magenta et cyan, chrome). **Ce qui manque pour une vraie nuit, c'est le
+  CIEL** : il n'est ni une image ni une `Color` du jeu (ni `scene.background`, ni
+  `FogExp2`, qui ne servent qu'a three.js) — il est peint dans un shader, et le jeu
+  modifie deja les shaders de three par `onBeforeCompile` (13 fois). Il y a donc une
+  prise, mais elle demande une recherche : tant qu'elle n'est pas faite, une ambiance
+  nocturne se joue sous un ciel de plein jour.
+
   **LE PIEGE DU PBR, deja paye sur Virages** : mettre `metallicFactor` a 0,35 sur la
   carrosserie l'a fait virer au **gris sombre** — un materiau metallique ne fait que
   REFLETER, et sans carte d'environnement il n'a rien a refleter. Un vernis, c'est une

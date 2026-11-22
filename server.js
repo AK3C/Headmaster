@@ -7245,11 +7245,59 @@ function polyInjecte(html) {
  * ne depasse pas quelques entrees, et elle part avec le rechargement a chaud. */
 const POLY_CACHE = new Map();
 
+/* Le bundle garde est celui qu'on a PATCHE : toucher `bundle.json` doit donc le jeter,
+ * sinon on met une couleur au point en rechargeant une page qui ne changera jamais. */
+let POLY_MOTIFS_AT = 0;
+function polyCacheSuit() {
+  let at = 0;
+  try { at = fs.statSync(path.join(POLY_MODS, 'bundle.json')).mtimeMs; } catch { at = 0; }
+  if (at !== POLY_MOTIFS_AT) { POLY_MOTIFS_AT = at; POLY_CACHE.clear(); }
+}
+
 /** `https://vps.kodub.com/` → `/poly-api/`, pour que l'appel reparte d'ici avec la
  *  bonne `Origin`. Le WebSocket du multijoueur y passe aussi : la page le fabrique avec
  *  la meme chaine, et une adresse relative se resout contre notre origine. */
 function polyPatchJs(js) {
-  return String(js).split('https://' + POLY_API_HOTE + '/').join(POLY_API_PREFIXE);
+  return polyMotifs(String(js).split('https://' + POLY_API_HOTE + '/').join(POLY_API_PREFIXE));
+}
+
+/**
+ * LES RETOUCHES DU BUNDLE — pour ce qui n'est dans aucun fichier.
+ *
+ * Remplacer un `.glb` couvre les modeles et leurs materiaux, mais pas ce que le jeu
+ * calcule lui-meme : la couleur du terrain, par exemple, est un ENTIER dans son code
+ * (`#355638` l'ete, `#a8a8a8` l'hiver, `#aa7642` le desert). Un mod d'ambiance sans ca
+ * laisse des collines vert pomme sous un ciel de nuit.
+ *
+ * `poly-mods/bundle.json` porte donc une liste de remplacements de TEXTE :
+ *
+ *   [{ "de": "3495480", "vers": "2111058", "quoi": "terrain ete → gris nuit" }]
+ *
+ * UNE SEULE REGLE, ET ELLE EST STRICTE : un motif qui n'apparait pas **exactement une
+ * fois** dans le bundle est IGNORE, et le journal le dit. C'est ce qui rend la chose
+ * tenable dans un code minifie qu'on ne controle pas — a la prochaine version du jeu,
+ * un motif devenu ambigu ou disparu ne casse rien, il ne s'applique plus. On ne fait
+ * jamais « remplace partout » ici : `3495480` ailleurs serait une duree, une graine,
+ * une taille de tampon.
+ */
+function polyMotifs(js) {
+  let regles = [];
+  try {
+    const f = path.join(POLY_MODS, 'bundle.json');
+    if (!fs.existsSync(f)) return js;
+    regles = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!Array.isArray(regles)) return js;
+  } catch (e) { return js; }
+  let out = js;
+  for (const r of regles) {
+    const de = String((r && r.de) || '');
+    if (!de) continue;
+    const n = out.split(de).length - 1;
+    if (n !== 1) { log(`mod poly : « ${r.quoi || de} » ignore (${n} occurrence${n > 1 ? 's' : ''})`); continue; }
+    out = out.replace(de, String(r.vers == null ? '' : r.vers));
+    log(`mod poly : ${r.quoi || de}`);
+  }
+  return out;
 }
 
 /**
@@ -9187,6 +9235,7 @@ async function handle(req, res, url) {
       });
     }
     const cle = ver + sous;
+    polyCacheSuit();
     const garde = POLY_CACHE.get(cle);
     if (garde && req.method === 'GET') {
       return send(res, 200, garde.corps, { 'content-type': garde.type, 'cache-control': garde.cache });
