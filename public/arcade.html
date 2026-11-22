@@ -3419,6 +3419,10 @@ window.addEventListener('message', (e) => {
   if (!e || !e.data) return;
   if (e.data.pd === 'son') return son(!!e.data.on);
   if (e.data.pd === 'plie') return arcPlie(!!e.data.on);
+  /* UN CHIFFRE TAPE DANS LE JEU. Il ne peut venir que de la, et c'est le seul chemin
+   * qui marche en roulant : le clavier appartient alors au cadre, dont les evenements
+   * ne remontent pas jusqu'ici (voir le pont, dans `server.js`). */
+  if (e.data.pd === 'poly-car') return void polyChoisit(+e.data.n);
   // RUN sur un `.html` dans l'atelier : la cartouche vient de changer
   if (e.data.pd === 'page') return pageLancee();
   if (e.data.pd !== 'ferme') return;

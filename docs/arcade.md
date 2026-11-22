@@ -647,9 +647,23 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     avec `?v=<n>` et le serveur pose le cookie sur la redirection : c'est le seul moyen
     simple d'atteindre les SOUS-REQUETES, le chargeur glTF construisant ses adresses
     lui-meme — ni la question de la page ni un en-tete n'y survivent.
-  - **LES CHIFFRES SONT PRIS AVANT LE RELAIS AU JEU**, qui s'en sert pour ses propres
-    raccourcis : une touche qui fait deux choses n'en fait aucune. Et `e.code` d'abord,
-    parce que sur un AZERTY `1` se tape sans shift et rend `&`.
+  - **LE CHIFFRE EST LU DANS LA PAGE DU JEU, PAS DANS LA CONSOLE** — et c'est tout le
+    piege. Quand on roule, le clavier est DANS le cadre (la console le lui donne expres,
+    sinon les fleches ne conduisent pas), et **les evenements d'un cadre ne remontent
+    jamais a leur parent** : l'ecouteur pose cote console ne voyait rien de ce qu'on
+    tapait en roulant, la touche ne marchant que si l'on avait d'abord clique a cote du
+    jeu. C'est donc le **pont** qui lit le chiffre et le renvoie
+    (`postMessage {pd:'poly-car'}`). L'ecouteur de la console reste pour le cas ou elle
+    a le clavier. Les chiffres sont pris **avant** le relais des touches au jeu, qui
+    s'en sert pour ses propres raccourcis : une touche qui fait deux choses n'en fait
+    aucune. Et `e.code` d'abord, parce que sur un AZERTY `1` se tape sans shift.
+  - **DEUX NIVEAUX D'ECHAPPEMENT, ET UN GUILLEMET SORTI NU.** Le pont est du JavaScript
+    ecrit dans une chaine, elle-meme dans un fichier JavaScript. Ecrire la liste des
+    touches AZERTY (`& e-aigu " ' (`) y a casse le script injecte — **tout** le pont
+    tombait, le son avec, et rien ne le disait : la page s'affiche, le jeu tourne, seule
+    la balise `<script>` est morte. Les caracteres speciaux sont donc passes en CODES
+    (`[38,233,34,39,40]`), et le controle 27 de `test/vm.js` **compile** le pont a chaque
+    passage (`new Function`) — c'est exactement ce qu'un banc doit attraper.
   - **PIEGE D'OUTIL** : `urllib` sur `app-polytrack.kodub.com` rend **403** — Cloudflare
     refuse l'agent par defaut de Python. L'erreur ne dit pas « robot », elle dit
     « Forbidden », et l'on cherche un probleme de chemin qui n'existe pas. Le script

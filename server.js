@@ -7258,7 +7258,24 @@ const POLY_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.searc
   + 'var v=document.querySelectorAll("audio,video");'
   + 'for(var j=0;j<v.length;j++){try{v[j].muted=!on;}catch(e){}}return C.length;}'
   + 'window.__pdSon=function(on){m=!on;return P();};'
-  + 'document.addEventListener("visibilitychange",P);})()';
+  + 'document.addEventListener("visibilitychange",P);'
+  // LES CHIFFRES CHANGENT DE VOITURE, ET ILS DOIVENT ETRE LUS **ICI**. Quand on joue,
+  // le clavier est dans CETTE page (la console le lui donne expres, sinon les fleches
+  // ne conduisent pas) — et les evenements d'un cadre ne remontent JAMAIS a son
+  // parent. L'ecouteur pose cote console ne voyait donc rien de ce qu'on tapait en
+  // roulant : la touche ne marchait que si l'on avait d'abord clique a cote du jeu.
+  // On avale la touche au passage : PolyTrack s'en sert pour ses propres raccourcis.
+  + 'window.addEventListener("keydown",function(e){'
+  + 'if(e.metaKey||e.ctrlKey||e.altKey||window.parent===window)return;'
+  // LES CODES PLUTOT QUE LES CARACTERES : `& e-aigu " ' (` sont les touches 1 a 5 d'un
+  // AZERTY sans shift, et les ecrire ici demandait d'echapper un guillemet DANS une
+  // chaine JavaScript qui vit elle-meme dans une chaine — un niveau de trop, paye
+  // comptant : le guillemet est sorti nu, le script injecte ne compilait plus, et c'est
+  // TOUT le pont qui tombait, le son avec.
+  + 'var d=/^Digit([1-5])$/.exec(e.code||""),n=d?+d[1]:[38,233,34,39,40].indexOf((e.key||"").charCodeAt(0))+1;'
+  + 'if(!(n>=1&&n<=5))return;e.preventDefault();e.stopPropagation();'
+  + 'try{window.parent.postMessage({pd:"poly-car",n:n},"*");}catch(x){}'
+  + '},true);})()';
 
 function polyInjecte(html) {
   const s = String(html);

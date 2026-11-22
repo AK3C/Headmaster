@@ -431,6 +431,16 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     ok('... et les chiffres changent de voiture, cadre ouvert seulement',
       'avant:' + avant + ' → ' + apres + ' · ferme:' + ferme,
       pris === true && apres === 3 && ferme === false && ctx.POLY_CAR === 3);
+    /* ET SURTOUT : LA TOUCHE ARRIVE DU JEU. Quand on roule, le clavier est dans le
+     * cadre — la console le lui donne expres, sinon les fleches ne conduisent pas — et
+     * les evenements d'un cadre ne remontent jamais a leur parent. L'ecouteur pose ici
+     * ne voyait donc RIEN de ce qu'on tapait en roulant (22 novembre 2026) : la touche
+     * ne marchait que si l'on avait d'abord clique a cote du jeu. C'est le pont, dans
+     * la page du jeu, qui lit le chiffre et nous l'envoie. */
+    ok('... et un chiffre tape DANS le jeu arrive par le pont',
+      /poly-car/.test(html) ? 'message traite' : 'aucun message',
+      /e\.data\.pd === 'poly-car'/.test(html)
+        && /polyChoisit\(\+e\.data\.n\)/.test(html));
     ok('... la touche est prise avant le relais, et l AZERTY compte',
       /Digit\(\[1-5\]\)/.test(html) ? 'code + touche' : 'incomplet',
       /^\s*const n = \/\^Digit\(\[1-5\]\)\$\/\.exec\(e\.code/m.test(html)

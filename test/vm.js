@@ -304,6 +304,34 @@ function serveurDev() {
     pageP.ws('ws://localhost:3000/partie'),
     pageP.ws('ws://localhost:3000/partie') === 'wss://pd.ts.net:8787/vm/ws/localhost:3000/partie');
 
+  /* ======================================================================
+   *  LE PONT DE POLYTRACK — il doit au moins COMPILER
+   * ======================================================================
+   *
+   * `POLY_PONT` est du JavaScript ecrit dans une chaine, elle-meme dans un fichier
+   * JavaScript : deux niveaux d'echappement, et le 22 novembre 2026 un guillemet est
+   * sorti nu (une liste de touches AZERTY, `& e-aigu " ' (`). Le script injecte ne
+   * compilait plus — donc plus de son, plus de pause en arriere-plan, plus de touches —
+   * et RIEN ne le disait : la page s'affiche parfaitement, le jeu tourne, seule la
+   * ligne `<script>` est morte. C'est exactement ce qu'un banc doit attraper.
+   *
+   * On ne l'execute pas (il parle a `window`), on le COMPILE : `new Function` suffit a
+   * prouver qu'il n'y a pas de chaine ouverte. */
+  {
+    const src = fs.readFileSync(path.join(RACINE, 'server.js'), 'utf8');
+    const m = /const POLY_PONT = ([\s\S]*?);\n\nfunction polyInjecte/.exec(src);
+    let pont = '';
+    try { pont = m ? eval(m[1]) : ''; } catch (e) { pont = ''; }    // eslint-disable-line no-eval
+    let compile = false;
+    try { new Function(pont); compile = true; } catch (e) { compile = String(e.message); }
+    ok('le pont de PolyTrack compile', compile === true ? pont.length + ' caracteres' : compile,
+      compile === true && pont.length > 400);
+    ok('... et il porte les trois choses qu on lui demande',
+      ['__pdSon', 'visibilitychange', 'poly-car'].filter((x) => pont.includes(x)).join(' + '),
+      pont.includes('__pdSon') && pont.includes('visibilitychange')
+        && pont.includes('poly-car') && pont.includes('polytrackModConfiguration') === false);
+  }
+
   console.log(`\n${n} controles`);
   pd.kill('SIGTERM');
   dev.close();
