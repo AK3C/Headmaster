@@ -1102,6 +1102,38 @@ function cartePolyTrack() {
 /* `/poly/` ET NON `/poly/<version>/` : le serveur redirige vers la version qu'il vient
  * de lire chez kodub. La console ne connait donc aucun numero — c'est ce qui evite la
  * cartouche qui ouvre un cadre vide le jour d'une mise a jour du jeu. */
+/* LE GARAGE : cinq voitures, et la touche qui dit laquelle (voir `poly-garage.py`).
+ * Le choix tient d'une session a l'autre — on a une voiture, on ne la rechoisit pas a
+ * chaque ouverture. `0` = celle du jeu, si le garage n'a pas ete fabrique. */
+var POLY_CAR = (() => {
+  try { const n = +localStorage.getItem('pd_polycar'); return n >= 1 && n <= 5 ? n : 1; }
+  catch (e) { return 1; }
+})();
+var POLY_NOMS = { 1: 'F1', 2: 'GT3', 3: 'Supra', 4: 'M3 GTR', 5: 'Evo' };
+
+/** L'adresse de la page : le son, puis la voiture. Le serveur pose un cookie a partir
+ *  de `v`, et ce sont les sous-requetes du jeu — le modele, le moteur — qui le suivent :
+ *  le chargeur glTF construit ses adresses lui-meme, rien d'autre ne les atteint. */
+function polySrc() {
+  return '/poly/?' + (MUET ? '' : 'son=1&') + 'v=' + POLY_CAR;
+}
+
+/**
+ * CHANGER DE VOITURE RECHARGE LA PAGE, et il n'y a pas de demi-mesure possible : le
+ * modele et le son sont charges une fois, au demarrage du jeu, par du code qu'on n'a
+ * pas ecrit. On le dit donc (`bulle`) pour que les deux secondes d'ecran noir se
+ * lisent comme un changement de voiture et non comme un plantage.
+ */
+function polyChoisit(n) {
+  if (!(n >= 1 && n <= 5) || !$('#poly').classList.contains('on')) return false;
+  POLY_CAR = n;
+  try { localStorage.setItem('pd_polycar', String(n)); } catch (e) {}
+  const c = $('#polyCadre');
+  if (c) { c.onload = () => { polySon(!MUET); polyFocus(); }; c.src = polySrc(); }
+  bulle(POLY_NOMS[n], 1400);
+  return true;
+}
+
 function polyOuvre() {
   $('#rayon').classList.add('off');
   $('#poly').classList.add('on');
@@ -1117,7 +1149,7 @@ function polyOuvre() {
    * C'est ce qui rend la regle sure — cette page s'ouvre aussi par des chemins que la
    * console ne connait pas (la colonne navigateur encadre toute adresse locale citee
    * par un agent), et aucun d'eux ne demandera jamais le son. */
-  c.src = '/poly/' + (MUET ? '' : '?son=1');
+  c.src = polySrc();
 }
 
 /**
@@ -1155,6 +1187,20 @@ window.addEventListener('focus', () => { polyFocus(); });
  * liste : c'est elle qui rend le clavier a l'app, elle doit rester ici. */
 const POLY_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter']);
+
+/* LES CHIFFRES CHANGENT DE VOITURE, et ils sont pris AVANT le relais : PolyTrack s'en
+ * sert pour ses propres raccourcis, et une touche qui fait deux choses n'en fait
+ * aucune. `e.code` d'abord — sur un AZERTY, `1` se tape sans shift et rend `&`. */
+window.addEventListener('keydown', (e) => {
+  if (!$('#poly') || !$('#poly').classList.contains('on')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = /^Digit([1-5])$/.exec(e.code || '');
+  const car = n ? +n[1] : ('&é"\'(' .indexOf(e.key) + 1);
+  if (!(car >= 1 && car <= 5)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  polyChoisit(car);
+}, true);
 
 for (const quoi of ['keydown', 'keyup']) {
   window.addEventListener(quoi, (e) => {

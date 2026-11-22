@@ -611,6 +611,50 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   prise, mais elle demande une recherche : tant qu'elle n'est pas faite, une ambiance
   nocturne se joue sous un ciel de plein jour.
 
+- **LE GARAGE : CINQ VOITURES, CINQ MOTEURS, TOUCHES 1 A 5** (22 novembre 2026,
+  `bin/poly-garage.py`, `lib/poly_carrosserie.py`, `lib/poly_voitures.py`,
+  `lib/poly_moteur.py`). Antoine a donne une planche — F1, 911 GT3, Supra, M3 GTR, Evo —
+  et demande qu'elles soient **moins detaillees, plus cartoon**, pour s'accorder au
+  reste du jeu. Chaque voiture vit dans `poly-mods/voitures/<n>/` : `models/car.glb` et
+  `audio/engine.mp3` + `.ogg`. Ce qui est pose a la racine de `poly-mods/` vaut, lui,
+  pour toutes — c'est la que sont le decor et le theme.
+  - **ON NE REMPLACE QUE LE MESH `Body`.** Les roues, la suspension, les echappements et
+    surtout `Collision` restent ceux du jeu : sa physique est deterministe et il le
+    verifie. Le reste du `.glb` est recopie tel quel, les donnees neuves etant AJOUTEES
+    a la fin de son buffer.
+  - **LE REPERE, mesure et pas devine** : X la largeur (±0,70), Y la hauteur (−0,34 au
+    plancher, 0,38 au pavillon), **Z+ vers l'AVANT** — c'est le materiau `BrakeLight`
+    qui le dit, a z ≈ −1,86. Une carrosserie qui sort de ces bornes flotte au-dessus des
+    roues ou traverse les decors bas.
+  - **CE QUI REND UNE VOITURE RECONNAISSABLE EN DIX POLYGONES, c'est la SILHOUETTE** :
+    ou commence le pavillon, combien de capot devant, quelle hauteur d'aileron. D'ou des
+    boites biseautees — quatre a sept par voiture, normales par FACE, aucun arrondi. Un
+    modele fin a cote de blocs low-poly ne fait pas « plus joli », il fait piece
+    rapportee.
+  - **LE MOTEUR EST UN FICHIER**, pas une synthese du jeu : `audio/engine.mp3`, 2,367 s,
+    et son spectre est une serie d'harmoniques de **19 Hz** (pics a 95, 114, 152, 190 —
+    soit 5, 6, 8 et 10 fois 19). C'est le regime, que le jeu transpose ensuite a la
+    vitesse des roues : **une boucle d'une autre fondamentale sonne faux a tous les
+    regimes**, et l'on cherche l'erreur dans le melange. Ce qui distingue deux moteurs
+    est le PROFIL D'HARMONIQUES — un quatre cylindres pousse les rangs 2-4-6, une F1 ne
+    vit que dans les rangs 16-28, d'ou son cri. La duree est un nombre ENTIER de cycles
+    (45 / 19 Hz), sans quoi la boucle claque quarante fois par minute.
+  - **CHANGER DE VOITURE RECHARGE LA PAGE**, et il n'y a pas de demi-mesure : modele et
+    son sont charges une fois, au demarrage, par du code qu'on n'a pas ecrit. La console
+    le DIT (une bulle au nom de la voiture) pour que les deux secondes d'ecran noir se
+    lisent comme un changement et non comme un plantage.
+  - **LE CHOIX VOYAGE PAR UN COOKIE** (`pdcar`, `Path=/poly/`). La console ouvre la page
+    avec `?v=<n>` et le serveur pose le cookie sur la redirection : c'est le seul moyen
+    simple d'atteindre les SOUS-REQUETES, le chargeur glTF construisant ses adresses
+    lui-meme — ni la question de la page ni un en-tete n'y survivent.
+  - **LES CHIFFRES SONT PRIS AVANT LE RELAIS AU JEU**, qui s'en sert pour ses propres
+    raccourcis : une touche qui fait deux choses n'en fait aucune. Et `e.code` d'abord,
+    parce que sur un AZERTY `1` se tape sans shift et rend `&`.
+  - **PIEGE D'OUTIL** : `urllib` sur `app-polytrack.kodub.com` rend **403** — Cloudflare
+    refuse l'agent par defaut de Python. L'erreur ne dit pas « robot », elle dit
+    « Forbidden », et l'on cherche un probleme de chemin qui n'existe pas. Le script
+    pose donc un agent de navigateur.
+
   **LE PIEGE DU PBR, deja paye sur Virages** : mettre `metallicFactor` a 0,35 sur la
   carrosserie l'a fait virer au **gris sombre** — un materiau metallique ne fait que
   REFLETER, et sans carte d'environnement il n'a rien a refleter. Un vernis, c'est une

@@ -7163,15 +7163,47 @@ function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
  */
 const POLY_MODS = path.join(STATE_DIR, 'poly-mods');
 
-/** Le fichier de mod pour ce chemin, s'il existe. Rend '' sinon. */
-function polyMod(sous) {
+/**
+ * LE GARAGE — cinq voitures, et la touche qui dit laquelle.
+ *
+ * `poly-mods/voitures/<n>/` porte tout ce qui appartient a une voiture : son modele
+ * (`models/car.glb`) et son moteur (`audio/engine.mp3`, `.ogg`). Un fichier pose a la
+ * racine de `poly-mods/` vaut, lui, pour TOUTES — c'est la que vivent le decor et le
+ * theme.
+ *
+ * COMMENT LE RELAIS SAIT DE QUELLE VOITURE IL S'AGIT : la console ouvre la page avec
+ * `?v=<n>`, et le serveur **pose un cookie** (`pdcar`) sur cette reponse. C'est le seul
+ * moyen simple : les sous-requetes du jeu (`models/car.glb`) sont emises par le
+ * chargeur glTF avec une adresse qu'il construit LUI-MEME — ni la question de la page,
+ * ni un en-tete a nous n'y survivent. Le cookie, si.
+ */
+const POLY_VOITURES = 5;
+
+/** Le numero demande : la question d'abord (on vient de taper la touche), le cookie
+ *  ensuite (les sous-requetes de la page). 0 = pas de garage, les mods communs seuls. */
+function polyVoiture(req, url) {
+  const q = Number(url && url.searchParams.get('v'));
+  if (q >= 1 && q <= POLY_VOITURES) return Math.floor(q);
+  const m = /(?:^|;\s*)pdcar=(\d+)/.exec(String(req.headers.cookie || ''));
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= POLY_VOITURES ? n : 0;
+}
+
+/** Le fichier de mod pour ce chemin, s'il existe. La voiture choisie d'abord, le mod
+ *  commun ensuite. Rend '' sinon. */
+function polyMod(sous, voiture) {
   const rel = String(sous || '').replace(/^\/+/, '');
   if (!rel || rel.includes('..')) return '';
-  const f = path.join(POLY_MODS, rel);
-  // Resolu, il doit rester DANS le dossier des mods : un nom forge ne sert pas le reste
-  // du disque par le relais d'un jeu.
-  if (!f.startsWith(POLY_MODS + path.sep)) return '';
-  try { return fs.statSync(f).isFile() ? f : ''; } catch { return ''; }
+  const essais = [];
+  if (voiture) essais.push(path.join(POLY_MODS, 'voitures', String(voiture), rel));
+  essais.push(path.join(POLY_MODS, rel));
+  for (const f of essais) {
+    // Resolu, il doit rester DANS le dossier des mods : un nom forge ne sert pas le
+    // reste du disque par le relais d'un jeu.
+    if (!f.startsWith(POLY_MODS + path.sep)) continue;
+    try { if (fs.statSync(f).isFile()) return f; } catch {}
+  }
+  return '';
 }
 
 /* Le `<head>` du jeu existe toujours (c'est un index compile par webpack), mais on se
@@ -9218,7 +9250,12 @@ async function handle(req, res, url) {
       // (`?muet=1`, lu par le pont) : la perdre ici, c'est un jeu qui demarre en
       // musique une fois sur deux, et la cause est introuvable depuis la page.
       const vers = POLY_PREFIXE + v + '/' + (url.search || '');
-      res.writeHead(302, { location: localTok(vers), 'cache-control': 'no-store' });
+      const tetes = { location: localTok(vers), 'cache-control': 'no-store' };
+      // LE COOKIE SUIT LA REDIRECTION, et c'est lui qui portera le choix jusqu'aux
+      // sous-requetes du jeu. `Path=/poly` : il ne sort pas du relais.
+      const n = polyVoiture(req, url);
+      if (n) tetes['set-cookie'] = 'pdcar=' + n + '; Path=' + POLY_PREFIXE + '; SameSite=Lax; Max-Age=31536000';
+      res.writeHead(302, tetes);
       return res.end();
     }
     const sous = reste.slice(ver.length) || '/';
@@ -9226,7 +9263,8 @@ async function handle(req, res, url) {
     const cible = new URL('https://' + POLY_APP + '/' + ver + sous + (url.search || ''));
     // UN MOD D'ABORD, S'IL Y EN A UN. Avant le cache et avant kodub : c'est ce fichier
     // qu'on veut voir, et il change pendant qu'on le met au point.
-    const mod = req.method === 'GET' ? polyMod(sous) : '';
+    const voiture = polyVoiture(req, url);
+    const mod = req.method === 'GET' ? polyMod(sous, voiture) : '';
     if (mod) {
       return send(res, 200, fs.readFileSync(mod), {
         'content-type': mimeOf(mod),

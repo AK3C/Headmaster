@@ -356,7 +356,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
       && !/psvCadre/.test(html)
-      && /c\.src = '\/poly\/' \+ \(MUET \? '' : '\?son=1'\);/.test(html));
+      && /return '\/poly\/\?' \+ \(MUET \? '' : 'son=1&'\) \+ 'v=' \+ POLY_CAR;/.test(html));
   /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
    * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
    * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse
@@ -414,6 +414,30 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       coupe.join(',') === 'false,true,false'
         && dits.slice(coupe.length).join(',') === 'false,false,true');
   }
+  /* LES CHIFFRES CHANGENT DE VOITURE (22 novembre 2026). Cinq carrosseries et cinq
+   * moteurs vivent dans `poly-mods/voitures/<n>/` ; la touche rouvre la page avec
+   * `?v=<n>`, le serveur pose un cookie et les sous-requetes du jeu — le modele, le
+   * son — le suivent. Trois choses que ce controle garde : le choix est MEMORISE (on a
+   * une voiture, on ne la rechoisit pas a chaque ouverture), il ne vaut que cadre
+   * ouvert, et les chiffres sont pris AVANT le relais au jeu (PolyTrack s'en sert pour
+   * ses propres raccourcis ; une touche qui fait deux choses n'en fait aucune). */
+  {
+    const avant = ctx.POLY_CAR;
+    el('poly').classList.add('on');
+    const pris = ctx.polyChoisit(3);
+    const apres = ctx.POLY_CAR;
+    el('poly').classList.remove('on');
+    const ferme = ctx.polyChoisit(2);
+    ok('... et les chiffres changent de voiture, cadre ouvert seulement',
+      'avant:' + avant + ' → ' + apres + ' · ferme:' + ferme,
+      pris === true && apres === 3 && ferme === false && ctx.POLY_CAR === 3);
+    ok('... la touche est prise avant le relais, et l AZERTY compte',
+      /Digit\(\[1-5\]\)/.test(html) ? 'code + touche' : 'incomplet',
+      /^\s*const n = \/\^Digit\(\[1-5\]\)\$\/\.exec\(e\.code/m.test(html)
+        && /'&é"\\'\(' ?\.indexOf\(e\.key\)/.test(html)
+        && /e\.stopPropagation\(\);\n  polyChoisit\(car\);/.test(html));
+  }
+
   /* ET LES FLECHES DOIVENT CONDUIRE LA VOITURE. Le clavier a deux portes : l'app le
    * donne a la CONSOLE (`arcClavier` focalise le cadre `/arcade.html`), et cette page le
    * gardait pour elle — ce qui suffit aux jeux d'ici, dont les ecouteurs vivent dans la
