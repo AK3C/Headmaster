@@ -407,6 +407,35 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       coupe.join(',') === 'false,true,false'
         && dits.slice(coupe.length).join(',') === 'false,false,true');
   }
+  /* ET LES FLECHES DOIVENT CONDUIRE LA VOITURE. Le clavier a deux portes : l'app le
+   * donne a la CONSOLE (`arcClavier` focalise le cadre `/arcade.html`), et cette page le
+   * gardait pour elle — ce qui suffit aux jeux d'ici, dont les ecouteurs vivent dans la
+   * meme page, mais pas a un document a part : une touche qui n'entre pas dans son cadre
+   * n'existe pas pour PolyTrack. On pose donc le focus a l'ouverture et a chaque fois
+   * que la page le recoit, et ce qui arrive ici malgre tout est REJOUE dans sa fenetre
+   * — meme origine, donc c'est permis, et sans risque de doublon : les evenements d'un
+   * cadre ne remontent pas a son parent. */
+  {
+    let pris = 0;
+    el('poly').classList.add('on');
+    el('polyCadre').focus = () => { pris += 1; };
+    el('polyCadre').contentWindow = { focus: () => { pris += 1; } };
+    const rendu = ctx.polyFocus();
+    el('poly').classList.remove('on');
+    const ferme = ctx.polyFocus();
+    ok('... et le clavier va au cadre, mais seulement quand il est ouvert',
+      'pris:' + pris + ' · ouvert:' + rendu + ' · ferme:' + ferme,
+      pris === 2 && rendu === true && ferme === false);
+    /* ESCAPE N'EST PAS DE LA LISTE, et c'est la seule exception qui compte : c'est elle
+     * qui rend le clavier a l'app. Relayee au jeu, elle aurait ouvert son menu au lieu
+     * de refermer la console. */
+    ok('... les touches relayees sont celles qui conduisent, Escape exclue',
+      /POLY_CODES = new Set\(\['ArrowUp'/.test(html) ? 'liste la' : 'liste absente',
+      /POLY_CODES = new Set\(\['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'/.test(html)
+        && !/POLY_CODES[\s\S]{0,200}'Escape'/.test(html)
+        && /c\.contentWindow\.dispatchEvent\(new K\(quoi,/.test(html)
+        && /c\.onload = \(\) => \{ polySon\(!MUET\); polyFocus\(\); \};/.test(html));
+  }
   /* ET LES REGLES NE SONT PAS DANS LA PAGE. Le jeu se joue au doigt sur un plateau de
    * 150 px : si cette page connaissait un rang de promotion ou une condition de roque,
    * rien ne pourrait prouver ces regles — `test/echecs.js` le fait en comptant les coups

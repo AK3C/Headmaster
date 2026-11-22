@@ -1113,8 +1113,62 @@ function polyOuvre() {
    * demarre en musique alors que le bouton est coupe n'est pas un retard, c'est une
    * panne. On le REDIT quand meme a l'onload — la page nait plusieurs fois (fermer,
    * rouvrir), et le bouton a pu changer entre-temps. */
-  c.onload = () => polySon(!MUET);
+  c.onload = () => { polySon(!MUET); polyFocus(); };
   c.src = '/poly/' + (MUET ? '?muet=1' : '');
+}
+
+/**
+ * LES FLECHES DOIVENT CONDUIRE LA VOITURE, et elles n'y arrivaient pas.
+ *
+ * Le chemin du clavier a deux portes, et la seconde n'existait pas : l'app donne le
+ * clavier a la CONSOLE (`arcClavier` pose le focus sur le cadre `/arcade.html`), et
+ * cette page le gardait pour elle. Les jeux d'ici n'en souffrent pas — leurs ecouteurs
+ * vivent dans CETTE page —, mais PolyTrack est un document a part : une touche qui
+ * n'entre pas dans son cadre n'existe pas pour lui.
+ *
+ * On pose donc le focus sur le cadre a l'ouverture, et **chaque fois que la page le
+ * recoit** : l'app le rend a la console sur intention (un doigt, `j`), et il doit
+ * continuer sa route jusqu'au jeu.
+ */
+function polyFocus() {
+  const c = $('#polyCadre');
+  if (!c || !$('#poly') || !$('#poly').classList.contains('on')) return false;
+  try { c.focus(); } catch (e) {}
+  try { if (c.contentWindow) c.contentWindow.focus(); } catch (e) {}
+  return true;
+}
+
+window.addEventListener('focus', () => { polyFocus(); });
+
+/* ET LE RELAIS, POUR LA TOUCHE QUI ARRIVE QUAND MEME ICI. Le focus se perd — on vient
+ * de taper le bandeau, la page mere l'a repose sur elle, un menu l'a pris : la premiere
+ * touche se serait alors perdue, et dans un jeu de course la premiere touche est
+ * justement celle qui lance la voiture. Ce qui arrive ici pendant qu'un cadre est
+ * ouvert ne peut etre que pour lui : on le rejoue DANS sa fenetre (meme origine, donc
+ * c'est possible) et on reprend le focus au passage.
+ *
+ * Aucun risque de doublon : les evenements d'un cadre ne remontent pas a son parent —
+ * si le focus est deja dans le jeu, cette page ne voit rien. `Escape` n'est PAS de la
+ * liste : c'est elle qui rend le clavier a l'app, elle doit rester ici. */
+const POLY_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter']);
+
+for (const quoi of ['keydown', 'keyup']) {
+  window.addEventListener(quoi, (e) => {
+    if (!$('#poly') || !$('#poly').classList.contains('on')) return;
+    if (!POLY_CODES.has(e.code)) return;
+    const c = $('#polyCadre');
+    if (!c || !c.contentWindow) return;
+    polyFocus();
+    try {
+      const K = c.contentWindow.KeyboardEvent;
+      c.contentWindow.dispatchEvent(new K(quoi, {
+        key: e.key, code: e.code, keyCode: e.keyCode, which: e.which,
+        bubbles: true, cancelable: true, repeat: e.repeat,
+      }));
+    } catch (err) {}
+    e.preventDefault();
+  }, true);
 }
 
 /**

@@ -7154,7 +7154,14 @@ function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
  *     bug qu'on est en train de corriger ;
  *   — `resume` est enveloppe lui aussi. Suspendre ne suffit pas : un jeu qui reprend
  *     son contexte au premier geste (c'est la regle d'autoplay, ils le font tous)
- *     rallumerait le son de lui-meme.
+ *     rallumerait le son de lui-meme ;
+ *   — **la VISIBILITE compte autant que le pli** (22 novembre 2026). « Des que j'ouvre
+ *     l'app il y a toujours une musique » : la console reste ouverte d'une session a
+ *     l'autre, l'app installee n'est pas rechargee quand on y revient, et le jeu laisse
+ *     sur sa piste reprenait donc la ou on l'avait quitte — musique comprise, avant
+ *     meme qu'on ait regarde la console. `visibilitychange` suspend quand la page passe
+ *     en arriere-plan, et ne reprend **que si le bouton son l'autorise** (`m`) : revenir
+ *     dans l'app ne rallume pas un son qu'on avait coupe.
  */
 const POLY_PONT = '(function(){var C=[],m=/(?:^|[?&])muet=1/.test(location.search);'
   + 'window.__pdCtxs=C;'
@@ -7165,10 +7172,12 @@ const POLY_PONT = '(function(){var C=[],m=/(?:^|[?&])muet=1/.test(location.searc
   + 'if(r)c.resume=function(){return m?Promise.resolve():r();};'
   + 'if(m){try{c.suspend();}catch(e){}}return c;};'
   + 'W.prototype=A.prototype;window.AudioContext=W;window.webkitAudioContext=W;}'
-  + 'window.__pdSon=function(on){m=!on;'
+  + 'function P(){var on=!m&&!document.hidden;'
   + 'for(var i=0;i<C.length;i++){try{on?C[i].resume():C[i].suspend();}catch(e){}}'
   + 'var v=document.querySelectorAll("audio,video");'
-  + 'for(var j=0;j<v.length;j++){try{v[j].muted=!on;}catch(e){}}return C.length;};})()';
+  + 'for(var j=0;j<v.length;j++){try{v[j].muted=!on;}catch(e){}}return C.length;}'
+  + 'window.__pdSon=function(on){m=!on;return P();};'
+  + 'document.addEventListener("visibilitychange",P);})()';
 
 function polyInjecte(html) {
   const s = String(html);

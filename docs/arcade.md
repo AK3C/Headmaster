@@ -488,7 +488,38 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     que le bouton autorise — `polySon(!on && !MUET)` —, sinon replier puis deplier
     rallumerait un son qu'on venait de couper.
 
-  Le banc le prouve de bout en bout (controle 11 de `test/arcade.js` pour la regle, et
+  **ET LA VISIBILITE DE L'APP EN FAIT PARTIE** (22 novembre 2026) : « des que j'ouvre
+  l'app il y a toujours une musique ». La console reste ouverte d'une session a l'autre,
+  l'app installee n'est pas rechargee quand on y revient — le jeu laisse sur sa piste
+  reprenait donc exactement ou on l'avait quitte, musique comprise, avant meme qu'on ait
+  regarde la console. C'est le **pont** qui s'en charge (`visibilitychange`, dans la page
+  du jeu) et non la console : elle peut etre en arriere-plan elle aussi. Il ne reprend
+  **que si le bouton son l'autorise** — revenir dans l'app ne rallume pas ce qu'on avait
+  coupe (verifie : `running` → arriere-plan `suspended` → retour `running`, et
+  `suspended` tout du long quand le bouton est coupe).
+
+- **LES FLECHES NE CONDUISAIENT PAS LA VOITURE** (22 novembre 2026, `polyFocus`,
+  `POLY_CODES`). Le clavier a **deux portes**, et la seconde n'existait pas : l'app donne
+  le clavier a la CONSOLE sur intention (`arcClavier` pose le focus sur le cadre
+  `/arcade.html`), et cette page le gardait pour elle. Les jeux d'ici n'en souffrent pas
+  — leurs ecouteurs vivent dans la MEME page — mais PolyTrack est un document a part :
+  **une touche qui n'entre pas dans son cadre n'existe pas pour lui**. C'est la premiere
+  chose a verifier pour toute cartouche relayee a venir.
+  - **le focus est pose a l'ouverture** (a l'`onload`, avec le son) **et a chaque fois que
+    la page le recoit** (`window.addEventListener('focus')`) : l'app le rend a la console
+    quand on y pose un doigt, il doit continuer sa route jusqu'au jeu ;
+  - **ce qui arrive ici malgre tout est REJOUE dans sa fenetre** — le focus se perd (on
+    vient de taper le bandeau, un menu l'a pris), et dans un jeu de course la premiere
+    touche perdue est celle qui lance la voiture. Possible parce que le relais le sert
+    sous notre origine. **Aucun risque de doublon** : les evenements d'un cadre ne
+    remontent pas a son parent, donc si le focus est deja dans le jeu, cette page ne voit
+    rien. Le jeu ecoute sur `window` (16 `keydown`, 7 `keyup` dans son bundle), d'ou le
+    `dispatchEvent` sur `contentWindow` ;
+  - **`Escape` n'est PAS de la liste** : c'est elle qui rend le clavier a l'app. Relayee,
+    elle aurait ouvert le menu du jeu au lieu de refermer la console.
+
+  Le banc le prouve de bout en bout (controles 11 a 13 de `test/arcade.js` pour la regle,
+  et
   l'enchainement reel sur une instance d'essai : `running` → repli `suspended` → depli
   `running` → bouton coupe `suspended` → repli/depli toujours `suspended`). **Pour le
   verifier soi-meme, il faut lever la politique d'autoplay du navigateur d'essai** —
