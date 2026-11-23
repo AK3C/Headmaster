@@ -24,7 +24,7 @@ import sys
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RACINE, 'lib'))
 
-from poly_carrosserie import pose                      # noqa: E402
+from poly_carrosserie import importe_glb, pose         # noqa: E402
 from poly_moteur import MOTEURS, ecris_wav, moteur, raccord   # noqa: E402
 from poly_voitures import VOITURES                     # noqa: E402
 
@@ -70,13 +70,22 @@ def main():
         d = os.path.join(GARAGE, str(n))
         os.makedirs(os.path.join(d, 'models'), exist_ok=True)
         os.makedirs(os.path.join(d, 'audio'), exist_ok=True)
-        pts = pose(src, os.path.join(d, 'models', 'car.glb'), v['forme']())
+        # DESSINEE PAR NOUS, ou MODELEE AILLEURS : les deux chemins se rejoignent ici.
+        # Un modele exterieur garde ses normales et ses materiaux — les recalculer par
+        # face ferait une boule a facettes de dix mille polygones.
+        cible = os.path.join(d, 'models', 'car.glb')
+        if v.get('glb'):
+            pts = importe_glb(src, v['glb'], cible, -0.34, v.get('couleurs'), None,
+                              v.get('roues', 1.0), v.get('cuire', False))
+        else:
+            pts = pose(src, cible, v['forme']())
         sig = raccord(moteur(**MOTEURS[n]))
         wav = os.path.join(d, 'audio', 'engine.wav')
         ecris_wav(sig, wav)
         encode(wav, os.path.join(d, 'audio'))
         os.remove(wav)
-        print('%d. %-8s %3d sommets · moteur %s' % (n, v['nom'], pts,
+        print('%d. %-8s %4d %s · moteur %s' % (n, v['nom'], pts,
+              'primitives' if v.get('glb') else 'sommets',
               ' '.join(str(k) for k in sorted(MOTEURS[n]['harmoniques']))))
     print('garage pret — touches 1 a 5 dans la console')
 

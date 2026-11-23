@@ -86,12 +86,14 @@ MOTEURS = {
     # V8 de F1 : rien en bas, tout entre 300 et 900 Hz — c'est le cri.
     1: dict(harmoniques={8: .25, 12: .55, 16: .85, 20: 1.0, 24: .8, 28: .55, 32: .35, 40: .18},
             souffle=.05, turbo=0, rugueux=0, graine=11),
-    # Flat-six atmospherique : medium dense, un peu de grain mecanique.
-    2: dict(harmoniques={6: .6, 9: .85, 12: 1.0, 15: .7, 18: .45, 24: .22},
-            souffle=.10, turbo=0, rugueux=.05, graine=23),
-    # Six en ligne turbo : grave plein, et le sifflement par-dessus.
-    3: dict(harmoniques={3: .8, 6: 1.0, 9: .65, 12: .4, 18: .18},
-            souffle=.16, turbo=.07, rugueux=.04, graine=31),
+    # V8 4.0 biturbo de la Senna : grave et plein en bas, un cran de turbo par-dessus.
+    # Rangs PAIRS, comme tout V8 — c'est l'ordre d'allumage qui s'entend.
+    2: dict(harmoniques={4: .9, 8: 1.0, 12: .72, 16: .45, 20: .28, 28: .12},
+            souffle=.13, turbo=.05, rugueux=.04, graine=23),
+    # V6 turbo hybride de F1 moderne : haut perche mais pas strident comme le V8 de la
+    # 1, et le sifflement de turbo qui le date. Deux F1 au garage doivent s'entendre.
+    3: dict(harmoniques={6: .5, 9: .8, 12: 1.0, 16: .75, 20: .5, 26: .3, 34: .15},
+            souffle=.07, turbo=.06, rugueux=.02, graine=31),
     # Six/V8 de route : rond, rangs pairs, peu de souffle.
     4: dict(harmoniques={4: .85, 8: 1.0, 12: .6, 16: .35, 20: .2},
             souffle=.08, turbo=0, rugueux=.03, graine=43),

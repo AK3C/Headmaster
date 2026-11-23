@@ -107,7 +107,7 @@ def assemble(pieces):
     return par_mat, ordre
 
 
-def pose(src, dst, pieces):
+def pose(src, dst, pieces, roues=1.0):
     """Recopie le `.glb` d'origine en remplacant les primitives du mesh `Body`.
 
     Les donnees sont AJOUTEES a la fin du buffer existant (on ne rejoue pas le fichier
@@ -175,6 +175,8 @@ def pose(src, dst, pieces):
     for m in j['meshes']:
         if m['name'] == 'Body':
             m['primitives'] = prims
+    if roues != 1.0:
+        redimensionne_roues(j, buf, roues)
     j['buffers'][0]['byteLength'] = len(buf)
 
     brut = json.dumps(j, separators=(',', ':')).encode('utf8')
@@ -185,3 +187,318 @@ def pose(src, dst, pieces):
     out += struct.pack('<II', len(b), 0x004E4942) + b
     open(dst, 'wb').write(out)
     return sum(len(par_mat[m][0]) for m in ordre)
+
+
+def redimensionne_roues(j, buf, k):
+    '''Rapetisse les roues DU JEU, dans le fichier qu'on lui sert.
+
+    Elles sont enormes : rayon 0,33 pour une caisse de 0,72 de haut, soit la hauteur
+    entiere du flanc. C'est le parti pris du jeu — une voiture de dessin anime — et il
+    ecrase toute carrosserie un peu realiste posee a cote.
+
+    ON NE TOUCHE QU'AU DESSIN. Les POSITIONS restent celles de la physique (z = +1,38 et
+    −1,56) : elles ne sont pas dans ce fichier, et un pneu plus petit ne change ni
+    l'adherence ni le deplacement — le moteur physique est en WebAssembly et ne lit pas
+    les modeles. On rapetisse autour du MOYEU, pas du sol, sinon la voiture s'enfonce.
+    '''
+    # ZERO = ON LES ENTERRE. Un modele qui apporte SES roues (une F1 les a dans le meme
+    # maillage) n'a pas besoin de celles du jeu. **On ne peut pas les SUPPRIMER** :
+    # vider les primitives d'un `Wheel` fait tomber le jeu sur « Mesh "Wheel0" is not a
+    # valid mesh », ecran d'erreur compris — il les charge par leur nom et exige un
+    # maillage. On les reduit donc a un point et on les descend de quatre unites, sous
+    # la piste : invisibles, mais toujours la pour qui les cherche.
+    enterre = 0.0
+    if k == 0:
+        k, enterre = 0.002, -4.0
+    vus = set()
+    for m in j['meshes']:
+        if not m['name'].startswith(('Wheel', 'Suspension')):
+            continue
+        for p in m['primitives']:
+            a_i = p['attributes']['POSITION']
+            if a_i in vus:
+                continue
+            vus.add(a_i)
+            a = j['accessors'][a_i]
+            if 'bufferView' not in a:      # accessor creux (tout a zero) : rien a faire
+                continue
+            bv = j['bufferViews'][a['bufferView']]
+            debut = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+            n = a['count'] * 3
+            vals = list(struct.unpack_from('<%df' % n, buf, debut))
+            for i in range(0, n, 3):
+                vals[i] *= k          # largeur : le pneu s'affine avec le reste
+                vals[i + 1] = vals[i + 1] * k + enterre   # rayon, autour du moyeu
+                vals[i + 2] *= k
+            struct.pack_into('<%df' % n, buf, debut, *vals)
+            a['min'] = [a['min'][0] * k, a['min'][1] * k + enterre, a['min'][2] * k]
+            a['max'] = [a['max'][0] * k, a['max'][1] * k + enterre, a['max'][2] * k]
+    return len(vus)
+
+
+def lis_glb(chemin):
+    """Rend (json, buffer) d'un `.glb`. Deux morceaux alignes sur 4 octets."""
+    d = open(chemin, 'rb').read()
+    length = struct.unpack('<I', d[8:12])[0]
+    off, ch = 12, []
+    while off < length:
+        clen, ctype = struct.unpack('<II', d[off:off + 8])
+        ch.append(bytes(d[off + 8:off + 8 + clen]))
+        off += 8 + clen
+    return json.loads(ch[0].decode('utf8')), ch[1]
+
+
+def _lit_accessor(j, buf, idx):
+    """Les valeurs d'un accessor, a plat. Gere les trois types qu'un exporteur
+    glTF emploie pour un maillage : float32, uint16 et uint32."""
+    a = j['accessors'][idx]
+    bv = j['bufferViews'][a['bufferView']]
+    debut = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+    taille = {5126: 4, 5125: 4, 5123: 2, 5121: 1}[a['componentType']]
+    comp = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+    fmt = {5126: 'f', 5125: 'I', 5123: 'H', 5121: 'B'}[a['componentType']]
+    n = a['count'] * comp
+    pas = bv.get('byteStride')
+    if pas and pas != taille * comp:         # entrelace : on relit ligne a ligne
+        out = []
+        for i in range(a['count']):
+            o = debut + i * pas
+            out.extend(struct.unpack_from('<%d%s' % (comp, fmt), buf, o))
+        return out, comp
+    return list(struct.unpack_from('<%d%s' % (n, fmt), buf, debut)), comp
+
+
+def cuis_texture(jm, bm, p, palette=10):
+    '''Range les triangles d'une primitive par la COULEUR de sa texture.
+
+    POURQUOI : ce jeu n'affiche pas les textures. Il lit la couleur de base d'un
+    materiau et rien d'autre — une F1 texturee arrive donc toute blanche, et l'on
+    cherche l'erreur dans les UV (qui sont bons, image comprise, verifie). La seule
+    facon de garder une livree est de la **cuire dans la geometrie** : on echantillonne
+    la texture au centre de chaque triangle, on reduit a une petite palette, et chaque
+    couleur devient un materiau a plat.
+
+    C'est aussi ce qui convient au jeu : dix aplats sur une voiture facettee, c'est son
+    langage ; une photo de 4096 pixels ne l'aurait jamais ete.
+
+    Rend {couleur (r,g,b) : [indices de triangles]}, ou None si rien a cuire.
+    '''
+    from PIL import Image
+    import io
+    mat = jm['materials'][p['material']] if 'material' in p else None
+    bct = (mat or {}).get('pbrMetallicRoughness', {}).get('baseColorTexture')
+    if not bct or 'TEXCOORD_0' not in p['attributes']:
+        return None
+    t = jm['textures'][bct['index']]
+    img = jm['images'][t['source']]
+    if 'bufferView' not in img:
+        return None
+    bv = jm['bufferViews'][img['bufferView']]
+    o = bv.get('byteOffset', 0)
+    im = Image.open(io.BytesIO(bm[o:o + bv['byteLength']])).convert('RGB')
+    # On reduit D'ABORD l'image : echantillonner 4096x4096 par triangle coute des
+    # secondes pour rien, la couleur d'un aplat ne change pas en petit.
+    petite = im.resize((256, 256)).quantize(colors=palette).convert('RGB')
+    px = petite.load()
+    uv = _lit_accessor(jm, bm, p['attributes']['TEXCOORD_0'])[0]
+    idx = _lit_accessor(jm, bm, p['indices'])[0]
+    groupes = {}
+    for i in range(0, len(idx) - 2, 3):
+        u = sum(uv[idx[i + k] * 2] for k in range(3)) / 3
+        v = sum(uv[idx[i + k] * 2 + 1] for k in range(3)) / 3
+        x = min(255, max(0, int(u * 255)))
+        y = min(255, max(0, int((1 - v) * 255)))     # glTF compte V vers le bas
+        groupes.setdefault(px[x, y], []).append(i)
+    return groupes
+
+
+def _pose_primitive(jj, buf, ajoute, mat_id, prims, nom, pos, nor, idx, uv, mat):
+    '''Ecrit une primitive de plus dans le fichier du jeu, avec son materiau a plat.
+
+    ON NE GARDE QUE LES SOMMETS UTILISES. Reposer le tableau entier pour chacune des
+    dix couleurs cuites donnait un fichier de **9 Mo** pour une voiture : dix fois onze
+    mille sommets dont on n'utilise qu'un dixieme a chaque fois. On remappe donc les
+    indices sur un tableau reduit — c'est la difference entre une cartouche qui se
+    charge et une qui se telecharge.
+    '''
+    if nom not in mat_id:
+        jj['materials'].append({'name': nom, 'pbrMetallicRoughness': {
+            'baseColorFactor': list(mat['couleur']) + [1],
+            'metallicFactor': mat.get('metal', 0.0),
+            'roughnessFactor': mat.get('rugueux', 0.45)}})
+        mat_id[nom] = len(jj['materials']) - 1
+    vus, remap, npos, nnor = {}, [], [], []
+    for i in idx:
+        if i not in vus:
+            vus[i] = len(vus)
+            npos.extend(pos[i * 3:i * 3 + 3])
+            nnor.extend(nor[i * 3:i * 3 + 3] if len(nor) > i * 3 + 2 else (0.0, 1.0, 0.0))
+        remap.append(vus[i])
+    pos, nor, idx = npos, nnor, remap
+    vp = ajoute(struct.pack('<%df' % len(pos), *pos), 34962)
+    vn = ajoute(struct.pack('<%df' % len(nor), *nor), 34962)
+    vi = ajoute(struct.pack('<%dI' % len(idx), *idx), 34963)
+    P = [pos[i:i + 3] for i in range(0, len(pos), 3)]
+    jj['accessors'].append({'bufferView': vp, 'componentType': 5126, 'count': len(P),
+                            'type': 'VEC3',
+                            'min': [min(q[k] for q in P) for k in range(3)],
+                            'max': [max(q[k] for q in P) for k in range(3)]})
+    a_pos = len(jj['accessors']) - 1
+    jj['accessors'].append({'bufferView': vn, 'componentType': 5126,
+                            'count': len(nor) // 3, 'type': 'VEC3'})
+    a_nor = len(jj['accessors']) - 1
+    jj['accessors'].append({'bufferView': vi, 'componentType': 5125,
+                            'count': len(idx), 'type': 'SCALAR'})
+    prims.append({'attributes': {'POSITION': a_pos, 'NORMAL': a_nor},
+                  'indices': len(jj['accessors']) - 1, 'material': mat_id[nom]})
+
+
+def importe_glb(src_jeu, src_modele, dst, dy=-0.34, couleurs=None, materiau_defaut=None,
+                roues=1.0, cuire=False):
+    """Pose le maillage d'un `.glb` EXTERIEUR a la place du `Body` du jeu.
+
+    C'est le chemin pour une vraie voiture modelee (Blender, telechargee) plutot qu'une
+    silhouette dessinee par nous. Trois choses qu'il fait et qu'on oublierait :
+
+      — **les normales du modele sont GARDEES** telles quelles. Les recalculer par face,
+        comme on le fait pour nos silhouettes, transformerait une carrosserie lisse en
+        boule a facettes — ce qui est joli sur douze polygones et sale sur dix mille ;
+      — **tout descend de `dy`** : un modele exporte est pose au sol (y = 0), le jeu
+        veut son plancher a −0,34. Sans ce decalage la voiture flotte, et l'on cherche
+        l'erreur dans l'echelle ;
+      — **les materiaux sont RECOPIES avec leur nom**, donc le jeu n'y touche pas
+        (il ne connait que les siens). `couleurs` permet d'en corriger : un exporteur
+        rend souvent un materiau sans `baseColorFactor` — il devient blanc — et c'est
+        justement la peinture principale.
+    """
+    jj, bj = lis_glb(src_jeu)
+    jm, bm = lis_glb(src_modele)
+    buf = bytearray(bj)
+    corr = couleurs or {}
+
+    def ajoute(donnees, cible):
+        while len(buf) % 4:
+            buf.append(0)
+        debut = len(buf)
+        buf.extend(donnees)
+        bv = {'buffer': 0, 'byteOffset': debut, 'byteLength': len(donnees)}
+        if cible:
+            bv['target'] = cible
+        jj['bufferViews'].append(bv)
+        return len(jj['bufferViews']) - 1
+
+    mat_id = {m['name']: i for i, m in enumerate(jj['materials'])}
+
+    def porte_texture(src_mat):
+        """Recopie l'image d'un materiau du modele dans le fichier du jeu.
+
+        SANS ELLE, LA VOITURE SORT BLANCHE : un modele texture n'a qu'un materiau pour
+        toute la carrosserie, et sa couleur de base est le gris par defaut — ce sont les
+        PIXELS qui portent les sponsors, les numeros, les grilles. Il faut donc copier
+        trois choses, et les trois ensemble : l'image (dans le buffer), le `sampler`,
+        et l'entree `textures` qui les relie. Copier l'image seule ne montre rien.
+        """
+        pbr = src_mat.get('pbrMetallicRoughness', {})
+        bct = pbr.get('baseColorTexture')
+        if not bct:
+            return None
+        t = jm['textures'][bct['index']]
+        img = jm['images'][t['source']]
+        if 'bufferView' not in img:
+            return None
+        bv = jm['bufferViews'][img['bufferView']]
+        donnees = bm[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']]
+        vi = ajoute(donnees, None)
+        jj.setdefault('images', []).append({'bufferView': vi,
+                                            'mimeType': img.get('mimeType', 'image/png')})
+        jj.setdefault('samplers', []).append(
+            jm['samplers'][t['sampler']] if 'sampler' in t and jm.get('samplers')
+            else {'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497})
+        jj.setdefault('textures', []).append({'source': len(jj['images']) - 1,
+                                              'sampler': len(jj['samplers']) - 1})
+        return {'index': len(jj['textures']) - 1}
+
+    prims = []
+    for mesh in jm['meshes']:
+        for p in mesh['primitives']:
+            pos, _ = _lit_accessor(jm, bm, p['attributes']['POSITION'])
+            nor = _lit_accessor(jm, bm, p['attributes']['NORMAL'])[0] \
+                if 'NORMAL' in p['attributes'] else [0.0] * len(pos)
+            idx = _lit_accessor(jm, bm, p['indices'])[0] if 'indices' in p \
+                else list(range(len(pos) // 3))
+            uv = _lit_accessor(jm, bm, p['attributes']['TEXCOORD_0'])[0] \
+                if 'TEXCOORD_0' in p['attributes'] else None
+            for i in range(1, len(pos), 3):
+                pos[i] += dy
+            cuites = cuis_texture(jm, bm, p) if cuire else None
+            if cuites:
+                for coul, tris in cuites.items():
+                    sous = list(p)
+                    nom_c = 'Pd_%02x%02x%02x' % coul
+                    jeu_idx = [idx[i + k] for i in tris for k in range(3)]
+                    _pose_primitive(jj, buf, ajoute, mat_id, prims, nom_c, pos, nor,
+                                    jeu_idx, uv,
+                                    {'couleur': [c / 255 for c in coul], 'rugueux': 0.4})
+                continue
+            nom = jm['materials'][p['material']]['name'] if 'material' in p \
+                else (materiau_defaut or 'PdNoir')
+            if nom not in mat_id:
+                src = jm['materials'][p['material']] if 'material' in p else {}
+                pbr = dict(src.get('pbrMetallicRoughness', {}))
+                d = corr.get(nom)
+                if d:
+                    pbr['baseColorFactor'] = list(d['couleur']) + [1]
+                    pbr['metallicFactor'] = d.get('metal', 0)
+                    pbr['roughnessFactor'] = d.get('rugueux', 0.5)
+                tex = porte_texture(src) if not d else None
+                if tex:
+                    pbr['baseColorTexture'] = tex
+                    pbr['baseColorFactor'] = [1, 1, 1, 1]
+                else:
+                    pbr.pop('baseColorTexture', None)
+                pbr.setdefault('baseColorFactor', [0.6, 0.6, 0.62, 1])
+                m = {'name': nom, 'pbrMetallicRoughness': pbr}
+                if d and d.get('lumiere'):
+                    m['emissiveFactor'] = list(d['lumiere'])
+                jj['materials'].append(m)
+                mat_id[nom] = len(jj['materials']) - 1
+            vp = ajoute(struct.pack('<%df' % len(pos), *pos), 34962)
+            vn = ajoute(struct.pack('<%df' % len(nor), *nor), 34962)
+            a_uv = None
+            if uv:
+                vu = ajoute(struct.pack('<%df' % len(uv), *uv), 34962)
+                jj['accessors'].append({'bufferView': vu, 'componentType': 5126,
+                                        'count': len(uv) // 2, 'type': 'VEC2'})
+                a_uv = len(jj['accessors']) - 1
+            vi = ajoute(struct.pack('<%dI' % len(idx), *idx), 34963)
+            P = [pos[i:i + 3] for i in range(0, len(pos), 3)]
+            jj['accessors'].append({'bufferView': vp, 'componentType': 5126,
+                                    'count': len(P), 'type': 'VEC3',
+                                    'min': [min(p[k] for p in P) for k in range(3)],
+                                    'max': [max(p[k] for p in P) for k in range(3)]})
+            a_pos = len(jj['accessors']) - 1
+            jj['accessors'].append({'bufferView': vn, 'componentType': 5126,
+                                    'count': len(nor) // 3, 'type': 'VEC3'})
+            a_nor = len(jj['accessors']) - 1
+            jj['accessors'].append({'bufferView': vi, 'componentType': 5125,
+                                    'count': len(idx), 'type': 'SCALAR'})
+            attrs = {'POSITION': a_pos, 'NORMAL': a_nor}
+            if a_uv is not None:
+                attrs['TEXCOORD_0'] = a_uv
+            prims.append({'attributes': attrs, 'indices': len(jj['accessors']) - 1,
+                          'material': mat_id[nom]})
+
+    for m in jj['meshes']:
+        if m['name'] == 'Body':
+            m['primitives'] = prims
+    if roues != 1.0:
+        redimensionne_roues(jj, buf, roues)
+    jj['buffers'][0]['byteLength'] = len(buf)
+    brut = json.dumps(jj, separators=(',', ':')).encode('utf8')
+    brut += b' ' * ((4 - len(brut) % 4) % 4)
+    b = bytes(buf) + b'\x00' * ((4 - len(buf) % 4) % 4)
+    out = b'glTF' + struct.pack('<II', 2, 12 + 8 + len(brut) + 8 + len(b))
+    out += struct.pack('<II', len(brut), 0x4E4F534A) + brut
+    out += struct.pack('<II', len(b), 0x004E4942) + b
+    open(dst, 'wb').write(out)
+    return len(prims)

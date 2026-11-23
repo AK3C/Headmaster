@@ -20,6 +20,8 @@ pas. C'est ce qui donne une Supra orange et une M3 bleu et blanc au lieu de cinq
 voitures de la meme teinte — au prix assume que le Garage du jeu n'a plus d'effet
 dessus.
 """
+import os
+
 from poly_carrosserie import materiau
 from poly_forme import aileron, coque, disque, jupe, plaque, section, vitrage
 
@@ -37,7 +39,10 @@ ORANGE_F = materiau('PdFeuOr', (0.85, 0.42, 0.03), 0.0, 0.3, (0.9, 0.42, 0.02))
 
 ARGENT = materiau('PdArgent', (0.70, 0.72, 0.76), 0.55, 0.28)
 ROUGE_F1 = materiau('PdRougeF1', (0.84, 0.08, 0.06), 0.1, 0.30)
-ORANGE = materiau('PdOrange', (0.93, 0.35, 0.03), 0.15, 0.32)
+# LA SUPRA EST PLUS ROUGE QUE LA SENNA, et c'est volontaire : l'orange papaye de la
+# McLaren et l'orange de la Supra se confondaient de dos, qui est le seul angle ou on
+# les voit. Deux voitures de la meme teinte dans un garage de cinq, c'est une de perdue.
+ORANGE = materiau('PdOrange', (0.86, 0.13, 0.015), 0.2, 0.30)
 BLEU = materiau('PdBleu', (0.07, 0.18, 0.52), 0.25, 0.30)
 BLANC = materiau('PdBlanc', (0.90, 0.92, 0.95), 0.05, 0.30)
 ROUGE = materiau('PdRouge', (0.78, 0.07, 0.06), 0.25, 0.28)
@@ -174,6 +179,13 @@ def supra():
     p += _bas_de_caisse(0.68, SOL + 0.04)
     p += aileron(-1.42, 0.58, 0.68, 0.20, 0.055, 0.10, 0.34)
     p.append((NOIR, *plaque((-0.66, 0.66), (0.58, 0.636), (-1.62, -1.22))))   # l'aile, noire
+    # LES GRAPHISMES : deux bandes noires qui remontent du bas de caisse vers la hanche
+    # arriere. C'est ce qu'on voit de la Supra du film, et ca la separe de la Senna.
+    for c in (-1, 1):
+        p.append((NOIR, *plaque((min(c * 0.705, c * 0.715), max(c * 0.705, c * 0.715)),
+                                (-0.20, -0.02), (-1.20, 0.45))))
+        p.append((NOIR, *plaque((min(c * 0.70, c * 0.71), max(c * 0.70, c * 0.71)),
+                                (-0.05, 0.10), (-1.55, -1.15))))
     p += _phares(NEZ - 0.02, 'fente', 0.30, 0.01)
     p.append((NOIR, *plaque((-0.52, 0.52), (SOL + 0.015, SOL + 0.10), (NEZ - 0.06, NEZ))))
     p.append((FEU, *plaque((-0.52, 0.52), (0.04, 0.125), (POUPE + 0.01, POUPE + 0.05))))
@@ -247,10 +259,62 @@ def evo():
     return p
 
 
+# ------------------------------------------------- 2. la Senna, si elle est la
+#
+# UNE VOITURE MODELEE PAR QUELQU'UN D'AUTRE ne se dessine pas : elle arrive en `.blend`
+# (celui d'Antoine faisait 140 Mo et 494 000 polygones), passe par `bin/poly-blend.py`
+# qui la decime, l'oriente et l'exporte, et se pose ici. Le fichier vit avec les
+# DONNEES (`poly-mods/sources/`), pas dans le depot : c'est un modele tiers de 580 ko.
+#
+# S'il n'est pas la — autre machine, dossier efface — on retombe sur la 911 dessinee.
+# Une cartouche qui ouvre un cadre vide est pire qu'une cartouche absente, et c'est
+# vrai aussi d'une voiture.
+SENNA = os.path.expanduser('~/.claude/phone_director/poly-mods/sources/senna.glb')
+
+# Les couleurs de SES materiaux : l'exporteur en rend plusieurs sans `baseColorFactor`
+# — ils sortiraient blancs, et c'est justement la peinture principale (`BodyPaint`).
+SENNA_COULEURS = {
+    'BodyPaint': {'couleur': (0.93, 0.33, 0.02), 'metal': 0.25, 'rugueux': 0.28},
+    'OrangeBody': {'couleur': (0.93, 0.33, 0.02), 'metal': 0.25, 'rugueux': 0.28},
+    'Top': {'couleur': (0.93, 0.33, 0.02), 'metal': 0.25, 'rugueux': 0.28},
+    'Glass': {'couleur': (0.035, 0.045, 0.07), 'metal': 0.1, 'rugueux': 0.12},
+    'Windows': {'couleur': (0.035, 0.045, 0.07), 'metal': 0.1, 'rugueux': 0.12},
+    'Translucent': {'couleur': (0.06, 0.07, 0.09), 'metal': 0.1, 'rugueux': 0.2},
+    'Headlight': {'couleur': (0.95, 0.95, 0.9), 'rugueux': 0.1, 'lumiere': (1.0, 0.94, 0.78)},
+    'Shining': {'couleur': (0.9, 0.9, 0.92), 'metal': 1.0, 'rugueux': 0.15},
+    'Baclight': {'couleur': (0.75, 0.06, 0.05), 'rugueux': 0.3, 'lumiere': (0.85, 0.05, 0.04)},
+    'BackLighs': {'couleur': (0.5, 0.04, 0.03), 'rugueux': 0.3, 'lumiere': (0.6, 0.04, 0.03)},
+    'Red Light': {'couleur': (0.75, 0.06, 0.05), 'rugueux': 0.3, 'lumiere': (0.85, 0.05, 0.04)},
+    'Grey': {'couleur': (0.26, 0.27, 0.30)},
+    'GreyBlack': {'couleur': (0.05, 0.05, 0.06)},
+    'Crbon': {'couleur': (0.07, 0.07, 0.08), 'metal': 0.2, 'rugueux': 0.35},
+    'BlackMetallic': {'couleur': (0.05, 0.05, 0.06), 'metal': 0.6, 'rugueux': 0.3},
+    'Metallic': {'couleur': (0.35, 0.36, 0.40), 'metal': 1.0, 'rugueux': 0.25},
+    'Interior': {'couleur': (0.08, 0.08, 0.09)},
+    'Seat': {'couleur': (0.09, 0.09, 0.10)},
+    'Seat lining': {'couleur': (0.12, 0.12, 0.13)},
+    'Dashboard': {'couleur': (0.07, 0.07, 0.08)},
+    'screen': {'couleur': (0.12, 0.14, 0.18)},
+    'Back Plate': {'couleur': (0.80, 0.80, 0.82)},
+    'Material': {'couleur': (0.20, 0.20, 0.22)},
+    'Material.001': {'couleur': (0.20, 0.20, 0.22)},
+}
+
+# LA F1 APPORTE SES PROPRES ROUES (elles sont dans son maillage) : celles du jeu sont
+# donc enterrees (`roues: 0`). Et sa livree est CUITE depuis sa texture (`cuire`), le
+# jeu n'affichant que la couleur de base d'un materiau — texturee, elle arrivait toute
+# blanche.
+F1_MODELE = os.path.expanduser('~/.claude/phone_director/poly-mods/sources/f1.glb')
+
+DEUX = ({'nom': 'Senna', 'glb': SENNA, 'couleurs': SENNA_COULEURS, 'roues': 0.72}
+        if os.path.exists(SENNA) else {'nom': 'GT3', 'forme': gt3})
+TROIS = ({'nom': 'Formula 1', 'glb': F1_MODELE, 'roues': 0, 'cuire': True}
+         if os.path.exists(F1_MODELE) else {'nom': 'Supra', 'forme': supra})
+
 VOITURES = {
     1: {'nom': 'F1', 'forme': f1},
-    2: {'nom': 'GT3', 'forme': gt3},
-    3: {'nom': 'Supra', 'forme': supra},
+    2: DEUX,
+    3: TROIS,
     4: {'nom': 'M3 GTR', 'forme': m3},
     5: {'nom': 'Evo', 'forme': evo},
 }

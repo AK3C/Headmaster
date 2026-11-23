@@ -133,6 +133,13 @@ def main():
     L, H = 560, 300
     lignes = []
     for n, v in sorted(VOITURES.items()):
+        # UNE VOITURE MODELEE AILLEURS N'EST PAS DESSINEE ICI : elle arrive en `.glb`
+        # (voir `poly-blend.py`), et cet outil ne sait rendre que ce qu'on ecrit en
+        # pieces. On la saute en le DISANT — une ligne manquante dans une planche de
+        # cinq se remarque, une ligne silencieuse se cherche.
+        if not v.get('forme'):
+            print('%d. %s : modele exterieur, a voir dans le jeu' % (n, v['nom']))
+            continue
         pieces = v['forme']() + roues()
         # trois quarts ARRIERE : c'est de la que le jeu regarde, donc c'est de la qu'on
         # juge. Le profil, lui, dit la ligne — capot, pavillon, malle.
@@ -143,6 +150,8 @@ def main():
         ligne.paste(trois_quarts, (0, 0))
         ligne.paste(profil, (L, 0))
         lignes.append(ligne)
+    if not lignes:
+        return print('aucune voiture dessinee a rendre')
     out = Image.new('RGB', (L * 2, H * len(lignes)), FOND)
     for i, l in enumerate(lignes):
         out.paste(l, (0, i * H))
