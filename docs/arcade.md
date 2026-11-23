@@ -669,6 +669,51 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     « Forbidden », et l'on cherche un probleme de chemin qui n'existe pas. Le script
     pose donc un agent de navigateur.
 
+- **UN MODELE VENU D'AILLEURS : LES CINQ CHOSES QUI NE SE DEVINENT PAS**
+  (23 novembre 2026, `bin/poly-blend.py`, `importe_glb`). Antoine a envoye une McLaren
+  Senna (`.blend`, 140 Mo, 494 000 polygones) et une F1 (`.obj`, 61 000). Blender tourne
+  sur la machine (`~/.cache/blender`, 3.6 LTS) et fait la conversion ; tout le reste a
+  ete paye en essais :
+  - **L'AVANT DOIT REGARDER −Y DANS BLENDER.** L'exporteur glTF envoie +Y sur −Z, et le
+    jeu a son avant en +Z : lire la scene « a l'endroit » donne une voiture qui roule en
+    marche arriere. Le sens se deduit des roues du modele (`FR`/`FL` contre `RR`/`RL`),
+    et a defaut des **points de contact au sol** (`essieux_par_le_sol` : toute voiture
+    touche le sol par ses quatre pneus) — c'est ce qui a sauve la F1, un seul maillage
+    sans rien de nomme ;
+  - **ON CALE SUR L'EMPATTEMENT, PAS SUR LA LONGUEUR.** Le jeu place SES roues a
+    z = +1,38 et −1,56 : ce sont les essieux qu'il faut faire coincider. Caler sur la
+    longueur decale les roues de quarante centimetres, et c'est la seule chose qu'on
+    voit a l'ecran (« les pneus ne sont pas au bon endroit ») ;
+  - **MAIS CE JEU A DES PROPORTIONS DE KART** — empattement 2,94 pour une caisse de
+    3,52, soit un rapport de 1,2 quand une vraie voiture est a 1,75. Caler l'empattement
+    d'une Senna donne donc 5,13 m et elle deborde de la piste. On garde l'empattement et
+    l'on **comprime ce qui depasse devant et derriere** (`--long=`), en epargnant une
+    marge de 0,40 autour de chaque axe : sans elle, un modele qui apporte ses propres
+    roues (la F1) se retrouve avec quatre demi-lunes. La largeur se ramene a part
+    (`--larg=`), X et Y ensemble — sinon la voiture sort en tranche de pain ;
+  - **LE JEU N'AFFICHE PAS LES TEXTURES.** Une voiture texturee arrive BLANCHE, UV,
+    image et `baseColorTexture` pourtant corrects (verifie des deux cotes). Il ne lit
+    que la couleur de base d'un materiau. `cuis_texture` echantillonne donc la texture
+    au centre de chaque triangle et la reduit a quatorze aplats, un materiau par
+    couleur : la livree est **cuite dans la geometrie**. Deux details : on reduit
+    l'image a 1024 et pas a 256 — a 256 le redimensionnement MOYENNE un pneu noir avec
+    le rouge voisin et la roue sort rose — et l'on remappe les sommets par couleur, sans
+    quoi le fichier passe de 1,2 Mo a **9** ;
+  - **ON NE PEUT PAS SUPPRIMER LES ROUES DU JEU.** Vider les primitives d'un `Wheel`
+    fait tomber PolyTrack sur « Mesh "Wheel0" is not a valid mesh », ecran d'erreur
+    compris : il les charge par leur nom et exige un maillage. Pour un modele qui
+    apporte les siennes, on les reduit a un point et on les descend de quatre unites
+    (`redimensionne_roues(..., 0)`). Le meme outil les rapetisse a 72 % pour les autres
+    voitures : elles sont enormes — rayon 0,33 pour une caisse de 0,72 de haut — et
+    **seul le dessin bouge**, la physique etant en WebAssembly et ne lisant pas les
+    modeles.
+
+  Et deux pieges d'outil, tous deux muets : l'exporteur glTF de Blender 3.6 **meurt**
+  sur un materiau specular/glossiness (`ZeroDivisionError` dans `specular_calculation`,
+  et rien ne parle de materiaux) — on remplace donc les materiaux par un `Principled`
+  neuf ; et un `.obj` sort souvent **couche le long de X**, d'ou une F1 en travers de la
+  piste tant qu'on ne regarde pas quelle dimension est la plus grande.
+
   **LE PIEGE DU PBR, deja paye sur Virages** : mettre `metallicFactor` a 0,35 sur la
   carrosserie l'a fait virer au **gris sombre** — un materiau metallique ne fait que
   REFLETER, et sans carte d'environnement il n'a rien a refleter. Un vernis, c'est une

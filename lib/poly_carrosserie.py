@@ -268,7 +268,7 @@ def _lit_accessor(j, buf, idx):
     return list(struct.unpack_from('<%d%s' % (n, fmt), buf, debut)), comp
 
 
-def cuis_texture(jm, bm, p, palette=10):
+def cuis_texture(jm, bm, p, palette=14):
     '''Range les triangles d'une primitive par la COULEUR de sa texture.
 
     POURQUOI : ce jeu n'affiche pas les textures. Il lit la couleur de base d'un
@@ -296,18 +296,21 @@ def cuis_texture(jm, bm, p, palette=10):
     bv = jm['bufferViews'][img['bufferView']]
     o = bv.get('byteOffset', 0)
     im = Image.open(io.BytesIO(bm[o:o + bv['byteLength']])).convert('RGB')
-    # On reduit D'ABORD l'image : echantillonner 4096x4096 par triangle coute des
-    # secondes pour rien, la couleur d'un aplat ne change pas en petit.
-    petite = im.resize((256, 256)).quantize(colors=palette).convert('RGB')
+    # ON REDUIT, MAIS PAS TROP. A 256 pixels, un pneu noir de deux centimetres dans
+    # l'atlas se melange au rouge d'a cote et la roue sort rose : le redimensionnement
+    # MOYENNE les couleurs voisines, et c'est exactement ce qu'on ne veut pas sur une
+    # livree a aplats. 1024 garde les pieces separees sans couter de secondes.
+    petite = im.resize((1024, 1024)).quantize(colors=palette).convert('RGB')
     px = petite.load()
+    cote = petite.size[0] - 1
     uv = _lit_accessor(jm, bm, p['attributes']['TEXCOORD_0'])[0]
     idx = _lit_accessor(jm, bm, p['indices'])[0]
     groupes = {}
     for i in range(0, len(idx) - 2, 3):
         u = sum(uv[idx[i + k] * 2] for k in range(3)) / 3
         v = sum(uv[idx[i + k] * 2 + 1] for k in range(3)) / 3
-        x = min(255, max(0, int(u * 255)))
-        y = min(255, max(0, int((1 - v) * 255)))     # glTF compte V vers le bas
+        x = min(cote, max(0, int(u * cote)))
+        y = min(cote, max(0, int((1 - v) * cote)))   # glTF compte V vers le bas
         groupes.setdefault(px[x, y], []).append(i)
     return groupes
 

@@ -81,6 +81,33 @@ def essieux():
     return sum(av) / len(av), sum(ar) / len(ar)
 
 
+def essieux_par_le_sol(o):
+    '''Les essieux lus sur les POINTS DE CONTACT AU SOL.
+
+    Le secours quand le modele n'a pas de roues nommees — une F1 exportee en `.obj`
+    n'est qu'un seul maillage, il n'y a rien a chercher par le nom. Mais toute voiture
+    touche le sol par ses quatre pneus : on prend les sommets de la tranche basse et
+    l'on regarde ou ils se groupent en longueur. Deux paquets, deux essieux.
+
+    On exige qu'ils soient SEPARES d'au moins la moitie de la voiture, sinon ce n'est
+    pas un empattement qu'on a trouve mais un aileron qui frotte ou un splitter.
+    '''
+    zs = [v.co.z for v in o.data.vertices]
+    bas = min(zs) + (max(zs) - min(zs)) * 0.06
+    ys = sorted(v.co.y for v in o.data.vertices if v.co.z <= bas)
+    if len(ys) < 20:
+        return None
+    milieu = (ys[0] + ys[-1]) / 2
+    av = [y for y in ys if y < milieu]
+    ar = [y for y in ys if y >= milieu]
+    if not av or not ar:
+        return None
+    a, b = sum(av) / len(av), sum(ar) / len(ar)
+    if abs(b - a) < (max(ys) - min(ys)) * 0.45:
+        return None
+    return a, b
+
+
 def nettoie():
     """Ne garde que la carrosserie : roues, sol de studio et lampes partent."""
     garde = []
@@ -187,12 +214,20 @@ def main():
     # a son avant en **+Z**. L'avant de la voiture doit donc regarder **−Y dans
     # Blender** — c'est l'inverse de ce qu'on croit en lisant la scene, et c'est ce qui
     # m'a fait retourner une voiture qui etait deja dans le bon sens.
+    if not axes:
+        axes = essieux_par_le_sol(o)
+        if axes:
+            # Au sol on ne sait pas lequel des deux paquets est l'avant : c'est aux
+            # phares de le dire, et l'on remet les deux dans l'ordre avant/arriere.
+            if sens_avant(o) < 0:
+                axes = (axes[1], axes[0])
+            print('essieux lus au sol : %.3f / %.3f' % axes)
     if axes:
         sens = -1 if axes[0] > axes[1] else 1
         print('essieux : avant %.3f, arriere %.3f (sens %+d)' % (axes[0], axes[1], sens))
     else:
         sens = sens_avant(o)
-        print('pas de roues nommees : sens par les phares (%+d)' % sens)
+        print('pas d essieux trouves : sens par les phares (%+d)' % sens)
     if '--retourne' in OPTS:
         sens = -sens
     if sens < 0:
@@ -225,12 +260,58 @@ def main():
     # caisse de 3,52, soit un rapport de 1,2 quand une vraie voiture est a 1,75. Caler
     # l'empattement d'une Senna donne donc 5,13 de long, et elle deborde de la piste.
     # On accepte un leger decalage des roues pour une voiture a la bonne taille.
-    for o_opt in OPTS:
-        if o_opt.startswith('--echelle='):
-            k *= float(o_opt.split('=', 1)[1])
     centre = Vector(((mini.x + maxi.x) / 2, cy, mini.z))
     for v in o.data.vertices:
         v.co = (v.co - centre) * k
+
+    # LES PORTE-A-FAUX SE COMPRIMENT, L'EMPATTEMENT NE BOUGE PAS (`--long=3.9`).
+    #
+    # Les deux exigences ne tiennent pas ensemble : ce jeu a des proportions de KART
+    # (empattement 2,94 pour une caisse de 3,52, quand une vraie voiture est a 1,75 de
+    # rapport), donc caler l'empattement d'une Senna donne 5,13 m et elle deborde de la
+    # piste — tandis que rapetisser l'ensemble decale les roues de 40 cm, ce qui est la
+    # SEULE chose qu'on voit a l'ecran (« les pneus ne sont pas au bon endroit »).
+    #
+    # On garde donc l'empattement juste et l'on ecrase ce qui depasse DEVANT et
+    # DERRIERE les essieux. Le nez et la poupe sont raccourcis, la voiture parait plus
+    # ramassee — c'est exactement le dessin du jeu, et les roues tombent dans leurs
+    # passages.
+    longue = 0.0
+    for o_opt in OPTS:
+        if o_opt.startswith('--long='):
+            longue = float(o_opt.split('=', 1)[1])
+    if longue and axes:
+        # LA MARGE EPARGNE LES ROUES. Un modele qui apporte les siennes (une F1) les a
+        # centrees SUR les essieux : comprimer a partir de l'essieu ecrase la moitie de
+        # chaque pneu et l'on obtient quatre demi-lunes. On ne touche donc a rien dans
+        # un rayon de roue autour de chaque axe.
+        marge = 0.40
+        av_y, ar_y = -AVANT - marge, EMPATTEMENT - AVANT + marge
+        debord = max(maxi.y - cy, cy - mini.y) * k - max(abs(av_y), abs(ar_y))
+        reste = (longue - EMPATTEMENT) / 2 - marge
+        c = max(0.08, min(1.0, reste / debord)) if debord > 0.01 else 1.0
+        for v in o.data.vertices:
+            if v.co.y < av_y:
+                v.co.y = av_y + (v.co.y - av_y) * c
+            elif v.co.y > ar_y:
+                v.co.y = ar_y + (v.co.y - ar_y) * c
+        print('porte-a-faux comprimes x%.2f (cible %.2f m)' % (c, longue))
+
+    # ET LA LARGEUR SE RAMENE A PART (`--larg=1.75`). L'empattement ne contraint que la
+    # longueur ; une supercar calee dessus fait 2,32 de large pour une caisse de jeu qui
+    # en fait 1,40, et elle avale ses propres roues. X et Y bougent ENSEMBLE — reduire
+    # la largeur sans la hauteur donne une voiture en tranche de pain.
+    large = 0.0
+    for o_opt in OPTS:
+        if o_opt.startswith('--larg='):
+            large = float(o_opt.split('=', 1)[1])
+    if large:
+        xs = [v.co.x for v in o.data.vertices]
+        kl = large / max(1e-6, max(xs) - min(xs))
+        for v in o.data.vertices:
+            v.co.x *= kl
+            v.co.z *= kl
+        print('largeur ramenee a %.2f (x%.2f, hauteur suit)' % (large, kl))
     o.name = 'Body'
     o.data.name = 'Body'
     o.data.update()
