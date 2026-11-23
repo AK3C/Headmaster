@@ -18,9 +18,24 @@ blocs low-poly ne fait pas « plus joli », il fait piece rapportee.
 import json
 import struct
 
-# Les quatre materiaux du `Body` d'origine, dans l'ordre ou le jeu les attend.
-# `Main` prend la couleur choisie par le joueur : c'est la carrosserie, et rien d'autre.
+# Les quatre materiaux du `Body` d'origine. `Main` prend la couleur choisie par le
+# joueur dans le Garage du jeu ; les trois autres sont peints par lui aussi.
 MATS = ['Main', 'AirIntake', 'Metal', 'BrakeLight']
+
+# ET LES NOTRES, QUE LE JEU NE TOUCHE PAS. Il cherche ses materiaux PAR LEUR NOM pour y
+# poser le `carStyle` du joueur : un materiau qu'il ne connait pas garde donc exactement
+# la couleur qu'on lui donne. C'est la seule facon d'avoir une livree fidele — une Supra
+# orange, une M3 bleu et blanc — plutot que cinq voitures de la meme teinte.
+# `lumiere` rend la piece emissive : c'est ce qui allume un phare sans ajouter de lampe,
+# et sans carte d'environnement c'est le SEUL moyen d'obtenir un blanc franc.
+PALETTE = {}
+
+
+def materiau(nom, couleur, metal=0.0, rugueux=0.45, lumiere=None):
+    '''Declare un materiau a nous. Rend son nom, a passer comme les autres.'''
+    PALETTE[nom] = {'couleur': list(couleur), 'metal': metal, 'rugueux': rugueux,
+                    'lumiere': list(lumiere) if lumiere else None}
+    return nom
 
 
 def boite(x, y, z, biseau=None):
@@ -48,33 +63,48 @@ def boite(x, y, z, biseau=None):
 
 
 def triangles(sommets, faces):
-    """Quads → triangles, avec une normale par face (facettage franc)."""
+    """Polygones → triangles, avec une normale par face (facettage franc).
+
+    N'IMPORTE QUEL NOMBRE DE COTES, pas seulement quatre : les capuchons d'un phare
+    rond ont huit ou dix sommets, et un decoupage qui n'accepte que les quads leve une
+    exception au milieu d'une voiture — le fichier n'est alors jamais ecrit.
+    Triangulation en eventail depuis le premier sommet : valable pour tout polygone
+    CONVEXE, ce que sont toutes les faces d'ici.
+    """
     pos, nor, idx = [], [], []
     for f in faces:
-        a, b, c, d = [sommets[i] for i in f]
+        pts = [sommets[i] for i in f]
+        if len(pts) < 3:
+            continue
+        a, b, d = pts[0], pts[1], pts[-1]
         u = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
         v = (d[0] - a[0], d[1] - a[1], d[2] - a[2])
         n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
         lg = max(1e-9, (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5)
         n = (n[0] / lg, n[1] / lg, n[2] / lg)
         base = len(pos)
-        pos += [a, b, c, d]
-        nor += [n, n, n, n]
-        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+        pos += pts
+        nor += [n] * len(pts)
+        for k in range(1, len(pts) - 1):
+            idx += [base, base + k, base + k + 1]
     return pos, nor, idx
 
 
 def assemble(pieces):
     """`pieces` = [(materiau, sommets, faces)] → un groupe par materiau."""
-    par_mat = {m: ([], [], []) for m in MATS}
+    par_mat = {}
+    ordre = []
     for mat, s, f in pieces:
+        if mat not in par_mat:
+            par_mat[mat] = ([], [], [])
+            ordre.append(mat)
         pos, nor, idx = triangles(s, f)
         P, N, I = par_mat[mat]
         dec = len(P)
         P += pos
         N += nor
         I += [i + dec for i in idx]
-    return par_mat
+    return par_mat, ordre
 
 
 def pose(src, dst, pieces):
@@ -103,10 +133,25 @@ def pose(src, dst, pieces):
                                  'byteLength': len(donnees), 'target': cible})
         return len(j['bufferViews']) - 1
 
-    par_mat = assemble(pieces)
+    par_mat, ordre = assemble(pieces)
     mat_id = {m['name']: i for i, m in enumerate(j['materials'])}
+    # LES MATERIAUX QU'ON APPORTE SONT AJOUTES AU FICHIER. Le jeu ne connait que les
+    # siens, cherches par leur nom : il ne touchera donc pas a ceux-la, et leur couleur
+    # reste exactement celle qu'on a posee.
+    for nom in ordre:
+        if nom in mat_id:
+            continue
+        d = PALETTE.get(nom) or {'couleur': [0.6, 0.6, 0.62], 'metal': 0, 'rugueux': 0.5}
+        m = {'name': nom, 'doubleSided': False,
+             'pbrMetallicRoughness': {'baseColorFactor': list(d['couleur']) + [1],
+                                      'metallicFactor': d.get('metal', 0),
+                                      'roughnessFactor': d.get('rugueux', 0.5)}}
+        if d.get('lumiere'):
+            m['emissiveFactor'] = list(d['lumiere'])
+        j['materials'].append(m)
+        mat_id[nom] = len(j['materials']) - 1
     prims = []
-    for mat in MATS:
+    for mat in ordre:
         P, N, I = par_mat[mat]
         if not P:
             continue
@@ -139,4 +184,4 @@ def pose(src, dst, pieces):
     out += struct.pack('<II', len(brut), 0x4E4F534A) + brut
     out += struct.pack('<II', len(b), 0x004E4942) + b
     open(dst, 'wb').write(out)
-    return sum(len(par_mat[m][0]) for m in MATS)
+    return sum(len(par_mat[m][0]) for m in ordre)

@@ -19,7 +19,7 @@ hauteur (−0,34 au plancher), **Z+ vers l'AVANT**, de −1,94 (poupe) a 1,65 (n
 """
 
 
-def section(z, bas, haut, large, large_haut=None, taille=None, dx=0.0):
+def section(z, bas, haut, large, large_haut=None, taille=None, dx=0.0, bas_large=None):
     """Une tranche : `bas`/`haut` en Y, `large` la demi-largeur a la ligne de caisse.
 
     `taille` est la hauteur de la ligne de caisse — le point le plus large du flanc.
@@ -28,7 +28,12 @@ def section(z, bas, haut, large, large_haut=None, taille=None, dx=0.0):
     """
     lh = large if large_haut is None else large_haut
     y = bas + (haut - bas) * (0.62 if taille is None else taille)
-    lb = large * 0.82                      # le bas rentre : jupes et passages de roue
+    # LE BAS RENTRE, et c'est reglable : aux essieux il faut le CREUSER pour laisser
+    # passer la roue. Celles de ce jeu sont enormes — rayon 0,33 pour une caisse de 0,72
+    # de haut, centre a x = ±0,58 : elles occupent toute la hauteur du flanc et en
+    # sortent. Une carrosserie qui ne se creuse pas les traverse, et l'on voit un pneu
+    # sortir du milieu d'une portiere.
+    lb = large * 0.82 if bas_large is None else bas_large
     return {'z': z, 'bas': bas, 'haut': haut, 'y': y, 'l': large, 'lh': lh, 'lb': lb, 'dx': dx}
 
 
@@ -98,4 +103,44 @@ def vitrage(sections, retrait=0.055, bas=0.0):
         out.append({'z': s['z'], 'bas': b, 'haut': h, 'y': b + (h - b) * 0.5,
                     'l': s['l'] - retrait, 'lh': s['lh'] - retrait,
                     'lb': s['lb'] - retrait, 'dx': s['dx']})
+    return out
+
+
+def disque(x, y, z, rayon, cotes=8, epaisseur=0.05, vertical=True):
+    """Un cylindre court, oriente vers l'AVANT : phare rond, feu, sortie d'echappement.
+
+    `cotes` a 8 suffit — on est a trois metres de la camera du jeu, et un cercle a
+    seize cotes ne coute pas moins cher a lire, il coute juste plus de triangles.
+    """
+    s, f = [], []
+    for i in range(cotes):
+        a = (i + 0.5) / cotes * 6.283185307
+        dy = rayon * (0.9 if vertical else 1.0)
+        s.append((x + rayon * __import__('math').cos(a), y + dy * __import__('math').sin(a), z))
+        s.append((x + rayon * __import__('math').cos(a), y + dy * __import__('math').sin(a), z - epaisseur))
+    for i in range(cotes):
+        j = (i + 1) % cotes
+        f.append((i * 2, j * 2, j * 2 + 1, i * 2 + 1))
+    f.append(tuple(i * 2 for i in range(cotes)))
+    f.append(tuple(i * 2 + 1 for i in range(cotes))[::-1])
+    return s, f
+
+
+def aile(z, demi_z, large, haut, bas, saillie=0.05):
+    """Un bourrelet d'aile au-dessus d'une roue — c'est ce qui fait qu'une carrosserie
+    a des HANCHES et pas des flancs plats. Pose de chaque cote, en deux morceaux."""
+    out = []
+    for c in (-1, 1):
+        x0, x1 = c * large, c * (large + saillie)
+        out.append(plaque((min(x0, x1), max(x0, x1)), (bas, haut), (z - demi_z, z + demi_z)))
+    return out
+
+
+def jupe(z0, z1, large, haut, bas, saillie=0.03):
+    """Le bas de caisse entre les deux roues. Mince, mais c'est lui qui pose la voiture
+    au sol : sans jupe, on voit le vide sous la carrosserie et elle a l'air perchee."""
+    out = []
+    for c in (-1, 1):
+        x0, x1 = c * (large - saillie), c * (large + saillie)
+        out.append(plaque((min(x0, x1), max(x0, x1)), (bas, haut), (z0, z1)))
     return out
