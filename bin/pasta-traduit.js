@@ -218,6 +218,17 @@ async function traiteLot(lot, essai = 1) {
 
   etat.fini = etat.restants === 0; direEtat();
   console.log(`fini : ${faits.size}/${etat.total}, ${etat.lots_rates} lots en echec`);
+
+  /* ENCHAINER SANS PERSONNE. Les phrases finissent au milieu de la nuit ; si la passe
+   * des mots attend qu'un humain la lance, elle attend jusqu'au matin. `PASTA_PUIS=mots`
+   * la demarre a la suite, detachee comme celle-ci. */
+  if (process.env.PASTA_PUIS && etat.fini && MODE !== process.env.PASTA_PUIS) {
+    const suite = spawn(process.execPath, [__filename, process.env.PASTA_PUIS], {
+      detached: true, stdio: 'ignore', env: { ...process.env, PASTA_PUIS: '' },
+    });
+    suite.unref();
+    console.log('passe suivante lancee : ' + process.env.PASTA_PUIS);
+  }
 })();
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { direEtat(); process.exit(0); });

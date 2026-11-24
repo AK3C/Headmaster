@@ -107,9 +107,29 @@ node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
   perdre l'heure suivante, pas le travail deja fait ;
 - une phrase **absente de la reponse** repart dans la file (trois essais), puis finit
   nommement dans `traduction-echecs.jsonl` : on sait toujours ce qui manque ;
-- il tourne **detache** (`setsid`), donc il continue quand la session de l'agent qui l'a
-  lance se termine. Verifier qu'il l'est vraiment : `ps -o pgid,sid -p <pid>` doit rendre
-  son propre pid.
+- **il tourne comme un SERVICE, pas comme un process de fond.** `setsid nohup … &` ne
+  suffit pas ici : le process avait beau avoir sa propre session (`pgid` = `sid` = son
+  pid, verifie), il est mort **deux fois** avec le shell de l'agent qui l'avait lance —
+  ce qui ne se voit qu'apres coup, le journal s'arretant net sur sa premiere ligne. On
+  passe donc par systemd, qui est fait pour ca :
+
+  ```bash
+  sudo systemd-run --unit=pasta-traduit --uid=1000 --gid=1000 \
+    --working-directory=/home/ubuntu/pd-cloud --setenv=HOME=/home/ubuntu \
+    --setenv=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin \
+    --setenv=PASTA_FRONTS=5 --setenv=PASTA_PUIS=mots \
+    --property=Restart=on-failure --property=RestartSec=30 \
+    --property=StandardOutput=append:<…>/textes/traduction.log \
+    --property=StandardError=append:<…>/textes/traduction.log \
+    /usr/bin/node bin/pasta-traduit.js
+  ```
+
+  `PATH` n'est pas une precaution : sans lui le service ne trouve pas `claude`. Suivre
+  avec `systemctl status pasta-traduit`, arreter avec `systemctl stop pasta-traduit` — et
+  comme la reprise est integrale, l'arreter ne coute que le lot en vol ;
+- **`PASTA_PUIS=mots` enchaine la passe suivante** quand les phrases sont finies. Elles
+  finissent au milieu de la nuit : attendre un humain pour lancer les mots, c'est perdre
+  la matinee.
 
 Trois reglages par l'environnement : `PASTA_FRONTS` (lots en parallele, 3 par defaut),
 `PASTA_LOT` (phrases par appel, 30) et **`PASTA_LOTS_MAX`**, qui borne la depense quand
