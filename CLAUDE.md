@@ -70,6 +70,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | `bin/duo.js`, `lib/duo.js`, `duo.html`, `duo-client.js` | [`docs/duo.md`](docs/duo.md) |
 | `public/arcade.html`, le cadre `#arcade` | [`docs/arcade.md`](docs/arcade.md) |
 | le relais `/vm/`, `public/page-pont.js` | [`docs/arcade.md`](docs/arcade.md) |
+| `public/jeu/pasta/` (Emerald Pasta, l italien en jouant) | [`docs/emerald-pasta.md`](docs/emerald-pasta.md) |
 | `public/jeu/echecs/` (les echecs : modes, IA, tournoi) | [`docs/echecs.md`](docs/echecs.md) |
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
 | les moteurs mistral, `vibe`, la cle Vibe Code | [`docs/mistral.md`](docs/mistral.md) |

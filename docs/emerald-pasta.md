@@ -1,0 +1,204 @@
+# Emerald Pasta — apprendre l'italien en jouant
+
+Une cartouche de l'arcade : **Pokemon Versione Smeraldo** (GBA, italien) a droite, un
+ecran **APPRENTISSAGE** a gauche. Chaque phrase du jeu est lue a voix haute en italien
+des qu'elle s'affiche ; un bouton montre le francais ; un mot qu'on ne connait pas se
+tape pour entrer dans la bibliothèque, et se revise ensuite en flashcards.
+
+Le projet, les decisions prises et ce qui reste ouvert. **Rien n'est code a ce jour
+(24 novembre 2026)** — ce fichier est la specification arretee avec Antoine, plus ce qui
+a deja ete verifie sur la machine.
+
+## Ce qui est deja verifie (ne pas refaire ces essais)
+
+- **La cartouche** : `POKEMON EMER` / code **BPEI** (Italy), 16 Mo, md5
+  `c3e85be7372bbd5e43f6334a565968c1`. Elle vit dans
+  `~/.claude/phone_director/emerald-pasta/rom/`.
+- **LE TEXTE S'EXTRAIT DE LA ROM, ET PROPREMENT.** La table de caracteres Gen 3
+  (0xBB-0xD4 = A-Z, 0xD5-0xEE = a-z, 0xA1-0xAA = 0-9, 0xFE = saut de ligne, 0xFF = fin de
+  chaine, plus les lettres accentuees aux tres bas octets) decode la ROM sans surprise :
+  **8 183 dialogues distincts**, 714 ko de texte, accents compris. Le brouillon qui l'a
+  prouve est garde dans `emerald-pasta/outils/essai-charmap.py` — il sort par exemple
+  « *La velocita da sola non mi fara vincere le lotte di POKéMON: devo riflettere!* ».
+  **12 672 mots distincts** dans le lot. Pas d'OCR pour obtenir le texte, donc : on a
+  deja tout le script du jeu.
+- **Le coeur mGBA est vendorise** : `public/vendor/ejs/cores/mgba-wasm.data` (1,05 Mo,
+  pris sur `cdn.emulatorjs.org/stable`, meme provenance que melonDS). EmulatorJS 4.2.3
+  mappe `gba:["mgba"]`, donc **`EJS_core = 'gba'`** suffit — ne pas ecrire `'mgba'`,
+  c'est le nom du fichier, pas celui du systeme.
+- **La memoire du coeur est atteignable** : `gameManager.Module.HEAPU8` existe (c'est par
+  la qu'EmulatorJS lit ses propres sauvegardes d'etat). Il n'y a **pas** de
+  `read_memory` libretro expose : on lira le heap directement, voir plus bas.
+- **tesseract parle italien** (`ita` installe le 24 novembre 2026) — pour le plan de
+  repli seulement.
+
+## L'ecran
+
+Une seule cartouche, **deux moities** : APPRENTISSAGE a gauche, le jeu a droite.
+
+La fenetre de l'arcade fait un neuvieme de l'ecran par defaut (voir
+[`arcade.md`](arcade.md)) : coupee en deux, ca laisse ~220 px au jeu, soit un ecran GBA
+minuscule. **On n'agrandit pas la fenetre a sa place** — Antoine la prend par sa poignee
+quand il veut. Mais sous une largeur ou la moitie gauche ne sert a rien, la cartouche
+**n'affiche que le jeu**, avec un bouton **« Apprentissage plein ecran »** qui *cache le
+jeu* et donne tout l'espace a l'apprentissage. Donc trois etats, et un seul bouton pour
+passer du troisieme au premier :
+
+| largeur | ce qu'on voit |
+|---|---|
+| assez large | jeu a droite, apprentissage a gauche |
+| etroite | le jeu seul + le bouton « Apprentissage plein ecran » |
+| bouton enfonce | l'apprentissage seul, le jeu continue de tourner derriere |
+
+Le jeu **ne se met pas en pause** quand l'apprentissage passe devant : c'est l'inverse
+du pli de la fenetre, ou la pause est justement le but.
+
+## Le texte du jeu
+
+### Ce qu'on prepare a l'avance
+
+Le corpus sort de la ROM une fois pour toutes, et **Claude le traduit en entier avant la
+premiere partie** — pas phrase par phrase pendant qu'on joue : une traduction qui arrive
+en 2 s casse le rythme, et l'abonnement se vide a jouer.
+
+Ce qu'on garde dans `emerald-pasta/textes/` :
+
+- **les 8 183 dialogues**, chacun avec son adresse dans la ROM, le texte italien et sa
+  traduction francaise ;
+- **les mots**, chacun avec sa forme de base, sa traduction, sa nature, et pour les
+  verbes **la conjugaison a tous les temps simples et aux six personnes** (presente,
+  imperfetto, passato remoto, futuro semplice, condizionale presente, congiuntivo
+  presente et imperfetto) — c'est ce qu'Antoine veut voir en tapant sur *continuero*.
+
+**Les noms d'objets, d'attaques et de lieux ne sont pas traduits** : ce n'est pas de
+l'italien a apprendre, et c'est la moitie du corpus brut.
+
+### Les variables du jeu
+
+Les dialogues portent des trous que le jeu remplit (`{NOM_JOUEUR}`, `{POKEMON}`, le
+symbole `[PK]`). **On les affiche en clair**, tels quels, dans les deux langues. On ne va
+pas chercher sur l'image ce que le jeu y a mis : ca demanderait l'OCR qu'on evite, pour
+un mot qu'Antoine connait deja (c'est son nom).
+
+### Savoir quelle phrase est a l'ecran
+
+C'est le seul point dur du projet, et **on commence par la memoire** (decision du
+24 novembre 2026).
+
+Le plan : le heap wasm du coeur contient la RAM du GBA. En Gen 3, une phrase affichee
+passe par un *text printer* dont le champ `currentChar` pointe sur le caractere en cours
+— un pointeur ROM (`0x08xxxxxx`) qui avance pendant que les lettres tombent. On n'a pas
+les symboles de la version italienne, donc **on trouve l'adresse par balayage, une fois
+par session** : chercher dans le heap les u32 qui ressemblent a un pointeur ROM dont la
+cible decode en une phrase connue du corpus. L'offset trouve, on le relit a chaque image
+— c'est quelques microsecondes — et **un changement de pointeur = une phrase nouvelle**.
+C'est exact, instantane, sans reseau, et ca donne la phrase *entiere* avant meme qu'elle
+soit finie de s'ecrire a l'ecran.
+
+Trois choses a savoir avant de s'y mettre :
+
+- l'offset du heap **peut changer d'un chargement a l'autre** : on rebalaye au demarrage,
+  jamais une adresse en dur ;
+- une phrase sans substitution est lue **depuis la ROM** ; une phrase avec substitution
+  est recopiee en RAM (`gStringVar4`). Le balayage doit donc accepter les deux (pointeur
+  `0x08…` vers la ROM, ou `0x02…` vers l'EWRAM) ;
+- **plan de repli, si le balayage ne tient pas** : capture de la boite de dialogue,
+  `tesseract -l ita`, puis **appariement sur les 8 183 phrases** par distance d'edition —
+  l'OCR peut se tromper, l'appariement rend quand meme le texte exact. Cout : un
+  aller-retour VPS et ~0,5 s. C'est le filet, pas l'objectif.
+
+## L'audio
+
+**Chaque phrase est lue des qu'elle s'affiche, toutes les fois, sans qu'on demande
+rien** — y compris une phrase deja entendue : les PNJ se repetent, et c'est de la
+repetition qu'on apprend.
+
+La voix est celle de l'appareil (**Web Speech**, `it-IT`) : hors ligne, gratuite,
+immediate sur iPad. Deux pieges iOS a prevoir : `getVoices()` ne repond pas tout de
+suite, et la premiere synthese exige un geste de l'utilisateur — le bouton « TOUCHER
+POUR JOUER » de la cartouche fera ce geste. Si la voix d'iPad decoit a l'usage, on
+rebranchera ailleurs : c'est **un seul appel** a remplacer.
+
+## Le francais
+
+Il **ne s'affiche jamais tout seul**. L'italien s'ecrit et se lit ; la traduction
+francaise n'apparait **qu'au bouton**, et d'un coup — toute la phrase, pas de devoilement
+progressif. C'est tout l'interet du dispositif : on essaie de comprendre, *puis* on
+verifie.
+
+## La bibliotheque
+
+Taper un mot de la phrase italienne ouvre sa fiche (traduction, nature, conjugaison s'il
+le faut) et **l'ajoute a la bibliotheque**. On garde avec lui **la phrase dans laquelle
+on l'a rencontre**, qui s'affichera a la revision : « tu l'as vu chez l'infirmiere du
+centre POKéMON » vaut dix definitions.
+
+La bibliotheque vit dans `emerald-pasta/biblio/`, **sur le VPS** — donc la meme depuis
+l'iPad et le telephone. Elle appartient a cette cartouche et **n'en sort pas** : pas
+d'export Anki, pas de CSV, c'est ici qu'on revise.
+
+## Les flashcards
+
+Dans la moitie APPRENTISSAGE, sous le lecteur. Deux regimes qui cohabitent :
+
+- **repetition espacee** par defaut — le paquet du jour s'ouvre tout seul, un mot revient
+  quand on l'oublie ;
+- **« reviser toute la liste »** a cote, pour passer la bibliotheque en revue quand on en
+  a envie.
+
+**Les trois formes de carte sont tirees au hasard**, sans qu'on choisisse : mot italien →
+traduction, mot francais → mot italien, et **audio → mot francais** (c'est l'oreille qui
+manque le plus). La phrase d'origine s'affiche a la reponse.
+
+## Les touches du jeu
+
+**Les boutons tactiles ne s'affichent que si on joue au doigt.** Clavier ou manette
+branchee : rien a l'ecran, l'espace revient au jeu. Doigt sur l'ecran : les boutons
+apparaissent, **en gros** — un pad GBA dessine a la taille d'un bouton de barre d'outils
+ne se vise pas en courant.
+
+La bascule se lit sur le **dernier geste** (un `keydown`, un evenement de manette ou un
+`touchstart`), pas sur une detection de materiel : un iPad avec un clavier branche joue
+des deux facons dans la meme partie.
+
+## Les sauvegardes
+
+La cartouche a les memes trois emplacements que les autres (voir LA PAUSE dans
+`arcade.html`), plus la sauvegarde propre du jeu (`.sav`). Tout va dans
+`emerald-pasta/saves/`, pas dans `roms/saves/` : **Emerald Pasta n'est pas un dump du
+rayon**, c'est une cartouche ecrite ici, comme Virages — sa ROM lui appartient et ne doit
+pas apparaitre dans la liste des cartouches ordinaires, sinon on la lancerait sans son
+ecran d'apprentissage.
+
+## Ou vivent les choses
+
+```
+~/.claude/phone_director/emerald-pasta/     (hors du depot : la ROM pese 16 Mo)
+├── rom/        Pokemon - Versione Smeraldo (Italy).gba
+├── textes/     le corpus extrait et ses traductions
+├── biblio/     les mots retenus, leur phrase d'origine, l'avancement des revisions
+├── saves/      les trois emplacements + le .sav du jeu
+└── outils/     essai-charmap.py — le brouillon qui a prouve l'extraction
+```
+
+Le **code** de la cartouche ira dans le depot, sous `public/jeu/pasta/`, et la carte du
+rayon dans `public/arcade.html`. Le nom du dossier est **`emerald-pasta`** sans espace ni
+majuscule — « Emerald Pasta » est le nom affiche ; un espace dans un chemin se paie tot
+ou tard.
+
+## Plan de travail
+
+1. **sortir le corpus** de la ROM (dialogues + mots + formes), le ranger dans `textes/` ;
+2. **le faire traduire** par Claude en une passe, par lots, avec les conjugaisons ;
+3. **la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
+   dossier, les sauvegardes a leur place ;
+4. **le lien avec le jeu** : balayage du heap, pointeur du text printer, « phrase
+   courante » ;
+5. **l'ecran APPRENTISSAGE** : phrase italienne, voix, bouton francais, mots tapables,
+   les trois etats de largeur ;
+6. **la bibliotheque et les flashcards**, repetition espacee comprise ;
+7. **les boutons tactiles** et leur regle d'apparition.
+
+Un banc par morceau (`test/pasta.js`), dans l'esprit de [`bancs.md`](bancs.md) : le
+decodage de la charmap et l'appariement d'une phrase se verifient sans navigateur, et
+c'est la que les erreurs couteront le plus cher.
