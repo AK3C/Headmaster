@@ -7130,8 +7130,24 @@ async function polyVersion() {
   return v;
 }
 
-/** Une version est un numero, pas un chemin : elle entre dans une URL sortante. */
-function polyVerOk(v) { return /^[0-9][\w.-]{0,15}$/.test(String(v || '')); }
+/**
+ * Le premier segment apres `/poly/` : la version du jeu, et la voiture avec elle.
+ *
+ * `0.6.3-c2` = version 0.6.3, voiture 2. **LA VOITURE EST DANS LE CHEMIN, PAS DANS UN
+ * COOKIE**, et c'est la seule facon qui tienne : un cookie ne fait pas partie de
+ * l'adresse, donc le CACHE DU NAVIGATEUR l'ignore. Des que la touche 1 — le jeu
+ * d'origine, cacheable 24 h — avait servi une fois, son `car.glb` etait reservi pour
+ * toutes les autres voitures : « les voitures ne s'affichent plus, tout reste en mode
+ * 1 ». Dans le chemin, chaque voiture a ses propres adresses et la question ne se pose
+ * plus — les sous-requetes du jeu sont relatives, elles le portent sans rien savoir.
+ */
+function polyVerOk(v) { return /^[0-9][\w.]{0,15}(-c[0-9])?$/.test(String(v || '')); }
+
+/** `0.6.3-c2` → { ver: '0.6.3', voiture: 2 }. Sans suffixe, la voiture vaut `null`. */
+function polyDecoupe(seg) {
+  const m = /^(.+?)-c([0-9])$/.exec(String(seg || ''));
+  return m ? { ver: m[1], voiture: Number(m[2]) } : { ver: String(seg || ''), voiture: null };
+}
 
 /* ======================================================================
  *  LES MODS — un fichier depose ici remplace celui du jeu
@@ -7192,10 +7208,7 @@ function polyVoiture(req, url) {
   const brut = url && url.searchParams.get('v');
   const q = Number(brut);
   if (brut !== null && brut !== '' && q >= 0 && q <= POLY_VOITURES) return Math.floor(q);
-  const m = /(?:^|;\s*)pdcar=(\d+)/.exec(String(req.headers.cookie || ''));
-  if (!m) return null;
-  const n = Number(m[1]);
-  return n >= 0 && n <= POLY_VOITURES ? n : null;
+  return null;
 }
 
 /** Le fichier de mod pour ce chemin, s'il existe. La voiture choisie d'abord, le mod
@@ -7399,6 +7412,9 @@ function polyRelais(req, res, cible, opt) {
     }
     // Le CSP du jeu est tombe avec `VM_TETES_MUETTES` ; on repose le notre a la place.
     if (opt.cle) sortantes['content-security-policy'] = POLY_CSP;
+    // CE QU'ON SERT DEPEND DU COOKIE (la voiture choisie) : il faut le dire, sinon un
+    // cache partage rend la reponse d'une autre voiture.
+    if (opt.cle) sortantes.vary = 'Cookie';
     const type = String(r.headers['content-type'] || '');
     const html = /text\/html/i.test(type);
     const js = /javascript|ecmascript/i.test(type);
@@ -7419,7 +7435,14 @@ function polyRelais(req, res, cible, opt) {
     if (!html && !js) {
       // Les fichiers du jeu vivent sous un chemin qui porte sa version : ils sont donc
       // immuables, et c'est ce qui evite de retelecharger le `.bin` a chaque ouverture.
-      sortantes['cache-control'] = opt.cle ? 'public, max-age=86400' : 'no-store';
+      //
+      // SAUF CE QU'UN MOD PEUT REMPLACER (`models/`, `audio/`) : ces fichiers-la
+      // dependent de la VOITURE CHOISIE, qui voyage par un cookie — et un cache HTTP
+      // ne regarde pas les cookies. Des que la touche 1 (le jeu d'origine) a ete
+      // utilisee une fois, son `car.glb` cacheable 24 h etait reservi pour TOUTES les
+      // autres : « les voitures ne s'affichent plus, tout reste en mode 1 ». Ils
+      // passent donc en `no-store`, et le reste porte `Vary: Cookie` par precaution.
+      sortantes['cache-control'] = (opt.cle && !opt.perso) ? 'public, max-age=86400' : 'no-store';
       res.writeHead(r.statusCode || 200, sortantes);
       return r.pipe(res);
     }
@@ -9272,35 +9295,34 @@ async function handle(req, res, url) {
    */
   if (p === '/poly' || p === POLY_PREFIXE || p.startsWith(POLY_PREFIXE)) {
     const reste = p === '/poly' ? '' : p.slice(POLY_PREFIXE.length);
-    const ver = reste.split('/')[0] || '';
+    const seg = reste.split('/')[0] || '';
+    const coupe = polyDecoupe(seg);
+    const ver = coupe.ver;
     // Pas encore de version dans l'adresse : on la resout et on y renvoie. Le cache du
     // navigateur se perime ainsi tout seul quand le jeu sort une version.
-    if (!polyVerOk(ver)) {
+    if (!polyVerOk(seg)) {
       const v = await polyVersion();
       // LA QUESTION SUIT. C'est par elle que la console dit si le son est coupe
       // (`?muet=1`, lu par le pont) : la perdre ici, c'est un jeu qui demarre en
       // musique une fois sur deux, et la cause est introuvable depuis la page.
-      const vers = POLY_PREFIXE + v + '/' + (url.search || '');
-      const tetes = { location: localTok(vers), 'cache-control': 'no-store' };
-      // LE COOKIE SUIT LA REDIRECTION, et c'est lui qui portera le choix jusqu'aux
-      // sous-requetes du jeu. `Path=/poly` : il ne sort pas du relais.
+      // LA VOITURE PART DANS LE CHEMIN (`0.6.3-c2`). Les sous-requetes du jeu sont
+      // relatives : elles la porteront sans rien savoir, et chaque voiture a ses
+      // propres adresses — un cache ne peut plus les melanger.
       const n = polyVoiture(req, url);
-      // ZERO COMPRIS : c'est le cookie qui porte le choix jusqu'aux sous-requetes, et
-      // « le jeu d'origine » est un choix comme un autre. Ne le poser que pour 1..5
-      // laissait les modeles modds revenir par la bande, ce qui est le defaut que cette
-      // touche est justement censee ecarter.
-      if (n !== null) tetes['set-cookie'] = 'pdcar=' + n + '; Path=' + POLY_PREFIXE
-        + '; SameSite=Lax; Max-Age=31536000';
-      res.writeHead(302, tetes);
+      const vers = POLY_PREFIXE + v + (n === null ? '' : '-c' + n) + '/' + (url.search || '');
+      res.writeHead(302, { location: localTok(vers), 'cache-control': 'no-store' });
       return res.end();
     }
-    const sous = reste.slice(ver.length) || '/';
+    const sous = reste.slice(seg.length) || '/';
     if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
     const cible = new URL('https://' + POLY_APP + '/' + ver + sous + (url.search || ''));
     // UN MOD D'ABORD, S'IL Y EN A UN. Avant le cache et avant kodub : c'est ce fichier
     // qu'on veut voir, et il change pendant qu'on le met au point.
-    const voiture = polyVoiture(req, url);
+    const voiture = coupe.voiture;
     const mod = req.method === 'GET' ? polyMod(sous, voiture) : '';
+    // `models/` et `audio/` sont ce qu'un mod remplace : leur reponse depend du cookie,
+    // donc elle ne se met pas en cache (voir `polyRelais`).
+    const perso = /^\/(models|audio)\//.test(sous);
     if (mod) {
       return send(res, 200, fs.readFileSync(mod), {
         'content-type': mimeOf(mod),
@@ -9308,13 +9330,13 @@ async function handle(req, res, url) {
         'x-pd-mod': '1',
       });
     }
-    const cle = (voiture === 0 ? 'brut:' : '') + ver + sous;
+    const cle = seg + sous;
     polyCacheSuit();
     const garde = POLY_CACHE.get(cle);
     if (garde && req.method === 'GET') {
       return send(res, 200, garde.corps, { 'content-type': garde.type, 'cache-control': garde.cache });
     }
-    return polyRelais(req, res, cible, { cle, origine: '', brut: voiture === 0 });
+    return polyRelais(req, res, cible, { cle, origine: '', brut: voiture === 0, perso });
   }
 
   /**
