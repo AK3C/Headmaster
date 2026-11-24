@@ -85,6 +85,40 @@ viendra a cote) :
   imperfetto, passato remoto, futuro semplice, condizionale presente, congiuntivo
   presente et imperfetto) — c'est ce qu'Antoine veut voir en tapant sur *continuero*.
 
+### Comment la traduction tourne (et survit)
+
+`bin/pasta-traduit.js`. Elle dure une heure et demie, elle tourne sur la **fenetre
+d'usage de l'abonnement** (`~/.pd-env`, jamais une cle API), et elle peut etre coupee a
+n'importe quelle seconde — fenetre epuisee, session fermee, machine relancee. Tout le
+fichier est construit autour de ca :
+
+```bash
+node bin/pasta-traduit.js          # les phrases
+node bin/pasta-traduit.js mots     # les mots : sens, nature, forme de base, conjugaison
+node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
+```
+
+- **chaque lot est ecrit des qu'il arrive**, en ajout dans `traductions.jsonl`. Ce
+  fichier n'est pas un journal qu'on relit a la fin : c'est **la memoire du travail**. Au
+  lancement, ce qui y est deja n'est jamais redemande — relancer la commande reprend ou
+  elle s'etait arretee ;
+- **la fenetre pleine n'est pas une erreur, c'est une pause** : sur `usage limit` ou
+  `429`, le script dort dix minutes et reessaie le meme lot. Sortir en erreur ferait
+  perdre l'heure suivante, pas le travail deja fait ;
+- une phrase **absente de la reponse** repart dans la file (trois essais), puis finit
+  nommement dans `traduction-echecs.jsonl` : on sait toujours ce qui manque ;
+- il tourne **detache** (`setsid`), donc il continue quand la session de l'agent qui l'a
+  lance se termine. Verifier qu'il l'est vraiment : `ps -o pgid,sid -p <pid>` doit rendre
+  son propre pid.
+
+Trois reglages par l'environnement : `PASTA_FRONTS` (lots en parallele, 3 par defaut),
+`PASTA_LOT` (phrases par appel, 30) et **`PASTA_LOTS_MAX`**, qui borne la depense quand
+la fenetre d'usage est deja entamee.
+
+Le modele est **Sonnet** (`PASTA_MODELE`) : pour traduire des dialogues de jeu, Opus ne
+rend pas une phrase meilleure et pese bien plus lourd sur la fenetre d'usage — ce qui, ici,
+se paie en heures d'attente pour Antoine.
+
 **Les noms d'objets, d'attaques et de lieux ne sont pas traduits** : ce n'est pas de
 l'italien a apprendre. Ils sont ranges a part (`courtes.jsonl`) et servent a autre chose —
 reconnaitre qu'une boite affiche un nom d'objet, et ne pas lancer la voix dessus.
@@ -207,7 +241,8 @@ ou tard.
 
 1. ~~**sortir le corpus** de la ROM, le ranger dans `textes/`~~ — **fait** le 24 novembre
    2026 (`bin/pasta-extrait.js`) ;
-2. **le faire traduire** par Claude en une passe, par lots, avec les conjugaisons ;
+2. **le faire traduire** par Claude, par lots — lance le 24 novembre 2026
+   (`bin/pasta-traduit.js`), les mots et leurs conjugaisons dans la foulee ;
 3. **la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
    dossier, les sauvegardes a leur place ;
 4. **le lien avec le jeu** : balayage du heap, pointeur du text printer, « phrase
