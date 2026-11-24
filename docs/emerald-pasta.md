@@ -14,14 +14,28 @@ a deja ete verifie sur la machine.
 - **La cartouche** : `POKEMON EMER` / code **BPEI** (Italy), 16 Mo, md5
   `c3e85be7372bbd5e43f6334a565968c1`. Elle vit dans
   `~/.claude/phone_director/emerald-pasta/rom/`.
-- **LE TEXTE S'EXTRAIT DE LA ROM, ET PROPREMENT.** La table de caracteres Gen 3
-  (0xBB-0xD4 = A-Z, 0xD5-0xEE = a-z, 0xA1-0xAA = 0-9, 0xFE = saut de ligne, 0xFF = fin de
-  chaine, plus les lettres accentuees aux tres bas octets) decode la ROM sans surprise :
-  **8 183 dialogues distincts**, 714 ko de texte, accents compris. Le brouillon qui l'a
-  prouve est garde dans `emerald-pasta/outils/essai-charmap.py` — il sort par exemple
-  « *La velocita da sola non mi fara vincere le lotte di POKéMON: devo riflettere!* ».
-  **12 672 mots distincts** dans le lot. Pas d'OCR pour obtenir le texte, donc : on a
-  deja tout le script du jeu.
+- **LE TEXTE EST SORTI, IL EST DANS `emerald-pasta/textes/`** (24 novembre 2026).
+  `bin/pasta-extrait.js` en tire **9 583 phrases** (837 ko), **3 072 chaines courtes** et
+  **11 522 mots distincts**, accents compris — par exemple « *La tua potenza… sei proprio
+  un osso duro!* ». Le format est decrit dans `textes/LISEZMOI.md`. Pas d'OCR pour
+  obtenir le texte : on a tout le script du jeu, hors ligne, en moins d'une seconde.
+
+  Trois choses apprises en l'ecrivant, qui valent pour toute ROM Gen 3 :
+
+  - **ce sont les POINTEURS qui donnent l'index, pas un balayage.** La premiere version
+    decodait les 16 Mo octet par octet : elle marchait et mettait **plus de deux
+    minutes** (a chaque octet du code ARM elle decode une chaine qui n'en est pas une).
+    Les pointeurs `0x08xxxxxx` de la ROM — lus a **tous** les offsets, les scripts ne les
+    alignant pas — ramenent le travail a **0,9 s**, cadrent les phrases exactement comme
+    le jeu, et donnent le MEME nombre que la memoire rendra en jouant ;
+  - **un pointeur sur six tombe au milieu d'une phrase** et en sort un bout
+    (« *ivali… Ma nessuno mi da retta…* »). Deux marques les trahissent, aucune ne se
+    voit en lisant : l'octet qui **precede** le debut (une lettre = le texte continuait
+    avant) et le fait d'etre le **suffixe strict** d'une autre chaine. Sans ce tri, un
+    mot sur cinq de la bibliotheque serait un bout de mot ;
+  - **la ROM italienne traine 16 phrases en anglais**, restes de la version americaine.
+    Elles sont marquees `lang:"en"` et exclues des mots — les lire a voix haute en
+    italien n'aurait aucun sens.
 - **Le coeur mGBA est vendorise** : `public/vendor/ejs/cores/mgba-wasm.data` (1,05 Mo,
   pris sur `cdn.emulatorjs.org/stable`, meme provenance que melonDS). EmulatorJS 4.2.3
   mappe `gba:["mgba"]`, donc **`EJS_core = 'gba'`** suffit — ne pas ecrire `'mgba'`,
@@ -61,9 +75,10 @@ Le corpus sort de la ROM une fois pour toutes, et **Claude le traduit en entier 
 premiere partie** — pas phrase par phrase pendant qu'on joue : une traduction qui arrive
 en 2 s casse le rythme, et l'abonnement se vide a jouer.
 
-Ce qu'on garde dans `emerald-pasta/textes/` :
+Ce qu'on garde dans `emerald-pasta/textes/` (les phrases y sont **deja**, la traduction
+viendra a cote) :
 
-- **les 8 183 dialogues**, chacun avec son adresse dans la ROM, le texte italien et sa
+- **les 9 583 phrases**, chacune avec son adresse dans la ROM, le texte italien et sa
   traduction francaise ;
 - **les mots**, chacun avec sa forme de base, sa traduction, sa nature, et pour les
   verbes **la conjugaison a tous les temps simples et aux six personnes** (presente,
@@ -71,7 +86,8 @@ Ce qu'on garde dans `emerald-pasta/textes/` :
   presente et imperfetto) — c'est ce qu'Antoine veut voir en tapant sur *continuero*.
 
 **Les noms d'objets, d'attaques et de lieux ne sont pas traduits** : ce n'est pas de
-l'italien a apprendre, et c'est la moitie du corpus brut.
+l'italien a apprendre. Ils sont ranges a part (`courtes.jsonl`) et servent a autre chose —
+reconnaitre qu'une boite affiche un nom d'objet, et ne pas lancer la voix dessus.
 
 ### Les variables du jeu
 
@@ -90,7 +106,8 @@ passe par un *text printer* dont le champ `currentChar` pointe sur le caractere 
 — un pointeur ROM (`0x08xxxxxx`) qui avance pendant que les lettres tombent. On n'a pas
 les symboles de la version italienne, donc **on trouve l'adresse par balayage, une fois
 par session** : chercher dans le heap les u32 qui ressemblent a un pointeur ROM dont la
-cible decode en une phrase connue du corpus. L'offset trouve, on le relit a chaque image
+cible decode en une phrase connue du corpus — et ce corpus est deja la, indexe **par
+adresse GBA**, ce qui rend la verification immediate. L'offset trouve, on le relit a chaque image
 — c'est quelques microsecondes — et **un changement de pointeur = une phrase nouvelle**.
 C'est exact, instantane, sans reseau, et ca donne la phrase *entiere* avant meme qu'elle
 soit finie de s'ecrire a l'ecran.
@@ -175,7 +192,7 @@ ecran d'apprentissage.
 ```
 ~/.claude/phone_director/emerald-pasta/     (hors du depot : la ROM pese 16 Mo)
 ├── rom/        Pokemon - Versione Smeraldo (Italy).gba
-├── textes/     le corpus extrait et ses traductions
+├── textes/     dialogues.jsonl, courtes.jsonl, mots.jsonl, resume.json, LISEZMOI.md
 ├── biblio/     les mots retenus, leur phrase d'origine, l'avancement des revisions
 ├── saves/      les trois emplacements + le .sav du jeu
 └── outils/     essai-charmap.py — le brouillon qui a prouve l'extraction
@@ -188,7 +205,8 @@ ou tard.
 
 ## Plan de travail
 
-1. **sortir le corpus** de la ROM (dialogues + mots + formes), le ranger dans `textes/` ;
+1. ~~**sortir le corpus** de la ROM, le ranger dans `textes/`~~ — **fait** le 24 novembre
+   2026 (`bin/pasta-extrait.js`) ;
 2. **le faire traduire** par Claude en une passe, par lots, avec les conjugaisons ;
 3. **la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
    dossier, les sauvegardes a leur place ;

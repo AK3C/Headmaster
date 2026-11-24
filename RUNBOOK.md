@@ -345,6 +345,14 @@ dise. Le plafond est desormais un argument.
 **Ce qu'il ne faut jamais supprimer** : `~/.claude/phone_director/runs/` (tout
 l'historique des conversations, auquel le flux du telephone renvoie) et `charts/`.
 
+**NE LANCE PAS UN SCRIPT PYTHON DEPUIS `/tmp`** (24 novembre 2026). Des fichiers y
+trainent, poses par des agents de passage, et **`/tmp/inspect.py` existe** : Python met
+le dossier du script en tete de `sys.path`, donc `import inspect` ramene ce fichier-la au
+lieu du module standard. Tout script lance depuis `/tmp` meurt alors dans une bibliotheque
+qui n'a rien demande — ici `import matplotlib` echouant sur `No module named 'bpy'`, ce
+qui ne ressemble en rien a la vraie cause. Un sous-dossier (`/tmp/<essai>/`) suffit a
+s'en sortir.
+
 ---
 
 ## 6. Ce qui differe de la version Mac
