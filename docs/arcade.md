@@ -647,6 +647,16 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     avec `?v=<n>` et le serveur pose le cookie sur la redirection : c'est le seul moyen
     simple d'atteindre les SOUS-REQUETES, le chargeur glTF construisant ses adresses
     lui-meme — ni la question de la page ni un en-tete n'y survivent.
+  - **LA TOUCHE 1 REND LE JEU D'ORIGINE** (24 novembre 2026) : `?v=0`, et le serveur ne
+    sert alors plus rien de nous — ni voiture, ni decor, ni retouche du bundle
+    (`polyMod` rend vide, `polyPatchJs` saute `polyMotifs`). C'est la question qu'on se
+    pose des qu'un defaut apparait — « est-ce nous ? » — et sans elle il fallait aller
+    effacer des fichiers sur le serveur pour y repondre. **Le cookie est pose pour `0`
+    comme pour le reste** : sans lui, les sous-requetes du jeu retombaient sur les mods
+    et la touche ne montrait rien. Les voitures occupent donc 2 a 5 ; la F1 dessinee qui
+    tenait la place faisait de toute facon doublon avec celle d'Antoine, en 3. Le relais
+    `/poly-api/`, lui, RESTE — sans quoi le jeu d'origine ne joindrait plus ses
+    classements.
   - **LE CHIFFRE EST LU DANS LA PAGE DU JEU, PAS DANS LA CONSOLE** — et c'est tout le
     piege. Quand on roule, le clavier est DANS le cadre (la console le lui donne expres,
     sinon les fleches ne conduisent pas), et **les evenements d'un cadre ne remontent
@@ -699,6 +709,19 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     l'image a 1024 et pas a 256 — a 256 le redimensionnement MOYENNE un pneu noir avec
     le rouge voisin et la roue sort rose — et l'on remappe les sommets par couleur, sans
     quoi le fichier passe de 1,2 Mo a **9** ;
+  - **LES ROUES DU JEU SONT EN DRACO, ON NE PEUT PAS Y TOUCHER** (24 novembre 2026).
+    Son `car.glb` declare `KHR_draco_mesh_compression` : les accessors des `Wheel` n'ont
+    **pas de `bufferView`**, leur geometrie vit dans un flux compresse. Tout ce qu'on
+    croyait leur faire — rapetisser, descendre — ne faisait donc **rien, en silence** :
+    la fonction parcourait 37 accessors et n'ecrivait pas un octet, et la voiture restait
+    perchee sur des pneus de 0,33 de rayon pour une caisse de 0,86 de haut (« les
+    voitures sont encore trop hautes, ca se voit surtout dans le garage »). Le piege
+    general : **un accessor sans `bufferView` n'est pas vide, il est COMPRESSE**.
+    `remplace_roues` les redessine donc entierement — un cylindre d'axe X et deux jantes,
+    en materiaux `Tire` et `Rim` pour que le Garage du jeu continue de les peindre — et
+    le pneu est pose pour que son BAS reste a −0,33 du moyeu quel que soit le rayon : le
+    jeu place le centre de roue a hauteur fixe, un pneu plus petit centre dessus
+    flotterait au-dessus de la piste.
   - **ON NE PEUT PAS SUPPRIMER LES ROUES DU JEU.** Vider les primitives d'un `Wheel`
     fait tomber PolyTrack sur « Mesh "Wheel0" is not a valid mesh », ecran d'erreur
     compris : il les charge par leur nom et exige un maillage. Pour un modele qui

@@ -7179,19 +7179,29 @@ const POLY_MODS = path.join(STATE_DIR, 'poly-mods');
  */
 const POLY_VOITURES = 5;
 
-/** Le numero demande : la question d'abord (on vient de taper la touche), le cookie
- *  ensuite (les sous-requetes de la page). 0 = pas de garage, les mods communs seuls. */
+/**
+ * Le numero demande : la question d'abord (on vient de taper la touche), le cookie
+ * ensuite (les sous-requetes de la page, qui n'ont que lui).
+ *
+ * TROIS REPONSES, ET LA DIFFERENCE COMPTE : un numero de voiture (1 a 5), **`0` = LE
+ * JEU D'ORIGINE** — aucun mod, ni voiture, ni decor, ni retouche du bundle : c'est la
+ * touche qui permet de verifier qu'un defaut vient bien de nous —, et `null` quand rien
+ * n'est demande, auquel cas les mods communs s'appliquent comme avant.
+ */
 function polyVoiture(req, url) {
-  const q = Number(url && url.searchParams.get('v'));
-  if (q >= 1 && q <= POLY_VOITURES) return Math.floor(q);
+  const brut = url && url.searchParams.get('v');
+  const q = Number(brut);
+  if (brut !== null && brut !== '' && q >= 0 && q <= POLY_VOITURES) return Math.floor(q);
   const m = /(?:^|;\s*)pdcar=(\d+)/.exec(String(req.headers.cookie || ''));
-  const n = m ? Number(m[1]) : 0;
-  return n >= 1 && n <= POLY_VOITURES ? n : 0;
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 0 && n <= POLY_VOITURES ? n : null;
 }
 
 /** Le fichier de mod pour ce chemin, s'il existe. La voiture choisie d'abord, le mod
  *  commun ensuite. Rend '' sinon. */
 function polyMod(sous, voiture) {
+  if (voiture === 0) return '';          // le jeu d'origine : on ne sert RIEN de nous
   const rel = String(sous || '').replace(/^\/+/, '');
   if (!rel || rel.includes('..')) return '';
   const essais = [];
@@ -7306,8 +7316,12 @@ function polyCacheSuit() {
 /** `https://vps.kodub.com/` → `/poly-api/`, pour que l'appel reparte d'ici avec la
  *  bonne `Origin`. Le WebSocket du multijoueur y passe aussi : la page le fabrique avec
  *  la meme chaine, et une adresse relative se resout contre notre origine. */
-function polyPatchJs(js) {
-  return polyMotifs(String(js).split('https://' + POLY_API_HOTE + '/').join(POLY_API_PREFIXE));
+function polyPatchJs(js, brut) {
+  const relais = String(js).split('https://' + POLY_API_HOTE + '/').join(POLY_API_PREFIXE);
+  // EN MODE BRUT, LE RELAIS RESTE (sans lui le jeu ne joint plus ses classements) mais
+  // les retouches de decor sautent : c'est la difference entre « servir le jeu » et
+  // « servir nos modifications ».
+  return brut ? relais : polyMotifs(relais);
 }
 
 /**
@@ -7416,7 +7430,7 @@ function polyRelais(req, res, cible, opt) {
     r.on('end', () => {
       if (trop) return send(res, 502, { error: 'reponse trop grosse pour le relais' });
       const brut = Buffer.concat(bouts).toString('utf8');
-      const corps = html ? polyInjecte(brut) : polyPatchJs(brut);
+      const corps = html ? polyInjecte(brut) : polyPatchJs(brut, opt.brut);
       const cache = html ? 'no-store' : (opt.cle ? 'public, max-age=86400' : 'no-store');
       const ctype = html ? 'text/html; charset=utf-8' : (type || 'text/javascript; charset=utf-8');
       // On garde le JS patche : 1,8 Mo de remplacement a chaque rechargement de page,
@@ -9271,7 +9285,12 @@ async function handle(req, res, url) {
       // LE COOKIE SUIT LA REDIRECTION, et c'est lui qui portera le choix jusqu'aux
       // sous-requetes du jeu. `Path=/poly` : il ne sort pas du relais.
       const n = polyVoiture(req, url);
-      if (n) tetes['set-cookie'] = 'pdcar=' + n + '; Path=' + POLY_PREFIXE + '; SameSite=Lax; Max-Age=31536000';
+      // ZERO COMPRIS : c'est le cookie qui porte le choix jusqu'aux sous-requetes, et
+      // « le jeu d'origine » est un choix comme un autre. Ne le poser que pour 1..5
+      // laissait les modeles modds revenir par la bande, ce qui est le defaut que cette
+      // touche est justement censee ecarter.
+      if (n !== null) tetes['set-cookie'] = 'pdcar=' + n + '; Path=' + POLY_PREFIXE
+        + '; SameSite=Lax; Max-Age=31536000';
       res.writeHead(302, tetes);
       return res.end();
     }
@@ -9289,13 +9308,13 @@ async function handle(req, res, url) {
         'x-pd-mod': '1',
       });
     }
-    const cle = ver + sous;
+    const cle = (voiture === 0 ? 'brut:' : '') + ver + sous;
     polyCacheSuit();
     const garde = POLY_CACHE.get(cle);
     if (garde && req.method === 'GET') {
       return send(res, 200, garde.corps, { 'content-type': garde.type, 'cache-control': garde.cache });
     }
-    return polyRelais(req, res, cible, { cle, origine: '' });
+    return polyRelais(req, res, cible, { cle, origine: '', brut: voiture === 0 });
   }
 
   /**

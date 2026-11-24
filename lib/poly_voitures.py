@@ -306,13 +306,15 @@ SENNA_COULEURS = {
 # blanche.
 F1_MODELE = os.path.expanduser('~/.claude/phone_director/poly-mods/sources/f1.glb')
 
-DEUX = ({'nom': 'Senna', 'glb': SENNA, 'couleurs': SENNA_COULEURS, 'roues': 0.72}
+DEUX = ({'nom': 'Senna', 'glb': SENNA, 'couleurs': SENNA_COULEURS, 'roues': 0.26}
         if os.path.exists(SENNA) else {'nom': 'GT3', 'forme': gt3})
 TROIS = ({'nom': 'Formula 1', 'glb': F1_MODELE, 'roues': 0, 'cuire': True}
          if os.path.exists(F1_MODELE) else {'nom': 'Supra', 'forme': supra})
 
+# PAS DE VOITURE EN 1 : cette touche rend le JEU D'ORIGINE, sans aucun mod (voir
+# `polySrc` dans `arcade.html`). La F1 dessinee qui l'occupait faisait de toute facon
+# doublon avec celle d'Antoine, en 3.
 VOITURES = {
-    1: {'nom': 'F1', 'forme': f1},
     2: DEUX,
     3: TROIS,
     4: {'nom': 'M3 GTR', 'forme': m3},

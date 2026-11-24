@@ -356,7 +356,8 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
       && !/psvCadre/.test(html)
-      && /return '\/poly\/\?' \+ \(MUET \? '' : 'son=1&'\) \+ 'v=' \+ POLY_CAR;/.test(html));
+      && /const v = POLY_CAR === 1 \? 0 : POLY_CAR;/.test(html)
+      && /return '\/poly\/\?' \+ \(MUET \? '' : 'son=1&'\) \+ 'v=' \+ v;/.test(html));
   /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
    * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
    * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse
@@ -441,6 +442,15 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       /poly-car/.test(html) ? 'message traite' : 'aucun message',
       /e\.data\.pd === 'poly-car'/.test(html)
         && /polyChoisit\(\+e\.data\.n\)/.test(html));
+    /* ET LA TOUCHE 1 REND LE JEU D'ORIGINE (24 novembre 2026) : `v=0` cote serveur,
+     * c'est « sans aucun mod » — ni voiture, ni decor, ni retouche du bundle. C'est la
+     * question qu'on se pose des qu'un defaut apparait (« est-ce nous ? »), et sans
+     * elle il fallait aller effacer des fichiers sur le serveur pour y repondre. Les
+     * voitures occupent donc 2 a 5. */
+    ok('... et la touche 1 rend le jeu d origine',
+      /jeu d\\'origine/.test(html) ? 'nommee' : 'absente',
+      /1: 'jeu d\\'origine'/.test(html)
+        && /const v = POLY_CAR === 1 \? 0 : POLY_CAR;/.test(html));
     ok('... la touche est prise avant le relais, et l AZERTY compte',
       /Digit\(\[1-5\]\)/.test(html) ? 'code + touche' : 'incomplet',
       /^\s*const n = \/\^Digit\(\[1-5\]\)\$\/\.exec\(e\.code/m.test(html)

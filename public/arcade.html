@@ -1109,13 +1109,20 @@ var POLY_CAR = (() => {
   try { const n = +localStorage.getItem('pd_polycar'); return n >= 1 && n <= 5 ? n : 1; }
   catch (e) { return 1; }
 })();
-var POLY_NOMS = { 1: 'F1', 2: 'GT3', 3: 'Supra', 4: 'M3 GTR', 5: 'Evo' };
+/* LA TOUCHE 1 REND LE JEU D'ORIGINE — aucun mod : ni voiture, ni decor, ni retouche.
+ * C'est la question qu'on se pose des qu'un defaut apparait (« est-ce nous ? »), et
+ * sans elle il fallait aller effacer des fichiers sur le serveur pour y repondre. */
+var POLY_NOMS = { 1: 'jeu d\'origine', 2: 'Senna', 3: 'Formula 1', 4: 'M3 GTR', 5: 'Evo' };
 
 /** L'adresse de la page : le son, puis la voiture. Le serveur pose un cookie a partir
  *  de `v`, et ce sont les sous-requetes du jeu — le modele, le moteur — qui le suivent :
  *  le chargeur glTF construit ses adresses lui-meme, rien d'autre ne les atteint. */
 function polySrc() {
-  return '/poly/?' + (MUET ? '' : 'son=1&') + 'v=' + POLY_CAR;
+  // `v=0` cote serveur, c'est « sans aucun mod ». La touche 1 porte donc le jeu nu, et
+  // les voitures occupent 2 a 5 : un garage de cinq n'a de sens que si l'on peut
+  // comparer avec ce qu'il y avait avant.
+  const v = POLY_CAR === 1 ? 0 : POLY_CAR;
+  return '/poly/?' + (MUET ? '' : 'son=1&') + 'v=' + v;
 }
 
 /**

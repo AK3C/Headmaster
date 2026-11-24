@@ -16,6 +16,7 @@ et pas un arrondi. C'est ce qui s'accorde au reste du jeu — un modele fin a co
 blocs low-poly ne fait pas « plus joli », il fait piece rapportee.
 """
 import json
+import math
 import struct
 
 # Les quatre materiaux du `Body` d'origine. `Main` prend la couleur choisie par le
@@ -176,7 +177,7 @@ def pose(src, dst, pieces, roues=1.0):
         if m['name'] == 'Body':
             m['primitives'] = prims
     if roues != 1.0:
-        redimensionne_roues(j, buf, roues)
+        remplace_roues(j, buf, max(0.004, roues), 0.30 if roues else 0.02, ajoute)
     j['buffers'][0]['byteLength'] = len(buf)
 
     brut = json.dumps(j, separators=(',', ':')).encode('utf8')
@@ -187,6 +188,75 @@ def pose(src, dst, pieces, roues=1.0):
     out += struct.pack('<II', len(b), 0x004E4942) + b
     open(dst, 'wb').write(out)
     return sum(len(par_mat[m][0]) for m in ordre)
+
+
+def remplace_roues(j, buf, rayon=0.26, largeur=0.30, ajoute=None):
+    '''Remplace les roues DU JEU par les notres — on ne peut pas toucher aux siennes.
+
+    LE MODELE DU JEU EST COMPRESSE EN **DRACO** (`KHR_draco_mesh_compression`) : les
+    accessors de ses roues n'ont pas de `bufferView`, leur geometrie vit dans un flux
+    compresse qu'on ne sait pas decoder ici. Tout ce qu'on croyait leur faire — les
+    rapetisser, les descendre — ne faisait donc RIEN, en silence, et la voiture restait
+    perchee sur des pneus de 0,33 de rayon pour une caisse de 0,86 de haut.
+
+    On les redessine : un pneu (cylindre d'axe X, le jeu fait tourner la roue autour de
+    X) et une jante a chaque flanc. Les materiaux gardent leurs noms — `Tire` et `Rim`
+    sont repeints par le joueur dans le Garage, et c'est tres bien ainsi.
+
+    Le pneu est pose pour que son BAS reste a −0,33 du moyeu quel que soit le rayon :
+    le jeu place le centre de roue a hauteur fixe, un pneu plus petit centre dessus
+    flotterait au-dessus de la piste.
+    '''
+    mat_id = {m['name']: i for i, m in enumerate(j['materials'])}
+    cotes = 14
+    bas = -(0.331 - rayon)          # le contact au sol ne bouge pas
+    pneu_s, pneu_f = [], []
+    for i in range(cotes):
+        a = (i + 0.5) / cotes * 6.283185307
+        y, z = bas + rayon * math.sin(a), rayon * math.cos(a)
+        pneu_s += [(-largeur / 2, y, z), (largeur / 2, y, z)]
+    for i in range(cotes):
+        k2 = (i + 1) % cotes
+        pneu_f.append((i * 2, k2 * 2, k2 * 2 + 1, i * 2 + 1))
+    jante_s, jante_f = [], []
+    rj = rayon * 0.62
+    for cote in (-1, 1):
+        base = len(jante_s)
+        x = cote * (largeur / 2 + 0.004)
+        for i in range(cotes):
+            a = (i + 0.5) / cotes * 6.283185307
+            jante_s.append((x, bas + rj * math.sin(a), rj * math.cos(a)))
+        ordre = range(cotes) if cote > 0 else range(cotes - 1, -1, -1)
+        jante_f.append(tuple(base + i for i in ordre))
+
+    prims = []
+    for nom, (sommets, faces) in (('Tire', (pneu_s, pneu_f)), ('Rim', (jante_s, jante_f))):
+        pos, nor, idx = triangles(sommets, faces)
+        plat = [c for p in pos for c in p]
+        nplat = [c for n in nor for c in n]
+        vp = ajoute(struct.pack('<%df' % len(plat), *plat), 34962)
+        vn = ajoute(struct.pack('<%df' % len(nplat), *nplat), 34962)
+        vi = ajoute(struct.pack('<%dI' % len(idx), *idx), 34963)
+        j['accessors'].append({'bufferView': vp, 'componentType': 5126, 'count': len(pos),
+                               'type': 'VEC3',
+                               'min': [min(q[k] for q in pos) for k in range(3)],
+                               'max': [max(q[k] for q in pos) for k in range(3)]})
+        a_pos = len(j['accessors']) - 1
+        j['accessors'].append({'bufferView': vn, 'componentType': 5126,
+                               'count': len(nor), 'type': 'VEC3'})
+        a_nor = len(j['accessors']) - 1
+        j['accessors'].append({'bufferView': vi, 'componentType': 5125,
+                               'count': len(idx), 'type': 'SCALAR'})
+        prims.append({'attributes': {'POSITION': a_pos, 'NORMAL': a_nor},
+                      'indices': len(j['accessors']) - 1,
+                      'material': mat_id.get(nom, 0)})
+
+    n = 0
+    for m in j['meshes']:
+        if m['name'].startswith('Wheel'):
+            m['primitives'] = [dict(p) for p in prims]
+            n += 1
+    return n
 
 
 def redimensionne_roues(j, buf, k):
@@ -501,8 +571,11 @@ def importe_glb(src_jeu, src_modele, dst, dy=-0.34, couleurs=None, materiau_defa
     for m in jj['meshes']:
         if m['name'] == 'Body':
             m['primitives'] = prims
+    # `roues` est un RAYON en metres (0,26 par exemple), ou 0 pour les faire disparaitre.
+    # On REMPLACE au lieu de redimensionner : celles du jeu sont en Draco et ne se
+    # touchent pas (voir `remplace_roues`).
     if roues != 1.0:
-        redimensionne_roues(jj, buf, roues)
+        remplace_roues(jj, buf, max(0.004, roues), 0.30 if roues else 0.02, ajoute)
     jj['buffers'][0]['byteLength'] = len(buf)
     brut = json.dumps(jj, separators=(',', ':')).encode('utf8')
     brut += b' ' * ((4 - len(brut) % 4) % 4)
