@@ -312,6 +312,22 @@ def main():
             v.co.x *= kl
             v.co.z *= kl
         print('largeur ramenee a %.2f (x%.2f, hauteur suit)' % (large, kl))
+
+    # ET LA HAUTEUR A PART (`--haut=0.92`), parce que la largeur l'emmene avec elle :
+    # ramener une F1 a 1,75 de large l'a GRANDIE de 6 %, et une monoplace plus haute
+    # que large de moitie ne ressemble plus a une monoplace. On ecrase en Z (la hauteur
+    # de Blender) depuis le SOL, pour que les roues restent posees.
+    haut = 0.0
+    for o_opt in OPTS:
+        if o_opt.startswith('--haut='):
+            haut = float(o_opt.split('=', 1)[1])
+    if haut:
+        zs = [v.co.z for v in o.data.vertices]
+        bas = min(zs)
+        kh = haut / max(1e-6, max(zs) - bas)
+        for v in o.data.vertices:
+            v.co.z = bas + (v.co.z - bas) * kh
+        print('hauteur ramenee a %.2f (x%.2f)' % (haut, kh))
     o.name = 'Body'
     o.data.name = 'Body'
     o.data.update()

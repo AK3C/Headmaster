@@ -210,6 +210,13 @@ def redimensionne_roues(j, buf, k):
     enterre = 0.0
     if k == 0:
         k, enterre = 0.002, -4.0
+    else:
+        # UN PNEU PLUS PETIT DOIT RESTER AU SOL. Le jeu pose le centre de la roue a
+        # y = −0,01 et le rayon vaut 0,33 : rapetisser autour du moyeu souleve le bas
+        # du pneu d'autant. A 72 %, les quatre roues flottaient **neuf centimetres**
+        # au-dessus de la piste — la voiture avait l'air perchee, et c'est ce qu'on
+        # voyait sans savoir le nommer. On redescend le moyeu de ce qu'on a retire.
+        enterre = -(1 - k) * 0.33
     vus = set()
     for m in j['meshes']:
         if not m['name'].startswith(('Wheel', 'Suspension')):

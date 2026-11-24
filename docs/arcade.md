@@ -706,7 +706,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     (`redimensionne_roues(..., 0)`). Le meme outil les rapetisse a 72 % pour les autres
     voitures : elles sont enormes — rayon 0,33 pour une caisse de 0,72 de haut — et
     **seul le dessin bouge**, la physique etant en WebAssembly et ne lisant pas les
-    modeles.
+    modeles. **UN PNEU RAPETISSE DOIT REDESCENDRE** : le jeu pose le centre de la roue
+    a y = −0,01, donc reduire autour du moyeu souleve le bas du pneu d'autant — a 72 %,
+    les quatre roues flottaient **neuf centimetres** au-dessus de la piste et la voiture
+    avait l'air perchee sans qu'on sache le nommer (« les voitures sont trop hautes par
+    rapport aux roues »). On redescend le moyeu de ce qu'on a retire ;
+  - **LA LARGEUR EMMENE LA HAUTEUR AVEC ELLE**, d'ou `--haut=` en plus de `--larg=` :
+    ramener la F1 a 1,75 de large l'avait GRANDIE de 6 %, et une monoplace plus haute
+    que large de moitie ne ressemble plus a une monoplace. L'ecrasement se fait depuis
+    le SOL, pour que les roues restent posees.
 
   Et deux pieges d'outil, tous deux muets : l'exporteur glTF de Blender 3.6 **meurt**
   sur un materiau specular/glossiness (`ZeroDivisionError` dans `specular_calculation`,
