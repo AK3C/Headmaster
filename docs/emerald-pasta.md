@@ -102,9 +102,19 @@ node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
   fichier n'est pas un journal qu'on relit a la fin : c'est **la memoire du travail**. Au
   lancement, ce qui y est deja n'est jamais redemande — relancer la commande reprend ou
   elle s'etait arretee ;
-- **la fenetre pleine n'est pas une erreur, c'est une pause** : sur `usage limit` ou
-  `429`, le script dort dix minutes et reessaie le meme lot. Sortir en erreur ferait
-  perdre l'heure suivante, pas le travail deja fait ;
+- **LA FENETRE PLEINE N'EST PAS UNE ERREUR, C'EST UNE HEURE.** Le 24 novembre 2026, la
+  limite est tombee a 402 phrases (4 %) avec cette phrase-la : « *You've hit your session
+  limit · resets 9:40pm (UTC)* ». Le detecteur ne connaissait que « usage limit » : les
+  **306 lots suivants ont echoue d'affilee en deux minutes**, trois essais chacun, et le
+  service s'est termine en annoncant 9 165 echecs — alors qu'il n'y avait rien a corriger,
+  juste a attendre. Depuis, `attenteQuota` **lit l'heure du reset dans le message** et
+  dort jusque-la (plafond 6 h) ; a defaut d'heure, quinze minutes. Rien n'est marque en
+  echec pour cette raison ;
+- **il mange la MEME fenetre d'usage que les agents d'Antoine.** C'est le vrai cout de
+  cette passe, et il ne se voit pas dans un journal : pendant qu'elle tourne, il reste
+  moins de quota pour piloter. D'ou `PASTA_FRONTS=2` et `PASTA_PAUSE=3` (trois secondes
+  entre deux lots) plutot que cinq lots de front — et `systemctl stop pasta-traduit` rend
+  la fenetre immediatement, la reprise ne coutant que le lot en vol ;
 - une phrase **absente de la reponse** repart dans la file (trois essais), puis finit
   nommement dans `traduction-echecs.jsonl` : on sait toujours ce qui manque ;
 - **il tourne comme un SERVICE, pas comme un process de fond.** `setsid nohup … &` ne
@@ -137,7 +147,11 @@ la fenetre d'usage est deja entamee.
 
 Le modele est **Sonnet** (`PASTA_MODELE`) : pour traduire des dialogues de jeu, Opus ne
 rend pas une phrase meilleure et pese bien plus lourd sur la fenetre d'usage — ce qui, ici,
-se paie en heures d'attente pour Antoine.
+se paie en heures d'attente pour Antoine. **Haiku a ete essaye** pour alleger encore : la
+traduction tient la route, mais il **n'echappe pas les guillemets** dans son JSON
+(« *“Le MAGICIEN du QUIZ…”* » casse la ligne) et enrobe sa reponse d'un bloc de code. Une
+ligne illisible = une phrase a refaire : ce qu'on gagne en poids, on le reperd en lots
+rejoues.
 
 **Les noms d'objets, d'attaques et de lieux ne sont pas traduits** : ce n'est pas de
 l'italien a apprendre. Ils sont ranges a part (`courtes.jsonl`) et servent a autre chose —

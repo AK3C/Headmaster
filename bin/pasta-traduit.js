@@ -141,7 +141,25 @@ function lignes(txt) {
   return out;
 }
 
-const QUOTA = /usage limit|rate.?limit|too many requests|overloaded|529|429/i;
+/* CE QUI VEUT DIRE « REVIENS PLUS TARD ». Le 24 novembre 2026, la phrase exacte etait
+ * « You've hit your session limit · resets 9:40pm (UTC) » — et comme elle ne figurait pas
+ * ici, les 306 lots suivants ont echoue d'affilee en trois essais chacun, en deux minutes,
+ * la ou il fallait attendre. Une limite n'est pas une erreur : c'est une heure. */
+const QUOTA = /session limit|usage limit|hit your limit|rate.?limit|too many requests|overloaded|resets? (at )?\d|529|429/i;
+
+/** Jusqu'a quand dormir. Le message PORTE l'heure du reset (« resets 9:40pm (UTC) ») :
+ *  s'en servir evite de reessayer dans le vide pendant des heures, ou de dormir une heure
+ *  de trop apres que la fenetre a rouvert. */
+function attenteQuota(msg) {
+  const m = String(msg).match(/resets?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return 15 * 60 * 1000;
+  let h = +m[1] % 12; const min = +(m[2] || 0);
+  if (/pm/i.test(m[3] || '')) h += 12;
+  const d = new Date(); const cible = new Date(d);
+  cible.setUTCHours(h, min, 30, 0);
+  if (cible <= d) cible.setUTCDate(cible.getUTCDate() + 1);
+  return Math.min(cible - d + 60000, 6 * 3600 * 1000);
+}
 
 /** Traiter un lot, l'ecrire, et rendre ce qui manque. Une phrase sans traduction n'est
  *  pas perdue : elle repart dans la file. */
@@ -158,9 +176,11 @@ async function traiteLot(lot, essai = 1) {
       /* LA FENETRE D'USAGE EST PLEINE. On ne sort pas : on attend et on reprend. Un
        * travail d'une heure traverse forcement un creux, et tout ce qui precede est deja
        * sur le disque. */
-      etat.attente_quota++; direEtat();
-      console.error('fenetre pleine — pause de 10 min (' + new Date().toLocaleTimeString() + ')');
-      await sommeil(10 * 60 * 1000);
+      const ms = attenteQuota(e.message);
+      etat.attente_quota++; etat.reprise = new Date(Date.now() + ms).toISOString(); direEtat();
+      console.error(`fenetre pleine — reprise dans ${Math.round(ms / 60000)} min (${e.message.trim().slice(0, 80)})`);
+      await sommeil(ms);
+      etat.reprise = null;
       return traiteLot(lot, essai);
     }
     if (essai < 3) { await sommeil(4000 * essai); return traiteLot(lot, essai + 1); }
@@ -206,6 +226,10 @@ async function traiteLot(lot, essai = 1) {
     while (suivant < lots.length) {
       const n = suivant++;
       await traiteLot(lots[n]);
+      /* Le traducteur mange la MEME fenetre d'usage que les agents d'Antoine. Une pause
+       * entre les lots etale la depense au lieu de la prendre d'un bloc — c'est ce qui
+       * permet de piloter un agent pendant que la cartouche se traduit. */
+      if (+process.env.PASTA_PAUSE) await sommeil(+process.env.PASTA_PAUSE * 1000);
       /* Le rythme se mesure sur CE QU'ON A FAIT DEPUIS LE DEPART, pas depuis le debut du
        * corpus : relancer apres une coupure repart avec des milliers de lignes deja la. */
       const fait = faits.size, ecoule = (Date.now() - t0) / 1000;
