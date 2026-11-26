@@ -133,8 +133,12 @@
   #jJeu{position:fixed;inset:0;z-index:8;background:#05070b;display:none}
   #jJeu.on{display:block}
   #jJeuCadre{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  /* LA CROIX DU JEU EST A GAUCHE, celle du lanceur a droite : deux croix au meme
+     endroit ne diraient pas la meme chose selon la couche, et c'est le genre de
+     bouton qu'on tape sans regarder. A gauche aussi parce que les jeux posent leurs
+     propres commandes a droite (le son, la pause). */
   #jQuit{position:absolute;z-index:9;top:max(12px,env(safe-area-inset-top));
-    right:max(12px,env(safe-area-inset-right));width:44px;height:44px;border-radius:50%;
+    left:max(12px,env(safe-area-inset-left));width:44px;height:44px;border-radius:50%;
     background:rgba(10,16,28,.62);border:1px solid rgba(255,255,255,.22);color:#fff;
     font:700 18px/1 var(--mono);display:grid;place-items:center;cursor:pointer;
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -321,7 +325,7 @@ const ARCADE = [
 let JEU_OUVERT = '';
 
 function joue(j) {
-  JEU_OUVERT = j.id;
+  JEU_OUVERT = j.id;   // pose AVANT `padStop` : c'est lui que relit `padDoitTourner`
   const c = $('#jJeuCadre');
   c.src = j.url;
   $('#jJeu').classList.add('on');
@@ -496,13 +500,25 @@ function padSonde() {
   // desapprendre de cet ecran.
   if (front('b')) ferme();
   PAD_PREC = etat;
+  /* ON RELIT L'ETAT AVANT DE SE REARMER, et c'est tout le piege : le `A` ci-dessus
+     vient peut-etre d'ouvrir un jeu. `joue()` appelle bien `padStop()`, mais nous
+     sommes DANS la sonde — elle reprend la main juste apres et reposerait un
+     `requestAnimationFrame` par-dessus l'arret. Resultat : un jeu lance a la manette
+     laissait le lanceur lire la meme manette que lui, et le B du jeu le refermait.
+     Lance au DOIGT, le meme code s'arretait proprement : c'est ce qui rendait le
+     defaut intermittent. */
+  if (!padDoitTourner()) { PAD_BOUCLE = 0; return; }
   PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
 
+/** LA SEULE REGLE : le lanceur ne lit la manette que s'il y en a une ET qu'aucun jeu
+ *  n'est a l'ecran. Ecrite une fois, lue aux deux endroits qui decident (le depart et
+ *  le rearmement) — c'etait la meme condition en double, et l'une des deux manquait. */
+function padDoitTourner() { return !JEU_OUVERT && pads().length > 0; }
+
 function padDepart() {
   padEtat();
-  if (JEU_OUVERT) return;      // elle appartient au jeu tant qu'il est a l'ecran
-  if (!PAD_BOUCLE && pads().length) PAD_BOUCLE = requestAnimationFrame(padSonde);
+  if (!PAD_BOUCLE && padDoitTourner()) PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
 
 /** La manette passe au jeu : on cesse de la lire. `cancelAnimationFrame` et le drapeau

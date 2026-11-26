@@ -857,10 +857,23 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Trois choses que ce cadre doit faire, et qui ne se devinent pas : **prendre le
   clavier** (`focus` a l'ouverture ET a l'`onload` — un jeu est un document a part, une
   touche qui n'entre pas dans son cadre n'existe pas pour lui, c'est le piege de
-  `polyFocus` repose a l'identique) ; **arreter la sonde de manette** du lanceur
-  (`padStop`), qui lit la MEME manette — sans quoi le B presse en jouant refermerait le
-  jeu ; et **vider le cadre en sortant** (`about:blank`) au lieu de le cacher, une page
-  cachee continuant de tourner. La croix du jeu rend le lanceur, celle du lanceur rend
+  `polyFocus` repose a l'identique) ; **arreter la sonde de manette** du lanceur, qui
+  lit la MEME manette — sans quoi le B presse en jouant refermerait le jeu ; et **vider
+  le cadre en sortant** (`about:blank`) au lieu de le cacher, une page cachee continuant
+  de tourner.
+  **ET L'ARRET DE LA SONDE SE RELIT AVANT CHAQUE REARMEMENT**, pas seulement au depart
+  (`padDoitTourner`, corrige le 26 novembre). `joue()` appelle bien `padStop()`, mais
+  quand c'est le **A de la manette** qui a ouvert le jeu, on est DANS `padSonde` : elle
+  reprend la main juste apres le clic et reposait un `requestAnimationFrame`
+  par-dessus l'arret. Un jeu lance a la manette laissait donc le lanceur lire la meme
+  manette que lui — et le B du jeu le refermait. Lance au DOIGT le meme code s'arretait
+  proprement : c'est ce qui rendait le defaut intermittent, et introuvable en lisant
+  `joue()`. La condition est maintenant ECRITE UNE FOIS et lue aux deux endroits qui
+  decident.
+  **LA CROIX DU JEU EST EN HAUT A GAUCHE, celle du lanceur en haut a droite.** Deux
+  croix au meme endroit ne diraient pas la meme chose selon la couche, et c'est un
+  bouton qu'on tape sans regarder ; a gauche aussi parce que les jeux posent leurs
+  propres commandes a droite. La croix du jeu rend le lanceur, celle du lanceur rend
   l'univers d'avant : `ferme()` descend les couches dans l'ordre (modale, jeu,
   univers) ;
   **les apps de l'iPad** ne peuvent qu'etre LANCEES, jamais affichees — aucune API
