@@ -132,6 +132,27 @@ Mesure (harnais de `test/layout.js`, 60 agents dans une fenetre de 900x500) : av
 `scrollTop` pose a 300 retombait a 28 au premier rendu ; apres, il tient a 300 sur trois
 rendus et ne bouge qu'au changement d'agent (568, pour devoiler la carte visee).
 
+**ET IL SURVIT AU RECHARGEMENT DEPUIS LE 26 NOVEMBRE 2026.** Antoine : « si je scrolle
+dans la liste des agents a gauche puis que je reload, ca me ramene en haut ». Il tenait
+d'un rendu a l'autre, pas d'une PAGE a l'autre — et sur cette app on recharge souvent,
+c'est ce qui prend le code neuf. La position part donc dans `localStorage`
+(`pd_others_scroll`), comme le reste de la disposition.
+
+Deux choses qui ne se devinent pas :
+
+- **on ne peut pas la reposer une fois pour toutes au chargement.** A cet instant la
+  liste est vide ou courte (les agents arrivent par l'instantane, puis par le flux) et
+  le navigateur **borne** `scrollTop` a la hauteur du moment : poser 400 sur une boite
+  qui n'en fait que 80 rend 80, definitivement. On reessaie donc a chaque rendu tant que
+  la pose n'a rien donne (`OTHERS_REPRISE`), et on cesse des qu'elle prend. Mesure dans
+  un vrai navigateur, 40 agents (2568 px de contenu pour 618 visibles) : une reprise de
+  400 est reposee et consommee, une reprise absurde de 99999 est rabotee a 1950 par le
+  navigateur — et consommee aussi, puisqu'elle a pris ;
+- **on n'ecrit pas a chaque pixel** : un `scroll` part a chaque image pendant tout un
+  glissement de pouce. `othersNote` attend 250 ms d'immobilite, et elle est **declaree**
+  pour etre atteignable depuis le banc — un `scroll` ne s'envoie pas depuis un faux DOM
+  (controles 85a-85e de `test/ui.js`).
+
 ## Les fenetres flottantes (18 octobre 2026)
 
 Les quatre apps — agents (`#v2`), carnet (`#notes`), atelier (`#code`), Mistral
