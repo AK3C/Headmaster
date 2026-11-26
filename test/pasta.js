@@ -192,6 +192,20 @@ ok('le bouton enfonce gagne sur la largeur',
     page.code + (page.corps.includes('ecran.js') ? ' (charge ecran.js)' : ''),
     page.code === 200 && page.corps.includes('EJS_core') && page.corps.includes('/jeu/pasta/ecran.js'));
 
+  /* LES REGLAGES DE LA CONSOLE, et le piege qui ne se voit pas : `setFastForwardRatio`
+   * fixe le rapport mais n'accelere RIEN tant que `toggleFastForward(1)` n'a pas ete
+   * appele. Poser le rapport seul laisse le jeu a sa vitesse, et on cherche ailleurs. */
+  const pageTxt = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8');
+  ok('la vitesse passe par les DEUX appels du coeur',
+    /setFastForwardRatio/.test(pageTxt) && /toggleFastForward/.test(pageTxt) ? 'les deux' : 'un seul',
+    /g\.setFastForwardRatio\(v\)/.test(pageTxt) && /g\.toggleFastForward\(v > 1 \? 1 : 0\)/.test(pageTxt));
+  /* LES ETATS VONT AU SERVEUR, pas dans le navigateur : c'est une cartouche qu'on reprend
+   * sur un autre appareil, une sauvegarde rangee dans Safari ne suivrait pas. */
+  ok('les etats sont poses et repris sur le serveur',
+    (pageTxt.match(/\/api\/pasta\/save\?quoi=' \+ n/g) || []).length + ' appels',
+    /getState\(\)/.test(pageTxt) && /loadState\(new Uint8Array/.test(pageTxt)
+      && (pageTxt.match(/\/api\/pasta\/save\?quoi=' \+ n/g) || []).length >= 2);
+
   const ecran = await demande('/jeu/pasta/ecran.js');
   ok('ses regles d ecran aussi', ecran.code + ' ' + (ecran.tetes['content-type'] || ''),
     ecran.code === 200 && /javascript/.test(ecran.tetes['content-type'] || ''));

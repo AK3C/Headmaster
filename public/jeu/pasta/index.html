@@ -87,6 +87,24 @@
 
   #mot{position:absolute;inset:auto 0 0;padding:10px;text-align:center;font-size:13px;
     color:var(--encre2);pointer-events:none}
+
+  /* LES REGLAGES SONT DANS LA MOITIE DU JEU, et non dans celle de l'apprentissage : ils
+   * pilotent la console. Un panneau pose PAR-DESSUS le jeu, pas a cote — l'ecran est
+   * deja coupe en deux, une troisieme colonne ne tiendrait pas sur un telephone. */
+  #bReg{position:absolute;right:8px;top:8px;z-index:6;padding:6px 9px;background:#0e1620cc}
+  #reglages{position:absolute;right:8px;top:46px;z-index:7;display:none;
+    background:#0b1118f2;border:1px solid var(--trait);border-radius:12px;padding:10px 12px;
+    min-width:208px;box-shadow:0 10px 30px #000a}
+  body.reg #reglages{display:block}
+  #reglages h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.14em;color:var(--encre2);
+    font-weight:600;text-transform:uppercase}
+  #reglages .rang{display:flex;gap:6px;margin-bottom:10px}
+  #reglages .rang:last-child{margin-bottom:0}
+  #reglages button{flex:1;padding:8px 6px;font-size:13px}
+  #reglages button.vu{background:#1d3a2b;border-color:#2fae6a}
+  #reglages .sl{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+  #reglages .sl b{width:14px;font-size:12px;color:var(--encre2);font-weight:600}
+  #reglages .sl small{flex:1;font-size:10.5px;color:var(--encre2)}
 </style>
 </head>
 <body class="deux">
@@ -111,6 +129,13 @@
 
 <section id="jeu">
   <div id="ejs"></div>
+  <button id="bReg" title="réglages de la console">⚙</button>
+  <div id="reglages">
+    <h4>vitesse</h4>
+    <div class="rang" id="rVit"></div>
+    <h4>états</h4>
+    <div id="rEtats"></div>
+  </div>
   <button id="bApp" class="gros">Apprentissage plein écran</button>
   <div id="mot"></div>
 </section>
@@ -312,6 +337,119 @@ async function monteLaSave() {
 }
 
 /* =========================================================================
+ *  LES REGLAGES DE LA CONSOLE — vitesse et etats
+ *
+ * Trois gestes, et aucun n'existe dans le mobilier d'EmulatorJS : il est entierement
+ * coupe ici (`EJS_Buttons`), parce que sa barre mange l'ecran et ouvre des menus qui
+ * n'ont rien a voir avec l'italien. On refait donc les trois qui servent.
+ *
+ * LA VITESSE se regle en DEUX appels, et c'est le piege : `setFastForwardRatio` fixe le
+ * rapport, mais rien n'accelere tant que `toggleFastForward(1)` n'a pas ete appele —
+ * poser le rapport seul ne fait rien du tout, et on cherche ailleurs.
+ *
+ * LES ETATS vont AU SERVEUR, dans les trois emplacements de `emerald-pasta/saves/`
+ * (`/api/pasta/save?quoi=1|2|3`) : une sauvegarde rangee dans Safari ne suit pas
+ * l'appareil, et c'est justement une cartouche qu'on reprend ailleurs. `getState()` LANCE
+ * une exception quand le coeur n'est pas pret — d'ou le `try` : sans lui, un tap trop tot
+ * ne dit rien et laisse croire que le bouton est mort.
+ * ========================================================================= */
+const VITESSES = [1, 2, 4];
+let VITESSE = 1;
+
+function poseVitesse(v) {
+  const g = coeur();
+  VITESSE = v;
+  if (g) {
+    try {
+      g.setFastForwardRatio(v);
+      // `toggleFastForward` prend 1 ou 0, pas un booleen : le coeur lit un entier.
+      g.toggleFastForward(v > 1 ? 1 : 0);
+    } catch (e) { dis('vitesse refusée — ' + (e.message || e)); }
+  }
+  for (const b of $('#rVit').children) b.classList.toggle('vu', +b.dataset.v === v);
+}
+
+function rangVitesses() {
+  $('#rVit').innerHTML = '';
+  for (const v of VITESSES) {
+    const b = document.createElement('button');
+    b.textContent = '×' + v;
+    b.dataset.v = v;
+    b.onclick = () => poseVitesse(v);
+    $('#rVit').appendChild(b);
+  }
+  poseVitesse(VITESSE);
+}
+
+async function poseEtatJeu(n) {
+  const g = coeur();
+  if (!g) return dis('la console n’a pas encore démarré');
+  let octets = null;
+  try { octets = g.getState(); } catch (e) { return dis('état non pris — ' + (e.message || e)); }
+  if (!octets || !octets.length) return dis('état vide — la console n’est pas prête');
+  try {
+    const r = await fetch('/api/pasta/save?quoi=' + n, { method: 'POST', body: octets });
+    dis(r.ok ? 'état ' + n + ' posé (' + Math.round(octets.length / 1024) + ' ko)'
+             : 'état ' + n + ' refusé par le serveur');
+    majEtats();
+  } catch { dis('serveur injoignable — état non posé'); }
+}
+
+async function prendEtatJeu(n) {
+  const g = coeur();
+  if (!g) return dis('la console n’a pas encore démarré');
+  let rep;
+  try { rep = await fetch('/api/pasta/save?quoi=' + n); } catch { return dis('serveur injoignable'); }
+  if (rep.status === 404) return dis('l’emplacement ' + n + ' est vide');
+  if (!rep.ok) return dis('état ' + n + ' illisible');
+  try {
+    g.loadState(new Uint8Array(await rep.arrayBuffer()));
+    dis('état ' + n + ' chargé');
+  } catch (e) { dis('état non chargé — ' + (e.message || e)); }
+}
+
+/* Un emplacement vide le DIT avant qu'on tape dessus : « prend » sur du vide ne doit pas
+ * etre un bouton qui ne repond pas. */
+async function majEtats() {
+  for (const n of [1, 2, 3]) {
+    let la = false;
+    try { la = (await fetch('/api/pasta/save?quoi=' + n)).ok; } catch {}
+    const e = document.querySelector('#sl' + n);
+    if (e) e.textContent = la ? 'occupé' : 'vide';
+    const b = document.querySelector('#pr' + n);
+    if (b) b.disabled = !la;
+  }
+}
+
+function rangEtats() {
+  $('#rEtats').innerHTML = '';
+  for (const n of [1, 2, 3]) {
+    const d = document.createElement('div');
+    d.className = 'sl';
+    const b = document.createElement('b');
+    b.textContent = n;
+    const po = document.createElement('button');
+    po.textContent = 'pose';
+    po.onclick = () => poseEtatJeu(n);
+    const pr = document.createElement('button');
+    pr.textContent = 'prend';
+    pr.id = 'pr' + n;
+    pr.onclick = () => prendEtatJeu(n);
+    const s = document.createElement('small');
+    s.id = 'sl' + n;
+    s.textContent = '…';
+    d.append(b, po, pr, s);
+    $('#rEtats').appendChild(d);
+  }
+  majEtats();
+}
+
+$('#bReg').onclick = () => {
+  document.body.classList.toggle('reg');
+  if (document.body.classList.contains('reg')) majEtats();
+};
+
+/* =========================================================================
  *  LE COEUR
  *
  * `EJS_core = 'gba'` et non `'mgba'` : EmulatorJS 4.2.3 mappe `gba:["mgba"]` — `mgba`
@@ -328,6 +466,8 @@ function dis(t) { $('#mot').textContent = t || ''; }
 function demarre() {
   dis('');
   descendLaSave();
+  // La vitesse choisie AVANT le depart n'etait posee sur rien : le coeur n'existait pas.
+  poseVitesse(VITESSE);
   // La sauvegarde monte a intervalle regulier ET quand la page s'en va : un onglet
   // ferme sans `pagehide` ne previent pas, mais une minute de jeu perdue se rejoue.
   setInterval(monteLaSave, 60000);
@@ -338,6 +478,8 @@ function demarre() {
 async function lance() {
   poseEtat();
   poseBoutons();
+  rangVitesses();
+  rangEtats();
   const e = await poseCorpus();
   suivante();                      // de quoi lire tout de suite, sans attendre le coeur
   if (e && !e.rom) {

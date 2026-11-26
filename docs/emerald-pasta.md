@@ -257,6 +257,18 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   joueur » au milieu d'une phrase italienne n'apprend rien, donc elles sont retirees du
   texte dit. iOS demande en plus de relire `getVoices()` a `voiceschanged` : la liste est
   vide au chargement ;
+- **LES REGLAGES DE LA CONSOLE SONT REFAITS A LA MAIN** (⚙ dans la moitie du jeu, 26
+  novembre 2026) : vitesse ×1/×2/×4 et trois emplacements d'etat. Le mobilier
+  d'EmulatorJS est entierement coupe (`EJS_Buttons`) — sa barre mange l'ecran et ouvre
+  des menus qui n'ont rien a voir avec l'italien —, donc les trois gestes qui servent
+  sont reecrits. Deux choses a savoir : **la vitesse demande DEUX appels**
+  (`setFastForwardRatio(v)` fixe le rapport, mais rien n'accelere tant que
+  `toggleFastForward(1)` n'a pas ete appele — poser le rapport seul ne fait rien, et on
+  cherche ailleurs), et `getState()` **leve une exception** quand le coeur n'est pas
+  pret, d'ou le `try` : sans lui un tap trop tot ne dit rien et le bouton passe pour
+  mort. Les etats vont **au serveur** (`/api/pasta/save?quoi=1|2|3`), pas dans Safari :
+  c'est une cartouche qu'on reprend sur un autre appareil. Un emplacement vide le dit
+  avant qu'on tape dessus (`prend` desactive) ;
 - **L'INVARIANT** : la ROM italienne ne doit JAMAIS apparaitre dans `/api/roms`. Si elle y
   entre un jour, on la lancera depuis la liste des dumps — sans son ecran
   d'apprentissage, c'est-a-dire pour rien. C'est le dernier controle de `test/pasta.js`,
