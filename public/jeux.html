@@ -301,7 +301,12 @@ function lance(j) {
 const ARCADE = [
   { id: 'echecs', nom: 'Échecs', logo: '/logos/echecs.png', url: '/jeu/echecs/' },
   { id: 'poly', nom: 'PolyTrack', logo: '/logos/polytrack.png', url: '/poly/?son=1&v=0' },
-  { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta.png', url: '/jeu/pasta/' },
+  /* `art` : une ILLUSTRATION, pas un logo. Elle remplit sa tuile comme une icone
+     d'App Store (`cover`, plein cadre), la ou un trace blanc respire au centre
+     (`contain` a 56 %). Deux reglages differents parce que ce sont deux objets
+     differents — une illustration rognee par `contain` flotterait dans du vide, un
+     trace etire par `cover` serait coupe. */
+  { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta-art.png', art: true, url: '/jeu/pasta/' },
 ];
 
 /**
@@ -396,7 +401,9 @@ function initiales(nom) {
 function dessine() {
   const ici = $('#jIci'); ici.textContent = '';
   for (const j of ARCADE) {
-    ici.appendChild(tuile({ nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: true, onGo: () => joue(j) }));
+    ici.appendChild(tuile({
+      nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: !j.art, onGo: () => joue(j),
+    }));
   }
 
   const g = $('#jPad2'); g.textContent = '';

@@ -888,6 +888,16 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   **calculee** (Archimede, en python) — tracee a la main en bezier elle fait toujours un
   escargot. Dans la tuile, un logo ne se pose pas comme une icone d'App Store : `.ico
   .logo img` est en `contain` a 56 %, la ou une icone d'app est en `cover` plein cadre.
+  Une **illustration** fournie par Antoine (le Rayquaza d'Emerald, 26 novembre) prend
+  donc le second reglage, pas le premier — d'ou le drapeau `art` dans `ARCADE` : une
+  illustration rognee par `contain` flotterait dans du vide, un trace blanc etire par
+  `cover` serait coupe.
+  **ET UNE IMAGE PARTAGEE DEPUIS L'IPAD PEUT ARRIVER ENTIEREMENT NOIRE.** Deux des
+  trois icones envoyees ce jour-la ne portaient **aucun** pixel non noir (verifie :
+  extrema `(0,0)` sur les trois canaux, 0/90000 et 0/40000). La cause probable est un
+  trace **sombre sur fond transparent** aplati sur du noir en route — et il n'y a rien a
+  recuperer, l'information n'existe plus dans le fichier. Le reflexe a avoir avant de
+  chercher dans le code : ouvrir l'image et compter ses pixels.
   Quatre choses a ne pas defaire.
   **ON NE RECOIT PAS DE PARTAGE, ON RECOIT UN LIEN COLLE.** C'est la moitie de la
   methode Razer Cortex qu'iOS ne prete pas a une page : il n'y a pas de Web Share
