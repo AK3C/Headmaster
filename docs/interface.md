@@ -901,6 +901,15 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   transformation qui la ramene sur la tuile, et on la laisse revenir a `none`. Une
   seule etape au lieu de deux positions a tenir d'accord. La boite est mesuree APRES
   `.on` — avant, elle est en `display:none` et ne mesure rien.
+  **La fermeture est le meme chemin a l'envers** (26 novembre, dans la foulee) : la
+  fenetre retourne se poser sur sa tuile pendant que les tuiles reviennent en fondu.
+  Meme duree, meme `transformDepuis` — on n'echange que les deux images-cles, et la
+  tuile de depart est retenue a l'ouverture (`JEU_TUILE`). Trois precautions : le cadre
+  n'est vide qu'a la FIN (sinon on regarde une boite noire retrecir au lieu du jeu),
+  `enjeu` et `part` sont retires AU DEBUT (les tuiles doivent etre la, et revenir,
+  pendant que la fenetre part), et une fermeture en vol se souvient d'elle-meme
+  (`JEU_FERMETURE`) — sans quoi un second B dans la demi-seconde ne trouvait plus de jeu
+  ouvert et fermait l'univers entier.
   **Et la fonction est pure, a dessein** : les bancs navigateur tournent en
   `--force-prefers-reduced-motion` **et** sous `chrome-headless-shell`, ou
   `requestAnimationFrame` ne s'execute jamais — une animation ne progresse donc pas

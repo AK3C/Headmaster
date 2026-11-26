@@ -186,6 +186,15 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   `#ecMode1v1`, on lit la boite de `#ecPlateau`, on capture, on recadre. Trois lignes
   de CDP (`Page.enable` puis `Page.captureScreenshot`).
 
+- **`getAnimations()` SE VIDE SOUS `chrome-headless-shell`, ET CE N'EST PAS UN BUG.**
+  `rAF` n'y tourne jamais : une animation declenchee se termine donc a la premiere
+  mesure, et une animation **finie** sans `fill` disparait de `getAnimations()`. Mesurer
+  dans l'etape SUIVANTE de `bin/clic.js` (un aller-retour CDP plus loin) rend « aucune
+  animation » pour du code parfaitement bon — vu le 26 novembre sur la fermeture d'un
+  jeu. La parade : declencher ET relire **dans la meme expression**
+  (`(quitteJeu(), el.getAnimations())`). Et ne jamais conclure d'une capture qu'une
+  animation « ne joue pas » : elle n'y progresse d'aucun pixel, par construction.
+
 - **`PD_CLIC_FLAGS` AJOUTE DES DRAPEAUX AU NAVIGATEUR** de `bin/clic.js` (separes par
   des espaces). Pose le 22 novembre 2026 pour une raison qui reviendra : certaines
   choses ne se mesurent pas tant qu'une POLITIQUE du navigateur s'y oppose. Un
