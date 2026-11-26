@@ -200,6 +200,10 @@ const docListeners = {};
 const document = {
   // ce qu'on regarde : l'app choisit sa facon de prevenir selon cette valeur
   visibilityState: 'visible',
+  // `<body>` : un seul code y touche, le plein ecran de Gaming (`body.jeuxplein`), et
+  // sans ce noeud son effet n'etait pas mesurable — l'ecriture partait dans un
+  // `try/catch` et personne ne voyait rien.
+  body: new El('body'),
   // `dialog[open]` doit repondre null quand aucune modale n'est ouverte, sinon la
   // navigation clavier se croit toujours bloquee par une modale
   //
@@ -3331,9 +3335,15 @@ setTimeout(() => {
     ctx.JEUX_ON === true && /jeux\.html/.test(String((n('jeuxFrame') || {}).src || '')) ? 'OK' : 'KO');
   console.log('84b. ... et il range l app qui y etait : un seul univers a l ecran :',
     'carnet=' + (cache('notes') ? 'ferme' : 'affiche'), cache('notes') ? 'OK' : 'KO');
-  const l = String((n('jeux') || { style: {} }).style.width || '');
-  console.log('84c. sa place est celle des autres fenetres, etendue au max :',
-    'w=' + l, l === '1254px' ? 'OK' : 'KO');
+  // VRAIMENT PLEIN ECRAN : il n'a plus de place de fenetre du tout (pas d'entree dans
+  // `FENETRES`, donc `fenetrePose` sort des la premiere ligne), et la bande noire du
+  // haut s'efface tant qu'il est la — sinon « plein ecran » s'arrete sous l'encoche.
+  console.log('84c. plein ecran : aucune place de fenetre a poser :',
+    'FENETRES.jeux=' + (ctx.FENETRES && ctx.FENETRES.jeux),
+    'w=' + String((n('jeux') || { style: {} }).style.width || '(aucune)'),
+    (!ctx.FENETRES || ctx.FENETRES.jeux === undefined) ? 'OK' : 'KO');
+  console.log('84c2. ... et la bande noire du haut s efface :',
+    ctx.document.body._cls.has('jeuxplein') ? 'OK' : 'KO');
 
   // LA MANETTE. On y est deja : elle ne doit rien faire — sinon chaque appui de bouton
   // rejouerait l'ouverture, et le lanceur se rechargerait sous les doigts.
@@ -3370,5 +3380,22 @@ setTimeout(() => {
     'cartouche=' + ctx.ARC_CART, ctx.ARC_CART === 'poly' ? 'OK' : 'KO');
   console.log('84j. un message qui n est pas pour lui ne le concerne pas :',
     ctx.jeuxMessage({ pd: 'autre-chose' }) === false ? 'OK' : 'KO');
+
+  /* LA CROIX DEFAIT L'ENTREE. On ouvrait Gaming depuis le carnet et l'on retombait sur
+     les agents : `showJeux(false)` seul ne rend que ce qui reste. La sortie doit
+     ramener a l'univers RECOUVERT, et c'est l'entree qui le note. */
+  ctx.showJeux(false);
+  ctx.showNotes(true);                       // on est dans le carnet
+  ctx.ouvrirJeux();
+  console.log('84k. il retient l univers qu il recouvre :',
+    'depuis=' + ctx.JEUX_DEPUIS, ctx.JEUX_DEPUIS === 'notes' ? 'OK' : 'KO');
+  ctx.jeuxMessage({ pd: 'jeux-ferme' });     // la croix, ou B a la manette
+  console.log('84l. ... et sa croix y ramene, au lieu de rendre les agents :',
+    'jeux=' + (cache('jeux') ? 'ferme' : 'ouvert')
+    + ' carnet=' + (cache('notes') ? 'ferme' : 'affiche'),
+    cache('jeux') && !cache('notes') ? 'OK' : 'KO');
+  console.log('84m. ... et la bande noire du haut revient :',
+    !ctx.document.body._cls.has('jeuxplein') ? 'OK' : 'KO');
+  ctx.showNotes(false);
   ctx.showJeux(false);
 }, 10400);
