@@ -7996,6 +7996,14 @@ async function handle(req, res, url) {
     return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'agenda.html'),
       'text/html; charset=utf-8');
   }
+  // LES LOGOS DES JEUX D'ICI — des PNG blancs sur fond transparent, dessines pour
+  // cet ecran (voir `public/logos/`). Servis avant le controle du token comme les
+  // autres images : ce sont des `<img>` dans un cadre, qui n'a pas de jeton sous la
+  // main. L'expression interdit tout chemin — ni `/`, ni `..`.
+  if (req.method === 'GET' && /^\/logos\/[a-z0-9-]+\.png$/.test(p)) {
+    return envoieStatique(req, res,
+      path.join(SKILL_DIR, 'public', 'logos', p.slice('/logos/'.length)), 'image/png');
+  }
   // L'univers GAMING — le lanceur. Meme regime que les autres univers charges en
   // iframe : servi avant le controle du token, il ne fait que dessiner. Ce qu'il
   // range passe par /api/jeux, qui reste protegee.
