@@ -318,8 +318,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 8);   // 2 cartouches + Final + Crawler + Echecs
-                                           // + PokeSurvivor + PolyTrack + Local ports
+    el('rliste').children.length === 9);   // 2 cartouches + Final + Crawler + Echecs
+                                           // + Emerald Pasta + PokeSurvivor + PolyTrack
+                                           // + Local ports
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -348,10 +349,24 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * PolyTrack, lui, ne refusait le cadre que par des en-tetes et une verification de
    * hostname, et il est relaye (`/poly/`) : sa carte ouvre un CADRE comme les jeux
    * d'ici. Ce controle garde la place des deux et cette difference. */
+  /* EMERALD PASTA JUSTE APRES LES ECHECS, ET AVANT LES JEUX D'AILLEURS (26 novembre
+   * 2026). La place dit quelque chose : tout est servi d'ici, ROM comprise, et on l'ouvre
+   * pour autre chose que jouer — dix minutes d'italien valent une partie. Elle y figure en
+   * permanence, comme les echecs : on ne cherche pas un nom dans un champ pour reviser. */
+  ok('... Emerald Pasta juste apres, servie d ici',
+    (el('rliste').children[5] || {}).id, (el('rliste').children[5] || {}).id === 'romPasta');
+  /* SA ROM N'EST PAS UN DUMP DU RAYON et ne doit pas s'y trouver : lancee depuis la liste
+   * des cartouches, elle tournerait sans son ecran d'apprentissage. Le banc de la
+   * cartouche (`test/pasta.js`) garde l'autre bout — `/api/roms` ne la cite pas. */
+  ok('... et sa cartouche s ouvre sur sa page, cadre vide a la fermeture',
+    /\$\('#pastaCadre'\)\.src = '\/jeu\/pasta\/';/.test(html) ? 'ok' : 'autre chose',
+    /\$\('#pastaCadre'\)\.src = '\/jeu\/pasta\/';/.test(html)
+      && /\$\('#pastaCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#pastaFerme'\)\.onclick = pastaFerme;/.test(html));
   ok('... PokeSurvivor puis PolyTrack ferment les jeux',
-    [(el('rliste').children[5] || {}).id, (el('rliste').children[6] || {}).id].join(' + '),
-    (el('rliste').children[5] || {}).id === 'romPsv'
-      && (el('rliste').children[6] || {}).id === 'romPoly');
+    [(el('rliste').children[6] || {}).id, (el('rliste').children[7] || {}).id].join(' + '),
+    (el('rliste').children[6] || {}).id === 'romPsv'
+      && (el('rliste').children[7] || {}).id === 'romPoly');
   ok('... PokeSurvivor en onglet, PolyTrack dans un cadre',
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
