@@ -2039,6 +2039,16 @@
     <iframe id="agendaFrame" title="agenda semaine"></iframe>
     <i class="grip" data-app="agenda" title="redimensionner"></i>
   </section>
+  <!-- GAMING — le lanceur. Une fenetre comme les autres (elle garde sa place dans
+       `pd_fen_jeux`, se deplace par sa barre et se retaille par sa poignee) : c'est
+       demande, « comme les autres fenetres apps, mais etendue au max », et c'est
+       exactement ce que rend `fenDefaut` — 98 % de l'ecran, les quatre coins ronds
+       visibles sur le fond d'ecran. Rien de special a poser pour ca. -->
+  <section id="jeux" class="fenetre" hidden>
+    <header class="titre" data-app="jeux"><em>GAMING</em></header>
+    <iframe id="jeuxFrame" title="lanceur de jeux"></iframe>
+    <i class="grip" data-app="jeux" title="redimensionner"></i>
+  </section>
   <section id="home" hidden><iframe id="homeFrame" title="accueil"></iframe></section>
   <section id="mistral" class="fenetre" hidden>
     <header class="titre" data-app="mistral"><em>MISTRAL</em></header>
@@ -8705,7 +8715,7 @@ function majUniv() {
   const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
   const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON
-    || !!AGENDA_ON || !!HOME_ON;
+    || !!AGENDA_ON || !!JEUX_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
   // ON REVIENT SUR LES AGENTS : sa fenetre reprend sa place, comme les autres quand on
   // arrive dessus. `#v2` n'a pas de porte a lui — on y revient en FERMANT les autres —
@@ -8739,6 +8749,7 @@ function showNotes(on) {
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && JEUX_ON) showJeux(false);
   // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
   if (on) montreFond();
   // LA FENETRE REPREND SA PLACE AU MOMENT OU ON ARRIVE DESSUS (`fenetreMontre`) :
@@ -8831,6 +8842,7 @@ function showHome(on) {
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && JEUX_ON) showJeux(false);
   if (on) fermeNotes();
   // L'arcade reste ouverte : c'est le geste de l'arc (arcOuvre/arcFerme dans
   // apps.js) qui la passe sous l'iframe le temps de la roulette.
@@ -9279,7 +9291,8 @@ function showCode(on) {
       if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
     }
   }
-  if (on && AGENDA_ON) showAgenda(false);   // un seul univers a l'ecran
+  if (on && AGENDA_ON) showAgenda(false);
+  if (on && JEUX_ON) showJeux(false);   // un seul univers a l'ecran
   // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
   // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
   // vignette, roulette, chiffre du bandeau y arrivent tous.
@@ -9324,7 +9337,8 @@ function showMistral(on) {
   if (!box) return;
   box.hidden = !on;
   MISTRAL_ON = !!on;
-  if (on && AGENDA_ON) showAgenda(false);   // un seul univers a l'ecran
+  if (on && AGENDA_ON) showAgenda(false);
+  if (on && JEUX_ON) showJeux(false);   // un seul univers a l'ecran
   if (on) montreFond();   // le fond reste visible sur les bords de la fenetre 98%
   if (on) fenetreMontre('mistral');   // sa place, et son cadre remis en page
   // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
@@ -9708,7 +9722,7 @@ function fenetreMontre(app) {
 /** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
 function fenetreRepose() {
   fenHautPose();   // l'encoche n'a pas la meme hauteur dans les deux sens
-  for (const app of ['notes', 'code', 'mistral', 'agenda', 'v2']) fenetrePose(app);
+  for (const app of ['notes', 'code', 'mistral', 'agenda', 'jeux', 'v2']) fenetrePose(app);
 }
 /**
  * Rend une app fenetre flottante : drag sur `.titre`, resize sur `.grip`. Appelee au
@@ -9837,9 +9851,10 @@ function majLisere() {
     else if (visible('code')) actif = 'code';
     else if (visible('mistral')) actif = 'mistral';
     else if (visible('agenda')) actif = 'agenda';
+    else if (visible('jeux')) actif = 'jeux';
     else if (!HOME_ON) actif = 'v2';
   }
-  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda']) {
+  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda', 'jeux']) {
     const e = $('#' + id);
     if (e && e.classList) e.classList.toggle('sel', id === actif);
   }
@@ -9922,6 +9937,9 @@ function arcOuvrePage() {
 function arcDisEtat() {
   arcDisSon(); arcDisPli();
   if (ARC_PAGE) { ARC_PAGE = false; arcDitPage(); }
+  // ... et la cartouche demandee depuis le lanceur, pour la meme raison : la console
+  // etait fermee au moment du tap, sa page n'existait pas encore.
+  if (ARC_CART) { const c = ARC_CART; ARC_CART = ''; arcDitCartouche(c); }
 }
 
 /** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
@@ -10658,6 +10676,156 @@ function toggleAgenda() {
 window.ouvrirCal = ouvrirCal;
 window.fermerCal = fermerCal;
 window.showAgenda = showAgenda;
+
+/* ====================================================================== GAMING
+ *
+ * LE LANCEUR — UNE FENETRE COMME LES AUTRES (26 novembre 2026).
+ *
+ * `public/jeux.html` ne contient aucun jeu : c'est une grille de tuiles, et chacune
+ * mene ailleurs. Les cartouches d'ici (echecs, PolyTrack) passent par la CONSOLE —
+ * leur coeur y vit deja, on ne le duplique pas — et les apps de l'iPad sont LANCEES
+ * par iOS, la seule chose qu'une page ait le droit de leur demander.
+ *
+ * Trois choses a ne pas defaire.
+ *
+ * SA TAILLE N'EST PAS UNE EXCEPTION. « Comme les autres fenetres apps, mais etendue au
+ * max » : c'est exactement ce que rend `fenDefaut` (98 % de l'ecran, 1 % de marge de
+ * chaque cote), donc il n'y a rien a poser. On voit les quatre coins ronds sur le fond
+ * d'ecran, et elle se deplace et se retaille comme les autres.
+ *
+ * C'EST LA PAGE MERE QUI POSE L'ADRESSE, PAS LE CADRE. Un `shortcuts://` ouvre une
+ * demande systeme, et un iframe est le mauvais endroit pour la demander — Safari la
+ * refuse selon le contexte. Le cadre envoie donc `jeux-lance` et c'est ici qu'on
+ * navigue. Rien n'est perdu : un schema inconnu d'iOS ne fait RIEN du tout, la page
+ * reste ou elle est.
+ *
+ * UNE MANETTE QUI SE REVEILLE AMENE ICI — SAUF SI LA CONSOLE EST OUVERTE. Le
+ * navigateur ne voit une manette qu'au PREMIER APPUI sur un de ses boutons (regle de
+ * confidentialite : avant ca, `getGamepads()` ne rend que des trous), et cet appui est
+ * justement le bon signal : on vient de prendre la manette en main. Mais si la console
+ * est a l'ecran et deplie, la manette appartient au JEU qui tourne dedans — l'y
+ * arracher pour afficher un lanceur serait exactement le contraire du geste.
+ */
+var JEUX_ON = false;         // le lanceur est-il a l'ecran ?
+var JEUX_CHARGE = false;     // son cadre porte-t-il deja la page ?
+// `var` et non `let` : un `let` n'est pas atteignable depuis le banc (meme raison que
+// `ARC_PAGE` et `ARC_GARDE`), et ces trois etats sont ce que `test/ui.js` mesure.
+
+function versJeux(o) {
+  const f = $('#jeuxFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(o, '*'); } catch (e) {}
+}
+
+function showJeux(on) {
+  const box = $('#jeux');
+  if (!box) return;
+  if (on && !JEUX_CHARGE) {
+    const f = $('#jeuxFrame');
+    // `?v=` comme les autres cadres : l'app est servie sans cache, mais un iframe garde
+    // volontiers sa page en memoire — et ses `fetch` appelleraient alors des routes
+    // qui n'existent plus.
+    if (f) f.src = '/jeux.html?v=' + PD_V;
+    JEUX_CHARGE = true;
+  }
+  JEUX_ON = !!on;
+  box.hidden = !on;
+  // INERTE quand elle est fermee. Meme piege que l'agenda, l'atelier et le fond
+  // d'ecran : un cadre affiche est focusable, et il reprend le curseur APRES coup —
+  // `hidden` ne suffit pas, le focus arrive plus tard.
+  const cadre = $('#jeuxFrame');
+  if (cadre) {
+    try { cadre.inert = !on; } catch {}
+    if (cadre.setAttribute && cadre.removeAttribute) {
+      if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
+    }
+  }
+  // UN SEUL UNIVERS A L'ECRAN — comme le carnet, l'atelier, Mistral et l'agenda.
+  if (on) {
+    fermeNotes();
+    if (CODE_ON) showCode(false);
+    if (MISTRAL_ON) showMistral(false);
+    if (AGENDA_ON) showAgenda(false);
+    if (HOME_ON) showHome(false);
+    montreFond();              // le fond reste visible sur les bords de la fenetre
+    fenetreMontre('jeux');     // sa place, et son cadre remis en page
+  }
+  appDevant();
+  majUniv();
+  renderWs();
+}
+
+/** Ouvrir le lanceur. Deja charge, on lui redemande sa liste : une app ajoutee depuis
+ *  un autre appareil doit etre la, et le cadre ne nait qu'une fois par session. */
+function ouvrirJeux() {
+  const deja = JEUX_CHARGE;
+  showJeux(true);
+  if (deja) versJeux({ pd: 'jeux-recharge' });
+}
+function fermerJeux() { showJeux(false); }
+
+/**
+ * LA MANETTE AMENE ICI. Declaree, donc verifiable au banc : un
+ * `window.addEventListener('gamepadconnected')` ne s'appelle pas depuis un faux DOM.
+ * Elle rend ce qu'elle a fait, pour la meme raison.
+ */
+function jeuxManette() {
+  if (JEUX_ON) return false;                              // on y est deja
+  // LA CONSOLE OUVERTE GARDE LA MANETTE : un jeu tourne dedans, c'est a lui qu'on
+  // vient d'appuyer. Repliee, elle ne joue pas (voir `arcDisPli`) — on peut venir.
+  if (typeof ARCADE_ON !== 'undefined' && ARCADE_ON && !ARCADE_MIN) return false;
+  ouvrirJeux();
+  return true;
+}
+window.addEventListener('gamepadconnected', () => { jeuxManette(); });
+
+// Expose pour l'arc de bascule (`apps.js`) : choisir « Gaming » dans la roulette ouvre
+// cette fenetre, depuis n'importe quel univers — y compris depuis un autre cadre.
+window.ouvrirJeux = ouvrirJeux;
+window.fermerJeux = fermerJeux;
+window.showJeux = showJeux;
+
+/**
+ * UNE CARTOUCHE DEMANDEE DEPUIS LE LANCEUR. Meme forme que `arcOuvrePage` (RUN sur un
+ * `.html` dans l'atelier), et pour la meme raison : la console est le plus souvent
+ * FERMEE au moment du tap, `arcMontre(true)` ne fait que poser la `src`, et la page
+ * n'existe pas encore a cet instant — la consigne attend donc le `onload` du cadre.
+ *
+ * Repliee, on la deplie : on vient de demander a VOIR un jeu.
+ */
+var ARC_CART = '';            // une cartouche attend que le cadre naisse
+
+function arcDitCartouche(id) {
+  const f = $('#arcadeFrame');
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ pd: 'cartouche', id: String(id || '') }, '*'); } catch (e) {}
+}
+
+function arcOuvreCartouche(id) {
+  const deja = ARCADE_CHARGEE;
+  arcMontre(true);
+  if (ARCADE_MIN) arcReplie(false);
+  if (deja) return arcDitCartouche(id);
+  ARC_CART = String(id || '');
+}
+
+/** Ce que le lanceur demande : ouvrir une app de l'iPad, ou une cartouche d'ici. */
+function jeuxMessage(d) {
+  if (!d) return false;
+  if (d.pd === 'jeux-lance' && d.url) {
+    // PAS de `window.open` : iOS le traite en popup et le bloque hors geste direct.
+    // Une affectation de `location` sur un schema inconnu ne fait rien — la page reste.
+    try { window.location.href = String(d.url); } catch (e) {}
+    return true;
+  }
+  if (d.pd === 'jeux-cartouche') {
+    arcOuvreCartouche(d.id === 'poly' ? 'poly' : 'echecs');
+    return true;
+  }
+  return false;
+}
+window.addEventListener('message', (ev) => { jeuxMessage(ev && ev.data); });
+
 // L'arc vit dans CHAQUE document : c'est lui qui dit « on a choisi une app », meme
 // quand la bascule ne change pas d'univers (on revisait celui qu'on regarde deja).
 window.appDevant = appDevant;
@@ -11029,7 +11197,7 @@ window.addEventListener('load', async () => {
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
-  rendFenetre('agenda'); rendFenetre('v2');
+  rendFenetre('agenda'); rendFenetre('jeux'); rendFenetre('v2');
   majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,

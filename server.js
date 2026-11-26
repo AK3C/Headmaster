@@ -3137,6 +3137,163 @@ function broadcast(type, payload) {
  * Le reste — cache de fichiers, pages purgeables, libre — est de la place disponible.
  * `sysctl vm.swapusage` donne le swap, le seul chiffre qui dise vraiment « ca serre ».
  */
+/* ====================================================================== GAMING
+ *
+ * L'UNIVERS GAMING — UN LANCEUR, PAS UN JEU (26 novembre 2026).
+ *
+ * Deux familles de tuiles, et elles n'ont rien a voir entre elles :
+ *   - ce qui tourne ICI : les cartouches de l'arcade (les echecs, PolyTrack). Un tap
+ *     montre la console et lui demande la cartouche — on ne duplique pas le jeu, son
+ *     coeur et ses sauvegardes vivent dans `arcade.html` ;
+ *   - ce qui tourne SUR L'IPAD : les apps natives (Art of Rally et compagnie).
+ *
+ * POURQUOI LE SERVEUR S'EN MELE. La methode Razer Cortex ne nous prete que la moitie
+ * de son geste : une app NATIVE peut declarer une extension de partage et recevoir un
+ * lien App Store, une app WEB ne peut pas — iOS n'implemente pas Web Share Target, ni
+ * dans Safari ni pour une page posee sur l'ecran d'accueil. On copie donc l'autre
+ * moitie : Antoine COLLE le lien (Partager l'app -> Copier), et c'est le serveur qui
+ * en tire le nom, l'editeur, l'identifiant de paquet et l'icone. Rien a taper.
+ *
+ * ET POURQUOI UN RACCOURCI PLUTOT QU'UN SCHEMA. Lancer une app depuis une autre n'a
+ * qu'une porte sur iOS : le SCHEMA D'URL de l'app visee (`artofrally://`). Aucune API
+ * ne lance par identifiant de paquet, aucune ne liste ce qui est installe — c'est
+ * exactement pourquoi le catalogue de Razer est « cure » a la main : c'est leur base de
+ * schemas. La plupart des jeux n'en publient aucun (Art of Rally, `com.noodlecake.
+ * artofrally`, n'en a pas de documente), donc le defaut est un RACCOURCI Shortcuts :
+ * l'action « Ouvrir l'app » y marche pour n'importe quelle app installee, sans rien
+ * savoir d'elle, et `shortcuts://run-shortcut?name=...` l'appelle depuis la page. Le
+ * champ `scheme` reste la pour le jour ou l'on en connait un : il passe devant.
+ *
+ * Un piege a ne pas reinstaller : PAS de `x-success` sur l'appel du raccourci. Il part
+ * quand le raccourci a FINI — c'est-a-dire une demi-seconde apres l'ouverture du jeu —
+ * et nous ramenerait dans Headmaster par-dessus l'app qu'on vient de lancer. Le retour
+ * est deja assure, et par iOS lui-meme : la pastille « < Headmaster » en haut a gauche,
+ * posee des que c'est nous qui avons lance (d'ou le `name` du manifeste, qui est le
+ * texte de cette pastille).
+ */
+const JEUX_FIC = path.join(STATE_DIR, 'jeux.json');
+const JEUX_ICO = path.join(STATE_DIR, 'jeux');     // les icones rapatriees, une par app
+
+/** La liste rangee. Un fichier illisible rend une liste vide : on ne perd pas l'app
+ *  entiere pour un JSON tronque par une coupure. */
+function jeuxLis() {
+  try {
+    const d = JSON.parse(fs.readFileSync(JEUX_FIC, 'utf8'));
+    return Array.isArray(d && d.jeux) ? d.jeux : [];
+  } catch { return []; }
+}
+
+function jeuxEcris(jeux) {
+  try {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
+    fs.writeFileSync(JEUX_FIC, JSON.stringify({ jeux }, null, 2));
+  } catch {}
+}
+
+/**
+ * L'identifiant App Store d'un lien colle. Trois formes acceptees, parce qu'on colle
+ * ce qu'iOS a mis dans le presse-papier et qu'il n'est pas d'humeur constante :
+ * `https://apps.apple.com/fr/app/art-of-rally/id6459581344`, l'`id6459581344` nu, ou
+ * le nombre seul.
+ */
+function jeuxId(lien) {
+  const s = String(lien || '');
+  const m = s.match(/id(\d{5,12})/) || s.match(/\b(\d{7,12})\b/);
+  return m ? m[1] : '';
+}
+
+/**
+ * LES OCTETS D'UNE ADRESSE — pour l'icone, et elle seule. `linkGet` rend du TEXTE
+ * (il jette le corps de tout ce qui n'est pas html/xml/text), donc il ne sait pas
+ * rapatrier un PNG. On la garde courte : 2 Mo, trois redirections, 9 s.
+ *
+ * Et on rapatrie plutot que de pointer `mzstatic.com` depuis la page : l'app sert sous
+ * notre origine, hors ligne comprise, et l'iPad n'a pas a joindre le CDN d'Apple pour
+ * que le lanceur s'affiche.
+ */
+function jeuxOctets(cible, depth) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(cible); } catch { return resolve(null); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return resolve(null);
+    const mod = u.protocol === 'https:' ? https : http;
+    const r = mod.request(u, { method: 'GET', headers: { 'user-agent': LINK_UA }, timeout: 9000 }, (res) => {
+      const code = res.statusCode || 0;
+      const loc = res.headers.location;
+      if (code >= 300 && code < 400 && loc && (depth || 0) < 3) {
+        res.resume();
+        let next = '';
+        try { next = new URL(loc, u).toString(); } catch {}
+        return resolve(next ? jeuxOctets(next, (depth || 0) + 1) : null);
+      }
+      if (code !== 200) { res.resume(); return resolve(null); }
+      const bouts = [];
+      let n = 0;
+      res.on('data', (c) => { n += c.length; if (n < 2 * 1024 * 1024) bouts.push(c); else res.destroy(); });
+      res.on('end', () => resolve(Buffer.concat(bouts)));
+      res.on('error', () => resolve(null));
+    });
+    r.on('timeout', () => { r.destroy(); resolve(null); });
+    r.on('error', () => resolve(null));
+    r.end();
+  });
+}
+
+/**
+ * LE LIEN COLLE DEVIENT UNE TUILE. L'API de recherche d'Apple (`/lookup`) rend tout ce
+ * qu'il faut sans compte ni cle : nom, editeur, identifiant de paquet, icone 512.
+ *
+ * Le `country` compte : une app absente du magasin francais rend un resultat VIDE avec
+ * un 200 bien poli, et l'on croirait le lien faux. On retombe donc sur `us`.
+ */
+async function jeuxAjoute(lien) {
+  const id = jeuxId(lien);
+  if (!id) return { error: 'lien App Store illisible — colle l adresse ou l identifiant' };
+  let fiche = null;
+  for (const pays of ['fr', 'us']) {
+    const r = await linkGet(`https://itunes.apple.com/lookup?id=${id}&country=${pays}`, 0);
+    if (r && r.error) continue;
+    try {
+      const d = JSON.parse(String((r && r.body) || '{}'));
+      if (d && Array.isArray(d.results) && d.results[0]) { fiche = d.results[0]; break; }
+    } catch {}
+  }
+  if (!fiche) return { error: 'cette app est introuvable sur l App Store' };
+
+  const jeux = jeuxLis();
+  const vieux = jeux.find((j) => j.id === id) || null;
+  const jeu = {
+    id,
+    nom: String(fiche.trackName || 'sans nom'),
+    editeur: String(fiche.sellerName || ''),
+    paquet: String(fiche.bundleId || ''),
+    lien: String(fiche.trackViewUrl || `https://apps.apple.com/app/id${id}`),
+    // Ce qu'on ne devine pas : le schema (aucune base publique ne les recense) et le
+    // nom du raccourci. Un ajout les laisse vides — le raccourci prend par defaut le
+    // nom de l'app, qui est aussi celui qu'on donne au raccourci dans 9 cas sur 10.
+    scheme: vieux ? (vieux.scheme || '') : '',
+    raccourci: vieux ? (vieux.raccourci || '') : '',
+    ajoute: vieux ? vieux.ajoute : Date.now(),
+  };
+
+  const art = fiche.artworkUrl512 || fiche.artworkUrl100 || fiche.artworkUrl60 || '';
+  if (art) {
+    const png = await jeuxOctets(art, 0);
+    if (png && png.length > 500) {
+      try {
+        fs.mkdirSync(JEUX_ICO, { recursive: true });
+        fs.writeFileSync(path.join(JEUX_ICO, `${id}.png`), png);
+        jeu.icone = true;
+      } catch {}
+    }
+  }
+
+  const reste = jeux.filter((j) => j.id !== id);
+  reste.push(jeu);
+  jeuxEcris(reste);
+  return { jeu };
+}
+
 function ramStats() {
   const total = os.totalmem();
   const out = { total, used: 0, app: 0, wired: 0, comp: 0, cache: 0, swap: 0, swapTotal: 0 };
@@ -7674,6 +7831,21 @@ async function handle(req, res, url) {
     return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'agenda.html'),
       'text/html; charset=utf-8');
   }
+  // L'univers GAMING — le lanceur. Meme regime que les autres univers charges en
+  // iframe : servi avant le controle du token, il ne fait que dessiner. Ce qu'il
+  // range passe par /api/jeux, qui reste protegee.
+  if (req.method === 'GET' && p === '/jeux.html') {
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'jeux.html'),
+      'text/html; charset=utf-8');
+  }
+  // L'icone d'une app, rapatriee de l'App Store a l'ajout. Servie comme les autres
+  // images, AVANT le controle du token : c'est un `<img>` dans un cadre, il n'a pas
+  // de jeton sous la main. Elle ne dit rien de plus que ce qui est public sur l'App
+  // Store, et une icone absente rend 404 — la tuile retombe sur ses initiales.
+  if (req.method === 'GET' && /^\/api\/jeux\/icone\/\d{1,12}\.png$/.test(p)) {
+    const id = p.replace(/\D/g, '');
+    return envoieStatique(req, res, path.join(JEUX_ICO, `${id}.png`), 'image/png');
+  }
   // L'univers HOME — l'accueil, juste le fond d'ecran en plein ecran. Meme regime
   // que les autres univers charges en iframe : servi avant le controle du token.
   if (req.method === 'GET' && p === '/home.html') {
@@ -8809,6 +8981,41 @@ async function handle(req, res, url) {
   }
 
   // La memoire du Mac, telle que la lit le Moniteur d'activite (touche `y`).
+  // ------------------------------------------------------------- GAMING --
+  // Le lanceur : la liste des apps de l'iPad qu'Antoine y a rangees. Voir le bloc
+  // GAMING plus haut pour le pourquoi du lien colle et du raccourci.
+  if (req.method === 'GET' && p === '/api/jeux') {
+    return send(res, 200, { jeux: jeuxLis() });
+  }
+  if (req.method === 'POST' && p === '/api/jeux') {
+    const body = await readBody(req);
+    // SUPPRIMER. L'icone part avec : sans elle, un reajout du meme jeu reprendrait
+    // une image rapatriee il y a six mois.
+    if (body && body.supprime) {
+      const id = String(body.id || '');
+      const reste = jeuxLis().filter((j) => j.id !== id);
+      jeuxEcris(reste);
+      try { fs.unlinkSync(path.join(JEUX_ICO, `${id}.png`)); } catch {}
+      return send(res, 200, { jeux: reste });
+    }
+    // REGLER le lancement d'un jeu deja range : le schema d'URL s'il en a un (il
+    // passe devant), ou le nom du raccourci Shortcuts. On ne touche qu'aux champs
+    // PRESENTS dans la demande — un `undefined` ne doit pas effacer l'autre.
+    if (body && body.id && (body.scheme !== undefined || body.raccourci !== undefined)) {
+      const jeux = jeuxLis();
+      const jeu = jeux.find((j) => j.id === String(body.id));
+      if (!jeu) return send(res, 404, { error: 'inconnu' });
+      if (body.scheme !== undefined) jeu.scheme = String(body.scheme || '').trim();
+      if (body.raccourci !== undefined) jeu.raccourci = String(body.raccourci || '').trim();
+      jeuxEcris(jeux);
+      return send(res, 200, { jeu, jeux });
+    }
+    // AJOUTER, depuis le lien colle.
+    const out = await jeuxAjoute((body && (body.lien || body.url)) || '');
+    if (out.error) return send(res, 400, out);
+    return send(res, 200, { jeu: out.jeu, jeux: jeuxLis() });
+  }
+
   if (req.method === 'GET' && p === '/api/ram') {
     return send(res, 200, ramStats());
   }

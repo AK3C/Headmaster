@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gaming — le lanceur</title>
+<!--
+  L'UNIVERS GAMING — UN LANCEUR, PAS UN JEU (26 novembre 2026).
+
+  Deux familles de tuiles, et elles ne se lancent pas du tout pareil :
+
+  - ICI : les cartouches de l'arcade (les echecs, PolyTrack). On ne les duplique pas —
+    leur coeur, leurs sauvegardes et leur clavier vivent dans `arcade.html`. La tuile
+    demande a la page mere de MONTRER la console sur cette cartouche.
+
+  - SUR L'IPAD : les apps natives. Elles ne peuvent pas etre affichees ici (aucune API
+    n'encadre ni ne streame une app iOS), seulement LANCEES. La seule porte est le
+    schema d'URL de l'app, et presque aucune ne le publie : le defaut est donc un
+    RACCOURCI Shortcuts, dont l'action « Ouvrir l'app » marche pour n'importe quelle
+    app installee. Voir le bloc GAMING de `server.js` pour le detail.
+
+  CE QUI SE JOUE A LA MANETTE. C'est un lanceur de salon : il se parcourt au pouce
+  droit comme au doigt. La manette n'est visible du navigateur qu'APRES un premier
+  appui sur un de ses boutons (regle de confidentialite : `navigator.getGamepads()`
+  rend des trous jusque-la) — c'est justement ce premier appui qui fait sauter l'app
+  entiere sur cet univers, depuis la page mere.
+-->
+<style>
+  :root{
+    --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
+    --txt:#e8edf5; --dim:#6f7e95; --accent:#ff7b72; --ok:#91cd6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    overscroll-behavior:none}
+  body{display:flex;flex-direction:column}
+
+  #jHead{display:flex;align-items:center;gap:10px;padding:10px 16px;
+    padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);
+    border-bottom:1px solid var(--line);flex:0 0 auto}
+  #jTitre{font:700 13px/1 var(--mono);letter-spacing:2px;color:var(--txt)}
+  /* L'ETAT DE LA MANETTE EST ECRIT, PAS SUGGERE : c'est la seule chose de cet ecran
+     qu'on ne peut pas deviner en regardant (une manette eteinte ressemble a une
+     manette allumee), et c'est elle qui decide du pouce ou du doigt. */
+  #jPad{margin-left:auto;display:flex;align-items:center;gap:7px;
+    font:600 10px/1 var(--mono);color:var(--dim);letter-spacing:.5px}
+  #jPad .pt{width:7px;height:7px;border-radius:50%;background:#263349}
+  #jPad.on{color:var(--ok)} #jPad.on .pt{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .jbtn{background:none;border:1px solid var(--line);color:var(--dim);border-radius:9px;
+    min-width:34px;height:34px;font:700 15px/1 var(--mono);display:grid;place-items:center;
+    padding:0 9px;cursor:pointer}
+  .jbtn:active{background:#1b2534;color:var(--txt)}
+
+  #jCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 28px}
+  h2{font:700 10px/1 var(--mono);letter-spacing:2px;color:var(--dim);
+    margin:18px 0 10px;text-transform:uppercase}
+  h2:first-child{margin-top:2px}
+
+  /* La grille se remplit toute seule : `auto-fill` donne autant de colonnes que la
+     largeur permet, donc la meme page tient sur le telephone et sur l'iPad. */
+  .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+  .tuile{position:relative;background:var(--panel2);border:1px solid var(--line);
+    border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:9px;
+    cursor:pointer;color:var(--txt);text-align:left;font:inherit;overflow:hidden}
+  .tuile:active{background:#121a26}
+  /* LE VISE DE LA MANETTE N'EST PAS UN SURVOL : il doit se voir a deux metres, donc
+     un lisere franc et une echelle, pas une nuance de fond. */
+  .tuile.vise{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,123,114,.35);
+    transform:scale(1.03)}
+  .tuile .ico{width:100%;aspect-ratio:1;border-radius:12px;background:#121a26;
+    display:grid;place-items:center;overflow:hidden;flex:0 0 auto}
+  .tuile .ico img{width:100%;height:100%;object-fit:cover;display:block}
+  .tuile .ico span{font:700 26px/1 var(--mono);color:var(--dim)}
+  .tuile .nom{font:700 12px/1.25 var(--mono);overflow:hidden;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .tuile .pied{font:600 9px/1.2 var(--mono);color:var(--dim);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tuile.plus{align-items:center;justify-content:center;border-style:dashed;min-height:132px}
+  .tuile.plus .pl{font:300 34px/1 var(--mono);color:var(--dim)}
+  .tuile.plus .nom{color:var(--dim);text-align:center}
+  /* Les cartouches d'ici portent la couleur de leur jeu dans la vignette : dans une
+     grille, c'est la vignette qu'on reconnait avant le titre (meme regle que le rayon
+     de l'arcade). */
+  .tuile .ico.ech{background:#161b22} .tuile .ico.poly{background:#1a1408}
+  .vide{font:600 11px/1.5 var(--mono);color:var(--dim);padding:6px 2px}
+
+  /* Les modales : memes manieres que celles de l'app — fond assombri, panneau sombre,
+     un seul bouton d'action. */
+  .dlg{position:fixed;inset:0;background:rgba(3,6,10,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:5}
+  .dlg.on{display:flex}
+  .dlg .pan{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:11px}
+  .dlg h3{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.5px;color:var(--txt)}
+  .dlg p{margin:0;font:500 11px/1.5 var(--mono);color:var(--dim)}
+  .dlg input{background:#060a0f;border:1px solid var(--line);color:var(--txt);
+    border-radius:10px;padding:11px 12px;font:600 12px/1 var(--mono);width:100%}
+  .dlg .rang{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .dlg button{background:#121a26;border:1px solid var(--line);color:var(--txt);
+    border-radius:10px;padding:10px 14px;font:700 11px/1 var(--mono);cursor:pointer}
+  .dlg button.go{background:var(--accent);border-color:var(--accent);color:#1a0c0a}
+  .dlg button.sup{background:#1a0d0d;border-color:#58211e;color:#f85149;margin-right:auto}
+  .dlg label{font:600 9px/1 var(--mono);color:var(--dim);letter-spacing:1px;
+    text-transform:uppercase;display:block;margin-bottom:5px}
+  #jMsg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);
+    background:#121a26;border:1px solid var(--line);border-radius:11px;
+    padding:10px 14px;font:600 11px/1 var(--mono);color:var(--txt);
+    opacity:0;transition:opacity .2s;pointer-events:none;z-index:6;max-width:88%}
+  #jMsg.on{opacity:1}
+  @media (prefers-reduced-motion:reduce){.tuile.vise{transform:none}}
+</style>
+</head>
+<body>
+<header id="jHead">
+  <span id="jTitre">GAMING</span>
+  <span id="jPad"><i class="pt"></i><span id="jPadTxt">aucune manette</span></span>
+  <button class="jbtn" id="jAdd" title="ajouter une app de l iPad">+</button>
+</header>
+
+<div id="jCorps">
+  <h2>Ici</h2>
+  <div class="grille" id="jIci"></div>
+  <h2>Sur l iPad</h2>
+  <div class="grille" id="jPad2"></div>
+</div>
+
+<div class="dlg" id="dlgAdd"><div class="pan">
+  <h3>AJOUTER UNE APP DE L IPAD</h3>
+  <p>Sur l iPad : appui long sur l icone du jeu &rarr; Partager l app &rarr; Copier.
+     Colle le lien ici, le reste se remplit tout seul.</p>
+  <input id="addLien" type="text" inputmode="url" placeholder="https://apps.apple.com/fr/app/…/id6459581344">
+  <div class="rang">
+    <button id="addColle">COLLER</button>
+    <button id="addNon">ANNULER</button>
+    <button class="go" id="addOui">AJOUTER</button>
+  </div>
+</div></div>
+
+<div class="dlg" id="dlgRegl"><div class="pan">
+  <h3 id="reglNom">REGLAGES</h3>
+  <p>Par defaut, la tuile appelle un raccourci Shortcuts du meme nom que l app
+     (action « Ouvrir l app », qui marche sans connaitre de schema). Si tu connais le
+     schema d URL de l app, il passe devant.</p>
+  <div>
+    <label>Nom du raccourci</label>
+    <input id="reglRac" type="text" placeholder="le nom de l app">
+  </div>
+  <div>
+    <label>Schema d URL (optionnel)</label>
+    <input id="reglSch" type="text" inputmode="url" placeholder="artofrally://">
+  </div>
+  <div class="rang">
+    <button class="sup" id="reglSup">SUPPRIMER</button>
+    <button id="reglNon">FERMER</button>
+    <button class="go" id="reglOui">ENREGISTRER</button>
+  </div>
+</div></div>
+
+<div id="jMsg"></div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const TOKEN = new URLSearchParams(location.search).get('token');
+const api = (c) => c + (TOKEN ? (c.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
+
+let JEUX = [];          // les apps de l'iPad, telles que le serveur les range
+let VISE = 0;           // la tuile visee a la manette
+let REGLE = null;       // le jeu dont les reglages sont ouverts
+
+function dit(t) {
+  const m = $('#jMsg');
+  m.textContent = t; m.classList.add('on');
+  clearTimeout(dit.t); dit.t = setTimeout(() => m.classList.remove('on'), 2600);
+}
+
+/* --- LANCER --------------------------------------------------------------------
+ *
+ * ON NE NAVIGUE PAS DEPUIS LE CADRE : c'est la page mere qui pose l'adresse. Un
+ * schema inconnu ouvre une demande systeme (« Ouvrir dans Raccourcis ? »), et un
+ * iframe est le mauvais endroit pour ca — Safari la refuse selon le contexte. La
+ * page mere est le document de premier plan, elle a le droit.
+ *
+ * ET SURTOUT PAS DE `x-success` sur l'appel du raccourci : il part quand le
+ * raccourci a FINI, c'est-a-dire juste apres l'ouverture du jeu, et nous ramenerait
+ * par-dessus l'app qu'on vient de lancer. Le retour est deja assure par iOS, qui pose
+ * la pastille « < Headmaster » en haut a gauche des que c'est nous qui avons lance.
+ */
+function adresseDe(j) {
+  const s = String(j.scheme || '').trim();
+  if (s) return s.includes('://') ? s : s.replace(/:?\/*$/, '') + '://';
+  const nom = String(j.raccourci || j.nom || '').trim();
+  return 'shortcuts://run-shortcut?name=' + encodeURIComponent(nom);
+}
+
+function versMere(o) {
+  try { if (window.parent && window.parent !== window) return window.parent.postMessage(o, '*'); } catch (e) {}
+  return null;
+}
+
+function lance(j) {
+  const url = adresseDe(j);
+  if (!versMere({ pd: 'jeux-lance', url })) { try { location.href = url; } catch (e) {} }
+  dit(j.scheme ? ('on ouvre ' + j.nom) : ('raccourci « ' + (j.raccourci || j.nom) + ' »'));
+}
+
+/** Une cartouche de l'arcade : la console se montre dessus, elle ne vient pas ici. */
+function cartouche(id, nom) {
+  if (!versMere({ pd: 'jeux-cartouche', id })) dit('la console n est pas joignable');
+  else dit(nom + ' — dans la console');
+}
+
+/* --- LES TUILES ---------------------------------------------------------------- */
+
+function tuile({ nom, pied, ico, icoClasse, img, onGo, onLong }) {
+  const b = document.createElement('button');
+  b.className = 'tuile';
+  const vig = document.createElement('span');
+  vig.className = 'ico' + (icoClasse ? ' ' + icoClasse : '');
+  if (img) {
+    const im = document.createElement('img');
+    im.src = img; im.alt = '';
+    // UNE ICONE QUI NE CHARGE PAS NE LAISSE PAS DE CADRE VIDE : la tuile retombe sur
+    // ses initiales, comme les cartes du navigateur integre.
+    im.onerror = () => { im.remove(); const s = document.createElement('span'); s.textContent = ico || '?'; vig.appendChild(s); };
+    vig.appendChild(im);
+  } else {
+    const s = document.createElement('span'); s.textContent = ico || '?'; vig.appendChild(s);
+  }
+  const n = document.createElement('span'); n.className = 'nom'; n.textContent = nom;
+  const p = document.createElement('small'); p.className = 'pied'; p.textContent = pied || '';
+  b.append(vig, n, p);
+  b.onclick = onGo;
+  if (onLong) {
+    b.oncontextmenu = (e) => { e.preventDefault(); onLong(); };
+    // L'APPUI LONG AU DOIGT : `contextmenu` n'arrive pas sur tous les iOS, et c'est le
+    // seul geste qui ouvre les reglages — on le tient donc aussi a la main.
+    let t = 0;
+    b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = 0; onLong(); }, 550); });
+    const lache = () => { if (t) { clearTimeout(t); t = 0; } };
+    b.addEventListener('pointerup', lache);
+    b.addEventListener('pointercancel', lache);
+    b.addEventListener('pointerleave', lache);
+  }
+  return b;
+}
+
+function initiales(nom) {
+  return String(nom || '?').trim().split(/\s+/).slice(0, 2).map((m) => m[0] || '').join('').toUpperCase();
+}
+
+function dessine() {
+  const ici = $('#jIci'); ici.textContent = '';
+  ici.appendChild(tuile({
+    nom: 'Échecs', pied: 'à deux, même écran', ico: '♞', icoClasse: 'ech',
+    onGo: () => cartouche('echecs', 'Échecs'),
+  }));
+  ici.appendChild(tuile({
+    nom: 'PolyTrack', pied: 'course · chrono', ico: '▲', icoClasse: 'poly',
+    onGo: () => cartouche('poly', 'PolyTrack'),
+  }));
+
+  const g = $('#jPad2'); g.textContent = '';
+  for (const j of JEUX) {
+    g.appendChild(tuile({
+      nom: j.nom,
+      pied: j.scheme ? j.scheme : (j.editeur || 'raccourci'),
+      ico: initiales(j.nom),
+      img: j.icone ? api('/api/jeux/icone/' + j.id + '.png') : '',
+      onGo: () => lance(j),
+      onLong: () => ouvreRegl(j),
+    }));
+  }
+  const plus = document.createElement('button');
+  plus.className = 'tuile plus';
+  plus.innerHTML = '<span class="pl">+</span><span class="nom">coller un lien App Store</span>';
+  plus.onclick = ouvreAdd;
+  g.appendChild(plus);
+
+  vise(VISE, false);
+}
+
+/** Toutes les tuiles, dans l'ordre ou le pouce les parcourt. */
+function tuiles() { return Array.from(document.querySelectorAll('.tuile')); }
+
+function vise(i, defile) {
+  const t = tuiles();
+  if (!t.length) return;
+  VISE = Math.max(0, Math.min(i, t.length - 1));
+  t.forEach((n, k) => n.classList.toggle('vise', k === VISE));
+  if (defile !== false) t[VISE].scrollIntoView({ block: 'nearest' });
+}
+
+/** Le nombre de tuiles par rangee, MESURE sur le rendu : la grille est en `auto-fill`,
+ *  donc il depend de la largeur de l'ecran et pas d'une constante (meme regle que la
+ *  grille des projets dans l'app). */
+function parRangee() {
+  const t = tuiles();
+  if (t.length < 2) return 1;
+  const y = t[0].getBoundingClientRect().top;
+  let n = 0;
+  for (const el of t) { if (Math.abs(el.getBoundingClientRect().top - y) > 4) break; n++; }
+  return Math.max(1, n);
+}
+
+/* --- LA MANETTE ---------------------------------------------------------------
+ *
+ * Pas d'evenement pour les boutons : l'API des manettes se LIT, on la sonde donc a
+ * chaque image. Une sonde qui ne tourne que si une manette est branchee, et qui
+ * s'arrete quand il n'y en a plus — une boucle `rAF` permanente garde l'ecran et le
+ * processeur reveilles pour rien.
+ */
+const PAD_SEUIL = 0.55;      // au-dela, le stick compte comme une direction
+let PAD_PREC = {};           // l'etat precedent : on agit sur le FRONT, pas sur le maintien
+let PAD_BOUCLE = 0;
+
+function pads() {
+  try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); }
+  catch (e) { return []; }
+}
+
+function padEtat() {
+  const l = pads();
+  const el = $('#jPad');
+  el.classList.toggle('on', l.length > 0);
+  $('#jPadTxt').textContent = l.length
+    ? (l[0].id || 'manette').replace(/\s*\(.*\)\s*/g, '').slice(0, 22).trim().toLowerCase()
+    : 'aucune manette';
+}
+
+function padSonde() {
+  const l = pads();
+  if (!l.length) { PAD_BOUCLE = 0; padEtat(); return; }
+  const p = l[0];
+  const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  const ax = (i) => (typeof p.axes[i] === 'number' ? p.axes[i] : 0);
+  const etat = {
+    g: b(14) || ax(0) < -PAD_SEUIL, d: b(15) || ax(0) > PAD_SEUIL,
+    h: b(12) || ax(1) < -PAD_SEUIL, bas: b(13) || ax(1) > PAD_SEUIL,
+    a: b(0), b: b(1),
+  };
+  const front = (k) => etat[k] && !PAD_PREC[k];
+  const col = parRangee();
+  if (front('g')) vise(VISE - 1);
+  if (front('d')) vise(VISE + 1);
+  if (front('h')) vise(VISE - col);
+  if (front('bas')) vise(VISE + col);
+  if (front('a')) { const t = tuiles()[VISE]; if (t) t.click(); }
+  // B REFERME UNE MODALE, et rien d'autre : sortir de l'univers a la manette
+  // reviendrait a quitter le jeu qu'on vient de choisir.
+  if (front('b')) fermeDlg();
+  PAD_PREC = etat;
+  PAD_BOUCLE = requestAnimationFrame(padSonde);
+}
+
+function padDepart() {
+  padEtat();
+  if (!PAD_BOUCLE && pads().length) PAD_BOUCLE = requestAnimationFrame(padSonde);
+}
+window.addEventListener('gamepadconnected', () => { dit('manette connectée'); padDepart(); });
+window.addEventListener('gamepaddisconnected', () => { padEtat(); });
+
+/* Le clavier suit la meme route que la manette : c'est le meme viseur. */
+window.addEventListener('keydown', (e) => {
+  if (e.target && /input/i.test(e.target.tagName || '')) return;
+  const col = parRangee();
+  if (e.key === 'ArrowLeft') { vise(VISE - 1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { vise(VISE + 1); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { vise(VISE - col); e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { vise(VISE + col); e.preventDefault(); }
+  else if (e.key === 'Enter') { const t = tuiles()[VISE]; if (t) { t.click(); e.preventDefault(); } }
+  else if (e.key === 'Escape') fermeDlg();
+});
+
+/* --- AJOUTER, REGLER ----------------------------------------------------------- */
+
+function fermeDlg() {
+  $('#dlgAdd').classList.remove('on');
+  $('#dlgRegl').classList.remove('on');
+}
+function ouvreAdd() {
+  $('#addLien').value = '';
+  $('#dlgAdd').classList.add('on');
+  setTimeout(() => $('#addLien').focus(), 60);
+}
+function ouvreRegl(j) {
+  REGLE = j;
+  $('#reglNom').textContent = (j.nom || '').toUpperCase();
+  $('#reglRac').value = j.raccourci || '';
+  $('#reglRac').placeholder = j.nom || 'le nom de l app';
+  $('#reglSch').value = j.scheme || '';
+  $('#dlgRegl').classList.add('on');
+}
+
+async function poste(corps) {
+  const r = await fetch(api('/api/jeux'), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((d && d.error) || 'refuse');
+  if (Array.isArray(d.jeux)) { JEUX = d.jeux; dessine(); }
+  return d;
+}
+
+$('#jAdd').onclick = ouvreAdd;
+$('#addNon').onclick = fermeDlg;
+// Le presse-papier n'est lisible que sur un geste de l'utilisateur, et pas partout :
+// le champ reste la pour taper a la main si la lecture est refusee.
+$('#addColle').onclick = async () => {
+  try { $('#addLien').value = await navigator.clipboard.readText(); }
+  catch (e) { dit('colle le lien à la main'); }
+};
+$('#addOui').onclick = async () => {
+  const lien = $('#addLien').value.trim();
+  if (!lien) return dit('il manque le lien');
+  try { const d = await poste({ lien }); fermeDlg(); dit((d.jeu && d.jeu.nom) + ' — rangé'); }
+  catch (e) { dit(String(e.message || e)); }
+};
+$('#reglNon').onclick = fermeDlg;
+$('#reglOui').onclick = async () => {
+  if (!REGLE) return;
+  try {
+    await poste({ id: REGLE.id, raccourci: $('#reglRac').value, scheme: $('#reglSch').value });
+    fermeDlg(); dit('réglé');
+  } catch (e) { dit(String(e.message || e)); }
+};
+$('#reglSup').onclick = async () => {
+  if (!REGLE) return;
+  try { await poste({ id: REGLE.id, supprime: true }); fermeDlg(); dit('retiré'); }
+  catch (e) { dit(String(e.message || e)); }
+};
+for (const d of ['#dlgAdd', '#dlgRegl']) {
+  $(d).addEventListener('click', (e) => { if (e.target === $(d)) fermeDlg(); });
+}
+
+/* --- ARRIVEE ------------------------------------------------------------------- */
+
+async function charge() {
+  try {
+    const r = await fetch(api('/api/jeux'));
+    const d = await r.json();
+    JEUX = Array.isArray(d.jeux) ? d.jeux : [];
+  } catch (e) { JEUX = []; }
+  dessine();
+  padDepart();
+}
+
+// La page mere redemande la liste en arrivant sur l'univers : une app ajoutee depuis
+// un autre appareil doit etre la, et le cadre n'est charge qu'une fois par session.
+window.addEventListener('message', (e) => {
+  if (e && e.data && e.data.pd === 'jeux-recharge') charge();
+});
+
+charge();
+</script>
+<script src="/apps.js?v=20261126a" defer></script>
+</body>
+</html>

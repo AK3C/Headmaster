@@ -61,7 +61,8 @@ function verifieControles() {
  */
 function verifiePages() {
   const manque = [];
-  for (const nom of ['index.html', 'code.html', 'notes.html', 'home.html', 'agenda.html']) {
+  for (const nom of ['index.html', 'code.html', 'notes.html', 'home.html', 'agenda.html',
+    'jeux.html']) {
     const src = fs.readFileSync(path.join(RACINE, 'public', nom), 'utf8');
     // LA BALISE PORTE UN CACHE-BUSTER (`?v=...`) depuis le 18 octobre 2026 : chercher
     // le guillemet fermant juste apres `/apps.js` ne trouvait plus rien, et ce banc
@@ -115,7 +116,7 @@ const srv = http.createServer((req, res) => {
   // lui-meme depuis un cadre de 0 px, et toute la geometrie echouait sur `innerWidth`
   // a zero. Une page ajoutee a l'app doit etre ajoutee ici.
   for (const u of ['/code.html', '/notes.html', '/arcade.html', '/home.html',
-    '/agenda.html', '/mistral.html']) {
+    '/agenda.html', '/mistral.html', '/jeux.html']) {
     if (req.url.startsWith(u)) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(fs.readFileSync(path.join(RACINE, 'public', u.slice(1))));

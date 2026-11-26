@@ -27,7 +27,11 @@
     { id: 'agents', nom: 'Agents',  ico: 'agents', col: '#4cc2ff' },
     { id: 'code',   nom: 'Atelier', ico: 'code',   col: '#3fb950' },
     { id: 'notes',  nom: 'Carnet',  ico: 'notes',  col: '#d29922' },
-    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff' }
+    { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff' },
+    /* GAMING reprend l'icone `jeu` — la manette — et c'est volontaire : c'est deja
+       celle de l'interrupteur de la console, et les deux parlent de la meme chose.
+       Deux dessins differents pour « jouer » feraient croire a deux familles. */
+    { id: 'jeux',   nom: 'Gaming',  ico: 'jeu',    col: '#ff7b72' }
   ];
 
   var TENUE = 700;     // l'appui qui ouvre l'arc
@@ -60,6 +64,7 @@
     if (p.indexOf('notes') >= 0) return 'notes';
     if (p.indexOf('code') >= 0) return 'code';
     if (p.indexOf('agenda') >= 0) return 'agenda';
+    if (p.indexOf('jeux') >= 0) return 'jeux';
     return 'agents';
   })();
   var DANS_CADRE = (function () { try { return window.parent !== window; } catch (e) { return false; } })();
@@ -105,6 +110,8 @@
       // Toute bascule vers une autre app ferme l'agenda : c'est une fenetre comme les
       // autres depuis le 18 octobre 2026, un seul univers reste a l'ecran.
       if (id !== 'agenda' && visible('agenda') && window.showAgenda) window.showAgenda(false);
+      // Meme regle pour GAMING : une fenetre comme les autres, un seul univers a l'ecran.
+      if (id !== 'jeux' && visible('jeux') && window.showJeux) window.showJeux(false);
       if (id === 'home') {
         if (visible('code') && window.showCode) window.showCode(false);
         if (visible('notes') && window.fermeNotes) window.fermeNotes();
@@ -129,6 +136,13 @@
         if (window.ouvrirCal) window.ouvrirCal();
         return;
       }
+      if (id === 'jeux') {
+        // Le lanceur est une FENETRE : `ouvrirJeux` range celles qui etaient a l'ecran,
+        // et redemande sa liste au serveur — une app ajoutee depuis un autre appareil
+        // doit etre la, le cadre n'etant charge qu'une fois par session.
+        if (window.ouvrirJeux) window.ouvrirJeux();
+        return;
+      }
       if (id === 'agents') {
         if (visible('home') && window.showHome) window.showHome(false);
         if (visible('code') && window.showCode) window.showCode(false);
@@ -143,6 +157,7 @@
     if (visible('code')) return 'code';
     if (visible('notes')) return 'notes';
     if (visible('agenda')) return 'agenda';
+    if (visible('jeux')) return 'jeux';
     return 'agents';
   }
 
