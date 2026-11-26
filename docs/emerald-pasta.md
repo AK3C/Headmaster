@@ -228,6 +228,35 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
 - **LE CORPUS PASSE PAR UNE LISTE BLANCHE** (`PASTA_TEXTES`) et non par un chemin
   nettoye : le meme dossier contient les etats du chantier
   (`traduction-etat.json`, les journaux), qui n'ont rien a faire dans un navigateur ;
+- **UN BOUTON NE DOIT JAMAIS S'EFFACER SUR DU VIDE** (26 novembre 2026, rapporte par
+  Antoine : « appuyer sur francais fait juste crash »). Rien ne plantait : FRANÇAIS posait
+  sa classe, le francais apparaissait — vide, l'etape 4 n'etant pas branchee —, et la
+  regle `body.vu #bFr{display:none}` effacait le bouton. Il ne restait plus rien dans la
+  moitie gauche et aucun moyen de revenir : ca se lit comme un plantage, et c'en est un du
+  point de vue de celui qui tape. Deux corrections, dans cet ordre : le bouton **palit**
+  au lieu de disparaitre, et la cartouche **affiche une vraie phrase des le chargement**
+  — tiree du corpus par `GET /api/pasta/phrase`, avec « phrase suivante » et 🔊 a cote.
+  L'ecran d'apprentissage marche donc AVANT le lien avec le jeu, ce qui etait le vrai
+  manque ;
+- **`GET /api/pasta/phrase` — par id, par adresse GBA, ou au hasard.** C'est la route que
+  l'etape 4 appellera avec l'adresse lue dans le heap : elle est ecrite maintenant, et
+  l'index (9 567 phrases + leurs traductions, deux `Map`) est construit **une fois** et
+  garde en memoire — relire 2,8 Mo de JSON pour rendre une ligne, a chaque image, n'aurait
+  pas tenu. L'adresse est acceptee dans les deux casses ;
+- **LE TIRAGE AU HASARD DEMANDE UN CRIBLE, ET IL N'EST PAS OU L'ON CROIT**
+  (`pastaLisible`). Un pointeur sur six de la ROM vise des donnees qui ne sont pas du
+  texte : la phrase decodee ressemble a « ♂ÉêÒêÑêûêÉ:u », elle a une adresse et peut
+  s'afficher en jouant, mais elle n'a rien a apprendre. Compter les mots ne suffit pas —
+  ce charabia forme des « mots » convaincants. Ce qui tranche, c'est que **quatre lettres
+  sur cinq doivent etre de l'ASCII** : l'italien du jeu n'accentue qu'en minuscules, le
+  decodage de tuiles rend des suites de capitales accentuees. Avec deux mots minimum et
+  dix caracteres, **9 005 phrases sur 9 567** sont tirables ; exiger trois mots en
+  perdait 741, toutes vraies (« Lasciami andare! ») ;
+- **LA VOIX NE PARLE PAS AVANT LE PREMIER GESTE** (`VOIX_OK`), et les variables du jeu ne
+  se LISENT pas : `{JOUEUR}` s'affiche en clair — c'est la specification — mais « accolade
+  joueur » au milieu d'une phrase italienne n'apprend rien, donc elles sont retirees du
+  texte dit. iOS demande en plus de relire `getVoices()` a `voiceschanged` : la liste est
+  vide au chargement ;
 - **L'INVARIANT** : la ROM italienne ne doit JAMAIS apparaitre dans `/api/roms`. Si elle y
   entre un jour, on la lancera depuis la liste des dumps — sans son ecran
   d'apprentissage, c'est-a-dire pour rien. C'est le dernier controle de `test/pasta.js`,
