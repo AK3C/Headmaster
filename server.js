@@ -5635,16 +5635,42 @@ function pastaIndex() {
   /* Celles qu'on peut tirer au hasard : traduites, lisibles, et ce sont des PHRASES —
    * « MAISON de LINO » tiree au hasard n'apprend rien, elle n'a ni verbe ni contexte. */
   const tirables = [...parId.values()].filter((e) => e.fr && !e.court && pastaLisible(e.it));
-  /* LES ADRESSES, TRIEES, EN BINAIRE. C'est avec cette liste que la page reconnait un
-   * pointeur dans le heap du coeur : 12 655 entiers, 50 ko en `Uint32Array` contre 120 ko
-   * en JSON, et triees elles se cherchent par dichotomie — le balayage en fait des
-   * centaines de milliers de fois par image. */
-  const adrs = new Uint32Array([...parAdr.keys()]
-    .map((a) => parseInt(a, 16))
-    .filter((n) => Number.isFinite(n) && n > 0)
-    .sort((x, y) => x - y));
-  PASTA_INDEX = { parId, parAdr, tirables, adrs };
+  /* LES ADRESSES, TRIEES, EN BINAIRE — ET AVEC LEUR LONGUEUR, ce qui est tout le sujet.
+   *
+   * UNE ADRESSE SEULE NE SUFFIT PAS, et c'est ce qui a fait echouer le premier essai sur
+   * le discours du professeur Birch (26 novembre 2026). Le champ du text printer pointe
+   * sur le caractere EN COURS : pendant que les lettres tombent, il vaut
+   * « debut + 37 », jamais le debut. Ne reconnaitre que les debuts, c'est eliminer le
+   * seul candidat qu'on cherche a chaque relecture.
+   *
+   * On envoie donc des PAIRES (adresse, longueur) : la page peut dire « cet entier tombe
+   * DANS telle phrase ». La longueur est celle du texte decode, et non des octets de la
+   * ROM — le jeu encode un caractere par octet, plus les sauts de ligne, donc c'est la
+   * meme borne a quelques octets pres, et on arrondit vers le haut. */
+  const paires = [...parAdr.entries()]
+    .map(([a, e]) => [parseInt(a, 16), Math.max(2, (e.it || '').length + 4)])
+    .filter(([n]) => Number.isFinite(n) && n > 0)
+    .sort((x, y) => x[0] - y[0]);
+  const adrs = new Uint32Array(paires.length * 2);
+  paires.forEach(([a, l], i) => { adrs[i * 2] = a; adrs[i * 2 + 1] = l; });
+  PASTA_INDEX = { parId, parAdr, tirables, adrs, paires };
   return PASTA_INDEX;
+}
+
+/* QUELLE PHRASE CONTIENT CETTE ADRESSE. Le pointeur du jeu avance dans le texte : on
+ * cherche le dernier debut de phrase situe en dessous, et on verifie qu'on est bien
+ * dedans. Dichotomie sur les paires triees. */
+function pastaContient(v) {
+  const { paires, parAdr } = pastaIndex();
+  let a = 0, b = paires.length - 1, trouve = -1;
+  while (a <= b) {
+    const m = (a + b) >> 1;
+    if (paires[m][0] <= v) { trouve = m; a = m + 1; } else b = m - 1;
+  }
+  if (trouve < 0) return null;
+  const [adr, len] = paires[trouve];
+  if (v - adr >= len) return null;
+  return { e: parAdr.get('0x' + adr.toString(16)) || null, adr, dans: v - adr };
 }
 
 /* LES FICHES DE MOTS, indexees a part : `mots-fr.jsonl` grossit pendant qu'on joue (la
@@ -9552,12 +9578,24 @@ async function handle(req, res, url) {
     const id = url.searchParams.get('id');
     const adr = url.searchParams.get('adr');
     let e = null;
+    let dans = 0;
     if (id) e = ix.parId.get(+id) || null;
-    else if (adr) e = ix.parAdr.get(String(adr).toLowerCase()) || null;
+    else if (adr) {
+      const v = String(adr).toLowerCase();
+      e = ix.parAdr.get(v) || null;
+      /* PAS UN DEBUT ? ON CHERCHE LA PHRASE QUI LE CONTIENT. C'est le cas NORMAL quand on
+       * demande pendant que la boite s'ecrit — refuser ici, c'etait refuser presque
+       * toujours. */
+      if (!e) {
+        const c = pastaContient(parseInt(v, 16));
+        if (c && c.e) { e = c.e; dans = c.dans; }
+      }
+    }
     else if (ix.tirables.length) e = ix.tirables[Math.floor(Math.random() * ix.tirables.length)];
     if (!e) return send(res, 404, { error: 'phrase inconnue' });
     return send(res, 200, {
-      id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court, tirables: ix.tirables.length,
+      id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court, dans,
+      tirables: ix.tirables.length,
     });
   }
 
@@ -9566,6 +9604,8 @@ async function handle(req, res, url) {
    * de phrases connues. Envoyer 12 655 nombres en JSON coutait 120 ko et un `JSON.parse`
    * a chaque ouverture. */
   if (req.method === 'GET' && p === '/api/pasta/adresses.bin') {
+    // Des PAIRES (adresse, longueur), triees : la page doit pouvoir dire « cet entier
+    // tombe DANS telle phrase », pas seulement « c'est un debut ».
     const a = pastaIndex().adrs;
     res.writeHead(200, {
       'content-type': 'application/octet-stream',

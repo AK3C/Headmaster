@@ -148,7 +148,21 @@
      tuiles autour du jeu. */
   #jJeu{position:fixed;inset:0;z-index:8;display:none}
   #jJeu.on{display:block}
+  /* LE LANCEUR S'EFFACE, PUIS DISPARAIT. Deux classes et non une : `part` fait le
+     fondu (il faut que les tuiles soient encore LA pour qu'on les voie partir),
+     `enjeu` les retire du flux une fois le fondu fini. Les poser ensemble revenait a
+     escamoter l'ecran d'un coup — c'est-a-dire a n'avoir aucune animation. */
+  body.part #jHead,body.part #jCorps,body.part #jPied{opacity:0;pointer-events:none;
+    transition:opacity .28s ease,transform .28s ease}
+  body.part #jCorps{transform:scale(.965)}
   body.enjeu #jHead,body.enjeu #jCorps,body.enjeu #jPied{display:none}
+  #jJeu.on #jQuit{animation:jQuitArrive .5s ease both}
+  @keyframes jQuitArrive{from{opacity:0}60%{opacity:0}to{opacity:1}}
+  @media (prefers-reduced-motion:reduce){
+    body.part #jHead,body.part #jCorps,body.part #jPied{transition:none}
+    body.part #jCorps{transform:none}
+    #jJeu.on #jQuit{animation:none}
+  }
   /* LA MARGE EST PORTEE PAR UNE BOITE, PAS PAR LE CADRE LUI-MEME. Un element
      REMPLACE (un `iframe`, une `img`) pose en absolu avec `left` ET `right` mais
      `width:auto` ne s'etire pas : il prend sa taille INTRINSEQUE — 300x150 pour un
@@ -361,13 +375,59 @@ const ARCADE = [
  */
 let JEU_OUVERT = '';
 
-function joue(j) {
+/**
+ * LA TRANSFORMATION QUI RAMENE LA FENETRE SUR SA TUILE. Pure, donc verifiable au
+ * navigateur d'essai — qui tourne en `prefers-reduced-motion` et ne joue donc AUCUNE
+ * animation : sans cette fonction a part, il n'y aurait rien a mesurer.
+ *
+ * On ne deplace pas la fenetre : on la fait partir petite, a la place de la tuile, et
+ * on la laisse revenir a elle-meme. C'est une seule etape d'animation au lieu de deux
+ * positions a tenir d'accord.
+ */
+function transformDepuis(tuile, boite) {
+  if (!tuile || !boite || !boite.width || !boite.height) return '';
+  const sx = tuile.width / boite.width, sy = tuile.height / boite.height;
+  const dx = (tuile.left + tuile.width / 2) - (boite.left + boite.width / 2);
+  const dy = (tuile.top + tuile.height / 2) - (boite.top + boite.height / 2);
+  return 'translate(' + Math.round(dx) + 'px,' + Math.round(dy) + 'px) scale('
+    + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
+}
+
+function animationsCoupees() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  catch (e) { return false; }
+}
+
+const JEU_ANIM = 500;        // la demi-seconde demandee, et le fondu tient dedans
+
+function joue(j, depuis) {
   JEU_OUVERT = j.id;   // pose AVANT `padStop` : c'est lui que relit `padDoitTourner`
   const c = $('#jJeuCadre');
   c.src = j.url;
   $('#jJeu').classList.add('on');
-  // le lanceur s'efface : dans la marge, on doit voir le FOND, pas ses tuiles
-  document.body.classList.add('enjeu');
+  // LE LANCEUR S'EFFACE D'ABORD, il ne disparait qu'ensuite : `enjeu` (qui le retire du
+  // flux) attend la fin du fondu, sinon il n'y aurait rien a voir partir. Dans la
+  // marge, on doit finir par voir le FOND, pas ses tuiles.
+  document.body.classList.add('part');
+  clearTimeout(joue.t);
+  const fini = () => document.body.classList.add('enjeu');
+  if (animationsCoupees()) fini();
+  else {
+    joue.t = setTimeout(fini, 300);
+    // ... ET LA FENETRE GRANDIT DEPUIS LA TUILE QU'ON VIENT DE TAPER. La boite est
+    // mesuree APRES `.on` : avant, elle est en `display:none` et ne mesure rien.
+    const boite = $('#jJeuBoite');
+    const de = depuis && depuis.getBoundingClientRect
+      ? transformDepuis(depuis.getBoundingClientRect(), boite.getBoundingClientRect())
+      : '';
+    if (de && boite.animate) {
+      boite.animate(
+        [{ transform: de, opacity: 0.2, borderRadius: '30px' },
+          { transform: 'none', opacity: 1, borderRadius: '20px' }],
+        { duration: JEU_ANIM, easing: 'cubic-bezier(.22,.72,.2,1)' },
+      );
+    }
+  }
   padStop();
   try { c.focus(); } catch (e) {}
   c.onload = () => { try { c.focus(); } catch (e) {} };
@@ -376,8 +436,10 @@ function joue(j) {
 function quitteJeu() {
   if (!JEU_OUVERT) return false;
   JEU_OUVERT = '';
+  clearTimeout(joue.t);
   $('#jJeu').classList.remove('on');
   document.body.classList.remove('enjeu');
+  document.body.classList.remove('part');   // les tuiles reviennent en fondu
   const c = $('#jJeuCadre');
   c.onload = null;
   try { c.src = 'about:blank'; } catch (e) {}
@@ -416,7 +478,8 @@ function tuile({ nom, ico, img, onGo, onLong, plus, logo }) {
   }
   const n = document.createElement('span'); n.className = 'nom'; n.textContent = nom;
   b.append(vig, n);
-  b.onclick = onGo;
+  // Le bouton se passe lui-meme : c'est de SA place que la fenetre du jeu grandit.
+  b.onclick = () => onGo(b);
   if (onLong) {
     b.oncontextmenu = (e) => { e.preventDefault(); onLong(); };
     // L'APPUI LONG AU DOIGT : `contextmenu` n'arrive pas sur tous les iOS, et c'est le
@@ -437,7 +500,8 @@ function dessine() {
   const ici = $('#jIci'); ici.textContent = '';
   for (const j of ARCADE) {
     ici.appendChild(tuile({
-      nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: !j.art, onGo: () => joue(j),
+      nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: !j.art,
+      onGo: (el) => joue(j, el),
     }));
   }
 

@@ -890,7 +890,23 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   que le cadre remplit en 100 %.
   `?jeu=<id>` ouvre directement un jeu : l'app ne s'en sert pas, mais c'est par la qu'on
   PHOTOGRAPHIE cet ecran — un navigateur d'essai charge une adresse, il ne tape pas sur
-  une tuile ;
+  une tuile.
+  **LE LANCEMENT DURE UNE DEMI-SECONDE** (26 novembre) : les tuiles s'effacent et la
+  fenetre GRANDIT depuis celle qu'on vient de taper. Trois points.
+  **Deux classes, pas une** : `part` fait le fondu — il faut que les tuiles soient
+  encore LA pour qu'on les voie partir —, et `enjeu` ne les retire du flux qu'a 300 ms.
+  Les poser ensemble revient a escamoter l'ecran d'un coup, c'est-a-dire a n'avoir
+  aucune animation.
+  **La fenetre n'est pas deplacee, elle part petite** : `transformDepuis` rend la
+  transformation qui la ramene sur la tuile, et on la laisse revenir a `none`. Une
+  seule etape au lieu de deux positions a tenir d'accord. La boite est mesuree APRES
+  `.on` — avant, elle est en `display:none` et ne mesure rien.
+  **Et la fonction est pure, a dessein** : les bancs navigateur tournent en
+  `--force-prefers-reduced-motion` **et** sous `chrome-headless-shell`, ou
+  `requestAnimationFrame` ne s'execute jamais — une animation ne progresse donc pas
+  d'un pixel et ne se photographie pas (mesure : la boite rend sa taille FINALE a
+  170 ms). Ce qui se verifie, c'est l'objet d'animation (500 ms, la bonne
+  transformation de depart) et le calcul, pas le rendu ;
   **les apps de l'iPad** ne peuvent qu'etre LANCEES, jamais affichees — aucune API
   n'encadre ni ne streame une app iOS.
   **LES LOGOS DES JEUX D'ICI SONT DESSINES, PAS TROUVES** (`public/logos/`, servis par

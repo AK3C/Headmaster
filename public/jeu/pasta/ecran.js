@@ -59,31 +59,72 @@
     return haut === 0x08 || haut === 0x09 || haut === 0x02 || haut === 0x03;
   }
 
-  /* Dichotomie sur la liste triee : le balayage interroge cette fonction une fois par
-   * mot de 32 bits du heap — des centaines de milliers de fois. */
-  function connue(adrs, v) {
-    let a = 0, b = adrs.length - 1;
+  /* DANS QUELLE PHRASE TOMBE CET ENTIER. `paires` est un `Uint32Array` de couples
+   * (adresse, longueur) trie par adresse : on cherche le dernier debut situe en dessous
+   * et on verifie qu'on est bien dedans. Rend l'indice du couple, ou -1.
+   *
+   * CHERCHER « DANS » ET NON « EGAL A » EST LA CORRECTION DU 26 NOVEMBRE 2026. Le champ
+   * du text printer pointe sur le caractere EN COURS : pendant que les lettres tombent il
+   * vaut « debut + 37 ». Ne reconnaitre que les debuts eliminait donc le seul candidat
+   * qu'on cherchait, a chaque relecture — c'est ce qui a fait echouer l'essai sur le
+   * discours du professeur Birch, ou le balayage ne convergeait jamais. */
+  function dansPhrase(paires, v) {
+    let a = 0, b = (paires.length >> 1) - 1, trouve = -1;
     while (a <= b) {
       const m = (a + b) >> 1;
-      if (adrs[m] === v) return true;
-      if (adrs[m] < v) a = m + 1; else b = m - 1;
+      if (paires[m * 2] <= v) { trouve = m; a = m + 1; } else b = m - 1;
     }
-    return false;
+    if (trouve < 0) return -1;
+    return (v - paires[trouve * 2]) < paires[trouve * 2 + 1] ? trouve : -1;
   }
 
-  /* Les offsets (en octets, alignes sur 4) ou le heap porte l'adresse d'une phrase
-   * connue. `max` borne la recolte : au premier balayage il y en a des milliers, et les
-   * garder tous ne sert a rien — ils seront elimines par le mouvement. */
+  /* Gardee pour ce qui ne veut qu'un debut exact (l'ancien sens). */
+  function connue(paires, v) {
+    const i = dansPhrase(paires, v);
+    return i >= 0 && paires[i * 2] === v;
+  }
+
+  /* Les offsets (en octets, alignes sur 4) ou le heap porte une adresse TOMBANT DANS une
+   * phrase connue. `max` borne la recolte.
+   *
+   * Il y en a beaucoup — le heap contient la ROM entiere, donc ses tables de pointeurs —
+   * et c'est attendu : ce n'est pas ce balayage qui tranche, c'est le mouvement. */
   function balaye(heap, adrs, max) {
     const trouves = [];
     const fin = heap.length - 4;
     for (let i = 0; i <= fin; i += 4) {
       const v = (heap[i] | (heap[i + 1] << 8) | (heap[i + 2] << 16) | (heap[i + 3] << 24)) >>> 0;
-      if (!estPointeur(v) || !connue(adrs, v)) continue;
+      if (!estPointeur(v) || dansPhrase(adrs, v) < 0) continue;
       trouves.push({ off: i, val: v, bouge: 0 });
       if (max && trouves.length >= max) break;
     }
     return trouves;
+  }
+
+  /* CE QUI SIGNE UN TEXT PRINTER, ET RIEN D'AUTRE : entre deux images, son pointeur a
+   * AVANCE DE QUELQUES OCTETS, dans la MEME phrase. Un compteur quelconque fait des bonds
+   * n'importe ou ; une table de la ROM ne bouge pas du tout ; le pointeur de la boite
+   * suivante change de phrase. D'ou les trois conditions.
+   *
+   * C'est cette regle qui permet de converger SUR UNE SEULE PRESSION : il suffit de
+   * relire le heap 150 ms plus tard pendant que le texte s'ecrit — au lieu de demander a
+   * Antoine d'aller ouvrir une deuxieme boite de dialogue. */
+  function avance(a, b, paires, saut) {
+    if (b <= a) return false;
+    if (b - a > (saut || 80)) return false;
+    const ia = dansPhrase(paires, a);
+    return ia >= 0 && ia === dansPhrase(paires, b);
+  }
+
+  /* Le tri d'un balayage : on garde ceux qui ont avance dans leur phrase. */
+  function avances(cands, heap, paires, saut) {
+    const gardes = [];
+    for (const c of cands) {
+      const v = litMot(heap, c.off);
+      if (!avance(c.val, v, paires, saut)) continue;
+      gardes.push({ off: c.off, val: v, bouge: c.bouge + 1 });
+    }
+    return gardes;
   }
 
   function litMot(heap, off) {
@@ -97,10 +138,60 @@
     const gardes = [];
     for (const c of cands) {
       const v = litMot(heap, c.off);
-      if (!estPointeur(v) || !connue(adrs, v)) continue;
+      if (!estPointeur(v) || dansPhrase(adrs, v) < 0) continue;
       gardes.push({ off: c.off, val: v, bouge: c.bouge + (v !== c.val ? 1 : 0) });
     }
     return gardes;
+  }
+
+  /* =======================================================================
+   *  LE MEME BALAYAGE, EN TABLEAUX TYPES — c'est celui que la page utilise.
+   *
+   * POURQUOI : le heap du coeur fait des dizaines de MEGA-OCTETS (il contient la ROM
+   * entiere), donc des millions de mots de 32 bits a lire, et le premier balayage rend
+   * facilement des centaines de milliers de candidats. Un objet par candidat, c'est
+   * autant d'allocations sur un iPad — et le ramasse-miettes au milieu d'un balayage se
+   * voit a l'ecran. Deux `Uint32Array` ne coutent rien et se parcourent a la meme
+   * vitesse.
+   *
+   * L'ordre des deux tests compte : `estPointeur` est trois instructions, `dansPhrase`
+   * est une dichotomie. Un mot sur deux cent cinquante seulement passe le premier.
+   * ======================================================================= */
+  function balayeT(heap, paires, max) {
+    const plafond = max || 4000000;
+    let offs = new Uint32Array(1 << 14);
+    let vals = new Uint32Array(1 << 14);
+    let n = 0;
+    const fin = heap.length - 4;
+    for (let i = 0; i <= fin; i += 4) {
+      const v = (heap[i] | (heap[i + 1] << 8) | (heap[i + 2] << 16) | (heap[i + 3] << 24)) >>> 0;
+      const haut = v >>> 24;
+      if (haut !== 0x08 && haut !== 0x09 && haut !== 0x02 && haut !== 0x03) continue;
+      if (dansPhrase(paires, v) < 0) continue;
+      if (n === offs.length) {
+        if (n >= plafond) break;
+        const o2 = new Uint32Array(offs.length * 2); o2.set(offs); offs = o2;
+        const v2 = new Uint32Array(vals.length * 2); v2.set(vals); vals = v2;
+      }
+      offs[n] = i; vals[n] = v; n++;
+    }
+    return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
+  }
+
+  /* Ne garder que ceux qui ont AVANCE dans leur phrase depuis la lecture precedente.
+   * C'est l'etape qui fait tomber des centaines de milliers de candidats a quelques
+   * unites, en 150 ms et sans rien demander a personne. */
+  function avancesT(ens, heap, paires, saut) {
+    const offs = new Uint32Array(ens.n);
+    const vals = new Uint32Array(ens.n);
+    let n = 0;
+    for (let k = 0; k < ens.n; k++) {
+      const off = ens.offs[k];
+      const v = litMot(heap, off);
+      if (!avance(ens.vals[k], v, paires, saut)) continue;
+      offs[n] = off; vals[n] = v; n++;
+    }
+    return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
   }
 
   /* Le meilleur candidat : celui qui a le plus bouge. `null` tant que rien n'a bouge —
@@ -132,7 +223,8 @@
   }
 
   racine.PastaEcran = {
-    SEUIL, etatEcran, estPointeur, connue, balaye, affine, meilleur, litMot, decoupe,
+    SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
+    balayeT, avancesT, meilleur, litMot, decoupe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));
