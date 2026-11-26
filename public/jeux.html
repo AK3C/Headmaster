@@ -101,8 +101,12 @@
   .tuile .ico span{font:700 52px/1 var(--mono);color:rgba(255,255,255,.55)}
   /* LE VISE SE VOIT A DEUX METRES : un anneau blanc franc et une echelle, pas une
      nuance de fond — et c'est l'anneau qui porte le focus, pas une couleur de texte. */
+  /* L'ANNEAU A UN LISERE SOMBRE DERRIERE LUI, et ce n'est pas un ornement : depuis que
+     les icones sont des IMAGES, l'une d'elles est un plateau d'echecs — un anneau
+     blanc sur des cases blanches ne se voit pas. Le cran sombre le detache de
+     n'importe quelle illustration. */
   .tuile.vise .ico{transform:scale(1.06);
-    box-shadow:0 0 0 4px #fff, 0 18px 38px rgba(0,0,0,.55)}
+    box-shadow:0 0 0 4px #fff, 0 0 0 7px rgba(0,0,0,.55), 0 18px 38px rgba(0,0,0,.55)}
   /* LE NOM N'EXISTE QUE SOUS LA TUILE VISEE (voir le commentaire du haut). Il garde
      sa place quoi qu'il arrive : sans hauteur reservee, la rangee du dessous sautait
      de vingt pixels a chaque deplacement du viseur. */
@@ -323,14 +327,18 @@ function lance(j) {
  * `docs/arcade.md`) et `son=1` lui donne le son : ici on ouvre un jeu en plein ecran,
  * pas une vignette dans un coin. */
 const ARCADE = [
-  { id: 'echecs', nom: 'Échecs', logo: '/logos/echecs.png', url: '/jeu/echecs/' },
-  { id: 'poly', nom: 'PolyTrack', logo: '/logos/polytrack.png', url: '/poly/?son=1&v=0' },
+  /* Les trois icones sont des IMAGES, pas des traces : la photo donnee par Antoine
+     pour la course, et pour les echecs LE PLATEAU DU JEU LUI-MEME — tire de sa propre
+     page par `bin/clic.js` (on traverse le menu, puis on photographie). Une icone qui
+     montre le jeu dit ce qu'on va trouver mieux qu'un symbole. */
+  { id: 'echecs', nom: 'Échecs', logo: '/logos/echecs.png', art: true, url: '/jeu/echecs/' },
+  { id: 'poly', nom: 'PolyTrack', logo: '/logos/polytrack.png', art: true, url: '/poly/?son=1&v=0' },
   /* `art` : une ILLUSTRATION, pas un logo. Elle remplit sa tuile comme une icone
      d'App Store (`cover`, plein cadre), la ou un trace blanc respire au centre
      (`contain` a 56 %). Deux reglages differents parce que ce sont deux objets
      differents — une illustration rognee par `contain` flotterait dans du vide, un
      trace etire par `cover` serait coupe. */
-  { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta-art.png', art: true, url: '/jeu/pasta/' },
+  { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta.png', art: true, url: '/jeu/pasta/' },
 ];
 
 /**

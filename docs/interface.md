@@ -903,10 +903,17 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   **calculee** (Archimede, en python) — tracee a la main en bezier elle fait toujours un
   escargot. Dans la tuile, un logo ne se pose pas comme une icone d'App Store : `.ico
   .logo img` est en `contain` a 56 %, la ou une icone d'app est en `cover` plein cadre.
-  Une **illustration** fournie par Antoine (le Rayquaza d'Emerald, 26 novembre) prend
-  donc le second reglage, pas le premier — d'ou le drapeau `art` dans `ARCADE` : une
-  illustration rognee par `contain` flotterait dans du vide, un trace blanc etire par
-  `cover` serait coupe.
+  Une **illustration** prend donc le second reglage, pas le premier — d'ou le drapeau
+  `art` dans `ARCADE` : une illustration rognee par `contain` flotterait dans du vide,
+  un trace blanc etire par `cover` serait coupe. Les trois jeux d'ici en portent une
+  depuis le 26 novembre : le Rayquaza d'Emerald et une photo de F1 donnees par Antoine,
+  et pour les echecs **le plateau du jeu lui-meme**, tire de sa propre page par
+  `bin/clic.js` (on traverse le menu, on lit la boite de `#ecPlateau`, on capture, on
+  recadre — voir `docs/bancs.md`). Une icone qui montre le jeu dit ce qu'on va trouver
+  mieux qu'un symbole.
+  Consequence immediate, et elle se voit : **l'anneau du viseur a recu un lisere sombre
+  derriere lui**. Blanc sur une illustration sombre il se detachait tout seul ; blanc
+  sur un plateau d'echecs, il n'existe plus.
   **ET UNE IMAGE PARTAGEE DEPUIS L'IPAD PEUT ARRIVER ENTIEREMENT NOIRE.** Deux des
   trois icones envoyees ce jour-la ne portaient **aucun** pixel non noir (verifie :
   extrema `(0,0)` sur les trois canaux, 0/90000 et 0/40000). La cause probable est un

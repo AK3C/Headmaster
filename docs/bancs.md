@@ -178,6 +178,14 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   que **PUT** depuis Chrome 111 (en GET il rend une phrase d'erreur en texte brut, et
   `JSON.parse` meurt dessus), il faut `--no-sandbox` ici, et `WebSocket` est un global de
   Node depuis la 22 — rien a installer.
+- **`bin/clic.js` PHOTOGRAPHIE AUSSI** (26 novembre 2026) : une etape `"png:/tmp/x.png"`
+  capture la page a cet instant precis. Le `--screenshot` de chrome ne sait
+  photographier qu'une adresse **qu'on vient d'ouvrir**, jamais un ecran qu'il a fallu
+  ATTEINDRE — un menu traverse, un bouton tape. C'est ce qui manquait pour tirer
+  l'icone des echecs de son PROPRE plateau : on charge `/jeu/echecs/`, on clique
+  `#ecMode1v1`, on lit la boite de `#ecPlateau`, on capture, on recadre. Trois lignes
+  de CDP (`Page.enable` puis `Page.captureScreenshot`).
+
 - **`PD_CLIC_FLAGS` AJOUTE DES DRAPEAUX AU NAVIGATEUR** de `bin/clic.js` (separes par
   des espaces). Pose le 22 novembre 2026 pour une raison qui reviendra : certaines
   choses ne se mesurent pas tant qu'une POLITIQUE du navigateur s'y oppose. Un

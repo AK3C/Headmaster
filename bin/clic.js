@@ -10,10 +10,13 @@
  *
  * Ce n'est pas un banc : c'est un OUTIL, a lancer a la main pendant qu'on travaille.
  *
- *   node bin/clic.js <url> '["expression", 1500, "autre expression"]'
+ *   node bin/clic.js <url> '["expression", 1500, "autre expression", "png:/tmp/x.png"]'
  *
  * Une chaine est evaluee dans la page et son resultat affiche ; un NOMBRE est une
- * attente en millisecondes. Tout ce qu'on veut savoir se dit donc en JavaScript :
+ * attente en millisecondes ; une chaine `png:<chemin>` PHOTOGRAPHIE la page a cet
+ * instant precis — un `--screenshot` de chrome ne sait photographier qu'une adresse
+ * qu'on vient d'ouvrir, jamais un ecran qu'il a fallu ATTEINDRE (un menu traverse, un
+ * bouton tape). C'est par la qu'on tire l'icone d'un jeu de son propre plateau. Tout ce qu'on veut savoir se dit donc en JavaScript :
  *
  *   node bin/clic.js "http://127.0.0.1:8796/duo/xxx/?j=1" '[4000,
  *     "document.querySelector(\"#duoQuitte\").click(); \"clic\"", 1500,
@@ -101,9 +104,17 @@ const demande = (chemin, methode) => new Promise((res, rej) => {
       n++; attend.set(n, r); ws.send(JSON.stringify({ id: n, method, params }));
     });
     await envoie('Runtime.enable', {});
+    await envoie('Page.enable', {});
     let rate = 0;
     for (const e of etapes) {
       if (typeof e === 'number') { await dors(e); continue; }
+      if (typeof e === 'string' && e.startsWith('png:')) {
+        const r = await envoie('Page.captureScreenshot', { format: 'png' });
+        const b = r.result && r.result.data;
+        if (b) { fs.writeFileSync(e.slice(4), Buffer.from(b, 'base64')); console.log('> ' + e); }
+        else { console.log('> ' + e + '   ECHEC (rien rendu)'); rate++; }
+        continue;
+      }
       const r = await envoie('Runtime.evaluate',
         { expression: e, awaitPromise: true, returnByValue: true });
       const v = (r.result && r.result.result) || {};
