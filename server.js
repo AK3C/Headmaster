@@ -5557,6 +5557,52 @@ function pastaRom() {
   } catch { return null; }
 }
 
+/* LE CORPUS EN MEMOIRE, UNE FOIS. 9 583 phrases et leurs traductions font 2,8 Mo de
+ * texte : relire les deux fichiers a chaque demande, c'est 2,8 Mo de `JSON.parse` pour
+ * rendre une ligne — et l'etape 4 va demander une phrase PAR IMAGE, en cherchant par
+ * adresse GBA. L'index est donc construit au premier appel et garde.
+ *
+ * `lisible()` n'est pas un luxe : un pointeur sur six de la ROM vise des donnees qui ne
+ * sont pas du texte, et la phrase decodee ressemble a « ♂ÉêÒêÑêûêÉ:u ». Ces lignes
+ * existent dans le corpus (elles portent une adresse, elles peuvent s'afficher en
+ * jouant) mais elles n'ont rien a apprendre : une phrase tiree au hasard ne doit jamais
+ * tomber dessus. Le crible est TROIS MOTS de trois lettres minuscules — l'italien passe,
+ * le charabia de tuiles non. */
+let PASTA_INDEX = null;
+
+function pastaLisible(t) {
+  const mots = String(t || '').match(/(?:^|[^\p{L}])[\p{Ll}àèéìòóù']{3,}/gu);
+  return !!mots && mots.length >= 3;
+}
+
+function pastaIndex() {
+  if (PASTA_INDEX) return PASTA_INDEX;
+  const lis = (n) => {
+    try { return fs.readFileSync(path.join(PASTA_DIR, 'textes', n), 'utf8').split('\n'); }
+    catch { return []; }
+  };
+  const parId = new Map();
+  const parAdr = new Map();
+  for (const l of lis('dialogues.jsonl')) {
+    if (!l) continue;
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    if (!o || o.lang === 'en') continue;      // les 16 restes de la version americaine
+    const e = { id: o.id, adr: o.adr, it: o.it, fr: null };
+    parId.set(o.id, e);
+    if (o.adr) parAdr.set(String(o.adr).toLowerCase(), e);
+  }
+  for (const l of lis('traductions.jsonl')) {
+    if (!l) continue;
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const e = o && parId.get(o.id);
+    if (e) e.fr = o.fr;
+  }
+  // Celles qu'on peut tirer au hasard : traduites ET lisibles.
+  const tirables = [...parId.values()].filter((e) => e.fr && pastaLisible(e.it));
+  PASTA_INDEX = { parId, parAdr, tirables };
+  return PASTA_INDEX;
+}
+
 /* Les sauvegardes vont dans `emerald-pasta/saves/`, pas dans `roms/saves/`. `quoi` vaut
  * `sav` (la sauvegarde du jeu lui-meme) ou `1`/`2`/`3` (les trois emplacements de la
  * pause, comme les autres cartouches de l'arcade). */
@@ -9396,6 +9442,24 @@ async function handle(req, res, url) {
     const r = await recoitFichier(req, dest, 16 * 1024 * 1024);
     if (r.error) return send(res, 400, { error: r.error });
     return send(res, 200, { ok: true, taille: r.taille });
+  }
+
+  /* UNE PHRASE DU JEU, PAR SON ID, PAR SON ADRESSE GBA, OU AU HASARD.
+   *
+   * C'est la route que l'etape 4 appellera avec l'adresse lue dans le heap du coeur ; en
+   * attendant ce lien, l'ecran d'apprentissage tire une phrase au hasard — sans quoi le
+   * bouton FRANÇAIS devoile un vide, ce qui se lit comme une panne (vu par Antoine le
+   * 26 novembre 2026 : « appuyer sur francais fait juste crash »). */
+  if (req.method === 'GET' && p === '/api/pasta/phrase') {
+    const ix = pastaIndex();
+    const id = url.searchParams.get('id');
+    const adr = url.searchParams.get('adr');
+    let e = null;
+    if (id) e = ix.parId.get(+id) || null;
+    else if (adr) e = ix.parAdr.get(String(adr).toLowerCase()) || null;
+    else if (ix.tirables.length) e = ix.tirables[Math.floor(Math.random() * ix.tirables.length)];
+    if (!e) return send(res, 404, { error: 'phrase inconnue' });
+    return send(res, 200, { id: e.id, adr: e.adr, it: e.it, fr: e.fr, tirables: ix.tirables.length });
   }
 
   /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le
