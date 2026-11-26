@@ -110,6 +110,15 @@ node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
   juste a attendre. Depuis, `attenteQuota` **lit l'heure du reset dans le message** et
   dort jusque-la (plafond 6 h) ; a defaut d'heure, quinze minutes. Rien n'est marque en
   echec pour cette raison ;
+- **…MAIS CETTE HEURE PEUT ETRE PERIMEE, ET LA SIESTE EST AVEUGLE** (26 novembre 2026).
+  La passe des mots s'est arretee a 2 385/11 522 sur « *resets 1:30am (UTC)* » et dormait
+  **quatre heures** d'un seul bloc. A 21h40 un simple `systemctl stop` + relance a repris
+  les lots **du premier coup** : la fenetre s'etait liberee entre-temps (limite de session
+  glissante), et `attenteQuota` n'avait aucun moyen de le voir — il dort jusqu'a l'heure
+  qu'on lui a dite, sans jamais ressonder. Rien n'est perdu (la reprise est integrale,
+  2 385 mots n'ont pas ete redemandes), mais **des heures de fenetre partent en fumee**.
+  En attendant que l'attente soit decoupee en re-sondages, le reflexe quand on voit
+  `reprise` loin devant : relancer le service pour verifier, ca ne coute qu'un lot ;
 - **il mange la MEME fenetre d'usage que les agents d'Antoine.** C'est le vrai cout de
   cette passe, et il ne se voit pas dans un journal : pendant qu'elle tourne, il reste
   moins de quota pour piloter. D'ou `PASTA_FRONTS=2` et `PASTA_PAUSE=3` (trois secondes
