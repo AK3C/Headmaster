@@ -347,6 +347,30 @@ consequences :
   (`pastaContient`) : c'est la demande normale, la refuser revenait a refuser presque
   toujours. Il rend `dans` (combien de caracteres sont deja tombes).
 
+**LE CHARABIA DE L'INDEX PIEGEAIT LE BALAYAGE** (26 novembre 2026, deuxieme essai :
+« adresse 0x890b79c — hors du corpus »). Le verrou avait fonctionne, le candidat passait
+toutes les regles de mouvement — et pointait dans un **trou de 216 ko sans le moindre
+texte**. La cause : l'index d'adresses contenait encore les entrees illisibles du corpus
+(« Dç », « vô », deux caracteres), soit des **centaines de petites fenetres de six octets
+eparpillees dans les zones de donnees de la ROM**. N'importe quel pointeur de graphismes
+ou de musique qui avance de deux octets a l'interieur ressemble alors exactement a un text
+printer. Trois corrections, et les trois comptent :
+
+- **l'index d'adresses ne prend que ce qui peut s'AFFICHER** (`pastaAffichable` : trois
+  lettres et quatre sur cinq en ASCII — plus large que `pastaLisible`, car « NUOVO GIOCO »
+  doit passer). Les ids, eux, gardent tout : le charabia reste consultable, il n'est plus
+  cherchable par adresse ;
+- **la longueur est lue DANS LA ROM**, jusqu'au terminateur `0xFF` (`pastaLongueurs`), et
+  non deduite du texte decode : les variables et les sauts de ligne sont des codes de
+  controle, donc une phrase est **plus longue en octets qu'en caracteres**. Avec une
+  etendue trop courte, un pointeur arrive au bout d'une longue phrase retombe « hors du
+  corpus » ;
+- **on ne verrouille pas le premier candidat, mais le premier qui RESOUT** : la page
+  demande au serveur ce qu'il y a a l'adresse, pour huit candidats au plus. Et **deux
+  lectures a vide de suite lachent l'offset** — rester accroche a une mauvaise piste, c'est
+  repondre « hors du corpus » a chaque pression sans jamais rien reessayer, ce qui se lit
+  comme une panne definitive.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

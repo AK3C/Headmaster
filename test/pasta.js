@@ -212,6 +212,15 @@ ok('le bouton enfonce gagne sur la largeur',
    * hasard qui servait de bouche-trou est parti — il affichait une phrase qui n'etait pas
    * celle du jeu, ce qui se lit comme une traduction fausse. */
   const pageHtml = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8');
+  /* ELLE NE VERROUILLE PAS LE PREMIER CANDIDAT : elle demande au serveur ce qu'il y a a
+   * l'adresse, et retient le premier qui rend une phrase. Et deux lectures a vide de
+   * suite lachent l'offset — sinon la cartouche repond « hors du corpus » indefiniment
+   * sans jamais rien reessayer. */
+  ok('la cartouche verrouille un candidat QUI RESOUT, et lache une mauvaise piste',
+    /MANQUES >= 2/.test(pageHtml) ? 'les deux' : 'non',
+    /await resous\(ens\.vals\[k\]\)/.test(pageHtml) && /MANQUES >= 2/.test(pageHtml)
+      && /OFF = null; CANDS = \[\]/.test(pageHtml));
+
   ok('plus aucun tirage au hasard dans la cartouche',
     /suivante\(\)/.test(pageHtml) ? 'il en reste' : 'parti',
     !/suivante\(\)/.test(pageHtml) && /bTrad/.test(pageHtml)
@@ -305,11 +314,25 @@ ok('le bouton enfonce gagne sur la largeur',
     /* CINQ ET NON SIX : le faux corpus a quatre dialogues et deux courtes, mais l'un des
      * dialogues est un reste de la version americaine (`lang:"en"`) — il ne doit pas
      * entrer dans l'index, donc son adresse ne doit pas en sortir. */
-    bin.code === 200 && u32.length === 10 && triees
-      && u32[0] === 0x8000001 && longueurs.every((l) => l >= 2));
+    /* TROIS ET NON CINQ : sur les cinq entrees italiennes du faux corpus, le charabia
+     * (« ♂ÉêÒê… ») et la courte « vô » n'ont rien d'affichable et sortent de l'index. */
+    bin.code === 200 && u32.length === 6 && triees
+      && u32[0] === 0x8231925 && longueurs.every((l) => l >= 2));
 
   /* UNE ADRESSE AU MILIEU D'UNE PHRASE SE RESOUT, cote serveur aussi : c'est la demande
    * normale pendant que la boite s'ecrit. La refuser, c'etait refuser presque toujours. */
+  /* LE CHARABIA NE DOIT PAS ENTRER DANS L'INDEX D'ADRESSES. Une entree « ♂ÉêÒê… » fait
+   * quelques octets d'etendue, et il y en a des centaines eparpillees dans les zones de
+   * donnees de la ROM : n'importe quel pointeur de graphismes ou de musique qui avance de
+   * deux octets a l'interieur ressemble alors a un text printer. C'est ce qui a fait
+   * verrouiller le balayage sur une adresse perdue dans un trou de 216 ko (26 novembre
+   * 2026). Son id reste consultable, son adresse non. */
+  const charabia = await demande('/api/pasta/phrase?adr=0x8232000');
+  const charabiaId = await demande('/api/pasta/phrase?id=2');
+  ok('le charabia sort de l index d ADRESSES, pas de celui des ids',
+    'par adresse ' + charabia.code + ', par id ' + charabiaId.code,
+    charabia.code === 404 && charabiaId.code === 200);
+
   const dedans = await demande('/api/pasta/phrase?adr=0x823192b');   // 0x8231925 + 6
   let pd2 = {};
   try { pd2 = JSON.parse(dedans.corps); } catch {}

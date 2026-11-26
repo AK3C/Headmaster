@@ -348,10 +348,26 @@ async function traduire() {
       if (!suite.n) break;              // plus rien n'avance : on garde l'etat d'avant
       ens = suite;
     }
-    if (ens.n === 1 || (ens.n > 1 && ens.n <= 8)) {
-      OFF = ens.offs[0];
-      lanceVeille();
-      return montreAdresse(ens.vals[0]);
+    /* ON NE VERROUILLE PAS LE PREMIER CANDIDAT, ON VERROUILLE LE PREMIER QUI VISE DU
+     * TEXTE CONNU. C'est la lecon du 26 novembre 2026 : le balayage avait verrouille
+     * 0x890b79c — une adresse dans un trou de 216 ko sans le moindre texte. Le candidat
+     * passait toutes les regles de mouvement, il ne restait qu'a demander au serveur ce
+     * qu'il y avait a cette adresse. Maintenant on le demande, pour huit candidats au
+     * plus, et le premier qui rend une phrase gagne. */
+    for (let k = 0; k < ens.n && k < 8; k++) {
+      const p = await resous(ens.vals[k]);
+      if (p && p.it) {
+        OFF = ens.offs[k];
+        DERNADR = ens.vals[k];
+        MANQUES = 0;
+        lanceVeille();
+        return montre(p);
+      }
+    }
+    if (ens.n) {
+      $('#source').textContent = ens.n + ' candidat(s), aucun ne vise du texte connu — '
+        + 'retape pendant que ça s’écrit';
+      return;
     }
     if (!vus) {
       $('#source').textContent = 'aucune phrase du corpus n’est en mémoire — '
@@ -368,16 +384,33 @@ async function traduire() {
   }
 }
 
+async function resous(v) {
+  try {
+    const r = await fetch('/api/pasta/phrase?adr=0x' + v.toString(16));
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+/* COMBIEN DE FOIS DE SUITE L'OFFSET VERROUILLE N'A RIEN RENDU. Deux, et on le lache :
+ * rester accroche a un mauvais offset, c'est repondre « hors du corpus » a chaque
+ * pression sans jamais rien reessayer — l'utilisateur, lui, voit une panne definitive. */
+let MANQUES = 0;
+
 async function montreAdresse(v) {
   DERNADR = v;
-  const hex = '0x' + v.toString(16);
-  let p = null;
-  try { p = await (await fetch('/api/pasta/phrase?adr=' + hex)).json(); } catch {}
-  if (p && p.it) return montre(p);
-  /* L'ADRESSE N'EST DANS AUCUNE PHRASE CONNUE. Le serveur remonte deja au debut le plus
-   * proche quand on tombe au milieu — si meme ca ne rend rien, c'est que le pointeur ne
-   * vise pas du texte du corpus (un nom tape par le joueur, une boite de systeme). */
-  videEcran('adresse ' + hex + ' — hors du corpus, retape pendant la boîte');
+  const p = await resous(v);
+  if (p && p.it) { MANQUES = 0; return montre(p); }
+  MANQUES++;
+  if (MANQUES >= 2) {
+    OFF = null; CANDS = []; MANQUES = 0;
+    if (VEILLE) { clearInterval(VEILLE); VEILLE = null; }
+    videEcran('mauvaise piste — je recommence la recherche, retape pendant que ça s’écrit');
+    return;
+  }
+  /* Le serveur remonte deja au debut de la phrase quand on tombe au milieu : si meme ca
+   * ne rend rien, le pointeur ne vise pas du texte du corpus (un nom tape par le joueur,
+   * une boite de systeme, ou l'offset est faux). */
+  videEcran('adresse 0x' + v.toString(16) + ' — hors du corpus, retape pendant la boîte');
 }
 
 /* L'ECRAN SE VIDE QUAND LA BOITE CHANGE : « ne doit afficher que la phrase en cours ».

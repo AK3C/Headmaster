@@ -8582,6 +8582,48 @@ function agentCard(a) {
    descendre ou monter dans la liste des agents, ca me ramene a l'agent actuel ». */
 let OTHERS_VU = null;
 
+/* ---------------------------------------------------------------------------------
+ * LE DEFILEMENT DE LA LISTE DES AGENTS SURVIT AU RECHARGEMENT (26 novembre 2026).
+ *
+ * Il tenait deja d'un rendu a l'autre — `renderOthers` relit `scrollTop` avant de vider
+ * la boite et le repose apres (25 octobre) —, mais pas d'une PAGE a l'autre : on
+ * descendait dans une liste de trente agents, on rechargeait, et l'on se retrouvait en
+ * haut. Sur cette app on recharge souvent (c'est ce qui prend le code neuf), donc on le
+ * garde comme tout le reste de la disposition : dans `localStorage`.
+ *
+ * Deux details qui ne se devinent pas.
+ *
+ * ON NE PEUT PAS LE REPOSER UNE FOIS POUR TOUTES AU CHARGEMENT : a cet instant la liste
+ * est vide ou courte (les agents arrivent par l'instantane, puis par le flux), et le
+ * navigateur BORNE `scrollTop` a la hauteur du moment — poser 400 sur une boite qui
+ * n'en fait que 80 rend 80, definitivement. On REESSAIE donc a chaque rendu tant que la
+ * pose n'a rien donne (`OTHERS_REPRISE`), et on cesse des qu'elle prend.
+ *
+ * ET ON N'ECRIT PAS A CHAQUE PIXEL : un `scroll` part a chaque image pendant tout un
+ * glissement de pouce. On attend 250 ms d'immobilite.
+ * ------------------------------------------------------------------------------- */
+const OTHERS_CLE = 'pd_others_scroll';
+var OTHERS_REPRISE = 0;      // le defilement relu au chargement, tant qu'il n'a pas pris
+try { OTHERS_REPRISE = Math.max(0, +(localStorage.getItem(OTHERS_CLE) || 0)) || 0; } catch (e) {}
+
+/** Garder la position. Declaree (et non une fermeture dans l'ecouteur) pour etre
+ *  atteignable depuis le banc : un `scroll` ne s'envoie pas depuis un faux DOM. */
+function othersNote(v) {
+  const n = Math.max(0, Math.round(+v || 0));
+  OTHERS_REPRISE = 0;        // l'utilisateur vient de defiler : plus rien a reposer
+  try { localStorage.setItem(OTHERS_CLE, String(n)); } catch (e) {}
+}
+
+function brancheOthersScroll() {
+  const box = $('#others');
+  if (!box || !box.addEventListener) return;
+  let t = 0;
+  box.addEventListener('scroll', () => {
+    clearTimeout(t);
+    t = setTimeout(() => othersNote(box.scrollTop), 250);
+  }, { passive: true });
+}
+
 function renderOthers() {
   const box = $('#others');
   if (!box) return;
@@ -8590,7 +8632,9 @@ function renderOthers() {
      le navigateur ramene `scrollTop` a zero avec elle, et le remplir de nouveau ne le
      rend pas. La liste repartait donc du haut a chaque evenement — l'autre moitie de la
      meme panne. On le relit avant, on le repose apres. */
-  const vu = box.scrollTop || 0;
+  // `|| OTHERS_REPRISE` : au chargement la boite est a zero et c'est la position de la
+  // session precedente qu'il faut reposer. Voir le bloc au-dessus.
+  const vu = box.scrollTop || OTHERS_REPRISE || 0;
   box.innerHTML = '';
   const ids = orderedIds();
   for (const g of wsGroups()) {
@@ -8617,7 +8661,14 @@ function renderOthers() {
       box.appendChild(v);
     }
   }
-  if (vu) { try { box.scrollTop = vu; } catch (e) { /* faux DOM */ } }
+  if (vu) {
+    try {
+      box.scrollTop = vu;
+      // La pose a-t-elle pris ? Si la liste est encore trop courte, le navigateur l'a
+      // bornee — on garde la consigne pour le rendu suivant.
+      if (OTHERS_REPRISE && box.scrollTop > 0) OTHERS_REPRISE = 0;
+    } catch (e) { /* faux DOM */ }
+  }
   // passe huit ou dix agents, celui qu'on vient d'OUVRIR peut etre hors champ : on le
   // ramene sous les yeux, sinon on croit qu'il a disparu. Une seule fois, au changement
   // d'agent : rejoue a chaque rendu, c'est un defilement qu'on ne peut plus quitter.
@@ -11249,6 +11300,7 @@ window.addEventListener('load', async () => {
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
   rendFenetre('agenda'); rendFenetre('v2');
+  brancheOthersScroll();   // le defilement de la liste des agents, garde d'une page a l'autre
   majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,

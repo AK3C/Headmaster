@@ -3393,3 +3393,39 @@ setTimeout(() => {
   ctx.showNotes(false);
   ctx.showJeux(false);
 }, 10400);
+
+/* ====================================================================== 85 ===
+ * LE DEFILEMENT DE LA LISTE DES AGENTS SURVIT AU RECHARGEMENT (26 novembre 2026).
+ *
+ * Antoine : « si je scrolle dans la liste des agents a gauche puis que je reload, ca me
+ * ramene en haut ». Il tenait d'un rendu a l'autre depuis le 25 octobre, pas d'une PAGE
+ * a l'autre — et sur cette app on recharge souvent, c'est ce qui prend le code neuf.
+ *
+ * Ce qui se verifie ici est la seule partie qui ne va pas de soi : la position relue
+ * est reposee au PREMIER RENDU QUI PEUT LA PRENDRE, et pas une fois pour toutes au
+ * chargement — a cet instant la liste est vide, et le navigateur borne `scrollTop` a la
+ * hauteur du moment.
+ * ========================================================================== */
+setTimeout(() => {
+  const box = ctx.document.querySelector('#others');
+  box.scrollTop = 0;
+  ctx.OTHERS_REPRISE = 420;          // ce que la session precedente avait laisse
+  ctx.renderOthers();
+  console.log('85a. la position de la session precedente est reposee au rendu :',
+    'scrollTop=' + box.scrollTop, box.scrollTop === 420 ? 'OK' : 'KO');
+  console.log('85b. ... et la consigne est consommee, pas rejouee a chaque rendu :',
+    'reprise=' + ctx.OTHERS_REPRISE, ctx.OTHERS_REPRISE === 0 ? 'OK' : 'KO');
+
+  box.scrollTop = 128;               // l'utilisateur defile
+  ctx.renderOthers();                // un agent travaille : la liste se redessine
+  console.log('85c. un rendu ordinaire garde ce que l utilisateur a defile :',
+    'scrollTop=' + box.scrollTop, box.scrollTop === 128 ? 'OK' : 'KO');
+
+  ctx.othersNote(300);
+  console.log('85d. et la position part dans la memoire du navigateur :',
+    'pd_others_scroll=' + ctx.localStorage.getItem('pd_others_scroll'),
+    ctx.localStorage.getItem('pd_others_scroll') === '300' ? 'OK' : 'KO');
+  ctx.othersNote(-5);
+  console.log('85e. ... jamais negative, et toujours entiere :',
+    ctx.localStorage.getItem('pd_others_scroll') === '0' ? 'OK' : 'KO');
+}, 10700);

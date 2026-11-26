@@ -5595,6 +5595,42 @@ function pastaLisible(t) {
   return toutes > 0 && ascii / toutes >= 0.8;
 }
 
+/* CE QUI PEUT S'AFFICHER DANS UNE BOITE DU JEU — crible de l'index d'ADRESSES, plus
+ * large que `pastaLisible` (qui sert au tirage au hasard et exige deux mots). Ici
+ * « NUOVO GIOCO » doit passer : c'est tout en capitales, mais c'est bien du texte.
+ *
+ * POURQUOI CE CRIBLE EXISTE : laisser le charabia dans l'index, c'est semer des MILLIERS
+ * DE PETITES FENETRES PIEGES dans les zones de donnees de la ROM. Une entree « Dç » fait
+ * 6 octets d'etendue ; n'importe quel pointeur de donnees (graphismes, musique) qui
+ * avance de deux octets a l'interieur ressemble alors a un text printer. C'est ce qui a
+ * fait verrouiller le balayage sur 0x890b79c — une adresse situee dans un trou de 216 ko
+ * sans le moindre texte (26 novembre 2026). */
+function pastaAffichable(t) {
+  const txt = String(t || '');
+  const lettres = (txt.match(/\p{L}/gu) || []).length;
+  if (lettres < 3) return false;
+  const ascii = (txt.match(/[A-Za-z]/g) || []).length;
+  return ascii / lettres >= 0.8;
+}
+
+/* LA LONGUEUR EXACTE, LUE DANS LA ROM. Le texte decode ne donne pas le compte d'octets :
+ * les variables (`{JOUEUR}`) et les sauts de ligne sont des codes de controle, parfois
+ * sur plusieurs octets, et une phrase est donc PLUS LONGUE en octets qu'en caracteres.
+ * Avec une etendue trop courte, un pointeur arrive au bout d'une longue phrase tombe
+ * « hors du corpus ». On lit donc jusqu'au terminateur 0xFF. */
+function pastaLongueurs(entrees) {
+  let rom = null;
+  try { rom = fs.readFileSync(pastaRom()); } catch { rom = null; }
+  for (const e of entrees) {
+    const base = Math.max(2, (e.it || '').length + 4);
+    if (!rom || !Number.isFinite(e.off) || e.off < 0 || e.off >= rom.length) { e.len = base; continue; }
+    let n = 0;
+    while (n < 1000 && e.off + n < rom.length && rom[e.off + n] !== 0xff) n++;
+    // Le terminateur compte : le pointeur peut l'atteindre avant que la boite se ferme.
+    e.len = Math.max(base, n + 1);
+  }
+}
+
 function pastaIndex() {
   if (PASTA_INDEX) return PASTA_INDEX;
   const lis = (n) => {
@@ -5614,12 +5650,15 @@ function pastaIndex() {
       if (!l) continue;
       let o; try { o = JSON.parse(l); } catch { continue; }
       if (!o || o.lang === 'en') continue;    // les restes de la version americaine
-      const e = { id: o.id, adr: o.adr, it: o.it, fr: null, court };
+      const e = { id: o.id, adr: o.adr, off: o.off, it: o.it, fr: null, court };
       /* UN ID N'EST UNIQUE QUE DANS SON FICHIER : les deux corpus sortent du meme
        * balayage et se partagent la numerotation. Le premier arrive garde la place — les
        * dialogues sont charges d'abord, et c'est l'ADRESSE qui compte en jouant. */
       if (!parId.has(o.id)) parId.set(o.id, e);
-      if (o.adr && !parAdr.has(String(o.adr).toLowerCase())) {
+      /* L'INDEX PAR ADRESSE NE PREND QUE CE QUI PEUT S'AFFICHER. Le charabia garde son
+       * id (il reste consultable) mais sort de la recherche par adresse : c'est lui qui
+       * piegeait le balayage. */
+      if (o.adr && pastaAffichable(o.it) && !parAdr.has(String(o.adr).toLowerCase())) {
         parAdr.set(String(o.adr).toLowerCase(), e);
       }
     }
@@ -5647,9 +5686,10 @@ function pastaIndex() {
    * DANS telle phrase ». La longueur est celle du texte decode, et non des octets de la
    * ROM — le jeu encode un caractere par octet, plus les sauts de ligne, donc c'est la
    * meme borne a quelques octets pres, et on arrondit vers le haut. */
+  pastaLongueurs([...parAdr.values()]);
   const paires = [...parAdr.entries()]
-    .map(([a, e]) => [parseInt(a, 16), Math.max(2, (e.it || '').length + 4)])
-    .filter(([n]) => Number.isFinite(n) && n > 0)
+    .map(([a, e]) => [parseInt(a, 16), e.len])
+    .filter(([n, l]) => Number.isFinite(n) && n > 0 && l > 0)
     .sort((x, y) => x[0] - y[0]);
   const adrs = new Uint32Array(paires.length * 2);
   paires.forEach(([a, l], i) => { adrs[i * 2] = a; adrs[i * 2 + 1] = l; });
