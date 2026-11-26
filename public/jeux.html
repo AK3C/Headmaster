@@ -194,8 +194,12 @@ function dit(t) {
  *
  * ET SURTOUT PAS DE `x-success` sur l'appel du raccourci : il part quand le
  * raccourci a FINI, c'est-a-dire juste apres l'ouverture du jeu, et nous ramenerait
- * par-dessus l'app qu'on vient de lancer. Le retour est deja assure par iOS, qui pose
- * la pastille « < Headmaster » en haut a gauche des que c'est nous qui avons lance.
+ * par-dessus l'app qu'on vient de lancer.
+ *
+ * Le retour, lui, n'est assure par RIEN : une app web d'ecran d'accueil ne fait pas
+ * poser la pastille « < Headmaster » (mesure au schema direct, voir `server.js`). On
+ * revient par le geste systeme. Ne pas chercher a poser un bouton : pendant que le jeu
+ * tourne, rien de nous n'est a l'ecran.
  */
 function adresseDe(j) {
   const s = String(j.scheme || '').trim();

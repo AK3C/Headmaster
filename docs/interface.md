@@ -835,9 +835,16 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   d'elle. Le champ `scheme` reste pour le jour ou l'on en connait un, et il passe
   devant. **Jamais de `x-success`** sur cet appel : il part quand le raccourci a FINI,
   c'est-a-dire juste apres l'ouverture du jeu, et ramenerait Headmaster par-dessus
-  l'app qu'on vient de lancer. Le retour est deja assure par iOS, qui pose la pastille
-  « < Headmaster » en haut a gauche des que c'est nous qui avons lance (son texte est
-  le `name` du manifeste).
+  l'app qu'on vient de lancer.
+  **ET LE RETOUR N'EST ASSURE PAR RIEN** (mesure le 26 novembre 2026 ; le contraire
+  avait ete ecrit ici le jour de la pose, et c'etait faux). Une app qui en ouvre une
+  autre fait poser par iOS la pastille « < <nom> » en haut a gauche ; une app **web**
+  d'ecran d'accueil, non. L'essai qui tranche a ete fait en schema **direct**
+  (`music://` dans le champ d'une tuile, donc sans aucun detour par Raccourcis) :
+  Musique s'ouvre, aucune pastille — ce n'est donc ni le saut par Raccourcis, ni le
+  `name` du manifeste. Une fois le jeu lance, **rien de nous n'est a l'ecran** : il n'y
+  a aucun endroit ou poser un bouton retour, et on revient par le geste systeme ou par
+  un raccourci pose dans le Centre de controle.
   **C'EST LA PAGE MERE QUI POSE L'ADRESSE, PAS LE CADRE** (`jeuxMessage`, sur
   `jeux-lance`). Un `shortcuts://` ouvre une demande systeme, et Safari la refuse selon
   le contexte quand elle vient d'un iframe. Rien n'est risque : une affectation de

@@ -3166,10 +3166,18 @@ function broadcast(type, payload) {
  *
  * Un piege a ne pas reinstaller : PAS de `x-success` sur l'appel du raccourci. Il part
  * quand le raccourci a FINI — c'est-a-dire une demi-seconde apres l'ouverture du jeu —
- * et nous ramenerait dans Headmaster par-dessus l'app qu'on vient de lancer. Le retour
- * est deja assure, et par iOS lui-meme : la pastille « < Headmaster » en haut a gauche,
- * posee des que c'est nous qui avons lance (d'ou le `name` du manifeste, qui est le
- * texte de cette pastille).
+ * et nous ramenerait dans Headmaster par-dessus l'app qu'on vient de lancer.
+ *
+ * ET LE RETOUR N'EST ASSURE PAR RIEN (mesure le 26 novembre 2026, et ecrit ici parce
+ * qu'il a ete affirme le contraire). Une app qui en ouvre une autre fait poser par iOS
+ * la pastille « < <nom> » en haut a gauche ; une app WEB d'ecran d'accueil, non — essai
+ * fait avec `music://` en schema direct, sans aucun detour par Raccourcis : Musique
+ * s'ouvre, aucune pastille. Ce n'est donc pas le saut par Raccourcis qui la mange, et
+ * le `name` du manifeste n'y peut rien. On revient par le geste systeme (glisser depuis
+ * le bas), ou par un raccourci pose dans le Centre de controle.
+ *
+ * Corollaire pour qui voudrait « juste rajouter un bouton retour » : il n'y a pas
+ * d'endroit ou le poser — rien de nous ne s'affiche pendant que le jeu tourne.
  */
 const JEUX_FIC = path.join(STATE_DIR, 'jeux.json');
 const JEUX_ICO = path.join(STATE_DIR, 'jeux');     // les icones rapatriees, une par app
@@ -5571,8 +5579,20 @@ function pastaRom() {
 let PASTA_INDEX = null;
 
 function pastaLisible(t) {
-  const mots = String(t || '').match(/(?:^|[^\p{L}])[\p{Ll}àèéìòóù']{3,}/gu);
-  return !!mots && mots.length >= 3;
+  const txt = String(t || '');
+  if (txt.length < 10) return false;
+  /* DEUX MOTS « a l'italienne » : une capitale ou une minuscule suivie de deux minuscules
+   * au moins. « Lasciami andare! » en a deux et doit passer — exiger trois mots perdait
+   * 741 phrases courtes, toutes vraies. */
+  const mots = txt.match(/\p{L}\p{Ll}{2,}/gu);
+  if (!mots || mots.length < 2) return false;
+  /* ET SURTOUT : QUATRE LETTRES SUR CINQ DOIVENT ETRE DE L'ASCII. C'est ce crible-la qui
+   * ecarte le charabia, et lui seul — le decodage de donnees qui ne sont pas du texte
+   * rend des suites de capitales accentuees (« ♂ÉêÒêÑêûêÉ:u ») qui, elles, forment des
+   * « mots » tout a fait convaincants. L'italien du jeu n'accentue qu'en minuscules. */
+  const toutes = (txt.match(/\p{L}/gu) || []).length;
+  const ascii = (txt.match(/[A-Za-z]/g) || []).length;
+  return toutes > 0 && ascii / toutes >= 0.8;
 }
 
 function pastaIndex() {
