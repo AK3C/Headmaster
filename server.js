@@ -5603,22 +5603,38 @@ function pastaIndex() {
   };
   const parId = new Map();
   const parAdr = new Map();
-  for (const l of lis('dialogues.jsonl')) {
-    if (!l) continue;
-    let o; try { o = JSON.parse(l); } catch { continue; }
-    if (!o || o.lang === 'en') continue;      // les 16 restes de la version americaine
-    const e = { id: o.id, adr: o.adr, it: o.it, fr: null };
-    parId.set(o.id, e);
-    if (o.adr) parAdr.set(String(o.adr).toLowerCase(), e);
-  }
-  for (const l of lis('traductions.jsonl')) {
-    if (!l) continue;
-    let o; try { o = JSON.parse(l); } catch { continue; }
-    const e = o && parId.get(o.id);
-    if (e) e.fr = o.fr;
-  }
-  // Celles qu'on peut tirer au hasard : traduites ET lisibles.
-  const tirables = [...parId.values()].filter((e) => e.fr && pastaLisible(e.it));
+  /* LES DEUX CORPUS SONT DANS LE MEME INDEX (26 novembre 2026). Les chaines courtes —
+   * entrees de menu, noms de lieux — etaient hors champ au depart : « ce n'est pas de
+   * l'italien a apprendre ». Antoine a tranche l'autre sens, et c'est « NUOVO GIOCO »
+   * qui l'a decide : l'ecran d'accueil du jeu affiche une chaine courte, et ne pas
+   * pouvoir la lire se voit tout de suite. Elles portent `court: true` — la voix et le
+   * tirage au hasard s'en servent pour ne pas traiter un nom de ville comme une phrase. */
+  const charge = (src, trad, court) => {
+    for (const l of lis(src)) {
+      if (!l) continue;
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      if (!o || o.lang === 'en') continue;    // les restes de la version americaine
+      const e = { id: o.id, adr: o.adr, it: o.it, fr: null, court };
+      /* UN ID N'EST UNIQUE QUE DANS SON FICHIER : les deux corpus sortent du meme
+       * balayage et se partagent la numerotation. Le premier arrive garde la place — les
+       * dialogues sont charges d'abord, et c'est l'ADRESSE qui compte en jouant. */
+      if (!parId.has(o.id)) parId.set(o.id, e);
+      if (o.adr && !parAdr.has(String(o.adr).toLowerCase())) {
+        parAdr.set(String(o.adr).toLowerCase(), e);
+      }
+    }
+    for (const l of lis(trad)) {
+      if (!l) continue;
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      const e = o && parId.get(o.id);
+      if (e && e.court === court && typeof o.fr === 'string') e.fr = o.fr;
+    }
+  };
+  charge('dialogues.jsonl', 'traductions.jsonl', false);
+  charge('courtes.jsonl', 'courtes-fr.jsonl', true);
+  /* Celles qu'on peut tirer au hasard : traduites, lisibles, et ce sont des PHRASES —
+   * « MAISON de LINO » tiree au hasard n'apprend rien, elle n'a ni verbe ni contexte. */
+  const tirables = [...parId.values()].filter((e) => e.fr && !e.court && pastaLisible(e.it));
   PASTA_INDEX = { parId, parAdr, tirables };
   return PASTA_INDEX;
 }
@@ -9479,7 +9495,9 @@ async function handle(req, res, url) {
     else if (adr) e = ix.parAdr.get(String(adr).toLowerCase()) || null;
     else if (ix.tirables.length) e = ix.tirables[Math.floor(Math.random() * ix.tirables.length)];
     if (!e) return send(res, 404, { error: 'phrase inconnue' });
-    return send(res, 200, { id: e.id, adr: e.adr, it: e.it, fr: e.fr, tirables: ix.tirables.length });
+    return send(res, 200, {
+      id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court, tirables: ix.tirables.length,
+    });
   }
 
   /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le
@@ -9499,7 +9517,7 @@ async function handle(req, res, url) {
       rom: !!rom, romTaille: taille,
       phrases: lignes('dialogues.jsonl'), phrasesFr: lignes('traductions.jsonl'),
       mots: lignes('mots.jsonl'), motsFr: lignes('mots-fr.jsonl'),
-      courtes: lignes('courtes.jsonl'),
+      courtes: lignes('courtes.jsonl'), courtesFr: lignes('courtes-fr.jsonl'),
     });
   }
 

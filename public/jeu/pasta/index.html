@@ -60,12 +60,21 @@
   button.gros{padding:12px 16px;font-weight:600}
 
   #corps{flex:1;overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}
-  #phrase{font-size:clamp(17px,2.4vw,24px);line-height:1.45;color:var(--it);white-space:pre-wrap}
+  /* LES DEUX LIGNES NE SONT PLUS « L'ITALIEN » ET « LE FRANÇAIS » : ce sont LE HAUT et LE
+   * BAS, et c'est le sens de lecture qui decide de ce qu'elles portent. La couleur suit
+   * la LANGUE et non la place — sans quoi on ne sait plus laquelle on lit. */
+  #phrase{font-size:clamp(17px,2.4vw,24px);line-height:1.45;white-space:pre-wrap}
   #phrase:empty::before{content:"La phrase du jeu s’affichera ici.";color:var(--encre2);
     font-size:15px}
-  #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;color:var(--fr);white-space:pre-wrap;
-    display:none}
-  body.vu #fr{display:block}
+  #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;white-space:pre-wrap}
+  .lng-it{color:var(--it)}
+  .lng-fr{color:var(--fr)}
+  /* ITALIEN D'ABORD : le bas reste cache jusqu'au bouton — on essaie de comprendre, PUIS
+   * on verifie. FRANÇAIS D'ABORD (le defaut depuis le 26 novembre 2026) : les deux lignes
+   * sont la tout de suite, il n'y a rien a reveler. */
+  body.sens-it #fr{display:none}
+  body.sens-it.vu #fr{display:block}
+  body.sens-fr #bFr{display:none}
   #gestes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   #source{font-size:11.5px;color:var(--encre2);margin-left:auto;text-align:right}
   /* LE BOUTON RESTE A L'ECRAN APRES AVOIR SERVI. Il se contente de palir : disparu, il
@@ -120,6 +129,7 @@
       <button id="bFr" class="gros">FRANÇAIS</button>
       <button id="bVoix" title="relire la phrase en italien">🔊</button>
       <button id="bSuiv">phrase suivante</button>
+      <button id="bSens" title="quelle langue se lit en premier">⇄</button>
       <span id="source"></span>
     </div>
     <div id="fr"></div>
@@ -191,14 +201,38 @@ addEventListener('resize', () => { poseEtat(); poseBoutons(); });
  * ========================================================================= */
 let PHRASE = null;
 
+/* LE SENS DE LECTURE. « Il faut que tout soit traduisible, et s'affiche direct en
+ * francais plutot qu'en italien » (Antoine, 26 novembre 2026) : le defaut est donc
+ * FRANÇAIS D'ABORD, les deux langues a l'ecran d'entree. Ca retourne la pedagogie du
+ * depart — « on essaie de comprendre, PUIS on verifie » —, alors le mode d'origine reste
+ * a un bouton (⇄) et le choix est garde d'une ouverture a l'autre. */
+let SENS = 'fr';
+try { SENS = localStorage.getItem('pasta_sens') || 'fr'; } catch {}
+
+function poseSens(quoi) {
+  SENS = quoi === 'it' ? 'it' : 'fr';
+  try { localStorage.setItem('pasta_sens', SENS); } catch {}
+  document.body.classList.toggle('sens-fr', SENS === 'fr');
+  document.body.classList.toggle('sens-it', SENS === 'it');
+  $('#bSens').textContent = SENS === 'fr' ? '⇄ italien d’abord' : '⇄ français d’abord';
+  if (PHRASE) montre(PHRASE);
+}
+
 function montre(p) {
   PHRASE = p;
   document.body.classList.remove('vu');
-  $('#phrase').textContent = (p && p.it) || '';
-  // Pas de traduction pour cette phrase : le bouton le DIT au lieu de devoiler du blanc.
-  $('#fr').textContent = (p && p.fr) || 'pas encore traduite';
-  $('#source').textContent = p ? 'phrase ' + p.id + ' · au hasard du jeu' : '';
-  parle(p && p.it);
+  const it = (p && p.it) || '';
+  // Pas de traduction : on le DIT. Un bouton, ou une ligne, ne doit jamais devoiler du vide.
+  const fr = (p && p.fr) || (p ? 'pas encore traduite' : '');
+  const haut = $('#phrase'), bas = $('#fr');
+  haut.textContent = SENS === 'fr' ? fr : it;
+  bas.textContent = SENS === 'fr' ? it : fr;
+  haut.className = SENS === 'fr' ? 'lng-fr' : 'lng-it';
+  bas.className = SENS === 'fr' ? 'lng-it' : 'lng-fr';
+  $('#source').textContent = p
+    ? (p.court ? 'texte ' : 'phrase ') + p.id + (p.court ? ' · menu, objet ou lieu' : ' · au hasard du jeu')
+    : '';
+  parle(it);
 }
 
 async function suivante() {
@@ -253,6 +287,7 @@ addEventListener('pointerdown', function premier() {
 $('#bFr').onclick = () => document.body.classList.add('vu');
 $('#bVoix').onclick = () => { VOIX_OK = true; parle(PHRASE && PHRASE.it); };
 $('#bSuiv').onclick = () => { VOIX_OK = true; suivante(); };
+$('#bSens').onclick = () => poseSens(SENS === 'fr' ? 'it' : 'fr');
 
 /* =========================================================================
  *  CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI
@@ -276,6 +311,7 @@ async function poseCorpus() {
     $('#pied').appendChild(s);
   };
   pt('phrases', e.phrasesFr + '/' + e.phrases + ' traduites');
+  pt('menus, objets, lieux', pct(e.courtesFr, e.courtes));
   pt('mots', pct(e.motsFr, e.mots));
   if (!e.rom) pt('ROM', 'absente');
   return e;
@@ -478,6 +514,7 @@ function demarre() {
 async function lance() {
   poseEtat();
   poseBoutons();
+  poseSens(SENS);
   rangVitesses();
   rangEtats();
   const e = await poseCorpus();

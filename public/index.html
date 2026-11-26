@@ -441,6 +441,17 @@
      Classe `plein` (z-index 22) : quand home est ouvert explicitement, il passe
      PAR-DESSUS #v2 (z-index 20) pour couvrir tout l'ecran — mais reste sous le
      bandeau des espaces (z-index 25/26). */
+  /* GAMING — plein ecran, au plan des apps ouvertes explicitement (z 22, celui de
+     `#home.plein`) : par-dessus la fenetre des agents, mais SOUS le bandeau des
+     espaces (25/26), la console (30) et la roulette de l'arc. Un lanceur qui
+     couvrirait `tab` rendrait les espaces injoignables. */
+  #jeux{position:fixed;inset:0;z-index:22;display:flex;background:#05070b}
+  #jeux iframe{flex:1;border:0;width:100%;height:100%;display:block}
+  #jeux[hidden]{display:none}
+  /* ... et la bande noire du haut s'efface le temps qu'il soit la. Elle ne peint que
+     la reserve de l'encoche (`fenHautPose`), ne capte rien, et au-dessus d'un plein
+     ecran elle n'est plus une marge mais une amputation. */
+  body.jeuxplein #fenHaut{display:none}
   #home{position:absolute;inset:0;z-index:10;display:flex;
     background:#000 url('/wallpaper.jpg') center/cover no-repeat;
     border-top:5px solid #000;
@@ -2039,15 +2050,16 @@
     <iframe id="agendaFrame" title="agenda semaine"></iframe>
     <i class="grip" data-app="agenda" title="redimensionner"></i>
   </section>
-  <!-- GAMING — le lanceur. Une fenetre comme les autres (elle garde sa place dans
-       `pd_fen_jeux`, se deplace par sa barre et se retaille par sa poignee) : c'est
-       demande, « comme les autres fenetres apps, mais etendue au max », et c'est
-       exactement ce que rend `fenDefaut` — 98 % de l'ecran, les quatre coins ronds
-       visibles sur le fond d'ecran. Rien de special a poser pour ca. -->
-  <section id="jeux" class="fenetre" hidden>
-    <header class="titre" data-app="jeux"><em>GAMING</em></header>
+  <!-- GAMING — le lanceur, et le SEUL VRAI PLEIN ECRAN de l'app (26 novembre 2026).
+       Il a d'abord ete une fenetre 98 % comme les autres : Antoine le retire le jour
+       meme — « je veux que l'application soit vraiment fullscreen ». Une console de
+       salon ne se regarde pas dans un cadre pose sur un fond d'ecran, et sa barre de
+       titre et sa poignee ne servaient a rien : on n'y vise qu'a la manette.
+       Il n'a donc plus ni `.fenetre`, ni `.titre`, ni `.grip`, ni entree dans
+       `FENETRES` — et tant qu'il est a l'ecran, la bande noire du haut (`#fenHaut`)
+       s'efface, sinon « plein ecran » s'arreterait a vingt pixels du bord. -->
+  <section id="jeux" hidden>
     <iframe id="jeuxFrame" title="lanceur de jeux"></iframe>
-    <i class="grip" data-app="jeux" title="redimensionner"></i>
   </section>
   <section id="home" hidden><iframe id="homeFrame" title="accueil"></iframe></section>
   <section id="mistral" class="fenetre" hidden>
@@ -9511,7 +9523,6 @@ const FENETRES = {
   code:    { x: null, y: null, w: null, h: null },
   mistral: { x: null, y: null, w: null, h: null },
   agenda:  { x: null, y: null, w: null, h: null },
-  jeux:    { x: null, y: null, w: null, h: null },
   v2:      { x: null, y: null, w: null, h: null },
 };
 /* Vrai des que les places rangees ont ete relues (`rendFenetre`). Avant, les quatre
@@ -9702,6 +9713,18 @@ function fenetreRattrape() {
 function fenetreMontre(app) {
   fenetrePose(app);
   fenetreRattrape();   // ... et on revient voir si l'ecran mesure disait vrai
+  cadreReveille(app);
+}
+
+/**
+ * LE CADRE D'UNE APP QUI REVIENT SE REMET EN PAGE. Extrait de `fenetreMontre` le
+ * 26 novembre 2026, parce que Gaming n'est plus une fenetre et en a besoin quand
+ * meme : un iframe qui a passe des minutes en `display:none` reprend sa place sans
+ * que WebKit refasse la mise en page du document qu'il contient, et le contenu revient
+ * cale a gauche dans un cadre qui, lui, a la bonne taille. Un pas d'un pixel avec une
+ * lecture d'`offsetWidth` entre les deux, et un `resize` envoye DANS le document.
+ */
+function cadreReveille(app) {
   const el = fenEl(app);
   if (!el || !el.querySelector) return;
   const f = el.querySelector('iframe');
@@ -9723,7 +9746,7 @@ function fenetreMontre(app) {
 /** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
 function fenetreRepose() {
   fenHautPose();   // l'encoche n'a pas la meme hauteur dans les deux sens
-  for (const app of ['notes', 'code', 'mistral', 'agenda', 'jeux', 'v2']) fenetrePose(app);
+  for (const app of ['notes', 'code', 'mistral', 'agenda', 'v2']) fenetrePose(app);
 }
 /**
  * Rend une app fenetre flottante : drag sur `.titre`, resize sur `.grip`. Appelee au
@@ -9852,10 +9875,9 @@ function majLisere() {
     else if (visible('code')) actif = 'code';
     else if (visible('mistral')) actif = 'mistral';
     else if (visible('agenda')) actif = 'agenda';
-    else if (visible('jeux')) actif = 'jeux';
     else if (!HOME_ON) actif = 'v2';
   }
-  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda', 'jeux']) {
+  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda']) {
     const e = $('#' + id);
     if (e && e.classList) e.classList.toggle('sel', id === actif);
   }
@@ -10714,6 +10736,7 @@ window.showAgenda = showAgenda;
  * manette aussi. Repliee, elle ne joue pas du tout (voir `arcDisPli`).
  */
 var JEUX_ON = false;         // le lanceur est-il a l'ecran ?
+var JEUX_DEPUIS = '';        // l'univers qu'il recouvre, celui ou sa croix ramene
 var JEUX_CHARGE = false;     // son cadre porte-t-il deja la page ?
 // `var` et non `let` : un `let` n'est pas atteignable depuis le banc (meme raison que
 // `ARC_PAGE` et `ARC_GARDE`), et ces trois etats sont ce que `test/ui.js` mesure.
@@ -10749,14 +10772,16 @@ function showJeux(on) {
   }
   // UN SEUL UNIVERS A L'ECRAN — comme le carnet, l'atelier, Mistral et l'agenda.
   if (on) {
+    JEUX_DEPUIS = universVu();   // d'ou l'on vient, pour y RETOURNER en fermant
     fermeNotes();
     if (CODE_ON) showCode(false);
     if (MISTRAL_ON) showMistral(false);
     if (AGENDA_ON) showAgenda(false);
     if (HOME_ON) showHome(false);
-    montreFond();              // le fond reste visible sur les bords de la fenetre
-    fenetreMontre('jeux');     // sa place, et son cadre remis en page
+    cadreReveille('jeux');       // son cadre remis en page ; il n'a pas de place a poser
   }
+  // VRAIMENT PLEIN ECRAN : la bande noire du haut s'efface le temps qu'il soit la.
+  try { document.body.classList.toggle('jeuxplein', !!on); } catch (e) {}
   appDevant();
   majUniv();
   renderWs();
@@ -10769,7 +10794,42 @@ function ouvrirJeux() {
   showJeux(true);
   if (deja) versJeux({ pd: 'jeux-recharge' });
 }
-function fermerJeux() { showJeux(false); }
+/**
+ * FERMER LE LANCEUR, ET REVENIR OU L'ON ETAIT (26 novembre 2026).
+ *
+ * `showJeux(false)` seul rend la fenetre des agents, quel que soit l'univers d'ou l'on
+ * venait : on ouvrait Gaming depuis le carnet et l'on retombait sur les agents. La
+ * sortie doit defaire l'entree, donc `showJeux(true)` note l'univers qu'il recouvre
+ * (`JEUX_DEPUIS`) et c'est celui-la qu'on rouvre. « agents » n'a pas de porte a lui :
+ * fermer tout le reste SUFFIT a y revenir, c'est le cas par defaut.
+ */
+function fermerJeux() {
+  const d = JEUX_DEPUIS;
+  JEUX_DEPUIS = '';
+  showJeux(false);
+  try {
+    if (d === 'notes') { if (window.toggleNotes && !NOTES_ON()) toggleNotes(); }
+    else if (d === 'code') showCode(true);
+    else if (d === 'mistral') showMistral(true);
+    else if (d === 'agenda') ouvrirCal();
+    else if (d === 'home') showHome(true);
+  } catch (e) {}
+}
+
+/** L'univers a l'ecran, vu d'ici. `apps.js` a le sien (`MOI_MERE`), mais il vit dans
+ *  un autre document — et celui-la doit rendre la meme chose sans lui. */
+function universVu() {
+  if (NOTES_ON()) return 'notes';
+  if (CODE_ON) return 'code';
+  if (MISTRAL_ON) return 'mistral';
+  if (AGENDA_ON) return 'agenda';
+  if (HOME_ON) return 'home';
+  return 'agents';
+}
+function NOTES_ON() {
+  const n = $('#notes');
+  return !!n && n.hidden === false;
+}
 
 /**
  * LA MANETTE AMENE ICI. Declaree, donc verifiable au banc : un
@@ -10827,6 +10887,7 @@ function jeuxMessage(d) {
     try { window.location.href = String(d.url); } catch (e) {}
     return true;
   }
+  if (d.pd === 'jeux-ferme') { fermerJeux(); return true; }
   if (d.pd === 'jeux-cartouche') {
     arcOuvreCartouche(d.id === 'poly' ? 'poly' : 'echecs');
     return true;
@@ -11206,7 +11267,7 @@ window.addEventListener('load', async () => {
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
   rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
-  rendFenetre('agenda'); rendFenetre('jeux'); rendFenetre('v2');
+  rendFenetre('agenda'); rendFenetre('v2');
   majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee
   const first = (PROJECTS[0] || {}).cwd || null;
   // `?ws=<dossier>` : ouvrir l'app directement sur un projet — pratique pour un lien,

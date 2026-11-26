@@ -23,7 +23,8 @@ const DOS = process.env.PASTA_DIR
 const T = path.join(DOS, 'textes');
 const MODE = (process.argv[2] || 'phrases').toLowerCase();
 const MODELE = process.env.PASTA_MODELE || 'sonnet';
-const LOT = +(process.env.PASTA_LOT || (MODE === 'mots' ? 25 : 30));
+const LOT = +(process.env.PASTA_LOT
+  || (MODE === 'mots' ? 25 : MODE === 'courtes' ? 60 : 30));   // les courtes tiennent a 60
 const FRONTS = +(process.env.PASTA_FRONTS || 2);     // combien de lots en meme temps
 
 /* --- ce qu'on demande ------------------------------------------------------
@@ -51,13 +52,36 @@ Rends UNIQUEMENT du JSONL : une ligne par mot recu, pas un mot avant ni apres.
 - "base" : l'infinitif pour un verbe, le masculin singulier pour un nom ou un adjectif, le mot lui-meme sinon.
 - un nom propre du jeu (POKéMON, ARANCIA, nom de ville) : nat "nom propre", fr le nom francais s'il existe, sinon le mot.`;
 
+/* LES CHAINES COURTES — noms de lieux, d'objets, entrees de menu. Elles etaient hors
+ * champ au depart (« ce n'est pas de l'italien a apprendre ») ; Antoine a tranche l'autre
+ * sens le 26 novembre 2026 : TOUT doit etre traduisible. C'est « NUOVO GIOCO » qui l'a
+ * decide — l'ecran d'accueil du jeu, qu'on ne pouvait pas lire.
+ *
+ * Elles ne se traduisent pas comme des phrases : il n'y a pas de contexte, la casse est
+ * de l'affichage (une boite de menu est en capitales), et la longueur compte — une entree
+ * de menu qui double de largeur sort de sa boite. */
+const CONSIGNE_COURTES = `Tu traduis les TEXTES COURTS de Pokemon Emeraude (version italienne) vers le francais : entrees de menu, noms de lieux, noms d'objets, bouts de phrases.
+
+Rends UNIQUEMENT du JSONL : une ligne par texte, {"id":<l'id recu>,"fr":"<la traduction>"}.
+Pas un mot avant, pas un mot apres, pas de bloc de code.
+
+- garde la CASSE a l'identique : « NUOVO GIOCO » devient « NOUVELLE PARTIE », pas « Nouvelle partie »
+- reste AUSSI COURT que l'original : c'est une boite de menu, un texte qui double sort de sa boite
+- garde les variables entre accolades ({JOUEUR}, {VAR1}) et les sauts de ligne \\n a l'identique
+- un nom de lieu ou de personnage du jeu se traduit s'il a un nom francais connu, sinon on le laisse
+- un bout de texte sans debut ni fin se traduit tel quel, sans le completer
+- si le texte n'est pas de l'italien lisible (symboles, charabia), rends-le a l'identique`;
+
 /* --- l'etat, ecrit au fil de l'eau ----------------------------------------- */
 const FICH = MODE === 'mots'
   ? { source: 'mots.jsonl', sortie: 'mots-fr.jsonl', cle: 'mot', etat: 'traduction-mots.json' }
-  : { source: 'dialogues.jsonl', sortie: 'traductions.jsonl', cle: 'id', etat: 'traduction-etat.json' };
+  : MODE === 'courtes'
+    ? { source: 'courtes.jsonl', sortie: 'courtes-fr.jsonl', cle: 'id', etat: 'traduction-courtes.json' }
+    : { source: 'dialogues.jsonl', sortie: 'traductions.jsonl', cle: 'id', etat: 'traduction-etat.json' };
 const SORTIE = path.join(T, FICH.sortie);
 const ETAT = path.join(T, FICH.etat);
-const ECHECS = path.join(T, MODE === 'mots' ? 'mots-echecs.jsonl' : 'traduction-echecs.jsonl');
+const ECHECS = path.join(T, MODE === 'mots' ? 'mots-echecs.jsonl'
+  : MODE === 'courtes' ? 'courtes-echecs.jsonl' : 'traduction-echecs.jsonl');
 
 const lisJsonl = (f) => {
   try {
@@ -68,9 +92,24 @@ const lisJsonl = (f) => {
 };
 
 const source = lisJsonl(path.join(T, FICH.source));
+/* UNE CHAINE COURTE SUR QUATRE N'EST PAS DU TEXTE. Un pointeur de la ROM qui vise des
+ * donnees rend « vô » ou «   vô » : ca porte une adresse, ca peut s'afficher, mais le
+ * faire traduire coute du quota pour rien. Le crible est celui du serveur
+ * (`pastaLisible`) : quatre lettres sur cinq doivent etre de l'ASCII, l'italien du jeu
+ * n'accentuant qu'en minuscules. 2 285 chaines sur 3 072 passent. */
+function courteLisible(t) {
+  const txt = String(t || '');
+  const lettres = (txt.match(/\p{L}/gu) || []).length;
+  if (lettres < 3) return false;
+  const ascii = (txt.match(/[A-Za-z]/g) || []).length;
+  return ascii / lettres >= 0.8;
+}
+
 const aFaire = MODE === 'mots'
   ? source.filter((m) => m.n >= +(process.env.PASTA_MIN || 1))
-  : source.filter((p) => p.lang !== 'en');
+  : MODE === 'courtes'
+    ? source.filter((p) => p.lang !== 'en' && courteLisible(p.it))
+    : source.filter((p) => p.lang !== 'en');
 
 /* CE QUI EST DEJA FAIT N'EST JAMAIS REDEMANDE. C'est la reprise : le fichier de sortie
  * est la memoire du travail, pas un journal qu'on relit a la fin. */
@@ -164,7 +203,8 @@ function attenteQuota(msg) {
 /** Traiter un lot, l'ecrire, et rendre ce qui manque. Une phrase sans traduction n'est
  *  pas perdue : elle repart dans la file. */
 async function traiteLot(lot, essai = 1) {
-  const consigne = MODE === 'mots' ? CONSIGNE_MOTS : CONSIGNE_PHRASES;
+  const consigne = MODE === 'mots' ? CONSIGNE_MOTS
+    : MODE === 'courtes' ? CONSIGNE_COURTES : CONSIGNE_PHRASES;
   const corps = lot.map((x) => (MODE === 'mots'
     ? JSON.stringify({ mot: x.mot })
     : JSON.stringify({ id: x.id, it: x.it }))).join('\n');

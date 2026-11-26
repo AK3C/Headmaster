@@ -98,9 +98,16 @@ fichier est construit autour de ca :
 
 ```bash
 node bin/pasta-traduit.js          # les phrases
+node bin/pasta-traduit.js courtes  # les menus, objets et lieux (2 285 lisibles sur 3 072)
 node bin/pasta-traduit.js mots     # les mots : sens, nature, forme de base, conjugaison
 node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
 ```
+
+**`etat` est un MODE, pas une option** : `node bin/pasta-traduit.js courtes etat` ne dit
+pas ou en est la passe des courtes — il la **lance** (le deuxieme argument est ignore).
+Vu le 26 novembre 2026 : la commande a demarre 39 lots pour de vrai depuis un shell
+d'agent, c'est-a-dire a l'endroit le plus fragile qui soit (voir plus bas, le process meurt
+avec le shell).
 
 - **chaque lot est ecrit des qu'il arrive**, en ajout dans `traductions.jsonl`. Ce
   fichier n'est pas un journal qu'on relit a la fin : c'est **la memoire du travail**. Au
@@ -179,9 +186,25 @@ traduction tient la route, mais il **n'echappe pas les guillemets** dans son JSO
 ligne illisible = une phrase a refaire : ce qu'on gagne en poids, on le reperd en lots
 rejoues.
 
-**Les noms d'objets, d'attaques et de lieux ne sont pas traduits** : ce n'est pas de
-l'italien a apprendre. Ils sont ranges a part (`courtes.jsonl`) et servent a autre chose —
-reconnaitre qu'une boite affiche un nom d'objet, et ne pas lancer la voix dessus.
+**TOUT EST TRADUIT, Y COMPRIS LES CHAINES COURTES** (Antoine, 26 novembre 2026 — la
+regle d'origine disait l'inverse, voir plus bas). `bin/pasta-traduit.js courtes` les passe
+dans `courtes-fr.jsonl`, et le serveur les charge **dans le meme index** que les
+dialogues, marquees `court: true`.
+
+Ce qui a fait changer la decision : **« NUOVO GIOCO »**. C'est le premier ecran du jeu, et
+il est dans `courtes.jsonl` — donc l'ecran d'accueil restait illisible. La regle du depart
+(« les noms d'objets, d'attaques et de lieux ne sont pas traduits, ce n'est pas de
+l'italien a apprendre ») tenait pour le vocabulaire, pas pour ce qu'on a sous les yeux en
+jouant. Le marquage `court` reste, parce que ces chaines **ne se comportent pas** comme
+des phrases : elles ne sortent jamais au tirage au hasard (« MAISON de LINO » n'a ni verbe
+ni contexte) et c'est a elles qu'on reconnait qu'une boite n'affiche pas une phrase a lire.
+
+Trois choses sur cette passe : elle ne traduit que les **2 285 chaines lisibles** sur
+3 072 (une sur quatre est du charabia de pointeur, « vô » — la faire traduire coute du
+quota pour rien), les lots sont de **60** (elles sont courtes), et la consigne insiste sur
+deux points qui n'existent pas pour une phrase : **garder la casse** (« NUOVO GIOCO » →
+« NOUVELLE PARTIE », pas « Nouvelle partie ») et **rester aussi court que l'original**,
+une entree de menu qui double de largeur sortant de sa boite.
 
 ### Les variables du jeu
 
@@ -316,10 +339,17 @@ rebranchera ailleurs : c'est **un seul appel** a remplacer.
 
 ## Le francais
 
-Il **ne s'affiche jamais tout seul**. L'italien s'ecrit et se lit ; la traduction
-francaise n'apparait **qu'au bouton**, et d'un coup — toute la phrase, pas de devoilement
-progressif. C'est tout l'interet du dispositif : on essaie de comprendre, *puis* on
-verifie.
+**IL S'AFFICHE D'ABORD** (Antoine, 26 novembre 2026 : « il faut que tout soit traduisible,
+et s'affiche direct en francais plutot qu'en italien »). Les deux langues sont a l'ecran
+en arrivant : le francais en tete, l'italien dessous, et la voix lit l'italien.
+
+Ca **retourne la pedagogie du depart**, qui etait : « il ne s'affiche jamais tout seul ;
+l'italien s'ecrit et se lit, la traduction n'apparait qu'au bouton — on essaie de
+comprendre, *puis* on verifie. » Cette regle-la n'a pas disparu, elle est devenue un
+bouton : **⇄** echange les deux lignes, et dans ce sens le francais redevient cache
+jusqu'au bouton FRANÇAIS. Le choix est garde d'une ouverture a l'autre (`pasta_sens`).
+La couleur suit la **langue** et non la place (vert l'italien, ambre le francais) : sans
+cela on ne sait plus laquelle on lit.
 
 ## La bibliotheque
 

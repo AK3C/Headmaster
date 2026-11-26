@@ -90,6 +90,14 @@ ok('le bouton enfonce gagne sur la largeur',
   fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'),
     '{"id":1,"fr":"Salut ! Ces POKéMON sont parfaits."}\n'
     + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n');
+  /* LES CHAINES COURTES SONT DANS LE MEME INDEX, et celle-ci est traduite ET lisible :
+   * c'est exactement le piege. Elle doit se resoudre par son adresse (une boite de menu
+   * s'affiche en jouant) et ne JAMAIS sortir au tirage au hasard — « MAISON de LINO »
+   * n'a ni verbe ni contexte, elle n'apprend rien. */
+  fs.writeFileSync(path.join(pasta, 'textes', 'courtes.jsonl'),
+    '{"id":201,"adr":"0x85e49df","lang":"it","it":"NUOVO GIOCO"}\n'
+    + '{"id":302,"adr":"0x8000001","lang":"it","it":"  vô"}\n');
+  fs.writeFileSync(path.join(pasta, 'textes', 'courtes-fr.jsonl'), '{"id":201,"fr":"NOUVELLE PARTIE"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'mots.jsonl'), '{"mot":"ciao"}\n{"mot":"il"}\n{"mot":"di"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'mots-fr.jsonl'), '{"mot":"ciao","fr":"salut"}\n');
   // Celui-la est dans le MEME dossier et ne doit pas sortir : c'est un etat de chantier.
@@ -177,6 +185,20 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('…et par son adresse GBA, la casse ne comptant pas', pa.id + ' ' + (pa.fr || '').slice(0, 12),
     pa.id === 1 && /Salut/.test(pa.fr || ''));
 
+  /* « NUOVO GIOCO » — l'ecran d'accueil du jeu. C'est CETTE chaine qui a fait changer la
+   * specification le 26 novembre 2026 : les courtes etaient hors champ (« ce n'est pas de
+   * l'italien a apprendre »), et ne pas pouvoir lire le premier ecran du jeu se voit tout
+   * de suite. */
+  const menu = await demande('/api/pasta/phrase?adr=0x85e49df');
+  let pm = {};
+  try { pm = JSON.parse(menu.corps); } catch {}
+  ok('une entree de menu se resout aussi, et se dit courte',
+    (pm.it || '') + ' → ' + (pm.fr || '') + (pm.court ? ' (courte)' : ''),
+    pm.id === 201 && pm.fr === 'NOUVELLE PARTIE' && pm.court === true);
+
+  ok('…mais une courte ne sort jamais au hasard', tirages.join(','),
+    tirages.every((x) => x !== 201));
+
   const perdue = await demande('/api/pasta/phrase?adr=0x8999999');
   ok('une adresse inconnue le dit', perdue.code, perdue.code === 404);
 
@@ -205,6 +227,18 @@ ok('le bouton enfonce gagne sur la largeur',
     (pageTxt.match(/\/api\/pasta\/save\?quoi=' \+ n/g) || []).length + ' appels',
     /getState\(\)/.test(pageTxt) && /loadState\(new Uint8Array/.test(pageTxt)
       && (pageTxt.match(/\/api\/pasta\/save\?quoi=' \+ n/g) || []).length >= 2);
+
+  /* LE SENS DE LECTURE PAR DEFAUT EST LE FRANÇAIS (demande d'Antoine, 26 novembre 2026).
+   * Ca retourne la pedagogie du depart — « on essaie de comprendre, PUIS on verifie » —
+   * donc le mode d'origine doit rester atteignable : c'est le bouton ⇄, et le choix est
+   * garde d'une ouverture a l'autre. */
+  ok('la moitie gauche s ouvre en FRANÇAIS, l italien dessous',
+    (pageTxt.match(/let SENS = '(\w+)'/) || [])[1] || 'rien',
+    /let SENS = 'fr'/.test(pageTxt) && /body\.sens-fr #bFr\{display:none\}/.test(pageTxt));
+  ok('…et le sens inverse reste a un bouton, garde d une fois sur l autre',
+    /pasta_sens/.test(pageTxt) ? 'garde' : 'oublie',
+    /bSens/.test(pageTxt) && /localStorage\.setItem\('pasta_sens'/.test(pageTxt)
+      && /body\.sens-it #fr\{display:none\}/.test(pageTxt));
 
   const ecran = await demande('/jeu/pasta/ecran.js');
   ok('ses regles d ecran aussi', ecran.code + ' ' + (ecran.tetes['content-type'] || ''),
