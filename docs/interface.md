@@ -844,13 +844,37 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   penalisant l'ecart lateral (x3) — c'est ce que fait un menu de console, et c'est pour
   ca qu'on n'y pense jamais.
   Il porte deux familles de tuiles qui n'ont rien en commun :
-  **les cartouches d'ici** (les echecs, PolyTrack) passent par la CONSOLE — leur coeur
-  et leurs sauvegardes y vivent, on ne les duplique pas : la tuile envoie
-  `jeux-cartouche`, `arcOuvreCartouche` montre l'arcade et lui dit `{pd:'cartouche'}`
-  (meme forme que `arcOuvrePage`, et pour la meme raison : la console est le plus
-  souvent fermee au moment du tap, sa page n'existe pas encore) ;
+  **les jeux d'ici** (les echecs, PolyTrack, Emerald Pasta) s'ouvrent **en plein ecran
+  dans la page du lanceur**, et non dans la console (`ARCADE`, `joue`, `quitteJeu` dans
+  `jeux.html`). Ils y sont passes une demi-journee — la tuile envoyait `jeux-cartouche`
+  et `arcOuvreCartouche` montrait l'arcade —, puis Antoine a tranche : « les applis
+  arcade doivent s'ouvrir en full screen directement dans l'app gaming, avec juste une
+  croix pour retourner au launcher ». La console est une fenetre d'un neuvieme d'ecran
+  qu'on deplace a la poignee : elle est faite pour jouer **a cote**, pas pour jouer.
+  Rien n'est duplique — c'est la MEME page (`/jeu/echecs/`, `/poly/?son=1&v=0`,
+  `/jeu/pasta/`), seulement encadree ailleurs — et les trois fonctions de l'ancien
+  chemin sont parties avec leur message, cote app comme cote console.
+  Trois choses que ce cadre doit faire, et qui ne se devinent pas : **prendre le
+  clavier** (`focus` a l'ouverture ET a l'`onload` — un jeu est un document a part, une
+  touche qui n'entre pas dans son cadre n'existe pas pour lui, c'est le piege de
+  `polyFocus` repose a l'identique) ; **arreter la sonde de manette** du lanceur
+  (`padStop`), qui lit la MEME manette — sans quoi le B presse en jouant refermerait le
+  jeu ; et **vider le cadre en sortant** (`about:blank`) au lieu de le cacher, une page
+  cachee continuant de tourner. La croix du jeu rend le lanceur, celle du lanceur rend
+  l'univers d'avant : `ferme()` descend les couches dans l'ordre (modale, jeu,
+  univers) ;
   **les apps de l'iPad** ne peuvent qu'etre LANCEES, jamais affichees — aucune API
   n'encadre ni ne streame une app iOS.
+  **LES LOGOS DES JEUX D'ICI SONT DESSINES, PAS TROUVES** (`public/logos/`, servis par
+  `/logos/<nom>.png`) : des traces blancs sur fond transparent, rendus en PNG 512 a
+  partir de SVG par chrome headless (`--default-background-color=00000000`). Deux
+  lecons de la premiere fournee, qui ont coute une passe chacune : un **trace de piste**
+  blanc ne se lit pas (il fait un « S » — c'est un damier qu'il faut pour dire
+  « course »), et une fourchette **superposee** a sa spirale de spaghettis fusionne avec
+  elle en un oeil, les deux etant blanches : on les separe. La spirale elle-meme est
+  **calculee** (Archimede, en python) — tracee a la main en bezier elle fait toujours un
+  escargot. Dans la tuile, un logo ne se pose pas comme une icone d'App Store : `.ico
+  .logo img` est en `contain` a 56 %, la ou une icone d'app est en `cover` plein cadre.
   Quatre choses a ne pas defaire.
   **ON NE RECOIT PAS DE PARTAGE, ON RECOIT UN LIEN COLLE.** C'est la moitie de la
   methode Razer Cortex qu'iOS ne prete pas a une page : il n'y a pas de Web Share

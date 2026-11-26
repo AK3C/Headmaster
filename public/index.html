@@ -9960,9 +9960,6 @@ function arcOuvrePage() {
 function arcDisEtat() {
   arcDisSon(); arcDisPli();
   if (ARC_PAGE) { ARC_PAGE = false; arcDitPage(); }
-  // ... et la cartouche demandee depuis le lanceur, pour la meme raison : la console
-  // etait fermee au moment du tap, sa page n'existait pas encore.
-  if (ARC_CART) { const c = ARC_CART; ARC_CART = ''; arcDitCartouche(c); }
 }
 
 /** Replier sur la poignee, ou rouvrir. Repliee, la console reste a l'ecran : c'est ce
@@ -10856,31 +10853,17 @@ window.ouvrirJeux = ouvrirJeux;
 window.fermerJeux = fermerJeux;
 window.showJeux = showJeux;
 
-/**
- * UNE CARTOUCHE DEMANDEE DEPUIS LE LANCEUR. Meme forme que `arcOuvrePage` (RUN sur un
- * `.html` dans l'atelier), et pour la meme raison : la console est le plus souvent
- * FERMEE au moment du tap, `arcMontre(true)` ne fait que poser la `src`, et la page
- * n'existe pas encore a cet instant — la consigne attend donc le `onload` du cadre.
- *
- * Repliee, on la deplie : on vient de demander a VOIR un jeu.
- */
-var ARC_CART = '';            // une cartouche attend que le cadre naisse
+/* LES JEUX D'ICI NE PASSENT PLUS PAR LA CONSOLE (26 novembre 2026). Le lanceur lui
+ * demandait d'ouvrir une cartouche (`arcOuvreCartouche`, `{pd:'cartouche'}`) ; Antoine
+ * tranche le jour meme — « les applis arcade doivent s'ouvrir en full screen
+ * directement dans l'app gaming, avec juste une croix pour retourner au launcher ».
+ * La console est une fenetre d'un neuvieme d'ecran qu'on deplace a la poignee : elle
+ * est faite pour jouer A COTE, pas pour jouer. Gaming encadre donc lui-meme la page du
+ * jeu (`/jeu/echecs/`, `/poly/`, `/jeu/pasta/`) — rien n'est duplique, c'est la meme
+ * page —, et les trois fonctions qui portaient l'ancien chemin sont parties avec leur
+ * message. La console garde les siennes, elle a son rayon. */
 
-function arcDitCartouche(id) {
-  const f = $('#arcadeFrame');
-  if (!f || !f.contentWindow) return;
-  try { f.contentWindow.postMessage({ pd: 'cartouche', id: String(id || '') }, '*'); } catch (e) {}
-}
-
-function arcOuvreCartouche(id) {
-  const deja = ARCADE_CHARGEE;
-  arcMontre(true);
-  if (ARCADE_MIN) arcReplie(false);
-  if (deja) return arcDitCartouche(id);
-  ARC_CART = String(id || '');
-}
-
-/** Ce que le lanceur demande : ouvrir une app de l'iPad, ou une cartouche d'ici. */
+/** Ce que le lanceur demande : ouvrir une app de l'iPad, ou se fermer. */
 function jeuxMessage(d) {
   if (!d) return false;
   if (d.pd === 'jeux-lance' && d.url) {
@@ -10890,10 +10873,6 @@ function jeuxMessage(d) {
     return true;
   }
   if (d.pd === 'jeux-ferme') { fermerJeux(); return true; }
-  if (d.pd === 'jeux-cartouche') {
-    arcOuvreCartouche(d.id === 'poly' ? 'poly' : 'echecs');
-    return true;
-  }
   return false;
 }
 window.addEventListener('message', (ev) => { jeuxMessage(ev && ev.data); });

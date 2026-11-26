@@ -3514,14 +3514,6 @@ window.addEventListener('message', (e) => {
   if (e.data.pd === 'poly-car') return void polyChoisit(+e.data.n);
   // RUN sur un `.html` dans l'atelier : la cartouche vient de changer
   if (e.data.pd === 'page') return pageLancee();
-  /* LA CARTOUCHE DEMANDEE DEPUIS LE LANCEUR (univers Gaming, 26 novembre 2026). Elle
-   * s'ouvre SANS DETOUR par le rayon : on a tape la tuile du jeu, pas celle de la
-   * console — passer par la liste serait rendre un choix deja fait. Et contrairement a
-   * `page`, elle ne menage pas une partie en cours : c'est un tap, pas un apercu. */
-  if (e.data.pd === 'cartouche') {
-    if (String(e.data.id || '') === 'poly') return void polyOuvre();
-    return void echOuvre();
-  }
   if (e.data.pd !== 'ferme') return;
   /* L'APP VA VIDER CE CADRE. C'est notre dernier instant : la pile de la cartouche —
    * ce que le jeu ecrit lui-meme quand on sauvegarde dedans — n'est deposee sur le

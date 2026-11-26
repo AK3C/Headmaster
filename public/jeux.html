@@ -9,9 +9,12 @@
 
   Deux familles de tuiles, et elles ne se lancent pas du tout pareil :
 
-  - ICI : les cartouches de l'arcade (les echecs, PolyTrack). On ne les duplique pas —
-    leur coeur, leurs sauvegardes et leur clavier vivent dans `arcade.html`. La tuile
-    demande a la page mere de MONTRER la console sur cette cartouche.
+  - ARCADE : les jeux d'ici (les echecs, PolyTrack, Emerald Pasta). Ils s'ouvrent EN
+    PLEIN ECRAN DANS CETTE PAGE, pas dans la console : un cadre pose par-dessus la
+    grille, et une croix pour revenir. C'est demande, et c'est juste — la console est
+    une fenetre d'un neuvieme d'ecran qu'on deplace a la poignee ; ici on joue.
+    Chacun garde sa page (`/jeu/echecs/`, `/poly/`, `/jeu/pasta/`), rien n'est
+    duplique : on ne fait que l'encadrer ailleurs.
 
   - SUR L'IPAD : les apps natives. Elles ne peuvent pas etre affichees ici (aucune API
     n'encadre ni ne streame une app iOS), seulement LANCEES. La seule porte est le
@@ -105,6 +108,11 @@
     -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;opacity:0;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .12s}
   .tuile.vise .nom{opacity:1}
+  /* UN LOGO N'EST PAS UNE ICONE D'APP : il ne remplit pas sa tuile, il respire
+     dedans. Les PNG de `public/logos/` sont des traces blancs sur fond transparent —
+     poses en `cover` comme les icones de l'App Store, ils seraient rognes. */
+  .tuile .ico.logo{background:rgba(255,255,255,.09)}
+  .tuile .ico.logo img{width:56%;height:56%;object-fit:contain;margin:22%}
   .tuile.plus .ico{border:2px dashed rgba(255,255,255,.28);background:rgba(255,255,255,.05)}
   .tuile.plus .ico span{font:700 15px/1.3 -apple-system,sans-serif;color:rgba(255,255,255,.8);
     text-align:center;padding:0 14px}
@@ -119,6 +127,18 @@
     background:rgba(255,255,255,.14);color:#fff;font-size:9px;margin-right:6px;
     vertical-align:-3px}
 
+  /* LE JEU, PLEIN ECRAN DANS CETTE PAGE. Au-dessus de tout ce qu'elle porte (le fond,
+     les sections, le pied), et la croix au-dessus de lui — un bouton pose DANS le
+     cadre serait au jeu, pas a nous. */
+  #jJeu{position:fixed;inset:0;z-index:8;background:#05070b;display:none}
+  #jJeu.on{display:block}
+  #jJeuCadre{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  #jQuit{position:absolute;z-index:9;top:max(12px,env(safe-area-inset-top));
+    right:max(12px,env(safe-area-inset-right));width:44px;height:44px;border-radius:50%;
+    background:rgba(10,16,28,.62);border:1px solid rgba(255,255,255,.22);color:#fff;
+    font:700 18px/1 var(--mono);display:grid;place-items:center;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  #jQuit:active{background:rgba(255,255,255,.22)}
   .dlg{position:fixed;inset:0;background:rgba(4,8,16,.74);display:none;
     align-items:center;justify-content:center;padding:18px;z-index:5;
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -162,8 +182,15 @@
   <button class="jbtn" id="jClose" title="fermer et revenir">✕</button>
 </header>
 
+<!-- LE CADRE DE JEU. `allow="autoplay"` pour Emerald Pasta, dont le coeur a son son ;
+     il ne coute rien aux deux autres. -->
+<div id="jJeu">
+  <iframe id="jJeuCadre" title="jeu" allow="autoplay; gamepad; fullscreen"></iframe>
+  <button id="jQuit" title="revenir au lanceur">✕</button>
+</div>
+
 <div id="jCorps">
-  <section id="secIci"><h2>Ici</h2><div class="grille" id="jIci"></div></section>
+  <section id="secIci"><h2>Arcade</h2><div class="grille" id="jIci"></div></section>
   <section id="secPad"><h2>Mes jeux</h2><div class="grille" id="jPad2"></div>
     <!-- Les reglages n'ont pas de bouton a eux : la tuile EST le bouton, et un
          engrenage par tuile ferait trois gestes visibles pour un qu'on fait une fois
@@ -262,26 +289,77 @@ function lance(j) {
   dit(j.scheme ? ('on ouvre ' + j.nom) : ('raccourci « ' + (j.raccourci || j.nom) + ' »'));
 }
 
-/** Une cartouche de l'arcade : la console se montre dessus, elle ne vient pas ici. */
-function cartouche(id, nom) {
-  if (!versMere({ pd: 'jeux-cartouche', id })) dit('la console n’est pas joignable');
-  else dit(nom + ' — dans la console');
+/* LES JEUX D'ICI. Leur adresse, et rien d'autre : la page du jeu est la meme que
+ * celle que la console encadre, on ne duplique aucun code. PolyTrack passe par le
+ * relais `/poly/` (il refuse d'etre encadre depuis son origine, voir
+ * `docs/arcade.md`) et `son=1` lui donne le son : ici on ouvre un jeu en plein ecran,
+ * pas une vignette dans un coin. */
+const ARCADE = [
+  { id: 'echecs', nom: 'Échecs', logo: '/logos/echecs.png', url: '/jeu/echecs/' },
+  { id: 'poly', nom: 'PolyTrack', logo: '/logos/polytrack.png', url: '/poly/?son=1&v=0' },
+  { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta.png', url: '/jeu/pasta/' },
+];
+
+/**
+ * OUVRIR UN JEU D'ICI — PLEIN ECRAN, DANS CETTE PAGE.
+ *
+ * Trois choses qui ne se devinent pas.
+ *
+ * LE CADRE PREND LE CLAVIER (`focus`). Les jeux d'ici sont des documents a part : une
+ * touche qui n'entre pas dans leur cadre n'existe pas pour eux — c'est le piege deja
+ * paye par PolyTrack dans la console (`polyFocus`), et il se repose a l'identique.
+ *
+ * LA SONDE DE MANETTE S'ARRETE. Elle tourne dans CETTE page, et le jeu lit la meme
+ * manette : sans ca, le B qu'on presse en jouant refermerait le jeu, et la croix
+ * directionnelle promenerait un viseur invisible. Le jeu ouvert, la manette ne nous
+ * appartient plus — on revient par la croix.
+ *
+ * ET ON VIDE LE CADRE EN SORTANT, on ne le cache pas : une page cachee continue de
+ * tourner (c'est la lecon de la console, voir `docs/arcade.md`), et un coeur d'emulation
+ * laisse en vol derriere une grille de tuiles est un jeu qui se joue tout seul.
+ */
+let JEU_OUVERT = '';
+
+function joue(j) {
+  JEU_OUVERT = j.id;
+  const c = $('#jJeuCadre');
+  c.src = j.url;
+  $('#jJeu').classList.add('on');
+  padStop();
+  try { c.focus(); } catch (e) {}
+  c.onload = () => { try { c.focus(); } catch (e) {} };
+}
+
+function quitteJeu() {
+  if (!JEU_OUVERT) return false;
+  JEU_OUVERT = '';
+  $('#jJeu').classList.remove('on');
+  const c = $('#jJeuCadre');
+  c.onload = null;
+  try { c.src = 'about:blank'; } catch (e) {}
+  padDepart();                 // la manette nous revient
+  vise(VISE, false);
+  return true;
 }
 
 /** FERMER : on rend l'ecran a l'univers qu'on recouvrait. C'est la page mere qui sait
  *  lequel (`JEUX_DEPUIS`) — nous, on ne fait que demander. */
+/** FERMER, de la couche la plus haute vers la plus basse : une modale, puis un jeu,
+ *  puis l'univers lui-meme. Un seul bouton pour les trois — c'est le « retour » de
+ *  toutes les consoles, et il ne se demande jamais ce qu'il ferme. */
 function ferme() {
-  if (dlgOuverte()) return fermeDlg();     // B referme d'abord ce qui est par-dessus
+  if (dlgOuverte()) return fermeDlg();
+  if (quitteJeu()) return;
   if (!versMere({ pd: 'jeux-ferme' })) dit('déjà au premier plan');
 }
 
 /* --- LES TUILES ---------------------------------------------------------------- */
 
-function tuile({ nom, ico, img, onGo, onLong, plus }) {
+function tuile({ nom, ico, img, onGo, onLong, plus, logo }) {
   const b = document.createElement('button');
   b.className = 'tuile' + (plus ? ' plus' : '');
   const vig = document.createElement('span');
-  vig.className = 'ico';
+  vig.className = 'ico' + (logo ? ' logo' : '');
   if (img) {
     const im = document.createElement('img');
     im.src = img; im.alt = '';
@@ -313,8 +391,9 @@ function initiales(nom) {
 
 function dessine() {
   const ici = $('#jIci'); ici.textContent = '';
-  ici.appendChild(tuile({ nom: 'Échecs', ico: '♞', onGo: () => cartouche('echecs', 'Échecs') }));
-  ici.appendChild(tuile({ nom: 'PolyTrack', ico: '▲', onGo: () => cartouche('poly', 'PolyTrack') }));
+  for (const j of ARCADE) {
+    ici.appendChild(tuile({ nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: true, onGo: () => joue(j) }));
+  }
 
   const g = $('#jPad2'); g.textContent = '';
   for (const j of JEUX) {
@@ -422,9 +501,18 @@ function padSonde() {
 
 function padDepart() {
   padEtat();
+  if (JEU_OUVERT) return;      // elle appartient au jeu tant qu'il est a l'ecran
   if (!PAD_BOUCLE && pads().length) PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
-window.addEventListener('gamepadconnected', () => { dit('manette connectée'); padDepart(); });
+
+/** La manette passe au jeu : on cesse de la lire. `cancelAnimationFrame` et le drapeau
+ *  a zero — la sonde se rearme toute seule a la frame suivante sinon. */
+function padStop() {
+  if (PAD_BOUCLE) { try { cancelAnimationFrame(PAD_BOUCLE); } catch (e) {} }
+  PAD_BOUCLE = 0;
+  PAD_PREC = {};
+}
+window.addEventListener('gamepadconnected', () => { if (!JEU_OUVERT) dit('manette connectée'); padDepart(); });
 window.addEventListener('gamepaddisconnected', () => { padEtat(); });
 
 /* Le clavier suit la meme route que la manette : c'est le meme viseur. */
@@ -475,6 +563,7 @@ async function poste(corps) {
 
 $('#jAdd').onclick = ouvreAdd;
 $('#jClose').onclick = ferme;
+$('#jQuit').onclick = quitteJeu;
 $('#addNon').onclick = fermeDlg;
 // Le presse-papier n'est lisible que sur un geste de l'utilisateur, et pas partout :
 // le champ reste la pour taper a la main si la lecture est refusee.

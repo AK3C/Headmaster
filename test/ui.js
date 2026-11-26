@@ -3367,17 +3367,11 @@ setTimeout(() => {
     'rendu=' + rendu + ' ouvert=' + ctx.JEUX_ON,
     rendu === true && ctx.JEUX_ON === true ? 'OK' : 'KO');
 
-  // UNE CARTOUCHE DEMANDEE PAR LE LANCEUR : la console se montre, et la consigne
-  // attend sa page si le cadre n'existe pas encore.
+  // LES JEUX D'ICI NE PASSENT PLUS PAR LA CONSOLE : Gaming les encadre lui-meme, en
+  // plein ecran dans sa page. Le message n'existe plus, et il ne doit rien declencher.
   try { ctx.arcMontre(false); } catch (e) {}
-  ctx.ARC_CART = '';
-  const pris = ctx.jeuxMessage({ pd: 'jeux-cartouche', id: 'poly' });
-  const console_ouverte = n('arcade') && n('arcade').hidden === false;
-  console.log('84h. une cartouche demandee montre la console :',
-    'pris=' + pris + ' arcade=' + (console_ouverte ? 'ouverte' : 'fermee'),
-    pris === true && console_ouverte ? 'OK' : 'KO');
-  console.log('84i. ... et la consigne attend que sa page naisse :',
-    'cartouche=' + ctx.ARC_CART, ctx.ARC_CART === 'poly' ? 'OK' : 'KO');
+  console.log('84h. une cartouche n est plus une affaire de console :',
+    ctx.jeuxMessage({ pd: 'jeux-cartouche', id: 'poly' }) === false ? 'OK' : 'KO');
   console.log('84j. un message qui n est pas pour lui ne le concerne pas :',
     ctx.jeuxMessage({ pd: 'autre-chose' }) === false ? 'OK' : 'KO');
 

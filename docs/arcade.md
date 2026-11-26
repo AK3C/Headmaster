@@ -40,15 +40,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   DEPLACER — la derouler a ce moment-la est le contraire de ce qu'on demande. Elle se deplace PARTOUT, telephone compris — elle s'y amarrait en bas,
   pleine largeur, et prenait la moitie de l'ecran sans pouvoir etre poussee ailleurs.
 
-- **LE LANCEUR PEUT DEMANDER UNE CARTOUCHE** (26 novembre 2026). L'univers Gaming
-  (`public/jeux.html`) porte une tuile par cartouche d'ici — les echecs, PolyTrack — et
-  elles ne dupliquent rien : la tuile fait `{pd:'cartouche', id}` vers ce cadre, qui
-  appelle `echOuvre()` ou `polyOuvre()`. Elle **saute le rayon** a dessein : on a tape
-  la tuile du jeu, pas celle de la console, et repasser par la liste serait rendre un
-  choix deja fait. Contrairement a `page`, elle ne menage pas une partie en cours —
-  c'est un tap, pas un apercu. Cote app, `arcOuvreCartouche` montre la console, la
-  deplie, et garde la consigne dans `ARC_CART` si le cadre n'existe pas encore (meme
-  forme que `ARC_PAGE`, voir `docs/interface.md`).
+- **LE LANCEUR N'OUVRE PLUS DE CARTOUCHE ICI** (26 novembre 2026, pose et retire le
+  meme jour). L'univers Gaming a eu, une demi-journee, une tuile par cartouche qui
+  demandait a ce cadre de l'ouvrir (`{pd:'cartouche', id}` -> `echOuvre` / `polyOuvre`).
+  Antoine tranche : « les applis arcade doivent s'ouvrir en full screen directement dans
+  l'app gaming ». Gaming encadre donc lui-meme `/jeu/echecs/`, `/poly/` et `/jeu/pasta/`
+  — la MEME page, rien n'est duplique — et le message a disparu des deux cotes. Ce qui
+  reste vrai et vaut d'etre su : **une page de jeu de ce dossier s'encadre n'importe
+  ou**, elle ne depend pas d'`arcade.html` ; seules les commandes de FENETRE (le son, le
+  pli) viennent de son hote.
 
 - **REPLIER LA FENETRE MET LE JEU EN PAUSE** (octobre 2026). Repliee sur sa poignee, la
   console reste a l'ecran — c'est ce qui la distingue d'une fenetre fermee —, mais son
