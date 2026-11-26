@@ -875,7 +875,22 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   bouton qu'on tape sans regarder ; a gauche aussi parce que les jeux posent leurs
   propres commandes a droite. La croix du jeu rend le lanceur, celle du lanceur rend
   l'univers d'avant : `ferme()` descend les couches dans l'ordre (modale, jeu,
-  univers) ;
+  univers).
+  **LE JEU EST PLEIN ECRAN MAIS PAS BORD A BORD** (26 novembre) : 22 px de marge tout
+  autour, parce qu'un bouton pose au ras du bord se dispute le doigt avec les gestes du
+  systeme et qu'un angle de dalle arrondi en mange la moitie. Et ce qu'on voit dans
+  cette marge est **le fond du lanceur lui-meme** : `#jJeu` est transparent, le reste du
+  lanceur est cache (`body.enjeu`), et c'est `#jFond` — meme boite, `fixed inset:0` —
+  qu'on apercoit dessous. Pas une copie du degrade : l'original, donc aucune derive
+  possible entre les deux ecrans.
+  Un piege de CSS a payer une fois : **un element REMPLACE pose en absolu avec `left`
+  ET `right` mais `width:auto` ne s'etire pas**, il prend sa taille INTRINSEQUE — 300 x
+  150 pour un `iframe`. Mesure au banc : 22 px de marge a gauche et **578** a droite sur
+  un ecran de 900. La marge est donc portee par une **boite** ordinaire (`#jJeuBoite`),
+  que le cadre remplit en 100 %.
+  `?jeu=<id>` ouvre directement un jeu : l'app ne s'en sert pas, mais c'est par la qu'on
+  PHOTOGRAPHIE cet ecran — un navigateur d'essai charge une adresse, il ne tape pas sur
+  une tuile ;
   **les apps de l'iPad** ne peuvent qu'etre LANCEES, jamais affichees — aucune API
   n'encadre ni ne streame une app iOS.
   **LES LOGOS DES JEUX D'ICI SONT DESSINES, PAS TROUVES** (`public/logos/`, servis par
