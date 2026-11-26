@@ -3248,7 +3248,7 @@ function jeuxOctets(cible, depth) {
  */
 async function jeuxAjoute(lien) {
   const id = jeuxId(lien);
-  if (!id) return { error: 'lien App Store illisible — colle l adresse ou l identifiant' };
+  if (!id) return { error: 'lien App Store illisible — colle l’adresse ou l’identifiant' };
   let fiche = null;
   for (const pays of ['fr', 'us']) {
     const r = await linkGet(`https://itunes.apple.com/lookup?id=${id}&country=${pays}`, 0);
@@ -3258,7 +3258,7 @@ async function jeuxAjoute(lien) {
       if (d && Array.isArray(d.results) && d.results[0]) { fiche = d.results[0]; break; }
     } catch {}
   }
-  if (!fiche) return { error: 'cette app est introuvable sur l App Store' };
+  if (!fiche) return { error: 'cette app est introuvable sur l’App Store' };
 
   const jeux = jeuxLis();
   const vieux = jeux.find((j) => j.id === id) || null;

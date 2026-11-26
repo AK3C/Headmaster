@@ -801,6 +801,65 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   ressembler au pixel. Une correction faite d'un seul cote fait echouer `test/code.js` —
   recopie le bloc `ARBRE-COPIE` d'`index.html` dans `code.html`, ne corrige pas le test.
 
+- **GAMING — LE LANCEUR, SIXIEME UNIVERS** (26 novembre 2026 ; `public/jeux.html`,
+  bloc GAMING de `server.js` et d'`index.html`, controles 84a-84j de `test/ui.js`).
+  Une fenetre comme les autres — meme barre, meme poignee, meme place rangee
+  (`pd_fen_jeux`), et `fenDefaut` la rend deja **etendue au max** : 98 % de l'ecran,
+  les quatre coins ronds sur le fond. Rien de special a poser pour ca. Elle porte deux
+  familles de tuiles qui n'ont rien en commun :
+  **les cartouches d'ici** (les echecs, PolyTrack) passent par la CONSOLE — leur coeur
+  et leurs sauvegardes y vivent, on ne les duplique pas : la tuile envoie
+  `jeux-cartouche`, `arcOuvreCartouche` montre l'arcade et lui dit `{pd:'cartouche'}`
+  (meme forme que `arcOuvrePage`, et pour la meme raison : la console est le plus
+  souvent fermee au moment du tap, sa page n'existe pas encore) ;
+  **les apps de l'iPad** ne peuvent qu'etre LANCEES, jamais affichees — aucune API
+  n'encadre ni ne streame une app iOS.
+  Quatre choses a ne pas defaire.
+  **ON NE RECOIT PAS DE PARTAGE, ON RECOIT UN LIEN COLLE.** C'est la moitie de la
+  methode Razer Cortex qu'iOS ne prete pas a une page : il n'y a pas de Web Share
+  Target dans Safari, ni pour une app posee sur l'ecran d'accueil. Antoine colle donc
+  le lien App Store (`Partager l'app` -> `Copier`) et `jeuxAjoute` en tire le nom,
+  l'editeur, le `bundleId` et l'icone 512 par `itunes.apple.com/lookup` — sans compte
+  ni cle. Le `country` compte : une app absente du magasin **francais** rend un
+  resultat VIDE avec un 200 bien poli, et l'on croirait le lien faux ; on retombe sur
+  `us`. L'icone est **rapatriee** (`jeuxOctets`, servie par `/api/jeux/icone/<id>.png`)
+  et non pointee chez `mzstatic` : l'app sert sous notre origine, l'iPad n'a pas a
+  joindre le CDN d'Apple pour qu'une grille s'affiche.
+  **LE DEFAUT EST UN RACCOURCI, PAS UN SCHEMA.** Lancer une app depuis une autre n'a
+  qu'une porte sur iOS : le schema d'URL de l'app visee. Aucune API ne lance par
+  identifiant de paquet, aucune ne liste ce qui est installe — c'est exactement
+  pourquoi le catalogue de Razer est cure a la main, c'est leur base de schemas. La
+  plupart des jeux n'en publient aucun (Art of Rally, `com.noodlecake.artofrally`, n'en
+  a pas de documente), d'ou `shortcuts://run-shortcut?name=...` : l'action « Ouvrir
+  l'app » de Raccourcis marche pour n'importe quelle app installee, sans rien savoir
+  d'elle. Le champ `scheme` reste pour le jour ou l'on en connait un, et il passe
+  devant. **Jamais de `x-success`** sur cet appel : il part quand le raccourci a FINI,
+  c'est-a-dire juste apres l'ouverture du jeu, et ramenerait Headmaster par-dessus
+  l'app qu'on vient de lancer. Le retour est deja assure par iOS, qui pose la pastille
+  « < Headmaster » en haut a gauche des que c'est nous qui avons lance (son texte est
+  le `name` du manifeste).
+  **C'EST LA PAGE MERE QUI POSE L'ADRESSE, PAS LE CADRE** (`jeuxMessage`, sur
+  `jeux-lance`). Un `shortcuts://` ouvre une demande systeme, et Safari la refuse selon
+  le contexte quand elle vient d'un iframe. Rien n'est risque : une affectation de
+  `location` sur un schema qu'iOS ne connait pas ne fait RIEN, la page reste ou elle
+  est.
+  **LA MANETTE AMENE ICI, ET LE VERROU N'EST PAS « LA CONSOLE EST-ELLE OUVERTE ».**
+  Le navigateur ne voit une manette qu'au PREMIER APPUI sur un de ses boutons
+  (`getGamepads()` ne rend que des trous avant), et cet appui est le bon signal : on
+  vient de la prendre en main. Reste a savoir a qui elle appartient. La console est
+  ouverte le plus souvent — son etat est memorise, elle passe des journees a l'ecran
+  posee sur son rayon —, donc s'en servir comme verrou aurait eteint la bascule pour de
+  bon (mesure : `jeuxManette()` rendait `false` des le chargement). Ce qui dit qu'un jeu
+  tourne, c'est qu'on lui a DONNE LE CLAVIER (`ARCADE_CLAV`) : dans cet etat les touches
+  jouent, une manette aussi. `jeuxManette` est declaree et rend ce qu'elle a fait — un
+  `addEventListener('gamepadconnected')` ne s'appelle pas depuis un faux DOM.
+  **ET LE FAUX DOM VEUT SES DEUX IDS.** `#jeux` et `#jeuxFrame` sont ajoutes a la liste
+  `byId` de `test/ui.js` : un id absent de cette liste rend un noeud NEUF a chaque
+  `querySelector`, donc le code ecrit sa `src` et sa place dans une copie que le
+  controle ne relit jamais (84a et 84c, vus KO avant l'ajout). Dans la foulee, `jeux` a
+  ete ajoute a **`FENETRES`** d'`index.html` : sans son entree, `fenetrePose` sort des
+  la premiere ligne et la fenetre n'a aucune place a elle.
+
 - **L'ARC — CHANGER D'UNIVERS AU POUCE, DEPUIS N'IMPORTE LEQUEL** (`public/apps.js`,
   route `/apps.js`, banc `test/arc.js`). Un doigt tenu **0,7 s** dans une bande
   **invisible** du bord droit (1/8 de la largeur, 1/3 de la hauteur, centree) ouvre un

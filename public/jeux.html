@@ -121,19 +121,23 @@
 <header id="jHead">
   <span id="jTitre">GAMING</span>
   <span id="jPad"><i class="pt"></i><span id="jPadTxt">aucune manette</span></span>
-  <button class="jbtn" id="jAdd" title="ajouter une app de l iPad">+</button>
+  <button class="jbtn" id="jAdd" title="ajouter une app de l’iPad">+</button>
 </header>
 
 <div id="jCorps">
   <h2>Ici</h2>
   <div class="grille" id="jIci"></div>
-  <h2>Sur l iPad</h2>
+  <h2>Sur l’iPad</h2>
   <div class="grille" id="jPad2"></div>
+  <!-- Les reglages n'ont pas de bouton a eux : la tuile EST le bouton, et un engrenage
+       par tuile ferait trois gestes visibles pour un qu'on fait une fois par app. Mais
+       un appui long ne se devine pas — il s'ecrit. -->
+  <p class="vide">Appui long sur une tuile&nbsp;: raccourci, schéma d’URL, supprimer.</p>
 </div>
 
 <div class="dlg" id="dlgAdd"><div class="pan">
-  <h3>AJOUTER UNE APP DE L IPAD</h3>
-  <p>Sur l iPad : appui long sur l icone du jeu &rarr; Partager l app &rarr; Copier.
+  <h3>AJOUTER UNE APP DE L’IPAD</h3>
+  <p>Sur l’iPad : appui long sur l’icône du jeu &rarr; Partager l’app &rarr; Copier.
      Colle le lien ici, le reste se remplit tout seul.</p>
   <input id="addLien" type="text" inputmode="url" placeholder="https://apps.apple.com/fr/app/…/id6459581344">
   <div class="rang">
@@ -145,15 +149,15 @@
 
 <div class="dlg" id="dlgRegl"><div class="pan">
   <h3 id="reglNom">REGLAGES</h3>
-  <p>Par defaut, la tuile appelle un raccourci Shortcuts du meme nom que l app
-     (action « Ouvrir l app », qui marche sans connaitre de schema). Si tu connais le
-     schema d URL de l app, il passe devant.</p>
+  <p>Par défaut, la tuile appelle un raccourci Shortcuts du même nom que l’app
+     (action « Ouvrir l’app », qui marche sans connaître de schéma). Si tu connais le
+     schéma d’URL de l’app, il passe devant.</p>
   <div>
     <label>Nom du raccourci</label>
-    <input id="reglRac" type="text" placeholder="le nom de l app">
+    <input id="reglRac" type="text" placeholder="le nom de l’app">
   </div>
   <div>
-    <label>Schema d URL (optionnel)</label>
+    <label>Schéma d’URL (optionnel)</label>
     <input id="reglSch" type="text" inputmode="url" placeholder="artofrally://">
   </div>
   <div class="rang">
@@ -394,7 +398,7 @@ function ouvreRegl(j) {
   REGLE = j;
   $('#reglNom').textContent = (j.nom || '').toUpperCase();
   $('#reglRac').value = j.raccourci || '';
-  $('#reglRac').placeholder = j.nom || 'le nom de l app';
+  $('#reglRac').placeholder = j.nom || 'le nom de l’app';
   $('#reglSch').value = j.scheme || '';
   $('#dlgRegl').classList.add('on');
 }
