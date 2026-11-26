@@ -313,6 +313,28 @@ adresse GBA**, ce qui rend la verification immediate. L'offset trouve, on le rel
 C'est exact, instantane, sans reseau, et ca donne la phrase *entiere* avant meme qu'elle
 soit finie de s'ecrire a l'ecran.
 
+**ECRIT LE 26 NOVEMBRE 2026, ET VOICI CE QUI MANQUAIT AU PLAN.** Le balayage
+(`PastaEcran.balaye`) cherche dans le heap les entiers de 32 bits qui soient des adresses
+de phrases connues — `/api/pasta/adresses.bin` les sert **triees, en binaire** (12 639
+adresses, 50 ko ; en JSON c'etait 120 ko et un `JSON.parse` a chaque ouverture), et la
+page les interroge par dichotomie, des centaines de milliers de fois par balayage.
+
+Le piege qui decide de **tout l'algorithme** : **le heap contient aussi la ROM entiere**,
+donc toutes les tables de pointeurs du jeu. Un balayage naif rend des milliers de
+candidats, tous parfaitement valides, et aucun moyen de choisir. Ce qui separe le bon,
+c'est qu'il **BOUGE** : une table de la ROM ne change jamais, le champ du text printer
+change a chaque boite. Les candidats sont donc gardes d'une pression a l'autre
+(`affine`), et seul celui qui a bouge est retenu (`meilleur`). **Consequence assumee :
+la premiere pression sur TRADUIRE ne peut pas trancher** — c'est dit a l'ecran (« N
+endroits possibles — ouvre une AUTRE boite de dialogue et retape ») plutot que de rendre
+un silence.
+
+Tout ce raisonnement se verifie sur un **faux heap de 64 octets** (`test/pasta.js`) : une
+table constante, un champ qui bouge, un nombre qui n'est pas un pointeur, un pointeur
+plausible hors corpus. Dans un vrai navigateur il faudrait une partie en cours, une boite
+de dialogue et un oeil — autant dire jamais, et c'est pour ca que la logique vit dans
+`ecran.js` et non dans la page.
+
 Trois choses a savoir avant de s'y mettre :
 
 - l'offset du heap **peut changer d'un chargement a l'autre** : on rebalaye au demarrage,
@@ -324,6 +346,30 @@ Trois choses a savoir avant de s'y mettre :
   `tesseract -l ita`, puis **appariement sur les 8 183 phrases** par distance d'edition —
   l'OCR peut se tromper, l'appariement rend quand meme le texte exact. Cout : un
   aller-retour VPS et ~0,5 s. C'est le filet, pas l'objectif.
+
+### Ce que la moitie gauche affiche, et quand
+
+« La partie de gauche ne doit afficher que la phrase en cours dans la partie sur l'ecran a
+droite. Soit rien si je n'ai pas appuye sur traduire, soit la phrase traduite avec les
+mots cliquables » (Antoine, 26 novembre 2026). Donc :
+
+- **au repos, elle est VIDE.** Le tirage au hasard qui servait de bouche-trou est parti :
+  il affichait une phrase qui n'etait pas celle du jeu, et ca se lit comme une traduction
+  fausse — c'est exactement ce qu'Antoine a vu sur « NUOVO GIOCO » ;
+- **TRADUIRE** lit le pointeur, resout l'adresse et affiche. Si l'adresse n'est pas un
+  DEBUT de phrase connu, c'est normal (le pointeur a avance dans la phrase pendant que
+  les lettres tombent) et c'est dit tel quel ;
+- **la boite change, l'ecran se vide** (`lanceVeille`, un `u32` relu deux fois par
+  seconde) : « que la phrase en cours » ne souffre pas de phrase perimee a l'ecran ;
+- **les mots italiens sont des boutons**, le francais non — le dictionnaire va de
+  l'italien vers le francais, et c'est l'italien qu'on apprend. Un mot cliquable **reste
+  du texte** (meme police, meme couleur, un soulignement pointille) : un bouton dessine au
+  milieu d'une phrase la rendrait illisible. Les variables du jeu (`{JOUEUR}`) s'affichent
+  en clair et ne s'ouvrent pas ;
+- **APPRENDRE** range le mot dans `emerald-pasta/biblio/mots.jsonl` **avec la phrase ou on
+  l'a rencontre** — un journal, jamais reecrit : une ligne plus recente remplace la
+  precedente a la lecture. Un mot pas encore traduit le DIT (« la passe des mots tourne
+  encore ») : ici, « pas encore » est une heure, pas une absence.
 
 ## L'audio
 
@@ -421,10 +467,13 @@ ou tard.
    dossier, les sauvegardes a leur place~~ — **fait** le 26 novembre 2026 (voir plus
    haut) ;
 4. **le lien avec le jeu** : balayage du heap, pointeur du text printer, « phrase
-   courante » ;
-5. **l'ecran APPRENTISSAGE** : phrase italienne, voix, bouton francais, mots tapables,
-   les trois etats de largeur ;
-6. **la bibliotheque et les flashcards**, repetition espacee comprise ;
+   courante » — **ecrit** le 26 novembre 2026, reste a le regler sur une vraie partie
+   (le navigateur d'essai n'execute pas `requestAnimationFrame`, donc le coeur n'emule
+   pas : ca se met au point sur l'ecran d'Antoine) ;
+5. ~~**l'ecran APPRENTISSAGE** : phrase, voix, bouton francais, mots tapables, les trois
+   etats de largeur~~ — **fait** le 26 novembre 2026 ;
+6. **la bibliotheque et les flashcards** : la bibliotheque prend les mots (APPRENDRE,
+   `/api/pasta/biblio`) ; les flashcards et la repetition espacee restent a faire ;
 7. **les boutons tactiles** et leur regle d'apparition.
 
 Un banc par morceau (`test/pasta.js`, **17 controles**), dans l'esprit de
