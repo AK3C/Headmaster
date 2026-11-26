@@ -8193,6 +8193,10 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
        * correction : `djSiegeTenu` est une accroche A PART, qui ne prend que le numero du
        * siege — il n'y a pas de point de vue dans « quelqu'un y est-il assis ». */
       {
+        /* ON GARDE L'ACCROCHE AVANT DE LA REMPLACER, dans CE bloc : la `const vraiMoi` du
+         * bloc precedent est hors de portee ici, et la rendre a la fin plantait le banc sur
+         * un `ReferenceError` — donc tout ce qui suit ne tournait plus du tout. */
+        const vraiMoi = ctx.djVueMoi;
         ctx.djTenuParIA = function (a) { return !(a && a.joueur === 1); };   // l ecran du j1
         ctx.djSiegeTenu = function (n) { return +n >= 1 && +n <= 3; };       // trois assis
         ctx.djVueMoi = function () { return un; };
