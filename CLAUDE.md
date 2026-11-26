@@ -36,7 +36,7 @@ Points a ne jamais perdre de vue :
   'darwin'` : toute correction doit rester valable des deux cotes. Apres modification :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
   `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
-  `test/arc.js`, `test/echecs.js`, `test/vm.js`, `test/reprise.js`.
+  `test/arc.js`, `test/echecs.js`, `test/vm.js`, `test/reprise.js`, `test/pasta.js`.
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans
   [`docs/bancs.md`](docs/bancs.md)** : lis-la avant d'en ecrire un.
 - **Ne lance jamais un deuxieme `server.js` a la main pour essayer une route.** Le

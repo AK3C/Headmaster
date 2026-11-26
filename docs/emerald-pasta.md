@@ -5,9 +5,13 @@ ecran **APPRENTISSAGE** a gauche. Chaque phrase du jeu est lue a voix haute en i
 des qu'elle s'affiche ; un bouton montre le francais ; un mot qu'on ne connait pas se
 tape pour entrer dans la bibliothèque, et se revise ensuite en flashcards.
 
-Le projet, les decisions prises et ce qui reste ouvert. **Rien n'est code a ce jour
-(24 novembre 2026)** — ce fichier est la specification arretee avec Antoine, plus ce qui
-a deja ete verifie sur la machine.
+Le projet, les decisions prises et ce qui reste ouvert. Ce fichier est la specification
+arretee avec Antoine, plus ce qui a deja ete verifie sur la machine.
+
+**Ou en est le chantier (26 novembre 2026)** : le corpus est sorti, les **9 567 phrases
+sont traduites**, les mots avancent en tache de fond, et la **cartouche nue tourne** —
+carte dans le rayon, coeur mGBA, ROM servie, sauvegarde qui monte et descend du serveur
+(etape 3, `public/jeu/pasta/`). Reste le lien avec le jeu (etape 4) et tout ce qui suit.
 
 ## Ce qui est deja verifie (ne pas refaire ces essais)
 
@@ -186,6 +190,49 @@ symbole `[PK]`). **On les affiche en clair**, tels quels, dans les deux langues.
 pas chercher sur l'image ce que le jeu y a mis : ca demanderait l'OCR qu'on evite, pour
 un mot qu'Antoine connait deja (c'est son nom).
 
+### La cartouche nue (etape 3, faite le 26 novembre 2026)
+
+`public/jeu/pasta/index.html` (la page), `public/jeu/pasta/ecran.js` (ce qui se decide
+sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, et
+**17 controles** dans `test/pasta.js`. Ce qui ne se devine pas :
+
+- **LES REGLES D'ECRAN VIVENT A PART DE LA PAGE** (`ecran.js`), pour une raison qui n'a
+  rien a voir avec le style : un `>=` ecrit `>` ne se verrait que sur l'iPad, a la main,
+  en tirant la poignee de la fenetre de l'arcade. Sorties de la page, elles se chargent
+  comme un module et le banc les interroge sans navigateur — comme
+  `public/jeu/echecs/regles.js`. La borne est **inclusive** (760 px) : un iPad en
+  portrait fait 768 et doit garder ses deux moities, de justesse et volontairement ;
+- **L'APPRENTISSAGE PLEIN ECRAN SORT LE JEU DE L'ECRAN, il ne le cache pas.**
+  `display:none` sur un canvas suspend son rendu, donc **met le jeu en pause** — soit
+  exactement l'inverse de la specification (c'est le pli de la fenetre qui met en pause,
+  pas cet ecran-la). Le jeu part donc en `position:absolute;left:-99999px` et continue de
+  tourner derriere ;
+- **LA ROM EST DEMANDEE AVEC SON EXTENSION DANS L'ADRESSE** (`/api/pasta/rom.gba`) :
+  EmulatorJS tire le nom du fichier de l'URL (`getBaseFileName`), et une adresse nue lui
+  donne un nom sans extension qui finit par servir de cle de sauvegarde. Elle est servie
+  en **cache long et immutable**, a l'inverse des dumps du rayon : ce fichier ne changera
+  jamais, et 16 Mo retelecharges a chaque ouverture sur de la 4G, c'est une minute par
+  partie. Pas de `blob:` comme dans `arcade.html` — ici c'est au navigateur de garder la
+  cartouche, pas a nous de la recopier ;
+- **LA SAUVEGARDE VIT SUR LE SERVEUR** (`/api/pasta/save`), parce qu'une cartouche jouee
+  tantot sur l'iPad tantot sur le telephone, dont la partie reste dans le navigateur,
+  c'est deux parties qui divergent. Deux details de l'API d'EmulatorJS :
+  `gameManager.getSaveFile()` appelle `saveSaveFiles()` **avant** de lire (sans quoi on
+  enverrait la sauvegarde d'il y a deux minutes), et la reprise s'ecrit dans le systeme de
+  fichiers du coeur — `FS.writeFile(gameManager.getSaveFilePath(), octets)` puis
+  `loadSaveFiles()`. Elle monte toutes les minutes, et a chaque `pagehide` : refermer la
+  cartouche sauve donc la partie ;
+- **LE CADRE EST VIDE A LA FERMETURE**, et ici ce n'est pas qu'une boucle de rendu qu'on
+  arrete comme pour Virages : le coeur mGBA continuerait d'**emuler** dans un cadre
+  invisible, 60 images par seconde sur un iPad ;
+- **LE CORPUS PASSE PAR UNE LISTE BLANCHE** (`PASTA_TEXTES`) et non par un chemin
+  nettoye : le meme dossier contient les etats du chantier
+  (`traduction-etat.json`, les journaux), qui n'ont rien a faire dans un navigateur ;
+- **L'INVARIANT** : la ROM italienne ne doit JAMAIS apparaitre dans `/api/roms`. Si elle y
+  entre un jour, on la lancera depuis la liste des dumps — sans son ecran
+  d'apprentissage, c'est-a-dire pour rien. C'est le dernier controle de `test/pasta.js`,
+  et c'est celui qui compte le plus.
+
 ### Savoir quelle phrase est a l'ecran
 
 C'est le seul point dur du projet, et **on commence par la memoire** (decision du
@@ -299,8 +346,9 @@ ou tard.
    2026 (`bin/pasta-extrait.js`) ;
 2. **le faire traduire** par Claude, par lots — lance le 24 novembre 2026
    (`bin/pasta-traduit.js`), les mots et leurs conjugaisons dans la foulee ;
-3. **la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
-   dossier, les sauvegardes a leur place ;
+3. ~~**la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
+   dossier, les sauvegardes a leur place~~ — **fait** le 26 novembre 2026 (voir plus
+   haut) ;
 4. **le lien avec le jeu** : balayage du heap, pointeur du text printer, « phrase
    courante » ;
 5. **l'ecran APPRENTISSAGE** : phrase italienne, voix, bouton francais, mots tapables,
@@ -308,6 +356,8 @@ ou tard.
 6. **la bibliotheque et les flashcards**, repetition espacee comprise ;
 7. **les boutons tactiles** et leur regle d'apparition.
 
-Un banc par morceau (`test/pasta.js`), dans l'esprit de [`bancs.md`](bancs.md) : le
-decodage de la charmap et l'appariement d'une phrase se verifient sans navigateur, et
-c'est la que les erreurs couteront le plus cher.
+Un banc par morceau (`test/pasta.js`, **17 controles**), dans l'esprit de
+[`bancs.md`](bancs.md) : le decodage de la charmap et l'appariement d'une phrase se
+verifient sans navigateur, et c'est la que les erreurs couteront le plus cher. Il monte
+une instance d'essai avec son `HOME` deplace **et un `PASTA_DIR` bidon** — il ne lit pas
+la vraie ROM de 16 Mo et n'ecrit jamais dans les vraies sauvegardes.

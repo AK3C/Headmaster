@@ -136,6 +136,23 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   roi noir pose en e8 BOUCHE la case de promotion du pion e7 — le controle rendait alors
   zero coup pour une raison qui n'avait rien a voir avec la regle.
 
+- **`node test/pasta.js`** — Emerald Pasta, **17 controles**, deux moities. Les trois
+  etats de largeur de la cartouche (`public/jeu/pasta/ecran.js`, charge comme un module,
+  sans DOM), puis les quatre routes sur une instance d'essai — `HOME` deplace **et
+  `PASTA_DIR` bidon** : le banc ne lit pas la vraie ROM de 16 Mo et n'ecrit jamais dans
+  les vraies sauvegardes. Le controle qui compte est le dernier : la ROM italienne
+  n'apparait PAS dans `/api/roms`, sinon on la lancerait sans son ecran d'apprentissage.
+
+- **UN BANC QUI PLANTE NE RATE PAS UN CONTROLE, IL EFFACE TOUS LES SUIVANTS**
+  (26 novembre 2026). `test/arcade.js` mourait sur un `ReferenceError` a la ligne 8229 —
+  une `const` capturee dans un bloc et rendue dans le bloc d'apres, donc hors de portee.
+  Il annoncait alors **aucun compte et aucun KO** : rien ne distinguait ce plantage d'un
+  banc qui n'a rien a dire, et six controles echouaient en silence derriere lui depuis ce
+  jour-la. Les voila, intacts, le temps que leur domaine soit repris : l'appel du matin
+  du bourg, la grille de ce qu'on possede, le quatrieme siege de l'equipe et les deux
+  joueurs du depart. Regle : un banc qui ne finit pas par son **compte** n'a pas tourne,
+  et `echo $?` le dit avant qu'on lise la sortie.
+
 - Un navigateur EST installe : `chs` (chrome-headless-shell, dans le PATH), et les
   quatre bancs qui en veulent un le trouvent seuls. La ou il manque, ils sortent en 0
   sans rien verifier. Pour en reposer un, sans root :
