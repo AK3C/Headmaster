@@ -882,6 +882,23 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   lit la MEME manette — sans quoi le B presse en jouant refermerait le jeu ; et **vider
   le cadre en sortant** (`about:blank`) au lieu de le cacher, une page cachee continuant
   de tourner.
+  **MOINS + PLUS FERMENT, QUOI QU'ON REGARDE** (26 novembre) : le jeu s'il y en a un,
+  l'univers sinon — c'est `ferme()` qui descend les couches, la combinaison n'a pas a
+  savoir ou l'on est. Dans la disposition standard des manettes, 8 est « moins » et 9
+  « plus » ; ensemble, et ensemble seulement : personne ne les presse par accident en
+  jouant, et aucun jeu ne s'en sert. C'est la combinaison de sortie des consoles.
+  Consequence sur la regle d'au-dessus, et il faut la tenir : **la sonde tourne pendant
+  la partie**, sinon plus personne n'entendrait la combinaison — mais `padSonde` n'y
+  regarde QUE cette paire, ni viseur, ni A, ni B. Le jeu garde tout le reste.
+  **ET `VU` COUPE POUR DE BON.** Une fois l'univers quitte, la page du lanceur vit
+  toujours : la page mere ne fait que la CACHER, son `visibilityState` ne bouge pas et
+  aucun evenement ne part. Une manette continuait donc d'y etre lue derriere le carnet —
+  et le A y lancait des jeux que personne ne regardait. `showJeux` lui dit desormais
+  qu'elle est a l'ecran ou non (`{pd:'jeux-visible'}`), et `padDoitTourner` l'exige.
+  Verifie dans un vrai navigateur avec une fausse manette (`pads` remplace) : en jeu, A
+  et la croix directionnelle ne font RIEN, moins+plus ferme le jeu ; sur le lanceur, la
+  meme combinaison ferme l'univers et rend le carnet d'ou l'on venait ; et `VU` suit
+  l'univers (true, false en le quittant, true en y revenant).
   **ET L'ARRET DE LA SONDE SE RELIT AVANT CHAQUE REARMEMENT**, pas seulement au depart
   (`padDoitTourner`, corrige le 26 novembre). `joue()` appelle bien `padStop()`, mais
   quand c'est le **A de la manette** qui a ouvert le jeu, on est DANS `padSonde` : elle
