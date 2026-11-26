@@ -78,9 +78,18 @@ ok('le bouton enfonce gagne sur la largeur',
   fs.mkdirSync(path.join(pasta, 'textes'), { recursive: true });
   // Une « ROM » de 64 octets : le banc verifie des en-tetes, pas un emulateur.
   fs.writeFileSync(path.join(pasta, 'rom', 'Faux - Smeraldo (Italy).gba'), Buffer.alloc(64, 7));
+  /* LE FAUX CORPUS EST FAIT POUR LE TIRAGE AU HASARD : une seule phrase est a la fois
+   * traduite ET lisible, les trois autres sont ce que la vraie ROM contient vraiment —
+   * du charabia de tuiles decode comme du texte, une phrase sans traduction, et un reste
+   * de la version americaine. Cinq tirages doivent donc rendre cinq fois la meme. */
   fs.writeFileSync(path.join(pasta, 'textes', 'dialogues.jsonl'),
-    '{"id":1,"it":"Ciao!"}\n{"id":2,"it":"Buongiorno"}\n');
-  fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'), '{"id":1,"fr":"Salut !"}\n');
+    '{"id":1,"adr":"0x8231925","lang":"it","it":"Ciao! Questi POKéMON sono il massimo."}\n'
+    + '{"id":2,"adr":"0x8231926","lang":"it","it":"♂ÉêÒêÑêûêÉ:u"}\n'
+    + '{"id":3,"adr":"0x8231927","lang":"it","it":"Buongiorno, come stai oggi?"}\n'
+    + '{"id":4,"adr":"0x8231928","lang":"en","it":"Hello there, trainer!"}\n');
+  fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'),
+    '{"id":1,"fr":"Salut ! Ces POKéMON sont parfaits."}\n'
+    + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'mots.jsonl'), '{"mot":"ciao"}\n{"mot":"il"}\n{"mot":"di"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'mots-fr.jsonl'), '{"mot":"ciao","fr":"salut"}\n');
   // Celui-la est dans le MEME dossier et ne doit pas sortir : c'est un etat de chantier.
@@ -109,6 +118,15 @@ ok('le bouton enfonce gagne sur la largeur',
     dia.code === 200 && /ndjson/.test(dia.tetes['content-type'] || '')
       && dia.corps.includes('Buongiorno'));
 
+  /* LA PAGE DOIT POUVOIR LIRE SANS ATTENDRE LE COEUR. Sans phrase a l'ecran, le bouton
+   * FRANÇAIS devoilait un vide et se cachait lui-meme : plus rien, et aucun moyen de
+   * revenir — « appuyer sur francais fait juste crash » (26 novembre 2026). */
+  ok('la cartouche demande une phrase des le chargement',
+    /suivante\(\);\s+\/\/ de quoi lire tout de suite/.test(
+      fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8'))
+      ? 'oui' : 'non',
+    /suivante\(\);/.test(fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8')));
+
   const etatJson = await demande('/api/pasta/texte/traduction-etat.json');
   ok('un fichier du meme dossier hors liste blanche est refuse', etatJson.code,
     etatJson.code === 404 && !etatJson.corps.includes('faits'));
@@ -130,12 +148,44 @@ ok('le bouton enfonce gagne sur la largeur',
   const faux = await demande('/api/pasta/save?quoi=../../pirate');
   ok('un emplacement invente est refuse', faux.code, faux.code === 400);
 
+  /* --- 3. la phrase, par adresse, par id, au hasard --------------------- */
+
+  const tirages = [];
+  for (let i = 0; i < 5; i++) {
+    const r = await demande('/api/pasta/phrase');
+    try { tirages.push(JSON.parse(r.corps).id); } catch { tirages.push('?'); }
+  }
+  /* UNE PHRASE TIREE AU HASARD NE DOIT JAMAIS ETRE DU CHARABIA : un pointeur sur six de
+   * la ROM vise des donnees qui ne sont pas du texte, et la phrase decodee ressemble a
+   * « ♂ÉêÒêÑêûêÉ:u ». Elle a une adresse, elle peut s'afficher en jouant — mais elle n'a
+   * rien a apprendre. Ni une phrase sans traduction (le bouton FRANÇAIS devoilerait du
+   * vide), ni un reste de la version americaine. */
+  ok('le tirage ne rend que du lisible et du traduit', tirages.join(','),
+    tirages.length === 5 && tirages.every((x) => x === 1));
+
+  const parId = await demande('/api/pasta/phrase?id=3');
+  let p3 = {};
+  try { p3 = JSON.parse(parId.corps); } catch {}
+  ok('une phrase se demande par son id', (p3.it || '').slice(0, 20),
+    p3.id === 3 && /Buongiorno/.test(p3.it || '') && p3.fr === null);
+
+  /* C'EST L'ADRESSE QUI COMPTE : c'est ce nombre que la memoire du coeur rendra en
+   * jouant (le pointeur du text printer), donc c'est par la que l'etape 4 viendra. */
+  const parAdr = await demande('/api/pasta/phrase?adr=0X8231925');
+  let pa = {};
+  try { pa = JSON.parse(parAdr.corps); } catch {}
+  ok('…et par son adresse GBA, la casse ne comptant pas', pa.id + ' ' + (pa.fr || '').slice(0, 12),
+    pa.id === 1 && /Salut/.test(pa.fr || ''));
+
+  const perdue = await demande('/api/pasta/phrase?adr=0x8999999');
+  ok('une adresse inconnue le dit', perdue.code, perdue.code === 404);
+
   const etat = await demande('/api/pasta/etat');
   let e = {};
   try { e = JSON.parse(etat.corps); } catch {}
   ok('l etat compte les lignes des deux corpus',
     `${e.phrasesFr}/${e.phrases} phrases, ${e.motsFr}/${e.mots} mots`,
-    e.rom === true && e.phrases === 2 && e.phrasesFr === 1 && e.mots === 3 && e.motsFr === 1);
+    e.rom === true && e.phrases === 4 && e.phrasesFr === 3 && e.mots === 3 && e.motsFr === 1);
 
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',

@@ -66,8 +66,12 @@
   #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;color:var(--fr);white-space:pre-wrap;
     display:none}
   body.vu #fr{display:block}
-  #bFr{align-self:flex-start}
-  body.vu #bFr{display:none}
+  #gestes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #source{font-size:11.5px;color:var(--encre2);margin-left:auto;text-align:right}
+  /* LE BOUTON RESTE A L'ECRAN APRES AVOIR SERVI. Il se contente de palir : disparu, il
+   * laissait un panneau sans rien dedans — et quand la traduction manque, c'est un
+   * bouton qui s'efface sur du vide. On l'a vu se lire comme un plantage. */
+  body.vu #bFr{opacity:.35;pointer-events:none}
 
   #pied{padding:9px 12px;border-top:1px solid var(--trait);background:#080c12;
     font-size:12px;color:var(--encre2);display:flex;gap:10px;flex-wrap:wrap}
@@ -94,7 +98,12 @@
   </header>
   <div id="corps">
     <div id="phrase"></div>
-    <button id="bFr" class="gros">FRANÇAIS</button>
+    <div id="gestes">
+      <button id="bFr" class="gros">FRANÇAIS</button>
+      <button id="bVoix" title="relire la phrase en italien">🔊</button>
+      <button id="bSuiv">phrase suivante</button>
+      <span id="source"></span>
+    </div>
     <div id="fr"></div>
   </div>
   <div id="pied"></div>
@@ -142,10 +151,83 @@ $('#bApp').onclick = () => { PLEIN = true; poseEtat(); poseBoutons(); };
 $('#bJeu').onclick = () => { PLEIN = false; poseEtat(); poseBoutons(); };
 addEventListener('resize', () => { poseEtat(); poseBoutons(); });
 
-/* Le francais ne se montre qu'au bouton, et d'un coup : c'est tout l'interet du
- * dispositif — on essaie de comprendre, PUIS on verifie. La classe se retire a chaque
- * phrase nouvelle (etape 4). */
+/* =========================================================================
+ *  LA PHRASE A L'ECRAN
+ *
+ * Elle viendra de la MEMOIRE DU JEU (etape 4 : le pointeur du text printer, lu dans le
+ * heap du coeur). En attendant ce lien, la cartouche tire une phrase au hasard du corpus
+ * — `GET /api/pasta/phrase` — et c'est deja tout le dispositif : l'italien s'affiche, on
+ * essaie de comprendre, PUIS on verifie.
+ *
+ * CE QUI A ETE CORRIGE LE 26 NOVEMBRE 2026 : sans phrase, le bouton FRANÇAIS devoilait
+ * un vide et se cachait lui-meme. Rien ne plantait, mais il ne restait plus rien a
+ * l'ecran et aucun moyen de revenir — « appuyer sur francais fait juste crash ». Un
+ * bouton ne doit jamais s'effacer sur du vide.
+ * ========================================================================= */
+let PHRASE = null;
+
+function montre(p) {
+  PHRASE = p;
+  document.body.classList.remove('vu');
+  $('#phrase').textContent = (p && p.it) || '';
+  // Pas de traduction pour cette phrase : le bouton le DIT au lieu de devoiler du blanc.
+  $('#fr').textContent = (p && p.fr) || 'pas encore traduite';
+  $('#source').textContent = p ? 'phrase ' + p.id + ' · au hasard du jeu' : '';
+  parle(p && p.it);
+}
+
+async function suivante() {
+  try {
+    const p = await (await fetch('/api/pasta/phrase')).json();
+    if (p && p.it) return montre(p);
+    $('#phrase').textContent = '';
+    $('#source').textContent = 'le corpus ne rend rien — ' + ((p && p.error) || 'inconnu');
+  } catch { $('#source').textContent = 'le corpus est injoignable'; }
+}
+
+/* LA VOIX EST CELLE DE L'APPAREIL (Web Speech, `it-IT`) : hors ligne, gratuite,
+ * immediate. Deux pieges iOS, tous deux silencieux : `getVoices()` ne repond pas tout de
+ * suite — d'ou la relecture a `voiceschanged` — et la PREMIERE synthese exige un geste de
+ * l'utilisateur. On ne parle donc pas avant le premier geste (`VOIX_OK`), sans quoi la
+ * phrase d'ouverture est perdue sans un mot et on croit la voix cassee. */
+let VOIX_OK = false;
+let VOIX = null;
+
+function choisisVoix() {
+  try {
+    const v = speechSynthesis.getVoices() || [];
+    VOIX = v.find((x) => /^it(-|_|$)/i.test(x.lang)) || null;
+  } catch {}
+}
+
+function parle(texte) {
+  if (!VOIX_OK || !texte || !window.speechSynthesis) return;
+  try {
+    // Les variables du jeu s'affichent en clair ({VAR1}, [PK]) mais ne se LISENT pas :
+    // « accolade var un » au milieu d'une phrase italienne n'apprend rien.
+    const dit = String(texte).replace(/\{[^}]*\}/g, ' ').replace(/\[[A-Z_]+\]/g, ' ');
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(dit);
+    u.lang = 'it-IT';
+    if (VOIX) u.voice = VOIX;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
+if (window.speechSynthesis) {
+  choisisVoix();
+  speechSynthesis.addEventListener
+    && speechSynthesis.addEventListener('voiceschanged', choisisVoix);
+}
+// Le premier geste, quel qu'il soit, debloque la voix pour les phrases SUIVANTES.
+addEventListener('pointerdown', function premier() {
+  removeEventListener('pointerdown', premier);
+  VOIX_OK = true;
+}, { capture: true });
+
 $('#bFr').onclick = () => document.body.classList.add('vu');
+$('#bVoix').onclick = () => { VOIX_OK = true; parle(PHRASE && PHRASE.it); };
+$('#bSuiv').onclick = () => { VOIX_OK = true; suivante(); };
 
 /* =========================================================================
  *  CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI
@@ -257,6 +339,7 @@ async function lance() {
   poseEtat();
   poseBoutons();
   const e = await poseCorpus();
+  suivante();                      // de quoi lire tout de suite, sans attendre le coeur
   if (e && !e.rom) {
     dis('la ROM italienne n’est pas dans emerald-pasta/rom/');
     return;
