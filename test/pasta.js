@@ -69,7 +69,65 @@ ok('le bouton enfonce gagne sur la largeur',
   EC.etatEcran(1600, true) + ' / ' + EC.etatEcran(320, true),
   EC.etatEcran(1600, true) === 'app' && EC.etatEcran(320, true) === 'app');
 
-/* --- 2. les routes, sur une instance d'essai ---------------------------- */
+/* --- 2. trouver la phrase dans la memoire du jeu ------------------------ */
+
+/* CE QUI JUSTIFIE CES CONTROLES : le heap du coeur contient AUSSI la ROM entiere, donc
+ * toutes les tables de pointeurs du jeu. Un balayage naif rend des milliers de candidats,
+ * tous valides, et aucun moyen de choisir. Ce qui separe le bon, c'est qu'il BOUGE. Ce
+ * raisonnement-la se verifie sur un faux heap de 64 octets ; dans un vrai navigateur, il
+ * faudrait une partie en cours, une boite de dialogue, et un oeil — autant dire jamais. */
+{
+  const adrs = new Uint32Array([0x08231925, 0x0828a66b, 0x085e49df]);
+  const h = new Uint8Array(64);
+  const pose = (o, v) => {
+    h[o] = v & 255; h[o + 1] = (v >> 8) & 255; h[o + 2] = (v >> 16) & 255; h[o + 3] = (v >>> 24) & 255;
+  };
+  pose(8, 0x08231925);      // une table de la ROM : elle ne bougera jamais
+  pose(20, 0x0828a66b);     // le champ du text printer : il va bouger
+  pose(40, 0x12345678);     // un nombre qui n'est pas un pointeur
+  pose(48, 0x08999999);     // un pointeur ROM plausible, mais pas une phrase connue
+
+  ok('un entier qui n est pas un pointeur GBA est ecarte',
+    [0x12345678, 0x08231925, 0x02001000, 0x03001000].map((v) => (EC.estPointeur(v) ? 'oui' : 'non')).join(' '),
+    !EC.estPointeur(0x12345678) && EC.estPointeur(0x08231925)
+      && EC.estPointeur(0x02001000) && EC.estPointeur(0x03001000));
+
+  let cands = EC.balaye(h, adrs, 0);
+  ok('le balayage ne garde que les adresses CONNUES', cands.map((c) => c.off).join(','),
+    cands.length === 2 && cands[0].off === 8 && cands[1].off === 20);
+
+  /* PREMIERE IMAGE : rien n'a bouge, donc rien n'est decidable — et c'est une reponse, pas
+   * un echec. La page le dit a l'ecran au lieu de rendre un silence. */
+  ok('sur une seule image, aucun candidat ne gagne', String(EC.meilleur(cands)),
+    EC.meilleur(cands) === null);
+
+  pose(20, 0x085e49df);     // la boite de dialogue change
+  cands = EC.affine(cands, h, adrs);
+  const b = EC.meilleur(cands);
+  ok('celui qui BOUGE est le champ du jeu, la table de la ROM est ecartee',
+    'offset ' + (b && b.off) + ', ' + (b && b.bouge) + ' changement(s)',
+    !!b && b.off === 20 && b.bouge === 1);
+
+  pose(20, 0x12345678);     // il pointe ailleurs : hors du corpus
+  ok('un candidat qui ne pointe plus une phrase connue sort de la course',
+    EC.affine(cands, h, adrs).map((c) => c.off).join(',') || 'aucun',
+    EC.affine(cands, h, adrs).every((c) => c.off !== 20));
+
+  /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
+   * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
+  const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
+  ok('les variables du jeu ne sont pas des mots a apprendre',
+    bouts.filter((x) => x.mot).map((x) => x.cle).join(' '),
+    bouts.filter((x) => x.mot).map((x) => x.cle).join(' ') === 'ciao come stai');
+  /* ET LA PONCTUATION RESTE A L'ECRAN tout en sortant du mot cherche : « POKéMON, » se
+   * tape comme « pokémon », sinon le dictionnaire ne le trouve pas. */
+  const virgule = EC.decoupe('POKéMON, ciao').find((x) => x.mot);
+  ok('un mot garde sa ponctuation a l ecran, pas dans la recherche',
+    JSON.stringify([virgule.t, virgule.cle]),
+    virgule.t === 'POKéMON' && virgule.cle === 'pokémon');
+}
+
+/* --- 3. les routes, sur une instance d'essai ---------------------------- */
 
 (async () => {
   const maison = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-pasta-'));
@@ -126,14 +184,15 @@ ok('le bouton enfonce gagne sur la largeur',
     dia.code === 200 && /ndjson/.test(dia.tetes['content-type'] || '')
       && dia.corps.includes('Buongiorno'));
 
-  /* LA PAGE DOIT POUVOIR LIRE SANS ATTENDRE LE COEUR. Sans phrase a l'ecran, le bouton
-   * FRANÇAIS devoilait un vide et se cachait lui-meme : plus rien, et aucun moyen de
-   * revenir — « appuyer sur francais fait juste crash » (26 novembre 2026). */
-  ok('la cartouche demande une phrase des le chargement',
-    /suivante\(\);\s+\/\/ de quoi lire tout de suite/.test(
-      fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8'))
-      ? 'oui' : 'non',
-    /suivante\(\);/.test(fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8')));
+  /* LA MOITIE GAUCHE EST VIDE AU REPOS (demande d'Antoine, 26 novembre 2026) : « soit
+   * rien si je n'ai pas appuye sur traduire, soit la phrase traduite ». Le tirage au
+   * hasard qui servait de bouche-trou est parti — il affichait une phrase qui n'etait pas
+   * celle du jeu, ce qui se lit comme une traduction fausse. */
+  const pageHtml = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8');
+  ok('plus aucun tirage au hasard dans la cartouche',
+    /suivante\(\)/.test(pageHtml) ? 'il en reste' : 'parti',
+    !/suivante\(\)/.test(pageHtml) && /bTrad/.test(pageHtml)
+      && /api\/pasta\/adresses\.bin/.test(pageHtml));
 
   const etatJson = await demande('/api/pasta/texte/traduction-etat.json');
   ok('un fichier du meme dossier hors liste blanche est refuse', etatJson.code,
@@ -156,7 +215,7 @@ ok('le bouton enfonce gagne sur la largeur',
   const faux = await demande('/api/pasta/save?quoi=../../pirate');
   ok('un emplacement invente est refuse', faux.code, faux.code === 400);
 
-  /* --- 3. la phrase, par adresse, par id, au hasard --------------------- */
+  /* --- 4. la phrase, par adresse, par id, au hasard --------------------- */
 
   const tirages = [];
   for (let i = 0; i < 5; i++) {
@@ -208,6 +267,44 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('l etat compte les lignes des deux corpus',
     `${e.phrasesFr}/${e.phrases} phrases, ${e.motsFr}/${e.mots} mots`,
     e.rom === true && e.phrases === 4 && e.phrasesFr === 3 && e.mots === 3 && e.motsFr === 1);
+
+  /* LES ADRESSES EN BINAIRE : c'est la moitie serveur du balayage. Quatre octets par
+   * adresse, triees — la page les cherche par dichotomie, des centaines de milliers de
+   * fois par balayage. En JSON, c'etait 120 ko et un `JSON.parse` a chaque ouverture. */
+  const bin = await demande('/api/pasta/adresses.bin');
+  const u32 = new Uint32Array(bin.octets.buffer, bin.octets.byteOffset, bin.octets.length / 4);
+  let triees = true;
+  for (let i = 1; i < u32.length; i++) if (u32[i] < u32[i - 1]) { triees = false; break; }
+  ok('les adresses arrivent en binaire, triees',
+    u32.length + ' adresses, ' + bin.octets.length + ' octets',
+    bin.code === 200 && u32.length === 6 && triees && u32.includes(0x85e49df));
+
+  const mot = await demande('/api/pasta/mot?mot=' + encodeURIComponent('Ciao,'));
+  let mo = {};
+  try { mo = JSON.parse(mot.corps); } catch {}
+  /* UN MOT TAPE DANS UNE PHRASE ARRIVE AVEC SA PONCTUATION COLLEE. Chercher « ciao, »
+   * dans le dictionnaire ne rend rien, et on conclurait « le mot n'est pas traduit ». */
+  ok('un mot se trouve malgre sa ponctuation', mo.mot + ' → ' + mo.fr,
+    mot.code === 200 && mo.mot === 'ciao' && mo.fr === 'salut');
+
+  const inconnu = await demande('/api/pasta/mot?mot=zzzz');
+  ok('un mot pas encore traduit le DIT (la passe tourne des heures)', inconnu.code,
+    inconnu.code === 404 && /pas encore traduit/.test(inconnu.corps));
+
+  /* LA BIBLIOTHEQUE GARDE LA PHRASE OU LE MOT A ETE RENCONTRE : « tu l'as vu chez
+   * l'infirmiere du centre POKéMON » vaut dix definitions. */
+  const pose2 = await demande('/api/pasta/biblio', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ mot: 'Ciao!', phrase: 'Ciao! Questi POKéMON…', phraseFr: 'Salut !' }),
+  });
+  const biblio = await demande('/api/pasta/biblio');
+  let bi = {};
+  try { bi = JSON.parse(biblio.corps); } catch {}
+  ok('un mot appris garde sa fiche ET sa phrase',
+    (bi.mots && bi.mots[0] ? bi.mots[0].mot + ' « ' + bi.mots[0].phrase + ' »' : 'rien'),
+    pose2.code === 200 && bi.mots && bi.mots.length === 1
+      && bi.mots[0].mot === 'ciao' && bi.mots[0].fr === 'salut'
+      && /POKéMON/.test(bi.mots[0].phrase || ''));
 
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
