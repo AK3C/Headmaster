@@ -277,7 +277,10 @@ ok('le bouton enfonce gagne sur la largeur',
   for (let i = 1; i < u32.length; i++) if (u32[i] < u32[i - 1]) { triees = false; break; }
   ok('les adresses arrivent en binaire, triees',
     u32.length + ' adresses, ' + bin.octets.length + ' octets',
-    bin.code === 200 && u32.length === 6 && triees && u32.includes(0x85e49df));
+    /* CINQ ET NON SIX : le faux corpus a quatre dialogues et deux courtes, mais l'un des
+     * dialogues est un reste de la version americaine (`lang:"en"`) — il ne doit pas
+     * entrer dans l'index, donc son adresse ne doit pas en sortir. */
+    bin.code === 200 && u32.length === 5 && triees && u32.includes(0x85e49df));
 
   const mot = await demande('/api/pasta/mot?mot=' + encodeURIComponent('Ciao,'));
   let mo = {};
