@@ -19,121 +19,164 @@
     RACCOURCI Shortcuts, dont l'action « Ouvrir l'app » marche pour n'importe quelle
     app installee. Voir le bloc GAMING de `server.js` pour le detail.
 
-  CE QUI SE JOUE A LA MANETTE. C'est un lanceur de salon : il se parcourt au pouce
-  droit comme au doigt. La manette n'est visible du navigateur qu'APRES un premier
-  appui sur un de ses boutons (regle de confidentialite : `navigator.getGamepads()`
-  rend des trous jusque-la) — c'est justement ce premier appui qui fait sauter l'app
-  entiere sur cet univers, depuis la page mere.
+  LE DESSIN VIENT DE CORTEX, ET CE QU'ON LUI PREND EST PRECIS (capture du 26 novembre).
+  Fond en degrade plein cadre, pas de carte autour des tuiles — L'ICONE EST LA TUILE —,
+  titres de section en gras blanc, et LE NOM NE S'AFFICHE QUE SOUS LA TUILE VISEE. Ce
+  dernier point n'est pas une economie de place : une grille ou chaque case porte son
+  nom se lit MOT A MOT, alors qu'on reconnait une icone sans lire. Le nom n'est la que
+  pour lever le doute sur celle qu'on vise.
+
+  ET TOUT SE FAIT A LA MANETTE. Le viseur se deplace par la GEOMETRIE (`viseVers`) et
+  non par un nombre de colonnes : deux sections n'ont pas la meme largeur ni le meme
+  nombre de tuiles par rangee, et compter les cases faisait sauter le viseur d'une
+  section a l'autre en diagonale. On cherche la tuile la plus proche DANS LA DIRECTION
+  demandee, en penalisant l'ecart lateral — c'est ce que fait un menu de console, et
+  c'est pour ca qu'on n'y pense jamais.
+
+  La manette n'est visible du navigateur qu'APRES un premier appui sur un de ses
+  boutons (regle de confidentialite : `navigator.getGamepads()` rend des trous jusque
+  la) — c'est justement ce premier appui qui fait sauter l'app entiere sur cet univers,
+  depuis la page mere.
 -->
 <style>
   :root{
-    --bg:#080b10; --panel:#090d16; --panel2:#0c131d; --line:#1a2436;
-    --txt:#e8edf5; --dim:#6f7e95; --accent:#ff7b72; --ok:#91cd6b;
+    --txt:#f2f6fb; --dim:#9fb0c6; --accent:#ff7b72;
     --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+  html,body{margin:0;height:100%;color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     overscroll-behavior:none}
-  body{display:flex;flex-direction:column}
+  /* LE FOND EST LA MOITIE DU DESSIN. Un lanceur de salon sur fond noir plat a l'air
+     d'un reglage ; le degrade dit « console ». Il est pose en `fixed` et non sur le
+     corps : la page defile, lui non. */
+  body{display:flex;flex-direction:column;background:#0a1020}
+  #jFond{position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(120% 95% at 8% 92%, #0f5f72 0%, rgba(15,95,114,0) 58%),
+      radial-gradient(110% 90% at 92% 10%, #4a1a8c 0%, rgba(74,26,140,0) 62%),
+      linear-gradient(135deg,#0c2a3e 0%,#231046 55%,#120b24 100%)}
 
-  #jHead{display:flex;align-items:center;gap:10px;padding:10px 16px;
-    padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);
-    border-bottom:1px solid var(--line);flex:0 0 auto}
-  #jTitre{font:700 13px/1 var(--mono);letter-spacing:2px;color:var(--txt)}
+  #jHead{position:relative;z-index:2;display:flex;align-items:center;gap:12px;
+    padding:14px 22px;padding-top:max(14px,env(safe-area-inset-top));flex:0 0 auto}
+  #jTitre{font:800 12px/1 var(--mono);letter-spacing:3px;color:rgba(255,255,255,.72)}
   /* L'ETAT DE LA MANETTE EST ECRIT, PAS SUGGERE : c'est la seule chose de cet ecran
      qu'on ne peut pas deviner en regardant (une manette eteinte ressemble a une
      manette allumee), et c'est elle qui decide du pouce ou du doigt. */
-  #jPad{margin-left:auto;display:flex;align-items:center;gap:7px;
-    font:600 10px/1 var(--mono);color:var(--dim);letter-spacing:.5px}
-  #jPad .pt{width:7px;height:7px;border-radius:50%;background:#263349}
-  #jPad.on{color:var(--ok)} #jPad.on .pt{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-  .jbtn{background:none;border:1px solid var(--line);color:var(--dim);border-radius:9px;
-    min-width:34px;height:34px;font:700 15px/1 var(--mono);display:grid;place-items:center;
-    padding:0 9px;cursor:pointer}
-  .jbtn:active{background:#1b2534;color:var(--txt)}
+  #jPad{margin-left:auto;display:flex;align-items:center;gap:8px;
+    font:700 10px/1 var(--mono);color:rgba(255,255,255,.45);letter-spacing:.6px}
+  #jPad .pt{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22)}
+  #jPad.on{color:#8fe3a8} #jPad.on .pt{background:#8fe3a8;box-shadow:0 0 9px #8fe3a8}
+  .jbtn{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.16);
+    color:#fff;border-radius:12px;min-width:40px;height:40px;font:700 17px/1 var(--mono);
+    display:grid;place-items:center;padding:0 10px;cursor:pointer;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .jbtn:active{background:rgba(255,255,255,.2)}
 
-  #jCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 28px}
-  h2{font:700 10px/1 var(--mono);letter-spacing:2px;color:var(--dim);
-    margin:18px 0 10px;text-transform:uppercase}
-  h2:first-child{margin-top:2px}
+  #jCorps{position:relative;z-index:2;flex:1;overflow:auto;
+    -webkit-overflow-scrolling:touch;padding:10px 22px 24px}
+  /* LA SECTION QU'ON NE VISE PAS S'EFFACE — exactement comme « MY PC GAMES » sur la
+     capture. C'est ce qui dit ou l'on est sans poser le moindre cadre. */
+  section{margin:0 0 26px}
+  section.loin{opacity:.42}
+  h2{font:800 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.4px;
+    color:#fff;margin:0 0 14px;text-transform:uppercase}
+  .grille{display:flex;flex-wrap:wrap;gap:26px 22px}
 
-  /* La grille se remplit toute seule : `auto-fill` donne autant de colonnes que la
-     largeur permet, donc la meme page tient sur le telephone et sur l'iPad. */
-  /* DES TUILES QU'ON VISE A DEUX METRES : c'est un lanceur de salon, pas une liste
-     de reglages. 176 px est la largeur en dessous de laquelle l'icone d'une app cesse
-     d'etre reconnaissable de loin — et au-dela de 220 px, trois jeux occupent l'ecran
-     entier sans rien montrer de plus. */
-  .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
-  .tuile{position:relative;background:var(--panel2);border:1px solid var(--line);
-    border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:9px;
-    cursor:pointer;color:var(--txt);text-align:left;font:inherit;overflow:hidden}
-  .tuile:active{background:#121a26}
-  /* LE VISE DE LA MANETTE N'EST PAS UN SURVOL : il doit se voir a deux metres, donc
-     un lisere franc et une echelle, pas une nuance de fond. */
-  .tuile.vise{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,123,114,.35);
-    transform:scale(1.03)}
-  .tuile .ico{width:100%;aspect-ratio:1;border-radius:12px;background:#121a26;
-    display:grid;place-items:center;overflow:hidden;flex:0 0 auto}
+  /* L'ICONE EST LA TUILE : pas de carte, pas de bordure, pas de fond. Ce qu'on vise
+     fait 150 px de cote — en dessous, une icone d'app n'est plus reconnaissable a deux
+     metres, et c'est la seule distance qui compte ici. */
+  .tuile{position:relative;width:150px;background:none;border:0;padding:0;margin:0;
+    cursor:pointer;color:var(--txt);font:inherit;display:block;text-align:center}
+  .tuile .ico{width:150px;height:150px;border-radius:30px;overflow:hidden;
+    background:rgba(255,255,255,.07);display:grid;place-items:center;
+    box-shadow:0 14px 30px rgba(0,0,0,.42);
+    transition:transform .13s ease, box-shadow .13s ease}
   .tuile .ico img{width:100%;height:100%;object-fit:cover;display:block}
-  .tuile .ico span{font:700 42px/1 var(--mono);color:var(--dim)}
-  .tuile .nom{font:700 12px/1.25 var(--mono);overflow:hidden;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  .tuile .pied{font:600 9px/1.2 var(--mono);color:var(--dim);
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tuile.plus{align-items:center;justify-content:center;border-style:dashed;min-height:176px}
-  .tuile.plus .pl{font:300 34px/1 var(--mono);color:var(--dim)}
-  .tuile.plus .nom{color:var(--dim);text-align:center}
-  /* Les cartouches d'ici portent la couleur de leur jeu dans la vignette : dans une
-     grille, c'est la vignette qu'on reconnait avant le titre (meme regle que le rayon
-     de l'arcade). */
-  .tuile .ico.ech{background:#161b22} .tuile .ico.ech span{color:#cdd9e5}
-  .tuile .ico.poly{background:#1a1408} .tuile .ico.poly span{color:var(--busy,#d29922)}
-  .vide{font:600 11px/1.5 var(--mono);color:var(--dim);padding:6px 2px}
+  .tuile .ico span{font:700 52px/1 var(--mono);color:rgba(255,255,255,.55)}
+  /* LE VISE SE VOIT A DEUX METRES : un anneau blanc franc et une echelle, pas une
+     nuance de fond — et c'est l'anneau qui porte le focus, pas une couleur de texte. */
+  .tuile.vise .ico{transform:scale(1.06);
+    box-shadow:0 0 0 4px #fff, 0 18px 38px rgba(0,0,0,.55)}
+  /* LE NOM N'EXISTE QUE SOUS LA TUILE VISEE (voir le commentaire du haut). Il garde
+     sa place quoi qu'il arrive : sans hauteur reservee, la rangee du dessous sautait
+     de vingt pixels a chaque deplacement du viseur. */
+  .tuile .nom{display:block;height:22px;margin-top:12px;font:800 14px/22px
+    -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;opacity:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .12s}
+  .tuile.vise .nom{opacity:1}
+  .tuile.plus .ico{border:2px dashed rgba(255,255,255,.28);background:rgba(255,255,255,.05)}
+  .tuile.plus .ico span{font:700 15px/1.3 -apple-system,sans-serif;color:rgba(255,255,255,.8);
+    text-align:center;padding:0 14px}
+  .vide{font:600 12px/1.5 var(--mono);color:rgba(255,255,255,.4);padding:4px 2px}
 
-  /* Les modales : memes manieres que celles de l'app — fond assombri, panneau sombre,
-     un seul bouton d'action. */
-  .dlg{position:fixed;inset:0;background:rgba(3,6,10,.72);display:none;
-    align-items:center;justify-content:center;padding:18px;z-index:5}
+  /* LE PIED DIT LES BOUTONS, comme une console. Trois lignes de rien, et plus personne
+     ne cherche comment on ferme. */
+  #jPied{position:relative;z-index:2;flex:0 0 auto;display:flex;gap:18px;
+    padding:10px 22px;padding-bottom:max(12px,env(safe-area-inset-bottom));
+    font:700 10px/1 var(--mono);color:rgba(255,255,255,.42);letter-spacing:.6px}
+  #jPied b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;
+    background:rgba(255,255,255,.14);color:#fff;font-size:9px;margin-right:6px;
+    vertical-align:-3px}
+
+  .dlg{position:fixed;inset:0;background:rgba(4,8,16,.74);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:5;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
   .dlg.on{display:flex}
-  .dlg .pan{background:var(--panel);border:1px solid var(--line);border-radius:16px;
-    padding:16px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:11px}
-  .dlg h3{margin:0;font:700 11px/1 var(--mono);letter-spacing:1.5px;color:var(--txt)}
-  .dlg p{margin:0;font:500 11px/1.5 var(--mono);color:var(--dim)}
-  .dlg input{background:#060a0f;border:1px solid var(--line);color:var(--txt);
-    border-radius:10px;padding:11px 12px;font:600 12px/1 var(--mono);width:100%}
-  .dlg .rang{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-  .dlg button{background:#121a26;border:1px solid var(--line);color:var(--txt);
-    border-radius:10px;padding:10px 14px;font:700 11px/1 var(--mono);cursor:pointer}
+  .dlg .pan{background:#101827;border:1px solid rgba(255,255,255,.12);border-radius:20px;
+    padding:18px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
+  .dlg h3{margin:0;font:800 12px/1 var(--mono);letter-spacing:1.5px;color:#fff}
+  .dlg p{margin:0;font:500 12px/1.55 -apple-system,sans-serif;color:var(--dim)}
+  .dlg input{background:#070b14;border:1px solid rgba(255,255,255,.14);color:var(--txt);
+    border-radius:12px;padding:12px 13px;font:600 13px/1 var(--mono);width:100%}
+  .dlg .rang{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+  .dlg button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);
+    color:#fff;border-radius:12px;padding:11px 15px;font:800 11px/1 var(--mono);
+    cursor:pointer}
   .dlg button.go{background:var(--accent);border-color:var(--accent);color:#1a0c0a}
-  .dlg button.sup{background:#1a0d0d;border-color:#58211e;color:#f85149;margin-right:auto}
-  .dlg label{font:600 9px/1 var(--mono);color:var(--dim);letter-spacing:1px;
-    text-transform:uppercase;display:block;margin-bottom:5px}
-  #jMsg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);
-    background:#121a26;border:1px solid var(--line);border-radius:11px;
-    padding:10px 14px;font:600 11px/1 var(--mono);color:var(--txt);
+  .dlg button.sup{background:#2a1012;border-color:#5c2422;color:#ff8a80;margin-right:auto}
+  .dlg label{font:700 9px/1 var(--mono);color:var(--dim);letter-spacing:1px;
+    text-transform:uppercase;display:block;margin-bottom:6px}
+  #jMsg{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);
+    background:rgba(16,24,39,.95);border:1px solid rgba(255,255,255,.14);
+    border-radius:13px;padding:11px 15px;font:700 12px/1 var(--mono);color:#fff;
     opacity:0;transition:opacity .2s;pointer-events:none;z-index:6;max-width:88%}
   #jMsg.on{opacity:1}
-  @media (prefers-reduced-motion:reduce){.tuile.vise{transform:none}}
+  @media (prefers-reduced-motion:reduce){
+    .tuile .ico,.tuile .nom{transition:none}
+    .tuile.vise .ico{transform:none}
+  }
+  @media (max-width:700px){
+    .tuile,.tuile .ico{width:112px} .tuile .ico{height:112px;border-radius:24px}
+    .grille{gap:20px 16px} #jCorps{padding:10px 16px 20px}
+  }
 </style>
 </head>
 <body>
+<i id="jFond"></i>
+
 <header id="jHead">
   <span id="jTitre">GAMING</span>
   <span id="jPad"><i class="pt"></i><span id="jPadTxt">aucune manette</span></span>
   <button class="jbtn" id="jAdd" title="ajouter une app de l’iPad">+</button>
+  <button class="jbtn" id="jClose" title="fermer et revenir">✕</button>
 </header>
 
 <div id="jCorps">
-  <h2>Ici</h2>
-  <div class="grille" id="jIci"></div>
-  <h2>Sur l’iPad</h2>
-  <div class="grille" id="jPad2"></div>
-  <!-- Les reglages n'ont pas de bouton a eux : la tuile EST le bouton, et un engrenage
-       par tuile ferait trois gestes visibles pour un qu'on fait une fois par app. Mais
-       un appui long ne se devine pas — il s'ecrit. -->
-  <p class="vide">Appui long sur une tuile&nbsp;: raccourci, schéma d’URL, supprimer.</p>
+  <section id="secIci"><h2>Ici</h2><div class="grille" id="jIci"></div></section>
+  <section id="secPad"><h2>Mes jeux</h2><div class="grille" id="jPad2"></div>
+    <!-- Les reglages n'ont pas de bouton a eux : la tuile EST le bouton, et un
+         engrenage par tuile ferait trois gestes visibles pour un qu'on fait une fois
+         par app. Mais un appui long ne se devine pas — il s'ecrit. -->
+    <p class="vide">Appui long sur une tuile&nbsp;: raccourci, schéma d’URL, supprimer.</p>
+  </section>
 </div>
+
+<footer id="jPied">
+  <span><b>A</b>ouvrir</span>
+  <span><b>B</b>fermer</span>
+  <span><b>+</b>ajouter un jeu</span>
+</footer>
 
 <div class="dlg" id="dlgAdd"><div class="pan">
   <h3>AJOUTER UNE APP DE L’IPAD</h3>
@@ -176,13 +219,18 @@ const TOKEN = new URLSearchParams(location.search).get('token');
 const api = (c) => c + (TOKEN ? (c.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
 
 let JEUX = [];          // les apps de l'iPad, telles que le serveur les range
-let VISE = 0;           // la tuile visee a la manette
+let VISE = 0;           // la tuile visee
 let REGLE = null;       // le jeu dont les reglages sont ouverts
 
 function dit(t) {
   const m = $('#jMsg');
   m.textContent = t; m.classList.add('on');
   clearTimeout(dit.t); dit.t = setTimeout(() => m.classList.remove('on'), 2600);
+}
+
+function versMere(o) {
+  try { if (window.parent && window.parent !== window) { window.parent.postMessage(o, '*'); return true; } } catch (e) {}
+  return false;
 }
 
 /* --- LANCER --------------------------------------------------------------------
@@ -192,9 +240,9 @@ function dit(t) {
  * iframe est le mauvais endroit pour ca — Safari la refuse selon le contexte. La
  * page mere est le document de premier plan, elle a le droit.
  *
- * ET SURTOUT PAS DE `x-success` sur l'appel du raccourci : il part quand le
- * raccourci a FINI, c'est-a-dire juste apres l'ouverture du jeu, et nous ramenerait
- * par-dessus l'app qu'on vient de lancer.
+ * ET SURTOUT PAS DE `x-success` sur l'appel du raccourci : il part quand le raccourci
+ * a FINI, c'est-a-dire juste apres l'ouverture du jeu, et nous ramenerait par-dessus
+ * l'app qu'on vient de lancer.
  *
  * Le retour, lui, n'est assure par RIEN : une app web d'ecran d'accueil ne fait pas
  * poser la pastille « < Headmaster » (mesure au schema direct, voir `server.js`). On
@@ -208,11 +256,6 @@ function adresseDe(j) {
   return 'shortcuts://run-shortcut?name=' + encodeURIComponent(nom);
 }
 
-function versMere(o) {
-  try { if (window.parent && window.parent !== window) return window.parent.postMessage(o, '*'); } catch (e) {}
-  return null;
-}
-
 function lance(j) {
   const url = adresseDe(j);
   if (!versMere({ pd: 'jeux-lance', url })) { try { location.href = url; } catch (e) {} }
@@ -221,17 +264,24 @@ function lance(j) {
 
 /** Une cartouche de l'arcade : la console se montre dessus, elle ne vient pas ici. */
 function cartouche(id, nom) {
-  if (!versMere({ pd: 'jeux-cartouche', id })) dit('la console n est pas joignable');
+  if (!versMere({ pd: 'jeux-cartouche', id })) dit('la console n’est pas joignable');
   else dit(nom + ' — dans la console');
+}
+
+/** FERMER : on rend l'ecran a l'univers qu'on recouvrait. C'est la page mere qui sait
+ *  lequel (`JEUX_DEPUIS`) — nous, on ne fait que demander. */
+function ferme() {
+  if (dlgOuverte()) return fermeDlg();     // B referme d'abord ce qui est par-dessus
+  if (!versMere({ pd: 'jeux-ferme' })) dit('déjà au premier plan');
 }
 
 /* --- LES TUILES ---------------------------------------------------------------- */
 
-function tuile({ nom, pied, ico, icoClasse, img, onGo, onLong }) {
+function tuile({ nom, ico, img, onGo, onLong, plus }) {
   const b = document.createElement('button');
-  b.className = 'tuile';
+  b.className = 'tuile' + (plus ? ' plus' : '');
   const vig = document.createElement('span');
-  vig.className = 'ico' + (icoClasse ? ' ' + icoClasse : '');
+  vig.className = 'ico';
   if (img) {
     const im = document.createElement('img');
     im.src = img; im.alt = '';
@@ -243,8 +293,7 @@ function tuile({ nom, pied, ico, icoClasse, img, onGo, onLong }) {
     const s = document.createElement('span'); s.textContent = ico || '?'; vig.appendChild(s);
   }
   const n = document.createElement('span'); n.className = 'nom'; n.textContent = nom;
-  const p = document.createElement('small'); p.className = 'pied'; p.textContent = pied || '';
-  b.append(vig, n, p);
+  b.append(vig, n);
   b.onclick = onGo;
   if (onLong) {
     b.oncontextmenu = (e) => { e.preventDefault(); onLong(); };
@@ -253,9 +302,7 @@ function tuile({ nom, pied, ico, icoClasse, img, onGo, onLong }) {
     let t = 0;
     b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = 0; onLong(); }, 550); });
     const lache = () => { if (t) { clearTimeout(t); t = 0; } };
-    b.addEventListener('pointerup', lache);
-    b.addEventListener('pointercancel', lache);
-    b.addEventListener('pointerleave', lache);
+    for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, lache);
   }
   return b;
 }
@@ -266,36 +313,24 @@ function initiales(nom) {
 
 function dessine() {
   const ici = $('#jIci'); ici.textContent = '';
-  ici.appendChild(tuile({
-    nom: 'Échecs', pied: 'à deux, même écran', ico: '♞', icoClasse: 'ech',
-    onGo: () => cartouche('echecs', 'Échecs'),
-  }));
-  ici.appendChild(tuile({
-    nom: 'PolyTrack', pied: 'course · chrono', ico: '▲', icoClasse: 'poly',
-    onGo: () => cartouche('poly', 'PolyTrack'),
-  }));
+  ici.appendChild(tuile({ nom: 'Échecs', ico: '♞', onGo: () => cartouche('echecs', 'Échecs') }));
+  ici.appendChild(tuile({ nom: 'PolyTrack', ico: '▲', onGo: () => cartouche('poly', 'PolyTrack') }));
 
   const g = $('#jPad2'); g.textContent = '';
   for (const j of JEUX) {
     g.appendChild(tuile({
       nom: j.nom,
-      pied: j.scheme ? j.scheme : (j.editeur || 'raccourci'),
       ico: initiales(j.nom),
       img: j.icone ? api('/api/jeux/icone/' + j.id + '.png') : '',
       onGo: () => lance(j),
       onLong: () => ouvreRegl(j),
     }));
   }
-  const plus = document.createElement('button');
-  plus.className = 'tuile plus';
-  plus.innerHTML = '<span class="pl">+</span><span class="nom">coller un lien App Store</span>';
-  plus.onclick = ouvreAdd;
-  g.appendChild(plus);
-
+  g.appendChild(tuile({ nom: 'Ajouter', ico: 'Ajouter\nun jeu', plus: true, onGo: ouvreAdd }));
   vise(VISE, false);
 }
 
-/** Toutes les tuiles, dans l'ordre ou le pouce les parcourt. */
+/** Toutes les tuiles, dans l'ordre du document. */
 function tuiles() { return Array.from(document.querySelectorAll('.tuile')); }
 
 function vise(i, defile) {
@@ -303,19 +338,37 @@ function vise(i, defile) {
   if (!t.length) return;
   VISE = Math.max(0, Math.min(i, t.length - 1));
   t.forEach((n, k) => n.classList.toggle('vise', k === VISE));
+  // LA SECTION QU'ON NE VISE PAS S'EFFACE : c'est tout ce qui dit ou l'on est.
+  const dans = t[VISE].closest('section');
+  for (const s of document.querySelectorAll('section')) s.classList.toggle('loin', s !== dans);
   if (defile !== false) t[VISE].scrollIntoView({ block: 'nearest' });
 }
 
-/** Le nombre de tuiles par rangee, MESURE sur le rendu : la grille est en `auto-fill`,
- *  donc il depend de la largeur de l'ecran et pas d'une constante (meme regle que la
- *  grille des projets dans l'app). */
-function parRangee() {
+/**
+ * LE VISEUR SE DEPLACE PAR LA GEOMETRIE, PAS PAR UN NOMBRE DE COLONNES.
+ *
+ * Les deux sections n'ont ni la meme largeur ni le meme nombre de tuiles par rangee :
+ * compter les cases (`VISE + colonnes`) faisait sauter le viseur en diagonale des
+ * qu'on passait de l'une a l'autre. On prend donc la tuile la plus proche DANS la
+ * direction demandee, en penalisant l'ecart lateral (x3) : c'est ce que fait un menu
+ * de console, et c'est pour ca qu'on n'y pense jamais.
+ */
+function viseVers(dx, dy) {
   const t = tuiles();
-  if (t.length < 2) return 1;
-  const y = t[0].getBoundingClientRect().top;
-  let n = 0;
-  for (const el of t) { if (Math.abs(el.getBoundingClientRect().top - y) > 4) break; n++; }
-  return Math.max(1, n);
+  if (!t.length) return;
+  const r = (n) => { const b = n.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; };
+  const moi = r(t[VISE]);
+  let gagnant = -1, score = Infinity;
+  t.forEach((n, k) => {
+    if (k === VISE) return;
+    const p = r(n);
+    const avance = (p.x - moi.x) * dx + (p.y - moi.y) * dy;      // dans la direction
+    if (avance <= 6) return;                                     // derriere, ou a cote
+    const ecart = Math.abs((p.x - moi.x) * dy) + Math.abs((p.y - moi.y) * dx);
+    const s = avance + ecart * 3;
+    if (s < score) { score = s; gagnant = k; }
+  });
+  if (gagnant >= 0) vise(gagnant);
 }
 
 /* --- LA MANETTE ---------------------------------------------------------------
@@ -336,8 +389,7 @@ function pads() {
 
 function padEtat() {
   const l = pads();
-  const el = $('#jPad');
-  el.classList.toggle('on', l.length > 0);
+  $('#jPad').classList.toggle('on', l.length > 0);
   $('#jPadTxt').textContent = l.length
     ? (l[0].id || 'manette').replace(/\s*\(.*\)\s*/g, '').slice(0, 22).trim().toLowerCase()
     : 'aucune manette';
@@ -355,15 +407,15 @@ function padSonde() {
     a: b(0), b: b(1),
   };
   const front = (k) => etat[k] && !PAD_PREC[k];
-  const col = parRangee();
-  if (front('g')) vise(VISE - 1);
-  if (front('d')) vise(VISE + 1);
-  if (front('h')) vise(VISE - col);
-  if (front('bas')) vise(VISE + col);
+  if (front('g')) viseVers(-1, 0);
+  if (front('d')) viseVers(1, 0);
+  if (front('h')) viseVers(0, -1);
+  if (front('bas')) viseVers(0, 1);
   if (front('a')) { const t = tuiles()[VISE]; if (t) t.click(); }
-  // B REFERME UNE MODALE, et rien d'autre : sortir de l'univers a la manette
-  // reviendrait a quitter le jeu qu'on vient de choisir.
-  if (front('b')) fermeDlg();
+  // B FERME : la modale si elle est ouverte, l'univers sinon. C'est le bouton « retour »
+  // de toutes les consoles — lui donner un autre role serait le seul reflexe a
+  // desapprendre de cet ecran.
+  if (front('b')) ferme();
   PAD_PREC = etat;
   PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
@@ -377,18 +429,21 @@ window.addEventListener('gamepaddisconnected', () => { padEtat(); });
 
 /* Le clavier suit la meme route que la manette : c'est le meme viseur. */
 window.addEventListener('keydown', (e) => {
-  if (e.target && /input/i.test(e.target.tagName || '')) return;
-  const col = parRangee();
-  if (e.key === 'ArrowLeft') { vise(VISE - 1); e.preventDefault(); }
-  else if (e.key === 'ArrowRight') { vise(VISE + 1); e.preventDefault(); }
-  else if (e.key === 'ArrowUp') { vise(VISE - col); e.preventDefault(); }
-  else if (e.key === 'ArrowDown') { vise(VISE + col); e.preventDefault(); }
+  if (e.target && /input/i.test(e.target.tagName || '')) {
+    if (e.key === 'Escape') fermeDlg();
+    return;
+  }
+  if (e.key === 'ArrowLeft') { viseVers(-1, 0); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { viseVers(1, 0); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { viseVers(0, -1); e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { viseVers(0, 1); e.preventDefault(); }
   else if (e.key === 'Enter') { const t = tuiles()[VISE]; if (t) { t.click(); e.preventDefault(); } }
-  else if (e.key === 'Escape') fermeDlg();
+  else if (e.key === 'Escape') { ferme(); e.preventDefault(); }
 });
 
 /* --- AJOUTER, REGLER ----------------------------------------------------------- */
 
+function dlgOuverte() { return !!document.querySelector('.dlg.on'); }
 function fermeDlg() {
   $('#dlgAdd').classList.remove('on');
   $('#dlgRegl').classList.remove('on');
@@ -419,6 +474,7 @@ async function poste(corps) {
 }
 
 $('#jAdd').onclick = ouvreAdd;
+$('#jClose').onclick = ferme;
 $('#addNon').onclick = fermeDlg;
 // Le presse-papier n'est lisible que sur un geste de l'utilisateur, et pas partout :
 // le champ reste la pour taper a la main si la lecture est refusee.

@@ -5635,8 +5635,61 @@ function pastaIndex() {
   /* Celles qu'on peut tirer au hasard : traduites, lisibles, et ce sont des PHRASES —
    * « MAISON de LINO » tiree au hasard n'apprend rien, elle n'a ni verbe ni contexte. */
   const tirables = [...parId.values()].filter((e) => e.fr && !e.court && pastaLisible(e.it));
-  PASTA_INDEX = { parId, parAdr, tirables };
+  /* LES ADRESSES, TRIEES, EN BINAIRE. C'est avec cette liste que la page reconnait un
+   * pointeur dans le heap du coeur : 12 655 entiers, 50 ko en `Uint32Array` contre 120 ko
+   * en JSON, et triees elles se cherchent par dichotomie — le balayage en fait des
+   * centaines de milliers de fois par image. */
+  const adrs = new Uint32Array([...parAdr.keys()]
+    .map((a) => parseInt(a, 16))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .sort((x, y) => x - y));
+  PASTA_INDEX = { parId, parAdr, tirables, adrs };
   return PASTA_INDEX;
+}
+
+/* LES FICHES DE MOTS, indexees a part : `mots-fr.jsonl` grossit pendant qu'on joue (la
+ * passe de traduction tourne des heures), donc l'index se refait quand le fichier a
+ * change — c'est le `mtime` qui le dit, pas un compteur. */
+let PASTA_MOTS = null;
+
+function pastaMots() {
+  const f = path.join(PASTA_DIR, 'textes', 'mots-fr.jsonl');
+  let mt = 0;
+  try { mt = fs.statSync(f).mtimeMs; } catch { return new Map(); }
+  if (PASTA_MOTS && PASTA_MOTS.mt === mt) return PASTA_MOTS.map;
+  const map = new Map();
+  try {
+    for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
+      if (!l) continue;
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      if (o && o.mot) map.set(String(o.mot).toLowerCase(), o);
+    }
+  } catch {}
+  PASTA_MOTS = { mt, map };
+  return map;
+}
+
+/* LA BIBLIOTHEQUE — les mots qu'Antoine a tapes, avec la phrase ou il les a rencontres.
+ * Elle vit sur le VPS (`emerald-pasta/biblio/`), donc la meme depuis l'iPad et le
+ * telephone, et elle n'en sort pas : pas d'export, c'est ici qu'on revise. */
+function pastaBiblioFichier() {
+  const d = path.join(PASTA_DIR, 'biblio');
+  try { fs.mkdirSync(d, { recursive: true }); } catch {}
+  return path.join(d, 'mots.jsonl');
+}
+
+function pastaBiblio() {
+  try {
+    const m = new Map();
+    for (const l of fs.readFileSync(pastaBiblioFichier(), 'utf8').split('\n')) {
+      if (!l) continue;
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      // Une ligne plus recente remplace la precedente : le fichier est un journal, pas
+      // une table — on n'y reecrit jamais une ligne deja ecrite.
+      if (o && o.mot) m.set(String(o.mot).toLowerCase(), o);
+    }
+    return m;
+  } catch { return new Map(); }
 }
 
 /* Les sauvegardes vont dans `emerald-pasta/saves/`, pas dans `roms/saves/`. `quoi` vaut
@@ -9500,6 +9553,53 @@ async function handle(req, res, url) {
     });
   }
 
+  /* LES ADRESSES DU CORPUS, EN BINAIRE ET TRIEES. C'est la moitie serveur du balayage du
+   * heap : la page cherche dans la memoire du coeur des entiers qui soient des adresses
+   * de phrases connues. Envoyer 12 655 nombres en JSON coutait 120 ko et un `JSON.parse`
+   * a chaque ouverture. */
+  if (req.method === 'GET' && p === '/api/pasta/adresses.bin') {
+    const a = pastaIndex().adrs;
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': a.byteLength,
+      'cache-control': 'no-store',
+    });
+    return res.end(Buffer.from(a.buffer, a.byteOffset, a.byteLength));
+  }
+
+  /* LA FICHE D'UN MOT. On cherche la forme exacte, puis la forme sans sa ponctuation :
+   * un mot tape dans une phrase arrive avec sa virgule collee. */
+  if (req.method === 'GET' && p === '/api/pasta/mot') {
+    const brut = String(url.searchParams.get('mot') || '').toLowerCase();
+    const nu = brut.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    const m = pastaMots();
+    const o = m.get(brut) || m.get(nu) || null;
+    if (!o) return send(res, 404, { error: 'mot pas encore traduit', mot: nu, total: m.size });
+    return send(res, 200, o);
+  }
+
+  /* LA BIBLIOTHEQUE : ce qu'on garde d'un mot, c'est sa fiche ET LA PHRASE OU ON L'A
+   * RENCONTRE — « tu l'as vu chez l'infirmiere du centre POKéMON » vaut dix definitions. */
+  if (req.method === 'GET' && p === '/api/pasta/biblio') {
+    return send(res, 200, { mots: [...pastaBiblio().values()] });
+  }
+  if (req.method === 'POST' && p === '/api/pasta/biblio') {
+    const b = await readBody(req).catch(() => ({}));
+    const mot = String((b && b.mot) || '').toLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    if (!mot) return send(res, 400, { error: 'il faut un mot' });
+    const fiche = pastaMots().get(mot) || { mot };
+    const ligne = {
+      mot, fr: fiche.fr || null, nat: fiche.nat || null, base: fiche.base || null,
+      conj: fiche.conj || null,
+      phrase: String((b && b.phrase) || '').slice(0, 400) || null,
+      phraseFr: String((b && b.phraseFr) || '').slice(0, 400) || null,
+      vu: new Date().toISOString(),
+    };
+    try { fs.appendFileSync(pastaBiblioFichier(), JSON.stringify(ligne) + '\n'); }
+    catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+    return send(res, 200, { ok: true, mot: ligne, total: pastaBiblio().size });
+  }
+
   /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le
    * supposer : la traduction des mots avance en tache de fond pendant des heures, et une
    * fiche de mot ouverte sur un corpus a 20 % est une promesse non tenue. */
@@ -9518,6 +9618,7 @@ async function handle(req, res, url) {
       phrases: lignes('dialogues.jsonl'), phrasesFr: lignes('traductions.jsonl'),
       mots: lignes('mots.jsonl'), motsFr: lignes('mots-fr.jsonl'),
       courtes: lignes('courtes.jsonl'), courtesFr: lignes('courtes-fr.jsonl'),
+      biblio: pastaBiblio().size,
     });
   }
 

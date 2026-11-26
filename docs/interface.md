@@ -803,10 +803,47 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
 
 - **GAMING — LE LANCEUR, SIXIEME UNIVERS** (26 novembre 2026 ; `public/jeux.html`,
   bloc GAMING de `server.js` et d'`index.html`, controles 84a-84j de `test/ui.js`).
-  Une fenetre comme les autres — meme barre, meme poignee, meme place rangee
-  (`pd_fen_jeux`), et `fenDefaut` la rend deja **etendue au max** : 98 % de l'ecran,
-  les quatre coins ronds sur le fond. Rien de special a poser pour ca. Elle porte deux
-  familles de tuiles qui n'ont rien en commun :
+  **LE SEUL VRAI PLEIN ECRAN DE L'APP.** Il a d'abord ete une fenetre 98 % comme les
+  autres ; Antoine le retire le jour meme — « je veux que l'application soit vraiment
+  fullscreen ». Une console de salon ne se regarde pas dans un cadre pose sur un fond
+  d'ecran, et sa barre de titre comme sa poignee ne servaient a rien : on n'y vise
+  qu'a la manette. Il n'a donc plus ni `.fenetre`, ni `.titre`, ni `.grip`, ni entree
+  dans **`FENETRES`** (sans elle `fenetrePose` sort des la premiere ligne — c'est
+  voulu), et il sort des trois listes qui enumerent les fenetres (`fenetreRepose`,
+  `rendFenetre`, `majLisere`). Deux consequences qui ne se devinent pas :
+  le reveil du cadre a ete **extrait** de `fenetreMontre` (`cadreReveille`) — un iframe
+  qui a passe des minutes en `display:none` revient cale a gauche, et ca n'a rien a
+  voir avec le fait d'etre une fenetre ; et la bande noire du haut (`#fenHaut`, z 40,
+  qui peint la reserve de l'encoche) **s'efface** tant qu'il est la (`body.jeuxplein`),
+  sinon « plein ecran » s'arreterait a vingt pixels du bord. Il vit a **z 22**, celui
+  de `#home.plein` : par-dessus les apps (20), mais SOUS le bandeau des espaces (25/26)
+  et la console (30) — un lanceur qui couvrirait `tab` rendrait les espaces
+  injoignables.
+  **SA CROIX DEFAIT SON ENTREE.** `showJeux(false)` seul rend la fenetre des agents,
+  quel que soit l'univers d'ou l'on venait : on ouvrait Gaming depuis le carnet et l'on
+  retombait sur les agents. L'entree note donc ce qu'elle recouvre (`JEUX_DEPUIS`,
+  pose par `universVu()`) et `fermerJeux` rouvre celui-la. « agents » n'a pas de porte
+  a lui : fermer tout le reste suffit, c'est le cas par defaut. Trois chemins mènent a
+  cette sortie — la croix du bandeau, **B** a la manette, **echap** — et B referme
+  d'abord une modale si elle est ouverte : c'est le bouton retour de toutes les
+  consoles, lui donner un autre role serait le seul reflexe a desapprendre de cet
+  ecran.
+  **LE DESSIN VIENT DE CORTEX** (capture donnee le meme jour), et ce qu'on lui prend
+  est precis : fond en degrade plein cadre, **pas de carte autour des tuiles — l'icone
+  EST la tuile** (150 px, en dessous une icone d'app cesse d'etre reconnaissable a deux
+  metres), titres de section en gras blanc, **la section qu'on ne vise pas s'efface**,
+  et **le nom ne s'affiche que sous la tuile visee**. Ce dernier point n'est pas une
+  economie de place : une grille ou chaque case porte son nom se lit mot a mot, alors
+  qu'on reconnait une icone sans lire — le nom n'est la que pour lever le doute sur
+  celle qu'on vise. Sa hauteur est **reservee** (22 px, `opacity` et non `display`),
+  sans quoi la rangee du dessous sautait a chaque deplacement du viseur.
+  **ET LE VISEUR SE DEPLACE PAR LA GEOMETRIE** (`viseVers`), pas par un nombre de
+  colonnes : les deux sections n'ont ni la meme largeur ni le meme nombre de tuiles par
+  rangee, et compter les cases faisait sauter le viseur en diagonale des qu'on passait
+  de l'une a l'autre. On prend la tuile la plus proche DANS la direction demandee, en
+  penalisant l'ecart lateral (x3) — c'est ce que fait un menu de console, et c'est pour
+  ca qu'on n'y pense jamais.
+  Il porte deux familles de tuiles qui n'ont rien en commun :
   **les cartouches d'ici** (les echecs, PolyTrack) passent par la CONSOLE — leur coeur
   et leurs sauvegardes y vivent, on ne les duplique pas : la tuile envoie
   `jeux-cartouche`, `arcOuvreCartouche` montre l'arcade et lui dit `{pd:'cartouche'}`

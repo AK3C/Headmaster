@@ -10808,7 +10808,9 @@ function fermerJeux() {
   JEUX_DEPUIS = '';
   showJeux(false);
   try {
-    if (d === 'notes') { if (window.toggleNotes && !NOTES_ON()) toggleNotes(); }
+    // `showNotes` et non `toggleNotes` : la porte publique est faite pour les AUTRES
+    // documents (l'arc), ici on est chez nous et on dit ce qu'on veut obtenir.
+    if (d === 'notes') showNotes(true);
     else if (d === 'code') showCode(true);
     else if (d === 'mistral') showMistral(true);
     else if (d === 'agenda') ouvrirCal();

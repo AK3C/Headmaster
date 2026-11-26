@@ -64,8 +64,8 @@
    * BAS, et c'est le sens de lecture qui decide de ce qu'elles portent. La couleur suit
    * la LANGUE et non la place — sans quoi on ne sait plus laquelle on lit. */
   #phrase{font-size:clamp(17px,2.4vw,24px);line-height:1.45;white-space:pre-wrap}
-  #phrase:empty::before{content:"La phrase du jeu s’affichera ici.";color:var(--encre2);
-    font-size:15px}
+  #phrase:empty::before{content:"Appuie sur TRADUIRE pendant une boîte de dialogue.";
+    color:var(--encre2);font-size:15px}
   #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;white-space:pre-wrap}
   .lng-it{color:var(--it)}
   .lng-fr{color:var(--fr)}
@@ -75,6 +75,24 @@
   body.sens-it #fr{display:none}
   body.sens-it.vu #fr{display:block}
   body.sens-fr #bFr{display:none}
+  /* UN MOT CLIQUABLE RESTE DU TEXTE : meme police, meme couleur, meme interligne — un
+   * bouton dessine au milieu d'une phrase la rendrait illisible. Seul le soulignement
+   * pointille dit qu'il s'ouvre. */
+  #fr button.m,#phrase button.m{all:unset;cursor:pointer;color:inherit;font:inherit;
+    border-bottom:1px dotted #ffffff40;padding:0 .5px}
+  #fr button.m:active,#phrase button.m:active{background:#ffffff1a;border-radius:3px}
+
+  /* LA FICHE D'UN MOT se pose SOUS les deux lignes et non par-dessus : la phrase doit
+   * rester lisible pendant qu'on lit la fiche, c'est elle qui donne le sens. */
+  #fiche{display:none;background:#0b1118;border:1px solid var(--trait);border-radius:12px;
+    padding:11px 13px}
+  body.fiche #fiche{display:block}
+  #fiche .ft{font-size:18px;color:var(--it);font-weight:600}
+  #fiche .fd{font-size:14px;color:var(--encre);margin-top:3px}
+  #fiche .fc{margin-top:8px;font-size:11.5px;color:var(--encre2);line-height:1.7}
+  #fiche .fc b{color:var(--encre);font-weight:600;text-transform:none}
+  #fiche .fr2{display:flex;gap:8px;margin-top:11px}
+
   #gestes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   #source{font-size:11.5px;color:var(--encre2);margin-left:auto;text-align:right}
   /* LE BOUTON RESTE A L'ECRAN APRES AVOIR SERVI. Il se contente de palir : disparu, il
@@ -126,13 +144,14 @@
   <div id="corps">
     <div id="phrase"></div>
     <div id="gestes">
+      <button id="bTrad" class="gros">TRADUIRE</button>
       <button id="bFr" class="gros">FRANÇAIS</button>
       <button id="bVoix" title="relire la phrase en italien">🔊</button>
-      <button id="bSuiv">phrase suivante</button>
       <button id="bSens" title="quelle langue se lit en premier">⇄</button>
       <span id="source"></span>
     </div>
     <div id="fr"></div>
+    <div id="fiche"></div>
   </div>
   <div id="pied"></div>
 </section>
@@ -187,25 +206,36 @@ $('#bJeu').onclick = () => { PLEIN = false; poseEtat(); poseBoutons(); };
 addEventListener('resize', () => { poseEtat(); poseBoutons(); });
 
 /* =========================================================================
- *  LA PHRASE A L'ECRAN
+ *  LA PHRASE EN COURS — CELLE DE L'ECRAN DE DROITE, ET RIEN D'AUTRE
  *
- * Elle viendra de la MEMOIRE DU JEU (etape 4 : le pointeur du text printer, lu dans le
- * heap du coeur). En attendant ce lien, la cartouche tire une phrase au hasard du corpus
- * — `GET /api/pasta/phrase` — et c'est deja tout le dispositif : l'italien s'affiche, on
- * essaie de comprendre, PUIS on verifie.
+ * « La partie de gauche ne doit afficher que la phrase en cours dans la partie sur
+ * l'ecran a droite. Soit rien si je n'ai pas appuye sur traduire, soit la phrase traduite
+ * avec les mots cliquables » (Antoine, 26 novembre 2026). Le tirage au hasard qui servait
+ * de bouche-trou est donc parti : au repos, la moitie gauche est VIDE.
  *
- * CE QUI A ETE CORRIGE LE 26 NOVEMBRE 2026 : sans phrase, le bouton FRANÇAIS devoilait
- * un vide et se cachait lui-meme. Rien ne plantait, mais il ne restait plus rien a
- * l'ecran et aucun moyen de revenir — « appuyer sur francais fait juste crash ». Un
- * bouton ne doit jamais s'effacer sur du vide.
+ * D'ou vient la phrase : du heap du coeur. Une boite de dialogue est ecrite par un *text
+ * printer* dont un champ pointe sur le caractere en cours ; on trouve ce champ par
+ * balayage (`PastaEcran.balaye`), on lit son adresse, et le serveur rend la phrase —
+ * entiere, avant meme qu'elle ait fini de s'ecrire a l'ecran.
+ *
+ * LE POINT DUR, ET IL EST STRUCTUREL : le heap contient AUSSI la ROM entiere, donc toutes
+ * les tables de pointeurs du jeu. Des milliers de candidats, tous valides. Ce qui separe
+ * le bon des autres, c'est qu'il BOUGE — une table de la ROM, jamais. On garde donc les
+ * candidats d'une pression a l'autre, et la premiere pression peut tres bien ne pas
+ * suffire : c'est dit a l'ecran plutot que de rendre un silence.
  * ========================================================================= */
-let PHRASE = null;
+const E = window.PastaEcran;
 
-/* LE SENS DE LECTURE. « Il faut que tout soit traduisible, et s'affiche direct en
- * francais plutot qu'en italien » (Antoine, 26 novembre 2026) : le defaut est donc
- * FRANÇAIS D'ABORD, les deux langues a l'ecran d'entree. Ca retourne la pedagogie du
- * depart — « on essaie de comprendre, PUIS on verifie » —, alors le mode d'origine reste
- * a un bouton (⇄) et le choix est garde d'une ouverture a l'autre. */
+let PHRASE = null;      // la phrase affichee
+let ADRS = null;        // les adresses du corpus, triees (Uint32Array)
+let CANDS = [];         // les offsets du heap encore en course
+let OFF = null;         // l'offset retenu, une fois qu'un candidat a bouge
+let DERNADR = 0;        // la derniere adresse lue : c'est son changement qui vide l'ecran
+
+/* LE SENS DE LECTURE. « Que ca s'affiche direct en francais plutot qu'en italien » : le
+ * defaut est FRANÇAIS D'ABORD. Ca retourne la pedagogie du depart — « on essaie de
+ * comprendre, PUIS on verifie » —, alors le mode d'origine reste a un bouton (⇄) et le
+ * choix est garde d'une ouverture a l'autre. */
 let SENS = 'fr';
 try { SENS = localStorage.getItem('pasta_sens') || 'fr'; } catch {}
 
@@ -218,30 +248,202 @@ function poseSens(quoi) {
   if (PHRASE) montre(PHRASE);
 }
 
+/* LES MOTS ITALIENS SONT DES BOUTONS, le francais non : le dictionnaire va de l'italien
+ * vers le francais, et c'est l'italien qu'on apprend. Les variables du jeu ({JOUEUR}) ne
+ * sont pas des mots — elles s'affichent en clair et ne s'ouvrent pas. */
+function poseLigne(el, texte, langue) {
+  el.textContent = '';
+  el.className = 'lng-' + langue;
+  if (langue !== 'it') { el.textContent = texte || ''; return; }
+  for (const b of E.decoupe(texte)) {
+    if (!b.mot || !b.cle) { el.appendChild(document.createTextNode(b.t)); continue; }
+    const n = document.createElement('button');
+    n.className = 'm';
+    n.textContent = b.t;
+    n.onclick = () => ouvreMot(b.cle);
+    el.appendChild(n);
+  }
+}
+
+function videEcran(raison) {
+  PHRASE = null;
+  document.body.classList.remove('vu');
+  $('#phrase').textContent = '';
+  $('#fr').textContent = '';
+  $('#source').textContent = raison || '';
+  fermeFiche();
+}
+
 function montre(p) {
   PHRASE = p;
   document.body.classList.remove('vu');
   const it = (p && p.it) || '';
-  // Pas de traduction : on le DIT. Un bouton, ou une ligne, ne doit jamais devoiler du vide.
+  // Pas de traduction : on le DIT. Une ligne ne doit jamais devoiler du vide.
   const fr = (p && p.fr) || (p ? 'pas encore traduite' : '');
-  const haut = $('#phrase'), bas = $('#fr');
-  haut.textContent = SENS === 'fr' ? fr : it;
-  bas.textContent = SENS === 'fr' ? it : fr;
-  haut.className = SENS === 'fr' ? 'lng-fr' : 'lng-it';
-  bas.className = SENS === 'fr' ? 'lng-it' : 'lng-fr';
+  poseLigne($('#phrase'), SENS === 'fr' ? fr : it, SENS === 'fr' ? 'fr' : 'it');
+  poseLigne($('#fr'), SENS === 'fr' ? it : fr, SENS === 'fr' ? 'it' : 'fr');
   $('#source').textContent = p
-    ? (p.court ? 'texte ' : 'phrase ') + p.id + (p.court ? ' · menu, objet ou lieu' : ' · au hasard du jeu')
+    ? (p.court ? 'menu, objet ou lieu · ' : 'dialogue · ') + p.adr
     : '';
   parle(it);
 }
 
-async function suivante() {
+/* Le heap du coeur. `Module.HEAPU8` est la memoire entiere du wasm : c'est par la
+ * qu'EmulatorJS lit ses propres sauvegardes d'etat, il n'y a pas de `read_memory`
+ * libretro expose. */
+function heap() {
+  const g = coeur();
+  const m = g && g.Module;
+  return (m && m.HEAPU8) || null;
+}
+
+async function prendAdresses() {
+  if (ADRS) return ADRS;
+  const r = await fetch('/api/pasta/adresses.bin');
+  if (!r.ok) throw new Error('adresses indisponibles');
+  ADRS = new Uint32Array(await r.arrayBuffer());
+  return ADRS;
+}
+
+/* UNE PRESSION SUR TRADUIRE. Trois cas, et chacun se dit :
+ *   — l'offset est connu : on lit, on resout, on affiche (quelques microsecondes) ;
+ *   — des candidats restent en course : on les affine, et s'il en sort un, on affiche ;
+ *   — aucun candidat n'a bouge : il faut une AUTRE boite de dialogue, et on le dit. */
+let CHERCHE = false;
+
+async function traduire() {
+  if (CHERCHE) return;
+  CHERCHE = true;
+  $('#bTrad').disabled = true;
   try {
-    const p = await (await fetch('/api/pasta/phrase')).json();
-    if (p && p.it) return montre(p);
-    $('#phrase').textContent = '';
-    $('#source').textContent = 'le corpus ne rend rien — ' + ((p && p.error) || 'inconnu');
-  } catch { $('#source').textContent = 'le corpus est injoignable'; }
+    const h = heap();
+    if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
+    const adrs = await prendAdresses();
+
+    if (OFF !== null) return montreAdresse(E.litMot(h, OFF));
+
+    CANDS = CANDS.length ? E.affine(CANDS, h, adrs) : E.balaye(h, adrs, 40000);
+    const b = E.meilleur(CANDS);
+    if (b) {
+      OFF = b.off;
+      lanceVeille();
+      return montreAdresse(b.val);
+    }
+    /* RIEN N'A ENCORE BOUGE. Ce n'est pas un echec : une table de la ROM et le champ du
+     * jeu sont indistinguables sur une seule image. Il faut une deuxieme boite — et seul
+     * Antoine peut la faire apparaitre. */
+    $('#source').textContent = CANDS.length
+      + ' endroits possibles — ouvre une AUTRE boîte de dialogue et retape TRADUIRE';
+  } catch (e) {
+    $('#source').textContent = 'raté — ' + (e.message || e);
+  } finally {
+    CHERCHE = false;
+    $('#bTrad').disabled = false;
+  }
+}
+
+async function montreAdresse(v) {
+  DERNADR = v;
+  const hex = '0x' + v.toString(16);
+  let p = null;
+  try { p = await (await fetch('/api/pasta/phrase?adr=' + hex)).json(); } catch {}
+  if (p && p.it) return montre(p);
+  /* L'ADRESSE N'EST PAS UN DEBUT DE PHRASE. C'est le cas normal pendant que les lettres
+   * tombent : le pointeur a avance DANS la phrase. On ne devine pas, on le dit — l'etape
+   * suivante sera de remonter au debut connu le plus proche. */
+  videEcran('adresse ' + hex + ' — pas un début de phrase connu, retape pendant la boîte');
+}
+
+/* L'ECRAN SE VIDE QUAND LA BOITE CHANGE : « ne doit afficher que la phrase en cours ».
+ * Une pression de plus la ramene. Un `u32` relu deux fois par seconde ne coute rien. */
+let VEILLE = null;
+
+function lanceVeille() {
+  if (VEILLE || OFF === null) return;
+  VEILLE = setInterval(() => {
+    const h = heap();
+    if (!h || OFF === null) return;
+    const v = E.litMot(h, OFF);
+    if (v !== DERNADR && PHRASE) videEcran('la boîte a changé — retape TRADUIRE');
+    if (v !== DERNADR) DERNADR = v;
+  }, 500);
+}
+
+/* =========================================================================
+ *  LA FICHE D'UN MOT, ET LA BIBLIOTHEQUE
+ *
+ * On garde avec le mot LA PHRASE OU ON L'A RENCONTRE : « tu l'as vu chez l'infirmiere du
+ * centre POKéMON » vaut dix definitions.
+ * ========================================================================= */
+async function ouvreMot(mot) {
+  const f = $('#fiche');
+  f.innerHTML = '';
+  document.body.classList.add('fiche');
+  const t = document.createElement('div');
+  t.className = 'ft';
+  t.textContent = mot;
+  f.appendChild(t);
+  let o = null;
+  try {
+    const r = await fetch('/api/pasta/mot?mot=' + encodeURIComponent(mot));
+    o = r.ok ? await r.json() : null;
+    if (!o) {
+      const d = document.createElement('div');
+      d.className = 'fd';
+      // La passe des mots tourne pendant des heures : « pas encore » est une HEURE, pas
+      // une absence. Le dire evite de chercher une panne.
+      d.textContent = 'pas encore traduit — la passe des mots tourne encore';
+      f.appendChild(d);
+    }
+  } catch {}
+  if (o) {
+    const d = document.createElement('div');
+    d.className = 'fd';
+    d.textContent = (o.fr || '') + (o.nat ? ' · ' + o.nat : '')
+      + (o.base && o.base !== mot ? ' · de ' + o.base : '');
+    f.appendChild(d);
+    if (o.conj) {
+      const c = document.createElement('div');
+      c.className = 'fc';
+      for (const [temps, formes] of Object.entries(o.conj)) {
+        if (!Array.isArray(formes) || !formes.length) continue;
+        const l = document.createElement('div');
+        l.innerHTML = '<b>' + temps + '</b> ' + formes.join(' · ');
+        c.appendChild(l);
+      }
+      f.appendChild(c);
+    }
+  }
+  const r = document.createElement('div');
+  r.className = 'fr2';
+  const ap = document.createElement('button');
+  ap.className = 'gros';
+  ap.textContent = 'APPRENDRE';
+  ap.onclick = () => apprends(mot, ap);
+  const fe = document.createElement('button');
+  fe.textContent = 'fermer';
+  fe.onclick = fermeFiche;
+  r.append(ap, fe);
+  f.appendChild(r);
+}
+
+function fermeFiche() { document.body.classList.remove('fiche'); }
+
+async function apprends(mot, bouton) {
+  bouton.disabled = true;
+  try {
+    const r = await fetch('/api/pasta/biblio', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        mot,
+        phrase: PHRASE ? PHRASE.it : null,
+        phraseFr: PHRASE ? PHRASE.fr : null,
+      }),
+    });
+    bouton.textContent = r.ok ? 'dans la bibliothèque' : 'refusé';
+    if (r.ok) poseCorpus();
+  } catch { bouton.textContent = 'serveur injoignable'; }
 }
 
 /* LA VOIX EST CELLE DE L'APPAREIL (Web Speech, `it-IT`) : hors ligne, gratuite,
@@ -286,7 +488,7 @@ addEventListener('pointerdown', function premier() {
 
 $('#bFr').onclick = () => document.body.classList.add('vu');
 $('#bVoix').onclick = () => { VOIX_OK = true; parle(PHRASE && PHRASE.it); };
-$('#bSuiv').onclick = () => { VOIX_OK = true; suivante(); };
+$('#bTrad').onclick = () => { VOIX_OK = true; traduire(); };
 $('#bSens').onclick = () => poseSens(SENS === 'fr' ? 'it' : 'fr');
 
 /* =========================================================================
@@ -313,6 +515,7 @@ async function poseCorpus() {
   pt('phrases', e.phrasesFr + '/' + e.phrases + ' traduites');
   pt('menus, objets, lieux', pct(e.courtesFr, e.courtes));
   pt('mots', pct(e.motsFr, e.mots));
+  if (e.biblio) pt('bibliothèque', e.biblio + ' mots');
   if (!e.rom) pt('ROM', 'absente');
   return e;
 }
@@ -518,7 +721,6 @@ async function lance() {
   rangVitesses();
   rangEtats();
   const e = await poseCorpus();
-  suivante();                      // de quoi lire tout de suite, sans attendre le coeur
   if (e && !e.rom) {
     dis('la ROM italienne n’est pas dans emerald-pasta/rom/');
     return;
