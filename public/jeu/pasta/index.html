@@ -305,11 +305,25 @@ async function prendAdresses() {
   return ADRS;
 }
 
-/* UNE PRESSION SUR TRADUIRE. Trois cas, et chacun se dit :
- *   — l'offset est connu : on lit, on resout, on affiche (quelques microsecondes) ;
- *   — des candidats restent en course : on les affine, et s'il en sort un, on affiche ;
- *   — aucun candidat n'a bouge : il faut une AUTRE boite de dialogue, et on le dit. */
+/* UNE PRESSION SUR TRADUIRE, ET ELLE DOIT SUFFIRE.
+ *
+ * PREMIER ESSAI, QUI A ECHOUE SUR LE DISCOURS DU PROFESSEUR BIRCH (26 novembre 2026) :
+ * on balayait, puis on demandait a Antoine d'ouvrir une AUTRE boite pour voir ce qui avait
+ * bouge entre les deux. Ca ne convergeait jamais, pour une raison qui n'etait pas dans ce
+ * raisonnement : on ne reconnaissait que les DEBUTS de phrase, alors que le champ du text
+ * printer pointe sur le caractere en cours — « debut + 37 » pendant que les lettres
+ * tombent. Le seul bon candidat etait donc jete a chaque relecture.
+ *
+ * MAINTENANT : on reconnait une adresse qui tombe DANS une phrase, et du coup on n'a plus
+ * besoin d'une deuxieme boite — il suffit de relire le heap 150 ms plus tard PENDANT que
+ * le texte s'ecrit. Ce qui a avance de quelques octets dans la MEME phrase est un text
+ * printer ; une table de la ROM n'a pas bouge, un compteur a saute n'importe ou. Deux ou
+ * trois tours de 150 ms et il n'en reste qu'un.
+ *
+ * Si rien n'avance, c'est que la boite a FINI de s'ecrire — et la, la seule chose a dire
+ * est « appuie pendant que le texte s'ecrit », pas « ouvre une autre boite ». */
 let CHERCHE = false;
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function traduire() {
   if (CHERCHE) return;
@@ -322,18 +336,30 @@ async function traduire() {
 
     if (OFF !== null) return montreAdresse(E.litMot(h, OFF));
 
-    CANDS = CANDS.length ? E.affine(CANDS, h, adrs) : E.balaye(h, adrs, 40000);
-    const b = E.meilleur(CANDS);
-    if (b) {
-      OFF = b.off;
-      lanceVeille();
-      return montreAdresse(b.val);
+    $('#source').textContent = 'je cherche où le jeu écrit…';
+    let ens = E.balayeT(h, adrs, 0);
+    const vus = ens.n;
+    /* TROIS TOURS AU PLUS. Le premier fait tomber des centaines de milliers de candidats
+     * a quelques dizaines ; les suivants tranchent entre eux. Au-dela, ce n'est pas la
+     * peine d'insister : c'est que le texte ne s'ecrit pas. */
+    for (let tour = 0; tour < 3 && ens.n > 1; tour++) {
+      await dors(160);
+      const suite = E.avancesT(ens, heap() || h, adrs, 80);
+      if (!suite.n) break;              // plus rien n'avance : on garde l'etat d'avant
+      ens = suite;
     }
-    /* RIEN N'A ENCORE BOUGE. Ce n'est pas un echec : une table de la ROM et le champ du
-     * jeu sont indistinguables sur une seule image. Il faut une deuxieme boite — et seul
-     * Antoine peut la faire apparaitre. */
-    $('#source').textContent = CANDS.length
-      + ' endroits possibles — ouvre une AUTRE boîte de dialogue et retape TRADUIRE';
+    if (ens.n === 1 || (ens.n > 1 && ens.n <= 8)) {
+      OFF = ens.offs[0];
+      lanceVeille();
+      return montreAdresse(ens.vals[0]);
+    }
+    if (!vus) {
+      $('#source').textContent = 'aucune phrase du corpus n’est en mémoire — '
+        + 'le jeu est-il dans une boîte de dialogue ?';
+      return;
+    }
+    $('#source').textContent = 'appuie PENDANT que le texte s’écrit '
+      + '(' + vus + ' endroits possibles, rien n’avance)';
   } catch (e) {
     $('#source').textContent = 'raté — ' + (e.message || e);
   } finally {
@@ -348,10 +374,10 @@ async function montreAdresse(v) {
   let p = null;
   try { p = await (await fetch('/api/pasta/phrase?adr=' + hex)).json(); } catch {}
   if (p && p.it) return montre(p);
-  /* L'ADRESSE N'EST PAS UN DEBUT DE PHRASE. C'est le cas normal pendant que les lettres
-   * tombent : le pointeur a avance DANS la phrase. On ne devine pas, on le dit — l'etape
-   * suivante sera de remonter au debut connu le plus proche. */
-  videEcran('adresse ' + hex + ' — pas un début de phrase connu, retape pendant la boîte');
+  /* L'ADRESSE N'EST DANS AUCUNE PHRASE CONNUE. Le serveur remonte deja au debut le plus
+   * proche quand on tombe au milieu — si meme ca ne rend rien, c'est que le pointeur ne
+   * vise pas du texte du corpus (un nom tape par le joueur, une boite de systeme). */
+  videEcran('adresse ' + hex + ' — hors du corpus, retape pendant la boîte');
 }
 
 /* L'ECRAN SE VIDE QUAND LA BOITE CHANGE : « ne doit afficher que la phrase en cours ».
@@ -362,10 +388,16 @@ function lanceVeille() {
   if (VEILLE || OFF === null) return;
   VEILLE = setInterval(() => {
     const h = heap();
-    if (!h || OFF === null) return;
+    if (!h || OFF === null || !ADRS) return;
     const v = E.litMot(h, OFF);
-    if (v !== DERNADR && PHRASE) videEcran('la boîte a changé — retape TRADUIRE');
-    if (v !== DERNADR) DERNADR = v;
+    if (v === DERNADR) return;
+    /* ON NE VIDE PAS A CHAQUE CARACTERE. Le pointeur avance pendant que la boite s'ecrit :
+     * c'est la MEME phrase, et l'effacer sous les yeux d'Antoine serait absurde. Seul un
+     * changement de PHRASE compte. */
+    const memePhrase = E.dansPhrase(ADRS, v) === E.dansPhrase(ADRS, DERNADR)
+      && E.dansPhrase(ADRS, v) >= 0;
+    DERNADR = v;
+    if (!memePhrase && PHRASE) videEcran('la boîte a changé — retape TRADUIRE');
   }, 500);
 }
 

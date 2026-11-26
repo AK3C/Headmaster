@@ -374,6 +374,8 @@ const ARCADE = [
  * laisse en vol derriere une grille de tuiles est un jeu qui se joue tout seul.
  */
 let JEU_OUVERT = '';
+let JEU_TUILE = null;        // la tuile d'ou la fenetre est partie, et ou elle retourne
+let JEU_FERMETURE = false;   // une fermeture est en vol : on ne la double pas
 
 /**
  * LA TRANSFORMATION QUI RAMENE LA FENETRE SUR SA TUILE. Pure, donc verifiable au
@@ -402,6 +404,7 @@ const JEU_ANIM = 500;        // la demi-seconde demandee, et le fondu tient deda
 
 function joue(j, depuis) {
   JEU_OUVERT = j.id;   // pose AVANT `padStop` : c'est lui que relit `padDoitTourner`
+  JEU_TUILE = depuis || null;
   const c = $('#jJeuCadre');
   c.src = j.url;
   $('#jJeu').classList.add('on');
@@ -433,18 +436,49 @@ function joue(j, depuis) {
   c.onload = () => { try { c.focus(); } catch (e) {} };
 }
 
+/**
+ * FERMER, ET LE MEME CHEMIN A L'ENVERS : la fenetre retourne se poser sur sa tuile
+ * pendant que les tuiles reviennent en fondu. Meme duree, meme transformation —
+ * `transformDepuis` sert aux deux sens, on ne fait qu'echanger les deux images-cles.
+ *
+ * TROIS PRECAUTIONS. Le cadre n'est vide qu'a la FIN (sinon on regarderait une boite
+ * noire retrecir au lieu du jeu). `enjeu` et `part` sont retires AU DEBUT : les tuiles
+ * doivent etre la, et revenir, pendant que la fenetre part — c'est tout ce qu'on
+ * regarde. Et une fermeture en vol se souvient d'elle-meme (`JEU_FERMETURE`) : sans ca
+ * un second B dans la demi-seconde ne trouvait plus de jeu ouvert et fermait l'univers
+ * entier.
+ */
 function quitteJeu() {
   if (!JEU_OUVERT) return false;
   JEU_OUVERT = '';
+  JEU_FERMETURE = true;
   clearTimeout(joue.t);
-  $('#jJeu').classList.remove('on');
-  document.body.classList.remove('enjeu');
-  document.body.classList.remove('part');   // les tuiles reviennent en fondu
-  const c = $('#jJeuCadre');
-  c.onload = null;
-  try { c.src = 'about:blank'; } catch (e) {}
-  padDepart();                 // la manette nous revient
-  vise(VISE, false);
+  clearTimeout(quitteJeu.t);
+  const boite = $('#jJeuBoite');
+  const finir = () => {
+    JEU_FERMETURE = false;
+    $('#jJeu').classList.remove('on');
+    const c = $('#jJeuCadre');
+    c.onload = null;
+    try { c.src = 'about:blank'; } catch (e) {}
+    JEU_TUILE = null;
+    padDepart();               // la manette nous revient
+    vise(VISE, false);
+  };
+  document.body.classList.remove('enjeu');   // les tuiles reprennent leur place...
+  document.body.classList.remove('part');    // ... et reviennent en fondu
+  if (animationsCoupees()) { finir(); return true; }
+  const vers = JEU_TUILE && JEU_TUILE.getBoundingClientRect
+    ? transformDepuis(JEU_TUILE.getBoundingClientRect(), boite.getBoundingClientRect())
+    : '';
+  if (vers && boite.animate) {
+    boite.animate(
+      [{ transform: 'none', opacity: 1, borderRadius: '20px' },
+        { transform: vers, opacity: 0.15, borderRadius: '30px' }],
+      { duration: JEU_ANIM, easing: 'cubic-bezier(.4,.02,.6,1)' },
+    );
+  }
+  quitteJeu.t = setTimeout(finir, JEU_ANIM);
   return true;
 }
 
@@ -454,6 +488,7 @@ function quitteJeu() {
  *  puis l'univers lui-meme. Un seul bouton pour les trois — c'est le « retour » de
  *  toutes les consoles, et il ne se demande jamais ce qu'il ferme. */
 function ferme() {
+  if (JEU_FERMETURE) return;               // une fermeture est deja en vol
   if (dlgOuverte()) return fermeDlg();
   if (quitteJeu()) return;
   if (!versMere({ pd: 'jeux-ferme' })) dit('déjà au premier plan');

@@ -320,14 +320,42 @@ adresses, 50 ko ; en JSON c'etait 120 ko et un `JSON.parse` a chaque ouverture),
 page les interroge par dichotomie, des centaines de milliers de fois par balayage.
 
 Le piege qui decide de **tout l'algorithme** : **le heap contient aussi la ROM entiere**,
-donc toutes les tables de pointeurs du jeu. Un balayage naif rend des milliers de
-candidats, tous parfaitement valides, et aucun moyen de choisir. Ce qui separe le bon,
-c'est qu'il **BOUGE** : une table de la ROM ne change jamais, le champ du text printer
-change a chaque boite. Les candidats sont donc gardes d'une pression a l'autre
-(`affine`), et seul celui qui a bouge est retenu (`meilleur`). **Consequence assumee :
-la premiere pression sur TRADUIRE ne peut pas trancher** — c'est dit a l'ecran (« N
-endroits possibles — ouvre une AUTRE boite de dialogue et retape ») plutot que de rendre
-un silence.
+donc toutes les tables de pointeurs du jeu. Un balayage naif rend des centaines de
+milliers de candidats, tous parfaitement valides, et aucun moyen de choisir. Ce qui separe
+le bon, c'est qu'il **AVANCE DANS SA PHRASE**.
+
+**LE PREMIER ESSAI NE CONVERGEAIT JAMAIS, ET LA CAUSE N'ETAIT PAS LA OU ON LA CHERCHAIT**
+(le discours du professeur Birch, 26 novembre 2026 — « ça me dit de retester sur un autre
+dialogue »). Le raisonnement « on garde ce qui a bouge d'une boite a l'autre » etait bon ;
+ce qui etait faux, c'est qu'on ne reconnaissait que les **DEBUTS** de phrase. Or le champ
+du text printer pointe sur **le caractere en cours** : pendant que les lettres tombent, il
+vaut « debut + 37 ». A chaque relecture, le seul candidat qu'on cherchait etait donc
+**elimine** — et l'ecran demandait une autre boite de dialogue, indefiniment.
+
+Depuis, `/api/pasta/adresses.bin` sert des **paires (adresse, longueur)** — 101 ko,
+12 639 phrases — et `dansPhrase()` dit si un entier tombe **dans** une phrase. Deux
+consequences :
+
+- **une seule pression suffit** : au lieu de demander une deuxieme boite, on relit le heap
+  **150 ms plus tard**, pendant que le texte s'ecrit. Ce qui a avance de quelques octets
+  **dans la meme phrase** est un text printer, et rien d'autre ne fait ca — une table de
+  la ROM ne bouge pas, un compteur saute n'importe ou. Trois tours de 150 ms au plus
+  (`avancesT`), et il n'en reste qu'un ;
+- **si rien n'avance, la boite a fini de s'ecrire**, et la seule chose utile a dire est
+  « appuie PENDANT que le texte s'ecrit » — pas « ouvre une autre boite » ;
+- le serveur **remonte au debut** quand on lui donne une adresse au milieu d'une phrase
+  (`pastaContient`) : c'est la demande normale, la refuser revenait a refuser presque
+  toujours. Il rend `dans` (combien de caracteres sont deja tombes).
+
+Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
+milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
+voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois
+instructions, `dansPhrase` est une dichotomie, et un mot sur 250 seulement passe le
+premier.
+
+Et la veille ne vide l'ecran que sur un **changement de phrase**, pas a chaque caractere :
+le pointeur avance pendant que la boite s'ecrit, effacer la traduction sous les yeux
+d'Antoine serait absurde.
 
 Tout ce raisonnement se verifie sur un **faux heap de 64 octets** (`test/pasta.js`) : une
 table constante, un champ qui bouge, un nombre qui n'est pas un pointeur, un pointeur

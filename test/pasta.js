@@ -72,46 +72,64 @@ ok('le bouton enfonce gagne sur la largeur',
 /* --- 2. trouver la phrase dans la memoire du jeu ------------------------ */
 
 /* CE QUI JUSTIFIE CES CONTROLES : le heap du coeur contient AUSSI la ROM entiere, donc
- * toutes les tables de pointeurs du jeu. Un balayage naif rend des milliers de candidats,
- * tous valides, et aucun moyen de choisir. Ce qui separe le bon, c'est qu'il BOUGE. Ce
- * raisonnement-la se verifie sur un faux heap de 64 octets ; dans un vrai navigateur, il
- * faudrait une partie en cours, une boite de dialogue, et un oeil — autant dire jamais. */
+ * toutes les tables de pointeurs du jeu. Un balayage naif rend des centaines de milliers
+ * de candidats, tous valides, et aucun moyen de choisir. Ce raisonnement se verifie sur un
+ * faux heap de 64 octets ; dans un vrai navigateur il faudrait une partie en cours, une
+ * boite de dialogue et un oeil — autant dire jamais.
+ *
+ * LE CONTROLE QUI COMPTE LE PLUS est le deuxieme : une adresse qui tombe AU MILIEU d'une
+ * phrase doit etre reconnue. C'est ce qui manquait au premier essai, et c'est ce qui a
+ * fait echouer le discours du professeur Birch — le champ du text printer pointe sur le
+ * caractere EN COURS, donc presque jamais sur un debut. */
 {
-  const adrs = new Uint32Array([0x08231925, 0x0828a66b, 0x085e49df]);
+  /* Des PAIRES (adresse, longueur), triees par adresse. */
+  const paires = new Uint32Array([0x08231925, 40, 0x0828a66b, 30, 0x085e49df, 12]);
   const h = new Uint8Array(64);
   const pose = (o, v) => {
     h[o] = v & 255; h[o + 1] = (v >> 8) & 255; h[o + 2] = (v >> 16) & 255; h[o + 3] = (v >>> 24) & 255;
   };
-  pose(8, 0x08231925);      // une table de la ROM : elle ne bougera jamais
-  pose(20, 0x0828a66b);     // le champ du text printer : il va bouger
-  pose(40, 0x12345678);     // un nombre qui n'est pas un pointeur
-  pose(48, 0x08999999);     // un pointeur ROM plausible, mais pas une phrase connue
+  pose(8, 0x08231925);          // une table de la ROM : elle ne bougera jamais
+  pose(20, 0x08231925 + 12);    // le champ du text printer, au milieu de sa phrase
+  pose(40, 0x12345678);         // un nombre qui n'est pas un pointeur
+  pose(48, 0x08999999);         // un pointeur plausible, hors de toute phrase connue
 
   ok('un entier qui n est pas un pointeur GBA est ecarte',
     [0x12345678, 0x08231925, 0x02001000, 0x03001000].map((v) => (EC.estPointeur(v) ? 'oui' : 'non')).join(' '),
     !EC.estPointeur(0x12345678) && EC.estPointeur(0x08231925)
       && EC.estPointeur(0x02001000) && EC.estPointeur(0x03001000));
 
-  let cands = EC.balaye(h, adrs, 0);
-  ok('le balayage ne garde que les adresses CONNUES', cands.map((c) => c.off).join(','),
-    cands.length === 2 && cands[0].off === 8 && cands[1].off === 20);
+  /* LE POINTEUR TOMBE DANS LA PHRASE, PAS SUR SON DEBUT. Ne reconnaitre que les debuts
+   * eliminait le seul bon candidat a chaque relecture : le balayage ne convergeait jamais
+   * (discours du professeur Birch, 26 novembre 2026). */
+  ok('une adresse AU MILIEU d une phrase est reconnue',
+    [0, 12, 39, 40].map((d) => d + ':' + EC.dansPhrase(paires, 0x08231925 + d)).join(' '),
+    EC.dansPhrase(paires, 0x08231925) === 0 && EC.dansPhrase(paires, 0x08231925 + 12) === 0
+      && EC.dansPhrase(paires, 0x08231925 + 39) === 0
+      && EC.dansPhrase(paires, 0x08231925 + 40) === -1);
 
-  /* PREMIERE IMAGE : rien n'a bouge, donc rien n'est decidable — et c'est une reponse, pas
-   * un echec. La page le dit a l'ecran au lieu de rendre un silence. */
-  ok('sur une seule image, aucun candidat ne gagne', String(EC.meilleur(cands)),
-    EC.meilleur(cands) === null);
+  const ens = EC.balayeT(h, paires, 0);
+  ok('le balayage ne garde que ce qui tombe dans une phrase',
+    [...ens.offs].join(','), ens.n === 2 && ens.offs[0] === 8 && ens.offs[1] === 20);
 
-  pose(20, 0x085e49df);     // la boite de dialogue change
-  cands = EC.affine(cands, h, adrs);
-  const b = EC.meilleur(cands);
-  ok('celui qui BOUGE est le champ du jeu, la table de la ROM est ecartee',
-    'offset ' + (b && b.off) + ', ' + (b && b.bouge) + ' changement(s)',
-    !!b && b.off === 20 && b.bouge === 1);
+  /* L'AVANCEE DE QUELQUES OCTETS DANS LA MEME PHRASE, voila la signature d'un text
+   * printer — et rien d'autre ne la produit. */
+  pose(20, 0x08231925 + 18);                  // le texte continue de s'ecrire
+  const suite = EC.avancesT(ens, h, paires, 80);
+  ok('seul ce qui AVANCE dans sa phrase est garde',
+    suite.n + ' candidat(s) : ' + [...suite.offs].join(','),
+    suite.n === 1 && suite.offs[0] === 20);
 
-  pose(20, 0x12345678);     // il pointe ailleurs : hors du corpus
-  ok('un candidat qui ne pointe plus une phrase connue sort de la course',
-    EC.affine(cands, h, adrs).map((c) => c.off).join(',') || 'aucun',
-    EC.affine(cands, h, adrs).every((c) => c.off !== 20));
+  ok('un pointeur qui saute dans une AUTRE phrase ne compte pas',
+    String(EC.avance(0x08231925 + 10, 0x0828a66b, paires)),
+    EC.avance(0x08231925 + 10, 0x0828a66b, paires) === false);
+  ok('un pointeur qui RECULE ne compte pas',
+    String(EC.avance(0x08231925 + 18, 0x08231925 + 10, paires)),
+    EC.avance(0x08231925 + 18, 0x08231925 + 10, paires) === false);
+  /* UNE BOITE FINIE N'AVANCE PLUS : c'est le cas ou l'on ne peut rien conclure, et la
+   * page le dit — « appuie PENDANT que le texte s'ecrit ». */
+  ok('une boite finie d ecrire ne rend aucun candidat',
+    EC.avancesT(suite, h, paires, 80).n + ' candidat(s)',
+    EC.avancesT(suite, h, paires, 80).n === 0);
 
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
@@ -141,10 +159,15 @@ ok('le bouton enfonce gagne sur la largeur',
    * du charabia de tuiles decode comme du texte, une phrase sans traduction, et un reste
    * de la version americaine. Cinq tirages doivent donc rendre cinq fois la meme. */
   fs.writeFileSync(path.join(pasta, 'textes', 'dialogues.jsonl'),
+    /* LES ADRESSES SONT ESPACEES, comme dans la vraie ROM : une phrase occupe ses
+     * octets, et la suivante commence apres. Les coller (925, 926, 927) faisait que la
+     * phrase 1 « contenait » le debut des deux autres, et une adresse au milieu de la
+     * premiere se resolvait sur la troisieme — un faux probleme, mais qui ressemblait
+     * exactement au vrai. */
     '{"id":1,"adr":"0x8231925","lang":"it","it":"Ciao! Questi POKéMON sono il massimo."}\n'
-    + '{"id":2,"adr":"0x8231926","lang":"it","it":"♂ÉêÒêÑêûêÉ:u"}\n'
-    + '{"id":3,"adr":"0x8231927","lang":"it","it":"Buongiorno, come stai oggi?"}\n'
-    + '{"id":4,"adr":"0x8231928","lang":"en","it":"Hello there, trainer!"}\n');
+    + '{"id":2,"adr":"0x8232000","lang":"it","it":"♂ÉêÒêÑêûêÉ:u"}\n'
+    + '{"id":3,"adr":"0x8233000","lang":"it","it":"Buongiorno, come stai oggi?"}\n'
+    + '{"id":4,"adr":"0x8234000","lang":"en","it":"Hello there, trainer!"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'),
     '{"id":1,"fr":"Salut ! Ces POKéMON sont parfaits."}\n'
     + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n');
@@ -274,13 +297,25 @@ ok('le bouton enfonce gagne sur la largeur',
   const bin = await demande('/api/pasta/adresses.bin');
   const u32 = new Uint32Array(bin.octets.buffer, bin.octets.byteOffset, bin.octets.length / 4);
   let triees = true;
-  for (let i = 1; i < u32.length; i++) if (u32[i] < u32[i - 1]) { triees = false; break; }
-  ok('les adresses arrivent en binaire, triees',
-    u32.length + ' adresses, ' + bin.octets.length + ' octets',
+  for (let i = 2; i < u32.length; i += 2) if (u32[i] < u32[i - 2]) { triees = false; break; }
+  const longueurs = [];
+  for (let i = 1; i < u32.length; i += 2) longueurs.push(u32[i]);
+  ok('les adresses arrivent par PAIRES (adresse, longueur), triees',
+    (u32.length / 2) + ' phrases, ' + bin.octets.length + ' octets',
     /* CINQ ET NON SIX : le faux corpus a quatre dialogues et deux courtes, mais l'un des
      * dialogues est un reste de la version americaine (`lang:"en"`) — il ne doit pas
      * entrer dans l'index, donc son adresse ne doit pas en sortir. */
-    bin.code === 200 && u32.length === 5 && triees && u32.includes(0x85e49df));
+    bin.code === 200 && u32.length === 10 && triees
+      && u32[0] === 0x8000001 && longueurs.every((l) => l >= 2));
+
+  /* UNE ADRESSE AU MILIEU D'UNE PHRASE SE RESOUT, cote serveur aussi : c'est la demande
+   * normale pendant que la boite s'ecrit. La refuser, c'etait refuser presque toujours. */
+  const dedans = await demande('/api/pasta/phrase?adr=0x823192b');   // 0x8231925 + 6
+  let pd2 = {};
+  try { pd2 = JSON.parse(dedans.corps); } catch {}
+  ok('le serveur remonte au debut de la phrase qui contient l adresse',
+    pd2.id + ' · ' + (pd2.it || '').slice(0, 18) + ' · dans+' + pd2.dans,
+    dedans.code === 200 && pd2.id === 1 && pd2.dans === 6);
 
   const mot = await demande('/api/pasta/mot?mot=' + encodeURIComponent('Ciao,'));
   let mo = {};
