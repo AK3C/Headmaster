@@ -249,6 +249,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #echBarre button:active{background:#1d2a3a}
+/* EMERALD PASTA : meme chrome que les echecs et Virages, avec une difference qui compte
+ * — la barre ne dit pas comment jouer mais CE QU'ON APPREND, et le cadre a le droit au
+ * son (`allow="autoplay"`), la cartouche lisant chaque phrase a voix haute. */
+#pasta{position:fixed;inset:0;display:none;background:#06090e}
+#pasta.on{display:block}
+#pastaCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#06090e}
+#pastaBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#pastaBarre .sp{flex:1}
+#pastaBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#pastaBarre button:active{background:#1d2a3a}
 /* POLYTRACK : PAS DE CHROME DU TOUT, contrairement aux autres cadres.
  *
  * Il en a eu un — la barre des autres cartouches, avec les touches a utiliser et un
@@ -473,6 +487,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     <span>tape ta pièce : ses coups s'allument — l'écran bascule pour l'autre joueur</span>
     <span class="sp"></span>
     <button id="echFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
+<!-- EMERALD PASTA. Page de nous (`/jeu/pasta/`), donc meme origine : le cadre peut lire
+     la memoire du coeur qui tourne dedans (c'est tout le projet). `allow="autoplay"` lui
+     donne le son sans geste supplementaire — la cartouche a deja son « TOUCHER POUR
+     JOUER », et c'est lui qui debloque l'audio. -->
+<section id="pasta">
+  <iframe id="pastaCadre" title="Emerald Pasta — apprendre l’italien en jouant"
+          allow="autoplay"></iframe>
+  <div id="pastaBarre">
+    <span>chaque phrase est lue en italien · le français n’apparaît qu’au bouton</span>
+    <span class="sp"></span>
+    <button id="pastaFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
   </div>
 </section>
 
@@ -1001,6 +1029,52 @@ function echFerme() {
   // VIDER, pas cacher : meme regle que les autres cadres. Ici rien n'est perdu — la
   // partie est gardee par la page elle-meme, qui la reprend a la reouverture.
   $('#echCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+/**
+ * EMERALD PASTA — la cartouche qui apprend l'italien.
+ *
+ * C'est la seule carte du rayon qui lance une CARTOUCHE DUMPEE sans passer par la liste
+ * des dumps : sa ROM lui appartient (`emerald-pasta/rom/`), elle n'est pas dans
+ * `roms/` et n'apparait donc pas dans `/api/roms`. C'est voulu — lancee depuis la liste
+ * ordinaire, elle tournerait sans son ecran d'apprentissage, ce qui est exactement ce
+ * qu'on ne veut pas.
+ *
+ * La specification est dans `docs/emerald-pasta.md`.
+ */
+function cartePasta() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romPasta';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#2fae6a';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Emerald Pasta';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'Pokémon Versione Smeraldo · l’italien en jouant · voix + traduction au bouton';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => pastaOuvre();
+  return b;
+}
+
+function pastaOuvre() {
+  $('#rayon').classList.add('off');
+  $('#pasta').classList.add('on');
+  $('#pastaCadre').src = '/jeu/pasta/';
+}
+
+function pastaFerme() {
+  $('#pasta').classList.remove('on');
+  /* VIDER, pas cacher — et ici ce n'est pas qu'une boucle de rendu qu'on arrete : le
+   * coeur mGBA continuerait d'emuler dans un cadre invisible, 60 images par seconde sur
+   * un iPad. La partie, elle, n'est pas perdue : la page pousse son `.sav` au serveur a
+   * chaque `pagehide`, donc en refermant. */
+  $('#pastaCadre').src = 'about:blank';
   $('#rayon').classList.remove('off');
 }
 
@@ -1622,6 +1696,13 @@ function poseSansDump(l, q) {
   if (!q || 'echecs échecs chess roi dame 1v1 deux joueurs local face a face'.includes(q)) {
     l.appendChild(carteEchecs());
   }
+  /* EMERALD PASTA JUSTE APRES, et en permanence elle aussi : c'est une cartouche a nous,
+   * et la seule du rayon qu'on ouvre pour autre chose que jouer — dix minutes d'italien
+   * valent une partie. Elle est posee avant les jeux d'ailleurs : tout est servi d'ici,
+   * ROM comprise. */
+  if (!q || 'emerald pasta pokemon smeraldo italien italiano gba apprendre langue vocabulaire flashcards'.includes(q)) {
+    l.appendChild(cartePasta());
+  }
   /* POKESURVIVOR EST LE SEUL DU RAYON QUI N'EST PAS DE NOUS, et il ouvre un onglet au
    * lieu d'un cadre (voir `cartePokeSurvivor`). Il est pose APRES les jeux d'ici : on le
    * lance en sachant qu'on sort de l'app, ce n'est pas une carte sur laquelle on tombe. */
@@ -1655,6 +1736,7 @@ async function retire(r) {
 $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
+$('#pastaFerme').onclick = pastaFerme;
 $('#polyQuitte').onclick = polyFerme;
 $('#pgFerme').onclick = pgFerme;
 $('#pgMaj').onclick = () => pgOuvre();

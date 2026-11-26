@@ -156,6 +156,11 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'code', 'codeFrame',
   // l'univers agenda : la semaine, fenetre et cadre depuis le 18 octobre 2026
   'agenda', 'agendaFrame',
+  // l'univers gaming : le lanceur, fenetre et cadre depuis le 26 novembre 2026. Les
+  // deux doivent etre STABLES d'un `querySelector` a l'autre — un id absent de cette
+  // liste rend un noeud NEUF a chaque appel, donc le code ecrit sa `src` et sa place
+  // dans une copie que le controle ne relit jamais.
+  'jeux', 'jeuxFrame',
   // le clavier de l'app : la zone de touches depliee du bas de la fenetre des agents,
   // et le bouton qui l'ouvre dans les commandes
   'clav', 'btnClav',
@@ -3301,3 +3306,69 @@ setTimeout(() => {
     ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
   }, 420);
 }, 10100);
+
+/* ====================================================================== 84 ===
+ * L'UNIVERS GAMING — LE LANCEUR (26 novembre 2026).
+ *
+ * Une fenetre de plus, et c'est tout ce qu'elle doit etre : meme place que les autres
+ * (98 % de l'ecran, ce que rend `fenDefaut`), meme regle du seul univers a l'ecran.
+ * Ce qui lui est propre tient en une ligne de logique, et c'est elle qu'on mesure
+ * ici : UNE MANETTE QUI SE REVEILLE AMENE DESSUS, sauf si la console a le clavier —
+ * dans cet etat un jeu tourne dedans, et c'est a lui qu'on vient d'appuyer.
+ *
+ * Le verrou n'est PAS « la console est-elle ouverte » : elle l'est le plus souvent
+ * (son etat est memorise), donc ce verrou-la aurait eteint la bascule pour de bon.
+ * ========================================================================== */
+setTimeout(() => {
+  const n = (id) => ctx.document.querySelector('#' + id);
+  const cache = (id) => { const e = n(id); return !e || e.hidden !== false; };
+
+  ctx.rendFenetre('jeux');            // ses places relues, comme la page le fait au load
+  ctx.showNotes(true);                // une app est a l'ecran avant qu'on arrive
+  ctx.ouvrirJeux();
+  console.log('84a. le lanceur s ouvre, et son cadre recoit sa page :',
+    'ouvert=' + ctx.JEUX_ON + ' src=' + String((n('jeuxFrame') || {}).src || ''),
+    ctx.JEUX_ON === true && /jeux\.html/.test(String((n('jeuxFrame') || {}).src || '')) ? 'OK' : 'KO');
+  console.log('84b. ... et il range l app qui y etait : un seul univers a l ecran :',
+    'carnet=' + (cache('notes') ? 'ferme' : 'affiche'), cache('notes') ? 'OK' : 'KO');
+  const l = String((n('jeux') || { style: {} }).style.width || '');
+  console.log('84c. sa place est celle des autres fenetres, etendue au max :',
+    'w=' + l, l === '1254px' ? 'OK' : 'KO');
+
+  // LA MANETTE. On y est deja : elle ne doit rien faire — sinon chaque appui de bouton
+  // rejouerait l'ouverture, et le lanceur se rechargerait sous les doigts.
+  console.log('84d. on y est deja : la manette ne rejoue rien :',
+    ctx.jeuxManette() === false ? 'OK' : 'KO');
+  ctx.showJeux(false);
+  console.log('84e. ailleurs, le premier appui sur la manette amene ici :',
+    'rendu=' + ctx.jeuxManette() + ' ouvert=' + ctx.JEUX_ON,
+    ctx.JEUX_ON === true ? 'OK' : 'KO');
+
+  // LA CONSOLE QUI A LE CLAVIER GARDE LA MANETTE.
+  ctx.showJeux(false);
+  let garde = null;
+  try { ctx.arcMontre(true); ctx.arcClavier(true); garde = ctx.jeuxManette(); } catch (e) { garde = 'EX ' + e.message; }
+  console.log('84f. la console qui a le clavier garde la manette :',
+    'rendu=' + garde + ' ouvert=' + ctx.JEUX_ON,
+    garde === false && ctx.JEUX_ON === false ? 'OK' : 'KO');
+  let rendu = null;
+  try { ctx.arcClavier(false); rendu = ctx.jeuxManette(); } catch (e) { rendu = 'EX ' + e.message; }
+  console.log('84g. ... le clavier rendu a l app, elle ramene au lanceur :',
+    'rendu=' + rendu + ' ouvert=' + ctx.JEUX_ON,
+    rendu === true && ctx.JEUX_ON === true ? 'OK' : 'KO');
+
+  // UNE CARTOUCHE DEMANDEE PAR LE LANCEUR : la console se montre, et la consigne
+  // attend sa page si le cadre n'existe pas encore.
+  try { ctx.arcMontre(false); } catch (e) {}
+  ctx.ARC_CART = '';
+  const pris = ctx.jeuxMessage({ pd: 'jeux-cartouche', id: 'poly' });
+  const console_ouverte = n('arcade') && n('arcade').hidden === false;
+  console.log('84h. une cartouche demandee montre la console :',
+    'pris=' + pris + ' arcade=' + (console_ouverte ? 'ouverte' : 'fermee'),
+    pris === true && console_ouverte ? 'OK' : 'KO');
+  console.log('84i. ... et la consigne attend que sa page naisse :',
+    'cartouche=' + ctx.ARC_CART, ctx.ARC_CART === 'poly' ? 'OK' : 'KO');
+  console.log('84j. un message qui n est pas pour lui ne le concerne pas :',
+    ctx.jeuxMessage({ pd: 'autre-chose' }) === false ? 'OK' : 'KO');
+  ctx.showJeux(false);
+}, 10400);

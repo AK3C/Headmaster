@@ -5537,6 +5537,36 @@ const ROMS_DIR = process.env.PD_ROMS_DIR || path.join(STATE_DIR, 'roms');
 const ROM_MAX = 768 * 1024 * 1024;             // une cartouche DS plafonne a 512 Mo
 const ROM_EXT = /\.(nds|zip|7z|rar)$/i;
 
+/* EMERALD PASTA — sa cartouche n'est PAS un dump du rayon : elle est ecrite ici, sa ROM
+ * lui appartient et ne doit pas apparaitre dans `/api/roms`, sinon on la lancerait sans
+ * son ecran d'apprentissage. D'ou un dossier a elle, et des routes a elle. */
+const PASTA_DIR = process.env.PASTA_DIR || path.join(STATE_DIR, 'emerald-pasta');
+/* Les seuls noms de corpus servis a la page. Une liste blanche plutot qu'un chemin
+ * nettoye : ce dossier contiendra aussi des journaux et des etats, qui n'ont rien a
+ * faire dans un navigateur. */
+const PASTA_TEXTES = new Set(['dialogues', 'traductions', 'courtes', 'mots', 'mots-fr', 'resume']);
+
+/* La ROM, trouvee par son extension et non par son nom : « Pokemon - Versione Smeraldo
+ * (Italy).gba » porte des espaces et des parentheses, et ce nom n'a pas a etre recopie
+ * dans le code (il changerait avec un autre dump de la meme cartouche). */
+function pastaRom() {
+  try {
+    const d = path.join(PASTA_DIR, 'rom');
+    const f = fs.readdirSync(d).find((x) => /\.gba$/i.test(x));
+    return f ? path.join(d, f) : null;
+  } catch { return null; }
+}
+
+/* Les sauvegardes vont dans `emerald-pasta/saves/`, pas dans `roms/saves/`. `quoi` vaut
+ * `sav` (la sauvegarde du jeu lui-meme) ou `1`/`2`/`3` (les trois emplacements de la
+ * pause, comme les autres cartouches de l'arcade). */
+function pastaSave(quoi) {
+  if (!/^(sav|[123])$/.test(String(quoi || ''))) return null;
+  const d = path.join(PASTA_DIR, 'saves');
+  try { fs.mkdirSync(d, { recursive: true }); } catch {}
+  return path.join(d, quoi === 'sav' ? 'emerald.sav' : 'etat-' + quoi + '.state');
+}
+
 /* =========================================================================
  * SHOWDOWN — le simulateur tourne SUR LA VM, et on le relaie.
  *
@@ -9316,6 +9346,77 @@ async function handle(req, res, url) {
     const r = await recoitFichier(req, dest, 64 * 1024 * 1024);
     if (r.error) return send(res, 400, { error: r.error });
     return send(res, 200, { ok: true, quoi, taille: r.taille, quand: romQuand(f, quoi) });
+  }
+
+  /* --- EMERALD PASTA ------------------------------------------------------
+   * La cartouche qui apprend l'italien (voir `docs/emerald-pasta.md`). Quatre routes :
+   * la ROM, le corpus, les sauvegardes, et l'etat du chantier. */
+
+  /* LA ROM EST SERVIE AVEC SON EXTENSION DANS L'ADRESSE, et ce n'est pas cosmetique :
+   * EmulatorJS tire le nom du fichier de l'URL (`getBaseFileName`). Une adresse nue
+   * (`/api/pasta/rom`) lui donne un nom sans extension, qui finit par servir de cle de
+   * sauvegarde.
+   *
+   * Elle est servie en cache LONG, a l'inverse des dumps du rayon : ce fichier-la ne
+   * changera jamais (md5 c3e85be7…), et 16 Mo retelecharges a chaque ouverture, sur de
+   * la 4G, c'est une minute d'attente par partie. */
+  if (req.method === 'GET' && p === '/api/pasta/rom.gba') {
+    const f = pastaRom();
+    if (!f) return send(res, 404, { error: 'la ROM italienne n est pas dans emerald-pasta/rom/' });
+    let st;
+    try { st = fs.statSync(f); } catch { return send(res, 404, { error: 'ROM illisible' }); }
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': st.size,
+      'cache-control': 'public, max-age=31536000, immutable',
+    });
+    return fs.createReadStream(f).pipe(res);
+  }
+
+  /* Le corpus. `envoieStatique` pose l'etag et le gzip : les dialogues font 1,7 Mo nus
+   * et 600 ko compresses, et ils ne changent plus. */
+  if (req.method === 'GET' && /^\/api\/pasta\/texte\/[a-z0-9-]+\.(jsonl|json)$/.test(p)) {
+    const nom = p.replace(/^.*\//, '').replace(/\.(jsonl|json)$/, '');
+    if (!PASTA_TEXTES.has(nom)) return send(res, 404, { error: 'ce texte n est pas servi' });
+    const f = path.join(PASTA_DIR, 'textes', path.basename(p));
+    return envoieStatique(req, res, f, /\.json$/.test(p)
+      ? 'application/json; charset=utf-8' : 'application/x-ndjson; charset=utf-8');
+  }
+
+  /* Les sauvegardes, cote serveur : la partie suit l'appareil. Le `.sav` du jeu et les
+   * trois emplacements de la pause passent par la meme route. */
+  if ((req.method === 'GET' || req.method === 'POST') && p === '/api/pasta/save') {
+    const dest = pastaSave(url.searchParams.get('quoi') || 'sav');
+    if (!dest) return send(res, 400, { error: 'sauvegarde invalide' });
+    if (req.method === 'GET') {
+      let buf;
+      try { buf = fs.readFileSync(dest); } catch { return send(res, 404, { error: 'pas de sauvegarde' }); }
+      return send(res, 200, buf, { 'content-type': 'application/octet-stream' });
+    }
+    const r = await recoitFichier(req, dest, 16 * 1024 * 1024);
+    if (r.error) return send(res, 400, { error: r.error });
+    return send(res, 200, { ok: true, taille: r.taille });
+  }
+
+  /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le
+   * supposer : la traduction des mots avance en tache de fond pendant des heures, et une
+   * fiche de mot ouverte sur un corpus a 20 % est une promesse non tenue. */
+  if (req.method === 'GET' && p === '/api/pasta/etat') {
+    const lignes = (n) => {
+      try {
+        const b = fs.readFileSync(path.join(PASTA_DIR, 'textes', n), 'utf8');
+        return b ? b.split('\n').filter(Boolean).length : 0;
+      } catch { return 0; }
+    };
+    const rom = pastaRom();
+    let taille = 0;
+    try { taille = rom ? fs.statSync(rom).size : 0; } catch {}
+    return send(res, 200, {
+      rom: !!rom, romTaille: taille,
+      phrases: lignes('dialogues.jsonl'), phrasesFr: lignes('traductions.jsonl'),
+      mots: lignes('mots.jsonl'), motsFr: lignes('mots-fr.jsonl'),
+      courtes: lignes('courtes.jsonl'),
+    });
   }
 
   /* --- la page lancee depuis l'atelier ----------------------------------- */

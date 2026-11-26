@@ -9511,6 +9511,7 @@ const FENETRES = {
   code:    { x: null, y: null, w: null, h: null },
   mistral: { x: null, y: null, w: null, h: null },
   agenda:  { x: null, y: null, w: null, h: null },
+  jeux:    { x: null, y: null, w: null, h: null },
   v2:      { x: null, y: null, w: null, h: null },
 };
 /* Vrai des que les places rangees ont ete relues (`rendFenetre`). Avant, les quatre
@@ -10699,12 +10700,18 @@ window.showAgenda = showAgenda;
  * navigue. Rien n'est perdu : un schema inconnu d'iOS ne fait RIEN du tout, la page
  * reste ou elle est.
  *
- * UNE MANETTE QUI SE REVEILLE AMENE ICI — SAUF SI LA CONSOLE EST OUVERTE. Le
+ * UNE MANETTE QUI SE REVEILLE AMENE ICI — SAUF SI LA CONSOLE A LE CLAVIER. Le
  * navigateur ne voit une manette qu'au PREMIER APPUI sur un de ses boutons (regle de
  * confidentialite : avant ca, `getGamepads()` ne rend que des trous), et cet appui est
- * justement le bon signal : on vient de prendre la manette en main. Mais si la console
- * est a l'ecran et deplie, la manette appartient au JEU qui tourne dedans — l'y
- * arracher pour afficher un lanceur serait exactement le contraire du geste.
+ * justement le bon signal : on vient de prendre la manette en main.
+ *
+ * Reste a savoir a qui elle appartient, et ce n'est PAS « la console est-elle
+ * ouverte ». Elle l'est le plus souvent — son etat est memorise (`pd_arcade.ouvert`),
+ * donc elle passe des journees a l'ecran, posee sur son rayon, sans qu'aucune partie
+ * tourne : s'en servir comme verrou aurait eteint cette bascule pour de bon. Ce qui dit
+ * qu'un jeu est en cours, c'est qu'on lui a DONNE LE CLAVIER (`ARCADE_CLAV`, pose par
+ * `j` ou par un doigt dans la fenetre) — dans cet etat les touches JOUENT, et une
+ * manette aussi. Repliee, elle ne joue pas du tout (voir `arcDisPli`).
  */
 var JEUX_ON = false;         // le lanceur est-il a l'ecran ?
 var JEUX_CHARGE = false;     // son cadre porte-t-il deja la page ?
@@ -10771,9 +10778,11 @@ function fermerJeux() { showJeux(false); }
  */
 function jeuxManette() {
   if (JEUX_ON) return false;                              // on y est deja
-  // LA CONSOLE OUVERTE GARDE LA MANETTE : un jeu tourne dedans, c'est a lui qu'on
-  // vient d'appuyer. Repliee, elle ne joue pas (voir `arcDisPli`) — on peut venir.
-  if (typeof ARCADE_ON !== 'undefined' && ARCADE_ON && !ARCADE_MIN) return false;
+  // LA CONSOLE QUI A LE CLAVIER GARDE LA MANETTE : dans cet etat les touches jouent,
+  // c'est donc a un jeu qu'on vient d'appuyer. Ouverte sans le clavier, elle n'est
+  // qu'un rayon pose a l'ecran — et repliee, elle ne joue pas (voir `arcDisPli`).
+  if (typeof ARCADE_CLAV !== 'undefined' && ARCADE_CLAV
+    && typeof ARCADE_ON !== 'undefined' && ARCADE_ON && !ARCADE_MIN) return false;
   ouvrirJeux();
   return true;
 }

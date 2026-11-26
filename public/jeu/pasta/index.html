@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Emerald Pasta</title>
+<!--
+  EMERALD PASTA — apprendre l'italien en jouant.
+
+  Une cartouche de l'arcade : Pokemon Versione Smeraldo (GBA, italien) a droite, un ecran
+  APPRENTISSAGE a gauche. La specification entiere est dans `docs/emerald-pasta.md` ; ce
+  fichier est l'etape 3 du plan de travail (« la cartouche nue ») et la charpente des
+  suivantes.
+
+  Ce qui est ici : les trois etats de largeur, le coeur mGBA, la ROM servie depuis son
+  dossier, la sauvegarde qui monte et descend du serveur.
+  Ce qui n'y est PAS encore : la phrase courante (etape 4, balayage du heap), la voix et
+  les mots tapables (etape 5), la bibliotheque (etape 6), les boutons tactiles (etape 7).
+-->
+<style>
+  :root{
+    --fond:#06090e; --encre:#e8eef7; --encre2:#8fa3bd; --trait:#17202c;
+    --it:#7ee2a8;          /* l'italien : c'est lui qu'on lit d'abord */
+    --fr:#ffb961;          /* le francais : la verification, jamais au premier plan */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;color:var(--encre);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    -webkit-text-size-adjust:100%;overflow:hidden}
+
+  /* LES TROIS ETATS. Une seule classe sur <body> les porte tous — `etatEcran` decide,
+   * le reste de la page n'a plus a savoir pourquoi. */
+  body{display:flex}
+  #app{flex:1 1 42%;min-width:0;background:var(--fond);border-right:1px solid var(--trait);
+    display:flex;flex-direction:column;overflow:hidden}
+  #jeu{flex:1 1 58%;min-width:0;background:#000;position:relative;display:flex}
+  body.jeu #app{display:none}                 /* etroit : le jeu seul */
+  body.app #jeu{position:absolute;left:-99999px;width:1px;height:1px}
+  /* L'APPRENTISSAGE PASSE DEVANT, LE JEU CONTINUE DE TOURNER. On le sort de l'ecran au
+   * lieu de le cacher : `display:none` sur un canvas WebGL suspend le rendu, et le jeu
+   * se mettrait en pause — exactement l'inverse de ce qu'on veut ici (c'est le pli de la
+   * fenetre qui met en pause, pas cet ecran-la). */
+  body.app #app{flex:1 1 100%}
+
+  #ejs{width:100%;height:100%}
+  #jeu .ejs_game,#jeu .ejs_canvas_parent{background:#000}
+  #jeu .ejs_parent{background:#000!important}
+  /* Le mobilier d'EmulatorJS ne sert a rien ici : la cartouche a sa propre barre, et
+   * l'arcade a son bouton « fermer » au-dessus. */
+  #jeu .ejs_menu_bar,#jeu .ejs_context_menu,#jeu .ejs_volume_parent,
+  #jeu .ejs_settings_parent{display:none!important}
+
+  header{display:flex;align-items:center;gap:8px;padding:8px 10px;
+    border-bottom:1px solid var(--trait);background:#080c12}
+  header b{font-size:11px;letter-spacing:.14em;color:var(--encre2);font-weight:600}
+  header .pouce{margin-left:auto}
+  button{font:inherit;color:var(--encre);background:#121a24;border:1px solid var(--trait);
+    border-radius:8px;padding:7px 11px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  button:active{background:#1b2634}
+  button.gros{padding:12px 16px;font-weight:600}
+
+  #corps{flex:1;overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}
+  #phrase{font-size:clamp(17px,2.4vw,24px);line-height:1.45;color:var(--it);white-space:pre-wrap}
+  #phrase:empty::before{content:"La phrase du jeu s’affichera ici.";color:var(--encre2);
+    font-size:15px}
+  #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;color:var(--fr);white-space:pre-wrap;
+    display:none}
+  body.vu #fr{display:block}
+  #bFr{align-self:flex-start}
+  body.vu #bFr{display:none}
+
+  #pied{padding:9px 12px;border-top:1px solid var(--trait);background:#080c12;
+    font-size:12px;color:var(--encre2);display:flex;gap:10px;flex-wrap:wrap}
+  #pied .pt{display:inline-flex;gap:5px;align-items:baseline}
+  #pied .pt i{font-style:normal;color:var(--encre)}
+
+  /* Le bouton qui donne tout l'espace a l'apprentissage n'existe QUE dans l'etat etroit :
+   * large, les deux moities sont deja la ; en plein ecran, c'est l'autre bouton qui rend
+   * le jeu. */
+  #bApp{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;display:none;
+    z-index:5;background:#0e1620ee}
+  body.jeu #bApp{display:block}
+
+  #mot{position:absolute;inset:auto 0 0;padding:10px;text-align:center;font-size:13px;
+    color:var(--encre2);pointer-events:none}
+</style>
+</head>
+<body class="deux">
+
+<section id="app">
+  <header>
+    <b>APPRENTISSAGE</b>
+    <button class="pouce" id="bJeu" title="rendre l’écran au jeu">↩ le jeu</button>
+  </header>
+  <div id="corps">
+    <div id="phrase"></div>
+    <button id="bFr" class="gros">FRANÇAIS</button>
+    <div id="fr"></div>
+  </div>
+  <div id="pied"></div>
+</section>
+
+<section id="jeu">
+  <div id="ejs"></div>
+  <button id="bApp" class="gros">Apprentissage plein écran</button>
+  <div id="mot"></div>
+</section>
+
+<script src="/jeu/pasta/ecran.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+
+/* =========================================================================
+ *  LES TROIS ETATS DE LARGEUR
+ *
+ * La fenetre de l'arcade fait un neuvieme de l'ecran par defaut : coupee en deux, il
+ * reste ~220 px au jeu, soit un ecran GBA minuscule. On n'agrandit pas la fenetre a la
+ * place d'Antoine — on replie la moitie gauche.
+ *
+ * La regle est une fonction PURE, sans DOM : c'est elle que le banc verifie
+ * (`test/pasta.js`), et c'est la seule chose a relire quand un etat surprend.
+ * ========================================================================= */
+const { etatEcran } = window.PastaEcran;   // `/jeu/pasta/ecran.js`, charge au-dessus
+
+let PLEIN = false;
+
+function poseEtat() {
+  const e = etatEcran(window.innerWidth, PLEIN);
+  document.body.classList.toggle('deux', e === 'deux');
+  document.body.classList.toggle('jeu', e === 'jeu');
+  document.body.classList.toggle('app', e === 'app');
+  return e;
+}
+
+/* Large, le bouton « ↩ le jeu » n'a aucun sens : le jeu est deja a l'ecran. */
+function poseBoutons() {
+  $('#bJeu').style.display = document.body.classList.contains('app') ? '' : 'none';
+}
+
+$('#bApp').onclick = () => { PLEIN = true; poseEtat(); poseBoutons(); };
+$('#bJeu').onclick = () => { PLEIN = false; poseEtat(); poseBoutons(); };
+addEventListener('resize', () => { poseEtat(); poseBoutons(); });
+
+/* Le francais ne se montre qu'au bouton, et d'un coup : c'est tout l'interet du
+ * dispositif — on essaie de comprendre, PUIS on verifie. La classe se retire a chaque
+ * phrase nouvelle (etape 4). */
+$('#bFr').onclick = () => document.body.classList.add('vu');
+
+/* =========================================================================
+ *  CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI
+ *
+ * Le pied de l'ecran le DIT, au lieu de le supposer : la traduction des mots avance en
+ * tache de fond pendant des heures, et une fiche de mot ouverte sur un corpus a 20 %
+ * est une promesse non tenue.
+ * ========================================================================= */
+async function poseCorpus() {
+  let e;
+  try { e = await (await fetch('/api/pasta/etat')).json(); } catch { return; }
+  const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '—');
+  $('#pied').innerHTML = '';
+  const pt = (nom, val) => {
+    const s = document.createElement('span');
+    s.className = 'pt';
+    s.textContent = nom + ' ';
+    const i = document.createElement('i');
+    i.textContent = val;
+    s.appendChild(i);
+    $('#pied').appendChild(s);
+  };
+  pt('phrases', e.phrasesFr + '/' + e.phrases + ' traduites');
+  pt('mots', pct(e.motsFr, e.mots));
+  if (!e.rom) pt('ROM', 'absente');
+  return e;
+}
+
+/* =========================================================================
+ *  LA SAUVEGARDE — ELLE VIT SUR LE SERVEUR, PAS DANS SAFARI
+ *
+ * Une cartouche jouee tantot sur l'iPad, tantot sur le telephone, dont la partie reste
+ * dans le navigateur, c'est deux parties qui divergent. Le `.sav` monte donc au serveur
+ * (`/api/pasta/save`) et en redescend au demarrage.
+ *
+ * `getSaveFile()` appelle `saveSaveFiles()` avant de lire : sans cela le coeur n'a pas
+ * encore vide son tampon et on enverrait la sauvegarde d'il y a deux minutes.
+ * ========================================================================= */
+function coeur() {
+  const e = window.EJS_emulator;
+  return (e && e.gameManager) || null;
+}
+
+async function descendLaSave() {
+  const g = coeur();
+  if (!g || !g.FS || !g.getSaveFilePath) return;
+  let rep;
+  try { rep = await fetch('/api/pasta/save?quoi=sav'); } catch { return; }
+  if (rep.status === 404) return;             // premiere partie : il n'y a rien, ce n'est pas une panne
+  if (!rep.ok) return;
+  const octets = new Uint8Array(await rep.arrayBuffer());
+  if (!octets.length) return;
+  try {
+    const chemin = g.getSaveFilePath();
+    // Le dossier de la sauvegarde n'existe pas forcement avant que le coeur n'ait ecrit
+    // une fois : on le cree, sinon `writeFile` echoue sur un ENOENT silencieux.
+    const d = chemin.slice(0, chemin.lastIndexOf('/'));
+    try { g.FS.mkdirTree ? g.FS.mkdirTree(d) : null; } catch {}
+    g.FS.writeFile(chemin, octets);
+    g.loadSaveFiles();
+    dis('partie reprise du serveur (' + Math.round(octets.length / 1024) + ' ko)');
+  } catch (err) { dis('sauvegarde non reprise — ' + (err.message || err)); }
+}
+
+let DERNIERE = -1;
+async function monteLaSave() {
+  const g = coeur();
+  if (!g || !g.getSaveFile) return;
+  let octets = null;
+  try { octets = g.getSaveFile(); } catch { return; }
+  if (!octets || !octets.length) return;
+  // Ne pas renvoyer la meme chose toutes les minutes : une somme bete sur les octets
+  // suffit a voir qu'il ne s'est rien passe (une vraie empreinte serait du luxe pour
+  // 128 ko relus en memoire).
+  let somme = octets.length;
+  for (let i = 0; i < octets.length; i += 997) somme = (somme + octets[i] * (i + 1)) % 4294967291;
+  if (somme === DERNIERE) return;
+  try {
+    await fetch('/api/pasta/save?quoi=sav', { method: 'POST', body: octets });
+    DERNIERE = somme;
+  } catch {}
+}
+
+/* =========================================================================
+ *  LE COEUR
+ *
+ * `EJS_core = 'gba'` et non `'mgba'` : EmulatorJS 4.2.3 mappe `gba:["mgba"]` — `mgba`
+ * est le nom du FICHIER de coeur, pas celui du systeme, et le donner ici fait chercher
+ * un coeur qui n'existe pas.
+ *
+ * `EJS_startOnLoaded = false` n'est pas un choix de confort : un navigateur refuse de
+ * faire du son tant que personne n'a touche la page, et le coeur attend son tampon
+ * audio — il rend quatre images et se bloque sur un ecran noir, sans une erreur. Le
+ * bouton d'EmulatorJS fournit le geste qui manque (lecon de melonDS, `arcade.html`).
+ * ========================================================================= */
+function dis(t) { $('#mot').textContent = t || ''; }
+
+function demarre() {
+  dis('');
+  descendLaSave();
+  // La sauvegarde monte a intervalle regulier ET quand la page s'en va : un onglet
+  // ferme sans `pagehide` ne previent pas, mais une minute de jeu perdue se rejoue.
+  setInterval(monteLaSave, 60000);
+  addEventListener('pagehide', monteLaSave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) monteLaSave(); });
+}
+
+async function lance() {
+  poseEtat();
+  poseBoutons();
+  const e = await poseCorpus();
+  if (e && !e.rom) {
+    dis('la ROM italienne n’est pas dans emerald-pasta/rom/');
+    return;
+  }
+  window.EJS_player = '#ejs';
+  window.EJS_core = 'gba';
+  window.EJS_pathtodata = '/vendor/ejs/';
+  // La ROM est demandee par son adresse, avec son extension : EmulatorJS tire le nom du
+  // fichier de l'URL. Pas de `blob:` comme dans le rayon — 16 Mo servis en cache long
+  // par le serveur, c'est au navigateur de les garder, pas a nous de les recopier.
+  window.EJS_gameUrl = '/api/pasta/rom.gba';
+  window.EJS_gameID = 'emerald-pasta';
+  window.EJS_gameName = 'Pokémon Versione Smeraldo';
+  window.EJS_CacheLimit = 0;
+  window.EJS_startOnLoaded = false;
+  window.EJS_startButtonName = 'TOUCHER POUR JOUER';
+  window.EJS_backgroundColor = '#000000';
+  window.EJS_volume = 1;
+  window.EJS_Buttons = {
+    playPause: false, restart: false, mute: false, settings: false, fullscreen: false,
+    saveState: false, loadState: false, screenRecord: false, gamepad: false, cheat: false,
+    volume: false, saveSavFiles: false, loadSavFiles: false, netplay: false,
+    screenshot: false, quickSave: false, quickLoad: false, contextMenu: false,
+    diskButton: false, exitEmulation: false,
+  };
+  window.EJS_ready = () => dis('');
+  window.EJS_onGameStart = demarre;
+
+  const s = document.createElement('script');
+  s.src = '/vendor/ejs/loader.js';
+  s.onerror = () => dis('le cœur mGBA ne se charge pas.');
+  document.body.appendChild(s);
+}
+
+lance();
+</script>
+</body>
+</html>
