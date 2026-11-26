@@ -429,8 +429,21 @@
      ne peignent rien, donc personne ne les voyait : elles AVALAIENT le doigt au ras des
      bords de l'app qu'on regarde, et tirer la bordure du carnet retaillait la fenetre
      des agents, invisible, dessous. `visibility:hidden` leur retire aussi le doigt. */
+  /* `#voice` A MANQUE A CETTE LISTE JUSQU'AU 26 NOVEMBRE 2026, et c'est la quatrieme
+     fois que la meme liste oublie un enfant. Antoine : « j'ai souvent une bande noire
+     qui apparait et bug sur la partie droite de l'ecran, ca clignote, si je clique ca
+     disparait/reapparait ». Le panneau vocal OUVERT, ouvrir le carnet ou l'atelier
+     laissait sa colonne peinte — mesure au harnais de `test/layout.js`, fenetre
+     1280x900 : 523 px de large sur 852 de haut, collee a droite, fond `#080b10`
+     (340 px, soit un cinquieme de l'ecran, sur l'iPad ou la colonne tombe a son
+     minimum). Et comme `#v2.univ` ne peint plus rien autour, cette colonne restait
+     SEULE en couche de compositing par-dessus l'app regardee : WebKit la lache et la
+     recompose, d'ou le clignotement et l'aller-retour au moindre clic — la famille des
+     carres noirs (voir docs/interface.md). Le controle du banc ne l'attrapait pas : il
+     ecarte ce qui est en `display:none`, et le panneau ferme l'est. Il ouvre donc
+     maintenant TOUT ce qui peut l'etre avant de poser un univers par-dessus. */
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
-  #v2.univ > #web, #v2.univ > #agents, #v2.univ > #agentsCol,
+  #v2.univ > #web, #v2.univ > #voice, #v2.univ > #agents, #v2.univ > #agentsCol,
   #v2.univ > .titre, #v2.univ > .grip, #v2.univ > .bord{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
@@ -10830,6 +10843,10 @@ function showJeux(on) {
   }
   // VRAIMENT PLEIN ECRAN : la bande noire du haut s'efface le temps qu'il soit la.
   try { document.body.classList.toggle('jeuxplein', !!on); } catch (e) {}
+  // ET LA PAGE DOIT SAVOIR QU'ELLE N'EST PLUS A L'ECRAN : on ne fait que la cacher,
+  // son `visibilityState` ne bouge pas, et une manette lue derriere le carnet y
+  // lancerait des jeux que personne ne regarde.
+  versJeux({ pd: 'jeux-visible', on: !!on });
   appDevant();
   majUniv();
   renderWs();

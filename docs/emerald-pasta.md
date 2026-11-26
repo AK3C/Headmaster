@@ -371,6 +371,31 @@ printer. Trois corrections, et les trois comptent :
   repondre « hors du corpus » a chaque pression sans jamais rien reessayer, ce qui se lit
   comme une panne definitive.
 
+**ET LE SYMPTOME SUIVANT N'ETAIT PAS DANS LE JEU DU TOUT** (26 novembre 2026 : « 1
+candidat possible », puis « 260 391 candidat(s), aucun ne vise du texte connu »). Le
+serveur en vie avait **deux versions de retard** : il servait encore des adresses SEULES,
+que la page neuve lisait comme des **paires**. Une adresse prise pour une longueur fait
+une fenetre de 137 millions d'octets — tout « tombe dans une phrase », d'ou les 260 391
+candidats, et rien ne resout puisque ce serveur-la ne savait pas remonter au debut d'une
+phrase. Rien dans les symptomes ne disait « versions decalees ».
+
+C'est le piege general de cette machine (voir `CLAUDE.md`) : **le rechargement a chaud
+attend qu'aucun agent ne travaille**, et l'agent qui modifie le code est justement en
+train de travailler — tandis que la page, servie du disque, est a jour immediatement. Un
+client neuf pilote par un serveur ancien. Deux protections depuis :
+
+- la page **verifie le format** de `adresses.bin` (une longueur de phrase ne depasse pas
+  4 ko) et dit « serveur pas a jour » au lieu de balayer du charabia ;
+- apres une modification du serveur, terminer par un redemarrage **detache** :
+  `nohup sh -c 'sleep 10; sudo systemctl restart pd' >/dev/null 2>&1 &`.
+
+Et le **nombre de tours** d'affinage est passe a six de 130 ms, parce que c'est la DUREE
+qui tranche : un pointeur de donnees qui passe par hasard dans une fenetre de texte en
+sort au bout de quelques dixiemes de seconde, le text printer y reste jusqu'au bout de sa
+boite. Si aucun tour n'a rien fait avancer, **on ne resout rien** — interroger huit
+pointeurs de la ROM pris au hasard pour annoncer « aucun ne vise du texte connu », c'est se
+faire passer pour une panne alors que c'est juste le mauvais moment pour appuyer.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

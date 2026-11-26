@@ -797,6 +797,15 @@ setTimeout(async () => {
        faisait vaciller (2 runs sur 3 au lieu d'un). Un controle qui change l'app a
        l'ecran se met a la fin. */
     {
+      /* ON OUVRE TOUT CE QUI PEUT L'ETRE D'ABORD. Le filtre ci-dessous ecarte ce qui
+         est en `display:none` — donc une colonne REPLIEE passe le controle sans rien
+         prouver. C'est ainsi que `#voice` est reste hors de la regle `#v2.univ` jusqu'au
+         26 novembre 2026 : panneau vocal ouvert, le carnet a l'ecran, sa colonne
+         restait peinte a droite (523 px sur 1280), seule en couche de compositing — la
+         bande noire qui clignote et va et vient au clic. */
+      try { voiceIf(true); } catch (e) {}
+      try { webIf(true); } catch (e) {}
+      await dors(150);
       showNotes(true); await dors(150);
       const v2 = document.querySelector('#v2');
       const restes = [...v2.children].filter((n) => {
@@ -809,6 +818,7 @@ setTimeout(async () => {
       R('le carnet a l ecran, rien de l app agents ne depasse', restes.length === 0,
         restes.length ? 'encore peint : ' + restes.join(', ') : 'rien ne depasse');
       showNotes(false);
+      try { closeVoice(); closeWeb(); } catch (e) {}
     }
   } catch (e) {
     R('EXCEPTION', false, String((e && e.stack) || e).slice(0, 200));

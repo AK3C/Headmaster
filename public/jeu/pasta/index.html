@@ -297,11 +297,26 @@ function heap() {
   return (m && m.HEAPU8) || null;
 }
 
+/* ON VERIFIE LE FORMAT DE CE QU'ON RECOIT, et ce n'est pas de la paranoia : le serveur
+ * se recharge a chaud, mais JAMAIS pendant qu'un agent travaille — la page, elle, est
+ * servie du disque et donc a jour tout de suite. Resultat vecu le 26 novembre 2026 : une
+ * page neuve lisant des PAIRES (adresse, longueur) face a un serveur qui envoyait encore
+ * des adresses SEULES. Une adresse prise pour une longueur fait une fenetre de 137
+ * millions d'octets : tout « tombe dans une phrase », le balayage a rendu 260 391
+ * candidats et aucun ne resolvait. Rien dans les symptomes ne disait « versions
+ * decalees ». Une longueur de phrase depasse 4 ko : c'est le test. */
 async function prendAdresses() {
   if (ADRS) return ADRS;
   const r = await fetch('/api/pasta/adresses.bin');
   if (!r.ok) throw new Error('adresses indisponibles');
-  ADRS = new Uint32Array(await r.arrayBuffer());
+  const a = new Uint32Array(await r.arrayBuffer());
+  if (a.length % 2 || !a.length) throw new Error('serveur pas à jour (adresses sans longueur)');
+  for (let i = 1; i < a.length; i += 2) {
+    if (a[i] > 4096 || a[i] < 1) {
+      throw new Error('serveur pas à jour — attends son redémarrage puis recharge');
+    }
+  }
+  ADRS = a;
   return ADRS;
 }
 
@@ -339,14 +354,28 @@ async function traduire() {
     $('#source').textContent = 'je cherche où le jeu écrit…';
     let ens = E.balayeT(h, adrs, 0);
     const vus = ens.n;
-    /* TROIS TOURS AU PLUS. Le premier fait tomber des centaines de milliers de candidats
-     * a quelques dizaines ; les suivants tranchent entre eux. Au-dela, ce n'est pas la
-     * peine d'insister : c'est que le texte ne s'ecrit pas. */
-    for (let tour = 0; tour < 3 && ens.n > 1; tour++) {
-      await dors(160);
+    /* SIX TOURS DE 130 ms. Le premier fait tomber des centaines de milliers de candidats
+     * a quelques dizaines ; les suivants tranchent entre eux — et c'est la DUREE qui
+     * tranche vraiment : un pointeur de donnees qui passe par hasard dans une fenetre de
+     * texte en sort au bout de quelques dixiemes de seconde, le text printer y reste
+     * jusqu'au bout de sa boite. */
+    let tours = 0;
+    for (let tour = 0; tour < 6 && ens.n > 1; tour++) {
+      await dors(130);
       const suite = E.avancesT(ens, heap() || h, adrs, 80);
       if (!suite.n) break;              // plus rien n'avance : on garde l'etat d'avant
       ens = suite;
+      tours++;
+    }
+    /* RIEN N'A AVANCE DU TOUT : la boite a fini de s'ecrire, ou il n'y en a pas. Il n'y a
+     * RIEN a resoudre — essayer quand meme, c'est interroger huit pointeurs de la ROM pris
+     * au hasard et annoncer « aucun ne vise du texte connu », ce qui ressemble a une panne
+     * alors que c'est juste le mauvais moment. */
+    if (!tours) {
+      $('#source').textContent = vus
+        ? 'appuie PENDANT que le texte s’écrit (rien n’avance en mémoire)'
+        : 'aucune phrase du corpus en mémoire — le jeu est-il dans un dialogue ?';
+      return;
     }
     /* ON NE VERROUILLE PAS LE PREMIER CANDIDAT, ON VERROUILLE LE PREMIER QUI VISE DU
      * TEXTE CONNU. C'est la lecon du 26 novembre 2026 : le balayage avait verrouille
@@ -364,18 +393,8 @@ async function traduire() {
         return montre(p);
       }
     }
-    if (ens.n) {
-      $('#source').textContent = ens.n + ' candidat(s), aucun ne vise du texte connu — '
-        + 'retape pendant que ça s’écrit';
-      return;
-    }
-    if (!vus) {
-      $('#source').textContent = 'aucune phrase du corpus n’est en mémoire — '
-        + 'le jeu est-il dans une boîte de dialogue ?';
-      return;
-    }
-    $('#source').textContent = 'appuie PENDANT que le texte s’écrit '
-      + '(' + vus + ' endroits possibles, rien n’avance)';
+    $('#source').textContent = ens.n + ' candidat(s) après ' + tours
+      + ' tour(s), aucun ne vise du texte connu — retape pendant que ça s’écrit';
   } catch (e) {
     $('#source').textContent = 'raté — ' + (e.message || e);
   } finally {

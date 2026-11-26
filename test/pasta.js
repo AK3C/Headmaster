@@ -216,6 +216,23 @@ ok('le bouton enfonce gagne sur la largeur',
    * l'adresse, et retient le premier qui rend une phrase. Et deux lectures a vide de
    * suite lachent l'offset — sinon la cartouche repond « hors du corpus » indefiniment
    * sans jamais rien reessayer. */
+  /* LA PAGE REFUSE UN FORMAT QU'ELLE NE COMPREND PAS. Le serveur se recharge a chaud mais
+   * jamais pendant qu'un agent travaille ; la page, elle, est servie du disque et donc a
+   * jour tout de suite. Une page neuve lisant des paires face a un serveur qui envoie
+   * encore des adresses seules prend une adresse pour une longueur : fenetre de 137
+   * millions d'octets, 260 391 candidats, et aucun qui resout (vecu le 26 novembre 2026).
+   * Rien dans les symptomes ne disait « versions decalees » — d'ou ce garde-fou. */
+  ok('la cartouche refuse des adresses sans longueur plausible',
+    /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
+    /a\[i\] > 4096/.test(pageHtml) && /serveur pas à jour/.test(pageHtml));
+
+  /* ET QUAND RIEN N'AVANCE, ELLE NE RESOUT RIEN : interroger huit pointeurs de la ROM pris
+   * au hasard pour annoncer « aucun ne vise du texte connu », c'est se faire passer pour
+   * une panne alors que c'est juste le mauvais moment pour appuyer. */
+  ok('rien n avance : elle le dit au lieu de resoudre du hasard',
+    /if \(!tours\)/.test(pageHtml) ? 'ok' : 'non',
+    /if \(!tours\)/.test(pageHtml) && /PENDANT que le texte/.test(pageHtml));
+
   ok('la cartouche verrouille un candidat QUI RESOUT, et lache une mauvaise piste',
     /MANQUES >= 2/.test(pageHtml) ? 'les deux' : 'non',
     /await resous\(ens\.vals\[k\]\)/.test(pageHtml) && /MANQUES >= 2/.test(pageHtml)

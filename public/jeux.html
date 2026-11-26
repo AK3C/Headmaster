@@ -249,6 +249,7 @@
   <span><b>A</b>ouvrir</span>
   <span><b>B</b>fermer</span>
   <span><b>+</b>ajouter un jeu</span>
+  <span><b>−</b><b>+</b>fermer, meme en jeu</span>
 </footer>
 
 <div class="dlg" id="dlgAdd"><div class="pan">
@@ -431,7 +432,10 @@ function joue(j, depuis) {
       );
     }
   }
-  padStop();
+  // La sonde n'est PAS arretee : elle se restreint d'elle-meme a la combinaison de
+  // sortie (voir `padDoitTourner` et `padSonde`). L'arreter rendrait « moins + plus »
+  // inaudible, c'est-a-dire sans effet la ou on en a le plus besoin.
+  padDepart();
   try { c.focus(); } catch (e) {}
   c.onload = () => { try { c.focus(); } catch (e) {} };
 }
@@ -603,8 +607,14 @@ function viseVers(dx, dy) {
  * processeur reveilles pour rien.
  */
 const PAD_SEUIL = 0.55;      // au-dela, le stick compte comme une direction
+/* LES DEUX BOUTONS DE SORTIE. Dans la disposition standard des manettes, 8 est
+   « moins » (select / back) et 9 « plus » (start). Ensemble, et ensemble seulement :
+   c'est la combinaison de sortie des consoles, personne ne la presse par accident en
+   jouant, et aucun jeu ne s'en sert. */
+const PAD_MOINS = 8, PAD_PLUS = 9;
 let PAD_PREC = {};           // l'etat precedent : on agit sur le FRONT, pas sur le maintien
 let PAD_BOUCLE = 0;
+let VU = true;               // l'univers est-il a l'ecran ? la page mere nous le dit
 
 function pads() {
   try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); }
@@ -628,9 +638,26 @@ function padSonde() {
   const etat = {
     g: b(14) || ax(0) < -PAD_SEUIL, d: b(15) || ax(0) > PAD_SEUIL,
     h: b(12) || ax(1) < -PAD_SEUIL, bas: b(13) || ax(1) > PAD_SEUIL,
-    a: b(0), b: b(1),
+    a: b(0), b: b(1), sortie: b(PAD_MOINS) && b(PAD_PLUS),
   };
   const front = (k) => etat[k] && !PAD_PREC[k];
+  /* MOINS + PLUS FERMENT, QUOI QU'ON REGARDE : le jeu s'il y en a un, l'univers sinon —
+     c'est `ferme()` qui descend les couches, la combinaison n'a pas a savoir ou l'on
+     est. Elle est lue AVANT tout le reste, et elle est la seule que le jeu nous laisse. */
+  if (front('sortie')) {
+    PAD_PREC = etat;
+    ferme();
+    PAD_BOUCLE = padDoitTourner() ? requestAnimationFrame(padSonde) : 0;
+    return;
+  }
+  /* PENDANT UNE PARTIE, LA MANETTE EST AU JEU. On a lu la sortie, on ne lit rien
+     d'autre — mais on continue de tourner, sinon plus personne n'entendrait la
+     combinaison. */
+  if (JEU_OUVERT) {
+    PAD_PREC = etat;
+    PAD_BOUCLE = padDoitTourner() ? requestAnimationFrame(padSonde) : 0;
+    return;
+  }
   if (front('g')) viseVers(-1, 0);
   if (front('d')) viseVers(1, 0);
   if (front('h')) viseVers(0, -1);
@@ -652,10 +679,21 @@ function padSonde() {
   PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
 
-/** LA SEULE REGLE : le lanceur ne lit la manette que s'il y en a une ET qu'aucun jeu
- *  n'est a l'ecran. Ecrite une fois, lue aux deux endroits qui decident (le depart et
- *  le rearmement) — c'etait la meme condition en double, et l'une des deux manquait. */
-function padDoitTourner() { return !JEU_OUVERT && pads().length > 0; }
+/**
+ * LA SEULE REGLE : on lit la manette s'il y en a une et si cet univers est A L'ECRAN.
+ *
+ * Elle a d'abord exclu les jeux (« la manette doit controler le jeu, et ne plus etre
+ * active dans l'espace gaming »), et c'est toujours vrai de TOUT ce que cette page
+ * sait faire — sauf d'une chose, ajoutee ensuite : **moins + plus ferment le jeu en
+ * cours**. Pour l'entendre, il faut bien que quelqu'un ecoute. La sonde tourne donc
+ * pendant la partie, mais `padSonde` n'y regarde QUE cette combinaison : ni viseur, ni
+ * A, ni B. Le jeu garde tout le reste, et lit la meme manette de son cote.
+ *
+ * `VU`, en revanche, coupe pour de bon : une fois l'univers quitte, notre page vit
+ * toujours (la page mere ne fait que la cacher), et une manette qui continuerait d'y
+ * etre lue lancerait des jeux derriere le carnet.
+ */
+function padDoitTourner() { return VU && pads().length > 0; }
 
 function padDepart() {
   padEtat();
@@ -775,7 +813,15 @@ async function charge() {
 // La page mere redemande la liste en arrivant sur l'univers : une app ajoutee depuis
 // un autre appareil doit etre la, et le cadre n'est charge qu'une fois par session.
 window.addEventListener('message', (e) => {
-  if (e && e.data && e.data.pd === 'jeux-recharge') charge();
+  if (!e || !e.data) return;
+  if (e.data.pd === 'jeux-recharge') return charge();
+  /* L'UNIVERS EST-IL A L'ECRAN ? Notre page ne peut pas le savoir : la page mere se
+     contente de la CACHER, `visibilityState` ne bouge pas et aucun evenement ne part.
+     Sans cette ligne, la manette continuait d'etre lue derriere le carnet. */
+  if (e.data.pd === 'jeux-visible') {
+    VU = !!e.data.on;
+    if (VU) padDepart(); else padStop();
+  }
 });
 
 charge();
