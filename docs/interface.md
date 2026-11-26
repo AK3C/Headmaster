@@ -107,6 +107,38 @@ rejouer la vraie page dans chrome-headless-shell (le harnais de `test/layout.js`
 lire `getComputedStyle(v2).gridTemplateRows`. Il rendait `512px 482px` — deux rangees,
 l'affaire etait close. Aucune lecture du CSS ne l'aurait montre.
 
+## La bande noire a DROITE de l'app agents (26 novembre 2026)
+
+Antoine : « j'ai souvent une bande noire qui apparait et bug sur la partie droite de
+l'ecran, une bande verticale de 20 % de la longueur. Ca clignote, si je clique ca
+disparait/reapparait. »
+
+C'est la **colonne vocal** (`#voice`), et c'est la **quatrieme fois que la meme liste
+oublie un enfant** : `#v2.univ > …{visibility:hidden}` nomme les colonnes a ne plus
+peindre quand un univers est ouvert par-dessus l'app agents, et `#voice` est arrive apres
+elle — comme `.titre` et `.grip` le 18 octobre, `#agentsCol` le 22.
+
+Panneau vocal ouvert, on ouvre le carnet (ou l'atelier) : sa colonne reste peinte.
+Mesure au harnais de `test/layout.js`, fenetre 1280x900 : **523 px de large sur 852 de
+haut, collee a droite, fond `#080b10`** — 340 px, soit un cinquieme de l'ecran, sur
+l'iPad ou la colonne tombe a son minimum. Et comme `#v2.univ` ne peint plus rien autour,
+cette colonne se retrouve **seule en couche de compositing** par-dessus l'app regardee :
+WebKit la lache et la recompose, d'ou le clignotement et l'aller-retour au moindre clic.
+Meme famille que les carres noirs plus haut.
+
+Deux choses a retenir :
+
+- **le controle du banc ecarte ce qui est en `display:none`**, donc une colonne REPLIEE
+  passe sans rien prouver. Il parcourt bien les enfants de `#v2` au lieu de les nommer
+  (la lecon du 22 octobre), mais il les regardait tous fermes. Il **ouvre desormais tout
+  ce qui peut l'etre** — vocal et navigateur — avant de poser un univers par-dessus ;
+- **ce bloc de controle ne tourne plus** : une exception plus haut dans
+  `layout-checks.html` (controle 47, « la pastille du carnet ouvre les espaces » — le
+  bandeau des espaces a ete retire, `getBoundingClientRect` sur `null`) coupe le `try`
+  global avant lui. Meme pourrissement que la section 74 de `test/ui.js`, et meme
+  consequence : tout ce qui suit cesse d'etre verifie sans qu'une ligne le dise. A
+  traiter — tant que ce n'est pas fait, ce contrat se verifie a la main.
+
 ## La liste des agents qui ne se laisse pas defiler (25 octobre 2026)
 
 Antoine : « je ne peux pas descendre ou monter dans la liste des agents, ca me ramene a
