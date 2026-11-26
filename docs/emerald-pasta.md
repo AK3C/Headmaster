@@ -117,6 +117,19 @@ node bin/pasta-traduit.js etat     # ou on en est, sans rien lancer
   la fenetre immediatement, la reprise ne coutant que le lot en vol ;
 - une phrase **absente de la reponse** repart dans la file (trois essais), puis finit
   nommement dans `traduction-echecs.jsonl` : on sait toujours ce qui manque ;
+- **UN LOT QUI ECHOUE EN `Reached max turns (1)` EST UN LOT TROP GROS** (26 novembre
+  2026). Les phrases sont tombees a 9 492/9 567 : 3 lots sur 306, 75 phrases, tous avec
+  ce message. Ce ne sont ni le quota ni le modele — c'est la **reponse** qui ne tient pas
+  dans un seul tour quand le lot tombe sur des dialogues longs. Les 75 memes phrases sont
+  passees du premier coup en **`PASTA_LOT=10`**, en deux minutes et sans un echec. Donc :
+  on ne corrige pas un residu de fin de passe en relancant a l'identique, on **reduit le
+  lot** ;
+- **UN RESIDU, MEME DE 0,8 %, BLOQUE L'ENCHAINEMENT.** `PASTA_PUIS=mots` est conditionne
+  a `etat.fini`, et `fini` ne vaut `true` que si `restants` vaut zero. Ces 75 phrases ont
+  donc coute **la passe des mots entiere** : le service s'est termine en annoncant
+  « fini : 9492/9567 » dans son journal — un mot qui ne veut pas dire le champ du meme nom
+  —, personne n'a lance les mots, et la nuit est passee. Verifier `restants` dans
+  `traduction-etat.json`, pas la derniere ligne du log ;
 - **il tourne comme un SERVICE, pas comme un process de fond.** `setsid nohup … &` ne
   suffit pas ici : le process avait beau avoir sa propre session (`pgid` = `sid` = son
   pid, verifie), il est mort **deux fois** avec le shell de l'agent qui l'avait lance —
