@@ -843,8 +843,16 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   (`music://` dans le champ d'une tuile, donc sans aucun detour par Raccourcis) :
   Musique s'ouvre, aucune pastille — ce n'est donc ni le saut par Raccourcis, ni le
   `name` du manifeste. Une fois le jeu lance, **rien de nous n'est a l'ecran** : il n'y
-  a aucun endroit ou poser un bouton retour, et on revient par le geste systeme ou par
-  un raccourci pose dans le Centre de controle.
+  a aucun endroit ou poser un bouton retour.
+  **ET RACCOURCIS NE SAIT PAS NOUS OUVRIR NON PLUS** (meme jour, la piste suivante et
+  elle est fermee) : une app web d'ecran d'accueil **ne figure pas** dans la liste de
+  l'action « Ouvrir l'app ». Aucun raccourci ne peut donc ramener ici, ni depuis le
+  Centre de controle, ni d'ailleurs — et « Ouvrir URL » ne vaut rien pour ca : iOS ne
+  capture pas les liens pour les apps web, l'adresse s'ouvrirait dans Safari, pas dans
+  l'app installee. Le retour est le **geste systeme**, et il n'y a rien d'autre :
+  glisser depuis le bas, ou quatre doigts vers la droite pour l'app precedente. Ne pas
+  rouvrir ce chantier : les trois portes (pastille, raccourci, lien) ont ete essayees
+  et mesurees le meme jour.
   **C'EST LA PAGE MERE QUI POSE L'ADRESSE, PAS LE CADRE** (`jeuxMessage`, sur
   `jeux-lance`). Un `shortcuts://` ouvre une demande systeme, et Safari la refuse selon
   le contexte quand elle vient d'un iframe. Rien n'est risque : une affectation de
