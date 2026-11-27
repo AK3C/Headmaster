@@ -9799,9 +9799,31 @@ async function handle(req, res, url) {
     }
     if (!meilleur) return send(res, 200, { trouve: null, essayes: bouts.length });
     const e = meilleur.e;
+    /* ON NE REND QUE LA BOITE A L'ECRAN, PAS TOUT LE DISCOURS. Une entree du corpus porte
+     * souvent plusieurs boites (celle de Birch en a quatre), separees par une ligne vide —
+     * c'est le saut de page du jeu. Le tampon de la RAM, lui, ne contient QUE la boite
+     * affichee : on retrouve donc laquelle, et on prend le morceau de traduction qui lui
+     * correspond.
+     *
+     * Les deux decoupages doivent avoir le MEME nombre de parties, sinon on ne sait pas
+     * les apparier — la traduction a pu fusionner deux pages. Dans le doute, on rend le
+     * texte entier : afficher trop vaut mieux qu'afficher a cote. */
+    const boites = (t) => String(t || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+    const bi = boites(e.it);
+    const bf = boites(e.fr);
+    let it = e.it, fr = e.fr, partie = null;
+    if (bi.length > 1) {
+      const nuLu = pastaNu(meilleur.lu);
+      const k = bi.findIndex((x) => pastaNu(x).includes(nuLu) || nuLu.includes(pastaNu(x)));
+      if (k >= 0) {
+        it = bi[k];
+        fr = bf.length === bi.length ? bf[k] : e.fr;
+        partie = (k + 1) + '/' + bi.length;
+      }
+    }
     return send(res, 200, {
       trouve: {
-        id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court,
+        id: e.id, adr: e.adr, it, fr, court: !!e.court, partie,
         lu: meilleur.lu, lettres: meilleur.score,
       },
       essayes: bouts.length,

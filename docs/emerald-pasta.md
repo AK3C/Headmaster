@@ -557,6 +557,14 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   **fenetres de douze lettres prises tous les huit caracteres** : n'importe quel fragment
   d'au moins vingt lettres en contient forcement une. 115 000 clefs pour 9 567 phrases, et
   la reconnaissance reste une simple recherche ;
+- **ET LE TAMPON DE LA RAM NE PORTE QUE LA BOITE AFFICHEE** — verifie sur l'ecran
+  d'Antoine le 27 novembre 2026 : a l'offset 6 158 830, on lit exactement « Ma per tutti
+  sono il PROF. POKéMON. », puis « mani\nli consideriamo amici fedeli » a la boite
+  suivante. Comme une entree du corpus porte tout un discours, on **retrouve la boite**
+  (decoupage sur la ligne vide, qui est le saut de page du jeu) et on rend **elle seule**,
+  avec le morceau de traduction qui lui correspond. Les deux decoupages doivent avoir le
+  meme nombre de parties, sinon on rend le texte entier : afficher trop vaut mieux
+  qu'afficher a cote ;
 - **on retient ou l'on a lu** (`BLOC`) : le tampon d'une boite ne change pas d'adresse d'un
   dialogue a l'autre, donc la pression suivante est immediate.
 
@@ -707,10 +715,11 @@ ou tard.
 3. ~~**la cartouche nue** : carte dans le rayon, coeur `gba`, la ROM servie depuis son
    dossier, les sauvegardes a leur place~~ — **fait** le 26 novembre 2026 (voir plus
    haut) ;
-4. **le lien avec le jeu** : balayage du heap, pointeur du text printer, « phrase
-   courante » — **ecrit** le 26 novembre 2026, reste a le regler sur une vraie partie
-   (le navigateur d'essai n'execute pas `requestAnimationFrame`, donc le coeur n'emule
-   pas : ca se met au point sur l'ecran d'Antoine) ;
+4. ~~**le lien avec le jeu** : la phrase affichee, lue dans la memoire du coeur~~ —
+   **fait** le 27 novembre 2026, et pas du tout comme prevu : ce n'est pas le pointeur du
+   text printer qu'on lit, c'est **le texte lui-meme** dans le tampon de la boite (voir
+   plus haut). Verifie sur l'ecran d'Antoine, sur le discours d'ouverture du professeur
+   Birch ;
 5. ~~**l'ecran APPRENTISSAGE** : phrase, voix, bouton francais, mots tapables, les trois
    etats de largeur~~ — **fait** le 26 novembre 2026 ;
 6. **la bibliotheque et les flashcards** : la bibliotheque prend les mots (APPRENDRE,

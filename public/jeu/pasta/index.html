@@ -282,7 +282,8 @@ function montre(p) {
   poseLigne($('#phrase'), SENS === 'fr' ? fr : it, SENS === 'fr' ? 'fr' : 'it');
   poseLigne($('#fr'), SENS === 'fr' ? it : fr, SENS === 'fr' ? 'it' : 'fr');
   $('#source').textContent = p
-    ? (p.court ? 'menu, objet ou lieu · ' : 'dialogue · ') + p.adr
+    ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
+      + (p.partie ? ' · boîte ' + p.partie : '') + ' · ' + p.adr
     : '';
   parle(it);
 }

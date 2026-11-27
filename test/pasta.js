@@ -287,10 +287,14 @@ ok('le bouton enfonce gagne sur la largeur',
     '{"id":1,"adr":"0x8231925","lang":"it","it":"Ciao! Questi POKéMON sono il massimo."}\n'
     + '{"id":2,"adr":"0x8232000","lang":"it","it":"♂ÉêÒêÑêûêÉ:u"}\n'
     + '{"id":3,"adr":"0x8233000","lang":"it","it":"Buongiorno, come stai oggi?"}\n'
+    + '{"id":5,"adr":"0x8235000","lang":"it","it":"Ciao! Scusa se ti ho fatto attendere.'
+      + '\\n\\nIo mi chiamo BIRCH.\\n\\nMa per tutti sono il PROF."}\n'
     + '{"id":4,"adr":"0x8234000","lang":"en","it":"Hello there, trainer!"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'),
     '{"id":1,"fr":"Salut ! Ces POKéMON sont parfaits."}\n'
-    + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n');
+    + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n'
+    + '{"id":5,"fr":"Salut ! Désolé de t\'avoir fait attendre.'
+      + '\\n\\nMoi, je m\'appelle NOA.\\n\\nMais pour tous je suis le PROF."}\n');
   /* LES CHAINES COURTES SONT DANS LE MEME INDEX, et celle-ci est traduite ET lisible :
    * c'est exactement le piege. Elle doit se resoudre par son adresse (une boite de menu
    * s'affiche en jouant) et ne JAMAIS sortir au tirage au hasard — « MAISON de LINO »
@@ -411,8 +415,10 @@ ok('le bouton enfonce gagne sur la largeur',
    * « ♂ÉêÒêÑêûêÉ:u ». Elle a une adresse, elle peut s'afficher en jouant — mais elle n'a
    * rien a apprendre. Ni une phrase sans traduction (le bouton FRANÇAIS devoilerait du
    * vide), ni un reste de la version americaine. */
+  /* DEUX PHRASES SONT TIRABLES dans le faux corpus (1 et 5) : les trois autres sont du
+   * charabia, une phrase sans traduction, et un reste de la version americaine. */
   ok('le tirage ne rend que du lisible et du traduit', tirages.join(','),
-    tirages.length === 5 && tirages.every((x) => x === 1));
+    tirages.length === 5 && tirages.every((x) => x === 1 || x === 5));
 
   const parId = await demande('/api/pasta/phrase?id=3');
   let p3 = {};
@@ -450,7 +456,7 @@ ok('le bouton enfonce gagne sur la largeur',
   try { e = JSON.parse(etat.corps); } catch {}
   ok('l etat compte les lignes des deux corpus',
     `${e.phrasesFr}/${e.phrases} phrases, ${e.motsFr}/${e.mots} mots`,
-    e.rom === true && e.phrases === 4 && e.phrasesFr === 3 && e.mots === 3 && e.motsFr === 1);
+    e.rom === true && e.phrases === 5 && e.phrasesFr === 4 && e.mots === 3 && e.motsFr === 1);
 
   /* LES ADRESSES EN BINAIRE : c'est la moitie serveur du balayage. Quatre octets par
    * adresse, triees — la page les cherche par dichotomie, des centaines de milliers de
@@ -468,7 +474,7 @@ ok('le bouton enfonce gagne sur la largeur',
      * entrer dans l'index, donc son adresse ne doit pas en sortir. */
     /* TROIS ET NON CINQ : sur les cinq entrees italiennes du faux corpus, le charabia
      * (« ♂ÉêÒê… ») et la courte « vô » n'ont rien d'affichable et sortent de l'index. */
-    bin.code === 200 && u32.length === 6 && triees
+    bin.code === 200 && u32.length === 8 && triees
       && u32[0] === 0x8231925 && longueurs.every((l) => l >= 2));
 
   /* UNE ADRESSE AU MILIEU D'UNE PHRASE SE RESOUT, cote serveur aussi : c'est la demande
@@ -602,6 +608,23 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('un fragment du MILIEU d une phrase est reconnu',
     rm.trouve ? rm.trouve.id + ' (' + rm.trouve.lettres + ' lettres)' : 'rien',
     recMilieu.code === 200 && rm.trouve && rm.trouve.id === 1);
+
+  /* ET ON NE REND QUE LA BOITE A L'ECRAN. Une entree du corpus porte souvent plusieurs
+   * boites, separees par une ligne vide — le saut de page du jeu. Le tampon de la RAM ne
+   * contient que celle qui est affichee ; rendre tout le discours, c'est afficher trois
+   * boites d'avance (« il faudrait que seule la phrase a l'ecran s'affiche », Antoine,
+   * 27 novembre 2026). */
+  const recBoite = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['Ma per tutti sono il PROF.'] }),
+  });
+  let rb = {};
+  try { rb = JSON.parse(recBoite.corps); } catch {}
+  ok('seule la boite affichee est rendue, avec SA traduction',
+    (rb.trouve ? rb.trouve.partie + ' · ' + rb.trouve.it + ' → ' + rb.trouve.fr : 'rien'),
+    recBoite.code === 200 && rb.trouve && rb.trouve.partie === '3/3'
+      && rb.trouve.it === 'Ma per tutti sono il PROF.'
+      && rb.trouve.fr === 'Mais pour tous je suis le PROF.');
 
   const recCharabia = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },
