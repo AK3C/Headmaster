@@ -10871,6 +10871,9 @@ function ouvrirJeux() {
 function fermerJeux() {
   const d = JEUX_DEPUIS;
   JEUX_DEPUIS = '';
+  // ON SORT PEUT-ETRE PAR LA COMBINAISON, ET ELLE EST ENCORE SOUS LE POUCE : on la
+  // marque comme deja vue, sinon la veille y lit un front et rouvre aussitot.
+  PAD_SORTIE_PREC = true;
   showJeux(false);
   try {
     // `showNotes` et non `toggleNotes` : la porte publique est faite pour les AUTRES
@@ -10913,7 +10916,76 @@ function jeuxManette() {
   ouvrirJeux();
   return true;
 }
-window.addEventListener('gamepadconnected', () => { jeuxManette(); });
+/* ---------------------------------------------------------------------------------
+ * ... ET MOINS + PLUS LA RAMENENT (27 novembre 2026).
+ *
+ * Antoine : « quand je pars de l'app gaming avec + et -, je n'arrive plus a y
+ * retourner en utilisant les boutons de la manette ». La cause tient en un mot :
+ * `gamepadconnected` ne part qu'UNE FOIS, a la premiere pression apres le branchement.
+ * Sorti du lanceur, la manette est toujours branchee — plus aucun evenement, donc plus
+ * aucune porte. Il n'y en a pas d'autre : l'API des manettes se LIT, elle ne previent
+ * de rien.
+ *
+ * On guette donc, et la combinaison qui ramene est CELLE QUI FAIT SORTIR. Un seul
+ * geste a retenir, et surtout : n'importe quel bouton ramenerait le lanceur par-dessus
+ * ce qu'on regarde des qu'une manette traine branchee — ce qui revient a ne plus
+ * pouvoir en sortir.
+ *
+ * Trois choses a ne pas defaire.
+ *
+ * ON GUETTE A 120 ms, PAS A CHAQUE IMAGE. Un `rAF` permanent dans la page mere garde
+ * l'ecran et le processeur reveilles pour rien ; une combinaison de deux boutons tenue
+ * par un pouce dure dix fois ca. Et la veille ne tourne QUE si une manette est
+ * branchee — c'est a ca que servent les deux evenements qui existent.
+ *
+ * LE VERROU EST POSE EN SORTANT (`PAD_SORTIE_PREC = true` dans `fermerJeux`). Sans
+ * lui : le cadre du lanceur voit la combinaison a son premier `rAF` (16 ms) et ferme ;
+ * notre veille, elle, la decouvre a son tic suivant — le doigt est encore dessus,
+ * Gaming n'est plus a l'ecran, elle croit a un front et le rouvre aussitot. On fait
+ * donc comme si on l'avait deja vue : plus de front tant qu'elle n'a pas ete relachee.
+ *
+ * ET LA FONCTION EST PURE A SON ENTREE (`padVeilleTic(liste)`) : un faux DOM n'a pas de
+ * `navigator.getGamepads`, et c'est pourtant la seule logique qui vaille d'etre
+ * verifiee ici.
+ * ------------------------------------------------------------------------------- */
+const PAD_MOINS = 8, PAD_PLUS = 9;   // la disposition standard : « moins » et « plus »
+var PAD_VEILLE = 0;                  // le minuteur qui guette, quand une manette est la
+var PAD_SORTIE_PREC = false;         // la combinaison etait-elle deja pressee au tic d'avant ?
+
+function padManettes() {
+  try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); }
+  catch (e) { return []; }
+}
+
+/** La combinaison est-elle pressee ? Pure, et c'est tout ce qu'il y a a savoir. */
+function padSortiePressee(liste) {
+  const p = liste && liste[0];
+  if (!p || !p.buttons) return false;
+  const on = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  return on(PAD_MOINS) && on(PAD_PLUS);
+}
+
+/** Un tic de veille. Rend ce qu'il a fait, pour la meme raison que `jeuxManette`. */
+function padVeilleTic(liste) {
+  const on = padSortiePressee(liste || padManettes());
+  const front = on && !PAD_SORTIE_PREC;
+  PAD_SORTIE_PREC = on;
+  return front ? jeuxManette() : false;
+}
+
+function padVeilleDepart() {
+  if (PAD_VEILLE || !padManettes().length) return;
+  PAD_VEILLE = setInterval(() => padVeilleTic(), 120);
+}
+function padVeilleStop() {
+  if (PAD_VEILLE) clearInterval(PAD_VEILLE);
+  PAD_VEILLE = 0;
+}
+
+window.addEventListener('gamepadconnected', () => { jeuxManette(); padVeilleDepart(); });
+window.addEventListener('gamepaddisconnected', () => {
+  if (!padManettes().length) padVeilleStop();
+});
 
 // Expose pour l'arc de bascule (`apps.js`) : choisir « Gaming » dans la roulette ouvre
 // cette fenetre, depuis n'importe quel univers — y compris depuis un autre cadre.

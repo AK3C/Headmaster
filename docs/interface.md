@@ -922,6 +922,28 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Consequence sur la regle d'au-dessus, et il faut la tenir : **la sonde tourne pendant
   la partie**, sinon plus personne n'entendrait la combinaison — mais `padSonde` n'y
   regarde QUE cette paire, ni viseur, ni A, ni B. Le jeu garde tout le reste.
+  **ET LA MEME COMBINAISON RAMENE** (27 novembre). Antoine : « quand je pars de l'app
+  gaming avec + et -, je n'arrive plus a y retourner en utilisant les boutons de la
+  manette ». `gamepadconnected` ne part qu'UNE FOIS, a la premiere pression apres le
+  branchement : sorti du lanceur, la manette est toujours branchee, donc plus aucun
+  evenement et plus aucune porte — l'API des manettes se LIT, elle ne previent de rien.
+  La page mere guette donc (`padVeilleTic`, un tic a **120 ms** et seulement si une
+  manette est branchee : un `rAF` permanent y garderait l'ecran reveille pour rien, et
+  une combinaison tenue par un pouce dure dix fois ca). Et c'est bien **la combinaison
+  de sortie** qui ramene, pas « n'importe quel bouton » : celui-la reposerait le lanceur
+  par-dessus ce qu'on regarde des qu'une manette traine branchee, c'est-a-dire qu'on ne
+  pourrait plus en sortir.
+  **Le va-et-vient tient a deux amorces, et sans elles il boucle.** (1) En sortant,
+  `fermerJeux` marque la combinaison comme **deja vue** (`PAD_SORTIE_PREC = true`) :
+  le cadre la lit a son premier `rAF` (16 ms) et ferme, la veille la decouvrirait a son
+  tic suivant — pouce toujours dessus, Gaming plus a l'ecran — et la prendrait pour un
+  nouvel appui. (2) En revenant, `padDepart` **amorce `PAD_PREC` sur l'etat courant** de
+  la manette (`padEtatDe`) au lieu d'un etat vide : on arrive precisement parce qu'on
+  presse moins + plus, et partir de zero revenait a ressortir dans la foulee.
+  Mesure de bout en bout dans un vrai navigateur, manette simulee partagee par les deux
+  documents : la combinaison ferme Gaming et rend le carnet ; le MEME appui ne rouvre
+  rien ; relache puis represse, il ramene ; et le cadre revient avec `PAD_PREC.sortie`
+  deja vrai. Controles 86a-86i de `test/ui.js`.
   **ET `VU` COUPE POUR DE BON.** Une fois l'univers quitte, la page du lanceur vit
   toujours : la page mere ne fait que la CACHER, son `visibilityState` ne bouge pas et
   aucun evenement ne part. Une manette continuait donc d'y etre lue derriere le carnet —

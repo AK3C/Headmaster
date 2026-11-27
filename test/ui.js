@@ -3429,3 +3429,52 @@ setTimeout(() => {
   console.log('85e. ... jamais negative, et toujours entiere :',
     ctx.localStorage.getItem('pd_others_scroll') === '0' ? 'OK' : 'KO');
 }, 10700);
+
+/* ====================================================================== 86 ===
+ * MOINS + PLUS RAMENENT AU LANCEUR (27 novembre 2026).
+ *
+ * Antoine : « quand je pars de l'app gaming avec + et -, je n'arrive plus a y
+ * retourner en utilisant les boutons de la manette ». `gamepadconnected` ne part
+ * qu'UNE FOIS, a la premiere pression apres le branchement : sorti du lanceur, la
+ * manette est toujours branchee, donc plus aucun evenement et plus aucune porte.
+ * L'API des manettes se LIT, elle ne previent de rien — on guette.
+ *
+ * Ce qui se verifie ici : le FRONT (une combinaison tenue n'ouvre pas dix fois), et le
+ * verrou pose en sortant — sans lui, le lanceur se refermait et se rouvrait dans la
+ * meme pression, le cadre lisant la combinaison a son premier `rAF` et la veille a son
+ * tic suivant.
+ * ========================================================================== */
+setTimeout(() => {
+  const pad = (...presses) => [{ buttons: Array.from({ length: 17 },
+    (_, i) => ({ pressed: presses.includes(i) })), axes: [0, 0] }];
+
+  console.log('86a. moins seul ne ferme ni n ouvre rien :',
+    ctx.padSortiePressee(pad(8)) === false ? 'OK' : 'KO');
+  console.log('86b. ... plus seul non plus :',
+    ctx.padSortiePressee(pad(9)) === false ? 'OK' : 'KO');
+  console.log('86c. ... les deux ensemble, oui :',
+    ctx.padSortiePressee(pad(8, 9)) === true ? 'OK' : 'KO');
+  console.log('86d. une manette absente ne presse rien :',
+    ctx.padSortiePressee([]) === false ? 'OK' : 'KO');
+
+  ctx.showJeux(false);
+  ctx.PAD_SORTIE_PREC = false;
+  const ouvre = ctx.padVeilleTic(pad(8, 9));
+  console.log('86e. la combinaison ramene au lanceur :',
+    'rendu=' + ouvre + ' ouvert=' + ctx.JEUX_ON,
+    ouvre === true && ctx.JEUX_ON === true ? 'OK' : 'KO');
+  console.log('86f. ... tenue, elle ne le rouvre pas en boucle :',
+    ctx.padVeilleTic(pad(8, 9)) === false ? 'OK' : 'KO');
+
+  // LE VERROU DE SORTIE : on quitte par la combinaison, le pouce est encore dessus.
+  ctx.fermerJeux();
+  console.log('86g. en sortant, la combinaison est marquee comme deja vue :',
+    'verrou=' + ctx.PAD_SORTIE_PREC, ctx.PAD_SORTIE_PREC === true ? 'OK' : 'KO');
+  console.log('86h. ... donc le meme appui ne rouvre pas ce qu il vient de fermer :',
+    'rendu=' + ctx.padVeilleTic(pad(8, 9)) + ' ouvert=' + ctx.JEUX_ON,
+    ctx.JEUX_ON === false ? 'OK' : 'KO');
+  console.log('86i. relachee puis repressee, elle ramene :',
+    (ctx.padVeilleTic(pad()), ctx.padVeilleTic(pad(8, 9))) === true
+      && ctx.JEUX_ON === true ? 'OK' : 'KO');
+  ctx.showJeux(false);
+}, 10900);

@@ -629,17 +629,22 @@ function padEtat() {
     : 'aucune manette';
 }
 
-function padSonde() {
-  const l = pads();
-  if (!l.length) { PAD_BOUCLE = 0; padEtat(); return; }
-  const p = l[0];
+/** L'etat d'une manette, lu une fois. Extrait de la sonde pour pouvoir AMORCER
+ *  `PAD_PREC` en arrivant : ce qui est deja tenu n'est pas un nouvel appui. */
+function padEtatDe(p) {
   const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
   const ax = (i) => (typeof p.axes[i] === 'number' ? p.axes[i] : 0);
-  const etat = {
+  return {
     g: b(14) || ax(0) < -PAD_SEUIL, d: b(15) || ax(0) > PAD_SEUIL,
     h: b(12) || ax(1) < -PAD_SEUIL, bas: b(13) || ax(1) > PAD_SEUIL,
     a: b(0), b: b(1), sortie: b(PAD_MOINS) && b(PAD_PLUS),
   };
+}
+
+function padSonde() {
+  const l = pads();
+  if (!l.length) { PAD_BOUCLE = 0; padEtat(); return; }
+  const etat = padEtatDe(l[0]);
   const front = (k) => etat[k] && !PAD_PREC[k];
   /* MOINS + PLUS FERMENT, QUOI QU'ON REGARDE : le jeu s'il y en a un, l'univers sinon —
      c'est `ferme()` qui descend les couches, la combinaison n'a pas a savoir ou l'on
@@ -697,7 +702,14 @@ function padDoitTourner() { return VU && pads().length > 0; }
 
 function padDepart() {
   padEtat();
-  if (!PAD_BOUCLE && padDoitTourner()) PAD_BOUCLE = requestAnimationFrame(padSonde);
+  if (PAD_BOUCLE || !padDoitTourner()) return;
+  /* ON AMORCE SUR L'ETAT COURANT. C'est la moitie du va-et-vient : on revient ici
+     parce qu'on vient de presser moins + plus, et le pouce y est encore. Partir d'un
+     etat VIDE, c'est lire cette pression comme un nouvel appui et ressortir dans la
+     foulee — un aller-retour sans fin entre le lanceur et l'app d'avant. */
+  const l = pads();
+  if (l.length) PAD_PREC = padEtatDe(l[0]);
+  PAD_BOUCLE = requestAnimationFrame(padSonde);
 }
 
 /** La manette passe au jeu : on cesse de la lire. `cancelAnimationFrame` et le drapeau
