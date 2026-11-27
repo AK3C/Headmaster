@@ -3234,6 +3234,11 @@ document.addEventListener('keydown', (e) => {
   // texte), les modales aussi : hors du champ seulement.
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (document.querySelector('dialog[open]')) return;
+  /* GAMING COUVRE L'ECRAN : LES TOUCHES SONT A LUI. Le focus part normalement dans son
+     cadre (`jeuxClavier`), mais il suffit d'avoir tape ailleurs une fois pour que les
+     fleches reviennent ici — et elles y deplacent la selection d'agents que PERSONNE ne
+     voit, sous un plein ecran. Rien a nous tant qu'il est la. */
+  if (typeof JEUX_ON !== 'undefined' && JEUX_ON) return;
   /**
    * `ALT+TAB` APPELLE LES ESPACES, PARTOUT ET EN TOUTES CIRCONSTANCES.
    *
@@ -10813,6 +10818,12 @@ function showJeux(on) {
   if (!box) return;
   if (on && !JEUX_CHARGE) {
     const f = $('#jeuxFrame');
+    // LE CLAVIER DOIT SUIVRE L'ECRAN. Les fleches du lanceur vivent dans SA page : tant
+    // que le focus reste ici, elles sont lues par l'app des agents — qui est dessous,
+    // invisible — et ne deplacent rien. Meme chemin que la console (`arcClavier`) et
+    // que PolyTrack (`polyFocus`) : on pose le focus a l'ouverture ET au `onload`,
+    // parce qu'au premier passage la page n'existe pas encore quand on le demande.
+    if (f) f.onload = () => jeuxClavier(true);
     // `?v=` comme les autres cadres : l'app est servie sans cache, mais un iframe garde
     // volontiers sa page en memoire — et ses `fetch` appelleraient alors des routes
     // qui n'existent plus.
@@ -10841,6 +10852,7 @@ function showJeux(on) {
     if (HOME_ON) showHome(false);
     cadreReveille('jeux');       // son cadre remis en page ; il n'a pas de place a poser
   }
+  jeuxClavier(!!on);
   // VRAIMENT PLEIN ECRAN : la bande noire du haut s'efface le temps qu'il soit la.
   try { document.body.classList.toggle('jeuxplein', !!on); } catch (e) {}
   // ET LA PAGE DOIT SAVOIR QU'ELLE N'EST PLUS A L'ECRAN : on ne fait que la cacher,
@@ -10850,6 +10862,23 @@ function showJeux(on) {
   appDevant();
   majUniv();
   renderWs();
+}
+
+/**
+ * LE CLAVIER AU CADRE, OU A L'APP. Declaree (et non trois lignes dans `showJeux`) pour
+ * la meme raison que `arcClavier` : c'est un etat qu'on pose dans les deux sens, et il
+ * se verifie. Le rendre est aussi important que le prendre — sans le `blur`, les
+ * fleches restaient dans un cadre devenu invisible.
+ */
+function jeuxClavier(on) {
+  const f = $('#jeuxFrame');
+  if (!f) return;
+  if (on) {
+    try { if (f.contentWindow) f.contentWindow.focus(); } catch (e) {}
+    return;
+  }
+  try { f.blur(); } catch (e) {}
+  try { window.focus(); } catch (e) {}
 }
 
 /** Ouvrir le lanceur. Deja charge, on lui redemande sa liste : une app ajoutee depuis

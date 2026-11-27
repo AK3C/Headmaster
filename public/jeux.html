@@ -466,6 +466,9 @@ function quitteJeu() {
     c.onload = null;
     try { c.src = 'about:blank'; } catch (e) {}
     JEU_TUILE = null;
+    // LE CLAVIER REVIENT AU LANCEUR : il etait au cadre du jeu (`c.focus()`), donc les
+    // fleches ne deplacaient plus le viseur une fois le jeu referme.
+    try { window.focus(); } catch (e) {}
     padDepart();               // la manette nous revient
     vise(VISE, false);
   };
