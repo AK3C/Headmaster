@@ -171,6 +171,15 @@ ok('le bouton enfonce gagne sur la largeur',
     });
     p2(20, 0x85e49df); EC.suivreMaj(su, h2, paires2);           // il saute de phrase
     p2(20, 0x8231925); p2(28, 0x12345678); EC.suivreMaj(su, h2, paires2);
+    /* « CA CHANGE » ET « CA CHANGE VERS DU TEXTE » NE SONT PAS LA MEME CHOSE. Un mot qui
+     * s'agite sans jamais viser une phrase est du bruit ; le champ du text printer, lui,
+     * atterrit dans le corpus. On a passe trois essais a confondre les deux. */
+    ok('un mot qui s agite sans viser de texte est compte a part',
+      'tot=' + su.tot[2] + ' chg=' + su.chg[2],
+      su.tot[2] === 1 && su.chg[2] === 0);
+    ok('…et on sait dire qui vise une phrase en ce moment',
+      EC.dansCorpus(su, paires2).join(','),
+      EC.dansCorpus(su, paires2).join(',') === '0,1');
     ok('celui qui saute de phrase en phrase prend la tete',
       [...su.chg].join(',') + ' → ' + EC.classement(su).join(','),
       su.chg[1] === 2 && EC.classement(su)[0] === 1);

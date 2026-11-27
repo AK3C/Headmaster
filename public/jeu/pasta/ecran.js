@@ -259,7 +259,9 @@
     return {
       offs: Uint32Array.from(ens.offs.subarray(0, ens.n)),
       vals: Uint32Array.from(ens.vals.subarray(0, ens.n)),
-      chg: new Uint16Array(ens.n),
+      chg: new Uint16Array(ens.n),      // les sauts qui ATTERRISSENT dans une phrase
+      tot: new Uint16Array(ens.n),      // tous les changements, texte ou pas
+      vu: new Uint8Array(ens.n),        // a-t-il deja vise une phrase connue ?
       n: ens.n,
     };
   }
@@ -272,12 +274,26 @@
     for (let k = 0; k < suivi.n; k++) {
       const v = litMot(heap, suivi.offs[k]);
       if (v === suivi.vals[k]) continue;
-      if (dansPhrase(paires, v) < 0) { suivi.vals[k] = v; suivi.chg[k] = 0; continue; }
       suivi.vals[k] = v;
+      if (suivi.tot && suivi.tot[k] < 65535) suivi.tot[k]++;
+      /* ON COMPTE A PART CE QUI CHANGE ET CE QUI CHANGE **VERS DU TEXTE**. Un mot qui
+       * s'agite sans jamais viser une phrase est du bruit (un compteur, un registre) ; le
+       * champ du text printer, lui, atterrit dans le corpus. Distinguer les deux est ce
+       * qui permet de dire « il est ici mais je le note mal » plutot que « il n'est pas
+       * la » — on a passe trois essais a confondre les deux (27 novembre 2026). */
+      if (dansPhrase(paires, v) < 0) { suivi.chg[k] = 0; continue; }
+      if (suivi.vu) suivi.vu[k] = 1;
       if (suivi.chg[k] < 65535) suivi.chg[k]++;
       bouges++;
     }
     return bouges;
+  }
+
+  /* Combien de candidats visent, EN CE MOMENT, une phrase connue. */
+  function dansCorpus(suivi, paires) {
+    const ix = [];
+    for (let k = 0; k < suivi.n; k++) if (dansPhrase(paires, suivi.vals[k]) >= 0) ix.push(k);
+    return ix;
   }
 
   /* Les candidats du plus changeant au moins changeant. A egalite, le plus petit offset :
@@ -385,7 +401,7 @@
   racine.PastaEcran = {
     SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
-    suivreInit, suivreMaj, classement, meilleur, litMot, decoupe,
+    suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
     echantillonne, tranchesVives, balayeVives,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;

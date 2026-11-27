@@ -390,16 +390,44 @@ async function traduire() {
 
     const ordre = E.classement(SUIVI);
     const bouges = ordre.filter((k) => SUIVI.chg[k] > 0).length;
+    /* CE QUI SE MESURE ICI : « ca change » et « ca change VERS DU TEXTE » ne sont pas la
+     * meme chose, et c'est la difference entre « le pointeur est la, je le note mal » et
+     * « il n'est pas la ». */
+    const dedans = E.dansCorpus(SUIVI, adrs);
+    let agites = 0;
+    for (let k = 0; k < SUIVI.n; k++) if (SUIVI.tot[k]) agites++;
     note('choix', {
-      suivis: SUIVI.n, bouges,
-      tete: ordre.slice(0, 5).map((k) => ({
-        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), chg: SUIVI.chg[k],
+      suivis: SUIVI.n, bouges, agites, dansCorpus: dedans.length,
+      corpus: dedans.slice(0, 5).map((k) => ({
+        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16),
+        chg: SUIVI.chg[k], tot: SUIVI.tot[k],
+      })),
+      tete: ordre.slice(0, 3).map((k) => ({
+        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16),
+        chg: SUIVI.chg[k], tot: SUIVI.tot[k],
       })),
     });
 
     /* AUCUN N'A ENCORE SAUTE D'UNE PHRASE A L'AUTRE : on ne peut pas choisir, et le dire
      * vaut mieux que de tirer au sort — c'est exactement ce qui affichait une phrase
      * fausse. Il suffit de faire defiler UNE boite de plus. */
+    /* UN CANDIDAT QUI VISE DU TEXTE, MEME SANS AVOIR CHANGE, VAUT MIEUX QUE RIEN : c'est
+     * le cas d'une boite deja ecrite quand on ouvre la cartouche. On ne l'essaie que
+     * faute de mieux, et le journal le note comme tel. */
+    if (!bouges && dedans.length) {
+      for (const k of dedans.slice(0, 12)) {
+        const p = await resous(SUIVI.vals[k]);
+        note('essai sans mouvement', {
+          off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), tot: SUIVI.tot[k],
+          rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
+        });
+        if (p && p.it) {
+          OFF = SUIVI.offs[k]; DERNADR = SUIVI.vals[k]; MANQUES = 0;
+          lanceVeille();
+          return montre(p);
+        }
+      }
+    }
     if (!bouges) {
       await sonde();
       $('#source').textContent = 'passe au dialogue suivant et retape '
