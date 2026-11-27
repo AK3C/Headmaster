@@ -354,6 +354,15 @@ const ARCADE = [
      differents — une illustration rognee par `contain` flotterait dans du vide, un
      trace etire par `cover` serait coupe. */
   { id: 'pasta', nom: 'Emerald Pasta', logo: '/logos/pasta.png', art: true, url: '/jeu/pasta/' },
+  /* SEA OF PIRATES (27 novembre 2026) : le deuxieme jeu d'ailleurs a tenir dans un
+     cadre, par le relais `/pirates/` — le serveur va le chercher sur le CDN de
+     CrazyGames, qui ne le sert qu'avec un referer de chez eux, et le ressert sous notre
+     origine (voir `docs/arcade.md`). `?son=1` comme PolyTrack : ici on ouvre un jeu en
+     plein ecran, le pont du son est muet par defaut. On y joue EN INVITE — le compte
+     crazygames ne peut pas suivre, leur SDK attendant la confirmation de leur propre
+     cadre ; la carriere est gardee contre une cle qui vit dans notre `localStorage`.
+     L'icone est celle qu'Antoine a fournie, centree sur son fond noir. */
+  { id: 'pirates', nom: 'Sea of Pirates', logo: '/logos/pirates.png', art: true, url: '/pirates/?son=1' },
 ];
 
 /**

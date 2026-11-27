@@ -16,7 +16,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   decale tout ce qui suit, ce qui ne se voit sur aucun ecran d'ordinateur ; le troisieme
   parce qu'un iframe qui ne charge pas reste noir sans rien dire. Il compare aussi
   l'arbre de `code.html` a celui d'`index.html`, caractere pour caractere), et
-  `node test/arcade.js` (1181 controles — l'univers arcade : la manette au stylet, et un
+  `node test/arcade.js` (1214 controles — l'univers arcade : la manette au stylet, et un
   combat Showdown **rejoue** ligne par ligne sur un faux WebSocket. Il RECOLLE la page
   avant de l'executer — le script de la page, puis les fichiers de `public/jeu/` dans
   l'ordre ou les balises les appellent, puis le script de demarrage : c'est exactement ce
@@ -87,7 +87,7 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   « aucun resultat ») et diffuser les listes d'echecs de deux runs complets.
 
 - **`node test/vm.js`** — le relais `/vm/`, qui fait voir a une page lancee dans
-  l'arcade le `localhost` DE LA VM, et `/api/ports` qui dit QUI ecoute (26 controles,
+  l'arcade le `localhost` DE LA VM, et `/api/ports` qui dit QUI ecoute (30 controles,
   pas de navigateur). Il monte **les
   deux cotes pour de vrai** : une instance d'essai de phone_director (`HOME` deplace,
   le `STATE_DIR` etant code en dur) et un faux serveur de dev — HTTP et websocket —

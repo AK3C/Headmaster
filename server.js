@@ -5422,6 +5422,146 @@ function linkFiche(r, demande) {
 
 // Les mots d'EASy68K que vasm ne connait pas, en macros. Ce prelude est PREPENDE a la
 // source : il decale donc toutes les lignes, d'ou `ASM_DECAL`, retranche de tout ce qui
+/* ──────────────────────────────────────────────────────────────────────────────
+ * YOUTUBE — LA RECHERCHE SE FAIT ICI, LE LECTEUR VIENT DE CHEZ EUX (27 nov. 2026)
+ *
+ * La cartouche `/jeu/tube/` encadre le lecteur de YouTube, et rien d'autre. Trois
+ * choses decident de tout, et aucune ne se voit depuis la page :
+ *
+ *  1. **`youtube.com` NE S'ENCADRE PAS.** L'accueil, `/results` et `/watch` repondent
+ *     `x-frame-options: SAMEORIGIN` : un cadre pose dessus reste BLANC et muet, sans
+ *     une erreur ni un evenement. Seul **`/embed/<id>`** est sans cet en-tete — c'est
+ *     la seule adresse qu'on donne a un iframe, et c'est pour cela que la liste,
+ *     elle, doit etre a NOUS.
+ *  2. **LE NAVIGATEUR NE PEUT PAS CHERCHER** : youtube.com n'autorise aucune origine
+ *     en CORS. La requete part donc du VPS, par cette route.
+ *  3. **ET SANS COOKIE DE CONSENTEMENT, YOUTUBE REPOND UN MUR** : 200, 1,8 Mo de page,
+ *     et ZERO resultat — ce qui se lit comme « rien trouve » alors que la requete n'a
+ *     jamais ete lue. `CONSENT=YES+cb` suffit (mesure : 0 video sans lui, 45 avec, sur
+ *     la meme requete).
+ *
+ * On parle a **InnerTube**, l'API que la page de YouTube s'adresse a elle-meme, et non
+ * a `/results` : la meme donnee en 700 ko de JSON structure au lieu de 1,6 Mo de HTML
+ * ou il faut peigner `ytInitialData` a la regex — et ou le bloc utile commence au
+ * 909e kilo-octet, donc hors de portee de la coupe a 400 ko de `linkGet`. Ni cle, ni
+ * quota. Mais c'est une porte non publique : le jour ou elle change, c'est `ytVideos`
+ * qu'on vient ouvrir, et le symptome sera « plus aucun resultat ».
+ */
+const YT_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+  + '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const YT_CLIENT = { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'fr', gl: 'FR' };
+const YT_CACHE = new Map();
+const YT_TTL = 10 * 60 * 1000;
+
+/**
+ * Un POST a InnerTube. `http.request` et pas `fetch` : meme raison que `linkGet` —
+ * undici a ses propres delais, et ici on veut un delai COURT et maitrise. On lit
+ * jusqu'a 4 Mo : la reponse en fait 700 ko, et la coupe de `linkGet` (400 ko) rendrait
+ * un JSON tronque, donc illisible — un `JSON.parse` qui echoue ne dit pas pourquoi.
+ */
+function ytPost(chemin, corps) {
+  return new Promise((resolve) => {
+    const data = Buffer.from(JSON.stringify(corps), 'utf8');
+    const req = https.request({
+      hostname: 'www.youtube.com', path: chemin, method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': data.length,
+        'user-agent': YT_UA,
+        'accept-encoding': 'gzip, deflate',
+        'accept-language': 'fr-FR,fr;q=0.9',
+        // Le cookie du point 3 : sans lui la requete n'est jamais lue.
+        cookie: 'CONSENT=YES+cb',
+        'x-youtube-client-name': '1',
+        'x-youtube-client-version': YT_CLIENT.clientVersion,
+      },
+      timeout: 12000,
+    }, (res) => {
+      const bouts = [];
+      let taille = 0;
+      res.on('data', (c) => {
+        taille += c.length;
+        if (taille < 4 * 1024 * 1024) bouts.push(c);
+        else res.destroy();
+      });
+      let rendu = false;
+      const fin = () => {
+        if (rendu) return;
+        rendu = true;
+        resolve({
+          status: res.statusCode || 0,
+          body: linkTexte(Buffer.concat(bouts), res.headers['content-encoding']),
+        });
+      };
+      res.on('end', fin);
+      res.on('close', fin);
+      res.on('error', fin);
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ error: 'YouTube ne repond pas' }); });
+    req.on('error', (e) => resolve({ error: String((e && e.message) || e) }));
+    req.end(data);
+  });
+}
+
+/** Le texte d'un noeud InnerTube : tantot `simpleText`, tantot une suite de `runs`. */
+function ytTexte(n) {
+  if (!n || typeof n !== 'object') return '';
+  if (typeof n.simpleText === 'string') return n.simpleText;
+  if (Array.isArray(n.runs)) return n.runs.map((x) => (x && x.text) || '').join('');
+  return '';
+}
+
+/**
+ * Les videos d'une reponse InnerTube, par une marche en profondeur.
+ *
+ * ON NE SUIT PAS UN CHEMIN, ON CHERCHE UNE FORME : les resultats sont enfouis sous six
+ * niveaux de `contents` / `sectionListRenderer` / `itemSectionRenderer`, et la pile
+ * change d'une requete a l'autre — une publicite, un bandeau « les internautes
+ * recherchent aussi » ou une etagere de chaine s'y intercalent. Un chemin ecrit en dur
+ * marche le jour ou on l'ecrit. On ne ramasse que les `videoRenderer` : un short
+ * (`reelItemRenderer`) n'a ni duree ni chaine a afficher.
+ */
+function ytVideos(obj, out) {
+  if (!obj || typeof obj !== 'object' || out.length >= 30) return out;
+  if (Array.isArray(obj)) {
+    for (const v of obj) ytVideos(v, out);
+    return out;
+  }
+  const r = obj.videoRenderer;
+  if (r && typeof r.videoId === 'string') {
+    out.push({
+      id: r.videoId,
+      titre: ytTexte(r.title),
+      chaine: ytTexte(r.ownerText) || ytTexte(r.longBylineText),
+      // Pas de duree = un DIRECT. C'est la seule facon de le savoir ici, et la page
+      // affiche une pastille rouge au lieu d'une case vide.
+      duree: ytTexte(r.lengthText),
+      vues: ytTexte(r.shortViewCountText),
+      quand: ytTexte(r.publishedTimeText),
+    });
+    return out;
+  }
+  for (const k of Object.keys(obj)) ytVideos(obj[k], out);
+  return out;
+}
+
+/** La recherche, avec dix minutes de memoire : on retape la meme requete sans cesse. */
+async function ytCherche(q) {
+  const cle = q.toLowerCase();
+  const hit = YT_CACHE.get(cle);
+  if (hit && Date.now() - hit.at < YT_TTL) return hit.r;
+  const r = await ytPost('/youtubei/v1/search?prettyPrint=false',
+    { context: { client: YT_CLIENT }, query: q });
+  if (r.error) return { videos: [], error: r.error };
+  if (r.status !== 200) return { videos: [], error: 'YouTube a repondu ' + r.status };
+  let data;
+  try { data = JSON.parse(r.body); } catch { return { videos: [], error: 'reponse illisible' }; }
+  const out = { videos: ytVideos(data, []) };
+  YT_CACHE.set(cle, { at: Date.now(), r: out });
+  if (YT_CACHE.size > 40) YT_CACHE.delete(YT_CACHE.keys().next().value);
+  return out;
+}
+
 // remonte au navigateur (carte des lignes ET messages d'erreur). Sans cette
 // soustraction, la fleche du pas-a-pas se poserait quatre lignes trop bas — et on
 // chercherait le bug dans l'emulateur.
@@ -8003,10 +8143,11 @@ function polyRelais(req, res, cible, opt) {
  *  — LE BUNDLE NE SE VERIFIE PAS. Mesure avant d'ecrire une ligne : aucun
  *    `location.hostname`, aucun test d'iframe, aucune `ancestorOrigins`. C'etait le
  *    dernier mur de PolyTrack, celui qui a coute un patch de bundle a la volee ; ici il
- *    n'existe pas, donc **on ne reecrit RIEN** et tout part en flux — 600 ko de JS
- *    qu'on n'a pas a bufferiser pour les relire, et la compression du CDN qui traverse
- *    telle quelle (d'ou `content-encoding` et `content-length` GARDES, au contraire de
- *    `/poly/` : un corps qu'on ne touche pas reste exact) ;
+ *    n'existe pas, donc **le BUNDLE n'est jamais relu** : il part en flux, compression
+ *    du CDN comprise (d'ou `content-encoding` et `content-length` GARDES, au contraire
+ *    de `/poly/` — un corps qu'on ne touche pas reste exact). Seul le DOCUMENT est lu,
+ *    pour y poser le pont du son : 11 ko, et c'est le seul moyen de faire taire un jeu
+ *    qu'on n'a pas ecrit ;
  *  — LE SERVEUR MULTIJOUEUR N'EST PAS RELAYE. `wss://crazy-pirates-eu.fly.dev` accepte
  *    n'importe quelle `Origin` (verifie : poignee de main 101 depuis une origine
  *    quelconque) et son `/health` repond `access-control-allow-origin: *`. Il suffit de
@@ -8098,6 +8239,51 @@ function sopBuildOk(v) { return /^[0-9]{1,6}$/.test(String(v || '')); }
  * faire chez un tiers, et un `set-cookie` du CDN pose sur notre origine serait un cookie
  * de plus sur l'app qui porte `/api/shell`.
  */
+/**
+ * LE PONT DU SON, pose dans le HTML (11 ko : c'est la SEULE chose qu'on reecrive ici,
+ * le bundle n'est jamais touche).
+ *
+ * Il faut pouvoir couper le son d'un jeu qu'on n'a pas ecrit : il n'y a pas de volume
+ * de page, pas d'`<iframe muted>`, et le `display:none` du pli arrete le RENDU mais pas
+ * le son — console repliee, la musique continuait dans l'app (paye sur PolyTrack le
+ * 22 novembre 2026). Ce qui rend la chose possible, c'est que ce relais sert le jeu
+ * sous NOTRE origine : on peut appeler une fonction dans sa page.
+ *
+ * C'est la partie SON de `POLY_PONT`, recopiee et non partagee — exprès. Le banc de
+ * `test/vm.js` lit chaque pont par une expression qu'il `eval`, et un bout commun
+ * extrait en constante rendrait les deux illisibles pour lui. Quinze lignes contre un
+ * banc aveugle : la copie gagne.
+ *
+ * `son=1` dans l'adresse, et rien d'autre, allume le son : le pont est MUET par defaut
+ * — cette page s'ouvre aussi par des chemins que la console ne connait pas.
+ */
+const SOP_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.search);'
+  + 'window.__pdCtxs=C;'
+  + 'var A=window.AudioContext||window.webkitAudioContext;'
+  + 'if(A&&window.Reflect&&Reflect.construct){var W=function(){'
+  + 'var c=Reflect.construct(A,arguments);C.push(c);'
+  + 'var r=c.resume?c.resume.bind(c):null;'
+  + 'if(r)c.resume=function(){return m?Promise.resolve():r();};'
+  + 'if(m){try{c.suspend();}catch(e){}}return c;};'
+  + 'W.prototype=A.prototype;window.AudioContext=W;window.webkitAudioContext=W;}'
+  + 'function P(){var on=!m&&!document.hidden;'
+  + 'for(var i=0;i<C.length;i++){try{on?C[i].resume():C[i].suspend();}catch(e){}}'
+  + 'var v=document.querySelectorAll("audio,video");'
+  + 'for(var j=0;j<v.length;j++){try{v[j].muted=!on;}catch(e){}}return C.length;}'
+  + 'window.__pdSon=function(on){m=!on;return P();};'
+  + 'document.addEventListener("visibilitychange",P);})()';
+
+/** Le pont part EN TETE DE `<head>`, donc avant le module du jeu : un contexte audio
+ *  cree avant lui echapperait a l'enveloppe, et ce serait le seul qui joue. */
+function sopInjecte(html) {
+  const s = String(html);
+  if (s.includes('__pdSon')) return s;
+  const balise = '<script>' + SOP_PONT + ';</script>';
+  const tete = /<head[^>]*>/i.exec(s);
+  if (tete) return s.slice(0, tete.index + tete[0].length) + balise + s.slice(tete.index + tete[0].length);
+  return balise + s;
+}
+
 function sopRelais(req, res, cible) {
   const tetes = {};
   for (const [k, v] of Object.entries(req.headers)) {
@@ -8109,6 +8295,11 @@ function sopRelais(req, res, cible) {
   tetes.host = SOP_HOTE;
   // L'EN-TETE QUI FAIT TOUT : sans lui le CDN rend 403 sur le document.
   tetes.referer = SOP_REFERER;
+  // LE DOCUMENT SE RECONNAIT A SON CHEMIN, et il faut le savoir AVANT de demander :
+  // c'est le seul qu'on relise (pour y poser le pont du son), donc le seul qui doive
+  // arriver en clair. Le reste garde la compression du CDN et traverse verbatim.
+  const doc = /\.html?$/i.test(cible.pathname);
+  if (doc) tetes['accept-encoding'] = 'identity';
   const amont = https.request(cible, { method: req.method, headers: tetes, timeout: 30000 }, (r) => {
     const sortantes = {};
     for (const [k, v] of Object.entries(r.headers)) {
@@ -8131,9 +8322,20 @@ function sopRelais(req, res, cible) {
       res.writeHead(code, sortantes);
       return res.end();
     }
-    if (/text\/html/i.test(String(r.headers['content-type'] || ''))) {
+    if (doc || /text\/html/i.test(String(r.headers['content-type'] || ''))) {
       sortantes['content-security-policy'] = SOP_CSP;
       sortantes['cache-control'] = 'no-store';
+      // On REECRIT ce corps : sa longueur et son encodage d'origine ne valent plus rien.
+      delete sortantes['content-length'];
+      delete sortantes['content-encoding'];
+      const bouts = [];
+      r.on('data', (ch) => bouts.push(ch));
+      r.on('end', () => {
+        const brut = Buffer.concat(bouts).toString('utf8');
+        send(res, code, sopInjecte(brut), { ...sortantes, 'content-type': 'text/html; charset=utf-8' });
+      });
+      r.on('error', () => { try { res.end(); } catch {} });
+      return;
     }
     res.writeHead(code, sortantes);
     r.pipe(res);
@@ -9285,6 +9487,16 @@ async function handle(req, res, url) {
 
   // La fiche d'un lien : titre, image, resume, et surtout si le site accepte le cadre.
   // C'est ce qui nourrit la colonne navigateur — voir `openWeb` dans l'interface.
+  /* LA RECHERCHE DE LA CARTOUCHE YOUTUBE (`/jeu/tube/`, voir `ytCherche`). Elle est
+   * ici et non dans la page pour deux raisons sans appel : youtube.com n'autorise
+   * aucune origine en CORS, et la requete a besoin d'un cookie de consentement que le
+   * navigateur d'Antoine ne posera jamais pour un domaine qu'il ne visite pas. */
+  if (req.method === 'GET' && p === '/api/yt/search') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 120);
+    if (!q) return send(res, 200, { videos: [] });
+    return send(res, 200, await ytCherche(q));
+  }
+
   if (req.method === 'GET' && p === '/api/link') {
     const target = url.searchParams.get('url') || '';
     const hit = LINK_CACHE.get(target);

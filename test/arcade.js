@@ -318,9 +318,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 9);   // 2 cartouches + Final + Crawler + Echecs
+    el('rliste').children.length === 10);  // 2 cartouches + Final + Crawler + Echecs
                                            // + Emerald Pasta + PokeSurvivor + PolyTrack
-                                           // + Local ports
+                                           // + Sea of Pirates + Local ports
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -416,6 +416,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * dans sa page (`__pdSon`, pose par le pont de `polyInjecte`). Ce controle garde les
    * deux moments ou cela se decide — le pli, et le bouton son de la fenetre — et
    * surtout le fait que DEPLIER NE RALLUME PAS un son qu'on avait coupe. */
+  const dits2 = [];
   {
     const dits = [];
     el('polyCadre').contentWindow = { __pdSon: (v) => dits.push(!!v) };
@@ -429,6 +430,44 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       coupe.join(',') + ' | ' + dits.slice(coupe.length).join(','),
       coupe.join(',') === 'false,true,false'
         && dits.slice(coupe.length).join(',') === 'false,false,true');
+  }
+  /* ======================================================================
+   *  SEA OF PIRATES — LE DEUXIEME JEU RELAYE (27 novembre 2026)
+   * ======================================================================
+   *
+   * Il tient dans un cadre pour la meme raison que PolyTrack, et par un verrou de moins :
+   * le jeu ne se verifie pas lui-meme, seul le CDN de CrazyGames exige un referer de
+   * chez eux. Les deux cartes se suivent dans le rayon — c'est la meme mecanique, et le
+   * jour ou l'une casse on vient regarder l'autre.
+   *
+   * CE QUE CE CONTROLE GARDE, et qui s'est paye ailleurs : l'adresse posee est
+   * `/pirates/` SANS numero de build (c'est le serveur qui redirige vers celui qu'il
+   * vient de lire ; ce jeu est sorti le 26 novembre et bouge toutes les semaines — une
+   * cartouche qui code le numero ouvre un cadre vide a la premiere mise a jour), et le
+   * son ne part dans l'adresse que si le bouton l'autorise, le pont etant muet par
+   * defaut. */
+  ok('... et Sea of Pirates juste apres lui, relaye lui aussi',
+    (el('rliste').children[8] || {}).id, (el('rliste').children[8] || {}).id === 'romSop');
+  ok('... son adresse ne porte aucun numero de build, et le son suit le bouton',
+    ctx.son(true), ctx.sopSrc() + ' | muet : ' + (ctx.son(false), ctx.sopSrc()),
+    ctx.sopSrc() === '/pirates/' && (ctx.son(true), ctx.sopSrc()) === '/pirates/?son=1');
+  ok('... son cadre est vide a la fermeture, et garde le meme sandbox que PolyTrack',
+    /\$\('#sopCadre'\)\.src = 'about:blank';/.test(html),
+    /\$\('#sopCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#sopQuitte'\)\.onclick = sopFerme;/.test(html)
+      && /#sopCadre\{position:absolute;inset:0;/.test(html)
+      && /id="sopCadre"[\s\S]{0,160}sandbox="allow-scripts allow-same-origin/.test(html)
+      && !/id="sopCadre"[\s\S]{0,200}allow-top-navigation/.test(html));
+  {
+    el('sopCadre').contentWindow = { __pdSon: (v) => dits2.push(!!v) };
+    ctx.arcPlie(true);
+    const plie = el('sopCadre').style.display;
+    ctx.arcPlie(false);
+    ok('... la console repliee le retire du rendu, et la musique suit',
+      'plie:' + (plie || '(vide)') + ' · deplie:' + (el('sopCadre').style.display || '(vide)')
+        + ' · son:' + dits2.join(','),
+      plie === 'none' && !el('sopCadre').style.display
+        && dits2.join(',') === 'false,true');
   }
   /* LES CHIFFRES CHANGENT DE VOITURE (22 novembre 2026). Cinq carrosseries et cinq
    * moteurs vivent dans `poly-mods/voitures/<n>/` ; la touche rouvre la page avec

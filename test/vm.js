@@ -332,6 +332,31 @@ function serveurDev() {
         && pont.includes('poly-car') && pont.includes('polytrackModConfiguration') === false);
   }
 
+  /* LE PONT DE SEA OF PIRATES — meme piege, meme banc (27 novembre 2026).
+   *
+   * C'est la partie SON de `POLY_PONT`, recopiee pour ce jeu-la : deux niveaux
+   * d'echappement, donc la meme facon de mourir en silence — la page s'affiche, le jeu
+   * tourne, seule la ligne `<script>` est morte, et avec elle le bouton son de la
+   * fenetre et le silence du pli. On le compile sans l'executer.
+   *
+   * ET IL NE PORTE PAS DE TOUCHES : les chiffres de PolyTrack changent de voiture, ce
+   * jeu-ci n'a rien de tel, et un pont qui avale des touches dans un jeu qui s'en sert
+   * serait un defaut qu'on chercherait longtemps. */
+  {
+    const src = fs.readFileSync(path.join(RACINE, 'server.js'), 'utf8');
+    const m = /const SOP_PONT = ([\s\S]*?);\n\n[\s\S]*?function sopInjecte/.exec(src);
+    let pont = '';
+    try { pont = m ? eval(m[1]) : ''; } catch (e) { pont = ''; }    // eslint-disable-line no-eval
+    let compile = false;
+    try { new Function(pont); compile = true; } catch (e) { compile = String(e.message); }
+    ok('le pont de Sea of Pirates compile', compile === true ? pont.length + ' caracteres' : compile,
+      compile === true && pont.length > 400);
+    ok('... il coupe le son et suit l onglet, sans toucher au clavier',
+      ['__pdSon', 'visibilitychange'].filter((x) => pont.includes(x)).join(' + '),
+      pont.includes('__pdSon') && pont.includes('visibilitychange')
+        && !pont.includes('keydown'));
+  }
+
   console.log(`\n${n} controles`);
   pd.kill('SIGTERM');
   dev.close();

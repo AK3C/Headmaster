@@ -773,6 +773,88 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
   et ne rien poser qu'on puisse lui laisser.
 
+- **SEA OF PIRATES — LE DEUXIEME JEU RELAYE, ET IL A COUTE UN EN-TETE** (27 novembre
+  2026, `/pirates/`, `sopRelais` dans `server.js`). Demande comme PolyTrack (« j'aime
+  bien le jeu sea of pirates sur crazygames, possible de l'avoir dans l'app gaming ? »),
+  et la lecon est que **le releve se refait a chaque fois** : ce jeu-la n'a presque aucun
+  des verrous du precedent, et le relais tient en trois fois moins de code.
+  Ce qu'on a mesure avant d'ecrire une ligne :
+  - **le slug du portail n'est pas celui qu'on croit** : `/game/sea-of-pirates` rend
+    **404**, le vrai est `sea-of-pirates-wgp`. Il se trouve par leur recherche
+    (`https://api.crazygames.com/v3/en_US/search?q=...` — le parametre est `q`, et `query`
+    rend une liste vide sans dire pourquoi) ;
+  - **le jeu est auto-heberge sur leur CDN**, pas chez un auteur :
+    `sea-of-pirates-wgp.game-files.crazygames.com/sea-of-pirates-wgp/<build>/index.html`,
+    adresse lue dans le `loaderConfig` de la page du portail. Le `<build>` est un entier
+    qui monte a chaque mise a jour (9 le 27 novembre, pour un jeu publie la veille : il
+    bouge toutes les semaines) — d'ou la meme regle que PolyTrack, **le numero dans le
+    chemin** et jamais dans la cartouche ;
+  - **le seul verrou est un REFERER**, et il ne porte que sur le DOCUMENT : sans lui le
+    CDN rend **403** sur `index.html` et **200** sur n'importe quel asset. Avec
+    `referer: https://www.crazygames.com/`, la reponse arrive — et elle ne porte **ni
+    `x-frame-options` ni CSP**. Il n'y avait donc rien a arracher, juste un en-tete a
+    poser ;
+  - **le bundle ne se verifie pas** : aucun `location.hostname`, aucun test d'iframe,
+    aucune `ancestorOrigins`. C'etait le dernier mur de PolyTrack, celui qui a coute un
+    patch de bundle a la volee ; ici il n'existe pas, donc **rien du JS n'est relu** — il
+    traverse en flux, compression du CDN comprise (`content-encoding` et `content-length`
+    GARDES : un corps qu'on ne touche pas reste exact, et 600 ko de bundle n'ont pas a
+    etre bufferises) ;
+  - **le serveur de parties n'a pas besoin de relais** : `wss://crazy-pirates-eu.fly.dev`
+    accepte **n'importe quelle `Origin`** (poignee de main 101 verifiee depuis une
+    origine quelconque) et son `/health` repond `access-control-allow-origin: *`. Il
+    suffit de le NOMMER dans notre CSP. Corollaire a retenir : **mesurer l'`Origin` avant
+    d'ecrire un relais d'API** — celui de PolyTrack existe parce que kodub rend 403, pas
+    par principe.
+
+  **LE COMPTE CRAZYGAMES NE PEUT PAS SUIVRE, et ce n'est pas un reglage.** Leur SDK ne
+  regarde pas le domaine : il **crie a ses fenetres parentes** (`checkCrazyGamesGF` en
+  postMessage, jusqu'a l'arriere-grand-parent) et attend la confirmation de LEUR
+  cadre-de-jeu. Personne ne repond sous notre origine, donc au bout de 7 s
+  `environment` passe a `disabled` : pas de compte, pas de pub, pas de lien
+  d'invitation. Le jeu est **ecrit pour ca** (`init()` rend `false`, tout ce qui en
+  depend est saute) et repart sur un invite dont la cle `{gid, secret}` vit dans notre
+  `localStorage`, la carriere etant gardee contre elle sur leur serveur de parties :
+  Antoine a donc ici un pirate a lui, durable, multijoueur compris, qui **ne fusionnera
+  jamais** avec celui de crazygames.com. L'autre demanderait d'encadrer LEUR page (qui
+  refuse le cadre) et d'y faire traverser son cookie de session — du proxy
+  d'identifiants pour un tiers servi sous notre origine, ce que la regle du relais
+  interdit. Tranche le jour meme : **pas de sortie `↗` vers le site**, la question est
+  close. Benefice collatéral : le module publicitaire est eteint avec le reste, et
+  `script-src 'self'` (sans `sdk.crazygames.com`) le garde eteint.
+
+  **CE QU'ON REECRIT QUAND MEME : LE DOCUMENT, POUR LE SON** (`sopInjecte`, `SOP_PONT`).
+  Onze ko lus et rendus avec un `<script>` de plus en tete de `<head>` — la partie SON de
+  `POLY_PONT`, recopiee et non partagee, parce que `test/vm.js` lit chaque pont par une
+  expression qu'il `eval` et qu'un bout commun extrait en constante le rendrait aveugle.
+  Sans ce pont il n'y a **aucune prise** sur le son d'un jeu tiers : pas de volume de
+  page, pas d'`<iframe muted>`, et le `display:none` du pli arrete le rendu mais pas la
+  musique. Le pont est **muet par defaut** — il faut `?son=1` dans l'adresse, et seules
+  la cartouche (`sopSrc`) et la tuile Gaming le posent.
+
+  **IL EST AUX DEUX ENDROITS, ET C'EST LA MEME PAGE.** Cartouche de l'arcade (`#sop`,
+  `carteSeaOfPirates`, a cote de PolyTrack : les deux jeux relayes se suivent, le jour ou
+  l'un casse on vient regarder l'autre) et tuile de l'univers Gaming
+  (`/pirates/?son=1`, icone fournie par Antoine, centree sur son fond noir comme une
+  icone d'app). Rien n'est duplique — exactement la regle posee le 26 novembre pour les
+  echecs, PolyTrack et Emerald Pasta.
+
+  **CE QUE CE RELAIS COUTE**, et c'est le meme prix que `/poly/`, accepte en connaissance
+  de cause : servi sous notre origine, ce jeu est du code tiers qui **peut atteindre
+  `window.parent` et nos routes**, `/api/shell` comprise. Les bornes sont les memes — pas
+  d'`allow-top-navigation`, deux hotes nommes en dur et rien d'autre de joignable, aucun
+  cookie qui traverse dans un sens ni dans l'autre, et `connect-src` ferme sur le seul
+  serveur de parties.
+
+  **VERIFIE POUR DE VRAI, pas sur plan** (`bin/clic.js` contre une instance d'essai) :
+  le jeu charge ses 121 fichiers, construit son canvas et son ecran-titre, appelle le
+  `/health` du serveur de parties a travers notre CSP, et n'emet **aucune** erreur ; les
+  trois seules requetes refusees sont celles qu'on refuse expres (le SDK, deux appels
+  GameAnalytics). Le pont repond (`running` → `suspended` → `running`), la carte de
+  l'arcade ouvre le cadre, la tuile Gaming l'ouvre en plein ecran. **Une capture vaut dix
+  descriptions** : c'est elle qui a montre l'ecran-titre dore et prouve que le relais
+  tenait.
+
 - **LA MANETTE N'ARRIVE PAS DANS UN CADRE QUI NE LA DEMANDE PAS** (27 novembre 2026).
   `navigator.getGamepads()` rend des **trous** dans un iframe sans `allow="gamepad"` —
   c'est la Permissions Policy, dont le defaut est `self` —, et ce defaut se propage a tout

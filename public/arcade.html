@@ -249,6 +249,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #echBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
   border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
 #echBarre button:active{background:#1d2a3a}
+/* YOUTUBE : meme chrome que les echecs, a une chose pres — le cadre a le droit au
+ * PLEIN ECRAN (`allow="fullscreen"`). Il le traverse en trois sauts (l'app, la console,
+ * nous, puis le lecteur) et il suffit qu'un seul maillon l'oublie pour que le bouton du
+ * lecteur ne fasse rien du tout : pas d'erreur, pas de message, il repond a vide. */
+#tube{position:fixed;inset:0;display:none;background:#06090e}
+#tube.on{display:block}
+#tubeCadre{position:absolute;inset:0 0 34px 0;width:100%;height:calc(100% - 34px);
+  border:0;display:block;background:#06090e}
+#tubeBarre{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;
+  align-items:center;gap:8px;padding:0 10px;background:#0b1018;border-top:1px solid var(--bord);
+  font-size:11.5px;color:var(--ink2)}
+#tubeBarre .sp{flex:1}
+#tubeBarre button{padding:4px 10px;border-radius:8px;background:var(--chip);
+  border:1px solid var(--bord);color:var(--ink);font-size:11.5px}
+#tubeBarre button:active{background:#1d2a3a}
 /* EMERALD PASTA : meme chrome que les echecs et Virages, avec une difference qui compte
  * — la barre ne dit pas comment jouer mais CE QU'ON APPREND, et le cadre a le droit au
  * son (`allow="autoplay"`), la cartouche lisant chaque phrase a voix haute. */
@@ -283,6 +298,19 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   border-radius:8px;background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.18);
   color:#dfe7f2;font-size:13px;text-align:center;padding:0;opacity:.45}
 #polyQuitte:active{opacity:1;background:#1d2a3a}
+/* SEA OF PIRATES. Meme chrome que PolyTrack — c'est la meme situation : une page qui
+ * n'est pas de nous, servie sous notre origine par un relais, et qu'on referme par une
+ * croix posee dans un coin. Le fond est le bleu de nuit de son propre ecran-titre :
+ * entre le clic et la premiere image il y a une seconde, et un fond noir la ferait lire
+ * comme un cadre vide. */
+#sop{position:fixed;inset:0;display:none;background:#0b2a3a}
+#sop.on{display:block}
+#sopCadre{position:absolute;inset:0;width:100%;height:100%;
+  border:0;display:block;background:#0b2a3a}
+#sopQuitte{position:absolute;top:6px;right:6px;width:26px;height:26px;line-height:24px;
+  border-radius:8px;background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.18);
+  color:#dfe7f2;font-size:13px;text-align:center;padding:0;opacity:.45}
+#sopQuitte:active{opacity:1;background:#1d2a3a}
 /* LA PAGE LANCEE depuis l'atelier. Meme chrome que les autres cadres — une page a
  * nous, qu'on referme pour revenir au rayon. La barre porte en plus le NOM du fichier :
  * c'est la seule cartouche dont le contenu change d'un lancement a l'autre, et ne pas
@@ -491,6 +519,22 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
   </div>
 </section>
 
+<!-- YOUTUBE (cartouche d'essai). Page de nous (`/jeu/tube/`) qui encadre, elle, le
+     lecteur de chez eux : youtube.com refuse le cadre (`x-frame-options`), seul
+     `/embed/<id>` l'accepte — d'ou une page intermediaire qui porte la recherche et la
+     liste. `allowfullscreen` ET `allow="fullscreen"` : le plein ecran traverse trois
+     cadres, et un seul maillon manquant suffit a le rendre muet. Vide a la fermeture
+     comme les autres — un lecteur cache continue de jouer, et on entendrait le son. -->
+<section id="tube">
+  <iframe id="tubeCadre" title="YouTube" allowfullscreen
+          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
+  <div id="tubeBarre">
+    <span>cherche, ou colle un lien · ⛶ pour le plein écran</span>
+    <span class="sp"></span>
+    <button id="tubeFerme" title="refermer la cartouche et revenir au rayon">fermer</button>
+  </div>
+</section>
+
 <!-- EMERALD PASTA. Page de nous (`/jeu/pasta/`), donc meme origine : le cadre peut lire
      la memoire du coeur qui tourne dedans (c'est tout le projet). `allow="autoplay"` lui
      donne le son sans geste supplementaire — la cartouche a deja son « TOUCHER POUR
@@ -516,6 +560,19 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
     sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-popups allow-popups-to-escape-sandbox"
     allow="autoplay; fullscreen; gamepad"></iframe>
   <button id="polyQuitte" title="refermer la cartouche et revenir au rayon">✕</button>
+</section>
+
+<!-- SEA OF PIRATES, PAR LE RELAIS `/pirates/`. Meme histoire que PolyTrack : le serveur
+     va chercher le jeu sur le CDN de CrazyGames (qui ne le sert qu'avec un referer de
+     chez eux) et le ressert sous notre origine. `allow-same-origin` pour la meme raison
+     qu'au-dessus — le jeu garde sa carriere et sa cle d'invite dans `localStorage`, en
+     origine opaque il ne demarrerait pas. `allow-pointer-lock` : on tient la barre a la
+     souris. Vide a la fermeture comme les autres. -->
+<section id="sop">
+  <iframe id="sopCadre" title="Sea of Pirates"
+    sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-popups allow-popups-to-escape-sandbox"
+    allow="autoplay; fullscreen; gamepad"></iframe>
+  <button id="sopQuitte" title="refermer la cartouche et revenir au rayon">✕</button>
 </section>
 
 <!-- LA PAGE LANCEE DEPUIS L'ATELIER. Servie par nous sous `/page/` — le DOSSIER du
@@ -1034,6 +1091,54 @@ function echFerme() {
 }
 
 /**
+ * YOUTUBE — CARTOUCHE D'ESSAI (27 novembre 2026). Meme forme de carte que les autres.
+ *
+ * Ce n'est pas un jeu, et c'est la deuxieme carte du rayon a ne pas en etre un (avec
+ * Local ports) : une video qu'on regarde dans la fenetre pendant qu'autre chose tourne
+ * est exactement ce que cette fenetre sait faire — on la deplace, on la redimensionne,
+ * et le lecteur sait prendre l'ecran entier quand on le lui demande.
+ *
+ * ON NE L'OUVRE PAS SUR youtube.com : il refuse le cadre, et un cadre refuse reste
+ * BLANC sans rien dire. C'est `/jeu/tube/` qu'on ouvre — notre page, qui porte la
+ * recherche et n'encadre de chez eux que `/embed/<id>`, la seule adresse sans
+ * `x-frame-options`.
+ */
+function carteTube() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romTube';
+  const vig = document.createElement('span');
+  vig.className = 'vig'; vig.style.background = '#ff3d3d';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'YouTube';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'cherche ou colle un lien \u00b7 plein \u00e9cran \u00b7 cartouche d\u2019essai';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '\u25b6';
+  b.append(vig, nom, go);
+  b.onclick = () => tubeOuvre();
+  return b;
+}
+
+function tubeOuvre() {
+  $('#rayon').classList.add('off');
+  $('#tube').classList.add('on');
+  // AVEC LE TOKEN : la page appelle `/api/yt/search`, qui est derriere l'auth. Sans
+  // lui la recherche repondrait 401, et on le mettrait sur le compte de YouTube.
+  $('#tubeCadre').src = api('/jeu/tube/');
+}
+
+function tubeFerme() {
+  $('#tube').classList.remove('on');
+  // VIDER, pas cacher : un lecteur laisse dans un cadre cache continue de jouer, et le
+  // son nous suivrait dans le rayon. Meme regle que tous les cadres d'ici.
+  $('#tubeCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+/**
  * EMERALD PASTA — la cartouche qui apprend l'italien.
  *
  * C'est la seule carte du rayon qui lance une CARTOUCHE DUMPEE sans passer par la liste
@@ -1326,6 +1431,111 @@ function polyFerme() {
   // sait pas qu'il est dans une fenetre. Sa progression ne se perd pas : elle est dans
   // le `localStorage` de notre origine, puisque c'est nous qui le servons.
   $('#polyCadre').src = 'about:blank';
+  $('#rayon').classList.remove('off');
+}
+
+/* ======================================================================
+ *  SEA OF PIRATES — LE DEUXIEME JEU D'AILLEURS QUI TIENT DANS UN CADRE
+ * ======================================================================
+ *
+ * Demande par Antoine le 27 novembre 2026 (« j'aime bien le jeu sea of pirates sur
+ * crazygames, possible de l'avoir dans l'app gaming ? »). Il arrive par le relais
+ * `/pirates/` : le serveur va le chercher sur le CDN de CrazyGames — qui ne le sert
+ * qu'avec un referer de chez eux — et le ressert sous notre origine. Le releve complet
+ * est dans `docs/arcade.md` ; ce qui compte ici tient en deux lignes.
+ *
+ * ON JOUE EN INVITE, ET C'EST DEFINITIF. Le SDK de CrazyGames ne regarde pas le
+ * domaine : il crie a ses fenetres parentes et attend la confirmation de LEUR cadre.
+ * Personne ne repond sous notre origine, donc pas de compte, pas de pub, pas de lien
+ * d'invitation — le jeu est ecrit pour ca et repart sur un invite dont la cle vit dans
+ * notre `localStorage`. La carriere est donc bien gardee (sur leur serveur de parties,
+ * contre cette cle), mais ce n'est pas celle de crazygames.com, et les deux ne
+ * fusionneront jamais. Tranche le 27 novembre : pas de sortie `↗` vers le site.
+ *
+ * `/pirates/` ET NON `/pirates/<build>/` : le serveur redirige vers le build qu'il
+ * vient de lire chez eux. La console ne connait donc aucun numero — c'est ce qui evite
+ * la cartouche qui ouvre un cadre vide le jour d'une mise a jour du jeu, et ce jeu-la
+ * est sorti la veille : il bouge toutes les semaines.
+ */
+function carteSeaOfPirates() {
+  const b = document.createElement('button');
+  b.className = 'rom';
+  b.id = 'romSop';
+  const vig = document.createElement('span');
+  vig.className = 'vig';
+  /* LA VIGNETTE PORTE LE LOGO, pas un aplat : c'est le seul du rayon qui en ait un
+   * (Antoine l'a fourni), et une carte qui montre le jeu se reconnait sans se lire. */
+  vig.style.background = '#0b2a3a url(/logos/pirates.png) center/contain no-repeat';
+  const nom = document.createElement('span');
+  nom.className = 'nom'; nom.textContent = 'Sea of Pirates';
+  const pied = document.createElement('small');
+  pied.className = 'pied';
+  pied.textContent = 'pirates en ligne · ZQSD ou WASD · relayé depuis crazygames.com';
+  nom.appendChild(pied);
+  const go = document.createElement('span');
+  go.className = 'go'; go.textContent = '▶';
+  b.append(vig, nom, go);
+  b.onclick = () => sopOuvre();
+  return b;
+}
+
+/** L'adresse de la page. `?son=1` QUAND LE BOUTON L'AUTORISE, et rien sinon : le pont
+ *  pose par le serveur est muet par defaut. Meme regle que PolyTrack, pour la meme
+ *  raison — cette page s'ouvre aussi par des chemins que la console ne connait pas. */
+function sopSrc() {
+  return '/pirates/' + (MUET ? '' : '?son=1');
+}
+
+function sopOuvre() {
+  $('#rayon').classList.add('off');
+  $('#sop').classList.add('on');
+  const c = $('#sopCadre');
+  if (!c) return;
+  /* L'ETAT DU SON PART DANS L'ADRESSE *et* est redit a l'onload : le jeu peut attaquer
+   * sa musique avant que notre `onload` n'ait eu la main, et la page nait plusieurs
+   * fois (fermer, rouvrir) alors que le bouton a pu changer entre-temps. */
+  c.onload = () => { sopSon(!MUET); sopFocus(); };
+  c.src = sopSrc();
+}
+
+/** LE CADRE DOIT AVOIR LE CLAVIER, sans quoi on ne barre pas. Meme piege que PolyTrack
+ *  (`polyFocus`) et meme parade : l'app donne le clavier a la CONSOLE, et il doit
+ *  continuer sa route jusqu'au jeu — a l'ouverture, et chaque fois que la page le
+ *  recoit. Rend `false` quand il n'y a personne a qui parler : c'est le cas normal. */
+function sopFocus() {
+  const c = $('#sopCadre');
+  if (!c || !$('#sop') || !$('#sop').classList.contains('on')) return false;
+  try { c.focus(); } catch (e) {}
+  try { if (c.contentWindow) c.contentWindow.focus(); } catch (e) {}
+  return true;
+}
+
+window.addEventListener('focus', () => { sopFocus(); });
+
+/** Couper le son d'un jeu qu'on n'a pas ecrit : le pont (`__pdSon`, pose dans le HTML
+ *  par `sopInjecte` cote serveur) enveloppe ses contextes audio et les suspend. */
+function sopSon(on) {
+  const c = $('#sopCadre');
+  if (!c || !c.contentWindow || typeof c.contentWindow.__pdSon !== 'function') return false;
+  try { c.contentWindow.__pdSon(!!on); return true; } catch (e) { return false; }
+}
+
+/** LE PLI LE RETIRE DU RENDU, exactement comme PolyTrack : on ne suspend pas l'horloge
+ *  d'un jeu dont on n'a pas le code, mais un cadre en `display:none` ne recoit plus
+ *  d'image et sa boucle s'arrete d'elle-meme. Le document reste vivant, donc la partie
+ *  est la au depli — et le son suit, parce que `display:none` ne l'arrete pas. */
+function sopPli(on) {
+  const c = $('#sopCadre');
+  if (c) c.style.display = on ? 'none' : '';
+  sopSon(!on && !MUET);
+}
+
+function sopFerme() {
+  $('#sop').classList.remove('on');
+  // VIDER, pas cacher : trois.js, une websocket vers le serveur de parties et une
+  // boucle de rendu qui ne sait pas qu'elle est dans une fenetre. La progression ne se
+  // perd pas — elle tient a une cle gardee dans le `localStorage` de notre origine.
+  $('#sopCadre').src = 'about:blank';
   $('#rayon').classList.remove('off');
 }
 
@@ -1704,6 +1914,12 @@ function poseSansDump(l, q) {
   if (!q || 'emerald pasta pokemon smeraldo italien italiano gba apprendre langue vocabulaire flashcards'.includes(q)) {
     l.appendChild(cartePasta());
   }
+  /* YOUTUBE JUSTE APRES, en permanence lui aussi : il ne depend d'aucun fichier, et
+   * c'est la deuxieme carte du rayon qui n'est pas un jeu. Pose avant les jeux
+   * d'ailleurs — la page est de nous, seul le lecteur vient de chez eux. */
+  if (!q || 'youtube you tube video videos vid\u00e9o cha\u00eene chaine musique clip tube'.includes(q)) {
+    l.appendChild(carteTube());
+  }
   /* POKESURVIVOR EST LE SEUL DU RAYON QUI N'EST PAS DE NOUS, et il ouvre un onglet au
    * lieu d'un cadre (voir `cartePokeSurvivor`). Il est pose APRES les jeux d'ici : on le
    * lance en sachant qu'on sort de l'app, ce n'est pas une carte sur laquelle on tombe. */
@@ -1716,6 +1932,12 @@ function poseSansDump(l, q) {
    * deux viennent d'ailleurs — mais celui-la ne quitte pas l'app, d'ou son `▶`. */
   if (!q || 'polytrack poly track kodub course voiture circuit low poly chrono en ligne web'.includes(q)) {
     l.appendChild(cartePolyTrack());
+  }
+  /* SEA OF PIRATES A COTE DE LUI, pour la meme raison : il vient d'ailleurs et ouvre
+   * quand meme un cadre (relais `/pirates/`). Les deux jeux relayes se suivent — c'est
+   * la meme mecanique, et le jour ou l'une casse on vient regarder l'autre. */
+  if (!q || 'sea of pirates mer pirate bateau navire crazygames multijoueur en ligne web voile tresor'.includes(q)) {
+    l.appendChild(carteSeaOfPirates());
   }
   /* LOCAL PORTS FERME LA LISTE : ce n'est pas un jeu, c'est l'outil qui montre ce qui
    * tourne sur la machine. Il y figure en permanence — il ne depend d'aucun fichier, et
@@ -1738,7 +1960,9 @@ $('#duoFerme').onclick = duoFerme;
 $('#vgFerme').onclick = vgFerme;
 $('#echFerme').onclick = echFerme;
 $('#pastaFerme').onclick = pastaFerme;
+$('#tubeFerme').onclick = tubeFerme;
 $('#polyQuitte').onclick = polyFerme;
+$('#sopQuitte').onclick = sopFerme;
 $('#pgFerme').onclick = pgFerme;
 $('#pgMaj').onclick = () => pgOuvre();
 $('#lpFerme').onclick = lpFerme;
@@ -2858,9 +3082,10 @@ function voixAudio() {
  */
 function son(on) {
   MUET = !on;
-  /* ET POLYTRACK AVEC. C'est un reglage de FENETRE : il ne s'arrete pas au bord du
-   * cadre sous pretexte que le jeu n'est pas de nous. */
+  /* ET LES DEUX JEUX RELAYES AVEC. C'est un reglage de FENETRE : il ne s'arrete pas au
+   * bord du cadre sous pretexte que le jeu n'est pas de nous. */
   polySon(on && !ARC_PLIE);
+  sopSon(on && !ARC_PLIE);
   const e = window.EJS_emulator;
   const v = on ? 1 : 0;
   let fait = false;
@@ -3484,6 +3709,7 @@ var ARC_PLIE = false;
 function arcPlie(on) {
   ARC_PLIE = !!on;
   polyPli(ARC_PLIE);
+  sopPli(ARC_PLIE);
 }
 
 /**
@@ -3517,9 +3743,11 @@ window.arcadePliee = function () { return ARC_PLIE; };
 function sortDuJeu() {
   const fermetures = [
     ['#pasta', () => pastaFerme()],
+    ['#tube', () => tubeFerme()],
     ['#vg', () => vgFerme()],
     ['#ech', () => echFerme()],
     ['#poly', () => polyFerme()],
+    ['#sop', () => sopFerme()],
     ['#pg', () => pgFerme()],
     ['#lp', () => lpFerme()],
     ['#duo', () => duoFerme()],
