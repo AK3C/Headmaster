@@ -366,7 +366,7 @@ function note(quoi, det) {
  * maintenant LE TEXTE et non son adresse. */
 let CHARMAP = null;     // la table de caracteres du jeu
 let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
-let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
+let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
 
 async function prendCharmap() {
   if (CHARMAP) return CHARMAP;
@@ -480,18 +480,6 @@ async function traduire() {
     const cm = await prendCharmap();
     await prendAdresses();
 
-    /* LE CHEMIN RAPIDE : la ou l'on a trouve du texte la derniere fois. Le tampon d'une
-     * boite ne change pas d'adresse d'un dialogue a l'autre. */
-    if (BLOC !== null) {
-      const txt = E.decodeTexte(h, BLOC, 300, cm.cm, cm.vars);
-      if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) {
-        const r = await reconnait([{ off: BLOC, txt }]);
-        note('relecture du bloc', { off: BLOC, lu: txt.slice(0, 60), trouve: !!(r && r.trouve) });
-        if (r && r.trouve) return montre(r.trouve);
-      }
-      BLOC = null;             // il ne porte plus de texte connu : on recherche
-    }
-
     $('#source').textContent = 'je lis la mémoire du jeu…';
     const t0 = Date.now();
     const bouts = await litLaRam(h, cm);
@@ -500,13 +488,34 @@ async function traduire() {
       blocs: bouts.length, ms: Date.now() - t0,
       exemples: bouts.slice(0, 3).map((b) => ({ off: b.off, lu: b.txt.slice(0, 50) })),
       trouve: r && r.trouve ? r.trouve.it.slice(0, 50) : null,
-      lettres: r && r.trouve ? r.trouve.lettres : 0,
+      correspondances: r && r.trouves ? r.trouves.length : 0,
     });
-    if (r && r.trouve) {
-      /* On retient OU on l'a lu : la prochaine pression sera instantanee. */
-      const gagnant = bouts.find((b) => b.txt && r.trouve.lu && b.txt.startsWith(r.trouve.lu.slice(0, 20)));
-      BLOC = gagnant ? gagnant.off : null;
-      return montre(r.trouve);
+    /* LEQUEL EST A L'ECRAN ? CELUI QUI VIENT DE CHANGER.
+     *
+     * La memoire porte plusieurs tampons de texte, et certains ne sont PAS reecrits a
+     * chaque boite : le 27 novembre 2026, la cartouche relisait fidelement « Ma per tutti
+     * sono il PROF. POKéMON. » pendant tout le reste du dialogue, parce qu'elle avait
+     * retenu CE bloc-la. On compare donc ce que chaque bloc porte avec ce qu'il portait a
+     * la pression precedente, et on prend celui qui a change. Faute de changement — la
+     * premiere pression, ou une boite qu'on relit —, le plus long gagne. */
+    const liste = (r && r.trouves && r.trouves.length) ? r.trouves : (r && r.trouve ? [r.trouve] : []);
+    if (liste.length) {
+      let choisi = null;
+      for (const t of liste) {
+        const b = bouts[t.i];
+        if (!b) continue;
+        const avant = DEJAVU.get(b.off);
+        if (avant !== undefined && avant !== b.txt) { choisi = t; break; }
+      }
+      note('choix du bloc', {
+        candidats: liste.length,
+        frais: choisi ? { off: bouts[choisi.i] && bouts[choisi.i].off, it: choisi.it.slice(0, 40) } : null,
+        liste: liste.slice(0, 4).map((t) => ({
+          off: bouts[t.i] && bouts[t.i].off, partie: t.partie, it: t.it.slice(0, 30),
+        })),
+      });
+      DEJAVU = new Map(bouts.map((b) => [b.off, b.txt]));
+      return montre(choisi || liste[0]);
     }
     await ouEstLaPhrase(h);
     $('#source').textContent = bouts.length

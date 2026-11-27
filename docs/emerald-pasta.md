@@ -565,8 +565,15 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   avec le morceau de traduction qui lui correspond. Les deux decoupages doivent avoir le
   meme nombre de parties, sinon on rend le texte entier : afficher trop vaut mieux
   qu'afficher a cote ;
-- **on retient ou l'on a lu** (`BLOC`) : le tampon d'une boite ne change pas d'adresse d'un
-  dialogue a l'autre, donc la pression suivante est immediate.
+- **ON NE RETIENT PAS « SON » BLOC — on prend celui qui vient de CHANGER** (27 novembre
+  2026). La memoire porte plusieurs tampons de texte, et certains ne sont **pas reecrits a
+  chaque boite** : la cartouche, qui gardait l'adresse ou elle avait trouve la premiere
+  fois, relisait fidelement « Ma per tutti sono il PROF. POKéMON. » pendant tout le reste
+  du dialogue. Le balayage complet coute 250 ms, autant le refaire a chaque pression. Le
+  serveur rend **toutes** les correspondances (`trouves`), et la page compare ce que chaque
+  bloc porte avec ce qu'il portait la fois d'avant (`DEJAVU`) : celui qui a change est
+  celui qui est a l'ecran. Faute de changement — premiere pression, ou boite qu'on relit —,
+  le plus long gagne.
 
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se

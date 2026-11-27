@@ -9772,7 +9772,14 @@ async function handle(req, res, url) {
     const bouts = Array.isArray(b && b.textes) ? b.textes.slice(0, 6000) : [];
     const ix = pastaIndex();
     let meilleur = null;
-    for (const brut of bouts) {
+    /* TOUS LES BLOCS QUI CORRESPONDENT, ET PAS SEULEMENT LE MEILLEUR. La memoire porte
+     * plusieurs tampons de texte, dont certains ne sont PAS reecrits a chaque boite : le
+     * 27 novembre 2026, la cartouche relisait fidelement « Ma per tutti sono il PROF.
+     * POKéMON. » pendant tout le reste du dialogue. C'est la page qui tranche, parce
+     * qu'elle seule sait lequel vient de CHANGER. */
+    const trouves = [];
+    for (let i = 0; i < bouts.length; i++) {
+      const brut = bouts[i];
       const nu = pastaNu(brut);
       if (nu.length < 10) continue;
       /* DEUX SENS, parce qu'on ne sait pas lequel est tronque : la boite n'affiche parfois
@@ -9791,13 +9798,13 @@ async function handle(req, res, url) {
             : (nu.includes(e.nu) ? e.nu.length : 0);
           /* VINGT LETTRES AU MINIMUM : en dessous, deux bouts de rien se ressemblent. */
           if (dedans < 20) continue;
-          if (!meilleur || dedans > meilleur.score) {
-            meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
-          }
+          const m = { e, score: dedans, lu: String(brut).slice(0, 300), i };
+          trouves.push(m);
+          if (!meilleur || dedans > meilleur.score) meilleur = m;
         }
       }
     }
-    if (!meilleur) return send(res, 200, { trouve: null, essayes: bouts.length });
+    if (!meilleur) return send(res, 200, { trouve: null, trouves: [], essayes: bouts.length });
     const e = meilleur.e;
     /* ON NE REND QUE LA BOITE A L'ECRAN, PAS TOUT LE DISCOURS. Une entree du corpus porte
      * souvent plusieurs boites (celle de Birch en a quatre), separees par une ligne vide —
@@ -9809,25 +9816,35 @@ async function handle(req, res, url) {
      * les apparier — la traduction a pu fusionner deux pages. Dans le doute, on rend le
      * texte entier : afficher trop vaut mieux qu'afficher a cote. */
     const boites = (t) => String(t || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-    const bi = boites(e.it);
-    const bf = boites(e.fr);
-    let it = e.it, fr = e.fr, partie = null;
-    if (bi.length > 1) {
-      const nuLu = pastaNu(meilleur.lu);
-      const k = bi.findIndex((x) => pastaNu(x).includes(nuLu) || nuLu.includes(pastaNu(x)));
-      if (k >= 0) {
-        it = bi[k];
-        fr = bf.length === bi.length ? bf[k] : e.fr;
-        partie = (k + 1) + '/' + bi.length;
+    const taille = (m) => {
+      const bi = boites(m.e.it);
+      const bf = boites(m.e.fr);
+      let it = m.e.it, fr = m.e.fr, partie = null;
+      if (bi.length > 1) {
+        const nuLu = pastaNu(m.lu);
+        const k = bi.findIndex((x) => pastaNu(x).includes(nuLu) || nuLu.includes(pastaNu(x)));
+        if (k >= 0) {
+          it = bi[k];
+          fr = bf.length === bi.length ? bf[k] : m.e.fr;
+          partie = (k + 1) + '/' + bi.length;
+        }
       }
+      return {
+        i: m.i, id: m.e.id, adr: m.e.adr, it, fr, court: !!m.e.court, partie,
+        lu: m.lu, lettres: m.score,
+      };
+    };
+    /* Un seul resultat par BLOC lu : deux fenetres du meme bloc tombent souvent sur la
+     * meme phrase. */
+    const vusI = new Set();
+    const liste = [];
+    for (const m of trouves.sort((a, b) => b.score - a.score)) {
+      if (vusI.has(m.i)) continue;
+      vusI.add(m.i);
+      liste.push(taille(m));
+      if (liste.length >= 12) break;
     }
-    return send(res, 200, {
-      trouve: {
-        id: e.id, adr: e.adr, it, fr, court: !!e.court, partie,
-        lu: meilleur.lu, lettres: meilleur.score,
-      },
-      essayes: bouts.length,
-    });
+    return send(res, 200, { trouve: taille(meilleur), trouves: liste, essayes: bouts.length });
   }
 
   /* LES OCTETS D'UNE PHRASE, TELS QU'ILS SONT DANS LA CARTOUCHE.

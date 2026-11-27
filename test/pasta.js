@@ -366,9 +366,15 @@ ok('le bouton enfonce gagne sur la largeur',
     /function zoneRom/.test(pageHtml) && /if \(rom\.has\(t\)\) continue;/.test(pageHtml));
   /* ET ELLE RETIENT OU ELLE A LU : le tampon d'une boite ne change pas d'adresse d'un
    * dialogue a l'autre, donc la pression suivante est instantanee. */
-  ok('…et elle retient le bloc, pour que la fois d apres soit immediate',
-    /BLOC !== null/.test(pageHtml) ? 'oui' : 'non',
-    /BLOC !== null/.test(pageHtml) && /relecture du bloc/.test(pageHtml));
+  /* ET ELLE PREND LE BLOC QUI VIENT DE CHANGER. La memoire porte plusieurs tampons de
+   * texte, dont certains ne sont PAS reecrits a chaque boite : retenir « son » bloc faisait
+   * relire fidelement « Ma per tutti sono il PROF. POKéMON. » pendant tout le reste du
+   * dialogue (27 novembre 2026). Comparer avec la pression precedente est le seul moyen de
+   * savoir lequel est a l'ecran. */
+  ok('…et elle prend le bloc qui vient de CHANGER, pas celui qu elle connait',
+    /DEJAVU/.test(pageHtml) ? 'oui' : 'non',
+    /DEJAVU\.get\(b\.off\)/.test(pageHtml) && /avant !== b\.txt/.test(pageHtml)
+      && !/BLOC/.test(pageHtml));
 
   ok('la cartouche refuse des adresses sans longueur plausible',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
@@ -620,6 +626,13 @@ ok('le bouton enfonce gagne sur la largeur',
   });
   let rb = {};
   try { rb = JSON.parse(recBoite.corps); } catch {}
+  /* ET LE SERVEUR REND TOUTES LES CORRESPONDANCES, pas seulement la meilleure : seule la
+   * page sait lequel de ces blocs vient de changer, donc lequel est a l'ecran. */
+  ok('le serveur rend toutes les correspondances, la page tranche',
+    (rb.trouves ? rb.trouves.length + ' correspondance(s)' : 'aucune liste'),
+    Array.isArray(rb.trouves) && rb.trouves.length >= 1
+      && typeof rb.trouves[0].i === 'number');
+
   ok('seule la boite affichee est rendue, avec SA traduction',
     (rb.trouve ? rb.trouve.partie + ' · ' + rb.trouve.it + ' → ' + rb.trouve.fr : 'rien'),
     recBoite.code === 200 && rb.trouve && rb.trouve.partie === '3/3'
