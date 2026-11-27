@@ -796,6 +796,11 @@ l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
 - **le francais ne vient qu'au clic** : sur une partie pour elle seule, sur FRANÇAIS pour
   tout. Un clic sur un MOT ouvre sa fiche, comme avant — les deux ne se marchent pas
   dessus ;
+- **la voix suit le surlignage** : des que la ligne en cours change, elle est lue en
+  italien. C'est tout l'interet du dispositif — l'oreille apprend la ou l'oeil se contente
+  de reconnaitre. On retient ce qu'on vient de lire (`LUE`) : le compte des appuis bouge
+  aussi quand on marche ou qu'on ouvre un menu, et sans cette garde la meme ligne serait
+  relue a chaque pas ;
 - **la partie ou l'on en est est SURLIGNEE, pas isolee.** Son rang se deduit des appuis
   (une boite avance d'un cran par pression sur A, et ces touches passent par la page avant
   d'aller au coeur), et se recale a chaque nouveau dialogue. Si le compte se trompe, on

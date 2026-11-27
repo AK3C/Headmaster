@@ -789,6 +789,15 @@ ok('le bouton enfonce gagne sur la largeur',
    * secondes de suite, d'ou « 2/6 tout le long ». Le texte ne dit pas ou l'on en est ; les
    * APPUIS si : une boite avance d'un cran par pression sur A, et ces touches passent par
    * la page avant d'aller au coeur. */
+  /* LA VOIX SUIT LE SURLIGNAGE : des que la ligne en cours change, elle est lue. C'est
+   * tout l'interet du dispositif — l'oreille apprend la ou l'oeil reconnait. Et on garde
+   * ce qu'on vient de lire : le compte des appuis bouge aussi quand on marche, il ne faut
+   * pas relire la meme ligne a chaque pas. */
+  ok('la voix lit la ligne surlignee des qu elle change',
+    /LUE/.test(pageHtml) ? 'oui' : 'non',
+    /texte !== LUE/.test(pageHtml) && /LUE = texte; parle\(texte\)/.test(pageHtml)
+      && /if \(neuf\) LUE = '';/.test(pageHtml));
+
   ok('le rang de la boite se deduit des appuis, et ne sert qu a SURLIGNER',
     /poseEnCours/.test(pageHtml) ? 'oui' : 'non',
     /const TOUCHES_A/.test(pageHtml) && /BOITE\+\+;\s*\n?\s*poseEnCours\(\)/.test(pageHtml)

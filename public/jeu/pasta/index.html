@@ -371,8 +371,10 @@ function montre(p) {
     ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
       + ' · ' + pts.length + ' partie' + (pts.length > 1 ? 's' : '') + ' · ' + p.adr
     : '';
-  const courante = pts[Math.min(Math.max(BOITE, 1), pts.length) - 1];
-  if (neuf && courante) parle(courante.it);
+  /* Un dialogue neuf : on repart de zero pour la voix, puis `poseEnCours` lit la ligne
+   * en cours — un seul chemin pour lire, celui du surlignage. */
+  if (neuf) LUE = '';
+  poseEnCours();
 }
 
 /* =========================================================================
@@ -406,12 +408,22 @@ $('#jeu').addEventListener('pointerdown', () => { BOITE++; poseEnCours(); }, { c
 
 /* On ne redessine que le surlignage quand le compte d'appuis avance : refaire tout le
  * discours a chaque pression ferait clignoter ce qu'on est en train de lire. */
+let LUE = '';             // la ligne qu'on vient de lire a voix haute
+
 function poseEnCours() {
   const pts = [...document.querySelectorAll('#phrase .pt')];
   if (!pts.length) return;
   const k = Math.min(Math.max(BOITE, 1), pts.length) - 1;
   pts.forEach((d, i) => d.classList.toggle('encours', i === k));
   pts[k].scrollIntoView({ block: 'nearest' });
+  /* LA VOIX SUIT LE SURLIGNAGE (demande d'Antoine, 27 novembre 2026). Des que la ligne
+   * en cours change, on la lit — c'est tout l'interet du dispositif : l'oreille apprend
+   * la ou l'oeil se contente de reconnaitre. On garde ce qu'on vient de lire pour ne pas
+   * relire la meme ligne a chaque pression (le compte des appuis bouge aussi quand on
+   * marche ou qu'on ouvre un menu). */
+  const it = pts[k].querySelector('.lng-it');
+  const texte = it ? it.textContent : '';
+  if (texte && texte !== LUE) { LUE = texte; parle(texte); }
 }
 
 /* Le heap du coeur. `Module.HEAPU8` est la memoire entiere du wasm : c'est par la
