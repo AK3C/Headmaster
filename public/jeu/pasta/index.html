@@ -414,8 +414,12 @@ async function traduire() {
     /* UN CANDIDAT QUI VISE DU TEXTE, MEME SANS AVOIR CHANGE, VAUT MIEUX QUE RIEN : c'est
      * le cas d'une boite deja ecrite quand on ouvre la cartouche. On ne l'essaie que
      * faute de mieux, et le journal le note comme tel. */
-    if (!bouges && dedans.length) {
-      for (const k of dedans.slice(0, 12)) {
+    /* …MAIS SEULEMENT S'IL Y EN A UNE POIGNEE. Avec 344 pointeurs de texte figes dans la
+     * memoire, en prendre un au hasard, c'est afficher « La mia fantasia scoppia… » quand
+     * le professeur dit « Ciao! Scusa se ti ho fatto attendere » — vu le 27 novembre 2026.
+     * Au-dela de trois, on ne devine pas : on attend d'en voir un bouger. */
+    if (!bouges && dedans.length && dedans.length <= 3) {
+      for (const k of dedans.slice(0, 3)) {
         const p = await resous(SUIVI.vals[k]);
         note('essai sans mouvement', {
           off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), tot: SUIVI.tot[k],
@@ -520,30 +524,22 @@ async function sonde() {
  * 29 800 mots pour rien. */
 async function cherche(h, adrs) {
   $('#source').textContent = 'je cherche où le jeu écrit…';
-  /* 1. OU CA BOUGE. Deux echantillons espaces de 300 ms, un mot tous les 4 ko. La sonde
-   *    du 27 novembre 2026 a montre que sur 128 Mo, tout tient dans une tranche ou deux
-   *    — le reste est la copie de la ROM et des dizaines de Mo jamais alloues. */
-  const PAS = 4096;
-  const avant = E.echantillonne(h, PAS);
-  await dors(300);
-  const h2 = heap() || h;
-  const vives = E.tranchesVives(avant, h2, PAS);
-  /* 2. ON NE BALAYE QUE LA, et on garde tout ce qui ressemble a un pointeur vers la
-   *    cartouche — sans exiger qu'il vise DEJA une phrase connue : au moment ou l'on
-   *    regarde, le champ peut pointer une chaine que le corpus ignore. */
-  const ens = E.balayeVives(h2, vives, 0);
+  /* TOUS LES POINTEURS DE CARTOUCHE DU HEAP, PUIS LA ROM EN MOINS.
+   *
+   * On a essaye plus fin, et c'etait plus faux : chercher d'abord « ou ca bouge » avec un
+   * echantillon tous les 4 ko ne voit qu'un millieme de la memoire, et le champ du jeu
+   * tombait systematiquement dans l'angle mort (8 833 candidats, 344 pointant du texte,
+   * tous figes — 27 novembre 2026). Ici, aucune hypothese sur la carte memoire du coeur :
+   * on prend tout, on jette les tranches ou les pointeurs se comptent par milliers (la
+   * copie de la ROM), et on suit le reste. */
+  const tout = E.balayePointeurs(h, 0);
+  const denses = E.tranchesDenses(tout, 2000);
+  const dehors = E.horsDenses(tout, denses);
   note('balayage', {
-    tranchesVives: [...vives].sort((a, b) => a - b).slice(0, 12), candidats: ens.n,
+    pointeurs: tout.n, tranchesJetees: denses.size, suivis: dehors.n,
+    heap: h.length,
   });
-  if (!ens.n) {
-    /* Rien de vivant : on retombe sur l'ancien chemin plutot que de ne rien avoir. */
-    const tout = E.balayeT(h2, adrs, 0);
-    const dehors = E.horsDenses(tout, E.tranchesDenses(tout, 200));
-    note('repli sur tout le heap', { candidats: tout.n, horsROM: dehors.n });
-    SUIVI = E.suivreInit(dehors.n ? dehors : tout);
-  } else {
-    SUIVI = E.suivreInit(ens);
-  }
+  SUIVI = E.suivreInit(dehors.n ? dehors : tout);
   guette();
 }
 

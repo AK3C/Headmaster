@@ -478,6 +478,28 @@ Deux choses utiles trouvees en passant : `Module` n'expose **que** `HEAPU8` (pas
 `wasmMemory`), et son tampon est un `ArrayBuffer` ordinaire — donc pas de worker a aller
 chercher, la memoire qu'on lit est bien la bonne, c'est l'endroit qui etait faux.
 
+**ET LE DERNIER RENVERSEMENT : ON NE DEVINE PLUS L'ENDROIT DU TOUT** (27 novembre 2026).
+Chercher d'abord « ou ca bouge » puis fouiller la etait plus fin — et plus faux. Un
+echantillon tous les 4 ko ne voit qu'un **millieme** de la memoire : une tranche peut etre
+tres vivante sans qu'aucun des mots tires au sort n'ait change, et le champ du jeu tombait
+systematiquement dans l'angle mort. Le journal, encore :
+
+```
+8 833 candidats dans les tranches « vives », 344 visant du texte
+— tous figes (chg=0, tot=0), et aucun n'etait le bon
+```
+
+Desormais : **tous** les mots du heap dont l'octet haut vaut `0x08`/`0x09`
+(`balayePointeurs`), moins les tranches ou ils se comptent par milliers — la copie de la
+ROM et ses tables (`tranchesDenses`, seuil 2 000). Quelques centaines de milliers de mots
+relus toutes les 400 ms, soit quelques millisecondes, et **aucune hypothese sur la carte
+memoire du coeur**.
+
+Avec, la regle qui evite la phrase fausse : **on ne choisit sans mouvement que s'il reste
+trois candidats ou moins**. Avec 344 pointeurs de texte figes en memoire, en prendre un au
+hasard c'est afficher « La mia fantasia scoppia… » quand le professeur dit « Ciao! Scusa se
+ti ho fatto attendere » — c'est exactement ce qui est arrive.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

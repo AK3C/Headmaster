@@ -370,6 +370,42 @@
     return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
   }
 
+  /* =======================================================================
+   *  TOUS LES POINTEURS DE CARTOUCHE, ROM EXCLUE
+   *
+   * TROISIEME RENVERSEMENT, ET LE DERNIER (27 novembre 2026). Chercher « ou ca bouge »
+   * puis fouiller la ne suffit pas : un echantillon tous les 4 ko ne voit qu'un millieme
+   * de la memoire, et une tranche peut etre bien vivante sans qu'aucun des mots tires au
+   * sort n'ait change. Le journal l'a montre : 8 833 candidats dans les tranches dites
+   * vives, 344 visant du texte — tous des tables FIGEES (chg=0, tot=0), et le champ du
+   * jeu nulle part.
+   *
+   * On arrete de deviner l'endroit. On prend **tout** ce qui ressemble a un pointeur vers
+   * la cartouche dans les 128 Mo (`0x08…`), on jette les tranches ou il y en a des
+   * milliers — c'est la copie de la ROM et ses tables —, et on suit le reste. Quelques
+   * centaines de milliers de mots relus toutes les 400 ms : c'est quelques millisecondes,
+   * et ca ne depend plus d'aucune hypothese sur la carte memoire du coeur.
+   * ======================================================================= */
+  function balayePointeurs(heap, max) {
+    const plafond = max || 1500000;
+    let offs = new Uint32Array(1 << 16);
+    let vals = new Uint32Array(1 << 16);
+    let n = 0;
+    const fin = heap.length - 4;
+    for (let i = 0; i <= fin; i += 4) {
+      const haut = heap[i + 3];
+      if (haut !== 0x08 && haut !== 0x09) continue;
+      const v = (heap[i] | (heap[i + 1] << 8) | (heap[i + 2] << 16) | (haut << 24)) >>> 0;
+      if (n === offs.length) {
+        if (n >= plafond) break;
+        const o2 = new Uint32Array(offs.length * 2); o2.set(offs); offs = o2;
+        const v2 = new Uint32Array(vals.length * 2); v2.set(vals); vals = v2;
+      }
+      offs[n] = i; vals[n] = v; n++;
+    }
+    return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
+  }
+
   /* Le meilleur candidat : celui qui a le plus bouge. `null` tant que rien n'a bouge —
    * et c'est une reponse, pas un echec : il faut une deuxieme boite de dialogue pour
    * trancher, et seul Antoine peut la faire apparaitre. */
@@ -402,7 +438,7 @@
     SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
-    echantillonne, tranchesVives, balayeVives,
+    echantillonne, tranchesVives, balayeVives, balayePointeurs,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

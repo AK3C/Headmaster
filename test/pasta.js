@@ -322,10 +322,20 @@ ok('le bouton enfonce gagne sur la largeur',
    * pose sur la fin de la phrase — stable, mais DANS la phrase, donc resolvable. Exiger
    * qu'il bouge revenait a exiger de taper dans les deux secondes ou les lettres
    * tombent. */
-  ok('la cartouche cherche d abord OU ca bouge, et ne balaye que la',
-    /tranchesVives/.test(pageHtml) ? 'oui' : 'non',
-    /E\.echantillonne\(h, PAS\)/.test(pageHtml) && /E\.tranchesVives\(avant, h2, PAS\)/.test(pageHtml)
-      && /E\.balayeVives\(h2, vives, 0\)/.test(pageHtml));
+  /* AUCUNE HYPOTHESE SUR LA CARTE MEMOIRE DU COEUR : tous les pointeurs de cartouche du
+   * heap, moins les tranches ou ils se comptent par milliers (la copie de la ROM).
+   * Chercher d'abord « ou ca bouge » etait plus fin et plus faux — un echantillon tous les
+   * 4 ko ne voit qu'un millieme de la memoire, et le champ du jeu tombait dans l'angle
+   * mort. */
+  ok('la cartouche prend TOUS les pointeurs du heap, ROM exclue',
+    /balayePointeurs/.test(pageHtml) ? 'oui' : 'non',
+    /E\.balayePointeurs\(h, 0\)/.test(pageHtml) && /E\.tranchesDenses\(tout, 2000\)/.test(pageHtml)
+      && /E\.horsDenses\(tout, denses\)/.test(pageHtml));
+  /* ET ELLE NE DEVINE PAS QUAND IL Y A FOULE : 344 pointeurs de texte figes, en prendre un
+   * au hasard, c'est afficher une phrase qui n'a rien a voir avec l'ecran. */
+  ok('…et elle ne choisit sans mouvement que s il reste une poignee',
+    /dedans\.length <= 3/.test(pageHtml) ? 'trois au plus' : 'non',
+    /!bouges && dedans\.length && dedans\.length <= 3/.test(pageHtml));
 
   /* ET SURTOUT : LE CHOIX SE REFAIT A CHAQUE PRESSION. Un offset retenu une fois et jamais
    * remis en question, c'est la meme phrase affichee pendant tous les dialogues. */
