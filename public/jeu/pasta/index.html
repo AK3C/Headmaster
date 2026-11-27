@@ -287,8 +287,7 @@ function montre(p) {
   poseLigne($('#phrase'), SENS === 'fr' ? fr : it, SENS === 'fr' ? 'fr' : 'it');
   poseLigne($('#fr'), SENS === 'fr' ? it : fr, SENS === 'fr' ? 'it' : 'fr');
   $('#source').textContent = p
-    ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
-      + (p.partie ? ' · boîte ' + p.partie : '') + ' · ' + p.adr
+    ? (p.court ? 'menu, objet ou lieu · ' : 'dialogue · ') + p.adr
     : '';
   parle(it);
 }
@@ -371,9 +370,7 @@ function note(quoi, det) {
  * maintenant LE TEXTE et non son adresse. */
 let CHARMAP = null;     // la table de caracteres du jeu
 let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
-let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
-let VIVANTS = new Map();// par offset, combien de fois son texte a change
-let OEIL = null;        // la surveillance des blocs reconnus
+let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
 
 async function prendCharmap() {
   if (CHARMAP) return CHARMAP;
@@ -384,71 +381,26 @@ async function prendCharmap() {
   return CHARMAP;
 }
 
-/* OU EST LA COPIE DE LA ROM DANS LE HEAP, EXACTEMENT.
- *
- * On ne relit pas la ROM : elle contient TOUT le texte du jeu, donc y chercher du texte
- * vivant rendrait les 9 567 phrases a la fois.
- *
- * ON L'EXCLUAIT A LA DENSITE DE POINTEURS, ET C'ETAIT FAUX (27 novembre 2026) : la RAM du
- * jeu est elle aussi pleine de pointeurs vers la cartouche, donc la tranche ou le jeu
- * ECRIT son texte pouvait passer pour de la ROM et etre sautee. Symptome : un seul bloc
- * reconnu dans toute la memoire, toujours le meme, pendant que le dialogue avancait.
- *
- * On la situe donc exactement : deux phrases connues, cherchees octet par octet dans le
- * heap. L'ecart entre l'endroit ou on les trouve et leur offset dans le fichier donne la
- * base — et deux reperes qui tombent d'accord la confirment au lieu de la supposer. */
-function cherchePattern(h, oct, depuis, max) {
-  const n = oct.length;
-  const premier = oct[0];
-  const trouves = [];
-  for (let i = depuis || 0; i + n < h.length; i++) {
-    if (h[i] !== premier) continue;
-    let k = 1;
-    while (k < n && h[i + k] === oct[k]) k++;
-    if (k === n) { trouves.push(i); if (trouves.length >= (max || 4)) break; }
-  }
-  return trouves;
-}
-
-async function baseRom(h) {
-  if (ROMZONE !== null) return ROMZONE;
-  ROMZONE = false;                       // « cherchee et pas trouvee », pour ne pas boucler
-  try {
-    const r = await fetch('/api/pasta/reperes');
-    if (!r.ok) return ROMZONE;
-    const o = await r.json();
-    const rep = o.reperes || [];
-    if (rep.length < 2) return ROMZONE;
-    for (const hit of cherchePattern(h, rep[0].octets, 0, 6)) {
-      const base = hit - rep[0].off;
-      if (base < 0 || base + o.taille > h.length) continue;
-      // Le second repere doit tomber pile ou cette base le predit.
-      const att = rep[1].octets;
-      let ok = true;
-      for (let k = 0; k < att.length; k++) {
-        if (h[base + rep[1].off + k] !== att[k]) { ok = false; break; }
-      }
-      if (!ok) continue;
-      ROMZONE = { debut: base, fin: base + o.taille };
-      break;
-    }
-  } catch {}
-  note('base de la ROM', { zone: ROMZONE || 'introuvable' });
+/* LES TRANCHES DE LA ROM, qu'on ne relira pas : elle contient TOUT le texte du jeu, donc
+ * y chercher du texte vivant n'a aucun sens — on y trouverait les 9 567 phrases. On les
+ * reconnait a leur densite de pointeurs (voir `tranchesDenses`). */
+function zoneRom(h) {
+  if (ROMZONE) return ROMZONE;
+  const tout = E.balayePointeurs(h, 0);
+  ROMZONE = E.tranchesDenses(tout, 2000);
+  note('zone ROM', { pointeurs: tout.n, tranches: ROMZONE.size });
   return ROMZONE;
 }
 
 /* LE TEXTE QUE LE JEU EST EN TRAIN D'AFFICHER, lu directement dans sa memoire vive. */
 async function litLaRam(h, cm) {
-  const rom = await baseRom(h);
+  const rom = zoneRom(h);
   const bouts = [];
   const nb = Math.ceil(h.length / E.TRANCHE);
   for (let t = 0; t < nb; t++) {
+    if (rom.has(t)) continue;
     const debut = t * E.TRANCHE;
-    const fin = Math.min(h.length, debut + E.TRANCHE);
-    // La copie de la ROM est sautee a l'octet pres, et rien d'autre ne l'est.
-    if (rom && debut >= rom.debut && fin <= rom.fin) continue;
-    for (const b of E.blocsTexte(h, debut, fin, 15)) {
-      if (rom && b.off >= rom.debut && b.off < rom.fin) continue;
+    for (const b of E.blocsTexte(h, debut, Math.min(h.length, debut + E.TRANCHE), 15)) {
       const txt = E.decodeTexte(h, b.off, Math.min(b.len, 300), cm.cm, cm.vars);
       if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) bouts.push({ off: b.off, txt });
     }
@@ -470,27 +422,6 @@ async function reconnait(bouts) {
     body: JSON.stringify({ textes: bouts.slice(0, 6000).map((b) => b.txt.slice(0, 200)) }),
   });
   return r.ok ? r.json() : null;
-}
-
-/* SURVEILLER LES BLOCS RECONNUS — quelques dizaines d'offsets relus deux fois par
- * seconde, de quoi savoir lesquels VIVENT. C'est la reponse a un piege qui a coute
- * plusieurs essais : la memoire porte des tampons de texte **figes**, qui gardent une
- * vieille phrase indefiniment (ceux des premiers kilo-octets du tas), et rien dans leur
- * contenu ne les distingue d'un tampon vivant. Seul le TEMPS les separe. */
-function surveille(blocs, cm) {
-  const liste = blocs.slice(0, 40).map((b) => ({ off: b.off, txt: b.txt }));
-  if (OEIL) clearInterval(OEIL);
-  if (!liste.length) { OEIL = null; return; }
-  OEIL = setInterval(() => {
-    const h = heap();
-    if (!h) return;
-    for (const b of liste) {
-      const t = E.decodeTexte(h, b.off, 300, cm.cm, cm.vars);
-      if (t === b.txt) continue;
-      b.txt = t;
-      VIVANTS.set(b.off, (VIVANTS.get(b.off) || 0) + 1);
-    }
-  }, 500);
 }
 
 /* =========================================================================
@@ -553,6 +484,18 @@ async function traduire() {
     const cm = await prendCharmap();
     await prendAdresses();
 
+    /* LE CHEMIN RAPIDE : la ou l'on a trouve du texte la derniere fois. Le tampon d'une
+     * boite ne change pas d'adresse d'un dialogue a l'autre. */
+    if (BLOC !== null) {
+      const txt = E.decodeTexte(h, BLOC, 300, cm.cm, cm.vars);
+      if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) {
+        const r = await reconnait([{ off: BLOC, txt }]);
+        note('relecture du bloc', { off: BLOC, lu: txt.slice(0, 60), trouve: !!(r && r.trouve) });
+        if (r && r.trouve) return montre(r.trouve);
+      }
+      BLOC = null;             // il ne porte plus de texte connu : on recherche
+    }
+
     $('#source').textContent = 'je lis la mémoire du jeu…';
     const t0 = Date.now();
     const bouts = await litLaRam(h, cm);
@@ -561,55 +504,13 @@ async function traduire() {
       blocs: bouts.length, ms: Date.now() - t0,
       exemples: bouts.slice(0, 3).map((b) => ({ off: b.off, lu: b.txt.slice(0, 50) })),
       trouve: r && r.trouve ? r.trouve.it.slice(0, 50) : null,
-      correspondances: r && r.trouves ? r.trouves.length : 0,
+      lettres: r && r.trouve ? r.trouve.lettres : 0,
     });
-    /* LEQUEL EST A L'ECRAN ? CELUI QUI VIT.
-     *
-     * La memoire porte plusieurs tampons de texte, et certains ne sont PAS reecrits a
-     * chaque boite : le 27 novembre 2026, la cartouche relisait fidelement « Ma per tutti
-     * sono il PROF. POKéMON. » pendant tout le reste du dialogue, parce qu'elle avait
-     * retenu CE bloc-la. On compare donc ce que chaque bloc porte avec ce qu'il portait a
-     * la pression precedente, et on prend celui qui a change. Faute de changement — la
-     * premiere pression, ou une boite qu'on relit —, le plus long gagne. */
-    const liste = (r && r.trouves && r.trouves.length) ? r.trouves : (r && r.trouve ? [r.trouve] : []);
-    if (liste.length) {
-      /* TROIS CRITERES, DANS CET ORDRE :
-       *   1. le bloc a change depuis la pression precedente — c'est celui qu'on vient
-       *      d'afficher a l'ecran ;
-       *   2. sinon, celui qui a le plus change DEPUIS QU'ON LE SURVEILLE : la memoire
-       *      porte des tampons figes qui gardent une vieille phrase pour toujours (ceux
-       *      des premiers kilo-octets du tas), et un tampon vivant se reecrit a chaque
-       *      boite ;
-       *   3. sinon seulement, le plus long.
-       * Les deux premiers sont ce qui distingue « le texte est en memoire » de « c'est
-       * CETTE phrase qui est affichee », et c'est toute la difficulte (27 novembre 2026). */
-      let choisi = null;
-      for (const t of liste) {
-        const b = bouts[t.i];
-        if (!b) continue;
-        const avant = DEJAVU.get(b.off);
-        if (avant !== undefined && avant !== b.txt) { choisi = t; break; }
-      }
-      if (!choisi) {
-        let mieux = -1;
-        for (const t of liste) {
-          const b = bouts[t.i];
-          if (!b) continue;
-          const v = VIVANTS.get(b.off) || 0;
-          if (v > mieux) { mieux = v; if (v > 0) choisi = t; }
-        }
-      }
-      note('choix du bloc', {
-        candidats: liste.length,
-        choisi: choisi ? { off: bouts[choisi.i] && bouts[choisi.i].off, it: choisi.it.slice(0, 40) } : null,
-        liste: liste.slice(0, 5).map((t) => ({
-          off: bouts[t.i] && bouts[t.i].off, partie: t.partie,
-          vit: VIVANTS.get(bouts[t.i] && bouts[t.i].off) || 0, it: t.it.slice(0, 28),
-        })),
-      });
-      DEJAVU = new Map(bouts.map((b) => [b.off, b.txt]));
-      surveille(liste.map((t) => bouts[t.i]).filter(Boolean), cm);
-      return montre(choisi || liste[0]);
+    if (r && r.trouve) {
+      /* On retient OU on l'a lu : la prochaine pression sera instantanee. */
+      const gagnant = bouts.find((b) => b.txt && r.trouve.lu && b.txt.startsWith(r.trouve.lu.slice(0, 20)));
+      BLOC = gagnant ? gagnant.off : null;
+      return montre(r.trouve);
     }
     await ouEstLaPhrase(h);
     $('#source').textContent = bouts.length

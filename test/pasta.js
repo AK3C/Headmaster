@@ -287,14 +287,10 @@ ok('le bouton enfonce gagne sur la largeur',
     '{"id":1,"adr":"0x8231925","lang":"it","it":"Ciao! Questi POKéMON sono il massimo."}\n'
     + '{"id":2,"adr":"0x8232000","lang":"it","it":"♂ÉêÒêÑêûêÉ:u"}\n'
     + '{"id":3,"adr":"0x8233000","lang":"it","it":"Buongiorno, come stai oggi?"}\n'
-    + '{"id":5,"adr":"0x8235000","lang":"it","it":"Ciao! Scusa se ti ho fatto attendere.'
-      + '\\n\\nIo mi chiamo BIRCH.\\n\\nMa per tutti sono il PROF."}\n'
     + '{"id":4,"adr":"0x8234000","lang":"en","it":"Hello there, trainer!"}\n');
   fs.writeFileSync(path.join(pasta, 'textes', 'traductions.jsonl'),
     '{"id":1,"fr":"Salut ! Ces POKéMON sont parfaits."}\n'
-    + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n'
-    + '{"id":5,"fr":"Salut ! Désolé de t\'avoir fait attendre.'
-      + '\\n\\nMoi, je m\'appelle NOA.\\n\\nMais pour tous je suis le PROF."}\n');
+    + '{"id":2,"fr":"(charabia)"}\n{"id":4,"fr":"Bonjour, dresseur !"}\n');
   /* LES CHAINES COURTES SONT DANS LE MEME INDEX, et celle-ci est traduite ET lisible :
    * c'est exactement le piege. Elle doit se resoudre par son adresse (une boite de menu
    * s'affiche en jouant) et ne JAMAIS sortir au tirage au hasard — « MAISON de LINO »
@@ -361,45 +357,14 @@ ok('le bouton enfonce gagne sur la largeur',
       && /\/api\/pasta\/reconnait/.test(pageHtml));
   /* ET ELLE NE RELIT PAS LA ROM : elle contient TOUT le texte du jeu, donc y chercher du
    * texte vivant rendrait les 9 567 phrases a la fois. */
-  /* ET ELLE SITUE LA ROM A L'OCTET PRES, par deux reperes cherches dans le heap. A la
-   * densite de pointeurs, c'etait faux : la RAM du jeu est elle aussi pleine de pointeurs
-   * vers la cartouche, donc la tranche ou le jeu ECRIT son texte passait pour de la ROM et
-   * etait sautee — un seul bloc reconnu dans toute la memoire, toujours le meme
-   * (27 novembre 2026). */
-  ok('…en sautant la copie de la ROM, situee par deux reperes',
-    /baseRom/.test(pageHtml) ? 'oui' : 'non',
-    /async function baseRom/.test(pageHtml) && /api\/pasta\/reperes/.test(pageHtml)
-      && /debut >= rom\.debut && fin <= rom\.fin/.test(pageHtml));
-
-  /* LES REPERES DOIVENT ETRE RECONNAISSABLES : une suite de zeros se retrouve partout dans
-   * 128 Mo et designerait n'importe quelle base. Le serveur verifie donc que les octets
-   * qu'il envoie redonnent bien le debut de la phrase. */
-  const rep = await demande('/api/pasta/reperes');
-  let rp = {};
-  try { rp = JSON.parse(rep.corps); } catch {}
-  /* ICI LA FAUSSE ROM EST FAITE DE SOIXANTE-QUATRE OCTETS IDENTIQUES : aucun repere n'en
-   * sort, et c'est le bon comportement — un repere qui ne redonne pas le debut de sa
-   * phrase est refuse. Sur la vraie cartouche, deux en sortent (« Ehi, sei un ALLENATORE
-   * p… » et « Specie di POKéMON appena… »). */
-  ok('un repere qui ne redonne pas sa phrase est refuse',
-    (rp.reperes || []).length + ' repère(s)',
-    rep.code === 200 && Array.isArray(rp.reperes) && rp.reperes.length === 0);
+  ok('…en sautant la copie de la ROM, qui contient tout le corpus',
+    /zoneRom/.test(pageHtml) ? 'oui' : 'non',
+    /function zoneRom/.test(pageHtml) && /if \(rom\.has\(t\)\) continue;/.test(pageHtml));
   /* ET ELLE RETIENT OU ELLE A LU : le tampon d'une boite ne change pas d'adresse d'un
    * dialogue a l'autre, donc la pression suivante est instantanee. */
-  /* ET ELLE PREND LE BLOC QUI VIENT DE CHANGER. La memoire porte plusieurs tampons de
-   * texte, dont certains ne sont PAS reecrits a chaque boite : retenir « son » bloc faisait
-   * relire fidelement « Ma per tutti sono il PROF. POKéMON. » pendant tout le reste du
-   * dialogue (27 novembre 2026). Comparer avec la pression precedente est le seul moyen de
-   * savoir lequel est a l'ecran. */
-  /* TROIS CRITERES, DANS CET ORDRE : le bloc qui a change depuis la pression precedente,
-   * sinon celui qui a le plus change depuis qu'on le surveille, sinon le plus long. La
-   * memoire porte des tampons FIGES qui gardent une vieille phrase pour toujours, et rien
-   * dans leur contenu ne les distingue d'un tampon vivant — seul le temps les separe
-   * (27 novembre 2026). */
-  ok('…et elle prend le bloc qui VIT, pas le plus long',
-    /VIVANTS/.test(pageHtml) ? 'oui' : 'non',
-    /DEJAVU\.get\(b\.off\)/.test(pageHtml) && /VIVANTS\.get\(b\.off\)/.test(pageHtml)
-      && /function surveille\(/.test(pageHtml) && !/BLOC !== null/.test(pageHtml));
+  ok('…et elle retient le bloc, pour que la fois d apres soit immediate',
+    /BLOC !== null/.test(pageHtml) ? 'oui' : 'non',
+    /BLOC !== null/.test(pageHtml) && /relecture du bloc/.test(pageHtml));
 
   ok('la cartouche refuse des adresses sans longueur plausible',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
@@ -446,10 +411,8 @@ ok('le bouton enfonce gagne sur la largeur',
    * « ♂ÉêÒêÑêûêÉ:u ». Elle a une adresse, elle peut s'afficher en jouant — mais elle n'a
    * rien a apprendre. Ni une phrase sans traduction (le bouton FRANÇAIS devoilerait du
    * vide), ni un reste de la version americaine. */
-  /* DEUX PHRASES SONT TIRABLES dans le faux corpus (1 et 5) : les trois autres sont du
-   * charabia, une phrase sans traduction, et un reste de la version americaine. */
   ok('le tirage ne rend que du lisible et du traduit', tirages.join(','),
-    tirages.length === 5 && tirages.every((x) => x === 1 || x === 5));
+    tirages.length === 5 && tirages.every((x) => x === 1));
 
   const parId = await demande('/api/pasta/phrase?id=3');
   let p3 = {};
@@ -487,7 +450,7 @@ ok('le bouton enfonce gagne sur la largeur',
   try { e = JSON.parse(etat.corps); } catch {}
   ok('l etat compte les lignes des deux corpus',
     `${e.phrasesFr}/${e.phrases} phrases, ${e.motsFr}/${e.mots} mots`,
-    e.rom === true && e.phrases === 5 && e.phrasesFr === 4 && e.mots === 3 && e.motsFr === 1);
+    e.rom === true && e.phrases === 4 && e.phrasesFr === 3 && e.mots === 3 && e.motsFr === 1);
 
   /* LES ADRESSES EN BINAIRE : c'est la moitie serveur du balayage. Quatre octets par
    * adresse, triees — la page les cherche par dichotomie, des centaines de milliers de
@@ -505,7 +468,7 @@ ok('le bouton enfonce gagne sur la largeur',
      * entrer dans l'index, donc son adresse ne doit pas en sortir. */
     /* TROIS ET NON CINQ : sur les cinq entrees italiennes du faux corpus, le charabia
      * (« ♂ÉêÒê… ») et la courte « vô » n'ont rien d'affichable et sortent de l'index. */
-    bin.code === 200 && u32.length === 8 && triees
+    bin.code === 200 && u32.length === 6 && triees
       && u32[0] === 0x8231925 && longueurs.every((l) => l >= 2));
 
   /* UNE ADRESSE AU MILIEU D'UNE PHRASE SE RESOUT, cote serveur aussi : c'est la demande
@@ -639,30 +602,6 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('un fragment du MILIEU d une phrase est reconnu',
     rm.trouve ? rm.trouve.id + ' (' + rm.trouve.lettres + ' lettres)' : 'rien',
     recMilieu.code === 200 && rm.trouve && rm.trouve.id === 1);
-
-  /* ET ON NE REND QUE LA BOITE A L'ECRAN. Une entree du corpus porte souvent plusieurs
-   * boites, separees par une ligne vide — le saut de page du jeu. Le tampon de la RAM ne
-   * contient que celle qui est affichee ; rendre tout le discours, c'est afficher trois
-   * boites d'avance (« il faudrait que seule la phrase a l'ecran s'affiche », Antoine,
-   * 27 novembre 2026). */
-  const recBoite = await demande('/api/pasta/reconnait', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    corps: JSON.stringify({ textes: ['Ma per tutti sono il PROF.'] }),
-  });
-  let rb = {};
-  try { rb = JSON.parse(recBoite.corps); } catch {}
-  /* ET LE SERVEUR REND TOUTES LES CORRESPONDANCES, pas seulement la meilleure : seule la
-   * page sait lequel de ces blocs vient de changer, donc lequel est a l'ecran. */
-  ok('le serveur rend toutes les correspondances, la page tranche',
-    (rb.trouves ? rb.trouves.length + ' correspondance(s)' : 'aucune liste'),
-    Array.isArray(rb.trouves) && rb.trouves.length >= 1
-      && typeof rb.trouves[0].i === 'number');
-
-  ok('seule la boite affichee est rendue, avec SA traduction',
-    (rb.trouve ? rb.trouve.partie + ' · ' + rb.trouve.it + ' → ' + rb.trouve.fr : 'rien'),
-    recBoite.code === 200 && rb.trouve && rb.trouve.partie === '3/3'
-      && rb.trouve.it === 'Ma per tutti sono il PROF.'
-      && rb.trouve.fr === 'Mais pour tous je suis le PROF.');
 
   const recCharabia = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },

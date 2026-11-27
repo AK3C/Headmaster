@@ -572,6 +572,23 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   avec le morceau de traduction qui lui correspond. Les deux decoupages doivent avoir le
   meme nombre de parties, sinon on rend le texte entier : afficher trop vaut mieux
   qu'afficher a cote ;
+### RETOUR EN ARRIERE ASSUME (27 novembre 2026)
+
+**Ce qui marche aujourd'hui affiche TOUT le discours, pas la boite courante.** Les trois
+raffinements qui suivaient — ne rendre que la boite a l'ecran, choisir le bloc « qui vient
+de changer », situer la ROM par deux reperes — ont ete **retires sur demande d'Antoine** :
+chacun semblait juste, et les trois ensemble affichaient des phrases fausses.
+
+Ils sont decrits ci-dessous parce que le raisonnement reste bon et que les chiffres sont
+payes ; **ils ne sont plus dans le code**. Ce qui reste a resoudre, et qui est le vrai
+sujet : parmi les blocs de texte reconnus en memoire, **lequel est affiche**. On sait
+desormais que ni la longueur, ni la fraicheur mesuree sur une pression, ni la densite de
+pointeurs ne suffisent — et pourquoi.
+
+La version en service est celle du commit « une entree du corpus n'est pas une boite,
+c'est tout un discours » : elle reconnait la phrase et montre le discours entier. On lit
+donc trois boites d'avance, ce qui est inconfortable mais **jamais faux**.
+
 - **LA MEMOIRE PORTE DES TAMPONS FIGES, et rien dans leur contenu ne les trahit**
   (27 novembre 2026). Dans les premiers kilo-octets du tas vivent des blocs qui gardent une
   vieille phrase indefiniment : ils se reconnaissent parfaitement dans le corpus, ils sont

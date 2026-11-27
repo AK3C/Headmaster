@@ -9772,14 +9772,7 @@ async function handle(req, res, url) {
     const bouts = Array.isArray(b && b.textes) ? b.textes.slice(0, 6000) : [];
     const ix = pastaIndex();
     let meilleur = null;
-    /* TOUS LES BLOCS QUI CORRESPONDENT, ET PAS SEULEMENT LE MEILLEUR. La memoire porte
-     * plusieurs tampons de texte, dont certains ne sont PAS reecrits a chaque boite : le
-     * 27 novembre 2026, la cartouche relisait fidelement « Ma per tutti sono il PROF.
-     * POKéMON. » pendant tout le reste du dialogue. C'est la page qui tranche, parce
-     * qu'elle seule sait lequel vient de CHANGER. */
-    const trouves = [];
-    for (let i = 0; i < bouts.length; i++) {
-      const brut = bouts[i];
+    for (const brut of bouts) {
       const nu = pastaNu(brut);
       if (nu.length < 10) continue;
       /* DEUX SENS, parce qu'on ne sait pas lequel est tronque : la boite n'affiche parfois
@@ -9798,53 +9791,21 @@ async function handle(req, res, url) {
             : (nu.includes(e.nu) ? e.nu.length : 0);
           /* VINGT LETTRES AU MINIMUM : en dessous, deux bouts de rien se ressemblent. */
           if (dedans < 20) continue;
-          const m = { e, score: dedans, lu: String(brut).slice(0, 300), i };
-          trouves.push(m);
-          if (!meilleur || dedans > meilleur.score) meilleur = m;
+          if (!meilleur || dedans > meilleur.score) {
+            meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
+          }
         }
       }
     }
-    if (!meilleur) return send(res, 200, { trouve: null, trouves: [], essayes: bouts.length });
+    if (!meilleur) return send(res, 200, { trouve: null, essayes: bouts.length });
     const e = meilleur.e;
-    /* ON NE REND QUE LA BOITE A L'ECRAN, PAS TOUT LE DISCOURS. Une entree du corpus porte
-     * souvent plusieurs boites (celle de Birch en a quatre), separees par une ligne vide —
-     * c'est le saut de page du jeu. Le tampon de la RAM, lui, ne contient QUE la boite
-     * affichee : on retrouve donc laquelle, et on prend le morceau de traduction qui lui
-     * correspond.
-     *
-     * Les deux decoupages doivent avoir le MEME nombre de parties, sinon on ne sait pas
-     * les apparier — la traduction a pu fusionner deux pages. Dans le doute, on rend le
-     * texte entier : afficher trop vaut mieux qu'afficher a cote. */
-    const boites = (t) => String(t || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-    const taille = (m) => {
-      const bi = boites(m.e.it);
-      const bf = boites(m.e.fr);
-      let it = m.e.it, fr = m.e.fr, partie = null;
-      if (bi.length > 1) {
-        const nuLu = pastaNu(m.lu);
-        const k = bi.findIndex((x) => pastaNu(x).includes(nuLu) || nuLu.includes(pastaNu(x)));
-        if (k >= 0) {
-          it = bi[k];
-          fr = bf.length === bi.length ? bf[k] : m.e.fr;
-          partie = (k + 1) + '/' + bi.length;
-        }
-      }
-      return {
-        i: m.i, id: m.e.id, adr: m.e.adr, it, fr, court: !!m.e.court, partie,
-        lu: m.lu, lettres: m.score,
-      };
-    };
-    /* Un seul resultat par BLOC lu : deux fenetres du meme bloc tombent souvent sur la
-     * meme phrase. */
-    const vusI = new Set();
-    const liste = [];
-    for (const m of trouves.sort((a, b) => b.score - a.score)) {
-      if (vusI.has(m.i)) continue;
-      vusI.add(m.i);
-      liste.push(taille(m));
-      if (liste.length >= 12) break;
-    }
-    return send(res, 200, { trouve: taille(meilleur), trouves: liste, essayes: bouts.length });
+    return send(res, 200, {
+      trouve: {
+        id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court,
+        lu: meilleur.lu, lettres: meilleur.score,
+      },
+      essayes: bouts.length,
+    });
   }
 
   /* LES OCTETS D'UNE PHRASE, TELS QU'ILS SONT DANS LA CARTOUCHE.
@@ -9875,37 +9836,6 @@ async function handle(req, res, url) {
     return send(res, 200, {
       id: trouve.id, adr: trouve.adr, off: trouve.off, it: trouve.it, fr: trouve.fr, octets,
     });
-  }
-
-  /* DEUX REPERES POUR SITUER LA COPIE DE LA ROM DANS LE HEAP.
-   *
-   * On excluait la ROM a la densite de pointeurs — et c'etait faux : la RAM du jeu est
-   * elle aussi pleine de pointeurs vers la cartouche, donc la tranche ou le jeu ECRIT son
-   * texte pouvait passer pour de la ROM et etre sautee (27 novembre 2026). On la situe
-   * maintenant exactement : la page cherche ces deux suites d'octets dans le heap, et
-   * l'ecart avec leur offset dans le fichier donne la base de la copie. Deux reperes
-   * plutot qu'un, pour que la base soit confirmee et non supposee. */
-  if (req.method === 'GET' && p === '/api/pasta/reperes') {
-    const ix = pastaIndex();
-    let rom = null;
-    try { rom = fs.readFileSync(pastaRom()); } catch {}
-    if (!rom) return send(res, 404, { error: 'ROM illisible' });
-    const bons = [];
-    for (const e of ix.parAdr.values()) {
-      if (bons.length >= 2) break;
-      if (e.court || !e.off || !e.it || e.it.length < 40 || !pastaAffichable(e.it)) continue;
-      // Deux reperes eloignes : la ROM fait 16 Mo, on ne les prend pas cote a cote.
-      if (bons.length && Math.abs(bons[0].off - e.off) < 2 * 1024 * 1024) continue;
-      const oct = [...rom.subarray(e.off, e.off + 24)];
-      /* UN REPERE DOIT ETRE RECONNAISSABLE : une suite de zeros se retrouve partout dans
-       * 128 Mo, et designerait n'importe quelle base. On exige donc que les octets lus
-       * redonnent bien le debut de la phrase. */
-      let txt = '';
-      for (const b of oct) { const c = PASTA_CM[b]; if (c === undefined) break; txt += c; }
-      if (pastaNu(txt).length < 12 || !pastaNu(e.it).startsWith(pastaNu(txt))) continue;
-      bons.push({ off: e.off, adr: e.adr, octets: oct, debut: txt });
-    }
-    return send(res, 200, { reperes: bons, taille: rom.length });
   }
 
   /* LE JOURNAL DE LA CARTOUCHE — le balayage tourne dans le navigateur d'Antoine, et
