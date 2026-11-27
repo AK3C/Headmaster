@@ -958,10 +958,31 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   **`toucheRoulette(k)`**, qui rend `true` quand elle a pris la touche — chaque univers
   garde ainsi ses raccourcis a lui (`n`, `c`, `m`) et ne lui laisse que ce qui
   appartient a la roulette.
-  Mesure dans un vrai navigateur, tab envoye DEPUIS le cadre : la roulette s'ouvre sur
-  « Gaming — ici », deux fleches haut la menent au Carnet, entree y va et ferme Gaming ;
-  echap la referme en laissant Gaming, et la fleche suivante redeplace le viseur des
-  tuiles. Attention en mesurant : l'etiquette de la roulette se redessine en differe, et
+  **ET LE PONT SE TRAVERSE DANS LES DEUX SENS** (meme jour, le defaut d'apres : « la
+  roulette s'affiche mais les fleches n'y fonctionnent pas, et si j'annule et que je
+  reviens, les fleches ne marchent plus »). Deux causes, independantes, et chacune
+  suffisait.
+  (1) **Le drapeau restait a « ouverte ».** La page mere l'annoncait depuis les
+  enveloppes de `ouvreArcClavier` / `fermeArcClavier` — or la roulette se ferme AUSSI
+  par des chemins qui ne passent pas par elles : un clic sur le voile, un clic sur un
+  cran. Le cadre croyait donc la roulette encore la et lui renvoyait toutes ses fleches,
+  a jamais. C'est `apps.js` qui le dit maintenant, **a la source**
+  (`ditAuxCadres`, dans `ouvreClavier` et `fermeClavier`) : d'ou que vienne la
+  fermeture, tous les cadres l'apprennent.
+  (2) **Le focus revient a la page mere des qu'on y tape**, et la roulette se clique.
+  Les fleches tombaient alors dans le `return` muet pose la veille. La page mere ne se
+  tait plus : elle essaie la roulette, puis **fait suivre la touche au cadre**
+  (`{pd:'touche'}`) — plus rien ne se perd, ou que soit le focus. Cote lanceur, la
+  logique du clavier est passee dans `toucheJeux(k, deLaMere)`, appelee par le `keydown`
+  ET par le message ; `deLaMere` evite l'aller-retour.
+  Mesure dans un vrai navigateur, les deux sens : tab DEPUIS le cadre ouvre la roulette
+  sur « Gaming — ici », deux fleches haut la menent au Carnet, entree y va et ferme
+  Gaming ; tab et fleches tapes DANS LA MERE font la meme chose ; la roulette fermee par
+  son voile rend bien les fleches au lanceur ; et apres un aller-retour Gaming -> Carnet
+  -> Gaming, la fleche redeplace le viseur.
+  Attention en mesurant : `postMessage` est **asynchrone** — lire `VISE` dans la meme
+  expression que la touche rend l'etat d'AVANT, et l'on croit que rien ne bouge (c'est
+  ce qui a fait conclure a tort « la fleche ne passe pas »). 250 ms d'attente suffisent. Attention en mesurant : l'etiquette de la roulette se redessine en differe, et
   `rAF` ne tourne pas dans le navigateur des bancs — sans 250 ms d'attente on lit
   l'etat d'AVANT la touche et l'on croit que rien ne bouge (voir `docs/bancs.md`).
   **ET LA MEME COMBINAISON RAMENE** (27 novembre). Antoine : « quand je pars de l'app
