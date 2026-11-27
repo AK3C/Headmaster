@@ -401,6 +401,7 @@ async function traduire() {
      * vaut mieux que de tirer au sort — c'est exactement ce qui affichait une phrase
      * fausse. Il suffit de faire defiler UNE boite de plus. */
     if (!bouges) {
+      await sonde();
       $('#source').textContent = 'passe au dialogue suivant et retape '
         + '(' + SUIVI.n + ' candidats, aucun n’a encore changé)';
       return;
@@ -430,6 +431,59 @@ async function traduire() {
     CHERCHE = false;
     $('#bTrad').disabled = false;
   }
+}
+
+/* =========================================================================
+ *  OU CETTE MEMOIRE CHANGE-T-ELLE, AU JUSTE ?
+ *
+ * 937 candidats suivis, ZERO changement en seize secondes de jeu — et, la fois d'avant,
+ * un mot sur 29 800 dans tout le heap. Une console qui tourne ecrit sans arret : si rien
+ * ne bouge dans ces 128 Mo, c'est que la memoire vive EMULEE n'est pas celle qu'on lit.
+ *
+ * On arrete donc de supposer et on balaie LARGE : un mot tous les 4 ko sur tout le heap,
+ * deux fois a 400 ms d'intervalle, et on dit dans quelles tranches de 1 Mo ca change. Si
+ * une zone vit, on la trouvera ; si rien ne vit nulle part, c'est le chemin d'acces qui
+ * est faux et il faudra en prendre un autre (`wasmMemory`, un autre module, un worker).
+ * ========================================================================= */
+async function sonde() {
+  const g = coeur();
+  const h = heap();
+  if (!h) return;
+  const PAS = 4096;
+  const n = (h.length / PAS) | 0;
+  const avant = new Uint32Array(n);
+  for (let i = 0; i < n; i++) avant[i] = E.litMot(h, i * PAS);
+  const frame = () => {
+    try { return (g.functions && g.functions.getFrameNum && g.functions.getFrameNum()) ?? null; }
+    catch { return null; }
+  };
+  const f0 = frame();
+  await dors(400);
+  const h2 = heap() || h;
+  const parTranche = new Map();
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    if (E.litMot(h2, i * PAS) === avant[i]) continue;
+    total++;
+    const t = ((i * PAS) / E.TRANCHE) | 0;
+    parTranche.set(t, (parTranche.get(t) || 0) + 1);
+  }
+  const top = [...parTranche.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
+    .map(([t, c]) => t + ' Mo:' + c);
+  /* ET LES AUTRES CHEMINS VERS LA MEMOIRE : s'ils ne designent pas le meme tampon, c'est
+   * qu'on lit une copie — et c'est toute l'explication. */
+  const m = (g && g.Module) || {};
+  let memes = null;
+  try {
+    memes = !!(m.wasmMemory && m.HEAPU8 && m.wasmMemory.buffer === m.HEAPU8.buffer);
+  } catch {}
+  note('sonde', {
+    taille: h.length, echantillons: n, changes: total,
+    tranches: top, images: f0 + ' → ' + frame(),
+    tampon: (h.buffer && h.buffer.constructor && h.buffer.constructor.name) || '?',
+    aWasmMemory: !!m.wasmMemory, memeTampon: memes,
+    clefs: Object.keys(m).filter((k) => /HEAP|memory|buffer|asm/i.test(k)).slice(0, 12),
+  });
 }
 
 /* LE BALAYAGE INITIAL, UNE FOIS : il coute une centaine de millisecondes et ne sert qu'a
