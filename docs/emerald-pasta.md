@@ -780,6 +780,27 @@ Trois choses a savoir avant de s'y mettre :
   l'OCR peut se tromper, l'appariement rend quand meme le texte exact. Cout : un
   aller-retour VPS et ~0,5 s. C'est le filet, pas l'objectif.
 
+### TOUT LE DISCOURS, EN ITALIEN, DANS L'ORDRE (27 novembre 2026)
+
+**Decision d'Antoine, et elle resout ce que trois jours de mesures n'ont pas su
+resoudre.** Savoir LAQUELLE des six boites est a l'ecran n'est inscrit nulle part en
+memoire : le tampon porte **tout le discours**, ecrit une seule fois quand il commence —
+le journal l'a montre, le meme bloc retenu seize secondes de suite —, et aucun pointeur
+vers cette copie ne se trouve dans l'etat. On a donc arrete de deviner.
+
+La moitie gauche ecrit **toutes les parties, numerotees, dans l'ordre**. Au pire on a de
+l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
+
+- **l'italien s'affiche tout seul**, des qu'un dialogue est reconnu — la veille demande au
+  corpus **une fois par dialogue**, pas trois fois par seconde ;
+- **le francais ne vient qu'au clic** : sur une partie pour elle seule, sur FRANÇAIS pour
+  tout. Un clic sur un MOT ouvre sa fiche, comme avant — les deux ne se marchent pas
+  dessus ;
+- **la partie ou l'on en est est SURLIGNEE, pas isolee.** Son rang se deduit des appuis
+  (une boite avance d'un cran par pression sur A, et ces touches passent par la page avant
+  d'aller au coeur), et se recale a chaque nouveau dialogue. Si le compte se trompe, on
+  n'a rien perdu : tout est a l'ecran.
+
 ### Ce que la moitie gauche affiche, et quand
 
 « La partie de gauche ne doit afficher que la phrase en cours dans la partie sur l'ecran a

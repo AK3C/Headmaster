@@ -69,6 +69,16 @@
   #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;white-space:pre-wrap}
   .lng-it{color:var(--it)}
   .lng-fr{color:var(--fr)}
+  /* UNE PARTIE DU DISCOURS. Le numero en tete, l'italien dessous, le francais cache
+   * jusqu'au clic. Celle ou l'on en est porte un liseré : surlignee, pas isolee — si le
+   * compte des appuis se trompe, on n'a rien perdu. */
+  #phrase .pt{padding:7px 10px;border-left:2px solid transparent;border-radius:0 8px 8px 0;
+    margin-bottom:6px;cursor:pointer}
+  #phrase .pt.encours{border-left-color:var(--it);background:#7ee2a814}
+  #phrase .pt .n{font-size:10.5px;letter-spacing:.1em;color:var(--encre2);display:block;
+    margin-bottom:2px}
+  #phrase .pt .ptfr{display:none;margin-top:5px;font-size:.92em}
+  #phrase .pt.vu .ptfr,body.vu #phrase .pt .ptfr{display:block}
   /* ITALIEN D'ABORD : le bas reste cache jusqu'au bouton — on essaie de comprendre, PUIS
    * on verifie. FRANÇAIS D'ABORD (le defaut depuis le 26 novembre 2026) : les deux lignes
    * sont la tout de suite, il n'y a rien a reveler. */
@@ -302,19 +312,105 @@ function videEcran(raison) {
   fermeFiche();
 }
 
+/* =========================================================================
+ *  TOUT LE DISCOURS, EN ITALIEN, DANS L'ORDRE
+ *
+ * DECISION D'ANTOINE, 27 novembre 2026, et elle resout ce que trois jours de mesures
+ * n'ont pas su resoudre : savoir LAQUELLE des six boites est a l'ecran n'est inscrit
+ * nulle part en memoire — le tampon porte tout le discours, ecrit une seule fois. Alors
+ * on arrete de deviner : on ecrit **toutes** les parties, numerotees, dans l'ordre. Au
+ * pire on a de l'avance sur l'ecran ; jamais un contresens.
+ *
+ * Trois regles, et elles viennent de lui :
+ *   — l'italien s'affiche TOUT SEUL, des qu'un dialogue est reconnu ;
+ *   — le francais ne vient qu'au clic — sur une partie, ou sur FRANÇAIS pour tout ;
+ *   — la partie ou l'on en est (deduite des appuis) est SURLIGNEE, pas isolee : si le
+ *     compte se trompe, on n'a rien perdu.
+ * ========================================================================= */
+function parties(p) {
+  const bi = String((p && p.it) || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  const bf = String((p && p.fr) || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  return bi.map((it, i) => ({ it, fr: bf.length === bi.length ? bf[i] : null }));
+}
+
 function montre(p) {
+  const neuf = !PHRASE || PHRASE.it !== (p && p.it);
   PHRASE = p;
-  document.body.classList.remove('vu');
-  const it = (p && p.it) || '';
-  // Pas de traduction : on le DIT. Une ligne ne doit jamais devoiler du vide.
-  const fr = (p && p.fr) || (p ? 'pas encore traduite' : '');
-  poseLigne($('#phrase'), SENS === 'fr' ? fr : it, SENS === 'fr' ? 'fr' : 'it');
-  poseLigne($('#fr'), SENS === 'fr' ? it : fr, SENS === 'fr' ? 'it' : 'fr');
+  if (neuf) { BOITE_POUR = p && p.it; BOITE = 1; document.body.classList.remove('vu'); }
+  const pts = parties(p);
+  const el = $('#phrase');
+  el.textContent = '';
+  el.className = '';
+  if (!pts.length) { $('#fr').textContent = ''; return; }
+
+  pts.forEach((part, i) => {
+    const d = document.createElement('div');
+    d.className = 'pt' + (i === Math.min(Math.max(BOITE, 1), pts.length) - 1 ? ' encours' : '');
+    const n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = (i + 1) + '/' + pts.length;
+    const it = document.createElement('div');
+    it.className = 'lng-it';
+    poseLigne(it, part.it, 'it');          // les mots restent tapables : c'est le dictionnaire
+    const fr = document.createElement('div');
+    fr.className = 'lng-fr ptfr';
+    fr.textContent = part.fr || 'pas encore traduite';
+    /* LE FRANÇAIS NE VIENT QU'AU CLIC. Un clic sur la partie — pas sur un mot, qui ouvre
+     * sa fiche — devoile sa traduction, et elle seule. */
+    d.onclick = (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains('m')) return;
+      d.classList.toggle('vu');
+    };
+    d.append(n, it, fr);
+    el.appendChild(d);
+  });
+
+  $('#fr').textContent = '';
   $('#source').textContent = p
     ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
-      + (p.partie ? ' · boîte ' + p.partie : ' · tout le discours') + ' · ' + p.adr
+      + ' · ' + pts.length + ' partie' + (pts.length > 1 ? 's' : '') + ' · ' + p.adr
     : '';
-  parle(it);
+  const courante = pts[Math.min(Math.max(BOITE, 1), pts.length) - 1];
+  if (neuf && courante) parle(courante.it);
+}
+
+/* =========================================================================
+ *  OU EN EST-ON DANS LE DISCOURS ? ON COMPTE LES APPUIS
+ *
+ * Savoir laquelle des six boites est a l'ecran n'est inscrit nulle part en memoire : le
+ * tampon porte tout le discours, ecrit une seule fois quand il commence (mesure du
+ * 27 novembre 2026 — le meme bloc retenu seize secondes de suite). Ce qu'on peut voir,
+ * en revanche, ce sont les APPUIS : une boite avance d'un cran par pression sur A, et ces
+ * touches passent par notre page avant d'aller au coeur.
+ *
+ * Ca ne sert plus a CHOISIR ce qu'on affiche — tout le discours est la — mais a
+ * SURLIGNER la partie ou l'on en est. Si le compte se trompe, on n'a rien perdu.
+ * ========================================================================= */
+let BOITE = 0;            // le rang de la partie surlignee, 0 = on ne sait pas encore
+let BOITE_POUR = '';      // le discours auquel ce rang se rapporte
+
+/* Les touches qui font avancer une boite : A et B du GBA tels qu'EmulatorJS les mappe,
+ * plus entree et espace. Les fleches ne comptent pas — on marche avec. */
+const TOUCHES_A = ['x', 'z', 'Enter', ' ', 'c', 'v'];
+
+addEventListener('keydown', (e) => {
+  if (document.body.classList.contains('choix')) return;
+  if (TOUCHES_A.indexOf(e.key) < 0) return;
+  BOITE++;
+  poseEnCours();
+}, { capture: true });
+
+/* Au doigt, c'est un tap dans la moitie du jeu — la manette virtuelle y vit. */
+$('#jeu').addEventListener('pointerdown', () => { BOITE++; poseEnCours(); }, { capture: true });
+
+/* On ne redessine que le surlignage quand le compte d'appuis avance : refaire tout le
+ * discours a chaque pression ferait clignoter ce qu'on est en train de lire. */
+function poseEnCours() {
+  const pts = [...document.querySelectorAll('#phrase .pt')];
+  if (!pts.length) return;
+  const k = Math.min(Math.max(BOITE, 1), pts.length) - 1;
+  pts.forEach((d, i) => d.classList.toggle('encours', i === k));
+  pts[k].scrollIntoView({ block: 'nearest' });
 }
 
 /* Le heap du coeur. `Module.HEAPU8` est la memoire entiere du wasm : c'est par la
@@ -401,6 +497,7 @@ let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
 let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
 let ETATVU = new Set(); // les textes que la veille a deja vus dans l'etat
 let QUAND = new Map();  // quand chaque TEXTE est apparu (les offsets, eux, bougent)
+let RECO = false;       // une reconnaissance est en vol : on n'en lance pas deux
 let AVANT = new Map();  // ou en etait chaque paire d'imprimeur a la pression precedente
 let OEIL = null;        // la relecture des blocs surveilles
 let RESCAN = 0;         // quand refaire le balayage complet
@@ -474,68 +571,6 @@ async function litLaRam(h, cm) {
    * phrases par leurs douze premieres lettres, donc six mille blocs ne lui coutent rien
    * (27 novembre 2026). */
   return bouts;
-}
-
-/* NE RENDRE QUE LA BOITE LUE. Une entree du corpus porte souvent tout un discours,
- * separe par des lignes vides — le saut de page du jeu. Quand on SAIT quel texte vient
- * d'etre ecrit en memoire, on retrouve sa boite et on prend le morceau de traduction qui
- * lui correspond. Les deux decoupages doivent avoir le meme nombre de parties, sinon on
- * rend tout : afficher trop vaut mieux qu'afficher a cote. */
-/* =========================================================================
- *  OU EN EST-ON DANS LE DISCOURS ? ON COMPTE LES APPUIS
- *
- * LE PROBLEME, MESURE LE 27 NOVEMBRE 2026 : le tampon de la memoire porte **tout le
- * discours** d'un coup, ecrit une seule fois quand il commence — le journal le montre,
- * le meme bloc retenu seize secondes de suite. Le jeu l'affiche ensuite boite par boite
- * sans jamais le reecrire, et aucun pointeur vers cette copie ne se trouve dans l'etat.
- * D'ou « 2/6 tout le long ».
- *
- * CE QU'ON PEUT VOIR, EN REVANCHE : les appuis. Une boite de dialogue avance d'un cran
- * par pression sur A, et ces touches-la passent par NOTRE page avant d'aller au coeur.
- * On compte donc, et on remet a un des qu'un discours NOUVEAU apparait.
- *
- * C'est une deduction, pas une lecture — mais elle suit exactement ce que fait le joueur,
- * et elle se recale toute seule a chaque nouveau dialogue.
- * ========================================================================= */
-let BOITE = 0;            // le rang de la boite affichee, 0 = on ne sait pas encore
-let BOITE_POUR = '';      // le discours auquel ce rang se rapporte
-
-/* Les touches qui font avancer une boite : A et B du GBA, tels qu'EmulatorJS les mappe,
- * plus entree et espace. Les fleches ne comptent pas — on marche avec. */
-const TOUCHES_A = ['x', 'z', 'Enter', ' ', 'c', 'v'];
-
-addEventListener('keydown', (e) => {
-  if (document.body.classList.contains('choix')) return;
-  if (TOUCHES_A.indexOf(e.key) < 0) return;
-  BOITE++;
-}, { capture: true });
-
-/* Au doigt, c'est un tap dans la moitie du jeu — la manette virtuelle y vit. */
-$('#jeu').addEventListener('pointerdown', () => { BOITE++; }, { capture: true });
-
-function boiteDe(p, lu) {
-  if (!p || !p.it || !lu) return p;
-  const nu = (t) => String(t || '').toLowerCase().replace(/\{[^}]*\}/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, '');
-  const bi = p.it.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-  const bf = String(p.fr || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-  if (bi.length < 2) return p;
-  const nuLu = nu(lu);
-  let k = bi.findIndex((x) => nu(x).includes(nuLu) || nuLu.includes(nu(x)));
-  /* LE TEXTE LU EST TOUT LE DISCOURS : il ne dit pas ou l'on en est. C'est le compte des
-   * appuis qui tranche — remis a un quand le discours change. */
-  if (nuLu.length > nu(bi[0] || '').length + 10 || k < 0) {
-    if (BOITE_POUR !== p.it) { BOITE_POUR = p.it; BOITE = 1; }
-    k = Math.min(Math.max(BOITE, 1), bi.length) - 1;
-  } else if (BOITE_POUR !== p.it) {
-    BOITE_POUR = p.it;
-    BOITE = k + 1;
-  }
-  if (k < 0) return p;
-  return {
-    ...p, it: bi[k], fr: bf.length === bi.length ? bf[k] : p.fr,
-    partie: (k + 1) + '/' + bi.length,
-  };
 }
 
 async function reconnait(bouts) {
@@ -631,6 +666,17 @@ function veille(cm) {
       const neuf = vus.filter((b) => QUAND.get(b.txt) > Date.now() - 1500)
         .sort((a, b) => QUAND.get(b.txt) - QUAND.get(a.txt))[0];
       if (neuf) DERNIER = { off: neuf.off, txt: neuf.txt, chg: 1, quand: QUAND.get(neuf.txt) };
+      /* L'ITALIEN S'AFFICHE TOUT SEUL (decision d'Antoine, 27 novembre 2026). Un texte
+       * qu'on n'avait pas vu vient d'etre ecrit : on demande au corpus de quoi il s'agit,
+       * une fois, et on l'affiche s'il s'agit d'un AUTRE dialogue que celui a l'ecran.
+       * Une seule demande par dialogue — la veille tourne trois fois par seconde, elle
+       * n'appelle pas le serveur trois fois par seconde. */
+      if (neuf && !RECO && (!PHRASE || !PHRASE.it || PHRASE.it.indexOf(neuf.txt.slice(0, 24)) < 0)) {
+        RECO = true;
+        reconnait([neuf]).then((r) => {
+          if (r && r.trouve && (!PHRASE || PHRASE.it !== r.trouve.it)) montre(r.trouve);
+        }).catch(() => {}).then(() => { RECO = false; });
+      }
       return;
     }
     if (!VEILLEURS || Date.now() > RESCAN) {
@@ -718,7 +764,7 @@ async function traduire() {
             off: b.off, frais: QUAND.get(b.txt) ? Math.round((Date.now() - QUAND.get(b.txt)) / 100) / 10 + ' s' : 'jamais vu changer',
             blocs: vus.length, lu: b.txt.slice(0, 40),
           });
-          return montre(boiteDe(un.trouve, b.txt));
+          return montre(un.trouve);
         }
       }
     }
@@ -748,7 +794,7 @@ async function traduire() {
         /* LA BOITE, ET ELLE SEULE — mais uniquement ici, ou l'on sait que le texte lu
          * vient d'etre ecrit. Dans le doute (plus bas), on rend le discours entier : trop
          * vaut mieux qu'a cote. */
-        return montre(boiteDe(r.trouve, DERNIER.txt));
+        return montre(r.trouve);
       }
       /* ON VIENT DE VOIR LE JEU ECRIRE, ET ON NE RECONNAIT PAS CE QU'IL A ECRIT. Alors on
        * le DIT. Retomber sur un vieux tampon affiche une conversation d'il y a cinq

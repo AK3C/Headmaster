@@ -739,12 +739,20 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('…et elle les surveille TOUS, pas les premiers venus',
     (pageHtml.match(/bouts\.slice\(0, (\d+)\)/) || [])[1] || 'aucun',
     /bouts\.slice\(0, 8000\)/.test(pageHtml) && !/bouts\.slice\(0, 400\)/.test(pageHtml));
-  /* ET LA BOITE SEULE N'EST RENDUE QUE LA OU L'ON SAIT : quand le texte vient d'etre
-   * ecrit sous nos yeux. Dans le doute, le discours entier — trop vaut mieux qu'a cote. */
-  ok('…et elle ne découpe en boîtes que ce qu elle a vu s ecrire',
-    /boiteDe\(r\.trouve, DERNIER\.txt\)/.test(pageHtml) ? 'oui' : 'non',
-    /function boiteDe\(/.test(pageHtml) && /boiteDe\(r\.trouve, DERNIER\.txt\)/.test(pageHtml)
-      && /tout le discours/.test(pageHtml));
+  /* ELLE NE CHOISIT PLUS UNE BOITE : elle les montre TOUTES, numerotees, dans l'ordre
+   * (decision d'Antoine, 27 novembre 2026). Savoir laquelle est a l'ecran n'est inscrit
+   * nulle part en memoire — le tampon porte tout le discours, ecrit une seule fois. Au
+   * pire on a de l'avance sur l'ecran ; jamais un contresens. */
+  ok('elle montre TOUTES les parties, numerotees, dans l ordre',
+    /function parties\(/.test(pageHtml) ? 'oui' : 'non',
+    /function parties\(/.test(pageHtml) && !/boiteDe/.test(pageHtml)
+      && /\(i \+ 1\) \+ '\/' \+ pts\.length/.test(pageHtml));
+
+  /* ET L'ITALIEN S'AFFICHE TOUT SEUL : le francais, lui, attend un clic. */
+  ok('l italien s affiche tout seul, le francais attend un clic',
+    /RECO = true/.test(pageHtml) ? 'oui' : 'non',
+    /RECO = true/.test(pageHtml) && /d\.classList\.toggle\('vu'\)/.test(pageHtml)
+      && /#phrase \.pt \.ptfr\{display:none/.test(pageHtml));
 
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
@@ -781,10 +789,10 @@ ok('le bouton enfonce gagne sur la largeur',
    * secondes de suite, d'ou « 2/6 tout le long ». Le texte ne dit pas ou l'on en est ; les
    * APPUIS si : une boite avance d'un cran par pression sur A, et ces touches passent par
    * la page avant d'aller au coeur. */
-  ok('le rang de la boite se deduit des appuis, et se recale a chaque discours',
-    /BOITE_POUR/.test(pageHtml) ? 'oui' : 'non',
-    /const TOUCHES_A/.test(pageHtml) && /BOITE\+\+/.test(pageHtml)
-      && /BOITE_POUR !== p\.it/.test(pageHtml));
+  ok('le rang de la boite se deduit des appuis, et ne sert qu a SURLIGNER',
+    /poseEnCours/.test(pageHtml) ? 'oui' : 'non',
+    /const TOUCHES_A/.test(pageHtml) && /BOITE\+\+;\s*\n?\s*poseEnCours\(\)/.test(pageHtml)
+      && /function poseEnCours/.test(pageHtml) && /encours/.test(pageHtml));
 
   /* LA TOUCHE @ QUITTE LE JEU. Quand une cartouche tourne, c'est son CADRE qui a le
    * clavier : l'app mere ne voit plus rien, donc ni tab ni echap ne peuvent la ramener.

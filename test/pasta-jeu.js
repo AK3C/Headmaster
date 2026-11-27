@@ -67,10 +67,16 @@ const chasse = `(async () => {
   for (let k = 0; k < 14; k++) {
     g.simulateInput(0, 8, 1); await d(130); g.simulateInput(0, 8, 0); await d(700);
     await traduire();
+    /* LE FRANÇAIS NE VIENT QU'AU CLIC (decision d'Antoine, 27 novembre 2026) : on clique
+     * donc la partie surlignee, et on lit sa traduction la ou elle apparait. */
+    const pt = document.querySelector('#phrase .pt.encours') || document.querySelector('#phrase .pt');
+    if (pt) pt.click();
     const t = {
       tour: k,
-      haut: ($('#phrase').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
-      bas: ($('#fr').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
+      haut: (pt ? pt.querySelector('.lng-it').textContent : '').replace(/\\n/g, ' ').slice(0, 70),
+      bas: (pt && pt.classList.contains('vu') ? pt.querySelector('.ptfr').textContent : '')
+        .replace(/\\n/g, ' ').slice(0, 70),
+      parties: document.querySelectorAll('#phrase .pt').length,
       source: $('#source').textContent || '',
     };
     trace.push(t);
@@ -154,6 +160,10 @@ function valeurs(sortie) {
   ok('le coeur tourne vraiment (le jeu avance en images)',
     (v.find((x) => typeof x === 'number') || 0) + ' images',
     v.some((x) => typeof x === 'number' && x > 600));
+
+  ok('le discours s affiche en plusieurs parties numerotees',
+    (lus.find((x) => x.parties > 1) || {}).parties + ' parties',
+    lus.some((x) => x.parties > 1));
 
   ok('la cartouche rend une phrase pendant le discours du professeur',
     (lus.length ? lus.length + ' tour(s) — ' : '') + (dit.slice(-3).join(' | ') || 'rien'),
