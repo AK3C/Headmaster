@@ -262,6 +262,27 @@ ok('le bouton enfonce gagne sur la largeur',
       EC.blocsTexte(new Uint8Array(500), 0, 500, 15).length === 0);
   }
 
+  /* LES DEUX COPIES DE LA REGLE DOIVENT ETRE D'ACCORD. `lib/pasta-texte.js` sert au
+   * serveur et a l'extraction ; `ecran.js` en porte une copie, parce qu'un fichier charge
+   * par `<script>` ne peut pas faire `require`. C'est ce controle qui les empeche de
+   * diverger — et la regle a ete durcie quatre fois en une journee. */
+  {
+    const { credible } = require('../lib/pasta-texte.js');
+    const cas = [
+      ['Il viaggio sul camion dei traslochi', true],
+      ['MAMMA: {JOUEUR}, sono qui, tesoro!', true],
+      ['Ciao! Scusa se ti ho fatto attendere.', true],
+      ['TxA      Ô   l   RwAAzQBw DAQ lDw  lÓ zwDAzDAAAAAwDwAÓlÓz', false],
+      ['      iiiiiiiiiiiiZhi{?}hiÔ:S{?} U{?} :Ô', false],
+      ['Ì É Ò Ë Ì È Ì Ì Î É', false],
+      ['Ciao!', false],
+    ];
+    const dit = cas.map(([t, att]) => (credible(t) === att && EC.texteCredible(t) === att ? '.' : 'X')).join('');
+    ok('la regle « est-ce de la langue ? » est la meme des deux cotes',
+      dit + ' (' + cas.length + ' cas)',
+      !dit.includes('X'));
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');

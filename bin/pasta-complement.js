@@ -57,37 +57,12 @@ const maxId = Math.max(0, ...[...dialogues, ...courtes].map((x) => +x.id || 0));
 const estTexte = (b) => CM[b] !== undefined || b === 0xfe || b === 0xfd
   || b === 0xfa || b === 0xfb;
 
-/* LE MEME CRIBLE QUE LE SERVEUR (`pastaAffichable`) : douze lettres, et quatre sur cinq en
- * ASCII. L'italien du jeu n'accentue qu'en minuscules ; le decodage de donnees qui ne sont
- * pas du texte rend des suites de capitales accentuees. */
-function lisible(t) {
-  const lettres = (t.match(/\p{L}/gu) || []).length;
-  if (lettres < 12) return false;
-  const ascii = (t.match(/[A-Za-z]/g) || []).length;
-  return ascii / lettres >= 0.8;
-}
-
-/* COUPER LA QUEUE DU SCRIPT QUI PRECEDE. Un balayage direct ne sait pas ou commence la
- * phrase : les derniers octets du bytecode qui la precede sont parfois decodables, et la
- * chaine sort avec « JëËÌÁÁ » colle devant. On retire ce debut-la **seulement s'il ne
- * contient pas d'espace** et qu'il porte une lettre hors ASCII — sans cette seconde
- * condition, « È un'azienda… » serait ampute de son premier mot. */
-function nettoieDebut(t) {
-  /* Cas le plus frequent : une poignee de lettres accentuees collees devant un nom en
-   * capitales — « ÁZIO: Immagino… », « ìËÌÇÂVERA: … ». L'italien n'ecrit pas un accent
-   * juste avant une lettre sans espace, c'est donc du bytecode. */
-  t = t.replace(/^[^\x00-\x7F]{1,8}(?=[A-Za-z\n])/, '').replace(/^[\s\n]+/, '');
-  /* Sinon : on cherche le premier vrai mot et on jette ce qui precede, **a condition que
-   * ce debut porte au moins deux lettres hors ASCII**. C'est ce qui distingue une queue de
-   * bytecode (« ìËÌÇâûì ÂMAMMA: … », huit caracteres accentues) d'une phrase qui commence
-   * legitimement par un accent (« È un'azienda… », un seul). Compter les accents vaut
-   * mieux que refuser les espaces : la queue du script en contient parfois. */
-  const m = t.match(/[A-Z][A-Za-z]{2,}|[A-Za-z][a-z]{2,}/);
-  if (!m || !m.index || m.index > 14) return t;
-  const tete = t.slice(0, m.index);
-  if ((tete.match(/[^\x00-\x7F]/g) || []).length < 2) return t;
-  return t.slice(m.index);
-}
+/* LA REGLE PARTAGEE (`lib/pasta-texte.js`) : douze lettres, quatre sur cinq en ASCII,
+ * trois mots, aucune lettre qui domine, et des voyelles. La premiere version de ce script
+ * n'avait que les deux premiers criteres — elle a ajoute au corpus des entrees comme
+ * « TxA … Ô … l », que la cartouche a ensuite reconnues et affichees comme des
+ * traductions. */
+const { credible: lisible } = require('../lib/pasta-texte.js');
 
 function decode(debut, fin) {
   let out = '';

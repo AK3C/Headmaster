@@ -159,6 +159,27 @@ chrome-headless-shell. A lire avant d'ecrire ou de corriger un banc.
   `npx -y @puppeteer/browsers install chrome-headless-shell@stable`, puis
   `PD_CHROME=<chemin> node test/code.js`. Lance a la main il lui faut `--no-sandbox`
   (sinon : `Trace/breakpoint trap`, et aucune capture).
+- **UN JEU EMULE PEUT TOURNER ICI, ET ON PEUT LE JOUER** (`test/pasta-jeu.js`,
+  27 novembre 2026). On a cru le contraire pendant toute la mise au point d'Emerald Pasta
+  — quinze allers-retours avec Antoine, chaque diagnostic fait sur une phrase recopiee a
+  la main depuis son ecran. Trois choses manquaient, et aucune n'est evidente :
+
+  - **le Chrome COMPLET** (`/usr/bin/google-chrome`), pas `chrome-headless-shell` : le
+    mode headless moderne execute `requestAnimationFrame`, l'autre non (voir la ligne
+    suivante). `PD_CHROME=/usr/bin/google-chrome` suffit a le dire a `bin/clic.js` ;
+  - **`--autoplay-policy=no-user-gesture-required`**, sans quoi le coeur rend **quatre
+    images** et se bloque en attendant son tampon audio. C'est le symptome exact
+    documente dans `arcade.html` (« The AudioContext was not allowed to start ») et on le
+    prenait pour « headless ne sait pas emuler ». Avec le drapeau : 60 images par seconde ;
+  - **`gameManager.simulateInput(0, bouton, 1|0)`** pour appuyer sur les touches — l'API
+    du coeur, et non un `KeyboardEvent` fabrique, qu'EmulatorJS ignore (il lit `keyCode`,
+    que le constructeur ne remplit pas). Numeros libretro : 0 = B, 3 = Start, 8 = A.
+
+  Et `bin/clic.js` sait deja prendre une capture (`png:<fichier>`) : **on voit l'ecran du
+  jeu**. C'est ce qui a tranche le dernier doute — la capture montrait « Ciao! Scusa se ti
+  ho fatto attendere. » dans la boite pendant que la cartouche affichait autre chose.
+  Compter sur une description vaut dix fois moins qu'une image.
+
 - **`requestAnimationFrame` NE S'EXECUTE JAMAIS dans chrome-headless-shell.** Mesure le
   24 septembre 2026 avec une page temoin : en cinq secondes de temps virtuel,
   `setInterval` a tourne **50 fois** et `rAF` **zero**. Consequence directe : une

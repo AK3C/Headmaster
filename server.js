@@ -5599,6 +5599,8 @@ function pastaLisible(t) {
  * ne cherche plus un POINTEUR vers la phrase affichee mais LE TEXTE LUI-MEME dans la
  * memoire vive, et pour le lire il faut decoder les octets de la Gen 3. */
 const { CM: PASTA_CM, VAR: PASTA_VAR } = require('./lib/pasta-charmap.js');
+/* LA MEME REGLE QUE LA CARTOUCHE pour decider si des octets decodes sont de la langue. */
+const { credible: pastaCredible } = require('./lib/pasta-texte.js');
 
 /* Comparer deux textes du jeu sans se faire piéger par la mise en page : les sauts de
  * ligne d'une boite ne sont pas ceux du corpus, les variables sont remplies a l'execution
@@ -5747,7 +5749,11 @@ function pastaIndex() {
      * la ROM. Ils se sont reconnus, et la cartouche a affiche du charabia pendant que le
      * professeur disait « Ma per tutti sono BIRCH ». L'index par texte ne prend donc que
      * ce qui peut vraiment s'afficher, comme l'index par adresse. */
-    if (!pastaAffichable(e.it)) continue;
+    /* L'INDEX DE RECONNAISSANCE EST PLUS EXIGEANT QUE CELUI DES ADRESSES : ici on compare
+     * a ce qu'on lit dans la memoire vive, et une entree de charabia reconnait du
+     * charabia. « TxA … Ô … l » — ajoutee au corpus par le complement, puis affichee
+     * comme une traduction (27 novembre 2026, trouvee par le banc du jeu). */
+    if (!pastaCredible(e.it)) continue;
     e.nu = pastaNu(e.it);
     if (e.nu.length < 12) continue;
     const cle = e.nu.slice(0, 12);
@@ -9819,9 +9825,13 @@ async function handle(req, res, url) {
         const nu = pastaNu(bouts[i]);
         if (nu.length < 10) continue;
         for (const e of ix.parId.values()) {
-          if (!e.nu || e.nu.length < 10) continue;
+          /* LE FILET DOIT AVOIR LES MEMES MAILLES QUE L'INDEX. Sans ce crible, il
+           * repassait TOUT le corpus, charabia compris, et rendait une entree illisible
+           * (« TxA … Ô … l ») que l'index, lui, n'aurait jamais proposee. Trouve par le
+           * banc du jeu des sa deuxieme execution (27 novembre 2026). */
+          if (!e.nu || e.nu.length < 12 || !pastaCredible(e.it)) continue;
           const dedans = e.nu.includes(nu) ? nu.length : (nu.includes(e.nu) ? e.nu.length : 0);
-          if (dedans < 10) continue;
+          if (dedans < 12) continue;
           if (!meilleur || dedans > meilleur.score) {
             meilleur = { e, score: dedans, lu: String(bouts[i]).slice(0, 300) };
           }

@@ -475,10 +475,33 @@
    * exactement ca, et comme ces blocs-la changent a chaque image, la veille les prenait
    * pour le texte a l'ecran (27 novembre 2026). */
   function texteCredible(t) {
-    const lettres = (String(t || '').match(/\p{L}/gu) || []).length;
+    const txt = String(t || '');
+    const lettres = (txt.match(/\p{L}/gu) || []).length;
     if (lettres < 12) return false;
-    const ascii = (t.match(/[A-Za-z]/g) || []).length;
-    return ascii / lettres >= 0.8;
+    const ascii = (txt.match(/[A-Za-z]/g) || []).length;
+    if (ascii / lettres < 0.8) return false;
+    /* TROIS MOTS AU MOINS. Une suite de lettres sans espace n'est pas une phrase, et la
+     * memoire d'un jeu en est pleine (des tables d'octets qui se decodent). */
+    if ((txt.match(/[\p{L}']{2,}/gu) || []).length < 3) return false;
+    /* AUCUNE LETTRE NE DOIT DOMINER. « iiiiiiiiiiiiZhi… » passait tous les criteres
+     * precedents — douze lettres, presque toutes de l'ASCII — et le banc l'a attrape des
+     * sa premiere execution (27 novembre 2026). Dans une vraie phrase, la lettre la plus
+     * frequente pese moins d'un tiers. */
+    const freq = Object.create(null);
+    let max = 0;
+    for (const c of txt.toLowerCase().replace(/[^a-z]/g, '')) {
+      freq[c] = (freq[c] || 0) + 1;
+      if (freq[c] > max) max = freq[c];
+    }
+    if (ascii && max / ascii > 0.35) return false;
+    /* ET DES VOYELLES, comme toute langue ecrite : entre un quart et deux tiers. */
+    /* ET SURTOUT : DES MOTS EN MINUSCULES. C'est le signe le plus simple de la prose, et
+     * celui qui manquait — « TxA … RwAAzQBw DAQ lDw » a douze lettres, 92 % d'ASCII, trois
+     * « mots », aucune lettre dominante et un quart de voyelles : il passait tout. Mais il
+     * n'a pas un seul mot ecrit comme on ecrit. */
+    if ((txt.match(/[\p{L}][\p{Ll}]{2,}/gu) || []).length < 2) return false;
+    const voy = (txt.toLowerCase().match(/[aeiou\u00e0\u00e8\u00e9\u00ec\u00f2\u00f9]/g) || []).length;
+    return voy / lettres >= 0.25 && voy / lettres <= 0.65;
   }
 
   /* Decoder un bloc avec la table du jeu. `0xFD` introduit une variable (le nom du
