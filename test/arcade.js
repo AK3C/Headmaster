@@ -419,6 +419,24 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
   ok('... et le pli de la console arrete le lecteur',
     /pd === 'plie'/.test(tubeHtml) ? 'ecoute le pli' : 'ne l ecoute pas',
     /pd === 'plie'/.test(tubeHtml) && /ferme\(\)/.test(tubeHtml));
+  /* ET LE LECTEUR DIT POURQUOI IL REFUSE. « Video unavailable » est un ECRAN, pas une
+   * erreur : rien n'arrive dans la console, et quatre causes rendent le meme dessin
+   * (video privee, integration interdite, reseau, bloqueur). Avec `enablejsapi=1` le
+   * lecteur repond a qui s'annonce et poste ses `onError` — on les traduit dans la
+   * barre. Le SILENCE est une reponse lui aussi : rien en 7 s = le lecteur n'a pas pu
+   * se presenter. On n'utilise pas `iframe_api` : un script de plus a charger depuis
+   * youtube.com serait une cinquieme chose susceptible d'etre bloquee, et son silence
+   * ressemblerait a celui qu'on cherche a expliquer. */
+  ok('... et il dit pourquoi le lecteur refuse, silence compris',
+    (/enablejsapi=1/.test(tubeSrc) ? 'jsapi' : 'SANS jsapi')
+      + (/150:/.test(tubeHtml) ? ' + codes' : ' SANS codes'),
+    /enablejsapi=1/.test(tubeSrc)
+      && /e\.origin !== 'https:\/\/www\.youtube\.com'/.test(tubeHtml)
+      && /event: 'listening'/.test(tubeHtml)
+      && /150: 'le propri/.test(tubeHtml)
+      // L'invariant est qu'AUCUN script ne soit charge depuis chez eux (le commentaire,
+      // lui, a parfaitement le droit de nommer `iframe_api` pour dire qu'on l'evite).
+      && !/<script[^>]+src="https:\/\/www\.youtube\.com/.test(tubeHtml));
   ok('... PokeSurvivor puis PolyTrack ferment les jeux',
     [(el('rliste').children[7] || {}).id, (el('rliste').children[8] || {}).id].join(' + '),
     (el('rliste').children[7] || {}).id === 'romPsv'

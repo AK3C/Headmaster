@@ -94,6 +94,12 @@
   #bas b{flex:1;min-width:0;color:var(--encre);font-weight:600;font-size:12px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #bas a{color:#58a6ff;text-decoration:none;flex:0 0 auto}
+  /* L'ETAT PREND LA PLACE DU TITRE quand il a quelque chose a dire : dans une barre de
+     34 px, deux textes cote a cote ne se lisent ni l'un ni l'autre. */
+  #bEtat{display:none;flex:1;min-width:0;color:var(--rouge);font-style:normal;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.ko #bEtat{display:block}
+  body.ko #bNom{display:none}
 </style>
 </head>
 <body>
@@ -119,6 +125,9 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
   <div id="bas">
     <b id="bNom"></b>
+    <!-- CE QUE DIT LE LECTEUR quand il refuse. Vide tant que tout va bien : une barre
+         qui parle en permanence ne se lit plus le jour ou elle a quelque chose a dire. -->
+    <i id="bEtat"></i>
     <a id="bVrai" target="_blank" rel="noopener">ouvrir sur YouTube ↗</a>
   </div>
 </div>
@@ -219,17 +228,88 @@ function joue(id, titre) {
    *
    * `rel=0` reste : il garde les suggestions de fin dans la meme chaine. */
   $('#tubeCadre').src = 'https://www.youtube.com/embed/' + id
-    + '?playsinline=1&rel=0&origin=' + encodeURIComponent(location.origin);
+    + '?playsinline=1&rel=0&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   $('#bNom').textContent = titre || id;
   $('#bVrai').href = 'https://www.youtube.com/watch?v=' + id;
+  document.body.classList.remove('ko');
   document.body.classList.add('lit');
+  ecoute();
 }
+
+/* ──────────────────────────────────────────────────────────────────────────────
+ * FAIRE DIRE AU LECTEUR POURQUOI IL REFUSE (27 novembre 2026).
+ *
+ * « Video unavailable » est un ECRAN, pas une erreur : rien n'arrive dans la console,
+ * et la page n'a aucun moyen de savoir si la video est privee, interdite d'integration,
+ * ou si c'est le reseau qui coupe. Quatre causes, un seul dessin — on cherche a
+ * l'aveugle, et c'est ce qui a coute deux allers-retours ici.
+ *
+ * Le lecteur SAIT, lui, et il le dit : avec `enablejsapi=1` il repond a qui lui envoie
+ * `{"event":"listening"}` et poste ses evenements, `onError` compris. On n'utilise PAS
+ * `iframe_api` : ce serait un script de plus a charger depuis youtube.com, donc une
+ * cinquieme chose susceptible d'etre bloquee — et son silence ressemblerait a celui
+ * qu'on essaie justement d'expliquer. Le canal brut suffit.
+ *
+ * ET LE SILENCE EST UNE REPONSE : si rien n'arrive en 7 s, le lecteur n'a pas pu se
+ * presenter — bloqueur de contenu, DNS filtrant, reseau. On le dit aussi, parce qu'un
+ * cadre muet ne se distingue pas d'un cadre lent.
+ */
+const ERREURS = {
+  2: 'identifiant refusé par le lecteur',
+  5: 'le lecteur HTML5 n’a pas pu lire cette vidéo',
+  100: 'vidéo introuvable, privée ou supprimée',
+  101: 'le propriétaire interdit la lecture hors de YouTube',
+  150: 'le propriétaire interdit la lecture hors de YouTube',
+};
+let ATTENTE = null;
+
+function dis(texte, ko) {
+  $('#bEtat').textContent = texte || '';
+  document.body.classList.toggle('ko', !!ko);
+}
+
+function ecoute() {
+  clearTimeout(ATTENTE);
+  dis('');
+  const cadre = $('#tubeCadre');
+  // Le lecteur ne parle qu'a qui s'est annonce, et il n'ecoute qu'une fois charge.
+  const bonjour = () => {
+    try {
+      cadre.contentWindow.postMessage(
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+        'https://www.youtube.com');
+    } catch (err) {}
+  };
+  cadre.onload = bonjour;
+  setTimeout(bonjour, 900);
+  ATTENTE = setTimeout(() => {
+    dis('le lecteur n’a pas répondu — bloqueur de contenu, DNS filtrant ou réseau', true);
+  }, 7000);
+}
+
+window.addEventListener('message', (e) => {
+  if (!e || e.origin !== 'https://www.youtube.com' || typeof e.data !== 'string') return;
+  let d;
+  try { d = JSON.parse(e.data); } catch { return; }
+  if (!d || !d.event) return;
+  // Le lecteur s'est presente : il est vivant, quoi qu'il affiche ensuite.
+  if (d.event === 'onReady' || d.event === 'initialDelivery' || d.event === 'apiInfoDelivery') {
+    clearTimeout(ATTENTE);
+    if (!document.body.classList.contains('ko')) dis('');
+  }
+  if (d.event === 'onError') {
+    clearTimeout(ATTENTE);
+    const n = Number((d.info && d.info.errorCode) || d.info);
+    dis('le lecteur refuse (' + n + ') — ' + (ERREURS[n] || 'raison inconnue'), true);
+  }
+});
 
 function ferme() {
   // VIDER le cadre, pas le cacher : un lecteur cache continue de jouer, et on
   // entendrait le son depuis la liste. Meme regle que les autres cadres de l'arcade.
   $('#tubeCadre').src = 'about:blank';
-  document.body.classList.remove('lit');
+  clearTimeout(ATTENTE);
+  document.body.classList.remove('lit', 'ko');
 }
 
 /* L'ARCADE VIDE NOTRE CADRE EN NOUS FERMANT, mais pas en nous REPLIANT : repliee, la
@@ -239,6 +319,14 @@ function ferme() {
 window.addEventListener('message', (e) => {
   if (e && e.data && e.data.pd === 'plie' && e.data.on) ferme();
 });
+
+/* `?v=<id>` OUVRE DIRECTEMENT UNE VIDEO. Ce n'est pas un confort : c'est le seul moyen
+ * de poser cette page devant un navigateur d'essai sans la toucher du doigt — un
+ * lecteur qui refuse de jouer ne se diagnostique qu'en le regardant jouer. */
+{
+  const v = new URLSearchParams(location.search).get('v');
+  if (v && /^[\w-]{11}$/.test(v)) joue(v, '');
+}
 
 $('#go').onclick = cherche;
 $('#retour').onclick = ferme;

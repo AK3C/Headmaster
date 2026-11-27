@@ -841,6 +841,27 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   chose hors de l'app, c'est l'appareil (bloqueur de contenu, DNS filtrant) et non le
   montage. Les controles **12 et 13** de `test/arcade.js` gardent les trois corrections.
 
+  **LE LECTEUR DIT MAINTENANT POURQUOI IL REFUSE, ET LE SILENCE EST UNE REPONSE.**
+  « Video unavailable » reste affiche chez Antoine apres les trois corrections
+  ci-dessus — alors que le montage joue ICI de bout en bout : embed de controle, page
+  seule par le vrai nom d'hote, et **la chaine complete** (app → console → cartouche)
+  rejouee avec `bin/clic.js`, captures a l'appui. Quand les deux cotes ne voient pas la
+  meme chose, continuer a corriger a l'aveugle, c'est tirer au sort. Le lecteur, lui,
+  SAIT : avec **`enablejsapi=1`** il repond a qui lui envoie `{"event":"listening"}` et
+  poste ses `onError` — **2** (identifiant refuse), **5** (lecteur HTML5), **100**
+  (video privee ou supprimee), **101/150** (integration interdite). La barre du bas les
+  traduit, en rouge, a la place du titre. Et **rien en 7 s** est dit aussi : le lecteur
+  n'a pas pu se presenter — bloqueur de contenu, DNS filtrant, reseau. Un cadre muet ne
+  se distingue pas d'un cadre lent.
+
+  **On ne charge PAS `iframe_api`** pour cela : ce serait un script de plus a prendre
+  chez eux, donc une cinquieme chose susceptible d'etre bloquee, et son silence
+  ressemblerait exactement a celui qu'on cherche a expliquer. Le canal `postMessage`
+  brut suffit — c'est ce que l'API utilise en dessous. Verification : `?v=<id>` ouvre
+  une video sans toucher la page (c'est pour cela que ce parametre existe), et un
+  identifiant bidon bien forme rend **« le lecteur refuse (150) »** en moins de deux
+  secondes. Controle **14** de `test/arcade.js`.
+
   Deux details qui ne se devinent pas : **`playsinline=1`**, sans quoi iOS prend l'ecran
   entier des la lecture et sort de la fenetre — exactement ce qu'on ne veut pas par
   defaut ; et le lecteur est **arrete au PLI** (`{pd:'plie'}`), pas seulement a la
