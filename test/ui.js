@@ -3457,6 +3457,28 @@ setTimeout(() => {
   console.log('86d. une manette absente ne presse rien :',
     ctx.padSortiePressee([]) === false ? 'OK' : 'KO');
 
+  /* LA MANETTE PILOTE L'APP. On ne reecrit aucune logique : la croix fabrique un
+   * `keydown` et le laisse suivre le chemin du clavier — tout ce qui marche a la main
+   * marche alors a la manette, y compris ce qui sera ajoute demain. C'est `padTouches`
+   * qui decide, et elle est pure : c'est elle qu'on verifie ici. */
+  const stick = (x, y) => [{ buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
+    axes: [0, 0, x, y] }];
+  console.log('86e. la croix donne les fleches du clavier :',
+    ctx.padTouches(pad(15), {}).touches.join() === 'ArrowRight'
+      && ctx.padTouches(pad(12), {}).touches.join() === 'ArrowUp' ? 'OK' : 'KO');
+  console.log('86f. ... A valide, B annule :',
+    ctx.padTouches(pad(0), {}).touches.join() === 'Enter'
+      && ctx.padTouches(pad(1), {}).touches.join() === 'Escape' ? 'OK' : 'KO');
+  /* UN BOUTON MAINTENU NE VAUT QU'UNE PRESSION : sans ce front, un pouce pose une
+   * seconde traverserait huit agents. */
+  console.log('86g. ... un bouton maintenu ne compte qu une fois :',
+    ctx.padTouches(pad(15), ctx.padTouches(pad(15), {}).etat).touches.length === 0 ? 'OK' : 'KO');
+  console.log('86h. le stick droit pousse la roulette, pas les fleches :',
+    ctx.padTouches(stick(0.9, 0), {}).roulette === 'ArrowRight'
+      && ctx.padTouches(stick(0.9, 0), {}).touches.length === 0 ? 'OK' : 'KO');
+  console.log('86i. ... au repos il ne demande rien :',
+    ctx.padTouches(stick(0, 0), {}).roulette === undefined ? 'OK' : 'KO');
+
   /* N'IMPORTE QUEL BOUTON OUVRE GAMING, et c'est le geste d'origine : on attrape la
    * manette, on appuie, l'univers s'ouvre. Il tenait a `gamepadconnected`, qui ne part
    * qu'UNE FOIS — a la premiere pression apres le branchement ; une fois la manette

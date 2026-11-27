@@ -11031,12 +11031,91 @@ function padSortiePressee(liste) {
   return on(PAD_MOINS) && on(PAD_PLUS);
 }
 
+/* ---------------------------------------------------------------------------------
+ *  LA MANETTE PILOTE L'APP, PAS SEULEMENT LES JEUX (27 novembre 2026)
+ *
+ * Demande d'Antoine : « je veux que la manette permette d'utiliser l'app Headmaster. Que
+ * les fleches du dpad passent exactement comme les fleches du clavier, pour passer entre
+ * les agents. Utilise le joystick droit pour la roulette des apps. »
+ *
+ * ON NE REECRIT AUCUNE LOGIQUE : la croix fabrique un `keydown` et le laisse suivre le
+ * chemin du clavier. Tout ce qui marche a la main marche alors a la manette, y compris
+ * ce qui sera ajoute demain — et il n'y a pas deux endroits qui decident de la meme
+ * chose. C'est la seule facon de ne pas voir les deux diverger.
+ *
+ * Le stick DROIT est a part : il ouvre la roulette et s'y deplace, parce que c'est un
+ * geste continu la ou la croix est un cran. Pousse a fond, il vaut une pression ; il faut
+ * le relacher pour en donner une autre (`PAD_PREC`), sinon on traverse huit apps d'une
+ * poussee.
+ * ------------------------------------------------------------------------------- */
+const PAD_CROIX = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
+const PAD_ACTION = { 0: 'Enter', 1: 'Escape' };   // A valide, B annule : la convention
+var PAD_PREC = {};                                // ce qui etait pousse au tic d'avant
+
+/** Ce que cette manette demande, ce tic-ci. Pure : c'est elle que le banc verifie. */
+function padTouches(liste, prec) {
+  const p = liste && liste[0];
+  const out = { touches: [], etat: {} };
+  if (!p || !p.buttons) return out;
+  const presse = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  for (const i of Object.keys(PAD_CROIX)) {
+    out.etat['b' + i] = presse(+i);
+    if (presse(+i) && !(prec || {})['b' + i]) out.touches.push(PAD_CROIX[i]);
+  }
+  for (const i of Object.keys(PAD_ACTION)) {
+    out.etat['b' + i] = presse(+i);
+    if (presse(+i) && !(prec || {})['b' + i]) out.touches.push(PAD_ACTION[i]);
+  }
+  /* LE STICK DROIT : axes 2 et 3 sur la disposition standard. Horizontalement il ouvre
+   * la roulette et la parcourt ; verticalement il change d'app, comme les fleches. */
+  const ax = (p.axes || [])[2] || 0;
+  const ay = (p.axes || [])[3] || 0;
+  const pousse = (v, nom) => {
+    const on = Math.abs(v) > 0.6;
+    out.etat[nom] = on ? (v > 0 ? 1 : -1) : 0;
+    return on && out.etat[nom] !== ((prec || {})[nom] || 0) ? out.etat[nom] : 0;
+  };
+  const dx = pousse(ax, 'sx');
+  const dy = pousse(ay, 'sy');
+  if (dx) out.roulette = dx > 0 ? 'ArrowRight' : 'ArrowLeft';
+  if (dy) out.roulette = dy > 0 ? 'ArrowDown' : 'ArrowUp';
+  return out;
+}
+
+/** On fabrique un vrai `keydown` : le chemin du clavier fait le reste. */
+function padEnvoie(touche) {
+  try {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: touche, bubbles: true }));
+  } catch (e) {}
+}
+
 /** Un tic de veille. Rend ce qu'il a fait, pour la meme raison que `jeuxManette`. */
 function padVeilleTic(liste) {
-  const on = padSortiePressee(liste || padManettes());
+  const pads = liste || padManettes();
+  const on = padSortiePressee(pads);
   const front = on && !PAD_SORTIE_PREC;
   PAD_SORTIE_PREC = on;
-  return front ? jeuxManette() : false;
+  if (front) return jeuxManette();
+
+  /* LA MANETTE NE PILOTE L'APP QUE SI L'APP EST DEVANT. Dans Gaming ou dans une console
+   * qui a le clavier, c'est au jeu qu'on appuie — leur voler la croix serait le plus sur
+   * moyen de rendre les deux inutilisables. */
+  if (typeof JEUX_ON !== 'undefined' && JEUX_ON) { PAD_PREC = {}; return false; }
+  if (typeof ARCADE_CLAV !== 'undefined' && ARCADE_CLAV
+    && typeof ARCADE_ON !== 'undefined' && ARCADE_ON && !ARCADE_MIN) { PAD_PREC = {}; return false; }
+
+  const d = padTouches(pads, PAD_PREC);
+  PAD_PREC = d.etat;
+  /* LE STICK DROIT OUVRE LA ROULETTE avant de s'y deplacer : sans ca, la premiere
+   * poussee serait perdue a chaque fois. */
+  if (d.roulette) {
+    if (window.arcClavierOuvert && !window.arcClavierOuvert() && window.ouvreArcClavier) {
+      window.ouvreArcClavier();
+    }
+    padEnvoie(d.roulette);
+  }
+  for (const t of d.touches) padEnvoie(t);
+  return !!(d.roulette || d.touches.length);
 }
 
 function padVeilleDepart() {

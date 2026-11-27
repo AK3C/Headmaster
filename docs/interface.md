@@ -3,6 +3,37 @@
 Ce que `CLAUDE.md` renvoyait ici : les gestes du doigt sur la conversation, et l'arbre
 de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html`.
 
+## LA MANETTE PILOTE L'APP, PAS SEULEMENT LES JEUX (27 novembre 2026)
+
+Demande d'Antoine : « je veux que la manette permette d'utiliser l'app Headmaster. Que les
+fleches du dpad passent exactement comme les fleches du clavier, pour passer entre les
+agents. Utilise le joystick droit pour la roulette des apps. »
+
+**On ne reecrit aucune logique** : la croix fabrique un `keydown` (`padEnvoie`) et le laisse
+suivre le chemin du clavier. Tout ce qui marche a la main marche alors a la manette — y
+compris ce qui sera ajoute demain —, et il n'y a pas deux endroits qui decident de la meme
+chose. C'est la seule facon de ne pas les voir diverger.
+
+| ce qu'on pousse | ce que l'app recoit |
+|---|---|
+| croix haut/bas/gauche/droite | `ArrowUp` / `ArrowDown` / `ArrowLeft` / `ArrowRight` |
+| A | `Enter` — B : `Escape` (la convention de toutes les consoles) |
+| stick DROIT | ouvre la roulette des apps, puis s'y deplace |
+| moins + plus | ouvre Gaming (inchange) |
+
+Trois choses a savoir :
+
+- **un bouton maintenu ne vaut qu'une pression** (`PAD_PREC`) : sans ce front, un pouce
+  pose une seconde traverserait huit agents ;
+- **le stick droit ouvre la roulette avant de s'y deplacer**, sinon la premiere poussee
+  serait perdue a chaque fois ;
+- **la manette ne pilote l'app que si l'app est DEVANT** : dans Gaming, ou dans une console
+  qui a le clavier, c'est au jeu qu'on appuie. Leur voler la croix serait le plus sur moyen
+  de rendre les deux inutilisables.
+
+`padTouches` est **pure** — elle rend ce que la manette demande, sans rien envoyer — et
+c'est elle que `test/ui.js` verifie (86e a 86i).
+
 ## La memoire de l'iPad — les carres noirs (20 octobre 2026)
 
 Antoine : « il y a beaucoup trop de carres noirs dans l'app et de temps de chargement »,
