@@ -802,8 +802,12 @@ l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
   aussi quand on marche ou qu'on ouvre un menu, et sans cette garde la meme ligne serait
   relue a chaque pas ;
 - **la partie ou l'on en est est SURLIGNEE, pas isolee.** Son rang se deduit des appuis
-  (une boite avance d'un cran par pression sur A, et ces touches passent par la page avant
-  d'aller au coeur), et se recale a chaque nouveau dialogue. Si le compte se trompe, on
+  sur **`z`, et `z` seulement** — la touche qui passe au dialogue suivant. Il y en avait
+  six (A et B du GBA, entree, espace…) et c'etait trop : n'importe quel bouton faisait
+  sauter le surlignage, y compris ceux qui ouvrent le sac ou annulent un menu. Le tap dans
+  la moitie du jeu ne compte plus non plus, pour la meme raison — quand la cartouche se
+  jouera au doigt, il faudra reconnaitre le BOUTON A de la manette virtuelle, pas la
+  moitie de l'ecran. Le rang se recale a chaque nouveau dialogue. Si le compte se trompe, on
   n'a rien perdu : tout est a l'ecran.
 
 ### Ce que la moitie gauche affiche, et quand

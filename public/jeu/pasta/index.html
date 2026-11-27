@@ -402,9 +402,13 @@ function montre(p) {
 let BOITE = 0;            // le rang de la partie surlignee, 0 = on ne sait pas encore
 let BOITE_POUR = '';      // le discours auquel ce rang se rapporte
 
-/* Les touches qui font avancer une boite : A et B du GBA tels qu'EmulatorJS les mappe,
- * plus entree et espace. Les fleches ne comptent pas — on marche avec. */
-const TOUCHES_A = ['x', 'z', 'Enter', ' ', 'c', 'v'];
+/* UNE SEULE TOUCHE FAIT AVANCER : `z`, celle qui passe au dialogue suivant.
+ *
+ * Il y en avait six (A et B du GBA, entree, espace…) et c'etait trop : n'importe quel
+ * bouton faisait sauter le surlignage d'une ligne, y compris ceux qui ouvrent le sac ou
+ * annulent un menu (Antoine, 27 novembre 2026). Le compte doit suivre EXACTEMENT le
+ * geste qui fait avancer le texte, sinon il derive. */
+const TOUCHES_A = ['z', 'Z'];
 
 addEventListener('keydown', (e) => {
   if (document.body.classList.contains('choix')) return;
@@ -413,8 +417,10 @@ addEventListener('keydown', (e) => {
   poseEnCours();
 }, { capture: true });
 
-/* Au doigt, c'est un tap dans la moitie du jeu — la manette virtuelle y vit. */
-$('#jeu').addEventListener('pointerdown', () => { BOITE++; poseEnCours(); }, { capture: true });
+/* LE TAP NE COMPTE PLUS. Il comptait, pour jouer au doigt — mais un tap sert aussi a
+ * viser, a ouvrir le sac, a fermer un menu, et le surlignage sautait pour rien. Quand la
+ * cartouche se jouera sur l'iPad, il faudra reconnaitre le BOUTON A de la manette
+ * virtuelle, pas la moitie de l'ecran. */
 
 /* On ne redessine que le surlignage quand le compte d'appuis avance : refaire tout le
  * discours a chaque pression ferait clignoter ce qu'on est en train de lire. */

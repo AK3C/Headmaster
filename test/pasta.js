@@ -800,8 +800,12 @@ ok('le bouton enfonce gagne sur la largeur',
 
   ok('le rang de la boite se deduit des appuis, et ne sert qu a SURLIGNER',
     /poseEnCours/.test(pageHtml) ? 'oui' : 'non',
-    /const TOUCHES_A/.test(pageHtml) && /BOITE\+\+;\s*\n?\s*poseEnCours\(\)/.test(pageHtml)
-      && /function poseEnCours/.test(pageHtml) && /encours/.test(pageHtml));
+    /const TOUCHES_A = \['z', 'Z'\]/.test(pageHtml)
+      && /BOITE\+\+;\s*\n?\s*poseEnCours\(\)/.test(pageHtml)
+      && /function poseEnCours/.test(pageHtml) && /encours/.test(pageHtml)
+      /* ET RIEN D'AUTRE NE FAIT AVANCER : ni les cinq autres touches d'avant, ni un tap
+       * dans la moitie du jeu — un tap sert aussi a viser ou a fermer un menu. */
+      && !/\$\('#jeu'\)\.addEventListener\('pointerdown', \(\) => \{ BOITE\+\+/.test(pageHtml));
 
   /* LA TOUCHE @ QUITTE LE JEU. Quand une cartouche tourne, c'est son CADRE qui a le
    * clavier : l'app mere ne voit plus rien, donc ni tab ni echap ne peuvent la ramener.
