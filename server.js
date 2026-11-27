@@ -5711,6 +5711,27 @@ function pastaIndex() {
    * envoyer, la page ne retenait que les 80 blocs les PLUS LONGS — or les plus longs sont
    * des donnees graphiques qui se decodent en charabia repetitif (« Œ  ¿Œ  ¿Œ  ¿… »), et
    * le vrai dialogue, soixante caracteres, se noyait. */
+  /* L'INDEX PAR FENETRES, ET NON PAR DEBUTS — la decouverte du 27 novembre 2026.
+   *
+   * Une entree du corpus n'est pas une boite de dialogue : c'est TOUT un discours. Celui
+   * du professeur Birch (id 209) tient en une seule ligne du corpus — « Ciao! Scusa se ti
+   * ho fatto attendere… Io mi chiamo BIRCH… Ma per tutti sono il PROF. POKéMON. » — que le
+   * jeu affiche en quatre boites. Ce qu'on lit a l'ecran est donc un FRAGMENT DU MILIEU, et
+   * un index par debut de phrase ne peut pas le reconnaitre.
+   *
+   * On range donc chaque phrase par des fenetres de douze lettres prises tous les huit
+   * caracteres : n'importe quel fragment d'au moins vingt lettres contient forcement une
+   * de ces fenetres. 115 000 clefs pour 9 567 phrases, et une reconnaissance en une
+   * recherche. */
+  const parFenetre = new Map();
+  const poseFenetres = (e) => {
+    for (let i = 0; i + 12 <= e.nu.length; i += 8) {
+      const cle = e.nu.slice(i, i + 12);
+      const l = parFenetre.get(cle);
+      if (l) { if (l.indexOf(e) < 0) l.push(e); } else parFenetre.set(cle, [e]);
+    }
+  };
+
   const parDebut = new Map();
   for (const e of parId.values()) {
     if (!e.it) continue;
@@ -5726,6 +5747,7 @@ function pastaIndex() {
     const cle = e.nu.slice(0, 12);
     const l = parDebut.get(cle);
     if (l) l.push(e); else parDebut.set(cle, [e]);
+    poseFenetres(e);
   }
 
   pastaLongueurs([...parAdr.values()]);
@@ -5735,7 +5757,7 @@ function pastaIndex() {
     .sort((x, y) => x[0] - y[0]);
   const adrs = new Uint32Array(paires.length * 2);
   paires.forEach(([a, l], i) => { adrs[i * 2] = a; adrs[i * 2 + 1] = l; });
-  PASTA_INDEX = { parId, parAdr, tirables, adrs, paires, parDebut };
+  PASTA_INDEX = { parId, parAdr, tirables, adrs, paires, parDebut, parFenetre };
   return PASTA_INDEX;
 }
 
@@ -9757,14 +9779,21 @@ async function handle(req, res, url) {
        * que le debut de la phrase, et parfois la RAM porte plus que le corpus (le nom du
        * joueur est plus long que « {JOUEUR} »). On interroge donc l'index avec le debut du
        * bloc, et on verifie dans les deux sens. */
-      for (const e of ix.parDebut.get(nu.slice(0, 12)) || []) {
-        const score = Math.min(e.nu.length, nu.length);
-        /* SEIZE LETTRES AU MINIMUM : douze suffisaient a faire coincider deux bouts de
-         * rien. Une vraie phrase en a largement plus. */
-        if (score < 16) continue;
-        if (!(e.nu.startsWith(nu) || nu.startsWith(e.nu))) continue;
-        if (!meilleur || score > meilleur.score) {
-          meilleur = { e, score, lu: String(brut).slice(0, 300) };
+      /* ON INTERROGE L'INDEX AVEC LES FENETRES DU BLOC LU, et on accepte qu'il soit un
+       * fragment du MILIEU d'un long discours — c'est le cas normal : le jeu decoupe une
+       * entree du corpus en plusieurs boites. */
+      const vus = new Set();
+      for (let i = 0; i + 12 <= nu.length && i <= 160; i++) {
+        for (const e of ix.parFenetre.get(nu.slice(i, i + 12)) || []) {
+          if (vus.has(e)) continue;
+          vus.add(e);
+          const dedans = e.nu.includes(nu) ? nu.length
+            : (nu.includes(e.nu) ? e.nu.length : 0);
+          /* VINGT LETTRES AU MINIMUM : en dessous, deux bouts de rien se ressemblent. */
+          if (dedans < 20) continue;
+          if (!meilleur || dedans > meilleur.score) {
+            meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
+          }
         }
       }
     }
@@ -9776,6 +9805,36 @@ async function handle(req, res, url) {
         lu: meilleur.lu, lettres: meilleur.score,
       },
       essayes: bouts.length,
+    });
+  }
+
+  /* LES OCTETS D'UNE PHRASE, TELS QU'ILS SONT DANS LA CARTOUCHE.
+   *
+   * Sert a une mesure et une seule, mais elle tranche : la page cherche cette suite
+   * d'octets dans les 128 Mo du coeur et compte ou elle apparait. **Une** fois, c'est la
+   * copie de la ROM, et le texte affiche n'est jamais recopie en memoire vive — donc le
+   * lire la est sans espoir pour une phrase sans variable. **Deux** fois, et la seconde
+   * est le tampon vivant : on sait enfin ou regarder. */
+  if (req.method === 'GET' && p === '/api/pasta/octets') {
+    const quoi = pastaNu(url.searchParams.get('cherche') || '');
+    if (quoi.length < 8) return send(res, 400, { error: 'donne au moins huit lettres' });
+    const ix = pastaIndex();
+    let trouve = null;
+    for (const e of ix.parId.values()) {
+      if (!e.it || !pastaAffichable(e.it)) continue;
+      const nu = e.nu || (e.nu = pastaNu(e.it));
+      if (!nu.includes(quoi)) continue;
+      if (!trouve || nu.length < trouve.nu.length) trouve = e;   // la plus courte qui contient
+    }
+    if (!trouve) return send(res, 404, { error: 'phrase inconnue' });
+    let octets = [];
+    try {
+      const rom = fs.readFileSync(pastaRom());
+      const n = Math.min(trouve.len || 80, 120);
+      octets = [...rom.subarray(trouve.off, trouve.off + n)];
+    } catch {}
+    return send(res, 200, {
+      id: trouve.id, adr: trouve.adr, off: trouve.off, it: trouve.it, fr: trouve.fr, octets,
     });
   }
 

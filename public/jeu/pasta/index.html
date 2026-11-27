@@ -419,6 +419,44 @@ async function reconnait(bouts) {
   return r.ok ? r.json() : null;
 }
 
+/* =========================================================================
+ *  OU SONT LES OCTETS DE CETTE PHRASE, EXACTEMENT ?
+ *
+ * La mesure qui tranche la question de fond : le texte affiche est-il RECOPIE en memoire
+ * vive, ou le jeu dessine-t-il les lettres directement depuis la cartouche ? On demande
+ * au serveur les octets d'une phrase du debut du jeu, et on les cherche dans les 128 Mo.
+ *
+ *   — une seule occurrence : c'est la copie de la ROM, le texte n'est jamais recopie, et
+ *     le chercher en RAM est sans espoir pour une phrase sans variable ;
+ *   — deux occurrences : la seconde est le tampon vivant, et on sait enfin ou regarder.
+ * ========================================================================= */
+async function ouEstLaPhrase(h) {
+  try {
+    const r = await fetch('/api/pasta/octets?cherche=' + encodeURIComponent('per tutti sono'));
+    if (!r.ok) return;
+    const o = await r.json();
+    const oct = o.octets || [];
+    if (oct.length < 12) return;
+    const n = Math.min(oct.length, 24);          // douze a vingt-quatre octets suffisent
+    const premier = oct[0];
+    const trouves = [];
+    for (let i = 0; i + n < h.length; i++) {
+      if (h[i] !== premier) continue;
+      let k = 1;
+      while (k < n && h[i + k] === oct[k]) k++;
+      if (k === n) {
+        trouves.push(i);
+        if (trouves.length >= 8) break;
+      }
+    }
+    note('ou est la phrase', {
+      id: o.id, adr: o.adr, it: (o.it || '').slice(0, 40), octets: n,
+      occurrences: trouves.length,
+      offsets: trouves.map((x) => ({ off: x, Mo: +(x / (1 << 20)).toFixed(2) })),
+    });
+  } catch (e) { note('ou est la phrase — rate', { err: String((e && e.message) || e) }); }
+}
+
 /* UNE PRESSION SUR TRADUIRE — ON NE CHERCHE PLUS UNE ADRESSE, ON CHERCHE LE TEXTE.
  *
  * Quatre approches par pointeur ont echoue, et le journal les a toutes enterrees :
@@ -469,6 +507,7 @@ async function traduire() {
       BLOC = gagnant ? gagnant.off : null;
       return montre(r.trouve);
     }
+    await ouEstLaPhrase(h);
     $('#source').textContent = bouts.length
       ? bouts.length + ' textes lus en mémoire, aucun ne correspond — '
         + 'retape pendant une boîte de dialogue'

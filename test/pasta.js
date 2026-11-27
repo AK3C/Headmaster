@@ -589,6 +589,20 @@ ok('le bouton enfonce gagne sur la largeur',
    * zones graphiques de la ROM qui remplissent la memoire vive —, et ils se sont reconnus
    * entre eux : la cartouche affichait « Œ  ¿Œ  ¿… » pendant que le professeur disait
    * « Ma per tutti sono BIRCH » (27 novembre 2026). */
+  /* UN FRAGMENT DU MILIEU D'UN DISCOURS DOIT ETRE RECONNU. Une entree du corpus n'est pas
+   * une boite : celle du professeur Birch porte tout son discours, que le jeu affiche en
+   * quatre boites. Ce qu'on lit a l'ecran est donc un fragment du milieu — un index par
+   * DEBUT de phrase ne pouvait pas le voir (27 novembre 2026). */
+  const recMilieu = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['POKéMON sono il massimo.'] }),
+  });
+  let rm = {};
+  try { rm = JSON.parse(recMilieu.corps); } catch {}
+  ok('un fragment du MILIEU d une phrase est reconnu',
+    rm.trouve ? rm.trouve.id + ' (' + rm.trouve.lettres + ' lettres)' : 'rien',
+    recMilieu.code === 200 && rm.trouve && rm.trouve.id === 1);
+
   const recCharabia = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     corps: JSON.stringify({ textes: ['♂ÉêÒêÑêûêÉ:u♂ÉêÒêÑêûêÉ:u'] }),

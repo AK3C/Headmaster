@@ -548,6 +548,15 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   **tout** (6 000 blocs), et le serveur les range par leurs douze premieres lettres —
   chaque bloc coute alors une recherche, la ou la comparaison une a une aurait fait
   57 millions de comparaisons de chaines ;
+- **UNE ENTREE DU CORPUS N'EST PAS UNE BOITE DE DIALOGUE** (27 novembre 2026, et ca
+  change la facon de chercher). Le discours d'ouverture du professeur Birch tient en
+  **une seule ligne** du corpus (id 209) — « Ciao! Scusa se ti ho fatto attendere… Io mi
+  chiamo BIRCH… Ma per tutti sono il PROF. POKéMON. » — que le jeu affiche en **quatre
+  boites**. Ce qu'on lit a l'ecran est donc un **fragment du milieu**, qu'un index par
+  DEBUT de phrase ne peut pas reconnaitre. Les phrases sont desormais rangees par
+  **fenetres de douze lettres prises tous les huit caracteres** : n'importe quel fragment
+  d'au moins vingt lettres en contient forcement une. 115 000 clefs pour 9 567 phrases, et
+  la reconnaissance reste une simple recherche ;
 - **on retient ou l'on a lu** (`BLOC`) : le tampon d'une boite ne change pas d'adresse d'un
   dialogue a l'autre, donc la pression suivante est immediate.
 
