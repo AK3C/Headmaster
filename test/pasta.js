@@ -619,6 +619,21 @@ ok('le bouton enfonce gagne sur la largeur',
   try { ro2 = JSON.parse(rec2.corps); } catch {}
   ok('…et il ne reconnait pas n importe quoi', String(ro2.trouve), ro2.trouve === null);
 
+  /* PRENDRE LA BONNE LIGNE AU BON MOMENT. Six essais ont bute sur le meme mur : la memoire
+   * porte des tampons FIGES, indiscernables d'un tampon vivant **sur un instant**. Ce qui
+   * les separe est la duree — donc la cartouche surveille ses blocs DES L'OUVERTURE et
+   * retient le dernier qui a change. */
+  ok('la veille commence avec la console, pas a la premiere pression',
+    /function veille\(/.test(pageHtml) ? 'oui' : 'non',
+    /veille\(await prendCharmap\(\)\)/.test(pageHtml) && /DERNIER = \{/.test(pageHtml)
+      && /setInterval/.test(pageHtml));
+  /* ET LA BOITE SEULE N'EST RENDUE QUE LA OU L'ON SAIT : quand le texte vient d'etre
+   * ecrit sous nos yeux. Dans le doute, le discours entier — trop vaut mieux qu'a cote. */
+  ok('…et elle ne découpe en boîtes que ce qu elle a vu s ecrire',
+    /boiteDe\(r\.trouve, DERNIER\.txt\)/.test(pageHtml) ? 'oui' : 'non',
+    /function boiteDe\(/.test(pageHtml) && /boiteDe\(r\.trouve, DERNIER\.txt\)/.test(pageHtml)
+      && /tout le discours/.test(pageHtml));
+
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
     page.code + (page.corps.includes('ecran.js') ? ' (charge ecran.js)' : ''),

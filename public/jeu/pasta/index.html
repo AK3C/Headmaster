@@ -287,7 +287,8 @@ function montre(p) {
   poseLigne($('#phrase'), SENS === 'fr' ? fr : it, SENS === 'fr' ? 'fr' : 'it');
   poseLigne($('#fr'), SENS === 'fr' ? it : fr, SENS === 'fr' ? 'it' : 'fr');
   $('#source').textContent = p
-    ? (p.court ? 'menu, objet ou lieu · ' : 'dialogue · ') + p.adr
+    ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
+      + (p.partie ? ' · boîte ' + p.partie : ' · tout le discours') + ' · ' + p.adr
     : '';
   parle(it);
 }
@@ -371,6 +372,10 @@ function note(quoi, det) {
 let CHARMAP = null;     // la table de caracteres du jeu
 let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
 let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
+let VEILLEURS = null;   // les blocs de texte surveilles : [{off, txt, chg}]
+let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
+let OEIL = null;        // la relecture des blocs surveilles
+let RESCAN = 0;         // quand refaire le balayage complet
 
 async function prendCharmap() {
   if (CHARMAP) return CHARMAP;
@@ -412,6 +417,27 @@ async function litLaRam(h, cm) {
    * phrases par leurs douze premieres lettres, donc six mille blocs ne lui coutent rien
    * (27 novembre 2026). */
   return bouts;
+}
+
+/* NE RENDRE QUE LA BOITE LUE. Une entree du corpus porte souvent tout un discours,
+ * separe par des lignes vides — le saut de page du jeu. Quand on SAIT quel texte vient
+ * d'etre ecrit en memoire, on retrouve sa boite et on prend le morceau de traduction qui
+ * lui correspond. Les deux decoupages doivent avoir le meme nombre de parties, sinon on
+ * rend tout : afficher trop vaut mieux qu'afficher a cote. */
+function boiteDe(p, lu) {
+  if (!p || !p.it || !lu) return p;
+  const nu = (t) => String(t || '').toLowerCase().replace(/\{[^}]*\}/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  const bi = p.it.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  const bf = String(p.fr || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  if (bi.length < 2) return p;
+  const nuLu = nu(lu);
+  const k = bi.findIndex((x) => nu(x).includes(nuLu) || nuLu.includes(nu(x)));
+  if (k < 0) return p;
+  return {
+    ...p, it: bi[k], fr: bf.length === bi.length ? bf[k] : p.fr,
+    partie: (k + 1) + '/' + bi.length,
+  };
 }
 
 async function reconnait(bouts) {
@@ -462,6 +488,57 @@ async function ouEstLaPhrase(h) {
   } catch (e) { note('ou est la phrase — rate', { err: String((e && e.message) || e) }); }
 }
 
+/* =========================================================================
+ *  LA VEILLE — PRENDRE LA BONNE LIGNE AU BON MOMENT
+ *
+ * LE PROBLEME, ET IL A COUTE SIX ESSAIS : la memoire porte plusieurs tampons de texte du
+ * jeu, dont certains sont FIGES — ils gardent une vieille phrase indefiniment, se
+ * reconnaissent parfaitement dans le corpus, et sont souvent les plus longs. **Sur un
+ * instant, rien ne les distingue d'un tampon vivant.** Choisir le plus long, le premier,
+ * ou celui qui vise une phrase connue : toutes ces regles tombent sur un mort.
+ *
+ * CE QUI LES SEPARE EST LA DUREE. Un tampon vivant se reecrit a chaque boite ; un tampon
+ * fige ne changera jamais. Mais ca ne se voit pas au moment ou l'on appuie : il faut
+ * **regarder avant**. La cartouche surveille donc ses blocs de texte DES L'OUVERTURE, et
+ * retient le dernier qui a change — c'est la boite qu'Antoine est en train de lire.
+ *
+ * Et quand la veille n'a rien vu changer (on vient d'ouvrir, ou le jeu n'affiche rien),
+ * on retombe sur l'ancien comportement : le discours entier, qui n'est jamais faux.
+ * ========================================================================= */
+function veille(cm) {
+  if (OEIL) return;
+  OEIL = setInterval(async () => {
+    const h = heap();
+    if (!h) return;
+    /* Le balayage complet coute 250 ms : on ne le refait que toutes les quinze secondes,
+     * pour attraper les tampons qui apparaissent en cours de partie. */
+    if (!VEILLEURS || Date.now() > RESCAN) {
+      RESCAN = Date.now() + 15000;
+      try {
+        const bouts = await litLaRam(h, cm);
+        const connus = new Map((VEILLEURS || []).map((v) => [v.off, v]));
+        VEILLEURS = bouts.slice(0, 400).map((b) => {
+          const v = connus.get(b.off);
+          return v ? v : { off: b.off, txt: b.txt, chg: 0 };
+        });
+      } catch {}
+      return;
+    }
+    for (const v of VEILLEURS) {
+      const t = E.decodeTexte(h, v.off, 300, cm.cm, cm.vars);
+      if (t === v.txt) continue;
+      v.txt = t;
+      v.chg++;
+      /* LE DERNIER QUI A CHANGE EST CELUI QU'ON AFFICHE. On garde aussi son compteur :
+       * un bloc qui a change dix fois est un tampon de dialogue, un bloc qui a change une
+       * fois peut etre n'importe quoi. */
+      if (t && t.replace(/[^\p{L}]/gu, '').length >= 10) {
+        DERNIER = { off: v.off, txt: t, chg: v.chg, quand: Date.now() };
+      }
+    }
+  }, 350);
+}
+
 /* UNE PRESSION SUR TRADUIRE — ON NE CHERCHE PLUS UNE ADRESSE, ON CHERCHE LE TEXTE.
  *
  * Quatre approches par pointeur ont echoue, et le journal les a toutes enterrees :
@@ -483,6 +560,25 @@ async function traduire() {
     if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
     const cm = await prendCharmap();
     await prendAdresses();
+
+    veille(cm);
+
+    /* CE QUI A CHANGE EN DERNIER, C'EST CE QUI EST A L'ECRAN. La veille tourne depuis
+     * l'ouverture de la cartouche : si elle a vu un tampon se reecrire, c'est lui. */
+    if (DERNIER && Date.now() - DERNIER.quand < 120000) {
+      const r = await reconnait([{ off: DERNIER.off, txt: DERNIER.txt }]);
+      note('dernier change', {
+        off: DERNIER.off, chg: DERNIER.chg, lu: DERNIER.txt.slice(0, 50),
+        trouve: !!(r && r.trouve),
+      });
+      if (r && r.trouve) {
+        BLOC = DERNIER.off;
+        /* LA BOITE, ET ELLE SEULE — mais uniquement ici, ou l'on sait que le texte lu
+         * vient d'etre ecrit. Dans le doute (plus bas), on rend le discours entier : trop
+         * vaut mieux qu'a cote. */
+        return montre(boiteDe(r.trouve, DERNIER.txt));
+      }
+    }
 
     /* LE CHEMIN RAPIDE : la ou l'on a trouve du texte la derniere fois. Le tampon d'une
      * boite ne change pas d'adresse d'un dialogue a l'autre. */
@@ -919,6 +1015,12 @@ function dis(t) { $('#mot').textContent = t || ''; }
 function demarre() {
   dis('');
   descendLaSave();
+  /* LA VEILLE COMMENCE AVEC LA CONSOLE. Reconnaitre le tampon vivant demande de l'avoir vu
+   * se reecrire : une cartouche qui ne regarde qu'au moment ou l'on appuie ne peut rien
+   * savoir, et c'est ce qui lui faisait choisir un tampon mort. */
+  setTimeout(async () => {
+    try { veille(await prendCharmap()); } catch {}
+  }, 4000);
 
   // La vitesse choisie AVANT le depart n'etait posee sur rien : le coeur n'existait pas.
   poseVitesse(VITESSE);

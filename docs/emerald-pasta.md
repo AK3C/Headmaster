@@ -572,6 +572,24 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   avec le morceau de traduction qui lui correspond. Les deux decoupages doivent avoir le
   meme nombre de parties, sinon on rend le texte entier : afficher trop vaut mieux
   qu'afficher a cote ;
+### PRENDRE LA BONNE LIGNE AU BON MOMENT
+
+**Le probleme a coute six essais, et il tient en une phrase : sur un instant, un tampon
+fige est indiscernable d'un tampon vivant.** Il porte un vrai texte du jeu, il se
+reconnait dans le corpus, il est souvent le plus long — et il ne changera jamais. Choisir
+le plus long, le premier, ou celui qui vise une phrase connue : toutes ces regles tombent
+sur un mort.
+
+**Ce qui les separe est la DUREE**, et ca ne se mesure pas au moment ou l'on appuie. La
+cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toutes les
+350 ms, avec un balayage complet toutes les 15 s pour attraper les tampons qui
+apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
+qu'on est en train de lire.
+
+Et la regle qui empeche de retomber dans le faux : **on ne decoupe en boites que ce qu'on
+a vu s'ecrire**. Quand la veille n'a rien vu — on vient d'ouvrir, le jeu n'affiche rien —,
+on rend le **discours entier**, qui n'est jamais faux. Trop vaut mieux qu'a cote.
+
 ### RETOUR EN ARRIERE ASSUME (27 novembre 2026)
 
 **Ce qui marche aujourd'hui affiche TOUT le discours, pas la boite courante.** Les trois
