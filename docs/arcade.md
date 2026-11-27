@@ -773,6 +773,61 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
   et ne rien poser qu'on puisse lui laisser.
 
+- **YOUTUBE — ON NE PREND DE CHEZ EUX QUE LE LECTEUR** (27 novembre 2026,
+  `public/jeu/tube/`, bloc YOUTUBE de `server.js`, controles 6 a 8 de `test/arcade.js`).
+  Demande en fenetre (« je pourrais avoir youtube dans l'app ? genre comme l'arcade, une
+  fenetre que je peux bouger et mettre en full screen ») : c'est une **cartouche du
+  rayon**, et rien dans Gaming. La fenetre etait deja la — on herite du deplacement, de
+  la poignee, du pli et du plein ecran sans une ligne.
+  **TROIS CHOSES DECIDENT DE TOUT, ET AUCUNE NE SE VOIT DEPUIS LA PAGE** :
+  - **`youtube.com` NE S'ENCADRE PAS.** L'accueil, `/results` et `/watch` repondent
+    `x-frame-options: SAMEORIGIN` : le cadre reste **blanc et muet**, sans erreur ni
+    evenement. Seul **`/embed/<id>`** est sans cet en-tete (releve au curl, c'est la
+    premiere chose a refaire si ca casse). D'ou une page intermediaire a nous : elle
+    porte la recherche et la liste, et n'encadre que le lecteur. Le controle 7 garde
+    qu'aucune adresse `youtube.com` n'est jamais posee dans un `src`.
+  - **LE NAVIGATEUR NE PEUT PAS CHERCHER** : pas de CORS chez eux. La recherche part du
+    VPS (`GET /api/yt/search?q=`), et **avec le token** — la page appelle une route
+    derriere l'auth, sans lui elle recoit 401 et on l'impute a YouTube.
+  - **ET SANS COOKIE DE CONSENTEMENT, YOUTUBE REPOND UN MUR** : 200, 1,8 Mo, et **zero
+    resultat**, ce qui se lit comme « rien trouve » alors que la requete n'a jamais ete
+    lue. `CONSENT=YES+cb` suffit — mesure sur la meme requete : **0 video sans lui, 45
+    avec**. C'est la premiere chose a verifier le jour ou la liste revient vide.
+
+  On parle a **InnerTube** (`/youtubei/v1/search`), l'API que la page de YouTube
+  s'adresse a elle-meme, et non a `/results` : la meme donnee en **700 ko de JSON
+  structure** au lieu de 1,6 Mo de HTML ou il faut peigner `ytInitialData` a la regex —
+  et ou le bloc utile commence au **909e kilo-octet**, donc hors de portee de la coupe a
+  400 ko de `linkGet` (c'est pour cela que `ytPost` lit jusqu'a 4 Mo : un JSON tronque
+  echoue sans dire pourquoi). Ni cle, ni quota. En echange c'est une porte non
+  publique : `ytVideos` **cherche une FORME** (`videoRenderer`) par une marche en
+  profondeur au lieu de suivre un chemin — les resultats sont enfouis sous six niveaux
+  de `contents`/`sectionListRenderer`, et une pub ou un bandeau « les internautes
+  recherchent aussi » s'y intercalent d'une requete a l'autre. Un chemin ecrit en dur
+  marche le jour ou on l'ecrit.
+
+  **LE PLEIN ECRAN TRAVERSE TROIS CADRES** — l'app → `#arcadeFrame` → `#tubeCadre` → le
+  lecteur — et il suffit qu'**un** maillon oublie la permission pour que le bouton du
+  lecteur **ne fasse rien du tout** : pas d'erreur, pas de message, il repond a vide.
+  Les deux premiers la portaient deja ; le notre porte `allowfullscreen` **et**
+  `allow="fullscreen"` (l'attribut historique et la Permissions Policy, les navigateurs
+  ne lisant pas le meme selon leur age).
+
+  Deux details qui ne se devinent pas : **`playsinline=1`**, sans quoi iOS prend l'ecran
+  entier des la lecture et sort de la fenetre — exactement ce qu'on ne veut pas par
+  defaut ; et le lecteur est **arrete au PLI** (`{pd:'plie'}`), pas seulement a la
+  fermeture — repliee, la console garde sa page, et une video continuerait de jouer dans
+  une fenetre de trente pixels de haut. C'est la meme regle que la pause du donjon.
+
+  **CE QU'ON N'AURA PAS, et il vaut mieux le savoir avant de le chercher** : le COMPTE
+  d'Antoine — abonnements, historique, playlists, Regarder plus tard. Il faudrait un
+  OAuth Google, et la connexion ne peut pas se faire dans un cadre puisque youtube.com
+  ne s'encadre pas. Le remplacant honnete, le jour ou la question revient, est une liste
+  de chaines tenue sur le VPS et lue par leur **flux RSS**
+  (`/feeds/videos.xml?channel_id=`, gratuit et stable, les 15 dernieres video). Les pubs
+  du lecteur restent, et quelques videos refusent l'integration : le lecteur affiche
+  alors son propre message, d'ou le lien « ouvrir sur YouTube » de la barre du bas.
+
 - **SEA OF PIRATES — LE DEUXIEME JEU RELAYE, ET IL A COUTE UN EN-TETE** (27 novembre
   2026, `/pirates/`, `sopRelais` dans `server.js`). Demande comme PolyTrack (« j'aime
   bien le jeu sea of pirates sur crazygames, possible de l'avoir dans l'app gaming ? »),
