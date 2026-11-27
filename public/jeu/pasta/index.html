@@ -227,10 +227,11 @@ addEventListener('resize', () => { poseEtat(); poseBoutons(); });
 const E = window.PastaEcran;
 
 let PHRASE = null;      // la phrase affichee
-let ADRS = null;        // les adresses du corpus, triees (Uint32Array)
-let CANDS = [];         // les offsets du heap encore en course
-let OFF = null;         // l'offset retenu, une fois qu'un candidat a bouge
+let ADRS = null;        // les paires (adresse, longueur) du corpus
+let SUIVI = null;       // les candidats hors ROM, suivis dans le temps
+let OFF = null;         // l'offset retenu au dernier coup — jamais definitif
 let DERNADR = 0;        // la derniere adresse lue : c'est son changement qui vide l'ecran
+let GUET = null;        // la relecture reguliere des candidats
 
 /* LE SENS DE LECTURE. « Que ca s'affiche direct en francais plutot qu'en italien » : le
  * defaut est FRANÇAIS D'ABORD. Ca retourne la pedagogie du depart — « on essaie de
@@ -356,103 +357,72 @@ function note(quoi, det) {
   } catch {}
 }
 
+/* UNE PRESSION SUR TRADUIRE, ET LE CHOIX SE REFAIT A CHAQUE FOIS.
+ *
+ * TROIS ESSAIS RATES, TROIS CAUSES DIFFERENTES, ET LE JOURNAL LES A TOUTES NOMMEES :
+ *   — on ne reconnaissait que les DEBUTS de phrase, alors que le pointeur vise le
+ *     caractere en cours ;
+ *   — le heap porte la copie de la ROM, donc des milliers de pointeurs constants ;
+ *   — et enfin : apres avoir ecarte la ROM il restait 920 candidats, la page prenait le
+ *     PREMIER et ne le remettait jamais en question. D'ou une phrase fausse, et la meme
+ *     pendant tous les dialogues (27 novembre 2026).
+ *
+ * CE QUI TRANCHE VRAIMENT demande du TEMPS, pas une image : le champ du text printer est
+ * le mot qui saute d'une phrase connue a une autre QUAND LA BOITE CHANGE. On relit donc
+ * les candidats toutes les 400 ms depuis le demarrage (`guette`), on compte, et chaque
+ * pression reprend le classement a jour — jamais un offset grave dans le marbre.
+ */
 async function traduire() {
   if (CHERCHE) return;
   CHERCHE = true;
   $('#bTrad').disabled = true;
   try {
     const h = heap();
-    if (!h) {
-      note('pas de heap');
-      $('#source').textContent = 'la console n’a pas encore démarré';
-      return;
-    }
+    if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
     const adrs = await prendAdresses();
-    note('traduire', { heap: h.length, phrases: adrs.length / 2, off: OFF });
-
-    if (OFF !== null) return montreAdresse(E.litMot(h, OFF));
-
-    $('#source').textContent = 'je cherche où le jeu écrit…';
-    let ens = E.balayeT(h, adrs, 0);
-    const vus = ens.n;
-    /* SIX TOURS DE 130 ms. Le premier fait tomber des centaines de milliers de candidats
-     * a quelques dizaines ; les suivants tranchent entre eux — et c'est la DUREE qui
-     * tranche vraiment : un pointeur de donnees qui passe par hasard dans une fenetre de
-     * texte en sort au bout de quelques dixiemes de seconde, le text printer y reste
-     * jusqu'au bout de sa boite. */
-    note('balayage', { candidats: ens.n });
-    if (!ens.n) {
+    if (!SUIVI) await cherche(h, adrs);
+    if (!SUIVI || !SUIVI.n) {
       $('#source').textContent = 'aucune phrase du corpus en mémoire — '
         + 'le jeu est-il dans un dialogue ?';
       return;
     }
+    E.suivreMaj(SUIVI, heap() || h, adrs);
 
-    /* ON ECARTE LA COPIE DE LA ROM, ET C'EST CE FILTRE QUI MANQUAIT (27 novembre 2026).
-     * Le heap porte les 16 Mo de la cartouche : ses tables de pointeurs forment des
-     * milliers de candidats constants, et la poignee qui vit en RAM se noyait dedans. La
-     * ROM est DENSE et CONTIGUE, la RAM non : on compte par tranche de 1 Mo et on jette
-     * les tranches surpeuplees. */
-    const denses = E.tranchesDenses(ens, 200);
-    const dehors = E.horsDenses(ens, denses);
-    note('hors ROM', {
-      candidats: dehors.n, tranchesJetees: denses.size,
-      ex: [...dehors.offs].slice(0, 6).map((o, i) => ({
-        off: o, adr: '0x' + dehors.vals[i].toString(16),
+    const ordre = E.classement(SUIVI);
+    const bouges = ordre.filter((k) => SUIVI.chg[k] > 0).length;
+    note('choix', {
+      suivis: SUIVI.n, bouges,
+      tete: ordre.slice(0, 5).map((k) => ({
+        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), chg: SUIVI.chg[k],
       })),
     });
-    if (dehors.n) ens = dehors;
 
-    /* LE MOUVEMENT N'EST PLUS UNE CONDITION, C'EST UN CLASSEMENT. Quand une boite a FINI
-     * de s'ecrire — son etat pendant presque tout le temps ou on la lit —, le champ du
-     * text printer ne bouge plus : il reste pose sur la fin de la phrase, donc DANS la
-     * phrase, donc resolvable. Exiger qu'il bouge revenait a exiger de taper dans les deux
-     * secondes ou les lettres tombent. On ne garde donc l'affinage que s'il laisse quelque
-     * chose, et uniquement pour trancher entre plusieurs candidats. */
-    let tours = 0;
-    for (let tour = 0; tour < 3 && ens.n > 1; tour++) {
-      await dors(130);
-      const suite = E.avancesT(ens, heap() || h, adrs, 80);
-      note('tour', {
-        tour: tour + 1, avant: ens.n, apres: suite.n,
-        ex: [...suite.offs].slice(0, 3).map((o, i) => ({
-          off: o, adr: '0x' + suite.vals[i].toString(16),
-        })),
-      });
-      if (!suite.n) break;              // plus rien n'avance : on garde l'etat d'avant
-      ens = suite;
-      tours++;
-    }
-    if (!dehors.n && !tours) {
-      /* Tout etait dans la ROM et rien n'a bouge : il n'y a rien a resoudre. */
-      note('rien hors ROM', { vus });
-      await diagnostic(ens, adrs);
-      $('#source').textContent = 'rien trouvé hors de la ROM — '
-        + 'retape pendant un dialogue (' + vus + ' pointeurs vus)';
+    /* AUCUN N'A ENCORE SAUTE D'UNE PHRASE A L'AUTRE : on ne peut pas choisir, et le dire
+     * vaut mieux que de tirer au sort — c'est exactement ce qui affichait une phrase
+     * fausse. Il suffit de faire defiler UNE boite de plus. */
+    if (!bouges) {
+      $('#source').textContent = 'passe au dialogue suivant et retape '
+        + '(' + SUIVI.n + ' candidats, aucun n’a encore changé)';
       return;
     }
-    /* ON NE VERROUILLE PAS LE PREMIER CANDIDAT, ON VERROUILLE LE PREMIER QUI VISE DU
-     * TEXTE CONNU. C'est la lecon du 26 novembre 2026 : le balayage avait verrouille
-     * 0x890b79c — une adresse dans un trou de 216 ko sans le moindre texte. Le candidat
-     * passait toutes les regles de mouvement, il ne restait qu'a demander au serveur ce
-     * qu'il y avait a cette adresse. Maintenant on le demande, pour huit candidats au
-     * plus, et le premier qui rend une phrase gagne. */
-    for (let k = 0; k < ens.n && k < 24; k++) {
-      const p = await resous(ens.vals[k]);
+
+    for (const k of ordre) {
+      if (!SUIVI.chg[k]) break;
+      const p = await resous(SUIVI.vals[k]);
       note('essai', {
-        k, off: ens.offs[k], adr: '0x' + ens.vals[k].toString(16),
+        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), chg: SUIVI.chg[k],
         rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
       });
       if (p && p.it) {
-        OFF = ens.offs[k];
-        DERNADR = ens.vals[k];
+        OFF = SUIVI.offs[k];
+        DERNADR = SUIVI.vals[k];
         MANQUES = 0;
         lanceVeille();
         return montre(p);
       }
     }
-    note('aucun ne resout', { candidats: ens.n, tours });
-    $('#source').textContent = ens.n + ' candidat(s) après ' + tours
-      + ' tour(s), aucun ne vise du texte connu — retape pendant que ça s’écrit';
+    $('#source').textContent = bouges + ' candidat(s) ont changé, aucun ne vise du texte '
+      + 'connu — passe au dialogue suivant et retape';
   } catch (e) {
     note('rate', { err: String((e && e.message) || e) });
     $('#source').textContent = 'raté — ' + (e.message || e);
@@ -462,65 +432,30 @@ async function traduire() {
   }
 }
 
-/* =========================================================================
- *  LE DIAGNOSTIC — pourquoi RIEN n'a bouge
- *
- * Le journal du 27 novembre 2026 a rendu un verdict net et inattendu : sur 29 800
- * candidats, **zero** changeait de valeur en 130 ms. Ce n'est pas un defaut de la regle
- * d'avancee — c'est que RIEN ne bouge dans la memoire qu'on lit. Deux causes possibles, et
- * elles ne se corrigent pas au meme endroit :
- *
- *   — l'emulateur n'avance pas pendant qu'on dort (il tourne sur le meme fil que nous, ou
- *     il est en pause) : le compteur d'images le dit ;
- *   — on ne lit pas la bonne memoire (un `HEAPU8` detache apres une croissance, une copie)
- *     : alors AUCUN octet du heap ne change, nulle part.
- *
- * On mesure les deux, et on arrete de deviner. */
-async function diagnostic(ens, adrs) {
-  const g = coeur();
-  const h = heap();
-  if (!h) return;
-  const frame = () => {
-    try {
-      if (g && g.functions && g.functions.getFrameNum) return g.functions.getFrameNum();
-      if (g && g.getFrameNum) return g.getFrameNum();
-    } catch {}
-    return null;
-  };
-  // Trois fenetres de 16 ko prises loin les unes des autres : si rien n'y change, ce
-  // n'est pas une question de pointeurs, c'est la memoire entiere qui est figee.
-  const fenetres = [1 << 16, h.length >> 1, h.length - (1 << 17)].map((d) => Math.max(0, d));
-  const avant = fenetres.map((d) => h.slice(d, d + 16384));
-  const f0 = frame();
-  const pause0 = !!(window.EJS_emulator && window.EJS_emulator.paused);
-  await dors(400);
-  const h2 = heap() || h;
-  const bouges = fenetres.map((d, i) => {
-    let n = 0;
-    const a = avant[i];
-    for (let k = 0; k < a.length; k++) if (h2[d + k] !== a[k]) n++;
-    return n;
-  });
-  // Et parmi les candidats : combien ont change de valeur, meme sans « avancer » ?
-  let changes = 0;
-  const ex = [];
-  for (let k = 0; k < ens.n; k++) {
-    const v = E.litMot(h2, ens.offs[k]);
-    if (v === ens.vals[k]) continue;
-    changes++;
-    if (ex.length < 4) {
-      ex.push({
-        off: ens.offs[k],
-        avant: '0x' + ens.vals[k].toString(16),
-        apres: '0x' + v.toString(16),
-      });
-    }
-  }
-  note('diagnostic', {
-    heap: h2.length, memeHeap: h2 === h, pause: pause0,
-    images: f0 + ' → ' + frame(),
-    octetsBouges: bouges, candidatsChanges: changes, ex,
-  });
+/* LE BALAYAGE INITIAL, UNE FOIS : il coute une centaine de millisecondes et ne sert qu'a
+ * dresser la liste des mots a surveiller. La ROM en est ecartee ici (voir
+ * `tranchesDenses`) : ses tables de pointeurs ne changent jamais, les suivre serait lire
+ * 29 800 mots pour rien. */
+async function cherche(h, adrs) {
+  $('#source').textContent = 'je cherche où le jeu écrit…';
+  const ens = E.balayeT(h, adrs, 0);
+  const denses = E.tranchesDenses(ens, 200);
+  const dehors = E.horsDenses(ens, denses);
+  note('balayage', { candidats: ens.n, horsROM: dehors.n, tranchesJetees: denses.size });
+  SUIVI = E.suivreInit(dehors.n ? dehors : ens);
+  guette();
+}
+
+/* LA RELECTURE REGULIERE. Quelques centaines de mots de 32 bits toutes les 400 ms : rien
+ * du tout pour la machine, et c'est ce qui fait que la PREMIERE pression sur TRADUIRE
+ * sait deja quoi choisir — a condition qu'un dialogue ait defile entre-temps. */
+function guette() {
+  if (GUET || !SUIVI) return;
+  GUET = setInterval(() => {
+    const h = heap();
+    if (!h || !SUIVI || !ADRS) return;
+    E.suivreMaj(SUIVI, h, ADRS);
+  }, 400);
 }
 
 async function resous(v) {
@@ -545,7 +480,7 @@ async function montreAdresse(v) {
   if (p && p.it) { MANQUES = 0; return montre(p); }
   MANQUES++;
   if (MANQUES >= 2) {
-    OFF = null; CANDS = []; MANQUES = 0;
+    OFF = null; SUIVI = null; MANQUES = 0;
     if (VEILLE) { clearInterval(VEILLE); VEILLE = null; }
     videEcran('mauvaise piste — je recommence la recherche, retape pendant que ça s’écrit');
     return;
@@ -913,6 +848,15 @@ function dis(t) { $('#mot').textContent = t || ''; }
 function demarre() {
   dis('');
   descendLaSave();
+  /* ON COMMENCE A SURVEILLER TOUT DE SUITE. Le choix du bon pointeur demande d'avoir vu
+   * UNE boite changer : si on attend la premiere pression pour commencer a regarder, elle
+   * ne peut rien savoir, et c'est elle qui affichait une phrase fausse. */
+  setTimeout(async () => {
+    try {
+      const h = heap();
+      if (h) await cherche(h, await prendAdresses());
+    } catch {}
+  }, 3000);
   // La vitesse choisie AVANT le depart n'etait posee sur rien : le coeur n'existait pas.
   poseVitesse(VITESSE);
   // La sauvegarde monte a intervalle regulier ET quand la page s'en va : un onglet

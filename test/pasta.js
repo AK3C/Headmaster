@@ -153,6 +153,33 @@ ok('le bouton enfonce gagne sur la largeur',
       dehors.n === 2 && dehors.offs[0] === 12345);
   }
 
+  /* SUIVRE LES CANDIDATS DANS LE TEMPS. Apres avoir ecarte la ROM il en restait 920 : le
+   * choix du premier venu a donne une phrase fausse, et la MEME pendant tous les dialogues
+   * (27 novembre 2026). Ce qui distingue le champ du text printer, c'est qu'il saute d'une
+   * phrase connue a une AUTRE quand la boite change — et ca ne se voit pas sur une image,
+   * ca se compte dans le temps. */
+  {
+    const h2 = new Uint8Array(64);
+    const p2 = (o, v) => {
+      h2[o] = v & 255; h2[o + 1] = (v >> 8) & 255; h2[o + 2] = (v >> 16) & 255; h2[o + 3] = (v >>> 24) & 255;
+    };
+    const paires2 = new Uint32Array([0x8231925, 40, 0x828a66b, 30, 0x85e49df, 12]);
+    p2(8, 0x8231925); p2(20, 0x828a66b); p2(28, 0x85e49df);
+    const su = EC.suivreInit({
+      offs: Uint32Array.from([8, 20, 28]),
+      vals: Uint32Array.from([0x8231925, 0x828a66b, 0x85e49df]), n: 3,
+    });
+    p2(20, 0x85e49df); EC.suivreMaj(su, h2, paires2);           // il saute de phrase
+    p2(20, 0x8231925); p2(28, 0x12345678); EC.suivreMaj(su, h2, paires2);
+    ok('celui qui saute de phrase en phrase prend la tete',
+      [...su.chg].join(',') + ' → ' + EC.classement(su).join(','),
+      su.chg[1] === 2 && EC.classement(su)[0] === 1);
+    /* UN MOT QUI PART VERS N'IMPORTE QUOI N'EST PAS UN POINTEUR DE TEXTE : il sort du
+     * classement, sinon le bruit finit par le gagner. */
+    ok('…et celui qui quitte le corpus est remis a zero',
+      'chg=' + su.chg[2], su.chg[2] === 0);
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
@@ -248,27 +275,32 @@ ok('le bouton enfonce gagne sur la largeur',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
     /a\[i\] > 4096/.test(pageHtml) && /serveur pas à jour/.test(pageHtml));
 
-  /* ET QUAND IL NE RESTE RIEN HORS DE LA ROM, ELLE NE RESOUT RIEN : interroger des
-   * pointeurs de la ROM pris au hasard pour annoncer « aucun ne vise du texte connu »,
-   * c'est se faire passer pour une panne alors qu'il n'y avait rien a trouver. */
-  ok('rien hors de la ROM : elle le dit au lieu de resoudre du hasard',
-    /rien hors ROM/.test(pageHtml) ? 'ok' : 'non',
-    /if \(!dehors\.n && !tours\)/.test(pageHtml)
-      && /rien trouvé hors de la ROM/.test(pageHtml));
+  /* ET TANT QU'AUCUN CANDIDAT N'A CHANGE, ELLE NE CHOISIT RIEN : tirer au sort parmi 920
+   * mots, c'est exactement ce qui affichait une phrase fausse. Une boite de plus suffit. */
+  ok('aucun candidat n a change : elle le dit au lieu de tirer au sort',
+    /aucun n’a encore changé/.test(pageHtml) ? 'ok' : 'non',
+    /if \(!bouges\)/.test(pageHtml) && /passe au dialogue suivant et retape/.test(pageHtml));
 
   /* LE MOUVEMENT N'EST PLUS UNE CONDITION : une boite finie d'ecrire laisse son pointeur
    * pose sur la fin de la phrase — stable, mais DANS la phrase, donc resolvable. Exiger
    * qu'il bouge revenait a exiger de taper dans les deux secondes ou les lettres
    * tombent. */
-  ok('la cartouche ecarte la ROM avant de resoudre, sans exiger de mouvement',
+  ok('la cartouche ecarte la ROM avant de suivre qui que ce soit',
     /tranchesDenses/.test(pageHtml) ? 'oui' : 'non',
-    /E\.tranchesDenses\(ens, 200\)/.test(pageHtml) && /E\.horsDenses/.test(pageHtml)
-      && /if \(!dehors\.n && !tours\)/.test(pageHtml));
+    /E\.tranchesDenses\(ens, 200\)/.test(pageHtml) && /E\.horsDenses\(ens, denses\)/.test(pageHtml)
+      && /E\.suivreInit\(dehors\.n \? dehors : ens\)/.test(pageHtml));
 
-  ok('la cartouche verrouille un candidat QUI RESOUT, et lache une mauvaise piste',
-    /MANQUES >= 2/.test(pageHtml) ? 'les deux' : 'non',
-    /await resous\(ens\.vals\[k\]\)/.test(pageHtml) && /MANQUES >= 2/.test(pageHtml)
-      && /OFF = null; CANDS = \[\]/.test(pageHtml));
+  /* ET SURTOUT : LE CHOIX SE REFAIT A CHAQUE PRESSION. Un offset retenu une fois et jamais
+   * remis en question, c'est la meme phrase affichee pendant tous les dialogues. */
+  ok('le choix se refait a chaque pression, rien n est grave dans le marbre',
+    /E\.classement\(SUIVI\)/.test(pageHtml) ? 'oui' : 'non',
+    /E\.suivreMaj\(SUIVI/.test(pageHtml) && /E\.classement\(SUIVI\)/.test(pageHtml)
+      && /OFF = null; SUIVI = null/.test(pageHtml));
+  /* ET LA SURVEILLANCE COMMENCE AU DEMARRAGE, pas a la premiere pression : choisir demande
+   * d'avoir vu une boite changer. */
+  ok('la surveillance commence des que la console demarre',
+    /setInterval\(\(\) => \{/.test(pageHtml) ? 'oui' : 'non',
+    /function guette\(\)/.test(pageHtml) && /await cherche\(h, await prendAdresses\(\)\)/.test(pageHtml));
 
   ok('plus aucun tirage au hasard dans la cartouche',
     /suivante\(\)/.test(pageHtml) ? 'il en reste' : 'parti',

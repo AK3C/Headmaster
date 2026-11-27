@@ -240,6 +240,55 @@
     return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
   }
 
+  /* =======================================================================
+   *  SUIVRE LES CANDIDATS DANS LE TEMPS — ce qui separe vraiment le bon
+   *
+   * LE JOURNAL DU 27 NOVEMBRE 2026, encore lui : apres avoir ecarte la ROM il restait
+   * **920** candidats, la page a pris le premier (offset 424284), il pointait « I miei
+   * splendidi POKéMON sono cresciuti! » — et il n'a plus jamais change, quel que soit le
+   * dialogue a l'ecran. Deux defauts en un : le choix etait arbitraire, et l'offset une
+   * fois retenu n'etait plus jamais remis en question.
+   *
+   * CE QUI DISTINGUE LE CHAMP DU TEXT PRINTER DE 919 AUTRES MOTS : lui change **quand la
+   * boite change**, et sa nouvelle valeur est encore l'adresse d'une phrase connue. Un
+   * mot de donnees qui change tombe n'importe ou ; un mot constant ne change pas. Il faut
+   * donc du TEMPS, pas une image : on relit les candidats a intervalle regulier et on
+   * compte, pour chacun, le nombre de fois ou il a saute d'une phrase a une autre.
+   * ======================================================================= */
+  function suivreInit(ens) {
+    return {
+      offs: Uint32Array.from(ens.offs.subarray(0, ens.n)),
+      vals: Uint32Array.from(ens.vals.subarray(0, ens.n)),
+      chg: new Uint16Array(ens.n),
+      n: ens.n,
+    };
+  }
+
+  /* Relire et compter. On ne compte QUE les changements qui restent dans le corpus : un
+   * mot qui part vers n'importe quoi n'est pas un pointeur de texte, et il sort du suivi
+   * (`chg` remis a zero) — sinon le bruit finit par gagner le classement. */
+  function suivreMaj(suivi, heap, paires) {
+    let bouges = 0;
+    for (let k = 0; k < suivi.n; k++) {
+      const v = litMot(heap, suivi.offs[k]);
+      if (v === suivi.vals[k]) continue;
+      if (dansPhrase(paires, v) < 0) { suivi.vals[k] = v; suivi.chg[k] = 0; continue; }
+      suivi.vals[k] = v;
+      if (suivi.chg[k] < 65535) suivi.chg[k]++;
+      bouges++;
+    }
+    return bouges;
+  }
+
+  /* Les candidats du plus changeant au moins changeant. A egalite, le plus petit offset :
+   * il faut un ordre stable, sinon deux pressions de suite ne rendent pas la meme chose. */
+  function classement(suivi) {
+    const ordre = [];
+    for (let k = 0; k < suivi.n; k++) ordre.push(k);
+    ordre.sort((a, b) => (suivi.chg[b] - suivi.chg[a]) || (suivi.offs[a] - suivi.offs[b]));
+    return ordre;
+  }
+
   /* Le meilleur candidat : celui qui a le plus bouge. `null` tant que rien n'a bouge —
    * et c'est une reponse, pas un echec : il faut une deuxieme boite de dialogue pour
    * trancher, et seul Antoine peut la faire apparaitre. */
@@ -270,7 +319,8 @@
 
   racine.PastaEcran = {
     SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
-    balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE, meilleur, litMot, decoupe,
+    balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
+    suivreInit, suivreMaj, classement, meilleur, litMot, decoupe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

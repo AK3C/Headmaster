@@ -429,6 +429,27 @@ Deux conclusions, et la seconde renverse ce qu'on croyait :
   lettres tombent. Le mouvement est devenu un **classement** entre candidats restants, pas
   une condition d'entree.
 
+**ET LE DERNIER PIEGE : UN OFFSET RETENU UNE FOIS N'EST PAS UN OFFSET TROUVE**
+(27 novembre 2026, deux symptomes pour une seule cause — « ça charge la mauvaise phrase »
+et « la phrase traduite reste la meme pendant tous les dialogues »). Apres avoir ecarte la
+ROM il restait **920** candidats ; la page prenait le PREMIER et ne le remettait jamais en
+question. Il pointait « I miei splendidi POKéMON sono cresciuti! », et il y est reste.
+
+Ce qui distingue le champ du text printer des 919 autres **ne se voit pas sur une image**,
+ca se compte dans le **temps** : c'est le mot qui saute d'une phrase connue a une **autre**
+quand la boite change. D'ou :
+
+- `suivreInit` / `suivreMaj` / `classement` : les candidats sont relus **toutes les
+  400 ms**, et on compte pour chacun ses sauts de phrase a phrase. Un mot qui part vers
+  autre chose qu'une phrase connue est **remis a zero** — sinon le bruit finit par gagner
+  le classement ;
+- **la surveillance commence au demarrage de la console**, pas a la premiere pression :
+  choisir demande d'avoir vu une boite changer, donc une page qui ne regarde qu'au moment
+  du clic ne peut rien savoir ;
+- **le choix se refait a chaque pression**. Tant qu'aucun candidat n'a change, la
+  cartouche le DIT (« passe au dialogue suivant et retape ») au lieu de tirer au sort —
+  c'est exactement ce tirage au sort qui affichait une phrase fausse.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois
