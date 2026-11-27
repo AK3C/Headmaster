@@ -822,7 +822,17 @@ ok('le bouton enfonce gagne sur la largeur',
     const app = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
     const jeux = ['pasta', 'echecs', 'virages']
       .map((j) => fs.readFileSync(path.join(RACINE, 'public', 'jeu', j, 'index.html'), 'utf8'));
-    /* TAB, ET PAS `@` : sur un clavier francais `@` s'obtient par une combinaison et les
+    /* LE CLAVIER APPARTIENT AU JEU, TOUJOURS. Un clic dans la moitie gauche fait perdre le
+   * focus au cadre : `z` continuait alors de faire avancer le surlignage — notre ecouteur
+   * est sur la fenetre — mais n'arrivait plus au coeur, donc le dialogue ne bougeait plus.
+   * Les deux se desynchronisaient, et c'est le pire des deux mondes. */
+  ok('un clic a gauche rend le clavier au jeu',
+    /rendsLeClavierAuJeu/.test(pageHtml) ? 'oui' : 'non',
+    /function rendsLeClavierAuJeu/.test(pageHtml)
+      && /\$\('#app'\)\.addEventListener\('click'/.test(pageHtml)
+      && /preventScroll: true/.test(pageHtml));
+
+  /* LA TOUCHE TAB SORT DU JEU sur un clavier francais `@` s'obtient par une combinaison et les
      * jeux lisent le code BRUT de la touche — ce qui arrivait n'etait donc pas `@`, et la
      * sortie ne marchait nulle part. */
     ok('la touche tab sort du jeu, et le code ne vit qu a un endroit',

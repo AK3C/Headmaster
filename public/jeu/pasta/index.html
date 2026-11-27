@@ -426,6 +426,30 @@ addEventListener('keydown', (e) => {
  * discours a chaque pression ferait clignoter ce qu'on est en train de lire. */
 let LUE = '';             // la ligne qu'on vient de lire a voix haute
 
+/* LE CLAVIER APPARTIENT AU JEU, TOUJOURS.
+ *
+ * Un clic dans la moitie gauche — devoiler une traduction, ouvrir la fiche d'un mot — fait
+ * perdre le focus au cadre du jeu. `z` continue alors de faire avancer le surlignage (notre
+ * ecouteur est pose sur la fenetre) mais n'arrive plus au coeur : le dialogue, lui, ne
+ * bouge plus. Les deux se desynchronisent, et c'est le pire des deux mondes (Antoine,
+ * 27 novembre 2026).
+ *
+ * On rend donc la main au jeu apres chaque clic ici. `preventScroll` parce que rendre le
+ * focus a un canevas fait sauter la page sur un telephone. */
+function rendsLeClavierAuJeu() {
+  try {
+    const e = window.EJS_emulator;
+    const el = (e && e.elements && e.elements.parent)
+      || document.querySelector('#ejs .ejs_parent')
+      || document.querySelector('#jeu canvas')
+      || $('#ejs');
+    if (el && el.focus) el.focus({ preventScroll: true });
+  } catch {}
+}
+
+/* Apres le clic, pas pendant : le gestionnaire de la carte doit finir son travail. */
+$('#app').addEventListener('click', () => setTimeout(rendsLeClavierAuJeu, 0));
+
 function poseEnCours() {
   const pts = [...document.querySelectorAll('#phrase .pt')];
   if (!pts.length) return;
@@ -1293,6 +1317,7 @@ function demarre() {
   dis('');
   reveilleAudio();
   veilleDepart();
+  setTimeout(rendsLeClavierAuJeu, 400);
   /* L'EMPLACEMENT CHOISI, ET LUI SEUL. On ne restaure plus la sauvegarde du jeu au
    * demarrage : c'est l'ecran de choix qui decide, et un emplacement vide veut dire une
    * partie neuve — restaurer quoi que ce soit par-dessus serait exactement le contraire

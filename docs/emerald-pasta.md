@@ -796,6 +796,13 @@ l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
 - **le francais ne vient qu'au clic** : sur une partie pour elle seule, sur FRANÇAIS pour
   tout. Un clic sur un MOT ouvre sa fiche, comme avant — les deux ne se marchent pas
   dessus ;
+- **le clavier appartient au JEU, toujours.** Un clic dans la moitie gauche — devoiler une
+  traduction, ouvrir la fiche d'un mot — fait perdre le focus au cadre : `z` continuait
+  alors de faire avancer le surlignage (notre ecouteur est pose sur la fenetre) mais
+  n'arrivait plus au coeur, donc le dialogue ne bougeait plus. Les deux se
+  desynchronisaient, et c'est le pire des deux mondes. On rend la main au jeu apres chaque
+  clic (`rendsLeClavierAuJeu`, avec `preventScroll` — rendre le focus a un canevas fait
+  sauter la page sur un telephone) ;
 - **la voix suit le surlignage** : des que la ligne en cours change, elle est lue en
   italien. C'est tout l'interet du dispositif — l'oreille apprend la ou l'oeil se contente
   de reconnaitre. On retient ce qu'on vient de lire (`LUE`) : le compte des appuis bouge
