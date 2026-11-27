@@ -813,6 +813,14 @@ ok('le bouton enfonce gagne sur la largeur',
     /texte !== LUE/.test(pageHtml) && /LUE = texte; parle\(texte\)/.test(pageHtml)
       && /if \(neuf\) LUE = '';/.test(pageHtml));
 
+  /* ET LES BOUTONS A ET B DE LA MANETTE COMPTENT COMME `z` : ce sont eux qui passent au
+   * dialogue suivant, manette en main. Le compte doit suivre le geste qui fait avancer le
+   * texte, d'ou qu'il vienne — sinon la ligne surlignee et celle de l'ecran se separent
+   * des qu'on lache le clavier. */
+  ok('…et A ou B a la manette font avancer comme z',
+    /bouton === 8 \|\| bouton === 0/.test(pageHtml) ? 'oui' : 'non',
+    /if \(on && \(bouton === 8 \|\| bouton === 0\)\) \{ BOITE\+\+; poseEnCours\(\); \}/.test(pageHtml));
+
   ok('le rang de la boite se deduit des appuis, et ne sert qu a SURLIGNER',
     /poseEnCours/.test(pageHtml) ? 'oui' : 'non',
     /const TOUCHES_A = \['z', 'Z'\]/.test(pageHtml)

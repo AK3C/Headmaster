@@ -1454,6 +1454,12 @@ function manetteJoue() {
     if (PAD_ETAT[bouton] === on) return;          // on n'envoie que les CHANGEMENTS
     PAD_ETAT[bouton] = on;
     try { g.simulateInput(0, bouton, on ? 1 : 0); } catch {}
+    /* A ET B FONT AVANCER LE SURLIGNAGE, comme `z` au clavier (demande d'Antoine,
+     * 27 novembre 2026) : ce sont eux qui passent au dialogue suivant, manette en main.
+     * Le compte doit suivre le geste qui fait avancer le texte, d'ou qu'il vienne —
+     * sinon la ligne surlignee et celle de l'ecran se separent des qu'on lache le
+     * clavier. */
+    if (on && (bouton === 8 || bouton === 0)) { BOITE++; poseEnCours(); }
   };
   const veut = {};
   for (const i of Object.keys(PAD_VERS_GBA)) {

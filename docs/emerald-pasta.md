@@ -861,7 +861,10 @@ l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
   aussi quand on marche ou qu'on ouvre un menu, et sans cette garde la meme ligne serait
   relue a chaque pas ;
 - **la partie ou l'on en est est SURLIGNEE, pas isolee.** Son rang se deduit des appuis
-  sur **`z`, et `z` seulement** — la touche qui passe au dialogue suivant. Il y en avait
+  sur **`z` au clavier, et sur `A` ou `B` a la manette** — les gestes qui passent au
+  dialogue suivant, et eux seuls. Le compte doit suivre le geste qui fait avancer le
+  texte **d'ou qu'il vienne**, sinon la ligne surlignee et celle de l'ecran se separent
+  des qu'on lache le clavier. Au clavier c'est `z`, et `z` seulement — la touche qui passe au dialogue suivant. Il y en avait
   six (A et B du GBA, entree, espace…) et c'etait trop : n'importe quel bouton faisait
   sauter le surlignage, y compris ceux qui ouvrent le sac ou annulent un menu. Le tap dans
   la moitie du jeu ne compte plus non plus, pour la meme raison — quand la cartouche se
