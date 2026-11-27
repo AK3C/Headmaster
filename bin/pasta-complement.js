@@ -77,10 +77,15 @@ function nettoieDebut(t) {
    * capitales — « ÁZIO: Immagino… », « ìËÌÇÂVERA: … ». L'italien n'ecrit pas un accent
    * juste avant une lettre sans espace, c'est donc du bytecode. */
   t = t.replace(/^[^\x00-\x7F]{1,8}(?=[A-Za-z\n])/, '').replace(/^[\s\n]+/, '');
-  const m = t.match(/[A-Za-z][a-z]{2,}/);
-  if (!m || !m.index || m.index > 12) return t;
+  /* Sinon : on cherche le premier vrai mot et on jette ce qui precede, **a condition que
+   * ce debut porte au moins deux lettres hors ASCII**. C'est ce qui distingue une queue de
+   * bytecode (« ìËÌÇâûì ÂMAMMA: … », huit caracteres accentues) d'une phrase qui commence
+   * legitimement par un accent (« È un'azienda… », un seul). Compter les accents vaut
+   * mieux que refuser les espaces : la queue du script en contient parfois. */
+  const m = t.match(/[A-Z][A-Za-z]{2,}|[A-Za-z][a-z]{2,}/);
+  if (!m || !m.index || m.index > 14) return t;
   const tete = t.slice(0, m.index);
-  if (/\s/.test(tete) || !/[^\x00-\x7F]/.test(tete)) return t;
+  if ((tete.match(/[^\x00-\x7F]/g) || []).length < 2) return t;
   return t.slice(m.index);
 }
 
