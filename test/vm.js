@@ -381,10 +381,19 @@ function serveurDev() {
       pont.includes('keydown') && pont.includes('keyup') && pont.includes('mousedown')
         && pont.includes('movementX') && pont.includes('getGamepads'));
     ok('... il feint la capture de souris, sans deviner le canvas',
-      /requestPointerLock/.test(pont) && /pointerLockElement/.test(pont)
-        ? 'element donne par le jeu, vrai verrou prioritaire' : 'absent',
-      pont.includes('pointerLockElement') && pont.includes('requestPointerLock')
-        && pont.includes('pointerlockchange') && pont.includes('isTrusted'));
+      /contextmenu/.test(pont) && /pointerLockElement/.test(pont)
+        ? 'sonde contextmenu, vrai verrou prioritaire' : 'absent',
+      pont.includes('pointerLockElement') && pont.includes('pointerlockchange')
+        && pont.includes('contextmenu') && pont.includes('isTrusted'));
+    /* LE PIEGE PAYE LE 27 NOVEMBRE AU SOIR : la premiere version cherchait l element
+     * en envoyant un APPUI FANTOME de bouton 0, pour que le jeu appelle
+     * `requestPointerLock`. Sur un ecran tactile il met `lockFirst` a faux, ne l appelle
+     * jamais — et le meme appui part alors DIRECTEMENT au tir. Le jeu tirait en boucle
+     * toutes les deux secondes. Le pont ne doit plus jamais fabriquer un appui pour
+     * poser une question : la sonde `contextmenu` ne declenche rien. */
+    ok('... et il ne fabrique AUCUN appui pour trouver cet element',
+      /setTimeout\(function\(\)\{M\(0/.test(pont) ? 'appui fantome present' : 'aucun',
+      !/M\(0,true\);setTimeout/.test(pont));
     ok('... il porte la carte lue dans le bundle, et select+start pour sortir',
       /KeyW/.test(pont) && /Space/.test(pont) ? 'ZQSD + actions + quitterJeu' : 'carte absente',
       ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyF', 'quitterJeu']

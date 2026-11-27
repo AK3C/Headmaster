@@ -1015,12 +1015,28 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     `document.pointerLockElement === this.element` ; on redefinit donc ce getter et on
     emet `pointerlockchange`. Trois precautions qui font tout :
 
-      - **on ne devine aucun canvas** (il y en a deux) : c'est le jeu qui nous donne son
-        element, par un patch de `Element.prototype.requestPointerLock`. Pour qu'il le
-        donne, un **appui fantome** de bouton 0 est emis tant qu'on ne l'a pas — il ne
-        tire pas, le jeu mettant le coup en attente 500 ms et le verrou feint, pose
-        avant, l'annulant. Repete toutes les 2 s : au premier essai le jeu est encore
-        dans son menu et rien n'est branche ;
+      - **on ne devine aucun canvas** — il y en a six une fois le jeu charge. L'element
+        se trouve par une **sonde** : `_onContextMenu` du jeu ne fait qu'une chose,
+        `preventDefault()` si `pointerLocked`, donc un `contextmenu` fabrique de cible
+        `window` est un **oracle** qui repond oui exactement quand le jeu se croit
+        capture. On essaie chaque canvas, du plus grand au plus petit, jusqu'a ce que
+        l'oracle reponde — et si l'oracle repond oui des le depart (quelqu'un d'autre
+        annule les `contextmenu`), il ne vaut rien et on prend le plus grand canvas.
+        Un evenement non fiable ne declenche aucune action par defaut : rien ne s'ouvre
+        a l'ecran, rien ne tire. Repete toutes les 1,5 s, le jeu etant encore dans son
+        menu au premier essai ;
+
+        **ET SURTOUT PAS UN APPUI FANTOME** — c'etait la premiere version, et elle a
+        coute un deuxieme aller-retour. L'idee etait de faire appeler
+        `requestPointerLock` au jeu en lui envoyant un `mousedown` bouton 0. Mais
+        `lockFirst = !nm` ou `nm` vaut **« ecran tactile + pointeur grossier »** : sur
+        le telephone et la tablette d'Antoine, `lockFirst` est FAUX, le jeu n'appelle
+        jamais `requestPointerLock`... et ce meme `mousedown` tombe directement dans
+        la branche qui tire. Resultat vecu : **un coup de canon toutes les deux
+        secondes**, indefiniment, puisque l'element n'arrivait jamais. Regle a garder :
+        **on ne fabrique jamais un appui pour poser une question.** Le patch de
+        `requestPointerLock` est conserve — sur un vrai ordinateur il donne l'element du
+        premier coup — mais il n'est plus le moyen principal ;
       - **un VRAI verrou passe toujours avant le notre**, et un clic de souris nous
         retire 3 s — sans quoi le clic ne serait plus qu'un tir et la capture reelle
         n'arriverait jamais ;
@@ -1035,8 +1051,10 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
 
   Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
   `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,
-  `select+start` → `quitterJeu` ; element rendu par le jeu → `pointerLockElement` le
-  renvoie et `pointerlockchange` part. Quatre controles dans `test/vm.js`.
+  `select+start` → `quitterJeu`. Et apres la correction du soir : **0 tir fantome** en
+  4 s, l'oracle trouve le canvas 900x700 parmi les six, le jeu repond « je me crois
+  capture », et le stick droit seul rend `mm:16,-9` sans qu'on touche a la gachette.
+  Cinq controles dans `test/vm.js`.
 
   **IL EST AUX DEUX ENDROITS, ET C'EST LA MEME PAGE.** Cartouche de l'arcade (`#sop`,
   `carteSeaOfPirates`, a cote de PolyTrack : les deux jeux relayes se suivent, le jour ou
