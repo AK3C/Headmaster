@@ -444,6 +444,22 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       // L'invariant est qu'AUCUN script ne soit charge depuis chez eux (le commentaire,
       // lui, a parfaitement le droit de nommer `iframe_api` pour dire qu'on l'evite).
       && !/<script[^>]+src="https:\/\/www\.youtube\.com/.test(tubeHtml));
+  /* « VIDEO UNAVAILABLE, MAIS VERT » — LE REFUS QUI N'EST PAS UNE ERREUR (27 novembre
+   * 2026, troisieme aller-retour). Le lecteur se charge, rend le TITRE de la video, et
+   * c'est a la LECTURE que YouTube la refuse : aucune `onError`, et un ecran qui ne dit
+   * pas pourquoi. Reproduit sur le VPS, ou l'ecran l'ecrit en clair — « connectez-vous
+   * pour confirmer que vous n'etes pas un robot » : c'est l'IP qui est jugee non
+   * fiable, pas la video. Sa signature est dans les etats du lecteur, `-1 → 3 → -1`
+   * (il met en memoire tampon puis renonce), la ou un lecteur sain fait `-1 → 3 → 1`.
+   * On ne guette donc pas un message qui ne viendra jamais : on guette le RENONCEMENT.
+   * Et la sortie doit etre visible au doigt — une ligne rouge sans issue laisse devant
+   * le meme ecran noir. */
+  ok('... et il reconnait le refus de lecture, qui n arrive avec aucune erreur',
+    /playerState === 'number'/.test(tubeHtml) ? 'lit les etats' : 'ne les lit pas',
+    /st === 3\) BUF = true/.test(tubeHtml)
+      && /\(st === -1 \|\| st === 5\) && BUF && !JOUE/.test(tubeHtml)
+      && /IP jugée non fiable/.test(tubeHtml)
+      && /body\.ko #bVrai\{/.test(tubeHtml));
   ok('... PokeSurvivor puis PolyTrack ferment les jeux',
     [(el('rliste').children[7] || {}).id, (el('rliste').children[8] || {}).id].join(' + '),
     (el('rliste').children[7] || {}).id === 'romPsv'

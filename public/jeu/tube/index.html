@@ -102,6 +102,11 @@
   body.ko #bNom, body.vu #bNom, body.attend #bNom{display:none}
   body.ko #bEtat{color:var(--rouge)}
   body.vu #bEtat{color:#3fb950}
+  /* QUAND LE LECTEUR RENONCE, LA SORTIE DOIT ETRE VISIBLE AU DOIGT : le lien devient un
+     bouton. Une ligne rouge qui explique sans offrir d'issue laisse devant le meme
+     ecran noir. */
+  body.ko #bVrai{padding:5px 10px;border-radius:8px;background:var(--rouge);color:#fff;
+    font-weight:600}
 </style>
 </head>
 <body>
@@ -266,6 +271,8 @@ const ERREURS = {
 let ATTENTE = null;
 let VU = false;        // le lecteur s'est-il presente ?
 let CHARGE = false;    // ... et a-t-il vraiment charge la video ?
+let BUF = false;       // ... a-t-il essaye de la lire (mise en memoire tampon) ?
+let JOUE = false;      // ... et y est-il arrive une fois ?
 
 /* LA BARRE PARLE DANS LES DEUX SENS (27 novembre 2026). Elle ne disait rien quand tout
  * allait bien — « il n'y a pas d'erreur rouge » ne distingue donc pas un lecteur qui
@@ -281,7 +288,7 @@ function dis(texte, etat) {
 
 function ecoute() {
   clearTimeout(ATTENTE);
-  VU = false; CHARGE = false;
+  VU = false; CHARGE = false; BUF = false; JOUE = false;
   dis('lecteur…', 'attend');
   const cadre = $('#tubeCadre');
   // Le lecteur ne parle qu'a qui s'est annonce, et il n'ecoute qu'une fois charge.
@@ -324,6 +331,30 @@ window.addEventListener('message', (e) => {
     if (!document.body.classList.contains('ko')) dis('✓ ' + t, 'vu');
   } else if (!CHARGE && !document.body.classList.contains('ko')) {
     dis('lecteur présent, vidéo en attente…', 'attend');
+  }
+  /* ──────────────────────────────────────────────────────────────────────────
+   * « VIDEO UNAVAILABLE, MAIS VERT » — LE REFUS QUI N'EST PAS UNE ERREUR.
+   *
+   * Le lecteur se charge, rend le TITRE de la video (donc le vert), et c'est au moment
+   * de la LECTURE que YouTube la refuse — sans la moindre `onError`, et avec un ecran
+   * qui ne dit pas pourquoi. Reproduit ici, sur le VPS : l'ecran affiche en clair
+   * « connectez-vous pour confirmer que vous n'etes pas un robot ». C'est l'IP qui est
+   * jugee non fiable, pas la video.
+   *
+   * SA SIGNATURE SE LIT DANS LES ETATS DU LECTEUR : `-1 → 3 → -1` (releve au banc) —
+   * il met en memoire tampon, puis renonce. Un lecteur sain fait `-1 → 3 → 1`. On
+   * n'attend donc pas un message qui ne viendra pas : on regarde s'il RENONCE.
+   *
+   * Et ce n'est pas reparable d'ici : relayer le flux par le VPS ne servirait a rien,
+   * son IP est refusee pour la meme raison. La seule sortie est d'ouvrir la video chez
+   * YouTube, dans une app ou un onglet qui a une session. */
+  const st = d.info && typeof d.info.playerState === 'number' ? d.info.playerState : null;
+  if (st === 1) JOUE = true;
+  if (st === 3) BUF = true;
+  if ((st === -1 || st === 5) && BUF && !JOUE) {
+    clearTimeout(ATTENTE);
+    dis('YouTube refuse la lecture sur ce réseau (IP jugée non fiable : relais privé '
+      + 'iCloud, VPN, exit node) — ouvre-la sur YouTube', 'ko');
   }
   if (d.event === 'onError') {
     clearTimeout(ATTENTE);

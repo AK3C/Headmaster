@@ -866,6 +866,29 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   pas repondu » (il ne s'est pas charge : bloqueur, DNS, reseau) et « repond mais ne
   charge pas la video » (YouTube la refuse sur cet appareil-la).
 
+  **ET VOICI CE QUE C'ETAIT : « VIDEO UNAVAILABLE, MAIS VERT ».** Le lecteur se charge,
+  rend le TITRE de la video — donc il la connait —, et c'est a la **LECTURE** que
+  YouTube la refuse : **aucune `onError`**, et un ecran qui ne dit pas pourquoi.
+  Reproduit sur le VPS en envoyant `playVideo` au lecteur (ce qu'aucune capture
+  precedente ne faisait : elles photographiaient la vignette et le bouton, pas une
+  lecture) — et la, l'ecran l'ecrit en clair : **« connectez-vous pour confirmer que
+  vous n'etes pas un robot »**. C'est l'**IP** qui est jugee non fiable, pas la video.
+  Chez Antoine, meme cause probable : relais prive iCloud, VPN, ou **exit node
+  Tailscale** — tout ce qui fait sortir le trafic par une adresse que YouTube n'aime
+  pas. La cartouche, elle, n'y est pour rien.
+
+  **SA SIGNATURE SE LIT DANS LES ETATS DU LECTEUR** : `-1 → 3 → -1` (releve au banc) —
+  il met en memoire tampon, puis renonce ; un lecteur sain fait `-1 → 3 → 1`. On ne
+  guette donc pas un message qui ne viendra jamais, **on guette le renoncement**, et la
+  barre le dit avec sa cause. Le lien « ouvrir sur YouTube » devient alors un **bouton
+  rouge** : une ligne qui explique sans offrir d'issue laisse devant le meme ecran noir.
+
+  **CE N'EST PAS REPARABLE D'ICI**, et il faut le savoir avant d'essayer : relayer le
+  flux par le VPS ne servirait a rien — son IP est refusee pour exactement la meme
+  raison (`/youtubei/v1/player` y rend `LOGIN_REQUIRED`). La seule sortie est d'ouvrir
+  la video chez YouTube, dans une app ou un onglet qui a une session. Controle **15** de
+  `test/arcade.js`.
+
   **On ne charge PAS `iframe_api`** pour cela : ce serait un script de plus a prendre
   chez eux, donc une cinquieme chose susceptible d'etre bloquee, et son silence
   ressemblerait exactement a celui qu'on cherche a expliquer. Le canal `postMessage`
