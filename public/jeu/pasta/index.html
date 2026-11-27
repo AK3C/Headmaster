@@ -492,11 +492,30 @@ async function sonde() {
  * 29 800 mots pour rien. */
 async function cherche(h, adrs) {
   $('#source').textContent = 'je cherche où le jeu écrit…';
-  const ens = E.balayeT(h, adrs, 0);
-  const denses = E.tranchesDenses(ens, 200);
-  const dehors = E.horsDenses(ens, denses);
-  note('balayage', { candidats: ens.n, horsROM: dehors.n, tranchesJetees: denses.size });
-  SUIVI = E.suivreInit(dehors.n ? dehors : ens);
+  /* 1. OU CA BOUGE. Deux echantillons espaces de 300 ms, un mot tous les 4 ko. La sonde
+   *    du 27 novembre 2026 a montre que sur 128 Mo, tout tient dans une tranche ou deux
+   *    — le reste est la copie de la ROM et des dizaines de Mo jamais alloues. */
+  const PAS = 4096;
+  const avant = E.echantillonne(h, PAS);
+  await dors(300);
+  const h2 = heap() || h;
+  const vives = E.tranchesVives(avant, h2, PAS);
+  /* 2. ON NE BALAYE QUE LA, et on garde tout ce qui ressemble a un pointeur vers la
+   *    cartouche — sans exiger qu'il vise DEJA une phrase connue : au moment ou l'on
+   *    regarde, le champ peut pointer une chaine que le corpus ignore. */
+  const ens = E.balayeVives(h2, vives, 0);
+  note('balayage', {
+    tranchesVives: [...vives].sort((a, b) => a - b).slice(0, 12), candidats: ens.n,
+  });
+  if (!ens.n) {
+    /* Rien de vivant : on retombe sur l'ancien chemin plutot que de ne rien avoir. */
+    const tout = E.balayeT(h2, adrs, 0);
+    const dehors = E.horsDenses(tout, E.tranchesDenses(tout, 200));
+    note('repli sur tout le heap', { candidats: tout.n, horsROM: dehors.n });
+    SUIVI = E.suivreInit(dehors.n ? dehors : tout);
+  } else {
+    SUIVI = E.suivreInit(ens);
+  }
   guette();
 }
 

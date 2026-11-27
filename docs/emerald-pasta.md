@@ -450,6 +450,34 @@ quand la boite change. D'ou :
   cartouche le DIT (« passe au dialogue suivant et retape ») au lieu de tirer au sort —
   c'est exactement ce tirage au sort qui affichait une phrase fausse.
 
+**ET ON FOUILLAIT UN CIMETIERE** (27 novembre 2026, la sonde). Apres tout le reste, le
+symptome etait devenu « 937 candidats suivis, **zero** changement en seize secondes de
+jeu ». Une console qui tourne ecrit sans arret : si rien ne bouge, on ne regarde pas au bon
+endroit. La sonde (`sonde()` dans la page) prend **un mot tous les 4 ko sur les 128 Mo**,
+deux fois a 400 ms d'intervalle, et dit ou ca change. Verdict :
+
+```
+32 768 echantillons, 22 changes — tranches : 38 Mo:15, 5 Mo:3, 7 Mo:3, 6 Mo:1
+```
+
+**Tout tient dans une tranche, vers 38 Mo.** Le reste des 128 Mo est mort : la copie de la
+ROM, les tables, et des dizaines de Mo jamais alloues. Or les 937 candidats vivaient tous
+**vers 0,4 Mo**. D'ou l'ordre des operations, desormais :
+
+1. **trouver ou ca bouge** (`echantillonne` + `tranchesVives`, deux lectures espacees de
+   300 ms) — les tranches voisines sont prises aussi, la RAM emulee ne tombant pas sur des
+   bornes rondes ;
+2. **ne balayer que la** (`balayeVives`), en gardant **tout ce qui ressemble a un pointeur
+   de cartouche** (`0x08…`) — et non plus seulement ce qui vise deja une phrase connue :
+   au moment ou l'on regarde, le champ peut pointer une chaine que le corpus ignore (un
+   nom tape par le joueur, un menu systeme). Ce qui le trahira, c'est qu'il visera une
+   phrase connue **plus tard** ;
+3. **suivre dans le temps** comme avant.
+
+Deux choses utiles trouvees en passant : `Module` n'expose **que** `HEAPU8` (pas de
+`wasmMemory`), et son tampon est un `ArrayBuffer` ordinaire — donc pas de worker a aller
+chercher, la memoire qu'on lit est bien la bonne, c'est l'endroit qui etait faux.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

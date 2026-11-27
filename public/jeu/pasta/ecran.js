@@ -289,6 +289,71 @@
     return ordre;
   }
 
+  /* =======================================================================
+   *  TROUVER LA MEMOIRE VIVE AVANT DE LA FOUILLER
+   *
+   * LA SONDE DU 27 NOVEMBRE 2026 a renverse la recherche. Sur 32 768 echantillons pris
+   * tous les 4 ko dans les 128 Mo du coeur, **22 changeaient** en 400 ms — et ils
+   * tenaient presque tous dans **une seule tranche, vers 38 Mo**. Tout le reste est mort :
+   * la copie de la ROM, les tables, et des dizaines de Mo jamais alloues. Or nos 937
+   * candidats vivaient tous vers 0,4 Mo. On fouillait un cimetiere.
+   *
+   * D'ou l'ordre des operations, desormais : on trouve d'abord OU ca bouge, et on ne
+   * balaye QUE la. Ca coute deux lectures espacees de 300 ms, et ca remplace un balayage
+   * de 128 Mo par un balayage de quelques Mo.
+   * ======================================================================= */
+  function echantillonne(heap, pas) {
+    const n = (heap.length / pas) | 0;
+    const v = new Uint32Array(n);
+    for (let i = 0; i < n; i++) v[i] = litMot(heap, i * pas);
+    return v;
+  }
+
+  /* Les tranches de 1 Mo ou quelque chose a change entre les deux echantillons, plus
+   * leurs voisines : la RAM emulee ne tient pas forcement dans une tranche ronde, et
+   * rater le bord serait rater le champ qu'on cherche. */
+  function tranchesVives(avant, heap, pas) {
+    const vives = new Set();
+    const n = Math.min(avant.length, (heap.length / pas) | 0);
+    for (let i = 0; i < n; i++) {
+      if (litMot(heap, i * pas) === avant[i]) continue;
+      const t = ((i * pas) / TRANCHE) | 0;
+      vives.add(t);
+      if (t > 0) vives.add(t - 1);
+      vives.add(t + 1);
+    }
+    return vives;
+  }
+
+  /* Le balayage, limite aux tranches vives — et SANS exiger que la valeur tombe deja dans
+   * une phrase connue. C'est la deuxieme lecon de la sonde : au moment ou l'on regarde, le
+   * champ peut tres bien pointer sur une chaine que notre corpus ne connait pas (un nom du
+   * joueur, un menu systeme). Ce qui le trahira, c'est qu'il VISERA une phrase connue plus
+   * tard. On garde donc tout ce qui ressemble a un pointeur de ROM. */
+  function balayeVives(heap, vives, max) {
+    const plafond = max || 2000000;
+    let offs = new Uint32Array(1 << 12);
+    let vals = new Uint32Array(1 << 12);
+    let n = 0;
+    for (const t of [...vives].sort((a, b) => a - b)) {
+      const debut = t * TRANCHE;
+      const fin = Math.min(heap.length - 4, debut + TRANCHE - 4);
+      if (debut >= heap.length) continue;
+      for (let i = debut; i <= fin; i += 4) {
+        const v = litMot(heap, i);
+        const haut = v >>> 24;
+        if (haut !== 0x08 && haut !== 0x09) continue;   // un pointeur vers la cartouche
+        if (n === offs.length) {
+          if (n >= plafond) return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
+          const o2 = new Uint32Array(offs.length * 2); o2.set(offs); offs = o2;
+          const v2 = new Uint32Array(vals.length * 2); v2.set(vals); vals = v2;
+        }
+        offs[n] = i; vals[n] = v; n++;
+      }
+    }
+    return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
+  }
+
   /* Le meilleur candidat : celui qui a le plus bouge. `null` tant que rien n'a bouge —
    * et c'est une reponse, pas un echec : il faut une deuxieme boite de dialogue pour
    * trancher, et seul Antoine peut la faire apparaitre. */
@@ -321,6 +386,7 @@
     SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, classement, meilleur, litMot, decoupe,
+    echantillonne, tranchesVives, balayeVives,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

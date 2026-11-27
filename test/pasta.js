@@ -180,6 +180,34 @@ ok('le bouton enfonce gagne sur la largeur',
       'chg=' + su.chg[2], su.chg[2] === 0);
   }
 
+  /* TROUVER LA MEMOIRE VIVE AVANT DE LA FOUILLER. La sonde du 27 novembre 2026 : sur
+   * 32 768 echantillons pris dans les 128 Mo du coeur, 22 changeaient en 400 ms, et
+   * presque tous dans UNE tranche vers 38 Mo. Les 937 candidats suivis, eux, vivaient
+   * vers 0,4 Mo. On fouillait un cimetiere. */
+  {
+    const h3 = new Uint8Array(3 * EC.TRANCHE);
+    const p3 = (o, v) => {
+      h3[o] = v & 255; h3[o + 1] = (v >> 8) & 255; h3[o + 2] = (v >> 16) & 255; h3[o + 3] = (v >>> 24) & 255;
+    };
+    p3(4096 * 3, 0x08231925);              // un mot fige, dans la tranche 0
+    p3(2 * EC.TRANCHE + 4096 * 5, 0x1111); // un mot qui va changer, dans la tranche 2
+    const ech = EC.echantillonne(h3, 4096);
+    p3(2 * EC.TRANCHE + 4096 * 5, 0x2222);
+    const vives = EC.tranchesVives(ech, h3, 4096);
+    ok('la tranche ou quelque chose bouge est trouvee, avec ses voisines',
+      [...vives].sort((a, b) => a - b).join(','),
+      vives.has(2) && vives.has(1) && !vives.has(0));
+
+    /* ET LE BALAYAGE N'EXIGE PLUS QUE LA VALEUR VISE DEJA UNE PHRASE CONNUE : au moment ou
+     * l'on regarde, le champ peut pointer une chaine que le corpus ignore. Ce qui le
+     * trahira, c'est qu'il visera une phrase connue plus tard. */
+    p3(2 * EC.TRANCHE + 64, 0x08999999);   // un pointeur de ROM hors corpus
+    const ens3 = EC.balayeVives(h3, vives, 0);
+    ok('…et il garde tout ce qui ressemble a un pointeur de cartouche',
+      ens3.n + ' candidat(s)',
+      ens3.n >= 1 && [...ens3.vals].includes(0x08999999));
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
@@ -285,10 +313,10 @@ ok('le bouton enfonce gagne sur la largeur',
    * pose sur la fin de la phrase — stable, mais DANS la phrase, donc resolvable. Exiger
    * qu'il bouge revenait a exiger de taper dans les deux secondes ou les lettres
    * tombent. */
-  ok('la cartouche ecarte la ROM avant de suivre qui que ce soit',
-    /tranchesDenses/.test(pageHtml) ? 'oui' : 'non',
-    /E\.tranchesDenses\(ens, 200\)/.test(pageHtml) && /E\.horsDenses\(ens, denses\)/.test(pageHtml)
-      && /E\.suivreInit\(dehors\.n \? dehors : ens\)/.test(pageHtml));
+  ok('la cartouche cherche d abord OU ca bouge, et ne balaye que la',
+    /tranchesVives/.test(pageHtml) ? 'oui' : 'non',
+    /E\.echantillonne\(h, PAS\)/.test(pageHtml) && /E\.tranchesVives\(avant, h2, PAS\)/.test(pageHtml)
+      && /E\.balayeVives\(h2, vives, 0\)/.test(pageHtml));
 
   /* ET SURTOUT : LE CHOIX SE REFAIT A CHAQUE PRESSION. Un offset retenu une fois et jamais
    * remis en question, c'est la meme phrase affichee pendant tous les dialogues. */
