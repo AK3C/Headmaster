@@ -978,16 +978,42 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   - **le voulu d'abord, la difference ensuite.** La croix ET le stick gauche menent aux
     memes touches ; les poser l'un apres l'autre ferait relacher ce que l'autre tient.
     Un tour construit `v = {}`, le suivant seul emet ;
-  - **le stick droit ne regarde qu'une fois la souris capturee.** Le jeu n'accumule son
-    `_look` que si `pointerLocked || _dragLook` : un `mousemove` fabrique avant le
-    premier clic est jete **par le jeu**, pas par nous. Un clic dans le cadre suffit, et
-    il a lieu de toute facon — c'est comme ca qu'on entre en partie. La barre, les faces
-    et les gachettes marchent sans cela. (Et Chrome ne rend les manettes qu'apres un
-    appui, cadre focalise : regle de l'API, pas du jeu.)
+  - **LE STICK DROIT A DEMANDE UN VERROU FEINT** (corrige le 27 novembre 2026 au soir).
+    Premiere version : la camera ne tournait **que si l'on tirait en meme temps**, et ce
+    symptome-la dit tout. Le jeu n'accumule son `_look` que si
+    `pointerLocked || _dragLook` ; or un `mousedown` bouton 0 hors capture met justement
+    `_dragLook = true`. La gachette ouvrait donc la camera par effet de bord, et rien
+    d'autre ne l'ouvrait : a la manette seule on ne clique jamais, donc la souris n'est
+    jamais capturee. **Compter sur le clic du joueur etait l'erreur** — et le reparer en
+    demandant `requestPointerLock` nous-memes est impossible, Chrome exige un geste
+    utilisateur qu'un appui de manette ne donne pas.
+
+    Ce qui marche : **feindre la capture**. `pointerLocked` est recalcule par le jeu dans
+    `document.pointerLockElement === this.element` ; on redefinit donc ce getter et on
+    emet `pointerlockchange`. Trois precautions qui font tout :
+
+      - **on ne devine aucun canvas** (il y en a deux) : c'est le jeu qui nous donne son
+        element, par un patch de `Element.prototype.requestPointerLock`. Pour qu'il le
+        donne, un **appui fantome** de bouton 0 est emis tant qu'on ne l'a pas — il ne
+        tire pas, le jeu mettant le coup en attente 500 ms et le verrou feint, pose
+        avant, l'annulant. Repete toutes les 2 s : au premier essai le jeu est encore
+        dans son menu et rien n'est branche ;
+      - **un VRAI verrou passe toujours avant le notre**, et un clic de souris nous
+        retire 3 s — sans quoi le clic ne serait plus qu'un tir et la capture reelle
+        n'arriverait jamais ;
+      - **la vraie souris est filtree pendant qu'on feint.** Le jeu se croit capture :
+        promener le curseur vers la croix de fermeture ferait tourner le bateau. Le pont
+        enveloppe donc le `mousemove` que le jeu inscrit — c'est possible parce qu'il
+        est pose en tete de `<head>`, avant le module — et `removeEventListener` suit
+        par une table, sinon le jeu ne pourrait plus se defaire de son propre ecouteur.
+
+    (Et Chrome ne rend les manettes qu'apres un appui, cadre focalise : regle de l'API,
+    pas du jeu.)
 
   Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
   `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,
-  `select+start` → `quitterJeu`. Trois controles dans `test/vm.js`.
+  `select+start` → `quitterJeu` ; element rendu par le jeu → `pointerLockElement` le
+  renvoie et `pointerlockchange` part. Quatre controles dans `test/vm.js`.
 
   **IL EST AUX DEUX ENDROITS, ET C'EST LA MEME PAGE.** Cartouche de l'arcade (`#sop`,
   `carteSeaOfPirates`, a cote de PolyTrack : les deux jeux relayes se suivent, le jour ou

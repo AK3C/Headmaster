@@ -380,6 +380,11 @@ function serveurDev() {
       ['keydown', 'mousedown', 'movementX'].filter((x) => pont.includes(x)).join(' + '),
       pont.includes('keydown') && pont.includes('keyup') && pont.includes('mousedown')
         && pont.includes('movementX') && pont.includes('getGamepads'));
+    ok('... il feint la capture de souris, sans deviner le canvas',
+      /requestPointerLock/.test(pont) && /pointerLockElement/.test(pont)
+        ? 'element donne par le jeu, vrai verrou prioritaire' : 'absent',
+      pont.includes('pointerLockElement') && pont.includes('requestPointerLock')
+        && pont.includes('pointerlockchange') && pont.includes('isTrusted'));
     ok('... il porte la carte lue dans le bundle, et select+start pour sortir',
       /KeyW/.test(pont) && /Space/.test(pont) ? 'ZQSD + actions + quitterJeu' : 'carte absente',
       ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyF', 'quitterJeu']
