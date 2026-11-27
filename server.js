@@ -8390,6 +8390,67 @@ const SOP_MANETTE = '(function(){'
    * jeu demande sa capture pour de bon. Sans cela un clic ne serait plus qu'un tir. */
   + 'window.addEventListener("mousedown",function(e){if(e.isTrusted){'
   + 'SOURIS=Date.now();verrou(false);}},true);'
+  /* ---- LA MANETTE DANS LES MENUS -------------------------------------------
+   * Les menus de ce jeu sont du HTML, pas du canvas : titre, equipage, pause,
+   * reglages — ce sont des `<button>`. Le pont les parcourt donc au FOCUS, a la
+   * facon d'une console : croix ou stick gauche pour viser, A pour valider, B pour
+   * echap. Tant qu'un menu est a l'ecran la barre du bateau est relachee et la
+   * manette ne lui parle plus — sinon on appareillerait en choisissant un reglage.
+   *
+   * CE QUI FAIT UN MENU : un bouton VISIBLE hors du HUD. « Visible » est plus dur
+   * qu'il n'y parait ici — ce jeu laisse ses couches en place et les fait seulement
+   * disparaitre (`cp-fade cp-out`), donc `offsetParent` et `elementFromPoint` disent
+   * tous les deux OUI sur un ecran de titre efface : une opacite nulle reste
+   * cliquable. D'ou `opq`, qui remonte les parents et multiplie les opacites. */
+  + 'var MENU=[],VISE=null,SCAN=0,DIRK="",DIRT=0,REP=0,MB={};'
+  + 'try{var CSS=document.createElement("style");CSS.textContent='
+  + '".pd-vise{outline:3px solid #f0c674!important;outline-offset:2px!important;'
+  + 'box-shadow:0 0 0 7px rgba(240,198,116,.22)!important;}";'
+  + 'document.head.appendChild(CSS);}catch(e){}'
+  + 'function opq(e){var o=1,n=e;while(n&&n.nodeType===1){var s=getComputedStyle(n);'
+  + 'if(s.display==="none"||s.visibility==="hidden")return 0;'
+  + 'o*=(s.opacity===""?1:(+s.opacity||0));if(o<0.15)return 0;n=n.parentElement;}return o;}'
+  + 'function visible(e){var r=e.getBoundingClientRect();'
+  + 'if(r.width<6||r.height<6)return false;'
+  + 'if(r.bottom<0||r.right<0||r.top>innerHeight||r.left>innerWidth)return false;'
+  + 'if(!opq(e))return false;'
+  + 'var t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);'
+  + 'return !!t&&(t===e||e.contains(t)||t.contains(e));}'
+  + 'function scan(){var l=document.querySelectorAll("button,[role=button],a[href]"),o=[];'
+  + 'for(var i=0;i<l.length;i++){var e=l[i];if(e.disabled)continue;'
+  + 'if(e.closest&&e.closest(".cp-hud,.cp-menu-btn,.cp-herald-top"))continue;'
+  + 'if(!visible(e))continue;o.push(e);}return o;}'
+  + 'function vise(e){if(VISE&&VISE.classList)VISE.classList.remove("pd-vise");'
+  + 'VISE=e||null;if(VISE){VISE.classList.add("pd-vise");'
+  + 'try{VISE.focus({preventScroll:true});}catch(x){}'
+  + 'try{VISE.scrollIntoView({block:"nearest",inline:"nearest"});}catch(x){}}}'
+  /* Le plus proche DANS LA DIRECTION poussee : l'ecart de travers compte double,
+   * sinon on saute a l'autre bout du panneau au lieu du voisin d'en dessous. */
+  + 'function bouge(dx,dy){if(!MENU.length)return;'
+  + 'var r0=VISE?VISE.getBoundingClientRect():null;'
+  + 'var cx=r0?r0.left+r0.width/2:(dx>0?-1e4:1e4);'
+  + 'var cy=r0?r0.top+r0.height/2:(dy>0?-1e4:1e4);'
+  + 'var best=null,bd=1e12;'
+  + 'for(var i=0;i<MENU.length;i++){if(MENU[i]===VISE)continue;'
+  + 'var r=MENU[i].getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;'
+  + 'var av=(x-cx)*dx+(y-cy)*dy,tr=Math.abs((x-cx)*dy-(y-cy)*dx);'
+  + 'if(av<=4)continue;var d=av+tr*2;if(d<bd){bd=d;best=MENU[i];}}'
+  + 'if(best)vise(best);}'
+  + 'function bord(c,on,f){on=!!on;if(!!MB[c]===on)return;MB[c]=on;if(on)f();}'
+  + 'function menu(app,hx,hy){'
+  + 'var d=(app(12)||hy<-0.5)?"h":(app(13)||hy>0.5)?"b":(app(14)||hx<-0.5)?"g":'
+  + '(app(15)||hx>0.5)?"d":"";'
+  + 'if(!d){DIRK="";REP=0;}else{var t=Date.now();'
+  + 'if(d!==DIRK){DIRK=d;DIRT=t;REP=0;}else if(t-DIRT>(REP?130:380)){DIRT=t;REP=1;}'
+  + 'else d="";}'
+  + 'if(d==="h")bouge(0,-1);else if(d==="b")bouge(0,1);'
+  + 'else if(d==="g")bouge(-1,0);else if(d==="d")bouge(1,0);'
+  + 'bord("a",app(0),function(){if(VISE)try{VISE.click();}catch(x){}});'
+  + 'bord("b",app(1),function(){'
+  + 'try{window.dispatchEvent(new KeyboardEvent("keydown",'
+  + '{code:"Escape",key:"Escape",bubbles:true,cancelable:true}));'
+  + 'window.dispatchEvent(new KeyboardEvent("keyup",'
+  + '{code:"Escape",key:"Escape",bubbles:true}));}catch(x){}});}'
   + 'function tic(){var l=navigator.getGamepads()||[],p=null;'
   + 'for(var i=0;i<l.length;i++)if(l[i]&&l[i].connected){p=l[i];break;}'
   + 'if(!p){PAD=false;verrou(false);lache();return;}'
@@ -8407,10 +8468,15 @@ const SOP_MANETTE = '(function(){'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes
    * touches, les poser l un apres l autre ferait relacher ce que l autre tient. */
+  + 'var hx=mort(a[0]||0),hy=mort(a[1]||0);'
+  /* Le relevé des menus coute une passe de style : 5 fois par seconde suffit pour
+   * la main, et c'est 12 fois moins que le rythme du pont. */
+  + 'if(Date.now()-SCAN>200){SCAN=Date.now();MENU=scan();'
+  + 'if(MENU.length){if(!VISE||MENU.indexOf(VISE)<0)vise(MENU[0]);}else vise(null);}'
+  + 'if(MENU.length){lache();menu(app,hx,hy);return;}MB={};'
   + 'var v={};'
   + 'for(var n2 in B)if(app(n2))v["k:"+B[n2]]=1;'
   + 'for(var m2 in S)if(app(m2))v["m:"+S[m2]]=1;'
-  + 'var hx=mort(a[0]||0),hy=mort(a[1]||0);'
   + 'if(hy<0)v["k:KeyW"]=1;if(hy>0)v["k:KeyS"]=1;'
   + 'if(hx<0)v["k:KeyA"]=1;if(hx>0)v["k:KeyD"]=1;'
   + 'for(var t=0;t<TOUS.length;t++)pose(TOUS[t],v[TOUS[t]]);'

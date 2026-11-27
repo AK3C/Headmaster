@@ -394,6 +394,19 @@ function serveurDev() {
     ok('... et il ne fabrique AUCUN appui pour trouver cet element',
       /setTimeout\(function\(\)\{M\(0/.test(pont) ? 'appui fantome present' : 'aucun',
       !/M\(0,true\);setTimeout/.test(pont));
+    /* LES MENUS. Ils sont en HTML, donc parcourus au focus. Le point qui compte et
+     * qu'on ne peut pas deviner : ce jeu laisse ses couches EN PLACE et les fait
+     * seulement disparaitre, donc `offsetParent` et `elementFromPoint` disent oui sur
+     * un ecran de titre efface. Sans la remontee des opacites (`opq`), la manette
+     * croirait a un menu en pleine mer et lacherait la barre. */
+    ok('... il parcourt les menus HTML au focus, HUD exclu',
+      ['pd-vise', 'elementFromPoint', 'cp-hud'].filter((x) => pont.includes(x)).join(' + '),
+      pont.includes('pd-vise') && pont.includes('elementFromPoint')
+        && pont.includes('cp-hud') && pont.includes('.click()'));
+    ok('... et une couche effacee ne passe pas pour un menu',
+      /opacity/.test(pont) ? 'opacites remontees jusqu au corps' : 'opacite non lue',
+      pont.includes('opacity') && pont.includes('parentElement')
+        && pont.includes('visibility'));
     ok('... il porte la carte lue dans le bundle, et select+start pour sortir',
       /KeyW/.test(pont) && /Space/.test(pont) ? 'ZQSD + actions + quitterJeu' : 'carte absente',
       ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyF', 'quitterJeu']

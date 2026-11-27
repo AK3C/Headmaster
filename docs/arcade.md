@@ -1049,12 +1049,35 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
     (Et Chrome ne rend les manettes qu'apres un appui, cadre focalise : regle de l'API,
     pas du jeu.)
 
+  **LES MENUS AUSSI** (27 novembre 2026, « dans le main menu tu peux activer la manette
+  aussi ? »). Titre, equipage, pause, reglages : ce sont des `<button>` HTML, pas du
+  canvas. Le pont les parcourt donc **au focus**, a la facon d'une console — croix ou
+  stick gauche pour viser (le plus proche DANS la direction poussee, l'ecart de travers
+  comptant double, sinon on saute a l'autre bout du panneau), **A** valide, **B** envoie
+  echap, et un liseré ambre dit ou l'on est. Tant qu'un menu est a l'ecran la barre est
+  **relachee** et la manette ne parle plus au bateau : sinon on appareillerait en
+  choisissant un reglage.
+
+  **CE QUI FAIT UN MENU : un bouton visible hors du HUD** — et « visible » est le piege.
+  Ce jeu laisse ses couches EN PLACE et les fait seulement disparaitre (`cp-fade cp-out`,
+  `cpl-off`) : sur un ecran de titre efface, `offsetParent` repond oui, `getBoundingClientRect`
+  rend un vrai rectangle, et `elementFromPoint` **aussi** — une opacite nulle reste
+  hit-testable. Mesure faite : six boutons « visibles » (`Create crew`, `Practice vs
+  AI`...) alors que l'ecran montre la mer. D'ou `opq`, qui **remonte les parents en
+  multipliant les opacites** et s'arrete au premier `display:none` / `visibility:hidden`.
+  Sans elle, la manette aurait laché la barre en pleine mer. Le relevé coute une passe de
+  style : il est fait **5 fois par seconde**, pas 60.
+
   Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
   `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,
   `select+start` → `quitterJeu`. Et apres la correction du soir : **0 tir fantome** en
   4 s, l'oracle trouve le canvas 900x700 parmi les six, le jeu repond « je me crois
   capture », et le stick droit seul rend `mm:16,-9` sans qu'on touche a la gachette.
-  Cinq controles dans `test/vm.js`.
+  En jeu, sur le ponton, **rien n'est vise** — la detection ne se declenche pas sur le
+  HUD. Menu temoin pose dans la page : `Jouer` visé d'office, bas → `Reglages`, bas →
+  `Quitter`, haut → `Reglages`, **A** clique bien `Reglages`, et le menu retire rend la
+  main au bateau. Barre tenue puis menu ouvert : le `KeyW` est **relache** a l'ouverture
+  et le stick pousse n'emet plus rien. Sept controles dans `test/vm.js`.
 
   **IL EST AUX DEUX ENDROITS, ET C'EST LA MEME PAGE.** Cartouche de l'arcade (`#sop`,
   `carteSeaOfPirates`, a cote de PolyTrack : les deux jeux relayes se suivent, le jour ou
