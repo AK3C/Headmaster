@@ -402,6 +402,7 @@ async function traduire() {
      * alors que c'est juste le mauvais moment. */
     if (!tours) {
       note('rien n avance', { vus });
+      await diagnostic(ens, adrs);
       $('#source').textContent = vus
         ? 'appuie PENDANT que le texte s’écrit (rien n’avance en mémoire)'
         : 'aucune phrase du corpus en mémoire — le jeu est-il dans un dialogue ?';
@@ -437,6 +438,67 @@ async function traduire() {
     CHERCHE = false;
     $('#bTrad').disabled = false;
   }
+}
+
+/* =========================================================================
+ *  LE DIAGNOSTIC — pourquoi RIEN n'a bouge
+ *
+ * Le journal du 27 novembre 2026 a rendu un verdict net et inattendu : sur 29 800
+ * candidats, **zero** changeait de valeur en 130 ms. Ce n'est pas un defaut de la regle
+ * d'avancee — c'est que RIEN ne bouge dans la memoire qu'on lit. Deux causes possibles, et
+ * elles ne se corrigent pas au meme endroit :
+ *
+ *   — l'emulateur n'avance pas pendant qu'on dort (il tourne sur le meme fil que nous, ou
+ *     il est en pause) : le compteur d'images le dit ;
+ *   — on ne lit pas la bonne memoire (un `HEAPU8` detache apres une croissance, une copie)
+ *     : alors AUCUN octet du heap ne change, nulle part.
+ *
+ * On mesure les deux, et on arrete de deviner. */
+async function diagnostic(ens, adrs) {
+  const g = coeur();
+  const h = heap();
+  if (!h) return;
+  const frame = () => {
+    try {
+      if (g && g.functions && g.functions.getFrameNum) return g.functions.getFrameNum();
+      if (g && g.getFrameNum) return g.getFrameNum();
+    } catch {}
+    return null;
+  };
+  // Trois fenetres de 16 ko prises loin les unes des autres : si rien n'y change, ce
+  // n'est pas une question de pointeurs, c'est la memoire entiere qui est figee.
+  const fenetres = [1 << 16, h.length >> 1, h.length - (1 << 17)].map((d) => Math.max(0, d));
+  const avant = fenetres.map((d) => h.slice(d, d + 16384));
+  const f0 = frame();
+  const pause0 = !!(window.EJS_emulator && window.EJS_emulator.paused);
+  await dors(400);
+  const h2 = heap() || h;
+  const bouges = fenetres.map((d, i) => {
+    let n = 0;
+    const a = avant[i];
+    for (let k = 0; k < a.length; k++) if (h2[d + k] !== a[k]) n++;
+    return n;
+  });
+  // Et parmi les candidats : combien ont change de valeur, meme sans « avancer » ?
+  let changes = 0;
+  const ex = [];
+  for (let k = 0; k < ens.n; k++) {
+    const v = E.litMot(h2, ens.offs[k]);
+    if (v === ens.vals[k]) continue;
+    changes++;
+    if (ex.length < 4) {
+      ex.push({
+        off: ens.offs[k],
+        avant: '0x' + ens.vals[k].toString(16),
+        apres: '0x' + v.toString(16),
+      });
+    }
+  }
+  note('diagnostic', {
+    heap: h2.length, memeHeap: h2 === h, pause: pause0,
+    images: f0 + ' → ' + frame(),
+    octetsBouges: bouges, candidatsChanges: changes, ex,
+  });
 }
 
 async function resous(v) {
