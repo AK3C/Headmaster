@@ -286,6 +286,25 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   remonter par `postMessage` (`{pd:'quitterJeu'}`) : l'arcade referme ce qui est ouvert et
   fait suivre, l'app range la console et reprend le clavier — `tab` y rouvre alors la
   roulette des apps. La partie est deposee avant de partir.
+- **LA MANETTE JOUE, BRANCHEE DIRECTEMENT SUR L'ENTREE DU COEUR** (27 novembre 2026). La
+  mesure d'abord, avec une **fausse manette** posee dans la page (`navigator.getGamepads`
+  remplace, boutons pousses a la main) : EmulatorJS la voit (`gamepads: 1`), ses
+  correspondances existent (`BUTTON_1`, `START`…), ses evenements partent (trois
+  `buttondown` recus) — **et le jeu ne bouge pas**. La derniere marche, entre son
+  gestionnaire et le coeur, ne passe pas.
+
+  On ne debugge pas cette couche, on la contourne : `simulateInput(joueur, bouton, 1|0)`
+  est l'API du coeur, c'est deja ce que `test/pasta-jeu.js` utilise pour jouer l'intro, et
+  elle marche. La cartouche lit donc la manette elle-meme et la lui donne, bouton par
+  bouton (`PAD_VERS_GBA` — les numeros sont ceux de **libretro**, pas ceux du navigateur).
+
+  Trois details qui comptent : **soixante fois par seconde** (lue moins souvent, elle rate
+  les pressions breves, et un jeu qui en rate une sur trois est injouable) ; **seulement
+  les changements** (repeter « appuye » soixante fois noierait le coeur) ; et **le stick
+  gauche vaut la croix**, parce que c'est lui qu'on prend en premier et qu'un jeu qui n'y
+  repond pas passe pour casse. Verifie par la fausse manette : Start puis A font passer de
+  l'ecran d'attente au discours du professeur.
+
 - **L'ECRAN DE CHOIX SE PILOTE AU CLAVIER ET A LA MANETTE** : fleches, entree, ou un
   chiffre pour aller droit au but ; croix et `A` a la manette. Le pont manette de l'app
   mere ne voit pas cet ecran — il vit deux cadres plus haut et se tait des qu'une console
