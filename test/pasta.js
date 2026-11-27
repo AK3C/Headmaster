@@ -766,10 +766,21 @@ ok('le bouton enfonce gagne sur la largeur',
   /* ET LA BOITE AFFICHEE EST LA PLUS RECEMMENT REECRITE, pas la plus longue : l'etat
    * porte deux ou trois tampons — la boite courante et celle d'avant ou d'apres —, d'ou
    * une phrase decalee d'un cran quand on prenait la plus longue. */
-  ok('la boite retenue est la plus recemment reecrite',
-    /QUAND\.get\(b\.off\)/.test(pageHtml) ? 'oui' : 'non',
-    /QUAND\.set\(b\.off, Date\.now\(\)\)/.test(pageHtml)
-      && /\(QUAND\.get\(b\.off\) \|\| 0\) - \(QUAND\.get\(a\.off\) \|\| 0\)/.test(pageHtml));
+  /* ET ON REPERE UN BLOC PAR SON TEXTE, PAS PAR SA POSITION : dans l'etat du coeur les
+   * offsets BOUGENT d'une capture a l'autre, donc une veille qui compare par position ne
+   * voit jamais rien changer — c'est ce qui donnait « frais: 0 » pour tout le monde sur
+   * l'appareil d'Antoine, et donc la boite d'avant. */
+  ok('la boite retenue est la plus recemment APPARUE, reperee par son texte',
+    /QUAND\.get\(b\.txt\)/.test(pageHtml) ? 'oui' : 'non',
+    /QUAND\.set\(b\.txt, Date\.now\(\)\)/.test(pageHtml)
+      && /\(QUAND\.get\(b\.txt\) \|\| 0\) - \(QUAND\.get\(a\.txt\) \|\| 0\)/.test(pageHtml)
+      && /ETATVU = new Set/.test(pageHtml));
+
+  /* LES FLECHES CHOISISSENT LA PARTIE, entree valide, et un chiffre va droit au but. */
+  ok('l ecran de choix se pilote au clavier',
+    /poseVise/.test(pageHtml) ? 'oui' : 'non',
+    /ArrowDown/.test(pageHtml) && /poseVise\(VISE \+ 1\)/.test(pageHtml)
+      && /\^\[123\]\$/.test(pageHtml));
 
   ok('la vitesse passe par les DEUX appels du coeur',
     /setFastForwardRatio/.test(pageTxt) && /toggleFastForward/.test(pageTxt) ? 'les deux' : 'un seul',

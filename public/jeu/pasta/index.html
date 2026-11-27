@@ -127,6 +127,9 @@
   .slot{width:100%;text-align:left;background:#0b1118;border:1px solid var(--trait);
     border-radius:14px;padding:13px 15px;cursor:pointer;display:block;color:inherit;font:inherit}
   .slot:active{background:#111b26}
+  /* LA CARTE VISEE AU CLAVIER : un liseré, pas un fond — on doit voir OU l'on est sans
+   * que la carte change d'allure. */
+  .slot.vise{border-color:#2fae6a;box-shadow:0 0 0 2px #2fae6a40}
   .slot b{font-size:15px;color:var(--encre);font-weight:600}
   .slot .t{float:right;font-size:12px;color:var(--fr);font-weight:400}
   .slot .eq{margin-top:7px;font-size:12.5px;color:var(--it);line-height:1.5}
@@ -396,8 +399,8 @@ let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere 
 let VEILLEURS = null;   // les blocs de texte surveilles : [{off, txt, chg}]
 let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
 let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
-let ETATVU = new Map(); // ce que la veille a vu dans l'etat, par bloc
-let QUAND = new Map();  // quand chaque bloc a ete reecrit pour la derniere fois
+let ETATVU = new Set(); // les textes que la veille a deja vus dans l'etat
+let QUAND = new Map();  // quand chaque TEXTE est apparu (les offsets, eux, bougent)
 let AVANT = new Map();  // ou en etait chaque paire d'imprimeur a la pression precedente
 let OEIL = null;        // la relecture des blocs surveilles
 let RESCAN = 0;         // quand refaire le balayage complet
@@ -572,14 +575,21 @@ function veille(cm) {
      * surveilles — ne sert plus qu'en secours. */
     const vus = litLEtat(cm);
     if (vus && vus.length) {
+      /* ON REPERE UN BLOC PAR SON TEXTE, PAS PAR SA POSITION. Dans l'etat du coeur, les
+       * offsets BOUGENT d'une capture a l'autre : la veille, qui comparait par position,
+       * ne voyait donc jamais rien changer — `frais: 0` pour tout le monde, et la
+       * cartouche retombait sur le bloc le plus long, c'est-a-dire souvent la boite
+       * d'avant (journal d'Antoine, 27 novembre 2026, 32 blocs).
+       *
+       * Un texte qu'on n'avait pas vu au tour precedent vient d'etre ecrit : c'est la
+       * boite a l'ecran. */
       for (const b of vus) {
-        const avant = ETATVU.get(b.off);
-        ETATVU.set(b.off, b.txt);
-        if (avant !== undefined && avant !== b.txt) {
-          QUAND.set(b.off, Date.now());
-          DERNIER = { off: b.off, txt: b.txt, chg: 1, quand: Date.now() };
-        }
+        if (!ETATVU.has(b.txt)) QUAND.set(b.txt, Date.now());
       }
+      ETATVU = new Set(vus.map((b) => b.txt));
+      const neuf = vus.filter((b) => QUAND.get(b.txt) > Date.now() - 1500)
+        .sort((a, b) => QUAND.get(b.txt) - QUAND.get(a.txt))[0];
+      if (neuf) DERNIER = { off: neuf.off, txt: neuf.txt, chg: 1, quand: QUAND.get(neuf.txt) };
       return;
     }
     if (!VEILLEURS || Date.now() > RESCAN) {
@@ -656,17 +666,16 @@ async function traduire() {
        * phrase decalee d'un cran quand on prenait la plus longue (signale par Antoine le
        * 27 novembre 2026). La veille horodate chaque bloc qui change ; on essaie donc du
        * plus frais au plus ancien, et on garde le premier que le corpus reconnait. */
-      for (const b of vus) if (DEJAVU.get(b.off) !== undefined && DEJAVU.get(b.off) !== b.txt) {
-        QUAND.set(b.off, Date.now());
-      }
-      DEJAVU = new Map(vus.map((b) => [b.off, b.txt]));
-      const ordre = vus.slice().sort((a, b) => (QUAND.get(b.off) || 0) - (QUAND.get(a.off) || 0)
+      for (const b of vus) if (!ETATVU.has(b.txt)) QUAND.set(b.txt, Date.now());
+      ETATVU = new Set(vus.map((b) => b.txt));
+      const ordre = vus.slice().sort((a, b) => (QUAND.get(b.txt) || 0) - (QUAND.get(a.txt) || 0)
         || b.txt.length - a.txt.length);
       for (const b of ordre) {
         const un = await reconnait([b]);
         if (un && un.trouve) {
           note('bloc retenu', {
-            off: b.off, frais: QUAND.get(b.off) || 0, lu: b.txt.slice(0, 40),
+            off: b.off, frais: QUAND.get(b.txt) ? Math.round((Date.now() - QUAND.get(b.txt)) / 100) / 10 + ' s' : 'jamais vu changer',
+            blocs: vus.length, lu: b.txt.slice(0, 40),
           });
           return montre(boiteDe(un.trouve, b.txt));
         }
@@ -1232,6 +1241,30 @@ function carteSlot(s) {
   return b;
 }
 
+/* LES FLECHES CHOISISSENT, ENTREE VALIDE (demande d'Antoine, 27 novembre 2026). Sur un
+ * clavier, viser une carte a la souris pour lancer une partie est un geste de trop — et
+ * la cartouche s'ouvre justement au clavier dans l'arcade. */
+let VISE = 0;
+
+function poseVise(n) {
+  const cartes = [...document.querySelectorAll('#choixListe .slot')];
+  if (!cartes.length) return;
+  VISE = (n + cartes.length) % cartes.length;
+  cartes.forEach((c, i) => c.classList.toggle('vise', i === VISE));
+  cartes[VISE].scrollIntoView({ block: 'nearest' });
+}
+
+addEventListener('keydown', (e) => {
+  if (!document.body.classList.contains('choix')) return;
+  const cartes = [...document.querySelectorAll('#choixListe .slot')];
+  if (!cartes.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { poseVise(VISE + 1); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { poseVise(VISE - 1); e.preventDefault(); }
+  else if (e.key === 'Enter' || e.key === ' ') { cartes[VISE].click(); e.preventDefault(); }
+  /* UN CHIFFRE VA DROIT AU BUT : trois emplacements, trois touches. */
+  else if (/^[123]$/.test(e.key) && cartes[+e.key - 1]) { cartes[+e.key - 1].click(); e.preventDefault(); }
+});
+
 async function choisi(s) {
   SLOT = s.vide ? null : s.n;
   document.body.classList.remove('choix');
@@ -1259,6 +1292,10 @@ async function lance() {
     l.innerHTML = '';
     for (const s of slots) l.appendChild(carteSlot(s));
     document.body.classList.add('choix');
+    /* On vise la premiere partie commencee, sinon la premiere carte : reprendre est le
+     * geste le plus frequent, en faire le defaut epargne une fleche. */
+    const commencee = slots.findIndex((x) => !x.vide);
+    poseVise(commencee >= 0 ? commencee : 0);
     return;                        // la suite se fera au tap, dans `choisi`
   }
   demarreLeCoeur();
