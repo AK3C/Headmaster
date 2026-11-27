@@ -318,9 +318,9 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * L'histoire est dans le jeu — la mission du chapitre est la premiere ligne du comptoir
    * de la guilde, dans les deux cartouches. Ce controle garde cette lecon. */
   ok('la bibliotheque arrive du serveur', el('rliste').children.length + ' ligne(s)',
-    el('rliste').children.length === 10);  // 2 cartouches + Final + Crawler + Echecs
-                                           // + Emerald Pasta + PokeSurvivor + PolyTrack
-                                           // + Sea of Pirates + Local ports
+    el('rliste').children.length === 11);  // 2 cartouches + Final + Crawler + Echecs
+                                           // + Emerald Pasta + YouTube + PokeSurvivor
+                                           // + PolyTrack + Sea of Pirates + Local ports
   /* FINAL EN TETE DES DEUX, et c'est voulu : c'est elle qu'on lance. Dungeon Crawler
    * reste juste dessous — le MEME jeu, mais tenu par l'onglet au lieu du salon : personne
    * ne peut l'y rejoindre, et c'est sa seule raison d'exister (jouer sans reseau). */
@@ -363,10 +363,37 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     /\$\('#pastaCadre'\)\.src = '\/jeu\/pasta\/';/.test(html)
       && /\$\('#pastaCadre'\)\.src = 'about:blank';/.test(html)
       && /\$\('#pastaFerme'\)\.onclick = pastaFerme;/.test(html));
+  /* YOUTUBE JUSTE APRES PASTA, ET AVANT LES JEUX D'AILLEURS (27 novembre 2026). La
+   * place dit la meme chose que pour Pasta : la PAGE est de nous (`/jeu/tube/`), seul le
+   * LECTEUR vient de chez eux. Elle y figure en permanence — elle ne depend d'aucun
+   * fichier — et c'est la deuxieme carte du rayon qui n'est pas un jeu, avec Local
+   * ports. */
+  ok('... YouTube juste apres, page de nous',
+    (el('rliste').children[6] || {}).id, (el('rliste').children[6] || {}).id === 'romTube');
+  /* ET ON N'ENCADRE JAMAIS `youtube.com` : l'accueil, la recherche et `/watch`
+   * repondent `x-frame-options: SAMEORIGIN`, et un cadre refuse reste BLANC — sans
+   * erreur, sans evenement, rien cote page ne dit pourquoi. C'est `/jeu/tube/` qu'on
+   * ouvre, AVEC le token (la page appelle `/api/yt/search`, qui est derriere l'auth :
+   * sans lui la recherche repond 401 et on l'impute a YouTube). Ce controle garde les
+   * deux, plus le cadre vide a la fermeture — un lecteur cache continue de jouer. */
+  ok('... son cadre s ouvre sur notre page avec le token, et se vide a la fermeture',
+    /\$\('#tubeCadre'\)\.src = api\('\/jeu\/tube\/'\);/.test(html) ? 'ok' : 'autre chose',
+    /\$\('#tubeCadre'\)\.src = api\('\/jeu\/tube\/'\);/.test(html)
+      && /\$\('#tubeCadre'\)\.src = 'about:blank';/.test(html)
+      && /\$\('#tubeFerme'\)\.onclick = tubeFerme;/.test(html)
+      && !/src = 'https:\/\/(?:www\.)?youtube\.com/.test(html));
+  /* LE PLEIN ECRAN TRAVERSE TROIS CADRES — l'app, la console, nous, puis le lecteur —
+   * et il suffit qu'UN maillon oublie la permission pour que le bouton du lecteur ne
+   * fasse rien du tout : pas d'erreur, pas de message, il repond a vide. Celui d'ici
+   * est le maillon qu'on tient. */
+  ok('... et son cadre a le droit au plein ecran',
+    (/id="tubeCadre"[\s\S]{0,200}fullscreen/.test(html) ? 'oui' : 'non'),
+    /id="tubeCadre"[\s\S]{0,200}allowfullscreen/.test(html)
+      && /id="tubeCadre"[\s\S]{0,200}allow="[^"]*fullscreen/.test(html));
   ok('... PokeSurvivor puis PolyTrack ferment les jeux',
-    [(el('rliste').children[6] || {}).id, (el('rliste').children[7] || {}).id].join(' + '),
-    (el('rliste').children[6] || {}).id === 'romPsv'
-      && (el('rliste').children[7] || {}).id === 'romPoly');
+    [(el('rliste').children[7] || {}).id, (el('rliste').children[8] || {}).id].join(' + '),
+    (el('rliste').children[7] || {}).id === 'romPsv'
+      && (el('rliste').children[8] || {}).id === 'romPoly');
   ok('... PokeSurvivor en onglet, PolyTrack dans un cadre',
     /window\.open\(PSV_URL, '_blank'\)/.test(html) ? 'onglet + cadre' : 'autre chose',
     /window\.open\(PSV_URL, '_blank'\)/.test(html)
@@ -447,7 +474,7 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
    * son ne part dans l'adresse que si le bouton l'autorise, le pont etant muet par
    * defaut. */
   ok('... et Sea of Pirates juste apres lui, relaye lui aussi',
-    (el('rliste').children[8] || {}).id, (el('rliste').children[8] || {}).id === 'romSop');
+    (el('rliste').children[9] || {}).id, (el('rliste').children[9] || {}).id === 'romSop');
   ok('... son adresse ne porte aucun numero de build, et le son suit le bouton',
     ctx.son(true), ctx.sopSrc() + ' | muet : ' + (ctx.son(false), ctx.sopSrc()),
     ctx.sopSrc() === '/pirates/' && (ctx.son(true), ctx.sopSrc()) === '/pirates/?son=1');
