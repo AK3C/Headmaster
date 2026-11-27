@@ -623,6 +623,30 @@ cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toute
 apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
 qu'on est en train de lire.
 
+### ON REGARDAIT AU MAUVAIS ENDROIT : C'EST L'ETAT QU'IL FAUT LIRE (27 novembre 2026)
+
+Toute la mise au point ci-dessous — tampons figes, pointeurs de text printer, tables de
+scripts, filtres a charabia — vient d'une seule erreur : on fouillait **le tas du coeur**,
+128 Mo ou la ROM est recopiee trois fois et ou la boite affichee **n'est meme pas**.
+
+`gameManager.getState()` rend la memoire emulee en **528 ko et cinq millisecondes**, sans
+la ROM dedans. La mesure, pendant le discours du professeur :
+
+```
+tas du coeur (128 Mo) : 6 000 blocs de texte — la boite affichee ABSENTE
+etat         (528 ko) : TROIS blocs — « Ti trovi nel mondo dei POKéMON. »
+                                      « Ma per tutti sono il PROF. POKéMON. »
+```
+
+**L'etat porte les boites elles-memes, une par une.** La cartouche le lit donc a chaque
+pression et a chaque tour de veille ; le balayage du tas ne sert plus qu'en secours, si le
+coeur ne sait pas rendre son etat. Le banc du jeu est passe de deux controles en echec a
+**sept sur sept**, et la phrase est trouvee des le PREMIER tour au lieu de jamais.
+
+La lecon, et elle depasse cette cartouche : quand on cherche une aiguille, verifier
+d'abord qu'on est dans la bonne botte de foin. Six heures de filtres de plus en plus fins
+n'auraient jamais trouve ce qui n'etait pas la.
+
 **LA PISTE DU POINTEUR EST ENTERREE, ET PAR UNE MESURE** (27 novembre 2026). On croyait
 tenir la signature du text printer : un mot portant le **debut exact** d'une phrase
 connue, et **160 octets plus loin** un mot pointant dans la meme phrase — le caractere en

@@ -395,6 +395,8 @@ let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
 let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
 let VEILLEURS = null;   // les blocs de texte surveilles : [{off, txt, chg}]
 let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
+let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
+let ETATVU = new Map(); // ce que la veille a vu dans l'etat, par bloc
 let AVANT = new Map();  // ou en etait chaque paire d'imprimeur a la pression precedente
 let OEIL = null;        // la relecture des blocs surveilles
 let RESCAN = 0;         // quand refaire le balayage complet
@@ -419,7 +421,36 @@ function zoneRom(h) {
   return ROMZONE;
 }
 
-/* LE TEXTE QUE LE JEU EST EN TRAIN D'AFFICHER, lu directement dans sa memoire vive. */
+/* =========================================================================
+ *  LA MEMOIRE DE LA CONSOLE, PROPREMENT : L'ETAT
+ *
+ * `getState()` rend la memoire emulee en 528 ko et en CINQ MILLISECONDES — sans la ROM
+ * dedans. Mesure du 27 novembre 2026, pendant le discours du professeur :
+ *
+ *   dans le tas du coeur (128 Mo) : 6 000 blocs de texte, dont la boite affichee ABSENTE
+ *   dans l'etat (528 ko)          : TROIS blocs, dont « Ti trovi nel mondo dei POKéMON. »
+ *                                   et « Ma per tutti sono il PROF. POKéMON. »
+ *
+ * Autrement dit : l'etat porte les BOITES elles-memes, une par une, la ou le tas noyait
+ * tout. C'est ce qui a mis fin a une journee de fausses pistes — tampons figes, pointeurs
+ * de text printer, tables de scripts. On ne cherche plus une aiguille : on regarde au bon
+ * endroit.
+ * ========================================================================= */
+function litLEtat(cm) {
+  const g = coeur();
+  let etat = null;
+  try { etat = g && g.getState ? g.getState() : null; } catch { etat = null; }
+  if (!etat || !etat.length) return null;
+  const bouts = [];
+  for (const b of E.blocsTexte(etat, 0, etat.length, 15)) {
+    const txt = E.decodeTexte(etat, b.off, Math.min(b.len, 300), cm.cm, cm.vars);
+    if (E.texteCredible(txt)) bouts.push({ off: b.off, txt });
+  }
+  return bouts;
+}
+
+/* L'ANCIEN CHEMIN, garde en secours : si le coeur ne sait pas rendre son etat, on
+ * retombe sur le balayage du tas — lent et bruyant, mais mieux que rien. */
 async function litLaRam(h, cm) {
   const rom = zoneRom(h);
   const bouts = [];
@@ -534,6 +565,21 @@ function veille(cm) {
     if (!h) return;
     /* Le balayage complet coute 250 ms : on ne le refait que toutes les quinze secondes,
      * pour attraper les tampons qui apparaissent en cours de partie. */
+    /* LA VEILLE REGARDE L'ETAT, PAS LE TAS (27 novembre 2026). Cinq millisecondes pour
+     * 528 ko qui portent les boites elles-memes, contre 250 ms pour 128 Mo ou la bonne
+     * phrase etait absente. Tout ce qui suit — le balayage complet, les milliers de blocs
+     * surveilles — ne sert plus qu'en secours. */
+    const vus = litLEtat(cm);
+    if (vus && vus.length) {
+      for (const b of vus) {
+        const avant = ETATVU.get(b.off);
+        ETATVU.set(b.off, b.txt);
+        if (avant !== undefined && avant !== b.txt) {
+          DERNIER = { off: b.off, txt: b.txt, chg: 1, quand: Date.now() };
+        }
+      }
+      return;
+    }
     if (!VEILLEURS || Date.now() > RESCAN) {
       RESCAN = Date.now() + 15000;
       try {
@@ -593,6 +639,29 @@ async function traduire() {
     const cm = await prendCharmap();
     const adrs = await prendAdresses();
 
+    /* L'ETAT D'ABORD : trois blocs contre six mille, et la boite affichee est dedans. */
+    const t0 = Date.now();
+    const vus = litLEtat(cm);
+    if (vus && vus.length) {
+      const r = await reconnait(vus);
+      note('etat du coeur', {
+        blocs: vus.length, ms: Date.now() - t0,
+        lus: vus.map((b) => b.txt.slice(0, 36)),
+        trouve: r && r.trouve ? r.trouve.it.slice(0, 40) : null,
+      });
+      if (r && r.trouve) {
+        /* LE BLOC QUI VIENT DE CHANGER est la boite a l'ecran ; sinon le plus long. Avec
+         * trois blocs, ce choix est sur — c'est le meme raisonnement qu'avant, mais sur
+         * un ensemble ou le bruit a disparu. */
+        const frais = vus.find((b) => DEJAVU.get(b.off) !== undefined && DEJAVU.get(b.off) !== b.txt);
+        DEJAVU = new Map(vus.map((b) => [b.off, b.txt]));
+        const lu = (frais || vus.slice().sort((a, b) => b.txt.length - a.txt.length)[0]).txt;
+        return montre(boiteDe(r.trouve, lu));
+      }
+      DEJAVU = new Map(vus.map((b) => [b.off, b.txt]));
+    }
+
+
     veille(cm);
 
     /* LA PISTE DU TEXT PRINTER A ETE ENTERREE PAR LA MESURE (27 novembre 2026). On
@@ -643,7 +712,6 @@ async function traduire() {
     }
 
     $('#source').textContent = 'je lis la mémoire du jeu…';
-    const t0 = Date.now();
     const bouts = await litLaRam(h, cm);
     const r = await reconnait(bouts);
     note('lecture RAM', {
