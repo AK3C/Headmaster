@@ -1069,6 +1069,19 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   contre une interface qu'on n'a pas ecrite, une liste d'exclusion perd toujours ; une
   liste de ce qu'on RECONNAIT, non — et dans le doute elle laisse la main au jeu.**
 
+  **ET LA COUCHE DOIT BLOQUER L'ECRAN** — nommer les menus ne suffisait pas non plus.
+  Un panneau d'equipage affiche sur le cote est bien un `.cpl-root` : la manette lachait
+  encore la barre. Un menu, c'est donc **la moitie de la page, ou le centre de l'ecran
+  lui appartient** (`bloque`). Troisieme version, troisieme resserrement : la regle utile
+  n'est pas « quels elements » mais « est-ce que ca me barre le passage ».
+
+  **LE + OUVRE LES REGLAGES** (demande du 27 novembre). Aucune touche ne les ouvre —
+  mesure faite sur `Tab`, `Escape`, `KeyP`, `KeyM` : rien. C'est un bouton du HUD, en
+  haut a droite (`cp-menu-btn`), et le pont le clique ; a defaut, le cliquable visible
+  le plus a droite de la bande du haut. Start agit **au relachement** et seulement si
+  `select` n'a pas suivi : `select+start` quitte, et on presse toujours l'un une image
+  avant l'autre.
+
   Et « visible » est l'autre piege.
   Ce jeu laisse ses couches EN PLACE et les fait seulement disparaitre (`cp-fade cp-out`,
   `cpl-off`) : sur un ecran de titre efface, `offsetParent` repond oui, `getBoundingClientRect`

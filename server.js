@@ -8416,6 +8416,7 @@ const SOP_MANETTE = '(function(){'
    * tous les deux OUI sur un ecran de titre efface : une opacite nulle reste
    * cliquable. D'ou `opq`, qui remonte les parents et multiplie les opacites. */
   + 'var MENU=[],VISE=null,SCAN=0,DIRK="",DIRT=0,REP=0,MB={};'
+  + 'var ST=0,STS=0;'
   + 'try{var CSS=document.createElement("style");CSS.textContent='
   + '".pd-vise{outline:3px solid #f0c674!important;outline-offset:2px!important;'
   + 'box-shadow:0 0 0 7px rgba(240,198,116,.22)!important;}";'
@@ -8440,10 +8441,28 @@ const SOP_MANETTE = '(function(){'
    * au bateau, ce qui est le bon sens du compromis. */
   + 'var MENUS=".kit-sheet,.kit-scrim,.cp-title,.cpl-root,.cp-pause-box,.cp-modal,'
   + '.cpc-wheel,.sp-acts,.cp-ships,.kit-dialog,[role=dialog]";'
+  /* ET LA COUCHE DOIT VRAIMENT BLOQUER L'ECRAN : la moitie de la page, ou bien le
+   * centre de l'ecran lui appartient. Un panneau lateral, un bandeau, une pastille
+   * d'equipage ne prennent donc jamais la main au bateau — ce qui a ete paye deux
+   * fois. Dans le doute, la barre gagne. */
+  + 'function bloque(c){var r=c.getBoundingClientRect();'
+  + 'if(r.width*r.height>=innerWidth*innerHeight*0.5)return true;'
+  + 'var t=document.elementFromPoint(innerWidth/2,innerHeight/2);'
+  + 'return !!t&&c.contains(t);}'
   + 'function scan(){var l=document.querySelectorAll("button,[role=button],a[href]"),o=[];'
   + 'for(var i=0;i<l.length;i++){var e=l[i];if(e.disabled)continue;'
-  + 'if(!e.closest||!e.closest(MENUS))continue;'
+  + 'var c=e.closest&&e.closest(MENUS);if(!c||!bloque(c))continue;'
   + 'if(!visible(e))continue;o.push(e);}return o;}'
+  /* LE + OUVRE LES REGLAGES DU JEU (demande du 27 novembre). Aucune touche ne les
+   * ouvre — mesure faite sur Tab, Echap, P et M : c'est un bouton du HUD, en haut a
+   * droite. On vise `cp-menu-btn`, et s'il n'est pas la, le clicable visible le plus
+   * a droite de la bande du haut. */
+  + 'function reglages(){var b=document.querySelector(".cp-menu-btn");'
+  + 'if(!b||!visible(b)){var l=document.querySelectorAll("button,[role=button]"),x=-1;'
+  + 'b=null;for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();'
+  + 'if(r.top>innerHeight*0.18||r.width<16)continue;if(!visible(l[i]))continue;'
+  + 'if(r.right>x){x=r.right;b=l[i];}}}'
+  + 'if(b)try{b.click();}catch(e){}}'
   + 'function vise(e){if(VISE&&VISE.classList)VISE.classList.remove("pd-vise");'
   + 'VISE=e||null;if(VISE){VISE.classList.add("pd-vise");'
   + 'try{VISE.focus({preventScroll:true});}catch(x){}'
@@ -8488,6 +8507,10 @@ const SOP_MANETTE = '(function(){'
   + 'var b=p.buttons||[],a=p.axes||[];'
   + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
   + '(x.pressed||x.value>0.4):x>0.4);};'
+  /* Start SEUL ouvre les reglages, et seulement au RELACHEMENT : select+start quitte,
+   * or on presse toujours l'un des deux une image avant l'autre. */
+  + 'if(app(9)){ST=1;if(app(8))STS=1;}else if(ST){ST=0;'
+  + 'var s9=STS;STS=0;if(!s9)reglages();}'
   + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes

@@ -412,6 +412,18 @@ function serveurDev() {
       /MENUS=/.test(pont) && !/cp-hud/.test(pont) ? 'liste de menus reconnus' : 'exclusion',
       pont.includes('.kit-sheet') && pont.includes('.cp-pause-box')
         && pont.includes('closest(MENUS)') && !pont.includes('cp-hud'));
+    /* ET LA COUCHE DOIT BLOQUER L ECRAN. Nommer les menus ne suffisait pas : un
+     * panneau d equipage affiche sur le cote est bien `.cpl-root`, et la manette
+     * lachait encore la barre. Un menu, c est la moitie de la page ou le centre de
+     * l ecran. Dans le doute, le bateau gagne. */
+    ok('... et une couche qui ne bloque pas l ecran n est pas un menu',
+      /function bloque/.test(pont) ? 'moitie de la page, ou le centre' : 'absent',
+      pont.includes('bloque(c)') && pont.includes('innerWidth*innerHeight*0.5')
+        && pont.includes('bloque(c))continue'));
+    ok('... start seul ouvre les reglages, select+start quitte',
+      /reglages/.test(pont) ? 'au relachement, si select n a pas suivi' : 'absent',
+      pont.includes('cp-menu-btn') && pont.includes('reglages()')
+        && pont.includes('if(!s9)reglages()'));
     ok('... L et R font -1 et +1 dans la liste, par la molette du jeu',
       /WheelEvent/.test(pont) ? 'un cran par appui, signe' : 'absent',
       pont.includes('WheelEvent') && pont.includes('deltaY')
