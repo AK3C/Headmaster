@@ -5700,6 +5700,27 @@ function pastaIndex() {
    * DANS telle phrase ». La longueur est celle du texte decode, et non des octets de la
    * ROM — le jeu encode un caractere par octet, plus les sauts de ligne, donc c'est la
    * meme borne a quelques octets pres, et on arrondit vers le haut. */
+  /* L'INDEX PAR DEBUT DE PHRASE — c'est lui qui rend la reconnaissance instantanee.
+   *
+   * La page lit des MILLIERS de blocs de texte dans la memoire vive (6 004 au premier
+   * essai) : les comparer un a un aux 9 567 phrases ferait 57 millions de comparaisons de
+   * chaines. On range donc les phrases par leurs douze premieres LETTRES, et chaque bloc
+   * ne coute qu'une recherche dans une table.
+   *
+   * ET C'EST CE QUI A DEBLOQUE LA CARTOUCHE (27 novembre 2026) : faute de pouvoir tout
+   * envoyer, la page ne retenait que les 80 blocs les PLUS LONGS — or les plus longs sont
+   * des donnees graphiques qui se decodent en charabia repetitif (« Œ  ¿Œ  ¿Œ  ¿… »), et
+   * le vrai dialogue, soixante caracteres, se noyait. */
+  const parDebut = new Map();
+  for (const e of parId.values()) {
+    if (!e.it) continue;
+    e.nu = pastaNu(e.it);
+    if (e.nu.length < 10) continue;
+    const cle = e.nu.slice(0, 12);
+    const l = parDebut.get(cle);
+    if (l) l.push(e); else parDebut.set(cle, [e]);
+  }
+
   pastaLongueurs([...parAdr.values()]);
   const paires = [...parAdr.entries()]
     .map(([a, e]) => [parseInt(a, 16), e.len])
@@ -5707,7 +5728,7 @@ function pastaIndex() {
     .sort((x, y) => x[0] - y[0]);
   const adrs = new Uint32Array(paires.length * 2);
   paires.forEach(([a, l], i) => { adrs[i * 2] = a; adrs[i * 2 + 1] = l; });
-  PASTA_INDEX = { parId, parAdr, tirables, adrs, paires };
+  PASTA_INDEX = { parId, parAdr, tirables, adrs, paires, parDebut };
   return PASTA_INDEX;
 }
 
@@ -9719,32 +9740,33 @@ async function handle(req, res, url) {
    * cinquante bouts de RAM, c'est 500 000 comparaisons si l'on s'y prend mal. */
   if (req.method === 'POST' && p === '/api/pasta/reconnait') {
     const b = await readBody(req).catch(() => ({}));
-    const bouts = Array.isArray(b && b.textes) ? b.textes.slice(0, 80) : [];
-    const nus = bouts.map((t) => ({ brut: String(t || '').slice(0, 400), nu: pastaNu(t) }))
-      .filter((x) => x.nu.length >= 10);
-    if (!nus.length) return send(res, 200, { trouve: null, essayes: bouts.length });
+    const bouts = Array.isArray(b && b.textes) ? b.textes.slice(0, 6000) : [];
     const ix = pastaIndex();
     let meilleur = null;
-    for (const e of ix.parId.values()) {
-      if (!e.it) continue;
-      const nu = e.nu || (e.nu = pastaNu(e.it));
+    for (const brut of bouts) {
+      const nu = pastaNu(brut);
       if (nu.length < 10) continue;
-      for (const x of nus) {
-        /* Le texte de la RAM peut etre tronque (la boite n'affiche que deux lignes) ou
-         * au contraire contenir la phrase entiere : on accepte les deux sens. */
-        if (nu.length >= x.nu.length ? !nu.startsWith(x.nu) : !x.nu.startsWith(nu)) continue;
-        const score = Math.min(nu.length, x.nu.length);
-        if (!meilleur || score > meilleur.score) meilleur = { e, x, score };
+      /* DEUX SENS, parce qu'on ne sait pas lequel est tronque : la boite n'affiche parfois
+       * que le debut de la phrase, et parfois la RAM porte plus que le corpus (le nom du
+       * joueur est plus long que « {JOUEUR} »). On interroge donc l'index avec le debut du
+       * bloc, et on verifie dans les deux sens. */
+      for (const e of ix.parDebut.get(nu.slice(0, 12)) || []) {
+        const score = Math.min(e.nu.length, nu.length);
+        if (score < 12) continue;
+        if (!(e.nu.startsWith(nu) || nu.startsWith(e.nu))) continue;
+        if (!meilleur || score > meilleur.score) {
+          meilleur = { e, score, lu: String(brut).slice(0, 300) };
+        }
       }
     }
-    if (!meilleur) return send(res, 200, { trouve: null, essayes: nus.length });
+    if (!meilleur) return send(res, 200, { trouve: null, essayes: bouts.length });
     const e = meilleur.e;
     return send(res, 200, {
       trouve: {
         id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court,
-        lu: meilleur.x.brut, lettres: meilleur.score,
+        lu: meilleur.lu, lettres: meilleur.score,
       },
-      essayes: nus.length,
+      essayes: bouts.length,
     });
   }
 

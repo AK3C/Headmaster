@@ -568,6 +568,23 @@ ok('le bouton enfonce gagne sur la largeur',
     ro.trouve ? ro.trouve.id + ' · ' + (ro.trouve.fr || '').slice(0, 20) : 'rien',
     rec.code === 200 && ro.trouve && ro.trouve.id === 1 && /Salut/.test(ro.trouve.fr || ''));
 
+  /* ET IL EN RECONNAIT UNE PARMI DES MILLIERS DE BLOCS DE CHARABIA. C'est le cas reel :
+   * la memoire vive rend 6 000 blocs, dont les plus LONGS sont des donnees graphiques
+   * decodees en motifs repetitifs. Ne garder que les plus longs noyait le vrai dialogue —
+   * d'ou l'index par les douze premieres lettres, qui rend six mille blocs gratuits. */
+  const foule = [];
+  for (let i = 0; i < 3000; i++) foule.push('ŒŒŒ¿¿¿ŒŒŒ¿¿¿ŒŒŒ¿¿¿ŒŒŒ¿¿¿ŒŒŒ¿¿¿ ' + i);
+  foule.push('Ciao! Questi\nPOKéMON sono il massimo.');
+  const recFoule = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: foule }),
+  });
+  let rf = {};
+  try { rf = JSON.parse(recFoule.corps); } catch {}
+  ok('…et il la trouve noyee dans trois mille blocs de charabia',
+    rf.trouve ? rf.trouve.id + ' sur ' + rf.essayes + ' blocs' : 'rien',
+    recFoule.code === 200 && rf.trouve && rf.trouve.id === 1 && rf.essayes === 3001);
+
   const rec2 = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     corps: JSON.stringify({ textes: ['zzz rien a voir avec le corpus'] }),

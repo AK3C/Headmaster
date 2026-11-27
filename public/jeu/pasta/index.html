@@ -401,8 +401,11 @@ async function litLaRam(h, cm) {
     }
     if (bouts.length > 4000) break;      // garde-fou : on n'a pas besoin de tout
   }
-  // Les plus longs d'abord : une boite de dialogue pese plus qu'un nom d'objet.
-  bouts.sort((a, b) => b.txt.length - a.txt.length);
+  /* ON NE TRIE PLUS PAR LONGUEUR, ET SURTOUT ON N'EN JETTE PLUS. Les blocs les plus longs
+   * sont des donnees graphiques qui se decodent en charabia repetitif (« Œ  ¿Œ  ¿Œ  ¿… ») ;
+   * le vrai dialogue fait soixante caracteres et se noyait dedans. Le serveur range les
+   * phrases par leurs douze premieres lettres, donc six mille blocs ne lui coutent rien
+   * (27 novembre 2026). */
   return bouts;
 }
 
@@ -410,7 +413,8 @@ async function reconnait(bouts) {
   const r = await fetch('/api/pasta/reconnait', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ textes: bouts.map((b) => b.txt).slice(0, 80) }),
+    // 200 caracteres par bloc suffisent : la reconnaissance se joue sur le debut.
+    body: JSON.stringify({ textes: bouts.slice(0, 6000).map((b) => b.txt.slice(0, 200)) }),
   });
   return r.ok ? r.json() : null;
 }
@@ -455,7 +459,7 @@ async function traduire() {
     const r = await reconnait(bouts);
     note('lecture RAM', {
       blocs: bouts.length, ms: Date.now() - t0,
-      plusLongs: bouts.slice(0, 3).map((b) => ({ off: b.off, lu: b.txt.slice(0, 50) })),
+      exemples: bouts.slice(0, 3).map((b) => ({ off: b.off, lu: b.txt.slice(0, 50) })),
       trouve: r && r.trouve ? r.trouve.it.slice(0, 50) : null,
       lettres: r && r.trouve ? r.trouve.lettres : 0,
     });
