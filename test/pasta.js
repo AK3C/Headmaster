@@ -776,6 +776,22 @@ ok('le bouton enfonce gagne sur la largeur',
       && /\(QUAND\.get\(b\.txt\) \|\| 0\) - \(QUAND\.get\(a\.txt\) \|\| 0\)/.test(pageHtml)
       && /ETATVU = new Set/.test(pageHtml));
 
+  /* LA TOUCHE @ QUITTE LE JEU. Quand une cartouche tourne, c'est son CADRE qui a le
+   * clavier : l'app mere ne voit plus rien, donc ni tab ni echap ne peuvent la ramener.
+   * La sortie part donc de la cartouche et remonte par `postMessage` — arcade, puis app,
+   * qui range la console et reprend le clavier. */
+  ok('la touche @ fait sortir du jeu, et la sortie remonte',
+    /quitterJeu/.test(pageHtml) ? 'oui' : 'non',
+    /e\.key !== '@'/.test(pageHtml) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(pageHtml)
+      && /monteLaSave\(\)/.test(pageHtml));
+  {
+    const arc = fs.readFileSync(path.join(RACINE, 'public', 'arcade.html'), 'utf8');
+    const app = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
+    ok('…et les deux etages au-dessus la relaient',
+      (/quitterJeu/.test(arc) ? 'arcade ' : '') + (/quitterJeu/.test(app) ? 'app' : ''),
+      /quitterJeu/.test(arc) && /pastaFerme\(\)/.test(arc) && /arcMontre\(false\)/.test(app));
+  }
+
   /* LES FLECHES CHOISISSENT LA PARTIE, entree valide, et un chiffre va droit au but. */
   ok('l ecran de choix se pilote au clavier',
     /poseVise/.test(pageHtml) ? 'oui' : 'non',

@@ -280,6 +280,15 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   joueur » au milieu d'une phrase italienne n'apprend rien, donc elles sont retirees du
   texte dit. iOS demande en plus de relire `getVoices()` a `voiceschanged` : la liste est
   vide au chargement ;
+- **LA TOUCHE `@` FAIT SORTIR DU JEU** (27 novembre 2026). Quand une cartouche tourne,
+  c'est **son cadre** qui a le clavier : l'app mere ne voit plus rien passer, donc ni
+  `tab` ni `echap` ne peuvent la ramener. La sortie doit partir de la cartouche et
+  remonter par `postMessage` (`{pd:'quitterJeu'}`) : l'arcade referme ce qui est ouvert et
+  fait suivre, l'app range la console et reprend le clavier — `tab` y rouvre alors la
+  roulette des apps. La partie est deposee avant de partir.
+- **L'ECRAN DE CHOIX SE PILOTE AU CLAVIER** : fleches, entree, ou un chiffre pour aller
+  droit au but. Il vise d'emblee la premiere partie commencee — reprendre est le geste le
+  plus frequent, autant epargner une fleche.
 - **ON CHOISIT SA PARTIE AVANT DE JOUER** (27 novembre 2026). La cartouche s'ouvre sur
   les **trois emplacements d'etat**, avec ce qu'il y a dedans : le temps de jeu, le
   dresseur et l'equipe. Un emplacement vide porte « commencer une nouvelle partie » — même

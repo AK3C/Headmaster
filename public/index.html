@@ -10475,6 +10475,14 @@ function dansArcade(n) {
       if (e.data.pd === 'arcade-plie') arcPliDemande();
       // elle a depose la sauvegarde de la cartouche : on peut vider le cadre
       if (e.data.pd === 'arcade-fermee' && ARC_FERME) arcVideCadre();
+      /* UNE CARTOUCHE A DEMANDE A SORTIR (touche `@` dans le jeu). Le clavier appartenait
+       * au cadre : c'est le seul chemin par lequel une sortie peut nous parvenir. On
+       * range l'arcade et on reprend le clavier — tab remarche alors, et ouvre la
+       * roulette des apps. */
+      if (e.data.pd === 'quitterJeu') {
+        arcMontre(false);
+        try { window.focus(); document.body.focus(); } catch (err) {}
+      }
     });
     window.addEventListener('resize', arcPose);
   }

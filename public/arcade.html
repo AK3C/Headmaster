@@ -3512,6 +3512,15 @@ window.addEventListener('message', (e) => {
    * qui marche en roulant : le clavier appartient alors au cadre, dont les evenements
    * ne remontent pas jusqu'ici (voir le pont, dans `server.js`). */
   if (e.data.pd === 'poly-car') return void polyChoisit(+e.data.n);
+  /* UNE CARTOUCHE DEMANDE A SORTIR (la touche `@`). Quand un jeu tourne, c'est son cadre
+   * qui a le clavier : l'app mere ne voit plus rien, et rien ne peut la ramener. On
+   * referme donc ce qui est ouvert ici, puis on fait suivre — c'est l'app qui range
+   * l'arcade et rend le clavier a la roulette. */
+  if (e.data.pd === 'quitterJeu') {
+    try { if (typeof pastaFerme === 'function' && $('#pasta').classList.contains('on')) pastaFerme(); } catch (err) {}
+    try { window.parent.postMessage({ pd: 'quitterJeu' }, '*'); } catch (err) {}
+    return;
+  }
   // RUN sur un `.html` dans l'atelier : la cartouche vient de changer
   if (e.data.pd === 'page') return pageLancee();
   if (e.data.pd !== 'ferme') return;
