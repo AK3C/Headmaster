@@ -7986,6 +7986,166 @@ function polyRelais(req, res, cible, opt) {
 }
 
 /* ======================================================================
+ *  LE RELAIS `/pirates/` — SEA OF PIRATES DANS UN CADRE A NOUS
+ * ======================================================================
+ *
+ * Demande par Antoine le 27 novembre 2026. Meme geste que `/poly/`, mais le releve est
+ * TOUT AUTRE — et c'est ce qui rend ce relais trois fois plus court :
+ *
+ *  — LE JEU EST AUTO-HEBERGE SUR LE CDN DE CRAZYGAMES
+ *    (`sea-of-pirates-wgp.game-files.crazygames.com/sea-of-pirates-wgp/<build>/`), et
+ *    non chez un auteur. Le numero de build est lu dans la page du portail
+ *    (`loaderConfig.url`), comme la version de PolyTrack dans sa coquille ;
+ *  — LE SEUL VERROU EST UN REFERER. Sans lui le CDN rend **403**, et seulement sur le
+ *    DOCUMENT : les assets passent nus. Avec `referer: crazygames.com` il rend 200 — et
+ *    cette reponse-la ne porte **ni `x-frame-options` ni CSP**. Il n'y a donc rien a
+ *    arracher, juste un en-tete a poser ;
+ *  — LE BUNDLE NE SE VERIFIE PAS. Mesure avant d'ecrire une ligne : aucun
+ *    `location.hostname`, aucun test d'iframe, aucune `ancestorOrigins`. C'etait le
+ *    dernier mur de PolyTrack, celui qui a coute un patch de bundle a la volee ; ici il
+ *    n'existe pas, donc **on ne reecrit RIEN** et tout part en flux — 600 ko de JS
+ *    qu'on n'a pas a bufferiser pour les relire, et la compression du CDN qui traverse
+ *    telle quelle (d'ou `content-encoding` et `content-length` GARDES, au contraire de
+ *    `/poly/` : un corps qu'on ne touche pas reste exact) ;
+ *  — LE SERVEUR MULTIJOUEUR N'EST PAS RELAYE. `wss://crazy-pirates-eu.fly.dev` accepte
+ *    n'importe quelle `Origin` (verifie : poignee de main 101 depuis une origine
+ *    quelconque) et son `/health` repond `access-control-allow-origin: *`. Il suffit de
+ *    le NOMMER dans notre CSP ; un relais websocket de plus n'acheterait rien.
+ *
+ * CE QUE LE COMPTE CRAZYGAMES DEVIENT, parce que la question se reposera : il reste
+ * dehors, et ce n'est pas rattrapable ici. Leur SDK ne regarde pas le domaine — il CRIE
+ * a ses fenetres parentes (`checkCrazyGamesGF` en postMessage, jusqu'a
+ * l'arriere-grand-parent) et attend la confirmation de LEUR cadre-de-jeu. Personne ne
+ * repond sous notre origine : au bout de 7 s l'environnement passe a `disabled`, donc
+ * pas de compte, pas de pub, pas de lien d'invitation. Le jeu est ECRIT POUR CA
+ * (`init()` rend `false`, tout ce qui en depend est saute) et identifie alors un invite
+ * par une cle `{gid, secret}` tiree au sort et gardee en localStorage — la carriere vit
+ * sur leur serveur contre cette cle. Antoine a donc ici un pirate a lui, durable,
+ * multijoueur compris, qui ne fusionnera jamais avec celui de crazygames.com. L'autre
+ * demanderait d'encadrer LEUR page (qui refuse le cadre) et d'y faire traverser son
+ * cookie de session : du proxy d'identifiants pour un tiers servi sous notre origine.
+ * Tranche le 27 novembre : on ne le fait pas, et la sortie `↗` vers le site a ete
+ * retiree dans la foulee.
+ *
+ * CE QUE CE RELAIS COUTE, comme `/poly/` : servi sous notre origine, ce jeu est du code
+ * tiers qui peut atteindre `window.parent` et nos routes, `/api/shell` comprise. Les
+ * bornes sont les memes — deux hotes nommes en dur, aucun cookie qui traverse dans un
+ * sens ni dans l'autre, et un CSP qui ferme `connect-src` sur le seul serveur de jeu.
+ */
+const SOP_PREFIXE = '/pirates/';
+const SOP_PAGE = 'https://www.crazygames.com/game/sea-of-pirates-wgp';
+const SOP_HOTE = 'sea-of-pirates-wgp.game-files.crazygames.com';
+const SOP_JEU = 'sea-of-pirates-wgp';
+const SOP_REFERER = 'https://www.crazygames.com/';
+const SOP_MP = 'crazy-pirates-eu.fly.dev';
+const SOP_BUILD_SECOURS = '9';
+
+/* `script-src 'self'` SANS `sdk.crazygames.com` : le SDK est bloque EXPRES. Il ne sert
+ * ici qu'a la regie publicitaire (le compte, lui, est hors de portee de toute facon),
+ * et son chargeur est ecrit pour l'echec — `onerror` resout, `init()` rend `false`.
+ * `wasm-unsafe-eval` et `unsafe-inline` : trois.js compile ses shaders et la page porte
+ * ses styles. `connect-src` ne nomme que le serveur de parties. */
+const SOP_CSP = "default-src 'self' data: blob:; "
+  + "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; "
+  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+  + "font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; "
+  + "connect-src 'self' https://" + SOP_MP + " wss://" + SOP_MP + "; "
+  + "frame-ancestors 'self'";
+
+/* On ne repasse pas : ce qui refuse le cadre, ce qui pose un cookie, et ce qui ne vaut
+ * que pour le saut precedent. `content-encoding` et `content-length` RESTENT — le corps
+ * traverse sans etre touche, les annoncer faux serait le casser. */
+const SOP_TETES_MUETTES = new Set(['x-frame-options', 'content-security-policy',
+  'content-security-policy-report-only', 'strict-transport-security', 'set-cookie',
+  'connection', 'keep-alive', 'transfer-encoding', 'upgrade']);
+
+const SOP_BUILD_TTL = 6 * 3600e3;
+let SOP_BUILD = { v: '', at: 0 };
+
+/**
+ * LE NUMERO DE BUILD, lu dans la page du portail — il monte a chaque mise a jour du jeu
+ * (9 le 27 novembre 2026, pour un jeu publie la veille : ca bouge souvent). Il est DANS
+ * LE CHEMIN pour la meme raison que la version de PolyTrack : les adresses relatives du
+ * jeu le portent alors toutes seules, il n'y a rien a reecrire, et le cache du
+ * navigateur se perime de lui-meme a la mise a jour.
+ *
+ * On ne tombe JAMAIS en panne sur cette lecture : `SOP_BUILD_SECOURS` prend le relais si
+ * crazygames ne repond pas, quitte a servir un build d'hier.
+ */
+async function sopBuild() {
+  if (SOP_BUILD.v && Date.now() - SOP_BUILD.at < SOP_BUILD_TTL) return SOP_BUILD.v;
+  let v = '';
+  try {
+    const r = await linkGet(SOP_PAGE, 0);
+    const motif = new RegExp(SOP_HOTE.replace(/\./g, '\\.') + '/' + SOP_JEU + '/([0-9]{1,6})/');
+    const m = motif.exec(String((r && r.body) || ''));
+    if (m) v = m[1];
+  } catch {}
+  if (!v) v = SOP_BUILD.v || SOP_BUILD_SECOURS;
+  if (v !== SOP_BUILD.v) log(`relais pirates : build ${v}`);
+  SOP_BUILD = { v, at: Date.now() };
+  return v;
+}
+
+/** Le premier segment apres `/pirates/` : le build, et rien d'autre. */
+function sopBuildOk(v) { return /^[0-9]{1,6}$/.test(String(v || '')); }
+
+/**
+ * L'ALLER-RETOUR. Tout est en flux : aucune reponse n'est lue, donc rien n'est garde en
+ * memoire et le CSP est pose sur le seul HTML — un CSP sur une image ne protege rien.
+ *
+ * LES COOKIES NE TRAVERSENT NI DANS UN SENS NI DANS L'AUTRE. Les notres n'ont rien a
+ * faire chez un tiers, et un `set-cookie` du CDN pose sur notre origine serait un cookie
+ * de plus sur l'app qui porte `/api/shell`.
+ */
+function sopRelais(req, res, cible) {
+  const tetes = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    const n = k.toLowerCase();
+    if (n === 'host' || n === 'connection' || n === 'upgrade' || n === 'origin'
+      || n === 'referer' || n === 'cookie') continue;
+    tetes[n] = v;
+  }
+  tetes.host = SOP_HOTE;
+  // L'EN-TETE QUI FAIT TOUT : sans lui le CDN rend 403 sur le document.
+  tetes.referer = SOP_REFERER;
+  const amont = https.request(cible, { method: req.method, headers: tetes, timeout: 30000 }, (r) => {
+    const sortantes = {};
+    for (const [k, v] of Object.entries(r.headers)) {
+      const n = k.toLowerCase();
+      // `access-control-*` : la reponse revient de NOTRE origine, ces en-tetes ne
+      // designent plus personne.
+      if (SOP_TETES_MUETTES.has(n) || n.startsWith('access-control-')) continue;
+      sortantes[n] = v;
+    }
+    const code = r.statusCode || 200;
+    const loc = r.headers.location;
+    if (code >= 300 && code < 400 && loc) {
+      // Une redirection DANS le jeu reste dans le relais ; ailleurs, on ne suit pas.
+      let vers = null;
+      try { vers = new URL(loc, cible); } catch {}
+      const m = vers && vers.hostname === SOP_HOTE
+        ? new RegExp('^/' + SOP_JEU + '(/.*)$').exec(vers.pathname) : null;
+      if (m) sortantes.location = localTok(SOP_PREFIXE.slice(0, -1) + m[1] + vers.search);
+      r.resume();
+      res.writeHead(code, sortantes);
+      return res.end();
+    }
+    if (/text\/html/i.test(String(r.headers['content-type'] || ''))) {
+      sortantes['content-security-policy'] = SOP_CSP;
+      sortantes['cache-control'] = 'no-store';
+    }
+    res.writeHead(code, sortantes);
+    r.pipe(res);
+  });
+  amont.on('timeout', () => amont.destroy());
+  amont.on('error', (e) => {
+    try { send(res, 502, { error: 'crazygames injoignable : ' + String(e.code || e.message) }); } catch {}
+  });
+  amont.end();
+}
+
+/* ======================================================================
  *  LES PORTS LOCAUX — ce qui ECOUTE sur cette machine, et qui s'affiche
  * ======================================================================
  *
@@ -10272,6 +10432,38 @@ async function handle(req, res, url) {
     if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
     const cible = new URL('https://' + POLY_API_HOTE + sous + (url.search || ''));
     return polyRelais(req, res, cible, { cle: '', origine: POLY_ORIGINE });
+  }
+
+  /**
+   * LE RELAIS `/pirates/` — Sea of Pirates, servi sous notre origine (voir le bloc de
+   * doc de `sopBuild`). `/pirates/` seul redirige vers `/pirates/<build>/` : c'est la
+   * seule adresse que l'arcade et le lanceur connaissent, le numero etant lu a chaud.
+   * Tout le reste passe tel quel — ce jeu ne se verifie pas, il n'y a rien a reecrire.
+   */
+  if (p === '/pirates' || p === SOP_PREFIXE || p.startsWith(SOP_PREFIXE)) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return send(res, 405, { error: 'methode refusee' });
+    }
+    const reste = p === '/pirates' ? '' : p.slice(SOP_PREFIXE.length);
+    const seg = reste.split('/')[0] || '';
+    // Pas encore de build dans l'adresse : on le resout et on y renvoie. LA QUESTION
+    // SUIT — c'est par elle que la fenetre dit si le son est coupe (`?mute=1`, lu par
+    // le jeu lui-meme) : la perdre ici, c'est un jeu qui demarre en musique une fois
+    // sur deux et une cause introuvable depuis la page.
+    if (!sopBuildOk(seg)) {
+      const v = await sopBuild();
+      res.writeHead(302, {
+        location: localTok(SOP_PREFIXE + v + '/' + (url.search || '')),
+        'cache-control': 'no-store',
+      });
+      return res.end();
+    }
+    const sous = reste.slice(seg.length) || '/';
+    if (sous.includes('..')) return send(res, 400, { error: 'chemin refuse' });
+    const chemin = sous === '/' ? '/index.html' : sous;
+    const cible = new URL('https://' + SOP_HOTE + '/' + SOP_JEU + '/' + seg + chemin
+      + (url.search || ''));
+    return sopRelais(req, res, cible);
   }
 
   /* ------------------------------------------------------------------ SHOWDOWN */
