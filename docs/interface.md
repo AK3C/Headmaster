@@ -941,6 +941,29 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   navigateur : a l'ouverture `document.activeElement` vaut `jeuxFrame`, droite puis
   gauche ramenent sur la meme tuile, la fleche de la page mere ne bouge plus `CURRENT`,
   et apres un jeu referme les fleches deplacent encore le viseur.
+  **... ET CE QUI N'EST PAS A LUI REMONTE A LA MERE** (27 novembre, le defaut d'apres).
+  Antoine : « des que j'appuie sur tab et sur les fleches ca fait n'importe quoi, la
+  roulette ne s'affiche pas et les fleches ne marchent plus ». Les deux moities se
+  suivent. Depuis que le cadre prend le clavier, la page mere ne recoit plus rien — or
+  **`tab` n'est pas a lui** (c'est le bandeau des espaces) et le pilotage de la
+  roulette au clavier n'existe QUE dans `index.html` (`ouvreArcClavier` n'est exposee
+  que si `!DANS_CADRE`). Tab ne faisait donc rien du tout. Et quand la roulette finit
+  par s'ouvrir, **les fleches ne sont plus a lui non plus** : elles la parcourent.
+  Le lanceur emprunte donc le pont du carnet, a l'identique : `A_LA_MERE` (tab) toujours,
+  `AU_BANDEAU` (fleches, entree, echap, chiffres) **quand la roulette est ouverte** —
+  et il sait qu'elle l'est parce que `ditBandeau` le lui dit (`{pd:'wsbar'}`), comme au
+  carnet et a l'atelier.
+  Le routage de ces touches etait ecrit **deux fois a l'identique** (carnet, atelier) et
+  le lanceur en demandait une troisieme copie : il vit maintenant dans
+  **`toucheRoulette(k)`**, qui rend `true` quand elle a pris la touche — chaque univers
+  garde ainsi ses raccourcis a lui (`n`, `c`, `m`) et ne lui laisse que ce qui
+  appartient a la roulette.
+  Mesure dans un vrai navigateur, tab envoye DEPUIS le cadre : la roulette s'ouvre sur
+  « Gaming — ici », deux fleches haut la menent au Carnet, entree y va et ferme Gaming ;
+  echap la referme en laissant Gaming, et la fleche suivante redeplace le viseur des
+  tuiles. Attention en mesurant : l'etiquette de la roulette se redessine en differe, et
+  `rAF` ne tourne pas dans le navigateur des bancs — sans 250 ms d'attente on lit
+  l'etat d'AVANT la touche et l'on croit que rien ne bouge (voir `docs/bancs.md`).
   **ET LA MEME COMBINAISON RAMENE** (27 novembre). Antoine : « quand je pars de l'app
   gaming avec + et -, je n'arrive plus a y retourner en utilisant les boutons de la
   manette ». `gamepadconnected` ne part qu'UNE FOIS, a la premiere pression apres le

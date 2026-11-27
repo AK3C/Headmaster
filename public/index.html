@@ -9215,6 +9215,37 @@ addEvent = function (ev) {
 };
 
 /**
+ * UNE TOUCHE REMONTEE PAR UN CADRE : LA ROULETTE DES APPS, ET RIEN D'AUTRE.
+ *
+ * Les univers sont des documents a part : quand l'un d'eux a le clavier, la page mere
+ * ne recoit plus rien, et c'est le cadre qui lui repasse les touches qui ne lui
+ * appartiennent pas (`pont('key', …)` dans le carnet, l'atelier, le lanceur). Le
+ * routage etait ecrit DEUX FOIS a l'identique, et le lanceur en demandait une
+ * troisieme copie — d'ou cette fonction, le 27 novembre 2026.
+ *
+ * Elle rend `true` quand elle a pris la touche : chaque univers garde ainsi ses
+ * raccourcis a lui (`n` pour le carnet, `c`/`m` pour l'atelier) et ne lui laisse que ce
+ * qui appartient a la roulette.
+ */
+function toucheRoulette(k) {
+  if (k === 'Tab') {
+    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
+    else if (window.ouvreArcClavier) window.ouvreArcClavier();
+    return true;
+  }
+  // Les fleches et entree ne valent QUE roulette ouverte : autrement elles appartiennent
+  // au cadre, qui s'en sert pour tourner ses pages ou viser ses tuiles.
+  if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return false;
+  if (k === 'Escape') { window.fermeArcClavier(false); return true; }
+  if (k === 'ArrowDown') { window.navigueArcClavier(1); return true; }
+  if (k === 'ArrowUp') { window.navigueArcClavier(-1); return true; }
+  if (k === 'ArrowRight') { if (window.arcCtrlClavier) window.arcCtrlClavier(true); return true; }
+  if (k === 'ArrowLeft') { if (window.arcCtrlClavier) window.arcCtrlClavier(false); return true; }
+  if (k === 'Enter') { window.fermeArcClavier(true); return true; }
+  return false;
+}
+
+/**
  * Le pont avec la page du carnet. On ne fait confiance qu'a ce qui vient de NOTRE
  * iframe — l'origine n'est pas verifiable ici (l'app se joint par trois adresses : le
  * nom Tailscale, l'IP du Wi-Fi, localhost), mais la source, elle, l'est.
@@ -9236,24 +9267,8 @@ window.addEventListener('message', (ev) => {
   if (m.pd === 'image') return ouvrirImage(m.url, m.nom);
   if (m.pd !== 'key') return;
   // le clavier du carnet : seules les touches qui ne lui appartiennent pas remontent
-  if (m.key === 'Tab') {
-    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
-    else if (window.ouvreArcClavier) window.ouvreArcClavier();
-    return;
-  }
+  if (toucheRoulette(m.key)) return;
   if (m.key === 'n' || m.key === 'N') return toggleNotes();
-  if (m.key === 'Escape') {
-    if (window.arcClavierOuvert && window.arcClavierOuvert()) { window.fermeArcClavier(false); return; }
-    return;
-  }
-  // les fleches et entree ne valent QUE roulette ouverte : autrement elles appartiennent
-  // au carnet, qui s'en servira pour tourner ses pages
-  if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
-  if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
-  if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
-  if (m.key === 'ArrowRight') return window.arcCtrlClavier && window.arcCtrlClavier(true);
-  if (m.key === 'ArrowLeft') return window.arcCtrlClavier && window.arcCtrlClavier(false);
-  if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
 
 /* ---------- l'univers code : l'atelier ---------- */
@@ -10588,24 +10603,28 @@ window.addEventListener('message', (ev) => {
     return;
   }
   if (m.pd !== 'key') return;
-  if (m.key === 'Tab') {
-    if (window.arcClavierOuvert && window.arcClavierOuvert()) window.fermeArcClavier(false);
-    else if (window.ouvreArcClavier) window.ouvreArcClavier();
-    return;
-  }
+  if (toucheRoulette(m.key)) return;
   if (m.key === 'c' || m.key === 'C') return toggleCode();
   if (m.key === 'm' || m.key === 'M') return toggleMistral();
   if (m.key === 'Escape') {
-    if (window.arcClavierOuvert && window.arcClavierOuvert()) { window.fermeArcClavier(false); return; }
     return HOME_ON ? showHome(false) : MISTRAL_ON ? showMistral(false) : showCode(false);
   }
-  if (!window.arcClavierOuvert || !window.arcClavierOuvert()) return;
-  if (m.key === 'ArrowDown') return window.navigueArcClavier(1);
-  if (m.key === 'ArrowUp') return window.navigueArcClavier(-1);
-  if (m.key === 'ArrowRight') return window.arcCtrlClavier && window.arcCtrlClavier(true);
-  if (m.key === 'ArrowLeft') return window.arcCtrlClavier && window.arcCtrlClavier(false);
-  if (m.key === 'Enter') return window.fermeArcClavier(true);
 });
+
+/* ... ET AU LANCEUR, pour la meme raison : roulette ouverte, les fleches sont a elle.
+   Sans ca, `tab` depuis Gaming ouvrait bien la roulette (le cadre fait remonter la
+   touche) mais les fleches continuaient de deplacer le viseur des tuiles — on voyait
+   « n'importe quoi » : une roulette qu'aucune fleche ne parcourt. */
+const _ditBandeauJeux = ditBandeau;
+ditBandeau = function () {
+  const r = _ditBandeauJeux();
+  const f = $('#jeuxFrame');
+  if (f && f.contentWindow && f.contentWindow.postMessage) {
+    const ouvert = window.arcClavierOuvert ? window.arcClavierOuvert() : false;
+    try { f.contentWindow.postMessage({ pd: 'wsbar', open: ouvert }, '*'); } catch (e) {}
+  }
+  return r;
+};
 
 // La roulette parle aussi a l'atelier : il ne doit pas garder le clavier pendant ce
 // temps-la. Et changer de projet change ce que l'atelier affiche.
@@ -11040,9 +11059,11 @@ window.showJeux = showJeux;
  * page —, et les trois fonctions qui portaient l'ancien chemin sont parties avec leur
  * message. La console garde les siennes, elle a son rayon. */
 
-/** Ce que le lanceur demande : ouvrir une app de l'iPad, ou se fermer. */
+/** Ce que le lanceur demande : ouvrir une app de l'iPad, se fermer, ou rendre une
+ *  touche qui ne lui appartient pas (tab, et les fleches quand la roulette est la). */
 function jeuxMessage(d) {
   if (!d) return false;
+  if (d.pd === 'key') return toucheRoulette(d.key);
   if (d.pd === 'jeux-lance' && d.url) {
     // PAS de `window.open` : iOS le traite en popup et le bloque hors geste direct.
     // Une affectation de `location` sur un schema inconnu ne fait rien — la page reste.

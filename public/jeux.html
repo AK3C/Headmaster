@@ -725,10 +725,32 @@ function padStop() {
 window.addEventListener('gamepadconnected', () => { if (!JEU_OUVERT) dit('manette connectée'); padDepart(); });
 window.addEventListener('gamepaddisconnected', () => { padEtat(); });
 
+/* LES TOUCHES QUI NE NOUS APPARTIENNENT PAS REMONTENT A LA MERE.
+ *
+ * Meme pont que le carnet et l'atelier (`A_LA_MERE` dans `notes.html`), et pour la
+ * meme raison : depuis que ce cadre prend le clavier, la page mere ne recoit plus
+ * rien. `tab` ouvre le bandeau des espaces — il n'est pas a nous —, et des que la
+ * roulette est ouverte les FLECHES non plus : elles la parcourent.
+ *
+ * Sans ce renvoi, `tab` depuis Gaming ne faisait rien du tout, puis les fleches
+ * deplacaient toujours le viseur des tuiles sous une roulette invisible — « ca fait
+ * n'importe quoi », et c'est exactement ce que ca donnait.
+ */
+let BANDEAU = false;         // la roulette est-elle ouverte dans la page mere ?
+const A_LA_MERE = ['Tab'];
+const AU_BANDEAU = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
 /* Le clavier suit la meme route que la manette : c'est le meme viseur. */
 window.addEventListener('keydown', (e) => {
   if (e.target && /input/i.test(e.target.tagName || '')) {
     if (e.key === 'Escape') fermeDlg();
+    return;
+  }
+  if (!e.metaKey && !e.ctrlKey && !e.altKey
+    && (A_LA_MERE.includes(e.key) || (BANDEAU && AU_BANDEAU.includes(e.key)))) {
+    e.preventDefault();
+    versMere({ pd: 'key', key: e.key });
     return;
   }
   if (e.key === 'ArrowLeft') { viseVers(-1, 0); e.preventDefault(); }
@@ -833,6 +855,9 @@ window.addEventListener('message', (e) => {
   /* L'UNIVERS EST-IL A L'ECRAN ? Notre page ne peut pas le savoir : la page mere se
      contente de la CACHER, `visibilityState` ne bouge pas et aucun evenement ne part.
      Sans cette ligne, la manette continuait d'etre lue derriere le carnet. */
+  // La roulette s'ouvre ou se ferme dans la page mere : tant qu'elle est la, les
+  // fleches sont a elle.
+  if (e.data.pd === 'wsbar') { BANDEAU = !!e.data.open; return; }
   if (e.data.pd === 'jeux-visible') {
     VU = !!e.data.on;
     if (VU) padDepart(); else padStop();
