@@ -228,11 +228,8 @@ const E = window.PastaEcran;
 
 let PHRASE = null;      // la phrase affichee
 let ADRS = null;        // les paires (adresse, longueur) du corpus
-let SUIVI = null;       // les candidats hors ROM, suivis dans le temps
 let OFF = null;         // l'offset retenu au dernier coup — jamais definitif
 let DERNADR = 0;        // la derniere adresse lue : c'est son changement qui vide l'ecran
-let GUET = null;        // la relecture reguliere des candidats
-let SUIVI_RAM = null;   // les pointeurs vers la RAM du GBA (0x02…/0x03…), suivis a part
 
 /* LE SENS DE LECTURE. « Que ca s'affiche direct en francais plutot qu'en italien » : le
  * defaut est FRANÇAIS D'ABORD. Ca retourne la pedagogie du depart — « on essaie de
@@ -358,20 +355,77 @@ function note(quoi, det) {
   } catch {}
 }
 
-/* UNE PRESSION SUR TRADUIRE, ET LE CHOIX SE REFAIT A CHAQUE FOIS.
+/* CE QUI A ETE ESSAYE AVANT, ET POURQUOI C'EST PARTI (27 novembre 2026). Quatre
+ * approches par POINTEUR ont echoue, chacune pour une raison que le journal a nommee :
+ * on ne reconnaissait que les DEBUTS de phrase alors que le champ vise le caractere en
+ * cours ; le heap porte la copie de la ROM, donc des milliers de pointeurs constants ; le
+ * premier candidat venu etait retenu pour toujours ; et enfin, apres avoir tout balaye —
+ * 259 681 pointeurs de ROM, 237 094 de RAM — aucun candidat visant du texte n'avait
+ * jamais bouge. Le detail est dans `docs/emerald-pasta.md` ; le code, lui, cherche
+ * maintenant LE TEXTE et non son adresse. */
+let CHARMAP = null;     // la table de caracteres du jeu
+let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
+let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
+
+async function prendCharmap() {
+  if (CHARMAP) return CHARMAP;
+  const r = await fetch('/api/pasta/charmap.json');
+  if (!r.ok) throw new Error('table de caractères indisponible');
+  const o = await r.json();
+  CHARMAP = { cm: o.cm || {}, vars: o.vars || {} };
+  return CHARMAP;
+}
+
+/* LES TRANCHES DE LA ROM, qu'on ne relira pas : elle contient TOUT le texte du jeu, donc
+ * y chercher du texte vivant n'a aucun sens — on y trouverait les 9 567 phrases. On les
+ * reconnait a leur densite de pointeurs (voir `tranchesDenses`). */
+function zoneRom(h) {
+  if (ROMZONE) return ROMZONE;
+  const tout = E.balayePointeurs(h, 0);
+  ROMZONE = E.tranchesDenses(tout, 2000);
+  note('zone ROM', { pointeurs: tout.n, tranches: ROMZONE.size });
+  return ROMZONE;
+}
+
+/* LE TEXTE QUE LE JEU EST EN TRAIN D'AFFICHER, lu directement dans sa memoire vive. */
+async function litLaRam(h, cm) {
+  const rom = zoneRom(h);
+  const bouts = [];
+  const nb = Math.ceil(h.length / E.TRANCHE);
+  for (let t = 0; t < nb; t++) {
+    if (rom.has(t)) continue;
+    const debut = t * E.TRANCHE;
+    for (const b of E.blocsTexte(h, debut, Math.min(h.length, debut + E.TRANCHE), 15)) {
+      const txt = E.decodeTexte(h, b.off, Math.min(b.len, 300), cm.cm, cm.vars);
+      if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) bouts.push({ off: b.off, txt });
+    }
+    if (bouts.length > 4000) break;      // garde-fou : on n'a pas besoin de tout
+  }
+  // Les plus longs d'abord : une boite de dialogue pese plus qu'un nom d'objet.
+  bouts.sort((a, b) => b.txt.length - a.txt.length);
+  return bouts;
+}
+
+async function reconnait(bouts) {
+  const r = await fetch('/api/pasta/reconnait', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ textes: bouts.map((b) => b.txt).slice(0, 80) }),
+  });
+  return r.ok ? r.json() : null;
+}
+
+/* UNE PRESSION SUR TRADUIRE — ON NE CHERCHE PLUS UNE ADRESSE, ON CHERCHE LE TEXTE.
  *
- * TROIS ESSAIS RATES, TROIS CAUSES DIFFERENTES, ET LE JOURNAL LES A TOUTES NOMMEES :
- *   — on ne reconnaissait que les DEBUTS de phrase, alors que le pointeur vise le
- *     caractere en cours ;
- *   — le heap porte la copie de la ROM, donc des milliers de pointeurs constants ;
- *   — et enfin : apres avoir ecarte la ROM il restait 920 candidats, la page prenait le
- *     PREMIER et ne le remettait jamais en question. D'ou une phrase fausse, et la meme
- *     pendant tous les dialogues (27 novembre 2026).
+ * Quatre approches par pointeur ont echoue, et le journal les a toutes enterrees :
+ * 259 681 pointeurs de ROM (596 visant du texte, aucun n'ayant jamais bouge), 237 094
+ * pointeurs de RAM (65 agites, tous des adresses de pile). Le champ du text printer ne se
+ * laisse pas prendre comme ca.
  *
- * CE QUI TRANCHE VRAIMENT demande du TEMPS, pas une image : le champ du text printer est
- * le mot qui saute d'une phrase connue a une autre QUAND LA BOITE CHANGE. On relit donc
- * les candidats toutes les 400 ms depuis le demarrage (`guette`), on compte, et chaque
- * pression reprend le classement a jour — jamais un offset grave dans le marbre.
+ * Alors on lit la memoire vive comme ce qu'elle est : des octets du jeu. Un bloc d'au
+ * moins quinze octets lisibles hors de la copie de la ROM, c'est du texte en train d'etre
+ * affiche. On decode, le serveur reconnait la phrase, et c'est fini — et ca marche aussi
+ * pour les phrases a substitution, qu'aucune approche par adresse n'aurait attrapees.
  */
 async function traduire() {
   if (CHERCHE) return;
@@ -380,98 +434,41 @@ async function traduire() {
   try {
     const h = heap();
     if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
-    const adrs = await prendAdresses();
-    if (!SUIVI) await cherche(h, adrs);
-    if (!SUIVI || !SUIVI.n) {
-      $('#source').textContent = 'aucune phrase du corpus en mémoire — '
-        + 'le jeu est-il dans un dialogue ?';
-      return;
-    }
-    E.suivreMaj(SUIVI, heap() || h, adrs);
+    const cm = await prendCharmap();
+    await prendAdresses();
 
-    const ordre = E.classement(SUIVI);
-    const bouges = ordre.filter((k) => SUIVI.chg[k] > 0).length;
-    /* CE QUI SE MESURE ICI : « ca change » et « ca change VERS DU TEXTE » ne sont pas la
-     * meme chose, et c'est la difference entre « le pointeur est la, je le note mal » et
-     * « il n'est pas la ». */
-    const dedans = E.dansCorpus(SUIVI, adrs);
-    let agites = 0;
-    for (let k = 0; k < SUIVI.n; k++) if (SUIVI.tot[k]) agites++;
-    let ramAgites = 0;
-    const ramTete = [];
-    if (SUIVI_RAM) {
-      for (let k = 0; k < SUIVI_RAM.n; k++) if (SUIVI_RAM.tot[k]) ramAgites++;
-      const o = [];
-      for (let k = 0; k < SUIVI_RAM.n; k++) o.push(k);
-      o.sort((a, b) => SUIVI_RAM.tot[b] - SUIVI_RAM.tot[a]);
-      for (const k of o.slice(0, 5)) {
-        ramTete.push({
-          off: SUIVI_RAM.offs[k], adr: '0x' + SUIVI_RAM.vals[k].toString(16),
-          tot: SUIVI_RAM.tot[k],
-        });
+    /* LE CHEMIN RAPIDE : la ou l'on a trouve du texte la derniere fois. Le tampon d'une
+     * boite ne change pas d'adresse d'un dialogue a l'autre. */
+    if (BLOC !== null) {
+      const txt = E.decodeTexte(h, BLOC, 300, cm.cm, cm.vars);
+      if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) {
+        const r = await reconnait([{ off: BLOC, txt }]);
+        note('relecture du bloc', { off: BLOC, lu: txt.slice(0, 60), trouve: !!(r && r.trouve) });
+        if (r && r.trouve) return montre(r.trouve);
       }
+      BLOC = null;             // il ne porte plus de texte connu : on recherche
     }
-    note('choix', {
-      suivis: SUIVI.n, bouges, agites, dansCorpus: dedans.length,
-      ram: SUIVI_RAM ? SUIVI_RAM.n : 0, ramAgites, ramTete,
-      corpus: dedans.slice(0, 5).map((k) => ({
-        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16),
-        chg: SUIVI.chg[k], tot: SUIVI.tot[k],
-      })),
-      tete: ordre.slice(0, 3).map((k) => ({
-        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16),
-        chg: SUIVI.chg[k], tot: SUIVI.tot[k],
-      })),
+
+    $('#source').textContent = 'je lis la mémoire du jeu…';
+    const t0 = Date.now();
+    const bouts = await litLaRam(h, cm);
+    const r = await reconnait(bouts);
+    note('lecture RAM', {
+      blocs: bouts.length, ms: Date.now() - t0,
+      plusLongs: bouts.slice(0, 3).map((b) => ({ off: b.off, lu: b.txt.slice(0, 50) })),
+      trouve: r && r.trouve ? r.trouve.it.slice(0, 50) : null,
+      lettres: r && r.trouve ? r.trouve.lettres : 0,
     });
-
-    /* AUCUN N'A ENCORE SAUTE D'UNE PHRASE A L'AUTRE : on ne peut pas choisir, et le dire
-     * vaut mieux que de tirer au sort — c'est exactement ce qui affichait une phrase
-     * fausse. Il suffit de faire defiler UNE boite de plus. */
-    /* UN CANDIDAT QUI VISE DU TEXTE, MEME SANS AVOIR CHANGE, VAUT MIEUX QUE RIEN : c'est
-     * le cas d'une boite deja ecrite quand on ouvre la cartouche. On ne l'essaie que
-     * faute de mieux, et le journal le note comme tel. */
-    /* …MAIS SEULEMENT S'IL Y EN A UNE POIGNEE. Avec 344 pointeurs de texte figes dans la
-     * memoire, en prendre un au hasard, c'est afficher « La mia fantasia scoppia… » quand
-     * le professeur dit « Ciao! Scusa se ti ho fatto attendere » — vu le 27 novembre 2026.
-     * Au-dela de trois, on ne devine pas : on attend d'en voir un bouger. */
-    if (!bouges && dedans.length && dedans.length <= 3) {
-      for (const k of dedans.slice(0, 3)) {
-        const p = await resous(SUIVI.vals[k]);
-        note('essai sans mouvement', {
-          off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), tot: SUIVI.tot[k],
-          rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
-        });
-        if (p && p.it) {
-          OFF = SUIVI.offs[k]; DERNADR = SUIVI.vals[k]; MANQUES = 0;
-          lanceVeille();
-          return montre(p);
-        }
-      }
+    if (r && r.trouve) {
+      /* On retient OU on l'a lu : la prochaine pression sera instantanee. */
+      const gagnant = bouts.find((b) => b.txt && r.trouve.lu && b.txt.startsWith(r.trouve.lu.slice(0, 20)));
+      BLOC = gagnant ? gagnant.off : null;
+      return montre(r.trouve);
     }
-    if (!bouges) {
-      await sonde();
-      $('#source').textContent = 'passe au dialogue suivant et retape '
-        + '(' + SUIVI.n + ' candidats, aucun n’a encore changé)';
-      return;
-    }
-
-    for (const k of ordre) {
-      if (!SUIVI.chg[k]) break;
-      const p = await resous(SUIVI.vals[k]);
-      note('essai', {
-        off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16), chg: SUIVI.chg[k],
-        rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
-      });
-      if (p && p.it) {
-        OFF = SUIVI.offs[k];
-        DERNADR = SUIVI.vals[k];
-        MANQUES = 0;
-        lanceVeille();
-        return montre(p);
-      }
-    }
-    $('#source').textContent = bouges + ' candidat(s) ont changé, aucun ne vise du texte '
-      + 'connu — passe au dialogue suivant et retape';
+    $('#source').textContent = bouts.length
+      ? bouts.length + ' textes lus en mémoire, aucun ne correspond — '
+        + 'retape pendant une boîte de dialogue'
+      : 'aucun texte lisible en mémoire — le jeu est-il démarré ?';
   } catch (e) {
     note('rate', { err: String((e && e.message) || e) });
     $('#source').textContent = 'raté — ' + (e.message || e);
@@ -538,104 +535,6 @@ async function sonde() {
  * dresser la liste des mots a surveiller. La ROM en est ecartee ici (voir
  * `tranchesDenses`) : ses tables de pointeurs ne changent jamais, les suivre serait lire
  * 29 800 mots pour rien. */
-async function cherche(h, adrs) {
-  $('#source').textContent = 'je cherche où le jeu écrit…';
-  /* TOUS LES POINTEURS DE CARTOUCHE DU HEAP, PUIS LA ROM EN MOINS.
-   *
-   * On a essaye plus fin, et c'etait plus faux : chercher d'abord « ou ca bouge » avec un
-   * echantillon tous les 4 ko ne voit qu'un millieme de la memoire, et le champ du jeu
-   * tombait systematiquement dans l'angle mort (8 833 candidats, 344 pointant du texte,
-   * tous figes — 27 novembre 2026). Ici, aucune hypothese sur la carte memoire du coeur :
-   * on prend tout, on jette les tranches ou les pointeurs se comptent par milliers (la
-   * copie de la ROM), et on suit le reste. */
-  const tout = E.balayePointeurs(h, 0);
-  const denses = E.tranchesDenses(tout, 2000);
-  const dehors = E.horsDenses(tout, denses);
-  /* ET LES POINTEURS VERS LA RAM DU GBA (`0x02…` l'EWRAM, `0x03…` l'IWRAM), suivis a part.
-   * La specification le disait des le debut et on ne l'avait pas branche : une phrase a
-   * substitution est RECOPIEE en RAM (`gStringVar4`), et le champ du text printer vise
-   * alors cette copie — jamais la ROM. Le journal du 27 novembre 2026 l'a confirme en
-   * creux : 596 candidats visant du texte, **aucun** n'ayant jamais bouge. On ne peut pas
-   * encore resoudre ces adresses-la (le corpus est indexe sur la ROM), mais on peut
-   * COMPTER qui bouge, et c'est ce qui dira si le champ est bien la. */
-  const ram = E.balayePointeurs(h, 400000, [0x02, 0x03]);
-  SUIVI_RAM = E.suivreInit(ram);
-  note('balayage', {
-    pointeurs: tout.n, tranchesJetees: denses.size, suivis: dehors.n,
-    pointeursRAM: ram.n, heap: h.length,
-  });
-  SUIVI = E.suivreInit(dehors.n ? dehors : tout);
-  guette();
-}
-
-/* LA RELECTURE REGULIERE. Quelques centaines de mots de 32 bits toutes les 400 ms : rien
- * du tout pour la machine, et c'est ce qui fait que la PREMIERE pression sur TRADUIRE
- * sait deja quoi choisir — a condition qu'un dialogue ait defile entre-temps. */
-function guette() {
-  if (GUET || !SUIVI) return;
-  GUET = setInterval(() => {
-    const h = heap();
-    if (!h || !SUIVI || !ADRS) return;
-    E.suivreMaj(SUIVI, h, ADRS);
-    // Les pointeurs RAM : on ne sait pas encore les resoudre, on compte qui s'agite.
-    if (SUIVI_RAM) E.suivreMaj(SUIVI_RAM, h, ADRS);
-  }, 400);
-}
-
-async function resous(v) {
-  try {
-    const r = await fetch('/api/pasta/phrase?adr=0x' + v.toString(16));
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
-}
-
-/* COMBIEN DE FOIS DE SUITE L'OFFSET VERROUILLE N'A RIEN RENDU. Deux, et on le lache :
- * rester accroche a un mauvais offset, c'est repondre « hors du corpus » a chaque
- * pression sans jamais rien reessayer — l'utilisateur, lui, voit une panne definitive. */
-let MANQUES = 0;
-
-async function montreAdresse(v) {
-  DERNADR = v;
-  const p = await resous(v);
-  note('lecture', {
-    off: OFF, adr: '0x' + v.toString(16),
-    rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
-  });
-  if (p && p.it) { MANQUES = 0; return montre(p); }
-  MANQUES++;
-  if (MANQUES >= 2) {
-    OFF = null; SUIVI = null; MANQUES = 0;
-    if (VEILLE) { clearInterval(VEILLE); VEILLE = null; }
-    videEcran('mauvaise piste — je recommence la recherche, retape pendant que ça s’écrit');
-    return;
-  }
-  /* Le serveur remonte deja au debut de la phrase quand on tombe au milieu : si meme ca
-   * ne rend rien, le pointeur ne vise pas du texte du corpus (un nom tape par le joueur,
-   * une boite de systeme, ou l'offset est faux). */
-  videEcran('adresse 0x' + v.toString(16) + ' — hors du corpus, retape pendant la boîte');
-}
-
-/* L'ECRAN SE VIDE QUAND LA BOITE CHANGE : « ne doit afficher que la phrase en cours ».
- * Une pression de plus la ramene. Un `u32` relu deux fois par seconde ne coute rien. */
-let VEILLE = null;
-
-function lanceVeille() {
-  if (VEILLE || OFF === null) return;
-  VEILLE = setInterval(() => {
-    const h = heap();
-    if (!h || OFF === null || !ADRS) return;
-    const v = E.litMot(h, OFF);
-    if (v === DERNADR) return;
-    /* ON NE VIDE PAS A CHAQUE CARACTERE. Le pointeur avance pendant que la boite s'ecrit :
-     * c'est la MEME phrase, et l'effacer sous les yeux d'Antoine serait absurde. Seul un
-     * changement de PHRASE compte. */
-    const memePhrase = E.dansPhrase(ADRS, v) === E.dansPhrase(ADRS, DERNADR)
-      && E.dansPhrase(ADRS, v) >= 0;
-    DERNADR = v;
-    if (!memePhrase && PHRASE) videEcran('la boîte a changé — retape TRADUIRE');
-  }, 500);
-}
-
 /* =========================================================================
  *  LA FICHE D'UN MOT, ET LA BIBLIOTHEQUE
  *
@@ -972,15 +871,7 @@ function dis(t) { $('#mot').textContent = t || ''; }
 function demarre() {
   dis('');
   descendLaSave();
-  /* ON COMMENCE A SURVEILLER TOUT DE SUITE. Le choix du bon pointeur demande d'avoir vu
-   * UNE boite changer : si on attend la premiere pression pour commencer a regarder, elle
-   * ne peut rien savoir, et c'est elle qui affichait une phrase fausse. */
-  setTimeout(async () => {
-    try {
-      const h = heap();
-      if (h) await cherche(h, await prendAdresses());
-    } catch {}
-  }, 3000);
+
   // La vitesse choisie AVANT le depart n'etait posee sur rien : le coeur n'existait pas.
   poseVitesse(VITESSE);
   // La sauvegarde monte a intervalle regulier ET quand la page s'en va : un onglet

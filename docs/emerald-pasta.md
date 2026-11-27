@@ -500,6 +500,45 @@ trois candidats ou moins**. Avec 344 pointeurs de texte figes en memoire, en pre
 hasard c'est afficher « La mia fantasia scoppia… » quand le professeur dit « Ciao! Scusa se
 ti ho fatto attendere » — c'est exactement ce qui est arrive.
 
+## QUATRE APPROCHES PAR POINTEUR, ET POURQUOI ON LIT MAINTENANT LE TEXTE
+
+Tout ce qui precede decrit la recherche du **pointeur** du text printer. Elle a echoue,
+quatre fois, et le journal a nomme chaque cause (27 novembre 2026). Le bilan chiffre, qui
+vaut mieux qu'un raisonnement :
+
+```
+259 681 pointeurs de ROM balayes → 596 visant du texte → AUCUN n'a jamais bouge
+237 094 pointeurs de RAM balayes →  65 agites → tous des adresses de PILE (0x03006xxx)
+```
+
+Le champ du text printer ne se laisse pas prendre par la memoire — pas comme ca, et pas
+en un temps raisonnable. **On a donc arrete de chercher l'adresse du texte pour chercher
+LE TEXTE.**
+
+Le jeu encode ses chaines avec sa propre table (majuscules a partir de `0xBB`, minuscules
+a partir de `0xD5`, accents dans les tres bas octets) et les termine par `0xFF`. Un bloc
+d'au moins quinze octets lisibles, **hors de la copie de la ROM**, c'est du texte vivant :
+`gStringVar4`, le tampon de la boite, ce que le jeu est en train d'afficher. On le decode
+(`blocsTexte`, `decodeTexte`) et `POST /api/pasta/reconnait` dit de quelle phrase il
+s'agit.
+
+Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
+
+- **la table de caracteres est partagee** (`lib/pasta-charmap.js`), entre l'extraction qui
+  a sorti le corpus et la cartouche qui lit la RAM. Deux copies auraient diverge le jour
+  ou l'on corrigerait un caractere ;
+- **on saute la ROM** : elle contient TOUT le texte du jeu, donc y chercher du texte vivant
+  rendrait les 9 567 phrases a la fois. On la reconnait a sa densite de pointeurs ;
+- **une plage d'octets nuls n'est pas du texte** : `0x00` est l'espace du jeu, donc
+  lisible — sans exiger de vraies lettres, 128 Mo de zeros passeraient pour des phrases ;
+- **la comparaison se fait lettre a lettre**, accents et ponctuation retires
+  (`pastaNu`) : les sauts de ligne d'une boite ne sont pas ceux du corpus, et une phrase a
+  substitution porte « ANTOINE » la ou le corpus porte `{JOUEUR}`. **C'est ce qu'aucune
+  approche par adresse n'aurait su faire** — la limite annoncee des le depart sur
+  `gStringVar4` disparait avec cette methode ;
+- **on retient ou l'on a lu** (`BLOC`) : le tampon d'une boite ne change pas d'adresse d'un
+  dialogue a l'autre, donc la pression suivante est immediate.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

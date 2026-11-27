@@ -417,6 +417,75 @@
   }
 
   /* =======================================================================
+   *  LIRE LE TEXTE DANS LA MEMOIRE, SANS AUCUN POINTEUR
+   *
+   * QUATRIEME APPROCHE, ET LA BONNE RAISON D'Y VENIR (27 novembre 2026) : apres
+   * 259 681 pointeurs de ROM balayes (596 visant du texte, **aucun** n'ayant jamais
+   * bouge) et 237 094 pointeurs de RAM (65 agites, tous des adresses de PILE —
+   * `0x03006xxx`), le constat s'impose : on ne trouvera pas le champ du text printer par
+   * la memoire, en tout cas pas comme ca.
+   *
+   * Alors on arrete de chercher l'adresse du texte et on cherche LE TEXTE. Le jeu encode
+   * ses chaines avec sa propre table (majuscules a partir de `0xBB`, minuscules a partir
+   * de `0xD5`, accents dans les tres bas octets) et les termine par `0xFF`. Un bloc d'au
+   * moins quinze octets lisibles dans une zone qui n'est PAS la copie de la ROM, c'est du
+   * texte vivant : `gStringVar4`, le tampon de la boite, ce que le jeu est en train
+   * d'afficher. On le decode, et le serveur dit de quelle phrase il s'agit.
+   *
+   * Avantage qu'aucune approche par pointeur n'aura jamais : ca marche aussi pour les
+   * phrases A SUBSTITUTION, ou la RAM porte « ANTOINE » la ou le corpus porte
+   * « {JOUEUR} » — le serveur compare les lettres, pas les adresses.
+   * ======================================================================= */
+
+  /* Un octet qui peut appartenir a du texte du jeu. Les lettres, les chiffres, la
+   * ponctuation, l'espace (`0x00`) et les accents des bas octets ; `0xFE` est le saut de
+   * ligne, `0xFF` la fin. Tout le reste casse le bloc — c'est ce filtre qui separe du
+   * texte de 128 Mo de code et de donnees. */
+  function octetTexte(b) {
+    return (b >= 0xbb && b <= 0xee) || (b >= 0xa1 && b <= 0xba)
+      || (b >= 0x01 && b <= 0x2b) || b === 0x00 || b === 0xfe
+      || (b >= 0xef && b <= 0xf9) || (b >= 0x51 && b <= 0x5d);
+  }
+
+  /* Les blocs de texte d'une zone : au moins `min` octets lisibles d'affilee. On exige
+   * une vraie LETTRE dedans, sans quoi une plage d'espaces (`0x00`, soit des octets nuls)
+   * passerait pour du texte — et la memoire en est pleine. */
+  function blocsTexte(heap, debut, fin, min) {
+    const blocs = [];
+    let i = Math.max(0, debut);
+    const stop = Math.min(heap.length, fin);
+    while (i < stop) {
+      if (!octetTexte(heap[i])) { i++; continue; }
+      let j = i, lettres = 0;
+      while (j < stop && octetTexte(heap[j])) {
+        const b = heap[j];
+        if ((b >= 0xbb && b <= 0xee) || (b >= 0x01 && b <= 0x2b)) lettres++;
+        j++;
+      }
+      if (j - i >= (min || 15) && lettres >= 8) blocs.push({ off: i, len: j - i });
+      i = j + 1;
+    }
+    return blocs;
+  }
+
+  /* Decoder un bloc avec la table du jeu. `0xFD` introduit une variable (le nom du
+   * joueur, un POKéMON) : elle est remplie a l'execution, donc dans la RAM on lit deja sa
+   * valeur — mais dans la ROM on lit le code, d'ou le remplacement. */
+  function decodeTexte(heap, off, len, cm, vars) {
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      const b = heap[off + i];
+      if (b === 0xff) break;
+      if (b === 0xfe) { out += '\n'; continue; }
+      if (b === 0xfd) { out += (vars && vars[heap[off + ++i]]) || '{?}'; continue; }
+      const c = cm[b];
+      if (c === undefined) return out;
+      out += c;
+    }
+    return out;
+  }
+
+  /* =======================================================================
    *  LES MOTS D'UNE PHRASE
    *
    * Taper un mot ouvre sa fiche. Deux choses qui ne se devinent pas : les variables du
@@ -440,6 +509,7 @@
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
     echantillonne, tranchesVives, balayeVives, balayePointeurs,
+    octetTexte, blocsTexte, decodeTexte,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

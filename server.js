@@ -5595,6 +5595,20 @@ function pastaLisible(t) {
   return toutes > 0 && ascii / toutes >= 0.8;
 }
 
+/* LA TABLE DE CARACTERES DU JEU, servie a la cartouche : depuis le 27 novembre 2026 elle
+ * ne cherche plus un POINTEUR vers la phrase affichee mais LE TEXTE LUI-MEME dans la
+ * memoire vive, et pour le lire il faut decoder les octets de la Gen 3. */
+const { CM: PASTA_CM, VAR: PASTA_VAR } = require('./lib/pasta-charmap.js');
+
+/* Comparer deux textes du jeu sans se faire piéger par la mise en page : les sauts de
+ * ligne d'une boite ne sont pas ceux du corpus, les variables sont remplies a l'execution
+ * (« {JOUEUR} » devient « ANTOINE »), et la casse ne dit rien. On compare donc des
+ * LETTRES, et rien d'autre. */
+function pastaNu(t) {
+  return String(t || '').toLowerCase().replace(/\{[^}]*\}/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 /* CE QUI PEUT S'AFFICHER DANS UNE BOITE DU JEU — crible de l'index d'ADRESSES, plus
  * large que `pastaLisible` (qui sert au tirage au hasard et exige deux mots). Ici
  * « NUOVO GIOCO » doit passer : c'est tout en capitales, mais c'est bien du texte.
@@ -9686,6 +9700,52 @@ async function handle(req, res, url) {
     try { fs.appendFileSync(pastaBiblioFichier(), JSON.stringify(ligne) + '\n'); }
     catch (e) { return send(res, 500, { error: String(e.message || e) }); }
     return send(res, 200, { ok: true, mot: ligne, total: pastaBiblio().size });
+  }
+
+  /* LA TABLE DE CARACTERES, pour que la page decode ce qu'elle lit en memoire. */
+  if (req.method === 'GET' && p === '/api/pasta/charmap.json') {
+    return send(res, 200, { cm: PASTA_CM, vars: PASTA_VAR });
+  }
+
+  /* RECONNAITRE UN TEXTE LU DANS LA MEMOIRE VIVE.
+   *
+   * La page envoie ce qu'elle a decode dans la RAM du jeu (quelques dizaines de chaines
+   * au plus) ; on rend celle qui correspond a une phrase du corpus. On compare LETTRE A
+   * LETTRE, accents et ponctuation retires : les sauts de ligne d'une boite ne sont pas
+   * ceux du corpus, et une phrase a substitution porte le nom du joueur la ou le corpus
+   * porte « {JOUEUR} ».
+   *
+   * UNE SEULE PASSE SUR LE CORPUS pour toutes les chaines : 9 567 phrases contre
+   * cinquante bouts de RAM, c'est 500 000 comparaisons si l'on s'y prend mal. */
+  if (req.method === 'POST' && p === '/api/pasta/reconnait') {
+    const b = await readBody(req).catch(() => ({}));
+    const bouts = Array.isArray(b && b.textes) ? b.textes.slice(0, 80) : [];
+    const nus = bouts.map((t) => ({ brut: String(t || '').slice(0, 400), nu: pastaNu(t) }))
+      .filter((x) => x.nu.length >= 10);
+    if (!nus.length) return send(res, 200, { trouve: null, essayes: bouts.length });
+    const ix = pastaIndex();
+    let meilleur = null;
+    for (const e of ix.parId.values()) {
+      if (!e.it) continue;
+      const nu = e.nu || (e.nu = pastaNu(e.it));
+      if (nu.length < 10) continue;
+      for (const x of nus) {
+        /* Le texte de la RAM peut etre tronque (la boite n'affiche que deux lignes) ou
+         * au contraire contenir la phrase entiere : on accepte les deux sens. */
+        if (nu.length >= x.nu.length ? !nu.startsWith(x.nu) : !x.nu.startsWith(nu)) continue;
+        const score = Math.min(nu.length, x.nu.length);
+        if (!meilleur || score > meilleur.score) meilleur = { e, x, score };
+      }
+    }
+    if (!meilleur) return send(res, 200, { trouve: null, essayes: nus.length });
+    const e = meilleur.e;
+    return send(res, 200, {
+      trouve: {
+        id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court,
+        lu: meilleur.x.brut, lettres: meilleur.score,
+      },
+      essayes: nus.length,
+    });
   }
 
   /* LE JOURNAL DE LA CARTOUCHE — le balayage tourne dans le navigateur d'Antoine, et

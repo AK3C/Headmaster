@@ -217,6 +217,40 @@ ok('le bouton enfonce gagne sur la largeur',
       ens3.n >= 1 && [...ens3.vals].includes(0x08999999));
   }
 
+  /* LIRE LE TEXTE DANS LA MEMOIRE, SANS AUCUN POINTEUR. C'est la quatrieme approche, et
+   * la seule qui ne depende d'aucune hypothese sur la carte memoire du coeur : le jeu
+   * encode ses chaines avec sa propre table et les termine par 0xFF. */
+  {
+    const { CM, VAR } = require('../lib/pasta-charmap.js');
+    const code = (ch) => {
+      for (const k in CM) if (CM[k] === ch) return +k;
+      return 0x00;
+    };
+    const octets = [];
+    for (const ch of 'Ciao! Scusa se ti ho') octets.push(ch === ' ' ? 0x00 : code(ch));
+    octets.push(0xfe);                                  // le saut de ligne du jeu
+    for (const ch of 'fatto attendere') octets.push(ch === ' ' ? 0x00 : code(ch));
+    octets.push(0xff);                                  // la fin
+    const mem = new Uint8Array(400);
+    for (let i = 0; i < 40; i++) mem[i] = 0x7f;         // du bruit qui n'est pas du texte
+    mem.set(octets, 40);
+
+    const blocs = EC.blocsTexte(mem, 0, mem.length, 15);
+    ok('un bloc de texte du jeu est repere dans la memoire',
+      blocs.length + ' bloc(s), le premier a ' + (blocs[0] && blocs[0].off),
+      blocs.length === 1 && blocs[0].off === 40);
+    ok('…et se decode avec la table du jeu, saut de ligne compris',
+      JSON.stringify(EC.decodeTexte(mem, blocs[0].off, blocs[0].len, CM, VAR).slice(0, 30)),
+      EC.decodeTexte(mem, blocs[0].off, blocs[0].len, CM, VAR)
+        === 'Ciao! Scusa se ti ho\nfatto attendere');
+    /* UNE PLAGE D'OCTETS NULS N'EST PAS DU TEXTE, et la memoire en est pleine : `0x00`
+     * est l'espace du jeu, donc lisible — sans l'exigence de vraies LETTRES, 128 Mo de
+     * zeros passeraient pour des phrases. */
+    ok('une plage de zeros ne passe pas pour du texte',
+      EC.blocsTexte(new Uint8Array(500), 0, 500, 15).length + ' bloc(s)',
+      EC.blocsTexte(new Uint8Array(500), 0, 500, 15).length === 0);
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
@@ -312,56 +346,37 @@ ok('le bouton enfonce gagne sur la largeur',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
     /a\[i\] > 4096/.test(pageHtml) && /serveur pas à jour/.test(pageHtml));
 
-  /* ET TANT QU'AUCUN CANDIDAT N'A CHANGE, ELLE NE CHOISIT RIEN : tirer au sort parmi 920
-   * mots, c'est exactement ce qui affichait une phrase fausse. Une boite de plus suffit. */
-  ok('aucun candidat n a change : elle le dit au lieu de tirer au sort',
-    /aucun n’a encore changé/.test(pageHtml) ? 'ok' : 'non',
-    /if \(!bouges\)/.test(pageHtml) && /passe au dialogue suivant et retape/.test(pageHtml));
+  /* LA CARTOUCHE LIT LE TEXTE, PLUS SON ADRESSE (27 novembre 2026). Quatre approches par
+   * pointeur ont echoue, et le journal les a toutes enterrees : 259 681 pointeurs de ROM
+   * (596 visant du texte, aucun n'ayant jamais bouge) et 237 094 de RAM (65 agites, tous
+   * des adresses de pile). Elle decode donc les octets du jeu dans la memoire vive et fait
+   * reconnaitre la phrase par le serveur. */
+  ok('la cartouche lit le TEXTE dans la memoire, pas un pointeur',
+    /blocsTexte/.test(pageHtml) ? 'oui' : 'non',
+    /E\.blocsTexte\(/.test(pageHtml) && /E\.decodeTexte\(/.test(pageHtml)
+      && /\/api\/pasta\/reconnait/.test(pageHtml));
+  /* ET ELLE NE RELIT PAS LA ROM : elle contient TOUT le texte du jeu, donc y chercher du
+   * texte vivant rendrait les 9 567 phrases a la fois. */
+  ok('…en sautant la copie de la ROM, qui contient tout le corpus',
+    /zoneRom/.test(pageHtml) ? 'oui' : 'non',
+    /function zoneRom/.test(pageHtml) && /if \(rom\.has\(t\)\) continue;/.test(pageHtml));
+  /* ET ELLE RETIENT OU ELLE A LU : le tampon d'une boite ne change pas d'adresse d'un
+   * dialogue a l'autre, donc la pression suivante est instantanee. */
+  ok('…et elle retient le bloc, pour que la fois d apres soit immediate',
+    /BLOC !== null/.test(pageHtml) ? 'oui' : 'non',
+    /BLOC !== null/.test(pageHtml) && /relecture du bloc/.test(pageHtml));
 
-  /* LE MOUVEMENT N'EST PLUS UNE CONDITION : une boite finie d'ecrire laisse son pointeur
-   * pose sur la fin de la phrase — stable, mais DANS la phrase, donc resolvable. Exiger
-   * qu'il bouge revenait a exiger de taper dans les deux secondes ou les lettres
-   * tombent. */
-  /* AUCUNE HYPOTHESE SUR LA CARTE MEMOIRE DU COEUR : tous les pointeurs de cartouche du
-   * heap, moins les tranches ou ils se comptent par milliers (la copie de la ROM).
-   * Chercher d'abord « ou ca bouge » etait plus fin et plus faux — un echantillon tous les
-   * 4 ko ne voit qu'un millieme de la memoire, et le champ du jeu tombait dans l'angle
-   * mort. */
-  ok('la cartouche prend TOUS les pointeurs du heap, ROM exclue',
-    /balayePointeurs/.test(pageHtml) ? 'oui' : 'non',
-    /E\.balayePointeurs\(h, 0\)/.test(pageHtml) && /E\.tranchesDenses\(tout, 2000\)/.test(pageHtml)
-      && /E\.horsDenses\(tout, denses\)/.test(pageHtml));
-  /* ET LES POINTEURS VERS LA RAM DU GBA SONT SUIVIS A PART. La specification le disait des
-   * le debut : une phrase a substitution est RECOPIEE en RAM (`gStringVar4`), et le champ
-   * du text printer vise alors cette copie, jamais la ROM. Le journal l'a confirme en
-   * creux — 596 candidats visant du texte, aucun n'ayant jamais bouge. */
-  ok('les pointeurs vers la RAM du GBA sont suivis a part',
-    /0x02, 0x03/.test(pageHtml) ? 'oui' : 'non',
-    /E\.balayePointeurs\(h, 400000, \[0x02, 0x03\]\)/.test(pageHtml)
-      && /SUIVI_RAM/.test(pageHtml));
+  ok('la cartouche refuse des adresses sans longueur plausible',
+    /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
+    /a\[i\] > 4096/.test(pageHtml) && /serveur pas à jour/.test(pageHtml));
 
-  /* ET ELLE NE DEVINE PAS QUAND IL Y A FOULE : 344 pointeurs de texte figes, en prendre un
-   * au hasard, c'est afficher une phrase qui n'a rien a voir avec l'ecran. */
-  ok('…et elle ne choisit sans mouvement que s il reste une poignee',
-    /dedans\.length <= 3/.test(pageHtml) ? 'trois au plus' : 'non',
-    /!bouges && dedans\.length && dedans\.length <= 3/.test(pageHtml));
-
-  /* ET SURTOUT : LE CHOIX SE REFAIT A CHAQUE PRESSION. Un offset retenu une fois et jamais
-   * remis en question, c'est la meme phrase affichee pendant tous les dialogues. */
-  ok('le choix se refait a chaque pression, rien n est grave dans le marbre',
-    /E\.classement\(SUIVI\)/.test(pageHtml) ? 'oui' : 'non',
-    /E\.suivreMaj\(SUIVI/.test(pageHtml) && /E\.classement\(SUIVI\)/.test(pageHtml)
-      && /OFF = null; SUIVI = null/.test(pageHtml));
-  /* ET LA SURVEILLANCE COMMENCE AU DEMARRAGE, pas a la premiere pression : choisir demande
-   * d'avoir vu une boite changer. */
-  ok('la surveillance commence des que la console demarre',
-    /setInterval\(\(\) => \{/.test(pageHtml) ? 'oui' : 'non',
-    /function guette\(\)/.test(pageHtml) && /await cherche\(h, await prendAdresses\(\)\)/.test(pageHtml));
-
+  /* LA MOITIE GAUCHE EST VIDE AU REPOS (demande d'Antoine, 26 novembre 2026) : « soit
+   * rien si je n'ai pas appuye sur traduire, soit la phrase traduite ». Le tirage au
+   * hasard qui servait de bouche-trou est parti — il affichait une phrase qui n'etait pas
+   * celle du jeu, ce qui se lit comme une traduction fausse. */
   ok('plus aucun tirage au hasard dans la cartouche',
     /suivante\(\)/.test(pageHtml) ? 'il en reste' : 'parti',
-    !/suivante\(\)/.test(pageHtml) && /bTrad/.test(pageHtml)
-      && /api\/pasta\/adresses\.bin/.test(pageHtml));
+    !/suivante\(\)/.test(pageHtml) && /bTrad/.test(pageHtml));
 
   const etatJson = await demande('/api/pasta/texte/traduction-etat.json');
   ok('un fichier du meme dossier hors liste blanche est refuse', etatJson.code,
@@ -528,6 +543,38 @@ ok('le bouton enfonce gagne sur la largeur',
     /function note\(/.test(pageJ) ? 'sans await' : 'absent',
     /function note\(quoi, det\) \{\n  try \{/.test(pageJ)
       && !/await fetch\('\/api\/pasta\/journal'/.test(pageJ));
+
+  /* LA TABLE DE CARACTERES EST SERVIE A LA PAGE : sans elle, la cartouche ne peut pas
+   * decoder ce qu'elle lit en memoire. Elle est partagee avec l'extraction
+   * (`lib/pasta-charmap.js`) — deux copies auraient diverge. */
+  const cmr = await demande('/api/pasta/charmap.json');
+  let cmo = {};
+  try { cmo = JSON.parse(cmr.corps); } catch {}
+  ok('la table de caracteres du jeu est servie',
+    Object.keys(cmo.cm || {}).length + ' caractères, ' + Object.keys(cmo.vars || {}).length + ' variables',
+    cmr.code === 200 && cmo.cm && cmo.cm['187'] === 'A' && cmo.vars && cmo.vars['1'] === '{JOUEUR}');
+
+  /* ET LE SERVEUR RECONNAIT UNE PHRASE LUE EN MEMOIRE. On compare LETTRE A LETTRE : les
+   * sauts de ligne d'une boite ne sont pas ceux du corpus, et une phrase a substitution
+   * porte le nom du joueur la ou le corpus porte « {JOUEUR} ». C'est ce qu'aucune
+   * approche par adresse n'aurait su faire. */
+  const rec = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['du bruit', 'Ciao! Questi\nPOKéMON sono il massimo.'] }),
+  });
+  let ro = {};
+  try { ro = JSON.parse(rec.corps); } catch {}
+  ok('le serveur reconnait une phrase lue en memoire, mise en page comprise',
+    ro.trouve ? ro.trouve.id + ' · ' + (ro.trouve.fr || '').slice(0, 20) : 'rien',
+    rec.code === 200 && ro.trouve && ro.trouve.id === 1 && /Salut/.test(ro.trouve.fr || ''));
+
+  const rec2 = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['zzz rien a voir avec le corpus'] }),
+  });
+  let ro2 = {};
+  try { ro2 = JSON.parse(rec2.corps); } catch {}
+  ok('…et il ne reconnait pas n importe quoi', String(ro2.trouve), ro2.trouve === null);
 
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
