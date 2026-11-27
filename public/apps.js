@@ -729,6 +729,25 @@
     return { x: e.w - e.w / 16 - e.dx, y: e.h / 2 - e.dy };
   }
 
+  /* LA ROULETTE S'OUVRE OU SE FERME : TOUS LES CADRES DOIVENT LE SAVOIR.
+   *
+   * Un univers affiche garde le clavier (carnet, atelier, lanceur) et repasse a la mere
+   * ce qui ne lui appartient pas — mais pour savoir que les FLECHES ne lui appartiennent
+   * plus, il faut qu'on le lui dise. `index.html` le disait deja, dans les wrappers de
+   * `ouvreArcClavier` / `fermeArcClavier` : or la roulette se ferme AUSSI par des
+   * chemins qui ne passent pas par eux — un clic sur le voile, un clic sur un cran. Le
+   * drapeau restait alors a « ouverte » dans le cadre, qui renvoyait toutes ses fleches
+   * a une roulette disparue : plus moyen de changer de jeu (27 novembre 2026).
+   *
+   * On le dit donc ICI, a la source, d'ou que vienne la fermeture. */
+  function ditAuxCadres(on) {
+    if (DANS_CADRE) return;
+    var f = document.querySelectorAll ? document.querySelectorAll('iframe') : [];
+    for (var i = 0; i < f.length; i++) {
+      try { if (f[i].contentWindow) f[i].contentWindow.postMessage({ pd: 'wsbar', open: !!on }, '*'); } catch (e) {}
+    }
+  }
+
   function ouvreClavier() {
     if (CLAVIER || ETAT) return false;
     batis();
@@ -746,6 +765,7 @@
     litArcade();
     racine.classList.add('la');
     racine.classList.add('clav');
+    ditAuxCadres(true);
     setTimeout(function () { if (CLAVIER) racine.classList.add('on'); }, 0);
     if (DANS_CADRE) {
       try { window.parent.postMessage({ pd: 'arcOuvre' }, '*'); } catch (e) {}
@@ -773,6 +793,7 @@
     if (DANS_CADRE) {
       try { window.parent.postMessage({ pd: 'arcFerme' }, '*'); } catch (e) {}
     }
+    ditAuxCadres(false);
     if (valide) {
       /* Dans la voie, entree applique l'interrupteur ; sinon elle valide l'app. */
       if (voie) appliqueArcade(veut);

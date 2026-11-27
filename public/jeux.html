@@ -742,23 +742,40 @@ const AU_BANDEAU = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 
   '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 /* Le clavier suit la meme route que la manette : c'est le meme viseur. */
+/**
+ * UNE TOUCHE POUR LE LANCEUR — D'OU QU'ELLE VIENNE.
+ *
+ * Deux portes, et c'est la seconde qui manquait. Notre `keydown` n'arrive que si le
+ * focus est DANS ce cadre ; or il suffit d'avoir tape une fois dans la page mere — la
+ * roulette se clique, son voile aussi — pour qu'il y reste. Les fleches partaient alors
+ * dans un document qui les ignore (il se tait tant que Gaming couvre l'ecran), et plus
+ * rien ne bougeait : « si j'annule et que je reviens, les fleches ne marchent plus ».
+ * La page mere nous les REPASSE donc (`{pd:'touche'}`), et tout se decide ici.
+ *
+ * `deLaMere` evite l'aller-retour : une touche qu'elle nous a deja passee ne lui est
+ * pas renvoyee — elle a elle-meme essaye la roulette avant de nous la donner.
+ */
+function toucheJeux(k, deLaMere) {
+  if (!deLaMere && (A_LA_MERE.includes(k) || (BANDEAU && AU_BANDEAU.includes(k)))) {
+    versMere({ pd: 'key', key: k });
+    return true;
+  }
+  if (k === 'ArrowLeft') return viseVers(-1, 0), true;
+  if (k === 'ArrowRight') return viseVers(1, 0), true;
+  if (k === 'ArrowUp') return viseVers(0, -1), true;
+  if (k === 'ArrowDown') return viseVers(0, 1), true;
+  if (k === 'Enter') { const t = tuiles()[VISE]; if (t) t.click(); return !!t; }
+  if (k === 'Escape') return ferme(), true;
+  return false;
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.target && /input/i.test(e.target.tagName || '')) {
     if (e.key === 'Escape') fermeDlg();
     return;
   }
-  if (!e.metaKey && !e.ctrlKey && !e.altKey
-    && (A_LA_MERE.includes(e.key) || (BANDEAU && AU_BANDEAU.includes(e.key)))) {
-    e.preventDefault();
-    versMere({ pd: 'key', key: e.key });
-    return;
-  }
-  if (e.key === 'ArrowLeft') { viseVers(-1, 0); e.preventDefault(); }
-  else if (e.key === 'ArrowRight') { viseVers(1, 0); e.preventDefault(); }
-  else if (e.key === 'ArrowUp') { viseVers(0, -1); e.preventDefault(); }
-  else if (e.key === 'ArrowDown') { viseVers(0, 1); e.preventDefault(); }
-  else if (e.key === 'Enter') { const t = tuiles()[VISE]; if (t) { t.click(); e.preventDefault(); } }
-  else if (e.key === 'Escape') { ferme(); e.preventDefault(); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (toucheJeux(e.key, false)) e.preventDefault();
 });
 
 /* --- AJOUTER, REGLER ----------------------------------------------------------- */
@@ -858,6 +875,8 @@ window.addEventListener('message', (e) => {
   // La roulette s'ouvre ou se ferme dans la page mere : tant qu'elle est la, les
   // fleches sont a elle.
   if (e.data.pd === 'wsbar') { BANDEAU = !!e.data.open; return; }
+  // Une touche que la page mere nous repasse : le focus etait reste chez elle.
+  if (e.data.pd === 'touche') { toucheJeux(String(e.data.key || ''), true); return; }
   if (e.data.pd === 'jeux-visible') {
     VU = !!e.data.on;
     if (VU) padDepart(); else padStop();
