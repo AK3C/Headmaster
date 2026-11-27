@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>YouTube — cartouche d’essai</title>
+<!--
+  YOUTUBE DANS L'ARCADE — cartouche d'essai (27 novembre 2026).
+
+  CE QUI DECIDE DE TOUTE LA PAGE : **youtube.com ne s'encadre pas**. L'accueil, la
+  recherche et `/watch` repondent `x-frame-options: SAMEORIGIN`, et un cadre pose dessus
+  reste BLANC, sans erreur ni evenement — rien, cote page, ne dit pourquoi. Seul
+  `/embed/<id>` est sans cet en-tete. On ne prend donc de chez eux que le LECTEUR ; la
+  liste, la recherche et le chrome sont a nous, et la recherche passe par le serveur
+  (`/api/yt/search`, voir le bloc YOUTUBE de `server.js` — pas de CORS chez eux, et un
+  cookie de consentement a poser que seul le VPS peut poser).
+
+  LE PLEIN ECRAN TRAVERSE TROIS CADRES, et c'est le seul piege de cette page :
+  l'app -> `#arcadeFrame` -> `#tubeCadre` -> le lecteur. Il suffit qu'UN des trois
+  oublie `allowfullscreen` pour que le bouton du lecteur ne fasse rien du tout — pas
+  d'erreur, pas de message, le bouton repond simplement a vide. Les deux premiers le
+  portent deja (`allow="…fullscreen…"`), celui d'ici le porte ci-dessous.
+
+  `playsinline=1` : sans lui, iOS prend l'ecran entier des la lecture et sort de la
+  fenetre de l'arcade — ce qui est exactement ce qu'on ne veut pas par defaut.
+  `youtube-nocookie.com` : meme lecteur, sans le cookie publicitaire pose a l'ouverture.
+
+  CE QU'ON N'AURA PAS, et il vaut mieux le savoir avant de le chercher : le COMPTE
+  d'Antoine (abonnements, historique, playlists, Regarder plus tard) — il faudrait un
+  OAuth Google, et la connexion ne peut pas se faire dans un cadre puisque youtube.com
+  ne s'encadre pas. Les pubs du lecteur restent. Et quelques videos refusent
+  l'integration : le lecteur affiche alors son propre message, d'ou le lien « ouvrir
+  sur YouTube » de la barre.
+-->
+<style>
+  :root{
+    /* Les couleurs du rayon, a la lettre : cette page vit dans la meme fenetre. */
+    --fond:#06090e; --carte:#101825; --bord:#1e2a3a; --encre:#e6edf3; --gris:#8b98a5;
+    --rouge:#ff3d3d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--fond);color:var(--encre);
+    font:15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+    overscroll-behavior:none}
+  body{display:flex;flex-direction:column}
+
+  /* LA BARRE DU HAUT. Le champ y reste PENDANT la lecture : on cherche la suivante
+     sans repasser par la liste, c'est le geste qu'on fait vingt fois. */
+  #haut{display:flex;gap:8px;align-items:center;padding:10px;
+    border-bottom:1px solid var(--bord);background:#0a0e14}
+  #q{flex:1;min-width:0;padding:11px 12px;border-radius:12px;border:1px solid var(--bord);
+    background:#0d131b;color:var(--encre);font-size:16px}
+  #q:focus{outline:none;border-color:#2d4f7c}
+  #haut button{padding:11px 13px;border-radius:12px;border:1px solid var(--bord);
+    background:var(--carte);color:var(--encre);font-size:15px}
+  #haut button:active{background:#1d2a3a}
+  #retour{display:none}
+  body.lit #retour{display:block}
+
+  #liste{flex:1;overflow:auto;padding:10px;-webkit-overflow-scrolling:touch}
+  body.lit #liste{display:none}
+
+  /* UNE LIGNE PAR VIDEO, pas une grille : la vignette se reconnait avant le titre, et
+     dans une fenetre d'un neuvieme d'ecran une grille rend des timbres. */
+  .v{display:flex;gap:10px;width:100%;text-align:left;padding:8px;margin-bottom:8px;
+    border:1px solid var(--bord);border-radius:12px;background:var(--carte);
+    color:var(--encre);font:inherit;align-items:flex-start}
+  .v:active{background:#1d2a3a}
+  .vig{position:relative;flex:0 0 132px;aspect-ratio:16/9;border-radius:8px;
+    background:#0d131b;overflow:hidden}
+  .vig img{width:100%;height:100%;object-fit:cover;display:block}
+  .dur{position:absolute;right:3px;bottom:3px;padding:1px 4px;border-radius:4px;
+    background:rgba(0,0,0,.78);font-size:11px;font-variant-numeric:tabular-nums}
+  .dur.direct{background:var(--rouge)}
+  .t{flex:1;min-width:0}
+  .t b{display:block;font-weight:600;font-size:14px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .t small{display:block;margin-top:3px;color:var(--gris);font-size:12px}
+
+  #mot{padding:22px 14px;color:var(--gris);text-align:center;line-height:1.6}
+  #mot b{color:var(--encre)}
+
+  /* LE LECTEUR PREND TOUT, barre comprise : on le regarde, on ne le gere pas. */
+  #lect{flex:1;display:none;flex-direction:column;min-height:0}
+  body.lit #lect{display:flex}
+  #tubeCadre{flex:1;width:100%;border:0;background:#000;min-height:0}
+  #bas{display:flex;gap:8px;align-items:center;padding:6px 8px;
+    border-top:1px solid var(--bord);background:#0a0e14;font-size:12px;color:var(--gris)}
+  #bas b{flex:1;min-width:0;color:var(--encre);font-weight:600;font-size:12px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #bas a{color:#58a6ff;text-decoration:none;flex:0 0 auto}
+</style>
+</head>
+<body>
+
+<div id="haut">
+  <button id="retour" title="revenir à la liste">‹</button>
+  <input id="q" type="search" enterkeyhint="search" autocomplete="off"
+         placeholder="chercher sur YouTube — ou coller un lien">
+  <button id="go" title="chercher">⌕</button>
+</div>
+
+<div id="liste">
+  <div id="mot">Tape ce que tu veux voir.<br><br>Un <b>lien YouTube collé</b> ici s’ouvre
+    directement — la recherche, elle, part du serveur.</div>
+</div>
+
+<div id="lect">
+  <!-- `allowfullscreen` ET `allow="fullscreen"` : le premier est l'attribut historique,
+       le second la Permissions Policy. Les navigateurs ne lisent pas le meme selon leur
+       age, et il n'en coute rien de porter les deux. -->
+  <iframe id="tubeCadre" title="lecteur YouTube" allowfullscreen
+          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+          referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div id="bas">
+    <b id="bNom"></b>
+    <a id="bVrai" target="_blank" rel="noopener">ouvrir sur YouTube ↗</a>
+  </div>
+</div>
+
+<script src="/jeu/sortie.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+
+/* Le token suit la page : l'arcade nous ouvre avec le sien quand le serveur en demande
+ * un, et sans lui `/api/yt/search` repondrait 401 — une recherche muette qu'on
+ * mettrait sur le compte de YouTube. */
+const TOKEN = new URLSearchParams(location.search).get('token');
+const api = (c) => c + (TOKEN ? (c.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : '');
+
+/**
+ * L'identifiant d'une video dans ce qu'on a tape. Les quatre formes qu'on colle pour de
+ * vrai — `watch?v=`, `youtu.be/`, `/shorts/`, `/embed/` —, plus l'identifiant nu.
+ * Rendre `null` veut dire « ce n'est pas un lien, cherche-le ».
+ */
+function idDeLien(s) {
+  const t = String(s || '').trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  let u;
+  try { u = new URL(t); } catch { return null; }
+  if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)youtube-nocookie\.com$/.test(u.hostname)) return null;
+  const v = u.searchParams.get('v');
+  if (v && /^[\w-]{11}$/.test(v)) return v;
+  const m = /\/(?:shorts|embed|live|v)\/([\w-]{11})/.exec(u.pathname)
+    || /^\/([\w-]{11})$/.exec(u.pathname);
+  return m ? m[1] : null;
+}
+
+function mot(html) { $('#liste').innerHTML = '<div id="mot">' + html + '</div>'; }
+
+async function cherche() {
+  const q = $('#q').value.trim();
+  if (!q) return;
+  const direct = idDeLien(q);
+  if (direct) return joue(direct, '');
+  mot('recherche…');
+  let r;
+  try { r = await (await fetch(api('/api/yt/search?q=' + encodeURIComponent(q)))).json(); }
+  catch (e) { return mot('la recherche n’a pas abouti — <b>' + String(e.message || e) + '</b>'); }
+  if (r.error) return mot('YouTube n’a pas répondu : <b>' + r.error + '</b>');
+  if (!r.videos || !r.videos.length) return mot('rien trouvé pour <b>' + q.replace(/[<>&]/g, '') + '</b>.');
+  dessine(r.videos);
+}
+
+function dessine(vs) {
+  const l = $('#liste');
+  l.textContent = '';
+  for (const v of vs) {
+    const b = document.createElement('button');
+    b.className = 'v';
+    const vig = document.createElement('span');
+    vig.className = 'vig';
+    const img = document.createElement('img');
+    // La vignette vient de chez eux en direct : pas de relais a tenir, et c'est la
+    // seule requete de cette page qui ne passe pas par nous.
+    img.src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg';
+    img.loading = 'lazy'; img.alt = '';
+    // Une vignette qui ne charge pas laisse un cadre vide, pas une image cassee.
+    img.onerror = () => { img.remove(); };
+    const d = document.createElement('span');
+    d.className = 'dur' + (v.duree ? '' : ' direct');
+    d.textContent = v.duree || 'EN DIRECT';
+    vig.append(img, d);
+    const t = document.createElement('span');
+    t.className = 't';
+    const nom = document.createElement('b');
+    nom.textContent = v.titre;
+    const sous = document.createElement('small');
+    sous.textContent = [v.chaine, v.vues, v.quand].filter(Boolean).join(' · ');
+    t.append(nom, sous);
+    b.append(vig, t);
+    b.onclick = () => joue(v.id, v.titre);
+    l.appendChild(b);
+  }
+}
+
+function joue(id, titre) {
+  // `rel=0` garde les suggestions de fin dans la meme chaine, `modestbranding` retire
+  // le logo : dans une fenetre d'un neuvieme d'ecran, chaque pixel du lecteur compte.
+  $('#tubeCadre').src = 'https://www.youtube-nocookie.com/embed/' + id
+    + '?playsinline=1&rel=0&modestbranding=1&autoplay=1';
+  $('#bNom').textContent = titre || id;
+  $('#bVrai').href = 'https://www.youtube.com/watch?v=' + id;
+  document.body.classList.add('lit');
+}
+
+function ferme() {
+  // VIDER le cadre, pas le cacher : un lecteur cache continue de jouer, et on
+  // entendrait le son depuis la liste. Meme regle que les autres cadres de l'arcade.
+  $('#tubeCadre').src = 'about:blank';
+  document.body.classList.remove('lit');
+}
+
+/* L'ARCADE VIDE NOTRE CADRE EN NOUS FERMANT, mais pas en nous REPLIANT : repliee, la
+ * console garde sa page, et une video continuerait de jouer dans une fenetre de trente
+ * pixels de haut. On arrete donc le lecteur au pli — c'est la meme regle que la pause du
+ * donjon, et c'est le seul message de fenetre qui nous concerne. */
+window.addEventListener('message', (e) => {
+  if (e && e.data && e.data.pd === 'plie' && e.data.on) ferme();
+});
+
+$('#go').onclick = cherche;
+$('#retour').onclick = ferme;
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#q').blur(); cherche(); }
+});
+/* Echap : revenir a la liste. La sortie de l'ARCADE, elle, est `tab` et appartient a
+ * `/jeu/sortie.js` — on ne la redefinit pas ici. */
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('lit')) { e.preventDefault(); ferme(); }
+});
+</script>
+</body>
+</html>

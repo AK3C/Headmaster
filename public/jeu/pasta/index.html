@@ -1318,6 +1318,9 @@ function demarre() {
   reveilleAudio();
   veilleDepart();
   setTimeout(rendsLeClavierAuJeu, 400);
+  /* SOIXANTE FOIS PAR SECONDE : une manette lue moins souvent rate les pressions
+   * breves, et un jeu qui rate une pression sur trois est injouable. */
+  if (!PAD_JEU) PAD_JEU = setInterval(manetteJoue, 16);
   /* L'EMPLACEMENT CHOISI, ET LUI SEUL. On ne restaure plus la sauvegarde du jeu au
    * demarrage : c'est l'ecran de choix qui decide, et un emplacement vide veut dire une
    * partie neuve — restaurer quoi que ce soit par-dessus serait exactement le contraire
@@ -1411,6 +1414,61 @@ addEventListener('keydown', (e) => {
   /* UN CHIFFRE VA DROIT AU BUT : trois emplacements, trois touches. */
   else if (/^[123]$/.test(e.key) && cartes[+e.key - 1]) { cartes[+e.key - 1].click(); e.preventDefault(); }
 });
+
+/* =========================================================================
+ *  LA MANETTE JOUE — branchee directement sur l'entree du coeur
+ *
+ * MESURE DU 27 NOVEMBRE 2026, avec une fausse manette posee dans la page : EmulatorJS
+ * voit la manette (`gamepads: 1`), ses correspondances existent (`BUTTON_1`, `START`…),
+ * ses evenements partent (trois `buttondown` recus) — **et le jeu ne bouge pas**. La
+ * derniere marche, entre son gestionnaire et le coeur, ne passe pas.
+ *
+ * On ne debugge pas cette couche : on la contourne. `simulateInput(joueur, bouton, 1|0)`
+ * est l'API du coeur, elle est deja ce que le banc utilise pour jouer l'intro, et elle
+ * marche. On lit donc la manette ici et on la lui donne, bouton par bouton.
+ *
+ * Les numeros sont ceux de libretro, pas ceux du navigateur : c'est toute la table
+ * ci-dessous, et elle est la seule chose a relire si une manette se comporte de travers.
+ * ========================================================================= */
+const PAD_VERS_GBA = {
+  0: 8,    // A (bouton du bas) → A
+  1: 0,    // B (a droite)      → B
+  2: 0,    // carre             → B aussi : les manettes ne s'accordent pas sur ce bouton
+  3: 8,    // triangle          → A
+  4: 10,   // L1 → L
+  5: 11,   // R1 → R
+  8: 2,    // select → SELECT
+  9: 3,    // start  → START
+  12: 4, 13: 5, 14: 6, 15: 7,   // croix : haut, bas, gauche, droite
+};
+let PAD_JEU = 0;
+let PAD_ETAT = {};
+
+function manetteJoue() {
+  const g = coeur();
+  if (!g || !g.simulateInput || document.body.classList.contains('choix')) return;
+  let p = null;
+  try { p = (navigator.getGamepads ? navigator.getGamepads() : [])[0]; } catch { return; }
+  if (!p || !p.buttons) return;
+  const pose = (bouton, on) => {
+    if (PAD_ETAT[bouton] === on) return;          // on n'envoie que les CHANGEMENTS
+    PAD_ETAT[bouton] = on;
+    try { g.simulateInput(0, bouton, on ? 1 : 0); } catch {}
+  };
+  const veut = {};
+  for (const i of Object.keys(PAD_VERS_GBA)) {
+    const b = p.buttons[+i];
+    if (b && b.pressed) veut[PAD_VERS_GBA[i]] = true;
+  }
+  /* LE STICK GAUCHE VAUT LA CROIX : sur beaucoup de manettes c'est lui qu'on prend en
+   * premier, et un jeu qui ne repond qu'a la croix passe pour casse. */
+  const ax = (p.axes || [])[0] || 0, ay = (p.axes || [])[1] || 0;
+  if (ax < -0.5) veut[6] = true;
+  if (ax > 0.5) veut[7] = true;
+  if (ay < -0.5) veut[4] = true;
+  if (ay > 0.5) veut[5] = true;
+  for (const bouton of [0, 2, 3, 4, 5, 6, 7, 8, 10, 11]) pose(bouton, !!veut[bouton]);
+}
 
 /* LA MANETTE CHOISIT AUSSI (27 novembre 2026). Le pont manette de l'app mere ne voit pas
  * cet ecran : il vit deux cadres plus haut, et il se tait des qu'une console a le clavier.

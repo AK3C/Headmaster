@@ -892,6 +892,34 @@ ok('le bouton enfonce gagne sur la largeur',
         && cadres.length === 4 && cadres.every((c) => /gamepad/.test(c)));
   }
 
+  /* LA MANETTE EST BRANCHEE DIRECTEMENT SUR L'ENTREE DU COEUR. Mesure du 27 novembre
+   * 2026, fausse manette posee dans la page : EmulatorJS la voit, ses correspondances
+   * existent, ses evenements partent — et le jeu ne bouge pas. La derniere marche, entre
+   * son gestionnaire et le coeur, ne passe pas. On la contourne par `simulateInput`, qui
+   * est l'API du coeur et que le banc du jeu utilise deja pour jouer l'intro. */
+  ok('la manette joue, branchee sur l entree du coeur',
+    /PAD_VERS_GBA/.test(pageHtml) ? 'oui' : 'non',
+    /const PAD_VERS_GBA/.test(pageHtml) && /g\.simulateInput\(0, bouton, on \? 1 : 0\)/.test(pageHtml)
+      /* SOIXANTE FOIS PAR SECONDE : lue moins souvent, elle rate les pressions breves. */
+      && /setInterval\(manetteJoue, 16\)/.test(pageHtml)
+      /* ON N'ENVOIE QUE LES CHANGEMENTS : repousser un bouton deja pose a chaque image
+       * noierait le coeur sous des entrees identiques. */
+      && /PAD_ETAT\[bouton\] === on/.test(pageHtml));
+
+  /* LA MANETTE JOUE, BRANCHEE DIRECTEMENT SUR L'ENTREE DU COEUR. Mesure du 27 novembre
+   * 2026, fausse manette posee dans la page : EmulatorJS la voit, ses correspondances
+   * existent, ses evenements partent — et le jeu ne bouge pas. La derniere marche, entre
+   * son gestionnaire et le coeur, ne passe pas. On contourne : `simulateInput` est l'API
+   * du coeur, c'est deja ce que le banc du jeu utilise, et elle marche. */
+  ok('la manette joue, par simulateInput',
+    /PAD_VERS_GBA/.test(pageHtml) ? 'oui' : 'non',
+    /const PAD_VERS_GBA/.test(pageHtml) && /g\.simulateInput\(0, bouton, on \? 1 : 0\)/.test(pageHtml)
+      /* SOIXANTE FOIS PAR SECONDE : lue moins souvent, elle rate les pressions breves. */
+      && /setInterval\(manetteJoue, 16\)/.test(pageHtml)
+      /* ET ON N'ENVOIE QUE LES CHANGEMENTS : repeter « appuye » soixante fois par seconde
+       * noierait le coeur sous des evenements qui ne disent rien de neuf. */
+      && /PAD_ETAT\[bouton\] === on/.test(pageHtml));
+
   /* ET LA MANETTE CHOISIT AUSSI. Le pont manette de l'app mere ne voit pas cet ecran — il
    * vit deux cadres plus haut et se tait des qu'une console a le clavier —, alors que
    * c'est ici qu'on choisit sa partie, manette en main, avant meme que le jeu demarre.
