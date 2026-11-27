@@ -208,6 +208,7 @@
   <div id="mot"></div>
 </section>
 
+<script src="/jeu/sortie.js"></script>
 <script src="/jeu/pasta/ecran.js"></script>
 <script>
 'use strict';
@@ -1341,16 +1342,9 @@ function poseVise(n) {
   cartes[VISE].scrollIntoView({ block: 'nearest' });
 }
 
-/* LA TOUCHE @ QUITTE LE JEU (demande d'Antoine, 27 novembre 2026). Quand une cartouche
- * tourne, c'est le CADRE qui a le clavier : l'app mere ne voit plus rien, donc ni tab ni
- * echap ne peuvent la ramener. La sortie doit donc partir d'ici, et remonter par
- * `postMessage` — le meme canal que le reste de l'arcade. */
-addEventListener('keydown', (e) => {
-  if (e.key !== '@' || e.metaKey || e.ctrlKey) return;
-  e.preventDefault();
-  monteLaSave();                       // on ne quitte pas sans deposer la partie
-  try { window.parent.postMessage({ pd: 'quitterJeu' }, '*'); } catch {}
-}, { capture: true });
+/* LA SORTIE PAR `@` EST COMMUNE A TOUS LES JEUX (`/jeu/sortie.js`, charge plus haut) :
+ * on lui dit seulement ce qu'il y a a deposer avant de partir. */
+window.avantDeQuitter = () => { try { monteLaSave(); } catch {} };
 
 addEventListener('keydown', (e) => {
   if (!document.body.classList.contains('choix')) return;

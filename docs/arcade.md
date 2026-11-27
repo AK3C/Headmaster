@@ -773,6 +773,21 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
   et ne rien poser qu'on puisse lui laisser.
 
+- **LA TOUCHE `@` SORT DE N'IMPORTE QUEL JEU** (`public/jeu/sortie.js`, 27 novembre
+  2026). Quand un jeu tourne, c'est **son cadre** qui a le clavier : l'app mere ne voit
+  plus rien passer — ni `tab`, ni `echap` —, et il n'y a aucun moyen de revenir au
+  lanceur sans lacher la manette et viser un bouton. La sortie part donc de la page du jeu
+  et remonte par `postMessage` (`{pd:'quitterJeu'}`) : l'arcade referme ce qui est ouvert
+  (`sortDuJeu`, qui essaie les sept cadres), puis fait suivre ; l'app range la console et
+  reprend le clavier, ou `tab` rouvre la roulette.
+
+  Trois choses a savoir : le code ne vit qu'**a un endroit** et chaque page de jeu le
+  charge (`<script src="/jeu/sortie.js">`) — la touche a deja change une fois ; une
+  cartouche qui a quelque chose a deposer avant de partir pose `window.avantDeQuitter`
+  (Emerald Pasta y pousse sa sauvegarde) ; et **le donjon n'a pas de cadre** — il tourne
+  DANS `arcade.html`, donc sa touche se capte la-bas, sans quoi le seul jeu ecrit ici
+  serait le seul sans sortie.
+
 - **Un jeu du rayon doit se jouer AU DOIGT.** L'arcade s'ouvre sur l'iPad ; un jeu qui
   n'ecoute que `keydown` y est mort, et on ne s'en apercoit pas en le mettant au point
   sur un clavier. `Virages` traite la moitie gauche/droite de la vue comme ses deux

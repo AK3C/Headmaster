@@ -3504,6 +3504,43 @@ function polyPli(on) {
 /** Publiee : `donjon-ecran.js` est un script a part et ne verrait pas un `const`. */
 window.arcadePliee = function () { return ARC_PLIE; };
 
+/* SORTIR DU JEU, D'OU QU'ON VIENNE (la touche `@`, voir `/jeu/sortie.js`).
+ *
+ * Quand un jeu tourne, c'est SON cadre qui a le clavier : l'app mere ne voit plus rien
+ * passer, et rien ne peut la ramener. Une cartouche nous previent donc par
+ * `postMessage` ; le donjon, lui, tourne DANS cette page et n'a pas de cadre — c'est
+ * l'ecouteur d'ici qui l'attrape.
+ *
+ * On referme ce qui est ouvert, quel que soit le jeu, puis on fait suivre : c'est l'app
+ * qui range la console et rend le clavier a la roulette. */
+function sortDuJeu() {
+  const fermetures = [
+    ['#pasta', () => pastaFerme()],
+    ['#vg', () => vgFerme()],
+    ['#ech', () => echFerme()],
+    ['#poly', () => polyFerme()],
+    ['#pg', () => pgFerme()],
+    ['#lp', () => lpFerme()],
+    ['#duo', () => duoFerme()],
+  ];
+  for (const [sel, ferme] of fermetures) {
+    try {
+      const el = $(sel);
+      if (el && el.classList.contains('on')) ferme();
+    } catch (err) {}
+  }
+  try { window.parent.postMessage({ pd: 'quitterJeu' }, '*'); } catch (err) {}
+}
+
+/* LE DONJON N'A PAS DE CADRE : il tourne dans cette page, donc sa touche de sortie se
+ * capte ici. `capture` parce que le jeu pose ses propres ecouteurs de clavier. */
+window.addEventListener('keydown', (e) => {
+  if (e.key !== '@' || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  sortDuJeu();
+}, { capture: true });
+
 window.addEventListener('message', (e) => {
   if (!e || !e.data) return;
   if (e.data.pd === 'son') return son(!!e.data.on);
@@ -3516,11 +3553,7 @@ window.addEventListener('message', (e) => {
    * qui a le clavier : l'app mere ne voit plus rien, et rien ne peut la ramener. On
    * referme donc ce qui est ouvert ici, puis on fait suivre — c'est l'app qui range
    * l'arcade et rend le clavier a la roulette. */
-  if (e.data.pd === 'quitterJeu') {
-    try { if (typeof pastaFerme === 'function' && $('#pasta').classList.contains('on')) pastaFerme(); } catch (err) {}
-    try { window.parent.postMessage({ pd: 'quitterJeu' }, '*'); } catch (err) {}
-    return;
-  }
+  if (e.data.pd === 'quitterJeu') return void sortDuJeu();
   // RUN sur un `.html` dans l'atelier : la cartouche vient de changer
   if (e.data.pd === 'page') return pageLancee();
   if (e.data.pd !== 'ferme') return;

@@ -798,16 +798,31 @@ ok('le bouton enfonce gagne sur la largeur',
    * clavier : l'app mere ne voit plus rien, donc ni tab ni echap ne peuvent la ramener.
    * La sortie part donc de la cartouche et remonte par `postMessage` — arcade, puis app,
    * qui range la console et reprend le clavier. */
-  ok('la touche @ fait sortir du jeu, et la sortie remonte',
-    /quitterJeu/.test(pageHtml) ? 'oui' : 'non',
-    /e\.key !== '@'/.test(pageHtml) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(pageHtml)
-      && /monteLaSave\(\)/.test(pageHtml));
+  /* LA TOUCHE @ SORT DE N'IMPORTE QUEL JEU, et le code ne vit qu'a un endroit
+   * (`/jeu/sortie.js`) : quand un jeu tourne c'est SON cadre qui a le clavier, l'app mere
+   * ne voit plus rien, et la sortie doit donc partir de la page du jeu. Chaque cartouche
+   * charge ce fichier ; celles qui ont quelque chose a deposer avant de partir posent
+   * `avantDeQuitter`. */
   {
+    const sortie = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'sortie.js'), 'utf8');
     const arc = fs.readFileSync(path.join(RACINE, 'public', 'arcade.html'), 'utf8');
     const app = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
-    ok('…et les deux etages au-dessus la relaient',
-      (/quitterJeu/.test(arc) ? 'arcade ' : '') + (/quitterJeu/.test(app) ? 'app' : ''),
-      /quitterJeu/.test(arc) && /pastaFerme\(\)/.test(arc) && /arcMontre\(false\)/.test(app));
+    const jeux = ['pasta', 'echecs', 'virages']
+      .map((j) => fs.readFileSync(path.join(RACINE, 'public', 'jeu', j, 'index.html'), 'utf8'));
+    ok('la touche @ sort du jeu, et le code ne vit qu a un endroit',
+      /e\.key !== '@'/.test(sortie) ? 'partage' : 'absent',
+      /e\.key !== '@'/.test(sortie) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(sortie)
+        && /avantDeQuitter/.test(sortie));
+    ok('…chaque jeu la charge', jeux.filter((j) => /jeu\/sortie\.js/.test(j)).length + '/3',
+      jeux.every((j) => /jeu\/sortie\.js/.test(j))
+        && /window\.avantDeQuitter/.test(pageHtml));
+    /* ET LE DONJON N'A PAS DE CADRE : il tourne DANS l'arcade, donc sa touche se capte
+     * la-bas. Sans ca, le seul jeu ecrit ici n'aurait pas de sortie. */
+    ok('…et les deux etages au-dessus la relaient, donjon compris',
+      (/function sortDuJeu/.test(arc) ? 'arcade ' : '') + (/quitterJeu/.test(app) ? 'app' : ''),
+      /function sortDuJeu/.test(arc) && /e\.key !== '@'/.test(arc)
+        && /pastaFerme\(\)/.test(arc) && /vgFerme\(\)/.test(arc)
+        && /arcMontre\(false\)/.test(app));
   }
 
   /* LES FLECHES CHOISISSENT LA PARTIE, entree valide, et un chiffre va droit au but. */
