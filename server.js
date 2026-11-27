@@ -8333,9 +8333,53 @@ const SOP_MANETTE = '(function(){'
   + 'function pose(c,on){on=!!on;if(!!ON[c]===on)return;ON[c]=on;agit(c,on);}'
   + 'function lache(){for(var i=0;i<TOUS.length;i++)pose(TOUS[i],false);}'
   + 'function mort(v){return Math.abs(v)<0.35?0:v;}'
+  /* ---- LE VERROU FEINT ----------------------------------------------------
+   * Le jeu n'accumule son `_look` que si `pointerLocked || _dragLook`, et il tient
+   * `pointerLocked` de `document.pointerLockElement === this.element`. On lui rend donc
+   * SON element dans ce getter, et on lui dit que ca a change. Deux precautions :
+   * l'element nous arrive par le patch de `requestPointerLock` (c'est le jeu qui nous
+   * le donne, on ne devine aucun canvas — il y en a deux), et un VRAI verrou passe
+   * toujours avant le notre. */
+  + 'var EL=null,FEINT=false,PAD=false,SOURIS=0,AMORCE=0;'
+  + 'var dp=Object.getOwnPropertyDescriptor(Document.prototype,"pointerLockElement");'
+  + 'function reel(){try{return dp&&dp.get?dp.get.call(document):null;}catch(e){return null;}}'
+  + 'try{Object.defineProperty(document,"pointerLockElement",{configurable:true,'
+  + 'get:function(){return reel()||((FEINT&&EL)?EL:null);}});}catch(e){}'
+  + 'var RPL=Element.prototype.requestPointerLock;'
+  + 'Element.prototype.requestPointerLock=function(){EL=this;'
+  + 'try{return RPL.apply(this,arguments);}catch(e){}};'
+  + 'function verrou(on){on=!!on&&!!EL;if(FEINT===on)return;FEINT=on;'
+  + 'try{document.dispatchEvent(new Event("pointerlockchange",{bubbles:true}));}catch(e){}}'
+  /* ET ON FILTRE LA VRAIE SOURIS pendant qu'on feint. Le jeu croit la souris capturee :
+   * sans ce filtre, promener le curseur vers la croix de fermeture ferait tourner le
+   * bateau sur lui-meme. Le pont est pose en tete de `<head>`, donc AVANT le module :
+   * c'est la seule fenetre ou l'on peut envelopper ce que le jeu s'apprete a inscrire.
+   * `removeEventListener` suit par la table, sinon le jeu ne pourrait plus se defaire. */
+  + 'var AE=window.addEventListener,RE=window.removeEventListener,MAP=new WeakMap();'
+  + 'window.addEventListener=function(t,h,o){'
+  + 'if(t==="mousemove"&&typeof h==="function"){var w=MAP.get(h);'
+  + 'if(!w){w=function(e){if(FEINT&&!reel()&&e.isTrusted)return;return h.call(this,e);};'
+  + 'MAP.set(h,w);}return AE.call(window,t,w,o);}'
+  + 'return AE.apply(window,arguments);};'
+  + 'window.removeEventListener=function(t,h,o){'
+  + 'if(t==="mousemove"&&typeof h==="function"&&MAP.get(h))'
+  + 'return RE.call(window,t,MAP.get(h),o);'
+  + 'return RE.apply(window,arguments);};'
+  /* La vraie souris reprend la main des qu'on clique : on se retire 3 s, le temps que le
+   * jeu demande sa capture pour de bon. Sans cela un clic ne serait plus qu'un tir. */
+  + 'window.addEventListener("mousedown",function(e){if(e.isTrusted){'
+  + 'SOURIS=Date.now();verrou(false);}},true);'
   + 'function tic(){var l=navigator.getGamepads()||[],p=null;'
   + 'for(var i=0;i<l.length;i++)if(l[i]&&l[i].connected){p=l[i];break;}'
-  + 'if(!p){lache();return;}'
+  + 'if(!p){PAD=false;verrou(false);lache();return;}'
+  + 'PAD=true;verrou(Date.now()-SOURIS>3000);'
+  /* L'AMORCE. Tant que le jeu ne nous a pas donne son element, on le lui demande : un
+   * appui fantome de bouton 0 le fait appeler `requestPointerLock`. Il ne tire pas —
+   * hors capture le jeu met le coup EN ATTENTE 500 ms, et nous avons feint le verrou
+   * bien avant, ce qui l'annule. Repete tant que l'element manque : au premier essai le
+   * jeu est encore dans son menu, rien n'est branche. */
+  + 'if(!EL&&Date.now()-AMORCE>2000){AMORCE=Date.now();'
+  + 'M(0,true);setTimeout(function(){M(0,false);},30);}'
   + 'var b=p.buttons||[],a=p.axes||[];'
   + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
   + '(x.pressed||x.value>0.4):x>0.4);};'
