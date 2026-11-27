@@ -776,6 +776,16 @@ ok('le bouton enfonce gagne sur la largeur',
       && /\(QUAND\.get\(b\.txt\) \|\| 0\) - \(QUAND\.get\(a\.txt\) \|\| 0\)/.test(pageHtml)
       && /ETATVU = new Set/.test(pageHtml));
 
+  /* OU EN EST-ON DANS LE DISCOURS ? Le tampon de la memoire porte TOUT le discours, ecrit
+   * une seule fois quand il commence — le journal l'a montre, le meme bloc retenu seize
+   * secondes de suite, d'ou « 2/6 tout le long ». Le texte ne dit pas ou l'on en est ; les
+   * APPUIS si : une boite avance d'un cran par pression sur A, et ces touches passent par
+   * la page avant d'aller au coeur. */
+  ok('le rang de la boite se deduit des appuis, et se recale a chaque discours',
+    /BOITE_POUR/.test(pageHtml) ? 'oui' : 'non',
+    /const TOUCHES_A/.test(pageHtml) && /BOITE\+\+/.test(pageHtml)
+      && /BOITE_POUR !== p\.it/.test(pageHtml));
+
   /* LA TOUCHE @ QUITTE LE JEU. Quand une cartouche tourne, c'est son CADRE qui a le
    * clavier : l'app mere ne voit plus rien, donc ni tab ni echap ne peuvent la ramener.
    * La sortie part donc de la cartouche et remonte par `postMessage` — arcade, puis app,
