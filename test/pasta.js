@@ -614,6 +614,21 @@ ok('le bouton enfonce gagne sur la largeur',
     rm.trouve ? rm.trouve.id + ' (' + rm.trouve.lettres + ' lettres)' : 'rien',
     recMilieu.code === 200 && rm.trouve && rm.trouve.id === 1);
 
+  /* UN FRAGMENT TRES COURT, ET QUI COMMENCE AU MILIEU D'UN MOT. C'est ce que le jeu
+   * laisse parfois en memoire : « ci, non è bello qua? » pour « Cosa ne dici, non è bello
+   * qua? » (27 novembre 2026). Quatorze lettres : au pas de quatre, l'index n'en contient
+   * pas forcement une fenetre, d'ou le filet qui repasse le corpus quand la page ne
+   * demande que pour une poignee de textes. */
+  const recBout = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['OKéMON sono il massi'] }),
+  });
+  let rbo = {};
+  try { rbo = JSON.parse(recBout.corps); } catch {}
+  ok('un fragment court, commence au milieu d un mot, est reconnu',
+    rbo.trouve ? rbo.trouve.id + ' (' + rbo.trouve.lettres + ' lettres)' : 'rien',
+    recBout.code === 200 && rbo.trouve && rbo.trouve.id === 1);
+
   const recCharabia = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     corps: JSON.stringify({ textes: ['♂ÉêÒêÑêûêÉ:u♂ÉêÒêÑêûêÉ:u'] }),

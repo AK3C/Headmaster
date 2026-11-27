@@ -5725,7 +5725,13 @@ function pastaIndex() {
    * recherche. */
   const parFenetre = new Map();
   const poseFenetres = (e) => {
-    for (let i = 0; i + 12 <= e.nu.length; i += 8) {
+    /* UN PAS DE QUATRE, ET NON DE HUIT. Le jeu ne donne pas toujours une boite entiere :
+     * on lit parfois un fragment qui commence au milieu d'un mot — « ci, non è bello
+     * qua? » pour « Cosa ne dici, non è bello qua? » (27 novembre 2026). Avec des fenetres
+     * posees tous les huit caracteres, il faut vingt lettres pour etre sur d'en contenir
+     * une ; ce fragment-la en fait quatorze, et tombait entre deux. Au pas de quatre,
+     * seize suffisent — et l'index ne double que de taille. */
+    for (let i = 0; i + 12 <= e.nu.length; i += 4) {
       const cle = e.nu.slice(i, i + 12);
       const l = parFenetre.get(cle);
       if (l) { if (l.indexOf(e) < 0) l.push(e); } else parFenetre.set(cle, [e]);
@@ -9798,6 +9804,26 @@ async function handle(req, res, url) {
           if (dedans < 12) continue;
           if (!meilleur || dedans > meilleur.score) {
             meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
+          }
+        }
+      }
+    }
+    /* LE FILET POUR LES FRAGMENTS TRES COURTS. « Sono qui, tesoro! » ne fait que treize
+     * lettres : au pas de quatre, il en faudrait quinze pour contenir a coup sur une
+     * fenetre de l'index. On repasse donc le corpus en entier — mais seulement quand la
+     * page demande pour UNE poignee de textes (c'est le cas de la veille, qui envoie le
+     * bloc qu'elle vient de voir changer). A six mille blocs ce serait 57 millions de
+     * comparaisons ; a un bloc, c'est dix millisecondes. */
+    if (!meilleur && bouts.length <= 5) {
+      for (let i = 0; i < bouts.length; i++) {
+        const nu = pastaNu(bouts[i]);
+        if (nu.length < 10) continue;
+        for (const e of ix.parId.values()) {
+          if (!e.nu || e.nu.length < 10) continue;
+          const dedans = e.nu.includes(nu) ? nu.length : (nu.includes(e.nu) ? e.nu.length : 0);
+          if (dedans < 10) continue;
+          if (!meilleur || dedans > meilleur.score) {
+            meilleur = { e, score: dedans, lu: String(bouts[i]).slice(0, 300) };
           }
         }
       }

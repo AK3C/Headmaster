@@ -586,6 +586,16 @@ cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toute
 apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
 qu'on est en train de lire.
 
+**Et ce que le jeu laisse en memoire est parfois un FRAGMENT qui commence au milieu d'un
+mot** : « ci, non è bello qua? » pour « Cosa ne dici, non è bello qua? » (27 novembre
+2026). Quatorze lettres. Avec des fenetres d'index posees tous les huit caracteres, il en
+faut vingt pour etre sur d'en contenir une — ce fragment tombait entre deux et n'etait
+jamais reconnu. Le pas est passe a **quatre** (seize lettres suffisent, l'index double
+seulement de taille), et il reste un **filet** : quand la page ne demande que pour une
+poignee de textes — c'est le cas de la veille, qui envoie le bloc qu'elle vient de voir
+changer —, on repasse le corpus en entier. A un bloc, c'est dix millisecondes ; a six
+mille, ce serait 57 millions de comparaisons, d'ou la condition.
+
 **Et ce qui change le plus souvent n'est pas du texte** : la donnee graphique se decode en
 suites de capitales accentuees (« Ì É Ò Ë Ì È Ì Ì Î É ») et change **a chaque image**, donc
 elle gagne toujours la course du « dernier qui a change ». Compter les lettres ne suffit
