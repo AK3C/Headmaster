@@ -232,6 +232,7 @@ let SUIVI = null;       // les candidats hors ROM, suivis dans le temps
 let OFF = null;         // l'offset retenu au dernier coup — jamais definitif
 let DERNADR = 0;        // la derniere adresse lue : c'est son changement qui vide l'ecran
 let GUET = null;        // la relecture reguliere des candidats
+let SUIVI_RAM = null;   // les pointeurs vers la RAM du GBA (0x02…/0x03…), suivis a part
 
 /* LE SENS DE LECTURE. « Que ca s'affiche direct en francais plutot qu'en italien » : le
  * defaut est FRANÇAIS D'ABORD. Ca retourne la pedagogie du depart — « on essaie de
@@ -396,8 +397,23 @@ async function traduire() {
     const dedans = E.dansCorpus(SUIVI, adrs);
     let agites = 0;
     for (let k = 0; k < SUIVI.n; k++) if (SUIVI.tot[k]) agites++;
+    let ramAgites = 0;
+    const ramTete = [];
+    if (SUIVI_RAM) {
+      for (let k = 0; k < SUIVI_RAM.n; k++) if (SUIVI_RAM.tot[k]) ramAgites++;
+      const o = [];
+      for (let k = 0; k < SUIVI_RAM.n; k++) o.push(k);
+      o.sort((a, b) => SUIVI_RAM.tot[b] - SUIVI_RAM.tot[a]);
+      for (const k of o.slice(0, 5)) {
+        ramTete.push({
+          off: SUIVI_RAM.offs[k], adr: '0x' + SUIVI_RAM.vals[k].toString(16),
+          tot: SUIVI_RAM.tot[k],
+        });
+      }
+    }
     note('choix', {
       suivis: SUIVI.n, bouges, agites, dansCorpus: dedans.length,
+      ram: SUIVI_RAM ? SUIVI_RAM.n : 0, ramAgites, ramTete,
       corpus: dedans.slice(0, 5).map((k) => ({
         off: SUIVI.offs[k], adr: '0x' + SUIVI.vals[k].toString(16),
         chg: SUIVI.chg[k], tot: SUIVI.tot[k],
@@ -535,9 +551,18 @@ async function cherche(h, adrs) {
   const tout = E.balayePointeurs(h, 0);
   const denses = E.tranchesDenses(tout, 2000);
   const dehors = E.horsDenses(tout, denses);
+  /* ET LES POINTEURS VERS LA RAM DU GBA (`0x02…` l'EWRAM, `0x03…` l'IWRAM), suivis a part.
+   * La specification le disait des le debut et on ne l'avait pas branche : une phrase a
+   * substitution est RECOPIEE en RAM (`gStringVar4`), et le champ du text printer vise
+   * alors cette copie — jamais la ROM. Le journal du 27 novembre 2026 l'a confirme en
+   * creux : 596 candidats visant du texte, **aucun** n'ayant jamais bouge. On ne peut pas
+   * encore resoudre ces adresses-la (le corpus est indexe sur la ROM), mais on peut
+   * COMPTER qui bouge, et c'est ce qui dira si le champ est bien la. */
+  const ram = E.balayePointeurs(h, 400000, [0x02, 0x03]);
+  SUIVI_RAM = E.suivreInit(ram);
   note('balayage', {
     pointeurs: tout.n, tranchesJetees: denses.size, suivis: dehors.n,
-    heap: h.length,
+    pointeursRAM: ram.n, heap: h.length,
   });
   SUIVI = E.suivreInit(dehors.n ? dehors : tout);
   guette();
@@ -552,6 +577,8 @@ function guette() {
     const h = heap();
     if (!h || !SUIVI || !ADRS) return;
     E.suivreMaj(SUIVI, h, ADRS);
+    // Les pointeurs RAM : on ne sait pas encore les resoudre, on compte qui s'agite.
+    if (SUIVI_RAM) E.suivreMaj(SUIVI_RAM, h, ADRS);
   }, 400);
 }
 

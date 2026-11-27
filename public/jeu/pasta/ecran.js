@@ -386,15 +386,16 @@
    * centaines de milliers de mots relus toutes les 400 ms : c'est quelques millisecondes,
    * et ca ne depend plus d'aucune hypothese sur la carte memoire du coeur.
    * ======================================================================= */
-  function balayePointeurs(heap, max) {
+  function balayePointeurs(heap, max, hauts) {
     const plafond = max || 1500000;
+    const quoi = hauts || [0x08, 0x09];
     let offs = new Uint32Array(1 << 16);
     let vals = new Uint32Array(1 << 16);
     let n = 0;
     const fin = heap.length - 4;
     for (let i = 0; i <= fin; i += 4) {
       const haut = heap[i + 3];
-      if (haut !== 0x08 && haut !== 0x09) continue;
+      if (quoi.indexOf(haut) < 0) continue;
       const v = (heap[i] | (heap[i + 1] << 8) | (heap[i + 2] << 16) | (haut << 24)) >>> 0;
       if (n === offs.length) {
         if (n >= plafond) break;

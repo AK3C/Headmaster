@@ -331,6 +331,15 @@ ok('le bouton enfonce gagne sur la largeur',
     /balayePointeurs/.test(pageHtml) ? 'oui' : 'non',
     /E\.balayePointeurs\(h, 0\)/.test(pageHtml) && /E\.tranchesDenses\(tout, 2000\)/.test(pageHtml)
       && /E\.horsDenses\(tout, denses\)/.test(pageHtml));
+  /* ET LES POINTEURS VERS LA RAM DU GBA SONT SUIVIS A PART. La specification le disait des
+   * le debut : une phrase a substitution est RECOPIEE en RAM (`gStringVar4`), et le champ
+   * du text printer vise alors cette copie, jamais la ROM. Le journal l'a confirme en
+   * creux — 596 candidats visant du texte, aucun n'ayant jamais bouge. */
+  ok('les pointeurs vers la RAM du GBA sont suivis a part',
+    /0x02, 0x03/.test(pageHtml) ? 'oui' : 'non',
+    /E\.balayePointeurs\(h, 400000, \[0x02, 0x03\]\)/.test(pageHtml)
+      && /SUIVI_RAM/.test(pageHtml));
+
   /* ET ELLE NE DEVINE PAS QUAND IL Y A FOULE : 344 pointeurs de texte figes, en prendre un
    * au hasard, c'est afficher une phrase qui n'a rien a voir avec l'ecran. */
   ok('…et elle ne choisit sans mouvement que s il reste une poignee',
