@@ -103,10 +103,14 @@ function valeurs(sortie) {
 
   const sortie = await lance([
     6000,
-    /* ON NE CLIQUE PLUS SUR RIEN : la cartouche demarre seule depuis le 27 novembre 2026,
-     * et ce banc le verifie en ne touchant a aucun bouton. On note juste s'il en reste un
-     * a l'ecran — il ne doit plus y en avoir. */
-    '(document.querySelector(".ejs_start_button") ? "bouton present" : "aucun bouton")',
+    /* L'ECRAN DE CHOIX S'OUVRE AVANT LE JEU : trois emplacements, et c'est le tap sur
+     * l'un d'eux qui lance le coeur (et debloque son audio au passage). Le banc choisit
+     * le premier — vide, donc une partie neuve. Le bouton « TOUCHER POUR JOUER »
+     * d'EmulatorJS, lui, ne doit plus exister. */
+    '(document.querySelectorAll("#choixListe .slot").length + " emplacement(s)")',
+    'png:' + PHOTOS + '/0-choix.png',
+    '(document.querySelectorAll("#choixListe .slot")[0]||{click(){}}).click(); '
+      + '(document.querySelector(".ejs_start_button") ? "bouton present" : "aucun bouton")',
     /* L'INTRO DU JEU DURE UNE DEMI-MINUTE : logos, puis la demonstration qui tourne en
      * boucle. Start la coupe, A ouvre le menu, A lance NUOVO GIOCO. */
     26000, presse(3, 1), 2000, presse(8, 2), 3000,
@@ -123,7 +127,11 @@ function valeurs(sortie) {
   const lus = v.filter((x) => x && typeof x === 'object' && 'haut' in x);
   const dit = lus.map((x) => (x.haut || '(vide)').slice(0, 40));
 
-  ok('la cartouche demarre SANS qu on clique sur rien',
+  ok('l ecran de choix propose les trois emplacements',
+    v.find((x) => typeof x === 'string' && /emplacement/.test(x)) || 'aucun',
+    v.some((x) => typeof x === 'string' && /^3 emplacement/.test(x)));
+
+  ok('…et le tap sur l un d eux lance le jeu, sans bouton d EmulatorJS',
     v.find((x) => typeof x === 'string' && /bouton/.test(x)) || '?',
     v.includes('aucun bouton'));
 

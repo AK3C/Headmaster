@@ -115,6 +115,23 @@
   #mot{position:absolute;inset:auto 0 0;padding:10px;text-align:center;font-size:13px;
     color:var(--encre2);pointer-events:none}
 
+  /* L'ECRAN DE CHOIX — il s'ouvre AVANT le jeu, par-dessus toute la cartouche. Trois
+   * emplacements, ce qu'il y a dedans, et rien d'autre : on choisit ou l'on reprend, on
+   * ne lit pas un mode d'emploi. */
+  #choix{position:fixed;inset:0;z-index:2147483100;background:#06090ef2;display:none;
+    flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px}
+  body.choix #choix{display:flex}
+  #choix h2{margin:0 0 4px;font-size:12px;letter-spacing:.16em;color:var(--encre2);
+    font-weight:600;text-transform:uppercase}
+  #choixListe{display:flex;flex-direction:column;gap:10px;width:min(440px,92vw)}
+  .slot{width:100%;text-align:left;background:#0b1118;border:1px solid var(--trait);
+    border-radius:14px;padding:13px 15px;cursor:pointer;display:block;color:inherit;font:inherit}
+  .slot:active{background:#111b26}
+  .slot b{font-size:15px;color:var(--encre);font-weight:600}
+  .slot .t{float:right;font-size:12px;color:var(--fr);font-weight:400}
+  .slot .eq{margin-top:7px;font-size:12.5px;color:var(--it);line-height:1.5}
+  .slot .vide{margin-top:5px;font-size:12.5px;color:var(--encre2)}
+
   /* LES REGLAGES SONT DANS LA MOITIE DU JEU, et non dans celle de l'apprentissage : ils
    * pilotent la console. Un panneau pose PAR-DESSUS le jeu, pas a cote — l'ecran est
    * deja coupe en deux, une troisieme colonne ne tiendrait pas sur un telephone. */
@@ -161,6 +178,10 @@
   <div id="pied"></div>
 </section>
 
+<section id="choix">
+  <h2>Emerald Pasta — quelle partie ?</h2>
+  <div id="choixListe"></div>
+</section>
 <button id="bReg" title="réglages de la console">⚙</button>
 <section id="jeu">
   <div id="ejs"></div>
@@ -852,42 +873,18 @@ async function poseCorpus() {
   return e;
 }
 
-/* =========================================================================
- *  LA SAUVEGARDE — ELLE VIT SUR LE SERVEUR, PAS DANS SAFARI
- *
- * Une cartouche jouee tantot sur l'iPad, tantot sur le telephone, dont la partie reste
- * dans le navigateur, c'est deux parties qui divergent. Le `.sav` monte donc au serveur
- * (`/api/pasta/save`) et en redescend au demarrage.
- *
- * `getSaveFile()` appelle `saveSaveFiles()` avant de lire : sans cela le coeur n'a pas
- * encore vide son tampon et on enverrait la sauvegarde d'il y a deux minutes.
- * ========================================================================= */
+/* Le coeur, tel qu'EmulatorJS l'expose. `Module.HEAPU8` est la memoire entiere du wasm :
+ * c'est par la qu'il lit ses propres sauvegardes d'etat, il n'y a pas de `read_memory`
+ * libretro expose. */
 function coeur() {
   const e = window.EJS_emulator;
   return (e && e.gameManager) || null;
 }
 
-async function descendLaSave() {
-  const g = coeur();
-  if (!g || !g.FS || !g.getSaveFilePath) return;
-  let rep;
-  try { rep = await fetch('/api/pasta/save?quoi=sav'); } catch { return; }
-  if (rep.status === 404) return;             // premiere partie : il n'y a rien, ce n'est pas une panne
-  if (!rep.ok) return;
-  const octets = new Uint8Array(await rep.arrayBuffer());
-  if (!octets.length) return;
-  try {
-    const chemin = g.getSaveFilePath();
-    // Le dossier de la sauvegarde n'existe pas forcement avant que le coeur n'ait ecrit
-    // une fois : on le cree, sinon `writeFile` echoue sur un ENOENT silencieux.
-    const d = chemin.slice(0, chemin.lastIndexOf('/'));
-    try { g.FS.mkdirTree ? g.FS.mkdirTree(d) : null; } catch {}
-    g.FS.writeFile(chemin, octets);
-    g.loadSaveFiles();
-    dis('partie reprise du serveur (' + Math.round(octets.length / 1024) + ' ko)');
-  } catch (err) { dis('sauvegarde non reprise — ' + (err.message || err)); }
-}
-
+/* LA SAUVEGARDE DU JEU MONTE AU SERVEUR, mais n'en redescend plus : depuis l'ecran de
+ * choix, c'est l'EMPLACEMENT qui decide de ce qu'on reprend, et un emplacement vide veut
+ * dire une partie neuve. Restaurer la sauvegarde de la cartouche par-dessus ferait
+ * reapparaitre « CONTINUA » dans une partie qu'on vient de vouloir neuve. */
 let DERNIERE = -1;
 async function monteLaSave() {
   const g = coeur();
@@ -1068,7 +1065,11 @@ function demarre() {
   dis('');
   reveilleAudio();
   veilleDepart();
-  descendLaSave();
+  /* L'EMPLACEMENT CHOISI, ET LUI SEUL. On ne restaure plus la sauvegarde du jeu au
+   * demarrage : c'est l'ecran de choix qui decide, et un emplacement vide veut dire une
+   * partie neuve — restaurer quoi que ce soit par-dessus serait exactement le contraire
+   * de ce qu'on vient de demander. */
+  if (SLOT) setTimeout(() => prendEtatJeu(SLOT), 1200);
   /* LA VEILLE COMMENCE AVEC LA CONSOLE. Reconnaitre le tampon vivant demande de l'avoir vu
    * se reecrire : une cartouche qui ne regarde qu'au moment ou l'on appuie ne peut rien
    * savoir, et c'est ce qui lui faisait choisir un tampon mort. */
@@ -1085,6 +1086,58 @@ function demarre() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) monteLaSave(); });
 }
 
+/* =========================================================================
+ *  QUELLE PARTIE ? — l'ecran de choix, avant le jeu
+ *
+ * Les trois emplacements d'etat, et ce qu'il y a dedans : le temps de jeu et l'equipe,
+ * lus DANS l'etat sauvegarde (`lib/pasta-sav.js`, cote serveur). Un emplacement vide
+ * lance une partie neuve — c'est la meme carte, elle le dit, et il n'y a donc pas de
+ * bouton « nouvelle partie » a chercher ailleurs.
+ *
+ * Ce choix fait d'une pierre deux coups : le tap qui le valide est le geste qui debloque
+ * le son du coeur (voir `reveilleAudio`). La cartouche demarre donc seule, sans que
+ * personne ait eu a toucher un bouton « TOUCHER POUR JOUER ».
+ * ========================================================================= */
+let SLOT = null;          // l'emplacement choisi : c'est lui qu'on chargera au demarrage
+
+function carteSlot(s) {
+  const b = document.createElement('button');
+  b.className = 'slot';
+  const titre = document.createElement('b');
+  titre.textContent = 'Emplacement ' + s.n;
+  b.appendChild(titre);
+  if (s.vide) {
+    const d = document.createElement('div');
+    d.className = 'vide';
+    d.textContent = 'vide — commencer une nouvelle partie';
+    b.appendChild(d);
+  } else {
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = (s.temps ? s.temps.h + ' h ' + String(s.temps.m).padStart(2, '0') : '')
+      + (s.dresseur ? ' · ' + s.dresseur : '')
+      + (!s.temps && !s.dresseur && s.quand ? new Date(s.quand).toLocaleString('fr-FR') : '');
+    titre.appendChild(t);
+    const d = document.createElement('div');
+    d.className = s.equipe && s.equipe.length ? 'eq' : 'vide';
+    /* PAS D'EQUIPE N'EST PAS UNE ERREUR : au debut du jeu on n'a pas encore de POKéMON.
+     * On le dit, plutot que de laisser une ligne vide qui ressemble a une lecture ratee. */
+    d.textContent = s.equipe && s.equipe.length
+      ? s.equipe.map((p) => (p.surnom || p.nom) + ' ' + p.niveau).join(' · ')
+      : 'partie en cours — pas encore de POKéMON';
+    b.appendChild(d);
+  }
+  b.onclick = () => choisi(s);
+  return b;
+}
+
+async function choisi(s) {
+  SLOT = s.vide ? null : s.n;
+  document.body.classList.remove('choix');
+  reveilleAudio();                 // le tap qui vient de valider sert aussi au son
+  demarreLeCoeur();
+}
+
 async function lance() {
   poseEtat();
   poseBoutons();
@@ -1096,6 +1149,21 @@ async function lance() {
     dis('la ROM italienne n’est pas dans emerald-pasta/rom/');
     return;
   }
+  /* ON DEMANDE AVANT DE DEMARRER. Si le serveur ne rend rien, on ne bloque pas la
+   * cartouche derriere un ecran vide : on lance le jeu comme avant. */
+  let slots = null;
+  try { slots = (await (await fetch('/api/pasta/slots')).json()).slots; } catch {}
+  if (slots && slots.length) {
+    const l = $('#choixListe');
+    l.innerHTML = '';
+    for (const s of slots) l.appendChild(carteSlot(s));
+    document.body.classList.add('choix');
+    return;                        // la suite se fera au tap, dans `choisi`
+  }
+  demarreLeCoeur();
+}
+
+function demarreLeCoeur() {
   window.EJS_player = '#ejs';
   window.EJS_core = 'gba';
   window.EJS_pathtodata = '/vendor/ejs/';

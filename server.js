@@ -5793,6 +5793,8 @@ function pastaContient(v) {
  * passe de traduction tourne des heures), donc l'index se refait quand le fichier a
  * change — c'est le `mtime` qui le dit, pas un compteur. */
 let PASTA_MOTS = null;
+/* Ce qu'on a deja lu des emplacements, par fichier et date : relire un etat coute 180 ms. */
+const PASTA_SLOTS = new Map();
 
 function pastaMots() {
   const f = path.join(PASTA_DIR, 'textes', 'mots-fr.jsonl');
@@ -9907,6 +9909,32 @@ async function handle(req, res, url) {
         .split('\n').filter(Boolean).slice(-n);
     } catch {}
     return send(res, 200, { lignes: l.map((x) => { try { return JSON.parse(x); } catch { return { brut: x }; } }) });
+  }
+
+  /* LES TROIS EMPLACEMENTS, AVEC CE QU'IL Y A DEDANS.
+   *
+   * Lire une partie coute 180 ms (on balaie un etat de 500 ko en dechiffrant chaque
+   * candidat), donc on garde le resultat tant que le fichier n'a pas change : l'ecran de
+   * choix s'ouvre a chaque lancement, il ne va pas relire trois fois la meme chose. */
+  if (req.method === 'GET' && p === '/api/pasta/slots') {
+    const SAV = require('./lib/pasta-sav.js');
+    const rom = pastaRom();
+    const out = [];
+    for (const n of [1, 2, 3]) {
+      const f = pastaSave(String(n));
+      let st = null;
+      try { st = fs.statSync(f); } catch {}
+      if (!st) { out.push({ n, vide: true }); continue; }
+      const cle = f + ':' + st.mtimeMs;
+      if (!PASTA_SLOTS.has(cle)) {
+        PASTA_SLOTS.clear();                   // trois entrees au plus, autant repartir
+        PASTA_SLOTS.set(cle, SAV.resume(f, rom));
+      }
+      const r = PASTA_SLOTS.get(cle) || {};
+      out.push({ n, vide: false, taille: st.size, quand: new Date(st.mtimeMs).toISOString(),
+        equipe: r.equipe || [], temps: r.temps || null, dresseur: r.dresseur || null });
+    }
+    return send(res, 200, { slots: out });
   }
 
   /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le

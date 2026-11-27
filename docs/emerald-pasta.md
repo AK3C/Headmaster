@@ -280,6 +280,32 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   joueur » au milieu d'une phrase italienne n'apprend rien, donc elles sont retirees du
   texte dit. iOS demande en plus de relire `getVoices()` a `voiceschanged` : la liste est
   vide au chargement ;
+- **ON CHOISIT SA PARTIE AVANT DE JOUER** (27 novembre 2026). La cartouche s'ouvre sur
+  les **trois emplacements d'etat**, avec ce qu'il y a dedans : le temps de jeu, le
+  dresseur et l'equipe. Un emplacement vide porte « commencer une nouvelle partie » — même
+  carte, pas de bouton separe a chercher ailleurs.
+
+  **Ce qu'on lit, et ou.** Pas dans la sauvegarde du jeu : celle d'Antoine est
+  **entierement vierge** (que des `0xFF`), parce qu'il n'a jamais sauvegarde DANS le jeu —
+  c'est aussi pourquoi son menu n'offre pas « CONTINUA ». Tout est donc lu dans l'etat
+  lui-meme (`lib/pasta-sav.js`), qui contient la memoire emulee.
+
+  **Ce qui rend la lecture sure** : un Pokemon de la Gen 3 porte sa propre **somme de
+  controle**. On balaie l'etat, on dechiffre chaque candidat (les quatre sous-structures
+  sont permutees selon sa personnalite et masquees par un XOR), et on ne retient que ceux
+  dont la somme tombe juste — un octet de travers suffit a rejeter. Rien n'est devine :
+  ni offset recopie d'une documentation americaine, ni signature inventee. La table des
+  **noms d'especes** est trouvee dans la ROM **par son contenu** (« BULBASAUR », puis
+  « IVYSAUR » onze octets plus loin) : la cartouche italienne ne la met pas ou la
+  documentation le dit.
+
+  **Le temps de jeu demande une equipe**, et c'est une limite assumee : il vit dans le
+  second bloc de sauvegarde, qu'on ne trouve que par le **numero de dresseur** — lequel
+  est porte par les Pokemon. Sans equipe, la carte affiche la date de l'etat.
+
+  Et le choix sert deux fois : **le tap qui le valide est le geste qui debloque l'audio**
+  du coeur. La cartouche demarre donc seule, sans que personne ait touche un bouton.
+
 - **ELLE DEMARRE SEULE, SANS « TOUCHER POUR JOUER »** (demande d'Antoine, 27 novembre
   2026). Ce bouton n'etait pas decoratif : un navigateur refuse de faire du son tant que
   personne n'a touche la page, et le coeur **attend son tampon audio** — il rend quatre

@@ -283,6 +283,58 @@ ok('le bouton enfonce gagne sur la largeur',
       !dit.includes('X'));
   }
 
+  /* LIRE UNE PARTIE DANS UN ETAT SAUVEGARDE. On ne peut pas verifier ca sur la partie
+   * d'Antoine — il n'a pas encore d'equipe —, alors on FABRIQUE un Pokemon exactement
+   * comme le jeu l'ecrit : personnalite, numero de dresseur, quatre sous-structures
+   * chiffrees par un XOR, et la somme de controle qui va avec. C'est cette somme qui rend
+   * la lecture sure : sans elle, un balayage de 500 ko rendrait n'importe quoi. */
+  {
+    const SAV = require('../lib/pasta-sav.js');
+    const pers = 0x12345678, otId = 0x0000abcd, espece = 282, niveau = 37;
+    const mon = Buffer.alloc(100, 0);
+    mon.writeUInt32LE(pers, 0);
+    mon.writeUInt32LE(otId, 4);
+    mon[8] = 0xff;                                    // pas de surnom
+    mon[0x54] = niveau;
+    const clair = Buffer.alloc(48, 0);
+    const ordre = ['GAEM', 'GAME', 'GEAM', 'GEMA', 'GMAE', 'GMEA', 'AGEM', 'AGME',
+      'AEGM', 'AEMG', 'AMGE', 'AMEG', 'EGAM', 'EGMA', 'EAGM', 'EAMG', 'EMGA', 'EMAG',
+      'MGAE', 'MGEA', 'MAGE', 'MAEG', 'MEGA', 'MEAG'][pers % 24];
+    clair.writeUInt16LE(espece, ordre.indexOf('G') * 12);
+    let somme = 0;
+    for (let i = 0; i < 48; i += 2) somme = (somme + clair.readUInt16LE(i)) & 0xffff;
+    mon.writeUInt16LE(somme, 0x1c);
+    const cle = (otId ^ pers) >>> 0;
+    for (let i = 0; i < 48; i += 4) {
+      mon.writeUInt32LE((clair.readUInt32LE(i) ^ cle) >>> 0, 0x20 + i);
+    }
+    /* Noye dans du bruit, comme dans un vrai etat de 500 ko. */
+    const faux = Buffer.alloc(4096);
+    for (let i = 0; i < faux.length; i++) faux[i] = (i * 37 + 11) & 0xff;
+    mon.copy(faux, 1024);
+
+    const lu = SAV.litPokemon(faux, 1024, null);
+    ok('un Pokemon se lit dans un etat, somme de controle a l appui',
+      lu ? 'espece ' + lu.espece + ', niveau ' + lu.niveau : 'rien',
+      !!lu && lu.espece === espece && lu.niveau === niveau);
+    /* ET UN OCTET DE TRAVERS SUFFIT A LE REJETER : c'est tout l'interet de la somme. */
+    const casse = Buffer.from(faux);
+    casse[1024 + 0x22] ^= 0x01;
+    ok('…et un octet modifie le fait rejeter', String(SAV.litPokemon(casse, 1024, null)),
+      SAV.litPokemon(casse, 1024, null) === null);
+
+    /* LE TEMPS DE JEU : on le trouve par le numero de dresseur, qui est la seule ancre
+     * sure — le bloc commence dix octets avant lui. */
+    const bloc = Buffer.alloc(512, 0);
+    bloc[0] = 0xbb; bloc[1] = 0xd6; bloc[2] = 0xe8; bloc[3] = 0xff;   // « ANt » puis fin
+    bloc.writeUInt32LE(otId, 0x0a);
+    bloc.writeUInt16LE(42, 0x0e); bloc[0x10] = 17; bloc[0x11] = 5;
+    const t = SAV.tempsDeJeu(bloc, otId);
+    ok('le temps de jeu se lit par l ancre du numero de dresseur',
+      t ? t.h + ' h ' + t.m + ' (' + t.dresseur + ')' : 'rien',
+      !!t && t.h === 42 && t.m === 17);
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
