@@ -417,6 +417,45 @@
   }
 
   /* =======================================================================
+   *  LE TEXT PRINTER, PAR SA PAIRE
+   *
+   * MESURE DU 27 NOVEMBRE 2026, pendant que l'ecran affichait « Ciao! Scusa se ti ho
+   * fatto attendere. » : la memoire portait quatre mots visant cette phrase, en DEUX
+   * PAIRES identiques (a 22,25 Mo et a 39,64 Mo). Dans chaque paire, un mot pointe le
+   * DEBUT de la phrase, et 160 octets plus loin un second pointe **dans** la phrase, au
+   * caractere en cours.
+   *
+   * C'est la signature du text printer, et elle est tres specifique : une table de la
+   * cartouche pointe toujours un debut. Ce qui m'a fait tourner en rond, ce n'est pas ce
+   * critere — c'est que je dressais la liste des candidats **une seule fois**, avant
+   * qu'aucune boite ne soit affichee. Le bon n'y entrait jamais. On rebalaie donc a
+   * chaque pression : 250 ms, et aucune hypothese a garder d'un instant a l'autre.
+   * ======================================================================= */
+  function imprimeurs(heap, paires, ecartMax) {
+    const max = ecartMax || 256;
+    const out = [];
+    const fin = heap.length - 4;
+    for (let i = 0; i <= fin; i += 4) {
+      const v = litMot(heap, i);
+      const haut = v >>> 24;
+      if (haut !== 0x08 && haut !== 0x09) continue;
+      const k = dansPhrase(paires, v);
+      if (k < 0) continue;
+      const dans = v - paires[k * 2];
+      /* HUIT OCTETS AU MOINS : au debut exact, c'est une table ; dans la phrase, c'est
+       * quelqu'un qui est en train de l'ecrire. */
+      if (dans < 8) continue;
+      let ecart = -1;
+      for (let j = Math.max(0, i - max); j < i; j += 4) {
+        if (litMot(heap, j) === paires[k * 2]) { ecart = i - j; break; }
+      }
+      if (ecart < 0) continue;
+      out.push({ off: i, val: v, dans, ecart });
+    }
+    return out;
+  }
+
+  /* =======================================================================
    *  LIRE LE TEXTE DANS LA MEMOIRE, SANS AUCUN POINTEUR
    *
    * QUATRIEME APPROCHE, ET LA BONNE RAISON D'Y VENIR (27 novembre 2026) : apres
@@ -545,7 +584,7 @@
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
     echantillonne, tranchesVives, balayeVives, balayePointeurs,
-    octetTexte, blocsTexte, decodeTexte, texteCredible,
+    octetTexte, blocsTexte, decodeTexte, texteCredible, imprimeurs,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

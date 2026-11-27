@@ -5789,6 +5789,48 @@ function pastaContient(v) {
   return { e: parAdr.get('0x' + adr.toString(16)) || null, adr, dans: v - adr };
 }
 
+/* QUELLE BOITE EST AFFICHEE, quand on sait de combien d'octets le jeu a avance dans la
+ * phrase. On ne compte pas les sauts de page dans la ROM d'un cote et les lignes vides du
+ * texte de l'autre : les deux ne tombent pas d'accord (cinq contre quatre — un saut en
+ * fin de phrase ne cree pas de boite). On DECODE donc le meme prefixe, avec la meme table
+ * que le corpus, et on regarde dans quelle partie du texte on atterrit. */
+function pastaBoite(e, dans) {
+  let rom = null;
+  try { rom = fs.readFileSync(pastaRom()); } catch { return null; }
+  let prefixe = '';
+  for (let i = 0; i < dans && e.off + i < rom.length; i++) {
+    const b = rom[e.off + i];
+    if (b === 0xff) break;
+    if (b === 0xfe) { prefixe += '\n'; continue; }
+    if (b === 0xfb) { prefixe += '\n\n'; continue; }
+    if (b === 0xfa) { prefixe += '\n'; continue; }
+    if (b === 0xfd) { prefixe += PASTA_VAR[rom[e.off + (++i)]] || '{?}'; continue; }
+    const c = PASTA_CM[b];
+    if (c === undefined) break;
+    prefixe += c;
+  }
+  /* On decoupe SANS filtrer, pour que les positions correspondent au texte d'origine. */
+  const bi = String(e.it || '').split(/\n{2,}/);
+  const bf = String(e.fr || '').split(/\n{2,}/);
+  let reste = prefixe.length;
+  let k = 0;
+  while (k < bi.length && reste > bi[k].length) { reste -= bi[k].length + 2; k++; }
+  if (k >= bi.length) k = bi.length - 1;
+  /* LE POINTEUR TOMBE PARFOIS PILE SUR UN SAUT DE PAGE, donc sur une partie vide : c'est
+   * la boite qui s'ouvre. On avance jusqu'a la prochaine vraie — sans ca, « rien » juste
+   * au moment ou le jeu change de boite. */
+  while (k < bi.length - 1 && !bi[k].trim()) k++;
+  /* Les parties vides ne sont pas des boites : on compte le rang parmi les vraies. */
+  const vraies = bi.map((x, i) => [x.trim(), i]).filter(([x]) => x);
+  const rang = vraies.findIndex(([, i]) => i === k);
+  if (rang < 0 || !vraies.length) return null;
+  const vraiesFr = bf.map((x) => x.trim()).filter(Boolean);
+  return {
+    n: rang + 1, sur: vraies.length, it: vraies[rang][0],
+    fr: vraiesFr.length === vraies.length ? vraiesFr[rang] : null,
+  };
+}
+
 /* LES FICHES DE MOTS, indexees a part : `mots-fr.jsonl` grossit pendant qu'on joue (la
  * passe de traduction tourne des heures), donc l'index se refait quand le fichier a
  * change — c'est le `mtime` qui le dit, pas un compteur. */
@@ -9697,7 +9739,21 @@ async function handle(req, res, url) {
     const adr = url.searchParams.get('adr');
     let e = null;
     let dans = 0;
-    if (id) e = ix.parId.get(+id) || null;
+    /* LE DEBUT, QUAND ON LE CONNAIT. Les entrees du corpus se CHEVAUCHENT — le balayage
+     * direct en a ajoute qui commencent au milieu d'un discours —, donc une adresse de
+     * caractere courant seule peut tomber sur la mauvaise. Le text printer, lui, donne
+     * les deux : le debut de la phrase et ou il en est. On prend alors le debut comme
+     * entree, sans deviner. */
+    const debut = url.searchParams.get('debut');
+    if (debut && adr) {
+      const e0 = ix.parAdr.get(String(debut).toLowerCase());
+      if (e0) {
+        e = e0;
+        dans = Math.max(0, parseInt(String(adr), 16) - parseInt(String(debut), 16));
+      }
+    }
+    if (e) { /* deja resolu par le debut */ }
+    else if (id) e = ix.parId.get(+id) || null;
     else if (adr) {
       const v = String(adr).toLowerCase();
       e = ix.parAdr.get(v) || null;
@@ -9711,8 +9767,15 @@ async function handle(req, res, url) {
     }
     else if (ix.tirables.length) e = ix.tirables[Math.floor(Math.random() * ix.tirables.length)];
     if (!e) return send(res, 404, { error: 'phrase inconnue' });
+    /* QUELLE BOITE, EXACTEMENT. Quand on nous donne une adresse AU MILIEU d'une phrase —
+     * c'est le cas du text printer, qui pointe le caractere en cours —, on sait dire la
+     * boite affichee sans deviner : on relit les octets de la cartouche depuis le debut de
+     * la phrase en comptant les sauts de page (`0xFB`) jusqu'a cette position. C'est
+     * exact, contrairement a un appariement sur le texte. */
+    let boite = null;
+    if (dans > 0 && Number.isFinite(e.off)) boite = pastaBoite(e, dans);
     return send(res, 200, {
-      id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court, dans,
+      id: e.id, adr: e.adr, it: e.it, fr: e.fr, court: !!e.court, dans, boite,
       tirables: ix.tirables.length,
     });
   }
