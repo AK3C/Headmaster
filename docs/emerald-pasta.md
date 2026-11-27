@@ -586,6 +586,14 @@ cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toute
 apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
 qu'on est en train de lire.
 
+**Et le piege de la veille elle-meme** : les blocs sortent du balayage **dans l'ordre des
+adresses**, donc n'en garder que les premiers revient a ne garder que le bas du tas —
+c'est-a-dire exactement les tampons morts. Le tampon vivant du jeu est a onze mega-octets.
+Avec une liste coupee a 400, la veille ne voyait **jamais** rien changer, et la cartouche
+retombait sur le discours entier a chaque fois. On les surveille donc tous (8 000 au
+plus), en ne decodant que **soixante caracteres** pour savoir si un bloc a bouge — le
+texte entier n'est decode que pour celui qui a change.
+
 Et la regle qui empeche de retomber dans le faux : **on ne decoupe en boites que ce qu'on
 a vu s'ecrire**. Quand la veille n'a rien vu — on vient d'ouvrir, le jeu n'affiche rien —,
 on rend le **discours entier**, qui n'est jamais faux. Trop vaut mieux qu'a cote.

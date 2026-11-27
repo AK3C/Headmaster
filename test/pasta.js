@@ -627,6 +627,13 @@ ok('le bouton enfonce gagne sur la largeur',
     /function veille\(/.test(pageHtml) ? 'oui' : 'non',
     /veille\(await prendCharmap\(\)\)/.test(pageHtml) && /DERNIER = \{/.test(pageHtml)
       && /setInterval/.test(pageHtml));
+  /* ET ELLE LES SURVEILLE TOUS. Les blocs sortent du balayage dans l'ordre des adresses :
+   * n'en garder que les premiers, c'est ne garder que le bas du tas — les tampons morts.
+   * Le tampon vivant du jeu est a onze mega-octets, il n'etait jamais regarde, et la
+   * veille ne voyait donc JAMAIS rien changer (27 novembre 2026). */
+  ok('…et elle les surveille TOUS, pas les premiers venus',
+    (pageHtml.match(/bouts\.slice\(0, (\d+)\)/) || [])[1] || 'aucun',
+    /bouts\.slice\(0, 8000\)/.test(pageHtml) && !/bouts\.slice\(0, 400\)/.test(pageHtml));
   /* ET LA BOITE SEULE N'EST RENDUE QUE LA OU L'ON SAIT : quand le texte vient d'etre
    * ecrit sous nos yeux. Dans le doute, le discours entier — trop vaut mieux qu'a cote. */
   ok('…et elle ne découpe en boîtes que ce qu elle a vu s ecrire',

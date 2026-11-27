@@ -517,18 +517,28 @@ function veille(cm) {
       try {
         const bouts = await litLaRam(h, cm);
         const connus = new Map((VEILLEURS || []).map((v) => [v.off, v]));
-        VEILLEURS = bouts.slice(0, 400).map((b) => {
+        /* ON LES SURVEILLE TOUS, et pas « les quatre cents premiers » : les blocs sortent
+         * du balayage dans l'ordre des adresses, donc les premiers sont ceux du bas du
+         * tas — c'est-a-dire exactement les tampons morts. Le tampon vivant du jeu est a
+         * onze mega-octets ; il n'etait jamais regarde (27 novembre 2026, et c'est ce qui
+         * faisait que la veille ne voyait JAMAIS rien changer). */
+        VEILLEURS = bouts.slice(0, 8000).map((b) => {
           const v = connus.get(b.off);
-          return v ? v : { off: b.off, txt: b.txt, chg: 0 };
+          return v ? v : { off: b.off, tete: b.txt.slice(0, 60), chg: 0 };
         });
+        note('veille posee', { blocs: VEILLEURS.length });
       } catch {}
       return;
     }
     for (const v of VEILLEURS) {
-      const t = E.decodeTexte(h, v.off, 300, cm.cm, cm.vars);
-      if (t === v.txt) continue;
-      v.txt = t;
+      /* On ne decode que soixante caracteres pour SAVOIR s'il a change : six mille blocs
+       * relus trois fois par seconde, c'est le genre de detail qui decide si la cartouche
+       * reste fluide. Le texte entier n'est decode que pour celui qui a bouge. */
+      const tete = E.decodeTexte(h, v.off, 70, cm.cm, cm.vars).slice(0, 60);
+      if (tete === v.tete) continue;
+      v.tete = tete;
       v.chg++;
+      const t = E.decodeTexte(h, v.off, 300, cm.cm, cm.vars);
       /* LE DERNIER QUI A CHANGE EST CELUI QU'ON AFFICHE. On garde aussi son compteur :
        * un bloc qui a change dix fois est un tampon de dialogue, un bloc qui a change une
        * fois peut etre n'importe quoi. */
