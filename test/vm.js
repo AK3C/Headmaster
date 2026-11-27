@@ -399,10 +399,23 @@ function serveurDev() {
      * seulement disparaitre, donc `offsetParent` et `elementFromPoint` disent oui sur
      * un ecran de titre efface. Sans la remontee des opacites (`opq`), la manette
      * croirait a un menu en pleine mer et lacherait la barre. */
-    ok('... il parcourt les menus HTML au focus, HUD exclu',
-      ['pd-vise', 'elementFromPoint', 'cp-hud'].filter((x) => pont.includes(x)).join(' + '),
+    ok('... il parcourt les menus HTML au focus',
+      ['pd-vise', 'elementFromPoint', '.click()'].filter((x) => pont.includes(x)).join(' + '),
       pont.includes('pd-vise') && pont.includes('elementFromPoint')
-        && pont.includes('cp-hud') && pont.includes('.click()'));
+        && pont.includes('.click()'));
+    /* LE PIEGE PAYE LE 27 NOVEMBRE : la detection des menus EXCLUAIT `.cp-hud`. Or
+     * c'est justement la couche que ce jeu laisse cachee — ses commandes a l'ecran
+     * vivent dans `k-zone`, `cpt-dock`, `cpx`. Sur un ecran tactile elles sont toutes
+     * affichees : le pont se croyait en menu en permanence et la manette ne pilotait
+     * plus rien. On NOMME les menus, on n'exclut pas le HUD. */
+    ok('... et il NOMME les menus au lieu d exclure le HUD',
+      /MENUS=/.test(pont) && !/cp-hud/.test(pont) ? 'liste de menus reconnus' : 'exclusion',
+      pont.includes('.kit-sheet') && pont.includes('.cp-pause-box')
+        && pont.includes('closest(MENUS)') && !pont.includes('cp-hud'));
+    ok('... L et R font -1 et +1 dans la liste, par la molette du jeu',
+      /WheelEvent/.test(pont) ? 'un cran par appui, signe' : 'absent',
+      pont.includes('WheelEvent') && pont.includes('deltaY')
+        && pont.includes('{4:-1,5:1}'));
     ok('... et une couche effacee ne passe pas pour un menu',
       /opacity/.test(pont) ? 'opacites remontees jusqu au corps' : 'opacite non lue',
       pont.includes('opacity') && pont.includes('parentElement')

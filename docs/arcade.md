@@ -1058,15 +1058,33 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   **relachee** et la manette ne parle plus au bateau : sinon on appareillerait en
   choisissant un reglage.
 
-  **CE QUI FAIT UN MENU : un bouton visible hors du HUD** — et « visible » est le piege.
+  **CE QUI FAIT UN MENU : un bouton visible DANS UNE COUCHE DE MENU NOMMEE**
+  (`.kit-sheet`, `.kit-scrim`, `.cp-title`, `.cpl-root`, `.cp-pause-box`, `.cp-modal`,
+  `.cpc-wheel`, `.sp-acts`, `.cp-ships`, `[role=dialog]`). La premiere version disait
+  « tout bouton visible **hors** `.cp-hud` » et **elle a tue la manette en jeu** le soir
+  meme : `.cp-hud` est justement la couche que ce jeu laisse `cp-hidden`, ses commandes
+  a l'ecran vivant ailleurs — `k-zone`, `cpt-dock`, `kit-ribbon`, `cpx` (le chat),
+  `k-centre`. Sur un ecran tactile elles sont toutes affichees : le pont se croyait dans
+  un menu en permanence, lachait la barre, et plus rien ne repondait. **Lecon generale :
+  contre une interface qu'on n'a pas ecrite, une liste d'exclusion perd toujours ; une
+  liste de ce qu'on RECONNAIT, non — et dans le doute elle laisse la main au jeu.**
+
+  Et « visible » est l'autre piege.
   Ce jeu laisse ses couches EN PLACE et les fait seulement disparaitre (`cp-fade cp-out`,
   `cpl-off`) : sur un ecran de titre efface, `offsetParent` repond oui, `getBoundingClientRect`
   rend un vrai rectangle, et `elementFromPoint` **aussi** — une opacite nulle reste
   hit-testable. Mesure faite : six boutons « visibles » (`Create crew`, `Practice vs
   AI`...) alors que l'ecran montre la mer. D'ou `opq`, qui **remonte les parents en
   multipliant les opacites** et s'arrete au premier `display:none` / `visibility:hidden`.
-  Sans elle, la manette aurait laché la barre en pleine mer. Le relevé coute une passe de
-  style : il est fait **5 fois par seconde**, pas 60.
+  Le relevé coute une passe de style : il est fait **5 fois par seconde**, pas 60.
+
+  **L ET R CHANGENT D'ARME** (demande du 27 novembre). Le jeu n'a pas de touche « arme
+  suivante » : ce qu'il a, c'est un **accumulateur de molette signe** (`_wheelAcc` →
+  `wheelSteps` dans son relevé d'entrées), et son sélecteur radial s'appelle d'ailleurs
+  `cpc-wheel`. LB et RB emettent donc **un cran de molette** chacun, −1 et +1, un par
+  appui — une molette ne se tient pas. La carte complete devient : A sauter, **B
+  annuler** (`KeyQ`), X interagir, Y type de tir, LB/RB arme −/+, LT viser, RT tirer,
+  L3 courir, R3 vue premiere/troisieme personne, croix et stick gauche la barre.
 
   Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
   `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,

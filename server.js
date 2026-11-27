@@ -8315,20 +8315,33 @@ const SOP_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.search
  */
 const SOP_MANETTE = '(function(){'
   + 'if(!navigator.getGamepads)return;'
-  /* La carte, lue dans le bundle. Boutons Xbox : A B X Y, LB RB, L3 R3, croix. */
-  + 'var B={0:"Space",1:"KeyQ",2:"KeyF",3:"KeyV",4:"KeyT",5:"KeyX",10:"ShiftLeft",'
-  + '11:"KeyC",12:"KeyW",13:"KeyS",14:"KeyA",15:"KeyD"};'
+  /* La carte, lue dans le bundle. Boutons Xbox : A B X Y, LB RB, L3 R3, croix.
+   * `KeyQ` = annuler (B), `KeyF` = interagir (X), `KeyT` = type de tir (Y),
+   * `KeyV` = vue premiere/troisieme personne (R3), `ShiftLeft` = courir (L3). */
+  + 'var B={0:"Space",1:"KeyQ",2:"KeyF",3:"KeyT",10:"ShiftLeft",'
+  + '11:"KeyV",12:"KeyW",13:"KeyS",14:"KeyA",15:"KeyD"};'
   /* Les gachettes sont des BOUTONS DE SOURIS : LT vise, RT tire. */
   + 'var S={6:2,7:0};'
+  /* L ET R FONT -1 ET +1 DANS LA LISTE (demande du 27 novembre). Le jeu n a pas de
+   * touche « arme suivante » : ce qu il a, c est un accumulateur de MOLETTE signe
+   * (`_wheelAcc` -> `wheelSteps` dans son releve d entrees), et son selecteur radial
+   * s appelle d ailleurs `cpc-wheel`. Un cran de molette par appui, donc — pas de
+   * repetition : une molette ne se tient pas. */
+  + 'var W={4:-1,5:1};'
   + 'var ON={},TOUS=[],QUIT=0;'
   + 'for(var n in B)TOUS.push("k:"+B[n]);for(var m in S)TOUS.push("m:"+S[m]);'
+  + 'for(var w0 in W)TOUS.push("w:"+W[w0]);'
   + 'function K(c,on){try{window.dispatchEvent(new KeyboardEvent(on?"keydown":"keyup",'
   + '{code:c,key:c,bubbles:true,cancelable:true}));}catch(e){}}'
   + 'function M(b,on){try{window.dispatchEvent(new MouseEvent(on?"mousedown":"mouseup",'
   + '{button:b,buttons:on?(b===2?2:1):0,bubbles:true,cancelable:true}));}catch(e){}}'
   + 'function V(x,y){try{window.dispatchEvent(new MouseEvent("mousemove",'
   + '{movementX:x,movementY:y,bubbles:true}));}catch(e){}}'
-  + 'function agit(c,on){if(c.charAt(0)==="k")K(c.slice(2),on);else M(+c.slice(2),on);}'
+  + 'function R(n){try{window.dispatchEvent(new WheelEvent("wheel",{deltaY:n*100,'
+  + 'bubbles:true,cancelable:true}));}catch(e){}}'
+  + 'function agit(c,on){var t=c.charAt(0);'
+  + 'if(t==="k")K(c.slice(2),on);else if(t==="m")M(+c.slice(2),on);'
+  + 'else if(on)R(+c.slice(2));}'
   /* On n emet que les CHANGEMENTS : un keydown a 60 Hz mettrait `e.repeat` partout. */
   + 'function pose(c,on){on=!!on;if(!!ON[c]===on)return;ON[c]=on;agit(c,on);}'
   + 'function lache(){for(var i=0;i<TOUS.length;i++)pose(TOUS[i],false);}'
@@ -8416,9 +8429,20 @@ const SOP_MANETTE = '(function(){'
   + 'if(!opq(e))return false;'
   + 'var t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);'
   + 'return !!t&&(t===e||e.contains(t)||t.contains(e));}'
+  /* ON NOMME LES MENUS, ON N'EXCLUT PAS LE HUD. Premiere version : « tout bouton
+   * visible hors `.cp-hud` ». Elle a tue la manette en jeu (27 novembre au soir) —
+   * `.cp-hud` est justement la couche que ce jeu laisse `cp-hidden`, et les commandes
+   * a l'ecran vivent ailleurs : `k-zone`, `cpt-dock`, `kit-ribbon`, `cpx` (le chat),
+   * `k-centre`. Sur un ecran tactile elles sont TOUTES affichees : le pont se croyait
+   * dans un menu en permanence, lachait la barre, et plus rien ne repondait.
+   * Une liste d'exclusion ne peut pas gagner contre une interface qu'on n'a pas
+   * ecrite ; une liste de menus RECONNUS, si — et dans le doute elle laisse la main
+   * au bateau, ce qui est le bon sens du compromis. */
+  + 'var MENUS=".kit-sheet,.kit-scrim,.cp-title,.cpl-root,.cp-pause-box,.cp-modal,'
+  + '.cpc-wheel,.sp-acts,.cp-ships,.kit-dialog,[role=dialog]";'
   + 'function scan(){var l=document.querySelectorAll("button,[role=button],a[href]"),o=[];'
   + 'for(var i=0;i<l.length;i++){var e=l[i];if(e.disabled)continue;'
-  + 'if(e.closest&&e.closest(".cp-hud,.cp-menu-btn,.cp-herald-top"))continue;'
+  + 'if(!e.closest||!e.closest(MENUS))continue;'
   + 'if(!visible(e))continue;o.push(e);}return o;}'
   + 'function vise(e){if(VISE&&VISE.classList)VISE.classList.remove("pd-vise");'
   + 'VISE=e||null;if(VISE){VISE.classList.add("pd-vise");'
@@ -8477,6 +8501,7 @@ const SOP_MANETTE = '(function(){'
   + 'var v={};'
   + 'for(var n2 in B)if(app(n2))v["k:"+B[n2]]=1;'
   + 'for(var m2 in S)if(app(m2))v["m:"+S[m2]]=1;'
+  + 'for(var w2 in W)if(app(w2))v["w:"+W[w2]]=1;'
   + 'if(hy<0)v["k:KeyW"]=1;if(hy>0)v["k:KeyS"]=1;'
   + 'if(hx<0)v["k:KeyA"]=1;if(hx>0)v["k:KeyD"]=1;'
   + 'for(var t=0;t<TOUS.length;t++)pose(TOUS[t],v[TOUS[t]]);'
