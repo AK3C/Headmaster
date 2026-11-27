@@ -357,6 +357,35 @@ function serveurDev() {
         && !pont.includes('keydown'));
   }
 
+  /* LE PONT DE LA MANETTE DE SEA OF PIRATES (27 novembre 2026).
+   *
+   * Celui-la, LUI, est fait de touches : le jeu n'a aucune Gamepad API (zero
+   * `getGamepads` dans les 1 070 ko du bundle), donc la manette n'existe pour lui que
+   * si on la traduit en clavier et en souris. Meme piege que les deux ponts du son —
+   * du JavaScript dans une chaine, dans un fichier : une coquille ne se voit nulle
+   * part, la page s'affiche et le jeu tourne, seule la manette reste muette. On le
+   * compile sans l'executer, et on verifie qu'il porte bien les trois sources
+   * d'evenements que le jeu ecoute. */
+  {
+    const src = fs.readFileSync(path.join(RACINE, 'server.js'), 'utf8');
+    const m = /const SOP_MANETTE = ([\s\S]*?);\n\n/.exec(src);
+    let pont = '';
+    try { pont = m ? eval(m[1]) : ''; } catch (e) { pont = ''; }    // eslint-disable-line no-eval
+    let compile = false;
+    try { new Function(pont); compile = true; } catch (e) { compile = String(e.message); }
+    ok('le pont manette de Sea of Pirates compile',
+      compile === true ? pont.length + ' caracteres' : compile,
+      compile === true && pont.length > 800);
+    ok('... il imite clavier, boutons de souris et mouvement',
+      ['keydown', 'mousedown', 'movementX'].filter((x) => pont.includes(x)).join(' + '),
+      pont.includes('keydown') && pont.includes('keyup') && pont.includes('mousedown')
+        && pont.includes('movementX') && pont.includes('getGamepads'));
+    ok('... il porte la carte lue dans le bundle, et select+start pour sortir',
+      /KeyW/.test(pont) && /Space/.test(pont) ? 'ZQSD + actions + quitterJeu' : 'carte absente',
+      ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyF', 'quitterJeu']
+        .every((x) => pont.includes(x)));
+  }
+
   console.log(`\n${n} controles`);
   pd.kill('SIGTERM');
   dev.close();

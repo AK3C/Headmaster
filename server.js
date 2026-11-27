@@ -8273,12 +8273,93 @@ const SOP_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.search
   + 'window.__pdSon=function(on){m=!on;return P();};'
   + 'document.addEventListener("visibilitychange",P);})()';
 
+/* ----------------------------------------------------------------------
+ *  LE PONT DE LA MANETTE — parce que le jeu n'a PAS de Gamepad API
+ * ----------------------------------------------------------------------
+ *
+ * Releve du 27 novembre 2026, avant d'ecrire une ligne : `getGamepads`,
+ * `gamepadconnected`, `GamepadButton` — **zero occurrence** dans les 1 070 ko du bundle
+ * (14 morceaux, tous decompresses et relus). Sea of Pirates ne regarde donc JAMAIS une
+ * manette : brancher la plus belle n'y changera rien, et c'est la vraie reponse a
+ * « pourquoi ca ne marche pas » — ce n'est ni le cadre, ni la Permissions Policy
+ * (`allow="gamepad"` est bien la depuis le 27 novembre, verifie), c'est le jeu.
+ *
+ * Ce qu'il lit, en revanche, est entierement imitable, et c'est ce qui rend le pont
+ * possible :
+ *
+ *   — `keydown`/`keyup` sur `window`, et il n'en lit que **`e.code`**. La carte du jeu
+ *     est en clair dans le bundle : `{Space:jump, ShiftLeft:sprint, KeyC:crouch,
+ *     KeyF/KeyE:interact, KeyQ:cancel, KeyR:reload, KeyV:view, KeyT:shotType,
+ *     KeyX:centre}` et `{KeyW/ArrowUp, KeyS/ArrowDown, KeyA/ArrowLeft, KeyD/ArrowRight}`
+ *     pour la barre ;
+ *   — `mousedown`/`mouseup` sur `window` : bouton **0** = `primary` (on tire),
+ *     bouton **2** = `aim` (on vise) ;
+ *   — `mousemove`, dont il ne lit que **`movementX`/`movementY`** — bornes a ±300.
+ *
+ * ET AUCUN `isTrusted` NULLE PART (verifie sur les 14 morceaux) : des evenements
+ * fabriques passent donc pour de vrais. C'est tout ce qu'il fallait.
+ *
+ * DEUX BORNES A CONNAITRE, aucune des deux corrigeable ici :
+ *
+ *   — LE STICK DROIT NE REGARDE QU'UNE FOIS LA SOURIS CAPTUREE. Le jeu n'accumule son
+ *     `_look` que si `pointerLocked || _dragLook` ; un `mousemove` fabrique avant le
+ *     premier clic est jete par le jeu lui-meme. Un clic dans le cadre suffit (c'est
+ *     lui qui demande la capture), et il a de toute facon lieu : c'est comme ca qu'on
+ *     entre dans la partie. La barre, les faces et les gachettes marchent sans cela ;
+ *   — CHROME NE REND LES MANETTES QU'APRES UN APPUI, cadre focalise. Rien de propre a
+ *     ce jeu : c'est la regle de l'API, la meme qu'ailleurs dans l'app.
+ *
+ * `select + start` quitte, comme `public/jeu/sortie.js` dans les jeux qu'on ecrit —
+ * c'est le seul moyen de sortir d'ici sans lacher la manette, le `Tab` du lanceur ne
+ * traversant pas un cadre d'origine tierce.
+ */
+const SOP_MANETTE = '(function(){'
+  + 'if(!navigator.getGamepads)return;'
+  /* La carte, lue dans le bundle. Boutons Xbox : A B X Y, LB RB, L3 R3, croix. */
+  + 'var B={0:"Space",1:"KeyQ",2:"KeyF",3:"KeyV",4:"KeyT",5:"KeyX",10:"ShiftLeft",'
+  + '11:"KeyC",12:"KeyW",13:"KeyS",14:"KeyA",15:"KeyD"};'
+  /* Les gachettes sont des BOUTONS DE SOURIS : LT vise, RT tire. */
+  + 'var S={6:2,7:0};'
+  + 'var ON={},TOUS=[],QUIT=0;'
+  + 'for(var n in B)TOUS.push("k:"+B[n]);for(var m in S)TOUS.push("m:"+S[m]);'
+  + 'function K(c,on){try{window.dispatchEvent(new KeyboardEvent(on?"keydown":"keyup",'
+  + '{code:c,key:c,bubbles:true,cancelable:true}));}catch(e){}}'
+  + 'function M(b,on){try{window.dispatchEvent(new MouseEvent(on?"mousedown":"mouseup",'
+  + '{button:b,buttons:on?(b===2?2:1):0,bubbles:true,cancelable:true}));}catch(e){}}'
+  + 'function V(x,y){try{window.dispatchEvent(new MouseEvent("mousemove",'
+  + '{movementX:x,movementY:y,bubbles:true}));}catch(e){}}'
+  + 'function agit(c,on){if(c.charAt(0)==="k")K(c.slice(2),on);else M(+c.slice(2),on);}'
+  /* On n emet que les CHANGEMENTS : un keydown a 60 Hz mettrait `e.repeat` partout. */
+  + 'function pose(c,on){on=!!on;if(!!ON[c]===on)return;ON[c]=on;agit(c,on);}'
+  + 'function lache(){for(var i=0;i<TOUS.length;i++)pose(TOUS[i],false);}'
+  + 'function mort(v){return Math.abs(v)<0.35?0:v;}'
+  + 'function tic(){var l=navigator.getGamepads()||[],p=null;'
+  + 'for(var i=0;i<l.length;i++)if(l[i]&&l[i].connected){p=l[i];break;}'
+  + 'if(!p){lache();return;}'
+  + 'var b=p.buttons||[],a=p.axes||[];'
+  + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
+  + '(x.pressed||x.value>0.4):x>0.4);};'
+  + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
+  + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
+  /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes
+   * touches, les poser l un apres l autre ferait relacher ce que l autre tient. */
+  + 'var v={};'
+  + 'for(var n2 in B)if(app(n2))v["k:"+B[n2]]=1;'
+  + 'for(var m2 in S)if(app(m2))v["m:"+S[m2]]=1;'
+  + 'var hx=mort(a[0]||0),hy=mort(a[1]||0);'
+  + 'if(hy<0)v["k:KeyW"]=1;if(hy>0)v["k:KeyS"]=1;'
+  + 'if(hx<0)v["k:KeyA"]=1;if(hx>0)v["k:KeyD"]=1;'
+  + 'for(var t=0;t<TOUS.length;t++)pose(TOUS[t],v[TOUS[t]]);'
+  + 'var rx=mort(a[2]||0),ry=mort(a[3]||0);'
+  + 'if(rx||ry)V(Math.round(rx*18),Math.round(ry*18));}'
+  + 'setInterval(tic,16);window.addEventListener("blur",lache);})()';
+
 /** Le pont part EN TETE DE `<head>`, donc avant le module du jeu : un contexte audio
  *  cree avant lui echapperait a l'enveloppe, et ce serait le seul qui joue. */
 function sopInjecte(html) {
   const s = String(html);
   if (s.includes('__pdSon')) return s;
-  const balise = '<script>' + SOP_PONT + ';</script>';
+  const balise = '<script>' + SOP_PONT + ';' + SOP_MANETTE + ';</script>';
   const tete = /<head[^>]*>/i.exec(s);
   if (tete) return s.slice(0, tete.index + tete[0].length) + balise + s.slice(tete.index + tete[0].length);
   return balise + s;

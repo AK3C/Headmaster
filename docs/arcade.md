@@ -915,6 +915,47 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   musique. Le pont est **muet par defaut** — il faut `?son=1` dans l'adresse, et seules
   la cartouche (`sopSrc`) et la tuile Gaming le posent.
 
+  **LA MANETTE : LE JEU N'A PAS DE GAMEPAD API DU TOUT** (`SOP_MANETTE`, 27 novembre
+  2026). Mesure avant d'ecrire une ligne, sur les **14 morceaux decompresses** du bundle
+  (1 070 ko) : `getGamepads`, `gamepadconnected`, `GamepadButton` — **zero occurrence**.
+  Sea of Pirates ne regarde jamais une manette, donc il n'y avait rien a reparer ni cote
+  cadre ni cote Permissions Policy : `allow="gamepad"` etait bien pose, et ce n'etait pas
+  la question. **C'est le reflexe a garder** : avant de soupconner le cadre, grepper le
+  bundle — un jeu clavier-souris reste muet quelle que soit la plomberie.
+
+  Ce qu'il lit, en revanche, est **entierement imitable**, et sa carte est en clair dans
+  le bundle : `keydown`/`keyup` sur `window` dont il ne tire que **`e.code`**
+  (`{Space:jump, ShiftLeft:sprint, KeyC:crouch, KeyF/KeyE:interact, KeyQ:cancel,
+  KeyR:reload, KeyV:view, KeyT:shotType, KeyX:centre}` et `KeyW/KeyS/KeyA/KeyD` ou leurs
+  fleches pour la barre), `mousedown`/`mouseup` (bouton **0** = `primary`, on tire ;
+  bouton **2** = `aim`, on vise), et `mousemove` dont il ne lit que
+  **`movementX`/`movementY`**. Surtout : **aucun `isTrusted` nulle part** sur les 14
+  morceaux, donc des evenements fabriques passent pour de vrais. D'ou un second pont
+  injecte a cote de celui du son — croix et stick gauche vers ZQSD, A/B/X/Y vers
+  `Space`/`KeyQ`/`KeyF`/`KeyV`, LB/RB vers `KeyT`/`KeyX`, L3/R3 vers
+  `ShiftLeft`/`KeyC`, **LT/RT vers les boutons de souris 2 et 0**, stick droit vers
+  `mousemove`, et `select + start` qui poste `{pd:'quitterJeu'}` au parent comme
+  `public/jeu/sortie.js` (le `Tab` du lanceur ne traverse pas un cadre tiers).
+
+  Trois details qui ne se devinent pas :
+
+  - **on n'emet que les changements d'etat**, jamais l'etat a 60 Hz : un `keydown` par
+    image remplirait le jeu d'`e.repeat`, qu'il filtre — la touche ne serait jamais
+    tenue. D'ou le `pose(cle, on)` qui compare avant d'emettre ;
+  - **le voulu d'abord, la difference ensuite.** La croix ET le stick gauche menent aux
+    memes touches ; les poser l'un apres l'autre ferait relacher ce que l'autre tient.
+    Un tour construit `v = {}`, le suivant seul emet ;
+  - **le stick droit ne regarde qu'une fois la souris capturee.** Le jeu n'accumule son
+    `_look` que si `pointerLocked || _dragLook` : un `mousemove` fabrique avant le
+    premier clic est jete **par le jeu**, pas par nous. Un clic dans le cadre suffit, et
+    il a lieu de toute facon — c'est comme ca qu'on entre en partie. La barre, les faces
+    et les gachettes marchent sans cela. (Et Chrome ne rend les manettes qu'apres un
+    appui, cadre focalise : regle de l'API, pas du jeu.)
+
+  Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
+  `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,
+  `select+start` → `quitterJeu`. Trois controles dans `test/vm.js`.
+
   **IL EST AUX DEUX ENDROITS, ET C'EST LA MEME PAGE.** Cartouche de l'arcade (`#sop`,
   `carteSeaOfPirates`, a cote de PolyTrack : les deux jeux relayes se suivent, le jour ou
   l'un casse on vient regarder l'autre) et tuile de l'univers Gaming
