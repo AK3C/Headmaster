@@ -588,6 +588,15 @@ async function traduire() {
          * vaut mieux qu'a cote. */
         return montre(boiteDe(r.trouve, DERNIER.txt));
       }
+      /* ON VIENT DE VOIR LE JEU ECRIRE, ET ON NE RECONNAIT PAS CE QU'IL A ECRIT. Alors on
+       * le DIT. Retomber sur un vieux tampon affiche une conversation d'il y a cinq
+       * minutes avec l'aplomb d'une traduction juste — c'est le pire des deux mondes
+       * (27 novembre 2026 : le discours d'adieu de Birch pendant que la maman parle). */
+      if (Date.now() - DERNIER.quand < 10000) {
+        videEcran('lu à l’écran mais pas dans le corpus : « '
+          + DERNIER.txt.replace(/\n/g, ' ').slice(0, 40) + ' »');
+        return;
+      }
     }
 
     /* LE CHEMIN RAPIDE : la ou l'on a trouve du texte la derniere fois. Le tampon d'une

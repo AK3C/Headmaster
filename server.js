@@ -5743,7 +5743,7 @@ function pastaIndex() {
      * ce qui peut vraiment s'afficher, comme l'index par adresse. */
     if (!pastaAffichable(e.it)) continue;
     e.nu = pastaNu(e.it);
-    if (e.nu.length < 10) continue;
+    if (e.nu.length < 12) continue;
     const cle = e.nu.slice(0, 12);
     const l = parDebut.get(cle);
     if (l) l.push(e); else parDebut.set(cle, [e]);
@@ -9774,7 +9774,7 @@ async function handle(req, res, url) {
     let meilleur = null;
     for (const brut of bouts) {
       const nu = pastaNu(brut);
-      if (nu.length < 10) continue;
+      if (nu.length < 12) continue;
       /* DEUX SENS, parce qu'on ne sait pas lequel est tronque : la boite n'affiche parfois
        * que le debut de la phrase, et parfois la RAM porte plus que le corpus (le nom du
        * joueur est plus long que « {JOUEUR} »). On interroge donc l'index avec le debut du
@@ -9789,8 +9789,13 @@ async function handle(req, res, url) {
           vus.add(e);
           const dedans = e.nu.includes(nu) ? nu.length
             : (nu.includes(e.nu) ? e.nu.length : 0);
-          /* VINGT LETTRES AU MINIMUM : en dessous, deux bouts de rien se ressemblent. */
-          if (dedans < 20) continue;
+          /* DOUZE LETTRES AU MINIMUM. Vingt etait trop : « Sono qui tesoro », ce que dit
+           * la maman au debut du jeu, en fait TREIZE — sa phrase etait rejetee, et la
+           * cartouche retombait sur un vieux tampon (27 novembre 2026). Le risque de
+           * confusion est faible maintenant que le charabia est hors de l'index : ce qui
+           * reste, ce sont de vraies phrases italiennes, et douze lettres consecutives
+           * identiques entre deux d'entre elles est rare. */
+          if (dedans < 12) continue;
           if (!meilleur || dedans > meilleur.score) {
             meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
           }
