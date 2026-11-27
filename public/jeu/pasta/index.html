@@ -350,12 +350,22 @@ function montre(p) {
     const n = document.createElement('span');
     n.className = 'n';
     n.textContent = (i + 1) + '/' + pts.length;
-    const it = document.createElement('div');
-    it.className = 'lng-it';
-    poseLigne(it, part.it, 'it');          // les mots restent tapables : c'est le dictionnaire
-    const fr = document.createElement('div');
-    fr.className = 'lng-fr ptfr';
-    fr.textContent = part.fr || 'pas encore traduite';
+    /* QUELLE LANGUE EN TETE : le bouton ⇄ decide, et son choix est garde d'une ouverture
+     * a l'autre. En francais d'abord (essai demande par Antoine le 27 novembre 2026), on
+     * lit la traduction et l'italien attend le clic ; en italien d'abord, c'est l'inverse
+     * — on essaie de comprendre, PUIS on verifie.
+     *
+     * Les MOTS restent tapables sur la ligne italienne, ou qu'elle soit : le dictionnaire
+     * va de l'italien vers le francais, et c'est l'italien qu'on apprend. */
+    const ligneIt = document.createElement('div');
+    ligneIt.className = 'lng-it';
+    poseLigne(ligneIt, part.it, 'it');
+    const ligneFr = document.createElement('div');
+    ligneFr.className = 'lng-fr';
+    ligneFr.textContent = part.fr || 'pas encore traduite';
+    const it = SENS === 'fr' ? ligneFr : ligneIt;
+    const fr = SENS === 'fr' ? ligneIt : ligneFr;
+    fr.classList.add('ptfr');
     /* LE FRANÇAIS NE VIENT QU'AU CLIC. Un clic sur la partie — pas sur un mot, qui ouvre
      * sa fiche — devoile sa traduction, et elle seule. */
     d.onclick = (e) => {
@@ -421,6 +431,8 @@ function poseEnCours() {
    * la ou l'oeil se contente de reconnaitre. On garde ce qu'on vient de lire pour ne pas
    * relire la meme ligne a chaque pression (le compte des appuis bouge aussi quand on
    * marche ou qu'on ouvre un menu). */
+  /* LA VOIX LIT TOUJOURS L'ITALIEN, meme quand c'est le francais qui est en tete : c'est
+   * l'oreille qu'on entraine, et elle ne s'entraine pas sur une traduction. */
   const it = pts[k].querySelector('.lng-it');
   const texte = it ? it.textContent : '';
   if (texte && texte !== LUE) { LUE = texte; parle(texte); }
