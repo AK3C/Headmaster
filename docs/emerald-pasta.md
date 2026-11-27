@@ -536,6 +536,18 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   substitution porte « ANTOINE » la ou le corpus porte `{JOUEUR}`. **C'est ce qu'aucune
   approche par adresse n'aurait su faire** — la limite annoncee des le depart sur
   `gStringVar4` disparait avec cette methode ;
+- **du charabia reconnait du charabia** si on le laisse faire (27 novembre 2026) : la
+  memoire vive rend des blocs de donnees graphiques decodes en « Œ  ¿Œ  ¿Œ  ¿… », et le
+  corpus **contient les memes** — ils viennent des memes zones de la ROM. Ils se sont
+  reconnus, et la cartouche a affiche du charabia pendant que le professeur disait « Ma
+  per tutti sono BIRCH ». L'index par texte ne prend donc que ce qui peut vraiment
+  s'afficher (`pastaAffichable`), comme l'index par adresse, et il faut **seize lettres**
+  de correspondance — douze suffisaient a faire coincider deux bouts de rien ;
+- **on n'envoie pas que les plus longs** : les blocs les plus longs sont justement les
+  donnees graphiques, et le vrai dialogue (soixante caracteres) se noyait. La page envoie
+  **tout** (6 000 blocs), et le serveur les range par leurs douze premieres lettres —
+  chaque bloc coute alors une recherche, la ou la comparaison une a une aurait fait
+  57 millions de comparaisons de chaines ;
 - **on retient ou l'on a lu** (`BLOC`) : le tampon d'une boite ne change pas d'adresse d'un
   dialogue a l'autre, donc la pression suivante est immediate.
 

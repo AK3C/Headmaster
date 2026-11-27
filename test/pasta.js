@@ -585,6 +585,18 @@ ok('le bouton enfonce gagne sur la largeur',
     rf.trouve ? rf.trouve.id + ' sur ' + rf.essayes + ' blocs' : 'rien',
     recFoule.code === 200 && rf.trouve && rf.trouve.id === 1 && rf.essayes === 3001);
 
+  /* DU CHARABIA NE DOIT PAS RECONNAITRE DU CHARABIA. Le corpus en contient — les memes
+   * zones graphiques de la ROM qui remplissent la memoire vive —, et ils se sont reconnus
+   * entre eux : la cartouche affichait « Œ  ¿Œ  ¿… » pendant que le professeur disait
+   * « Ma per tutti sono BIRCH » (27 novembre 2026). */
+  const recCharabia = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['♂ÉêÒêÑêûêÉ:u♂ÉêÒêÑêûêÉ:u'] }),
+  });
+  let rc = {};
+  try { rc = JSON.parse(recCharabia.corps); } catch {}
+  ok('du charabia ne reconnait pas le charabia du corpus', String(rc.trouve), rc.trouve === null);
+
   const rec2 = await demande('/api/pasta/reconnait', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     corps: JSON.stringify({ textes: ['zzz rien a voir avec le corpus'] }),

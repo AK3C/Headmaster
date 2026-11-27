@@ -5714,6 +5714,13 @@ function pastaIndex() {
   const parDebut = new Map();
   for (const e of parId.values()) {
     if (!e.it) continue;
+    /* DU CHARABIA RECONNAIT DU CHARABIA, et c'est exactement ce qui est arrive le
+     * 27 novembre 2026 : la memoire vive rend des blocs de donnees graphiques decodes en
+     * « Œ  ¿Œ  ¿Œ  ¿… », et le corpus CONTIENT les memes — ils viennent des memes zones de
+     * la ROM. Ils se sont reconnus, et la cartouche a affiche du charabia pendant que le
+     * professeur disait « Ma per tutti sono BIRCH ». L'index par texte ne prend donc que
+     * ce qui peut vraiment s'afficher, comme l'index par adresse. */
+    if (!pastaAffichable(e.it)) continue;
     e.nu = pastaNu(e.it);
     if (e.nu.length < 10) continue;
     const cle = e.nu.slice(0, 12);
@@ -9752,7 +9759,9 @@ async function handle(req, res, url) {
        * bloc, et on verifie dans les deux sens. */
       for (const e of ix.parDebut.get(nu.slice(0, 12)) || []) {
         const score = Math.min(e.nu.length, nu.length);
-        if (score < 12) continue;
+        /* SEIZE LETTRES AU MINIMUM : douze suffisaient a faire coincider deux bouts de
+         * rien. Une vraie phrase en a largement plus. */
+        if (score < 16) continue;
         if (!(e.nu.startsWith(nu) || nu.startsWith(e.nu))) continue;
         if (!meilleur || score > meilleur.score) {
           meilleur = { e, score, lu: String(brut).slice(0, 300) };
