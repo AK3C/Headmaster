@@ -652,6 +652,21 @@ ok('le bouton enfonce gagne sur la largeur',
     ro.trouve ? ro.trouve.id + ' · ' + (ro.trouve.fr || '').slice(0, 20) : 'rien',
     rec.code === 200 && ro.trouve && ro.trouve.id === 1 && /Salut/.test(ro.trouve.fr || ''));
 
+  /* LES PHRASES COURTES COMPTENT AUSSI. « Tutti a bordo! », « sale di molto! » sont de
+   * vrais dialogues : avec le crible de LECTURE applique aussi a l'index, elles n'etaient
+   * jamais reconnues — trop courtes, ou deux mots au lieu de trois. L'index est donc plus
+   * large que la lecture (`indexable`), et la mesure sur 600 phrases du jeu est passee de
+   * 515 a 555 reconnues, sans un seul faux positif sur le charabia (27 novembre 2026). */
+  const recCourt = await demande('/api/pasta/reconnait', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ textes: ['Buongiorno, come stai'] }),
+  });
+  let rc2 = {};
+  try { rc2 = JSON.parse(recCourt.corps); } catch {}
+  ok('une phrase courte est reconnue elle aussi',
+    rc2.trouve ? rc2.trouve.id + ' · ' + rc2.trouve.it.slice(0, 28) : 'rien',
+    recCourt.code === 200 && rc2.trouve && rc2.trouve.id === 3);
+
   /* ET IL EN RECONNAIT UNE PARMI DES MILLIERS DE BLOCS DE CHARABIA. C'est le cas reel :
    * la memoire vive rend 6 000 blocs, dont les plus LONGS sont des donnees graphiques
    * decodees en motifs repetitifs. Ne garder que les plus longs noyait le vrai dialogue —

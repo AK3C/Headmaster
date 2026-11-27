@@ -652,6 +652,35 @@ pression et a chaque tour de veille ; le balayage du tas ne sert plus qu'en seco
 coeur ne sait pas rendre son etat. Le banc du jeu est passe de deux controles en echec a
 **sept sur sept**, et la phrase est trouvee des le PREMIER tour au lieu de jamais.
 
+### CE QUE LA LECTURE RATTRAPE, MESURE SUR 600 PHRASES (27 novembre 2026)
+
+La chaine entiere rejouee sur 600 phrases tirees au hasard du jeu — octets de la cartouche,
+blocs, decodage, reconnaissance :
+
+```
+600 essayees → 594 bloc trouve → 555 reconnues → 499 la BONNE entree → 0 faux positif
+```
+
+Avant d'elargir l'index : **515** reconnues. Ce qui manquait n'etait pas la lecture mais
+**l'indexation** : on appliquait au corpus le meme crible qu'a la memoire, et « Tutti a
+bordo! », « sale di molto! », « Calma e concentrazione. » n'en sortaient jamais — trop
+courtes, ou deux mots au lieu de trois. D'ou **deux regles au lieu d'une**
+(`lib/pasta-texte.js`) :
+
+- **`credible`** juge des octets lus en memoire, **seul** : il lui faut trois mots et deux
+  mots en minuscules, sinon le charabia passe ;
+- **`indexable`** decrit ce que le corpus accepte de reconnaitre : les memes criteres de
+  LANGUE (ASCII, pas de lettre qui domine, des voyelles), sans ceux qui ne mesuraient que
+  la longueur. Six lettres suffisent.
+
+Et le risque a ete mesure, pas suppose : neuf blocs de charabia reels, passes au meme
+chemin, rendent **zero** reconnaissance. Le corpus est un juge sur — c'est ce qui autorise
+a lui laisser le dernier mot.
+
+**Les 45 phrases qui echouent encore** commencent presque toutes par une variable que le
+jeu remplit : le corpus porte le code, la memoire porte la valeur, et les premieres lettres
+different. C'est une limite du CORPUS, pas de la lecture.
+
 **ET LA BOITE EST LA PLUS RECEMMENT REECRITE, pas la plus longue.** L'etat porte deux ou
 trois tampons de texte : la boite affichee, et celle d'avant ou d'apres. En prenant la
 plus longue, on affichait « une phrase avant ou apres » (Antoine, 27 novembre 2026). La

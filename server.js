@@ -5600,7 +5600,7 @@ function pastaLisible(t) {
  * memoire vive, et pour le lire il faut decoder les octets de la Gen 3. */
 const { CM: PASTA_CM, VAR: PASTA_VAR } = require('./lib/pasta-charmap.js');
 /* LA MEME REGLE QUE LA CARTOUCHE pour decider si des octets decodes sont de la langue. */
-const { credible: pastaCredible } = require('./lib/pasta-texte.js');
+const { credible: pastaCredible, indexable: pastaIndexable } = require('./lib/pasta-texte.js');
 
 /* Comparer deux textes du jeu sans se faire piéger par la mise en page : les sauts de
  * ligne d'une boite ne sont pas ceux du corpus, les variables sont remplies a l'execution
@@ -5733,8 +5733,8 @@ function pastaIndex() {
      * posees tous les huit caracteres, il faut vingt lettres pour etre sur d'en contenir
      * une ; ce fragment-la en fait quatorze, et tombait entre deux. Au pas de quatre,
      * seize suffisent — et l'index ne double que de taille. */
-    for (let i = 0; i + 12 <= e.nu.length; i += 4) {
-      const cle = e.nu.slice(i, i + 12);
+    for (let i = 0; i + 8 <= e.nu.length; i += 4) {
+      const cle = e.nu.slice(i, i + 8);
       const l = parFenetre.get(cle);
       if (l) { if (l.indexOf(e) < 0) l.push(e); } else parFenetre.set(cle, [e]);
     }
@@ -5753,9 +5753,13 @@ function pastaIndex() {
      * a ce qu'on lit dans la memoire vive, et une entree de charabia reconnait du
      * charabia. « TxA … Ô … l » — ajoutee au corpus par le complement, puis affichee
      * comme une traduction (27 novembre 2026, trouvee par le banc du jeu). */
-    if (!pastaCredible(e.it)) continue;
+    /* L'INDEX ACCEPTE PLUS LARGE QUE LA LECTURE (voir `indexable` dans lib/pasta-texte.js) :
+     * « Tutti a bordo! » est un vrai dialogue, et il n'etait jamais reconnu — trop court, ou
+     * deux mots au lieu de trois. Le charabia reste dehors : ce sont les memes criteres de
+     * langue, sans ceux qui ne mesuraient que la longueur. */
+    if (!pastaIndexable(e.it)) continue;
     e.nu = pastaNu(e.it);
-    if (e.nu.length < 12) continue;
+    if (e.nu.length < 8) continue;
     const cle = e.nu.slice(0, 12);
     const l = parDebut.get(cle);
     if (l) l.push(e); else parDebut.set(cle, [e]);
@@ -9860,8 +9864,8 @@ async function handle(req, res, url) {
        * fragment du MILIEU d'un long discours — c'est le cas normal : le jeu decoupe une
        * entree du corpus en plusieurs boites. */
       const vus = new Set();
-      for (let i = 0; i + 12 <= nu.length && i <= 160; i++) {
-        for (const e of ix.parFenetre.get(nu.slice(i, i + 12)) || []) {
+      for (let i = 0; i + 8 <= nu.length && i <= 160; i++) {
+        for (const e of ix.parFenetre.get(nu.slice(i, i + 8)) || []) {
           if (vus.has(e)) continue;
           vus.add(e);
           const dedans = e.nu.includes(nu) ? nu.length
@@ -9872,7 +9876,10 @@ async function handle(req, res, url) {
            * confusion est faible maintenant que le charabia est hors de l'index : ce qui
            * reste, ce sont de vraies phrases italiennes, et douze lettres consecutives
            * identiques entre deux d'entre elles est rare. */
-          if (dedans < 12) continue;
+          /* HUIT LETTRES : « Tutti a bordo! » en fait onze une fois la ponctuation
+           * retiree. En dessous de huit, deux bouts de rien se ressemblent ; au-dessus,
+           * c'est une vraie phrase du jeu. */
+          if (dedans < 8) continue;
           if (!meilleur || dedans > meilleur.score) {
             meilleur = { e, score: dedans, lu: String(brut).slice(0, 300) };
           }
@@ -9894,9 +9901,12 @@ async function handle(req, res, url) {
            * repassait TOUT le corpus, charabia compris, et rendait une entree illisible
            * (« TxA … Ô … l ») que l'index, lui, n'aurait jamais proposee. Trouve par le
            * banc du jeu des sa deuxieme execution (27 novembre 2026). */
-          if (!e.nu || e.nu.length < 12 || !pastaCredible(e.it)) continue;
+          if (!e.nu || e.nu.length < 8 || !pastaIndexable(e.it)) continue;
           const dedans = e.nu.includes(nu) ? nu.length : (nu.includes(e.nu) ? e.nu.length : 0);
-          if (dedans < 12) continue;
+          /* HUIT LETTRES : « Tutti a bordo! » en fait onze une fois la ponctuation
+           * retiree. En dessous de huit, deux bouts de rien se ressemblent ; au-dessus,
+           * c'est une vraie phrase du jeu. */
+          if (dedans < 8) continue;
           if (!meilleur || dedans > meilleur.score) {
             meilleur = { e, score: dedans, lu: String(bouts[i]).slice(0, 300) };
           }
