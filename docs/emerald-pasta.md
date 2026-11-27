@@ -586,6 +586,13 @@ cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toute
 apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
 qu'on est en train de lire.
 
+**Et ce qui change le plus souvent n'est pas du texte** : la donnee graphique se decode en
+suites de capitales accentuees (« Ì É Ò Ë Ì È Ì Ì Î É ») et change **a chaque image**, donc
+elle gagne toujours la course du « dernier qui a change ». Compter les lettres ne suffit
+pas, il faut regarder **lesquelles** : la veille ne retient qu'un bloc d'au moins douze
+lettres dont **quatre sur cinq sont de l'ASCII** (`texteCredible`, le meme crible que le
+serveur).
+
 **Et le piege de la veille elle-meme** : les blocs sortent du balayage **dans l'ordre des
 adresses**, donc n'en garder que les premiers revient a ne garder que le bas du tas —
 c'est-a-dire exactement les tampons morts. Le tampon vivant du jeu est a onze mega-octets.

@@ -407,7 +407,7 @@ async function litLaRam(h, cm) {
     const debut = t * E.TRANCHE;
     for (const b of E.blocsTexte(h, debut, Math.min(h.length, debut + E.TRANCHE), 15)) {
       const txt = E.decodeTexte(h, b.off, Math.min(b.len, 300), cm.cm, cm.vars);
-      if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) bouts.push({ off: b.off, txt });
+      if (E.texteCredible(txt)) bouts.push({ off: b.off, txt });
     }
     if (bouts.length > 4000) break;      // garde-fou : on n'a pas besoin de tout
   }
@@ -542,7 +542,7 @@ function veille(cm) {
       /* LE DERNIER QUI A CHANGE EST CELUI QU'ON AFFICHE. On garde aussi son compteur :
        * un bloc qui a change dix fois est un tampon de dialogue, un bloc qui a change une
        * fois peut etre n'importe quoi. */
-      if (t && t.replace(/[^\p{L}]/gu, '').length >= 10) {
+      if (E.texteCredible(t)) {
         DERNIER = { off: v.off, txt: t, chg: v.chg, quand: Date.now() };
       }
     }

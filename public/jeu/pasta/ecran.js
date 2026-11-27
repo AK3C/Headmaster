@@ -468,6 +468,19 @@
     return blocs;
   }
 
+  /* DU TEXTE, OU DES OCTETS QUI SE DECODENT ? Le meme crible que le serveur : douze
+   * lettres au moins, et **quatre sur cinq en ASCII**. L'italien du jeu n'accentue qu'en
+   * minuscules ; la donnee graphique, elle, se decode en suites de capitales accentuees —
+   * « Ì É Ò Ë Ì È Ì Ì Î É ». Compter les lettres sans regarder LESQUELLES laissait passer
+   * exactement ca, et comme ces blocs-la changent a chaque image, la veille les prenait
+   * pour le texte a l'ecran (27 novembre 2026). */
+  function texteCredible(t) {
+    const lettres = (String(t || '').match(/\p{L}/gu) || []).length;
+    if (lettres < 12) return false;
+    const ascii = (t.match(/[A-Za-z]/g) || []).length;
+    return ascii / lettres >= 0.8;
+  }
+
   /* Decoder un bloc avec la table du jeu. `0xFD` introduit une variable (le nom du
    * joueur, un POKéMON) : elle est remplie a l'execution, donc dans la RAM on lit deja sa
    * valeur — mais dans la ROM on lit le code, d'ou le remplacement. */
@@ -509,7 +522,7 @@
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
     echantillonne, tranchesVives, balayeVives, balayePointeurs,
-    octetTexte, blocsTexte, decodeTexte,
+    octetTexte, blocsTexte, decodeTexte, texteCredible,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

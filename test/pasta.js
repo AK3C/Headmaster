@@ -243,6 +243,17 @@ ok('le bouton enfonce gagne sur la largeur',
       JSON.stringify(EC.decodeTexte(mem, blocs[0].off, blocs[0].len, CM, VAR).slice(0, 30)),
       EC.decodeTexte(mem, blocs[0].off, blocs[0].len, CM, VAR)
         === 'Ciao! Scusa se ti ho\nfatto attendere');
+    /* ET DE LA DONNEE GRAPHIQUE N'EST PAS DU TEXTE, meme si elle se decode. Elle rend des
+     * suites de capitales accentuees — « Ì É Ò Ë Ì È Ì Ì Î É » — et comme ces blocs-la
+     * changent a chaque image, la veille les prenait pour la phrase a l'ecran. Compter les
+     * lettres ne suffit pas : il faut regarder LESQUELLES (27 novembre 2026). */
+    ok('un bloc de capitales accentuees n est pas du texte credible',
+      'charabia ' + EC.texteCredible('Ì É Ò Ë Ì È Ì Ì Î É')
+        + ' / italien ' + EC.texteCredible('Il viaggio sul camion dei traslochi'),
+      !EC.texteCredible('Ì É Ò Ë Ì È Ì Ì Î É')
+        && EC.texteCredible('Il viaggio sul camion dei traslochi')
+        && !EC.texteCredible('Ciao!'));
+
     /* UNE PLAGE D'OCTETS NULS N'EST PAS DU TEXTE, et la memoire en est pleine : `0x00`
      * est l'espace du jeu, donc lisible — sans l'exigence de vraies LETTRES, 128 Mo de
      * zeros passeraient pour des phrases. */
@@ -631,6 +642,12 @@ ok('le bouton enfonce gagne sur la largeur',
    * n'en garder que les premiers, c'est ne garder que le bas du tas — les tampons morts.
    * Le tampon vivant du jeu est a onze mega-octets, il n'etait jamais regarde, et la
    * veille ne voyait donc JAMAIS rien changer (27 novembre 2026). */
+  /* ET ELLE NE RETIENT QUE DU TEXTE CREDIBLE : un bloc graphique change a chaque image,
+   * donc il gagne toujours la course du « dernier qui a change ». */
+  ok('…et elle ne retient qu un bloc qui ressemble a de l italien',
+    /E\.texteCredible\(t\)/.test(pageHtml) ? 'oui' : 'non',
+    /E\.texteCredible\(t\)/.test(pageHtml) && /E\.texteCredible\(txt\)/.test(pageHtml));
+
   ok('…et elle les surveille TOUS, pas les premiers venus',
     (pageHtml.match(/bouts\.slice\(0, (\d+)\)/) || [])[1] || 'aucun',
     /bouts\.slice\(0, 8000\)/.test(pageHtml) && !/bouts\.slice\(0, 400\)/.test(pageHtml));
