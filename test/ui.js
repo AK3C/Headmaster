@@ -3457,6 +3457,17 @@ setTimeout(() => {
   console.log('86d. une manette absente ne presse rien :',
     ctx.padSortiePressee([]) === false ? 'OK' : 'KO');
 
+  /* N'IMPORTE QUEL BOUTON OUVRE GAMING, et c'est le geste d'origine : on attrape la
+   * manette, on appuie, l'univers s'ouvre. Il tenait a `gamepadconnected`, qui ne part
+   * qu'UNE FOIS — a la premiere pression apres le branchement ; une fois la manette
+   * connue du navigateur, plus rien ne l'ouvrait sauf « moins + plus ». */
+  console.log('86e. n importe quel bouton compte, pas seulement la combinaison :',
+    ctx.padUnBouton(pad(2)) === true && ctx.padUnBouton(pad(8, 9)) === true ? 'OK' : 'KO');
+  console.log('86f. ... un stick pousse aussi (sur certaines manettes la croix est un axe) :',
+    ctx.padUnBouton([{ buttons: [], axes: [0, -0.9] }]) === true ? 'OK' : 'KO');
+  console.log('86g. ... une manette au repos, non :',
+    ctx.padUnBouton(pad()) === false && ctx.padUnBouton([]) === false ? 'OK' : 'KO');
+
   ctx.showJeux(false);
   ctx.PAD_SORTIE_PREC = false;
   const ouvre = ctx.padVeilleTic(pad(8, 9));
