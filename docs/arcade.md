@@ -787,6 +787,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   jeu elle en sort, dans le lanceur elle ouvre la roulette. (`@` reste accepte, il ne gene
   personne.)
 
+  **ET A LA MANETTE : SELECT + START ensemble** (les boutons « moins » et « plus »). Le
+  lanceur Gaming lit deja cette combinaison — mais seulement pour les jeux qu'**il** a
+  ouverts, et pendant une partie il laisse tout le reste au jeu (`B` lui appartient). Une
+  cartouche ouverte par l'arcade lui est donc inconnue : la manette ne la fermait pas, et
+  sans clavier il n'y avait aucune sortie. La combinaison est donc lue **dans la page du
+  jeu**, comme la touche — deux boutons ensemble, que personne ne presse par hasard et
+  dont aucun jeu ne se sert pour jouer. On ne fait que LIRE la manette : le jeu continue
+  de recevoir tout ce qu'il attend.
+
   Trois choses a savoir : le code ne vit qu'**a un endroit** et chaque page de jeu le
   charge (`<script src="/jeu/sortie.js">`) — la touche a deja change une fois ; une
   cartouche qui a quelque chose a deposer avant de partir pose `window.avantDeQuitter`

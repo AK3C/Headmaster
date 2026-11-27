@@ -854,6 +854,13 @@ ok('le bouton enfonce gagne sur la largeur',
       /'Tab'/.test(sortie) ? 'partage' : 'absent',
       /e\.key !== 'Tab'/.test(sortie) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(sortie)
         && /avantDeQuitter/.test(sortie));
+    /* ET A LA MANETTE : select + start ensemble. Le lanceur lit deja cette combinaison,
+     * mais seulement pour les jeux qu'il a ouverts lui-meme — une cartouche ouverte par
+     * l'arcade lui est inconnue, et il n'y avait alors aucune sortie sans clavier. */
+    ok('…et la manette sort aussi, select + start ensemble',
+      /getGamepads/.test(sortie) ? 'oui' : 'non',
+      /b\[8\] && b\[9\]/.test(sortie) && /ARME/.test(sortie) && /sors\(\)/.test(sortie));
+
     ok('…chaque jeu la charge', jeux.filter((j) => /jeu\/sortie\.js/.test(j)).length + '/3',
       jeux.every((j) => /jeu\/sortie\.js/.test(j))
         && /window\.avantDeQuitter/.test(pageHtml));
