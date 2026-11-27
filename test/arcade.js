@@ -434,6 +434,13 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       && /e\.origin !== 'https:\/\/www\.youtube\.com'/.test(tubeHtml)
       && /event: 'listening'/.test(tubeHtml)
       && /150: 'le propri/.test(tubeHtml)
+      /* ET LA BARRE PARLE DANS LES DEUX SENS : elle ne disait rien quand tout allait
+       * bien, donc « il n'y a pas d'erreur rouge » ne distinguait pas un lecteur qui
+       * repond d'un canal qui n'a jamais parle. La preuve qu'une video est chargee,
+       * c'est son TITRE rendu par le lecteur — `onReady` ne dit que la presence du
+       * lecteur, et « Video unavailable » arrive avec un lecteur parfaitement vivant. */
+      && /videoData && d\.info\.videoData\.title/.test(tubeHtml)
+      && /body\.vu #bEtat\{color:#3fb950\}/.test(tubeHtml)
       // L'invariant est qu'AUCUN script ne soit charge depuis chez eux (le commentaire,
       // lui, a parfaitement le droit de nommer `iframe_api` pour dire qu'on l'evite).
       && !/<script[^>]+src="https:\/\/www\.youtube\.com/.test(tubeHtml));

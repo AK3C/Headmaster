@@ -854,6 +854,18 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   n'a pas pu se presenter — bloqueur de contenu, DNS filtrant, reseau. Un cadre muet ne
   se distingue pas d'un cadre lent.
 
+  **ET ELLE PARLE DANS LES DEUX SENS** — lecon du tour suivant, « il n'y a pas d'erreur
+  rouge ». Une barre qui ne dit rien quand tout va bien ne distingue pas un lecteur qui
+  repond d'un canal qui n'a **jamais** parle : le silence voulu et le silence subi se
+  ressemblent trait pour trait. Trois etats desormais, toujours visibles a la place du
+  titre : **gris** tant qu'on attend, **vert avec le titre de la video** quand elle est
+  chargee, **rouge** sinon. Et la preuve qu'une video est chargee, c'est son **titre
+  rendu par le lecteur** (`infoDelivery.videoData.title`) : `onReady` ne dit que la
+  presence du LECTEUR, et « Video unavailable » s'affiche avec un lecteur parfaitement
+  vivant, sans la moindre `onError`. D'ou deux rouges distincts au bout de 7 s — « n'a
+  pas repondu » (il ne s'est pas charge : bloqueur, DNS, reseau) et « repond mais ne
+  charge pas la video » (YouTube la refuse sur cet appareil-la).
+
   **On ne charge PAS `iframe_api`** pour cela : ce serait un script de plus a prendre
   chez eux, donc une cinquieme chose susceptible d'etre bloquee, et son silence
   ressemblerait exactement a celui qu'on cherche a expliquer. Le canal `postMessage`

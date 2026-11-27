@@ -96,10 +96,12 @@
   #bas a{color:#58a6ff;text-decoration:none;flex:0 0 auto}
   /* L'ETAT PREND LA PLACE DU TITRE quand il a quelque chose a dire : dans une barre de
      34 px, deux textes cote a cote ne se lisent ni l'un ni l'autre. */
-  #bEtat{display:none;flex:1;min-width:0;color:var(--rouge);font-style:normal;
+  #bEtat{display:none;flex:1;min-width:0;color:var(--gris);font-style:normal;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  body.ko #bEtat{display:block}
-  body.ko #bNom{display:none}
+  body.ko #bEtat, body.vu #bEtat, body.attend #bEtat{display:block}
+  body.ko #bNom, body.vu #bNom, body.attend #bNom{display:none}
+  body.ko #bEtat{color:var(--rouge)}
+  body.vu #bEtat{color:#3fb950}
 </style>
 </head>
 <body>
@@ -231,7 +233,7 @@ function joue(id, titre) {
     + '?playsinline=1&rel=0&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   $('#bNom').textContent = titre || id;
   $('#bVrai').href = 'https://www.youtube.com/watch?v=' + id;
-  document.body.classList.remove('ko');
+  document.body.classList.remove('ko', 'vu');
   document.body.classList.add('lit');
   ecoute();
 }
@@ -262,15 +264,25 @@ const ERREURS = {
   150: 'le propriétaire interdit la lecture hors de YouTube',
 };
 let ATTENTE = null;
+let VU = false;        // le lecteur s'est-il presente ?
+let CHARGE = false;    // ... et a-t-il vraiment charge la video ?
 
-function dis(texte, ko) {
+/* LA BARRE PARLE DANS LES DEUX SENS (27 novembre 2026). Elle ne disait rien quand tout
+ * allait bien — « il n'y a pas d'erreur rouge » ne distingue donc pas un lecteur qui
+ * repond d'un canal qui n'a JAMAIS parle, et c'est exactement ce qu'on cherchait a
+ * savoir. Trois etats, toujours visibles : gris tant qu'on attend, vert quand le
+ * lecteur a charge la video (il le prouve en rendant son titre), rouge sinon. */
+function dis(texte, etat) {
   $('#bEtat').textContent = texte || '';
-  document.body.classList.toggle('ko', !!ko);
+  document.body.classList.toggle('ko', etat === 'ko');
+  document.body.classList.toggle('vu', etat === 'vu');
+  document.body.classList.toggle('attend', etat === 'attend');
 }
 
 function ecoute() {
   clearTimeout(ATTENTE);
-  dis('');
+  VU = false; CHARGE = false;
+  dis('lecteur…', 'attend');
   const cadre = $('#tubeCadre');
   // Le lecteur ne parle qu'a qui s'est annonce, et il n'ecoute qu'une fois charge.
   const bonjour = () => {
@@ -282,8 +294,15 @@ function ecoute() {
   };
   cadre.onload = bonjour;
   setTimeout(bonjour, 900);
+  /* LE SILENCE ET LE DEMI-SILENCE SE DISENT AUTREMENT. Un lecteur qui n'a jamais parle
+   * n'a pas pu se charger (bloqueur, DNS, reseau) ; un lecteur qui parle sans jamais
+   * rendre le titre de la video s'est charge mais YouTube lui refuse CETTE video — ce
+   * sont deux pannes differentes, et le meme ecran « Video unavailable » les couvre. */
   ATTENTE = setTimeout(() => {
-    dis('le lecteur n’a pas répondu — bloqueur de contenu, DNS filtrant ou réseau', true);
+    if (CHARGE) return;
+    dis(VU
+      ? 'le lecteur répond mais ne charge pas la vidéo — YouTube la refuse ici'
+      : 'le lecteur n’a pas répondu — bloqueur de contenu, DNS filtrant ou réseau', 'ko');
   }, 7000);
 }
 
@@ -293,14 +312,23 @@ window.addEventListener('message', (e) => {
   try { d = JSON.parse(e.data); } catch { return; }
   if (!d || !d.event) return;
   // Le lecteur s'est presente : il est vivant, quoi qu'il affiche ensuite.
-  if (d.event === 'onReady' || d.event === 'initialDelivery' || d.event === 'apiInfoDelivery') {
+  VU = true;
+  /* ET IL PROUVE QU'IL A CHARGE LA VIDEO EN RENDANT SON TITRE. C'est la seule preuve
+   * qui vaille : `onReady` dit que le LECTEUR est la, pas que la VIDEO y est — un
+   * « Video unavailable » arrive avec un lecteur parfaitement vivant, et sans la
+   * moindre `onError`. */
+  const t = d.info && d.info.videoData && d.info.videoData.title;
+  if (t) {
+    CHARGE = true;
     clearTimeout(ATTENTE);
-    if (!document.body.classList.contains('ko')) dis('');
+    if (!document.body.classList.contains('ko')) dis('✓ ' + t, 'vu');
+  } else if (!CHARGE && !document.body.classList.contains('ko')) {
+    dis('lecteur présent, vidéo en attente…', 'attend');
   }
   if (d.event === 'onError') {
     clearTimeout(ATTENTE);
     const n = Number((d.info && d.info.errorCode) || d.info);
-    dis('le lecteur refuse (' + n + ') — ' + (ERREURS[n] || 'raison inconnue'), true);
+    dis('le lecteur refuse (' + n + ') — ' + (ERREURS[n] || 'raison inconnue'), 'ko');
   }
 });
 
@@ -309,7 +337,7 @@ function ferme() {
   // entendrait le son depuis la liste. Meme regle que les autres cadres de l'arcade.
   $('#tubeCadre').src = 'about:blank';
   clearTimeout(ATTENTE);
-  document.body.classList.remove('lit', 'ko');
+  document.body.classList.remove('lit', 'ko', 'vu', 'attend');
 }
 
 /* L'ARCADE VIDE NOTRE CADRE EN NOUS FERMANT, mais pas en nous REPLIANT : repliee, la
