@@ -623,6 +623,23 @@ cartouche surveille donc ses blocs de texte **des l'ouverture** (`veille`, toute
 apparaissent en cours de partie) et retient **le dernier qui a change** : c'est la boite
 qu'on est en train de lire.
 
+**LA PISTE DU POINTEUR EST ENTERREE, ET PAR UNE MESURE** (27 novembre 2026). On croyait
+tenir la signature du text printer : un mot portant le **debut exact** d'une phrase
+connue, et **160 octets plus loin** un mot pointant dans la meme phrase — le caractere en
+cours. Elle existe : pendant que « Ciao! Scusa se ti ho fatto attendere. » etait a
+l'ecran, la memoire portait quatre mots visant cette phrase, en deux paires (22,25 Mo et
+39,64 Mo), et le second valait `debut + 163`.
+
+**Suivies a travers quatre pressions, avec le dialogue qui avance, ces paires ne changent
+JAMAIS.** Ce sont des tables de scripts de la cartouche. `pairesImprimeur` reste dans
+`ecran.js` — la forme est juste et la mesure a coute cher — mais elle n'est plus appelee :
+la balayer a chaque pression coutait 250 ms pour rien.
+
+Reste donc ce qui marche : **lire le texte lui-meme**, quand le jeu en laisse une copie en
+memoire. Et un **outil** qui ne dependait de personne : `/api/pasta/phrase?debut=&adr=`
+rend la **boite exacte** a partir d'une position en octets, en decodant la cartouche
+jusque-la — c'est ce qu'il faudra brancher le jour ou l'on saura lire une position vraie.
+
 **Et ce que le jeu laisse en memoire est parfois un FRAGMENT qui commence au milieu d'un
 mot** : « ci, non è bello qua? » pour « Cosa ne dici, non è bello qua? » (27 novembre
 2026). Quatorze lettres. Avec des fenetres d'index posees tous les huit caracteres, il en

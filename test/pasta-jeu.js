@@ -52,14 +52,31 @@ const presse = (bouton, fois = 1, apres = 600) => `(async () => {
   return g.functions.getFrameNum();
 })()`;
 
-/* On appelle la VRAIE fonction de la cartouche, pas une copie : c'est elle qu'on teste. */
-const traduit = `(async () => {
-  await traduire();
-  return {
-    haut: ($('#phrase').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
-    bas: ($('#fr').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
-    source: $('#source').textContent || '',
-  };
+/* ON CHERCHE UN DIALOGUE, ON N'ESPERE PAS EN CROISER UN. Selon le rythme des pressions,
+ * on tombe tantot sur une boite, tantot sur un menu ou un ecran de transition : un banc
+ * qui appuie trois fois et regarde ce qu'il y a est un banc qui change d'avis d'une fois
+ * sur l'autre. Celui-ci appuie et DEMANDE jusqu'a ce que la cartouche reconnaisse quelque
+ * chose, en gardant la trace de ce qu'elle a repondu a chaque tour.
+ *
+ * On appelle la VRAIE fonction de la cartouche (`traduire`), pas une copie : c'est elle
+ * qu'on teste. */
+const chasse = `(async () => {
+  const g = EJS_emulator.gameManager;
+  const d = (m) => new Promise((r) => setTimeout(r, m));
+  const trace = [];
+  for (let k = 0; k < 14; k++) {
+    g.simulateInput(0, 8, 1); await d(130); g.simulateInput(0, 8, 0); await d(700);
+    await traduire();
+    const t = {
+      tour: k,
+      haut: ($('#phrase').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
+      bas: ($('#fr').textContent || '').replace(/\\n/g, ' ').slice(0, 70),
+      source: $('#source').textContent || '',
+    };
+    trace.push(t);
+    if (t.haut.length > 15) break;
+  }
+  return trace;
 })()`;
 
 function lance(etapes) {
@@ -117,14 +134,13 @@ function valeurs(sortie) {
     `png:${PHOTOS}/1-menu.png`,
     presse(8, 1), 6000,                      // NUOVO GIOCO : le professeur commence
     `png:${PHOTOS}/2-birch.png`,
-    traduit,
-    presse(8, 1), 1500, traduit,
-    presse(8, 1), 1500, traduit,
+    chasse,
     `png:${PHOTOS}/3-suite.png`,
   ]);
 
   const v = valeurs(sortie);
-  const lus = v.filter((x) => x && typeof x === 'object' && 'haut' in x);
+  const trace = v.find((x) => Array.isArray(x)) || [];
+  const lus = trace.filter((x) => x && typeof x === 'object' && 'haut' in x);
   const dit = lus.map((x) => (x.haut || '(vide)').slice(0, 40));
 
   ok('l ecran de choix propose les trois emplacements',
@@ -140,13 +156,17 @@ function valeurs(sortie) {
     v.some((x) => typeof x === 'number' && x > 600));
 
   ok('la cartouche rend une phrase pendant le discours du professeur',
-    dit.join(' | ') || 'rien', lus.some((x) => x.haut && x.haut.length > 15));
+    (lus.length ? lus.length + ' tour(s) — ' : '') + (dit.slice(-3).join(' | ') || 'rien'),
+    lus.some((x) => x.haut && x.haut.length > 15));
 
-  /* LA PHRASE DOIT VENIR DU JEU, pas d'un vieux tampon : elle parle du monde des POKéMON,
-   * c'est le discours d'ouverture. */
-  ok('…et c est bien le discours d ouverture',
-    (lus.find((x) => /POK|BIRCH|monde|mondo/i.test(x.haut + x.bas)) || {}).haut || 'aucune',
-    lus.some((x) => /POK|BIRCH|monde|mondo/i.test(x.haut + x.bas)));
+  /* LA PHRASE DOIT VENIR DU JEU, pas d'un vieux tampon. On ne cherche pas un mot precis —
+   * le point ou l'on arrive depend du rythme des pressions, et le discours d'ouverture a
+   * plusieurs boites : « Ciao! Scusa… », « Ti trovi nel mondo… », « Bene, vuoi iniziare? »
+   * On verifie donc que c'est une PHRASE DU DEBUT DU JEU, laquelle que ce soit. */
+  const INTRO = /POK|BIRCH|mondo|monde|iniziare|commencer|avventura|aventure|attendere|attendre/i;
+  ok('…et c est bien une phrase du debut du jeu',
+    (lus.find((x) => INTRO.test(x.haut + x.bas)) || {}).haut || 'aucune',
+    lus.some((x) => INTRO.test(x.haut + x.bas)));
 
   ok('…avec sa traduction francaise',
     (lus.find((x) => x.bas) || {}).bas || 'aucune',

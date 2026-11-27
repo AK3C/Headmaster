@@ -431,6 +431,37 @@
    * qu'aucune boite ne soit affichee. Le bon n'y entrait jamais. On rebalaie donc a
    * chaque pression : 250 ms, et aucune hypothese a garder d'un instant a l'autre.
    * ======================================================================= */
+  /* LA PAIRE, DANS SA FORME DEFINITIVE (27 novembre 2026, mesuree a l'ecran) : un mot qui
+   * porte le DEBUT EXACT d'une phrase connue, et 160 octets plus loin un mot qui porte une
+   * adresse un peu plus loin — le caractere en cours. Il depasse la fin de la phrase quand
+   * la boite est finie d'ecrire, d'ou la tolerance de 2 000 octets.
+   *
+   * Il y en a des milliers (les tables de scripts de la cartouche ont la meme forme), et
+   * c'est voulu : on ne cherche pas a les distinguer par leur forme mais par le TEMPS.
+   * Seul celui du jeu change quand le dialogue avance. */
+  /* CE QUE LA MESURE A DIT, ET POURQUOI CETTE FONCTION N'EST PLUS APPELEE : les paires
+   * existent (quatre mots, deux paires, pendant que « Ciao! Scusa se ti ho fatto
+   * attendere. » etait a l'ecran, a 22,25 Mo et 39,64 Mo) — mais suivies a travers quatre
+   * pressions, avec le dialogue qui avance, elles ne changent JAMAIS. Ce sont des tables
+   * de scripts de la cartouche, pas le champ du jeu. Gardee parce que la mesure a coute
+   * cher et que la forme est juste ; a ne pas rebrancher sans nouvelle mesure. */
+  function pairesImprimeur(heap, adrs, ecart) {
+    const e = ecart || 160;
+    const out = [];
+    const fin = heap.length - e - 4;
+    for (let i = 0; i <= fin; i += 4) {
+      const a = litMot(heap, i);
+      const haut = a >>> 24;
+      if (haut !== 0x08 && haut !== 0x09) continue;
+      const k = dansPhrase(adrs, a);
+      if (k < 0 || adrs[k * 2] !== a) continue;        // il faut un DEBUT exact
+      const b = litMot(heap, i + e);
+      if (b < a || b > a + 2000) continue;
+      out.push({ off: i, debut: a, dans: b - a });
+    }
+    return out;
+  }
+
   function imprimeurs(heap, paires, ecartMax) {
     const max = ecartMax || 256;
     const out = [];
@@ -584,7 +615,7 @@
     balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE,
     suivreInit, suivreMaj, dansCorpus, classement, meilleur, litMot, decoupe,
     echantillonne, tranchesVives, balayeVives, balayePointeurs,
-    octetTexte, blocsTexte, decodeTexte, texteCredible, imprimeurs,
+    octetTexte, blocsTexte, decodeTexte, texteCredible, imprimeurs, pairesImprimeur,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

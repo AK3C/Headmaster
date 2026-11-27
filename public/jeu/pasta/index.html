@@ -395,6 +395,7 @@ let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
 let BLOC = null;        // le bloc de RAM ou l'on a trouve le texte la derniere fois
 let VEILLEURS = null;   // les blocs de texte surveilles : [{off, txt, chg}]
 let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
+let AVANT = new Map();  // ou en etait chaque paire d'imprimeur a la pression precedente
 let OEIL = null;        // la relecture des blocs surveilles
 let RESCAN = 0;         // quand refaire le balayage complet
 
@@ -590,9 +591,18 @@ async function traduire() {
     const h = heap();
     if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
     const cm = await prendCharmap();
-    await prendAdresses();
+    const adrs = await prendAdresses();
 
     veille(cm);
+
+    /* LA PISTE DU TEXT PRINTER A ETE ENTERREE PAR LA MESURE (27 novembre 2026). On
+     * croyait tenir sa signature : un mot portant le debut exact d'une phrase connue, et
+     * 160 octets plus loin un mot pointant dans la meme phrase — le caractere en cours.
+     * Elle existe bel et bien (quatre mots, deux paires, pendant que « Ciao! Scusa se ti
+     * ho fatto attendere. » etait a l'ecran), mais suivie a travers quatre pressions elle
+     * ne change JAMAIS : c'est une table de scripts de la cartouche. `pairesImprimeur`
+     * reste dans `ecran.js`, avec ce que la mesure a montre ; on ne la balaie plus a
+     * chaque pression pour rien. */
 
     /* CE QUI A CHANGE EN DERNIER, C'EST CE QUI EST A L'ECRAN. La veille tourne depuis
      * l'ouverture de la cartouche : si elle a vu un tampon se reecrire, c'est lui. */
