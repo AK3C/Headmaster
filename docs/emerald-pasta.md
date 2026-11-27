@@ -286,8 +286,12 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   remonter par `postMessage` (`{pd:'quitterJeu'}`) : l'arcade referme ce qui est ouvert et
   fait suivre, l'app range la console et reprend le clavier — `tab` y rouvre alors la
   roulette des apps. La partie est deposee avant de partir.
-- **L'ECRAN DE CHOIX SE PILOTE AU CLAVIER** : fleches, entree, ou un chiffre pour aller
-  droit au but. Il vise d'emblee la premiere partie commencee — reprendre est le geste le
+- **L'ECRAN DE CHOIX SE PILOTE AU CLAVIER ET A LA MANETTE** : fleches, entree, ou un
+  chiffre pour aller droit au but ; croix et `A` a la manette. Le pont manette de l'app
+  mere ne voit pas cet ecran — il vit deux cadres plus haut et se tait des qu'une console
+  a le clavier —, alors que c'est justement ici qu'on choisit sa partie, manette en main,
+  avant que le jeu demarre. La cartouche la lit donc elle-meme, et la **relache des que le
+  choix est fait** : apres, elle appartient au jeu. Il vise d'emblee la premiere partie commencee — reprendre est le geste le
   plus frequent, autant epargner une fleche.
 - **ON CHOISIT SA PARTIE AVANT DE JOUER** (27 novembre 2026). La cartouche s'ouvre sur
   les **trois emplacements d'etat**, avec ce qu'il y a dedans : le temps de jeu, le

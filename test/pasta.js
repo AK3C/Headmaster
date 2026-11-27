@@ -876,6 +876,15 @@ ok('le bouton enfonce gagne sur la largeur',
         && /arcMontre\(false\)/.test(app));
   }
 
+  /* ET LA MANETTE CHOISIT AUSSI. Le pont manette de l'app mere ne voit pas cet ecran — il
+   * vit deux cadres plus haut et se tait des qu'une console a le clavier —, alors que
+   * c'est ici qu'on choisit sa partie, manette en main, avant meme que le jeu demarre.
+   * Elle est relachee des que le choix est fait : apres, elle appartient au jeu. */
+  ok('la manette choisit la partie, et la rend au jeu ensuite',
+    /manetteChoix/.test(pageHtml) ? 'oui' : 'non',
+    /function manetteChoix/.test(pageHtml) && /presse\(12\) \|\| ay < -0\.6/.test(pageHtml)
+      && /clearInterval\(PAD_CHOIX\)/.test(pageHtml));
+
   /* LES FLECHES CHOISISSENT LA PARTIE, entree valide, et un chiffre va droit au but. */
   ok('l ecran de choix se pilote au clavier',
     /poseVise/.test(pageHtml) ? 'oui' : 'non',

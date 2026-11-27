@@ -1412,9 +1412,43 @@ addEventListener('keydown', (e) => {
   else if (/^[123]$/.test(e.key) && cartes[+e.key - 1]) { cartes[+e.key - 1].click(); e.preventDefault(); }
 });
 
+/* LA MANETTE CHOISIT AUSSI (27 novembre 2026). Le pont manette de l'app mere ne voit pas
+ * cet ecran : il vit deux cadres plus haut, et il se tait des qu'une console a le clavier.
+ * Or c'est ici qu'on choisit sa partie, manette en main, avant meme que le jeu demarre.
+ *
+ * On lit donc la manette tant que l'ecran est ouvert, et on s'arrete des qu'il se ferme —
+ * apres, elle appartient au jeu. Meme regle de front que partout ailleurs : un bouton
+ * maintenu ne vaut qu'une pression, sinon on traverse les trois emplacements d'un coup. */
+let PAD_CHOIX = 0;
+let PAD_AVANT = {};
+
+function manetteChoix() {
+  if (!document.body.classList.contains('choix')) return;
+  let p = null;
+  try { p = (navigator.getGamepads ? navigator.getGamepads() : [])[0]; } catch { return; }
+  if (!p || !p.buttons) return;
+  const presse = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  const ay = (p.axes || [])[1] || 0;
+  const etat = {
+    haut: presse(12) || ay < -0.6,
+    bas: presse(13) || ay > 0.6,
+    a: presse(0) || presse(9),            // A, ou « plus » : les deux valident
+  };
+  if (etat.haut && !PAD_AVANT.haut) poseVise(VISE - 1);
+  if (etat.bas && !PAD_AVANT.bas) poseVise(VISE + 1);
+  if (etat.a && !PAD_AVANT.a) {
+    const cartes = [...document.querySelectorAll('#choixListe .slot')];
+    if (cartes[VISE]) cartes[VISE].click();
+  }
+  PAD_AVANT = etat;
+}
+
 async function choisi(s) {
   SLOT = s.vide ? null : s.n;
   document.body.classList.remove('choix');
+  /* LA MANETTE REVIENT AU JEU des que le choix est fait : la lire encore reviendrait a
+   * la lire a deux endroits, et le coeur la lit deja. */
+  if (PAD_CHOIX) { clearInterval(PAD_CHOIX); PAD_CHOIX = 0; }
   reveilleAudio();                 // le tap qui vient de valider sert aussi au son
   demarreLeCoeur();
 }
@@ -1439,6 +1473,7 @@ async function lance() {
     l.innerHTML = '';
     for (const s of slots) l.appendChild(carteSlot(s));
     document.body.classList.add('choix');
+    if (!PAD_CHOIX) PAD_CHOIX = setInterval(manetteChoix, 110);
     /* On vise la premiere partie commencee, sinon la premiere carte : reprendre est le
      * geste le plus frequent, en faire le defaut epargne une fleche. */
     const commencee = slots.findIndex((x) => !x.vide);
