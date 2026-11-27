@@ -451,7 +451,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
      dans un iframe cache continue de tourner, garde son flux ouvert et compte comme
      un joueur present — l'ami attendrait un coequipier qui ne joue plus. -->
 <section id="duo">
-  <iframe id="duoCadre" title="Donjon Mystère à deux" allow="autoplay"></iframe>
+  <iframe id="duoCadre" title="Donjon Mystère à deux" allow="autoplay; gamepad"></iframe>
   <div id="duoBarre">
     <span id="duoQui">joueur 1</span>
     <span class="sp"></span>
@@ -470,7 +470,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
      refus de cadre a craindre. Il est rempli a l'ouverture et VIDE a la fermeture :
      une boucle de rendu laissee dans un cadre cache continue de tourner. -->
 <section id="vg">
-  <iframe id="vgCadre" title="Virages — circuits" allow="autoplay"></iframe>
+  <iframe id="vgCadre" title="Virages — circuits" allow="autoplay; gamepad"></iframe>
   <div id="vgBarre">
     <span>fleches gauche/droite — ou la moitie de l'ecran, au doigt</span>
     <span class="sp"></span>
@@ -482,7 +482,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
      Vide a la fermeture comme les autres : la page garde sa partie dans le navigateur
      (localStorage), c'est elle qui la retrouve a la reouverture — rien a sauver ici. -->
 <section id="ech">
-  <iframe id="echCadre" title="Échecs — deux joueurs sur le même écran"></iframe>
+  <iframe id="echCadre" title="Échecs — deux joueurs sur le même écran"
+          allow="gamepad"></iframe>
   <div id="echBarre">
     <span>tape ta pièce : ses coups s'allument — l'écran bascule pour l'autre joueur</span>
     <span class="sp"></span>
@@ -496,7 +497,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
      JOUER », et c'est lui qui debloque l'audio. -->
 <section id="pasta">
   <iframe id="pastaCadre" title="Emerald Pasta — apprendre l’italien en jouant"
-          allow="autoplay"></iframe>
+          allow="autoplay; gamepad"></iframe>
   <div id="pastaBarre">
     <span>chaque phrase est lue en italien · le français n’apparaît qu’au bouton</span>
     <span class="sp"></span>

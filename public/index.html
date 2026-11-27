@@ -2101,7 +2101,11 @@
        Safari refuse d'office — « Permission was denied », lu sur l'iPad d'Antoine —
        et le coeur s'arrete a la cinquieme image. L'attribut ne donne pas la
        permission, il donne le DROIT DE LA DEMANDER ; c'est Antoine qui repond. -->
-  <iframe id="arcadeFrame" title="arcade" allow="microphone; autoplay; fullscreen"></iframe>
+  <!-- `gamepad` N'EST PAS DECORATIF : l'API manette est bloquee dans un cadre qui ne la
+     demande pas (Permissions Policy, defaut `self`). Sans elle, `navigator.getGamepads()`
+     rend des trous dans TOUT ce qui vit sous l'arcade — jeux compris. -->
+  <iframe id="arcadeFrame" title="arcade"
+          allow="microphone; autoplay; fullscreen; gamepad"></iframe>
   <i id="arcGrip" title="redimensionner"></i>
 </section>
 <div id="drop"><span>DEPOSE TES FICHIERS</span></div>
