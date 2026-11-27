@@ -773,6 +773,18 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
   et ne rien poser qu'on puisse lui laisser.
 
+- **LA MANETTE N'ARRIVE PAS DANS UN CADRE QUI NE LA DEMANDE PAS** (27 novembre 2026).
+  `navigator.getGamepads()` rend des **trous** dans un iframe sans `allow="gamepad"` —
+  c'est la Permissions Policy, dont le defaut est `self` —, et ce defaut se propage a tout
+  ce qui vit dessous. Le cadre de l'arcade (`#arcadeFrame`, cote app) ne la demandait pas :
+  **aucune cartouche ne pouvait voir la manette**, pas meme l'ecran de choix d'Emerald
+  Pasta, et on cherchait un defaut dans le code. PolyTrack, lui, marchait — son cadre
+  l'avait depuis le debut, ce qui rendait le symptome d'autant plus trompeur.
+
+  Donc : `allow="gamepad"` sur le cadre de l'arcade **et** sur chacun des cadres de jeu.
+  `test/pasta.js` le verifie — c'est le genre d'attribut qu'on oublie en ajoutant une
+  cartouche, et le symptome ne ressemble pas a sa cause.
+
 - **LA TOUCHE `TAB` SORT DE N'IMPORTE QUEL JEU** (`public/jeu/sortie.js`, 27 novembre
   2026). Quand un jeu tourne, c'est **son cadre** qui a le clavier : l'app mere ne voit
   plus rien passer — ni `tab`, ni `echap` —, et il n'y a aucun moyen de revenir au

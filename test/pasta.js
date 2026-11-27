@@ -876,6 +876,22 @@ ok('le bouton enfonce gagne sur la largeur',
         && /arcMontre\(false\)/.test(app));
   }
 
+  /* LA MANETTE N'ARRIVE PAS DANS UN CADRE QUI NE LA DEMANDE PAS. C'est une permission,
+   * pas du code : `navigator.getGamepads()` rend des trous dans un iframe sans
+   * `allow="gamepad"` (Permissions Policy, defaut `self`), et le defaut se propage a tout
+   * ce qui vit dessous. Le cadre de l'arcade ne la demandait pas : aucune cartouche ne
+   * pouvait voir la manette, pas meme pour choisir sa partie (27 novembre 2026). */
+  {
+    const app = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
+    const arc = fs.readFileSync(path.join(RACINE, 'public', 'arcade.html'), 'utf8');
+    const cadres = (arc.match(/<iframe[^>]*id="(pastaCadre|vgCadre|echCadre|duoCadre)"[^>]*>/gs) || []);
+    ok('la manette traverse les cadres jusqu au jeu',
+      cadres.filter((c) => /gamepad/.test(c)).length + '/4 cadres, arcade '
+        + (/arcadeFrame[\s\S]{0,120}gamepad/.test(app) ? 'oui' : 'non'),
+      /arcadeFrame[\s\S]{0,120}gamepad/.test(app)
+        && cadres.length === 4 && cadres.every((c) => /gamepad/.test(c)));
+  }
+
   /* ET LA MANETTE CHOISIT AUSSI. Le pont manette de l'app mere ne voit pas cet ecran — il
    * vit deux cadres plus haut et se tait des qu'une console a le clavier —, alors que
    * c'est ici qu'on choisit sa partie, manette en main, avant meme que le jeu demarre.
