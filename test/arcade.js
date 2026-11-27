@@ -11,6 +11,8 @@ const path = require('path');
 const vm = require('vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'arcade.html'), 'utf8');
+// La cartouche YouTube vit dans sa page : ses lecons s'y verifient (voir ci-dessous).
+const tubeHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'jeu', 'tube', 'index.html'), 'utf8');
 
 /* LA PAGE N'EST PLUS UN SEUL SCRIPT. Le donjon vit dans `public/jeu/`, en trois fichiers
  * charges par des `<script src>`. Le banc les recolle DANS L'ORDRE DE LA PAGE — c'est
@@ -390,6 +392,33 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
     (/id="tubeCadre"[\s\S]{0,200}fullscreen/.test(html) ? 'oui' : 'non'),
     /id="tubeCadre"[\s\S]{0,200}allowfullscreen/.test(html)
       && /id="tubeCadre"[\s\S]{0,200}allow="[^"]*fullscreen/.test(html));
+  /* « VIDEO UNAVAILABLE SUR TOUTES » (27 novembre 2026, le jour meme). Trois causes
+   * distinctes rendent cet ECRAN-LA, celui du lecteur, et aucune ne se lit dans la
+   * console ; ce controle les garde toutes les trois :
+   *  - `youtube-nocookie.com` ne joue qu'avec un consentement enregistre, qu'un cadre
+   *    tiers sans stockage ne peut pas obtenir — et c'est le domaine que visent les
+   *    regles des bloqueurs de contenu. On prend `www.youtube.com/embed/`, sans
+   *    `x-frame-options` lui aussi ;
+   *  - `origin=` doit etre pose : un cadre imbrique trois fois n'a aucun autre moyen de
+   *    dire d'ou il parle ;
+   *  - pas d'`autoplay` : iOS refuse une lecture non demandee, et un refus d'autoplay
+   *    dans un cadre se solde par un ecran d'erreur au lieu du bouton de lecture.
+   * Les videos etaient parfaitement integrables — `oembed` repondait 200 pour chacune. */
+  /* ON LIT L'ADRESSE POSEE, PAS LE FICHIER : les trois lecons sont ecrites en
+   * commentaire juste au-dessus de la ligne qu'elles expliquent — chercher « autoplay »
+   * dans la page entiere, c'est se faire repondre par sa propre explication. */
+  const tubeSrc = ((/#tubeCadre'\)\.src = ('https:[^;]+);/.exec(tubeHtml) || [])[1] || '(aucune)')
+    .replace(/\s+/g, ' ');
+  ok('... son lecteur vient de www.youtube.com, avec origin et sans autoplay', tubeSrc,
+    /^'https:\/\/www\.youtube\.com\/embed\/'/.test(tubeSrc)
+      && /origin=' \+ encodeURIComponent\(location\.origin\)/.test(tubeSrc)
+      && !/autoplay/.test(tubeSrc) && !/nocookie/.test(tubeSrc));
+  /* ET LE LECTEUR S'ARRETE AU PLI, pas seulement a la fermeture : repliee, la console
+   * garde sa page — une video continuerait de jouer dans une fenetre de trente pixels
+   * de haut. C'est la meme regle que la pause du donjon. */
+  ok('... et le pli de la console arrete le lecteur',
+    /pd === 'plie'/.test(tubeHtml) ? 'ecoute le pli' : 'ne l ecoute pas',
+    /pd === 'plie'/.test(tubeHtml) && /ferme\(\)/.test(tubeHtml));
   ok('... PokeSurvivor puis PolyTrack ferment les jeux',
     [(el('rliste').children[7] || {}).id, (el('rliste').children[8] || {}).id].join(' + '),
     (el('rliste').children[7] || {}).id === 'romPsv'

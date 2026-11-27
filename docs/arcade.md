@@ -813,6 +813,34 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   `allow="fullscreen"` (l'attribut historique et la Permissions Policy, les navigateurs
   ne lisant pas le meme selon leur age).
 
+  **« VIDEO UNAVAILABLE SUR TOUTES » — TROIS CAUSES, LE MEME ECRAN** (le jour meme).
+  Premiere ouverture, et chaque video repond « Video unavailable » : or elles etaient
+  parfaitement integrables — `oembed` rendait **200 et le bon titre** pour chacune, ce
+  qui est le test a faire en premier (il repond **401** quand le proprietaire interdit
+  l'integration). Le message vient donc du LECTEUR, qui s'est charge : ni CSP, ni DNS,
+  ni cadre refuse. Trois choses rendent cet ecran-la, aucune ne se lit dans la console,
+  et les trois ont ete corrigees ensemble :
+  - **`youtube-nocookie.com` ne joue qu'avec un consentement enregistre**, qu'un cadre
+    tiers sans stockage ne peut pas obtenir — et c'est le domaine que visent les regles
+    des bloqueurs de contenu. Il a l'air plus propre, il est plus fragile :
+    `www.youtube.com/embed/` est sans `x-frame-options` lui aussi (mesure au curl) et
+    s'encadre exactement pareil ;
+  - **`origin=` doit etre pose** : c'est ce que demande l'IFrame Player API, et un cadre
+    imbrique trois fois n'a aucun autre moyen de dire d'ou il parle ;
+  - **pas d'`autoplay`** : iOS refuse de lui-meme une lecture non demandee, et un refus
+    d'autoplay dans un cadre se solde par un ecran d'erreur au lieu du bouton de
+    lecture. Le geste a deja eu lieu — on a tape la video pour l'ouvrir.
+
+  **ET CE VPS NE PEUT PAS JUGER UNE LECTURE** : son IP est bloquee par YouTube
+  (`/youtubei/v1/player` rend `LOGIN_REQUIRED — Connectez-vous pour confirmer que vous
+  n'etes pas un robot`). Toute mesure de lecture faite d'ici rend « indisponible »,
+  quelle que soit la cause reelle. Ce qui se verifie ici : les en-tetes (`x-frame-options`),
+  l'integrabilite (`oembed`) et la recherche. Ce qui ne se verifie que sur l'appareil :
+  la lecture. Le test qui tranche, en un geste : ouvrir
+  `https://www.youtube.com/embed/<id>` dans un onglet du navigateur — s'il dit la meme
+  chose hors de l'app, c'est l'appareil (bloqueur de contenu, DNS filtrant) et non le
+  montage. Les controles **12 et 13** de `test/arcade.js` gardent les trois corrections.
+
   Deux details qui ne se devinent pas : **`playsinline=1`**, sans quoi iOS prend l'ecran
   entier des la lecture et sort de la fenetre — exactement ce qu'on ne veut pas par
   defaut ; et le lecteur est **arrete au PLI** (`{pd:'plie'}`), pas seulement a la

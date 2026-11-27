@@ -23,7 +23,12 @@
 
   `playsinline=1` : sans lui, iOS prend l'ecran entier des la lecture et sort de la
   fenetre de l'arcade — ce qui est exactement ce qu'on ne veut pas par defaut.
-  `youtube-nocookie.com` : meme lecteur, sans le cookie publicitaire pose a l'ouverture.
+
+  ET C'EST `www.youtube.com/embed/`, PAS `youtube-nocookie.com` : le second a l'air plus
+  propre, mais il ne joue qu'avec un consentement enregistre — qu'un cadre tiers sans
+  stockage ne peut pas obtenir — et c'est le domaine que visent les regles des bloqueurs.
+  Le lecteur rend alors « Video unavailable » sur TOUTES les videos, y compris celles
+  qu'`oembed` declare parfaitement integrables. Voir `joue()`.
 
   CE QU'ON N'AURA PAS, et il vaut mieux le savoir avant de le chercher : le COMPTE
   d'Antoine (abonnements, historique, playlists, Regarder plus tard) — il faudrait un
@@ -196,10 +201,25 @@ function dessine(vs) {
 }
 
 function joue(id, titre) {
-  // `rel=0` garde les suggestions de fin dans la meme chaine, `modestbranding` retire
-  // le logo : dans une fenetre d'un neuvieme d'ecran, chaque pixel du lecteur compte.
-  $('#tubeCadre').src = 'https://www.youtube-nocookie.com/embed/' + id
-    + '?playsinline=1&rel=0&modestbranding=1&autoplay=1';
+  /* TROIS CHOSES ONT CHANGE ICI APRES UN « video unavailable sur toutes » (27 novembre
+   * 2026), et chacune repond a une cause distincte du meme symptome :
+   *
+   *  - **`www.youtube.com` ET PLUS `youtube-nocookie.com`.** Le domaine « privacy
+   *    enhanced » ne joue qu'avec un consentement enregistre, qu'un cadre tiers ne peut
+   *    pas obtenir sans stockage — et c'est en plus le domaine que visent les regles des
+   *    bloqueurs de contenu. Les deux echecs rendent le MEME ecran, celui du lecteur :
+   *    « Video unavailable ». `www.youtube.com/embed/` est sans `x-frame-options` lui
+   *    aussi (mesure au curl), il s'encadre exactement pareil.
+   *  - **`origin=` est POSE.** C'est ce que demande l'IFrame Player API, et un cadre
+   *    imbrique trois fois (l'app, la console, nous) n'a aucun autre moyen de dire d'ou
+   *    il parle. Sans lui, le lecteur se fie au seul `Referer`.
+   *  - **PLUS D'`autoplay=1`.** iOS refuse de lui-meme une lecture non demandee, et un
+   *    refus d'autoplay dans un cadre se solde par un ecran d'erreur plutot que par le
+   *    bouton de lecture. On tape deja la video pour l'ouvrir : le geste a eu lieu.
+   *
+   * `rel=0` reste : il garde les suggestions de fin dans la meme chaine. */
+  $('#tubeCadre').src = 'https://www.youtube.com/embed/' + id
+    + '?playsinline=1&rel=0&origin=' + encodeURIComponent(location.origin);
   $('#bNom').textContent = titre || id;
   $('#bVrai').href = 'https://www.youtube.com/watch?v=' + id;
   document.body.classList.add('lit');
