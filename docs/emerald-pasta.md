@@ -280,6 +280,17 @@ sans DOM), quatre routes dans `server.js`, une carte dans `public/arcade.html`, 
   joueur » au milieu d'une phrase italienne n'apprend rien, donc elles sont retirees du
   texte dit. iOS demande en plus de relire `getVoices()` a `voiceschanged` : la liste est
   vide au chargement ;
+- **ELLE DEMARRE SEULE, SANS « TOUCHER POUR JOUER »** (demande d'Antoine, 27 novembre
+  2026). Ce bouton n'etait pas decoratif : un navigateur refuse de faire du son tant que
+  personne n'a touche la page, et le coeur **attend son tampon audio** — il rend quatre
+  images et se bloque. Le bouton fournissait ce geste.
+  `EJS_startOnLoaded = true` demarre le coeur tout de suite ; le son, lui, se reveille au
+  **premier contact quel qu'il soit** (`reveilleAudio`), et dans l'arcade ce contact a
+  deja eu lieu — c'est le tap sur la carte qui a ouvert la cartouche. Le contexte audio
+  n'est pas dans EmulatorJS mais dans le coeur (SDL2, cote wasm) : on va le chercher dans
+  `Module.SDL2.audioContext`. Et si le jeu reste fige, `veilleDepart` affiche « touche
+  l'ecran pour lancer le jeu » en une ligne — un ecran noir qui ne bouge pas ressemble a
+  une panne, une instruction non ;
 - **LES REGLAGES DE LA CONSOLE SONT REFAITS A LA MAIN** (⚙ dans la moitie du jeu, 26
   novembre 2026) : vitesse ×1/×2/×4 et trois emplacements d'etat. Le mobilier
   d'EmulatorJS est entierement coupe (`EJS_Buttons`) — sa barre mange l'ecran et ouvre

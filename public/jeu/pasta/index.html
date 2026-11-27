@@ -813,7 +813,10 @@ if (window.speechSynthesis) {
 addEventListener('pointerdown', function premier() {
   removeEventListener('pointerdown', premier);
   VOIX_OK = true;
+  reveilleAudio();              // le meme geste sert au son du jeu
 }, { capture: true });
+addEventListener('keydown', reveilleAudio, { once: true, capture: true });
+addEventListener('touchstart', reveilleAudio, { once: true, capture: true, passive: true });
 
 $('#bFr').onclick = () => document.body.classList.add('vu');
 $('#bVoix').onclick = () => { VOIX_OK = true; parle(PHRASE && PHRASE.it); };
@@ -1031,8 +1034,40 @@ $('#bReg').onclick = () => {
  * ========================================================================= */
 function dis(t) { $('#mot').textContent = t || ''; }
 
+/* LE SON, REVEILLE SANS BOUTON. Le contexte audio n'est pas dans EmulatorJS mais dans le
+ * coeur lui-meme (SDL2, cote wasm) : on va le chercher ou Emscripten le range, et on le
+ * relance s'il est suspendu. Tant qu'il l'est, le coeur ne rend que quelques images. */
+function reveilleAudio() {
+  try {
+    const m = coeur() && coeur().Module;
+    if (!m) return;
+    for (const c of [m.SDL2 && m.SDL2.audioContext, m.audioContext, m.AudioContext]) {
+      if (c && c.state === 'suspended' && c.resume) c.resume();
+    }
+  } catch {}
+}
+
+/* ET S'IL RESTE MUET, ON LE DIT. Un ecran noir qui ne bouge pas ressemble a une panne ;
+ * « touche l'ecran » est une instruction. On ne remet pas le gros bouton pour autant :
+ * dans l'arcade, le geste a deja eu lieu neuf fois sur dix. */
+function veilleDepart() {
+  let avant = -1;
+  const t = setInterval(() => {
+    const g = coeur();
+    if (!g) return;
+    let n = -1;
+    try { n = g.functions && g.functions.getFrameNum ? g.functions.getFrameNum() : -1; } catch {}
+    if (n > 20 && n !== avant) { clearInterval(t); dis(''); return; }
+    if (avant >= 0 && n === avant) { reveilleAudio(); dis('touche l’écran pour lancer le jeu'); }
+    avant = n;
+  }, 1500);
+  setTimeout(() => clearInterval(t), 60000);
+}
+
 function demarre() {
   dis('');
+  reveilleAudio();
+  veilleDepart();
   descendLaSave();
   /* LA VEILLE COMMENCE AVEC LA CONSOLE. Reconnaitre le tampon vivant demande de l'avoir vu
    * se reecrire : une cartouche qui ne regarde qu'au moment ou l'on appuie ne peut rien
@@ -1071,7 +1106,16 @@ async function lance() {
   window.EJS_gameID = 'emerald-pasta';
   window.EJS_gameName = 'Pokémon Versione Smeraldo';
   window.EJS_CacheLimit = 0;
-  window.EJS_startOnLoaded = false;
+  /* ELLE DEMARRE SEULE (demande d'Antoine, 27 novembre 2026). Le bouton « TOUCHER POUR
+   * JOUER » d'EmulatorJS n'etait pas la pour faire joli : un navigateur refuse de faire du
+   * son tant que personne n'a touche la page, et le coeur attend son tampon audio — il
+   * rend quatre images et se bloque. Le bouton fournissait ce geste.
+   *
+   * On s'en passe autrement : le coeur part tout de suite, et le son se reveille au
+   * PREMIER contact, quel qu'il soit (`reveilleAudio`). Dans l'arcade, ce contact a deja
+   * eu lieu — c'est le tap sur la carte qui a ouvert la cartouche. Et si le son reste
+   * muet, `veilleDepart` le dit en une ligne au lieu de laisser un ecran noir. */
+  window.EJS_startOnLoaded = true;
   window.EJS_startButtonName = 'TOUCHER POUR JOUER';
   window.EJS_backgroundColor = '#000000';
   window.EJS_volume = 1;
