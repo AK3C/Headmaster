@@ -877,6 +877,11 @@ window.addEventListener('message', (e) => {
   if (e.data.pd === 'wsbar') { BANDEAU = !!e.data.open; return; }
   // Une touche que la page mere nous repasse : le focus etait reste chez elle.
   if (e.data.pd === 'touche') { toucheJeux(String(e.data.key || ''), true); return; }
+  /* UN JEU DEMANDE A SORTIR (`tab`, voir `/jeu/sortie.js`). Quand il tourne, c'est SON
+   * cadre qui a le clavier : ni nous ni la page mere ne voyons passer quoi que ce soit,
+   * et il n'y a aucun moyen de revenir au lanceur sans lacher la manette. On referme, et
+   * on s'arrete la — le lanceur reprend le clavier, ou `tab` ouvre la roulette. */
+  if (e.data.pd === 'quitterJeu') { quitteJeu(); return; }
   if (e.data.pd === 'jeux-visible') {
     VU = !!e.data.on;
     if (VU) padDepart(); else padStop();

@@ -773,13 +773,19 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   cartouche relayee : **regarder ou le jeu met SON interface avant de poser la notre**,
   et ne rien poser qu'on puisse lui laisser.
 
-- **LA TOUCHE `@` SORT DE N'IMPORTE QUEL JEU** (`public/jeu/sortie.js`, 27 novembre
+- **LA TOUCHE `TAB` SORT DE N'IMPORTE QUEL JEU** (`public/jeu/sortie.js`, 27 novembre
   2026). Quand un jeu tourne, c'est **son cadre** qui a le clavier : l'app mere ne voit
   plus rien passer — ni `tab`, ni `echap` —, et il n'y a aucun moyen de revenir au
   lanceur sans lacher la manette et viser un bouton. La sortie part donc de la page du jeu
   et remonte par `postMessage` (`{pd:'quitterJeu'}`) : l'arcade referme ce qui est ouvert
   (`sortDuJeu`, qui essaie les sept cadres), puis fait suivre ; l'app range la console et
   reprend le clavier, ou `tab` rouvre la roulette.
+
+  **Ce fut `@` pendant une heure, et ca ne marchait nulle part** : sur un clavier francais
+  il s'obtient par une combinaison, et les jeux lisent le **code brut** de la touche — ce
+  qui arrivait n'etait donc pas `@`. `tab` n'a pas ce defaut, et le geste se lit : dans un
+  jeu elle en sort, dans le lanceur elle ouvre la roulette. (`@` reste accepte, il ne gene
+  personne.)
 
   Trois choses a savoir : le code ne vit qu'**a un endroit** et chaque page de jeu le
   charge (`<script src="/jeu/sortie.js">`) — la touche a deja change une fois ; une

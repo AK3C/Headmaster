@@ -3535,7 +3535,7 @@ function sortDuJeu() {
 /* LE DONJON N'A PAS DE CADRE : il tourne dans cette page, donc sa touche de sortie se
  * capte ici. `capture` parce que le jeu pose ses propres ecouteurs de clavier. */
 window.addEventListener('keydown', (e) => {
-  if (e.key !== '@' || e.metaKey || e.ctrlKey) return;
+  if ((e.key !== 'Tab' && e.key !== '@') || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
   sortDuJeu();

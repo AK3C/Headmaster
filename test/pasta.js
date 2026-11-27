@@ -818,19 +818,25 @@ ok('le bouton enfonce gagne sur la largeur',
     const app = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
     const jeux = ['pasta', 'echecs', 'virages']
       .map((j) => fs.readFileSync(path.join(RACINE, 'public', 'jeu', j, 'index.html'), 'utf8'));
-    ok('la touche @ sort du jeu, et le code ne vit qu a un endroit',
-      /e\.key !== '@'/.test(sortie) ? 'partage' : 'absent',
-      /e\.key !== '@'/.test(sortie) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(sortie)
+    /* TAB, ET PAS `@` : sur un clavier francais `@` s'obtient par une combinaison et les
+     * jeux lisent le code BRUT de la touche — ce qui arrivait n'etait donc pas `@`, et la
+     * sortie ne marchait nulle part. */
+    ok('la touche tab sort du jeu, et le code ne vit qu a un endroit',
+      /'Tab'/.test(sortie) ? 'partage' : 'absent',
+      /e\.key !== 'Tab'/.test(sortie) && /postMessage\(\{ pd: 'quitterJeu' \}/.test(sortie)
         && /avantDeQuitter/.test(sortie));
     ok('…chaque jeu la charge', jeux.filter((j) => /jeu\/sortie\.js/.test(j)).length + '/3',
       jeux.every((j) => /jeu\/sortie\.js/.test(j))
         && /window\.avantDeQuitter/.test(pageHtml));
     /* ET LE DONJON N'A PAS DE CADRE : il tourne DANS l'arcade, donc sa touche se capte
      * la-bas. Sans ca, le seul jeu ecrit ici n'aurait pas de sortie. */
-    ok('…et les deux etages au-dessus la relaient, donjon compris',
-      (/function sortDuJeu/.test(arc) ? 'arcade ' : '') + (/quitterJeu/.test(app) ? 'app' : ''),
-      /function sortDuJeu/.test(arc) && /e\.key !== '@'/.test(arc)
+    const jx = fs.readFileSync(path.join(RACINE, 'public', 'jeux.html'), 'utf8');
+    ok('…et les etages au-dessus la relaient, donjon et lanceur compris',
+      (/function sortDuJeu/.test(arc) ? 'arcade ' : '') + (/quitterJeu/.test(jx) ? 'lanceur ' : '')
+        + (/quitterJeu/.test(app) ? 'app' : ''),
+      /function sortDuJeu/.test(arc) && /e\.key !== 'Tab'/.test(arc)
         && /pastaFerme\(\)/.test(arc) && /vgFerme\(\)/.test(arc)
+        && /quitterJeu'\) \{ quitteJeu\(\); return; \}/.test(jx)
         && /arcMontre\(false\)/.test(app));
   }
 
