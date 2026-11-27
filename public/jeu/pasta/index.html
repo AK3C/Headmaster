@@ -372,6 +372,8 @@ function note(quoi, det) {
 let CHARMAP = null;     // la table de caracteres du jeu
 let ROMZONE = null;     // les tranches de 1 Mo occupees par la copie de la ROM
 let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
+let VIVANTS = new Map();// par offset, combien de fois son texte a change
+let OEIL = null;        // la surveillance des blocs reconnus
 
 async function prendCharmap() {
   if (CHARMAP) return CHARMAP;
@@ -470,6 +472,27 @@ async function reconnait(bouts) {
   return r.ok ? r.json() : null;
 }
 
+/* SURVEILLER LES BLOCS RECONNUS — quelques dizaines d'offsets relus deux fois par
+ * seconde, de quoi savoir lesquels VIVENT. C'est la reponse a un piege qui a coute
+ * plusieurs essais : la memoire porte des tampons de texte **figes**, qui gardent une
+ * vieille phrase indefiniment (ceux des premiers kilo-octets du tas), et rien dans leur
+ * contenu ne les distingue d'un tampon vivant. Seul le TEMPS les separe. */
+function surveille(blocs, cm) {
+  const liste = blocs.slice(0, 40).map((b) => ({ off: b.off, txt: b.txt }));
+  if (OEIL) clearInterval(OEIL);
+  if (!liste.length) { OEIL = null; return; }
+  OEIL = setInterval(() => {
+    const h = heap();
+    if (!h) return;
+    for (const b of liste) {
+      const t = E.decodeTexte(h, b.off, 300, cm.cm, cm.vars);
+      if (t === b.txt) continue;
+      b.txt = t;
+      VIVANTS.set(b.off, (VIVANTS.get(b.off) || 0) + 1);
+    }
+  }, 500);
+}
+
 /* =========================================================================
  *  OU SONT LES OCTETS DE CETTE PHRASE, EXACTEMENT ?
  *
@@ -540,7 +563,7 @@ async function traduire() {
       trouve: r && r.trouve ? r.trouve.it.slice(0, 50) : null,
       correspondances: r && r.trouves ? r.trouves.length : 0,
     });
-    /* LEQUEL EST A L'ECRAN ? CELUI QUI VIENT DE CHANGER.
+    /* LEQUEL EST A L'ECRAN ? CELUI QUI VIT.
      *
      * La memoire porte plusieurs tampons de texte, et certains ne sont PAS reecrits a
      * chaque boite : le 27 novembre 2026, la cartouche relisait fidelement « Ma per tutti
@@ -550,6 +573,16 @@ async function traduire() {
      * premiere pression, ou une boite qu'on relit —, le plus long gagne. */
     const liste = (r && r.trouves && r.trouves.length) ? r.trouves : (r && r.trouve ? [r.trouve] : []);
     if (liste.length) {
+      /* TROIS CRITERES, DANS CET ORDRE :
+       *   1. le bloc a change depuis la pression precedente — c'est celui qu'on vient
+       *      d'afficher a l'ecran ;
+       *   2. sinon, celui qui a le plus change DEPUIS QU'ON LE SURVEILLE : la memoire
+       *      porte des tampons figes qui gardent une vieille phrase pour toujours (ceux
+       *      des premiers kilo-octets du tas), et un tampon vivant se reecrit a chaque
+       *      boite ;
+       *   3. sinon seulement, le plus long.
+       * Les deux premiers sont ce qui distingue « le texte est en memoire » de « c'est
+       * CETTE phrase qui est affichee », et c'est toute la difficulte (27 novembre 2026). */
       let choisi = null;
       for (const t of liste) {
         const b = bouts[t.i];
@@ -557,14 +590,25 @@ async function traduire() {
         const avant = DEJAVU.get(b.off);
         if (avant !== undefined && avant !== b.txt) { choisi = t; break; }
       }
+      if (!choisi) {
+        let mieux = -1;
+        for (const t of liste) {
+          const b = bouts[t.i];
+          if (!b) continue;
+          const v = VIVANTS.get(b.off) || 0;
+          if (v > mieux) { mieux = v; if (v > 0) choisi = t; }
+        }
+      }
       note('choix du bloc', {
         candidats: liste.length,
-        frais: choisi ? { off: bouts[choisi.i] && bouts[choisi.i].off, it: choisi.it.slice(0, 40) } : null,
-        liste: liste.slice(0, 4).map((t) => ({
-          off: bouts[t.i] && bouts[t.i].off, partie: t.partie, it: t.it.slice(0, 30),
+        choisi: choisi ? { off: bouts[choisi.i] && bouts[choisi.i].off, it: choisi.it.slice(0, 40) } : null,
+        liste: liste.slice(0, 5).map((t) => ({
+          off: bouts[t.i] && bouts[t.i].off, partie: t.partie,
+          vit: VIVANTS.get(bouts[t.i] && bouts[t.i].off) || 0, it: t.it.slice(0, 28),
         })),
       });
       DEJAVU = new Map(bouts.map((b) => [b.off, b.txt]));
+      surveille(liste.map((t) => bouts[t.i]).filter(Boolean), cm);
       return montre(choisi || liste[0]);
     }
     await ouEstLaPhrase(h);

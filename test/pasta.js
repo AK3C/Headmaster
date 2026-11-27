@@ -391,10 +391,15 @@ ok('le bouton enfonce gagne sur la largeur',
    * relire fidelement « Ma per tutti sono il PROF. POKéMON. » pendant tout le reste du
    * dialogue (27 novembre 2026). Comparer avec la pression precedente est le seul moyen de
    * savoir lequel est a l'ecran. */
-  ok('…et elle prend le bloc qui vient de CHANGER, pas celui qu elle connait',
-    /DEJAVU/.test(pageHtml) ? 'oui' : 'non',
-    /DEJAVU\.get\(b\.off\)/.test(pageHtml) && /avant !== b\.txt/.test(pageHtml)
-      && !/BLOC/.test(pageHtml));
+  /* TROIS CRITERES, DANS CET ORDRE : le bloc qui a change depuis la pression precedente,
+   * sinon celui qui a le plus change depuis qu'on le surveille, sinon le plus long. La
+   * memoire porte des tampons FIGES qui gardent une vieille phrase pour toujours, et rien
+   * dans leur contenu ne les distingue d'un tampon vivant — seul le temps les separe
+   * (27 novembre 2026). */
+  ok('…et elle prend le bloc qui VIT, pas le plus long',
+    /VIVANTS/.test(pageHtml) ? 'oui' : 'non',
+    /DEJAVU\.get\(b\.off\)/.test(pageHtml) && /VIVANTS\.get\(b\.off\)/.test(pageHtml)
+      && /function surveille\(/.test(pageHtml) && !/BLOC !== null/.test(pageHtml));
 
   ok('la cartouche refuse des adresses sans longueur plausible',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',

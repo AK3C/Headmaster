@@ -572,6 +572,15 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   avec le morceau de traduction qui lui correspond. Les deux decoupages doivent avoir le
   meme nombre de parties, sinon on rend le texte entier : afficher trop vaut mieux
   qu'afficher a cote ;
+- **LA MEMOIRE PORTE DES TAMPONS FIGES, et rien dans leur contenu ne les trahit**
+  (27 novembre 2026). Dans les premiers kilo-octets du tas vivent des blocs qui gardent une
+  vieille phrase indefiniment : ils se reconnaissent parfaitement dans le corpus, ils sont
+  souvent les plus longs — et ils ne changeront jamais. Seul le TEMPS les separe d'un
+  tampon vivant. D'ou trois criteres, dans cet ordre : (1) le bloc a change **depuis la
+  pression precedente**, (2) sinon celui qui a le plus change **depuis qu'on le
+  surveille** (`surveille`, quelques dizaines d'offsets relus deux fois par seconde),
+  (3) sinon seulement, le plus long. Les deux premiers font toute la difference entre « ce
+  texte est en memoire » et « c'est CETTE phrase qui est a l'ecran » ;
 - **ON NE RETIENT PAS « SON » BLOC — on prend celui qui vient de CHANGER** (27 novembre
   2026). La memoire porte plusieurs tampons de texte, et certains ne sont **pas reecrits a
   chaque boite** : la cartouche, qui gardait l'adresse ou elle avait trouve la premiere
