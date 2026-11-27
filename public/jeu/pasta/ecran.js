@@ -194,6 +194,52 @@
     return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
   }
 
+  /* =======================================================================
+   *  ECARTER LA COPIE DE LA ROM — le filtre qui manquait
+   *
+   * LE JOURNAL DU 27 NOVEMBRE 2026 a tranche une question qu'on se posait de travers.
+   * L'emulateur tournait (le compteur d'images avancait de 94 en 400 ms), la memoire
+   * etait la bonne, et pourtant **1 ou 2 candidats sur 29 800** seulement changeaient de
+   * valeur. La conclusion ne se discute pas : les 29 798 autres sont dans la **copie de la
+   * ROM** chargee dans le heap — ses tables de pointeurs, constantes par nature.
+   *
+   * Et le mouvement n'etait pas le bon critere : quand une boite a FINI de s'ecrire (ce
+   * qui est son etat pendant presque tout le temps ou on la lit), le champ du text printer
+   * ne bouge plus — il reste pose sur la fin de la phrase, donc **dans** la phrase, donc
+   * parfaitement resolvable. Exiger qu'il bouge, c'etait exiger de taper dans les deux
+   * secondes ou les lettres tombent.
+   *
+   * CE QUI DISTINGUE LA ROM, c'est qu'elle est DENSE et CONTIGUE : 16 Mo d'un bloc, avec
+   * des milliers de pointeurs dedans. La RAM emulee, elle, en contient une poignee. On
+   * compte donc les candidats par tranche de 1 Mo : les tranches surpeuplees sont la ROM,
+   * ce qui reste ailleurs est ce qu'on cherche.
+   * ======================================================================= */
+  const TRANCHE = 1 << 20;          // 1 Mo
+
+  /* Les tranches a ecarter : celles qui portent au moins `seuil` candidats. */
+  function tranchesDenses(ens, seuil) {
+    const compte = new Map();
+    for (let k = 0; k < ens.n; k++) {
+      const t = (ens.offs[k] / TRANCHE) | 0;
+      compte.set(t, (compte.get(t) || 0) + 1);
+    }
+    const denses = new Set();
+    for (const [t, n] of compte) if (n >= (seuil || 200)) denses.add(t);
+    return denses;
+  }
+
+  /* Ce qui n'est PAS dans une tranche dense : la poignee de pointeurs qui vit en RAM. */
+  function horsDenses(ens, denses) {
+    const offs = new Uint32Array(ens.n);
+    const vals = new Uint32Array(ens.n);
+    let n = 0;
+    for (let k = 0; k < ens.n; k++) {
+      if (denses.has((ens.offs[k] / TRANCHE) | 0)) continue;
+      offs[n] = ens.offs[k]; vals[n] = ens.vals[k]; n++;
+    }
+    return { offs: offs.subarray(0, n), vals: vals.subarray(0, n), n };
+  }
+
   /* Le meilleur candidat : celui qui a le plus bouge. `null` tant que rien n'a bouge —
    * et c'est une reponse, pas un echec : il faut une deuxieme boite de dialogue pour
    * trancher, et seul Antoine peut la faire apparaitre. */
@@ -224,7 +270,7 @@
 
   racine.PastaEcran = {
     SEUIL, etatEcran, estPointeur, connue, dansPhrase, balaye, affine, avance, avances,
-    balayeT, avancesT, meilleur, litMot, decoupe,
+    balayeT, avancesT, tranchesDenses, horsDenses, TRANCHE, meilleur, litMot, decoupe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = racine.PastaEcran;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

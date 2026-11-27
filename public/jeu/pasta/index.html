@@ -381,13 +381,39 @@ async function traduire() {
      * texte en sort au bout de quelques dixiemes de seconde, le text printer y reste
      * jusqu'au bout de sa boite. */
     note('balayage', { candidats: ens.n });
+    if (!ens.n) {
+      $('#source').textContent = 'aucune phrase du corpus en mémoire — '
+        + 'le jeu est-il dans un dialogue ?';
+      return;
+    }
+
+    /* ON ECARTE LA COPIE DE LA ROM, ET C'EST CE FILTRE QUI MANQUAIT (27 novembre 2026).
+     * Le heap porte les 16 Mo de la cartouche : ses tables de pointeurs forment des
+     * milliers de candidats constants, et la poignee qui vit en RAM se noyait dedans. La
+     * ROM est DENSE et CONTIGUE, la RAM non : on compte par tranche de 1 Mo et on jette
+     * les tranches surpeuplees. */
+    const denses = E.tranchesDenses(ens, 200);
+    const dehors = E.horsDenses(ens, denses);
+    note('hors ROM', {
+      candidats: dehors.n, tranchesJetees: denses.size,
+      ex: [...dehors.offs].slice(0, 6).map((o, i) => ({
+        off: o, adr: '0x' + dehors.vals[i].toString(16),
+      })),
+    });
+    if (dehors.n) ens = dehors;
+
+    /* LE MOUVEMENT N'EST PLUS UNE CONDITION, C'EST UN CLASSEMENT. Quand une boite a FINI
+     * de s'ecrire — son etat pendant presque tout le temps ou on la lit —, le champ du
+     * text printer ne bouge plus : il reste pose sur la fin de la phrase, donc DANS la
+     * phrase, donc resolvable. Exiger qu'il bouge revenait a exiger de taper dans les deux
+     * secondes ou les lettres tombent. On ne garde donc l'affinage que s'il laisse quelque
+     * chose, et uniquement pour trancher entre plusieurs candidats. */
     let tours = 0;
-    for (let tour = 0; tour < 6 && ens.n > 1; tour++) {
+    for (let tour = 0; tour < 3 && ens.n > 1; tour++) {
       await dors(130);
       const suite = E.avancesT(ens, heap() || h, adrs, 80);
       note('tour', {
         tour: tour + 1, avant: ens.n, apres: suite.n,
-        // Les trois premiers survivants, en clair : c'est ce qu'on veut lire d'ici.
         ex: [...suite.offs].slice(0, 3).map((o, i) => ({
           off: o, adr: '0x' + suite.vals[i].toString(16),
         })),
@@ -396,16 +422,12 @@ async function traduire() {
       ens = suite;
       tours++;
     }
-    /* RIEN N'A AVANCE DU TOUT : la boite a fini de s'ecrire, ou il n'y en a pas. Il n'y a
-     * RIEN a resoudre — essayer quand meme, c'est interroger huit pointeurs de la ROM pris
-     * au hasard et annoncer « aucun ne vise du texte connu », ce qui ressemble a une panne
-     * alors que c'est juste le mauvais moment. */
-    if (!tours) {
-      note('rien n avance', { vus });
+    if (!dehors.n && !tours) {
+      /* Tout etait dans la ROM et rien n'a bouge : il n'y a rien a resoudre. */
+      note('rien hors ROM', { vus });
       await diagnostic(ens, adrs);
-      $('#source').textContent = vus
-        ? 'appuie PENDANT que le texte s’écrit (rien n’avance en mémoire)'
-        : 'aucune phrase du corpus en mémoire — le jeu est-il dans un dialogue ?';
+      $('#source').textContent = 'rien trouvé hors de la ROM — '
+        + 'retape pendant un dialogue (' + vus + ' pointeurs vus)';
       return;
     }
     /* ON NE VERROUILLE PAS LE PREMIER CANDIDAT, ON VERROUILLE LE PREMIER QUI VISE DU
@@ -414,7 +436,7 @@ async function traduire() {
      * passait toutes les regles de mouvement, il ne restait qu'a demander au serveur ce
      * qu'il y avait a cette adresse. Maintenant on le demande, pour huit candidats au
      * plus, et le premier qui rend une phrase gagne. */
-    for (let k = 0; k < ens.n && k < 8; k++) {
+    for (let k = 0; k < ens.n && k < 24; k++) {
       const p = await resous(ens.vals[k]);
       note('essai', {
         k, off: ens.offs[k], adr: '0x' + ens.vals[k].toString(16),

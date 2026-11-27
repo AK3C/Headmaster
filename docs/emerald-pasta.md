@@ -409,6 +409,26 @@ serveur a repondu pour chaque candidat essaye. On relit avec
 La regle qui va avec : **il ne doit jamais faire echouer ce qu'il mesure** — tout est dans
 un `try` et on n'attend pas la reponse.
 
+**ET LE VRAI FILTRE ETAIT AILLEURS : IL FAUT ECARTER LA COPIE DE LA ROM** (27 novembre
+2026, et c'est le journal qui l'a prouve avant qu'on ecrive une ligne). Le diagnostic
+rendait : emulateur en marche (**94 images en 400 ms**), `HEAPU8` inchange et bien le bon,
+`pause: false` — et pourtant **1 ou 2 candidats sur 29 800** seulement changeaient de
+valeur, avec des valeurs qui ressemblaient a du son. Les 29 798 autres sont donc dans les
+**tables de pointeurs de la cartouche**, constantes par nature.
+
+Deux conclusions, et la seconde renverse ce qu'on croyait :
+
+- **la ROM est DENSE et CONTIGUE, la RAM non.** On compte les candidats par tranche de
+  1 Mo (`tranchesDenses`), on jette les tranches qui en portent plus de 200, et il reste
+  la poignee qui vit en RAM (`horsDenses`). C'est deterministe, ca ne demande rien a
+  personne, et c'est ce qui manquait depuis le debut ;
+- **le mouvement n'etait PAS le bon critere.** Quand une boite a FINI de s'ecrire — son
+  etat pendant presque tout le temps ou on la lit —, le champ du text printer ne bouge
+  plus : il reste pose sur la fin de la phrase, donc **dans** la phrase, donc parfaitement
+  resolvable. Exiger qu'il bouge revenait a exiger de taper dans les deux secondes ou les
+  lettres tombent. Le mouvement est devenu un **classement** entre candidats restants, pas
+  une condition d'entree.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

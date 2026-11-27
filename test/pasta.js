@@ -131,6 +131,28 @@ ok('le bouton enfonce gagne sur la largeur',
     EC.avancesT(suite, h, paires, 80).n + ' candidat(s)',
     EC.avancesT(suite, h, paires, 80).n === 0);
 
+  /* ECARTER LA COPIE DE LA ROM — le filtre qui manquait, et le journal l'a prouve avant
+   * qu'on l'ecrive : l'emulateur tournait (94 images en 400 ms), la memoire etait la
+   * bonne, et pourtant 1 candidat sur 29 800 changeait. Les autres etaient dans les tables
+   * de pointeurs de la cartouche, constantes par nature.
+   *
+   * CE QUI DISTINGUE LA ROM : elle est DENSE et CONTIGUE — 16 Mo d'un bloc portant des
+   * milliers de pointeurs — alors que la RAM emulee n'en porte qu'une poignee. */
+  {
+    const offs = [], vals = [];
+    for (let i = 0; i < 1000; i++) { offs.push(3 * EC.TRANCHE + i * 37); vals.push(0x8231925); }
+    for (const o of [12345, 70 * EC.TRANCHE + 8]) { offs.push(o); vals.push(0x8231930); }
+    const ens = { offs: Uint32Array.from(offs), vals: Uint32Array.from(vals), n: offs.length };
+    const denses = EC.tranchesDenses(ens, 200);
+    const dehors = EC.horsDenses(ens, denses);
+    ok('la tranche surpeuplee est reconnue comme la ROM',
+      [...denses].join(',') + ' (1 Mo chacune)',
+      denses.size === 1 && denses.has(3));
+    ok('…et ce qui vit ailleurs est ce qu on cherche',
+      dehors.n + ' candidat(s) : ' + [...dehors.offs].join(','),
+      dehors.n === 2 && dehors.offs[0] === 12345);
+  }
+
   /* LES MOTS CLIQUABLES. Les variables du jeu s'affichent en clair — c'est la
    * specification — mais ne s'apprennent pas : « {JOUEUR} » n'est pas un mot italien. */
   const bouts = EC.decoupe('Ciao, {JOUEUR}! Come stai?');
@@ -226,12 +248,22 @@ ok('le bouton enfonce gagne sur la largeur',
     /serveur pas à jour/.test(pageHtml) ? 'elle le dit' : 'elle le gobe',
     /a\[i\] > 4096/.test(pageHtml) && /serveur pas à jour/.test(pageHtml));
 
-  /* ET QUAND RIEN N'AVANCE, ELLE NE RESOUT RIEN : interroger huit pointeurs de la ROM pris
-   * au hasard pour annoncer « aucun ne vise du texte connu », c'est se faire passer pour
-   * une panne alors que c'est juste le mauvais moment pour appuyer. */
-  ok('rien n avance : elle le dit au lieu de resoudre du hasard',
-    /if \(!tours\)/.test(pageHtml) ? 'ok' : 'non',
-    /if \(!tours\)/.test(pageHtml) && /PENDANT que le texte/.test(pageHtml));
+  /* ET QUAND IL NE RESTE RIEN HORS DE LA ROM, ELLE NE RESOUT RIEN : interroger des
+   * pointeurs de la ROM pris au hasard pour annoncer « aucun ne vise du texte connu »,
+   * c'est se faire passer pour une panne alors qu'il n'y avait rien a trouver. */
+  ok('rien hors de la ROM : elle le dit au lieu de resoudre du hasard',
+    /rien hors ROM/.test(pageHtml) ? 'ok' : 'non',
+    /if \(!dehors\.n && !tours\)/.test(pageHtml)
+      && /rien trouvé hors de la ROM/.test(pageHtml));
+
+  /* LE MOUVEMENT N'EST PLUS UNE CONDITION : une boite finie d'ecrire laisse son pointeur
+   * pose sur la fin de la phrase — stable, mais DANS la phrase, donc resolvable. Exiger
+   * qu'il bouge revenait a exiger de taper dans les deux secondes ou les lettres
+   * tombent. */
+  ok('la cartouche ecarte la ROM avant de resoudre, sans exiger de mouvement',
+    /tranchesDenses/.test(pageHtml) ? 'oui' : 'non',
+    /E\.tranchesDenses\(ens, 200\)/.test(pageHtml) && /E\.horsDenses/.test(pageHtml)
+      && /if \(!dehors\.n && !tours\)/.test(pageHtml));
 
   ok('la cartouche verrouille un candidat QUI RESOUT, et lache une mauvaise piste',
     /MANQUES >= 2/.test(pageHtml) ? 'les deux' : 'non',
