@@ -340,14 +340,35 @@ async function prendAdresses() {
 let CHERCHE = false;
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* LE CARNET DE MISE AU POINT. Le balayage tourne ici, dans le navigateur, et personne du
+ * cote serveur ne voit ce qu'il trouve : trois essais ont ete diagnostiques sur une phrase
+ * recopiee a la main depuis l'ecran. On ecrit donc ce qu'on fait, et ca remonte.
+ *
+ * Il ne doit JAMAIS faire echouer ce qu'il mesure : tout est dans un `try`, et on
+ * n'attend pas la reponse. */
+function note(quoi, det) {
+  try {
+    fetch('/api/pasta/journal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ quoi, ...(det || {}) }),
+    }).catch(() => {});
+  } catch {}
+}
+
 async function traduire() {
   if (CHERCHE) return;
   CHERCHE = true;
   $('#bTrad').disabled = true;
   try {
     const h = heap();
-    if (!h) { $('#source').textContent = 'la console n’a pas encore démarré'; return; }
+    if (!h) {
+      note('pas de heap');
+      $('#source').textContent = 'la console n’a pas encore démarré';
+      return;
+    }
     const adrs = await prendAdresses();
+    note('traduire', { heap: h.length, phrases: adrs.length / 2, off: OFF });
 
     if (OFF !== null) return montreAdresse(E.litMot(h, OFF));
 
@@ -359,10 +380,18 @@ async function traduire() {
      * tranche vraiment : un pointeur de donnees qui passe par hasard dans une fenetre de
      * texte en sort au bout de quelques dixiemes de seconde, le text printer y reste
      * jusqu'au bout de sa boite. */
+    note('balayage', { candidats: ens.n });
     let tours = 0;
     for (let tour = 0; tour < 6 && ens.n > 1; tour++) {
       await dors(130);
       const suite = E.avancesT(ens, heap() || h, adrs, 80);
+      note('tour', {
+        tour: tour + 1, avant: ens.n, apres: suite.n,
+        // Les trois premiers survivants, en clair : c'est ce qu'on veut lire d'ici.
+        ex: [...suite.offs].slice(0, 3).map((o, i) => ({
+          off: o, adr: '0x' + suite.vals[i].toString(16),
+        })),
+      });
       if (!suite.n) break;              // plus rien n'avance : on garde l'etat d'avant
       ens = suite;
       tours++;
@@ -372,6 +401,7 @@ async function traduire() {
      * au hasard et annoncer « aucun ne vise du texte connu », ce qui ressemble a une panne
      * alors que c'est juste le mauvais moment. */
     if (!tours) {
+      note('rien n avance', { vus });
       $('#source').textContent = vus
         ? 'appuie PENDANT que le texte s’écrit (rien n’avance en mémoire)'
         : 'aucune phrase du corpus en mémoire — le jeu est-il dans un dialogue ?';
@@ -385,6 +415,10 @@ async function traduire() {
      * plus, et le premier qui rend une phrase gagne. */
     for (let k = 0; k < ens.n && k < 8; k++) {
       const p = await resous(ens.vals[k]);
+      note('essai', {
+        k, off: ens.offs[k], adr: '0x' + ens.vals[k].toString(16),
+        rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
+      });
       if (p && p.it) {
         OFF = ens.offs[k];
         DERNADR = ens.vals[k];
@@ -393,9 +427,11 @@ async function traduire() {
         return montre(p);
       }
     }
+    note('aucun ne resout', { candidats: ens.n, tours });
     $('#source').textContent = ens.n + ' candidat(s) après ' + tours
       + ' tour(s), aucun ne vise du texte connu — retape pendant que ça s’écrit';
   } catch (e) {
+    note('rate', { err: String((e && e.message) || e) });
     $('#source').textContent = 'raté — ' + (e.message || e);
   } finally {
     CHERCHE = false;
@@ -418,6 +454,10 @@ let MANQUES = 0;
 async function montreAdresse(v) {
   DERNADR = v;
   const p = await resous(v);
+  note('lecture', {
+    off: OFF, adr: '0x' + v.toString(16),
+    rendu: p && p.it ? p.it.slice(0, 40) : (p && p.error) || 'rien',
+  });
   if (p && p.it) { MANQUES = 0; return montre(p); }
   MANQUES++;
   if (MANQUES >= 2) {

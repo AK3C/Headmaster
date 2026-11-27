@@ -396,6 +396,19 @@ boite. Si aucun tour n'a rien fait avancer, **on ne resout rien** — interroger
 pointeurs de la ROM pris au hasard pour annoncer « aucun ne vise du texte connu », c'est se
 faire passer pour une panne alors que c'est juste le mauvais moment pour appuyer.
 
+**LE BALAYAGE ECRIT CE QU'IL FAIT, ET CA REMONTE ICI** (`POST /api/pasta/journal`,
+27 novembre 2026). Il tourne dans le navigateur d'Antoine, et personne du cote serveur ne
+voit ce qu'il trouve : les trois essais rates ont ete diagnostiques sur une phrase recopiee
+a la main depuis l'ecran (« 1 candidat possible », « 260 391 candidat(s) ») — et chacune
+cachait une cause differente qu'aucune ne nommait. La page note donc la taille du heap, le
+nombre de candidats, le resultat de chaque tour avec trois adresses en clair, et ce que le
+serveur a repondu pour chaque candidat essaye. On relit avec
+`GET /api/pasta/journal?n=40`, ou directement dans `emerald-pasta/journal.jsonl` (borne a
+400 ko, il repart du debut : c'est un carnet, pas une archive).
+
+La regle qui va avec : **il ne doit jamais faire echouer ce qu'il mesure** — tout est dans
+un `try` et on n'attend pas la reponse.
+
 Le balayage tourne en **tableaux types** (`balayeT`, deux `Uint32Array`) : des centaines de
 milliers d'objets alloues sur un iPad, c'est le ramasse-miettes en plein milieu, et ca se
 voit a l'ecran. L'ordre des deux tests compte aussi — `estPointeur` fait trois

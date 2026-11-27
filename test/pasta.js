@@ -384,6 +384,31 @@ ok('le bouton enfonce gagne sur la largeur',
       && bi.mots[0].mot === 'ciao' && bi.mots[0].fr === 'salut'
       && /POKéMON/.test(bi.mots[0].phrase || ''));
 
+  /* LE JOURNAL DE MISE AU POINT. Le balayage tourne dans le navigateur d'Antoine : sans
+   * ce carnet, chaque essai se diagnostique sur une phrase recopiee a la main depuis
+   * l'ecran — et trois symptomes differents cachaient trois causes differentes, aucune
+   * nommee. */
+  const jecrit = await demande('/api/pasta/journal', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    corps: JSON.stringify({ quoi: 'balayage', candidats: 7 }),
+  });
+  const jlu = await demande('/api/pasta/journal?n=5');
+  let jo = {};
+  try { jo = JSON.parse(jlu.corps); } catch {}
+  ok('la cartouche peut ecrire son journal, et on le relit ici',
+    (jo.lignes && jo.lignes[0] ? jo.lignes[0].quoi + ' ' + jo.lignes[0].candidats : 'rien'),
+    jecrit.code === 200 && jo.lignes && jo.lignes.length === 1
+      && jo.lignes[0].quoi === 'balayage' && jo.lignes[0].candidats === 7
+      && typeof jo.lignes[0].t === 'string');
+
+  /* IL NE DOIT JAMAIS FAIRE ECHOUER CE QU'IL MESURE : pas d'attente, et tout dans un
+   * `try` — un journal qui casse le balayage qu'il observe est pire que pas de journal. */
+  const pageJ = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8');
+  ok('…et il n est jamais attendu par la page',
+    /function note\(/.test(pageJ) ? 'sans await' : 'absent',
+    /function note\(quoi, det\) \{\n  try \{/.test(pageJ)
+      && !/await fetch\('\/api\/pasta\/journal'/.test(pageJ));
+
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
     page.code + (page.corps.includes('ecran.js') ? ' (charge ecran.js)' : ''),

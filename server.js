@@ -9688,6 +9688,36 @@ async function handle(req, res, url) {
     return send(res, 200, { ok: true, mot: ligne, total: pastaBiblio().size });
   }
 
+  /* LE JOURNAL DE LA CARTOUCHE — le balayage tourne dans le navigateur d'Antoine, et
+   * personne ici ne voit ce qu'il trouve. Trois essais ont ete diagnostiques a l'aveugle,
+   * sur une phrase recopiee a la main depuis l'ecran : « 1 candidat possible », « 260 391
+   * candidat(s) ». Chacune de ces phrases cachait une cause differente, et aucune ne la
+   * nommait. La page ecrit donc ce qu'elle fait, et on le relit ici.
+   *
+   * Le fichier est borne a 400 ko et repart du debut : c'est un journal de mise au point,
+   * pas une archive. */
+  if (req.method === 'POST' && p === '/api/pasta/journal') {
+    const b = await readBody(req).catch(() => null);
+    if (!b) return send(res, 400, { error: 'corps illisible' });
+    const f = path.join(PASTA_DIR, 'journal.jsonl');
+    try {
+      let st = null;
+      try { st = fs.statSync(f); } catch {}
+      if (st && st.size > 400 * 1024) fs.writeFileSync(f, '');
+      fs.appendFileSync(f, JSON.stringify({ t: new Date().toISOString(), ...b }) + '\n');
+    } catch (e) { return send(res, 500, { error: String(e.message || e) }); }
+    return send(res, 200, { ok: true });
+  }
+  if (req.method === 'GET' && p === '/api/pasta/journal') {
+    const n = Math.min(400, Math.max(1, +url.searchParams.get('n') || 40));
+    let l = [];
+    try {
+      l = fs.readFileSync(path.join(PASTA_DIR, 'journal.jsonl'), 'utf8')
+        .split('\n').filter(Boolean).slice(-n);
+    } catch {}
+    return send(res, 200, { lignes: l.map((x) => { try { return JSON.parse(x); } catch { return { brut: x }; } }) });
+  }
+
   /* CE QUE LA CARTOUCHE PEUT FAIRE AUJOURD'HUI. La page le DEMANDE au lieu de le
    * supposer : la traduction des mots avance en tache de fond pendant des heures, et une
    * fiche de mot ouverte sur un corpus a 20 % est une promesse non tenue. */
