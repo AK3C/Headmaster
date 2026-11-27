@@ -361,9 +361,29 @@ ok('le bouton enfonce gagne sur la largeur',
       && /\/api\/pasta\/reconnait/.test(pageHtml));
   /* ET ELLE NE RELIT PAS LA ROM : elle contient TOUT le texte du jeu, donc y chercher du
    * texte vivant rendrait les 9 567 phrases a la fois. */
-  ok('…en sautant la copie de la ROM, qui contient tout le corpus',
-    /zoneRom/.test(pageHtml) ? 'oui' : 'non',
-    /function zoneRom/.test(pageHtml) && /if \(rom\.has\(t\)\) continue;/.test(pageHtml));
+  /* ET ELLE SITUE LA ROM A L'OCTET PRES, par deux reperes cherches dans le heap. A la
+   * densite de pointeurs, c'etait faux : la RAM du jeu est elle aussi pleine de pointeurs
+   * vers la cartouche, donc la tranche ou le jeu ECRIT son texte passait pour de la ROM et
+   * etait sautee — un seul bloc reconnu dans toute la memoire, toujours le meme
+   * (27 novembre 2026). */
+  ok('…en sautant la copie de la ROM, situee par deux reperes',
+    /baseRom/.test(pageHtml) ? 'oui' : 'non',
+    /async function baseRom/.test(pageHtml) && /api\/pasta\/reperes/.test(pageHtml)
+      && /debut >= rom\.debut && fin <= rom\.fin/.test(pageHtml));
+
+  /* LES REPERES DOIVENT ETRE RECONNAISSABLES : une suite de zeros se retrouve partout dans
+   * 128 Mo et designerait n'importe quelle base. Le serveur verifie donc que les octets
+   * qu'il envoie redonnent bien le debut de la phrase. */
+  const rep = await demande('/api/pasta/reperes');
+  let rp = {};
+  try { rp = JSON.parse(rep.corps); } catch {}
+  /* ICI LA FAUSSE ROM EST FAITE DE SOIXANTE-QUATRE OCTETS IDENTIQUES : aucun repere n'en
+   * sort, et c'est le bon comportement — un repere qui ne redonne pas le debut de sa
+   * phrase est refuse. Sur la vraie cartouche, deux en sortent (« Ehi, sei un ALLENATORE
+   * p… » et « Specie di POKéMON appena… »). */
+  ok('un repere qui ne redonne pas sa phrase est refuse',
+    (rp.reperes || []).length + ' repère(s)',
+    rep.code === 200 && Array.isArray(rp.reperes) && rp.reperes.length === 0);
   /* ET ELLE RETIENT OU ELLE A LU : le tampon d'une boite ne change pas d'adresse d'un
    * dialogue a l'autre, donc la pression suivante est instantanee. */
   /* ET ELLE PREND LE BLOC QUI VIENT DE CHANGER. La memoire porte plusieurs tampons de

@@ -9877,6 +9877,37 @@ async function handle(req, res, url) {
     });
   }
 
+  /* DEUX REPERES POUR SITUER LA COPIE DE LA ROM DANS LE HEAP.
+   *
+   * On excluait la ROM a la densite de pointeurs — et c'etait faux : la RAM du jeu est
+   * elle aussi pleine de pointeurs vers la cartouche, donc la tranche ou le jeu ECRIT son
+   * texte pouvait passer pour de la ROM et etre sautee (27 novembre 2026). On la situe
+   * maintenant exactement : la page cherche ces deux suites d'octets dans le heap, et
+   * l'ecart avec leur offset dans le fichier donne la base de la copie. Deux reperes
+   * plutot qu'un, pour que la base soit confirmee et non supposee. */
+  if (req.method === 'GET' && p === '/api/pasta/reperes') {
+    const ix = pastaIndex();
+    let rom = null;
+    try { rom = fs.readFileSync(pastaRom()); } catch {}
+    if (!rom) return send(res, 404, { error: 'ROM illisible' });
+    const bons = [];
+    for (const e of ix.parAdr.values()) {
+      if (bons.length >= 2) break;
+      if (e.court || !e.off || !e.it || e.it.length < 40 || !pastaAffichable(e.it)) continue;
+      // Deux reperes eloignes : la ROM fait 16 Mo, on ne les prend pas cote a cote.
+      if (bons.length && Math.abs(bons[0].off - e.off) < 2 * 1024 * 1024) continue;
+      const oct = [...rom.subarray(e.off, e.off + 24)];
+      /* UN REPERE DOIT ETRE RECONNAISSABLE : une suite de zeros se retrouve partout dans
+       * 128 Mo, et designerait n'importe quelle base. On exige donc que les octets lus
+       * redonnent bien le debut de la phrase. */
+      let txt = '';
+      for (const b of oct) { const c = PASTA_CM[b]; if (c === undefined) break; txt += c; }
+      if (pastaNu(txt).length < 12 || !pastaNu(e.it).startsWith(pastaNu(txt))) continue;
+      bons.push({ off: e.off, adr: e.adr, octets: oct, debut: txt });
+    }
+    return send(res, 200, { reperes: bons, taille: rom.length });
+  }
+
   /* LE JOURNAL DE LA CARTOUCHE — le balayage tourne dans le navigateur d'Antoine, et
    * personne ici ne voit ce qu'il trouve. Trois essais ont ete diagnostiques a l'aveugle,
    * sur une phrase recopiee a la main depuis l'ecran : « 1 candidat possible », « 260 391

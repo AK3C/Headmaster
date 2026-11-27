@@ -118,8 +118,13 @@
   /* LES REGLAGES SONT DANS LA MOITIE DU JEU, et non dans celle de l'apprentissage : ils
    * pilotent la console. Un panneau pose PAR-DESSUS le jeu, pas a cote — l'ecran est
    * deja coupe en deux, une troisieme colonne ne tiendrait pas sur un telephone. */
-  #bReg{position:absolute;right:8px;top:8px;z-index:6;padding:6px 9px;background:#0e1620cc}
-  #reglages{position:absolute;right:8px;top:46px;z-index:7;display:none;
+  /* LA ROUE EST HORS DU CADRE DU JEU, et en `fixed` : posee dedans, EmulatorJS la
+   * recouvrait un chargement sur deux (vu le 27 novembre 2026) — il construit son propre
+   * echafaudage dans `#ejs` et l'ordre d'arrivee decidait du gagnant. Un bouton dont la
+   * presence depend d'une course n'est pas un bouton. */
+  #bReg{position:fixed;right:8px;top:8px;z-index:2147483000;padding:6px 9px;
+    background:#0e1620cc}
+  #reglages{position:fixed;right:8px;top:46px;z-index:2147483001;display:none;
     background:#0b1118f2;border:1px solid var(--trait);border-radius:12px;padding:10px 12px;
     min-width:208px;box-shadow:0 10px 30px #000a}
   body.reg #reglages{display:block}
@@ -156,9 +161,9 @@
   <div id="pied"></div>
 </section>
 
+<button id="bReg" title="réglages de la console">⚙</button>
 <section id="jeu">
   <div id="ejs"></div>
-  <button id="bReg" title="réglages de la console">⚙</button>
   <div id="reglages">
     <h4>vitesse</h4>
     <div class="rang" id="rVit"></div>
@@ -377,26 +382,71 @@ async function prendCharmap() {
   return CHARMAP;
 }
 
-/* LES TRANCHES DE LA ROM, qu'on ne relira pas : elle contient TOUT le texte du jeu, donc
- * y chercher du texte vivant n'a aucun sens — on y trouverait les 9 567 phrases. On les
- * reconnait a leur densite de pointeurs (voir `tranchesDenses`). */
-function zoneRom(h) {
-  if (ROMZONE) return ROMZONE;
-  const tout = E.balayePointeurs(h, 0);
-  ROMZONE = E.tranchesDenses(tout, 2000);
-  note('zone ROM', { pointeurs: tout.n, tranches: ROMZONE.size });
+/* OU EST LA COPIE DE LA ROM DANS LE HEAP, EXACTEMENT.
+ *
+ * On ne relit pas la ROM : elle contient TOUT le texte du jeu, donc y chercher du texte
+ * vivant rendrait les 9 567 phrases a la fois.
+ *
+ * ON L'EXCLUAIT A LA DENSITE DE POINTEURS, ET C'ETAIT FAUX (27 novembre 2026) : la RAM du
+ * jeu est elle aussi pleine de pointeurs vers la cartouche, donc la tranche ou le jeu
+ * ECRIT son texte pouvait passer pour de la ROM et etre sautee. Symptome : un seul bloc
+ * reconnu dans toute la memoire, toujours le meme, pendant que le dialogue avancait.
+ *
+ * On la situe donc exactement : deux phrases connues, cherchees octet par octet dans le
+ * heap. L'ecart entre l'endroit ou on les trouve et leur offset dans le fichier donne la
+ * base — et deux reperes qui tombent d'accord la confirment au lieu de la supposer. */
+function cherchePattern(h, oct, depuis, max) {
+  const n = oct.length;
+  const premier = oct[0];
+  const trouves = [];
+  for (let i = depuis || 0; i + n < h.length; i++) {
+    if (h[i] !== premier) continue;
+    let k = 1;
+    while (k < n && h[i + k] === oct[k]) k++;
+    if (k === n) { trouves.push(i); if (trouves.length >= (max || 4)) break; }
+  }
+  return trouves;
+}
+
+async function baseRom(h) {
+  if (ROMZONE !== null) return ROMZONE;
+  ROMZONE = false;                       // « cherchee et pas trouvee », pour ne pas boucler
+  try {
+    const r = await fetch('/api/pasta/reperes');
+    if (!r.ok) return ROMZONE;
+    const o = await r.json();
+    const rep = o.reperes || [];
+    if (rep.length < 2) return ROMZONE;
+    for (const hit of cherchePattern(h, rep[0].octets, 0, 6)) {
+      const base = hit - rep[0].off;
+      if (base < 0 || base + o.taille > h.length) continue;
+      // Le second repere doit tomber pile ou cette base le predit.
+      const att = rep[1].octets;
+      let ok = true;
+      for (let k = 0; k < att.length; k++) {
+        if (h[base + rep[1].off + k] !== att[k]) { ok = false; break; }
+      }
+      if (!ok) continue;
+      ROMZONE = { debut: base, fin: base + o.taille };
+      break;
+    }
+  } catch {}
+  note('base de la ROM', { zone: ROMZONE || 'introuvable' });
   return ROMZONE;
 }
 
 /* LE TEXTE QUE LE JEU EST EN TRAIN D'AFFICHER, lu directement dans sa memoire vive. */
 async function litLaRam(h, cm) {
-  const rom = zoneRom(h);
+  const rom = await baseRom(h);
   const bouts = [];
   const nb = Math.ceil(h.length / E.TRANCHE);
   for (let t = 0; t < nb; t++) {
-    if (rom.has(t)) continue;
     const debut = t * E.TRANCHE;
-    for (const b of E.blocsTexte(h, debut, Math.min(h.length, debut + E.TRANCHE), 15)) {
+    const fin = Math.min(h.length, debut + E.TRANCHE);
+    // La copie de la ROM est sautee a l'octet pres, et rien d'autre ne l'est.
+    if (rom && debut >= rom.debut && fin <= rom.fin) continue;
+    for (const b of E.blocsTexte(h, debut, fin, 15)) {
+      if (rom && b.off >= rom.debut && b.off < rom.fin) continue;
       const txt = E.decodeTexte(h, b.off, Math.min(b.len, 300), cm.cm, cm.vars);
       if (txt && txt.replace(/[^\p{L}]/gu, '').length >= 10) bouts.push({ off: b.off, txt });
     }

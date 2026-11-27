@@ -528,7 +528,14 @@ Ce qu'il fallait pour que ca marche, et qui ne se devine pas :
   a sorti le corpus et la cartouche qui lit la RAM. Deux copies auraient diverge le jour
   ou l'on corrigerait un caractere ;
 - **on saute la ROM** : elle contient TOUT le texte du jeu, donc y chercher du texte vivant
-  rendrait les 9 567 phrases a la fois. On la reconnait a sa densite de pointeurs ;
+  rendrait les 9 567 phrases a la fois. **Et on la situe a l'octet pres, par deux
+  reperes** (`/api/pasta/reperes`) : deux phrases connues cherchees octet par octet dans
+  le heap, l'ecart avec leur offset dans le fichier donnant la base, et le second
+  confirmant le premier. L'exclure a la densite de pointeurs etait FAUX (27 novembre
+  2026) — la RAM du jeu est elle aussi pleine de pointeurs vers la cartouche, donc la
+  tranche ou le jeu ECRIT son texte passait pour de la ROM et etait sautee. Symptome : un
+  seul bloc reconnu dans toute la memoire, toujours le meme, pendant que le dialogue
+  avancait ;
 - **une plage d'octets nuls n'est pas du texte** : `0x00` est l'espace du jeu, donc
   lisible — sans exiger de vraies lettres, 128 Mo de zeros passeraient pour des phrases ;
 - **la comparaison se fait lettre a lettre**, accents et ponctuation retires
