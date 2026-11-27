@@ -8340,16 +8340,37 @@ const SOP_MANETTE = '(function(){'
    * l'element nous arrive par le patch de `requestPointerLock` (c'est le jeu qui nous
    * le donne, on ne devine aucun canvas — il y en a deux), et un VRAI verrou passe
    * toujours avant le notre. */
-  + 'var EL=null,FEINT=false,PAD=false,SOURIS=0,AMORCE=0;'
+  + 'var EL=null,FEINT=false,PAD=false,SOURIS=0,CHERCHE=0;'
   + 'var dp=Object.getOwnPropertyDescriptor(Document.prototype,"pointerLockElement");'
   + 'function reel(){try{return dp&&dp.get?dp.get.call(document):null;}catch(e){return null;}}'
   + 'try{Object.defineProperty(document,"pointerLockElement",{configurable:true,'
   + 'get:function(){return reel()||((FEINT&&EL)?EL:null);}});}catch(e){}'
+  /* Sur un ECRAN TACTILE le jeu met `lockFirst` a faux et n'appelle jamais
+   * `requestPointerLock` : ce patch-ci ne sert donc que sur un vrai ordinateur, ou il
+   * donne l'element du premier coup. Le reste du temps, c'est la sonde qui le trouve. */
   + 'var RPL=Element.prototype.requestPointerLock;'
   + 'Element.prototype.requestPointerLock=function(){EL=this;'
   + 'try{return RPL.apply(this,arguments);}catch(e){}};'
-  + 'function verrou(on){on=!!on&&!!EL;if(FEINT===on)return;FEINT=on;'
-  + 'try{document.dispatchEvent(new Event("pointerlockchange",{bubbles:true}));}catch(e){}}'
+  + 'function annonce(){try{document.dispatchEvent('
+  + 'new Event("pointerlockchange",{bubbles:true}));}catch(e){}}'
+  /* LA SONDE. `_onContextMenu` du jeu ne fait qu'une chose : `preventDefault()` si
+   * `pointerLocked` (ou si la cible EST son element). Un `contextmenu` fabrique, de
+   * cible `window`, est donc un ORACLE — il repond oui exactement quand le jeu se croit
+   * capture. Un evenement non fiable ne declenche aucune action par defaut : rien ne
+   * s'ouvre a l'ecran. */
+  + 'function sonde(){try{var e=new MouseEvent("contextmenu",{bubbles:true,'
+  + 'cancelable:true});window.dispatchEvent(e);return e.defaultPrevented;}catch(x){'
+  + 'return false;}}'
+  /* On essaie chaque canvas jusqu a ce que la sonde reponde oui — il y en a deux, et
+   * deviner serait tirer a pile ou face. Si la sonde repond oui DES LE DEPART, c est
+   * que quelqu un d autre annule les `contextmenu` : l oracle ne vaut rien, on prend
+   * alors le plus grand canvas et on s en contente. */
+  + 'function cherche(){if(sonde())return false;'
+  + 'var l=[].slice.call(document.querySelectorAll("canvas"));if(!l.length)return false;'
+  + 'l.sort(function(a,b){return b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight;});'
+  + 'for(var i=0;i<l.length;i++){EL=l[i];FEINT=true;annonce();if(sonde())return true;}'
+  + 'EL=null;FEINT=false;annonce();return false;}'
+  + 'function verrou(on){on=!!on&&!!EL;if(FEINT===on)return;FEINT=on;annonce();}'
   /* ET ON FILTRE LA VRAIE SOURIS pendant qu'on feint. Le jeu croit la souris capturee :
    * sans ce filtre, promener le curseur vers la croix de fermeture ferait tourner le
    * bateau sur lui-meme. Le pont est pose en tete de `<head>`, donc AVANT le module :
@@ -8372,14 +8393,13 @@ const SOP_MANETTE = '(function(){'
   + 'function tic(){var l=navigator.getGamepads()||[],p=null;'
   + 'for(var i=0;i<l.length;i++)if(l[i]&&l[i].connected){p=l[i];break;}'
   + 'if(!p){PAD=false;verrou(false);lache();return;}'
-  + 'PAD=true;verrou(Date.now()-SOURIS>3000);'
-  /* L'AMORCE. Tant que le jeu ne nous a pas donne son element, on le lui demande : un
-   * appui fantome de bouton 0 le fait appeler `requestPointerLock`. Il ne tire pas —
-   * hors capture le jeu met le coup EN ATTENTE 500 ms, et nous avons feint le verrou
-   * bien avant, ce qui l'annule. Repete tant que l'element manque : au premier essai le
-   * jeu est encore dans son menu, rien n'est branche. */
-  + 'if(!EL&&Date.now()-AMORCE>2000){AMORCE=Date.now();'
-  + 'M(0,true);setTimeout(function(){M(0,false);},30);}'
+  + 'PAD=true;'
+  /* On cherche l element tant qu on ne l a pas, toutes les 1,5 s : au premier essai le
+   * jeu est encore dans son menu et rien n est branche. La sonde ne tire pas, ne clique
+   * pas, n ouvre rien — c est tout ce qu on lui demande. */
+  + 'if(Date.now()-SOURIS>3000){if(!EL)'
+  + '{if(Date.now()-CHERCHE>1500){CHERCHE=Date.now();cherche();}}'
+  + 'else verrou(true);}else verrou(false);'
   + 'var b=p.buttons||[],a=p.axes||[];'
   + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
   + '(x.pressed||x.value>0.4):x>0.4);};'
