@@ -922,6 +922,25 @@ le tout quand l'ecran change (rotation). Les positions vivent dans `pd_fen_<app>
   Consequence sur la regle d'au-dessus, et il faut la tenir : **la sonde tourne pendant
   la partie**, sinon plus personne n'entendrait la combinaison — mais `padSonde` n'y
   regarde QUE cette paire, ni viseur, ni A, ni B. Le jeu garde tout le reste.
+  **LES FLECHES DU CLAVIER MARCHENT PARCE QUE LE CADRE A LE FOCUS** (27 novembre).
+  Antoine : « les fleches gauche et droite doivent fonctionner sur l'app gaming pour
+  changer entre les options, comme avec la manette ». Elles etaient ecrites depuis le
+  premier jour (`viseVers`, meme route que la manette) et ne faisaient rien : les
+  touches du lanceur vivent dans SA page, et tant que le focus reste dans la page mere,
+  c'est **l'app des agents** — dessous, invisible sous un plein ecran — qui les lit et
+  qui deplace une selection que personne ne voit. Deux gestes, et ce sont ceux de la
+  console (`arcClavier`) et de PolyTrack (`polyFocus`), reposes a l'identique :
+  `jeuxClavier(true)` pose le focus sur le cadre **a l'ouverture ET au `onload`** — au
+  premier passage la page n'existe pas encore quand on le demande —, et `false` le
+  rend (`blur` + `window.focus()`), sans quoi les fleches restaient dans un cadre devenu
+  invisible. La page mere, elle, **sort de son `keydown`** tant que `JEUX_ON` : il
+  suffit d'avoir tape ailleurs une fois pour que le focus revienne a elle, et ses
+  fleches n'ont rien a faire sous un ecran qui en couvre un autre.
+  Troisieme endroit, moins evident : en refermant un JEU, le focus etait reste dans le
+  cadre du jeu (`c.focus()`) — `quitteJeu` le rend donc au lanceur. Mesure dans un vrai
+  navigateur : a l'ouverture `document.activeElement` vaut `jeuxFrame`, droite puis
+  gauche ramenent sur la meme tuile, la fleche de la page mere ne bouge plus `CURRENT`,
+  et apres un jeu referme les fleches deplacent encore le viseur.
   **ET LA MEME COMBINAISON RAMENE** (27 novembre). Antoine : « quand je pars de l'app
   gaming avec + et -, je n'arrive plus a y retourner en utilisant les boutons de la
   manette ». `gamepadconnected` ne part qu'UNE FOIS, a la premiere pression apres le
