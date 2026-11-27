@@ -643,6 +643,20 @@ pression et a chaque tour de veille ; le balayage du tas ne sert plus qu'en seco
 coeur ne sait pas rendre son etat. Le banc du jeu est passe de deux controles en echec a
 **sept sur sept**, et la phrase est trouvee des le PREMIER tour au lieu de jamais.
 
+**ET LA BOITE EST LA PLUS RECEMMENT REECRITE, pas la plus longue.** L'etat porte deux ou
+trois tampons de texte : la boite affichee, et celle d'avant ou d'apres. En prenant la
+plus longue, on affichait « une phrase avant ou apres » (Antoine, 27 novembre 2026). La
+veille horodate chaque bloc qui change, et la cartouche essaie **du plus frais au plus
+ancien**, en gardant le premier que le corpus reconnait. Le banc du jeu rend desormais
+« boite 4/4 » et la phrase exacte, au lieu du discours entier.
+
+**LA MUSIQUE, ELLE, NE PEUT PAS RESTER A SA VITESSE.** Elle sort de la puce sonore
+**emulee** : quand la console va quatre fois plus vite, elle aussi. Il n'y a pas de
+reglage a trouver — ce serait rejouer la bande-son par ailleurs, en la synchronisant sur
+un jeu qui n'avance pas au meme rythme. Ce qu'on fait a la place, et qui est sans doute ce
+qu'on voulait : **couper le son en accelere** (`setVolume(0)`), et le rendre en revenant
+a ×1.
+
 La lecon, et elle depasse cette cartouche : quand on cherche une aiguille, verifier
 d'abord qu'on est dans la bonne botte de foin. Six heures de filtres de plus en plus fins
 n'auraient jamais trouve ce qui n'etait pas la.

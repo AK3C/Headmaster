@@ -397,6 +397,7 @@ let VEILLEURS = null;   // les blocs de texte surveilles : [{off, txt, chg}]
 let DERNIER = null;     // le texte qui a change EN DERNIER : la boite a l'ecran
 let DEJAVU = new Map(); // ce que chaque bloc portait a la pression precedente
 let ETATVU = new Map(); // ce que la veille a vu dans l'etat, par bloc
+let QUAND = new Map();  // quand chaque bloc a ete reecrit pour la derniere fois
 let AVANT = new Map();  // ou en etait chaque paire d'imprimeur a la pression precedente
 let OEIL = null;        // la relecture des blocs surveilles
 let RESCAN = 0;         // quand refaire le balayage complet
@@ -575,6 +576,7 @@ function veille(cm) {
         const avant = ETATVU.get(b.off);
         ETATVU.set(b.off, b.txt);
         if (avant !== undefined && avant !== b.txt) {
+          QUAND.set(b.off, Date.now());
           DERNIER = { off: b.off, txt: b.txt, chg: 1, quand: Date.now() };
         }
       }
@@ -649,16 +651,26 @@ async function traduire() {
         lus: vus.map((b) => b.txt.slice(0, 36)),
         trouve: r && r.trouve ? r.trouve.it.slice(0, 40) : null,
       });
-      if (r && r.trouve) {
-        /* LE BLOC QUI VIENT DE CHANGER est la boite a l'ecran ; sinon le plus long. Avec
-         * trois blocs, ce choix est sur — c'est le meme raisonnement qu'avant, mais sur
-         * un ensemble ou le bruit a disparu. */
-        const frais = vus.find((b) => DEJAVU.get(b.off) !== undefined && DEJAVU.get(b.off) !== b.txt);
-        DEJAVU = new Map(vus.map((b) => [b.off, b.txt]));
-        const lu = (frais || vus.slice().sort((a, b) => b.txt.length - a.txt.length)[0]).txt;
-        return montre(boiteDe(r.trouve, lu));
+      /* LE PLUS RECEMMENT REECRIT, ET PAS LE PLUS LONG. L'etat porte deux ou trois
+       * tampons de texte : la boite affichee, et celle d'avant ou d'apres — d'ou une
+       * phrase decalee d'un cran quand on prenait la plus longue (signale par Antoine le
+       * 27 novembre 2026). La veille horodate chaque bloc qui change ; on essaie donc du
+       * plus frais au plus ancien, et on garde le premier que le corpus reconnait. */
+      for (const b of vus) if (DEJAVU.get(b.off) !== undefined && DEJAVU.get(b.off) !== b.txt) {
+        QUAND.set(b.off, Date.now());
       }
       DEJAVU = new Map(vus.map((b) => [b.off, b.txt]));
+      const ordre = vus.slice().sort((a, b) => (QUAND.get(b.off) || 0) - (QUAND.get(a.off) || 0)
+        || b.txt.length - a.txt.length);
+      for (const b of ordre) {
+        const un = await reconnait([b]);
+        if (un && un.trouve) {
+          note('bloc retenu', {
+            off: b.off, frais: QUAND.get(b.off) || 0, lu: b.txt.slice(0, 40),
+          });
+          return montre(boiteDe(un.trouve, b.txt));
+        }
+      }
     }
 
 
@@ -1011,6 +1023,17 @@ function poseVitesse(v) {
       // `toggleFastForward` prend 1 ou 0, pas un booleen : le coeur lit un entier.
       g.toggleFastForward(v > 1 ? 1 : 0);
     } catch (e) { dis('vitesse refusée — ' + (e.message || e)); }
+  }
+  /* LA MUSIQUE NE PEUT PAS RESTER A SA VITESSE : elle est produite par la puce sonore
+   * EMULEE, donc quatre fois plus vite quand la console va quatre fois plus vite. Il n'y
+   * a pas de reglage a trouver — ce serait rejouer la bande-son par ailleurs. Ce qu'on
+   * peut faire, et qui est sans doute ce qu'on voulait : COUPER le son en accelere, et le
+   * rendre en revenant a ×1. */
+  try {
+    const e = window.EJS_emulator;
+    if (e && e.setVolume) e.setVolume(v > 1 ? 0 : 1);
+  } catch {}
+  {
   }
   for (const b of $('#rVit').children) b.classList.toggle('vu', +b.dataset.v === v);
 }

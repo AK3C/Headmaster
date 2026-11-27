@@ -755,6 +755,22 @@ ok('le bouton enfonce gagne sur la largeur',
    * fixe le rapport mais n'accelere RIEN tant que `toggleFastForward(1)` n'a pas ete
    * appele. Poser le rapport seul laisse le jeu a sa vitesse, et on cherche ailleurs. */
   const pageTxt = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'pasta', 'index.html'), 'utf8');
+  /* LA MUSIQUE NE PEUT PAS RESTER A SA VITESSE : elle sort de la puce sonore EMULEE, donc
+   * elle va quatre fois plus vite quand la console va quatre fois plus vite. Il n'y a pas
+   * de reglage a trouver. Ce qu'on fait a la place : couper le son en accelere, et le
+   * rendre a ×1 (demande d'Antoine, 27 novembre 2026). */
+  ok('le son est coupe en accelere, et rendu a ×1',
+    /setVolume\(v > 1 \? 0 : 1\)/.test(pageHtml) ? 'oui' : 'non',
+    /setVolume\(v > 1 \? 0 : 1\)/.test(pageHtml));
+
+  /* ET LA BOITE AFFICHEE EST LA PLUS RECEMMENT REECRITE, pas la plus longue : l'etat
+   * porte deux ou trois tampons — la boite courante et celle d'avant ou d'apres —, d'ou
+   * une phrase decalee d'un cran quand on prenait la plus longue. */
+  ok('la boite retenue est la plus recemment reecrite',
+    /QUAND\.get\(b\.off\)/.test(pageHtml) ? 'oui' : 'non',
+    /QUAND\.set\(b\.off, Date\.now\(\)\)/.test(pageHtml)
+      && /\(QUAND\.get\(b\.off\) \|\| 0\) - \(QUAND\.get\(a\.off\) \|\| 0\)/.test(pageHtml));
+
   ok('la vitesse passe par les DEUX appels du coeur',
     /setFastForwardRatio/.test(pageTxt) && /toggleFastForward/.test(pageTxt) ? 'les deux' : 'un seul',
     /g\.setFastForwardRatio\(v\)/.test(pageTxt) && /g\.toggleFastForward\(v > 1 \? 1 : 0\)/.test(pageTxt));
