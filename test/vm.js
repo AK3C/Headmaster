@@ -419,14 +419,21 @@ function serveurDev() {
      * coute la barre du joueur, le faux negatif coute un appui : c est donc `+` qui
      * decide, et rien d autre. Ce controle garde la lecon — toute regle qui REDEVINE
      * (une liste de selecteurs de menu) le ferait echouer. */
-    ok('... et le mode menu se prend a la main, il ne se devine pas',
-      /MODE=1/.test(pont) && !/MENUS/.test(pont) ? '+ bascule, aucune heuristique' : 'devine',
-      pont.includes('MODE=1') && pont.includes('MODE&&MENU.length')
+    ok('... et le mode menu se TIENT a la main, il ne se devine pas',
+      /app\(4\)&&app\(5\)/.test(pont) && !/MENUS/.test(pont)
+        ? 'L+R maintenus, aucune heuristique' : 'devine',
+      pont.includes('var lr=app(4)&&app(5)') && pont.includes('MODE&&MENU.length')
         && !pont.includes('MENUS') && !pont.includes('bloque('));
-    ok('... start seul bascule et ouvre les reglages, select+start quitte',
+    /* L ET R SERVENT DEUX FOIS, et c'est volontaire : seuls ils changent d'arme,
+     * ensemble ils tiennent le mode menu. Il faut donc que le maintien N'EMETTE PAS
+     * de cran de molette, sinon on change d'arme chaque fois qu'on ouvre un menu. */
+    ok('... et le maintien L+R n emet aucun cran de molette',
+      /!lr&&app\(w2\)/.test(pont) ? 'arme inchangee a l ouverture' : 'molette emise',
+      pont.includes('if(!lr&&app(w2))'));
+    ok('... start seul ouvre le panneau du jeu, ou le referme',
       /reglages/.test(pont) ? 'au relachement, si select n a pas suivi' : 'absent',
       pont.includes('cp-menu-btn') && pont.includes('reglages()')
-        && pont.includes('if(!s9)'));
+        && pont.includes('if(ouvert())ferme();else reglages()'));
     /* SORTIR DU MENU, C'EST REFERMER SON PANNEAU. `Escape` ne ferme rien dans ce jeu
      * (mesure faite) : le panneau restait ouvert, le jeu restait « modal », et on
      * retrouvait le bateau sans barre NI camera. On reclique donc la fermeture. */
@@ -434,9 +441,13 @@ function serveurDev() {
       /function ferme/.test(pont) ? 'kit-close, puis le bouton du HUD' : 'absent',
       pont.includes('kit-close') && pont.includes('ferme()')
         && pont.includes('ouvert()') && pont.includes('blur'));
-    ok('... et on ne reste pas coince si le menu se referme',
-      /VIDE/.test(pont) ? 'sortie seule apres 2 s sans rien a viser' : 'absent',
-      pont.includes('VIDE') && pont.includes('>2000'));
+    /* On ne peut plus rester coince : le mode ne dure que le maintien. Et tant qu'il
+     * n'y a rien a viser, le maintien ne fige pas la barre — on retombe sur les
+     * commandes du jeu au lieu d'immobiliser le bateau. */
+    ok('... et un maintien sans rien a viser ne fige pas la barre',
+      /MODE&&MENU.length/.test(pont) ? 'retour aux commandes du jeu' : 'absent',
+      pont.includes('if(MODE&&MENU.length){lache();menu(')
+        && pont.includes("if(!lr&&MODE)"));
     ok('... L et R font -1 et +1 dans la liste, par la molette du jeu',
       /WheelEvent/.test(pont) ? 'un cran par appui, signe' : 'absent',
       pont.includes('WheelEvent') && pont.includes('deltaY')

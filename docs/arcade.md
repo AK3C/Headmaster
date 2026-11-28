@@ -1073,10 +1073,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   depasse ce jeu — **deviner l'intention dans le DOM d'une interface qu'on n'a pas
   ecrite est un pari qu'on perd**, et ici le pari est deraisonnable : un faux positif
   retire au joueur sa barre, un faux negatif coute un appui. Donc la manette **pilote
-  toujours le bateau**, et c'est `+` qui donne la main aux menus. Un filet quand meme :
-  apres **2 s** sans rien a viser, le mode menu se coupe seul — on ne reste pas coince
-  dans un menu qui s'est referme (2 s, et non tout de suite : une couche de chargement
-  laisse une image vide, et couper la ferait croire que `+` ne repond pas).
+  toujours le bateau**, et le mode menu **se tient a la main** : **L + R ensemble**, et
+  rien d'autre (28 novembre — une bascule se perd de vue, un maintien se voit). Relaches,
+  on est sur le bateau ; on ne peut donc pas rester coince. Et tant qu'il n'y a rien a
+  viser, le maintien **ne fige pas la barre** : on retombe sur les commandes du jeu.
+
+  Ces deux gachettes servent donc deux fois — seules elles changent d'arme, ensemble
+  elles tiennent le menu —, d'ou la precaution qui ne se devine pas : **le maintien
+  n'emet aucun cran de molette**, sinon on changerait d'arme chaque fois qu'on ouvre un
+  menu.
 
   **UN PIEGE DE MESURE, pour le prochain banc** : ce jeu pose `pointer-events:none` tres
   largement, et un bouton temoin injecte sans `pointer-events:auto` est **invisible a
@@ -1088,8 +1093,8 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   haut a droite (`cp-menu-btn`), et le pont le clique ; a defaut, le cliquable visible
   le plus a droite de la bande du haut. Start agit **au relachement** et seulement si
   `select` n'a pas suivi : `select+start` quitte, et on presse toujours l'un une image
-  avant l'autre. **Le meme `+` bascule le mode menu** : il ouvre les reglages ET donne
-  la main aux menus, represse il rend la barre au bateau.
+  avant l'autre. **Represse, il referme** le panneau au lieu d'en rouvrir un (`ouvert()`
+  tranche) ; il ne touche plus au mode menu, qui appartient a L+R.
 
   **ET SORTIR, C'EST REFERMER SON PANNEAU** (28 novembre). Premiere version : on
   envoyait `Escape` — qui ne ferme rien dans ce jeu, mesure faite. Le panneau restait
@@ -1100,9 +1105,10 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   interrupteur reclique a vide rouvrant ce qu'on vient de fermer. On rend aussi le focus
   et on re-annonce le verrou feint, pour que le jeu recalcule `pointerLocked`.
 
-  Mesure, ecran tactile emule : HUD et icone de messagerie affiches, rien n'est vise
-  et le stick rend `KeyW` ; `+` → « Chat » visé et le stick ne touche plus au bateau ;
-  bas → « Carte » ; `+` → barre rendue, `KeyW` a nouveau.
+  Mesure, ecran tactile emule : panneau de reglages a l'ecran, rien n'est vise et le
+  stick rend `KeyW` ; **L+R tenus** → « Graphismes » visé, **aucune molette emise**, et
+  le stick ne touche plus au bateau ; bas → « Audio » ; **relaches** → barre rendue,
+  `KeyW` a nouveau ; **R seul** → molette +100, l'arme change toujours.
 
   Et « visible » est l'autre piege.
   Ce jeu laisse ses couches EN PLACE et les fait seulement disparaitre (`cp-fade cp-out`,

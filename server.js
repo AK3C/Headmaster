@@ -8523,12 +8523,12 @@ const SOP_MANETTE = '(function(){'
   + 'var b=p.buttons||[],a=p.axes||[];'
   + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
   + '(x.pressed||x.value>0.4):x>0.4);};'
-  /* Start SEUL bascule : il ouvre les reglages du jeu ET donne la main aux menus ;
-   * represse, il rend la main au bateau. Au RELACHEMENT seulement — `select+start`
-   * quitte, et on presse toujours l'un des deux une image avant l'autre. */
+  /* Start SEUL ouvre le panneau de reglages du jeu, et le referme s'il est deja
+   * ouvert. Il ne touche PLUS au mode menu — c'est L+R qui le tient. Au RELACHEMENT
+   * seulement : `select+start` quitte, et on presse toujours l'un une image avant
+   * l'autre. */
   + 'if(app(9)){ST=1;if(app(8))STS=1;}else if(ST){ST=0;'
-  + 'var s9=STS;STS=0;if(!s9){if(MODE){MODE=0;VIDE=0;vise(null);MENU=[];ferme();}'
-  + 'else{MODE=1;SCAN=0;reglages();}}}'
+  + 'var s9=STS;STS=0;if(!s9){if(ouvert())ferme();else reglages();}}'
   + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes
@@ -8536,18 +8536,22 @@ const SOP_MANETTE = '(function(){'
   + 'var hx=mort(a[0]||0),hy=mort(a[1]||0);'
   /* Le relevé des menus coute une passe de style : 5 fois par seconde suffit pour
    * la main, et c'est 12 fois moins que le rythme du pont. */
-  /* Le filet ne se declenche qu'apres 2 s de vide : une couche de chargement ou une
-   * transition laisse une image sans rien de visable, et couper la tout de suite
-   * ferait croire que `+` ne repond pas. */
+  /* LE MODE MENU SE TIENT : L+R ensemble, et rien d'autre (demande du 28 novembre —
+   * une bascule se perd, un maintien se voit). Relaches, on est sur le bateau. Et
+   * tant qu'il n'y a rien a viser, le maintien ne fige pas la barre : on retombe sur
+   * les commandes du jeu. */
+  + 'var lr=app(4)&&app(5);'
+  + 'if(lr&&!MODE){MODE=1;SCAN=0;}'
+  + 'if(!lr&&MODE){MODE=0;vise(null);MENU=[];'
+  + 'try{if(document.activeElement&&document.activeElement.blur)'
+  + 'document.activeElement.blur();}catch(x){}annonce();}'
   + 'if(MODE&&Date.now()-SCAN>200){SCAN=Date.now();MENU=scan();'
-  + 'if(MENU.length){VIDE=0;if(!VISE||MENU.indexOf(VISE)<0)vise(MENU[0]);}'
-  + 'else{if(!VIDE)VIDE=Date.now();'
-  + 'else if(Date.now()-VIDE>2000){MODE=0;VIDE=0;vise(null);}}}'
+  + 'if(MENU.length){if(!VISE||MENU.indexOf(VISE)<0)vise(MENU[0]);}else vise(null);}'
   + 'if(MODE&&MENU.length){lache();menu(app,hx,hy);return;}MB={};'
   + 'var v={};'
   + 'for(var n2 in B)if(app(n2))v["k:"+B[n2]]=1;'
   + 'for(var m2 in S)if(app(m2))v["m:"+S[m2]]=1;'
-  + 'for(var w2 in W)if(app(w2))v["w:"+W[w2]]=1;'
+  + 'for(var w2 in W)if(!lr&&app(w2))v["w:"+W[w2]]=1;'
   + 'if(hy<0)v["k:KeyW"]=1;if(hy>0)v["k:KeyS"]=1;'
   + 'if(hx<0)v["k:KeyA"]=1;if(hx>0)v["k:KeyD"]=1;'
   + 'for(var t=0;t<TOUS.length;t++)pose(TOUS[t],v[TOUS[t]]);'
