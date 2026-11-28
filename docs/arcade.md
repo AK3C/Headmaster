@@ -1058,29 +1058,42 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   **relachee** et la manette ne parle plus au bateau : sinon on appareillerait en
   choisissant un reglage.
 
-  **CE QUI FAIT UN MENU : un bouton visible DANS UNE COUCHE DE MENU NOMMEE**
-  (`.kit-sheet`, `.kit-scrim`, `.cp-title`, `.cpl-root`, `.cp-pause-box`, `.cp-modal`,
-  `.cpc-wheel`, `.sp-acts`, `.cp-ships`, `[role=dialog]`). La premiere version disait
-  « tout bouton visible **hors** `.cp-hud` » et **elle a tue la manette en jeu** le soir
-  meme : `.cp-hud` est justement la couche que ce jeu laisse `cp-hidden`, ses commandes
-  a l'ecran vivant ailleurs — `k-zone`, `cpt-dock`, `kit-ribbon`, `cpx` (le chat),
-  `k-centre`. Sur un ecran tactile elles sont toutes affichees : le pont se croyait dans
-  un menu en permanence, lachait la barre, et plus rien ne repondait. **Lecon generale :
-  contre une interface qu'on n'a pas ecrite, une liste d'exclusion perd toujours ; une
-  liste de ce qu'on RECONNAIT, non — et dans le doute elle laisse la main au jeu.**
+  **LE MODE MENU SE PREND A LA MAIN — ON NE LE DEVINE PLUS** (28 novembre 2026, apres
+  trois echecs). Les trois auto-detections essayees, et ce qui les a tuees :
 
-  **ET LA COUCHE DOIT BLOQUER L'ECRAN** — nommer les menus ne suffisait pas non plus.
-  Un panneau d'equipage affiche sur le cote est bien un `.cpl-root` : la manette lachait
-  encore la barre. Un menu, c'est donc **la moitie de la page, ou le centre de l'ecran
-  lui appartient** (`bloque`). Troisieme version, troisieme resserrement : la regle utile
-  n'est pas « quels elements » mais « est-ce que ca me barre le passage ».
+  1. « tout bouton visible **hors** `.cp-hud` » → `.cp-hud` est justement la couche que
+     ce jeu laisse vide ; ses commandes a l'ecran vivent dans `k-zone`, `cpt-dock`,
+     `kit-ribbon`, `cpx`. Sur un ecran tactile elles sont toutes affichees ;
+  2. une **liste de couches nommees** (`.kit-sheet`, `.cp-title`, `.cpl-root`…) → le
+     panneau d'equipage affiche sur le cote EST un `.cpl-root` ;
+  3. « et la couche doit **barrer l'ecran** » → l'icone de messagerie en haut a gauche
+     passait encore.
+
+  A chaque fois le meme degat, et le pire possible : **le jeu ne repond plus**. La lecon
+  depasse ce jeu — **deviner l'intention dans le DOM d'une interface qu'on n'a pas
+  ecrite est un pari qu'on perd**, et ici le pari est deraisonnable : un faux positif
+  retire au joueur sa barre, un faux negatif coute un appui. Donc la manette **pilote
+  toujours le bateau**, et c'est `+` qui donne la main aux menus. Un filet quand meme :
+  apres **2 s** sans rien a viser, le mode menu se coupe seul — on ne reste pas coince
+  dans un menu qui s'est referme (2 s, et non tout de suite : une couche de chargement
+  laisse une image vide, et couper la ferait croire que `+` ne repond pas).
+
+  **UN PIEGE DE MESURE, pour le prochain banc** : ce jeu pose `pointer-events:none` tres
+  largement, et un bouton temoin injecte sans `pointer-events:auto` est **invisible a
+  `elementFromPoint`** — c'est le canvas qui repond. Le pont a l'air casse alors que
+  c'est le decor d'essai qui n'est pas cliquable.
 
   **LE + OUVRE LES REGLAGES** (demande du 27 novembre). Aucune touche ne les ouvre —
   mesure faite sur `Tab`, `Escape`, `KeyP`, `KeyM` : rien. C'est un bouton du HUD, en
   haut a droite (`cp-menu-btn`), et le pont le clique ; a defaut, le cliquable visible
   le plus a droite de la bande du haut. Start agit **au relachement** et seulement si
   `select` n'a pas suivi : `select+start` quitte, et on presse toujours l'un une image
-  avant l'autre.
+  avant l'autre. **Le meme `+` bascule le mode menu** : il ouvre les reglages ET donne
+  la main aux menus, represse il rend la barre au bateau.
+
+  Mesure, ecran tactile emule : HUD et icone de messagerie affiches, rien n'est vise
+  et le stick rend `KeyW` ; `+` → « Chat » visé et le stick ne touche plus au bateau ;
+  bas → « Carte » ; `+` → barre rendue, `KeyW` a nouveau.
 
   Et « visible » est l'autre piege.
   Ce jeu laisse ses couches EN PLACE et les fait seulement disparaitre (`cp-fade cp-out`,

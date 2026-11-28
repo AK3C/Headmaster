@@ -8416,7 +8416,7 @@ const SOP_MANETTE = '(function(){'
    * tous les deux OUI sur un ecran de titre efface : une opacite nulle reste
    * cliquable. D'ou `opq`, qui remonte les parents et multiplie les opacites. */
   + 'var MENU=[],VISE=null,SCAN=0,DIRK="",DIRT=0,REP=0,MB={};'
-  + 'var ST=0,STS=0;'
+  + 'var ST=0,STS=0,MODE=0,VIDE=0;'
   + 'try{var CSS=document.createElement("style");CSS.textContent='
   + '".pd-vise{outline:3px solid #f0c674!important;outline-offset:2px!important;'
   + 'box-shadow:0 0 0 7px rgba(240,198,116,.22)!important;}";'
@@ -8430,28 +8430,24 @@ const SOP_MANETTE = '(function(){'
   + 'if(!opq(e))return false;'
   + 'var t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);'
   + 'return !!t&&(t===e||e.contains(t)||t.contains(e));}'
-  /* ON NOMME LES MENUS, ON N'EXCLUT PAS LE HUD. Premiere version : « tout bouton
-   * visible hors `.cp-hud` ». Elle a tue la manette en jeu (27 novembre au soir) —
-   * `.cp-hud` est justement la couche que ce jeu laisse `cp-hidden`, et les commandes
-   * a l'ecran vivent ailleurs : `k-zone`, `cpt-dock`, `kit-ribbon`, `cpx` (le chat),
-   * `k-centre`. Sur un ecran tactile elles sont TOUTES affichees : le pont se croyait
-   * dans un menu en permanence, lachait la barre, et plus rien ne repondait.
-   * Une liste d'exclusion ne peut pas gagner contre une interface qu'on n'a pas
-   * ecrite ; une liste de menus RECONNUS, si — et dans le doute elle laisse la main
-   * au bateau, ce qui est le bon sens du compromis. */
-  + 'var MENUS=".kit-sheet,.kit-scrim,.cp-title,.cpl-root,.cp-pause-box,.cp-modal,'
-  + '.cpc-wheel,.sp-acts,.cp-ships,.kit-dialog,[role=dialog]";'
-  /* ET LA COUCHE DOIT VRAIMENT BLOQUER L'ECRAN : la moitie de la page, ou bien le
-   * centre de l'ecran lui appartient. Un panneau lateral, un bandeau, une pastille
-   * d'equipage ne prennent donc jamais la main au bateau — ce qui a ete paye deux
-   * fois. Dans le doute, la barre gagne. */
-  + 'function bloque(c){var r=c.getBoundingClientRect();'
-  + 'if(r.width*r.height>=innerWidth*innerHeight*0.5)return true;'
-  + 'var t=document.elementFromPoint(innerWidth/2,innerHeight/2);'
-  + 'return !!t&&c.contains(t);}'
+  /* ---- LES MENUS SE PRENNENT A LA MAIN, ON NE LES DEVINE PLUS ----------------
+   * TROIS versions d'auto-detection, trois fois la manette morte en jeu
+   * (27-28 novembre 2026) : « tout bouton hors `.cp-hud` » (le HUD tactile vit
+   * ailleurs — `k-zone`, `cpt-dock`, `cpx`), puis une liste de couches nommees (le
+   * panneau d'equipage lateral est un `.cpl-root`), puis « la couche doit barrer
+   * l'ecran » (l'icone de messagerie en haut a gauche passait encore). A chaque fois
+   * le meme degat, et le pire qui soit : le JEU ne repond plus.
+   *
+   * LA LECON EST PLUS GENERALE QUE CE JEU : deviner l'intention a partir du DOM d'une
+   * interface qu'on n'a pas ecrite est un pari qu'on perd, et le prix du faux positif
+   * est ici enorme — on retire au joueur sa barre — alors que le faux negatif ne coute
+   * qu'un appui. Donc : **la manette pilote TOUJOURS le bateau**, et c'est le joueur
+   * qui donne la main aux menus avec `+`. Plus rien a deviner.
+   *
+   * Un filet tout de meme : si plus aucun element n'est visable, le mode menu se coupe
+   * seul — on ne peut pas rester coince dans un menu qui s'est referme. */
   + 'function scan(){var l=document.querySelectorAll("button,[role=button],a[href]"),o=[];'
   + 'for(var i=0;i<l.length;i++){var e=l[i];if(e.disabled)continue;'
-  + 'var c=e.closest&&e.closest(MENUS);if(!c||!bloque(c))continue;'
   + 'if(!visible(e))continue;o.push(e);}return o;}'
   /* LE + OUVRE LES REGLAGES DU JEU (demande du 27 novembre). Aucune touche ne les
    * ouvre — mesure faite sur Tab, Echap, P et M : c'est un bouton du HUD, en haut a
@@ -8507,10 +8503,13 @@ const SOP_MANETTE = '(function(){'
   + 'var b=p.buttons||[],a=p.axes||[];'
   + 'var app=function(i){var x=b[i];return !!x&&(typeof x==="object"?'
   + '(x.pressed||x.value>0.4):x>0.4);};'
-  /* Start SEUL ouvre les reglages, et seulement au RELACHEMENT : select+start quitte,
-   * or on presse toujours l'un des deux une image avant l'autre. */
+  /* Start SEUL bascule : il ouvre les reglages du jeu ET donne la main aux menus ;
+   * represse, il rend la main au bateau. Au RELACHEMENT seulement — `select+start`
+   * quitte, et on presse toujours l'un des deux une image avant l'autre. */
   + 'if(app(9)){ST=1;if(app(8))STS=1;}else if(ST){ST=0;'
-  + 'var s9=STS;STS=0;if(!s9)reglages();}'
+  + 'var s9=STS;STS=0;if(!s9){if(MODE){MODE=0;VIDE=0;vise(null);MENU=[];'
+  + 'try{window.dispatchEvent(new KeyboardEvent("keydown",{code:"Escape",key:"Escape",'
+  + 'bubbles:true,cancelable:true}));}catch(x){}}else{MODE=1;SCAN=0;reglages();}}}'
   + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes
@@ -8518,9 +8517,14 @@ const SOP_MANETTE = '(function(){'
   + 'var hx=mort(a[0]||0),hy=mort(a[1]||0);'
   /* Le relevé des menus coute une passe de style : 5 fois par seconde suffit pour
    * la main, et c'est 12 fois moins que le rythme du pont. */
-  + 'if(Date.now()-SCAN>200){SCAN=Date.now();MENU=scan();'
-  + 'if(MENU.length){if(!VISE||MENU.indexOf(VISE)<0)vise(MENU[0]);}else vise(null);}'
-  + 'if(MENU.length){lache();menu(app,hx,hy);return;}MB={};'
+  /* Le filet ne se declenche qu'apres 2 s de vide : une couche de chargement ou une
+   * transition laisse une image sans rien de visable, et couper la tout de suite
+   * ferait croire que `+` ne repond pas. */
+  + 'if(MODE&&Date.now()-SCAN>200){SCAN=Date.now();MENU=scan();'
+  + 'if(MENU.length){VIDE=0;if(!VISE||MENU.indexOf(VISE)<0)vise(MENU[0]);}'
+  + 'else{if(!VIDE)VIDE=Date.now();'
+  + 'else if(Date.now()-VIDE>2000){MODE=0;VIDE=0;vise(null);}}}'
+  + 'if(MODE&&MENU.length){lache();menu(app,hx,hy);return;}MB={};'
   + 'var v={};'
   + 'for(var n2 in B)if(app(n2))v["k:"+B[n2]]=1;'
   + 'for(var m2 in S)if(app(m2))v["m:"+S[m2]]=1;'

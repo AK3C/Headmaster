@@ -412,18 +412,24 @@ function serveurDev() {
       /MENUS=/.test(pont) && !/cp-hud/.test(pont) ? 'liste de menus reconnus' : 'exclusion',
       pont.includes('.kit-sheet') && pont.includes('.cp-pause-box')
         && pont.includes('closest(MENUS)') && !pont.includes('cp-hud'));
-    /* ET LA COUCHE DOIT BLOQUER L ECRAN. Nommer les menus ne suffisait pas : un
-     * panneau d equipage affiche sur le cote est bien `.cpl-root`, et la manette
-     * lachait encore la barre. Un menu, c est la moitie de la page ou le centre de
-     * l ecran. Dans le doute, le bateau gagne. */
-    ok('... et une couche qui ne bloque pas l ecran n est pas un menu',
-      /function bloque/.test(pont) ? 'moitie de la page, ou le centre' : 'absent',
-      pont.includes('bloque(c)') && pont.includes('innerWidth*innerHeight*0.5')
-        && pont.includes('bloque(c))continue'));
-    ok('... start seul ouvre les reglages, select+start quitte',
+    /* LE MODE MENU NE SE DEVINE PLUS. Trois auto-detections, trois fois la manette
+     * morte en jeu : « hors `.cp-hud` » (le HUD tactile vit ailleurs), puis une liste
+     * de couches nommees (le panneau d equipage est un `.cpl-root`), puis « la couche
+     * doit barrer l ecran » (l icone de messagerie passait encore). Le faux positif
+     * coute la barre du joueur, le faux negatif coute un appui : c est donc `+` qui
+     * decide, et rien d autre. Ce controle garde la lecon — toute regle qui REDEVINE
+     * (une liste de selecteurs de menu) le ferait echouer. */
+    ok('... et le mode menu se prend a la main, il ne se devine pas',
+      /MODE=1/.test(pont) && !/MENUS/.test(pont) ? '+ bascule, aucune heuristique' : 'devine',
+      pont.includes('MODE=1') && pont.includes('MODE&&MENU.length')
+        && !pont.includes('MENUS') && !pont.includes('bloque('));
+    ok('... start seul bascule et ouvre les reglages, select+start quitte',
       /reglages/.test(pont) ? 'au relachement, si select n a pas suivi' : 'absent',
       pont.includes('cp-menu-btn') && pont.includes('reglages()')
-        && pont.includes('if(!s9)reglages()'));
+        && pont.includes('if(!s9)'));
+    ok('... et on ne reste pas coince si le menu se referme',
+      /VIDE/.test(pont) ? 'sortie seule apres 2 s sans rien a viser' : 'absent',
+      pont.includes('VIDE') && pont.includes('>2000'));
     ok('... L et R font -1 et +1 dans la liste, par la molette du jeu',
       /WheelEvent/.test(pont) ? 'un cran par appui, signe' : 'absent',
       pont.includes('WheelEvent') && pont.includes('deltaY')
