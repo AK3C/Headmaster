@@ -1091,6 +1091,15 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   avant l'autre. **Le meme `+` bascule le mode menu** : il ouvre les reglages ET donne
   la main aux menus, represse il rend la barre au bateau.
 
+  **ET SORTIR, C'EST REFERMER SON PANNEAU** (28 novembre). Premiere version : on
+  envoyait `Escape` — qui ne ferme rien dans ce jeu, mesure faite. Le panneau restait
+  donc ouvert et le jeu restait dans son etat « modal » : on retrouvait le bateau **sans
+  barre ni camera**, et comme l'ecran avait l'air normal, la cause n'etait nulle part.
+  `ferme()` reclique donc la fermeture du panneau (`kit-close`), ou a defaut le bouton
+  du HUD qui l'a ouvert — **et seulement si un panneau est encore ouvert**, un
+  interrupteur reclique a vide rouvrant ce qu'on vient de fermer. On rend aussi le focus
+  et on re-annonce le verrou feint, pour que le jeu recalcule `pointerLocked`.
+
   Mesure, ecran tactile emule : HUD et icone de messagerie affiches, rien n'est vise
   et le stick rend `KeyW` ; `+` → « Chat » visé et le stick ne touche plus au bateau ;
   bas → « Carte » ; `+` → barre rendue, `KeyW` a nouveau.

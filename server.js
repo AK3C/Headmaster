@@ -8458,7 +8458,27 @@ const SOP_MANETTE = '(function(){'
   + 'b=null;for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();'
   + 'if(r.top>innerHeight*0.18||r.width<16)continue;if(!visible(l[i]))continue;'
   + 'if(r.right>x){x=r.right;b=l[i];}}}'
-  + 'if(b)try{b.click();}catch(e){}}'
+  + 'if(b)try{b.click();}catch(e){}return b;}'
+  /* ET SURTOUT : REFERMER POUR DE VRAI. Envoyer `Escape` ne ferme rien dans ce jeu
+   * (mesure faite) — le panneau restait donc ouvert, invisible ou non, et le jeu
+   * restait dans son etat « modal » : ni barre ni camera, alors qu'on croyait etre
+   * ressorti. On reclique donc le bouton de fermeture du panneau (`kit-close`), ou a
+   * defaut le bouton du HUD qui l'a ouvert — un interrupteur se rend par ou on l'a
+   * pris. On rend aussi le focus et on re-annonce le verrou feint : le jeu recalcule
+   * alors `pointerLocked` et la camera repart. */
+  + 'function ouvert(){var l=document.querySelectorAll('
+  + '".kit-sheet,.cp-pause-box,.cp-modal,.cp-title,.cpl-root");'
+  + 'for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();'
+  + 'if(r.width>120&&r.height>120&&opq(l[i]))return true;}return false;}'
+  + 'function ferme(){var c=document.querySelector(".kit-close");'
+  + 'if(c&&visible(c)){try{c.click();}catch(e){}}'
+  /* Le repli sur le bouton du HUD n'a lieu QUE si un panneau est encore ouvert :
+   * c'est un interrupteur, le recliquer a vide rouvrirait ce qu'on vient de fermer. */
+  + 'else if(ouvert()){var b=document.querySelector(".cp-menu-btn");'
+  + 'if(b&&visible(b))try{b.click();}catch(e){}}'
+  + 'try{if(document.activeElement&&document.activeElement.blur)'
+  + 'document.activeElement.blur();}catch(e){}'
+  + 'annonce();}'
   + 'function vise(e){if(VISE&&VISE.classList)VISE.classList.remove("pd-vise");'
   + 'VISE=e||null;if(VISE){VISE.classList.add("pd-vise");'
   + 'try{VISE.focus({preventScroll:true});}catch(x){}'
@@ -8507,9 +8527,8 @@ const SOP_MANETTE = '(function(){'
    * represse, il rend la main au bateau. Au RELACHEMENT seulement — `select+start`
    * quitte, et on presse toujours l'un des deux une image avant l'autre. */
   + 'if(app(9)){ST=1;if(app(8))STS=1;}else if(ST){ST=0;'
-  + 'var s9=STS;STS=0;if(!s9){if(MODE){MODE=0;VIDE=0;vise(null);MENU=[];'
-  + 'try{window.dispatchEvent(new KeyboardEvent("keydown",{code:"Escape",key:"Escape",'
-  + 'bubbles:true,cancelable:true}));}catch(x){}}else{MODE=1;SCAN=0;reglages();}}}'
+  + 'var s9=STS;STS=0;if(!s9){if(MODE){MODE=0;VIDE=0;vise(null);MENU=[];ferme();}'
+  + 'else{MODE=1;SCAN=0;reglages();}}}'
   + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes

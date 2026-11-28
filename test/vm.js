@@ -427,6 +427,13 @@ function serveurDev() {
       /reglages/.test(pont) ? 'au relachement, si select n a pas suivi' : 'absent',
       pont.includes('cp-menu-btn') && pont.includes('reglages()')
         && pont.includes('if(!s9)'));
+    /* SORTIR DU MENU, C'EST REFERMER SON PANNEAU. `Escape` ne ferme rien dans ce jeu
+     * (mesure faite) : le panneau restait ouvert, le jeu restait « modal », et on
+     * retrouvait le bateau sans barre NI camera. On reclique donc la fermeture. */
+    ok('... sortir du menu referme vraiment le panneau du jeu',
+      /function ferme/.test(pont) ? 'kit-close, puis le bouton du HUD' : 'absent',
+      pont.includes('kit-close') && pont.includes('ferme()')
+        && pont.includes('ouvert()') && pont.includes('blur'));
     ok('... et on ne reste pas coince si le menu se referme',
       /VIDE/.test(pont) ? 'sortie seule apres 2 s sans rien a viser' : 'absent',
       pont.includes('VIDE') && pont.includes('>2000'));
