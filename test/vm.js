@@ -430,6 +430,17 @@ function serveurDev() {
     ok('... et le maintien L+R n emet aucun cran de molette',
       /!lr&&app\(w2\)/.test(pont) ? 'arme inchangee a l ouverture' : 'molette emise',
       pont.includes('if(!lr&&app(w2))'));
+    /* LE PREMIER VISIBLE, PAS LE PREMIER DU DOCUMENT. Le HUD de ce jeu s'efface et se
+     * refait : `querySelector('.cpn-map-btn')` rendait obstinement un bouton cache
+     * pendant qu'un autre, identique, etait a l'ecran — le `-` ne faisait rien, et
+     * rien ne le disait. */
+    ok('... - ouvre la carte, en visant le bouton VISIBLE',
+      /cpn-map-btn/.test(pont) ? 'Sea chart, premier visible' : 'absent',
+      pont.includes('cpn-map-btn') && pont.includes('function premier(sel)')
+        && pont.includes('if(!s8)carte()') && !pont.includes('document.querySelector(".kit-close")'));
+    ok('... et B fait courir, le clic du stick gauche est libre',
+      /1:"ShiftLeft"/.test(pont) ? 'B = ShiftLeft' : 'absent',
+      pont.includes('1:"ShiftLeft"') && !pont.includes('10:"ShiftLeft"'));
     ok('... start seul ouvre le panneau du jeu, ou le referme',
       /reglages/.test(pont) ? 'au relachement, si select n a pas suivi' : 'absent',
       pont.includes('cp-menu-btn') && pont.includes('reglages()')

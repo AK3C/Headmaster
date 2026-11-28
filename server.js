@@ -8316,9 +8316,10 @@ const SOP_PONT = '(function(){var C=[],m=!/(?:^|[?&])son=1/.test(location.search
 const SOP_MANETTE = '(function(){'
   + 'if(!navigator.getGamepads)return;'
   /* La carte, lue dans le bundle. Boutons Xbox : A B X Y, LB RB, L3 R3, croix.
-   * `KeyQ` = annuler (B), `KeyF` = interagir (X), `KeyT` = type de tir (Y),
-   * `KeyV` = vue premiere/troisieme personne (R3), `ShiftLeft` = courir (L3). */
-  + 'var B={0:"Space",1:"KeyQ",2:"KeyF",3:"KeyT",10:"ShiftLeft",'
+   * `ShiftLeft` = courir (B, demande du 28 novembre — c'etait le clic du stick
+   * gauche, qui est desormais libre), `KeyF` = interagir (X), `KeyT` = type de tir
+   * (Y), `KeyV` = vue premiere/troisieme personne (R3). */
+  + 'var B={0:"Space",1:"ShiftLeft",2:"KeyF",3:"KeyT",'
   + '11:"KeyV",12:"KeyW",13:"KeyS",14:"KeyA",15:"KeyD"};'
   /* Les gachettes sont des BOUTONS DE SOURIS : LT vise, RT tire. */
   + 'var S={6:2,7:0};'
@@ -8416,7 +8417,7 @@ const SOP_MANETTE = '(function(){'
    * tous les deux OUI sur un ecran de titre efface : une opacite nulle reste
    * cliquable. D'ou `opq`, qui remonte les parents et multiplie les opacites. */
   + 'var MENU=[],VISE=null,SCAN=0,DIRK="",DIRT=0,REP=0,MB={};'
-  + 'var ST=0,STS=0,MODE=0,VIDE=0;'
+  + 'var ST=0,STS=0,SE=0,SES=0,MODE=0,VIDE=0;'
   + 'try{var CSS=document.createElement("style");CSS.textContent='
   + '".pd-vise{outline:3px solid #f0c674!important;outline-offset:2px!important;'
   + 'box-shadow:0 0 0 7px rgba(240,198,116,.22)!important;}";'
@@ -8453,8 +8454,8 @@ const SOP_MANETTE = '(function(){'
    * ouvre — mesure faite sur Tab, Echap, P et M : c'est un bouton du HUD, en haut a
    * droite. On vise `cp-menu-btn`, et s'il n'est pas la, le clicable visible le plus
    * a droite de la bande du haut. */
-  + 'function reglages(){var b=document.querySelector(".cp-menu-btn");'
-  + 'if(!b||!visible(b)){var l=document.querySelectorAll("button,[role=button]"),x=-1;'
+  + 'function reglages(){var b=premier(".cp-menu-btn");'
+  + 'if(!b){var l=document.querySelectorAll("button,[role=button]"),x=-1;'
   + 'b=null;for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();'
   + 'if(r.top>innerHeight*0.18||r.width<16)continue;if(!visible(l[i]))continue;'
   + 'if(r.right>x){x=r.right;b=l[i];}}}'
@@ -8470,12 +8471,23 @@ const SOP_MANETTE = '(function(){'
   + '".kit-sheet,.cp-pause-box,.cp-modal,.cp-title,.cpl-root");'
   + 'for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();'
   + 'if(r.width>120&&r.height>120&&opq(l[i]))return true;}return false;}'
-  + 'function ferme(){var c=document.querySelector(".kit-close");'
-  + 'if(c&&visible(c)){try{c.click();}catch(e){}}'
+  /* LE - OUVRE LA CARTE (demande du 28 novembre). Le bouton du HUD porte
+   * `aria-label="Sea chart"` et la classe `cpn-map-btn` — releve fait sur la bande du
+   * haut, a cote du `cp-menu-btn` qui porte « Pause ». Un interrupteur : represse, il
+   * referme. */
+  /* On prend le premier VISIBLE, pas le premier du document : le HUD s'efface et se
+   * refait, et `querySelector` rendait obstinement un bouton cache pendant qu'un
+   * autre, identique, etait a l'ecran. Rien ne se passait, sans rien pour le dire. */
+  + 'function premier(sel){var l=document.querySelectorAll(sel);'
+  + 'for(var i=0;i<l.length;i++)if(visible(l[i]))return l[i];return null;}'
+  + 'function carte(){var b=premier(\'.cpn-map-btn,[aria-label="Sea chart"]\');'
+  + 'if(b)try{b.click();}catch(e){}}'
+  + 'function ferme(){var c=premier(".kit-close");'
+  + 'if(c){try{c.click();}catch(e){}}'
   /* Le repli sur le bouton du HUD n'a lieu QUE si un panneau est encore ouvert :
    * c'est un interrupteur, le recliquer a vide rouvrirait ce qu'on vient de fermer. */
-  + 'else if(ouvert()){var b=document.querySelector(".cp-menu-btn");'
-  + 'if(b&&visible(b))try{b.click();}catch(e){}}'
+  + 'else if(ouvert()){var b=premier(".cp-menu-btn");'
+  + 'if(b)try{b.click();}catch(e){}}'
   + 'try{if(document.activeElement&&document.activeElement.blur)'
   + 'document.activeElement.blur();}catch(e){}'
   + 'annonce();}'
@@ -8529,6 +8541,10 @@ const SOP_MANETTE = '(function(){'
    * l'autre. */
   + 'if(app(9)){ST=1;if(app(8))STS=1;}else if(ST){ST=0;'
   + 'var s9=STS;STS=0;if(!s9){if(ouvert())ferme();else reglages();}}'
+  /* Select SEUL ouvre la carte, meme precaution : au relachement, et seulement si
+   * start n'a pas suivi — la combinaison des deux quitte le jeu. */
+  + 'if(app(8)){SE=1;if(app(9))SES=1;}else if(SE){SE=0;'
+  + 'var s8=SES;SES=0;if(!s8)carte();}'
   + 'if(app(8)&&app(9)){if(!QUIT){QUIT=1;lache();'
   + 'try{window.parent.postMessage({pd:"quitterJeu"},"*");}catch(e){}}return;}QUIT=0;'
   /* Le voulu d abord, le diff ensuite : la croix ET le stick gauche mènent aux memes

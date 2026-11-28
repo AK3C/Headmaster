@@ -1123,9 +1123,19 @@ A lire avant de toucher a `public/arcade.html` ou au cadre `#arcade` d'`index.ht
   suivante » : ce qu'il a, c'est un **accumulateur de molette signe** (`_wheelAcc` →
   `wheelSteps` dans son relevé d'entrées), et son sélecteur radial s'appelle d'ailleurs
   `cpc-wheel`. LB et RB emettent donc **un cran de molette** chacun, −1 et +1, un par
-  appui — une molette ne se tient pas. La carte complete devient : A sauter, **B
-  annuler** (`KeyQ`), X interagir, Y type de tir, LB/RB arme −/+, LT viser, RT tirer,
-  L3 courir, R3 vue premiere/troisieme personne, croix et stick gauche la barre.
+  appui — une molette ne se tient pas. La carte complete (28 novembre) : A sauter,
+  **B courir** (`ShiftLeft`), X interagir, Y type de tir, LB/RB arme −/+ **et tenus
+  ensemble le mode menu**, LT viser, RT tirer, R3 vue premiere/troisieme personne,
+  croix et stick gauche la barre, stick droit la camera, **− la carte**
+  (`cpn-map-btn`, `aria-label="Sea chart"`), **+ les reglages**, select+start quitter.
+  Le clic du stick gauche est libre, et `KeyQ` (annuler), `KeyC` (s'accroupir), `KeyX`
+  (recentrer) ne sont plus relies.
+
+  **UN PIEGE QUI S'EST PAYE SUR LE `-`** : le HUD de ce jeu s'efface et se refait, et
+  `document.querySelector(".cpn-map-btn")` rendait obstinement un bouton **cache**
+  pendant qu'un autre, identique, etait a l'ecran. Le bouton ne faisait rien, et rien ne
+  le disait. D'ou `premier(sel)` — le premier **visible**, pas le premier du document —,
+  utilise aussi pour `kit-close` et `cp-menu-btn`.
 
   Mesure du pont lui-meme, manette factice dans un vrai Chrome (`bin/clic.js`) : A →
   `kd:Space`/`ku:Space`, stick avant → `kd:KeyW`, RT → `md:0`, stick droit → `mm:14,0`,
