@@ -761,13 +761,24 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('elle montre TOUTES les parties, numerotees, dans l ordre',
     /function parties\(/.test(pageHtml) ? 'oui' : 'non',
     /function parties\(/.test(pageHtml) && !/boiteDe/.test(pageHtml)
-      && /\(i \+ 1\) \+ '\/' \+ pts\.length/.test(pageHtml));
+      && /leRepli\(part, i, pts\.length/.test(pageHtml)
+      && /num\.textContent = \(i \+ 1\) \+ '\/' \+ n;/.test(pageHtml));
+
+  /* LA BOITE DU JEU (direction retenue le 29 novembre 2026) : une SEULE partie est
+   * ouverte, dans le cadre de la cartouche ; les autres se replient sur une ligne, et un
+   * appui sur l'une d'elles l'ouvre — le compte des appuis derive des qu'on marche ou
+   * qu'on ouvre le sac, la main doit pouvoir le rattraper. */
+  ok('une seule boite ouverte, et un appui ouvre les autres',
+    /function laBoite\(/.test(pageHtml) ? 'oui' : 'non',
+    /function laBoite\(/.test(pageHtml) && /function leRepli\(/.test(pageHtml)
+      && /d\.onclick = \(\) => \{ BOITE = i \+ 1; poseEnCours\(\); \};/.test(pageHtml)
+      && /\.boite\{border:2px solid var\(--cadre\)/.test(pageHtml));
 
   /* ET L'ITALIEN S'AFFICHE TOUT SEUL : le francais, lui, attend un clic. */
   ok('l italien s affiche tout seul, le francais attend un clic',
     /RECO = true/.test(pageHtml) ? 'oui' : 'non',
-    /RECO = true/.test(pageHtml) && /d\.classList\.toggle\('vu'\)/.test(pageHtml)
-      && /#phrase \.pt \.ptfr\{display:none/.test(pageHtml));
+    /RECO = true/.test(pageHtml) && /bloc\.classList\.toggle\('vu'\)/.test(pageHtml)
+      && /body\.sens-it \.slip\{display:none\}/.test(pageHtml));
 
   const page = await demande('/jeu/pasta/');
   ok('la cartouche est servie a son adresse',
@@ -821,11 +832,16 @@ ok('le bouton enfonce gagne sur la largeur',
     /bouton === 8 \|\| bouton === 0/.test(pageHtml) ? 'oui' : 'non',
     /if \(on && \(bouton === 8 \|\| bouton === 0\)\) \{ BOITE\+\+; poseEnCours\(\); \}/.test(pageHtml));
 
-  ok('le rang de la boite se deduit des appuis, et ne sert qu a SURLIGNER',
+  /* Depuis la boite du jeu (29 novembre 2026), le rang decide quelle partie est OUVERTE
+   * et non plus laquelle est surlignee. L'invariant tient quand meme : les autres restent
+   * a l'ecran, repliees sur une ligne, et un appui en ouvre une autre — un compte faux
+   * coute un geste, jamais un contresens. */
+  ok('le rang de la boite se deduit des appuis, et n ouvre qu une boite',
     /poseEnCours/.test(pageHtml) ? 'oui' : 'non',
     /const TOUCHES_A = \['z', 'Z'\]/.test(pageHtml)
       && /BOITE\+\+;\s*\n?\s*poseEnCours\(\)/.test(pageHtml)
-      && /function poseEnCours/.test(pageHtml) && /encours/.test(pageHtml)
+      && /function poseEnCours/.test(pageHtml)
+      && /i === k \? laBoite\(part, i, pts\.length\)/.test(pageHtml)
       /* ET RIEN D'AUTRE NE FAIT AVANCER : ni les cinq autres touches d'avant, ni un tap
        * dans la moitie du jeu — un tap sert aussi a viser ou a fermer un menu. */
       && !/\$\('#jeu'\)\.addEventListener\('pointerdown', \(\) => \{ BOITE\+\+/.test(pageHtml));
@@ -963,7 +979,7 @@ ok('le bouton enfonce gagne sur la largeur',
   ok('…et le sens inverse reste a un bouton, garde d une fois sur l autre',
     /pasta_sens/.test(pageTxt) ? 'garde' : 'oublie',
     /bSens/.test(pageTxt) && /localStorage\.setItem\('pasta_sens'/.test(pageTxt)
-      && /body\.sens-it #fr\{display:none\}/.test(pageTxt));
+      && /body\.sens-it \.slip\{display:none\}/.test(pageTxt));
 
   const ecran = await demande('/jeu/pasta/ecran.js');
   ok('ses regles d ecran aussi', ecran.code + ' ' + (ecran.tetes['content-type'] || ''),

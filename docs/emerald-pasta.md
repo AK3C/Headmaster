@@ -872,6 +872,42 @@ l'avance sur l'ecran ; **jamais un contresens**. Trois regles :
   moitie de l'ecran. Le rang se recale a chaque nouveau dialogue. Si le compte se trompe, on
   n'a rien perdu : tout est a l'ecran.
 
+### LA MOITIE GAUCHE PORTE LA BOITE DU JEU (29 novembre 2026)
+
+Quatre directions ont ete dessinees et montrees a Antoine en maquette ; il a pris **« la
+boite »**. La moitie gauche n'est plus une pile de paragraphes : elle porte **la fenetre
+de dialogue de la cartouche** — double liseré, chasse fixe, la fleche ▼ au coin. L'oeil
+ne change pas de monde en passant d'une moitie a l'autre, et la boite ouverte dit
+d'elle-meme laquelle des six est a l'ecran.
+
+Ce qui en decoule, et qu'il ne faut pas defaire sans y penser :
+
+- **une SEULE boite est ouverte.** Les autres se replient sur une ligne — les passees
+  au-dessus en gris, celles a venir en dessous en contour. **Un appui sur l'une d'elles
+  l'ouvre** : le compte des appuis derive des qu'on marche ou qu'on ouvre le sac, et la
+  main doit pouvoir le rattraper sans attendre la boite suivante. Tout le discours reste
+  donc a l'ecran, ce qui preserve l'invariant du 27 novembre (jamais un contresens) ;
+- **le francais est un FEUILLET glisse sous la boite**, jamais une ligne de plus dedans :
+  la boite du jeu ne porte que ce que le jeu affiche, sinon le dispositif ment. Les deux
+  lignes ne s'echangent plus de place — l'italien est **toujours** dans la boite, et le
+  bouton ⇄ ne decide plus que d'une chose : le feuillet est-il la tout de suite
+  (`sens-fr`, le defaut) ou attend-il l'appui (`sens-it`) ;
+- **le feuillet ouvert est retenu** (`VUS`) : `poseEnCours` reconstruit la pile a chaque
+  appui sur `z`, et sans cette memoire le francais qu'on vient d'ouvrir se refermait sous
+  les yeux ;
+- **une seule action, trois gestes** : TRADUIRE en vert pleine largeur, puis FR
+  (`sens-it` seulement), 🔊 et ⇄ en carres. Quatre boutons jumeaux ne disaient pas lequel
+  sert ;
+- **l'avancement de la traduction du corpus a quitte le pied** pour le coin haut, et ne
+  s'y affiche que **tant qu'il reste du travail** : c'est de la telemetrie de chantier,
+  pas un outil d'apprentissage. Le pied porte a la place les **derniers mots appris**
+  (`/api/pasta/biblio`, un appui rouvre la fiche) et une jauge de 2 px qui dit ou l'on en
+  est dans le discours ;
+- **`#fr` et `#pied` ont disparu** — `#fr` etait du code mort depuis que les parties
+  portent les deux langues (vide a chaque rendu, six regles CSS pour rien).
+
+Ce qui reste vrai de la version d'avant :
+
 ### Ce que la moitie gauche affiche, et quand
 
 « La partie de gauche ne doit afficher que la phrase en cours dans la partie sur l'ecran a
@@ -1002,7 +1038,7 @@ ou tard.
    `/api/pasta/biblio`) ; les flashcards et la repetition espacee restent a faire ;
 7. **les boutons tactiles** et leur regle d'apparition.
 
-Un banc par morceau (`test/pasta.js`, **17 controles**), dans l'esprit de
+Un banc par morceau (`test/pasta.js`, **95 controles**), dans l'esprit de
 [`bancs.md`](bancs.md) : le decodage de la charmap et l'appariement d'une phrase se
 verifient sans navigateur, et c'est la que les erreurs couteront le plus cher. Il monte
 une instance d'essai avec son `HOME` deplace **et un `PASTA_DIR` bidon** — il ne lit pas

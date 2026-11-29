@@ -22,6 +22,7 @@
     --fond:#06090e; --encre:#e8eef7; --encre2:#8fa3bd; --trait:#17202c;
     --it:#7ee2a8;          /* l'italien : c'est lui qu'on lit d'abord */
     --fr:#ffb961;          /* le francais : la verification, jamais au premier plan */
+    --cadre:#4d6b8f;       /* le liseré de la boite de dialogue du jeu */
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:#000;color:var(--encre);
@@ -50,50 +51,71 @@
   #jeu .ejs_menu_bar,#jeu .ejs_context_menu,#jeu .ejs_volume_parent,
   #jeu .ejs_settings_parent{display:none!important}
 
-  header{display:flex;align-items:center;gap:8px;padding:8px 10px;
-    border-bottom:1px solid var(--trait);background:#080c12}
-  header b{font-size:11px;letter-spacing:.14em;color:var(--encre2);font-weight:600}
-  header .pouce{margin-left:auto}
+  /* ====================================================== LA BOITE DU JEU ===
+   * Direction retenue avec Antoine le 29 novembre 2026. La moitie gauche ne montre plus
+   * une pile de paragraphes : elle porte LA FENETRE DE DIALOGUE DE LA CARTOUCHE — double
+   * liseré, chasse fixe, la fleche ▼ au coin. L'oeil ne change pas de monde en passant
+   * d'une moitie a l'autre, et la boite ouverte dit d'elle-meme laquelle des six est a
+   * l'ecran.
+   *
+   * Une SEULE boite est ouverte ; les autres se replient sur une ligne — les passees
+   * au-dessus, celles a venir en dessous, en contour. Un appui sur l'une d'elles
+   * l'ouvre : le compte des appuis peut se tromper, la main le rattrape.
+   * ======================================================================= */
+  #tab{display:flex;align-items:center;gap:9px;padding:10px 13px}
+  #tab b{font-size:10px;letter-spacing:.18em;color:var(--encre2);font-weight:600}
+  #etatCorpus{margin-left:auto;font-size:11px;color:var(--encre2);text-align:right}
   button{font:inherit;color:var(--encre);background:#121a24;border:1px solid var(--trait);
     border-radius:8px;padding:7px 11px;cursor:pointer;-webkit-tap-highlight-color:transparent}
   button:active{background:#1b2634}
   button.gros{padding:12px 16px;font-weight:600}
+  #bJeu{padding:5px 9px;font-size:12px}
 
-  #corps{flex:1;overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}
-  /* LES DEUX LIGNES NE SONT PLUS « L'ITALIEN » ET « LE FRANÇAIS » : ce sont LE HAUT et LE
-   * BAS, et c'est le sens de lecture qui decide de ce qu'elles portent. La couleur suit
-   * la LANGUE et non la place — sans quoi on ne sait plus laquelle on lit. */
-  #phrase{font-size:clamp(17px,2.4vw,24px);line-height:1.45;white-space:pre-wrap}
+  #corps{flex:1;overflow:auto;padding:2px 12px 10px;display:flex;flex-direction:column;gap:9px}
+  #phrase{display:flex;flex-direction:column;gap:7px}
   #phrase:empty::before{content:"Appuie sur TRADUIRE pendant une boîte de dialogue.";
-    color:var(--encre2);font-size:15px}
-  #fr{font-size:clamp(15px,2vw,20px);line-height:1.45;white-space:pre-wrap}
-  .lng-it{color:var(--it)}
-  .lng-fr{color:var(--fr)}
-  /* UNE PARTIE DU DISCOURS. Le numero en tete, l'italien dessous, le francais cache
-   * jusqu'au clic. Celle ou l'on en est porte un liseré : surlignee, pas isolee — si le
-   * compte des appuis se trompe, on n'a rien perdu. */
-  #phrase .pt{padding:7px 10px;border-left:2px solid transparent;border-radius:0 8px 8px 0;
-    margin-bottom:6px;cursor:pointer}
-  #phrase .pt.encours{border-left-color:var(--it);background:#7ee2a814}
-  #phrase .pt .n{font-size:10.5px;letter-spacing:.1em;color:var(--encre2);display:block;
-    margin-bottom:2px}
-  #phrase .pt .ptfr{display:none;margin-top:5px;font-size:.92em}
-  #phrase .pt.vu .ptfr,body.vu #phrase .pt .ptfr{display:block}
-  /* ITALIEN D'ABORD : le bas reste cache jusqu'au bouton — on essaie de comprendre, PUIS
-   * on verifie. FRANÇAIS D'ABORD (le defaut depuis le 26 novembre 2026) : les deux lignes
-   * sont la tout de suite, il n'y a rien a reveler. */
-  body.sens-it #fr{display:none}
-  body.sens-it.vu #fr{display:block}
-  body.sens-fr #bFr{display:none}
+    color:var(--encre2);font-size:14px;padding:6px 2px}
+
+  /* LA BOITE OUVERTE. Le cadre du jeu tient en trois traits — clair, sombre, clair —,
+   * d'ou les deux ombres internes ; la chasse fixe fait le reste. */
+  .boite{border:2px solid var(--cadre);border-radius:12px;background:#0d1724;
+    box-shadow:inset 0 0 0 2px #0d1724,inset 0 0 0 3px #25405e;
+    padding:12px 14px 19px;position:relative;cursor:pointer}
+  .boite .it{font:clamp(13px,1.55vw,17px)/1.6 ui-monospace,"SF Mono",Menlo,monospace;
+    white-space:pre-wrap}
+  .boite .fl{position:absolute;right:10px;bottom:5px;color:var(--cadre);font-size:11px;
+    font-style:normal}
+  .boite .fl .n{color:#2f4863;margin-right:5px;letter-spacing:.06em}
+  /* LE FRANÇAIS EST UN FEUILLET GLISSE SOUS LA BOITE, et non une ligne de plus dedans :
+   * la boite du jeu ne porte que ce que le jeu affiche, sinon le dispositif ment. */
+  .slip{margin:-5px 9px 0;background:#1a1409;border:1px solid #3a2c12;border-top:0;
+    border-radius:0 0 11px 11px;padding:8px 12px 9px;font-size:14px;color:var(--fr);
+    white-space:pre-wrap}
+  /* ITALIEN D'ABORD : le feuillet attend l'appui — on essaie de comprendre, PUIS on
+   * verifie. FRANÇAIS D'ABORD (le defaut) : il est la tout de suite. */
+  body.sens-it .slip{display:none}
+  body.sens-it .bloc.vu .slip,body.sens-it.vu .slip{display:block}
+
+  /* CE QUI EST DEJA LU, ET CE QUI VIENT : une ligne chacun, et un appui l'ouvre. */
+  .repli{display:flex;gap:9px;align-items:baseline;cursor:pointer;
+    font:13px/1.5 ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;overflow:hidden}
+  .repli .n{font:10px/1.5 -apple-system,sans-serif;letter-spacing:.08em;color:#3f556f;flex:none}
+  .repli .t{overflow:hidden;text-overflow:ellipsis}
+  .repli.passe{padding:3px 8px;color:#5d6f88}
+  .repli.aven{padding:7px 11px;border:2px solid #16263a;border-radius:10px;color:#3d566f}
+  .repli:active .t{color:var(--encre)}
+
   /* UN MOT CLIQUABLE RESTE DU TEXTE : meme police, meme couleur, meme interligne — un
    * bouton dessine au milieu d'une phrase la rendrait illisible. Seul le soulignement
    * pointille dit qu'il s'ouvre. */
-  #fr button.m,#phrase button.m{all:unset;cursor:pointer;color:inherit;font:inherit;
-    border-bottom:1px dotted #ffffff40;padding:0 .5px}
-  #fr button.m:active,#phrase button.m:active{background:#ffffff1a;border-radius:3px}
+  .lng-it{color:var(--it)}
+  .lng-fr{color:var(--fr)}
+  #phrase button.m{all:unset;cursor:pointer;color:inherit;font:inherit;
+    border-bottom:1px dotted #ffffff55;padding:0 .5px}
+  #phrase button.m:active{background:#ffffff1a;border-radius:3px}
 
-  /* LA FICHE D'UN MOT se pose SOUS les deux lignes et non par-dessus : la phrase doit
-   * rester lisible pendant qu'on lit la fiche, c'est elle qui donne le sens. */
+  /* LA FICHE D'UN MOT se pose SOUS la pile et non par-dessus : la phrase doit rester
+   * lisible pendant qu'on lit la fiche, c'est elle qui donne le sens. */
   #fiche{display:none;background:#0b1118;border:1px solid var(--trait);border-radius:12px;
     padding:11px 13px}
   body.fiche #fiche{display:block}
@@ -103,17 +125,27 @@
   #fiche .fc b{color:var(--encre);font-weight:600;text-transform:none}
   #fiche .fr2{display:flex;gap:8px;margin-top:11px}
 
-  #gestes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  #source{font-size:11.5px;color:var(--encre2);margin-left:auto;text-align:right}
-  /* LE BOUTON RESTE A L'ECRAN APRES AVOIR SERVI. Il se contente de palir : disparu, il
-   * laissait un panneau sans rien dedans — et quand la traduction manque, c'est un
-   * bouton qui s'efface sur du vide. On l'a vu se lire comme un plantage. */
+  /* LE PIED : d'ou vient la phrase, les derniers mots appris, ou l'on en est dans le
+   * discours, et la rangee du pouce. L'avancement de la traduction du corpus a quitte
+   * cette barre pour le coin haut — c'est de la telemetrie de chantier, pas un outil
+   * d'apprentissage. */
+  #source{font-size:11px;color:var(--encre2);padding:2px 3px}
+  #recents{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:0 13px}
+  #recents:not(:empty){padding:8px 13px}
+  #recents b{font-size:9.5px;letter-spacing:.16em;color:#3d566f;font-weight:600}
+  #recents button{border:1px solid #1d2a3a;border-radius:20px;padding:3px 10px;
+    background:none;color:var(--encre2);font-size:12px}
+  #jauge{height:2px;background:#131c28}
+  #jauge i{display:block;height:2px;width:0;background:#2fae6a;transition:width .18s}
+  /* UNE SEULE ACTION, TROIS GESTES. Quatre boutons jumeaux ne disaient pas lequel sert. */
+  #gestes{display:flex;gap:8px;padding:10px 12px 12px}
+  #gestes .p{flex:1;background:#17402c;border-color:#2fae6a;color:#d6ffe8;padding:14px;
+    font-weight:600;letter-spacing:.06em;border-radius:12px}
+  #gestes .i{width:50px;height:48px;padding:0;border-radius:12px;font-size:16px;
+    color:var(--encre2)}
+  #gestes button:disabled{opacity:.45}
   body.vu #bFr{opacity:.35;pointer-events:none}
-
-  #pied{padding:9px 12px;border-top:1px solid var(--trait);background:#080c12;
-    font-size:12px;color:var(--encre2);display:flex;gap:10px;flex-wrap:wrap}
-  #pied .pt{display:inline-flex;gap:5px;align-items:baseline}
-  #pied .pt i{font-style:normal;color:var(--encre)}
+  body.sens-fr #bFr{display:none}
 
   /* Le bouton qui donne tout l'espace a l'apprentissage n'existe QUE dans l'etat etroit :
    * large, les deux moities sont deja la ; en plein ecran, c'est l'autre bouton qui rend
@@ -172,23 +204,24 @@
 <body class="deux">
 
 <section id="app">
-  <header>
-    <b>APPRENTISSAGE</b>
-    <button class="pouce" id="bJeu" title="rendre l’écran au jeu">↩ le jeu</button>
-  </header>
+  <div id="tab">
+    <b>EMERALD PASTA</b>
+    <span id="etatCorpus"></span>
+    <button id="bJeu" title="rendre l’écran au jeu">↩ le jeu</button>
+  </div>
   <div id="corps">
     <div id="phrase"></div>
-    <div id="gestes">
-      <button id="bTrad" class="gros">TRADUIRE</button>
-      <button id="bFr" class="gros">FRANÇAIS</button>
-      <button id="bVoix" title="relire la phrase en italien">🔊</button>
-      <button id="bSens" title="quelle langue se lit en premier">⇄</button>
-      <span id="source"></span>
-    </div>
-    <div id="fr"></div>
+    <div id="source"></div>
     <div id="fiche"></div>
   </div>
-  <div id="pied"></div>
+  <div id="recents"></div>
+  <div id="jauge"><i></i></div>
+  <div id="gestes">
+    <button id="bTrad" class="p">TRADUIRE</button>
+    <button id="bFr" class="i" title="montrer le français">FR</button>
+    <button id="bVoix" class="i" title="relire la phrase en italien">🔊</button>
+    <button id="bSens" class="i" title="quelle langue se lit en premier">⇄</button>
+  </div>
 </section>
 
 <section id="choix">
@@ -283,7 +316,11 @@ function poseSens(quoi) {
   try { localStorage.setItem('pasta_sens', SENS); } catch {}
   document.body.classList.toggle('sens-fr', SENS === 'fr');
   document.body.classList.toggle('sens-it', SENS === 'it');
-  $('#bSens').textContent = SENS === 'fr' ? '⇄ italien d’abord' : '⇄ français d’abord';
+  /* Le bouton tient dans un carre de 50 px : son etat se dit dans l'infobulle, pas dans
+   * son libelle — « ⇄ français d'abord » n'y entrait pas. */
+  $('#bSens').title = SENS === 'fr'
+    ? 'le français s’affiche tout de suite — passer à l’italien d’abord'
+    : 'le français attend l’appui — passer au français d’abord';
   if (PHRASE) montre(PHRASE);
 }
 
@@ -308,7 +345,7 @@ function videEcran(raison) {
   PHRASE = null;
   document.body.classList.remove('vu');
   $('#phrase').textContent = '';
-  $('#fr').textContent = '';
+  majJauge(0, 0);
   $('#source').textContent = raison || '';
   fermeFiche();
 }
@@ -337,54 +374,72 @@ function parties(p) {
 function montre(p) {
   const neuf = !PHRASE || PHRASE.it !== (p && p.it);
   PHRASE = p;
-  if (neuf) { BOITE_POUR = p && p.it; BOITE = 1; document.body.classList.remove('vu'); }
+  if (neuf) {
+    BOITE_POUR = p && p.it; BOITE = 1; VUS = new Set();
+    document.body.classList.remove('vu');
+  }
   const pts = parties(p);
-  const el = $('#phrase');
-  el.textContent = '';
-  el.className = '';
-  if (!pts.length) { $('#fr').textContent = ''; return; }
-
-  pts.forEach((part, i) => {
-    const d = document.createElement('div');
-    d.className = 'pt' + (i === Math.min(Math.max(BOITE, 1), pts.length) - 1 ? ' encours' : '');
-    const n = document.createElement('span');
-    n.className = 'n';
-    n.textContent = (i + 1) + '/' + pts.length;
-    /* QUELLE LANGUE EN TETE : le bouton ⇄ decide, et son choix est garde d'une ouverture
-     * a l'autre. En francais d'abord (essai demande par Antoine le 27 novembre 2026), on
-     * lit la traduction et l'italien attend le clic ; en italien d'abord, c'est l'inverse
-     * — on essaie de comprendre, PUIS on verifie.
-     *
-     * Les MOTS restent tapables sur la ligne italienne, ou qu'elle soit : le dictionnaire
-     * va de l'italien vers le francais, et c'est l'italien qu'on apprend. */
-    const ligneIt = document.createElement('div');
-    ligneIt.className = 'lng-it';
-    poseLigne(ligneIt, part.it, 'it');
-    const ligneFr = document.createElement('div');
-    ligneFr.className = 'lng-fr';
-    ligneFr.textContent = part.fr || 'pas encore traduite';
-    const it = SENS === 'fr' ? ligneFr : ligneIt;
-    const fr = SENS === 'fr' ? ligneIt : ligneFr;
-    fr.classList.add('ptfr');
-    /* LE FRANÇAIS NE VIENT QU'AU CLIC. Un clic sur la partie — pas sur un mot, qui ouvre
-     * sa fiche — devoile sa traduction, et elle seule. */
-    d.onclick = (e) => {
-      if (e.target && e.target.classList && e.target.classList.contains('m')) return;
-      d.classList.toggle('vu');
-    };
-    d.append(n, it, fr);
-    el.appendChild(d);
-  });
-
-  $('#fr').textContent = '';
-  $('#source').textContent = p
-    ? (p.court ? 'menu, objet ou lieu' : 'dialogue')
-      + ' · ' + pts.length + ' partie' + (pts.length > 1 ? 's' : '') + ' · ' + p.adr
-    : '';
-  /* Un dialogue neuf : on repart de zero pour la voix, puis `poseEnCours` lit la ligne
-   * en cours — un seul chemin pour lire, celui du surlignage. */
+  if (!pts.length) { $('#phrase').textContent = ''; majJauge(0, 0); $('#source').textContent = ''; return; }
+  $('#source').textContent = (p.court ? 'menu, objet ou lieu' : 'dialogue')
+    + ' · ' + pts.length + ' partie' + (pts.length > 1 ? 's' : '') + ' · ' + p.adr;
+  /* Un dialogue neuf : on repart de zero pour la voix, puis `poseEnCours` dessine la
+   * pile et lit la boite ouverte — un seul chemin pour lire, celui de la boite. */
   if (neuf) LUE = '';
   poseEnCours();
+}
+
+/* LA BOITE OUVERTE : celle du jeu, avec son cadre et sa fleche, et son feuillet francais
+ * dessous. Les mots italiens y restent tapables — c'est l'italien qu'on apprend. */
+function laBoite(part, i, n) {
+  const bloc = document.createElement('div');
+  bloc.className = 'bloc' + (VUS.has(i) ? ' vu' : '');
+  const b = document.createElement('div');
+  b.className = 'boite';
+  const it = document.createElement('div');
+  poseLigne(it, part.it, 'it');
+  it.className = 'it lng-it';          // `poseLigne` ecrase la classe : on la repose
+  const fl = document.createElement('i');
+  fl.className = 'fl';
+  const num = document.createElement('span');
+  num.className = 'n';
+  num.textContent = (i + 1) + '/' + n;
+  fl.append(num, document.createTextNode('▼'));
+  b.append(it, fl);
+  /* UN APPUI SUR LA BOITE DEVOILE SON FEUILLET — sauf sur un mot, qui ouvre sa fiche. */
+  b.onclick = (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('m')) return;
+    bloc.classList.toggle('vu');
+    if (bloc.classList.contains('vu')) VUS.add(i); else VUS.delete(i);
+  };
+  const s2 = document.createElement('div');
+  s2.className = 'slip';
+  s2.textContent = part.fr || 'pas encore traduite';
+  bloc.append(b, s2);
+  return bloc;
+}
+
+/* LES AUTRES BOITES, repliees sur une ligne : les passees au-dessus, celles a venir en
+ * contour dessous. UN APPUI OUVRE — le compte des appuis peut deriver (on marche, on
+ * ouvre le sac), et la main doit pouvoir le rattraper sans attendre la boite suivante. */
+function leRepli(part, i, n, passe) {
+  const d = document.createElement('div');
+  d.className = 'repli ' + (passe ? 'passe' : 'aven');
+  const num = document.createElement('span');
+  num.className = 'n';
+  num.textContent = (i + 1) + '/' + n;
+  const t = document.createElement('span');
+  t.className = 't';
+  t.textContent = String(part.it || '').replace(/\s+/g, ' ');
+  d.append(num, t);
+  d.onclick = () => { BOITE = i + 1; poseEnCours(); };
+  return d;
+}
+
+/* OU L'ON EN EST DANS LE DISCOURS, en 2 px. Un liseré se lit ou ne se lit pas : la part
+ * faite est en vert franc, pas en nuance du fond. */
+function majJauge(k, n) {
+  const b = document.querySelector('#jauge i');
+  if (b) b.style.width = (n ? Math.round((100 * k) / n) : 0) + '%';
 }
 
 /* =========================================================================
@@ -425,6 +480,7 @@ addEventListener('keydown', (e) => {
 /* On ne redessine que le surlignage quand le compte d'appuis avance : refaire tout le
  * discours a chaque pression ferait clignoter ce qu'on est en train de lire. */
 let LUE = '';             // la ligne qu'on vient de lire a voix haute
+let VUS = new Set();      // les parties dont on a deja ouvert le feuillet francais
 
 /* LE CLAVIER APPARTIENT AU JEU, TOUJOURS.
  *
@@ -451,19 +507,25 @@ function rendsLeClavierAuJeu() {
 $('#app').addEventListener('click', () => setTimeout(rendsLeClavierAuJeu, 0));
 
 function poseEnCours() {
-  const pts = [...document.querySelectorAll('#phrase .pt')];
+  if (!PHRASE) return;
+  const pts = parties(PHRASE);
+  const el = $('#phrase');
+  el.textContent = '';
   if (!pts.length) return;
   const k = Math.min(Math.max(BOITE, 1), pts.length) - 1;
-  pts.forEach((d, i) => d.classList.toggle('encours', i === k));
-  pts[k].scrollIntoView({ block: 'nearest' });
-  /* LA VOIX SUIT LE SURLIGNAGE (demande d'Antoine, 27 novembre 2026). Des que la ligne
-   * en cours change, on la lit — c'est tout l'interet du dispositif : l'oreille apprend
-   * la ou l'oeil se contente de reconnaitre. On garde ce qu'on vient de lire pour ne pas
-   * relire la meme ligne a chaque pression (le compte des appuis bouge aussi quand on
-   * marche ou qu'on ouvre un menu). */
-  /* LA VOIX LIT TOUJOURS L'ITALIEN, meme quand c'est le francais qui est en tete : c'est
-   * l'oreille qu'on entraine, et elle ne s'entraine pas sur une traduction. */
-  const it = pts[k].querySelector('.lng-it');
+  pts.forEach((part, i) => el.appendChild(
+    i === k ? laBoite(part, i, pts.length) : leRepli(part, i, pts.length, i < k)));
+  majJauge(k + 1, pts.length);
+  const bloc = el.querySelector('.bloc');
+  if (bloc && bloc.scrollIntoView) bloc.scrollIntoView({ block: 'nearest' });
+  /* LA VOIX SUIT LA BOITE OUVERTE (demande d'Antoine, 27 novembre 2026) : des qu'elle
+   * change, on la lit — c'est tout l'interet du dispositif, l'oreille apprend la ou
+   * l'oeil se contente de reconnaitre. On garde ce qu'on vient de lire pour ne pas
+   * relire deux fois la meme (le compte des appuis bouge aussi quand on marche).
+   *
+   * LA VOIX LIT TOUJOURS L'ITALIEN, feuillet francais devoile ou non : c'est l'oreille
+   * qu'on entraine, et elle ne s'entraine pas sur une traduction. */
+  const it = el.querySelector('.boite .it');
   const texte = it ? it.textContent : '';
   if (texte && texte !== LUE) { LUE = texte; parle(texte); }
 }
@@ -1033,7 +1095,7 @@ async function apprends(mot, bouton) {
       }),
     });
     bouton.textContent = r.ok ? 'dans la bibliothèque' : 'refusé';
-    if (r.ok) poseCorpus();
+    if (r.ok) { poseCorpus(); poseRecents(); }
   } catch { bouton.textContent = 'serveur injoignable'; }
 }
 
@@ -1095,23 +1157,43 @@ $('#bSens').onclick = () => poseSens(SENS === 'fr' ? 'it' : 'fr');
 async function poseCorpus() {
   let e;
   try { e = await (await fetch('/api/pasta/etat')).json(); } catch { return; }
-  const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '—');
-  $('#pied').innerHTML = '';
-  const pt = (nom, val) => {
-    const s = document.createElement('span');
-    s.className = 'pt';
-    s.textContent = nom + ' ';
-    const i = document.createElement('i');
-    i.textContent = val;
-    s.appendChild(i);
-    $('#pied').appendChild(s);
-  };
-  pt('phrases', e.phrasesFr + '/' + e.phrases + ' traduites');
-  pt('menus, objets, lieux', pct(e.courtesFr, e.courtes));
-  pt('mots', pct(e.motsFr, e.mots));
-  if (e.biblio) pt('bibliothèque', e.biblio + ' mots');
-  if (!e.rom) pt('ROM', 'absente');
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + ' %' : '—');
+  /* CE QU'ON MONTRE EN PERMANENCE, C'EST LA BIBLIOTHEQUE — pas l'avancement du corpus :
+   * la traduction est un chantier, il n'a rien a faire dans la barre d'un ecran
+   * d'apprentissage. Ce qui en reste tient en un mot, et seulement tant que ce n'est
+   * pas fini : « pas encore traduit » doit pouvoir s'expliquer d'un coup d'oeil. */
+  const bouts = [];
+  const nb = e.biblio || 0;
+  bouts.push(nb + ' mot' + (nb > 1 ? 's' : '') + ' appris');
+  const reste = (a, b) => b && Math.round((100 * a) / b) < 100;
+  if (reste(e.motsFr, e.mots)) bouts.push('mots ' + pct(e.motsFr, e.mots));
+  if (reste(e.phrasesFr, e.phrases)) bouts.push('phrases ' + pct(e.phrasesFr, e.phrases));
+  if (!e.rom) bouts.push('ROM absente');
+  $('#etatCorpus').textContent = bouts.join(' · ');
   return e;
+}
+
+/* LES DERNIERS MOTS APPRIS, juste au-dessus du pouce : la bibliotheque se remplit sous
+ * les yeux, et un appui rouvre la fiche. Ce n'est PAS le paquet du jour — la repetition
+ * espacee n'existe pas encore (etape 6) et ecrire « a revoir ce soir » serait un
+ * mensonge d'interface. */
+async function poseRecents() {
+  let mots = [];
+  try { mots = ((await (await fetch('/api/pasta/biblio')).json()).mots) || []; }
+  catch { return; }
+  const el = $('#recents');
+  el.textContent = '';
+  if (!mots.length) return;
+  mots.sort((a, b) => String(b.vu || '').localeCompare(String(a.vu || '')));
+  const t = document.createElement('b');
+  t.textContent = 'DERNIERS MOTS';
+  el.appendChild(t);
+  for (const m of mots.slice(0, 6)) {
+    const b = document.createElement('button');
+    b.textContent = m.mot;
+    b.onclick = () => ouvreMot(m.mot);
+    el.appendChild(b);
+  }
 }
 
 /* Le coeur, tel qu'EmulatorJS l'expose. `Module.HEAPU8` est la memoire entiere du wasm :
@@ -1523,6 +1605,7 @@ async function lance() {
   poseSens(SENS);
   rangVitesses();
   rangEtats();
+  poseRecents();
   const e = await poseCorpus();
   if (e && !e.rom) {
     dis('la ROM italienne n’est pas dans emerald-pasta/rom/');
