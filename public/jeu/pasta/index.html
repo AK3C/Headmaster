@@ -73,7 +73,7 @@
 
   #corps{flex:1;overflow:auto;padding:2px 12px 10px;display:flex;flex-direction:column;gap:9px}
   #phrase{display:flex;flex-direction:column;gap:7px}
-  #phrase:empty::before{content:"Appuie sur TRADUIRE pendant une boîte de dialogue.";
+  #phrase:empty::before{content:"La phrase s’affiche toute seule dès qu’une boîte de dialogue s’ouvre.";
     color:var(--encre2);font-size:14px;padding:6px 2px}
 
   /* LA BOITE OUVERTE. Le cadre du jeu tient en trois traits — clair, sombre, clair —,
@@ -137,12 +137,22 @@
     background:none;color:var(--encre2);font-size:12px}
   #jauge{height:2px;background:#131c28}
   #jauge i{display:block;height:2px;width:0;background:#2fae6a;transition:width .18s}
-  /* UNE SEULE ACTION, TROIS GESTES. Quatre boutons jumeaux ne disaient pas lequel sert. */
+  /* LE BAS DE L'ECRAN NE PORTE PLUS QUE LA VOIX (29 novembre 2026). TRADUIRE et ⇄ sont
+   * partis dans le panneau ⚙ : le premier n'est qu'un secours depuis que la veille
+   * reconnait la boite toute seule, le second se regle une fois pour toutes. Un bouton
+   * qu'on touche trois fois par mois n'a rien a faire sous le pouce.
+   *
+   * ET LE HAUT-PARLEUR N'EST PLUS UN GESTE, C'EST UN INTERRUPTEUR : il allume ou coupe
+   * la lecture automatique. « Relire » n'avait pas de sens — la phrase se lit toute
+   * seule a chaque boite ; ce qu'on veut pouvoir faire, c'est la FAIRE TAIRE. */
   #gestes{display:flex;gap:8px;padding:10px 12px 12px}
-  #gestes .p{flex:1;background:#17402c;border-color:#2fae6a;color:#d6ffe8;padding:14px;
-    font-weight:600;letter-spacing:.06em;border-radius:12px}
   #gestes .i{width:50px;height:48px;padding:0;border-radius:12px;font-size:16px;
     color:var(--encre2)}
+  #bVoix{flex:1;height:48px;border-radius:12px;font-size:14px;width:auto}
+  /* ALLUME, IL RESTE DISCRET : c'est un ETAT, pas une action. Un bloc vert pleine
+   * largeur en pied d'ecran se lit « appuie ici », et il n'y a plus rien a appuyer. */
+  #bVoix.on{background:#0e1a15;border-color:#235c40;color:var(--it)}
+  #bVoix.off{color:var(--encre2)}
   #gestes button:disabled{opacity:.45}
   body.vu #bFr{opacity:.35;pointer-events:none}
   body.sens-fr #bFr{display:none}
@@ -217,10 +227,8 @@
   <div id="recents"></div>
   <div id="jauge"><i></i></div>
   <div id="gestes">
-    <button id="bTrad" class="p">TRADUIRE</button>
+    <button id="bVoix"></button>
     <button id="bFr" class="i" title="montrer le français">FR</button>
-    <button id="bVoix" class="i" title="relire la phrase en italien">🔊</button>
-    <button id="bSens" class="i" title="quelle langue se lit en premier">⇄</button>
   </div>
 </section>
 
@@ -236,6 +244,13 @@
     <div class="rang" id="rVit"></div>
     <h4>états</h4>
     <div id="rEtats"></div>
+    <!-- APPRENTISSAGE : ce qui ne se touche pas en jouant. La reconnaissance a la main
+         est un SECOURS (la veille affiche la boite toute seule), et le sens de lecture
+         se regle une fois pour toutes — ni l'un ni l'autre ne meritait une place sous le
+         pouce. -->
+    <h4>apprentissage</h4>
+    <div class="rang"><button id="bTrad">relire la mémoire</button></div>
+    <div class="rang"><button id="bSens"></button></div>
   </div>
   <button id="bApp" class="gros">Apprentissage plein écran</button>
   <div id="mot"></div>
@@ -316,8 +331,10 @@ function poseSens(quoi) {
   try { localStorage.setItem('pasta_sens', SENS); } catch {}
   document.body.classList.toggle('sens-fr', SENS === 'fr');
   document.body.classList.toggle('sens-it', SENS === 'it');
-  /* Le bouton tient dans un carre de 50 px : son etat se dit dans l'infobulle, pas dans
-   * son libelle — « ⇄ français d'abord » n'y entrait pas. */
+  /* Le bouton a quitte la barre du pouce pour le panneau ⚙ : il y a la place d'ecrire
+   * l'etat en toutes lettres, et c'est le seul endroit ou un reglage se lit sans avoir a
+   * le toucher pour savoir ou il en est. */
+  $('#bSens').textContent = SENS === 'fr' ? '⇄ français d’abord' : '⇄ italien d’abord';
   $('#bSens').title = SENS === 'fr'
     ? 'le français s’affiche tout de suite — passer à l’italien d’abord'
     : 'le français attend l’appui — passer au français d’abord';
@@ -527,7 +544,9 @@ function poseEnCours() {
    * qu'on entraine, et elle ne s'entraine pas sur une traduction. */
   const it = el.querySelector('.boite .it');
   const texte = it ? it.textContent : '';
-  if (texte && texte !== LUE) { LUE = texte; parle(texte); }
+  /* Lecture coupee : on ne note pas non plus ce qu'on aurait lu — rallumer doit dire la
+   * boite qu'on a sous les yeux, pas attendre la suivante. */
+  if (AUTO && texte && texte !== LUE) { LUE = texte; parle(texte); }
 }
 
 /* Le heap du coeur. `Module.HEAPU8` est la memoire entiere du wasm : c'est par la
@@ -1107,6 +1126,31 @@ async function apprends(mot, bouton) {
 let VOIX_OK = false;
 let VOIX = null;
 
+/* LA LECTURE AUTOMATIQUE S'ETEINT (demande d'Antoine, 29 novembre 2026). « Chaque phrase
+ * est lue des qu'elle s'affiche, toutes les fois » reste la regle — c'est de la
+ * repetition qu'on apprend —, mais on ne joue pas toujours au calme : il faut pouvoir la
+ * faire taire sans quitter la partie. Le haut-parleur du bas n'est donc plus un geste
+ * (« relire ») mais un INTERRUPTEUR, et son etat tient d'une ouverture a l'autre. */
+let AUTO = true;
+try { AUTO = localStorage.getItem('pasta_auto') !== 'non'; } catch {}
+
+function boiteOuverte() {
+  const it = document.querySelector('#phrase .boite .it');
+  return it ? it.textContent : '';
+}
+
+function poseAuto(on) {
+  AUTO = !!on;
+  try { localStorage.setItem('pasta_auto', AUTO ? 'oui' : 'non'); } catch {}
+  const b = $('#bVoix');
+  b.classList.toggle('on', AUTO);
+  b.classList.toggle('off', !AUTO);
+  b.textContent = AUTO ? '🔊 lecture auto' : '🔇 lecture coupée';
+  b.title = AUTO
+    ? 'couper la lecture à voix haute des phrases'
+    : 'lire chaque phrase en italien dès qu’elle s’affiche';
+}
+
 function choisisVoix() {
   try {
     const v = speechSynthesis.getVoices() || [];
@@ -1143,7 +1187,14 @@ addEventListener('keydown', reveilleAudio, { once: true, capture: true });
 addEventListener('touchstart', reveilleAudio, { once: true, capture: true, passive: true });
 
 $('#bFr').onclick = () => document.body.classList.add('vu');
-$('#bVoix').onclick = () => { VOIX_OK = true; parle(PHRASE && PHRASE.it); };
+$('#bVoix').onclick = () => {
+  VOIX_OK = true;               // le meme appui debloque la synthese sur iOS
+  poseAuto(!AUTO);
+  /* On rallume : la boite ouverte se lit TOUT DE SUITE — sans quoi l'interrupteur ne
+   * prouve rien jusqu'a la boite suivante, et on le croit casse. */
+  if (AUTO) { LUE = boiteOuverte(); parle(LUE); }
+  else { try { speechSynthesis.cancel(); } catch {} }
+};
 $('#bTrad').onclick = () => { VOIX_OK = true; traduire(); };
 $('#bSens').onclick = () => poseSens(SENS === 'fr' ? 'it' : 'fr');
 
@@ -1603,6 +1654,7 @@ async function lance() {
   poseEtat();
   poseBoutons();
   poseSens(SENS);
+  poseAuto(AUTO);
   rangVitesses();
   rangEtats();
   poseRecents();

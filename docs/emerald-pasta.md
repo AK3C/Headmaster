@@ -895,9 +895,20 @@ Ce qui en decoule, et qu'il ne faut pas defaire sans y penser :
 - **le feuillet ouvert est retenu** (`VUS`) : `poseEnCours` reconstruit la pile a chaque
   appui sur `z`, et sans cette memoire le francais qu'on vient d'ouvrir se refermait sous
   les yeux ;
-- **une seule action, trois gestes** : TRADUIRE en vert pleine largeur, puis FR
-  (`sens-it` seulement), 🔊 et ⇄ en carres. Quatre boutons jumeaux ne disaient pas lequel
-  sert ;
+- **le bas de l'ecran ne porte plus que la voix** (29 novembre 2026, Antoine : « plus
+  besoin »). TRADUIRE et ⇄ sont passes dans le panneau **⚙** : le premier n'est qu'un
+  **secours** depuis que la veille reconnait la boite toute seule, le second se regle une
+  fois pour toutes — un bouton qu'on touche trois fois par mois n'a rien a faire sous le
+  pouce. Ils restent ATTEIGNABLES, et c'est la condition : une reconnaissance a la main
+  qui disparait, c'est la cartouche muette sans recours le jour ou la veille ne voit
+  rien. Reste en bas le haut-parleur, plus **FR** quand on est en `sens-it` ;
+- **le haut-parleur est un INTERRUPTEUR, pas un geste** : il coupe et rend la **lecture
+  automatique** (`AUTO`, garde dans `pasta_auto`). « Relire » n'avait pas de sens — la
+  phrase se lit toute seule a chaque boite ; ce qu'on veut pouvoir faire, c'est la faire
+  taire sans quitter la partie. Coupe, on **ne note pas** non plus ce qu'on aurait lu
+  (`LUE`) : rallumer doit dire la boite qu'on a sous les yeux, pas attendre la suivante
+  — et rallumer la lit **sur le champ**, sinon l'interrupteur ne prouve rien et on le
+  croit casse ;
 - **l'avancement de la traduction du corpus a quitte le pied** pour le coin haut, et ne
   s'y affiche que **tant qu'il reste du travail** : c'est de la telemetrie de chantier,
   pas un outil d'apprentissage. Le pied porte a la place les **derniers mots appris**
@@ -1038,7 +1049,7 @@ ou tard.
    `/api/pasta/biblio`) ; les flashcards et la repetition espacee restent a faire ;
 7. **les boutons tactiles** et leur regle d'apparition.
 
-Un banc par morceau (`test/pasta.js`, **95 controles**), dans l'esprit de
+Un banc par morceau (`test/pasta.js`, **97 controles**), dans l'esprit de
 [`bancs.md`](bancs.md) : le decodage de la charmap et l'appariement d'une phrase se
 verifient sans navigateur, et c'est la que les erreurs couteront le plus cher. Il monte
 une instance d'essai avec son `HOME` deplace **et un `PASTA_DIR` bidon** — il ne lit pas

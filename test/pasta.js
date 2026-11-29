@@ -981,6 +981,29 @@ ok('le bouton enfonce gagne sur la largeur',
     /bSens/.test(pageTxt) && /localStorage\.setItem\('pasta_sens'/.test(pageTxt)
       && /body\.sens-it \.slip\{display:none\}/.test(pageTxt));
 
+  /* LE BAS DE L'ECRAN NE PORTE PLUS QUE LA VOIX (29 novembre 2026) : TRADUIRE et ⇄ sont
+   * passes dans le panneau ⚙ — le premier n'est qu'un secours depuis que la veille
+   * reconnait la boite toute seule, le second se regle une fois pour toutes. Ils doivent
+   * rester ATTEIGNABLES : une reconnaissance a la main qui disparait, c'est la cartouche
+   * muette sans recours le jour ou la veille ne voit rien. */
+  ok('la barre du pouce ne porte que la voix, le reste est dans ⚙',
+    (pageTxt.match(/<div id="gestes">[\s\S]*?<\/div>/) || [''])[0].split('<button').length - 1
+      + ' boutons en bas',
+    /<div class="rang"><button id="bTrad">/.test(pageTxt)
+      && /<div class="rang"><button id="bSens">/.test(pageTxt)
+      && (pageTxt.match(/<div id="gestes">[\s\S]*?<\/div>/) || [''])[0].split('<button').length - 1 === 2);
+
+  /* ET LE HAUT-PARLEUR EST UN INTERRUPTEUR, pas un geste : il coupe et rend la lecture
+   * automatique, et son etat tient d'une ouverture a l'autre. Rallumer lit la boite
+   * ouverte SUR LE CHAMP — sinon l'interrupteur ne prouve rien jusqu'a la suivante. */
+  ok('le haut-parleur coupe et rend la lecture automatique',
+    /pasta_auto/.test(pageTxt) ? 'garde' : 'oublie',
+    /let AUTO = true/.test(pageTxt)
+      && /localStorage\.getItem\('pasta_auto'\) !== 'non'/.test(pageTxt)
+      && /if \(AUTO && texte && texte !== LUE\)/.test(pageTxt)
+      && /poseAuto\(!AUTO\)/.test(pageTxt)
+      && /if \(AUTO\) \{ LUE = boiteOuverte\(\); parle\(LUE\); \}/.test(pageTxt));
+
   const ecran = await demande('/jeu/pasta/ecran.js');
   ok('ses regles d ecran aussi', ecran.code + ' ' + (ecran.tetes['content-type'] || ''),
     ecran.code === 200 && /javascript/.test(ecran.tetes['content-type'] || ''));
