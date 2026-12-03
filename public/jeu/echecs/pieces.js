@@ -47,8 +47,26 @@ var EC_PIECES = {
   nK: { l: 25, h: 63, png: 'iVBORw0KGgoAAAANSUhEUgAAABkAAAA/BAMAAADnMn57AAAAMFBMVEUkoEvr5rteTTESejU/MBmLfpi4t3v69eOMgJlAMCAAAAAAAABiTDJDMBiEak1ELhhDaKhuAAAAEHRSTlP/////////////AP//////KeUZWAAAAZhJREFUeNq1kjFv1EAQhb9ZL6RAxOvcSQghdI5/AOhwDxw/AyiOiv+UKg3N0YCQ0nAS8AOQIyQ6cBwi6MK6ID4FfF4K7/qCREPBVvP0Zt+8NxpZACS4GmgUgDxePgFAA5i9+cLVgAL4NecRBHRpn2cAyAKQA/PzHtBoAB6CHVTGV9NjV3skrbVIUEm2ZCpPTY/k/jm4vZnnCgB3GOatYb2Z/icangKmESBe0x1EVJebI89dMcCN0Pl9W3J1a8j37QHX3gbXpl0Cpu6589koT66Hf6uT2zbfCom4WfA+3nhRGanfi5jelqXRsBOT0VXiajSovLSQrHqVdjlk0GDlDqi2CJoTa0/TMMG9U1n05u/Z/weSCax3//3fuAZ+mD6RtJZTEL+z2aFKS2Lbd0ajJM5HPrtbwidwvlOlqoPP/kIm1ibW+gsZ1/OuhA8GNHK3eqnSrmK7QLNTgIpLENMoyYCUFNQuivXcm1yDHqf7UAKQfdTdceK51Rd0V15IpFU81HKmmVJ5lJ7Ic7Np/MqrPNRR/kJeXxA5+w3Wg3wFHprfyQAAAABJRU5ErkJggg==' },};
 
 /* LA PLUS HAUTE (le roi) DONNE L'ECHELLE : tout est rapporte a elle, sinon deux pieces
- * cote a cote n'ont plus le meme pied. */
+ * cote a cote n'ont plus le meme pied. C'est la hauteur D'ART BRUTE, socle compris. */
 var EC_PIECE_HAUT = 63;
+
+/* LE SOCLE : LES DEUX DERNIERES RANGEES DE PIXELS DE CHAQUE SPRITE N'APPARTIENNENT PAS
+ * A LA PIECE. La planche d'origine posait chaque piece sur un petit tapis — une bande
+ * VERT VIF (35,161,75) et son trait noir —, le meme sur les douze, exactement deux
+ * rangees a chaque fois.
+ *
+ * ON NE LE VOYAIT PAS TANT QUE LE PLATEAU ETAIT EN NOIR ET BLANC : le `grayscale(1)`
+ * applique aux sprites (17 octobre 2026) rendait ce tapis gris, et il passait pour
+ * l'ombre portee de la piece. Le jour ou le damier est passe au VERT de chess.com
+ * (3 decembre 2026) et ou les pieces ont repris leurs couleurs, douze bandes de gazon
+ * sont apparues sous les pieces — sur un damier vert, l'effet est celui d'un defaut
+ * d'affichage.
+ *
+ * ON NE RETOUCHE PAS LES DONNEES POUR AUTANT : les sprites restent ce qu'ils sont, et
+ * c'est l'AFFICHAGE qui coupe les deux rangees (hauteur visible = `h - EC_PIECE_SOCLE`,
+ * image posee par le haut). Reencoder douze PNG pour deux rangees de pixels, c'est
+ * perdre la planche d'origine pour toujours contre un gain nul. */
+var EC_PIECE_SOCLE = 2;
 
 function ecSprite(p) {
   var s = EC_PIECES[(p < 'a' ? 'b' : 'n') + p.toUpperCase()];
@@ -56,5 +74,8 @@ function ecSprite(p) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { EC_PIECES: EC_PIECES, EC_PIECE_HAUT: EC_PIECE_HAUT, ecSprite: ecSprite };
+  module.exports = {
+    EC_PIECES: EC_PIECES, EC_PIECE_HAUT: EC_PIECE_HAUT,
+    EC_PIECE_SOCLE: EC_PIECE_SOCLE, ecSprite: ecSprite,
+  };
 }

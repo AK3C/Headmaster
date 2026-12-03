@@ -254,6 +254,86 @@ function ecIaCoup(e, ms, alea, profMax) {
   return { coup: garde, score: score, prof: prof, noeuds: ctx.noeuds };
 }
 
+/* ================================================================
+ * LA RECHERCHE A LA RACINE — le score de CHAQUE coup, pas du meilleur.
+ *
+ * `ecIaCoup` rend un coup et un score ; la note d'un coup demande autre chose : ce que
+ * valait le coup REELLEMENT JOUE, compare au meilleur, MESURE PAR LA MEME RECHERCHE.
+ * L'ancien debrief soustrayait deux appels separes — l'evaluation avant le coup et
+ * l'evaluation apres — et c'est faux de deux facons qu'on ne voit qu'en lisant des
+ * parties : les deux recherches ne finissent pas a la meme profondeur (le budget tombe
+ * ou il veut), et une position plus calme se creuse plus loin. Le meme coup correct
+ * ressortait « imprecision » une fois sur quatre, et c'est le genre d'erreur qui detruit
+ * la confiance dans tout le debrief.
+ *
+ * ICI, UNE SEULE RECHERCHE DONNE TOUT : chaque coup de la racine est evalue a la MEME
+ * profondeur, dans la MEME fenetre, et les scores se comparent donc entre eux. On en
+ * tire la perte du coup joue (score du meilleur moins le sien), l'ecart entre le
+ * premier et le deuxieme (c'est lui qui dit « un seul coup tenait la position », la
+ * TROUVAILLE de chess.com), et la liste des solutions de rechange a montrer.
+ *
+ * LE PRIX : la fenetre est PLEINE a chaque coup de la racine (`-INF, +INF`), donc aucune
+ * coupe beta n'y joue — compter deux a trois fois les noeuds d'une recherche ordinaire.
+ * C'est le prix du score exact : avec une fenetre reduite, les coups suivants ne
+ * ressortent qu'en « pas mieux que le premier », et une borne ne se soustrait pas.
+ *
+ * Les scores sont rendus du point de vue de CELUI QUI JOUE, triés du meilleur au pire.
+ */
+function ecIaRacine(e, ms, profMax) {
+  var coups = ecCoups(e);
+  if (!coups.length) return { coups: [], prof: 0, noeuds: 0 };
+  var ctx = { fin: Date.now() + (ms || 600), noeuds: 0, coupe: false, meilleur: null, pv: null };
+  var notes = [], prof = 0, pv = null;
+  for (var d = 1; d <= (profMax || 24); d++) {
+    var ordre = ecIaTri(e, coups, pv), tour = [], coupe = false;
+    for (var k = 0; k < ordre.length; k++) {
+      var v = -ecIaCherche(ecJoue(e, ordre[k]), d - 1, -EC_IA_INF, EC_IA_INF, ctx, 1);
+      /* UNE PROFONDEUR INTERROMPUE EST JETEE EN ENTIER, comme dans `ecIaCoup` : les
+       * coups deja mesures a cette profondeur-la ne se comparent pas a ceux qui ne
+       * l'ont pas ete, et un classement mi-figue donnerait des pertes inventees. */
+      if (ctx.coupe) { coupe = true; break; }
+      tour.push({ coup: ordre[k], score: v });
+    }
+    if (coupe) break;
+    tour.sort(function (a, b) { return b.score - a.score; });
+    notes = tour; prof = d; pv = tour[0].coup;
+    if (Math.abs(tour[0].score) > EC_IA_MAT - 100) break;   // un mat suffit
+    if (Date.now() > ctx.fin) break;
+  }
+  return { coups: notes, prof: prof, noeuds: ctx.noeuds };
+}
+
+/* LE MATERIEL D'UN CAMP, en centiemes de pion et SIGNE (le sien moins celui d'en face).
+ * Le roi en est exclu : il ne se prend pas, et sa valeur de montagne (20 000) noierait
+ * tout le reste. Il sert a reconnaitre un SACRIFICE — la seule chose qui separe un coup
+ * brillant d'un bon coup chez chess.com. */
+function ecIaMateriel(e, camp) {
+  var m = 0;
+  for (var i = 0; i < 64; i++) {
+    var p = e.plateau[i];
+    if (!p || p.toUpperCase() === 'K') continue;
+    var v = EC_IA_VAL[p.toUpperCase()] || 0;
+    m += (ecCouleur(p) === camp ? v : -v);
+  }
+  return m;
+}
+
+/* COMBIEN CE COUP DONNE-T-IL DE MATERIEL ? On joue le coup, on laisse l'adversaire
+ * repondre son MEILLEUR coup, et on recompte. Un rendu POSITIF est du materiel perdu.
+ *
+ * POURQUOI LA RIPOSTE EST OBLIGATOIRE DANS LE CALCUL : poser sa dame sur une case
+ * attaquee ne donne rien tant que personne ne l'a prise, et un echange ordinaire
+ * (je prends, il reprend) ne donne rien non plus. Seule la position APRES la reponse
+ * d'en face dit qui a paye. Sans ce coup-la, toute prise passait pour un sacrifice. */
+function ecIaSacrifie(e, coup, ms) {
+  var camp = e.trait;
+  var avant = ecIaMateriel(e, camp);
+  var apres = ecJoue(e, coup);
+  var riposte = ecIaCoup(apres, ms || 150, false, 3);
+  var fin = riposte.coup ? ecJoue(apres, riposte.coup) : apres;
+  return { donne: avant - ecIaMateriel(fin, camp), riposte: riposte.coup };
+}
+
 /* ANALYSER UNE POSITION : le meme calcul, sans hasard, et c'est le SCORE qui interesse
  * le debrief autant que le coup. Il est rendu du point de vue des BLANCS (la convention
  * du fichier), alors que la recherche travaille du point de vue du trait. */
@@ -1146,5 +1226,6 @@ if (typeof module === 'object' && module.exports) {
     EC_IA_MOTS: EC_IA_MOTS, EC_IA_VAL: EC_IA_VAL,
     ecIaCoach: ecIaCoach, ecIaAnalyseDetaillee: ecIaAnalyseDetaillee,
     ecIaAnalyseComplete: ecIaAnalyseComplete,
+    ecIaRacine: ecIaRacine, ecIaMateriel: ecIaMateriel, ecIaSacrifie: ecIaSacrifie,
   };
 }

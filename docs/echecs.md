@@ -2,10 +2,138 @@
 
 Ce que le jeu d'echecs de l'arcade doit devenir, et pourquoi chaque piece est posee la.
 A lire avant de toucher a `public/jeu/echecs/`.
-**Au 16 octobre 2026, seul le mode 1 existe** : le reste de cette fiche est une
-CONCEPTION, pas un releve. **Les huit questions de conception ont ete tranchees par
-Antoine le 16 octobre 2026** et sont ecrites ici comme des decisions : ce qui suit se
-code tel quel, sans redemander.
+**Au 3 decembre 2026, les modes 1 et 2 existent**, avec l'interface et le debrief de
+chess.com (section suivante) ; **le mode 3 (le tournoi a quatre) reste une CONCEPTION**,
+pas un releve. **Les huit questions de conception ont ete tranchees par Antoine le
+16 octobre 2026** et sont ecrites ici comme des decisions : ce qui suit se code tel
+quel, sans redemander.
+
+---
+
+## L'INTERFACE DE CHESS.COM (3 decembre 2026) — fait
+
+Demande d'Antoine : « reprendre exactement le style de chess.com ; pour chaque coup un
+icone a cote de la piece jouee, style Brillant, Bon, pour savoir la qualite du coup, avec
+une explication texte detaillee si je clique dessus ».
+
+### Ce qui a change a l'ecran
+
+Le damier passe du **noir et blanc** de la photo de reference (17 octobre 2026) au
+**vert de chess.com** (`#ebecd0` / `#739552`), et les sprites perdent leur
+`grayscale(1)`. Le dernier coup et la selection restent un **voile jaune** ; les
+destinations deviennent des **ronds gris translucides** — un vert sur un damier vert ne
+se voit plus.
+
+La page gagne **une colonne** : la feuille de partie, a droite au-dela de 860 px, en
+dessous du plateau en deca. Elle porte le nom de l'ouverture, les coups par paires avec
+leur numero, l'explication quand on en ouvre une, et la barre de navigation
+(⏮ ◀ ▶ ⏭, le retournement, l'annulation, « nouvelle partie »). Le plateau gagne une
+**jauge d'avantage** a sa gauche, et les bandeaux deviennent des **cartes joueur**
+(avatar, nom, pieces prises, avantage materiel `+3`, precision en fin de partie).
+
+**LE SOCLE DES SPRITES EST RECADRE** (`EC_PIECE_SOCLE` dans `pieces.js`) : les deux
+dernieres rangees de pixels de chaque piece sont un petit tapis VERT VIF de la planche
+d'origine. Le `grayscale` le rendait gris et il passait pour une ombre ; sur un damier
+vert, douze bandes de gazon sont apparues sous les pieces. Les donnees ne sont PAS
+retouchees — c'est l'affichage qui coupe (hauteur visible = `h - 2`, image posee par le
+haut). Tout endroit qui pose un sprite doit passer par `ecPose` ou par `--h` / `--ha`.
+
+### Les dix pastilles, et ou se decide leur couleur
+
+Tout est dans **`public/jeu/echecs/notes.js`**, qui ne connait ni le DOM ni le dessin :
+la table des dix classes (couleur, symbole, mot), les seuils, le livre d'ouvertures, le
+classement d'un coup et le texte detaille. `test/echecs-notes.js` le prouve dans Node,
+sans navigateur.
+
+| classe | quand | couleur |
+|---|---|---|
+| **Brillant** `!!` | un sacrifice d'au moins 1,5 pion que le moteur approuve | turquoise |
+| **Trouvaille** `!` | le seul coup qui tenait (1,2 pion d'ecart avec le deuxieme) | bleu |
+| **Meilleur coup** | exactement le coup du moteur | vert |
+| **Excellent** / **Bon** | moins de 0,20 / 0,50 pion laches | vert |
+| **Theorie** `♟` | le coup est dans le livre | brun |
+| **Imprecision** `?!` / **Erreur** `?` / **Gaffe** `??` | 0,50 / 1,20 / 3,00 pion | jaune, orange, rouge |
+| **Occasion manquee** `✗` | une partie gagnee qui ne l'est plus, sans rien avoir donne | rouge clair |
+
+Trois decisions a ne pas defaire, chacune payee par une panne :
+
+- **LA PERTE SE LIT SUR UNE SEULE RECHERCHE** (`ecIaRacine`, nouveau dans `ia.js`), qui
+  rend le score de **chaque** coup de la position a la **meme profondeur**. L'ancien
+  debrief soustrayait deux appels separes (avant / apres) : ils ne finissaient pas a la
+  meme profondeur, et le meme coup correct ressortait « imprecision » une fois sur
+  quatre. C'est elle aussi qui donne l'ecart avec le deuxieme coup (la trouvaille) et la
+  liste des solutions de rechange. Le prix : fenetre PLEINE sur chaque coup de la racine,
+  donc deux a trois fois les noeuds d'une recherche ordinaire.
+- **LA THEORIE PASSE AVANT LA MACHINE.** A quatre plis, le moteur desapprouve des
+  ouvertures vieilles de deux siecles — il criait « imprecision » sur l'espagnole. Un
+  coup du livre est marque THEORIE et n'est pas note. **Deux questions distinctes** :
+  « ce coup est-il de la theorie ? » se demande sur la suite EXACTE jusqu'a lui
+  (`ecNoteOuverture`), « quelle ouverture joue-t-on ? » sur le plus long prefixe connu
+  (`ecOuvertureNom`) — les confondre laissait le bandeau vide a la reouverture de l'app.
+- **BRILLANT N'EST PAS « TRES BON »** : c'est un sacrifice qui marche, et ca ne se lit
+  pas dans le score (un bon coup et un sacrifice brillant ont la meme perte nulle). Il
+  faut compter le materiel APRES la meilleure riposte (`ecIaSacrifie`). Sans ce calcul,
+  « Brillant » devient un synonyme de « Meilleur coup ».
+
+### Comment c'est calcule pendant la partie
+
+**DEUX OUVRIERS, PAS UN.** L'un joue (l'IA cherche son coup), l'autre note (chaque
+position, l'une apres l'autre, dans l'ordre de la partie). Un seul les ferait attendre
+l'un l'autre : le coup de l'IA arriverait apres la note du coup precedent, soit une
+demi-seconde de retard a chaque fois pour un calcul dont personne n'attend le resultat.
+
+**900 ms ET QUATRE PLIS PAR POSITION.** A 500 ms le navigateur ne finissait que la
+profondeur 2 — une recherche a deux plis ne voit que la riposte immediate, elle note donc
+« bon » un coup qui perd une piece en deux temps. La note ne vaut que ce que vaut la
+recherche. Personne n'attend ce calcul : il tourne pendant que l'adversaire reflechit.
+
+**LE COUP DE L'OUVRIER VOYAGE EN TEXTE** (`e2e4`), et la page le **retrouve dans ses
+propres coups legaux**. Un coup porte `roque`, `ep` et `double` : reconstruit en
+`{de, vers}`, un roque deplace le roi sans sa tour et une prise en passant laisse le pion
+mange sur le plateau. Meme regle pour `racine`. **Un oubli de `uci` cote ouvrier a fait
+reflechir l'IA sans jamais jouer** — la page jetait silencieusement chaque reponse.
+
+**CE QUI EST GARDE DANS LE NAVIGATEUR** (`pd_echecs`, version 3) : la partie et les
+pastilles, mais **pas `racine`** (quarante listes de trente coups). A la reouverture, la
+pastille est la ; ouvrir son explication remet le coup **en tete de file** et le panneau
+se remplit quand la reponse arrive.
+
+### L'explication detaillee
+
+Elle se calcule **au clic**, pas pendant la partie (`ecNoteExplique`) : il y a quarante
+coups et on en ouvre trois ou quatre, et le texte peut alors s'autoriser une recherche de
+plus pour montrer la **suite** du meilleur coup. Elle rend une structure, pas du HTML.
+Blocs : ce que dit le moteur (les deux scores **du point de vue des blancs**, comme la
+jauge — en interne ils sont du point de vue de celui qui joue), pourquoi cette pastille,
+le coup a jouer avec sa variante, le plan, les autres coups avec leur score, et ce qu'il
+faut retenir. Le coup joue **figure toujours** dans les autres coups, avec son rang.
+
+**UNE FLECHE VERTE** montre le meilleur coup sur le plateau. Elle est accrochee a
+`MONTRE` (l'explication ouverte), **pas** a « on relit » : calee sur la relecture, elle ne
+s'affichait jamais pour le dernier coup joue — celui qu'on ouvre neuf fois sur dix.
+
+### Les pieges de mise en page deja payes
+
+- **`ecTaille` se rappelle quand le panneau s'ouvre, et APRES que le texte est pose.**
+  Appelee sur un panneau encore vide, elle mesurait une boite de trente pixels : le
+  plateau gardait sa taille, le texte arrivait derriere, et sur telephone le plateau
+  sortait par le haut de l'ecran.
+- **Sur telephone, l'explication prend le corps du panneau et DEFILE dedans**
+  (`flex:1` + `min-height:0`). A sa hauteur naturelle elle poussait la barre de
+  navigation hors de l'ecran — au moment precis ou l'on relit la partie. La liste des
+  coups garde **deux lignes** : a zero, le coup suivant devenait intapable.
+- **La jauge est DANS l'aire du plateau.** Dans un parent commun, elle restait plaquee au
+  bord gauche de la fenetre pendant que le plateau se centrait : dix centimetres de vide
+  entre les deux, et une barre qu'on prenait pour un chargement.
+- **La barre de boutons est sur deux rangees** : sept boutons sur une ligne dans un
+  panneau de 300 px laissaient 55 px au bouton vert, et « Nouvelle » y etait coupe.
+
+### Ce qui n'a pas bouge
+
+La **bascule a 180°** du 1 v 1 reste : chess.com ne la fait pas (on y joue seul devant
+son ecran), ici deux joueurs se font face autour d'un iPad. La carte du haut reste
+retournee en 1 v 1 — elle appartient a celui d'en face —, et droite en mode IA. Le
+bouton ⇅ retourne le plateau a la main et **gagne toujours** sur l'automatisme.
 
 ---
 
@@ -14,9 +142,14 @@ code tel quel, sans redemander.
 | fichier | role |
 |---|---|
 | `public/jeu/echecs/regles.js` | le moteur de regles, sans une ligne de DOM : coups legaux, FEN, notation francaise, issues (mat, pat, 50 coups, repetition, materiel) |
-| `public/jeu/echecs/pieces.js` | les douze sprites, en data-URL |
-| `public/jeu/echecs/index.html` | la page du jeu : plateau, bascule 180°, bandeaux, promotion |
+| `public/jeu/echecs/ia.js` | l'evaluation, la recherche alpha-beta, la recherche **a la racine** (`ecIaRacine`), le materiel et le sacrifice (`ecIaMateriel`, `ecIaSacrifie`), le coach |
+| `public/jeu/echecs/notes.js` | les dix pastilles : la table des classes, les seuils, le livre d'ouvertures, le classement d'un coup, le texte detaille, le bilan de fin de partie |
+| `public/jeu/echecs/ouvrier.js` | l'IA dans un fil a part : `coup`, `analyse`, et `racine` (la note) |
+| `public/jeu/echecs/pieces.js` | les douze sprites, en data-URL, et la hauteur du **socle** a recadrer |
+| `public/jeu/echecs/index.html` | la page du jeu : plateau, cartes joueur, jauge, feuille de partie, pastilles, explication |
 | `test/echecs.js` | 25 controles, dont le perft sur les quatre positions de reference |
+| `test/echecs-ia.js` | 20 controles du moteur de recherche |
+| `test/echecs-notes.js` | 57 controles de la note d'un coup : la regle (pure), la mesure (sur de vraies positions), le livre, les textes, le bilan |
 
 **`regles.js` EST LA FONDATION DES TROIS MODES, et c'est pour ca qu'il est a part.**
 L'IA a besoin des coups legaux pour chercher ; le debrief a besoin de la notation et des
@@ -76,14 +209,21 @@ bloque le rendu et le doigt : elle vivra dans un **Web Worker**, qui recoit une 
 rend un coup. C'est aussi ce qui permet de l'utiliser pour le debrief sans bloquer la
 page.
 
-### Le debrief coup par coup
+### Le debrief coup par coup — FAIT le 3 decembre 2026
+
+Voir la section **« L'interface de chess.com »** en tete de fiche : c'est le releve de ce
+qui a ete code. Ce qui suit etait la conception, et elle a tenu — a une correction pres,
+ecrite en gras plus bas (la perte se lit sur UNE recherche, pas deux).
 
 Le modele est celui de chess.com : a la fin de la partie, chaque coup est **note** et la
 partie se rejoue coup par coup avec un commentaire.
 
-**LA NOTE SE CALCULE PAR DIFFERENCE D'EVALUATION.** Pour chaque demi-coup, on compare
-l'evaluation de la position AVANT (meilleur coup trouve par le moteur) et APRES le coup
-reellement joue. L'ecart, exprime en centiemes de pion, donne la classe : coup
+**LA NOTE SE CALCULE PAR DIFFERENCE D'EVALUATION — MAIS DANS UNE SEULE RECHERCHE**
+(correction du 3 decembre 2026 : telle qu'ecrite ci-dessous, en deux appels separes, elle
+donnait une « imprecision » sur un coup correct une fois sur quatre, les deux recherches
+ne finissant pas a la meme profondeur. Voir `ecIaRacine`.) Pour chaque demi-coup, on
+compare l'evaluation de la position AVANT (meilleur coup trouve par le moteur) et APRES le
+coup reellement joue. L'ecart, exprime en centiemes de pion, donne la classe : coup
 excellent, bon, imprecision, erreur, gaffe — et « meilleur coup » quand c'est exactement
 celui que le moteur avait choisi. Les seuils sont a regler a la main sur de vraies
 parties ; les reprendre d'ailleurs sans les verifier donne un debrief qui crie a la

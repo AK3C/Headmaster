@@ -36,7 +36,8 @@ Points a ne jamais perdre de vue :
   'darwin'` : toute correction doit rester valable des deux cotes. Apres modification :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
   `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
-  `test/arc.js`, `test/echecs.js`, `test/vm.js`, `test/reprise.js`, `test/pasta.js`,
+  `test/arc.js`, `test/echecs.js`, `test/echecs-ia.js`, `test/echecs-notes.js`,
+  `test/vm.js`, `test/reprise.js`, `test/pasta.js`,
   `test/pasta-jeu.js` (celui-la joue vraiment au jeu : 90 s, a lancer quand on touche a
   la lecture de la memoire).
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans

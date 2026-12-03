@@ -12,18 +12,63 @@
  * possible et une dependance a `pd.service` pour un jeu qui doit marcher dans un cadre
  * ferme.
  *
- * `importScripts` lit les deux fichiers A COTE de celui-ci : les memes regles que la
- * page, pas une copie. Un moteur qui jouerait avec d'autres regles que l'arbitre est la
- * panne la plus longue a trouver qui soit.
+ * `importScripts` lit les fichiers A COTE de celui-ci : les memes regles que la page,
+ * pas une copie. Un moteur qui jouerait avec d'autres regles que l'arbitre est la panne
+ * la plus longue a trouver qui soit.
+ *
+ * TROIS TRAVAUX, ET LE TROISIEME EST LE PLUS DEMANDE (3 decembre 2026) :
+ *   `coup`     — joue : trouve le coup de l'IA ;
+ *   `analyse`  — evalue une position (l'ancien debrief) ;
+ *   `racine`   — NOTE : le score de CHAQUE coup de la position, d'ou se tirent la perte
+ *                du coup joue, l'ecart avec le deuxieme, et les solutions de rechange.
+ *                C'est lui qui tourne en fond pendant toute la partie, un coup apres
+ *                l'autre, pour que les pastilles soient prêtes avant qu'on les regarde.
+ *
+ * `racine` RENVOIE AUSSI LE SACRIFICE, et ce n'est pas un detail d'implementation : il
+ * demande de jouer le coup puis de chercher la meilleure riposte — une recherche de
+ * plus. La faire ici evite de la refaire dans la page, ou elle gelerait l'ecran a
+ * l'instant precis ou le joueur vient de poser sa piece.
  */
-importScripts('regles.js', 'ia.js');
+importScripts('regles.js', 'ia.js', 'notes.js');
 
 onmessage = function (ev) {
   var d = ev.data || {};
   var e = ecLitFen(d.fen);
-  var r = d.quoi === 'analyse' ? ecIaAnalyse(e, d.ms) : ecIaCoup(e, d.ms, d.alea, d.prof);
-  postMessage({
-    id: d.id, quoi: d.quoi, i: d.i, fen: d.fen,
-    coup: r.coup, score: r.score, prof: r.prof, noeuds: r.noeuds,
-  });
+  var out = { id: d.id, quoi: d.quoi, i: d.i, fen: d.fen };
+
+  if (d.quoi === 'racine') {
+    var r = ecIaRacine(e, d.ms, d.prof);
+    /* LES COUPS PARTENT EN TEXTE DE CASE A CASE, pas en objets. Un coup porte des champs
+     * que `structuredClone` sait copier, mais la page a besoin de le RECONNAITRE parmi
+     * les siens : une clef texte se compare, deux objets non. */
+    out.coups = r.coups.map(function (c) {
+      return { uci: ecNoteUci(c.coup), score: c.score, notation: ecNotation(e, c.coup) };
+    });
+    out.prof = r.prof;
+    out.noeuds = r.noeuds;
+    /* LE SACRIFICE DU COUP JOUE, quand la page en a nomme un (`d.uci`). On ne le calcule
+     * QUE pour celui-la : le faire pour les trente coups legaux couterait trente
+     * recherches pour une seule reponse utile. */
+    if (d.uci) {
+      var coups = ecCoups(e);
+      for (var k = 0; k < coups.length; k++) {
+        if (ecNoteUci(coups[k]) !== d.uci) continue;
+        out.sacrifie = ecIaSacrifie(e, coups[k], 120).donne;
+        break;
+      }
+    }
+    postMessage(out);
+    return;
+  }
+
+  var r2 = d.quoi === 'analyse' ? ecIaAnalyse(e, d.ms) : ecIaCoup(e, d.ms, d.alea, d.prof);
+  out.coup = r2.coup; out.score = r2.score; out.prof = r2.prof; out.noeuds = r2.noeuds;
+  /* LE COUP VOYAGE AUSSI EN TEXTE, ET C'EST CELUI-LA QUE LA PAGE LIT. L'objet survit a
+   * `postMessage` mais il n'est plus le MEME que celui de `ecCoups` cote page : on ne
+   * peut pas le comparer par identite, et le rejouer tel quel serait croire l'ouvrier
+   * sur parole. La page retrouve donc le coup dans ses propres coups legaux, par sa
+   * clef texte. Sans `uci`, elle jetait silencieusement chaque reponse de l'IA — qui
+   * reflechissait et ne jouait jamais. */
+  out.uci = r2.coup ? ecNoteUci(r2.coup) : null;
+  postMessage(out);
 };
