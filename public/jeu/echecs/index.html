@@ -53,7 +53,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#302e2b;color:#e8e6e3;
   /* LA PALETTE DE CHESS.COM, relevee sur leur theme sombre. Ce ne sont pas des gouts :
    * ces teintes sont APPRISES par qui a deja lu une analyse chez eux — le vert du
    * plateau, le vert du bouton d'action, le gris-brun des panneaux. */
-  --clair:#ebecd0; --fonce:#739552;
+  /* RELEVEES AU PIXEL SUR LA CAPTURE D'ANTOINE (4 decembre 2026) : #ececd0 et #779557.
+   * On avait approche a l'oeil (#ebecd0 / #739552) — a un ou deux points pres, ce qui ne
+   * se voit pas seul mais se voit a cote. */
+  --clair:#ececd0; --fonce:#779557;
   --fond:#302e2b; --pan:#262522; --pan2:#21201d; --pan3:#3a3936;
   --ink:#e8e6e3; --ink2:#8b8987; --ink3:#5d5b58;
   --vert:#81b64c; --vert2:#95bb4a; --bord:#3d3b38;
@@ -102,8 +105,8 @@ body{display:flex;flex-direction:column;
 /* LES PIECES PRISES, en petit et a leur proportion : une tour est plus large qu'un pion,
  * et c'est la seule facon de les reconnaitre a 16 px de haut. */
 .joueur .prises{display:flex;align-items:center;gap:0;opacity:.92;overflow:hidden}
-.joueur .prises i{display:block;height:16px;background-repeat:no-repeat;
-  background-position:left top;image-rendering:pixelated}
+.joueur .prises i{display:block;width:16px;height:16px;flex:0 0 auto;
+  background-repeat:no-repeat;background-position:center;background-size:100% 100%}
 .joueur .plus{font-size:11.5px;font-weight:700;color:var(--ink2);margin-left:3px}
 .joueur .prec{font-size:11px;color:var(--ink2)}
 .joueur .prec b{color:var(--vert2)}
@@ -149,31 +152,33 @@ body{display:flex;flex-direction:column;
 .case.echec::before{content:"";position:absolute;inset:0;z-index:1;
   background:radial-gradient(circle at center,#ff4a3a 0%,#e54a3a 42%,rgba(229,74,58,0) 78%)}
 
-/* LES PIECES. `--px` est la taille d'un pixel D'ART, posee sur le plateau par
- * `ecTaille` : chaque sprite vaut `--l` sur `--h` pixels d'art, et les douze gardent
- * entre elles le rapport de hauteur d'un vrai jeu. `pixelated` est le point qui compte :
- * sans lui le navigateur lisse l'agrandissement et le pixel art devient une tache. */
-.piece{position:absolute;left:50%;top:50%;
-  width:calc(var(--px) * var(--l));height:calc(var(--px) * var(--h));
-  /* L'IMAGE EST POSEE PAR LE HAUT ET DEBORDE EN BAS : `--ha` est la hauteur d'art
-   * BRUTE, `--h` la hauteur VISIBLE (socle retire, voir `EC_PIECE_SOCLE` dans
-   * `pieces.js`). C'est le recadrage — rien n'est reencode, la boite est juste plus
-   * courte que l'image qu'elle porte. */
-  background-repeat:no-repeat;background-position:left top;
-  background-size:calc(var(--px) * var(--l)) calc(var(--px) * var(--ha));
-  image-rendering:pixelated;image-rendering:crisp-edges;
-  filter:drop-shadow(0 1px 1px rgba(0,0,0,.28));
-  /* LE PIED SUR SA CASE, LA TETE QUI DEBORDE : `--d` descend la piece jusqu'a ce que sa
-   * BASE touche le bas de la case. Les hautes montent alors sur la case du dessus, comme
-   * un vrai plateau vu de face. */
-  --d:calc(var(--case) * 0.44 - var(--px) * var(--h) / 2);
-  transform:translate(-50%,-50%) rotate(0deg) translateY(var(--d));
+/* LES PIECES — UN CARRE PLEIN DE LA TAILLE DE LA CASE, et c'est tout.
+ *
+ * TOUT LE CALCUL D'AVANT A DISPARU AVEC LE PIXEL ART (4 decembre 2026). Les anciens
+ * sprites avaient chacun leur largeur et leur hauteur en pixels d'art : il fallait les
+ * rapporter a la case (`--px`, `--l`, `--h`, `--ha`), descendre la piece pour que son
+ * PIED touche le bas (`--d`), reserver la marge de ce qui depassait sur la rangee du
+ * dessus (`EC_DEBORD`) et trier les `z-index` par rangee pour que les dames passent
+ * dans le bon ordre. Les douze dessins vectoriels sont cadres dans le MEME carre, deja
+ * a l'echelle les uns des autres : une piece occupe sa case, point.
+ *
+ * `inset:0` PLUTOT QUE `left/top:50%` : la piece ne deborde plus, elle n'a donc plus
+ * besoin d'etre centree a la main — et `transform` reste libre pour la seule chose qui
+ * s'en sert encore, la contre-rotation de la bascule. */
+/* 92 % ET PAS 100 %, ET C'EST MESURE. Sur la capture d'Antoine, un cavalier occupe
+ * 68 % de la largeur de sa case et une tour 59 % ; ce jeu-ci dessine le cavalier a 76 %
+ * et la tour a 64 % dans son carre. A taille de case egale, les pieces paraissaient donc
+ * a l'etroit — une rangee pleine se touchait presque. Le facteur 0,92 ramene les deux
+ * largeurs exactement sur celles de la capture. */
+.piece{position:absolute;inset:0;
+  background-repeat:no-repeat;background-position:center;background-size:92% 92%;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.22));
+  transform:rotate(0deg);
   transition:transform .45s cubic-bezier(.4,0,.2,1)}
-/* LA BASCULE GARDE LE PIED EN BAS DE L'ECRAN. `translateY` est pose APRES la rotation,
- * donc dans le repere retourne. Les deux regles portent la MEME liste de fonctions
- * (`rotate(0deg)` cote endroit) : deux listes differentes forcent le navigateur a
- * interpoler des matrices, et la rotation part alors dans le sens qu'elle veut. */
-#ecPlateau.pivot .piece{transform:translate(-50%,-50%) rotate(180deg) translateY(var(--d))}
+/* LA BASCULE RETOURNE LE PLATEAU, PAS LES PIECES : elles se contre-tournent et restent
+ * droites — un roi a l'envers ne se lit pas, et le but de la bascule est justement de
+ * rendre la position lisible pour celui qui joue. */
+#ecPlateau.pivot .piece{transform:rotate(180deg)}
 
 /* LES DESTINATIONS, EN GRIS COMME CHEZ EUX : un POINT sur une case vide, un ANNEAU sur
  * une prise. Le vert d'avant se perdait sur le damier vert — la difference entre les
@@ -246,8 +251,8 @@ body{display:flex;flex-direction:column;
 .demi{flex:1;min-width:0;display:flex;align-items:center;gap:4px;padding:3px 6px;
   cursor:pointer;border-left:2px solid transparent}
 .demi:empty{cursor:default}
-.demi i.fig{display:block;height:15px;flex:0 0 auto;background-repeat:no-repeat;
-  background-position:left top;image-rendering:pixelated}
+.demi i.fig{display:block;width:16px;height:16px;flex:0 0 auto;
+  background-repeat:no-repeat;background-position:center;background-size:100% 100%}
 .demi .n{font-weight:600;letter-spacing:.1px;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis}
 .demi:hover{background:rgba(255,255,255,.05)}
@@ -353,9 +358,9 @@ body{display:flex;flex-direction:column;
 .carte h2{margin:0 0 5px;font-size:18px;font-weight:800}
 .carte p{margin:0 0 13px;font-size:12.5px;color:var(--ink2);line-height:1.45}
 .carte .choix{display:flex;gap:8px;justify-content:center;margin-bottom:11px}
-.carte .choix button{flex:1;height:60px;border-radius:6px;background:#ebecd0;
-  border:0;background-repeat:no-repeat;background-position:center;image-rendering:pixelated}
-.carte .choix button.n{background-color:#739552}
+.carte .choix button{flex:1;height:60px;border-radius:6px;background:var(--clair);
+  border:0;background-repeat:no-repeat;background-position:center;background-size:46px 46px}
+.carte .choix button.n{background-color:var(--fonce)}
 .carte .pied{display:flex;gap:8px}
 .carte .pied button{flex:1;padding:11px;border-radius:6px;background:var(--pan3);
   border:0;color:var(--ink);font:inherit;font-size:13px;font-weight:600}
@@ -402,6 +407,7 @@ body{display:flex;flex-direction:column;
 #ecMenu button.vert{background:var(--vert);color:#1c2b11}
 #ecMenu button.vert .tx s{color:#2e4a16}
 #ecMenu button:active{filter:brightness(1.12)}
+#ecMenu .credit{margin:22px 0 0;font-size:10.5px;color:var(--ink3);text-align:center}
 
 @media (prefers-reduced-motion:reduce){
   #ecPlateau,.piece,.rep,.badge,#ecJaugeB{transition:none!important}
@@ -422,6 +428,11 @@ body{display:flex;flex-direction:column;
     <button id="ecModeIA"><span class="ic">🖥</span><span class="tx">Contre l’ordinateur<s>un joueur, l’analyse coup par coup</s></span></button>
     <button id="ecMode1v1"><span class="ic">👥</span><span class="tx">1 v 1 sur le même écran<s>deux joueurs, le plateau bascule</s></span></button>
   </div>
+  <!-- L'ATTRIBUTION DES PIECES, ET ELLE N'EST PAS DECORATIVE : le jeu de pieces est sous
+       CC BY-SA 3.0, qui EXIGE que l'auteur soit nomme la ou l'oeuvre est montree. Elle
+       est remplie par `pieces.js` (`EC_PIECES_CREDIT`) pour qu'il n'y ait qu'un seul
+       endroit a corriger le jour ou l'on change de jeu. Ne la retire pas. -->
+  <p class="credit" id="ecCredit"></p>
 </div>
 
 <div id="ecApp">
@@ -496,8 +507,6 @@ var $ = function (s) { return document.querySelector(s); };
  * `notes.js`, L'EVALUATION DANS `ia.js`. Cette page ne fait que poser des choses a
  * l'ecran et ecouter le doigt — c'est ce qui permet de prouver tout le reste dans Node. */
 var EC_VALEUR = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
-var EC_ECHELLE = 1.288;                  // le roi fait 1,29 case de haut
-var EC_DEBORD = EC_ECHELLE - 0.5;        // ce qui monte sur la rangee du dessus
 var EC_MEM = 'pd_echecs';
 var EC_MEM_V = 3;                        // la forme de la sauvegarde ; voir `ecReprend`
 
@@ -603,11 +612,15 @@ function ecTaille() {
   var cs = getComputedStyle(a);
   var larg = a.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - EC_JAUGE;
   var haut = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  var t = Math.max(80, Math.min(larg, haut / (1 + 2 * EC_DEBORD / 8)) - 2);
+  /* PLUS DE MARGE DE DEBORDEMENT. Les anciens sprites montaient sur la rangee du dessus
+   * (une dame faisait plus d'une case de haut) : il fallait rendre a la hauteur
+   * disponible de quoi loger ce qui depassait, des DEUX cotes puisque le plateau se
+   * retourne. Les dessins vectoriels tiennent dans leur case — le plateau recupere donc
+   * ces 20 % de hauteur, et il est d'autant plus grand. */
+  var t = Math.max(80, Math.min(larg, haut) - 2);
   var p = $('#ecPlateau');
   p.style.width = t + 'px'; p.style.height = t + 'px';
   p.style.setProperty('--case', (t / 8) + 'px');
-  p.style.setProperty('--px', (t / 8 * EC_ECHELLE / (EC_PIECE_HAUT - EC_PIECE_SOCLE)) + 'px');
   /* LA JAUGE SUIT LA HAUTEUR DU PLATEAU, pas celle de son aire : alignee sur l'aire elle
    * depassait des deux cotes et donnait l'impression d'une barre de chargement. */
   $('#ecJauge').style.height = Math.round(t) + 'px';
@@ -661,14 +674,10 @@ function ecDessine() {
     d.classList.toggle('sel', SEL === i);
     d.classList.toggle('dernier', !!ply && (ply.de === i || ply.vers === i));
     d.classList.toggle('echec', ISSUE !== 'pat' && echec && p === ecPiece('K', e.trait));
-    if (p) {
-      var sp = ecDessinePiece(p);
-      /* QUI PASSE DEVANT QUI. Une piece deborde sur la case du dessus : celle d'en bas
-       * doit donc la couvrir, et « en bas » change de sens a chaque bascule. L'ordre du
-       * document ne suffit pas — il mettrait la rangee 8 devant une fois sur deux. */
-      sp.style.zIndex = (pivot ? 7 - ecRang(i) : ecRang(i)) + 1;
-      d.appendChild(sp);
-    }
+    /* PLUS DE `z-index` A TRIER. Une piece tient dans sa case : aucune ne chevauche sa
+     * voisine, donc aucune n'a besoin de passer devant une autre. Il fallait auparavant
+     * les ordonner par rangee, dans un sens qui changeait a chaque bascule. */
+    if (p) d.appendChild(ecDessinePiece(p));
   }
 
   /* UNE MARQUE PAR CASE, ET NON PAR COUP. Une promotion donne QUATRE coups vers la meme
@@ -761,32 +770,22 @@ function ecBadge(classe, forme) {
   return s;
 }
 
-/* UNE PIECE A POSER : le sprite, et sa taille EN PIXELS D'ART (`--l`, `--h`). La page ne
- * connait pas ses dimensions, elle les lit dans la planche — ajouter un jeu de pieces ne
- * demandera pas de revenir ici. */
+/* UNE PIECE A POSER. Il n'y a plus rien a calculer : les douze dessins sont cadres dans
+ * le meme carre et deja a l'echelle les uns des autres (voir `pieces.js`). La taille et
+ * la position sont dans le CSS, cette fonction ne choisit que le dessin. */
 function ecDessinePiece(p) {
   var s = document.createElement('span');
-  var d = EC_PIECES[(ecCouleur(p) === 'blanc' ? 'b' : 'n') + p.toUpperCase()];
   s.className = 'piece';
-  s.style.setProperty('--l', d.l);
-  s.style.setProperty('--h', d.h - EC_PIECE_SOCLE);   // la hauteur VISIBLE
-  s.style.setProperty('--ha', d.h);                   // celle de l'image
-  s.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
+  s.style.backgroundImage = 'url("' + ecSprite(p) + '")';
   return s;
 }
 
-/* POSER UN PETIT SPRITE — une piece prise, une figurine de la feuille de partie, un
- * bouton de promotion. Meme recadrage que sur le plateau : la boite fait la hauteur
- * VISIBLE, l'image est posee par le haut et deborde du socle. Trois endroits faisaient
- * ce calcul chacun de leur cote, et le troisieme l'a oublie une fois. */
-function ecPose(el, d, haut) {
-  var hv = d.h - EC_PIECE_SOCLE;
-  var ech = haut / hv;
-  var larg = Math.round(d.l * ech);
-  el.style.width = larg + 'px';
-  el.style.height = Math.round(haut) + 'px';
-  el.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
-  el.style.backgroundSize = larg + 'px ' + Math.round(d.h * ech) + 'px';
+/* POSER UN PETIT SPRITE — une piece prise, une figurine de la feuille de partie. Elles
+ * sont carrees comme celles du plateau ; la taille vient du CSS, et il ne reste donc
+ * qu'une ligne. Elle est gardee comme fonction parce que les appelants parlent en
+ * « noir » et « Q » et non en caractere de plateau. */
+function ecPose(el, camp, type) {
+  el.style.backgroundImage = 'url("' + ecSpriteDe(camp, type) + '")';
 }
 
 /* ------------------------------------------------------------- LES CARTES JOUEUR */
@@ -857,18 +856,18 @@ function ecCartes(e, finie, echec) {
 }
 
 /* LES PIECES PRISES, par valeur decroissante : on cherche d'abord si une dame est
- * tombee. Elles gardent leur proportion (une tour est plus large qu'un pion) a hauteur
- * egale — c'est la seule facon de les reconnaitre a 16 px. */
+ * tombee. Carrees de 16 px : les dessins vectoriels portent eux-memes la difference de
+ * taille entre un pion et une tour, il n'y a plus de proportion a tenir ici. */
 function ecPrises(camp, dans, prises) {
   dans.textContent = '';
   var l = (prises[camp] || []).slice().sort(function (a, b) {
     return EC_VALEUR[b] - EC_VALEUR[a];
   });
   for (var k = 0; k < l.length; k++) {
-    var d = EC_PIECES[(camp === 'blanc' ? 'n' : 'b') + l[k]];
-    if (!d) continue;
+    /* LA COULEUR EST CELLE D'EN FACE : ce que les blancs ont pris, ce sont des pieces
+     * NOIRES. L'inversion est ici et nulle part ailleurs. */
     var i = document.createElement('i');
-    ecPose(i, d, 16);
+    ecPose(i, EC_ADV[camp], l[k]);
     dans.appendChild(i);
   }
 }
@@ -951,15 +950,11 @@ function ecDemi(k) {
   /* LE SPRITE DE LA PIECE JOUEE, devant la notation — c'est ce que chess.com appelle une
    * figurine, et c'est ce qu'Antoine a demande d'accompagner d'une icone. On lit la
    * piece dans la position d'AVANT : apres une promotion, la case de depart est vide. */
-  var piece = h.piece;
-  if (piece) {
-    var d = EC_PIECES[(h.camp === 'blanc' ? 'b' : 'n') + piece.toUpperCase()];
-    if (d) {
-      var i = document.createElement('i');
-      i.className = 'fig';
-      ecPose(i, d, 15);
-      s.appendChild(i);
-    }
+  if (h.piece) {
+    var i = document.createElement('i');
+    i.className = 'fig';
+    ecPose(i, h.camp, h.piece);
+    s.appendChild(i);
   }
   var n = document.createElement('span');
   n.className = 'n';
@@ -1437,11 +1432,7 @@ function ecDemandePromo(coups) {
     if (!c) return;
     var b = document.createElement('button');
     if (camp === 'noir') b.className = 'n';
-    var d = EC_PIECES[(camp === 'blanc' ? 'b' : 'n') + t];
-    var hv = d.h - EC_PIECE_SOCLE, ech = 40 / hv;
-    b.style.backgroundImage = 'url(data:image/png;base64,' + d.png + ')';
-    b.style.backgroundSize = Math.round(d.l * ech) + 'px ' + Math.round(d.h * ech) + 'px';
-    b.style.backgroundPosition = 'center calc(50% - ' + Math.round(EC_PIECE_SOCLE * ech / 2) + 'px)';
+    b.style.backgroundImage = 'url("' + ecSpriteDe(camp, t) + '")';
     b.onclick = function () { ecVoile(false); ecApplique(c); };
     ch.appendChild(b);
   });
@@ -1733,6 +1724,8 @@ document.addEventListener('keydown', function (ev) {
 });
 
 /* ---------------------------------------------------------------- LE DEMARRAGE */
+
+$('#ecCredit').textContent = (typeof EC_PIECES_CREDIT === 'string') ? EC_PIECES_CREDIT : '';
 
 var REPRISE = ecReprend();
 ecTaille();

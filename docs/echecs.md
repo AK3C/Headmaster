@@ -31,12 +31,48 @@ leur numero, l'explication quand on en ouvre une, et la barre de navigation
 **jauge d'avantage** a sa gauche, et les bandeaux deviennent des **cartes joueur**
 (avatar, nom, pieces prises, avantage materiel `+3`, precision en fin de partie).
 
-**LE SOCLE DES SPRITES EST RECADRE** (`EC_PIECE_SOCLE` dans `pieces.js`) : les deux
-dernieres rangees de pixels de chaque piece sont un petit tapis VERT VIF de la planche
-d'origine. Le `grayscale` le rendait gris et il passait pour une ombre ; sur un damier
-vert, douze bandes de gazon sont apparues sous les pieces. Les donnees ne sont PAS
-retouchees — c'est l'affichage qui coupe (hauteur visible = `h - 2`, image posee par le
-haut). Tout endroit qui pose un sprite doit passer par `ecPose` ou par `--h` / `--ha`.
+### LES PIECES (4 decembre 2026) — vectorielles, et PAS celles de chess.com
+
+Antoine a envoye une capture de chess.com : « copie exactement ces sprites ». **On ne
+l'a pas fait, et c'est delibere** : les fichiers d'images de chess.com sont les leurs,
+on ne les recopie pas et on ne les redessine pas a l'identique. Ce qu'on a fait a la
+place donne le meme resultat a l'oeil, parce que c'est le meme dessin d'origine : le
+**Staunton** de 1849, dont la forme appartient a tout le monde.
+
+Le jeu retenu est celui de **Cburnett, CC BY-SA 3.0** — celui de Wikipedia et de
+Lichess. Memes silhouettes, meme aplat cerne de noir. **L'attribution est obligatoire**
+et elle est a DEUX endroits : l'en-tete de `pieces.js`, et une ligne a l'ecran en pied du
+menu (`EC_PIECES_CREDIT`, posee dans `#ecCredit`). Ne la retire pas, c'est la condition
+de la licence.
+
+**TOUT LE CALCUL D'ECHELLE EST TOMBE AVEC LE PIXEL ART**, et c'est la vraie
+simplification. L'ancienne planche avait douze sprites de tailles differentes
+(`l` x `h` pixels d'art) : il fallait les rapporter a la case (`--px`, `--l`, `--h`,
+`--ha`), descendre chaque piece pour que son PIED touche le bas (`--d`), reserver dans
+`ecTaille` la marge de ce qui depassait sur la rangee du dessus (`EC_DEBORD`, 20 % de la
+hauteur), trier les `z-index` par rangee pour que les dames passent dans le bon ordre
+— et depuis le passage au damier vert, **recadrer un socle** (`EC_PIECE_SOCLE`) : les
+deux dernieres rangees de pixels de chaque sprite etaient un petit tapis VERT VIF, que
+le `grayscale` d'avant faisait passer pour une ombre et qui etait devenu douze bandes de
+gazon. Les douze dessins vectoriels sont cadres dans le **meme carre de 45 sur 45**, deja
+a l'echelle les uns des autres : une piece est un carre de la taille de sa case. Plus de
+`--px`, plus de `--d`, plus de `z-index`, plus de socle — et **le plateau est 13 % plus
+grand**, la marge de debordement n'ayant plus de raison d'etre.
+
+Deux choses mesurees, a ne pas reregler au jugé :
+
+- **le `viewBox` est AJOUTE a chaque SVG** a la generation. La planche d'origine ne porte
+  que `width`/`height` — sans `viewBox`, l'image reste a 45 px et refuse de grandir avec
+  la case. Et la balise d'ouverture n'est pas la meme sur les douze (le roi blanc n'a pas
+  d'attribut `version`) : la reecrire par correspondance litterale ratait une piece sur
+  douze, en silence. C'est une **regex sur `<svg …>`** ;
+- **les pieces sont posees a 92 %, pas a 100 %.** Releve sur la capture d'Antoine, un
+  cavalier occupe 68 % de la largeur de sa case et une tour 59 % ; ce jeu-ci les dessine
+  a 76 % et 64 % dans son carre. A 100 %, une rangee pleine se touchait presque. Le
+  facteur 0,92 ramene les deux largeurs exactement sur celles de la capture.
+
+Les couleurs du damier sont elles aussi **relevees au pixel** sur la capture :
+`#ececd0` et `#779557` (on avait approche a l'oeil, a un ou deux points pres).
 
 ### Les dix pastilles, et ou se decide leur couleur
 
@@ -145,7 +181,7 @@ bouton ⇅ retourne le plateau a la main et **gagne toujours** sur l'automatisme
 | `public/jeu/echecs/ia.js` | l'evaluation, la recherche alpha-beta, la recherche **a la racine** (`ecIaRacine`), le materiel et le sacrifice (`ecIaMateriel`, `ecIaSacrifie`), le coach |
 | `public/jeu/echecs/notes.js` | les dix pastilles : la table des classes, les seuils, le livre d'ouvertures, le classement d'un coup, le texte detaille, le bilan de fin de partie |
 | `public/jeu/echecs/ouvrier.js` | l'IA dans un fil a part : `coup`, `analyse`, et `racine` (la note) |
-| `public/jeu/echecs/pieces.js` | les douze sprites, en data-URL, et la hauteur du **socle** a recadrer |
+| `public/jeu/echecs/pieces.js` | les douze pieces en SVG (jeu Cburnett, CC BY-SA 3.0), en data-URL, et le credit a afficher |
 | `public/jeu/echecs/index.html` | la page du jeu : plateau, cartes joueur, jauge, feuille de partie, pastilles, explication |
 | `test/echecs.js` | 25 controles, dont le perft sur les quatre positions de reference |
 | `test/echecs-ia.js` | 20 controles du moteur de recherche |
