@@ -470,6 +470,31 @@ const HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8;
       && !/psvCadre/.test(html)
       && /const v = POLY_CAR === 1 \? 0 : POLY_CAR;/.test(html)
       && /return '\/poly\/\?' \+ \(MUET \? '' : 'son=1&'\) \+ 'v=' \+ v;/.test(html));
+  /* GEFORCE NOW — LA MEME REGLE, DANS LE LANCEUR GAMING (3 decembre 2026). La tuile
+   * de `jeux.html` est la premiere a sortir de l'app : elle doit donc porter le `↗`
+   * et n'ouvrir AUCUN cadre. Le banc lit la page du lanceur plutot que de la charger
+   * (il n'a pas son faux DOM) — c'est deja ce qu'il fait pour `server.js`. Ce qui se
+   * verifie ici est exactement ce qu'un tour pressé casserait : une tuile `dehors`
+   * recopiee dans `ARCADE`, ou le `↗` oublie. */
+  {
+    const jx = fs.readFileSync(path.join(__dirname, '..', 'public', 'jeux.html'), 'utf8');
+    const bloc = /const DEHORS = \[([\s\S]*?)\n\];/.exec(jx);
+    const urls = bloc ? [...bloc[1].matchAll(/url: '([^']+)'/g)].map((m) => m[1]) : [];
+    ok('GeForce NOW est dans Gaming, et hors des jeux encadres',
+      urls.join(' ') || 'aucune',
+      urls.length === 1 && urls[0] === 'https://play.geforcenow.com/'
+        // Et SURTOUT pas dans `ARCADE` : cette liste-la s'ouvre dans un cadre, et le
+        // cadre est precisement ce que `x-frame-options: DENY` refuse.
+        && !/const ARCADE = \[[\s\S]*?geforcenow[\s\S]*?\n\];/.test(jx));
+    ok('... elle part en onglet, avec le `↗` qui le dit',
+      /window\.open\(j\.url, '_blank'\)/.test(jx) ? 'onglet + badge' : 'autre chose',
+      /window\.open\(j\.url, '_blank'\)/.test(jx)
+        // `location.href` emmenerait l'app entiere sur un site tiers (lecon `psvOuvre`).
+        && !/location\.href = j\.url/.test(jx)
+        && /e\.className = 'ext'; e\.textContent = '↗'/.test(jx)
+        && /ext: true,/.test(jx)
+        && /\.tuile \.ext\{/.test(jx));
+  }
   /* ET SON CADRE EST VIDE A LA FERMETURE, comme tous les autres : c'est une boucle de
    * rendu WebGL et un moteur physique en WebAssembly, qui ne savent pas qu'ils sont
    * dans une fenetre. Trois choses de plus, chacune payee d'un aller-retour : l'adresse

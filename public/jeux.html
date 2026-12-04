@@ -119,6 +119,15 @@
      poses en `cover` comme les icones de l'App Store, ils seraient rognes. */
   .tuile .ico.logo{background:rgba(255,255,255,.09)}
   .tuile .ico.logo img{width:56%;height:56%;object-fit:contain;margin:22%}
+  /* LA TUILE QUI SORT DE L'APP LE DIT. Regle du rayon (voir `docs/arcade.md`) : un
+     `▶` pour ce qu'on sert, un `↗` pour ce qu'on ne fait que pointer. Ici la tuile n'a
+     ni pied ni libelle — elle n'affiche son nom que visee —, donc le signe est pose
+     sur l'icone, en pastille. Une tuile qui ressemble a ses voisines et qui quitte
+     l'application est une tuile qui ment, et au viseur de manette c'est pire : on
+     repart dans Safari sans aucun bouton pour revenir. */
+  .tuile .ext{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:13px;
+    background:rgba(5,7,11,.72);color:#fff;font:700 14px/26px var(--mono);text-align:center;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:none}
   .tuile.plus .ico{border:2px dashed rgba(255,255,255,.28);background:rgba(255,255,255,.05)}
   .tuile.plus .ico span{font:700 15px/1.3 -apple-system,sans-serif;color:rgba(255,255,255,.8);
     text-align:center;padding:0 14px}
@@ -366,6 +375,53 @@ const ARCADE = [
 ];
 
 /**
+ * CE QU'ON NE FAIT QUE POINTER — LES SERVICES QUI S'OUVRENT DANS SAFARI.
+ *
+ * GeForce NOW (3 decembre 2026, demande d'Antoine : Sea of Thieves, qu'il possede sur
+ * Steam, avec sa manette). Une tuile `dehors` ne charge AUCUN cadre : elle ouvre un
+ * onglet a part, et elle le dit par un `↗` sur son icone. La raison tient en quatre
+ * mesures, toutes dans `docs/arcade.md` : `play.geforcenow.com` repond
+ * `x-frame-options: DENY` (strippable par un relais, comme `/poly/` et `/pirates/`),
+ * sa page ne porte AUCUN garde anti-cadre, et son serveur de session renvoie
+ * `access-control-allow-origin` en miroir de l'origine qui demande — donc le jeu
+ * TOURNERAIT depuis chez nous. Ce qui bloque, et qui n'est pas de la plomberie, c'est
+ * la connexion : un OAuth NVIDIA (`client_id` / `redirect_uri` / jeton `Bearer`) dont
+ * l'adresse de retour est declaree chez eux. L'encadrer demanderait de relayer leur
+ * SSO — un intermediaire sur une page de mot de passe, qu'une seule de leurs mises a
+ * jour casse. On ne le fait pas sans qu'Antoine le decide.
+ *
+ * Deux choses a savoir avant d'en ajouter une deuxieme :
+ *   — le flux video NE PASSE PAS par le VPS. Il va du telephone a l'edge NVIDIA en
+ *     direct ; la machine ne sert que la tuile. Tailscale n'est pas dans la latence ;
+ *   — Gaming se pilote a la MANETTE, et Safari ne se pilote pas a la manette. Une
+ *     tuile `dehors` est donc un aller simple : on revient par le selecteur d'apps,
+ *     pas par B. C'est le prix du `↗`, et c'est pourquoi il est visible.
+ */
+const DEHORS = [
+  { id: 'gfn', nom: 'GeForce NOW', logo: '/logos/gfn.png', art: true,
+    url: 'https://play.geforcenow.com/' },
+];
+
+/* `window.open` ET NON `location.href` : emmener l'onglet entier sur un site tiers
+ * ferait disparaitre l'app, les agents et la partie en cours (lecon de `psvOuvre`,
+ * dans la console). Il part d'un VRAI clic — iOS bloque tout le reste —, et la page
+ * mere n'est pas sollicitee : elle n'ouvre les adresses qu'en `location.href`, ce qui
+ * ne vaut que pour les schemas d'app (`jeuxMessage` dans `index.html`).
+ *
+ * `noopener` n'est PAS dans les options : pose la, la spec impose un retour `null` et
+ * le repli ci-dessous conclurait « bloque » a chaque ouverture reussie. On coupe le
+ * lien a la main sur la fenetre rendue — on a les deux. */
+function dehors(j) {
+  let f = null;
+  try { f = window.open(j.url, '_blank'); } catch (e) { f = null; }
+  if (f) {
+    try { f.opener = null; } catch (e) {}
+    return dit(j.nom + ' s\'ouvre dans Safari');
+  }
+  dit('ouvre-le a la main : ' + j.url);
+}
+
+/**
  * OUVRIR UN JEU D'ICI — PLEIN ECRAN, DANS CETTE PAGE.
  *
  * Trois choses qui ne se devinent pas.
@@ -512,7 +568,7 @@ function ferme() {
 
 /* --- LES TUILES ---------------------------------------------------------------- */
 
-function tuile({ nom, ico, img, onGo, onLong, plus, logo }) {
+function tuile({ nom, ico, img, onGo, onLong, plus, logo, ext }) {
   const b = document.createElement('button');
   b.className = 'tuile' + (plus ? ' plus' : '');
   const vig = document.createElement('span');
@@ -529,6 +585,10 @@ function tuile({ nom, ico, img, onGo, onLong, plus, logo }) {
   }
   const n = document.createElement('span'); n.className = 'nom'; n.textContent = nom;
   b.append(vig, n);
+  // LE `↗` EST POSE SUR LA TUILE, PAS SUR L'ICONE : l'icone est une image qu'on ne
+  // retouche pas, et un badge pose dedans disparaitrait avec elle le jour ou elle ne
+  // charge pas (la tuile retombe alors sur ses initiales).
+  if (ext) { const e = document.createElement('span'); e.className = 'ext'; e.textContent = '↗'; b.appendChild(e); }
   // Le bouton se passe lui-meme : c'est de SA place que la fenetre du jeu grandit.
   b.onclick = () => onGo(b);
   if (onLong) {
@@ -553,6 +613,15 @@ function dessine() {
     ici.appendChild(tuile({
       nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: !j.art,
       onGo: (el) => joue(j, el),
+    }));
+  }
+  // APRES les jeux d'ici, et dans la MEME section : ce sont des jeux, pas des apps de
+  // l'iPad. Le viseur les atteint donc par la geometrie comme les autres (`viseVers`),
+  // sans qu'on ait rien a lui apprendre.
+  for (const j of DEHORS) {
+    ici.appendChild(tuile({
+      nom: j.nom, ico: initiales(j.nom), img: j.logo, logo: !j.art, ext: true,
+      onGo: () => dehors(j),
     }));
   }
 
