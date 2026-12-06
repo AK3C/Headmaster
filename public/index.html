@@ -443,7 +443,7 @@
      ecarte ce qui est en `display:none`, et le panneau ferme l'est. Il ouvre donc
      maintenant TOUT ce qui peut l'etre avant de poser un univers par-dessus. */
   #v2.univ > #tree, #v2.univ > #editor, #v2.univ > #right,
-  #v2.univ > #web, #v2.univ > #voice, #v2.univ > #agents, #v2.univ > #agentsCol,
+  #v2.univ > #web, #v2.univ > #voice, #v2.univ > #vids, #v2.univ > #agents, #v2.univ > #agentsCol,
   #v2.univ > .titre, #v2.univ > .grip, #v2.univ > .bord{visibility:hidden}
   #code iframe{flex:1;border:0;width:100%;height:100%;display:block}
   /* L'univers HOME — l'accueil, le fond d'ecran. PLEIN ECRAN, z-index 10 :
@@ -1163,6 +1163,53 @@
     background:var(--panel)}
   #voiceFoot .vbtn{flex:1;text-align:center;padding:10px}
 
+  /* --- la colonne videos --- */
+  /* Ce qu'un agent FABRIQUE se regarde ici : la liste des videos du projet, et le
+     lecteur juste au-dessus. Meme mecanique que le navigateur et le vocal — une
+     colonne repliee, les MEMES types de piste pour que la grille glisse au lieu de
+     sauter — et les trois s'excluent : il n'y a qu'une troisieme colonne. */
+  #v2.vids{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.vids.noedit{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.vids.solo{grid-template-columns:232px minmax(330px,1fr) minmax(340px,1.05fr)}
+  #v2.vids #web,#v2.vids #voice{display:none}
+  #v2.web #vids,#v2.voice #vids{display:none}
+  #vids{display:flex;flex-direction:column;background:#080b10;border-left:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
+    min-width:0;overflow:hidden;opacity:0;pointer-events:none;width:0}
+  /* meme piege que le panneau vocal : `#vids{display:flex}` l'emporte sur `[hidden]`,
+     il faut le faire valoir, sinon la section repliee tombe sur une DEUXIEME RANGEE
+     de la grille et laisse une bande de fond en bas de l'app */
+  #vids[hidden]{display:none}
+  #v2.vids #vids{display:flex;opacity:1;pointer-events:auto;width:auto}
+  #v2.tw #vids{transition:opacity .2s ease-out}
+  #vidsHead{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:0 0 auto;
+    border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
+  #vidsHead b{font:600 10px/1 var(--mono);color:var(--txt);flex:0 0 auto}
+  #vidsHead span{font:9px/1 var(--mono);color:#6f7e95;flex:1;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #vidsHead .wb{font:11px/1 var(--mono);color:#6f7e95;background:var(--panel2);cursor:pointer;
+    border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:0 0 auto}
+  #vidsHead .wb:hover{color:var(--accent);border-color:var(--accent)}
+  /* le lecteur n'existe que quand une video est ouverte : un cadre noir en attente
+     serait exactement le vide qu'on reproche aux grilles a moitie remplies */
+  #vidPlayer{flex:0 0 auto;display:none;background:#000;border-bottom:1px solid var(--line)}
+  #vids.playing #vidPlayer{display:block}
+  #vidPlayer video{display:block;width:100%;max-height:42vh;background:#000}
+  #vidPlayer .vn{font:600 10px/1.4 var(--mono);color:var(--txt);padding:7px 9px;
+    background:var(--panel);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #vidList{flex:1;min-height:0;overflow:auto;padding:9px;display:flex;flex-direction:column;
+    gap:7px;scrollbar-width:thin;scrollbar-color:#0c131d transparent}
+  .vcard{background:var(--panel);border:1px solid var(--line);border-radius:11px;
+    padding:9px 10px;cursor:pointer}
+  .vcard:hover{border-color:#24344a}
+  .vcard.on{border-color:var(--accent)}
+  .vcard .n{font:600 11px/1.35 -apple-system,system-ui;color:var(--txt);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vcard .s{font:9px/1.5 var(--mono);color:#5d6b79;margin-top:3px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vcard .m{font:9px/1.5 var(--mono);color:#3d4753;margin-top:2px}
+  #vidList .none{padding:20px 12px;color:#3d4854;font:600 10px/1.6 var(--mono);letter-spacing:.6px}
+
   /* une adresse dans le flux se tape : elle s'ouvre dans la colonne, pas dans Safari */
   /* Le gras, l'italique et le code des reponses. Le gras est plus CLAIR et non plus
      epais : sur un fond sombre, une graisse de plus se voit a peine, une teinte plus
@@ -1223,6 +1270,11 @@
     #v2.web,#v2.web.solo,#v2.web.noedit{
       grid-template-columns:72px minmax(0,0fr) minmax(0,1fr)}
     #v2.web #right{opacity:0;pointer-events:none;width:0;border:none}
+    /* la colonne videos fait de meme : un lecteur partage avec la conversation sur
+       380 px ne montrerait ni l'un ni l'autre */
+    #v2.vids,#v2.vids.solo,#v2.vids.noedit{
+      grid-template-columns:72px minmax(0,0fr) minmax(0,1fr)}
+    #v2.vids #right{opacity:0;pointer-events:none;width:0;border:none}
     .wi{width:88px;height:58px}
     .wi .wn{font-size:8.5px}
     /* au pouce : les commandes de l'app en haut a droite se resserrent pour tenir
@@ -1939,6 +1991,7 @@
           <button class="iconbtn" id="btnBell" title="notifications"></button>
           <button class="iconbtn" id="wtTerm" title="terminal"></button>
           <button class="iconbtn" id="wtWeb" title="pages web (b)"></button>
+          <button class="iconbtn" id="wtVid" title="vidéos du projet (v)"></button>
           <button class="iconbtn" id="btnCal" title="semaine (cours + QCM)"></button>
           <button class="iconbtn" id="btnClav" title="clavier de l app"></button>
         </div>
@@ -2030,6 +2083,24 @@
       <button id="voiceAcceptAll" class="vbtn ok">Tout accepter</button>
       <button id="voiceSend" class="vbtn send" disabled>Envoyer à Claude</button>
     </div>
+  </section>
+
+  <!-- La colonne VIDEOS : ce qu'un agent a fabrique (montages, captures d'ecran
+       animees, rendus) se regarde ICI, sans quitter l'app ni telecharger le fichier. -->
+  <section id="vids" hidden>
+    <div id="vidsHead">
+      <b>Vidéos</b>
+      <span id="vidsStep">—</span>
+      <button class="wb" id="vidsRel" title="relire le dossier">&#10227;</button>
+      <button class="wb" id="vidsClose" title="fermer">&#10005;</button>
+    </div>
+    <div id="vidPlayer">
+      <!-- `preload="none"` : la liste peut porter vingt fichiers de 20 Mo, on ne
+           telecharge que celui qu'on tape. -->
+      <video id="vidFrame" controls playsinline preload="none"></video>
+      <div class="vn" id="vidName"></div>
+    </div>
+    <div id="vidList"></div>
   </section>
 
   <div id="agents"></div>
@@ -3338,6 +3409,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 't') { e.preventDefault(); openTerm(); return; }
     if (k === 'y') { e.preventDefault(); openRam(); return; }
     if (k === 'b') { e.preventDefault(); toggleWeb(); return; }
+    if (k === 'v') { e.preventDefault(); toggleVids(); return; }
     if (k === 'r') { e.preventDefault(); sendRelance(); return; }
     if (k === 'n') { e.preventDefault(); toggleNotes(); return; }
     if (k === 'c') { e.preventDefault(); toggleCode(); return; }
@@ -4548,6 +4620,7 @@ function webIf(on) {
   const v = $('#v2');
   if (!v || !v.classList) return;
   if (on && typeof closeVoice === 'function') closeVoice();   // exclusion mutuelle
+  if (on && typeof closeVids === 'function') closeVids();     // ... la colonne videos aussi
   if (v.classList.contains('web') === !!on) return;
   v.classList.add('tw');
   clearTimeout(webTimer);
@@ -4670,6 +4743,138 @@ if (feedBox && feedBox.addEventListener) {
   });
 }
 
+// ---------- la colonne videos (bouton pellicule, touche v) ----------
+// Un agent fabrique une video : elle se regarde ICI, dans l'app, sans la telecharger
+// ni changer d'appareil. La liste est celle du WORKSPACE regarde — le meme dossier que
+// l'arbre — et la lecture passe par `/api/raw`, qui repond aux requetes partielles
+// (`Range`) : sans elles, un lecteur video ne sait pas se deplacer dans le fichier.
+
+let VIDS = [];             // la derniere liste rendue
+let VIDPATH = null;        // le chemin de la video ouverte
+let vidsTimer = null;
+
+/**
+ * Le nom qu'on affiche. `final.mp4` ne dit rien — et c'est le nom que tout le monde
+ * donne a sa sortie : quand le fichier s'appelle comme ca, c'est le DOSSIER qui porte
+ * le sujet (`2026-12-06-mallemort-bonnieux-112-virages/final.mp4`).
+ */
+function vidNom(rel) {
+  const parts = String(rel || '').split('/').filter(Boolean);
+  const base = parts.pop() || '';
+  const sec = base.replace(/\.[^.]+$/, '');
+  const creux = ['final', 'video', 'out', 'sortie', 'export', 'master', 'render'];
+  if (parts.length && creux.includes(sec.toLowerCase())) return parts[parts.length - 1];
+  return sec || base;
+}
+
+/** « 20 Mo », « 840 ko » — la taille se lit d'un coup d'oeil ou ne se lit pas. */
+function vidTaille(o) {
+  const n = Number(o) || 0;
+  return n >= 1048576 ? Math.round(n / 1048576) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' ko';
+}
+
+/** La date d'une video : l'age tant qu'il se compte, la date ensuite. */
+function vidQuand(ms, maintenant) {
+  const t = Number(ms) || 0;
+  if (!t) return '';
+  const s = Math.max(0, ((maintenant || Date.now()) - t) / 1000);
+  if (s < 90) return 'a l instant';
+  if (s < 5400) return 'il y a ' + Math.round(s / 60) + ' min';
+  if (s < 86400) return 'il y a ' + Math.round(s / 3600) + ' h';
+  if (s < 6 * 86400) return 'il y a ' + Math.round(s / 86400) + ' j';
+  const d = new Date(t);
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+/** Ouvre/ferme la colonne (meme mecanique que le navigateur et le vocal). */
+function vidsIf(on) {
+  const v = $('#v2');
+  if (!v || !v.classList) return;
+  if (on) {                                  // il n'y a qu'une troisieme colonne
+    if (typeof closeWeb === 'function') closeWeb();
+    if (typeof closeVoice === 'function') closeVoice();
+  }
+  if (v.classList.contains('vids') === !!on) return;
+  v.classList.add('tw');
+  clearTimeout(vidsTimer);
+  vidsTimer = setTimeout(() => v.classList.remove('tw'), 420);
+  v.classList.toggle('vids', !!on);
+  const sec = $('#vids');
+  if (sec) sec.hidden = !on;
+}
+
+/** Fermer arrete la lecture : une video qui continue de jouer hors ecran, non. */
+function closeVids() {
+  vidsIf(false);
+  const f = $('#vidFrame');
+  if (f) { try { f.pause(); } catch {} f.removeAttribute('src'); if (f.load) f.load(); }
+  const box = $('#vids');
+  if (box && box.classList) box.classList.remove('playing');
+  VIDPATH = null;
+}
+
+function rendVids() {
+  const box = $('#vidList');
+  if (!box) return;
+  if (!VIDS.length) {
+    box.innerHTML = '<div class="none">AUCUNE VIDEO DANS CE PROJET</div>';
+    return;
+  }
+  box.innerHTML = VIDS.map((v, i) => '<div class="vcard' + (v.path === VIDPATH ? ' on' : '')
+    + '" data-i="' + i + '"><div class="n">' + esc(vidNom(v.rel || v.name)) + '</div>'
+    + '<div class="s">' + esc(v.rel || v.name) + '</div>'
+    + '<div class="m">' + vidTaille(v.size) + ' · ' + vidQuand(v.mtime) + '</div></div>').join('');
+  for (const el of box.querySelectorAll('.vcard')) {
+    el.onclick = () => ouvreVid(VIDS[+el.dataset.i]);
+  }
+}
+
+function ouvreVid(v) {
+  if (!v || !v.path) return;
+  VIDPATH = v.path;
+  const box = $('#vids');
+  if (box && box.classList) box.classList.add('playing');
+  const f = $('#vidFrame');
+  if (f) {
+    f.src = auth('/api/raw?path=' + encodeURIComponent(v.path));
+    if (f.play) { const p = f.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+  const n = $('#vidName');
+  if (n) n.textContent = vidNom(v.rel || v.name);
+  rendVids();
+}
+
+/** Relit le dossier du workspace regarde (ou, a defaut, celui de l'agent affiche). */
+async function chargeVids() {
+  const a = AGENTS.find((x) => x.id === CURRENT);
+  const dir = WS || (a && a.cwd) || '';
+  const pas = $('#vidsStep');
+  if (!dir) { if (pas) pas.textContent = 'aucun projet'; VIDS = []; return rendVids(); }
+  if (pas) pas.textContent = 'lecture du dossier…';
+  let r = null;
+  try { r = await api('/api/videos?dir=' + encodeURIComponent(dir)).then((x) => x.json()); } catch {}
+  VIDS = (r && r.videos) || [];
+  if (pas) {
+    pas.textContent = VIDS.length
+      ? VIDS.length + (VIDS.length > 1 ? ' vidéos · ' : ' vidéo · ') + (dir.split('/').pop() || dir)
+      : (dir.split('/').pop() || dir);
+  }
+  rendVids();
+}
+
+/** La touche `v` et la pellicule du bandeau. */
+function toggleVids() {
+  const v = $('#v2');
+  if (v && v.classList && v.classList.contains('vids')) return closeVids();
+  vidsIf(true);
+  rendVids();
+  chargeVids();
+}
+
+const vidsClose = $('#vidsClose'); if (vidsClose) vidsClose.onclick = closeVids;
+const vidsRel = $('#vidsRel'); if (vidsRel) vidsRel.onclick = chargeVids;
+const wtVid = $('#wtVid'); if (wtVid) wtVid.onclick = toggleVids;
+
 // ---------- la colonne vocal (bouton 🎙️) ----------
 // Un vocal est uploadé, transcrit par whisper, résumé par Vibe : les propositions
 // de modification arrivent ici, avec un bouton accepter/refuser pour chacune.
@@ -4689,6 +4894,7 @@ function voiceIf(on) {
   const v = $('#v2');
   if (!v || !v.classList) return;
   if (on) closeWeb();   // le panneau vocal et le navigateur s'excluent
+  if (on && typeof closeVids === 'function') closeVids();   // ... et la colonne videos
   if (v.classList.contains('voice') === !!on) return;
   v.classList.add('tw');
   clearTimeout(voiceTimer);
@@ -7006,6 +7212,8 @@ const SVG = {
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg>',
+  // la pellicule : un rectangle, ses perforations, et le triangle de lecture
+  film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14"/><path d="M11 9.5l3.5 2.5-3.5 2.5z"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg>',
@@ -10722,6 +10930,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
   // les autres commandes : meme jeu, pose une fois. Les glyphes ont ete retires du
   // HTML, c'est ici que les icones arrivent.
   for (const [id, nom] of [['btnProjects', 'grid'], ['btnBell', 'bell'], ['wtWeb', 'globe'],
+                           ['wtVid', 'film'],
                            ['btnPhoto', 'cam'], ['btnMic', 'mic'], ['btnSend', 'send'],
                            ['btnRelance', 'again'], ['btnStop', 'stop'], ['btnCal', 'cal'],
                            ['btnClav', 'clav']]) {

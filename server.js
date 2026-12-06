@@ -9579,6 +9579,51 @@ async function handle(req, res, url) {
     return send(res, 200, { dir, exists: true, entries });
   }
 
+  /* -------------------------------------------------------------- videos ---
+   * Ce qu'un agent FABRIQUE se regarde dans l'app : la colonne videos liste les
+   * fichiers video du workspace, le plus recent en tete, et le lecteur les joue sur
+   * place. On ne sert PAS les octets ici — `/api/raw` le fait deja, et surtout il
+   * repond aux requetes partielles (`Range`) : sans elles un lecteur video ne sait
+   * pas se deplacer dans le fichier, il n'a que « lire depuis le debut ».
+   */
+  const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
+  if (req.method === 'GET' && p === '/api/videos') {
+    const dir = expandHome(url.searchParams.get('dir') || '');
+    let st = null;
+    try { st = fs.statSync(dir); } catch {}
+    if (!st || !st.isDirectory()) return send(res, 200, { dir, exists: false, videos: [] });
+    /* Parcours en largeur et BORNE. L'arbre, lui, ne descend que d'un niveau par
+     * appel ; ici il faut traverser (une video vit au fond d'un dossier de sortie),
+     * donc la borne remplace la paresse : 4 000 dossiers et 6 niveaux couvrent tout
+     * ce qu'on range a la main, au-dela c'est une arborescence de machine et un
+     * `readdirSync` sans fin bloquerait la boucle d'evenements pendant que des
+     * agents ecrivent dedans. */
+    const videos = [];
+    const file = [{ d: dir, n: 0 }];
+    let vus = 0;
+    while (file.length && vus < 4000 && videos.length < 300) {
+      const { d, n } = file.shift();
+      vus++;
+      let entries = [];
+      try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+      for (const e of entries) {
+        if (TREE_SKIP.has(e.name) || e.name.startsWith('.')) continue;
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) { if (n < 6) file.push({ d: full, n: n + 1 }); continue; }
+        if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
+        let s = null;
+        try { s = fs.statSync(full); } catch { continue; }
+        videos.push({
+          name: e.name, path: full, rel: path.relative(dir, full),
+          size: s.size, mtime: s.mtimeMs,
+        });
+      }
+    }
+    // la derniere fabriquee en tete : c'est celle qu'on vient de demander
+    videos.sort((a, b) => b.mtime - a.mtime);
+    return send(res, 200, { dir, exists: true, videos: videos.slice(0, 200) });
+  }
+
   /* ------------------------------------------------------------- carnets ---
    * L'univers CARNET range ses donnees comme le reste de l'app : des FICHIERS, que les
    * agents savent deja lire. Un dossier par carnet, un `carnet.json` pour ce qui le

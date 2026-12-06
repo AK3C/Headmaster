@@ -34,6 +34,47 @@ Trois choses a savoir :
 `padTouches` est **pure** — elle rend ce que la manette demande, sans rien envoyer — et
 c'est elle que `test/ui.js` verifie (86e a 86i).
 
+## LA COLONNE VIDEOS (6 decembre 2026)
+
+Demande d'Antoine : « un panneau sur la droite comme le browser, qui me permette de voir
+la liste des noms des videos creees et cliquer dessus pour les visualiser ».
+
+Un agent qui fabrique une video (un montage, une capture animee, un rendu) n'avait aucun
+moyen de la MONTRER : le flux ne remonte que des PNG, et le fichier restait sur le VPS.
+La colonne `#vids` fait pour les videos ce que `#web` fait pour les pages — **touche `v`**,
+ou la pellicule du bandeau des commandes.
+
+Ce qu'il faut savoir :
+
+- **elle liste le WORKSPACE regarde** (`WS`, a defaut le dossier de l'agent affiche),
+  la plus recente en tete. `GET /api/videos?dir=` parcourt en largeur, **borne a 4 000
+  dossiers et 6 niveaux** : l'arbre, lui, ne descend que d'un niveau par appel, mais une
+  video vit au fond d'un dossier de sortie — il faut traverser, donc la borne remplace la
+  paresse. Mesure sur les 1 074 dossiers de `~/projects` : 0,3 s ;
+- **les octets passent par `/api/raw`**, qui existait deja pour pdf.js et **repond aux
+  requetes partielles** (`Range`). C'est tout ce qui separe un lecteur video utilisable
+  d'un lecteur qui ne sait que « lire depuis le debut » : sans `206`, la barre de
+  progression ne se deplace pas ;
+- **le nom affiche est celui du DOSSIER quand le fichier s'appelle `final.mp4`**
+  (`vidNom`) — ou `video`, `out`, `export`, `master`, `render`. C'est le nom que tout le
+  monde donne a sa sortie : une liste de six `final.mp4` ne se lit pas, alors que
+  `2026-12-06-mallemort-bonnieux-112-virages` dit tout. Le chemin reste ecrit dessous ;
+- **`preload="none"`** : la liste peut porter vingt fichiers de 20 Mo, on ne telecharge
+  que celui qu'on tape ;
+- **fermer arrete la lecture** (`closeVids` : pause, `removeAttribute('src')`). Une video
+  qui continue hors ecran est exactement le defaut deja paye par le cadre du navigateur,
+  ou la musique d'un jeu cite jouait console fermee ;
+- **les trois colonnes de droite s'excluent** — navigateur, vocal, videos : il n'y a
+  qu'une troisieme piste de grille, et chacune chasse les deux autres (`vidsIf`,
+  `webIf`, `voiceIf`). Comme le panneau vocal, `#vids` porte `hidden` ET
+  `#vids[hidden]{display:none}` : sans cette regle, la section repliee reste un element
+  de grille, tombe sur une deuxieme rangee et laisse une bande de fond en bas de l'app.
+
+Piege du banc : un id absent de la liste `byId` de `test/ui.js` rend un noeud **neuf a
+chaque `querySelector`** — `ouvreVid` posait donc sa `src` dans une copie que le controle
+ne relisait jamais, et le controle echouait sur du code juste. Les huit noeuds de la
+colonne y sont declares (section 87).
+
 ## La memoire de l'iPad — les carres noirs (20 octobre 2026)
 
 Antoine : « il y a beaucoup trop de carres noirs dans l'app et de temps de chargement »,

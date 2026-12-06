@@ -147,6 +147,9 @@ for (const id of ['conn', 'hint', 'btnFilter', 'agents', 'feed', 'empty', 'thumb
   'editor', 'edTabs', 'edBody', 'right', 'others', 'wtTerm', 'wtSearch',
   'web', 'webHead', 'webHost', 'webUrl', 'webTabs', 'webBody', 'webFrame', 'webCard',
   'webRel', 'webOut', 'webClose', 'wtWeb', 'webGrid', 'webBack',
+  // la colonne videos : le lecteur et la liste doivent etre STABLES eux aussi, sinon
+  // `ouvreVid` pose sa `src` dans une copie que le controle ne relit jamais
+  'vids', 'vidsStep', 'vidsRel', 'vidsClose', 'vidPlayer', 'vidFrame', 'vidName', 'vidList', 'wtVid',
   // l'editeur : ces noeuds-la doivent etre STABLES d'un querySelector a l'autre,
   // sinon le code ecrit dans une copie et le test relit une autre
   'editor', 'edTabs', 'edTools', 'edBody', 'edCode', 'edPre', 'edGut', 'edText',
@@ -3511,3 +3514,50 @@ setTimeout(() => {
       && ctx.JEUX_ON === true ? 'OK' : 'KO');
   ctx.showJeux(false);
 }, 10900);
+
+/* ==========================================================================
+ * 87. LA COLONNE VIDEOS
+ *
+ * Ce qu'un agent fabrique se regarde dans l'app. Deux choses se verifient ici et
+ * nulle part ailleurs : le NOM affiche — `final.mp4` ne dit rien, c'est le dossier
+ * qui porte le sujet — et l'exclusion des trois colonnes de droite, qui n'ont qu'une
+ * piste de grille pour elles trois.
+ * ========================================================================== */
+setTimeout(() => {
+  console.log('87a. un nom creux rend le dossier :',
+    ctx.vidNom('social/sorties/2026-12-06-mallemort-bonnieux/final.mp4')
+      === '2026-12-06-mallemort-bonnieux' ? 'OK' : 'KO');
+  console.log('87b. ... un vrai nom de fichier est garde, sans son extension :',
+    ctx.vidNom('rushes/col-de-la-bonette.mp4') === 'col-de-la-bonette' ? 'OK' : 'KO');
+  console.log('87c. ... un fichier creux a la racine garde son nom :',
+    ctx.vidNom('final.mp4') === 'final' ? 'OK' : 'KO');
+  console.log('87d. la taille se lit en Mo au-dela du mega :',
+    ctx.vidTaille(20004619) === '19 Mo' && ctx.vidTaille(4096) === '4 ko' ? 'OK' : 'KO');
+  console.log('87e. l age se compte avant de devenir une date :',
+    ctx.vidQuand(Date.now() - 600000) === 'il y a 10 min'
+      && ctx.vidQuand(0) === '' ? 'OK' : 'KO');
+
+  ctx.vidsIf(true);
+  console.log('87f. la colonne s ouvre sur la grille :',
+    ctx.document.querySelector('#v2').classList.contains('vids') === true ? 'OK' : 'KO');
+  ctx.webIf(true);
+  console.log('87g. ... et le navigateur la chasse : une seule troisieme colonne :',
+    ctx.document.querySelector('#v2').classList.contains('vids') === false
+      && ctx.document.querySelector('#v2').classList.contains('web') === true ? 'OK' : 'KO');
+  ctx.vidsIf(true);
+  console.log('87h. ... l inverse aussi :',
+    ctx.document.querySelector('#v2').classList.contains('web') === false
+      && ctx.document.querySelector('#v2').classList.contains('vids') === true ? 'OK' : 'KO');
+  ctx.ouvreVid({ path: '/tmp/x.mp4', rel: 'x.mp4', name: 'x.mp4' });
+  console.log('87i. ouvrir une video arme le lecteur :',
+    byId.vids.classList.contains('playing') === true
+      && /x\.mp4/.test(byId.vidFrame.src || '') ? 'OK' : 'KO');
+  ctx.closeVids();
+  /* FERMER ARRETE LA LECTURE. Sans ca, le son d'une video continuait colonne fermee —
+     exactement le defaut deja paye par le cadre du navigateur (voir `#webFrame`). */
+  console.log('87j. fermer replie la colonne et vide le lecteur :',
+    ctx.document.querySelector('#v2').classList.contains('vids') === false
+      && !byId.vidFrame.src
+      && byId.vids.classList.contains('playing') === false
+      ? 'OK' : 'KO');
+}, 11000);
