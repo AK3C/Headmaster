@@ -4750,6 +4750,7 @@ if (feedBox && feedBox.addEventListener) {
 // (`Range`) : sans elles, un lecteur video ne sait pas se deplacer dans le fichier.
 
 let VIDS = [];             // la derniere liste rendue
+let VIDS_TOUS = false;     // la liste vient-elle de TOUS les projets ?
 let VIDPATH = null;        // le chemin de la video ouverte
 let vidsTimer = null;
 
@@ -4817,12 +4818,12 @@ function rendVids() {
   const box = $('#vidList');
   if (!box) return;
   if (!VIDS.length) {
-    box.innerHTML = '<div class="none">AUCUNE VIDEO DANS CE PROJET</div>';
+    box.innerHTML = '<div class="none">AUCUNE VIDEO — NI DANS CE PROJET, NI DANS LES AUTRES</div>';
     return;
   }
   box.innerHTML = VIDS.map((v, i) => '<div class="vcard' + (v.path === VIDPATH ? ' on' : '')
     + '" data-i="' + i + '"><div class="n">' + esc(vidNom(v.rel || v.name)) + '</div>'
-    + '<div class="s">' + esc(v.rel || v.name) + '</div>'
+    + '<div class="s">' + esc((VIDS_TOUS && v.projet ? v.projet + '/' : '') + (v.rel || v.name)) + '</div>'
     + '<div class="m">' + vidTaille(v.size) + ' · ' + vidQuand(v.mtime) + '</div></div>').join('');
   for (const el of box.querySelectorAll('.vcard')) {
     el.onclick = () => ouvreVid(VIDS[+el.dataset.i]);
@@ -4849,15 +4850,30 @@ async function chargeVids() {
   const a = AGENTS.find((x) => x.id === CURRENT);
   const dir = WS || (a && a.cwd) || '';
   const pas = $('#vidsStep');
-  if (!dir) { if (pas) pas.textContent = 'aucun projet'; VIDS = []; return rendVids(); }
   if (pas) pas.textContent = 'lecture du dossier…';
+  const nom = (dir.split('/').pop() || dir);
   let r = null;
-  try { r = await api('/api/videos?dir=' + encodeURIComponent(dir)).then((x) => x.json()); } catch {}
+  if (dir) {
+    try { r = await api('/api/videos?dir=' + encodeURIComponent(dir)).then((x) => x.json()); } catch {}
+  }
   VIDS = (r && r.videos) || [];
+  VIDS_TOUS = false;
+  /* RIEN DANS CE PROJET NE VEUT PAS DIRE RIEN. Le workspace d'une conversation n'est
+   * pas toujours celui ou le fichier a ete ecrit — l'agent qui monte les videos moto
+   * vit dans un autre dossier que celui ou il range ses sorties. On elargit donc a
+   * TOUS les projets au lieu d'annoncer un vide qui n'existe pas. */
+  if (!VIDS.length) {
+    let t = null;
+    try {
+      t = await api('/api/videos?tous=1&dir=' + encodeURIComponent(dir || '')).then((x) => x.json());
+    } catch {}
+    VIDS = (t && t.videos) || [];
+    VIDS_TOUS = VIDS.length > 0;
+  }
   if (pas) {
-    pas.textContent = VIDS.length
-      ? VIDS.length + (VIDS.length > 1 ? ' vidéos · ' : ' vidéo · ') + (dir.split('/').pop() || dir)
-      : (dir.split('/').pop() || dir);
+    pas.textContent = !VIDS.length ? (dir ? nom : 'aucun projet')
+      : VIDS.length + (VIDS.length > 1 ? ' vidéos · ' : ' vidéo · ')
+        + (VIDS_TOUS ? 'tous les projets' : nom);
   }
   rendVids();
 }

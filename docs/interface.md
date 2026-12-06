@@ -47,7 +47,12 @@ ou la pellicule du bandeau des commandes.
 Ce qu'il faut savoir :
 
 - **elle liste le WORKSPACE regarde** (`WS`, a defaut le dossier de l'agent affiche),
-  la plus recente en tete. `GET /api/videos?dir=` parcourt en largeur, **borne a 4 000
+  la plus recente en tete — et **si ce projet n'en a aucune, elle elargit a tous les
+  projets connus** (`?tous=1`, le nom du projet en tete du chemin). Premiere version :
+  elle annoncait « aucune video dans ce projet » et s'arretait la. C'est faux par
+  omission — la conversation qui MONTE les videos moto vit dans le workspace
+  `MotoWork` et range ses sorties dans `moto` : le panneau etait vide le jour ou il
+  venait d'etre ecrit pour ca. `GET /api/videos?dir=` parcourt en largeur, **borne a 4 000
   dossiers et 6 niveaux** : l'arbre, lui, ne descend que d'un niveau par appel, mais une
   video vit au fond d'un dossier de sortie — il faut traverser, donc la borne remplace la
   paresse. Mesure sur les 1 074 dossiers de `~/projects` : 0,3 s ;

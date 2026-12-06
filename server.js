@@ -9587,21 +9587,16 @@ async function handle(req, res, url) {
    * pas se deplacer dans le fichier, il n'a que « lire depuis le debut ».
    */
   const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
-  if (req.method === 'GET' && p === '/api/videos') {
-    const dir = expandHome(url.searchParams.get('dir') || '');
-    let st = null;
-    try { st = fs.statSync(dir); } catch {}
-    if (!st || !st.isDirectory()) return send(res, 200, { dir, exists: false, videos: [] });
-    /* Parcours en largeur et BORNE. L'arbre, lui, ne descend que d'un niveau par
-     * appel ; ici il faut traverser (une video vit au fond d'un dossier de sortie),
-     * donc la borne remplace la paresse : 4 000 dossiers et 6 niveaux couvrent tout
-     * ce qu'on range a la main, au-dela c'est une arborescence de machine et un
-     * `readdirSync` sans fin bloquerait la boucle d'evenements pendant que des
-     * agents ecrivent dedans. */
-    const videos = [];
-    const file = [{ d: dir, n: 0 }];
+  /* Parcours en largeur et BORNE. L'arbre, lui, ne descend que d'un niveau par appel ;
+   * ici il faut traverser (une video vit au fond d'un dossier de sortie), donc la
+   * borne remplace la paresse : 4 000 dossiers et 6 niveaux couvrent tout ce qu'on
+   * range a la main, au-dela c'est une arborescence de machine et un `readdirSync`
+   * sans fin bloquerait la boucle d'evenements pendant que des agents ecrivent dedans. */
+  const videosDe = (racine, budget = 4000) => {
+    const out = [];
+    const file = [{ d: racine, n: 0 }];
     let vus = 0;
-    while (file.length && vus < 4000 && videos.length < 300) {
+    while (file.length && vus < budget && out.length < 300) {
       const { d, n } = file.shift();
       vus++;
       let entries = [];
@@ -9613,14 +9608,37 @@ async function handle(req, res, url) {
         if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
         let s = null;
         try { s = fs.statSync(full); } catch { continue; }
-        videos.push({
-          name: e.name, path: full, rel: path.relative(dir, full),
-          size: s.size, mtime: s.mtimeMs,
+        out.push({
+          name: e.name, path: full, rel: path.relative(racine, full),
+          projet: path.basename(racine), size: s.size, mtime: s.mtimeMs,
         });
       }
     }
+    return out;
+  };
+  if (req.method === 'GET' && p === '/api/videos') {
+    const dir = expandHome(url.searchParams.get('dir') || '');
+    /* `tous=1` : TOUS les projets connus, pas seulement celui qu'on regarde. Le
+     * workspace d'une conversation n'est pas toujours celui ou le fichier a ete
+     * ecrit — un agent du projet `MotoWork` fabrique dans `moto` —, et « aucune
+     * video dans ce projet » est alors un mensonge par omission. */
+    if (url.searchParams.get('tous') === '1') {
+      const racines = [...new Set(loadProjects().map((x) => x.cwd).concat(dir ? [dir] : []))];
+      const videos = [];
+      for (const r of racines) {
+        let s = null;
+        try { s = fs.statSync(r); } catch {}
+        if (!s || !s.isDirectory()) continue;
+        for (const v of videosDe(r, 1500)) videos.push(v);
+      }
+      videos.sort((a, b) => b.mtime - a.mtime);
+      return send(res, 200, { dir, exists: true, tous: true, videos: videos.slice(0, 200) });
+    }
+    let st = null;
+    try { st = fs.statSync(dir); } catch {}
+    if (!st || !st.isDirectory()) return send(res, 200, { dir, exists: false, videos: [] });
     // la derniere fabriquee en tete : c'est celle qu'on vient de demander
-    videos.sort((a, b) => b.mtime - a.mtime);
+    const videos = videosDe(dir).sort((a, b) => b.mtime - a.mtime);
     return send(res, 200, { dir, exists: true, videos: videos.slice(0, 200) });
   }
 
