@@ -329,12 +329,20 @@ body{display:flex;flex-direction:column;
 
 @media (max-width:860px){
   #ecApp{flex-direction:column}
-  #ecPan{flex:0 0 auto;width:auto;max-height:40%;border-left:0;border-top:1px solid var(--pan2)}
+  /* UNE HAUTEUR FIXE, ET SURTOUT PAS « CE QUE LE CONTENU DEMANDE » (7 decembre 2026).
+   * Le panneau etait en `height:auto` sous un `max-height` : il grandissait d'une ligne
+   * a chaque coup joue, `ecTaille` remesurait, et LE PLATEAU RETRECISSAIT A CHAQUE COUP
+   * — 299 px au depart, 226 px huit coups plus tard, mesure sur une fenetre de 820 sur
+   * 560. On jouait en regardant son plateau fondre, et c'est la feuille de partie qui le
+   * mangeait. Avec une base fixe, le panneau fait la meme hauteur du premier coup au
+   * dernier : la liste DEFILE dedans au lieu de pousser. */
+  #ecPan{flex:0 0 38%;width:auto;max-height:none;min-height:0;
+    border-left:0;border-top:1px solid var(--pan2)}
   /* L'EXPLICATION OUVERTE PREND PLUS DE PLACE, ET LE PLATEAU RETRECIT POUR LA LAISSER
    * PASSER — c'est `ecTaille`, rappele a chaque ouverture, qui s'en charge. Sans lui, le
    * plateau gardait sa taille, debordait par le HAUT et sortait de l'ecran : on ouvrait
    * l'explication d'un coup et on perdait de vue la moitie du plateau dont elle parle. */
-  #ecPan.ouvert{max-height:58%}
+  #ecPan.ouvert{flex:0 0 58%}
   /* L'EXPLICATION PREND LE CORPS DU PANNEAU ET DEFILE DEDANS (`flex:1` + `min-height:0`),
    * au lieu de pousser le reste dehors. Laissee a sa hauteur naturelle, elle depassait
    * le bas de l'ecran : la barre de navigation — les fleches avec lesquelles on passe au

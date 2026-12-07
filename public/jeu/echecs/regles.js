@@ -98,10 +98,27 @@ function ecDepart() { return ecLitFen(EC_DEPART); }
 
 /* LA CLE D'UNE POSITION — pour la nulle par repetition. Elle porte le plateau, le trait,
  * les droits de roque ET la case de prise en passant : deux plateaux identiques ou l'un
- * permet une prise en passant ne sont PAS la meme position (regle FIDE). */
+ * permet une prise en passant ne sont PAS la meme position (regle FIDE).
+ *
+ * LES CASES VIDES S'ECRIVENT `.`, ET C'EST TOUTE L'HISTOIRE D'UN BUG (7 decembre 2026).
+ * `plateau` porte une chaine VIDE pour une case vide, et `['', '', 'P'].join('')` rend
+ * `'P'` : les vides s'evaporaient, et la clef ne gardait que la SUITE des pieces, sans
+ * leurs cases. Deux positions qui se lisent dans le meme ordre avaient donc la meme
+ * clef — un pion en a3 et un pion en b3 rendaient exactement la meme chaine. Mesure sur
+ * 18 000 positions tirees au hasard : UNE CLEF SUR DIX mentait.
+ *
+ * Ce qu'Antoine voyait : « partie nulle par repetition » au troisieme coup d'une partie
+ * neuve, sans qu'aucune position ne se soit repetee. C'est la panne la plus difficile a
+ * soupconner qui soit — la regle etait juste, le compteur etait juste, et c'est ce qu'on
+ * comptait qui etait faux.
+ *
+ * Un point a connaitre : la forme de la clef CHANGE avec cette correction. Les clefs
+ * gardees dans le navigateur (`pd_echecs`) par une partie d'avant ne correspondront plus
+ * aux neuves — sans consequence, la detection repart simplement de cette partie-la. */
 function ecCle(e) {
-  var r = e.roques;
-  return e.plateau.join('') + '|' + e.trait + '|'
+  var r = e.roques, plat = '';
+  for (var k = 0; k < 64; k++) plat += e.plateau[k] || '.';
+  return plat + '|' + e.trait + '|'
     + (r.blanc.roi ? 'K' : '') + (r.blanc.dame ? 'Q' : '')
     + (r.noir.roi ? 'k' : '') + (r.noir.dame ? 'q' : '') + '|' + (e.ep == null ? '-' : e.ep);
 }

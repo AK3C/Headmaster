@@ -148,6 +148,33 @@ faut retenir. Le coup joue **figure toujours** dans les autres coups, avec son r
 `MONTRE` (l'explication ouverte), **pas** a « on relit » : calee sur la relecture, elle ne
 s'affichait jamais pour le dernier coup joue — celui qu'on ouvre neuf fois sur dix.
 
+### Deux pannes du 7 decembre 2026
+
+**« PARTIE NULLE PAR REPETITION » AU TROISIEME COUP D'UNE PARTIE NEUVE.** La regle etait
+juste, le compteur etait juste — c'est ce qu'on comptait qui etait faux. `ecCle` collait
+le plateau avec `plateau.join('')`, et une case vide y est une chaine VIDE :
+`['', '', 'P'].join('')` rend `'P'`. Les vides s'evaporaient, la cle ne gardait donc que
+la **suite des pieces sans leurs cases**, et un pion en a3 rendait exactement la meme
+chaine qu'un pion en b3. Mesure sur 18 000 positions tirees au hasard : **une cle sur
+dix** designait deux positions differentes — trois fausses rencontres suffisaient a
+declarer la nulle. Les cases vides s'ecrivent desormais `.`, et la cle fait toujours
+64 caracteres. Conséquence sans gravite a connaitre : la forme de la cle a change, les
+cles gardees dans `pd_echecs` par une partie d'avant ne correspondent plus aux neuves.
+
+**LE PLATEAU RETRECISSAIT A CHAQUE COUP.** Sous 860 px, le panneau etait en hauteur
+automatique sous un `max-height` : il grandissait d'une ligne a chaque coup joue,
+`ecTaille` remesurait, et le plateau fondait — 299 px au premier coup, 226 px au
+huitieme, mesure sur une fenetre de 820 sur 560. On jouait en regardant son plateau
+diminuer, et c'etait la feuille de partie qui le mangeait. Le panneau a maintenant une
+**base fixe** (`flex:0 0 38%`, et 58 % quand l'explication est ouverte) : la liste DEFILE
+dedans au lieu de pousser, et le plateau fait la meme taille du premier coup au dernier.
+Contrepartie assumee : en debut de partie le panneau est en partie vide, la ou il
+s'ajustait au contenu. Un plateau stable vaut mieux qu'un plateau grand deux coups.
+
+**REGLE GENERALE QUI VAUT POUR LES DEUX :** rien de ce qui GRANDIT avec la partie (la
+feuille de coups, les pieces prises, le bilan) ne doit entrer dans le calcul de la taille
+du plateau.
+
 ### Les pieges de mise en page deja payes
 
 - **`ecTaille` se rappelle quand le panneau s'ouvre, et APRES que le texte est pose.**
@@ -183,7 +210,7 @@ bouton ⇅ retourne le plateau a la main et **gagne toujours** sur l'automatisme
 | `public/jeu/echecs/ouvrier.js` | l'IA dans un fil a part : `coup`, `analyse`, et `racine` (la note) |
 | `public/jeu/echecs/pieces.js` | les douze pieces en SVG (jeu Cburnett, CC BY-SA 3.0), en data-URL, et le credit a afficher |
 | `public/jeu/echecs/index.html` | la page du jeu : plateau, cartes joueur, jauge, feuille de partie, pastilles, explication |
-| `test/echecs.js` | 25 controles, dont le perft sur les quatre positions de reference |
+| `test/echecs.js` | 28 controles, dont le perft sur les quatre positions de reference et la **cle de position** (les cases vides doivent y figurer, voir plus bas) |
 | `test/echecs-ia.js` | 20 controles du moteur de recherche |
 | `test/echecs-notes.js` | 57 controles de la note d'un coup : la regle (pure), la mesure (sur de vraies positions), le livre, les textes, le bilan |
 

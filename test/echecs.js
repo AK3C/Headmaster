@@ -132,6 +132,48 @@ ok('cent demi-coups sans prise ni pion : nulle',
   ok('... et la cle change avec le trait', String(EC.ecCle(apres) !== cle), EC.ecCle(apres) !== cle);
 }
 
+/* LA CLE DOIT PORTER LES CASES VIDES, ET C'EST UN BUG DEJA PAYE (7 decembre 2026).
+ * `plateau` met une chaine VIDE sur une case vide, et `['', '', 'P'].join('')` rend
+ * `'P'` : les vides s'evaporaient, la cle ne gardait que la SUITE des pieces sans leurs
+ * cases, et un pion en a3 rendait la meme chaine qu'un pion en b3. Antoine a vu
+ * « partie nulle par repetition » au troisieme coup d'une partie neuve.
+ *
+ * LE PREMIER CONTROLE EST CELUI QUI AURAIT ATTRAPE LA PANNE ; le second mesure ce qu'elle
+ * valait vraiment, parce qu'un cas isole ne dit pas s'il s'agit d'un hasard rare : sur
+ * des parties tirees au sort, UNE CLE SUR DIX mentait. */
+{
+  const a3 = EC.ecLitFen('rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR b KQkq - 0 1');
+  const b3 = EC.ecLitFen('rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR b KQkq - 0 1');
+  ok('un pion en a3 et un pion en b3 n ont pas la meme cle',
+    EC.ecCle(a3) === EC.ecCle(b3) ? 'MEME CLE' : 'cles distinctes',
+    EC.ecCle(a3) !== EC.ecCle(b3));
+  ok('la cle fait 64 cases, vides comprises',
+    EC.ecCle(a3).split('|')[0].length, EC.ecCle(a3).split('|')[0].length === 64);
+
+  /* DES PARTIES AU HASARD, GRAINE FIXE : un banc qui tire au sort a chaque execution
+   * passe un jour et echoue le lendemain sans qu'on ait rien change. */
+  let graine = 12345;
+  const tire = (n) => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return graine % n; };
+  const vues = new Map();
+  let menteuses = 0, total = 0;
+  for (let g = 0; g < 60; g++) {
+    let e = EC.ecDepart();
+    for (let demi = 0; demi < 50; demi++) {
+      const cs = EC.ecCoups(e);
+      if (!cs.length) break;
+      e = EC.ecJoue(e, cs[tire(cs.length)]);
+      const k = EC.ecCle(e);
+      const f = EC.ecVersFen(e).split(' ').slice(0, 4).join(' ');
+      total++;
+      if (vues.has(k) && vues.get(k) !== f) menteuses++;
+      else vues.set(k, f);
+    }
+  }
+  ok(`sur ${total} positions tirees au sort, aucune cle ne ment`,
+    menteuses ? menteuses + ' cles pour deux positions differentes' : 'aucune collision',
+    menteuses === 0);
+}
+
 /* LA NOTATION — en FRANCAIS, et desambiguisee. Les deux cavaliers blancs (b1 et f1) vont
  * tous les deux en d2 : la colonne doit apparaitre, sinon la feuille de partie est
  * fausse. Attention en montant la position : g1 ne voit PAS d2, b1 et f1 si. */
