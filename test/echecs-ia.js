@@ -136,4 +136,92 @@ ok('les six classes ont toutes un mot a afficher', Object.keys(EC_IA_MOTS).join(
     blancs.score > 500 && noirs.score > 500);
 }
 
+/* ================================================================ LES NIVEAUX
+ * L'ECHELLE EN ELO (demande d'Antoine le 7 decembre 2026 : 200 a 2500, par 300).
+ *
+ * CE QUE CE BANC PROUVE, ET CE QU'IL NE PROUVE PAS. Il ne prouve PAS que le palier
+ * « 1400 » vaut 1400 Elo FIDE : personne n'a fait jouer ce moteur contre des joueurs
+ * classes, et ces chiffres sont des CIBLES, pas des mesures. Ce qu'il prouve, et qui
+ * est la seule promesse faite au joueur : l'ECHELLE EST DANS LE BON SENS — un palier
+ * joue mieux que celui d'en dessous, et le bas de l'echelle joue vraiment mal.
+ *
+ * LA MESURE EST LA PERTE MOYENNE PAR COUP contre une reference profonde, c'est-a-dire
+ * exactement ce que le debrief montre au joueur. Un palier qui lache 1,2 pion par coup
+ * pend des pieces ; un palier a 0,1 joue juste.
+ *
+ * `Math.random` EST REMPLACE PAR UN TIRAGE A GRAINE FIXE. `ecIaCoupElo` se trompe
+ * volontairement, donc au hasard : sans graine, ce banc passerait un jour et echouerait
+ * le lendemain sans qu'on ait touche a une ligne. On le remet en place apres. */
+{
+  const vraiHasard = Math.random;
+  let g = 20261207;
+  Math.random = () => { g = (g * 1103515245 + 12345) & 0x7fffffff; return g / 0x7fffffff; };
+
+  const uci = (c) => ecNom(c.de) + ecNom(c.vers) + (c.promo || '');
+  /* DES POSITIONS DE MILIEU DE PARTIE, tirees a graine fixe elles aussi. La position de
+   * depart ne separerait rien : tous les premiers coups s'y valent a peu pres. */
+  const refs = [];
+  {
+    let e = ecDepart();
+    for (let i = 0; i < 22; i++) {
+      const cs = ecCoups(e);
+      if (!cs.length) break;
+      e = ecJoue(e, cs[Math.floor(Math.random() * cs.length)]);
+      if (i >= 6 && i % 4 === 0) {
+        const r = ecIaRacine(e, 350, 4);
+        if (r.coups.length > 4) refs.push({ fen: ecVersFen(e), r });
+      }
+    }
+  }
+
+  const perte = (elo) => {
+    let somme = 0, nb = 0;
+    for (const { fen, r: ref } of refs) {
+      const e = ecLitFen(fen);
+      for (let i = 0; i < 3; i++) {
+        const r = ecIaCoupElo(e, elo);
+        if (!r.coup) continue;
+        const m = ref.coups.find((c) => uci(c.coup) === uci(r.coup));
+        if (!m) continue;
+        somme += Math.max(0, Math.min(1500, ref.coups[0].score - m.score));
+        nb++;
+      }
+    }
+    return nb ? somme / nb : 0;
+  };
+
+  ok('les neuf paliers vont de 200 a 2500 par tranches de 300',
+    EC_ELO_LISTE.join(' '),
+    EC_ELO_LISTE[0] === 200 && EC_ELO_LISTE[EC_ELO_LISTE.length - 1] === 2500
+      && EC_ELO_LISTE.length === 9
+      && EC_ELO_LISTE.slice(1, 8).every((v, i) => v - EC_ELO_LISTE[i] === 300));
+
+  ok('un niveau inconnu retombe sur le palier le plus proche',
+    ecIaNiveau(1234).elo + ' / ' + ecIaNiveau(99999).elo + ' / ' + ecIaNiveau(0).elo,
+    ecIaNiveau(1234).elo === 1100 && ecIaNiveau(99999).elo === 2500
+      && ecIaNiveau(0).elo === 200);
+
+  ok('chaque palier rend un coup LEGAL',
+    'les ' + EC_ELO_LISTE.length + ' paliers',
+    EC_ELO_LISTE.every((elo) => {
+      const e = ecLitFen(refs[0].fen);
+      const r = ecIaCoupElo(e, elo);
+      return r.coup && ecCoups(e).some((c) => uci(c) === uci(r.coup));
+    }));
+
+  /* ON COMPARE DES PALIERS ECARTES, PAS DES VOISINS. Deux paliers voisins se tiennent a
+   * quelques centiemes de pion et le tirage au sort peut les inverser sur un echantillon
+   * de cette taille — un banc qui l'exigerait serait un banc qui clignote. Trois crans
+   * d'ecart, en revanche, doivent se voir. */
+  const bas = perte(200), milieu = perte(1100), haut = perte(2000);
+  ok('le bas de l echelle joue vraiment mal (plus d un demi-pion lache par coup)',
+    (bas / 100).toFixed(2) + ' pion', bas > 50);
+  ok('... le milieu fait nettement mieux que le bas',
+    (milieu / 100).toFixed(2) + ' contre ' + (bas / 100).toFixed(2), milieu < bas * 0.7);
+  ok('... et le haut fait nettement mieux que le milieu',
+    (haut / 100).toFixed(2) + ' contre ' + (milieu / 100).toFixed(2), haut < milieu * 0.7);
+
+  Math.random = vraiHasard;
+}
+
 console.log(`\n${n} controles — ${process.exitCode ? 'IL Y A DES KO' : 'tout passe'}`);

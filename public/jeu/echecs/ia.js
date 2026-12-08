@@ -334,6 +334,103 @@ function ecIaSacrifie(e, coup, ms) {
   return { donne: avant - ecIaMateriel(fin, camp), riposte: riposte.coup };
 }
 
+/* ================================================================
+ * LES NIVEAUX, EN ELO — demande d'Antoine le 7 decembre 2026 :
+ * « de 200 a 2500, toutes les tranches de 300 ».
+ *
+ * CE QUE CES CHIFFRES SONT, ET CE QU'ILS NE SONT PAS. Ce sont des CIBLES, pas des Elo
+ * mesures : personne n'a fait jouer ce moteur cinquante parties contre des joueurs
+ * classes pour le calibrer, et annoncer « 1400 Elo » comme un fait serait une invention.
+ * Ce qui EST verifie (`test/echecs-ia.js`) : l'ORDRE. Un palier joue strictement mieux
+ * que celui d'en dessous, mesure sur des positions tactiques ou le bon coup est connu.
+ * C'est un cadran que le joueur comprend, pas un classement FIDE.
+ *
+ * DEUX BOUTONS, ET LE SECOND EST LE PLUS IMPORTANT :
+ *   — la PROFONDEUR et le TEMPS font la force brute. Seuls, ils ne suffisent pas : meme
+ *     a un pli, le moteur ne pend jamais une piece en un coup, et il joue deja comme un
+ *     club. On ne descend pas a 400 Elo en reflechissant moins ;
+ *   — la FAUTE le fait jouer autre chose que son meilleur coup. `fautes` est la
+ *     probabilite de se tromper, `fenetre` dit de combien (en centiemes de pion) le coup
+ *     choisi peut etre moins bon. C'est ce qui donne un adversaire qui PEND une piece de
+ *     temps en temps, ce que fait un debutant et qu'aucune reduction de profondeur ne
+ *     reproduit.
+ *
+ * `ecIaRacine` rend deja le score de CHAQUE coup : la faute ne coute donc aucune
+ * recherche de plus, on choisit simplement une autre ligne de la liste qu'on a.
+ */
+/* LES NEUF PALIERS. La colonne qui separe vraiment deux voisins est `fautes`, PAS la
+ * profondeur : un premier reglage montait la profondeur par paliers de deux (1,1,2,2,
+ * 3,3,4,5,6) et les niveaux marchaient par PAIRES — 200 et 500 rendaient la meme perte
+ * moyenne (1,50 et 1,57 pion), 800 et 1100 aussi. Pire, 500 jouait tres legerement moins
+ * bien que 200. La profondeur domine tout le reste des qu'elle change, et ne fait rien
+ * quand elle ne change pas : c'est la faute qui doit porter l'echelle entre deux
+ * profondeurs egales. */
+var EC_ELO = [
+  { elo: 200,  ms: 50,   prof: 1, fautes: 0.80, fenetre: 2000 },
+  { elo: 500,  ms: 70,   prof: 1, fautes: 0.60, fenetre: 1200 },
+  { elo: 800,  ms: 110,  prof: 2, fautes: 0.45, fenetre: 800 },
+  { elo: 1100, ms: 180,  prof: 2, fautes: 0.32, fenetre: 500 },
+  { elo: 1400, ms: 300,  prof: 3, fautes: 0.22, fenetre: 320 },
+  { elo: 1700, ms: 500,  prof: 3, fautes: 0.13, fenetre: 190 },
+  { elo: 2000, ms: 800,  prof: 4, fautes: 0.07, fenetre: 110 },
+  { elo: 2300, ms: 1400, prof: 5, fautes: 0.025, fenetre: 55 },
+  { elo: 2500, ms: 2200, prof: 6, fautes: 0,    fenetre: 0 },
+];
+
+/* LES CHIFFRES A AFFICHER, tires de la table : une seule liste a tenir a jour. */
+var EC_ELO_LISTE = EC_ELO.map(function (n) { return n.elo; });
+
+/* LE PALIER D'UN ELO DEMANDE — le plus proche, et jamais `undefined`. Un niveau inconnu
+ * (une vieille sauvegarde, une faute de frappe dans un script) doit donner un adversaire
+ * jouable, pas un plantage au premier coup. */
+function ecIaNiveau(elo) {
+  var garde = EC_ELO[4], ecart = Infinity;
+  for (var k = 0; k < EC_ELO.length; k++) {
+    var d = Math.abs(EC_ELO[k].elo - (elo || 0));
+    if (d < ecart) { ecart = d; garde = EC_ELO[k]; }
+  }
+  return garde;
+}
+
+/* LE COUP DE L'ADVERSAIRE A UN NIVEAU DONNE.
+ *
+ * L'OUVERTURE RESTE TIREE AU SORT MEME AU PLUS HAUT NIVEAU (les trois premiers coups,
+ * fenetre de 40 centiemes). Sans ca, le palier 2500 rejoue la meme partie a l'identique
+ * et on l'apprend par coeur en trois soirees — ce qui est une facon de perdre un
+ * adversaire sans rien gagner en force. */
+function ecIaCoupElo(e, elo) {
+  var n = ecIaNiveau(elo);
+  var r = ecIaRacine(e, n.ms, n.prof);
+  if (!r.coups.length) return { coup: null, score: 0, prof: 0, niveau: n.elo };
+  var top = r.coups[0];
+  var fenetre = n.fenetre, fautes = n.fautes;
+  if (e.coup <= 3) { fenetre = Math.max(fenetre, 40); fautes = Math.max(fautes, 0.75); }
+
+  var choisi = top;
+  if (fautes > 0 && Math.random() < fautes) {
+    /* LES CANDIDATS SONT CEUX QUI TIENNENT DANS LA FENETRE. On tire parmi EUX, le
+     * meilleur compris : exclure le premier forcerait la faute a chaque fois qu'elle
+     * tombe, et un debutant joue quand meme le bon coup la plupart du temps.
+     *
+     * LES SCORES SONT BORNES A ±20 PIONS AVANT D'ETRE COMPARES, et c'est la ligne qui
+     * fait la difference entre un debutant credible et un debutant qui mate toujours.
+     * Un mat vaut 99 999 : aucune fenetre, meme de dix pions, n'y laisse entrer un coup
+     * qui ne mate pas — le palier 200 Elo trouvait donc TOUS les mats en un, mesure a
+     * 50 % de coups parfaits la ou on en voulait 20. Borner ramene le mat a +20 pions,
+     * et un debutant peut de nouveau passer a cote. */
+    var cands = [], borne = function (v) { return Math.max(-2000, Math.min(2000, v)); };
+    var haut = borne(top.score);
+    for (var k = 0; k < r.coups.length; k++) {
+      if (borne(r.coups[k].score) >= haut - fenetre) cands.push(r.coups[k]);
+    }
+    if (cands.length) choisi = cands[Math.floor(Math.random() * cands.length)];
+  }
+  return {
+    coup: choisi.coup, score: choisi.score, prof: r.prof,
+    noeuds: r.noeuds, niveau: n.elo,
+  };
+}
+
 /* ANALYSER UNE POSITION : le meme calcul, sans hasard, et c'est le SCORE qui interesse
  * le debrief autant que le coup. Il est rendu du point de vue des BLANCS (la convention
  * du fichier), alors que la recherche travaille du point de vue du trait. */
@@ -1227,5 +1324,7 @@ if (typeof module === 'object' && module.exports) {
     ecIaCoach: ecIaCoach, ecIaAnalyseDetaillee: ecIaAnalyseDetaillee,
     ecIaAnalyseComplete: ecIaAnalyseComplete,
     ecIaRacine: ecIaRacine, ecIaMateriel: ecIaMateriel, ecIaSacrifie: ecIaSacrifie,
+    EC_ELO: EC_ELO, EC_ELO_LISTE: EC_ELO_LISTE,
+    ecIaNiveau: ecIaNiveau, ecIaCoupElo: ecIaCoupElo,
   };
 }

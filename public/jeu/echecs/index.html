@@ -180,6 +180,13 @@ body{display:flex;flex-direction:column;
  * rendre la position lisible pour celui qui joue. */
 #ecPlateau.pivot .piece{transform:rotate(180deg)}
 
+/* LA PIECE DE L'INDICE — un anneau, pas un fond. Le fond jaune est deja pris par le
+ * dernier coup et par la selection : une troisieme chose qui remplit la case se
+ * confondrait avec elles. L'anneau dit « regarde CETTE piece » sans la cacher. */
+.case.indice::before{content:"";position:absolute;inset:0;z-index:16;border-radius:2px;
+  box-shadow:inset 0 0 0 4px #5c8bb6;animation:battement 1.1s ease-in-out infinite}
+@keyframes battement{50%{box-shadow:inset 0 0 0 4px rgba(92,139,182,.35)}}
+
 /* LES DESTINATIONS, EN GRIS COMME CHEZ EUX : un POINT sur une case vide, un ANNEAU sur
  * une prise. Le vert d'avant se perdait sur le damier vert — la difference entre les
  * deux formes, elle, se lit sans legende. */
@@ -416,9 +423,19 @@ body{display:flex;flex-direction:column;
 #ecMenu button.vert .tx s{color:#2e4a16}
 #ecMenu button:active{filter:brightness(1.12)}
 #ecMenu .credit{margin:22px 0 0;font-size:10.5px;color:var(--ink3);text-align:center}
+/* LES PALIERS DE NIVEAU, en pastilles sous le bouton de l'ordinateur. Elles s'enroulent
+ * d'elles-memes : neuf paliers ne tiennent pas sur une ligne de telephone, et une barre
+ * qui defile horizontalement cache toujours la moitie des choix. */
+#ecMenu .niv{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;
+  margin:-3px 0 4px;padding:0 2px}
+#ecMenu .niv button{flex:0 0 auto;min-width:0;padding:5px 9px;border-radius:6px;
+  background:var(--pan2);color:var(--ink2);font-size:11.5px;font-weight:700;
+  text-align:center;display:block}
+#ecMenu .niv button.pris{background:var(--vert);color:#1c2b11}
 
 @media (prefers-reduced-motion:reduce){
   #ecPlateau,.piece,.rep,.badge,#ecJaugeB{transition:none!important}
+  .case.indice::before{animation:none}
   .demi .att{animation:none}
 }
 </style>
@@ -434,6 +451,10 @@ body{display:flex;flex-direction:column;
       <span class="ic">▶</span><span class="tx">Reprendre la partie<s id="ecReprendreS"></s></span>
     </button>
     <button id="ecModeIA"><span class="ic">🖥</span><span class="tx">Contre l’ordinateur<s>un joueur, l’analyse coup par coup</s></span></button>
+    <!-- LE NIVEAU SE CHOISIT AVANT DE LANCER, pas dans un ecran de reglages : c'est la
+         SEULE decision a prendre en entrant, et la cacher derriere un engrenage
+         reviendrait a jouer toujours au niveau par defaut. -->
+    <div class="niv" id="ecNiveaux"></div>
     <button id="ecMode1v1"><span class="ic">👥</span><span class="tx">1 v 1 sur le même écran<s>deux joueurs, le plateau bascule</s></span></button>
   </div>
   <!-- L'ATTRIBUTION DES PIECES, ET ELLE N'EST PAS DECORATIVE : le jeu de pieces est sous
@@ -486,6 +507,7 @@ body{display:flex;flex-direction:column;
         <span class="sep"></span>
         <button id="ecTourne" title="retourner le plateau">⇅</button>
         <button id="ecAnnule" title="reprendre le dernier coup">↶</button>
+        <button id="ecIndice" title="un indice sur le coup à jouer">💡</button>
       </div>
       <button id="ecNeuf" class="vert" title="nouvelle partie">Nouvelle partie</button>
     </div>
@@ -544,6 +566,20 @@ var PIVOT_MAIN = null;        // le plateau retourne a la main (⇅), ou null = 
 var MODE_IA = false;
 var IA_COULEUR = 'noir';
 var IA_PENSE = false;
+
+/* LE NIVEAU DE L'ADVERSAIRE, EN ELO (demande d'Antoine le 7 decembre 2026 : de 200 a
+ * 2500 par tranches de 300). Les paliers eux-memes vivent dans `ia.js` — c'est une
+ * propriete du moteur, pas du dessin. Il est garde a part de la partie : on veut
+ * retrouver SON niveau en lancant une nouvelle partie, pas celui de la derniere. */
+var EC_MEM_ELO = 'pd_echecs_elo';
+var IA_ELO = 1100;
+
+/* L'INDICE DEMANDE — `null`, ou `{uci, notation, etape}`. Deux etapes, et c'est
+ * delibere : la premiere montre QUELLE PIECE jouer, la seconde OU la jouer. Donner les
+ * deux d'un coup, c'est jouer le coup a la place du joueur ; la piece seule laisse
+ * encore tout le travail interessant. */
+var INDICE = null;
+var INDICE_ATTEND = false;
 
 /* ------------------------------------------------- LES DEUX OUVRIERS
  *
@@ -682,6 +718,7 @@ function ecDessine() {
     d.classList.toggle('sel', SEL === i);
     d.classList.toggle('dernier', !!ply && (ply.de === i || ply.vers === i));
     d.classList.toggle('echec', ISSUE !== 'pat' && echec && p === ecPiece('K', e.trait));
+    d.classList.toggle('indice', !!INDICE && INDICE.de === i);
     /* PLUS DE `z-index` A TRIER. Une piece tient dans sa case : aucune ne chevauche sa
      * voisine, donc aucune n'a besoin de passer devant une autre. Il fallait auparavant
      * les ordonner par rangee, dans un sens qui changeait a chaque bascule. */
@@ -728,11 +765,19 @@ function ecDessine() {
 function ecFleche(e, ply) {
   var svg = $('#ecFleches');
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  if (MONTRE === null || MONTRE !== VUE - 1) return;
-  if (!ply || !ply.note || !ply.note.meilleurUci) return;
-  var u = ply.note.meilleurUci;
-  if (u === ply.uci) return;                       // il a joue le meilleur coup
-  var de = ecCase(u.slice(0, 2)), vers = ecCase(u.slice(2, 4));
+  var de, vers;
+  /* L'INDICE PASSE DEVANT : c'est la seule fleche qu'on ait DEMANDEE, et les deux ne
+   * peuvent pas coexister de toute facon (l'indice n'existe qu'en partie vivante,
+   * l'autre qu'en relecture). */
+  if (INDICE && INDICE.etape === 2) {
+    de = INDICE.de; vers = INDICE.vers;
+  } else {
+    if (MONTRE === null || MONTRE !== VUE - 1) return;
+    if (!ply || !ply.note || !ply.note.meilleurUci) return;
+    var u = ply.note.meilleurUci;
+    if (u === ply.uci) return;                     // il a joue le meilleur coup
+    de = ecCase(u.slice(0, 2)); vers = ecCase(u.slice(2, 4));
+  }
   if (!(de >= 0 && vers >= 0)) return;
   var x1 = ecCol(de) + 0.5, y1 = ecRang(de) + 0.5;
   var x2 = ecCol(vers) + 0.5, y2 = ecRang(vers) + 0.5;
@@ -814,8 +859,10 @@ function ecCartes(e, finie, echec) {
   var bas = ecPivot() ? 'noir' : 'blanc', haut = EC_ADV[bas];
 
   var prises = ecVuePrises();
+  /* LE NIVEAU EST ECRIT SUR LA CARTE DE L'ADVERSAIRE, comme un classement chez
+   * chess.com. Sans lui, on ne sait plus contre quoi on joue des la deuxieme partie. */
   var noms = MODE_IA
-    ? { blanc: 'Toi', noir: 'Ordinateur' }
+    ? { blanc: 'Toi', noir: 'Ordinateur ' + IA_ELO }
     : { blanc: 'Joueur 1', noir: 'Joueur 2' };
   var cotes = [['#ecBas', bas], ['#ecHaut', haut]];
   for (var k = 0; k < 2; k++) {
@@ -857,6 +904,14 @@ function ecCartes(e, finie, echec) {
   else { et.textContent = ''; }
 
   $('#ecAnnule').disabled = !HIST.length || !ecLive();
+  var bi = $('#ecIndice');
+  bi.disabled = !ecIndicePossible() || INDICE_ATTEND;
+  bi.textContent = INDICE_ATTEND ? '…' : '💡';
+  /* LE BOUTON DIT OU L'ON EN EST : la piece d'abord, la case ensuite, puis on efface. */
+  bi.title = INDICE_ATTEND ? 'le moteur cherche…'
+    : !INDICE ? 'un indice sur le coup à jouer'
+      : INDICE.etape === 1 ? 'encore un appui : où la jouer'
+        : 'encore un appui : effacer l’indice';
   $('#ecPrec').disabled = VUE <= 0;
   $('#ecDeb').disabled = VUE <= 0;
   $('#ecSuiv').disabled = VUE >= HIST.length;
@@ -1200,6 +1255,7 @@ function ecApplique(c) {
   ETAT = ecJoue(ETAT, c);
   CLES.push(ecCle(ETAT));
   SEL = null; DESTS = []; ATTENTE = null;
+  ecIndiceEfface();            // il portait sur la position d'AVANT ce coup
   ISSUE = ecIssue(ETAT, CLES);
   VUE = HIST.length;
   MONTRE = null;
@@ -1291,12 +1347,12 @@ function ecIaJoue() {
      * continue. Le `setTimeout` laisse le navigateur dessiner « l'ordinateur reflechit »
      * avant de bloquer le fil : sans lui, l'ecran ne montre jamais cet etat. */
     setTimeout(function () {
-      var r = ecIaCoup(ETAT, 500, true, 3);
+      var r = ecIaCoupElo(ETAT, IA_ELO);
       ecIaRecoit(r && r.coup ? { uci: ecNoteUci(r.coup), fen: fen } : { fen: fen });
     }, 20);
     return;
   }
-  OUV_JEU.postMessage({ quoi: 'coup', fen: fen, ms: 900, alea: true, prof: 4 });
+  OUV_JEU.postMessage({ quoi: 'coup', fen: fen, elo: IA_ELO });
 }
 
 /* LE COUP DE L'IA REVIENT — ET IL PEUT ARRIVER TROP TARD. Entre l'envoi et la reponse,
@@ -1416,6 +1472,7 @@ function ecVaA(n) {
   if (v === VUE) return;
   VUE = v;
   SEL = null; DESTS = [];
+  ecIndiceEfface();            // en relecture, l'indice n'a plus d'objet
   /* NAVIGUER FERME L'EXPLICATION D'UN AUTRE COUP, mais l'OUVRE pour le nouveau si elle
    * etait ouverte : on enchaine les pastilles aux fleches, c'est le geste du debrief. */
   if (MONTRE !== null) {
@@ -1560,6 +1617,7 @@ function ecAnnule() {
   clearTimeout(IA_GARDE);
   IA_PENSE = false;
   SEL = null; DESTS = []; ATTENTE = null;
+  ecIndiceEfface();
   ISSUE = ecIssue(ETAT, CLES);
   VUE = HIST.length;
   /* LA FILE EST PURGEE DE CE QUI N'EXISTE PLUS : un indice au-dela de la longueur
@@ -1577,6 +1635,7 @@ function ecNeuf() {
   PRISES = { blanc: [], noir: [] };
   SEL = null; DESTS = []; ATTENTE = null; ISSUE = 'jeu';
   VUE = 0; MONTRE = null; PIVOT_MAIN = null;
+  ecIndiceEfface();
   FILE = []; NOTE_EN_COURS = -1;
   clearTimeout(IA_GARDE);
   IA_PENSE = false;
@@ -1697,7 +1756,14 @@ function ecDemarre(mode, neuf) {
   MODE_IA = (mode === 'ia');
   $('#ecMenu').classList.remove('on');
   if (!OUV_JEU) {
-    OUV_JEU = ecOuvrier(function (ev) { ecIaRecoit(ev.data || {}); });
+    /* LE MEME OUVRIER REND LE COUP DE L'ADVERSAIRE ET L'INDICE : ce sont deux
+     * recherches, jamais en meme temps (on ne demande pas d'indice pendant que
+     * l'ordinateur reflechit), et c'est `quoi` qui dit laquelle revient. */
+    OUV_JEU = ecOuvrier(function (ev) {
+      var d = ev.data || {};
+      if (d.quoi === 'indice') ecIndiceRecoit(d);
+      else ecIaRecoit(d);
+    });
     OUV_NOTE = ecOuvrier(function (ev) {
       ecNoteRecoit(ev.data || {});
       if ($('#ecVoile').classList.contains('on') && ISSUE !== 'jeu' && !ATTENTE) ecFin();
@@ -1710,6 +1776,91 @@ function ecDemarre(mode, neuf) {
   if (ISSUE !== 'jeu') ecFin();
   else if (MODE_IA && ETAT.trait === IA_COULEUR) ecIaJoue();
 }
+/* ------------------------------------------------------------ LE NIVEAU */
+
+/* LES PALIERS, DESSINES DEPUIS `ia.js`. Ajouter un niveau se fait dans la table du
+ * moteur et nulle part ailleurs : cette fonction ne connait pas la liste. */
+function ecNiveaux() {
+  var box = $('#ecNiveaux');
+  if (!box || typeof EC_ELO_LISTE === 'undefined') return;
+  box.textContent = '';
+  EC_ELO_LISTE.forEach(function (elo) {
+    var b = document.createElement('button');
+    b.textContent = String(elo);
+    b.className = (elo === IA_ELO) ? 'pris' : '';
+    b.title = 'niveau ' + elo + ' Elo';
+    b.onclick = function () { ecNiveau(elo); };
+    box.appendChild(b);
+  });
+}
+
+function ecNiveau(elo) {
+  IA_ELO = elo;
+  try { localStorage.setItem(EC_MEM_ELO, String(elo)); } catch (e) { /* mode prive */ }
+  ecNiveaux();
+  ecDessine();
+}
+
+/* ------------------------------------------------------------ L'INDICE */
+
+/* UN INDICE EN DEUX TEMPS. Premier appui : la PIECE a jouer s'allume. Second appui : la
+ * fleche vers sa case. Tout donner d'un coup reviendrait a jouer a la place du joueur —
+ * alors que savoir QUELLE piece bouger laisse encore tout le travail interessant.
+ *
+ * L'INDICE VIENT DU MOTEUR A PLEINE FORCE, pas de l'adversaire. Le demander au niveau
+ * reglé (200 Elo, par exemple) rendrait le coup qu'un debutant jouerait : ce ne serait
+ * pas un indice, ce serait une mauvaise idee empruntee a quelqu'un d'autre. */
+function ecIndiceDemande() {
+  if (!ecIndicePossible()) return;
+  if (INDICE && INDICE.etape === 1) { INDICE.etape = 2; ecDessine(); return; }
+  if (INDICE) { INDICE = null; ecDessine(); return; }   // troisieme appui : on efface
+  if (INDICE_ATTEND) return;
+
+  var fen = ecVersFen(ETAT);
+  if (!OUV_JEU) {
+    /* SANS OUVRIER, on cherche dans la page : plus court pour ne pas figer l'ecran
+     * trop longtemps, et le `setTimeout` laisse le bouton se redessiner d'abord. */
+    INDICE_ATTEND = true; ecDessine();
+    setTimeout(function () {
+      var r = ecIaCoup(ETAT, 600, false, 4);
+      ecIndiceRecoit(r && r.coup
+        ? { fen: fen, uci: ecNoteUci(r.coup), notation: ecNotation(ETAT, r.coup) }
+        : { fen: fen });
+    }, 20);
+    return;
+  }
+  INDICE_ATTEND = true;
+  ecDessine();
+  OUV_JEU.postMessage({ quoi: 'indice', fen: fen, ms: 1200, prof: 5 });
+}
+
+/* L'INDICE PEUT ARRIVER TROP TARD — on a pu jouer, annuler ou relire entre-temps. La FEN
+ * de la demande tranche, comme pour le coup de l'adversaire. */
+function ecIndiceRecoit(d) {
+  INDICE_ATTEND = false;
+  if (!d || !d.uci || d.fen !== ecVersFen(ETAT) || !ecIndicePossible()) {
+    ecDessine();
+    return;
+  }
+  INDICE = {
+    uci: d.uci, notation: d.notation || null, etape: 1,
+    de: ecCase(d.uci.slice(0, 2)), vers: ecCase(d.uci.slice(2, 4)),
+  };
+  ecDessine();
+}
+
+/* QUAND L'INDICE A UN SENS : une partie en cours, qu'on regarde, et c'est a nous. En
+ * relecture il n'en a aucun (le coup est deja joue), et pendant que l'ordinateur
+ * reflechit il porterait sur une position qui va changer. */
+function ecIndicePossible() {
+  if (ISSUE !== 'jeu' || ATTENTE || !ecLive()) return false;
+  if (MODE_IA && ETAT.trait === IA_COULEUR) return false;
+  return true;
+}
+
+function ecIndiceEfface() { INDICE = null; INDICE_ATTEND = false; }
+
+$('#ecIndice').onclick = ecIndiceDemande;
 $('#ecMode1v1').onclick = function () { ecDemarre('1v1', true); };
 $('#ecModeIA').onclick = function () { ecDemarre('ia', true); };
 $('#ecReprendre').onclick = function () { ecDemarre(MODE_IA ? 'ia' : '1v1', false); };
@@ -1734,6 +1885,14 @@ document.addEventListener('keydown', function (ev) {
 /* ---------------------------------------------------------------- LE DEMARRAGE */
 
 $('#ecCredit').textContent = (typeof EC_PIECES_CREDIT === 'string') ? EC_PIECES_CREDIT : '';
+
+/* LE NIVEAU SURVIT A LA FERMETURE, et separement de la partie : on veut retrouver SON
+ * niveau en lancant une partie neuve, pas celui de la derniere jouee. */
+try {
+  var eloGarde = Number(localStorage.getItem(EC_MEM_ELO));
+  if (eloGarde && typeof ecIaNiveau === 'function') IA_ELO = ecIaNiveau(eloGarde).elo;
+} catch (e) { /* mode prive : on garde le niveau par defaut */ }
+ecNiveaux();
 
 var REPRISE = ecReprend();
 ecTaille();

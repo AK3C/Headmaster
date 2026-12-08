@@ -148,6 +148,73 @@ faut retenir. Le coup joue **figure toujours** dans les autres coups, avec son r
 `MONTRE` (l'explication ouverte), **pas** a « on relit » : calee sur la relecture, elle ne
 s'affichait jamais pour le dernier coup joue — celui qu'on ouvre neuf fois sur dix.
 
+### LE NIVEAU, L'INDICE ET LE LIVRE (7 decembre 2026)
+
+#### Le livre d'ouvertures disait des noms faux
+
+**UNE VARIANTE NE SE NOMME PAS SUR DEUX COUPS.** Le premier livre accrochait des noms
+celebres a des prefixes de deux ou trois coups, et cinq d'entre eux etaient donc faux :
+`1.e4 c5 2.Cf3 d6` etait annonce « Najdorf » (il faut aller jusqu'a 5...a6),
+`3.Cc3` dans la francaise « Winawer » (il faut 3...Fb4), `1.e4 e5 2.Cf3 Cc6 3.Cc3` « les
+quatre cavaliers » (ce sont les TROIS, il manque 3...Cf6), et ainsi de suite. Le livre
+est passe de 60 a **125 entrees**, chaque nom accroche au coup qui le DEFINIT, et les
+prefixes courts portent un nom de famille (« Sicilienne », « Indienne ») au lieu d'une
+variante inventee.
+
+Le banc rejoue les 125 lignes sur un vrai plateau : une faute de frappe dans une entree
+ne se verrait jamais a l'usage — l'entree ne serait simplement jamais atteinte.
+
+#### Le niveau de l'adversaire, en Elo
+
+Neuf paliers, **de 200 a 2500 par tranches de 300** (`EC_ELO` dans `ia.js`), choisis dans
+le menu avant de lancer et gardes a part de la partie (`pd_echecs_elo`) : on veut
+retrouver SON niveau en lancant une partie neuve, pas celui de la derniere jouee.
+
+**CE QUE CES CHIFFRES SONT : des cibles, pas des Elo mesures.** Personne n'a fait jouer ce
+moteur contre des joueurs classes. Ne pas les presenter autrement.
+
+**LA COLONNE QUI SEPARE DEUX PALIERS VOISINS EST `fautes`, PAS LA PROFONDEUR.** Un premier
+reglage montait la profondeur par paliers de deux (1,1,2,2,3,3,4,5,6) et les niveaux
+marchaient par PAIRES — 200 et 500 rendaient la meme perte moyenne (1,50 et 1,57 pion),
+800 et 1100 aussi, et 500 jouait meme tres legerement moins bien que 200. La profondeur
+ecrase tout le reste quand elle change, et ne fait rien quand elle ne change pas.
+
+**ET LA PROFONDEUR SEULE NE DESCEND PAS A 400 ELO** : meme a un pli, le moteur ne pend
+jamais une piece en un coup. C'est `fautes` (probabilite de ne pas jouer son meilleur
+coup) et `fenetre` (de combien le coup choisi peut etre moins bon) qui donnent un
+debutant credible. `ecIaRacine` rend deja le score de chaque coup : la faute ne coute
+donc aucune recherche de plus.
+
+**LES SCORES SONT BORNES A ±20 PIONS AVANT D'ETRE COMPARES A LA FENETRE**, et cette ligne
+fait la difference entre un debutant credible et un debutant qui mate toujours. Un mat
+vaut 99 999 : aucune fenetre, meme de dix pions, n'y laisse entrer un coup qui ne mate
+pas — le palier 200 trouvait donc TOUS les mats en un.
+
+Mesure (perte moyenne par coup contre une reference profonde, c'est-a-dire ce que le
+debrief montre au joueur) : **1,26 · 1,07 · 0,77 · 0,27 · 0,16 · 0,07 · 0,07 · 0,00 ·
+0,00** pion. La courbe est dans le bon sens. **Au-dessus de 1400, la mesure sature** : la
+reference n'est pas assez forte, et avec `fautes` a 0,07 il faut bien plus d'echantillons
+qu'on ne peut s'en payer pour separer deux voisins. Les paliers hauts different
+reellement (profondeur 3 a 6), on ne sait simplement pas le DEMONTRER. Le banc
+(`test/echecs-ia.js`) compare donc des paliers **ecartes de trois crans** — exiger des
+voisins donnerait un banc qui clignote — et remplace `Math.random` par un tirage a
+graine fixe, sans quoi un banc qui mesure une IA qui se trompe expres passerait un jour
+et echouerait le lendemain.
+
+#### L'indice
+
+Un bouton 💡 en pied de panneau, **en deux temps** : premier appui, la PIECE a jouer
+s'allume d'un anneau bleu ; second appui, la fleche vers sa case ; troisieme, on efface.
+Tout donner d'un coup reviendrait a jouer a la place du joueur, alors que savoir quelle
+piece bouger laisse encore tout le travail interessant.
+
+**L'INDICE VIENT DU MOTEUR A PLEINE FORCE, PAS DE L'ADVERSAIRE.** Le demander au niveau
+regle (200 Elo) rendrait le coup qu'un debutant jouerait : ce ne serait pas un indice.
+Il n'existe qu'en partie vivante et quand c'est a nous (`ecIndicePossible`) — en
+relecture il n'a aucun objet, et pendant que l'ordinateur reflechit il porterait sur une
+position qui va changer. Il s'efface a chaque coup, annulation, navigation et nouvelle
+partie : un indice qui survit a son coup designe une piece au hasard.
+
 ### Deux pannes du 7 decembre 2026
 
 **« PARTIE NULLE PAR REPETITION » AU TROISIEME COUP D'UNE PARTIE NEUVE.** La regle etait
@@ -211,7 +278,7 @@ bouton ⇅ retourne le plateau a la main et **gagne toujours** sur l'automatisme
 | `public/jeu/echecs/pieces.js` | les douze pieces en SVG (jeu Cburnett, CC BY-SA 3.0), en data-URL, et le credit a afficher |
 | `public/jeu/echecs/index.html` | la page du jeu : plateau, cartes joueur, jauge, feuille de partie, pastilles, explication |
 | `test/echecs.js` | 28 controles, dont le perft sur les quatre positions de reference et la **cle de position** (les cases vides doivent y figurer, voir plus bas) |
-| `test/echecs-ia.js` | 20 controles du moteur de recherche |
+| `test/echecs-ia.js` | 26 controles du moteur de recherche, dont l'**echelle des niveaux** en Elo |
 | `test/echecs-notes.js` | 57 controles de la note d'un coup : la regle (pure), la mesure (sur de vraies positions), le livre, les textes, le bilan |
 
 **`regles.js` EST LA FONDATION DES TROIS MODES, et c'est pour ca qu'il est a part.**
