@@ -215,6 +215,78 @@ relecture il n'a aucun objet, et pendant que l'ordinateur reflechit il porterait
 position qui va changer. Il s'efface a chaque coup, annulation, navigation et nouvelle
 partie : un indice qui survit a son coup designe une piece au hasard.
 
+### LES PARTIES A L'AVEUGLE (8 decembre 2026)
+
+Demande d'Antoine : « m'entrainer aux parties de tete — un echiquier vide ou je tape une
+case puis une autre, les coups adverses en notation, et je rallume quand je veux pour
+verifier ».
+
+**CE QUI DECIDE DE TOUT : EN AVEUGLE, ON NE CALCULE PAS LES COUPS LEGAUX.** L'interface
+ordinaire allume les destinations des qu'on tape une piece — et ces points lumineux
+DISENT OU SONT LES PIECES. Un mode aveugle qui les garderait ne cacherait que les
+sprites : il suffirait de taper les 64 cases pour relever la position entiere. `DESTS`
+reste donc vide, et le coup se nomme par ses deux cases, a l'aveuglette.
+
+**ON CACHE TOUT CE QUI EST SUR LE PLATEAU, pas seulement les pieces.** Le voile jaune du
+dernier coup dirait de quelle case a quelle case l'adversaire a joue, le halo rouge de
+l'echec dirait ou est le roi, la pastille de qualite dirait la case d'arrivee : trois
+fuites qui rendraient l'exercice sans objet. Ce qui reste, et qui est indispensable, ce
+sont les **reperes a1…h8**.
+
+**LE REFUS NE DIT JAMAIS POURQUOI.** On se trompe souvent en aveugle ; le message est
+« e2e5 — coup impossible » et rien d'autre. « Il n'y a pas de piece en e2 » serait un
+aveu gratuit sur la position, alors que « impossible » n'apprend que ce que la tentative
+apprenait deja. La premiere case est d'ailleurs retenue **sans verifier qu'il y a une
+piece dessus** : verifier reviendrait a repondre case par case.
+
+Trois details qui font le mode :
+- `AVEUGLE` (le mode, une preference gardee dans `pd_echecs_aveugle`) et `OEIL` (le coup
+  d'oeil) sont **separes** : on rallume dix fois dans une partie sans vouloir quitter le
+  mode. Tout le dessin passe par `ecMontre()`, qui vaut `!AVEUGLE || OEIL` ;
+- **les coups d'oeil sont COMPTES** (`OEILS`). C'est la seule mesure honnete de
+  l'exercice : une partie finie sans avoir rallume n'a rien a voir avec une partie ou
+  l'on a verifie a chaque coup. Le chiffre repart a zero avec la partie ;
+- **la fin de partie rallume** : on veut voir la position finale, et il n'y a plus rien a
+  retenir.
+
+Ce qui reste visible et qu'on peut vouloir changer un jour : les **pieces prises** sur
+les cartes joueur et la **jauge d'avantage**. Ce ne sont pas des informations de plateau
+(elles se deduisent de la feuille de partie), mais ce sont des bequilles.
+
+### LES REPERES SORTENT DU DAMIER, ET LA LISTE SE REPLIE (8 decembre 2026)
+
+**LES REPERES SONT EN MARGE** : une colonne de rangs a gauche, une rangee de colonnes
+dessous, un coin vide. Le plateau occupe la case (1,2) d'une petite grille. Dans les
+cases, ils se posaient SUR le damier — un caractere dans l'angle de chaque case du bord,
+qu'on confondait avec une marque de jeu, et qui genait surtout la lecture a l'aveugle ou
+ils sont la seule chose qui reste.
+
+Deux consequences a connaitre :
+- **les gouttieres sont en pixels FIXES** (`16px` et `15px`, `EC_REP_L` / `EC_REP_H`) et
+  non en `auto` : `ecTaille` doit les retirer du budget AVANT de calculer le cote du
+  plateau, et une largeur dictee par le contenu n'est connue qu'APRES la mise en page —
+  on mesurerait alors un plateau deja pose ;
+- **les reperes ne tournent plus avec le plateau, on REECRIT leur texte** (`ecReperes`).
+  Les contre-tourner par CSS, comme on le faisait dans les cases, mettrait les chiffres a
+  l'envers de leur propre rangee.
+
+**LA LISTE DES COUPS SE REPLIE** (bouton ☰). Le panneau disparait en entier et `ecTaille`
+recalcule. **La barre de boutons vit DANS le panneau** : la masquer emporterait l'oeil,
+l'indice et le deplier lui-meme — on se retrouverait enferme avec un grand plateau et
+aucun moyen d'en sortir. Les trois boutons qui servent en jouant sont donc **deplaces**
+dans un cadre flottant (`ecPlace`, `#ecFlot`), et non recopies : un bouton copie veut
+dire deux identifiants, deux branchements, et un jour les deux qui divergent. Taper une
+pastille sur le plateau **deplie** d'office, sinon le panneau se remplirait derriere un
+`display:none`.
+
+**CE QUE LE REPLI RAPPORTE DEPEND DE LA FORME DE LA FENETRE, et il faut le savoir** —
+mesure : **+96 %** de cote en 820 x 560, **+185 %** en paysage telephone (780 x 390, ou
+le plateau tombait a 80 px avec la liste ouverte), **+6 %** en 900 x 700 et **0 %** en
+1000 x 640. Le repli rend de la LARGEUR (ou de la hauteur sur un ecran etroit) ; quand
+c'est deja la hauteur qui limite, il n'y a rien a gagner. Sur un **telephone en
+portrait, le gain est nul** : le plateau occupe deja toute la largeur de l'ecran. Ce
+n'est pas un defaut a corriger, c'est de la geometrie.
+
 ### Deux pannes du 7 decembre 2026
 
 **« PARTIE NULLE PAR REPETITION » AU TROISIEME COUP D'UNE PARTIE NEUVE.** La regle etait

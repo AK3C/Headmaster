@@ -80,7 +80,25 @@ body{display:flex;flex-direction:column;
  * dix centimetres de vide entre les deux, et une barre qu'on prenait pour un chargement.
  * Les deux se centrent donc ENSEMBLE, et `ecTaille` retire sa largeur du budget. */
 #ecAire{flex:1;min-width:0;min-height:0;display:flex;align-items:center;
-  justify-content:center;gap:6px;padding:6px 8px}
+  justify-content:center;gap:6px;padding:6px 8px;position:relative}
+/* LE PANNEAU REPLIE REND SA PLACE AU PLATEAU (8 decembre 2026). Il disparait en entier —
+ * titre, ouverture, liste, explication — et `ecTaille` recalcule : sur un ecran large
+ * c'est 300 px de largeur rendus, sur un telephone 38 % de hauteur.
+ *
+ * LA BARRE DE BOUTONS VIT DANS LE PANNEAU, et la masquer emporterait l'oeil, l'indice et
+ * le deplier lui-meme — on se retrouverait enferme avec un grand plateau et aucun moyen
+ * d'en sortir. Les trois boutons qui servent EN JOUANT sont donc DEPLACES dans `#ecFlot`
+ * (`ecPlace`), et non recopies : un bouton copie veut dire deux identifiants, deux
+ * branchements, et un jour les deux qui divergent. */
+#ecFlot{position:absolute;top:10px;right:10px;z-index:50;display:none;gap:5px}
+#ecApp.pli #ecFlot{display:flex}
+#ecApp.pli #ecPan{display:none}
+#ecFlot button{width:34px;height:34px;border-radius:7px;border:0;font:inherit;
+  font-size:14px;background:rgba(33,32,29,.92);color:var(--ink);
+  box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;
+  justify-content:center}
+#ecFlot button:active{background:#3a3936}
+#ecFlot button[disabled]{opacity:.35}
 /* LES CARTES JOUEUR FONT LA LARGEUR DU PLATEAU, posee par `ecTaille` : alignees sur la
  * colonne entiere, le nom partait a dix centimetres du bord du damier. */
 .joueur{margin:0 auto;width:100%}
@@ -180,6 +198,17 @@ body{display:flex;flex-direction:column;
  * rendre la position lisible pour celui qui joue. */
 #ecPlateau.pivot .piece{transform:rotate(180deg)}
 
+/* LA CASE TAPEE A L'AVEUGLE — un cadre sobre, de la couleur du reste de l'interface.
+ * Volontairement DIFFERENT du jaune de la selection ordinaire : ici le cadre ne dit pas
+ * « cette piece est prise en main », il dit seulement « tu as appuye ici » — on ne sait
+ * meme pas encore s'il y a quelque chose dessus. */
+.case.visee::before{content:"";position:absolute;inset:0;z-index:15;
+  box-shadow:inset 0 0 0 3px #8b8987}
+/* L'ECHIQUIER ETEINT : un damier un peu plus sourd, pour qu'on voie du premier coup
+ * d'oeil qu'on est a l'aveugle et qu'on ne cherche pas des pieces qui ont disparu. */
+#ecApp.aveugle .case.c{background:#dcdcc6}
+#ecApp.aveugle .case.f{background:#6b8750}
+
 /* LA PIECE DE L'INDICE — un anneau, pas un fond. Le fond jaune est deja pris par le
  * dernier coup et par la selection : une troisieme chose qui remplit la case se
  * confondrait avec elles. L'anneau dit « regarde CETTE piece » sans la cacher. */
@@ -196,14 +225,20 @@ body{display:flex;flex-direction:column;
   box-shadow:inset 0 0 0 7px var(--rond)}
 .case.c .vise.roque,.case.f .vise.roque{background:rgba(129,182,76,.55)}
 
-/* LES REPERES a1…h8, dans les cases du bord, a la couleur de la case d'en face. */
-.rep{position:absolute;z-index:2;font-size:10px;font-weight:700;pointer-events:none;
-  transition:transform .45s cubic-bezier(.4,0,.2,1)}
-.rep.col{bottom:1px;right:3px}
-.rep.rang{top:1px;left:3px}
-#ecPlateau.pivot .rep{transform:rotate(180deg)}
-.case.c .rep{color:#739552}
-.case.f .rep{color:#ebecd0}
+/* LES REPERES a1…h8, EN MARGE DU DAMIER. Le plateau occupe la case (1,2) d'une petite
+ * grille ; les rangs sont en (1,1), les colonnes en (2,2), et le coin (2,1) reste vide.
+ *
+ * LES GOUTTIERES SONT EN PIXELS FIXES ET NON EN `auto` : `ecTaille` doit les retirer du
+ * budget AVANT de calculer le cote du plateau, et une largeur dictee par le contenu
+ * n'est connue qu'APRES la mise en page — on mesurerait alors un plateau deja pose. */
+#ecPlat{display:grid;grid-template-columns:16px auto;grid-template-rows:auto 15px}
+#ecRangs{grid-area:1/1;display:flex;flex-direction:column}
+#ecPlateau{grid-area:1/2}
+#ecCols{grid-area:2/2;display:flex}
+#ecRangs span,#ecCols span{flex:1;display:flex;align-items:center;justify-content:center;
+  font-size:10.5px;font-weight:700;color:var(--ink2);line-height:1}
+#ecRangs span{padding-right:5px;justify-content:flex-end}
+#ecCols span{padding-top:3px;align-items:flex-start}
 
 /* ============================================================ LA PASTILLE
  * L'ICONE DE QUALITE, SUR LA CASE D'ARRIVEE DU COUP — c'est la demande d'Antoine, et
@@ -420,6 +455,12 @@ body{display:flex;flex-direction:column;
 #ecMenu button .tx s{display:block;text-decoration:none;font-size:11px;
   font-weight:500;color:var(--ink2);margin-top:2px}
 #ecMenu button.vert{background:var(--vert);color:#1c2b11}
+/* L'OPTION SE DISTINGUE DES MODES : plus basse, bordee, et franchement allumee quand
+ * elle est prise — on doit voir d'un coup d'oeil qu'on part a l'aveugle. */
+#ecMenu button.opt{margin-top:4px;padding:10px 18px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--bord);color:var(--ink2)}
+#ecMenu button.opt .tx{font-size:13px}
+#ecMenu button.opt.on{background:#2b3a47;box-shadow:inset 0 0 0 1px #5c8bb6;color:var(--ink)}
 #ecMenu button.vert .tx s{color:#2e4a16}
 #ecMenu button:active{filter:brightness(1.12)}
 #ecMenu .credit{margin:22px 0 0;font-size:10.5px;color:var(--ink3);text-align:center}
@@ -434,7 +475,7 @@ body{display:flex;flex-direction:column;
 #ecMenu .niv button.pris{background:var(--vert);color:#1c2b11}
 
 @media (prefers-reduced-motion:reduce){
-  #ecPlateau,.piece,.rep,.badge,#ecJaugeB{transition:none!important}
+  #ecPlateau,.piece,.badge,#ecJaugeB{transition:none!important}
   .case.indice::before{animation:none}
   .demi .att{animation:none}
 }
@@ -456,6 +497,10 @@ body{display:flex;flex-direction:column;
          reviendrait a jouer toujours au niveau par defaut. -->
     <div class="niv" id="ecNiveaux"></div>
     <button id="ecMode1v1"><span class="ic">👥</span><span class="tx">1 v 1 sur le même écran<s>deux joueurs, le plateau bascule</s></span></button>
+    <!-- L'AVEUGLE EST UNE OPTION, PAS UN MODE : elle se combine avec les deux entrees
+         du dessus (on peut jouer a l'aveugle contre l'ordinateur ou a deux), et elle se
+         change aussi EN COURS DE PARTIE par le bouton de la barre. -->
+    <button id="ecAveugle" class="opt"><span class="ic">🙈</span><span class="tx">Jouer à l’aveugle<s id="ecAveugleS">pièces cachées — tape la case de départ puis celle d’arrivée</s></span></button>
   </div>
   <!-- L'ATTRIBUTION DES PIECES, ET ELLE N'EST PAS DECORATIVE : le jeu de pieces est sous
        CC BY-SA 3.0, qui EXIGE que l'auteur soit nomme la ou l'oeuvre est montree. Elle
@@ -477,7 +522,17 @@ body{display:flex;flex-direction:column;
 
     <div id="ecAire">
       <div id="ecJauge"><div id="ecJaugeB"></div><span id="ecJaugeT"></span></div>
-      <div id="ecPlateau"></div>
+      <!-- LES REPERES SONT HORS DU DAMIER (8 decembre 2026) : une colonne de rangs a
+           gauche, une rangee de colonnes dessous, et un coin vide. Dans les cases, ils
+           se posaient SUR le damier — un chiffre dans un angle de chaque case du bord,
+           qu'on confondait avec une marque de jeu et qui genait la lecture a l'aveugle,
+           ou ils sont la seule chose qui reste. -->
+      <div id="ecPlat">
+        <div id="ecRangs"></div>
+        <div id="ecPlateau"></div>
+        <div id="ecCols"></div>
+      </div>
+      <div id="ecFlot"></div>
     </div>
 
     <div class="joueur" id="ecBasJ">
@@ -508,6 +563,8 @@ body{display:flex;flex-direction:column;
         <button id="ecTourne" title="retourner le plateau">⇅</button>
         <button id="ecAnnule" title="reprendre le dernier coup">↶</button>
         <button id="ecIndice" title="un indice sur le coup à jouer">💡</button>
+        <button id="ecOeil" title="rallumer l’échiquier pour vérifier">👁</button>
+        <button id="ecPlier" title="replier la liste des coups">☰</button>
       </div>
       <button id="ecNeuf" class="vert" title="nouvelle partie">Nouvelle partie</button>
     </div>
@@ -581,6 +638,36 @@ var IA_ELO = 1100;
 var INDICE = null;
 var INDICE_ATTEND = false;
 
+/* ------------------------------------------------- LES PARTIES A L'AVEUGLE
+ *
+ * Demande d'Antoine le 8 decembre 2026 : « m'entrainer aux parties de tete, sans voir
+ * l'echiquier — un echiquier vide ou je tape une case puis une autre, les coups adverses
+ * en notation, et je rallume quand je veux pour verifier ».
+ *
+ * CE QUI DECIDE DE TOUT : EN AVEUGLE, ON NE CALCULE PAS LES COUPS LEGAUX. L'interface
+ * ordinaire allume les destinations des qu'on tape une piece — et ces points lumineux
+ * DISENT OU SONT LES PIECES. Un mode aveugle qui les garderait ne cacherait que les
+ * sprites : il suffirait de taper les 64 cases pour relever la position entiere. `DESTS`
+ * reste donc vide, et le coup se nomme par ses deux cases, a l'aveuglette.
+ *
+ * `AVEUGLE` est le MODE (une preference, gardee a part de la partie), `OEIL` est le coup
+ * d'oeil (on rallume pour verifier). Les deux sont separes parce qu'on rallume dix fois
+ * dans une partie sans jamais vouloir quitter le mode. */
+var EC_MEM_AVEUGLE = 'pd_echecs_aveugle';
+var AVEUGLE = false;
+var OEIL = false;
+var OEILS = 0;              // combien de fois on a verifie : c'est la note de l'exercice
+
+/* UN MOT QUI PASSE — « coup impossible », et rien d'autre. En aveugle on se trompe, et
+ * il faut le dire SANS dire pourquoi : « il n'y a pas de piece en e4 » serait un aveu
+ * gratuit sur la position, alors que « impossible » n'apprend que ce que la tentative
+ * apprenait deja. */
+var MSG = '', MSG_T = 0, MSG_MIN = null;
+
+/* L'ECHIQUIER EST-IL VISIBLE ? Tout le dessin passe par la : hors du mode aveugle, ou
+ * bien l'oeil ouvert, on montre exactement ce qu'on montrait avant. */
+function ecMontre() { return !AVEUGLE || OEIL; }
+
 /* ------------------------------------------------- LES DEUX OUVRIERS
  *
  * DEUX FILS, ET C'EST LA CLEF DE TOUT LE RESTE. L'un JOUE (l'IA cherche son coup),
@@ -621,18 +708,15 @@ var CASES = [];
     var d = document.createElement('div');
     d.className = 'case ' + ((ecRang(i) + ecCol(i)) % 2 ? 'f' : 'c');
     d.dataset.i = String(i);
-    if (ecRang(i) === 7) {
-      var c = document.createElement('span');
-      c.className = 'rep col'; c.textContent = ecNom(i)[0];
-      d.appendChild(c);
-    }
-    if (ecCol(i) === 0) {
-      var r = document.createElement('span');
-      r.className = 'rep rang'; r.textContent = ecNom(i)[1];
-      d.appendChild(r);
-    }
     g.appendChild(d);
     CASES.push(d);
+  }
+  /* HUIT ET HUIT, POSES UNE FOIS. Leur TEXTE change avec la bascule (`ecReperes`), pas
+   * leur nombre : les recreer a chaque rendu couterait un remaniement de la grille pour
+   * seize caracteres. */
+  for (var q = 0; q < 8; q++) {
+    $('#ecRangs').appendChild(document.createElement('span'));
+    $('#ecCols').appendChild(document.createElement('span'));
   }
   var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('id', 'ecFleches');
@@ -648,14 +732,18 @@ var CASES = [];
  * rangee du dessus, des deux cotes puisque le plateau se retourne. On garde cette marge,
  * sans quoi la couronne de la dame passe sous la carte du joueur. */
 var EC_JAUGE = 24;      // la jauge (18) et le vide qui la separe du plateau (6)
+var EC_REP_L = 16;      // la colonne des rangs, a gauche du damier
+var EC_REP_H = 15;      // la rangee des colonnes, sous le damier
 function ecTaille() {
   var a = $('#ecAire');
   /* LE PADDING EST LU, PAS SUPPOSE : il change avec la fenetre (voir la regle a 860 px),
    * et une constante en dur donnerait un plateau deux pixels trop large sur telephone —
    * soit une barre de defilement horizontale sur une page qui n'en a pas. */
   var cs = getComputedStyle(a);
-  var larg = a.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - EC_JAUGE;
-  var haut = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  var larg = a.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    - EC_JAUGE - EC_REP_L;
+  var haut = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+    - EC_REP_H;
   /* PLUS DE MARGE DE DEBORDEMENT. Les anciens sprites montaient sur la rangee du dessus
    * (une dame faisait plus d'une case de haut) : il fallait rendre a la hauteur
    * disponible de quoi loger ce qui depassait, des DEUX cotes puisque le plateau se
@@ -668,9 +756,11 @@ function ecTaille() {
   /* LA JAUGE SUIT LA HAUTEUR DU PLATEAU, pas celle de son aire : alignee sur l'aire elle
    * depassait des deux cotes et donnait l'impression d'une barre de chargement. */
   $('#ecJauge').style.height = Math.round(t) + 'px';
+  $('#ecRangs').style.height = Math.round(t) + 'px';
+  $('#ecCols').style.width = Math.round(t) + 'px';
   var cartes = document.querySelectorAll('.joueur');
   for (var k = 0; k < cartes.length; k++) {
-    cartes[k].style.maxWidth = Math.round(t + EC_JAUGE) + 'px';
+    cartes[k].style.maxWidth = Math.round(t + EC_JAUGE + EC_REP_L) + 'px';
   }
 }
 window.addEventListener('resize', ecTaille);
@@ -698,8 +788,21 @@ function ecPivot() {
   return ecVue().trait === 'noir';
 }
 
+/* LES REPERES SUIVENT LA BASCULE. Hors du damier, ils ne tournent plus avec lui : on
+ * REECRIT leur texte. Plateau a l'endroit, les rangs descendent de 8 a 1 et les colonnes
+ * vont de a a h ; retourne, les deux s'inversent. Les contre-tourner par CSS, comme on
+ * le faisait dans les cases, mettrait les chiffres a l'envers de leur propre rangee. */
+function ecReperes(pivot) {
+  var rangs = $('#ecRangs').children, cols = $('#ecCols').children;
+  for (var k = 0; k < 8; k++) {
+    rangs[k].textContent = String(pivot ? k + 1 : 8 - k);
+    cols[k].textContent = 'abcdefgh'[pivot ? 7 - k : k];
+  }
+}
+
 function ecDessine() {
   var e = ecVue(), pivot = ecPivot();
+  ecReperes(pivot);
   $('#ecPlateau').classList.toggle('pivot', pivot);
   $('#ecVoile').classList.toggle('pivot', pivot);
   $('#ecApp').classList.toggle('duel', !MODE_IA);
@@ -711,18 +814,30 @@ function ecDessine() {
   var finie = ecLive() && ISSUE !== 'jeu';
   var echec = ecEnEchec(e);
 
+  /* L'AVEUGLE CACHE TOUT CE QUI EST SUR LE PLATEAU, et pas seulement les pieces. Le
+   * voile jaune du dernier coup dirait de quelle case a quelle case l'adversaire a joue,
+   * le halo rouge de l'echec dirait ou est le roi, la pastille de qualite dirait la case
+   * d'arrivee : trois fuites qui rendraient l'exercice sans objet. Ce qui RESTE, et qui
+   * est indispensable, ce sont les REPERES a1…h8 — on ne peut pas viser une case a
+   * l'aveugle sans eux. */
+  var montre = ecMontre();
   for (var i = 0; i < 64; i++) {
     var d = CASES[i], p = e.plateau[i];
     var vieux = d.querySelectorAll('.piece,.vise,.badge');
     for (var k = 0; k < vieux.length; k++) vieux[k].remove();
-    d.classList.toggle('sel', SEL === i);
-    d.classList.toggle('dernier', !!ply && (ply.de === i || ply.vers === i));
-    d.classList.toggle('echec', ISSUE !== 'pat' && echec && p === ecPiece('K', e.trait));
+    d.classList.toggle('sel', SEL === i && montre);
+    /* LA CASE TAPEE S'ALLUME QUAND MEME EN AVEUGLE : sans retour, on ne sait pas si le
+     * doigt a porte, et on ne peut pas se relire. Elle ne dit rien de la position —
+     * seulement ou l'on vient d'appuyer. */
+    d.classList.toggle('visee', SEL === i && !montre);
+    d.classList.toggle('dernier', montre && !!ply && (ply.de === i || ply.vers === i));
+    d.classList.toggle('echec', montre && ISSUE !== 'pat' && echec
+      && p === ecPiece('K', e.trait));
     d.classList.toggle('indice', !!INDICE && INDICE.de === i);
     /* PLUS DE `z-index` A TRIER. Une piece tient dans sa case : aucune ne chevauche sa
      * voisine, donc aucune n'a besoin de passer devant une autre. Il fallait auparavant
      * les ordonner par rangee, dans un sens qui changeait a chaque bascule. */
-    if (p) d.appendChild(ecDessinePiece(p));
+    if (p && montre) d.appendChild(ecDessinePiece(p));
   }
 
   /* UNE MARQUE PAR CASE, ET NON PAR COUP. Une promotion donne QUATRE coups vers la meme
@@ -741,7 +856,7 @@ function ecDessine() {
   /* LA PASTILLE SUR LA CASE D'ARRIVEE — la demande d'Antoine, a l'endroit ou chess.com
    * la pose. Elle est posee sur le COUP AFFICHE : en relecture, c'est celle du coup
    * qu'on relit, et c'est bien ce qu'on veut en navigant d'une pastille a l'autre. */
-  if (ply && ply.note && ply.note.classe && !DESTS.length) {
+  if (montre && ply && ply.note && ply.note.classe && !DESTS.length) {
     var b = ecBadge(ply.note.classe, 'surcase');
     b.dataset.ply = String(VUE - 1);
     CASES[ply.vers].appendChild(b);
@@ -894,7 +1009,20 @@ function ecCartes(e, finie, echec) {
   else if (MODE_IA && ETAT.trait === IA_COULEUR) titre = 'L’ordinateur réfléchit…';
   else if (echec) titre = 'Échec — aux ' + (e.trait === 'blanc' ? 'blancs' : 'noirs');
   else titre = 'Aux ' + (e.trait === 'blanc' ? 'blancs' : 'noirs') + ' de jouer';
-  $('#ecPanTitre').textContent = titre;
+  /* LE MOT QUI PASSE REMPLACE LE TITRE, deux secondes. C'est la seule place libre qui
+   * soit DANS le regard : un message pose ailleurs ne serait pas lu. */
+  var recent = MSG && (Date.now() - MSG_T) < 2200;
+  $('#ecPanTitre').textContent = recent ? MSG : titre;
+  $('#ecPanTitre').style.color = recent ? '#ffa459' : '';
+
+  $('#ecApp').classList.toggle('aveugle', AVEUGLE && !OEIL);
+  var bo = $('#ecOeil');
+  bo.style.display = AVEUGLE ? '' : 'none';
+  bo.textContent = OEIL ? '🙈' : '👁';
+  bo.title = OEIL
+    ? 'rééteindre l’échiquier — ' + OEILS + ' coup(s) d’œil'
+    : 'rallumer l’échiquier pour vérifier'
+      + (OEILS ? ' — déjà ' + OEILS + ' fois' : '');
 
   var reste = FILE.length + (NOTE_EN_COURS >= 0 ? 1 : 0);
   var et = $('#ecPanEtat');
@@ -1063,6 +1191,10 @@ function ecExplique(k) {
   MONTRE = k;
   VUE = k + 1;
   SEL = null; DESTS = [];
+  /* LA PASTILLE DU PLATEAU RESTE TAPABLE QUAND LA LISTE EST REPLIEE : on deplie alors,
+   * sans quoi le panneau se remplirait derriere un `display:none` et le tap n'aurait
+   * aucun effet visible. */
+  if (PLI) { PLI = false; ecPlace(); ecTaille(); }
   box.textContent = '';
   box.classList.add('on');
   $('#ecPan').classList.add('ouvert');
@@ -1212,6 +1344,26 @@ function ecTape(i) {
   }
   if (ISSUE !== 'jeu') return;
   if (MODE_IA && ETAT.trait === IA_COULEUR) return;
+
+  /* A L'AVEUGLE : DEUX CASES, ET AUCUNE AIDE. On ne consulte `DESTS` ni ne le remplit —
+   * il est vide par construction dans ce mode. La premiere case est retenue telle
+   * quelle, SANS verifier qu'il y a une piece dessus : verifier reviendrait a repondre
+   * « il n'y a rien la » et a donner la position case par case. C'est au SECOND tap que
+   * le coup est confronte aux regles, et le refus ne dit jamais pourquoi. */
+  if (!ecMontre()) {
+    if (SEL === null) { SEL = i; ecDessine(); return; }
+    if (SEL === i) { SEL = null; ecDessine(); return; }   // on se ravise
+    var possibles = ecCoupsDe(ETAT, SEL).filter(function (c) { return c.vers === i; });
+    if (!possibles.length) {
+      ecMessage(ecNom(SEL) + ecNom(i) + ' — coup impossible');
+      SEL = null;
+      ecDessine();
+      return;
+    }
+    if (possibles.length > 1) { ecDemandePromo(possibles); return; }
+    ecApplique(possibles[0]);
+    return;
+  }
 
   /* UN COUP VERS CETTE CASE EST-IL PROPOSE ? On le cherche dans ce qu'on a AFFICHE, pas
    * dans les regles : l'interface ne joue que ce qu'elle a montre. */
@@ -1517,6 +1669,9 @@ function ecDemandePromo(coups) {
  * on n'allait pas retenir l'ecran de fin pendant dix secondes. Les chiffres se complètent
  * ensuite — `ecFin` est rappele a chaque note qui arrive tant que le voile est ouvert. */
 function ecFin() {
+  /* LA FIN DE PARTIE RALLUME L'ECHIQUIER. On veut voir la position finale — et il n'y a
+   * plus rien a s'entrainer a retenir. Le mode, lui, reste pris pour la partie d'apres. */
+  OEIL = true;
   var mots = {
     mat: ETAT.trait === 'noir' ? 'Les blancs gagnent' : 'Les noirs gagnent',
     pat: 'Pat — partie nulle', 'nulle-50': 'Nulle — 50 coups sans prise',
@@ -1635,6 +1790,7 @@ function ecNeuf() {
   PRISES = { blanc: [], noir: [] };
   SEL = null; DESTS = []; ATTENTE = null; ISSUE = 'jeu';
   VUE = 0; MONTRE = null; PIVOT_MAIN = null;
+  OEIL = false; OEILS = 0;     // une partie neuve repart les yeux fermes
   ecIndiceEfface();
   FILE = []; NOTE_EN_COURS = -1;
   clearTimeout(IA_GARDE);
@@ -1798,6 +1954,87 @@ function ecNiveau(elo) {
   IA_ELO = elo;
   try { localStorage.setItem(EC_MEM_ELO, String(elo)); } catch (e) { /* mode prive */ }
   ecNiveaux();
+try { AVEUGLE = !!localStorage.getItem(EC_MEM_AVEUGLE); } catch (e) { /* mode prive */ }
+ecAveugleMenu();
+try { PLI = !!localStorage.getItem(EC_MEM_PLI); } catch (e) { /* mode prive */ }
+ecPlace();
+  ecDessine();
+}
+
+/* UN MOT QUI PASSE, deux secondes, a la place du titre du panneau. Pas une modale : on
+ * se trompe souvent en aveugle, et une boite a fermer a chaque fois rendrait le mode
+ * insupportable. */
+function ecMessage(txt) {
+  MSG = txt;
+  MSG_T = Date.now();
+  clearTimeout(MSG_MIN);
+  MSG_MIN = setTimeout(function () { MSG = ''; ecDessine(); }, 2200);
+}
+
+/* ------------------------------------------------------ LA LISTE DES COUPS */
+
+var EC_MEM_PLI = 'pd_echecs_pli';
+var PLI = false;
+
+function ecPliBascule() {
+  PLI = !PLI;
+  try { localStorage.setItem(EC_MEM_PLI, PLI ? '1' : ''); } catch (e) { /* mode prive */ }
+  ecPlace();
+  ecTaille();
+  ecDessine();
+}
+
+/* OU VIVENT LES TROIS BOUTONS DE JEU. Replie, ils passent dans le cadre flottant pose
+ * sur le plateau ; deplie, ils retournent a leur place dans la barre, DANS L'ORDRE —
+ * d'ou l'insertion avant le premier element qui les suivait, et non un `appendChild`
+ * qui les renverrait tous les trois a la fin. */
+function ecPlace() {
+  var flot = $('#ecFlot'), nav = $('#ecBarre .nav');
+  var trio = [$('#ecPlier'), $('#ecIndice'), $('#ecOeil')];
+  if (PLI) {
+    for (var k = 0; k < trio.length; k++) flot.appendChild(trio[k]);
+  } else {
+    nav.appendChild($('#ecIndice'));
+    nav.appendChild($('#ecOeil'));
+    nav.appendChild($('#ecPlier'));
+  }
+  $('#ecApp').classList.toggle('pli', PLI);
+  $('#ecPlier').title = PLI ? 'revoir la liste des coups' : 'replier la liste des coups';
+  $('#ecPlier').textContent = PLI ? '☰' : '☰';
+}
+
+/* ------------------------------------------------------------ L'AVEUGLE */
+
+function ecAveugleBascule() {
+  AVEUGLE = !AVEUGLE;
+  OEIL = false;
+  if (!AVEUGLE) OEILS = 0;
+  try { localStorage.setItem(EC_MEM_AVEUGLE, AVEUGLE ? '1' : ''); } catch (e) { /* prive */ }
+  /* LE CHANGEMENT DE MODE EFFACE LA SELECTION ET LES DESTINATIONS : passer en aveugle
+   * avec des destinations deja allumees laisserait a l'ecran exactement ce que le mode
+   * est cense cacher. */
+  SEL = null; DESTS = [];
+  ecAveugleMenu();
+  ecDessine();
+}
+
+/* RALLUMER POUR VERIFIER — et c'est COMPTE. Le nombre de coups d'oeil est la seule
+ * mesure honnete de l'exercice : une partie a l'aveugle finie sans avoir rallume n'a
+ * rien a voir avec une partie ou l'on a verifie a chaque coup. Le chiffre est discret,
+ * en pied du bouton ; il repart a zero avec la partie. */
+function ecOeil() {
+  if (!AVEUGLE) return;
+  OEIL = !OEIL;
+  if (OEIL) OEILS++;
+  /* EN RALLUMANT, ON RETROUVE L'INTERFACE ORDINAIRE : si une case est selectionnee, ses
+   * destinations s'allument comme d'habitude. Les laisser eteintes donnerait un plateau
+   * visible qui ne repond pas au doigt. */
+  if (OEIL && SEL !== null && ETAT.plateau[SEL]
+      && ecCouleur(ETAT.plateau[SEL]) === ETAT.trait && ecLive() && ISSUE === 'jeu') {
+    DESTS = ecCoupsDe(ETAT, SEL);
+  } else if (!OEIL) {
+    DESTS = [];
+  }
   ecDessine();
 }
 
@@ -1861,6 +2098,20 @@ function ecIndicePossible() {
 function ecIndiceEfface() { INDICE = null; INDICE_ATTEND = false; }
 
 $('#ecIndice').onclick = ecIndiceDemande;
+$('#ecOeil').onclick = ecOeil;
+$('#ecPlier').onclick = ecPliBascule;
+$('#ecAveugle').onclick = ecAveugleBascule;
+
+/* LE BOUTON DU MENU PORTE SON ETAT : une option qu'on ne voit pas prise est une option
+ * qu'on reprend par megarde au lancement suivant. */
+function ecAveugleMenu() {
+  var b = $('#ecAveugle');
+  if (!b) return;
+  b.classList.toggle('on', AVEUGLE);
+  $('#ecAveugleS').textContent = AVEUGLE
+    ? 'les pièces resteront cachées — 👁 pour vérifier en cours de partie'
+    : 'pièces cachées — tape la case de départ puis celle d’arrivée';
+}
 $('#ecMode1v1').onclick = function () { ecDemarre('1v1', true); };
 $('#ecModeIA').onclick = function () { ecDemarre('ia', true); };
 $('#ecReprendre').onclick = function () { ecDemarre(MODE_IA ? 'ia' : '1v1', false); };
