@@ -1,4 +1,4 @@
-# Virages — app de navigation moto
+# Curvyroads — app de navigation moto
 
 Servie par phone_director sur **`/moto`** :
 `https://pd-cloud.tail39a2cc.ts.net:8787/moto` — à poser sur l'écran d'accueil.

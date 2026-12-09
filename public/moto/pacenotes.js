@@ -1,12 +1,12 @@
-/* MODE PACENOTES — le guidage visuel d'Antoine, porte dans Virages.
+/* MODE PACENOTES — le guidage visuel d'Antoine, porte dans Curvyroads.
  *
  * Les algorithmes viennent de son application Pacenotes (~/projects/Copilot) et sont
  * repris tels quels : notes de rallye, detection des virages sur la geometrie, paliers
  * de zoom, glissement des cartons, arrondi des angles. Ce qui change ici, c'est
- * seulement d'ou viennent les donnees — Virages fournit la geometrie et la position.
+ * seulement d'ou viennent les donnees — Curvyroads fournit la geometrie et la position.
  *
  * Une difference assumee : Pacenotes peint en filigrane les routes voisines tirees des
- * tuiles vectorielles. Virages n'a pas ce decor, le trace est donc seul sur le noir.
+ * tuiles vectorielles. Curvyroads n'a pas ce decor, le trace est donc seul sur le noir.
  */
 (function (root) {
   'use strict';

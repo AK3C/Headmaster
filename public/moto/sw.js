@@ -6,8 +6,11 @@
  * Response. Une branche qui retombe sur `undefined` ne degrade pas le hors ligne, elle
  * casse la requete — et comme le service worker prend la main en cours de page, c'est la
  * carte entiere qui restait noire sans la moindre erreur a la console. */
-const SHELL = 'virages-shell-v8';
-const TILES = 'virages-tuiles-v8';
+/* Renommes avec l'app (Curvyroads, 9 decembre 2026) : l'ancien nom de cache est
+ * balaye tout seul au prochain `activate`, qui supprime tout ce qui n'est pas
+ * SHELL ou TILES. */
+const SHELL = 'curvyroads-shell-v9';
+const TILES = 'curvyroads-tuiles-v9';
 const FILES = [
   '/moto', '/moto/app.css', '/moto/app.js', '/moto/sinuosite.js', '/moto/marques.js', '/moto/pacenotes.js', '/moto/style.json',
   '/moto/spots.json', '/moto/maplibre-gl.js', '/moto/maplibre-gl.css',

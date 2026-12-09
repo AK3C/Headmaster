@@ -1,4 +1,4 @@
-/* Virages — navigation moto. Servie par phone_director sur /moto.
+/* Curvyroads — navigation moto. Servie par phone_director sur /moto.
  *
  * Deux partis pris structurants :
  *  1. la carte occupe tout l'ecran et reste libre ; l'interface est un panneau flottant
