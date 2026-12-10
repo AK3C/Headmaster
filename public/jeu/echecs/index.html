@@ -99,6 +99,38 @@ body{display:flex;flex-direction:column;
   justify-content:center}
 #ecFlot button:active{background:#3a3936}
 #ecFlot button[disabled]{opacity:.35}
+
+/* ============================================================ LE NOIR TOTAL
+ * TOUT S'ETEINT SAUF DEUX COUPS. C'est le cran au-dessus de l'aveugle : la, il restait
+ * un damier vide et ses reperes, de quoi viser une case au doigt. Ici il ne reste rien —
+ * donc plus rien a VISER, et c'est ce qui impose la saisie au clavier plus bas.
+ *
+ * LE FOND EST LE NOIR DU TELEPHONE, pas le brun de l'app : sur un ecran OLED il
+ * s'eteint pour de bon, et c'est la moitie de l'interet de regarder dans le vide. */
+#ecDeux{display:none;flex-direction:column;align-items:center;gap:22px;
+  width:100%;max-width:440px;padding:0 16px}
+#ecApp.noir{background:#000}
+#ecApp.noir #ecPlat,#ecApp.noir #ecJauge,#ecApp.noir .joueur,#ecApp.noir #ecPan{display:none}
+#ecApp.noir #ecDeux{display:flex}
+#ecApp.noir #ecFlot{display:flex}
+#ecDeux .paire{display:flex;flex-direction:column;gap:14px;width:100%}
+#ecDeux .co{display:flex;align-items:baseline;gap:10px;min-height:34px}
+#ecDeux .co .qui{flex:0 0 auto;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;
+  color:#5d5b58;font-weight:700;width:96px}
+#ecDeux .co .nb{font-size:13px;color:#5d5b58;font-weight:700}
+#ecDeux .co .mv{font-size:30px;font-weight:800;letter-spacing:.5px;color:#e8e6e3;
+  line-height:1.05}
+#ecDeux .co.vide .mv{color:#3a3936;font-size:20px;font-weight:600}
+#ecSaisieF{display:flex;gap:7px;width:100%}
+#ecSaisie{flex:1;min-width:0;height:46px;border-radius:8px;border:0;padding:0 13px;
+  background:#15140f;color:#e8e6e3;font:inherit;font-size:17px;font-weight:700;
+  box-shadow:inset 0 0 0 1px #2e2d29}
+#ecSaisie:focus{outline:0;box-shadow:inset 0 0 0 2px var(--vert)}
+#ecSaisie[disabled]{opacity:.4}
+#ecSaisieOk{flex:0 0 auto;height:46px;padding:0 17px;border-radius:8px;border:0;
+  background:var(--vert);color:#1c2b11;font:inherit;font-size:14px;font-weight:700}
+#ecSaisieOk[disabled]{opacity:.35}
+#ecDeux .aide{font-size:11.5px;color:#4a4845;text-align:center;min-height:16px}
 /* LES CARTES JOUEUR FONT LA LARGEUR DU PLATEAU, posee par `ecTaille` : alignees sur la
  * colonne entiere, le nom partait a dix centimetres du bord du damier. */
 .joueur{margin:0 auto;width:100%}
@@ -532,6 +564,21 @@ body{display:flex;flex-direction:column;
         <div id="ecPlateau"></div>
         <div id="ecCols"></div>
       </div>
+      <!-- LE NOIR TOTAL. Pas un voile pose PAR-DESSUS l'app : l'app elle-meme s'eteint
+           (`#ecApp.noir`) et ce bloc prend la place du damier. Un voile aurait demande
+           de reconstruire dessous des commandes qui existent deja. -->
+      <div id="ecDeux">
+        <div class="paire">
+          <div class="co" id="ecDeuxA"></div>
+          <div class="co" id="ecDeuxB"></div>
+        </div>
+        <form id="ecSaisieF" autocomplete="off">
+          <input id="ecSaisie" type="text" inputmode="text" autocapitalize="off"
+                 spellcheck="false" placeholder="ton coup — e4, Cf3, exd5, O-O">
+          <button type="submit" id="ecSaisieOk">jouer</button>
+        </form>
+        <div class="aide" id="ecDeuxAide"></div>
+      </div>
       <div id="ecFlot"></div>
     </div>
 
@@ -565,6 +612,8 @@ body{display:flex;flex-direction:column;
         <button id="ecIndice" title="un indice sur le coup à jouer">💡</button>
         <button id="ecOeil" title="rallumer l’échiquier pour vérifier">👁</button>
         <button id="ecPlier" title="replier la liste des coups">☰</button>
+        <button id="ecNoirB" title="éteindre complètement l’échiquier">⬛</button>
+        <button id="ecQuitter" title="revenir au menu">✕</button>
       </div>
       <button id="ecNeuf" class="vert" title="nouvelle partie">Nouvelle partie</button>
     </div>
@@ -866,6 +915,7 @@ function ecDessine() {
   ecCartes(e, finie, echec);
   ecJauge();
   ecListe();
+  ecDeux();
 }
 
 /* LA FLECHE DU MEILLEUR COUP, quand on ouvre l'explication d'un coup et qu'il en
@@ -1114,15 +1164,26 @@ function ecListe() {
     box.appendChild(v);
     return;
   }
-  for (var k = 0; k < HIST.length; k += 2) {
+  /* A L'AVEUGLE, LA FEUILLE DE PARTIE SE REDUIT AUX DEUX DERNIERS DEMI-COUPS — le sien
+   * et celui d'en face. La liste entiere est une bequille au moins aussi forte que le
+   * plateau : on la relit du debut pour reconstruire la position au lieu de la tenir en
+   * tete, et l'exercice n'a plus d'objet. Le coup d'oeil (`ecMontre`) rend tout. */
+  /* LA BORNE EST AU DEMI-COUP, PAS A LA PAIRE. Les lignes vont par deux (blanc, noir) :
+   * se contenter de demarrer a la derniere PAIRE masquait le coup de l'adversaire des
+   * que le nombre de demi-coups etait impair — on venait de jouer, et la reponse d'en
+   * face avait disparu de l'ecran. On part donc de la ligne qui CONTIENT l'avant-dernier
+   * demi-coup, et `ecDemi` vide les cellules d'avant. */
+  var dernier = Math.max(0, HIST.length - 2);
+  var debut = ecMontre() ? 0 : dernier - (dernier % 2);
+  for (var k = debut; k < HIST.length; k += 2) {
     var ligne = document.createElement('div');
     ligne.className = 'tour2';
     var num = document.createElement('span');
     num.className = 'num';
     num.textContent = String(1 + k / 2);
     ligne.appendChild(num);
-    ligne.appendChild(ecDemi(k));
-    ligne.appendChild(ecDemi(k + 1));
+    ligne.appendChild(ecDemi(k, dernier));
+    ligne.appendChild(ecDemi(k + 1, dernier));
     box.appendChild(ligne);
   }
   /* LA LIGNE QU'ON REGARDE RESTE A L'ECRAN. Sans ce rappel, une partie de quarante coups
@@ -1131,11 +1192,14 @@ function ecListe() {
   if (vu && vu.scrollIntoView) vu.scrollIntoView({ block: 'nearest' });
 }
 
-function ecDemi(k) {
+function ecDemi(k, dernier) {
   var s = document.createElement('span');
   s.className = 'demi';
   var h = HIST[k];
   if (!h) return s;
+  /* A L'AVEUGLE, LA CELLULE D'UN COUP PLUS ANCIEN RESTE VIDE — la ligne existe (elle
+   * porte son numero), mais le coup n'y est pas. */
+  if (!ecMontre() && k < dernier) return s;
   if (VUE === k + 1) s.classList.add('vu');
   s.dataset.ply = String(k);
   /* LE SPRITE DE LA PIECE JOUEE, devant la notation — c'est ce que chess.com appelle une
@@ -1976,6 +2040,10 @@ function ecMessage(txt) {
 var EC_MEM_PLI = 'pd_echecs_pli';
 var PLI = false;
 
+/* LE NOIR TOTAL N'EST PAS GARDE D'UNE SESSION A L'AUTRE, et c'est delibere : rouvrir
+ * l'app sur un ecran entierement noir se lit comme une panne, pas comme un reglage. */
+var NOIR = false;
+
 function ecPliBascule() {
   PLI = !PLI;
   try { localStorage.setItem(EC_MEM_PLI, PLI ? '1' : ''); } catch (e) { /* mode prive */ }
@@ -1988,19 +2056,165 @@ function ecPliBascule() {
  * sur le plateau ; deplie, ils retournent a leur place dans la barre, DANS L'ORDRE —
  * d'ou l'insertion avant le premier element qui les suivait, et non un `appendChild`
  * qui les renverrait tous les trois a la fin. */
+/* OU VIVENT LES BOUTONS DE JEU. Dans la barre tant que le panneau est la ; dans le
+ * cadre flottant des qu'il disparait — replie OU eteint. Le noir total masque le
+ * panneau comme le repli : sans ce deplacement, on se retrouverait devant un ecran noir
+ * sans aucun moyen d'en sortir. */
 function ecPlace() {
   var flot = $('#ecFlot'), nav = $('#ecBarre .nav');
-  var trio = [$('#ecPlier'), $('#ecIndice'), $('#ecOeil')];
-  if (PLI) {
-    for (var k = 0; k < trio.length; k++) flot.appendChild(trio[k]);
+  var dehors = PLI || NOIR;
+  var suite = [$('#ecPlier'), $('#ecNoirB'), $('#ecOeil'), $('#ecIndice'), $('#ecQuitter')];
+  if (dehors) {
+    /* DANS LE CADRE FLOTTANT, L'ORDRE EST CELUI DE LA SORTIE : d'abord ce qui rallume
+     * (deplier, rallumer), ensuite l'aide, la croix en dernier — on ne quitte pas par
+     * megarde le bouton qu'on visait. */
+    for (var k = 0; k < suite.length; k++) flot.appendChild(suite[k]);
   } else {
     nav.appendChild($('#ecIndice'));
     nav.appendChild($('#ecOeil'));
     nav.appendChild($('#ecPlier'));
+    nav.appendChild($('#ecNoirB'));
+    nav.appendChild($('#ecQuitter'));
   }
   $('#ecApp').classList.toggle('pli', PLI);
+  $('#ecApp').classList.toggle('noir', NOIR);
   $('#ecPlier').title = PLI ? 'revoir la liste des coups' : 'replier la liste des coups';
-  $('#ecPlier').textContent = PLI ? '☰' : '☰';
+  $('#ecNoirB').textContent = NOIR ? '◻' : '⬛';
+  $('#ecNoirB').title = NOIR ? 'rallumer l’échiquier' : 'éteindre complètement l’échiquier';
+  /* LE NOIR N'A DE SENS QU'A L'AVEUGLE : eteindre un plateau qu'on regarde deja revient
+   * a fermer les yeux, et il suffirait de rouvrir l'oeil pour tout revoir. */
+  $('#ecNoirB').style.display = AVEUGLE ? '' : 'none';
+}
+
+/* LE NOIR TOTAL. Il ferme aussi l'oeil : rallumer le damier pendant que l'ecran est
+ * eteint n'aurait aucun effet visible, et on croirait le bouton casse. */
+function ecNoirBascule() {
+  if (!AVEUGLE) return;
+  NOIR = !NOIR;
+  if (NOIR) { OEIL = false; SEL = null; DESTS = []; }
+  ecPlace();
+  ecTaille();
+  ecDessine();
+  if (NOIR) ecSaisieFocus();
+}
+
+/* LES DEUX DERNIERS COUPS, et rien d'autre : celui de l'adversaire et le sien. C'est ce
+ * qu'on entend dans une vraie partie a l'aveugle — l'arbitre annonce le coup, il ne
+ * relit pas la feuille depuis le debut. */
+function ecDeux() {
+  var a = $('#ecDeuxA'), b = $('#ecDeuxB');
+  var deux = HIST.slice(-2);
+  var pose = function (dans, h) {
+    dans.textContent = '';
+    dans.className = 'co' + (h ? '' : ' vide');
+    var qui = document.createElement('span');
+    qui.className = 'qui';
+    var mv = document.createElement('span');
+    mv.className = 'mv';
+    if (!h) {
+      qui.textContent = '';
+      mv.textContent = '—';
+      dans.appendChild(qui); dans.appendChild(mv);
+      return;
+    }
+    qui.textContent = MODE_IA
+      ? (h.camp === IA_COULEUR ? 'ordinateur' : 'toi')
+      : (h.camp === 'blanc' ? 'blancs' : 'noirs');
+    var nb = document.createElement('span');
+    nb.className = 'nb';
+    /* LE NUMERO DU COUP, COMME ON L'ANNONCE : « 12. » pour les blancs, « 12… » pour les
+     * noirs. Sans lui on perd le fil au bout de dix coups — c'est le seul repere qui
+     * reste quand il n'y a plus de plateau. */
+    var num = Math.floor(HIST.indexOf(h) / 2) + 1;
+    nb.textContent = num + (h.camp === 'blanc' ? '.' : '…');
+    mv.textContent = h.notation;
+    dans.appendChild(qui); dans.appendChild(nb); dans.appendChild(mv);
+  };
+  pose(a, deux.length > 1 ? deux[0] : (deux.length === 1 ? deux[0] : null));
+  pose(b, deux.length > 1 ? deux[1] : null);
+
+  var aide = $('#ecDeuxAide');
+  var aNous = ISSUE === 'jeu' && !(MODE_IA && ETAT.trait === IA_COULEUR);
+  $('#ecSaisie').disabled = !aNous;
+  $('#ecSaisieOk').disabled = !aNous;
+  if (ISSUE !== 'jeu') aide.textContent = 'partie terminée';
+  else if (!aNous) aide.textContent = 'l’ordinateur réfléchit…';
+  else aide.textContent = (ETAT.trait === 'blanc' ? 'aux blancs' : 'aux noirs')
+    + ' — écris ton coup en notation';
+}
+
+function ecSaisieFocus() {
+  var i = $('#ecSaisie');
+  if (i && !i.disabled) { try { i.focus(); } catch (e) { /* iOS refuse parfois */ } }
+}
+
+/* LIRE UN COUP ECRIT. ON NE L'ANALYSE PAS, ON LE COMPARE : pour chaque coup legal on
+ * demande sa notation a `ecNotation` et on regarde si elle correspond. Ecrire un
+ * analyseur de notation algebrique voudrait dire reimplementer la desambiguisation
+ * (`Cbd2`), le roque, la promotion et la prise en passant — tout ce que `regles.js` sait
+ * deja faire, et qu'il saurait faire DIFFEREMMENT au premier desaccord.
+ *
+ * Les deux ecritures sont acceptees : la notation francaise (`Cf3`, `exd5`, `O-O`,
+ * `e8=D`) et les deux cases (`g1f3`). La seconde sert quand on hesite sur la lettre. */
+function ecLitCoup(txt) {
+  var brut = String(txt || '').replace(/\s+/g, '');
+  if (!brut) return [];
+  var norme = function (x) {
+    return x.replace(/[+#!?]/g, '').replace(/[0O]/g, 'o')
+      .replace(/[\u2013\u2014\u2212]/g, '-').toLowerCase();
+  };
+  var cible = norme(brut), out = [];
+  var l = ecCoups(ETAT);
+  for (var k = 0; k < l.length; k++) {
+    if (norme(ecNotation(ETAT, l[k])) === cible || ecNoteUci(l[k]).toLowerCase() === cible) {
+      out.push(l[k]);
+    }
+  }
+  return out;
+}
+
+function ecSaisie(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  var champ = $('#ecSaisie');
+  if (champ.disabled) return;
+  var coups = ecLitCoup(champ.value);
+  if (!coups.length) {
+    ecMessage(champ.value.trim() + ' — coup impossible');
+    $('#ecDeuxAide').textContent = '« ' + champ.value.trim() +' » ne correspond à aucun coup';
+    champ.select();
+    return;
+  }
+  champ.value = '';
+  /* PLUSIEURS COUPS POUR UN MEME TEXTE : c'est une promotion ecrite sans sa piece
+   * (`e8`). On ouvre le choix habituel plutot que de deviner la dame — une sous-promotion
+   * gagne des finales, et on ne la joue jamais par hasard. */
+  if (coups.length > 1) { ecDemandePromo(coups); return; }
+  ecApplique(coups[0]);
+}
+
+/* LA CROIX — RETOUR AU MENU DE LANCEMENT. Elle n'abandonne RIEN : la partie reste
+ * gardee dans le navigateur, et « Reprendre » la rouvre telle quelle. Une croix qui
+ * jetterait la partie en cours serait un piege, d'autant qu'elle est a cote des boutons
+ * qu'on tape en jouant. */
+function ecAuMenu() {
+  if (NOIR) { NOIR = false; ecPlace(); }
+  ecMenuEtat();
+  $('#ecMenu').classList.add('on');
+  ecTaille();
+}
+
+/* CE QUE LE MENU DOIT DIRE EN S'OUVRANT : y a-t-il une partie a reprendre, quel niveau,
+ * l'aveugle est-il pris. Trois choses qui vivaient dans le bloc de demarrage, et qui
+ * etaient donc justes UNE SEULE FOIS — a la premiere ouverture. */
+function ecMenuEtat() {
+  var y = HIST.length > 0;
+  $('#ecReprendre').style.display = y ? '' : 'none';
+  if (y) {
+    $('#ecReprendreS').textContent = (MODE_IA ? 'contre l’ordinateur' : '1 v 1')
+      + ' — ' + HIST.length + ' demi-coups joués';
+  }
+  ecAveugleMenu();
+  ecNiveaux();
 }
 
 /* ------------------------------------------------------------ L'AVEUGLE */
@@ -2008,6 +2222,7 @@ function ecPlace() {
 function ecAveugleBascule() {
   AVEUGLE = !AVEUGLE;
   OEIL = false;
+  if (!AVEUGLE && NOIR) NOIR = false;   // le noir n'existe qu'a l'aveugle
   if (!AVEUGLE) OEILS = 0;
   try { localStorage.setItem(EC_MEM_AVEUGLE, AVEUGLE ? '1' : ''); } catch (e) { /* prive */ }
   /* LE CHANGEMENT DE MODE EFFACE LA SELECTION ET LES DESTINATIONS : passer en aveugle
@@ -2015,6 +2230,8 @@ function ecAveugleBascule() {
    * est cense cacher. */
   SEL = null; DESTS = [];
   ecAveugleMenu();
+  ecPlace();        // le bouton du noir n'existe qu'a l'aveugle
+  ecTaille();
   ecDessine();
 }
 
@@ -2100,6 +2317,9 @@ function ecIndiceEfface() { INDICE = null; INDICE_ATTEND = false; }
 $('#ecIndice').onclick = ecIndiceDemande;
 $('#ecOeil').onclick = ecOeil;
 $('#ecPlier').onclick = ecPliBascule;
+$('#ecNoirB').onclick = ecNoirBascule;
+$('#ecQuitter').onclick = ecAuMenu;
+$('#ecSaisieF').onsubmit = ecSaisie;
 $('#ecAveugle').onclick = ecAveugleBascule;
 
 /* LE BOUTON DU MENU PORTE SON ETAT : une option qu'on ne voit pas prise est une option
@@ -2145,18 +2365,14 @@ try {
 } catch (e) { /* mode prive : on garde le niveau par defaut */ }
 ecNiveaux();
 
-var REPRISE = ecReprend();
+ecReprend();      // ce qu'elle rend est relu par `ecMenuEtat`, plus bas
 ecTaille();
 ecDessine();
 
 /* LE MENU NE S'OUVRE QUE S'IL Y A UN CHOIX A FAIRE. Une partie en cours est proposee en
  * TETE — « reprendre » avant « nouvelle partie » : on referme la console dix fois par
  * heure, et retomber sur un plateau neuf a chaque fois ferait perdre la partie. */
-if (REPRISE) {
-  $('#ecReprendre').style.display = '';
-  $('#ecReprendreS').textContent = (MODE_IA ? 'contre l’ordinateur' : '1 v 1')
-    + ' — ' + HIST.length + ' demi-coups joués';
-}
+ecMenuEtat();
 $('#ecMenu').classList.add('on');
 </script>
 </body>

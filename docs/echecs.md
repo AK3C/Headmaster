@@ -253,6 +253,48 @@ Ce qui reste visible et qu'on peut vouloir changer un jour : les **pieces prises
 les cartes joueur et la **jauge d'avantage**. Ce ne sont pas des informations de plateau
 (elles se deduisent de la feuille de partie), mais ce sont des bequilles.
 
+### LE NOIR TOTAL, ET DEUX COUPS SEULEMENT (10 decembre 2026)
+
+**A L'AVEUGLE, LA FEUILLE DE PARTIE SE REDUIT AUX DEUX DERNIERS DEMI-COUPS** — le sien
+et celui d'en face. La liste entiere etait une bequille au moins aussi forte que le
+plateau : on la relit du debut pour reconstruire la position au lieu de la tenir en
+tete, et l'exercice n'a plus d'objet. Le coup d'oeil (`ecMontre`) rend tout.
+
+**LA BORNE EST AU DEMI-COUP, PAS A LA PAIRE.** Les lignes de la feuille vont par deux
+(blanc, noir) : se contenter de demarrer a la derniere PAIRE masquait le coup de
+l'adversaire des que le nombre de demi-coups etait impair — on venait de jouer, et la
+reponse d'en face avait disparu de l'ecran. On part donc de la ligne qui CONTIENT
+l'avant-dernier demi-coup, et `ecDemi` vide les cellules d'avant.
+
+**LE NOIR TOTAL** (bouton ⬛, visible seulement a l'aveugle) eteint tout : ni damier, ni
+reperes, ni cartes, ni panneau — un ecran noir, les deux derniers coups en grand, et
+c'est tout. Le fond est le NOIR franc et non le brun de l'app : sur un ecran OLED il
+s'eteint pour de bon.
+
+**IL FALLAIT UNE SAISIE AU CLAVIER, ET CE N'EST PAS UN AJOUT GRATUIT.** Le mode aveugle
+ordinaire laisse un damier vide et ses reperes : on vise une case au doigt. Ici il ne
+reste rien — donc plus rien a viser. Le coup s'ecrit donc en notation (`Cf3`, `exd5`,
+`O-O`, `e8=D`) ou en deux cases (`g1f3`), ce qui est de toute facon la facon dont se
+jouent les vraies parties a l'aveugle : l'arbitre annonce.
+
+**ON N'ANALYSE PAS LA NOTATION, ON LA COMPARE** (`ecLitCoup`) : pour chaque coup legal on
+demande sa notation a `ecNotation` et on regarde si elle correspond. Ecrire un analyseur
+voudrait dire reimplementer la desambiguisation (`Cbd2`), le roque, la promotion et la
+prise en passant — tout ce que `regles.js` sait deja faire, et qu'il saurait faire
+DIFFEREMMENT au premier desaccord. Un texte qui correspond a plusieurs coups est une
+promotion ecrite sans sa piece (`e8`) : on ouvre le choix habituel plutot que de deviner
+la dame, une sous-promotion gagnant des finales.
+
+**LA CROIX ✕ RAMENE AU MENU ET N'ABANDONNE RIEN.** La partie reste gardee, « Reprendre »
+la rouvre telle quelle. Une croix qui jetterait la partie serait un piege, d'autant
+qu'elle est a cote des boutons qu'on tape en jouant. Elle a oblige a sortir l'etat du
+menu dans `ecMenuEtat` : il vivait dans le bloc de demarrage, et n'etait donc juste
+qu'a la PREMIERE ouverture.
+
+**LE NOIR N'EST PAS GARDE D'UNE SESSION A L'AUTRE** (contrairement a l'aveugle et au
+repli) : rouvrir l'app sur un ecran entierement noir se lit comme une panne, pas comme
+un reglage.
+
 ### LES REPERES SORTENT DU DAMIER, ET LA LISTE SE REPLIE (8 decembre 2026)
 
 **LES REPERES SONT EN MARGE** : une colonne de rangs a gauche, une rangee de colonnes
