@@ -1070,8 +1070,9 @@ function ecCartes(e, finie, echec) {
   bo.style.display = AVEUGLE ? '' : 'none';
   bo.textContent = OEIL ? '🙈' : '👁';
   bo.title = OEIL
-    ? 'rééteindre l’échiquier — ' + OEILS + ' coup(s) d’œil'
-    : 'rallumer l’échiquier pour vérifier'
+    ? (NOIR ? 'revenir à l’écran noir' : 'rééteindre l’échiquier')
+      + ' — ' + OEILS + ' coup(s) d’œil'
+    : (NOIR ? 'tout montrer — échiquier et pièces' : 'rallumer l’échiquier pour vérifier')
       + (OEILS ? ' — déjà ' + OEILS + ' fois' : '');
 
   var reste = FILE.length + (NOTE_EN_COURS >= 0 ? 1 : 0);
@@ -2060,9 +2061,25 @@ function ecPliBascule() {
  * cadre flottant des qu'il disparait — replie OU eteint. Le noir total masque le
  * panneau comme le repli : sans ce deplacement, on se retrouverait devant un ecran noir
  * sans aucun moyen d'en sortir. */
+/* DEUX QUESTIONS QU'IL NE FAUT PAS CONFONDRE (11 decembre 2026) :
+ *   `NOIR`          — le mode noir est-il PRIS ? (il porte la saisie au clavier)
+ *   `ecEcranNoir()` — l'ecran est-il effectivement ETEINT en ce moment ?
+ *
+ * Elles se repondaient par la meme variable, et le bouton OEIL ne servait donc a rien
+ * dans ce mode : il basculait bien `OEIL`, mais la classe `noir` restait posee et le
+ * damier restait masque par le CSS. On appuyait sur l'oeil et il ne se passait rien.
+ *
+ * Avec la separation, l'oeil fait ce qu'il fait partout ailleurs : il MONTRE TOUT —
+ * damier, pieces, cartes, feuille de partie — et un second appui ramene droit a l'ecran
+ * noir et a sa saisie. */
+function ecEcranNoir() { return NOIR && !OEIL; }
+
 function ecPlace() {
   var flot = $('#ecFlot'), nav = $('#ecBarre .nav');
-  var dehors = PLI || NOIR;
+  /* LE PLACEMENT SUIT CE QU'ON VOIT, PAS LE MODE. Le panneau reparait quand on rallume
+   * en mode noir : laisser les boutons dans le cadre flottant les montrerait par-dessus
+   * une barre a laquelle il en manquerait cinq. */
+  var dehors = PLI || ecEcranNoir();
   var suite = [$('#ecPlier'), $('#ecNoirB'), $('#ecOeil'), $('#ecIndice'), $('#ecQuitter')];
   if (dehors) {
     /* DANS LE CADRE FLOTTANT, L'ORDRE EST CELUI DE LA SORTIE : d'abord ce qui rallume
@@ -2077,7 +2094,7 @@ function ecPlace() {
     nav.appendChild($('#ecQuitter'));
   }
   $('#ecApp').classList.toggle('pli', PLI);
-  $('#ecApp').classList.toggle('noir', NOIR);
+  $('#ecApp').classList.toggle('noir', ecEcranNoir());
   $('#ecPlier').title = PLI ? 'revoir la liste des coups' : 'replier la liste des coups';
   $('#ecNoirB').textContent = NOIR ? '◻' : '⬛';
   $('#ecNoirB').title = NOIR ? 'rallumer l’échiquier' : 'éteindre complètement l’échiquier';
@@ -2252,7 +2269,14 @@ function ecOeil() {
   } else if (!OEIL) {
     DESTS = [];
   }
+  /* EN MODE NOIR, L'OEIL CHANGE LA MISE EN PAGE ENTIERE — l'ecran passe du noir au
+   * plateau et retour. Il faut donc replacer les boutons et remesurer le plateau, ce
+   * qu'un simple `ecDessine` ne fait pas. */
+  if (NOIR) { ecPlace(); ecTaille(); }
   ecDessine();
+  /* EN REVENANT AU NOIR, LE CURSEUR RETOURNE DANS LE CHAMP : on y revient pour jouer,
+   * pas pour regarder. */
+  if (ecEcranNoir()) ecSaisieFocus();
 }
 
 /* ------------------------------------------------------------ L'INDICE */

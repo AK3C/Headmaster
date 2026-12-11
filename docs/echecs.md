@@ -291,6 +291,28 @@ qu'elle est a cote des boutons qu'on tape en jouant. Elle a oblige a sortir l'et
 menu dans `ecMenuEtat` : il vivait dans le bloc de demarrage, et n'etait donc juste
 qu'a la PREMIERE ouverture.
 
+**L'OEIL MONTRE TOUT, MEME EN NOIR** (11 decembre 2026). Il ne faisait rien dans ce
+mode : il basculait bien `OEIL`, mais la classe CSS `noir` restait posee et le damier
+restait masque — on appuyait et il ne se passait rien. La cause est une confusion entre
+**deux questions** qui se repondaient par la meme variable :
+
+| | |
+|---|---|
+| `NOIR` | le mode noir est-il PRIS ? (c'est lui qui porte la saisie au clavier) |
+| `ecEcranNoir()` | l'ecran est-il effectivement ETEINT en ce moment ? |
+
+La classe CSS et le placement des boutons suivent desormais la SECONDE. L'oeil fait donc
+ce qu'il fait partout ailleurs — tout montrer, damier, pieces, cartes et feuille de
+partie — et un second appui ramene droit a l'ecran noir, **curseur rendu au champ de
+saisie** : on y revient pour jouer, pas pour regarder.
+
+Deux consequences a tenir si l'on y retouche :
+- **le placement des boutons suit CE QU'ON VOIT, pas le mode.** Le panneau reparait quand
+  on rallume ; laisser les cinq boutons dans le cadre flottant les montrerait par-dessus
+  une barre a laquelle il en manquerait cinq ;
+- **l'oeil doit rappeler `ecPlace` et `ecTaille`** en mode noir, pas seulement
+  `ecDessine` : il change la mise en page entiere, de l'ecran noir au plateau et retour.
+
 **LE NOIR N'EST PAS GARDE D'UNE SESSION A L'AUTRE** (contrairement a l'aveugle et au
 repli) : rouvrir l'app sur un ecran entierement noir se lit comme une panne, pas comme
 un reglage.
