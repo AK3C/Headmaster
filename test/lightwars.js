@@ -74,6 +74,19 @@ async function arbitrage() {
   /* on vide le chargeur : il en restait 10 apres deux tirs partis */
   let vide = null;
   for (let k = 0; k < 11; k++) { vide = await poste('tir', { id: a.id, cible: b.id }); await new Promise((r) => setTimeout(r, 420)); }
+  /* APPRENDRE EN JOUANT : on ne garde une tete que si le VETEMENT etait sur de lui.
+     Sans ce garde-fou, on apprendrait a quelqu'un le visage de son voisin. */
+  const vu = Array.from({ length: 1024 }, () => 0.2);
+  ok('une prise douteuse n\'est pas apprise',
+    (await poste('apprend', { id: b.id, de: a.id, descripteur: vu, sur: 0.6, marge: 0.1 })).ignore, 'pas assez sur');
+  ok('une prise sure est gardee',
+    (await poste('apprend', { id: b.id, de: a.id, descripteur: vu, sur: 0.9, marge: 0.4 })).apprises, 1);
+  ok('une prise de la mauvaise taille est refusee',
+    (await poste('apprend', { id: b.id, de: a.id, descripteur: [1, 2], sur: 0.9, marge: 0.4 })).ko, 'prise invalide');
+  const gens = await poste('visages', { id: a.id });
+  const cible = gens.gens.find((g) => g.id === a.id);
+  ok('le salon rend les prises du scan ET celles apprises', cible ? cible.descripteurs.length : 0, 4);
+
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
   await new Promise((r) => setTimeout(r, 450));

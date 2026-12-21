@@ -268,3 +268,39 @@ pieces a ajouter, et aucune des deux n'est evidente.
   **se signale en ambre** sous un tiers de chargeur. Touche `r` au clavier. La route
   `api/recharge` existait depuis le debut cote salon, elle n'avait simplement aucun
   geste pour l'appeler.
+
+## Une prise de loin n'aide pas — mais la mesure a renverse l'ordre (21 decembre 2026)
+
+Antoine : « si on ajoute une photo selfie de loin ca ameliorera la detection non ? »
+Mesure, sur **trois photos differentes de deux personnes** (et non la meme image
+redimensionnee, ce qui faussait tout) :
+
+| reference | la meme personne, vue de loin | quelqu'un d'autre | ecart utile |
+|---|---|---|---|
+| prise de PRES (ce qu'on fait) | 0,46 | 0,35 | **0,11** |
+| prise de LOIN (la proposition) | 0,42 | 0,32 | **0,10** |
+
+**Aucun gain** : la ressemblance baisse des deux cotes, l'ecart ne bouge pas. Une
+reference de loin est une reference plus pauvre, pas une reference mieux adaptee.
+
+**Mais ces chiffres disent autre chose, et c'est plus grave** : nos 0,83 venaient d'une
+MEME photo redimensionnee — flatteur et faux. Entre deux photos reellement differentes,
+la meme personne tombe a **0,46**. Le seuil de 0,55 etait donc **au-dessus de tout** : en
+partie, le visage ne reconnaissait presque personne. Trois consequences :
+
+- **le vetement passe en PREMIER, le visage devient un secours** (il l'etait a l'envers).
+  La couleur separe a 0,96 contre 0,26, le visage a 0,46 contre 0,35 — trois fois mieux,
+  de dos en plus, et pour une fraction de milliseconde ;
+- **le seuil du visage descend a 0,50**, puisqu'il ne tranche plus seul ;
+- **ON APPREND EN JOUANT** (`api/apprend`). Quand le vetement a nomme quelqu'un **sans
+  l'ombre d'un doute** (plus de 0,75, et 0,2 d'avance sur le second) et qu'on voyait son
+  visage, ce visage-la est envoye au salon et s'ajoute a ses prises. Il vaut mieux que
+  ceux du scan : il vient des conditions du jeu — l'autre camera, la bonne distance, la
+  lumiere de la piece. C'est **ca** qui comble l'ecart qu'une prise de plus a
+  l'enregistrement ne comblait pas. Les quatre dernieres sont gardees, les telephones
+  relisent la liste des qu'elle change (`visagesRev`).
+
+Nuance a garder en tete : ces photos sont un **pire cas** (annees d'ecart, barbe, lumiere
+de festival). En partie, les prises datent de deux minutes et de la meme piece — la
+verite est entre 0,46 et 0,83. C'est pour ca que le seuil reste a regler apres une vraie
+partie, et que l'apprentissage, lui, s'ajuste tout seul.

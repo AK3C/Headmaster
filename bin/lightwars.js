@@ -86,6 +86,7 @@ const P = {
   debut: 0,
   fin: 0,
   flux: new Set(),
+  visagesRev: 0,          /* change des qu'une tete est posee ou apprise : les telephones relisent */
   journal: [],             /* les dernieres touches, pour l'ecran de tout le monde */
 };
 
@@ -107,6 +108,7 @@ function vue() {
     phase: P.phase, joueurs, score, journal: P.journal.slice(-6),
     reste: P.phase === 'partie' ? Math.max(0, P.fin - maintenant()) : 0,
     vies: VIES, chargeur: CHARGEUR, recharge: RECHARGE, maintenant: maintenant(),
+    visagesRev: P.visagesRev,
   };
 }
 
@@ -289,6 +291,7 @@ async function api(req, res, route, u) {
     /* LA COULEUR DU VETEMENT, prise en meme temps que le visage : c'est elle qui nomme
      * un joueur vu de DOS, la ou aucun visage n'est disponible. */
     joueur.couleur = Array.isArray(d.couleur) && d.couleur.length ? d.couleur : null;
+    P.visagesRev++;
     /* Deux pulls identiques, et deux joueurs deviennent interchangeables de dos. On ne
      * peut pas l'empecher — on le DIT, c'est au salon de voir deux signatures a la fois. */
     let sosie = null;
@@ -307,9 +310,32 @@ async function api(req, res, route, u) {
   if (route === 'visages') {
     /* Ce que le tireur a besoin de savoir, et une seule fois : qui ressemble a quoi. */
     const gens = [...P.joueurs.values()].filter((j) => j.descripteurs.length).map((j) => ({
-      id: j.id, nom: j.nom, equipe: j.equipe, descripteurs: j.descripteurs, couleur: j.couleur || null,
+      id: j.id, nom: j.nom, equipe: j.equipe, couleur: j.couleur || null,
+      descripteurs: j.descripteurs.concat(j.apprises || []),
     }));
     return json(res, 200, { gens });
+  }
+
+  /* APPRENDRE EN JOUANT. Les prises du scan sont faites de pres, avec la camera avant,
+   * dans la lumiere de l'ecran d'entree ; en partie on voit la personne de loin, avec
+   * l'autre camera, de trois quarts. L'ecart est mesure et il est gros : entre deux
+   * photos differentes d'une meme personne, la ressemblance tombe a 0,45 — contre 0,96
+   * pour un vetement. Alors quand le VETEMENT a nomme quelqu'un avec certitude et qu'on
+   * voyait son visage, on garde ce visage-la : il vient des conditions du jeu.
+   * Il faut que la couleur soit tres sure (c'est elle qui etiquette), sinon on
+   * apprendrait a quelqu'un le visage de son voisin. */
+  if (route === 'apprend') {
+    const vise = P.joueurs.get(String(d.de || ''));
+    const dd = d.descripteur;
+    if (!vise || !Array.isArray(dd) || dd.length !== 1024) return json(res, 400, { ko: 'prise invalide' });
+    if (!(d.sur > 0.75) || !(d.marge > 0.2)) return json(res, 200, { ok: false, ignore: 'pas assez sur' });
+    vise.apprises = vise.apprises || [];
+    vise.apprises.push(dd.map((v) => Math.round(v * 10000) / 10000));
+    /* On garde les plus RECENTES : une partie avance, la lumiere change, et de vieilles
+     * prises ne valent pas mieux que celles de la minute qui vient de passer. */
+    if (vise.apprises.length > 4) vise.apprises.shift();
+    P.visagesRev++;
+    return json(res, 200, { ok: true, apprises: vise.apprises.length });
   }
 
   if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));

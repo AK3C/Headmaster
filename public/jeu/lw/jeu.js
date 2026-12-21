@@ -24,10 +24,15 @@
 
 const $ = (s) => document.querySelector(s);
 const SECRET = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
-const SEUIL = 0.55;   /* en dessous : personne. Mieux vaut un rate qu'un faux nom. */
-const MARGE = 0.08;   /* et il faut devancer le deuxieme d'autant — une famille se ressemble. */
-/* La couleur est moins discriminante qu'un visage : elle se trompe de personne, jamais
-   de categorie. On lui demande donc une marge plus large qu'au visage. */
+/* MESURE DU 21 DECEMBRE 2026, et elle a renverse l'ordre des choses. Comparer la MEME
+   photo redimensionnee donnait 0,83 — un chiffre flatteur et faux. Sur trois photos
+   DIFFERENTES de deux personnes, la meme personne vue de loin ne donne plus que **0,46**,
+   et quelqu'un d'autre **0,35** : onze centiemes d'ecart utile. Le visage ne peut donc
+   pas etre le juge, et 0,55 etait au-dessus de tout — il ne reconnaissait presque
+   personne. Il descend a 0,50 et devient un SECOURS. */
+const SEUIL = 0.50;
+const MARGE = 0.08;
+/* La couleur du vetement, elle, separe a 0,96 contre 0,26 : c'est elle qui tranche. */
 let SEUIL_COUL = 0.55, MARGE_COUL = 0.12;
 
 let human = null, VUE = null, GENS = [], fluxSSE = null;
@@ -232,7 +237,8 @@ function nommeParCouleur(sig) {
   })).sort((a, b) => b.s - a.s);
   const [un, deux] = notes;
   if (!un) return null;
-  return { id: un.id, nom: un.nom, s: un.s, sur: un.s >= SEUIL_COUL && (!deux || un.s - deux.s >= MARGE_COUL) };
+  return { id: un.id, nom: un.nom, s: un.s, second: deux ? deux.s : 0,
+    sur: un.s >= SEUIL_COUL && (!deux || un.s - deux.s >= MARGE_COUL) };
 }
 
 /* Le torse d'un corps detecte : entre les epaules et les hanches quand on les voit,
@@ -492,17 +498,29 @@ async function tire() {
 
       const corps = laVisee(r?.body || [], V, c);
       let id = null, par = '';
+      let tete = null;
       if (corps) {
-        /* 1. le visage, quand on le voit : c'est la reponse sure */
-        const tete = (r?.face || [])
+        /* 1. LE VETEMENT D'ABORD. Il separe trois fois mieux que le visage (0,96 contre
+           0,26, la ou le visage donne 0,46 contre 0,35 sur de vraies photos), il marche
+           de dos, et il ne coute rien. C'etait le secours, c'est devenu le juge. */
+        const parCouleur = nommeParCouleur(signatureCouleur(ctx, torseDuCorps(corps)));
+        if (parCouleur && parCouleur.sur) { id = parCouleur; par = 'couleur'; }
+        /* 2. le visage en SECOURS : deux pulls identiques, ou un torse illisible. */
+        tete = (r?.face || [])
           .filter((t) => dansLaBoite(t.box, corps.box))
           .sort((a, b) => b.box[2] - a.box[2])[0];
-        if (tete && tete.box[2] >= teteMin(c)) { id = nomme(tete.embedding); par = 'visage'; }
-        /* 2. sinon le vetement : c'est ce qui rend les DOS touchables */
-        if (!id || !id.sur) {
-          const sig = signatureCouleur(ctx, torseDuCorps(corps));
-          const parCouleur = nommeParCouleur(sig);
-          if (parCouleur && parCouleur.sur) { id = parCouleur; par = 'couleur'; }
+        if ((!id || !id.sur) && tete && tete.box[2] >= teteMin(c)) {
+          const parVisage = nomme(tete.embedding);
+          if (parVisage && parVisage.sur) { id = parVisage; par = 'visage'; }
+        }
+        /* 3. ET ON APPREND. Si le vetement a nomme quelqu'un sans l'ombre d'un doute et
+           qu'on voyait son visage, ce visage-la vaut mieux que celui du scan : il vient
+           des conditions du JEU — l'autre camera, la bonne distance, la lumiere de la
+           piece. C'est ce qui comble l'ecart mesure, et une prise de plus a
+           l'enregistrement n'y aurait rien fait. */
+        if (par === 'couleur' && tete && tete.embedding && tete.box[2] >= teteMin(c)) {
+          envoie('apprend', { de: id.id, descripteur: Array.from(tete.embedding),
+            sur: id.s, marge: id.s - (id.second || 0) }).catch(() => { /* sans importance */ });
         }
       }
       /* ON COMPARE A TOUT LE MONDE, pas aux seuls adversaires : restreindre les
@@ -635,9 +653,18 @@ function dessineFin() {
 }
 
 /* ------------------------------------------------------------- l'etat vient du salon */
+let revVisages = -1;
+
 async function surEtat(v) {
   const avant = VUE?.phase;
+  const avantRev = VUE?.visagesRev;
   VUE = v;
+  /* Les prises changent EN COURS DE PARTIE (chacun apprend des visages aux autres) :
+     sans ce rappel, chaque telephone resterait sur la version du debut. */
+  if (v.phase === 'partie' && v.visagesRev !== avantRev && v.visagesRev !== revVisages && GENS.length) {
+    revVisages = v.visagesRev;
+    envoie('visages').then((d) => { GENS = d.gens; }).catch(() => { /* on garde l'ancienne */ });
+  }
   if (occupeAScanner()) return;      /* le scan passe avant tout le reste */
   if (v.phase === 'partie' && avant !== 'partie') {
     /* on entre en partie : c'est MAINTENANT qu'on a besoin des visages des autres */
