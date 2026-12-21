@@ -16,9 +16,10 @@
  *    dont on n'a besoin qu'une fois : quand le doigt appuie.
  *
  * 3. LE TIR. La, et la seulement, on fige l'image, on rallume `description`, et on
- *    demande UN descripteur. On le compare aux adversaires VIVANTS (deux ou trois
- *    personnes, jamais les cinq), et on envoie un nom au salon. Le salon arbitre : lui
- *    seul retire des vies.
+ *    demande UN descripteur. On le compare a TOUS les joueurs enregistres — y compris
+ *    ses propres coequipiers : c'est ce qui permet de repondre « ce n'est personne »
+ *    plutot que de coller a un inconnu le nom de l'adversaire le plus ressemblant. Le
+ *    nom part au salon, qui arbitre : lui seul retire des vies.
  */
 
 const $ = (s) => document.querySelector(s);
@@ -95,11 +96,13 @@ async function camera(video, cote) {
 const coupe = (flux) => { if (flux) flux.getTracks().forEach((t) => t.stop()); };
 
 /* --------------------------------------------------- reconnaitre : la seule vraie regle */
-function nomme(embedding, seulement) {
+/* TOUT LE MONDE est compare, coequipiers et joueurs tombes compris — c'est ce qui
+   permet de dire « ce n'est personne » au lieu de prendre un inconnu pour l'adversaire
+   le plus ressemblant. */
+function nomme(embedding) {
   if (!embedding) return null;
   const notes = [];
   for (const g of GENS) {
-    if (seulement && !seulement.has(g.id)) continue;
     /* plusieurs prises par personne : on garde la MEILLEURE — de face, de trois quarts
        gauche, de trois quarts droite, c'est la meme personne. */
     let s = 0;
@@ -113,15 +116,62 @@ function nomme(embedding, seulement) {
   return { id: un.id, nom: un.nom, s: un.s, sur };
 }
 
-/* Le cercle de visee est au CENTRE DE L'ECRAN et la box est en pixels video : `cover`
-   recadre, il faut donc convertir, sinon la hitbox est decalee — le bug meme de
-   l'original. */
-function auCentre(box, video, canvas) {
-  const cx = canvas.width / 2, cy = canvas.height / 2;
-  const r = 39 * (canvas.height / (video.clientHeight || canvas.height));
-  const bx = box[0] + box[2] / 2, by = box[1] + box[3] / 2;
-  return Math.hypot(bx - cx, by - cy) < r + Math.max(box[2], box[3]) / 2;
+/* ================================================== CE QUE LE RETICULE DESIGNE ===
+ * Le cercle de visee est au CENTRE DE L'ECRAN, les boites sont en pixels video, et
+ * `object-fit: cover` recadre : il faut convertir, sinon la hitbox est decalee — le bug
+ * meme de l'original.
+ *
+ * ET LA DISTANCE SE MESURE A LA BOITE, PAS A SON CENTRE. Premiere version : le reticule
+ * « touchait » une tete des qu'il etait a moins de `r + la moitie de sa largeur` de son
+ * centre — soit 120 px pour une tete proche. Deux personnes dans l'image etaient donc
+ * TOUTES LES DEUX dans le viseur, et comme on prenait ensuite la plus GROSSE, viser
+ * quelqu'un tirait sur son voisin. C'est ce qu'Antoine a vu : « viser un inconnu touche
+ * l'autre equipe ». On exige maintenant que le reticule soit POSE SUR la tete. */
+function echelleVideo(video, canvas) {
+  /* `cover` agrandit par le plus grand des deux rapports ; prendre la hauteur seule
+     donnait un rayon faux des que la video etait rognee en largeur. */
+  const l = video.clientWidth || canvas.width, h = video.clientHeight || canvas.height;
+  return Math.max(l / canvas.width, h / canvas.height) || 1;
 }
+
+function ecartAuReticule(box, video, canvas) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const dx = Math.max(box[0] - cx, 0, cx - (box[0] + box[2]));
+  const dy = Math.max(box[1] - cy, 0, cy - (box[1] + box[3]));
+  return Math.hypot(dx, dy);           /* 0 = le reticule est SUR la tete */
+}
+
+function sousLeViseur(box, video, canvas) {
+  const r = 39 / echelleVideo(video, canvas);   /* les 39 px du cercle, en pixels video */
+  return ecartAuReticule(box, video, canvas) <= r;
+}
+
+function distanceAuCentre(box, canvas) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  return Math.hypot(box[0] + box[2] / 2 - cx, box[1] + box[3] / 2 - cy);
+}
+
+/* Et quand plusieurs tetes passent quand meme : la PLUS PROCHE DU RETICULE, jamais la
+   plus grosse — une personne plus pres de la camera n'est pas celle qu'on vise.
+   DEUX CLES, et la seconde n'est pas un detail : une tete large peut CONTENIR le
+   reticule (ecart nul) alors qu'on visait la petite tete juste derriere, elle aussi a
+   ecart nul. On departage alors par le centre, qui dit laquelle on regarde vraiment. */
+function laVisee(faces, video, canvas) {
+  const dans = faces.filter((f) => sousLeViseur(f.box, video, canvas));
+  dans.sort((a, b) => (ecartAuReticule(a.box, video, canvas) - ecartAuReticule(b.box, video, canvas))
+    || (distanceAuCentre(a.box, canvas) - distanceAuCentre(b.box, canvas)));
+  return dans[0] || null;
+}
+
+/* MESURE DU 21 DECEMBRE 2026, sur une image de 640 de large : la meme tete se reconnait
+   a 0,87 quand elle fait 150 px, 0,82 a 92 px, 0,72 a 63 px — puis 0,56 a 27 px, c'est a
+   dire le seuil lui-meme, pendant qu'une AUTRE tete reste a 0,42 quoi qu'il arrive.
+   Autrement dit la discrimination ne s'effondre pas d'un coup : elle se resserre jusqu'a
+   disparaitre vers 30 px. En dessous de 7 % de la largeur de l'image (44 px sur 640) on
+   ne nomme donc personne — et c'est ce chiffre, pas une regle de jeu, qui donne sa
+   PORTEE au jeu : une tete de 44 px, c'est environ cinq metres. */
+const TETE_MIN_PART = 0.07;
+const teteMin = (canvas) => canvas.width * TETE_MIN_PART;
 
 /* ---------------------------------------------------------------- la boucle de visee */
 async function boucle() {
@@ -138,9 +188,10 @@ async function boucle() {
 
   const X = C.getContext('2d');
   X.clearRect(0, 0, C.width, C.height);
+  const vise = laVisee(r?.face || [], V, C);
   viseur = null;
   for (const f of (r?.face || [])) {
-    const dedans = auCentre(f.box, V, C);
+    const dedans = f === vise;
     X.lineWidth = dedans ? 4 : 2;
     X.strokeStyle = dedans ? '#36c08a' : '#ffffff40';
     X.strokeRect(f.box[0], f.box[1], f.box[2], f.box[3]);
@@ -176,15 +227,22 @@ async function tire() {
       const c = document.createElement('canvas');
       c.width = V.videoWidth; c.height = V.videoHeight;
       c.getContext('2d').drawImage(V, 0, 0);
-      const adversaires = new Set(VUE.joueurs.filter((j) => j.equipe !== moi.equipe && j.vivant).map((j) => j.id));
       human.config.face.description.enabled = true;
       const r = await human.detect(c);
       human.config.face.description.enabled = false;
-      /* parmi les tetes de l'image figee, celle qui etait dans le cercle */
-      const dans = (r?.face || []).filter((f) => auCentre(f.box, V, c));
-      dans.sort((a, b) => b.box[2] - a.box[2]);
-      const id = dans[0] ? nomme(dans[0].embedding, adversaires) : null;
-      if (id && id.sur) cible = id.id;
+      /* parmi les tetes de l'image figee, celle que le reticule designe */
+      const f = laVisee(r?.face || [], V, c);
+      /* ON COMPARE A TOUT LE MONDE, pas aux seuls adversaires. Restreindre aux
+         adversaires semblait reduire le bruit ; en realite ca FABRIQUE le faux positif —
+         un inconnu, ou un coequipier, n'ayant que des adversaires a qui ressembler,
+         devenait l'un d'eux des qu'il passait le seuil. On nomme d'abord, on decide
+         ensuite si ce nom est une cible. */
+      const id = f && f.box[2] >= teteMin(c) ? nomme(f.embedding) : null;
+      if (id && id.sur) {
+        const vu = VUE.joueurs.find((j) => j.id === id.id);
+        if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
+        else if (vu && vu.equipe === moi.equipe) annonce(vu.nom + ' est avec toi', '#e0a33a');
+      }
     }
   } catch { /* si la reconnaissance echoue, le tir part quand meme : ce sera un rate */ }
 

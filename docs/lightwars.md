@@ -83,3 +83,37 @@ A lire avant de toucher a `bin/lightwars.js` ou a `public/jeu/lw/`.
 - **Le lien de la partie est `/lw/<secret>`**, le secret etant tire une fois et garde dans
   `~/.claude/phone_director/lightwars.json`. Le banc **lit ce meme fichier** et ne le
   reecrit pas : lancer `test/lightwars.js` pendant une partie ne deconnecte personne.
+
+## « Viser un inconnu touche l'autre equipe » (21 decembre 2026)
+
+Le symptome accusait la reconnaissance ; la reconnaissance n'y etait pour rien. **Trois
+fautes empilees**, toutes dans le choix de la cible, et la premiere suffisait :
+
+- **ON PRENAIT LA TETE LA PLUS GROSSE DU VISEUR**, pas celle qu'on visait
+  (`dans.sort((a,b) => b.box[2]-a.box[2])`). Deux personnes dans l'image, on vise la
+  petite au fond, on tire sur celle qui est devant. C'est tout le bug, et il se voit
+  surtout quand la personne visee n'est PAS un joueur : il ne reste alors que le voisin
+  a toucher.
+- **LA TOLERANCE DU VISEUR GRANDISSAIT AVEC LA TETE** : une tete etait « dans le
+  cercle » des que son CENTRE etait a moins de `rayon + sa demi-largeur` — 120 px pour
+  une tete proche. Autant dire que tout ce qui etait a l'ecran etait vise. La distance se
+  mesure maintenant **a la boite** (`ecartAuReticule`, zero quand le reticule est pose
+  dessus), et quand deux boites contiennent le reticule on departage **par le centre** :
+  une grande tete peut contenir le reticule alors qu'on visait la petite derriere.
+- **ON NE COMPARAIT QU'AUX ADVERSAIRES VIVANTS**, ce qui semblait prudent (moins de
+  candidats, moins de confusion) et **fabriquait le faux positif** : un inconnu ou un
+  coequipier n'ayant que des adversaires a qui ressembler devenait l'un d'eux des qu'il
+  passait le seuil. On compare desormais a **tout le monde**, et on decide ENSUITE si le
+  nom trouve est une cible — un coequipier reconnu affiche « X est avec toi ».
+
+Deux lecons generales : **un filtre pose avant la decision devient un biais** (restreindre
+les candidats ne reduit pas le bruit, ca le deguise) ; et **« le plus proche du centre »
+n'a de sens que mesure sur la boite**, pas sur son centre.
+
+- **LA PORTEE EST UNE MESURE, PAS UNE REGLE** : sur une image de 640 px de large, la meme
+  tete se reconnait a 0,87 quand elle fait 150 px, 0,82 a 92 px, 0,72 a 63 px, puis
+  **0,56 a 27 px** — c'est a dire le seuil lui-meme —, pendant qu'une AUTRE tete reste a
+  0,42 quoi qu'il arrive. La discrimination ne s'effondre pas d'un coup : elle se
+  resserre jusqu'a disparaitre vers 30 px. D'ou `TETE_MIN_PART = 0.07` (44 px sur 640,
+  environ cinq metres) : en dessous, on ne nomme personne. Changer la resolution de la
+  camera ne change donc pas la portee, c'est une fraction de l'image.

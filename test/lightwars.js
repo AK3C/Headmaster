@@ -105,19 +105,54 @@ const EXPR = `(async()=>{
   });
 })()`;
 
-setTimeout(async () => {
-  await arbitrage();
-  const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'),
-    `http://127.0.0.1:${PORT}/lw/essai.html`, JSON.stringify([1200, EXPR])],
+/* LA GEOMETRIE DU RETICULE se verifie dans la PAGE DU JEU, pas dans un faux DOM : ce
+ * sont des fonctions pures, mais elles vivent dans `jeu.js` et c'est celui qui tourne
+ * qu'on veut mesurer. Faux objets `video` et `canvas`, aucune camera necessaire. */
+const VISEE = `(() => {
+  const V = { clientWidth: 390, clientHeight: 844 }, C = { width: 640, height: 480 };
+  const centree = { box: [300, 220, 40, 40] };     /* petite tete, pile sous le reticule */
+  const grosse  = { box: [200, 100, 200, 200] };   /* grande tete a cote, qui CONTIENT le reticule */
+  const loin    = { box: [520, 60, 120, 120] };    /* une tete franchement ailleurs */
+  return JSON.stringify({
+    rayon: +(39 / echelleVideo(V, C)).toFixed(1),
+    centree: sousLeViseur(centree.box, V, C),
+    loin: sousLeViseur(loin.box, V, C),
+    choix: laVisee([grosse, centree], V, C) === centree,
+    choixInverse: laVisee([centree, grosse], V, C) === centree,
+    rien: laVisee([loin], V, C) === null,
+    teteMin: Math.round(640 * 0.07),
+  });
+})()`;
+
+function dansLaPage(url, expr, attente) {
+  const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'), url, JSON.stringify([attente, expr])],
     { encoding: 'utf8', timeout: 300000 });
-  salon.kill();
   const brut = (r.stdout || '') + (r.stderr || '');
   const m = brut.match(/=>\s+"(\{.*\})"\s*$/m);
   if (!m) {
-    console.log('  ECHEC  la page n\'a rien rendu — Chrome ou les modeles\n' + brut.slice(-700));
-    process.exit(1);
+    console.log(`  ECHEC  ${url} n'a rien rendu — Chrome ou les modeles\n` + brut.slice(-700));
+    return null;
   }
-  const d = JSON.parse(JSON.parse('"' + m[1] + '"'));
+  return JSON.parse(JSON.parse('"' + m[1] + '"'));
+}
+
+setTimeout(async () => {
+  await arbitrage();
+
+  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, VISEE, 3000);
+  if (!g) { salon.kill(); process.exit(1); }
+  ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
+  ok('une tete sous le reticule est visee', g.centree, true);
+  ok('une tete a cote ne l\'est pas', g.loin, false);
+  /* LE BUG DU 21 DECEMBRE : on prenait la tete la plus GROSSE du viseur. Viser quelqu'un
+     tirait donc sur son voisin — « viser un inconnu touche l'autre equipe ». */
+  ok('entre deux tetes, c\'est celle du reticule qui est visee', g.choix, true);
+  ok('et l\'ordre de detection n\'y change rien', g.choixInverse, true);
+  ok('aucune tete sous le reticule : on ne vise rien', g.rien, true);
+
+  const d = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
+  salon.kill();
+  if (!d) process.exit(1);
 
   ok('les deux modeles se chargent', d.charge, 'blazeface,faceres');
   ok('deux tetes sur la photo a deux tetes', d.tetes, (v) => v >= 2);
