@@ -154,6 +154,7 @@ const VISEE = `(() => {
     ...essaiCouleurs(),
     ...essaiEtiquettes(),
     ...essaiRobots(),
+    ...essaiMenus(),
   });
 })()`;
 
@@ -266,6 +267,32 @@ const ETIQ_T = `function essaiEtiquettes() {
   };
 }`;
 
+/* LES MENUS. Ce qui s'y verifie n'est pas l'allure — c'est le CHEMIN : un joueur qui
+ * veut jouer seul ne doit pas tomber sur un formulaire, et un salon doit dire qui est
+ * avec qui sans qu'on ait a lire la couleur de chaque liseré. */
+const MENUS_T = `function essaiMenus() {
+  ecran('ecrEntree');
+  const repliAvant = !document.querySelector('#formDuo').classList.contains('ouvert');
+  document.querySelector('#bDuo').click();
+  const ouvertApres = document.querySelector('#formDuo').classList.contains('ouvert');
+  MOI = 'm';
+  VUE = { phase: 'salon', vies: 3, chargeur: 12, score: { rouge: 0, bleu: 0 }, journal: [],
+    joueurs: [{ id: 'm', nom: 'Antoine', equipe: 'rouge', pret: true },
+              { id: 'b', nom: 'Lea', equipe: 'bleu', pret: true },
+              { id: 'c', nom: 'Tom', equipe: 'bleu', pret: false }] };
+  ecran('ecrSalon'); dessineSalon();
+  return {
+    meRepli: repliAvant,
+    meOuvert: ouvertApres,
+    meSoloSansForm: repliAvant && !document.querySelector('#bSolo').disabled,
+    meRouges: document.querySelectorAll('#listeR li').length,
+    meBleus: document.querySelectorAll('#listeB li').length,
+    meCompteur: document.querySelector('#nbB').textContent,
+    meCamp: document.querySelector('#bCamp').textContent,
+    meLancer: document.querySelector('#bLancer').disabled,
+  };
+}`;
+
 /* LE MODE SOLO. Tout s'y verifie sans camera ni capteurs : les robots sont de la
  * geometrie, pas de la reconnaissance — c'est precisement ce qui le rend fluide. */
 const ROBO_T = `function essaiRobots() {
@@ -369,7 +396,7 @@ setTimeout(async () => {
   await installable();
 
   const pages = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`,
-    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${ETIQ_T}; ${ROBO_T}; ${VISEE}`, CORPS], 3000);
+    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${ETIQ_T}; ${ROBO_T}; ${MENUS_T}; ${VISEE}`, CORPS], 3000);
   if (!pages) { salon.kill(); process.exit(1); }
   const [g, cps] = pages;
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
@@ -428,6 +455,15 @@ setTimeout(async () => {
   ok('chargeur presque vide, il se signale', g.roBesoin, true);
   ok('le HUD du solo est celui de la partie', g.roVies, 3);
   ok('et le chrono compte les vagues', g.roChrono, (v) => /^vague \d+$/.test(v));
+
+  /* ---- les menus : le chemin, pas l'allure ---- */
+  ok('l\'accueil n\'affiche pas de formulaire', g.meRepli, true);
+  ok('on peut partir en solo sans rien remplir', g.meSoloSansForm, true);
+  ok('« a plusieurs » deplie le formulaire', g.meOuvert, true);
+  ok('le salon range les joueurs par camp', `${g.meRouges}/${g.meBleus}`, '1/2');
+  ok('et compte les presents', g.meCompteur, '2');
+  ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');
+  ok('deux joueurs prets suffisent a lancer', g.meLancer, false);
 
   const vision = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();

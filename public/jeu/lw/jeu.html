@@ -14,11 +14,60 @@
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
   html,body { margin:0; height:100%; background:var(--fond); color:var(--ink); overflow:hidden;
               font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
-  .ecran { position:fixed; inset:0; display:none; flex-direction:column;
+  /* LE FOND DES MENUS : un halo et une trame, rien de plus. Une image de fond serait un
+     telechargement, et la camera prend l'ecran des qu'on joue. */
+  body:before { content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(90% 60% at 50% -10%, #17283f 0%, #0a0e15 55%, #06080c 100%),
+      repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 3px); }
+  .ecran { position:fixed; inset:0; display:none; flex-direction:column; z-index:1;
            padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); }
-  .ecran.on { display:flex; }
+  .ecran.on { display:flex; animation:venir .26s ease-out; }
+  @keyframes venir { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:none } }
+  #ecrJeu { z-index:2; }
+  #ecrJeu.on { animation:none; }
   h1 { font-size:26px; margin:0 0 2px; letter-spacing:-.4px; }
   .sous { color:var(--ink2); font-size:14px; margin-bottom:18px; }
+
+  /* ---- l'accueil ---- */
+  .marque { text-align:center; padding:6vh 0 4vh; }
+  .marque .viseur { width:86px; height:86px; color:var(--rouge); filter:drop-shadow(0 0 16px #e0483c55); }
+  .marque .crans { transform-origin:60px 60px; animation:tourne 14s linear infinite; }
+  @keyframes tourne { to { transform:rotate(360deg) } }
+  .marque h1 { font-size:34px; letter-spacing:5px; margin:10px 0 4px; font-weight:800; }
+  .marque h1 span { color:var(--rouge); }
+  .marque .sous { margin-bottom:0; padding:0 6%; }
+  .modes { display:flex; flex-direction:column; gap:10px; }
+  .mode { display:block; text-align:left; padding:15px 17px; min-height:0; background:#0e1520;
+          border:1px solid #1e2835; border-radius:16px; margin:0; position:relative; overflow:hidden; }
+  .mode:before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--rouge); }
+  .mode:nth-child(2):before { background:var(--bleu); }
+  .mode b { display:block; font:800 17px/1.2 inherit; letter-spacing:1px; }
+  .mode i { display:block; font:400 13px/1.5 inherit; font-style:normal; color:var(--ink2); }
+  .mode u { display:block; font:600 11px/1.6 inherit; text-decoration:none; color:#5d6a7a; letter-spacing:.5px; }
+  .mode:disabled { opacity:.4; }
+  .mode.sel { border-color:#3c5a8f; background:#121c2b; }
+  /* le formulaire se deplie : il n'existe que si l'on a choisi « a plusieurs » */
+  .repli { max-height:0; opacity:0; overflow:hidden; transition:max-height .3s ease, opacity .25s ease; }
+  .repli.ouvert { max-height:260px; opacity:1; margin-top:14px; }
+
+  /* ---- le salon ---- */
+  .camps { display:flex; gap:10px; }
+  .camp { flex:1; background:#0c121b; border-radius:16px; padding:10px; border-top:3px solid #333; min-height:120px; }
+  .camp.r { border-top-color:var(--rouge) } .camp.b { border-top-color:var(--bleu) }
+  .camp h2 { font:700 12px/1 inherit; letter-spacing:2px; margin:2px 0 10px; color:var(--ink2);
+             display:flex; justify-content:space-between; }
+  .camp em { font-style:normal; color:var(--ink); }
+  .camp .gens li { padding:8px 10px; background:#121a24; border-left:0; font-size:14px; }
+  .deux { display:flex; gap:10px; }
+  .deux button { margin-top:0; }
+  .fin { background:none; color:var(--ink2); font-weight:400; min-height:42px; }
+
+  /* ---- l'ecran de fin ---- */
+  .bilan { text-align:center; }
+  .bilan h1 { font-size:30px; letter-spacing:1px; }
+  .bilan .sous { font-size:26px; font-weight:700; color:var(--ink); margin-bottom:10px;
+                 font-variant-numeric:tabular-nums; }
   input { width:100%; min-height:54px; border:1px solid #27313e; border-radius:13px; background:#0e1520;
           color:var(--ink); padding:0 14px; font:17px inherit; margin-bottom:12px; }
   button { min-height:54px; border:0; border-radius:13px; background:#1b2430; color:var(--ink);
@@ -147,20 +196,44 @@
 <body>
 
 <section id="ecrEntree" class="ecran on">
-  <h1>Light Wars</h1>
-  <div class="sous">Visez une tête, tirez. Un mur protège : la caméra doit voir le visage.</div>
-  <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
-  <div class="equipes">
-    <button id="bR" class="r sel">ROUGE</button>
-    <button id="bB" class="b">BLEU</button>
+  <div class="marque">
+    <svg class="viseur" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="40" fill="none" stroke="currentColor" stroke-width="4"/>
+      <g class="crans" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+        <line x1="60" y1="8" x2="60" y2="30"/><line x1="60" y1="90" x2="60" y2="112"/>
+        <line x1="8" y1="60" x2="30" y2="60"/><line x1="90" y1="60" x2="112" y2="60"/>
+      </g>
+      <circle cx="60" cy="60" r="7" fill="currentColor"/>
+    </svg>
+    <h1>LIGHT<span>WARS</span></h1>
+    <div class="sous">Visez, tirez. Un mur protège — la caméra doit vous voir.</div>
   </div>
+
+  <!-- DEUX MODES, DEUX CARTES, et le solo n'est plus un bouton gris en bas de page :
+       il ne demande ni prenom ni scan, c'est le chemin le plus court vers une partie. -->
+  <div class="modes">
+    <button id="bSolo" class="mode" disabled>
+      <b>SEUL</b><i>contre les robots</i><u>sans rien a remplir</u>
+    </button>
+    <button id="bDuo" class="mode" disabled>
+      <b>À PLUSIEURS</b><i>en équipes, dans la même pièce</i><u>prénom + photo du visage</u>
+    </button>
+  </div>
+
+  <!-- Le formulaire ne s'ouvre qu'apres avoir choisi « a plusieurs » : demander un
+       prenom a quelqu'un qui veut jouer seul, c'est une porte fermee pour rien. -->
+  <div id="formDuo" class="repli">
+    <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
+    <div class="equipes">
+      <button id="bR" class="r sel">ROUGE</button>
+      <button id="bB" class="b">BLEU</button>
+    </div>
+    <button id="bEntrer" class="p" disabled>CONTINUER</button>
+  </div>
+
   <div class="grandir"></div>
   <div class="err" id="errEntree"></div>
   <div class="charge" id="chargeEntree">préparation…</div>
-  <button id="bEntrer" class="p" disabled>CONTINUER</button>
-  <!-- Le solo ne demande NI prenom NI scan : on appuie, on joue. C'est tout l'interet
-       d'un mode sans personne a reconnaitre. -->
-  <button id="bSolo" disabled>SEUL CONTRE LES ROBOTS</button>
 </section>
 
 <section id="ecrVisage" class="ecran">
@@ -177,10 +250,22 @@
 <section id="ecrSalon" class="ecran">
   <h1>Salon</h1>
   <div class="sous" id="sousSalon">on attend tout le monde</div>
-  <ul class="gens" id="listeGens"></ul>
+
+  <!-- LES DEUX EQUIPES COTE A COTE : une liste unique obligeait a lire la couleur de
+       chaque liseré pour savoir qui est avec qui. Et taper son camp y change d'equipe. -->
+  <div class="camps">
+    <div class="camp r"><h2>ROUGE <em id="nbR">0</em></h2><ul class="gens" id="listeR"></ul></div>
+    <div class="camp b"><h2>BLEU <em id="nbB">0</em></h2><ul class="gens" id="listeB"></ul></div>
+  </div>
+
   <div class="grandir"></div>
   <div class="err" id="errSalon"></div>
+  <div class="deux">
+    <button id="bCamp">CHANGER DE CAMP</button>
+    <button id="bPartage">INVITER</button>
+  </div>
   <button id="bLancer" class="p">LANCER LA PARTIE</button>
+  <button id="bQuitter" class="fin">quitter</button>
 </section>
 
 <section id="ecrJeu" class="ecran">
@@ -260,8 +345,11 @@
 </section>
 
 <section id="ecrFin" class="ecran">
-  <h1 id="titreFin">Fin</h1>
-  <div class="sous" id="sousFin"></div>
+  <div class="grandir"></div>
+  <div class="bilan">
+    <h1 id="titreFin">Fin</h1>
+    <div class="sous" id="sousFin"></div>
+  </div>
   <ul class="gens" id="listeFin"></ul>
   <div class="grandir"></div>
   <button id="bRejouer" class="p">RETOUR AU SALON</button>

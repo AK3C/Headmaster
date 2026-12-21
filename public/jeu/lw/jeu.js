@@ -630,14 +630,54 @@ function dessineJeu() {
 }
 
 function dessineSalon() {
-  $('#listeGens').innerHTML = VUE.joueurs.map((j) => `<li class="${j.equipe === 'bleu' ? 'b' : 'r'}">
-      <span>${j.nom}</span>${j.id === MOI ? '<span style="color:#8b97a8;font-size:12px">(toi)</span>' : ''}
-      <span class="${j.pret ? 'pret' : 'pas'}">${j.pret ? 'prêt' : 'scanne sa tête…'}</span></li>`).join('');
+  const carte = (j) => `<li>
+      <span>${j.nom}</span>${j.id === MOI ? '<span style="color:#8b97a8;font-size:12px">toi</span>' : ''}
+      <span class="${j.pret ? 'pret' : 'pas'}">${j.pret ? '✓' : '…'}</span></li>`;
+  const rouges = VUE.joueurs.filter((j) => j.equipe !== 'bleu');
+  const bleus = VUE.joueurs.filter((j) => j.equipe === 'bleu');
+  $('#listeR').innerHTML = rouges.map(carte).join('');
+  $('#listeB').innerHTML = bleus.map(carte).join('');
+  $('#nbR').textContent = rouges.length;
+  $('#nbB').textContent = bleus.length;
   const prets = VUE.joueurs.filter((j) => j.pret).length;
+  const moi = VUE.joueurs.find((j) => j.id === MOI);
   $('#sousSalon').textContent = prets < 2 ? 'il faut au moins deux joueurs prêts'
     : `${prets} joueurs prêts — l'un de vous lance`;
   $('#bLancer').disabled = prets < 2;
+  $('#bCamp').textContent = moi && moi.equipe === 'bleu' ? 'PASSER CHEZ LES ROUGES' : 'PASSER CHEZ LES BLEUS';
 }
+
+/* CHANGER DE CAMP SANS RESCANNER : le salon ne jette les prises que si le PRENOM change
+   (c'est lui qui designe la personne), pas l'equipe. */
+$('#bCamp').onclick = async () => {
+  const moi = VUE?.joueurs.find((j) => j.id === MOI);
+  if (!moi) return;
+  equipe = moi.equipe === 'bleu' ? 'rouge' : 'bleu';
+  try { await envoie('entre', { nom: moi.nom, equipe }); } catch (e) { $('#errSalon').textContent = e.message; }
+};
+
+/* INVITER : la famille n'est pas sur Tailscale et personne ne retape un lien a secret
+   au clavier d'un telephone. `navigator.share` ouvre les messages ; sinon on copie. */
+$('#bPartage').onclick = async () => {
+  const lien = location.origin + location.pathname;
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Light Wars', text: 'Viens jouer', url: lien }); return; }
+    await navigator.clipboard.writeText(lien);
+    $('#errSalon').style.color = '#36c08a';
+    $('#errSalon').textContent = 'lien copié';
+    setTimeout(() => { $('#errSalon').textContent = ''; $('#errSalon').style.color = ''; }, 1800);
+  } catch { /* refus de partage : on ne derange pas davantage */ }
+};
+
+$('#bQuitter').onclick = async () => {
+  try { await envoie('sors'); } catch { /* deja parti */ }
+  if (fluxSSE) { fluxSSE.close(); fluxSSE = null; }
+  MOI = null;
+  localStorage.removeItem('lw_moi');
+  $('#formDuo').classList.remove('ouvert');
+  $('#bDuo').classList.remove('sel');
+  ecran('ecrEntree');
+};
 
 function dessineFin() {
   const solo = typeof ROBO !== 'undefined' && ROBO.finie;
@@ -703,6 +743,15 @@ function ecoute() {
 }
 
 /* ====================================================================== les ecrans === */
+/* « A plusieurs » DEPLIE le formulaire au lieu de l'avoir toujours sous les yeux :
+   demander un prenom a quelqu'un qui veut jouer seul, c'est une porte fermee pour rien. */
+$('#bDuo').onclick = () => {
+  $('#formDuo').classList.add('ouvert');
+  $('#bDuo').classList.add('sel');
+  $('#bSolo').classList.remove('sel');
+  setTimeout(() => $('#iNom').focus(), 180);
+};
+
 $('#bR').onclick = () => { equipe = 'rouge'; $('#bR').classList.add('sel'); $('#bB').classList.remove('sel'); };
 $('#bB').onclick = () => { equipe = 'bleu'; $('#bB').classList.add('sel'); $('#bR').classList.remove('sel'); };
 
@@ -810,7 +859,12 @@ $('#bLancer').onclick = async () => {
 };
 $('#bRejouer').onclick = async () => {
   if (typeof ROBO !== 'undefined') ROBO.on = false;
-  if (!MOI || MOI === 'solo') { ecran('ecrEntree'); return; }   /* on n'etait pas dans un salon */
+  if (!MOI || MOI === 'solo') {
+    $('#formDuo').classList.remove('ouvert');
+    $('#bDuo').classList.remove('sel');
+    ecran('ecrEntree');
+    return;                                     /* on n'etait pas dans un salon */
+  }
   try { await envoie('salon'); ecran('ecrSalon'); } catch { /* rien */ }
 };
 
@@ -869,9 +923,10 @@ if ('serviceWorker' in navigator) {
        laisser tourner en boucle ajouterait 1,8 s par image aux 2,3 s du corps. */
     human.config.face.enabled = false;
     human.config.face.description.enabled = false;
-    $('#chargeEntree').textContent = 'prêt';
+    $('#chargeEntree').textContent = '';
     $('#bEntrer').disabled = false;
     $('#bSolo').disabled = false;
+    $('#bDuo').disabled = false;
     requestAnimationFrame(boucle);
   } catch (e) {
     $('#chargeEntree').textContent = '';

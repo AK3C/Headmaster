@@ -304,3 +304,23 @@ Nuance a garder en tete : ces photos sont un **pire cas** (annees d'ecart, barbe
 de festival). En partie, les prises datent de deux minutes et de la meme piece — la
 verite est entre 0,46 et 0,83. C'est pour ca que le seuil reste a regler apres une vraie
 partie, et que l'apprentissage, lui, s'ajuste tout seul.
+
+## Les menus (21 decembre 2026)
+
+Ce qui a change n'est pas l'allure, c'est le **chemin**.
+
+- **LE MODE SE CHOISIT AVANT LE PRENOM.** L'accueil demandait un prenom, une equipe, puis
+  offrait le solo en bouton gris tout en bas — alors que le solo ne demande **ni prenom
+  ni scan**. Deux cartes maintenant, et le formulaire ne se **deplie** (`.repli.ouvert`)
+  que si l'on choisit « a plusieurs ». Demander un prenom a quelqu'un qui veut jouer
+  seul, c'est une porte fermee pour rien.
+- **LE SALON MONTRE DEUX CAMPS COTE A COTE**, avec leur effectif et une coche par joueur
+  pret. Une liste unique obligeait a lire la couleur de chaque liseré pour savoir qui
+  etait avec qui. **CHANGER DE CAMP** ne refait pas scanner : le salon ne jette les prises
+  que si le **prenom** change (c'est lui qui designe la personne), pas l'equipe.
+- **INVITER** partage le lien (`navigator.share`, sinon presse-papier). La famille n'est
+  pas sur Tailscale et personne ne retape au clavier d'un telephone une adresse a secret.
+- **Le fond des menus est un halo et une trame**, pas une image : une image serait un
+  telechargement de plus, et la camera prend tout l'ecran des qu'on joue. Les ecrans
+  entrent en fondu (`venir`) — **sauf l'ecran de jeu**, ou un fondu sur l'image de la
+  camera donnerait l'impression d'un ralenti.
