@@ -589,6 +589,14 @@ function dessineJeu() {
   $('#balles').textContent = moi.renaitA ? '—' : `${moi.munitions} / ${VUE.chargeur}`;
   $('#feu').disabled = !moi.vivant || moi.munitions <= 0;
   rechargeEnCours(moi);
+  const bR = $('#recharger');
+  if (bR) {
+    const plein = moi.munitions >= VUE.chargeur;
+    const bas = moi.munitions <= Math.ceil(VUE.chargeur / 3);
+    bR.disabled = !moi.vivant || plein || !!moi.rechargeA;
+    bR.classList.toggle('pleine', plein || !!moi.rechargeA);
+    bR.classList.toggle('besoin', !plein && bas && !moi.rechargeA);
+  }
   const temoin = $('#armeTemoin');
   if (temoin) temoin.setAttribute('fill', !moi.vivant ? '#6b7682' : moi.rechargeA ? '#e0a33a' : '#36c08a');
   $('#mort').classList.toggle('on', !moi.vivant);
@@ -781,7 +789,25 @@ $('#bRejouer').onclick = async () => {
 
 /* le tir : `pointerdown` et pas `click` — un jeu ne se joue pas au relachement */
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
-document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); tire(); } });
+$('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
+
+/* RECHARGER QUAND ON VEUT. Le salon arme deja la recharge tout seul a zero balle, mais
+   attendre d'etre a sec revient a se faire toucher pendant qu'on attend. */
+async function recharge() {
+  if (typeof ROBO !== 'undefined' && ROBO.on) {
+    if (ROBO.rechargeA || ROBO.munitions >= ROBO_CHARGEUR || ROBO.mortA) return;
+    ROBO.rechargeA = performance.now() + ROBO_RECHARGE;
+    roboEtat();
+    return;
+  }
+  const moi = VUE?.joueurs.find((j) => j.id === MOI);
+  if (!moi || !moi.vivant || moi.rechargeA || moi.munitions >= VUE.chargeur) return;
+  try { await envoie('recharge'); } catch { /* le salon dira non, ce n'est pas grave */ }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); tire(); }
+  if (e.code === 'KeyR') { e.preventDefault(); recharge(); }
+});
 
 /* ========================================================================= demarrage === */
 /* L'INSTALLATION SUR L'ECRAN D'ACCUEIL demande deux choses : un manifeste (il est dans

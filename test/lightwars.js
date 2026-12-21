@@ -74,6 +74,15 @@ async function arbitrage() {
   /* on vide le chargeur : il en restait 10 apres deux tirs partis */
   let vide = null;
   for (let k = 0; k < 11; k++) { vide = await poste('tir', { id: a.id, cible: b.id }); await new Promise((r) => setTimeout(r, 420)); }
+  /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
+     faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
+  await new Promise((r) => setTimeout(r, 450));
+  await poste('tir', { id: c.id, cible: b.id });
+  await new Promise((r) => setTimeout(r, 450));      /* la cadence vaut pour tout le monde */
+  await poste('recharge', { id: c.id });
+  ok('le salon accepte une recharge volontaire',
+    (await poste('tir', { id: c.id, cible: b.id })).ko, 'tu recharges');
+
   /* A zero balle, le serveur arme la recharge TOUT SEUL : le refus qu'on voit alors est
      « tu recharges », pas « chargeur vide » — ce dernier n'est qu'un filet. */
   ok('le chargeur se vide', vide.ko, (v) => v === 'tu recharges' || v === 'chargeur vide');
@@ -266,6 +275,18 @@ const ROBO_T = `function essaiRobots() {
   /* deux tirs colles : le second ne part pas */
   roboTir(L, H);
   const cadence = ROBO.munitions;
+  /* RECHARGER QUAND ON VEUT, sans attendre d'etre a sec. */
+  ROBO.munitions = 7; ROBO.rechargeA = 0; roboEtat();
+  const avantPlein = document.querySelector('#recharger').disabled;
+  recharge();
+  const apresDemande = ROBO.rechargeA > 0;
+  ROBO.rechargeA = 0; ROBO.munitions = ROBO_CHARGEUR; roboEtat();
+  const pleinBloque = document.querySelector('#recharger').disabled;
+  recharge();
+  const pleinIgnore = ROBO.rechargeA === 0;
+  ROBO.munitions = 2; roboEtat();
+  const besoin = document.querySelector('#recharger').classList.contains('besoin');
+
   /* la derniere balle arme la recharge toute seule. On remet le chronometre de cadence
      a zero : sans ca le tir precedent bloque celui-ci et le controle ne mesure rien. */
   ROBO.munitions = 1;
@@ -288,6 +309,11 @@ const ROBO_T = `function essaiRobots() {
     roCadence: cadence,
     roRecharge: rechargeArmee,
     roEtendue: etendue,
+    roRechargeDemandee: apresDemande,
+    roRechargeLibre: avantPlein === false,
+    roPleinBloque: pleinBloque,
+    roPleinIgnore: pleinIgnore,
+    roBesoin: besoin,
     roVies: document.querySelectorAll('#vies i.plein').length,
     roChrono: document.querySelector('#chrono').textContent,
   };
@@ -382,6 +408,11 @@ setTimeout(async () => {
   ok('la derniere balle arme la recharge', g.roRecharge, true);
   /* une vague posee d'un seul cote se jouerait sans bouger : ce n'est pas le jeu. */
   ok('une vague entoure le joueur', g.roEtendue, (v) => v > 180);
+  ok('le bouton recharger est actif chargeur entame', g.roRechargeLibre, true);
+  ok('il arme la recharge quand on y touche', g.roRechargeDemandee, true);
+  ok('chargeur plein, il est eteint', g.roPleinBloque, true);
+  ok('et il ne fait rien si on insiste', g.roPleinIgnore, true);
+  ok('chargeur presque vide, il se signale', g.roBesoin, true);
   ok('le HUD du solo est celui de la partie', g.roVies, 3);
   ok('et le chrono compte les vagues', g.roChrono, (v) => /^vague \d+$/.test(v));
 

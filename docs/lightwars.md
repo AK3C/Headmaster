@@ -248,3 +248,23 @@ pieces a ajouter, et aucune des deux n'est evidente.
   l'etat qu'un salon aurait envoye, puis appelle `dessineJeu()`. Vies, chargeur, jauge de
   recharge, arme, cadre rouge — tout vient de la. Un second HUD aurait diverge du premier
   des la semaine suivante.
+
+## L'arme vue de derriere, et la recharge volontaire (21 decembre 2026)
+
+- **LE CANON DOIT FUIR VERS LE RETICULE.** L'arme a d'abord ete dessinee de profil dans
+  un coin : elle se lisait comme un objet range sur une etagere, et elle sortait de
+  l'ecran. Puis canon vers le haut, toujours dans le coin : mieux, mais on ne la TIENT
+  toujours pas. Ce qui donne la sensation de tenir un blaster, c'est le **raccourci** —
+  vue de derriere, au milieu du bas, large pres de l'oeil et pincee au loin, le canon
+  pointant vers ce qu'on vise. C'est la vue des jeux de tir en realite augmentee, et elle
+  ne coute qu'un trapeze.
+  Elle est **bornee a 48 % de la largeur** et s'arrete une cinquantaine de pixels sous le
+  centre : une arme qui mange le reticule rend le jeu aveugle. Le recul la tire vers
+  l'oeil **et la grossit** (`scale(1.06)`) — en perspective centrale, une simple
+  translation ne se lit pas comme un coup parti.
+- **ON RECHARGE QUAND ON VEUT.** Le salon armait deja la recharge tout seul a zero balle,
+  mais attendre d'etre a sec revient a se faire toucher pendant qu'on attend. Le bouton
+  vit a cote du FEU, s'eteint quand le chargeur est plein ou qu'une recharge tourne, et
+  **se signale en ambre** sous un tiers de chargeur. Touche `r` au clavier. La route
+  `api/recharge` existait depuis le debut cote salon, elle n'avait simplement aucun
+  geste pour l'appeler.
