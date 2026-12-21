@@ -51,3 +51,35 @@ A lire avant de toucher a `bin/lightwars.js` ou a `public/jeu/lw/`.
 - **`/tmp/inspect.py` CASSE MATPLOTLIB** : un fichier d'un autre chantier y masque le
   module standard `inspect`, et tout script `pd_chart` lance **depuis `/tmp`** meurt sur
   `No module named 'bpy'`. Lancer d'ailleurs.
+
+## Le salon et la partie (21 decembre 2026)
+
+- **LE DESCRIPTEUR NE SE CALCULE QU'AU TIR, ET C'EST LA DECISION CENTRALE.** Antoine l'a
+  senti en trois secondes sur le banc : « ca identifie bien les tetes mais avec un
+  delai ». Mesure : trouver les tetes coute **1,8 s** par image sur le processeur du
+  serveur, trouver les tetes **et** calculer le descripteur **3,9 s** — le double, et le
+  meme rapport sur un telephone. Or le descripteur ne sert a rien tant que personne
+  n'appuie : le viseur n'a besoin que de savoir qu'une tete est dans le cercle. La boucle
+  tourne donc avec `face.description.enabled = false`, et le tir **fige l'image**
+  (`drawImage` dans un canvas — la tete a deja bouge quand la reponse arrive), rallume la
+  description pour UNE detection, puis la recoupe. Le delai disparait de la visee et se
+  cache dans l'animation du tir.
+- **CHACUN POSE SA TETE EN ENTRANT, EN TROIS PRISES** : de face, puis un peu a gauche,
+  puis a droite. Une seule prise de face ne reconnait pas un joueur de trois quarts — et
+  on est de trois quarts tout le temps. `nomme()` garde la **meilleure** des trois
+  ressemblances. Ce qui circule, ce sont **1024 nombres par prise**, jamais une image :
+  le salon les redistribue (`GET api/visages`) a l'entree en partie, et chaque telephone
+  compare chez lui.
+- **LE SALON EST L'ARBITRE, PAS LE TELEPHONE.** Le telephone dit seulement « j'ai reconnu
+  Lea » ; c'est `arbitre()` qui verifie que Lea est une adversaire vivante, que le tireur
+  a une balle, qu'il respecte la cadence (400 ms) et qu'il n'est pas en train de renaitre.
+  Un client modifie ne peut donc pas s'inventer des touches — et surtout, deux telephones
+  ne peuvent pas diverger sur le score.
+- **Les regles** : 3 vies, 12 balles, recharge 2,2 s (armee toute seule a zero balle),
+  7 s avant de renaitre, 6 minutes de partie. Un tir sans tete reconnue part quand meme
+  et **consomme une balle** : sans ca, on tire en rafale pour voir.
+- **LE FLUX OUVERT EST LA PREUVE DE PRESENCE** : un joueur sans flux depuis 45 s quitte le
+  salon tout seul. Il n'y a pas d'autre menage possible — personne n'a de clavier.
+- **Le lien de la partie est `/lw/<secret>`**, le secret etant tire une fois et garde dans
+  `~/.claude/phone_director/lightwars.json`. Le banc **lit ce meme fichier** et ne le
+  reecrit pas : lancer `test/lightwars.js` pendant une partie ne deconnecte personne.

@@ -15,6 +15,8 @@
  */
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 
 const PORT = 8893;
 const RACINE = path.join(__dirname, '..');
@@ -28,6 +30,53 @@ const ok = (titre, dit, va) => {
 
 const salon = spawn('node', [path.join(RACINE, 'bin', 'lightwars.js'), '--port', String(PORT), '--http'],
   { stdio: 'ignore' });
+
+/* Le salon d'essai LIT le meme `lightwars.json` que celui qui tourne : il n'y touche que
+ * s'il n'existe pas, donc les deux partagent le secret et personne n'est deconnecte. */
+const SECRET = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'phone_director', 'lightwars.json'), 'utf8')).secret;
+const poste = (route, d) => new Promise((ok) => {
+  const corps = JSON.stringify(Object.assign({ secret: SECRET }, d));
+  const r = require('http').request(
+    { host: '127.0.0.1', port: PORT, path: `/lw/api/${route}`, method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(corps) } },
+    (rep) => { let t = ''; rep.on('data', (b) => (t += b)); rep.on('end', () => { try { ok(JSON.parse(t)); } catch { ok({ ko: 'illisible' }); } }); });
+  r.on('error', (e) => ok({ ko: e.message }));
+  r.end(corps);
+});
+
+/* ---- L'ARBITRAGE, en HTTP pur : c'est le serveur qui retire les vies, pas le telephone,
+   et c'est la seule raison pour laquelle un client malhonnete ne peut rien faire. ---- */
+async function arbitrage() {
+  const faux = Array.from({ length: 1024 }, () => 0.1);
+  const a = await poste('entre', { nom: 'BancA', equipe: 'rouge' });
+  const b = await poste('entre', { nom: 'BancB', equipe: 'bleu' });
+  const c = await poste('entre', { nom: 'BancC', equipe: 'rouge' });
+  ok('un joueur entre et recoit un identifiant', typeof a.id, 'string');
+  ok('le mauvais lien est refuse', (await poste('tir', { secret: 'faux', id: a.id, cible: b.id })).ko, 'lien invalide');
+  ok('un descripteur de la mauvaise taille est refuse',
+    (await poste('visage', { id: a.id, descripteurs: [[1, 2, 3]] })).ko, 'descripteur invalide');
+  ok('trois prises sont gardees',
+    (await poste('visage', { id: a.id, descripteurs: [faux, faux, faux, faux, faux] })).prises, 4);
+  ok('on ne tire pas avant le depart', (await poste('tir', { id: a.id, cible: b.id })).ko, 'la partie n\'a pas commence');
+  await poste('lance', { id: a.id });
+  const t1 = await poste('tir', { id: a.id, cible: b.id });
+  ok('une touche enleve une vie', t1.touche, true);
+  ok('deux tirs colles : le second ne part pas', (await poste('tir', { id: a.id, cible: b.id })).ko, 'cadence');
+  await new Promise((r) => setTimeout(r, 450));
+  ok('un coequipier n\'est pas une cible', (await poste('tir', { id: a.id, cible: c.id })).ami, 'BancC');
+  await new Promise((r) => setTimeout(r, 450));
+  /* on vide le chargeur : il en restait 10 apres deux tirs partis */
+  let vide = null;
+  for (let k = 0; k < 11; k++) { vide = await poste('tir', { id: a.id, cible: b.id }); await new Promise((r) => setTimeout(r, 420)); }
+  /* A zero balle, le serveur arme la recharge TOUT SEUL : le refus qu'on voit alors est
+     « tu recharges », pas « chargeur vide » — ce dernier n'est qu'un filet. */
+  ok('le chargeur se vide', vide.ko, (v) => v === 'tu recharges' || v === 'chargeur vide');
+  await new Promise((r) => setTimeout(r, 2400));
+  ok('et il se remplit tout seul', (await poste('tir', { id: a.id, cible: b.id })).tir, true);
+  /* et on range le salon : le banc ne doit pas laisser une partie en cours */
+  for (const j of [a, b, c]) await poste('sors', { id: j.id });
+  await poste('salon', { id: a.id });
+}
 
 const EXPR = `(async()=>{
   const H = new Human.Human(human_cfg); await H.load();
@@ -56,7 +105,8 @@ const EXPR = `(async()=>{
   });
 })()`;
 
-setTimeout(() => {
+setTimeout(async () => {
+  await arbitrage();
   const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'),
     `http://127.0.0.1:${PORT}/lw/essai.html`, JSON.stringify([1200, EXPR])],
     { encoding: 'utf8', timeout: 300000 });

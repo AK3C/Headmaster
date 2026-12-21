@@ -13,11 +13,15 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const crypto = require('crypto');
 
 const RACINE = path.join(__dirname, '..', 'public', 'jeu', 'lw');
+const ETAT_DIR = path.join(os.homedir(), '.claude', 'phone_director');
+const ETAT_FICHIER = path.join(ETAT_DIR, 'lightwars.json');
 
 const val = (nom) => {
   const i = process.argv.indexOf(nom);
@@ -29,6 +33,21 @@ const CERT = val('--cert') || process.env.PD_LW_CERT || '';
 const CLE = val('--key') || process.env.PD_LW_KEY || '';
 const HOTE = process.env.PD_LW_HOTE || '';
 const BASE = '/lw';
+
+/* ===================================================== LE LIEN EST LE MOT DE PASSE ===
+ * Le 8443 est ouvert a tout Internet (c'est le prix d'un jeu qu'on rejoint sans
+ * Tailscale), donc la partie vit derriere un secret tire au sort une fois pour toutes.
+ * Meme contrepartie assumee qu'au salon duo : qui a le lien peut entrer. */
+let SECRET = '';
+try { SECRET = JSON.parse(fs.readFileSync(ETAT_FICHIER, 'utf8')).secret || ''; } catch { /* premier demarrage */ }
+if (!SECRET) {
+  const mots = ['renard', 'dune', 'comete', 'silex', 'braise', 'orage', 'cedre', 'faucon'];
+  SECRET = `${1000 + crypto.randomInt(9000)}-${mots[crypto.randomInt(mots.length)]}-${mots[crypto.randomInt(mots.length)]}`;
+  try {
+    fs.mkdirSync(ETAT_DIR, { recursive: true });
+    fs.writeFileSync(ETAT_FICHIER, JSON.stringify({ secret: SECRET, depuis: new Date().toISOString() }, null, 2));
+  } catch (e) { process.stderr.write(`light wars : secret non garde (${e.message})\n`); }
+}
 
 /** Les modeles ne changent jamais : un an de cache, et le telephone ne les retelecharge
  *  pas a chaque partie (9 Mo). La PAGE, elle, part en `no-store` — la panne la plus
@@ -44,6 +63,130 @@ const TYPES = {
   '.jpg': ['image/jpeg', 'public, max-age=86400'],
   '.webmanifest': ['application/manifest+json', 'no-store'],
 };
+
+
+/* ========================================================== UNE SEULE PARTIE A LA FOIS ===
+ * Cinq joueurs dans la meme piece : il n'y a qu'un salon, et c'est volontaire — deux
+ * parties simultanees demanderaient un code par partie pour rien.
+ *
+ * Le serveur est l'ARBITRE : lui seul retire des vies. Le telephone qui tire ne fait que
+ * dire « j'ai vu Paul dans mon viseur » ; s'il se trompait de nom, ou s'il envoyait le
+ * meme tir deux fois, c'est ici que ca s'arrete. Le client n'a pas a etre honnete.
+ */
+const VIES = 3;            /* trois touches et on repart */
+const CHARGEUR = 12;
+const RECHARGE = 2200;     /* ms */
+const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
+const CADENCE = 400;       /* ms entre deux tirs : sans elle, un doigt rapide vide le chargeur en une seconde */
+const DUREE = 6 * 60 * 1000;
+
+const P = {
+  phase: 'salon',          /* salon | partie | fin */
+  joueurs: new Map(),      /* id -> joueur */
+  debut: 0,
+  fin: 0,
+  flux: new Set(),
+  journal: [],             /* les dernieres touches, pour l'ecran de tout le monde */
+};
+
+const maintenant = () => Date.now();
+const equipeDe = (j) => (j && j.equipe) || 'rouge';
+
+/* Ce que CHAQUE telephone recoit. Les descripteurs de visage n'en font pas partie par
+ * defaut : ils pesent 8 ko par tete, et seul le tireur en a besoin — il les recoit a
+ * l'entree en partie (`visages`), une fois. */
+function vue() {
+  const joueurs = [...P.joueurs.values()].map((j) => ({
+    id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
+    touches: j.touches, recu: j.recu, pret: !!j.descripteurs.length,
+    munitions: j.munitions, renaitA: j.renaitA || 0, vu: j.vu,
+  }));
+  const score = { rouge: 0, bleu: 0 };
+  for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
+  return {
+    phase: P.phase, joueurs, score, journal: P.journal.slice(-6),
+    reste: P.phase === 'partie' ? Math.max(0, P.fin - maintenant()) : 0,
+    vies: VIES, chargeur: CHARGEUR,
+  };
+}
+
+function pousse() {
+  const m = `data: ${JSON.stringify(vue())}\n\n`;
+  for (const res of P.flux) { try { res.write(m); } catch { P.flux.delete(res); } }
+}
+
+function oublieLesAbsents() {
+  /* Un telephone qui a ferme l'onglet n'est plus un joueur : sinon le salon se remplit
+   * de fantomes qu'il faut virer a la main, et on n'a pas de clavier sous la main. */
+  const limite = maintenant() - 45000;
+  let bouge = false;
+  for (const [id, j] of P.joueurs) {
+    if (j.vu < limite) { P.joueurs.delete(id); bouge = true; }
+  }
+  return bouge;
+}
+
+function finDePartie(raison) {
+  P.phase = 'fin';
+  P.journal.push({ t: maintenant(), texte: raison });
+  pousse();
+}
+
+function tic() {
+  let bouge = oublieLesAbsents();
+  if (P.phase === 'partie') {
+    const t = maintenant();
+    for (const j of P.joueurs.values()) {
+      if (!j.vivant && j.renaitA && t >= j.renaitA) {
+        j.vivant = true; j.vies = VIES; j.munitions = CHARGEUR; j.renaitA = 0; bouge = true;
+      }
+      if (j.rechargeA && t >= j.rechargeA) { j.munitions = CHARGEUR; j.rechargeA = 0; bouge = true; }
+    }
+    if (t >= P.fin) { finDePartie('temps ecoule'); return; }
+  }
+  if (bouge) pousse();
+}
+setInterval(tic, 1000);
+
+function lanceLaPartie() {
+  P.debut = maintenant();
+  P.fin = P.debut + DUREE;
+  P.phase = 'partie';
+  P.journal = [];
+  for (const j of P.joueurs.values()) {
+    j.vies = VIES; j.vivant = true; j.touches = 0; j.recu = 0;
+    j.munitions = CHARGEUR; j.renaitA = 0; j.rechargeA = 0; j.dernierTir = 0;
+  }
+  pousse();
+}
+
+/* L'ARBITRAGE D'UN TIR. Le telephone dit qui il a reconnu ; ici on verifie que ce nom
+ * designe un adversaire vivant, que le tireur a une balle et le droit de tirer. */
+function arbitre(tireur, cibleId) {
+  if (P.phase !== 'partie') return { ko: 'la partie n\'a pas commence' };
+  if (!tireur.vivant) return { ko: 'tu attends de renaitre' };
+  const t = maintenant();
+  if (t - tireur.dernierTir < CADENCE) return { ko: 'cadence' };
+  if (tireur.rechargeA) return { ko: 'tu recharges' };
+  if (tireur.munitions <= 0) { tireur.rechargeA = t + RECHARGE; return { ko: 'chargeur vide' }; }
+  tireur.dernierTir = t;
+  tireur.munitions--;
+  if (tireur.munitions === 0) tireur.rechargeA = t + RECHARGE;
+
+  const cible = cibleId ? P.joueurs.get(cibleId) : null;
+  if (!cible) return { tir: true, touche: false };
+  if (cible.equipe === tireur.equipe) return { tir: true, touche: false, ami: cible.nom };
+  if (!cible.vivant) return { tir: true, touche: false };
+
+  cible.vies--;
+  cible.recu++;
+  tireur.touches++;
+  const mort = cible.vies <= 0;
+  if (mort) { cible.vivant = false; cible.renaitA = t + RENAISSANCE; }
+  P.journal.push({ t, texte: `${tireur.nom} touche ${cible.nom}${mort ? ' — elimine' : ''}`, equipe: tireur.equipe });
+  pousse();
+  return { tir: true, touche: true, cible: cible.nom, mort };
+}
 
 function refus(res, code, texte) {
   res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
@@ -68,12 +211,118 @@ function sert(res, abs) {
   fs.createReadStream(abs).pipe(res);
 }
 
+function json(res, code, obj) {
+  const corps = JSON.stringify(obj);
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(corps);
+}
+
+function corps(req, max = 400000) {
+  return new Promise((ok, non) => {
+    let n = 0; const bouts = [];
+    req.on('data', (b) => { n += b.length; if (n > max) { non(new Error('trop gros')); req.destroy(); } else bouts.push(b); });
+    req.on('end', () => { try { ok(JSON.parse(Buffer.concat(bouts).toString('utf8') || '{}')); } catch (e) { non(e); } });
+    req.on('error', non);
+  });
+}
+
+async function api(req, res, route, u) {
+  /* Le secret voyage dans le corps ou la query ; sans lui, rien. */
+  const d = req.method === 'POST' ? await corps(req).catch(() => null) : {};
+  if (!d) return json(res, 400, { ko: 'corps illisible' });
+  const secret = d.secret || u.searchParams.get('s') || '';
+  if (secret !== SECRET) return json(res, 403, { ko: 'lien invalide' });
+  const joueur = d.id ? P.joueurs.get(d.id) : (u.searchParams.get('j') ? P.joueurs.get(u.searchParams.get('j')) : null);
+  if (joueur) joueur.vu = maintenant();
+
+  if (route === 'flux') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+    });
+    res.write(`data: ${JSON.stringify(vue())}\n\n`);
+    P.flux.add(res);
+    /* LE FLUX OUVERT EST LA PREUVE DE PRESENCE. Sans ca il faudrait un ping a part, et
+     * un joueur qui a ferme l'onglet resterait dans le salon — qu'on n'a aucun moyen de
+     * nettoyer a la main depuis un telephone. */
+    const bat = setInterval(() => {
+      if (joueur) joueur.vu = maintenant();
+      try { res.write(': bat\n\n'); } catch { /* ferme */ }
+    }, 20000);
+    req.on('close', () => { clearInterval(bat); P.flux.delete(res); });
+    return undefined;
+  }
+
+  if (route === 'entre') {
+    const nom = String(d.nom || '').trim().slice(0, 14);
+    if (!nom) return json(res, 400, { ko: 'un prenom' });
+    if (P.joueurs.size >= 8 && !d.id) return json(res, 400, { ko: 'salon plein' });
+    const id = d.id && P.joueurs.has(d.id) ? d.id : crypto.randomUUID().slice(0, 8);
+    const avant = P.joueurs.get(id);
+    const j = avant || {
+      id, descripteurs: [], vies: VIES, vivant: true, touches: 0, recu: 0,
+      munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
+    };
+    j.nom = nom;
+    j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
+    j.vu = maintenant();
+    P.joueurs.set(id, j);
+    pousse();
+    return json(res, 200, { id, vue: vue() });
+  }
+
+  if (!joueur) return json(res, 403, { ko: 'entre d\'abord' });
+
+  if (route === 'visage') {
+    /* TROIS PRISES, PAS UNE : de face, puis un peu de chaque cote. On garde les trois et
+     * la ressemblance prend la MEILLEURE — un joueur de trois quarts ne se reconnait pas
+     * sur un descripteur de face, et c'est tout le temps qu'on est de trois quarts. */
+    const ds = Array.isArray(d.descripteurs) ? d.descripteurs : [d.descripteur];
+    const propres = ds.filter((x) => Array.isArray(x) && x.length === 1024).slice(0, 4);
+    if (!propres.length) return json(res, 400, { ko: 'descripteur invalide' });
+    joueur.descripteurs = propres.map((x) => x.map((v) => Math.round(v * 10000) / 10000));
+    pousse();
+    return json(res, 200, { ok: true, prises: joueur.descripteurs.length });
+  }
+
+  if (route === 'visages') {
+    /* Ce que le tireur a besoin de savoir, et une seule fois : qui ressemble a quoi. */
+    const gens = [...P.joueurs.values()].filter((j) => j.descripteurs.length).map((j) => ({
+      id: j.id, nom: j.nom, equipe: j.equipe, descripteurs: j.descripteurs,
+    }));
+    return json(res, 200, { gens });
+  }
+
+  if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));
+
+  if (route === 'recharge') {
+    if (!joueur.rechargeA && joueur.munitions < CHARGEUR) joueur.rechargeA = maintenant() + RECHARGE;
+    pousse();
+    return json(res, 200, { ok: true });
+  }
+
+  if (route === 'lance') { lanceLaPartie(); return json(res, 200, { ok: true }); }
+  if (route === 'salon') { P.phase = 'salon'; pousse(); return json(res, 200, { ok: true }); }
+  if (route === 'sors') { P.joueurs.delete(joueur.id); pousse(); return json(res, 200, { ok: true }); }
+
+  return json(res, 404, { ko: 'route' });
+}
+
 function demande(req, res) {
   const u = new URL(req.url, 'http://x');
   let p = u.pathname;
   if (p === '/' || p === BASE) p = BASE + '/';
   if (!p.startsWith(BASE + '/')) return refus(res, 404, 'inconnu');
-  const rel = p.slice(BASE.length + 1) || 'essai.html';
+  let rel = p.slice(BASE.length + 1) || 'essai.html';
+
+  if (rel.startsWith('api/')) {
+    return api(req, res, rel.slice(4), u).catch((e) => json(res, 500, { ko: e.message }));
+  }
+  /* Le lien de la partie : `/lw/<secret>` sert la page du jeu. Le secret n'est pas un
+   * fichier — on le compare AVANT de chercher sur le disque, sinon il faudrait un
+   * dossier par partie. */
+  if (rel.replace(/\/$/, '') === SECRET) rel = 'jeu.html';
   if (req.method !== 'GET' && req.method !== 'HEAD') return refus(res, 405, 'methode');
   const abs = fichierDe(rel.replace(/^v\//, 'vendor/'));
   if (!abs) return refus(res, 400, 'chemin');
@@ -95,5 +344,5 @@ const { s, schema } = ecoute();
 s.listen(PORT, () => {
   const hote = HOTE || 'localhost';
   const port = (schema === 'https' && PORT === 443) ? '' : ':' + PORT;
-  process.stdout.write(`light wars : ${schema}://${hote}${port}${BASE}/\n`);
+  process.stdout.write(`light wars : ${schema}://${hote}${port}${BASE}/${SECRET}\n`);
 });

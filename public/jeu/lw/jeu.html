@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06080c">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<title>Light Wars</title>
+<style>
+  :root { --rouge:#e0483c; --bleu:#3a7bf0; --ok:#36c08a; --ink:#eef3fa; --ink2:#8b97a8; --fond:#06080c; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
+  html,body { margin:0; height:100%; background:var(--fond); color:var(--ink); overflow:hidden;
+              font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
+  .ecran { position:fixed; inset:0; display:none; flex-direction:column;
+           padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+  .ecran.on { display:flex; }
+  h1 { font-size:26px; margin:0 0 2px; letter-spacing:-.4px; }
+  .sous { color:var(--ink2); font-size:14px; margin-bottom:18px; }
+  input { width:100%; min-height:54px; border:1px solid #27313e; border-radius:13px; background:#0e1520;
+          color:var(--ink); padding:0 14px; font:17px inherit; margin-bottom:12px; }
+  button { min-height:54px; border:0; border-radius:13px; background:#1b2430; color:var(--ink);
+           font:600 16px/1 inherit; width:100%; margin-top:10px; }
+  button.p { background:#2f6df0; }
+  button.r { background:var(--rouge); } button.b { background:var(--bleu); }
+  button:disabled { opacity:.4; }
+  .equipes { display:flex; gap:10px; }
+  .equipes button { margin:0; height:86px; font-size:17px; opacity:.45; border:2px solid transparent; }
+  .equipes button.sel { opacity:1; border-color:#fff6; }
+  .grandir { flex:1; }
+  /* ——— le jeu ——— */
+  #vue { position:fixed; inset:0; background:#000; }
+  #vue video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #marques { position:absolute; inset:0; width:100%; height:100%; }
+  #croix { position:absolute; left:50%; top:50%; width:78px; height:78px; margin:-39px 0 0 -39px;
+           border:2px solid #ffffff66; border-radius:50%; transition:border-color .12s, transform .08s; }
+  #croix.vise { border-color:var(--ok); box-shadow:0 0 22px #36c08a66; }
+  #croix.feu { transform:scale(.86); }
+  #croix:after { content:''; position:absolute; left:50%; top:50%; width:5px; height:5px; margin:-2.5px 0 0 -2.5px;
+                 background:#fff; border-radius:50%; }
+  #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; }
+  #flash.on { animation:fl .16s ease-out; }
+  @keyframes fl { from { opacity:.35 } to { opacity:0 } }
+  #hautJeu { position:absolute; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 14px 14px;
+             background:linear-gradient(#000c,#0000); display:flex; justify-content:space-between; align-items:flex-start; }
+  .sc { font:700 24px/1 inherit; font-variant-numeric:tabular-nums; }
+  .sc.r { color:var(--rouge) } .sc.b { color:var(--bleu) }
+  #chrono { font:600 17px/1 inherit; color:var(--ink2); font-variant-numeric:tabular-nums; }
+  #basJeu { position:absolute; left:0; right:0; bottom:0; padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);
+            background:linear-gradient(#0000,#000d); }
+  #vies { display:flex; gap:6px; margin-bottom:10px; }
+  #vies i { width:26px; height:7px; border-radius:4px; background:#ffffff28; }
+  #vies i.plein { background:var(--ok); }
+  #balles { color:var(--ink2); font:600 13px/1 inherit; margin-bottom:10px; font-variant-numeric:tabular-nums; }
+  #feu { height:88px; border-radius:44px; background:var(--rouge); font:800 20px/1 inherit; letter-spacing:1px; margin:0; }
+  #feu:disabled { background:#2a323c; }
+  #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font:800 30px/1.2 inherit;
+         text-shadow:0 2px 12px #000; pointer-events:none; opacity:0; }
+  #mot.on { animation:mo 1.1s ease-out; }
+  @keyframes mo { 0%{opacity:0;transform:scale(.8)} 15%{opacity:1;transform:scale(1)} 70%{opacity:1} 100%{opacity:0} }
+  #mort { position:absolute; inset:0; background:#8b1a14cc; display:none; align-items:center; justify-content:center;
+          flex-direction:column; font:800 28px/1.3 inherit; text-align:center; }
+  #mort.on { display:flex; }
+  #journal { position:absolute; right:14px; top:92px; text-align:right; font-size:12px; color:#ffffffb0; line-height:1.7; }
+  /* ——— listes ——— */
+  .gens { list-style:none; padding:0; margin:0; }
+  .gens li { display:flex; align-items:center; gap:10px; padding:11px 12px; background:#0e1520; border-radius:12px;
+             margin-bottom:8px; border-left:4px solid #333; }
+  .gens li.r { border-left-color:var(--rouge) } .gens li.b { border-left-color:var(--bleu) }
+  .gens .pret { margin-left:auto; color:var(--ok); font-size:12px; }
+  .gens .pas { margin-left:auto; color:var(--ink2); font-size:12px; }
+  #apercu { position:relative; flex:1; min-height:200px; border-radius:16px; overflow:hidden; background:#000; margin-bottom:12px; }
+  #apercu video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  #cadreTete { position:absolute; left:50%; top:50%; width:58%; aspect-ratio:3/4; transform:translate(-50%,-50%);
+               border:2px dashed #ffffff55; border-radius:50%; }
+  #cadreTete.ok { border-color:var(--ok); border-style:solid; }
+  #consigne { position:absolute; left:0; right:0; bottom:12px; text-align:center; font:700 17px/1 inherit;
+              text-shadow:0 1px 8px #000; }
+  .prises { display:flex; gap:8px; justify-content:center; margin-bottom:10px; }
+  .prises i { width:34px; height:5px; border-radius:3px; background:#ffffff26; }
+  .prises i.plein { background:var(--ok); }
+  .err { color:var(--rouge); font-size:13px; min-height:18px; }
+  .charge { color:var(--ink2); font-size:13px; }
+</style>
+</head>
+<body>
+
+<section id="ecrEntree" class="ecran on">
+  <h1>Light Wars</h1>
+  <div class="sous">Visez une tête, tirez. Un mur protège : la caméra doit voir le visage.</div>
+  <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
+  <div class="equipes">
+    <button id="bR" class="r sel">ROUGE</button>
+    <button id="bB" class="b">BLEU</button>
+  </div>
+  <div class="grandir"></div>
+  <div class="err" id="errEntree"></div>
+  <div class="charge" id="chargeEntree">préparation…</div>
+  <button id="bEntrer" class="p" disabled>CONTINUER</button>
+</section>
+
+<section id="ecrVisage" class="ecran">
+  <h1>Ta tête</h1>
+  <div class="sous">Trois prises : de face, puis tourne un peu à gauche, puis à droite.</div>
+  <div id="apercu"><video id="vSelfie" playsinline muted autoplay></video><div id="cadreTete"></div>
+    <div id="consigne">mets ton visage dans l'ovale</div></div>
+  <div class="prises"><i id="p0"></i><i id="p1"></i><i id="p2"></i></div>
+  <div class="err" id="errVisage"></div>
+  <button id="bPrise" class="p">PRENDRE</button>
+  <button id="bRefaire">recommencer</button>
+</section>
+
+<section id="ecrSalon" class="ecran">
+  <h1>Salon</h1>
+  <div class="sous" id="sousSalon">on attend tout le monde</div>
+  <ul class="gens" id="listeGens"></ul>
+  <div class="grandir"></div>
+  <div class="err" id="errSalon"></div>
+  <button id="bLancer" class="p">LANCER LA PARTIE</button>
+</section>
+
+<section id="ecrJeu" class="ecran">
+  <div id="vue">
+    <video id="vJeu" playsinline muted autoplay></video>
+    <canvas id="marques"></canvas>
+    <div id="flash"></div>
+    <div id="croix"></div>
+    <div id="mot"></div>
+    <div id="hautJeu">
+      <div><span class="sc r" id="scR">0</span> <span style="color:#55606e">—</span> <span class="sc b" id="scB">0</span></div>
+      <div id="chrono">6:00</div>
+    </div>
+    <div id="journal"></div>
+    <div id="mort" class="">
+      <div>TOUCHÉ</div><div style="font-size:18px;font-weight:600;margin-top:8px" id="renait">retour dans 7 s</div>
+    </div>
+    <div id="basJeu">
+      <div id="vies"></div>
+      <div id="balles">12 / 12</div>
+      <button id="feu">FEU</button>
+    </div>
+  </div>
+</section>
+
+<section id="ecrFin" class="ecran">
+  <h1 id="titreFin">Fin</h1>
+  <div class="sous" id="sousFin"></div>
+  <ul class="gens" id="listeFin"></ul>
+  <div class="grandir"></div>
+  <button id="bRejouer" class="p">RETOUR AU SALON</button>
+</section>
+
+<script src="v/human.js"></script>
+<script src="jeu.js"></script>
+</body>
+</html>
