@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Light Wars — essai de visee</title>
+<style>
+  :root { --ok:#36c08a; --no:#c0433a; --ink:#e8edf4; --ink2:#8b97a8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#000; color:var(--ink);
+              font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; overflow:hidden; }
+  #vue { position:fixed; inset:0; }
+  video,canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  /* Le viseur : c'est LUI la hitbox. Un tir ne compte que si une tete est dedans. */
+  #croix { position:fixed; left:50%; top:50%; width:74px; height:74px; margin:-37px 0 0 -37px;
+           border:2px solid rgba(255,255,255,.55); border-radius:50%; pointer-events:none; }
+  #croix.vise { border-color:var(--ok); box-shadow:0 0 18px rgba(54,192,138,.6); }
+  #croix:after { content:''; position:absolute; left:50%; top:50%; width:4px; height:4px;
+                 margin:-2px 0 0 -2px; background:#fff; border-radius:50%; }
+  #hud { position:fixed; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;
+         background:linear-gradient(#000c,#0000); font-variant-numeric:tabular-nums; }
+  #cible { font-size:19px; font-weight:600; }
+  #det { color:var(--ink2); font-size:13px; }
+  #bas { position:fixed; left:0; right:0; bottom:0; padding:12px 12px calc(env(safe-area-inset-bottom) + 12px);
+         background:linear-gradient(#0000,#000c); display:flex; gap:8px; align-items:center; }
+  button { flex:1; min-height:52px; border:0; border-radius:12px; background:#1d2630; color:var(--ink);
+           font:600 15px/1 inherit; }
+  button.p { background:#2f6df0; }
+  input { flex:2; min-height:52px; border:1px solid #2a3542; border-radius:12px; background:#101720;
+          color:var(--ink); padding:0 12px; font:15px inherit; min-width:0; }
+  #etat { position:fixed; left:12px; right:12px; top:50%; transform:translateY(-50%); text-align:center;
+          color:var(--ink2); }
+  #gens { position:fixed; left:12px; top:84px; font-size:12px; color:var(--ink2); line-height:1.6; }
+</style>
+</head>
+<body>
+<div id="vue"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
+<div id="croix"></div>
+<div id="hud"><div id="cible">—</div><div id="det">chargement…</div></div>
+<div id="gens"></div>
+<div id="etat">touche DEMARRER</div>
+<div id="bas">
+  <button id="go" class="p">DEMARRER</button>
+  <input id="nom" placeholder="prenom" autocomplete="off">
+  <button id="rec">ENREGISTRER</button>
+  <button id="cam">↺</button>
+</div>
+
+<script src="v/human.js"></script>
+<script>
+/* Banc d'essai de la visee de Light Wars.
+ *
+ * Ce qu'il faut VERIFIER ici, et nulle part ailleurs : sur les vrais telephones de la
+ * famille, est-ce qu'une tete dans le viseur est (1) vue, (2) reconnue, et (3) a quelle
+ * cadence. Le jeu entier repose la-dessus : si la reconnaissance ne tient pas a quatre
+ * metres dans un salon, c'est l'approche qu'il faut changer, pas le jeu. */
+
+const V = document.getElementById('v'), C = document.getElementById('c'), X = C.getContext('2d');
+const CROIX = document.getElementById('croix'), CIBLE = document.getElementById('cible');
+const DET = document.getElementById('det'), ETAT = document.getElementById('etat'), GENS = document.getElementById('gens');
+
+/* Les visages connus : prenom -> descripteur. En essai ils vivent dans le telephone ;
+   dans le jeu c'est le salon qui les tiendra, le temps d'une partie. */
+let CONNUS = JSON.parse(localStorage.getItem('lw_visages') || '[]');
+const SEUIL = 0.55;     /* en-dessous, on ne nomme personne : mieux vaut « inconnu » qu'un faux nom.
+                           Mesure du banc : la meme tete vue de pres puis de loin donne 0.83, deux
+                           tetes differentes 0.36 — mais une FAMILLE partage des traits, d'ou un
+                           seuil haut et la marge ci-dessous. */
+const MARGE = 0.08;     /* et il faut devancer le deuxieme d'autant, sinon on ne nomme personne */
+let human = null, flux = null, face = 'environment', tourne = false, dernier = 0, fps = 0;
+
+const human_cfg = {
+  backend: 'webgl',
+  modelBasePath: 'v/',
+  cacheSensitivity: 0,
+  warmup: 'none',
+  filter: { enabled: false },
+  face: {
+    enabled: true,
+    detector: { modelPath: 'blazeface.json', maxDetected: 5, minConfidence: 0.3, rotation: false, return: false },
+    mesh: { enabled: false }, iris: { enabled: false }, emotion: { enabled: false },
+    antispoof: { enabled: false }, liveness: { enabled: false },
+    description: { enabled: true, modelPath: 'faceres.json' },
+  },
+  body: { enabled: false }, hand: { enabled: false }, object: { enabled: false },
+  gesture: { enabled: false }, segmentation: { enabled: false },
+};
+
+function listeGens() {
+  GENS.textContent = CONNUS.length ? CONNUS.map(g => '• ' + g.nom).join('\n') : '';
+  GENS.style.whiteSpace = 'pre';
+}
+listeGens();
+
+async function demarre() {
+  ETAT.textContent = 'chargement des modeles…';
+  human = new Human.Human(human_cfg);
+  await human.load();
+  ETAT.textContent = 'camera…';
+  await camera();
+  ETAT.textContent = '';
+  tourne = true;
+  boucle();
+}
+
+async function camera() {
+  if (flux) flux.getTracks().forEach(t => t.stop());
+  flux = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: face, width: { ideal: 960 }, height: { ideal: 720 } },
+  });
+  V.srcObject = flux;
+  await V.play();
+  C.width = V.videoWidth; C.height = V.videoHeight;
+}
+
+/* La box du detecteur est en pixels video ; le viseur, lui, est au centre de l'ECRAN, et
+   `object-fit: cover` recadre. On compare donc tout dans le repere video : le centre de
+   l'image est le centre du viseur, et le rayon du viseur y est converti. */
+function dansLeViseur(box) {
+  const cx = C.width / 2, cy = C.height / 2;
+  const r = 37 * (C.height / V.clientHeight);      /* 37 px d'ecran -> px video */
+  const bx = box[0] + box[2] / 2, by = box[1] + box[3] / 2;
+  return Math.hypot(bx - cx, by - cy) < r + Math.max(box[2], box[3]) / 2;
+}
+
+function nomme(embedding) {
+  if (!embedding || !CONNUS.length) return null;
+  const notes = CONNUS.map(g => ({ nom: g.nom, s: human.match.similarity(embedding, g.descripteur, { order: 2 }) }))
+    .sort((a, b) => b.s - a.s);
+  const [un, deux] = notes;
+  /* Deux conditions, pas une : assez ressemblant, ET nettement devant le suivant. Sans
+     la seconde, deux freres se volent leurs tirs. */
+  const sur = un.s >= SEUIL && (!deux || un.s - deux.s >= MARGE);
+  return { nom: un.nom, score: un.s, sur, second: deux ? +deux.s.toFixed(2) : null };
+}
+
+let derniereFace = null;
+
+async function boucle() {
+  if (!tourne) return;
+  const t0 = performance.now();
+  let r = null;
+  try { r = await human.detect(V); } catch (e) { DET.textContent = 'detect : ' + e.message; }
+  const dt = performance.now() - t0;
+  fps = fps ? fps * 0.8 + (1000 / Math.max(dt, 1)) * 0.2 : 1000 / Math.max(dt, 1);
+
+  X.clearRect(0, 0, C.width, C.height);
+  let visee = null;
+  const faces = (r && r.face) || [];
+  for (const f of faces) {
+    const dedans = dansLeViseur(f.box);
+    const id = nomme(f.embedding);
+    const ok = id && id.sur;
+    X.lineWidth = dedans ? 4 : 2;
+    X.strokeStyle = dedans ? (ok ? '#36c08a' : '#e0a33a') : 'rgba(255,255,255,.4)';
+    X.strokeRect(f.box[0], f.box[1], f.box[2], f.box[3]);
+    X.fillStyle = X.strokeStyle; X.font = '600 22px sans-serif';
+    X.fillText((ok ? id.nom : 'inconnu') + '  ' + Math.round(f.box[2]) + 'px', f.box[0], Math.max(24, f.box[1] - 8));
+    if (dedans) { visee = { f, id, ok }; derniereFace = f; }
+  }
+  CROIX.classList.toggle('vise', !!visee);
+  CIBLE.textContent = visee ? ((visee.ok ? visee.id.nom : 'INCONNU') + (visee.id ? '  ' + visee.id.score.toFixed(2) : '')) : '—';
+  DET.textContent = `${faces.length} tete(s) · ${Math.round(fps)} i/s · ${Math.round(dt)} ms`
+    + (visee ? ` · tete ${Math.round(visee.f.box[2])} px` : '');
+
+  requestAnimationFrame(boucle);
+}
+
+document.getElementById('go').onclick = async () => {
+  try { await demarre(); document.getElementById('go').style.display = 'none'; }
+  catch (e) { ETAT.textContent = 'echec : ' + e.message; }
+};
+document.getElementById('cam').onclick = async () => {
+  face = face === 'environment' ? 'user' : 'environment';
+  try { await camera(); } catch (e) { ETAT.textContent = 'camera : ' + e.message; }
+};
+document.getElementById('rec').onclick = () => {
+  const nom = (document.getElementById('nom').value || '').trim();
+  if (!nom) return (ETAT.textContent = 'ecris un prenom');
+  if (!derniereFace || !derniereFace.embedding) return (ETAT.textContent = 'mets la tete dans le viseur');
+  CONNUS = CONNUS.filter(g => g.nom !== nom);
+  CONNUS.push({ nom, descripteur: Array.from(derniereFace.embedding) });
+  localStorage.setItem('lw_visages', JSON.stringify(CONNUS));
+  document.getElementById('nom').value = '';
+  ETAT.textContent = nom + ' enregistre';
+  setTimeout(() => (ETAT.textContent = ''), 1200);
+  listeGens();
+};
+</script>
+</body>
+</html>
