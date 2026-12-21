@@ -127,3 +127,22 @@ vie se signale **sans qu'on ait a baisser les yeux** : les segments passent au r
 battent, un cadre rouge pulse sur tout l'ecran (`#peril`), la mention « DERNIERE VIE »
 s'allume, et chaque coup recu declenche un flash rouge plein ecran avec vibration.
 Le banc controle la **taille** du segment, pas son existence.
+
+## Le scan ne se fait plus doubler (21 decembre 2026)
+
+Deux causes, l'une dans la page, l'autre dans le salon.
+
+- **UN MESSAGE DU SALON FAISAIT SAUTER L'ECRAN DE SCAN.** `surEtat` appliquait l'etat
+  recu quoi qu'on soit en train de faire : qu'un autre joueur lance la partie pendant
+  qu'on posait sa tete, et on se retrouvait **en jeu sans visage enregistre** — donc
+  intirable, et incapable de nommer qui que ce soit. L'ecran est maintenant commande par
+  une **etape locale** (`ETAPE`, `occupeAScanner()`) : tant qu'on n'a pas pose sa tete,
+  rien ne nous deplace, et `rejoinsLaPartie()` nous range ensuite sur ce que le salon est
+  reellement en train de faire — partie deja commencee comprise.
+- **UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE.** Le telephone se passe de main en main
+  dans une famille ; garder les prises du precedent revenait a tirer sur le nom d'avant.
+  La route `entre` **jette les descripteurs** quand le prenom change, et rend `pret` —
+  c'est lui, et non une memoire locale, qui decide si le telephone redemande le scan.
+  Corollaire utile : **le meme prenom ne rescanne pas**, et comme `lw_moi` est relu du
+  `localStorage`, un rechargement en pleine partie (Safari le fait des que le telephone
+  se verrouille) retrouve ses vies au lieu de creer un inconnu.

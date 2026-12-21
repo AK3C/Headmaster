@@ -27,7 +27,16 @@ const SECRET = decodeURIComponent(location.pathname.split('/').filter(Boolean).p
 const SEUIL = 0.55;   /* en dessous : personne. Mieux vaut un rate qu'un faux nom. */
 const MARGE = 0.08;   /* et il faut devancer le deuxieme d'autant — une famille se ressemble. */
 
-let human = null, MOI = null, VUE = null, GENS = [], fluxSSE = null;
+let human = null, VUE = null, GENS = [], fluxSSE = null;
+/* On reprend son identite apres un rechargement — Safari recharge la page des que le
+   telephone se verrouille, et un joueur qui redevient un inconnu perdrait ses vies au
+   milieu de la partie. */
+let MOI = localStorage.getItem('lw_moi') || null;
+/* OU L'ON EN EST, ici. Sans ca, un message du salon (« la partie commence ») faisait
+   sauter l'ecran de scan : on se retrouvait en jeu sans avoir pose sa tete, donc
+   intirable et incapable de viser juste. L'etape locale commande l'ecran ; l'etat du
+   salon ne fait que proposer. */
+let ETAPE = 'entree';
 let camJeu = null, camSelfie = null, prises = [], equipe = 'rouge';
 let viseur = null;        /* la derniere tete vue dans le cercle */
 let occupe = false;       /* une detection tourne : on n'en lance pas deux */
@@ -63,9 +72,15 @@ async function envoie(route, donnees) {
   return d;
 }
 
+const ETAPES = { ecrEntree: 'entree', ecrVisage: 'visage', ecrSalon: 'salon', ecrJeu: 'jeu', ecrFin: 'fin' };
+
 function ecran(nom) {
+  ETAPE = ETAPES[nom] || ETAPE;
   for (const e of document.querySelectorAll('.ecran')) e.classList.toggle('on', e.id === nom);
 }
+
+/* Tant qu'on n'a pas pose sa tete, rien ne nous deplace. */
+const occupeAScanner = () => ETAPE === 'entree' || ETAPE === 'visage';
 
 /* --------------------------------------------------------------------------- le son */
 function bip(freq, duree, type) {
@@ -325,6 +340,7 @@ function dessineFin() {
 async function surEtat(v) {
   const avant = VUE?.phase;
   VUE = v;
+  if (occupeAScanner()) return;      /* le scan passe avant tout le reste */
   if (v.phase === 'partie' && avant !== 'partie') {
     /* on entre en partie : c'est MAINTENANT qu'on a besoin des visages des autres */
     try { GENS = (await envoie('visages')).gens; } catch { GENS = []; }
@@ -338,6 +354,20 @@ async function surEtat(v) {
   if (v.phase === 'partie') dessineJeu();
   else if (v.phase === 'fin') dessineFin();
   else if (document.querySelector('#ecrSalon').classList.contains('on')) dessineSalon();
+}
+
+/* On arrive — ou on revient — : on se range sur ce que le salon est en train de faire.
+   Une partie peut avoir commence pendant qu'on posait sa tete. */
+async function rejoinsLaPartie(v) {
+  if (v) VUE = v;
+  if (VUE?.phase === 'partie') {
+    try { GENS = (await envoie('visages')).gens; } catch { GENS = []; }
+    viesVues = null;
+    ecran('ecrJeu');
+    if (!camJeu) { try { camJeu = await camera($('#vJeu'), 'environment'); } catch (e) { annonce('caméra : ' + e.message); } }
+    dessineJeu();
+  } else if (VUE?.phase === 'fin') { ecran('ecrFin'); dessineFin(); }
+  else { ecran('ecrSalon'); dessineSalon(); }
 }
 
 function ecoute() {
@@ -359,7 +389,14 @@ $('#bEntrer').onclick = async () => {
     const d = await envoie('entre', { nom, equipe });
     MOI = d.id;
     localStorage.setItem('lw_moi', MOI);
+    localStorage.setItem('lw_nom', nom);
+    localStorage.setItem('lw_equipe', equipe);
     ecoute();
+    /* `pret` vient du salon : il ne vaut `true` que si CE joueur a deja pose sa tete
+       SOUS CE PRENOM — en changer en jette les prises, cote serveur. */
+    if (d.pret) { rejoinsLaPartie(d.vue); return; }
+    prises = [];
+    for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
     ecran('ecrVisage');
     camSelfie = await camera($('#vSelfie'), 'user');
     guideLaPrise();
@@ -407,8 +444,7 @@ $('#bPrise').onclick = async () => {
     if (prises.length >= 3) {
       await envoie('visage', { descripteurs: prises });
       coupe(camSelfie); camSelfie = null;
-      ecran('ecrSalon');
-      dessineSalon();
+      rejoinsLaPartie(VUE);
     }
   } catch (e) { $('#errVisage').textContent = e.message; }
   $('#bPrise').disabled = false;
@@ -431,6 +467,11 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preven
 
 /* ========================================================================= demarrage === */
 (async () => {
+  /* Safari recharge la page des qu'on verrouille le telephone : retaper son prenom au
+     milieu d'une partie, c'est du temps perdu a quatre pattes derriere un canape. */
+  const dernier = localStorage.getItem('lw_nom');
+  if (dernier) $('#iNom').value = dernier;
+  if (localStorage.getItem('lw_equipe') === 'bleu') $('#bB').click();
   try {
     human = new Human.Human(cfg);
     await human.load();

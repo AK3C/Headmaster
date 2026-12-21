@@ -264,12 +264,16 @@ async function api(req, res, route, u) {
       id, descripteurs: [], vies: VIES, vivant: true, touches: 0, recu: 0,
       munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
     };
+    /* UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE. Le telephone se passe de main en main
+     * dans une famille : garder les prises de visage du precedent reviendrait a tirer
+     * sur le nom d'avant. On les jette, et le telephone redemande le scan. */
+    if (avant && avant.nom !== nom) j.descripteurs = [];
     j.nom = nom;
     j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
     j.vu = maintenant();
     P.joueurs.set(id, j);
     pousse();
-    return json(res, 200, { id, vue: vue() });
+    return json(res, 200, { id, pret: j.descripteurs.length > 0, vue: vue() });
   }
 
   if (!joueur) return json(res, 403, { ko: 'entre d\'abord' });

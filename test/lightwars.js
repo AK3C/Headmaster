@@ -58,6 +58,12 @@ async function arbitrage() {
   ok('trois prises sont gardees',
     (await poste('visage', { id: a.id, descripteurs: [faux, faux, faux, faux, faux] })).prises, 4);
   ok('on ne tire pas avant le depart', (await poste('tir', { id: a.id, cible: b.id })).ko, 'la partie n\'a pas commence');
+  /* LE SCAN SE REDEMANDE DES QU'ON CHANGE DE PRENOM : le telephone se passe de main en
+     main, garder les prises du precedent reviendrait a tirer sur le nom d'avant. */
+  ok('un joueur neuf n\'est pas pret', a.pret, false);
+  ok('le meme prenom garde sa tete', (await poste('entre', { id: a.id, nom: 'BancA', equipe: 'rouge' })).pret, true);
+  ok('un autre prenom la perd', (await poste('entre', { id: a.id, nom: 'BancZ', equipe: 'rouge' })).pret, false);
+  await poste('visage', { id: a.id, descripteurs: [faux, faux, faux] });
   await poste('lance', { id: a.id });
   const t1 = await poste('tir', { id: a.id, cible: b.id });
   ok('une touche enleve une vie', t1.touche, true);
@@ -122,8 +128,21 @@ const VISEE = `(() => {
     rien: laVisee([loin], V, C) === null,
     teteMin: Math.round(640 * 0.07),
     ...hud(),
+    ...etapes(),
   });
 })()`;
+
+/* L'ECRAN DE SCAN NE SE FAIT PAS DOUBLER. Une partie lancee par quelqu'un d'autre
+ * pendant qu'on pose sa tete envoyait tout le monde en jeu — y compris ceux qui n'avaient
+ * pas fini, donc intirables et incapables de viser. L'etape locale commande. */
+const ETAPES_T = `function etapes() {
+  ecran('ecrVisage');
+  surEtat({ phase: 'partie', vies: 3, chargeur: 12, reste: 1000, score: { rouge: 0, bleu: 0 },
+            journal: [], joueurs: [] });
+  const reste = document.querySelector('#ecrVisage').classList.contains('on');
+  ecran('ecrSalon');
+  return { resteAuScan: reste, etapeApres: ETAPE };
+}`;
 
 /* LA BARRE DE VIE, mesuree a l'ecran. Elle existait deja quand Antoine a dit « elle doit
  * s'afficher » : elle faisait 26 x 7 px dans un coin, sous le bouton de tir. « Present
@@ -159,7 +178,7 @@ function dansLaPage(url, expr, attente) {
 setTimeout(async () => {
   await arbitrage();
 
-  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, `${HUD}; ${VISEE}`, 3000);
+  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, `${HUD}; ${ETAPES_T}; ${VISEE}`, 3000);
   if (!g) { salon.kill(); process.exit(1); }
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
   ok('une tete sous le reticule est visee', g.centree, true);
@@ -173,6 +192,8 @@ setTimeout(async () => {
   ok('et elle prend la largeur', g.segLarge, (v) => v > 120);
   ok('a trois vies, pas de cadre rouge', g.calme, false);
   ok('a la derniere vie, le cadre rouge', g.peril, true);
+  ok('une partie qui demarre ne sort pas de l\'ecran de scan', g.resteAuScan, true);
+  ok('et l\'etape suit l\'ecran', g.etapeApres, 'salon');
 
   const d = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();
