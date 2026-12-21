@@ -20,8 +20,16 @@
     background:
       radial-gradient(90% 60% at 50% -10%, #17283f 0%, #0a0e15 55%, #06080c 100%),
       repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 3px); }
+  /* TOUT CE QUI DEPASSE DOIT RESTER ATTEIGNABLE. `overflow:hidden` sur la page convient
+     a l'ecran de jeu (qui ne doit pas bouger d'un pixel), mais un menu plus haut que
+     l'ecran — clavier ouvert, petit telephone, liste de huit joueurs — rendait ses
+     boutons du bas intouchables. Les menus defilent donc, le jeu non. */
   .ecran { position:fixed; inset:0; display:none; flex-direction:column; z-index:1;
+           overflow-y:auto; -webkit-overflow-scrolling:touch;
            padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+  #ecrJeu { overflow:hidden; }
+  /* un ecran de menu n'est jamais plus court que la fenetre : les boutons restent en bas */
+  .ecran > .grandir { flex:1 0 auto; min-height:8px; }
   .ecran.on { display:flex; animation:venir .26s ease-out; }
   @keyframes venir { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:none } }
   #ecrJeu { z-index:2; }
@@ -47,9 +55,7 @@
   .mode u { display:block; font:600 11px/1.6 inherit; text-decoration:none; color:#5d6a7a; letter-spacing:.5px; }
   .mode:disabled { opacity:.4; }
   .mode.sel { border-color:#3c5a8f; background:#121c2b; }
-  /* le formulaire se deplie : il n'existe que si l'on a choisi « a plusieurs » */
-  .repli { max-height:0; opacity:0; overflow:hidden; transition:max-height .3s ease, opacity .25s ease; }
-  .repli.ouvert { max-height:260px; opacity:1; margin-top:14px; }
+  .mode:active { transform:scale(.985); }
 
   /* ---- le salon ---- */
   .camps { display:flex; gap:10px; }
@@ -220,20 +226,28 @@
     </button>
   </div>
 
-  <!-- Le formulaire ne s'ouvre qu'apres avoir choisi « a plusieurs » : demander un
-       prenom a quelqu'un qui veut jouer seul, c'est une porte fermee pour rien. -->
-  <div id="formDuo" class="repli">
-    <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
-    <div class="equipes">
-      <button id="bR" class="r sel">ROUGE</button>
-      <button id="bB" class="b">BLEU</button>
-    </div>
-    <button id="bEntrer" class="p" disabled>CONTINUER</button>
-  </div>
-
   <div class="grandir"></div>
   <div class="err" id="errEntree"></div>
   <div class="charge" id="chargeEntree">préparation…</div>
+</section>
+
+<!-- UN ECRAN, PAS UN DEPLIEMENT. Le formulaire s'ouvrait SOUS les cartes de mode : sur
+     un petit telephone, clavier ouvert, le bouton CONTINUER passait hors champ — et
+     comme rien ne defile dans un ecran de jeu, il devenait intouchable. Chaque etape a
+     donc son ecran, et tous les ecrans de menu defilent. -->
+<section id="ecrNom" class="ecran">
+  <h1>Ton prénom</h1>
+  <div class="sous">C'est lui que les autres verront quand tu les toucheras.</div>
+  <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
+  <div class="sous" style="margin:14px 0 8px">Ton camp</div>
+  <div class="equipes">
+    <button id="bR" class="r sel">ROUGE</button>
+    <button id="bB" class="b">BLEU</button>
+  </div>
+  <div class="grandir"></div>
+  <div class="err" id="errNom"></div>
+  <button id="bEntrer" class="p" disabled>CONTINUER</button>
+  <button id="bRetour" class="fin">retour</button>
 </section>
 
 <section id="ecrVisage" class="ecran">

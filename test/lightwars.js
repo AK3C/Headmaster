@@ -272,9 +272,18 @@ const ETIQ_T = `function essaiEtiquettes() {
  * avec qui sans qu'on ait a lire la couleur de chaque liseré. */
 const MENUS_T = `function essaiMenus() {
   ecran('ecrEntree');
-  const repliAvant = !document.querySelector('#formDuo').classList.contains('ouvert');
+  const repliAvant = !document.querySelector('#ecrNom').classList.contains('on');
   document.querySelector('#bDuo').click();
-  const ouvertApres = document.querySelector('#formDuo').classList.contains('ouvert');
+  const ouvertApres = document.querySelector('#ecrNom').classList.contains('on')
+    && !document.querySelector('#ecrEntree').classList.contains('on');
+  /* LE POINT QU'ANTOINE A VU : un bouton hors de la fenetre, dans un ecran qui ne
+     defile pas, est un bouton qui n'existe pas. On verifie donc que les menus defilent
+     et que l'ecran du jeu, lui, reste fige. */
+  const defile = getComputedStyle(document.querySelector('#ecrNom')).overflowY;
+  const jeuFige = getComputedStyle(document.querySelector('#ecrJeu')).overflowY;
+  const boutonChezLui = document.querySelector('#ecrNom').contains(document.querySelector('#bEntrer'));
+  document.querySelector('#bRetour').click();
+  const retour = document.querySelector('#ecrEntree').classList.contains('on');
   MOI = 'm';
   VUE = { phase: 'salon', vies: 3, chargeur: 12, score: { rouge: 0, bleu: 0 }, journal: [],
     joueurs: [{ id: 'm', nom: 'Antoine', equipe: 'rouge', pret: true },
@@ -284,6 +293,10 @@ const MENUS_T = `function essaiMenus() {
   return {
     meRepli: repliAvant,
     meOuvert: ouvertApres,
+    meDefile: defile,
+    meJeuFige: jeuFige,
+    meBoutonChezLui: boutonChezLui,
+    meRetour: retour,
     meSoloSansForm: repliAvant && !document.querySelector('#bSolo').disabled,
     meRouges: document.querySelectorAll('#listeR li').length,
     meBleus: document.querySelectorAll('#listeB li').length,
@@ -459,7 +472,11 @@ setTimeout(async () => {
   /* ---- les menus : le chemin, pas l'allure ---- */
   ok('l\'accueil n\'affiche pas de formulaire', g.meRepli, true);
   ok('on peut partir en solo sans rien remplir', g.meSoloSansForm, true);
-  ok('« a plusieurs » deplie le formulaire', g.meOuvert, true);
+  ok('« a plusieurs » ouvre son propre ecran', g.meOuvert, true);
+  ok('le bouton CONTINUER vit dans cet ecran', g.meBoutonChezLui, true);
+  ok('les menus defilent (sinon un bouton hors champ est perdu)', g.meDefile, 'auto');
+  ok('l\'ecran de jeu, lui, ne bouge pas', g.meJeuFige, 'hidden');
+  ok('et l\'on revient en arriere', g.meRetour, true);
   ok('le salon range les joueurs par camp', `${g.meRouges}/${g.meBleus}`, '1/2');
   ok('et compte les presents', g.meCompteur, '2');
   ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');

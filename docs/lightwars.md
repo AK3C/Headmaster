@@ -324,3 +324,21 @@ Ce qui a change n'est pas l'allure, c'est le **chemin**.
   telechargement de plus, et la camera prend tout l'ecran des qu'on joue. Les ecrans
   entrent en fondu (`venir`) — **sauf l'ecran de jeu**, ou un fondu sur l'image de la
   camera donnerait l'impression d'un ralenti.
+
+## Un bouton hors de la fenetre est un bouton qui n'existe pas (21 decembre 2026)
+
+Antoine : « cliquer sur les boutons doit ouvrir une nouvelle page sinon incliquable ».
+Le formulaire se **depliait sous** les cartes de mode (`.repli.ouvert`), dans une page ou
+rien ne defile (`overflow:hidden`, impose par l'ecran de jeu qui ne doit pas bouger d'un
+pixel). Sur un petit telephone — et sur n'importe lequel des que le **clavier monte** —
+le bouton CONTINUER passait sous le bord de l'ecran, sans aucun moyen d'aller le
+chercher. Deux corrections, et la seconde est la vraie :
+
+- **chaque etape a son ECRAN** (`#ecrNom`), avec son bouton de retour ;
+- **les menus defilent** (`overflow-y:auto` sur `.ecran`), **l'ecran de jeu non**
+  (`#ecrJeu { overflow:hidden }`). C'est ce qui protege de toutes les prochaines fois —
+  une liste de huit joueurs dans le salon aurait pose le meme probleme.
+
+A retenir pour toute page de ce genre : un `overflow:hidden` global pose pour un ecran
+qui ne doit pas bouger **vole le defilement a tous les autres**, et le symptome n'est pas
+« la page est coupee » mais « le bouton ne marche pas ».

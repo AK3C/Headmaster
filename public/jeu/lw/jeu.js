@@ -85,7 +85,7 @@ async function envoie(route, donnees) {
   return d;
 }
 
-const ETAPES = { ecrEntree: 'entree', ecrVisage: 'visage', ecrSalon: 'salon', ecrJeu: 'jeu', ecrFin: 'fin' };
+const ETAPES = { ecrEntree: 'entree', ecrNom: 'entree', ecrVisage: 'visage', ecrSalon: 'salon', ecrJeu: 'jeu', ecrFin: 'fin' };
 
 function ecran(nom) {
   ETAPE = ETAPES[nom] || ETAPE;
@@ -674,8 +674,6 @@ $('#bQuitter').onclick = async () => {
   if (fluxSSE) { fluxSSE.close(); fluxSSE = null; }
   MOI = null;
   localStorage.removeItem('lw_moi');
-  $('#formDuo').classList.remove('ouvert');
-  $('#bDuo').classList.remove('sel');
   ecran('ecrEntree');
 };
 
@@ -743,21 +741,20 @@ function ecoute() {
 }
 
 /* ====================================================================== les ecrans === */
-/* « A plusieurs » DEPLIE le formulaire au lieu de l'avoir toujours sous les yeux :
-   demander un prenom a quelqu'un qui veut jouer seul, c'est une porte fermee pour rien. */
+/* « A plusieurs » OUVRE SON ECRAN. Deplie sous les cartes, le formulaire poussait son
+   bouton hors de la fenetre des que le clavier montait. */
 $('#bDuo').onclick = () => {
-  $('#formDuo').classList.add('ouvert');
-  $('#bDuo').classList.add('sel');
-  $('#bSolo').classList.remove('sel');
-  setTimeout(() => $('#iNom').focus(), 180);
+  ecran('ecrNom');
+  setTimeout(() => $('#iNom').focus(), 150);
 };
+$('#bRetour').onclick = () => { $('#iNom').blur(); ecran('ecrEntree'); };
 
 $('#bR').onclick = () => { equipe = 'rouge'; $('#bR').classList.add('sel'); $('#bB').classList.remove('sel'); };
 $('#bB').onclick = () => { equipe = 'bleu'; $('#bB').classList.add('sel'); $('#bR').classList.remove('sel'); };
 
 $('#bEntrer').onclick = async () => {
   const nom = $('#iNom').value.trim();
-  if (!nom) { $('#errEntree').textContent = 'ton prénom d\'abord'; return; }
+  if (!nom) { $('#errNom').textContent = 'ton prénom d\'abord'; return; }
   bip(660, 0.05);   /* debloque le son : iOS ne le permet que sur un geste */
   try {
     const d = await envoie('entre', { nom, equipe });
@@ -778,7 +775,7 @@ $('#bEntrer').onclick = async () => {
     ecran('ecrVisage');
     camSelfie = await camera($('#vSelfie'), 'user');
     guideLaPrise();
-  } catch (e) { $('#errEntree').textContent = e.message; }
+  } catch (e) { $('#errNom').textContent = e.message; }
 };
 
 /* Pendant la prise, on cherche une tete en continu pour dire « c'est bon, appuie » —
@@ -859,12 +856,7 @@ $('#bLancer').onclick = async () => {
 };
 $('#bRejouer').onclick = async () => {
   if (typeof ROBO !== 'undefined') ROBO.on = false;
-  if (!MOI || MOI === 'solo') {
-    $('#formDuo').classList.remove('ouvert');
-    $('#bDuo').classList.remove('sel');
-    ecran('ecrEntree');
-    return;                                     /* on n'etait pas dans un salon */
-  }
+  if (!MOI || MOI === 'solo') { ecran('ecrEntree'); return; }   /* on n'etait pas dans un salon */
   try { await envoie('salon'); ecran('ecrSalon'); } catch { /* rien */ }
 };
 
