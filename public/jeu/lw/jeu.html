@@ -71,6 +71,39 @@
   #perdu { color:var(--rouge); font:700 13px/1 inherit; opacity:0; transition:opacity .2s; }
   #perdu.on { opacity:1; }
   #feu { height:88px; border-radius:44px; background:var(--rouge); font:800 20px/1 inherit; letter-spacing:1px; margin:0; }
+  /* l'arme : posee en bas a droite, elle recule a chaque coup */
+  /* L'arme tient dans le coin bas droit sans mordre sur le bouton de tir : elle est
+     posee AU-DESSUS de la barre du bas, legerement penchee vers le centre. */
+  #arme { position:absolute; right:7%; bottom:calc(env(safe-area-inset-bottom) + 178px);
+          width:min(32vw,142px); height:auto;
+          pointer-events:none; transform:rotate(6deg); transform-origin:50% 100%;
+          filter:drop-shadow(0 10px 16px #000b); transition:opacity .2s; }
+  #arme #armeCorps, #arme #armeFeu { transform-origin:50% 100%; }
+  #arme.tire #armeCorps { animation:recul .17s ease-out; }
+  #arme.tire #armeFeu { animation:gueule .14s ease-out; }
+  @keyframes recul { 0% { transform:translateY(0) rotate(0) } 32% { transform:translateY(22px) rotate(-5deg) } 100% { transform:translateY(0) rotate(0) } }
+  @keyframes gueule { 0% { opacity:0; transform:scale(.4) } 25% { opacity:1; transform:scale(1.1) } 100% { opacity:0; transform:scale(.7) } }
+  #arme.vide { opacity:.6; }
+  #arme.vide #armeCorps { animation:bascule 1.6s ease-in-out infinite; }
+  @keyframes bascule { 0%,100% { transform:rotate(0) } 50% { transform:rotate(16deg) translateY(10px) } }
+  /* la recharge : une jauge qui se remplit, pas un simple mot */
+  #chargeur { position:relative; height:0; overflow:hidden; border-radius:7px; background:#ffffff1c;
+              transition:height .18s; margin-bottom:0; }
+  #chargeur.on { height:22px; margin-bottom:9px; }
+  #chargeurJauge { position:absolute; left:0; top:0; bottom:0; width:0%; background:#e0a33a;
+                   border-radius:7px; }
+  #chargeurMot { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                 font:700 12px/1 inherit; letter-spacing:2px; color:var(--ink);
+                 text-shadow:0 1px 4px #000, 0 0 2px #000; }
+  /* la vie des autres, posee au-dessus de leur corps */
+  #etiquettes { position:absolute; inset:0; pointer-events:none; }
+  .eti { position:absolute; transform:translate(-50%,-100%); text-align:center; white-space:nowrap; }
+  .eti b { display:block; font:700 13px/1.3 inherit; text-shadow:0 1px 6px #000, 0 0 3px #000; }
+  .eti span { display:inline-flex; gap:3px; }
+  .eti i { width:16px; height:5px; border-radius:3px; background:#ffffff33; box-shadow:0 1px 4px #000a; }
+  .eti.r b { color:#ff7a70 } .eti.b b { color:#7fa9ff }
+  .eti.r i.plein { background:var(--rouge) } .eti.b i.plein { background:var(--bleu) }
+  .eti.mort { opacity:.45; }
   #feu:disabled { background:#2a323c; }
   #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font:800 30px/1.2 inherit;
          text-shadow:0 2px 12px #000; pointer-events:none; opacity:0; }
@@ -149,13 +182,43 @@
       <div><span class="sc r" id="scR">0</span> <span style="color:#55606e">—</span> <span class="sc b" id="scB">0</span></div>
       <div id="chrono">6:00</div>
     </div>
+    <div id="etiquettes"></div>
     <div id="journal"></div>
     <div id="mort" class="">
       <div>TOUCHÉ</div><div style="font-size:18px;font-weight:600;margin-top:8px" id="renait">retour dans 7 s</div>
     </div>
+    <!-- L'ARME EST A L'ECRAN, CANON VERS LE HAUT — c'est la seule orientation qui se
+         lit comme une arme qu'on TIENT : posee de profil elle ressemble a un objet
+         pose sur une etagere. Dessinee en SVG : une image serait a telecharger et ne
+         suivrait ni le recul ni le temoin de chargeur. -->
+    <svg id="arme" viewBox="0 0 200 300" aria-hidden="true">
+      <defs>
+        <linearGradient id="acier" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#101620"/><stop offset=".42" stop-color="#48525f"/>
+          <stop offset=".62" stop-color="#2b323c"/><stop offset="1" stop-color="#11161d"/>
+        </linearGradient>
+        <linearGradient id="chaud" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ffe6a8"/>
+        </linearGradient>
+      </defs>
+      <g id="armeCorps">
+        <rect x="74" y="16" width="40" height="152" rx="9" fill="url(#acier)"/>
+        <rect x="68" y="6" width="52" height="22" rx="8" fill="#0d1218"/>
+        <rect x="118" y="60" width="13" height="84" rx="5" fill="#39434f"/>
+        <rect x="56" y="162" width="84" height="74" rx="14" fill="url(#acier)"/>
+        <path d="M78 232 L132 232 L150 300 L96 300 Z" fill="url(#acier)"/>
+        <rect x="60" y="246" width="26" height="40" rx="9" fill="#232a34"/>
+        <circle id="armeTemoin" cx="98" cy="196" r="9" fill="#36c08a"/>
+      </g>
+      <g id="armeFeu" opacity="0">
+        <circle cx="94" cy="10" r="30" fill="url(#chaud)" opacity=".9"/>
+        <path d="M94 10 L120 -46 L94 -30 L68 -46 Z" fill="url(#chaud)"/>
+      </g>
+    </svg>
     <div id="basJeu">
       <div id="vies"></div>
       <div id="ligneVie"><span id="balles">12 / 12</span><span id="perdu">DERNIÈRE VIE</span></div>
+      <div id="chargeur"><i id="chargeurJauge"></i><span id="chargeurMot">RECHARGE</span></div>
       <button id="feu">FEU</button>
     </div>
   </div>

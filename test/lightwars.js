@@ -130,6 +130,7 @@ const VISEE = `(() => {
     ...hud(),
     ...etapes(),
     ...essaiCouleurs(),
+    ...essaiEtiquettes(),
   });
 })()`;
 
@@ -148,6 +149,32 @@ const ETAPES_T = `function etapes() {
 /* LA COULEUR DU VETEMENT — ce qui nomme un joueur vu de DOS. Deux aplats peints a la
  * main suffisent a verifier la mecanique : meme couleur = 1, couleurs opposees = 0. La
  * mesure sur de vraies personnes est plus bas (`CORPS`). */
+/* L'APP S'INSTALLE, OU ELLE NE S'INSTALLE PAS. Trois choses s'y verifient en HTTP, et la
+ * premiere est celle qui s'est deja trompee : `start_url` doit mener a la PARTIE, pas a
+ * `/lw/` qui sert le banc d'essai. */
+async function installable() {
+  const lis = (chemin) => new Promise((ok) => {
+    require('http').get({ host: '127.0.0.1', port: PORT, path: chemin }, (r) => {
+      let t = ''; r.on('data', (b) => (t += b));
+      r.on('end', () => ok({ code: r.statusCode, type: r.headers['content-type'] || '', corps: t }));
+    }).on('error', () => ok({ code: 0, type: '', corps: '' }));
+  });
+  const sw = await lis('/lw/sw.js');
+  ok('le service worker est servi', sw.code, 200);
+  ok('et il repond aux requetes (sinon : pas d\'installation)', /addEventListener\('fetch'/.test(sw.corps), true);
+  const nu = await lis('/lw/app.webmanifest');
+  const avec = await lis(`/lw/app.webmanifest?s=${encodeURIComponent(SECRET)}`);
+  ok('le manifeste a le bon type', /application\/manifest\+json/.test(nu.type), true);
+  ok('sans le lien, il ne mene pas a la partie', JSON.parse(nu.corps).start_url, '/lw/');
+  ok('avec le lien, il ouvre la partie', JSON.parse(avec.corps).start_url, `/lw/${SECRET}`);
+  const ic = JSON.parse(nu.corps).icons;
+  /* Piege iOS deja paye ailleurs : une taille annoncee qui ne correspond pas au fichier
+     fait ecarter l'icone, et le telephone dessine une lettre sur fond noir a la place. */
+  ok('une entree d\'icone par taille, et pas de maskable',
+    ic.map((i) => i.sizes).join(',') + '|' + ic.some((i) => i.purpose === 'maskable'), '180x180,512x512|false');
+  for (const i of ic) ok(`l'icone ${i.sizes} existe`, (await lis('/lw/' + i.src)).code, 200);
+}
+
 const COULEUR_T = `function essaiCouleurs() {
   const c = document.createElement('canvas'); c.width = 200; c.height = 200;
   const x = c.getContext('2d', { willReadFrequently: true });
@@ -193,6 +220,29 @@ const CORPS = `(async () => {
   });
 })()`;
 
+/* LES ETIQUETTES DES ADVERSAIRES : nom et vies poses au-dessus de chaque corps reconnu.
+ * Elles existent parce que nommer par la COULEUR est bon marche — un descripteur de
+ * visage a chaque image serait hors de prix. */
+const ETIQ_T = `function essaiEtiquettes() {
+  MOI = 'moi';
+  VUE = { phase: 'partie', vies: 3, chargeur: 12, reste: 1000, score: { rouge: 0, bleu: 0 }, journal: [],
+    joueurs: [{ id: 'moi', nom: 'Moi', equipe: 'rouge', vies: 3, vivant: true, munitions: 5, renaitA: 0 },
+              { id: 'lea', nom: 'Lea', equipe: 'bleu', vies: 2, vivant: true, munitions: 5, renaitA: 0 }] };
+  const V = { clientWidth: 390, clientHeight: 844 }, C = { width: 640, height: 480 };
+  etiquettes([{ box: [100, 100, 80, 300], qui: { id: 'lea', sur: true } },
+              { box: [300, 100, 80, 300], qui: { id: 'moi', sur: true } },
+              { box: [500, 100, 80, 300], qui: null }], V, C);
+  const e = document.querySelectorAll('#etiquettes .eti');
+  const un = e[0];
+  return {
+    etiN: e.length,
+    etiNom: un ? un.querySelector('b').textContent : '',
+    etiPleins: un ? un.querySelectorAll('i.plein').length : -1,
+    etiEquipe: un ? un.className.trim() : '',
+    etiPosee: un ? (parseFloat(un.style.left) > 0 && parseFloat(un.style.top) > 0) : false,
+  };
+}`;
+
 /* LA BARRE DE VIE, mesuree a l'ecran. Elle existait deja quand Antoine a dit « elle doit
  * s'afficher » : elle faisait 26 x 7 px dans un coin, sous le bouton de tir. « Present
  * dans le DOM » et « visible en courant » sont deux choses differentes, et seule la
@@ -227,9 +277,10 @@ function dansLaPage(url, exprs, attente) {
 
 setTimeout(async () => {
   await arbitrage();
+  await installable();
 
   const pages = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`,
-    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${VISEE}`, CORPS], 3000);
+    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${ETIQ_T}; ${VISEE}`, CORPS], 3000);
   if (!pages) { salon.kill(); process.exit(1); }
   const [g, cps] = pages;
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
@@ -261,6 +312,13 @@ setTimeout(async () => {
      pareil, ce que le salon signale a l'enregistrement. */
   ok('le meme torse se reconnait d\'une taille a l\'autre', cps.memeTorse, (v) => v > 0.8);
   ok('celui du voisin, non', cps.autreTorse, (v) => v >= 0 && v < 0.5);
+
+  /* ---- ce qu'on voit a l'ecran pendant la partie ---- */
+  ok('une etiquette par adversaire reconnu, et une seule', g.etiN, 1);
+  ok('elle porte son prenom', g.etiNom, 'Lea');
+  ok('et ses vies restantes', g.etiPleins, 2);
+  ok('aux couleurs de son equipe', g.etiEquipe, 'eti b');
+  ok('posee au-dessus de lui', g.etiPosee, true);
 
   const vision = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();

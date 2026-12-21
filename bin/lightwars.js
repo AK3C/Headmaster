@@ -99,14 +99,14 @@ function vue() {
   const joueurs = [...P.joueurs.values()].map((j) => ({
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
     touches: j.touches, recu: j.recu, pret: !!j.descripteurs.length,
-    munitions: j.munitions, renaitA: j.renaitA || 0, vu: j.vu,
+    munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
   }));
   const score = { rouge: 0, bleu: 0 };
   for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
   return {
     phase: P.phase, joueurs, score, journal: P.journal.slice(-6),
     reste: P.phase === 'partie' ? Math.max(0, P.fin - maintenant()) : 0,
-    vies: VIES, chargeur: CHARGEUR,
+    vies: VIES, chargeur: CHARGEUR, recharge: RECHARGE, maintenant: maintenant(),
   };
 }
 
@@ -341,6 +341,26 @@ function demande(req, res) {
    * fichier — on le compare AVANT de chercher sur le disque, sinon il faudrait un
    * dossier par partie. */
   if (rel.replace(/\/$/, '') === SECRET) rel = 'jeu.html';
+
+  /* LE MANIFESTE EST FABRIQUE, PAS SERVI. Son `start_url` doit mener a la PARTIE
+   * (`/lw/<secret>`) et non a `/lw/`, qui sert le banc d'essai : une app installee sur
+   * un `start_url` fixe aurait ouvert le mauvais ecran a chaque fois. Le secret ne peut
+   * donc pas etre ecrit dans un fichier statique — il est pose ici, et seulement si le
+   * visiteur l'a deja (`?s=`). Sinon le manifeste existe mais ne mene nulle part. */
+  if (rel.split('?')[0] === 'app.webmanifest') {
+    const su = u.searchParams.get('s') === SECRET ? `${BASE}/${encodeURIComponent(SECRET)}` : `${BASE}/`;
+    res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({
+      name: 'Light Wars', short_name: 'Light Wars',
+      start_url: su, scope: `${BASE}/`,
+      display: 'standalone', display_override: ['fullscreen', 'standalone'],
+      orientation: 'portrait', background_color: '#06080c', theme_color: '#06080c',
+      icons: [
+        { src: 'icone-180.png', sizes: '180x180', type: 'image/png' },
+        { src: 'icone-512.png', sizes: '512x512', type: 'image/png' },
+      ],
+    }, null, 2));
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return refus(res, 405, 'methode');
   const abs = fichierDe(rel.replace(/^v\//, 'vendor/'));
   if (!abs) return refus(res, 400, 'chemin');

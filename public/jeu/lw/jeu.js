@@ -90,21 +90,73 @@ function ecran(nom) {
 /* Tant qu'on n'a pas pose sa tete, rien ne nous deplace. */
 const occupeAScanner = () => ETAPE === 'entree' || ETAPE === 'visage';
 
-/* --------------------------------------------------------------------------- le son */
-function bip(freq, duree, type) {
+/* ============================================================== LES BRUITS ===
+ * Tout est fabrique a la volee : un fichier serait un telechargement de plus, et un
+ * telephone en mode silencieux les coupe de toute facon. Un tir, c'est une hauteur qui
+ * S'EFFONDRE plus un souffle — un bip de hauteur fixe sonne comme une alarme de micro-
+ * ondes, c'est ce qu'il y avait avant.
+ */
+function sonOn() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+
+function bip(freq, duree, type, vol) {
   try {
-    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-    const o = audio.createOscillator(), g = audio.createGain();
+    const a = sonOn();
+    const o = a.createOscillator(), g = a.createGain();
     o.type = type || 'square'; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.14, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + duree);
-    o.connect(g); g.connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + duree);
+    g.gain.setValueAtTime(vol || 0.14, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + duree);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + duree);
   } catch { /* le son n'est pas une raison de ne pas jouer */ }
 }
-const sonTir = () => bip(240, 0.09, 'square');
-const sonTouche = () => { bip(880, 0.07); setTimeout(() => bip(1320, 0.1), 70); };
-const sonRecu = () => bip(120, 0.3, 'sawtooth');
+
+/* un souffle : du bruit blanc passe dans un filtre qui se referme */
+function souffle(duree, coupe, vol) {
+  try {
+    const a = sonOn();
+    const n = Math.floor(a.sampleRate * duree);
+    const tampon = a.createBuffer(1, n, a.sampleRate);
+    const d = tampon.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = a.createBufferSource(); src.buffer = tampon;
+    const f = a.createBiquadFilter(); f.type = 'bandpass';
+    f.frequency.setValueAtTime(coupe, a.currentTime);
+    f.frequency.exponentialRampToValueAtTime(Math.max(120, coupe / 6), a.currentTime + duree);
+    const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + duree);
+    src.connect(f); f.connect(g); g.connect(a.destination);
+    src.start();
+  } catch { /* idem */ }
+}
+
+/* une hauteur qui glisse : c'est ce qui fait « pyew » plutot que « bip » */
+function glisse(de, vers, duree, type, vol) {
+  try {
+    const a = sonOn();
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'sawtooth';
+    o.frequency.setValueAtTime(de, a.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, vers), a.currentTime + duree);
+    g.gain.setValueAtTime(vol || 0.16, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + duree);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + duree);
+  } catch { /* idem */ }
+}
+
+const sonTir = () => { glisse(1150, 170, 0.16, 'sawtooth', 0.17); souffle(0.09, 2600, 0.1); };
+const sonTouche = () => { bip(880, 0.06); setTimeout(() => bip(1480, 0.12, 'square', 0.12), 60); };
+const sonRecu = () => { glisse(300, 70, 0.32, 'sawtooth', 0.2); souffle(0.22, 700, 0.12); };
+const sonVide = () => { souffle(0.05, 3800, 0.09); setTimeout(() => souffle(0.04, 2600, 0.07), 70); };
+const sonCharge = () => {
+  souffle(0.05, 1500, 0.1);
+  setTimeout(() => souffle(0.05, 900, 0.09), 180);
+  setTimeout(() => bip(620, 0.07, 'square', 0.1), RECHARGE_VUE - 120);
+};
 
 /* ------------------------------------------------------------------------ la camera */
 async function camera(video, cote) {
@@ -233,6 +285,7 @@ function nomme(embedding) {
 }
 
 let DERNIER_PAR = '';   /* « visage » ou « couleur » : ce qui a permis de nommer */
+let RECHARGE_VUE = 2200;  /* le salon dit la vraie duree ; valeur d'attente en attendant */
 
 /* ================================================== CE QUE LE RETICULE DESIGNE ===
  * Le cercle de visee est au CENTRE DE L'ECRAN, les boites sont en pixels video, et
@@ -316,14 +369,71 @@ async function boucle() {
   const corps = r?.body || [];
   const vise = laVisee(corps, V, C);
   viseur = vise;
+  /* LA VIE DES AUTRES SE LIT EN CONTINU, et c'est la couleur qui le permet : nommer par
+     le vetement, c'est lire quelques milliers de pixels — une fraction de milliseconde,
+     la ou un descripteur de visage couterait 1,8 s par image. Le visage reste pour le
+     TIR, ou il faut etre sur ; ici il ne s'agit que d'ecrire un nom au-dessus d'un dos. */
+  const px = pixelsDe(V);
   for (const b of corps) {
     const dedans = b === vise;
     X.lineWidth = dedans ? 4 : 2;
     X.strokeStyle = dedans ? '#36c08a' : '#ffffff33';
     X.strokeRect(b.box[0], b.box[1], b.box[2], b.box[3]);
+    b.qui = px ? nommeParCouleur(signatureCouleur(px, torseDuCorps(b))) : null;
   }
+  etiquettes(corps, V, C);
   $('#croix').classList.toggle('vise', !!viseur);
   requestAnimationFrame(boucle);
+}
+
+/* Un canvas de travail, garde d'une image a l'autre : en creer un par tour de boucle
+   ferait travailler le ramasse-miettes soixante fois par seconde. */
+let PIX = null;
+function pixelsDe(video) {
+  if (!video.videoWidth) return null;
+  if (!PIX) PIX = document.createElement('canvas');
+  if (PIX.width !== video.videoWidth) { PIX.width = video.videoWidth; PIX.height = video.videoHeight; }
+  const x = PIX.getContext('2d', { willReadFrequently: true });
+  x.drawImage(video, 0, 0);
+  return x;
+}
+
+/* Les boites sont en pixels video, les etiquettes en pixels d'ecran : `cover` agrandit
+   par le plus grand des deux rapports et CENTRE le reste. */
+function versEcran(x, y, video, canvas) {
+  const l = video.clientWidth || canvas.width, h = video.clientHeight || canvas.height;
+  const e = Math.max(l / canvas.width, h / canvas.height) || 1;
+  return [x * e + (l - canvas.width * e) / 2, y * e + (h - canvas.height * e) / 2];
+}
+
+function etiquettes(corps, video, canvas) {
+  const hote = $('#etiquettes');
+  const vivants = [];
+  for (const b of corps) {
+    if (!b.qui || !b.qui.sur) continue;
+    const j = VUE?.joueurs.find((p) => p.id === b.qui.id);
+    if (!j || j.id === MOI) continue;
+    const [ex, ey] = versEcran(b.box[0] + b.box[2] / 2, b.box[1], video, canvas);
+    vivants.push({ j, ex, ey });
+  }
+  /* on reconstruit, mais seulement quand la liste CHANGE : reecrire le HTML a chaque
+     image ferait clignoter le texte. */
+  const cle = vivants.map((v) => v.j.id + v.j.vies + (v.j.vivant ? 1 : 0)).join('|');
+  if (cle !== hote.dataset.cle) {
+    hote.dataset.cle = cle;
+    hote.innerHTML = vivants.map((v) => `<div class="eti ${v.j.equipe === 'bleu' ? 'b' : 'r'}${v.j.vivant ? '' : ' mort'}" data-id="${v.j.id}">
+      <b>${v.j.nom}</b><span>${Array.from({ length: VUE.vies }, (_, i) => `<i class="${i < v.j.vies ? 'plein' : ''}"></i>`).join('')}</span></div>`).join('');
+  }
+  /* `cover` ROGNE les cotes : un corps vu au bord de l'image video tombe hors de l'ecran,
+     et son etiquette avec lui. On la retient au bord plutot que de la laisser partir —
+     une vie a moitie lisible vaut mieux qu'une vie invisible. */
+  const large = video.clientWidth || canvas.width, haut = video.clientHeight || canvas.height;
+  for (const v of vivants) {
+    const e = hote.querySelector(`[data-id="${v.j.id}"]`);
+    if (!e) continue;
+    e.style.left = Math.round(Math.min(Math.max(v.ex, 44), large - 44)) + 'px';
+    e.style.top = Math.round(Math.min(Math.max(v.ey - 6, 30), haut - 40)) + 'px';
+  }
 }
 
 /* ------------------------------------------------------------------------- le tir */
@@ -340,6 +450,8 @@ async function tire() {
   if (!moi || !moi.vivant) return;
   enTir = true;
   $('#croix').classList.add('feu');
+  const arme = $('#arme');
+  arme.classList.remove('tire'); void arme.offsetWidth; arme.classList.add('tire');
   $('#flash').classList.remove('on'); void $('#flash').offsetWidth; $('#flash').classList.add('on');
   sonTir();
   if (navigator.vibrate) navigator.vibrate(18);
@@ -393,7 +505,7 @@ async function tire() {
     else if (d.ami) annonce('un ami !', '#e0a33a');
     else if (!cible) annonce('raté', '#8b97a8');
   } catch (e) {
-    if (e.message === 'chargeur vide') annonce('RECHARGE', '#e0a33a');
+    if (e.message === 'chargeur vide' || e.message === 'tu recharges') sonVide();
     else if (e.message !== 'cadence') annonce(e.message, '#8b97a8');
   }
   $('#croix').classList.remove('feu');
@@ -402,6 +514,31 @@ async function tire() {
 
 /* --------------------------------------------------------------- l'ecran de la partie */
 let viesVues = null;
+let rechargeVue = 0;
+
+/* L'ANIMATION DE RECHARGE EST LOCALE. Le salon n'envoie un etat qu'au changement et une
+ * fois par seconde : une jauge pilotee par ces messages avancerait par a-coups. On lui
+ * donne donc la DUREE QUI RESTE (`rechargeA` moins l'heure du salon, qui voyage avec le
+ * message) et une transition CSS s'occupe du reste, image par image. */
+function rechargeEnCours(moi) {
+  const boite = $('#chargeur'), jauge = $('#chargeurJauge'), arme = $('#arme');
+  if (moi.rechargeA && moi.rechargeA !== rechargeVue) {
+    rechargeVue = moi.rechargeA;
+    RECHARGE_VUE = Math.max(250, moi.rechargeA - (VUE.maintenant || Date.now()));
+    boite.classList.add('on');
+    if (arme) arme.classList.add('vide');
+    jauge.style.transition = 'none';
+    jauge.style.width = '0%';
+    void jauge.offsetWidth;                       /* sans ca, les deux largeurs sont posees au meme instant */
+    jauge.style.transition = `width ${RECHARGE_VUE}ms linear`;
+    jauge.style.width = '100%';
+    sonCharge();
+  } else if (!moi.rechargeA && rechargeVue) {
+    rechargeVue = 0;
+    boite.classList.remove('on');
+    if (arme) arme.classList.remove('vide');
+  }
+}
 
 function dessineJeu() {
   const moi = VUE.joueurs.find((j) => j.id === MOI);
@@ -433,7 +570,12 @@ function dessineJeu() {
 
   $('#balles').textContent = moi.renaitA ? '—' : `${moi.munitions} / ${VUE.chargeur}`;
   $('#feu').disabled = !moi.vivant || moi.munitions <= 0;
+  rechargeEnCours(moi);
+  const temoin = $('#armeTemoin');
+  if (temoin) temoin.setAttribute('fill', !moi.vivant ? '#6b7682' : moi.rechargeA ? '#e0a33a' : '#36c08a');
   $('#mort').classList.toggle('on', !moi.vivant);
+  const arme2 = $('#arme');
+  if (arme2) arme2.style.opacity = moi.vivant ? '' : '.25';
   if (!moi.vivant && moi.renaitA) {
     $('#renait').textContent = 'retour dans ' + Math.max(0, Math.ceil((moi.renaitA - Date.now()) / 1000)) + ' s';
   }
@@ -610,6 +752,20 @@ $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); }
 document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); tire(); } });
 
 /* ========================================================================= demarrage === */
+/* L'INSTALLATION SUR L'ECRAN D'ACCUEIL demande deux choses : un manifeste (il est dans
+   la page) et un service worker qui repond. Il garde aussi les 18 Mo de modeles d'une
+   partie a l'autre — sans quoi le Wi-Fi du salon les retelecharge a chaque Noel. */
+/* Le manifeste porte le lien de la partie, et le serveur ne l'y met que si on le lui
+   montre : c'est pour ca qu'on recolle le secret ici, avant toute installation. */
+{
+  const lien = document.querySelector('link[rel="manifest"]');
+  if (lien && SECRET) lien.href = 'app.webmanifest?s=' + encodeURIComponent(SECRET);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* http, ou refus : on joue quand meme */ });
+}
+
 (async () => {
   /* Safari recharge la page des qu'on verrouille le telephone : retaper son prenom au
      milieu d'une partie, c'est du temps perdu a quatre pattes derriere un canape. */

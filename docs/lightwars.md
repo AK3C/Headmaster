@@ -185,3 +185,37 @@ pieces a ajouter, et aucune des deux n'est evidente.
   telecharge que ce que la config ALLUME au moment du `load()`. Laisser `description`
   eteinte reportait les 7 Mo de `faceres` sur le premier coup de feu. On allume tout pour
   charger, on eteint ensuite.
+
+## L'arme, la vie des autres, la recharge, les bruits, l'installation (21 decembre 2026)
+
+- **LE MANIFESTE EST FABRIQUE PAR LE SERVEUR, PAS SERVI DU DISQUE** — et c'est le piege
+  de l'installation. Un `start_url` ecrit en dur valait `/lw/`, qui sert le **banc
+  d'essai** : l'app posee sur l'ecran d'accueil aurait ouvert le mauvais ecran a chaque
+  fois. Le secret ne peut pas vivre dans un fichier statique public, il est donc pose par
+  la route (`?s=<secret>`), et la page recolle ce parametre sur son `<link rel=manifest>`
+  avant toute installation. Sans le lien, le manifeste existe mais ne mene nulle part.
+- **UN SERVICE WORKER EST OBLIGATOIRE POUR ANDROID** (le manifeste seul ne suffit pas :
+  il faut un worker qui REPONDE aux requetes), et il sert a autre chose ici — les modeles
+  pesent **18 Mo**. Laisses au cache du navigateur, ils disparaissent au premier menage,
+  et une partie qui commence par 18 Mo sur le Wi-Fi d'un salon est une partie qu'on ne
+  joue pas. `sw.js` ne garde QUE `v/` et les icones ; la page, le script et surtout les
+  routes `api/` passent toujours par le reseau — un salon servi depuis un cache
+  afficherait une partie finie hier.
+- **LA VIE DES ADVERSAIRES S'AFFICHE EN CONTINU, ET C'EST LA COULEUR QUI LE PERMET.**
+  Nommer par le vetement coute une fraction de milliseconde (quelques milliers de pixels
+  lus) ; un descripteur de visage a chaque image couterait 1,8 s. Le visage reste pour le
+  TIR, ou il faut etre sur ; l'etiquette, elle, n'a qu'a ecrire un prenom au-dessus d'un
+  dos. Les etiquettes sont **retenues au bord de l'ecran** : `object-fit: cover` rogne les
+  cotes, et une etiquette suivant betement sa boite partait hors champ.
+- **L'ARME A LE CANON VERS LE HAUT**, posee en bas a droite. Premiere version de profil,
+  canon vers la droite : elle sortait de l'ecran et ressemblait a un objet pose sur une
+  etagere. Son temoin dit l'etat (vert, ambre pendant la recharge, gris mort), elle
+  **recule** a chaque coup et bascule quand le chargeur est vide.
+- **L'ANIMATION DE RECHARGE EST LOCALE.** Le salon n'envoie un etat qu'au changement et
+  une fois par seconde : une jauge pilotee par ces messages avancerait par a-coups. Il
+  envoie donc `rechargeA` **et son heure a lui** (`maintenant`), le telephone en deduit la
+  duree qui reste et laisse une transition CSS la parcourir.
+- **LES BRUITS SONT FABRIQUES A LA VOLEE** (WebAudio, aucun fichier). Un tir, c'est une
+  hauteur qui **s'effondre** (1150 → 170 Hz) plus un souffle filtre : un bip de hauteur
+  fixe sonnait comme un micro-ondes. Le son ne demarre qu'apres un geste — `sonOn()`
+  reveille le contexte, iOS le suspend sinon.
