@@ -148,6 +148,9 @@
   <div class="err" id="errEntree"></div>
   <div class="charge" id="chargeEntree">préparation…</div>
   <button id="bEntrer" class="p" disabled>CONTINUER</button>
+  <!-- Le solo ne demande NI prenom NI scan : on appuie, on joue. C'est tout l'interet
+       d'un mode sans personne a reconnaitre. -->
+  <button id="bSolo" disabled>SEUL CONTRE LES ROBOTS</button>
 </section>
 
 <section id="ecrVisage" class="ecran">
@@ -230,9 +233,11 @@
   <ul class="gens" id="listeFin"></ul>
   <div class="grandir"></div>
   <button id="bRejouer" class="p">RETOUR AU SALON</button>
+  <button id="bEncore">RECOMMENCER CONTRE LES ROBOTS</button>
 </section>
 
 <script src="v/human.js"></script>
 <script src="jeu.js"></script>
+<script src="robots.js"></script>
 </body>
 </html>

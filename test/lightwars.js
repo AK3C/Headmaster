@@ -131,6 +131,7 @@ const VISEE = `(() => {
     ...etapes(),
     ...essaiCouleurs(),
     ...essaiEtiquettes(),
+    ...essaiRobots(),
   });
 })()`;
 
@@ -243,6 +244,55 @@ const ETIQ_T = `function essaiEtiquettes() {
   };
 }`;
 
+/* LE MODE SOLO. Tout s'y verifie sans camera ni capteurs : les robots sont de la
+ * geometrie, pas de la reconnaissance — c'est precisement ce qui le rend fluide. */
+const ROBO_T = `function essaiRobots() {
+  const L = 390, H = 844;
+  const neuf = (az, el, dist, vie) => ({ az, el, dist, vie, vieMax: vie, prochainTir: 0,
+    touche: 0, mort: 0, vitesse: 0.06, balance: 0 });
+  ROBO.on = true; ROBO.yaw = 0; ROBO.pitch = 0; ROBO.score = 0; ROBO.vies = 3;
+  ROBO.munitions = 12; ROBO.rechargeA = 0; ROBO.mortA = 0; ROBO.finie = false; ROBO.vague = 1;
+  ROBO.robots = [neuf(0, 0, 1, 1), neuf(90, 0, 0.8, 2)];
+  const centre = roboProjette(ROBO.robots[0], L, H);
+  const cote = roboProjette(ROBO.robots[1], L, H);
+  /* on se tourne de 90 degres : celui qui etait sur le cote passe au centre */
+  ROBO.yaw = 90;
+  const tourne = roboProjette(ROBO.robots[1], L, H);
+  ROBO.yaw = 0;
+  const viseCentre = roboVise(L, H) === ROBO.robots[0];
+  /* un tir qui tue : +10 et une balle en moins */
+  roboTir(L, H);
+  const apres = { score: ROBO.score, mun: ROBO.munitions, mort: ROBO.robots[0].mort > 0 };
+  /* deux tirs colles : le second ne part pas */
+  roboTir(L, H);
+  const cadence = ROBO.munitions;
+  /* la derniere balle arme la recharge toute seule. On remet le chronometre de cadence
+     a zero : sans ca le tir precedent bloque celui-ci et le controle ne mesure rien. */
+  ROBO.munitions = 1;
+  roboDernierTir = 0;
+  const t0 = performance.now();
+  roboTir(L, H);
+  const rechargeArmee = ROBO.munitions === 0 && ROBO.rechargeA > t0;
+  /* une vague repartit les robots TOUT AUTOUR : il faut se retourner */
+  ROBO.robots = [];
+  roboVague();
+  const az = ROBO.robots.map(function (r) { return r.az; });
+  const etendue = Math.round(Math.max.apply(null, az) - Math.min.apply(null, az));
+  roboEtat();
+  return {
+    roCentre: Math.round(centre.x) + ',' + (centre.dedans ? 'dedans' : 'dehors'),
+    roCote: cote.dedans,
+    roTourne: Math.abs(tourne.x - L / 2) < 2,
+    roVise: viseCentre,
+    roScore: apres.score, roMun: apres.mun, roMort: apres.mort,
+    roCadence: cadence,
+    roRecharge: rechargeArmee,
+    roEtendue: etendue,
+    roVies: document.querySelectorAll('#vies i.plein').length,
+    roChrono: document.querySelector('#chrono').textContent,
+  };
+}`;
+
 /* LA BARRE DE VIE, mesuree a l'ecran. Elle existait deja quand Antoine a dit « elle doit
  * s'afficher » : elle faisait 26 x 7 px dans un coin, sous le bouton de tir. « Present
  * dans le DOM » et « visible en courant » sont deux choses differentes, et seule la
@@ -280,7 +330,7 @@ setTimeout(async () => {
   await installable();
 
   const pages = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`,
-    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${ETIQ_T}; ${VISEE}`, CORPS], 3000);
+    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${ETIQ_T}; ${ROBO_T}; ${VISEE}`, CORPS], 3000);
   if (!pages) { salon.kill(); process.exit(1); }
   const [g, cps] = pages;
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
@@ -319,6 +369,21 @@ setTimeout(async () => {
   ok('et ses vies restantes', g.etiPleins, 2);
   ok('aux couleurs de son equipe', g.etiEquipe, 'eti b');
   ok('posee au-dessus de lui', g.etiPosee, true);
+
+  /* ---- le mode solo : des robots, et pas un modele qui tourne ---- */
+  ok('un robot droit devant est au centre', g.roCentre, '195,dedans');
+  ok('un robot a 90 degres n\'est pas a l\'ecran', g.roCote, false);
+  ok('on se tourne, il arrive au centre', g.roTourne, true);
+  ok('le reticule designe celui du centre', g.roVise, true);
+  ok('un robot abattu rapporte 10', g.roScore, 10);
+  ok('et coute une balle', g.roMun, 11);
+  ok('il part en morceaux', g.roMort, true);
+  ok('deux tirs colles : le second ne part pas', g.roCadence, 11);
+  ok('la derniere balle arme la recharge', g.roRecharge, true);
+  /* une vague posee d'un seul cote se jouerait sans bouger : ce n'est pas le jeu. */
+  ok('une vague entoure le joueur', g.roEtendue, (v) => v > 180);
+  ok('le HUD du solo est celui de la partie', g.roVies, 3);
+  ok('et le chrono compte les vagues', g.roChrono, (v) => /^vague \d+$/.test(v));
 
   const vision = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();

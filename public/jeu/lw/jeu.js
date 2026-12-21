@@ -354,6 +354,19 @@ const teteMin = (canvas) => canvas.width * TETE_MIN_PART;
 /* ---------------------------------------------------------------- la boucle de visee */
 async function boucle() {
   const V = $('#vJeu'), C = $('#marques');
+  /* LE SOLO NE DETECTE RIEN : pas de corps a trouver, pas de visage a nommer. La boucle
+     ne fait plus que dessiner, et le jeu va a la vitesse de l'ecran. */
+  if (typeof ROBO !== 'undefined' && ROBO.on) {
+    const l = Math.round(V.clientWidth || C.width), h = Math.round(V.clientHeight || C.height);
+    if (C.width !== l || C.height !== h) { C.width = l; C.height = h; }
+    const t = performance.now();
+    roboSansCapteurs(Math.min(0.05, (t - (ROBO.dernier || t)) / 1000));
+    roboTic(t);
+    roboDessine(C.getContext('2d'), l, h);
+    $('#croix').classList.toggle('vise', !!roboVise(l, h));
+    requestAnimationFrame(boucle);
+    return;
+  }
   if (!camJeu || !human || VUE?.phase !== 'partie') { requestAnimationFrame(boucle); return; }
   if (occupe || enTir) { requestAnimationFrame(boucle); return; }
   if (!V.videoWidth) { requestAnimationFrame(boucle); return; }
@@ -445,6 +458,11 @@ function annonce(texte, couleur) {
 }
 
 async function tire() {
+  if (typeof ROBO !== 'undefined' && ROBO.on) {
+    const C = $('#marques');
+    roboTir(C.width, C.height);
+    return;
+  }
   if (enTir || VUE?.phase !== 'partie') return;
   const moi = VUE.joueurs.find((j) => j.id === MOI);
   if (!moi || !moi.vivant) return;
@@ -596,6 +614,10 @@ function dessineSalon() {
 }
 
 function dessineFin() {
+  const solo = typeof ROBO !== 'undefined' && ROBO.finie;
+  $('#bEncore').style.display = solo ? '' : 'none';
+  $('#bRejouer').textContent = solo ? 'RETOUR AU DÉBUT' : 'RETOUR AU SALON';
+  if (solo) return;
   const r = VUE.score.rouge, b = VUE.score.bleu;
   $('#titreFin').textContent = r === b ? 'Égalité' : (r > b ? 'Les rouges gagnent' : 'Les bleus gagnent');
   $('#sousFin').textContent = `${r} — ${b}`;
@@ -742,10 +764,20 @@ $('#bRefaire').onclick = () => {
   guideLaPrise();
 };
 
+$('#bSolo').onclick = async () => {
+  bip(660, 0.05);              /* le meme geste debloque le son */
+  try { await roboDemarre(); } catch (e) { $('#errEntree').textContent = e.message; }
+};
+$('#bEncore').onclick = async () => { try { await roboDemarre(); } catch { /* rien */ } };
+
 $('#bLancer').onclick = async () => {
   try { await envoie('lance'); } catch (e) { $('#errSalon').textContent = e.message; }
 };
-$('#bRejouer').onclick = async () => { try { await envoie('salon'); ecran('ecrSalon'); } catch { /* rien */ } };
+$('#bRejouer').onclick = async () => {
+  if (typeof ROBO !== 'undefined') ROBO.on = false;
+  if (!MOI || MOI === 'solo') { ecran('ecrEntree'); return; }   /* on n'etait pas dans un salon */
+  try { await envoie('salon'); ecran('ecrSalon'); } catch { /* rien */ }
+};
 
 /* le tir : `pointerdown` et pas `click` — un jeu ne se joue pas au relachement */
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
@@ -786,6 +818,7 @@ if ('serviceWorker' in navigator) {
     human.config.face.description.enabled = false;
     $('#chargeEntree').textContent = 'prêt';
     $('#bEntrer').disabled = false;
+    $('#bSolo').disabled = false;
     requestAnimationFrame(boucle);
   } catch (e) {
     $('#chargeEntree').textContent = '';

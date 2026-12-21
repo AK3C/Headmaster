@@ -219,3 +219,32 @@ pieces a ajouter, et aucune des deux n'est evidente.
   hauteur qui **s'effondre** (1150 → 170 Hz) plus un souffle filtre : un bip de hauteur
   fixe sonnait comme un micro-ondes. Le son ne demarre qu'apres un geste — `sonOn()`
   reveille le contexte, iOS le suspend sinon.
+
+## Seul contre les robots (21 decembre 2026)
+
+- **LE SOLO NE FAIT TOURNER AUCUN MODELE**, et c'est tout son interet technique : il n'y
+  a personne a reconnaitre. Pas de `movenet`, pas de `blazeface`, pas de `faceres` — la
+  boucle ne fait que dessiner, et le jeu va a la vitesse de l'ecran la ou une partie a
+  plusieurs paie 2,3 s de detection par image sur un petit processeur. Il ne demande donc
+  **ni prenom ni scan** : on appuie, on joue.
+- **LES ROBOTS SONT ANCRES PAR L'ORIENTATION DU TELEPHONE** (azimut + elevation), et
+  c'est le retournement de la lecon fondatrice de ce jeu. On a ecarte la boussole pour
+  placer de vrais joueurs — elle derive de 20 a 40 degres en interieur, et le GPS met
+  cinq personnes au meme endroit. Mais **un robot n'a pas de position vraie** : s'il
+  derive, personne ne peut s'en apercevoir. Le capteur qui etait faux pour nommer des
+  gens est exactement le bon pour poser des fantomes.
+  iOS exige `DeviceOrientationEvent.requestPermission()` **depuis un geste** : la demande
+  part donc du bouton, jamais du chargement. Et l'on ne travaille qu'en **ecart** avec
+  l'orientation de depart (`ecartAngle`), ce qui evite `webkitCompassHeading` contre
+  `alpha`, qui tournent en sens inverse.
+- **CAPTEURS REFUSES, LA PARTIE A QUAND MEME LIEU** : `roboSansCapteurs` fait alors
+  traverser l'ecran aux robots. Un telephone sans boussole ne doit pas tomber sur un jeu
+  injouable sans explication.
+- **UNE FLECHE AU BORD POUR CEUX QU'ON NE VOIT PAS**, et une vague **repartie tout
+  autour** (controle au banc : plus de 180 degres d'etendue). Sans la fleche on tourne
+  sur soi-meme sans indice ; sans la repartition, on jouerait sans bouger et autant jouer
+  a un jeu de tir ordinaire.
+- **LE HUD EST CELUI DE LA PARTIE A PLUSIEURS**, et pas une copie : `roboEtat()` fabrique
+  l'etat qu'un salon aurait envoye, puis appelle `dessineJeu()`. Vies, chargeur, jauge de
+  recharge, arme, cadre rouge — tout vient de la. Un second HUD aurait diverge du premier
+  des la semaine suivante.
