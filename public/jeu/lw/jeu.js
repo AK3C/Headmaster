@@ -275,7 +275,19 @@ function dessineJeu() {
     vies.innerHTML = Array.from({ length: VUE.vies }, () => '<i></i>').join('');
   }
   [...vies.children].forEach((e, i) => e.classList.toggle('plein', i < moi.vies));
-  if (viesVues !== null && moi.vies < viesVues) { sonRecu(); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
+  const aupire = moi.vivant && moi.vies === 1;
+  $('#basJeu').classList.toggle('danger', aupire);
+  $('#peril').classList.toggle('on', aupire);
+  $('#perdu').classList.toggle('on', aupire);
+  if (viesVues !== null && moi.vies < viesVues) {
+    sonRecu();
+    if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+    /* le meme flash que le tir, mais rouge : on SAIT qu'on vient d'etre touche */
+    const f = $('#flash');
+    f.classList.add('mal'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    setTimeout(() => f.classList.remove('mal'), 200);
+    annonce('TOUCHÉ', '#e0483c');
+  }
   viesVues = moi.vies;
 
   $('#balles').textContent = moi.renaitA ? '—' : `${moi.munitions} / ${VUE.chargeur}`;

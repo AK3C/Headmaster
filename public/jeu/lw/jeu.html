@@ -50,10 +50,26 @@
   #chrono { font:600 17px/1 inherit; color:var(--ink2); font-variant-numeric:tabular-nums; }
   #basJeu { position:absolute; left:0; right:0; bottom:0; padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);
             background:linear-gradient(#0000,#000d); }
-  #vies { display:flex; gap:6px; margin-bottom:10px; }
-  #vies i { width:26px; height:7px; border-radius:4px; background:#ffffff28; }
-  #vies i.plein { background:var(--ok); }
-  #balles { color:var(--ink2); font:600 13px/1 inherit; margin-bottom:10px; font-variant-numeric:tabular-nums; }
+  /* LA VIE SE LIT SANS LA CHERCHER. Premiere version : trois traits de 26 x 7 px dans un
+     coin, sous le bouton de tir — personne ne les voyait en courant. Pleine largeur,
+     14 px de haut, et la derniere vie fait VIBRER tout le cadre de l'ecran. */
+  #vies { display:flex; gap:7px; margin-bottom:9px; }
+  #vies i { flex:1; height:14px; border-radius:8px; background:#ffffff1c;
+            box-shadow:inset 0 0 0 1px #ffffff1f; transition:background .2s, box-shadow .2s; }
+  #vies i.plein { background:var(--ok); box-shadow:0 0 14px #36c08a55; }
+  #basJeu.danger #vies i.plein { background:var(--rouge); box-shadow:0 0 18px #e0483c88;
+                                 animation:batt 1s ease-in-out infinite; }
+  @keyframes batt { 0%,100% { opacity:1 } 50% { opacity:.45 } }
+  /* le cadre rouge : on perd sa derniere vie sans avoir a baisser les yeux */
+  #peril { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .35s;
+           box-shadow:inset 0 0 90px 16px #b3130c; }
+  #peril.on { opacity:1; animation:peur 1.6s ease-in-out infinite; }
+  @keyframes peur { 0%,100% { opacity:.55 } 50% { opacity:1 } }
+  #flash.mal { background:var(--rouge); }
+  #ligneVie { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
+  #balles { color:var(--ink2); font:600 13px/1 inherit; font-variant-numeric:tabular-nums; }
+  #perdu { color:var(--rouge); font:700 13px/1 inherit; opacity:0; transition:opacity .2s; }
+  #perdu.on { opacity:1; }
   #feu { height:88px; border-radius:44px; background:var(--rouge); font:800 20px/1 inherit; letter-spacing:1px; margin:0; }
   #feu:disabled { background:#2a323c; }
   #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font:800 30px/1.2 inherit;
@@ -126,6 +142,7 @@
     <video id="vJeu" playsinline muted autoplay></video>
     <canvas id="marques"></canvas>
     <div id="flash"></div>
+    <div id="peril"></div>
     <div id="croix"></div>
     <div id="mot"></div>
     <div id="hautJeu">
@@ -138,7 +155,7 @@
     </div>
     <div id="basJeu">
       <div id="vies"></div>
-      <div id="balles">12 / 12</div>
+      <div id="ligneVie"><span id="balles">12 / 12</span><span id="perdu">DERNIÈRE VIE</span></div>
       <button id="feu">FEU</button>
     </div>
   </div>

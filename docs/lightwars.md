@@ -117,3 +117,13 @@ n'a de sens que mesure sur la boite**, pas sur son centre.
   resserre jusqu'a disparaitre vers 30 px. D'ou `TETE_MIN_PART = 0.07` (44 px sur 640,
   environ cinq metres) : en dessous, on ne nomme personne. Changer la resolution de la
   camera ne change donc pas la portee, c'est une fraction de l'image.
+
+## « La barre de vie doit s'afficher » (21 decembre 2026)
+
+Elle s'affichait : trois traits de **26 x 7 px** dans le coin bas gauche, sous le bouton
+de tir. Presents dans le DOM, invisibles en courant — et c'est la seule mesure qui
+compte. Elle prend desormais **toute la largeur** en segments de 14 px, et la derniere
+vie se signale **sans qu'on ait a baisser les yeux** : les segments passent au rouge et
+battent, un cadre rouge pulse sur tout l'ecran (`#peril`), la mention « DERNIERE VIE »
+s'allume, et chaque coup recu declenche un flash rouge plein ecran avec vibration.
+Le banc controle la **taille** du segment, pas son existence.

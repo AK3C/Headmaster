@@ -121,8 +121,28 @@ const VISEE = `(() => {
     choixInverse: laVisee([centree, grosse], V, C) === centree,
     rien: laVisee([loin], V, C) === null,
     teteMin: Math.round(640 * 0.07),
+    ...hud(),
   });
 })()`;
+
+/* LA BARRE DE VIE, mesuree a l'ecran. Elle existait deja quand Antoine a dit « elle doit
+ * s'afficher » : elle faisait 26 x 7 px dans un coin, sous le bouton de tir. « Present
+ * dans le DOM » et « visible en courant » sont deux choses differentes, et seule la
+ * seconde compte — d'ou un controle sur la TAILLE, pas sur l'existence. */
+const HUD = `function hud() {
+  MOI = 'x1';
+  const etat = (vies) => ({ phase: 'partie', vies: 3, chargeur: 12, reste: 120000,
+    score: { rouge: 0, bleu: 0 }, journal: [],
+    joueurs: [{ id: 'x1', nom: 'Paul', equipe: 'rouge', vies, vivant: true, touches: 0, recu: 0,
+                munitions: 7, renaitA: 0 }] });
+  ecran('ecrJeu');
+  VUE = etat(3); dessineJeu();
+  const seg = document.querySelector('#vies').children[0].getBoundingClientRect();
+  const calme = document.querySelector('#peril').classList.contains('on');
+  VUE = etat(1); dessineJeu();
+  const peril = document.querySelector('#peril').classList.contains('on');
+  return { segHaut: Math.round(seg.height), segLarge: Math.round(seg.width), calme, peril };
+}`;
 
 function dansLaPage(url, expr, attente) {
   const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'), url, JSON.stringify([attente, expr])],
@@ -139,7 +159,7 @@ function dansLaPage(url, expr, attente) {
 setTimeout(async () => {
   await arbitrage();
 
-  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, VISEE, 3000);
+  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, `${HUD}; ${VISEE}`, 3000);
   if (!g) { salon.kill(); process.exit(1); }
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
   ok('une tete sous le reticule est visee', g.centree, true);
@@ -149,6 +169,10 @@ setTimeout(async () => {
   ok('entre deux tetes, c\'est celle du reticule qui est visee', g.choix, true);
   ok('et l\'ordre de detection n\'y change rien', g.choixInverse, true);
   ok('aucune tete sous le reticule : on ne vise rien', g.rien, true);
+  ok('la barre de vie est epaisse', g.segHaut, (v) => v >= 12);
+  ok('et elle prend la largeur', g.segLarge, (v) => v > 120);
+  ok('a trois vies, pas de cadre rouge', g.calme, false);
+  ok('a la derniere vie, le cadre rouge', g.peril, true);
 
   const d = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();
