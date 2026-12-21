@@ -27,6 +27,8 @@ const ROBO = {
   munitions: 12,
   rechargeA: 0,
   mortA: 0,
+  arme: 'pistolet',
+  aTerre: 0,            /* fin de la courte mise a terre, ou l'on change d'arme */
   capteurs: false,
   yaw: 0, pitch: 0,       /* la ou on regarde, en degres, relatif au depart */
   yaw0: null, pitch0: null,
@@ -36,9 +38,10 @@ const ROBO = {
 };
 
 const ROBO_VIES = 3;
-const ROBO_CHARGEUR = 12;
-const ROBO_RECHARGE = 2200;
-const ROBO_CADENCE = 320;
+/* Les chiffres viennent de la MEME table que le jeu a plusieurs (`armes.js`) : une arme
+   ne doit pas se comporter autrement parce qu'on joue seul. */
+const roboArmeStats = () => statsArme(ROBO.arme);
+const ROBO_CHARGEUR_DEF = 12;
 let roboDernierTir = 0;
 
 /* ------------------------------------------------------------------- l'orientation */
@@ -112,8 +115,11 @@ function roboTic(ms) {
   ROBO.dernier = ms;
   const t = ms;
 
-  if (ROBO.rechargeA && t >= ROBO.rechargeA) { ROBO.munitions = ROBO_CHARGEUR; ROBO.rechargeA = 0; roboEtat(); }
+  if (ROBO.rechargeA && t >= ROBO.rechargeA) { ROBO.munitions = roboArmeStats().chargeur; ROBO.rechargeA = 0; roboEtat(); }
   if (ROBO.mortA) { if (t >= ROBO.mortA) roboFin(); return; }
+  /* A TERRE : quelques secondes d'arret ou l'on choisit son arme, comme a plusieurs. On
+     ne tire pas et les robots ne nous touchent pas. */
+  if (ROBO.aTerre) { if (t >= ROBO.aTerre) { ROBO.aTerre = 0; roboEtat(); } else { roboEtat(); return; } }
 
   for (const r of ROBO.robots) {
     if (r.mort) { r.mort += dt; continue; }
@@ -135,6 +141,7 @@ function roboTic(ms) {
 }
 
 function roboNousTire(r) {
+  if (ROBO.aTerre) return;          /* a terre, on ne prend plus de coups */
   r.feu = 1;
   ROBO.vies--;
   sonRecu();
@@ -143,6 +150,7 @@ function roboNousTire(r) {
   f.classList.add('mal'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   setTimeout(() => f.classList.remove('mal'), 200);
   if (ROBO.vies <= 0) { ROBO.vies = 0; ROBO.mortA = performance.now() + 1500; annonce('DÉTRUIT', '#e0483c'); }
+  else ROBO.aTerre = performance.now() + 3000;
   roboEtat();
 }
 
@@ -218,14 +226,15 @@ function roboVise(large, haut) {
 
 function roboTir(large, haut) {
   const t = performance.now();
-  if (ROBO.mortA || ROBO.finie) return;
-  if (t - roboDernierTir < ROBO_CADENCE) return;
+  const A = roboArmeStats();
+  if (ROBO.mortA || ROBO.finie || ROBO.aTerre) return;
+  if (t - roboDernierTir < A.cadence) return;
   if (ROBO.rechargeA) { sonVide(); return; }
-  if (ROBO.munitions <= 0) { ROBO.rechargeA = t + ROBO_RECHARGE; sonVide(); roboEtat(); return; }
+  if (ROBO.munitions <= 0) { ROBO.rechargeA = t + A.recharge; sonVide(); roboEtat(); return; }
   roboDernierTir = t;
   ROBO.munitions--;
-  if (ROBO.munitions === 0) ROBO.rechargeA = t + ROBO_RECHARGE;
-  sonTir();
+  if (ROBO.munitions === 0) ROBO.rechargeA = t + A.recharge;
+  sonArme(ROBO.arme);
   if (navigator.vibrate) navigator.vibrate(18);
   const arme = $('#arme');
   arme.classList.remove('tire'); void arme.offsetWidth; arme.classList.add('tire');
@@ -234,7 +243,7 @@ function roboTir(large, haut) {
 
   const cible = roboVise(large, haut);
   if (cible) {
-    cible.vie--;
+    cible.vie -= A.degats;
     cible.touche = t;
     if (cible.vie <= 0) {
       cible.mort = 0.0001;
@@ -253,15 +262,21 @@ function roboTir(large, haut) {
 function roboEtat() {
   MOI = 'solo';
   VUE = {
-    phase: 'partie', vies: ROBO_VIES, chargeur: ROBO_CHARGEUR, recharge: ROBO_RECHARGE,
+    phase: 'partie', vies: ROBO_VIES, chargeur: roboArmeStats().chargeur,
+    recharge: roboArmeStats().recharge, armes: {},
     maintenant: performance.now(), reste: 0, score: { rouge: ROBO.score, bleu: 0 },
     journal: [],
     joueurs: [{
-      id: 'solo', nom: 'Moi', equipe: 'rouge', vies: ROBO.vies, vivant: !ROBO.mortA,
-      touches: ROBO.score, recu: 0, munitions: ROBO.munitions,
-      renaitA: 0, rechargeA: ROBO.rechargeA, pret: true,
+      id: 'solo', nom: 'Moi', equipe: 'rouge', vies: ROBO.vies,
+      vivant: !ROBO.mortA && !ROBO.aTerre,
+      touches: ROBO.score, recu: 0, munitions: ROBO.munitions, arme: ROBO.arme,
+      renaitA: ROBO.aTerre ? Date.now() + Math.max(0, ROBO.aTerre - performance.now()) : 0,
+      rechargeA: ROBO.rechargeA, pret: true,
     }],
   };
+  /* la table des armes vient de la page, pas d'un salon : en solo il n'y a personne a
+     qui demander, et ce sont les memes chiffres. */
+  for (const k of Object.keys(ARMES_VUE)) VUE.armes[k] = ARMES_VUE[k].stats;
   dessineJeu();
   $('#chrono').textContent = 'vague ' + ROBO.vague;
   $('#scB').textContent = ROBO.robots.filter((r) => !r.mort).length;
@@ -269,7 +284,8 @@ function roboEtat() {
 
 async function roboDemarre() {
   Object.assign(ROBO, {
-    on: true, vague: 0, robots: [], score: 0, vies: ROBO_VIES, munitions: ROBO_CHARGEUR,
+    on: true, vague: 0, robots: [], score: 0, vies: ROBO_VIES,
+    munitions: statsArme(ROBO.arme).chargeur, aTerre: 0,
     rechargeA: 0, mortA: 0, yaw0: null, pitch0: null, yaw: 0, pitch: 0, dernier: 0, finie: false,
   });
   ecran('ecrJeu');
@@ -286,7 +302,7 @@ function roboFin() {
   ROBO.finie = true;
   ROBO.on = false;
   coupe(camJeu); camJeu = null;
-  VUE = { phase: 'fin', vies: ROBO_VIES, chargeur: ROBO_CHARGEUR, reste: 0,
+  VUE = { phase: 'fin', vies: ROBO_VIES, chargeur: ROBO_CHARGEUR_DEF, reste: 0,
     score: { rouge: ROBO.score, bleu: 0 }, journal: [],
     joueurs: [{ id: 'solo', nom: 'Moi', equipe: 'rouge', vies: 0, vivant: false, touches: ROBO.score, recu: 0 }] };
   ecran('ecrFin');
@@ -300,4 +316,14 @@ function roboFin() {
 function roboSansCapteurs(dt) {
   if (ROBO.capteurs) return;
   for (const r of ROBO.robots) if (!r.mort) r.az += (r.az > 0 ? -1 : 1) * dt * 14;
+}
+
+/* Changer d'arme en solo : seulement a terre, comme a plusieurs — sinon on passerait au
+   sniper a l'instant precis ou un robot arrive. */
+function roboArme(quoi) {
+  if (!statsArme(quoi) || (!ROBO.aTerre && ROBO.vague > 0 && ROBO.robots.length)) return;
+  ROBO.arme = quoi;
+  ROBO.munitions = statsArme(quoi).chargeur;
+  ROBO.rechargeA = 0;
+  roboEtat();
 }

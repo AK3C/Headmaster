@@ -74,6 +74,17 @@ async function arbitrage() {
   /* on vide le chargeur : il en restait 10 apres deux tirs partis */
   let vide = null;
   for (let k = 0; k < 11; k++) { vide = await poste('tir', { id: a.id, cible: b.id }); await new Promise((r) => setTimeout(r, 420)); }
+  /* LES ARMES SONT ARBITREES PAR LE SALON. Un telephone ne choisit pas ses degats. */
+  const etat = await premierEtat(a.id);
+  ARMES_SALON = etat && etat.armes;
+  ok('le salon publie sa table d\'armes', ARMES_SALON ? Object.keys(ARMES_SALON).sort().join(',') : '',
+    'fusil,pistolet,sniper');
+  ok('une arme inconnue est refusee', (await poste('arme', { id: a.id, arme: 'bazooka' })).ko, 'arme inconnue');
+  /* a est vivant et la partie tourne : on ne change pas d'arme en pleine fusillade */
+  ok('on ne change pas d\'arme debout', (await poste('arme', { id: a.id, arme: 'sniper' })).ignore, 'seulement a terre');
+  /* b est a terre (elimine plus haut) : lui peut */
+  ok('a terre, on choisit', (await poste('arme', { id: b.id, arme: 'sniper' })).arme, 'sniper');
+
   /* APPRENDRE EN JOUANT : on ne garde une tete que si le VETEMENT etait sur de lui.
      Sans ce garde-fou, on apprendrait a quelqu'un le visage de son voisin. */
   const vu = Array.from({ length: 1024 }, () => 0.2);
@@ -173,6 +184,27 @@ const ETAPES_T = `function etapes() {
 /* LA COULEUR DU VETEMENT — ce qui nomme un joueur vu de DOS. Deux aplats peints a la
  * main suffisent a verifier la mecanique : meme couleur = 1, couleurs opposees = 0. La
  * mesure sur de vraies personnes est plus bas (`CORPS`). */
+let ARMES_SALON = null;
+
+/* Le premier message du flux porte l'etat complet : c'est la qu'on lit la table des
+   armes du SALON, celle qui fait foi. */
+function premierEtat(idJoueur) {
+  return new Promise((ok) => {
+    const r = require('http').get(
+      { host: '127.0.0.1', port: PORT, path: `/lw/api/flux?s=${encodeURIComponent(SECRET)}&j=${idJoueur}` },
+      (rep) => {
+        let t = '';
+        rep.on('data', (b) => {
+          t += b;
+          const m = t.match(/data: (\{[\s\S]*?\})\n\n/);
+          if (m) { rep.destroy(); try { ok(JSON.parse(m[1])); } catch { ok(null); } }
+        });
+      });
+    r.on('error', () => ok(null));
+    setTimeout(() => { r.destroy(); ok(null); }, 4000);
+  });
+}
+
 /* L'APP S'INSTALLE, OU ELLE NE S'INSTALLE PAS. Trois choses s'y verifient en HTTP, et la
  * premiere est celle qui s'est deja trompee : `start_url` doit mener a la PARTIE, pas a
  * `/lw/` qui sert le banc d'essai. */
@@ -297,6 +329,12 @@ const MENUS_T = `function essaiMenus() {
     meJeuFige: jeuFige,
     meBoutonChezLui: boutonChezLui,
     meRetour: retour,
+    armesPage: Object.keys(ARMES_VUE).sort().reduce((o, k) => { o[k] = ARMES_VUE[k].stats; return o; }, {}),
+    armePosee: (poseArme('sniper'), ARME_POSEE),
+    armeDessin: !!document.querySelector('#arme svg'),
+    armeNom: document.querySelector('#armeNom').textContent,
+    armeCartes: (dessineChoixArmes('fusil'), document.querySelectorAll('#choixArmes .carteArme').length),
+    armeChoisie: document.querySelector('#choixArmes .sel').dataset.arme,
     meSoloSansForm: repliAvant && !document.querySelector('#bSolo').disabled,
     meRouges: document.querySelectorAll('#listeR li').length,
     meBleus: document.querySelectorAll('#listeB li').length,
@@ -333,7 +371,7 @@ const ROBO_T = `function essaiRobots() {
   const avantPlein = document.querySelector('#recharger').disabled;
   recharge();
   const apresDemande = ROBO.rechargeA > 0;
-  ROBO.rechargeA = 0; ROBO.munitions = ROBO_CHARGEUR; roboEtat();
+  ROBO.rechargeA = 0; ROBO.munitions = statsArme(ROBO.arme).chargeur; roboEtat();
   const pleinBloque = document.querySelector('#recharger').disabled;
   recharge();
   const pleinIgnore = ROBO.rechargeA === 0;
@@ -477,6 +515,21 @@ setTimeout(async () => {
   ok('les menus defilent (sinon un bouton hors champ est perdu)', g.meDefile, 'auto');
   ok('l\'ecran de jeu, lui, ne bouge pas', g.meJeuFige, 'hidden');
   ok('et l\'on revient en arriere', g.meRetour, true);
+
+  /* ---- les armes ---- */
+  /* DEUX TABLES, UNE SEULE VERITE : le salon arbitre a plusieurs, la page arbitre en
+     solo. Si elles divergent, la meme arme ne fait pas la meme chose selon le mode —
+     et rien ne le dirait. */
+  /* On compare les CHIFFRES, pas les objets : le salon porte en plus un nom d'affichage,
+     et l'ordre des cles n'a rien a dire. */
+  const chiffres = (t) => Object.keys(t || {}).sort().map((k) => {
+    const a2 = t[k];
+    return `${k}:${a2.chargeur},${a2.cadence},${a2.recharge},${a2.degats}`;
+  }).join(' | ');
+  ok('les armes de la page sont celles du salon', chiffres(g.armesPage), chiffres(ARMES_SALON));
+  ok('le dessin suit l\'arme portee', `${g.armePosee}/${g.armeDessin}/${g.armeNom}`, 'sniper/true/SNIPER');
+  ok('trois armes au choix quand on est a terre', g.armeCartes, 3);
+  ok('et celle qu\'on porte est marquee', g.armeChoisie, 'fusil');
   ok('le salon range les joueurs par camp', `${g.meRouges}/${g.meBleus}`, '1/2');
   ok('et compte les presents', g.meCompteur, '2');
   ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');

@@ -74,11 +74,30 @@ const TYPES = {
  * meme tir deux fois, c'est ici que ca s'arrete. Le client n'a pas a etre honnete.
  */
 const VIES = 3;            /* trois touches et on repart */
-const CHARGEUR = 12;
-const RECHARGE = 2200;     /* ms */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
-const CADENCE = 400;       /* ms entre deux tirs : sans elle, un doigt rapide vide le chargeur en une seconde */
 const DUREE = 6 * 60 * 1000;
+
+/* ===================================================== LES ARMES SONT ICI, PAS LA-BAS ===
+ * Degats, chargeur, cadence et recharge vivent dans le SALON. Un telephone qui
+ * annoncerait « je tire au sniper » toutes les cent millisecondes ne serait pas cru : le
+ * client dit seulement sur QUI il tire, l'arbitre fait le reste. C'est la meme regle que
+ * pour les touches, et c'est la seule qui tienne quand le code est entre toutes les
+ * mains.
+ *
+ * Trois armes, et trois facons de jouer : une qui pardonne, une qui arrose, une qui ne
+ * laisse pas de seconde chance. Les chiffres sont volontairement tranches — deux armes
+ * qui se ressemblent n'en font qu'une.
+ */
+const ARMES = {
+  pistolet: { nom: 'PISTOLET', chargeur: 12, cadence: 340, recharge: 1600, degats: 1 },
+  fusil: { nom: 'FUSIL', chargeur: 30, cadence: 110, recharge: 2600, degats: 1 },
+  sniper: { nom: 'SNIPER', chargeur: 5, cadence: 1300, recharge: 3200, degats: 3 },
+};
+const ARME_PAR_DEFAUT = 'pistolet';
+const armeDe = (j) => ARMES[j && j.arme] || ARMES[ARME_PAR_DEFAUT];
+/* Gardes pour le reste du code : l'arme par defaut fait foi. */
+const CHARGEUR = ARMES[ARME_PAR_DEFAUT].chargeur;
+const RECHARGE = ARMES[ARME_PAR_DEFAUT].recharge;
 
 const P = {
   phase: 'salon',          /* salon | partie | fin */
@@ -101,13 +120,14 @@ function vue() {
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
     touches: j.touches, recu: j.recu, pret: !!j.descripteurs.length,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
+    arme: j.arme || ARME_PAR_DEFAUT,
   }));
   const score = { rouge: 0, bleu: 0 };
   for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
   return {
     phase: P.phase, joueurs, score, journal: P.journal.slice(-6),
     reste: P.phase === 'partie' ? Math.max(0, P.fin - maintenant()) : 0,
-    vies: VIES, chargeur: CHARGEUR, recharge: RECHARGE, maintenant: maintenant(),
+    vies: VIES, chargeur: CHARGEUR, recharge: RECHARGE, maintenant: maintenant(), armes: ARMES,
     visagesRev: P.visagesRev,
   };
 }
@@ -140,9 +160,10 @@ function tic() {
     const t = maintenant();
     for (const j of P.joueurs.values()) {
       if (!j.vivant && j.renaitA && t >= j.renaitA) {
-        j.vivant = true; j.vies = VIES; j.munitions = CHARGEUR; j.renaitA = 0; bouge = true;
+        /* On renait avec l'arme qu'on a choisie pendant qu'on etait a terre. */
+        j.vivant = true; j.vies = VIES; j.munitions = armeDe(j).chargeur; j.renaitA = 0; bouge = true;
       }
-      if (j.rechargeA && t >= j.rechargeA) { j.munitions = CHARGEUR; j.rechargeA = 0; bouge = true; }
+      if (j.rechargeA && t >= j.rechargeA) { j.munitions = armeDe(j).chargeur; j.rechargeA = 0; bouge = true; }
     }
     if (t >= P.fin) { finDePartie('temps ecoule'); return; }
   }
@@ -157,7 +178,8 @@ function lanceLaPartie() {
   P.journal = [];
   for (const j of P.joueurs.values()) {
     j.vies = VIES; j.vivant = true; j.touches = 0; j.recu = 0;
-    j.munitions = CHARGEUR; j.renaitA = 0; j.rechargeA = 0; j.dernierTir = 0;
+    j.arme = j.arme || ARME_PAR_DEFAUT;
+    j.munitions = armeDe(j).chargeur; j.renaitA = 0; j.rechargeA = 0; j.dernierTir = 0;
   }
   pousse();
 }
@@ -168,19 +190,20 @@ function arbitre(tireur, cibleId) {
   if (P.phase !== 'partie') return { ko: 'la partie n\'a pas commence' };
   if (!tireur.vivant) return { ko: 'tu attends de renaitre' };
   const t = maintenant();
-  if (t - tireur.dernierTir < CADENCE) return { ko: 'cadence' };
+  const A = armeDe(tireur);
+  if (t - tireur.dernierTir < A.cadence) return { ko: 'cadence' };
   if (tireur.rechargeA) return { ko: 'tu recharges' };
-  if (tireur.munitions <= 0) { tireur.rechargeA = t + RECHARGE; return { ko: 'chargeur vide' }; }
+  if (tireur.munitions <= 0) { tireur.rechargeA = t + A.recharge; return { ko: 'chargeur vide' }; }
   tireur.dernierTir = t;
   tireur.munitions--;
-  if (tireur.munitions === 0) tireur.rechargeA = t + RECHARGE;
+  if (tireur.munitions === 0) tireur.rechargeA = t + A.recharge;
 
   const cible = cibleId ? P.joueurs.get(cibleId) : null;
   if (!cible) return { tir: true, touche: false };
   if (cible.equipe === tireur.equipe) return { tir: true, touche: false, ami: cible.nom };
   if (!cible.vivant) return { tir: true, touche: false };
 
-  cible.vies--;
+  cible.vies -= A.degats;
   cible.recu++;
   tireur.touches++;
   const mort = cible.vies <= 0;
@@ -264,7 +287,7 @@ async function api(req, res, route, u) {
     const avant = P.joueurs.get(id);
     const j = avant || {
       id, descripteurs: [], vies: VIES, vivant: true, touches: 0, recu: 0,
-      munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
+      arme: ARME_PAR_DEFAUT, munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
     };
     /* UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE. Le telephone se passe de main en main
      * dans une famille : garder les prises de visage du precedent reviendrait a tirer
@@ -340,8 +363,23 @@ async function api(req, res, route, u) {
 
   if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));
 
+  /* ON NE CHANGE D'ARME QU'A TERRE (ou avant le depart) : pouvoir passer au sniper au
+   * moment ou l'adversaire apparait reviendrait a n'avoir qu'une arme, la meilleure. Les
+   * sept secondes de renaissance sont le prix du choix. */
+  if (route === 'arme') {
+    const quoi = String(d.arme || '');
+    if (!ARMES[quoi]) return json(res, 400, { ko: 'arme inconnue' });
+    if (P.phase === 'partie' && joueur.vivant) return json(res, 200, { ok: false, ignore: 'seulement a terre' });
+    joueur.arme = quoi;
+    joueur.munitions = ARMES[quoi].chargeur;
+    joueur.rechargeA = 0;
+    pousse();
+    return json(res, 200, { ok: true, arme: quoi });
+  }
+
   if (route === 'recharge') {
-    if (!joueur.rechargeA && joueur.munitions < CHARGEUR) joueur.rechargeA = maintenant() + RECHARGE;
+    const A = armeDe(joueur);
+    if (!joueur.rechargeA && joueur.munitions < A.chargeur) joueur.rechargeA = maintenant() + A.recharge;
     pousse();
     return json(res, 200, { ok: true });
   }

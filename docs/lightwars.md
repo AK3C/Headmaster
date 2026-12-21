@@ -342,3 +342,32 @@ chercher. Deux corrections, et la seconde est la vraie :
 A retenir pour toute page de ce genre : un `overflow:hidden` global pose pour un ecran
 qui ne doit pas bouger **vole le defilement a tous les autres**, et le symptome n'est pas
 « la page est coupee » mais « le bouton ne marche pas ».
+
+## Trois armes, et le salon qui arbitre (21 decembre 2026)
+
+- **LES CHIFFRES SONT DANS LE SALON**, pas dans la page : degats, chargeur, cadence et
+  recharge vivent dans `ARMES` (`bin/lightwars.js`). Un telephone qui annoncerait
+  « sniper, dix coups par seconde » ne serait pas cru — le client dit seulement sur QUI
+  il tire. Meme regle que pour les touches.
+  **Mais le mode solo n'a pas de salon** : la table est donc AUSSI dans `armes.js`
+  (`stats`), et un controle du banc compare les deux chiffre par chiffre. Deux tables qui
+  divergent donneraient un jeu ou la meme arme ne fait pas la meme chose selon le mode,
+  et rien ne le dirait.
+- **TROIS ARMES TRANCHEES** : pistolet (12 balles, recharge courte), fusil (30 balles,
+  110 ms entre deux coups), sniper (5 balles, 1,3 s, **tue en un coup** — 3 degats pour
+  3 vies). Deux armes qui se ressemblent n'en font qu'une.
+- **ON N'EN CHANGE QU'A TERRE.** Pouvoir passer au sniper a l'instant ou l'adversaire
+  apparait reviendrait a n'avoir qu'une arme, la meilleure : les sept secondes de
+  renaissance sont le prix du choix. En solo, perdre une vie met **a terre trois
+  secondes** — invulnerable, le temps de choisir — au lieu de ne rien faire.
+- **LE DESSIN EST DE PROFIL, POINTE VERS LE HAUT-GAUCHE.** Deux versions precedentes ont
+  echoue : de profil posee a plat (un objet sur une etagere) et vue de derriere en
+  perspective centrale (lisible, mais on ne reconnaissait aucune arme). Une arme se
+  reconnait a sa **ligne** — glissiere, garde-main, chargeur courbe, lunette —, et c'est
+  de profil qu'on la voit. Chaque arme porte **sa propre largeur** (`large`) : un sniper
+  n'occupe pas la place d'un pistolet.
+- **LES MUNITIONS PASSENT DEVANT L'ARME**, avec un fond en degrade : dans un coin ou les
+  deux cohabitent, un chiffre sans fond devient illisible des qu'il tombe sur le metal.
+- **CHAQUE ARME A SON BRUIT** : le pistolet claque (souffle aigu court + chute de
+  hauteur), le fusil est plus grave et plus sec, le sniper **detonne** — 0,3 s, puis deux
+  queues decalees qui font la piece. Toujours fabrique a la volee, aucun fichier.

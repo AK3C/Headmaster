@@ -477,7 +477,7 @@ async function tire() {
   const arme = $('#arme');
   arme.classList.remove('tire'); void arme.offsetWidth; arme.classList.add('tire');
   $('#flash').classList.remove('on'); void $('#flash').offsetWidth; $('#flash').classList.add('on');
-  sonTir();
+  sonArme(moi.arme || 'pistolet');
   if (navigator.vibrate) navigator.vibrate(18);
 
   let cible = '';
@@ -604,20 +604,25 @@ function dessineJeu() {
   }
   viesVues = moi.vies;
 
-  $('#balles').textContent = moi.renaitA ? '—' : `${moi.munitions} / ${VUE.chargeur}`;
+  const A = (VUE.armes && VUE.armes[moi.arme]) || { chargeur: VUE.chargeur, nom: 'PISTOLET' };
+  poseArme(moi.arme || 'pistolet');
+  $('#balles').textContent = moi.renaitA ? '—' : moi.munitions;
+  $('#ballesMax').textContent = '/ ' + A.chargeur;
+  $('#muns').classList.toggle('sec', moi.munitions <= Math.ceil(A.chargeur / 4));
   $('#feu').disabled = !moi.vivant || moi.munitions <= 0;
   rechargeEnCours(moi);
   const bR = $('#recharger');
   if (bR) {
-    const plein = moi.munitions >= VUE.chargeur;
-    const bas = moi.munitions <= Math.ceil(VUE.chargeur / 3);
+    const plein = moi.munitions >= A.chargeur;
+    const bas = moi.munitions <= Math.ceil(A.chargeur / 3);
     bR.disabled = !moi.vivant || plein || !!moi.rechargeA;
     bR.classList.toggle('pleine', plein || !!moi.rechargeA);
     bR.classList.toggle('besoin', !plein && bas && !moi.rechargeA);
   }
-  const temoin = $('#armeTemoin');
+  const temoin = $('#armeTemoin');    /* il vit dans le SVG qu'on vient de poser */
   if (temoin) temoin.setAttribute('fill', !moi.vivant ? '#6b7682' : moi.rechargeA ? '#e0a33a' : '#36c08a');
   $('#mort').classList.toggle('on', !moi.vivant);
+  if (!moi.vivant) dessineChoixArmes(moi.arme || 'pistolet');
   const arme2 = $('#arme');
   if (arme2) arme2.style.opacity = moi.vivant ? '' : '.25';
   if (!moi.vivant && moi.renaitA) {
@@ -864,12 +869,28 @@ $('#bRejouer').onclick = async () => {
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
 $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
 
+/* Delegation : les cartes sont redessinees a chaque rendu, un `onclick` pose sur
+   chacune disparaitrait avec elles. */
+$('#choixArmes').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-arme]');
+  if (!b) return;
+  e.preventDefault();
+  changeArme(b.dataset.arme);
+});
+
+async function changeArme(quoi) {
+  bip(760, 0.05, 'square', 0.1);
+  if (typeof ROBO !== 'undefined' && ROBO.on) { roboArme(quoi); return; }
+  try { await envoie('arme', { arme: quoi }); } catch { /* le salon a dit non */ }
+}
+
 /* RECHARGER QUAND ON VEUT. Le salon arme deja la recharge tout seul a zero balle, mais
    attendre d'etre a sec revient a se faire toucher pendant qu'on attend. */
 async function recharge() {
   if (typeof ROBO !== 'undefined' && ROBO.on) {
-    if (ROBO.rechargeA || ROBO.munitions >= ROBO_CHARGEUR || ROBO.mortA) return;
-    ROBO.rechargeA = performance.now() + ROBO_RECHARGE;
+    const A = statsArme(ROBO.arme);
+    if (ROBO.rechargeA || ROBO.munitions >= A.chargeur || ROBO.mortA) return;
+    ROBO.rechargeA = performance.now() + A.recharge;
     roboEtat();
     return;
   }
