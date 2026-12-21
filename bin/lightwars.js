@@ -286,14 +286,28 @@ async function api(req, res, route, u) {
     const propres = ds.filter((x) => Array.isArray(x) && x.length === 1024).slice(0, 4);
     if (!propres.length) return json(res, 400, { ko: 'descripteur invalide' });
     joueur.descripteurs = propres.map((x) => x.map((v) => Math.round(v * 10000) / 10000));
+    /* LA COULEUR DU VETEMENT, prise en meme temps que le visage : c'est elle qui nomme
+     * un joueur vu de DOS, la ou aucun visage n'est disponible. */
+    joueur.couleur = Array.isArray(d.couleur) && d.couleur.length ? d.couleur : null;
+    /* Deux pulls identiques, et deux joueurs deviennent interchangeables de dos. On ne
+     * peut pas l'empecher — on le DIT, c'est au salon de voir deux signatures a la fois. */
+    let sosie = null;
+    if (joueur.couleur) {
+      for (const autre of P.joueurs.values()) {
+        if (autre.id === joueur.id || !autre.couleur) continue;
+        let inter = 0;
+        for (let i = 0; i < joueur.couleur.length; i++) inter += Math.min(joueur.couleur[i], autre.couleur[i]);
+        if (inter > 0.8) sosie = autre.nom;
+      }
+    }
     pousse();
-    return json(res, 200, { ok: true, prises: joueur.descripteurs.length });
+    return json(res, 200, { ok: true, prises: joueur.descripteurs.length, sosie });
   }
 
   if (route === 'visages') {
     /* Ce que le tireur a besoin de savoir, et une seule fois : qui ressemble a quoi. */
     const gens = [...P.joueurs.values()].filter((j) => j.descripteurs.length).map((j) => ({
-      id: j.id, nom: j.nom, equipe: j.equipe, descripteurs: j.descripteurs,
+      id: j.id, nom: j.nom, equipe: j.equipe, descripteurs: j.descripteurs, couleur: j.couleur || null,
     }));
     return json(res, 200, { gens });
   }

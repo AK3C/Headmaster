@@ -129,6 +129,7 @@ const VISEE = `(() => {
     teteMin: Math.round(640 * 0.07),
     ...hud(),
     ...etapes(),
+    ...essaiCouleurs(),
   });
 })()`;
 
@@ -143,6 +144,54 @@ const ETAPES_T = `function etapes() {
   ecran('ecrSalon');
   return { resteAuScan: reste, etapeApres: ETAPE };
 }`;
+
+/* LA COULEUR DU VETEMENT — ce qui nomme un joueur vu de DOS. Deux aplats peints a la
+ * main suffisent a verifier la mecanique : meme couleur = 1, couleurs opposees = 0. La
+ * mesure sur de vraies personnes est plus bas (`CORPS`). */
+const COULEUR_T = `function essaiCouleurs() {
+  const c = document.createElement('canvas'); c.width = 200; c.height = 200;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  const peins = (coul) => { x.fillStyle = coul; x.fillRect(0, 0, 200, 200); return signatureCouleur(x, [20, 20, 160, 160]); };
+  const bleu = peins('#2f5fd0'), bleu2 = peins('#2f5fd0'), rouge = peins('#d03a2f');
+  const noir = peins('#141414'), gris = peins('#8d8d8d');
+  return {
+    taille: bleu.length,
+    memeCouleur: +ressemblanceCouleur(bleu, bleu2).toFixed(2),
+    bleuRouge: +ressemblanceCouleur(bleu, rouge).toFixed(2),
+    noirGris: +ressemblanceCouleur(noir, gris).toFixed(2),
+    somme: +bleu.reduce((a, b) => a + b, 0).toFixed(2),
+    torse: JSON.stringify(torseDuCorps({ box: [0, 0, 100, 400], keypoints: [
+      { part: 'leftShoulder', position: [80, 100], score: 0.8 },
+      { part: 'rightShoulder', position: [20, 100], score: 0.8 },
+      { part: 'leftHip', position: [70, 200], score: 0.8 },
+      { part: 'rightHip', position: [30, 200], score: 0.8 }] }).map(Math.round)),
+    tetePosee: dansLaBoite([40, 10, 20, 20], [0, 0, 100, 400]),
+    teteDehors: dansLaBoite([400, 10, 20, 20], [0, 0, 100, 400]),
+  };
+}`;
+
+/* ET SUR DE VRAIES PERSONNES : deux promeneurs, le meme torse vu a deux tailles contre
+ * celui du voisin. C'est le chiffre qui decide si un dos est nommable. */
+const CORPS = `(async () => {
+  const H = new Human.Human(cfg); await H.load(); H.config.face.enabled = false;
+  const i = new Image(); i.src = 'banc/corps.jpg'; await i.decode();
+  const fais = async (w, h) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#222'; x.fillRect(0, 0, w, h);
+    const e = Math.min(w / i.naturalWidth, h / i.naturalHeight);
+    x.drawImage(i, (w - i.naturalWidth * e) / 2, (h - i.naturalHeight * e) / 2, i.naturalWidth * e, i.naturalHeight * e);
+    const R = await H.detect(c);
+    const corps = (R.body || []).slice().sort((a, b) => a.box[0] - b.box[0]);
+    return { n: corps.length, sig: corps.map((b) => signatureCouleur(x, torseDuCorps(b))) };
+  };
+  const g = await fais(640, 480), p = await fais(480, 360);
+  return JSON.stringify({
+    corps: g.n,
+    memeTorse: g.sig[0] && p.sig[0] ? +ressemblanceCouleur(g.sig[0], p.sig[0]).toFixed(2) : -1,
+    autreTorse: g.sig[0] && g.sig[1] ? +ressemblanceCouleur(g.sig[0], g.sig[1]).toFixed(2) : -1,
+  });
+})()`;
 
 /* LA BARRE DE VIE, mesuree a l'ecran. Elle existait deja quand Antoine a dit « elle doit
  * s'afficher » : elle faisait 26 x 7 px dans un coin, sous le bouton de tir. « Present
@@ -163,23 +212,26 @@ const HUD = `function hud() {
   return { segHaut: Math.round(seg.height), segLarge: Math.round(seg.width), calme, peril };
 }`;
 
-function dansLaPage(url, expr, attente) {
-  const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'), url, JSON.stringify([attente, expr])],
-    { encoding: 'utf8', timeout: 300000 });
+function dansLaPage(url, exprs, attente) {
+  const liste = [].concat(exprs);
+  const r = spawnSync('node', [path.join(RACINE, 'bin', 'clic.js'), url, JSON.stringify([attente, ...liste])],
+    { encoding: 'utf8', timeout: 400000 });
   const brut = (r.stdout || '') + (r.stderr || '');
-  const m = brut.match(/=>\s+"(\{.*\})"\s*$/m);
-  if (!m) {
-    console.log(`  ECHEC  ${url} n'a rien rendu — Chrome ou les modeles\n` + brut.slice(-700));
+  const tous = [...brut.matchAll(/=>\s+"(\{.*\})"/g)].map((m) => JSON.parse(JSON.parse('"' + m[1] + '"')));
+  if (tous.length < liste.length) {
+    console.log(`  ECHEC  ${url} n'a pas tout rendu — Chrome ou les modeles\n` + brut.slice(-700));
     return null;
   }
-  return JSON.parse(JSON.parse('"' + m[1] + '"'));
+  return tous;
 }
 
 setTimeout(async () => {
   await arbitrage();
 
-  const g = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`, `${HUD}; ${ETAPES_T}; ${VISEE}`, 3000);
-  if (!g) { salon.kill(); process.exit(1); }
+  const pages = dansLaPage(`http://127.0.0.1:${PORT}/lw/${SECRET}`,
+    [`${HUD}; ${ETAPES_T}; ${COULEUR_T}; ${VISEE}`, CORPS], 3000);
+  if (!pages) { salon.kill(); process.exit(1); }
+  const [g, cps] = pages;
   ok('le rayon du viseur suit le recadrage de la video', g.rayon, (v) => v > 15 && v < 30);
   ok('une tete sous le reticule est visee', g.centree, true);
   ok('une tete a cote ne l\'est pas', g.loin, false);
@@ -195,9 +247,25 @@ setTimeout(async () => {
   ok('une partie qui demarre ne sort pas de l\'ecran de scan', g.resteAuScan, true);
   ok('et l\'etape suit l\'ecran', g.etapeApres, 'salon');
 
-  const d = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
+  /* ---- la couleur du vetement : ce qui nomme un dos ---- */
+  ok('la signature a 27 cases et somme a 1', `${g.taille}/${g.somme}`, '27/1');
+  ok('deux fois la meme couleur se ressemblent', g.memeCouleur, 1);
+  ok('bleu et rouge ne se ressemblent pas', g.bleuRouge, 0);
+  ok('le noir et le gris se distinguent', g.noirGris, (v) => v < 0.2);
+  ok('le torse se prend entre les epaules et les hanches', g.torse, '[31,110,38,80]');
+  ok('une tete posee dans un corps lui appartient', g.tetePosee, true);
+  ok('une tete a cote, non', g.teteDehors, false);
+  ok('les deux promeneurs sont vus', cps.corps, 2);
+  /* MESURE : meme torse a deux tailles 0,96 ; le torse du voisin 0,26. La couleur separe
+     mieux que le visage (0,83 contre 0,36) — tant que deux joueurs ne s'habillent pas
+     pareil, ce que le salon signale a l'enregistrement. */
+  ok('le meme torse se reconnait d\'une taille a l\'autre', cps.memeTorse, (v) => v > 0.8);
+  ok('celui du voisin, non', cps.autreTorse, (v) => v >= 0 && v < 0.5);
+
+  const vision = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();
-  if (!d) process.exit(1);
+  if (!vision) process.exit(1);
+  const [d] = vision;
 
   ok('les deux modeles se chargent', d.charge, 'blazeface,faceres');
   ok('deux tetes sur la photo a deux tetes', d.tetes, (v) => v >= 2);

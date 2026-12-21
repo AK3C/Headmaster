@@ -146,3 +146,42 @@ Deux causes, l'une dans la page, l'autre dans le salon.
   Corollaire utile : **le meme prenom ne rescanne pas**, et comme `lw_moi` est relu du
   `localStorage`, un rechargement en pleine partie (Safari le fait des que le telephone
   se verrouille) retrouve ses vies au lieu de creer un inconnu.
+
+## Tout le corps, de dos compris (21 decembre 2026)
+
+Le visage ne touchait que ce qui se montrait ; Antoine voulait tirer dans un dos. Deux
+pieces a ajouter, et aucune des deux n'est evidente.
+
+- **LA CIBLE EST UN CORPS, PLUS UNE TETE** — `movenet-multipose` (9,4 Mo, telecharge a
+  part : il n'est pas dans le paquet npm de human). Mesures : **2,3 s par image** sur le
+  processeur du serveur, contre 1,8 s pour la detection de visage — autant dire le meme
+  prix, et il rend jusqu'a six personnes ENTIERES avec leurs articulations. **`centernet`
+  a ete essaye d'abord et rejete** : il voit les personnes aussi bien, pour **11 s par
+  image**, six fois le budget. Ne pas y revenir.
+  Attention au cadrage : la meme photo en **640x640** coute 12,7 s la ou **640x480** en
+  coute 2,3 — c'est le nombre de pixels, pas la difficulte de l'image.
+- **LE VETEMENT NOMME LE DOS.** De dos il n'y a pas de visage, mais il y a un pull, et un
+  pull bleu est bleu des deux cotes. On garde du torse une **signature de couleurs** — 27
+  cases : 12 teintes x 2 saturations, plus 3 niveaux pour le gris et le tres sombre, dont
+  la teinte ne veut rien dire. Ce n'est volontairement **pas un modele** : quelques
+  milliers de pixels lus a la main coutent une fraction de milliseconde.
+  **Et elle separe mieux que le visage** : meme torse vu a deux tailles **0,96**, le torse
+  du voisin **0,26** (le visage donne 0,83 contre 0,36).
+- **ELLE SE PREND EN MEME TEMPS QUE LE VISAGE, sans etape en plus** : au scan, le torse
+  est juste sous le menton (`torseSousLaTete`) ; en jeu, il se lit entre les epaules et
+  les hanches (`torseDuCorps`, par les articulations). On **retrecit** de part et d'autre
+  — les bords d'une boite contiennent le decor, et le decor est le meme pour tout le
+  monde. Des trois prises on garde la **mediane** case par case : un bras leve ou un
+  reflet ne doit pas emporter la signature a lui seul.
+- **DEUX PULLS IDENTIQUES RENDENT DEUX JOUEURS INTERCHANGEABLES DE DOS**, et rien ne peut
+  l'empecher. Le salon le **dit** au moment du scan (`sosie`, intersection > 0,8) : il est
+  le seul a voir deux signatures a la fois. Le jeu, lui, prefere rater que se tromper —
+  seuil 0,55 et marge 0,12 sur le deuxieme.
+- **L'ORDRE AU MOMENT DU TIR** : une seule detection, corps **et** visage. Le corps sous
+  le reticule dit ou l'on tire ; une tete posee dans CE corps (`dansLaBoite`) le nomme
+  surement ; a defaut, la couleur de son torse le nomme. La boucle de visee, elle, ne
+  fait tourner QUE le corps.
+- **LES TROIS MODELES SE CHARGENT AU DEMARRAGE, pas au premier tir** : `human` ne
+  telecharge que ce que la config ALLUME au moment du `load()`. Laisser `description`
+  eteinte reportait les 7 Mo de `faceres` sur le premier coup de feu. On allume tout pour
+  charger, on eteint ensuite.

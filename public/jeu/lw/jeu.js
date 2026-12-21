@@ -26,6 +26,9 @@ const $ = (s) => document.querySelector(s);
 const SECRET = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
 const SEUIL = 0.55;   /* en dessous : personne. Mieux vaut un rate qu'un faux nom. */
 const MARGE = 0.08;   /* et il faut devancer le deuxieme d'autant — une famille se ressemble. */
+/* La couleur est moins discriminante qu'un visage : elle se trompe de personne, jamais
+   de categorie. On lui demande donc une marge plus large qu'au visage. */
+let SEUIL_COUL = 0.55, MARGE_COUL = 0.12;
 
 let human = null, VUE = null, GENS = [], fluxSSE = null;
 /* On reprend son identite apres un rechargement — Safari recharge la page des que le
@@ -37,7 +40,7 @@ let MOI = localStorage.getItem('lw_moi') || null;
    intirable et incapable de viser juste. L'etape locale commande l'ecran ; l'etat du
    salon ne fait que proposer. */
 let ETAPE = 'entree';
-let camJeu = null, camSelfie = null, prises = [], equipe = 'rouge';
+let camJeu = null, camSelfie = null, prises = [], couleurs = [], equipe = 'rouge';
 let viseur = null;        /* la derniere tete vue dans le cercle */
 let occupe = false;       /* une detection tourne : on n'en lance pas deux */
 let enTir = false;
@@ -56,7 +59,12 @@ const cfg = {
     antispoof: { enabled: false }, liveness: { enabled: false },
     description: { enabled: false, modelPath: 'faceres.json' },
   },
-  body: { enabled: false }, hand: { enabled: false }, object: { enabled: false },
+  /* LE CORPS EST LA CIBLE, le visage ne sert qu'a nommer. `movenet-multipose` coute a
+     peu pres ce que coute la detection de visage (2,3 s contre 1,8 s sur le processeur
+     du serveur) et rend jusqu'a six personnes ENTIERES, de dos comprises — la ou
+     `centernet`, essaye d'abord, demandait 11 s par image. */
+  body: { enabled: true, modelPath: 'movenet-multipose.json', maxDetected: 6, minConfidence: 0.12 },
+  hand: { enabled: false }, object: { enabled: false },
   gesture: { enabled: false }, segmentation: { enabled: false },
 };
 
@@ -111,6 +119,99 @@ async function camera(video, cote) {
 const coupe = (flux) => { if (flux) flux.getTracks().forEach((t) => t.stop()); };
 
 /* --------------------------------------------------- reconnaitre : la seule vraie regle */
+/* ====================================================== LA COULEUR D'UN TORSE ===
+ * De dos, il n'y a pas de visage — et c'est pourtant de dos qu'on se fait avoir dans un
+ * jeu de tir. Ce qui reste visible sous tous les angles, c'est le VETEMENT : un pull
+ * bleu est bleu devant comme derriere. On en garde une signature de couleurs (un
+ * histogramme), prise au moment du scan, et elle nomme les dos.
+ *
+ * Ce n'est volontairement pas un modele : quelques milliers de pixels lus a la main
+ * coutent une fraction de milliseconde, la ou tout reseau couterait plus que la
+ * detection elle-meme.
+ */
+const TEINTES = 12, SATS = 2, GRIS = 3;
+const COUL_N = TEINTES * SATS + GRIS;
+
+function signatureCouleur(ctx, rect) {
+  const x = Math.max(0, Math.round(rect[0])), y = Math.max(0, Math.round(rect[1]));
+  const l = Math.round(rect[2]), h = Math.round(rect[3]);
+  if (l < 6 || h < 6) return null;
+  let px;
+  try { px = ctx.getImageData(x, y, l, h).data; } catch { return null; }
+  const bac = new Array(COUL_N).fill(0);
+  let n = 0;
+  const pas = Math.max(1, Math.round(Math.sqrt((l * h) / 1800)));   /* ~1800 pixels suffisent */
+  for (let j = 0; j < h; j += pas) {
+    for (let i = 0; i < l; i += pas) {
+      const k = (j * l + i) * 4;
+      const r = px[k] / 255, v = px[k + 1] / 255, b = px[k + 2] / 255;
+      const max = Math.max(r, v, b), min = Math.min(r, v, b), d = max - min;
+      let t = 0;
+      if (d > 0.0001) {
+        if (max === r) t = ((v - b) / d + 6) % 6;
+        else if (max === v) t = (b - r) / d + 2;
+        else t = (r - v) / d + 4;
+        t /= 6;
+      }
+      const sat = max ? d / max : 0;
+      /* Le gris et le tres sombre n'ont pas de teinte fiable : les ranger par teinte
+         ferait danser un pull noir d'un bac a l'autre selon la lumiere. */
+      if (sat < 0.2 || max < 0.15) bac[TEINTES * SATS + Math.min(GRIS - 1, Math.floor(max * GRIS))]++;
+      else bac[Math.min(TEINTES - 1, Math.floor(t * TEINTES)) * SATS + (sat < 0.55 ? 0 : 1)]++;
+      n++;
+    }
+  }
+  if (n < 40) return null;
+  return bac.map((c) => +(c / n).toFixed(4));
+}
+
+/* Intersection d'histogrammes : 1 = les memes couleurs dans les memes proportions. */
+function ressemblanceCouleur(a, b) {
+  if (!a || !b || a.length !== b.length) return 0;
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += Math.min(a[i], b[i]);
+  return s;
+}
+
+function nommeParCouleur(sig) {
+  if (!sig) return null;
+  const notes = GENS.filter((g) => g.couleur).map((g) => ({
+    id: g.id, nom: g.nom, s: ressemblanceCouleur(sig, g.couleur),
+  })).sort((a, b) => b.s - a.s);
+  const [un, deux] = notes;
+  if (!un) return null;
+  return { id: un.id, nom: un.nom, s: un.s, sur: un.s >= SEUIL_COUL && (!deux || un.s - deux.s >= MARGE_COUL) };
+}
+
+/* Le torse d'un corps detecte : entre les epaules et les hanches quand on les voit,
+   sinon la tranche haute de la boite. On RETRECIT de part et d'autre — les bords d'une
+   boite contiennent le decor, et le decor est le meme pour tout le monde. */
+function torseDuCorps(corps) {
+  const pt = (nom) => (corps.keypoints || []).find((k) => k.part === nom);
+  const eg = pt('leftShoulder'), ed = pt('rightShoulder'), hg = pt('leftHip'), hd = pt('rightHip');
+  const bon = (k) => k && k.score > 0.25;
+  if (bon(eg) && bon(ed)) {
+    const xs = [eg.position[0], ed.position[0]], ys = [eg.position[1], ed.position[1]];
+    const haut = Math.min(...ys);
+    const bas = (bon(hg) || bon(hd))
+      ? Math.max(bon(hg) ? hg.position[1] : 0, bon(hd) ? hd.position[1] : 0)
+      : haut + Math.abs(xs[0] - xs[1]) * 1.4;
+    const g = Math.min(...xs), d = Math.max(...xs), large = d - g;
+    return [g + large * 0.18, haut + (bas - haut) * 0.1, large * 0.64, (bas - haut) * 0.8];
+  }
+  const [bx, by, bl, bh] = corps.box;
+  return [bx + bl * 0.25, by + bh * 0.22, bl * 0.5, bh * 0.3];
+}
+
+/* Au scan on n'a qu'un visage en gros plan : le torse est JUSTE DESSOUS, et sa largeur
+   se deduit de celle de la tete. Les deux facons de cadrer visent le meme vetement. */
+function torseSousLaTete(box, canvas) {
+  const [x, y, l, h] = box;
+  const cx = x + l / 2;
+  const large = l * 1.5;
+  return [Math.max(0, cx - large / 2), Math.min(canvas.height - 2, y + h * 1.05), large, h * 0.95];
+}
+
 /* TOUT LE MONDE est compare, coequipiers et joueurs tombes compris — c'est ce qui
    permet de dire « ce n'est personne » au lieu de prendre un inconnu pour l'adversaire
    le plus ressemblant. */
@@ -131,6 +232,8 @@ function nomme(embedding) {
   return { id: un.id, nom: un.nom, s: un.s, sur };
 }
 
+let DERNIER_PAR = '';   /* « visage » ou « couleur » : ce qui a permis de nommer */
+
 /* ================================================== CE QUE LE RETICULE DESIGNE ===
  * Le cercle de visee est au CENTRE DE L'ECRAN, les boites sont en pixels video, et
  * `object-fit: cover` recadre : il faut convertir, sinon la hitbox est decalee — le bug
@@ -142,6 +245,13 @@ function nomme(embedding) {
  * TOUTES LES DEUX dans le viseur, et comme on prenait ensuite la plus GROSSE, viser
  * quelqu'un tirait sur son voisin. C'est ce qu'Antoine a vu : « viser un inconnu touche
  * l'autre equipe ». On exige maintenant que le reticule soit POSE SUR la tete. */
+/* Une tete appartient a un corps si son centre est pose dedans : c'est ce qui relie
+   « qui » a « quoi » quand plusieurs personnes sont a l'ecran. */
+function dansLaBoite(box, boite) {
+  const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
+  return cx >= boite[0] && cx <= boite[0] + boite[2] && cy >= boite[1] && cy <= boite[1] + boite[3];
+}
+
 function echelleVideo(video, canvas) {
   /* `cover` agrandit par le plus grand des deux rapports ; prendre la hauteur seule
      donnait un rayon faux des que la video etait rognee en largeur. */
@@ -203,14 +313,14 @@ async function boucle() {
 
   const X = C.getContext('2d');
   X.clearRect(0, 0, C.width, C.height);
-  const vise = laVisee(r?.face || [], V, C);
-  viseur = null;
-  for (const f of (r?.face || [])) {
-    const dedans = f === vise;
+  const corps = r?.body || [];
+  const vise = laVisee(corps, V, C);
+  viseur = vise;
+  for (const b of corps) {
+    const dedans = b === vise;
     X.lineWidth = dedans ? 4 : 2;
-    X.strokeStyle = dedans ? '#36c08a' : '#ffffff40';
-    X.strokeRect(f.box[0], f.box[1], f.box[2], f.box[3]);
-    if (dedans) viseur = f;
+    X.strokeStyle = dedans ? '#36c08a' : '#ffffff33';
+    X.strokeRect(b.box[0], b.box[1], b.box[2], b.box[3]);
   }
   $('#croix').classList.toggle('vise', !!viseur);
   requestAnimationFrame(boucle);
@@ -237,25 +347,41 @@ async function tire() {
   let cible = '';
   try {
     if (viseur) {
-      /* on FIGE l'image : la tete du viseur a deja bouge quand le descripteur arrive */
+      /* on FIGE l'image : la cible a deja bouge quand la reponse arrive */
       const V = $('#vJeu');
       const c = document.createElement('canvas');
       c.width = V.videoWidth; c.height = V.videoHeight;
-      c.getContext('2d').drawImage(V, 0, 0);
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(V, 0, 0);
+      /* UNE SEULE passe pour les deux : le corps dit OU on tire, le visage dit QUI. */
+      human.config.face.enabled = true;
       human.config.face.description.enabled = true;
       const r = await human.detect(c);
+      human.config.face.enabled = false;
       human.config.face.description.enabled = false;
-      /* parmi les tetes de l'image figee, celle que le reticule designe */
-      const f = laVisee(r?.face || [], V, c);
-      /* ON COMPARE A TOUT LE MONDE, pas aux seuls adversaires. Restreindre aux
-         adversaires semblait reduire le bruit ; en realite ca FABRIQUE le faux positif —
-         un inconnu, ou un coequipier, n'ayant que des adversaires a qui ressembler,
-         devenait l'un d'eux des qu'il passait le seuil. On nomme d'abord, on decide
+
+      const corps = laVisee(r?.body || [], V, c);
+      let id = null, par = '';
+      if (corps) {
+        /* 1. le visage, quand on le voit : c'est la reponse sure */
+        const tete = (r?.face || [])
+          .filter((t) => dansLaBoite(t.box, corps.box))
+          .sort((a, b) => b.box[2] - a.box[2])[0];
+        if (tete && tete.box[2] >= teteMin(c)) { id = nomme(tete.embedding); par = 'visage'; }
+        /* 2. sinon le vetement : c'est ce qui rend les DOS touchables */
+        if (!id || !id.sur) {
+          const sig = signatureCouleur(ctx, torseDuCorps(corps));
+          const parCouleur = nommeParCouleur(sig);
+          if (parCouleur && parCouleur.sur) { id = parCouleur; par = 'couleur'; }
+        }
+      }
+      /* ON COMPARE A TOUT LE MONDE, pas aux seuls adversaires : restreindre les
+         candidats ne reduit pas le bruit, ca le deguise — un inconnu n'ayant que des
+         adversaires a qui ressembler devenait l'un d'eux. On nomme d'abord, on decide
          ensuite si ce nom est une cible. */
-      const id = f && f.box[2] >= teteMin(c) ? nomme(f.embedding) : null;
       if (id && id.sur) {
         const vu = VUE.joueurs.find((j) => j.id === id.id);
-        if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
+        if (vu && vu.equipe !== moi.equipe && vu.vivant) { cible = id.id; DERNIER_PAR = par; }
         else if (vu && vu.equipe === moi.equipe) annonce(vu.nom + ' est avec toi', '#e0a33a');
       }
     }
@@ -396,7 +522,11 @@ $('#bEntrer').onclick = async () => {
        SOUS CE PRENOM — en changer en jette les prises, cote serveur. */
     if (d.pret) { rejoinsLaPartie(d.vue); return; }
     prises = [];
+    couleurs = [];
     for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
+    /* pendant le scan c'est l'inverse du jeu : on cherche SA tete, pas des corps */
+    human.config.face.enabled = true;
+    human.config.body.enabled = false;
     ecran('ecrVisage');
     camSelfie = await camera($('#vSelfie'), 'user');
     guideLaPrise();
@@ -432,18 +562,31 @@ $('#bPrise').onclick = async () => {
   try {
     const c = document.createElement('canvas');
     c.width = V.videoWidth; c.height = V.videoHeight;
-    c.getContext('2d').drawImage(V, 0, 0);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(V, 0, 0);
     human.config.face.description.enabled = true;
     const r = await human.detect(c);
     human.config.face.description.enabled = false;
     const f = (r?.face || []).sort((a, b) => b.box[2] - a.box[2])[0];
     if (!f || !f.embedding) throw new Error('tête non vue — recommence');
     prises.push(Array.from(f.embedding));
+    /* LE VETEMENT SE PREND EN MEME TEMPS QUE LE VISAGE, et sans etape en plus : il est
+       juste sous le menton. C'est lui qui nommera ce joueur quand on le verra de dos. */
+    const sig = signatureCouleur(ctx, torseSousLaTete(f.box, c));
+    if (sig) couleurs.push(sig);
     bip(880, 0.06);
     $('#p' + (prises.length - 1)).classList.add('plein');
     if (prises.length >= 3) {
-      await envoie('visage', { descripteurs: prises });
+      /* la mediane des trois prises : un bras leve ou un reflet ne doit pas emporter la
+         signature a lui tout seul */
+      const couleur = couleurs.length
+        ? couleurs[0].map((_, i) => +(couleurs.map((c2) => c2[i]).sort((x, y) => x - y)[Math.floor(couleurs.length / 2)]).toFixed(4))
+        : null;
+      const rep = await envoie('visage', { descripteurs: prises, couleur });
       coupe(camSelfie); camSelfie = null;
+      human.config.face.enabled = false;
+      human.config.body.enabled = true;
+      if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
       rejoinsLaPartie(VUE);
     }
   } catch (e) { $('#errVisage').textContent = e.message; }
@@ -452,6 +595,7 @@ $('#bPrise').onclick = async () => {
 
 $('#bRefaire').onclick = () => {
   prises = [];
+  couleurs = [];
   for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
   guideLaPrise();
 };
@@ -474,7 +618,16 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preven
   if (localStorage.getItem('lw_equipe') === 'bleu') $('#bB').click();
   try {
     human = new Human.Human(cfg);
+    /* LES TROIS MODELES SE CHARGENT MAINTENANT, pas au premier tir. `human` ne telecharge
+       que ce que la config ALLUME au moment du `load()` : laisser `description` eteinte
+       ici reportait les 7 Mo de `faceres` sur le premier coup de feu — soit une seconde
+       d'attente a l'instant ou le jeu commence. */
+    human.config.face.description.enabled = true;
     await human.load();
+    /* Tout est charge, le visage est ETEINT : le rallumer ne retelecharge rien, mais le
+       laisser tourner en boucle ajouterait 1,8 s par image aux 2,3 s du corps. */
+    human.config.face.enabled = false;
+    human.config.face.description.enabled = false;
     $('#chargeEntree').textContent = 'prêt';
     $('#bEntrer').disabled = false;
     requestAnimationFrame(boucle);
