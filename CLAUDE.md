@@ -37,7 +37,7 @@ Points a ne jamais perdre de vue :
   `node --check server.js && node test/ui.js`, puis le banc de ce qu'on a touche —
   `test/layout.js`, `test/carnet.js`, `test/code.js`, `test/arcade.js`, `test/duo.js`,
   `test/arc.js`, `test/echecs.js`, `test/echecs-ia.js`, `test/echecs-notes.js`,
-  `test/vm.js`, `test/reprise.js`, `test/pasta.js`,
+  `test/vm.js`, `test/reprise.js`, `test/pasta.js`, `test/lightwars.js`,
   `test/pasta-jeu.js` (celui-la joue vraiment au jeu : 90 s, a lancer quand on touche a
   la lecture de la memoire).
   **Ce que chacun couvre et les pieges du navigateur d'essai sont dans
@@ -75,6 +75,7 @@ que tu touches, et elle seule** : les charger toutes couterait ce qu'on vient d'
 | le relais `/vm/`, `public/page-pont.js` | [`docs/arcade.md`](docs/arcade.md) |
 | `public/jeu/pasta/` (Emerald Pasta, l italien en jouant) | [`docs/emerald-pasta.md`](docs/emerald-pasta.md) |
 | `public/jeu/echecs/` (les echecs : modes, IA, tournoi) | [`docs/echecs.md`](docs/echecs.md) |
+| `public/jeu/lw/`, `bin/lightwars.js` (Light Wars, tir en AR) | [`docs/lightwars.md`](docs/lightwars.md) |
 | le client Showdown, `/api/ps/` | [`docs/showdown.md`](docs/showdown.md) |
 | les moteurs mistral, `vibe`, la cle Vibe Code | [`docs/mistral.md`](docs/mistral.md) |
 | `public/index.html`, `public/code.html` | [`docs/interface.md`](docs/interface.md) |
